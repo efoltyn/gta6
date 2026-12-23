@@ -210,13 +210,13 @@
   }
   CBZ.onAlways(1.21, function () {
     countHeld();
-    if (CBZ.cardUp) pollOpen(48, 12);
+    if (CBZ.cardUp) pollOpen(48, 3);
     else { cardClean = cardAll = false; if (OPEN.length) pollOpen(2, 1); }
   });
   // the picture stands still and only the driver works (core/loop.js, CBZ.cardStill)
   CBZ.programsTick = function () {
     frameNo++;
-    countHeld(); pollOpen(48, 12);
+    countHeld(); pollOpen(48, 3);
     if (CBZ.scene) { try { cardPrewarm(CBZ.scene); } catch (e) { console.error("[fxwarm]", e); } }
   };
 
@@ -1184,6 +1184,10 @@
     // the first: nobody sees what is missing, and the card stays until nothing is.
     // (CBZ.shaderDeferHold: a tool is about to photograph this frame)
     if (r) r.cbzDeferUnlinked = cfg.SHADER_DEFER !== false && cfg.RENDER_FRAMES !== false && (playFrames > 2 || !!CBZ.cardUp) && CBZ.shaderDeferHold !== true;
+    // NEW PROGRAMS COME A FEW A FRAME (tools/three/build.mjs, THE OLD PROGRAM STANDS IN): two in play, where the old
+    // one stands in meanwhile. Behind the card for all there are: a hundred and twenty taken into use in its first
+    // picture were five seconds in which the page answered nobody.
+    if (r) { r.cbzFreshAll = !!CBZ.cardUp; r.cbzFreshMax = CBZ.cardUp ? 4 : 2; }
     if (cfg.SHADER_WARM === false || cfg.RENDER_FRAMES === false || !r || typeof r.compile !== "function" || !r.isWebGLRenderer) return;
     if (warmed !== (g.mode || "?") && !carsFirst()) { PUMP.startAt = -1; return; }       // the world's own programs first
     if (CBZ.cardUp) return;                                              // (the card waits for the world and its people, not for what may happen)

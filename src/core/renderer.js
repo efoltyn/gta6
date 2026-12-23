@@ -772,20 +772,19 @@
   /* programUniforms(names) -> push(v0, v1, ...) for one global look: `names`
      maps a GLSL uniform to how many of the pushed floats it takes (1 or 4).
      Every uniform here defaults to 0 in GLSL and 0 means "off", so nothing is
-     ever written until somebody wants it, an unchanged value costs a compare,
-     and a program compiled since the last push (the cache grew, or its newest
-     entry changed) gets the live value on the next call. */
+     ever written until somebody wants it, and an unchanged value costs a compare.
+     A NEW PROGRAM GETS THEM WHEN IT IS FIRST DRAWN WITH, and not before: to write into
+     one is to ask for its uniforms, and that waits for the driver even when it has said
+     that it is done. When the room's light changed after a tier had, 88 programs nobody had
+     drawn with yet were asked in one frame: 677 ms (looks/r108/minute, city, 53.6 s). three
+     says when it is about to (renderer.cbzFreshProgram, tools/three/build.mjs), and takes
+     no more than two new ones into use a frame. */
+  const looks = [];                                            // every look there is: { send, v, quiet() }
   function programUniforms(names) {
     const gl = renderer.getContext();
     const keys = Object.keys(names);
     let n = 0; for (const k of keys) n += names[k];
     const sent = new Float32Array(n), v = new Float32Array(n);
-    let sentLen = -1, sentLast = null;
-    // programs the driver is still linking. Asking one for its uniforms WAITS
-    // for the link (core/fxwarm.js: 0.3 to 1.2 s on the frame a new effect
-    // came in), so they are left here and asked again next call; nothing is
-    // drawn with them until they are linked anyway (cbzDeferUnlinked).
-    const waiting = new Set();
     const send = function (p) {
       let m;
       try { m = p.getUniforms().map; } catch (e) { return false; }
@@ -801,40 +800,28 @@
       }
       return bound;
     };
-    const linked = function (p) { return p.cbzLinked === true || !p.isReady || p.isReady() === true; };
+    looks.push({ send: send, quiet: function () { for (let i = 0; i < n; i++) if (v[i] !== 0) return false; return true; } });
     return function () {
-      let quiet = true, same = true;
+      let same = true;
       for (let i = 0; i < n; i++) {
         const x = +arguments[i];
         v[i] = Number.isFinite(x) ? x : 0;
-        if (v[i] !== 0) quiet = false;
         if (v[i] !== sent[i]) same = false;
       }
+      if (same) return;
       const list = renderer.info && renderer.info.programs;
       if (!list) return;
-      const len = list.length;
-      const last = len ? list[len - 1] : null;
-      if (same && quiet) { waiting.clear(); return; }                       // a fresh program is born at 0
-      const grown = len !== sentLen || last !== sentLast;
-      if (same && !grown && !waiting.size) return;
       let touched = false;
-      waiting.forEach(function (p) {
-        if (!p.program) { waiting.delete(p); return; }                        // let go before it was ever linked
-        if (linked(p)) { waiting.delete(p); if (send(p)) touched = true; }
-      });
-      if (!same || grown) {
-        const start = (same && sentLen > 0 && len > sentLen && list[sentLen - 1] === sentLast) ? sentLen : 0;
-        for (let i = start; i < len; i++) {
-          const p = list[i];
-          if (!p || !p.program || !p.getUniforms) continue;
-          if (!linked(p)) { waiting.add(p); continue; }
-          if (send(p)) touched = true;
-        }
-      }
+      for (let i = 0; i < list.length; i++) { const p = list[i]; if (p && p.program && p.cbzDrawn === true && send(p)) touched = true; }
       if (touched) { try { renderer.state.useProgram(null); } catch (e) {} }
-      sent.set(v); sentLen = len; sentLast = last;
+      sent.set(v);
     };
   }
+  if (WEBGL) renderer.cbzFreshProgram = function (p) {
+    let touched = false;                                       // (a fresh program is born at 0)
+    for (let i = 0; i < looks.length; i++) if (!looks[i].quiet() && looks[i].send(p)) touched = true;
+    if (touched) renderer.state.useProgram(null);
+  };
   const q = function (v, lo, hi, step) { v = +v; if (!Number.isFinite(v)) v = 0; v = v < lo ? lo : (v > hi ? hi : v); return Math.round(v / step) * step; };
   if (!WEBGL) {
     CBZ.setFogAniso = CBZ.setFarAir = CBZ.setBlackLevel = CBZ.setWorldLook = CBZ.setGrade = CBZ.setNightEye = CBZ.setRoomLight = CBZ.setFlameLight = function () {};
