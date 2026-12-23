@@ -369,6 +369,7 @@
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
     return true;
   }
+  CBZ.cityPlayerGangLose = loseLot;            // (a fight nobody saw: gangs.js cityGangCount)
   // the block at a point (turf.js's neutral grab, careers.js's crew contract)
   CBZ.cityPlayerGangClaimTurf = function (x, z) {
     const lot = lotNear(x, z, 24);
@@ -1820,7 +1821,7 @@
   /* WHAT HE CAN SAY TO THEM, BY THE THUMB (city/interactions.js dockWords): to the one who has spoken to him; to one of the set he
      means to join, when he has what they asked for or is to take his beating; to a man who has named his price. */
   function answers() {
-    const P = CBZ.player; if (!P || !P.pos || P.dead || P.driving) return null; const near = function (p, r) { return p && !p.dead && !p.rage && dist(p.pos, P.pos) < r; };
+    const P = CBZ.player; if (!P || !P.pos || P.dead || P.driving) return null; if (lawMan) { const w = lawWords(P); if (w) return w; } const near = function (p, r) { return p && !p.dead && !p.rage && dist(p.pos, P.pos) < r; };
     if (hail && near(hail.p, 5)) {
       const p = hail.p, rec = hail.rec, L = [{ id: "pg-in", label: "I want in", fn: function () { hail = null; CBZ.cityProspectGang(rec); } }];
       if (!hail.asked) L.push({ id: "pg-whose", label: "Whose corner is this?", fn: function () { hail.asked = true; hail.t = 0; say(p, (/^the /i.test(rec.name) ? rec.name : "The " + rec.name) + "'s. Look at the colours, look at the walls. Then you know where you are.", 4.4); } });
@@ -1840,6 +1841,29 @@
   }
   (CBZ.dockWords = CBZ.dockWords || []).push(answers);
   CBZ.cityCrewAnswers = answers;            // (a read, for tools)
+
+  /* A SHERIFF WHO SEES NOTHING (Frontier). Whoever holds ground in a town is spoken to by the man on the step of its office, once: the
+     county pays badly. Paid, nobody of the law comes when there is shooting at a house of his, whoever does the shooting; a week later he
+     asks again. Unpaid, they come, late, and after everybody with a gun in his hand. */
+  const LAW_WEEK = 300; let lawT = 0, lawMan = null;
+  function townLaw(x, z) { const F = CBZ.frontier; if (!F || !F.lawAt) return null; try { return F.lawAt(x, z); } catch (e) { return null; } }
+  const dayN = function () { return CBZ.dayCount ? CBZ.dayCount() | 0 : 0; };
+  CBZ.cityLawPaid = function (x, z) { const pg = g.playerGang, p = pg && pg.law && townLaw(x, z); return !!p && (pg.law[p.town] || 0) > dayN(); };
+  function lawAsks(dt, P) {
+    if (lawMan) { lawMan.t += dt; const c = lawMan.c; if (c.dead || c.curTarget || lawMan.t > 30 || dist(c.pos, P.pos) > 9 || (g.wanted | 0) > 0) { lawMan = null; return; } facePlayer(c, 1); return; }
+    if ((lawT -= dt) > 0) return; lawT = 0.8; const pg = g.playerGang; if (!CBZ.frontier || !pg || !pg.founded || !pg.turf || !pg.turf.length || (g.wanted | 0) > 0 || P.driving || (P._fighting || 0) > 0) return;
+    for (const c of CBZ.cityCops || []) {
+      if (!c || c.dead || c._office == null || c.curTarget || c.npcTarget || !c.pos || dist(c.pos, P.pos) > 5) continue; const p = townLaw(c.pos.x, c.pos.z); if (!p || !pg.turf.some(function (l) { const q = townLaw(l.cx, l.cz); return q && q.town === p.town; })) continue;
+      pg.law = pg.law || {}; pg.lawNo = pg.lawNo || {}; const until = pg.law[p.town]; if (until > dayN() || pg.lawNo[p.town] === dayN()) return; pg.lawNo[p.town] = dayN();
+      lawMan = { c: c, town: p.town, t: 0, ph: until != null ? "sum" : "hint" }; facePlayer(c, 6); if (CBZ.citySay) CBZ.citySay(c, until != null ? "It's been a week." : "That house is yours now, they tell me. Nights are long out here, and the county pays badly.", "#cfe6ff", 5); return;
+    }
+  }
+  function lawWords(P) {
+    if (!lawMan || dist(lawMan.c.pos, P.pos) > 5) return null; const c = lawMan.c, pg = ensure(), sayC = function (l, s) { if (CBZ.citySay) CBZ.citySay(c, l, "#cfe6ff", s || 3.4); };
+    if (lawMan.ph === "hint") return { name: "", set: [{ id: "law-what", label: "What would help?", fn: function () { lawMan.ph = "sum"; lawMan.t = 0; sayC(money(LAW_WEEK) + " a week. Then we hear nothing when there's shooting at your place. Whoever does it. Think about that.", 6); } }, { id: "law-no", label: "Good night, officer", fn: function () { lawMan = null; } }] };
+    const L = []; if ((g.cash | 0) >= LAW_WEEK) L.push({ id: "law-pay", label: "Here's " + money(LAW_WEEK), fn: function () { if (!(CBZ.city.spend && CBZ.city.spend(LAW_WEEK))) return; c.cash = (c.cash | 0) + LAW_WEEK; pg.law[lawMan.town] = dayN() + 7; if (CBZ.sfx) CBZ.sfx("coin"); sayC("We're all a bit deaf out here."); lawMan = null; } });
+    L.push({ id: "law-no", label: "Do your job", fn: function () { lawMan = null; sayC("We will. For everybody."); } }); return { name: "", set: L };
+  }
 
   /* GETTING MADE, asked of a member of the set you have been courting, once
      they have seen enough: take the beating ("jump"), or do the hit ("work"). */
@@ -1903,7 +1927,7 @@
       }
     }
 
-    noticed(dt, P);
+    noticed(dt, P); lawAsks(dt, P);
 
     // ---- JUMP IN: cap incoming damage so it can't kill you; count survival ----
     if (jumpedIn) {
@@ -2050,7 +2074,7 @@
     g.playerGang = null;
     g.cityMembership = null; g.playerGangId = null;
     g.cityWasMember = false;
-    pendingClaim = null; prospecting = null; jumpedIn = null; workContract = null; hail = null; hailDay = -1; seenT = 0;
+    pendingClaim = null; prospecting = null; jumpedIn = null; workContract = null; hail = null; hailDay = -1; seenT = 0; lawMan = null;
     ctl.clear(); known.clear();
   };
 })();

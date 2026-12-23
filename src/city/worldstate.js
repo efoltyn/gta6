@@ -371,7 +371,7 @@
     // g.cityMembership (patched into an NPC gang) is already plain data.
     w.playerGang = g.playerGang
       ? { id: g.playerGang.id, name: g.playerGang.name, color: g.playerGang.color,
-          founded: !!g.playerGang.founded, order: g.playerGang.order || "follow" }
+          founded: !!g.playerGang.founded, order: g.playerGang.order || "follow", law: g.playerGang.law || undefined }          // (law: the sheriffs he pays, playergang.js)
       : null;
     w.cityMembership = g.cityMembership ? copy(g.cityMembership) : null;
     w.playerGangId = g.playerGangId || null;
