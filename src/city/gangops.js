@@ -633,7 +633,6 @@
           mesh.userData._taking = true;
           const took = function () {
             if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(amt);
-            if (CBZ.city && CBZ.city.note) { try { CBZ.city.note("Snatched $" + amt + " off the corner", 1.6); } catch (e) {} }
             if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(2);
             // robbing a dealer in the open: the crew knows + a little heat
             if (gang && CBZ.cityGangProvoke) CBZ.cityGangProvoke(gang.id, 0.6);
@@ -718,6 +717,7 @@
     const live = [];
     for (const gang of gangs) {
       if (!gang || gang.isPlayer || gang.absorbed) continue;
+      if (g.cityMembership && g.cityMembership.gangId === gang.id) continue;      // (his own set does not sit down with them)
       live.push(gang);
       // 1) a crew the player rides with no longer gets a pass — clear friendly
       //    FIRST, because cityGangProvoke no-ops on a playerFriendly crew.
@@ -744,9 +744,7 @@
     if (CBZ.cityRefreshTurfHud) CBZ.cityRefreshTurfHud();
     // 5) the moment, made loud. One big banner — no hidden stat, no dumb UI.
     if (live.length) {
-      if (CBZ.city && CBZ.city.big) { try { CBZ.city.big("EVERY CREW IN THE CITY IS HUNTING YOU"); } catch (e) {} }
-      if (CBZ.city && CBZ.city.note) { try { CBZ.city.note("You've made enemies of every set in town. There's nowhere left to lie low.", 4); } catch (e) {} }
-      if (CBZ.cityFeed) { try { CBZ.cityFeed("The whole city has united against you.", "#ff6a6a"); } catch (e) {} }
+      if (CBZ.cityGangWord && !CBZ.cityGangWord({ mine: "They sat down together. All of them. It's you they talked about." }) && CBZ.phoneNotify) { try { CBZ.phoneNotify({ app: "messages", from: "A number you don't know", text: "Every set in town sat down together last night. It was about you. Leave.", priority: 2 }); } catch (e) {} }
     }
     _unified = live.length > 0;
     return _unified;
@@ -808,20 +806,17 @@
 
     // (A) notoriety bar — a respect level the whole city wants gone.
     const respect = (g && g.respect) || 0;
-    const notorious = respect >= UNIFY_RESPECT;
+    // (and a name alone is no quarrel: respect also comes with a house, a boat, an election. It takes three sets, or half of
+    // those left, who hold something against HIM.)
+    let live = 0, sore = 0;
+    for (const q of CBZ.cityGangs) { if (!q || q.isPlayer || q.absorbed) continue; live++; if (!q.playerFriendly && ((CBZ.cityGangStanding ? CBZ.cityGangStanding(q.id) : 0) <= -25 || (CBZ.cityAtWar && CBZ.cityAtWar("player", q.id)))) sore++; }
+    const notorious = respect >= UNIFY_RESPECT && sore >= Math.max(2, Math.min(3, Math.ceil(live / 2)));
     // (B) reprisal — the player has wiped out enough crews that the rest unite.
     //     Only trip on a FRESH wipe so it lands as a reaction, not on reload.
     const reprisal = wipes >= UNIFY_WIPES && newWipe;
 
     if (notorious || reprisal) {
       _unifyArmed = false;
-      if (CBZ.cityFeed) {
-        try {
-          CBZ.cityFeed(reprisal
-            ? "You wiped out " + wipes + " whole crews. The rest are closing ranks."
-            : "Your name rings out too loud, the whole city wants you gone.", "#ffb37b");
-        } catch (e) {}
-      }
       CBZ.cityUnifyGangsAgainstPlayer(reprisal ? 1 : 0.85);
     }
   });

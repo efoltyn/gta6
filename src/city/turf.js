@@ -199,11 +199,11 @@
     const nm = you ? "YOU" : (gangName(newId) || "A crew");
     const ctrl = CBZ.cityZoneControl();
     const held = (ctrl.byGang && ctrl.byGang[newId]) || 0;
-    const score = held + "/" + ctrl.total + " districts";
     // signage law: no em dashes, no middle dots
-    const line = you
-      ? z.name.toUpperCase() + " is YOURS, " + score
-      : z.name.toUpperCase() + " falls to the " + nm + ", " + score;
+    // (what people there would say, and only when it is his part of town, or was his: "NORTHPOINT falls to the Crimson Row, 1/9
+    // districts" is a scoreboard)
+    const line = you ? "People in " + z.name + " say there is somebody new collecting there." : z.name + " belongs to the " + nm.replace(/^the /i, "") + " now, people there say.";
+    const hisBusiness = you || prevId === "player" || (g.cityMembership && (g.cityMembership.gangId === newId || g.cityMembership.gangId === prevId)) || nearPlayer(z.cx, z.cz, 260);
     // the phone line is addressed to you; the TV reports it as the street sees it
     const notice = { app: "news", from: "City Desk", text: line, tv: false };
     if (CBZ.news && CBZ.news.push) {
@@ -214,7 +214,8 @@
           { cat: "STREETS", look: "turf", sub: held + " of " + ctrl.total + " districts now theirs", key: "turf:" + z.id + ":" + newId, hold: 120 });
       } catch (e) {}
     }
-    if (typeof CBZ.cityPhoneNotify === "function") CBZ.cityPhoneNotify(notice);
+    if (!hisBusiness) { /* the television has it */ }
+    else if (typeof CBZ.cityPhoneNotify === "function") CBZ.cityPhoneNotify(notice);
     else if (typeof CBZ.phoneNotify === "function") CBZ.phoneNotify(notice);
     // turf flip toward the player: respect, but NO jingle (no-jingle rule).
     if (you) { CBZ.city && CBZ.city.addRespect(12); }
@@ -346,7 +347,7 @@
     // owning EVERY zone wins the city for the player
     if (owned >= zones.length && zones.length > 0) {
       won = true;
-      if (CBZ.city) { CBZ.city.big("YOU OWN THE CITY"); CBZ.city.note("Every district flies your colours. The city is yours.", 5); }
+      if (CBZ.city) { CBZ.city.big("YOU OWN THE CITY"); CBZ.city.note("Every corner in the city pays you now. Nobody has done that before.", 5, { from: "City Desk", app: "news" }); }
       // no jingle here (no-jingle rule); cityWin owns the real victory payoff/fanfare.
       if (CBZ.cityWin) CBZ.cityWin("takeover");
     }
@@ -490,8 +491,7 @@
     } else if (!owner) {
       // unopposed land grab — send a small squad to plant the flag
       sendSquad(gang, targetLot, 3 + ((rng() * 2) | 0));
-      if (nearPlayer(targetLot.cx, targetLot.cz, 150))
-        CBZ.city && CBZ.city.note(gang.name + " is moving into " + z.name + ".", 2);
+      // (nobody is told: three or four of them come down the street and stay)
     }
   }
 
@@ -631,21 +631,13 @@
     // bind the alliance-of-convenience so they don't trip over each other, and
     // point each at a fresh front on the leader's turf.
     _rallyCool = 34 + rng() * 24;
-    let launched = 0;
     const targets = leadGang.turf.slice();
     for (let i = 0; i < posse.length && i < 3; i++) {
       const o = posse[i];
       setRel(o.id, ldr.id, Math.min(getRel(o.id, ldr.id), -0.6));   // they DO hate the front-runner
       for (let j = i + 1; j < posse.length; j++) setRel(o.id, posse[j].id, Math.max(getRel(o.id, posse[j].id), 0.45));
       const tgt = targets.length ? targets[(rng() * targets.length) | 0] : null;
-      if (tgt) { CBZ.cityStartGangWar(o, leadGang, { lot: tgt, assault: true }); launched++; }
-    }
-    if (launched && (nearPlayer(leadGang.center.x, leadGang.center.z, 240) ||
-        nearPlayer((CBZ.player && CBZ.player.pos && CBZ.player.pos.x) || 0, (CBZ.player && CBZ.player.pos && CBZ.player.pos.z) || 0, 1))) {
-      CBZ.city && CBZ.city.note("The other crews are uniting against " + ldr.name + ".", 3.0);
-      if (CBZ.cityFlavor) { try { CBZ.cityFlavor("" + ldr.name + " is running away with the city, the others are uniting against them.", "#ff9b6b"); } catch (e) {} }
-    } else if (launched && CBZ.cityFeed) {
-      try { CBZ.cityFlavor && CBZ.cityFlavor("The crews are uniting against " + ldr.name + ".", "#ff9b6b"); } catch (e) {}
+      if (tgt) CBZ.cityStartGangWar(o, leadGang, { lot: tgt, assault: true });
     }
   }
 
@@ -722,14 +714,9 @@
       const tgt = b.turf.length ? pick(b.turf) : null;
       if (tgt) CBZ.cityStartGangWar(a, b, { lot: tgt });
     }
-    if (nearPlayer(a.center.x, a.center.z, 220) || nearPlayer(b.center.x, b.center.z, 220)) {
-      if (word === "money-truce") {
-        CBZ.city && CBZ.city.note("" + a.name + " & " + b.name + " called a truce to chase paper.", 2.6);
-      } else {
-        const icon = word === "alliance" ? "" : word === "war" ? "" : "";
-        CBZ.city && CBZ.city.note(icon + " " + a.name + " & " + b.name + ": " + (word === "war" ? "war" : word === "alliance" ? "alliance" : "truce") + ".", 2.4);
-      }
-    }
+    // whom it concerns hears it from his own boss: these he may shoot at, those he had better leave alone
+    const mem = g.cityMembership, mine = mem && (mem.gangId === a.id ? a : mem.gangId === b.id ? b : null), other = mine === a ? b : a;
+    if (mine && CBZ.cityGangWord && toward) CBZ.cityGangWord({ boss: mine, bossSays: toward < 0 ? "It's war with the " + String(other.name).replace(/^the /i, "") + ". You see one, you put him down." : "We're square with the " + String(other.name).replace(/^the /i, "") + " now. Leave them be." });
   }
 
   // ============================================================
@@ -790,8 +777,6 @@
       }
     }
     to.treasury = Math.max(0, (to.treasury || 0) - 80);  // signing cost
-    if (nearPlayer(from.center.x, from.center.z, 180) || (to.isPlayer))
-      CBZ.city && CBZ.city.note("↩ " + (ped.name || "A soldier") + " defected: " + from.name + " → " + to.name + ".", 2.4);
   }
   CBZ.cityGangDefect = defect;
 
@@ -825,8 +810,6 @@
         l.building = l.building || {}; l.building.gang = rich.id; l.building.gangColor = rich.color;
       }
     }
-    if (nearPlayer(target.cx, target.cz, 200))
-      CBZ.city && CBZ.city.note("" + rich.name + " bought out " + target.name + ".", 2.4);
   }
 
   // ============================================================
@@ -839,7 +822,7 @@
     if (!z) { CBZ.city && CBZ.city.note("No district at your location.", 1.6, { from: "Maps", app: "system" }); return false; }
     if (z.owner === "player") { CBZ.city && CBZ.city.note(z.name + " already flies our colors, boss.", 1.8, { from: "Crew" }); return false; }
     if (z.owner && CBZ.cityGangById(z.owner) && CBZ.cityGangById(z.owner).isPlayer) return false;
-    if (z.strength > 0.7) { CBZ.city && CBZ.city.note(z.name + " is too strongly held to buy, take it by force.", 2.4); return false; }
+    if (z.strength > 0.7) { CBZ.city && CBZ.city.note(z.name + "? Too many of them, boss. They won't sell.", 2.4, { from: "Crew" }); return false; }
     const owner = z.owner ? CBZ.cityGangById(z.owner) : null;
     const cost = 1500 + z.heldStr * 400;
     if (!CBZ.cityPlayerGangExists || !CBZ.cityPlayerGangExists()) return false;
@@ -863,7 +846,7 @@
     if (!CBZ.cityPlayerGangExists || !CBZ.cityPlayerGangExists()) return false;
     CBZ.citySetRelation("player", gangId, status);
     const nm = gangName(gangId) || "them";
-    CBZ.city && CBZ.city.note(status === "ally" ? "Allied with " + nm + "." : status === "war" ? "At war with " + nm + "." : "Neutral with " + nm + ".", 2.4);
+    if (CBZ.cityGangWord) CBZ.cityGangWord({ mine: status === "ally" ? "We're good with " + nm + ". I'll tell the others." : status === "war" ? "So it's war with " + nm + ". Everybody knows." : "We leave " + nm + " alone, they leave us. Got it." });
     return true;
   };
 
@@ -876,8 +859,7 @@
     const rec = CBZ.cityGangById(gangId);
     if (!rec || rec.isPlayer || rec.absorbed) return false;
     if (CBZ.cityPlayerGangExists && CBZ.cityPlayerGangExists()) {
-      CBZ.city && CBZ.city.note("You run your own crew, you don't defect, you conquer.", 2.4);
-      return false;
+            return false;
     }
     const prev = g.cityMembership && g.cityMembership.gangId;
     if (prev === gangId) return false;                 // already ride with them
@@ -890,8 +872,7 @@
       g.cityMembership = { gangId: gangId, rank: "prospect", standing: 0, bodies: 0, contrib: 0, loyalty: 0.6, how: "defect" };
       g.playerGangId = gangId;
       if (CBZ.cityGangSetPlayerFriendly) CBZ.cityGangSetPlayerFriendly(gangId, true);
-      CBZ.city && CBZ.city.big("↩ JOINED " + rec.name);
-      CBZ.city && CBZ.city.note("You ride with the " + rec.name + " now.", 2.6);
+      if (CBZ.cityGangWord) CBZ.cityGangWord({ boss: rec, bossSays: "You ride with us now. Come and see me." });
     }
     CBZ.citySetRelation("player", gangId, "ally");
     return true;
@@ -1018,7 +999,7 @@
     directorT -= dt; diploT -= dt; econT -= dt;
     slice = (slice + 1) % 3;
     if (slice === 0 && directorT <= 0) {
-      directorT = 6 + rng() * 4;
+      directorT = 45 + rng() * 45;      // (when any two of them fight is gangs.js's one clock; this is who has an eye on what)
       // one aggressive gang makes a takeover move this tick
       const live = (CBZ.cityGangs || []).filter((x) => !x.isPlayer && !x.absorbed && x.turf.length && liveStrength(x) >= 3);
       if (live.length) {
@@ -1032,13 +1013,13 @@
       resolveNeutralGrabs();
       resolveWipes();
     } else if (slice === 1 && diploT <= 0) {
-      diploT = 14 + rng() * 10;
+      diploT = 100 + rng() * 80;
       driftAlliances(diploT);   // catch-up drift since last diplo tick
       if (rng() < 0.7) diploMove();
     } else if (slice === 2 && econT <= 0) {
-      econT = 10 + rng() * 6;
-      if (rng() < 0.6) tryDefection();
-      if (rng() < 0.4) tryBuyout();
+      econT = 70 + rng() * 60;
+      if (rng() < 0.4) tryDefection();
+      if (rng() < 0.3) tryBuyout();
       resolveNeutralGrabs();
     }
 
