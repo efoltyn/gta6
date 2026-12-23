@@ -52,7 +52,7 @@
                      junta, the crown, the party bring their own flag.
 
    PUBLIC: CBZ.flags = { designFor, resolveId, nationAt, home, ids, paint,
-     material, texture, pole, staff, banner, hand, car, flush, setCustom,
+     material, texture, pole, half (id, on), staff, banner, hand, car, flush, setCustom,
      setRegime, custom, designer, dataURL, audit, LAYOUTS, EMBLEMS, PALETTES }
 ============================================================ */
 (function () {
@@ -1458,15 +1458,28 @@
       const m = tagCloth(new THREE.Mesh(geo, e.mat), id, "pole");
       m.position.set(0, h - 0.12 - H / 2, 0);
       grp.add(m);
+      const c = { id: id, m: m, i: -1, y: m.position.y, drop: h * 0.42 }; CLOTHS.push(c); if (DOWN[id]) lower(c);
       return { group: grp, cloth: m, id: id };
     }
     const cell = Math.floor(x / 300) + "," + Math.floor(z / 300);
     const key = (root.uuid || "r") + "|" + id + "|" + L.toFixed(2) + "|" + h.toFixed(2) + "|" + (opts.finial || "ball") + "|" + cell;
     let b = PEND.get(key);
-    if (!b) PEND.set(key, b = { root: root, id: id, geo: geo, hw: hw, hwDy: -(h - 0.12 - H / 2), at: [] });
+    if (!b) PEND.set(key, b = { root: root, id: id, geo: geo, hw: hw, hwDy: -(h - 0.12 - H / 2), drop: h * 0.42, at: [] });
     b.at.push([x, cy, z, opts.yaw || 0]);
     pendN++;
     return { group: grp, cloth: null, id: id };
+  }
+  /* HALF WAY DOWN. Whoever stood for a country has been shot, and every pole that flies its cloth has it at half height till that is over
+     (city/pres_dead.js, src/frontier/ruler_dead.js). A pole that is set while it lasts is set that way. */
+  const DOWN = Object.create(null), CLOTHS = [];        // nation -> true; { id, m: the mesh or its pool, i: which of the pool (-1: a mesh), y, drop }
+  function lower(c) {
+    const y = c.y - (DOWN[c.id] ? c.drop : 0);
+    if (c.i < 0) { c.m.position.y = y; c.m.updateMatrix(); c.m.updateMatrixWorld(true); return; }
+    c.m.getMatrixAt(c.i, _m4); _m4.elements[13] = y; c.m.setMatrixAt(c.i, _m4); c.m.instanceMatrix.needsUpdate = true; c.m.boundingSphere = null;
+  }
+  function half(id, on) {
+    if (!id || !!DOWN[id] === !!on) return; if (on) DOWN[id] = true; else delete DOWN[id];
+    for (let i = CLOTHS.length - 1; i >= 0; i--) { const c = CLOTHS[i]; if (!c.m.parent) CLOTHS.splice(i, 1); else if (c.id === id) lower(c); }
   }
   const _m4 = THREE ? new THREE.Matrix4() : null, _q = THREE ? new THREE.Quaternion() : null;
   const _v = THREE ? new THREE.Vector3() : null, _s = THREE ? new THREE.Vector3(1, 1, 1) : null, _yAx = THREE ? new THREE.Vector3(0, 1, 0) : null;
@@ -1494,8 +1507,9 @@
       }
       im.instanceMatrix.needsUpdate = true;
       im.position.set(cx, cy, cz);
-      geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), R + r0);
+      geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), R + r0 + b.drop);
       im.frustumCulled = true;
+      for (let i = 0; i < n; i++) { const c = { id: b.id, m: im, i: i, y: b.at[i][1] - cy, drop: b.drop }; CLOTHS.push(c); if (DOWN[b.id]) lower(c); }
       tagCloth(im, b.id, "pole-pool");
       im.updateMatrix(); im.matrixAutoUpdate = false;
       b.root.add(im);
@@ -1943,7 +1957,7 @@
   CBZ.flags = {
     designFor: designFor, nationAt: nationAt, home: home, ids: ids, ratioOf: ratioOf,
     paint: paint, dataURL: dataURL, material: material, texture: texture, bannerMaterial: bannerMaterial,
-    pole: pole, staff: staff, banner: banner, hand: hand, car: car, flush: flush,
+    pole: pole, half: half, isHalf: function (id) { return !!DOWN[id]; }, staff: staff, banner: banner, hand: hand, car: car, flush: flush,
     setCustom: setCustom, setRegime: setRegime, setOver: setOver, custom: function (id) { return CUSTOM[id] ? clone(CUSTOM[id]) : null; },
     regime: function (id) { return REGIME[id] || null; },
     designer: designer, tagged: function (t) { return (TAGS[t] || []).slice(); },
