@@ -50,22 +50,14 @@
     ["vane",3,()=>!!(D("vane")&&D("vane").gone),"The old lady on the rock is gone. Thirty years of dinners for a dead man, and now nobody lays the table."],
     ["holub",12,()=>!!(D("renner")&&(D("renner").done||0)>=2),"You do things for Holub. Then I have not seen you."],
     ["hunt",12,()=>!!(D("renner")&&D("renner").hunt),"There were two men here asking what you look like. I said I had never seen you. I had."],
-    // the north road and the desert road (north_road.js, desert_road.js): what they came to
-    ["caleb",15,()=>R("north")==="home","Caleb Reeve eats at his sister's table. We have all seen it, and nobody has seen anything."],
-    ["calebout",8,()=>/out|home/.test(R("north")),"They count them every morning. Since the wall it is one short, and every morning they count again."],
-    ["calebtold",8,()=>R("north")==="told","The yard is half empty. Somebody went to the gate and told them something. Fifteen hundred, they say that pays."],
-    ["powder",9,()=>/out|home/.test(R("north")),"That was our powder, the wall in Red Bluff. Otto has not said a word about it. That is how you know."],
-    ["bendlit",11,()=>F.first&&F.first.desert&&F.first.desert.light>day(),"The bulbs are burning. My wife sat outside last night and read a newspaper. Only because she could."],
-    ["eddie",7,()=>/over|paid/.test(R("desert")),"Nora Pike laughed the other day. The whole yard stopped to look."],
-    ["eddiedead",7,()=>R("desert")==="dead","Nora does not ask the drivers any more whether they have seen a tanker."],
-    // and what one hears of them somewhere else, before one has been there
+    // what one hears of a place before one has been there (what came of it, its own file says: north_road.js, desert_road.js, bargains.js)
     ["saw",14,()=>day()>=2&&!R("north"),"If you have a car: the woman at the saw in Timberline pays for a load of planks to Red Bluff. Nobody wants to drive it."],
     ["saw2",2,()=>!R("north"),"At the mill in Timberline she has a load for Red Bluff and nobody to take it. It is only planks. It is where they go."],
     ["dark",4,()=>!Q("desert"),"I came through Copper Bend at night. Not one bulb along the road. The woman in the diner would pay for fuel, if anybody brought it."],
     ["dark2",14,()=>day()>=3&&!Q("desert"),"There is a town down by the smelter that has no light. Four drums of fuel would do it. Mesa Verde has plenty."],
     ["tanker",7,()=>!/free|over|paid|dead/.test(R("desert")),"Nora's brother drove a tanker down the desert road. The road is still there."],
-    ["rock",13,()=>!(D("vane")&&D("vane").light),"From the orchard you used to see a light out at sea, west of Westhaven. My mother set the clock by it."],
-    ["boat",12,()=>!!(D("renner")&&!D("renner").gone),"Mondays and Thursdays the dogs along the coast bark at midnight. There is no light out there. There is a boat."]];
+    ["oldlight",13,()=>!(D("vane")&&D("vane").light),"From the orchard you used to see a light out at sea, west of Westhaven. My mother set the clock by it."],
+    ["nightboat",12,()=>!!(D("renner")&&!D("renner").gone),"Mondays and Thursdays the dogs along the coast bark at midnight. There is no light out there. There is a boat."]];
   const nice=s=>String(s||"").toLowerCase().replace(/(^|[\s&-])([a-z])/g,(m,a,b)=>a+b.toUpperCase()),hail=h=>h<11.5?"Morning.":h<17.5?"Afternoon.":"Evening.";
   F.localSays=(rec,town,h,bad)=>{
     if(bad){rec.bad=day();return["They say you cleaned out "+bad+". Walk on.","I know what you did at "+bad+". So does everybody.","We had a quiet street until you went into "+bad+"."][(rec.k||0)%3];}
