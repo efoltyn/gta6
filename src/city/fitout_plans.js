@@ -1083,9 +1083,8 @@
   });
 
   // A TV ON A MEDIA CONSOLE facing `yaw`: a console on short legs with door
-  // fronts, and the game's one set (B.tv, city/newsroom.js) standing on its
-  // foot ON the console. The picture: somebody left the news on, and it is
-  // NEWS ONE, the real news of this city.
+  // fronts, and the game's one set (B.tv, city/television.js) standing on its
+  // foot ON the console, on whatever whoever lives here has on.
   function drawTV(B, x, z, yaw, len) {
     const fx = Math.round(Math.sin(yaw)), fz = Math.round(Math.cos(yaw));
     const along = fx === 0;                      // screen spans x when it faces ±z

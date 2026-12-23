@@ -217,7 +217,7 @@
     return best;
   }
 
-  // ---- THE TV: the game's one set (city/newsroom.js, through B.tv), hung
+  // ---- THE TV: the game's one set (city/television.js, through B.tv), hung
   // on a free run of wall with its screen centre `cy` over the floor. On
   // NEWS ONE, like every set in the city.
   function wallTV(B, occ, S, w, cy, salt) {

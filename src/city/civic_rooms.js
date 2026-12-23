@@ -819,7 +819,8 @@
     seatRow(P.at(Ti - 0.36, 3.5, -1, 0), 6, C.teal); seatRow(P.at(Ti - 3.9, 3.5, 1, 0), 6, C.teal);
     seatRow(P.at(wa - 1.7, V1 - 0.42, 0, -1), 5, C.teal);
     P.furn("coffee", wa, 3.5, 0, 1, { len: 1.0 });
-    P.tv(Ti - 0.02, 6.6, -1, 0, { w: 1.0, mount: "wall", atWall: true, y: P.fy + 2.1 });
+    // (over the heads of the row on the inner wall, where both others see it: on the outer wall it hung across a window)
+    P.tv(wa, V1 - T / 2 - 0.005, 0, -1, { w: 1.2, mount: "wall", atWall: true, y: P.fy + 2.1 });
     P.furn("planter", Ti - 0.5, w0 + 0.55, 0, 1, { kind: "tree", s: 0.9 });
     bin(P, Ti - 0.5, 6.0);
     // the other side: wheelchairs by the door, a row on the wall, and the triage bay behind its curtain

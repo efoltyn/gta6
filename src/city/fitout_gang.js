@@ -1554,8 +1554,7 @@
     flatTV(B, x, z, yaw, ct - B.fy, on, 0.98);
   }
   // a flat screen on its foot, `up` above the floor; `W` the body width.
-  // The game's one set (B.tv, city/newsroom.js); when it is on it is on
-  // NEWS ONE, the real news of this city.
+  // The game's one set (B.tv, city/television.js), when it is on.
   function flatTV(B, x, z, yaw, up, on, W) {
     if (B.tv) B.tv(x, z, yaw, { w: W - 0.03, mount: "stand", base: B.fy + up, on: on });
   }

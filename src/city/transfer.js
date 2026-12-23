@@ -13,7 +13,7 @@
    adds what sits between the count and the handover:
 
    1. ELECTION NIGHT. When the home country's race is counted, NEWS ONE's
-      decision desk takes every screen (newsroom.js live "results"): the two
+      decision desk takes every screen (television.js live "results"): the two
       names, the national share, and the cities called one by one off the
       real per-city tally, then the projection.
    2. THE COUNT IS HELD. If the sitting President is the player and he lost,
@@ -122,7 +122,7 @@
     return true;
   }
   function paintNight() {
-    const N = CBZ.news; if (!N || !N.live || !NIGHT.n) return;
+    const N = CBZ.tv; if (!N || !NIGHT.n) return;
     const n = NIGHT.n, c = n.candidates;
     let va = 0, vb = 0, wa = 0, wb = 0;
     const D = [];
@@ -167,7 +167,7 @@
     }
     // the projection has been up long enough: back to the studio
     NIGHT.on = false;
-    const N = CBZ.news; if (N && N.live) { try { N.live(null); } catch (e) {} }
+    const N = CBZ.tv; if (N) { try { N.live(null); } catch (e) {} }
     if (NIGHT.pend) { const f = NIGHT.pend; NIGHT.pend = null; try { f(); } catch (e) {} }
   }
 

@@ -1258,7 +1258,7 @@
       renderer.setRenderTarget(target);
       renderer.render(CBZ.scene, feedCam);
       scopeRestore();
-      if (capScene) {
+      if (capScene && !cam.plain) {                       // (a telephone's own picture has nothing written on it)
         drawCaption(cam);
         renderer.autoClear = false;
         renderer.clearDepth();

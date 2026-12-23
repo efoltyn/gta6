@@ -1626,13 +1626,15 @@
     commit();
     showTV(a.press[a.press.length - 1]);
   }
+  // it is in the news, on every set (city/newsroom.js), with the picture that was taken; the one in your room is on that channel
+  const SHOTS = {};
   function showTV(st) {
-    const R = RM(), K = paper(); if (!R || !R.tv || !R.tv.show || !K || !K.tv || !st) return;
-    if (RT.tvKey === st.headline) return;
+    if (!st || RT.tvKey === st.headline) return;
     RT.tvKey = st.headline;
-    try {
-      R.tv.show(K.tv({ headline: st.tv ? st.tv.headline : st.headline, sub: st.tv ? st.tv.sub : st.deck, ticker: st.tv ? st.tv.ticker : (st.body || []).join("   "), photo: st.photoKey ? (photoOf(st.photoKey) || null) : null, live: true }));
-    } catch (e) {}
+    const T = st.tv || {}, src = st.photoKey ? photoOf(st.photoKey) : null; let im = src && typeof src === "object" ? src : null;
+    if (typeof src === "string" && src && typeof Image !== "undefined") { im = SHOTS[st.photoKey] || (SHOTS[st.photoKey] = new Image()); if (im.src !== src) im.src = src; }
+    if (CBZ.news) { try { CBZ.news.push(clean(T.headline || st.headline), { kind: st.prio > 1 ? "breaking" : "story", cat: "CRIME", look: "police", sub: clean(T.sub || st.deck || ""), photo: im, key: "bureau:" + st.headline, hold: 600 }); } catch (e) {} }
+    const R = RM(); if (R && R.tv && R.tv.news) { try { R.tv.news(); } catch (e) {} }
   }
   const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
   function sidebarFor() {

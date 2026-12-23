@@ -44,6 +44,18 @@
          { outfit, skin, hair, hairStyle, build, age, cap, shortSleeve }
                                        — or describe one that isn't spawned
    opts: { w, h }                      — default 168x224 (a 3:4 ID card)
+         { frame: "bust" }             — head and shoulders (default "fit": crown to knee)
+         { clear: true }               — nothing behind him
+
+   AND THE SAME PICTURE WHILE THE GAME GOES ON:
+
+     CBZ.cityMugshotSoon(spec, opts)   -> <canvas>, null (it is being taken: ask
+                                          again), false (there will be none)
+
+   Somebody nobody has met yet is a body to be built, clothes to be cut, programs
+   to be linked and a picture to come back off the card: a tenth of a second and
+   more in one frame (page, phone, r94: 152 ms on the television's third face).
+   Here each of these has a frame of its own, one person at a time.
 
    CACHED by look signature, so re-rendering the same person costs nothing and
    a card that repaints every frame never touches the GPU twice.
@@ -158,8 +170,7 @@
   }
 
   /* ---------------- the shot -------------------------------------------- */
-  function buildRig(B, L) {
-    if (B.rig && B.rig.group) B.scene.remove(B.rig.group);
+  function bodyOf(L) {
     const c = {
       legs: 0x39414f, torso: 0x8a939c, collar: 0x8a939c, arms: 0x8a939c,
       skin: L.skin, hair: L.hair, shoes: 0x2b2b2b,
@@ -173,10 +184,23 @@
     if (L.cap) { c.cap = L.capColor; c.capKind = L.capKind; }
     const rig = CBZ.makeCharacter(c);
     rig.group.position.set(0, 0, 0);
-    B.scene.add(rig.group);
-    B.rig = rig;
-    B.bodySig = bodySigOf(L);
     return rig;
+  }
+  // one at a time stands in the booth
+  function putIn(B, rig, sig) {
+    if (B.rig && B.rig !== rig && B.rig.group) B.scene.remove(B.rig.group);
+    B.scene.add(rig.group); B.rig = rig; B.bodySig = sig;
+    return rig;
+  }
+  function buildRig(B, L) { return putIn(B, bodyOf(L), bodySigOf(L)); }
+  // DRESS THE BODY through the one wardrobe. `iso` clones the garment
+  // material for this rig alone, so photographing somebody can never repaint
+  // the people sharing that cached atlas out in the street.
+  function wear(rig, L) {
+    rig._inkFrom = L.inkSrc || null;
+    if (L.rec && L.rec.colors && CBZ.cityRecolorRig) {
+      try_(function () { CBZ.cityRecolorRig(rig, L.rec.colors, L.rec, { iso: true }); });
+    } else if (CBZ.tattoo) CBZ.tattoo.refresh(rig);
   }
 
   function backdrop(cc, w, h) {
@@ -195,20 +219,30 @@
     cc.fillStyle = vg; cc.fillRect(0, 0, w, h);
   }
 
-  function shoot(L, w, h) {
+  /* HOW NEAR. "fit" (as it was): the crown down to the knee, for whoever has to
+     find these clothes in a crowd. "bust": head and shoulders, the picture of a
+     person a television, a newspaper or a telephone shows. Measured off the head
+     of the body that stands there, a child's as well as a man's.
+     `clear`: no wall behind him, for whoever lays him on a picture of his own. */
+  function frameOf(rig, how) {
+    if (how !== "bust" || !rig.head) return null;
+    rig.group.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(rig.head), H = b.max.y - b.min.y;
+    if (!(H > 0.05)) return null;
+    return { x: (b.min.x + b.max.x) / 2, z: (b.min.z + b.max.z) / 2, top: b.max.y + H * 0.42, bot: b.min.y - H * 1.12 };
+  }
+  function shoot(L, w, h, how, clear) {
     const B = booth();
     if (!B) return null;
     const rig = (B.rig && B.bodySig === bodySigOf(L)) ? B.rig : buildRig(B, L);
     if (!rig) return null;
-
-    // DRESS THE BODY through the one wardrobe. `iso` clones the garment
-    // material for this rig alone, so photographing somebody can never repaint
-    // the people sharing that cached atlas out in the street.
-    rig._inkFrom = L.inkSrc || null;
-    if (L.rec && L.rec.colors && CBZ.cityRecolorRig) {
-      try_(function () { CBZ.cityRecolorRig(rig, L.rec.colors, L.rec, { iso: true }); });
-    } else if (CBZ.tattoo) CBZ.tattoo.refresh(rig);
-
+    wear(rig, L); aim(B, rig, w, h, how);
+    B.rend.setSize(w, h, false);
+    B.rend.render(B.scene, B.cam);
+    renders++;
+    return card(B.rend.domElement, w, h, clear);   // same tick — the buffer is still live
+  }
+  function aim(B, rig, w, h, how) {
     // a calm standing 3/4 — the fit reads, the face reads, nothing is posed
     rig.group.rotation.y = -0.34;
     if (rig.neck) rig.neck.rotation.set(0, 0, 0);
@@ -221,46 +255,97 @@
     const bot = isFinite(box.min.y) ? box.min.y : 0;
     const bodyH = Math.max(0.6, (isFinite(box.max.y) ? box.max.y : 1.8) - bot);
     const yTop = bot + bodyH * 1.10, yBot = bot + bodyH * 0.16;   // headroom, then down past the knee
-    const cy = (yTop + yBot) / 2;
+    const near = frameOf(rig, how), y1 = near ? near.top : yTop, y0 = near ? near.bot : yBot, cx = near ? near.x : 0, cz = near ? near.z : 0;
+    const cy = (y0 + y1) / 2;
     B.cam.aspect = w / h;
-    B.cam.fov = 26;
+    B.cam.fov = near ? 17 : 26;
     // the 3/4 turn swings a shoulder toward the lens — a little pad, so the
     // near arm never clips the frame edge
-    const dist = ((yTop - yBot) / 2) / Math.tan((B.cam.fov * Math.PI / 180) / 2) * 1.06;
-    B.cam.position.set(0, cy, dist);
-    B.cam.lookAt(0, cy, 0);
+    const dist = ((y1 - y0) / 2) / Math.tan((B.cam.fov * Math.PI / 180) / 2) * (near ? 1 : 1.06);
+    B.cam.position.set(cx, cy, cz + dist);
+    B.cam.lookAt(cx, cy, cz);
     B.cam.updateProjectionMatrix();
-    B.rend.setSize(w, h, false);
-    B.rend.render(B.scene, B.cam);
-    renders++;
-
+  }
+  function card(im, w, h, clear) {
     const canvas = document.createElement("canvas");
     canvas.width = w; canvas.height = h;
     const cc = canvas.getContext("2d");
     if (!cc) return null;
-    backdrop(cc, w, h);
-    cc.drawImage(B.rend.domElement, 0, 0, w, h);   // same tick — the buffer is still live
+    if (!clear) backdrop(cc, w, h);
+    cc.drawImage(im, 0, 0, w, h);
     return canvas;
   }
 
   /* ---------------- the handles ----------------------------------------- */
-  function entry(spec, opts) {
-    if (CFG.CITY_MUGSHOT === false) return null;
+  function orderOf(spec, opts) {
     opts = opts || {};
     const w = Math.max(48, Math.min(512, opts.w | 0 || DEF_W));
     const h = Math.max(48, Math.min(512, opts.h | 0 || DEF_H));
-    const L = look(spec);
-    const sig = lookSig(L, w, h);
+    const L = look(spec), how = opts.frame || "fit", clear = !!opts.clear;
+    return { L: L, w: w, h: h, how: how, clear: clear, sig: lookSig(L, w, h) + (how === "fit" ? "" : how) + (clear ? "/clear" : "") };
+  }
+  function kept(sig) {
     for (let i = 0; i < cache.length; i++) {
       if (cache[i].sig === sig) { const hit = cache.splice(i, 1)[0]; cache.push(hit); return hit; }
     }
-    const canvas = shoot(L, w, h);
-    if (!canvas) return null;
+    return null;
+  }
+  function keep(sig, canvas) {
     const e = { sig: sig, canvas: canvas, url: "" };
     cache.push(e);
     while (cache.length > CACHE_MAX) cache.shift();
     return e;
   }
+  function entry(spec, opts) {
+    if (CFG.CITY_MUGSHOT === false) return null;
+    const O = orderOf(spec, opts), hit = kept(O.sig);
+    if (hit) return hit;
+    const canvas = shoot(O.L, O.w, O.h, O.how, O.clear);
+    return canvas ? keep(O.sig, canvas) : null;
+  }
+
+  /* ---------------- one after the other, a step a frame ----------------- */
+  const LINE = [], NEVER = new Map(); let turn = null, worst = 0;
+  const clock = function () { return typeof performance !== "undefined" && performance.now ? performance.now() : Date.now(); };
+  function* sitting(O) {
+    const B = booth(); if (!B) return null; yield;
+    const L = O.L, rig = bodyOf(L); if (!rig) return null; yield;
+    // (shoes, hat, cloth and hair cut one after the other; then he puts them on)
+    if (L.rec && L.rec.colors && CBZ.cityDressSteps) { yield* CBZ.cityDressSteps(rig, L.rec.colors, L.rec); yield; }
+    wear(rig, L); yield;
+    const stand = function () { putIn(B, rig, bodySigOf(L)); aim(B, rig, O.w, O.h, O.how); };
+    stand();
+    if (B.rend.compileAsync) {
+      let linked = false; const ok = function () { linked = true; }; B.rend.compileAsync(B.scene, B.cam).then(ok, ok); yield;
+      for (const t = clock(); !linked && clock() - t < 4000;) yield;
+    }
+    stand(); B.rend.setSize(O.w, O.h, false); B.rend.render(B.scene, B.cam); renders++;
+    // (the picture is fetched when the card has drawn it, not waited for)
+    let im = B.rend.domElement;
+    if (typeof createImageBitmap === "function") {
+      let got; const t = clock(); createImageBitmap(im).then(function (b) { got = b; }, function () { got = null; }); yield;
+      while (got === undefined && clock() - t < 2000) yield;
+      im = got; if (!im) { stand(); B.rend.setSize(O.w, O.h, false); B.rend.render(B.scene, B.cam); im = B.rend.domElement; }
+    }
+    const cv = card(im, O.w, O.h, O.clear); if (im.close) im.close();
+    return cv;
+  }
+  CBZ.cityMugshotSoon = function (spec, opts) {
+    if (CFG.CITY_MUGSHOT === false || broken) return false;
+    const O = orderOf(spec, opts), hit = kept(O.sig); if (hit) return hit.canvas;
+    const no = NEVER.get(O.sig); if (no != null && clock() - no < 60000) return false;
+    if (!(turn && turn.O.sig === O.sig) && !LINE.some(function (q) { return q.sig === O.sig; })) { LINE.push(O); if (LINE.length > 12) LINE.shift(); }
+    return null;
+  };
+  function step() {
+    if (!turn) { if (!LINE.length) return; const O = LINE.shift(); turn = { O: O, it: sitting(O) }; }
+    const t = clock(); let q; try { q = turn.it.next(); } catch (e) { q = { done: true, value: null }; if (window.console) console.warn("[mugshot]", e); }
+    worst = Math.max(worst, clock() - t);
+    if (!q.done) return;
+    if (q.value) keep(turn.O.sig, q.value); else { NEVER.set(turn.O.sig, clock()); if (NEVER.size > 40) NEVER.delete(NEVER.keys().next().value); }
+    turn = null;
+  }
+  if (CBZ.onAlways) CBZ.onAlways(97.3, step);
 
   CBZ.cityMugshotCanvas = function (spec, opts) {
     const e = entry(spec, opts);
@@ -285,7 +370,7 @@
     return {
       enabled: CFG.CITY_MUGSHOT !== false, booth: !!R, broken: broken,
       sharedContext: !!(R && !R.owned),          // 1 = borrowing charpanel's renderer (the goal)
-      cached: cache.length, renders: renders,
+      cached: cache.length, renders: renders, waiting: LINE.length + (turn ? 1 : 0), msStep: +worst.toFixed(1),
     };
   };
 })();
