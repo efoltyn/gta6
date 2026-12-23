@@ -72,7 +72,7 @@
   CBZ.cityGangs = CBZ.cityGangs || [];
   let warT = 0;          // ambient rival-vs-rival war director cooldown
   let deskSlot = -1;
-  let warClock = 60;     // seconds until any two of them may go at it again (launchWar)
+  const FIRST_WAR = 600; let warClock = FIRST_WAR;     // seconds until any two of them may go at it (again: launchWar). Not in the first minutes of a life
   let incomeT = 0;       // territory payday cooldown (GTA: turf = money)
   let reprisalT = 0;     // escalation tick for provoked gangs hunting the player
   let driveT = 0;        // global drive-by cadence limiter
@@ -3264,7 +3264,7 @@
     // clear the gang-OPS scratch (dealers/buyers/extorters + the cash carrot) while
     // the records still exist — gangops.js owns it (optional: it may not be loaded).
     if (CBZ.cityGangOpsReset) CBZ.cityGangOpsReset();
-    CBZ.cityGangs.length = 0; warT = 0; incomeT = 0; reprisalT = 0; driveT = 0; shapeT = 0;
+    CBZ.cityGangs.length = 0; warT = 0; warClock = FIRST_WAR + rng() * 500; incomeT = 0; reprisalT = 0; driveT = 0; shapeT = 0;
     if (CBZ.cityVendettaReset) CBZ.cityVendettaReset();   // no stale snitch runs / loyalty feuds
     if (CBZ.cityTurfReset) CBZ.cityTurfReset();   // clear the zone/alliance meta for a fresh run
     // clear any in-flight drive-by cars
@@ -3742,7 +3742,7 @@
     // ---- DYNAMIC RIVAL-vs-RIVAL WAR DIRECTOR ----
     // A flush, aggressive crew picks on the WEAKEST nearby rival (exploitable:
     // bait two gangs into each other, then walk into the thinned-out turf).
-    warT -= dt; if (warClock > 0) warClock -= dt;
+    warT -= dt; if (warClock > 0) warClock -= dt * ((CBZ.nightAmount || 0) > 0.4 ? 1 : 0.5);        // (by day half as often: they have eyes on them then)
     if (warT <= 0) {
       warT = 8 + rng() * 9;          // (asked as often as that; warClock says when)
       const live = warClock > 0 ? [] : CBZ.cityGangs.filter((x) => !x.isPlayer && !x.playerOwned && x.turf.length && gangStrength(x) >= 2);

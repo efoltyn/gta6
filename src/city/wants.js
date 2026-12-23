@@ -158,7 +158,7 @@
     // (hits first: half of all that comes is one, and the biggest that can be is asked before the others)
     const hits = can.filter(function (q) { return !KINDS[q].step; }).reverse(), rest = can.filter(function (q) { return KINDS[q].step; }), from = hits.length && (!rest.length || roll(0x31) < 0.5) ? hits : rest, k = from === hits ? hits.filter(function (q, i) { return i === hits.length - 1 || roll(0x32 + i) < 0.55; })[0] : rest[Math.floor(roll(0x35) * rest.length) % Math.max(1, rest.length)];
     const o = k && safe(function () { return KINDS[k].find(); }, null); if (!o) return false;
-    B.n++; B.kind = k; B.who = (B.who || []).concat(o.who.name).slice(-24); L = Object.assign({ k: k, ph: "come", t: 0, go: 0, name: o.mark ? o.mark.name : o.name, at: now() }, o); const w = L.who; w._part = "want"; ear(w, 80); w.cash = Math.max(w.cash | 0, L.pay); if (L.mark) L.mark._hitMark = true; wire(w); if (L.mark) wire(L.mark); return true;
+    B.n++; L = Object.assign({ k: k, ph: "come", t: 0, go: 0, name: o.mark ? o.mark.name : o.name, at: now() }, o); const w = L.who; w._part = "want"; ear(w, 80); w.cash = Math.max(w.cash | 0, L.pay); if (L.mark) L.mark._hitMark = true; wire(w); if (L.mark) wire(L.mark); return true;
   }
   /* Accept and Reject stand beside the hands (city/interactions.js `offer`), so that he can as well do something else to them */
   const keepWord = function (t) { if (CBZ.cityVerbWord && CBZ.cityVerbWord.keep) CBZ.cityVerbWord.keep(t); return t; };
@@ -366,12 +366,20 @@
       // (a save opened with one in it: it goes on if both are still about)
       if (B.live && lived > 6) { const q = B.live, w = person(q.who) || (q.k === "night" ? { name: q.who, gender: q.d.g, pos: { x: 1e6, y: 0, z: 1e6 }, ghost: true } : null), m = q.vp ? null : person(q.name); B.live = null; if (w && KINDS[q.k] && (m || q.vp || KINDS[q.k].step && q.k !== "debt") && q.ph === "on") { L = { d: q.d || null, s: q.s || "", go: 0, k: q.k, who: w, mark: m, name: q.name, pay: q.pay, dep: q.dep, at: q.at, vp: q.vp, ph: "on", t: 0, known: true, line: "Half is paid.", where: "", meet: q.k === "rich" || q.k === "vp" }; if (m) { m._hitMark = true; wire(m); } pinOn(q.s === "back" ? w : m || spotOf(q.vp || q.d) || q.d, q.s === "back" ? w.name : q.name || q.d && q.d.name || "Eleven o'clock", L.line); keep(); } return; }
       const h = K.hour(); if (coolT > 0 || lived < 100 || B.last === K.day() || h < 9.5 || h > 23 || rules() || !K.free() || !K.outside() || D || CBZ.hitmanJobs && CBZ.hitmanJobs.state && safe(function () { return CBZ.hitmanJobs.state(); }, null)) return; if (CBZ.cityMayCome && !CBZ.cityMayCome("want")) { coolT = 20; return; }
-      if (open()) { B.last = K.day(); if (CBZ.cityMayCome) { ear(L.who, 0); CBZ.cityMayCome("want", true, L.who); ear(L.who, 80); } } else coolT = 25; return;
+      if (!open()) coolT = 25; return;
     }
     L.t += d; const w = L.who;
     if (L.ph === "come" || L.ph === "ask") {
-      if (K.gone(w) || K.upset(w) || CBZ.cityNoTime && CBZ.cityNoTime() || L.mark && L.mark.dead) { end("not now"); return; } const r = hyp(w.pos, me.pos);
-      if (L.ph === "come") { if (r > 110 || L.t > 75) { B.last = -9; end("lost him"); return; } if (r < 2.6 && K.free()) { E().stand(w); L.ph = "ask"; L.t = 0; ear(w, 28); say(w, L.line + " " + money(L.pay) + ".", 5); return; } if ((L.go -= d) <= 0) { L.go = 0.6; E().go(w, me.pos.x, me.pos.z, !!L.run); } return; }
+      /* WHOEVER HAS BEEN SENT TO HIM waits till the street is quiet, and is not called away by anything (he is led: city/errand.js). What comes to
+         nothing, because they shoot too long or somebody has hurt him, is not lost: another comes the same day. */
+      const later = function (why) { B.last = -9; if (CBZ.cityCameNot) CBZ.cityCameNot("want"); end(why); coolT = 120; };
+      if (K.gone(w) || K.upset(w) || L.mark && L.mark.dead) { later("something came between"); return; } const r = hyp(w.pos, me.pos), loud = !!(CBZ.cityNoTime && CBZ.cityNoTime());
+      if (loud) { E().stand(w); ear(w, 30); L.t -= d; if ((L.loud = (L.loud || 0) + d) > 60) later("too loud"); return; }
+      if (L.ph === "come") {
+        if (r > 110 || L.t > 75) { later("lost him"); return; }
+        if (r < 2.6) { E().stand(w); if (!K.free()) return; L.ph = "ask"; L.t = 0; ear(w, 28); B.last = K.day(); B.kind = L.k; B.who = (B.who || []).concat(w.name).slice(-24); if (CBZ.cityMayCome) { ear(w, 0); CBZ.cityMayCome("want", true, w); ear(w, 28); } say(w, L.line + " " + money(L.pay) + ".", 5); return; }
+        if ((L.go -= d) <= 0) { L.go = 0.6; E().go(w, me.pos.x, me.pos.z, !!L.run); } return;
+      }
       if (CBZ.cityPedFaceTo) CBZ.cityPedFaceTo(w, me.pos.x, me.pos.z, 1); if (L.t > 26 || r > 9) { say(w, "Forget it.", 1.8); end("walked off"); } return;
     }
     if (L.ph === "turn") { if (K.gone(L.mark) || K.upset(L.mark) || L.t > 25 || !near(L.mark, 9)) unturned(); return; }

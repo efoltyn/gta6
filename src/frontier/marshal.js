@@ -8,7 +8,7 @@
    costs four hundred that he forgets it, for a week. Not paid, he sells it before midnight, and in the south they know where he has
    been. Or the marshal hears where the man is who sells other people's cars.
 
-   Kept with the life: F.first.quill {told, s, owes, boat}, F.first.tale {day, s}
+   Kept with the life: F.first.quill {told, s, owes}, F.first.tale {day, s}
      F.taleStep(T, d, n)   what the night does with it by itself (n: the hour, 24 and more after midnight)
      F.raySees()  he stands across the street;  F.raySells()  he waits in the bar (first_hour.js asks both)
      F.marshal    {ped}                                                                                       */

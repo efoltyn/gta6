@@ -574,7 +574,7 @@
     const robGate = desp ? (A0().bold || 0.5) : (A0().crook || 0.72);
     const robReach = desp ? 38 : 26;
     // (at noon, before everybody, hardly anybody: five a day on one street. After dark as before)
-    const seen = nightAmt() < 0.4 && !ped.gang && (!desp || (CBZ.hash01 ? CBZ.hash01(Math.round((ped.aggr || 0) * 9973), CBZ.dayCount ? CBZ.dayCount() | 0 : 0, 0x4d3) : 0.5) > 0.1);        // (one roll a man and a day, not one a thought)
+    const seen = nightAmt() < 0.4 && (!desp || (CBZ.hash01 ? CBZ.hash01(Math.round((ped.aggr || 0) * 9973), CBZ.dayCount ? CBZ.dayCount() | 0 : 0, 0x4d3) : 0.5) > 0.1);        // (one roll a man and a day, not one a thought)
     if (ped.aggr >= robGate && !seen) {
       const mark = nearestPed(ped, robReach, (p) => !p.vendor && p.kind === "civilian" && (p.wealth || 0) > (desp ? 0.4 : 0.55) && (p.cash | 0) > (desp ? 20 : 40) && p.aggr < ped.aggr && !p.surrender && p.state !== "flee");
       if (mark) {
@@ -715,7 +715,8 @@
   // the hierarchy's scored hook). This is how a soldier earns his stripes.
   function goClimb(ped, A, N) {
     // a rival gangster nearby is a chance to put a body in for the crew
-    const rival = nearestPed(ped, 24, (p) => p.gang && p.gang !== ped.gang && p.kind !== "cop" && !p.surrender);
+    // (at war with that one's: city/peds.js cityGangFoes. It was anybody of another colour, at noon, before the bakery)
+    const rival = nearestPed(ped, 24, (p) => p.gang && p.gang !== ped.gang && p.kind !== "cop" && !p.surrender && !!(CBZ.cityGangFoes && CBZ.cityGangFoes(ped, p)));
     if (rival) {
       ped.rage = rival; ped.state = "fight";
       ped.target.set(rival.pos.x, 0, rival.pos.z);
