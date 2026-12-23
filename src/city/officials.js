@@ -853,6 +853,8 @@
       return true;
     },
     identityOf: identityOf,
+    // an office that stands empty is given back to the one who had it from the first day (src/frontier/chair.js)
+    reseat: function (id) { const rec = CBZ.polity && CBZ.polity.get ? CBZ.polity.get(id) : null; if (!rec || !rec.office || rec.office.holder) return false; mintHolder(rec, true); return !!rec.office.holder; },
     /* A CITY'S COUNCIL. The polity has a mayor and a deputy per city and
        nothing below them, so the chamber at City Hall (games/government.js)
        used to seat whoever held ANY office anywhere: foreign presidents, a

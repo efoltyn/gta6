@@ -858,7 +858,9 @@
     }
     // A MAYOR WHO STANDS IN HIS TOWN (src/frontier) stays in office until somebody comes for the chair: a count every
     // seventeen minutes put a stranger's name on it while the same woman went on standing before her hall.
-    if (CBZ.frontier && CBZ.frontier.holder && CBZ.frontier.holder(id) && !race.pledged && rec.office.holder && !isPlayerSid(rec.office.holder)) {
+    // What the player holds there is kept or lost by the count at noon (src/frontier/chair.js), and by nothing else.
+    const FR = CBZ.frontier;
+    if (FR && (FR.keeps && FR.keeps(id) || FR.holder && FR.holder(id) && !race.pledged && rec.office.holder && !isPlayerSid(rec.office.holder))) {
       if (rec.office.termDay != null && day >= rec.office.termDay - CAMPAIGN_DAYS) rec.office.termDay = day + termDaysFor(rec);
       return;
     }

@@ -137,17 +137,17 @@
   function keys(p) {
     const I = CBZ.interactions; if (!I || !I.registerFor || p._firstRows) return; p._firstRows = true;
     ["e", "i", "j", "k"].forEach(function (slot, i) { const at = function () { const t = TALKS.filter(function (q) { return q.who() === p; })[0], L = t ? t.set() : []; T1 = t; return L[i] || null; }; let T1 = null;
-      I.registerFor(p, { id: "first-" + i, slot: slot, prio: 64 - i, campaignSafe: true, label: function () { const r = at(); return r ? r.label : ""; }, canShow: function () { return !!at(); }, onSelect: function () { const r = at(); if (r) { HOLD = { t: T1, p: p, at: LIVED }; r.fn(); } } }); });
+      I.registerFor(p, { id: "first-" + i, slot: slot, prio: 64 - i, campaignSafe: true, label: function () { const r = at(); return r ? r.label : ""; }, canShow: function () { return !!at(); }, onSelect: function () { const r = at(); if (r) { HOLD = { t: T1, p: p, at: clock() }; r.fn(); } } }); });
   }
   /* WHOSE BUTTONS THEY ARE, when two of them stand before him. Who has been answered keeps them till he is through (HOLD);
      who only has an offer to make (`low`) waits for whoever has something to settle; else the nearest. */
-  let HOLD = null;
+  let HOLD = null; const clock = function () { return CBZ.now != null ? CBZ.now / 1000 : LIVED; };          // (his own clock stands still in a world without his people)
   function speaker(not) {
-    let best = null, bd = 1e9; const H = HOLD && LIVED - HOLD.at < 25 ? HOLD : null;
+    let best = null, bd = 1e9; const H = HOLD && clock() - HOLD.at < 25 ? HOLD : null;
     for (const t of TALKS) { if (t === not) continue; const p = t.who(); if (!p || gone(p) || upset(p)) continue; const d = hyp(p.pos, P().pos) + (H && H.t === t && H.p === p ? -60 : 0) + (t.low && t.low() ? 30 : 0); if (d < bd && t.set().length) { bd = d; best = t; } }
     return best;
   }
-  (CBZ.dockWords = CBZ.dockWords || []).push(function () { const t = speaker(null); return t ? { name: t.name(), set: t.set().map(function (r) { return Object.assign({}, r, { fn: function () { HOLD = { t: t, p: t.who(), at: LIVED }; r.fn(); } }); }) } : null; });
+  (CBZ.dockWords = CBZ.dockWords || []).push(function () { const t = speaker(null); return t ? { name: t.name(), set: t.set().map(function (r) { return Object.assign({}, r, { fn: function () { HOLD = { t: t, p: t.who(), at: clock() }; r.fn(); } }); }) } : null; });
 
   /* ================================================================
      THE COLLECTOR
