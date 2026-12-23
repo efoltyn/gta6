@@ -63,7 +63,7 @@
     return q;
   }
   const put=(how,m,tone)=>{const q=im(how);if(q.n>=q.cap)return;q.m.setMatrixAt(q.n,m);q.m.setColorAt(q.n++,tone);};
-  const toneOf=(gd,k)=>{const t=(gd.id&&G[gd.id].tone)||0xffffff,h=.93+.09*H(k,3,0xe1);return col.setHex(t).multiplyScalar(gd.burnt?.25:h);};
+  const toneOf=(gd,k)=>{const t=gd.tone||(gd.id&&G[gd.id].tone)||0xffffff,h=.93+.09*H(k,3,0xe1);return col.setHex(t).multiplyScalar(gd.burnt?.25:h);};
   const FAR={apples:0xa66a40,fish:0xa9bcc4,planks:0xb8925b,jars:0xb8843c,rounds:0xc49a50,scrap:0x6f5646,drum:0x2b527d,chest:0x454c32,bottles:0x9d8048,keg:0x5a4030,carton:0xa98358,case:0},FARD=phone?25:45,farTone=(gd,how)=>{const c=gd.id&&G[gd.id].tone||FAR[how]||0xb0a890;return col.setHex(c).multiplyScalar(gd.burnt?.25:1);};
   const howOf=gd=>gd.how||(gd.id&&G[gd.id].how)||"carton",shown=o=>{for(let q=o;q;q=q.parent)if(q.visible===false)return false;return true;};
   // where crate k stands on a stand's two pallets: two by two on each, then the next four
@@ -209,7 +209,7 @@
   function harm(b,hard,by){
     const gd=b.goods;if(!gd||b.dead)return;const d=gd.id?G[gd.id]:gd.charge?{burn:3}:{},how=howOf(gd),x=b.x,y=b.y,z=b.z,car=b.car;
     if(hard>0&&hard<(BRIT[how]||9))return;
-    if(d.burn>=2&&(hard<=0||hard>BRIT[how]*1.25)){const two=d.burn===3;L.gone(b);if(two&&C.cityExplosion)C.cityExplosion(x,z,gd.charge?{y:y+.4,power:1.9,radius:8,byPlayer:!!by,cause:"powder"}:{y:y+.3,power:.8,radius:5.5,byPlayer:!!by,cause:"powder"});else if(C.blastFire)C.blastFire(x,y,z,9,1.1);if(car&&!car.dead&&C.cityCarIgnite)C.cityCarIgnite(car,!!by);return;}
+    if(d.burn>=2&&(hard<=0||hard>BRIT[how]*1.25)){const two=d.burn===3;L.gone(b);if(two&&C.cityExplosion)C.cityExplosion(x,z,gd.soft?{y:y+.4,power:.6,radius:4.5,byPlayer:false,cause:"powder"}:gd.charge?{y:y+.4,power:1.9,radius:8,byPlayer:!!by,cause:"powder"}:{y:y+.3,power:.8,radius:5.5,byPlayer:!!by,cause:"powder"});else if(C.blastFire)C.blastFire(x,y,z,9,1.1);if(car&&!car.dead&&C.cityCarIgnite)C.cityCarIgnite(car,!!by);return;}
     if(hard===-1||gd.hurt||hard>0&&/jars|bottles/.test(how)){chips(b,hard===-1?0x1c1a18:0x94714a,3);if(hard===-1&&d.burn&&C.blastFire&&!car)C.blastFire(x,y,z,6,.7);L.gone(b);return;}
     gd.hurt=1;chips(b,0x94714a,1);sfx("thud");
   }
