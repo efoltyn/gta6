@@ -985,12 +985,11 @@
   // ============================================================
   //  RESET (mode.js / careers reset path) — clear meta state for a fresh run
   // ============================================================
-  CBZ.cityTurfReset = function () { flipMuteT = 150;      // (a new life: whose streets these have always been is no news)
-   
+  CBZ.cityTurfReset = function () {
     zones = []; zonesBuilt = false; won = false; startPop = 0;
     for (const k in rel) delete rel[k];
     _rallyCool = 0;
-    flipMuteT = 0;
+    flipMuteT = 150;                 // (a new life: whose streets these have always been is no news)
   };
 
   // ============================================================
