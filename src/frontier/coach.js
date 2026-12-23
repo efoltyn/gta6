@@ -86,10 +86,10 @@
   F.coachSigns=A=>{
     const S=F.coachStops(),taken=new Set(["14:W","W:E"]),towns=new Set([14,"W"]);                          // (these two stand already: dress.js, first_hour.js)
     const parts=[],col=(geo,hex)=>{const c=new THREE.Color(hex),n=geo.attributes.position.count,a=new Float32Array(n*3);for(let i=0;i<n;i++)a.set([c.r,c.g,c.b],i*3);geo.setAttribute("color",new THREE.BufferAttribute(a,3));parts.push(geo.toNonIndexed());};
-    col(new THREE.CylinderGeometry(.045,.05,2.75,8).translate(0,1.37,0),0x4c5559);col(new THREE.CylinderGeometry(.16,.2,.1,8).translate(0,.05,0),0x3a4044);col(new THREE.BoxGeometry(.4,.55,.06).translate(0,1.45,.05),0xd8d2c0);col(new THREE.BoxGeometry(.44,.6,.05).translate(0,1.45,.03),0x2f5a4c);
+    col(new THREE.CylinderGeometry(.045,.05,2.75,8).translate(0,1.37,0),0x4c5559);col(new THREE.CylinderGeometry(.16,.2,.1,8).translate(0,.05,0),0x3a4044);col(new THREE.BoxGeometry(.4,.55,.06).translate(0,1.45,.05),0xd8d2c0);col(new THREE.BoxGeometry(.3,.045,.01).translate(0,1.66,.082),0x2f5a4c);for(let i=0;i<7;i++){col(new THREE.BoxGeometry(.07,.016,.01).translate(-.12,1.58-i*.045,.082),0x3c423f);col(new THREE.BoxGeometry(.1+(i*37%5)*.02,.016,.01).translate(.02+(i*37%5)*.01,1.58-i*.045,.082),0x6a6f69);}col(new THREE.BoxGeometry(.44,.6,.05).translate(0,1.45,.03),0x2f5a4c);
     const pos=[],nor=[],cl=[];for(const p of parts){pos.push(...p.attributes.position.array);nor.push(...p.attributes.normal.array);cl.push(...p.attributes.color.array);}const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));geo.setAttribute("normal",new THREE.Float32BufferAttribute(nor,3));geo.setAttribute("color",new THREE.Float32BufferAttribute(cl,3));
     const cv=document.createElement("canvas");cv.width=128;cv.height=128;const c=cv.getContext("2d");c.fillStyle="#2f5a4c";c.fillRect(0,0,128,128);c.strokeStyle="#e9e2cc";c.lineWidth=6;c.strokeRect(7,7,114,114);c.fillStyle="#e9e2cc";c.textAlign="center";c.textBaseline="middle";c.font="700 30px Georgia, serif";c.fillText("COACH",64,50);c.font="700 17px Georgia, serif";c.fillText("RIVERGATE",64,86);const tex=new THREE.CanvasTexture(cv);if(THREE.SRGBColorSpace)tex.colorSpace=THREE.SRGBColorSpace;
-    const plate=new THREE.InstancedMesh(new THREE.BoxGeometry(.64,.64,.045),new THREE.MeshLambertMaterial({map:tex}),S.length),pole=new THREE.InstancedMesh(geo,new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true}),S.length),m=new THREE.Matrix4(),q=new THREE.Quaternion(),up=new THREE.Vector3(0,1,0),one=new THREE.Vector3(1,1,1);
+    const plate=new THREE.InstancedMesh(new THREE.BoxGeometry(.64,.64,.115),new THREE.MeshLambertMaterial({map:tex}),S.length),pole=new THREE.InstancedMesh(geo,new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true}),S.length),m=new THREE.Matrix4(),q=new THREE.Quaternion(),up=new THREE.Vector3(0,1,0),one=new THREE.Vector3(1,1,1);
     S.forEach((s,i)=>{
       const r=right(s.u),x=s.wait.x+r[0]*.7-s.u[0]*1.7,z=s.wait.z+r[1]*.7-s.u[1]*1.7,y=Math.max(0,F.height(x,z));q.setFromAxisAngle(up,s.h);pole.setMatrixAt(i,m.compose(new THREE.Vector3(x,y,z),q,one));plate.setMatrixAt(i,m.compose(new THREE.Vector3(x,y+2.5,z),q,one));
       const k={minX:x-.08,maxX:x+.08,minZ:z-.08,maxZ:z+.08,y0:y,y1:y+2.8,ref:null};if(C.colliderAdd)C.colliderAdd(k);else C.colliders.push(k);
@@ -320,13 +320,18 @@
       if(q.phase==="line"&&q.r1&&!q.kept&&(g.cash||0)>=80)return{name:"The old woman and her ring",set:[{id:"coach-ring",label:"She keeps it. $80",fn:K.spare}]};
       if(q.phase==="you")return{name:who,set:[{id:"coach-give",label:"Here, take it",fn:()=>K.give(2)},{id:"coach-hide",label:"That is all I have",fn:()=>K.give(0)}]};return null;}
     if(K.may())return{name:"The coach",set:[{id:"coach-rob",label:"Everybody off!",fn:K.rob}]};
+    if(armed())return null;
+    // its door stands open, and he stands before it: that comes before whoever waits beside him
+    if(L&&!q&&!you().driving&&!you().dead&&/stand|hail/.test(L.phase)){const p=you().pos,d=doorAt(L.car);if(hyp(d.x-p.x,d.z-p.z)<4)return{name:"The coach to "+toward({run:L.run,j:L.j},2).join(", "),set:[{id:"coach-in",label:X().free||L.paid?"Get in":"Get in, $"+FARE,fn:K.getIn}]};}
     return K.maySleep()?{name:"To "+toward({run:L.run,j:L.j},2).join(", then "),set:[{id:"coach-sleep",label:"Sleep",fn:K.sleep}]}:null;
   };
   K.words=words;
+  // at the stop, with nothing there yet: the next two (whoever asks him something meanwhile comes before)
+  const waits=()=>{const P=you();if(K.asleep||P.driving||P.dead||(P._fighting||0)>0||(g.wanted|0)>0||Q||aboard())return null;const s=stopBy(2.6);if(!s||standsAt(s))return null;const L=F.coachNext(s.key,now()+.05).slice(0,2);return L.length?{name:"Wait for the coach",set:L.map((q,i)=>({id:i?"coach-wait2":"coach-wait",label:hm(q.at)+", "+toward(q,1)[0],fn:()=>K.wait(s,q)}))}:null;};
   function offer(m){if(!m||m._coachWord||!C.interactions||!C.interactions.registerFor)return;m._coachWord=true;for(const i of [0,1])C.interactions.registerFor(m,{id:"coach-word"+i,slot:i?"q":"e",prio:131-i,forceYes:true,campaignSafe:true,label:()=>(words()||{set:[]}).set[i]?.label||"",canShow:()=>!!(Q&&!m.dead&&words()&&words().set[i]),onSelect:()=>{const w=words();if(w&&w.set[i])w.set[i].fn();}});}
 
   // ---------------------------------------------------------------- waiting for it
-  const stopBy=()=>{const p=you().pos;let b=null,bd=6;for(const s of spots.values()){const d=Math.min(hyp(s.wait.x-p.x,s.wait.z-p.z),hyp(s.shelter.x-p.x,s.shelter.z-p.z));if(d<bd){bd=d;b=s;}}return b;};
+  const stopBy=r=>{const p=you().pos;let b=null,bd=r||6;for(const s of spots.values()){const d=Math.min(hyp(s.wait.x-p.x,s.wait.z-p.z),hyp(s.shelter.x-p.x,s.shelter.z-p.z));if(d<bd){bd=d;b=s;}}return b;};
   const standsAt=s=>{const L=W0.live;return!!(L&&L.phase==="stand"&&L.P.stops[L.j]===s&&hyp(L.car.pos.x-s.x,L.car.pos.z-s.z)<6);};
   K.wait=(s,q)=>{
     if(K.asleep)return;const d=q.at-now()-.24;if(d<=0){note("It is due.",2);return;}K.asleep=true;
@@ -337,7 +342,7 @@
   };
   let wired=false;
   function wire(){
-    const I=C.interactions;if(wired||!I||!I.registerFixtures)return;wired=true;(C.dockWords=C.dockWords||[]).push(()=>C.touchMode===false?null:words());
+    const I=C.interactions;if(wired||!I||!I.registerFixtures)return;wired=true;const D=C.dockWords=C.dockWords||[],mine=()=>C.touchMode===false?null:words();mine.seated=mine.armed=true;D.unshift(mine);let wt=0,wv=null;D.push(()=>{if(C.touchMode===false)return null;if(wt--<=0){wt=6;wv=waits();}return wv;});
     if(F.localNews)F.localNews.push(["coachring",14,()=>X().kind!=null&&day()-X().kind<9,"Old Mrs. Amery tells it to everybody: a man in the coach paid for her ring. Eighty dollars. She would like to know your name."],["coachwon",14,()=>!!X().free,"You are the one from the night coach. My sister was in it. She has slept with the light on since, but she has slept."]);
     const next=(r,i)=>{const L=F.coachNext(r.s.key,now()+.05);return L[i]||null;},long=q=>"Wait for the "+hm(q.at)+" to "+toward(q,1)[0];
     I.registerFixtures({id:"coach",kind:"coach",prio:12,list:()=>{

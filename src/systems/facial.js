@@ -117,13 +117,15 @@
     }
     if (rig.punchT > 0 || rig.kickT > 0) return "angry";
     if (a && (a.aiState === "socialize" || a.state === "chat" || a.friendly === true)) return "smile";
-    return "n";
+    return (rig.faceRest && rig.faceRest.mood) || "n";                    // (what his life left on it: city/outfits.js)
   }
   // per mood: lidU (+ squint / - wide), lidL (+ raise), closed 0..1, brow key,
   // browY, mouth shape, resting lip gap, blink interval scale, can it look?
   const MOODS = {
     n:     { lidU: 0,     lidL: 0,     closed: 0, brow: "n", browY: 0,      mouth: "n",       open: 0,     blink: 1.0, look: true },
     smile: { lidU: 0.04,  lidL: 0.10,  closed: 0, brow: "n", browY: 0.003,  mouth: "smile",   open: 0,     blink: 1.0, look: true },
+    hard:  { lidU: 0.13,  lidL: 0.08,  closed: 0, brow: "a", browY: -0.005, mouth: "down",    open: 0,     blink: 1.5, look: true },
+    worn:  { lidU: 0.05,  lidL: 0.05,  closed: 0, brow: "f", browY: -0.002, mouth: "down",    open: 0,     blink: 0.8, look: true },
     stern: { lidU: 0.09,  lidL: 0.05,  closed: 0, brow: "a", browY: -0.005, mouth: "n",       open: 0,     blink: 1.2, look: true },
     grief: { lidU: 0.16,  lidL: 0.10,  closed: 0, brow: "f", browY: 0.004,  mouth: "n",       open: 0.003, blink: 0.7, look: true },
     angry: { lidU: 0.17,  lidL: 0.13,  closed: 0, brow: "a", browY: -0.010, mouth: "n",       open: 0,     blink: 1.6, look: true },
@@ -278,7 +280,7 @@
     const a = rig._faceActor || null;
     let mood = moodOf(rig, a, now);
     const speaking = isSpeaking(rig, now), part = speaking ? saying(rig, now) : null, since = _since;
-    if (part && (mood === "n" || mood === "smile") && SAY_MOOD[part.kind]) mood = SAY_MOOD[part.kind];
+    if (part && (mood === "n" || mood === "smile" || mood === "hard" || mood === "worn") && SAY_MOOD[part.kind]) mood = SAY_MOOD[part.kind];
     const M = MOODS[mood] || MOODS.n;
     if (mood !== st.lastMood) { st.lastMood = mood; st.nextPick = 0; }
     if ((frame + (rig._faceIx | 0)) % 30 === 0) syncLidTone(rig);

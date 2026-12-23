@@ -362,6 +362,31 @@
   //  has one noise call site; cityPanic (peds.js) takes the same road for the
   //  street's own scares. Throttled per shooter so an SMG burst is one event.
   // ============================================================
+  /* EVERY ROUND IS HEARD, WHOEVER FIRES IT, AND FOR A WHILE THE PLACE IS NO PLACE FOR ANYTHING ELSE. The player's shots, the police's and
+     a crowd's were handed on; two sets could empty their guns at each other in the middle of a street, and nobody had heard a thing: people
+     smoked, strolled in, asked "You hiring?" and sold a telephone. Every gun draws its round through CBZ.tracer (systems/gunfx.js), so it
+     is heard there. LOUD keeps where it was and when.
+       CBZ.cityQuiet(x, z)         nothing within sixty metres for three quarters of a minute (no x: where the player stands)
+       CBZ.cityLoudFrom(x, z, out) where it came from, or false                                                                      */
+  const LOUD = [], QUIET_R = 60, QUIET_MS = 45000; let runT = 0;
+  function bang(x, z, far) {
+    const t = CBZ.now || 0; let b = null, old = 0;
+    for (let i = 0; i < LOUD.length; i++) { if (t < LOUD[i].t || t - LOUD[i].t > QUIET_MS) { LOUD[i].t = -1e9; } if (LOUD[i].t < LOUD[old].t) old = i; if (Math.abs(LOUD[i].x - x) < 18 && Math.abs(LOUD[i].z - z) < 18) b = LOUD[i]; }
+    if (!b) { if (LOUD.length < 14) LOUD.push(b = {}); else b = LOUD[old]; b.x = x; b.z = z; } b.t = t; b.r = QUIET_R + (far || 0);
+    // the pavement runs (city/streetlife.js); the residents hear it for themselves (hearBang)
+    if ((t - runT > 1500 || t < runT) && CBZ.streetLife && CBZ.streetLife.panic) { runT = t; try { CBZ.streetLife.panic(x, z, 48, 9); } catch (e) {} }
+  }
+  function loudBy(x, z) { const t = CBZ.now || 0; let best = null, bd = 1e9; for (let i = 0; i < LOUD.length; i++) { const b = LOUD[i]; if (t < b.t || t - b.t > QUIET_MS) continue; const d = Math.hypot(b.x - x, b.z - z); if (d < b.r && d < bd) { bd = d; best = b; } } return best; }
+  CBZ.cityQuiet = function (x, z) { if (!LOUD.length) return true; if (x == null) { const P = CBZ.player && CBZ.player.pos; if (!P) return true; x = P.x; z = P.z; } return !loudBy(x, z); };
+  CBZ.cityLoudFrom = function (x, z, out) { const b = LOUD.length ? loudBy(x, z) : null; if (!b) return false; if (out) { out.x = b.x; out.z = b.z; } return true; };
+  CBZ.cityLoudReset = function () { LOUD.length = 0; };
+  let lastX = 1e9, lastZ = 1e9, lastT = 0;
+  CBZ.cityHearRound = function (from, opts) {
+    const g = CBZ.game, P = CBZ.player && CBZ.player.pos; if (!g || g.mode !== "city" || !P || opts.byPlayer || opts.shooter && (opts.shooter === CBZ.player || opts.shooter.isPlayer)) return;      // (his own comes by "shots-fired", and a silenced one does not)
+    if (Math.abs(from.x - P.x) > 170 || Math.abs(from.z - P.z) > 170) return; const t = CBZ.now || 0;
+    if (t - lastT < 350 && t >= lastT && Math.abs(from.x - lastX) < 6 && Math.abs(from.z - lastZ) < 6) return; lastX = from.x; lastZ = from.z; lastT = t;
+    CBZ.cityGunshot(from.x, from.z, opts.shooter || null, 48);
+  };
   const HEAR_KIND = { gunshot: 1, explosion: 1, scream: 1, fight: 1, alarm: 1, glass: 1 };
   CBZ.cityGunshot = L.gunshot = function (x, z, shooter, loudness, kind) {
     const b = B();
@@ -370,7 +395,7 @@
       if (shooter._lawShotT != null && T - shooter._lawShotT < 0.35) return false;
       shooter._lawShotT = T;
     }
-    const loud = loudness || 48, k = kind || "gunshot";
+    const loud = loudness || 48, k = kind || "gunshot"; if (k === "gunshot" || k === "explosion") bang(x, z, k === "explosion" ? 40 : 0);
     try {
       const CB = CBZ.cityBrain;
       if (CB && typeof CB.hearBang === "function") CB.hearBang(x, z, loud, k, shooter || null);

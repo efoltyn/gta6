@@ -57,7 +57,7 @@
 
   /* ---- THE MEN WHO STAND BESIDE THEM */
   const MEN = [];
-  function beside(p, n, who) { for (let i = 0; i < n; i++) { const s = i % 2 ? -1 : 1, f = p.group && p.group.rotation ? p.group.rotation.y : 0, r = 1.5 + (i >> 1) * 1.1, w = K.person({ x: p.pos.x + Math.cos(f) * r * s, y: p.pos.y || 0, z: p.pos.z - Math.sin(f) * r * s }, { k: who + i, seed: who + i, outfit: i % 2 ? "leather" : "security", aggr: 0.85, hp: 140 }); if (w) { MEN.push({ p: w, who: who, dx: Math.cos(f) * r * s, dz: -Math.sin(f) * r * s }); K.stand(w, null); } } }
+  function beside(p, n, who) { for (let i = 0; i < n; i++) { const s = i % 2 ? -1 : 1, f = p.group && p.group.rotation ? p.group.rotation.y : 0, r = 1.5 + (i >> 1) * 1.1, w = K.person({ x: p.pos.x + Math.cos(f) * r * s, y: p.pos.y || 0, z: p.pos.z - Math.sin(f) * r * s }, { k: who + i, seed: who + i, outfit: i % 2 ? "collector" : "henchman", aggr: 0.85, hp: 140 }); if (w) { MEN.push({ p: w, who: who, dx: Math.cos(f) * r * s, dz: -Math.sin(f) * r * s }); K.stand(w, null); } } }
   const up = function (who) { return MEN.filter(function (m) { return m.who === who && !K.gone(m.p) && !(m.p.ko > 0); }); };
   function sicced(who) { for (const m of up(who)) if (!m.p.rage) K.fights(m.p, true); }
   function guards() {

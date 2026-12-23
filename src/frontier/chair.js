@@ -82,6 +82,18 @@
   // (one is chosen in one's own time, the town comes at noon)
   function call(i,d,s){const t=T(i);t.s=s||"called";t.day=d;t.told=null;K.save();const q=spot(i);pin(q.x,q.z,name(i)+", at noon");}
 
+  /* HE IS THERE TO BE SPOKEN TO. A mayor strolled about his town like everybody else, at a stroller's pace: whoever came up to
+     him had two seconds of him, and no word stood on the glass by then (the page, r85). By day he is before his own door, and
+     when somebody comes up to him he stops, and looks at him, until that one goes. */
+  function attend(d){
+    const p=P().pos,h=hour();for(const t of F.towns){
+      const m=mayor(t.id);if(!m)continue;const D=hypot(m.pos.x-p.x,m.pos.z-p.z);if(D>140||K.upset(m)||m.ko>0){if(m._chair){m._chair=0;if(!K.upset(m))E().free(m);}continue;}
+      if(D<(m._chair===2?9:6.5)&&K.level(m)&&!P().driving&&!P().dead){m._chair=2;K.stand(m,p);continue;}
+      if(h<7.5||h>=20.5){if(m._chair){m._chair=0;E().free(m);}continue;}
+      const q=spot(t.id),far=hypot(m.pos.x-q.x,m.pos.z-q.z);if(far<(m._chair===1?1.6:1.1)){if(m._chair!==3){m._chair=3;K.stand(m,null);}}else if(m._chair!==3||far>3){m._chair=1;if((m._chairT=(m._chairT||0)-d)<=0){m._chairT=1.5;E().go(m,q.x,q.z);}}
+    }
+  }
+
   // ---------------------------------------------------------------- noon
   let S=null;                                                              // { i, t, ph, L: [{ p, x, z, yes, up }], n, k, me: he is the one they judge }
   const near=(q,r)=>{const p=P().pos;return hypot(p.x-q.x,p.z-q.z)<r;};
@@ -95,7 +107,7 @@
     L.map((v,k)=>({v,h:H(k,i*7+day(),0xc43)})).sort((a,b)=>a.h-b.h).forEach((e,k)=>{e.v.yes=k<yes;});
     S={i,t:0,ph:"come",L,n,k:0,yes,pct:c.pct,mine:holds(seat(i)),q};for(const v of L){E().hold(v.p);E().go(v.p,v.x,v.z);}E().hold(m);E().go(m,q.x,q.z);return true;
   }
-  function over(){if(!S)return;const L=S;S=null;for(const v of L.L)if(!K.gone(v.p)&&!K.upset(v.p)){if(v.p._first)K.off(v.p);else E().free(v.p);}const m=mayor(L.i);if(m)E().free(m);}
+  function over(){if(!S)return;const L=S;S=null;for(const v of L.L)if(!K.gone(v.p)&&!K.upset(v.p)){if(v.p._first)K.off(v.p);else E().free(v.p);}const m=mayor(L.i);if(m){E().free(m);m._chair=0;}}
   const ph=(n)=>{S.ph=n;S.t=0;S.k=0;};
   function step(d){
     S.t+=d;const m=mayor(S.i),i=S.i,you=P().pos;if(!m||K.upset(m)||S.L.filter(v=>K.gone(v.p)||K.upset(v.p)).length>S.n/2){over();const t=T(i);t.s="lost";t.day=day();K.save();return;}
@@ -160,7 +172,7 @@
   C.onUpdate(48.2,dt=>{
     if(CFG.FRONTIER_CHAIR===false||g.mode!=="city"||g.state&&g.state!=="playing"){return;}const w=g.cityWorld||null;if(w!==WAS){WAS=w;S=null;lived=0;LAST.i=-1;LAST.st="";}
     if((acc+=dt||0)<.25)return;const d=acc;acc=0;lived+=d;const p=P();if(!p||!p.pos||!w||!F.towns||!F.towns.length||!C.polity||!E())return;const B=book();if(!B)return;
-    if(S){step(d);return;}if(p.dead)return;sheriff(d);if(lived<12)return;morning(B);higher(B);
+    if(S){step(d);return;}if(p.dead)return;attend(d);sheriff(d);if(lived<12)return;morning(B);higher(B);
     for(const k in B.t){const i=+k,t=B.t[k];if(t.s!=="called"&&t.s!=="recall")continue;const q=spot(i),h=hour(),dd=day();
       if(dd===t.day&&h>=8&&t.told!==dd&&h<NOON){t.told=dd;K.save();const m=mayor(i);post(m?m.name:name(i),"Noon, before my door in "+name(i)+". They're all talking about it.");pin(q.x,q.z,name(i)+", at noon");}
       if(dd===t.day&&h>=NOON-.05&&h<LATE&&near(q,24)&&!p.driving&&!p._aircraft&&!(g.wanted>0)){if(!gather(i))continue;return;}

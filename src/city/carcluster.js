@@ -169,6 +169,7 @@
     if (!P || !P.driving || P.dead) return null;
     const car = P._vehicle;
     if (!car) return null;
+    if (CBZ.cityPaxNpcRide && CBZ.cityPaxNpcRide(car)) return null;     // the tank and the limit are the business of whoever drives
     const feel = car._playerCarFeel;
     if (feel && feel.class === "marine") return null;
     if (P._aircraft || car.isAircraft) return null;

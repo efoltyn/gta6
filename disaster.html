@@ -40,7 +40,7 @@
 <link rel="stylesheet" href="css/inventory.css?v=haskbd1014">
 <link rel="stylesheet" href="css/city.css?v=glass1222a">
 <link rel="stylesheet" href="css/campaign.css?v=thumb1222b">
-<link rel="stylesheet" href="css/interact_touch.css?v=thumb1222c">
+<link rel="stylesheet" href="css/interact_touch.css?v=fw35">
 <link rel="stylesheet" href="css/title_hub.css?v=thumb1222b">
 <script>
   /* THIS PAGE IS ONE GAME. src/config.js reads START_MODE and opens there, so
@@ -480,7 +480,7 @@ document.body.appendChild(b);}}catch(e){}})();
      A spoken line is a few words pinned above the speaker in world space; there
      is no subtitle band. Loads before every caller (social.js, interact.js,
      campaign_ui.js, the Hitman/President rooms). -->
-<script src="src/systems/speech.js?v=room1222"></script>
+<script src="src/systems/speech.js?v=room1222-nb11"></script>
 <!-- systems/voice.js: CBZ.voice, what a person does and says is the situation
      in front of him (threat by sight, the one line picker, panic by sight).
      Before read.js / peds.js / prisonvoice.js, which all call it. -->
@@ -526,7 +526,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/prisonlazy.js?v=isleleak1022"></script>
 <script src="src/core/renderer.js?v=fw19"></script>
 <!-- A phone is sent only what its lens holds (after the renderer, whose frame it stands round) -->
-<script src="src/core/drawpack.js?v=perf1222zn"></script>
+<script src="src/core/drawpack.js?v=perf1222zp"></script>
 <script src="src/core/heldpack.js?v=perf1222zn"></script>
 <!-- THE GROUND STOPS BEING DRAWN OVER A HOLE. Must load AFTER core/renderer.js:
      its installFog REPLACES THREE.ShaderChunk.fog_fragment wholesale, so a patch
@@ -623,10 +623,10 @@ document.body.appendChild(b);}}catch(e){}})();
        every body's hand (character.js builds it) — so it loads before bodies -->
   <script src="src/systems/fphands.js?v=r28e"></script>
   <!-- ink in skin: tattoo charts for arms / hands / head, profiles, the FP sync; before character.js (its arm UVs read the chart split) -->
-  <script src="src/entities/tattoo.js?v=iphone1201"></script>
+  <script src="src/entities/tattoo.js?v=r45a"></script>
   <!-- shoes by role + the ankle they hang on; before character.js (it fits them at build) -->
-  <script src="src/entities/footwear.js?v=r33a"></script>
-  <script src="src/entities/character.js?v=perf1222zl"></script>
+  <script src="src/entities/footwear.js?v=r45a"></script>
+  <script src="src/entities/character.js?v=r45a"></script>
   <script src="src/entities/salute.js?v=phone1222a"></script>
   <script src="src/entities/headwear.js?v=perf1222zg"></script>
   <!-- real jewelry (PBR metal, brilliants, draped link chains, pendants): before watch.js (its metals) and bling.js -->
@@ -655,7 +655,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/entities/moves.js?v=r23b-nb1"></script>
 <!-- THE FEET PLANT (entities/gait.js): cadence, stride and the planted-foot
      leg solve every human walks with; animChar calls it (after moves.js). -->
-<script src="src/entities/gait.js?v=perf1222h+floors1209"></script>
+<script src="src/entities/gait.js?v=r45a+floors1209"></script>
 <!-- CBZ.bodyDoors: PEOPLE OPEN DOORS, every game. A body walking a route
      through a shut door opens it if cleared (the city door kit, the prison
      door registry), is refused if not, and it shuts behind them. Asked by
@@ -930,7 +930,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/prisonwarden.js?v=police2c"></script>
 <!-- TELLING: what the player saw or heard becomes something he can tell a guard or the warden; an officer checks it, the world changes, the yard finds out. -->
 <script src="src/systems/prisonsnitch.js?v=nopitch1022"></script>
-<script src="src/systems/facial.js?v=two1222+fix1214"></script>
+<script src="src/systems/facial.js?v=r45a+fix1214"></script>
 <script src="src/systems/weather.js?v=dark1222e"></script>
 <script src="src/systems/compass.js"></script>
 <!-- TRADE: your pockets and his on one table (opened by the Trade verb on a person). -->
@@ -997,7 +997,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- how a prison run ends: the run out past the wall, the fade, one line (after state.js and save.js) -->
 <script src="src/systems/escapeend.js?v=end1"></script>
 <script src="src/systems/touch.js?v=fw23"></script>
-<script src="src/systems/touch_vehicle.js?v=dog1222+r41a+dog1222b+nukerocket1213+front1221"></script>
+<script src="src/systems/touch_vehicle.js?v=fw35"></script>
 <!-- THE WAY OUT of any seat (car, boat, cockpit, armor, saddle, chair, bed):
      CBZ.seatState/seatExit, the key pinned on the door, the one touch EXIT. -->
 <!-- where a floating touch button may go (the verb column, the way out): pure rect math -->
@@ -1129,7 +1129,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/disasters.js?v=tsu1130+real78803b"></script>
 <!-- THE HANDS' VERBS (Grab, and the hold set that swaps in), one copy shared by
      the disaster dock (survival_interact.js) and the prison (interact.js). -->
-<script src="src/systems/handverbs.js?v=r41d"></script>
+<script src="src/systems/handverbs.js?v=fw35"></script>
 <script src="src/systems/survival_interact.js?v=hands1022"></script>
 <script src="src/systems/survivalhud.js?v=pace1015"></script>
 <!-- THE DEAD PLAYER'S CAMERA on the disaster island: death orbit, pull-back,
@@ -1414,10 +1414,10 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/entities/moves_posture.js?v=lorry1222+ar1223"></script>
 <!-- BED COVER: a sleeper goes under a real cloth duvet (systems/bedcover.js). -->
 <script src="src/systems/bedcover.js?v=night1222e"></script>
-<script src="src/city/economy.js?v=fw31"></script>
-<script src="src/city/clothes.js?v=r29a+neck1213+armourhats1213"></script>
+<script src="src/city/economy.js?v=fw31-nb11"></script>
+<script src="src/city/clothes.js?v=r45a+neck1213+armourhats1213"></script>
 <script src="src/entities/dutykit.js?v=anatomy1122"></script>
-<script src="src/entities/wornkit.js?v=r29a"></script>
+<script src="src/entities/wornkit.js?v=r45a"></script>
 <!-- THE CITY'S LAW over CBZ.brain: cop perception/hearing, the authority
      ladder (warn/order/cuff), witness reports -> wanted, and the "city-law"
      act executor. Pure logic; wanted.js and police.js bind into it. -->
@@ -1435,9 +1435,9 @@ document.body.appendChild(b);}}catch(e){}})();
      demand ladder: a mugger, a doorman, a corner crew, a guard asking first).
      peds.js think() yields to it; nothing runs at parse. -->
 <script src="src/city/ladder.js?v=r41d+ten1209-nb7"></script>
-<script src="src/entities/pedinstance.js?v=perf1222zk+phone3+pop1209+mem1220e+mem1220j"></script>
+<script src="src/entities/pedinstance.js?v=r45a+phone3+pop1209+mem1220e+mem1220j"></script>
 <!-- THE BLENDER PEOPLE: the nearest peds wear real skinned bodies (MakeHuman CC0 pack, assets/people) driven by their own procedural rig; after pedinstance.js (it hands rigs back) and character.js (facePose) -->
-<script src="src/entities/people.js?v=oldhumans1107+corpse1213"></script>
+<script src="src/entities/people.js?v=r45a+corpse1213"></script>
 <!-- Occupied structures: floors, a role per floor, access control, boss/VIP
      placement. After peds.js (uses the ped factory + the guard primitive) and
      after interior_programs.js. This is what puts a boss on the top floor. -->
@@ -1606,7 +1606,7 @@ document.body.appendChild(b);}}catch(e){}})();
      ?cfg_PAX_CHAUFFEUR=0 (riding while a companion drives). PAX_AIRCRAFT is
      declared and OFF: a passenger deck in a machine the player is flying is
      playeraircraft.js/bailout.js's wave, and the button says so. -->
-<script src="src/city/passengerseat.js?v=fw34"></script>
+<script src="src/city/passengerseat.js?v=fw35"></script>
 <!-- AIRSPACE: every building in the world (metro plan records + the built
      world's far records, near colliders on top) as one index an aircraft can
      hit and a flight can be planned over: CBZ.airspace.topNear / ringTop /
@@ -1673,7 +1673,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- somebody waits for whoever you killed (city/missed.js) -->
 <script src="src/city/missed.js?v=nm1223"></script>
 <!-- who speaks to a new man: the collector, the man with an errand, whoever wants the price on his head (city/firstpeople.js) -->
-<script src="src/city/firstpeople.js?v=chr1222"></script>
+<script src="src/city/firstpeople.js?v=chr1222-nb11"></script>
 <!-- the Executive's way back up (city/comeback.js) -->
 <script src="src/city/comeback.js?v=cb1222"></script>
 <!-- the Debtor works it off: Sal, the names, and the third of them (city/workoff.js) -->
@@ -1681,7 +1681,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/fare.js?v=two2222"></script>
 <script src="src/city/doorman.js?v=two2222"></script>
 <script src="src/city/packet.js?v=chr1222"></script>
-<script src="src/city/payback.js?v=chr1222"></script>
+<script src="src/city/payback.js?v=r45a"></script>
 <script src="src/city/workoff.js?v=chr1222"></script>
 <!-- a room by the week, and the woman who has the keys (city/landlady.js) -->
 <script src="src/city/landlady.js?v=day1222"></script>
@@ -1705,7 +1705,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- The word on every button is a verb (city/verbword.js CBZ.cityVerbWord);
      before interactions.js, whose row renderer prints through it. -->
 <script src="src/city/verbword.js?v=btn1011"></script>
-<script src="src/city/interactions.js?v=r44b+leaf1209+aptflow1209+bagbody1210+trunkped1214+fix1214+front1220+chop1222-nb10"></script>
+<script src="src/city/interactions.js?v=fw35"></script>
 <!-- THE VERB WHEEL (Q / a touch tap): everything you can do to the thing you
      look at, laid round it; orders about a third person start here. Reads
      city/interactions.js's wheelOf/fireOn. -->
@@ -2731,7 +2731,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/trees.js?v=fw20"></script>
 <script src="src/frontier/towns.js?v=fw31"></script>
 <script src="src/frontier/far_walls.js?v=fw19"></script>
-<script src="src/frontier/far_car_shapes.js?v=fw34"></script>
+<script src="src/frontier/far_car_shapes.js?v=fw35"></script>
 <script src="src/frontier/far_motel.js?v=fw20"></script>
 <script src="src/frontier/far_forms.js?v=fw21"></script>
 <script src="src/frontier/town_walks.js?v=fw31"></script>
@@ -2740,7 +2740,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/capital.js?v=r26a"></script>
 <script src="src/frontier/estate_rooms.js?v=ft1333"></script>
 <script src="src/frontier/estate_south.js?v=fw31"></script>
-<script src="src/frontier/renner.js?v=fw5"></script>
+<script src="src/frontier/renner.js?v=r45a"></script>
 <script src="src/frontier/renner_in.js?v=tl1"></script>
 <script src="src/frontier/renner_take.js?v=fw13"></script>
 <script src="src/frontier/renner_after.js?v=fw13"></script>
@@ -2772,9 +2772,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/law.js?v=r40a+mn3-nb4"></script>
 <script src="src/frontier/town_work.js?v=fw31"></script>
 <script src="src/frontier/fifth.js?v=fw15"></script>
-<script src="src/frontier/marshal.js?v=fw12"></script>
-<script src="src/frontier/night_boat.js?v=fw19"></script>
-<script src="src/frontier/bargains.js?v=fw22"></script>
+<script src="src/frontier/marshal.js?v=r45a"></script>
+<script src="src/frontier/night_boat.js?v=r45a"></script>
+<script src="src/frontier/bargains.js?v=r45a"></script>
 <script src="src/frontier/packs.js?v=fw14"></script>
 <!-- what is in the boxes of that van, by night too, and what a shop is short of when one is gone (city/nightgoods.js) -->
 <script src="src/city/nightgoods.js?v=fw23"></script>
@@ -2789,12 +2789,12 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/squares.js?v=fw34"></script>
 <script src="src/frontier/lives.js?v=fw34"></script>
 <script src="src/frontier/regard.js?v=fw34"></script>
-<script src="src/frontier/coach_body.js?v=fw34"></script>
-<script src="src/frontier/coach.js?v=fw34"></script>
+<script src="src/frontier/coach_body.js?v=fw35"></script>
+<script src="src/frontier/coach.js?v=fw35"></script>
 <script src="src/frontier/fort_adar.js?v=adar1222"></script>
 <script src="src/frontier/life.js?v=r44a"></script>
 <!-- a mayor's chair, a governor's, the President's (src/frontier/chair.js): after life.js, whose mayors it asks -->
-<script src="src/frontier/chair.js?v=chr1222"></script>
+<script src="src/frontier/chair.js?v=may1223"></script>
 <!-- Rosa, Lucia, Sal, Ines, Krall: people with a name in Juniper, Cape Harbor and Lantern Key (src/frontier/faces.js) -->
 <script src="src/frontier/faces.js?v=chr1222"></script>
 <script src="src/main.js?v=sharkmode1"></script>
