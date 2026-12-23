@@ -636,10 +636,10 @@ document.body.appendChild(b);}}catch(e){}})();
        every body's hand (character.js builds it) — so it loads before bodies -->
   <script src="src/systems/fphands.js?v=r28e"></script>
   <!-- ink in skin: tattoo charts for arms / hands / head, profiles, the FP sync; before character.js (its arm UVs read the chart split) -->
-  <script src="src/entities/tattoo.js?v=iphone1201"></script>
+  <script src="src/entities/tattoo.js?v=r45a"></script>
   <!-- shoes by role + the ankle they hang on; before character.js (it fits them at build) -->
-  <script src="src/entities/footwear.js?v=r33a"></script>
-  <script src="src/entities/character.js?v=perf1222zl"></script>
+  <script src="src/entities/footwear.js?v=r45a"></script>
+  <script src="src/entities/character.js?v=r45a"></script>
   <script src="src/entities/salute.js?v=phone1222a"></script>
   <script src="src/entities/headwear.js?v=perf1222zg"></script>
   <!-- real jewelry (PBR metal, brilliants, draped link chains, pendants): before watch.js (its metals) and bling.js -->
@@ -669,7 +669,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/entities/moves.js?v=r23b-nb1"></script>
 <!-- THE FEET PLANT (entities/gait.js): cadence, stride and the planted-foot
      leg solve every human walks with; animChar calls it (after moves.js). -->
-<script src="src/entities/gait.js?v=perf1222h+floors1209"></script>
+<script src="src/entities/gait.js?v=r45a+floors1209"></script>
 <!-- CBZ.bodyDoors: PEOPLE OPEN DOORS, every game. A body walking a route
      through a shut door opens it if cleared (the city door kit, the prison
      door registry), is refused if not, and it shuts behind them. Asked by
@@ -1017,7 +1017,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/prisonsnitch.js?v=nopitch1022"></script>
 <script src="src/systems/difficulty.js?v=sharkmode1"></script>
 <script src="src/systems/reactions.js?v=moves1222+floors1209+fix1214"></script>
-<script src="src/systems/facial.js?v=two1222+fix1214"></script>
+<script src="src/systems/facial.js?v=r45a+fix1214"></script>
 <script src="src/systems/ambient.js"></script>
 <script src="src/systems/weather.js?v=dark1222e"></script>
 <script src="src/systems/compass.js"></script>
@@ -1105,7 +1105,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/gamepad.js?v=pres1028"></script>
 <script src="src/systems/fpsmode.js?v=lift1222"></script>
 <script src="src/systems/surfacehit.js?v=r33a+mem1220b+mem1220j"></script>
-<script src="src/systems/gunfx.js?v=perf1222f+plume1206b+marks1208+muzout1209+glass1213+mem1220b-nb11"></script>
+<script src="src/systems/gunfx.js?v=r45a+plume1206b+marks1208+muzout1209+glass1213+mem1220b-nb11"></script>
 <script src="src/systems/intimidate.js?v=hold1122"></script>
 
 <!-- 4c. SURVIVAL — natural-disaster battle royale (a second game mode).
@@ -1608,15 +1608,15 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/wallads.js?v=dts3"></script>
 <script src="src/city/mode.js?v=r44a+l3d3tw+fall1208+airhz1220+mem1220m+front1221+mn2"></script>
 <script src="src/city/economy.js?v=fw31-nb11"></script>
-<script src="src/city/clothes.js?v=r29a+neck1213+armourhats1213"></script>
-<script src="src/city/outfits.js?v=perf1222zk"></script>
+<script src="src/city/clothes.js?v=r45a+neck1213+armourhats1213"></script>
+<script src="src/city/outfits.js?v=r45a"></script>
 <script src="src/entities/dutykit.js?v=anatomy1122"></script>
-<script src="src/entities/wornkit.js?v=r29a"></script>
+<script src="src/entities/wornkit.js?v=r45a"></script>
 <script src="src/city/hunger.js?v=hour1222"></script>
 <!-- THE CITY'S LAW over CBZ.brain: cop perception/hearing, the authority
      ladder (warn/order/cuff), witness reports -> wanted, and the "city-law"
      act executor. Pure logic; wanted.js and police.js bind into it. -->
-<script src="src/city/law.js?v=word1222+copcar1209+fc1221-nb11"></script>
+<script src="src/city/law.js?v=r45a+copcar1209+fc1221-nb11"></script>
 <script src="src/city/wanted.js?v=man1222+r41d+copcar1209+floors1209"></script>
 <script src="src/city/identity.js?v=perm1+pr4"></script>
 <script src="src/city/worldstate.js?v=r44b+pr4+mem1220h+mem1220m&frontier1220-nb10"></script>
@@ -1643,9 +1643,9 @@ document.body.appendChild(b);}}catch(e){}})();
      demand ladder: a mugger, a doorman, a corner crew, a guard asking first).
      peds.js think() yields to it; nothing runs at parse. -->
 <script src="src/city/ladder.js?v=r41d+ten1209-nb7"></script>
-<script src="src/entities/pedinstance.js?v=perf1222zk+phone3+pop1209+mem1220e+mem1220j"></script>
+<script src="src/entities/pedinstance.js?v=r45a+phone3+pop1209+mem1220e+mem1220j"></script>
 <!-- THE BLENDER PEOPLE: the nearest peds wear real skinned bodies (MakeHuman CC0 pack, assets/people) driven by their own procedural rig; after pedinstance.js (it hands rigs back) and character.js (facePose) -->
-<script src="src/entities/people.js?v=oldhumans1107+corpse1213"></script>
+<script src="src/entities/people.js?v=r45a+corpse1213"></script>
 <!-- Occupied structures: floors, a role per floor, access control, boss/VIP
      placement. After peds.js (uses the ped factory + the guard primitive) and
      after interior_programs.js. This is what puts a boss on the top floor. -->
@@ -1671,7 +1671,7 @@ document.body.appendChild(b);}}catch(e){}})();
      the crowd store (entities/crowdstore.js) drawn by crowdgpu; the nearest
      few promoted to real peds. Replaced city/crowd.js (48 lone rigs). After
      peds.js (cityPanic / clearCityPeds / cityMakePed it wraps and uses). -->
-<script src="src/city/streetlife.js?v=r36a+tl1+dts3-feet-same-nb11"></script>
+<script src="src/city/streetlife.js?v=r45a+tl1+dts3-feet-same-nb11"></script>
 <!-- WHO STANDS DOWN THE STREET (city/far_people.js): in Frontier whoever is too far for his body is drawn as the crowd is, till he is six pixels tall. Needs crowdgpu.js and peds.js above. -->
 <script src="src/city/far_people.js?v=fw22"></script>
 <!-- A LONG GUN THAT IS NOT IN THE HANDS IS ON THE BACK (city/slung.js, Frontier): near what far_people.js shows far. -->
@@ -1932,7 +1932,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/fare.js?v=two2222"></script>
 <script src="src/city/doorman.js?v=two2222"></script>
 <script src="src/city/packet.js?v=chr1222"></script>
-<script src="src/city/payback.js?v=chr1222"></script>
+<script src="src/city/payback.js?v=r45a"></script>
 <script src="src/city/workoff.js?v=chr1222"></script>
 <!-- a room by the week, and the woman who has the keys (city/landlady.js) -->
 <script src="src/city/landlady.js?v=day1222"></script>
@@ -3182,7 +3182,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/capital.js?v=r26a"></script>
 <script src="src/frontier/estate_rooms.js?v=ft1333"></script>
 <script src="src/frontier/estate_south.js?v=fw31"></script>
-<script src="src/frontier/renner.js?v=fw5"></script>
+<script src="src/frontier/renner.js?v=r45a"></script>
 <script src="src/frontier/renner_in.js?v=tl1"></script>
 <script src="src/frontier/renner_take.js?v=fw13"></script>
 <script src="src/frontier/renner_after.js?v=fw13"></script>
@@ -3214,9 +3214,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/law.js?v=r40a+mn3-nb4"></script>
 <script src="src/frontier/town_work.js?v=fw31"></script>
 <script src="src/frontier/fifth.js?v=fw15"></script>
-<script src="src/frontier/marshal.js?v=fw12"></script>
-<script src="src/frontier/night_boat.js?v=fw19"></script>
-<script src="src/frontier/bargains.js?v=fw22"></script>
+<script src="src/frontier/marshal.js?v=r45a"></script>
+<script src="src/frontier/night_boat.js?v=r45a"></script>
+<script src="src/frontier/bargains.js?v=r45a"></script>
 <script src="src/frontier/packs.js?v=fw14"></script>
 <!-- what is in the boxes of that van, by night too, and what a shop is short of when one is gone (city/nightgoods.js) -->
 <script src="src/city/nightgoods.js?v=fw23"></script>
