@@ -77,11 +77,17 @@
   const AP_X = CH_X + 380, AP_Z = CH_Z + 625;
   const YAW = 0.28 + Math.PI;             // runway 11/29, kerb facing the town
 
-  CBZ.addLandmass(function (city) {
+  // where it will stand, for whoever sends you there before it is built (a phone builds it when you come near: city/hardware.js)
+  if (CFG.AIRPORT_CAPEHARBOR !== false) (CBZ.airportPlans || (CBZ.airportPlans = [])).push({ id: "capeharbor-air", name: "Cape Harbor Regional", city: "Cape Harbor", x: AP_X, z: AP_Z, yaw: YAW, runway: { len: 900, w: 45 } });
+
+  /* IN STEPS, like Halloran. All at once it was one frame of a second and more, and so a phone did not build it while
+     somebody flew faster than sixty metres a second (core/citystream.js): whoever came to land there in a jet saw a
+     meadow until he was down on it. */
+  CBZ.addLandmass(CBZ.steps(function* (city) {
     if (CFG.AIRPORT_CAPEHARBOR === false || !CBZ.buildAirfield) return;
     // A world rebuild re-runs every landmass builder; registerAirport replaces
     // by id, so nothing here needs a reset guard.
-    const ap = CBZ.buildAirfield(city, {
+    const ap = yield* CBZ.stepped(CBZ.buildAirfield, CBZ, [city, {
       id: "capeharbor-air",
       name: "Cape Harbor Regional",
       subtitle: "Regional Airport",
@@ -152,7 +158,8 @@
       },
       // the causeway plug: the town's far edge, the one the kerb faces.
       road: { x: CH_X, z: CH_Z + CH_HZ },
-    });
+    }]);
+    yield;
     if (ap) ap.hub = false;
     /* THE LAST 35 m INTO TOWN. The field's road ends on the town's rect edge
        (the plug above), but the town's streets end with its grid: its
@@ -169,5 +176,5 @@
       }
       if (city.roads) city.roads.push({ x: CH_X, z: (z0 + z1) / 2, vertical: true, len: z1 - z0, w: 13, lanesPerDir: 1, laneW: 3.6, district: "capeharbor" });
     }
-  }, 22);
+  }), 22);
 })();

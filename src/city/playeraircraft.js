@@ -79,9 +79,9 @@
   //   bleed     airspeed lost per s per unit sin(pitch) climbing
   //   autoLevel how fast a released bank fades (per s)   span  ground effect
   const WING_V2 = {
-    prop:     { vmax: 110, thrust: 4.5, dragK: 0.000307, vstall: 20, vminfly: 16, vr: 24, gacc: 9,  rollMax: 0.95, rollRate: 2.6, rollGain: 5.5, turnK: 0.78, pitchMax: 0.70, pitchRate: 0.85, bleed: 9.8, autoLevel: 1.0, span: 10 },
-    jet:      { vmax: 420, thrust: 13,  dragK: 0.0000606, vstall: 42, vminfly: 34, vr: 55, gacc: 14, rollMax: 1.05, rollRate: 3.4, rollGain: 6.5, turnK: 0.76, pitchMax: 0.85, pitchRate: 1.05, bleed: 9.8, autoLevel: 0.8, span: 10.8, corner: 210, cornerK: 1.12, turnBleed: 24, fight: 165 },
-    airliner: { vmax: 240, thrust: 8.5, dragK: 0.000121, vstall: 46, vminfly: 38, vr: 62, gacc: 9,  rollMax: 0.60, rollRate: 0.95, rollGain: 4, turnK: 0.42, pitchMax: 0.40, pitchRate: 0.42, bleed: 9.8, autoLevel: 1.0, span: 34 },
+    prop:     { vmax: 110, thrust: 4.5, dragK: 0.000307, vstall: 20, vminfly: 16, vr: 24, wheel: 7, gacc: 9,  rollMax: 0.95, rollRate: 2.6, rollGain: 5.5, turnK: 0.78, pitchMax: 0.70, pitchRate: 0.85, bleed: 9.8, autoLevel: 1.0, span: 10 },
+    jet:      { vmax: 420, thrust: 13,  dragK: 0.0000606, vstall: 42, vminfly: 34, vr: 55, wheel: 11, gacc: 14, rollMax: 1.05, rollRate: 3.4, rollGain: 6.5, turnK: 0.76, pitchMax: 0.85, pitchRate: 1.05, bleed: 9.8, autoLevel: 0.8, span: 10.8, corner: 210, cornerK: 1.12, turnBleed: 24, fight: 165 },
+    airliner: { vmax: 240, thrust: 8.5, dragK: 0.000121, vstall: 46, vminfly: 38, vr: 62, wheel: 26, gacc: 9,  rollMax: 0.60, rollRate: 0.95, rollGain: 4, turnK: 0.42, pitchMax: 0.40, pitchRate: 0.42, bleed: 9.8, autoLevel: 1.0, span: 34 },
   };
   CBZ.cityWingRow = function (cls) { return WING_V2[cls] || null; };      // (the enemy flies the same aeroplane: city/aircraft.js flyPilot)
   // OWNER 2026-12-21: "the aircraft feels slow to control". The rows above
