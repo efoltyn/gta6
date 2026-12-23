@@ -742,6 +742,7 @@
     const s = { children: 0, faked: 0, indoors: 0, carried: 0, unhoused: 0, nightOutdoors: 0, rebodies: _stats.rebodies };
     _stats = s;
     const camD2 = 30 * 30;
+    let made = 0;                                      // (a new body is a hundredth of a second and more: one child a sweep)
     for (let i = 0; i < peds.length; i++) {
       const ped = peds[i];
       if (!isChildBody(ped)) continue;
@@ -807,7 +808,8 @@
         if (wrongBand || drifted || scaled || builtAge == null) {
           ped._rebodyT = (ped._rebodyT || 0) + dt;
           const offCam = camD2 < camFar2(ped);
-          if (offCam || ped._rebodyT > 90) {
+          if (!made && (offCam || ped._rebodyT > 90)) {
+            made++;
             if (rebody(ped, age)) { _stats.rebodies++; ped._rebodyT = 0; }
             else ped._rebodyT = 0;   // failed (no age support / no rig): don't spin
           }

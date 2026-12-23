@@ -3141,7 +3141,9 @@
   const HAIR_EAR_M = 0.014;                       // clearance hair keeps off an ear
   function hairIn(x, y, z, ears) {
     if (skullIn(_hairHead, x, y, z, 0)) return true;
-    if (!ears) return false;
+    return ears && hairEar(x, y, z);
+  }
+  function hairEar(x, y, z) {
     const E = HAIR_EAR, m = HAIR_EAR_M, ax = x < 0 ? -x : x;
     return ax > E.x0 - m && ax < E.x1 + m && y > E.y0 - m && y < E.y1 + m && z > E.z0 - m && z < E.z1 + m;
   }
@@ -3150,7 +3152,16 @@
     let last = 0;
     for (let k = walkFrom(WALK_HAIR, ox, oy, oz, dx, dy, dz); k >= 0; k--) { const t = WALK_HAIR[k]; if (hairIn(ox + dx * t, oy + dy * t, oz + dz * t, ears)) { last = t; break; } }
     let lo = last, hi = last + 0.01;
-    for (let i = 0; i < 12; i++) {
+    const at = function (t) { return skullG(_hairHead, ox + dx * t, oy + dy * t, oz + dz * t, 0); };
+    if (!ears || !(hairEar(ox + dx * lo, oy + dy * lo, oz + dz * lo) || hairEar(ox + dx * hi, oy + dy * hi, oz + dz * hi))) {
+      // (the skin itself is straight over a centimetre: two lines through it, where twelve halvings stood)
+      const a = at(lo), b = at(hi);
+      if (a < 0 && b > 0) {
+        const m = lo + 0.01 * a / (a - b), c = at(m);
+        return c < 0 ? m + (hi - m) * c / (c - b) : lo + (m - lo) * a / (a - c);
+      }
+    }
+    for (let i = 0; i < 8; i++) {                    // (to four hundredths of a millimetre)
       const m = (lo + hi) / 2;
       if (hairIn(ox + dx * m, oy + dy * m, oz + dz * m, ears)) lo = m; else hi = m;
     }
@@ -3190,12 +3201,14 @@
   };
   // the skull direction where the hairline crosses azimuth a
   function hairlineDir(a, yh) {
-    let lo = -1.35, hi = 1.45;
-    for (let i = 0; i < 20; i++) {
-      const e = (lo + hi) / 2, d = hairDir(a, e);
-      if (HAIR_CY + d[1] * hairR(d, false) < yh) lo = e; else hi = e;
-    }
-    return hairDir(a, (lo + hi) / 2);
+    // (halved until it is near and then drawn a line through: twenty halvings of a whole head, each with a walk to the
+    // skin of its own, for every column of a haircut, were half of what a new head of hair took)
+    let lo = -1.35, hi = 1.45, fl = 0, fh = 0;
+    const off = function (e) { const d = hairDir(a, e); return HAIR_CY + d[1] * hairR(d, false) - yh; };
+    for (let i = 0; i < 6; i++) { const e = (lo + hi) / 2, v = off(e); if (v < 0) { lo = e; fl = v; } else { hi = e; fh = v; } }
+    if (!fl) fl = off(lo); if (!fh) fh = off(hi);
+    for (let i = 0; i < 3 && fl < 0 && fh > 0; i++) { const e = lo + (hi - lo) * fl / (fl - fh), v = off(e); if (v < 0) { lo = e; fl = v; fh *= 0.5; } else { hi = e; fh = v; fl *= 0.5; } if (Math.abs(v) < 2e-5) return hairDir(a, e); }
+    return hairDir(a, fl < 0 && fh > 0 ? lo + (hi - lo) * fl / (fl - fh) : (lo + hi) / 2);
   }
 
   // indexed part from flat arrays. strand(i) 0 / 1: which edge of its lock a
