@@ -517,6 +517,8 @@
   }
   const same = (a, b) => a === b || !!a && !!b && a.id != null && a.id === b.id && !a.pos && !b.pos;
   function stepFor(t) { const S = STEP && same(STEP.t, t) ? stepLives() : null; if (!S) return null; const L = S.opts.filter((o) => !o.canShow || o.canShow(t)); return L.length ? L : null; }
+  // (a place of its own, so that the keys find it whatever it hangs on: nobody can walk up to the chair he sits in)
+  registerZone({ id: "zone-next", islands: true, kind: "next", prio: 90, find: function () { const S = stepLives(); return S ? S.t : null; } });
   // the same for the phone's column: { name, set } or null
   function stepWords(seat) {
     const S = stepLives(); if (!S || !!S.o.seat !== !!seat) return null; const L = stepFor(S.t); if (!L) return null; const ctx = buildCtx();
