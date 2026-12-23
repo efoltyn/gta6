@@ -252,12 +252,17 @@
   /* ---- paint: CARC tan 686A (desert) or the NATO three-tone (woodland).
      A periodic value-noise field thresholded into crisp blotches. ---------- */
   function hash(i, j, s) { let h = (i * 374761393 + j * 668265263 + s * 2246822519) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+  /* (THE FOUR CORNERS OF A CELL ARE LOOKED UP ONCE: dozens of neighbouring dots lie in the same one. Each dot looked them up
+     again, two and a half seconds for the first Bradley, in the one frame in which the army came: the same picture, dot for dot) */
+  const CELL = []; for (let i = 0; i < 256; i++) CELL.push({ P: -1, s: -1, x: 0, y: 0, a: 0, b: 0, c: 0, d: 0 });
   function vnoise(x, y, P, s) {
     const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
-    const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
-    const a = hash(((xi % P) + P) % P, ((yi % P) + P) % P, s), b = hash((((xi + 1) % P) + P) % P, ((yi % P) + P) % P, s);
-    const c = hash(((xi % P) + P) % P, (((yi + 1) % P) + P) % P, s), d = hash((((xi + 1) % P) + P) % P, (((yi + 1) % P) + P) % P, s);
-    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+    const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), Q = CELL[(s * 37 + P * 5) & 255];
+    if (Q.x !== xi || Q.y !== yi || Q.P !== P || Q.s !== s) {
+      const x0 = ((xi % P) + P) % P, y0 = ((yi % P) + P) % P, x1 = (((xi + 1) % P) + P) % P, y1 = (((yi + 1) % P) + P) % P;
+      Q.x = xi; Q.y = yi; Q.P = P; Q.s = s; Q.a = hash(x0, y0, s); Q.b = hash(x1, y0, s); Q.c = hash(x0, y1, s); Q.d = hash(x1, y1, s);
+    }
+    const a = Q.a, b = Q.b, c = Q.c, d = Q.d; return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
   }
   function fbm(x, y, P, s) { return vnoise(x, y, P, s) * 0.55 + vnoise(x * 2, y * 2, P * 2, s + 1) * 0.3 + vnoise(x * 4, y * 4, P * 4, s + 2) * 0.15; }
   const SCHEME = {
@@ -267,7 +272,7 @@
   };
   function camoTexture(name) {
     if (typeof document === "undefined" || !document.createElement) return null;
-    const N = 512, cv = document.createElement("canvas"); cv.width = cv.height = N;
+    const N = CBZ.deviceClass === "phone" ? 256 : 512, cv = document.createElement("canvas"); cv.width = cv.height = N;
     const g = cv.getContext && cv.getContext("2d");
     if (!g) return null;
     const im = g.createImageData ? g.createImageData(N, N) : null;

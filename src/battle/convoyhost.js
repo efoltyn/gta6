@@ -256,7 +256,7 @@ function convoyRouteDriver(F, o, api) {
   const pts = (o.route || []).filter(function (p) { return p && isFinite(p.x) && isFinite(p.z); });
   if (!vs.length || !pts.length) return null;
   const end = pts[pts.length - 1];
-  const cv = CBZ.convoy.create({ side: F.side, units: vs, host: CONVOY_HOST, route: pts, to: end, dismountAtEnd: o.dismount !== false,
+  const cv = CBZ.convoy.create({ side: F.side, units: vs, host: CONVOY_HOST, route: pts, to: end, dismountAtEnd: o.dismount !== false, hunt: !!o.hunt,
     stage: o.stage || false, from: o.from || null, speed: o.speed || 0, gap: o.gap || 0 });
   if (!cv) return null;
   cv.members.forEach(function (m) { m.u.cv = cv.id; });

@@ -343,7 +343,7 @@
       id: ++SEQ, side: spec.side || null, host: H, members: marchOrder(recs), to: spec.to ? { x: spec.to.x, z: spec.to.z } : null,
       route: spec.route || null, routeUsed: false, speed: +spec.speed || 0, avoid: [], P: null, plan: null, V: 10, phase: "move", phaseT: 0, t: 0,
       manifest: [], lod: "full", lodT: 0, senseT: 0, threats: [], hits: [], T: null, dmin: Infinity, contact: null,
-      contacts: 0, clearT: 0, ied: null, dismountAtEnd: spec.dismountAtEnd !== false, reroutes: 0,
+      contacts: 0, clearT: 0, ied: null, dismountAtEnd: spec.dismountAtEnd !== false, hunt: !!spec.hunt, reroutes: 0,
       log: [], regroup: false, maxGrade: 0.36, bodyR: 2, planVer: 0, air: null, kz: null, done: false,
     };
     cv.members.forEach(function (m, k) { m.k = k; BYU.set(m.u, { cv: cv, m: m }); const p = H.pose(m.u); m.x = p.x; m.z = p.z; m.h = p.h; m.v = p.v || 0; });
@@ -648,7 +648,9 @@
   function contactBegins(cv) {
     const T = cv.TF || cv.T, dmin = cv.TF ? cv.dminF : cv.dmin, near = dmin <= DOCTRINE.NEAR;
     const blocked = aheadBlocked(cv);
-    const drill = near && !blocked && cv.phase !== "board" ? "push" : "react";
+    /* A COLUMN THAT CAME FOR HIM (spec.hunt) does not halt three hundred metres off because it has seen him: he is what
+       it came for. It drives on to the end of its road, and there they get out. */
+    const drill = (near || cv.hunt) && !blocked && cv.phase !== "board" ? "push" : "react";
     cv.contacts++;
     cv.contact = { t: +cv.t.toFixed(1), x: Math.round(T.x), z: Math.round(T.z), range: Math.round(dmin), size: T.n, launchers: T.launchers, near: near, drill: drill };
     log(cv, "contact", cv.contact);
@@ -719,9 +721,10 @@
         break;
       }
       case "move": {
-        if (cv.CT) { contactBegins(cv); break; }
+        // (at the end of its road it gets out, whoever shoots: "contact, push, there, contact, push" twice a second for ever, nobody left his seat)
+        if (cv.CT && col[0].s < cv.P.len - 6) { contactBegins(cv); break; }
         const blk = aheadBlocked(cv);
-        if (blk && !around(cv, blk)) { cv.avoid.push(blk); setPhase(cv, "blocked", "the lane ahead"); break; }
+        if (blk && !around(cv, blk)) { if (cv.hunt && (cv.blockN = (cv.blockN || 0) + 1) > 2) { arrive(cv, col); break; } cv.avoid.push(blk); setPhase(cv, "blocked", "the lane ahead"); break; }      // (no way through for the third time: on foot from here)
         if (march(cv, col, dt, false)) arrive(cv, col);
         break;
       }
@@ -745,7 +748,8 @@
         // CLEAR: the tail is past the ambush and out of its weapons' reach
         const K = cv.kz, tail = col[col.length - 1];
         const clear = tail.s > K.sT + DOCTRINE.CLEAR_M && hyp(tail.x, tail.z, K.x, K.z) > DOCTRINE.CLEAR_R;
-        if (clear || col[0].s >= cv.P.len - 3) {
+        if (col[0].s >= cv.P.len - 3) { arrive(cv, col); break; }
+        if (clear) {
           log(cv, "clear", { lost: cv.members.length - col.length });
           emit("clear", cv);
           setPhase(cv, "move", "through the kill zone");
@@ -822,6 +826,14 @@
     // the lost: brakes on, whoever drives them
     cv.members.forEach(function (m) { if (m.state === "lost") stop(m); });
   }
+  /* A NOSE AGAINST SOMETHING. A truck that touched a wreck with its corner in a turn had its speed set to nothing and
+     its wheel on the stop, for ever, and everybody behind it stood there too (downtown, the second truck of three).
+     A driver backs up with the wheel the other way, and goes again. */
+  function unstick(m, dt) {
+    if (m.back > 0) { m.back -= dt; m.ctrl.throttle = -0.7; m.ctrl.steer = m.backS; m.ctrl.brake = 0; m.stuck = 0; return; }
+    if (m.want > 1 && !m.ctrl.brake && Math.abs(m.v) < 0.2) m.stuck = (m.stuck || 0) + dt; else if (Math.abs(m.v) > 1) m.stuck = 0;
+    if (m.stuck > 1.3) { m.stuck = 0; m.backN = (m.backN || 0) + 1; m.back = 1.3 + 0.5 * (m.backN % 3); m.backS = m.backN % 4 === 3 ? m.ctrl.steer : Math.abs(m.ctrl.steer) > 0.15 ? -Math.sign(m.ctrl.steer) : m.backN % 2 ? 1 : -1; }
+  }
   /* THE MARCH. The lead holds the column's speed on its profile, slowed when
      the column stretches; everyone else holds its interval to the vehicle
      ahead. `push` drives the kill zone: the slowest top speed, no regroup. */
@@ -844,7 +856,7 @@
     // the lead
     let want = push ? Math.min(Vp, R.capAt(P, lead.s, P.capC) * 1.6) : R.capAt(P, lead.s, P.capC) * f;
     want = Math.min(want, Math.sqrt(2 * 1.8 * Math.max(0, endS - 1.5 - lead.s)));
-    pursue(lead, P, want);
+    pursue(lead, P, want); unstick(lead, dt);
     // junctions the lead reaches (the host may hold cross traffic)
     if (P.jx) for (let i = 0; i < P.jx.length; i++) { const j = P.jx[i]; if (!j.told && lead.s > j.s - 30) { j.told = true; if (cv.host.junction) cv.host.junction(cv, j); } }
     for (let k = 1; k < col.length; k++) {
@@ -855,7 +867,7 @@
       // stop behind the vehicle ahead at the end
       w = Math.min(w, Math.sqrt(2 * 1.8 * Math.max(0, a.s - m.gc - m.s)) + Math.max(0, a.v * 0.8));
       w = clamp(w, 0, m.top * 0.95);
-      pursue(m, P, w);
+      pursue(m, P, w); unstick(m, dt);
     }
     return lead.s >= endS - 3 && lead.v < 0.5;
   }
