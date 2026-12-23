@@ -350,6 +350,19 @@ function _cbzQuatCb() { this._e.setFromQuaternion( this, undefined, false ); }
     "\t\t\tif ( ( object.castShadow || ( object.receiveShadow && type === VSMShadowMap ) ) && ( ! object.frustumCulled || object.intersectsFrustum( _frustum ) ) && ! ( object.geometry && object.geometry._cbzNoDraw ) ) {",
     1, "shadow pass: _cbzNoDraw"],
 
+  // ---- A COPY IS NOT BUILT BEFORE IT IS COPIED INTO ----
+  // clone() was `new this.constructor().copy( this )`: the copy of a tube, a ball or a lathed leg was
+  // first the tube, ball or lathe three makes when it is told nothing (a curve of 64 pieces swept, 512
+  // corners computed), and then all of that was thrown away for the numbers copied in. An airliner's
+  // cabin, 12 rows of seats copied, was half of a frame of 190 ms (looks/r111/v61, city, 21.4 s). And
+  // a thing copied (a prop, a car's part) was born with a geometry and a material of its own that
+  // nobody ever saw. The copy has the same class, type and parameters as before.
+  ["build/three.core.js",
+    "\t * Returns a new geometry with copied values from this instance.\n\t *\n\t * @return {BufferGeometry} A clone of this instance.\n\t */\n\tclone() {\n\n\t\treturn new this.constructor().copy( this );\n",
+    "\t * Returns a new geometry with copied values from this instance.\n\t *\n\t * @return {BufferGeometry} A clone of this instance.\n\t */\n\tclone() {\n\n\t\tif ( this.parameters === undefined || this.isInstancedBufferGeometry === true ) return new this.constructor().copy( this ); // CBZ: (see tools/three/build.mjs)\n\n\t\tconst g = Reflect.construct( BufferGeometry, [], this.constructor );\n\t\tg.type = this.type;\n\t\treturn g.copy( this );\n", 1, "BufferGeometry.clone: not built first"],
+  ["build/three.core.js",
+    "\tclone( recursive ) {\n\n\t\treturn new this.constructor().copy( this, recursive );\n",
+    "\tclone( recursive ) {\n\n\t\tconst C = this.constructor;\n\t\tif ( C === Mesh || C === Points || C === Line || C === LineSegments || C === SkinnedMesh ) return new C( this.geometry, this.material ).copy( this, recursive ); // CBZ: (see tools/three/build.mjs)\n\n\t\treturn new C().copy( this, recursive );\n", 1, "Object3D.clone: not built first"],
   // ---- A PROGRAM ASKED FOR IN THE MIDDLE OF A PICTURE LEAVES THE PICTURE ITS LAMPS ----
   // compile() takes its own light state for the length of the question and then left IT behind
   // as the current one: renderStateStack.pop() gives back what compile itself had put there. Asked
