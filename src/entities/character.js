@@ -1378,8 +1378,7 @@
     // before puberty a body type is half as pronounced, and a child is never "muscular"
     const s = !P0.child ? 1 : ((ph === "muscular" || ph === "big" || ph === "athletic") ? 0 : (P0.ageYears < 13 ? 0.5 : 0.8));
     const m = (k) => 1 + (M[k] - 1) * s;
-    const p = Object.assign({}, P0);
-    p.key = P0.key + "~" + ph; p.physique = ph;
+    const p = { ...P0, key: P0.key + "~" + ph, physique: ph };           // (spread, not Object.assign onto {}: forty fields added one by one make a slow record, and every step reads it)
     const jw = P0.jacketW - P0.torsoW, jd = P0.jacketD - P0.torsoD;
     p.torsoD = P0.torsoD * m("td");
     if (P0.waistShare > 0) { p.waistW = P0.waistW * m("tw") * (1 + (M.waist / PHYSIQUE.average.waist - 1) * s); p.waistD = P0.waistD * m("td") * (1 + 0.22 * M.belly * M.soft * s); }
