@@ -105,8 +105,21 @@
     const cz0 = Math.floor(z0 / CELL), cz1 = Math.floor(z1 / CELL);
     for (let cx = cx0; cx <= cx1; cx++) for (let cz = cz0; cz <= cz1; cz++) fn(ckey(cx, cz));
   }
+  /* TWO LINES THAT CROSS ON THE MAP, AND A BRIDGE WITHOUT A RAMP BETWEEN THEM. The West Shore Highway and the Goldspire
+     Run end under the Downtown Causeway, which goes over them seven metres up (city/highwaynet.js, 0,-420). Whoever
+     drove by this graph turned left there into the concrete of the ramp: the army's column stood in front of it, and so
+     did the line on your own map. Where a crossing says of itself that it is an overpass (city/interchange.js), the road
+     over it and the road under it do not meet. (The bridges of the big cities have ramps that are no records: those join.) */
+  function overpasses() { const L = CBZ.cityInterchanges ? CBZ.cityInterchanges() || [] : []; return L.filter(function (o) { return o && o.overpass && o.S && o.S.length; }).map(function (o) { return { x: o.X0, z: o.Z0, v: !!o.alongZ, half: Math.abs(o.S[0].along) - 10 }; }); }
+  function apart(OV, A, B, x, z) {
+    for (let i = 0; i < OV.length; i++) {
+      const o = OV[i], along = o.v ? z - o.z : x - o.x, lat = o.v ? x - o.x : z - o.z; if (Math.abs(along) > o.half || Math.abs(lat) > 16) continue;
+      const a = Math.abs(o.v ? A.uz : A.ux) > 0.9, b = Math.abs(o.v ? B.uz : B.ux) > 0.9; if (a !== b) return true;
+    }
+    return false;
+  }
   function build(roads) {
-    const segs = [];
+    const segs = [], OV = overpasses();
     for (let i = 0; i < roads.length; i++) { const s = toSeg(roads[i]); if (s) segs.push(s); }
     const nx = [], nz = [], adj = [];
     function node(x, z) { nx.push(x); nz.push(z); adj.push([]); return nx.length - 1; }
@@ -136,7 +149,7 @@
           const ta = (wx * B.uz - wz * B.ux) / den, tb = (wx * A.uz - wz * A.ux) / den;
           const ea = B.hw + 2, eb = A.hw + 2;
           if (ta < -ea || ta > A.len + ea || tb < -eb || tb > B.len + eb) continue;
-          const p = pt(A, ta), n = node(p.x, p.z);
+          const p = pt(A, ta); if (OV.length && apart(OV, A, B, p.x, p.z)) continue; const n = node(p.x, p.z);
           A.st.push({ t: ta, n: n }); B.st.push({ t: tb, n: n });
         }
       });
@@ -157,7 +170,7 @@
             const B = segs[j];
             const tb = project(B, px, pz), qp = pt(B, tb);
             const d = d2(px, pz, qp.x, qp.z);
-            if (d > Math.max(6, B.hw + 2)) continue;
+            if (d > Math.max(6, B.hw + 2) || (OV.length && apart(OV, A, B, qp.x, qp.z))) continue;
             const m = node(qp.x, qp.z);
             B.st.push({ t: tb, n: m });
             edge(n, m, Math.max(0.01, d), -1);
