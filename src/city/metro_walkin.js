@@ -311,10 +311,13 @@
     // the altar step and the altar at the far end, the rail before it
     box(len - 2.2, 0, Math.min(halfTan * 2 - 1, 7), 0.35, 4.0, y0, stoneC);
     box(len - 1.3, 0, 2.2, 1.0, 0.9, y0 + 0.35, 0xd8d0c0);
-    box(len - 4.4, 0, Math.min(halfTan * 2 - 1, 7), 0.9, 0.12, y0, wood);
-    // the pews: two banks, the aisle 1.6 m down the middle
-    const bank = Math.max(1.2, halfTan - 1.2), pitch = 1.05;
-    for (let dep = 3.4; dep < len - 5.2; dep += pitch) {
+    // (the rail opens in the middle, where the aisle comes up to it)
+    { const rh = Math.min(halfTan * 2 - 1, 7) / 2; for (const s of [-1, 1]) box(len - 4.4, s * (rh + 0.62) / 2, rh - 0.62, 0.9, 0.12, y0, wood); }
+    // the pews: two banks, the aisle 1.6 m down the middle, a way along the outer walls and one
+    // before the rail (the last pew stood 0.47 m off a rail without a gate: nobody got to the altar,
+    // and half of every church was behind it)
+    const bank = Math.max(1.2, halfTan - (halfTan > 3.6 ? 1.7 : 1.2)), pitch = 1.05;
+    for (let dep = 3.4; dep < len - 5.7; dep += pitch) {
       for (const s of [-1, 1]) {
         const lat = s * (0.8 + bank / 2);
         box(dep, lat, bank, 0.45, 0.42, y0, wood);                   // the seat
