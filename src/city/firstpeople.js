@@ -345,15 +345,16 @@
      ================================================================ */
   const ENOUGH = 12, SEEN = ["That's him.", "Hey. That's the face.", "It's him. It's really him.", "Quarter of a million dollars."];
   const H = { list: [], next: 26, told: 0 };
-  function hunt(n, open) { const w = ledger(); if (!w || !(n > 0)) return; const F = w.first || (w.first = {}); F.price = { open: open ? 1 : 0, left: open ? ENOUGH : n, k: 0 }; H.next = 26; H.told = 0; H.list.length = 0; }
+  // (late: it is off, and this one has not heard: city/payback.js)
+  function hunt(n, open, late) { const w = ledger(); if (!w || !(n > 0)) return; const F = w.first || (w.first = {}); F.price = { open: open ? 1 : 0, left: open ? ENOUGH : n, k: 0, late: late ? 1 : 0 }; H.next = 26; H.told = 0; H.list.length = 0; }
   function spots(me) {
     let best = null, bd = 1e9; for (const p of CBZ.cityPeds || []) { if (!p || !E().fit(p) || p._first || p._campaignTarget || p.culled || Math.abs((p.pos.y || 0) - (me.pos.y || 0)) > 2) continue; const d = hyp(p.pos, me.pos); if (d < 8 || d > 34 || d >= bd || wall(p.pos, me.pos, p.pos.y)) continue; bd = d; best = p; } return best;
   }
   function hunters(dt) {
     const B = book(), Q = B && B.price, me = P(); if (!Q || !me || !me.pos) return;
-    if (H.told < 1 && !curtain() && LIVED > 4.5) { H.told = 1; voice(Q.k ? "It's still on. Keep your head down." : Q.open ? "There's a quarter of a million on your head. Everybody has your picture." : "They sent " + Q.left + " men for you. They know your face."); if (CBZ.phoneNotify && !Q.k) safe(function () { CBZ.phoneNotify({ app: "messages", from: "Ines", text: Q.open ? "Don't stay where you are. Trust nobody who looks at you twice. When it has cost him enough men he'll call it off." : "Trust nobody who looks at you twice.", priority: 2 }); }, 0); }
+    if (H.told < 1 && !curtain() && LIVED > 4.5) { H.told = 1; voice(Q.late ? "Somebody hasn't heard that it's off. Look out." : Q.k ? "It's still on. Keep your head down." : Q.open ? "There's a quarter of a million on your head. Everybody has your picture." : "They sent " + Q.left + " men for you. They know your face."); if (CBZ.phoneNotify && !Q.k && !Q.late) safe(function () { CBZ.phoneNotify({ app: "messages", from: "Ines", text: Q.open ? "Don't stay where you are. Trust nobody who looks at you twice. When it has cost him enough men he'll call it off." : "Trust nobody who looks at you twice.", priority: 2 }); }, 0); }
     for (let i = H.list.length - 1; i >= 0; i--) { const h = H.list[i], p = h.p; h.t += dt;
-      if (p.dead || gone(p)) { if (p.dead) { Q.k++; Q.left--; save(); if (Q.left <= 0) { B.price = null; g.cityBounty = 0; if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(40); save(); voice("He paid for men and got funerals. He's called it off."); H.list.length = 0; return; } } H.list.splice(i, 1); continue; }
+      if (p.dead || gone(p)) { if (p.dead) { Q.k++; Q.left--; save(); if (Q.left <= 0) { B.price = null; g.cityBounty = 0; if (Q.late) { save(); H.list.length = 0; return; } if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(40); save(); voice("He paid for men and got funerals. He's called it off."); H.list.length = 0; if (CBZ.payback) CBZ.payback.off(); return; } } H.list.splice(i, 1); continue; }
       if (h.ph === "look") { stand(p, me.pos); if (upset(p)) { H.list.splice(i, 1); continue; } if (h.t > 2) { h.ph = "fight"; h.t = 0; fights(p, hash(p.pos.x, p.pos.z, 0x631) < 0.6); } continue; }
       if (!p.rage && h.t > 6 || h.t > 90) { H.list.splice(i, 1); } }
     if (me.dead) { H.next = 40; return; } if ((H.next -= dt) > 0 || H.list.length >= (Q.open ? 2 : 1) || H.list.length >= Q.left || me._aircraft || g.busted || CBZ.cityMenuOpen) return;
