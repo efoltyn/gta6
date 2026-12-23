@@ -163,6 +163,8 @@
       // the passage that crosses the hall is a way, not a place for a sideboard: one stood half a
       // metre into it, and a bungalow lost its living room and a bedroom behind the 60 cm left
       if (r.cor) r._keep.push({ d0: r.cor.d0, d1: r.cor.d1, t0: Math.min(r.cor.t0, r.t0), t1: Math.max(r.cor.t1, r.t1), way: true });
+      // the back door's own floor
+      if (k === 0) for (const q of plan.wins) if (q.out && r.ext[q.wall] && q.wall === "back" && q.a1 > r.t0 && q.a0 < r.t1) r._keep.push({ d0: r.d1 - 1.15, d1: r.d1, t0: Math.max(r.t0, q.a0 - 0.05), t1: Math.min(r.t1, q.a1 + 0.05), door: true });
       // the street door's own floor: nothing stands in the way in
       if (k === 0 && r.ext.front && r.t0 < 0.8 && r.t1 > -0.8) r._keep.push({ d0: 0, d1: 1.5, t0: -1.05, t1: 1.05, way: true });
       // the owner's fixtures have their places (city/realestate.js)
@@ -426,12 +428,13 @@
       const holes = plan.wins.filter(function (q) { return q.wall === w && q.k === k && q.a1 > lo && q.a0 < hi; })
         .map(function (q) { return { a0: q.a0, a1: q.a1, y0: q.y0, y1: q.y1 }; });
       if (w === "front" && k === 0 && lo < 0.8 && hi > -0.8) holes.push({ a0: -0.82, a1: 0.82, y0: -1, y1: doorTop });
+      const wayOut = plan.wins.filter(function (q) { return q.out && q.wall === w && q.k === k && q.a1 > lo && q.a0 < hi; })[0];      // (the back door)
       const rects = FO && FO.solidRects ? FO.solidRects(lo, hi, fy, ceil, holes) : [[lo, hi, fy, ceil]];
       const fb = bit(W.dd, W.dt);
       for (const q of rects) rw(r, w, (q[0] + q[1]) / 2, (q[2] + q[3]) / 2, 0.012, q[1] - q[0], q[3] - q[2], 0.01, wet ? 0xffffff : paint, { mat: wet ? "subway" : "plaster", faces: fb });
       // skirting, broken at the street door
       if (!wet) {
-        const runs = (w === "front" && k === 0 && lo < 0.8 && hi > -0.8) ? [[lo, -0.9], [0.9, hi]] : [[lo, hi]];
+        const runs = (w === "front" && k === 0 && lo < 0.8 && hi > -0.8) ? [[lo, -0.9], [0.9, hi]] : wayOut ? [[lo, wayOut.a0 - 0.08], [wayOut.a1 + 0.08, hi]] : [[lo, hi]];
         for (const q of runs) if (q[1] - q[0] > 0.08) rw(r, w, (q[0] + q[1]) / 2, fy + 0.05, 0.025, q[1] - q[0], 0.1, 0.03, TRIM);
       }
       // each window: its reveal lined, a stool along the bottom
@@ -1442,6 +1445,8 @@
     let bedIdx = 0;
     for (const r of fl.rooms) {
       prep(r);
+      // the light switch, on the handle side of the room's first door (it works: city/household.js)
+      { const q = r.doors[0], W = q && wallOf(r, q.wall); if (q) for (const e of [1, -1]) { const a = q.a + e * (q.w / 2 + 0.24); if (a < W.lo + 0.08 || a > W.hi - 0.08 || winsOn(r, q.wall).some(function (v) { return v.a1 > a - 0.1 && v.a0 < a + 0.1; })) continue; rw(r, q.wall, a, fy + 1.18, 0.026, 0.085, 0.13, 0.012, 0xf4f2ec); rw(r, q.wall, a, fy + 1.18, 0.035, 0.022, 0.045, 0.01, 0xd8d5cc); break; } }
       try {
         if (OWN[r.type]) OWN[r.type](r, KITBAG);
         else if (r.type === "corridor") R_corridor(r);

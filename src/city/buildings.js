@@ -1687,6 +1687,7 @@
       const ex = yc * gp.hw + ys * gp.hd + 0.14, ez = ys * gp.hw + yc * gp.hd + 0.14;
       CBZ.bulletHolesClearInBox(gp.x - ex, gp.x + ex, gp.y - gp.hh - 0.14, gp.y + gp.hh + 0.14, gp.z - ez, gp.z + ez);
     }
+    if (CBZ.shopNight) CBZ.shopNight.glass(gp.x, gp.z);     // (a shop that has shut: somebody hears it, or a bell does)
     if (!gp._cutFacade) openHole(gp, hit);                  // corner & edge glass remnants in the frame, room behind
     if (!CBZ.debris) return;
     // THE PANE ITSELF BREAKS: oriented to the pane's true world yaw/rake (fixes
@@ -2496,6 +2497,30 @@
       _vcMats.set(col, m);
     }
     return m;
+  }
+
+  /* A LAMP AT A DOOR IS OUT BY DAY. The lantern beside every door, the two lights under a
+     canopy, a porch's own, the flood over a roller door: one glow at noon and at midnight. They
+     go by the same number as every lamp in the street (CBZ.litAmount: dusk, dawn, a power cut). */
+  const _doorLamps = new Map();
+  let _doorLit = 0;
+  function doorLampMat(col, ei) {
+    const k = col + "|" + ei;
+    let m = _doorLamps.get(k);
+    if (!m) {
+      m = mat(col, { emissive: col, ei: ei });
+      if (CBZ.fitoutLamp) CBZ.fitoutLamp(m);
+      m._shared = true;      // (city/view.js turns up what glows at dusk: this one is turned here)
+      m._cbzLampEi = ei; m.emissiveIntensity = ei * (0.03 + 0.97 * _doorLit);
+      _doorLamps.set(k, m);
+    }
+    return m;
+  }
+  function doorLamps(lit) {
+    const n = Math.max(0, Math.min(1, lit));
+    if (n === _doorLit || (n > 0 && n < 1 && Math.abs(n - _doorLit) < 0.02)) return;
+    _doorLit = n;
+    _doorLamps.forEach(function (m) { m.emissiveIntensity = m._cbzLampEi * (0.03 + 0.97 * n); });
   }
 
   // a darkened wall-colour variant (plinths/cornices/pilasters) — derived from
@@ -4792,6 +4817,7 @@
     const lit = CBZ.litAmount == null ? n : CBZ.litAmount;          // (the panes that are lit; how dark the sky in the others is stays the night's)
     CBZ.cityGlassNight(glassNightOn ? lit > 0.45 : lit > 0.6);
     glassSkylight(n);
+    doorLamps(lit);
     // PLAYER CLIMBING THROUGH a shot-out window: crossing the wall plane inside
     // a live opening, street→room, fires the burglary hook. buildings.js only
     // REPORTS the route — shops/wanted own the crime (after-hours register/case
@@ -5132,7 +5158,8 @@
         // YOUR DOOR IS LOCKED TO OTHERS (city/plots.js stamps _ownerLock on
         // every door of a building the player owns): it only swings for you
         // and your people.
-        if (dr._ownerLock && !(CBZ.cityPlotFriendly && CBZ.cityPlotFriendly(pd, dr))) continue;
+        // (a shop's, after hours: out, and in for whoever has its key: city/shopnight.js)
+        if (dr._ownerLock && !(dr._shopNight ? CBZ.shopNight.lets(dr, pd) : CBZ.cityPlotFriendly && CBZ.cityPlotFriendly(pd, dr))) continue;
         if (comesIn(dr, pd, dx, dz)) return true;
       }
     }
@@ -6337,7 +6364,7 @@
     {
       const bhash = (salt) => (CBZ.hash01 ? CBZ.hash01(ox, oz, salt) : 0.42);
       const addMesh = (geo, col, lx, ly, lz, emissive) => {
-        const mm = emissive ? mat(col, { emissive: col, ei: 0.8 }) : (CBZ.cmat ? CBZ.cmat(gradeHex(col)) : mat(gradeHex(col)));
+        const mm = emissive ? doorLampMat(col, 1.2) : (CBZ.cmat ? CBZ.cmat(gradeHex(col)) : mat(gradeHex(col)));
         const m = new THREE.Mesh(geo, mm);
         m.position.set(lx, ly, lz);
         m._cbzExterior = true;
@@ -7132,7 +7159,7 @@
       glow: function (x, y, z, ww, hh, nrm, o) {
         if (CBZ.cityInteriorGlow) CBZ.cityInteriorGlow(bgroup, ox + x, y, oz + z, ww, hh, nrm, o);
       },
-      lamp: function (x, y, z, bw, bh, bd, col) { lbox(x, y, z, bw, bh, bd, col, { emissive: col, ei: 0.95, cast: false }); },
+      lamp: function (x, y, z, bw, bh, bd, col) { lbox(x, y, z, bw, bh, bd, col, { mat: doorLampMat(col, 1.25), cast: false }); },
       number: function (x, y, z, nrm, text, hh) { numWant.push([x, y, z, nrm, String(text), hh || 0.18]); },      // (hung when the front is finished: hangNumbers)
       plat: function (x0, x1, z0, z1, top) {
         const p = { minX: ox + x0, maxX: ox + x1, minZ: oz + z0, maxZ: oz + z1, top: top };

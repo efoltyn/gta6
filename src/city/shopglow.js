@@ -22,7 +22,8 @@
 
    Two in three are lit at night, by a hash of the door, and the ones that do
    their business after dark always are. Built once per world, a few seconds
-   into its first dusk; the night ramp is one uniform.
+   into its first dusk; the night ramp is one uniform. A shop that has shut
+   (city/shopnight.js) lights nothing: its pool goes out with its window.
 ============================================================ */
 (function () {
   "use strict";
@@ -38,10 +39,20 @@
   const NEAR = CBZ.isMobileDevice ? 90 : 170;      // m: past that a nine-metre wash is a smear under a lit window
   const one = [];
 
+  // which of them are lit now: the pool by its colour, the sensor's list and the glass (wetmirror.js) by who is in it
+  let SHOPS = [], shopT = 0;
+  function shut(l) { return !!(CBZ.household && CBZ.household.shopLit && CBZ.household.shopLit(l) === false); }
+  function hours() {
+    let turned = false;
+    for (let i = 0; i < SHOPS.length; i++) { const q = SHOPS[i], off = shut(q.l); if (off === q.off) continue; q.off = off; turned = true; if (set) CBZ.streetHW.setPoolColor(set, i, q.c, off ? 0 : GAIN); }
+    if (!turned) return;
+    const on = SHOPS.filter(function (q) { return !q.off; }); fronts = on.map(function (q) { return q.front; });
+    if (CBZ.nightSight) CBZ.nightSight.shopfronts(on.map(function (q) { return q.lit; }));
+  }
   let cullT = 0, world = null, set = null, wait = 0, last = -1, count = 0, fronts = [];     // fronts: the lit glass itself (city/wetmirror.js)
   function build(A) {
     const HW = CBZ.streetHW, NV = CBZ.cityNav, items = [], lit = [];
-    fronts = [];
+    fronts = []; SHOPS = [];
     if (!HW || !HW.lightPools || !NV || !NV.doorFor) return;
     const seen = new Set(), lots = (A.shopLots || []).concat(A.annex && A.annex.shopLots || []);
     for (const l of lots) {
@@ -60,6 +71,7 @@
       items.push({ x: x, y: y, z: z, ry: ry, sx: 9, sz: 6.5, color: TINT[kind] || WARM, k: GAIN, nz: 0, h: 0 });
       lit.push({ x: x, y: y + 2.4, z: z, r: 7, v: 0.55 });
       fronts.push({ x: d.x, y: y + 1.55, z: d.z, c: TINT[kind] || WARM });
+      SHOPS.push({ l: l, off: false, c: TINT[kind] || WARM, front: fronts[fronts.length - 1], lit: lit[lit.length - 1] });
     }
     count = items.length;
     if (count) { set = HW.lightPools(items); if (set) { set.name = "shop-glow"; set.maxDist = NEAR; one[0] = set; set.addTo(A.root); } }
@@ -108,7 +120,7 @@
   CBZ.onAlways(7.4, function (dt) {
     const g = CBZ.game, A = g && g.mode === "city" && CBZ.city && CBZ.city.arena;
     if (!A || !A.root) return;
-    if (A !== world) { world = A; set = null; wait = 3; last = -1; count = 0; late.length = 0; fronts = []; served = -1; estates = 0; if (CBZ.nightSight) CBZ.nightSight.shopfronts(null); }
+    if (A !== world) { world = A; set = null; wait = 3; last = -1; count = 0; late.length = 0; fronts = []; SHOPS = []; served = -1; estates = 0; if (CBZ.nightSight) CBZ.nightSight.shopfronts(null); }
     const n = CBZ.litAmount || 0;
     if (wait > 0) {
       if (n < 0.1 || g.state !== "playing") return;
@@ -117,6 +129,7 @@
       return;
     }
     if ((lateT -= dt || 0) <= 0) { lateT = 2; try { lateLamps(A); estateLamps(A); } catch (e) { console.error("[shopglow] town lamps", e); } }
+    if ((shopT -= dt || 0) <= 0) { shopT = 1.1; hours(); }
     let again = (cullT -= dt || 0) <= 0;
     if (late.length && Math.abs(n - lateOn) >= 0.02) {
       lateOn = n; again = true;

@@ -104,6 +104,7 @@
   function nameMatches(l, re) { return re.test(lotName(l)); }
   function foodLots() {
     const s = shopLots().filter((l) => nameMatches(l, /food|spoon|diner|grill|burger|pizza|taco|cafe|eatery|kitchen|deli/i));
+    const now = CBZ.cityShopOpenNow ? s.filter((l) => CBZ.cityShopOpenNow(l)) : s; if (now.length) return now;      // (one that is open at this hour)
     return s.length ? s : shopLots();  // any shop counts as a pickup if no food lot exists
   }
   function trapLots() {

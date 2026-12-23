@@ -530,7 +530,7 @@
        (hx, hz) unit way to the goal, gd how far, (px0, pz0) the way he holds
        -> 0 ask the kernel | 1 walk straight at it | 2 ask it, but forget the way held */
   // (a street door that is shut still opens for whoever walks at it: no wall, unless it is locked to him)
-  const opens = function (c) { return !!(c._street && !c._street._ownerLock); };
+  const opens = function (c) { return !!(c._street && (!c._street._ownerLock || c._street._kicked)); };
   const _llHit = {}, _llOpts = { any: true, filter: function (c) { return !opens(c); } };
   CBZ.cityNav.lastLeg = function (x, y, z, hx, hz, gd, px0, pz0) {
     const back = (px0 || 0) * hx + (pz0 || 0) * hz < -0.3;

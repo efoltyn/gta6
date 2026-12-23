@@ -2765,6 +2765,7 @@
     });
   }
   CBZ.cityDespawnPed = removeVendor;
+  CBZ.cityPostVendor = postVendor;      // (city/shopnight.js: the keeper who comes in at his door, the one who comes down the stairs)
 
   /* ---- THE PHONE POPULATION BUDGET: the crowd nobody can see sleeps ------
      Measured on the phone profile (390x844 iPhone UA, seed 90210, Gang City
@@ -3847,6 +3848,8 @@
       // a bar's busiest hours are after dark, a front desk never shuts
       const openNow = CBZ.cityShopOpenNow ? CBZ.cityShopOpenNow(lot) : (open || lot.kind === "gas" || lot.kind === "lodging");
       const want = openNow && d2 <= VEND_IN2;
+      // (he is shutting up, on his way home, or coming in at his door: nobody posts him or takes him away meanwhile)
+      if (CBZ.shopNight && CBZ.shopNight.busy(lot)) continue;
       const v = b.vendor;
       if (v) {
         if (v.dead) continue;                            // robbed/downed — leave the body, don't churn it
@@ -5536,6 +5539,7 @@
     return _reach.length ? _reach[(rng() * _reach.length) | 0] : best;
   }
   const doorAt = (l, d) => !!d;
+  const openDoor = (l, d) => !!d && (!CBZ.cityShopOpenNow || CBZ.cityShopOpenNow(l));      // (nobody walks to a shop that has shut: city/shopnight.js)
   // a point of the pavement within a walk, or a few steps from here
   function stroll(ped, A, R) {
     let best = null, bd = R * R;
@@ -5621,14 +5625,14 @@
     if (phase === "morning" || phase === "work") {
       if (ped.archetype === "merchant") return null;   // vendors are posted; don't pull them
       const w = workLot(ped, A);
-      if (w && !w.demolished && w.building && w.building.door) return { x: w.building.door.x, z: w.building.door.z, enter: true };
+      if (w && !w.demolished && w.building && w.building.door && !(CBZ.shopNight && CBZ.shopNight.shut(w))) return { x: w.building.door.x, z: w.building.door.z, enter: true };
     }
     // by day, gravitate to the kind of place that fits the hour / archetype
     let prefer = null;
     if (phase === "lunch") prefer = rng() < 0.6 ? "food" : "bar";
     else if (phase === "evening") prefer = ["bar", "casino", "food", "gym"][(rng() * 4) | 0];
     if (prefer) {
-      const l = lotNear(A.shopLots, ped, 260, (q, d) => !!d && q.kind === prefer);
+      const l = lotNear(A.shopLots, ped, 260, (q, d) => q.kind === prefer && openDoor(q, d));
       if (l) return { x: l.building.door.x, z: l.building.door.z, enter: true };
     }
     return null;
@@ -5908,7 +5912,7 @@
     let goal = (rng() < 0.7 ? roleGoal(ped, A) : null);
     if (!goal) goal = scheduledGoal(ped, A);     // try a time-of-day destination
     if (!goal) {
-      const shop = r < 0.25 ? lotNear(A.shopLots, ped, 220, doorAt) : null, lot = !shop && r < 0.4 ? lotNear(A.lots, ped, 160) : null;
+      const shop = r < 0.25 ? lotNear(A.shopLots, ped, 220, openDoor) : null, lot = !shop && r < 0.4 ? lotNear(A.lots, ped, 160) : null;
       if (shop) goal = { x: shop.building.door.x, z: shop.building.door.z, enter: true };
       else if (lot && lot.cx != null) goal = { x: lot.cx + (rng() - 0.5) * (lot.w || 6), z: lot.cz + (rng() - 0.5) * (lot.d || lot.w || 6) };
       else goal = stroll(ped, A, 200);

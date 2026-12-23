@@ -2563,8 +2563,8 @@
     _nt = nt;
     MATS.signMotel.emissiveIntensity = 0.06 + nt * 0.7; MATS.signBoard.emissiveIntensity = 0.04 + nt * 0.6;
     MATS.signOffice.emissiveIntensity = 0.06 + nt * 0.7; MATS.signIce.emissiveIntensity = 0.04 + nt * 0.6;
-    MATS.signVacancy.emissiveIntensity = 0.3 + nt * 0.7; MATS.machines.emissiveIntensity = 0.1 + nt * 0.5;
-    MATS.signRed.emissiveIntensity = 0.3 + nt * 0.9; MATS.lampOn.emissiveIntensity = 0.5 + nt * 0.6; MATS.porch.emissiveIntensity = 0.5 + nt * 0.6;
+    MATS.signVacancy.emissiveIntensity = 0.12 + nt * 0.88; MATS.machines.emissiveIntensity = 0.1 + nt * 0.5;
+    MATS.signRed.emissiveIntensity = 0.06 + nt * 1.14; MATS.lampOn.emissiveIntensity = 0.06 + nt * 1.04; MATS.porch.emissiveIntensity = 0.04 + nt * 1.06;      // (the lamps of the walk burned at noon)
   });
 
   CBZ.motelKit = {

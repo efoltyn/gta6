@@ -877,7 +877,7 @@
   const ERRAND_KINDS = ["food", "barber", "bank", "clothing", "electronics", "jewelry", "pawn", "guns", "pharmacy"];
   function goErrand(ped, A, N) {
     const lot = lotNear(A, ped.pos.x, ped.pos.z, ERRAND_KINDS, 34);
-    if (!lot) return false;
+    if (!lot || CBZ.cityShopOpenNow && !CBZ.cityShopOpenNow(lot)) return false;      // (nobody queues before a locked door)
     const door = lot.building.door, dir = doorOut(lot);
     const px = -dir.z, pz = dir.x;                       // sideways along the frontage
     // an errand at a FOOD counter is also a bite — let the served/looked payoff
