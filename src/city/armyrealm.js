@@ -307,7 +307,8 @@ const CW_YOU = {
     const measured = !CW_YOU.vehicle && !!(CBZ.armyEyes && CBZ.armyEyes.hit);
     if (measured) { dmg = CBZ.armyEyes.hit(dmg, imp, by); if (!(dmg > 0)) return; }
     const isBlast = !!(imp && (imp.cause === "bomb" || imp.kind === "blast"));
-    const hitInfo = { kind: isBlast ? "blast" : "bullet", pen: imp && imp.pen };
+    // (what the round is worth against plate goes with it: city/militaryvehicles.js cityArmorHit)
+    const hitInfo = { kind: isBlast ? "blast" : "bullet", pen: imp && imp.pen, threat: CW_YOU.vehicle && imp && CBZ.vehicleDrive ? CBZ.vehicleDrive.threatOf(imp, by) : null };
     try {
       CBZ.cityHurtPlayer(dmg, by && by.pos ? by.pos.x : CW_YOU.pos.x, by && by.pos ? by.pos.z : CW_YOU.pos.z,
         // (on foot the round in the head is in the number already, armyhunt.js hit: said

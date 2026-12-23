@@ -400,7 +400,7 @@
   // ============================================================
   function boardVehicle(rec) {
     if (!rec) return false;
-    if (rec.destroyed) { note("The airframe is wrecked.", 1.5); return false; }
+    if (rec.destroyed || rec.fuse > 0) { note(rec.kind === "heli" || rec.kind === "plane" ? "The airframe is wrecked." : "Nobody drives that again.", 1.5); return false; }
     if (rec.taken) {
       note(rec._aiActive ? "A crew is already moving this aircraft." : "That seat is occupied.", 1.5);
       return false;
@@ -580,7 +580,8 @@
     if (veh && CBZ.cityUnitCrew) CBZ.cityUnitCrew(veh, true);
     if (CBZ.city && CBZ.city.note) {
       const m = fireMode(weaponOf(rec));
-      const ctrl = m === "patriot" ? "[M] target · click LAUNCH"
+      const ctrl = CBZ.touchMode ? (m === "patriot" || m === "mlrs" ? "mark a place on the map, then the red button" : m ? "look where the gun should point; the red button fires" : "")
+        : m === "patriot" ? "[M] target · click LAUNCH"
         : m === "mlrs" ? "[M] target · click RIPPLE"
           : m === "cannon" ? "mouse aims · click FIRE · [H] homing on/off"
             : m ? "mouse aims · click FIRE" : "";
@@ -668,6 +669,63 @@
     const armored = minPlate >= 10 || heavy;
     return { rec: armor, veh: veh, def: def, armour: ar, minPlate: minPlate, heavy: heavy, armored: armored };
   };
+  /* A STOLEN HULL IS A HULL LIKE ANY OTHER. Whatever hit it took fifteen per cent of itself out of YOU, front or
+     rear, plate or none, and nothing out of the machine: you died in a tank without a scratch, or drove one for ever.
+     Now every hit goes by the law every hull in NPC War goes by (units/kit/vehicle.js resolve: which face, how much
+     plate, what gets through), on the unit's own record. What stays in the plate is a spark. What gets in takes
+     structure, a track, the gun, starts a fire; and some of it reaches you. When she burns through you have seven
+     seconds to be somewhere else.
+       hit(dmg, fromX, fromZ, reason, o) -> what reaches you (0: nothing); null: you are in no hull.
+       o.threat  what the battle knows about the round (pen, beh, cls), else it is judged by the words and the size */
+  const FUSE = 7, FIRE_T = 9, HULKS = [];
+  let _hs = 41173; function hrnd() { _hs = (Math.imul(_hs, 1103515245) + 12345) & 0x7fffffff; return _hs / 0x7fffffff; }
+  function threatFrom(dmg, reason, o, onTop) {
+    if (o && o.threat) return o.threat;
+    const r = String(reason || "").toLowerCase();
+    if (/explos|blast|missile|rocket|bomb|artillery|shell|airstrike/.test(r) || (o && o.kind === "blast")) return { pen: Math.min(420, dmg), beh: dmg * 4, he: true, cls: "blast", top: onTop };
+    if (/gunship/.test(r)) return { pen: 45, beh: 55, he: false, cls: "hedp" };           // 30 mm, from above and behind
+    return { pen: o && o.pen > 0 ? o.pen : 7, beh: 1, he: false, cls: "small" };
+  }
+  CBZ.cityArmorHit = function (dmg, fromX, fromZ, reason, o) {
+    const rec = armor, veh = unitOf(rec), D = CBZ.vehicleDrive; if (!rec || !veh || !D || !D.resolve || !(dmg > 0) || /nuclear|nuke/i.test(String(reason || ""))) return null;
+    const x = rec.pos.x, z = rec.pos.z, fx = fromX != null ? fromX : x, fz = fromZ != null ? fromZ : z, vs = veh.vs, S = veh.def.stats || {};
+    const th = threatFrom(dmg, reason, o, Math.hypot(fx - x, fz - z) < Math.min(rec.footW || 3, 3) * 0.6), res = D.resolve(vs, S, D.zone(rec.heading, fx, fz, x, z, !!th.top), th, dmg, hrnd);
+    const l = Math.hypot(fx - x, fz - z) || 1, nx = (fx - x) / l, nz = (fz - z) / l, r = Math.max(1.3, (rec.footW || 3.4) * 0.5), big = th.beh > 150;
+    if (CBZ.bulletImpact) { try { CBZ.bulletImpact({ x: x + nx * r, y: (rec.pos.y || 0) + 1.5, z: z + nz * r }, { x: nx, y: 0.25, z: nz }, { kind: "spark", power: res.pen ? 2.4 : 0.9 }); } catch (e) {} }
+    if (CBZ.sfx) { try { CBZ.sfx("armor_hit", { volume: big ? 1 : 0.55, pitch: res.pen ? 0.7 : 1, ghost: true }); } catch (e) {} }
+    if (CBZ.shake) { try { CBZ.shake(big ? (res.pen ? 0.8 : 0.35) : 0.05); } catch (e) {} }
+    rec.hitN = (rec.hitN || 0) + 1; if (res.pen) rec.penN = (rec.penN || 0) + 1;
+    const rig = veh.rig; if (rig && typeof rig.damage === "function") { try { rig.damage(vs, res); } catch (e) {} }
+    if (res.burning || vs.burning) { vs.burning = true; if (!(rec.fireT > 0)) rec.fireT = FIRE_T; }
+    if ((vs.wreck || vs.hp <= 0) && !(rec.fuse > 0)) lost(rec);
+    else if (res.mobility && !rec.toldM) { rec.toldM = true; note("The track is off. She will not move.", 2.6); }
+    else if (res.firepower && !rec.toldF) { rec.toldF = true; note("The gun is dead.", 2.4); }
+    if (!res.pen || !(res.dmg > 0)) return 0;
+    const P = CBZ.player, m = res.dmg / (vs.maxHp || 300) * 160 * (0.35 + 0.65 * hrnd()); return Math.min(m, Math.max(2, ((P && P.hp) || 100) * 0.6));          // (the fire kills, if you stay for it)
+  };
+  // how much of her is left, 0..1, and what is wrong (the dial on the glass, systems/touch_vehicle.js)
+  CBZ.cityArmorHealth = function () { const veh = unitOf(armor); if (!veh) return null; const v = veh.vs; return { left: Math.max(0, v.hp / (v.maxHp || 1)), says: armor.fuse > 0 ? "GET OUT" : v.burning ? "ON FIRE" : v.mobility ? "TRACK OFF" : v.firepower ? "GUN DEAD" : "", fuse: armor.fuse || 0 }; };
+  function lost(rec) { const vs = unitOf(rec).vs; vs.wreck = vs.burning = true; vs.hp = Math.min(vs.hp, 0); rec.fuse = FUSE; rec.v = 0; if (HULKS.indexOf(rec) < 0) HULKS.push(rec); if (rec === armor) { note("She is burning through. Get out!", 4); sfx("whoosh"); } }
+  // the ammunition goes. Black, and burning on for a while; nobody drives her again
+  function goUp(rec) {
+    const veh = unitOf(rec), y = (rec.pos.y || 0) + 1.2, P = CBZ.player, inside = rec === armor; rec.fuse = 0; rec.destroyed = true; rec.taken = true; rec.hot = false; rec.burnT = 60; veh.dead = true;
+    if (inside) { exitArmor(); if (P) { try { if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(9999, rec.pos.x, rec.pos.z, "burned in the tank", false, null, false); } catch (e) {} } }
+    if (CBZ.detonate) { try { CBZ.detonate(rec.pos.x, y, rec.pos.z, "tank", { byPlayer: false }); } catch (e) {} }
+    if (rec.group && !veh._black) { veh._black = true; rec.group.traverse(function (o) { if (!o.isMesh || !o.material || !o.material.color || Array.isArray(o.material)) return; o.material = o.material.clone(); o.material.color.multiplyScalar(0.28); }); }
+  }
+  function hurtLook(rec, veh, dt) {
+    const v = veh.vs, k = 1 - Math.max(0, v.hp / (v.maxHp || 1)); if (!(k > 0.45 || v.burning) || !CBZ.cityCrashSmoke) return; if ((rec.smT = (rec.smT || 0) - dt) > 0) return; rec.smT = v.burning ? 0.3 : 0.6 - 0.3 * k;
+    const a = rec.heading, b = (rec.footL || 6) * 0.3; try { CBZ.cityCrashSmoke(rec.pos.x - Math.sin(a) * b, (rec.pos.y || 0) + 2, rec.pos.z - Math.cos(a) * b, v.burning ? { count: 2, scale: 1.4, flame: true, column: true } : { count: 1, scale: 0.8, shade: 0.5 - 0.45 * k }); } catch (e) {}
+  }
+  // the fire: her own system puts it out after a while, if there is anything left of her by then
+  function burn(rec, veh, dt) { const v = veh.vs; if (rec.fuse > 0 || !v.burning) return; v.hp -= (v.maxHp || 300) * 0.025 * dt; if ((rec.fireT -= dt) <= 0) v.burning = false; if (v.hp <= 0) lost(rec); }
+  CBZ.onUpdate(11.61, function (dt) {
+    for (let i = HULKS.length - 1; i >= 0; i--) {
+      const rec = HULKS[i], veh = unitOf(rec); if (!veh || !rec.group || !rec.group.parent) { HULKS.splice(i, 1); continue; }
+      if (rec.fuse > 0) { hurtLook(rec, veh, dt); if ((rec.fuse -= dt) <= 0) { rec.fuse = 1e-6; goUp(rec); } continue; }
+      const P = CBZ.player, near = P && P.pos && Math.hypot(P.pos.x - rec.pos.x, P.pos.z - rec.pos.z) < 220; rec.burnT -= dt; if (rec.burnT <= 0) { veh.vs.burning = false; HULKS.splice(i, 1); continue; } if (near && CBZ.cityAnimateUnit) { veh.ds.v = veh.speed = 0; CBZ.cityAnimateUnit(veh, dt); hurtLook(rec, veh, dt); }
+    }
+  });
   function armedArmor(rec) { return !!fireMode(weaponOf(rec)); }
   CBZ.cityArmorCanFire = function () { return armedArmor(armor); };
   CBZ.cityArmorFireMode = function () { return armor ? fireMode(weaponOf(armor)) : null; };
@@ -754,6 +812,7 @@
     _lastRefusal = "";
     const W = weaponOf(armor), m = fireMode(W);
     if (!m) return false;
+    const V0 = unitOf(armor); if (V0 && (V0.vs.firepower || armor.fuse > 0)) { note(armor.fuse > 0 ? "Get out!" : "The gun is dead.", 1.4); return false; }
     if (W.ammo <= 0) {
       const msg = "Out of " + (m === "mg" || m === "autocannon" ? "rounds" : m === "cannon" ? "main-gun rounds" : "missiles") + ".";
       note(msg, 1.6);
@@ -1528,6 +1587,8 @@
     let throttle = 0;
     if (k["w"]) throttle += 1;
     if (k["s"]) throttle -= 1;
+    // a track off, or burning through: she stands where she stands
+    const V0 = unitOf(rec), stuck = !!V0 && (V0.vs.mobility || rec.fuse > 0); if (V0) { burn(rec, V0, dt); if (!(rec.fuse > 0)) hurtLook(rec, V0, dt); } if (stuck) { throttle = 0; rec.v *= Math.max(0, 1 - dt * 3); }
     // Driving away manually cancels any queued launcher firing or active ripple
     // so rockets never fire sideways out of a stowing pod.
     if (throttle !== 0 && (rec._pendingLaunch || rec._ripple || rec._autoBrake)) {
@@ -1559,6 +1620,7 @@
     let steer = 0;
     if (k["a"]) steer += 1;
     if (k["d"]) steer -= 1;
+    if (stuck) steer = 0;
     if (steer) {
       const spd = Math.abs(rec.v);
       const rate = T.turn * (0.55 + 0.45 * Math.min(1, spd / 6));    // some turn even when crawling

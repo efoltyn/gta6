@@ -329,6 +329,9 @@
   // THE FLIGHT SYMBOLS: one stroke family with the reticle above (24 grid,
   // round caps, currentColor), so the whole deck reads as one instrument set.
   const svg = (d) => '<svg viewBox="0 0 24 24" aria-hidden="true">' + d + "</svg>";
+  // what the fighter's trigger does now (city/playeraircraft.js triggerIs): a missile, or the cannon as long as it is held
+  const WING_FIRE = '<svg class="f-msl" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M20 4C16.5 3.6 14 4.6 11.8 6.8L6.6 12l5.4 5.4 5.2-5.2C19.4 10 20.4 7.5 20 4z"/><path d="M8.4 10.5l-3.8.5-1.6 2.8 3.5.3M13.5 15.6l-.5 3.8-2.8 1.6-.3-3.5M6.3 17.7L3.5 20.5"/></svg>' +
+    '<svg class="f-gun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.2"/><path d="M12 2.3v4.4M12 17.3v4.4M2.3 12h4.4M17.3 12h4.4"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/></svg>';
   const ICON = {
     up: svg('<path d="M6 12.5l6-6 6 6"/><path d="M6 18.5l6-6 6 6"/>'),
     down: svg('<path d="M6 5.5l6 6 6-6"/><path d="M6 11.5l6 6 6-6"/>'),
@@ -440,10 +443,10 @@
       const heli = next === "heli";
       html = (heli ? ico("tvUp", "Collective up", ICON.up, "tv-go") + ico("tvDown", "Collective down", ICON.down, "")
                    : ico("tvThrUp", "Throttle up", ICON.up, "tv-go") + ico("tvThrDn", "Throttle down", ICON.down, "")) +
-        '<button type="button" id="tvFire" class="tvbtn tv-fire" aria-label="Fire missile" style="display:none">' + FIRE_SVG + '<span id="tvAmmo" class="tvAmmo"></span></button>' +
+        '<button type="button" id="tvFire" class="tvbtn tv-fire" aria-label="Fire" style="display:none">' + (next === "wing" ? WING_FIRE : FIRE_SVG) + '<span id="tvAmmo" class="tvAmmo"></span></button>' +
         ico("tvView", "Cockpit view", ICON.view, "tv-sm") +
         ico("tvBomb", "Release", ICON.bomb, "tv-round tv-bomb") +
-        ico("tvFlare", "Flares", ICON.flare, "tv-round tv-flare") +
+        '<button type="button" id="tvFlare" class="tvbtn tv-ico tv-round tv-flare" aria-label="Flares">' + ICON.flare + '<span id="tvFlareN" class="tvAmmo"></span></button>' +
         '<div id="tvStores" class="tv-stores" style="display:none"></div>';
     } else if (next === "chute") {
       // Falling out of an aircraft is a CONTEXT, not a vehicle, but it is the
@@ -678,6 +681,9 @@
   // whatever unit CBZ.speedRead serves (MPH by default).
   // Aircraft reuse the same instrument with airspeed + an ALT sub-line.
   const A0 = Math.PI * 0.75, A1 = Math.PI * 2.25;   // sweep angles
+  // how much is left of what you sit in, 0..1 (an aeroplane, a tank): the rim of the dial. null: nothing to show
+  let dialHp = null, lastHp = -2, lastSt = 0;
+  function hpKey() { const s = mode === "heli" || mode === "wing" ? (CBZ.cityAircraftStatus ? CBZ.cityAircraftStatus() : null) : mode === "armor" ? (CBZ.cityArmorHealth ? CBZ.cityArmorHealth() : null) : null; dialHp = s ? s.left : null; return dialHp == null ? -1 : Math.ceil(dialHp * 50); }
   function drawDial(speed, max, unit, sub, warn) {
     const c = dialCtx; if (!c) return;
     const W = 256, cx = W / 2, cy = W / 2, R = 108;
@@ -687,6 +693,10 @@
     c.beginPath(); c.arc(cx, cy, R + 14, 0, Math.PI * 2);
     c.fillStyle = "rgba(8,12,18,.74)"; c.fill();
     c.lineWidth = 3; c.strokeStyle = "rgba(232,236,242,.18)"; c.stroke();
+    if (dialHp != null && mode !== "drive" && mode !== "swim" && mode !== "chute" && mode !== "boat") {
+      c.lineCap = "butt"; c.lineWidth = 9; c.beginPath(); c.arc(cx, cy, R + 9, A0, A1); c.strokeStyle = "rgba(232,236,242,.14)"; c.stroke();
+      if (dialHp > 0.005) { c.beginPath(); c.arc(cx, cy, R + 9, A0, A0 + (A1 - A0) * dialHp); c.strokeStyle = dialHp > 0.6 ? "#7fd68a" : dialHp > 0.3 ? "#ffb04c" : "#ff4a3a"; c.stroke(); }
+    }
     // passive arc + lit arc up to the needle
     c.lineCap = "round";
     c.beginPath(); c.arc(cx, cy, R - 6, A0, A1);
@@ -1011,9 +1021,15 @@
     // the missile count on the fire button (refreshDeck owns whether it shows)
     if (mode === "heli" || mode === "wing") {
       const craft = P._aircraft;
-      if (craft && ammoEl && craft.armed !== false) {
-        const a = String(craft.ammo == null ? "" : craft.ammo);
+      if (craft && ammoEl && craft.armed !== false && performance.now() - lastSt > 90) {
+        lastSt = performance.now(); const st = CBZ.cityAircraftStatus ? CBZ.cityAircraftStatus() : null, gun = !!st && st.trigger === "gun", fire = btnWrap.querySelector("#tvFire"), fl = btnWrap.querySelector("#tvFlare"), fn = btnWrap.querySelector("#tvFlareN");
+        const a = String(gun ? st.gun : craft.ammo == null ? "" : craft.ammo);
         if (a !== ammoEl.textContent) ammoEl.textContent = a;
+        if (fire && fire._gun !== gun) { fire._gun = gun; fire.classList.toggle("is-gun", gun); }
+        if (st && fl && fn) {
+          const n = String(st.flares), w = st.flares > 0 ? st.flare : "none"; if (fn.textContent !== n) fn.textContent = n;
+          if (fl._say !== w) { fl._say = w; fl.classList.toggle("is-now", w === "now"); fl.classList.toggle("is-soon", w === "soon"); fl.classList.toggle("is-none", w === "none"); }
+        }
       }
     } else if (mode === "drive") {
       // the window gun shows by the deck (refreshCarDeck: carFireOk); the pods say how many are left
@@ -1080,10 +1096,11 @@
       const rec = armorRec();
       const read = CBZ.speedRead ? CBZ.speedRead(rec && rec.v)
         : { n: Math.round(Math.abs((rec && rec.v) || 0) * 2.2369), unit: "MPH" };
-      const sub = rec && rec.kind === "tank" ? "TANK" : rec && rec.kind === "patriot" ? "PATRIOT" : "ARMOR";
-      if (read.n !== lastSpeed || sub !== lastSub) {
-        lastSpeed = read.n; lastSub = sub;
-        drawDial(read.n, read.unit === "KM/H" ? 120 : 75, read.unit, sub, false);
+      const H = CBZ.cityArmorHealth ? CBZ.cityArmorHealth() : null, bad = H && H.says ? H.says + (H.fuse > 0 ? " " + Math.ceil(H.fuse) : "") : "";
+      const sub = bad || (rec && rec.kind === "tank" ? "TANK" : rec && rec.kind === "patriot" ? "PATRIOT" : "ARMOR"), hk = hpKey();
+      if (read.n !== lastSpeed || sub !== lastSub || hk !== lastHp) {
+        lastSpeed = read.n; lastSub = sub; lastHp = hk;
+        drawDial(read.n, read.unit === "KM/H" ? 120 : 75, read.unit, sub, !!bad);
       }
     } else if (mode === "swim") {
       // Survival's swimmer reads its air off the bar, not off a gauge. Re-checked
@@ -1123,9 +1140,9 @@
       // readout stay linear and TRUE — only the SCALE is grand. FLIGHT_GAUGES_
       // DERIVED=false still reverts to the old fixed 40/90 fallback.
       const cap = derived && craft.perfVmax ? Math.max(1000, craft.perfVmax * 1.25) : (mode === "heli" ? 40 : 90);
-      const key = Math.round(spd), sub = "ALT " + alt + (warn ? " !" : "");
-      if (key !== lastSpeed || sub !== lastSub) {
-        lastSpeed = key; lastSub = sub;
+      const key = Math.round(spd), sub = "ALT " + alt + (warn ? " !" : ""), hk = hpKey();
+      if (key !== lastSpeed || sub !== lastSub || hk !== lastHp) {
+        lastSpeed = key; lastSub = sub; lastHp = hk;
         drawDial(spd, cap, "SPD", sub, warn);
       }
     }
