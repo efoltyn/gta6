@@ -138,12 +138,14 @@
     const x=SHEET.c.getContext("2d");x.fillStyle="#e6dfc8";x.fillRect(0,0,512,352);x.fillStyle="#8c2f22";x.textAlign="center";x.textBaseline="middle";x.font="800 58px 'Arial Narrow', Arial, sans-serif";x.fillText(W0.length?"WANTED HERE":"NOTHING SHORT",256,46,480);x.fillStyle="#22262a";x.fillRect(28,82,456,4);
     W0.forEach((q,k)=>{x.font="700 60px 'Arial Narrow', Arial, sans-serif";x.textAlign="left";x.fillText(G[q.id].n,30,134+k*82,310);x.textAlign="right";x.fillText($(q.pay),482,134+k*82,150);});SHEET.t.needsUpdate=true;
   }
-  const reads=B=>{const W0=T.want(B.i).filter(q=>q.have<=4).slice(0,3);if(!W0.length)return"Nothing wanted here today.";const q=W0[0],n=F.places[G[q.id].from][0];return"They want "+W0.map(q=>G[q.id].n+" ("+$(q.pay)+")").join(", ").replace(/, ([^,]*)$/," and $1")+". "+G[q.id].n.charAt(0).toUpperCase()+G[q.id].n.slice(1)+" is made in "+n+".";};
+  const reads=B=>{const W0=T.want(B.i).filter(q=>q.have<=4).slice(0,3);if(!W0.length)return"Nothing wanted here today.";const q=W0[0],n=F.places[G[q.id].from][0];return"They want "+W0.map(q=>G[q.id].n+" ("+$(q.pay)+")").join(", ").replace(/, ([^,]*)$/," and $1")+". "+G[q.id].n.charAt(0).toUpperCase()+G[q.id].n.slice(1)+(/s$/.test(G[q.id].n)?" are":" is")+" made in "+n+".";};
 
   // Juniper has streets of its own making: its board stands at the first clear corner by the crossing
   function first(){
-    const q=F.places[0],A=C.city.arena,free=(x,z)=>!(A.lots||[]).some(l=>l&&l.w&&Math.abs(x-l.cx)<l.w/2+.9&&Math.abs(z-l.cz)<l.d/2+.9)&&!(C.colliders||[]).some(c=>x>c.minX-1.1&&x<c.maxX+1.1&&z>c.minZ-1.1&&z<c.maxZ+1.1&&!(c.y0>2)&&!(c.y1<.3));
-    for(let n=0;n<24;n++)for(const [a,b] of [[1,-1],[1,1],[-1,1],[-1,-1]]){const u=13.2+n*1.6,x=q[1]+a*13.2,z=q[2]+b*u;if(!free(x,z))continue;const G0=new THREE.Group(),bx=(c,w,h,d,X,Y,Z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshLambertMaterial({color:c}));m.position.set(X,Y,Z);G0.add(m);};for(const s of [-1,1])bx(0x463a2e,.1,2.1,.1,s*.9,1.05,0);bx(0x564b3c,1.8,1,.05,0,1.45,0);bx(0x463a2e,2.1,.06,.36,0,2.12,.05);
+    // (on the pavement, both its posts, with its back to the houses: the first corner it was given had one of them in the gutter)
+    const q=F.places[0],A=C.city.arena,free=(x,z)=>!(A.lots||[]).some(l=>l&&l.w&&Math.abs(x-l.cx)<l.w/2+.4&&Math.abs(z-l.cz)<l.d/2+.4)&&!(C.colliders||[]).some(c=>x>c.minX-1.1&&x<c.maxX+1.1&&z>c.minZ-1.4&&z<c.maxZ+1.4&&!(c.y0>2)&&!(c.y1<.3));
+    const near=(A.roads||[]).filter(r=>r&&Math.abs(r.x-q[1])<400&&Math.abs(r.z-q[2])<400),road=(x,z,m)=>near.some(r=>{const w=(r.w||12)/2+m,l=(r.len||0)/2+m;return r.vertical?Math.abs(x-r.x)<w&&Math.abs(z-r.z)<l:Math.abs(z-r.z)<w&&Math.abs(x-r.x)<l;});
+    for(let n=0;n<26;n++)for(const [a,b] of [[1,-1],[1,1],[-1,1],[-1,-1]])for(const o of [15.6,15,14.4,16.4,17.4,13.8]){const u=14+n*1.8,x=q[1]+a*o,z=q[2]+b*u;if(road(x,z-1,.55)||road(x,z+1,.55)||!free(x,z))continue;const G0=new THREE.Group(),bx=(c,w,h,d,X,Y,Z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshLambertMaterial({color:c}));m.position.set(X,Y,Z);G0.add(m);};for(const s of [-1,1])bx(0x463a2e,.1,2.1,.1,s*.9,1.05,0);bx(0x564b3c,1.8,1,.05,0,1.45,0);bx(0x463a2e,2.1,.06,.36,0,2.12,.05);
       const ry=a>0?-Math.PI/2:Math.PI/2;G0.name="notice board";G0.position.set(x,Math.max(0,F.height(x,z)),z);G0.rotation.y=ry;A.root.add(G0);BOARDS[0]={i:0,x:x+Math.sin(ry)*.05,z:z+Math.cos(ry)*.05,ry,A,main:true};if(C.colliderAdd)C.colliderAdd({minX:x-.12,maxX:x+.12,minZ:z-.95,maxZ:z+.95,y0:0,y1:2,ref:G0});return;}
     BOARDS[0]=null;delete BOARDS[0];tried=true;
   }
@@ -159,7 +161,8 @@
     for(const i in BOARDS){const B=BOARDS[i];if(hyp(B.x-px,B.z-pz)<2.8)o.push({k:"board",B,x:B.x,y:1.4,z:B.z});}
     let near=null,nd=2.6;for(const b of L.all()){if(!b.goods||b.car||b.carried||b.air||b.dead||b.arc||Math.abs(b.y-(p.y||0))>2)continue;const d=hyp(b.x-px,b.z-pz)-(b.y-(p.y||0))*.12;if(d<nd){nd=d;near=b;}}      // (the top one of the stack)
     if(near)o.push({k:"crate",b:near,l:near.goods.id&&!near.goods.sold?shopsBy(near.x,near.z,17).find(l=>T.buys(l).includes(near.goods.id)):null,x:near.x,y:near.y+.2,z:near.z});
-    const b=L.inCarNearest(px,pz,2.8,p.y);if(b&&!b.car.player){const t=tail(b.car),bs=L.inCar(b.car),l=shopsBy(t.x,t.z,24).find(l=>bs.some(q=>q.goods.id&&T.buys(l).includes(q.goods.id)))||null;o.push({k:"car",b,c:b.car,n:bs.length,l,x:t.x,y:(b.car.pos.y||0)+1,z:t.z});}
+    let cb=null,cd=3;for(const q of L.all()){const c=q.goods&&!q.fly&&q.car;if(!c||c.player||Math.abs(c.v||0)>1||Math.abs(c.pos.x-px)>9||Math.abs(c.pos.z-pz)>9||Math.abs((c.pos.y||0)-(p.y||0))>2.4)continue;const t=tail(c),d=Math.min(hyp(t.x-px,t.z-pz),hyp(q.x-px,q.z-pz)+.3);if(d<cd-.01||cb&&c===cb.car&&q.slot>cb.slot){cd=Math.min(cd,d);cb=q;}}      // (from its tail: five crates stand at the front of a bed, three metres in, and nobody could say a word to them)
+    const b=cb;if(b){const t=tail(b.car),bs=L.inCar(b.car),l=shopsBy(t.x,t.z,24).find(l=>bs.some(q=>q.goods.id&&T.buys(l).includes(q.goods.id)))||null;o.push({k:"car",b,c:b.car,n:bs.length,l,x:t.x,y:(b.car.pos.y||0)+1,z:t.z});}
     return o.length?o:null;
   }
   // whose it is: yours, a shop's that has paid, or somebody else's

@@ -265,8 +265,12 @@
      to there (city/far_people.js), so nobody is minted nearer in plain view. */
   CBZ.pedDrawBand = function () {
     const vis = Math.sqrt(VIS_D2), preVis = vis + 8, hide = preVis + 18, far = farR();
-    return { vis: vis, preVis: preVis, hide: hide, held: Math.max(hide * 1.342, 200, far + 6), post: Math.max(vis + 60, far && far + 10), far: far };
+    return { vis: vis, preVis: preVis, hide: hide, held: Math.max(hide * 1.342, 200, far + 6), post: Math.max(vis + 60, far && far + 10 + ringV()), far: far };
   };
+  /* THE RING IS AS WIDE AS ONE CROSSES IT. Nobody is posted before your eyes, and a post is looked at every 0.6 s: between the last man
+     one sees and the edge where he may be put there were six metres, so whoever drove up at fifteen metres a second was through it between
+     two looks, and the town before him stayed without its people until he turned round. On foot it is as it was. */
+  function ringV() { const P = CBZ.player, c = P && P.driving && P._vehicle; return c ? Math.min(40, Math.abs(c.v || 0) * 1.1) : 0; }
   function farR() { return CBZ.farPeople ? CBZ.farPeople.reach() : 0; }
   // flip castShadow across a rig's meshes — only called when a ped crosses the
   // shadow distance threshold (a handful per second), never every frame.
