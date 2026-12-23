@@ -445,6 +445,7 @@
     const T = TOWNS[i];
     if (!T) return undefined;
     const [, cx, cz] = F.places[i], streets = T.streets.map((s) => Object.assign({}, s, { line: smooth(s.pts.map((p) => [p[0] + cx, p[1] + cz])) }));
+    let flatN = 0, keptEmpty = 0;
     const taken = [], lots = [], dead = [], keep = (r) => taken.every((q) => r.x1 + 1.2 < q.x0 || r.x0 - 1.2 > q.x1 || r.z1 + 1.2 < q.z0 || r.z0 - 1.2 > q.z1);
     for (const k in MARKS) if (T[k]) { const h = MARKS[k]; taken.push({ x0: cx + T[k].x - h, x1: cx + T[k].x + h, z0: cz + T[k].z - h, z1: cz + T[k].z + h }); }
     for (const [a, b, c, d] of T.pads || []) taken.push({ x0: cx + a, x1: cx + b, z0: cz + c, z1: cz + d });      // (a runway, an apron: big level ground of the town's own)
@@ -467,7 +468,15 @@
       for (let q = 0; q < items.length || (more && extra < 40 && at < cum[cum.length - 1] - 12); q++) {
         const filler = q >= items.length, it = filler ? deal(more) : items[q]; if (filler) extra++;
         if (typeof it === "number") { at += it; continue; }
-        const [what, front, depth, hulk] = it; let put = null;
+        let [what, front, depth, hulk] = it; let put = null;
+        /* THE OLD TENEMENTS AND WALK-UP BLOCKS ARE FLATS, like the one next door: the same builder, the same fit-out and the people who live in such a
+           house. Twelve of the forty stay empty for good (hulks.js: a derelict shell with a bare inside). The warehouses and the shut shops stay as they are. */
+        if (what === DEAD && (hulk === "tenement" || hulk === "block")) {
+          const n = flatN++;
+          if (!(n % 10 < 3 && keptEmpty++ < 12)) { const h = (k) => C.hash01 ? C.hash01(n * 1.7 + k, front * 2.3, 0xc1) : 0.5, tall = hulk === "block";
+            what = home(["Tenement", "Walk-up", "Harrow Flats", "Row Flats"][n % 4], (tall ? [0x8a5c4a, 0x9a7a62, 0x7f6a5c, 0x8d8577, 0x754a3c, 0xa08a70] : [0x6a3f31, 0x5a3a30, 0x74503c, 0x54423a, 0x5e4a40])[Math.floor(h(2) * (tall ? 6 : 5))],
+              { storeys: tall ? 3 + Math.floor(h(1) * 3) : 3 + (h(1) < 0.45 ? 1 : 0), rent: tall ? 70 : 45 }); }
+        }
         for (let d = at + front / 2; d < cum[cum.length - 1] + 6 && !put; d += 1.5) {
           const p = on(Math.min(d, cum[cum.length - 1])), lx = p.uz * sg, lz = -p.ux * sg;                        // out from the street, on this side
           const nx = Math.abs(lx) >= Math.abs(lz) ? -Math.sign(lx) : 0, nz = nx ? 0 : -Math.sign(lz);              // the way the front faces

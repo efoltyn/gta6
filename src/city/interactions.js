@@ -1557,7 +1557,7 @@
       const c = cands[i]; if (!c.gunpoint || !c.t || !c.t.pos) continue; const q = lies(c.t.pos.x, c.t.pos.z); if (q.d >= bd || q.f < 0.75) continue;
       ctx = ctx || buildCtx(); let pool = null; try { pool = gatedPool(c, ctx); } catch (e) { pool = null; }
       const L = (pool || []).filter(function (o) { return !o.speak && !o.wheel && o.thumb !== false && !isHand(o); }).slice(0, 2); if (!L.length) continue;
-      bd = q.d; aimDock.v = { name: z.thumb === "last" ? "" : unseen(roleTitle(c)), set: L.map(function (o) { return { id: o.id, label: sayHTML(String(labelOf(o, c.t, ctx) || "")), fn: function () { fireOn(c, o); dirty = true; aimDock.gen = -1; } }; }) };
+      bd = q.d; aimDock.v = { name: unseen(roleTitle(c)), set: L.map(function (o) { return { id: o.id, label: sayHTML(String(labelOf(o, c.t, ctx) || "")), fn: function () { fireOn(c, o); dirty = true; aimDock.gen = -1; } }; }) };
     }
     return aimDock.v;
   }

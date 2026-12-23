@@ -275,12 +275,10 @@
 
     if (c.phase === "leaving") {
       g.cityChopperRide = false;
-      c.pos.y += HELI_CLIMB * dt;
-      const out = edgePoint(c.pos.x, c.pos.z, c.pos.y);
-      const dx = out.x - c.pos.x, dz = out.z - c.pos.z, dl = Math.hypot(dx, dz) || 1;
-      c.pos.x += (dx / dl) * HELI_SPEED * dt; c.pos.z += (dz / dl) * HELI_SPEED * dt;
-      c.group.rotation.y = Math.atan2(dx, dz);
-      if (c.pos.y > CRUISE_Y + 18) { despawnChopper(); chopperCD = CHOPPER_CD; }
+      // (on over the roofs the way its nose points, and gone where it is a dot, not over his head)
+      const h = c.group.rotation.y, P = CBZ.player && CBZ.player.pos; c.pos.y = Math.min(CRUISE_Y + 18, c.pos.y + HELI_CLIMB * dt);
+      c.pos.x += Math.sin(h) * HELI_SPEED * dt; c.pos.z += Math.cos(h) * HELI_SPEED * dt;
+      if (!P || Math.hypot(c.pos.x - P.x, c.pos.z - P.z) > 700) { despawnChopper(); chopperCD = CHOPPER_CD; }
       return;
     }
   }
