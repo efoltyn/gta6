@@ -55,8 +55,8 @@
   // the place a sentence is about
   function within(text) {
     const t = " " + String(text || "").toLowerCase() + " ";
-    let best = null;
-    for (const p of places()) if (p.name.length > 3 && t.indexOf(p.name.toLowerCase()) >= 0 && (!best || p.name.length > best.name.length)) best = p;
+    let best = null, bi = 1e9;                                 // (the first it names: "Iron Pass falls to Red Bluff" is about Iron Pass)
+    for (const p of places()) { const i = p.name.length > 3 ? t.indexOf(p.name.toLowerCase()) : -1; if (i >= 0 && (i < bi || i === bi && p.name.length > best.name.length)) { best = p; bi = i; } }
     return best;
   }
   function nameAt(x, z) {
