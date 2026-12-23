@@ -122,6 +122,7 @@
     },
   };
 
+  const NOOP = THREE.Object3D.prototype.onBeforeRender;
   const MIN_PX = 0.5;          // thinner than this on the screen: not drawn (CSS pixels; at 0.7 the bars of a sash window went at 50 m, and you could tell)
   // CBZ.drawPack.tune, to try others in a running page. small, thin (px): a whole mesh on its own shorter, or thinner,
   // than this is not drawn (it is a draw of its own). poolMs, meshMs: time a frame for dividing pools, and big meshes.
@@ -263,6 +264,7 @@
   const cellKey = (ix, iy, iz, k) => ((ix & 4095) << 20) | ((iz & 4095) << 8) | ((iy < 0 ? 0 : iy > 31 ? 31 : iy) << 3) | k;
   const more = (a, n) => { if (a.length >= n) return a; const b = new a.constructor(Math.max(n, a.length * 2)); b.set(a); return b; };
 
+  const STAND = () => CBZ.CONFIG.DRAW_PACK_STAND !== false;
   const PT = new Table(); let pI = new Float32Array(4096), pC = new Int32Array(1024), pS = new Float64Array(1280);
   function buildPool(im, rec) {
     GROW = im.userData.packGrow || 0;
@@ -715,7 +717,6 @@
   function halve(g) { if (g._cbzHalf) { swapped.push(3, g, 0, 0, 0); g.drawRange.count = g._cbzHalf; } }
 
   /* ---- what may be divided ------------------------------------------------- */
-  const NOOP = THREE.Object3D.prototype.onBeforeRender;
   // (a shader that moves its corners can put them anywhere: core/instcull.js reads it for that)
   const okMat = (m) => { const f = THREE.InstancedMesh.cbzCull && THREE.InstancedMesh.cbzCull.materialOk; return !m || !Array.isArray(m) && (f ? f(m) : !(m.isShaderMaterial || m.isRawShaderMaterial || m.displacementMap)); };
   // (null: it can be divided. A word: why not)
@@ -735,6 +736,173 @@
     return !o.isMesh || o.isSkinnedMesh || o.isBatchedMesh || g.isInstancedBufferGeometry ? "not a plain mesh" : !g.index ? "no index" : !g.attributes.position ? "no corners" : g.groups && g.groups.length ? "several materials" : null;
   }
   const fit = (o) => why(o) === null;
+
+  /* ---- WHAT STANDS STILL, ON ONE SHEET ---------------------------------------
+     A street of Gang City was 733 draws (looks/r98, r99), and a phone pays for each as much as for hundreds of triangles. A third
+     of them were single plain things that never move and differ in nothing but their colour: the walls of one house, its floors,
+     its lift's shaft, the parts of it no other pass could merge. Each had to be a mesh of its own, because each is hidden,
+     carved and taken away by itself.
+     They stay what they are, to everybody. But where the packer draws, a part's corners stand on a sheet with those of its
+     neighbours (a sheet for each PAGE metres of ground), in the world and in its colour, and each picture has an index of what was
+     asked for: three asks for a part only when it is visible, with all that it hangs on, so what the game hides is gone here in
+     the same picture. Of each part only the sides that look at him are sent (faces, above), and none that stands behind houses.
+       WHO   a frozen mesh (core/staticfreeze.js) of a plain Lambert material: no picture, no glow, no shader of its own, solid,
+             one side, in the common fog. At most PART_MAX triangles; what is larger is divided by itself (below).
+       WHEN IT CHANGES, in any way (its geometry, a carved wall, its colour, its material, its place), it leaves the sheet in that
+             picture and draws itself; it is taken on again a while later, and not a third time.
+     Another camera, a mirror, a tablet and a desk draw the parts themselves. ?cfg_DRAW_PACK_STAND=0: nobody is taken on. */
+  const PAGE = 192, PAGE_MAX = 65535, PART_MAX = 4000, AGAIN = 300, FORGET = 5400;
+  const PG = { by: new Map(), all: [], wait: [], mat: null, parts: 0 };
+  const PICS = ["map", "alphaMap", "aoMap", "emissiveMap", "lightMap", "envMap", "specularMap", "bumpMap", "normalMap", "displacementMap", "gradientMap"], OWN = Object.prototype.hasOwnProperty;
+  function plainMat(m) {
+    if (!m || !m.isMeshLambertMaterial || m.transparent || m.opacity !== 1 || m.alphaTest > 0 || m.side !== 0 || m.polygonOffset || !m.fog || m.flatShading || m.wireframe || !m.depthTest || !m.depthWrite || !m.colorWrite || !m.visible || m.stencilWrite || m.blending !== 1 || !m.toneMapped || m.alphaHash || m.clippingPlanes || m.shadowSide || m.dithering) return false;
+    if (OWN.call(m, "onBeforeCompile") || OWN.call(m, "customProgramCacheKey") || m.emissiveIntensity > 0 && m.emissive && (m.emissive.r > 0 || m.emissive.g > 0 || m.emissive.b > 0)) return false;
+    for (let i = 0; i < PICS.length; i++) if (m[PICS[i]]) return false;
+    return true;
+  }
+  const JUST = { position: 1, normal: 1, color: 1, uv: 1 };
+  function mayStand(o, g) {
+    const u = o.userData, P = g.attributes.position;
+    if (o.matrixAutoUpdate || o.isSkinnedMesh || o.isInstancedMesh || o.renderOrder || o.layers.mask !== 1 || !o.parent || o._cbzInterior || o._cbzRoom || o.onBeforeRender !== NOOP || Array.isArray(o.material) || !P || !g.attributes.normal || P.isInterleavedBufferAttribute) return false;
+    if (u && (u.packReach || u.packSelf || u.packAll || u.packGrow || u.packPage || u.dynamic || u.mover)) return false;
+    const n = g.index ? g.index.count : P.count; if (!(n >= 3) || n > PART_MAX * 3 || g._cbzPk || g._cbzNoDraw || g.drawRange.start || g.drawRange.count !== Infinity || g.morphAttributes.position && g.morphAttributes.position.length) return false;      // (a box has six groups; with one material they mean nothing)
+    for (const k in g.attributes) if (!JUST[k]) return false;
+    return plainMat(o.material);
+  }
+  // true: he is on the sheet, do not draw him. false: he draws himself
+  function standing(o, g) {
+    const q = o._cbzSt;
+    if (q === null) return false;
+    if (q === undefined) {
+      if (!mayStand(o, g)) { o._cbzSt = null; return false; }
+      const A = g.attributes, R = { o: o, g: g, p: held(A.position), n: held(A.normal), c: o.material.vertexColors && A.color ? held(A.color) : null, x: g.index ? held(g.index) : null, wait: true };
+      if (!R.p || !R.n || g.index && !R.x || o.material.vertexColors && !R.c) { o._cbzSt = { again: V.frame + 1800 }; return false; }      // (the card alone has it: later, perhaps)
+      o._cbzSt = R; PG.wait.push(R); return false;
+    }
+    if (q.page) { if (same(q, o, g)) { q.seen = V.frame; return true; } leave(q); return false; }
+    if (q.again && V.frame > q.again) o._cbzSt = undefined;
+    return false;
+  }
+  function same(q, o, g) {
+    const m = o.material, c = m.color, e = o.matrixWorld.elements, W = q.W;
+    if (q.old || g !== q.g || g.attributes.position !== q.P || q.P.version !== q.pv || g.index !== q.X0 || m !== q.m || m.version !== q.mv || c.r !== q.r || c.g !== q.gr || c.b !== q.bl || m.transparent || m.opacity !== 1 || m.emissiveIntensity > 0 && m.emissive.r + m.emissive.g + m.emissive.b > 0) return false;
+    for (let i = 0; i < 16; i++) if (W[i] !== e[i]) return false;
+    return true;
+  }
+  function leave(q, quiet) {
+    const P = q.page; if (!P) return; q.page = null; P.parts.delete(q); PG.parts--; if (q.have) P.dirty = true;
+    holeIn(P, q.at, q.n); const L = q.g._cbzStands, i = L ? L.indexOf(q) : -1; if (i >= 0) L.splice(i, 1);
+    const o = q.o; if (o._cbzSt === q) { if (quiet) o._cbzSt = undefined; else { o._cbzStN = (o._cbzStN || 0) + 1; o._cbzSt = o._cbzStN > 2 ? null : { again: V.frame + AGAIN }; } }
+  }
+  function holeIn(P, at, n) {
+    const H = P.holes; let i = 0; while (i < H.length && H[i][0] < at) i++; H.splice(i, 0, [at, n]);
+    if (i + 1 < H.length && at + n === H[i + 1][0]) { H[i][1] += H[i + 1][1]; H.splice(i + 1, 1); }
+    if (i > 0 && H[i - 1][0] + H[i - 1][1] === at) { H[i - 1][1] += H[i][1]; H.splice(i, 1); }
+    const L = H[H.length - 1]; if (L && L[0] + L[1] === P.end) { P.end = L[0]; H.pop(); }
+  }
+  // a place for n corners on a sheet of that square (a second sheet when the first is full)
+  function placeFor(key, n) {
+    let L = PG.by.get(key); if (!L) PG.by.set(key, L = []);
+    for (const P of L) {
+      for (let i = 0; i < P.holes.length; i++) if (P.holes[i][1] >= n) { const at = P.holes[i][0]; if (P.holes[i][1] === n) P.holes.splice(i, 1); else { P.holes[i][0] += n; P.holes[i][1] -= n; } return [P, at]; }
+      if (P.end + n <= PAGE_MAX) { const at = P.end; if (P.end + n > P.cap) growPage(P, P.end + n); P.end += n; return [P, at]; }
+    }
+    const g = new THREE.BufferGeometry(), m = PG.mat, mesh = new THREE.Mesh(g, m), P = { key: key, mesh: mesh, g: g, cap: 0, end: n, holes: [], parts: new Set(), i: null, k: 0, epoch: -1, dirty: false, fat: 0, box: new THREE.Box3(), last: V.frame };
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); mesh.name = "what stands still"; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.raycast = function () {}; mesh.castShadow = mesh.receiveShadow = false; mesh.userData.packPage = P; mesh.userData.dynamic = true;
+    growPage(P, n); L.push(P); PG.all.push(P); CBZ.scene.add(mesh); return [P, 0];
+  }
+  function growPage(P, n) {
+    let cap = Math.max(4096, P.cap); while (cap < n) cap *= 2; cap = Math.min(cap, PAGE_MAX); const g = P.g;
+    const put = (k, T, z, norm) => { const was = g.attributes[k], d = new T(cap * z); if (was) { d.set(was.array); freeGL(was); } const a = new THREE.BufferAttribute(d, z, norm); a.setUsage(THREE.DynamicDrawUsage); a._cbzPack = a._cbzKeep = true; g.setAttribute(k, a); };
+    put("position", Float32Array, 3, false); put("normal", Int8Array, 4, true); put("color", Uint16Array, 4, true); P.cap = cap;
+  }
+  const _n3 = new THREE.Matrix3(), unit = (a, arr) => !a.normalized ? 1 : arr instanceof Int16Array ? 1 / 32767 : arr instanceof Uint16Array ? 1 / 65535 : arr instanceof Int8Array ? 1 / 127 : arr instanceof Uint8Array ? 1 / 255 : 1;
+  const RX = []; for (let i = 0; i <= ANY; i++) RX.push([]);
+  function take(R) {
+    const o = R.o, g = R.g, m = o.material, A = g.attributes, e = o.matrixWorld.elements, n = A.position.count, nt = Math.floor((R.x ? R.x.length : n) / 3);
+    if (n > PAGE_MAX) { o._cbzSt = null; return; }
+    if (!PG.mat) { PG.mat = m.clone(); PG.mat.color.setRGB(1, 1, 1); PG.mat.vertexColors = true; PG.mat.name = "what stands still"; PG.mat._shared = true; }
+    const box = new Float32Array([1e9, 1e9, 1e9, -1e9, -1e9, -1e9]), P3 = new Float32Array(n * 3), zp = A.position.itemSize, up = unit(A.position, R.p);
+    for (let i = 0; i < n; i++) {
+      const x = R.p[i * zp] * up, y = R.p[i * zp + 1] * up, z = R.p[i * zp + 2] * up;
+      for (let k = 0; k < 3; k++) { const v = e[k] * x + e[4 + k] * y + e[8 + k] * z + e[12 + k]; P3[i * 3 + k] = v; if (v < box[k]) box[k] = v; if (v > box[3 + k]) box[3 + k] = v; }
+    }
+    if (!(box[3] >= box[0])) { o._cbzSt = null; return; }
+    const cx = (box[0] + box[3]) / 2, cy = (box[1] + box[4]) / 2, cz = (box[2] + box[5]) / 2, S0 = placeFor(Math.floor(cx / PAGE) + "," + Math.floor(cz / PAGE), n), P = S0[0], at = S0[1], G = P.g.attributes;
+    G.position.array.set(P3, at * 3);
+    _n3.getNormalMatrix(o.matrixWorld); const N = _n3.elements, zn = A.normal.itemSize, dn = G.normal.array, zc = R.c ? A.color.itemSize : 0, uc = R.c ? unit(A.color, R.c) : 1, dc = G.color.array, cr = m.color.r, cg = m.color.g, cb = m.color.b, w16 = (v) => v <= 0 ? 0 : v >= 1 ? 65535 : Math.round(v * 65535);
+    for (let i = 0, t = at * 4; i < n; i++, t += 4) {
+      const x = R.n[i * zn], y = R.n[i * zn + 1], z = R.n[i * zn + 2], a = N[0] * x + N[3] * y + N[6] * z, b = N[1] * x + N[4] * y + N[7] * z, c = N[2] * x + N[5] * y + N[8] * z, l = 127 / (Math.sqrt(a * a + b * b + c * c) || 1);
+      dn[t] = Math.round(a * l); dn[t + 1] = Math.round(b * l); dn[t + 2] = Math.round(c * l);
+      if (R.c) { dc[t] = w16(R.c[i * zc] * uc * cr); dc[t + 1] = w16(R.c[i * zc + 1] * uc * cg); dc[t + 2] = w16(R.c[i * zc + 2] * uc * cb); } else { dc[t] = w16(cr); dc[t + 1] = w16(cg); dc[t + 2] = w16(cb); }
+      dc[t + 3] = 65535;
+    }
+    G.position.addUpdateRange(at * 3, n * 3); G.normal.addUpdateRange(at * 4, n * 4); G.color.addUpdateRange(at * 4, n * 4); G.position.needsUpdate = G.normal.needsUpdate = G.color.needsUpdate = true;
+    // its triangles by the way they face; a mirrored one turned the right way round
+    const flip = o.matrixWorld.determinant() < 0;
+    for (let t = 0; t < nt; t++) { let a = R.x ? R.x[t * 3] : t * 3, b = R.x ? R.x[t * 3 + 1] : t * 3 + 1, c = R.x ? R.x[t * 3 + 2] : t * 3 + 2; if (flip) { const s = b; b = c; c = s; } RX[faces(P3, a * 3, b * 3, c * 3)].push(at + a, at + b, at + c); }
+    const X = new Uint16Array(nt * 3), run = new Uint32Array(ANY + 2); let w = 0; for (let k = 0; k <= ANY; k++) { X.set(RX[k], w); w += RX[k].length; run[k + 1] = w; RX[k].length = 0; }
+    const q = { o: o, g: g, m: m, mv: m.version, P: A.position, pv: A.position.version, X0: g.index, r: cr, gr: cg, bl: cb, W: e.slice(), page: P, at: at, n: n, X: X, run: run, box: box, x: cx, y: cy, z: cz, rad: Math.hypot(box[3] - box[0], box[4] - box[1], box[5] - box[2]) / 2, have: 0, need: 0, seen: V.frame, ep: -1, old: false };
+    o._cbzSt = q; P.parts.add(q); P.box.expandByPoint(_v.set(box[0], box[1], box[2])).expandByPoint(_v.set(box[3], box[4], box[5])); PG.parts++; P.dirty = true;
+    if (!g._cbzStands) { g._cbzStands = []; g.addEventListener("dispose", function () { for (const p of g._cbzStands.slice()) { p.old = true; leave(p, true); } }); }
+    g._cbzStands.push(q);
+  }
+  function takeOn() {
+    if (!PG.wait.length) return; const t0 = performance.now(), until = t0 + (PG.wait.length > 60 ? 3 : 1.2);
+    let i = 0; while (i < PG.wait.length && performance.now() < until) {
+      const R = PG.wait[i++], o = R.o; if (o._cbzSt !== R) continue;
+      if (!o.parent || o.geometry !== R.g || !mayStand(o, R.g)) { o._cbzSt = o.parent ? null : undefined; continue; }
+      try { take(R); } catch (e) { o._cbzSt = null; odd(o, "not on the sheet, " + (e && e.message)); }
+    }
+    PG.wait.splice(0, i); S.buildMs += performance.now() - t0;
+  }
+  // which of its sides, if any (64: it is drawn; the six ways)
+  function sides(q, wide) {
+    const M = wide ? SLACK_M : HOLD_M, dx = q.x - V.x, dy = q.y - V.y, dz = q.z - V.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz) - q.rad;
+    if (d > 8) {
+      const f = dx * V.fx + dy * V.fy + dz * V.fz; if (f - q.rad > V.fog + (wide ? 8 : 0) || q.rad * 2 * V.ph < TUNE.small * d * (wide ? 0.85 : 1)) return 0;
+      const b = q.box; if (V.oc !== null && d > 18 && V.oc.box(b, 0, wide ? 2 : 0.4) && !V.oc.indoors(q.x, q.y, q.z, (b[3] - b[0]) / 2, (b[4] - b[1]) / 2, (b[5] - b[2]) / 2)) return 0;
+    }
+    const b = q.box; return 64 | (V.x > b[0] - M ? 1 : 0) | (V.x < b[3] + M ? 2 : 0) | (V.y > b[1] - M ? 4 : 0) | (V.y < b[4] + M ? 8 : 0) | (V.z > b[2] - M ? 16 : 0) | (V.z < b[5] + M ? 32 : 0);
+  }
+  // when everything has been asked and nothing is drawn yet: the index of each sheet in the lens
+  function sheets() {
+    if (!V.on) return;
+    for (const P of PG.all) {
+      if (P.last !== V.frame) continue;
+      let re = P.dirty, need = 0; const fresh = P.epoch !== V.epoch; P.epoch = V.epoch;
+      P.parts.forEach((q) => {
+        if (q.seen === V.frame) { if (fresh || q.ep !== V.epoch) { q.ep = V.epoch; q.need = sides(q, false); } if (q.need & ~q.have) re = true; if (q.need) need += q.X.length; }
+        // (not asked for: beside the lens, hidden, or it is somewhere else by now, and its old corners would still be here)
+        else if (q.old || q.have && !same(q, q.o, q.o.geometry)) { leave(q); re = true; }
+        else if (q.have && !stands(q.o)) re = true;
+      });
+      if (!re && P.k > need * 2 + 2400) { if (++P.fat > 12) re = true; } else P.fat = 0;
+      if (re) gatherPage(P);
+      P.g.drawRange.count = P.k; S.sent += P.k / 3;
+    }
+  }
+  function gatherPage(P) {
+    let n = 0; P.dirty = false; P.fat = 0;
+    P.parts.forEach((q) => { q.have = q.seen === V.frame || seen(q.x, q.y, q.z, q.rad, 1e6, true, false) && stands(q.o) && same(q, q.o, q.o.geometry) ? sides(q, true) : 0; if (q.have) n += q.X.length; });
+    P.k = 0; if (!n) return;
+    const out = room(P, "i", n, 1, Uint16Array, THREE.BufferAttribute), d = out.array; let w = 0;
+    P.parts.forEach((q) => {
+      if (!q.have) return; const W = SHOWS[q.have & 63], R = q.run;
+      for (let k = 0; k <= ANY; k++) { if (!(W >> k & 1)) continue; const a = R[k]; while (k < ANY && W >> (k + 1) & 1) k++; const b = R[k + 1]; if (b > a) { if (b - a > 48) d.set(q.X.subarray(a, b), w); else for (let e = a, t = w; e < b; e++, t++) d[t] = q.X[e]; w += b - a; } }
+    });
+    if (P.g.index !== out) P.g.index = out; P.k = w; if (w) sent(out, w);
+  }
+  // (whoever has left the scene, or was not seen for a minute and a half, gives his place back)
+  function tidy() {
+    for (let i = PG.all.length - 1; i >= 0; i--) {
+      const P = PG.all[i]; P.parts.forEach((q) => { if (V.frame - q.seen > FORGET || !inScene(q.o)) leave(q, true); });
+      if (P.parts.size) continue;
+      for (const k in P.g.attributes) freeGL(P.g.attributes[k]); if (P.i) freeGL(P.i); P.g.dispose(); if (P.mesh.parent) P.mesh.parent.remove(P.mesh); PG.all.splice(i, 1); const L = PG.by.get(P.key); L.splice(L.indexOf(P), 1); if (!L.length) PG.by.delete(P.key);
+    }
+  }
+  // core/batch.js cuts a hole into a merged wall, or a house out of a street: the corners here are no longer his
+  CBZ.standChanged = function (g) { const L = g && g._cbzStands; if (L) for (const q of L) q.old = true; };
 
   /* ---- the renderer asks: false = draw it (as handed back), true = leave it out */
   const swapped = [];
@@ -792,8 +960,10 @@
     if (!o.isMesh) return false;
     if (!V.on || cam !== V.cam) {
       if (o.isInstancedMesh) { allOfIt(o); return false; }
+      if (o.userData && o.userData.packPage) return true;      // (its parts are here themselves)
+      if (o._cbzSt) return false;
       const g = o.geometry, X = g && g.index;
-      if (X && X.count >= MESH_MIN * 3 && !g._cbzPk && !g._cbzPackNo && !g._cbzPkRaw && phone() && fit(o)) hold(o, g);
+      if (X && X.count >= MESH_MIN * 3 && !g._cbzPk && !g._cbzPackNo && !g._cbzPkRaw && phone() && !(STAND() && mayStand(o, g)) && fit(o)) hold(o, g);
       return false;
     }
     S.asked++;
@@ -801,6 +971,8 @@
     if (o.isInstancedMesh) return packPool(o);
     const g = o.geometry, X = g.index, n = X ? X.count : 0;
     const u = o.userData;
+    if (u && u.packPage) { const P = u.packPage, B = P.box, x = (B.min.x + B.max.x) / 2, y = (B.min.y + B.max.y) / 2, z = (B.min.z + B.max.z) / 2; if (V.sun || !P.parts.size || !seen(x, y, z, Math.hypot(B.max.x - x, B.max.y - y, B.max.z - z), 1e6, true, false)) { S.skipped++; return true; } P.last = V.frame; P.g.drawRange.count = 0; return false; }
+    if (o._cbzSt !== null && !V.sun && STAND()) { if (standing(o, g)) return true; if (o._cbzSt && o._cbzSt.wait) return tiny(o, g); }
     if (u && u.packSelf) {
       const r = u.packSelf(V, o); if (r === 0) { S.skipped++; return true; }
       if (r) { swapped.push(1, g, X, r); g.index = r.i; g.drawRange.count = r.k; S.sent += r.k / 3; if (r.new) { r.new = false; S.bytes += r.k * r.i.array.BYTES_PER_ELEMENT; S.repacks++; } }
@@ -961,7 +1133,7 @@
     if (cam.parent === null) cam.updateMatrixWorld();
     if (SH.need) growSheet();
     if (PL.src.length) PL.pools.forEach((q) => { if (q.im.parent !== CBZ.scene) CBZ.scene.add(q.im); });
-    V.on = true; V.cam = cam; V.frame++; poolMs = 0; S.waited = 0; lens(cam); takeTurns();
+    V.on = true; V.cam = cam; V.frame++; poolMs = 0; S.waited = 0; lens(cam); takeTurns(); takeOn(); if ((V.frame & 255) === 7) tidy();
     S.frame = V.frame; S.asked = S.skipped = S.pools = S.meshes = S.hot = S.clusters = S.behind = S.repacks = S.bytes = S.sent = S.whole = 0;
     return true;
   }
@@ -969,12 +1141,12 @@
   // (three calls this once a picture, when everything in it has been asked and nothing is drawn yet)
   function between(R) {
     const M = R && R.shadowMap, f = M && M.render; if (!f || M._cbzSheet) return;
-    M._cbzSheet = true; M.render = function () { flush(); return f.apply(this, arguments); };
+    M._cbzSheet = true; M.render = function () { flush(); sheets(); return f.apply(this, arguments); };
     // (three's own list of what is on the card, tools/three/build.mjs: without it nobody could send, so no sheet)
     SH.gl = R.getContext(); SH.on = !!cardList() && CBZ.CONFIG.DRAW_PACK_SHEET !== false;
   }
   self.__cbzPack = ask;
-  const API = CBZ.drawPack = { leave: null, tune: TUNE, begin: begin, end: end, pack: pack, let: letGo, free: freeGL, why: why, odd: oddOnes, stats: function () { return Object.assign({}, S); }, view: V };
+  const API = CBZ.drawPack = { leave: null, tune: TUNE, begin: begin, end: end, pack: pack, let: letGo, free: freeGL, why: why, odd: oddOnes, stats: function () { return Object.assign({ standing: PG.parts, pages: PG.all.length, toStand: PG.wait.length }, S); }, view: V };
 
   // round the renderer's own frame. A picture taken inside it (a mirror) gets the whole of everything
   function wrap(R) {
