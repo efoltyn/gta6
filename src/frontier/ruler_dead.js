@@ -13,7 +13,7 @@
                        against him, and it may march. Paid by nobody, they say it was whom they liked least anyway
      UNDER ANOTHER FLAG   it is the governor, and the town is nearer to rising
 
-     F.rulerDead   { bid(i, a, who): somebody pays for him (city/wants.js), slain(i) -> { day, old: [name, gender], you, seen, paid, who, out } | null,
+     F.rulerDead   { bid(i, a, who): somebody pays for him (city/wants.js), warn(i): he has heard of it, and his soldiers know the face, slain(i) -> { day, old: [name, gender], you, seen, paid, who, out } | null,
                      beaten(i) -> { by, day } | null: a war it has lost of late, men(i): how many soldiers stand there, state() }
    Kept with the country: cityWorld.realm r[i].slain, .bid, .beat
    LOAD: after realm.js, seats.js, taken.js, moves.js                                                                       */
@@ -65,7 +65,8 @@
   const onto=(p,who)=>{if(gone(p)||p.rage||p.ko>0)return;if(p._post&&C.cityPostRelease)safe(()=>C.cityPostRelease(p,"fight"));p.controlled=false;p.staffPost=null;p.rage=who;p.state="fight";p.pause=0;p.alarmed=Math.max(p.alarmed||0,9);};
   function ring(){
     if(G.i>=0){
-      const s=F.seats[G.i],r=row(G.i),d=far(s);G.men=G.men.filter(p=>!gone(p));if(!r||r.over!=null||d>300){for(const p of G.men)if(d>300||unseen(p.pos))off(p);if(d>300||!G.men.length){G.i=-1;G.men=[];G.him=null;}return;}
+      const s=F.seats[G.i],r=row(G.i),d=far(s);
+      if(r&&r.bid&&r.bid.knows&&d<60&&!C.player.dead){const P=C.player.pos,q=G.men.filter(p=>!gone(p)&&!p.rage&&hyp(p.pos.x-P.x,p.pos.z-P.z)<24&&!(C.wallBetween&&C.wallBetween(p.pos.x,p.pos.z,P.x,P.z,(p.pos.y||0)+1.4)))[0];if(q){if(F.speak)F.speak(q,"That's him. That's the one!",2.4);const me=C.city&&C.city.playerActor;for(const p of G.men)onto(p,me);}}G.men=G.men.filter(p=>!gone(p));if(!r||r.over!=null||d>300){for(const p of G.men)if(d>300||unseen(p.pos))off(p);if(d>300||!G.men.length){G.i=-1;G.men=[];G.him=null;}return;}
       if(!G.men.length){r.bare=day();G.i=-1;G.him=null;return;}
       // blood is drawn from him: they know by whom
       const t=F.towns&&F.towns[G.i],m=t&&t.mayor;if(!m)return;if(G.him!==m){G.him=m;G.hp=m.hp==null?100:m.hp;}const hp=m.dead?-1:m.hp==null?100:m.hp;if(hp<G.hp-.5&&hyp(m.pos.x-s.x,m.pos.z-s.z)<90){const by=m._pHitT!=null&&(C.now||0)-m._pHitT<9000||m._byYou?C.city&&C.city.playerActor:m.rage&&m.rage.pos?m.rage:null;if(by)for(const p of G.men)onto(p,by);}G.hp=hp;return;
@@ -132,5 +133,5 @@
     for(const t of F.towns||[]){const i=t.id,m=t.mayor;if(!i||!row(i))continue;if(m&&m.dead&&!m._slain){m._slain=true;if(F.mayors&&F.mayors[i]&&m.name===F.mayors[i][0]&&!(F.taken.now&&F.taken.now.i===i)&&!(Q.yours(i)&&row(i).over==null))killed(i,m);}
       if(row(i).slain){follows(i);comesOut(i);if(F.seatHalf)F.seatHalf(i,mourns(i));}}
   });
-  F.rulerDead={slain,mourns,men:count,beaten:i=>{const r=row(i),b=r&&r.beat;return b&&day()-b.day<=10&&b.by>=0?b:null;},bid(i,a,who){const r=row(i);if(!r)return;r.bid={a:a==null?-1:a,who:who||"",day:day()};save();},state:()=>({at:G.i,men:G.men.length,flowers:M.i>=0&&M.mesh?M.mesh.count:0,mourn:M.L.length})};
+  F.rulerDead={slain,mourns,men:count,beaten:i=>{const r=row(i),b=r&&r.beat;return b&&day()-b.day<=10&&b.by>=0?b:null;},bid(i,a,who){const r=row(i);if(!r)return;r.bid={a:a==null?-1:a,who:who||"",day:day()};save();},warn(i){const r=row(i);if(r&&r.bid){r.bid.knows=1;save();}},state:()=>({at:G.i,men:G.men.length,flowers:M.i>=0&&M.mesh?M.mesh.count:0,mourn:M.L.length})};
 })(window.CBZ);

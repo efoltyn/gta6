@@ -384,6 +384,8 @@
     rec.org = spec.org || null;
     rec.role = String(spec.role || spec.title || "Principal");
     rec.ring = spec.ring !== false;           // false = declare the standing only
+    // who they are, when they are no professionals (friends of his from work: cityPostNpc options), and what they say at each stage
+    rec.looks = spec.looks || null; rec.words = spec.words || null;
     rec.family = Array.isArray(spec.family) ? spec.family.slice() : [];
     rec.seat = spec.seat || rec.seat || null;
     // DETERMINISM: this stream feeds cityMakePed's APPEARANCE roll only. Guard
@@ -539,6 +541,7 @@
       // full combatant without one new line of combat code.
       controlled: true,
     };
+    if (rec.looks) Object.assign(opts, rec.looks);
     let q = null;
     if (CBZ.cityPostNpc) { try { q = CBZ.cityPostNpc(slot.x, slot.z, opts); } catch (e) { q = null; } }
     if (!q && CBZ.cityMakePed && CBZ.cityPeds) {
@@ -942,7 +945,7 @@
     const t = nowS();
     if (t - rec.lineT < 2.6) return;
     rec.lineT = t;
-    const pool = LINES[stage];
+    const pool = rec.words && rec.words[stage] || LINES[stage];
     if (!pool) return;
     // deterministic pick — never Math.random, even for a bark
     const h = CBZ.hash01 ? CBZ.hash01(Math.round(q.pos.x), Math.round(q.pos.z), 0x1cef) : 0.5;
@@ -1497,6 +1500,8 @@
     for (let i = 0; i < REG.length; i++) if (REG[i].live) out.push(REG[i].actor);
     return out;
   };
+  // his people know your face for so long: hostile on sight. `hit`: you have drawn blood from him, however far off you stand
+  CBZ.powerAlert = function (a, secs, hit) { const r = recOf(a); if (!r) return false; r.hostileT = Math.max(r.hostileT, secs || 45); if (hit && !a.dead) { if (r.stage < STAGE_FIRE) { r.stage = STAGE_FIRE; openFire(r, playerActor()); } } return true; };
   CBZ.powerDissolve = function (a) { const r = recOf(a); if (r) dissolve(r); return !!r; };
   // world teardown. The interaction REGISTRATIONS deliberately survive: the
   // registry is not rebuilt with the arena, and re-registering the same ids
