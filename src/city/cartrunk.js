@@ -86,7 +86,7 @@
      ============================================================ */
   // a curled body lying across the car is ~1.2 m long (knees up) and
   // ~0.45 m front to back; anything smaller fits him scaled to it
-  const CURL_LEN = 1.2, CURL_DEPTH = 0.42;
+  const CURL_DEPTH = 0.42, BODY = { x0: 0.27, x1: 1.73, y0: -0.30, z0: -0.80, z1: 0.11 };
   function specOf(car) {
     const f = frameOf(car);
     if (!f || !f.userData) return null;
@@ -156,14 +156,17 @@
   // the pose a body holds in it: on his side across the car, head to the
   // driver's side, face to the lid, knees up (character.js lying.tight)
   function anchorFor(T, i, ch) {
-    const hs = (ch && ch.group && ch.group.userData && ch.group.userData.humanScale) || 1;
+    /* WHERE HE IS FROM HIS OWN ROOT, lying curled like that: measured on the rig, not supposed. His root is at his
+       feet's end, and he was centred as if he began there: head and shoulders of everybody you put in a boot came out
+       through the car's flank, half a metre of them. */
+    const hs = ((ch && ch.group && ch.group.userData && ch.group.userData.humanScale) || 0.708) / 0.708;
     const room = T.halfX * 2 - 0.1;
-    const scale = Math.max(0.72, Math.min(1, room / (CURL_LEN * hs), T.depth > 0 ? Math.max(0.8, T.depth / CURL_DEPTH) : 1));
-    const span = CURL_LEN * hs * scale;
+    const scale = Math.max(0.72, Math.min(1, room / ((BODY.x1 - BODY.x0) * hs), T.depth > 0 ? Math.max(0.8, T.depth / ((BODY.z1 - BODY.z0) * hs)) : 1));
+    const k = scale * hs;
     // two in a bed lie one behind the other
     const dz = T.cap > 1 ? (i === 0 ? 0.32 : -0.32) : 0;
     return {
-      x: -span / 2, y: T.floorY + 0.15 * scale * hs, z: T.zc + 0.08 + dz,
+      x: -(BODY.x0 + BODY.x1) / 2 * k, y: T.floorY - BODY.y0 * k + 0.01, z: T.zc - (BODY.z0 + BODY.z1) / 2 * k + dz,
       yaw: Math.PI, roll: Math.PI / 2, pitch: 0,
       pose: "lie", state: "sit", scale: scale,
     };
@@ -235,6 +238,8 @@
     p.state = "sit"; p.speed = 0; p.path = null; p.rage = null;
     p.char.lying = { back: false, fold: true, vary: 0.7, phase: Math.random() * 6.28, tight: true };
     p.char.handsUp = false;
+    if (CBZ.animChar) CBZ.animChar(p.char, 0, 1e-4);          // (this frame is drawn: the car's frame has him already, and he was still bent over a shoulder in it)
+    p._lieT = 0;
     p._trunkTw = { t: 0, from: { x: from.x, y: from.y, z: from.z }, to: a };
     p._trunkWater = 0; p._trunkBang = 0; p._trunkEsc = 0;
     shadows(p, false);
@@ -684,7 +689,7 @@
   );
 
   CBZ.carTrunk = {
-    of: specOf,
+    of: specOf, lieIn: anchorFor,
     // the car's own frame (the visual the trunk is measured in) — what a
     // passenger riding in it (a duffel, city/inventory.js) is placed against
     frame: frameOf,

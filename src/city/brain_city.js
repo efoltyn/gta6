@@ -629,6 +629,12 @@
     return !!(witnessOf(p) && witnessOf(p).perp === perp);
   }
 
+  // SOMEBODY LIES THERE DEAD and nobody knows who did it (city/thedead.js): one finder, no culprit, the same call
+  function found(p, body) {
+    const b = BR(); if (!b || !b.social || !b.social.accuse || !p || !body || !adopt(p)) return false;
+    return !!b.social.accuse(p, null, "corpse", 0.4, { delay: 5 + hash01(p, 0xDEAD) * 4, x: body.pos.x, z: body.pos.z, game: GAME, type: "corpse", heat: 0, corpse: body });
+  }
+
   // ============================================================
   //  LOUD EVENTS → HEARING. A gunshot/blast/body-drop is a NOISE the brain
   //  delivers to everyone in earshot (cops included: the law router reads the
@@ -1516,7 +1522,7 @@
     grudge: grudge, feud: feud,
     memberDown: memberDown, broken: broken, moraleOf: moraleOf,
     standing: repStanding, addStanding: repAddStanding, syncFactions: syncFactions,
-    cancelWitness: cancelWitness, beginReport: beginReport, keepCall: keepCall, accuse: accuse,
+    cancelWitness: cancelWitness, beginReport: beginReport, keepCall: keepCall, accuse: accuse, found: found,
     _t: { reactDelay: reactDelay, hash01: hash01, groupOf: groupOf, sideOf: sideOf, archOf: archOf },
   };
   CBZ.cityDismiss = dismiss;

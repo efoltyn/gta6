@@ -280,7 +280,8 @@
     const age = a.deadT || 0;
     if (C.CORPSE_PERSIST === false) return age > legacyAge(a);
     if (age < MIN_AGE) return false;
-    if (a._morgueClaimed) return false;              // a paramedic is holding it RIGHT NOW
+    if (a._morgueClaimed || a._phys && a._phys.heldBy) return false;              // somebody is holding it RIGHT NOW
+    if (a._hid || a._inTrunk) return a.deadT > 7200;  // put away somewhere: he is there as long as nobody looks
     if (carriedIn(a)) return true;
     if (a._morgueKeep) return false;                 // inside the nearest-N keep set, or being served
     // THE WITNESS LAW. npcTransitionSafe is the shared padded-screen
@@ -366,6 +367,8 @@
     if (s.unit) { const o = s.unit; s.unit = null; o._morgueScene = null; if (o.state === "drive") { o.state = "leave"; o.t = 0; } } CBZ.morgueReleaseUnit(e);
     if (e.target) e.target._emgClaimed = false; e.target = b; b._emgClaimed = true; s.unit = e; s.unitT = 0; s.deployed = false; s.seen = true; e._morgueScene = s; return true;
   };
+  // in a boot, a dumpster, under the water, in somebody's hands: he is on nobody's scene until he lies somewhere again (city/thedead.js)
+  const away = (b) => !!(b && b.dead && CBZ.theDead && !b._morgueClaimed && !CBZ.theDead.lies(b));
   function waits(b) { if (!b) return false; if (b.dead) return !b.collected && !b.culled; if (b._needsMedic && !((b.ko || 0) > 0) && !(CBZ.vitals && CBZ.vitals.conscious && !CBZ.vitals.conscious(b))) b._needsMedic = false; return !!b._needsMedic && !b.culled; }
 
   // A SCENE IS HOT while it is still being made. Real EMS stages: the crew
@@ -516,7 +519,7 @@
           if (!a._deathDropped) CBZ.cityDeathDrop(a);
           // orphaned by a scene that timed out unserved — put it back in the
           // pool so a later, calmer moment still gets it an ambulance.
-          if (!a._morgueInScene && !a.collected) joinScene(a, false);
+          if (!a._morgueInScene && !a.collected && !away(a)) joinScene(a, false);
         }
         a._morgueKeep = false;
         if (a.collected) continue;              // already loaded — reaps regardless
@@ -568,7 +571,8 @@
       let n = 0, sx = 0, sz = 0;
       for (let b = s.bodies.length - 1; b >= 0; b--) {
         const body = s.bodies[b];
-        if (!waits(body)) { s.bodies.splice(b, 1); continue; }          // (taken up, or on his feet again)
+        if (!waits(body)) { s.bodies.splice(b, 1); continue; }
+        if (away(body)) { body._morgueInScene = false; s.bodies.splice(b, 1); continue; }
         // A BODY AN AMBULANCE IS ON ITS WAY TO NEVER REAPS, whatever the keep
         // set says. Otherwise the truck arrives at an empty kerb because the
         // 25th-nearest corpse in the city happened to be the one it was sent
@@ -620,6 +624,7 @@
         const s = scenes[i];
         if (s.unit || s.done) continue;
         if (sceneHot(s)) continue;                       // STAGING: do not roll into it
+        if (CBZ.theDead && !s.bodies.some(CBZ.theDead.known)) continue;      // nobody has rung for one yet
         const age = now - s.t0;
         if (!s.seen && age < FAR_DELAY) continue;        // off-screen deaths resolve slower
         let score = (s.seen ? 1000 : 0) + s.bodies.length * 40 + Math.min(60, age);

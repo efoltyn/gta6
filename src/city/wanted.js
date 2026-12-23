@@ -145,6 +145,7 @@
     "planting-explosives": { stars: 2, label: "Planting Explosives" },
     "bombing":           { stars: 4, label: "Bombing" },
     "kidnapping":        { stars: 3, label: "Kidnapping" },
+    "corpse":            { stars: 2, label: "Moving a Body" },   // seen with one in his hands (city/thedead.js)
     // ---- WANTED_STARS_V2 theft ladder: 1★ boost < 2★ hijack < 3★ cruiser <
     // 4★ aircraft < 5★ military aircraft. `floor` snaps heat to that tier the
     // moment the theft is REPORTED (a single witnessed theft used to charge
