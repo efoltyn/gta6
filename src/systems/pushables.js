@@ -202,12 +202,12 @@
       // skips `pushProp` (the car pushes it here instead) and the breach /
       // carve passes skip `noBreach`
       if (!parts) { col.pushProp = true; col.noBreach = true; }
-      (CBZ.colliders || (CBZ.colliders = [])).push(col);
+      if (CBZ.colliderAdd) CBZ.colliderAdd(col); else (CBZ.colliders || (CBZ.colliders = [])).push(col);
       if (p0) p0.userData.collider = col;
       // the HOST's ledger: its teardown splices it out of CBZ.colliders with
       // its own walls (fitout.js freeFloor, a building's `colliders`)
       if (spec.ledger && spec.ledger.push) { spec.ledger.push(col); ledgered = true; }
-      dirty = true;
+      if (!CBZ.colliderAdd) dirty = true;
     }
     // a collider drawn without a band would be a full-height wall the moment it
     // moved into a doorway; give it the band its own art implies.
@@ -532,7 +532,8 @@
     }
     const n = props.length - w;
     props.length = w;
-    if (cut && CBZ.colliders) {
+    if (cut && CBZ.colliderRemoveMany) CBZ.colliderRemoveMany(cut);
+    else if (cut && CBZ.colliders) {
       const C = CBZ.colliders; let k = 0;
       for (let i = 0; i < C.length; i++) if (!cut.has(C[i])) C[k++] = C[i];
       C.length = k; dirty = true;
@@ -585,7 +586,7 @@
     r.x = cx; r.z = cz; r.hx = nhx; r.hz = nhz;
     r.y1 = r.y0 + Math.max(0.5, Math.min(0.75, 2 * r.ext));
     const c = r.col;
-    if (c) { c.minX = cx - nhx; c.maxX = cx + nhx; c.minZ = cz - nhz; c.maxZ = cz + nhz; c.y1 = r.y1; dirty = true; }
+    if (c) { c.y1 = r.y1; colTo(c, cx - nhx, cx + nhx, cz - nhz, cz + nhz); }
     gridMove(r);
     poolWrite(r);
   }
@@ -594,7 +595,7 @@
     r.tipS = 0; r.tipA = 0; r.tipT = 0;
     r.x = r.ux; r.z = r.uz; r.hx = r.ext0x; r.hz = r.ext0z; r.y1 = r.y0 + r.h0;
     const c = r.col;
-    if (c) { c.minX = r.x - r.hx; c.maxX = r.x + r.hx; c.minZ = r.z - r.hz; c.maxZ = r.z + r.hz; c.y1 = r.y1; dirty = true; }
+    if (c) { c.y1 = r.y1; colTo(c, r.x - r.hx, r.x + r.hx, r.z - r.hz, r.z + r.hz); }
     if (r.seat) r.seat.tipped = false;
     gridMove(r);
     poolWrite(r);
@@ -689,6 +690,11 @@
     return hit;
   }
 
+  // its box goes there, and only the cells it leaves and enters hear of it (physics.js colliderMoved)
+  function colTo(c, x0, x1, z0, z1) {
+    const a = c.minX, b = c.maxX, d = c.minZ, e = c.maxZ; c.minX = x0; c.maxX = x1; c.minZ = z0; c.maxZ = z1;
+    if (CBZ.colliderMoved) CBZ.colliderMoved(c, a, b, d, e); else dirty = true;
+  }
   // commit a delta: meshes, collider, sit anchor, broadphase
   function translate(rec, dx, dz) {
     rec.x += dx; rec.z += dz;
@@ -700,7 +706,7 @@
     if (rec.pool) poolWrite(rec);
     gridMove(rec);
     const c = rec.col;
-    if (c) { c.minX += dx; c.maxX += dx; c.minZ += dz; c.maxZ += dz; dirty = true; }
+    if (c) colTo(c, c.minX + dx, c.maxX + dx, c.minZ + dz, c.maxZ + dz);
     // THE GROUND GOES WITH IT TOO. Without this the stool you just pushed under
     // the vent is solid where it stands and standable where it used to be.
     const pl = rec.plat;

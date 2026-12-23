@@ -249,6 +249,28 @@
     }
   };
 
+  /* MOVED, NOT REBUILT. A chair pushed half a metre threw the whole grid away, every frame it was pushed
+     (systems/pushables.js): fifty thousand boxes filed again on a phone, a hundred and forty-five thousand on a
+     desktop, for one. It leaves the cells it no longer reaches and is filed in the new ones at its own place in the
+     array's order. old* = its bounds before. */
+  CBZ.colliderMoved = function (c, oMinX, oMaxX, oMinZ, oMaxZ) {
+    if (!colDirty && c._ord != null) gridFresh();            // (boxes pushed since are filed first: that is cheap)
+    if (!gridInSync() || c._ord == null) { colDirty = true; return; }
+    const o = cellRangeInto({ minX: oMinX, maxX: oMaxX, minZ: oMinZ, maxZ: oMaxZ }, _cr0), n = cellRangeInto(c, _cr1);
+    if (o[0] === n[0] && o[1] === n[1] && o[2] === n[2] && o[3] === n[3]) return;
+    for (let gx = o[0]; gx <= o[1]; gx++) for (let gz = o[2]; gz <= o[3]; gz++) {
+      if (gx >= n[0] && gx <= n[1] && gz >= n[2] && gz <= n[3]) continue;
+      if (!bucketDrop(gx, gz, c)) { colDirty = true; return; }
+    }
+    for (let gx = n[0]; gx <= n[1]; gx++) for (let gz = n[2]; gz <= n[3]; gz++) {
+      if (gx >= o[0] && gx <= o[1] && gz >= o[2] && gz <= o[3]) continue;
+      const key = colKey(gx, gz); let b = colBuckets.get(key);
+      if (!b) { b = _bucketPool.length ? _bucketPool.pop() : []; colBuckets.set(key, b); }
+      let i = b.length; while (i > 0 && b[i - 1]._ord > c._ord) i--;
+      if (i === b.length) b.push(c); else b.splice(i, 0, c);
+    }
+  };
+
   /* APPENDED, NOT REBUILT. ~225 call sites push straight onto CBZ.colliders
      (a parked hull, a streamed job's walls, a door). Each push used to cost
      the NEXT query a full rebuild of the ~145k-box grid (~20 ms): the fort's

@@ -153,6 +153,8 @@
   if (CFG.MOB_AGENTS > 0) BUD.agents = CFG.MOB_AGENTS | 0;
   if (CFG.MOB_RIGS >= 0 && CFG.MOB_RIGS != null) BUD.rigs = CFG.MOB_RIGS | 0;
   const CAP = ST.cap();           // rows of the one store (the arrays below are indexed by row)
+  // (a crowd whose rest stands behind it, city/crowd_rest.js, walks no more than this many of them)
+  const REST_SIM = { desktop: 7000, tablet: 3200, phone: 1500 }[DEVICE] || 7000;
   const SIM_DT = 1 / 15, MAX_STEPS = 3;
   const COARSE = 300;            // m: a whole mob this far off skips the contact solve
   const SEP = 0.55;              // m: two people closer than this push apart
@@ -471,6 +473,7 @@
     };
     if (spec.arrive && spec.arrive.secs > 0) { m.arrS = +spec.arrive.secs; m.first = Math.min(size, Math.max(4, spec.arrive.first | 0 || 40)); m.size = m.first; }
     m.aspect = clamp(+spec.aspect || 1, 1, 3);
+    m.rest = !!spec.rest && !!CBZ.crowdRest; m.bow = spec.bow || null;
     if (spec.temper) temper(m, spec.temper);
     if (spec.bar) m.bar = barOf(spec.bar);
     m.mood = moodIx(m.anger, 0);
@@ -480,7 +483,7 @@
     // hit, counted and mourned there; this file walks the living
     m.G = ST.group({
       name: m.id, kind: m.kind, place: m.place, who: m.support ? "supporters" : "protesters", side: m.side,
-      parent: arenaRoot(), mode: "city", cap: BUD.agents, maxDraw: BUD.draw, own: true, cutDt: 0.1,
+      parent: arenaRoot(), mode: "city", cap: BUD.agents, maxDraw: m.rest ? Math.max(330, BUD.draw) : BUD.draw, own: true, cutDt: 0.1,
       onLife: onLife, promote: function (r, why) { return realize(r, why); }, onPanic: function (x, z, r) { if (!m.gone) alarmAt(m, x, z, r); },
       dodge: true,                       // a car coming: this file walks them out of its lane (S.dodgeT)
       beforeCut: function () { cutClips(m); },
@@ -508,7 +511,11 @@
     note(m, "form");
     return m.id;
   }
-  function capOf(m) { return Math.min(m.total, Math.floor(BUD.agents * 0.9 * shareOf(m) * Math.min(1, m.total / m.full))); }
+  /* AT THE FENCE, BESIDE THE RACKS. The strip in front of the gate is the officers'; left and right of it nothing keeps anybody
+     from the bars, and that is what is seen from the drive and the steps: `bow` {half, d}: past `half` metres from the middle
+     their front stands `d` metres further on. */
+  function bowOf(m, lx) { const B = m.bow; return B ? B.d * clamp((Math.abs(lx) - B.half) / 3, 0, 1) : 0; }
+  function capOf(m) { if (m.rest) return Math.min(m.total, Math.floor(Math.min(BUD.agents * 0.9, REST_SIM) * shareOf(m))); return Math.min(m.total, Math.floor(BUD.agents * 0.9 * shareOf(m) * Math.min(1, m.total / m.full))); }
   /* MORE OF THEM COME. A crowd that nobody answers is told of, and grows: they walk in from behind as the first ones did
      (arrive), and stand further out. Never past what form() was told it can come to. */
   function swell(id, total, secs) {
@@ -553,7 +560,7 @@
         lz = -0.6 + h01(k, m.seed, 10 + t) * 0.4;
       } else {
         const a = h01(k, m.seed, 2 + t * 40) * Math.PI, rr = PER * Math.sqrt(k * (0.72 + h01(k, m.seed, 3 + t * 40) * 0.56) + 2);
-        lx = Math.cos(a) * rr * sa; lz = -Math.sin(a) * rr / sa - 0.3;
+        lx = Math.cos(a) * rr * sa; lz = -Math.sin(a) * rr / sa - 0.3 + bowOf(m, lx);
       }
       ox = lx * fz + lz * fx; oz = -lx * fx + lz * fz;
       q = keepOut(m, m.at.x + ox, m.at.z + oz);   // never spawn inside a secured fence (perimeter.js)
@@ -3152,6 +3159,7 @@
     } else _phase = h01(i, 3, 9);
   }
   function gpuNow() { const G = CBZ.crowdGPU; return G && G.now ? G.now() : 0; }
+  let propT = 0;
   function draw(t) {
     if (!R_.built) build();
     if (!R_.root) return;
@@ -3160,14 +3168,18 @@
     const cx = cam && cam.position ? cam.position.x : (pp ? pp.x : 0), cz = cam && cam.position ? cam.position.z : (pp ? pp.z : 0);
     const rawImp = CBZ.crowdImpostorDist ? Number(CBZ.crowdImpostorDist()) : 0;
     const imp2 = rawImp > 0 ? (rawImp > 500 ? rawImp : rawImp * rawImp) : 130 * 130;
-    const PROP2 = Math.min(130 * 130, imp2);    // clamp prop draw distance inside impostor range
-    const propR = Math.sqrt(PROP2);
+    const NEAR2 = Math.min(130 * 130, imp2);    // clamp prop draw distance inside impostor range
+    propT++;
     const stClock = ST.clock ? ST.clock() : 0;
     let bodies = 0;
     for (let mi = 0; mi < MOBS.length; mi++) {
      const m = MOBS[mi]; if (!m) continue;
      const A = m.agents;
      bodies += A.length;
+     // THE SIGNS OF A CROWD THAT FILLS A STREET are seen from the house: with what is carried left out past the near band (forty
+     // metres on a phone) it was a dark mass with nothing over it. From far off they are laid out every fourth picture.
+     const wide = m.rest && m.size > 600, PROP2 = wide ? Math.max(NEAR2, 260 * 260) : NEAR2, propR = Math.sqrt(PROP2);
+     if (wide && (propT + mi) % 4 && Math.hypot(m.centroid.x - cx, m.centroid.z - cz) > 70 + m.knotR && m.PS) continue;
      // no body layer, no held props: they are its children
      const H = heldSet(m);
      if (H) blankSet(H);
@@ -3251,7 +3263,7 @@
     for (let k = 0; k < FALLEN.length; k++) {
       const f = FALLEN[k];
       const dx = f.x - cx, dz = f.z - cz;
-      if (dx * dx + dz * dz > PROP2) continue;
+      if (dx * dx + dz * dz > NEAR2) continue;
       // a bullhorn lies on its side, the mouth along where he was facing
       if (f.k === "horn") { base(f.h, 0); if (R_.horn && R_.horn.count < R_.horn.instanceMatrix.count) putBox(R_.horn, R_.horn.count++, f.x, f.y + 0.1, f.z, 0, 0, 0, 0, 0, 1, 1, 1); continue; }
       base(f.h, -Math.PI / 2);
@@ -3299,11 +3311,13 @@
 
   // ---------------------------------------------------------------- the frame
   let acc = 0, CLOCK = 0, gunT = 0;
+  const HOOKS = { PER: PER, S: S, h01: h01, bow: bowOf, keepOut: keepOut, rivalsOf: rivalsOf, floorAt: floorAt, player: player };
   function frame(dt) {
     dt = Math.min(0.25, Math.max(0, dt || 0));
     CLOCK += dt;
     let any = false;
     for (let i = 0; i < MOBS.length; i++) if (MOBS[i]) { any = true; break; }
+    if (CBZ.crowdRest && inCity()) CBZ.crowdRest.tick(MOBS, dt, HOOKS);
     // the dropped boards are capped and cleared over time, mob or no mob
     trimDrops(dt);
     if (!any && HELD.size) tickRigProps();

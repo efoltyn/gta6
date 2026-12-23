@@ -2397,10 +2397,14 @@
     if (p._brain) p._brain.job = null;
     CBZ.leave.go(p, { tag: "presidency:officer", remove: unpostOfficer });
   }
+  /* HE IS ON HIS WAY UP TO THE PRESIDENT, OR STANDS BEFORE HIS DESK (city/president_office.js): then he is not at this table as well, and he does not begin
+     with what he would have said at it. The General was sent for, walked in, and asked for a state of emergency over the head of his own visit: the two
+     questions put each other out, he said "Think it over, sir" and went. (page, r71 guest) */
+  function visiting(role) { const T = CBZ.presidentMeet; let v = null; try { v = T && T.expected ? T.expected(role) : null; } catch (e) { v = null; } return !!v && v.state !== "due"; }
   function postOfficer(role) {
     const at = officerAt(role);
     const c = cabinet()[role];
-    if (!at || !c || c.dead || !CBZ.cityPostNpc) return null;
+    if (!at || !c || c.dead || !CBZ.cityPostNpc || visiting(role)) return null;
     const R = CABINET_ROLES.filter(function (r) { return r.key === role; })[0];
     let p = null;
     try {
@@ -2434,7 +2438,7 @@
         CBZ.interactions.registerFor(p, {
           id: "pres-officer-" + role, speak: true, speakCD: 25, prio: 40, campaignSafe: true, forceYes: true,
           label: "Listen",
-          canShow: function () { return on() && !!seat() && !CONV && !p.dead && OFF.peds[role] === p; },
+          canShow: function () { return on() && !!seat() && !CONV && !p.dead && OFF.peds[role] === p && !visiting(role); },
           onSelect: function () { talkTo(role); },
         });
         // the wheel's Dismiss (city/president_staff.js: two lines, he walks)
@@ -2466,7 +2470,7 @@
   function answerLine(r) { return r && r.ok ? (r.line || "Yes, sir.") : String((r && r.why) || "It can't be done."); }
   function sayPed(ped, line) { if (ped && line && CBZ.citySay) { try { CBZ.citySay(ped, line, "#dfe7ff", Math.min(6, 2 + line.length * 0.04)); } catch (e) {} } }
   function talkTo(role) {
-    if (CONV) return;
+    if (CONV || visiting(role)) return;
     const c = cabinet()[role];
     const ped = OFF.peds[role];
     if (!c || !ped || ped.dead) return;
@@ -2580,7 +2584,7 @@
     let best = null, bd = 5.5;
     for (const role in OFF.peds) {
       const p = OFF.peds[role];
-      if (!p || p.dead || !p.pos) continue;
+      if (!p || p.dead || !p.pos || visiting(role)) continue;
       const d = Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z);
       if (d >= bd) continue;
       let pr = null; try { pr = proposal(role); } catch (e) { pr = null; }
