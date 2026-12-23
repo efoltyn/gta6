@@ -1283,7 +1283,9 @@
       const z = ctx.rearZ + 0.1;
       add(root, ctx.w * 0.55, 0.03, 0.1, 0, topAt(ctx, z) + 0.02, z, ctx.paint).userData.noSeal = true;   // lip spoiler
     } else if (ds === "kaze") {
-      add(root, (ctx.roofW || ctx.w * 0.8) * 0.8, 0.03, 0.14, 0, topAt(ctx, (ctx.roofZ || 0) - (ctx.roofLen || 1) * 0.5) + 0.02, (ctx.roofZ || 0) - (ctx.roofLen || 1) * 0.5, darkTrim()).userData.noSeal = true;
+      // a lip over the rear glass: bent as the roof is and standing on it (it was a straight plank that touched it in the middle)
+      const K = CBZ.carBench, H = CBZ.carBody && CBZ.carBody.hoods && CBZ.carBody.hoods.get(ctx.style), z = (ctx.roofZ || 0) - (ctx.roofLen || 1) * 0.5 + 0.03;
+      if (K && H) { const S = CBZ.carBody.makeShape(H.S).section(z), w = (ctx.roofW || ctx.w * 0.8) * 0.40, B = new K.Bench(), n = K.phone ? 4 : 8, y = (x) => CBZ.carBody.upperY(S, x), at = (i) => { const x = -w + 2 * w * i / n; return [x, y(x) + 0.030, z - 0.05]; }; for (let i = 0; i < n; i++) B.bar(darkTrim(), at(i), at(i + 1), 0.15, 0.016, [0, 1, 0.12]); for (const x of [-w * 0.72, 0, w * 0.72]) B.bar(darkTrim(), [x, y(x) - 0.01, z - 0.03], [x, y(x) + 0.030, z - 0.04], 0.030, 0.07, [0, 0, 1]); B.hang(root); }
     } else if (ds === "apex" || ds === "stampede") {
       // twin centre stripes over the hood, roof and deck — never over the glass
       [-0.12, 0.12].forEach(function (fx) { topStrip(root, ctx, fx, 0.07, darkTrim(), 0.004); });

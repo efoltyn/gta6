@@ -61,6 +61,13 @@
     "tesla-y": { bison: "v6" }, "tesla-x": { bison: "v6" }, porsche: { kotori: "v6", bison: "v8" },
   };
   const isRear = (k) => /^(flat6|mid)/.test(k || "");
+  /* WHAT LIES UNDER WHICH LID. An engine behind the seats leaves a box in the nose; a body
+     whose cover is at the back and whose engine stands in front (a Kaze, an Apex on the
+     901's shell) has its box under that cover. */
+  function under(car, end) {
+    const k = kindOf(car); if (!k) return null; if (end !== "rear") return isRear(k) ? "boot" : k; if (isRear(k)) return k;
+    const st = styleOf(car); return st && !PLATE[st] && frameOf(st, "rear") ? "boot" : null;
+  }
   function styleOf(car) { const u = car && car.group && car.group.userData; return (u && u.carStyle) || null; }
   function kindOf(car) {
     const st = styleOf(car), b = car && car.model && car.model.brand, B = BY_BRAND[st];
@@ -1129,7 +1136,7 @@
     if (car && car._proxy && CBZ.cityWakeCar) CBZ.cityWakeCar(car);
     const F = frameFor(car, end), root = rootOf(car);
     if (!F || !root) return null;
-    const kEng = kindOf(car), kind = end === "front" ? (isRear(kEng) ? "boot" : kEng) : (isRear(kEng) ? kEng : null);
+    const kind = under(car, end);
     if (!kind) return null;
     if (CBZ.carLodRestore) { try { CBZ.carLodRestore(car); } catch (e) {} }
     root.updateWorldMatrix(true, true);
@@ -1312,9 +1319,8 @@
   CBZ.carHoodSpec = function (car, end) {
     end = end || "front";
     const F = frameFor(car, end); if (!F) return null;
-    const k = kindOf(car);
-    if (end === "rear" && !isRear(k)) return null;
-    return { kind: end === "front" && isRear(k) ? "boot" : k, z0: F.z0, z1: F.z1, halfX: F.cutX(F.z1), y: F.top(0, F.z1), open: F.open };
+    const k = under(car, end); if (!k) return null;
+    return { kind: k, z0: F.z0, z1: F.z1, halfX: F.cutX(F.z1), y: F.top(0, F.z1), open: F.open };
   };
   CBZ.carHoodState = function (car, end) {
     const H = get(car, end); if (!H) return CBZ.carHoodSpec(car, end) ? "shut" : null;

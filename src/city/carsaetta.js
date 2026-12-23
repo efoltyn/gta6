@@ -37,7 +37,7 @@
     if (q.a > 0) { const b = p[P.Lip][1], k = q.a, t = [0.016, 0.032, 0.048, 0.064]; p[P.R][1] = lerp(p[P.R][1], b + t[0], k); for (let i = 1; i < 4; i++) p[P.R + i][1] = Math.max(p[P.R + i][1], b + t[i]); }
     const g0 = xSho(z) - xIn(z), k = g0 / Math.max(0.2, p[P.G0][0]); p[P.G0][0] = g0;
     // the drop: it narrows from the driver's shoulder to the tail
-    const nar = q.g > 0 ? 1 - 0.13 * clamp((0.1 - z) / 1.7, 0, 1) * q.g : 1; for (let i = P.G0b; i <= P.R2; i++) p[i][0] *= k * nar; p[P.G0b][0] = Math.min(p[P.G0b][0], g0 - 0.008);
+    const nar = q.g > 0 ? 1 - 0.13 * clamp((0.1 - z) / 1.7, 0, 1) * q.g : 1; for (let i = P.G0b; i <= P.R2; i++) p[i][0] *= k * nar; p[P.G0b][0] = g0 - 0.008;
     // the hood: down off the wings into the valley
     if (z > 0.95 && flat > 0) { const v = vale(z) * flat, X = [[0.86, 0.10], [0.66, 0.55], [0.36, 0.95], [0, 1.0]], lamp = ease((z - 1.55) / 0.2); for (let i = 0; i < 4; i++) { const o = p[P.G1 + i]; o[0] = lerp(o[0], g0 * X[i][0], flat); o[1] = q.ye + (0.012 + 0.02 * (1 - X[i][0] * X[i][0])) * flat - v * X[i][1] + (o[1] - q.ye) * q.g; } p[P.G0b][0] = lerp(p[P.G0b][0], g0 - lerp(0.012, 0.085, lamp), flat); p[P.G0b][1] = lerp(p[P.G0b][1], q.ye + 0.010 - v * 0.04, flat); if (p[P.G1][0] > p[P.G0b][0] - 0.02) p[P.G1][0] = p[P.G0b][0] - 0.02; }
   }

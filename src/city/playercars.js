@@ -2131,7 +2131,8 @@
                    cowl: -0.30, rf: -1.52, rr: -1.56, deck: -4.62, yN: 1.02, yC: 1.34, yD: 1.32, yT: 1.30, roof: 1.80,
                    tum: 0.78, rcN: 0.05, rcT: 0.03, bulge: 0.0, tuck: 0.0, doors: 2, bp: -1.72, sgR: -2.35, rows: 2,
                    hoodC: 0.12, roofC: 0.0, deckC: 0.06, winF: 0.0, winR: 0.0, eTN: 0.0, eTT: 0.0, archTrim: true,
-                   roll: 0, hoodBow: 0.0, flat: true, bgR: -2.05, cl: 0, fuel: false },
+                   roll: 0, hoodBow: 0.0, flat: true, bgR: -2.05, cl: 0, fuel: false,
+                   bed: { z0: 0.10, z1: -2.72, floor: 0.93, sails: true } },
     /* -- THE POLICE PACKAGE. Two real cruisers instead of a livery on a
        Model 3 (the old "police car" was a 4.69 m EV saloon with a bar on it).
        Interceptor = 2020+ Police Interceptor Utility (Explorer): 198.8 in
@@ -2220,7 +2221,7 @@
         S.doors.push({ id: (d.row ? "R" : "F") + (side > 0 ? "L" : "R"), side: side, row: d.row, z0: +d.z0.toFixed(4), z1: +d.z1.toFixed(4) });
       });
     });
-    if (b.bed) S.bed = { z0: -b.L / 2 + b.bed.z0, z1: zF + b.bed.z1, floorY: b.bed.floor };
+    if (b.bed) S.bed = { z0: -b.L / 2 + b.bed.z0, z1: zF + b.bed.z1, floorY: b.bed.floor, sails: !!b.bed.sails };
     const H = CBZ.carHero && CBZ.carHero[style]; if (H && H.spec) H.spec(S, b);      // a car with a file of its own (city/carfuria.js)
     return S;
   }
@@ -2623,7 +2624,7 @@
       lidHingeZ: B.lid ? B.lid.hinge.z : null, lidHalfX: B.lid ? B.lid.halfX : null,
       // a pickup's open bed (city/cartrunk.js lays a body in it; physics.js makes it jumpable/walkable)
       bed: S.bed ? { z0: S.bed.z0, z1: S.bed.z1, floorY: S.bed.floorY,
-        halfX: B.section((S.bed.z0 + S.bed.z1) / 2).pts[P.G0][0] - 0.07,
+        halfX: B.section((S.bed.z0 + S.bed.z1) / 2).pts[S.bed.sails ? P.R1 : P.G0][0] - 0.07,
         wallY: +B.section((S.bed.z0 + S.bed.z1) / 2).yEdge.toFixed(3) } : null,
       paint: paint, open: !!S.open,
     };
@@ -2632,13 +2633,13 @@
   function makeBedDetails(root, S, B, trim, paint) {
     const bed = S.bed, P = CBZ.carBody.P;
     const mid = B.section((bed.z0 + bed.z1) / 2);
-    const xw = mid.pts[P.G0][0];
+    const sails = !!bed.sails, xw = mid.pts[sails ? P.R1 : P.G0][0];
     const blen = bed.z1 - bed.z0, bz = (bed.z0 + bed.z1) / 2;
     const n = Math.max(4, Math.round(blen / 0.28));
     for (let i = 0; i < n; i++) {
       addShaped(root, xw * 2 - 0.04, 0.018, 0.05, 0, bed.floorY + 0.009, bed.z0 + blen * (i + 0.5) / n, trim);   // floor ribs
     }
-    [1, -1].forEach(function (sd) {
+    if (!sails) [1, -1].forEach(function (sd) {
       addShaped(root, 0.075, 0.025, blen + 0.02, sd * (mid.pts[P.S][0] - 0.03), mid.yEdge + 0.012, bz, trim);    // rail caps
     });
     const tail = B.section(-S.L / 2 + 0.03);

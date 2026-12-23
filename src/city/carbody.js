@@ -115,7 +115,7 @@
        archTrim             black arch lips (crossovers, trucks)
        blackPillars         A/C pillars in black (EV "floating roof")
        glassRoof            the roof crown is glass
-       bed {z0, z1, floorY} pickup bed (open top, walls, floor)
+       bed {z0, z1, floorY, sails} pickup bed (open top, walls, floor)
        openTail {floorY}    van: no tail cap (the tailgate closes it)
        doors [{id, side, row, z0, z1}]
        floorY               cabin floor (door sill drop)
@@ -474,7 +474,7 @@
       return zc < zCowl && zc > zDeck && (zc < zRoofF || b < 10);
     }
     function cellBed(s, b) {
-      if (!bed || b < 8) return false;
+      if (!bed || b < (bed.sails ? 11 : 8)) return false;
       const zc = (zs[s] + zs[s + 1]) / 2;
       return zc > bed.z0 && zc < bed.z1;
     }
@@ -933,25 +933,25 @@
 
     // pass 5: PICKUP BED — inner walls, floor, front bulkhead, tailgate inner
     if (bed) {
-      const bf = bed.floorY;
+      const bf = bed.floorY, RIM = bed.sails ? P.R1 : P.G0;      // (with sails its walls are the sails themselves, up to their top edge)
       const inner = [];
       for (let s = 0; s < NS; s++) if (zs[s] >= bed.z0 - 1e-6 && zs[s] <= bed.z1 + 1e-6) inner.push(s);
       for (let side = -1; side <= 1; side += 2) {
         for (let k = 0; k + 1 < inner.length; k++) {
-          const a = V(inner[k], P.G0, side), b = V(inner[k + 1], P.G0, side);
-          quadDir(acc.paint, a, b, [b[0], bf, b[2]], [a[0], bf, a[2]], [-side, 0, 0]);
+          const a = V(inner[k], RIM, side), b = V(inner[k + 1], RIM, side);
+          quadDir(bed.sails ? acc.trim : acc.paint, a, b, [b[0], bf, b[2]], [a[0], bf, a[2]], [-side, 0, 0]);
         }
       }
       for (let k = 0; k + 1 < inner.length; k++) {
-        const a = V(inner[k], P.G0, 1), b = V(inner[k + 1], P.G0, 1);
+        const a = V(inner[k], RIM, 1), b = V(inner[k + 1], RIM, 1);
         quadDir(acc.trim, [a[0], bf, a[2]], [b[0], bf, b[2]], [-b[0], bf, b[2]], [-a[0], bf, a[2]], [0, 1, 0]);
       }
       [[inner[inner.length - 1], -1], [inner[0], 1]].forEach(function (e) {
         const s = e[0], pts = secs[s].pts, z = zs[s];
-        const ring = [[pts[P.G0][0], bf]];
-        for (let p = P.G0; p <= P.RC; p++) ring.push([pts[p][0], pts[p][1]]);
-        for (let p = P.R2; p >= P.G0; p--) ring.push([-pts[p][0], pts[p][1]]);
-        ring.push([-pts[P.G0][0], bf]);
+        const ring = [[pts[RIM][0], bf]];
+        for (let p = RIM; p <= P.RC; p++) ring.push([pts[p][0], pts[p][1]]);
+        for (let p = P.R2; p >= RIM; p--) ring.push([-pts[p][0], pts[p][1]]);
+        ring.push([-pts[RIM][0], bf]);
         const tris = THREE.ShapeUtils.triangulateShape(ring.map((q) => new THREE.Vector2(q[0], q[1])), []);
         for (const t of tris) {
           const a = [ring[t[0]][0], ring[t[0]][1], z], b = [ring[t[1]][0], ring[t[1]][1], z], c = [ring[t[2]][0], ring[t[2]][1], z];
