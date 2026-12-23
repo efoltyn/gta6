@@ -3008,7 +3008,7 @@
     function lipGoal(r, tx, tz, dd) {
       const ux = (tx - G.x[r]) / dd, uz = (tz - G.z[r]) / dd, L = Math.min(38, dd - 7), low = trait(r, 0x11F) > 0.45;
       const ty = hAt(tx, tz) + 0.9;
-      for (let s = 1.5, st = dd > 130 ? 3 : 1.5; s <= L; s += st) {
+      for (let s = 1.5, st = dd > 130 ? 5 : 2; s <= L; s += st) {
         const x = G.x[r] + ux * s, z = G.z[r] + uz * s;
         if (cover && coverAt(x, z) > 0.4) return null;                 // (a wall is another man's business: coverSpot)
         if (!lineClear(x, hAt(x, z) + EYE[low ? POST.prone : POST.kneel], z, tx, ty, tz)) continue;
@@ -3032,6 +3032,7 @@
        twelve seconds, and none at all past 130 m: after the first shot half of all the
        time of every man was spent on a knee in the open with nothing to do, eleven to
        twenty-five seconds at a stretch, on the dunes, the fields and in the woods alike.) */
+    let lookStep = -1, looks = 0;
     const _il = { x: 0, z: 0, p: 2, show: 0.5, k: 0, lip: 0, px: 0, pz: 0, score: 1 };
     function intoLine(r, sq, tx, tz, dd) {
       const kd = orderOf(sq, G.side[r]).kind;
@@ -3045,6 +3046,9 @@
         if (G.mv[o] === MOVE.rush) up++;
       }
       if (up >= Math.max(2, (on + 1) >> 1)) return null;
+      // (a dozen looks along the ground a step, for the whole field: the thirteenth man asks again in a moment)
+      if (lookStep !== moveN) { lookStep = moveN; looks = 0; }
+      if (looks++ >= 12) { G.spotT[r] = I.simT + 0.3 + 0.5 * rnd(); return null; }
       const lip = dd < 260 ? lipGoal(r, tx, tz, dd) : null;
       if (lip || I.simT - SQ.eyT[sq] > 20 || !SQ.eyT[sq]) return lip;
       const mx = SQ.eyX[sq], mz = SQ.eyZ[sq], hx = SQ.thx[sq], hz = SQ.thz[sq], d = Math.hypot(hx - mx, hz - mz) || 1, ux = (hx - mx) / d, uz = (hz - mz) / d;
@@ -3289,7 +3293,7 @@
       let fx = o.x - cx, fz = o.z - cz;
       // (round what stands between, where the host has a map of it: mass.js massWay)
       SQ.wT[sq] = 0;
-      if (I.way && !SQ.oK[sq] && o.x === o.x && fx * fx + fz * fz > 900 && I.way(SQ.side[sq], G.x[lead], G.z[lead], _wp)) {
+      if (I.way && !inContact && !SQ.oK[sq] && o.x === o.x && fx * fx + fz * fz > 900 && I.way(SQ.side[sq], G.x[lead], G.z[lead], _wp)) {
         SQ.wX[sq] = _wp.x; SQ.wZ[sq] = _wp.z; SQ.wT[sq] = I.simT + 3; fx = _wp.x - G.x[lead]; fz = _wp.z - G.z[lead];
       }
       const fl = Math.hypot(fx, fz) || 1;
