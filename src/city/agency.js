@@ -970,7 +970,7 @@
     const G = guardsOf(op);
     for (let i = 0; i < G.length; i++) {
       const q = G[i];
-      if (!q || !q.dead || !q._wornOutfit || q._agencyStripped) continue;
+      if (!q || !q.dead || !q._wornOutfit || q._wornOutfit === q._named || q._agencyStripped) continue;
       if (distP(q.pos.x, q.pos.z) > 4) continue;
       q._agencyStripped = true;
       if (w) {
@@ -1214,20 +1214,24 @@
   function bindStreet() {
     if (!CBZ.hitmanBind) return null;
     let con = null;
-    try { con = CBZ.hitmanBind(0, { minDist: 70, salt: (arc().street | 0) + 3 }); } catch (e) { con = null; }
-    if (!con || !con.ped) return null;
-    const p = con.ped;
-    p._hitMark = true; p._campaignTarget = true; p._agencyMark = true;
-    const work = workLotOf(p);
-    let home = null; try { home = CBZ.cityHomeOf ? CBZ.cityHomeOf(p) : null; } catch (e) { home = null; }
-    const S = { con: con, ped: p, name: con.name || p.name || "him", work: work, home: home && home.cx != null ? home : null, identified: false, idT: 0, kills: { civ: 0, guard: 0 }, dead: false };
+    try { con = CBZ.hitmanBind(0, { minDist: 70, male: true, salt: (arc().street | 0) + 3 }); } catch (e) { con = null; }
+    const S = markOf(con); if (!S) return null;
     RT.photos.street = con.photo || "";
     RT.photos["street:wear"] = con.wearing || null;
     RT.street = S;
     return S;
   }
-  function streetFile() {
-    const S = RT.street; if (!S) return null;
+  // somebody off the street with a price on him: his work, his bed, his picture (the opening's, and city/hitman_m_small.js)
+  function markOf(con) {
+    if (!con || !con.ped) return null;
+    const p = con.ped;
+    p._hitMark = true; p._campaignTarget = true; p._agencyMark = true;
+    const work = workLotOf(p);
+    let home = null; try { home = CBZ.cityHomeOf ? CBZ.cityHomeOf(p) : null; } catch (e) { home = null; }
+    return { con: con, ped: p, name: con.name || p.name || "him", work: work, home: home && home.cx != null ? home : null, photo: con.photo || "", wear: con.wearing || null, identified: false, idT: 0, kills: { civ: 0, guard: 0 }, dead: false };
+  }
+  function streetFile(S, o) {
+    S = S || RT.street; if (!S) return null; o = o || {};
     const p = S.ped;
     const jt = CBZ.cityJobTitle && p && p.job ? (function () { try { return CBZ.cityJobTitle(p.job); } catch (e) { return null; } })() : null;
     const J = CBZ.cityJobs && p && p.job ? CBZ.cityJobs[p.job] : null;
@@ -1237,7 +1241,7 @@
     if (J && J.hours) facts.push({ k: "SHIFT", v: hhmm(J.hours[0]) + " to " + hhmm(J.hours[1]) });
     if (S.home) facts.push({ k: "SLEEPS", v: lotName(S.home) });
     else (S.con.facts || []).forEach(function (f) { if (f && /BEDS DOWN/.test(f.k)) facts.push({ k: "SLEEPS", v: "somewhere in " + f.v }); });
-    facts.push({ k: "OWES", v: "More than he can pay" });
+    facts.push(o.fact || { k: "OWES", v: "More than he can pay" });
     const places = [];
     if (S.work) places.push({ x: S.work.cx, z: S.work.cz, label: "works" });
     if (S.home) places.push({ x: S.home.cx, z: S.home.cz, label: "sleeps" });
@@ -1246,13 +1250,13 @@
     return {
       codename: surname.toUpperCase(), opLabel: "", classification: "PRIVATE",
       status: S.dead ? "DONE" : "OPEN",
-      subject: { name: S.name, role: jt ? String(jt) : "", photo: RT.photos.street || "", note: RT.photos["street:wear"] ? ("Last seen wearing " + RT.photos["street:wear"]) : "" },
+      subject: { name: S.name, role: jt ? String(jt) : "", photo: S.photo || "", note: S.wear ? ("Last seen wearing " + S.wear) : "" },
       identified: !!S.identified,
-      brief: ["Owes money to people who stopped asking.", "Quiet is better. Nico."],
+      brief: o.brief || ["Owes money to people who stopped asking.", "Quiet is better. Nico."],
       facts: facts,
-      routine: [], security: [{ label: "Nobody", detail: "Works, drinks, goes home.", seen: true }],
+      routine: [], security: [o.security || { label: "Nobody", detail: "Works, drinks, goes home.", seen: true }],
       approaches: [], kit: [],
-      notes: noteOf("street").slice(-6),
+      notes: o.notes || noteOf("street").slice(-6),
       map: { places: places },
       stamp: S.dead ? "PAID" : null, footer: "",
     };
@@ -1780,19 +1784,25 @@
       if (mt.handOut && !mt.hot && mt.voss.group && pl.pos) mt.voss.group.rotation.y = Math.atan2(pl.pos.x - mt.voss.pos.x, pl.pos.z - mt.voss.pos.z);
     }
   }
+  // what he heard of the small names in between (city/hitman_m_small.js): once
+  function vossOn() {
+    const R = recs(), s = R && R.small; if (!s || !s.word || s.said === s.word) return []; s.said = s.word; commit();
+    return s.word === "spared" ? ["You let " + s.who + " walk. I know where he is. I left him there.", "I can use a man who thinks. Once."] : s.word === "sold" ? ["You took " + s.who + "'s money and let him run. Don't try that with me."] : s.word === "both" ? ["You took " + s.who + "'s money, and then you shot him. I'll remember that."] : [s.who + " had two girls. You didn't ask. Good. I'd rather you didn't."];
+  }
   function vossLines1() {
     const a = arc();
     const last = a.lastStreet || "the last one";
     return [
       "You did " + last + ". " + (a.lastQuiet ? "Nobody saw a thing." : "People saw you. But he stayed dead."),
       "I am not going to ask your name. I already have it.",
+    ].concat(vossOn(), [
       "I work for the Bureau. You will never prove that, so do not try.",
       "This morning the President cancelled the election. Next he cancels people.",
       "Three men keep him standing. They go first.",
       "Teodor Brandt washes his money. Same cafe table every day. It is all in here.",
       "Watch a man before you touch him. No crowds. No bodies I did not pay for.",
       "There is a vial in your case now. Use it or do not.",
-    ];
+    ]);
   }
   function vossLines2() {
     const a = arc();
@@ -1800,8 +1810,7 @@
     const cleanN = ["ledger", "cargo", "book"].filter(function (k) { return h[k] === "clean"; }).length;
     return [
       cleanN >= 2 ? "Three for three and you kept it quiet. I noticed." : "Three for three. Not all of it pretty.",
-      "The book.",
-    ];
+    ].concat(vossOn(), ["The book."]);
   }
   function runMeetScene(mt) {
     const pl = P(); const v = mt.voss; if (!pl || !v) return;
@@ -2324,7 +2333,7 @@
     const w = g.cityWornOutfit;
     for (let i = 0; i < G.length; i++) {
       const q = G[i];
-      if (!q || !q.dead || !q._wornOutfit || q._agencyStripped || distP(q.pos.x, q.pos.z) > 4) continue;
+      if (!q || !q.dead || !q._wornOutfit || q._wornOutfit === q._named || q._agencyStripped || distP(q.pos.x, q.pos.z) > 4) continue;
       q._agencyStripped = true;
       if (w && p._power) { w._claimOrg = p._power.org; w._claimRole = w._claimRole || "Presidential detail"; w._claimArms = "gun"; finNote("Wearing the detail's uniform."); }
     }
@@ -2579,7 +2588,8 @@
     // A SIDE JOB IS IN HIS HANDS (city/hitman.js CBZ.hitmanJobs: the protected
     // man, the general, ...). It owns the cork and the folder until its bag is
     // collected, and the Bureau's own next step simply waits for him.
-    if (CBZ.hitmanJobs && CBZ.hitmanJobs.owns && CBZ.hitmanJobs.owns()) { RT.boardKey = ""; return; }
+    // (but a small name of Nico's does not keep the Bureau's man waiting in his lot: city/hitman_m_small.js)
+    if (CBZ.hitmanJobs && CBZ.hitmanJobs.owns && CBZ.hitmanJobs.owns()) { RT.boardKey = ""; const j = CBZ.hitmanJobs.state(); if (j && j.id === "small" && (a.step === "meet1" || a.step === "meet2")) tickMeet(a.step, dt); return; }
     syncBoard(dt);
     const s = a.step;
     if (s === "street" || s === "done") return;
@@ -2700,6 +2710,8 @@
     },
     // a kill somebody else staged (a side job): the same fallout, paper and TV
     report: report,
+    // a name off the street, and his folder (city/hitman_m_small.js)
+    markOf: markOf, streetFile: streetFile, records: recs,
     // how the arc ended: "turned" (you shot Voss: the President's man) or null
     ending: function () { const a = arc(); return a ? (a.ending || null) : null; },
     file: currentFile,

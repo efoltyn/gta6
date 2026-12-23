@@ -11,6 +11,8 @@
      CBZ.farPeople.has(p)     he was drawn here in the last frame
      CBZ.farPeople.ready(p)   ...and where he really is: his body may take over in plain view (peds.js 95.5)
      CBZ.farPeople.reach()    metres to where a person is six pixels tall; 0 where this is not on (peds.js pedDrawBand().far)
+     His hat and a long gun change his outline, so they are on him out there too, in the same draw (crowdgpu.js outline()): on
+     his back while he is calm (slung.js hangs it there on the body as well), in his hands when he has drawn it.
      CBZ.farPeople.stats() */
 (function(){
   "use strict";
@@ -25,17 +27,33 @@
     R=V&&V.airborne?0:Math.max(0,Math.min(1.75*k/6,V?V.far*.94:300,300));const B=C.pedLOD&&C.pedLOD.vis||60;if(R<B+16)R=0;return R;
   }
   const hexOf=m=>{const q=m&&m.material,c=q&&!Array.isArray(q)&&!q.map&&q.color;return c&&c.getHex?c.getHex():null;};
-  // what he has on, in the crowd's words: his outfit's record, else what he was made with; a coat over the shirt, a hat over the hair
+  // what he has on, in the crowd's words: his outfit's record, else what he was made with; a coat over the shirt
   function lookOf(p){
     const ch=p.char,D=p._rigRel,fit=ch?ch._fitOn||null:D&&(D.fields&&D.fields._fitOn||D.fit)||null;
     if(p._farLook!=null&&(!ch||p._farFit===fit))return p._farLook;
     const o=ch&&ch.look||D&&D.look||{},c=fit&&fit.colors||{},rec=fit&&(fit.rec||fit)||null,co=rec&&rec.composite||null;let shirt=null;
     if(ch){if(ch._jacketMesh&&ch._jacketMesh.visible)shirt=hexOf(ch._jacketMesh);if(shirt==null&&rec&&rec.id&&C.cityPaintedBodyHex)try{shirt=C.cityPaintedBodyHex(rec,ch);}catch(e){}}
     if(shirt==null)shirt=c.torso!=null?c.torso:co&&co.shirt!=null?co.shirt:o.torso;
-    const skin=o.skin!=null?o.skin:p.skin,arms=c.arms!=null?c.arms:shirt,hat=ch&&ch.look?ch.look.cap:o.cap;
+    const skin=o.skin!=null?o.skin:p.skin,arms=c.arms!=null?c.arms:shirt;
     p._farFit=fit;p._farSize=ch&&ch.profile&&o.age!=null&&o.age<18&&ch.hipY>0?Math.max(.42,Math.min(1,ch.hipY/.95)):p._farSize||(o.age!=null&&o.age<18?.45+.55*Math.min(1,o.age/18):1);
     return p._farLook=C.crowdGPU.look({build:o.build==="f"?"f":"m",skin,shirt,pants:c.legs!=null?c.legs:co&&co.legs!=null?co.legs:o.legs,
-      hair:hat!=null?hat:/bald|shaved/i.test(o.hairStyle||"")?skin:o.hair,shoes:c.shoes!=null?c.shoes:o.shoes,sleeve:c.forearms!=null?c.forearms:o.shortSleeve&&!fit?skin:arms});
+      hair:/bald|shaved/i.test(o.hairStyle||"")?skin:o.hair,shoes:c.shoes!=null?c.shoes:o.shoes,sleeve:c.forearms!=null?c.forearms:o.shortSleeve&&!fit?skin:arms});
+  }
+  // what changes his outline: his hat (off his head, his outfit's record or what he was made with), and a long gun, on his back or in his hands
+  const BRIM=/campaign|cowboy|fedora|trilby|sun|bucket|firehat|boonie|straw|safari/i;
+  function gearOf(p){
+    const ch=p.char,D=p._rigRel,fit=p._farFit;
+    if(p._farHat===undefined||ch&&p._farHatOf!==fit){
+      p._farHatOf=fit;const o=ch&&ch.look||D&&D.look||{},rec=fit&&(fit.rec||fit)||null,W=ch&&ch._hw&&ch._hw.layers;let kind=null,col=null;
+      if(W)for(const k in W)if(W[k]&&W[k].kind){kind=String(W[k].kind)+":"+(W[k].variant||"");col=W[k].color;}
+      if(!kind&&!W&&rec&&(rec.hat||rec.cap)){kind=rec.hat||"cap";col=rec.capColor!=null?rec.capColor:rec.hatHex;}
+      if(!kind&&!W&&o.cap!=null){kind=o.capKind||"cap";col=o.cap;}
+      p._farHat=kind?C.crowdGPU.gearCode(BRIM.test(kind)?{brim:1,hat:typeof col==="number"?col:0x3a3128}:{cap:1,hat:typeof col==="number"?col:0x3a3128}):0;
+    }
+    let code=p._farHat;const w=p.armed&&(p.weapon||p._beltGun);
+    if(w){if(p._farGunOf!==w){p._farGunOf=w;p._farLong=!!(C.holds&&C.holds.classOf&&C.weaponIdFromName&&C.holds.classOf(C.weaponIdFromName(w))==="long");}
+      if(p._farLong&&!p._gunHidden)code+=p._weaponProp&&p._weaponProp.visible?128:64;}
+    return code;
   }
   function eligible(p){return p&&p.pos&&!p.dead&&!p.isPlayer&&!p.inCar&&!p._parked&&!p.culled&&!(p.enterT>0)&&!p._npcAttached&&!((p._occupyY||0)>2.5)&&!(p._streetRow>=0);}
   // (minted while one plays, he waits till nobody can see him begin: peds.js asks that for the roster, and here for the records)
@@ -75,7 +93,7 @@
       f.h+=wrap((f.m?Math.atan2(vx,vz):p._dormant&&p._farWalked?f.h:h)-f.h)*Math.min(1,d*7);
       const rate=f.m?sp*(f.m===2?runR:walkR):idleR;f.ph=(f.ph+rate*d)%1;
       const sit=!f.m&&(p._propSeat||p.char&&p.char.sitting),lie=p._propBed||p._propLie||p.ko>0;
-      L.add(f.x,f.y,f.z,f.h,lookOf(p),lie?"down":sit?"sit":f.m===2?"run":f.m?"walk":"idle",f.ph-now*rate,rate,p._farSize||1,vx,vz);p._farN=st;
+      L.add(f.x,f.y,f.z,f.h,lookOf(p),lie?"down":sit?"sit":f.m===2?"run":f.m?"walk":"idle",f.ph-now*rate,rate,p._farSize||1,vx,vz,gearOf(p));p._farN=st;
     }
     stamp=st;shown=n;cut++;L.commit(null);
     for(let i=n;i<want.length;i++)want[i]=null;

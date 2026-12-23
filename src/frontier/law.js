@@ -53,13 +53,21 @@
      the right. Points {x, z}, or null.                                              */
   const NETS={};
   function net(i){
-    if(NETS[i])return NETS[i];const L=F.layoutOf(i),[,cx,cz]=F.places[i],N=[],J=[],E=[];
-    const line=(pts,id)=>{const a=N.length;let last=null;pts.forEach((q,k)=>{if(last&&k<pts.length-1&&Math.hypot(q[0]-last[0],q[1]-last[1])<7)return;const n=N.length;N.push([q[0],q[1],id]);J.push([]);if(last){J[n].push(n-1);J[n-1].push(n);}last=q;});E.push(a,N.length-1);};
+    if(NETS[i])return NETS[i];const L=F.layoutOf(i),[,cx,cz]=F.places[i],N=[],J=[],E=[],LN=[];
+    const line=(pts,id)=>{const a=N.length;let last=null;pts.forEach((q,k)=>{if(last&&k<pts.length-1&&Math.hypot(q[0]-last[0],q[1]-last[1])<7)return;N.push([q[0],q[1],id]);J.push([]);last=q;});E.push(a,N.length-1);LN.push({id,at:Array.from({length:N.length-a},(_,k)=>[k,a+k])});};
     L.lanes.forEach((l,k)=>line(l.pts,k));
     F.routes.forEach(([a,b,u,v],k)=>{const x0=Math.max(Math.min(a,u),cx-1000),x1=Math.min(Math.max(a,u),cx+1000),z0=Math.max(Math.min(b,v),cz-1000),z1=Math.min(Math.max(b,v),cz+1000);if(x1<x0||z1<z0)return;const n=Math.max(1,Math.round(Math.hypot(x1-x0,z1-z0)/18));line(Array.from({length:n+1},(_,q)=>[x0+(x1-x0)*q/n,z0+(z1-z0)*q/n]),1000+k);});
     const join=(a,b)=>{if(!J[a].includes(b)){J[a].push(b);J[b].push(a);}};
+    // a street that ends at another runs in straight across from where it ends (every road that meets there, not the nearest
+    // only). It went to the other road's nearest point, as far as nine metres along: over the grass at every corner
+    for(const a of E)for(const o of LN)if(o.id!==N[a][2]){
+      let bd=27,at=0,fx=0,fz=0;const M=o.at.filter(q=>q[0]===(q[0]|0));
+      for(let k=0;k+1<M.length;k++){const p=N[M[k][1]],q=N[M[k+1][1]],dx=q[0]-p[0],dz=q[1]-p[1],u=Math.max(0,Math.min(1,((N[a][0]-p[0])*dx+(N[a][1]-p[1])*dz)/(dx*dx+dz*dz||1))),x=p[0]+dx*u,z=p[1]+dz*u,d=Math.hypot(N[a][0]-x,N[a][1]-z);if(d<bd){bd=d;at=M[k][0]+u;fx=x;fz=z;}}
+      if(bd>=27)continue;const have=o.at.find(q=>Math.hypot(N[q[1]][0]-fx,N[q[1]][1]-fz)<2.5);
+      if(have){join(a,have[1]);continue;}const n=N.length;N.push([fx,fz,o.id]);J.push([]);o.at.push([at===(at|0)?at+1e-4:at,n]);join(a,n);
+    }
+    for(const o of LN){o.at.sort((p,q)=>p[0]-q[0]);for(let k=1;k<o.at.length;k++)join(o.at[k-1][1],o.at[k][1]);}
     for(let a=0;a<N.length;a++)for(let b=a+1;b<N.length;b++)if(N[a][2]!==N[b][2]&&Math.hypot(N[a][0]-N[b][0],N[a][1]-N[b][1])<9)join(a,b);
-    for(const a of E){const by=new Map();for(let b=0;b<N.length;b++)if(N[b][2]!==N[a][2]){const d=Math.hypot(N[a][0]-N[b][0],N[a][1]-N[b][1]),q=by.get(N[b][2]);if(d<27&&(!q||d<q[0]))by.set(N[b][2],[d,b]);}for(const [,b] of by.values())join(a,b);}      // (every road that meets there, not the nearest only)
     return NETS[i]={N,J};
   }
   F.streetNodes=i=>F.layoutOf(i)?net(i).N:[];
@@ -70,10 +78,16 @@
     const W=[];for(let k=t;k>=0;k=B[k])W.unshift(N[k]);
     const O=W.map((q,k)=>{const a=W[Math.max(0,k-1)],b=W[Math.min(W.length-1,k+1)],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1,o=k&&k<W.length-1?q[2]>=1000?3.4:1.5:0;return{x:q[0]-(b[1]-a[1])/l*o,z:q[1]+(b[0]-a[0])/l*o};});
     O.unshift({x:ax,z:az});
-    // every eleven metres, and each point drawn toward its neighbours: a line a car can hold some speed on
-    const R=[];O.forEach((q,k)=>{const l=R[R.length-1];if(!l||k===O.length-1||Math.hypot(q.x-l.x,q.z-l.z)>11)R.push(q);});
-    return R.map((q,k)=>{const a=R[k-1],b=R[k+1];return a&&b?{x:q.x*.5+(a.x+b.x)*.25,z:q.z*.5+(a.z+b.z)*.25}:q;});
+    // a line a car can hold some speed on: what wavers by less than a metre is straight, a corner stays where it is, and
+    // a point every eleven metres. (It took every eleventh metre and drew each toward its neighbours: the corner itself
+    // fell out, and he went six metres over the grass)
+    const keep=new Uint8Array(O.length);keep[0]=keep[O.length-1]=1;
+    const cut=(i,j)=>{let bd=.9,b=-1;const p=O[i],q=O[j],dx=q.x-p.x,dz=q.z-p.z,l2=dx*dx+dz*dz||1;for(let k=i+1;k<j;k++){const u=Math.max(0,Math.min(1,((O[k].x-p.x)*dx+(O[k].z-p.z)*dz)/l2)),d=Math.hypot(O[k].x-p.x-dx*u,O[k].z-p.z-dz*u);if(d>bd){bd=d;b=k;}}if(b>0){keep[b]=1;cut(i,b);cut(b,j);}};cut(0,O.length-1);
+    const R=[];O.forEach((q,k)=>{if(!keep[k])return;const l=R[R.length-1];if(l){const d=Math.hypot(q.x-l.x,q.z-l.z),n=Math.ceil(d/11);for(let m=1;m<n;m++)R.push({x:l.x+(q.x-l.x)*m/n,z:l.z+(q.z-l.z)*m/n});}R.push(q);});
+    return R;
   };
+  // how wide he takes each bend of it: a corner between two streets as tight as a street is, the rest at ease
+  const bends=W=>W.map((q,k)=>{const a=W[k-1],b=W[k+1];if(!a||!b)return 0;const t=Math.abs(Math.atan2((q.x-a.x)*(b.z-q.z)-(q.z-a.z)*(b.x-q.x),(q.x-a.x)*(b.x-q.x)+(q.z-a.z)*(b.z-q.z)));return t>.6?7.5:14;});
   if(!window.THREE)return;
   const THREE=window.THREE,g=C.game;
   // a road point in this town nobody is looking at, 130 to 320 m from you: null when a car is on its rounds already
@@ -136,7 +150,7 @@
     if(C.cityWakeCar){try{C.cityWakeCar(c);}catch(e){}}c._propParked=false;c._parkX=c._parkZ=c._parkH=null;c.ai=true;c.abandoned=false;c.road=null;c.baseV=top;
     const x=to.x,z=to.z,v=to.via,W=F.streetWay(town,c.pos.x,c.pos.z,v?v.x:x,v?v.z:z),G=C.roadGraph,o={mode:"goto",goalX:x,goalZ:z,topV:top,offRoadTopV:top,stopDist:stop,allowOffRoad:true};
     if(W&&stop<5){while(W.length>2&&Math.hypot(W[W.length-1].x-x,W[W.length-1].z-z)<9)W.pop();if(v&&Math.hypot(W[W.length-1].x-v.x,W[W.length-1].z-v.z)>4)W.push({x:v.x,z:v.z});W.push({x,z});}          // (right up to its own place at the kerb)
-    if(W&&G&&G.path&&W.length>1){const e=W[W.length-1];o.goalX=e.x;o.goalZ=e.z;try{const P=G.path(W,W.map((q,k)=>k&&k<W.length-1?14:0),null);o.route={P,capC:P.caps(top,6.2,6,1),kind:"road",tx:e.x,tz:e.z,at:C.now||0,ver:0};o.s=G.projectS(P,c.pos.x,c.pos.z,0,Math.min(P.len,40));o.dirty=false;}catch(err){o.route=null;}}
+    if(W&&G&&G.path&&W.length>1){const e=W[W.length-1];o.goalX=e.x;o.goalZ=e.z;try{const P=G.path(W,bends(W),null);o.route={P,capC:P.caps(top,6.2,6,1),kind:"road",tx:e.x,tz:e.z,at:C.now||0,ver:0};o.s=G.projectS(P,c.pos.x,c.pos.z,0,Math.min(P.len,40));o.dirty=false;}catch(err){o.route=null;}}
     c._routeDrive=null;return C.cityRouteDrive(c,o);
   };
   function send(p,S,A,at){
@@ -165,8 +179,8 @@
       const crew=c._unitResp&&c._unitResp.crew;if(crew)for(const o of crew)if(o&&o._office==null)F.deputize(o,r.p);
       if(c.player){over(i,"you have their car");continue;}
       if(r.phase==="home"){                                                                    // on its way to its place, in no hurry
-        const S=POSTS.get(r.p.town),d=Math.hypot(c.pos.x-r.at.x,c.pos.z-r.at.z);r.t+=dt;if((r.ask-=dt)<=0){r.ask=1.2;if(!c._routeDrive&&d>5)drive(c,r.p,r.p.car,12,2);if(Math.hypot(c.pos.x-r.x,c.pos.z-r.z)<1.5)r.still+=1.2;else{r.still=0;r.x=c.pos.x;r.z=c.pos.z;}}
-        if(d<2.6||r.t>90||r.still>6){park(r,S&&S.A===A&&d<12?S:null);if(!(S&&S.car===c)){if(S)S.coming=null;c._patrolCar=true;}over(i,d<12?"parked":"parked on the way");}
+        const S=POSTS.get(r.p.town),d=Math.hypot(c.pos.x-r.at.x,c.pos.z-r.at.z),turning=!!(C.cityRouteTurning&&C.cityRouteTurning(c));r.t+=dt;if((r.ask-=dt)<=0){r.ask=1.2;if(!c._routeDrive&&d>5)drive(c,r.p,r.p.car,12,2);if(Math.hypot(c.pos.x-r.x,c.pos.z-r.z)<1.5&&!turning)r.still+=1.2;else{r.still=0;r.x=c.pos.x;r.z=c.pos.z;}}
+        if(d<2.6&&!turning||r.t>90||r.still>6){park(r,S&&S.A===A&&d<12?S:null);if(!(S&&S.car===c)){if(S)S.coming=null;c._patrolCar=true;}over(i,d<12?"parked":"parked on the way");}
         else if(stars>0&&S){park(r,S);over(i,"called away");}
         continue;
       }

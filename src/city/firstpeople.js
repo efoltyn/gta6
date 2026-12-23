@@ -15,7 +15,7 @@
      THE SLATE       the Barfly owes the bar: he pays the man behind it
      THE ERRAND      a man by a shop door near where you begin has forty dollars
                      for whoever carries something to another door and comes
-                     back. Sixty, ninety, then tomorrow. For whoever is broke
+                     back. The first time he crosses the street to say so. Sixty, ninety, then tomorrow. For whoever is broke
      THE EVENING     the first time it gets dark and he has no bed, somebody who
                      knows him writes where there is one (Marla, his crew, the
                      man with the errands), and the map has it
@@ -64,7 +64,7 @@
   function person(q, o) {
     if (!CBZ.cityPostNpc || !E()) return null; const rng = CBZ.seedStream ? CBZ.seedStream("first:" + o.seed) : Math.random;
     const nm = o.name || (CBZ.cityMintName ? safe(function () { return CBZ.cityMintName(rng, "m"); }, "") : "") || "Vic Moretti";
-    const p = safe(function () { return CBZ.cityPostNpc(q.x, q.z, { src: "first:" + o.k, job: "resident", archetype: "resident", kind: "civilian", gender: "m", name: nm, outfit: o.outfit, aggr: o.aggr == null ? 0.3 : o.aggr, wealth: o.wealth || 0.4, hp: o.hp, rng: rng }); }, null);
+    const p = safe(function () { return CBZ.cityPostNpc(q.x, q.z, { src: "first:" + o.k, job: "resident", archetype: "resident", kind: "civilian", gender: o.gender || "m", age: o.age, name: nm, outfit: o.outfit, aggr: o.aggr == null ? 0.3 : o.aggr, wealth: o.wealth || 0.4, hp: o.hp, floorY: o.floorY, rng: rng }); }, null);
     if (p) { p._first = o.k; E().hold(p); } return p;
   }
   const gone = function (p) { return !p || p.dead || p.collected || (CBZ.cityPeds && CBZ.cityPeds.indexOf(p) < 0); };
@@ -74,6 +74,56 @@
   function fights(p, gun) {
     E().free(p); p.controlled = false; if (gun && !p.armed) { p.armed = true; p.weapon = "Pistol"; p.ammo = 12; if (CBZ.syncActorWeapon) safe(function () { CBZ.syncActorWeapon(p); }, 0); }
     p.rage = PA(); p.state = "fight"; p.pause = 0; p.aggr = Math.max(p.aggr || 0, 0.95);
+  }
+  /* WHOEVER WAITS SOMEWHERE COMES OUT OF A DOOR OR ROUND A CORNER when his place is in view (owner's look, r65). He used to
+     wait for a moment in which nobody saw the place; a man who drives up a street looks at it all the way from two hundred
+     metres, and found nobody there. q: where he will stand, w: the door beside it (doorway), b: the house it is in */
+  function bring(q, w, b, o) {
+    q.y = floor(q.x, q.z); if (unseen(q)) return person(q, o); if (!w) return null; const T = [];
+    T.push({ x: w.inside.x, z: w.inside.z, door: 1 }); const tx = -w.nz, tz = w.nx, W = b ? (Math.abs(w.nx) > 0.5 ? b.d : b.w) || 14 : 14, cx = b ? b.ox != null ? b.ox : w.door.x : w.door.x, cz = b ? b.oz != null ? b.oz : w.door.z : w.door.z, c = (cx - w.door.x) * tx + (cz - w.door.z) * tz;
+    for (const s of [1, -1]) { const m = c + s * (W / 2 + 1.4); T.push({ x: w.door.x + tx * m + w.nx * 3.5, z: w.door.z + tz * m + w.nz * 3.5 }); }
+    for (const s of T) { s.y = floor(s.x, s.z); if (!s.door && (indoors(s.x, s.z) || CBZ.cityWaterAt && CBZ.cityWaterAt(s.x, s.z)) || hyp(s, P().pos) < 2.5 || !unseen(s)) continue; const p = person(s, o); if (p && s.door) p._via = { x: w.out.x, z: w.out.z, t: 0 }; return p; }
+    return null;
+  }
+  // through the door first, then to his place. true while he is on his way
+  function going(p, q, dt) {
+    const v = p._via; if (v) { if (!v.t) E().through(p, v, 1.5); v.t += dt; if (hyp(p.pos, v) < 0.7 || v.t > 6) { p._via = null; p.moveOrder = null; } return true; }
+    if (hyp(p.pos, q) < 0.9) return false; if ((p._goT = (p._goT || 0) - dt) <= 0) { p._goT = 0.8; E().go(p, q.x, q.z); } return true;
+  }
+  // beside a street door, not before it: { q, w }
+  function beside(lot) {
+    const w = doorway(lot); if (!w) return null; const y = floor(w.out.x, w.out.z);
+    for (const s of [1.9, -1.9, 2.8, -2.8]) { const q = { x: w.door.x - w.nx * 1.3 - w.nz * s, z: w.door.z - w.nz * 1.3 + w.nx * s, y: y }; if (Math.abs(floor(q.x, q.z) - y) < 0.5 && !wall(q, w.out, y)) return { q: q, w: w, b: lot.building }; }
+    return { q: { x: w.out.x - w.nz * 1.2, z: w.out.z + w.nx * 1.2, y: y }, w: w, b: lot.building };
+  }
+  /* PEOPLE WHO STAND SOMEWHERE AND HAVE SOMETHING TO SAY (city/race_season.js, city/comeback.js). `defs`: id -> { name, g, age, wears, known,
+       tough, near (m, 95), here(): is he there now, at(): { q, w, b } or { q, way: [points he comes along] } or { q, floorY } (upstairs) or null, says(): [line, line],
+       ask(): [[label, his answer or "", what it does]] (each once while you stand there; what it does may give lines of its own),
+       down(p): he lies on the ground or is dead }
+     One of them speaks at a time, whoever is nearest. */
+  function company(defs) {
+    const MEN = {}; let T = null, lookT = 0;
+    const out = function (m, home) { if (home) off(m.p); else if (CBZ.cityUnpostNpc) safe(function () { CBZ.cityUnpostNpc(m.p); }, 0); delete MEN[m.id]; if (T === m) T = null; };
+    function put(id, D) {
+      const a = D.at(); if (!a) return; const o = { k: id, seed: id + ":" + D.name, name: D.name, gender: D.g, age: D.age, outfit: D.wears, aggr: D.tough ? 0.8 : 0.2, wealth: D.wealth || 0.5, hp: D.tough ? 140 : 100, floorY: a.floorY }; let p = null;
+      a.q.y = a.q.y == null ? floor(a.q.x, a.q.z) : a.q.y; if (a.w) p = bring(a.q, a.w, a.b, o); else if (unseen(a.q)) p = person(a.q, o); else if (a.way && unseen(a.way[0]) && hyp(a.way[0], P().pos) > 3) { p = person(a.way[0], o); if (p) p._via = { x: a.way[1].x, z: a.way[1].z, t: 0 }; }
+      if (!p) return; p.nameKnown = !!D.known; keys(p); MEN[id] = { id: id, D: D, p: p, q: a.q, ph: "wait", t: 0, more: [], used: {} }; if (D.came) D.came(p);
+    }
+    const lines = function (m, L) { if (!L || !L.length) return; say(m.p, L[0]); m.more = L.slice(1).filter(Boolean); m.t = 0; };
+    function man(m, dt) {
+      const p = m.p, me = P(), D = hyp(p.pos, me.pos); m.t += dt;
+      if (gone(p) || p.ko > 0) { if (!m.fell && (p.dead || p.ko > 0)) { m.fell = true; if (m.D.down) m.D.down(p); } if (gone(p)) { delete MEN[m.id]; if (T === m) T = null; } return; }
+      if (upset(p)) { if (T === m) T = null; return; } if (!m.D.here()) { if (T !== m || m.t > 3 && !m.more.length) out(m, true); else if (m.more.length && m.t > 3) { say(p, m.more.shift()); m.t = 0; } return; }
+      if (going(p, m.q, dt)) return; stand(p, D < 12 ? me.pos : null); if (m.more.length && m.t > 3.2) { say(p, m.more.shift()); m.t = 0; }
+      if (m.ph === "wait" && D < 5.5 && (!T || D < hyp(T.p.pos, me.pos) - 0.7) && free() && level(p) && !curtain() && !wall(p.pos, me.pos, p.pos.y)) { m.ph = "ask"; if (T) T.ph = "said"; T = m; lines(m, m.D.says()); }
+      if (m.ph === "ask" && D > 7) { m.ph = "said"; m.t = 0; if (T === m) T = null; } if (m.ph === "said" && (m.t > 20 || D > 12)) { m.ph = "wait"; m.used = {}; }
+    }
+    TALKS.push({ who: function () { return T && T.ph === "ask" && free() && hyp(T.p.pos, P().pos) < 4.5 ? T.p : null; }, name: function () { return T.D.name; }, set: function () {
+      const m = T; return m.D.ask().filter(function (r) { return !m.used[r[0]]; }).slice(0, 3).map(function (r, i) { return { id: "say-" + m.id + "-" + i, label: r[0], fn: function () { m.used[r[0]] = 1; const L = r[2] ? r[2](m) : null; lines(m, Array.isArray(L) ? L : r[1] ? [].concat(r[1]) : []); } }; });
+    } });
+    return { men: MEN, talking: function () { return T ? T.id : ""; }, clear: function () { for (const id in MEN) out(MEN[id]); }, tick: function (dt) {
+      for (const id in MEN) { if (hyp(MEN[id].q, P().pos) > (MEN[id].D.near || 95) + 45) out(MEN[id]); else man(MEN[id], dt); } if ((lookT -= dt) > 0) return; lookT = 0.5;
+      for (const id in defs) { const D = defs[id]; if (MEN[id] || !D.here()) continue; const a = D.at(); if (a && hyp(a.q, P().pos) < (D.near || 95)) { put(id, D); break; } } } };
   }
   // a place round q nobody is looking at (or, behind the curtain, one in front of him)
   function spot(q, r0, r1, salt) {
@@ -89,7 +139,9 @@
     ["e", "i", "j", "k"].forEach(function (slot, i) { const at = function () { const t = TALKS.filter(function (q) { return q.who() === p; })[0], L = t ? t.set() : []; return L[i] || null; };
       I.registerFor(p, { id: "first-" + i, slot: slot, prio: 64 - i, campaignSafe: true, label: function () { const r = at(); return r ? r.label : ""; }, canShow: function () { return !!at(); }, onSelect: function () { const r = at(); if (r) r.fn(); } }); });
   }
-  (CBZ.dockWords = CBZ.dockWords || []).push(function () { for (const t of TALKS) { const p = t.who(); if (!p || gone(p) || upset(p)) continue; const L = t.set(); if (L.length) return { name: t.name(), set: L }; } return null; });
+  // (whoever is nearest: two of them stood before him and the buttons were the other one's)
+  function speaker(not) { let best = null, bd = 1e9; for (const t of TALKS) { if (t === not) continue; const p = t.who(); if (!p || gone(p) || upset(p)) continue; const d = hyp(p.pos, P().pos); if (d < bd && t.set().length) { bd = d; best = t; } } return best; }
+  (CBZ.dockWords = CBZ.dockWords || []).push(function () { const t = speaker(null); return t ? { name: t.name(), set: t.set() } : null; });
 
   /* ================================================================
      THE COLLECTOR
@@ -98,7 +150,8 @@
   let C = null;                                                           // { p, ph, t, go, said, sum }
   function owed() {
     const B = book(); if (!B || !((g.cityDebt || 0) > 0)) return null; if (B.bar) return null;
-    const w = ledger(); return B.owed || (B.owed = { k: w.origin === "exec" ? "broker" : "shark", day: w.origin === "exec" ? day() : -1, n: 0, strikes: 0, sent: 0 });
+    const w = ledger(); if (CBZ.comeback && CBZ.comeback.working()) return null;                // (he is worth more to them on his feet: city/comeback.js)
+    return B.owed || (B.owed = { k: w.origin === "exec" ? "broker" : "shark", day: w.origin === "exec" ? day() : -1, n: 0, strikes: 0, sent: 0 });
   }
   const due = function (o) { return Math.min(g.cityDebt || 0, DUE[o.k] || 150); };
   const ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" "), TENS = "- - twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
@@ -189,19 +242,19 @@
      THE ERRAND
      ================================================================ */
   const PAYS = [40, 60, 90], POOR = 300, WHOM = { hustler: 1, debtor: 1, tenant: 1, barfly: 1, exec: 1, random: 1 };
-  const M = { p: null, live: null, hailed: -1, asked: false, t: 0, quiet: 0 };
+  const M = { p: null, live: null, hailed: -1, asked: false, t: 0, quiet: 0, over: 0, stay: false };
   const nameOf = function (l) { return String(l && l.building && l.building.name || "").trim(); };
   const shop = function (l) { return !!(l && !l.demolished && l.building && l.building.door && nameOf(l) && l.kind && !/^(tower|home|house|hideout|park|arena|raceway|casino|federal|cityhall)$/.test(l.kind)); };
   function doorway(l) { return E() && E().wayIn ? safe(function () { return E().wayIn(l); }, null) : null; }
   function place() {                                                      // by a shop door near where his street begins
     const me = P().pos, l0 = indoors(me.x, me.z), d0 = l0 ? doorway(l0) : null, at = d0 ? d0.out : { x: me.x, z: me.z }, A = CBZ.city && CBZ.city.arena; let best = null, bd = 1e9;
     for (const l of (A && A.lots) || []) { if (!shop(l) || l === l0) continue; const r = Math.hypot(l.cx - at.x, l.cz - at.z); if (r > 110 || r >= bd + 20) continue; const w = doorway(l); if (!w) continue; const q = hyp(w.out, at); if (q < 13 || q >= bd) continue;
-      for (const s of [2.6, -2.6]) { const c = { x: w.out.x - w.nz * s, z: w.out.z + w.nx * s }; if (indoors(c.x, c.z) || wall(c, w.out, floor(c.x, c.z))) continue; bd = q; best = c; break; } }
+      for (const s of [2.6, -2.6]) { const c = { x: w.out.x - w.nz * s, z: w.out.z + w.nx * s }; if (indoors(c.x, c.z) || wall(c, w.out, floor(c.x, c.z))) continue; bd = q; best = c; best.l = [Math.round(l.cx), Math.round(l.cz)]; break; } }
     return best;
   }
   function errand() {
-    const B = book(), w = ledger(); if (!B || CBZ.frontier || !(WHOM[w.origin] || B.man)) return null;
-    if (!B.man) { if ((g.cash || 0) >= POOR) return null; const q = place(); if (!q) return null; B.man = { x: Math.round(q.x * 10) / 10, z: Math.round(q.z * 10) / 10, day: day(), n: 0, all: 0 }; save(); }
+    const B = book(), w = ledger(); if (!B || CBZ.frontier || !(WHOM[w.origin] || B.man) || CBZ.comeback && CBZ.comeback.working()) return null;
+    if (!B.man) { if ((g.cash || 0) >= POOR) return null; const q = place(); if (!q) return null; B.man = { x: Math.round(q.x * 10) / 10, z: Math.round(q.z * 10) / 10, l: q.l, day: day(), n: 0, all: 0 }; save(); }
     if (B.man.day !== day()) { B.man.day = day(); B.man.n = 0; } return B.man;
   }
   const onIt = function () { return !!(M.live && M.live.alive && M.live.alive()); };
@@ -236,14 +289,20 @@
   } });
   const SUIT = /suit|tux|designer/;
   function errandMan(dt) {
-    const m = errand(), me = P(); if (!m || !me || !me.pos) return; const D = hyp(m, me.pos);
-    if (!M.p) { if (D > 95 || D < 9 && !curtain() || !unseen({ x: m.x, y: floor(m.x, m.z), z: m.z }) || m.dead >= day() - 1) return; const p = person(m, { k: "errand", seed: "errand:" + (ledger().origin || "") + ":" + (m.who | 0), outfit: "puffer", aggr: 0.2 }); if (!p) return; M.p = p; m.name = p.name; M.asked = false; keys(p); if (!onIt() && m.n < PAYS.length && p.char) carry(p.char); return; }
+    const m = errand(), me = P(); if (!m && M.p && !onIt()) { if (!gone(M.p)) off(M.p); if (HELD) carry(null); M.p = null; } if (!m || !me || !me.pos) return; const D = hyp(m, me.pos);
+    if (!M.p) { if (D > 95 || D < 9 && !curtain() || m.dead >= day() - 1 || (M.t -= dt) > 0) return; M.t = 1; const lot = m.l ? ((CBZ.city.arena && CBZ.city.arena.lots) || []).filter(function (l) { return l && Math.round(l.cx) === m.l[0] && Math.round(l.cz) === m.l[1]; })[0] : null, p = bring(m, lot && doorway(lot), lot && lot.building, { k: "errand", seed: "errand:" + (ledger().origin || "") + ":" + (m.who | 0), outfit: "puffer", aggr: 0.2 }); if (!p) return; M.p = p; m.name = p.name; M.asked = false; keys(p); if (!onIt() && m.n < PAYS.length && p.char) carry(p.char); return; }
     const p = M.p; if (gone(p)) { if (p.dead) { m.dead = day(); m.who = (m.who | 0) + 1; save(); if (onIt()) M.live.retire("he is dead"); if (HELD) carry(null); } M.p = null; return; }
     if (upset(p)) return; if (D > 140 && CBZ.cityUnpostNpc) { safe(function () { CBZ.cityUnpostNpc(p); }, 0); M.p = null; return; }
-    const d = hyp(p.pos, me.pos); if (hyp(p.pos, m) > 2.5) { if ((M.t -= dt) <= 0) { M.t = 1; E().go(p, m.x, m.z); } return; }
+    const d = hyp(p.pos, me.pos);
+    /* THE FIRST TIME HE COMES OVER. He stood by the next shop's door and spoke to whoever came within twelve metres of
+       him: the Hustler, with sixty dollars in the middle of the street, never knew there was somebody (r65, fifty seconds). */
+    if (!m.met && !m.all && !onIt() && !p._via && LIVED > 3 && D < 70 && M.over < 60 && !curtain() && free() && outside() && level(p) && !speaker(null)) {
+      M.over += dt; if (d > 3.4) { if ((M.t -= dt) <= 0) { M.t = 0.6; E().go(p, me.pos.x, me.pos.z); } return; } M.stay = true;
+    }
+    if (!(M.stay && d < 9)) { M.stay = false; if (going(p, m, dt)) return; }
     stand(p, d < 14 ? me.pos : null); if (!onIt() && m.n < PAYS.length && p.char && HELD !== p.char && LIVED > M.quiet) carry(p.char);      // (the next one)
     if (d < 12 && level(p) && LIVED > M.quiet && free() && !curtain() && M.hailed !== day() * 10 + m.n && !onIt() && m.n < PAYS.length && !wall(p.pos, me.pos, p.pos.y)) {
-      M.hailed = day() * 10 + m.n; const o = g.cityWornOutfit, s = spoken(pays(m));
+      M.hailed = day() * 10 + m.n; m.met = 1; M.stay = true; save(); const o = g.cityWornOutfit, s = spoken(pays(m));
       say(p, m.all ? "You again. Want another one? " + s.replace(/^./, function (c) { return c.toUpperCase(); }) + " this time." : o && SUIT.test(o.id || "") ? "Nice suit. You look like a man who needs " + s + " dollars." : "You. You look like you could use " + s + " dollars.", 3.6);
       // (the gold watch the crash left on his wrist: half of what it cost is a room and a car, and nobody told him)
       const w = !m.all && g.cityInv && g.cityInv["Gold Watch"] > 0 && CBZ.cityEcon && CBZ.cityEcon.sellPrice ? CBZ.cityEcon.sellPrice("Gold Watch", "pawn") : 0; M.next = w >= 1000 ? { at: LIVED + 4.2, line: "The pawnbroker would give you " + num(Math.min(99, Math.round(w / 1000))) + " thousand for that watch." } : null;
@@ -259,7 +318,7 @@
   let evT = 0;
   function evening(dt) {
     const B = book(), w = ledger(), h = hour(); if (!B || B.bed || (evT -= dt) > 0) return; evT = 3; if (h < 19 || h > 23.5 || !free()) return;
-    if (/^(contract|tenant|president|captain)$/.test(w.origin) || g.cityHome || CBZ.cityLodgingRoom && safe(CBZ.cityLodgingRoom, null)) { B.bed = 1; save(); return; }
+    if (/^(contract|tenant|president|captain)$/.test(w.origin) || g.cityHome || g.cityRentedHome || CBZ.cityLodgingRoom && safe(CBZ.cityLodgingRoom, null)) { B.bed = 1; save(); return; }
     const who = { pilot: "Marla", racer: "Dale", wick: "Ines" }[w.origin] || (B.man && B.man.all && B.man.name ? first(B.man.name) : ""), lot = CBZ.cityFindMotelLot ? safe(CBZ.cityFindMotelLot, null) : null, q = lot && lot.kind === "motel" ? doorway(lot) : null; if (!who || !q || !CBZ.phoneNotify) return;
     B.bed = 1; save(); safe(function () { CBZ.phoneNotify({ app: "messages", from: who, text: "Got a bed for tonight? " + nameOf(lot) + " has a room from thirty dollars. Don't sleep outside.", priority: 2 }); }, 0);
     const F = CBZ.fullMap; if (F && F.setWaypoint && !(F.waypoint && safe(function () { return F.waypoint(); }, null))) safe(function () { F.setWaypoint(q.out.x, q.out.z, nameOf(lot)); }, 0);
@@ -286,8 +345,9 @@
   }
 
   /* ---- four looks a second */
+  CBZ.cityFirstKit = { person: person, spot: spot, bring: bring, beside: beside, company: company, fights: fights, parcel: carry, putDown: putDown, going: going, stand: stand, off: off, keys: keys, TALKS: TALKS, doorway: doorway, say: say, gone: gone, upset: upset, free: free, level: level, outside: outside, curtain: curtain, unseen: unseen, floor: floor, wall: wall, hyp: hyp, money: money, num: num, first: first, ledger: ledger, save: save, safe: safe, day: day, hour: hour };      // (city/landlady.js)
   let acc = 0, WAS = null, LIVED = 0;
-  function reset() { for (const p of [C && C.p, M.p]) if (p && !p.dead && CBZ.cityUnpostNpc) safe(function () { CBZ.cityUnpostNpc(p); }, 0); C = null; FOE = null; barMan = null; M.p = null; M.live = null; M.to = null; M.asked = false; M.hailed = -1; H.list.length = 0; H.told = 0; H.next = 26; LIVED = 0; M.quiet = 0; if (BOX) carry(null); }
+  function reset() { for (const p of [C && C.p, M.p]) if (p && !p.dead && CBZ.cityUnpostNpc) safe(function () { CBZ.cityUnpostNpc(p); }, 0); C = null; FOE = null; barMan = null; M.p = null; M.live = null; M.to = null; M.asked = false; M.hailed = -1; M.over = 0; M.stay = false; M.t = 0; H.list.length = 0; H.told = 0; H.next = 26; LIVED = 0; M.quiet = 0; if (BOX) carry(null); }
   CBZ.onUpdate(46.6, function (dt) {
     if (CFG.FIRST_PEOPLE === false || g.mode !== "city" || CBZ.frontier) return; const w = g.cityWorld || null; if (w !== WAS) { WAS = w; reset(); } if (g.state !== "playing" || !w) return;
     acc += dt; if (acc < 0.25) return; const d = acc; acc = 0; LIVED += d; if (!P() || !P().pos || !E()) return;

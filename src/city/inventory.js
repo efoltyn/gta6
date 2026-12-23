@@ -1025,6 +1025,11 @@
   const THROW_V = 8.4, THROW_UP = 3.6;   // a two-handed heave, m/s
   const BAG_G = 18.0;                    // the game's chunky gravity, not 9.81
 
+  /* NOT ONLY MONEY. A crate of apples is carried, set down, thrown, put in a boot, a bed or a van and lost on the road by
+     these same rules (src/frontier/goods.js, CBZ.loads): it is a row here with `goods` on it and no amount. Whoever asks
+     for money (list, nearest, carried, inVehicleNearest) is told of money only; what lies in a car (inVehicle) is all of it.
+     A crate has its own slots, for it does not pack down; crates and duffels do not share a boot. */
+  const GOODS_CAP_WORLD = 220;
   const BAGS = [];
   let _bagId = 1, _carried = null, _bagPose = false;
   const BAG_TALLY = { spawned: 0, value: 0, picked: 0, thrown: 0, deposited: 0, lost: 0, dyed: 0, loaded: 0, skimmed: 0 };
@@ -1074,6 +1079,10 @@
   // `style === "sack"` uses the tied treasury canvas sack (bank cash room).
   function bagMesh(bag) {
     let m = null;
+    if (bag.goods) {                                    // (drawn by goods.js, all of one sort in one draw: this is only where it is)
+      m = new THREE.Object3D(); m.name = "a crate"; m.userData._bagScale = 1; m.userData.transient = true; m.userData.dynamic = true; m.userData._cashBag = bag.id;
+      return m;
+    }
     const sack = bag.style === "sack";
     const mk = CBZ.itemAssetBaked || (CBZ.itemAsset && function (k, n, r, o) { return CBZ.itemAsset(n, r, o); });
     if (mk) {
@@ -1148,6 +1157,7 @@
     const ch = CBZ.playerChar;
     const host = (ch && ch.body) || (ch && ch.group) || null;
     if (!host || !bag.mesh) return false;
+    if (bag.goods) return CBZ.inArms ? CBZ.inArms(ch, bag.mesh) : false;
     host.add(bag.mesh);
     /* FORCE THE WHOLE RIG'S MATRICES FROM THE ROOT, not from the host. THREE's
        `updateMatrixWorld` recomputes a node from `this.parent.matrixWorld` and
@@ -1204,10 +1214,11 @@
   function bagSpawn(x, y, z, amount, opts) {
     if (!bagsOn()) return null;
     amount = Math.max(0, Math.round(amount || 0));
-    if (amount <= 0) return null;
-    if (BAGS.length >= BAG_CAP_WORLD) return null;
     opts = opts || {};
+    if (amount <= 0 && !opts.goods) return null;
+    { let n = 0; for (let i = 0; i < BAGS.length; i++) if (!BAGS[i].goods === !opts.goods) n++; if (n >= (opts.goods ? GOODS_CAP_WORLD : BAG_CAP_WORLD)) return null; }
     const bag = {
+      goods: opts.goods || null,
       id: "bag" + (_bagId++), amount: amount, x: x, y: y, z: z,
       ay: y + 0.24, ar: 0.28,
       rot: opts.rot != null ? opts.rot : ((x * 7.13 + z * 3.71) % 6.2832),
@@ -1222,7 +1233,7 @@
     const root = bagRoot() || CBZ.scene;
     if (root) { root.add(bag.mesh); seatMesh(bag); }
     BAGS.push(bag);
-    BAG_TALLY.spawned++; BAG_TALLY.value += amount;
+    if (!bag.goods) { BAG_TALLY.spawned++; BAG_TALLY.value += amount; }
     return bag;
   }
 
@@ -1275,13 +1286,13 @@
     return out;
   }
 
-  function bagNearest(px, pz, reach, py) {
+  function bagNearest(px, pz, reach, py, goods) {
     if (!bagsOn() || !BAGS.length) return null;
     const r = reach || BAG_REACH, r2 = r * r;
     let best = null, bd = r2;
     for (let i = 0; i < BAGS.length; i++) {
       const b = BAGS[i];
-      if (b.carried || b.air || b.car) continue;
+      if (b.carried || b.air || b.car || !b.goods !== !goods) continue;
       if (py != null && Math.abs(b.y - py) > 2.4) continue;
       const dx = b.x - px, dz = b.z - pz, d = dx * dx + dz * dz;
       if (d < bd) { bd = d; best = b; }
@@ -1296,7 +1307,7 @@
   }
   function bagPickup(bag) {
     if (!bagsOn() || !bag || bag.carried) return false;
-    if (_carried) { note("You've already got a bag on your shoulder, put it down first.", 1.8); return false; }
+    if (_carried) { note(_carried.goods ? "Your hands are full." : "You've already got a bag on your shoulder, put it down first.", 1.8); return false; }
     const P = CBZ.player; if (!P || P.dead) return false;
     // BOTH HANDS FOR THE BAG: instead of refusing pickup whenever a firearm is
     // equipped (isAimingWeapon() is true any time a gun isn't holstered!),
@@ -1316,6 +1327,12 @@
     bag.carried = true; bag.held = true; bag.air = false;
     bag._pickAt = CBZ.now || 0;
     _carried = bag;
+    if (bag.goods) {                                    // a crate: both arms under it
+      if (!mountOnBody(bag)) bag._needMount = true;
+      if (CBZ.setCharPose && CBZ.playerChar) { try { CBZ.setCharPose(CBZ.playerChar, "carryBox"); _bagPose = true; } catch (e) {} }
+      sfx("pickup"); if (bag.onPickup) { try { bag.onPickup(bag); } catch (e) {} } if (CBZ.cityHudDirty) CBZ.cityHudDirty();
+      return true;
+    }
     const took = function () {
       BAG_TALLY.picked++;
       sfx("coin");
@@ -1407,7 +1424,7 @@
       bag.vx = fx * THROW_V; bag.vz = fz * THROW_V; bag.vy = THROW_UP;
       bag.air = true;
       BAG_TALLY.thrown++;
-      if (!quiet) note("Heaved " + fmtB(bag.amount) + ".", 1.5);
+      if (!quiet && !bag.goods) note("Heaved " + fmtB(bag.amount) + ".", 1.5);
     } else {
       // Never drop a bag THROUGH a closed door/wall or down an elevator shaft:
       // probe forward distances and fall back to the player's own feet if blocked
@@ -1429,8 +1446,12 @@
       }
       bag.x = dx0; bag.z = dz0;
       bag.y = dy0;
+      if (bag.goods) for (let i = 0, n = 0; i < BAGS.length && n < 4; i++) {        // on another one, if one stands there: squared up on it, four high
+        const b = BAGS[i]; if (b === bag || !b.goods || b.car || b.carried || b.air || Math.abs(b.y - bag.y) > 0.06 || Math.hypot(b.x - bag.x, b.z - bag.z) > 0.42 || bag.y > dy0 + 1.0) continue;
+        bag.x = b.x; bag.z = b.z; bag.rot = b.rot; bag.y = b.y + CR_H; n++; i = -1;
+      }
       bag.vx = bag.vy = bag.vz = 0; bag.air = false;
-      if (!quiet) note("Set down " + fmtB(bag.amount) + ".", 1.5);
+      if (!quiet && !bag.goods) note("Set down " + fmtB(bag.amount) + ".", 1.5);
     }
     seatMesh(bag);
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
@@ -1600,9 +1621,26 @@
     const n = (!trunk && big) ? VAN_CAP : CAB_CAP;
     for (let i = 0; i < n; i++) cabSlots.push({ x: 0, y: 0.55 + (i % 4) * 0.05, z: -0.2 - Math.floor(i / 4) * 0.3, yaw: 0 });
     const cab = { kind: big && !trunk ? "back" : "cab", lid: false, k: IN_K, hidden: true, slots: cabSlots };
-    car._bagCargo = { f: f, trunk: trunk, cab: cab };
+    car._bagCargo = { f: f, trunk: trunk, cab: cab, ctrunk: trunk ? packCrates(T) : null,
+      ccab: big && !trunk ? packCrates({ kind: "back", halfX: d.width / 2 - 0.17, z0: -d.length / 2 + 0.3, z1: Math.min(0.35, d.length * 0.06), floorY: 0.58, topY: Math.min(1.72, (d.height || 2) - 0.3) })
+        : { kind: "cab", lid: false, k: 1, hidden: true, slots: [{ x: 0, y: 0.5, z: -0.2, yaw: 0 }] } };
     return car._bagCargo;
   }
+  // a crate does not give: so many as stand there, two high in an open bed and three in a van
+  const CR_W = 0.6, CR_D = 0.44, CR_H = 0.38;
+  function packCrates(T) {
+    const halfX = T.tubX != null && T.kind !== "bed" ? Math.min(T.halfX, T.tubX) : T.halfX, W = halfX * 2, z0 = T.z0 != null ? T.z0 : T.zc - T.depth / 2, z1 = T.z1 != null ? T.z1 : T.zc + T.depth / 2, D = z1 - z0;
+    let cols = Math.floor((W + 0.03) / CR_W), rows = Math.floor((D + 0.03) / CR_D), yaw = 0;
+    const c2 = Math.floor((W + 0.03) / CR_D), r2 = Math.floor((D + 0.03) / CR_W); if (c2 * r2 > cols * rows) { cols = c2; rows = r2; yaw = Math.PI / 2; }
+    let k = 1; if (cols * rows < 1) { cols = rows = 1; k = Math.max(0.6, Math.min(1, W / CR_W, D / CR_D)); }
+    const layers = T.kind === "bed" ? 2 : T.kind === "back" ? Math.max(1, Math.min(3, Math.floor((T.topY - T.floorY) / CR_H))) : 1, slots = [], pw = Math.min(W / cols, (yaw ? CR_D : CR_W) + 0.05), pd = Math.min(D / rows, (yaw ? CR_W : CR_D) + 0.05);
+    // (from the cab back, so that the last one in is the first one out)
+    for (let l = 0; l < layers; l++) for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) slots.push({ x: (c - (cols - 1) / 2) * pw, z: z1 - pd * (r + 0.5) - 0.02, y: T.floorY + 0.01 + l * CR_H, yaw: yaw });
+    return { kind: T.kind, lid: !!T.lid, k: k, hidden: false, slots: slots.slice(0, 28) };
+  }
+  // the slots this one goes into; null where the other sort lies already
+  function slotsOf(C, where, goods) { return goods ? (where === "trunk" ? C.ctrunk : C.ccab) : where === "trunk" ? C.trunk : C.cab; }
+  function other(car, where, goods) { for (let i = 0; i < BAGS.length; i++) { const b = BAGS[i]; if (b.car === car && b.where === where && !b.goods !== !goods) return true; } return false; }
   function inVehicle(car, where) {
     const out = [];
     for (let i = 0; i < BAGS.length; i++) {
@@ -1624,16 +1662,16 @@
     return t < 0.6;
   }
   // put a bag's mesh where its slot is in the car right now
-  function seatInCar(bag) {
+  function seatInCar(bag, dt) {
     const car = bag.car, C = cargoOf(car);
-    const sp = C && (bag.where === "trunk" ? C.trunk : C.cab);
+    const sp = C && slotsOf(C, bag.where, bag.goods);
     const f = carFrame(car);
     if (!sp || !f || !bag.mesh) return false;
     if (bag.slot >= sp.slots.length) {
       // the body was swapped for one with a smaller box: re-pack, else ride in the cab
       const i = freeSlot(car, bag.where, sp.slots.length);
       if (i >= 0) bag.slot = i;
-      else { const j = freeSlot(car, "cab", C.cab.slots.length); if (j < 0) return false; bag.where = "cab"; bag.slot = j; return seatInCar(bag); }
+      else { const j = freeSlot(car, "cab", slotsOf(C, "cab", bag.goods).slots.length); if (j < 0) return false; bag.where = "cab"; bag.slot = j; return seatInCar(bag); }
     }
     const s = sp.slots[bag.slot];
     const k = Math.min(bag.mesh.userData._bagScale || 1, sp.k);
@@ -1662,6 +1700,8 @@
     // stay in it, not vanish; a car asleep past the fog takes its load with it.
     const drawn = !car._sleep && (car._proxy || (car.group.visible !== false && f.visible !== false));
     bag.mesh.visible = !sp.hidden && drawn;
+    // handed up onto it: from where it stood, over the edge, into its place
+    if (bag.fly) { const F = bag.fly, s0 = Math.min(1, F.t += (dt || 0) / F.d), e = s0 * s0 * (3 - 2 * s0); if (s0 >= 1) { bag.fly = null; sfx("thud"); } else if (s0 > 0) { _mv.set(F.x + (_mv.x - F.x) * e, F.y + (_mv.y - F.y) * e + Math.sin(s0 * Math.PI) * F.h, F.z + (_mv.z - F.z) * e); bag.mesh.position.copy(_mv); bag.mesh.visible = drawn; } else { _mv.set(F.x, F.y, F.z); bag.mesh.position.copy(_mv); bag.mesh.quaternion.setFromAxisAngle(_yAx, bag.rot || 0); } }
     bag.x = _mv.x; bag.y = _mv.y; bag.z = _mv.z;
     bag.rot = car.group.rotation.y + s.yaw;
     return true;
@@ -1692,7 +1732,8 @@
     const C = cargoOf(car);
     if (!C) return "noroom";
     if (where === "trunk" && !C.trunk) where = "cab";
-    const sp = where === "trunk" ? C.trunk : C.cab;
+    const sp = slotsOf(C, where, bag.goods);
+    if (other(car, where, bag.goods)) return "full";
     if (where === "trunk" && CBZ.carTrunk && CBZ.carTrunk.holds && CBZ.carTrunk.holds(car).length) return "body";
     if (where === "trunk" && lidShut(car)) return "shut";
     const i = freeSlot(car, where, sp.slots.length);
@@ -1707,7 +1748,7 @@
     if (root && bag.mesh) root.add(bag.mesh);
     bag.car = car; bag.where = where; bag.slot = i;
     seatInCar(bag);
-    BAG_TALLY.loaded++;
+    if (!bag.goods) BAG_TALLY.loaded++;
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
     return true;
   }
@@ -1746,11 +1787,11 @@
     return best;
   }
   // the nearest bag riding in a vehicle that you could reach in and lift out
-  function inVehicleNearest(px, pz, reach, py) {
+  function inVehicleNearest(px, pz, reach, py, goods) {
     let best = null, bd = Infinity;
     for (let i = 0; i < BAGS.length; i++) {
       const b = BAGS[i];
-      if (!b.car || b.carried) continue;
+      if (!b.car || b.carried || b.fly || !b.goods !== !goods) continue;
       // the load in the back of a van rides at its middle: reach in from its doors
       const C = b.where === "cab" ? cargoOf(b.car) : null;
       const r = (reach || 2.6) + (C && C.cab.kind === "back" ? 1.0 : 0);
@@ -1807,15 +1848,23 @@
 
   // AFTER every car has moved this frame (player drive 11, traffic 37, the
   // collision pass 37.6, late fleet ticks 55.x): bags in vehicles ride them.
-  CBZ.onUpdate(58.2, function () {
+  CBZ.onUpdate(58.2, function (dt) {
     if (!BAGS.length) return;
     for (let i = BAGS.length - 1; i >= 0; i--) {
       const b = BAGS[i];
       if (!b.car) continue;
       if (!carLive(b.car)) { spillFromCar(b); continue; }
-      if (!seatInCar(b)) spillFromCar(b);
+      if (!seatInCar(b, dt)) { spillFromCar(b); continue; }
+      // ON ITS SIDE, OR ON ITS ROOF, AN OPEN BED HOLDS NOTHING (a boot and a van are shut)
+      const K = b.car._crash, a = K && K.a ? Math.abs(Math.atan2(Math.sin(K.a), Math.cos(K.a))) : 0;
+      if (a > 0.95 && b.where === "trunk" && !b.fly && b.car._bagCargo && b.car._bagCargo.trunk && b.car._bagCargo.trunk.kind === "bed") hurl(b, b.car);
     }
   });
+  // off the back of a car that is going somewhere: each its own way
+  function hurl(b, car) {
+    const h = CBZ.hash01 ? CBZ.hash01(b.x + b.slot * 1.7, b.z, "hurl") : 0.5, a = h * 6.2832;
+    unseatFromCar(b); b.vx = (car.vx || 0) * 0.7 + Math.cos(a) * 1.8; b.vz = (car.vz || 0) * 0.7 + Math.sin(a) * 1.8; b.vy = 2.2 + h * 1.6; b.y += 0.15; b.air = true; seatMesh(b);
+  }
 
   let _bagElapsed = 0;
   CBZ.onUpdate(37.42, function (dt) {
@@ -1846,7 +1895,7 @@
         const sincePick = (CBZ.now || 0) - (_carried._pickAt || 0);
         const drewGun = sincePick > 0.15 && ((CBZ.playerArmed && CBZ.playerArmed()) || (CBZ.isADS && CBZ.isADS()));
         if (drewGun) {
-          note("Dropped the bag to bring the gun up.", 1.7);
+          if (!_carried.goods) note("Dropped the bag to bring the gun up.", 1.7);
           bagRelease(false, true);
         } else if (P.driving) {
           // getting into a car with a duffel: it goes in WITH you, on the seat
@@ -1854,11 +1903,11 @@
           // dropped on the road by the door, so no money ever left by car.)
           const car = P._vehicle;
           const r = car ? bagLoad(car, "cab") : "nocar";
-          if (r === true) note("The bag's on the seat beside you.", 1.8);
+          if (r === true) note(BAGS.some(function (b) { return b.car === car && b.goods && b.where === "cab"; }) ? "It rides beside you." : "The bag's on the seat beside you.", 1.8);
           else {
             const bg = _carried;
             bagRelease(false, true);
-            if (bg) note(r === "full" ? "No room in here for another bag, it's on the ground by the door." :
+            if (bg && !bg.goods) note(r === "full" ? "No room in here for another bag, it's on the ground by the door." :
               "Nowhere on this to carry it, the bag's on the ground.", 2.2);
           }
         }
@@ -1885,8 +1934,10 @@
       }
       const fy = restY(b.x, b.z, b.y + 0.25);
       if (b.y <= fy) {
+        const hard = Math.hypot(b.vx, b.vz, b.vy);
         b.y = fy; b.air = false; b.vx = b.vy = b.vz = 0;
         sfx("thud");
+        if (b.goods && CBZ.loads.landed) CBZ.loads.landed(b, hard);
       }
       seatMesh(b);
     }
@@ -1898,11 +1949,12 @@
   CBZ.cashBags = {
     spawn: bagSpawn,
     payout: bagPayout,
-    list: function () { return BAGS.slice(); },
-    count: function () { return BAGS.length; },
+    list: function () { return BAGS.filter(function (b) { return !b.goods; }); },
+    count: function () { let n = 0; for (let i = 0; i < BAGS.length; i++) if (!BAGS[i].goods) n++; return n; },
     nearest: bagNearest,
     pickup: bagPickup,
-    carried: function () { return _carried; },
+    carried: function () { return _carried && !_carried.goods ? _carried : null; },
+    full: function () { return !!_carried; },                    // both hands: a bag, or a crate
     drop: function () { return bagRelease(false, false); },
     throw: function () { return bagRelease(true, false); },
     /* HAND IT TO SOMETHING ELSE. Same release, no "Set down $X" note and no
@@ -1934,6 +1986,32 @@
     BAG_MIN: BAG_MIN, BAG_FILL: BAG_FILL,
   };
 
+  /* THE SAME HANDS, THE SAME BOOTS, FOR ANYTHING IN A CRATE (src/frontier/goods.js). */
+  CBZ.loads = {
+    put: function (x, y, z, goods, o) { return bagSpawn(x, y, z, 0, Object.assign({ style: "crate", rot: 0 }, o, { goods: goods })); },
+    all: function () { return BAGS; }, W: CR_W, D: CR_D, H: CR_H,
+    carried: function () { return _carried && _carried.goods ? _carried : null; },
+    pickup: bagPickup, drop: function () { return bagRelease(false, true); }, throw: function () { return bagRelease(true, true); }, gone: bagTake, hurl: hurl, load: bagLoad,
+    nearest: function (x, z, r, y) { return bagNearest(x, z, r, y, true); },
+    inCarNearest: function (x, z, r, y) { return inVehicleNearest(x, z, r, y, true); },
+    inCar: function (car, where) { return inVehicle(car, where).filter(function (b) { return b.goods; }); },
+    spotNear: loadSpotNear,
+    // how many more go in there; -1: nothing of the kind goes in there at all
+    room: function (car, where) { const C = cargoOf(car); if (!C) return -1; const w = where === "trunk" && !C.trunk ? "cab" : where, sp = slotsOf(C, w, true); return !sp || other(car, w, true) ? 0 : sp.slots.length - inVehicle(car, w).length; },
+    place: function (car) { const C = cargoOf(car); return C ? C.trunk ? "trunk" : "cab" : null; },
+    // onto it, from where it stands (or out of another car), d seconds from now
+    hand: function (b, car, where, d) {
+      const C = cargoOf(car); if (!C || b.carried || b.fly) return false; if (where === "trunk" && !C.trunk) where = "cab"; const sp = slotsOf(C, where, true); if (!sp || other(car, where, true)) return false;
+      const i = freeSlot(car, where, sp.slots.length); if (i < 0) return false; const from = { x: b.x, y: b.y, z: b.z, d: 0.55, t: -(d || 0) / 0.55, h: 0.55 };
+      if (b.car) unseatFromCar(b); b.car = car; b.where = where; b.slot = i; b.fly = from; return true;
+    },
+    // off it, onto the ground at a place
+    down: function (b, x, y, z, rot) { if (b.car) unseatFromCar(b); const root = bagRoot() || CBZ.scene; if (root && b.mesh && b.mesh.parent !== root) root.add(b.mesh); b.by = null; b.carried = b === _carried; b.fly = null; b.x = x; b.y = y; b.z = z; b.rot = rot || 0; b.vx = b.vy = b.vz = 0; b.air = false; seatMesh(b); return b; },
+    // into somebody else's arms (whoever robs you carries it himself); down() takes it out of them again
+    arms: function (b, ped) { if (b === _carried || !ped || !ped.char || !CBZ.inArms) return false; if (b.car) unseatFromCar(b); b.fly = null; b.air = false; b.carried = true; b.by = ped; return CBZ.inArms(ped.char, b.mesh); },
+    lidShut: lidShut, clear: function () { for (let i = BAGS.length - 1; i >= 0; i--) if (BAGS[i].goods) bagTake(BAGS[i]); },
+  };
+
   /* RATCHET. `orphaned` is the honest failure mode of a physical-money system:
      a bag whose mesh never made it into the scene is money the player can
      never reach, and it is PINNED AT 0. `live`/`value` print beside it so a
@@ -1944,7 +2022,7 @@
   CBZ.cashBagAudit = function () {
     let live = 0, value = 0, orphaned = 0, carried = 0, dyed = 0, inVehicles = 0;
     for (let i = 0; i < BAGS.length; i++) {
-      const b = BAGS[i];
+      const b = BAGS[i]; if (b.goods) continue;
       live++; value += b.amount;
       if (b.car) inVehicles++;
       if (!b.mesh || (!b.carried && !b.mesh.parent)) orphaned++;

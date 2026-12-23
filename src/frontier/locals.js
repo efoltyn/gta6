@@ -21,7 +21,7 @@
   F.localsAnew=()=>{if(F.data){delete F.data.locals;delete F.data.heard;}F.mem0=null;for(const q of LIVE.values())q.p.nameKnown=false;};
   // ---------------------------------------------------------------- their hours
   const ALWAYS=/border guard|gate guard|vagrant|drifter|lighthouse|scrapper/,HOURS=[[/bather|lifeguard|ice cream/,[9.5,18.5]],[/ski|lift hand|tourist/,[9,19.5]],[/broker|clerk|bank|salesman|customs|bail|fishmonger|surplus|recruit|visitor|teller/,[8.5,18]],[/newspaper/,[6.5,18]],[/old |retired|veteran/,[8.5,20.5]],[/farm|picker|sawyer|logger|yard hand|roughneck|engineer|miner|mechanic|fuel hand|fisherman|deckhand|docker/,[6.5,19]]];
-  F.localHours=(job,tag,kind)=>{const j=String(job||"");if(ALWAYS.test(j))return[0,24];if(kind==="bar"||kind==="casino")return/doorman/.test(j)?[17.5,26]:[15.5,25.5];if(/fire$/.test(tag||""))return[5.2,9,16,25];for(const [r,h] of HOURS)if(r.test(j))return h;return[7.5,21];};
+  F.localHours=(job,tag,kind)=>{const j=String(job||"");if(tag==="stock")return[6,21];if(ALWAYS.test(j))return[0,24];if(kind==="bar"||kind==="casino")return/doorman/.test(j)?[17.5,26]:[15.5,25.5];if(/fire$/.test(tag||""))return[5.2,9,16,25];for(const [r,h] of HOURS)if(r.test(j))return h;return[7.5,21];};
   const within=(L,h)=>{for(let k=0;k+1<L.length;k+=2)if(h>=L[k]&&h<L[k+1]||h+24>=L[k]&&h+24<L[k+1])return true;return false;};
   F.localPlan=(id,o)=>{WHO.set(id,o);o.hours=o.hours||F.localHours(o.job,o.tag,o.kind);return o;};
   F.localOn=(id,h)=>{const o=WHO.get(id),m=mem()[id];return !!o&&!(m&&m.dead)&&within(o.hours,h==null?hour():h);};

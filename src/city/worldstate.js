@@ -78,7 +78,6 @@
       //      cityCareersReset() — runs even later in the same reset() and
       //      also nulls everything unconditionally).
       cityHome: null,            // {tier,id,name,doorX,doorZ} — see realestate.js cityHomeSerialize/Restore
-      cityRentTier: null,
       cityGarage: [],
       cityOwnsPenthouse: false,
       cityOwnsHeli: false,
@@ -347,7 +346,6 @@
     // JSON.stringify'd directly — realestate.js's cityHomeSerialize() gives us
     // back a small plain descriptor {tier,id,name,doorX,doorZ} instead.
     w.cityHome = (CBZ.cityHomeSerialize && CBZ.cityHomeSerialize()) || null;
-    w.cityRentTier = (g.cityRentTier != null) ? g.cityRentTier : null;
     w.cityGarage = Array.isArray(g.cityGarage) ? g.cityGarage.slice() : [];
     w.cityOwnsPenthouse = !!g.cityOwnsPenthouse;
     w.cityOwnsHeli = !!g.cityOwnsHeli;
@@ -411,7 +409,6 @@
     // these same fields for "a fresh run", so setting them here ALONE would
     // get silently clobbered a few lines later. Both restore paths read the
     // SAME w object, so they always agree.
-    g.cityRentTier = (w.cityRentTier != null) ? w.cityRentTier : null;
     g.cityGarage = Array.isArray(w.cityGarage) ? w.cityGarage.slice() : [];
     g.cityOwnsPenthouse = !!w.cityOwnsPenthouse;
     g.cityOwnsHeli = !!w.cityOwnsHeli;

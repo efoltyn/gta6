@@ -20,6 +20,10 @@
    and the house on your map; Buy closes it there and then; Finance and Rent
    are on his wheel. He is the one who sells the penthouse its hangar.
 
+   BY THE WEEK. Whoever cannot buy takes it for the week, the first one paid on
+   the step: everything below is his as well while he pays. The woman who shows
+   it, and who comes when he does not, is city/landlady.js.
+
    THE HOUSE, WHEN IT IS YOURS. Each thing in its own place in the house's
    floor plan (city/house_plan.js spot(): the house says where), solid:
      the safe      in the main bedroom's closet (the study, in a house with
@@ -111,8 +115,10 @@
      ============================================================ */
   function keyId(lot) { return "home:" + lotKey(lot); }
   function viewing(lot) { const v = g.cityViewing; return !!(v && v.k === lotKey(lot) && T < v.until); }
-  function hasKey(lot) { return !!lot && (owns(lot) || renting(lot) || viewing(lot)); }
-  CBZ.cityHomeKey = hasKey;
+  // he lives there: bought, or by the week and the lock not changed on him (city/landlady.js)
+  function lives(lot) { if (!lot) return false; if (owns(lot)) return true; const z = Z(), L = z && z.leaseOf ? z.leaseOf(lot) : null; return !!L && L.shut == null; }
+  function hasKey(lot) { return !!lot && (lives(lot) || viewing(lot)); }
+  CBZ.cityHomeKey = hasKey; CBZ.cityHomeLives = lives;
   // the tag on the key: the house's name, or its street when the name is just
   // "House" (never the street NUMBER: the ledger hashes one until the house
   // is built and reads the real plate after, and a key must not change name)
@@ -127,6 +133,15 @@
     try { if (!K.has(keyId(lot))) K.grant(keyId(lot), keyLabel(lot)); } catch (e) {}
   }
   function dropKey(lot) { const K = CBZ.cityKeys; if (K && K.take) { try { K.take(keyId(lot)); } catch (e) {} } }
+  // out of one, into the other: what lies in the safe and hangs on the rack comes along; with nowhere to go, into your pockets
+  // (`kept`: somebody else has them now; she is told what there is)
+  function moveOut(from, to, kept) {
+    const S = stashes()[lotKey(from)] || {}, bags = CBZ.cashStore && CBZ.cashStore.homeMove ? CBZ.cashStore.homeMove(from, to) : 0; dropKey(from); if (vis && vis.lot === from) dropVis();
+    delete stashes()[lotKey(from)]; const n = Math.floor(S.cash || 0) + bags, arms = (S.guns || []).slice(); if (kept) { commit(); return { cash: n, guns: arms }; }
+    if (to) { const T2 = stashOf(to); T2.cash += n; while (arms.length && T2.guns.length < 6) T2.guns.push(arms.shift()); } else if (n > 0 && CBZ.city && CBZ.city.addCash) CBZ.city.addCash(n);
+    if (CBZ.unlockWeapon) for (const id of arms) { try { CBZ.unlockWeapon(id, {}); } catch (e) {} }
+    commit(); return { cash: n, guns: (S.guns || []).slice() };
+  }
   // the sign's lockbox: the house is open to you for a while
   const VIEW_SECS = 480;
   function view(lot, by) {
@@ -214,8 +229,14 @@
       z.financeByLot(lot);
     } else if (how === "rent") {
       if (!z.rentByLot) return false;
+      const had = z.leases ? z.leases() : [];
       z.rentByLot(lot);
-      if (renting(lot)) { g.cityViewing = null; grantKey(lot); if (by) say(by, "It's yours while the rent comes in. Here's the key."); return true; }
+      if (renting(lot)) {
+        g.cityViewing = null; grantKey(lot); spotCache.delete(lot); for (const l of had) if (l !== lot && !renting(l)) moveOut(l, lot);
+        if (by && isAgent(by)) say(by, "That's the first week. Here's the key. The landlady comes for the rest.");
+        if (CBZ.interactions && CBZ.interactions.refresh) { try { CBZ.interactions.refresh(); } catch (e) {} }
+        return true;
+      }
       if (by) say(by, (z.lastMessage && z.lastMessage()) || "Not that one.");
       return false;
     } else {
@@ -397,7 +418,7 @@
   function ownedHomes() {
     try { return CBZ.cityRealtyOwnedHomes ? (CBZ.cityRealtyOwnedHomes() || []) : []; } catch (e) { return []; }
   }
-  // the owned home you are in or at: measured off its walls (a flat's things
+  // the home of yours you are in or at: measured off its walls (a flat's things
   // are up in the flat, not by the street door)
   function homeNear(x, z, r) {
     let best = null, bd = r * r;
@@ -533,7 +554,7 @@
   function cashIn(lot) {
     const n = Math.floor(g.cash || 0);
     if (n < 1 || !(CBZ.city && CBZ.city.spend && CBZ.city.spend(n))) return false;
-    stashOf(lot).cash += n; sfx("coin"); commit();
+    stashOf(lot).cash += n; delete stashOf(lot).hit; sfx("coin"); commit();
     return true;
   }
   function cashOut(lot) {
@@ -543,6 +564,12 @@
     if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(n); else g.cash = (g.cash || 0) + n;
     sfx("coin"); commit();
     return true;
+  }
+  const hitWords = function (H) { return (H.cash > 0 ? money(H.cash) : "") + (H.cash > 0 && H.guns.length ? " and " : "") + (H.guns.length ? "the " + H.guns.join(", the ") : ""); };
+  function lookAt(lot) {
+    const S = stashOf(lot), H = S.hit; if (!H) return; delete S.hit; sfx("empty"); commit();
+    const w = H.saw ? (CBZ.cityPeds || []).filter(function (p) { return p && !p.dead && p.name === H.by && p.pos; })[0] : null;
+    if (w && CBZ.fullMap && CBZ.fullMap.setWaypoint) { try { CBZ.fullMap.setWaypoint(w.pos.x, w.pos.z, w.name); } catch (e) {} }
   }
   // the next thing you own (and your gang's colours, when you have a gang)
   function wardrobeNext() {
@@ -775,7 +802,9 @@
           label: function () { return "Put in " + money(Math.floor(g.cash || 0)); }, onSelect: function (t) { cashIn(t.lot); } },
         { id: "home-safe-out", slot: "e", hold: true, prio: 5, campaignSafe: true, canShow: function (t) { return stashOf(t.lot).cash >= 1; },
           label: function (t) { return "Take out " + money(stashOf(t.lot).cash); }, onSelect: function (t) { cashOut(t.lot); } },
-        // 5. Pull a physical duffel back out of the safe (Q wheel)
+        // 5. somebody was here (city/roomsafe.js): what is gone, on the card; who he was, if anybody saw
+        { id: "home-safe-look", slot: "e", prio: 15, campaignSafe: true, canShow: function (t) { return !!stashOf(t.lot).hit; }, label: "Look", onSelect: function (t) { lookAt(t.lot); } },
+        // 6. Pull a physical duffel back out of the safe (Q wheel)
         { id: "home-safe-bag", wheel: true, prio: 3, campaignSafe: true, canShow: function (t) { const b = bags(t); return !!(b && b.st.bags > 0); },
           label: "Take a bag", onSelect: function (t) { const b = bags(t); if (b) CBZ.cashStore.homePull(b.h); } },
       ],
@@ -812,9 +841,10 @@
     if (I.describe) {
       I.describe("homedoor", function (t) { return { label: nameOf(t.lot), note: "locked" }; });
       I.describe("homesafe", function (t) {
-        const c = stashOf(t.lot).cash;
+        const c = stashOf(t.lot).cash, H = stashOf(t.lot).hit;
         const b = bags(t);
         const bits = [];
+        if (H) bits.push("forced, " + hitWords(H) + " gone");
         if (b && b.st.bags > 0) bits.push(b.st.bags + "/" + b.st.cap + " bags (" + money(b.st.value) + ")");
         if (c >= 1) bits.push(money(c) + " cash");
         if (b && b.car.count > 0) bits.push(b.car.count + " in car outside");
@@ -844,7 +874,7 @@
     A("home-finance", 30, function (p) { const l = pitchLot(p), z = Z(), fq = l && z && z.financeQuoteForLot ? z.financeQuoteForLot(l) : null; return fq ? "Finance " + money(fq.down) + " down" : "Finance"; },
       function (p) { const l = isAgent(p) && pitchLot(p), z = Z(), fq = l && z && z.financeQuoteForLot ? z.financeQuoteForLot(l) : null; return !!(fq && fq.approved !== false); },
       function (p) { const l = pitchLot(p); if (buy(l, "finance", p)) p._pitch = null; }, true);
-    A("home-rent", 29, function (p) { const l = pitchLot(p), z = Z(), r = l && z && z.rentEstimateForLot ? z.rentEstimateForLot(l) : null; return r != null ? "Rent " + money(r) : "Rent"; },
+    A("home-rent", 29, function (p) { const l = pitchLot(p), z = Z(), r = l && z && z.rentEstimateForLot ? z.rentEstimateForLot(l) : null; return r != null ? "Rent, " + money(r) + " a week" : "Rent"; },
       function (p) { const l = isAgent(p) && pitchLot(p), z = Z(); return !!(l && z && z.rentEstimateForLot && z.rentEstimateForLot(l) != null); },
       function (p) { const l = pitchLot(p); if (buy(l, "rent", p)) p._pitch = null; }, true);
     A("home-hangar", 28, function () { return "Buy the hangar " + money(hangarPrice()); },
@@ -979,7 +1009,7 @@
     const S = g.cityHomeStash || {};
     const st = {};
     let any = false;
-    for (const k in S) { const s = S[k]; if (s && ((s.cash | 0) > 0 || (s.guns && s.guns.length))) { st[k] = { cash: Math.round(s.cash || 0), guns: (s.guns || []).slice(0, 6) }; any = true; } }
+    for (const k in S) { const s = S[k]; if (s && ((s.cash | 0) > 0 || (s.guns && s.guns.length) || s.hit)) { st[k] = { cash: Math.round(s.cash || 0), guns: (s.guns || []).slice(0, 6) }; if (s.hit) st[k].hit = s.hit; any = true; } }
     if (any) out.stash = st;
     // what is on the door of each flat of yours (city/homedoor.js)
     const K = g.cityHomeLock || {}; for (const k in K) if (K[k] | 0) { (out.locks || (out.locks = {}))[k] = K[k] | 0; any = true; }
@@ -991,7 +1021,7 @@
     if (!desc) return false;
     if (desc.stash && typeof desc.stash === "object") {
       g.cityHomeStash = {};
-      for (const k in desc.stash) { const s = desc.stash[k] || {}; g.cityHomeStash[k] = { cash: Math.max(0, +s.cash || 0), guns: Array.isArray(s.guns) ? s.guns.slice(0, 6) : [] }; }
+      for (const k in desc.stash) { const s = desc.stash[k] || {}; g.cityHomeStash[k] = { cash: Math.max(0, +s.cash || 0), guns: Array.isArray(s.guns) ? s.guns.slice(0, 6) : [] }; if (s.hit && Array.isArray(s.hit.guns)) g.cityHomeStash[k].hit = s.hit; }
     }
     g.cityHomeLock = desc.locks && typeof desc.locks === "object" ? Object.assign({}, desc.locks) : g.cityHomeLock || {};
     g.cityNeighbours = desc.met && typeof desc.met === "object" ? JSON.parse(JSON.stringify(desc.met)) : g.cityNeighbours || {};
@@ -1023,7 +1053,7 @@
   let pendingHome = null;
   CBZ.cityHomeRetry = function () { if (pendingHome) { const d = pendingHome; pendingHome = null; CBZ.cityHomeRestore(Object.assign({}, d, { stash: null })); } };
   CBZ.cityRealEstateReset = function () {
-    g.cityHome = null; g.cityRentTier = null; g.cityGarage = []; g.citySpawnPoint = null;
+    g.cityHome = null; g.cityGarage = []; g.citySpawnPoint = null;
     g.cityOwnsPenthouse = false; g.cityOwnsHeli = false; g.cityOwnsHangar = false;
     g.cityHomeStash = {}; g.cityHomeLock = {}; g.cityNeighbours = {}; if (CBZ.cityNeighbours) CBZ.cityNeighbours.reset(); g.cityViewing = null;
     live.clear(); dropVis();
@@ -1047,7 +1077,7 @@
   };
 
   CBZ.cityHome = {
-    isHouse: isHouse, hasKey: hasKey, view: view, buy: buy, sold: sold,
+    isHouse: isHouse, hasKey: hasKey, lives: lives, view: view, buy: buy, sold: sold, moveOut: moveOut, all: ownedHomes,
     spot: function (lot, what) { return CBZ.cityHomeSpot(lot, what); },
     stash: function (lot) { return stashOf(lot); },
     stand: standOf,

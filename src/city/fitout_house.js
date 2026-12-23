@@ -83,7 +83,8 @@
     const look = { paint: shade(pick(PAINTS, 1), T.paintK), accent: pick(FP.ACCENT, 2), sofa: pick(FP.SOFA, 3), linen: pick(FP.LINEN, 4),
       rug: pick(FP.RUG, 5), wood: pick(FP.WOOD, 6), curtain: pick([0xd8cfc0, 0x6a7a8a, 0x8a5a4a, 0xe8e4dc, 0x4a5a4a, 0x7a6a8a], 7) };
     const WHITE = 0xf2f0ea, TRIM = T.trim, CHROME = 0xc9cdd1, PORC = 0xf4f4f2;
-    const owned = !!(plan.lot && CBZ.cityOwnsLot && CBZ.cityOwnsLot(plan.lot));
+    // (nobody else lives where he does, by deed or by the week, nor where somebody is waiting for a tenant: city/landlady.js)
+    const own0 = plan.lot && plan.lot.building && plan.lot.building.home, owned = !!(plan.lot && (CBZ.cityHomeLives ? CBZ.cityHomeLives(plan.lot) : CBZ.cityOwnsLot && CBZ.cityOwnsLot(plan.lot)) || own0 && own0.vacant);
     const HH = plan.use === "house" && !info.unit ? CBZ.household : null, isUp = function () { return HH.up(B.ox, B.oz); }, isAbed = function () { return HH.asleep(B.ox, B.oz); };
     /* THEY LIVE HERE: break in and one of them has something to say about it
        (city/fitout_plans.js, the tenant's ladder, shared by the whole house).
@@ -596,7 +597,7 @@
       const U = { alongX: alongX, inX: dir.x, inZ: dir.z, n: salt & 255, floor: k };
       const tenant = plan.tier === "poor" ? "messy" : (H(salt, 31, 0x7E4) < 0.3 ? "family" : "tidy");
       try {
-        FP.kitchen(B, U, SF, { kitchen: { d0: 0.06, d1: hi - lo, tEdge: 0, tFront: -sK * 0.62, behindBath: false }, sK: sK, sB: -sK, wood: look.wood, tenant: tenant, ownChair: true }, salt, false);
+        FP.kitchen(B, U, SF, { kitchen: { d0: 0.06, d1: hi - lo, tEdge: 0, tFront: -sK * 0.62, behindBath: false }, sK: sK, sB: -sK, wood: look.wood, tenant: tenant }, salt, false);
       } catch (e) { return false; }
       const c0 = at(r, w, lo, 0), c1 = at(r, w, hi, 0.66);
       const body = { d0: Math.min(c0.d, c1.d), d1: Math.max(c0.d, c1.d), t0: Math.min(c0.t, c1.t), t1: Math.max(c0.t, c1.t) };
@@ -1043,7 +1044,7 @@
       if (!hatch) return;
       // THE COUNTER: across the hatch, just inside it, with a lift flap at the
       // far end for the clerk; a bell and the register on it
-      const FL = 0.86;                                       // (a body is 0.76 wide: at 0.62 nobody got behind his own counter)
+      const FL = 0.94;                                       // (as wide as a room door: a body is 0.76, and at 0.62 nobody got behind his own counter)
       const cL = hatch.w - FL, ca = hatch.a - FL / 2;
       const W = wallOf(r, O.spine);
       const p0 = at(r, O.spine, ca, 0.3);
@@ -1261,7 +1262,10 @@
       const a0 = O.sd > 0 ? W.hi - 0.08 : W.lo + 0.08, a1 = O.sd > 0 ? W.lo + 1.0 : W.hi - 1.0;
       kitchenRun(r, "back", a0, a1);
       const len = r.d1 - r.d0;
-      const tb = tableSet(r, r.d0 + (len - 0.7) * 0.45, (r.t0 + r.t1) / 2, Math.min(2.4, len - 2.2), 0.85, 6, true);
+      // (a narrow one has its table by the outside wall: in the middle it left half a metre on
+      // either side of its chairs, and nobody got past it to the far end)
+      const wide = r.t1 - r.t0, tc = wide >= 3.7 ? (r.t0 + r.t1) / 2 : outerOf(r) === "hi" ? r.t1 - 0.95 : r.t0 + 0.95;
+      const tb = tableSet(r, r.d0 + (len - 0.7) * 0.45, tc, Math.min(2.4, len - 2.2), 0.85, 6, true);
       if (tb) B.light(tb.x, tb.z, { kind: "pendant", drop: 0.7, r: 4.2, i: 0.6, rect: loc(r), shade: look.accent });
       lightAt(r, (r.d0 + r.d1) / 2, (r.t0 + r.t1) / 2, { kind: "dome", r: 4.6, i: 0.5 });
     };
@@ -1293,7 +1297,8 @@
         const tv = put(r, O.outer, (r.d0 + r.d1) / 2, 1.2, 0.42, 0.6);
         if (tv) FP.drawTV(B, tv.x, tv.z, tv.yaw, 1.2);
       } else {
-        const sofaLen = Math.min(T.sofa, (r.t1 - r.t0) - 1.6);
+        // (the way in passes between its end and the kitchen's front: 0.66 of units, 0.86 of floor)
+        const sofaLen = Math.min(T.sofa, (r.t1 - r.t0) - 1.86);
         const sofa = sofaLen >= 1.5 ? put(r, "back", O.sd > 0 ? r.t1 - sofaLen / 2 - 0.3 : r.t0 + sofaLen / 2 + 0.3, sofaLen, 0.9, 0.9) : null;
         if (sofa) {
           kit("sofa", sofa, { len: sofaLen, tone: tone });

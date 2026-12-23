@@ -838,6 +838,10 @@
         { id: "plots-sale-key", slot: "e", prio: 3, campaignSafe: true, label: "Take the key",
           canShow: function (t) { const H = CBZ.cityHome; return !!(t && t.lot && !mySale(t.lot) && !isSold(t.lot) && isHouseLot(t.lot) && H.hasKey && !H.hasKey(t.lot)); },
           onSelect: function (t) { CBZ.cityHome.view(t.lot); } },
+        // by the week: whoever lets it comes out of the door (city/landlady.js)
+        { id: "plots-sale-ring", slot: "i", prio: 3, campaignSafe: true, label: "Ring the bell",
+          canShow: function (t) { return !!(t && t.lot && !mySale(t.lot) && CBZ.landlady && CBZ.landlady.lets(t.lot)); },
+          onSelect: function (t) { CBZ.landlady.offer(t.lot, true); if (CBZ.sfx) CBZ.sfx("doorbell"); } },
         // a shop, a block, a plot: E buys it. A house is a deliberate hand.
         { id: "plots-sale-buy", slot: "e", prio: 2, campaignSafe: true, label: saleLabel,
           canShow: function (t) { return !!(t && t.lot && !mySale(t.lot) && !isSold(t.lot) && !isHouseLot(t.lot)); },

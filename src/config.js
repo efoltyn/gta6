@@ -589,7 +589,8 @@
     // the TALLEST building in the city: a full ground-floor wraparound parking
     // garage, glass on every wall, and one impossible loft filling the tower.
     // Owned homes are safehouses: heal, save, a money-safe stash, and a garage
-    // that stores cars. Rent (room) + property tax (owned) are the money sinks.
+    // that stores cars. Any of them is let by the week (city/zillow.js rentFor);
+    // the first row is what a stranger's room in a block costs him (city/housing.js).
     homes: [
       { id: "room",      name: "Rented Room",        rent: 30, price: 0,      sqft: 180,   garage: 0, tier: 0, blurb: "A bed and a door that locks. Somewhere to respawn." },
       { id: "studio",    name: "The Studio",         rent: 0,  price: 2500,   sqft: 450,   garage: 0, tier: 1, blurb: "One room, one window, everything in reach. A real start." },
@@ -607,8 +608,6 @@
       // separate big-ticket add-on (priced below; charged in realestate.js).
       { id: "penthouse", name: "The Apex Penthouse", rent: 0,  price: 750000, sqft: 24000, garage: 8, tier: 6, elevator: true, flagship: true, helipad: true, hangarPrice: 1200000, blurb: "The crown of the skyline: the city's tallest mega-tower, yours alone. A wraparound sky-deck garage, a glass loft that floats above downtown, and your own rooftop HELIPAD, a missile helicopter parked and ready. Buy the deck HANGAR to base a fighter jet." },
     ],
-    rentTick: 90,          // seconds between rent / property-tax charges
-    taxRate: 0.0008,       // owned-home tax per tick as a fraction of its price
 
     // ---- DRIP & the exclusive CLUB (city/economy.js + city/club.js) -------
     // The wealth→clothes→DRIP→club chain. DRIP is your visible STATUS, summed

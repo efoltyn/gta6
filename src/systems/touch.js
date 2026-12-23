@@ -1314,7 +1314,7 @@
     // even when a pedestrian stands beside the car (prevents tapPick's 72px ped
     // radius from hijacking a trunk tap, and avoids boarding the driver's seat).
     if (target && target.kind === "car" && hits.length && CBZ.carTrunk && CBZ.carTrunk.isRearHit &&
-        !(CBZ.cashBags && CBZ.cashBags.carried && CBZ.cashBags.carried()) &&
+        !(CBZ.cashBags && CBZ.cashBags.full && CBZ.cashBags.full()) &&
         CBZ.carTrunk.isRearHit(target.rec, hits[0].point, hits[0].object)) {
       target = { kind: "trunk", rec: target.rec, group: target.group };
     }
