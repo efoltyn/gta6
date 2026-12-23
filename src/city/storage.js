@@ -992,13 +992,16 @@
     const P = playerPos(); if (!P) return;
     const pl = CBZ.player;
     const fast = !!(pl && pl.driving && Math.abs(pl.speed || 0) > 10);
-    const R = Math.min(sightR(), 360);
+    // (a small place with no far copy: it stands before the haze lets it be seen, and one whose ground was only laid just now,
+    // in front of him, waits till he looks away: core/sight.js)
+    const SG = CBZ.sight ? CBZ.sight() : null, R = Math.max(Math.min(sightR(), 360), SG && !SG.airborne ? Math.min(SG.far + 12, 700) : 0);
     let built = 0;
     for (const U of UNITS) {
       if (!U.resolved && !U.signOnly) continue;
       const d = Math.hypot(P.x - U.cx, P.z - U.cz);
       if (!U.grp && d < R && !fast && built < 1) {
-        built++;
+        if (d > 30 && CBZ.sightMayStand && !CBZ.sightMayStand(U.cx, U.cz, 12, U.waitT = (U.waitT || 0) + 0.8)) continue;
+        built++; U.waitT = 0;
         try { build(U); } catch (e) { if (!U._warned) { U._warned = true; console.error("[storage] build " + U.prop.id, e); } }
       }
       else if (U.grp && d > R + 60) free(U);

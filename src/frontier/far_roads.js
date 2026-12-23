@@ -57,6 +57,8 @@
     // (the lots of the old downtown, the motels' courts, the crew houses)
     for(const l of A.lots||[])if(l&&l.w>0&&l.d>0&&!own.has(l.district)&&!own.has(l.town))YARDS.push([{x:l.cx,z:l.cz,w:l.w+2,d:l.d+2},kindOf(/^home/.test(l.plan&&l.plan.use||l.lotKind||"")?"lawn":"slabs")]);
     // the yards first and a shade further off, so that a street's edge wins over a yard's
+    // (the ground of the Capitol, the White House and the rest of the government: half a street wide, and streamed: city/govcomplex.js)
+    for(const b of A._authoredSurfaceBounds||[])if(b&&b.govOwner)YARDS.push([{x:(b.minX+b.maxX)/2,z:(b.minZ+b.maxZ)/2,w:b.maxX-b.minX,d:b.maxZ-b.minZ},kindOf(/capitol|agency|cityhall/.test(b.govOwner)?"lawn":/compound|freeport/.test(b.govOwner)?"gravel":b.govOwner==="finca"?"dirt":"slabs")]);
     for(const [p,kind] of YARDS){
       if(p.path){for(let i=1;i<p.path.length;i++)seg(p.path[i-1][0],p.path[i-1][1],p.path[i][0],p.path[i][1],thick(p.halves?p.halves[i]:p.half||2),kind);}
       else area(p.x-p.w/2-40,p.x+p.w/2+40,p.z-p.d/2-40,p.z+p.d/2+40,(k,x,z)=>{const u=abs(x-p.x)-p.w/2,v=abs(z-p.z)-p.d/2,o=u>0&&v>0?hypot(u,v):max(u,v);put(k,o+.6,kind,u>v?1:0,u>v?0:1);});

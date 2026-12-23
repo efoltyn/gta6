@@ -508,9 +508,17 @@
      over from far ones, on a phone some 300 m. In Gang City the metro's tiles stand past it. Frontier has far copies of
      its houses and of nothing else: a road, a town's streets, its poles and woods, a smelter's chimney of 42 m, a jail's
      towers came into clear air at 300 m (a chimney 90 pixels high). Such a job (`see`) is wanted out to where the fog
-     closes, and stays as far. In Frontier that is every job but a house's or a motel's (COPIED); elsewhere whoever asks for it. */
+     closes, and stays as far. In Frontier that is every job but a house's or a motel's (COPIED); elsewhere whoever asks
+     for it, and what is known to have no far copy (OPEN): the highways, the speedway, a forecourt, and of the builders
+     the boot skipped those that are light and are no town (lightAlone, by the manifest's own count of triangles). The
+     arena's car parks came at 204 m and a highway at 267, in air that was clear to 480 (owner, 2026-12-23: "I hate how
+     trees spawn in view find all things like this and fix"). */
   const COPIED = /^(town lot|shell|bank dress|casino|motel)\b/;
-  function seesFar(name, opts) { return opts && opts.see != null ? !!opts.see : !!CBZ.FRONTIER && !COPIED.test(name || ""); }
+  const OPEN = /^(highway|speedway|forecourt|snow causeway)\b/, LIGHT = 130000;
+  const TOWNS = /minicities|countries|\bbank|casino|fitout|wildlife|bunkers|continent|govcomplex|metro\.js/;             // (their houses have copies; or nothing of theirs is seen from afar)
+  function lightAlone(key, rec) { return !!rec && rec.tris > 0 && rec.tris <= LIGHT && !TOWNS.test(key || ""); }
+  CBZ.streamLightAlone = lightAlone;
+  function seesFar(name, opts) { return opts && opts.see != null ? !!opts.see : CBZ.FRONTIER ? !COPIED.test(name || "") : OPEN.test(name || ""); }
   function more(j) {
     if (!j.see || !CBZ.slice) return 0;
     const SG = CBZ.sight(), v = SG.airborne ? 0 : CBZ.slice.view();
@@ -617,7 +625,7 @@
       }
     };
     const job = {
-      rect: { minX, maxX, minZ, maxZ }, cells: cellRects.length > 1 ? cellRects : null, name: key, pure: false, state: "queued", builder: true,
+      rect: { minX, maxX, minZ, maxZ }, cells: cellRects.length > 1 ? cellRects : null, name: key, pure: false, state: "queued", builder: true, see: lightAlone(key, rec),
       fn: function () {
         const city = CBZ.city && CBZ.city.arena;
         if (!city) return;
