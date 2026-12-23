@@ -54,7 +54,7 @@
   // ---------------------------------------------------------------- he is over the wall, or rather through it
   /* SOMEBODY COMES ALONG. On foot to whichever car you mean, in by its door, out where you say; and in a van with a load he
      lies in front of it, where nobody looks who does not unload (desert_road.js). tick(dt) -> run | door | ride | dead | gone */
-  F.along=(m,o)=>{
+  F.comesAlong=(m,o)=>{
     const R={m,car:null,hop:0,t:0,back:false};o=o||{};
     const wheels=()=>{if(C.player.driving&&C.player._vehicle)return C.player._vehicle;let b=null,bd=40;for(const c of C.cityCars||[]){if(!c||c.dead||!c.pos||!(c.owned||c.stolen))continue;const d=hyp(c.pos.x-m.pos.x,c.pos.z-m.pos.z);if(d<bd){bd=d;b=c;}}return b;};
     R.off=()=>{const c=R.car;R.back=false;if(m._cbzSeat&&C.boarding&&C.boarding.alight&&C.boarding.alight(m))return;if(m._npcAttached&&C.npcLife)C.npcLife.detach(m,{parent:C.city.arena.root,state:"walk"});m.inCar=null;if(c&&c.pos&&!m._cbzArc){const h=c.heading||0;m.pos.set(c.pos.x-Math.cos(h)*1.9,0,c.pos.z+Math.sin(h)*1.9);if(m.group){m.group.visible=true;if(m.group.position!==m.pos)m.group.position.copy(m.pos);}}};
@@ -75,7 +75,7 @@
   const out=w=>{W.mode="";W.t=0;W.why=w;W.way=null;};
   function ride(dt){
     const m=W.caleb,p=C.player.pos;
-    if(!W.mode){const J=(F.prisons||[]).find(j=>j.hole&&j.run),r=J&&m&&J.run.find(r=>r.b===m);if(!r||st()==="told"||r.leg<2)return;J.run.splice(J.run.indexOf(r),1);W.mode="run";W.t=0;W.said=0;W.way=F.along(m);if(st()==="yes"||st()==="asked"){set("out");say(m,hyp(m.pos.x-p.x,m.pos.z-p.z)<40?"Alma sent you? ... Where is the car?":"Which way? Which way?",5);}m.controlled=true;return;}
+    if(!W.mode){const J=(F.prisons||[]).find(j=>j.hole&&j.run),r=J&&m&&J.run.find(r=>r.b===m);if(!r||st()==="told"||r.leg<2)return;J.run.splice(J.run.indexOf(r),1);W.mode="run";W.t=0;W.said=0;W.way=F.comesAlong(m);if(st()==="yes"||st()==="asked"){set("out");say(m,hyp(m.pos.x-p.x,m.pos.z-p.z)<40?"Alma sent you? ... Where is the car?":"Which way? Which way?",5);}m.controlled=true;return;}
     W.t+=dt;const now=W.mode==="there"?"":W.way.tick(dt),c=W.way.car;W.car=c;if(!m||m.dead){if(st()==="out")set("dead");out("dead");return;}
     const again=()=>{D.north=Object.assign(D.north||{},{s:st()==="out"?"yes":st(),back:day()+1});save();};if(m._gone||m.restraint||m.surrender){again();out("caught");return;}
     if(W.mode==="run"){
