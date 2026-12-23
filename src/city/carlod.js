@@ -90,7 +90,7 @@
   if (!CBZ || !THREE) return;
 
   // (a phone has two or three of its own pixels to a point, and a car is a third of the size on it: 5 cm, while that is under a point.
-  // The twin stands from 22 m on with the phone held sideways, 49 m upright, and past twenty points of length the far form)
+  // The twin stands from 22 m on with the phone held sideways, 49 m upright, and under twenty-four points of length the far form)
   const PH = CBZ.deviceClass === "phone";
   const EPS = PH ? 0.05 : 0.03;     // m: max geometric deviation of a LOD surface
   const LOD_IN_PX = PH ? 1.5 : 0.75;     // EPS projects below this -> LOD
