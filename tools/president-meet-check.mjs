@@ -289,7 +289,7 @@ ok(a.verdict === "no", "with nothing in the treasury there is nothing to offer h
 // ---- the phone: two taps to ask, his answer on the line
 calm(); A.hangup();
 const cs = A.contacts(); ok(cs[0].id === "vp" && cs.some((c) => c.id === gov) && cs.some((c) => c.id === "biz:c1") && cs.some((c) => c.id === "reporter"), "the Calls list opens with the Vice President and has the rest: " + cs.map((c) => c.name).slice(0, 4).join(", ") + " ... " + cs.length);
-let c = A.call("vp"); ok(c && c.choices[0].label === "Come to my office" && c.choices.length <= 5, "ring him: \"" + c.line + "\" [" + c.choices.map((x) => x.label).join(" / ") + "]");
+let c = A.call("vp"); ok(c && c.choices[0].label === "Summon" && c.choices.length <= 5, "ring him: \"" + c.line + "\" [" + c.choices.map((x) => x.label).join(" / ") + "]");
 let r = A.choose("come"); ok(r && r.ok && /\w/.test(r.line) && !!MT.expected("vp"), "he answers on the line: " + r.line); A.hangup();
 PS_.cab.general.loyalty = 25; c = A.call("general"); r = A.choose("come");
 ok(r && r.pending && A.conv().choices.length === 2, "a sour General asks something first, and the call stays open: " + r.line + " [" + A.conv().choices.map((x) => x.label).join(" / ") + "]");
@@ -344,8 +344,8 @@ const long = (src.match(/"(?:[^"\\\n]|\\.)*"/g) || []).filter((s) => s.length > 
 finish();
 function finish() { // A NAME, said to the head of a service (city/sentmen.js has the rest; a stand-in here)
 { let out = [], asked = null; CBZ.sentMen = { heads: () => ({ bureau: "fbi", police: "police" }), out: (r) => out.filter((o) => o.role === r), names: () => [{ id: "rival", name: "A B" }, { id: "biz:c1", name: "C D" }, { id: "reporter", name: "E F" }], ask: (role, id, verb) => { asked = role + " " + id + " " + verb; return { ok: true, line: "My people are leaving now." }; }, callOff: () => { const n = out.length; out = []; return n; } };
-  calm(); v = visit("bureau"); MT.act(v, "favour"); ok(MT.menu(v).map((o) => o.label).join() === "Tell me the truth,I need you with me,There's a name", "the head of a service: " + MT.menu(v).map((o) => o.label).join(" / "));
-  r = MT.act(v, "f:order"); ok(r.line === "Who?" && MT.menu(v).map((o) => o.label).join() === "A B,C D,Somebody else", "he asks who: " + MT.menu(v).map((o) => o.label).join(" / ")); MT.act(v, "w:more"); ok(MT.menu(v)[0].label === "E F", "somebody else"); MT.act(v, "w:biz:c1"); ok(MT.menu(v).length === 3 && MT.menu(v)[1].id === "h:kill" && MT.menu(v).every((o) => o.label.length <= 24), "and what: " + MT.menu(v).map((o) => o.label).join(" / "));
+  calm(); v = visit("bureau"); MT.act(v, "favour"); ok(MT.menu(v).map((o) => o.label).join() === "Ask the truth,Ask loyalty,Name target", "the head of a service: " + MT.menu(v).map((o) => o.label).join(" / "));
+  r = MT.act(v, "f:order"); ok(r.line === "Who?" && MT.menu(v).map((o) => o.label).join() === "A B,C D,More names", "he asks who: " + MT.menu(v).map((o) => o.label).join(" / ")); MT.act(v, "w:more"); ok(MT.menu(v)[0].label === "E F", "somebody else"); MT.act(v, "w:biz:c1"); ok(MT.menu(v).length === 3 && MT.menu(v)[1].id === "h:kill" && MT.menu(v).every((o) => o.label.length <= 24), "and what: " + MT.menu(v).map((o) => o.label).join(" / "));
   r = MT.act(v, "h:kill"); ok(asked === "bureau biz:c1 kill" && r.line === "My people are leaving now.", "and he answers: " + r.line); out = [{ role: "bureau", state: "drive", result: null }]; MT.act(v, "again"); MT.act(v, "favour"); ok(MT.menu(v)[2].label === "Call them off", "while they are on the road: " + MT.menu(v)[2].label); r = MT.act(v, "f:calloff"); ok(/turning/.test(r.line) && !out.length, r.line);
   v = visit("treasury"); MT.act(v, "favour"); ok(!MT.menu(v).some((o) => o.id === "f:order"), "the Treasury has nobody to send"); CBZ.sentMen = null; }
 // WHAT YOU HAD DONE, AND WHO KNOWS IT (city/known.js), with the real politics and the real visitors

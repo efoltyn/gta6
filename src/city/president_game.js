@@ -187,7 +187,7 @@
       expires: Math.max(40, days * DAY_SECS),
       urgent: !!m.critical || m.kind === "callToArms",
       yes: { label: yes.label, run: function () { submit({ type: "answer", m: m.id, o: 0 }); }, reply: replyFor(m, true) },
-      no: no ? { label: no.label, run: function () { submit({ type: "answer", m: m.id, o: ni }); }, reply: replyFor(m, false) } : { label: "Not now" },
+      no: no ? { label: no.label, run: function () { submit({ type: "answer", m: m.id, o: ni }); }, reply: replyFor(m, false) } : { label: "Reject" },
     };
     if (m.kind === "bill") {
       const b = m.data;

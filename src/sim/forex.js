@@ -911,7 +911,7 @@
   function wireFixtures() {
     if (fixturesWired || !CBZ.interactions || !CBZ.interactions.registerFixtures) return;
     fixturesWired = true;
-    const verbs = [{ id: "fx-rates", slot: "e", prio: 5, label: function () { return asIs("The rates"); }, onSelect: rateCard }];
+    const verbs = [{ id: "fx-rates", slot: "e", prio: 5, label: function () { return asIs("See rates"); }, onSelect: rateCard }];
     for (let n = 0; n < 6; n++) {
       verbs.push({ id: "fx-buy-" + n, wheel: true, prio: 4,
         canShow: function () { return !!list()[n]; },

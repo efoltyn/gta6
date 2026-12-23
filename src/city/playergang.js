@@ -1836,7 +1836,7 @@
     const P = CBZ.player; if (!P || !P.pos || P.dead || P.driving) return null; if (lawMan) { const w = lawWords(P); if (w) return w; } const near = function (p, r) { return p && !p.dead && !p.rage && dist(p.pos, P.pos) < r; };
     if (hail && near(hail.p, 5)) {
       const p = hail.p, rec = hail.rec, L = [{ id: "pg-in", label: "Join gang", fn: function () { hail = null; CBZ.cityProspectGang(rec); } }];
-      if (!hail.asked) L.push({ id: "pg-whose", label: "Ask who", fn: function () { hail.asked = true; hail.t = 0; say(p, (/^the /i.test(rec.name) ? rec.name : "The " + rec.name) + "'s. Look at the colours, look at the walls. Then you know where you are.", 4.4); } });
+      if (!hail.asked) L.push({ id: "pg-whose", label: "Ask owner", fn: function () { hail.asked = true; hail.t = 0; say(p, (/^the /i.test(rec.name) ? rec.name : "The " + rec.name) + "'s. Look at the colours, look at the walls. Then you know where you are.", 4.4); } });
       L.push({ id: "pg-pass", label: "Leave", fn: function () { hail = null; say(p, "Then pass.", 2); } }); return { name: "", set: L };
     }
     // "You hiring?" was a question nobody could answer: that a man can have people of his own he learns from the first who asks

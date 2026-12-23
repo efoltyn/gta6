@@ -547,7 +547,7 @@
       if (verbs[s.verb]) continue;
       verbs[s.verb] = 1; out.push(s);
     }
-    if (said.length >= MIN_SAID) out.push({ verb: "end", label: "Good night", line: "Good night, and God bless this country." });
+    if (said.length >= MIN_SAID) out.push({ verb: "end", label: "End speech", line: "Good night, and God bless this country." });
     return out;
   }
 

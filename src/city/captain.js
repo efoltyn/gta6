@@ -1595,7 +1595,7 @@
       options: [
         { id: "yg-locked", slot: "e", bad: true,
           canShow: function () { return !!yardGate && !yardOwned(); },
-          label: function () { return "Rattle"; },
+          label: function () { return "Try lock"; },
           onSelect: function () { note("Chain and padlock. The hull sits there where you can read her name. The broker sells the key.", 3); } },
         { id: "yg-open", slot: "e",
           canShow: function () { return !!yardGate && yardOwned() && !yardGate.open; },

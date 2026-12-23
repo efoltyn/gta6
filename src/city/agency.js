@@ -1116,7 +1116,7 @@
         vossTok.x = mt.voss.pos.x; vossTok.z = mt.voss.pos.z;
         return d2(px, pz, vossTok.x, vossTok.z) < 2.6 ? vossTok : null;
       },
-      verb: "Hand him the book",
+      verb: "Give book",
       onUse: function () { handBook(); },
     });
     // a man on the President's detail can be paid (protection.suborn: the
@@ -1135,7 +1135,7 @@
         }
         return null;
       },
-      verb: "Offer him money",
+      verb: "Bribe him",
       onUse: function (tok) {
         const q = tok && tok.ped; if (!q) return;
         let r = null; try { r = CBZ.protection.suborn(q); } catch (e) { r = null; }

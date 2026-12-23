@@ -108,7 +108,7 @@ if (run) {
     const off = Math.hypot(run.ped.pos.x - room.hide.x, run.ped.pos.z - room.hide.z);
     ok(run.phase === "hide" && run.leg === 3 && off < 2.2 && !room.door.open, "hide: he is in room " + room.label + " with the door shut", run.phase + "/" + run.leg + ", " + off.toFixed(1) + " m from his corner;" + trace);
     const rows = motel.building.vendor ? C.cityCounterRows(motel.building.vendor).map((r) => r.label) : [];
-    ok(rows.includes("Anybody just come in?") && rows.some((r) => /room/i.test(r)), "hide: the clerk can be asked", rows.join(" | "));
+    ok(rows.includes("Ask who came") && rows.some((r) => /room/i.test(r)), "hide: the clerk can be asked", rows.join(" | "));
     // ---- recover
     if (run.phase === "hide") {
       go(room.walk.x, room.walk.z, 0.12); await sim(1.2); room.door.forced = true; C.cityUnitDoors.setOpen(room.door, true); await sim(1.5);

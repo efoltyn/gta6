@@ -1793,7 +1793,7 @@
     { id: "pay", label: () => "Pay him " + money(BOND.BRIBE), show: () => quoted("bribe") && canBribe(), run: bribe },
     { id: "word", label: () => "Say password", show: () => canBribe() && !quoted("bribe"), run: function () {
       quote("bribe", "KOWALCZYK"); tell("KOWALCZYK", ["Half-caf, extra vig. Huh.", "That order runs " + money(BOND.BRIBE) + ". And a sheet goes missing."]); } },
-    { id: "ask", label: () => "Ask about Decker", show: () => true, run: function () {
+    { id: "ask", label: () => "Ask Decker", show: () => true, run: function () {
       say("KOWALCZYK", S.bribed ? (S.released ? "Never heard of him. Take him home." : "Paperwork's moving. Slow. Like me.")
         : S.released ? "He's out. Take him and go."
         : S.releaseAt != null ? "He's being processed. Sit."

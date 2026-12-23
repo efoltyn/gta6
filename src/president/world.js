@@ -1644,7 +1644,7 @@
     if ((c.yld > 7 || c.crisis) && !has("yields") && due("yields", 60)) {
       const opts = [
         { label: "Cut welfare 2%", act: { type: "budget", k: "welfare", v: Math.max(0, c.budget.welfare - 2) } },
-        { label: "Raise taxes 3 pts", act: { type: "tax", v: Math.min(60, c.tax + 3) } },
+        { label: "Raise taxes 3%", act: { type: "tax", v: Math.min(60, c.tax + 3) } },
       ];
       if (c.crisis) opts.push({ label: "Default", act: { type: "default" } });
       addMatter(S, c, "yields", "treasury", { y: +c.yld.toFixed(1), crisis: c.crisis > 0, debt: +(debtRatio(c) * 100).toFixed(0) }, opts, 30);

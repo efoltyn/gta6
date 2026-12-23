@@ -314,7 +314,7 @@
     ctx.zone({
       id: "sabotage", name: "Generator", note: "Feeds the perimeter lights and the searchlights",
       pos: [V.gen.lx + 2.2, V.gen.lz + 3.2], at: [V.gen.lx + 2.2, V.gen.lz + 2.1], y: 1.4, r: 3.2,
-      verbs: [{ id: "cut", slot: "e", label: () => asIs("Throw the breakers"), canShow: () => simT >= RT.genUntil, onSelect: () => sabotageGenerator() }],
+      verbs: [{ id: "cut", slot: "e", label: () => asIs("Cut power"), canShow: () => simT >= RT.genUntil, onSelect: () => sabotageGenerator() }],
     });
     // the cell door's lock: worked from inside, while nobody is looking
     const bc = V.brigCell;

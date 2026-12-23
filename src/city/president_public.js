@@ -1410,7 +1410,7 @@
         {
           line: "The cameras are rolling and the barricades are shaking.",
           a: { label: "Summon loyalists", say: "Real patriots, come down to the Mansion gate right now and drown them out!", action: "rally", anger: 0.14, pressure: 8, news: "President calls loyalists to face off against Mansion protesters", react: "roar" },
-          b: { label: "Tear gas street", say: "You had your warning. Captain, tear-gas this avenue and clear the gate!", action: "gas", anger: 0.16, pressure: -12, scandal: 5, shock: -2.0, react: "boo" },
+          b: { label: "Use tear gas", say: "You had your warning. Captain, tear-gas this avenue and clear the gate!", action: "gas", anger: 0.16, pressure: -12, scandal: 5, shock: -2.0, react: "boo" },
         },
       ],
       addrStmts: [
@@ -1466,7 +1466,7 @@
         {
           line: "The street is packed wall to wall.",
           a: { label: "Call loyalists", say: "Every citizen who wants a secure border, get down to this gate right now!", action: "rally", anger: 0.14, pressure: 8, news: "President summons border hardliners to clash with Mansion protesters", react: "roar" },
-          b: { label: "Tear gas street", say: "Enough talking. Captain, tear-gas the street and push them back!", action: "gas", anger: 0.16, pressure: -12, scandal: 5, shock: -2.0, react: "boo" },
+          b: { label: "Use tear gas", say: "Enough talking. Captain, tear-gas the street and push them back!", action: "gas", anger: 0.16, pressure: -12, scandal: 5, shock: -2.0, react: "boo" },
         },
       ],
       addrStmts: [
@@ -1522,7 +1522,7 @@
         {
           line: "Protesters are shaking the iron gate.",
           a: { label: "Call supporters", say: "Every taxpayer tired of socialist mobs, come down to the Mansion gate!", action: "rally", anger: 0.14, pressure: 8, news: "President calls counter-protesters to Mansion gate", react: "roar" },
-          b: { label: "Tear gas street", say: "Clear the avenue! Captain, fire tear gas and take back this street!", action: "gas", anger: 0.16, pressure: -12, scandal: 5, shock: -2.2, react: "boo" },
+          b: { label: "Use tear gas", say: "Clear the avenue! Captain, fire tear gas and take back this street!", action: "gas", anger: 0.16, pressure: -12, scandal: 5, shock: -2.2, react: "boo" },
         },
       ],
       addrStmts: [
@@ -1578,7 +1578,7 @@
         {
           line: "The barricade is bending under the crowd.",
           a: { label: "Call supporters", say: "Every citizen who wants safe streets, come down here and face this mob!", action: "rally", anger: 0.14, pressure: 8, news: "President summons rival demonstrators to Executive Mansion gate", react: "roar" },
-          b: { label: "Tear gas street", say: "Back off the fence! Captain, launch tear gas and clear the road!", action: "gas", anger: 0.16, pressure: -12, scandal: 5, shock: -2.0, react: "boo" },
+          b: { label: "Use tear gas", say: "Back off the fence! Captain, launch tear gas and clear the road!", action: "gas", anger: 0.16, pressure: -12, scandal: 5, shock: -2.0, react: "boo" },
         },
       ],
       addrStmts: [
@@ -1634,7 +1634,7 @@
         {
           line: "Bottles are flying over the bike racks.",
           a: { label: "Call loyalists", say: "Law-and-order citizens, get down to the Mansion gate and back your country!", action: "rally", anger: 0.14, pressure: 8, news: "President calls security hawks to confront Mansion protesters", react: "roar" },
-          b: { label: "Tear gas street", say: "Clear this street! Captain, fire tear gas right now!", action: "gas", anger: 0.16, pressure: -12, scandal: 5, shock: -2.2, react: "boo" },
+          b: { label: "Use tear gas", say: "Clear this street! Captain, fire tear gas right now!", action: "gas", anger: 0.16, pressure: -12, scandal: 5, shock: -2.2, react: "boo" },
         },
       ],
       addrStmts: [
@@ -1690,7 +1690,7 @@
         {
           line: "The front line is slamming into the barricades.",
           a: { label: "Call patriots", say: "Every patriot who backs our troops, get down to this gate right now!", action: "rally", anger: 0.14, pressure: 8, news: "President summons war hawks to face Mansion anti-war protesters", react: "roar" },
-          b: { label: "Tear gas street", say: "Enough! Captain, tear-gas this mob and clear my gate!", action: "gas", anger: 0.16, pressure: -12, scandal: 5, shock: -2.2, react: "boo" },
+          b: { label: "Use tear gas", say: "Enough! Captain, tear-gas this mob and clear my gate!", action: "gas", anger: 0.16, pressure: -12, scandal: 5, shock: -2.2, react: "boo" },
         },
       ],
       addrStmts: [
@@ -2352,7 +2352,7 @@
     emergency: { ask: "End the emergency.", label: "End emergency", say: "The emergency is over. I am giving those powers back.", keep: "The emergency ends when the danger does.", run: function () { const w = CBZ.cityWorldEnsure ? CBZ.cityWorldEnsure() : null, q = w && w.politics; if (!q) return false; q.emergencyPowers = 0; return policyBack({ liberty: 0.2 }); } },
     surveillance: { ask: "Stop listening to us.", label: "End wiretaps", say: "Nobody listens to your calls after tonight.", keep: "That program keeps you alive.", run: function () { return policyBack({ surveillance: -0.35, liberty: 0.15 }); } },
     nationalise: { ask: "Give people back what is theirs.", label: "Give it back", say: "What was taken will be given back.", keep: "Those companies belong to everybody now.", run: function () { return policyBack({ welfare: -0.2, taxes: -0.1 }); } },
-    war: { ask: "Stop the war.", label: "End the war", say: "I am ending this war. Your sons are coming home.", keep: "We finish what they started.", run: function () { const r = pz(function () { return CBZ.warroom.peace(); }); return !!(r && r.ok); } },
+    war: { ask: "Stop the war.", label: "End war", say: "I am ending this war. Your sons are coming home.", keep: "We finish what they started.", run: function () { const r = pz(function () { return CBZ.warroom.peace(); }); return !!(r && r.ok); } },
     // (somebody you have invited: city/statevisit.js. Once he is in the house it is too late)
     visit: { ask: "Send him home.", label: "Send him home", say: "There is no dinner. He goes home tonight.", keep: "He is my guest, and he stays for dinner.", run: function () { const V = CBZ.stateVisit; return !!(V && V.sendHome && V.sendHome()); } },
     wall: { ask: "Stop building that wall.", label: "Stop the wall", say: "Not one more stone of it.", keep: "The wall gets built.", run: function () { return policyBack({ nation: -0.25 }); } },
