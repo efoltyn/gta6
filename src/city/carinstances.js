@@ -927,6 +927,9 @@
     if (c._occRigged || (c.occ && c.occ.rigs > 0)) return true;
     return d2 < 44 * 44 && !!c.npcDriver;
   }
+  // (what he waits for is a few frames away as a rule. When it is not, a program the driver is busy with or a pool
+  // that finds no room, he took himself apart to ask every third frame for good: a quarter of a millisecond a step)
+  function again(c) { const n = c._proxyTry = (c._proxyTry | 0) + 1; return n < 8 ? 3 : n < 20 ? 12 : 40; }
   function acquire(c, mover) {
     if (!c || c._proxy || c._sleep || !c.group || !c.pos || !ready()) return false;
     if (c._proxyRetry && frame < c._proxyRetry) return false;       // refused or invalidated recently
@@ -1027,7 +1030,7 @@
       });
     }
 
-    if (waiting) { _found.length = 0; _hid.length = 0; c._proxyRetry = frame + 3; return false; }
+    if (waiting) { _found.length = 0; _hid.length = 0; c._proxyRetry = frame + again(c); return false; }
     let missing = 0; const sheeted = sheetOn();
     if (sheeted && ST.end - ST.free.length + rawItems.length > 16000) { _found.length = 0; _hid.length = 0; c._proxyRetry = frame + 120; return false; }      // (a corner's number has 14 bits for a place)
     if (sheeted) for (let i = 0; i < rawItems.length; i++) { const r = AT.of.get(rawItems[i].geo); if (r && r.own) r.own.last = frame; if (r && r.pic) r.pic.last = frame; }      // (none of his makes room for another of his)
@@ -1057,7 +1060,8 @@
         }
       } else if (pools.get(key).warmUntil) missing++;
     }
-    if (missing) { _found.length = 0; _hid.length = 0; c._proxyRetry = frame + 3; return false; }
+    if (missing) { _found.length = 0; _hid.length = 0; c._proxyRetry = frame + again(c); return false; }
+    c._proxyTry = 0;
     const view = frustumReady();
     const rec = newRec();
     rec.car = c;

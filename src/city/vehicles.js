@@ -4079,7 +4079,7 @@
     this._revT = this._shooH = this._swatDeployed = this._tankCrushUntil = this._tankCrushed = this._tillBal = this._tillSpec =
     this.armoredCracked = this.armoredGuards = this.armoredGuardsOut = this.armoredHaul = this.armoredTruck = this.beaconT = this.cx = this.cz =
     this.fleeT = this.fullRoute = this.grp = this.police = this.roadDir = this.route = this.routeI = this.siren = this.stuckT = this.t =
-    this.target = this.tx = this.tz = undefined;
+    this.target = this.tx = this.tz = this._proxyTry = this.give = this._morgueScene = this._rearOpenT = this._rearPosed = this._emgRear = this._slipCD = undefined;
   }
   Car.prototype = Object.prototype;
   function carRecord(o) { const c = new Car(); for (const k in o) c[k] = o[k]; return c; }
@@ -11188,6 +11188,7 @@
   // wildlife only for cars within WILD_SWEEP of the camera, so an animal
   // further than that plus its reach can never be hit this frame.
   const WILD_SWEEP = 240;
+  const _wildNear = []; let _wildOf = null, _wildN = -1, _wildAge = 0;
   function wildGrid() {
     const st = CBZ._matrixOwnStamp || 0;
     if (st === _wildStamp && _wildBodyGrid) return _wildBodyGrid;
@@ -11195,17 +11196,26 @@
     if (!_wildBodyGrid) _wildBodyGrid = CBZ.makeGrid(BODY_CELL);
     _wildLive.length = 0;
     const wl = CBZ.cityWildlife, cam = CBZ.camera && CBZ.camera.position;
-    let ms = 1;
-    if (wl) for (let i = 0; i < wl.length; i++) {
-      const an = wl[i]; if (!an || !an.pos) continue;
-      const sc = (an.species && an.species.scale) || 1; if (sc > ms) ms = sc;
+    // (who may come that near is looked up one step in ten, with fifty metres to spare: a thousand animals of the whole
+    // country, most of them in the sea, were asked in every step where they were)
+    if (wl !== _wildOf || !wl || wl.length !== _wildN || ++_wildAge > 9) {
+      _wildOf = wl; _wildN = wl ? wl.length : 0; _wildAge = 0; _wildNear.length = 0; let ms = 1;
+      for (let i = 0; i < _wildN; i++) {
+        const an = wl[i]; if (!an || !an.pos) continue;
+        const sc = (an.species && an.species.scale) || 1; if (sc > ms) ms = sc;
+        if (cam) { const dx = an.pos.x - cam.x, dz = an.pos.z - cam.z, R = WILD_SWEEP + 1.55 + sc * 0.75 + BODY_MARGIN + 50; if (dx * dx + dz * dz > R * R) continue; }
+        an._vgi = i; _wildNear.push(an);
+      }
+      _wildReach = 1.55 + ms * 0.75;        // runOver's widest per-animal reach
+    }
+    for (let i = 0; i < _wildNear.length; i++) {
+      const an = _wildNear[i];
       if (cam) {
-        const dx = an.pos.x - cam.x, dz = an.pos.z - cam.z, R = WILD_SWEEP + 1.55 + sc * 0.75 + BODY_MARGIN;
+        const sc = (an.species && an.species.scale) || 1, dx = an.pos.x - cam.x, dz = an.pos.z - cam.z, R = WILD_SWEEP + 1.55 + sc * 0.75 + BODY_MARGIN;
         if (dx * dx + dz * dz > R * R) continue;
       }
-      an._vgi = i; _wildLive.push(an);
+      _wildLive.push(an);
     }
-    _wildReach = 1.55 + ms * 0.75;          // runOver's widest per-animal reach this frame
     _wildBodyGrid.rebuild(_wildLive, _bodyVec);
     return _wildBodyGrid;
   }
