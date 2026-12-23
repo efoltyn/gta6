@@ -47,7 +47,7 @@ const MAPS = {
   field:    { label: "HALLORAN FIELD", note: "the real airport. aprons, terminal", packs: ["airport"], raise: ["airport"], sea: true },
   gov:      { label: "THE SEAT OF STATE", note: "the real complex. wings, strongrooms", packs: ["govcomplex"], raise: ["govcomplex"] },
   harbor:   { label: "CAPE HARBOR", note: "the coastal strip. apron, helipads", packs: ["capeharbor"], raise: ["capeharbor"], sea: true },
-  marina:   { label: "THE MARINA", note: "basin, pontoons, moored boats", packs: ["marina"], raise: ["marina"], sea: true, main: true },
+  marina:   { label: "THE MARINA", note: "basin, pontoons, moored boats", packs: ["marina"], raise: ["marina"], sea: true, main: true, apronColor: 0x7c8468 },
   speedway: { label: "THE SPEEDWAY", note: "banked oval. a ground that is NOT flat", packs: ["speedway"], raise: ["speedway"], sea: true },
   dunes:    { label: "OPEN DUNES", note: "barchans and slip faces. crests hide men", packs: ["desert"], featured: true, erg: "sand" },
   /* THE SAME ERG, TWO MORE SKINS. The honest ground is a height function and

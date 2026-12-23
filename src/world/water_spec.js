@@ -2111,7 +2111,9 @@
       cut,
       "  float under = gl_FrontFacing ? 0.0 : 1.0;",
       "  vec3 V = normalize(cameraPosition - vSeaWorld);",
-      "  float dist = vSeaMisc.y;",
+      // (a page's own sheet may be two triangles, 26 km across: a distance reckoned at its corners put every
+      // pixel of it 13 km away, and the whole sea in front of the lens was the haze of the horizon)
+      kind === "external" ? "  float dist = length(vSeaWorld.xz - cameraPosition.xz);" : "  float dist = vSeaMisc.y;",
       "  vec2 sp = vSeaP.xy;",
       /* The pixel's footprint on the water, its LONG axis, from the eye
          distance and the view's elevation: smooth across the mesh's

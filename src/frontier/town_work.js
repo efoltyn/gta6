@@ -96,8 +96,9 @@
     }
     if(V.phase==="go"||V.phase==="away"){
       const to=V.phase==="go"?j:V.away,d=hyp(c.pos.x-to.x,c.pos.z-to.z);
-      if((V.ask-=dt)<=0){V.ask=1.2;if(hyp(c.pos.x-V.px,c.pos.z-V.pz)<1.2)V.still+=1.2;else{V.still=0;V.px=c.pos.x;V.pz=c.pos.z;}if(!c._routeDrive&&d>4&&V.still<4)F.streetDrive(c,V.town,V.phase==="go"?{x:j.x,z:j.z,via:d>24?j.via:null}:to,10,V.phase==="go"?1.6:6);}
-      if(V.phase==="go"){if(d<2.4||(d<12&&V.still>2)||V.t>110||V.still>9){park(c);V.t=0;if(d<14)V.phase="stop";else leave("it never got there");}return;}
+      const turning=!!(C.cityRouteTurning&&C.cityRouteTurning(c));          // (past it to turn round, or in the middle of turning: neither there nor stuck)
+      if((V.ask-=dt)<=0){V.ask=1.2;if(hyp(c.pos.x-V.px,c.pos.z-V.pz)<1.2&&!turning)V.still+=1.2;else{V.still=0;V.px=c.pos.x;V.pz=c.pos.z;}if(!c._routeDrive&&d>4&&V.still<4)F.streetDrive(c,V.town,V.phase==="go"?{x:j.x,z:j.z,via:d>24?j.via:null}:to,10,V.phase==="go"?1.6:6);}
+      if(V.phase==="go"){if(!turning&&(d<2.4||(d<12&&V.still>2))||V.t>110||V.still>9){park(c);V.t=0;if(d<14)V.phase="stop";else leave("it never got there");}return;}
       if(hyp(c.pos.x-p.x,c.pos.z-p.z)>85&&unseen(c.pos)||V.t>140){end(V.why&&/never|nobody/.test(V.why)?V.why:"off again");clear();}return;
     }
     if(V.phase==="stop"){
