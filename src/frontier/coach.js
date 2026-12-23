@@ -16,7 +16,7 @@
      F.coachAt(line, way, hours)                 {stand | way, s}: where one is, so long after it left; pure
      F.coachNext(key, now)                       which come to this stop, soonest first; pure
      F.coachSigns(A)                             the poles and the shelters (called with the first stop: first_hour.js)
-     F.coach                                     { live: the one that is a car now, first(s), step(dt), sleep(), heldUp(S) }
+     F.coach                                     { live: the one that is a car now, first(s), step(dt), sleep(), heldUp(S), brings(town, make, down) }
    Kept with the first hour: F.first.coach { free, held, bag, kind, rides }                                                     */
 (function(C){
   "use strict";
@@ -124,7 +124,7 @@
     if(q.stand){const j=(q.j+q.P.stops.length-1)%q.P.stops.length;L.j=j;lay(L,q.P.legs[j].len);L.j=q.j;}else lay(L,q.s);
     return L;
   }
-  function let_(L,gone){const c=L.car;W0.live=null;if(!c)return;c.onStopAsked=null;if(gone){if(C.carOccupancyClear)try{C.carOccupancyClear(c);}catch(e){}if(C.cityScrapCar)C.cityScrapCar(c);}else c._persist=false;}
+  function let_(L,gone){const c=L.car;for(const a of ASK)if(a.L===L){const p=a.ped;a.L=null;a.ped=null;if(p&&!p.dead){if(p._occSeat){p._occSeat.ped=null;p._occSeat.gone=true;}if(p._npcAttached&&C.npcLife&&C.npcLife.detach)try{C.npcLife.detach(p,{parent:C.city.arena.root,state:"idle"});}catch(e){}p.inCar=null;if(C.cityUnpostNpc)C.cityUnpostNpc(p);}}W0.live=null;if(!c)return;c.onStopAsked=null;if(gone){if(C.carOccupancyClear)try{C.carOccupancyClear(c);}catch(e){}if(C.cityScrapCar)C.cityScrapCar(c);}else c._persist=false;}
   // somewhere he does not see it come
   function look(close){
     const p=you().pos,t=now(),R=C.trafficRing?C.trafficRing():null,near=Math.max(phone?200:240,R?R.floor:0),far=near+260;let best=null,bd=far;
@@ -139,7 +139,7 @@
   const leaves=L=>{const r=L.run,P=L.P;return r.t0+(L.j===0&&!L.last?0:P.T[L.j===0?P.stops.length:L.j][1]);};
   // somebody has got where he wanted to go: he steps down and walks off
   function oneOut(L){
-    const c=L.car,p=you().pos;if(!c.occ||hyp(c.pos.x-p.x,c.pos.z-p.z)>70||!C.carOccupantsReal||!C.carOccupantStepOut)return;const st=c.occ.seats.filter(s=>s.slot!=="driver"&&!s.gone);if(!st.length||H(L.run.d*7+L.run.k,L.j,0x71)>.62)return;
+    const c=L.car,p=you().pos;if(!c.occ||hyp(c.pos.x-p.x,c.pos.z-p.z)>70||!C.carOccupantsReal||!C.carOccupantStepOut)return;const st=c.occ.seats.filter(s=>s.slot!=="driver"&&!s.gone&&!ASK.some(a=>a.ped&&a.ped===s.ped));if(!st.length||H(L.run.d*7+L.run.k,L.j,0x71)>.62)return;
     const who=C.carOccupantsReal(c,st[st.length-1].slot)[0];if(!who||who===c.npcDriver)return;C.carOccupantStepOut(c,who,{state:"walk",stumble:false});W0.off={who,t:4};
   }
   function arrive(L){
@@ -157,6 +157,7 @@
     if(c.occ&&!c._deferred&&!c._shed&&!c.npcDriver&&C.carSeats&&!C.carSeats.occupant(c,"driver")){X().lost=L.run.id;let_(L,false);return;}
     door(L,dt);if(L.phase==="held"){if(Q&&Q.yours)yours(L,dt);else heldStep(L,dt);return;}
     if(!me&&L.phase!=="hail"&&d>(phone?430:560)&&unseen(c.pos.x,c.pos.z)){let_(L,true);return;}
+    if(ASK.length)seatThem(L,d);
     const r=c._routeDrive;if(r)L.s=r.s||L.s;
     if(L.phase==="drive"){
       const len=L.P.legs[L.j].len;if(!r){lay(L,L.s);return;}
@@ -168,10 +169,32 @@
     }
     if(L.phase==="hail"){if(!me&&L.t>1.2&&d>5||L.t>(L.quick?2.5:16)){L.quick=false;goOn(L);}return;}
     // at a stop: until its time has come, and until whoever is getting in is in
-    if(L.phase==="stand"){const near=!me&&!P.driving&&hyp(doorAt(c).x-p.x,doorAt(c).z-p.z)<4.5;if(L.wait!=null){if((L.wait-=dt)<0){L.wait=null;depart(L);}return;}
+    if(L.phase==="stand"){if(ASK.length&&letDown(L,dt))return;const near=!me&&!P.driving&&hyp(doorAt(c).x-p.x,doorAt(c).z-p.z)<4.5;if(L.wait!=null){if((L.wait-=dt)<0){L.wait=null;depart(L);}return;}
       if(me?L.t>7:(L.t>13&&(now()>=leaves(L)||L.t>STAND+6)&&(!near||L.t>40)))depart(L);}
   }
 
+  /* SOMEBODY COMES BY COACH (asked for by the Marked man's hunters). F.coach.brings(town, make, down): on the next one that stops there
+     he sits, gets out, and is theirs. `make()` gives the person, or null if nobody is to come after all; it is called while the coach is
+     far off or out of sight, wherever the body is made it is in its seat in the same step. `down(ped)` when he stands on the pavement
+     and nobody holds him; `down(null)` if it came to nothing. -> false when none stops there in the next five hours of the day (ten minutes
+     of play). Two to a coach. A coach that is given up on the way gives him back and asks again on the next. */
+  const ASK=[],SOON=5;
+  const comes=t=>{let b=null;for(const s of F.coachStops())if(s.node===t){const q=F.coachNext(s.key,now()+.03)[0];if(q&&(!b||q.at<b))b=q.at;}const L=W0.live,n=L&&L.P.stops.length;if(L&&L.phase==="drive"&&L.P.stops[(L.j+1)%n].node===t)b=Math.min(b==null?1e9:b,now()+.4);return b;};
+  K.brings=(town,make,down)=>{const at=comes(town);if(at==null||at-now()>SOON||typeof make!=="function")return false;ASK.push({town,make,down:down||(()=>{}),till:at+SOON+1,ped:null,L:null});return true;};
+  const drop=(a,p)=>{const i=ASK.indexOf(a);if(i>=0)ASK.splice(i,1);try{a.down(p||null);}catch(e){console.error("[coach] down",e);}};
+  // into a chair, once it is a body and not only a place on the road
+  function seatThem(L,d){
+    const c=L.car,n=L.P.stops.length,to=L.P.stops[(L.j+1)%n].node;if(L.phase!=="drive"||c._deferred||c._shed||!c.occ||!C.carOccupancySeat||!(d>40||unseen(c.pos.x,c.pos.z)))return;let on=ASK.filter(a=>a.L===L).length;
+    for(const a of ASK.slice()){if(on>=2)return;if(a.ped||a.town!==to)continue;const s=seatFor(c);if(!s)return;let p=null;try{p=a.make();}catch(e){console.error("[coach] make",e);}if(!p){drop(a,null);continue;}
+      if(!C.carOccupancySeat(c,s.id,p,{armed:!!p.armed})){if(C.cityUnpostNpc)C.cityUnpostNpc(p);continue;}a.ped=p;a.L=L;a.out=0;on++;}
+  }
+  // he gets up when it has stopped, the next one after him
+  function letDown(L,dt){
+    let one=false;for(const a of ASK.slice()){if(a.L!==L)continue;const p=a.ped;if(!p||p.dead||p._gone){drop(a,null);continue;}if(L.P.stops[L.j].node!==a.town)continue;
+      if(!a.out){if(one||L.t<1.6)continue;one=true;a.out=.01;if(C.carOccupantStepOut)C.carOccupantStepOut(L.car,p,{state:"idle",stumble:false});p.controlled=true;}
+      else if((a.out+=dt)>1.3&&!p._cbzArc||a.out>7){p.controlled=false;drop(a,p);}one=true;}
+    return ASK.some(a=>a.L===L&&a.town===L.P.stops[L.j].node);
+  }
   // ---------------------------------------------------------------- getting in
   const seatFor=c=>{const S=C.carSeats,m=S&&S.of(c);if(!m)return null;let b=null,bs=-1;for(const s of m.seats){if(s.isDriver||S.occupant(c,s.id))continue;const by=s.id.replace(/W|A/,q=>q==="W"?"A":"W"),k=(s.window?4:0)+(S.occupant(c,by)?0:2)+(s.side<0?1:0)+(s.row>=2&&s.row<=5?1:0)-s.row*.05;if(k>bs){bs=k;b=s;}}return b;};
   const armed=()=>!!(C.cityHasGun&&C.cityHasGun());
@@ -259,7 +282,7 @@
   K.may=()=>{const L=W0.live,c=L&&L.car,P=you(),p=P&&P.pos;if(!L||Q||!armed()||P.driving||P.dead||L.phase==="held"||Math.abs(c.v||0)>.6)return null;const n=local(c,0,6.2),d=doorAt(c);return hyp(d.x-p.x,d.z-p.z)<4.5?d:hyp(n.x-p.x,n.z-p.z)<9?n:null;};
   K.rob=()=>{
     if(!K.may())return false;const L=W0.live,c=L.car,all=C.carOccupantsReal?C.carOccupantsReal(c):[],p=you().pos;L.phase="held";L.t=0;L.s=c._routeDrive?c._routeDrive.s:L.s;stopAt(L,L.s);
-    Q={yours:true,t:0,at:0,phase:"off",line:[],inside:all.filter(q=>q!==c.npcDriver).slice(0,5),ring:null,box:box(L),took:0};X().ban=day()+2;save();tell(L,"Easy. Easy! Nobody here is a hero.",3.5);
+    Q={yours:true,t:0,at:0,phase:"off",line:[],inside:all.filter(q=>q!==c.npcDriver).slice(0,5),ring:null,box:box(L),took:0};X().ban=day()+2;X().rob=day();save();tell(L,"Easy. Easy! Nobody here is a hero.",3.5);
     if(C.cityCrime)try{C.cityCrime(55,{x:p.x,z:p.z,type:"robbery"});}catch(e){}return true;
   };
   const L0=()=>day()*3+(W0.live?W0.live.run.k:0),has=m=>m===Q.ring?140:20+Math.floor(H(m._line,L0(),0x7b)*70);
@@ -329,11 +352,11 @@
 
   // a new life begins with it at the kerb: it has put him down, and goes
   K.first=s=>{const P=F.coachPlan(0,1),j=P.seq.indexOf("W"),q=P.stops[j],r={l:0,k:1,d:day(),way:1,t0:now()-P.T[j][0],id:"0."+day()+".1"};if(W0.live)let_(W0.live,true);W0.world=C.city&&C.city.arena;const L=make(r,{P,j,stand:true,x:q.x,z:q.z,h:q.h});if(L){L.wait=s;L.door=1;}return L;};
-  K.anew=()=>{Q=null;K.asleep=false;if(W0.live)let_(W0.live,true);D().coach=null;};
+  K.anew=()=>{ASK.length=0;Q=null;K.asleep=false;if(W0.live)let_(W0.live,true);D().coach=null;};
   K.step=dt=>{
-    const A=C.city&&C.city.arena;if(W0.world!==A){W0.world=A;W0.live=null;Q=null;W0.off=null;}const L=W0.live;if(L)step(L,dt);
+    const A=C.city&&C.city.arena;if(W0.world!==A){W0.world=A;W0.live=null;Q=null;W0.off=null;ASK.length=0;}const L=W0.live;if(L)step(L,dt);
     const o=W0.off;if(o&&(o.t-=dt)<0){W0.off=null;if(!o.who.dead&&C.leave&&C.leave.go)C.leave.go(o.who,{tag:"coach"});}
-    if((W0.acc+=dt)<.5)return;W0.acc=0;wire();if(!W0.live&&!K.asleep)look();if(F.coachLamp)F.coachLamp(Math.min(1,(C.nightAmount||0)*1.1));
+    if((W0.acc+=dt)<.5)return;W0.acc=0;wire();if(!W0.live&&!K.asleep)look();for(const a of ASK.slice())if(!a.ped&&now()>a.till)drop(a,null);if(F.coachLamp)F.coachLamp(Math.min(1,(C.nightAmount||0)*1.1));
   };
   C.onUpdate(41.875,dt=>{if(!C.city||!C.city.arena||!you()||!you().pos||g.mode!=="city"||g.state&&g.state!=="playing")return;K.step(Math.min(dt||0,.1));});
 })(window.CBZ);
