@@ -50,11 +50,11 @@
      with something to buy; else the van with its boxes.                                                          */
   function errand(VISIT){
   const V=blank(VISIT?16:7),MODELS=["Kotori Pip","Bison Vista","Bison Vista","Kotori Kaze","Bison Frontier","Bison Rampart"],PAINT=[0x7a2f2a,0x2f4a63,0xb9b8b0,0x2c2e31,0x55624a,0x9a8a68];
-  const take=m=>{const ch=m.char,b=ch&&ch.body;if(!b)return;V.box=box(++V.n);V.box.position.set(0,.02,.46);b.add(V.box);if(C.setCharPose)C.setCharPose(ch,"carryBox");};
+  const take=m=>{const ch=m.char,b=ch&&ch.body;if(!b)return;V.box=box(++V.n);if(!(C.inArms&&C.inArms(ch,V.box))){V.box.position.set(0,1.7,.56);b.add(V.box);}else V.box.position.y+=V.box.userData.h/2/.72;if(C.setCharPose)C.setCharPose(ch,"carryBox");};
   function put(m){
     const b=V.box;if(m&&m.char&&C.setCharPose&&m.char.pose==="carryBox")C.setCharPose(m.char,"stand");if(!b)return;V.box=null;if(b.parent)b.parent.remove(b);
     const D=V.job&&(V.job.drop||V.job.door),A=C.city&&C.city.arena;if(VISIT||!D||!A||V.phase!=="carry")return;const k=V.stack.length,x=D.x-D.nx*.55-D.nz*(.62+.52*(k%2)),z=D.z-D.nz*.55+D.nx*(.62+.52*(k%2)),y=F.height(x,z)+(k>1?V.stack[k-2].position.y-F.height(x,z)+V.stack[k-2].userData.h/2:0)+b.userData.h/2;
-    b.position.set(x,y,z);b.rotation.set(0,Math.atan2(D.nx,D.nz)+(H(k,V.n,7)-.5)*.3,0);b.name="a box at the door";A.root.add(b);V.stack.push(b);
+    b.scale.setScalar(1);b.position.set(x,y,z);b.rotation.set(0,Math.atan2(D.nx,D.nz)+(H(k,V.n,7)-.5)*.3,0);b.name="a box at the door";A.root.add(b);V.stack.push(b);
   }
   // ---------------------------------------------------------------- the errand
   const say=(p,t)=>{if(p&&!p.dead&&C.citySay)F.speak(p,t,3);},upset=m=>m.dead||m.ko>0||m.rage||m.state==="flee"||m.state==="fight"||m.state==="surrender"||m.restraint||m._gone;
@@ -124,7 +124,7 @@
     let there=true;all.forEach((q,k)=>{const t=to(k,V.leg);go(q,t.x,t.z);if(hyp(q.pos.x-t.x,q.pos.z-t.z)>1.05)there=false;});
     if(!there){V.at=0;if(V.t>50){V.phase="last";if(V.box)put(V.box.userData.who);}return;}
     if((V.at+=dt)<(V.leg===1?22+30*H(V.n,3,0xaa):.35))return;V.at=0;V.t=0;
-    if(V.leg===1&&V.buys&&!V.box){const w=V.two||m;take(w);if(V.box){V.box.scale.setScalar(.72);V.box.userData.who=w;}}
+    if(V.leg===1&&V.buys&&!V.box){const w=V.two||m;take(w);if(V.box){V.box.scale.multiplyScalar(.72);V.box.userData.who=w;}}
     if(V.leg===3){if(V.box)put(V.box.userData.who);V.phase="last";V.shop=null;}else V.leg++;
   }
   // what is left behind goes when nobody looks: the man on foot and the van that nobody took

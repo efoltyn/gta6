@@ -117,7 +117,8 @@
     if(quiet)return what;
     const q=GOODS[what],E=C.cityEcon,e=end(P,b);let say="Tile. Twelve metres of bathroom tile.";
     if(what==="paper")say="Copier paper, floor to roof.";else if(what==="nothing")say="Empty. Swept out clean.";
-    else if(q&&E&&E.add){const n=q[1]+Math.floor(H(b.x,b.z+P.day,P.id+91)*(q[2]-q[1]+1));E.add(q[0],n);say=n+" × "+q[0]+".";if(what==="powder")say+=" Somebody will miss that.";if(C.sfx)C.sfx("coin");}
+    else if(q&&E&&E.add){const n=q[1]+Math.floor(H(b.x,b.z+P.day,P.id+91)*(q[2]-q[1]+1));{                                       // (in boxes of three, out of the doors: it is carried from here, or driven)
+      let k=0;const L=C.loads;if(L)for(let m=n;m>0;m-=3,k++){const w=L.put(e.x+(k%2?.34:-.34)*1,.02+(k/2|0)*L.H,e.z+.5*(k%2?1:-1)*0,{w:q[0],q:Math.min(3,m),how:"carton"},{rot:.1*k});if(!w)break;}if(!k)E.add(q[0],n);say=n+" × "+q[0]+(k?", in "+(k>1?k+" boxes.":"one box."):".");}if(what==="powder")say+=" Somebody will miss that.";if(C.sfx)C.sfx("coin");}
     if(C.city?.note)C.city.note(say,3);if(C.cityCrime){try{C.cityCrime(q?70:35,{x:e.x,z:e.z,type:"burglary"});}catch(err){}}if(C.cityHudDirty)C.cityHudDirty();if(P.tip===b)P.tip=null;return what;
   };
   F.portTip=P=>{let best=null,bv=0;const V={powder:5,watches:4,laptops:3,phones:2,shoes:1};for(const b of P.B){if(b.level||b.open)continue;const v=V[F.portCargo(P.id,b,P.day)]||0;if(v>bv){bv=v;best=b;}}return best;};
