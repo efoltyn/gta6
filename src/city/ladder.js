@@ -316,6 +316,20 @@
     });
   }
 
+  /* ---- ON A PHONE THE ANSWER STANDS BY THE THUMB, and nothing else does (city/interactions.js dockWords). Three men stood
+     before him, asked for a hundred and fifty dollars, and the glass said Grab, Punch, Shove, Tackle: he could fight them or
+     run, and never pay. First in the row, before whoever else would like a word. `opts.words()`: the caller's own answers. */
+  function answers() {
+    const P = CBZ.player; if (!g || g.state !== "playing" || !P || P.dead || !P.pos) return null;
+    let e = null, bd = 7;
+    for (let i = 0; i < LIVE.length; i++) { const q = LIVE[i]; if (q.kind !== "rob" || q.opts.noPay || !q.ped || q.ped.dead || q.ped.rage) continue; const d = hyp(P.pos.x - q.ped.pos.x, P.pos.z - q.ped.pos.z); if (d < bd) { bd = d; e = q; } }
+    if (!e) return null;
+    const set = [], n = Math.min(g.cash | 0, e.take), ped = e.ped;
+    if (!e.paid) { if (n > 0) set.push({ id: "ladder-pay", label: "Pay $" + n, fn: function () { pay(ped); } }); const more = e.opts.words ? e.opts.words(e) : null; if (more) for (let i = 0; i < more.length; i++) set.push(more[i]); }
+    return { name: ped.nameKnown && ped.name ? String(ped.name) : "", set: set };
+  }
+  (CBZ.dockWords = CBZ.dockWords || []).unshift(answers);
+
   /* ---- HE COMES BACK FOR IT (owner: "someone you robbed comes back and
      demands it"). A man you robbed remembers what you took (peds.js
      cityRobPed calls robbed()). If he has the nerve, or friends to bring, he
@@ -417,7 +431,7 @@
     begin: begin, cancel: cancel, pay: pay, hold: holdThink, robbed: robbed,
     owed: function () { return OWED.map(function (o) { return { name: o.ped && o.ped.name, cash: o.cash, in: Math.max(0, Math.round(o.due - T)) }; }); },
     of: function (ped) { return (ped && ped._ladder) || null; },
-    live: LIVE,
+    live: LIVE, answers: answers,
   };
 
   if (CBZ.onUpdate) CBZ.onUpdate((CBZ.PRIO && CBZ.PRIO.after) ? CBZ.PRIO.after(CBZ.PRIO.PED_BRAIN, 3) : 34.3, function (dt) {

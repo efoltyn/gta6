@@ -5393,7 +5393,7 @@
     if (r < 0.30 && ped.aggr >= (A0().bold || 0.5) && ped.snitch > 0.35) return (ped._role = "watcher"); // cop-watcher
     return (ped._role = "commuter");
   }
-  CBZ.cityPedRole = pedRole;     // social.js / hud can read a ped's life
+  CBZ.cityLifeRole = pedRole;    // what life somebody leads: city/aigoals.js weighs his day by it
 
   // nearest lot of a kind (park/plaza/landmark proxy) — cheap bounded scan. Parks
   // double as plazas (buskers draw crowds, tourists photograph, people sit). A
@@ -6190,8 +6190,12 @@
      at a red light. Now he names the thing and the price, and it is a button on him (the
      bar by the thumb, `offer`): it is taken or it is left, and he walks on. What he pays
      with is his own. */
+  // once by day and once by night, from anybody at all: three people within ten minutes had a telephone to sell him
+  let _tradeAt = -1;
+  function tradeSlot() { return (CBZ.dayCount ? CBZ.dayCount() | 0 : 0) * 2 + ((CBZ.nightAmount || 0) > 0.5 ? 1 : 0); }
   function pedTrade(ped) {
     const econ = CBZ.cityEcon;
+    if (_tradeAt === tradeSlot()) { ped.reactCD = Math.max(ped.reactCD || 0, 30); return; }
     if (!econ) { sayTopic(ped, "tapped", 1.4); ped.reactCD = Math.max(ped.reactCD, 6); return; }
     ped.reactCD = 16 + rng() * 10;
     ped._swap = null;
@@ -6220,6 +6224,7 @@
       if (n >= 5 && n >= offer * 0.5) S = { item: want, n: n, his: false };
     }
     if (!S) return;
+    _tradeAt = tradeSlot();
     ped._swap = S; ped.offersSwap = 10; ped.pause = Math.max(ped.pause || 0, 9);
     citySayBark(ped, S.his ? S.item + ". $" + S.n + ", and it is yours." : "That " + S.item + " of yours. I give you $" + S.n + ".", 4);
     if (ped._swapWired) return;
@@ -6509,7 +6514,7 @@
     // STEAL (nobody needs to be "distracted" for an honest trade).
     const traderish = ped.archetype === "merchant" || ped.archetype === "hustler" ||
       (ped.snitch < 0.55 && ped.aggr < (B.crook || 0.7));
-    if (traderish && !ped.vendor && !hot && dpl < 10 && (ped.loot || (ped.valuables && ped.valuables.length) || cash > 60)) {
+    if (traderish && _tradeAt !== tradeSlot() && !ped.vendor && !hot && dpl < 10 && (ped.loot || (ped.valuables && ped.valuables.length) || cash > 60)) {
       let s = 0.13 + (ped.archetype === "merchant" || ped.archetype === "hustler" ? 0.18 : 0) + loyalty2 / 200;
       cand.push(["trade", Math.max(0, s) * (0.85 + rng() * 0.3)]);
     }

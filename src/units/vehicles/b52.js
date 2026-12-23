@@ -852,7 +852,8 @@
     // flames: a cone of fire out of each pod's nozzle (hidden)
     NOZ.forEach(function (n) {
       const fl = new THREE.Mesh(xf(new THREE.ConeGeometry(0.9, 5.5, 10, 1, true), 0, 2.75, 0, 0, 0, 0), mats().flame);
-      fl.rotation.x = -PI / 2;     // the base on the nozzle, the tongue trailing aft fl.visible = false; fl.name = "b52-flame";
+      fl.rotation.x = -PI / 2;     // the base on the nozzle, the tongue trailing aft
+      fl.visible = false; fl.name = "b52-flame";
       n.flame.add(fl);
     });
     root.updateMatrixWorld(true);

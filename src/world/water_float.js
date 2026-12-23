@@ -331,6 +331,7 @@
       drift: opts.drift == null ? 1 : clamp(+opts.drift || 0, 0, 1),
       tilt: opts.tilt !== false,
       baseTilt: +opts.baseTilt || 0,
+      lie: opts.lie ? opts.lie.clone() : null,               // his attitude as he was taken over, less the heading (below)
       sinkPitch: Number.isFinite(+opts.sinkPitch) ? +opts.sinkPitch : 0,
       heading: opts.heading,
       plane: numOrFn(opts.plane, 0),
@@ -387,7 +388,11 @@
     if (!g) return;
     if (g.position !== p) g.position.set(e.x, e.y, e.z);
     if (!e.tilt) return;
-    if (e.baseTilt) {
+    if (e.lie) {
+      if (!e.lieOn) { e.lieOn = true; _e.set(0, heading, 0, "YXZ"); e.lie.premultiply(_q.setFromEuler(_e).invert()); }
+      _e.set(pitch, heading, roll, "YXZ");
+      g.quaternion.setFromEuler(_e).multiply(e.lie);
+    } else if (e.baseTilt) {
       // A fixed body-X rotation (face-down for a corpse) composed with the
       // wave attitude. YXZ so the yaw still reads as a compass heading after
       // the body has been laid flat.
@@ -592,10 +597,17 @@
   // entities/crowd.js) are deliberately NOT adopted — they have no per-body
   // Object3D to re-seat. They stay a known seam.
   //
-  // Face-down is the real resting attitude of a drowned body (the chest
-  // cavity is the last buoyant volume, so a corpse rolls prone). We SET that
-  // pose rather than simulating a roll: baseTilt = +PI/2 about the rig's own
-  // X, which maps the rig's forward (+Z at yaw 0) to straight down.
+  // HE FLOATS AS HE LIES (`lie`): his own attitude when the sea takes him over is
+  // kept, and only the waves are added to it. It was a fixed quarter turn on to
+  // his face for everybody, over whatever pose he was in: a man shot in the sea,
+  // whose keyed fall had already laid him on his back, was stood bolt upright in
+  // the water by it, head and shoulders out, or on his head; and one afloat in
+  // the solver was turned half round in a frame. A body the solver has
+  // (city/ragdoll.js, its own water) is the solver's for as long as it has him.
+  // Only one that nobody has laid down at all is turned on his face here.
+  const _q = THREE_Q();
+  function THREE_Q() { return window.THREE ? new window.THREE.Quaternion() : null; }
+  function deckUnder(p) { return !!CBZ.builtTopAt && CBZ.builtTopAt(p.x, p.z, p.y + 0.4) > surfaceAt(p.x, p.z) - 0.1; }      // dead on a pier or a boat he is not in the sea
   function adoptCorpses() {
     if (CFG.WATER_FLOAT_CORPSES === false) return;
     const peds = CBZ.cityPeds;
@@ -604,12 +616,15 @@
       const p = peds[i];
       if (!p || p._waterFloat || !p.dead || p.culled || p.collected) continue;
       if (!p.group || !p.pos || !(p.deadT > 1.2)) continue;
-      if (!overWater(p.pos.x, p.pos.z, 0)) continue;
+      if (p._ragSlot != null) { if (p.deadT > 14 && CBZ.ragdollStill && CBZ.ragdollStill(p) && overWater(p.pos.x, p.pos.z, 0)) CBZ.ragdollDrop(p); else continue; }      // (still at last: from here on he drifts, and goes under)
+      if (!overWater(p.pos.x, p.pos.z, 0) || deckUnder(p.pos)) continue;
+      const q = p.group.quaternion, laid = !!(p._bf && p._bf.on) || 1 - 2 * (q.x * q.x + q.z * q.z) < 0.62;
       CBZ.waterFloat(p, {
         kind: "corpse", keepDead: true,
         len: 1.75, beam: 0.55,
         ride: CORPSE_RIDE, waterlog: CORPSE_LOG, drift: 1,
-        baseTilt: Math.PI / 2,
+        baseTilt: laid ? 0 : Math.PI / 2,
+        lie: laid ? q : null,
         heading: p.group.rotation.y,
       });
     }
@@ -654,7 +669,7 @@
     const t = CBZ.waterClock ? CBZ.waterClock() : 0;
     for (let i = 0; i < lifted.length; i++) {
       const p = lifted[i];
-      if (!p || p.dead || p.culled || !p.pos) continue;
+      if (!p || p.dead || p.culled || !p.pos || p._ragSlot != null) continue;      // (blown out over the water he is still in the air: he was put down to his neck in it in that frame)
       // RE-TEST THE WATER EVERY FRAME. The membership scan above is throttled
       // to 0.45s and a ped covers ~2m in that window, so a scan-cached list
       // alone kept lifting a ped that had already stepped out onto the sand —
@@ -673,7 +688,7 @@
     if (!lifted.length) return;
     for (let i = 0; i < lifted.length; i++) {
       const p = lifted[i];
-      if (p && p.pos && !p.dead) p.pos.y = 0;
+      if (p && p.pos && !p.dead && p._ragSlot == null) p.pos.y = 0;
     }
     // Flag flipped off mid-run (or we left city mode): put everyone back on
     // the floor once and stop tracking them.

@@ -715,6 +715,7 @@
     R.t = how === "kept" && fl.phase === "down" ? R.fallT : 0; R.still = 0;      // (he was lying there already: only now he is dead)
     R.tx0 = g.rotation.x || 0; R.tz0 = g.rotation.z || 0;   // any tumble it arrives with eases out
     R.seed = seed;
+    R.sea = null;
     R.edge = o.landed || how === "kept" || sat(rd.style) ? 0 : 1;          // (is there a floor where he is going to lie? asked once, in tick)
     R.bedTop = null;
     R.towelTop = null;
@@ -1212,6 +1213,12 @@
   // keyed way; null: ask again. Where the steps RISE behind him he is taken at once:
   // half way down the keys had him sitting inside them, and out he came like a cork)
   const TAKE_UP = 0.08, TAKE = 0.52, TAKE_BACK = 0.36;       // (on his back he is laid out by the half of it)
+  /* DEAD IN THE WATER he does not go down on his knees: there is nothing under him (floorAt says 0 all over the sea,
+     half a metre above it, and that is where he lay). The solver floats him from the stroke he was in. */
+  function atSea(p) {
+    if (!CBZ.waterSubmergence || !CBZ.citySeaBedDepth || !(CBZ.waterSubmergence(p.x, p.y - 0.6, p.z) > 0) || !(CBZ.citySeaBedDepth(p.x, p.z) > 0.9)) return false;
+    return !(CBZ.builtTopAt && CBZ.builtTopAt(p.x, p.z, p.y + 0.3) > p.y - 0.6);
+  }
   function overEdge(a, ch, g, R, k) {
     if (!CBZ.ragdollTake) return false;
     const e = lieEnds(R), p = g.position, gy = p.y, hx = R.hx, hz = R.hz;
@@ -1272,6 +1279,11 @@
     R.t += dt;
     const pos = g.position;
     const fall = ch.fall;
+    if (R.sea == null) {
+      R.sea = !!R.dead && atSea(pos);
+      const vel = R.sea && { vx: R.vx, vy: 0, vz: R.vz };
+      if (vel && (a === CBZ.player || a.isPlayer ? CBZ.playerThrow && CBZ.playerThrow(vel) : CBZ.ragdollTake && CBZ.ragdollTake(a, vel))) return true;
+    }
     if (R.edge === 1 && R.t > R.fallT * TAKE_UP) { const q = overEdge(a, ch, g, R, R.t / R.fallT); if (q != null) R.edge = 2; if (q) return true; }
     // ---- the pose: the rig's keyed collapse (animChar is skipped for a body
     //      this owns, so we run the pose layer ourselves) ----
@@ -1328,6 +1340,7 @@
     } else if (R.towelTop && Math.hypot(pos.x - R.towelTop.x, pos.z - R.towelTop.z) <= R.towelTop.r) {
       gy = Math.max(gy, R.towelTop.top);
     }
+    if (R.sea) { if (R.sea === true) R.sea = pos.y - 1e-3; gy = R.sea + ((CBZ.citySeaHeightAt ? CBZ.citySeaHeightAt(pos.x, pos.z) : -0.48) - 0.12 - R.sea) * ek; }      // (too far off for the solver: he comes up as he goes over)
     pos.y = gy + (R.corpseLift || 0);
     if (a.pos && a.pos !== pos) { a.pos.x = pos.x; a.pos.y = pos.y; a.pos.z = pos.z; }
     const ends = lieEnds(R);

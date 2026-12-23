@@ -587,6 +587,15 @@
     m.matrixWorld.copy(_bm);
     return m;
   };
+  // one instance out of the picture and back into it (a lid that is up): nothing else about it changes
+  DK.showInstance = function (B, i, on) {
+    const it = B && B.mesh && B.items[i]; if (!it || it.gone) return false;
+    const im = B.meshes ? (B._map[i] >= 0 ? B.meshes[B._map[i]] : null) : B.mesh, li = B.meshes ? B._local[i] : i; if (!im) return false;
+    if (!on && !it._m) { it._m = new THREE.Matrix4(); im.getMatrixAt(li, it._m); im.setMatrixAt(li, _bm.makeScale(0, 0, 0)); }
+    else if (on && it._m) { im.setMatrixAt(li, it._m); it._m = null; }
+    im.instanceMatrix.needsUpdate = true;
+    return true;
+  };
   // zero-scale one instance and drop the collider DK.solid gave it (matched by
   // its centre: DK.solid is called with the same x,z as the batch add)
   DK.hideInstance = function (B, i) {

@@ -551,6 +551,9 @@
       p.kx = p.kz = 0; p.vx = p.vy = p.vz = 0; p.air = false; p.down = 0;
       return false;
     }
+    // THE WATER HAS HIM (world/water_float.js): floating, or on the bottom. (Sunk, he was laid on the floor of the city
+    // again, which over the sea is in the air: he came up from the bottom in one frame and hung there.)
+    if (a.dead && a._waterFloat && !p.heldBy) { p.air = false; p.kx = p.kz = 0; return true; }
     if (p.heldBy) {                                     // position (and, for a verb, pose) set by the holder
       if (a._bf && a._bf.on) a._bf.held = true;
       poseActor(a, p, dt);
@@ -817,7 +820,7 @@
     const p = a._phys;
     if (p && (p.air || p.heldBy || p.down > 0)) return;
     const gp = a.group.position;
-    if (CBZ.waterSubmergence && CBZ.waterSubmergence(gp.x, gp.y + 0.9, gp.z) > 0) return;   // the sea has him (water_float)
+    if (CBZ.waterSubmergence && CBZ.waterSubmergence(gp.x, gp.y + 0.9, gp.z) > 0) { if (CBZ.ragdollTake) CBZ.ragdollTake(a, { vx: 0, vy: 0, vz: 0 }); return; }   // the sea has him: limp as he is (else water_float)
     const yw = a.group.rotation.y || 0;
     hit(a, { dir: { x: -Math.sin(yw), z: -Math.cos(yw) }, force: 1, knockdown: 9999 });
   }
@@ -950,7 +953,7 @@
     } else if (isHostageHold && CBZ.cityReleaseHostage) {
       CBZ.cityReleaseHostage(false);
     } else {
-      v.release(S, "set");
+      v.release(S, S.t && S.t.dead ? "drop" : "set");              // (nobody sets the dead on their feet: he slides off the shoulder)
       if (CBZ.interactions && CBZ.interactions.refresh) CBZ.interactions.refresh();
     }
   }
