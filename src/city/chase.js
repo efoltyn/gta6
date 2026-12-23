@@ -58,7 +58,7 @@
   // seconds and metres, in one place
   const T = {
     WALK_MAX: 45, HOLD: [2.6, 4.2], SPRINT: 14, SPRINT_K: 1, WIND_K: 0.72,     // he can sprint this long, then this much slower
-    SEES: 32, LOSE_R: 130, LOSE_T: 16, LATE_T: 60, CORNER_R: 3.4, HIDE_T: [95, 150], CAR_R: 55, OFF_ROAD: 9, HOLE_R: 420, MAX_T: 260,
+    SEES: 32, LOSE_R: 130, LOSE_T: 16, LATE_T: 60, CAR_T: 50, CORNER_R: 3.4, HIDE_T: [95, 150], CAR_R: 55, OFF_ROAD: 9, HOLE_R: 420, MAX_T: 260,
   };
   let _st = null, _s = 0x51f3;
   function rng() { if (!_st && CBZ.seedStream) { try { _st = CBZ.seedStream("thief"); } catch (e) {} } if (_st) return _st(); _s = (_s * 1103515245 + 12345) & 0x7fffffff; return _s / 0x7fffffff; }
@@ -460,7 +460,11 @@
       // (you were across town when the owner rang: that is not having lost him. He has a minute's start then, and
       // while one of yours is behind him he has not got away from anybody)
       if (d < 90) run.near = true;
-      if (d > T.LOSE_R && run.lostT > (run.mine && !run.near ? T.LATE_T : T.LOSE_T) && !tailed(run) && run.phase !== "hide" && run.phase !== "corner") return end(run, run.plan && run.plan.kind === "home" ? "home" : "gone");
+      // (and to a car you have to go for your own first: with sixteen seconds he was gone before you had the door open.
+      // While he drives, people on the way ring in where they saw him go by)
+      const late = run.mine ? (!run.near ? T.LATE_T : run.phase === "car" || run.dumped ? T.CAR_T : T.LOSE_T + 6) : T.LOSE_T;
+      if (run.phase === "car" && run.mine && d < 340 && (run.ringT = (run.ringT || 0) - dt) <= 0) { run.ringT = 5; run.last.x = p.pos.x; run.last.z = p.pos.z; mark(run, false); }
+      if (d > T.LOSE_R && run.lostT > late && !tailed(run) && run.phase !== "hide" && run.phase !== "corner") return end(run, run.plan && run.plan.kind === "home" ? "home" : "gone");
     }
 
     if (run.phase === "case") {
