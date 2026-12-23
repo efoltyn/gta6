@@ -662,7 +662,8 @@
       _v.set(0, foot ? foot.position.y : lo.position.y, 0).applyQuaternion(_ql.multiply(lo.quaternion)); q.ax = q.kx + _v.x; q.ay = q.ky + _v.y; q.az = q.kz + _v.z;
     }
     // (both legs straight down: it hangs as it was cut)
-    const over = ch._skirtMesh && ch._skirtMesh.visible ? 0.036 : 0, still = !over && Math.abs(_hip[0].flex) < 0.05 && Math.abs(_hip[1].flex) < 0.05;      // (over a skirt that the legs push out: outside that) if (still && !own) return;
+    const over = ch._skirtMesh && ch._skirtMesh.visible ? 0.036 : 0, still = !over && Math.abs(_hip[0].flex) < 0.05 && Math.abs(_hip[1].flex) < 0.05;      // (over a skirt that the legs push out: outside that)
+    if (still && !own) return;
     let W = own;
     if (!W || W.base !== base) { const g = base.clone(); g.morphAttributes = {}; g._shared = false; g.boundingSphere = base.boundingSphere.clone(); g.boundingSphere.radius += 0.45; if (W) W.g.dispose(); W = o.userData.own = { g, base, out: new Float32Array(low.length) }; }
     if (o.geometry !== W.g) { o.geometry = W.g; o.userData.pedInstSkip = true; }
