@@ -1003,15 +1003,17 @@
     this._farHat = this._farN = this._powerOf = this._vsX = this._vsZ = this._npcLifeSpawned = this._npcProfile = this._npcLife = this._crowd =
     this._street = this._streetK = this._wasParked = this._squad = this.activityState = this._errandFood = this._qUntil = this._streetRow =
     this._pendingSpawnReveal = this._pendingVisReveal = this._rentDay = this._winUntil = this._meetT = this._watchUntil = this._smokeUntil =
-    this._hangUntil = this.witnessType = this._rkNamed = this._slung = this._vipStash = this._shared = this.moveOrder = this._faceT = this._iOnly =
-    this._post = this._boardRun = this._campaignTarget = this._navOk = this._seatHold = this._sid = this._gunLowered = this._hitMark = this._parked =
-    this._holstered = this._gunHidden = this._digs = this._stateStaff = this._unit = this._occSeat = this._occupyPost = this._goalKind = this._beg =
-    this._boardOwn = this._deskAnchor = this._occCar = this._doorArc = this._goalCD = this._cbzBag = this._faceAt = this._atkAnim = this._poseOwn =
-    this._sched = this._pubProp = this._presStaff = this._pitch = this._keepFree = this._jobLot = this._household = this._occupyY = this._cbzDriving =
-    this._protRole = this._payIsJob = this._cbzWait = this._vaultStaff = this._anchorSpot = this._homeAt = this._watch = this._mugFleeT =
-    this._holdAt = this._sicOn = this._cbzJob = this._keepThrough = this._airCrewPrevJob = this._propLie = this._protUnit = this._beltGun =
-    this._clockedIn = this._reactHold = this._schedAct = this._workAnchor = this._formerCopFlavor = this._venueStaff = this._campaignAnchor =
-    this._outN = undefined;
+    this._hangUntil = this.witnessType = this._rkNamed = this._slung = this._vipStash = this.moveOrder = this._faceT = this._iOnly = this._post =
+    this._boardRun = this._navOk = this._seatHold = this._sid = this._gunLowered = this._parked = this._digs = this._unit = this._occSeat =
+    this._occupyPost = this._goalKind = this._beg = this._deskAnchor = this._occCar = this._goalCD = this._cbzBag = this._faceAt = this._sched =
+    this._keepFree = this._jobLot = this._household = this._occupyY = this._protRole = this._payIsJob = this._cbzWait = this._vaultStaff =
+    this._anchorSpot = this._homeAt = this._watch = this._sicOn = this._cbzJob = this._keepThrough = this._propLie = this._protUnit =
+    this._clockedIn = this._reactHold = this._schedAct = this._workAnchor = this._venueStaff = this._outN = this._aimElevCur = this._rampArmed =
+    this._rampHeatT = this._rampT = this._rampPanicT = this._snitch0 = this._protGate = this._needs = this._rentLowSince = this._cbThreatSrc =
+    this._payAt = this._floorReal = this._occChk = this._feud = this._woundN = this._cbResp = this._cbUntil = this._cbAfter = this._lean =
+    this._dayCast = this._streetPose = this._dealTo = this._scoreFrom = this._joyT = this._officeJob = this._gigCar = this._gigDrop = this._gigAt =
+    this._gigPhase = this._gigPickup = this._eatAt = this._eatFace = this._qSlot = this._qFace = this._winAt = this._winFace = this._meetWith =
+    this._smokeAt = this._smokeFace = this._paceA = this._paceB = this._paceN = this._momCD = this._hangAt = undefined;
   }
   Ped.prototype = Object.prototype;                       // (a plain record to whoever asks)
   function pedRecord(o) { const p = new Ped(); for (const k in o) p[k] = o[k]; return p; }

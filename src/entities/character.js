@@ -5982,43 +5982,43 @@
      sooner or later stand here from the start, empty; that reads the same as not there.
      A new field needs no place here to work; one that many bodies get belongs here. */
   function Rig() {
-    this._aa = this._ab = this._abSpd = this._adsNeck = this._aimHold = this._animAt = this._armCarry = this._armGear = this._armGearZ = this._armP =
-    this._armT = this._armV = this._armW = this._armorArmBase = this._autoLod = this._badTeeth = this._bandana = this._bareNeck = this._bladeNeck =
-    this._bodyVol = this._bp = this._bpLp = this._bpN = this._bpNf = this._bpNn = this._cb = this._cig = this._cigA = this._clothFitDone =
-    this._clothesIso = this._clothesKey = this._clothesMat = this._combatKit = this._compMeshes = this._compRecipe = this._detailKit =
-    this._detailShades = this._drag = this._dutyKit = this._earAt = this._earK = this._fa = this._faceActor = this._faceIx = this._faceOrphan =
-    this._faceOv = this._facePoseP = this._faceReg = this._ffY = this._fitOn = this._fw = this._gDip = this._gFeetNow = this._gFootW = this._gG =
-    this._gHeel0 = this._gHeel1 = this._gOn = this._gSt = this._gTurn0 = this._gTurn1 = this._gloved = this._groom0 = this._groomed = this._gunPoseK =
-    this._gunRestY = this._gv = this._gvN = this._handAt = this._hat = this._hg = this._hgK = this._hgS = this._hipCompX = this._hipCompY =
-    this._hipCompZ = this._hoodMesh = this._hpName = this._hpOn = this._hpT = this._huHands = this._huNeck = this._huT = this._hurt = this._hw =
-    this._ikPose = this._ikUsed = this._inkFam = this._inkFor = this._inkFrom = this._inkProfile = this._inkSeed = this._inkSeed2 = this._jacketMesh =
-    this._jew = this._jewKey = this._jewLocked = this._kneelSol = this._legRootsMoved = this._legacySeat = this._lieAim = this._limp = this._lnK =
-    this._lnN = this._lnPose = this._lnV = this._lodExt = this._lookNeck = this._mD = this._mFt = this._mFtS = this._mFtV = this._mHand =
-    this._mHold = this._mK = this._mKLandE = this._mLandD = this._mMr = this._mMv = this._mMx = this._mMy = this._mMz = this._mNeckK = this._mOwn =
-    this._mPas = this._mPl = this._mPnx = this._mPny = this._mSwingN = this._mYawP = this._mdt = this._mountGo = this._mountHalfW = this._mountK =
-    this._mountOn = this._mountR = this._mountTop = this._mounts = this._pelv = this._pelvR = this._pelvRd = this._pelvT = this._pelvYaw =
-    this._people = this._peopleBrowY = this._peopleHeadBox = this._phoneHold = this._planted = this._prevYaw = this._proneB = this._proneFast =
-    this._pubHype = this._pubPh = this._pubProp = this._pubT = this._px = this._pxAt = this._rNx = this._rNy = this._rNz = this._reached =
-    this._readyAt = this._sAct = this._sArmHurt = this._sBlind = this._sCovK = this._sCrawlK = this._sDL = this._sLegsGone = this._sNeckY =
-    this._sPeek = this._sTorsoHurt = this._saluting = this._seatShinScaled = this._seatSol = this._seatSunk = this._shotR = this._skirtMesh =
-    this._sleeveHeads = this._stA = this._stGo = this._stHf = this._stHk = this._stT = this._stanceNk = this._stick = this._stickHead =
-    this._stickHint = this._stickJ = this._swimHat = this._swims = this._sy = this._tierAt = this._tierN = this._traverseRecover = this._treated =
-    this._vp = this._vzS = this._walk = this._wornKit = this._wt = this._wtAt = this._wtL = this._wtN = this._wtO = this._wtS = this._ww =
-    this.ageYears = this.airPose = this.armWear = this.bakeLight = this.band = this.beardStyle = this.blockAt = this.blockHitT = this.blockK =
-    this.blockT = this.bob = this.body = this.breath = this.child = this.clean = this.crouch = this.detail = this.dodgeDir = this.dodgeDur =
-    this.dodgeKind = this.dodgeT = this.face = this.faceNodes = this.faceRest = this.fall = this.feet = this.fightPh = this.fightStance =
-    this.footStep = this.freezeT = this.gHit = this.gait = this.gaitDir = this.group = this.handCarry = this.handFit = this.handsUp = this.head =
-    this.headForm = this.headYaw = this.heritage = this.hipY = this.hitReact = this.ink = this.kickAim = this.kickDur = this.kickKind =
-    this.kickLandP = this.kickLeg = this.kickT = this.kneelB = this.koT = this.landPose = this.lean = this.leanAt = this.leanTilt = this.legGone =
-    this.legHurt = this.limp = this.limpSpeedMul = this.lodReady = this.look = this.low = this.lying = this.metric = this.model = this.mount =
-    this.mouthIn = this.neck = this.parts = this.personId = this.phase = this.physique = this.pose = this.postureSink = this.profile =
+    this._aa = this._ab = this._abSpd = this._aimHold = this._animAt = this._armCarry = this._armGear = this._armGearZ = this._armP = this._armT =
+    this._armV = this._armW = this._autoLod = this._badTeeth = this._bareNeck = this._bladeNeck = this._bodyVol = this._bp = this._bpLp = this._bpN =
+    this._bpNf = this._bpNn = this._cb = this._clothFitDone = this._clothesKey = this._clothesMat = this._combatKit = this._compMeshes =
+    this._compRecipe = this._detailKit = this._detailShades = this._dutyKit = this._earAt = this._earK = this._fa = this._faceActor = this._faceIx =
+    this._faceOrphan = this._faceOv = this._facePoseP = this._faceReg = this._ffY = this._fitOn = this._fw = this._gFeetNow = this._gFootW =
+    this._gG = this._gHeel0 = this._gHeel1 = this._gOn = this._gSt = this._gTurn0 = this._gTurn1 = this._gloved = this._groom0 = this._groomed =
+    this._gv = this._gvN = this._handAt = this._hipCompX = this._hipCompY = this._hipCompZ = this._hpName = this._hpOn = this._hpT = this._hurt =
+    this._hw = this._ikUsed = this._inkFor = this._inkProfile = this._jacketMesh = this._legRootsMoved = this._legacySeat = this._limp =
+    this._lodExt = this._lookNeck = this._mD = this._mFt = this._mFtS = this._mFtV = this._mK = this._mMr = this._mMv = this._mMx = this._mMy =
+    this._mMz = this._mNeckK = this._mOwn = this._mPas = this._mPl = this._mPnx = this._mPny = this._mSwingN = this._mYawP = this._mdt =
+    this._mountK = this._pelv = this._pelvR = this._pelvRd = this._pelvT = this._pelvYaw = this._planted = this._prevYaw = this._proneB =
+    this._proneFast = this._pubT = this._px = this._pxAt = this._rNx = this._rNy = this._rNz = this._readyAt = this._sCovK = this._sPeek =
+    this._seatShinScaled = this._seatSol = this._seatSunk = this._shotR = this._skirtMesh = this._sleeveHeads = this._stA = this._stGo = this._stHf =
+    this._stHk = this._stT = this._stanceNk = this._sy = this._tierAt = this._tierN = this._traverseRecover = this._vzS = this._wornKit = this._wt =
+    this._wtAt = this._wtL = this._wtN = this._wtO = this._wtS = this._ww = this.ageYears = this.armWear = this.bakeLight = this.band = this.blockT =
+    this.bob = this.body = this.breath = this.child = this.crouch = this.detail = this.dodgeT = this.face = this.faceNodes = this.faceRest =
+    this.fall = this.feet = this.fightStance = this.footStep = this.gait = this.group = this.handFit = this.handsUp = this.head = this.headForm =
+    this.headYaw = this.hipY = this.hitReact = this.kickAim = this.kickDur = this.kickKind = this.kickLandP = this.kickLeg = this.kickT =
+    this.kneelB = this.landPose = this.lean = this.limp = this.limpSpeedMul = this.lodReady = this.look = this.low = this.lying = this.metric =
+    this.model = this.mouthIn = this.neck = this.parts = this.personId = this.phase = this.physique = this.pose = this.postureSink = this.profile =
     this.pronePose = this.punchAim = this.punchArm = this.punchDur = this.punchKind = this.punchLandP = this.punchLevel = this.punchT =
-    this.reachAmt = this.reachArm = this.reachDur = this.reachHigh = this.reachKind = this.reachSide = this.reachT = this.reachTarget =
-    this.seatBlend = this.seatLean = this.seatRef = this.selfDrawn = this.setHandLod = this.setHandPose = this.sitting = this.skinSlots =
-    this.skinTone = this.slidePose = this.sockets = this.soldier = this.staggerT = this.stanceZ = this.standSide = this.standWay = this.stature =
-    this.stoop = this.surrender = this.sway = this.taserT = this.torsoBackZ = this.torsoFrontZ = this.torsoShape = this.traversePose = this.typing =
-    this.winded = this.windup = this.yardCar = this._armTuck = this._blow = this._bpId = this._ffOf = this._ffQ = this._ragDim = this._lookWear =
-    this._lookWR = this.working = this._ease = this._tellK = this.driveSteer = this._say = this._slingAt = undefined;
+    this.seatBlend = this.seatLean = this.seatRef = this.setHandLod = this.setHandPose = this.sitting = this.skinSlots = this.skinTone =
+    this.slidePose = this.sockets = this.stanceZ = this.standSide = this.standWay = this.stature = this.stoop = this.surrender = this.sway =
+    this.torsoBackZ = this.torsoFrontZ = this.torsoShape = this.traversePose = this.typing = this.winded = this._armTuck = this._bpId = this._ffOf =
+    this._ffQ = this._ragDim = this._lookWear = this._lookWR = this.working = this._ease = this._tellK = this.driveSteer = this._say = this._slingAt =
+    this._temper = this._adsNeck = this._armorArmBase = this._bandana = this._cig = this._cigA = this._clothesIso = this._drag = this._gDip =
+    this._gunPoseK = this._gunRestY = this._hat = this._hg = this._hgK = this._hgS = this._hoodMesh = this._huHands = this._huNeck = this._huT =
+    this._ikPose = this._inkFam = this._inkFrom = this._inkSeed = this._inkSeed2 = this._jew = this._jewKey = this._jewLocked = this._kneelSol =
+    this._lieAim = this._lnK = this._lnN = this._lnPose = this._lnV = this._mHand = this._mHold = this._mKLandE = this._mLandD = this._mountGo =
+    this._mountHalfW = this._mountOn = this._mountR = this._mountTop = this._mounts = this._people = this._peopleBrowY = this._peopleHeadBox =
+    this._phoneHold = this._pubHype = this._pubPh = this._pubProp = this._reached = this._sAct = this._sArmHurt = this._sBlind = this._sCrawlK =
+    this._sDL = this._sLegsGone = this._sNeckY = this._sTorsoHurt = this._saluting = this._stick = this._stickHead = this._stickHint = this._stickJ =
+    this._swimHat = this._swims = this._treated = this._vp = this._walk = this.airPose = this.beardStyle = this.blockAt = this.blockHitT =
+    this.blockK = this.clean = this.dodgeDir = this.dodgeDur = this.dodgeKind = this.fightPh = this.freezeT = this.gHit = this.gaitDir =
+    this.handCarry = this.heritage = this.ink = this.koT = this.leanAt = this.leanTilt = this.legGone = this.legHurt = this.mount = this.reachAmt =
+    this.reachArm = this.reachDur = this.reachHigh = this.reachKind = this.reachSide = this.reachT = this.reachTarget = this.selfDrawn =
+    this.soldier = this.staggerT = this.taserT = this.windup = this.yardCar = this._blow = undefined;
   }
   Object.defineProperties(Rig.prototype, {
     // THE ARMS HANG CLEAR OF WHAT IS WORN (CBZ.humanArmGear): the idle carry is
