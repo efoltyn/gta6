@@ -224,7 +224,7 @@
     o = o || {};
     if (!on() || !E() || !lot || !lot.building || lot.demolished || !(CBZ.cityTill && CBZ.cityTill.points(lot).indexOf("register") >= 0)) return null;
     if (RUNS.some(function (r) { return r.lot === lot || (o.ped && r.ped === o.ped); }) || RUNS.length >= 2) return null;
-    const way = E().wayIn(lot), ped = o.ped || cast(lot);
+    const way = E().wayIn(lot), ped = o.ped || cast(lot) || cast(lot, 140);
     if (!way || !ped) return null;
     const run = { lot: lot, ped: ped, gang: o.gang || null, by: o.by || (o.gang ? o.gang.id : "npc"), home: o.home || null, way: way, phase: "case", t: 0, all: 0, leg: 0,
       loot: 0, envelope: 0, breath: T.SPRINT, base: ped.baseSpeed || 1.7, last: { x: ped.pos.x, z: ped.pos.z }, seenT: 0, lostT: 0, lookT: 2, planT: 0, plan: null, car: null, mine: false, entry: null };
@@ -366,13 +366,13 @@
   const label = function (m) { return m.name || "Your man"; };
   function tell(m, line, secs) { if (CBZ.city && CBZ.city.note) CBZ.city.note(line, secs || 3, { from: label(m) }); }
   function tailed(run) { const q = run.ped.pos; if (run.all - (run.lawAt == null ? -9 : run.lawAt) < 4) return true; return MEN.some(function (m) { return m.run === run && m.ph !== "home" && !m.ped.dead && hyp(m.ped.pos.x, m.ped.pos.z, q.x, q.z) < 70; }); }
-  function send(ped, list) {
+  function send(ped, list, shop) {
     const run = RUNS.filter(function (r) { return r.ped === ped; })[0]; if (!run) return 0;
     let n = 0;
     for (const p of list || []) {
       if (!p || MEN.some(function (m) { return m.ped === p; })) continue;
-      MEN.push({ ped: p, run: run, lot: run.lot, way: run.way, ph: "after", t: 0, all: 0, goT: 0, carry: 0, env: 0, base: p.baseSpeed || 1.6, from: { x: p.pos.x, z: p.pos.z }, was: null, still: 0 });
-      E().hold(p); p.rage = null; p.baseSpeed = Math.max(2.15, p.baseSpeed || 0); n++;
+      MEN.push({ ped: p, run: run, lot: run.lot, way: run.way, ph: "after", t: 0, all: 0, goT: 0, carry: 0, env: 0, base: p.baseSpeed || 1.6, from: { x: p.pos.x, z: p.pos.z }, was: null, still: 0, shop: !!shop, post: p._post || null });
+      p._post = null; E().hold(p); p.rage = null; p.baseSpeed = Math.max(2.15, p.baseSpeed || 0); n++;
       if (n === 1) say(p, pick(["On him.", "I see him. Come on.", "We got it."]), 1.8);
     }
     return n;
@@ -380,7 +380,7 @@
   function done(m, i) {
     const p = m.ped; MEN.splice(i, 1);
     if (!p) return;
-    p.baseSpeed = m.base;
+    p.baseSpeed = m.base; if (m.post && !p.dead) p._post = m.post;                                     // (a guard goes back to his door)
     if (!p.dead) { E().free(p); if (p.state === "flee" || p.state === "fight" && !p.rage) p.state = "walk"; }
   }
   function next(m, ph) { m.ph = ph; m.t = 0; m.goT = 0; }
@@ -398,7 +398,7 @@
     if (!t.dead && CBZ.cityFleeFrom) { t.surrender = false; t.surrenderT = 0; t.poseHandsUp = false; if (t.char) { t.char.surrender = false; t.char.handsUp = false; } }
     end(run, "men");
     if (!t.dead && !(t.ko > 0) && CBZ.cityFleeFrom) CBZ.cityFleeFrom(t, m.ped.pos.x, m.ped.pos.z);
-    tell(m.ped, "Got him. " + money(n) + ". Walking it back to " + shopName(m.lot) + ".", 4);
+    if (!m.shop) tell(m.ped, "Got him. " + money(n) + ". Walking it back to " + shopName(m.lot) + ".", 4);
     for (const o of MEN) if (o !== m && o.run === run) next(o, "home");
     return true;
   }
@@ -444,11 +444,14 @@
         else if (v && !v.dead && !v._keepFree) {
           E().stand(p); if (CBZ.cityPedFaceTo) CBZ.cityPedFaceTo(p, v.pos.x, v.pos.z, 0.4);
           if (!m.at) m.at = m.t; if (m.t - m.at < 1.2) return;
-          if (CBZ.cityRacketBrought) CBZ.cityRacketBrought(m.lot, m.carry, m.env, p, m.entry, m.whole); else if (CBZ.cityTill.deposit) CBZ.cityTill.deposit(m.lot, m.carry);
+          if (m.shop) { if (CBZ.cityTill.deposit) CBZ.cityTill.deposit(m.lot, m.carry); if (CBZ.cityRacketChaseOver) CBZ.cityRacketChaseOver(m.lot, "guard", m.carry, null, m.entry); if (v && !v.surrender) say(v, "Good man. Put it there.", 2.4); }
+          else if (CBZ.cityRacketBrought) CBZ.cityRacketBrought(m.lot, m.carry, m.env, p, m.entry, m.whole); else if (CBZ.cityTill.deposit) CBZ.cityTill.deposit(m.lot, m.carry);
           m.carry = 0; return next(m, "out");
-        } else if (m.t > 20) { tell(p, "Nobody at the counter. The " + money(m.carry) + " is in your account.", 3.4); g.cityBank = (g.cityBank || 0) + m.carry; m.carry = 0; return next(m, "out"); }
+        } else if (m.t > 20 && m.shop) { if (CBZ.cityTill.deposit) CBZ.cityTill.deposit(m.lot, m.carry); m.carry = 0; return next(m, "out"); }
+        else if (m.t > 20) { tell(p, "Nobody at the counter. The " + money(m.carry) + " is in your account.", 3.4); g.cityBank = (g.cityBank || 0) + m.carry; m.carry = 0; return next(m, "out"); }
       }
-      if (m.t > 200) { g.cityBank = (g.cityBank || 0) + m.carry; tell(p, "Couldn't get back there. The " + money(m.carry) + " is in your account.", 3.4); m.carry = 0; next(m, "home"); }
+      if (m.t > 200 && m.shop) { if (CBZ.cityTill.deposit) CBZ.cityTill.deposit(m.lot, m.carry); m.carry = 0; next(m, "home"); }
+      else if (m.t > 200) { g.cityBank = (g.cityBank || 0) + m.carry; tell(p, "Couldn't get back there. The " + money(m.carry) + " is in your account.", 3.4); m.carry = 0; next(m, "home"); }
       return;
     }
     if (m.ph === "out") { const w = m.way, q = m.gone ? w.out : w.inside; if (m.gone) E().through(p, q, 0, w); else E().go(p, q.x, q.z); if (hyp(p.pos.x, p.pos.z, q.x, q.z) < 0.9 || m.t > 9) { if (m.gone) return next(m, "home"); m.gone = true; m.t = 0; } return; }
@@ -459,6 +462,18 @@
     if (hyp(p.pos.x, p.pos.z, m.from.x, m.from.z) < 2.5 || m.t > 90) done(m, i);
   }
 
+  // he lies there with the money on him: the shop rings you, if it is one of yours
+  function fell(run, dead) {
+    const p = run.ped, d = dist(run); if (!run.mine || !(run.loot > 0) || d < 12 || d > 340 || !(CBZ.city && CBZ.city.note)) return;
+    CBZ.city.note((dead ? "He's dead, " : "He's down in the street, ") + (d < 28 ? "right there" : Math.round(d / 10) * 10 + " m " + compass(p.pos.x - CBZ.player.pos.x, p.pos.z - CBZ.player.pos.z)) + ". The money's still on him.", 4, { from: shopName(run.lot), app: "biz" });
+  }
+  // the man at the shop's door goes and gets it, unless you are standing over him: then it is between you and the shop
+  function fetch(run, t) {
+    if (run.fetched || t < 5 || !(run.loot > 0) || dist(run) < 7 || !CBZ.cityShopGuardOf) return;
+    const q = CBZ.cityShopGuardOf(run.lot, 45); run.fetched = true;
+    if (q && hyp(q.pos.x, q.pos.z, run.ped.pos.x, run.ped.pos.z) < 60 && !MEN.some(function (m) { return m.run === run; })) send(run.ped, [q], true);
+  }
+
   /* ---- the tick: one body a frame's worth of work a run ------------------------ */
   function step(run, dt) {
     const p = run.ped, you = P();
@@ -467,10 +482,10 @@
     if (p.dead) {
       // the cash is on the body. Whoever goes through his pockets has it.
       if (run.phase === "case") return end(run, "stopped");
-      if (!run.downT) { run.downT = 1; run.cashDown = p.cash | 0; if (run.mine) mark(run, true); }
-      run.downT += dt;
+      if (!run.deadT) { run.deadT = 1; run.cashDown = p.cash | 0; if (run.mine) mark(run, true); fell(run, true); }
+      run.deadT += dt; fetch(run, run.deadT);
       if ((p.cash | 0) < run.cashDown || p.collected || p.looted) return dist(run) < 14 ? yours(run) : end(run, "down");
-      if (run.downT > 90) return end(run, "down");
+      if (run.deadT > 90) return end(run, "down");
       return;
     }
     // robbed, frisked, or he handed it over: his own money is not the shop's, and what leaves his pocket is the shop's first
@@ -510,7 +525,12 @@
         if (run.leg < 2) run.leg++;
         else { run.phase = "hold"; run.t = 0; run.holdFor = span(T.HOLD); stand(p); say(p, pick(["Open the drawer.", "Money. Now.", "Everything in the till. Quick."])); }
       }
-      if (run.t > run.walkMax) return end(run, "stopped");
+      /* HE GIVES IT UP WHEN HE GETS NOWHERE, not when the walk is long: with a clock on the whole way one was called
+         off inside the club, two steps from its bar, after a hundred seconds of red lights. */
+      const w0 = run.stoodAt; run.stood = !w0 || hyp(p.pos.x, p.pos.z, w0.x, w0.z) > 2 ? 0 : (run.stood || 0) + dt;
+      if (!run.stood) run.stoodAt = { x: p.pos.x, z: p.pos.z };
+      if (run.leg === 1 && run.stood > 7 && (run.again | 0) < 2) { run.again = (run.again | 0) + 1; run.leg = 0; run.stood = 0; run.stoodAt = null; return; }      // held up in the doorway: a step back and at it again
+      if (run.stood > 35 || run.t > run.walkMax * 2) return end(run, "stopped");
       return;
     }
     if (run.phase === "hold") {
@@ -534,8 +554,9 @@
       run.downT = (run.downT || 0) + dt; run.breath = Math.max(Math.min(run.breath, run.downT > 4 ? 4 : T.SPRINT), 2); run.stuck = 0; run.was = null;
       if (run.mine && run.phase === "run" && run.downT > 2.5 && d < 340) {
         run.last.x = p.pos.x; run.last.z = p.pos.z;
-        if (!run.toldDown) { run.toldDown = true; mark(run, false); if (d > 12 && CBZ.city && CBZ.city.note) CBZ.city.note("He's down in the street, " + (d < 28 ? "right there" : Math.round(d / 10) * 10 + " m " + compass(p.pos.x - CBZ.player.pos.x, p.pos.z - CBZ.player.pos.z)) + ". The money's still on him.", 4, { from: shopName(run.lot), app: "biz" }); }
+        if (!run.toldDown) { run.toldDown = true; mark(run, false); fell(run, false); }
       }
+      if (run.phase === "run") fetch(run, run.downT);
       return;
     }
     if (run.downT > 0) { run.downT = 0; run.toldDown = false; run.lostT = 0; }
@@ -670,9 +691,14 @@
         else if (!p.rage) { p.rage = run.who && !run.who.dead ? run.who : PA(); p.state = "fight"; }
         return;
       }
-      // hands up: walk away from him and he takes his chance
+      // hands up: walk away from him and he takes his chance. Or let him stand there: nobody keeps his hands up for good.
+      // (they came down after thirty seconds, and he strolled about and talked to people with your money for two minutes)
+      const up = p.surrender || p.ko > 0 || p.restraint || MEN.some(function (m) { return m.run === run && m.ph === "take"; });
+      run.downHands = up ? 0 : (run.downHands || 0) + dt;
       run.gaveT = (run.gaveT || 0) + (held > 16 ? dt : -run.gaveT);
-      if (run.gaveT > 3) { p.surrender = false; p.poseHandsUp = false; if (p.char) { p.char.surrender = false; p.char.handsUp = false; } p.surrenderT = 0; run.phase = "run"; run.leg = 2; run.t = 0; run.breath = T.SPRINT; run.plan = plan(run); }
+      if (run.gaveT > 3 || run.downHands > 0.8) {
+        if (run.downHands > 0.8) { run.downHands = 0; if (held < 20) say(p, pick(["You're not going to do anything.", "I'm walking. Don't follow me."]), 1.8); }
+        E().hold(p); p.surrender = false; p.poseHandsUp = false; if (p.char) { p.char.surrender = false; p.char.handsUp = false; } p.surrenderT = 0; run.phase = "run"; run.leg = 2; run.t = 0; run.breath = T.SPRINT; run.plan = plan(run); }
     }
   }
 
@@ -703,7 +729,7 @@
         r.loot = n; yours(r);
       } });
     // your man with the money on his way back to the shop
-    const carrier = function (p) { return p ? MEN.filter(function (m) { return m.ped === p && m.carry > 0; })[0] || null : null; };
+    const carrier = function (p) { return p ? MEN.filter(function (m) { return m.ped === p && m.carry > 0 && !m.shop; })[0] || null : null; };
     I.register("ped:civ", { id: "thief-mate", slot: "e", prio: 94,
       label: function (p) { const m = carrier(p); return "Take " + money(m ? m.carry : 0) + " off him"; },
       canShow: function (p) { return !!carrier(p); },

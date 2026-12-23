@@ -814,11 +814,11 @@
       if (how === "down" && isPlayerSide(rec.gang)) note("They tell me he won't be back. Good.", 3, { from: ownerName(lot) + " · " + storeName(lot), app: "biz" });
       return;
     }
-    if (how === "law") {                                    // nobody's fault, and nobody's credit
+    if (how === "law" || how === "guard") {                 // nobody's fault, and nobody's credit
       if (e) e.a = 1;
       const env = isPlayerSide(rec.gang) ? Math.min(rec.gone || 0, loot) : 0; if (env > 0) { rec.gone = 0; const r = CBZ.cityTill.take(lot, { point: "safe", max: env, by: "racket" }); rec.owed += (r && r.taken) | 0; }      // (your envelope with it)
       if (e && e._helped && isPlayerSide(rec.gang) && rec.by === "player") { rec.lost = 0; rec.trust = clamp(rec.trust + 0.14, 0, 1); rec.glad = Math.max(rec.glad || 0, 0.4); note("The police say you had him standing there when they came. That's what I pay for.", 3.6, { from: ownerName(lot) + " · " + storeName(lot), app: "biz" }); }
-      else if (isPlayerSide(rec.gang) && rec.by === "player") note("The police got him. I have my money back, no thanks to anybody.", 3.4, { from: ownerName(lot) + " · " + storeName(lot), app: "biz" });
+      else if (isPlayerSide(rec.gang) && rec.by === "player") note(how === "guard" ? "My man at the door got him. I have my money back." : "The police got him. I have my money back, no thanks to anybody.", 3.4, { from: ownerName(lot) + " · " + storeName(lot), app: "biz" });
       return;
     }
     if (!isPlayerSide(rec.gang) || rec.by !== "player") return;
@@ -1217,14 +1217,16 @@
      one here, else any. A shop whose protector answers is a worse idea. */
   function strayThief() {
     if (!CBZ.cityThief) return false;
-    let best = null, bs = -Infinity;
+    const L = [];
     for (const lot of shopLots()) {
-      if (!racketable(lot) || !nearPlayer(lot.cx, lot.cz, 190) || nearPlayer(lot.cx, lot.cz, 16) || lot.kind === "bank" || !vendorOf(lot) || CBZ.cityRacketFresh(lot)) continue;
+      if (!racketable(lot) || !nearPlayer(lot.cx, lot.cz, 190) || nearPlayer(lot.cx, lot.cz, 16) || lot.kind === "bank" || !vendorOf(lot) || CBZ.cityRacketFresh(lot) || CBZ.cityShopGuardOf && CBZ.cityShopGuardOf(lot)) continue;      // (nor where an armed man stands at the door: he works alone)
       const rec = state.get(lot), mine = !!(rec && isPlayerSide(rec.gang));
       const s = (mine ? 1.2 : 0) + rng() - (rec && rec.gang ? rec.trust * 0.5 : 0) + CBZ.cityTill.holds(lot, { point: "register" }).amount / 900;
-      if (s > bs) { bs = s; best = lot; }
+      L.push([s, lot]);
     }
-    return !!(best && CBZ.cityThief.start(best));
+    // (nobody about who would do the first one: the next)
+    L.sort(function (a, b) { return b[0] - a[0]; });
+    return L.slice(0, 5).some(function (q) { return !!CBZ.cityThief.start(q[1]); });
   }
 
   // a store worth ROBBING for `gang`: protected by an ENEMY — a crew it's at
