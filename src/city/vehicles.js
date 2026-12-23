@@ -10914,7 +10914,7 @@
     release: disasterRelease,
     held: function (c) { return (c && c._disaster) || null; },
   };
-  const PROXY_IN2 = 26 * 26;            // == carinstances.js PROXY_IN (it re-checks the band itself)
+  const PROXY_IN2 = CBZ.deviceClass === "phone" ? 14 * 14 : 26 * 26;            // == carinstances.js PROXY_IN (it re-checks the band itself)
   const PHONE_DEF_WAKE2 = 60 * 60;
   const LOOK_AHEAD2 = 100 * 100;             // (a parked one is due at sixty metres, a moving one is begun forty before it is due)
   const PHONE_DEF_NEAR2 = 24 * 24;

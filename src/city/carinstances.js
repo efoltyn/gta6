@@ -74,7 +74,10 @@
   const CBZ = window.CBZ, THREE = window.THREE;
   if (!CBZ || !THREE) return;
 
-  const PROXY_IN = 26, PROXY_OUT = 22;          // enter past 26 m, back to the real car inside 22 m (hysteresis)
+  // enter past 26 m, back to the real car inside 22 m (hysteresis). On a phone's sheet (below) it is the car to a fifth of a
+  // millimetre, and a kerb of parked cars is forty draws apiece as themselves: from 14 m, and itself again at 11
+  const NEARER = CBZ.deviceClass === "phone" && !(CBZ.CONFIG && (CBZ.CONFIG.CAR_SHEET === false || CBZ.CONFIG.CAR_SHEET === "0"));
+  const PROXY_IN = NEARER ? 14 : 26, PROXY_OUT = NEARER ? 11 : 22;
   const PROXY_IN2 = PROXY_IN * PROXY_IN, PROXY_OUT2 = PROXY_OUT * PROXY_OUT;
   // == vehicles.js's sleep ring (the fog + 30 m, never under 150 m): the
   // pools draw a parked car all the way out to where the fog hides it
@@ -256,6 +259,7 @@
         let m = o.material, colored = false, sig = null;
         if (isPaint(m) && (sig = paintKey(m))) { m = paintShared(sig, m).mat; colored = true; }
         if (seenM.has(m)) return; seenM.add(m);
+        if (sheetOn()) { const k = colored ? "" : classOf(m); out.push(sheetMesh({ mat: k ? classMat(k) : m, colored: colored || !!k, cast: false }, 3)); return; }
         const im = new THREE.InstancedMesh(o.geometry, m, 1);
         if (colored) im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3), 3);
         im.count = 0;
@@ -265,11 +269,168 @@
     return out;
   };
 
+  /* ---- ONE DRAW A MATERIAL (a phone) -----------------------------------------
+     A pool a shape and a material was 49 draws for four cars in one street (looks/r102): four kinds of car, a dozen
+     materials each. The materials are the fleet's own and mostly the same; what differs is the shape. So on a phone a pool is
+     a MATERIAL, and every car's piece in it, of whatever shape, is one piece of one draw.
+       SHAPES  every shape once in a texture, a corner a texel of 128 bits: where it is (14 bits a way, half a millimetre on a
+               car), which way it looks (22), its colour (24), and its place in the picture, or its own light and gloss.
+       PLACES  every piece six texels: the car's matrix, its paint, light and gloss, where its shape begins. A car that drives
+               writes only these.
+       INDEX   what is drawn: place << 17 | corner. The shader has no other input than that number (gl_VertexID), so nothing is
+               copied for a second car of a kind, and corners are shared as in any mesh. Written again when a car comes into
+               the pool or the picture, or leaves it.
+     The material is the very one the car wears (twin(): an object that reads through to it, with one more step in its vertex
+     shader), so what is changed on it, lamps by night, brakes, a tier, a tint, is seen here in the same picture.
+     And what differs only in its colour, gloss, metal or own light is not even another material: chrome, trim, grille, rubber,
+     badges and lamps are one pool (two: Lambert and Standard), and carry those numbers in their place (CLASS). They are read
+     off the car's own material every frame, so a lamp that is lit is lit here.
+     Who does not fit (a list of materials, corners with more to them than this) goes the old way, and so do a tablet and a
+     desk. ?cfg_CAR_SHEET=0: all of them. */
+  const SHEET_V = 17, ROW = 2048, PLACE_W = 384, WEIGH = 9000;      // bits of a corner's number; texels a row; places: 64 a row of six; corners taken in a frame
+  const AT = { u: { value: null }, d: null, end: 0, holes: [], of: new WeakMap(), took: 0 }, ST = { u: { value: null }, d: null, free: [], end: 1, rows: new Set() };      // (place 0: nowhere)
+  const sheetOn = function () { return CBZ.deviceClass === "phone" && !(CBZ.CONFIG && (CBZ.CONFIG.CAR_SHEET === false || CBZ.CONFIG.CAR_SHEET === "0")) && !!THREE.RGBAIntegerFormat && !(CBZ.renderer && CBZ.renderer.isWebGPURenderer); };
+  function sheetTex(d, w, whole) {
+    const t = whole ? new THREE.DataTexture(d, w, d.length / 4 / w, THREE.RGBAIntegerFormat, THREE.UnsignedIntType) : new THREE.DataTexture(d, w, d.length / 4 / w, THREE.RGBAFormat, THREE.FloatType);
+    if (whole) t.internalFormat = "RGBA32UI"; t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; t._cbzNew = true; t.onUpdate = function () { t._cbzNew = false; }; return t;
+  }
+  // room for more rows: the old picture goes, a larger one with all of it is sent
+  function sheetGrow(S, w, rows, whole) {
+    const d = new (whole ? Uint32Array : Float32Array)(w * rows * 4); if (S.d) d.set(S.d); if (S.u.value) S.u.value.dispose(); S.d = d; S.u.value = sheetTex(d, w, whole);
+  }
+  function sheetSent(S, w, from, n) {      // texels from.. on have changed: row by row, as three sends them
+    const t = S.u.value; if (!t._cbzNew) for (let a = from, end = from + n; a < end;) { const b = Math.min(end, (Math.floor(a / w) + 1) * w); t.addUpdateRange(a * 4, (b - a) * 4); a = b; } t.needsUpdate = true;
+  }
+  const MAPS = ["map", "roughnessMap", "metalnessMap", "normalMap", "emissiveMap", "alphaMap", "aoMap", "bumpMap", "lightMap", "clearcoatMap", "clearcoatNormalMap", "clearcoatRoughnessMap", "specularMap"];
+  const wearsPicture = function (m) { for (let i = 0; i < MAPS.length; i++) if (m[MAPS[i]]) return true; return false; };
+  const FITS = { position: 1, normal: 1, uv: 1, uv1: 1, uv2: 1, color: 1, cbzEmis: 1, cbzSurf: 1 };
+  /* a shape's place in the texture: { at, scale, idx }. null: it does not fit. undefined: not in this frame, too many already */
+  function shapeOf(geo, pic) {
+    let r = AT.of.get(geo); const k = pic ? "pic" : "own"; if (r && r[k] !== undefined) return r[k];
+    const A = geo.attributes, n = A.position ? A.position.count : 0; let ok = n > 0 && n < 1 << SHEET_V && !!CBZ.attrNumbers; for (const a in A) if (!FITS[a]) ok = false;
+    if (ok && AT.took && AT.took + n > WEIGH) return undefined;
+    if (!r) { AT.of.set(geo, r = {}); geo.addEventListener("dispose", shapeGone); }
+    if (ok && CBZ.geoExpandAll && [A.position, A.normal, A.uv, A.color, A.cbzEmis, geo.index].some(function (a) { return a && !a.array && !(a.data && a.data.array); })) CBZ.geoExpandAll(geo);
+    const NO = CBZ.attrNumbers, read = function (a) { return a ? NO(a) : null; }, P = ok && read(A.position), X = geo.index ? geo.index.array : null; if (!P || !P.a || geo.index && !X) return (r[k] = null);
+    const N = read(A.normal), C = read(A.color), T = pic ? read(A.uv) : null, E = pic ? null : read(A.cbzEmis), G = pic ? null : read(A.cbzSurf), get = function (q, i, c) { return Math.max(q.a[i * q.s + q.o + c] / q.k, q.lo); };
+    AT.took += n; let R = 1e-6, hue = 1;      // (a cabin's tones go over one)
+    for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) { const v = Math.abs(get(P, i, c)); if (v > R) R = v; if (C) { const h = get(C, i, c); if (h > hue) hue = h; } }
+    let at = -1; for (let i = 0; i < AT.holes.length; i++) if (AT.holes[i][1] >= n) { at = AT.holes[i][0]; AT.holes[i][0] += n; if (!(AT.holes[i][1] -= n)) AT.holes.splice(i, 1); break; }
+    if (at < 0) { at = AT.end; AT.end += n; } const rows = AT.d ? AT.d.length / 4 / ROW : 0; if (AT.end > rows * ROW) sheetGrow(AT, ROW, Math.max(32, rows * 2, Math.ceil(AT.end / ROW)), true);
+    const d = AT.d, scale = R / 8191, byte = function (v) { return v <= 0 ? 0 : v >= 1 ? 255 : (v * 255 + 0.5) | 0; }, half = THREE.DataUtils.toHalfFloat, glow = function (v) { return byte(Math.sqrt(Math.max(0, v) / 4)); };      // (a lamp's light may be over one, a badge's a hundredth)
+    for (let i = 0, o = at * 4; i < n; i++, o += 4) {
+      const x = Math.round(get(P, i, 0) / scale) + 8191, y = Math.round(get(P, i, 1) / scale) + 8191, z = Math.round(get(P, i, 2) / scale) + 8191;
+      let a = 0, b = 1, c = 0; if (N) { a = get(N, i, 0); b = get(N, i, 1); c = get(N, i, 2); } const l = Math.abs(a) + Math.abs(b) + Math.abs(c) || 1; a /= l; b /= l; if (c < 0) { const a0 = a; a = (1 - Math.abs(b)) * (a0 >= 0 ? 1 : -1); b = (1 - Math.abs(a0)) * (b >= 0 ? 1 : -1); }
+      d[o] = x | y << 14 | (z & 15) << 28; d[o + 1] = z >> 4 | Math.round((a + 1) * 1023.5) << 10 | Math.round((b + 1) * 1023.5) << 21;
+      d[o + 2] = (C ? byte(get(C, i, 0) / hue) | byte(get(C, i, 1) / hue) << 8 | byte(get(C, i, 2) / hue) << 16 : 0xffffff) | (G ? byte(get(G, i, 0)) << 24 : 0);
+      d[o + 3] = T ? half(get(T, i, 0)) | half(get(T, i, 1)) << 16 : (E ? glow(get(E, i, 0)) | glow(get(E, i, 1)) << 8 | glow(get(E, i, 2)) << 16 : 0) | (G ? byte(get(G, i, 1)) << 24 : 0);
+    }
+    sheetSent(AT, ROW, at, n);
+    if (!r.idx) { r.idx = n < 65536 ? new Uint16Array(X || n) : new Uint32Array(X || n); if (!X) for (let i = 0; i < n; i++) r.idx[i] = i; }
+    if (geo._cbzMerged) { for (const a of Object.keys(A)) geo.deleteAttribute(a); geo.setIndex(null); r.pic = r.pic || null; }      // (made for this alone: nobody else reads it)
+    return (r[k] = { at: at, n: n, scale: scale, hue: hue, idx: r.idx, used: 0, gone: false });
+  }
+  // (a shape put away, by the streamer or for good: its place is free once no car wears it)
+  function shapeGone(e) { const r = AT.of.get(e.target); if (!r) return; AT.of.delete(e.target); e.target.removeEventListener("dispose", shapeGone); for (const k of ["pic", "own"]) if (r[k]) { r[k].gone = true; shapeFree(r[k]); } }
+  const shapeFree = function (s) { if (s.gone && !s.used) { AT.holes.push([s.at, s.n]); s.gone = false; } };
+  const PULL = "int cbzI = gl_VertexID, cbzS = cbzI >> " + SHEET_V + "; ivec2 cbzA = ivec2( ( cbzS & 63 ) * 6, cbzS >> 6 );\n" +
+    "vec4 cbz0 = texelFetch( cbzPlaces, cbzA, 0 ), cbz1 = texelFetch( cbzPlaces, cbzA + ivec2( 1, 0 ), 0 ), cbz2 = texelFetch( cbzPlaces, cbzA + ivec2( 2, 0 ), 0 ), cbz3 = texelFetch( cbzPlaces, cbzA + ivec2( 3, 0 ), 0 ), cbz4 = texelFetch( cbzPlaces, cbzA + ivec2( 4, 0 ), 0 ), cbz5 = texelFetch( cbzPlaces, cbzA + ivec2( 5, 0 ), 0 );\n" +
+    "cbzM = mat4( cbz0.x, cbz1.x, cbz2.x, 0.0, cbz0.y, cbz1.y, cbz2.y, 0.0, cbz0.z, cbz1.z, cbz2.z, 0.0, cbz0.w, cbz1.w, cbz2.w, 1.0 ); cbzH = cbz3.rgb;\n" +
+    "int cbzV = int( cbz3.w + 0.5 ) + ( cbzI & " + ((1 << SHEET_V) - 1) + " ); uvec4 cbzQ = texelFetch( cbzShapes, ivec2( cbzV & " + (ROW - 1) + ", cbzV >> 11 ), 0 );\n" +
+    "cbzP = ( vec3( float( cbzQ.x & 16383u ), float( ( cbzQ.x >> 14 ) & 16383u ), float( ( cbzQ.x >> 28 ) | ( ( cbzQ.y & 1023u ) << 4 ) ) ) - 8191.0 ) * cbz4.x;\n" +
+    "vec2 cbzO = vec2( float( ( cbzQ.y >> 10 ) & 2047u ), float( cbzQ.y >> 21 ) ) / 1023.5 - 1.0; cbzN = vec3( cbzO, 1.0 - abs( cbzO.x ) - abs( cbzO.y ) ); float cbzF = max( - cbzN.z, 0.0 );\n" +
+    "cbzN.x += cbzN.x >= 0.0 ? - cbzF : cbzF; cbzN.y += cbzN.y >= 0.0 ? - cbzF : cbzF; cbzN = normalize( cbzN ); cbzC = vec3( float( cbzQ.z & 255u ), float( ( cbzQ.z >> 8 ) & 255u ), float( ( cbzQ.z >> 16 ) & 255u ) ) / 255.0; cbzC = cbz5.w < 0.5 ? vec3( 1.0 ) : cbzC * cbz5.w; cbzT = unpackHalf2x16( cbzQ.w );\n" +
+    "cbzE = vec3( float( cbzQ.w & 255u ), float( ( cbzQ.w >> 8 ) & 255u ), float( ( cbzQ.w >> 16 ) & 255u ) ) / 255.0; cbzG = vec2( float( cbzQ.z >> 24 ), float( cbzQ.w >> 24 ) ) / 255.0;\n";
+  /* THE CLASS OF WHAT IS PLAIN: "" when it is not. Its shader takes colour, light, gloss, metal and how strongly it mirrors the sky
+     from the place, and a corner's own on top (vehicles.js cbzEmis, the merged far body's cbzSurf). */
+  const HOOKLESS = THREE.Material.prototype.onBeforeCompile, CLASS = new Map();
+  function classOf(m) {
+    const std = m.isMeshStandardMaterial && !m.isMeshPhysicalMaterial; if (!std && !m.isMeshLambertMaterial) return "";
+    if (m.transparent || m.opacity !== 1 || m.side !== THREE.FrontSide || m.alphaTest > 0 || !m.depthWrite || !m.depthTest || m.blending !== THREE.NormalBlending || m.flatShading || m.polygonOffset || !m.fog || !m.toneMapped || m.wireframe || !m.visible || !m.colorWrite || m.alphaHash || wearsPicture(m) || !std && m.envMap) return "";
+    let h = m.onBeforeCompile === HOOKLESS ? null : m._cbzTrimHooks ? m._cbzTrimHooks.filter(function (f) { return !/cbzEmis/.test(f); }) : m._cbzVcMerge ? null : [m.onBeforeCompile];
+    if (h && !h.length) h = null; if (h && (h.length > 1 || !("envMap" in m) || !/cbzEnvK/.test(h[0]))) return "";
+    const k = "P|" + (std ? "S" + (m.envMap ? m.envMap.uuid : "") + (h ? "|e" : "") : "L"); if (!CLASS.has(k)) CLASS.set(k, { std: std, env: std ? m.envMap : null, hook: h && h[0], mat: null }); return k;
+  }
+  function classMat(k) {
+    const c = CLASS.get(k); if (c.mat) return c.mat; const m = c.mat = c.std ? new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 1, metalness: 1, envMap: c.env || null }) : new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
+    m.name = "cars, " + (c.std ? "metal and gloss" : "plain"); m._shared = true;
+    m.onBeforeCompile = function (sh, r) {
+      if (c.hook) c.hook.call(m, sh, r);
+      sh.vertexShader = "varying vec3 vCbzE;\nvarying vec3 vCbzK;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvCbzE = cbz4.yzw + cbzE * cbzE * 4.0; vCbzK = cbzG.x + cbzG.y > 0.0 ? vec3( cbzG, cbz5.z ) : cbz5.xyz;");
+      sh.fragmentShader = "varying vec3 vCbzE;\nvarying vec3 vCbzK;\n" + sh.fragmentShader.replace("#include <envmap_physical_pars_fragment>", THREE.ShaderChunk.envmap_physical_pars_fragment).replace(/\* envMapIntensity/g, "* vCbzK.z")
+        .replace("#include <roughnessmap_fragment>", "float roughnessFactor = vCbzK.x;").replace("#include <metalnessmap_fragment>", "float metalnessFactor = vCbzK.y;").replace("#include <emissivemap_fragment>", "totalEmissiveRadiance = vCbzE;");
+    };
+    m.customProgramCacheKey = function () { return "cbz-cars-" + (c.std ? "s" : "l") + (c.hook ? "e" : ""); }; return m;
+  }
+  // what of its material goes with a place (its colour stands in cr, cg, cb)
+  function plainNow(e) {
+    const m = e.mat, c = m.color, q = m.emissive, i = m.emissiveIntensity, own = m._cbzVcMerge || m._cbzTrimHooks, er = own ? 0 : q.r * i, eg = own ? 0 : q.g * i, eb = own ? 0 : q.b * i, ro = m.roughness == null ? 1 : m.roughness, me = m.metalness || 0, en = m.envMapIntensity == null ? 1 : m.envMapIntensity;
+    if (c.r === e.cr && c.g === e.cg && c.b === e.cb && er === e.er && eg === e.eg && eb === e.eb && ro === e.ro && me === e.me && en === e.en) return false;
+    e.cr = c.r; e.cg = c.g; e.cb = c.b; e.er = er; e.eg = eg; e.eb = eb; e.ro = ro; e.me = me; e.en = en; return true;
+  }
+  function pull(sh, colored) {
+    sh.uniforms.cbzShapes = AT.u; sh.uniforms.cbzPlaces = ST.u; let v = sh.vertexShader, more = "";
+    if (/attribute\s+vec3\s+cbzEmis\s*;/.test(v)) { v = v.replace(/attribute\s+vec3\s+cbzEmis\s*;/, "vec3 cbzEmis;"); more += "cbzEmis = cbzE * cbzE * 4.0;\n"; }
+    if (/attribute\s+vec2\s+cbzSurf\s*;/.test(v)) { v = v.replace(/attribute\s+vec2\s+cbzSurf\s*;/, "vec2 cbzSurf;"); more += "cbzSurf = cbzG;\n"; }
+    sh.vertexShader = "uniform highp usampler2D cbzShapes;\nuniform highp sampler2D cbzPlaces;\n#define USE_INSTANCING\n" + (colored ? "#define USE_INSTANCING_COLOR\n" : "") +
+      "vec3 cbzP; vec3 cbzN; vec3 cbzC; vec3 cbzH; vec3 cbzE; vec2 cbzG; vec2 cbzT; mat4 cbzM;\n#define position cbzP\n#define normal cbzN\n#define color cbzC\n#define uv cbzT\n#define uv1 cbzT\n#define uv2 cbzT\n#define instanceMatrix cbzM\n#define instanceColor cbzH\n" +
+      v.replace("void main() {", "void main() {\n" + PULL + more);
+    if (colored) sh.fragmentShader = "#ifndef USE_COLOR\n#define USE_COLOR\n#endif\n" + sh.fragmentShader;
+  }
+  // the same material, drawn off the sheet: whatever is asked of it is asked of the one the cars wear
+  const twins = new WeakMap();
+  function twin(m, colored) {
+    let L = twins.get(m); if (!L) twins.set(m, L = [null, null]); if (L[+colored]) return L[+colored];
+    const t = Object.create(m), own = new THREE.MeshBasicMaterial(), set = function (k, v) { Object.defineProperty(t, k, { value: v, writable: true, configurable: true, enumerable: true }); }; let more = 0;
+    set("uuid", own.uuid); Object.defineProperty(t, "id", { value: own.id }); set("_listeners", {}); set("name", (m.name || "car") + ", all cars"); set("_cbzCarSheet", true);
+    Object.defineProperty(t, "version", { configurable: true, get: function () { return m.version + more; }, set: function (v) { more = v - m.version; } });
+    set("onBeforeCompile", function (sh, r) { if (m.onBeforeCompile) m.onBeforeCompile.call(m, sh, r); pull(sh, colored); });
+    set("customProgramCacheKey", function () { return "cbz-car-sheet-1" + (colored ? "c|" : "|") + m.customProgramCacheKey(); });
+    L[+colored] = t; return t;
+  }
+  let lostWired = false;
+  function sheetMesh(p, cap) {
+    if (!lostWired && CBZ.renderer && CBZ.renderer.domElement && CBZ.renderer.domElement.addEventListener) { lostWired = true; CBZ.renderer.domElement.addEventListener("webglcontextlost", function () { for (const S of [AT, ST]) if (S.u.value) { S.u.value.clearUpdateRanges(); S.u.value._cbzNew = true; } }); }      // (the next one gets them whole)
+    if (!AT.d) sheetGrow(AT, ROW, 32, true); if (!ST.d) sheetGrow(ST, PLACE_W, 4, false);      // (an empty sampler of the wrong kind is an error)
+    const g = new THREE.BufferGeometry(); for (const q of [["position", 3], ["normal", 3], ["uv", 2], ["color", 3]]) g.setAttribute(q[0], new THREE.BufferAttribute(new Float32Array(3 * q[1]), q[1])); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); g.boundingBox = new THREE.Box3(new THREE.Vector3(-1e6, -1e6, -1e6), new THREE.Vector3(1e6, 1e6, 1e6));
+    const mesh = new THREE.Mesh(g, twin(p.mat, p.colored)); p.ix = new Uint32Array(cap); const X = new THREE.BufferAttribute(p.ix, 1); X.setUsage(THREE.DynamicDrawUsage); X._cbzKeep = true; g.setIndex(X); g.setDrawRange(0, 0);
+    if (p.cast) { const D = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); D.onBeforeCompile = function (sh) { pull(sh, false); }; D.customProgramCacheKey = function () { return "cbz-car-sheet-depth"; }; D._shared = true; mesh.customDepthMaterial = D; }
+    mesh.userData.packAll = true; mesh.userData.dynamic = true;      // (core/drawpack.js: it is what is in the picture already)
+    return mesh;
+  }
+  function placeOf(e) { let i = ST.free.pop(); if (i === undefined) { i = ST.end++; const rows = ST.d ? ST.d.length / 4 / PLACE_W : 0; if (ST.end > rows * 64) sheetGrow(ST, PLACE_W, Math.max(4, rows * 2), false); } e.place = i; e.shape.used++; writePlace(e); }
+  function writePlace(e) {
+    const m = e.m, d = ST.d, o = ((e.place >> 6) * PLACE_W + (e.place & 63) * 6) * 4; for (let r = 0; r < 3; r++) { d[o + r * 4] = m[r]; d[o + r * 4 + 1] = m[4 + r]; d[o + r * 4 + 2] = m[8 + r]; d[o + r * 4 + 3] = m[12 + r]; }
+    d[o + 12] = e.cr; d[o + 13] = e.cg; d[o + 14] = e.cb; d[o + 15] = e.shape.at; d[o + 16] = e.shape.scale; d[o + 17] = e.er; d[o + 18] = e.eg; d[o + 19] = e.eb; d[o + 20] = e.ro; d[o + 21] = e.me; d[o + 22] = e.en; d[o + 23] = e.mat.vertexColors ? e.shape.hue : 0; ST.rows.add(e.place >> 6);
+  }
+  // (once a frame, the rows that have changed)
+  function sendPlaces() { if (!ST.rows.size) return; ST.rows.forEach(function (r) { sheetSent(ST, PLACE_W, r * PLACE_W, PLACE_W); }); ST.rows.clear(); }
+  // it has moved: a pool of matrices is written again, a place on the sheet at once
+  const moved = function (e) { if (e.pool.sheet) writePlace(e); else e.pool.dirty = true; };
+  function rebuildSheet(p) {
+    const all = fullDraw || p.cast && CASTS; let need = 3; for (const e of p.members) need += e.shape.idx.length;
+    if (need > p.ix.length) { const g = p.mesh.geometry; g.dispose(); p.ix = new Uint32Array(Math.ceil(need * 1.4)); const X = new THREE.BufferAttribute(p.ix, 1); X.setUsage(THREE.DynamicDrawUsage); X._cbzKeep = true; g.setIndex(X); }
+    const d = p.ix; let w = 0; if (p.warmUntil && !p.members.length) { d[0] = d[1] = d[2] = 0; w = 3; }
+    let L = p.members; if (p.mat.transparent && L.length > 1) { const D = new Map(); for (const e of L) if (!D.has(e.rec)) D.set(e.rec, carDist2(e.rec.car)); L = L.slice().sort(function (a, b) { return D.get(b.rec) - D.get(a.rec); }); }      // (glass: the farther car first)
+    for (let pass = 0; pass < 2; pass++) {
+      for (const e of L) {
+        if ((all || e.rec.inView) !== (pass === 0)) continue; const X = e.shape.idx, n = X.length, b = e.place * (1 << SHEET_V);
+        if (e.neg) for (let i = 0; i < n; i += 3) { d[w++] = b + X[i]; d[w++] = b + X[i + 2]; d[w++] = b + X[i + 1]; } else for (let i = 0; i < n; i++) d[w++] = b + X[i];
+      }
+      if (pass === 0) p.nIn = w;
+    }
+    p.nAll = w; const X = p.mesh.geometry.index; X.clearUpdateRanges(); X.addUpdateRange(0, w); X.needsUpdate = true;
+    sheetShow(p, p.nIn); p.dirty = false; if (!p.members.length && !p.emptyAt) p.emptyAt = frame || 1;
+  }
+  let CASTS = false; const casts = function () { const s = CBZ.sun, R = CBZ.renderer; return !!(s && s.castShadow && R && R.shadowMap && R.shadowMap.enabled); };
+  const sheetShow = function (p, n) { p.mesh.geometry.drawRange.count = n; p.mesh.visible = n > 0; };
+  const show = function (p, n) { if (p.sheet) sheetShow(p, n); else { p.mesh.count = n; p.mesh.visible = n > 0; } };
+
   /* ---- pools ------------------------------------------------------------- */
   function makeMesh(p, cap) {
-    const mesh = new THREE.InstancedMesh(p.geo, p.mat, cap);
-    if (mesh.instanceMatrix.setUsage && THREE.DynamicDrawUsage) mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    if (p.colored) {
+    const mesh = p.sheet ? sheetMesh(p, cap) : new THREE.InstancedMesh(p.geo, p.mat, cap);
+    if (p.sheet) { /* (no matrices of its own) */ } else if (mesh.instanceMatrix.setUsage && THREE.DynamicDrawUsage) mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    if (p.colored && !p.sheet) {
       mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
       if (mesh.instanceColor.setUsage && THREE.DynamicDrawUsage) mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
     }
@@ -312,7 +473,7 @@
     return true;
   }
   function poolLinked(p) { return !p.ticket || !CBZ.programLinked || CBZ.programLinked(p.ticket); }
-  function getPool(key, src, geo, paint, neg, paintSigKey) {
+  function getPool(key, src, geo, paint, neg, paintSigKey, sheet, plain) {
     let p = pools.get(key);
     if (p) return p;
     // The part's geometry is the model's, shared by every car of that model
@@ -320,7 +481,7 @@
     // be packed away with a parked job that held one of those cars (the
     // streamer packs what nothing in the scene draws), and if that already
     // happened it comes back now.
-    if (geo) {
+    if (geo && !sheet) {
       if (CBZ.geoExpandAll && geo.attributes && ((geo.attributes.position && geo.attributes.position._cbzQ) || (geo.attributes.normal && geo.attributes.normal._cbzQn))) CBZ.geoExpandAll(geo);
       (geo.userData || (geo.userData = {}))._shared = true;
     }
@@ -328,13 +489,13 @@
     const isNewShader = !warmedShaders.has(sk);
     if (isNewShader) { warmedShaders.add(sk); newShadersThisFrame++; }
     p = {
-      key: key, geo: geo, mat: null, paintRec: null, colored: false,
-      cast: !!src.castShadow, recv: !!src.receiveShadow, order: src.renderOrder | 0, neg: neg,
+      key: key, geo: sheet ? null : geo, sheet: !!sheet, mat: null, paintRec: null, colored: false,
+      cast: !!src.castShadow, recv: !!src.receiveShadow, order: src.renderOrder | 0, neg: neg && !sheet,
       mesh: null, cap: 0, members: [], dirty: true, emptyAt: 0, warmUntil: isNewShader ? (frame + 3) : 0,
     };
     if (paint) { p.paintRec = paintShared(paintSigKey, src.material); p.paintRec.refs++; p.mat = p.paintRec.mat; p.colored = true; }
-    else p.mat = src.material;
-    p.cap = CHUNK;
+    else if (plain) { p.mat = classMat(plain); p.colored = true; } else p.mat = src.material;
+    p.cap = sheet ? 3000 : CHUNK;
     p.mesh = makeMesh(p, p.cap);
     // (a pool whose program is still with the driver is left out of the picture: the car
     // keeps drawing itself until the pool can, core/fxwarm.js)
@@ -346,7 +507,7 @@
     return p;
   }
   function grow(p, need) {
-    if (need <= p.cap) return;
+    if (p.sheet || need <= p.cap) return;
     let cap = p.cap;
     while (cap < need) cap *= 2;
     const old = p.mesh;
@@ -359,17 +520,18 @@
   }
   function dropPool(p) {
     if (p.mesh.parent) p.mesh.parent.remove(p.mesh);
-    p.mesh.dispose();
+    if (p.sheet) { p.mesh.geometry.dispose(); if (p.mesh.customDepthMaterial) p.mesh.customDepthMaterial.dispose(); } else p.mesh.dispose();
     pools.delete(p.key);
     const i = poolList.indexOf(p);
     if (i >= 0) { poolList[i] = poolList[poolList.length - 1]; poolList.pop(); }
     if (p.paintRec && --p.paintRec.refs <= 0) {
       for (const [sig, rec] of paintMats) if (rec === p.paintRec) { paintMats.delete(sig); break; }
-      p.paintRec.mat.dispose();
+      p.paintRec.mat.dispose(); if (p.sheet) p.mesh.material.dispose();
     }
   }
   // write the pool's drawn instances contiguously (in-view members only)
   function rebuild(p) {
+    if (p.sheet) { rebuildSheet(p); return; }
     const arr = p.mesh.instanceMatrix.array;
     const col = p.colored ? p.mesh.instanceColor.array : null;
     const all = fullDraw || p.cast;             // a caster may shadow into view from off-screen
@@ -411,12 +573,12 @@
   /* ---- records ------------------------------------------------------------ */
   function newEntry() {
     return freeEntries.pop() || { pool: null, idx: -1, rec: null, src: null, mat: null, geo: null, paint: false,
-      m: new Float32Array(16), cr: 1, cg: 1, cb: 1 };
+      m: new Float32Array(16), cr: 1, cg: 1, cb: 1, er: 0, eg: 0, eb: 0, ro: 1, me: 0, en: 1, place: 0, shape: null, neg: false, plain: "", env: null };
   }
   function newRec() {
     return freeRecs.pop() || { mover: false, exact: false, car: null, entries: [], hid: [], cx: 0, cy: 0, cz: 0, r: 0, inView: true, px: 0, pz: 0, ph: 0,
       gx: 0, gy: 0, gz: 0, rx: 0, ry: 0, rz: 0, vis: null, gch: 0, vch: 0, lod: false, lodPending: false, cabOff: false, hasCab: false,
-      vpx: 0, vpy: 0, vpz: 0, vrx: 0, vry: 0, vrz: 0, st: 0 };
+      vpx: 0, vpy: 0, vpz: 0, vrx: 0, vry: 0, vrz: 0, st: 0, hung: [], pose: [] };
   }
   /* DISTANCE IS FROM THE EYE, IN 3D. It was ground distance, so from a
      helicopter 120 m up every car under it counted as 0 m away and drew
@@ -467,14 +629,14 @@
       if (poolList.length && !this.getRenderTarget() && !sameView(camera)) {
         for (let i = 0; i < poolList.length; i++) {
           const p = poolList[i];
-          if (p.nAll > p.nIn && !p.warmUntil) { p._flip = true; p.mesh.count = p.nAll; p.mesh.visible = true; flipped = true; }
+          if (p.nAll > p.nIn && !p.warmUntil) { p._flip = true; show(p, p.nAll); flipped = true; }
         }
       }
       try { return orig.apply(this, arguments); }
       finally {
         if (flipped) for (let i = 0; i < poolList.length; i++) {
           const p = poolList[i];
-          if (p._flip) { p._flip = false; p.mesh.count = p.nIn; p.mesh.visible = p.nIn > 0; }
+          if (p._flip) { p._flip = false; show(p, p.nIn); }
         }
       }
     };
@@ -553,7 +715,7 @@
         m.onBeforeCompile = function (sh, r) { for (let i = 0; hooks && i < hooks.length; i++) hooks[i].call(this, sh, r); if (isStd) surfHook(sh); };
         m.customProgramCacheKey = function () { return "cbzCarTrim|" + (isStd ? "surf|" : "") + hk; };
       }
-      m._shared = true;
+      m._shared = true; m._cbzTrimHooks = hooks || [];
       m.name = "car-inst-trim-" + k;
       trimMatCache.set(k, m);
       return m;
@@ -574,7 +736,7 @@
        The numbers are read from the arrays themselves (vehicles.js CBZ.attrNumbers), packed
        ones as three would give them back: getX again and again was most of the merge */
     function bakePart(it, off, pos, nrm, col, emi, surf) {
-      const g = it.geo, A = g.attributes, m4 = it.relM.elements, idx = g.index ? g.index.array : null, count = idx ? g.index.count : A.position.count;
+      const g = it.geo, A = g.attributes, m4 = it.relM.elements, count = A.position.count;
       const NO = CBZ.attrNumbers, P = NO(A.position), N = A.normal ? NO(A.normal) : null, C = col && A.color && it.mat && it.mat.vertexColors ? NO(A.color) : null, E = emi && A.cbzEmis ? NO(A.cbzEmis) : null;
       _mn.getNormalMatrix(it.relM);
       const n9 = _mn.elements, M = Math.max, pa = P.a, na = N && N.a, c = it.mat && it.mat.color, mr = c ? c.r : 1, mg = c ? c.g : 1, mb = c ? c.b : 1;
@@ -582,7 +744,7 @@
       const cr0 = Math.max(0, Math.min(255, Math.round(mr * 255))), cg0 = Math.max(0, Math.min(255, Math.round(mg * 255))), cb0 = Math.max(0, Math.min(255, Math.round(mb * 255)));
       const ro = surf ? Math.round(255 * Math.min(1, it.mat.roughness != null ? it.mat.roughness : 1)) : 0, me = surf ? Math.round(255 * Math.min(1, it.mat.metalness || 0)) : 0;
       for (let k = 0; k < count; k++) {
-        const vi = idx ? idx[k] : k;
+        const vi = k;
         let q = vi * P.s + P.o;
         const x = M(pa[q] / P.k, P.lo), y = M(pa[q + 1] / P.k, P.lo), z = M(pa[q + 2] / P.k, P.lo), w = 1 / (m4[3] * x + m4[7] * y + m4[11] * z + m4[15]);
         pos[off] = (m4[0] * x + m4[4] * y + m4[8] * z + m4[12]) * w; pos[off + 1] = (m4[1] * x + m4[5] * y + m4[9] * z + m4[13]) * w; pos[off + 2] = (m4[2] * x + m4[6] * y + m4[10] * z + m4[14]) * w;
@@ -609,13 +771,14 @@
     }
     // (stops between two parts: core/loop.js inPieces)
     function* mergedCarGeo(items, withColors, withSurf) {
-      let totalV = 0;
+      let totalV = 0, totalX = 0;
       for (let i = 0; i < items.length; i++) if (!readable(items[i].geo, withColors)) return null;
       for (let i = 0; i < items.length; i++) {
-        const g = items[i].geo;
-        totalV += g.index ? g.index.count : g.attributes.position.count;
+        const g = items[i].geo, n = g.attributes.position.count;
+        totalV += n; totalX += g.index ? g.index.count : n;
       }
       if (!totalV) return null;
+      const X = totalV > 65535 ? new Uint32Array(totalX) : new Uint16Array(totalX); let nx = 0;      // (its corners shared as they were in its parts)
       const pos = new Float32Array(totalV * 3);
       const nrm = new Float32Array(totalV * 3);
       const col = withColors ? new Uint8Array(totalV * 3) : null;
@@ -624,7 +787,8 @@
       for (let i = 0; i < items.length; i++) {
         if (since > 9000) { since = 0; yield; }
         if (!readable(items[i].geo, withColors)) return null;             // (put away meanwhile)
-        const was = off; off = bakePart(items[i], off, pos, nrm, col, emi, surf); since += off - was;
+        const was = off, g = items[i].geo, ix = g.index && g.index.array, b = off / 3; off = bakePart(items[i], off, pos, nrm, col, emi, surf); since += off - was;
+        for (let k = 0, n = ix ? g.index.count : (off - was) / 3; k < n; k++) X[nx++] = b + (ix ? ix[k] : k);
       }
       const out = new THREE.BufferGeometry();
       out.setAttribute("position", new THREE.BufferAttribute(pos, 3));
@@ -632,8 +796,9 @@
       if (col) out.setAttribute("color", new THREE.BufferAttribute(col, 3, true));
       if (emi) out.setAttribute("cbzEmis", new THREE.BufferAttribute(emi, 3, true));
       if (surf) out.setAttribute("cbzSurf", new THREE.BufferAttribute(surf, 2, true));
+      out.setIndex(new THREE.BufferAttribute(X, 1));
       out.computeBoundingSphere();
-      out._shared = true;
+      out._shared = true; out._cbzMerged = true;
       return out;
     }
     /* THE FAR BODY OF A CAR, MADE BESIDE THE GAME. The first of a kind to be far enough away
@@ -800,7 +965,7 @@
     }
 
     if (waiting) { _found.length = 0; _hid.length = 0; c._proxyRetry = frame + 3; return false; }
-    let missing = 0;
+    let missing = 0; const sheeted = sheetOn();
     for (let i = 0; i < rawItems.length; i++) {
       const it = rawItems[i], o = it.o, m = it.m, paint = it.paint, sig = it.sig, neg = it.neg, geo = it.geo;
       let mk;
@@ -810,13 +975,17 @@
       const cast = it.isMerged ? it.cast : !!o.castShadow;
       const recv = it.isMerged ? it.recv : !!o.receiveShadow;
       const order = it.isMerged ? it.order : (o.renderOrder | 0);
-      const key = geo.id + "|" + mk + "|" + (cast ? 1 : 0) + (recv ? 1 : 0) + "|" + order + "|" + (neg ? "n" : "p");
+      // on the sheet a pool is its material, whatever the shape
+      const shape = sheeted && !Array.isArray(m) ? shapeOf(geo, wearsPicture(m)) : null;
+      if (shape === undefined) { missing++; continue; }
+      it.shape = shape; it.plain = shape && !paint ? classOf(m) : ""; if (it.plain) mk = it.plain;
+      const key = (shape ? "S" : geo.id) + "|" + mk + "|" + (cast ? 1 : 0) + (recv ? 1 : 0) + "|" + order + "|" + (neg && !shape ? "n" : "p");
       it.key = key;
       const fakeO = it.isMerged ? { material: m, castShadow: cast, receiveShadow: recv, renderOrder: order } : o;
       it.poolO = fakeO;
       if (!pools.has(key)) {
         if (canCreatePool(fakeO, paint, neg, sig)) {
-          const np = getPool(key, fakeO, geo, paint, neg, sig);
+          const np = getPool(key, fakeO, geo, paint, neg, sig, !!shape, it.plain);
           if (np.warmUntil) missing++;
         } else {
           missing++;
@@ -837,14 +1006,14 @@
     rec.rx = grp.rotation.x; rec.ry = grp.rotation.y; rec.rz = grp.rotation.z;
     rec.vis = (grp.userData && grp.userData.carVisual) || null;
     rec.gch = grp.children.length; rec.vch = rec.vis ? rec.vis.children.length : 0;
-    if (mover) markExact(rec);
+    if (mover) markExact(rec); else markHung(rec, grp);
     grp.getWorldPosition(_v2);
     rec.cx = _v2.x; rec.cy = _v2.y; rec.cz = _v2.z;
     let rad = 0;
     for (let i = 0; i < rawItems.length; i++) {
       const it = rawItems[i], o = it.o, mw = it.isMerged ? grp.matrixWorld : o.matrixWorld, key = it.key;
       const m = it.m, sig = it.sig, paint = it.paint;
-      const p = getPool(key, it.poolO, it.geo, paint, it.neg, sig);
+      const p = getPool(key, it.poolO, it.geo, paint, it.neg, sig, !!it.shape, it.plain);
       const e = newEntry();
       e.pool = p; e.rec = rec; e.src = o; e.mat = m; e.geo = o.geometry; e.paint = paint; e.isMerged = !!it.isMerged;
       const src = mw.elements, dst = e.m;
@@ -860,6 +1029,7 @@
       }
       if (p.neg) { dst[0] = -dst[0]; dst[4] = -dst[4]; dst[8] = -dst[8]; dst[12] = -dst[12]; }   // pool carries scale.x = -1
       if (paint) { e.cr = m.color.r; e.cg = m.color.g; e.cb = m.color.b; }
+      e.shape = it.shape || null; e.neg = !!it.neg; e.plain = it.plain || ""; e.env = m.envMap || null; e.er = e.eg = e.eb = 0; if (e.plain) plainNow(e); if (e.shape) placeOf(e);
       e.idx = p.members.length;
       p.members.push(e);
       if (p.members.length > p.cap) grow(p, p.members.length);
@@ -892,6 +1062,15 @@
     return true;
   }
 
+  /* WHAT HANGS ON A PARKED CAR MAY MOVE while it stands: a door, a lid, a hood somebody opens. Whoever opens one wakes the car,
+     mostly; every one of them is looked at all the same, and the car is itself again in the picture where one has stirred. */
+  function markHung(rec, grp) {
+    const H = rec.hung, P = rec.pose; for (let i = 0; i < _found.length; i++) for (let q = _found[i]; q && q !== grp; q = q.parent) { if (H.indexOf(q) >= 0) break; H.push(q); const a = q.position, r = q.rotation; P.push(a.x, a.y, a.z, r.x, r.y, r.z); }
+  }
+  function hungStill(rec) {
+    const H = rec.hung, P = rec.pose; for (let i = 0, k = 0; i < H.length; i++, k += 6) { const a = H[i].position, r = H[i].rotation; if (r.x !== P[k + 3] || r.y !== P[k + 4] || r.z !== P[k + 5] || a.x !== P[k] || a.y !== P[k + 1] || a.z !== P[k + 2]) return false; }
+    return true;
+  }
   // what an EXACT mover's last recompose saw beyond the group transform:
   // the body visual's attitude (springs) and the steer; the wheels only turn
   // while c.v is not 0, so a car stopped at a light costs a compare a frame
@@ -920,7 +1099,7 @@
       const e = E[i], dst = e.m, src = (e.isMerged ? grp.matrixWorld : e.src.matrixWorld).elements;
       for (let k = 0; k < 16; k++) dst[k] = src[k];
       if (e.pool.neg) { dst[0] = -dst[0]; dst[4] = -dst[4]; dst[8] = -dst[8]; dst[12] = -dst[12]; }
-      e.pool.dirty = true;
+      moved(e);
     }
     const w = grp.matrixWorld.elements;
     rec.cx = w[12]; rec.cy = w[13]; rec.cz = w[14];
@@ -957,7 +1136,7 @@
       const dst = e.m, src = _rm.elements;
       for (let k = 0; k < 16; k++) dst[k] = src[k];
       if (e.pool.neg) { dst[0] = -dst[0]; dst[4] = -dst[4]; dst[8] = -dst[8]; dst[12] = -dst[12]; }
-      e.pool.dirty = true;
+      moved(e);
     }
     const w = _gw.elements;
     rec.cx = w[12]; rec.cy = w[13]; rec.cz = w[14];
@@ -975,12 +1154,13 @@
       const last = mem.pop();                    // swap-remove
       if (last !== e) { mem[e.idx] = last; last.idx = e.idx; }
       p.dirty = true;
+      if (e.shape) { ST.free.push(e.place); e.shape.used--; shapeFree(e.shape); e.shape = null; e.place = 0; e.plain = ""; }
       e.pool = null; e.rec = null; e.src = null; e.mat = null; e.geo = null; e.idx = -1; e.isMerged = false;
       if (e.rel) e.rel = null;
       freeEntries.push(e);
     }
     if (rec.mergedSrcs) rec.mergedSrcs.length = 0;
-    rec.entries.length = 0; rec.hid.length = 0; rec.car = null; rec.vis = null; rec.mover = false; rec.exact = false;
+    rec.entries.length = 0; rec.hid.length = 0; rec.hung.length = 0; rec.pose.length = 0; rec.car = null; rec.vis = null; rec.mover = false; rec.exact = false;
     const k = proxies.indexOf(rec);
     if (k >= 0) { proxies[k] = proxies[proxies.length - 1]; proxies.pop(); }
     freeRecs.push(rec);
@@ -997,7 +1177,7 @@
     const c = rec.car, grp = c.group;
     if (!grp || grp.visible !== false || !grp.parent || c.dead) return false;
     if (!rec.mover) {
-      if (c.pos.x !== rec.px || c.pos.z !== rec.pz || c.heading !== rec.ph) return false;
+      if (c.pos.x !== rec.px || c.pos.z !== rec.pz || c.heading !== rec.ph || !hungStill(rec)) return false;
       if (grp.position.x !== rec.gx || grp.position.y !== rec.gy || grp.position.z !== rec.gz) return false;
       if (grp.rotation.x !== rec.rx || grp.rotation.y !== rec.ry || grp.rotation.z !== rec.rz) return false;
     }
@@ -1011,6 +1191,7 @@
     const E = rec.entries;
     for (let i = 0; i < E.length; i++) {
       const e = E[i], o = e.src;
+      if (e.plain) { if (e.mat.transparent || (e.mat.envMap || null) !== e.env) { _matSwap = true; return false; } if (plainNow(e)) writePlace(e); }      // (it belongs to another class now: a sky came to it, or it is glass)
       if (e.isMerged) continue;
       if (o.geometry !== e.geo || o.visible === false || !o.parent) return false;
       if (o.material !== e.mat && !rekey(e)) { _matSwap = true; return false; }
@@ -1037,11 +1218,13 @@
   function rekey(e) {
     const o = e.src, m = o.material, p0 = e.pool;
     if (e.paint || !m || Array.isArray(m) || !matOk(m) || isPaint(m)) return false;
-    const key = p0.geo.id + "|M" + m.id + "|" + (p0.cast ? 1 : 0) + (p0.recv ? 1 : 0) + "|" + p0.order + "|" + (p0.neg ? "n" : "p");
+    if (p0.sheet && wearsPicture(m) !== wearsPicture(e.mat)) return false;
+    const plain = p0.sheet ? classOf(m) : ""; if (plain && plain === e.plain) { e.mat = m; e.env = m.envMap || null; plainNow(e); writePlace(e); return true; }      // (a lamp lit or out: only what its place says)
+    const key = (p0.sheet ? "S" : p0.geo.id) + "|" + (plain || "M" + m.id) + "|" + (p0.cast ? 1 : 0) + (p0.recv ? 1 : 0) + "|" + p0.order + "|" + (p0.neg ? "n" : "p");
     const p = pools.get(key);
     if (!p) {
       if (canCreatePool(o, false, p0.neg, null)) {
-        const np = getPool(key, o, p0.geo, false, p0.neg, null);
+        const np = getPool(key, o, p0.geo, false, p0.neg, null, p0.sheet, plain);
         if (np.warmUntil) { _rekeyMiss = true; return false; }
       } else {
         _rekeyMiss = true;
@@ -1053,7 +1236,7 @@
     const mem = p0.members, last = mem.pop();   // swap-remove from the old pool
     if (last !== e) { mem[e.idx] = last; last.idx = e.idx; }
     p0.dirty = true;
-    e.pool = p2; e.mat = m; e.idx = p2.members.length;
+    e.pool = p2; e.mat = m; e.env = m.envMap || null; e.plain = plain; if (plain) plainNow(e); else e.er = e.eg = e.eb = 0; if (p0.sheet) writePlace(e); e.idx = p2.members.length;
     p2.members.push(e);
     if (p2.members.length > p2.cap) grow(p2, p2.members.length);
     p2.dirty = true; p2.emptyAt = 0;
@@ -1063,7 +1246,8 @@
   // THE LAST WORD BEFORE THE DRAW: validate, cull, upload.
   function frameTick() {
     frame++;
-    newPoolsThisFrame = 0;
+    newPoolsThisFrame = 0; AT.took = 0;
+    if (casts() !== CASTS) { CASTS = !CASTS; for (let i = 0; i < poolList.length; i++) if (poolList[i].cast) poolList[i].dirty = true; }
     newShadersThisFrame = 0;
     if (poolList.length) wrapRender();
     const g = CBZ.game;
@@ -1158,6 +1342,7 @@
       // one empty for ~10 s at 60 fps goes, so crashed/one-off buckets don't pile up
       if (!p.members.length && p.emptyAt && frame - p.emptyAt > 600) dropPool(p);
     }
+    sendPlaces();
   }
   if (CBZ.onAlways) CBZ.onAlways(999.5, frameTick);
 
@@ -1166,7 +1351,7 @@
     if (!poolList.length) return;
     fullDraw = true;
     for (let i = 0; i < poolList.length; i++) rebuild(poolList[i]);
-    fullDraw = false;
+    fullDraw = false; sendPlaces();
     for (let i = 0; i < poolList.length; i++) poolList[i].dirty = true;   // recompacted before the main draw
   };
 
@@ -1181,7 +1366,8 @@
     for (let i = 0; i < poolList.length; i++) {
       const p = poolList[i];
       instances += p.members.length;
-      if (p.mesh.visible && p.mesh.count > 0) {
+      if (p.sheet) { if (p.mesh.visible && p.nIn > 0) { drawnPools++; tris += p.nIn / 3; for (const e of p.members) if (e.rec.inView) drawn++; } }
+      else if (p.mesh.visible && p.mesh.count > 0) {
         drawnPools++; drawn += p.mesh.count;
         const g = p.geo, n = g.index ? g.index.count : g.attributes.position.count;
         tris += (n / 3) * p.mesh.count;
