@@ -1153,7 +1153,9 @@
     //      lingers (chill) and barely earns; a watcher hangs back and observes. This
     //      only TILTS the utility race — the urgent needs (a craving, a grudge, a
     //      provoked crew) still win, so behaviour stays emergent, not scripted. ----
-    const role = CBZ.cityPedRole ? CBZ.cityPedRole(ped) : (ped._role || ped.archetype);
+    // (it asked for this under a name city/roles.js had taken for the word over his head, and got "" for everybody: the
+    // buskers went to work and the commuters did not)
+    const role = CBZ.cityLifeRole ? CBZ.cityLifeRole(ped) : (ped._role || ped.archetype);
     if (role === "commuter" || role === "vendor") sEarn *= 1.25;
     else if (role === "jogger" || role === "tourist" || role === "busker") { sChill *= 1.7; sEarn *= 0.65; }
     else if (role === "panhandler") { sChill *= 1.5; sEarn *= 0.4; }
