@@ -592,12 +592,10 @@
       const m = r.vertical ? r.z : r.x, lo = m - r.len / 2, hi = m + r.len / 2; if (lo > c - half - 4 || hi < c + half + 4) continue;
       const piece = function (a, b, more) { const q = Object.assign({}, r, more); q.len = b - a; if (r.vertical) q.z = (a + b) / 2; else q.x = (a + b) / 2; return q; };
       const up = piece(c - half, c + half, { elevated: true, y: G.clearTop, prof: G.S.map(function (p) { return Math.round(p.y * 1000) / 1000; }), deck: G.id, w: G.deckHalf * 2, lanesPerDir: 2, laneW: 3.9, median: true, medianW: 0.4 });
-      const past = piece(c + half, hi, null), n = piece(lo, c - half, null); Object.assign(r, n); L.push(up, past);
+      const few = { lanesPerDir: 2, laneW: 3.9, medianW: 0.4 }, past = piece(c + half, hi, hi - c - half < 60 ? few : null), n = piece(lo, c - half, c - half - lo < 60 ? few : null);
+      Object.assign(r, n); L.push(up, past);                                    // (a few car lengths before and after it: nobody takes a third lane there)
     }
   }
-  /* What of a deck is under a car that is not the player's: the highest one that is no more than a step over
-     where it is already. A car left standing up there, a police car, a column without a road record of its own
-     stay on the bridge; whoever drives under it is not lifted onto it. -Infinity: none. */
   // every deck there is, by squares of 128 m: the flyovers of this file, and the metros' bridges, which are road records
   let _over = null, _overN = -1, _overR = null;
   function overs() {
@@ -608,6 +606,9 @@
     if (R) for (const r of R) if (r && r.elevated && !r.prof && r.y > 1) { const w = (r.w || 18) / 2, l = r.len / 2; put(r.x - (r.vertical ? w : l), r.x + (r.vertical ? w : l), r.z - (r.vertical ? l : w), r.z + (r.vertical ? l : w), function (x, z) { return CBZ.roadDeckY ? CBZ.roadDeckY(r, x, z) : NaN; }); }
     _over = M; _overN = n; _overR = R; return M;
   }
+  /* What of a deck is under a car that is not the player's: the highest one that is no more than a step over
+     where it is already. A car left standing up there, a police car, a column without a road record of its own
+     stay on the bridge; whoever drives under it is not lifted onto it. -Infinity: none. */
   CBZ.roadDeckUnder = function (x, z, y, step) {
     const L = overs().get(Math.floor(x / 128) * 4099 + Math.floor(z / 128)); let top = -Infinity; if (!L) return top;
     for (let i = 0; i < L.length; i++) { const e = L[i]; if (x < e[0] || x > e[1] || z < e[2] || z > e[3]) continue; const t = e[4](x, z); if (t > top && t <= y + (step || 1)) top = t; }
