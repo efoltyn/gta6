@@ -249,6 +249,38 @@
      calls for a yield inside it, so nothing pays a step's bookkeeping (the
      venue census) per yield for a run that never hands the frame back. */
   CBZ.sliceSync = function (fn) { syncN++; try { return fn(); } finally { syncN--; } };
+  /* CBZ.sliceLater(gen, o): A ROOM THAT IS MADE WHILE YOU WALK UP TO IT. A phone fits out a
+     flat, an office floor, a hotel's rooms when you come near, and each did it whole in
+     the one step in which you did. `gen` (a generator that yields on the slice clock) is
+     run three milliseconds a step instead, one after the other. o.alive() false: it is
+     left where it is (the house came down). o.took({cols, plats, beds, seats}): what the
+     world's lists got from it in one step (others file theirs in between). o.over(): it
+     is through. -> { over, now() }: now() has the rest at once, for who stands at the door. */
+  const laters = [];
+  CBZ.sliceLater = function (gen, o) {
+    const L = { over: false, now: function () { while (!L.over) laterStep(L); } };
+    L.it = gen; L.o = o || {}; laters.push(L);
+    return L;
+  };
+  const LISTS = [["cols", "colliders"], ["plats", "platforms"], ["beds", "propBeds"], ["seats", "propSeats"]];
+  function laterStep(L) {
+    const o = L.o; let over = true;
+    if (!o.alive || o.alive()) {
+      const was = LISTS.map(function (l) { return CBZ[l[1]] ? CBZ[l[1]].length : 0; });
+      CBZ.sliceBegin();
+      try { over = !!L.it.next().done; } catch (e) { console.error("[slice later]", e); }
+      let got = null;
+      for (let i = 0; i < 4; i++) { const A = CBZ[LISTS[i][1]]; if (A && A.length > was[i]) (got || (got = {}))[LISTS[i][0]] = A.slice(was[i]); }
+      if (got && o.took) o.took(got);
+      if (over && o.over) { try { o.over(); } catch (e) { console.error("[slice later]", e); } }
+    }
+    if (over) { L.over = true; const i = laters.indexOf(L); if (i >= 0) laters.splice(i, 1); }
+  }
+  if (CBZ.onUpdate) CBZ.onUpdate(47.955, function () {
+    if (!laters.length) return;
+    const t0 = performance.now();
+    do laterStep(laters[0]); while (laters.length && performance.now() - t0 < 3);
+  });
   const late = CBZ.sliceLate;
   function noop() {}
   const MAP_MEAN = new WeakMap();      // a surface map -> its mean linear colour (islandSteps mapMean)
@@ -7265,11 +7297,6 @@
       return { roofHover: hover, scanned: scanned, list: list };
     };
 
-    function drainIntGen(gen) {
-      let r = gen.next();
-      while (!r.done) r = gen.next();
-      return r.value;
-    }
     function isArenaBldDown(b) {
       if (!b) return false;
       if (b.fallen || b._tornDown) return true;
@@ -7292,33 +7319,65 @@
         if (realB && realB !== b) hideBuildingRooms(realB);
       });
     }
-    function buildLazyInterior(b) {
+    /* THE INSIDE OF A HOUSE COMES WHILE YOU WALK UP TO IT. A phone furnishes a house when
+       you are 26 m off, and it did all of it in that one step, two houses if two were
+       near. The makers pause anyway (islandSteps); so one house at a time, three
+       milliseconds a step, and he who stands at the door before it is done has the rest
+       at once. What was there stays filed until all of the new stands. */
+    let lazyNow = null;                       // { b, it, made: [meshes] }
+    function lazyBegin(b) {
       if (!b || b._houseIntBuilt || isArenaBldDown(b) || !b.group || (!b._lazyHouseInt && !b._lazyTowerInt)) return false;
+      const made = []; lazyNow = { b: b, it: lazySteps(b, made), made: made };
+      return true;
+    }
+    // ms: so long at most; none: to the end. true: nothing is under way any more
+    function lazyPump(ms) {
+      const t0 = ms == null ? 0 : performance.now();
+      while (lazyNow) {
+        const L = lazyNow;
+        if (isArenaBldDown(L.b) || !L.b.group || !L.b.group.parent) {              // (it came down meanwhile, or the island went)
+          for (const m of L.made) { if (m.parent) m.parent.remove(m); if (m.geometry && !m.geometry._shared) m.geometry.dispose(); }
+          lazyNow = null; break;
+        }
+        let done = true; try { done = L.it.next().done; } catch (e) { console.error("[island interior]", e); L.b._houseIntBuilt = true; }
+        if (done) { lazyNow = null; break; }
+        if (ms != null && performance.now() - t0 >= ms) return false;
+      }
+      return true;
+    }
+    function* lazySteps(b, outMeshes) {
       const ud = b.group.userData;
       const skip = b._clearedFloors || (b._clearedFloors = new Set());
-      const furnArr = b.interior && b.interior.furn ? b.interior.furn : [];
-      for (let i = 0; i < furnArr.length; i++) if (furnArr[i] && furnArr[i].cleared) skip.add(furnArr[i].L);
-      furnArr.length = 0;
-      const lazyCols = [], outMeshes = [];
+      const filed = b.interior && b.interior.furn ? b.interior.furn : [], furnArr = [];
+      for (let i = 0; i < filed.length; i++) if (filed[i] && filed[i].cleared) skip.add(filed[i].L);
+      const lazyCols = [];
       const bed0 = islandBeds.length;
-      const runBuild = function () {
+      let gen = null;
+      {
         if (b._lazyHouseInt) {
           const H = Object.assign({
             group: b.group, cols: b.colliders, lazyCols: lazyCols,
             furn: furnArr, skipFloors: skip, outMeshes: outMeshes,
           }, b._lazyHouseInt);
-          drainIntGen(houseInterior(H));
+          gen = houseInterior(H);
         } else if (b._lazyTowerInt) {
           const T = Object.assign({
             group: b.group, cols: b.colliders, lazyCols: lazyCols,
             furn: furnArr, skipFloors: skip, outMeshes: outMeshes,
           }, b._lazyTowerInt);
-          drainIntGen(towerInterior(T));
+          gen = towerInterior(T);
         }
-      };
-      if (CBZ.sliceSync) CBZ.sliceSync(runBuild); else runBuild();
+      }
+      for (let over = !gen; !over;) {
+        const step = function () { over = gen.next().done; };
+        if (CBZ.sliceSync) CBZ.sliceSync(step); else step();
+        if (!over) yield;
+      }
       // Preserve cleared-floor placeholders so any subsequent IV.clear() stays idempotent
       skip.forEach(function (L) { furnArr.push({ L: L, runs: {}, cols: [], covers: [], cleared: true }); });
+      let again = false;                      // (a floor cleared while this was made: made once more without it)
+      for (let i = 0; i < filed.length; i++) if (filed[i] && filed[i].cleared && !skip.has(filed[i].L)) { again = true; for (const f of furnArr) if (f.L === filed[i].L) f.cleared = true; }
+      filed.length = 0; for (const f of furnArr) filed.push(f);
       // Rotate furniture/HVAC colliders from building-local world axes by b.rotY
       const yaw = b.rotY || 0;
       const co = Math.round(Math.cos(yaw)), si = Math.round(Math.sin(yaw));
@@ -7369,7 +7428,9 @@
       b._lazyIntCols = lazyCols;
       b._lazyIntBeds = regBeds;
       b._houseIntBuilt = true;
-      return true;
+      ud.roomsOn = true;
+      for (let j = 0; j < rooms.length; j++) rooms[j].visible = true;
+      if (again) evictLazyInterior(b);
     }
     function evictLazyInterior(b) {
       if (!b || !b._houseIntBuilt || b.fallen || b._dmg > 0 || (!b._lazyHouseInt && !b._lazyTowerInt)) return false;
@@ -7429,10 +7490,11 @@
 
     const MOBILE_LOD = !!CBZ.isMobileDevice;
     const ROOM_FAR = MOBILE_LOD ? 38 : 60, ROOM_NEAR = MOBILE_LOD ? 26 : 50;
-    const LAZY_BUILD_D = 26, LAZY_EVICT_D = 58, LAZY_MAX_TICK = 2;
+    const LAZY_BUILD_D = 26, LAZY_EVICT_D = 58;
     let _tornT = 0.25;
     if (CBZ.onUpdate) CBZ.onUpdate(47.97, function (dt) {
       if (!arena || !CBZ.game || !CBZ.islandModeOn(CBZ.game.mode)) return;
+      if (lazyNow) lazyPump(3);
       _tornT += dt || 0;
       if (_tornT < 0.25) return;
       _tornT = 0;
@@ -7492,18 +7554,13 @@
       }
       if (toBuild && toBuild.length) {
         if (toBuild.length > 1) toBuild.sort(function (a, b2) { return a.d - b2.d; });
-        let builtNow = 0;
         for (let i = 0; i < toBuild.length; i++) {
           const it = toBuild[i];
-          if (builtNow >= LAZY_MAX_TICK && it.d >= 6) break;
-          if (buildLazyInterior(it.b)) {
-            builtNow++;
-            const ud = it.b.group && it.b.group.userData;
-            if (ud) {
-              ud.roomsOn = true;
-              if (ud.rooms) for (let j = 0; j < ud.rooms.length; j++) ud.rooms[j].visible = true;
-            }
-          }
+          if (it.d < 6) {                     // (at the door: whole, now; what was under way before it)
+            if (lazyNow && lazyNow.b !== it.b) lazyPump();
+            if (!lazyNow) lazyBegin(it.b);
+            lazyPump();
+          } else { if (!lazyNow) lazyBegin(it.b); break; }
         }
       }
     });

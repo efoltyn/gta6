@@ -192,6 +192,7 @@
     return null;
   };
 
+  if (CBZ.atStart) CBZ.atStart(build);                      // (config.js: while he reads the menu)
   if (CBZ.onUpdate) CBZ.onUpdate(9.75, function (dt) {
     if (!g || g.mode !== "city") return;
     build();

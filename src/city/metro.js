@@ -1742,7 +1742,10 @@
           const col = b.farWall != null
             ? (b.farWallGraded ? b.farWall : (grade ? grade(b.farWall) : b.farWall))
             : (grade && typeof b.sign === "number" ? grade(b.sign) : b.sign);
-          rec = builtPut({ x: lx, z: lz, y: 0, w: w, d: d, h: +b.h, storeys: b.storeys, color: col, facade: "office",
+          const f = b.far;                                // (city/towngen.js: what the shell will be)
+          if (f) rec = builtPut({ x: lx, z: lz, y: 0, w: w, d: d, storeys: f.storeys, fh: f.fh, color: f.color, facade: f.facade, masonry: f.masonry,
+            isHouse: f.isHouse, lived: livedIn(b, lot), roof: f.roof, style: f.style }, "lots");
+          else rec = builtPut({ x: lx, z: lz, y: 0, w: w, d: d, h: +b.h, storeys: b.storeys, color: col, facade: "office",
             isHouse: !!b.isHouse, lived: livedIn(b, lot), roof: b.roofKind || b.roof || null, style: b.dressStyle || b.style || null }, "lots");
         }
       }
@@ -1762,6 +1765,7 @@
     // Share terrainFogScale(0.10) + aerialHaze with metro cities & continent ground
     // instead of plain fogScale=1.0 (which turned distant downtown towers chalk-white)
     BUILT.mat = MF.fadeMaterial("far", { raw: true, readyMap: { map: BUILT.mapU, size: BUILT.sizeU, attr: "aFarId" } });
+    if (CBZ.FRONTIER && CBZ.frontier && CBZ.frontier.valleyHaze) CBZ.frontier.valleyHaze(BUILT.mat);      // (a town's tile comes at 1400 m: its houses are haze there, as the ground under them is)
     BUILT.prep = MF.prepare(P, { root: g, tile: TILE, name: "built", noKit: true });
     const M = BUILT.M = { id: "built", name: "Built world", tier: "built", biome: null, plan: P, regions: [], group: g, tiles: [], site: null, lakes: [],
       fabric: BUILT.prep, ground: null, trees: [], built: true };
@@ -1980,6 +1984,7 @@
     }
     for (const t of BUILT.M.tiles) builtShow(t);
   }
+  if (CBZ.atStart) CBZ.atStart(builtSweep);                 // (config.js: from the menu, round where he will stand)
   // every frame: arriving shells dissolve their copies away; the texture goes up
   function builtFrame(dt) {
     if (!BUILT.M) return;

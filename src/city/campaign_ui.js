@@ -1021,6 +1021,7 @@
     unpinReplies();
     closeCine();
     hideSubtitle();
+    if (SAID.h) { SAID.h.stop(); SAID.h = null; }      // (answered, or called off, before he had finished)
     if (lineTimer) { clearTimeout(lineTimer); lineTimer = 0; }
     document.body.classList.remove("campaign-dialogue-active");
     // A FATAL ANSWER: the man who asked goes for his gun the instant you say
@@ -1061,9 +1062,22 @@
     }
     return best;
   }
+  const SAID = { h: null, wait: 0 };               // a line that takes more than one breath: its handle, and the seconds before its last one
   function speakLine(meta, speaker, text, asking) {
     if (!CBZ.speech || !text) return false;
     const secs = Math.min(4, 1.4 + String(text).length * 0.05);
+    /* HE SAYS ALL OF IT, AND THEN YOU ANSWER. One breath is 56 characters (systems/speech.js), and say() keeps what fits and
+       drops the rest without a word. At the border it left "You're safe. They won't follow you here." over Stay and Go back,
+       and dropped "Stay, and it's over for you over there": a tap that ended a presidency. A longer line is said in breaths
+       by the same mouth, and its last one stands over the answers, which wait for it. */
+    const bits = CBZ.speech.pieces && CBZ.speech.lines ? CBZ.speech.pieces(text) : [text];
+    if (bits.length > 1 && !(meta && meta._last)) {
+      const dlg = state.dialogue, last = bits.pop(), who = meta && meta.phone ? "phone" : ((meta && meta.actor) || (speaker && typeof speaker === "object" && (speaker.group || speaker.pos) ? speaker : null) || findSpeaker(speakerName(speaker)) || (asking ? "phone" : null));
+      if (!who) return false;
+      SAID.wait = bits.reduce(function (a, t) { return a + Math.min(4, 1.6 + t.length * 0.045); }, 0);      // (speech.js secsOf: how long each of them stands)
+      SAID.h = CBZ.speech.lines(bits.map(function (t) { return { by: who, line: t }; }), function () { SAID.h = null; if (state.dialogue === dlg && dlg) speakLine(Object.assign({}, meta || {}, { _last: true }), speaker, last, asking); });
+      return true;
+    }
     if (meta && meta.phone) return CBZ.speech.phone(text, { secs: secs, asking: !!asking });
     const actor = (meta && meta.actor) || (speaker && typeof speaker === "object" && (speaker.group || speaker.pos) ? speaker : null) || findSpeaker(speakerName(speaker));
     // A question with reply buttons under it must be heard, or the buttons
@@ -1191,7 +1205,7 @@
      on lands (a voice on the phone): the old bottom reply strip is gone. */
   const DIRS = ["up", "left", "right"];
   const CP = { el: null, sub: null, who: null, line: null, bar: null, pad: null, btn: {}, open: false, ready: false,
-    t: 0, delay: 0, dur: 0, slots: {}, meta: null, speaker: null, picked: null };
+    t: 0, delay: 0, dur: 0, slots: {}, meta: null, speaker: null, picked: null, down: null };
   function cineFramed() { return !!(CBZ.cineActive && CBZ.cineActive()); }
   function ensureCine() {
     if (CP.el || !document.body) return CP.el;
@@ -1220,9 +1234,22 @@
     CP.bar = el.querySelector(".cine-timer i");
     CP.pad = el.querySelector(".cine-pad");
     DIRS.forEach(function (d) { CP.btn[d] = el.querySelector(".cine-ans[data-slot='" + d + "']"); });
+    /* A FINGER ANSWERS ONLY WITH A TOUCH THAT BEGAN ON THE ANSWER, a quarter of
+       a second after it stood there. The question comes up beside the thumb
+       that was hitting somebody: that blow is not a yes. */
+    const press = function (event) {
+      const b = event.target.closest && event.target.closest("[data-slot]");
+      CP.down = b && CP.ready && CP.t - CP.delay >= 0.25 ? b.getAttribute("data-slot") : null;
+    };
+    el.addEventListener("pointerdown", press);
+    el.addEventListener("touchstart", press, { passive: true });
     el.addEventListener("click", function (event) {
       const b = event.target.closest && event.target.closest("[data-slot]");
-      if (b) { event.preventDefault(); cinePick(b.getAttribute("data-slot")); }
+      if (!b) return;
+      event.preventDefault();
+      const d = b.getAttribute("data-slot"), began = CP.down; CP.down = null;
+      if (inputMode() === "touch" && event.isTrusted && began !== d) return;
+      cinePick(d);
     });
     return el;
   }
@@ -1284,12 +1311,15 @@
     CP.line.textContent = line;
     CP.sub.classList.toggle("empty", !line);
     const chars = textOf(text, "").length;
-    CP.delay = chars ? Math.max(0.6, Math.min(2.4, 0.5 + chars * 0.03)) : 0.25;
+    CP.delay = (chars ? Math.max(0.6, Math.min(2.4, 0.5 + Math.min(56, chars) * 0.03)) : 0.25) + (framed ? 0 : SAID.wait);
     const to = CP.meta.timeout;
     CP.dur = to === false || to === 0 ? 0 : (isFinite(to) && to > 0 ? +to : 8);
     CP.t = 0; CP.ready = false; CP.open = true;
     CP.el.classList.remove("ready", "line-only");
-    CP.subOnly = false;
+    CP.subOnly = false; CP.down = null;
+    // where they stand is settled now, for as long as they stand (systems/touch.js byThumb); a framed scene has its line under them
+    if (CBZ.byThumb) CBZ.byThumb.come(CP.el, framed || inputMode() !== "touch");
+    ["right", "up", "left"].filter(function (d) { return !!CP.slots[d]; }).forEach(function (d, i) { CP.btn[d].setAttribute("data-row", String(i)); });      // (counted from the thumb upward)
     CP.el.classList.toggle("timed", CP.dur > 0);
     if (CP.bar) CP.bar.style.transform = "scaleX(1)";
     CP.el.classList.add("show");
@@ -1418,6 +1448,7 @@
       actor: metadata && metadata.actor ? metadata.actor : null,
       meta: metadata,
     };
+    if (SAID.h) { SAID.h.stop(); SAID.h = null; } SAID.wait = 0;
     const framed = cineFramed();
     const cinematic = normalized.length > 0 && (framed || !!(metadata && metadata.cinematic));
     // framed by the scene camera, the line is the subtitle; otherwise it is
@@ -1447,7 +1478,7 @@
       lineTimer = setTimeout(function () { lineTimer = 0; finishDialogue(null, false); }, hold);
     } else {
       // a plain line is done when it has been said (or, unspoken, at once)
-      const hold = spoke ? Math.min(4, 1.4 + state.dialogue.text.length * 0.05) * 1000 : 0;
+      const hold = spoke ? (SAID.wait + Math.min(4, 1.4 + state.dialogue.text.length * 0.05)) * 1000 : 0;
       lineTimer = setTimeout(function () { lineTimer = 0; finishDialogue(null, false); }, hold);
     }
     return new Promise(function (resolve) { choiceResolve = resolve; });
@@ -1455,6 +1486,7 @@
   // the subtitle alone (no answers): a framed scene's line
   function showSubtitle(speaker, text) {
     if (!ensureCine()) return;
+    if (CBZ.byThumb) CBZ.byThumb.go(CP.el);
     CP.slots = {};
     DIRS.forEach(function (d) { CP.btn[d].textContent = ""; CP.btn[d].classList.add("empty"); if (CP.pad) CP.pad.classList.remove("has-" + d); });
     CP.who.textContent = speakerName(speaker);

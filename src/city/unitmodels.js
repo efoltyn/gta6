@@ -114,6 +114,7 @@
   }
   CBZ.cityUnitCrew = crewAboard;
 
+  const SHAPES = Object.create(null);
   function unitBuild(id, o) {
     o = o || {};
     const K = CBZ.unitKit, def = K && K.get ? K.get(id) : null;
@@ -130,6 +131,8 @@
     } catch (e) { console.warn("[units] " + id + " build failed:", e); b = null; }
     if (!b || !b.group) return null;
     const g = b.group, rig = b.rig || g.userData.rig || null;
+    // (the kind's shapes stay with its file when the last of them has gone: held packed, core/heldpack.js)
+    if (!SHAPES[id]) { const S = SHAPES[id] = {}; let n = 0; g.traverse(function (o) { if (o.geometry && o.geometry.attributes) S[n++] = o.geometry; }); (CBZ.heldShelves = CBZ.heldShelves || []).push(S); }
     if (rig && typeof rig.mark === "function") { try { rig.mark(nation, ground, sc); } catch (e) {} }
     if (rig && rig.settle) { try { rig.settle(); } catch (e) {} }
     g.rotation.order = "YXZ";

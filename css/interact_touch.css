@@ -83,6 +83,8 @@
 @media (orientation: portrait){
   :root{ --sv-bottom: calc(78px + env(safe-area-inset-bottom, 0px)); }
 }
+/* on its side it is 325 to 340 px high in Safari: five verbs of 48 and the name over them went out over the top edge */
+@media (max-height: 480px){ :root{ --sv-h: 42px; --sv-gap: 6px; } }
 /* A TABLET'S THUMB (owner, iPad 2026-10-19: "buttons are a little bit too
    small on iPad"). 48 is a phone number; an iPad held in two hands gets 58,
    the same capsule the jail's person dock wears (css/hud.css .wdock). */
@@ -184,6 +186,15 @@
   bottom: calc(96px + env(safe-area-inset-bottom, 0px));
 }
 
+/* BY THE THUMB, on foot with no gun out (systems/touch.js byThumb): four verbs stacked over each other ended 430 px from the
+   corner the thumb rests in. Upright they stand two in a row, the first left of the jump button, the next over it. A small
+   phone and a phone on its side have them near enough where they are. */
+@media (max-width: 560px) and (min-height: 601px){
+  body.touch #survVerbs.near{ right: 12px; bottom: calc(max(190px, 145px + var(--tb-lift, 0px)) + env(safe-area-inset-bottom, 0px)); width: 310px; flex-direction: row-reverse; flex-wrap: wrap-reverse; justify-content: flex-start; gap: 8px; }
+  body.touch #survVerbs.near .svbtn:first-child{ margin-right: 92px; }
+  body.touch #survVerbs.near .sv-who{ flex: 0 0 100%; max-width: none; text-align: right; }
+}
+
 /* 3. THE PRISON'S PEOPLE: on touch a tapped man's verbs sit in the dock left
    of the thumb cluster (css/hud.css .wprompt.wdock; the spot is derived from
    the live control rects by systems/interactions.js dockSpot). The old
@@ -205,3 +216,4 @@ body.cine-prompt-open .wprompt, body.cine-prompt-open .wprompt *{ visibility:hid
    at 260. The answers stand from 244 up. Fire and jump stay: you can always do something else than answer.) */
 body.touch.cine-prompt-open #treload, body.touch.cine-prompt-open #tswap,
 body.touch.cine-prompt-open #tscope, body.touch.cine-prompt-open #tExit{ visibility:hidden!important; pointer-events:none!important; }
+@media (max-height: 600px){ body.touch.cine-prompt-open #taim{ visibility:hidden!important; pointer-events:none!important; } }      /* (on a short screen AIM stands in that column too) */

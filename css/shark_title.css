@@ -161,3 +161,15 @@ body.mode-sharksim #interact{display:none !important;}
 #sharkRestartBtn{display:none;}
 body.mode-sharksim #sharkRestartBtn{display:block;}
 body.mode-sharksim #settingsOpenBtn{display:none !important;}
+
+/* under a thumb: the other games were words 24 px high, four pixels apart, the
+   last row on the home bar. One strip of buttons to push sideways. */
+body.touch #sharkTitle{padding-top:calc(max(14px,2.4vh) + env(safe-area-inset-top,0px)); padding-bottom:calc(max(8px,1.6vh) + env(safe-area-inset-bottom,0px));}
+body.touch #sharkTitle .st-quality button{min-height:44px;}
+body.touch #sharkTitle .st-more.on{
+  flex-wrap:nowrap; justify-content:flex-start; width:100%; overflow-x:auto; gap:8px; scrollbar-width:none;
+  padding:0 env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);
+}
+body.touch #sharkTitle .st-more::-webkit-scrollbar{display:none;}
+body.touch #sharkTitle .st-more > *{flex:0 0 auto; white-space:nowrap;}
+body.touch #sharkTitle .st-more button{min-height:44px; padding:0 14px; border-radius:22px; background:rgba(4,30,52,.55); font-size:12px; letter-spacing:.06em; text-decoration:none;}

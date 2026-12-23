@@ -5214,7 +5214,9 @@
     const Q = new Uint32Array(n); Q.set(dbQ); dbQ = Q;
     const O = new Uint16Array(n); O.set(dbO); dbO = O;
   }
-  CBZ.goreNoteStatics = function (root) {
+  // (it may stop between two of the root's own parts: config.js CBZ.steps)
+  const inSteps = CBZ.steps || function (gen) { return function () { const it = gen.apply(this, arguments); let r; do r = it.next(); while (!r.done); return r.value; }; };      // (a page without config.js: in one go)
+  CBZ.goreNoteStatics = inSteps(function* (root) {
     if (!root || !root.traverse) return 0;
     const cap = Math.round(CBZ.qScale ? CBZ.qScale(12000, 40000) : 24000);
     const isRef = CBZ.colliderRefHas, refs = new Set();                 // (whose box is it: physics.js)
@@ -5222,7 +5224,7 @@
     try { root.updateMatrixWorld(true); } catch (e) { /* as they are */ }
     const owners = new Map();
     let added = 0;
-    root.traverse(function (o) {
+    const note = function (o) {
       if (added >= cap || !o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || dbSeen.has(o)) return;
       const g = o.geometry, p = g && g.parameters;
       // a box, or a ROUND BAR / PIPE (a thin cylinder along a world axis:
@@ -5280,9 +5282,12 @@
       }
       dbSeen.add(o);
       dbN++; added++;
-    });
+    };
+    const tired = CBZ.pacer ? CBZ.pacer() : function () { return false; };
+    note(root);
+    for (const c of root.children.slice()) { c.traverse(note); if (tired()) { yield; tired(true); } }
     return added;
-  };
+  });
   // the nearest drawn box the segment enters before `len` -> a HIT record
   // (drawn: true, c: null) or null. A segment that starts inside a box (a
   // drop born in the trim) does not hit it.

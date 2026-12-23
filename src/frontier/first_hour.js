@@ -73,7 +73,8 @@
     if(C.markCollidersDirty)C.markCollidersDirty();
   };
   // it stands at the kerb, shuts its door, and pulls out east, past the turn to the white house
-  function coachIn(wait){if(!coach)return;const c=coach;c.on=true;c.x=S.x-3.5;c.v=0;c.wait=wait;c.day=day();c.G.visible=true;c.G.position.set(c.x,0,S.z-9.5);solid(true);}
+  const deck=(x,z)=>C.cityGroundHeightAt?C.cityGroundHeightAt(x,z):0;       // (the highway's asphalt lies nine centimetres high)
+  function coachIn(wait){if(!coach)return;const c=coach;c.on=true;c.x=S.x-3.5;c.v=0;c.wait=wait;c.day=day();c.G.visible=true;c.G.position.set(c.x,deck(c.x,S.z-9.5),S.z-9.5);solid(true);}
   function solid(on){const c=coach.col;if(on){c.minX=coach.x-5.5;c.maxX=coach.x+5.5;if(!coach.has){coach.has=true;C.colliderAdd?C.colliderAdd(c):C.colliders.push(c);}}else if(coach.has){coach.has=false;if(C.colliderRemove)C.colliderRemove(c);else{const i=C.colliders.indexOf(c);if(i>=0)C.colliders.splice(i,1);}}}
   function coachTick(dt){
     const c=coach;if(!c)return;const p=C.player.pos;
@@ -81,7 +82,7 @@
     if((c.wait-=dt)>0)return;if(c.has){solid(false);if(C.sfxAt)C.sfxAt("door_close",c.x+4,S.z-8,{});}
     // (somebody stands before it: it waits)
     const dx=p.x-c.x;if(dx>4&&dx<11+c.v*1.1&&Math.abs(p.z-(S.z-9.5-c.out*4))<2.2){c.v=Math.max(0,c.v-dt*9);}else c.v=Math.min(21,c.v+dt*(c.v<6?1.5:1.1));
-    c.x+=c.v*dt;c.out=Math.max(0,Math.min(1,(c.x-S.x+1)/26));const e=c.out*c.out*(3-2*c.out);c.G.position.set(c.x,0,S.z-9.5-e*2.6);c.G.rotation.y=Math.PI/2+Math.sin(c.out*Math.PI)*.10;for(const w of c.wh)w.rotation.x+=c.v*dt/.5;
+    c.x+=c.v*dt;c.out=Math.max(0,Math.min(1,(c.x-S.x+1)/26));const e=c.out*c.out*(3-2*c.out);c.G.position.set(c.x,deck(c.x,S.z-9.5-e*2.6),S.z-9.5-e*2.6);c.G.rotation.y=Math.PI/2+Math.sin(c.out*Math.PI)*.10;for(const w of c.wh)w.rotation.x+=c.v*dt/.5;
     if(c.x>1500||Math.hypot(p.x-c.x,p.z-S.z)>900){c.on=false;c.G.visible=false;}
   }
 
@@ -110,7 +111,7 @@
     if(Math.hypot(m.pos.x-c.pos.x,m.pos.z-c.pos.z)<13)b.board(m,c,{slot:"shotgun",role:"partner",run:false});
   }
   const goHome=(x,z)=>{const p=N.ped;if(!p)return;p.controlled=false;if(C.cityPostStand)C.cityPostStand(p,{x,z,kind:"watch",relaxed:true,minStars:9,tag:"first:nell",radius:.8});};
-  F.nellYes=()=>{if(N.phase!=="wait")return;N.phase="go";N.t=0;N.k=0;if(N.car){N.car.owned=true;N.car.stolen=false;}N.ped.nameKnown=true;N.hop=1;say(N.ped,"Nell. Thank God. It pulls to the right. So did my husband.",4.5);if(box)N.lift=.001;save();};
+  F.nellYes=()=>{if(N.phase!=="wait")return;N.phase="go";N.t=0;N.k=0;if(N.car){N.car.owned=true;N.car.stolen=false;}N.ped.nameKnown=true;(N.ped._calls=N.ped._calls||[]).push("Nell");N.hop=1;say(N.ped,"Nell. Thank God. It pulls to the right. So did my husband.",4.5);if(box)N.lift=.001;save();};
   function robbed(){N.phase="robbed";D.nell="robbed";const c=N.car;if(c){c.owned=false;c.stolen=true;}say(N.ped,"That is my truck! That is MY TRUCK!",5);if(C.cityCrime){try{C.cityCrime(60,{x:C.player.pos.x,z:C.player.pos.z,type:"gta",instant:true});}catch(e){}}if(N.ped)goHome(S.x+1,S.z-.6);save();}
   function there(){
     N.phase="there";N.t=0;D.nell="friend";D.ride=day();save();pay(S.fare);say(N.ped,"Sixty, as I said. Inside by eight. I mean that.",5);out();const l=shop(),d=l&&F.doorIn(l.building);if(d)N.home=[d.x-d.nx*1.1,d.z-d.nz*1.1];
@@ -165,7 +166,7 @@
   }
   function rayTick(dt){
     if(!R.post)ray();if(!R.bar)rayBar();if(!R.post)return;const p=C.player.pos;
-    if(!R.car&&!(D.ray&&D.ray.sold!=null)&&Math.hypot(p.x-R.lot.x,p.z-R.lot.z)<150&&hour()>=9&&hour()<19.5&&C.cityAddParkedCar&&(!C.npcMintSafe||C.npcMintSafe(R.lot.x,R.lot.z,18)))R.car=C.cityAddParkedCar(R.lot.x,R.lot.z,Math.PI,{modelName:"Bison Stampede",color:0xc7702c,force:true})||null;
+    if(!R.car&&!(D.ray&&D.ray.sold!=null)&&Math.hypot(p.x-R.lot.x,p.z-R.lot.z)<(C.sight?C.sight().far+60:150)&&hour()>=9&&hour()<19.5&&C.cityAddParkedCar&&(!C.sightMayStand||C.sightMayStand(R.lot.x,R.lot.z,3,R.wait=(R.wait||0)+dt)))R.car=C.cityAddParkedCar(R.lot.x,R.lot.z,Math.PI,{modelName:"Bison Stampede",color:0xc7702c,force:true})||null;
     // somebody in uniform looks at the number plate
     const c=R.car,q=D.ray;
     // (found, it goes back to the director: as soon as he is out of it and nobody looks, it is gone)
@@ -181,7 +182,7 @@
     F.fixtures({id:"first-hour",kind:"firsthour",prio:10,
       list:(ctx,px,pz)=>{const o=[];if(C.player.driving)return null;if(N.phase==="wait"&&near(N.ped,px,pz,5))o.push({who:"ask",ped:N.ped,x:N.ped.pos.x,y:1.2,z:N.ped.pos.z});if(near(N.keep,px,pz,4.2)&&F.inNells(px,pz))o.push({who:"nell",ped:N.keep,x:N.keep.pos.x,y:1.2,z:N.keep.pos.z});if(near(R.ped,px,pz,4))o.push({who:"ray",ped:R.ped,x:R.ped.pos.x,y:1.2,z:R.ped.pos.z});
         if(D.post===1&&box&&box.visible&&Math.hypot(box.position.x-px,box.position.z-pz)<2.6)o.push({who:"box",x:box.position.x,y:.6,z:box.position.z});return o.length?o:null;},
-      reach:()=>5,dot:()=>-.2,name:r=>({ask:"A woman with her hand in plaster",nell:"Nell Ferris",ray:"A man by a car",box:"The post"})[r.who],
+      reach:()=>5,dot:()=>-.2,name:r=>({ask:"A woman with a truck",nell:"Nell Ferris",ray:"A man by a car",box:"The post"})[r.who],
       verbs:[
         {id:"first-yes",slot:"e",prio:13,label:()=>"I can drive",canShow:r=>r.who==="ask",onSelect:()=>F.nellYes()},
         {id:"first-post",slot:"e",prio:12,label:()=>"Anything to fetch?",canShow:r=>r.who==="nell"&&!D.post,onSelect:r=>{if(D.nell==="robbed"){say(r.ped,"You. ... Buy something or get out.");return;}if(D.nell==="wreck"){say(r.ped,"On what? You drove it into a wall.");return;}if(D.nell==="sold"){say(r.ped,"Not by you.");return;}if(D.nell==="cold"){say(r.ped,"Somebody else fetches it now.");return;}if(D.nell==="left"){if(D.ride===day()||hour()>14){say(r.ped,"You have some nerve. Not today.");return;}D.post=1;D.fare=30;save();say(r.ped,"You left me sitting at a crossing with forty letters. ... The post is at the stop by half past ten. Thirty, this time. And I count them.",6.5);return;}if(D.ride===day()||hour()>14){say(r.ped,"Tomorrow. The coach comes at a quarter past ten.");return;}D.post=1;save();say(r.ped,"The post is at the stop in Juniper by half past ten. Forty-five. In whatever you drive.",5);}},

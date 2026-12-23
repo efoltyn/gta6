@@ -168,9 +168,8 @@
        a docker at Cape Harbor whose next spot was over 60 m off was sent to
        the corner of the city nearest to it first, kilometres away) */
     const inGrid = function (p) { return p.x > A.minX - 20 && p.x < A.maxX + 20 && p.z > A.minZ - 20 && p.z < A.maxZ + 20; };
-    if (dGoal > A.step * 0.9 && inGrid(goal) && inGrid(ped.pos)) {
-      const it = A.nearestIntersection(goal.x, goal.z);
-      ped.path = [{ x: it.x + (rng() - 0.5) * 3, z: it.z + (rng() - 0.5) * 3 }, goal];
+    if (dGoal > 14 && inGrid(goal) && inGrid(ped.pos)) {
+      ped.path = CBZ.cityByCorners(ped.pos.x, ped.pos.z, goal, A);
     } else {
       ped.path = [goal];
     }
@@ -465,6 +464,7 @@
   function freeMate(p) {
     if (!p || p.dead || p.vendor || p.companion || p.controlled || p._parked) return false;
     if (p.inCar || p.ko > 0 || p.guard || p.kind === "cop") return false;
+    if (p.moveOrder && (p.moveOrder.speed > 0.2 || p.moveOrder._street)) return false;      // (his feet are somebody else's: a group on its way, a principal)
     if (p.rage || p.approach || p.surrender || (p.npcWanted | 0) >= 1 || p.alarmed > 0 || p.fear > 2) return false;
     const s = p.state;
     if (s === "fight" || s === "flee" || s === "confront" || s === "surrender" || s === "chat" || s === "loot") return false;
@@ -477,7 +477,7 @@
   // (CBZ.cityRel is the ped→PLAYER axis, so it can't say who knows whom; the
   // ped.partner/ped.friends web social.js weaves is the ped↔ped truth.)
   function chatMateFor(ped) {
-    if ((ped._chatCD || 0) > now() || _pairs.length >= PAIR_MAX) return null;
+    if ((ped._chatCD || 0) > now() || _pairs.length >= PAIR_MAX || ped.moveOrder) return null;
     const tryC = (c) => {
       if (!c || c === ped || !freeMate(c)) return null;
       const d = Math.hypot(c.pos.x - ped.pos.x, c.pos.z - ped.pos.z);
@@ -931,10 +931,12 @@
 
   // PAIR CHAT: two acquainted peds passing close stop and talk (capped). If the
   // mate's a few steps off, walk to them first ("meet"), then square up.
+  // (nobody stops for a talk on the roadway: they met half way over a crossing and stood there for eight seconds)
+  const inRoad = CBZ.cityInRoad = function (p) { return !!(CBZ.roadSegmentAt && CBZ.roadSegmentAt(p.pos.x, p.pos.z, -0.4)); };
   function goChat(ped, A, mate) {
-    if (!mate || !freeMate(mate)) return false;
+    if (!mate || !freeMate(mate) || inRoad(mate)) return false;
     const d = Math.hypot(mate.pos.x - ped.pos.x, mate.pos.z - ped.pos.z);
-    if (d <= 3) { startChat(ped, mate); return true; }
+    if (d <= 3 && !inRoad(ped)) { startChat(ped, mate); return true; }
     ped._meetWith = mate; ped._meetT = now() + 9000;
     mate.pause = Math.max(mate.pause || 0, 1.5);   // a soft "hold up" — never a hard stop
     routeTo(ped, A, { x: mate.pos.x, z: mate.pos.z });
@@ -1526,8 +1528,8 @@
     // MEET: closing in on an acquainted mate → square up and talk when close
     if (kind === "meet") {
       const m = ped._meetWith;
-      if (!m || !freeMate(m) || now() > (ped._meetT || 0)) { ped._meetWith = null; ped._goalKind = null; return; }
-      if (Math.hypot(ped.pos.x - m.pos.x, ped.pos.z - m.pos.z) < 2.6) { startChat(ped, m); return; }
+      if (!m || !freeMate(m) || inRoad(m) || now() > (ped._meetT || 0)) { ped._meetWith = null; ped._goalKind = null; return; }
+      if (Math.hypot(ped.pos.x - m.pos.x, ped.pos.z - m.pos.z) < 2.6 && !inRoad(ped)) { startChat(ped, m); return; }
       m.pause = Math.max(m.pause || 0, 1.5);            // keep the mate from drifting off
       ped.target.set(m.pos.x, 0, m.pos.z); ped.path = null;
       ped._goalCD = Math.max(ped._goalCD || 0, 2);
@@ -1909,6 +1911,8 @@
       // cooldown between fresh goal decisions
       if (ped._goalCD == null) ped._goalCD = rng() * 6;   // stagger first pass
       if (ped._goalCD > 0) { ped._goalCD -= dt; continue; }
+      // (who has no business in the dark goes home and stays there: peds.js inForNight. He was sent to work at one in the morning)
+      if (CBZ.cityInForNight && CBZ.cityInForNight(ped)) { if (ped._goalKind === "work") ped._goalKind = null; ped._goalCD = 5; continue; }
 
       assign(ped, A);
     }

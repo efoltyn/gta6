@@ -42,7 +42,8 @@
        { name, pure: true when fn only adds objects + colliders/platforms
          and nothing else holds what it made (then it can be freed and re-run),
          defer: true for a job wider than a lot (a district): it is never
-         run inside the world build, the streamer builds it (see sliceAt) }.
+         run inside the world build, the streamer builds it (see sliceAt),
+         see: true for what has no far copy: it stands out to the haze (more, below) }.
        Nothing may depend synchronously on fn having run.
 
    ?stream=1 streams (opt-in for now, see CFG.CITY_STREAM below); without it
@@ -468,7 +469,7 @@
     const s = CBZ.slice;
     if (!s) { fn(); return null; }
     if (s.stream && capturing && rectKeeps(rect)) { fn(); return null; }
-    const job = { rect: rect, fn: fn, steps: steps && steps.length > 1 ? steps : null, gen: (opts && opts.gen) || null, name: (opts && opts.name) || "", pure: !!(opts && opts.pure), state: "queued", parent: s.stream ? capturing : null };
+    const job = { rect: rect, fn: fn, steps: steps && steps.length > 1 ? steps : null, gen: (opts && opts.gen) || null, name: (opts && opts.name) || "", pure: !!(opts && opts.pure), state: "queued", parent: s.stream ? capturing : null, see: seesFar(opts && opts.name, opts) };
     /* opts.defer: A DISTRICT IS NEVER BUILT INSIDE THE WORLD BUILD. A job
        whose rect is wider than a lot can touch the keep circle without lying
        inside it, and what the world build makes beyond that circle the prune
@@ -485,6 +486,21 @@
     if (s.stream) jobs.push(job);         // later, when the player comes near
     return job;
   };
+
+  /* WHAT HAS NO FAR COPY IS THERE BEFORE THE HAZE LETS IT BE SEEN. The keep circle is the ring where near things take
+     over from far ones, on a phone some 300 m. In Gang City the metro's tiles stand past it. Frontier has far copies of
+     its houses and of nothing else: a road, a town's streets, its poles and woods, a smelter's chimney of 42 m, a jail's
+     towers came into clear air at 300 m (a chimney 90 pixels high). Such a job (`see`) is wanted out to where the fog
+     closes, and stays as far. In Frontier that is every job but a house's or a motel's (COPIED); elsewhere whoever asks for it. */
+  const COPIED = /^(town lot|shell|bank dress|casino|motel)\b/;
+  function seesFar(name, opts) { return opts && opts.see != null ? !!opts.see : !!CBZ.FRONTIER && !COPIED.test(name || ""); }
+  function more(j) {
+    if (!j.see || !CBZ.slice) return 0;
+    const SG = CBZ.sight(), v = SG.airborne ? 0 : CBZ.slice.view();
+    // (what is laid in many steps, a town's ground, its woods, begins a little sooner: five seconds of road on a slow phone)
+    return v > 0 ? Math.max(0, SG.far + ((j.gen || j.steps) && !(CBZ.memory && CBZ.memory.tight) ? 142 : 12) - v) : 0;
+  }
+  CBZ.streamMore = more;
 
   /* A JOB ITS OWNER DECIDES ABOUT (city/house_metro.js: a metro suburb's
      house made real while the player is on its street). Built now, under the
@@ -619,7 +635,7 @@
       // Never dispose a geometry whose CPU arrays were already freed (unpark would
       // crash WebGL reading null.byteLength); when disposing, clear _cbzUploaded so
       // freeStaticArrays / gpuOnlyAttrs know the buffer must upload before dropping.
-      if (!g || !g.dispose || !g.attributes || g._cbzFreed || g._shared || (g.userData && g.userData._shared) || !reuploadable(g)) return;
+      if (!g || !g.dispose || !g.attributes || g._shared || (g.userData && g.userData._shared) || !reuploadable(g)) return;
       g.dispose();
       for (const k in g.attributes) if (g.attributes[k]) g.attributes[k]._cbzUploaded = false;
       if (g.index) g.index._cbzUploaded = false;
@@ -646,6 +662,11 @@
       const drop = new Set();
       for (let i = 0; i < L.length; i++) {
         const m = L[i]; let p = m, owner = null;
+        /* PARKED AND FREED IN ONE FRAME (a long way at once, or a phone short of memory, where nothing is kept
+           for the way back): letGo has taken the tree apart, the wall has no parent to be found by, and it stayed
+           in the list for good. After four towns 6,000 of 7,900 walls were dead ones, every ray of the camera asked
+           them all (3 ms a step on a Mac), and they held on to what they knew (page, 2026-12-22, r62/rays). */
+        if (m && m.userData && m.userData._cbzFreed) { drop.add(m); continue; }
         while (p) { if (B.tops.has(p)) { owner = p; break; } p = p.parent; }
         if (owner) {
           drop.add(m);
@@ -961,7 +982,7 @@
     while (st.length) { const o = st.pop(), ch = o.children; all.push(o); for (let i = 0; i < ch.length; i++) if (!isBody(ch[i])) st.push(ch[i]); }
     for (let i = 0; i < all.length; i++) {
       const o = all[i];
-      if (o.isInstancedMesh) { o.count = 0; o.instanceMatrix = (nothing(), NILM); o.instanceColor = null; if (o.dispose) o.dispose(); }
+      if (o.isInstancedMesh) { if (o.dispose) o.dispose(); o.count = 0; o.instanceMatrix = (nothing(), NILM); o.instanceColor = null; }
       if (o.geometry) { o.geometry = nothing(); o._cbzPk = undefined; }
       o.parent = null; o.children = []; o.visible = false; o.userData = { _cbzFreed: true };
     }
@@ -978,6 +999,8 @@
       if (it && it.return) { try { it.return(); } catch (e) {} }               // (a resumable builder: its `finally`s run)
       adoptCapture(job, A);
     }
+    // (half settled: to the end first. A merge that was left lying would be taken up by the next one, over what is freed here)
+    if (job._settleIt) { try { while (!settlePiece(job)) {} } catch (e) {} job._settleIt = null; }
     job._settleStep = null; job._settleG = null;
     // its children first (built ones are freed; queued ones simply leave: the
     // parent's next run queues them again)
@@ -1172,7 +1195,7 @@
     if (L && own) for (let i = 0; i < own.length; i++) L.push(own[i]);
     try { fn(); } finally { if (L && own) L.length = n; }
   }
-  function settleGroup(job) {
+  function* settleGroup(job) {
     // LATE CONTENT IS BATCHED LIKE BOOT CONTENT. What the job added under the
     // city root moves into one identity group, and that group gets the same
     // passes the boot world got (core/batch.js merge, local instancing): a
@@ -1190,24 +1213,25 @@
         job._settleG = G;
         job.objs = job.objs.filter(function (it) { return mine.indexOf(it) < 0; });
         job.objs.push({ o: G, parent: root });
-        withBlockers(job, function () { try { CBZ.batchStaticUnder(G); } catch (e) { console.error("[stream batch " + (job.name || "?") + "]", e); } });
+        try { yield* CBZ.stepped(CBZ.batchStaticUnder, null, [G]); } catch (e) { console.error("[stream batch " + (job.name || "?") + "]", e); }
       }
     }
   }
-  function settleInstAndSpill(job) {
+  function* settleInstAndSpill(job) {
     const G = job._settleG;
     job._settleG = null;
-    if (G) withBlockers(job, function () { try { if (CBZ.instanceStaticUnder) CBZ.instanceStaticUnder(G); } catch (e) {} });
+    if (G && CBZ.instanceStaticUnder) try { yield* CBZ.stepped(CBZ.instanceStaticUnder, null, [G]); } catch (e) {}
     if (job.spill == null) { try { measureSpill(job); } catch (e) {} }
   }
-  function settleFreeze(job) {
+  function* settleFreeze(job) {
     for (const it of job.objs || []) {
       // a builder's cached geometry may have been packed away with a job
       // parked earlier (packing only sees what the scene draws at the time):
       // what this job draws comes back first, as unpark() does for its own
       try { expandTree(it.o); } catch (e) {}
-      try { CBZ.freeStaticArrays(it.o); } catch (e) {}
-      try { if (CBZ.freezeStaticUnder) CBZ.freezeStaticUnder(it.o); } catch (e) {}
+      yield;
+      try { yield* CBZ.stepped(CBZ.freeStaticArrays, null, [it.o]); } catch (e) {}
+      try { if (CBZ.freezeStaticUnder) yield* CBZ.stepped(CBZ.freezeStaticUnder, null, [it.o]); } catch (e) {}
     }
   }
   function settleAttach(job) {
@@ -1227,20 +1251,29 @@
     job._settleG = null;
     job.state = "built";
   }
+  /* A PARCEL SETTLES IN PIECES of a few milliseconds (config.js CBZ.steps): merged, pooled,
+     its arrays given back, frozen. It was three pieces, and the first of a tower's was as
+     long as the tower is big. The merge and the pools see the parcel's own blockers
+     among the live ones for as long as each piece runs. */
+  function* settleMerge(job) { yield* settleGroup(job); yield; yield* settleInstAndSpill(job); }
+  // one piece; true when all of it is done but the joining
+  function settlePiece(job) {
+    if (!job._settleIt) { job._settleIt = [settleMerge(job), settleFreeze(job)]; job._settleStep = 0; }
+    const it = job._settleIt[job._settleStep];
+    let r; if (job._settleStep === 0) withBlockers(job, function () { r = it.next(); }); else r = it.next();
+    if (!r.done) return false;
+    if (++job._settleStep < 2) return false;
+    job._settleIt = null;
+    return true;
+  }
   function settleStep(job) {
-    const s = job._settleStep | 0;
     job.state = "building";
-    if (s === 0) { settleGroup(job); job._settleStep = 1; return false; }
-    if (s === 1) { settleInstAndSpill(job); job._settleStep = 2; return false; }
-    if (s === 2) { settleFreeze(job); job._settleStep = 3; return false; }
+    if (!settlePiece(job)) return false;
     settleAttach(job);
     return true;
   }
   function settle(job) {
-    const s = job._settleStep != null ? (job._settleStep | 0) : 0;
-    if (s <= 0) settleGroup(job);
-    if (s <= 1) settleInstAndSpill(job);
-    if (s <= 2) settleFreeze(job);
+    while (!settlePiece(job)) {}
     settleAttach(job);
   }
 
@@ -1253,7 +1286,8 @@
      on the GPU its normal / colour / uv / material arrays are dropped. A lost
      GL context cannot re-upload them: systems/glcontext.js reloads the page
      at the player's position instead (CBZ.freedStaticArrays says so). */
-  function dropArray() { this.array = null; CBZ.freedStaticArrays = true; }
+  // (a phone packs it instead: core/heldpack.js after)
+  function dropArray() { if (CBZ.held && CBZ.held.after(this)) return; this.array = null; CBZ.freedStaticArrays = true; }
   const KEEP = { position: 1 };
   /* opts.merged: a root whose merged meshes nothing far-culls (the prison:
      core/farcull.js is city-only, so no batch there is ever evicted and
@@ -1285,7 +1319,9 @@
     }
     return false;
   }
-  CBZ.quantizeStaticAttrs = function (root) {
+  /* (these two may stop, config.js CBZ.steps: between the root's own parts, and between
+     two shapes. They were 100 ms in one go behind the menu.) */
+  CBZ.quantizeStaticAttrs = CBZ.steps(function* (root) {
     if (!root || !CBZ.isMobileDevice || (CFG && CFG.PHONE_QUANTIZE_STATIC === false) || !window.THREE) return 0;
     const T = window.THREE;
     const phone = CBZ.deviceClass === "phone";
@@ -1320,9 +1356,12 @@
       const ch = o.children;
       if (ch) for (let i = 0; i < ch.length; i++) walk(ch[i], dyn);
     }
-    walk(root, false);
+    const tired = CBZ.pacer();
+    if (root.isMesh || !root.children) walk(root, false);
+    else { const u = root.userData || {}, dyn = !!u.dynamic || !!u.mover || !!u.carveable; for (const c of root.children.slice()) { walk(c, dyn); if (tired()) { yield; tired(true); } } }
     let savedBytes = 0, attrsChanged = 0;
     for (let i = 0; i < cands.length; i++) {
+      if (tired()) { yield; tired(true); }
       const g = cands[i];
       g._cbzQuantized = true;
       let geoTouched = false;
@@ -1379,7 +1418,7 @@
       QSTATS.savedMB = +((QSTATS.savedMB || 0) + savedBytes / 1048576).toFixed(2);
     }
     return attrsChanged;
-  };
+  });
   /* STILL THERE FOR A BULLET. three's hit test reads the normals and the texture
      places of the face it strikes, and those are what the phone gives away: a
      ray at the annex's streets, its bridge or the quay walk threw, and whoever
@@ -1398,10 +1437,11 @@
     this.geometry = b;
     try { T.Mesh.prototype.raycast.call(this, ray, hits); } finally { this.geometry = g; }
   }
-  CBZ.freeStaticArrays = function (root, opts) {
+  CBZ.freeStaticArrays = CBZ.steps(function* (root, opts) {
     if (!root || (CBZ.CONFIG && CBZ.CONFIG.FREE_STATIC_ARRAYS === false)) return 0;
     const allMerged = !!(opts && opts.merged);
-    if (!allMerged && CBZ.isMobileDevice) CBZ.quantizeStaticAttrs(root);
+    if (!allMerged && CBZ.isMobileDevice) yield* CBZ.stepped(CBZ.quantizeStaticAttrs, null, [root]);
+    const tired = CBZ.pacer();
     const phoneGO = !allMerged && CBZ.isMobileDevice && CFG.CITY_STREAM === true &&
       CFG.PHONE_FREE_ALL_STATIC !== false && typeof CBZ.gpuOnlyAttrs === "function";
     const phone = CBZ.deviceClass === "phone";
@@ -1433,14 +1473,14 @@
                 g.computeBoundingSphere = g.computeBoundingBox = function () {};
                 o.raycast = function () {};
                 const ix = g.index;
-                if (ix && !ix._cbzGO && hasArray(ix)) { if (ix._cbzUploaded) { ix.array = null; CBZ.freedStaticArrays = true; } else ix.onUpload(dropArray); }
+                if (ix && !ix._cbzGO && hasArray(ix)) { if (ix._cbzUploaded) dropArray.call(ix); else ix.onUpload(dropArray); }
               }
               else if (o.raycast === window.THREE.Mesh.prototype.raycast) o.raycast = raycastBare;
               for (const k in g.attributes) {
                 if (KEEP[k] && !gpuOnly) continue;
                 const a = g.attributes[k];
                 if (!a || a._cbzGO || a._cbzKeep || a.isInterleavedBufferAttribute || !hasArray(a)) continue;
-                if (a._cbzUploaded) { a.array = null; CBZ.freedStaticArrays = true; } else a.onUpload(dropArray);
+                if (a._cbzUploaded) dropArray.call(a); else a.onUpload(dropArray);
                 n++;
               }
             }
@@ -1471,19 +1511,21 @@
       const ch = o.children;
       if (ch) for (let i = 0; i < ch.length; i++) visit(ch[i], subDyn, mv);
     }
-    visit(root, false, false);
+    if (root.isMesh || !root.children) visit(root, false, false);
+    else { const u = root.userData || {}; for (const c of root.children.slice()) { visit(c, !!u.dynamic, !!u.mover); if (tired()) { yield; tired(true); } } }
     const DECOR_RE = /^(downtown-quayside|street-footway|street-kerb|beach-structures|casino-fixtures|base-fixtures|interchange|highway|lift-penthouse|lift-still|exec-office|cityMotel|cityMotelRooms|stair-core|fitout:|jewelry-store|vault-fit|yacht_hold|fire-escape|airfield-dressing|jet-bridge)/;
     const _noopRaycast = function () {};
     let losSet = null, colRefSet = null; const isRef = CBZ.colliderRefHas;      // (physics.js: whose box is it)
     if (cands && cands.length) {
       const L = CBZ.losBlockers || [], C = CBZ.colliders || [];
       if (L.length) { losSet = new Set(); for (let i = 0; i < L.length; i++) if (L[i]) losSet.add(L[i]); }
+      if (tired()) { yield; tired(true); }
       if (C.length && !isRef) { colRefSet = new Set(); for (let i = 0; i < C.length; i++) if (C[i] && C[i].ref) colRefSet.add(C[i].ref); }
       for (let i = 0; i < cands.length; i++) {
+        if (tired()) { yield; tired(true); }
         const o = cands[i], g = o.geometry;
         if (geoRefs && geoRefs.get(g) !== 1) continue;
-        if (!g.boundingBox) try { g.computeBoundingBox(); } catch (e) {}
-        if (!g.boundingSphere) try { g.computeBoundingSphere(); } catch (e) {}
+        if (!g.boundingBox || !g.boundingSphere) try { if (CBZ.geoBounds) CBZ.geoBounds(g); else { g.computeBoundingBox(); g.computeBoundingSphere(); } } catch (e) {}
         const u = o.userData || {}, pu = (o.parent && o.parent.userData) || {};
         let isDecor = false;
         for (let a = o, depth = 0; a && depth < 4; a = a.parent, depth++) {
@@ -1499,13 +1541,14 @@
     }
     if (sharedCands && sharedCands.length) {
       for (let i = 0; i < sharedCands.length; i++) {
+        if (tired()) { yield; tired(true); }
         const g = sharedCands[i];
         g._cbzGOSharedDone = true;
         n += CBZ.gpuOnlyAttrs(g, ["normal", "color", "uv", "uv2"]);
       }
     }
     return n;
-  };
+  });
 
   /* ---- the pruned downtown/world content (core/slice.js slicePrune) ------
      In a streamed boot the prune PARKS what stands outside the keep circle:
@@ -1523,7 +1566,7 @@
   const prunedCells = new Map();
   const jobOfTop = new WeakMap();
   function prunedJob(name, rect) {
-    const job = { rect: rect, name: name, pure: false, state: "parked", _needsBatch: true, objs: [], cols: [], plats: [] };
+    const job = { rect: rect, name: name, pure: false, state: "parked", _needsBatch: true, objs: [], cols: [], plats: [], see: seesFar(name) };
     prunedJobs.push(job); jobs.push(job);
     return job;
   }
@@ -1660,9 +1703,9 @@
   /* A PHONE NEAR ITS LIMIT LETS GO, FARTHEST FIRST. Safari closes the page between
      1,000 and 1,500 MB, without a word; core/heldpack.js adds up what the world holds
      every few seconds (CBZ.memory.mb) and asks here.
-       tight 1 (from 660 MB)   nothing is kept past the keep circle for the way back,
+       tight 1 (from 690 MB)   nothing is kept past the keep circle for the way back,
                                and what nobody reads is packed at once;
-       tight 2 (from 760 MB)   the haze closes in by up to a quarter (core/sight.js),
+       tight 2 (from 770 MB)   the haze closes in by up to a quarter (core/sight.js),
                                a little a second: what stands farthest goes first.
      Each lets go again a good way under where it began, so that it does not swing. */
   const LIMIT = 700;
@@ -1671,7 +1714,7 @@
   CBZ.memoryWatch = function (M) {
     if (!CBZ.isMobileDevice || CFG.MEMORY_WATCH === false) { M.tight = 0; CBZ.memoryView = 1; return; }
     M.limit = LIMIT;
-    const was = M.tight, up = M.mb > LIMIT + 60 ? 2 : M.mb > LIMIT - 40 ? 1 : 0, down = M.mb < LIMIT - 80 ? 0 : M.mb < LIMIT + 10 ? 1 : 2;
+    const was = M.tight, up = M.mb > LIMIT + 70 ? 2 : M.mb > LIMIT - 10 ? 1 : 0, down = M.mb < LIMIT - 50 ? 0 : M.mb < LIMIT + 20 ? 1 : 2;
     M.tight = up > was ? up : Math.min(was, down);
     if (M.tight !== was) { const L = CBZ.streamStats.tight || (CBZ.streamStats.tight = []); L.push([Math.round(M.mb), was, M.tight]); if (L.length > 24) L.shift(); }
   };
@@ -1754,9 +1797,9 @@
   function takeOut(j) {
     if (held(j)) return;                              // (asked for after the plan listed it)
     const t0 = performance.now();
-    if (j.state === "built" && j.objs && !rectKeeps(j.rect, past(HYST) + (j.spill || 0))) { park(j); const ms = performance.now() - t0; CBZ.streamStats.ms.park += ms; slowNote(j, "park", ms); }
+    if (j.state === "built" && j.objs && !rectKeeps(j.rect, past(HYST) + (j.spill || 0) + more(j))) { park(j); const ms = performance.now() - t0; CBZ.streamStats.ms.park += ms; slowNote(j, "park", ms); }
     const t1 = performance.now();
-    if (j.state === "parked" && j.fn && !j.noFree && !rectKeeps(j.rect, past(FREE_DIST))) { freeJob(j); const ms = performance.now() - t1; CBZ.streamStats.ms.free += ms; slowNote(j, "free", ms); }
+    if (j.state === "parked" && j.fn && !j.noFree && !rectKeeps(j.rect, past(FREE_DIST) + more(j))) { freeJob(j); const ms = performance.now() - t1; CBZ.streamStats.ms.free += ms; slowNote(j, "free", ms); }
   }
   // THE PLAN (10 Hz): re-centre, what is wanted (nearest first, what lies
   // ahead counts as nearer), what is in view now (done now), what goes
@@ -1792,7 +1835,7 @@
     for (let i = 0; i < jobs.length; i++) {
       const j = jobs[i];
       if (j.state === "built") continue;
-      if (((VIEW > 0 || force) && jobKeeps(j, spillOf(j))) ||
+      if (((VIEW > 0 || force) && jobKeeps(j, spillOf(j) + more(j))) ||
           (airLM && isAirLandmark(j) && airLandmarkInRange(j, EYE.x, EYE.z, AH, lead, spillOf(j))) ||
           held(j)) {
         want.push(j);
@@ -1832,14 +1875,24 @@
     const list = force ? (firstN && CBZ.streamStats.first || (CBZ.streamStats.first = [])) : null;      // a forced plan's jobs, for the tools: name, ms, metres
     for (const j of want) {
       if (j.state === "built") continue;           // a parent's run built it inline
+      // (the first plan stands behind the card, and everybody waits for it: what is past the near ring and out of the picture
+      // comes in the frames after, nearest first)
+      if (force && more(j) > 0 && CBZ.sightCanSee) {
+        const r = j.rect, d = Math.sqrt(Math.min(jobDist(j, EYE.x, EYE.z), jobDist(j, P.pos.x, P.pos.z))), w = Math.hypot(r.maxX - r.minX, r.maxZ - r.minZ) / 2;
+        if (d > VIEW + spillOf(j) && (d > EYE.far || !CBZ.sightCanSee((r.minX + r.maxX) / 2, null, (r.minZ + r.maxZ) / 2, w))) { rest.push(j); continue; }
+      }
       if (force) {
         const b0 = performance.now();
         if (ms && b0 - t0 > ms) { CBZ.streamStats.ms.plan += b0 - t0; firstMs += b0 - t0; return false; }
-        while (!bringIn(j, false)) {} firstN++;
+        // (a tower is a second of work: the caller's time is up between two of its steps too.
+        // It keeps its place, stepping, and the next call goes on with it)
+        while (!bringIn(j, false)) if (ms && performance.now() - t0 > ms) { stepping = j; const d = performance.now() - t0; CBZ.streamStats.ms.plan += d; firstMs += d; return false; }
+        if (stepping === j) stepping = null;
+        firstN++;
         if (list.length < 90) list.push([j.name || "?", Math.round(performance.now() - b0), Math.round(j._key)]);
         continue;
       }
-      const sp = spillOf(j), Vs = (VIEW + sp) * (VIEW + sp), Ss = (SOON + sp) * (SOON + sp);
+      const sp = spillOf(j), mr = more(j), Vs = (VIEW + sp) * (VIEW + sp), Ss = (SOON + sp + mr) * (SOON + sp + mr);
       const isHold = held(j);
       if (!isHold && VIEW > 0 && !EYE.airborne && !inAircraft && (jobDist(j, EYE.x, EYE.z) < Vs || jobDist(j, P.pos.x, P.pos.z) < Vs)) {
         if (inSteps(j) && CFG.STREAM_URGENT_STEPS !== false) {
@@ -1880,10 +1933,10 @@
     const out = [];
     for (const j of jobs) {
       const keepAirLM = (airLM && isAirLandmark(j) && airLandmarkInRange(j, EYE.x, EYE.z, AH, lead, past(HYST) + (j.spill || 0))) || held(j);
-      if (j.state === "built" && j.objs && !keepAirLM && !rectKeeps(j.rect, past(HYST) + (j.spill || 0))) out.push(j);
+      if (j.state === "built" && j.objs && !keepAirLM && !rectKeeps(j.rect, past(HYST) + (j.spill || 0) + more(j))) out.push(j);
       // a parked job this far out is freed outright (it re-runs if the player
       // comes back); pruned boot content has no fn and stays parked
-      else if (j.state === "parked" && j.fn && !j.noFree && !keepAirLM && !rectKeeps(j.rect, past(FREE_DIST))) out.push(j);
+      else if (j.state === "parked" && j.fn && !j.noFree && !keepAirLM && !rectKeeps(j.rect, past(FREE_DIST) + more(j))) out.push(j);
     }
     plan.out = out; plan.oi = 0;
     if (force) {
@@ -1944,7 +1997,7 @@
       const j = plan.want[plan.wi++];
       const lm = isAirLandmark(j);
       if (j.state === "built") continue;
-      if (!jobKeeps(j, spillOf(j)) && !held(j)) {
+      if (!jobKeeps(j, spillOf(j) + more(j)) && !held(j)) {
         const EYE2 = CBZ.sight();
         if (!(lm && (EYE2.airborne || (P0 && P0._aircraft)) && airLandmarkInRange(j, EYE2.x, EYE2.z, null, 0, spillOf(j)))) continue;
       }

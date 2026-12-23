@@ -875,7 +875,7 @@
     // the two who walk with him, on the detail brain (city/brain_protection.js)
     const p = J.mark;
     // (the salute: the right arm up and across, the hand at the brim of the beret)
-    if (p && !p.dead && J.G && J.G.salute && p.char && p.char.parts && p.char.parts.ra) { p.char.parts.ra.rotation.x = -2.55; p.char.parts.ra.rotation.z = 0.9; }
+    if (p && !p.dead && p.char && CBZ.saluteArm && (p.char._saluting || (J.G && J.G.salute))) { J.G.salK = Math.max(0, Math.min(1, (J.G.salK || 0) + (J.G.salute ? dt : -dt) / 0.35)); CBZ.saluteArm(p.char, J.G.salK); }
     if (p && !p.dead && !p.inCar && CBZ.protection && CBZ.protection.guardRing) {
       const ring = (J.staff || []).filter(function (q) { return q && !q.dead && !q.inCar && !q.rage; });
       if (ring.length) {

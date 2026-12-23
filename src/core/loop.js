@@ -235,6 +235,8 @@
     // frame — any system that stops stamping hands its subtrees straight back.
     CBZ._matrixOwnStamp = (CBZ._matrixOwnStamp || 0) + 1;
     if (CBZ.cardUp === 1 && g.state === "playing" && !(CBZ.fixedStep && CBZ.fixedStep.on())) {      // (1: up, and no frame seen yet)
+      // (the people first, all of them, and nothing else: city/peds.js citySpawnWork)
+      if (!first && CBZ.citySpawnWork && CBZ.citySpawnBusy && CBZ.citySpawnBusy()) { CBZ.citySpawnWork(TURN_MS); schedule(); return; }
       if (!first) { first = { n: ++firsts, dt: dt }; g.elapsed += dt; }
       const until = work0 + TURN_MS;
       if (!inTurn(CBZ.updaters, until, first.dt) || !inTurn(CBZ.always, until, first.dt)) { schedule(); return; }

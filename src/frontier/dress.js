@@ -254,10 +254,13 @@
     if(q.town==null||q.put||!F.kerbFor)return true;q.put=true;
     const k=F.kerbFor(q.town,q.x,q.z,q.face,PARKED.filter(o=>o!==q&&o.A===q.A&&!o.wet));if(!k)return false;q.x=k.x;q.z=k.z;q.face=k.face;return true;
   };
-  let t=0;
+  // (two hundred metres off one is fifteen pixels long: they stand there from where the haze closes. One whose hour comes while
+  //  you are near waits until you look away. All at once at the start, and wherever you are set down anew)
+  let t=0,lx=1e9,lz=0,calm=0;
   C.onUpdate&&C.onUpdate(41.8,dt=>{
     if(!PARKED.length||C.game.mode!=="city"||(t-=dt)>0)return;t=1.5;
     const p=C.player&&C.player.pos,A=C.city&&C.city.arena;if(!p||!A||A.kerbParked==null||!C.cityAddParkedCar)return;
-    for(const q of PARKED)if(!q.car&&q.A===A&&(!q.when||q.when())&&Math.abs(p.x-q.x)+Math.abs(p.z-q.z)<240)q.car=q.spawn?q.spawn()||{}:!F.parkCar(q)?{}:C.cityAddParkedCar(q.x,q.z,q.face,{modelName:q.model,model:q.make?q.make():null,color:q.color,force:q.wet})||{};
+    if(Math.hypot(p.x-lx,p.z-lz)>200)calm=4;lx=p.x;lz=p.z;if(calm>0)calm--;const far=(C.sight?C.sight().far:680)+90;
+    for(const q of PARKED)if(!q.car&&q.A===A&&(!q.when||q.when())&&(d=>d<far&&(calm>0||d>far-150||!C.sightCanSee||!C.sightCanSee(q.x,1,q.z,3)))(Math.hypot(p.x-q.x,p.z-q.z)))q.car=q.spawn?q.spawn()||{}:!F.parkCar(q)?{}:C.cityAddParkedCar(q.x,q.z,q.face,{modelName:q.model,model:q.make?q.make():null,color:q.color,force:q.wet})||{};
   });
 })(window.CBZ);

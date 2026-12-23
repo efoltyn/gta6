@@ -952,6 +952,18 @@
       accent: rec.capAccent, metal: /police|corrections/.test(kind) ? "silver" : undefined });
   }
   CBZ.cityRoleHat = roleHat;
+  /* THE SAME DRESSING WITH PAUSES (for bodies made in a menu): the shoes, the hat, the
+     cloth and the hair are cut one after the other and kept, and then he is dressed in
+     them as anybody is. */
+  CBZ.cityDressSteps = function* (ch, c, rec) {
+    const HW = CBZ.headwear;
+    if (CBZ.footwear) CBZ.footwear.restyle(ch, rec || null, c);
+    yield;
+    if (rec && (rec.cop || rec.cap) && HW && HW.steps) { yield* HW.steps(ch, rec.hat || HW.kindFor((rec.id || "") + " " + (rec.who || "")) || "peaked:police"); yield; }
+    if (rec && !rec.composite && CBZ.cityApplyClothes) { CBZ.cityApplyClothes(ch, rec); yield; }
+    if (rec && rec.groom && CBZ.charGroom) { CBZ.charGroom(ch, rec.groom); yield; }
+    CBZ.cityRecolorRig(ch, c, rec);
+  };
   /* THE HATS OF WORK, made behind the loading card (config.js CBZ.beforePlay): those who
      are out when you arrive have theirs, but the first man to put on his hard hat, or
      the first patrol to turn up in helmets, had it cut and fitted while you looked
@@ -960,6 +972,43 @@
     ["peaked", "m", "chauffeur"], ["beanie", "m"], ["hood", "m"]].forEach(function (h) {
     for (const far of [1, 0]) CBZ.beforePlay(function () { if (CBZ.headwear && CBZ.economyMode && CBZ.economyMode()) CBZ.headwear.geometry(h[0], h[1], h[2] || "", far); });
   });
+
+  /* A DRESS REHEARSAL. Bodies, coats, hats and cuts of hair are cut once and then shared,
+     and the first eighty people of a city used to pay for nearly all of them: 2.4 s of
+     making people cold, 0.5 after sixty others had been dressed (own test, 2026-12-22).
+     While he reads the menu (systems/state.js) such sixty are dressed, near and far, and
+     sent home: what the streets are full of first (peds.js castForDistrict, vagrantSteps
+     and the gangs say who). They stand nowhere, nobody counts them, and no dice of the
+     world's are thrown. On a phone what nobody wears goes again (character.js geoForget). */
+  const REHEARSE = [["vagrant", "panhandling", 9], ["resident", "", 14], ["resident", "cab driver", 1], ["resident", "street vendor", 2], ["resident", "courier", 1],
+    ["resident", "line cook", 1], ["resident", "security guard", 2], ["resident", "mechanic", 1], ["resident", "retail worker", 1], ["resident", "delivery driver", 1],
+    ["dealer", "", 2], ["hustler", "", 3], ["tweaker", "", 1], ["tourist", "tourist", 2], ["laborer", "construction worker", 2], ["laborer", "dock worker", 1],
+    ["professional", "office worker", 3], ["professional", "nurse", 1], ["professional", "doctor", 1], ["merchant", "bartender", 1], ["tycoon", "", 2]];
+  CBZ.cityDressRehearsal = function* () {
+    const MC = CBZ.makeCharacter; if (!MC) return;
+    let s = 40503; const r = function () { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+    const of = function (L) { return L[(r() * L.length) | 0]; };
+    const cast = []; for (const q of REHEARSE) for (let k = 0; k < q[2]; k++) cast.push({ archetype: q[0], job: q[1] || undefined, at: k / q[2] });
+    // (every crew's men and the man they answer to; the law)
+    const gangs = (CBZ.CITY && CBZ.CITY.gangs) || [];
+    for (let k = 0; k < gangs.length; k++) for (let i = 0; i < 3; i++) cast.push({ archetype: i ? "gangster" : "boss", job: i ? "gang soldier" : "gang boss", gang: gangs[k].id, at: 0.2 + i / 4 + k * 0.01 });
+    for (let i = 0; i < 2; i++) cast.push({ archetype: "professional", job: "police officer", cop: true, at: 0.3 + i / 3 });
+    cast.sort(function (a, b) { return a.at - b.at; });                 // (one of each first: he may press PLAY)
+    for (const c of cast) {
+      yield;
+      try {
+        const sex = r() < 0.48 ? "f" : "m", skin = of([0xf0c39a, 0xe8b58c, 0xc08a5a, 0x8a5a3a, 0x6b4a32, 0xd8a177]), hair = of([0x2a2018, 0x4a3526, 0x121315, 0x7a4a2e]), shirt = (r() * 0xffffff) | 0, seed = (r() * 1e9) | 0;
+        const ch = MC({ legs: 0x2a3446, torso: shirt, collar: shirt, arms: shirt, skin: skin, hair: hair, shoes: 0x2b2b2b, shortSleeve: r() < 0.45, build: sex, longHair: sex === "f" && r() < 0.6,
+          hairStyle: hairStyleFor({ seed: seed, sex: sex, band: "adult", job: c.job, archetype: c.archetype }) });
+        yield;
+        const fit = CBZ.cityOutfitFor({ archetype: c.archetype, job: c.job, gang: c.gang, cop: c.cop, rng: r, seed: seed, sex: sex, band: "adult" });
+        if (fit && fit.colors) yield* CBZ.cityDressSteps(ch, fit.colors, fit);
+        yield;
+        if (c.cop && CBZ.cityArmorDressPed) { const p = { char: ch, group: ch.group, pos: ch.group.position }; CBZ.cityArmorDressPed(p, ["softVest"]); CBZ.cityArmorDressPed(p, []); yield; }
+        if (ch.setHandLod) ch.setHandLod(2);
+      } catch (e) { console.error("[rehearsal] " + c.archetype, e); }
+    }
+  };
 
   // ---- GLOVES: a gloved uniform (SWAT, soldier, all-black tactical) paints
   //      the hand caps its `gloves` colour. Only a rig that WAS gloved is

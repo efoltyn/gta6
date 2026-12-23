@@ -802,7 +802,7 @@
      pooled, frozen, its arrays given back. Part of every reset (each of these minds for
      itself what it has done already), or of the menu before it (systems/state.js THE WORLD
      IS BUILT WHILE HE READS THE MENU). */
-  const settle = function* () {
+  const settle = function* (ahead) {
     const A = city.arena; if (!A || !A.root) return;
     // Collapse the city's thousands of static decoration boxes into a handful
     // of merged meshes. Runs ONCE (guarded per-root) — after buildCity built
@@ -810,13 +810,13 @@
     // load-time batch pass (core/batch.js) can't reach the city: it's built
     // lazily, long after the page-load event that triggers that pass.
     if (CBZ.bootStep) CBZ.bootStep("city:batch");   // loading meter, see systems/bootprogress.js
-    if (CBZ.batchStaticUnder) CBZ.batchStaticUnder(A.root);
+    if (CBZ.batchStaticUnder) yield* CBZ.stepped(CBZ.batchStaticUnder, null, [A.root]);
     yield;
     // LOCAL_INSTANCING (city/localinst.js): collapse the repeated static props
     // batch LEFT (emissive/transparent/textured trim) into per-tile
     // InstancedMesh pools. Runs AFTER batch (only sees leftovers) and BEFORE
     // freeze (its pools inherit matrixAutoUpdate=false). Flag-gated + inert off.
-    if (CBZ.instanceStaticUnder) CBZ.instanceStaticUnder(A.root);
+    if (CBZ.instanceStaticUnder) yield* CBZ.stepped(CBZ.instanceStaticUnder, null, [A.root]);
     yield;
     // (core/batch.js batchTexturedUnder is NOT run here: measured 2026-09-28
     // it found 9 buckets / 32 meshes in the whole city, because nearly every
@@ -825,15 +825,116 @@
     // Freeze matrix recompute for everything provably static under the root
     // (core/staticfreeze.js) — after the batch pass (its merged output is
     // already frozen), before actors spawn (they arrive with live matrices).
-    if (CBZ.freezeStaticUnder) CBZ.freezeStaticUnder(A.root);
+    if (CBZ.freezeStaticUnder) yield* CBZ.stepped(CBZ.freezeStaticUnder, null, [A.root]);
     yield;
     // static surfaces + merged meshes keep one copy (the GPU's) of their
     // non-position arrays (core/citystream.js)
-    if (CBZ.freeStaticArrays) { try { CBZ.freeStaticArrays(A.root); } catch (e) { console.error("[free arrays]", e); } }
+    if (CBZ.freeStaticArrays) { try { yield* CBZ.stepped(CBZ.freeStaticArrays, null, [A.root]); } catch (e) { console.error("[free arrays]", e); } }
+    yield;
+    // and a phone packs what stands there (core/heldpack.js) before anything of it goes to
+    // the card: the first frames opened on 120 MB of walls nobody had looked at yet
+    if (CBZ.held && CBZ.held.all) { try { yield* CBZ.stepped(CBZ.held.all, null, [A.root, ahead]); } catch (e) { console.error("[held]", e); } }
+  };
+  /* THE STREETS ROUND HIM, BEFORE HE IS THERE. The last thing a reset does is to build
+     what he will see from where he stands (the streamer's first tick, below): 1.3 s in the
+     city, all of it after PLAY. Where the standing choice begins is known before: a life
+     that is taken up again where it was left, a new one at its own address. For as long
+     as the streamer is asked, he and the lens stand there; nothing else sees them there.
+     Another choice, and that corner is built then, as ever. */
+  function address() {
+    const boot = resolveBootStreamOrigin(g), C = CBZ.CITY || { center: { x: 0, z: -700 } };
+    let at = { x: boot.x, y: 0, z: boot.z };
+    if (boot.x === C.center.x && boot.z === C.center.z && !g.escapedConvict && CBZ.cityOriginWhere) {      // (no place of its own in there: the address)
+      try { at = CBZ.cityOriginWhere(g.cityOrigin || "exec") || at; } catch (e) { console.error("[origin where]", e); }
+    }
+    return at;
+  }
+  const roundHim = function* () {
+    const P = CBZ.player, cam = CBZ.camera, S = CBZ.slice;
+    if (!S || !S.stream || !CBZ.streamTick || !P || !P.pos || !cam) return;
+    const x = S.x, z = S.z, r = S.r;
+    city.startsAt = address();
+    for (let done = false; !done;) {
+      asIfThere(function () { try { done = CBZ.streamTick(true, 8); } catch (e) { done = true; console.error("[stream ahead]", e); } });
+      yield;
+    }
+    // (and what others build of the world round him: config.js CBZ.atStart)
+    for (const f of CBZ.atStartList || []) { asIfThere(function () { try { f(); } catch (e) { console.error("[at start]", e); } }); yield; }
+    if (CBZ.farcullAtStart) asIfThere(function () { try { CBZ.farcullAtStart(); } catch (e) { console.error("[at start]", e); } });
+    S.x = x; S.z = z; S.r = r;            // (the reset finds the middle where the build put it; its own first tick moves it to him)
+  };
+  // (he has chosen somebody else meanwhile, who begins somewhere else)
+  city.startMoved = function () { const a = city.startsAt; if (!a) return false; const b = address(); return Math.hypot(a.x - b.x, a.z - b.z) > 60; };
+  city.goThere = roundHim;
+  function asIfThere(f) {
+    const P = CBZ.player, cam = CBZ.camera, at = city.startsAt, pos = P.pos.clone(), eye = cam.position.clone();
+    P.pos.set(at.x, at.y, at.z); cam.position.set(at.x, at.y + 2.2, at.z); cam.updateMatrixWorld(true);
+    try { f(cam); } finally { P.pos.copy(pos); cam.position.copy(eye); cam.updateMatrixWorld(true); }
+  }
+  /* A LOOK ROUND, UNSEEN. The first drawing of a place sends it to the card: every wall's
+     corners, every sign's paint, the packer's clusters (core/drawpack.js); and the card
+     makes itself ready for each kind of thing it has never drawn, which it does when it
+     is told to draw and lets nothing past meanwhile. It was all in the first frames
+     behind the loading card. The menu does it (systems/state.js, once the programs are
+     linked) by the game's own drawing, into one pixel of the canvas behind the title,
+     which is drawn again as it was in the same breath: a few things at a time, eighth of
+     a turn by eighth, and the next few only when the card has done with these. (Sent
+     all at once it stood still for 0.8 s, with the title on it.) */
+  city.lookRound = function* () {
+    const R = CBZ.renderer, A = city.arena, gl = R && R.isWebGLRenderer && R.getContext ? R.getContext() : null;
+    if (!gl || !R.setScissor || !city.startsAt || !A || !A.root || !CBZ.scene || !CBZ.player || !CBZ.camera) return;
+    const things = [], F = new THREE.Frustum(), M = new THREE.Matrix4();
+    A.root.visible = true;
+    A.root.traverseVisible(function (o) { if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && o.layers.mask & 1) things.push(o); });
+    A.root.visible = false;
+    const done = new Set();
+    let lot = 24;
+    for (let k = 0; k < 8; k++) {
+      let here = null, at = 0;
+      do {
+        yield;
+        const t0 = performance.now();
+        let sent = 0;
+        asIfThere(function (cam) {
+          const q = cam.quaternion.clone(), far = cam.far, near = cam.near, fov = cam.fov, aspect = cam.aspect;
+          cam.fov = 75; cam.aspect = 1;                      // (a phone held upright sees 30 degrees across: an eighth is 45)
+          cam.quaternion.setFromAxisAngle(cam.up, k * Math.PI / 4); cam.near = 0.2; cam.far = CBZ.sight ? CBZ.sight().camFar : far; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
+          const away = [];
+          try {
+            if (!here) {
+              F.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+              here = things.filter(function (o) { return !done.has(o) && (o.frustumCulled === false || o.isSprite || F.intersectsObject(o)); });
+            }
+            const lotNow = new Set(here.slice(at, at + lot)); at += lot; sent = lotNow.size;
+            if (!sent) return;
+            for (const o of things) if (!lotNow.has(o)) { away.push(o, o.layers.mask); o.layers.mask = 0; } else done.add(o);
+            A.root.visible = true; R.setScissor(0, 0, 1, 1); R.setScissorTest(true);
+            R.render(CBZ.scene, cam);
+          } catch (e) { console.error("[look round]", e); }
+          finally {
+            for (let i = 0; i < away.length; i += 2) away[i].layers.mask = away[i + 1];
+            A.root.visible = false; R.setScissorTest(false);
+            cam.quaternion.copy(q); cam.near = near; cam.far = far; cam.fov = fov; cam.aspect = aspect; cam.updateProjectionMatrix();
+          }
+        });
+        if (!sent) break;
+        try { R.render(CBZ.scene, CBZ.camera); } catch (e) { console.error("[look round]", e); }
+        const took = performance.now() - t0;
+        // (has the card done with them? asked between two pictures of the menu)
+        let waits = 0;
+        if (gl.fenceSync) {
+          const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
+          do { yield; waits++; } while (waits < 240 && gl.clientWaitSync(f, 0, 0) === gl.TIMEOUT_EXPIRED);
+          gl.deleteSync(f);
+        }
+        lot = took > 24 || waits > 4 ? Math.max(4, lot >> 1) : took < 14 && waits < 3 ? Math.min(400, lot + (lot >> 1)) : lot;
+      } while (at < here.length);
+    }
   };
   // (what the menu runs: the world, and all of the above)
-  const early = function* () { yield* CBZ.stepped(build, null); yield* settle(); const A = city.arena; if (!A || !A.root) return;
+  const early = function* () { yield* CBZ.stepped(build, null); yield* settle(true); const A = city.arena; if (!A || !A.root) return;
     if (CBZ.cityLiftsBuild && A.lots) yield* CBZ.stepped(CBZ.cityLiftsBuild, null, [A]);       // (they stand on the settled world, as at the first step)
+    yield* roundHim();
     city.settled = A.root; A.root.visible = false; };                                          // (not drawn under the menu)
 
   CBZ.registerMode("city", {

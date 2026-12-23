@@ -264,11 +264,15 @@
   // a tap that landed on the sheet (u, v across the canvas): one of its own targets?
   function tapAt(u, v) {
     const x = u * CW, y = v * CH;
+    // (a finger beside a line means the nearest one: on a phone a line of the sheet is some twenty pixels high)
+    let q = null, qd = touch() ? 30 : 0;
     for (let i = 0; i < hits.length; i++) {
-      const r = hits[i];
-      if (x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1) { try { r.fn(); } catch (e) { console.error("[paper tap]", e); } return true; }
+      const r = hits[i], d = Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.y0 - y, 0, y - r.y1));
+      if (d === 0) { q = r; break; }
+      if (d < qd) { qd = d; q = r; }
     }
-    return false;
+    if (!q) return false;
+    try { q.fn(); } catch (e) { console.error("[paper tap]", e); } return true;
   }
 
   function isUp(key) {

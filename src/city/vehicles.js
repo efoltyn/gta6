@@ -317,6 +317,14 @@
      (car._terrGX/_terrGZ) for the drive step's gravity along the hill. */
   const BELLY_CLEAR = 0.17;        // m, tyre contact to floor pan (a saloon's ~15-20 cm)
   const BUMPER_CLEAR = 0.24;       // m, tyre contact to the bumpers' lower edge
+  // the fall is over: the body goes down onto its springs, and yours hurts it if it was high
+  function touchDown(car, v) {
+    if (car._susp && CBZ.carDyn) CBZ.carDyn.suspKick(car._susp, -Math.min(v, 16) * LAND_HEAVE);
+    if (!car.player || v < 3) return;
+    if (CBZ.shake) CBZ.shake(Math.min(1.2, v * 0.05));
+    if (v > 4.5 && CBZ.sfx) CBZ.sfx(v > 15 ? "ko" : "jump");
+    if (v > 10) damageEngine(car, (v - 9) * 1.8, false);
+  }
   function terrainSeat(car, near, dt) {
     if (!TERRAIN_ON()) { car._terrY = 0; car._terrPitch = 0; car._terrRoll = 0; return 0; }
     const h = +car.heading || 0;
@@ -356,7 +364,9 @@
     }
     // the springs: the attitude eases (a car that has never been seated
     // takes the ground's at once: no drop-in from y=0 when it spawns on a hill)
-    const ka = dt > 0 ? 1 - Math.exp(-TERRAIN_ATT_EASE * dt) : 1;
+    // (in the air it points where it flies: its nose came down onto the ground under it and up the next hill with it)
+    if (near && car._offGround && dt > 0) { pitch = Math.max(-0.4, Math.min(0.4, -Math.atan2(car._terrVy || 0, Math.max(6, Math.abs(car.v || 0))) * 0.8)); roll = car._terrRoll || 0; }
+    const ka = dt > 0 ? 1 - Math.exp(-(car._offGround ? 2.4 : TERRAIN_ATT_EASE) * dt) : 1;
     car._terrPitch = car._terrPitch == null ? pitch : car._terrPitch + (pitch - car._terrPitch) * ka;
     car._terrRoll = car._terrRoll == null ? roll : car._terrRoll + (roll - car._terrRoll) * ka;
     // THE SUPPORT: the lowest ride height with every wheel, the floor pan and
@@ -372,7 +382,7 @@
         gN + tp * halfL - BUMPER_CLEAR, gT - tp * halfL - BUMPER_CLEAR);
     }
     const prev = car._terrY;
-    if (prev == null || !(dt > 0) || !Number.isFinite(prev)) { car._terrY = sup; car._terrVy = 0; return sup; }
+    if (prev == null || !(dt > 0) || !Number.isFinite(prev)) { car._terrY = sup; car._terrVy = 0; car._offGround = false; return sup; }
     // off the ground it falls (the drive step's own gravity, CBZ.PHYS.G_VEHICLE);
     // on it, it rides the support at the support's own rate
     let vy = (car._terrVy || 0) - 19.2 * dt;
@@ -382,8 +392,12 @@
     // wheel on the pavement at a walking pace flew two metres high. A step is the springs' business.
     if (y <= sup) {
       const cv = Number.isFinite(car.vx) && Number.isFinite(car.vz) ? car.vx * (car._terrGX || 0) + car.vz * (car._terrGZ || 0) : (car.v || 0) * (fx * (car._terrGX || 0) + fz * (car._terrGZ || 0));
-      vy = Math.max(-30, Math.min(30, (sup - prev) / dt, Math.max(0, cv) * 1.15 + 0.35)); y = sup;
-    }
+      // down again out of the air: onto its springs. And a kerb lifts the wheels at once, the body after them:
+      // it stays where it was and the springs bring it up (the whole car went up thirteen centimetres in one frame)
+      if (car._offGround && vy < -1.5 && near) touchDown(car, -vy);
+      const step = sup - prev - Math.abs(cv) * dt * 1.15 - 0.012; if (step > 0.015 && near && !car._offGround && car._susp) car._susp.h = Math.max(-0.16, car._susp.h - step);
+      vy = Math.max(-30, Math.min(30, (sup - prev) / dt, Math.max(0, cv) * 1.15 + 0.35)); y = sup; car._offGround = false;
+    } else if (y > sup + 0.05) car._offGround = true;
     car._terrY = y; car._terrVy = vy;
     return y;
   }
@@ -414,6 +428,8 @@
      into the pools. */
   function carDrawn(c) { return !!(c && c.group && (c.group.visible || c._proxy)); }
   CBZ.cityCarDrawn = carDrawn;
+  // ...or in its far form while it has no body (src/frontier/far_forms.js): somebody may be looking at it all the same
+  function carShown(c) { return carDrawn(c) || !!(c && c._deferred && CBZ.farForms); }
   function seatCar(c, dt, extraY, near) {
     const base = terrainSeat(c, near == null ? carDrawn(c) : !!near, dt || 0);
     let y = base + (extraY || 0);
@@ -457,15 +473,31 @@
     }
     return list;
   }
+  /* A WHEEL ROLLS ON THE ROAD: as far round as its own circle says for the way it went. (It was 1.6 radians
+     a metre for all of them, half of what a 32 cm wheel does: every car slid on slow wheels.) At speed a
+     spoke comes round further in one frame than the next one stands off it and the wheel seems to run
+     backwards; it never turns further than the eye can follow forwards. */
+  const _wheelBox = new THREE.Box3(), _wheelInv = new THREE.Matrix4();
+  function wheelTurn(vis, list, way) {
+    let r = vis.userData._wheelR;
+    if (!r) {
+      let lo = 0, hi = 0; const w = list[0]; w.updateMatrixWorld(true); _wheelInv.copy(w.matrixWorld).invert();
+      w.traverse(function (o) { const q = o.isMesh && o.geometry; if (!q || !q.attributes.position) return; if (!q.boundingBox) q.computeBoundingBox(); _wheelBox.copy(q.boundingBox).applyMatrix4(o.matrixWorld).applyMatrix4(_wheelInv); for (let k = 0; k < 3; k++) { const e = _wheelBox.max.getComponent(k) - _wheelBox.min.getComponent(k); if (e > hi - lo) { lo = 0; hi = e; } } });          // (the greatest of its three measures: its axle may lie along any)
+      r = vis.userData._wheelR = hi - lo > 0.2 && hi - lo < 3 ? (hi - lo) / 2 : 0.33;
+    }
+    const a = way / r; return Math.max(-0.42, Math.min(0.42, a));
+  }
+  CBZ.carWheelTurn = wheelTurn;
   function rollWheels(c, dt) {
     if (!carDrawn(c) || !dt) { c._wheelRolled = false; return; }
     const cam = CBZ.camera.position;
     const dx = c.pos.x - cam.x, dz = c.pos.z - cam.z;
-    if (dx * dx + dz * dz > 70 * 70) { c._wheelRolled = false; c._suspV = null; return; }
+    // (from here on nobody poses it: level on its springs, not as it happened to lean: that was how it drove on to the fog)
+    if (dx * dx + dz * dz > 70 * 70) { c._wheelRolled = false; c._suspV = null; if (c._susp) { bodyAttitude(c, 0, 0, 0, 0); c._susp = null; } return; }
     const vis = (c.group.userData && c.group.userData.carVisual) || null;
     const list = wheelsOf(c, vis);
     if (!list.length) { c._wheelRolled = false; return; }
-    const a = c.v * dt * 1.6;
+    const a = wheelTurn(vis, list, c.v * dt);
     for (let i = 0; i < list.length; i++) list[i].rotation.x -= a;
     if (CBZ.carWheelSteer) CBZ.carWheelSteer(c, list, dt, vis);   // front axle yaws with the arc (carwheels.js)
     c._wheelRolled = Math.abs(c.v) > 0.05;
@@ -638,6 +670,26 @@
     // right axis, wrong way -> turn off toward the larger cross component (two staircase turns flip a grid car around)
     if (((c.vertical ? ddz : ddx) >= 0 ? 1 : -1) !== c.dirSign) { _rt.dir = c.vertical ? (ddx > 0 ? 1 : -1) : (ddz > 0 ? 1 : -1); return 1; }
     return 0;
+  }
+  /* IS THIS CROSSING ON MY ROAD? A highway written down in two pieces that meet at a crossing has it in the
+     list twice, and whoever asks for it gets the first: he who drove on the other piece was told it was not
+     his. He asked nobody for the way through and never turned off there (every town of the Frontier that a
+     route ends or begins in). The line decides, not the record. */
+  function ofRoad(J, r) { return J.a === r || J.b === r || (!r.elevated && (r.vertical ? Math.abs(J.x - r.x) < 3 && Math.abs(J.z - r.z) <= r.len / 2 + J.hb + 3 : Math.abs(J.z - r.z) < 3 && Math.abs(J.x - r.x) <= r.len / 2 + J.ha + 3)); }
+  // the piece of `road` that goes on from J in direction dir, or null
+  function legOf(road, J, dir) { if (!road) return null; const left = (q) => q.len / 2 - (q.vertical ? J.z - q.z : J.x - q.x) * dir; if (left(road) >= 30) return road; const c = CBZ.roadContinuation ? CBZ.roadContinuation(road, dir) : null; return c && left(c) >= 30 ? c : null; }
+  // a crossing of the grid, as the derived ones are written down
+  function boxOf(A, it) { return it._bx || (it._bx = { x: it.x, z: it.z, ha: it.hx || A.ROAD / 2, hb: it.hz || A.ROAD / 2, a: findRoad(A, true, it.x, it.z), b: findRoad(A, false, it.z, it.x) }); }
+  // where he will leave the junction J, settled once, before he is there: { J, turn, dir, road, lane }
+  function planAt(c, A, J, d, offGrid) {
+    if (c._plan && c._plan.J === J) return c._plan;
+    const r = c.road, w = !r.vertical, q = c._plan = { J: J, turn: false, dir: 0, road: null, lane: 0 }, road = w ? J.a : J.b;
+    if (c.destX == null || (Math.abs(c.destX - J.x) < 30 && Math.abs(c.destZ - J.z) < 30)) pickCarDest(c, A, offGrid);
+    const over = r.len / 2 - ((r.vertical ? J.z - r.z : J.x - r.x) * c.dirSign), want = !!routeAt(c, J), dir = _rt.dir, must = c._mustTurn || (over < 24 && !(CBZ.roadContinuation && CBZ.roadContinuation(r, c.dirSign)));
+    if (!road || !(must || (want && c.turnCD <= d / Math.max(4, c.v))) || (CBZ.roadOpen && !CBZ.roadOpen(road))) return q;
+    q.turn = true; q.dir = dir != null ? dir : rng() < 0.5 ? 1 : -1;
+    q.road = legOf(road, J, q.dir); if (!q.road) { q.dir = -q.dir; q.road = legOf(road, J, q.dir) || road; }           // (beginTurn's own rule: not into a dead end)
+    q.lane = laneOffset(q.road, q.dir, c.laneIdx != null ? c.laneIdx : 0); return q;
   }
   function IDM_ON() { return !CBZ.CONFIG || CBZ.CONFIG.TRAFFIC_IDM !== false; }
 
@@ -2644,6 +2696,12 @@
     if (seat.slot === "driver" && !c.npcDriver) { c.npcDriver = ped; c._occOwnsDriver = true; }
     return true;
   }
+  // how the painted body in that seat looks (the profile occGeo draws it from), or null
+  function occLook(c, seat) {
+    if (CBZ.stickLook || !seat || seat.variant == null || !seat.blob) return null;
+    const hint = occVisualHint(c), L = (hint && OCC_SVC_PROFILES[hint]) || OCC_CIV_PROFILES, p = L[((seat.variant | 0) & 0x7fffffff) % L.length]; if (!p) return null;
+    return { f: p.f === "f", build: p.f === "f" ? "f" : "m", skin: OCC_SKINS[p.sk % OCC_SKINS.length], hair: OCC_HAIRS[p.hr % OCC_HAIRS.length], shirt: p.c1, pants: p.pn != null ? p.pn : 0x262a33 };
+  }
   function occPromoteSeat(c, seat) {
     if (seat.ped || !CBZ.npcLife) return false;
     // Never draft or spawn random civilian peds into SWAT vans, police cruisers,
@@ -2652,9 +2710,13 @@
     if (occServiceRole(c)) return false;
     if (seat.slot === "driver" && c.npcDriver && !c._occOwnsDriver) return false;
     const place = occPlacementFor(c, seat); if (!place) return false;
+    /* THE ONE YOU SAW THROUGH THE GLASS IS THE ONE WHO SITS THERE. At twenty-six metres the painted driver
+       became the first person to be had: a woman in a blue jacket turned into a bald man in red, and back
+       again at thirty-eight. Whoever is taken is of the painted one's sex, and gets his skin, hair and clothes. */
+    const look = occLook(c, seat);
     let ped = null, spawned = false;
     if (CBZ.npcLife.claimCity) {
-      try { ped = CBZ.npcLife.claimCity("carOccupant", place, function (p) { return occDraftOk(p, c); }); } catch (e) { ped = null; }
+      try { ped = CBZ.npcLife.claimCity("carOccupant", place, function (p) { return (!look || !p.gender || (p.gender === "f") === look.f) && occDraftOk(p, c); }); } catch (e) { ped = null; }
     }
     if (ped) {
       // claimCity already attached it; finish the seat bookkeeping by hand.
@@ -2665,7 +2727,7 @@
       if (seat.slot === "driver" && !c.npcDriver) { c.npcDriver = ped; c._occOwnsDriver = true; }
       occStat.claimed++;
     } else if (CBZ.npcLife.spawnCity) {
-      try { ped = CBZ.npcLife.spawnCity("carOccupant", { x: c.pos.x, z: c.pos.z, rng: rng, parent: place.parent, anchor: place.anchor }); } catch (e) { ped = null; }
+      try { ped = CBZ.npcLife.spawnCity("carOccupant", { x: c.pos.x, z: c.pos.z, rng: rng, parent: place.parent, anchor: place.anchor }, look ? { gender: look.f ? "f" : "m" } : undefined); } catch (e) { ped = null; }
       if (!ped) return false;
       spawned = true;
       seat.ped = ped; ped.inCar = c; ped.controlled = true;
@@ -2675,6 +2737,7 @@
       if (seat.slot === "driver" && !c.npcDriver) { c.npcDriver = ped; c._occOwnsDriver = true; }
       occStat.spawned++;
     } else return false;
+    if (look && CBZ.paintPerson && CBZ.crowdGPU && CBZ.crowdGPU.look) { try { CBZ.paintPerson(ped, CBZ.crowdGPU.look(look)); } catch (e) {} }
     if (occArmed(c, seat) && !ped.armed) {
       ped.armed = true;
       ped.weapon = ped.weapon || (carHash(c.occ.hx, c.occ.hz, 690 + seat.row) < 0.7 ? "Pistol" : "SMG");
@@ -3769,6 +3832,8 @@
     c.mass = prof.mass; c.armor = prof.armor; c.repair = prof.repair;
     tagTailMeshes(c);
     addOccupants(c);
+    if (c._left === "all") CBZ.carOccupancyClear(c);
+    else if (c._left && c.occ) for (const st of c.occ.seats) if (c._left.indexOf(st.slot) >= 0) { st.gone = true; if (st.blob) st.blob.visible = false; if (SEATS()) SEATS().release(c, st.slot); }
     // (a body built again after a shed is dressed again: c._dress keeps every dressing)
     const hooks = c._afterBuild || (c._wasShed ? c._dress : null); c._afterBuild = null;
     if (hooks) for (const f of hooks) { try { f(c); } catch (e) { console.error("[car after-build]", e); } }
@@ -5766,6 +5831,7 @@
   // it is a different car in a different place now, so its crew is re-decided
   // from the NEW point rather than riding along as a stale fact.
   CBZ.carOccupancyReseat = function (c) {
+    if (c) c._left = null;
     if (!c || !occOn() || !c.occ || !c._occFrame) return false;
     if (c._occRigged || c.occ.jacked) return false;    // real bodies aboard: never
     CBZ.carOccupancyClear(c);
@@ -7847,7 +7913,7 @@
     _dynIn.brake = throttle < 0 ? -throttle : 0;
     _dynIn.handbrake = handbrake;
     _dynIn.steer = steer;
-    _dynIn.air = !!(car._airborne && (car._airY || 0) > 0.05);
+    _dynIn.air = !!(car._airborne && (car._airY || 0) > 0.05) || !!car._offGround;
     _dynIn.flatPull = Hu.pull + (Hu.shake ? Math.sin(car._bentT) * Hu.shake * 0.006 : 0);
     /* THE HILL PULLS. Gravity along the slope the wheels are on (terrainSeat's
        gradient, last frame's): climbing costs the engine g*sin(theta), so a
@@ -7976,12 +8042,7 @@
         const impactV = -car._airVy;
         car._airY = 0; car._airVy = 0; car._airborne = false;
         // the body slams down onto its springs and bounces back up
-        if (car._susp && CBZ.carDyn) CBZ.carDyn.suspKick(car._susp, -impactV * LAND_HEAVE);
-        if (impactV > 10) {
-          damageEngine(car, Math.max(0, (impactV - 9) * 1.8), false);
-          if (CBZ.shake) CBZ.shake(Math.min(1.4, impactV * 0.07));
-          if (impactV > 15 && CBZ.sfx) CBZ.sfx("ko");
-        }
+        touchDown(car, impactV);
       }
     }
     // ---- WALLS: only the speed going INTO one is the hit (crashWall)
@@ -8710,7 +8771,6 @@
     const lane = () => (r.vertical ? (c.dirSign > 0 ? 0 : Math.PI) : c.dirSign > 0 ? Math.PI / 2 : -Math.PI / 2);
     let off = wrapPi(c.heading - lane());
     if (Math.abs(off) > Math.PI / 2 && !(r.oneWay)) { c.dirSign *= -1; c.lane = -c.lane; c._mustTurn = false; off = wrapPi(c.heading - lane()); }
-    c._hOff = off;
   }
   // the same for the car you are in: S is the chassis's own state (forward, sideways, yaw)
   function thrown(car, C, S, lock, steer, dt) {
@@ -10119,7 +10179,7 @@
     q.T = T; q.x = c.pos.x; q.y = c.pos.y; q.z = c.pos.z; q.h = c.heading; q.v = c.v || 0; q.t = 0; q.seen = false;
   }
   function rollOn(c, dt) {
-    const q = c._roll; if (!q || !(q.T > 0) || !c.group || !carDrawn(c) || (c._proxyRec && c._proxyRec.inView === false)) return false;
+    const q = c._roll; if (!q || !(q.T > 0) || !c.group || !carShown(c) || (c._proxyRec && c._proxyRec.inView === false)) return false;
     if (!q.seen) {                                    // the first frame after a step: what did it do?
       q.seen = true; const x = c.pos.x - q.x, z = c.pos.z - q.z, l = Math.hypot(x, z), v = Math.abs(c.v || 0);
       if (l < 0.02 || v < 0.15 || l > 60 * q.T + 1) q.sp = 0;
@@ -10141,9 +10201,11 @@
       c.group.visible = false; return false;                      // the pools draw it
     }
     // (the pools carry it out to the fog; a car they refuse draws itself, a
-    // whole car of meshes, so only out to the 150 m it always had)
-    if (CI && d2 > CI.MOVE_IN2 && d2 < moverD2() && CI.acquire(c, true)) return false;
-    if (d2 < 150 * 150) { c.group.visible = true; return true; }
+    // whole car of meshes, so only out to the 150 m it always had; but one that was drawn stays drawn: his
+    // brake lights changed, his pool had to be found again, and beyond 150 m he was gone meanwhile)
+    const was = c.group.visible !== false, out = moverD2();
+    if (CI && d2 > CI.MOVE_IN2 && d2 < out && CI.acquire(c, true)) return false;
+    if (d2 < 150 * 150 || (was && d2 < out)) { c.group.visible = true; return true; }
     c.group.visible = false; return false;
   }
   /* A MOVING CAR IS DRAWN UNTIL THE FOG HAS IT (owner 2026-12-21, iPhone,
@@ -10196,6 +10258,7 @@
   // cars (3,500+ raw draw calls & 2.5M tris) from 1,750 m altitude.
   CBZ.carSleepD2 = function () {
     const f0 = Math.max(150, (CBZ.sight ? CBZ.sight().far : (+CBZ.cityFogFar || 150)) + 30);
+    // (past it, in Frontier, a parked car is drawn in its far form: src/frontier/far_forms.js)
     const f = CBZ.deviceClass === "phone" ? Math.min(115, f0) : Math.min(300, f0);
     return f * f;
   };
@@ -10277,6 +10340,9 @@
     if (rig && (!rig._lazy || rig._made)) { for (let i = 0; i < rig.doors.length; i++) disposeOwn(rig.doors[i]); if (rig.lid) disposeOwn(rig.lid); }
     while (grp.children.length) grp.remove(grp.children[0]);
     for (let i = 0; i < SHED_KEYS.length; i++) delete grp.userData[SHED_KEYS[i]];
+    // (who has got out of it stays out: built again it had a whole new crew, and whose van it was found a
+    // stranger at his wheel)
+    if (c.occ) { const S = c.occ.seats; c._left = !S.length ? "all" : S.filter(function (q) { return q.gone; }).map(function (q) { return q.slot; }); if (!c._left.length) c._left = null; }
     c.seatOcc = null; c.occ = null; c._occDriver = null; c._occPass = null; c._occFrame = null;
     c._tailMeshes = null; c._tailVisual = null; c._brakeOn = false;
     c._deferred = true; c._shed = true; c._wasShed = true;
@@ -10495,7 +10561,7 @@
   function shedTraffic(c) {
     return movingCar(c) && c.road && !c._routeDrive && !c.npcDriver && !c._patrolCar && !c._emergency &&
       !c._raceCar && !c._persist && !c.turning && !(c.wreckT > 0) && !c.pullover && !c.roadRageTarget &&
-      !(c.npcWanted > 0) && !c._heldBy && !c._disaster && shedable(c);
+      !(c.npcWanted > 0) && !c._heldBy && !c._disaster && !c._drvOut && !c._knock && !c._uturn && !c._round && !(c._crash && c._crash.on) && shedable(c);        // (nor one in the middle of something: its driver stands in the road beside it)
   }
   // one far traffic body back to its record (phone): true when one went
   function shedFarTraffic(camx, camz, px, pz, out2) {
@@ -10536,7 +10602,7 @@
       const cc = all[i];
       if (cc && !cc._deferred && !cc._shed && !cc.dead) { active++; if (movingCar(cc)) moving++; }
     }
-    const slow = phone && dt > 0.035;
+    const slow = phone && dt > 0.035, DY = CBZ.FRONTIER ? 140 : 20;            // (a road up a hill is above you, not a floor above you)
     const maxBuilds = slow ? 0 : (phone ? 1 : 2);
     const n = Math.min(24, _phoneDeferred.length);
     let builds = 0, best = null, bestD2 = Infinity;
@@ -10555,13 +10621,14 @@
       const dy = Math.abs((c.pos.y || 0) - py);
       if (lead && movingCar(c)) {
         // the nearest moving car in this slice that is due a body
-        if (d2 < lead2 && dy < 20 && d2 < bestD2 && (moving < PHONE_TRAFFIC_BODIES || d2 < PHONE_DEF_NEAR2)) { best = c; bestD2 = d2; }
+        if (d2 < lead2 && dy < DY && d2 < bestD2) { best = c; bestD2 = d2; }
         _phoneDefCursor++;
         continue;
       }
-      if (d2 < PHONE_DEF_WAKE2 && dy < 20 && (active < PHONE_MAX_ACTIVE || (d2 < PHONE_DEF_NEAR2 && dy < 12))) {
+      // (Frontier: ten PARKED ones, whatever drives by. Its far form is good to sixty metres, not to twenty-four)
+      if (d2 < PHONE_DEF_WAKE2 && dy < DY && ((CBZ.FRONTIER ? active - moving : active) < PHONE_MAX_ACTIVE || (d2 < PHONE_DEF_NEAR2 && dy < 12))) {
         // (a slow phone built none at all: a parked car beside you stayed a thing you ran into and could not see. One every TRAFFIC_SLOW_GAP, as the moving ones have it)
-        if (slow && !builds && d2 < PHONE_DEF_NEAR2 && performance.now() / 1000 - _trafSlowAt >= TRAFFIC_SLOW_GAP) _trafSlowAt = performance.now() / 1000;
+        if (slow && !builds && (CBZ.FRONTIER || d2 < PHONE_DEF_NEAR2) && performance.now() / 1000 - _trafSlowAt >= TRAFFIC_SLOW_GAP) _trafSlowAt = performance.now() / 1000;
         else if (builds >= maxBuilds) { _phoneDefCursor++; continue; }
         builds++;
         _phoneDeferred[_phoneDefCursor] = _phoneDeferred[_phoneDeferred.length - 1];
@@ -10571,6 +10638,19 @@
       } else {
         _phoneDefCursor++;
       }
+    }
+    /* THE BODIES BELONG TO THE NEAREST. Fourteen had theirs until they were two hundred metres past the
+       fog; whoever came meanwhile had none, stood before you unseen for a minute, and appeared at thirty
+       metres. The farthest one nobody sees gives his up. */
+    // (and only in the frame the other one gets it: a slow phone builds one every TRAFFIC_SLOW_GAP)
+    const room = builds < maxBuilds || (slow && performance.now() / 1000 - _trafSlowAt >= TRAFFIC_SLOW_GAP);
+    if (best && room && moving >= PHONE_TRAFFIC_BODIES && bestD2 > PHONE_DEF_NEAR2) {
+      let far = null, fd = bestD2 * 1.21 + 400;
+      for (let i = 0; i < all.length; i++) {
+        const c = all[i]; if (!c || c._deferred || c._shed || !shedTraffic(c)) continue;
+        const ax = c.pos.x - camx, az = c.pos.z - camz, d2 = ax * ax + az * az; if (d2 <= fd || (d2 < lead2 && CBZ.sightCanSee && CBZ.sightCanSee(c.pos.x, null, c.pos.z, 3))) continue; fd = d2; far = c;
+      }
+      if (far) { if (far._proxy && CBZ.carInstances) CBZ.carInstances.release(far); shedCar(far); _phoneDeferred.push(far); } else best = null;
     }
     if (best) {
       const now = (typeof performance !== "undefined" ? performance.now() : Date.now()) / 1000;
@@ -11044,14 +11124,16 @@
       // road actually runs through it (a road leaving downtown on a grid line).
       // A car kilometres away whose along-coordinate happened to match an edge
       // intersection used to stop for that phantom red light.
-      if (offGrid && it && (r.vertical ? Math.abs(it.x - c.pos.x) : Math.abs(it.z - c.pos.z)) > A.ROAD) it = null;
+      // (nor one out of sight along it: on the Frontier's two long highways the edge of Juniper's grid was
+      // "the next junction" for forty kilometres, and nobody on them ever saw a crossing in another town)
+      if (offGrid && it && ((r.vertical ? Math.abs(it.x - c.pos.x) : Math.abs(it.z - c.pos.z)) > A.ROAD || (r.vertical ? Math.abs(it.z - c.pos.z) : Math.abs(it.x - c.pos.x)) > 70)) it = null;
       // ...and there, the junction under the car is the derived one — but only
       // one THIS road is part of (a flyover or a parallel record is not ours).
       // Bucketed lookup (roadrules.js), so per car per frame is cheap.
       let offJ = null;
       if (offGrid && !it && CBZ.roadJunctionAt) {
         const J = CBZ.roadJunctionAt(c.pos.x, c.pos.z, 0);
-        if (J && (J.a === r || J.b === r)) offJ = J;
+        if (J && ofRoad(J, r)) offJ = J;
       }
       const distToInt = !it ? 1e9 : (r.vertical ? (it.z - c.pos.z) * c.dirSign : (it.x - c.pos.x) * c.dirSign);
       const red = !(it && it.noSignal) && CBZ.cityIsRed(r.vertical);   // (a bend has no lights)
@@ -11100,8 +11182,13 @@
       // and braked there, bonnet in the crosswalk. A car already past the bar
       // (distToInt below the stop point by more than a metre) clears the box
       // instead of stopping in it.
-      const redLookahead = Math.max(stopGap, stopBack) + 5 + Math.min(11, c.v * 0.75);
-      if (red && !panicking && distToInt > Math.max(1.2, stopBack - 1.0) && distToInt < redLookahead) {   // nobody waits for a light under fire
+      // (and as far as he needs to stop from: at thirty miles an hour he saw the red twenty-six metres off its middle)
+      const redLookahead = Math.max(Math.max(stopGap, stopBack) + 5 + Math.min(11, c.v * 0.75), stopBack + 4 + c.v * c.v / 5.5);
+      // (it turned as he was all but over the bar: he goes on through and the others let him. He braked, could not
+      // stop, and stood in the box of a street that had green)
+      if (!red) c._greenAt = CBZ.now || 0;
+      c._late = red && it != null && distToInt > 0 && c.v > 3 && (c._late === true || (distToInt - stopBack < c.v * c.v / 13 && (CBZ.now || 0) - (c._greenAt || -1e9) < 900));          // (just now: one that has been red for a while he has seen)
+      if (red && !c._late && !panicking && distToInt > Math.max(1.2, stopBack - 1.0) && distToInt < redLookahead) {   // nobody waits for a light under fire
         if (!c.reckless || c.driver.aggr < 0.8) {
           target = Math.min(target, Math.max(0, (distToInt - stopBack) * 1.25));
           // IDM_V2: a red light is a STATIONARY VIRTUAL LEADER parked on the
@@ -11123,6 +11210,22 @@
         if (why && !(c._round && why === "body")) {
           c._barred = why; target = Math.min(target, Math.max(0, (distToInt - stopBack) * 1.25));
           if (useIdm) idmA = Math.min(idmA, idmAccel(c.v, Math.max(0.5, c.baseV), Math.max(0.4, distToInt - stopBack + IDM.s0), c.v, c));
+        }
+      }
+
+      // HIS WAY THROUGH THE CROSSING: he asks for it before he is at it (city/roadsense.js first), lights or
+      // none. A green one says which street goes, not who of the two that face each other: whoever turned
+      // left drove into the one coming, and the two stood locked in the box.
+      const stopsAtRed = red && !c._late && it && distToInt > stopBack - 1 && (!c.reckless || c.driver.aggr < 0.8);
+      if (!A.noGrid && !panicking && !stopsAtRed && CBZ.road && CBZ.roadJunctionAt && !(it && it.noSignal)) {
+        const reach = 14 + c.v * c.v / 5; let J = it ? (distToInt > 0 && distToInt - stopBack < reach ? boxOf(A, it) : null) : offJ;
+        for (let s = 13; !J && !it && s < reach + 13; s += 13) { const q = CBZ.roadJunctionAt(c.pos.x + (r.vertical ? 0 : c.dirSign * s), c.pos.z + (r.vertical ? c.dirSign * s : 0), 0); if (q && ofRoad(q, r)) J = q; }
+        const dJ = J ? (r.vertical ? J.z - c.pos.z : J.x - c.pos.x) * c.dirSign : -1, bar = !J ? 0 : it ? distToInt - stopBack : dJ - (r.vertical ? J.hb : J.ha) - 1.4 - halfLen;
+        if (J && dJ > 0 && bar < reach) {
+          if (!CBZ.road.first(c, J, planAt(c, A, J, dJ, offGrid), bar)) {
+            target = Math.min(target, Math.max(0, bar * 1.25));
+            if (useIdm) idmA = Math.min(idmA, idmAccel(c.v, Math.max(0.5, c.baseV), Math.max(0.4, bar + IDM.s0), c.v, c));
+          }
         }
       }
 
@@ -11274,14 +11377,18 @@
       const jamIn = it ? stopBack - 1.2 : offJ ? ((r.vertical ? offJ.hb : offJ.ha) || 9) + halfLen : 14;
       if (c.v < 0.35 && jamD > -14 && jamD < Math.min(14, jamIn)) {
         c._jamT = (c._jamT || 0) + dt;
-        if (c._jamT > 6 && !(CBZ.road && (CBZ.road.way(c) || c._round || c._barred))) { c.v = Math.max(c.v, 2.2); c._mustTurn = true; c._jamT = 0; }          // (never at somebody)
+        if (c._jamT > 3 && ahead && ahead.gap < 0.8 && Math.abs(ahead.car.v || 0) < 0.4 && CBZ.road) { c._backT = 1.8; c._jamT = 0; }
+        if (c._jamT > 6 && !(ahead && ahead.gap < 0.8) && !(CBZ.road && (CBZ.road.way(c) || c._round || c._barred))) { c.v = Math.max(c.v, 2.2); c._mustTurn = true; c._jamT = 0; }          // (never at somebody)
       } else if (c._jamT) c._jamT = 0;
+
+      // askew and nose to nose with something: a little way back, and he can swing in
+      if (c.v < 0.15 && ahead && ahead.gap < 2.6 && Math.abs(ahead.car.v || 0) < 0.4 && Math.abs((r.vertical ? c.pos.x - r.x : c.pos.z - r.z) - c.lane) > 0.8 && !kerbed(c)) { c._askew = (c._askew || 0) + dt; if (c._askew > 2.5 && CBZ.road) { c._backT = 1.8; c._askew = 0; } } else c._askew = 0;
+      if (c._backT > 0 && CBZ.road && CBZ.road.back(c, dt)) { seatCar(c, dt); const bx = c.pos.x - CBZ.camera.position.x, bz = c.pos.z - CBZ.camera.position.z; moverVis(c, bx * bx + bz * bz); setBrake(c, true); continue; }
 
       // ---- advance along the road ----
       const moveAxisZ = r.vertical;
       // ballistic position update: average of the two speeds across the step
       const vAdv = useIdm ? (vPrev + c.v) * 0.5 : c.v;
-      if (moveAxisZ) c.pos.z += c.dirSign * vAdv * dt; else c.pos.x += c.dirSign * vAdv * dt;
 
       // lane-keeping: EASE toward the lane line instead of pinning to it, so a
       // lane flip (overtake, U-turn, post-crash recovery) reads as a real
@@ -11306,19 +11413,22 @@
         if (c.lane * want < 0 || Math.abs(c.lane) < 0.2) c.lane = want;   // crossed over (or zeroed) → back to the right
       }
       const kerb = CBZ.road ? CBZ.road.yield(c) : null, latWant = kerb ? kerb.lat : c.lane + sway;
-      // faster car corrects faster. A calm (non-weaving) car corrects MORE
-      // briskly so a recovered/crossed lane is reclaimed promptly instead of
-      // drifting; reckless cars keep the gentler rate so their weave still reads.
-      const latRate = c._round || kerb ? Math.min(2.4, 0.6 + Math.abs(c.v) * 0.8) : c.reckless ? (1.6 + Math.abs(c.v) * 0.24) : (2.2 + Math.abs(c.v) * 0.3);      // (at a crawl he steers round, he does not slide)
-      const lat = latNow + Math.max(-latRate * dt, Math.min(latRate * dt, latWant - latNow));
-      if (moveAxisZ) c.pos.x = r.x + lat; else c.pos.z = r.z + lat;
-
-      // heading follows the ACTUAL motion (forward + lateral correction), so the
-      // nose visibly steers through lane changes and weaves instead of crabbing
-      const dlat = dt > 0.0001 ? (lat - latNow) / dt : 0;
-      const dalong = c.dirSign * Math.max(2, c.v);
-      c.heading = moveAxisZ ? Math.atan2(dlat, dalong) : Math.atan2(dalong, dlat);
-      if (c._hOff) { c._hOff *= Math.exp(-c.v * dt / 3.5); if (Math.abs(c._hOff) < 0.02) c._hOff = 0; c.heading += c._hOff; }   // steering back from where a crash left it
+      /* HE STEERS. Where his nose points he goes, and it comes round no faster than a car turns: a
+         circle of five metres, three and a quarter where he has to get round something, and no more
+         sideways pull than his passengers would stand. The lane only says which way he would rather
+         point it. (He was pushed to his line at 2.2 m/s and more, standing or not, and the nose was
+         read off that push: whoever stood beside his line slid across the road on the spot, and every
+         nose jumped, by 7 to 55 degrees in one frame, as a turn ended or a lane changed.) */
+      const tight = !!(c._round || kerb), laneH = moveAxisZ ? (c.dirSign > 0 ? 0 : Math.PI) : (c.dirSign > 0 ? Math.PI / 2 : -Math.PI / 2), side = moveAxisZ ? c.dirSign : -c.dirSign;
+      let nose = wrapPi(c.heading - laneH); if (nose > 1.5) nose = 1.5; else if (nose < -1.5) nose = -1.5;
+      const skew = tight || Math.abs(nose) > 0.5; if (skew && !tight && c.v > 3.5) c.v = Math.max(3.5, c.v - 6 * dt);        // (still across the road after a knock: slowly, till he is straight)
+      const wide = !tight && Math.abs(latWant - latNow) > 4.6; if (wide && c.v > 6) c.v = Math.max(6, c.v - 5 * dt);           // (thrown off his road: slowly, and straight back across to it)
+      const pull = wide ? 6 * Math.sign(latWant - latNow) : Math.max(-2.6, Math.min(2.6, (latWant - latNow) * (tight ? 2.2 : 1.25))), most_ = tight || wide ? 0.95 : c.reckless ? 0.36 : 0.3;
+      const wantN = side * Math.max(-most_, Math.min(most_, Math.asin(Math.max(-1, Math.min(1, pull / Math.max(1.2, vAdv))))));
+      const swing = Math.min(vAdv / (skew ? 3.25 : 5), (tight ? 6 : 4) / Math.max(1, vAdv)) * dt, nose1 = nose + Math.max(-swing, Math.min(swing, wantN - nose)), mid = (nose + nose1) / 2;
+      const lat = latNow + side * Math.sin(mid) * vAdv * dt, go = c.dirSign * Math.cos(mid) * vAdv * dt;
+      if (moveAxisZ) { c.pos.x = r.x + lat; c.pos.z += go; } else { c.pos.z = r.z + lat; c.pos.x += go; }
+      c.heading = laneH + nose1;
       /* THE VELOCITY EVERYONE ELSE READS. carVel() (car-vs-car closing speed,
          carAhead's leader speed) trusts c.vx/c.vz whenever they are non-zero,
          and lane-following never wrote them: the last crash impulse or bump
@@ -11333,7 +11443,8 @@
       // the intersection — most cars turned at almost every corner, so traffic
       // read as aimless wandering instead of people going somewhere).
       const insideInt = it != null && Math.abs(c.pos.x - it.x) < (it.hx || A.ROAD / 2) + 0.5 && Math.abs(c.pos.z - it.z) < (it.hz || A.ROAD / 2) + 0.5;
-      if (insideInt && red && c.ranRedCD <= 0 && c.v > 4) {
+      if (c._late) c._through = true; else if (!insideInt) c._through = false;
+      if (insideInt && red && !c._through && c.ranRedCD <= 0 && c.v > 4) {
         c.ranRedCD = 3; ranRed(c);
       }
       // off-grid: inside the box of a derived junction on this road (no signal
@@ -11349,12 +11460,13 @@
         // distance (the grid staircase citynav uses for peds). On arrival it
         // picks a fresh destination and drives on — traffic goes SOMEWHERE.
         if (c.destX == null || (Math.abs(c.destX - node.x) < 30 && Math.abs(c.destZ - node.z) < 30)) pickCarDest(c, A, offGrid);
-        const wantTurn = !!routeAt(c, node), prefDir = _rt.dir;
-        if (c.v > 1 && (c._mustTurn || (c.turnCD <= 0 && wantTurn))) {
+        const plan = c._plan && c._plan.J === (insideJ ? offJ : it._bx) ? c._plan : null;      // (the way he has asked for is the way he goes)
+        const wantTurn = plan ? plan.turn : !!routeAt(c, node), prefDir = plan ? plan.dir : _rt.dir;
+        if (plan ? plan.turn : c.v > 1 && (c._mustTurn || (c.turnCD <= 0 && wantTurn))) {
           beginTurn(c, node, A, prefDir, insideJ ? offJ : null);
           if (c.turning) c._mustTurn = false;
         }
-      } else if (!insideInt && !insideJ && c._intActive) c._intActive = false;
+      } else if (!insideInt && !insideJ && c._intActive) { c._intActive = false; c._plan = null; }
 
       // an interchange slip ramp starting here (highways only; cheap reject)
       if (r.district === "highway" && !c.turning && !c.pullover && !c.roadRageTarget && trySlip(c, r, moveAxisZ)) {
@@ -11382,7 +11494,7 @@
         c.road = cont;
         c.lane = laneOffset(cont, c.dirSign, c.laneIdx != null ? c.laneIdx : 0);
         c._mustTurn = false; c._intActive = false;
-      } else if (along > lim && CBZ.road && !r.oneWay && !c._uturn && carDrawn(c)) {
+      } else if (along > lim && CBZ.road && !r.oneWay && !c._uturn && carShown(c)) {
         CBZ.road.turn(c);                       // round on an arc, where somebody may be looking (city/roadsense.js)
       } else if (along > lim) {
         c.dirSign *= -1;
@@ -11590,8 +11702,7 @@
     // don't turn INTO a dead end: if this direction runs out of road in a couple
     // of car lengths, take the other one (real drivers turn toward the city,
     // not the wall — and it kills the U-turn-right-after-turning read).
-    const intAlong = wantVertical ? it.z - road.z : it.x - road.x;
-    if (road.len / 2 - intAlong * newDir < 30) newDir = -newDir;
+    { const on_ = legOf(road, it, newDir); if (on_) road = on_; else { newDir = -newDir; road = legOf(road, it, newDir) || road; } }
     // keep the car's lane INDEX through the turn → its offset on the new road.
     const idx = c.laneIdx != null ? c.laneIdx : 0;
     const newLane = laneOffset(road, newDir, idx);
@@ -11601,9 +11712,8 @@
     // carries its box, world.js it.hx / it.hz)
     const lead = (J ? (wantVertical ? J.hb : J.ha) : (wantVertical ? (it.hz || A.ROAD / 2) : (it.hx || A.ROAD / 2))) + 1.2;
 
-    // P0: where we are now, snapped onto the current lane's lateral line
-    const P0 = c.vertical ? { x: c.road.x + c.lane, z: c.pos.z }
-                          : { x: c.pos.x, z: c.road.z + c.lane };
+    // P0: where he is (a hand off his line, he was set onto it in one frame)
+    const P0 = { x: c.pos.x, z: c.pos.z };
     // P2: out onto the new lane, just past the intersection
     const P2 = wantVertical ? { x: road.x + newLane, z: it.z + newDir * lead }
                             : { x: it.x + newDir * lead, z: road.z + newLane };
@@ -11621,12 +11731,20 @@
   // advance the in-progress turn arc by this frame's distance
   function advanceTurn(c, dt) {
     const T = c.turning;
-    T.t += (c.v * dt) / Math.max(0.5, T.len);
+    // (even along the curve: by its share of the two legs he went at one and a half times his speed on the
+    // long one and at half of it on the short, and lost what he had gone past its end)
+    let over = 0;
+    if (T.poly) { T.t += (c.v * dt) / Math.max(0.5, T.len); over = (T.t - 1) * T.len; }
+    else for (let k = 0; k < 2; k++) {
+      const u = 1 - T.t, bx = 2 * u * (T.P1.x - T.P0.x) + 2 * T.t * (T.P2.x - T.P1.x), bz = 2 * u * (T.P1.z - T.P0.z) + 2 * T.t * (T.P2.z - T.P1.z), L = Math.max(0.5, Math.hypot(bx, bz));
+      T.t += c.v * dt * 0.5 / L; if (T.t >= 1) { over = (T.t - 1) * L + (k ? 0 : c.v * dt * 0.5); break; }
+    }
     if (T.t >= 1) {                                   // arrived — commit to the new road
-      c.pos.x = T.P2.x; c.pos.z = T.P2.z;
+      c.pos.x = T.P2.x + Math.sin(T.endH != null ? T.endH : c.heading) * over; c.pos.z = T.P2.z + Math.cos(T.endH != null ? T.endH : c.heading) * over;
       c.road = T.road; c.vertical = T.vertical; c.dirSign = T.dirSign; c.lane = T.lane;
       if (T.laneIdx != null) c.laneIdx = T.laneIdx;
-      c.heading = T.endH; c.turning = null;
+      if (T.poly) c.heading = T.endH; else noseTo(c, T.endH, dt);
+      c.turning = null;
       return;
     }
     if (T.poly) {                                     // a slip ramp: walk the polyline by arc length
@@ -11647,8 +11765,10 @@
     c.pos.z = u * u * T.P0.z + 2 * u * t * T.P1.z + t * t * T.P2.z;
     const dx = 2 * u * (T.P1.x - T.P0.x) + 2 * t * (T.P2.x - T.P1.x);
     const dz = 2 * u * (T.P1.z - T.P0.z) + 2 * t * (T.P2.z - T.P1.z);
-    c.heading = Math.atan2(dx, dz);                   // nose follows the arc tangent
+    noseTo(c, Math.atan2(dx, dz), dt);                // nose follows the arc tangent
   }
+  // round to that heading, no faster than a car comes round (a circle of three and a quarter metres)
+  function noseTo(c, h, dt) { const d = wrapPi(h - c.heading), m = Math.abs(c.v || 0) * dt / 3.25 + 0.004; c.heading += Math.max(-m, Math.min(m, d)); }
   /* ---- INTERCHANGE SLIP RAMPS (city/interchange.js) -----------------------
      The interchange builds two at-grade slips at the Route 5 / Route 1 T, but
      no AI car ever drove one: traffic kept to its axis-aligned records and

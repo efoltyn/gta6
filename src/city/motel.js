@@ -2515,8 +2515,13 @@
   function tend(M, slow) {
     const pl = CBZ.player, d = pl && pl.pos ? Math.hypot(pl.pos.x - M.x, pl.pos.z - M.z) : Infinity;
     if (M.inside) M.inside.visible = d < 85 && (pl.pos.y || 0) < 30;
-    if (!slow || d > 200) return;
-    guests(M);
+    if (!slow) return;
+    if (d <= 200) guests(M);
+    // (the cars in the bays stood there from two hundred metres on: in open country, Frontier, from where the haze closes)
+    const S = CBZ.FRONTIER && CBZ.sight ? CBZ.sight() : null, from = S ? S.far + 60 : 200, late = !!(S && M._tended && d < S.far - 40);
+    if (d > from) return;
+    M._tended = true;
+    if (late && !CBZ.sightMayStand(M.x, M.z, 18)) return;
     const A = arena();
     if (!CBZ.cityAddParkedCar || !CBZ.cityCars || !A || A.root !== M.root || A.kerbParked == null) return;
     for (const c of CBZ.cityCars) if (c && c._motelParked === M.name && c._arenaRoot === A.root) return;

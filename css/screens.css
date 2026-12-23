@@ -468,3 +468,51 @@ body:not(.mode-gungame) .gg-standings{ display:none; }
   .gg-standings .gg-mini i{ width:6px; }
   .gg-standings .gg-row{ font-size:13px; column-gap:7px; }
 }
+
+/* ============================================================
+   THE CARDS ON A PHONE (tools/glass.mjs "disaster|table|settings").
+   A result card was 370 to 720 px high on a glass of 325 to 547 and .screen
+   does not scroll, so it hung over at both ends: after a match of Gun Game on
+   a phone's side PLAY AGAIN stood 53 px under the glass and could not be
+   pressed. The numbers stand in one row, the two answers beside each other,
+   and on its side the table stands beside the numbers. What still does not
+   fit scrolls.
+============================================================ */
+@media (max-width:560px), (max-height:560px){
+  #survwin, #survlose{padding:8px;}
+  #survwin .card-box, #survlose .card-box{
+    display:grid; grid-template-columns:1fr 1fr; grid-template-areas:"logo logo" "sub sub" "stats stats" "table table" "again menu"; column-gap:10px;
+    width:min(560px, calc(100vw - 16px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));
+    max-height:calc(100vh - 16px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)); overflow-y:auto;
+    padding:14px 14px 18px; border-radius:20px;
+  }
+  #survwin .logo, #survlose .logo{grid-area:logo; font-size:clamp(28px,7.4vw,40px);}
+  #survwin .sub, #survlose .sub{grid-area:sub; letter-spacing:1px;}
+  #survwin .stats, #survlose .stats{grid-area:stats; flex-wrap:nowrap; gap:8px; margin:12px 0 2px;}
+  #survwin .stat, #survlose .stat{flex:1 1 0; min-width:0; padding:9px 4px;}
+  #survwin .stat .v, #survlose .stat .v{font-size:24px;}
+  #survwin .stat .l, #survlose .stat .l{letter-spacing:.5px;}
+  #survwin .gg-standings, #survlose .gg-standings{grid-area:table; margin:10px 0 0;}
+  #survwin .btn, #survlose .btn{grid-area:menu; margin:14px 0 0; padding:14px 6px; font-size:17px; letter-spacing:.5px;}
+  #survwin #survAgainBtn, #survlose #loseAgainBtn{grid-area:again;}
+}
+@media (max-height:480px) and (orientation:landscape){
+  #survwin, #survlose{padding-bottom:calc(8px + env(safe-area-inset-bottom,0px));}
+  body.mode-gungame #survwin .card-box, body.mode-gungame #survlose .card-box{
+    width:min(720px, calc(100vw - 16px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));
+    grid-template-areas:"logo table" "sub table" "stats table" "again menu"; column-gap:18px; align-items:center;
+  }
+  body.mode-gungame #survwin .gg-standings, body.mode-gungame #survlose .gg-standings{margin:0; gap:1px;}
+  .gg-standings .gg-row{padding:3px 8px;}
+}
+/* SETTINGS: Done stood 30 to 45 px under the glass of a phone on its side, a
+   row was 16 px high and the slider's knob too. A row is a thumb high, the
+   words are part of its switch, and Done stays at the foot of the card. */
+body.touch #settingsPanel{top:calc(50% + (env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)) / 2); max-height:calc(100vh - 16px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)); padding:14px 18px 12px;}
+body.touch #settingsPanel .stg-section{padding:8px 14px;}
+body.touch #settingsPanel .stg-row{min-height:44px; margin:2px 0;}
+body.touch #settingsPanel .stg-row label{display:flex; align-items:center; align-self:stretch; min-height:44px;}
+body.touch #settingsPanel input[type="checkbox"]{width:26px; height:26px;}
+body.touch #settingsPanel input[type="range"]{height:44px; background:linear-gradient(rgba(255,255,255,.18),rgba(255,255,255,.18)) center / 100% 6px no-repeat;}
+body.touch #settingsPanel input[type="range"]::-webkit-slider-thumb{width:28px; height:28px;}
+body.touch #settingsPanel .stg-close{position:sticky; bottom:0; min-height:46px; box-shadow:0 14px 0 #101218, 0 -8px 10px #101218;}

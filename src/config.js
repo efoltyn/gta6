@@ -2119,13 +2119,25 @@
      started without one, makes these things when they are first wanted, as it always did:
      a piece is 10 to 60 ms on a phone, and in idle time that is a picture that stands
      still for no reason anybody can see. */
-  const beforePlayQ = [];
+  const beforePlayQ = []; let beforeIt = null;              // (one that hands back a generator is taken a piece at a time)
   CBZ.beforePlayStep = function () {                        // -> how many are left
-    const f = beforePlayQ.shift(); if (f) { try { f(); } catch (e) { console.error("[beforePlay]", e); } }
-    return beforePlayQ.length;
+    try {
+      if (beforeIt) { if (beforeIt.next().done) beforeIt = null; }
+      else { const f = beforePlayQ.shift(), r = f && f(); if (r && typeof r.next === "function") beforeIt = r; }
+    } catch (e) { beforeIt = null; console.error("[beforePlay]", e); }
+    return beforePlayQ.length + (beforeIt ? 1 : 0);
   };
-  CBZ.beforePlayDrop = function () { beforePlayQ.length = 0; };      // (the card is going up)
+  CBZ.beforePlayDrop = function () { beforePlayQ.length = 0; beforeIt = null; };      // (the card is going up)
   CBZ.beforePlay = function (fn) { beforePlayQ.push(fn); };
+
+  /* ROUND THE PLACE WHERE HE WILL STAND. Some of the world is built by the first call of
+     whoever keeps it, for wherever the player is then: the far copies of the towns, an
+     airliner on a stand in sight, the furniture of an office high up. The menu has the
+     world standing and knows the address (city/mode.js `early`), so these are called
+     once from there, with him and the lens at that place for as long as the call lasts.
+     ONLY WHAT IS WORLD: nobody who breathes, no money, nothing that is saved; and it must
+     bear being called again in play, there or elsewhere. A list, first come first. */
+  CBZ.atStart = function (fn) { (CBZ.atStartList = CBZ.atStartList || []).push(fn); };
 
   /* A BUILD THAT CAN STOP. The world's building is one function calling the next, ten to
      fifty seconds on a phone in one task, and a page that does not answer for so long is
@@ -2163,6 +2175,8 @@
     };
     return run;
   };
+  // when a long loop should yield: true after five milliseconds; pacer(true) when it goes on
+  CBZ.pacer = function () { let due = performance.now() + 5; return function (on) { const t = performance.now(); if (!on && t < due) return false; due = t + 5; return true; }; };
   CBZ.stepped = function* (fn, self, args) { return fn.steps ? yield* fn.steps.apply(self, args || []) : fn.apply(self, args || []); };
 
   // ---- THE ONE QUALITY KNOB (owner rule: NO hardcoded content budgets). ----

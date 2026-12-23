@@ -525,6 +525,21 @@
     return true;
   }
 
+  /* A CAR THAT HAS NO BODY AND GETS NONE GOES ELSEWHERE (phone: vehicles.js gives the nearest fourteen
+     theirs). It drove about unseen in the middle of a town, and appeared when it had come near enough:
+     nobody sees it go, so it goes, to a road outside the bubble. */
+  function sendOff(ring) {
+    const P = CBZ.player.pos, cap = CBZ.phoneTrafficBodies || 14, R2 = (ring.drawR + 90) * (ring.drawR + 90); let bodies = 0, pick = null, pd = R2;
+    for (const c of CBZ.cityCars) {
+      if (!c.ai || c.dead || c.player || !(c.road || c._routeDrive) || !here(c)) continue;
+      if (!c._deferred) { bodies++; continue; }
+      const dx = c.pos.x - P.x, dz = c.pos.z - P.z, d = dx * dx + dz * dz; if (d < pd && takeable(c) && (!CBZ.farForms || hiddenCar(c, ring))) { pd = d; pick = c; }          // (with a far form it IS seen)
+    }
+    if (bodies < cap || !pick) return false;
+    const spot = CBZ.roadPick({ near: P, minDist: ring.bubble + 40, maxDist: 6000, tries: 14 });
+    return !!spot && !!CBZ.roadPlace(pick, spot);
+  }
+
   /* ---- THE POOL NEVER GOT ITS CARS BACK ------------------------------------
      The ambient fleet is a FIXED pool, and every way a car leaves traffic is
      one-way: you steal it and dump it (ai off for good), its driver is shot or
@@ -764,6 +779,7 @@
           // a dumped car goes back into traffic before a healthy one is moved
           if (!reclaimOne(ring, _countR * _countR) && !recycleOne(ring, _countR * _countR)) break;
         }
+        if (CBZ.deviceClass === "phone") for (let k = 0; k < 2; k++) if (!sendOff(ring)) break;
       }
     }
 

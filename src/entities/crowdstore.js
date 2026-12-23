@@ -1267,6 +1267,26 @@
     return best;
   }
 
+  /* near(x, z, R, out): who of the crowd is within R m of a place, in the shape a walker's motor goes round
+     (CBZ.moves: {pos, _mv}). The records are used again at the next call. A resident walked straight through
+     whoever was not a body of his own kind. */
+  const NEAR = []; for (let i = 0; i < 6; i++) NEAR.push({ pos: { x: 0, z: 0 }, _mv: { vx: 0, vz: 0, radius: 0.28 } });
+  function near(x, z, R, out) {
+    out.length = 0; if (live <= 0) return out;
+    ensureHash();
+    const q = ++qid, now = time();
+    for (let cz = Math.floor((z - R) / CELL), c1 = Math.floor((z + R) / CELL); cz <= c1; cz++) for (let cx = Math.floor((x - R) / CELL), c2 = Math.floor((x + R) / CELL); cx <= c2; cx++) {
+      for (let r = head[cellKey(cx, cz)]; r >= 0; r = nxt[r]) {
+        if (stamp[r] === q) continue; stamp[r] = q; if (S.life[r] !== ALIVE || S.hide[r]) continue;
+        const a = Math.min(0.3, Math.max(0, now - S.posT[r])), px = S.wx[r] + S.vx[r] * a, pz = S.wz[r] + S.vz[r] * a;
+        if ((px - x) * (px - x) + (pz - z) * (pz - z) > R * R) continue;
+        const N = NEAR[out.length]; N.pos.x = px; N.pos.z = pz; N._mv.vx = S.vx[r]; N._mv.vz = S.vz[r]; out.push(N);
+        if (out.length === NEAR.length) return out;
+      }
+    }
+    return out;
+  }
+
   // a promoted rig died (mob.js): its body is the rig's; the count is the crowd's
   function noteDead(r, cause, o) {
     if (r < 0 || S.life[r] === DEAD || S.life[r] === FREE) return false;
@@ -1655,7 +1675,7 @@
     // the cars near the lens this frame, and a car's footprint {x,z,fx,fz,hw,hl,sp}
     cars: function () { return _cars; },
     footprint: function (c, out) { return c && c.pos ? footprint(c, out || {}) : null; },
-    crush: crush, ahead: ahead,
+    crush: crush, ahead: ahead, near: near,
     // the hand-over: a struck row as a real body (null = the store resolves it)
     realize: realize, roundOnPed: roundOnPed, lastShotPed: function () { return shotPed; },
     kill: function (r, cause, o) { return casualty(r, DEAD, cause || "violence", o || {}); },

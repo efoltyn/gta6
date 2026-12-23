@@ -71,7 +71,9 @@
     const prisonEnd = (s === "won" && !arena) || (s === "lost" && g.mode === "escape");
     screens.title.classList.toggle("hidden", s !== "title");
     syncTitleArt(s === "title");
+    if (s === "title" && CBZ.cityOriginMarks) { try { CBZ.cityOriginMarks(); } catch (e) {} }      // (which stories hold a life)
     screens.pause.classList.toggle("hidden", s !== "paused");
+    if (s === "paused" && CBZ.cityLivesOnPause) { try { CBZ.cityLivesOnPause(); } catch (e) {} }
     if (screens.end) screens.end.classList.toggle("hidden", !prisonEnd);
     if (screens.survwin) screens.survwin.classList.toggle("hidden", !(s === "won" && arena));
     if (screens.survlose) screens.survlose.classList.toggle("hidden", !(s === "lost" && !prisonEnd));
@@ -844,7 +846,7 @@
        ?cfg_MENU_BUILD=0 off      CBZ.menuBuild() what it has done, the longest pieces first */
   if (CBZ.CONFIG.MENU_BUILD == null) CBZ.CONFIG.MENU_BUILD = true;
   const QUIET = 250, PIECE = 8;
-  CBZ.menuBuild = function () { return { state: MB.state, step: MB.step, ms: Math.round(MB.ms), pieces: MB.pieces, began: MB.began, built: MB.built, linked: MB.linked, long: MB.long.slice() }; };
+  CBZ.menuBuild = function () { return { state: MB.state, step: MB.step, ms: Math.round(MB.ms), pieces: MB.pieces, began: MB.began, built: MB.built, linked: MB.linked, dressed: MB.dressed || 0, looked: MB.looked || 0, long: MB.long.slice() }; };
   ["pointerdown", "touchstart", "mousedown"].forEach(function (k) { addEventListener(k, function () { MB.down = true; MB.touched = performance.now(); }, { capture: true, passive: true }); });
   ["pointerup", "pointercancel", "touchend", "touchcancel", "mouseup"].forEach(function (k) { addEventListener(k, function () { MB.down = false; MB.touched = performance.now(); }, { capture: true, passive: true }); });
   ["wheel", "scroll", "keydown"].forEach(function (k) { addEventListener(k, function () { MB.touched = performance.now(); }, { capture: true, passive: true }); });
@@ -855,11 +857,19 @@
   // (a gamepad's button is read by the loop that would stand still)
   function padThere() { try { const L = navigator.getGamepads ? navigator.getGamepads() : []; for (let i = 0; i < L.length; i++) if (L[i]) return true; } catch (e) {} return false; }
   function menuQuiet() { return !MB.down && !document.hidden && performance.now() - MB.touched > QUIET; }
+  function piece(what, d) {
+    MB.ms += d; MB.pieces++;
+    if (d > 40) { MB.long.push([Math.round(d), what]); MB.long.sort(function (x, y) { return y[0] - x[0]; }); if (MB.long.length > 40) MB.long.length = 40; }
+  }
+  // small ones one after the other, until a turn has had its few milliseconds. true: no more
+  function several(what, f) {
+    const t0 = performance.now();
+    for (let b = t0; ;) { let over = true; try { over = f(); } catch (e) { console.error("[menu build] " + what, e); } const n = performance.now(); piece(what, n - b); b = n; if (over) return true; if (n - t0 >= PIECE) return false; }
+  }
   function menuStep() {
     const b = performance.now(); let done = true;
     try { done = MB.it.next().done; } catch (e) { MB.it = null; MB.state = "failed"; menuFree(); console.error("[menu build]", e); return; }
-    const d = performance.now() - b; MB.ms += d; MB.pieces++;
-    if (d > 40) { MB.long.push([Math.round(d), MB.step]); MB.long.sort(function (x, y) { return y[0] - x[0]; }); if (MB.long.length > 40) MB.long.length = 40; }
+    piece(MB.step || "people", performance.now() - b);
     if (done) { MB.it = null; MB.state = "built"; MB.built = Math.round(performance.now()); }
   }
   function menuTurn() {
@@ -875,12 +885,29 @@
     if (MB.state !== "built" && MB.state !== "ready" || g.state !== "title") return;
     if (!menuOn()) { if (padThere() || g.mode !== "city") menuFree(); setTimeout(menuTurn, 500); return; }
     menuHold();
-    if (MB.state === "ready") { setTimeout(menuTurn, 500); return; }
+    if (MB.state === "ready") {
+      // (somebody else is chosen now, who begins elsewhere: that corner too)
+      const C = CBZ.city;
+      if (C && C.startMoved && menuQuiet() && C.startMoved()) { MB.it = C.goThere(); MB.step = "elsewhere"; MB.look = undefined; MB.state = "building"; setTimeout(menuTurn, 16); }
+      else setTimeout(menuTurn, 500);
+      return;
+    }
     if (!menuQuiet()) { setTimeout(menuTurn, 120); return; }
+    /* (a computer's sound takes a third of a second to open, and it did so inside the press on
+       PLAY; it waits, silent, for that press now. An iPhone wants to be asked in the press.) */
+    if (MB.sound === undefined) { MB.sound = !CBZ.isMobileDevice && !!CBZ.initAudio; if (MB.sound) { const b = performance.now(); try { CBZ.initAudio(); } catch (e) {} piece("sound", performance.now() - b); setTimeout(menuTurn, 16); return; } }
     // (what the card would make before the first step, config.js CBZ.beforePlay: here there is time)
-    if (CBZ.beforePlayStep && !MB.shelf) { const b = performance.now(); if (!CBZ.beforePlayStep()) MB.shelf = true; MB.ms += performance.now() - b; setTimeout(menuTurn, 30); return; }
-    const A = CBZ.city && CBZ.city.arena;
-    if (CBZ.programsAhead && CBZ.programsAhead(A && A.root)) setTimeout(menuTurn, 60);
+    if (CBZ.beforePlayStep && !MB.shelf) { several("shelf", function () { if (!CBZ.beforePlayStep()) MB.shelf = true; return MB.shelf; }); setTimeout(menuTurn, 16); return; }
+    const A = CBZ.city && CBZ.city.arena, link = !!(CBZ.programsAhead && CBZ.programsAhead(A && A.root));
+    // (the first people's clothes are cut meanwhile: city/outfits.js cityDressRehearsal)
+    if (MB.cast === undefined) MB.cast = CBZ.cityDressRehearsal ? CBZ.cityDressRehearsal() : null;
+    if (MB.cast) { if (several("dress", function () { return MB.cast.next().done; })) { MB.cast = null; MB.dressed = Math.round(performance.now()); } }
+    // (then the start is drawn once, unseen: city/mode.js lookRound)
+    if (!link && !MB.cast) {
+      if (MB.look === undefined) MB.look = CBZ.city && CBZ.city.lookRound ? CBZ.city.lookRound() : null;
+      if (MB.look) { const b = performance.now(); if (MB.look.next().done) { MB.look = null; MB.looked = Math.round(performance.now()); } piece("look", performance.now() - b); }
+    }
+    if (link || MB.cast || MB.look) setTimeout(menuTurn, 16);              // (a program a turn is taken over from the driver: at sixty a second)
     else { MB.state = "ready"; MB.linked = Math.round(performance.now()); setTimeout(menuTurn, 500); }
   }
   function menuBegin() {
@@ -895,7 +922,7 @@
       menuTurn();
     });
   }
-  if (CBZ.bootStep) { const f = CBZ.bootStep; CBZ.bootStep = function (k) { MB.step = k; return f.apply(this, arguments); }; }
+  if (CBZ.bootStep) { const f = CBZ.bootStep; CBZ.bootStep = function (k) { MB.step = k || "terrain"; return f.apply(this, arguments); }; }
   { const rest = function () { setTimeout(menuBegin, 1200); }; if (document.readyState === "complete") rest(); else addEventListener("load", rest); }
 
   // SELECTING the CITY tile builds the whole world too (setMode -> mode.build),

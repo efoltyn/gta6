@@ -620,6 +620,8 @@
     a._mp = null; a._bodyMesh = undefined; a._bellyQ = undefined;
   }
   CBZ.wildlifeFillBody = fillBody;
+  // a body of its kind that belongs to nobody (src/frontier/far_forms.js makes the far one of it)
+  CBZ.wildlifeStill = function (a) { let b = null; try { b = a.species.build({ THREE: THREE, mat: mat, rng: seededRng(a.home.x, a.home.z) }); } catch (e) {} return b || fallbackMesh(a.species); };
 
   /* ...AND GIVEN BACK when the animal is far again (draw radius + 400 m):
      its own geometries leave the GPU, the group is empty again, the record
@@ -4461,6 +4463,7 @@
         const edx = grp.position.x - EYE.x, edy = grp.position.y - eyeY, edz = grp.position.z - EYE.z;
         const ed2 = edx * edx + edy * edy + edz * edz;
         const underwater = !!(sp.aquatic && grp.position.y < -0.25);
+        // (past it, in Frontier's open country, it is drawn standing still: src/frontier/far_forms.js herd)
         const vr0 = visR * (SZ(a) >= 1.3 ? 1.6 : 1);
         const vr = underwater ? Math.min(vr0, 220) : vr0, vo = vr * 1.25;
         /* APPEAR AND GO ONLY UNSEEN (GTA). An animal is real inside vr. It

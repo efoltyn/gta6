@@ -162,6 +162,20 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
     };
     m.customProgramCacheKey=()=>key;return m;
   };
+  /* THE FAR HOUSES (city/metro.js BUILT). A whole town's came at once at 1400 m, eight pixels high and as clear as a mile away in a
+     big city, on land that is haze there. They go into it now with the land, by distance: wholly before their tile is left out. */
+  F.valleyHaze=m=>{
+    const was=m.onBeforeCompile,key=m.customProgramCacheKey;
+    m.onBeforeCompile=function(sh,r){
+      was&&was.call(this,sh,r);if(sh.vertexShader.indexOf("#include <project_vertex>")<0||sh.fragmentShader.indexOf("#include <fog_fragment>")<0)return;
+      sh.uniforms.uLim=LIM;sh.vertexShader="varying float vValley;\n"+sh.vertexShader.replace("#include <project_vertex>","#include <project_vertex>\nvValley=length(mvPosition.xyz);");
+      sh.fragmentShader="varying float vValley;\nuniform float uLim;\n"+sh.fragmentShader.replace("#include <fog_fragment>",`#include <fog_fragment>
+#ifdef USE_FOG
+gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").indexOf("vec3 cbzFogCol")>=0?"cbzFogCol":"fogColor"},smoothstep(uLim-450.0,uLim-50.0,vValley));
+#endif`);
+    };
+    m.customProgramCacheKey=function(){return(key?key.call(this):"")+"|valley";};m.needsUpdate=true;return m;
+  };
   /* Frontier's land material: the survey's point colours (linear), rock and snow
      over them per pixel. world.js paints its points without either (paint raw). */
   F.landSkin=opts=>{
@@ -322,7 +336,21 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
     if(!pts.length)return;let a=Infinity,b=-Infinity,c=Infinity,d=-Infinity;for(const [x,z] of pts){a=Math.min(a,x);b=Math.max(b,x);c=Math.min(c,z);d=Math.max(d,z);}
     if(C.sliceAt)C.sliceAt({minX:a-pad,maxX:b+pad,minZ:c-pad,maxZ:d+pad},()=>all(steps()),{name,pure:true,defer:true,gen:steps});else all(steps());
   };
-  F.ribbon=(root,lines,kind,order)=>later("street "+kind,lines.flatMap(l=>l.pts),Math.max(0,...lines.map(l=>+l.half||0))+4,()=>ribbonSteps(root,lines,kind,order));
+  /* A STREET ANSWERS FOR ITS HEIGHT. It is drawn six centimetres high in the middle and one at its rim, and nobody said so: every
+     car on a town's street, and everybody walking there, stood that much in it. The plan says where they are (the ground is laid
+     only when one comes near), a grid of sixteen metres says which stretch is asked for: it is asked seven times a car and frame. */
+  const RISE=[.012,.034,.055,.062,.055,.034,.012],LIFT=[[0,.062],[.36,.055],[.72,.034],[1,.012]],STREET=new Map(),SQ=16,sq=(i,j)=>(i+2048)*4096+j+2048;
+  F.streetPlan=(lines,kind)=>{for(const l of lines){const W=l.half+edge(kind);for(let i=1;i<l.pts.length;i++){const [ax,az]=l.pts[i-1],[bx,bz]=l.pts[i],r=[ax,az,bx-ax,bz-az,(bx-ax)**2+(bz-az)**2||1,W,l.land?1:0];
+    for(let gx=Math.floor((Math.min(ax,bx)-W)/SQ);gx<=Math.floor((Math.max(ax,bx)+W)/SQ);gx++)for(let gz=Math.floor((Math.min(az,bz)-W)/SQ);gz<=Math.floor((Math.max(az,bz)+W)/SQ);gz++){
+      const mx=(gx+.5)*SQ-ax,mz=(gz+.5)*SQ-az,t=Math.max(0,Math.min(1,(mx*r[2]+mz*r[3])/r[4]));if(Math.hypot(mx-r[2]*t,mz-r[3]*t)>W+SQ*.71)continue;const k=sq(gx,gz),a=STREET.get(k);a?a.push(r):STREET.set(k,[r]);}}}};
+  F.streetClear=()=>STREET.clear();
+  F.streetAt=(x,z)=>{
+    const a=STREET.get(sq(Math.floor(x/SQ),Math.floor(z/SQ)));if(!a)return 0;let h=0;
+    for(let i=0;i<a.length;i++){const r=a[i],px=x-r[0],pz=z-r[1];let t=(px*r[2]+pz*r[3])/r[4];t=t<0?0:t>1?1:t;const dx=px-r[2]*t,dz=pz-r[3]*t,d=dx*dx+dz*dz;if(d>=r[5]*r[5])continue;
+      const u=Math.sqrt(d)/r[5],k=u<.36?0:u<.72?1:2,p=LIFT[k],q=LIFT[k+1],y=p[1]+(q[1]-p[1])*(u-p[0])/(q[0]-p[0])+(r[6]?F.height(x,z)+.05:0);if(y>h)h=y;}
+    return h;
+  };
+  F.ribbon=(root,lines,kind,order)=>(F.streetPlan(lines,kind),0)||later("street "+kind,lines.flatMap(l=>l.pts),Math.max(0,...lines.map(l=>+l.half||0))+4,()=>ribbonSteps(root,lines,kind,order));
   function* ribbonSteps(root,lines,kind,order){
     const by={};for(const l of lines)(by[l.half]||(by[l.half]=[])).push(l);
     for(const k in by){
@@ -332,7 +360,7 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
         l.pts.forEach((p,i)=>{
           const a=l.pts[Math.max(0,i-1)],b=l.pts[Math.min(n-1,i+1)],dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz)||1,nx=-dz/L,nz=dx/L;if(i)s+=Math.hypot(p[0]-l.pts[i-1][0],p[1]-l.pts[i-1][1]);
           const f=Math.min(1,(s+.01)/(l.fade0==null?2.5:l.fade0),(tot-s)/(l.fade1==null?4:l.fade1));
-          [-1,-.72,-.36,0,.36,.72,1].forEach((u,j)=>{const x=p[0]+nx*u*W,z=p[1]+nz*u*W;pos.push(x,[.012,.034,.055,.062,.055,.034,.012][j]+(l.land?F.height(x,z)+.05:0),z);uv.push((u+1)/2,s/LEN);al.push(f);if(i<n-1&&j<6){const q=at0+i*7+j;idx.push(q,q+1,q+7,q+1,q+8,q+7);}});
+          [-1,-.72,-.36,0,.36,.72,1].forEach((u,j)=>{const x=p[0]+nx*u*W,z=p[1]+nz*u*W;pos.push(x,RISE[j]+(l.land?F.height(x,z)+.05:0),z);uv.push((u+1)/2,s/LEN);al.push(f);if(i<n-1&&j<6){const q=at0+i*7+j;idx.push(q,q+1,q+7,q+1,q+8,q+7);}});
         });
       }
       const skin=yield* skinSteps(kind,half);add(root,geo(pos,uv,al,idx),skin,"street "+kind,order||1);yield;

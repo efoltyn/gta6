@@ -460,7 +460,8 @@
      merged mesh), the let room's furniture and its door on the hinge, and
      (on a desktop) a made bed in every other room, seen through its window
      from the street. */
-  function buildHotelFloors(room, own) {
+  function buildHotelFloors(room, own) { const it = hotelSteps(room, own); let r; do r = it.next(); while (!r.done); return r.value; }
+  function* hotelSteps(room, own) {
     const b = room.b, L = hotelLet(room);
     if (!L) return false;
     const plan = L.plan, R = L.R, F = frame(b), st = b.storeys | 0;
@@ -474,9 +475,11 @@
       K.box(p.x, y, p.z, ax ? sd : stt, h, ax ? stt : sd, col);
     };
     for (let k = 1; k < st; k++) {
+      if (CBZ.sliceLate && CBZ.sliceLate()) yield 0;
       const fyL = k * FH + 0.1, ceilL = (k + 1) * FH - 0.1, H = ceilL - fyL, onLet = k === L.k;
       // ---- the walls, their doorways, the doors shut in them ----------------
       for (const w of plan.walls) {
+        if (CBZ.sliceLate && CBZ.sliceLate()) yield 0;
         const alongX = (w.x1 - w.x0) > (w.z1 - w.z0);
         const a0 = alongX ? w.x0 : w.z0, a1 = alongX ? w.x1 : w.z1, nc = alongX ? (w.z0 + w.z1) / 2 : (w.x0 + w.x1) / 2;
         // a room's own shower-room walls: the let room's always; the others'
@@ -571,8 +574,11 @@
         }
       }
     }
+    yield 0;
     own.add(kit.mesh(false, "island-hotel-floors"));
+    yield 0;
     own.add(glow.mesh(true, "island-hotel-floors-glow"));
+    yield 0;
     furnishLetRoom(room, own, L);
     return true;
   }
@@ -755,11 +761,20 @@
     if (g0 && g0.userData && (g0.userData._cbzDown || g0.userData._cbzGroupHidden)) return true;
     return false;
   }
-  function ensureHotelRoom(room) {
+  // (made while he walks up to it: disaster_arena.js CBZ.sliceLater; `now`: he is letting it)
+  function ensureHotelRoom(room, now) {
+    if (room && room._roomJob && !room._roomJob.over) { if (now) room._roomJob.now(); return true; }
     if (!room || !room._roomPending || !room.b || isIslandBldDown(room.b) || !room.own || room.own.done) return false;
     room._roomPending = false;
     const c0 = room.own.cols.length, m0 = room.own.meshes.length;
-    try { buildHotelFloors(room, room.own); } catch (e) { console.error("[island lodging lazy]", e); }
+    room._roomJob = CBZ.sliceLater(hotelSteps(room, room.own), {
+      alive: function () { return !isIslandBldDown(room.b) && !room.own.done; },
+      over: function () { hotelStands(room, c0, m0); },
+    });
+    if (now) room._roomJob.now();
+    return true;
+  }
+  function hotelStands(room, c0, m0) {
     const newCols = room.own.cols.slice(c0);
     if (newCols.length) {
       if (CBZ.colliderAddMany) CBZ.colliderAddMany(newCols);
@@ -821,7 +836,7 @@
     adopt(room);
     // the room you paid for, on an island built again since: still yours
     const R = S.rent;
-    if (R && !R.room && R.where === placeKey(room)) { R.room = room; ensureHotelRoom(room); }
+    if (R && !R.room && R.where === placeKey(room)) { R.room = room; ensureHotelRoom(room, true); }
     return room;
   }
   function placeKey(room) { return roomKey(room); }
@@ -846,7 +861,7 @@
     if (K.key !== rk) return;
     S.keep = null;
     if (!(dayNow() < K.until)) return;
-    ensureHotelRoom(room);
+    ensureHotelRoom(room, true);
     S.rent = { room: room, until: K.until, key: keyName(room), where: placeKey(room) };
     // (a game loaded from the save: the key comes back with the night)
     if (!hasKey(S.rent)) giveKey(S.rent);
@@ -1049,7 +1064,7 @@
     if (!room || rented(room)) return false;
     const clerk = clerkReady(room) ? clerkOf(room) : null;
     if (!clerk) return false;
-    if (room._roomPending) ensureHotelRoom(room);
+    if (room._roomPending || room._roomJob) ensureHotelRoom(room, true);
     if (!room.beds.length) { say(clerk, "We're full tonight."); return false; }
     if (!spend(room.price)) { say(clerk, "It's $" + room.price + " a night."); return false; }
     if (S.rent) endRental();                     // one room at a time: the old key goes back
