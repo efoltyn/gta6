@@ -1899,6 +1899,16 @@
     const L = CBZ.lockonState ? CBZ.lockonState() : null; return L && L.locked && f.d > GUN_NEAR && craft.ammo > 0 ? "missile" : "gun";
   }
   CBZ.cityIsFighter = fighter;
+  /* WHAT THE GLASS SAYS (systems/touch_vehicle.js: a phone has no room for the line of numbers a desk has, and showed
+     none of this: how much of her is left, what the trigger does just now, how many flares, and WHEN). A missile still
+     a few hundred metres off goes for a flare, further away it finds you again, nearer it is past fooling (city/airfight.js).
+     flare: "now" | "soon" (one is on its way) | "" */
+  const ST = { left: 1, armed: false, trigger: "missile", missiles: 0, gun: 0, flares: 0, flare: "", missile: 0 };
+  CBZ.cityAircraftStatus = function () {
+    const c = _aircraftFlying(); if (!c) return null; const f = fighter(c), m = c.msl || 0;
+    ST.left = c.maxHp > 0 ? Math.max(0, c.hp / c.maxHp) : 1; ST.armed = c.armed !== false; ST.missiles = c.ammo | 0; ST.gun = f ? c.gun | 0 : 0; ST.flares = c.flares | 0; ST.missile = m;
+    ST.trigger = f && !c.onGround && triggerIs(c) === "gun" ? "gun" : "missile"; ST.flare = !(m > 0) || !(c.flares > 0) ? "" : m < 260 ? "" : m < 1000 ? "now" : "soon"; return ST;
+  };
   // you and one of theirs in the air: the red square looks for him, not for what is parked below (systems/lockon.js)
   CBZ.cityInDogfight = function () { const c = _aircraftFlying(); if (!fighter(c) || c.onGround) return false; const f = foe(c); return !!f && f.y > floorY(f.x, f.z) + 14; };
   CBZ.cityAircraftTrigger = function (down) {
@@ -3196,12 +3206,12 @@
     const th = CBZ.cityAirThreats();
     if (!th) { hideRwr(); return null; }
     const items = [];
-    let inboundMsl = 0;
+    let inboundMsl = 0; craft.msl = 0;
     for (let i = 0; i < th.missiles.length; i++) {
       const m = th.missiles[i];
       if (!m || !m.inbound) continue;
-      inboundMsl++;
-      items.push({ kind: "msl", x: m.x, y: m.y, z: m.z, dist: m.dist, label: "MSL" });
+      inboundMsl++; if (!(craft.msl > 0) || m.dist < craft.msl) craft.msl = m.dist;
+      items.push({ kind: "msl", x: m.x, y: m.y, z: m.z, dist: m.dist, label: !CBZ.touchMode && craft.flares > 0 && m.dist > 260 && m.dist < 1000 ? "MSL [X]" : "MSL" });
     }
     for (let i = 0; i < th.jets.length; i++) {
       const j = th.jets[i];
@@ -3221,7 +3231,7 @@
     const halfW = W * 0.5, halfH = H * 0.5;
     cam.getWorldPosition(_rwrCamPos);
     cam.getWorldDirection(_rwrCamDir);
-    const pulse = 0.55 + 0.45 * Math.sin((CBZ.now || 0) * 16);
+    const pulse = 0.55 + 0.45 * Math.sin((CBZ.now || 0) * 0.016);      // (CBZ.now is milliseconds: by the second it was noise, not a pulse)
 
     const n = Math.min(RWR_MAX, items.length);
     for (let i = 0; i < RWR_MAX; i++) {

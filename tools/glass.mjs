@@ -562,6 +562,7 @@ export const STATES = {
   "riding, he asks where to": (S) => deck("pax", "take view dial exit", S, { cls: "cine-prompt-open", more: CINE(["The Capitol", "Home"], 0) }),
   "helicopter, armed": (S) => deck("flight", "pwrUp pwrDn dial exit fire view flare", S, { stars: 1 }),
   "bomber": (S) => deck("flight", "pwrUp pwrDn dial exit fire view flare bomb stores", S, { stores: 4 }),
+  "fighter, a missile on its way": (S) => { const d = deck("flight", "pwrUp pwrDn dial exit fire view flare", S, { stars: 5 }); d[0] = d[0].replace(/(id="tvFlare" class="[^"]*)/, "$1 is-now").replace(/(id="tvFire" class="[^"]*)/, "$1 is-gun"); return d; },
   "falling": (S) => vehicle(pill("tvChute", "PULL", "tv-big tv-go"), S),
   "boat": (S) => vehicle(pill("tvBrake", "ASTERN", "tv-big tv-warn") + pill("tvView", "VIEW", "tv-sm"), S, { exit: "GET UP", stars: 1 }),
   "tank": (S) => vehicle(pill("tvHoming", "HOMING", "tv-sm") + pill("tvFire", "", "tv-fire"), S, { exit: "CLIMB OUT", stars: 1 }),
