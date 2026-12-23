@@ -2698,7 +2698,7 @@
       { cut: "check", torso: 0x8f2f26, collar: 0xd8d2c0, legs: DENIM, wear: 2, dust: 1, foot: "work", hat: "beanie", hatHex: 0x4a5a3a, worn: "checktails", gloves: 0xa9824a, groom: WEATHER },
       { cut: "braces", torso: 0x6b7056, accent: 0x7a2a22, legs: 0x5a4c36, wear: 2, dust: 1, foot: "work", hat: "ballcap", hatHex: 0x3f5a3a, groom: { life: 4, beard: "moustache" } }], f: [
       { cut: "check", torso: 0x3f5f49, collar: 0xd8d2c0, legs: DENIM, wear: 1, dust: 1, foot: "work", worn: "checktails", groom: { life: 4, hair: "pony" } }] },
-    { re: /lorry|tanker|truck driver|long haul|trucker|hauler/, name: "Down Vest and Cap", who: "the long roads", tier: "work", m: [
+    { re: /lorry|tanker|truck driver|long haul|trucker|hauler/, name: "Cab Jacket and Cap", who: "the long roads", tier: "work", m: [
       { cut: "check", torso: 0x39557d, collar: 0xd8d2c0, legs: DENIM, wear: 1, foot: "work", hat: "ballcap", hatHex: 0x7a2a22, hatAcc: 0xe9e4d4, worn: "gilet", wornHex: 0x5a4c36, groom: { life: 4, beard: "moustache" } },
       { cut: "work", torso: 0x5b4a34, collar: 0x8d9095, accent: 0x8a7a58, legs: 0x3a4048, wear: 1, foot: "work", hat: "ballcap", hatHex: 0x2c3e5c, groom: { life: 4, beard: "stubble" } }], f: [
       { cut: "check", torso: 0x7a3b3b, collar: 0xd8d2c0, legs: DENIM, wear: 1, foot: "work", hat: "ballcap", hatHex: 0x2c3e5c, worn: "gilet", wornHex: 0x3a4a3c }] },
@@ -2708,7 +2708,7 @@
     { re: /\bmover\b|removal|warehouse porter|stevedore/, name: "Moving Crew", who: "who carries your sofa", tier: "work", m: [
       { cut: "tee", torso: 0xa8481f, accent: 0xf0e9dc, mark: 5, legs: 0x3a4048, cargo: 1, wear: 2, foot: "work", worn: "hem", gloves: 0xb58a4c, groom: { beard: "stubble" } },
       { cut: "tank", torso: 0x3f5a4a, legs: 0x4a4a3f, cargo: 1, wear: 2, foot: "work", hat: "bandana", hatHex: 0xa8481f, gloves: 0xb58a4c }] },
-    { re: /courier|delivery driver|parcel|\bdelivery\b/, name: "Parcel Brown", who: "who rings twice", tier: "work", m: [
+    { re: /courier|delivery driver|parcel|\bdelivery\b/, name: "Parcel Round", who: "who rings twice", tier: "work", m: [
       { cut: "polo", torso: 0x5b3c22, accent: 0xd8a23a, mark: 5, legs: 0x46301c, cargo: 1, wear: 1, foot: "sneaker", shoes: 0x1c1712, hat: "ballcap", hatHex: 0x46301c, hatAcc: 0xd8a23a, worn: "satchel" },
       { cut: "polo", torso: 0x1f4a7a, accent: 0xe9e4d4, mark: 5, legs: SLATE, cargo: 1, wear: 1, foot: "sneaker", shoes: 0x17181b, hat: "ballcap", hatHex: 0x1f4a7a, worn: "satchel" }] },
     { re: /blasting|\bminer\b|pit hand/, name: "Blaster's Canvas", who: "the quarry face", tier: "work", m: [
