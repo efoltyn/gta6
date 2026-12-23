@@ -457,7 +457,7 @@
   // ...or in its far form while it has no body (src/frontier/far_forms.js): somebody may be looking at it all the same
   function carShown(c) { return carDrawn(c) || !!(CBZ.farForms && CBZ.farForms.has(c)); }
   function seatCar(c, dt, extraY, near) {
-    const base = terrainSeat(c, near == null ? carDrawn(c) : !!near, dt || 0);
+    const base = terrainSeat(c, near == null ? carDrawn(c) || c._farBody === true : !!near, dt || 0);
     let y = base + (extraY || 0);
     let px = c._terrPitch || 0, rz = c._terrRoll || 0;
     const C = c._crash;
