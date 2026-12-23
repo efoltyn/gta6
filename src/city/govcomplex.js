@@ -3901,6 +3901,9 @@
       const s = i ? 1 : -1, q = F.p(s * (FC.hw - 5.5), FC.v1 - 3.0);
       flagpole(root, q.x, q.z, 13);
     }
+    // and one inside the fence on either side of a guarded gate: those by the court are eighty metres from the street, behind the trees,
+    // and nobody out there saw that they had come down half way (city/pres_dead.js)
+    if (spec.checkpoint) for (const s of [-1, 1]) { const q = F.p(s * (T.gateW / 2 + 3.6), hv - 3.4); flagpole(root, q.x, q.z, 16); }
 
     // ---- EMIT THE GROUND ---------------------------------------------------------
     for (const k in SH) SH[k].finish(root, "estate-" + ((c.site && c.site.id) || "x") + "-" + k);

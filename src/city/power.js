@@ -566,6 +566,7 @@
       : { x: slot.x, z: slot.z, fx: slot.fx, fz: slot.fz, mount: null, mountT: 0, relaxed: true };
     q._powerOf = rec;
     q._vipGuard = true;             // sizeup.js already reads this as the principal's backup
+    q._stands = true;               // (put there out of sight, and seen from far off: city/far_people.js)
     if (k.armor && CBZ.cityArmorDressPed) { try { CBZ.cityArmorDressPed(q, k.armor.slice()); } catch (e) {} }
     if (CBZ.syncActorWeapon) { try { CBZ.syncActorWeapon(q); } catch (e) {} }
     if (CBZ.cityRelShift) { try { CBZ.cityRelShift(q, "recruited", 0.4); } catch (e) {} }

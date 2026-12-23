@@ -96,7 +96,7 @@
   const asker = function (test) {
     if (FAR) return caller(test); const B = book(), had = B && B.who || [], L0 = [];
     for (const p of CBZ.cityPeds || []) { if (!p || !p.pos || p.dead || hyp(p.pos, P().pos) > 80 || !about(p) || had.indexOf(p.name) >= 0 || test && !test(p)) continue; const d = hyp(p.pos, P().pos); if (d >= 9) L0.push([d + hash(p.pos.x, p.pos.z, 0x3a1) * 30 + (p._crowd ? 60 : 0), p]); }
-    let b = null, bs = 110; for (const q of L0.sort(function (x, y) { return x[0] - y[0]; }).slice(0, 6)) { const n = wayTo(q[1]); if (n < bs) { bs = n; b = q[1]; } } return b;
+    let b = null, bs = 190; for (const q of L0.sort(function (x, y) { return x[0] - y[0]; }).slice(0, 6)) { const n = wayTo(q[1]); if (n < bs) { bs = n; b = q[1]; } } return b;
   };
   // (a man with a name and a life of his own: not a post, not a uniform)
   // (nor one with a price on his head already: who shoots him is paid that as well, and this husband was worth 24,000 more than she had said)

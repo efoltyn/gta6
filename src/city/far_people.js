@@ -8,6 +8,10 @@
    metres is one draw of two triangles each. The frame his body is drawn he is not in it, and the other way about: whoever
    stands here may get his body in plain view (peds.js 95.5), and gives it back at the band's edge though you watch him.
 
+   GANG CITY HAS ITS CROWD, and still: whoever has been put somewhere to stand there (the people with flowers before the White House, a man
+   who waits for him at a door, the guards of a rich man) was never seen by him who walked straight at them on a phone. So there it is
+   these alone (p._stands), and nobody else's rule is touched by it: reach() says 0.
+
      CBZ.farPeople.has(p)     he was drawn here in the last frame
      CBZ.farPeople.ready(p)   ...and where he really is: his body may take over in plain view (peds.js 95.5)
      CBZ.farPeople.reach()    metres to where a person is six pixels tall; 0 where this is not on (peds.js pedDrawBand().far)
@@ -16,7 +20,7 @@
      CBZ.farPeople.stats() */
 (function(){
   "use strict";
-  const C=window.CBZ;if(!C||!C.FRONTIER||!C.crowdGPU||!C.onAlways)return;
+  const C=window.CBZ;if(!C||!C.crowdGPU||!C.onAlways)return;const OWN=!C.FRONTIER;                          // (only those who stand somewhere)
   const g=C.game||(C.game={}),TAU=Math.PI*2,CAP=C.deviceClass==="phone"?120:220,_xz={x:0,z:0},wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
   let L=null,ok=false,walkR=0,runR=0,idleR=.25,R=0,Rt=0,stamp=0,shown=0,cut=0,odd=false;const want=[];
   // six pixels of the screen he holds (a man of a metre seventy-five), never past the haze
@@ -55,7 +59,7 @@
       if(p._farLong&&!p._gunHidden)code+=p._weaponProp&&p._weaponProp.visible?128:64;}
     return code;
   }
-  function eligible(p){return p&&p.pos&&!p.dead&&!p.isPlayer&&!p.inCar&&!p._parked&&!p.culled&&!(p.enterT>0)&&!p._npcAttached&&!((p._occupyY||0)>2.5)&&!(p._streetRow>=0);}
+  function eligible(p){return p&&(!OWN||p._stands)&&p.pos&&!p.dead&&!p.isPlayer&&!p.inCar&&!p._parked&&!p.culled&&!(p.enterT>0)&&!p._npcAttached&&!((p._occupyY||0)>2.5)&&!(p._streetRow>=0);}
   // (minted while one plays, he waits till nobody can see him begin: peds.js asks that for the roster, and here for the records)
   function born(p,x,z,far){
     if(!p._spawnHidden)return true;if(!p._dormant)return false;const t=C.now||0;if(t-(p._farTry||-1e9)<300)return false;p._farTry=t;
@@ -66,6 +70,7 @@
   C.onAlways(95.55,dt=>{
     const CG=C.crowdGPU,cam=C.camera;
     if(g.mode!=="city"||!C.cityPeds||!cam){if(L&&shown){L.clear();shown=0;}ok=false;return;}
+    if(OWN&&!C.cityPeds.some(p=>p&&p._stands&&!p.dead)){if(shown){L.clear();shown=0;}return;}
     if(!L){
       if(CG.ok&&!CG.ok())return;L=CG.layer({name:"far people",cap:CAP,parent:C.scene,maxDraw:320});if(!L)return;
       const w=CG.clip("walk"),r=CG.clip("run"),i=CG.clip("idle");walkR=(w&&w.radPerM||4.4)/TAU;runR=(r&&r.radPerM||2.3)/TAU;idleR=1/(i&&i.period||4);
@@ -103,5 +108,5 @@
     if(!has(p))return false;const f=p._farAt,t=((C.now||0)-f.t)/1000,x=f.x+f.vx*t-p.pos.x,z=f.z+f.vz*t-p.pos.z,c=C.camera.position;
     return x*x+z*z<.36||(p.pos.x-c.x)**2+(p.pos.z-c.z)**2<900;
   }
-  C.farPeople={has,ready,reach,lookOf,stats:()=>({reach:Math.round(reach()),people:shown,cuts:cut,drawn:L?L.drawn.slice():null})};
+  C.farPeople={has,ready,reach:()=>OWN?0:reach(),lookOf,stats:()=>({reach:Math.round(reach()),people:shown,cuts:cut,drawn:L?L.drawn.slice():null})};
 })();

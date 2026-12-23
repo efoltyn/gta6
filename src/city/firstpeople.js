@@ -69,7 +69,7 @@
     if (!CBZ.cityPostNpc || !E()) return null; const rng = CBZ.seedStream ? CBZ.seedStream("first:" + o.seed) : Math.random;
     const nm = o.name || (CBZ.cityMintName ? safe(function () { return CBZ.cityMintName(rng, "m"); }, "") : "") || "Vic Moretti";
     const p = safe(function () { return CBZ.cityPostNpc(q.x, q.z, { src: "first:" + o.k, job: "resident", archetype: "resident", kind: "civilian", gender: o.gender || "m", age: o.age, name: nm, outfit: o.outfit, aggr: o.aggr == null ? 0.3 : o.aggr, wealth: o.wealth || 0.4, hp: o.hp, floorY: o.floorY, rng: rng }); }, null);
-    if (p) { p._first = o.k; E().hold(p); } return p;
+    if (p) { p._first = o.k; p._stands = true; E().hold(p); } return p;      // (_stands: he is seen from far off as well, city/far_people.js)
   }
   const gone = function (p) { return !p || p.dead || p.collected || (CBZ.cityPeds && CBZ.cityPeds.indexOf(p) < 0); };
   const upset = function (p) { return p.rage || p.surrender || p.state === "fight" || E().flees(p) || p.ko > 0 || p.restraint || p.hostage; };

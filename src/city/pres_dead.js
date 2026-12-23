@@ -10,7 +10,7 @@
                    men, or he gives away the one who did it. Then he owes something, and a policeman may be told who paid.
                    It comes out the next morning, more often than not, and he is thrown out of that chair. He talks too
 
-   Kept with the life: cityWorld.presDead { day, at, name: [name, gender], you, seen, next, liked, owes: { sid, name } | 0, tell: at | 0 }
+   Kept with the life: cityWorld.presDead { day, at, name: [name, gender], face: his colours, you, seen, next, liked, owes: { sid, name } | 0, tell: at | 0 }
    API  CBZ.presDead { state(), owes(who): he has not kept his word, debtor() -> { name } | null, told(), out(): it comes out now }
    LOAD: after city/mourning.js; presidency.js is read when it is there
 ============================================================ */
@@ -26,8 +26,8 @@
   const mourns = function () { const d = D(); return !!d && K.day() - d.day < DAYS; };
 
   function killed(e) {
-    const v = e && e.victim, w = K.ledger(); if (!w || !v || v.kind === "player") return; const id = v.sid && CBZ.officials && CBZ.officials.identityOf ? safe(function () { return CBZ.officials.identityOf(v.sid); }, null) : null, c = sits(), r = c && c.seatId && CBZ.polity ? safe(function () { return CBZ.polity.get(c.seatId); }, null) : null;
-    w.presDead = { day: K.day(), at: now(), name: [v.name, id && id.gender === "f" ? "f" : "m"], you: e.byPlayer ? 1 : 0, seen: 0, next: e.successor && e.successor.name || "", liked: !r || r.approval == null || r.approval >= 42 ? 1 : 0, owes: 0, tell: 0 }; K.save(); flags();
+    const v = e && e.victim, w = K.ledger(); if (!w || !v || v.kind === "player") return; const id = v.sid && CBZ.officials && CBZ.officials.identityOf ? safe(function () { return CBZ.officials.identityOf(v.sid); }, null) : null, c = sits(), a = site(), r = c && c.seatId && CBZ.polity ? safe(function () { return CBZ.polity.get(c.seatId); }, null) : null;
+    w.presDead = { day: K.day(), at: now(), name: [v.name, id && id.gender === "f" ? "f" : "m"], you: e.byPlayer ? 1 : 0, seen: 0, next: e.successor && e.successor.name || "", face: a && a.actor && CBZ.mourning ? CBZ.mourning.face(a.actor) : null, liked: !r || r.approval == null || r.approval >= 42 ? 1 : 0, owes: 0, tell: 0 }; K.save(); flags();
   }
   let FLY = null; function flags() { const id = nation(); if (!id || !CBZ.flags.half) return; const on = mourns(); if (on || FLY === id) CBZ.flags.half(id, on); FLY = on ? id : null; }
 
@@ -38,7 +38,7 @@
   // (either side of the gate, clear of the way in and of whoever stands guard at it: city/perimeter.js gateOn, gateOut)
   if (CBZ.mourning) CBZ.mourning.add(function () {
     const d = D(), s = mourns() && site(), R = CBZ.perimeter; if (!s || !s.rect || !R || !R.pen || now() - d.at < 0.1) return []; const p = R.pen(s.id); if (!p) return []; const h = p.half;
-    return [{ key: "president", day: d.day, x: p.gate.x, z: p.gate.z, ry: Math.atan2(p.out.x, p.out.z), beds: [[h + 1, h + 6.5, 1.5, 2.9], [-h - 6.5, -h - 1, 1.5, 2.9], [h + 1.5, h + 5, 1.6, 2.4]], n: 21, places: [[h + 2, 4], [h + 3.1, 4.5], [h + 5.6, 4.1], [-h - 2.4, 4.2], [-h - 4.6, 4], [-h - 5.6, 4.7]], who: d.name, you: d.you, seen: d.seen, lines: lines }];
+    return [{ key: "president", day: d.day, x: p.gate.x, z: p.gate.z, ry: Math.atan2(p.out.x, p.out.z), beds: [[h + 0.6, h + 7.4, 0.5, 2.6], [-h - 6.6, -h - 0.6, 0.5, 2.5]], places: [[h + 2.9, 4], [h + 3.9, 3.45, 1], [h + 4.8, 3.9], [h + 5.6, 4.3], [h + 2, 4.5], [-h - 3.4, 3.8]], who: d.name, face: d.face || null, you: d.you, seen: d.seen, lines: lines }];
   });
 
   /* ---- WHAT HE OWES. He paid for it, sits in that chair, and did not keep his word */

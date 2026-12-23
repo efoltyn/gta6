@@ -31,7 +31,7 @@
   // ---------------------------------------------------------------- the minute it happens
   function killed(i,m){
     const r=row(i);if(!r||!F.mayors)return;const old=(F.mayors[i]||[m.name,m.gender||"m"]).slice(),you=!!m._byYou,B=r.bid;
-    r.slain={day:day(),old,you:you?1:0,seen:you&&(g.wanted|0)>0?1:0,paid:B?B.a:-1,who:B&&B.who||"",out:null};r.bid=null;r.slain.next=day()+1;
+    r.slain={day:day(),old,you:you?1:0,seen:you&&(g.wanted|0)>0?1:0,face:C.mourning?C.mourning.face(m):null,paid:B?B.a:-1,who:B&&B.who||"",out:null};r.bid=null;r.slain.next=day()+1;
     wire((r.over!=null?"The governor of ":"The ruler of ")+short(i)+", "+old[0]+", has been shot dead.");half(i,true);if(r.over!=null)Q.stir(i,-22);
     const s=slain(i);if(!you)s.seen=0;s.tell=day()+1+(H(i,day(),0x51a)<.5?1:0);news();save();
   }
@@ -96,7 +96,7 @@
     const L=liked?["He knew my name.","Right there he stood. Every morning.",first+" signed my papers himself.","My boy asks where he is.","They should find whoever did it."]:["I didn't vote for him. But not like this.","He took our money. Who takes it now?","My wife cried. I didn't.","They should find whoever did it."];if(s.out!=null&&s.out>=0)L.push("It was "+short(s.out)+". Everybody knows.");return L;
   }
   // (the first of them come in the afternoon of the day itself)
-  if(C.mourning)C.mourning.add(()=>{const L=[];for(let i=1;i<Q.N;i++){const k=F.seats[i],s=mourns(i)&&slain(i);if(!k||!s||s.day>=day()&&hour()<=12)continue;L.push({key:"town"+i,day:s.day,x:k.x+Math.round(Math.sin(k.ry))*23,z:k.z+Math.round(Math.cos(k.ry))*23,ry:k.ry,beds:[[3.9,6,.1,1.2],[-6,-3.9,.1,1.2]],n:6,places:[[-6.2,1.6],[-7.9,2.4],[6.4,1.9],[8.2,1.4]].slice(0,3+(H(i,s.day,0x535)<.5?1:0)),who:s.old,you:s.you,seen:s.seen,lines:()=>lines(i)});}return L;});
+  if(C.mourning)C.mourning.add(()=>{const L=[];for(let i=1;i<Q.N;i++){const k=F.seats[i],s=mourns(i)&&slain(i);if(!k||!s||s.day>=day()&&hour()<=12)continue;L.push({key:"town"+i,day:s.day,x:k.x+Math.round(Math.sin(k.ry))*23,z:k.z+Math.round(Math.cos(k.ry))*23,ry:k.ry,beds:[[3.7,6.7,.1,1.5],[-6.1,-3.7,.1,1.4]],places:[[4.3,2.6],[5.3,2.3,1],[6.3,2.7],[-4.9,2.5]].slice(0,3+(H(i,s.day,0x535)<.5?1:0)),who:s.old,face:s.face||null,you:s.you,seen:s.seen,lines:()=>lines(i)});}return L;});
 
   // ---------------------------------------------------------------- the step, once a second
   const AT={};
