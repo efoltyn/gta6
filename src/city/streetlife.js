@@ -2898,6 +2898,7 @@
     return out;
   }
   CBZ.streetLife = {
+    mayCross: mayCross,      // (along: 1 = x, 2 = z; how long he has waited; no lights there): the residents wait by it too, peds.js
     reset: reset, audit: audit, inspect: inspect, budget: function () { return Object.assign({ device: DEVICE }, BUD); },
     sites: function () { return SITES.filter(Boolean).map(function (s) { return { key: s.key, rings: s.rings.length, edges: s.nE, crossings: s.crossings, spots: s.spots.length, obstacles: s.obsU ? s.obsU.length : 0 }; }); },
     // a scare on the street (a gunshot, a scene): the pavement runs, not the rallies
