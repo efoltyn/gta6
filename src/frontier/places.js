@@ -125,7 +125,7 @@
   F.reserved=[
     {id:"estate-south",kind:"estate",name:"Renner's",x:-2150,z:2420,r:170,relief:0}         /* the cove: estate_south.js levels it itself */,
     {id:"estate-west",kind:"estate",name:"Vane Rock",x:-3704,z:318,r:100,relief:0}                /* a rock in the bay: estate_west.js */,
-    {id:"base-east",kind:"base",name:"The other army's base",x:3500,z:0,r:330,flat:250},         // beyond the Salt Flats crossing
+    {id:"base-east",kind:"base",name:"The other army's base",x:3150,z:-150,r:370,flat:350},      // beyond the Salt Flats crossing (world/basekit.js: 480 x 500 m, level to its corners; its gate east, at 3390, -150)
     {id:"camp-north",kind:"camp",name:"Militant camp, north",x:1500,z:0,r:140,flat:32},
     {id:"camp-south",kind:"camp",name:"Militant camp, south",x:1500,z:2800,r:140,flat:32},
     {id:"camp-east",kind:"camp",name:"Militant camp, east",x:3200,z:2700,r:140,flat:32},

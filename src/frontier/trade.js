@@ -68,10 +68,14 @@
   // ---------------------------------------------------------------- the book of this life
   const day=()=>C.dayCount?C.dayCount()|0:0,save=()=>{try{F.save&&F.save();}catch(e){}};
   const book=()=>{const d=F.data||(F.mem0=F.mem0||{}),B=d.trade||(d.trade={}),t=day();if(B.day!==t||!B.have){F.tradeTurn(B,t);save();}return B;};
+  // WHAT A WAR EATS is dear in every town while it lasts: up in four minutes, and down again as slowly (the city's market does the same: sim/market.js)
+  const WAR={medicine:1.5,fuel:1.45,powder:1.6},RISE=240;let want=0,wantAt=null;
+  F.warWant=()=>{const t=(C.now||0)/1000,on=!!(C.polwar&&C.polwar.activeWarFor&&(()=>{try{return C.polwar.activeWarFor("republic");}catch(e){return null;}})()),d=wantAt==null?0:Math.max(0,Math.min(60,t-wantAt));wantAt=t;return want=Math.max(0,Math.min(1,want+(on?d:-d)/RISE));};
+  const wants=id=>WAR[id]?1+(WAR[id]-1)*F.warWant():1;
   const T=F.trade={
     book,uses:F.tradeUses,
     have:(i,id)=>book().have[i][id]||0,
-    pay:(i,id,n,night)=>Math.round(G[id].worth*F.tradePrice(T.have(i,id),n,night)),
+    pay:(i,id,n,night)=>Math.round(G[id].worth*F.tradePrice(T.have(i,id),n,night)*wants(id)),
     pays:(i,id,n,night)=>{let s=0;for(let k=0;k<n;k++)s+=T.pay(i,id,k,night);return s;},
     want:i=>F.tradeUses(i).map(id=>({id,have:T.have(i,id),pay:T.pay(i,id,0)})).sort((a,b)=>a.have-b.have||b.pay-a.pay),
     sold(i,id,n){const q=book().have[i];q[id]=Math.min(MAX+10,(q[id]||0)+n);save();T.changed(i);},
