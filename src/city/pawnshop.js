@@ -110,7 +110,7 @@
     if (S.clerk && S.clerk.dispose) S.clerk.dispose();
     // the loan window's glass is city glass: it goes back with the store
     if (S.panes.length && CBZ.cityGlassRelease) CBZ.cityGlassRelease(S.panes);
-    S.group = null; S.goods = []; S.panes = [];
+    S.group = S.shelf = S.afar = null; S.plain = false; S.goods = []; S.panes = [];
   }
   // a frame-aligned rect (frame origin, yaw, local half sizes) as a world AABB
   function solidLocal(S, k, lx, lz, hw, hd, y0, y1) {
@@ -209,14 +209,33 @@
      A good is its own small group (it leaves the shelf in your hand) built
      by its own kit in the shelf's frame; a slot record carries what it is,
      what it costs and where it stands. */
+  /* FROM ACROSS THE STREET, ON A PHONE: forty things on the shelves are eight hundred little meshes, each a draw. Past twenty
+     metres, where a handle is half a pixel, each is the one mesh it is when it lies on the pavement (itemassets.js bakeGroup). */
+  const FARGEO = new Map(), PHONE = CBZ.deviceClass === "phone";
+  function shelf(S, group, name) {
+    if (!S.shelf) { S.shelf = new THREE.Group(); S.shelf.name = "pawn-goods"; group.add(S.shelf); if (PHONE) { S.afar = new THREE.Group(); S.afar.name = "from afar"; S.afar.visible = false; group.add(S.afar); } }
+    return S.shelf;
+  }
+  function afar(S, s) {
+    if (!S.afar || !CBZ.itemAssetBakeGroup || !CBZ.itemAssetVCMat) return;
+    let geo = FARGEO.get(s.name); if (geo === undefined) { try { geo = CBZ.itemAssetBakeGroup(s.model) || null; } catch (e) { geo = null; } FARGEO.set(s.name, geo); }
+    if (!geo || geo.userData.paper) return;
+    const m = s.far = new THREE.Mesh(geo, CBZ.itemAssetVCMat()); s.model.updateMatrix(); m.matrixAutoUpdate = false; m.matrix.copy(s.model.matrix); m.matrixWorldNeedsUpdate = true; m.name = "from afar"; S.afar.add(m);
+  }
+  function lookFrom(S) {
+    if (!S.afar) return;
+    const plain = S.off > (S.plain ? 19 : 20); if (plain !== !!S.plain) { S.plain = plain; S.shelf.visible = !plain; S.afar.visible = plain; }
+    if (plain) for (const s of S.goods) if (s.far) s.far.visible = !!s.model && s.model.visible && s.model.parent === S.shelf;
+  }
   function addGood(S, group, name, model, wp, y, reach, price) {
     const e = econ(), it = e && e.ITEMS[name];
     if (!it || !model) return null;
-    group.add(model);
+    shelf(S, group, name).add(model);
     const s = { good: true, store: S, name: name, model: model, x: wp.x, y: y, ay: y, ar: 0.14, z: wp.z, reach: reach || SHELF_REACH, dot: 0.6,
                 price: price || Math.max(1, Math.round((it.value || 0) * RESALE)), sold: false, held: false, restockT: 0,
                 gun: !!it.gun };
     S.goods.push(s);
+    afar(S, s);
     return s;
   }
   // A SHELF GOOD IS THE CATALOG'S OWN MODEL (city/itemassets.js): the amp on
@@ -1006,6 +1025,7 @@
     if (!S.dressed && far) dress(S);
     const near = S.dressed && far > 1;
     if (S.group && S.group.visible !== near) S.group.visible = near;
+    if (near) lookFrom(S);
     S.near = near;
     const inside = S.inStore(P.pos.x, P.pos.z);
     if (S.clerk && S.clerk.look) S.clerk.look(inside ? P.pos.x : null, P.pos.z);

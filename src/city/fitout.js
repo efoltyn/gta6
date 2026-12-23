@@ -71,7 +71,23 @@
      1. THE FLOOR LOG — what each floor of each building IS.
      ======================================================================== */
   const SITES = new Map();           // key -> site
-  let SITE_LIST = [];
+  /* WHERE THEY STAND, by squares of 48 m: a house is filed when it is declared and taken out when it goes. (Every new house
+     had the whole country filed again at the next look round, thousands of them, while one drove and a town was being built.) */
+  let GRID = new Map(), FRESH = [];
+  const cellOf = function (x, z) { return Math.floor(x / 48) + "," + Math.floor(z / 48); };
+  function filed() {
+    if (!FRESH.length) return;
+    const L = FRESH; FRESH = [];
+    for (const s of L) {
+      if (s.cell || SITES.get(s.key) !== s) continue;
+      if (!siteWorld(s)) { if ((s.tries = (s.tries | 0) + 1) < 60) FRESH.push(s); continue; }
+      s.cell = cellOf(s.wx, s.wz); const a = GRID.get(s.cell); if (a) a.push(s); else GRID.set(s.cell, [s]);
+    }
+  }
+  function unfile(s) {
+    const c = s.cell, a = c && GRID.get(c), i = a ? a.indexOf(s) : -1; s.cell = null; s.tries = 0;
+    if (i >= 0) { a.splice(i, 1); if (!a.length) GRID.delete(c); }
+  }
   function siteKey(b) { return Math.round((b.ox || 0) * 4) + "|" + Math.round((b.oz || 0) * 4); }
   function floorTopOf(b, k) {
     const t = b.floorTops;
@@ -93,7 +109,7 @@
       s = { key: key, b: b, lot: null, floors: Object.create(null), live: Object.create(null),
             wx: null, wz: null, dist: 1e9, eye: 1e9, near: 1e9, half: null, glass: Object.create(null), clear: Object.create(null) };
       SITES.set(key, s);
-      SITE_LIST = null;
+      FRESH.push(s);
     }
     // the eager `b` carries the whole record (group, lbox, clearFloorPoint);
     // a spread copy handed in later must not replace it.
@@ -105,10 +121,9 @@
        towns ever showed its floor, its counter or its rooms. The new shell's
        declarations replace the old site's. */
     else if (b.group && s.b.group && b.group !== s.b.group) {
-      freeSite(s);
+      freeSite(s); unfile(s); FRESH.push(s);
       s.b = b; s.wx = null; s.wy = null; s.wz = null;
       s.floors = Object.create(null); s.live = Object.create(null); s.glass = Object.create(null); s.clear = Object.create(null);
-      SITE_LIST = null;
     }
     return s;
   }
@@ -117,7 +132,7 @@
   if (CBZ.streamBusHook) CBZ.streamBusHook({
     mark: function () { return SITES.size; },
     since: function (m) { return SITES.size > m ? Array.from(SITES.keys()).slice(m) : []; },
-    drop: function (keys) { for (const k of keys) { const s = SITES.get(k); if (s) { freeSite(s); SITES.delete(k); } } SITE_LIST = null; },
+    drop: function (keys) { for (const k of keys) { const s = SITES.get(k); if (s) { freeSite(s); unfile(s); SITES.delete(k); } } },
   });
   // DECLARE a floor. `prog` names the planner; `rect` is the host-local usable
   // band; `info` rides along to the planner (units, door, kind, gang…).
@@ -159,13 +174,13 @@
         CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, k) : null, Object.assign({ floor: k, floors: n }, info || {}));
   };
   CBZ.fitoutSiteOf = function (b) { return b ? SITES.get(siteKey(b)) || null : null; };
-  CBZ.fitoutReset = function () { disposeAll(); SITES.clear(); SITE_LIST = null; };
+  CBZ.fitoutReset = function () { disposeAll(); SITES.clear(); GRID.clear(); FRESH.length = 0; };
   // a building that is gone for good (city/house_metro.js: a metro house that
   // went back to being part of its tile): its rooms are freed, its site forgotten
   CBZ.fitoutForget = function (b) {
     const key = b ? siteKey(b) : null, s = key ? SITES.get(key) : null;
     if (!s) return false;
-    freeSite(s); SITES.delete(key); SITE_LIST = null;
+    freeSite(s); unfile(s); SITES.delete(key);
     return true;
   };
 
@@ -1788,7 +1803,6 @@
   // HE IS ON HIS WAY to a floor of this house (a lift he rides in: city/elevators.js): it is made before his own ones
   CBZ.fitoutSoon = function (b, y) { const s = b && SITES.get(siteKey(b)); if (!s) return; s.goal = floorIndexOf(s.b, y || 0); s.goalAt = performance.now(); scanT = 0; };
   let scanT = 0, JOB = null, was = null;
-  let GRID = null;
   const PARTS = CBZ.roomParts || [];              // (city/interiorlight.js roomPart)
   // (whoever works or lives there and is in at this hour: city/citystaff.js puts two a round)
   if (CBZ.roomPart) CBZ.roomPart(function (b, lot, k, L) {
@@ -1796,16 +1810,6 @@
     return false;
   });
   if (CBZ.roomPart) CBZ.roomPart(function (b, lot, k) { return k === 0 && CBZ.batchRoomDue && CBZ.batchRoomDue(b) ? 2 : false; });
-  function gridBuild() {
-    GRID = new Map();
-    SITE_LIST = Array.from(SITES.values());
-    for (let i = 0; i < SITE_LIST.length; i++) {
-      const s = SITE_LIST[i];
-      if (!siteWorld(s)) continue;
-      const k = Math.floor(s.wx / 48) + "," + Math.floor(s.wz / 48);
-      let a = GRID.get(k); if (!a) GRID.set(k, a = []); a.push(s);
-    }
-  }
   function dropJob() { const j = JOB; if (!j) return; JOB = null; j.J.drop(); try { j.it.return(); } catch (e) {} if (j.s.half) letGoHalf(j.s); }
   function make(s, k) {
     const it = floorSteps(s, k, CBZ.isMobileDevice ? 1.2 : 0.8), run = CBZ.inPieces;
@@ -1817,7 +1821,7 @@
   function whole(s, k) {
     const L = s.live[k]; if (!L) return false; if (L.empty || L.ready) return true;
     // (2: it will come, however long it takes; true: he has four seconds)
-    for (let i = 0, late = performance.now() - L.at > 4000; i < PARTS.length; i++) { let due = false; try { due = PARTS[i](s.b, s.lot, k, L); } catch (e) {} if (due === 2 || due && !late) return false; }
+    for (let i = 0, late = performance.now() - L.at > (s.eye < 12 ? 1200 : 4000); i < PARTS.length; i++) { let due = false; try { due = PARTS[i](s.b, s.lot, k, L); } catch (e) {} if (due === 2 || due && !late) return false; }
     return (L.ready = true);
   }
   const _fitCand = [];
@@ -1836,7 +1840,7 @@
     if (scanT > 0 && !jump) return;
     const T = TICK - scanT, vx = was && !jump && T > 0.05 ? (px - was.x) / T : 0, vz = was && !jump && T > 0.05 ? (pz - was.z) / T : 0;
     scanT = TICK; was = { x: px, z: pz };
-    if (!SITE_LIST || !GRID) { gridBuild(); }
+    filed();
     const v = Math.hypot(vx, vz), fly = P._aircraft && py > 20, fast = v > 26 || fly;           // (nobody looks into a shop at a hundred an hour; what stands may stay)
     const reach = R_MAKE + (fast ? 0 : v * 2.5) + 24, n = Math.ceil(reach / 48), gx = Math.floor(px / 48), gz = Math.floor(pz / 48);
     _fitCand.length = 0;
@@ -1907,13 +1911,14 @@
   };
   function veiled(x, y, z, cam) {
     if (!cam || !cam.matrixWorld || !CBZ.cityInteriorGlowClear || !SITES.size) return false;
-    if (!SITE_LIST || !GRID) gridBuild();
+    filed();
     const e = cam.matrixWorld.elements, gx = Math.floor(x / 48), gz = Math.floor(z / 48);
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
       const a = GRID.get((gx + i) + "," + (gz + j)); if (!a) continue;
       for (let q = 0; q < a.length; q++) {
         const s = a[q]; if (footDist(s, x, z) > 0 || isSiteDown(s)) continue;
         const k = floorIndexOf(s.b, y - (s.wy || 0)), d = footDist(s, e[12], e[14]);
+        if (s.b.openFront && k === 0) return false;
         if (y - (s.wy || 0) > floorTopOf(s.b, Math.max(1, s.b.storeys | 0)) - 0.5 || d < 2 || !s.floors[k]) return false;       // (on its roof; or the eye is in the house)
         return d > VEIL.far + 1 || s.clear[k] === false || k > 0 && !s.clear[k];
       }
@@ -1930,7 +1935,7 @@
   // …and every declared site learns its LOT (ownership, loot, furnishing ask
   // the lot; the eager programs only ever saw the shell).
   if (CBZ.addLandmass) CBZ.addLandmass(function (city) {
-    disposeAll(); GRID = null; SITE_LIST = null; was = null;
+    disposeAll(); was = null; SITES.forEach(function (s) { unfile(s); s.wx = null; s.glass = Object.create(null); FRESH.push(s); });
     const A = city || (CBZ.city && CBZ.city.arena) || null;
     const lots = (A && A.lots) || [];
     for (let i = 0; i < lots.length; i++) {
@@ -1949,7 +1954,7 @@
   };
   // the site the player is standing in (or nearest to), for tools and presets
   CBZ.fitoutSiteAt = function (x, z) {
-    if (!GRID) gridBuild();
+    filed();
     let best = null, bd = 1e9;
     SITES.forEach(function (s) { if (!siteWorld(s)) return; const d = footDist(s, x, z); if (d < bd) { bd = d; best = s; } });
     return best;

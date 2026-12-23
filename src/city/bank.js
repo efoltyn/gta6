@@ -568,7 +568,7 @@
   }
   if (!THREE || !CBZ.onUpdate) return;       // headless: engine is live, fixtures skipped
 
-  const VIS_R = 55;          // the lobby fixtures draw only when you're near
+  const VIS_R = Math.max(55, ((CBZ.roomVeil && CBZ.roomVeil.far) || 0) + 16);         // the lobby fixtures draw only when you're near (before its windows show them)
   const REACH = 3.0;         // counter / ATM / desk are used at arm's length
   const LOOK_DOT = 0.5;      // you act on the station you're facing
 
