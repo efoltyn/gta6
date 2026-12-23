@@ -831,7 +831,7 @@
      asked for: 3.9 s in one frame (2026-12-22, looks/r49/prog, frame 286). A piece is a
      body, a suit, a desk: 10 to 60 ms on a phone, and nothing of that belongs into a
      street he walks down. So it is all made in the menu while he reads (rehearse,
-     after the first people's clothes: city/outfits.js cityDressRehearsal), both anchors
+     after all else is done there: city/mode.js lookRound), both anchors
      and the two who stand; and in the game only when he sits down to watch and it is
      not there. Until prepare() says yes the television paints the news flat. */
   let job = null, linked = null;

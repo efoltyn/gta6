@@ -910,7 +910,7 @@
      which is drawn again as it was in the same breath: a few things at a time, eighth of
      a turn by eighth, and the next few only when the card has done with these. (Sent
      all at once it stood still for 0.8 s, with the title on it.) */
-  city.lookRound = function* () {
+  const around = function* () {
     const R = CBZ.renderer, A = city.arena, gl = R && R.isWebGLRenderer && R.getContext ? R.getContext() : null;
     if (!gl || !R.setScissor || !city.startsAt || !A || !A.root || !CBZ.scene || !CBZ.player || !CBZ.camera) return;
     const things = [], F = new THREE.Frustum(), M = new THREE.Matrix4();
@@ -961,6 +961,8 @@
       } while (at < here.length);
     }
   };
+  // and when he still reads the menu: the people of the television and their studio (city/newsstudio.js)
+  city.lookRound = function* () { yield* around(); const N = CBZ.newsStudio; if (N && N.rehearse) yield* N.rehearse(); };
   // (what the menu runs: the world, and all of the above)
   const early = function* () { yield* CBZ.stepped(build, null); yield* settle(true); const A = city.arena; if (!A || !A.root) return;
     if (CBZ.cityLiftsBuild && A.lots) yield* CBZ.stepped(CBZ.cityLiftsBuild, null, [A]);       // (they stand on the settled world, as at the first step)
