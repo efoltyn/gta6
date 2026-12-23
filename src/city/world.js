@@ -1049,7 +1049,7 @@
       //    d metres offshore). Waves shoal on it, the body colour reads it.
       // A: surf exposure: breaking surf needs open water in front of it.
       // 640² over the map bounds.
-      let seaLandMaskTex = null;
+      let seaLandMaskTex = null, seaPick = null;
       const seaLandBounds = new THREE.Vector4(0, 0, 1, 1);
       if (shoreAt && city.mapTerrain && city.mapTerrain.bounds) {
         /* THE PICTURE OF THE DEPTHS ENDS IN DEEP WATER. Past its edge the sea is taken for thirty metres deep; Frontier's map
@@ -1135,6 +1135,18 @@
         if (CBZ.deviceClass === "phone" && CBZ.freeDataAfterUpload) CBZ.freeDataAfterUpload(seaLandMaskTex);
         CBZ.citySeaFieldTexture = seaLandMaskTex;
         CBZ.citySeaFieldBounds = seaLandBounds;
+        // where water meets land, for what of the sea is drawn (world/water_spec.js waterSeaPick): squares of two texels,
+        // wet if any texel in reach of the shader's own blend is
+        if (CBZ.deviceClass === "phone" && CBZ.waterSeaPick) {
+          const N = MS >> 1, cw = (mb.maxX - mb.minX) / N, cd = (mb.maxZ - mb.minZ) / N, W = new Uint8Array(N * N), L = [];
+          for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { let w = 0; for (let b = Math.max(0, j * 2 - 1); !w && b <= Math.min(MS - 1, j * 2 + 2); b++) for (let a = Math.max(0, i * 2 - 1); a <= Math.min(MS - 1, i * 2 + 2); a++) if (sgn[b * MS + a] < 1.6) { w = 1; break; } W[j * N + i] = w; }
+          for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+            let edge = !i || !j || i === N - 1 || j === N - 1;
+            if (!edge && W[j * N + i]) for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) if (!W[(j + b) * N + i + a]) edge = true;
+            if (edge) L.push(mb.minX + (i + 0.5) * cw, mb.minZ + (j + 0.5) * cd);
+          }
+          seaPick = CBZ.waterSeaPick(Float32Array.from(L), Math.hypot(cw, cd) / 2, (x, z) => { const i = Math.floor((x - mb.minX) / cw), j = Math.floor((z - mb.minZ) / cd); return !(i >= 0 && j >= 0 && i < N && j < N) || W[j * N + i] === 1; });
+        }
       }
 
       // ---- uniforms: BY REFERENCE, never through UniformsUtils.merge ------
@@ -1179,6 +1191,17 @@
       sea.userData.waterSurface = true;
       sea.userData.surfaceOwner = "world-water";
       sea.userData.unifiedSurface = true;
+      if (seaPick) sea.userData.packSelf = seaPick;
+      /* THE BED OF THE SEA, WHERE ONE CAN SEE IT. With the offshore range gone the backdrop tiles (world/terrain_overhaul.js)
+         are nothing but the bed, 1.8 m under the water and deeper. Over land their own shader throws them away; through the
+         water one sees sixty metres from the eye and no farther (world/water_spec.js CLARITY_FAR: past it the sheet is opaque).
+         They were sent to the horizon all the same, 84,500 triangles in every picture of a street. From above, a ray that goes
+         in within those sixty metres meets the bed within three hundred more; an eye under water has all of it. */
+      if (CBZ.deviceClass === "phone" && !(CBZ.CONFIG && CBZ.CONFIG.TERRAIN_DARK_RANGE === true)) root.traverse(function (o) {
+        if (!o.isMesh || !o.userData || !o.userData.terrainBackdropTile || o.userData.packReach) return;
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        Object.defineProperty(o.userData, "packReach", { enumerable: true, get: function () { const c = CBZ.camera; return c && c.position.y > SEA_Y + 2.5 ? 360 : 1e9; } });
+      });
       root.add(sea);
       CBZ.citySea = sea;
       CBZ.citySeaMaterial = seaMat2;

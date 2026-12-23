@@ -44,7 +44,9 @@
    CBZ.CONFIG.DRAW_PACK           on or off, in a running page too, or ?cfg_DRAW_PACK=1, =0; the default is the first line below
    userData.packAll  = true       this mesh is never divided
    userData.packGrow = 4          its shader moves its corners, never more than this many metres: it can be
-   userData.packReach = 70        a small-printed thing, not drawn from farther than this
+   userData.packReach = 70        a small-printed thing, not drawn from farther than this (a large one: each of its pieces)
+   userData.packSelf  = f(V, o)   its owner knows better than clusters what of it is in the lens (the sea,
+                                  world/water_spec.js): gives { i: index, k: how much of it }, 0 for nothing, null for all
    userData.packFar  = 1          a building's fittings: gone where the building stands as its far copy
    CBZ.drawPack.stats()           what the last frame did
    three's side: vendor/three.r187.js projectObject asks globalThis.__cbzPack
@@ -616,8 +618,15 @@
     if (API.leave && API.leave(o)) { if (o.isInstancedMesh) allOfIt(o); return false; }      // (tools: this one whole, please)
     if (o.isInstancedMesh) return packPool(o);
     const g = o.geometry, X = g.index, n = X ? X.count : 0;
+    const u = o.userData;
+    if (u && u.packSelf) {
+      const r = u.packSelf(V, o); if (r === 0) { S.skipped++; return true; }
+      if (r) { swapped.push(1, g, X, r); g.index = r.i; g.drawRange.count = r.k; S.sent += r.k / 3; if (r.new) { r.new = false; S.bytes += r.k * r.i.array.BYTES_PER_ELEMENT; S.repacks++; } }
+      return false;
+    }
     // small and whole: is there a pixel of it?
     if (n < MESH_MIN * 3 || g._cbzPackNo) return tiny(o, g);
+    const reach = u && u.packReach || 1e9; if (reach < 1e9 && beyond(o, g, reach)) { S.skipped++; return true; }
     let rec = g._cbzPk;
     // (its owner draws part of it himself: his range, his business)
     if (g.drawRange && (g.drawRange.count !== Infinity || g.drawRange.start)) { if (rec) { drop(rec); rec.k = -1; } return tiny(o, g); }
@@ -632,13 +641,19 @@
       if (tiny(o, g)) return true;
       hold(o, g, true); S.waited++; return false;      // (whole, until its turn)
     } else if (!sameM(rec.W, o.matrixWorld.elements)) { moveMesh(rec, o); }
-    S.meshes++; S.whole += n / 3; V.limit = 1e9; V.flim = foggy(o.material) ? V.fog : 1e9;
+    S.meshes++; S.whole += n / 3; V.limit = reach; V.flim = foggy(o.material) ? V.fog : 1e9;
     if (!choose(rec, o.castShadow)) { S.skipped++; return true; }
     if (rec.k < 0) gatherIndex(rec);
     S.sent += rec.k / 3;
     swapped.push(1, g, rec.attr, rec);
     g.index = rec.i; g.drawRange.count = rec.k;
     return false;
+  }
+  // a tile kilometres wide is far when its nearest side is
+  function beyond(o, g, reach) {
+    const b = g.boundingBox, e = o.matrixWorld.elements; if (!b || e[0] !== 1 || e[5] !== 1 || e[10] !== 1) return false;
+    const dx = Math.max(b.min.x + e[12] - V.x, V.x - b.max.x - e[12], 0), dz = Math.max(b.min.z + e[14] - V.z, V.z - b.max.z - e[14], 0);
+    return dx * dx + dz * dz > reach * reach;
   }
   // a boat's deck moves: its clusters go with it
   const _m4 = new THREE.Matrix4(), _m5 = new THREE.Matrix4();
@@ -772,7 +787,7 @@
     SH.gl = R.getContext(); SH.on = !!cardList() && CBZ.CONFIG.DRAW_PACK_SHEET !== false;
   }
   self.__cbzPack = ask;
-  const API = CBZ.drawPack = { leave: null, tune: TUNE, begin: begin, end: end, pack: pack, let: letGo, why: why, odd: oddOnes, stats: function () { return Object.assign({}, S); }, view: V };
+  const API = CBZ.drawPack = { leave: null, tune: TUNE, begin: begin, end: end, pack: pack, let: letGo, free: freeGL, why: why, odd: oddOnes, stats: function () { return Object.assign({}, S); }, view: V };
 
   // round the renderer's own frame. A picture taken inside it (a mirror) gets the whole of everything
   function wrap(R) {

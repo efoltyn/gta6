@@ -610,7 +610,7 @@
      It knows already where the piece lies in the lens: a to the right, c up, f ahead, r its ball. What reaches over the edge of
      the picture is not hidden: its picks stand until the lens has turned a degree and a half or gone half a metre, and nothing
      was drawn out there to hide it (the houses' boxes are 1.15 m inside their walls: that is what the half metre costs). */
-  const OC = CBZ.occ = { on: false, stamp: 0, x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: 0, kx: 0, ky: 0, tests: 0, hits: 0, hid: ballHid, box: boxHid, indoors: indoors, house: house };
+  const OC = CBZ.occ = { on: false, stamp: 0, x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: 0, kx: 0, ky: 0, tests: 0, hits: 0, hid: ballHid, box: boxHid, wall: wallHid, indoors: indoors, house: house };
   function ballHid(a, c, f, r) {
     const n = f - r; if (n < 3) return false;
     const e = f + r, l = a - r, h = a + r, b = c - r, t = c + r;
@@ -624,6 +624,19 @@
   }
   // the same of a box in the world, as wide as it is and w metres more to every side (a street's things are twelve metres wide and three high: their ball stands over the roofs)
   function boxHid(B, i, w) { OC.tests++; const r = isBoxOccluded(B[i] - w, B[i + 1] - 0.3, B[i + 2] - w, B[i + 3] + w, B[i + 4] + 0.3, B[i + 5] + w, 0, true); if (r) OC.hits++; return r; }
+  // an upright sheet from a to b, y0 to y1: what lies beyond it, seen through it, is hidden when all of it is (the far sea: world/water_spec.js)
+  function wallHid(ax, az, bx, bz, y0, y1) {
+    if (!occValid) return false;
+    const m = occVP; let near = 1e9, x0 = 1e9, x1 = -1e9, v0 = 1e9, v1 = -1e9;
+    for (let c = 0; c < 4; c++) {
+      const x = c & 1 ? bx : ax, z = c & 1 ? bz : az, y = c & 2 ? y1 : y0, w = m[3] * x + m[7] * y + m[11] * z + m[15]; if (w < 3) return false;
+      const sx = ((m[0] * x + m[4] * y + m[8] * z + m[12]) / w * 0.5 + 0.5) * OCC_W, sy = ((m[1] * x + m[5] * y + m[9] * z + m[13]) / w * 0.5 + 0.5) * OCC_H;
+      if (w < near) near = w; if (sx < x0) x0 = sx; if (sx > x1) x1 = sx; if (sy < v0) v0 = sy; if (sy > v1) v1 = sy;
+    }
+    if (x0 < 4 || x1 > OCC_W - 4 || v0 < 4 || v1 > OCC_H - 4) return false;
+    OC.tests++; if (!rectHid(Math.floor(x0) - 1, Math.ceil(x1), Math.floor(v0) - 1, Math.ceil(v1), 1 / (near - 0.5))) return false;
+    OC.hits++; return true;
+  }
   /* WHAT STANDS IN A HOUSE IS NOT HIDDEN BY THAT HOUSE: one looks in at its windows. The picture of depths does not know which
      house it was, so a piece that seems hidden and stands in one is hidden only when the whole house is, behind others.
      indoors(x, y, z): it stands in a house that is not. (The houses in squares of 32 m, made again when there are more.) */

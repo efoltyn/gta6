@@ -1994,6 +1994,86 @@
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0),
       Math.max(r1, Math.abs(x0), Math.abs(x1), Math.abs(z0), Math.abs(z1)) * 1.45);
   }
+  /* OF THE SEA ONLY WHAT ONE SEES. The disc lies round the eye to the horizon and all of it was drawn in every
+     picture: 19,000 triangles on a phone's lowest setting, 58,000 at the middle one, each corner with a dozen rows
+     of waves to add up, in a street a kilometre from the water with houses on both sides. The packer
+     (core/drawpack.js) asks here instead what of it to draw:
+       - the sectors in the lens, and round a boat the nearest rings on every side (a wave moves sideways);
+       - of each sector the rings beyond the first water in it. The coast is known: the field the shader cuts
+         the land out with;
+       - none of a sector whose water lies wholly behind houses (core/viewscope.js).
+     A surge or a tsunami brings the sea over the land: then all of it, as before.
+     coast: x, z of every cell of the field where water meets land; r: the half diagonal of a cell; wet(x, z): is
+     there water there. */
+  CBZ.waterSeaPick = function (coast, r, wet) {
+    const SIDE = 6, NEAR = 45, rec = { i: null, k: 0, new: false };
+    let NA = 0, NR = 0, grow = 0, geo = null, first = null, s0 = null, s1 = null, h0 = null, h1 = null, epoch = -1, px = 1e9, pz = 1e9, slack = 0, all = false, need = 0, fat = 0, have = -1;
+    const ring = (d) => d <= INNER_R ? 0 : Math.max(0, Math.min(NR - 1, Math.floor(Math.log(d / INNER_R) / grow)));
+    function shape(g) {
+      const w = g.userData.waterRadial; geo = g; NA = w.sectors; NR = w.rings; grow = Math.log(w.outer / w.inner) / (NR - 1);
+      first = new Float32Array(NA); s0 = new Int16Array(NA); s1 = new Int16Array(NA); h0 = new Int16Array(NA); h1 = new Int16Array(NA);
+      if (rec.i && CBZ.drawPack) CBZ.drawPack.free(rec.i);
+      rec.i = new THREE.BufferAttribute(new g.index.array.constructor(g.index.count), 1); rec.i.setUsage(THREE.DynamicDrawUsage); rec.i._cbzPack = true;
+      px = 1e9; epoch = have = -1;
+    }
+    // how far off the first water is, in each sector
+    function shores(V) {
+      slack = Math.max(6, V.y * 0.1); px = V.x; pz = V.z; const m = r + slack + SIDE, step = TAU / NA;
+      if (wet(px, pz)) { first.fill(0); return; }
+      first.fill(1e9);
+      for (let i = 0; i < coast.length; i += 2) {
+        const dx = coast[i] - px, dz = coast[i + 1] - pz, d = Math.sqrt(dx * dx + dz * dz); if (d <= m * 1.02) { first.fill(0); return; }
+        const a = Math.atan2(dz, dx), w = Math.asin(m / d), t = d - m;
+        for (let j = Math.floor((a - w) / step), e = Math.floor((a + w) / step); j <= e; j++) { const q = ((j % NA) + NA) % NA; if (t < first[q]) first[q] = t; }
+      }
+    }
+    // the lens, laid on the water: from and to which bearing it sees (or everything: a pole of the sky is in it)
+    let mid = 0, lo = 0, hi = 0;
+    function wedge(V) {
+      const pole = (s) => { const f = s * V.fy, a = s * V.ry, c = s * V.uy; return f > 0 && Math.abs(a) <= V.th1 * f * 1.1 && Math.abs(c) <= V.tv1 * f * 1.1; };
+      const fl = Math.hypot(V.fx, V.fz); if (fl < 0.05 || pole(1) || pole(-1)) return false;
+      const hx = V.fx / fl, hz = V.fz / fl; mid = Math.atan2(hz, hx); lo = hi = 0;
+      for (let c = 0; c < 4; c++) { const a = c & 1 ? V.th1 : -V.th1, b = c & 2 ? V.tv1 : -V.tv1, x = V.fx + V.rx * a + V.ux * b, z = V.fz + V.rz * a + V.uz * b, t = Math.atan2(hx * z - hz * x, hx * x + hz * z); if (t < lo) lo = t; if (t > hi) hi = t; }
+      return true;
+    }
+    function sectors(V, A, B, more) {
+      const step = TAU / NA, iN = ring(NEAR) + 1, oc = V.oc, y0 = (CBZ.SEA_Y || 0) - 1, y1 = Math.max(V.y, y0 + 6); let n = 0;
+      for (let j = 0; j < NA; j++) {
+        A[j] = B[j] = 0; const t = first[j]; if (t > 1e8) continue;
+        const i0 = ring(t), side = Math.asin(Math.min(1, SIDE / Math.max(t, NEAR))) + more; let inn = !all;
+        if (inn) { let c = (j + 0.5) * step - mid; c -= TAU * Math.round(c / TAU); inn = c + step / 2 >= lo - side && c - step / 2 <= hi + side; } else inn = true;
+        if (!inn) { if (t < NEAR) { A[j] = i0; B[j] = iN; } }
+        else if (t > 40 && oc !== null) {
+          const a = j * step, b = a + step;
+          if (!oc.wall(V.x + Math.cos(a) * t, V.z + Math.sin(a) * t, V.x + Math.cos(b) * t, V.z + Math.sin(b) * t, y0, y1)) { A[j] = i0; B[j] = NR - 1; }
+        } else { A[j] = i0; B[j] = NR - 1; }
+        n += (B[j] - A[j]) * 6 + (A[j] === 0 && B[j] ? 3 : 0);
+      }
+      return n;
+    }
+    return function (V, sea) {
+      const g = sea.geometry, U = sea.material.uniforms; if (!g.userData.waterRadial || !U) return null;
+      if (_surge > 0.02 || U.uShoreCut && U.uShoreCut.value > 0.501 || U.uSeaFrontS && U.uSeaFrontS.value.y >= 0.001 || U.uSeaLee2 && U.uSeaLee2.value.w >= 0.5) return null;
+      if (g !== geo) shape(g);
+      if (epoch !== V.epoch) {
+        epoch = V.epoch;
+        if (Math.abs(V.x - px) > slack * 0.7 || Math.abs(V.z - pz) > slack * 0.7) shores(V);
+        all = !wedge(V); need = sectors(V, s0, s1, 0.01);
+        let ok = have >= 0; for (let j = 0; ok && j < NA; j++) if (s1[j] && (s0[j] < h0[j] || s1[j] > h1[j])) ok = false;
+        if (ok && have > need * 2 + 900) { if (++fat > 12) ok = false; } else fat = 0;
+        if (need && !ok) {
+          fat = 0; sectors(V, h0, h1, 0.14); const X = rec.i.array; let w = 0;
+          for (let j = 0; j < NA; j++) {
+            const e = h1[j]; if (!e) continue; const j1 = (j + 1) % NA;
+            if (h0[j] === 0) { X[w++] = 0; X[w++] = 1 + j1; X[w++] = 1 + j; }
+            for (let i = h0[j]; i < e; i++) { const b = 1 + i * NA, n = b + NA; X[w++] = b + j; X[w++] = b + j1; X[w++] = n + j1; X[w++] = b + j; X[w++] = n + j1; X[w++] = n + j; }
+          }
+          rec.k = have = w; rec.i.clearUpdateRanges(); rec.i.addUpdateRange(0, w); rec.i.needsUpdate = true; rec.new = true;
+        }
+      }
+      return need ? rec : 0;
+    };
+  };
   CBZ.waterBuildSeaGeometry = function (tier) {
     return CBZ.waterBuildSurfaceGeometry({ tier: tier });
   };
