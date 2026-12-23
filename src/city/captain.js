@@ -742,8 +742,18 @@
     }
   }
 
+  /* WHERE HE CAN STAND ABOARD HER: asked of the deck itself (CBZ.mpGroundAt, the same question his feet ask a moment
+     later), beside the table first, then round the wheel, then the hold. null: an open boat, or no planks there */
+  function footing() {
+    const F = fit(), y = boat.group.position.y; if (!CBZ.mpGroundAt) { const w = boatWorld(boat, -F.chartX * 0.21, F.chartZ * 0.6); return { x: w.x, y: y + F.chartY, z: w.z }; }
+    const L = [[-F.chartX * 0.21, F.chartZ * 0.6], [1.0, F.helmZ - 0.5], [-1.0, F.helmZ - 0.5], [0, F.helmZ - 1.6], [0, F.holdZ * 0.4], [0, F.holdZ]];
+    for (let i = 0; i < L.length; i++) { const w = boatWorld(boat, L[i][0], L[i][1]), x = w.x, z = w.z, t = CBZ.mpGroundAt(x, z, y + F.deck + 0.7, -Infinity); if (t > y + F.deck - 1.1) return { x: x, y: t, z: z }; }
+    return null;
+  }
   function takeHelm(p) {
     if (!boat || !specOf(boat)) return;
+    const at = footing();
+    if (!at && CBZ.player && CBZ.player._vehicle === boat && CBZ.player.driving) { mateSays("There's nowhere for you to stand, skipper. You keep her."); return; }
     nOrders++;
     const S = specOf(boat);
     const wasDriving = CBZ.player && CBZ.player._vehicle === boat && CBZ.player.driving;
@@ -754,8 +764,7 @@
     // already standing wherever you chose to stand.
     const P = CBZ.player;
     if (wasDriving && P && P.pos && boat.group) {
-      const w = boatWorld(boat, -fit().chartX * 0.21, fit().chartZ * 0.6);
-      P.pos.set(w.x, boat.group.position.y + fit().chartY, w.z);
+      P.pos.set(at.x, at.y + 0.03, at.z);
       P.vy = 0; P.grounded = true;
       if (CBZ.playerChar) { CBZ.playerChar.group.position.copy(P.pos); CBZ.playerChar.group.visible = true; }
     }
