@@ -857,6 +857,44 @@
   // dispatch-hold beat then stacks on top for the actual relaunch).
   let chopperRebuildT = 0;
 
+  // (one shape for every officer's record, as for people: entities/character.js Rig says why)
+  function Cop() {
+    this.char = this.group = this.pos = this.name = this.kind = this.swat = this.sniper = this.ambient = this.hp = this.dead = this.deadT =
+    this.baseSpeed = this.speed = this.state = this.sees = this.shootCD = this.arrestT = this.slice = this.tag = this.isPlayer = this.npcTarget =
+    this.patrolGoal = this.retarget = this.armed = this.weapon = this._approachT = this._arrT = this._beat = this._bnF = this._bnHitF = this._bnNx =
+    this._bnNz = this._bnX = this._bnZ = this._castFit = this._castNight = this._combatFace = this._deathPush = this._dripKey = this._dtBank =
+    this._faceHold = this._faceYaw = this._fallV = this._feetT = this._feetX = this._feetY = this._feetZ = this._firedAt = this._firedT =
+    this._fitSeed = this._fleeTill = this._gangFearT = this._gi = this._groupT = this._handLod = this._heldT = this._hidT = this._home = this._in =
+    this._inCorpseList = this._iqAimOn = this._iqAimT = this._iqBear = this._iqBrainF = this._iqBurst = this._iqCov = this._iqCovT =
+    this._iqCovering = this._iqFiredT = this._iqHold = this._iqHpLast = this._iqKey = this._iqLaneT = this._iqM = this._iqP = this._iqPA =
+    this._iqPT = this._iqPlant = this._iqPos = this._iqPosDry = this._iqPosF = this._iqPosTickF = this._iqReact = this._iqRepoT = this._iqSupp =
+    this._iqTgt = this._iqTickF = this._iqW = this._leanAt = this._leanNext = this._longHair = this._memT = this._microT = this._mv = this._named =
+    this._nav = this._noGrabT = this._notedT = this._on = this._pedLand = this._prevSteerX = this._prevSteerZ = this._probeT = this._refugeT =
+    this._revT = this._rigSeed = this._role = this._roleSeedX = this._roleSeedZ = this._screamT = this._seenT = this._sfCD = this._shadowOn =
+    this._snapAt = this._spawnHidden = this._stage = this._stormer = this._stuck = this._swap = this._thinkBank = this._thinkDue = this._tick =
+    this._traversal = this._traverseProbeT = this._traverseStyle = this._traverseSurface = this._vt = this._windup = this._windupT = this._work =
+    this._wornOutfit = this.affluent = this.ageYears = this.aggr = this.alarmed = this.ammo = this.approach = this.archetype = this.attackCD =
+    this.band = this.behavior = this.bodies = this.bounty = this.bountyTag = this.callT = this.cash = this.chatT = this.child = this.deadLoot =
+    this.drugUser = this.enterT = this.erratic = this.faction = this.family = this.fear = this.finalGoal = this.gang = this.gender = this.guard =
+    this.isFamily = this.job = this.ko = this.loot = this.looted = this.maxHp = this.mem = this.milRank = this.npcHeat = this.npcWanted =
+    this.offenseT = this.outfit = this.partner = this.path = this.pause = this.phoneSprite = this.poseAimBack = this.protectGang = this.protectedBy =
+    this.rage = this.reactCD = this.reactivity = this.reportState = this.reportT = this.reportTarget = this.robbed = this.skin = this.snitch =
+    this.surrender = this.target = this.tweakT = this.valuables = this.vendor = this.vy = this.wealth = this.witnessSev = this._armor =
+    this._armorLoot = this._armorTaken = this._beatT = this._beltGun = this._blindToPlayer = this._call = this._callAt = this._callBest =
+    this._callStuck = this._callTry = this._callWay = this._calmT = this._clothesTaken = this._cornerT = this._coverT = this._crewIn = this._cside =
+    this._deathDropped = this._dispatchOrigin = this._dispatched = this._dropPending = this._duty = this._exitPt = this._exitingCar = this._eyeT =
+    this._firedUponT = this._force = this._gunHidden = this._gunLowered = this._holdFireT = this._hootT = this._inUnitSeat = this._iqSlot =
+    this._lawMv = this._lead = this._leaveT = this._lockSeek = this._losCD = this._losClear = this._lostYou = this._mate = this._morgueClaimed =
+    this._morgueKeep = this._morgueSeen = this._occCar = this._occSeat = this._pairT = this._patrolCar = this._pauseT = this._post = this._postWas =
+    this._pursuit = this._radioT = this._rbBar = this._rbForce = this._rbLeave = this._reacqCD = this._returned = this._roadblock = this._routeDrive =
+    this._seizing = this._smoking = this._stT = this._stagDt = this._standByAt = this._standByT = this._steerX = this._steerZ = this._stopRefused =
+    this._swatDriver = this._swatPassenger = this._sweepGoal = this._thread = this._unitCar = this._watch = this._watchLost = this._weaponPropId =
+    this.abandoned = this.chaseCar = this.collected = this.controlled = this.copRank = this.culled = this.curTarget = this.fallT = this.giveUp =
+    this.gunstop = this.inCar = this.lostT = this.needsPickup = this.npcSearch = this.searchGoal = this.searchT = this.seated = this.v = this.vx =
+    this.vz = undefined;
+  }
+  Cop.prototype = Object.prototype;
+  function copRecord(o) { const c = new Cop(); for (const k in o) c[k] = o[k]; return c; }
   function makeCop(x, z, swat, ambient) {
     // SWAT silhouette (city-swat-redesign): dark-OLIVE carrier over graphite
     // fatigues — distinct from police navy at a glance, and consistent with
@@ -876,7 +914,7 @@
     const tag = null;
     const isSwatSniper = !!(swat && CBZ.cityPlayerHostage && CBZ.cityPlayerHostage() &&
       !(CBZ.cityCops || []).some((x) => x && !x.dead && x.sniper));
-    const cop = {
+    const cop = copRecord({
       char: ch, group: ch.group, pos: ch.group.position, name: isSwatSniper ? "SWAT Sniper" : (swat ? "SWAT" : "Officer"),
       // hp TRIMMED (swat 160→120, cop 110→90): durability now has a VISIBLE
       // cause — the body armor mounted below (armor.js) soaks the first hits —
@@ -886,7 +924,7 @@
       baseSpeed: swat ? 5.2 : 4.6, speed: 0, state: "patrol", sees: false,
       shootCD: 0.6 + rng() * 0.6, arrestT: 0, slice: (rng() * 6) | 0, tag, isPlayer: false,
       npcTarget: null, patrolGoal: null, retarget: 0, armed: true, weapon: isSwatSniper ? "Sniper" : (swat ? "SMG" : "Pistol"),
-    };
+    });
     // THE STRIPES. One line, off the roster slot — see §THE DEPARTMENT IS AN
     // ORG WITH RUNGS. A SWAT operator gets a rung too (a tactical team has
     // NCOs); his TITLE still reads "SWAT", because that is the louder read on
