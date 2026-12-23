@@ -1718,6 +1718,11 @@
     const hk = H.game ? H.game() : null;
     // at the booking desk his hands are tied, and he can still say how it is paid
     if (g.state === "playing" && P && !P.dead && CBZ.cityBailWords) { let W = null; try { W = CBZ.cityBailWords(); } catch (e) { W = null; } if (W) { H.dock.show(W.set, { name: W.name }); handDock = true; return; } }
+    // IN A SEAT the hands have nothing to offer, but whoever rides may still be asked something, or have something to say to
+    // whoever drives: a function that says so itself (fn.seated) has its words over the way out
+    if (g.state === "playing" && P && !P.dead && P.driving && !P._aircraft && !CBZ.cityMenuOpen && !(CBZ.verbWheel && CBZ.verbWheel.isOpen()) && CBZ.dockWords) for (let i = 0; i < CBZ.dockWords.length; i++) {
+      const W = CBZ.dockWords[i].seated ? CBZ.dockWords[i]() : null; if (W && W.set.length) { H.dock.show(W.set.slice(0, 3), { name: W.name || "", seat: true }); handDock = true; return; }
+    }
     if (g.state !== "playing" || !P || P.dead || CBZ.cityMenuOpen || pilotingAircraft() ||
       (CBZ.verbWheel && CBZ.verbWheel.isOpen()) || (hk && hk.can && !hk.can())) { handsDockOff(); return; }
     // a man whom a crowd has by the arms is not asked whether he would like to
@@ -1732,8 +1737,10 @@
     // WHOEVER ASKS YOU SOMETHING, OR LIES BEFORE YOU, has his own answers there and nothing else: a man with a
     // picture of his sister (city/missed.js) stood before a bar that said Strip, and a woman in a hospital bed
     // before Tackle, Shove, Punch, Grab. CBZ.dockWords: functions, each { name, set: [{ id, label, fn }] } or null.
-    if (!inHands && CBZ.dockWords && !(CBZ.cityHasGun && CBZ.cityHasGun())) for (let i = 0; i < CBZ.dockWords.length; i++) {
-      const W = CBZ.dockWords[i](); if (!W) continue; if (W.set.length) { H.dock.show(W.set.slice(0, 5), { name: W.name || "" }); handDock = true; } else handsDockOff(); return;
+    // (with a gun in the hand only those that are said with one: fn.armed)
+    const gunUp = !!(CBZ.cityHasGun && CBZ.cityHasGun());
+    if (!inHands && CBZ.dockWords) for (let i = 0; i < CBZ.dockWords.length; i++) {
+      if (gunUp && !CBZ.dockWords[i].armed) continue; const W = CBZ.dockWords[i](); if (!W) continue; if (W.set.length) { H.dock.show(W.set.slice(0, 5), { name: W.name || "" }); handDock = true; } else handsDockOff(); return;
     }
     // WHAT SOMEBODY ASKS OR OFFERS COMES BEFORE THE FISTS (a woman at the roadside asks
     // "Can you drive?" and the bar said Tackle, Shove, Punch, Grab): the verbs that hang on
