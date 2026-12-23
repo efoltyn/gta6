@@ -477,7 +477,9 @@
       if (cur) out.push(cur);
       cur = bit;
     };
-    (s.match(/[^.!?]+[.!?]+(?=\s|$)|[^.!?]+$/g) || [s]).forEach(function (sn) {
+    // (cut where a sentence ends, and nowhere else: matched sentence by sentence, whatever fitted no sentence was dropped. The
+    // Vice President's 'before I came in. "No."' lost the "No." and kept the mark; a "3.5" lost everything before the point)
+    s.replace(/([.!?]["')\]”’]*)\s+/g, "$1\n").split("\n").forEach(function (sn) {
       sn = sn.trim();
       if (sn.length <= CHARS) { push(sn); return; }
       sn.replace(/([,;:])\s+/g, "$1\n").split("\n").forEach(function (cl) {

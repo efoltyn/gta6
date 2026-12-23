@@ -3956,6 +3956,53 @@
     return L[L.length - 1].m;
   }
   CBZ.cityParkedModelAt = parkedModelAt;
+  /* ONE SHAPE FOR EVERY CAR'S RECORD, as for people (entities/character.js Rig says why):
+     what cars get sooner or later stands here from the start, empty. */
+  function Car() {
+    this.group = this.pos = this.heading = this.vertical = this.model = this.v = this.vx = this.vz = this.color = this.stolen = this.player =
+    this.ai = this.lane = this.road = this.dirSign = this.dead = this.driver = this.pullover = this.ranRedCD = this.turnCD = this.npcWanted =
+    this.npcDriver = this.dwell = this.stopT = this.roadRageTarget = this.roadRageT = this.playerHitCD = this._bk = this.dims = this.mass =
+    this.armor = this.repair = this._deferred = this.mods = this._builtN = this._world = this._persist = this.engineHp = this.baseV = this.abandoned =
+    this.owned = this.wreckT = this.reckless = this.spin = this.parked = this.tgt = this.loadKg = this.turning = this.crumple = this.speed =
+    this.laneIdx = this.flung = this.armoredAggroed = this.seatOcc = this.destX = this.destZ = this.style = this.armoredHull = this.detailStyle =
+    this.lightsOff = this.occ = this.lastCrashScore = this._routeDrive = this._smoking = this._terrY = this._rrDrive = this._pullHoldT =
+    this._arrestRide = this._parkX = this._flats = this._terrPitch = this._terrRoll = this._parkZ = this._parkH = this._onFire = this._occOwnsDriver =
+    this._pursuit = this._drivebyInRange = this._lift = this._driveby = this._yawRate = this._fuse = this._burnByPlayer = this._smkT =
+    this._perfBaseFeel = this._cbzDrive = this._airY = this._mustTurn = this._airVy = this._captive = this._unitResp = this._occRigged = this._parts =
+    this._crewIn = this._roll = this._flooded = this._liftUp = this._mark = this._trunk = this._anchor = this._tankHp = this._hullSpec = this._backT =
+    this._scrapeAmt = this._playerCarFeel = this._pitch = this._airPitch = this._gunSeenT = this._gigFare = this._offGround = this._boatRec =
+    this._gigLate = this._berthId = this._jackDone = this._airRoll = this._airborne = this._gunLowered = this._yoursErrand = this._thread =
+    this._runaway = this._fluid = this._playerLeft = this._fireT = this._gunMount = this._fuel = this._rimT = this._steerInput = this._isFuelTanker =
+    this._afterBuild = this._burnTickCD = this._modLaunchCD = this._intActive = this._huskT = this._gig = this._gigBest = this._standing =
+    this._tankLeaks = this._burnsOut = this._deckTried = this._fuseOnly = this._tankExploded = this._cruiser = this._sweepX = this._crash =
+    this._everDriven = this._anchorLight = this._sweepZ = this._agroundNoted = this._post = this._deadNoted = this._terrVy = this._boatKey =
+    this._suspGy = this._waveHeave = this._gigProp = this._deckRig = this._scrapeT = this._beltT = this._terrGZ = this._waterT =
+    this._engineCutNoted = this._islandCar = this._stopJ = this._proxyRetry = this._campaignBaseV0 = this._susp = this._mpBites = this._lockupRec =
+    this._seatModel = this._sweepF = this._fencePushAt = this._propParked = this._stopT = this._patrolCar = this._suspGv = this._tireT =
+    this._terrGX = this._wheelRolled = this._duty = this._pullFleeT = this._prevLane = this._dress = this._rageT = this._waitT = this._callWay =
+    this._outT = this._calmT = this._backH = this._lampsOn = this._jamT = this._lawMv = this._lostYou = this._v0 = this._round = this._kept =
+    this._cside = this._heldBy = this._goes = this._twCol = this._standByT = this._steerAngle = this._trunkSpec = this._rocketSide = this._black =
+    this._losCD = this._lockupWasPersist = this._captSalvaged = this._cineLocked = this._repo = this._yachtHoldCar = this._unitShotT = this._gigKind =
+    this._yacht = this._dyn = this._swatDeployT = this._bentT = this._roadBody = this._csBrakeT = this._captives = this._pirArena = this._modFx =
+    this._lorry = this._throttleCmd = this._roadblock = this._shotT = this._rbLeave = this._passed = this._unitRamT = this._twLift = this._drift =
+    this._noseT = this._skid = this._panicT = this._slipAngle = this._sentMen = this._unitFiredT = this._scrapped = this._faceT = this._trim =
+    this._reap = this._exploded = this._dynP = this._modPodPick = this._custodyRide = this._crewCar = this._drvHeading = this._deliveryStation =
+    this._kites = this._fenceBreakAt = this._engAt = this._dynLast = this._tankMaxHp = this._military = this._captCrewed = this._fuelCap =
+    this._unitRamTier = this._rocket = this._rocketKg = this._custodyUnit = this._seatX = this._brakeOn = this._gear = this._gigGoal = this._yield =
+    this._stopRefused = this._seatZ = this._rollNow = this._steerZ = this._bagCargo = this._csShapeKey = this._suspV = this._planing = this._askew =
+    this._callStuck = this._seaCrewed = this._cage = this._garageTried = this._islandSpot = this._husk = this._swatPhase = this._surfProf =
+    this._pauseT = this._rev = this._steerX = this._gigTarget = this._crashFire = this._cbzCrew = this._shotDmg = this._perf = this._lastThrottle =
+    this._gunFree = this._left = this._weaponPropId = this._pitchNow = this._cbzCrushed = this._presGateCar = this._wallHit = this._twRolled =
+    this._pane = this._waveY = this._csShape = this._onApproach = this._islandBoat = this._prisonStaffCar = this._solids = this._drvOut =
+    this._stuckT = this._csTable = this._uturn = this._flatVis = this._perfGearTorque = this._papers = this._pirateBoat = this._gigCompany =
+    this._occFrame = this._proxySwF = this._beatT = this._mate = this._lodTrack = this._proxy = this._returned = this._beltGun = this._occDriver =
+    this._cornerT = this._chopHis = this._gunHidden = this._rbForce = this._pairT = this._occPass = this._swatDeployIdx = this._callBest =
+    this._radioT = this._iqSlot = this._wayHit = this._holdFireT = this._matSwapN = this._stagDt = this._seizing = this._exitPt = this._prevLaneIdx =
+    this._sleep = this._panicBailed = this._swO = this._tailMeshes = this._lead = this._rageBoost = this._through = this._barred = this._sweepGoal =
+    this._reacqCD = this._skirtT = this._tailVisual = this._hootT = this._arenaRoot = this._swatRetarget = this._callTry = this._shed = undefined;
+  }
+  Car.prototype = Object.prototype;
+  function carRecord(o) { const c = new Car(); for (const k in o) c[k] = o[k]; return c; }
   // `paint`: a hex to build the body in, null for the model's own colour,
   // undefined for a street car's paint (streetPaint above)
   function makeCar(x, z, heading, vertical, model, aggr, paint) {
@@ -3988,7 +4035,7 @@
       if (paint != null) grp.userData.paintHex = paint;      // materializeCar builds it in this paint
       vehicleRoot().add(grp);
       const prof0 = vehicleProfile(model, null);
-      const c = {
+      const c = carRecord({
         group: grp, pos: grp.position, heading, vertical, model: model || null,
         v: 0, vx: 0, vz: 0, color: paint != null ? paint : (model ? model.color : 0x3c6fd6), stolen: false, player: false, ai: true,
         lane: 0, road: null, dirSign: 1, dead: false,
@@ -3998,7 +4045,7 @@
         _bk: null, dims: Object.assign({}, DEFER_DIMS),
         mass: prof0.mass, armor: prof0.armor, repair: prof0.repair,
         _deferred: true,
-      };
+      });
       if (model && model.rarity >= 0.975 && rng() < 0.10) c.mods = { booster: true, factoryBooster: true };
       CBZ.cityCars.push(c);
       if (outOfSlice) {
@@ -4012,7 +4059,7 @@
     grp.position.set(x, 0, z); grp.rotation.y = heading;
     vehicleRoot().add(grp);
     const prof = vehicleProfile(model, grp.userData && grp.userData.bodyKind);
-    const c = {
+    const c = carRecord({
       group: grp, pos: grp.position, heading, vertical, model: model || null,
       v: 0, vx: 0, vz: 0, color: paint != null ? paint : (model ? model.color : 0x3c6fd6), stolen: false, player: false, ai: true,
       lane: 0, road: null, dirSign: 1, dead: false,
@@ -4021,7 +4068,7 @@
       roadRageTarget: null, roadRageT: 0, playerHitCD: 0,
       _bk: grp.userData && grp.userData.bodyKind, dims: grp.userData && grp.userData.vehicleDims,
       mass: prof.mass, armor: prof.armor, repair: prof.repair,
-    };
+    });
     // A tiny fraction of genuine halo cars leave the factory/tuner scene with
     // the same purchasable chop-shop booster already fitted. This is rarity,
     // not random clutter: only the top catalog tier can roll it.
@@ -4398,7 +4445,7 @@
     grp.userData.carStyle = opts.style || "van";
     grp.userData.bodyKind = body;
     grp.userData.vehicleDims = dims;
-    const c = opts.record || {};
+    const c = opts.record || carRecord({});
     const defaults = {
       group: grp, pos: grp.position, heading: opts.heading || 0, vertical: false,
       model: opts.model || null, v: 0, vx: 0, vz: 0,

@@ -1660,8 +1660,8 @@
   // (`list`: the boxes of one room, for a search that asks a hundred times:
   // the city has 120,000 of them and every ask walked them all)
   /* THE GRID KNOWS WHAT STANDS THERE (systems/physics.js collidersNearOrdered: the same boxes in the same order as a walk of
-     them all). Every plan of a floor walked the whole city's list, up to four times a leg, and in a storm somebody asks for a
-     way twice a second. */
+     them all). Every plan of a floor walked the whole list, up to four times a leg. (Six thousand boxes stood round the
+     Mansion on a phone in the storm, r74: this was not what that cost.) */
   const _box = [];
   function boxesIn(x0, x1, z0, z1) { return CBZ.collidersNearOrdered ? CBZ.collidersNearOrdered((x0 + x1) / 2, (z0 + z1) / 2, Math.max(x1 - x0, z1 - z0) / 2 + 0.01, _box) : CBZ.colliders || []; }
   function colsNear(x0, x1, z0, z1) {
@@ -3501,6 +3501,7 @@
     Pp.pos.set(standX, rec.floorY + 0.02, standZ);
     Pp.vy = 0; Pp.grounded = true;
     if (Pp._phys) { Pp._phys.air = false; Pp._phys.vx = Pp._phys.vz = Pp._phys.vy = 0; }
+    if (CBZ.fitoutHere) { try { CBZ.fitoutHere(Pp.pos); } catch (e) {} }                 // (his office stands before he sees it)
     const ch = CBZ.playerChar;
     if (ch && ch.group) { ch.group.position.copy(Pp.pos); ch.group.rotation.y = sp.heading; }
     if (CBZ.cam) { CBZ.cam.yaw = sp.heading + Math.PI; CBZ.cam.pitch = presGame ? 0.16 : 0.08; }

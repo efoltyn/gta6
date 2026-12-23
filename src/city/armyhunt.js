@@ -468,6 +468,15 @@
     }
     return best || rope;
   }
+  /* THE FIRST OF ITS KIND TAKES LONG TO MAKE (its paint, its plates: a tenth to a third of a second here, a phone four
+     times that), and all of them were made in the one frame in which the column came into sight: the picture stood
+     still as the army arrived. Now one kind a second, while they are still on the road; what comes into sight is then
+     put together out of what is there. */
+  const MADE = {}; let makeT = 0;
+  function ahead() {
+    const M = CBZ.milModels; if (!M || !M.build || !M.has || CLOCK < makeT) return;
+    for (let i = 0; i < COLS.length; i++) { const c = COLS[i]; if (c.F || c.state === "home") continue; for (const k in c.units) if (c.units[k] > 0 && !MADE[k] && M.has(k)) { MADE[k] = 1; makeT = CLOCK + 1.1; safe(function () { M.build(k, { seed: 3 }); }); return; } }
+  }
   function list(units) { return Object.keys(units).filter(function (k) { return units[k] > 0; }).map(function (k) { return k + "*" + units[k]; }); }
   function setPath(c, to, Y) { const b = Y && bases().filter(function (q) { return q.id === c.base; })[0], p = b ? gated(b, to, Y) : path({ x: c.x, z: c.z }, to); if (!p) return false; c.path = p; c.s = 0; c.goal = { x: to.x, z: to.z }; return true; }
   // the road that is left. They stop SHORT of the place: nobody drives up to the
@@ -551,7 +560,7 @@
     // point they stood on both sides of the road, on a causeway in its railing)
     const s0 = Math.max(0, c.s - (c.n - 1) * (GAP + 7) - 10), q0 = c.path.at(s0);
     const F = safe(function () { return A.spawnForce(Object.assign(flag(c.q), { name: (c.q ? "the General's column " : "Fort Brandt column ") + c.id, units: list(c.units).concat(["men*" + men]), training: "elite", gun: "carbine", at: { x: q.x, z: q.z }, heading: q.h,
-      order: { type: "route", route: rest({ s: s0, path: c.path }), stage: "road", from: { x: q0.x, z: q0.z }, gap: GAP, dismount: true } })); });
+      order: { type: "route", route: rest({ s: s0, path: c.path }), stage: "road", from: { x: q0.x, z: q0.z }, gap: GAP, dismount: true, hunt: true } })); });
     if (!F) return false;
     c.F = F; c.n0 = c.n; c.alive = c.spawned = men; c.men0 = c.men; c.done = false; c.lastX = null; c.stillT = 0; c.order = "route";
     return true;
@@ -663,7 +672,7 @@
   if (CBZ.onUpdate) CBZ.onUpdate(38.74, function (dt) {
     dt = dt || 0; if ((g.wanted | 0) > warmed && g.mode === "city") warm(g.wanted | 0); const Q = quarry(), five = g.mode === "city" && g.state === "playing" && ((g.wanted | 0) >= 5 || !!Q);
     if (!five && !COLS.length) { waveT = 0; wave = 0; quietT = 0; return; }
-    hook();
+    hook(); ahead();
     if (five) {
       quietT = 0; waveT -= dt;
       const most = (phone() ? 2 : 3) - (Q && (g.wanted | 0) < 5 ? 1 : 0);
