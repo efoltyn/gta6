@@ -44,7 +44,7 @@
 
    Kept with the life: cityWorld.holler.
    PUBLIC: CBZ.holler = { feed, thread, account, by, you, like, reply, REPLIES,
-     follow, block, remove, compose, kinds, choose, aim, rewrite, picture, send,
+     suspect, follow, block, remove, compose, kinds, choose, aim, rewrite, picture, send,
      live, dms, talk, WORDS, write, notices, unread, seen, add, face, audit }
    LOAD: after newsroom.js, aerial.js and phone_apps.js.
 ============================================================ */
@@ -188,9 +188,9 @@
     const t = (s.h + " " + (s.sub || "")).toLowerCase(), k = s.look;
     if (/nuclear|nuke/.test(t)) return "nuke"; if (/airstrike|missile|bombs|air raid/.test(t)) return "strike"; if (/declares war|at war with|go to war with|goes to war/.test(t)) return /salt|crew|district|gang/.test(t) && k === "turf" || k === "turf" ? "turf" : "war";
     if (/ceasefire|wins the war|stop fighting|war .* is over|make peace/.test(t)) return "peace"; if (/ends its pact|stops its trade/.test(t)) return "cold"; if (/ threatens |to be left alone/.test(t)) return "threat"; if (/pact|allies|allied|trade with|trades with|trade from today/.test(t)) return "pact";
-    if (/gets away|lost him/.test(t)) return "away"; if (/chase|manhunt/.test(t)) return "chase"; if (/robbed|held up|smash and grab|cracked open|robbery/.test(t)) return "robbery"; if (/breaks out|broken out|escape/.test(t)) return "escape"; if (/arrested|convicted/.test(t)) return "arrest";
+    if (/gets away|lost him/.test(t)) return "away"; if (/chase|manhunt|looking for|on the run/.test(t)) return "chase"; if (/robbed|held up|smash and grab|cracked open|robbery/.test(t)) return "robbery"; if (/breaks out|broken out|escape/.test(t)) return "escape"; if (/arrested|convicted/.test(t)) return "arrest";
     if (/explosion|blast|bombing/.test(t)) return "blast"; if (/^fire| fire |burning/.test(t) || k === "fire") return "fire"; if (/collapse|buildings down/.test(t)) return "blast"; if (/quake/.test(t)) return "quake"; if (/tsunami/.test(t)) return "wave";
-    if (/crash|killed on the roads/.test(t)) return "crash"; if (/shooting|gunfight|shots|killing|murder|\d+ dead|beaten to death|open fire|opens fire/.test(t)) return "shots"; if (/ is dead$/.test(s.h.toLowerCase())) return "death"; if (/falls to|hold \d+ of/.test(t) || k === "turf") return "turf"; if (s.cat === "SPORT") return "sport";
+    if (/crash|killed on the roads/.test(t)) return "crash"; if (/shooting|gunfight|shots|killing|murder|\d+ dead|\b(?:one|two|three|four|five|six|seven|eight|nine|ten) dead|shot dead|beaten to death|open fire|opens fire/.test(t)) return "shots"; if (/ is dead$/.test(s.h.toLowerCase())) return "death"; if (/falls to|hold \d+ of/.test(t) || k === "turf") return "turf"; if (s.cat === "SPORT") return "sport";
     return /politic|nation|election|city hall|border|justice/i.test(s.cat || "") || k === "politics" ? "politics" : null;
   }
   /* ---- HIS OWN DEEDS, SEEN ---- {H} He, {h} he, {m} him, {i} his; {w} what he had on, {W} the same as a sentence; {g} shot or killed; {d} which way he went */
@@ -239,6 +239,16 @@
   function counted() { const D = CBZ.cityRecentDeaths; if (!D) return; const t0 = deadAt; if (t0 < 0) { deadAt = CBZ.now || 0; return; } for (const e of D) if (e && e.t > deadAt) deadAt = e.t; for (let i = Math.max(0, D.length - 30); i < D.length; i++) { const e = D[i]; if (!e || !(e.t > t0) || e.you || e.by !== "You" || e.mass) continue; const q = ped(e.name), c = String(e.cause || ""); deed(/car|ran over|vehicle/i.test(c) ? "runover" : /blast|explo/i.test(c) ? "blast" : "kill", q && q.pos || null, { g: /gun|shot|shoot|murder/i.test(c) ? "shot" : "killed" }); } }
   function onCity(type, d) { if (!d) return; if (type === "crime" && d.you) { const t = d.type || "", k = /robbery|mugging|smash/.test(t) ? "robbery" : /carjack/.test(t) ? "carjack" : /bombing/.test(t) ? "blast" : /arson/.test(t) ? "fire" : /grand-theft-police/.test(t) ? "cruiser" : /homicide|hit-and-run/.test(t) ? "runover" : null; if (k) deed(k, d); } else if (type === "crash" && d.damage >= 6) { const p = P(); if (p && p.pos && p.driving && hyp(p.pos.x - d.x, p.pos.z - d.z) < 14) deed("crash", d); } }
 
+  /* WHAT IS KNOWN OF THE MAN, for the news desk (city/newsroom.js): null while nobody has seen
+     him; else how he looked and drove, and his name only when one who saw him knows it (the
+     rule of deed(), not a second one) */
+  function suspect(at) {
+    const p = P(); if (!p || !p.pos || g.mode !== "city") return null;
+    const q = DEEDS.length ? DEEDS[DEEDS.length - 1] : null, fresh = q && CLOCK - q.t < 300 && (!at || hyp(q.x - at.x, q.z - at.z) < 220);
+    if (!(fresh && q.saw.length) && !((g.wanted | 0) > 0)) return null;
+    const m = !!g.cityMasked, w = wears(), fem = p.gender === "f" || g.playerGender === "f";
+    return { w: (w || (m ? "" : "in dark clothes")) + (m ? (w ? ", " : "") + "with a mask on" : ""), c: inCar(), y: fresh && q.y && !m ? q.y : "", mask: m, fem: fem };
+  }
   // the police are after HIM: what did they see of him
   function his(s) { const p = P(); if (!p || !p.pos || !s.at || s.at.about || g.mode !== "city") return null; if (hyp(p.pos.x - s.at.x, p.pos.z - s.at.z) > 110 || !((g.wanted | 0) > 0) || !/chase|away/.test(kindOf(s) || "")) return null; const m = !!g.cityMasked, w = wears(), q = DEEDS.length ? DEEDS[DEEDS.length - 1] : null; return { mask: m, w: (w || "") + (m ? (w ? ", " : "") + "with a mask on" : ""), c: inCar(), y: q && q.y && CLOCK - q.t < 300 ? q.y : "" }; }
   function colour(h) { const L0 = [[0xb02a24, "red"], [0x2f4a9c, "blue"], [0xe8e8e8, "white"], [0x16181c, "black"], [0x8a9098, "grey"], [0xc9a03a, "yellow"], [0x3f7a48, "green"], [0x7a4a2a, "brown"], [0xd8772a, "orange"]]; let b = "", d = 1e9; for (const q of L0) { const k = hyp((h >> 16 & 255) - (q[0] >> 16 & 255), (h >> 8 & 255) - (q[0] >> 8 & 255), (h & 255) - (q[0] & 255)); if (k < d) { d = k; b = q[1]; } } return b; }
@@ -248,7 +258,7 @@
   function told(s) {
     if (g.mode !== "city" || !s || s.ambient) return; const k = kindOf(s); if (!k || !SAY[k]) return;
     const at = s.at && !s.at.about ? { x: s.at.x, z: s.at.z } : null, town = s.at && Air() ? Air().name(s.at.x, s.at.z) : null, DE = /robbery|shots|blast|fire|crash/.test(k) ? deedOf(at) : null, me = DE ? { mask: DE.mask, w: DE.D.w, c: DE.D.c, y: DE.y } : his(s), key = "s" + (++SEQ);
-    const ab = /^(.+?) (?:declares war on|goes? to war with|and|at war with|wins the war with|ends its pact with|stops its trade with|threatens|pays) (.+?)(?: (?:at war|stop fighting|sign|have signed|make|trade|\$|does not).*)?$/.exec(s.h) || [], n0 = ab.length && / pays /.test(s.h) ? ab.splice(1, 2, ab[2], ab[1]) : 0, n = /(\d+) dead|kills (\d+)|leaves (\d+)/.exec(s.h) || [], D = { key: key, p: town, w: me && me.w || "", c: me && me.c || "", v: me && me.w ? " " + me.w : "", y: me && me.y || "", n: n[1] || n[2] || n[3] || "", a: ab[1] || "", b: ab[2] || "" };
+    const ab = /^(.+?) (?:declares war on|goes? to war with|and|at war with|wins the war with|ends its pact with|stops its trade with|threatens|pays) (.+?)(?: (?:at war|stop fighting|sign|have signed|make|trade|\$|does not).*)?$/.exec(s.h) || [], n0 = ab.length && / pays /.test(s.h) ? ab.splice(1, 2, ab[2], ab[1]) : 0, n = /(\d+) dead|kills (\d+)|leaves (\d+)/.exec(s.h) || [], nw = /\b(one|two|three|four|five|six|seven|eight|nine|ten) dead/.exec(s.h), D = { key: key, p: town, w: me && me.w || "", c: me && me.c || "", v: me && me.w ? " " + me.w : "", y: me && me.y || "", n: n[1] || n[2] || n[3] || (nw ? String(["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"].indexOf(nw[1])) : ""), a: ab[1] || "", b: ab[2] || "" };
     if (me && !DE) { RECENT.push({ t: CLOCK, k: k, mask: me.mask, town: town, h: s.h }); if (RECENT.length > 6) RECENT.shift(); }
     // a war he has signed himself: they know whose it is
     if (k === "war" && ab[1] && ruler() && !landOf(ab[1])) { const D2 = { key: "hw" + key, y: yourName() === "You" ? yourHandle() : yourName() }, u2 = []; [3, 9, 16].forEach(function (q, i) { const r = resident((N() && N().world.here()) || null, u2), x = fill(HISWAR, Object.assign({}, D2, { key: "hw" + key + i })); u2.push(r); if (x) later(q + 3 * h01("hw" + i + key), function () { add(r, x, { key: key }); }); }); }
@@ -461,7 +471,7 @@
     live: function () { return { on: LIVE.on, t: LIVE.t, v: Math.max(1, Math.round(LIVE.v)), says: LIVE.says.map(function (q) { return { a: by(q.a), x: q.x }; }) }; }, goLive: goLive, stopLive: stopLive,
     dms: dms, talk: talk, write: write, notices: function () { return B().notes.slice().reverse().map(function (n) { return { a: n.a ? by(n.a) : null, what: n.what, pid: n.pid, x: n.x, n: n.n, age: CLOCK - n.t }; }); },
     unread: function () { return { feed: UN.feed, notes: UN.notes, dm: UN.dm, total: UN.notes + UN.dm }; }, seen: function (k) { if (k in UN && k !== "dm") UN[k] = 0; }, add: add, changed: function () { return CHANGED; }, age: function (t) { const a = CLOCK - (t || 0); return a < 0 ? 1e6 : a; },
-    audit: function () { const b = B(); return { posts: b.posts.length, followers: Math.round(b.f), later: LATER.length, visitors: VIS.map(function (v) { return v.k + ":" + v.ph; }), live: LIVE.on, notes: b.notes.length, dm: Object.keys(b.dm).length, hooked: hooked, heard: heard, deeds: DEEDS.map(function (d) { return { k: d.k, town: d.town, saw: d.saw.length, named: !!d.y, wore: d.D.w, told: d.post ? d.post.x : null }; }) }; }, deed: deed,
+    audit: function () { const b = B(); return { posts: b.posts.length, followers: Math.round(b.f), later: LATER.length, visitors: VIS.map(function (v) { return v.k + ":" + v.ph; }), live: LIVE.on, notes: b.notes.length, dm: Object.keys(b.dm).length, hooked: hooked, heard: heard, deeds: DEEDS.map(function (d) { return { k: d.k, town: d.town, saw: d.saw.length, named: !!d.y, wore: d.D.w, told: d.post ? d.post.x : null }; }) }; }, deed: deed, suspect: suspect,
     _tick: tick, _told: told, _kindOf: kindOf,
   };
 })();
