@@ -34,9 +34,32 @@
     };
     F.signs.push(draw);draw();
   }
+  /* THE SIGNS AT A TOWN'S LIMITS: where they stand and which way they face, as data (F.roads builds them from it, and
+     trees.js keeps the roadside wood out of the way of the sight along the road to each: a fir two metres past a board's
+     edge hid a third of it from a car a hundred metres off). x, z, yaw: the board; nx, nz: where its face looks; w: its width. */
+  F.limitSigns=()=>{
+    if(F._limits)return F._limits;
+    const out=[];
+    F.routes.forEach(([x,z,u,v],r)=>{
+      const axis=x===u,a=axis?z:x,b=axis?v:u,c=axis?x:z,start=Math.min(a,b),end=Math.max(a,b);
+      F.places.forEach(([,cx,cz],i)=>{
+        if((axis?cx:cz)!==c)return;
+        const at=axis?cz:cx;
+        if(at<start||at>end)return;
+        const rad=i?54:axis?111:163;
+        for(const k of [-1,1]){
+          const t=at+k*(rad+75);
+          if(t<start||t>end)continue;
+          const yaw=axis?(k<0?Math.PI:0):k*Math.PI/2;
+          out.push({r,i,x:(axis?c:t)+(axis?k*15:0),z:(axis?t:c)+(axis?0:-k*15),yaw,nx:Math.round(Math.sin(yaw)),nz:Math.round(Math.cos(yaw)),w:6});
+        }
+      });
+    });
+    return F._limits=out;
+  };
   F.roads=A=>{
     const rng=C.seedStream("frontier-asphalt");
-    for(const [x,z,u,v] of F.routes){
+    for(const [ri,[x,z,u,v]] of F.routes.entries()){
       const axis=x===u;
       const a=axis?z:x,b=axis?v:u,c=axis?x:z;
       let start=Math.min(a,b),end=Math.max(a,b);
@@ -56,12 +79,7 @@
         const rad=i?54:axis?111:163;
         // (a town that grows off the road does not stop it: the highway runs on past)
         if(!F.hasLayout?.(i))cuts.push([at-rad,at+rad]);
-        for(const k of [-1,1]){
-          if(at+k*(rad+75)<start||at+k*(rad+75)>end)continue;
-          const p=pos(at+k*(rad+75));
-          sign(A,p.x+(axis?k*15:0),p.z+(axis?0:-k*15),axis?(k<0?Math.PI:0):k*Math.PI/2,
-            ()=>name(i),()=>i===5?"OUTER ISLES":"TOWN LIMITS");
-        }
+        for(const s of F.limitSigns())if(s.r===ri&&s.i===i)sign(A,s.x,s.z,s.yaw,()=>name(i),()=>i===5?"OUTER ISLES":"TOWN LIMITS");
       });
       for(const [l,r] of cuts.sort((p,q)=>p[0]-q[0])){run(start,l);start=r;}
       run(start,end);

@@ -27,6 +27,10 @@
     return g;
   }
   const seeded=s=>()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};
+  /* THE SIGHT TO A SIGN. A board at a town's limit (places.js F.limitSigns) is read from the road a long way off, at a slant, and the
+     wood stands off the highway by 13 to 17 m: just past the board's edge, a fir hid its outer third. None stands in front of one,
+     the width of the board and three metres more, for as far as one reads it. */
+  const sightOfSign=(x,z)=>{const L=F.limitSigns&&F.limitSigns();if(!L)return false;for(const s of L){const u=x-s.x,v=z-s.z;if(u*u+v*v>25600)continue;const a=u*s.nx+v*s.nz;if(a>-3&&a<150&&Math.abs(-u*s.nz+v*s.nx)<s.w/2+3.5)return true;}return false;};
   function trunk(T,r0,r1,h,col,lean){for(let i=0;i<5;i++){const a=i/5*6.2832,b=(i+1)/5*6.2832,l=lean||0,A=[Math.cos(a)*r0,0,Math.sin(a)*r0],B=[Math.cos(b)*r0,0,Math.sin(b)*r0],D=[Math.cos(a)*r1+l,h,Math.sin(a)*r1],E=[Math.cos(b)*r1+l,h,Math.sin(b)*r1];T.push([...A,...col],[...D,...col],[...B,...col],[...B,...col],[...D,...col],[...E,...col]);}}
   // height 1; the instance scales it
   function fir(snow){
@@ -227,7 +231,7 @@
     for(let gx=-W.reach;gx<=W.reach;gx+=step){yield;for(let gz=-W.reach;gz<=W.reach;gz+=step){
       if(Math.hypot(gx,gz)>W.reach)continue;
       const a=H(cx+gx,cz+gz,0x52),b=H(cz+gz,cx+gx,0x53),x=cx+gx+(a-.5)*step*1.5,z=cz+gz+(b-.5)*step*1.5;
-      if(F.reservedAt?.(x,z,6))continue;
+      if(F.reservedAt?.(x,z,6)||sightOfSign(x,z))continue;
       const town=F.townReach(i,x,z)+L.def.level;                       // metres from the nearest street
       if(town<W.from||F.coast(x,z)<(W.shore||40)||F.clearance(x,z)<-W.inside)continue;
       if(keep.some(l=>Math.abs(l.cx-x)<l.w/2+3&&Math.abs(l.cz-z)<l.d/2+3)||F.routes.some(([u,v,s,t])=>x>Math.min(u,s)-off&&x<Math.max(u,s)+off&&z>Math.min(v,t)-off&&z<Math.max(v,t)+off))continue;

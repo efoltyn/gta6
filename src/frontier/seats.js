@@ -82,8 +82,8 @@
     // and on two small poles across the walk the flags of its friends (moves.js: a pact)
     if(C.flags&&C.flags.pole)F.realm.of(s.i).allies.slice(0,2).forEach((a,n)=>{const x=-fx-n*2.6,w=W(s,x,fz);C.flags.pole(A.root,{x:w.x,y:0,z:w.z,height:q.pole*.66,base:true,finial:"ball",id:F.realm.id(a)});K.solid(x-.35,x+.35,fz-.35,fz+.35,0,3);});
     for(let i=0;i<k*2;i++)post((i%2?-1:1)*(wide+1),p0+4+Math.floor(i/2)*(k===3?6.4:9),2.9);
-    // its name by the walk, on stone
-    {const x=-(wide+3.6),z=HD-.6-(k>1?2.4:0),w=W(s,x,z+.22);box("stone",x,.75,z,4.2,1.5,.38);box("cap",x,1.56,z,4.5,.12,.56);K.solid(x-2.1,x+2.1,z-.2,z+.2,0,1.6);if(F.board)F.board(A,F.realm.name(s.i).toUpperCase(),3.8,.5,w.x,.86,w.z,s.ry,"#b9b2a3","#23272b");}
+    // its name by the walk, on stone: in front of the railing (it stood two metres behind it, and the bars and the gate pier cut across the board from the road)
+    {const x=-(wide+3.6),z=HD-(k>1?.4:.6),w=W(s,x,z+.22);box("stone",x,.75,z,4.2,1.5,.38);box("cap",x,1.56,z,4.5,.12,.56);K.solid(x-2.1,x+2.1,z-.2,z+.2,0,1.6);if(F.board)F.board(A,F.realm.name(s.i).toUpperCase(),3.8,.5,w.x,.86,w.z,s.ry,"#b9b2a3","#23272b");}
     if(k===1)return done();
     // ---- a railing to the road, brick piers, hedges round the rest
     const gate=k===3?4:3,zf=HD-1,xs=HW-1.6,zb=-HD+1.4,h=k===3?2.2:1.7,step=k===3?6:7;

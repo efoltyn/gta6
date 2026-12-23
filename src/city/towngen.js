@@ -876,10 +876,10 @@
        only for the rails: a lamp and a rail stood across the Pinecrest
        station's forecourt. Each: { x0, x1, z0, z1, kind }. */
     const frontKeep = [];
-    function keepFront(lt, tOff, halfT, kind) {
+    function keepFront(lt, tOff, halfT, kind, reach) {
       const nx = lt.door.nx, nz = lt.door.nz, tx = -nz, tz = nx;
       const hd = (nz ? lt.d : lt.w) / 2;
-      const a0 = hd - 1.0, a1 = hd + 9.0;                 // the lot's front strip out past the kerb
+      const a0 = hd - 1.0, a1 = hd + (reach || 9.0);                 // the lot's front strip out past the kerb
       const xs = [], zs = [];
       for (const a of [a0, a1]) for (const t of [tOff - halfT, tOff + halfT]) { xs.push(lt.cx + nx * a + tx * t); zs.push(lt.cz + nz * a + tz * t); }
       frontKeep.push({ x0: Math.min.apply(null, xs), x1: Math.max.apply(null, xs), z0: Math.min.apply(null, zs), z1: Math.max.apply(null, zs), kind: kind });
@@ -1364,6 +1364,8 @@
           const doorT = (lt.door.x - lt.cx) * tx + (lt.door.z - lt.cz) * tz;
           if (bb.fuelStation) keepFront(lt, 0, (lt.door.nz ? lt.w : lt.d) / 2, "forecourt");
           else keepFront(lt, doorT, 1.9, "door");
+          // a shop's whole front is its sign's: no lamp stands across the face of it (a mast stood 2.4 m off a door, in every picture)
+          if (isShop && !bb.fuelStation) keepFront(lt, doorT, Math.max(1.9, (lt.door.nz ? lt.w : lt.d) / 2 - 0.8), "front", 16);
           if (HLOT && isFinite(HLOT.driveAt)) keepFront(lt, HLOT.driveAt, (HLOT.driveHalf || 1.6) + 0.6, "drive");
         }
         // a house on a lot: where it stands and where its own drive runs
@@ -2010,11 +2012,12 @@
         for (let i = 0; i + 1 < L.pts.length && lampSpots.length < LAMP_MAX; i++) {
           const ax = L.pts[i][0], az = L.pts[i][1], dx = L.pts[i + 1][0] - ax, dz = L.pts[i + 1][1] - az, len = Math.hypot(dx, dz) || 1;
           left -= len; if (left > 0) continue; left += gap; sgn = -sgn;
-          for (const side of [sgn, -sgn]) {
-            const fx = side * dz / len, fz = -side * dx / len, off = L.half + 0.9, lx = ax + dx / 2 - fx * off, lz = az + dz / 2 - fz * off;
+          // (slid along the street to the seam between two fronts when the first place is across one)
+          lampTry: for (const side of [sgn, -sgn]) for (const slide of [0, 2.2, -2.2, 4.4, -4.4, 6.6, -6.6]) {
+            const fx = side * dz / len, fz = -side * dx / len, off = L.half + 0.9, lx = ax + dx / 2 + dx / len * slide - fx * off, lz = az + dz / 2 + dz / len * slide - fz * off;
             if (keptFront(lx, lz, 0.5, null) || LAY.lots.concat(LAY.dead).some(function (q) { return Math.abs(lx - q.cx) < q.w / 2 + 0.4 && Math.abs(lz - q.cz) < q.d / 2 + 0.4; })
               || LAY.lanes.some(function (o) { return o !== L && o.pts.some(function (p) { return Math.hypot(p[0] - lx, p[1] - lz) < o.half + 1.8; }); })) continue;
-            lampSpots.push({ x: lx, z: lz, ang: Math.atan2(fx, fz), fx: fx, fz: fz, half: L.half, off: off }); sgn = side; break;
+            lampSpots.push({ x: lx, z: lz, ang: Math.atan2(fx, fz), fx: fx, fz: fz, half: L.half, off: off }); sgn = side; break lampTry;
           }
         }
       }
