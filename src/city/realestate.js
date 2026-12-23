@@ -855,7 +855,7 @@
         return { label: "Home Safe", note: bits.length ? bits.join(" · ") : "empty" };
       });
       I.describe("homerack", function (t) { const n = stashOf(t.lot).guns.length; return { label: "Gun rack", note: n ? n + (n === 1 ? " gun" : " guns") : "empty" }; });
-      I.describe("homewardrobe", function () { return { label: "Wardrobe", note: "" }; });
+      I.describe("homewardrobe", function () { return { label: "", note: "" }; });
     }
 
     // ---- the agent ----
