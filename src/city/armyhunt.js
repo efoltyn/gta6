@@ -551,7 +551,7 @@
     // point they stood on both sides of the road, on a causeway in its railing)
     const s0 = Math.max(0, c.s - (c.n - 1) * (GAP + 7) - 10), q0 = c.path.at(s0);
     const F = safe(function () { return A.spawnForce(Object.assign(flag(c.q), { name: (c.q ? "the General's column " : "Fort Brandt column ") + c.id, units: list(c.units).concat(["men*" + men]), training: "elite", gun: "carbine", at: { x: q.x, z: q.z }, heading: q.h,
-      order: { type: "route", route: rest({ s: s0, path: c.path }), stage: "road", from: { x: q0.x, z: q0.z }, gap: GAP, dismount: true } })); });
+      order: { type: "route", route: rest({ s: s0, path: c.path }), stage: "road", from: { x: q0.x, z: q0.z }, gap: GAP, dismount: true, hunt: true } })); });
     if (!F) return false;
     c.F = F; c.n0 = c.n; c.alive = c.spawned = men; c.men0 = c.men; c.done = false; c.lastX = null; c.stillT = 0; c.order = "route";
     return true;
