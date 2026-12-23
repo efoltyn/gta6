@@ -91,7 +91,15 @@ function begin(asBench) {
   // every raised venue is coastal or downtown light: the desert haze was
   // only ever the dunes' (harbor, marina, the seat of state and the speedway
   // all used to fall through to it and stood under an orange sky)
-  SKY.island = SKY.field = SKY.harbor = SKY.marina = SKY.gov = SKY.speedway = SKY.city;
+  SKY.gov = SKY.city;
+  /* ...and the open ones by the sea a clear noon. The downtown's light is set for pale
+     stone; tarmac, grass and earth give back a third of what stone does, and a man in
+     camouflage on an apron was a dark thing on a dark thing. */
+  SKY.island = SKY.field = SKY.harbor = SKY.marina = SKY.speedway = {
+    fov: 70, far: 9000, exposure: 0.9,
+    sky: { top: 0x2b62a4, bottom: 0xb4cbdc, fogNear: 520, fogFar: 4200, radius: 7000 },
+    lights: { sun: 1.08, hemi: 0.56, shadowSpan: 420, sunColor: 0xfff4e2, groundColor: 0x74776f },
+  };
   /* WHAT THE GROUND THROWS BACK. The exposures above are set for the ground
      (0.70 on the dunes, or the sand burns out), and what people are made of is
      matched to a brighter one (world/materials.js cbzLook: 1.16), so on this

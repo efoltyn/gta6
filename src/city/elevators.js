@@ -1953,7 +1953,7 @@
     const fl = (lb && lb._flat) || (b && b._flat) || null;
     const hu = (lb && lb._homeUnit) || (b && b._homeUnit) || null;
     const owns = !!(h && (h.owned || (lot && CBZ.cityOwnsLot && CBZ.cityOwnsLot(lot)) ||
-      (CBZ.game && CBZ.game.cityHome && CBZ.game.cityHome.lot === lot)));
+      (CBZ.cityHomeLives && lot && CBZ.cityHomeLives(lot)) || (CBZ.game && CBZ.game.cityHome && CBZ.game.cityHome.lot === lot)));
     const homeY = h ? (h.loftY != null ? h.loftY : h.floorY) : null;
     const unitLbl = (fl && fl.unit && fl.unit.label) || (hu && hu.label) || (h && h.unitLabel) || "";
     const unitShort = unitLbl ? unitLbl.replace(/^Unit\s+/i, "") : "";

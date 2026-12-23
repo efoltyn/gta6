@@ -9721,17 +9721,18 @@
      lock until the nose is at the edge, back the other way, forward again. -> { v, sg } while he is at it, or
      null. (He steered for a point behind him and drove off straight ahead, between the houses.) */
   const _ab = {}, _abR = { v: 0, sg: 1 };
-  function turnAbout(car, rd, RG, feel, top, now, dt) {
+  function turnAbout(car, rd, RG, feel, dh, top, now, dt) {
     const P = rd.route.P, h = car.heading || 0, fx = Math.sin(h), fz = Math.cos(h);
     RG.pathAt(P, Math.min(P.len, rd.s + 3), _ab);
     const want = Math.abs(wrapRad(_ab.h - h));
     let T = rd._about;
     if (!T) {
-      if (want < 1.9 || now < (rd._aboutNo || 0)) return null;
+      // (the line runs the other way, or what he steers for lies behind his shoulder)
+      if ((want < 1.9 && Math.abs(dh) < 1.35) || now < (rd._aboutNo || 0)) return null;
       T = rd._about = { sg: (_ab.x - car.pos.x) * fz - (_ab.z - car.pos.z) * fx < -1.2 ? -1 : 1, gear: 1, t: 0 };
     }
     T.t += dt;
-    if (want < 0.55 || T.t > 26) { if (T.t > 26) rd._aboutNo = now + 8000; rd._about = null; return null; }
+    if (Math.abs(dh) < 0.6 || (want < 0.55 && Math.abs(dh) < 1.2) || T.t > 26) { if (T.t > 26) rd._aboutNo = now + 8000; rd._about = null; return null; }
     const hl = Math.max(1.8, (+vehicleDims(car).length || 4.6) * 0.5);
     // is this end of him over the edge of the street, and still going out?
     const out = function (d) {
@@ -9753,6 +9754,90 @@
     }
     _abR.v = v; _abR.sg = T.sg;
     return _abR;
+  }
+
+  /* THE CROSSINGS ON HIS LINE. Whoever drives a route in peace (a courier, a cab, a van, your car being brought)
+     keeps to the lights and asks for his way through like everybody else (roadsense.js first). They went over
+     every red there was. -> how fast he may go for it */
+  // who stands or drives in his way, along his line and not along his nose: in the middle of a turn that pointed at the
+  // one waiting at his bar on the other side, and each of the two stood for the other
+  const _la = { v: 0, gap: 0, car: null, along: 0 };
+  function lineAhead(car, rd, RG) {
+    const P = rd.route.P, s = rd.s || 0, me = vehicleDims(car), hl = me.length * 0.5, hw = me.width * 0.5 + 0.2, look = 8 + Math.abs(car.v || 0) * 1.1, L = CBZ.cityCars, pl = rd.passLat || 0, fx = Math.sin(car.heading || 0), fz = Math.cos(car.heading || 0);
+    let best = null, bs = 1e9, bh = 0;
+    for (let i = 0; i < L.length; i++) {
+      const o = L[i];
+      if (!o || o === car || !o.pos || (o.dead && !o._husk) || o._heldBy) continue;
+      const dx = o.pos.x - car.pos.x, dz = o.pos.z - car.pos.z, R = look + hl * 2 + 4;
+      if (dx * dx + dz * dz > R * R || Math.abs((o.pos.y || 0) - (car.pos.y || 0)) > 3) continue;
+      if (dx * fx + dz * fz < 0) continue;          // (beside him and behind his middle: that one waits for him. Two who pulled out side by side stood for each other)
+      const od = vehicleDims(o), a = od.length * 0.5 + 0.2, b = od.width * 0.5 + hw, sn = Math.sin(o.heading || 0), cs = Math.cos(o.heading || 0);
+      for (let q = hl * 0.6; q < look + hl && s + q < bs && s + q <= P.len + 1; q += 1) {
+        RG.pathAt(P, s + q, _ab);
+        const x = _ab.x + Math.cos(_ab.h) * pl - o.pos.x, z = _ab.z - Math.sin(_ab.h) * pl - o.pos.z;
+        if (Math.abs(x * sn + z * cs) < a && Math.abs(x * cs - z * sn) < b) { bs = s + q; best = o; bh = _ab.h; break; }
+      }
+    }
+    if (!best) return null;
+    const ov = carVel(best);
+    _la.v = Math.max(0, ov.x * Math.sin(bh) + ov.z * Math.cos(bh)); _la.gap = bs - s - hl; _la.car = best; _la.along = bs - s;
+    return _la;
+  }
+  // does his line lead him sideways from where he stands
+  function pullsOut(car, rd, RG) {
+    const P = rd.route.P, h = car.heading || 0;
+    RG.pathAt(P, Math.min(P.len, (rd.s || 0) + 11), _ab);
+    return Math.abs((_ab.x - car.pos.x) * Math.cos(h) - (_ab.z - car.pos.z) * Math.sin(h)) > 1;
+  }
+  // before he pulls out from the kerb he looks who comes
+  function comesBy(car) {
+    const L = CBZ.cityCars, h = car.heading || 0, x = car.pos.x + Math.sin(h) * 4, z = car.pos.z + Math.cos(h) * 4;
+    for (let i = 0; i < L.length; i++) {
+      const o = L[i]; if (!o || o === car || !o.pos || o.dead) continue;
+      const v = carVel(o), w = v.x * v.x + v.z * v.z; if (w < 4) continue;
+      const dx = o.pos.x - x, dz = o.pos.z - z; if (dx * dx + dz * dz > 3600) continue;
+      const t = -(dx * v.x + dz * v.z) / w; if (t < 0 || t > 3.2) continue;
+      if (Math.hypot(dx + v.x * t, dz + v.z * t) < 3.4) return true;
+    }
+    return false;
+  }
+  function crossingAt(A, x, z) {
+    const it = A && !A.noGrid && A.xLines && A.nearestIntersection ? A.nearestIntersection(x, z) : null;
+    if (it) { const B = boxOf(A, it); if (Math.abs(x - B.x) < B.ha && Math.abs(z - B.z) < B.hb) return B; }
+    const J = CBZ.roadJunctionAt ? CBZ.roadJunctionAt(x, z, 0) : null;
+    return J && Math.abs(x - J.x) < J.ha && Math.abs(z - J.z) < J.hb ? J : null;
+  }
+  function routeBar(car, rd, RG, A, now) {
+    const P = rd.route.P, s = rd.s || 0, v = Math.max(0, car.v || 0), hl = Math.max(1.8, (+vehicleDims(car).length || 4.6) * 0.5);
+    let K = rd._bar;
+    if (K && (K.P !== P || s > K.s1 + hl)) K = rd._bar = null;
+    if (!K) {
+      if (rd._barP === P && s - rd._barAt < 1.5) return 1e9;           // (looked from here a moment ago)
+      rd._barP = P; rd._barAt = s;
+      const at = function (J, q) { RG.pathAt(P, q, _ab); return Math.abs(_ab.x - J.x) < J.ha && Math.abs(_ab.z - J.z) < J.hb; };
+      for (let q = s + hl, end = Math.min(P.len, s + 44); q < end; q += 3) {
+        RG.pathAt(P, q, _ab);
+        const J = crossingAt(A, _ab.x, _ab.z);
+        if (!J) continue;
+        let a = q, b = q;
+        while (a > s && at(J, a - 0.75)) a -= 0.75;
+        while (b < P.len && b < q + 60 && at(J, b + 0.75)) b += 0.75;
+        if (a <= s + hl) { q = b; continue; }                          // (he is in that one already)
+        RG.pathAt(P, a, _ab);
+        const it = J === (A && A.nearestIntersection && A.nearestIntersection(J.x, J.z) || {})._bx ? A.nearestIntersection(J.x, J.z) : null, W = [];
+        K = rd._bar = { P: P, J: J, it: it, s0: a, s1: b, v: Math.abs(Math.cos(_ab.h)) > Math.abs(Math.sin(_ab.h)), way: W, green: now, late: false };
+        for (let k = 0; k <= 12; k++) { RG.pathAt(P, a - 1 + (b - a + 2.2) * k / 12, _ab); W.push(_ab.x, _ab.z); }
+        break;
+      }
+      if (!K) return 1e9;
+    }
+    const J = K.J, h = K.v ? J.hb : J.ha, xw = Math.max(1.8, Math.min(3, 0.32 * (K.v ? J.ha : J.hb))), bar = K.s0 - s - (CBZ.cityStopPoint(h, xw, hl) - h);
+    const red = !!(K.it && !K.it.noSignal) && CBZ.cityIsRed(K.v);
+    if (!red) K.green = now;
+    K.late = red && v > 3 && (K.late || (bar < v * v / 13 && now - K.green < 900));
+    if (bar > 12 + v * v / 5) return 1e9;
+    const free = (!red || K.late) && !(CBZ.road && CBZ.road.coming && K.it && CBZ.road.coming(K.it, car)) && (!CBZ.road || CBZ.road.first(car, J, null, bar, K.way));
+    return free || bar < -1.2 ? 1e9 : Math.sqrt(2 * 3.2 * Math.max(0, bar));
   }
 
   function stepRouteDrive(car, dt, arena) {
@@ -9916,9 +10001,13 @@
       const P = rd.route.P;
       const sNew = RG.projectS(P, car.pos.x, car.pos.z, Math.max(0, (rd.s || 0) - 6), Math.min(P.len, (rd.s || 0) + 26));
       rd.s = Math.max(rd.s || 0, sNew);
-      if (rd.laid) { RG.pathAt(P, rd.s, _ab); rd._off = Math.hypot(_ab.x - car.pos.x, _ab.z - car.pos.z) - Math.abs(rd.passLat || 0); }
+      if (rd.laid || rd.heed) { RG.pathAt(P, rd.s, _ab); rd._off = Math.hypot(_ab.x - car.pos.x, _ab.z - car.pos.z) - Math.abs(rd.passLat || 0); }
       const rem = P.len - rd.s;
-      const lookDist = Math.max(5.0, Math.min(rd.capTop ? 46 : 16.0, 5.0 + Math.abs(car.v || 0) * 0.65));
+      // (in peace he looks less far down his line and takes a bend as the traffic does: at ten metres he cut every
+      // left turn over the oncoming lane, and every right one over the car parked at the corner)
+      const calm = rd.heed && !car.reckless && rd.route.kind === "road";
+      if (calm && !rd.route.calm) { rd.route.calm = true; rd.route.capC = P.caps(rd.topV, 3.4, 3.6, 1); }
+      const lookDist = calm ? Math.max(3.6, Math.min(12, 3 + Math.abs(car.v || 0) * 0.45)) : Math.max(5.0, Math.min(rd.capTop ? 46 : 16.0, 5.0 + Math.abs(car.v || 0) * 0.65));
       const q = RG.pathAt(P, Math.min(P.len, rd.s + lookDist));
       // Apply smooth lane-pass offset (driver's LEFT = (+cos h, -sin h))
       const pLat = rd.passLat || 0; rd._lineX = q.x; rd._lineZ = q.z;
@@ -9948,7 +10037,12 @@
 
     // ---- Traffic car awareness & clean lane-passing around stopped cars ----
     let waitingTraffic = false;
-    const blk = !holdingStandoff ? carAhead(car) : null;
+    if (rd._past) {          // (he stays out until he is by all of it)
+      const G = rd._past, a = (G.r.vertical ? car.pos.z : car.pos.x) * G.d;
+      if (curSeg !== G.r || a > G.a || (G.t += dt) > 16) { rd._past = null; rd.passT = 0; } else rd.passT = 0.3;
+    }
+    const inPeace = !!(rd.heed && !car.reckless && rd.route && rd.route.kind === "road" && rd.route.P && RG);
+    const blk = holdingStandoff ? null : inPeace && !rd._about ? lineAhead(car, rd, RG) : carAhead(car);
     if (rd.capTop) {          // a chase threads the traffic (roadsense.js aside, below) and brakes only for what is still in its line
       if (blk && blk.car && blk.car !== targetCar) { const safe = Math.max(0, blk.v) + Math.sqrt(2 * 7 * Math.max(0, blk.gap - 2)); if (safe < wantV) { wantV = safe; waitingTraffic = blk.v > 1.5; } }
     } else if (blk && blk.car && blk.gap < 15) {
@@ -9956,8 +10050,17 @@
       if (isTgtCar) {
         if (blk.gap < 4.5 && !rd.ram) wantV = Math.min(wantV, Math.max(0, blk.v * 0.85));
       } else {
-        const stopped = blk.v < 1.5;
-        if (stopped && onRoad && blk.gap < 12 && (rd.passT || 0) <= 0) {
+        const stopped = blk.v < 1.5, CR = CBZ.road;
+        if (inPeace && onRoad && CR && CR.free) {
+          // in peace he goes round what will not move, when the other lane is free, and not round a queue
+          // (he passed whoever stood at the red light, on the wrong side, into those who came)
+          rd._queueT = stopped ? (rd._queueT || 0) + dt : 0;
+          if (stopped && !rd._past && blk.gap < 12 && (CR.stands(blk.car) || (rd._queueT > 14 && !rd._bar))) {
+            const O = CR.obstacle(car, blk, null);
+            if (CR.free(car, O, car.lane + (curSeg.vertical ? 3.2 : -3.2) * car.dirSign)) rd._past = { r: curSeg, d: car.dirSign, a: CR.farSide(car, O) + (+vehicleDims(car).length || 4.6) * 0.5 + 0.8, t: 0 };
+          }
+          if (stopped && !rd._past) waitingTraffic = true;
+        } else if (stopped && onRoad && blk.gap < 12 && (rd.passT || 0) <= 0) {
           // Check if pulling one lane LEFT is clear of obstacles
           const h0 = car.heading || 0;
           const px = car.pos.x + Math.cos(h0) * 3.2 + Math.sin(h0) * 5.0;
@@ -9984,6 +10087,13 @@
       if (car._thread && car._thread.slow < wantV) wantV = car._thread.slow;
       if (!((rd.revT || 0) > 0) && CBZ.road.backs(car, dt)) { rd.revT = 1.35; rd.revSign = past < (rd.passLat || 0) - 0.2 || past < 0 ? 1 : -1; }
     } else car._thread = null;
+    if (inPeace && !rd._joined) {
+      if (Math.abs(car.v || 0) > 3 || (rd._joinT = (rd._joinT || 0) + dt) > 12 || !pullsOut(car, rd, RG) || !comesBy(car)) rd._joined = true;
+      else { wantV = 0; waitingTraffic = true; }
+    }
+    if (inPeace && !rd._about && !((rd.revT || 0) > 0)) {
+      const w = routeBar(car, rd, RG, A, now); if (w < wantV) { wantV = w; waitingTraffic = true; }
+    }
     if ((rd.passT || 0) > 0) rd.passT = Math.max(0, rd.passT - dt);
     const passWant = past != null ? past : (rd.passT || 0) > 0 ? 3.2 : 0;
     rd.passLat = (rd.passLat || 0) + Math.max(-2.6 * dt, Math.min(2.6 * dt, passWant - (rd.passLat || 0)));
@@ -9996,8 +10106,8 @@
     const drawn = onRoadTrack && !onRoad;          // (a line drawn by hand may cut a corner close by a house: he goes round that)
     const probeLen = Math.max(5.5, Math.min(12.5, 5.5 + Math.abs(car.v || 0) * 0.6));
     const feel = feelObstacles(car, probeLen, targetCar, (rd.revT || 0) > 0 || !!rd._about, onRoadTrack && !rd._about && !drawn, dh);
-    const about = (onRoadTrack || rd._about) && !holdingStandoff && !rejoinAlignAim && rd.mode === "goto" && rd.route && rd.route.P && RG && !((rd.revT || 0) > 0)
-      ? turnAbout(car, rd, RG, feel, waitingTraffic ? wantV : 3, now, dt) : null;
+    const about = (onRoadTrack || rd._about || rd.laid) && !holdingStandoff && !rejoinAlignAim && rd.mode === "goto" && rd.route && rd.route.P && RG && !((rd.revT || 0) > 0)
+      ? turnAbout(car, rd, RG, feel, dh, waitingTraffic ? wantV : 3, now, dt) : null;
 
     // Stuck detector -> real reverse + 3-point turn (never grind walls!)
     if ((rd.revT || 0) <= 0) {
@@ -10012,7 +10122,8 @@
         rd.revT = 1.35;
         rd.stuckT = 0;
         // Swing nose toward clearer side / desired heading while backing away
-        rd.revSign = Math.abs(cl - cr) > 0.8 ? (cl > cr ? 1 : -1) : (dh >= 0 ? 1 : -1);
+        // (he who has a line drawn swings his nose to it: by the feelers it went back to where it had come from)
+        rd.revSign = rd.laid && Math.abs(dh) > 0.35 ? (dh > 0 ? 1 : -1) : Math.abs(cl - cr) > 0.8 ? (cl > cr ? 1 : -1) : (dh >= 0 ? 1 : -1);
       }
     }
     rd._lastX = car.pos.x; rd._lastZ = car.pos.z;
@@ -10153,6 +10264,8 @@
       rd.passLat = prev.passLat || 0; rd.passT = prev.passT || 0;
       rd.revT = prev.revT || 0; rd.revSign = prev.revSign; rd.stuckT = prev.stuckT || 0; rd.laid = prev.laid; rd._about = prev._about;
     }
+    // in peace: on nobody's heels, and no faster than the traffic
+    rd.heed = opts.heed != null ? opts.heed : rd.mode === "goto" && !rd.target && !rd.passThrough && !rd.ram && rd.topV <= 13;
     if (opts.route && opts.route.kind === "road") rd.laid = true;          // (somebody drew him his line)
     car._routeDrive = rd;
     return rd;

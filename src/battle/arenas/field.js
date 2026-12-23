@@ -126,6 +126,125 @@ function streetSpawner(roads, cx, cz, side, gap) {
   };
 }
 
+/* NOBODY WALKS INTO THE SEA. The wet squares next to the land are solids whose top is a
+   hand's breadth over the water (`wet`: physics.js blockedAt takes them for a wall though
+   they are no higher than a kerb): men, hulls and routes keep to the shore, and every
+   eye and every round goes over them. Merged into strips, only within reach. */
+function shoreWalls(land, cx, cz, half) {
+  const S = 4, n = Math.ceil(half * 2 / S), wet = new Uint8Array(n * n), x0 = cx - half, z0 = cz - half;
+  const dry = function (i, j) { return i >= 0 && j >= 0 && i < n && j < n && land(x0 + (i + 0.5) * S, z0 + (j + 0.5) * S); };
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    if (dry(i, j)) continue;
+    let shore = false;
+    for (let b = -4; b <= 4 && !shore; b++) for (let a = -4; a <= 4; a++) if ((a || b) && dry(i + a, j + b)) { shore = true; break; }
+    if (shore) wet[j * n + i] = 1;
+  }
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    if (!wet[j * n + i]) continue;
+    let w = 1, h = 1;
+    while (i + w < n && wet[j * n + i + w]) w++;
+    down: while (j + h < n) { for (let a = 0; a < w; a++) if (!wet[(j + h) * n + i + a]) break down; h++; }
+    for (let b = 0; b < h; b++) for (let a = 0; a < w; a++) wet[(j + b) * n + i + a] = 0;
+    CBZ.colliders.push({ minX: x0 + i * S, maxX: x0 + (i + w) * S, minZ: z0 + j * S, maxZ: z0 + (j + h) * S, y0: -4, y1: 0.14, wet: true, mat: "dirt", noCam: true, noBreach: true });
+  }
+}
+/* WHERE A FIGHT CAN BE HAD in a real place. Both sides used to be put on the x axis
+   through the middle of its bounding box, whatever was there: at the marina one of them
+   on the bottom of the basin and the other out at sea, at both airfields on the bare apron a hundred
+   metres apart in plain sight (fourteen against fourteen, over in twelve seconds). So
+   the ground is asked: two places on dry, open, level land, the wanted distance apart,
+   on any line, that do not see each other, with things to fight from between them and
+   dry land all the way. The best of a couple of thousand pairs; the same place gives
+   the same answer every time. */
+function placeStarts(groundAt, land, H, want, front, need) {
+  const S = 3, half = 300, n = (half * 2 / S) | 0, x0 = H.midX - half, z0 = H.midZ - half;
+  const ok = new Uint8Array(n * n), shut = new Uint8Array(n * n), top = new Float32Array(n * n), N1 = half * 2, tall = new Uint8Array(N1 * N1);      // (what hides a standing man, by the metre)
+  const L = CBZ.colliders || [], M = CBZ.micro;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = x0 + (i + 0.5) * S, z = z0 + (j + 0.5) * S; ok[j * n + i] = land ? (land(x, z) ? (H.land(x, z) ? 1 : 2) : 0) : H.land(x, z) ? 1 : 0;      // (2: the bare earth laid round it)
+     top[j * n + i] = groundAt(x, z); }
+  for (let k = 0; k < L.length; k++) {
+    const c = L[k];
+    if (!c || c.wet || c.minX == null || c.maxX < x0 || c.minX > -x0 + 2 * H.midX || c.maxZ < z0 || c.minZ > -z0 + 2 * H.midZ) continue;
+    const has = function (x, z, r) { return c.yaw && M && M.colliderContains ? M.colliderContains(c, x, z, r) : x > c.minX - r && x < c.maxX + r && z > c.minZ - r && z < c.maxZ + r; };
+    const gc = groundAt((c.minX + c.maxX) / 2, (c.minZ + c.maxZ) / 2), y0 = c.y0 == null ? gc : c.y0, y1 = c.y1 == null ? gc + 3 : c.y1;
+    if (y0 > gc + 1.2 || y1 < gc + 0.45) continue;
+    const i0 = Math.max(0, Math.floor((c.minX - x0) / S) - 1), i1 = Math.min(n - 1, Math.floor((c.maxX - x0) / S) + 1), j0 = Math.max(0, Math.floor((c.minZ - z0) / S) - 1), j1 = Math.min(n - 1, Math.floor((c.maxZ - z0) / S) + 1);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (!shut[j * n + i] && has(x0 + (i + 0.5) * S, z0 + (j + 0.5) * S, 1.4)) shut[j * n + i] = 1;      // (wide enough that a wire fence is never between two squares)
+    if (y1 < gc + 1.8) continue;
+    const a0 = Math.max(0, Math.floor(c.minX - x0)), a1 = Math.min(N1 - 1, Math.floor(c.maxX - x0)), b0 = Math.max(0, Math.floor(c.minZ - z0)), b1 = Math.min(N1 - 1, Math.floor(c.maxZ - z0));
+    for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) if (has(x0 + a + 0.5, z0 + b + 0.5, 0.1)) tall[b * N1 + a] = 1;
+  }
+  const hides = function (x, z) { const a = Math.floor(x - x0), b = Math.floor(z - z0); return a >= 0 && b >= 0 && a < N1 && b < N1 && tall[b * N1 + a] === 1; };
+  const cell = function (x, z) { const i = Math.floor((x - x0) / S), j = Math.floor((z - z0) / S); return i < 0 || j < 0 || i >= n || j >= n ? -1 : j * n + i; };
+  const men = Math.max(SET.redN || 1, SET.blueN || 1), sqs = Math.max(1, Math.ceil(men / 10)), wide = Math.min(sqs, front > 1 && sqs > 6 ? 4 : front), deep = Math.ceil(sqs / wide), rowGap = deep > 6 ? 5 : 9;
+  const wing = wide * 7.5;                              // (from the middle of the line to its end, in two steps)
+  const room = function (x, z, ux, uz) {               // open, level, dry: the block of ground a side forms up on
+    // (and all of it on one side of the fence)
+    const open = function (px, pz) { const m = Math.hypot(px - x, pz - z); for (let t = 0; t <= m; t += 1.5) { const q = cell(x + (px - x) * t / (m || 1), z + (pz - z) * t / (m || 1)); if (q < 0 || !ok[q] || shut[q]) return false; } return true; };
+    let good = 0, all = 0; const y = groundAt(x, z), D = Math.min(40, deep * rowGap), W = wide * 17;
+    for (let a = 0; a <= D; a += 6) for (let b = -W; b <= W; b += 6) {
+      const px = x + ux * a - uz * b, pz = z + uz * a + ux * b, q = cell(px, pz); all++;
+      if (q >= 0 && Math.abs(top[q] - y) < 1.4 && open(px, pz)) good++;
+    }
+    return good / all;
+  };
+  // is there a way over for a man, and how much longer than the straight line
+  const seen = new Int32Array(n * n), Qi = new Int32Array(n * n);
+  let mark = 0;
+  const wayLen = function (a, b) {
+    mark += 100000; let h = 0, e = 0; Qi[e++] = a; seen[a] = mark;
+    while (h < e) {
+      const q = Qi[h++], d = seen[q] - mark; if (q === b) return d * S;
+      const i = q % n;
+      for (let k = 0; k < 4; k++) { const w = k === 0 ? q + 1 : k === 1 ? q - 1 : k === 2 ? q + n : q - n; if (w < 0 || w >= n * n || (k === 0 && i === n - 1) || (k === 1 && !i) || seen[w] >= mark || !ok[w] || shut[w]) continue; seen[w] = mark + d + 1; Qi[e++] = w; }
+    }
+    return 1e9;
+  };
+  const list = [];
+  for (let cj = -10; cj <= 10; cj++) for (let ci = -10; ci <= 10; ci++) for (let k = 0; k < 8; k++) {
+    const mx = H.midX + ci * 26, mz = H.midZ + cj * 26, a = k * Math.PI / 8, ux = Math.cos(a), uz = Math.sin(a);
+    const ax = mx - ux * want / 2, az = mz - uz * want / 2, bx = mx + ux * want / 2, bz = mz + uz * want / 2;
+    const qa = cell(ax, az), qb = cell(bx, bz);
+    if (qa < 0 || qb < 0 || !ok[qa] || !ok[qb]) continue;
+    const ra = room(ax, az, -ux, -uz), rb = ra < 0.86 ? 0 : room(bx, bz, ux, uz);
+    if (ra < 0.86 || rb < 0.86) continue;
+    // the way over: dry on at least one of five lanes, and how much stands along it
+    let dryL = 0, things = 0, cells = 0, real = 0;
+    for (let l = -2; l <= 2; l++) {
+      let d = true;
+      for (let t = 4; t < want - 4; t += S) {
+        const q = cell(ax + ux * t - uz * l * 12, az + uz * t + ux * l * 12);
+        if (q < 0 || !ok[q]) { d = false; continue; }
+        cells++; if (shut[q]) things++; if (ok[q] === 1) real++;
+      }
+      if (d) dryL++;
+    }
+    if (dryL < 2) continue;
+    // who sees whom from the start
+    let hid = 0;
+    for (let p = -2; p <= 2; p++) for (let r = -2; r <= 2; r++) {
+      const sx = ax - uz * p * wing, sz = az + ux * p * wing, ex = bx - uz * r * wing - sx, ez = bz + ux * r * wing - sz, m = Math.hypot(ex, ez);
+      for (let t = 2; t < m; t += 0.8) if (hides(sx + ex * t / m, sz + ez * t / m)) { hid++; break; }
+    }
+    const c = cells ? things / cells : 0;
+    const v = 2.2 * hid / 25 + 5 * Math.min(0.2, c) - 3 * Math.max(0, c - 0.45) + 0.12 * dryL + 0.4 * (ra + rb) + (cells ? 1.5 * real / cells : 0) - Math.hypot(ci, cj) * 0.03;
+    if (hid >= need) list.push({ v: v, ux: ux, uz: uz, x: mx, z: mz, hid: hid, things: c, a: qa, b: qb });
+  }
+  list.sort(function (p, q) { return q.v - p.v; });
+  let best = null;
+  // (city blocks: four steps to a diagonal, so a third over the straight line is nothing)
+  for (let i = 0; i < list.length && i < 40 && !best; i++) if ((list[i].way = wayLen(list[i].a, list[i].b)) < want * 2) best = list[i];
+  if (!best) return null;
+  const mk = function (side) {
+    return function (i) {
+      const sq = (i / 10) | 0, slot = i % 10, col = sq % wide, row = (sq / wide) | 0;
+      // ten men in two files a stride and a half apart, a squad beside a squad, the next behind them
+      const b = (col - (wide - 1) / 2) * 34 + (slot - 4.5) * 2.8, a = row * rowGap + (slot & 1) * 2.4 + (sWorld() - 0.5) * 1.2;
+      return { x: best.x + side * best.ux * (want / 2 + a) - side * best.uz * b, z: best.z + side * best.uz * (want / 2 + a) + side * best.ux * b };
+    };
+  };
+  return { x: best.x, z: best.z, gap: want, spawners: { red: mk(-1), blue: mk(1) }, note: { way: best.way, hidden: best.hid + "/25", things: +best.things.toFixed(2), ux: +best.ux.toFixed(2), uz: +best.uz.toFixed(2) } };
+}
 /* THE KEEP-OUTS: where each side forms up stays open ground, so the ranks
    are not dealt into a hedge or a wood (grid() below: the columns stand
    gap/2 + 8 m out, ten men a column, 3.1 m apart). */
@@ -214,7 +333,7 @@ function buildMap(id) {
   if (SET.gap && id !== "water") gap = SET.gap;
   let gapOverride = 0;      // measured venues size their own no-man's land
   let groundAt = function () { return 0; };
-  let cx = 0, cz = 0, spawners = null;
+  let cx = 0, cz = 0, spawners = null, wet = null;
 
   if (id === "arena") {
     // a walled container yard, 210 x 150 m inside the block wall (THE YARD above)
@@ -456,7 +575,6 @@ function buildMap(id) {
        casts against the venue and not the skybox, then ask it where it is
        and how high it stands. A venue that is flat measures flat; the
        speedway's banking measures as banking, for free. */
-    if (M.sea) seaPlate();
     const venue = new THREE.Group();
     CBZ.scene.add(venue);
     for (let i = 0; i < M.raise.length; i++) {
@@ -464,14 +582,30 @@ function buildMap(id) {
       if (!base) base = got;
       if (!got) console.error("[battle] nothing raised for pack:", M.raise[i]);
     }
-    const H = CBZ.studio.heightfield(venue, { step: 6, pad: 30 });
+    const H = CBZ.studio.heightfield(venue, { step: 3, pad: 30, half: 420 });
     if (H) {
       groundAt = H.heightAt;
       cx = H.cx; cz = H.cz;
-      // ground out to the fog under the venue's own floor, so its edge is a
-      // quay and not the inside of the sky dome
-      apron(H.box.min.x - 420, H.box.max.x + 420, H.box.min.z - 420, H.box.max.z + 420,
-            M.apronColor || 0x7d7a6c, H.minY);
+      let land = null;
+      if (M.sea) {
+        /* ON THE COAST THE SEA IS AT ITS OWN LEVEL (city/world.js: -0.48) and comes up to
+           the quay. The plate lay nine metres down, and earth lay over it out to 420 m
+           round every one of these places: the marina's pontoons stood on sand, and the
+           airfields and the base were islands in a desert. The mainland's side of a
+           place that is only the edge of it (the marina's quay) is filled in as earth. */
+        const wl = -0.48;
+        seaPlate(wl);
+        const main = M.main ? { x0: H.box.min.x - 420, x1: H.box.min.x + 3, z0: H.box.min.z - 420, z1: H.box.max.z + 420, y: H.heightAt(H.box.min.x + 4, H.midZ) } : null;
+        if (main) apron(main.x0, main.x1, main.z0, main.z1, M.apronColor || 0x7d7a6c, main.y);
+        const onMain = function (x, z) { return main && x > main.x0 && x < main.x1 && z > main.z0 && z < main.z1; };
+        land = function (x, z) { return onMain(x, z) || (H.land(x, z) && H.heightAt(x, z) > wl + 0.15); };
+        groundAt = function (x, z) { return onMain(x, z) ? main.y : Math.max(wl - 0.3, H.heightAt(x, z)); };
+      } else {
+        // ground out to the fog under the venue's own floor, so its edge is a
+        // quay and not the inside of the sky dome
+        apron(H.box.min.x - 420, H.box.max.x + 420, H.box.min.z - 420, H.box.max.z + 420,
+              M.apronColor || 0x7d7a6c, H.minY);
+      }
       // the armies start half the venue apart, clamped to a distance two
       // sides can actually cross before the watcher loses interest
       // ...and 320 m is not that distance. MEASURED on `city` at 304 m: the
@@ -486,6 +620,13 @@ function buildMap(id) {
       MEASURED = { cols: H.cols, rows: H.rows, step: +H.step.toFixed(1), miss: H.miss,
                    minY: +H.minY.toFixed(2), maxY: +H.maxY.toFixed(2),
                    spanX: Math.round(H.spanX), spanZ: Math.round(H.spanZ) };
+      if (land) { shoreWalls(land, H.midX, H.midZ, 420); wet = function (x, z) { return !land(x, z); }; }
+      // a front two squads wide, or one; in sight of each other only where the place leaves nothing else, and then farther off
+      const near = SET.gap ? Math.min(gapOverride, SET.gap) : Math.min(gapOverride, 140);
+      let at = null;
+      for (const t of [[near, 2, 25], [near, 1, 25], [near, 2, 22], [near, 1, 21], [SET.gap ? near : 190, 1, 0], [near, 1, 0]]) if ((at = placeStarts(groundAt, land, H, t[0], t[1], t[2]))) break;
+      if (at) { cx = at.x; cz = at.z; gapOverride = at.gap; spawners = at.spawners; MEASURED.starts = at.note; }
+      else console.warn("[battle] no two places to start from at", id);
     } else {
       console.error("[battle] heightfield measured nothing for", id, "— falling back to flat");
     }
@@ -562,7 +703,7 @@ function buildMap(id) {
     }
   }
   return {
-    id: id, gap: gap, cx: cx, cz: cz, groundAt: groundAt, relief: relief,
+    id: id, gap: gap, cx: cx, cz: cz, groundAt: groundAt, relief: relief, wet: wet,
     // THE COVER the battle core may ask for (battle/core/host.js): points
     // that hide a man from a threat, props, walls, crests, crater lips
     coverNear: CBZ.battleCover.near, coverFrom: CBZ.battleCover.from,

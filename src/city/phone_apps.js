@@ -1382,6 +1382,8 @@
     const isHome = !!(g.cityHome && g.cityHome.lot === lot);
     const zlId = "zl:" + rec.id;
     const zlPhotos = zillowPhotoPaths(zlId, badge);
+    // to let by the week, or let to you (city/landlady.js)
+    const week = badge === "HOME" && Z.rentEstimateForLot ? Z.rentEstimateForLot(lot) : null, lease = badge === "HOME" && Z.leaseOf ? Z.leaseOf(lot) : null;
     const cleanAddr = String(rec.address || "").replace(/,\s*$/, "").trim();
     const rawName = String(rec.name || "").trim();
     const isGenericHomeName = !rawName || /^(house|home|apartments?|residence|island tower)\b/i.test(rawName);
@@ -1399,6 +1401,7 @@
       if (!isGenericHomeName && rawName !== displayName) specBits.push(rawName);
       if (floorTag) specBits.push(floorTag);
       if (beds > 0) specBits.push(beds + " bd");
+      if (lease) specBits.unshift("You rent this, " + fmtMoney(lease.rent) + " a week");
       if (sqft > 0) specBits.push(sqft.toLocaleString() + " sqft");
       displaySub = specBits.length ? specBits.join(" · ") : (Math.round(lotW) + "×" + Math.round(lotD) + "m");
     } else if (badge === "LAND") {
@@ -1424,6 +1427,7 @@
       price: price,
       owned: owned,
       isHome: isHome,
+      week: week, lot: lot,
       canBuy: canB,
       canFinance: canF && !!(fq && fq.approved !== false),
       financeDown: fq ? (fq.down | 0) : Math.round(price * 0.2),

@@ -791,8 +791,9 @@
      Three ways a lot can be the player's, asked in the order they cost:
      the safehouse he sleeps in (realestate.js's g.cityHome), the ownership
      flag realestate/housing write onto the building itself, and finally
-     CBZ.cityOwnsLot — zillow.js's declared source of truth for the deeds
-     (construction.js calls it "the one ownership source of truth"). All three
+     CBZ.cityHomeLives — the deed, or the week's rent (realestate.js). In a
+     block it is the bed in HIS flat: every bed of the seven storeys under it
+     counted as his own. All three
      are READ-ONLY calls into files this one does not own, and every one is
      guarded: with any of them absent the answer is "not yours", which is the
      conservative direction — you get the weaker heal and the risk. */
@@ -805,11 +806,12 @@
     if (CBZ.cityLodgingBedMine) { try { if (CBZ.cityLodgingBedMine(bed)) return true; } catch (e) {} }
     const lot = bed.lot || lotOf(bed);
     if (!lot) return false;
-    if (g && g.cityHome && g.cityHome.lot === lot) return true;
     const b = lot.building;
-    if (b && b.home && b.home.owned) return true;
-    if (CBZ.cityOwnsLot) { try { if (CBZ.cityOwnsLot(lot)) return true; } catch (e) {} }
-    return false;
+    let his = !!(g && g.cityHome && g.cityHome.lot === lot || b && b.home && b.home.owned);
+    if (!his) { try { his = !!(CBZ.cityHomeLives ? CBZ.cityHomeLives(lot) : CBZ.cityOwnsLot && CBZ.cityOwnsLot(lot)); } catch (e) {} }
+    if (!his) return false;
+    let q = null; try { q = b && b._flat && CBZ.cityHomeDoor ? CBZ.cityHomeDoor.room(lot) : null; } catch (e) { q = null; }
+    return !(q && q.rec && q.rec.flat && !q.rec.house) || q.rec.inside({ x: bed.x, y: bed.y != null ? bed.y : CBZ.player && CBZ.player.pos ? CBZ.player.pos.y : 0, z: bed.z });
   }
 
   /* ---- WHAT SLEEPING SOMEWHERE ELSE IS WORTH, AND WHAT IT COSTS ----------

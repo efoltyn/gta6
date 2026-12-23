@@ -39,14 +39,15 @@ const TOWN_AT = { x: 0, z: -700 };       // the mainland coordinates bomb-surviv
    raise:  studio packs to RAISE as the ground (order is the build order)
    packs:  what must LOAD for that to work (raise packs plus anything the
            venue's own props need); studio resolves each pack's `needs`
-   sea:    lay the deep sea plate under it, for a venue that reads as coastal */
+   sea:    it stands in the sea: water at the city's own level round its land
+   main:   only the edge of the mainland is raised: earth goes on west of it */
 const MAPS = {
   city:     { label: "GANG CITY", note: "the real downtown. streets, glass, doors", packs: ["citycore"] },
   island:   { label: "MILITARY ISLAND", note: "the real base. fence, strip, jets", packs: ["militaryisland", "airbase"], raise: ["militaryisland"], sea: true },
   field:    { label: "HALLORAN FIELD", note: "the real airport. aprons, terminal", packs: ["airport"], raise: ["airport"], sea: true },
   gov:      { label: "THE SEAT OF STATE", note: "the real complex. wings, strongrooms", packs: ["govcomplex"], raise: ["govcomplex"] },
   harbor:   { label: "CAPE HARBOR", note: "the coastal strip. apron, helipads", packs: ["capeharbor"], raise: ["capeharbor"], sea: true },
-  marina:   { label: "THE MARINA", note: "basin, pontoons, moored boats", packs: ["marina"], raise: ["marina"], sea: true },
+  marina:   { label: "THE MARINA", note: "basin, pontoons, moored boats", packs: ["marina"], raise: ["marina"], sea: true, main: true },
   speedway: { label: "THE SPEEDWAY", note: "banked oval. a ground that is NOT flat", packs: ["speedway"], raise: ["speedway"], sea: true },
   dunes:    { label: "OPEN DUNES", note: "barchans and slip faces. crests hide men", packs: ["desert"], featured: true, erg: "sand" },
   /* THE SAME ERG, TWO MORE SKINS. The honest ground is a height function and

@@ -1934,10 +1934,13 @@
     const cs = [[SH.x0, SH.z0], [SH.x1, SH.z0], [SH.x0, SH.z1], [SH.x1, SH.z1]].sort(function (a, b) {
       return Math.hypot(b[0] - din.x, b[1] - din.z) - Math.hypot(a[0] - din.x, a[1] - din.z);
     });
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < 2; i++) {                                     // (the two far corners: never the one by the door)
       const cx0 = cs[i][0], cz0 = cs[i][1];
       const sx = cx0 > 0 ? -1 : 1, sz = cz0 > 0 ? -1 : 1;           // into the plate
       const R = { x0: Math.min(cx0, cx0 + sx * MW), x1: Math.max(cx0, cx0 + sx * MW), z0: Math.min(cz0, cz0 + sz * MD), z1: Math.max(cz0, cz0 + sz * MD) };
+      // (a corner of the shell, but of THIS floor space: over a banking hall the desks have the
+      // front only, and the glass room stood in the back corner, across two rooms' doors)
+      if (R.x0 < r.x0 - 0.6 || R.x1 > r.x1 + 0.6 || R.z0 < r.z0 - 0.6 || R.z1 > r.z1 + 0.6) continue;
       // the whole room must be clear floor (no stair core, no lift chase)
       let ok = true;
       for (let a = 0.15; a <= 0.86 && ok; a += 0.35) for (let e = 0.15; e <= 0.86 && ok; e += 0.35)
