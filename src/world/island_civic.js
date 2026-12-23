@@ -500,6 +500,7 @@
             const tz = (Z0 + Z1) / 2 + 0.6, tx = X0 + 0.04;
             Kd.lbox(tx + 0.03, yy + 2.0, tz, 0.06, 0.7, 1.2, 0x15171b);
             Kd.lbox(tx + 0.065, yy + 2.0, tz, 0.006, 0.62, 1.12, 0x2f4a3a, { glow: true });
+            Kd.tv(tx + 0.07, yy + 2.0, tz, Math.PI / 2, 1.14, 0.64, "office");
             Kd.lbox(tx + 0.05, yy + 1.55, tz, 0.08, 0.2, 0.12, 0x2a2c30);
             // the corporal's desk at the back corner, his screen, a chair
             const r = { x0: X1 - 2.4, x1: X1 - 0.2, z0: Z1 - 2.4, z1: Z1 - 0.2 };

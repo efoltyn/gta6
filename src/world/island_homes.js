@@ -189,6 +189,7 @@
     K.furnish("coffee", xa + 2.2, mz, y, 0, { tone: "auto" });
     K.lbox(xa + 0.3, y + 0.25, mz, 0.45, 0.5, 1.5, 0x3b2c22, { solid: true, noStep: true });
     K.lbox(xa + 0.13, y + 1.2, mz, 0.05, 0.66, 1.15, 0x0e1013);
+    K.tv(xa + 0.156, y + 1.2, mz, Math.PI / 2, 1.12, 0.63, "home");
     K.lbox((xa + xa + 4.2) / 2, y + 0.005, mz, 3.4, 0.01, 2.4, 0x7a5a4a);
 
     if (late()) yield 0;

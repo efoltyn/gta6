@@ -83,12 +83,17 @@
   /* HE IS THERE TO BE SPOKEN TO. A mayor strolled about his town like everybody else, at a stroller's pace: whoever came up to
      him had two seconds of him, and no word stood on the glass by then (the page, r85). By day he is before his own door, and
      when somebody comes up to him he stops, and looks at him, until that one goes. */
+  // his door is in view, and he is somewhere else: then he was in the house, and comes out of it
+  function comesOut(t,q){
+    const m=t.mayor,s=F.seats&&F.seats[t.id],w=s&&s.lot&&s.built&&K.doorway(s.lot);if(!w||!m||m.dead||m._via||m._part||!m._dormant&&hypot(m.pos.x-q.x,m.pos.z-q.z)<45)return;
+    if(F.rulerHome(t.id,{x:w.inside.x,z:w.inside.z,y:K.floor(w.inside.x,w.inside.z)},45))m._via={x:w.out.x,z:w.out.z,t:0};
+  }
   function attend(d){
     const p=P().pos,h=hour();for(const t of F.towns){
       // he comes to the house: its ruler is at it by day, awake, and the only one of him (taken.js rulerHome)
-      if(F.rulerHome&&F.seatFront&&!(F.taken&&F.taken.now&&F.taken.now.i===t.id)){const q=F.seatFront(t.id),dq=q?hypot(p.x-q.x,p.z-q.z):1e9;if(dq<190&&h>=7.5&&h<20.5){if((t._home=(t._home||0)-d)<=0){t._home=1.5;F.rulerHome(t.id,q,45);}}else if(dq>260&&t._home!=null){t._home=null;F.rulerRest(t.id);}}
+      if(F.rulerHome&&F.seatFront&&!(F.taken&&F.taken.now&&F.taken.now.i===t.id)){const q=F.seatFront(t.id),dq=q?hypot(p.x-q.x,p.z-q.z):1e9;if(dq<190&&h>=7.5&&h<20.5){if((t._home=(t._home||0)-d)<=0){t._home=1.5;if(!F.rulerHome(t.id,q,45))comesOut(t,q);}}else if(dq>260&&t._home!=null){t._home=null;F.rulerRest(t.id);}}
       const m=mayor(t.id);if(!m||m._part||F.taken&&F.taken.now&&F.taken.now.i===t.id)continue;         // (he is on his way to somebody with something to say: city/wants.js)
-      const D=hypot(m.pos.x-p.x,m.pos.z-p.z);if(D>140||K.upset(m)||m.ko>0){if(m._chair){m._chair=0;if(!K.upset(m))E().free(m);}continue;}
+      if(m._via&&!K.upset(m)){K.going(m,spot(t.id),d);continue;}const D=hypot(m.pos.x-p.x,m.pos.z-p.z);if(D>140||K.upset(m)||m.ko>0){if(m._chair){m._chair=0;if(!K.upset(m))E().free(m);}continue;}
       if(D<(m._chair===2?9:6.5)&&K.level(m)&&!P().driving&&!P().dead){m._chair=2;K.stand(m,p);continue;}
       if(h<7.5||h>=20.5){if(m._chair){m._chair=0;E().free(m);}continue;}
       const q=spot(t.id),far=hypot(m.pos.x-q.x,m.pos.z-q.z);if(far<(m._chair===1?1.6:1.1)){if(m._chair!==3){m._chair=3;K.stand(m,null);}}else if(m._chair!==3||far>3){m._chair=1;if((m._chairT=(m._chairT||0)-d)<=0){m._chairT=1.5;E().go(m,q.x,q.z);}}

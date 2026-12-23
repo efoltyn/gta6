@@ -1047,7 +1047,7 @@
       // G: 1 - depth/2.4 m and B: depth/30 m, the water column from
       //    city/waterfield.js's bathymetry law (min(1.1 d, 1.1 + 0.075 d) at
       //    d metres offshore). Waves shoal on it, the body colour reads it.
-      // A: surf exposure: breaking surf needs open water in front of it.
+      // A: how enclosed (0 .. 1/4) and how open to the surf (1/4 .. 1): breaking surf needs open water in front of it.
       // 640² over the map bounds.
       let seaLandMaskTex = null, seaPick = null, seaWet = null;
       const seaLandBounds = new THREE.Vector4(0, 0, 1, 1);
@@ -1092,7 +1092,7 @@
             ix = ix < 0 ? 0 : ix >= MS ? MS - 1 : ix; iz = iz < 0 ? 0 : iz >= MS ? MS - 1 : iz;
             return sgn[iz * MS + ix];
           };
-          const expo = new Float32Array(MS * MS).fill(1);
+          const expo = new Float32Array(MS * MS).fill(1), enc = CBZ.waterEnclosed ? CBZ.waterEnclosed(sgn, MS, tx, tz) : null;
           for (let mz = 0; mz < MS; mz++) for (let mx = 0; mx < MS; mx++) {
             const s0 = sgn[mz * MS + mx];
             if (!(s0 < 0 && s0 > -40)) continue;
@@ -1121,10 +1121,9 @@
                 const j = jz * MS + jx;
                 if (sgn[j] < 0 && expo[j] > m) m = expo[j];
               }
-              if (m < 0) continue;
-              e = m;
+              if (m >= 0) e = m;
             }
-            mask[i * 4 + 3] = Math.round(e * 255);
+            mask[i * 4 + 3] = Math.round((CBZ.waterShoreA ? CBZ.waterShoreA(e, enc ? enc[i] : 0) : e) * 255);
           }
         })();
         seaLandMaskTex = new THREE.DataTexture(mask, MS, MS, THREE.RGBAFormat);
