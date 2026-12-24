@@ -616,6 +616,21 @@
     (lines || []).forEach(function (t, i) { cc.fillText(String(t).slice(0, 30), w * 0.06, h * 0.14 + i * h / 9); });
     return c;
   }
+  /* A SHEET ON THE CORK IS DRAWN WHEN SOMEBODY SEES IT. His board hung in a closed room across the country with five
+     papers on it, six megabytes of them (24 Dec 2026). it.canvas draws it for whoever takes it in his hand; the cork's own
+     picture (sheetTex) paints itself when it is first drawn. */
+  function sheet(o, cw, ch, make) {
+    let held = null; o.cw = cw; o.ch = ch; o.make = make;
+    Object.defineProperty(o, "canvas", { enumerable: true, configurable: true, get: function () { return held || (held = make()); }, set: function (v) { held = v; o.make = null; } });
+    return o;
+  }
+  function sheetTex(it) {
+    if (!it.make || !CBZ.lazyCanvasTexture) return paperTex(it.canvas);
+    const phone = !!(CBZ.isMobileDevice || CBZ.deviceClass === "phone"), sc = phone ? Math.min(1, 512 / Math.max(it.cw, it.ch)) : 1, w = Math.max(1, Math.round(it.cw * sc)), h = Math.max(1, Math.round(it.ch * sc));
+    const t = CBZ.lazyCanvasTexture(w, h, function (cc) { const c = it.make ? it.make() : it.canvas; cc.drawImage(c, 0, 0, c.width, c.height, 0, 0, w, h); if (it.make) c.width = c.height = 1; }, { name: "hm-sheet", read: sc < 1 ? null : "board" });      // (as large on the card as paperTex has it)
+    if (THREE.SRGBColorSpace != null) t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = aniso(); t.minFilter = THREE.LinearMipmapLinearFilter || t.minFilter; return t;
+  }
   function defaults() {
     const K = paperKit();
     const R0 = records() || { completed: 0, paid: 0 };
@@ -624,36 +639,29 @@
     const redraw = { onRedraw: function () { refreshBoard(); } };
     const dn = districtNames();
     // a street map clipping, the room circled
-    let map = null;
-    try { map = K && K.map ? K.map({ places: [{ x: me.x, z: me.z, label: "here" }], center: { x: me.x, z: me.z }, radius: 260, title: "" }, redraw) : null; } catch (e) { map = null; }
-    out.push({ id: "map", canvas: map || fallbackPaper(512, 512, "#ebe3cd", ["street map"]), w: 0.42, h: 0.42, x: -0.6, y: 0.1, rot: -0.03, links: ["old1"], pin: "red" });
+    const drawn = function (kind, spec, opts, cw, ch, tone, lines) { return function () { let c = null; try { c = K && K[kind] ? K[kind](spec, opts) : null; } catch (e) { c = null; } return c || fallbackPaper(cw, ch, tone, lines); }; };
+    out.push(sheet({ id: "map", w: 0.42, h: 0.42, x: -0.6, y: 0.1, rot: -0.03, links: ["old1"], pin: "red" }, 512, 512, drawn("map", { places: [{ x: me.x, z: me.z, label: "here" }], center: { x: me.x, z: me.z }, radius: 260, title: "" }, redraw, 512, 512, "#ebe3cd", ["street map"])));
     // two old clippings, the kind of thing a man in this line keeps
     const done = R0.completed | 0;
     const c1 = done > 0
       ? { headline: "Man found dead in " + dn[done % dn.length], body: "Police said the man was found shortly before dawn. No arrests have been made and detectives have asked anyone who was in the area overnight to come forward. A neighbour said she heard nothing." }
       : { headline: "Still no arrest in dockside killing", body: "Eight months after the body of a shipping clerk was found beside the container yard, detectives say they have no suspect. The family has offered a reward for information. The case remains open." };
     const c2 = { headline: "Businessman's death ruled an accident", body: "The coroner found no evidence of foul play in the death of the property developer, who fell from the balcony of his apartment in March. His former partner declined to comment." };
-    let k1 = null, k2 = null;
-    try { k1 = K && K.clipping ? K.clipping(c1, redraw) : null; } catch (e) {}
-    try { k2 = K && K.clipping ? K.clipping(c2, redraw) : null; } catch (e) {}
-    out.push({ id: "old1", canvas: k1 || fallbackPaper(480, 640, "#e5dfcf", [c1.headline]), w: 0.26, h: 0.347, x: 0.05, y: 0.16, rot: 0.035, links: [], pin: "white" });
-    out.push({ id: "old2", canvas: k2 || fallbackPaper(480, 640, "#e5dfcf", [c2.headline]), w: 0.24, h: 0.32, x: 0.5, y: 0.2, rot: -0.05, links: [], pin: "white" });
+    out.push(sheet({ id: "old1", w: 0.26, h: 0.347, x: 0.05, y: 0.16, rot: 0.035, links: [], pin: "white" }, 480, 640, drawn("clipping", c1, redraw, 480, 640, "#e5dfcf", [c1.headline])));
+    out.push(sheet({ id: "old2", w: 0.24, h: 0.32, x: 0.5, y: 0.2, rot: -0.05, links: [], pin: "white" }, 480, 640, drawn("clipping", c2, redraw, 480, 640, "#e5dfcf", [c2.headline])));
     // his own index cards, in his own hand
     const paid = R0.paid | 0;
     const tally = ["Settled " + done, paid > 0 ? "$" + paid.toLocaleString() + " in" : "Nothing owed", "Rent paid to Friday"];
     const bits = ["Burner stays on", "No calls from the room", "Ice is by the laundry"];
-    let n1 = null, n2 = null;
-    try { n1 = K && K.note ? K.note({ lines: tally, hand: true, tone: "index" }) : null; } catch (e) {}
-    try { n2 = K && K.note ? K.note({ lines: bits, hand: true, tone: "yellow" }) : null; } catch (e) {}
-    out.push({ id: "tally", canvas: n1 || fallbackPaper(400, 260, "#f1ede0", tally), w: 0.2, h: 0.13, x: 0.08, y: -0.33, rot: -0.02, links: [], pin: "red" });
-    out.push({ id: "rules", canvas: n2 || fallbackPaper(400, 260, "#f0dc7a", bits), w: 0.19, h: 0.124, x: 0.52, y: -0.3, rot: 0.06, links: [], pin: "white" });
+    out.push(sheet({ id: "tally", w: 0.2, h: 0.13, x: 0.08, y: -0.33, rot: -0.02, links: [], pin: "red" }, 400, 260, drawn("note", { lines: tally, hand: true, tone: "index" }, null, 400, 260, "#f1ede0", tally)));
+    out.push(sheet({ id: "rules", w: 0.19, h: 0.124, x: 0.52, y: -0.3, rot: 0.06, links: [], pin: "white" }, 400, 260, drawn("note", { lines: bits, hand: true, tone: "yellow" }, null, 400, 260, "#f0dc7a", bits)));
     return out;
   }
   function boardDraw(items) {
     const bd = B.board; if (!bd) return;
     clearBoardNodes();
     const MM = mats();
-    const list = (items && items.length ? items : defaults()).filter(function (it) { return it && it.canvas; });
+    const list = (items && items.length ? items : defaults()).filter(function (it) { return it && (it.make || it.canvas); });
     bd.items = list;
     const pinAt = {};
     const pinGeo = new THREE.CylinderGeometry(0.0065, 0.0075, 0.009, 12);
@@ -661,7 +669,7 @@
     let top = 0;
     for (let i = 0; i < list.length; i++) {
       const it = list[i];
-      const cw = it.canvas.width || 1, ch = it.canvas.height || 1;
+      const cw = it.make ? it.cw : it.canvas.width || 1, ch = it.make ? it.ch : it.canvas.height || 1;
       const w = it.w || (it.h ? it.h * cw / ch : 0.25), h = it.h || w * ch / cw;
       it.w = w; it.h = h;
       // FLUSH to the cork: the group's origin IS the cork face (buildBoard),
@@ -671,7 +679,7 @@
       // floated a thumb's width off the board.)
       const z = 0.0015 + 0.0012 * i;
       top = z;
-      const tex = paperTex(it.canvas);
+      const tex = sheetTex(it);
       const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95, side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: -(i + 1), polygonOffsetUnits: -2 });
       const pm = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
       pm.position.set(it.x || 0, it.y || 0, z);
@@ -712,7 +720,7 @@
   }
   function refreshBoard() {
     const bd = B && B.board; if (!bd) return;
-    for (let i = 0; i < bd.items.length; i++) if (bd.items[i]._tex) bd.items[i]._tex.needsUpdate = true;
+    for (let i = 0; i < bd.items.length; i++) if (bd.items[i]._tex) { const t = bd.items[i]._tex; if (t._cbzRelease) t._cbzRelease(); t.needsUpdate = true; }
   }
   // reading order: top row first, left to right (rows banded at 0.18 m)
   function readingOrder(list) {
