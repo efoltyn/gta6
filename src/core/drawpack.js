@@ -818,7 +818,7 @@
     if (PL.asked !== V.frame) { PL.asked = V.frame; plainNews(); if (PL.epoch !== V.epoch) { PL.epoch = V.epoch; plainGather(); } }
     if (!q.n) { S.skipped++; return true; }
     S.pools++; S.sent += q.n * tris(im.geometry);
-    swapped.push(0, im, im.instanceMatrix, im.instanceColor, 0); im.instanceMatrix = q.m; im.instanceColor = q.c; im.count = q.n; halve(im.geometry);
+    swapped.push(0, im, im.instanceMatrix, im.instanceColor, 0); im.instanceMatrix = q.m; im.instanceColor = q.c; im.count = q.n; halve(im.geometry); q.drawn = V.frame;
     return false;
   }
   // (a box is sent by its first three sides, CBZ.shape)
@@ -1590,7 +1590,7 @@
     const rec = o._cbzPk; if (!rec) return itself();
     if (rec.k > 0) { const near = ofPicks(o, rec, itself); if (near !== null || !o._cbzPlain) return near; }      // (some of it near: then its far ones)
     const K = o._cbzPlain, p = protoOf(g, o.material), M = o.instanceMatrix; if (!p || asleep(M)) return null; if (!(p.w + p.h + p.d > 0)) return "it was measured as nothing";
-    if (K && u.packNear) for (const part of K.L) if (part.q.n && isOut(part.q.im)) return "its plain form was left out";
+    if (K && u.packNear) for (const part of K.L) if (part.q.n && isOut(part.q.im)) return "its plain form was left out"; else if (part.q.n && part.q.drawn !== V.frame && plainOfIt(o) > 0) return "its plain form was not asked for";
     const a = held(M), W = o.matrixWorld, plain = isPlain(W); if (!a) return null; V.limit = u.drawDist ? u.drawDist * 0.8 : V.far * 0.8; if (o.material && o.material.fog !== false) V.flim = V.fog * 0.8;
     for (let i = 0, n = Math.min(o.count, 48); i < n; i++) if (inst(a, i, p, W, plain) && AT[4] * V.ph > 3 * Math.hypot(AT[0] - V.x, AT[1] - V.y, AT[2] - V.z) && seen(false, false)) {
       const d = Math.hypot(AT[0] - V.x, AT[1] - V.y, AT[2] - V.z);

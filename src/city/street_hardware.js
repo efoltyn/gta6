@@ -541,6 +541,7 @@
     live.push(set);
     if (!tickOn && CBZ.onAlways) {
       tickOn = true;
+      (CBZ.eyeHides || (CBZ.eyeHides = [])).push(function (L) { for (const q of live) if (q.enabled !== false) for (const m of q.meshes || []) if (m._eyeHid) L.push(m); });
       let acc = 1;
       CBZ.onAlways(999.3, function (dt) {
         const g = CBZ.game;
@@ -697,13 +698,14 @@
         const m = set.meshes[i], c = m._cellC;
         m.userData.drawDist = md || 0;      // (each lamp and hydrant by its own distance: core/drawpack.js, and its dissolve: core/sight.js)
         if (high && !m.userData.drawAir) m.userData.drawAir = HIGH;
-        let vis = set.enabled && !gone;
+        let vis = set.enabled && !gone, eye = false;
         if (vis && md && c && cam) vis = Math.hypot(c.x - cam.x, (c.y || 0) - camY, c.z - cam.z) - c.r < md;
         if (vis && occOn && !shFrame && m._cellBox) {
           const b = m._cellBox;
-          if (CBZ.isBoxOccluded(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, 1.0)) vis = false;
+          if (CBZ.isBoxOccluded(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, 1.0)) { vis = false; eye = true; }
         }
         if (m.visible !== vis) m.visible = vis;
+        m._eyeHid = eye;                    // (behind houses for the main eye: another camera has it, core/viewscope.js)
         if (m._wantCast && c) {
           const wantSh = vis && camY < 90 && (Math.hypot(c.x - sx, c.z - sz) - c.r < shLim);
           if (m.castShadow !== wantSh) m.castShadow = wantSh;
