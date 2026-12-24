@@ -472,6 +472,7 @@
      (Under a nuclear bomb the homes are asked: the street's dead are among theirs.) */
   function nameOf(E, G, r) {
     const RS = CBZ.residents; if (!RS || E.names.length >= 40 || E.family === "nuke") return;
+    const known = G.whoIs ? G.whoIs(r) : null; if (known) { const w = RS.parse(known); if (w) { E.names.push({ name: RS.who(w.h, w.i).name, rank: RS.met(known) ? 4 : 0 }); RS.gone(known); return; } }
     const L = CBZ.crowdGPU && CBZ.crowdGPU.lookOf ? CBZ.crowdGPU.lookOf(S.look[r]) : null, g = L ? (L.build === "f" ? "f" : "m") : null;
     try { const q = RS.passer(S.wx[r], S.wz[r], r + E.id * 7.3, g); if (q && q.name) { q.bury(); E.names.push({ name: q.name, rank: 0 }); } } catch (e) {}
   }

@@ -69,8 +69,9 @@
   }
   function pull(m, on) { const w = m.w, r = 0.35; if (CBZ.cityInteriorGlowHideBox) safe(function () { CBZ.cityInteriorGlowHideBox(w.x - (w.nx ? r : w.hw), w.x + (w.nx ? r : w.hw), w.y - w.hh, w.y + w.hh, w.z - (w.nz ? r : w.hw), w.z + (w.nz ? r : w.hw), on); }, 0); }
   function appears(q) {
-    if (!CBZ.cityPostNpc) return; const f = q.f, w = q.w, NB = CBZ.cityNeighbours, he = NB ? safe(function () { return NB.who(f.b.ox || 0, f.b.oz || 0, f.u || { id: f.id, n: 0, floor: f.k }); }, null) : null; if (NB && NB.gone(f.id)) return; const y0 = f.y0 + 0.1;
-    const p = safe(function () { return CBZ.cityPostNpc(w.x - w.nx * 0.5, w.z - w.nz * 0.5, { src: "window-man", pin: true, job: "resident", archetype: "resident", kind: "civilian", floorY: y0, face: Math.atan2(w.nx, w.nz), gender: he ? he.gender : "m", name: he && he.name || undefined, rng: CBZ.seedStream ? CBZ.seedStream(he ? he.seed : "window:" + f.id) : undefined, aggr: 0.1, wealth: 0.3 }); }, null); if (!p) return;
+    if (!CBZ.cityPostNpc) return; const f = q.f, w = q.w, NB = CBZ.cityNeighbours, he = NB ? safe(function () { return NB.who(f.b.ox || 0, f.b.oz || 0, f.u || { id: f.id, n: 0, floor: f.k }); }, null) : null; if (NB && NB.gone(f.id) || CBZ.residents && CBZ.residents.body(f.id + "|0")) return; const y0 = f.y0 + 0.1;
+    const p = safe(function () { return CBZ.cityPostNpc(w.x - w.nx * 0.5, w.z - w.nz * 0.5, { src: "window-man", pin: true, job: "resident", archetype: "resident", kind: "civilian", floorY: y0, face: Math.atan2(w.nx, w.nz), gender: he ? he.gender : "m", name: he && he.name || undefined, rng: CBZ.seedStream ? CBZ.seedStream(he ? he.seed : "window:" + f.id) : undefined, aggr: 0.1, wealth: 0.3 });
+    if (p && he && CBZ.residents) CBZ.residents.body(f.id + "|0", p); }, null); if (!p) return;
     M = { p: p, f: f, w: w, id: f.id, n: p.name, g: he ? he.gender : p.gender || "m", s: he ? he.seed : "window:" + f.id, y0: y0, G: corner(w, y0), t: 0, saw: null }; pull(M, true);
     const A = CBZ.city && CBZ.city.arena; if (A && A._lightCandidates) { M.lamp = { x: w.x - w.nx * 1.3, y: y0 + 2.2, z: w.z - w.nz * 1.3, kind: "lamp", ref: { broken: false } }; A._lightCandidates.push(M.lamp); }
   }
