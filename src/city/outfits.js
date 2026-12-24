@@ -384,7 +384,7 @@
       { tr: 1, cut: "tee", mark: 14, torso: BLACK, accent: "$c", collar: 0xe8a83a, legs: DARKJEAN, denim: 1, leg: "loose", shoes: 0x3a2c1f, foot: "work", worn: "longhem", wornHex: BLACK, hat: "ballcap:back", hatHex: "$c", ink: "trad" }],
     // Arenal Cartel: tan suede, a stockman's hat, a plate of a buckle
     cartel: [
-      { cut: "western", torso: "$c", collar: SNOW, legs: 0x3d5572, leg: "slim", shoes: 0x4a2f1c, foot: "cowboy", worn: "buckle", hat: "cowboy:cattleman", hatHex: 0xd9c49a, hatAcc: 0x4a2f1c, groom: { beard: "moustache" } },
+      { cut: "western", torso: "$c", collar: SNOW, legs: 0x3d5572, leg: "slim", shoes: 0x4a2f1c, foot: "cowboy", worn: "buckle", hat: "cowboy:cattleman", hatHex: 0xd9c49a, hatAcc: 0x4a2f1c, groom: { beard: "longstache" } },
       { tr: 1, cut: "shirt", open: 1, print: 3, long: 1, torso: 0xc9a060, accent: 0x8a5a24, legs: BLACK, leg: "slim", shoes: 0x2a1a10, foot: "cowboy", worn: "buckle+chains", hat: "cowboy:boss", hatHex: 0x17171a, hatAcc: 0xd8b04c, shades: 1 },
       { cut: "coat", torso: 0x5b3c25, collar: 0xe2d8c4, legs: 0x3d5572, leg: "slim", shoes: 0x2a1a10, foot: "cowboy", worn: "longcoat", wornHex: 0x5b3c25, hat: "cowboy:gus", hatHex: 0x4a3218, hatAcc: 0xd8b04c },
       { tr: 1, cut: "blouse", print: 1, torso: SNOW, accent: 0xb0402c, collar: 0xd8b04c, skirtc: 0x5b3c25, tights: 1, len: 0.45, flare: 1.4, legs: 0x3a2416, shoes: 0x4a2f1c, foot: "cowboy", worn: "belt", hat: "cowboy:lady", hatHex: 0xe2d8c4, hatAcc: 0x7a2f35, sex: "f", groom: { hair: "long" } }],
@@ -2425,7 +2425,7 @@
   CBZ.cityHairColorFor = function (hair, skin) { return deepSkin(skin) && (hair === 0x7a4a2e || hair === 0x4a3526) ? (hair === 0x7a4a2e ? 0x17120f : 0x241a14) : hair; };
   CBZ.cityBeardFor = function (spec) {                       // c.beard for makeCharacter, or nothing (two in five have a day's growth anyway)
     if (!spec || isFem(spec) || bandOf(spec) !== "adult" || spec.cop || spec.kind === "cop" || SHORN.test(served(spec)) || /chef|cook|nurse|doctor|pilot|secret service|butler|valet|president|minister|senator|mayor|official|anchor/i.test(spec.job || "")) return undefined;
-    const k = rollBy(Math.abs(spec.seed | 0), 263); return k < 9 ? "full" : k < 16 ? "goatee" : k < 21 ? "moustache" : k < 29 ? "stubble" : undefined;
+    const k = rollBy(Math.abs(spec.seed | 0), 263); return k < 4 ? "full" : k < 9 ? "boxed" : k < 16 ? "goatee" : k < 21 ? "moustache" : k < 29 ? "stubble" : undefined;
   };
 
   // ============================================================
@@ -2502,7 +2502,7 @@
     if (/nurse|scrubs/i.test(job)) return CAT.scrubs;
     if (/doctor|surgeon|physician/i.test(job)) return CAT.doctor;
     if (/firefight/i.test(job)) return CAT.firefighter;
-    if (/^(the )?sheriff( of|$)/i.test(job)) return dressed("sheriff:own", CAT.sheriff, { hat: "cowboy:cattleman", capColor: 0xc9b48a, capAccent: 0x3a2615, footwear: "cowboy", name: "The Sheriff's Own Hat", groom: { life: 4, beard: "moustache" }, colors: {} });
+    if (/^(the )?sheriff( of|$)/i.test(job)) return dressed("sheriff:own", CAT.sheriff, { hat: "cowboy:cattleman", capColor: 0xc9b48a, capAccent: 0x3a2615, footwear: "cowboy", name: "The Sheriff's Own Hat", groom: { life: 4, beard: "longstache" }, colors: {} });
     if (/sheriff|deputy/i.test(job)) return CAT.sheriff;
     if (/chief of the general staff/i.test(job)) { pinDetail(); return CAT.service_dress; }
     if (/soldier|military/i.test(job)) return armyFit(job);
@@ -2843,7 +2843,7 @@
       { cut: "waist", torso: 0x5a4a38, collar: 0xe9e6dc, accent: 0x3a4a5a, tie: 1, rolled: 1, legs: 0x3f3a34, foot: "work", hat: "cowboy:pinch", hatHex: 0x6b5a45, hatAcc: 0x2a1c12, worn: "satchel+steth", groom: { life: 4, beard: "goatee" } }], f: [
       { cut: "shirt", torso: 0xb9cfe0, long: 1, legs: 0x5a4a38, foot: "work", worn: "satchel+steth", groom: { hair: "pony" } }] },
     { re: /rancher|ranch hand|cattle|stockman|cowhand|cowboy|wrangler|drover|horse (dealer|breaker)/, name: "Ranch Clothes", who: "the ranch", tier: "work", m: [
-      { cut: "western", torso: 0x8a6a48, collar: 0x5a7a94, legs: DENIM, denim: 1, wear: 2, dust: 1, foot: "cowboy", shoes: 0x5a3820, hat: "cowboy:cattleman", hatHex: 0x8a6a44, hatAcc: 0x3a2615, worn: "buckle", gloves: 0xa9824a, groom: { life: 4, beard: "moustache" } },
+      { cut: "western", torso: 0x8a6a48, collar: 0x5a7a94, legs: DENIM, denim: 1, wear: 2, dust: 1, foot: "cowboy", shoes: 0x5a3820, hat: "cowboy:cattleman", hatHex: 0x8a6a44, hatAcc: 0x3a2615, worn: "buckle", gloves: 0xa9824a, groom: { life: 4, beard: "longstache" } },
       { cut: "check", torso: 0x5a6f86, collar: 0xd8d2c0, legs: 0x3a4658, denim: 1, wear: 2, dust: 1, foot: "cowboy", shoes: 0x4a2f1c, hat: "straw:cattleman", hatHex: 0xd6bd84, hatAcc: 0x3a2615, worn: "checktails", groom: { life: 4, beard: "stubble" } },
       { cut: "work", torso: 0x6b5236, collar: 0xa8332b, accent: 0x8a7a58, legs: DENIM, denim: 1, wear: 2, dust: 1, foot: "cowboy", shoes: 0x3a2416, hat: "cowboy:gus", hatHex: 0x5a4632, hatAcc: 0x2a1c12, groom: { life: 4, beard: "full" } },
       { cut: "shirt", torso: 0xb9a682, long: 1, legs: 0x4a4334, wear: 2, dust: 1, foot: "cowboy", shoes: 0x5a3820, hat: "cowboy:old", hatHex: 0x77603f, worn: "buckle", groom: { life: 4 } }], f: [
@@ -2901,7 +2901,7 @@
       { cut: "boiler", torso: 0x2c4664, bands: 0xc9c832, legs: 0x2c4664, wear: 2, oil: 1, foot: "work", hat: "hardhat", hatHex: 0xc8342f, gloves: 0x6b5a34, groom: WEATHER }] },
     { re: /sawmill|\blumber|\blogger|sawyer|\bmill hand|owner of the mill/, name: "Check Shirt and Braces", who: "the saw", tier: "work", m: [
       { cut: "check", torso: 0x8f2f26, collar: 0xd8d2c0, legs: DENIM, wear: 2, dust: 1, foot: "work", hat: "trapper:one", hatHex: 0x5a3a2a, hatAcc: 0xa08a68, worn: "checktails", gloves: 0xa9824a, groom: WEATHER },
-      { cut: "braces", torso: 0x6b7056, accent: 0x7a2a22, legs: 0x5a4c36, wear: 2, dust: 1, foot: "work", hat: "ballcap", hatHex: 0x3f5a3a, groom: { life: 4, beard: "moustache" } }], f: [
+      { cut: "braces", torso: 0x6b7056, accent: 0x7a2a22, legs: 0x5a4c36, wear: 2, dust: 1, foot: "work", hat: "ballcap", hatHex: 0x3f5a3a, groom: { life: 4, beard: "longstache" } }], f: [
       { cut: "check", torso: 0x3f5f49, collar: 0xd8d2c0, legs: DENIM, wear: 1, dust: 1, foot: "work", worn: "checktails", groom: { life: 4, hair: "pony" } }] },
     { re: /lorry|tanker|truck driver|long haul|trucker|hauler/, name: "Cab Jacket and Cap", who: "the long roads", tier: "work", m: [
       { cut: "check", torso: 0x39557d, collar: 0xd8d2c0, legs: DENIM, wear: 1, foot: "work", hat: "ballcap:trucker", hatHex: 0x7a2a22, hatAcc: 0xe9e4d4, worn: "gilet", wornHex: 0x5a4c36, groom: { life: 4, beard: "moustache" } },

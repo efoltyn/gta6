@@ -460,7 +460,7 @@
     if (!CBZ.programTicket || !rig.head || !HU().geometry) return true;
     if (nearAsk === undefined) {
       const R = rig.faceRest, o = Object.create(rig.head);
-      o.geometry = HU().geometry.head(R.form, R.nose, 0, R.shade);
+      o.geometry = HU().geometry.head(R.form, R.nose, 0, (R.shade | 0) + 8 * (R.grown | 0));
       nearAsk = CBZ.programTicket(o);
     }
     if (!CBZ.programLinked(nearAsk)) return false;
