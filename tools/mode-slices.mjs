@@ -155,7 +155,6 @@ const CITY_SHARED_CORE = new Set([
   'src/city/hud.js',
   'src/city/interactions.js',
   'src/city/verbword.js',
-  'src/city/verbwheel.js',
   'src/city/swim.js',
   'src/city/medics.js',
   'src/city/camera.js',
