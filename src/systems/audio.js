@@ -1060,7 +1060,7 @@
       if (tone.lp) { const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = tone.lp; head.connect(f); head = f; }
       if (tone.bass) { const f = ctx.createBiquadFilter(); f.type = "lowshelf"; f.frequency.value = 240; f.gain.value = tone.bass; head.connect(f); head = f; }
     }
-    const v = p.volume * (opts.volume == null ? 1 : opts.volume);
+    const v = p.volume * (isFinite(opts.volume) && opts.volume != null ? opts.volume : 1);      // (a loudness that is no number threw here, and the sound was lost)
     gain.gain.value = v;
     head.connect(gain);
     gain.connect(opts.far && farIn ? farIn : sfxBus);
