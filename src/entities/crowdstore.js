@@ -655,7 +655,7 @@
       }
       if (hitG && G.onPanic) { try { G.onPanic(x, z, R); } catch (e) {} }
     }
-    if (n >= 16) dispatchFlowField(x, z, o.secs || 10);
+    if (n >= 16 && !(CBZ.impact && CBZ.impact.later && CBZ.impact.later("crowd.flow", function () { dispatchFlowField(x, z, o.secs || 10); }))) dispatchFlowField(x, z, o.secs || 10);
     return n;
   }
 
@@ -826,10 +826,20 @@
             return function () {
               const lf = S.life[row];
               if (lf !== ALIVE && lf !== HURT) return;
-              const ped = realize(row, "blast");
+              // (a body in his clothes was 55 to 130 ms where nobody had worn such before, looks/tour/sh: the shape of them
+              // is put on in the frames after, a piece at a time, and then it takes him)
+              const cut = []; CBZ.lookShapeLater = cut; let ped = null; try { ped = realize(row, "blast"); } finally { CBZ.lookShapeLater = null; }
               if (ped) {
-                const d = Math.max(0.5, Math.hypot(ped.pos.x - x, ped.pos.z - z));
-                forceOnPed(ped, targetTo, x, z, o, 9 * Math.max(0.3, 1 - d / Math.max(1, HR)) * Math.min(2, power || 1) + 2, cause);
+                const hit = function () {
+                  if (ped.dead) return; const d = Math.max(0.5, Math.hypot(ped.pos.x - x, ped.pos.z - z));
+                  forceOnPed(ped, targetTo, x, z, o, 9 * Math.max(0.3, 1 - d / Math.max(1, HR)) * Math.min(2, power || 1) + 2, cause);
+                }, ch = ped.char, on = function () {
+                  try { while (cut.length) { if (ped.dead || ped.char !== ch) { cut.length = 0; break; } if (!cut[0].next().done) break; cut.shift(); } } catch (e) { cut.length = 0; }
+                  if (cut.length) { if (B.later("crowd.dress", on)) return; for (const it of cut) while (!it.next().done); }
+                  hit();
+                };
+                if (cut.length && B.later("crowd.dress", on)) return;
+                on();
               } else {
                 casualty(row, targetTo, cause, ev);
               }

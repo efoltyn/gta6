@@ -3556,6 +3556,13 @@
     } finally { _ahead = null; }
   }
   const READY = [];
+  /* (somebody wants him whole soon and can wait: true when his body lies ready, or there is none to make) */
+  CBZ.cityPersonAhead = function (p) {
+    const D = p && p._dormant && p._rigRel; if (!D || !CBZ.inPieces || g.state !== "playing") return true;
+    if (p._rigReady && p._rigReady.D === D) return true;
+    if (!_ahead) _ahead = CBZ.inPieces(aheadSteps(p, D), { name: "a body ahead" });
+    return false;
+  };
   function sleepFreshDormant(p, parentRoot) {
     p._dormParent = parentRoot || null;
     p._dormant = true; p._dtBank = 0; p._dormAt = CBZ.now || performance.now();

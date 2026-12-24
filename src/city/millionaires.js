@@ -254,6 +254,7 @@
     if (!unseen(p.pos.x, p.pos.z)) return false;
     return true;
   }
+  const WAIT = {};
   function draftBody() {
     // (roster and a phone's far records, city/peds.js THE FAR RECORD: the
     // records are the far bodies this draft is for; the one drafted is made
@@ -268,6 +269,10 @@
     };
     if (CBZ.cityPersonsEach) CBZ.cityPersonsEach(look);
     else { const peds = CBZ.cityPeds || []; for (let i = 0; i < peds.length; i++) look(peds[i], false); }
+    // (his body is made before he is woken: 55 to 130 ms of one frame, looks/tour/sh, 24 Dec 2026. WAIT: ask again shortly)
+    const now = CBZ.now || 0, W = M.wait; if (W && W.p && W.p._dormant && draftableCiv(W.p) && now - W.t < 5000) best = W.p;
+    if (best && best._dormant && CBZ.cityPersonAhead && !CBZ.cityPersonAhead(best)) { if (!W || W.p !== best) M.wait = { p: best, t: now }; if (now - M.wait.t < 5000) return WAIT; }
+    M.wait = null;
     if (best && best._dormant && CBZ.cityPersonWake) CBZ.cityPersonWake(best);
     return best;
   }
@@ -354,7 +359,8 @@
     q.valuables = [];
     q.aggr = 0.9; q.armed = true; q.weapon = "Pistol"; q.ammo = 40;
     q.hp = q.maxHp = 150; q.baseSpeed = 2.2; q.snitch = 0; q.fear = 0;
-    if (CBZ.cityRedressPed) CBZ.cityRedressPed(q);
+    // (far off, and nobody sees him: his suit is cut a piece at a time)
+    if (CBZ.cityRedressSoon || CBZ.cityRedressPed) (CBZ.cityRedressSoon || CBZ.cityRedressPed)(q);
     else paintFit(q, 0x12141a);
     if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(q);
   }
@@ -400,7 +406,7 @@
   function spawnTycoon() {
     const A = arena(); if (!A || !A.root || !CBZ.cityPeds) return false;
     const def = pick(TYCOONS);
-    let p = draftBody();
+    let p = draftBody(); if (p === WAIT) return null;
     let madeFresh = false;
     let anchor = null;                                 // set only for fresh bodies we place
     if (!p) {
@@ -449,9 +455,16 @@
       }
     }
     // a private bodyguard for some of them: prefer drafting another far body
-    let guard = null;
-    if (rng() < def.guard) {
-      const q = draftBody();
+    let want = false;
+    if (rng() < def.guard) want = true;
+    recordTycoon(p, null, anchor); if (want) M.owed = { rec: M.tycoons[M.tycoons.length - 1], t: CBZ.now || 0 };      // (his man comes in a later step)
+    return true;
+  }
+  // the bodyguard he was promised; true: that is settled
+  function sendGuard(O) {
+    const rec = O.rec, p = rec.ped, anchor = rec._officeAt || null; if (!p || p.dead || M.tycoons.indexOf(rec) < 0 || rec.guard || (CBZ.now || 0) - O.t > 30000) return true;
+    {
+      const q = draftBody(); if (q === WAIT) return false; let guard = null;
       if (q && q !== p) {
         castGuard(q);
         if (unseen(q.pos.x, q.pos.z) && unseen(p.pos.x, p.pos.z)) {
@@ -462,8 +475,8 @@
         }
         guard = q;
       }
+      rec.guard = guard;
     }
-    recordTycoon(p, guard, anchor);
     return true;
   }
 
@@ -833,7 +846,8 @@
     M.spawnCD -= dt;
     if (M.spawnCD <= 0) {
       M.spawnCD = 1.2 + rng();
-      if (M.tycoons.length < most()) spawnTycoon();
+      if (M.owed) { if (sendGuard(M.owed)) M.owed = null; else M.spawnCD = 0.2; }
+      else if (M.tycoons.length < most() && spawnTycoon() === null) M.spawnCD = 0.2;
     }
 
     // 2) supercars at the curb

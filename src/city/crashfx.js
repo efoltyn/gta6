@@ -2194,7 +2194,9 @@
     // truth — panic, damage, repair debt, insurance. A rocket fired in the
     // prison yard or on the disaster island must not write into it.
     tS = performance.now();
-    if (CBZ.cityEvent && (!CBZ.game || CBZ.game.mode === "city")) CBZ.cityEvent("explosion", { x: x, z: z, panic: 10 * power, damage: 8 * power }, { silent: true, noWanted: true });
+    // (what is written down of it, the paper and the streets' nerves: the next frame's)
+    const tell = function () { if (CBZ.cityEvent && (!CBZ.game || CBZ.game.mode === "city")) CBZ.cityEvent("explosion", { x: x, z: z, panic: 10 * power, damage: 8 * power }, { silent: true, noWanted: true }); };
+    if (!(CBZ.impact && CBZ.impact.later && CBZ.impact.later("fx.event", tell))) tell();
     tS = stg("fx.event", tS);
 
     // ---- WHAT IT DOES TO BUILDINGS: glass, doors, the wall, the ledger — all
@@ -2320,7 +2322,7 @@
     let tD = performance.now();
     if (CBZ.crowds) { try { CBZ.crowds.blast(x, z, R, power, { cause: cause, byPlayer: byPlayer }); } catch (e) {} }
     // (a house nobody is seen in: whoever is home is in it. city/residents.js)
-    if (R >= 8 && CBZ.residents && CBZ.cityRoll && cause !== "nuclear blast" && (!CBZ.game || CBZ.game.mode === "city")) { try { const q = CBZ.residents.fall(x, z, R * 0.55); if (q.dead) CBZ.cityRoll({ cause: cause, x: x, z: z, n: q.dead, names: q.names, byPlayer: byPlayer, place: q.town }); } catch (e) {} }
+    if (R >= 8 && CBZ.residents && CBZ.cityRoll && cause !== "nuclear blast" && (!CBZ.game || CBZ.game.mode === "city")) { try { CBZ.residents.fall(x, z, R * 0.55, null, function (q) { if (q && q.dead) CBZ.cityRoll({ cause: cause, x: x, z: z, n: q.dead, names: q.names, byPlayer: byPlayer, place: q.town }); }); } catch (e) {} }      // (a house after another, in the next frames)
     tD = stg("dmg.crowds", tD);
     // THE WAR (city/army.js): the battle sim's own blast on its soldiers, hulls and rows
     if (CBZ.army && CBZ.army.ready) { try { CBZ.army.blast(x, z, R, power, { cause: cause, byPlayer: byPlayer }); } catch (e) {} tD = stg("dmg.army", tD); }
@@ -2362,6 +2364,8 @@
         for (const p of (CBZ.cityPeds || [])) { if (!p || p.dead || !p.pos) continue; const dx = p.pos.x - x, dz = p.pos.z - z; if (dx * dx + dz * dz <= LR2) vic.push([0, p]); }
         for (const m of (CBZ.cityMedics || [])) { if (!m || m.dead || !m.pos) continue; const dx = m.pos.x - x, dz = m.pos.z - z; if (dx * dx + dz * dz <= LR2) vic.push([0, m]); }
         for (const c of (CBZ.cityCops || [])) { if (!c || c.dead || !c.pos) continue; const dx = c.pos.x - x, dz = c.pos.z - z; if (dx * dx + dz * dz <= LR2) vic.push([1, c]); }
+        // (nearest his eye first: he goes in this frame, the rest one after another behind the fireball)
+        const C = CBZ.camera && CBZ.camera.position, far = function (v) { return C ? Math.hypot(v.pos.x - C.x, v.pos.z - C.z) : 0; }; if (vic.length > 1) vic.sort(function (a, b) { return far(a[1]) - far(b[1]); });
         const applyVic = function (it) {
           const v = it[1];
           if (!v || v.dead) return;
@@ -2370,10 +2374,8 @@
         };
         const syncN = Math.min(CBZ.deviceClass === "phone" ? 1 : 2, vic.length);
         for (let k = 0; k < syncN; k++) applyVic(vic[k]);
-        for (let k = syncN; k < vic.length; k += 2) {
-          const a = vic[k], b = k + 1 < vic.length ? vic[k + 1] : null;
-          CBZ.impact.later("dmg.kill", function () { applyVic(a); if (b) applyVic(b); });
-        }
+        // (one a job: two at once were 90 ms where a killing has sixty listeners, looks/tour/sh, 24 Dec 2026)
+        for (let k = syncN; k < vic.length; k++) { const a = vic[k]; if (CBZ.impact.later("dmg.kill", function () { applyVic(a); }) === false) applyVic(a); }
       }
       tD = stg("dmg.kills", tD);
       const PL = CBZ.player;
@@ -2536,7 +2538,9 @@
     applyBlastDamage(x, z, R, power, byPlayer, 14, 10, cause);
     tS = stg("fx.damage", tS);
     // (airstrike/ordnance ride along so the news can tell a bomb from a gas tank)
-    if (CBZ.cityEvent) CBZ.cityEvent("explosion", { x: x, z: z, panic: 14 * power, damage: 10 * power, airstrike: true, ordnance: opts.ordnance || null }, { silent: true, noWanted: true });
+    // (what is written down of it, the paper and the streets' nerves: the next frame's)
+    const tell = function () { if (CBZ.cityEvent) CBZ.cityEvent("explosion", { x: x, z: z, panic: 14 * power, damage: 10 * power, airstrike: true, ordnance: opts.ordnance || null }, { silent: true, noWanted: true }); };
+    if (!(CBZ.impact && CBZ.impact.later && CBZ.impact.later("fx.event", tell))) tell();
     tS = stg("fx.event", tS);
 
     // WHAT IT DOES TO BUILDINGS — the same one call as cityExplosion. The wall
