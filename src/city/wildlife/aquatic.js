@@ -2390,7 +2390,7 @@
           const s = c.m[0], h = -c.m[1];
           const u = (s - 0.172) / 0.052;
           if (u < -1.4 || u > 1.4) return -1;
-          const h0 = 0.26 + 0.09 * u, w = 0.105 * (0.50 + 0.50 * MB.sm((u + 1) / 2));
+          const h0 = 0.33 + 0.09 * u, w = 0.21 * (0.62 + 0.38 * MB.sm((u + 1) / 2));      // (a tenth of him long, a third as high)
           return 1 - u * u - ((h - h0) / w) * ((h - h0) / w);
         },
         skin: function (c, col, up) {

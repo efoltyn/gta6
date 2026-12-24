@@ -159,7 +159,7 @@
       col: { body: 0x18181e, back: 0x18181f, wing: 0x1b1c26, under: 0x202128, head: 0x17171d, black: 0x141418, white: 0x1d1e26 },
       // structural colour: a blue-violet gloss on the back and the wings,
       // turning violet at a slant
-      sheen: { body: 0x2c2a5e, feather: 0x3a3686, shine: 22, iri: 0.6 },
+      sheen: { body: 0x1a1b28, feather: 0x232538, shine: 22, iri: 0.6 },
       plume: { body: [0.011, 20], neck: [0.007, 16], head: [0.004, 14], cov: [0.012, 0.011], scute: 0.003 },
       feather: function (grp, fi, t, up, C) { return up ? C.wing : C.under; },
       bodyCol: function (x, y, z, ca, C) { return C.body; },
@@ -184,7 +184,7 @@
       col: { body: 0x8c3a1a, back: 0x7a3016, wing: 0x7c3218, under: 0x9a5230, head: 0x963e1c, hackle: 0x9e461e, tail: 0x221612, black: 0x2a1c14, white: 0x8c3a1a },
       // a soft gloss; the red's tail green-black in the light
       sheen: { body: 0x261c12, feather: 0x2a2016, tail: 0x22402a, shine: 12, iri: 0.3 },
-      plume: { body: [0.018, 18], neck: [0.012, 22], head: [0.005, 14], cov: [0.016, 0.016], scute: 0.0035 },
+      plume: { body: [0.013, 28], neck: [0.009, 28], head: [0.005, 14], cov: [0.016, 0.016], scute: 0.0035 },
       coats: {
         red: {},
         leghorn: { body: 0xf0ede4, back: 0xebe8df, wing: 0xeeebe2, under: 0xf3f1ea, head: 0xf1eee6, hackle: 0xf3f0e8, tail: 0xeeebe2, black: 0xe4e0d6, white: 0xf3f0e8, combH: 1.7, lobe: 0xf2efe6,
@@ -220,7 +220,7 @@
     R.col = { body: 0x2a1810, back: 0x8a2a10, wing: 0x7a2410, under: 0x3a2014, head: 0xb8501a, hackle: 0xd4782a, tail: 0x142018, black: 0x1e1812, white: 0x8a2a10 };
     // the black breast and the sickles green-black in the light, the hackles golden
     R.sheen = { body: 0x1e3826, back: 0x40240e, feather: 0x2a2012, tail: 0x2c6038, hackle: 0x4a3614, shine: 16, iri: 0.5 };
-    R.plume = { body: [0.019, 18], neck: [0.016, 24], head: [0.005, 14], cov: [0.017, 0.017], scute: 0.0038 };
+    R.plume = { body: [0.014, 28], neck: [0.013, 30], head: [0.005, 14], cov: [0.017, 0.017], scute: 0.0038 };
     delete R.coats;
     R.feather = function (grp, fi, t, up, C) {
       if (grp === "pri") return t > 0.3 ? C.black : (up ? C.wing : C.under);
@@ -881,9 +881,9 @@
     "      float kS = 1.0 - smoothstep( 0.22, 0.5, max( fw.x, fw.y ) );",
     "      if ( kS > 0.0 ) {",
     "        vec2 f = bRows( q );",
-    "        tilt.x += mix( -0.3, 0.2, f.x ) * kS;",
-    "        tilt.y += 0.75 * f.y * kS;",
-    "        bOcc = mix( 1.0, 0.2 + 0.8 * smoothstep( 0.0, 0.45, f.x ), kS );",
+    "        tilt.x += mix( -0.13, 0.09, f.x ) * kS;",
+    "        tilt.y += 0.3 * f.y * kS;",
+    "        bOcc = mix( 1.0, 0.58 + 0.42 * smoothstep( 0.0, 0.5, f.x ), kS );",
     "      }",
     "    }",
     "    normal = normalize( normal + Tq * tilt.x + Bq * tilt.y );",
