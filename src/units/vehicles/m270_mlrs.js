@@ -109,16 +109,6 @@
   };
 
   /* ================================================================ BODY */
-  function inset(pts, d) {
-    let cx = 0, cy = 0;
-    pts.forEach(function (p) { cx += p[0]; cy += p[1]; });
-    cx /= pts.length; cy /= pts.length;
-    return pts.map(function (p) {
-      const dx = p[0] - cx, dy = p[1] - cy, l = Math.hypot(dx, dy) || 1;
-      return [p[0] - dx / l * d, p[1] - dy / l * d];
-    });
-  }
-
   function body() {
     const HK = CBZ.hullKit, G = HK.geo();
     // ------------------------------------------------------------ frame + running gear
@@ -169,9 +159,9 @@
     });
     // ------------------------------------------------------------ THE CAB (LSAC)
     G.m("paint").c(1);
-    const cabSide = [[CAB.zr, CAB.y0], [3.36, CAB.y0], [CAB.zf, 1.62], [3.38, 1.80], [3.20, 2.72], [3.08, CAB.roof - 0.02], [1.50, CAB.roof], [CAB.zr, 2.84]];
-    const cabIn = inset(cabSide, 0.045);
-    G.loft("x", [{ a: -CAB.hw, pts: cabIn }, { a: -CAB.hw + 0.05, pts: cabSide }, { a: CAB.hw - 0.05, pts: cabSide }, { a: CAB.hw, pts: cabIn }]);
+    HK.cabShell(G, { hw: CAB.hw, zr: CAB.zr, y0: CAB.y0, y1: CAB.roof, belt: 2.02, head: 2.56, wind: [1.82, 2.70],
+      edge: [[3.36, CAB.y0], [CAB.zf, 1.62], [3.38, 1.80], [3.20, 2.72], [3.08, CAB.roof]], win: [[1.69, 2.03], [2.31, 2.95]],
+      floor: 1.34, seat: 1.80, seats: [0.60, 0, -0.60], seatZ: 2.42, wheel: 0.60 });
     // the grille: slats in a frame on the cab's flat front
     G.m("black").c(1).box(0, 1.40, 3.385, 1.30, 0.40, 0.02);
     G.m("paint").c(0.9);
@@ -197,12 +187,10 @@
     // doors: armoured windows, seams, handles, hinges; the step behind the front wheel
     [-1, 1].forEach(function (s) {
       const x = s * (CAB.hw + 0.004);
-      G.m("glassT").c(1).box(x, 2.28, 2.62, 0.02, 0.52, 0.62);
-      G.box(x, 2.26, 1.86, 0.02, 0.42, 0.34);                                        // rear quarter window
-      G.m("paint").c(0.88);
-      G.box(x + s * 0.01, 2.28, 2.62, 0.02, 0.60, 0.07).box(x + s * 0.01, 2.28, 2.62, 0.02, 0.07, 0.70);   // window frame cross (the armour bezel)
+      G.m("paint").c(0.88);                                                        // the armour bezel round the window
+      [1.985, 2.595].forEach(function (y) { G.box(x + s * 0.01, y, 2.63, 0.03, 0.05, 0.74); }); [2.285, 2.975].forEach(function (z) { G.box(x + s * 0.01, 2.29, z, 0.03, 0.56, 0.05); });
       G.m("black").c(1);
-      G.box(x, 1.95, 3.07, 0.01, 1.48, 0.015); G.box(x, 1.95, 2.12, 0.01, 1.48, 0.015);   // door seams
+      G.box(x, 1.95, 3.07, 0.01, 1.48, 0.015); G.box(x, 1.95, 2.16, 0.01, 1.48, 0.015);   // door seams
       G.box(x, 2.69, 2.60, 0.01, 0.015, 0.95);
       G.box(x + s * 0.02, 1.86, 2.25, 0.03, 0.05, 0.16);                             // handle
       [1.45, 2.40].forEach(function (y) { G.box(x + s * 0.02, y, 3.05, 0.035, 0.12, 0.06); });   // hinges
@@ -218,7 +206,7 @@
       G.tube([s * 1.18, 2.55, 3.10], [s * 1.46, 2.62, 3.12], 0.018, 0.018);
       G.tube([s * 1.18, 2.05, 3.16], [s * 1.46, 2.30, 3.12], 0.018, 0.018);
       G.box(s * 1.47, 2.45, 3.10, 0.05, 0.42, 0.24);
-      G.m("glassT").c(1).box(s * 1.47, 2.45, 2.975, 0.04, 0.38, 0.01);
+      G.m("lamp").c(0.45).box(s * 1.47, 2.45, 2.975, 0.04, 0.38, 0.01);
     });
     // the roof: the hatch ring over the section chief, gutters, the whips
     G.m("paint").c(0.92);
@@ -317,7 +305,7 @@
     B.box(-0.975, 0.36, 0.40, 0.01, 0.30, 0.90).box(0.975, 0.36, 0.65, 0.01, 0.26, 0.70);
     B.m("dark").c(1);
     B.tube([0.84, 0.40, 0.20], [0.30, 0.32, 0.30], 0.02, 0.02); B.tube([0.84, 0.36, 0.20], [0.30, 0.28, 0.40], 0.02, 0.02);   // hydraulic lines
-    const baseGeos = B.build({ uv: 2.6, mud: 0 });
+    const baseGeos = HK.grime(B.build({ uv: 2.6, mud: 0 }), function (x, y, z, ny) { return (ny > 0.8 ? 0.8 : 1) * (1 - 0.3 * clamp(0.35 - y, 0, 0.35) / 0.35); });
 
     // ============================================================ THE CAGE (elevation space: hinge at 0, pod along -Z)
     const C = HK.geo();
@@ -337,7 +325,9 @@
     C.box(0, -0.02, -JACK.a, 0.60, 0.10, 0.16);                                        // jack lug beam
     C.m("dark").c(1).box(0, -0.10, -JACK.a, 0.18, 0.10, 0.12);
     C.m("paint").c(0.82).box(0, POD.h + 0.02, -4.06, 1.30, 0.08, 0.08);                // mouth-end top beam
-    const cageGeos = C.build({ uv: 2.6, mud: 0 });
+    // (its mouth end stands in the fire of every rocket)
+    const soot = function (x, y, z) { const k = clamp((-z - (POD.len - 1.1)) / 1.1, 0, 1); return 1 - 0.62 * k * k * (0.8 + 0.2 * Math.sin(x * 17 + y * 23)); };
+    const cageGeos = HK.grime(C.build({ uv: 2.6, mud: 0 }), soot);
 
     // the jack: barrel and rod, both along +Z from the clevis
     const J = HK.geo();
@@ -393,7 +383,7 @@
     [-1, 1].forEach(function (s) { P.box(s * (POD.hw + 0.026), 0.58, -2.6, 0.005, 0.10, 0.90); });
     P.m("black").c(1);
     [-1, 1].forEach(function (s) { P.box(s * (POD.hw + 0.026), 0.32, -1.2, 0.005, 0.18, 0.60); });
-    const podGeos = P.build({ uv: 2.6, mud: 0 });
+    const podGeos = HK.grime(P.build({ uv: 2.6, mud: 0 }), function (x, y, z, ny) { return soot(x, y, z) * (ny > 0.8 ? 0.86 : 1); });
 
     // the rocket in its tube (instanced six times): the nose looks out of the
     // mouth, its band and shoulder, black round it; an empty tube is a black hole
@@ -431,14 +421,6 @@
 
     return { geos: geos, lidGeos: lidGeos, baseGeos: baseGeos, cageGeos: cageGeos, jackGeos: jackGeos, rodGeos: rodGeos, hoistGeos: hoistGeos,
       podGeos: podGeos, capGeo: capGeo, tyreGeo: tyreGeo, rimGeos: rimGeos, decals: {} };
-  }
-
-  // see-through armoured glass (its own key: rig.mark leaves it alone)
-  let GLASS = null;
-  function glassMat(THREE) {
-    if (GLASS) return GLASS;
-    GLASS = new THREE.MeshPhongMaterial({ color: 0x24302f, specular: 0x9fb0b4, shininess: 90, transparent: true, opacity: 0.42, depthWrite: false, vertexColors: true });
-    return GLASS;
   }
 
   /* ================================================================ THE RIG
@@ -581,8 +563,10 @@
       const layTrav = you ? LAY.trav * 4.2 : LAY.trav;
       const tolYaw = you ? 0.09 : 0.035;
       const tolEl = you ? 0.08 : 0.03;
-      this.el += clamp(te - this.el, -layElev * dt, layElev * dt);
-      if (!needSwing || this.el >= LAY.clear - 0.02) this.yaw = wrap(this.yaw + clamp(yErr, -layTrav * dt, layTrav * dt));
+      // five hundred kilos of pod and its rockets: it gathers way and slows before it is there, and the truck feels both ends
+      const HK = CBZ.hullKit, m0 = this._moves; let m = HK.glide(this, "el", te, layElev, layElev * 1.6, dt) ? 1 : 0;
+      if (!needSwing || this.el >= LAY.clear - 0.02) { this._sw = 0; if (HK.glide(this, "_sw", yErr, layTrav, layTrav * 1.5, dt)) m |= 2; this.yaw = wrap(this.yaw + this._sw); }
+      this._moves = m; if ((m & 1) !== (m0 & 1)) this.pv += (m & 1 ? 1 : -1) * 0.05; if ((m & 2) !== (m0 & 2)) this.rv += (m & 2 ? 1 : -1) * Math.sign(yErr || 1) * 0.045;
       this.laid = engaged && Math.abs(wrap(this.wantYaw - this.yaw)) < tolYaw && Math.abs(this.wantEl - this.el) < tolEl;
       if (u && u.tur) u.tur.yaw = wrap(this.yaw - PI);
       // the reload: the booms swing up, the empty pod comes out, the full one goes in
@@ -696,7 +680,9 @@
     const root = new THREE.Group(); root.name = "himars";
     const bodyG = new THREE.Group(); bodyG.name = "body"; root.add(bodyG);
     HK.meshes(bodyG, B.geos, M, "hull");
-    if (B.geos.glassT) { const g = new THREE.Mesh(B.geos.glassT, glassMat(THREE)); g.name = "glass"; g.renderOrder = 1; bodyG.add(g); }
+    HK.stencils(bodyG, [["B 07", 1.19, 1.40, 2.62, 1, 0, 0, 0.9], ["B 07", -1.19, 1.40, 2.62, -1, 0, 0, 0.9], ["B 07", 0.75, 1.06, 3.44, 0, 0, 1, 0.6], ["DIESEL ONLY", 1.172, 1.12, 0.75, 1, 0, 0, 0.62], ["BATTERIES", -1.172, 1.12, 0.8, -1, 0, 0, 0.62],
+      ["TIRE PRESS 60 PSI", 1.206, 1.485, AXR, 1, 0, 0, 0.8], ["TIRE PRESS 60 PSI", -1.206, 1.485, AXR, -1, 0, 0, 0.8], ["DANGER  STAND CLEAR", 1.206, 1.485, AXM + 0.3, 1, 0, 0, 1.1], ["DANGER  STAND CLEAR", -1.206, 1.485, AXM + 0.3, -1, 0, 0, 1.1],
+      ["ROCKET BLAST AREA", 0, 1.0, DECK.z1 - 0.10, 0, 0, -1, 1.3], ["NO STEP", 0.9, DECK.y, 0.9, 0, 1, 0, 0.7], ["MAX HEIGHT 3.2 M", 0.6, 1.93, 3.115, 0, 0, -1, 0.34]]);
     // the roof hatch lid on its hinge (rear edge)
     const lid = new THREE.Group(); lid.name = "hatch"; lid.position.set(HATCH.x, CAB.roof + 0.10, HATCH.z - 0.34); bodyG.add(lid);
     HK.meshes(lid, B.lidGeos, M, "lid");
@@ -707,6 +693,7 @@
     HK.meshes(elev, B.cageGeos, M, "cage");
     const pod = new THREE.Group(); pod.name = "pod"; elev.add(pod);
     const caps = fillPod(pod, B, M);
+    HK.stencils(pod, [["6 ROCKETS 227 MM", POD.hw + 0.03, 0.31, -2.45, 1, 0, 0, 1.25], ["6 ROCKETS 227 MM", -POD.hw - 0.03, 0.31, -2.45, -1, 0, 0, 1.25], ["LIFT HERE", POD.hw + 0.03, 0.57, -0.5, 1, 0, 0, 0.6], ["LIFT HERE", -POD.hw - 0.03, 0.57, -0.5, -1, 0, 0, 0.6]]);
     const hoist = new THREE.Group(); hoist.name = "hoist"; hoist.position.set(0, POD.h + 0.06, -POD.len + 0.08); elev.add(hoist);
     HK.meshes(hoist, B.hoistGeos, M, "hoist");
     const jack = new THREE.Group(); jack.name = "jack"; jack.position.set(JACK.b[0], JACK.b[1], JACK.b[2]); launcher.add(jack);
@@ -716,9 +703,9 @@
     // the crew: driver left, gunner centre, section chief right (and head-out in the hatch)
     const seed = (ctx.seed | 0) >>> 0;
     const fig = function (kind, k) { return HK.figMesh(kind, sc, (seed + k) % 4, M); };
-    const driver = fig("seated", 0); driver.position.set(0.60, 1.80, 2.45); bodyG.add(driver);
-    const gunner = fig("seated", 1); gunner.position.set(0.0, 1.80, 2.40); bodyG.add(gunner);
-    const chief = fig("seated", 2); chief.position.set(-0.60, 1.80, 2.45); bodyG.add(chief);
+    const driver = fig("driver", 0); driver.position.set(0.60, 1.80, 2.45); bodyG.add(driver);
+    const gunner = fig("bench", 1); gunner.position.set(0.0, 1.80, 2.40); bodyG.add(gunner);
+    const chief = fig("bench", 2); chief.position.set(-0.60, 1.80, 2.45); bodyG.add(chief);
     const chiefUp = fig("seated", 3); chiefUp.position.set(HATCH.x, 2.42, HATCH.z); chiefUp.castShadow = true; bodyG.add(chiefUp);
     chiefUp.visible = false;
     // six single wheels

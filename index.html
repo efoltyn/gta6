@@ -766,6 +766,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- 4. systems — economy/quests load before actors that reference them -->
 <script src="src/systems/audio.js?v=rel761225d"></script>
 <script src="src/systems/carsound.js?v=perf1224b"></script>
+<!-- Generator, hydraulics, a truck idling, a launch near and far (systems/heavyvoice.js) -->
+<script src="src/systems/heavyvoice.js?v=base1224"></script>
 <script src="src/systems/hud.js?v=noobj1022"></script>
 <script src="src/systems/economy.js?v=big1225+real788b66+jail4"></script>
 
@@ -1513,8 +1515,12 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/army.js?v=big1225"></script>
 <!-- ONE UNIT, BUILT FOR THE CITY (city/unitmodels.js): CBZ.milModels, the one path that builds a units/vehicles machine outside the battle (Fort Brandt, the player's F-35, the airbase, The Isles' army). After army.js (its loader), before island_military. -->
 <script src="src/city/unitmodels.js?v=mis1224c"></script>
+<!-- A parked launcher is one buffer a material until something moves it (city/parkpack.js) -->
+<script src="src/city/parkpack.js?v=base1224"></script>
 <script src="src/city/island_military.js?v=mis1224"></script>
 <script src="src/city/biome_desert.js?v=r25a+safe1203+l3d1205+nat1206+nat3+gnd1209+front1221"></script>
+<!-- THE BATTERY BEHIND FORT BRANDT'S EARTH WALLS (city/battery.js): tents, mess, nets, ammunition, its eight men's day. island_military raises it, baseday walks its men. -->
+<script src="src/city/battery.js?v=base1224"></script>
 <script src="src/city/baseday.js?v=milbase1222l"></script>
 <script src="src/city/baselorry.js?v=lorry1222+milbase1222l"></script>
 <!-- WHAT FORT BRANDT HAS AND IS WITHOUT (city/basestores.js): three bunkers, the fuel tanks, the load on the lorry -->

@@ -1585,6 +1585,13 @@
   // ---- the ground-drive integration. Order 11.6 = just past the car sim (11)
   //      and before the aircraft sim (12). Owns rec.group + the player transform
   //      while armor is set. Zero per-frame allocation (scratch is hoisted).
+  /* SHE HAS AN ENGINE. Whoever drove a tank or a launcher drove in silence: the car's own voice (systems/carsound.js), as
+     a diesel, through five gears. */
+  const HEAR = { voice: "diesel", rev: 0, throttle: 0, v: 0, gear: 1, shifted: false, skid: 0, scrape: 0, tone: 0.96, open: 0.35 };
+  function hear(rec, T, throttle) {
+    const A = CBZ.carAudio; if (!A || !A.drive || (unitOf(rec) || {}).dead) return; const v = Math.abs(rec.v || 0), p = Math.min(0.999, v / (T.top || 18)) * 5, n = 1 + (p | 0);
+    HEAR.shifted = n > HEAR.gear; HEAR.gear = n; HEAR.v = v; HEAR.throttle = Math.abs(throttle); HEAR.rev = Math.min(1, 0.17 + (n === 1 ? 0.55 * p : 0.22 + 0.42 * (p - n + 1)) + 0.08 * HEAR.throttle); try { A.drive(HEAR); } catch (e) {}
+  }
   CBZ.onUpdate(11.6, function (dt) {
     if (!armor) return;
     const P = CBZ.player;
@@ -1724,6 +1731,7 @@
       veh.h = veh.yaw = veh.heading = rec.heading;
       veh.ds.v = veh.speed = rec.v; veh.ds.w = omega; veh.ds.steer = T.wheels ? -rec._lock : steer; veh.ds.throttle = throttle;
       if (CBZ.cityAnimateUnit) CBZ.cityAnimateUnit(veh, dt);
+      hear(rec, T, throttle);
       // beside the ammunition truck, standing still, and empty: its crane begins
       if (W && (mode === "mlrs" || mode === "patriot") && rig && typeof rig.left === "number") {
         W.ammo = rig.left;

@@ -142,8 +142,12 @@
       G.m("dark").c(1);
     });
     // ------------------------------------------------ the cab (side profile loft)
-    G.m("paint").c(1);
-    G.prof(-1.21, 1.21, [[6.00, 1.18], [8.04, 1.18], [8.06, 1.95], [7.86, 2.72], [7.74, 2.86], [6.00, 2.86]]);
+    HK.cabShell(G, { hw: 1.21, zr: 6.00, y0: 1.18, y1: 2.86, belt: 2.12, head: 2.68, wind: [1.97, 2.67],
+      edge: [[8.04, 1.18], [8.06, 1.95], [7.86, 2.72], [7.74, 2.86]], win: [[6.40, 7.50]],
+      floor: 1.48, seat: 1.95, seats: [0.55, -0.55], seatZ: 6.92, wheel: 0.55 });
+    G.m("paint").c(0.8).box(0, 1.72, 6.75, 0.44, 0.46, 1.4);                     // the engine's tunnel between them
+    G.m("dark").c(1).box(0, 1.99, 6.85, 0.36, 0.08, 0.6).box(0, 2.08, 6.95, 0.28, 0.1, 0.22, -0.4);   // on it the chief's panel
+    G.m("lamp").c(0.7).box(0, 2.13, 6.93, 0.2, 0.01, 0.14, -0.4).m("paint");
     // roof edge cap, drip rails
     G.c(0.92).box(0, 2.875, 6.88, 2.30, 0.03, 1.66);
     [-1, 1].forEach(function (s) { G.box(s * 1.215, 2.78, 6.9, 0.03, 0.03, 1.80); });
@@ -154,8 +158,8 @@
     G.c(1).box(0, 1.90, 8.07, 2.0, 0.05, 0.03);
     // windscreen: two raked panes, the frame, wipers
     G.save().tf(0, 2.32, 7.965, -0.25, 0, 0);
-    G.m("glass").c(1);
-    [-1, 1].forEach(function (s) { G.box(s * 0.56, 0, 0.012, 0.98, 0.70, 0.02); });
+    G.m("glassT").c(1);
+    [-1, 1].forEach(function (s) { G.box(s * 0.56, 0, 0.012, 1.04, 0.70, 0.02); });
     G.m("paint").c(0.8).box(0, 0, 0.0, 0.07, 0.76, 0.04);
     G.m("black").c(1);
     [-1, 1].forEach(function (s) { G.box(s * 0.56, -0.30, 0.03, 0.42, 0.015, 0.015, 0, 0, s * 0.25); });
@@ -168,7 +172,6 @@
       G.box(x, 2.76, 6.92, 0.012, 0.015, 1.36); G.box(x, 1.24, 6.92, 0.012, 0.015, 1.36);
       G.box(x + s * 0.01, 1.98, 6.40, 0.03, 0.04, 0.14);
       [1.55, 2.45].forEach(function (y) { G.box(x + s * 0.01, y, 7.58, 0.03, 0.12, 0.05); });
-      G.m("glass").c(1).box(x + s * 0.004, 2.40, 6.95, 0.01, 0.56, 1.10);
       G.m("paint").c(0.8);
       G.box(s * 1.10, 0.92, 6.95, 0.30, 0.03, 0.70); G.box(s * 1.10, 0.62, 6.95, 0.30, 0.03, 0.70);
       G.box(s * 1.24, 0.80, 6.62, 0.02, 0.40, 0.03); G.box(s * 1.24, 0.80, 7.28, 0.02, 0.40, 0.03);
@@ -177,7 +180,7 @@
       G.tube([s * 1.21, 2.55, 7.70], [s * 1.52, 2.62, 7.62], 0.018, 0.018);
       G.tube([s * 1.21, 1.95, 7.80], [s * 1.52, 2.20, 7.62], 0.018, 0.018);
       G.box(s * 1.54, 2.38, 7.62, 0.05, 0.46, 0.24);
-      G.m("glass").c(1).box(s * 1.54, 2.38, 7.62 - 0.125, 0.04, 0.42, 0.005);
+      G.m("lamp").c(0.45).box(s * 1.54, 2.38, 7.62 - 0.125, 0.04, 0.42, 0.005);
       // front fenders over both steer axles, their mud flaps
       G.m("paint").c(1);
       G.box(s * 1.04, 1.30, 6.10, 0.42, 0.04, 2.40);
@@ -408,7 +411,7 @@
       G.cyl(s * 1.00, 0, 0, 0.10, 0.10, 0.20, "x", 12);
       G.box(s * 0.70, 0.08, -2.60, 0.18, 0.14, 0.24);                          // ram lugs
     });
-    return G.build({ uv: 2.6, mud: 0.3 });
+    return HK.grime(G.build({ uv: 2.6, mud: 0.3 }), function (x, y, z, ny) { const k = Math.max(0, Math.min(1, (-z - 5.0) / 0.9)); return (1 - 0.5 * k * k * (0.75 + 0.25 * Math.sin(x * 9 + y * 14))) * (ny > 0.8 ? 0.85 : 1); });
   }
 
   // a ram: barrel along +Z from its anchor, the rod slides out of it
@@ -652,8 +655,8 @@
         this.mast = toward(this.mast, 1, RATE.mast * mul * dt);
         // Always finish deploying outriggers first (previous elev/trav guard
         // could deadlock if jack < 1 while elev > 0).
-        if (this.jack < 1) this.jack = toward(this.jack, 1, RATE.jack * mul * dt);
-        if (this.jack >= 1) this.elev = toward(this.elev, ELEV, RATE.elev * mul * dt);
+        if (this.jack < 1) CBZ.hullKit.glide(this, "jack", 1, RATE.jack * mul * 1.15, RATE.jack * mul * 1.6, dt);
+        if (this.jack >= 1) CBZ.hullKit.glide(this, "elev", ELEV, RATE.elev * mul * 1.12, RATE.elev * mul * 0.8, dt);
         if (this.elev >= ELEV - 1e-4) {
           const aiming = this.t - this.lAimT < 1.2;
           if (this._you) {
@@ -665,7 +668,7 @@
         }
       } else {
         this.trav = toward(this.trav, 0, RATE.trav * k * dt);
-        if (Math.abs(this.trav) < 1e-3) this.elev = toward(this.elev, 0, RATE.elev * 1.3 * k * dt);
+        if (Math.abs(this.trav) < 1e-3) CBZ.hullKit.glide(this, "elev", 0, RATE.elev * 1.4 * k, RATE.elev * k, dt);
         if (this.elev < 1e-4) { this.jack = toward(this.jack, 0, RATE.jack * k * dt); this.mast = toward(this.mast, 0, RATE.mast * k * dt); }
       }
       // what the mark is: its slant range (the interceptor's real minimum)
@@ -833,8 +836,8 @@
     // the crew
     const seed = (ctx.seed | 0) >>> 0;
     const fig = function (kind, k) { return HK.figMesh(kind, sc, (seed + k) % 4, M); };
-    const driver = fig("seated", 0); driver.position.set(0.55, 1.95, 6.95); bodyG.add(driver);
-    const cdrSeat = fig("seated", 1); cdrSeat.position.set(-0.55, 1.95, 6.95); bodyG.add(cdrSeat);
+    const driver = fig("driver", 0); driver.position.set(0.55, 1.95, 6.95); bodyG.add(driver);
+    const cdrSeat = fig("bench", 1); cdrSeat.position.set(-0.55, 1.95, 6.95); bodyG.add(cdrSeat);
     const standY = -0.17;
     const cdrStand = fig("gunner", 2); cdrStand.position.set(0, standY, RING.r - 0.02 - 0.62); turret.add(cdrStand);
     cdrSeat.visible = false; cdrStand.visible = false;
@@ -847,6 +850,9 @@
     // ---- the trailer, hinged on the kingpin
     const trailer = new THREE.Group(); trailer.name = "trailer"; trailer.rotation.order = "YXZ"; root.add(trailer);
     HK.meshes(trailer, B.trailer, M, "trailer");
+    HK.stencils(bodyG, [["B 12", 1.22, 1.44, 7.0, 1, 0, 0, 0.9], ["B 12", -1.22, 1.44, 7.0, -1, 0, 0, 0.9], ["B 12", 0.8, 0.98, 8.205, 0, 0, 1, 0.55], ["BATTERIES", -1.215, 1.0, 5.3, -1, 0, 0, 0.7], ["TIRE PRESS 60 PSI", 1.26, 1.29, RC, 1, 0, 0, 0.8], ["TIRE PRESS 60 PSI", -1.26, 1.29, RC, -1, 0, 0, 0.8], ["NO STEP", 0.6, 1.275, 4.3, 0, 1, 0, 0.6]]);
+    HK.stencils(trailer, [["HIGH VOLTAGE 400 HZ", 1.125, 1.45, 0.0, 1, 0, 0, 1.1], ["HIGH VOLTAGE 400 HZ", -1.125, 1.45, 0.0, -1, 0, 0, 1.1], ["MAX HEIGHT 4.0 M", 1.225, 0.16, -0.5, 1, 0, 0, 0.9], ["MAX HEIGHT 4.0 M", -1.225, 0.16, -0.5, -1, 0, 0, 0.9],
+      ["DANGER  STAND CLEAR", 1.225, DECK - 0.1, -4.6, 1, 0, 0, 1.5], ["DANGER  STAND CLEAR", -1.225, DECK - 0.1, -4.6, -1, 0, 0, 1.5], ["ROCKET BLAST AREA", 0, -0.70, TREAR + 0.025, 0, 0, -1, 1.5], ["OUTRIGGER  KEEP OFF", 1.225, DECK - 0.1, -8.2, 1, 0, 0, 1.0], ["OUTRIGGER  KEEP OFF", -1.225, DECK - 0.1, -8.2, -1, 0, 0, 1.0]]);
     const twheels = [];
     [T1, T2].forEach(function (z) { [1, -1].forEach(function (s) { twheels.push({ x: s * TX, y: R - KPY, z: z, spin: 0, off: 0, sq: 1, want: 0 }); }); });
     // the trailer's own wheel set (its geometry shares the tractor's tyres;
@@ -879,6 +885,7 @@
     HK.meshes(launcher, B.mount, M, "mount");
     const cradle = new THREE.Group(); cradle.name = "cradle"; launcher.add(cradle);
     HK.meshes(cradle, B.launcher, M, "canisters");
+    HK.stencils(cradle, [].concat.apply([], [-1, 1].map(function (q) { return ROWS.map(function (y) { return ["GUIDED MISSILE", q * (COLS[0] + CW / 2 + 0.006), y + 0.08, -3.0, q, 0, 0, 1.3]; }).concat([["LIFT HERE", q * 1.25, 2.10, -0.55, q, 0, 0, 0.5]]); })));
     const covers = new THREE.InstancedMesh(B.cover.gear, M.gear, 12);
     covers.name = "covers"; covers.userData.hkKey = "gear"; covers.castShadow = false; covers.receiveShadow = true;
     {

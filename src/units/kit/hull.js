@@ -499,6 +499,11 @@
   }
   function colOf(THREE, hex) { const c = new THREE.Color(); const l = lin(hex); c.setRGB(l[0], l[1], l[2]); return c; }
   const MATS = {};
+  // armoured glass one looks through, into a cab that is there (cabShell)
+  let GLASST = null;
+  function glassT() {
+    return GLASST || (GLASST = new (T().MeshPhongMaterial)({ color: 0x24302f, specular: 0x9fb0b4, shininess: 90, transparent: true, opacity: 0.42, depthWrite: false, vertexColors: true }));
+  }
   /* THE MATERIALS of one scheme, shared by every vehicle that wears it. All
      but the glass carry the vertex colour (weathering + part tints). */
   function mats(id) {
@@ -517,7 +522,7 @@
       paint: paintMap ? L(0, { map: paintMap }) : L(parseInt(sc.base.slice(1), 16)),
       canvas: canvasMap ? L(0, { map: canvasMap }) : L(parseInt(sc.canvas.slice(1), 16)),
       dark: L(0x2a2b28), metal: L(0x45463f), rubber: L(0x262523), black: L(0x121212),
-      glass: glass,
+      glass: glass, glassT: glassT(),
       lamp: L(0xe8e4d2, { em: 0x3a3628 }), amber: L(0xd08422, { em: 0x2a1404 }), tail: L(0x9a1a12, { em: 0x2a0402 }),
       crew: L(0xffffff), gear: L(sc.gear),
       sc: sc,
@@ -1223,6 +1228,15 @@
       });
       // legs below the ring (rarely seen, but the ring is open)
       G.c(uni).box(0.09, -0.35, 0, 0.13, 0.7, 0.15); G.box(-0.09, -0.35, 0, 0.13, 0.7, 0.15);
+    } else if (kind === "driver") {            // seen through the glass: hands on the wheel, boots on the floor
+      torso(0);
+      G.c(uni);
+      [-1, 1].forEach(function (s) {
+        G.tube([s * 0.20, 0.46, 0.0], [s * 0.24, 0.24, 0.20], 0.055, 0.048); G.tube([s * 0.24, 0.24, 0.20], [s * 0.17, 0.34, 0.41], 0.046, 0.038);
+        G.c(0x3a3830).sphere(s * 0.165, 0.35, 0.43, 0.042, 6); G.c(uni);
+        G.box(s * 0.10, 0.06, 0.20, 0.14, 0.14, 0.44); G.box(s * 0.11, -0.20, 0.41, 0.12, 0.42, 0.13);
+        G.c(0x3a2f24).box(s * 0.11, -0.42, 0.46, 0.12, 0.09, 0.26); G.c(uni);
+      });
     } else if (kind === "bench") {
       torso(0);
       G.c(uni);
@@ -1242,6 +1256,98 @@
     }
     const geo = G.build({ mud: 0 }).crew;
     return (FIG[key] = geo);
+  }
+
+  /* A CAB THAT IS A ROOM: skins, pillars and a roof round an inside with seats, wheel, dials and radio, where a
+     block with glass stuck on it used to be. o: { hw, zr (back wall), y0, y1 (roof), belt, head (the side windows'
+     sill and lintel), wind: [sill, lintel] of the windscreen, edge: [[z, y]...] the front from the foot to the roof,
+     win: [[z0, z1]...] the side windows, floor, seat (the cushion's top, y), seats: [x...], seatZ, wheel: x,
+     hatch: [x, z, r] left open in nothing but paint } */
+  function cabShell(G, o) {
+    const E = o.edge, t = 0.05, hw = o.hw;
+    const at = function (y) { for (let i = 1; i < E.length; i++) if (y <= E[i][1] + 1e-6) { const a = E[i - 1], b = E[i]; return a[0] + (b[0] - a[0]) * clamp((y - a[1]) / ((b[1] - a[1]) || 1), 0, 1); } return E[E.length - 1][0]; };
+    const cuts = function (a, b) { const L = [[at(a), a]]; E.forEach(function (p) { if (p[1] > a + 1e-3 && p[1] < b - 1e-3) L.push(p); }); L.push([at(b), b]); return L; };
+    const front = function (a, b) { const L = cuts(a, b); for (let i = 1; i < L.length; i++) G.prof(-hw + t, hw - t, [[L[i - 1][0] - t, L[i - 1][1]], L[i - 1], L[i], [L[i][0] - t, L[i][1]]]); };
+    G.m("paint").c(1);
+    [-1, 1].forEach(function (s) {
+      const X0 = s * (hw - t), X1 = s * hw, strip = function (a, b, z) { G.prof(X0, X1, [[z, a]].concat(cuts(a, b), [[z, b]])); }, post = function (a, b) { G.prof(X0, X1, [[a, o.belt], [b, o.belt], [b, o.head], [a, o.head]]); };
+      strip(o.y0, o.belt, o.zr); strip(o.head, o.y1, o.zr);
+      const W = o.win.slice().sort(function (a, b) { return a[0] - b[0]; }); let z = o.zr; W.forEach(function (w) { if (w[0] > z + 0.01) post(z, w[0]); z = w[1]; });
+      strip(o.belt, o.head, z);
+      W.forEach(function (w) {
+        G.m("glassT").c(1).box(s * (hw - t / 2), (o.belt + o.head) / 2, (w[0] + w[1]) / 2, 0.02, o.head - o.belt, w[1] - w[0]);
+        G.m("black").c(1);                                   // the rubber round it
+        [o.belt, o.head].forEach(function (y) { G.box(s * (hw + 0.002), y, (w[0] + w[1]) / 2, 0.012, 0.022, w[1] - w[0] + 0.02); }); [w[0], w[1]].forEach(function (q) { G.box(s * (hw + 0.002), (o.belt + o.head) / 2, q, 0.012, o.head - o.belt, 0.022); }); G.m("paint").c(1);
+      });
+    });
+    front(o.y0, o.wind[0]); front(o.wind[1], o.y1);
+    // the corner posts between the screen and the sides
+    [-1, 1].forEach(function (k) { const L = cuts(o.wind[0], o.wind[1]); for (let i = 1; i < L.length; i++) G.prof(k * (hw - 0.17), k * (hw - 0.01), [[L[i - 1][0] - 0.07, L[i - 1][1]], L[i - 1], L[i], [L[i][0] - 0.07, L[i][1]]]); });
+    const zf = at(o.y1), F = o.floor, za = at(F) - 0.06, len = za - o.zr;
+    G.box(0, o.y1 - t / 2, (o.zr + zf) / 2, 2 * hw - 0.02, t, zf - o.zr);
+    G.box(0, (o.y0 + o.y1) / 2, o.zr + t / 2, 2 * hw - 0.02, o.y1 - o.y0 - 0.02, t);
+    // ---- the inside
+    const S = o.seat, w0 = at(S + 0.2) - 0.08;                // (where the dashboard meets the screen)
+    G.m("dark").c(0.8).box(0, F - 0.03, o.zr + len / 2, 2 * hw - 0.1, 0.06, len);
+    G.m("black").c(1).box(0, F + 0.012, o.zr + len / 2 + 0.2, 2 * hw - 0.3, 0.02, len - 0.6);
+    o.seats.forEach(function (x) {
+      G.m("canvas").c(0.75).box(x, S - 0.06, o.seatZ, 0.46, 0.12, 0.46).box(x, S + 0.30, o.seatZ - 0.25, 0.44, 0.62, 0.10, -0.12);
+      G.m("dark").c(1).box(x, (F + S - 0.12) / 2, o.seatZ, 0.34, S - 0.12 - F, 0.32);
+      G.m("black").c(1).box(x - 0.13, S + 0.30, o.seatZ - 0.185, 0.045, 0.6, 0.012, -0.12).box(x + 0.13, S + 0.30, o.seatZ - 0.185, 0.045, 0.6, 0.012, -0.12);     // the belts
+    });
+    // the dashboard across, the dials before the driver, the panel with the switches
+    G.m("black").c(1).box(0, S - 0.02, w0 - 0.10, 2 * hw - 0.14, 0.32, 0.24).box(0, S + 0.16, w0 - 0.10, 2 * hw - 0.14, 0.04, 0.32, 0.15);
+    const D = w0 - 0.225;
+    G.m("lamp").c(0.85); [-0.19, -0.06, 0.08, 0.2].forEach(function (d, i) { G.cyl(o.wheel + d, S + 0.05, D, i & 1 ? 0.05 : 0.038, i & 1 ? 0.05 : 0.038, 0.012, "z", 12); });
+    G.m("amber").c(1); for (let i = 0; i < 4; i++) G.box(o.wheel - 0.14 + i * 0.09, S - 0.05, D, 0.03, 0.02, 0.012);
+    G.m("dark").c(1.0).box(-o.wheel * 0.55, S + 0.03, D - 0.01, 0.52, 0.22, 0.05);
+    G.m("metal").c(1); for (let r = 0; r < 2; r++) for (let i = 0; i < 6; i++) G.box(-o.wheel * 0.55 - 0.2 + i * 0.08, S - 0.01 + r * 0.09, D - 0.045, 0.014, 0.035, 0.02);
+    G.m("tail").c(1).box(-o.wheel * 0.55 + 0.22, S + 0.10, D - 0.045, 0.03, 0.03, 0.02);
+    // the wheel on its column, the lever, two pedals
+    const wy = S + 0.34, wz = o.seatZ + 0.47, tilt = -0.9; G.m("black").c(1).save().tf(o.wheel, wy, wz, tilt, 0, 0);
+    for (let i = 0; i < 16; i++) { const a = i * PI / 8, b = a + PI / 8; G.tube([Math.cos(a) * 0.21, 0, Math.sin(a) * 0.21], [Math.cos(b) * 0.21, 0, Math.sin(b) * 0.21], 0.015, 0.015, 5); }
+    [0.5, 2.6, 4.71].forEach(function (a) { G.tube([0, 0, 0], [Math.cos(a) * 0.21, 0, Math.sin(a) * 0.21], 0.012, 0.012, 5); }); G.cyl(0, 0, 0, 0.045, 0.045, 0.04, "y", 10).restore();
+    G.tube([o.wheel, wy - 0.02, wz], [o.wheel, S - 0.1, w0 - 0.08], 0.022, 0.028, 7);
+    G.tube([o.wheel - 0.33, F, o.seatZ + 0.42], [o.wheel - 0.35, S + 0.06, o.seatZ + 0.36], 0.012, 0.012, 5).sphere(o.wheel - 0.35, S + 0.08, o.seatZ + 0.36, 0.032, 6);
+    [-0.1, 0.08].forEach(function (d) { G.box(o.wheel + d, F + 0.10, w0 - 0.10, 0.07, 0.11, 0.02, -0.5); });
+    // the radios with their handset on the back wall, the extinguisher, a roof lamp, the visors
+    G.m("dark").c(1.1).box(-hw * 0.32, S + 0.52, o.zr + 0.17, 0.42, 0.26, 0.22); G.m("black").c(1).box(-hw * 0.32, S + 0.52, o.zr + 0.285, 0.38, 0.2, 0.012).tube([-hw * 0.12, S + 0.5, o.zr + 0.28], [-hw * 0.08, S + 0.30, o.zr + 0.22], 0.01, 0.01, 5);
+    G.m("amber").c(1).box(-hw * 0.32 - 0.12, S + 0.57, o.zr + 0.295, 0.05, 0.025, 0.01);
+    G.m("tail").c(1).cyl(hw - 0.17, S + 0.05, o.zr + 0.16, 0.055, 0.055, 0.34, "y", 9);
+    G.m("lamp").c(1).box(0, o.y1 - t - 0.02, o.seatZ, 0.22, 0.03, 0.09);
+    G.m("black").c(0.8); [-1, 1].forEach(function (s) { G.box(s * hw * 0.5, o.wind[1] - 0.015, at(o.wind[1]) - 0.12, hw * 0.72, 0.012, 0.15, 0.25); });
+  }
+  /* DIRT WHERE IT COMES FROM: a second look at a part's colours. f(x, y, z, ny) -> how much of the paint is left (1 all) */
+  function grime(geos, f) {
+    ["paint", "gear"].forEach(function (k) { const g = geos[k]; if (!g) return; const P = g.attributes.position.array, N = g.attributes.normal.array, K = g.attributes.color.array; for (let i = 0; i < P.length; i += 3) { const q = f(P[i], P[i + 1], P[i + 2], N[i + 1]); K[i] *= q; K[i + 1] *= q * (0.96 + 0.04 * q); K[i + 2] *= q * (0.9 + 0.1 * q); } });
+    return geos;
+  }
+  /* THE WORDS ON IT. One picture (256) for every launcher truck, one quad a word: list [[word, x, y, z, nx, ny, nz, width]] */
+  const WORDS = ["DANGER  STAND CLEAR", "ROCKET BLAST AREA", "NO STEP", "LIFT HERE", "DIESEL ONLY", "TIRE PRESS 60 PSI", "6 ROCKETS 227 MM", "GUIDED MISSILE", "HYDRAULIC OIL", "MAX HEIGHT 3.2 M", "MAX HEIGHT 4.0 M", "B 07", "B 12", "HIGH VOLTAGE 400 HZ", "OUTRIGGER  KEEP OFF", "BATTERIES"];
+  let STEN = null; const STENG = {};
+  function stencilMat() {
+    if (STEN || typeof document === "undefined") return STEN; const c = document.createElement("canvas"); c.width = c.height = 256; const q = c.getContext("2d"); q.textAlign = "center"; q.textBaseline = "middle";
+    WORDS.forEach(function (w, i) { const warn = i === 0 || i === 1 || i === 13 || i === 14; if (warn) { q.fillStyle = "#c9a216"; q.fillRect(2, i * 16 + 1, 252, 14); } q.fillStyle = warn ? "#15150f" : "#e4dfcc"; q.font = "bold 13px 'Arial Narrow', Arial, sans-serif"; q.fillText(w, 128, i * 16 + 8.5, 246); });
+    const t = new (T().CanvasTexture)(c); t.anisotropy = 4;
+    return (STEN = new (T().MeshLambertMaterial)({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  }
+  function stencils(parent, list) {
+    const m = stencilMat(); if (!m) return null; const id = JSON.stringify(list), put = function (g) { const q = new (T().Mesh)(g, m); q.name = "stencils"; q.receiveShadow = true; q.renderOrder = 1; parent.add(q); return q; }; if (STENG[id]) return put(STENG[id]); const P = [], N = [], U = [];
+    list.forEach(function (d) {
+      const i = Math.max(0, WORDS.indexOf(d[0])), nx = d[4], ny = d[5], nz = d[6], w = d[7], h = w / 16, o = 0.006, flat = Math.abs(ny) > 0.5;
+      const rx = flat ? 1 : nz, rz = flat ? 0 : -nx, ux = 0, uy = flat ? 0 : 1, uz = flat ? -1 : 0;      // right and up, as one reads it
+      // (a short word does not get a wide plate: the picture's row is cut to it)
+      const cut = i === 0 || i === 1 || i === 13 || i === 14 ? 1 : Math.min(1, 0.09 * WORDS[i].length / 1.6 + 0.12);
+      [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]].forEach(function (c) { const a = c[0] * w / 2 * cut, b = c[1] * h / 2; P.push(d[1] + nx * o + rx * a + ux * b, d[2] + ny * o + uy * b, d[3] + nz * o + rz * a + uz * b); N.push(nx, ny, nz); U.push(0.5 + c[0] * cut / 2, 1 - (i + (1 - c[1]) / 2) / 16); });
+    });
+    const g = new (T().BufferGeometry)(); g.setAttribute("position", new (T().BufferAttribute)(new Float32Array(P), 3)); g.setAttribute("normal", new (T().BufferAttribute)(new Float32Array(N), 3)); g.setAttribute("uv", new (T().BufferAttribute)(new Float32Array(U), 2)); g.computeBoundingSphere();
+    return put(STENG[id] = g);
+  }
+  /* SOMETHING HEAVY MOVES: it gathers way, it slows before it is there. A number on `o` walks to `want`; `max` a second
+     at most, `acc` more a second. Returns true while it moves (the hydraulics are heard by it: systems/heavyvoice.js) */
+  function glide(o, key, want, max, acc, dt) {
+    const e = want - o[key], G = o._way || (o._way = {}), l = Math.abs(e); if (l < 1e-6) { G[key] = 0; o[key] = want; return false; }
+    const v = Math.min((G[key] || 0) + acc * dt, max, Math.sqrt(2 * acc * l) + max * 0.03); G[key] = v; o[key] += Math.sign(e) * Math.min(l, v * dt); return true;
   }
 
   /* the wheel set of one vehicle: one InstancedMesh for the tyres and one per
@@ -1284,7 +1390,7 @@
     geo: function () { return new Geo(); },
     lin: lin, rng: rngOf, scheme: scheme, mats: mats, flagMat: flagMat, flagRatio: flagRatio,
     decalGeo: decalGeo, meshes: meshes, tyre: tyre, m2: m2, ogpk: ogpk, figure: figure, WheeledRig: WheeledRig, Fx: Fx,
-    SCHEMES: SCHEMES, aff: aff, clamp: clamp, wrap: wrap,
+    SCHEMES: SCHEMES, cabShell: cabShell, grime: grime, stencils: stencils, stencilMat: stencilMat, glassT: glassT, glide: glide, aff: aff, clamp: clamp, wrap: wrap,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = CBZ.hullKit;
 })();
