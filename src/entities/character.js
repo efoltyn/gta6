@@ -9033,6 +9033,20 @@
     arm.rotation.x += A.x; arm.rotation.z += A.z; if (low) low.rotation.x += A.e;
     lockCharacterHips(ch);
   }
+  // AN ARM IS OFF: the other hand is clamped round what is left of it
+  // (shoulder x, y, z and the elbow, worked out for the reach across the chest: to the other upper arm, to the other forearm)
+  const HOLD_UP = [-0.6, 1.15, 0.55, -1.9], HOLD_LOW = [-1, 1.03, 1, -0.87];
+  function holdStump(ch, speed, dt) {
+    const st = ch._stumpAt, on = !!(st && st.parent && speed < 3.4 && ch._ab === "locomotion" && !ch.pose && !ch.verbHold && !ch.handCarry && !ch.aimingPose && !ch.legGone && !(ch.crouchK > 0.1));
+    const other = ch.armGone < 0 ? ch.parts.ra : ch.parts.la;
+    const k = ch._hsK = damp(ch._hsK || 0, on && other && other.visible !== false && !(ch.armGone < 0 && ch.sockets && ch.sockets.rightHand && ch.sockets.rightHand.children.some(inHand)) ? 1 : 0, 7, dt);
+    if (k < 0.02) return;
+    const s = ch.armGone < 0 ? 1 : -1, low = s > 0 ? ch.low.ra : ch.low.la, H = ch._stumpLow ? HOLD_LOW : HOLD_UP, own = s > 0 ? ch.parts.la : ch.parts.ra;
+    other.rotation.x += (H[0] - other.rotation.x) * k; other.rotation.y += (s * H[1] - other.rotation.y) * k; other.rotation.z += (s * H[2] - other.rotation.z) * k;
+    if (low) low.rotation.x += (H[3] - low.rotation.x) * k;
+    own.rotation.x += (-0.3 - own.rotation.x) * k * 0.8;          // drawn in, a little forward
+    if (ch.neck) ch.neck.rotation.x += (0.24 - ch.neck.rotation.x) * k * 0.5;
+  }
   function holdLegOff(ch) {
     const A = ch._hg; if (!A || !A.arm) return;
     A.arm.rotation.x -= A.x; A.arm.rotation.z -= A.z; if (A.low) A.low.rotation.x -= A.e;
@@ -9094,6 +9108,7 @@
     // pelvis 26 cm below them. The leg roots go where the pelvis draws its
     // hip joints (THE LEGS HANG FROM THE PELVIS'S OWN HIP JOINTS).
     if (ch.legHurt || ch._hgK) holdLeg(ch, ch._abSpd || 0, dt);
+    if (ch.armGone || ch._hsK > 0.02) holdStump(ch, ch._abSpd || 0, dt);
     if ((ch._say || ch._sy) && CBZ.sayHand) CBZ.sayHand.on(ch, dt);            // (one hand goes with the words: entities/poses.js SAYING)
     legRootsFollow(ch);
     if (ch.leanAt != null || ch._lnK) leanBack(ch, dt, ch._abSpd || 0);
@@ -10783,13 +10798,14 @@
     // STALE-FLAG GUARD: a pooled rig promoted with legGone still set for a
     // frame walks folded face-down; the hidden leg mesh is ground truth.
     if (ch.legGone) {
-      const gonePart = ch.legGone < 0 ? ch.parts.ll : ch.parts.rl;
-      if (gonePart && gonePart.visible !== false) { ch.legGone = 0; }
+      const gonePart = ch.legGone < 0 ? ch.parts.ll : ch.parts.rl, goneShin = ch.low && (ch.legGone < 0 ? ch.low.ll : ch.low.rl);
+      if (gonePart && gonePart.visible !== false && !(goneShin && goneShin.visible === false)) { ch.legGone = 0; }
     }
     const legGone = ch.legGone;                     // -1 left / +1 right / 0|undef
     const hurtSide = lh ? lh.side : 0;
     const sev = lh ? Math.min(1, lh.sev) : 0;
-    ch.limpSpeedMul = legGone ? 0.0 : (fresh ? 1 - sev * 0.5 : 1);
+    ch.limpSpeedMul = legGone ? 0.2 :               // (hopping on the leg he has)
+      (fresh ? 1 - sev * 0.5 : 1);
 
     // ---- legs: opposed hip swing + biomechanical knee flexion ----
     const legRate = 16, armRate = 14;
@@ -11201,7 +11217,8 @@
       ch.body.rotation.z += hurtSide * plant * sev * 0.16;
     }
 
-    // ---- LEG SEVERED: sink into a low crawl/collapse ----
+    // ---- LEG SEVERED: up on the one he has, his arms out for balance (in the
+    // city he is on the floor instead: systems/vitals.js stands) ----
     if (legGone) {
       ch._gOn = 0;
       const crawl = moving ? sinP : 0;
@@ -11214,8 +11231,8 @@
       if (goodLeg) { goodLeg.rotation.x = damp(goodLeg.rotation.x, -0.5 + crawl * 0.5, 10, dt); goodLeg.scale.y = damp(goodLeg.scale.y, 1, 10, dt); }
       setKnee(goodKnee, 0.85 - crawl * 0.3, 10);
       if (stumpLeg) stumpLeg.rotation.x = damp(stumpLeg.rotation.x, -0.2, 10, dt);
-      if (ch.parts.la) { ch.parts.la.rotation.x = damp(ch.parts.la.rotation.x, -1.5 + crawl * 0.6, 10, dt); ch.parts.la.rotation.z = damp(ch.parts.la.rotation.z, 0.2, 10, dt); }
-      if (ch.parts.ra) { ch.parts.ra.rotation.x = damp(ch.parts.ra.rotation.x, -1.5 - crawl * 0.6, 10, dt); ch.parts.ra.rotation.z = damp(ch.parts.ra.rotation.z, -0.2, 10, dt); }
+      if (ch.parts.la) { ch.parts.la.rotation.x = damp(ch.parts.la.rotation.x, -0.35 + crawl * 0.3, 10, dt); ch.parts.la.rotation.z = damp(ch.parts.la.rotation.z, 0.5, 10, dt); }
+      if (ch.parts.ra) { ch.parts.ra.rotation.x = damp(ch.parts.ra.rotation.x, -0.35 - crawl * 0.3, 10, dt); ch.parts.ra.rotation.z = damp(ch.parts.ra.rotation.z, -0.5, 10, dt); }
       setElbow(J.la, -0.7 - crawl * 0.25, 10); setElbow(J.ra, -0.7 + crawl * 0.25, 10);
       if (ch.neck) ch.neck.rotation.x = damp(ch.neck.rotation.x, -0.5, 9, dt);
       lockCharacterHips(ch);
