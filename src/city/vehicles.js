@@ -7330,6 +7330,7 @@
   /* WHICH VOICE (systems/carsound.js): the engine that lies under its lid says it (enginebay.js kindOf), a car
      with a file of its own says it itself, a motorcycle by what it is built as. */
   const VOICE = { i4: "sedan", v6: "v6", v8: "truck", v8c: "muscle", i6: "diesel", midi6: "diesel", flat6: "flat6", mid8: "sports", mid12: "v12", mid12g: "hyper", v12: "hush", v12c: "spyder", v8t: "massif", ev: "ev" };
+  CBZ.carVoice = engineFlavor;
   function engineFlavor(car) {
     const feel = car._playerCarFeel, cls = feel && feel.class, u = car.group && car.group.userData;
     if (cls === "motorcycle") return /chopper|cruiser|bobber|scrambler/i.test((car.model && (car.model.name + " " + (car.model.designStyle || ""))) || "") ? "twin" : "bike";
