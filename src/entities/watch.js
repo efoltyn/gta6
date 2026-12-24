@@ -1052,6 +1052,8 @@
     reg.push(r);
     return r;
   }
+  // (taken apart for good: city/peds.js rigRelease)
+  function forget(rig) { const r = recOf(rig); if (!r) return; unmount(r); const i = reg.indexOf(r); if (i >= 0) { reg.splice(i, 1); if (cursor >= i) cursor = Math.max(0, cursor - 1); } rig._ww = null; }
   // the wardrobe dressed this body: re-roll the role watch against the record
   function restyle(rig, rec) {
     const r = recOf(rig) || fit(rig, null);
@@ -1332,7 +1334,7 @@
            off-graph and brings them back, so a parked body is remembered
            WEAKLY: back on the graph it rejoins the roster with its own
            record; dropped for good, the GC takes it and the note. */
-        if (r.detachedT && now - r.detachedT > 15) {
+        if (r.detachedT && now - r.detachedT > 1.5) {
           unmount(r); reg.splice(cursor, 1); cursor--;
           if (r.rig && typeof WeakRef === "function") parked.push(new WeakRef(r.rig));
           else if (r.rig) r.rig._ww = null;
@@ -1382,6 +1384,7 @@
     version: 1,
     STYLES: STYLES,
     LOOK_STYLE: LOOK_STYLE,
+    forget: forget,
     fit: fit,                       // character.js: every body built
     restyle: restyle,               // (rig, outfitRecord) — the wardrobe wrapper calls it
     wear: function (rig, style) {   // force a role watch (null = bare wrist)

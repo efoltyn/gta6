@@ -3460,8 +3460,11 @@
     if (D.rootUd) for (const key in D.rootUd) nc.group.userData[key] = fromMark(D.rootUd[key], map, memo, 0);
     return map;
   }
+  // a body taken apart is on nobody's list any more (each of them held it whole for seconds, and a walk takes one apart every step)
+  function rigGone(ch) { if (!ch) return; if (CBZ.faceForget) CBZ.faceForget(ch); if (CBZ.wristwatch && CBZ.wristwatch.forget) CBZ.wristwatch.forget(ch); }
   function rigRelease(p) {
-    const ch = p.char, g0 = p.group;
+    const ch = p.char, g0 = p.group, W = CBZ.wristwatch;
+    if (W && W.forget) W.forget(ch);      // (his watch is made anew with him: it is no part of what he had on)
     nearTier(ch);
     const probe = seededRig(p._rigSeed, ch.look);
     let D = null;
@@ -3474,7 +3477,8 @@
       ok = rigSig(probe.group) === rigSig(g0);
       for (let i = 0; i < D.extras.length; i += 2) { const par = pm[D.extras[i]] || probe.group, a = par.children; a.splice(a.indexOf(D.extras[i + 1]), 1); }
     }
-    if (!ok) { p._rigKeep = true; rigStats.kept++; return false; }
+    rigGone(probe);
+    if (!ok) { if (W && W.forget) W.fit(ch); p._rigKeep = true; rigStats.kept++; return false; }
     D.sig = rigSig(g0);
     for (let i = 1; i < D.extras.length; i += 2) { const e = D.extras[i]; if (e.parent) e.parent.remove(e); }
     // the stand-in: the person's own position, facing and root userData
@@ -3482,7 +3486,7 @@
     Object.defineProperty(holder, "position", { configurable: true, enumerable: true, value: p.pos });
     holder.quaternion.copy(g0.quaternion);
     holder.visible = g0.visible;
-    D.look = ch.look; D.personId = ch.personId;
+    D.look = ch.look; D.personId = ch.personId; rigGone(ch);
     p._rigRel = D;
     p.char = null;
     p.group = holder;
