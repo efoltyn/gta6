@@ -4524,6 +4524,12 @@
         zc: lerpN(0, nZc, u), n: lerpN(1.9, 2.0, u), tw: u * u,
       });
     }
+    /* THE FRONT LEANS BACK FROM THE CHEST TO THE THROAT IN ONE LINE. The rows over the
+       arm's pivot are packed as tight as the arm is thick (shS), and all of the
+       chest's depth went in there: a ledge three centimetres deep at the height of
+       the armpit with an upright wall over it, a hard line across every shirt. */
+    { const yA = kY(0.70), rA = rows.reduce((q, r) => (Math.abs(r.y - yA) < Math.abs(q.y - yA) ? r : q)), zA = rA.zf, yB = yN, zB = nRz + nZc + 0.015 * vs;
+      for (const r of rows) if (r.y > rA.y && r.y < yB) { const t = (r.y - rA.y) / (yB - rA.y); r.zf = Math.max(0.6 * r.zf, zA + (zB - zA) * (0.45 * t + 0.55 * t * t) - r.zc); } }
     // an older back rounds and the shoulders roll forward
     if (elder > 0) for (const r of rows) { const k = (r.y - base) / sp; r.zc += 0.05 * elder * D * sm01((k - 0.7) / 0.4); }
     // THE NECK IS CARRIED BY THE BACK: wherever the neck column is buried (it
@@ -4934,11 +4940,11 @@
     // flaring 7% at its foot) and, behind, the body's own nape (the column's
     // back is held behind the buried neck: torsoSpec THE NECK IS CARRIED BY THE BACK)
     const nk = S.at(S.yTop);
-    const xN = S.nRx + 0.030 * S.vs, zN = S.nRz + 0.030 * S.vs, zbN = Math.max(zN, nk.zb + 0.014 * S.vs);
+    const xN = S.nRx + 0.016 * S.vs, zN = S.nRz + 0.016 * S.vs, zbN = Math.max(zN, nk.zb + 0.010 * S.vs);
     const yNk = yTop + jacketTop(S).rise;
     // the shirt collar's band (partRings "collar": neck + 2.2 cm, x1.07 at its
     // foot 5 cm under the neck ring, x0.99 at its top): no ring cuts into it
-    const cRx = S.nRx + 0.022 * S.vs, cRz = S.nRz + 0.022 * S.vs, cl = 0.008 * S.vs;
+    const cRx = S.nRx + 0.008 * S.vs, cRz = S.nRz + 0.008 * S.vs, cl = 0.006 * S.vs;
     const clearCollar = function (r) {
       const t = cl01((r.y - (S.yN - 0.05 * S.vs)) / (0.088 * S.vs)), k = r.y > S.yN + 0.045 * S.vs ? 0 : 1.07 - 0.08 * t;
       if (!k) return;
@@ -5127,7 +5133,7 @@
         const r = [mk(S.yN + 0.022 * S.vs, 0, 0.95, 1), mk(S.yN + 0.006 * S.vs, 0.005 * S.vs, 1, 0.6), mk(S.yN - 0.006 * S.vs, 0.013 * S.vs, 1, 0.3, 0.010 * S.vs - fr), mk(S.yN - 0.032 * S.vs, 0.021 * S.vs, 1, 0, 0.004 * S.vs - fr)];
         return far ? [r[0], r[2], r[3]] : r;
       }
-      const rx = S.nRx + 0.022 * S.vs, rz = S.nRz + 0.022 * S.vs, h = 0.027 * S.vs;
+      const rx = S.nRx + 0.008 * S.vs, rz = S.nRz + 0.008 * S.vs, h = 0.027 * S.vs;      // (a finger and a half off it, it was a ring round the neck with the sky in it)
       const mk = (y, m, v, dtf) => tuck({ y, a: rx * m, zf: rz * m, zb: rz * m, zc: S.nZc, n: 2, tw: 1, tf: S.tf + (dtf || 0), tb: S.tb, k: 2, v });
       const r = [mk(S.yN + h, 0.99, 1, 0.012 * S.vs), mk(S.yN + 0.5 * h, 1.0, 0.62, 0.006 * S.vs), mk(S.yN - 0.012 * S.vs, 1.02, 0.25), mk(S.yN - 0.05 * S.vs, 1.07, 0)];
       return far ? [r[0], r[2], r[3]] : r;
@@ -5140,9 +5146,16 @@
     // counter-rotating pelvis yaw animated a run stride.
     const yTuck = Math.max(S.yBot, S.pTop - 0.022 * S.vs);
     let y0, y1, n;
+    /* A SHIRT WORN OUT. Every loose shirt was a tucked one with a second piece of cloth
+       hung round the belt: a seam at the waist and a little skirt under it. A shirt
+       that hangs out IS longer (spec.hem: how far under the waistband): the same cloth
+       from the shoulder down over the hips, straight from the chest. */
+    const loose = spec.hem > 0 && (part === "waist" || part === "chest" && !(S.chestBot > S.base + 0.001)), hangs = spec.hem > 0 && (loose || part === "chest");
+    const hangR = hangs ? S.at(S.base + (S.adultF ? 0.56 : 0.62) * S.sp) : null, hangK = S.adultF ? 0.90 : 0.955, hangIn = hangs ? jacketArmIn(S) : null;
     if (part === "chest") { y0 = S.chestBot > S.base + 0.001 ? S.chestBot : yTuck; y1 = S.yTop; n = TORSO_COUNTS[S.chestBot > S.base + 0.001 ? "chestTop" : "chest"][far]; }
     else if (part === "waist") { y0 = Math.min(yTuck, S.chestBot - 0.02 * S.vs); y1 = S.chestBot + WAIST_TUCK; n = TORSO_COUNTS.waist[far]; }
     else { y0 = spec.y0; y1 = Math.min(spec.y1, S.yTop); n = TORSO_COUNTS[part][far]; }
+    if (loose) y0 = S.pTop - spec.hem;
     const off = shell ? spec.off : 0;
     /* THE JACKET COVERS THE SEAT. A suit jacket hangs to about the bottom of
        the seat; the shell stopped at the hip joint at the back and was swept
@@ -5195,7 +5208,15 @@
         if (part === "jacket") r.y += off * 0.9 * sm01((r.k - 0.9) / 0.2);
         else if (r.k > 1) r.y += off * 0.9;
       }
-      if (part === "waist") {                                   // tuck only the overlapped top inside the chest
+      if (hangs && y < hangR.y) {
+        const w = sm01((hangR.y - y) / (0.10 * S.sp)), a0 = r.a, low = y < S.pTop + 0.03, p = low ? S.pel(Math.max(S.pBot, Math.min(y, S.pTop))) : null, seat = low && S.gluteBack ? S.gluteBack(y) : 0;
+        if (p) { r.a = Math.max(r.a, p.a); r.zf = Math.max(r.zf, p.zf); r.zb = Math.max(r.zb, p.zb + seat); }
+        const body = r.a, cl = (0.016 + 0.010 * sm01((S.pTop + 0.02 - y) / 0.06)) * S.vs;
+        r.a = Math.max(r.a + cl * w, lerpN(a0, hangR.a * hangK, w)); r.zf = Math.max(r.zf + cl * w, lerpN(r.zf, hangR.zf * (S.adultF ? 1.02 : 0.97), w)); r.zb = Math.max(r.zb + cl * w, lerpN(r.zb, hangR.zb * 0.93, w));
+        if (y > S.hipY + 0.10 * S.pk) r.a = Math.max(body + 0.006 * S.vs, Math.min(r.a, hangIn(y)));      // (the arm hangs beside it)
+        if (y < S.hipY + 0.10 * S.pk) { r.a = Math.max(r.a, S.thighOut + 0.012 * S.vs); r.zf = Math.max(r.zf, S.thighF + 0.016 * S.vs); r.n = Math.max(r.n, 2.7); }
+      }
+      if (part === "waist" && !hangs) {                          // tuck only the overlapped top inside the chest
         const m = 1 - (S.adultF ? 0.036 : 0.025) * cl01((y - S.chestBot - 0.002) / 0.03);
         r.a *= m; r.zf *= m; r.zb *= m;
       }
@@ -5214,7 +5235,8 @@
       for (const d of far ? [-1, -0.4, 0.3, 0.75, HOLE_TOP] : [-1.4, -1.2, -1, -0.8, -0.6, -0.4, -0.2, 0, 0.2, 0.4, 0.58, 0.72, 0.82, 0.89, HOLE_TOP]) ys.push(S.shoulderY + d * S.R);
       ys.sort((a, b) => a - b);
     }
-    if ((part === "chest" || part === "waist") && y0 < S.pTop + 0.005 * S.vs) {
+    if (loose) { for (const k of [0.33, 0.66]) ys.push(S.pTop - spec.hem * k); ys.push(y0 + 0.004 * S.vs); ys.sort((a, b) => a - b); ys = ys.filter((y, i) => i === 0 || y - ys[i - 1] > 0.002 * S.vs); }
+    else if ((part === "chest" || part === "waist") && y0 < S.pTop + 0.005 * S.vs) {
       // Explicit waistband seam rings so the shirt meets pTop cleanly without
       // chord-cutting across the pelvis rim or poking out during run twist.
       const seamYs = far
@@ -5275,7 +5297,7 @@
         // the neck, a finger clear of it, turned in under the skin (it used to
         // graze the neck's own flare, and where two shallow surfaces cross the
         // line is a sawtooth). A shirt with a collar wears that over it.
-        const t = rings[0], w = 0.017 * S.vs;
+        const t = rings[0], w = 0.007 * S.vs;
         t.a = S.nRx + w; t.zf = Math.max(S.nRz + w, 0); t.zb = S.nRz + w; t.y -= 0.004 * S.vs;
         rings.unshift(Object.assign({}, t, { y: t.y - 0.012 * S.vs, a: S.nRx + 0.004 * S.vs, zf: S.nRz + 0.004 * S.vs, zb: S.nRz + 0.004 * S.vs }));
         if (!far) rings.unshift(Object.assign({}, rings[0], { y: t.y - 0.014 * S.vs, a: S.nRx * 0.85, zf: S.nRz * 0.85, zb: S.nRz * 0.85 }));
@@ -5399,7 +5421,7 @@
           }
         }
         else if (part !== "collar") {
-          z += featZ(S, R.k, p.xn, p.c, skinK) * shellRelief;
+          z += featZ(S, R.k, p.xn, p.c, skinK) * shellRelief * (spec.hem > 0 ? 1 - 0.85 * sm01((S.base + 0.60 * S.sp - p.y) / (0.12 * S.sp)) : 1);
           if (part === "chest" && y > S.shoulderY) {                // over the armhole: the shoulder's ball stays under the cloth
             const dx = Math.abs(x) - S.AX, dy = y - S.shoulderY, rb = GIRDLE_BALL * S.R + 0.004 * S.vs, d2 = rb * rb - dx * dx - dy * dy;
             if (d2 > 0 && Math.abs(z) < Math.sqrt(d2)) z = (z < 0 ? -1 : 1) * Math.sqrt(d2);
@@ -5407,7 +5429,7 @@
           // Keep the tucked shirt/waist skirt strictly inside the pelvis across
           // standing rest, gluteal cleft indentation, running pelvis yaw
           // (±0.25 rad), and pelvisFollowMorphs hip articulation.
-          if ((part === "chest" || part === "waist") && y < S.pTop + 0.003 * S.vs) {
+          if (!spec.hem && (part === "chest" || part === "waist") && y < S.pTop + 0.003 * S.vs) {
             const rr = Math.hypot(x, z);
             if (rr > 1e-5) {
               const P = S.pel(Math.max(S.pBot, Math.min(y, S.pTop)));
@@ -5523,6 +5545,21 @@
         N.setXYZ(q, nx / m, ny / m, nz / m);
       }
       function far2(i) { return k[Math.min(3, rings.length < 4 && i ? i + 1 : i)]; }
+    }
+    if (part === "pelvis") {
+      /* HIPS, CROTCH AND THIGHS ARE ONE FORM. The hips lay over the tops of the thighs
+         with a shading of their own, so their lower edge was drawn across both legs: a
+         pair of briefs over the trousers. Where the two overlap the hips are shaded as
+         the thigh that lies under them, and turn into themselves over a hand's breadth
+         above it. */
+      const N = g.attributes.normal, r = S.thighF, hx = S.P.hipX;
+      for (let i = 0; i < nUsed; i++) {
+        const x = Pp[i * 3], y = Pp[i * 3 + 1] + oy, z = Pp[i * 3 + 2], ax = Math.abs(x), w = 1 - sm01((y - S.hipY + 0.03 * S.pk) / (0.12 * S.pk));
+        if (w <= 0 || Fc[i] > 3) continue;
+        const mid = sm01(ax / (0.55 * r)), nx = (ax - hx) * mid * Math.sign(x), nz = z, l = Math.hypot(nx, nz) || 1, ny = 0.06;
+        let a = lerpN(N.getX(i), nx / l, w), b = lerpN(N.getY(i), ny, w), c = lerpN(N.getZ(i), nz / l, w); const m = Math.hypot(a, b, c) || 1;
+        N.setXYZ(i, a / m, b / m, c / m);
+      }
     }
     if (part === "pelvis" && S.adultF) {
       for (let i = 0; i < nUsed; i++) {
@@ -5683,7 +5720,7 @@
     // painted-collar pools one per neck, not one per body type
     const who = part === "collar" ? "N" + [S.nRx, S.nRz, S.nZc, S.tf, S.tb, S.vs].map((x) => x.toFixed(4)).join(",") : S.key;
     if (part === "collar") sp.key = who + "|collar|" + (sp.bare ? 1 : 0) + "|" + [box.w, box.h, box.d].map((x) => (+x).toFixed(4)).join(",");
-    else sp.key = who + "|" + part + "|" + [box.w, box.h, box.d, box.y, origin, sp.y0 || 0, sp.y1 || 0, sp.off || 0, sp.flat || 0, sp.bare ? 1 : 0, sp.seated ? 1 : 0, sp.brief ? 1 : 0].map((x) => (+x).toFixed(4)).join(",") + (sp.skinny ? "|skin" : "") +
+    else sp.key = who + "|" + part + "|" + [box.w, box.h, box.d, box.y, origin, sp.y0 || 0, sp.y1 || 0, sp.off || 0, sp.flat || 0, sp.bare ? 1 : 0, sp.seated ? 1 : 0, sp.brief ? 1 : 0, sp.hem || 0].map((x) => (+x).toFixed(4)).join(",") + (sp.skinny ? "|skin" : "") +
       (sp.lapel ? "|L" + [sp.lapel.xr, sp.lapel.yb, sp.lapel.g0].map((x) => (+x).toFixed(4)).join(",") : "");
     return sp;
   }
@@ -5693,6 +5730,24 @@
     m.castShadow = m.receiveShadow = true;
     return m;
   }
+  /* how far a shirt hangs under the waistband (model units; 0: tucked in). His chest and
+     waist are baked again in the paint they have on; seated: it stops at the lap. */
+  function shirtHem(ch, len) {
+    const s = ch && ch.skinSlots; if (!s) return;
+    len = len > 0 ? len : 0; ch._shirtHem = len || undefined;
+    for (const m of s.torso || []) {
+      const sp = m && m.userData.torsoPart; if (!sp || !!sp.jacketOnly || (sp.hem || 0) === len) continue;
+      const n = partSpec(sp.S, sp.part, sp.box, sp.origin, { skin: sp.skin, skinny: sp.skinny, hem: len }); n.lod = sp.lod; if (sp.skinny) n.key += /\|skin/.test(n.key) ? "" : "|skin";
+      m.userData.torsoPart = n; if (m.geometry && m.geometry.userData && m.geometry.userData.torso) m.geometry = partGeometry(m);
+    }
+  }
+  CBZ.humanShirtHem = shirtHem;
+  // the shirt over his chest as one plain shape, for what is sewn to its neckline (entities/wornkit.js): columns round the neck, rings down from it
+  CBZ.humanChestCloth = function (ch) {
+    const m = ch && ch.skinSlots && ch.skinSlots.torso && ch.skinSlots.torso[0], sp = m && m.userData.torsoPart; if (!sp || sp.part !== "chest") return null;
+    const g = torsoBake(partSpec(sp.S, "chest", sp.box, sp.origin, { skin: -1 }), 1, null), T = g.userData.torso;
+    return { g, y: sp.origin, first: 2, rings: T.rings, cols: TORSO_COLS.front.length + TORSO_COLS.back.length + 2 * TORSO_COLS.side.length };
+  };
   // BARE OR CLOTHED: a chest in the wearer's own skin colour shows the muscle
   // whole; cloth over it bridges the grooves (featZ sk). Read off the mesh's
   // colour whenever its geometry is asked for, so stripping a shirt bares it.

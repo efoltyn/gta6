@@ -42,9 +42,16 @@
   const THREE = window.THREE;   // bind locally so the bare-THREE refs resolve (browser always has it; harness stubs it). clothes.js stays defined even headless — outfits.js/peds.js consume its API unconditionally.
 
   // ---- the atlas layout (one canvas per outfit) ----------------------------
-  const W = 128, H = 256, W0 = W;
-  const COLS = { front: [0, 64], back: [64, 96], side: [96, 112], cap: [112, 128] };
-  const ROWS = { torso: [0, 96], jacket: [96, 176], arm: [176, 216], leg: [216, 256] };
+  /* TWO SHEETS SIDE BY SIDE. One column of rows gave the chest 64 texels across and 96 down:
+     a texel of a print was half a centimetre by seven millimetres, and a number, a skull, a
+     tie's stripe were a smear at two metres. The shirt and the sleeves have the left half
+     now, the jacket and the trousers the right: twice the lines for each of them, a texel
+     about four millimetres either way. A row is [top, bottom, where its columns begin]. */
+  const W = 256, H = 256, W0 = W;
+  const COLS = { front: [0, 72], back: [72, 104], side: [104, 120], cap: [120, 128] };
+  const ROWS = { torso: [0, 176, 0], jacket: [0, 176, 128], arm: [176, 256, 0], leg: [176, 256, 128] };
+  // a dot is round on the body: how many texels high for one across, by row and column
+  const ROUND = { torso: { front: 1.15, back: 0.62, side: 0.95, cap: 1 }, jacket: { front: 1.15, back: 0.62, side: 0.95, cap: 1 }, arm: { front: 0.22, back: 0.42, side: 0.80, cap: 1 }, leg: { front: 0.24, back: 0.48, side: 0.90, cap: 1 } };
   // part dims MUST match entities/character.js boxes; jacket = inflated torso
   /* A SHORT SLEEVE ENDS MID-UPPER-ARM. The arm row runs shoulder (0) to wrist
      crease (1); the upper arm shows the top ~0.64 of it (character.js tags its
@@ -281,18 +288,18 @@
 
   // ---- per-row painter: draws in 0-1 coords of a column region --------------
   function rowPainter(ctx, rowName) {
-    const ry0 = ROWS[rowName][0], ry1 = ROWS[rowName][1], rh = ry1 - ry0;
+    const ry0 = ROWS[rowName][0], ry1 = ROWS[rowName][1], rh = ry1 - ry0, X0 = ROWS[rowName][2], RO = ROUND[rowName];
     function rect(col, x, y, w, h, color) {
       const c = COLS[col], cw = c[1] - c[0];
       ctx.fillStyle = color;
-      ctx.fillRect(c[0] + x * cw, ry0 + y * rh, Math.max(1, w * cw), Math.max(1, h * rh));
+      ctx.fillRect(X0 + c[0] + x * cw, ry0 + y * rh, Math.max(1, w * cw), Math.max(1, h * rh));
     }
     function poly(col, pts, color) {
       const c = COLS[col], cw = c[1] - c[0];
       ctx.fillStyle = color;
       ctx.beginPath();
       for (let i = 0; i < pts.length; i++) {
-        const px = c[0] + pts[i][0] * cw, py = ry0 + pts[i][1] * rh;
+        const px = X0 + c[0] + pts[i][0] * cw, py = ry0 + pts[i][1] * rh;
         if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
       }
       ctx.closePath(); ctx.fill();
@@ -300,11 +307,11 @@
     function dot(col, x, y, r, color) {
       const c = COLS[col], cw = c[1] - c[0];
       ctx.fillStyle = color;
-      ctx.beginPath(); ctx.arc(c[0] + x * cw, ry0 + y * rh, Math.max(1, r * cw), 0, 6.2832); ctx.fill();
+      ctx.beginPath(); const q = Math.max(1, r * cw); if (ctx.ellipse) ctx.ellipse(X0 + c[0] + x * cw, ry0 + y * rh, q, Math.max(1, q * RO[col]), 0, 0, 6.2832); else ctx.arc(X0 + c[0] + x * cw, ry0 + y * rh, q, 0, 6.2832); ctx.fill();
     }
     function clear(col, x, y, w, h) {
       const c = COLS[col], cw = c[1] - c[0];
-      ctx.clearRect(c[0] + x * cw, ry0 + y * rh, w * cw, h * rh);
+      ctx.clearRect(X0 + c[0] + x * cw, ry0 + y * rh, w * cw, h * rh);
     }
     function clearPoly(col, pts) {
       ctx.save(); ctx.globalCompositeOperation = "destination-out";
@@ -321,7 +328,7 @@
       g1.addColorStop(0.3, "rgba(255,255,255,0)");
       g1.addColorStop(0.6, "rgba(0,0,0,0)");
       g1.addColorStop(1, "rgba(0,0,0,0.12)");
-      ctx.fillStyle = g1; ctx.fillRect(0, ry0, COLS.side[1], rh);  // cap stays flat-lit
+      ctx.fillStyle = g1; ctx.fillRect(X0, ry0, COLS.side[1], rh);  // cap stays flat-lit
       ctx.restore();
     }
     return { rect, poly, dot, clear, clearPoly, fill, shade };
@@ -438,18 +445,8 @@
     const l = 0.3 * ((hex >> 16) & 255) + 0.59 * ((hex >> 8) & 255) + 0.11 * (hex & 255);
     return l < 70 ? tone(hex, 0.3) : tone(hex, -0.45);
   }
-  function paintTie(T, hex, y1, clipV) {
-    const c = hx(hex), a = 0.032, b = 0.052, tipH = 0.05, kn = 0.105;
-    T.poly("front", fpts([[-0.05, 0], [0.05, 0], [0.034, kn], [-0.034, kn]]), tone(hex, -0.16));
-    T.poly("front", fpts([[-0.004, 0], [0.004, 0], [0.003, kn * 0.6], [-0.003, kn * 0.6]]), tone(hex, -0.45));   // the dimple runs out of the knot
-    if (clipV) {                                               // tucked into a waistcoat at its V (apex y1, top half-width clipV)
-      const yc = y1 * (1 - a / clipV);
-      T.poly("front", fpts([[-a, kn], [a, kn], [a, yc], [0, y1], [-a, yc]]), c);
-      return;
-    }
-    T.poly("front", fpts([[-a, kn], [a, kn], [b, y1 - tipH], [0, y1], [-b, y1 - tipH]]), c);
-    T.poly("front", fpts([[a - 0.008, kn], [a, kn], [b, y1 - tipH], [b - 0.01, y1 - tipH]]), tone(hex, -0.25));   // one edge in shadow
-  }
+  // (a tie is cloth of its own now, a knot and a blade on the shirt: entities/wornkit.js "tie". A painter only says that there is one, and whether it goes in under a waistcoat)
+  function paintTie(T, hex, y1, clipV) { T.tied = { tie: hex | 0, vest: clipV ? 1 : 0 }; }
 
   // formalTorso(T, J, jacketHex, lapelCss, opts) — the shirt row and the open
   // jacket shell. opts: tie(hex) | bow, vest(hex|true), db, lapelType
@@ -478,20 +475,16 @@
       for (let i = 0; i < 5; i++) T.dot("front", fx(0), vY + 0.06 + i * 0.085, 0.011, tone(vhex, 0.3));
       T.rect("front", fx(-0.3), 0.64, 0.13, 0.016, tone(vhex, -0.35));
       T.rect("front", fx(0.17), 0.64, 0.13, 0.016, tone(vhex, -0.35));
-      if (opts.tie != null) paintTie(T, opts.tie, vY, vV);
-      else if (opts.bow) { for (let i = 0; i < 2; i++) T.dot("front", fx(0), 0.17 + i * 0.09, 0.011, "#15161a"); paintBow(T, 0x0b0c10); }
+      if (opts.bow) for (let i = 0; i < 2; i++) T.dot("front", fx(0), 0.17 + i * 0.09, 0.011, "#15161a");
     } else if (opts.bow) {
       // the dress shirt's pleated bib, three studs, and the cummerbund at the
       // natural waist (what the single button opens onto)
       for (const px of [-0.1, -0.06, 0.06, 0.1]) T.rect("front", fx(px) - 0.004, 0.1, 0.008, 0.5, shirtLo);
       for (let i = 0; i < 3; i++) T.dot("front", fx(0), 0.2 + i * 0.12, 0.012, "#15161a");
-      paintBow(T, 0x0b0c10);
       const cb = "#0d0e12";
       T.rect("front", 0, TAILOR.tWaist - 0.05, 1, TAILOR.tBelt - TAILOR.tWaist + 0.05, cb);
       for (let i = 1; i < 4; i++) T.rect("front", 0, TAILOR.tWaist - 0.05 + i * 0.026, 1, 0.005, tone(0x0d0e12, 0.2));
-    } else if (opts.tie != null) {
-      paintTie(T, opts.tie, TAILOR.tBelt - 0.025, 0);
-    }
+    } else for (let i = 0; i < 7; i++) T.dot("front", fx(0.001), 0.13 + i * 0.095, 0.0075, tone(shirtHex, -0.30));      // (the buttons down it; the tie over them is cloth of its own, entities/wornkit.js)
     // THE SKIRT OF THE JACKET. The shell's front hem is swept up to the seated
     // lap line (entities/character.js partRings: hip joint + half a thigh),
     // which standing is the natural waist (torso row 0.77-0.81 on every body),
@@ -514,27 +507,13 @@
     if (ctx) patternRow(J, ctx, jacketHex, opts.pattern);    // cloth first: lapels/pockets draw over it
     const yb = db ? 0.66 : opts.bow ? 0.76 : vhex != null ? 0.72 : 0.74;   // the fastening (V apex)
     const g0 = opts.close ? 0.19 : TAILOR.neck, gy = 0.1;   // neck opening, straight down to the gorge
-    const shadow = "rgba(0,0,0,0.28)", sheen = "rgba(255,255,255,0.12)";
-    // THE COLLAR: jacket cloth round the neck and down to the gorge, a shade
+        // THE COLLAR: jacket cloth round the neck and down to the gorge, a shade
     // darker than the chest (it stands off it) so the notch below reads.
-    const collar = tone(jacketHex, -0.1);
-    if (lt !== "shawl") fboth(J, [[g0 - 0.01, 0], [g0 + 0.09, 0], [0.36, 0.13], [0.31, 0.126], [g0 - 0.01, 0.07]], collar);
-    // THE LAPEL (wearer's left, mirrored): from the gorge out to its point,
-    // down the belly to the fastening; the inner edge is the V itself.
-    let lap;
-    if (lt === "peak") lap = [[g0 - 0.02, 0.06], [0.31, 0.126], [0.455, 0.08], [0.375, 0.27], [0.02, yb]];
-    else if (lt === "shawl") lap = [[g0 - 0.02, 0], [g0 + 0.085, 0], [0.33, 0.14], [0.35, 0.26], [0.27, 0.44], [0.02, yb]];
-    else lap = [[g0 - 0.02, 0.06], [0.31, 0.126], [0.3, 0.162], [0.385, 0.176], [0.335, 0.27], [0.02, yb]];
-    fboth(J, lap, lapelCss);
-    // the lapel stands proud: a shadow along its outer edge, a sheen along the ROLL
-    const out = lap.slice(lt === "notch" ? 3 : 2);
-    for (let i = 0; i < out.length - 1; i++) {
-      const p = out[i], q = out[i + 1];
-      fboth(J, [p, q, [q[0] + 0.012, q[1] + 0.004], [p[0] + 0.012, p[1] + 0.004]], shadow);
-    }
-    fboth(J, [[g0, gy], [g0 + 0.02, gy], [0.022, yb - 0.01], [0, yb]], sheen);
-    if (lt !== "shawl") fboth(J, [[g0 - 0.01, 0.07], [0.31, 0.126], [0.31, 0.134], [g0 - 0.01, 0.078]], shadow);  // the gorge seam
-    if (opts.satin) fboth(J, [[g0, gy], [g0 + 0.035, gy], [0.03, yb - 0.02], [0, yb]], "rgba(255,255,255,0.10)");  // satin catches light at the roll
+    /* (its collar and lapels are cloth of their own, one piece from the nape to the button:
+       entities/wornkit.js rollCollar. They were painted here as well, a paler patch with a
+       torn edge under the real one.) Where the cut runs stays here. */
+    const collar = tone(jacketHex, -0.1); void lapelCss;
+    if (lt === "shawl" && opts.satin) fboth(J, [[g0 - 0.02, 0], [g0 + 0.085, 0], [0.33, 0.14], [0.35, 0.26], [0.27, 0.44], [0.02, yb]], tone(jacketHex, 0.05));
     // THE BREAST POCKET: a welt high on the left chest, clear of the lapel
     // (the hip pockets are on the skirt, below the shell's swept hem)
     J.poly("front", fpts([[0.285, 0.375], [0.43, 0.36], [0.43, 0.382], [0.285, 0.397]]), tone(jacketHex, -0.32));
@@ -578,7 +557,8 @@
     if (!db) J.clearPoly("front", fpts([[0, yb + 0.045], [0.1, 1], [-0.1, 1]]));
     J.shade();
     // (lap: the V's apex row — character.js models the lapels' roll off it)
-    return opts.bow ? { bow: 0x0b0c10, fp: 1, lap: yb, gorge: g0 } : (opts.tie != null ? { tie: opts.tie | 0, fp: 1, lap: yb, gorge: g0 } : { fp: 1, lap: yb, gorge: g0 });
+    const cutAt = { fp: 1, lap: yb, gorge: g0, shirt: shirtHex, vest: vhex != null ? 1 : 0 };
+    return Object.assign(cutAt, opts.bow ? { bow: 0x0b0c10 } : opts.tie != null ? { tie: opts.tie | 0 } : {});
   }
   // formalLimbs: sleeves with a shirt cuff and surgeon's cuff buttons; creased
   // trousers that break on the shoe; a satin braid down a dinner suit's outseam;
@@ -673,9 +653,7 @@
     let placketTop = 0.1;
     if (o.tie != null) {
       // blade from row 0 (the knot is on the collar band, clothes.js yoke atlas)
-      T.rect("front", 0.47, 0, 0.06, 0.62, hx(o.tie));
-      T.poly("front", [[0.47, 0.62], [0.53, 0.62], [0.5, 0.68]], hx(o.tie));
-      placketTop = 0.68;
+      placketTop = 0.06;
     } else if (o.open != null) {
       // open collar: the undershirt V and the two collar points lying open
       T.poly("front", [[0.41, 0], [0.59, 0], [0.5, 0.13]], hx(o.open));
@@ -1080,8 +1058,7 @@
     const gold = "#d8b44b", shirt = "#e8e3d8", tie = 0x6c2430;
     const T = P.T, J = P.J, A = P.A, L = P.L;
     T.fill(shirt);
-    T.rect("front", 0.46, 0, 0.08, 0.72, hx(tie));
-    T.poly("front", [[0.46, 0.70], [0.54, 0.70], [0.50, 0.80]], hx(tie));
+    paintTie(T, tie, 0, 0);
     T.rect("front", 0, 0.84, 1, 0.16, "#111419");
     T.shade();
     J.fill(hx(body));
@@ -1466,8 +1443,7 @@
     const legs = (c && c.legs != null) ? c.legs : 0x3b3935;
     const T = P.T, A = P.A, L = P.L, seam = tone(shirt, -0.16);
     T.fill(sc);
-    T.rect("front", 0.47, 0, 0.06, 0.64, hx(tie));
-    T.poly("front", [[0.47, 0.64], [0.53, 0.64], [0.5, 0.7]], hx(tie));
+    paintTie(T, tie, 0, 0);
     T.rect("front", 0.488, 0.7, 0.024, 0.25, tone(shirt, -0.1));
     T.dot("front", 0.5, 0.8, 0.01, seam);
     T.rect("back", 0, 0.12, 1, 0.012, seam);
@@ -1913,14 +1889,12 @@
       for (const col of ALL3) A.rect(col, 0, 0.245, 1, 0.050, uc); stockings();
       return done({ torso: 1, legs: 1, hips: 1, sleeves: "short", hem: { len: 0.50, flare: 1.45, folds: 12 } });
     }
-    if (cut === "suit2") {                                    // a woman's jacket and skirt, a blouse with no tie
-      T.fill(uc); T.poly("front", [[0.36, 0], [0.64, 0], [0.5, 0.20]], tone(under, -0.24)); for (const s of [-1, 1]) T.poly("front", [[0.5, 0.18], [0.5 + s * 0.14, 0], [0.5 + s * 0.20, 0.02], [0.5 + s * 0.02, 0.24]], tone(under, 0.18)); hemBand(T, tone(under, -0.2));
-      J.fill(tc); A.fill(tc); for (const s of [-1, 1]) { J.poly("front", [[0.5 + s * 0.15, 0], [0.5 + s * 0.31, 0], [0.5 + s * 0.35, 0.16], [0.5 + s * 0.27, 0.22], [0.5 + s * 0.05, 0.52]], hi); J.poly("front", [[0.5 + s * 0.35, 0.16], [0.5 + s * 0.27, 0.22], [0.5 + s * 0.05, 0.52], [0.5 + s * 0.06, 0.55], [0.5 + s * 0.37, 0.18]], lo2);
-        J.rect("front", 0.5 + s * 0.29 - 0.08, 0.66, 0.16, 0.026, lo2); J.poly("front", [[0.5 + s * 0.28, 0.26], [0.5 + s * 0.30, 0.26], [0.5 + s * 0.25, 0.66], [0.5 + s * 0.23, 0.66]], lo); }
-      J.dot("front", 0.5, 0.60, 0.022, ac); J.rect("back", 0.494, 0.06, 0.012, 0.94, lo); J.clear("cap", 0, 0, 1, 1); J.clearPoly("front", [[0.35, 0], [0.65, 0], [0.505, 0.55], [0.495, 0.55]]); J.clearPoly("front", [[0.488, 0.68], [0.512, 0.68], [0.56, 1], [0.44, 1]]);
-      for (const col of ALL3) { A.rect(col, 0, 0.935, 1, 0.065, uc); A.rect(col, 0, 0.925, 1, 0.012, lo2); }
-      L.fill(c.skirt ? tc : hx(trou)); if (!c.skirt) trousers(); else stockings();
-      return done(c.skirt ? { torso: 1, arms: 1, legs: 1, jacket: 1, hips: 1, hem: { len: 0.48, flare: 1.10, folds: 4 } } : { torso: 1, arms: 1, legs: 1, jacket: 1 });
+    if (cut === "suit2" || cut === "blazer") {               // a jacket on its own, or with a skirt: cut as a suit's is, a shirt or a blouse in it
+      if (c.skirtc != null) { L.fill(hx(c.skirtc)); stockings(); } else if (c.skirt) { L.fill(tc); stockings(); } else trousers();
+      const neck = formalTorso(T, J, top, null, { shirt: under, pattern: c.pattern, ctx: P.ctx }); if (c.print) cloth(J, c.print); if (c.mark >= 8) emblem(T, c.mark);
+      A.fill(tc); if (c.print) cloth(A, c.print); for (const col of ALL3) A.rect(col, 0, 0.955, 1, 0.045, uc);
+      const q = { torso: 1, arms: 1, legs: 1, jacket: 1, fp: 1, neck: neck };
+      if (c.skirtc != null) return done(skirted(q)); return done(c.skirt ? Object.assign(q, { hips: 1, hem: { len: 0.48, flare: 1.10, folds: 4 } }) : q);
     }
     if (c.skirtc != null) { L.fill(hx(c.skirtc)); stockings(); }
     else if (c.legg) { L.fill(hx(trou)); if (c.legg === 2) { L.rect("side", 0.40, 0, 0.10, 1, ac); L.rect("side", 0.53, 0, 0.05, 1, ac); } if (c.shine) { L.rect("front", 0.30, 0, 0.14, 1, "rgba(255,255,255,0.22)"); L.rect("side", 0.4, 0, 0.12, 1, "rgba(255,255,255,0.14)"); } }
@@ -1970,11 +1944,11 @@
     if (cut === "waist") {                                    // a waistcoat over a shirt: tie, bow or none
       T.fill(tc); A.fill(uc); T.rect("back", 0, 0, 1, 1, tone(top, 0.10)); T.rect("back", 0.30, 0.62, 0.40, 0.035, lo2);
       T.poly("front", [[0.22, 0], [0.78, 0], [0.53, 0.40], [0.47, 0.40]], uc); for (const s of [-1, 1]) T.poly("front", [[0.5 + s * 0.30, 0], [0.5 + s * 0.25, 0], [0.5 + s * 0.015, 0.40], [0.5 + s * 0.05, 0.43]], c.piping ? ac : lo2);
-      if (c.tie === 1) { T.poly("front", [[0.475, 0], [0.525, 0], [0.545, 0.34], [0.5, 0.40], [0.455, 0.34]], ac); } else if (c.tie === 2) { T.poly("front", [[0.5, 0.115], [0.41, 0.075], [0.41, 0.155]], ac); T.poly("front", [[0.5, 0.115], [0.59, 0.075], [0.59, 0.155]], ac); T.rect("front", 0.485, 0.095, 0.03, 0.04, tone(acc, -0.3)); } else T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.45));
+if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.45));
       T.rect("front", 0.494, 0.42, 0.012, 0.36, lo2); for (let i = 0; i < 4; i++) T.dot("front", 0.522, 0.46 + i * 0.085, 0.014, c.brass ? "#d8b04c" : lo2); for (const s of [-1, 1]) T.rect("front", 0.5 + s * 0.25 - 0.07, 0.57, 0.14, 0.018, lo2);
       hemBand(T, lo2, 0.785, 0.03); if (c.garter) for (const col of ALL3) A.rect(col, 0, 0.30, 1, 0.030, "#1b1c20"); if (c.mark) mark(T, c.mark);
       if (!c.rolled) for (const col of ALL3) { A.rect(col, 0, 0.90, 1, 0.08, tone(under, -0.10)); }
-      return done(Object.assign({ torso: 1, legs: 1 }, c.rolled ? { sleeves: "short" } : { arms: 1 }));
+      return done(Object.assign({ torso: 1, legs: 1 }, c.rolled ? { sleeves: "short", sleeveHex: under } : { arms: 1 }));
     }
     if (cut === "tunic") {                                    // white, closed at the side: a barber's, a butcher's, a chemist's
       T.fill(tc); A.fill(tc); T.rect("front", 0, 0, 1, 0.055, lo); T.poly("front", [[0.60, 0], [0.68, 0], [0.68, 0.78], [0.655, 0.78]], lo); for (let i = 0; i < 5; i++) T.dot("front", 0.635, 0.09 + i * 0.145, 0.016, ac);
@@ -2406,7 +2380,7 @@
   // crease: a man who counts other people's money all day.
   PAINT.teller = function (P, c) {
     const vest = (c && c.torso != null) ? c.torso : 0x2d3340, tie = (c && c.accent != null) ? c.accent : 0x1f5a44, legs = (c && c.legs != null) ? c.legs : 0x2d3340, T = P.T, A = P.A, L = P.L, vc = hx(vest), sh = "#eef0ee";
-    T.fill(vc); T.poly("front", [[0.27, 0], [0.73, 0], [0.5, 0.46]], sh); T.poly("front", [[0.465, 0], [0.535, 0], [0.545, 0.36], [0.5, 0.44], [0.455, 0.36]], hx(tie)); for (let i = 0; i < 3; i++) T.poly("front", [[0.462, 0.10 + i * 0.09], [0.54, 0.06 + i * 0.09], [0.54, 0.075 + i * 0.09], [0.462, 0.115 + i * 0.09]], tone(tie, 0.35));
+    T.fill(vc); T.poly("front", [[0.27, 0], [0.73, 0], [0.5, 0.46]], sh); paintTie(T, tie, 0, 1);
     for (let i = 0; i < 4; i++) T.dot("front", 0.5, 0.49 + i * 0.075, 0.012, "#c9b26a"); for (const s of [-1, 1]) { T.rect("front", 0.5 + s * 0.24 - 0.06, 0.60, 0.12, 0.016, tone(vest, -0.4)); T.poly("front", [[0.5 + s * 0.23, 0], [0.5 + s * 0.245, 0], [0.5 + s * 0.015, 0.47], [0.5, 0.46]], tone(vest, -0.35)); } T.rect("side", 0, 0, 1, 0.10, sh); T.rect("back", 0.35, 0.66, 0.30, 0.03, tone(vest, -0.3)); T.poly("back", [[0, 0], [1, 0], [1, 0.05], [0, 0.05]], sh);
     A.fill(sh); for (const col of ["front", "back", "side"]) { A.rect(col, 0, 0.36, 1, 0.045, "#2a2c33"); A.rect(col, 0, 0.90, 1, 0.10, "#d6dad8"); A.rect(col, 0, 0.90, 1, 0.012, "#b9bfbd"); }
     L.fill(hx(legs)); L.rect("front", 0.49, 0.02, 0.02, 0.88, tone(legs, 0.14)); L.rect("side", 0.49, 0, 0.02, 1, tone(legs, -0.2));
@@ -2638,8 +2612,8 @@
     T.rect("back", 0.44, 0.26, 0.12, 0.32, hx(white)); T.rect("back", 0.3, 0.36, 0.4, 0.1, hx(white));
     T.shade();
     if (ctx && ctx.fillText) {
-      ctx.save(); ctx.fillStyle = hx(white); ctx.font = "bold 9px Arial"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.fillText("GUARD", (COLS.front[0] + COLS.front[1]) / 2, ROWS.torso[0] + 0.32 * (ROWS.torso[1] - ROWS.torso[0]));
+      ctx.save(); ctx.fillStyle = hx(white); ctx.font = "bold 14px Arial"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("GUARD", ROWS.torso[2] + (COLS.front[0] + COLS.front[1]) / 2, ROWS.torso[0] + 0.32 * (ROWS.torso[1] - ROWS.torso[0]));
       ctx.restore();
     }
     const trunks = (c && c.legs != null) ? c.legs : red;
@@ -3182,7 +3156,7 @@
   function modalHex(ctx, row, col, x0, x1, y0, y1) {
     if (!ctx || typeof ctx.getImageData !== "function") return null;
     const c = COLS[col], cw = c[1] - c[0], r = ROWS[row], rh = r[1] - r[0];
-    const px = Math.floor(c[0] + x0 * cw), py = Math.floor(r[0] + y0 * rh);
+    const px = Math.floor(r[2] + c[0] + x0 * cw), py = Math.floor(r[0] + y0 * rh);
     const pw = Math.max(1, Math.round((x1 - x0) * cw)), ph = Math.max(1, Math.round((y1 - y0) * rh));
     let d = null;
     try { d = ctx.getImageData(px, py, pw, ph); } catch (e) { return null; }
@@ -3607,17 +3581,17 @@
      look, face fraction otherwise) but not box spans: v_jacket = 0.028 +
      0.951 v_torso (TAILORING's landmark table — collarbone 0.09 vs 0.065, hip
      joint 0.97 vs 0.99, every body within 0.03). */
-  const SHELL_V0 = 0.028, SHELL_VK = 0.951, SHELL_MARGIN = 2;
+  const SHELL_V0 = 0.028, SHELL_VK = 0.951, SHELL_MARGIN = 3;
   function coverUnderShell(ctx) {
     if (!ctx || typeof ctx.getImageData !== "function" || typeof ctx.putImageData !== "function") return;
     // a hi-res repaint (CBZ.cityClothesHiRes) draws through ctx.scale(k, k);
     // this pass works in device pixels, so it scales its own layout by k
     // (k = 1 for every atlas the painted body wears: the exact old pass)
     const k = ctx.canvas && ctx.canvas.width > W0 ? Math.round(ctx.canvas.width / W0) : 1;
-    const W = W0 * k;
+    const W = W0 / 2 * k;                             // (one sheet's width: the shirt's and the shell's lie side by side)
     const jr = [ROWS.jacket[0] * k, ROWS.jacket[1] * k], tr = [ROWS.torso[0] * k, ROWS.torso[1] * k], jh = jr[1] - jr[0], th = tr[1] - tr[0];
     let J, T;
-    try { J = ctx.getImageData(0, jr[0], W, jh); T = ctx.getImageData(0, tr[0], W, th); } catch (e) { return; }
+    try { J = ctx.getImageData(ROWS.jacket[2] * k, jr[0], W, jh); T = ctx.getImageData(ROWS.torso[2] * k, tr[0], W, th); } catch (e) { return; }
     const jd = J && J.data, td = T && T.data;
     if (!jd || !td || jd.length !== W * jh * 4 || td.length !== W * th * 4) return;
     // the shell's cut, grown by the margin INSIDE its own face column (a
@@ -3641,7 +3615,7 @@
         td[ti] = jd[ji]; td[ti + 1] = jd[ji + 1]; td[ti + 2] = jd[ji + 2]; td[ti + 3] = 255;
       }
     }
-    ctx.putImageData(T, 0, tr[0]);
+    ctx.putImageData(T, ROWS.torso[2] * k, tr[0]);
   }
 
   let _deadCanvases = 0;
@@ -3672,6 +3646,7 @@
     else if (kind === "trade" && c.sheer) parts = PAINT.trade(P, Object.assign({}, c, { skin: key.slice(key.lastIndexOf("|") + 1) | 0 }));
     else if (PAINT[kind]) parts = PAINT[kind](P, c);
     if (parts && parts.jacket) coverUnderShell(ctx);
+    if (parts && P.T.tied) parts.tied = P.T.tied;
     return parts;
   }
   function buildSet(key, rec) {
@@ -3919,7 +3894,7 @@
       for (let v = 0; v < 4; v++) {
         const i = f * 4 + v, u = uv.getX(i), vv0 = uv.getY(i);
         const vv = b0 + vv0 * (b1 - b0);            // this segment's slice of the row
-        uv.setXY(i, (col[0] + u * (col[1] - col[0])) / W, 1 - (ry1 - vv * (ry1 - ry0)) / H);
+        uv.setXY(i, (ROWS[row][2] + col[0] + u * (col[1] - col[0])) / W, 1 - (ry1 - vv * (ry1 - ry0)) / H);
       }
     }
     uv.needsUpdate = true;
@@ -3945,7 +3920,8 @@
       key: "cloth:" + key,
       fn: function (face, u, v) {
         const col = COLS[face] || COLS.side, vv = rowInset(b0 + v * (b1 - b0), ry1 - ry0);
-        return [(col[0] + u * (col[1] - col[0])) / W, 1 - (ry1 - vv * (ry1 - ry0)) / H];
+        const cw = col[1] - col[0], ux = Math.max(0.9, Math.min(cw - 0.9, u * cw));      // (never on a column's edge: the next one is another side of the coat, or its hole)
+        return [(row[2] + col[0] + ux) / W, 1 - (ry1 - vv * (ry1 - ry0)) / H];
       },
     };
     return p;
@@ -3998,7 +3974,8 @@
         else if (both && face === "back" && x != null) u = Math.min(0.996, Math.max(0.004, 0.5 - x / (2 * xr)));
         else if (both && face === "side" && x != null) u = Math.min(0.996, Math.max(0.004, Math.abs(x) / xr));
         const col = COLS[face] || COLS.side, vv = rowInset(b0 + v * (b1 - b0), ry1 - ry0);
-        return [(col[0] + u * (col[1] - col[0])) / W, 1 - (ry1 - vv * (ry1 - ry0)) / H];
+        const cw = col[1] - col[0], ux = Math.max(0.9, Math.min(cw - 0.9, u * cw));      // (never on a column's edge: the next one is another side of the coat, or its hole)
+        return [(row[2] + col[0] + ux) / W, 1 - (ry1 - vv * (ry1 - ry0)) / H];
       },
     };
     return p;
@@ -4613,7 +4590,7 @@
     const xr = set.parts.fp ? tailorXR(ch) : 0;      // TAILORING: front (and fp===2: back) laid out in body units
     dress(s.torso, "torso", m, xr, set.parts.fp === 2);
     if (set.parts.arms) { dress(s.arms, "arm", m); dress(s.armsLower, "arm", m); }
-    else { restore(s.arms); restore(s.armsLower); if (set.parts.sleeves) flatSleeves(ch, set.parts.sleeves, set.bodyHex, set.parts.longGloves); }
+    else { restore(s.arms); restore(s.armsLower); if (set.parts.sleeves) flatSleeves(ch, set.parts.sleeves, set.parts.sleeveHex != null ? set.parts.sleeveHex : set.bodyHex, set.parts.longGloves); }
     if (set.parts.legs) { dress(s.legs, "leg", m); dress(s.legsLower, "leg", m); }
     else { restore(s.legs); restore(s.legsLower); }
     // THE HIPS WEAR THE SKIRT. A dress / one-piece / derived-shorts garment
@@ -4943,8 +4920,6 @@
     } else {
       T.fill(sc);
       if (collar) T.rect("front", fx(-0.012), 0.08, 0.024, TAILOR.tBelt - 0.08, tone(shirt, -0.12));   // placket
-      if (tie != null) paintTie(T, tie, TAILOR.tBelt - 0.025, 0);
-      else if (bow) paintBow(T, c.bow);
       T.shade();
       A.fill(sc);
       if (collar) for (const col of ["front", "side", "back"]) A.rect(col, 0, 0.93, 1, 0.07, tone(shirt, -0.1));   // the cuff

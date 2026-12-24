@@ -559,9 +559,9 @@
         const W = cv.width, d = cv.getContext("2d").getImageData(0, 0, W, cv.height).data;
         const neck = worn.set.parts && worn.set.parts.neck;
         out = {
-          T: modalHex(d, W, 64, 14, 96, 70), Tf: modalHex(d, W, 4, 16, 60, 70, function (x) { return x >= 26 && x <= 38; }),
-          J: modalHex(d, W, 64, 106, 96, 160), A: modalHex(d, W, 64, 182, 96, 206), L: modalHex(d, W, 64, 222, 96, 250),
-          tie: neck && neck.tie != null ? neck.tie | 0 : modalHex(d, W, 30, 34, 34, 60),
+          T: modalHex(d, W, 72, 26, 104, 128), Tf: modalHex(d, W, 5, 30, 67, 128, function (x) { return x >= 29 && x <= 43; }),
+          J: modalHex(d, W, 200, 22, 232, 140), A: modalHex(d, W, 72, 188, 104, 236), L: modalHex(d, W, 200, 188, 232, 244),
+          tie: neck && neck.tie != null ? neck.tie | 0 : modalHex(d, W, 34, 62, 38, 110),
         };
       }
     } catch (e) { out = null; }
@@ -578,8 +578,8 @@
   const markCache = Object.create(null);
   const AWK = 4;
   const PANELS = [];
-  [["torso", 0, 96], ["arm", 176, 216], ["leg", 216, 256]].forEach(function (r) {
-    [["front", 0, 64], ["back", 64, 96], ["side", 96, 112]].forEach(function (c) { PANELS.push({ row: r[0], col: c[0], x0: c[1], x1: c[2], y0: r[1], y1: r[2] }); });
+  [["torso", 0, 176, 0], ["arm", 176, 256, 0], ["leg", 176, 256, 128]].forEach(function (r) {
+    [["front", 0, 72], ["back", 72, 104], ["side", 104, 120]].forEach(function (c) { PANELS.push({ row: r[0], col: c[0], x0: r[3] + c[1], x1: r[3] + c[2], y0: r[1], y1: r[2] }); });
   });
   // a pixel that is not the panel's cloth and not merely a shade of it
   function notCloth(d, i, br, bg, bb, bs) {
@@ -771,15 +771,14 @@
   }
 
   // ================================================================ assets (shared per asset)
-  /* The atlas layout of city/clothes.js (128 x 256: rows torso / jacket / arm
-     / leg; columns front / back / side / cap) and how its box body maps a
+  /* The atlas layout of city/clothes.js (256 x 256: torso over arm on the left, jacket over leg on the right; columns front / back / side / cap) and how its box body maps a
      face: u across the face as the box's own UV runs, row 0 at the top of the
      column (collarbone / shoulder / hip). A real garment is projected the
      same way, per TRIANGLE (a triangle on the front panel samples only the
      front column), splitting vertices where panels or rows change. */
-  const AW = 128, AH = 256;
-  const COLS = { front: [0, 64], back: [64, 96], side: [96, 112] };
-  const ROWS = { torso: [0, 96], jacket: [96, 176], arm: [176, 216], leg: [216, 256] };
+  const AW = 256, AH = 256;
+  const COLS = { front: [0, 72], back: [72, 104], side: [104, 120] };
+  const ROWS = { torso: [0, 176, 0], jacket: [0, 176, 128], arm: [176, 256, 0], leg: [176, 256, 128] };
   const FACE = ["front", "back", "side", "side"];   // 0 front, 1 back, 2 +x side, 3 -x side
   const SHELL_V0 = 0.028, SHELL_VK = 0.951;
 
