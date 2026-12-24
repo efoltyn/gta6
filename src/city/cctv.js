@@ -1464,15 +1464,13 @@
     if (_camCullAcc < 0.25) return;
     _camCullAcc = 0;
     const cp = CBZ.camera.position;
-    if (cp.y > 110) { if (camRoot.visible) camRoot.visible = false; return; }
-    if (!camRoot.visible) camRoot.visible = true;
     const kids = camRoot.children;
     for (let i = 0; i < kids.length; i++) {
       const m = kids[i], bs = m.geometry && m.geometry.boundingSphere;
       if (!bs) continue;
       const dd = (m.userData && m.userData.drawDist) || 85;
       const dx = bs.center.x - cp.x, dy = bs.center.y - cp.y, dz = bs.center.z - cp.z;
-      const lim = dd + bs.radius;
+      const lim = dd + bs.radius + 15;      // (each camera dissolves before dd by itself: core/sight.js)
       const vis = (dx * dx + dy * dy + dz * dz) <= lim * lim;
       if (m.visible !== vis) m.visible = vis;
     }
