@@ -33,10 +33,21 @@
   // ---- a car's far form: [x,y,z ×3, nx,ny,nz, kind] a triangle, in metres, its nose at +z
   const FORMS=new Map();
   function form(name){
-    const S=C.farCarShapes||{};let r=S[name];if(typeof r==="string")r=S[r];if(!r)return null;      // (a bike, a boat: none)
+    const S=C.farCarShapes||{};let r=S[name];if(typeof r==="string")r=S[r];if(!r)return null;      // (a boat: city/far_boats.js)
     let f=FORMS.get(r);if(f)return f;f=[];
     const [low,wh,st,face]=r,y0=low/100,P=[];for(let i=0;i<st.length;i+=5)P.push(st.slice(i,i+5).map(v=>v/100));
     const quad=(a,b,c,d,k)=>{for(const t of [[a,b,c],[a,c,d]]){const u=[t[1][0]-t[0][0],t[1][1]-t[0][1],t[1][2]-t[0][2]],v=[t[2][0]-t[0][0],t[2][1]-t[0][1],t[2][2]-t[0][2]],n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],l=Math.hypot(...n);if(l<1e-6)continue;f.push(...t[0],...t[1],...t[2],n[0]/l,n[1]/l,n[2]/l,k);}};
+    // A BIKE: under each point of its back the road shows, so a station carries its lower edge where a car's carries its belt; the
+    // rider is a second row of them; its wheels stand on the middle line
+    if(r[4]){
+      for(const [st,fc] of [[P,face],[r[4],""]]){const S=st===P?P:Array.from({length:st.length/5},(_,i)=>st.slice(i*5,i*5+5).map(v=>v/100));
+        for(let i=1;i<S.length;i++){const [z,b,t,w,q]=S[i-1],[Z,B,T,W,Q]=S[i],k=fc?+fc[2*i-2]:2;
+          for(const s of [1,-1]){const h=[[s*w,b,z],[s*W,B,Z],[s*Q,T,Z],[s*q,t,z]];if(s>0)h.reverse();quad(...h,k);}quad([q,t,z],[-q,t,z],[-Q,T,Z],[Q,T,Z],k);}
+        for(const [e,s] of [[S[0],-1],[S[S.length-1],1]]){const [z,b,t,w,q]=e,a=[[-w,b,z],[w,b,z],[q,t,z],[-q,t,z]];if(s<0)a.reverse();quad(...a,fc?1:2);}}
+      for(const [z,y,s,k] of [[.83,.84,1,3],[-.94,1,-1,4]]){const m=[[-.09,y-.05,z],[.09,y-.05,z],[.09,y+.03,z],[-.09,y+.03,z]];if(s<0)m.reverse();quad(...m,k);}
+      for(let i=0;i<4;i+=2)for(const s of [1,-1])for(const [k,R,x] of [[5,wh[i+1]/100,.075],[6,wh[i+1]/190,.085]]){const zc=wh[i]/100,yc=wh[i+1]/100,pt=a=>[s*x,yc+R*Math.sin(a),zc+R*Math.cos(a)];for(let j=1;j<7;j++){const A=pt(0),B=pt(j*.7854),D=pt((j+1)*.7854);f.push(...A,...(s>0?D:B),...(s>0?B:D),s,0,0,k);}}
+      f=Float32Array.from(f);FORMS.set(r,f);return f;
+    }
     for(let i=1;i<P.length;i++){
       const [z,b,t,w,q]=P[i-1],[Z,B,T,W,Q]=P[i],up=+face[2*i-2],top=+face[2*i-1];
       for(const s of [1,-1]){
@@ -55,9 +66,22 @@
     f=Float32Array.from(f);FORMS.set(r,f);return f;
   }
   // ---- the one draw: every shape a row of this texture, every corner a texel (where it is; which way it faces and what it is made of)
-  let M=null,TRI=0,SH=null,ROW=null;
+  let M=null,TRI=0,SH=null,ROW=null,LONG=null,STYLE=null;const OF=new WeakMap();
+  /* WHICH ROW IS HIS. By his model's name; one ordered with no model is the street's default body ("" in the table); a name the
+     table does not know (a shop's, a later catalogue's) takes the shape of the first car built in the same style. What was put
+     on the street with a body of its own (cityRegisterVehicle) goes by its name alone, and has none if the table has none: it
+     keeps its own body to the haze (city/vehicles.js sleepAt2). A car on a yacht's car deck stands in the yacht, not here. */
+  const own=c=>!c._deferred&&!!c.group&&!!c.group.userData&&c.group.userData.carVisual===c.group;
+  function rowOf(c){
+    if(!ROW||c._indoorCar)return-1;const m=c.model,mine=own(c);if(!m)return mine||!ROW.has("")?-1:ROW.get("");
+    let r=ROW.get(m.name);if(r!==undefined)return r;if(mine)return-1;r=OF.get(m);if(r!==undefined)return r;
+    const inf=C.cityInferCarStyle,E=C.cityEcon;r=-1;
+    if(inf&&E&&E.CARS){if(!STYLE){STYLE=new Map();for(const q of E.CARS.concat(E.SPECIAL_VEHICLES||[]))if(ROW.has(q.name)){const s=inf(q);if(!STYLE.has(s))STYLE.set(s,ROW.get(q.name));}}
+      const s=inf(m);if(STYLE.has(s))r=STYLE.get(s);}
+    OF.set(m,r);return r;
+  }
   function shapes(){
-    ROW=new Map();const L=[];for(const k in C.farCarShapes){const f=form(k);if(!f)continue;let i=L.indexOf(f);if(i<0){i=L.length;L.push(f);TRI=Math.max(TRI,f.length/13);}ROW.set(k,i);}
+    ROW=new Map();LONG=[];const L=[];for(const k in C.farCarShapes){const f=form(k);if(!f)continue;let i=L.indexOf(f);if(i<0){i=L.length;L.push(f);let l=2.8;for(let t=0;t<f.length;t+=13)for(let v=2;v<9;v+=3)l=Math.max(l,Math.abs(f[t+v])+.4);LONG.push(l);TRI=Math.max(TRI,f.length/13);}ROW.set(k,i);}
     const W=TRI*3,D=new Float32Array(W*L.length*4),q=v=>Math.round((v+1)*63.5);
     L.forEach((f,r)=>{for(let t=0,o=r*W*4;t<f.length;t+=13)for(let v=0;v<3;v++,o+=4){D[o]=f[t+v*3];D[o+1]=f[t+v*3+1];D[o+2]=f[t+v*3+2];D[o+3]=f[t+12]*2097152+q(f[t+9])*16384+q(f[t+10])*128+q(f[t+11]);}});
     SH=new THREE.DataTexture(D,W,L.length,THREE.RGBAFormat,THREE.FloatType);SH.needsUpdate=true;
@@ -69,7 +93,7 @@
     const n=TRI*3,G=new THREE.BufferGeometry(),K=new Float32Array(n);for(let i=0;i<n;i++)K[i]=i;
     G.setAttribute("position",new THREE.BufferAttribute(new Int8Array(n*3),3));G.setAttribute("normal",new THREE.BufferAttribute(new Int8Array(n*3),3,true));G.setAttribute("aCorner",new THREE.BufferAttribute(K,1));
     G.setAttribute("aCar",new THREE.InstancedBufferAttribute(new Uint8Array(PLACES*4),4));G.attributes.aCar.setUsage(THREE.DynamicDrawUsage);G.setAttribute("aSoft",new THREE.InstancedBufferAttribute(new Float32Array(PLACES),1));G.attributes.aSoft.setUsage(THREE.DynamicDrawUsage);      // (its paint, its row)
-    G.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,.8,0),3.6);G.boundingBox=new THREE.Box3(new THREE.Vector3(-1.4,0,-3.4),new THREE.Vector3(1.4,2.6,3.4));
+    G.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,1.2,0),7.9);G.boundingBox=new THREE.Box3(new THREE.Vector3(-1.6,0,-7.6),new THREE.Vector3(1.6,3.6,7.6));
     const m=MAT||(MAT=new THREE.MeshLambertMaterial({name:"far-cars"})),pal=[1,2,3,4,5,6,7].map(k=>PAINT[k]?"vec3("+PAINT[k].map(v=>v.toFixed(3)).join()+")":"p");
     m.userData.cbzInstanceBounded=true;
     m.onBeforeCompile=s=>{s.uniforms.uShape={value:SH};s.uniforms.uGlow=GLOW;
@@ -86,16 +110,17 @@
   let MAT=null,pass=0,shown=0,held=0;const IN=[],OUT=[],pv=new THREE.Matrix4(),near=(a,b)=>a._farD-b._farD;
   function cars(root,V,dt){
     const L=C.cityCars,cam=C.camera;if(!L)return;mesh(root);pass++;shown=held=0;IN.length=OUT.length=0;const top=TWO(4.6),far=Math.min(V.far+14,V.airborne?top:900),far2=far*far-(V.airborne?V.y*V.y:0),up=V.airborne?V.y*V.y:0,R2=C.carBodyBase?C.carBodyBase():1e12,cy=cam.position.y;      // (by the air, not over the ground)
-    pv.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);const e=pv.elements,sx=2.8*cam.projectionMatrix.elements[0],sy=2.8*cam.projectionMatrix.elements[5];
+    pv.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);const e=pv.elements,px=cam.projectionMatrix.elements[0],py=cam.projectionMatrix.elements[5];
     for(let i=0;i<L.length;i++){
-      const c=L[i],G=c&&c.group;if(!G)continue;if(c.dead||c.player||!G.parent||!c.model){c._farK=0;continue;}
+      const c=L[i],G=c&&c.group;if(!G)continue;if(c.dead||c.player||!G.parent){c._farK=0;continue;}
       const p=G.position,dx=p.x-V.x,dz=p.z-V.z,d2=dx*dx+dz*dz,body=!!c._proxy||G.visible&&!c._deferred;let to=1;
       if(body){                                                     // (he is drawn himself: is it coming in over him, or going?)
         const d3=d2+(p.y-cy)*(p.y-cy),k=c._farK||0;to=d3>R2*.66&&can(c)&&(d3>R2*.74||k>=.5)?1:0;if(!to&&!(k>0))continue;
       }
-      if(d2>far2||!c._deferred&&!body&&d2<2500||!ROW.has(c.model.name)){c._farK=0;continue;}      // (one that has its body and is hidden close by, is hidden)
+      if(d2>far2||!c._deferred&&!body&&d2<2500){c._farK=0;continue;}      // (one that has its body and is hidden close by, is hidden)
+      const row=rowOf(c);if(row<0){c._farK=0;continue;}c._farRow=row;const l=LONG[row],sx=l*px,sy=l*py;
       c._farD=d2;const w=e[3]*p.x+e[7]*p.y+e[11]*p.z+e[15],m=Math.max(w,0)*1.12;
-      (w>-2.8&&Math.abs(e[0]*p.x+e[4]*p.y+e[8]*p.z+e[12])<m+sx&&Math.abs(e[1]*p.x+e[5]*p.y+e[9]*p.z+e[13])<m+sy?(c._farK=body?Math.max(0,Math.min(1,(c._farK||0)+(to?dt:-dt)*2.5)):1,IN):(c._farK=to,OUT)).push(c);
+      (w>-l&&Math.abs(e[0]*p.x+e[4]*p.y+e[8]*p.z+e[12])<m+sx&&Math.abs(e[1]*p.x+e[5]*p.y+e[9]*p.z+e[13])<m+sy?(c._farK=body?Math.max(0,Math.min(1,(c._farK||0)+(to?dt:-dt)*2.5)):1,IN):(c._farK=to,OUT)).push(c);
       if(body&&!(c._farK>0))(IN[IN.length-1]===c?IN:OUT).pop();
     }
     if(IN.length>PLACES){IN.sort(near);IN.length=PLACES;}
@@ -108,7 +133,7 @@
       const s=Math.fround(c._farK*(V.airborne?Math.max(0,Math.min(1,4*(1-Math.sqrt(c._farD+up)/top))):1));if(S[i]!==s){S[i]=s;soft=true;}
       let P=tint.get(h);
       if(!P){hex.setHex(h);tint.set(h,P=[hex.r,hex.g,hex.b].map(v=>Math.round(Math.sqrt(Math.min(1,v))*255)));}
-      const r=ROW.get(c.model.name)+(night&&c.ai&&!c.lightsOff&&!c._propParked&&!c.abandoned?128:0);if(Q[k]!==P[0]||Q[k+1]!==P[1]||Q[k+2]!==P[2]||Q[k+3]!==r){Q[k]=P[0];Q[k+1]=P[1];Q[k+2]=P[2];Q[k+3]=r;painted=true;}
+      const r=c._farRow+(night&&c.ai&&!c.lightsOff&&!c._propParked&&!c.abandoned?128:0);if(Q[k]!==P[0]||Q[k+1]!==P[1]||Q[k+2]!==P[2]||Q[k+3]!==r){Q[k]=P[0];Q[k+1]=P[1];Q[k+2]=P[2];Q[k+3]=r;painted=true;}
     }
     for(const c of OUT)c._farPass=pass;
     shown=IN.length;held=shown+OUT.length;M.count=shown;M.visible=shown>0;
@@ -121,7 +146,8 @@
   let live=false;                                                    // (the pool was drawn in the frame before: not from the air, not in another world)
   const has=c=>live&&!!c&&c._farPass===pass,full=c=>has(c)&&c._farK>=1;
   // does his far form do for him, a way off (city/vehicles.js bodyD2)? Not who carries a light bar, is wrecked, or is somebody's
-  const can=c=>live&&!!ROW&&!!c&&!!c.model&&ROW.has(c.model.name)&&!c.player&&!c.dead&&!c._emergency&&!c._patrolCar&&!c._raceCar&&!c._heldBy&&!c._disaster&&!c._husk&&!(c.wreckT>0)&&!(c._crash&&c._crash.on);
+  // (one with a body of its own that is being driven about, a lorry on its round, is seen with what is on it: only while it stands)
+  const can=c=>live&&!!c&&rowOf(c)>=0&&!(own(c)&&(c._parkX!==c.pos.x||c._parkZ!==c.pos.z))&&!c.player&&!c.dead&&!c._emergency&&!c._patrolCar&&!c._raceCar&&!c._heldBy&&!c._disaster&&!c._husk&&!(c.wreckT>0)&&!(c._crash&&c._crash.on);
 
   // ---- the motels
   let L=null,NT=null;
@@ -243,5 +269,9 @@
     if(W)W.m.visible=true;if(low)cars(A.root,V,Math.min(.1,dt||.016));else if(M)M.visible=false;
     if(F){motels(A.root,V);things(A.root,Math.min(.1,dt||.016));if(low&&(!V.airborne||V.y<240))herd(A.root,V,Math.min(.1,dt||.016));else for(const k of KIND.values())if(k)k.im.visible=false;}
   });
+<<<<<<< HEAD
   C.farForms={has,can,full,things:()=>W&&W.S.map(q=>[q.name,q.ready,q.gone]),stats:()=>({motels:L&&L.visible?L.count:0,cars:live?shown:0,held:live?held:0,places:PLACES,tris:live?shown*TRI:0,herds:[...KIND].map(([k,q])=>k+" "+(q?q.n+" of "+(q.im.geometry.index||q.im.geometry.attributes.position).count/3+" tris":"-"))}),form,cars,motels,still};
+=======
+  C.farForms={has,can,full,knows:c=>rowOf(c)>=0,own,things:()=>W&&W.S.map(q=>[q.name,q.ready,q.gone]),stats:()=>({motels:L&&L.visible?L.count:0,cars:live?shown:0,held:live?held:0,places:PLACES,tris:live?shown*TRI:0,herds:[...KIND].map(([k,q])=>k+" "+(q?q.n+" of "+q.im.geometry.attributes.position.count/3+" tris":"-"))}),form,cars,motels,still};
+>>>>>>> fix/noview4
 })(window.CBZ);

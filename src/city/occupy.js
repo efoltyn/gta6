@@ -1150,6 +1150,7 @@
           // tears down the peds and runs again — but the furniture is real
           // geometry, and a second pass would stack a second set of sandbags
           // and a second floor covering on top of the first, forever.
+          if (b._dressing) b._dressing();          // a floor half dressed by its complex (govcomplex.js floorPart) is finished first
           b._occupyProgrammed = b._occupyProgrammed || Object.create(null);
           b._occupyAnchors = b._occupyAnchors || Object.create(null);
           // A BUILDING THAT BRINGS ITS OWN PLAN (a gang hideout: every storey
