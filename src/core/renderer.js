@@ -433,11 +433,7 @@
       "#endif\n";
     THREE.ShaderChunk.fog_pars_fragment = parsF +
       "\n#ifdef USE_FOG\n  varying float cbzFogY;\n  varying float cbzFogRaw;\n" +
-<<<<<<< HEAD
-      "  varying float cbzFogUp;\n  uniform float cbzUwAniso;\n  uniform float cbzUwSil;\n  uniform vec4 cbzUwLit;\n  uniform vec4 cbzFarAir;\n#endif\n";
-=======
-      "  varying vec3 cbzFogV;\n  uniform float cbzUwAniso;\n  uniform float cbzUwSil;\n  uniform vec4 cbzFarAir;\n#endif\n";
->>>>>>> 70c3dbc6a
+       "  varying vec3 cbzFogV;\n  uniform float cbzUwAniso;\n  uniform float cbzUwSil;\n  uniform vec4 cbzUwLit;\n  uniform vec4 cbzFarAir;\n#endif\n";
 
     const H = Math.max(1, +CBZ.CONFIG.RENDER_FOG_HEIGHT || 110);
     const FLOOR = Math.max(0, Math.min(0.95, +CBZ.CONFIG.RENDER_FOG_FLOOR));
