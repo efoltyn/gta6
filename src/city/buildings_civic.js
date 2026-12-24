@@ -1143,28 +1143,45 @@
     }
     return m;
   }
-  // concatenate geometries into one non-indexed position/normal/uv geometry
-  function merge(list) {
-    const pos = [], nor = [], uv = [];
+  /* GEOMETRIES LAID END TO END: one non-indexed position/normal/uv geometry, corner by corner as before, but written straight into
+     arrays of the right length. Pushed onto lists of plain numbers and copied after, the Capitol's dome alone was a tenth of a second in one
+     frame (its merge 62 to 96 ms, phone profile). CBZ.joinGeos(list), or joinGeosSteps for whoever stops between.
+     (govcomplex.js, interior_programs.js and gov_rooms.js lay theirs with it.) */
+  function lay(to, at, a, ix, n, size) {
+    if (!a) return;                                                  // (no uv: naught)
+    const src = a.array, plain = src instanceof Float32Array && !a.isInterleavedBufferAttribute && a.itemSize === size;
+    if (plain && !ix) { to.set(n * size === src.length ? src : src.subarray(0, n * size), at); return; }
+    for (let i = 0, k = at; i < n; i++, k += size) {
+      const v = ix ? ix[i] : i;
+      if (plain) { const q = v * size; to[k] = src[q]; to[k + 1] = src[q + 1]; if (size > 2) to[k + 2] = src[q + 2]; }
+      else { to[k] = a.getX(v); to[k + 1] = a.getY(v); if (size > 2) to[k + 2] = a.getZ(v); }
+    }
+  }
+  function* joinGeosSteps(list) {
+    const L = []; let n = 0;
     for (let k = 0; k < list.length; k++) {
       let g = list[k];
       if (!g) continue;
-      if (g.index) g = g.toNonIndexed();
-      if (!g.attributes.normal) g.computeVertexNormals();
-      const p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv;
-      for (let i = 0; i < p.count; i++) {
-        pos.push(p.getX(i), p.getY(i), p.getZ(i));
-        nor.push(n.getX(i), n.getY(i), n.getZ(i));
-        uv.push(u ? u.getX(i) : 0, u ? u.getY(i) : 0);
-      }
+      if (!g.attributes.normal) { if (g.index) g = g.toNonIndexed(); g.computeVertexNormals(); }
+      const c = g.index ? g.index.count : g.attributes.position.count;
+      L.push(g, c); n += c;
+    }
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+    for (let k = 0, at = 0, part = 0; k < L.length; k += 2) {
+      const g = L[k], c = L[k + 1], A = g.attributes, ix = g.index ? g.index.array : null;
+      lay(pos, at * 3, A.position, ix, c, 3); lay(nor, at * 3, A.normal, ix, c, 3); lay(uv, at * 2, A.uv, ix, c, 2);
+      at += c; if ((part += c) > 24000) { part = 0; yield; }
     }
     const out = new THREE.BufferGeometry();
-    out.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    out.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
-    out.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    out.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    out.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
+    out.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
     out.computeBoundingSphere(); out.computeBoundingBox();
     return out;
   }
+  function toEnd(it) { let q = it.next(); while (!q.done) q = it.next(); return q.value; }
+  function merge(list) { return toEnd(joinGeosSteps(list)); }
+  CBZ.joinGeos = merge; CBZ.joinGeosSteps = joinGeosSteps;
   // a box, then (optionally) rotated about y / z / x through its own centre,
   // then moved to (x,y,z)
   function bx(w, h, d, x, y, z, ry, rz, rx) {
@@ -1210,10 +1227,11 @@
       back: function (hex, g) { return put(hex, g, "back"); },
       backGlow: function (hex, g, ei) { return put(hex, g, "backglow:" + (ei == null ? 0.7 : ei)); },
       box: function (hex, w, h, d, x, y, z, ry, rz, rx) { return put(hex, bx(w, h, d, x, y, z, ry, rz, rx), ""); },
-      flush: function (name) {
+      flush: function (name) { return toEnd(this.flushSteps(name)); },
+      flushSteps: function* (name) {
         const out = [];
-        B.forEach(function (L) {
-          const geo = merge(L.list);
+        for (const L of B.values()) {
+          const geo = yield* joinGeosSteps(L.list);
           let mat;
           if (L.kind === "back") mat = backMat(L.hex);
           else if (L.kind.indexOf("backglow:") === 0) mat = backMat(L.hex, L.hex, +L.kind.slice(9));
@@ -1227,7 +1245,8 @@
           m.matrixAutoUpdate = false; m.updateMatrix();
           b.group.add(m);
           out.push(m);
-        });
+          yield;
+        }
         B.clear();
         return out;
       },
@@ -1362,7 +1381,8 @@
           stone, stoneD, roof, bronze, order: { R: 0.55 } }
      Returns the record the host files (walk rects for its ground oracle,
      the deck, the flights, the column line). */
-  function portico(b, o) {
+  function portico(b, o) { return toEnd(porticoSteps(b, o)); }
+  function* porticoSteps(b, o) {
     if (!b || !b.group || !b.localDoor || !(b.localDoor.nz < -0.5)) return null;
     if (!Array.isArray(b.floorTops) || b.floorTops.length < 3 || !CBZ.stairs || !CBZ.stairs.flight) return null;
     o = o || {};
@@ -1376,6 +1396,7 @@
     const zTop = zf + P;                      // the deck's front edge = the top nosing
     const rec = { deck: deck, zf: zf, zTop: zTop, half: X1, outer: X2, ground: [], flights: [], treads: [] };
 
+    yield;
     // ---- the deck, its front string course, the flank masses under it
     pen.box(STONE, 2 * X2, 0.6, P, 0, deck - 0.3, zf + P / 2);
     phys.walk(-X2, X2, zf, zTop, deck);
@@ -1391,6 +1412,7 @@
         pen.box(STONED, 0.04, 0.05, P - 1.0, s * (X1 - 0.015), y, zf + (P - 1) / 2);
       }
     }
+    yield;
     // ---- the ARCADE: five round-headed openings through a rusticated wall
     const nA = 5, pitch = 2 * X1 / nA, ow = Math.min(4.0, pitch - 1.6), hr = ow / 2;
     const spring = Math.max(1.6, soffit - 0.25 - hr);
@@ -1417,6 +1439,7 @@
       pen.box(CAP, xb - xa + 0.1, 0.2, 0.14, (xa + xb) / 2, spring - 0.1, zTop + 0.06);   // impost band
     }
     for (const c of centres) pen.box(CAP, 0.56, 0.8, 1.14, c, spring + hr - 0.12, zTop - 0.5);   // keystones
+    yield;
     // ---- the VESTIBULE under the deck: piers, coffered soffit, lanterns, floor
     const zV = zf + (P - 1) / 2;
     for (let i = 0; i < nA - 1; i++) {
@@ -1435,6 +1458,7 @@
       pen.glow(0xffe2b0, bx(0.55, 0.75, 0.55, x, soffit - 1.55, zV), 0.9);
       pen.box(BRONZE, 0.7, 0.1, 0.7, x, soffit - 1.13, zV);
     }
+    yield;
     // ---- the DOOR SURROUND on the facade: architrave, frieze, hood
     pen.box(CAP, 0.5, 3.3, 0.24, -1.25, 1.65, zf + 0.12);
     pen.box(CAP, 0.5, 3.3, 0.24, 1.25, 1.65, zf + 0.12);
@@ -1442,6 +1466,7 @@
     pen.box(STONE, 3.4, 0.35, 0.5, 0, 3.2, zf + 0.25);
     pen.box(STONED, 3.7, 0.12, 0.62, 0, 3.43, zf + 0.31);
 
+    yield;
     // ---- the two FLIGHTS, each with a half landing: rise from the forecourt
     //      toward the building and arrive on the deck's front edge
     const GO = 0.40, LAND = 2.4, PT = 0.5;
@@ -1482,6 +1507,7 @@
       // parapets: the outer one runs on along the deck's side to the facade
       const up = 1.0;
       const line = [[zBot, g0 + up], [zL1, yL + up], [zL0, yL + up], [zTop, deck + up]];
+      yield;
       parapet(pen, phys, s > 0 ? xb - PT : xa, PT, line.concat([[zf, deck + up]]), RUST, CAP);
       parapet(pen, phys, s > 0 ? xa : xb - PT, PT, line, RUST, CAP);
       // newels at the foot of both parapets: pedestal, cap, a bronze lantern
@@ -1494,9 +1520,11 @@
         phys.solid(xn - 0.45, xn + 0.45, zBot - 0.55, zBot + 0.35, 0, 1.66);
       }
     }
+    yield;
     // ---- the DECK: balustrade along the front between the flights
     balustrade(b, pen, phys, bal, "x", zTop - 0.3, -X1, X1, deck, RUST, CAP);
 
+    yield;
     // ---- THE ORDER: eight columns on the front, a return column and an anta
     const R = (o.order && o.order.R) || 0.55;
     const E0 = deck + (o.order && o.order.H || 9.6);                 // architrave soffit
@@ -1512,6 +1540,7 @@
       pen.box(CAP, 1.7 * R * 2, 0.5, 0.62, s * xo, E0 - 0.25, zf + 0.31);
     }
     rec.columns = cols.map(function (c) { return { x: b.ox + c.x, z: b.oz + c.z }; });
+    yield;
     // ---- ENTABLATURE: architrave, frieze, cornice on the front and both returns
     const ent = function (y0, h, proj, hex) {
       const front = 2 * xo + 2 * R * 1.45 + proj * 2;
@@ -1529,6 +1558,7 @@
     pen.box(STONED, 2 * xo, 0.3, zc - zf, 0, E0 + 0.15, (zc + zf) / 2);
     for (let x = -xo + (2 * xo) / 7; x < xo - 0.1; x += (2 * xo) / 7) pen.box(STONE, 0.35, 0.34, zc - zf, x, E0 - 0.17, (zc + zf) / 2);
     for (let z = zf + 2.4; z < zc - 0.5; z += 2.4) pen.box(STONE, 2 * xo, 0.34, 0.35, 0, E0 - 0.17, z);
+    yield;
     // ---- THE PEDIMENT: a real triangle (1:4.3), raking cornices, tympanum,
     //      the medallion in it, acroteria; the roof behind it back to the wall
     const hw = xo + R * 1.45 + 0.55, pr = hw * Math.tan(13.5 * Math.PI / 180);
@@ -1554,7 +1584,7 @@
     pen.add(CAP, medR);
 
     if (bal.length) instances(b, balusterGeo(), CAP, bal, "civic-portico-balusters");
-    pen.flush("civic-portico");
+    yield* pen.flushSteps("civic-portico");
     phys.dirty();
     rec.pediment = { apex: EC + pr, cornice: EC };
     rec.entablature = E0;
@@ -1568,7 +1598,8 @@
      lantern and its finial. Inside: the drum wall with lit windows, a cornice,
      a coffered inner dome and the oculus, over whatever the host opens under
      it. Returns the numbers a host needs (inner radius, springing, apex). */
-  function dome(b, o) {
+  function dome(b, o) { return toEnd(domeSteps(b, o)); }
+  function* domeSteps(b, o) {
     if (!b || !b.group) return null;
     o = o || {};
     const STONE = o.stone || 0xe6e3d8, STONED = o.stoneD || 0xc9c4b4, CAP = o.cap || 0xf0ede4;
@@ -1589,6 +1620,7 @@
     // the drum wall
     const yC0 = y0 + 2.4, colH = o.colH || 8.4, yE = yC0 + colH, yE1 = yE + 1.2;
     pen.add(STONE, tube(Rd, Rd, yE1 - (y0 + 1.6), y0 + 1.6, 64));
+    yield;
     // peristyle
     const NC = 24, Rc = Rd + 1.35, cr = 0.42;
     const pts = [];
@@ -1610,10 +1642,12 @@
       const b2 = (i / NC) * Math.PI * 2;
       pil.push(bx(0.8, colH + 1.0, 0.3, Math.cos(b2) * (Ri + 0.1), yC0 + (colH + 1.0) / 2 - 0.4, Math.sin(b2) * (Ri + 0.1), Math.PI / 2 - b2));
     }
+    yield;
     pen.add(GLASS, merge(glass));
     pen.add(CAP, merge(trim));
     pen.glow(0xfff1d8, merge(lit), 0.55);
     pen.back(INNER, merge(pil));
+    yield;
     // the entablature ring and the balustrade on it
     pen.add(STONE, tube(Rc + 0.75, Rc + 0.75, 1.2, yE, 64));
     pen.add(STONED, ring(Rd, Rc + 0.75, yE, 64, true));                 // its soffit
@@ -1625,6 +1659,7 @@
     instances(b, balusterGeo(), CAP, balPts, "civic-drum-balusters");
     pen.add(STONED, tube(Rb + 0.16, Rb + 0.16, 0.16, yE1, 64, false));
     pen.add(CAP, tube(Rb + 0.2, Rb + 0.2, 0.14, yE1 + 0.8, 64, false));
+    yield;
     // the attic: a plainer upper drum with pilasters and square lights
     const Ra = Rd - 0.25, yA1 = yE1 + 3.6;
     pen.add(STONE, tube(Ra, Ra, yA1 - yE1, yE1, 64));
@@ -1639,6 +1674,7 @@
     pen.add(GLASS, merge(atG));
     pen.add(CAP, tube(Ra + 0.7, Ra + 0.7, 0.4, yA1 - 0.4, 64));
     pen.add(CAP, ring(Ri, Ra + 0.7, yA1, 64));
+    yield;
     // THE DOME: a raised (stilted) profile, sixteen ribs, a ring at its eye
     const yS = yA1, Rs = Ra - 0.15, Hd = o.H || Rs * 1.12, rEye = Math.max(1.8, Rs * 0.19);
     const tMax = Math.acos(rEye / Rs), NP = 18;
@@ -1651,13 +1687,16 @@
       const a = (k / 16) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
       const cp = prof.map(function (p) { return new THREE.Vector3(ca * (p[0] + 0.1), p[1] + 0.05, sa * (p[0] + 0.1)); });
       ribs.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(cp), 24, 0.2, 5, false));
+      if (k % 4 === 3) yield;
     }
+    yield;
     pen.add(RIB, merge(ribs));
     for (const f of [0.02, 0.3]) {
       const i = Math.round(f * NP), p = prof[i];
       const tg = new THREE.TorusGeometry(p[0] + 0.12, 0.2, 6, 64); tg.rotateX(Math.PI / 2); tg.translate(0, p[1], 0);
       pen.add(RIB, tg);
     }
+    yield;
     // THE LANTERN: a ring, eight colonnettes round a glazed drum, its cap, the finial
     const yL0 = yEye;
     pen.add(CAP, tube(rEye + 0.5, rEye + 0.5, 0.5, yL0 - 0.1, 32, false));
@@ -1671,6 +1710,8 @@
     pen.add(SKIN, lathe([[rEye + 0.2, yLc], [rEye * 0.8, yLc + rEye * 0.55], [rEye * 0.4, yLc + rEye * 0.95], [0, yLc + rEye * 1.05]], 32));
     const yF = yLc + rEye * 1.05;
     pen.add(BRONZE, lathe([[0, yF], [0.35, yF], [0.18, yF + 0.6], [0.3, yF + 0.9], [0.1, yF + 1.6], [0.26, yF + 1.9], [0, yF + 2.4]], 12));
+    yield;
+    yield;
     // ---- INSIDE: the drum's inner wall from the roof slab up, its cornice, the
     //      inner dome with coffer rings and a lit oculus at the lantern's eye
     const yIn0 = y0 - 0.2;
@@ -1690,7 +1731,7 @@
     }
     const eye = new THREE.CircleGeometry(rEye - 0.35, 28); eye.rotateX(Math.PI / 2); eye.translate(0, iTop - 0.04, 0);
     pen.glow(0xfff4dc, eye, 0.9);
-    pen.flush("civic-dome");
+    yield* pen.flushSteps("civic-dome");
     return { innerR: Ri, drumR: Rd, springing: yS, apex: yF + 2.4, eye: iTop, floorY: y0 };
   }
 
@@ -1732,5 +1773,5 @@
     return { ground: { x0: o.x0, x1: o.x1, z0: o.z0, z1: o.z1, y: g0 }, top: E + 1.7 };
   }
 
-  CBZ.civicMonument = { portico: portico, dome: dome, colonnade: colonnade, columnGeo: columnGeo };
+  CBZ.civicMonument = { portico: portico, porticoSteps: porticoSteps, dome: dome, domeSteps: domeSteps, colonnade: colonnade, columnGeo: columnGeo };
 })();

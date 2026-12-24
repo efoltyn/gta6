@@ -1268,6 +1268,7 @@
   // Concatenate geometries (indexed or not) into one non-indexed geometry with
   // position/normal/uv, so a multi-part fixture is ONE instanced draw.
   function mergeGeos(list) {
+    if (CBZ.joinGeos) return CBZ.joinGeos(list);          // (city/buildings_civic.js: the same, straight into arrays)
     const pos = [], nor = [], uv = [];
     for (let k = 0; k < list.length; k++) {
       let g = list[k];
@@ -1905,7 +1906,11 @@
   function paneMat() {
     return _paneM || (_paneM = new THREE.MeshLambertMaterial({ color: 0x9db4c2, emissive: 0x1a2630, transparent: true, opacity: 0.3, depthWrite: false }));
   }
-  Kit.prototype.flush = function (parent, name, fixed) {
+  Kit.prototype.flush = function (parent, name, fixed) { return toEnd(this.flushSteps(parent, name, fixed)); };
+  function toEnd(it) { let q = it.next(); while (!q.done) q = it.next(); return q.value; }
+  // a clock for a pass that can stop: true each time so many milliseconds are up
+  function paceMs(ms) { let due = performance.now() + ms; return function () { const t = performance.now(); if (t < due) return false; due = t + ms; return true; }; }
+  Kit.prototype.flushSteps = function* (parent, name, fixed) {
     const out = [];
     /* NO TWO COLOURS IN ONE PLANE. Every axis-aligned box of every colour, in
        the order it was laid; where two colours' faces share a plane over an
@@ -1925,7 +1930,8 @@
       const order = recs.map(function (r, k) { return k; }).sort(function (a, b) { return recs[a][7] - recs[b][7]; });
       const sorted = order.map(function (k) { return recs[k]; });
       const before = sorted.map(function (r) { return r.slice(0, 6).join(","); });
-      if (CBZ.facadeOpenings.resolveCoplanar(sorted, fixedAll.length ? fixedAll : null)) {
+      yield;
+      if (yield* CBZ.facadeOpenings.resolveCoplanarSteps(sorted, fixedAll.length ? fixedAll : null, undefined, paceMs(4))) {
         for (let q = 0; q < order.length; q++) {
           const r = sorted[q];
           if (r.slice(0, 6).join(",") === before[q]) continue;
@@ -1937,8 +1943,9 @@
         }
       }
     }
-    this.g.forEach(function (list, key) {
-      const geo = mergeGeos(list);
+    for (const [key, list] of this.g) {
+      yield;
+      const geo = CBZ.joinGeosSteps ? yield* CBZ.joinGeosSteps(list) : mergeGeos(list);
       for (const g of list) g.dispose();
       let mat, cast = true;
       const glass = typeof key === "string" && key.indexOf("glass") === 0;
@@ -1959,7 +1966,7 @@
       m.matrixAutoUpdate = false; m.updateMatrix();
       parent.add(m);
       out.push(m);
-    });
+    }
     this.g.clear();
     return out;
   };
@@ -2296,7 +2303,7 @@
   // Every enterable shell a complex raises, in build order, so §5c can dress
   // the INSIDE of it. Filed exactly like parkingSea's `_bays`: the builder
   // functions declare nothing, the collector is the one that knows the site.
-  const _shells = [];
+  const _shells = [], _rising = new Set();      // (_rising: the sites whose shells are not all up yet)
   /* `bopts` — an optional buildings.js override for the ONE case where a seat
      of power is not an office block. Every existing caller passes nothing and
      is byte-identical; the Freeport's shed passes the INDUSTRIAL district kit,
@@ -2306,7 +2313,8 @@
      BLD_MASONRY_V1 = false on the owner's instruction ("what goes is the
      MASONRY/BRICK residential facade"), so a brick request silently collapses
      to office and asking for it would only look like it worked. */
-  function civic(root, x, z, w, d, storeys, hex, side, spec, name, bopts) {
+  // (a shell a few milliseconds at a time: buildings.js makeBuilding.steps)
+  function* civic(root, x, z, w, d, storeys, hex, side, spec, name, bopts) {
     let b = null;
     try {
       // dress:false — the facade kit's city-wide hash pick stays OFF these
@@ -2317,7 +2325,7 @@
       // `dress` (the Freeport's shed does) and that wins.
       // keepPlanes: houseDress resolves its dressing against the shell's planes
       const base = spec ? { facade: "civic", civic: spec, district: "core", dress: false, keepPlanes: true } : { facade: "office", district: "core", dress: false, keepPlanes: true };
-      b = CBZ.cityMakeBuilding(root, x, z, w, d, storeys, hex, side,
+      b = yield* CBZ.cityMakeBuilding.steps(root, x, z, w, d, storeys, hex, side,
         bopts ? Object.assign(base, bopts) : base);
     } catch (e) { b = null; }
     if (!b) return null;
@@ -2338,10 +2346,10 @@
   // a masonry walk-up block in the compound's own stone (city/facades/brick.js,
   // sash windows, no shop front). It was a bare glass office shell, which is
   // what the Executive Mansion's wing and garage read as beside the house.
-  function block(root, x, z, w, d, storeys, hex, side, opts) {
+  function* block(root, x, z, w, d, storeys, hex, side, opts) {
     let b = null;
     opts = Object.assign({ facade: "office", dress: { style: "brick", walkup: true, noShop: true } }, opts || {});
-    try { b = CBZ.cityMakeBuilding(root, x, z, w, d, storeys, hex, side, opts); }
+    try { b = yield* CBZ.cityMakeBuilding.steps(root, x, z, w, d, storeys, hex, side, opts); }
     catch (e) { b = null; }
     if (b && _curSite) _shells.push({ site: _curSite, b: b, name: null });
     return b;
@@ -3024,7 +3032,7 @@
     return { rise: rise, top: top };
   }
 
-  function houseDress(sh, D, o) {
+  function* houseDress(sh, D, o) {
     const b = sh && sh.b;
     if (!b || !b.group || !D) return null;
     o = o || {};
@@ -3045,6 +3053,7 @@
     const ups = [];                                     // {x, z, y}: uplights (shell-local)
     const deck = o.deck != null ? o.deck : (ord ? ord.deck : 0);
 
+    yield;
     // ---- the rusticated base on the door storey --------------------------
     const band = OPEN[doorS][0] || [];
     const bandW = band.reduce(function (a, q) { return a + q.t1 - q.t0; }, 0);
@@ -3128,6 +3137,7 @@
       if (!framed) for (const sg of [-1, 1]) lamps.push({ f: fD, t: dt + sg * 2.25, y: 2.55, n: nO });
     }
 
+    yield;
     // ---- window dressings --------------------------------------------------
     const PG = pedimentGeos(), triI = [], segI = [];
     const pedAt = function (f, t, y, n, span, rise, dep, segm) {
@@ -3172,6 +3182,7 @@
       PGAP = POUT + R0 * 1.3 + 0.55 + 0.3;                    // the pediment's half span + a dado
     }
 
+    yield;
     // ---- the balustrade on the parapet --------------------------------------
     const bals = [];
     if (D.balustrade) {
@@ -3206,6 +3217,7 @@
       }
     }
 
+    yield;
     // ---- the roof and its chimneys -------------------------------------------
     let roofBase = rTop, roofTop = rTop;
     const RW = w - 2 * (D.roofInset || 5.3), RD = d - 2 * (D.roofInset || 5.3);
@@ -3238,6 +3250,7 @@
       }
     }
 
+    yield;
     // ---- the portico ---------------------------------------------------------
     if (POUT > 0) {
       const f = fD, hN = f.halfN, PO = D.portico, outer = POUT;
@@ -3352,6 +3365,7 @@
       for (const t of ord.cols) { const q = facePt(fD, t, ord.colN + ord.R * 1.25 + 0.3); ups.push({ x: q.x, z: q.z, y: ord.deck }); }
     }
 
+    yield;
     // ---- the garden front's bowed portico, with its balcony -------------------
     if (D.south && ord) {
       const f = FACE[doorS ^ 1], hN = f.halfN, S = D.south;
@@ -3367,10 +3381,13 @@
       }
       instances(G, cg, cm(COLC), colI);
       const rIn = r - R * 1.2, rOut = r + R * 1.2;
+      yield;
       kit.add(TRIM, seatOnFace(halfRing(rIn, rOut, 0.78, 32), f, hN, capTop + 0.05));
+      yield;
       kit.add(COLC, seatOnFace(halfRing(rIn - 0.1, rOut + 0.35, 0.24, 32), f, hN, capTop + 0.83));
       kit.add(SOFFIT, seatOnFace(halfDisc(rIn, 0.2), f, hN, capTop + 0.63));
       kit.add(TRIM, seatOnFace(halfDisc(rOut + 0.2, 0.16), f, hN, capTop + 1.07));
+      yield;
       // a balustrade round the roof of the bow
       const rb = rOut - 0.05, yr = capTop + 1.23, bh = 0.72;
       const na = Math.max(8, Math.floor(Math.PI * rb / 0.28));
@@ -3385,6 +3402,7 @@
         const top = fl + 0.15, rd = rIn - 0.15;
         kit.add(TRIM, seatOnFace(halfDisc(rd, 0.3), f, hN, top - 0.3));
         kit.add(RUST, seatOnFace(halfRing(rd - 0.02, rd + 0.12, 0.16, 32), f, hN, top - 0.46));
+        yield;
         const rr = rd - 0.25, nb2 = Math.max(8, Math.floor(Math.PI * rr / 0.26));
         for (let i = 0; i < nb2; i++) {
           const th = (i + 0.5) / nb2 * Math.PI, q = facePt(f, -rr * Math.cos(th), hN + rr * Math.sin(th));
@@ -3413,6 +3431,7 @@
       info.south = { r: r, cols: nC };
     }
 
+    yield;
     // ---- the lights: uplights and wall lanterns --------------------------------
     for (const u of ups) {
       kit.box(0x26292d, u.x, u.y + 0.06, u.z, 0.3, 0.12, 0.3);
@@ -3430,7 +3449,8 @@
     if (triI.length) instances(G, PG.tri, cm(TRIM), triI);
     if (segI.length) instances(G, PG.seg, cm(TRIM), segI);
     if (bals.length) instances(G, balusterGeo(), cm(TRIM), bals, false);
-    kit.flush(G, "house", b.fixedPlanes || null);   // the shell's walls, slabs and parapet: planes the dressing may not share
+    yield;
+    yield* kit.flushSteps(G, "house", b.fixedPlanes || null);   // the shell's walls, slabs and parapet: planes the dressing may not share
     return info;
   }
   let _potG = null;
@@ -3634,7 +3654,7 @@
      that hangs things on this ground (motorcade, regime dressing, balcony,
      situation room, helicopter).
      ==================================================================== */
-  function estate(c, spec) {
+  function* estate(c, spec) {
     const root = c.root;
     const T = Object.assign({}, EST_TIER[spec.tier || 3] || EST_TIER[3], spec.security || {});
     const F = estateFrame(c, spec.gateSide != null ? spec.gateSide : ((c.site && c.site.def && c.site.def.gateSide != null) ? c.site.def.gateSide : 1));
@@ -3660,6 +3680,7 @@
     };
     const layout = { frame: { side: F.s, rot: F.rot }, tier: spec.tier || 3 };
 
+    yield;
     // ---- THE GROUND ------------------------------------------------------
     const padM = pad(root, c.rect, M.lawn, spec.name || (c.site && c.site.id) || "estate", "lawn");
     layout.pad = padM ? padM.name : null;
@@ -3671,6 +3692,7 @@
       }
     }
 
+    yield;
     // ---- THE HOUSE -------------------------------------------------------
     const H = spec.house;
     const hp = F.p(H.u || 0, H.v);
@@ -3680,7 +3702,7 @@
     // A balustrade tells the civic grammar to keep its parapet piers off it.
     const HD = H.dress !== undefined ? H.dress : ((spec.tier || 3) >= 4 ? { clad: true, balustrade: true } : { windows: true, clad: false });
     const civSpec = H.civic ? Object.assign({}, H.civic, HD && HD.balustrade ? { balustrade: true } : {}) : null;
-    const main = civic(root, hp.x, hp.z, F.swap ? H.d : H.w, F.swap ? H.w : H.d, H.storeys, H.hex || M.marble, front,
+    const main = yield* civic(root, hp.x, hp.z, F.swap ? H.d : H.w, F.swap ? H.w : H.d, H.storeys, H.hex || M.marble, front,
       civSpec, H.name || "Residence", H.fh ? { fh: H.fh } : null);
     const facadeV = H.v + H.d / 2;
     const perronD = H.perron == null ? 9 : H.perron;
@@ -3699,9 +3721,10 @@
     // THE HOUSE, DRESSED from its own built record (rusticated base, window
     // pediments, balustrade, roof, chimneys, porticoes, lights)
     try {
-      layout.houseDress = HD ? houseDress(main, HD, { deck: PERRON_TOP, deckDepth: perronD > 0 ? perronD - PERRON_FLIGHT : 0 }) : null;
+      layout.houseDress = HD ? yield* houseDress(main, HD, { deck: PERRON_TOP, deckDepth: perronD > 0 ? perronD - PERRON_FLIGHT : 0 }) : null;
     } catch (e) { console.error("[govcomplex] house dress", e); }
 
+    yield;
     // ---- THE WINGS -------------------------------------------------------
     const wings = [];
     for (const W of (spec.wings || [])) {
@@ -3713,10 +3736,10 @@
       // stone: the same ashlar colourway, not one hashed from where it stands
       const wbo = Object.assign({}, W.fh ? { fh: W.fh } : null,
         W.houseStone && CBZ.masonryPick ? { masonry: CBZ.masonryPick("ashlar", hp.x, hp.z, 0xb21c) } : null);
-      if (W.civic) b = civic(root, wp.x, wp.z, F.swap ? W.d : W.w, F.swap ? W.w : W.d, W.storeys, W.hex || M.stone, side,
+      if (W.civic) b = yield* civic(root, wp.x, wp.z, F.swap ? W.d : W.w, F.swap ? W.w : W.d, W.storeys, W.hex || M.stone, side,
         W.dress && W.dress.balustrade ? Object.assign({}, W.civic, { balustrade: true }) : W.civic, W.name || null, Object.keys(wbo).length ? wbo : null);
       else {
-        const raw = block(root, wp.x, wp.z, F.swap ? W.d : W.w, F.swap ? W.w : W.d, W.storeys, W.hex || M.stoneD, side, Object.assign({ facade: "office" }, W.opts || {}, W.fh ? { fh: W.fh } : {}));
+        const raw = yield* block(root, wp.x, wp.z, F.swap ? W.d : W.w, F.swap ? W.w : W.d, W.storeys, W.hex || M.stoneD, side, Object.assign({ facade: "office" }, W.opts || {}, W.fh ? { fh: W.fh } : {}));
         b = raw ? { b: raw } : null;
       }
       wings.push(b);
@@ -3724,7 +3747,7 @@
       // stands its door on the civic order's 2.5 m terrace and steps)
       const terr = !!(W.civic && !W.civic.externalPerron);
       if (b && W.dress) {
-        try { (layout.wingDress = layout.wingDress || []).push(houseDress(b, W.dress, { deck: terr ? 0.30 : 0, deckDepth: terr ? 1.6 : 0, terrace: terr })); }
+        try { (layout.wingDress = layout.wingDress || []).push(yield* houseDress(b, W.dress, { deck: terr ? 0.30 : 0, deckDepth: terr ? 1.6 : 0, terrace: terr })); }
         catch (e) { console.error("[govcomplex] wing dress", e); }
       }
       // the covered walk from the wing's door to the house flank path. It
@@ -3741,6 +3764,7 @@
       }
     }
 
+    yield;
     // ---- THE FORECOURT -----------------------------------------------------
     const FC = Object.assign({ v0: facadeV + perronD - 0.2, v1: facadeV + perronD + 55, hw: H.w / 2 + 4, island: 13, fountain: true, band: 0.9 }, spec.forecourt || {});
     const islandV = FC.islandV != null ? FC.islandV : (FC.v0 + FC.v1) / 2 - 1.5;
@@ -3784,6 +3808,7 @@
       try { layout.garage = motorPool(F, GR, EG); } catch (e) { console.error("[govcomplex] motor pool", e); }
     }
 
+    yield;
     // ---- THE DRIVE ---------------------------------------------------------
     const DW = spec.driveW || 11;
     const dv0 = FC.v1, dv1 = hv - 0.4;
@@ -3803,6 +3828,7 @@
     kerb(F, footU[1] + 0.15, dv0 + 0.2, footU[1] + 0.15, hv - 9.6);
     layout.drive = { a: F.p(0, dv0), b: F.p(0, dv1), w: DW, lane: [F.p(-DW / 4, 0), F.p(DW / 4, 0)] };
 
+    yield;
     // ---- FLANK WALKS, REAR TERRACE, CENTRAL WALK, RONDEL --------------------
     const backV = H.v - H.d / 2;
     const flank0 = H.w / 2 + 1.2, flank1 = H.w / 2 + 4.0;
@@ -3839,6 +3865,7 @@
       layout.rondel = rc;
     }
 
+    yield;
     // ---- PARTERRES -----------------------------------------------------------
     const PT = spec.parterres || [];
     const hedgeList = [], lowList = [], topi = [], urnPts = [];
@@ -3876,6 +3903,7 @@
     hedgeRuns(F, lowList, EST.hedgeD);
     topiary(F, topi);
 
+    yield;
     // ---- THE HELIPAD ----------------------------------------------------------
     if (spec.helipad) {
       const HP = spec.helipad, hc = F.p(HP.u, HP.v);
@@ -3893,6 +3921,7 @@
       layout.helipad = { x: hc.x, z: hc.z, r: HP.r, top: HELI_TOP, yaw: Math.atan2(hh.x - hc.x, hh.z - hc.z), pathV: pv };
     }
 
+    yield;
     // ---- THE STAFF CAR PARK ------------------------------------------------------
     if (spec.parking) {
       const PK = spec.parking;
@@ -3919,6 +3948,7 @@
       layout.parking = { rect: F.wr(u0, v0, u1, v1), stalls: slots.length };
     }
 
+    yield;
     // ---- KERBS ROUND THE COURT (openings where anything joins it) ------------
     {
       const gaps = [{ edge: "n", c: 0, w: DW + 1.3 }, { edge: "n", c: (footU[0] + footU[1]) / 2, w: footU[1] - footU[0] + 0.1 }];
@@ -3928,6 +3958,7 @@
       kerbRect(F, -FC.hw, FC.v0 + 0.3, FC.hw, FC.v1, gaps, ["s"]);
     }
 
+    yield;
     // ---- THE PERIMETER, THE GATE, THE LODGES -----------------------------------
     estatePerimeter(F, T);
     if (T.perimeter === "railing") estateGateLeaves(F, T.gateW, T.h);
@@ -3944,6 +3975,7 @@
     for (let i = 0; i < Math.min(T.lodges | 0, 4); i++) sentry(F, lodgeAt[i][0], lodgeAt[i][1], 0, Math.sign(lodgeAt[i][1]) * -1);
     layout.lodges = lodgeAt.slice(0, Math.min(T.lodges | 0, 4)).map(function (q) { return F.p(q[0], q[1]); });
 
+    yield;
     // ---- LIGHT, TREES, URNS, FLAGS -------------------------------------------------
     if (T.lamps) {
       const lp = [];
@@ -3972,8 +4004,9 @@
     // and nobody out there saw that they had come down half way (city/pres_dead.js)
     if (spec.checkpoint) for (const s of [-1, 1]) { const q = F.p(s * (T.gateW / 2 + 3.6), hv - 3.4); flagpole(root, q.x, q.z, 16); }
 
+    yield;
     // ---- EMIT THE GROUND ---------------------------------------------------------
-    for (const k in SH) SH[k].finish(root, "estate-" + ((c.site && c.site.id) || "x") + "-" + k);
+    for (const k in SH) { yield; SH[k].finish(root, "estate-" + ((c.site && c.site.id) || "x") + "-" + k); }
     layout.gate = F.p(0, hv);
     layout.frameFn = F.p;
     return { gate: layout.gate, main: main, wings: wings, layout: layout, F: F };
@@ -5269,8 +5302,9 @@
       // ground, the public gallery and committee rooms over it
       // (city/interior_programs.js, "THE LEGISLATURE").
       interiors: { main: ["rotunda", "capitolfloor", "capitolfloor"], aux: ["chamber", "chambergallery"] },
-      build: function (c) {
+      build: function* (c) {
         const R = c.rect, root = c.root, cx = c.cx, cz = c.cz;
+        yield;
         // THE GROUND IS A LAWN, not a slab: the whole 264 x 224 m plot was one
         // ruler-drawn rectangle of grey paving. Paving is laid only where there
         // is a terrace, a walk, a drive or a car park (below).
@@ -5286,11 +5320,11 @@
            wings are the two chambers, each with its own pedimented front. */
         const SPEC = { kind: "capitol", crown: "dome", order: "ionic", stone: true,
           monumental: true, externalPerron: true, hostOrder: true, hostCrown: true };
-        const main = civic(root, cx, cz - 40, 92, 56, 3, M.marble, 1, SPEC, "The Capitol", { fh: 5.0 });   // front face z -12
+        const main = yield* civic(root, cx, cz - 40, 92, 56, 3, M.marble, 1, SPEC, "The Capitol", { fh: 5.0 });   // front face z -12
         c.main = main;
         const wings = [];
         for (const w of [{ s: -1, name: "Senate Wing", motto: "SENATE", house: "senate" }, { s: 1, name: "Assembly Wing", motto: "ASSEMBLY", house: "assembly" }]) {
-          const wb = civic(root, cx + w.s * 80, cz - 34, 44, 38, 2, M.stone, 1,
+          const wb = yield* civic(root, cx + w.s * 80, cz - 34, 44, 38, 2, M.stone, 1,
             { kind: "capitol", crown: "pediment", order: "ionic", motto: w.motto, stone: true,
               monumental: true, externalPerron: true, hostCrown: true }, w.name, { fh: 5.0 });     // front face z -15
           if (!wb) continue;
@@ -5303,9 +5337,9 @@
         const K = CBZ.civicMonument;
         let por = null, dom = null;
         if (main && K) {
-          try { por = K.portico(main.b, { depth: 11, half: 19, flightW: 8, ground: YS, stone: M.marble, stoneD: 0xc9c4b4 }); }
+          try { yield; por = yield* K.porticoSteps(main.b, { depth: 11, half: 19, flightW: 8, ground: YS, stone: M.marble, stoneD: 0xc9c4b4 }); }
           catch (e) { console.error("[govcomplex] capitol portico", e); }
-          try { dom = K.dome(main.b, { R: 12.9, stone: M.marble }); }
+          try { yield; dom = yield* K.domeSteps(main.b, { R: 12.9, stone: M.marble }); }
           catch (e) { console.error("[govcomplex] capitol dome", e); }
           if (por) G.file(main.b, por.ground);
           // the plan the rotunda and the gallery floors are drawn from: the
@@ -5316,6 +5350,7 @@
           main.b._civicPlan = plan;
           if (main.lot && main.lot.building) main.lot.building._civicPlan = plan;
         }
+        yield;
         /* THE GROUNDS, read from the road inwards. The approach road used to
            stop dead at the slab's edge in front of the reflecting pool, and the
            two car parks sat on the slab with no way into them. Now the road
@@ -5341,13 +5376,17 @@
         };
         const zFoot = por ? por.zBot + (main.b.oz - cz) + 2.0 : 16;       // relative z of the aprons' outer edge
         const MALL1 = 94.5, DRV0 = 98, DRV1 = 110;                         // the mall's end, the cross drive
+        yield;
         // asphalt in the car parks' own tarmac (one material, no seam at their mouths)
         const tar = function (u0, v0, u1, v1) { G.slab(root, cx + (u0 + u1) / 2, cz + (v0 + v1) / 2, Math.abs(u1 - u0), Math.abs(v1 - v0), M.asphalt, YG); };
+        yield;
         // the terrace the three buildings and their steps stand on
         G.slab(root, cx, cz - 36.5, 216, 79, M.paving, YG);                                    // x -108..+108, z -76..+3
+        yield;
         // the forecourt under the arcade's mouth and the mall on the axis
         G.slab(root, cx, cz + (-1 + zFoot) / 2, 38, zFoot + 1, M.stone, YS);                  // x -19..+19, z -1..foot
         G.slab(root, cx, cz + (zFoot + MALL1) / 2, 44, MALL1 - zFoot, M.stone, YS);          // x -22..+22, z foot..+94.5
+        yield;
         // the two flights' own footprints: nothing is drawn (the portico kit
         // lays them), but they are stone, so no lawn grows up through the treads
         for (const s of [-1, 1]) G.eg.rects.push({ minX: cx + (s > 0 ? 19 : -28), maxX: cx + (s > 0 ? 28 : -19), minZ: cz - 1, maxZ: cz + zFoot, y: YP });
@@ -5357,6 +5396,7 @@
           box(root, e[0], 0.2, e[1], e[2], 0.4, e[3], M.stoneD, { cast: false });
           G.eg.rects.push({ minX: e[0] - e[2] / 2, maxX: e[0] + e[2] / 2, minZ: e[1] - e[3] / 2, maxZ: e[1] + e[3] / 2, y: 0.4 });
         }
+        yield;
         // THE CROSS DRIVE, the road's throat and the set-down bay
         tar(-87, DRV0, 87, DRV1);
         tar(-9.5, DRV1, 9.5, 112);
@@ -5368,25 +5408,31 @@
           kerb(F, s * 9.8, DRV1 + 0.15, s * 87, DRV1 + 0.15);                                  // south kerb, throat to car park
           kerb(F, s * 9.65, DRV1 + 0.3, s * 9.65, 112);
         }
+        yield;
         // a broken centre line on the drive, clear of the junction
         { const dash = [];
           for (let u = -82; u <= 82; u += 6) if (Math.abs(u) > 13) dash.push({ x: cx + u, z: cz + (DRV0 + DRV1) / 2 });
           markings(root, bg(2.6, 0.008, 0.14), M.paint, dash, function () { return YG + 0.012; }); }
+        yield;
         // the walks: car park to terrace along each lawn's outer edge, and across the lawns to the mall
         for (const s of [-1, 1]) {
           hard("flag", s > 0 ? 83 : -86.7, 3, s > 0 ? 86.7 : -83, DRV0 - 0.3, YS);
           hard("flag", s > 0 ? 22 : -83, 61.5, s > 0 ? 83 : -22, 64.5, YS);
         }
+        yield;
         // THE SERVICE LANE: off the west car park's north end, up the west side
         // and along the back to a yard behind the centre block
         tar(-121, -84, -115, 19);
         tar(-121, -90, 52, -84);
         tar(-30, -84, 52, -76);
+        yield;
         // bollards at the mall's foot too: no car leaves the set-down bay northward
         bollardLine(root, cx, cz + MALL1 - 1.2, 21.6, new THREE.CylinderGeometry(0.24, 0.28, 1.0, 8), 0.28, 1.0);
+        yield;
         // TREES: an allee down each side of the mall, a row along each lawn's
         // outer walk, a belt along the back and the two sides, clumps in the corners
         trees(F, SITE_TREES.capitol(), true, { site: "capitol" });
+        yield;
         // THE HYPHENS: an open colonnade from the centre block to each wing
         if (K) for (const s of [-1, 1]) {
           try {
@@ -5394,6 +5440,7 @@
             if (hy) G.eg.rects.push({ minX: hy.ground.x0, maxX: hy.ground.x1, minZ: hy.ground.z0, maxZ: hy.ground.z1, y: hy.ground.y });
           } catch (e) { console.error("[govcomplex] capitol colonnade", e); }
         }
+        yield;
         flagpole(root, cx - 34, cz + 20, 16);
         flagpole(root, cx + 34, cz + 20, 16);
         const lamps = [];
@@ -5402,18 +5449,22 @@
           lamps.push({ x: cx + 26, z: cz + 26 + i * 11 });
         }
         lampRow(root, lamps);
+        yield;
         // a public building is protected by BOLLARDS, not by a wall. This is
         // the whole difference between the Capitol and the Agency.
         bollardLine(root, cx, cz + 30, 21.6, new THREE.CylinderGeometry(0.24, 0.28, 1.0, 8), 0.28, 1.0);
+        yield;
         // VISITOR PARKING, one lot per flank, off the ceremonial axis and 2 m
         // clear of the lawns' outer edges at x +/-87.
+        yield;
         siteParks(root, "capitol", cx, cz);
+        yield;
         // kerbs round each lot; the mouth is on the cross drive (and, on the west lot, the service lane's)
         for (const s of [-1, 1]) {
           const u0 = s > 0 ? 87 : -129, u1 = s > 0 ? 129 : -87;
           kerbRect(F, u0, 19, u1, 109, [{ edge: s > 0 ? "w" : "e", c: 104, w: 12 }].concat(s < 0 ? [{ edge: "s", c: -118, w: 6.6 }] : []));
         }
-        for (const k in SH) SH[k].finish(root, "capitol-" + k);
+        for (const k in SH) { yield; SH[k].finish(root, "capitol-" + k); }
         if (c.site) c.site.capitol = { portico: por, dome: dom, wings: wings.length };
         return { gate: { x: cx, z: R.maxZ }, seat: main };
       },
@@ -5446,20 +5497,20 @@
         { job: "groundskeeper", at: "garden", outfit: 0x4f6a3a },
         { job: "nanny", at: "yard", outfit: 0xc8d4e0 },
       ],
-      build: function (c) {
+      build: function* (c) {
         const R = c.rect, root = c.root, cx = c.cx, cz = c.cz;
-        const E = estate(c, MANSION_ESTATE);
+        const E = yield* estate(c, MANSION_ESTATE);
         const main = E.main, wing = E.wings[0];
         c.main = main;
         if (c.site) {
           c.site.layout = E.layout;
           publishMansionLayout(c.site, E);
-          try { c.site.grandStair = grandStair(main, E.layout); }
+          yield; try { c.site.grandStair = grandStair(main, E.layout); }
           catch (e) { console.error("[govcomplex] grand stair", e); }
           // THE SECRET SERVICE'S GROUND (§2b): the checkpoint at the gate, the
           // counter-sniper stands on the roof, the wall walk. Geometry here;
           // every body and every decision is protection.js's.
-          try { c.site.security = mansionSecurity(root, R, cx, cz, main, wing); }
+          yield; try { c.site.security = mansionSecurity(root, R, cx, cz, main, wing); }
           catch (e) { console.error("[govcomplex] mansion security", e); }
         }
         return { gate: E.gate, seat: main };
@@ -5482,8 +5533,8 @@
         { job: "estate cook", at: "yard", outfit: 0xe8eaec },
         { job: "groundskeeper", at: "garden", outfit: 0x4f6a3a },
       ],
-      build: function (c) {
-        const E = estate(c, GOVERNOR_ESTATE);
+      build: function* (c) {
+        const E = yield* estate(c, GOVERNOR_ESTATE);
         c.main = E.main;
         if (c.site) c.site.layout = E.layout;
         return { gate: E.gate, seat: E.main };
@@ -5516,41 +5567,53 @@
         main: ["securitylobby", "opscenter", "fedoffices", "briefingroom", "fedoffices", "directorsuite"],
         aux: ["fedlobby", "fedoffices"],
       },
-      build: function (c) {
+      build: function* (c) {
         const R = c.rect, root = c.root, cx = c.cx, cz = c.cz;
         const G = civicGround(c);
         pad(root, R, M.lawn, "agency", "lawn");
+        yield;
         // chain link, not masonry: this place is WATCHED, not walled
         perimeter(root, R, { style: "fence", h: 3.4, hex: M.fence, gate: 3, gateW: 20, barbed: true });
+        yield;
         // (the booth 0.8 m further off the 12 m drive than a state gate's, so the barrier cabinets stand on its kerbs)
         gatehouse(root, R.maxX - 6, cz, false, M.concreteD, { booth: 8.8, gateHalf: 10 });
+        yield;
         // ---- THE BUILDINGS ------------------------------------------------
         // main slab x -82..+42, z -61..-27 (door on its south face, z -27)
-        const main = civic(root, cx - 20, cz - 44, 124, 34, 6, M.blank, 1, null, "Bureau Headquarters", { fh: 4.0 });
+        const main = yield* civic(root, cx - 20, cz - 44, 124, 34, 6, M.blank, 1, null, "Bureau Headquarters", { fh: 4.0 });
         c.main = main;
+        yield;
         // east wing x +58..+94, z -74..-30 (its staff door faces the car park)
-        const wing = civic(root, cx + 76, cz - 52, 36, 44, 7, M.blank, 1, null, "Bureau East Wing", { fh: 3.8 });
+        const wing = yield* civic(root, cx + 76, cz - 52, 36, 44, 7, M.blank, 1, null, "Bureau East Wing", { fh: 3.8 });
+        yield;
         // operations annex behind the slab, x -68..+28, z -103..-81, across a
         // 20 m service yard from the slab's back wall
-        const annex = civic(root, cx - 20, cz - 92, 96, 22, 2, M.blankD, 1, null, "Bureau Annex", { fh: 4.2 });
+        const annex = yield* civic(root, cx - 20, cz - 92, 96, 22, 2, M.blankD, 1, null, "Bureau Annex", { fh: 4.2 });
         if (main) { fedFrame(root, main, { gap: 17 }); fedEntrance(root, main, { w: 18, reach: 7.4, base: YS }); fedRoof(root, main, { mast: 16 }); }
+        yield;
         if (wing) { fedFrame(root, wing, { gap: 8.2, pitch: 2.6 }); fedEntrance(root, wing, { w: 9, reach: 4.6, base: YS }); fedRoof(root, wing, { mast: false, penthouse: 12 }); }
+        yield;
         if (annex) { fedFrame(root, annex, { gap: 8.2, pitch: 3.6 }); fedEntrance(root, annex, { w: 9, reach: 4.6, base: YG }); fedRoof(root, annex, { mast: 10 }); }
+        yield;
         // ---- THE GROUND, gate inwards -------------------------------------
         // Brushed-concrete equipment aprons under the west dish farm & NE plant
         slab(root, cx - 122, cz - 112, 52, 16, M.concrete, YG);
         slab(root, cx + 115, cz - 98, 34, 40, M.concrete, YG);
+        yield;
         // Approach drive: east gate to west turnaround, z -6..+6
         slab(root, cx + 27, cz, 254, 12, M.asphalt, YG);                 // x -100..+154
+        yield;
         // Flagstone arrival plaza spanning Main Slab and seamlessly connected
         // to the East Wing south perron/entrance (z -30..-21) with zero gap
         slab(root, cx + 19, cz - 14, 162, 14, M.paving, YS);              // x -62..+100, z -21..-7
         slab(root, cx - 20, cz - 24, 28, 6, M.paving, YS);                // Main Slab entrance apron, z -27..-21
         slab(root, cx + 76, cz - 25.5, 40, 9, M.paving, YS);              // East Wing connector, z -30..-21
         slab(root, cx - 20, cz - 6.5, 6, 1, M.paving, YS);                // Crosswalk landing at north kerb
+        yield;
         // Service yard & shortened service lane (butts cleanly at z -61 and z -6)
         slab(root, cx - 34, cz - 71, 124, 20, M.asphalt, YG);             // x -96..+28, z -81..-61 (the yard)
         slab(root, cx - 90, cz - 33.5, 12, 55, M.asphalt, YG);            // x -96..-84, z -61..-6 (the lane)
+        yield;
         // Drive granite kerbs, broken cleanly at service lane, crosswalk, and lot mouths
         const wF = {
           root: root, eg: G.eg,
@@ -5569,6 +5632,7 @@
         kerb(wF, -96.15, -61, -96.15, -6.15);
         kerb(wF, -83.85, -61, -83.85, -6.15);
         for (const mu of [-30.15, -17.85, 73.85, 86.15]) kerb(wF, mu, 6.15, mu, 14);
+        yield;
         // Aligned white edge lines inside the 12 m drive (z = cz +- 5.65), dashed
         // centerline, and crosswalk stripes (flush Tier 3, non-shadow-casting)
         {
@@ -5589,17 +5653,21 @@
           for (let z = -4.2; z <= 4.21; z += 1.2) xwalk.push({ x: cx - 20, z: cz + z });
           markings(root, bg(3.2, 0.008, 0.45), M.paint, xwalk, function () { return YG + 0.012; });
         }
+        yield;
         // three flags on the plaza, the middle one taller
         flagpole(root, cx - 46, cz - 12, 13);
         flagpole(root, cx - 40, cz - 12, 15);
         flagpole(root, cx - 34, cz - 12, 13);
+        yield;
         // bollards along the plaza's kerb (a gap every 1.5 m to walk through)
         bollardLine(root, cx + 19, cz - 7.2, 80, new THREE.CylinderGeometry(0.2, 0.24, 0.95, 8), 0.24, 0.95);
+        yield;
         // THE PARKING SEAS, off the drive and clear of it by a verge: the
         // aerial photograph of every real one of these is mostly car park
         siteParks(root, "agency", cx, cz);
         slab(root, cx - 24, cz + 10, 12, 8, M.asphalt, YG);                // the lots' two mouths (z +6..+14)
         slab(root, cx + 80, cz + 10, 12, 8, M.asphalt, YG);
+        yield;
         // Clipped hedges along the boulevard entrance & plaza flanks, plus campus shade trees
         hedgeRuns(wF, [
           { u0: -136, v0: 10.6, u1: -34, v1: 10.6, h: 0.9, w: 0.75 },
@@ -5609,6 +5677,7 @@
           { u0: 102.5, v0: -20, u1: 102.5, v1: -10, h: 0.9, w: 0.75 },
         ], EST.hedge);
         trees(wF, SITE_TREES.agency(), true, { site: "agency" });
+        yield;
         // the antenna farm along the north fence, west of the annex: three
         // dishes on pedestals, each turned to its own satellite
         const plant = new Kit();
@@ -5616,6 +5685,7 @@
           const dx = cx - 140 + i * 18, dz = cz - 112;
           satDish(plant, dx, dz, 2.5 + (h01(dx, dz, 0xd15) - 0.5) * 1.3, 0.62 + h01(dx, dz, 0xd16) * 0.3);
         }
+        yield;
         // the radio tower and the standby generators on the east side: four
         // sets in a row and the fuel tank that feeds them, in a kerbed bund
         latticeTower(plant, cx + 118, cz - 108, 34);
@@ -5634,6 +5704,7 @@
           col(tx, tz, 7.4, 3.0, 0, 2.9);
         }
         plant.flush(root, "bureau-plant");
+        yield;
         // ---- LIGHT: lantern standards both sides of the drive, masts on the lots
         const lamps = [];
         for (let x = cx - 76; x <= cx + 140; x += 26) { lamps.push({ x: x, z: cz - 8.4 }); lamps.push({ x: x + 13, z: cz + 8.4 }); }
@@ -5671,15 +5742,18 @@
       spur: 16,                          // gate z -194, the pavilion's steps z -175.3
       principal: { key: null, tier: 5, org: "army", lawful: true, role: "Chief of the General Staff", job: "chief of the general staff", wealth: 0.75 },
       interiors: { main: ["securitylobby", "opscenter", "briefingroom", "directorsuite"] },
-      build: function (c) {
+      build: function* (c) {
         const R = c.rect, root = c.root, cx = c.cx, cz = c.cz;
         civicGround(c);
         pad(root, R, M.concrete, "defence", "concrete");
         perimeter(root, R, { style: "fence", h: 3.6, hex: M.fence, gate: 0, gateW: 22, barbed: true });
         gatehouse(root, cx, R.minZ + 6, true, M.concreteD, { gateHalf: 11 });
+        yield;
         // THE RINGS, in limestone, and their windows
         const ring = ringHQ(root, cx, cz, { apothem: 146, rings: 5, depth: 18, well: 9, storeys: 5, wall: M.stone, roof: M.concreteD });
+        yield;
         ringWindows(root, cx, cz, ring);
+        yield;
         // THE COURTYARD — lawn, a non-overlapping path cross, trees, and a pavilion you can
         // stand under (its roof clears 3 m; its posts are solid)
         const ci = Math.max(8, ring.inner - 2);
@@ -5725,16 +5799,18 @@
           }
           kit.flush(root, "defence-pavilion");
         }
+        yield;
         // four courtyard trees: real trunks and crowns (the estates' own)
         if (ci > 14) {
           const FT = estateFrame(c, 0), tp = [];
           for (const sx of [-1, 1]) for (const sz of [-1, 1]) tp.push([sx * COURT, sz * COURT]);
           trees(FT, tp, false, { site: "defence" });
         }
+        yield;
         // ---- THE ENTRANCE PAVILION on the flat north face (z -170..-146),
         // its back bonded 0.1 m into the ring so no slit shows between them;
         // its stylobate's deck is where garrison.js posts the approach sentry
-        const main = civic(root, cx, cz - 158.05, 60, 24.1, 4, M.stone, 0,
+        const main = yield* civic(root, cx, cz - 158.05, 60, 24.1, 4, M.stone, 0,
           { kind: "federal", crown: "flat", order: "pilaster", stone: true, monumental: true, externalPerron: true },
           "Joint Command Annex", { fh: 4.2 });
         c.main = main;
@@ -5747,6 +5823,7 @@
             col(cx + s * 30.12, cz - 158.05, 0.28, 24.1, 0, 0.95);
           }
         }
+        yield;
         // the forecourt from the gate to the stylobate, the flags either side
         slab(root, cx, cz - 184.65, 44, 18.7, M.paving, YS);               // z -194..-175.3
         flagpole(root, cx - 26, cz - 177, 18);
@@ -5754,6 +5831,7 @@
         const lamps = [];
         for (const s of [-1, 1]) { lamps.push({ x: cx + s * 21, z: cz - 190 }); lamps.push({ x: cx + s * 36, z: cz - 173 }); }
         lampRow(root, lamps);
+        yield;
         // STAFF PARKING in the two southern rect corners, which are outside
         // the 126-degree / 54-degree faces (see the geometry note above).
         // SOLVED AGAINST THE PENTAGON, not eyeballed: the south-east edge runs
@@ -5801,8 +5879,9 @@
         name: "City Hall Strongroom", floor: 0, keyFloor: "top",
         key: "the strongroom key", org: "state",
       },
-      build: function (c) {
+      build: function* (c) {
         const R = c.rect, root = c.root, cx = c.cx, cz = c.cz;
+        yield;
         // the plot is lawn; paving only under the building, its forecourt and
         // the walks (it was one grey slab to the plot's edge)
         pad(root, R, M.lawn, "cityhall", "lawn");
@@ -5818,10 +5897,11 @@
           r.y = y; G.eg.rects.push(r);
         };
         G.slab(root, cx, cz - 14.5, 60, 63, M.paving, YG);         // the plaza: x -30..+30, z -46..+17
+        yield;
         // a municipal building at a municipal building's height: three 4.2 m
         // storeys under the clock tower, the monumental facade on (it was a
         // 9.6 m glass box asking for an order and a clock the flag dropped)
-        const main = civic(root, cx, cz - 24, 50, 32, 3, M.stone, 1,
+        const main = yield* civic(root, cx, cz - 24, 50, 32, 3, M.stone, 1,
           { kind: "cityhall", crown: "clock", order: "pilaster", motto: "CITY HALL", stone: true,
             monumental: true, externalPerron: true }, "City Hall", { fh: 4.2 });
         c.main = main;
@@ -5829,6 +5909,7 @@
         flagpole(root, cx - 18, cz + 6, 12);
         flagpole(root, cx + 18, cz + 6, 12);
         bollardLine(root, cx, cz + 12, 19.2, new THREE.CylinderGeometry(0.22, 0.26, 0.95, 8), 0.26, 0.95);
+        yield;
         // PUBLIC PARKING. The forecourt lot was 44 x 34 — one module deep once
         // it is given the drive aisle it always needed — for the building the
         // whole city is supposed to be able to walk into. It now takes the
@@ -5837,11 +5918,13 @@
         // columns at x +/-28, and TWO more sit on the strip south of the two
         // lawns, which end at cz+36 and left 28 m of empty pad behind them.
         siteParks(root, "cityhall", cx, cz);
+        yield;
         // the road's throat into the centre lot, a link from it to each side
         // lot, kerbs round all three with the mouths left open, and a flag
         // walk from each side lot up to the plaza
         const tar = function (u0, v0, u1, v1) { G.slab(root, cx + (u0 + u1) / 2, cz + (v0 + v1) / 2, Math.abs(u1 - u0), Math.abs(v1 - v0), M.asphalt, YG); };
         tar(-9.5, 67, 9.5, 68);
+        yield;
         // (the links join the lots' own south aisles, clear of the lamp columns at x +/-28)
         kerbRect(F, -26, 17, 26, 67, [{ edge: "n", c: 0, w: 19.6 }, { edge: "e", c: 63.5, w: 5.4 }, { edge: "w", c: 63.5, w: 5.4 }]);
         for (const s of [-1, 1]) {
@@ -5850,6 +5933,7 @@
           hard("flag", s > 0 ? 30 : -33.6, 14, s > 0 ? 33.6 : -30, 38, YS);
         }
         for (const k in SH) SH[k].finish(root, "cityhall-" + k);
+        yield;
         // trees round the plot's edge and on the two lawns
         trees(F, SITE_TREES.cityhall(), true, { site: "cityhall" });
         const lamps = [];
@@ -5883,21 +5967,23 @@
         { job: "estate cook", at: "yard", outfit: 0xe8eaec },
         { job: "nanny", at: "garden", outfit: 0xc8d4e0 },
       ],
-      build: function (c) {
+      build: function* (c) {
         const R = c.rect, root = c.root, cx = c.cx, cz = c.cz;
         civicGround(c);
         pad(root, R, M.gravel, "compound", "gravel");
         perimeter(root, R, { style: "wall", h: 3.6, thick: 0.6, hex: M.concreteD, gate: 2, gateW: 16 });
         gatehouse(root, R.minX + 6, cz, false, M.concreteD, { gateHalf: 8 });
-        const main = civic(root, cx + 14, cz - 28, 34, 24, 2, M.brick, 1, null, "The House");
+        const main = yield* civic(root, cx + 14, cz - 28, 34, 24, 2, M.brick, 1, null, "The House");
         c.main = main;
+        yield;
         // the yard: a shed big enough to hide a truck in, open hardstanding and
         // floodlights. Primitive container boxes do not substitute for detail.
         // (a service garage: block walls, the drive-in bay and roller shutters
         // facing the hardstanding east of it; the default brick walk-up with
         // sash windows read as a tenement in a truck yard)
-        block(root, cx - 30, cz + 28, 36, 22, 1, M.concreteD, 3, { facade: "office", showroom: true, fh: 5.0, dress: { style: "garage", accent: M.steelD } });
+        yield* block(root, cx - 30, cz + 28, 36, 22, 1, M.concreteD, 3, { facade: "office", showroom: true, fh: 5.0, dress: { style: "garage", accent: M.steelD } });
         slab(root, cx + 18, cz + 24, 48, 32, M.asphalt, YG);
+        yield;
         // internal asphalt drive: west gate -> house front -> service hardstanding
         {
           const jx = cx + 10;
@@ -5928,23 +6014,26 @@
         { job: "groundskeeper", at: "garden", outfit: 0x4f6a3a },
         { job: "nanny", at: "court", outfit: 0xc8d4e0 },
       ],
-      build: function (c) {
+      build: function* (c) {
         const R = c.rect, root = c.root, cx = c.cx, cz = c.cz;
         civicGround(c);
         pad(root, R, M.dirt, "finca", "dirt");
         perimeter(root, R, { style: "wall", h: 3.0, thick: 0.55, hex: M.adobe, gate: 2, gateW: 16 });
         gatehouse(root, R.minX + 6, cz, false, M.adobe, { gateHalf: 8 });
+        yield;
         // the hacienda: a main house with two wings round a walled courtyard
-        const main = civic(root, cx + 8, cz - 34, 44, 26, 2, M.adobe, 1, null, "La Casa Grande");
+        const main = yield* civic(root, cx + 8, cz - 34, 44, 26, 2, M.adobe, 1, null, "La Casa Grande");
         c.main = main;
         const wallTop = main && main.b ? main.b.storeys * main.b.FH : 6.4;
         const roofH = (main && main.b && main.b.parapetH ? main.b.parapetH : 0.7) + 0.35;
         box(root, cx + 8, wallTop + roofH / 2, cz - 34, 47, roofH, 29, M.tileRoof, { cast: false });
+        yield;
         // (adobe: thick rounded stucco, vigas, a portal on log posts; the
         // default brick walk-up made the courtyard two tenements)
-        block(root, cx - 30, cz - 2, 20, 32, 1, M.adobe, 3, { facade: "brick", dress: { style: "adobe" } });
-        block(root, cx + 46, cz - 2, 20, 32, 1, M.adobe, 2, { facade: "brick", dress: { style: "adobe" } });
+        yield* block(root, cx - 30, cz - 2, 20, 32, 1, M.adobe, 3, { facade: "brick", dress: { style: "adobe" } });
+        yield* block(root, cx + 46, cz - 2, 20, 32, 1, M.adobe, 2, { facade: "brick", dress: { style: "adobe" } });
         slab(root, cx + 8, cz - 2, 52, 32, M.paving, YS);
+        yield;
         // courtyard access drive: west gate -> south of west adobe wing -> courtyard entrance
         {
           const wx0 = cx - 58, wx1 = cx - 50;
@@ -5954,6 +6043,7 @@
           slab(root, cx + 8, cz + 16.5, 8, 5, M.asphalt, YG);
         }
         CBZ.cityPools.add(root,"courtyard",cx+8,YM,cz-2,14,14,2.4,true);
+        yield;
         // the airstrip, along the southern boundary
         slab(root, cx, cz + 74, 190, 22, M.asphalt, YG);           // z +63..+85
         const dash = [];
@@ -5963,6 +6053,7 @@
         box(root, cx - 93, 7.4, cz + 58, 4.4, 1.1, 0.06, M.warn, { cast: false });
         watchtower(root, R.minX + 16, R.minZ + 16, M.timber, cx);
         watchtower(root, R.maxX - 16, R.minZ + 16, M.timber, cx);
+        yield;
         // the stock the money pretends to come from
         const hedge = [];
         for (let i = 0; i < 13; i++) hedge.push({ x: cx - 80 + i * 6.2, z: cz - 78 });
@@ -5989,10 +6080,11 @@
         { job: "housekeeper", at: "door", outfit: 0xd8dce0 },
         { job: "groundskeeper", at: "garden", outfit: 0x4f6a3a },
       ],
-      build: function (c) {
+      build: function* (c) {
         const R = c.rect, root = c.root, cx = c.cx, cz = c.cz;
         civicGround(c);
         pad(root, R, M.stoneD, "cliffhouse", "flag");
+        yield;
         // THE CLIFF IS BUILT, NOT SCULPTED: three broad stone platforms you
         // can walk down, stepping away from the house toward the view, shifted
         // slightly east so the west-side access drive passes completely clear.
@@ -6003,6 +6095,7 @@
           box(root, cx + 5, hgt / 2, z0, w, hgt, d, M.stone, { cast: false });
           plat(cx + 5, z0, w, d, hgt);
         }
+        yield;
         // Central 8 m-wide stone stair steps (0.15 m rises) connecting ground -> 0.6 -> 1.2 -> 1.8
         for (const flt of [
           { yBase: 0,   zStart: cz + 66.8, dz: -0.45 },
@@ -6016,6 +6109,7 @@
             plat(cx, sz, 8, Math.abs(flt.dz), top);
           }
         }
+        yield;
         // West-side concrete access drive (7 m wide at x = cx - 58):
         // south gate apron -> round terrace west ends -> desertmod garage & house motor court
         slab(root, cx, cz + 72.5, 16, 11, M.concrete, YG);
@@ -6023,16 +6117,19 @@
         slab(root, cx - 58, cz + 23.25, 7, 87.5, M.concrete, YG);
         slab(root, cx - 18.25, cz - 17, 72.5, 7, M.concrete, YG);
         slab(root, cx - 29, cz - 28.25, 14, 15.5, M.concrete, YG);
-        const main = civic(root, cx, cz - 32, 46, 22, 2, M.glassSteel, 1, null, "The Cliff House");
+        const main = yield* civic(root, cx, cz - 32, 46, 22, 2, M.glassSteel, 1, null, "The Cliff House");
         c.main = main;
+        yield;
         // the garage in the house's own modern grammar (a deep fascia, glass,
         // a stone feature wall), not a brick walk-up beside a glass villa
-        block(root, cx - 48, cz - 28, 24, 18, 1, M.stoneD, 3, { facade: "office", glassKind: "clear", garageGround: true, dress: { style: "desertmod" } });
+        yield* block(root, cx - 48, cz - 28, 24, 18, 1, M.stoneD, 3, { facade: "office", glassKind: "clear", garageGround: true, dress: { style: "desertmod" } });
+        yield;
         // the infinity pool, cut into the TOP terrace (whose deck is at 1.8)
         // and finished with a marble lip at the terrace edge
         CBZ.cityPools.add(root,"infinity",cx,1.84,cz+2,34,12,2.6);
         box(root, cx, 1.9, cz + 9.2, 34, 0.2, 0.5, M.marble, { cast: false });
         helipad(root, cx + 58, cz + 44, 11);
+        yield;
         // a low glass/steel screen rather than a wall: the security here is
         // PEOPLE, not masonry, which is the whole point of the tier
         perimeter(root, R, { style: "fence", h: 2.4, hex: 0x7f8c94, gate: 1, gateW: 16, glass: true });
@@ -6140,7 +6237,7 @@
       // Floor 1 and the office annex take the shipped `storage` archetype,
       // so the rest of the inside is a warehouse for free.
       interiors: { main: ["none", "storage"], aux: ["storage"] },
-      build: function (c) {
+      build: function* (c) {
         const R = c.rect, root = c.root, cx = c.cx, cz = c.cz;
 
         /* ---- WHICH WAY DOES THE YARD FACE? DERIVED, NEVER TYPED. -----------
@@ -6175,6 +6272,7 @@
         const BW = 64, BD = 36, BCX = cx - 6, BCZ = Z(-26);    // the shed
         const BFZ = BCZ + GZ * BD / 2;                         // its GATE-facing face
         const DOCK_X = cx + 14, DOCK_W = 28, DOCK_D = 10, DOCK_H = 1.2;
+        yield;
         // back run first, front (door-side) run last — the shelf ledger below
         // reads this array backwards so bag #1 lands nearest the door.
         const RACK_Z = [BCZ - GZ * 8, BCZ, BCZ + GZ * 8];      // three rack runs
@@ -6198,6 +6296,7 @@
 
         civicGround(c);
         pad(root, R, M.gravel, "freeport", "gravel");
+        yield;
         // the yard is hardstanding, not lawn: split cleanly around the east
         // staff car park (x +50..+82, Z +6..+58) so zero asphalt overlaps.
         slab(root, cx, Z(-18), 178, 48, M.asphalt, YG);               // x -89..+89, Z -42..+6
@@ -6207,8 +6306,9 @@
         // made of: real walls, a real roof, real colliders, floor plates and
         // the batch merge. Its door is on the GATE side, so you drive in and
         // the roller shutters are facing you.
-        const main = civic(root, BCX, BCZ, BW, BD, 2, M.steel, GZ > 0 ? 1 : 0, null, "Freeport Warehouse",
+        const main = yield* civic(root, BCX, BCZ, BW, BD, 2, M.steel, GZ > 0 ? 1 : 0, null, "Freeport Warehouse",
           { district: "industrial" });
+        yield;
         // a shallow monitor roof so the box does not read as a shoebox
         box(root, BCX, 9.5, BCZ, BW * 0.42, 1.4, BD + 0.6, M.steelD, { cast: false });
 
@@ -6228,9 +6328,11 @@
           box(root, dx - 2.5, DOCK_H + 0.5, BFZ + GZ * 0.3, 0.4, 0.7, 0.3, M.dark, { cast: false });
           box(root, dx + 2.5, DOCK_H + 0.5, BFZ + GZ * 0.3, 0.4, 0.7, 0.3, M.dark, { cast: false });
         }
+        yield;
         // the flight's height is DOCK_H, not a second number that agrees with
         // it by luck: one author, two consumers (the deck and its stair).
         steps(root, DOCK_X + DOCK_W / 2 + 3.0, DOCK_Z, DOCK_D - 2, 6.0, DOCK_H, M.concreteD, 1, "x", DOCK_H);
+        yield;
         // the yellow safety line along the dock lip (flush Tier 3)
         slab(root, DOCK_X, BFZ + GZ * (DOCK_D - 0.6), DOCK_W, 0.5, M.warn, DOCK_H + 0.012);
 
@@ -6271,7 +6373,7 @@
         // reason the aux interior list exists. Two storeys of desk-and-rack.
         // (east of the dock's own stair, whose top tread ran through its wall
         // at cx + 38: the walk check found a 0.6 m tread inside the annex)
-        block(root, cx + 45, Z(-8), 20, 16, 2, M.blank, GZ > 0 ? 1 : 0, { facade: "office" });
+        yield* block(root, cx + 45, Z(-8), 20, 16, 2, M.blank, GZ > 0 ? 1 : 0, { facade: "office" });
 
         // ---- THE CONTAINER YARD. What makes a fenced rectangle read as a
         // freight terminal on sight. Colours are hash-picked per stack, so a
@@ -6298,6 +6400,7 @@
         const dash = [];
         for (let i = 0; i < 11; i++) dash.push({ x: cx - 72 + i * 14.4, z: STRIP_Z });
         markings(root, bg(9.0, 0.008, 0.7), M.paint, dash, function () { return YG + 0.012; });
+        yield;
         // Apron fits cleanly between the cargo strip (Z -53) and main yard (Z -42)
         slab(root, cx + 34, Z(-47.5), 62, 11, M.asphalt, YG);
         if (_curGround) {
@@ -6306,6 +6409,7 @@
           disc(root, cx + 34, APRON_Z, 11, M.paint, YG + 0.012, 20);
           disc(root, cx + 34, APRON_Z, 9.4, M.asphalt, YG + 0.025, 20);
         }
+        yield;
         // windsock at the west threshold — the tell that this is live
         cyl(root, cx - 82, 4.0, Z(-82), 0.12, 0.16, 8.0, M.steel, 8);
         box(root, cx - 79, 7.4, Z(-82), 4.4, 1.1, 0.06, M.warn, { cast: false });
@@ -6322,6 +6426,7 @@
         const lamps = [];
         for (let i = 0; i < 4; i++) { lamps.push({ x: cx - 16, z: Z(42 - i * 11) }); lamps.push({ x: cx + 16, z: Z(42 - i * 11) }); }
         lampRow(root, lamps);
+        yield;
         // staff + collection parking down the east flank. A bonded yard runs
         // shifts; 22 x 30 held one module and a fraction of a row.
         parkingSea(root, R.maxX - 30, Z(32), 32, 52, null, { mouths: [{ edge: "w", c: Z(32), w: 12 }] });
@@ -6393,7 +6498,7 @@
      instance and the Governor's Residence its tier-4 one. */
   CBZ.govComplexDefs = COMPLEXES;          // the registry rows, for probes and node checks
   CBZ.estateKit = {
-    build: estate,
+    build: function (c, spec) { return toEnd(estate(c, spec)); },
     frame: estateFrame,
     tiers: EST_TIER,
     register: function (row) {
@@ -6403,8 +6508,8 @@
       for (let i = 0; i < row.id.length; i++) hsh = (hsh * 31 + row.id.charCodeAt(i)) >>> 0;
       const def = Object.assign({ hx: 90, hz: 80, bearing: hsh % 360, keepOut: "civ", gateSide: 1 }, row);
       if (typeof def.build !== "function") {
-        def.build = function (c) {
-          const E = estate(c, def.estate);
+        def.build = function* (c) {
+          const E = yield* estate(c, def.estate);
           c.main = E.main;
           if (c.site) c.site.layout = E.layout;
           return { gate: E.gate, seat: E.main };
@@ -7295,7 +7400,7 @@
   // (SITE_PUMP_MS each, at least one floor), then the rest and the people.
   // The Bureau lists about 25 parts (its three shells' stair cores, floors
   // and closings); a part left over at the end is run by the last one.
-  const SITE_PUMPS = 40, SITE_PUMP_MS = 4;
+  const SITE_PUMP_MS = 4;
   function runDress(Q, id, budgetMs) {
     if (Q.i == null) Q.i = 0;
     const t0 = budgetMs != null ? performance.now() : 0;
@@ -7964,7 +8069,7 @@
 
     // a rebuild re-runs this builder; start from an empty ledger so stale
     // records can never be counted by the audit or re-staffed by the tick.
-    SITES.length = 0; _bays.length = 0; _shells.length = 0; ESTATE_GROUND.length = 0; ESTATE_LAMPS.length = 0;
+    SITES.length = 0; _bays.length = 0; _shells.length = 0; _rising.clear(); ESTATE_GROUND.length = 0; ESTATE_LAMPS.length = 0;
     if (Array.isArray(city._authoredSurfaceBounds)) {
       city._authoredSurfaceBounds = city._authoredSurfaceBounds.filter(function (b) { return b && !b.govOwner; });
     } else {
@@ -8093,7 +8198,19 @@
       site.gate = gateOf(site);
       const siteParts = (function (site, def) {
         let Q = null;                      // the inside still to dress (dressParts)
-        const shells = function () {
+        /* THE SHELLS A FEW MILLISECONDS A PART. The Capitol's three blocks, its portico and its dome were one part: 163 to 176 ms in one frame.
+           What is being raised is this file's (which site, whose ground, whose heights): it is put in place for each piece and taken out after. */
+        let It = null;
+        const raise = function (ms) {
+          if (It === false) return;
+          if (!It) { It = shells(); It.G = new GroundBatch(); It.EG = null; }
+          const was = [_curSite, _curGround, _curEG], t0 = performance.now();
+          _curSite = def.id; _curGround = It.G; _curEG = It.EG;
+          let q;
+          try { do q = It.next(); while (!q.done && (ms == null || performance.now() - t0 < ms)); }
+          finally { It.EG = _curEG; if (!q || q.done) _rising.delete(def.id); else _rising.add(def.id); _curSite = was[0]; _curGround = was[1]; _curEG = was[2]; if (!q || q.done) It = false; }
+        };
+        const shells = function* () {
         // Re-entry cleanup when a freed mobile site streams back in
         for (let k = _shells.length - 1; k >= 0; k--) if (_shells[k] && _shells[k].site === def.id) _shells.splice(k, 1);
         for (let k = _bays.length - 1; k >= 0; k--) if (_bays[k] && _bays[k].site === def.id) _bays.splice(k, 1);
@@ -8105,19 +8222,15 @@
         site._pendingDress = null;
         // ---- draw it -------------------------------------------------------
         let out = null;
-        _curSite = def.id;                 // parkingSea() files its bays under this
-        _curGround = new GroundBatch();
-        _curEG = null;
         try {
           // `city` rides along so a row can ask the SAME questions §6 asks (the
           // Freeport asks which way the nearest road junction is, because that
           // is what decides which edge its gate has to be on).
           out = def.build({ root: root, rect: site.rect, cx: site.cx, cz: site.cz, site: site, city: city });
+          if (out && typeof out.next === "function") out = yield* out;
+          yield;
           _curGround.flush(root, "gov-" + def.id + "-ground");
         } catch (e) { console.error("[govcomplex] build " + def.id, e); }
-        _curGround = null;
-        _curEG = null;
-        _curSite = null;
         site.gate = (out && out.gate) || gateOf(site);
         const main = (out && out.seat) || null;
         if (main) {
@@ -8146,8 +8259,6 @@
         if (_govFar) site._pendingDress = function () { return dressParts(site); };
         else Q = dressParts(site);
         };
-        // a few milliseconds of the inside (at least one floor) a part
-        const pump = function () { if (Q) runDress(Q, def.id, SITE_PUMP_MS); };
         const finish = function () {
         if (Q) runDress(Q, def.id);
         Q = null;
@@ -8194,19 +8305,26 @@
         if (site.job && CBZ.flags) { try { CBZ.flags.flush(); } catch (e) {} }
         if (site.job && CBZ.markCollidersDirty) CBZ.markCollidersDirty();
         };
-        const parts = [shells];
-        for (let i = 0; i < SITE_PUMPS; i++) parts.push(pump);
-        parts.push(finish);
-        return parts;
+        return {
+          now: function () { It = null; raise(); finish(); },
+          // (as many parts as it takes, a few milliseconds each)
+          steps: function* () {
+            It = null;
+            while (It !== false) { raise(SITE_PUMP_MS); yield; }
+            while (Q && !runDress(Q, def.id, SITE_PUMP_MS)) yield;
+            yield; finish();
+          },
+        };
       })(site, def);
-      const drawSite = function () { for (let i = 0; i < siteParts.length; i++) siteParts[i](); };
+      const drawSite = siteParts.now;
       const streamIt = CFG.GOV_SITE_STREAM !== false && CBZ.slice && CBZ.slice.stream && CBZ.sliceAt && CBZ.sliceKeepsRect &&
         !CBZ.sliceKeepsRect(site.rect.minX, site.rect.maxX, site.rect.minZ, site.rect.maxZ);
       if (streamIt) {
         site._roadLaid = true; site.roads = linkRoad(city, site, streamFor(def.id + ":road"));
         /* (the lawns, the gravel and the sett are painted when they are first asked for, a third of the longest step: one a step, ahead of it) */
         const skins = ["dirt", "sand", "rock", "asphalt"].map(function (k) { return function () { if (CBZ.surfaceMaps) try { CBZ.surfaceMaps(k, { repeat: 1 }); } catch (e) {} }; });
-        site.job = CBZ.sliceAt(site.rect, skins.concat(siteParts), { name: "gov site " + def.id });
+        site.job = CBZ.sliceAt(site.rect, function () { for (const f of skins) f(); drawSite(); }, { name: "gov site " + def.id,
+          gen: function* () { for (const f of skins) { f(); yield; } yield* siteParts.steps(); } });
         try { farSiteTrees(city, site, def); } catch (e) { console.error("[far trees] " + def.id, e); }
         // Allow visited far govcomplex sites to free cleanly on mobile when player leaves
         if (site.job) site.job.noFree = !CBZ.isMobileDevice;
@@ -8223,7 +8341,7 @@
     CBZ.govComplexes = SITES;
     // every enterable shell each complex raised ({site, b, name}): the walk
     // check (tools/estate-check.mjs) and any audit read the real buildings
-    CBZ.govShells = function () { return _shells.slice(); };
+    CBZ.govShells = function () { return _rising.size ? _shells.filter(function (q) { return !_rising.has(q.site); }) : _shells.slice(); };
     if (CBZ.flags) CBZ.flags.flush();     // the complexes' flags, one pool per design and cell
   }, 42);
 

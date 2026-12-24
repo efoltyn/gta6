@@ -884,11 +884,20 @@
     }
     return sweepAxisBox(ox, oy, oz, dx, dy, dz, c.minX, c.maxX, by0, by1, c.minZ, c.maxZ, best, rad);
   }
+  const _lsO = [0, 0, 0, 0, 0, 0, 0]; let _lsBest = 0;
+  function longSweep(c) { if (!c.noCam) _lsBest = sweepColliderBox(c, _lsO[0], _lsO[1], _lsO[2], _lsO[3], _lsO[4], _lsO[5], _lsBest, _lsO[6]); return false; }
   function sweepColliders(ox, oy, oz, dx, dy, dz, dist, rad) {
     let best = dist;
     const cx = ox + dx * dist * 0.5, cz = oz + dz * dist * 0.5, cr = dist * 0.5 + rad + 1;
     let cs = CBZ.colliders, cn = cs.length;
-    if (CBZ.queryCollidersInto) {
+    /* A LONG ARM IS ASKED ALONG ITSELF. The boxes near an arm were those in a circle round its middle: for five metres of boom a
+       handful, but when he has been put down somewhere else (he wakes, he is driven off, a story begins) the lens is still a kilometre behind
+       him, and the circle held the whole town: 102 ms in one frame of a drive. */
+    if (dist > 24 && rad < 0.9 && CBZ.segmentHitsCollider) {
+      _lsO[0] = ox; _lsO[1] = oy; _lsO[2] = oz; _lsO[3] = dx; _lsO[4] = dy; _lsO[5] = dz; _lsO[6] = rad; _lsBest = best;
+      CBZ.segmentHitsCollider(ox, oz, ox + dx * dist, oz + dz * dist, rad, longSweep);
+      best = _lsBest; cn = 0;
+    } else if (CBZ.queryCollidersInto) {
       cn = CBZ.queryCollidersInto(cx, cz, cr, _sweepNear);
       cs = _sweepNear;
     } else if (CBZ.queryCollidersNear) {
