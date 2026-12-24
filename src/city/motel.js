@@ -2506,7 +2506,7 @@
     M.staying = true; const venue = "motel:" + Math.round(M.x) + ":" + Math.round(M.z); if (CBZ.cityStaffVenue) CBZ.cityStaffVenue(venue, { stations: 0, note: "the guests" });
     const here = function () { const m = lot.building && lot.building.motelOf; return m === M && !!M.group.parent && !lot.demolished; };
     M.guestRooms.forEach(function (r, i) {
-      if (!r.door || !r.bed) return; const h = RS.unit(lot.cx, lot.cz, { id: "room:" + Math.round(lot.cx) + "_" + Math.round(lot.cz) + ":" + i, n: i, floor: 0, y: r.gy, label: "Room " + r.label }, { kind: "room" });
+      if (!r.door || !r.bed) return; const h = RS.unit(lot.cx, lot.cz, { id: "room:" + Math.round(lot.cx) + "_" + Math.round(lot.cz) + ":" + i, n: i, floor: 0, y: r.gy, label: "Room " + r.label }, { kind: "room", motel: true });
       const at = function (x, z) { return { x: r.x + r.nz * x + r.nx * z, z: r.z - r.nx * x + r.nz * z }; }, u = CBZ.hash01 ? CBZ.hash01(r.x, r.z, 0x4d11) : 0.5;
       const home = { room: true, id: r.door.id, door: r.door, warned: false, x0: 0, x1: 0, z0: 0, z1: 0, y: r.gy, dx: r.door.x, dz: r.door.z, inX: -r.nx, inZ: -r.nz,
         inside: function (q) { const dx = q.x - r.x, dz = q.z - r.z; return Math.abs(dx * r.nz - dz * r.nx) < U.HX && Math.abs(dx * r.nx + dz * r.nz) < U.HZ && Math.abs((q.y || 0) - r.gy) < 1.8; } };

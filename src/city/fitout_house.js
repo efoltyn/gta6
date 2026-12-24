@@ -108,6 +108,15 @@
     const table = plan._table || (plan._table = {}), PP = HM && FP.folk ? plan._people || (plan._people = FP.folk(HM, folk, { armed: gun, table: function (i) { const L = table.live && table.live(); return !!(L && L[seatNo(i)]); } })) : null;
     const seatNo = function (i) { return i >= 10 ? HM.n + i - 10 : i; };
     const holder = function () { return gun ? { resident: true, armed: true, weapon: "Pistol" } : { resident: true }; };
+    /* A HOUSE OF ROOMS: a bunkhouse, small flats. Whoever sleeps in this bed is written down by the room (city/residents.js
+       roomId); at home and up he stands in it. True: somebody has it, asleep, up or out just now. */
+    const roomer = function (r, j, bed, at0, face) {
+      if (!RS || !RS.roomId || !FP.folk || owned || !bed) return false; if (!j) r._stood = null; const h = RS.byId(RS.roomId("bunk", B.ox, B.oz, k, fl.rooms.indexOf(r) + (j ? "." + j : ""))); if (!h) return false;
+      const L = loc(r), c = { x: B.ox + (L.x0 + L.x1) / 2, z: B.oz + (L.z0 + L.z1) / 2 }, home = { room: true, id: h.id, door: null, warned: false, x0: B.ox + L.x0, x1: B.ox + L.x1, z0: B.oz + L.z0, z1: B.oz + L.z1, y: y0, dx: c.x, dz: c.z, inX: F.U && F.U.inX || 0, inZ: F.U && F.U.inZ || 1, yaw: fy0, cx: B.ox, cz: B.oz };
+      const Q = FP.folk(h, home, {}); B.person(Q.spec(0, "bed", { x: at0.x, z: at0.z, face: face, bed: bed }));
+      for (const o of [[0, 0], [0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8], [1.3, 0.6], [-1.3, -0.6]]) { const p = F.P((r.d0 + r.d1) / 2 + o[0], (r.t0 + r.t1) / 2 + o[1]); if (!B.clear(p.x, p.z, 0.35) || (r._stood || []).some(function (q) { return Math.hypot(q.x - p.x, q.z - p.z) < 0.8; })) continue; (r._stood || (r._stood = [])).push(p); B.person(Q.spec(0, "up", { x: p.x, z: p.z, face: j ? 1.4 : -0.6 })); break; }
+      return true;
+    };
     // the beds that are left are the children's, room by room; in a house without a big bedroom the grown ones come first
     const nextBed = function (r) { const m = plan._beds || (plan._beds = new Map()), had = m.get(r); if (had != null) return had; const big = plan.floors.some(function (f) { return (f.rooms || []).some(function (q) { return q.master; }); }), L = []; if (!big) for (let i = 0; i < HM.n; i++) L.push(i); for (let i = 0; i < PP.kids; i++) L.push(10 + i); const v = L[m.size]; m.set(r, v == null ? -1 : v); return m.get(r); };
     // a table with a chair for each of them: that is where they eat (the dining room's before the kitchen's)
@@ -1238,6 +1247,7 @@
         const bd = bedAt(r, head, P, L, wide, ns, idx, pick(FP.LINEN, 30 + idx));
         art(r, head, P.a, fy + 1.55, Math.min(1.1, wide), 0.6, FP.ART[(H(salt + idx, 9, 0xA27) * FP.ART.length) | 0]);
         if (plan.use === "inn" && plan.lot) inBed = bd;
+        else if (plan.use === "flats" && roomer(r, 0, r._bedRec, bd, bd.yaw)) { /* (his) */ }
         else if (PP && r._bedRec) { const i = nextBed(r); if (i >= 0) B.person(PP.spec(i, "bed", { x: bd.x, z: bd.z, face: bd.yaw, bed: r._bedRec })); }
         else if (r._bedRec && !owned && H(salt, 40 + idx, 0x9E4) < 0.35) B.person({ x: bd.x, z: bd.z, face: bd.yaw, bed: r._bedRec, when: HH ? isAbed : "night", opts: { resident: true }, after: after });
         // the TV on a dresser across from the foot of the bed
@@ -1298,8 +1308,11 @@
       const bedRec = r._bedRec; rec.alive = function () { return !CBZ.propBeds || CBZ.propBeds.indexOf(bedRec) >= 0; };
       if (I) I.rooms[rec.label] = rec;
       const his = function () { return !!I && I.next === rec; }, dark = function () { return (CBZ.nightAmount == null ? 0 : CBZ.nightAmount) > 0.45; };
-      let man = null;
-      if (bedRec && H(salt, 40 + idx, 0x9E4) < 0.35) {
+      let man = null; const HR = RS && RS.roomId ? RS.byId(RS.roomId("inn", B.ox, B.oz, k, fl.rooms.indexOf(r))) : null;
+      if (HR && bedRec && FP.folk) {       // (who has the room these three nights: city/residents.js)
+        const home = { room: true, id: door ? door.id : "", door: door, warned: false, x0: 0, x1: 0, z0: 0, z1: 0, y: y0, dx: dp.x, dz: dp.z, inX: -nx, inZ: -nz, inside: rec.inside }, Q = FP.folk(HR, home, { off: his }), S = Q.spec(0, "bed", { x: bd.x, z: bd.z, face: bd.yaw, bed: bedRec }), was = S.after;
+        S.after = function (ped) { man = ped; was(ped); }; B.person(S); const U0 = Q.spec(0, "up", { x: F.P(p1[0], p1[1]).x, z: F.P(p1[0], p1[1]).z, face: bd.yaw }), w2 = U0.after; U0.after = function (ped) { man = ped; w2(ped); }; B.person(U0);
+      } else if (!HR && bedRec && H(salt, 40 + idx, 0x9E4) < 0.35) {
         const home = { room: true, id: door ? door.id : "", door: door, warned: false, x0: 0, x1: 0, z0: 0, z1: 0, y: y0, dx: dp.x, dz: dp.z, inX: -nx, inZ: -nz, inside: rec.inside };
         B.person({ x: bd.x, z: bd.z, face: bd.yaw, bed: bedRec, when: function () { return dark() && !his(); }, opts: { resident: true, job: "guest" }, after: function (ped) { man = ped; if (FP.tenantIn) FP.tenantIn(ped, home); } });
       }
@@ -1361,6 +1374,7 @@
       const c = at(r, w, P.a, 0.14 + L / 2), cp = F.P(c.d, c.t), yaw = F.yaw(-W.dd, -W.dt);
       const bd = B.furn("bed", cp.x, cp.z, yaw, { len: L, wide: wd, tone: { linen: 0xe8e8ee, duvet: pick([0x5a6a4a, 0x4a5a6a, 0x7a4a3a], 60 + idx), frame: 0x3a3a3a } });
       if (bd && bd.beds && bd.beds[0] && !r._bedRec) r._bedRec = bd.beds[0];
+      r._bunk = bd && bd.beds && bd.beds[0] ? { rec: bd.beds[0], x: cp.x, z: cp.z, yaw: yaw } : null;
       const hb2 = function (dl, y, tl, sd, h, st, col) {          // in the bunk's own (along w, off w) terms
         const p = at(r, w, P.a + tl, 0.14 + L / 2 + dl);
         if (W.d != null) hb(p.d, y, p.t, sd, h, st, col, { free: true, faces: 63 }); else hb(p.d, y, p.t, st, h, sd, col, { free: true, faces: 63 });
@@ -1390,7 +1404,7 @@
         for (let i = 0; i < m; i++) {
           const pref = O.sd > 0 ? W.hi - 0.6 - i * 1.4 : W.lo + 0.6 + i * 1.4;
           const P = put(r, w, pref, 1.05, L + 0.16, 0.55, { gap: 0 });
-          if (P) { bunk(r, w, P, idx * 4 + n); n++; }
+          if (P) { bunk(r, w, P, idx * 4 + n); if (n < 2 && r._bunk) roomer(r, n, r._bunk.rec, r._bunk, r._bunk.yaw); n++; }
         }
       }
       const lk = put(r, O.spine, null, 1.26, 0.5, 0.7, {});
@@ -1433,7 +1447,7 @@
       if (tb) B.light(tb.x, tb.z, { kind: plan.tier === "poor" ? "bulb" : "pendant", drop: 0.75, r: 3.4, i: 0.55, rect: loc(r), shade: look.accent });
       if (studio) {
         const P = put(r, "back", O.sd > 0 ? r.t1 - 1.0 : r.t0 + 1.0, 1.4 + 0.6, 2.05 + 0.16, 0.5, { gap: 0 }) || put(r, O.outer, null, 1.4 + 0.1, 2.05 + 0.16, 0.5, { gap: 0 });
-        if (P) bedAt(r, P.wall, P, 2.05, 1.4, [O.sd > 0 ? -1 : 1], idx, look.linen);
+        if (P) { r._bedRec = null; r._stood = null; const bd = bedAt(r, P.wall, P, 2.05, 1.4, [O.sd > 0 ? -1 : 1], idx, look.linen); roomer(r, 0, r._bedRec, bd, bd.yaw); }
         const ac = put(r, "front", O.sd > 0 ? r.t1 - 0.8 : r.t0 + 0.8, 0.95, 0.92, 0.5);
         if (ac) kit("armchair", ac, { tone: tone });
         const tv = put(r, O.outer, (r.d0 + r.d1) / 2, 1.2, 0.42, 0.6);
