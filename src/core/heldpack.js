@@ -512,8 +512,22 @@
   function coming(L) {
     if (!on() || !CARD || CBZ.cardUp || !L || !L.length) return; let any = false;
     for (const o of L) if (o && o.isObject3D) { roots.push(o); any = true; }
-    if (any && CBZ.uploadSteps && CBZ.inPieces) CBZ.inPieces(CBZ.uploadSteps(L.filter(function (o) { return o && o.isObject3D; }), { bytes: 5e5, pics: true }), { name: "a street's pictures" });
+    if (any && CBZ.uploadSteps && CBZ.inPieces) CBZ.inPieces(CBZ.uploadSteps(L.filter(function (o) { return o && o.isObject3D; }), { bytes: 5e5, pics: true, large: LARGE, later: LATER }), { name: "a street's pictures" });
   }
+  /* A LARGE PICTURE WAITS UNTIL HE IS NEAR. The wall of the situation room (2048 x 512) and the war map lay on the card nine megabytes large
+     before he had ever been in that town: they hang deep in a house that had been put up five hundred metres off. Whoever comes within
+     NEARBY of one has it sent then, a piece a frame, long before he can stand in front of it. */
+  const LARGE = 4e5, NEARBY = 160, LATER = []; let laterN = 0;
+  function nearby() {
+    if (!LATER.length || ++laterN % 20) return; const c = CBZ.camera, L = []; let w = 0; if (!c) return;
+    for (const o of LATER) {
+      if (CBZ.streamFreed && CBZ.streamFreed(o)) continue; const s = o.geometry && o.geometry.boundingSphere, e = o.matrixWorld.elements, q = s ? s.center : _0;
+      const d = Math.hypot(e[0] * q.x + e[4] * q.y + e[8] * q.z + e[12] - c.position.x, e[2] * q.x + e[6] * q.y + e[10] * q.z + e[14] - c.position.z) - (s ? s.radius : 0);
+      if (d > NEARBY || !inWorld(o)) { LATER[w++] = o; continue; } L.push(o);
+    }
+    LATER.length = w; if (L.length && CBZ.uploadSteps && CBZ.inPieces) CBZ.inPieces(CBZ.uploadSteps(L, { bytes: 5e5, pics: true, all: true }), { name: "large pictures near by" });
+  }
+  const inWorld = (o) => { for (; o; o = o.parent) if (o === CBZ.scene) return true; return false; };
   function unroll(until) {
     let n = 0;
     while (roots.length && ++n < 400 && !(n % 32 === 0 && performance.now() > until)) {
@@ -568,7 +582,7 @@
     const play = !!CBZ.game && CBZ.game.state === "playing"; if (back.length) takeBack(); if (!play && !fresh.length && !job) return;
     const t0 = performance.now(), late = (dt > 0.045 || (CBZ.stepLoad && CBZ.stepLoad() > 0)) && M.tight < 2 && !CBZ.cardUp;      // (packing can wait for a quieter moment: core/loop.js stepLoad)
     if (readies.length) { const now = tick(); while (readies.length && now - readies[0].rAt > 600) readies.shift().ready = null; }
-    if (CARD && play) { ahead(late); askOpen(); }
+    if (CARD && play) { ahead(late); askOpen(); nearby(); }
     if (play) { played++; if (M.known && played % 60 === 0) weigh(); }
     const helped = !job && hire() !== null; if (helped) sendOff(CBZ.cardUp ? 4e6 : late ? 6e5 : 1.5e6);
     // (a piece of 32 KB is the least it can do, half a millisecond or more whatever time it is given: in a hard moment it

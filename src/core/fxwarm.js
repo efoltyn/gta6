@@ -887,6 +887,9 @@
     // spawn island already drew it, but an effect's shared template has never
     // been drawn by anyone.
     const all = !!(opts && opts.all), shared = !!(opts && opts.shared);
+    // (opts.later: whose pictures are larger than opts.large may wait until he is near: core/heldpack.js)
+    const late0 = opts && opts.later, large = opts && opts.large || Infinity;
+    const waits = function (o, t) { if (!late0 || !t || !t.isTexture || t.isRenderTargetTexture || UP.done.has(t)) return false; const im = t._cbzLazyW > 0 ? null : t.image; if (!((t._cbzLazyW > 0 ? t._cbzLazyW * t._cbzLazyH : im ? im.width * im.height : 0) * 4 > large)) return false; if (late0[late0.length - 1] !== o) late0.push(o); return true; };
     const takeT = function (t) { if (t && t.isTexture && !t.isRenderTargetTexture && !seenT.has(t) && !UP.done.has(t)) { seenT.add(t); UP.done.add(t); texs.push(t); } };
     while (stack.length) {
       const o = stack.pop();
@@ -897,7 +900,7 @@
       const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : null;
       if (ms) for (const m of ms) {
         if (!m) continue;
-        for (const k in m) takeT(m[k]);
+        for (const k in m) { const t = m[k]; if (t && t.isTexture && !waits(o, t)) takeT(t); }
         // (a ShaderMaterial samples what its uniforms hold: the noise atlas
         // every explosion volume marches, a glare's gradient)
         const U = m.uniforms;
