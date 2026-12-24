@@ -2445,7 +2445,23 @@
       !m.lightMap && !m.aoMap && !m.transparent && !m.alphaTest && !m.polygonOffset && !m.wireframe && !m.flatShading && m.fog !== false && m.depthWrite !== false && m.toneMapped !== false &&
       !(m.emissive && m.emissive.getHex() !== 0) && !(m.isMeshLambertMaterial && m.envMap) && !(m.userData && m.userData.groundSkin) && (!!m.vertexColors === !!g.attributes.color);
   }
-  CBZ.mergeStaticSubtree = function (root, label, opts) {
+  // BGU's merge of plain corners, one after the other, that may stop between two of them. Anything else is BGU's
+  function* joinSteps(geos, tired) {
+    const A = geos[0].attributes, names = Object.keys(A);
+    for (const g of geos) { const B = g.attributes; if (g.index || g.morphAttributes && Object.keys(g.morphAttributes).length || Object.keys(B).length !== names.length || !names.every(function (k) { const a = A[k], b = B[k]; return b && !b.isInterleavedBufferAttribute && a.array.constructor === b.array.constructor && a.itemSize === b.itemSize && a.normalized === b.normalized; })) return THREE.BufferGeometryUtils.mergeBufferGeometries(geos, false); }
+    const out = new THREE.BufferGeometry();
+    for (const k of names) {
+      let n = 0; for (const g of geos) n += g.attributes[k].array.length; const to = new A[k].array.constructor(n); let o = 0;
+      for (const g of geos) { const a = g.attributes[k].array; to.set(a, o); o += a.length; if (tired()) { yield; tired(true); } }
+      out.setAttribute(k, new THREE.BufferAttribute(to, A[k].itemSize, A[k].normalized));
+    }
+    return out;
+  }
+  // (in pieces as well, config.js CBZ.stepped: a field's terminal, or its hangars, was forty milliseconds of this in one frame)
+  CBZ.mergeStaticSubtree = function () { const it = subtreeSteps.apply(this, arguments); let r; while (!(r = it.next()).done); return r.value; };
+  CBZ.mergeStaticSubtree.steps = function () { return subtreeSteps.apply(this, arguments); };
+  function* subtreeSteps(root, label, opts) {
+    const tired = CBZ.pacer ? CBZ.pacer(3) : function () { return false; };
     const BGU = THREE.BufferGeometryUtils;
     if (!root || !BGU || !BGU.mergeBufferGeometries) return 0;
     opts = opts || {};
@@ -2533,8 +2549,8 @@
         g.setAttribute(name, new THREE.BufferAttribute(dst, a.itemSize, false));
       };
       let mergedCalls = 0;
-      vcBuckets.forEach(function (bk) {
-        if (bk.list.length < 2) return;
+      for (const bk of vcBuckets.values()) {
+        if (bk.list.length < 2) continue;
         const geos = [];
         for (let i = 0; i < bk.list.length; i++) {
           const o = bk.list[i], m = o.material;
@@ -2570,11 +2586,11 @@
             for (let v = 0; v < nV; v++) { colArr[v * 3] = r8; colArr[v * 3 + 1] = g8; colArr[v * 3 + 2] = b8; }
           }
           g0.setAttribute("color", new THREE.BufferAttribute(colArr, 3, true));
-          geos.push(g0);
+          geos.push(g0); if (tired()) { yield; tired(true); }
         }
-        const merged = BGU.mergeBufferGeometries(geos, false);
+        const merged = yield* joinSteps(geos, tired);
         for (let i = 0; i < geos.length; i++) geos[i].dispose();
-        if (!merged) return;
+        if (!merged) continue;
         bounds(merged);
         let mat = _msMatCache.get(bk.key);
         if (!mat) {
@@ -2590,10 +2606,10 @@
         root.add(mm);
         for (let i = 0; i < bk.list.length; i++) { const o = bk.list[i]; if (o.parent) o.parent.remove(o); }
         mergedCalls += bk.list.length - 1;
-      });
-      exactBuckets.forEach(function (bk) {
+      }
+      for (const bk of exactBuckets.values()) {
         if (opts.pools) bk.list = lessPoolRuns(bk.list);
-        if (bk.list.length < 2) return;
+        if (bk.list.length < 2) continue;
         const geos = [];
         for (let i = 0; i < bk.list.length; i++) {
           const o = bk.list[i];
@@ -2601,11 +2617,11 @@
           for (const an in g0.attributes) toFloat32Attr(g0, an);
           rel.multiplyMatrices(invR, o.matrixWorld);
           g0.applyMatrix4(rel);
-          geos.push(g0);
+          geos.push(g0); if (tired()) { yield; tired(true); }
         }
-        const merged = BGU.mergeBufferGeometries(geos, false);
+        const merged = yield* joinSteps(geos, tired);
         for (let i = 0; i < geos.length; i++) geos[i].dispose();
-        if (!merged) return;
+        if (!merged) continue;
         bounds(merged);
         const mm = new THREE.Mesh(merged, bk.mat);
         mm.name = label || "static-merged";
@@ -2613,10 +2629,10 @@
         root.add(mm);
         for (let i = 0; i < bk.list.length; i++) { const o = bk.list[i]; if (o.parent) o.parent.remove(o); }
         mergedCalls += bk.list.length - 1;
-      });
+      }
       return mergedCalls;
     } catch (e) { return 0; }
-  };
+  }
 
   /* LATE CONTENT (the second argument). What is built under a root AFTER its
      pass ran used to have no way in: the guard below made every later call

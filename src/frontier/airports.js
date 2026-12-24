@@ -108,8 +108,9 @@
   F.airfieldsStand=C.steps(function*(A){
     if(!C.airfieldRecord||!C.buildAirfield)return;records();C.airfieldDressAsRaised?.(A);if(C.airline)try{yield* C.airline.bootSteps(A);}catch(e){console.error("[airline]",e);}
     for(const a of L){
-      const up=function*(){const ap=yield* C.stepped(C.buildAirfield,C,[A,a.spec]);yield;if(!ap)return;if(C.airsideField)C.airsideField(A,ap);(C.fortsWhole||(C.fortsWhole={}))[a.id]=ap.group;};
-      if(!C.slice)yield* up();else C.sliceAt({...a.rect},()=>{const it=up();while(!it.next().done);},{name:"airport "+a.id,defer:true,see:false,gen:up});
+      const up=function*(){const ap=yield* C.stepped(C.buildAirfield,C,[A,a.spec]);yield;if(!ap)return;if(C.airsideField)yield* C.stepped(C.airsideField,C,[A,ap]);(C.fortsWhole||(C.fortsWhole={}))[a.id]=ap.group;};
+      // (the name says what it is to core/citystream.js: from the air a field is begun at 1800 m, and has its seconds to be made in)
+      if(!C.slice)yield* up();else C.sliceAt({...a.rect},()=>{const it=up();while(!it.next().done);},{name:"airfield "+a.id,defer:true,see:false,gen:up});
       if(a.q.short){yield;continue;}
       const t=W(a.q,a.q.link,275),n=a.q.road,h=!(Math.abs(Math.sin(a.q.yaw))>.5);
       // the board at the turning, for both ways along the highway

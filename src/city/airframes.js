@@ -1162,7 +1162,7 @@
       let dd = d;
       for (const e of (P.exits || [])) if (Math.abs(dd - e) < P.seats.pitch * 0.55) dd = null;
       if (dd == null) continue;
-      const z = zd(dd);
+      const z = zd(dd); if (row % 3 === 0) yield;
       for (const b of blocks) {
         place(C, "int", b.geo, b.x, FL, z, 0);
         for (let i = 0; i < b.n; i++) {
@@ -1422,12 +1422,13 @@
     // rear engines on stub pylons
     const ex = R + 0.78, ey = CY + 0.42, eL = 3.3, er = 0.56;
     for (const sd of [1, -1]) {
-      turbofan(C, { x: sd * ex, y: ey, z: zd(14.3), r: er, len: eL, key: "paint", blades: 20 }, sd > 0 ? 0 : 1);
+      yield; turbofan(C, { x: sd * ex, y: ey, z: zd(14.3), r: er, len: eL, key: "paint", blades: 20 }, sd > 0 ? 0 : 1);
       C.put("all", "paint", KT.wing([
         { le: [sd * (R * 0.7), ey - 0.05, zd(15.4)], c: 1.7, t: 0.13 },
         { le: [sd * (ex - er * 0.9), ey, zd(15.2)], c: 1.4, t: 0.12 },
       ], { M: 14 }));
     }
+    yield;
     // T-tail
     const finRootY = B.at(zd(17.0), HP, 0)[1] - 0.2;
     const finTopY = 6.1 - 0.15;
@@ -1436,13 +1437,14 @@
         { le: [0, finTopY, zd(15.8 + (finTopY - finRootY) * 0.72)], c: 2.0, t: 0.11 }],
       surfaces: [{ s0: finRootY + 0.15, s1: finTopY - 0.2, cf: 0.3, id: "rud", kind: "rudder", max: 0.45, key: "accent" }] });
     const htZ = zd(15.8 + (finTopY - finRootY) * 0.72 + 0.05);
+    yield;
     lifting(C, { st: [{ le: [0, 6.1, htZ], c: 1.95, t: 0.1 }, { le: [3.45, 6.1 + 0.08, htZ - 3.45 * 0.38], c: 0.95, t: 0.09 }],
       mirror: true, M: 18, surfaces: [{ s0: 0.25, s1: 3.2, cf: 0.32, id: "elev", kind: "elevator", max: 0.4 }] });
     yield;
     // gear
     gearLeg(C, { id: "N", x: 0, z: zd(2.4), top: CY - R + 0.2, r: 0.27, w: 0.16, n: 2, track: 0.26, axis: "x", up: -1.62, strutR: 0.06 });
     for (const sd of [1, -1]) {
-      gearLeg(C, { id: sd > 0 ? "MP" : "MS", x: sd * 1.95, z: zd(11.35), top: wy + 1.95 * dih - 0.05, r: 0.36, w: 0.2, n: 2, track: 0.28,
+      yield; gearLeg(C, { id: sd > 0 ? "MP" : "MS", x: sd * 1.95, z: zd(11.35), top: wy + 1.95 * dih - 0.05, r: 0.36, w: 0.2, n: 2, track: 0.28,
         axis: "z", up: sd * 1.62, strutR: 0.08, legDoor: { x: sd * 0.14, w: 0.72, h: 0.2, z: 0 } });
     }
     lights(C, {
@@ -1458,7 +1460,9 @@
     bulkhead(C, B, zd(14.0), FL, null, 1, "wood");
     const dk = { B: B, floorY: FL, zPanel: zd(2.64 * nk), zSeat: zd(3.35 * nk), halfW: B.halfWidthAt(zd(3.0 * nk), FL + 0.8) - 0.08,
       eyeY: FL + 0.46 + 0.8, seatX: 0.42, cushion: 0.46, overheadY: FL + 1.62, overheadW: 0.6, screens: 4, pedestal: true };
+    yield;
     flightDeck(C, dk);
+    yield;
     const seats = [];
     const club = function (x, z, face) {
       const P = parts();
@@ -1472,7 +1476,7 @@
     };
     const hwc = B.halfWidthAt(zd(8), FL + 0.5) - 0.42;
     club(hwc, zd(6.4), 0); club(hwc, zd(8.1), Math.PI);
-    club(-hwc, zd(6.4), 0); club(-hwc, zd(8.1), Math.PI);
+    yield; club(-hwc, zd(6.4), 0); club(-hwc, zd(8.1), Math.PI);
     for (const s of [1, -1]) C.put("int", "wood", KT.xf(KT.rbox(0.36, 0.05, 0.8, 0.02, 1), s * (hwc - 0.05), FL + 0.68, zd(7.25)));
     yield;
     // three-place divan along the starboard wall
@@ -1571,7 +1575,8 @@
   // ---------------------------------------------------------------------------
   //  REGIONAL TURBOPROP — high wing, T-tail, six-blade props, rear airstair
   // ---------------------------------------------------------------------------
-  TYPES.turboprop = function () {
+  TYPES.turboprop = function () { return _steps ? turbopropSteps() : drain(turbopropSteps()); };
+  function* turbopropSteps() {
     const C = new Ctx("turboprop");
     const L = 27.17, N = L / 2, zd = function (d) { return N - d; };
     const R = 1.435, CY = 2.2, FL = 1.62, k = 0.74;
@@ -1615,7 +1620,8 @@
     regions.push({ z0: bandA, z1: bandB, t0: t1, t1: Math.PI - t1 });
     regions.push({ z0: bandA, z1: bandB, t0: Math.PI - t0, t1: TAU + t0, key: "belly" });
     regions.push({ z0: bandB, z1: zd(L), t0: -HP, t1: 3 * HP });
-    skin(C, B, regions, Object.assign({ zone: [zd(1.9 * k), zd(20.3)] }, opts));
+    yield* skinSteps(C, B, regions, Object.assign({ zone: [zd(1.9 * k), zd(20.3)] }, opts));
+    yield;
     // forward cargo door (port) and service door (starboard) — seams
     C.put("all", "dark", KT.seam(B, KT.roundRect(zd(4.4), (tS + tT) / 2, 0.65, (tT - tS) / 2 * 0.8, 7, 30), 0.004, 0.01));
     C.put("all", "dark", KT.seam(B, mirT(KT.roundRect(zd(19.9), (tS + tT) / 2, 0.34, (tT - tS) / 2 * 0.75, 7, 30)), 0.004, 0.01));
@@ -1623,6 +1629,7 @@
       const a0 = sd > 0 ? t0 + 0.02 : Math.PI - (winT - winDT - 0.05), a1 = sd > 0 ? winT - winDT - 0.05 : Math.PI - (t0 + 0.02);
       C.put("all", "accent", KT.solidCell(B, zd(1.0), zd(24.5), a0, a1, 0.01, { zStep: 0.6, tStep: 0.05 }));
     }
+    yield;
     // rear airstair door
     {
       const Pd = parts();
@@ -1642,6 +1649,7 @@
       C.movers.push(leaf);
       C.meta.doors.L1 = { kind: "airstair", z: zD, sillY: hy, skinX: hx, w: dW, h: dH, side: 1, open: -(Math.PI - Math.acos(hy / 1.75)) };
     }
+    yield;
     // high wing on the crown
     const wy = CY + R * 0.93, sw = 0.05;
     const ws = [[0, 10.6, 2.57, 0.18], [5.6, 10.6 + 5.6 * sw, 2.57, 0.17], [13.5, 10.9 + 13.5 * sw, 1.42, 0.13]];
@@ -1653,34 +1661,40 @@
       { s0: 5.0, s1: 9.6, cf: 0.3, id: "fo", kind: "flap", max: 0.55, fowler: 0.2 },
       { s0: 9.6, s1: 12.9, cf: 0.27, id: "ail", kind: "aileron", max: 0.35 },
     ] });
+    yield;
     // wing-to-body fairing on top
     const fb = KT.body([[zd(9.8), wy - 0.1, 0.01, 0.01, 0.01, 2], [zd(10.4), wy, 0.9, 0.3, 0.2, 2.2], [zd(13.2), wy, 1.1, 0.34, 0.2, 2.6], [zd(15.2), wy - 0.1, 0.4, 0.2, 0.1, 2], [zd(16.0), wy - 0.2, 0.01, 0.01, 0.01, 2]]);
     C.put("all", "paint", KT.patch(fb, fb.z0, fb.z1, -0.2, Math.PI + 0.2, 0, 24, 12));
+    yield;
     // nacelles and six-blade props
     for (const sd of [1, -1]) {
-      const nx = sd * 4.05, ny = wy - 0.62;
+      yield; const nx = sd * 4.05, ny = wy - 0.62;
       const nb = KT.body([[zd(7.95), ny, 0.2, 0.22, 0.22, 2], [zd(8.3), ny, 0.52, 0.55, 0.58, 2.2], [zd(9.3), ny + 0.02, 0.6, 0.66, 0.68, 2.4],
         [zd(11.2), ny + 0.1, 0.56, 0.62, 0.62, 2.4], [zd(13.6), ny + 0.1, 0.44, 0.5, 0.4, 2.2], [zd(15.2), ny + 0.2, 0.18, 0.2, 0.14, 2], [zd(15.6), ny + 0.24, 0.02, 0.02, 0.02, 2]], nx);
       C.put("all", "paint", KT.patch(nb, nb.z0, nb.z1, -HP, 3 * HP, 0, 40, 20));
       // intake scoop under the spinner, exhaust stack on the outboard side
       C.put("all", "inlet", KT.xf(KT.rbox(0.36, 0.2, 0.5, 0.06, 2), nx, ny - 0.62, zd(8.9)));
       C.put("all", "dark", KT.xf(KT.lathe([[0.16, 0.2], [0.18, 0], [0.18, -0.3]], 12), nx + sd * 0.55, ny + 0.2, zd(11.6), 0, sd * 0.5, 0));
-      propeller(C, { x: nx, y: ny, z: zd(7.9), r: 1.965, rs: 0.34, n: 6, spinKey: "paint" }, sd > 0 ? 0 : 1);
+      yield; propeller(C, { x: nx, y: ny, z: zd(7.9), r: 1.965, rs: 0.34, n: 6, spinKey: "paint" }, sd > 0 ? 0 : 1);
     }
+    yield;
     // T-tail
     const finRootY = B.at(zd(22.4), HP, 0)[1] - 0.2;
     lifting(C, { axis: 1, up: [1, 0, 0], key: "accent", M: 20,
       st: [{ le: [0, finRootY - 0.3, zd(20.6)], c: 4.4, t: 0.12 }, { le: [0, finRootY, zd(21.2)], c: 3.9, t: 0.12 }, { le: [0, 7.5, zd(23.9)], c: 1.95, t: 0.11 }],
       surfaces: [{ s0: finRootY + 0.2, s1: 7.3, cf: 0.3, id: "rud", kind: "rudder", max: 0.45, key: "accent" }] });
+    yield;
     lifting(C, { st: [{ le: [0, 7.56, zd(23.7)], c: 1.95, t: 0.1 }, { le: [3.65, 7.56, zd(24.4)], c: 1.15, t: 0.09 }],
       mirror: true, M: 18, surfaces: [{ s0: 0.25, s1: 3.4, cf: 0.33, id: "elev", kind: "elevator", max: 0.4 }] });
+    yield;
     // gear: nose, and mains that fold up into the fuselage sponsons
     gearLeg(C, { id: "N", x: 0, z: zd(2.2), top: CY - R + 0.25, r: 0.3, w: 0.18, n: 2, track: 0.3, axis: "x", up: -1.62, strutR: 0.07 });
     for (const sd of [1, -1]) {
-      const sp = KT.body([[zd(11.0), 0.95, 0.02, 0.02, 0.02, 2], [zd(11.6), 1.0, 0.42, 0.45, 0.4, 2.2], [zd(14.2), 1.0, 0.5, 0.55, 0.45, 2.4], [zd(15.8), 1.1, 0.3, 0.3, 0.2, 2.2], [zd(16.6), 1.2, 0.02, 0.02, 0.02, 2]], sd * 1.6);
+      yield; const sp = KT.body([[zd(11.0), 0.95, 0.02, 0.02, 0.02, 2], [zd(11.6), 1.0, 0.42, 0.45, 0.4, 2.2], [zd(14.2), 1.0, 0.5, 0.55, 0.45, 2.4], [zd(15.8), 1.1, 0.3, 0.3, 0.2, 2.2], [zd(16.6), 1.2, 0.02, 0.02, 0.02, 2]], sd * 1.6);
       C.put("all", "belly", KT.patch(sp, sp.z0, sp.z1, -HP, 3 * HP, 0, 28, 16));
-      gearLeg(C, { id: sd > 0 ? "MP" : "MS", x: sd * 2.05, z: zd(13.1), top: 1.3, r: 0.44, w: 0.28, n: 2, track: 0.4, axis: "x", up: 1.45, strutR: 0.08 });
+      yield; gearLeg(C, { id: sd > 0 ? "MP" : "MS", x: sd * 2.05, z: zd(13.1), top: 1.3, r: 0.44, w: 0.28, n: 2, track: 0.4, axis: "x", up: 1.45, strutR: 0.08 });
     }
+    yield;
     lights(C, {
       navR: [[tip.le[0] + 0.04, tip.le[1], tip.le[2] - 0.2]], navG: [[-tip.le[0] - 0.04, tip.le[1], tip.le[2] - 0.2]],
       navW: [[0, CY + 1.0, zd(L) + 0.05]],
@@ -1688,18 +1702,22 @@
       beacon: [[0, 7.62, zd(24.3)], [0, CY - R - 0.05, zd(12.5)]],
       land: [[3.0, wy - 0.12, zd(10.6)], [-3.0, wy - 0.12, zd(10.6)]],
     });
+    yield;
     // interior: 2+2 at 76 cm
     floorStrip(C, B, zd(1.9 * k), zd(20.3), FL, "floor", 0.1);
     bulkhead(C, B, zd(4.62 * k), FL, { w: 0.7, h: 1.85 }, -1, "shell");
     bulkhead(C, B, zd(20.3), FL, null, 1, "liner");
     const dk = { B: B, floorY: FL, zPanel: zd(2.64 * k), zSeat: zd(3.4 * k), halfW: B.halfWidthAt(zd(3.0 * k), FL + 0.8) - 0.1,
       eyeY: FL + 0.48 + 0.8, seatX: 0.46, cushion: 0.48, overheadY: FL + 1.7, overheadW: 0.62, screens: 5 };
+    yield;
     flightDeck(C, dk);
+    yield;
     const seatRecs = [];
     const blk = seatBlock(2, 0.46);
     let row = 0;
+    yield;
     for (let d = 5.2; d <= 18.6; d += 0.76) {
-      const z = zd(d);
+      const z = zd(d); if (row % 4 === 0) yield;
       for (const bx of [0.78, -0.78]) {
         place(C, "int", blk, bx, FL, z, 0);
         for (let i = 0; i < 2; i++) seatRecs.push({ x: bx - 0.46 + 0.46 * (i + 0.5), y: FL + 0.43, z: z + 0.04, row: row, col: i, window: i === (bx > 0 ? 1 : 0) });
@@ -1713,14 +1731,14 @@
       if (sd < 0) prof.reverse();
       C.put("int", "cover", KT.sweep(prof, zd(4.9), zd(19.0)));
     }
-    const out = C.finish();
+    const out = yield* C.finishSteps();
     out.meta.body = B;
     out.meta.cabin = { floorY: FL, seats: seatRecs, abreast: 4, rows: row, cockpitWallZ: zd(4.62 * k), aftZ: zd(20.1), halfW: R - 0.35,
       pilots: [{ x: dk.seatX, z: dk.zSeat, id: "seat-captain", job: "pilot" }, { x: -dk.seatX, z: dk.zSeat, id: "seat-firstofficer", job: "co-pilot" }],
       cushion: 0.43, pilotCushion: 0.48, bodyY: [CY - R, CY + R] };
     out.meta.dims = { family: "regional turboprop (ATR 72 class)", length: L, span: 27.05, height: 7.65, fuselage: R * 2 };
     return out;
-  };
+  }
 
   // ---------------------------------------------------------------------------
   //  LIGHT SINGLE — high wing on struts, fixed gear with spats, two doors

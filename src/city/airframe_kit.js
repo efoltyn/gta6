@@ -542,6 +542,7 @@
     let nv = 0, ni = 0;
     let nm = 0;
     for (const g of list) if (!g.attributes.normal) { g.computeVertexNormals(); nm += g.attributes.position.count; if (nm > 3000) { nm = 0; yield; } }
+    yield;
     const parts = list.map(function (g) {
       const c = g.attributes.position.count;
       const ix = g.index ? g.index.array : null;
@@ -557,7 +558,7 @@
     let since = 0;
     for (const q of parts) {
       const g = q.g;
-      if ((since += q.c) > 4000) { since = 0; yield; }
+      if ((since += q.c) > 2500) { since = 0; yield; }
       P.set(g.attributes.position.array.subarray(0, q.c * 3), vo * 3);
       if (mob) {
         const na = g.attributes.normal.array;
@@ -581,7 +582,7 @@
     out.setAttribute("uv", new THREE.BufferAttribute(U, 2));
     out.setIndex(new THREE.BufferAttribute(I, 1));
     yield;
-    out.computeBoundingBox(); out.computeBoundingSphere();
+    out.computeBoundingBox(); yield; out.computeBoundingSphere();
     if (mob && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(out, ["normal", "uv"]);
     return out;
   }
