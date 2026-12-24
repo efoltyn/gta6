@@ -114,8 +114,9 @@
   // the ground is a survey with a point every twenty metres: a map shades the hill and not the triangles between them
   F.lands.relief=(x,z)=>{const fx=x/20,fz=z/20,i=Math.round(fx),j=Math.round(fz),u=fx-i+.5,v=fz-j+.5,p0=(1-u)*(1-u)/2,p1=.5+u*(1-u),p2=u*u/2,row=n=>{const q=(j+n)*20;return p0*F.height((i-1)*20,q)+p1*F.height(i*20,q)+p2*F.height((i+1)*20,q);};return(1-v)*(1-v)/2*row(-1)+(.5+v*(1-v))*row(0)+v*v/2*row(1);};
   // where a name could stand: [x, z, metres to the side, metres up and down] for each of them (fullmap.js drawLandNames)
-  F.lands.spots=()=>{const S=[];for(let i=0;i<=KESH;i++)S.push([]);if(!OWN)return S;const own=k=>LAND[k]?OWN[k]:NONE;
-    for(let j=2;j<H-2;j+=2)for(let i=2;i<W-2;i+=2){const k=j*W+i,o=own(k);if(o===NONE)continue;let a=30,b=30,c=1,d=1;for(const r of [k-2*W,k,k+2*W]){let e=0,f=0;while(e<a&&own(r-e)===o)e++;while(f<b&&own(r+f)===o)f++;a=e;b=f;}while(c<16&&j-c>=0&&own(k-c*W)===o)c++;while(d<16&&j+d<H&&own(k+d*W)===o)d++;const w=min(a,b),h=min(c,d);if(w>4&&h>2)S[o].push([cx(i),cz(j),w*CELL,h*CELL]);}
+  F.lands.spots=()=>{const it=F.lands.spotsSteps();let q;do q=it.next();while(!q.done);return q.value;};
+  F.lands.spotsSteps=function*(){const S=[];for(let i=0;i<=KESH;i++)S.push([]);if(!OWN)return S;const own=k=>LAND[k]?OWN[k]:NONE;
+    for(let j=2;j<H-2;j+=2){yield;for(let i=2;i<W-2;i+=2){const k=j*W+i,o=own(k);if(o===NONE)continue;let a=30,b=30,c=1,d=1;for(const r of [k-2*W,k,k+2*W]){let e=0,f=0;while(e<a&&own(r-e)===o)e++;while(f<b&&own(r+f)===o)f++;a=e;b=f;}while(c<16&&j-c>=0&&own(k-c*W)===o)c++;while(d<16&&j+d<H&&own(k+d*W)===o)d++;const w=min(a,b),h=min(c,d);if(w>4&&h>2)S[o].push([cx(i),cz(j),w*CELL,h*CELL]);}}
     return S;};
   /* its colours: soft over the land, stronger along the border, as an atlas does it */
   const RGB=TINT.map(c=>[1,3,5].map(k=>parseInt(c.slice(k,k+2),16))),wash=[0,0,0,0];

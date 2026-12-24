@@ -108,16 +108,92 @@
     if (vc && !g.attributes.color) g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3));
     return g;
   }
-  function mergeGeos(geos, vc) {
-    const U = BGU();
-    if (!geos.length || !U || !U.mergeBufferGeometries) return null;
-    const list = [];
-    for (let i = 0; i < geos.length; i++) if (geos[i]) list.push(norm(geos[i], vc));
+  /* THE SAME BOX AND THE SAME ROUND, CUT ONCE. A town's street is nine thousand of them, and each was worked out anew, turned by
+     matrices and unwound into a second copy before it was laid into the whole: 233 ms at Port Dawn in one frame. The numbers of a
+     box, and of a round of so many sides, are kept; a new one is those, stretched, and turns itself by plain arithmetic. For what
+     goes into a merge (its corners share one list of triangles): a mesh of its own takes THREE's. */
+  class Cut extends THREE.BufferGeometry {
+    turn(a, p, q) {
+      const c = Math.cos(a), s = Math.sin(a);
+      for (const k of ["position", "normal"]) { const A = this.attributes[k].array; for (let i = 0, n = A.length; i < n; i += 3) { const u = A[i + p], v = A[i + q]; A[i + p] = u * c - v * s; A[i + q] = u * s + v * c; } }
+      return this;
+    }
+    rotateX(a) { return this.turn(a, 1, 2); }
+    rotateY(a) { return this.turn(a, 2, 0); }
+    rotateZ(a) { return this.turn(a, 0, 1); }
+    translate(x, y, z) { const A = this.attributes.position.array; for (let i = 0, n = A.length; i < n; i += 3) { A[i] += x; A[i + 1] += y; A[i + 2] += z; } return this; }
+    // (a turn and a way, no stretching: anything else is THREE's to work out)
+    applyMatrix4(m) {
+      const e = m.elements, l = function (i, j) { return e[i] * e[j] + e[i + 1] * e[j + 1] + e[i + 2] * e[j + 2]; }, off = function (v) { return Math.abs(v) > 1e-6; };
+      if (off(l(0, 0) - 1) || off(l(4, 4) - 1) || off(l(8, 8) - 1) || off(l(0, 4)) || off(l(0, 8)) || off(l(4, 8))) return super.applyMatrix4(m);
+      for (const k of ["position", "normal"]) { const A = this.attributes[k].array, p = k === "position" ? 1 : 0, x = e[12] * p, y = e[13] * p, z = e[14] * p; for (let i = 0, n = A.length; i < n; i += 3) { const a = A[i], b = A[i + 1], c = A[i + 2]; A[i] = e[0] * a + e[4] * b + e[8] * c + x; A[i + 1] = e[1] * a + e[5] * b + e[9] * c + y; A[i + 2] = e[2] * a + e[6] * b + e[10] * c + z; } }
+      return this;
+    }
+    // its own +y (or +z) laid along a way: the shortest turn from there, as Quaternion.setFromUnitVectors has it
+    aim(up, x, y, z) {
+      const u = up ? y : z; if (1 + u < 1e-8) return up ? this.rotateZ(Math.PI) : this.rotateY(Math.PI);
+      const ax = up ? z : -y, ay = up ? 0 : x, az = up ? -x : 0, k = 1 / (1 + u);
+      for (const m of ["position", "normal"]) { const A = this.attributes[m].array; for (let i = 0, n = A.length; i < n; i += 3) { const a = A[i], b = A[i + 1], c = A[i + 2], d = (ax * a + ay * b + az * c) * k; A[i] = a * u + ay * c - az * b + ax * d; A[i + 1] = b * u + az * a - ax * c + ay * d; A[i + 2] = c * u + ax * b - ay * a + az * d; } }
+      return this;
+    }
+  }
+  const CUTS = new Map();
+  function cut(key, make) {
+    let q = CUTS.get(key);
+    if (!q) { const g = make(); q = { p: g.attributes.position.array, n: g.attributes.normal.array, uv: g.attributes.uv.array, index: g.index && g.index.array }; CUTS.set(key, q); }
+    const g = new Cut(), at = function (a, n) { return new THREE.BufferAttribute(a.slice(), n); };
+    if (q.index) g.setIndex(new THREE.BufferAttribute(q.index, 1)); g.setAttribute("position", at(q.p, 3)); g.setAttribute("normal", at(q.n, 3)); g.setAttribute("uv", at(q.uv, 2));
+    return g;
+  }
+  P.cut = cut;                                  // (key, make): any other shape one asks for again and again
+  // tile: its picture laid in metres (boxM)
+  P.box = function (w, h, d, tile) {
+    const g = cut("box", function () { return new THREE.BoxGeometry(1, 1, 1); }), A = g.attributes.position.array;
+    for (let i = 0; i < 72; i += 3) { A[i] *= w; A[i + 1] *= h; A[i + 2] *= d; }
+    if (tile) { const U = g.attributes.uv.array; for (let i = 0; i < 24; i++) { U[i * 2] *= (i < 8 ? d : w) / tile; U[i * 2 + 1] *= (i > 7 && i < 16 ? d : h) / tile; } }
+    return g;
+  };
+  P.round = function (rt, rb, h, seg, open) {
+    seg = seg || 10; if (!(rt > 0 && rb > 0)) return new THREE.CylinderGeometry(rt, rb, h, seg, 1, !!open);
+    const g = cut((open ? "tube" : "round") + seg, function () { return new THREE.CylinderGeometry(1, 1, 1, seg, 1, !!open); }), A = g.attributes.position.array, N = g.attributes.normal.array;
+    const side = (seg + 1) * 6, sl = (rb - rt) / h, k = 1 / Math.sqrt(1 + sl * sl);
+    for (let i = 0, n = A.length; i < n; i += 3) { const r = A[i + 1] > 0 ? rt : rb; A[i] *= r; A[i + 1] *= h; A[i + 2] *= r; if (sl && i < side) { N[i] *= k; N[i + 1] = sl * k; N[i + 2] *= k; } }
+    return g;
+  };
+  P.ball = function (r, a, b) { const g = cut("ball" + a + "," + b, function () { return new THREE.SphereGeometry(1, a, b); }), A = g.attributes.position.array; for (let i = 0; i < A.length; i++) A[i] *= r; return g; };
+  P.ring = function (R, r, a, b) { return cut("ring" + R + "," + r + "," + a + "," + b, function () { return new THREE.TorusGeometry(R, r, a, b); }); };
+
+  // plain means: floats, nothing interleaved; those are laid straight into the whole, every triangle with corners of its own
+  const plain = function (a, n) { return !!a && !a.isInterleavedBufferAttribute && a.itemSize === n && a.array instanceof Float32Array && !a.normalized; };
+  /* a merge that may pause (tired: config.js CBZ.pacer). bare: without the picture's coordinates */
+  function* mergeSteps(geos, vc, tired, bare) {
+    const list = [], count = []; let n = 0;
+    for (let i = 0; i < geos.length; i++) {
+      let g = geos[i]; if (!g) continue;
+      const a = g.attributes;
+      if (!plain(a.position, 3) || !plain(a.normal, 3) || (a.uv && !plain(a.uv, 2)) || (vc && !plain(a.color, 3))) g = norm(g, vc);
+      const c = g.index ? g.index.count : g.attributes.position.count; list.push(g); count.push(c); n += c;
+    }
     if (!list.length) return null;
-    const m = U.mergeBufferGeometries(list);
-    for (const g of list) g.dispose();
+    if (!list.every(function (g) { const a = g.attributes; return plain(a.position, 3) && plain(a.normal, 3) && plain(a.uv || a.normal, a.uv ? 2 : 3) && (!vc || plain(a.color, 3)); })) {
+      const U = BGU(); if (!U || !U.mergeBufferGeometries) return null;
+      const L = list.map(function (g) { return norm(g, vc); }), m = U.mergeBufferGeometries(L); for (const g of L) g.dispose(); return m;
+    }
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = bare ? null : new Float32Array(n * 2), col = vc ? new Float32Array(n * 3) : null;
+    let o = 0;
+    for (let k = 0; k < list.length; k++) {
+      const g = list[k], a = g.attributes, I = g.index && g.index.array, c = count[k];
+      const lay = function (from, to, s) { if (!I) { to.set(from.length === c * s ? from : from.subarray(0, c * s), o * s); return; } for (let i = 0, t = o * s; i < c; i++) for (let j = I[i] * s, e = j + s; j < e;) to[t++] = from[j++]; };
+      lay(a.position.array, pos, 3); lay(a.normal.array, nor, 3); if (uv && a.uv) lay(a.uv.array, uv, 2); if (col) lay(a.color.array, col, 3);
+      o += c; g.dispose();
+      if (tired && tired()) { yield; tired(true); }
+    }
+    const m = new THREE.BufferGeometry(), at = function (a, s) { return new THREE.BufferAttribute(a, s); };
+    m.setAttribute("position", at(pos, 3)); m.setAttribute("normal", at(nor, 3)); if (uv) m.setAttribute("uv", at(uv, 2)); if (col) m.setAttribute("color", at(col, 3));
     return m;
   }
+  function mergeGeos(geos, vc) { return mergeSteps(geos, vc).next().value; }
+  P.mergeSteps = mergeSteps;
   function addMerged(parent, geos, material, opts) {
     if (!geos || !geos.length) return null;
     opts = opts || {};
@@ -180,22 +256,17 @@
   P.boxM = boxM; P.uvScale = uvScale; P.put = put;
 
   // a box from a to b (rail, strut, stringer)
-  const _q = new THREE.Quaternion(), _va = new THREE.Vector3(), _vb = new THREE.Vector3(), _m4 = new THREE.Matrix4();
   function member(ax, ay, az, bx, by, bz, t, tt) {
     const dx = bx - ax, dy = by - ay, dz = bz - az;
     const L = Math.hypot(dx, dy, dz) || 0.001;
-    const g = new THREE.BoxGeometry(t, tt == null ? t : tt, L);
-    _q.setFromUnitVectors(_va.set(0, 0, 1), _vb.set(dx / L, dy / L, dz / L));
-    g.applyMatrix4(_m4.makeRotationFromQuaternion(_q));
+    const g = P.box(t, tt == null ? t : tt, L).aim(false, dx / L, dy / L, dz / L);
     g.translate((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2);
     return g;
   }
   function tube(ax, ay, az, bx, by, bz, r, seg) {
     const dx = bx - ax, dy = by - ay, dz = bz - az;
     const L = Math.hypot(dx, dy, dz) || 0.001;
-    const g = new THREE.CylinderGeometry(r, r, L, seg || 6, 1, true);
-    _q.setFromUnitVectors(_va.set(0, 1, 0), _vb.set(dx / L, dy / L, dz / L));
-    g.applyMatrix4(_m4.makeRotationFromQuaternion(_q));
+    const g = P.round(r, r, L, seg || 6, true); if (g.aim) g.aim(true, dx / L, dy / L, dz / L);
     g.translate((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2);
     return g;
   }

@@ -408,7 +408,7 @@
   // bill and shanks, a waxy comb
   const GLOSS = { eye: [0.045, 0.045, 0.045, 220], bill: [0.042, 0.042, 0.04, 48], leg: [0.03, 0.03, 0.03, 24], comb: [0.03, 0.026, 0.026, 18] };
   const NOF = [0, 0, 0, 0];
-  function buildBird(kind, coat, far) {
+  function* buildBird(kind, coat, far) {                    // (a few milliseconds a piece: `ready` below)
     const LK = CBZ.loftKit, THREE = W.THREE;
     const S = SPECIES[kind], D = prep(kind), C = colours(S, coat);
     const G = LK.geo();
@@ -471,6 +471,7 @@
       const vx = NK.top[0] - NK.base[0], vy = NK.top[1] - NK.base[1], l2 = vx * vx + vy * vy;
       mark(n0, function (x, y) { return [clamp(((x - NK.base[0]) * vx + (y - NK.base[1]) * vy) / l2, 0, 1), CHAIN.neck, 0, 0]; });
     }
+    yield;
     // ---- the head, bill, eyes, comb and wattles (rigid: level 2)
     {
       const n0 = G.n, hc = H.c;
@@ -534,6 +535,7 @@
       }
       mark(n0, [2, CHAIN.neck, 0, 0]);
     }
+    yield;
     // ---- the tail: rectrices from the tail root; a chicken's form a roof
     {
       const TL = S.tail, tailCol = C.tail != null ? C.tail : C.wing;
@@ -563,13 +565,15 @@
       }
     }
     // ---- the wings and the legs, each side built (not mirrored)
-    for (let s = -1; s <= 1; s += 2) buildWing(G, mark, S, D, C, s, far, K);
+    for (let s = -1; s <= 1; s += 2) { yield; yield* buildWing(G, mark, S, D, C, s, far, K); }
+    yield;
     for (let s = -1; s <= 1; s += 2) buildLeg(G, mark, S, C, s, far, K);
     // the spur (a cone with a fixed colour) records nothing: a shank's gloss
     for (let i = 0; i < G.n * 4; i++) {
       if (SP[i] === undefined) SP[i] = GLOSS.leg[i & 3];
       if (FT[i] === undefined) FT[i] = 0;
     }
+    yield;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(G.p, 3));
     geo.setAttribute("color", new THREE.Float32BufferAttribute(G.c, 3));
@@ -597,7 +601,7 @@
     geo._shared = true;
     return geo;
   }
-  function buildWing(G, mark, S, D, C, s, far, K) {
+  function* buildWing(G, mark, S, D, C, s, far, K) {
     const LK = CBZ.loftKit, WG = S.wing, P = D.P, y = WG.y;
     const upv = [0, 1, 0];
     // the covert band over the bones: round and thick at the leading edge,
@@ -633,7 +637,9 @@
     // the flight feathers: each a thin vane from its quill, at the level of
     // the bone it rides
     const feathers = far ? D.far : D.near;
+    let fk = 0;
     for (const f of feathers) {
+      if ((++fk & 7) === 0) yield;
       const n0 = G.n, d = inPlane(f.ang);
       const b = [f.base[0], y - 0.002, s * f.base[1]];
       const tip = [f.base[0] + d[0] * f.len, y - 0.004, s * (f.base[1] + d[2] * f.len)];
@@ -955,8 +961,21 @@
   function geometryOf(kind, coat, far) {
     const key = kind + "|" + (coat || "") + "|" + (far ? 1 : 0);
     let g = _geos.get(key);
-    if (!g) { g = buildBird(kind, coat, far); _geos.set(key, g); }
+    if (!g) { const it = buildBird(kind, coat, far); let q = it.next(); while (!q.done) q = it.next(); g = q.value; _geos.set(key, g); }
     return g;
+  }
+  /* is this bird cut already? If not it is begun (core/loop.js inPieces), a few milliseconds a frame, and the answer is no until
+     both its bodies are whole: cut on the spot, the harbour's first gull was 26 ms of the frame one came to the pier in */
+  const _soon = new Map();
+  function ready(kind, coat) {
+    kind = resolveKind(kind);
+    const key = function (far) { return kind + "|" + (coat || "") + "|" + (far ? 1 : 0); };
+    if (!CBZ.inPieces || _geos.has(key(0)) && _geos.has(key(1))) return true;
+    if (!_soon.has(key(0))) _soon.set(key(0), CBZ.inPieces((function* () {
+      for (const far of [false, true]) if (!_geos.has(key(far))) { const g = yield* buildBird(kind, coat, far); if (!_geos.has(key(far))) _geos.set(key(far), g); }
+    })(), { name: "bird " + kind }));
+    else if (_soon.get(key(0)).done) return true;
+    return false;
   }
   function resolveKind(kind) { return kind === "chicken" ? "hen" : (kind === "songbird" ? "crow" : kind); }
 
@@ -1230,7 +1249,7 @@
   }
 
   CBZ.birdKit = {
-    SPECIES: SPECIES, build: build, flock: flock, params: params, geometry: geometryOf, material: materialOf, prep: prep,
+    SPECIES: SPECIES, build: build, flock: flock, ready: ready, params: params, geometry: geometryOf, material: materialOf, prep: prep,
     wingHz: wingHz, clock: clock, bank: bank, stride: stride, chickenBuild: chickenBuild, animateActor: animateActor, groundPose: groundPose,
     GLSL: GLSL, resolveKind: resolveKind,
     // drop every cached shape and material (after editing SPECIES)

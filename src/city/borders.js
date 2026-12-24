@@ -469,8 +469,19 @@
       }
       out.countries.push({ id: c.id, name: c.name || c.id, color: colorOf(c.id), home: c.id === home, polygons: polys, label: label, atWar: false, wars: [], cells: n });
     }
-    out.cell = cell;
+    out.cell = cell; out.B = B; out.nx = nx; out.nz = nz; out.grid = grid; out.names = names;
     return out;
+  }
+  /* WHOSE GROUND, FOR A PICTURE OF IT (systems/fullmap.js asks a hundred thousand times): the grid the borders were drawn from has
+     the answer wherever its nine cells agree; only along a border every claim is asked. */
+  function countryNear(x, z) {
+    const G = geo && geoVer === ver ? geo : null;
+    if (!G || !G.grid) return null;
+    const i = Math.floor((x - G.B.minX) / G.cell), j = Math.floor((z - G.B.minZ) / G.cell), n = G.nx, g = G.grid;
+    if (i < 1 || j < 1 || i >= n - 1 || j >= G.nz - 1) return null;
+    const k = j * n + i, v = g[k];
+    if (!v || g[k - 1] !== v || g[k + 1] !== v || g[k - n] !== v || g[k + n] !== v || g[k - n - 1] !== v || g[k - n + 1] !== v || g[k + n - 1] !== v || g[k + n + 1] !== v) return null;
+    return G.names[v - 1];
   }
   function geoNow(ifReady) {
     fresh();
@@ -482,21 +493,16 @@
     geo = buildGeo(job); geoVer = ver; job = null;
     return geo;
   }
-  let _geoTickN = 0;
+  // behind the loading card (config.js beforePlay), or as far as that gets
+  function* geoAhead() { fresh(); if (geo && geoVer === ver) return; if (!job || job.ver !== ver) job = startJob(); const J = job; while (!stepJob(J, 4)) yield; if (job !== J || J.work) return; yield; const G = yield* geoSteps(J); if (job === J) { geo = G; geoVer = J.ver; job = null; } }
   function geoTick() {
     if (geo && geoVer === ver) return;
-    // Pause background political-border rasterization while driving/moving fast
-    // (opening the full map calls geoNow() which finishes on demand).
-    const _sg = CBZ.sight ? CBZ.sight() : null;
-    if (_sg && _sg.speed > 6) return;
-    if ((++_geoTickN & 3) !== 0) return;
+    // (a third of a millisecond every frame, driving too: at a quarter every fourth, and none over 6 m/s, whoever got into a car
+    //  and opened the map there waited for all of it)
     if (!job || job.ver !== ver) job = startJob();
-    // Keep background border rasterization ultra-light (0.25 ms every 4th frame)
-    // so it never steals frame time while walking/driving/flying; opening the
-    // map calls geoNow() which finishes any remaining rows on demand.
     // the shapes out of the finished rows: 142 ms in one step at five stars (r80), so a piece at a time
     if (job.work) { if (job.work.done) { geo = job.work.value || buildGeo(job); geoVer = ver; job = null; } return; }
-    if (!stepJob(job, 0.25)) return;
+    if (!stepJob(job, 0.35)) return;
     if (CBZ.inPieces) { job.work = CBZ.inPieces(geoSteps(job), { name: "borders" }); return; }
     geo = buildGeo(job); geoVer = ver; job = null;
   }
@@ -542,6 +548,9 @@
   });
 
   CBZ.countryAt = countryAt;
+  CBZ.countryNear = countryNear;
+  CBZ.countriesReady = function () { return !!geo && geoVer === ver; };
+  CBZ.countriesAhead = geoAhead;
   CBZ.countryRecAt = countryRecAt;
   CBZ.countryAtExact = function (x, z, land) { const L = LANDS(); return L ? L.id(L.at(x, z)) : exact(x, z, land); };
   // whose ground he stands on, as the map shows it: a warrant, a crossing and a border post go by this

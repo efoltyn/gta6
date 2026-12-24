@@ -630,23 +630,12 @@
     uv.needsUpdate = true;
     return geo;
   }
-  // BoxGeometry with metric UVs per face (r128 face order: px nx py ny pz nz,
-  // 4 verts each at one segment; px/nx u=depth v=height, py/ny u=width
-  // v=depth, pz/nz u=width v=height)
-  function boxGeo(w, h, d) {
-    const geo = new THREE.BoxGeometry(w, h, d);
-    const uv = geo.attributes.uv;
-    const dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
-    for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) {
-      const i = f * 4 + k;
-      uv.setXY(i, uv.getX(i) * dims[f][0], uv.getY(i) * dims[f][1]);
-    }
-    uv.needsUpdate = true;
-    return geo;
-  }
+  // a box, its picture laid in metres
+  function boxGeo(w, h, d) { return CBZ.airfieldParts.box(w, h, d, 1); }                 // (cut once: city/airport_kit.js)
   function planeGeo(w, h) { return scaleUV(new THREE.PlaneGeometry(w, h), w, h); }
   // a box with rounded edges and corners (cushions, pillows, cases, knobs)
-  function roundBox(w, h, d, r, seg) {
+  function roundBox(w, h, d, r, seg) { return CBZ.airfieldParts.cut("motel" + w + "," + h + "," + d + "," + r + "," + (seg || 2), function () { return roundCut(w, h, d, r, seg); }); }
+  function roundCut(w, h, d, r, seg) {
     r = Math.max(0.0005, Math.min(r, w / 2 - 0.0005, h / 2 - 0.0005, d / 2 - 0.0005));
     const sw = Math.max(0.0005, w - 2 * r), sd = Math.max(0.0005, d - 2 * r);
     const cr = Math.min(sw, sd) * 0.18;
@@ -741,7 +730,9 @@
   };
   // own: { mat: {key: material} (looked up before the shared table), geos: [] (the merged geometries, for disposal) }
   // flags: { frozen, cast: true | {key: 1} }
-  Batch.prototype.finish = function (parent, own, flags) {
+  const never = function () { return false; };
+  Batch.prototype.finish = function (parent, own, flags) { return this.finishSteps(parent, own, flags, never).next().value; };
+  Batch.prototype.finishSteps = function* (parent, own, flags, tired) {
     const MM = mats();
     const MAX_V = 65535;
     const made = [];
@@ -766,6 +757,7 @@
         const idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
         let vo = 0, io = 0;
         for (let i = start; i < end; i++) {
+          if ((i & 7) === 0 && tired()) { yield; tired(true); }
           const g0 = list[i];
           const pa = g0.attributes.position, na = g0.attributes.normal, ua = g0.attributes.uv;
           const pc = pa.count, o3 = vo * 3;
@@ -1382,8 +1374,12 @@
   let MOTEL = null;                 // the city's own (the hitman's): one, on its block
   const STOOD = [];                 // the rest: { lot, site, M } (CBZ.cityMotelStand)
 
-  function build(site) {
-    mats();
+  /* A PIECE AT A TIME, two and a half milliseconds each, when it is streamed (cityMotelStand); at once for whoever cannot wait. Nothing
+     of it is in the world until it is whole: the group, the walls and the doors go in at the end. */
+  function build(site) { const it = buildSteps(site); let q = it.next(); while (!q.done) q = it.next(); return q.value; }
+  function* buildSteps(site) {
+    const tired = CBZ.pacer(2.5);
+    mats(); yield; tired(true);
     const yaw = Math.atan2(site.nx, site.nz), co = Math.round(Math.cos(yaw)), si = Math.round(Math.sin(yaw));
     const G = new THREE.Group();
     G.name = "cityMotel";
@@ -1423,7 +1419,7 @@
        the fronts at z = +OZ, y = 0 the floor. w.at = [lot x, lot z, yaw] of
        its origin. Cells are laid left to right from w.x0; a room cell is one
        module (its own left wall and its clear width). */
-    function wing(w) {
+    function* wing(w) {
       const wc = Math.round(Math.cos(w.at[2])), ws = Math.round(Math.sin(w.at[2]));
       const toLot = function (x, z) { return [w.at[0] + x * wc + z * ws, w.at[1] - x * ws + z * wc]; };
       const wsolid = function (x0, z0, x1, z1, y0, y1, extra) { const a = toLot(x0, z0), b = toLot(x1, z1); return solid(a[0], a[1], b[0], b[1], SL + y0, SL + y1, extra); };
@@ -1439,6 +1435,7 @@
       S.box("concrete", w.rear[1] - w.rear[0], 0.05, 0.07, (w.rear[0] + w.rear[1]) / 2, BH + 0.02, -OZ - 0.03, -0.25, 0, 0);
       let x = w.x0;
       for (const c of w.cells) {
+        if (tired()) { yield; tired(true); }
         const cx0 = x, cx1 = x + c.w;
         // the cell's left wall (an outside wall on a wing's end, a party wall inside)
         // ("ext": the wing's own end; "stucco": a wall you can walk up to, as in the breezeway)
@@ -1469,13 +1466,13 @@
           if (c.sit) { lawnChair(S, 0.42, OZ + 0.42, 0.1, "chairTeal"); if (c.sit > 1) lawnChair(S, -1.98, OZ + 0.4, -0.12, "chairTeal"); }
           S.pop();
           if (c.let) {
-            R.push(bx, 0, 0, 0); unitShell(R, true); unitBath(R, true); unitFurniture(R, {}); R.pop();
+            R.push(bx, 0, 0, 0); unitShell(R, true); if (tired()) { yield; tired(true); } unitBath(R, true); if (tired()) { yield; tired(true); } unitFurniture(R, {}); R.pop(); if (tired()) { yield; tired(true); }
             letRoom(rec, bx, wsolid, toLot, wc, ws);
           } else if (stay) {
-            I.push(bx, 0, 0, 0); unitShell(I); unitBath(I); unitFurniture(I, {}); I.pop();
+            I.push(bx, 0, 0, 0); unitShell(I); if (tired()) { yield; tired(true); } unitBath(I); unitFurniture(I, {}); I.pop();
             letRoom(rec, bx, wsolid, toLot, wc, ws, true);
           } else if (!c.open) {
-            I.push(bx, 0, 0, 0); unitShell(I); unitBath(I); unitFurniture(I, {}); I.pop();
+            I.push(bx, 0, 0, 0); unitShell(I); if (tired()) { yield; tired(true); } unitBath(I); unitFurniture(I, {}); I.pop();
             wsolid(cx0, -OZ, cx1, OZ, -0.4, H + 0.3);
           } else {
             rec.cell = [cx0, cx1];
@@ -1969,14 +1966,14 @@
       }
     }
 
-    if (site.plan === "court") buildCourt(); else buildRow();
+    if (site.plan === "court") yield* buildCourt(); else yield* buildRow();
     if (site.paved) {
       // the court's tarmac, and the mouth of the drive out to the road
       S.add(flatGeo(-site.hw, site.hw, -site.hd, site.hd), "tarmac", 0, 0.006, 0);
       if (site.reach > 0) S.add(flatGeo(-site.hw + 9.4, 4.0, site.hd, site.hd + site.reach), "tarmac", 0, 0.006, 0);
     }
 
-    function buildCourt() {
+    function* buildCourt() {
       const hw = site.hw - SB, hd = site.hd - SB;                 // the walls' outer faces (14.4 on a 30 m block)
       const zA = -hd + OZ, xB = -hw + OZ;                         // wing A's and wing B's centre lines
       const fA = zA + OZ, fB = xB + OZ;                           // their fronts (z of A's, x of B's)
@@ -2001,11 +1998,13 @@
       deck(-hw, -hd, hw, fA + WALK);
       deck(-hw, fA + WALK, fB + WALK, site.hd);
       const postsA = [fB + WALK - 0.1]; for (let k = 0; k <= nA; k++) postsA.push(aL + k * MOD + (k === nA ? WT - 0.05 : 0.05));
-      wing({ at: [0, zA, 0], x0: -hw, cells: cellsA, endWall: true, rear: [-hw, hw], roof: [-hw - 0.3, hw + 0.3], fascia: [fB + OVER, hw + 0.3], posts: postsA, pipes: [-hw + 0.4, hw - 0.4] });
+      yield* wing({ at: [0, zA, 0], x0: -hw, cells: cellsA, endWall: true, rear: [-hw, hw], roof: [-hw - 0.3, hw + 0.3], fascia: [fB + OVER, hw + 0.3], posts: postsA, pipes: [-hw + 0.4, hw - 0.4] });
       // wing B: wing x runs from the office (lot z = bEnd) back to the corner (lot z = fA)
       const postsB = [-hd + 0.1, -bEnd - offD / 2]; for (let k = 0; k < nB; k++) postsB.push(-bEnd + k * MOD + 0.05);
-      wing({ at: [xB, 0, Math.PI / 2], x0: -bEnd, cells: cellsB, endWall: false, rear: [-bEnd, -fA], roof: [-hd - 0.3, -fA - OVER], fascia: [-hd - 0.3, -fA - OVER], capR: false, posts: postsB, pipes: [-bEnd + 0.4] });
+      yield* wing({ at: [xB, 0, Math.PI / 2], x0: -bEnd, cells: cellsB, endWall: false, rear: [-bEnd, -fA], roof: [-hd - 0.3, -fA - OVER], fascia: [-hd - 0.3, -fA - OVER], capR: false, posts: postsB, pipes: [-bEnd + 0.4] });
+      if (tired()) { yield; tired(true); }
       office(xB, hd - offD / 2, { depth: offD });
+      if (tired()) { yield; tired(true); }
       const pXa = 4.3;                                            // where the planting starts, right of the driveway
       // a poured strip across the driveway at the lot line
       S.box("concrete", pXa - (fB + WALK + 1.0), 0.08, 0.8, (pXa + fB + WALK + 1.0) / 2, 0.0, site.hd - 0.4);
@@ -2030,7 +2029,9 @@
       // a short one left of the driveway, off the end of wing B's walk
       S.box("stucco", 0.9, 0.62, 0.22, kB + 0.5, 0.31, site.hd - 0.26); S.box("concrete", 0.94, 0.06, 0.3, kB + 0.5, 0.65, site.hd - 0.26);
       solid(kB + 0.05, site.hd - 0.4, kB + 0.95, site.hd - 0.12, 0, 0.68);
+      if (tired()) { yield; tired(true); }
       roofLetters(aL + (nA * MOD - 5.8) / 2, SL + H + 0.22, fA + OVER - 0.35);
+      if (tired()) { yield; tired(true); }
       laundry(-hw + WT, -hd + WT, fB - WT, fA + 1.4, aL - WT, zA + OZ - 3.0 - WT);
       roofGear([[-hw + 4, -hd + 4.5, "hatch"], [-hw + 2.2, -hd + 2.2, "vent"], [aL + MOD * 1.5, zA - 1.8, "vent"], [hw - 3, zA - 1.8, "vent"], [xB - 1.5, 2.0, "vent"], [xB, hd - 2.5, "aerial"]]);
       // utility vent and electric meters on the side-street wall (laundry is entered from the breezeway)
@@ -2045,7 +2046,7 @@
 
     /* The row: where there is no block for a court. The office at the left
        end, four rooms, the walk, one line of bays, the sign at the road. */
-    function buildRow() {
+    function* buildRow() {
       const nR = 4, offW = 2 * (3.8 + WT), offD = 5.9;
       const len = offW + nR * MOD + WT, x0 = -len / 2;
       const zc = -site.hd + SB + OZ, f = zc + OZ;
@@ -2055,8 +2056,10 @@
       deck(x0, zc - OZ, x0 + len, f + WALK);
       const rx0 = x0 + offW - WT;
       const posts = [x0 + 0.1]; for (let k = 0; k <= nR; k++) posts.push(rx0 + WT + k * MOD + (k === nR ? -0.05 : 0.05));
-      wing({ at: [0, zc, 0], x0: rx0, cells: cells, endWall: true, rear: [rx0, x0 + len], roof: [x0 - 0.3, x0 + len + 0.3], posts: posts, pipes: [x0 + len - 0.4] });
+      yield* wing({ at: [0, zc, 0], x0: rx0, cells: cells, endWall: true, rear: [rx0, x0 + len], roof: [x0 - 0.3, x0 + len + 0.3], posts: posts, pipes: [x0 + len - 0.4] });
+      if (tired()) { yield; tired(true); }
       office(x0 + offW / 2, f - offD / 2, { depth: offD, row: true });
+      if (tired()) { yield; tired(true); }
       // the first room's side wall, where it stands deeper than the office
       S.box("stucco", 0.14, H, DEP - offD, rx0 + 0.07, SL + H / 2, zc - OZ + (DEP - offD) / 2);
       const k0 = f + WALK;
@@ -2070,13 +2073,16 @@
       M.signAt = WL(x0 + 1.0, k0 + 6.0); M.postAt = WL(x0 + 3.0, k0 + 6.0);
     }
 
-    S.finish(G, own, { frozen: true, cast: true });
+    if (tired()) { yield; tired(true); }
+    yield* S.finishSteps(G, own, { frozen: true, cast: true }, tired);
     if (CBZ.mergeStaticSubtree) CBZ.mergeStaticSubtree(G, "motel-merged", { allowFrozen: true, skipNames: /cityMotelRooms|door|neon|sign|glass/i });
     // the other rooms' insides: their own group, drawn only from close by (the tick below)
     const inside = new THREE.Group();
     inside.name = "cityMotelRooms";
-    I.finish(inside, own, { frozen: true });
-    R.finish(inside, own, { frozen: true });
+    if (tired()) { yield; tired(true); }
+    yield* I.finishSteps(inside, own, { frozen: true }, tired);
+    yield* R.finishSteps(inside, own, { frozen: true }, tired);
+    if (tired()) { yield; tired(true); }
     G.add(inside);
     M.inside = inside;
     site.root.add(G);
@@ -2392,16 +2398,17 @@
     const e = { lot: lot, site: site, M: null };
     STOOD.push(e);
     (city.lots = city.lots || []).push(lot); (city.shopLots = city.shopLots || []).push(lot);
-    const raise = function () {
-      const M = build(site);
+    const raise = function* () {
+      const M = yield* buildSteps(site);
       e.M = M; lot.building.motelOf = M;
       M.lot = lot; signSpots(M, lot);
       Object.assign(lot.building.vendorSpot, { x: M.desk.x, z: M.desk.z, face: M.desk.face });
       lot.building.counterFront = M.desk.front;
       Object.assign(lot.building.door, { x: M.office.inside.x, z: M.office.inside.z });
     };
-    if (CBZ.sliceAt) CBZ.sliceAt({ minX: lot.cx - lot.w / 2 - 6, maxX: lot.cx + lot.w / 2 + 6, minZ: lot.cz - lot.d / 2 - 6, maxZ: lot.cz + lot.d / 2 + 6 }, raise, { name: "motel " + (spec.name || "") });
-    else raise();
+    const whole = function () { const it = raise(); while (!it.next().done) {} };
+    if (CBZ.sliceAt) CBZ.sliceAt({ minX: lot.cx - lot.w / 2 - 6, maxX: lot.cx + lot.w / 2 + 6, minZ: lot.cz - lot.d / 2 - 6, maxZ: lot.cz + lot.d / 2 + 6 }, whole, { name: "motel " + (spec.name || ""), gen: raise });
+    else whole();
     return lot;
   };
   // every motel this world has: [{ lot, M (null until it stands), name }]

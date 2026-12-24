@@ -19,7 +19,7 @@
     g.computeVertexNormals();g.userData.mottle=.9;return g;
   };
   // a thing of boxes and rounds, built in its own frame (front +z) and set down turned
-  function thing(K,x,z,ry){
+  function thing(K,x,z,ry){const P=C.airfieldParts;                  // (its shapes are cut once: city/airport_kit.js)
     const set=(k,g)=>{g.rotateY(ry);g.translate(x,0,z);return K.put(k,g);};
     /* SOLID OVER ITS OWN FOOTPRINT. One upright box round a thing that stands
        turned is a third air: a log rick at 45 degrees stopped you up to 2.3 m from its
@@ -35,11 +35,11 @@
       }
     };
     const T={root:K.root,
-      box(k,a,y,b,w,h,d,yaw,rx,rz){const g=new THREE.BoxGeometry(w,h,d);if(rz)g.rotateZ(rz);if(rx)g.rotateX(rx);if(yaw)g.rotateY(yaw);g.translate(a,y,b);set(k,g);},
-      cyl(k,a,y,b,r,h,seg,rx,rz,r2){const g=new THREE.CylinderGeometry(r2==null?r:r2,r,h,seg||10);if(rz)g.rotateZ(rz);if(rx)g.rotateX(rx);g.translate(a,y,b);set(k,g);},
-      ring(k,a,y,b,R,r,rx,rz){const g=new THREE.TorusGeometry(R,r,7,14);if(rx)g.rotateX(rx);if(rz)g.rotateZ(rz);g.translate(a,y,b);set(k,g);},
+      box(k,a,y,b,w,h,d,yaw,rx,rz){const g=P.box(w,h,d);if(rz)g.rotateZ(rz);if(rx)g.rotateX(rx);if(yaw)g.rotateY(yaw);g.translate(a,y,b);set(k,g);},
+      cyl(k,a,y,b,r,h,seg,rx,rz,r2){const g=P.round(r2==null?r:r2,r,h,seg);if(rz)g.rotateZ(rz);if(rx)g.rotateX(rx);g.translate(a,y,b);set(k,g);},
+      ring(k,a,y,b,R,r,rx,rz){const g=P.ring(R,r,7,14);if(rx)g.rotateX(rx);if(rz)g.rotateZ(rz);g.translate(a,y,b);set(k,g);},
       put(k,g){set(k,g);},
-      ball(k,a,y,b,r){const g=new THREE.SphereGeometry(r,7,5);g.translate(a,y,b);set(k,g);},
+      ball(k,a,y,b,r){set(k,P.ball(r,7,5).translate(a,y,b));},
       heap(k,a,b,R,h,q){set(k,F.lumps(R,h,R*(q||.8)).translate(a,-.04,b));},
       w(a,b){return{x:x+a*Math.cos(ry)+b*Math.sin(ry),z:z-a*Math.sin(ry)+b*Math.cos(ry)};},
       wall(p,hw,hd,h){slabs(p.x,p.z,hw,hd,h);},
@@ -136,7 +136,7 @@
     applecrates(T,o){for(let i=0;i<8;i++){const c=i%4,j=(i/4)|0,a=(c-1.5)*.66;for(const b of [-.2,.2])T.box("plank",a,.2+j*.36,b,.6,.3,.03);for(const s of [-.29,.29])T.box("plankB",a+s,.2+j*.36,0,.03,.3,.42);if(j||c%2)for(let k=0;k<9;k++)T.ball(k%4?"apple":"appleB",a-.2+(k%3)*.2,.36+j*.36,-.12+((k/3)|0)*.12,.075);}T.solid(1.35,.25,.75);return 1.6;},
     scarecrow(T){T.box("timber",0,.95,0,.07,1.9,.07);T.box("timber",0,1.42,0,1.6,.06,.06);T.box("clB",0,1.22,0,.5,.62,.24);for(const s of [-1,1])T.box("clB",s*.5,1.4,0,.62,.18,.18,0,0,s*-.12);T.box("cloth",0,.72,0,.42,.5,.2);T.ball("hay",0,1.78,0,.17);T.cyl("hayB",0,1.93,0,.36,.03,14);T.cyl("hayB",0,2.02,0,.17,.18,12);T.solid(.2,.2,1.8);return 1.2;},
   };
-  F.streetLife=(K,A,town,lay,clear)=>{
+  F.streetLife=function*(K,A,town,lay,clear,tired){
     const D=lay.def,x0=town.x,z0=town.z,snow=D.woods&&D.woods.kind==="firSnow",mine=[],spots={};
     const free=(x,z,r)=>clear(x,z,r)&&mine.every(q=>Math.hypot(q.x-x,q.z-z)>q.r+r);
     const lineOf=name=>{const l=lay.lanes.find(s=>s.name===name);if(l)return{pts:l.pts,half:l.half};const o=lay.roadLine;return o||{pts:lay.lanes[0].pts,half:lay.lanes[0].half};};
@@ -163,25 +163,28 @@
       for(const [what,r,far,want] of [["shanty",1.9,7.0,2],["junk",1.5,6.7,1],["tyres",1.3,6.5,1]])for(let k=0,put=0;k<48&&put<want;k++){const a=(k*.31+H(X,Z,0x81+r*10)*TAU)%TAU,x=X+Math.cos(a)*far,z=Z+Math.sin(a)*far;if(!free(x,z,r))continue;mine.push({x,z,r});THINGS[what](thing(K,x-x0,z-z0,Math.atan2(X-x,Z-z)),{A,x0,z0,n:n++,ry:0,snow});put++;}
     }
     for(const q of (D.life||[]).concat(F.tradeLife?F.tradeLife(town.id,lay):[])){
+      if(tired()){yield;tired(true);}
       const [what,street,at,side,turn,tag,away]=q,r=SIZE[what]||2,p=street.startsWith("by:")?beside(street.slice(3),at,r):find(street,at,side||1,r,away||(what==="bench"||what==="board"?.3:.6));
       if(!p)continue;const ry=p.ry+(turn||0),o={A,x0,z0,n:n++,ry,snow,town:town.id};mine.push({x:p.x,z:p.z,r});
       THINGS[what](thing(K,p.x-x0,p.z-z0,ry),o);if(tag)spots[tag]={x:p.x,z:p.z,ry,seats:o.seats};
     }
     // ---- round every house: wood by the wall, washing, a dog (its fence comes with it: city/house_yard.js)
-    lay.lots.filter(l=>l.pick&&l.pick.lotKind==="home").forEach((l,i)=>{
+    for(const [i,l] of lay.lots.filter(l=>l.pick&&l.pick.lotKind==="home").entries()){
+      if(tired()){yield;tired(true);}
       const nx=l.door.nx,nz=l.door.nz,tx=-nz,tz=nx,run=(nx?l.d:l.w)/2,deep=(nx?l.w:l.d)/2,h=H(l.cx,l.cz,0x61),X=l.cx-x0,Z=l.cz-z0,at=(a,b)=>[X+tx*a+nx*b,Z+tz*a+nz*b],trailer=/trailer/i.test(l.pick.name);
       if(l.grand){const g=at(0,deep-.4);F.lightAt(A,x0+g[0],3,z0+g[1],0);}                // (its wall and iron gate are the yard's own: city/house_yard.js)
       if(!l.grand&&(!trailer||h>.6)){let s=h<.5?1:-1;const sh=F.shellOf?F.shellOf(A,l):null,wall=q=>sh?q*sh.at+(nx?sh.d:sh.w)/2+.5:run-.75;if(wall(s)>run-.45&&wall(-s)<wall(s))s=-s;const p=at(s*Math.max(run-.75,Math.min(wall(s),run-.3)),-deep*.45),T=thing(K,p[0],p[1],Math.atan2(nx,nz)+Math.PI/2);for(let j=0;j<4;j++)for(let k=0;k<8;k++)T.cyl((j+k)%3?"bark":"barkB",-1.05+k*.29+(j%2)*.1,.14+j*.24,0,.125,.95,6,Math.PI/2);if(snow)T.box("snow",0,1.02,0,2.4,.1,1.0);T.solid(1.25,.5,1.1);}
       if(i%3===0&&!l.grand&&l.pick.storeys<3){const b=at(0,-deep-3.2);if(free(x0+b[0],z0+b[1],2.4)){mine.push({x:x0+b[0],z:z0+b[1],r:2.7});THINGS.washing(thing(K,b[0],b[1],Math.atan2(nx,nz)),{n:i});}}
       if(i%4===2&&!l.grand&&l.pick.storeys<3){const s=h<.5?-1:1,b=at(s*(run+1.5),-1);if(free(x0+b[0],z0+b[1],1.2)){mine.push({x:x0+b[0],z:z0+b[1],r:1.6});THINGS.kennel(thing(K,b[0],b[1],Math.atan2(nx,nz)),{x0,z0,n:i});}}
-    });
+    }
     // ---- a shop's blank side: a drain, the meter, what came off the last truck
-    lay.lots.filter(l=>l.pick&&l.pick.shopKind&&l.pick.shopKind!=="gas").concat(lay.dead).forEach((l,i)=>{
+    for(const [i,l] of lay.lots.filter(l=>l.pick&&l.pick.shopKind&&l.pick.shopKind!=="gas").concat(lay.dead).entries()){
+      if(tired()){yield;tired(true);}
       const nx=l.door.nx,nz=l.door.nz,tx=-nz,tz=nx,sh=l.pick&&F.shellOf?F.shellOf(A,l):null,run=sh?(nx?sh.d:sh.w)/2:(nx?l.d:l.w)/2-(l.pick?.75:l.hulk?.55:.5),deep=(nx?l.w:l.d)/2,X=l.cx-x0,Z=l.cz-z0,h=H(l.cx,l.cz,0x62),top=(l.pick&&l.pick.storeys===2?6.6:3.4);
       for(const s of [-1,1]){const T=thing(K,X+tx*s*(run+.02),Z+tz*s*(run+.02),Math.atan2(tx*s,tz*s));T.cyl("pipe",deep*.72,top/2,.08,.05,top,8);T.box("pipe",deep*.72,.1,.16,.1,.1,.22);T.box("meter",-deep*.3,1.45,.07,.34,.46,.14);T.cyl("pipe",-deep*.3,2.6,.05,.022,1.9,6);
         const cx=l.cx+tx*s*(run+1.1),cz=l.cz+tz*s*(run+1.1);if((h+s*.25)%1>.3&&free(cx,cz,.7)){mine.push({x:cx,z:cz,r:1});const o=.9;for(const [a,y,w] of [[0,.3,.6],[.72,.26,.52],[.1,.82,.44]])for(let j=0;j<3;j++)T.box(j%2?"plank":"plankB",a,y-w*.33+j*w*.33,o,w,w*.29,w);T.cyl("rust",-.85,.44,o,.28,.86,12);T.solid(1.2,1.1,1);}
       }
-    });
+    }
     // ---- a bar's blade sign, BAR down its edge in tube, both ways along the street
     lay.lots.filter(l=>l.pick&&l.pick.shopKind==="bar").forEach((l,i)=>{
       const nx=l.door.nx,nz=l.door.nz,tx=-nz,tz=nx,deep=(nx?l.w:l.d)/2-.75,side=i%2?1:-1,run=(nx?l.d:l.w)/2-1.6,x=l.cx-x0+nx*(deep+.62)+tx*side*run,z=l.cz-z0+nz*(deep+.62)+tz*side*run,T=thing(K,x,z,Math.atan2(tx,tz)),y=l.pick.storeys===2?4.5:3.2,k=i%2?"neonB":"neonA";

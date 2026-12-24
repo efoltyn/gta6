@@ -430,7 +430,9 @@
     if (P.pos) {
       const hdir = fromX != null ? { x: dx, z: dz } : null;
       if (kind === "bullet" && CBZ.gore && CBZ.gore.spray) {
-        CBZ.gore.spray(P.pos.x, P.pos.y + 1.15, P.pos.z, { dir: hdir, amount: 0.45 + sev * 0.55, head: !!headshot, player: true });
+        // (spray takes a point, how much and the way it flew: it was handed four numbers, found no point in them, and nobody ever saw
+        //  you bleed; and the question whether THAT was water built the other country's coast, 55 ms in the frame of the hit)
+        CBZ.gore.spray(_bh.point || { x: P.pos.x, y: P.pos.y + 1.15, z: P.pos.z }, 0.45 + sev * 0.55, hdir);
       } else if (CBZ.goreImpact) {
         CBZ.goreImpact(P.pos.x, P.pos.y + 1.1, P.pos.z, { dir: hdir, amount: 0.45 + sev * 0.55, player: true, mist: false });
       }

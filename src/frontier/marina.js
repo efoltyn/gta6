@@ -255,7 +255,7 @@
   C.onAlways && window.THREE && C.onAlways(99.76, dt => {
     const K = C.birdKit, c = C.camera && C.camera.position, P = c && F.arena && C.city && C.city.arena === F.arena && ports().find(q => hyp(q.x - c.x, q.z - c.z) < 520);
     if (!P || !K || !K.flock || !C.loftKit) { if (fl) { fl.mesh.visible = fl.far.visible = false; } set = false; return; }
-    if (!fl) { fl = K.flock("gull", BN, { name: "harbour gulls" }); for (const m of [fl.mesh, fl.far]) { m.userData.dynamic = true; F.arena.root.add(m); } }
+    if (!fl) { if (K.ready && !K.ready("gull")) return; fl = K.flock("gull", BN, { name: "harbour gulls" }); for (const m of [fl.mesh, fl.far]) { m.userData.dynamic = true; F.arena.root.add(m); } }
     else if (fl.mesh.parent !== F.arena.root) for (const m of [fl.mesh, fl.far]) F.arena.root.add(m);
     if (g.state !== "playing") return;
     dt = Math.min(.05, dt || .016);
