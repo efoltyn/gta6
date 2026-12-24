@@ -221,7 +221,7 @@
         const sevKey = CBZ.goreSeverByPoint(t, res && res.point ? res.point : null, {
           dir: dir || { x: t.pos.x - fx, z: t.pos.z - fz },
           zone: (o && o.zone) || (res && res.zone) || "",
-          blade: true,
+          blade: true, by: CBZ.player, critical: true, fromX: fx, fromZ: fz,
         });
         if (sevKey === "head") {
           if (CBZ.doHitstop) CBZ.doHitstop(0.11);
@@ -233,10 +233,8 @@
         if (sevKey) {
           if (CBZ.doHitstop) CBZ.doHitstop(0.08);
           if (CBZ.shake) CBZ.shake(0.38);
-          V.wound(t, { kind: "slash", zone: sevKey.indexOf("l") === 0 ? "legL" : "armR",
-            point: res && res.point ? res.point : null, by: CBZ.player, critical: true, fromX: fx, fromZ: fz });
-          if (t.dead) return "dead";
-          return (sevKey.indexOf("ll") === 0 || sevKey.indexOf("rl") === 0) ? "down" : "cut";
+          // (the open vessel is vitals' already: gore.js severBody -> V.amputated)
+          return t.dead ? "dead" : "down";
         }
       }
       const w = V.wound(t, { kind: heavy || (o && o.stab) ? "stab" : "slash", zone: (o && o.zone) || (res && res.zone) || "",

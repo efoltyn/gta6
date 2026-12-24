@@ -669,10 +669,40 @@
     } else if (R.critical) res.outcome = "down";
     return res;
   };
+  /* A LIMB IS OFF (systems/gore.js severBody): the great vessel of it stands
+     open. It is a bleed like the others, only the biggest there is: it jets at
+     every beat, less each time as the pressure goes, and he is out of it in a
+     minute or two unless somebody ties it off. o: { zone, node (the stump), lps,
+     by, leg, critical, again (his rig was built anew: the same stump) } */
+  VT.amputated = function (a, o) {
+    a = real(a); if (!a) return null;
+    const R = of(a), T = window.THREE;
+    let b = null;
+    for (let i = 0; i < R.bleeds.length; i++) if (R.bleeds[i].site === "stump" && R.bleeds[i].zone === o.zone) b = R.bleeds[i];
+    if (o.again) { if (b) { b.obj = o.node; if (b.gw && b.gw.node) b.gw.node = o.node; } return b; }
+    // (what bled further down that limb went with it)
+    for (let i = R.bleeds.length - 1; i >= 0; i--) if (R.bleeds[i].zone === o.zone) { R.bleeds[i].closed = true; R.bleeds.splice(i, 1); }
+    const dead = deadOf(a) || R.dead, rate = o.lps * 1000 / K.BLOOD_ML;
+    b = { zone: o.zone, site: "stump", kind: "stump", rate: rate, rate0: rate, band: 0, t: 0, artery: true, tau: dead ? 40 : 420, obj: o.node,
+      lp: T ? new T.Vector3(0, 0, 0) : null, ln: T ? new T.Vector3(0, 1, 0) : null, dead: dead, drain: dead };
+    if (dead) b.rate *= DEAD_DRAIN;
+    if (!dead || R.blood > 0.001) { R.bleeds.push(b); goreOf(R, b); trimBleeds(R); }
+    R.lastHitT = clock; if (o.by) R.by = o.by;
+    wake(R);
+    if (dead) return b;
+    if ((o.leg || o.critical) && !R.critical) {
+      R.critical = true; R.goAsked = false; markDown(R);
+      if (isPlayer(a) && mode() !== "escape") { R.critDownT = 2.5; R.critUsedT = 16; fallDown(a, 2.5, o, true); } else fallDown(a, 9999, o, true);
+    }
+    return b;
+  };
   /* HE WAS DOWN, AND LIVED. critical and collapsed are gone the moment he is
      wrapped, and with them went every trace that he had nearly died of it. This
      stays for as long as he lives: the first time he went down of a wound, who
      had done it and what it was. VT.wasDown(a) -> { at, by, kind, zone } | null */
+  // a man with a leg off does not get up again: he drags himself (systems/bodyfall.js
+  // drag) and lies there awake, until somebody carries him off
+  function stands(R) { const ch = isPlayer(R.a) ? null : rigOf(R.a); return !(ch && ch.legGone); }
   function markDown(R) {
     if (R.bad) return;
     let w = null; for (let i = 0; i < R.bleeds.length; i++) if (!w || (R.bleeds[i].rate0 || 0) > (w.rate0 || 0)) w = R.bleeds[i];
@@ -765,12 +795,13 @@
     if (R.bleeds.indexOf(b) < 0) return;
     const limb = b.zone === "armL" || b.zone === "armR" || b.zone === "legL" || b.zone === "legR";
     const k = limb ? 0.95 : b.zone === "head" ? 0.85 : b.zone === "neck" ? 0.55 : 0.7;
-    b.band = B.roll ? k : k * 0.8;
+    b.band = b.site === "stump" ? (B.roll ? 0.985 : 0.97) : B.roll ? k : k * 0.8;      // (tied off above it: a tourniquet holds, whatever it is made of)
+    if (b.site === "stump") b.tau = 25;
     b.tau = Math.min(b.tau, 70);
     if (isPlayer(B.medic) && B.roll) addRolls(-1);
     addWrap(R, b, !B.roll);
     // a man who was down and is no longer pouring gets up in a while
-    if (R.critical && rateOf(R) < 0.004) { R.critical = false; R.critDownT = -1; R.riseT = isPlayer(R.a) ? 1.2 : 6; }
+    if (R.critical && stands(R) && rateOf(R) < 0.004) { R.critical = false; R.critDownT = -1; R.riseT = isPlayer(R.a) ? 1.2 : 6; }
   }
 
   /* A FULL DRESSING (a medkit, a hospital, a night in bed): every open hole
@@ -787,14 +818,14 @@
       const b = R.bleeds[i];
       if (b.band >= 0.9 || b.rate < 0.0004) continue;
       const limb = b.zone === "armL" || b.zone === "armR" || b.zone === "legL" || b.zone === "legR";
-      b.band = limb ? 0.97 : b.zone === "neck" ? 0.8 : 0.9;
+      b.band = b.site === "stump" ? 0.99 : limb ? 0.97 : b.zone === "neck" ? 0.8 : 0.9;
       b.tau = Math.min(b.tau, 60);
       addWrap(R, b, false);
       n++;
     }
     if (R.leg && !R.leg.splint && legMul(R) < 1) { R.leg.mul = Math.max(R.leg.mul, 0.78); R.leg.splint = true; n++; }
     if (o.blood) R.blood = Math.min(1, R.blood + o.blood);
-    if (R.critical && rateOf(R) < 0.004) { R.critical = false; R.riseT = isPlayer(a) ? 1.5 : 6; }
+    if (R.critical && stands(R) && rateOf(R) < 0.004) { R.critical = false; R.riseT = isPlayer(a) ? 1.5 : 6; }
     wake(R);
     return n;
   };
@@ -824,9 +855,18 @@
     return true;
   }
   function addWrap(R, b, cloth) {
-    const obj = b.obj;
+    let obj = b.obj;
     if (!obj || !wrapAssets()) return null;
     const THREE = window.THREE;
+    if (b.site === "stump") {
+      // the tourniquet: a tight band a hand above the cut, on what is left of the limb
+      const st = obj.parent; if (!st) return null;
+      const t = new THREE.Mesh(WRAP_G, cloth ? WRAP_MC : WRAP_M), rx = Math.abs(obj.scale.x) * 0.66, rz = Math.abs(obj.scale.z) * 0.66;
+      t.userData._vtWrap = true; t.castShadow = t.receiveShadow = false;
+      t.position.set(obj.position.x, obj.position.y + rx * 1.35, obj.position.z); t.scale.set(rx * 1.06, 0.045, rz * 1.06);
+      st.add(t); R.wraps.push(t);
+      return t;
+    }
     const m = new THREE.Mesh(WRAP_G, cloth ? WRAP_MC : (b.rate0 > 0.008 ? WRAP_MS : WRAP_M));
     m.userData._vtWrap = true;
     m.castShadow = false; m.receiveShadow = false;
@@ -1074,7 +1114,7 @@
     // critical but the bleeding has stopped on its own (clotted, or every hole
     // too small to wrap): nothing left to bandage, so nothing would ever lift
     // the flag. He gets himself up in a while, the same as a wrapped man.
-    if (R.critical && !R.band && r < 0.0012 && !R.collapsed && !(R.koT > 0)) { R.critical = false; R.critDownT = -1; R.riseT = pl ? 1.2 : 6; }
+    if (R.critical && stands(R) && !R.band && r < 0.0012 && !R.collapsed && !(R.koT > 0)) { R.critical = false; R.critDownT = -1; R.riseT = pl ? 1.2 : 6; }
     // critical and wrapped: he gets himself up after a while
     if (R.riseT > 0) { R.riseT -= dt; if (R.riseT <= 0 && !R.collapsed && !(R.koT > 0) && !R.critical) { getUp(a); R.groggyT = pl ? 4 : K.GROGGY; } }
     // groggy: a stumble now and then
