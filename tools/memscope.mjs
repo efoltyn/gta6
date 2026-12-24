@@ -481,7 +481,7 @@ async function takeSnapshot(B, sid, crashP) {
 }
 
 /* dominator tree + retained sizes + owners (+ optional diff against earlier ids) */
-export function analyze(snap, { prevIds = null, top = 20, abTop = 0, trace = "" } = {}) {
+export function analyze(snap, { prevIds = null, top = 20, abTop = 0, trace = "", held = "" } = {}) {
   const t0 = Date.now();
   const M = snap.meta.meta, nf = M.node_fields.length, ef = M.edge_fields.length;
   const oT = M.node_fields.indexOf("type"), oN = M.node_fields.indexOf("name"), oI = M.node_fields.indexOf("id"), oS = M.node_fields.indexOf("self_size"), oE = M.node_fields.indexOf("edge_count");
@@ -571,6 +571,13 @@ export function analyze(snap, { prevIds = null, top = 20, abTop = 0, trace = "" 
       segs.push(t === ELEM ? `[${v}]` : t === HID ? `{${v}}` : t === CTX ? `::${v}` : t === INTL ? `<${v}>` : `.${v}`); c = par[c]; hops++; }
     let head = c >= 0 ? nm(c) : "?"; if (/^Window\b/.test(head)) head = "Window"; if (c >= 0 && par[c] >= 0) head = "... " + head; segs.reverse();
     const s = head + segs.join(""); return s.length > 220 ? s.slice(0, 100) + " ... " + s.slice(-110) : s; };
+  /* --held A,B: every object of these classes by the path that keeps it (indices and counters taken out), so that what is dead and still held names its holder */
+  const heldBy = {};
+  for (const want of held.split(",").filter(Boolean)) { const m = new Map(); let all = 0; bfs();
+    for (let po = 0; po < cnt; po++) { const n = post[po]; if (nodes[n * nf + oT] !== tObj || nm(n) !== want) continue; all++;
+      const segs = []; let c = n, hops = 0; while (c >= 0 && par[c] >= 0 && hops < 40) { const e = parE[c], t = edges[e + eT], v = ename(e); segs.push(t === ELEM ? "[]" : t === CTX ? "::" + v : t === PROP ? "." + v : "<" + String(v).replace(/@?\d+/g, "").slice(0, 60) + ">"); c = par[c]; hops++; }
+      const k = segs.reverse().join("").replace(/(\.children\[\])+/g, ".children[]").replace(/^.*global_object>/, "").slice(-330); m.set(k, (m.get(k) || 0) + 1); }
+    heldBy[want] = { n: all, by: [...m].sort((x, y) => y[1] - x[1]).slice(0, 24) }; }
   /* biggest dominators nobody named owns (direct children of the root's dominance, walked down while one child holds most) */
   const unowned = [];
   const kids = new Map(); for (let po = 0; po < root; po++) if (ownerOf[po] < 0 && dom[po] >= 0 && ownerOf[dom[po]] < 0) { const d = dom[po]; if (!kids.has(d)) kids.set(d, []); kids.get(d).push(po); }
@@ -581,7 +588,7 @@ export function analyze(snap, { prevIds = null, top = 20, abTop = 0, trace = "" 
     for (const po of cand) { let d = dom[po], inside = false; while (d >= 0 && d !== root) { if (taken.has(d)) { inside = true; break; } d = dom[d]; } if (inside) continue;
       const n = post[po], t = nodes[n * nf + oT]; if (t === tSyn || /^\(GC roots\)|^\(Global handles\)|^system \/ NativeContext|^Window\b|^\(Internalized strings\)/.test(nm(n))) continue;
       taken.add(po); unowned.push(po); if (unowned.length >= 12) break; } }
-  const out = { ms: 0, nodes: N, reachable: cnt, domIters: iters, totalMB: MB(totalSelf),
+  const out = { heldBy, ms: 0, nodes: N, reachable: cnt, domIters: iters, totalMB: MB(totalSelf),
     classes: [...hist].sort((a, b) => b[1][0] - a[1][0]).slice(0, 25).map(([k, v]) => ({ cls: k, MB: +MB(v[0]).toFixed(2), n: v[1] })),
     // every class (self bytes, count): two snapshots diffed by class say what GREW, not just what is new
     classAll: Object.fromEntries([...hist].map(([k, v]) => [k, [v[0], v[1]]])),
@@ -858,7 +865,7 @@ async function main() {
     const snapA = await takeSnapshot(B, sid, crashP);
     await ev("__ms.rmRoots()");
     log(`snapshot A ${snapA.jsonMB.toFixed(0)} MB json, ${snapA.meta.node_count} nodes; dominators`);
-    R.heap = analyze(snapA, { top: TOP, abTop: +opt("--ab-top", 60) });
+    R.heap = analyze(snapA, { top: TOP, abTop: +opt("--ab-top", 60), held: opt("--held", "") });
     log(`analysis ${R.heap.ms} ms (${R.heap.domIters} passes)`);
     const idsA = R.heap._ids; delete R.heap._ids;
     /* C. the tour */
