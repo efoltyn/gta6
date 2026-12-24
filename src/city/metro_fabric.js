@@ -1513,6 +1513,7 @@
   function roofPlant(b, ox, oz, hw, hd, y, kind) {
     const sx = b.x, sz = b.z;
     if (hw < 2.5 || hd < 2.5) return;
+    if (FAR && b.bare) return;                       // (the copy of a real shell: what stands on that one's roof is in b.over, or there is nothing. city/metro.js BUILT)
     nTaken = 0;
     const apt = kind === "apt";
     let awayX = 0, awayZ = 0;
@@ -1924,13 +1925,13 @@
     return topY;
   }
 
-  function slabPar(b) { return b.v && b.v.par ? b.v.par : 1.1; }
+  function slabPar(b) { return b.v && (b.v.par || b.over) ? b.v.par : 1.1; }
   function slab(P, b, mask) {
     frame(0, 0, 0);
     const sm = STYLE[b.style] || STYLE.stone, mode = sm[0], bay = bayOf(b, sm), fh = b.fh || 3.2;
     const seed = seedOf(b), deck = deckOf(b), hw = b.w / 2, hd = b.d / 2;
-    const mans = b.roof === "mansard";
-    const y1 = GY + b.h, par = mans ? 0.25 : slabPar(b);
+    const mans = b.roof === "mansard" && !b.over;
+    const y1 = (b.over ? 0 : GY) + b.h, par = mans ? 0.25 : slabPar(b);
     const office = b.type === "office";
     let doorFace = -1;
     for (let k = 0; k < 4; k++) if (mask & (1 << k)) { doorFace = k; break; }
@@ -1943,7 +1944,8 @@
     if (mans) top = mansardRoof(b.x, b.z, hw, hd, y1 + par, seed, (b.v && b.v.slate) || PAL.slate[(hq(b.x, b.z, 673) * PAL.slate.length) | 0], true);
     else {
       parapet(b.x, b.z, hw, hd, y1, y1 + par - 0.1, 0.3, b.wall, deck);
-      roofPlant(b, b.x, b.z, hw - 0.4, hd - 0.4, y1, office ? "office" : "apt");
+      if (b.over) { overs(b); for (const s of b.over) top = Math.max(top, s[6]); }
+      else roofPlant(b, b.x, b.z, hw - 0.4, hd - 0.4, y1, office ? "office" : "apt");
     }
     if (b.shop && !office) for (let k = 0; k < 4; k++) if (mask & (1 << k)) awning(k, b.x, b.z, hw, hd, GY + Math.min(3.0, fh - 0.2), AWNINGS[(hq(b.x + k, b.z, 812) * AWNINGS.length) | 0]);
     // a projecting cornice (near only: under a pixel from the far tile; skip if the kit draws its own)
@@ -2346,12 +2348,49 @@
     return s;
   }
   function houseSpec(P, i) { const b = P && P.bldgs && P.bldgs[i]; return b && b.type === "house" ? houseSpecOf(P, vbOf(P, i)) : null; }
+  /* THE SOLIDS A REAL SHELL IS KNOWN BY (b.over: tools/lib/far-over.mjs says how one is written), over a body already drawn. */
+  function overs(b) {
+    frame(b.x, b.z, 0);
+    for (const s of b.over) {
+      plain(s[0]);
+      if (s.length === 8) {
+        const n = 8, x = s[1], z = s[2], r = s[3], R = s[5], y0 = s[4], y1 = s[6];
+        for (let i = 0; i < n; i++) {
+          const a = i / n * Math.PI * 2, c = (i + 1) / n * Math.PI * 2, m = (a + c) / 2, ca = Math.cos(a), sa = Math.sin(a), cc = Math.cos(c), sc = Math.sin(c);
+          quad(x + ca * r, y0, z + sa * r, x + cc * r, y0, z + sc * r, x + cc * R, y1, z + sc * R, x + ca * R, y1, z + sa * R, Math.cos(m), (r - R) / Math.max(0.1, y1 - y0), Math.sin(m), 0, 0, 1, y1 - y0);
+          if (R > 0.1) tri(x, y1, z, x + ca * R, y1, z + sa * R, x + cc * R, y1, z + sc * R, 0, 1, 0, 0, 0, 1, 0, 0, 1);
+        }
+        continue;
+      }
+      const x0 = s[1], x1 = s[2], z0 = s[3], z1 = s[4], y0 = s[5], y1 = s[6], f = s.length > 7, X0 = f ? s[7] : x0, X1 = f ? s[8] : x1, Z0 = f ? s[9] : z0, Z1 = f ? s[10] : z1, h = y1 - y0;
+      quad(x0, y0, z0, x1, y0, z0, X1, y1, Z0, X0, y1, Z0, 0, (Z0 - z0) / h, -1, 0, 0, x1 - x0, h);
+      quad(x0, y0, z1, x1, y0, z1, X1, y1, Z1, X0, y1, Z1, 0, (z1 - Z1) / h, 1, 0, 0, x1 - x0, h);
+      quad(x0, y0, z0, x0, y0, z1, X0, y1, Z1, X0, y1, Z0, -1, (X0 - x0) / h, 0, 0, 0, z1 - z0, h);
+      quad(x1, y0, z0, x1, y0, z1, X1, y1, Z1, X1, y1, Z0, 1, (x1 - X1) / h, 0, 0, 0, z1 - z0, h);
+      if (X1 - X0 > 0.1 && Z1 - Z0 > 0.1) quad(X0, y1, Z0, X1, y1, Z0, X1, y1, Z1, X0, y1, Z1, 0, 1, 0, 0, 0, X1 - X0, Z1 - Z0);
+      if (y0 > 2.4) quad(x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1, 0, -1, 0, 0, 0, x1 - x0, z1 - z0);      // (an eave, a balcony: one sees it from below)
+    }
+    frame(0, 0, 0);
+  }
   function house(P, b) {
     try { return houseDraw(P, b); } finally { VOFF = GY; }
+  }
+  // the copy of a real house: its body to the top of its walls, then what stands out of it
+  function houseOver(b, S) {
+    const mode = S.mode === "stucco" ? M_STUCCO : S.mode === "brick" ? M_BRICK : M_HOUSE, top = b.h + b.v.par, flX = S.arch ? F_ARCH : (S.shutters != null ? F_SPEC : 0);
+    frame(b.x, b.z, 0); VOFF = 0;
+    facade(S.wall, S.glass, mode, b.fh || S.fh, HOUSE_BAY, b.h); bSeed = S.seed; bFl = flX;
+    walls(0, 0, b.w / 2, b.d / 2, FOOT, top, function (k) { bFl = flX; if (k === 0) { bFl |= F_DOOR; bDoor = DOOR_MID; } });
+    plain(S.roof, M_DECK); topQuad(0, 0, b.w / 2, b.d / 2, top);
+    VOFF = GY; overs(b);
+    let y = top; for (const s of b.over) y = Math.max(y, s[6]);
+    oriented(b.x, b.z, b.w / 2, b.d / 2, 0, 0, y);
+    return y;
   }
   function houseDraw(P, b) {
     const S = houseSpecOf(P, b);
     const rot = S.rot;
+    if (b.over) return houseOver(b, S);
     frame(b.x, b.z, rot);
     const Wd = b.w, Dp = b.d, hd = S.body.hd;
     const fh = S.fh;
