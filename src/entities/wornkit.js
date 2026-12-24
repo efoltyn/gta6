@@ -102,10 +102,10 @@
      hem), torn along the hem, darker and greasier the lower it goes. */
   function skirts(M, B, o) {
     const was = M.cloth; M.cloth = true;
-    const S = B.S, N = o.cols || 34, R = 7, yT = o.shell && clothOf(B).over ? S.pTop + 0.045 * B.m : S.pTop + (o.up != null ? o.up : 0.10) * B.m, yB = Math.max(0.05 * B.m, S.hipY * (1 - o.len)), yH = S.hipY - 0.02;
+    const S = B.S, N = o.cols || 34, R = o.shell ? 13 : 7, yT = o.shell && clothOf(B).over ? S.pTop + 0.045 * B.m : S.pTop + (o.up != null ? o.up : 0.10) * B.m, yB = Math.max(0.05 * B.m, S.hipY * (1 - o.len)), yH = S.hipY - 0.02;
     /* (shell: the tail of a coat whose body is a jacket already. It begins inside that jacket's own
        hem and goes on down in one line; begun at the belt it was a skirt over the coat.) */
-    const C = o.shell ? clothOf(B) : null, yS = S.hipY - 0.085 * S.pk + 0.012 * B.m, hung = [], hang = C && C.over ? (th, y, k) => { const h = y > yS ? C.ray(y, th) : -1; hung[k] = Math.max(h > 0 ? h + 0.020 : 0, (hung[k] || 0) - 0.002); return hung[k]; } : null;
+    const C = o.shell ? clothOf(B) : null, yS = S.hipY - 0.085 * S.pk + 0.012 * B.m, hung = [], hang = C && C.over ? (th, y, k) => { let h = -1; if (y < yT - 0.02) for (const d of [-1, -0.5, 0, 0.5, 1]) { const w = y + d * 0.035 * sm01((yT - y) / 0.16); if (w > yS && w < yT) h = Math.max(h, C.ray(w, th)); } else h = C.ray(y, th); /* (its rows lie a hand apart: what the jacket does between two of them counts) */ hung[k] = Math.max(h > 0 ? h + 0.004 + 0.008 * sm01((yT - y) / 0.20) : 0, (hung[k] || 0) - 0.002); return hung[k]; } : null;
     // (and opens in front where the jacket does: openX, a share of its breadth)
     if (hang && o.openX) { const g = Math.atan2(o.openX * 1.6 * (S.W + 0.03 * S.vs), C.front(0, yT, true)); o = Object.assign({}, o, { shut: g, gap: g + 0.07 }); }
     const rows = [], hem = [];
@@ -118,13 +118,13 @@
         const u = cl01((yH - y) / Math.max(0.1, yH - yB)), base = y > yH ? B.reach(y, th) : B.reach(yH, th);
         const side = Math.abs(Math.sin(th)), wave = Math.sin(th * 9 + 1.3 * Math.sin(th * 2 + o.seed)) * 0.6 + Math.sin(th * 17 + o.seed) * 0.4;
         let q = base + (r === 0 ? 0.008 : r === 1 ? 0.038 : 0.052) * (o.off != null ? o.off : 1) + (o.flare != null ? o.flare : 0.10) * u * (1 - 0.45 * side) + wave * (0.006 + 0.030 * u) * (o.wave != null ? o.wave : 1);
-        if (hang) { const h = hang(th, y, k), v = cl01((yS - y) / Math.max(0.1, yS - yB)); if (h > 0) q = h - 0.011 * (1 - sm01((yT - y) / (0.08 * B.m))) + (o.flare != null ? o.flare : 0.10) * v * (1 - 0.45 * side) + wave * 0.030 * v * (o.wave != null ? o.wave : 1); }
+        if (hang) { const h = hang(th, y, k), v = cl01((yS - y) / Math.max(0.1, yS - yB)); if (h > 0) q = h - 0.003 * (1 - sm01((yT - y) / (0.05 * B.m))) + (o.flare != null ? o.flare : 0.10) * v * (1 - 0.45 * side) + wave * 0.030 * v * (o.wave != null ? o.wave : 1); }
         const n = hash(k * 31 + r, o.seed + 3), dirt = 0.10 + 0.55 * Math.pow(t, 2.2) + 0.22 * (n > 0.72 ? 1 : 0) * t;
         row.push([Math.sin(th) * q, y, Math.cos(th) * q, mix(dim(o.hex, (0.94 + 0.12 * hash(k, o.seed + 5)) * (o.check ? o.check(k, y / B.m) : 1)), GRIME, cl01(dirt * (o.dirt != null ? o.dirt : 1))), o.torn ? 0.40 : 0.06, cl01(0.45 - wave * 0.5) * (0.2 + 0.5 * u)]);
       }
       rows.push(row);
     }
-    M.sheet(rows, false);
+    const from = M.s.length; M.sheet(rows, false); if (hang) M.s.fill(2, from);      // (it lies on the jacket already)
     if (!(o.gap > 0) && o.len > 0.3) M.round = true;                // (closed all the way round: a leg put forward has cloth in front of it)
     // the patches: somebody else's cloth, sewn on
     for (const p of o.patches || []) {
@@ -970,7 +970,7 @@ workfront: { tint: true, build(M, B) {
     else if (K.bent) { const k = Math.tan(K.bent), y0 = B.S.pTop; for (let i = 0; i < M.p.length; i += 3) if (M.p[i + 1] < y0) M.p[i + 2] += k * (y0 - M.p[i + 1]); }
     // whatever that did, cloth lies on a seat and not in it
     if (!seated) for (let i = 0; i < M.p.length; i += 3) {
-      if (!M.s[i / 3]) continue; const y = M.p[i + 1]; if (y > B.S.pTop + 0.06 || y < B.S.pBot) continue;
+      if (M.s[i / 3] !== 1) continue; const y = M.p[i + 1]; if (y > B.S.pTop + 0.06 || y < B.S.pBot) continue;
       const x = M.p[i], z = M.p[i + 2], r = Math.hypot(x, z) || 1, need = B.reach(y, Math.atan2(x, z)) + 0.034;
       if (r < need) { M.p[i] = x * need / r; M.p[i + 2] = z * need / r; }
     }
