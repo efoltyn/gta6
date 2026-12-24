@@ -2571,7 +2571,8 @@
     const idx = _idx; idx.length = 0;
     for (let i = 0; i < cand.length; i += 2) idx.push(i);
     idx.sort(function (a, b) { return cand[a + 1] - cand[b + 1]; });
-    for (let q = 0; q < idx.length && made < 2; q++) {
+    // (one body a step, the nearest first; the rest of his company in the steps after: two at a time were 13 ms of paint)
+    for (let q = 0; q < idx.length; q++) {
       const r0 = cand[idx[q]];
       if (mRig[r0] >= 0 || mG[r0] < 0) continue;
       const ms = members(mG[r0], _ms2).slice();
@@ -2579,6 +2580,7 @@
         if (mRig[r] >= 0 || S.life[r] !== ST.ALIVE || mStand[r] === 4) continue;
         const ent = freeEntry(mKid[r] ? "kid" : bodyOf(r), r);
         if (!ent) continue;
+        if (made) { promoT = 1; return; }
         assign(ent, r); made++;
       }
     }

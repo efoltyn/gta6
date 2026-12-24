@@ -2541,7 +2541,7 @@
     const trim = roleMat("body-trim", "plastic", 0x14171c);
     const under = trim;                        // underbody + wheel-well liner: same black, one bucket
     const S = loftSpec(b, style);
-    const B = CBZ.carBody.loft(S), cut = CBZ.carBody.last;
+    const B = yield* CBZ.carBody.loftSteps(S), cut = CBZ.carBody.last;
     yield;
     const P = CBZ.carBody.P;
     addBody(root, B.geos.paint, paint, "body");
@@ -2552,7 +2552,7 @@
     root.userData.loftBody = true;
     // the doors, cut from the shell (see carbody.js pass 4)
     const cabDark = cabinMat();
-    _loftStyle = style; B.doors.forEach(function (D) { loftDoor(root, D, paint, glass, cabDark); }); _loftStyle = null;
+    for (const D of B.doors) { _loftStyle = style; try { loftDoor(root, D, paint, glass, cabDark); } finally { _loftStyle = null; } yield; }
     // the boot lid / tailgate, cut from the shell too (carbody.js cutLid)
     if (B.lid && CBZ.isMobileDevice && B.lid.geos && B.lid.geos.dark && !B.lid.geos.dark.attributes.color) { const g = B.lid.geos.dark; g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(0.55), 3)); }
     if (B.lid) loftLid(root, B.lid, paint, glass, CBZ.isMobileDevice ? cabDark : trim);      // (a phone: its inside in the black of the door cards, one draw less for every saloon there is)
@@ -3162,7 +3162,7 @@
      "van_tailgate" node (city/vehicle_hold.js), dressed cab, two real cab
      doors (boarding.js poses them like a car's). */
   const VAN = { L: 5.60, W: 2.10, FO: 0.92, WB: 3.40, R: 0.36, WW: 0.235, gap: 0.07, yB: 0.25 };
-  function makeVan() {
+  function* makeVan() {
     const root = new THREE.Group();
     const paint = paintMat("van", 0xe9ebee, { metalness: 0.4, roughness: 0.48, envMapIntensity: 0.8 });
     const glass = glassMat();
@@ -3195,7 +3195,8 @@
     [1, -1].forEach(function (side) {
       S.doors.push({ id: "F" + (side > 0 ? "L" : "R"), side: side, row: 0, z0: +(holdFront + 0.14).toFixed(4), z1: +lead.toFixed(4) });
     });
-    const B = CBZ.carBody.loft(S);
+    const B = yield* CBZ.carBody.loftSteps(S);
+    yield;
     const P = CBZ.carBody.P;
     addBody(root, B.geos.paint, paint, "body");
     addBody(root, B.geos.paintU, paint, "upper");
@@ -3203,7 +3204,7 @@
     addBody(root, B.geos.trim, trim);
     addBody(root, B.geos.under, under);
     root.userData.loftBody = true;
-    B.doors.forEach(function (D) { loftDoor(root, D, paint, glass, cabinMat()); });
+    for (const D of B.doors) { loftDoor(root, D, paint, glass, cabinMat()); yield; }
     // ---- THE HOLD, just inside the skin ----
     const tail = B.section(zT + 0.01);
     const railX = tail.pts[P.G1][0];
@@ -3250,6 +3251,7 @@
       pbox(hw * 2, tail.pts[P.RC][1] - roofY + 0.01, 0.07, 0, (tail.pts[P.RC][1] + roofY) / 2, zT + 0.035, trim);
       pbox(hw * 2, floorTop - wallT - v.yB, 0.12, 0, (floorTop - wallT + v.yB) / 2, zT + 0.02, trim);
     }
+    yield; _cabinStyle = "van";
     // cab
     const midCab = B.section(zCowl - 0.6);
     dressCabin(root, {
@@ -3260,6 +3262,7 @@
       doorSpans: S.doors.filter((d) => d.side > 0).map((d) => [d.z0, d.z1]),
       doors: S.doors.map((d) => ({ id: d.id, side: d.side, row: d.row, z0: d.z0, z1: d.z1 })),
     });
+    yield;
     addMirrors(root, B.section, lead - 0.1, trim, trim, 1.25);
     // kerb-side (-x) sliding-door shut lines + its roller track
     const sd0 = holdFront - 0.02, sd1 = holdFront - 1.12;
@@ -3280,7 +3283,12 @@
     const rimStyle = CBZ.carParts ? CBZ.carParts.rimStyleFor("van") : "steel";
     placeWheels(root, S, rimStyle, sharedMat("caliper-dk", 0x3a3f45), 0.56);
     root.userData.vehicleDims = { width: v.W, length: v.L, height: yRoof, wheelbase: v.WB };
-    const ctx = loftCtx("van", S, B, Object.assign({ W: v.W, L: v.L }, v), paint);
+    yield;
+    const grid = {};
+    grid.fz = yield* CBZ.carBody.faceGridSteps(B, 1, 25, 19); yield;
+    grid.rz = yield* CBZ.carBody.faceGridSteps(B, -1, 25, 19); yield;
+    grid.lines = CBZ.carBody.lines(B, 32); yield;
+    const ctx = loftCtx("van", S, B, Object.assign({ W: v.W, L: v.L }, v), paint, grid);
     // the tail lamps ride the rear posts, the plate the bumper step — never
     // the tailgate, which swings away with anything glued to it
     ctx.tailX = (tail.hwLow + holdHalf - wallT) / 2;
@@ -3832,7 +3840,7 @@
       let template = null;
       _cabinStyle = style;                 // dressCabin: which seat model to upholster
       const loft0 = CBZ.carBody && CBZ.carBody.last;
-      if (style === "van") template = makeVan();
+      if (style === "van") template = yield* makeVan();
       // SEMI_TRUCK_V1 off → no builder answers, so the fleet placer below finds
       // nothing to place and no semi exists. Deliberately NOT a fallback to a
       // road car: a truck spawn that quietly becomes a hatchback is worse than

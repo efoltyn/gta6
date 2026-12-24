@@ -3691,7 +3691,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
        copied into the ped page. */
     let tex;
     if (CBZ.lazyCanvasTexture) {
-      tex = CBZ.lazyCanvasTexture(W, H, function (c2) { clothFill(c2, key, c); clothPaint(c2, key, c); });
+      tex = CBZ.lazyCanvasTexture(W, H, function (c2) { clothFill(c2, key, c); clothPaint(c2, key, c); }, { cpu: true });      // (hipPanel reads it back: the sheet grew past the size that is painted on the CPU unasked, and a read was 20 ms)
       tex.image = cv;                               // the canvas just painted serves the first read
     } else tex = new THREE.CanvasTexture(cv);
     tex.magFilter = THREE.LinearFilter;

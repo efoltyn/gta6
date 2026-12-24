@@ -465,11 +465,16 @@
        the CPU in a millisecond or two and uploads from memory; a bigger sheet
        (a 320 x 160 ink chart of thousands of strokes: 0.6 s of CPU raster)
        stays on the GPU, where entities/pedinstance.js copies it GPU to GPU. */
+<<<<<<< HEAD
     /* WHO READS WHAT HE DREW is found out, whatever the size: the garment atlas grew to 256 x 256 and went to the graphics
        side, and each repaint of a coat stood still for as long as the card had work, 338 ms when he opened his map
        (looks/tour/fr, 24 Dec 2026). On a canvas of that side the read is refused and noted; the painter is run once more on
        the processor, and every picture of his from then on is painted there from the start. */
     let cpu = w * h <= 32768, reads = false;
+=======
+    // (opts.cpu: the caller's painter does read back, whatever its size)
+    const cpu = !!opts.cpu || w * h <= 32768;
+>>>>>>> prep/69
     const begin = function () {
       const c = document.createElement("canvas"); c.width = w; c.height = h;
       let r = null; if (!cpu && READERS.size) cpu = READERS.has(String(paint));

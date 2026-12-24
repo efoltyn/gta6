@@ -822,22 +822,35 @@
   // Angles are ordered narrow→wide so a token holder prefers the spot that
   // costs the least walking; a flanker's scoring PAYS him to take the wide
   // ones. Radii bracket the weapon's preferred hold.
+  /* ALL OF THEM TOGETHER HAVE A FEW MILLISECONDS A FRAME. After an explosion forty people want a place to fire from in the
+     same frame, and each looks at up to fifty-four spots with three lines each: a quarter of a second (253 ms, phone profile). Whoever's
+     turn it is looks as long as there is time and goes on from the same spot next frame (a._iqScan); the others keep the place they have, or
+     go for the mark as they do without one, and get theirs a few frames later. One always gets on. */
+  const POS_MS = 2;
+  let _posAt = -1, _posUsed = 0;
+  const clock = typeof performance !== "undefined" ? function () { return performance.now(); } : Date.now;
+  function posLeft() { const f = nowMs(); if (f !== _posAt) { _posAt = f; _posUsed = 0; } return POS_MS - _posUsed; }
   const POS_ANGS = [0, 0.32, -0.32, 0.65, -0.65, 1.0, -1.0, 1.45, -1.45];
   const _radii = [0, 0, 0];
-  function scanPosFan(a, tgt, tx, tz, fy, p, slot, baseAng, pref, radii, guard, cv) {
-    let best = null, bs = 1e9, tried = 0;
-    for (let ai = 0; ai < POS_ANGS.length; ai++) {
+  // -> true: done, the answer is K.best (or none); false: out of time, called again with the same K it goes on
+  function scanPosFan(a, tgt, tx, tz, fy, p, slot, baseAng, pref, radii, guard, cv, K, until) {
+    for (let ai = K.ai; ai < POS_ANGS.length; ai++, K.ri = 0) {
       const off = POS_ANGS[ai] * (slot === "flank" ? 1.5 : 1);
-      for (let ri = 0; ri < radii.length; ri++) {
+      for (let ri = K.ri; ri < radii.length; ri++) {
+        if (K.n++ && clock() > until) { K.n = 0; K.ai = ai; K.ri = ri; return false; }
         const r = radii[ri];
         const x = tx + Math.sin(baseAng + off) * r, z = tz + Math.cos(baseAng + off) * r;
+        // (what it could score at best: a spot that cannot beat the one he has is not asked about)
+        const walk = Math.hypot(x - a.pos.x, z - a.pos.z);
+        let score = walk + Math.abs(r - pref) * 0.55 + Math.abs(off) * 1.2;
+        if (slot === "flank") score -= Math.abs(off) * 3.2;            // a flanker is PAID to go wide
+        if (guard) score += Math.max(0, Math.hypot(x - guard.x, z - guard.z) - 14) * 1.4;   // defenders hold the post
+        if (cv && Math.hypot(x - cv.x, z - cv.z) < 3.5) score -= 3.2;   // fight from beside the wall
+        if (score - (slot === "flank" ? 6 : 0) >= K.bs) continue;
         if (pointBlocked(x, z, a, fy)) continue;                        // inside a wall is not a spot
         if (fireBlocked(x, z, tx, tz, fy)) continue;                    // no firing lane, no position
         if (walkBlocked(a.pos.x, a.pos.z, x, z, a, fy)) continue;       // can't get there straight
-        const walk = Math.hypot(x - a.pos.x, z - a.pos.z);
-        let score = walk + Math.abs(r - pref) * 0.55 + Math.abs(off) * 1.2;
         if (slot === "flank") {
-          score -= Math.abs(off) * 3.2;                          // a flanker is PAID to go wide
           // ...and paid MORE to arrive unseen. THE SNEAK IS THE PATH: a flank
           // spot needs a firing lane by construction (the fireBlocked gate
           // above), so what separates a stalk from a stroll is whether the
@@ -849,40 +862,53 @@
           if (fireBlocked(tx, tz, mx1, mz1, fy)) score -= 3.5;
           if (fireBlocked(tx, tz, mx2, mz2, fy)) score -= 2.5;
         }
-        if (guard) score += Math.max(0, Math.hypot(x - guard.x, z - guard.z) - 14) * 1.4;   // defenders hold the post
-        if (cv && Math.hypot(x - cv.x, z - cv.z) < 3.5) score -= 3.2;   // fight from beside the wall
-        if (score < bs) { bs = score; if (!best) best = { x: 0, z: 0 }; best.x = x; best.z = z; }
-        if (++tried >= 14 && best) return best;                  // bounded: never scan the whole fan
+        if (score < K.bs) { K.bs = score; if (!K.best) K.best = { x: 0, z: 0 }; K.best.x = x; K.best.z = z; }
+        if (++K.tried >= 14 && K.best) return true;              // bounded: never scan the whole fan
       }
     }
-    return best;
+    return true;
   }
   const _cqbRadii = [0, 0, 0];
+  function fresh(K) { K.ai = K.ri = K.tried = K.n = 0; K.bs = 1e9; K.best = null; return K; }
+  // -> a spot, null (there is none), or undefined: still looking, ask again next frame
   function pickPos(a, tgt, p, slot, baseAng, want) {
-    const tx = tgt.pos.x, tz = tgt.pos.z, fy = (a.pos && a.pos.y) || 0;
-    const pref = Math.max(3, Math.min(want || p.pref, p.hi));
-    _radii[0] = pref;
-    _radii[1] = Math.max(3, pref * 0.7);
-    _radii[2] = Math.min(p.hi, pref * 1.35);
+    let K = a._iqScan;
+    if (K && (K.tgt !== tgt || K.slot !== slot || Math.hypot(K.tx - tgt.pos.x, K.tz - tgt.pos.z) > 3 || nowMs() - K.t > 1500)) K = null;
+    const left = posLeft();
+    if (left <= 0 && _posUsed > 0) return undefined;
+    if (!K) K = a._iqScan = fresh({ tgt: tgt, slot: slot, tx: tgt.pos.x, tz: tgt.pos.z, ang: baseAng, want: want, t: 0, near: false });
+    K.t = nowMs();
+    const t0 = clock(), out = pickOn(a, tgt, p, K, t0 + left);
+    _posUsed += clock() - t0;
+    if (out !== undefined) a._iqScan = null;
+    return out;
+  }
+  function pickOn(a, tgt, p, K, until) {
+    const tx = K.tx, tz = K.tz, fy = (a.pos && a.pos.y) || 0, slot = K.slot, baseAng = K.ang;
+    const pref = Math.max(3, Math.min(K.want || p.pref, p.hi));
     const guard = a.guard;
     const cv = a._iqCov;                 // cached cover probe — a bonus, not a law
-    const best = scanPosFan(a, tgt, tx, tz, fy, p, slot, baseAng, pref, _radii, guard, cv);
-    if (best) return best;
-    // INDOOR / CLOSE-QUARTERS FALLBACK: inside a room or narrow corridor a
-    // rifle's 11..22 m ring lands entirely outside the walls. Hold current ground
-    // if we already have a clean shot, else probe tight room-sized radii instead
-    // of going dry and backing into the rear wall.
     const dNow = Math.hypot(a.pos.x - tx, a.pos.z - tz);
-    if (dNow >= 2.2 && dNow <= p.hi && !pointBlocked(a.pos.x, a.pos.z, a, fy) && !fireBlocked(a.pos.x, a.pos.z, tx, tz, fy)) {
-      return { x: a.pos.x, z: a.pos.z };
+    if (!K.near) {
+      _radii[0] = pref;
+      _radii[1] = Math.max(3, pref * 0.7);
+      _radii[2] = Math.min(p.hi, pref * 1.35);
+      if (!scanPosFan(a, tgt, tx, tz, fy, p, slot, baseAng, pref, _radii, guard, cv, K, until)) return undefined;
+      if (K.best) return K.best;
+      // INDOOR / CLOSE-QUARTERS FALLBACK: inside a room or narrow corridor a
+      // rifle's 11..22 m ring lands entirely outside the walls. Hold current ground
+      // if we already have a clean shot, else probe tight room-sized radii instead
+      // of going dry and backing into the rear wall.
+      if (dNow >= 2.2 && dNow <= p.hi && !pointBlocked(a.pos.x, a.pos.z, a, fy) && !fireBlocked(a.pos.x, a.pos.z, tx, tz, fy)) {
+        return { x: a.pos.x, z: a.pos.z };
+      }
+      if (!(pref > 7)) return null;
+      fresh(K); K.near = Math.max(2.6, Math.min(dNow, 6.5));
     }
-    if (pref > 7) {
-      _cqbRadii[0] = Math.max(2.6, Math.min(dNow, 6.5));
-      _cqbRadii[1] = 4.2;
-      _cqbRadii[2] = 2.6;
-      return scanPosFan(a, tgt, tx, tz, fy, p, slot, baseAng, _cqbRadii[0], _cqbRadii, guard, cv);
-    }
-    return null;
+    _cqbRadii[0] = K.near;
+    _cqbRadii[1] = 4.2;
+    _cqbRadii[2] = 2.6;
+    return scanPosFan(a, tgt, tx, tz, fy, p, slot, baseAng, K.near, _cqbRadii, guard, cv, K, until) ? K.best : undefined;
   }
 
   // ---- HIDE: break contact and get out of the threat's firing lanes --------
@@ -984,6 +1010,10 @@
     }
     if (pick) {
       const cand = pickPos(a, tgt, p, slot, ang, want);
+      if (cand === undefined) {                                  // (still looking: he keeps the place he has, or goes on as one without)
+        if (!P) return false;
+        driveToPos(a, P.x, P.z, tgt, P.cls); return true;
+      }
       _posPicks++;
       if (!cand) {
         // fully walled pocket — no honest spot. Fall back to the raw goal
@@ -1007,7 +1037,8 @@
     const H = a._iqPos && a._iqPos.cls === "hide" ? a._iqPos : null;
     a._iqHideT = (a._iqHideT || 0) - dt;
     if (H && a._iqHideT > 0 && Math.hypot(tgt.pos.x - H.tx, tgt.pos.z - H.tz) < 8) return H;
-    const hp = hidePos(a, tgt, dist);
+    if (posLeft() <= 0 && _posUsed > 0) return H;                 // (his turn comes in a frame or two)
+    const t0 = clock(), hp = hidePos(a, tgt, dist); _posUsed += clock() - t0;
     a._iqHideT = 4.5 + trait(a, 0x81DE7) * 2.5;
     if (!hp) return null;
     _posHides++;
