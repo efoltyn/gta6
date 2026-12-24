@@ -421,7 +421,7 @@ document.body.appendChild(b);}}catch(e){}})();
      the GLTF/DRACO/RGBE/3MF loaders, BufferGeometryUtils, the meshlet
      pipeline). Built by tools/three/build.mjs from tools/three/entry.js; the
      r128 build and its separate loader scripts are gone. -->
-<script src="src/vendor/three.r187.js?v=perf1224g"></script>
+<script src="src/vendor/three.r187.js?v=perf1224k"></script>
 <!-- real frustum culling for InstancedMesh pools (every camera, shadow pass included); must precede every InstancedMesh -->
 <script src="src/core/instcull.js?v=r52d"></script>
 <!-- procedural backdrop terrain: noise (public-domain simplex/perlin) then
@@ -510,7 +510,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/world/far_stand.js?v=nv1223e"></script>
 <script src="src/core/prio.js?v=arch2"></script>
 <script src="src/core/lightpin.js?v=perf1224c"></script>
-<script src="src/core/matrixskip.js?v=r41h"></script>
+<script src="src/core/matrixskip.js?v=perf1224k"></script>
 <!-- A HIDDEN BOX OF A HOUSE IS ITS NUMBERS (core/piece.js): needs three and CBZ.onAlways; before city/buildings.js, which builds of them, and core/heldpack.js, which makes them small. -->
 <script src="src/core/piece.js?v=perf1224j"></script>
 <!-- core/interfaces.js is NO LONGER LOADED (2026-07-29). It is 316 lines of
@@ -530,7 +530,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/prisonlazy.js?v=rel801224+wall6"></script>
 <script src="src/core/renderer.js?v=haze1224+blood1224+fogv"></script>
 <!-- A phone is sent only what its lens holds (after the renderer, whose frame it stands round) -->
-<script src="src/core/drawpack.js?v=perf1224f"></script>
+<script src="src/core/drawpack.js?v=perf1224k"></script>
 <script src="src/core/heldpack.js?v=perf1224j"></script>
 <!-- THE GROUND STOPS BEING DRAWN OVER A HOLE. Must load AFTER core/renderer.js:
      its installFog REPLACES THREE.ShaderChunk.fog_fragment wholesale, so a patch
@@ -892,8 +892,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/prisonvoice.js?v=voice1022"></script>
 <script src="src/systems/input.js?v=haskbd1014"></script>
 <script src="src/systems/spatialgrid.js?v=pf0930v"></script>
-<script src="src/systems/camera.js?v=sp1224b+ceil1210+duck1210+fa1221"></script>
-<script src="src/systems/physics.js?v=sp1224a+fall1208+arms1208b+reach1209+gnd1209+cage1210+ceil1210+duck1210+drag1212+corpse1213+impact1220+mem1220c+chop1222+jail5"></script>
+<script src="src/systems/camera.js?v=perf1224k+ceil1210+duck1210+fa1221"></script>
+<script src="src/systems/physics.js?v=perf1224k+fall1208+arms1208b+reach1209+gnd1209+cage1210+ceil1210+duck1210+drag1212+corpse1213+impact1220+mem1220c+chop1222+jail5"></script>
 <script src="src/systems/doorleaf.js?v=leaf1209+gap1210+box1210"></script>
 <script src="src/systems/meshcollider.js?v=meshcol1+gnd1209"></script>
 <!-- THE ONE MOVER (CBZ.bodyMove) every human body is moved through, and the per-frame net (onUpdate 99.97) that puts back anything that crossed a wall. After physics.js (sweepCircle/collide/walkGroundAt). -->
@@ -2752,7 +2752,7 @@ document.body.appendChild(b);}}catch(e){}})();
          atlas texture the house-number plates reuse. -->
 <script src="src/core/farcull.js?v=big1225+bld1122f+nat3+airhz1220+mem1220c+mem1220e+mem1220f+shell1222+jail4"></script>
 <!-- whole-building frustum hide before every draw (exact: view frustum + sun shadow frustum); also owns CBZ.subtreeSphere, which city/cctv.js's feed scope reuses -->
-<script src="src/core/viewscope.js?v=perf1226a+regbag1208+mem1220l"></script>
+<script src="src/core/viewscope.js?v=perf1224k+regbag1208+mem1220l"></script>
 <script src="src/core/staticfreeze.js?v=r36a+lazyint1220"></script>
 <script src="src/systems/settings.js?v=r47a+debug1212"></script>
 <!-- Settings -> Debug: red text over people saying which code branch and which updater is moving each body part -->
