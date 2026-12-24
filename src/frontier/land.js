@@ -215,7 +215,7 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
       // (outside the belt whatever stands there, a dune or a mesa, is haze at that distance)
       let mid=1e9;for(let i=1;i<a.length;i+=3)mid=Math.min(mid,axis(a[i-1],a[i+1]));
       if(mid>=BELT){low.push(o);continue;}
-      high++;const k=Math.floor((s.center.x+8000)/1600)+","+Math.floor((s.center.z+8000)/1200);B.has(k)?B.get(k).push(o):B.set(k,[o]);
+      high++;const k=Math.floor((s.center.x+8000)/1600)+","+Math.floor((s.center.z+8000)/1200)+m.material.uuid;B.has(k)?B.get(k).push(o):B.set(k,[o]);
     }
     if(!high)return{low,high,blocks:0};
     for(const L of B.values()){

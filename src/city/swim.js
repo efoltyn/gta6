@@ -1119,6 +1119,10 @@
     if (CFG.SWIM_CHUM === false || !CBZ.goreChum) { chumStop(); return; }
     // Genuinely IN the water — a wet ankle is not a blood trail.
     if (!P || P.dead || sub < 0.25) { chumStop(); return; }
+    // systems/gore.js knows his wounds and lays their trail itself, at the rate
+    // they run (CBZ.bleedOf): no second one here, and none for a man who is
+    // only bruised. Health stands in for it where that is not to be had.
+    if (CBZ.bleedOf) { chumStop(); return; }
     const hurt = playerHurtFrac(P);
     if (hurt < 1 - CHUM_HP) { chumStop(); return; }
     chumT -= dt;
@@ -1136,7 +1140,10 @@
   // Anything that ends the swim ends the trail. Exported so a caller outside
   // the water column (a rescue, a mode change) can end it too.
   CBZ.citySwimChumStop = chumStop;
-  CBZ.citySwimBleeding = function () { return !!chumH; };
+  CBZ.citySwimBleeding = function () {
+    const b = CBZ.bleedOf ? CBZ.bleedOf(CBZ.player) : null;
+    return !!chumH || !!(b && b.wet);
+  };
 
   function bail(P, dt) {
     pool=null; poolExit=null;

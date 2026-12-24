@@ -1003,7 +1003,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/fixedstep.js?v=fixed1"></script>
 <!-- how a prison run ends: the run out past the wall, the fade, one line (after state.js and save.js) -->
 <script src="src/systems/escapeend.js?v=end1"></script>
-<script src="src/systems/touch.js?v=more1223"></script>
+<script src="src/systems/touch.js?v=more1223+sea1224d"></script>
 <script src="src/systems/touch_vehicle.js?v=answers1224"></script>
 <!-- THE WAY OUT of any seat (car, boat, cockpit, armor, saddle, chair, bed):
      CBZ.seatState/seatExit, the key pinned on the door, the one touch EXIT. -->
@@ -1162,7 +1162,7 @@ document.body.appendChild(b);}}catch(e){}})();
      camera-centred radial sea geometry, the shared ripple normal map and the
      shared water shading chunks. MUST load before city/world.js (its buildSea
      reads this) and before city/waterfield.js (its surfaceY delegates here). -->
-<script src="src/world/water_spec.js?v=perf1223x+fl2302+nat1206+city1213+airhz1220+real786ff5"></script>
+<script src="src/world/water_spec.js?v=perf1223x+fl2302+nat1206+city1213+airhz1220+real786ff5+sea1224d"></script>
 <!-- the tsunami kit shared by the island and the city: the run-up (the flood on the land as a shallow-water flow), the entrained debris, the flood hitting buildings, the drawdown seabed and the aftermath mud -->
 <script src="src/world/tsunami_runup.js?v=tsu1130"></script>
 <!-- where the water is brown: the silt the run-up scoured off the land, carried out to sea by the backwash, spread and settled (the sea shader's turbidity mask), and CBZ.waterTurbidAt, the one turbidity + current query the underwater medium and the swimmer read -->
@@ -1379,12 +1379,12 @@ document.body.appendChild(b);}}catch(e){}})();
      units/kit/loft.js and gait.js (below) only when a body is built. -->
 <script src="src/units/kit/canid.js?v=anim1224+fa1221"></script>
 <script src="src/city/wildlife/beast_bodies.js?v=anim1224"></script>
-<script src="src/city/wildlife/aquatic.js?v=anim1224"></script>
+<script src="src/city/wildlife/aquatic.js?v=anim1224+sea1224d"></script>
 <!-- EVERY ANIMAL IS AN INDIVIDUAL: the per-individual size draw and the
      hunger scalar wildlife.js spends. Must load BEFORE the engine (it
      binds CBZ.wildlifeTraits once, at load); absent, the engine falls
      straight back to the species constant. -->
-<script src="src/city/wildlife.js?v=anim1224&frontier1220+fa1221"></script>
+<script src="src/city/wildlife.js?v=anim1224+sea1224d&frontier1220+fa1221"></script>
 <!-- an animal is a solid body measured off its mesh, and it can jump -->
 <script src="src/city/animal_body.js?v=anim1224"></script>
 <!-- THE ONE DOG: city/dogmodel.js is the dog API (CBZ.dogModel) over the dog
@@ -1883,7 +1883,7 @@ document.body.appendChild(b);}}catch(e){}})();
      each federal program builds. interior_programs.js asks for both at build time. -->
 <script src="src/city/fitout_trades.js?v=said1222+fc1222"></script>
 <script src="src/city/fitout_gang.js?v=tv1223c+hd3b+mem1220b"></script>
-<script src="src/city/swim.js?v=word1223+sw3+gnd1209+city1213"></script>
+<script src="src/city/swim.js?v=word1223+sw3+gnd1209+city1213+sea1224d"></script>
 <!-- TSUNAMI. The whole event is one number — the sea-level surge in
      world/water_spec.js — because everything that cares about water in this
      game already reads sea level. It authors no water mesh, no flood damage
@@ -2129,7 +2129,7 @@ document.body.appendChild(b);}}catch(e){}})();
      always-updater is in the sort -->
 <!-- projected decals: blood cut out of the struck mesh's own triangles (cars) -->
 <script src="src/systems/surfacedecal.js?v=fc1228"></script>
-<script src="src/systems/gore.js?v=big1224+corpse1213b+fix1214+mem1220e+mem1220l+blood1224"></script>
+<script src="src/systems/gore.js?v=perf1223y+corpse1213b+fix1214+mem1220e+mem1220l+blood1224b+sea1224d"></script>
 <!-- the attackers' teeth (systems/dentition.js): every family's dental arch
      from real anatomy, or the attacker's own built body; wounds.js strikes
      each tooth against the bitten body. Before wounds.js. -->
@@ -2148,7 +2148,7 @@ document.body.appendChild(b);}}catch(e){}})();
      predatorHunt (stalking FSM w/ menace gauge), predatorSeize (the grab),
      predatorDread (tension bus). Medium-agnostic, so a shark and a bear run the
      same brain. After wounds.js (routes through CBZ.bodyBite). -->
-<script src="src/systems/predator.js?v=anim1224+fa1221"></script>
+<script src="src/systems/predator.js?v=anim1224+fa1221+sea1224d"></script>
 <!-- The LAND sibling of the swim rig. Land animals had no jaw articulation and
      no spine bend at all — a bear grabbing you moved nothing. Discovery is
      geometric (no species table), so all 45 species animate from one change.
@@ -2169,7 +2169,7 @@ document.body.appendChild(b);}}catch(e){}})();
      full) and the caller falls back to CBZ.wildlifeDeathTumble. -->
 <!-- The shark is thin on purpose: numbers, fin/wake proxy, locomotion. After
      predator.js AND wildlife.js so both seams exist. -->
-<script src="src/city/wildlife_shark.js?v=sea1122c"></script>
+<script src="src/city/wildlife_shark.js?v=sea1122c+sea1224d"></script>
 <!-- THE ORCA. Re-registers id:"orca" over city/wildlife/aquatic.js's build
      (defineSpecies is last-write-wins) so the markings that actually identify
      the animal exist: the white post-ocular eye patch, the grey saddle, the
@@ -2750,10 +2750,10 @@ document.body.appendChild(b);}}catch(e){}})();
      and registers its own window-load handler SECOND, so the static merge has
      finished before it promotes materials. -->
 <script src="src/core/gfx.js?v=perf1224r"></script>
-<script src="src/core/loop.js?v=hair1224+hd1220+mem1220i+mem1220j"></script>
-<script src="src/frontier/world.js?v=lands1224&frontier1220+front1221+mtn1221+fc1221-feet+dawn1224"></script>
+<script src="src/core/loop.js?v=perf1225b+hd1220+mem1220i+mem1220j"></script>
+<script src="src/frontier/world.js?v=lands1224+sea1224d&frontier1220+front1221+mtn1221+fc1221-feet+lands1224"></script>
 <script src="src/frontier/far_roads.js?v=lands1224"></script>
-<script src="src/frontier/land.js?v=lands1224"></script>
+<script src="src/frontier/land.js?v=lands1224+sea1224d"></script>
 <script src="src/frontier/trees.js?v=trees1225"></script>
 <script src="src/frontier/towns.js?v=jail1224+dawn1224"></script>
 <script src="src/frontier/far_walls.js?v=hair1224+dawn1224"></script>
@@ -2794,7 +2794,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/nation.js?v=lands1224+dawn1224"></script>
 <script src="src/frontier/street.js?v=answers1226"></script>
 <script src="src/frontier/street_hats.js?v=hats1"></script>
-<script src="src/frontier/harbour.js?v=lands1224+dawn1224"></script>
+<script src="src/frontier/harbour.js?v=lands1224+lands1224"></script>
+<script src="src/frontier/marina.js?v=sea1224+sea1224d"></script>
 <script src="src/frontier/hulks.js?v=fake1223"></script>
 <script src="src/frontier/border.js?v=lands1224+dawn1224"></script>
 <script src="src/frontier/resort.js?v=fake1223"></script>

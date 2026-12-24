@@ -465,6 +465,8 @@
     // A mounted shark's mouth is its weapon. Consume both press and release so
     // the same iPad FIRE touch can never also punch or discharge a held gun.
     if (CBZ.cityMountedAnimalAttack && CBZ.cityMountedAnimalAttack(down)) return;
+    // teeth in him: FIRE is a blow at its nose and eyes (systems/predator.js)
+    if (down && CBZ.predatorStrikeBack && CBZ.predatorStrikeBack()) return;
     // a charge / the detonator / a frag in hand (systems/helditems.js): FIRE is its use
     if (CBZ.heldItem && CBZ.heldItem.use(down)) return;
     let route = !down && fireRoute ? fireRoute : null;

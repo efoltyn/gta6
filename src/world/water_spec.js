@@ -4179,7 +4179,10 @@
     const prev = mat.onBeforeCompile;
     const prevSrc = (prev && prev !== THREE.Material.prototype.onBeforeCompile) ? String(prev) : "";
     clone.onBeforeCompile = prev ? function (sh) { prev.call(this, sh); cauBefore(sh); } : cauBefore;
-    clone.customProgramCacheKey = function () { return "cbzCaustic|" + prevSrc; };
+    // (a material that names its own program keeps that name in this one: two
+    // different materials can wear the same wrapper's source)
+    const ownKey = Object.prototype.hasOwnProperty.call(mat, "customProgramCacheKey") ? mat.customProgramCacheKey : null;
+    clone.customProgramCacheKey = function () { return "cbzCaustic|" + (ownKey ? ownKey.call(mat) : prevSrc); };
     clone.userData = Object.assign({}, clone.userData, { cbzCaustic: true });
     clone.needsUpdate = true;
     _cauCache.set(mat, clone);
