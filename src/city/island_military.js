@@ -1137,7 +1137,7 @@
     CBZ.fortStoreParts = [];
     const host = {
       root: BASE, y: 0, worldY: 0, axisAligned: true, ladderRoot: root,
-      groundName: "military-island-surface", dirt: "#6b5d44", srgb: true,        // (its colours are paint, the renderer counts light: read as light, dark earth was white at noon)
+      groundName: "military-island-surface", dirt: "#6b5d44", grass: "#4d6242", grassL: "#53694a", srgb: true,        // (its colours are paint, the renderer counts light: read as light, dark earth was white at noon)
      
       lodLights: "fort-brandt",        // the field's lights join the city's LOD lights (core/lodlights.js)
       toWorld: function (lx, lz) { return { x: CEN_X + lx, z: CEN_Z + lz }; },

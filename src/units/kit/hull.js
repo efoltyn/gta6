@@ -383,7 +383,7 @@
       case "veridia": return desert ? "tan" : "splinter";
       case "solara": return desert ? "sand" : "solara";
       case "mbeya": return "olive";
-      default: return desert ? "tan" : "nato3";
+      default: if (CBZ.armyKits && CBZ.armyKits[nation] && SCHEMES[CBZ.armyKits[nation].paint]) return CBZ.armyKits[nation].paint; return desert ? "tan" : "nato3";
     }
   }
   function canvasEl(w, h) {

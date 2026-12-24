@@ -105,7 +105,7 @@
   };
   // a real country or force (battle/core/countries.js) brings its own row
   function nation(id) {
-    if (NATIONS[id]) return NATIONS[id];
+    if (NATIONS[id]) return NATIONS[id]; if (CBZ.armyKits && CBZ.armyKits[id]) return CBZ.armyKits[id];      // (a town's army: frontier/town_bases.js)
     const C = CBZ.countries && CBZ.countries.kit ? CBZ.countries.kit(id) : null;
     return C || NATIONS.republic;
   }
@@ -137,7 +137,7 @@
     const real = o.nation && CBZ.countries && CBZ.countries.get ? CBZ.countries.get(o.nation) : null;
     const irregular = !!(real ? real.kit && real.kit.irregular : o.nation && NATIONS[o.nation] && NATIONS[o.nation].irregular);
     if (irregular && o.tier !== "swat") return "militia";
-    if (o.tier === "thug" && !real) return "militia";
+    if (o.tier === "thug" && !real && !(CBZ.armyKits && CBZ.armyKits[o.nation])) return "militia";
     if (o.tier === "swat") return "swat";
     if (o.wid === "lmg") return "gunner";
     if (o.wid === "sniper") return "marksman";

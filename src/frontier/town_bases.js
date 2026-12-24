@@ -16,6 +16,11 @@
    CLOSE BY the machines are real ones, for whoever gets that far (city/militaryvehicles.js): the drawn one goes in the step
    the real one stands. The men are the battle core's (city/army.js), as many as the town has.
 
+   ITS OWN FLAG, ITS OWN CLOTH: the board at the gate says whose ground it is; the men wear their country's camouflage and
+   its machines their country's paint (C.armyKits: entities/combatkit.js and units/kit/hull.js ask it), or the conqueror's.
+   TWIN GUNS in rings of sandbags (city/flak.js: the red ring on the map), two men at each. BY NIGHT the gate and the guns are
+   watched and the others are in their huts, until somebody wakes them; by day they work, eat and stand in line.
+
      F.bases[i]   { i, x, z, gate: { x, z }, size, here, hurt, plot, state() }
      F.baseAt(x, z) -> i or -1        F.baseStart[i] the size it begins with
      F.baseShapes stats: CBZ.baseStats()
@@ -37,6 +42,12 @@
   const idOf=i=>F.realm&&F.realm.id?F.realm.id(i):i?F.townId?F.townId(i):"frontier"+i:"republic",mil=i=>C.polwar&&C.polwar.militaryOf?C.polwar.militaryOf(idOf(i)):null,over=i=>{const r=F.realm&&F.realm.of?F.realm.of(i):null;return r&&r.over!=null?r.over:i;};
   const you=()=>C.player&&C.player.pos&&!C.player.dead?C.player.pos:null,today=()=>C.worldDay?C.worldDay():0,safe=(f,d)=>{try{const v=f();return v==null?d:v;}catch(e){return d;}};
 
+  // ---- what each of them wears: a real pattern each (warlord/camo.js), a helmet, the colour of what he carries; the paint of its machines
+  const kit=(camo,k,helmet,hh,paint,boots)=>({camo,kit:k,helmet,helmetHex:hh,plates:helmet==="pasgt"?"lvl3":"esapi",soft:"iiia",boots:boots||0x1c1c1a,gloves:0x2e2e28,paint});
+  const KITS=[null,kit("saltcrust",0xa39a80,"pasgt",0xb0a78c,"tan",0x7d6a4c),kit("vegetato",0x4f5438,"ballistic",0x4c5135,"splinter"),kit("mtp",0x6f6a4c,"ballistic",0x6a6648,"solara",0x5a4630),kit("type07",0x4a5648,"pasgt",0x46523f,"olive"),kit("turkdigi",0x7b7a62,"ballistic",0x76755c,"sand",0x6a5a42),kit("rokgranite",0x55574e,"ballistic",0x50534a,"nato3"),kit("irandes",0x94825c,"pasgt",0x97855f,"sand",0x7e6a4c),kit("tigerdesert",0x8a7650,"b6b47",0x86724e,"tan",0x6c573c),kit("drab",0x4a4a38,"pasgt",0x47473a,"olive"),
+    kit("khaki",0x8d7d58,"pasgt",0x86774f,"tan",0x6a553a),kit("ragpatch",0x5a5440,"pasgt",0x57523f,"solara",0x3a2f22),kit("cadpat",0x4b5a3c,"ballistic",0x47563a,"splinter"),kit("woodland",0x4f5136,"pasgt",0x4c5236,"olive"),kit("mm14",0x59603f,"b6b47",0x555c3c,"nato3"),kit("pantera",0x53523a,"pasgt",0x4e4e37,"splinter"),kit("inddigi",0x7a7450,"ballistic",0x746e4b,"sand",0x5f4d34)];
+  const AK=C.armyKits||(C.armyKits={});KITS.forEach((k,i)=>{if(k)AK[idOf(i)]=k;});
+
   // ---- what stands there -----------------------------------------------------------------------------------------------------
   const bit=(...n)=>n.reduce((s,k)=>s+Math.pow(2,k),0);
   function sizeOf(i){if(!i)return F.baseStart[0];      // (Juniper's army is Fort Brandt; by the town it has a camp for the President's guard)
@@ -44,21 +55,21 @@
   // the drawn machines answer to the book: no soldiers no lorry, no aeroplanes nothing on the apron
   function book(b){
     const m=mil(b.i)||{soldiers:60,planes:0,missiles:0},n=b.size,s=m.soldiers||0,p=m.planes||0,q=m.missiles||0;
-    const post=n<1?0:bit(0,1,2,3,6,7,8,9,10,11,12)+(n<2?bit(4,5):0)+(s>12?bit(16):0)+(s>25?bit(17):0);
-    const camp=n<2?0:bit(0,1,5,6,7,8,9,10,11,12)+(n<3?bit(2,3,4):0)+(s>45?bit(20):0)+(s>60?bit(19):0)+(s>80?bit(17):0)+(s>110?bit(18):0)+(p>0?bit(16):0);
-    const field=n<3?0:bit(0,1,2,3,4,5,6,7,8,9,10,11,12,13,14)+(p>1?bit(16):0)+(p>2?bit(17):0)+(p>4?bit(18):0)+(q>0?bit(19,22):0)+(q>3?bit(20,23):0)+(q>7?bit(21,24):0);
+    const post=n<1?0:bit(0,1,2,3,6,7,8,9,10,11,12,15)+(n<2?bit(4,5):0)+(s>14?bit(13):0)+(s>45?bit(14):0)+(s>12?bit(16):0)+(s>25?bit(17):0);
+    const camp=n<2?0:bit(0,1,5,6,7,8,9,10,11,12,13,14,15)+(n<3?bit(2,3,4):0)+(s>70?bit(21):0)+(s>100?bit(22):0)+(s>45?bit(20):0)+(s>60?bit(19):0)+(s>80?bit(17):0)+(s>110?bit(18):0)+(p>0?bit(16):0);
+    const field=n<3?0:bit(0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15)+(p>1?bit(16):0)+(p>2?bit(17):0)+(p>4?bit(18):0)+(q>0?bit(19,22):0)+(q>3?bit(20,23):0)+(q>7?bit(21,24):0);
     return[post,camp,field];
   }
   const has=(mask,k)=>Math.floor(mask/Math.pow(2,k))%2===1,off=(mask,k)=>has(mask,k)?mask-Math.pow(2,k):mask,on=(mask,k)=>has(mask,k)?mask:mask+Math.pow(2,k);
   function lay(b){
-    const n=sizeOf(b.i),was=b.size;b.size=n;const k=book(b);let same=was===n;for(let m=0;m<3;m++){let v=k[m];for(let j=16;j<25;j++)if(has(b.gone[m],j)||b.recs.some(r=>r.r&&r.m===m&&r.j===j))v=off(v,j);if(v!==b.here[m]){b.here[m]=v;same=false;}}
+    const n=sizeOf(b.i),was=b.size;b.size=n;const k=book(b);let same=was===n;for(let m=0;m<3;m++){let v=k[m];for(let j=13;j<25;j++)if(has(b.gone[m],j)||b.recs.some(r=>r.r&&r.m===m&&r.j===j)||b.fl&&b.fl.some(q=>q.m===m&&q.j===j))v=off(v,j);if(v!==b.here[m]){b.here[m]=v;same=false;}}
     if(!same){dirty=true;if(b.cols){solidOff(b);solidOn(b);}}return !same;
   }
 
   // ---- the three meshes -------------------------------------------------------------------------------------------------------
   let dirty=true,MAT=null,DEP=null,ROOT=null;const POOL=[],LIT={value:0};
   const VERT="attribute float aBit;attribute float aLay;attribute vec2 aSt;attribute vec4 aCol;varying vec4 vCol;varying vec3 vAt;\n",
-    BODY="#include <begin_vertex>\nfloat hr=mod(floor(aSt.x/aBit),2.),hu=mod(floor(aSt.y/aBit),2.);float rk=fract(sin(dot(floor(position.xz*.8),vec2(12.9898,78.233)))*43758.5453);\n"
+    BODY="#include <begin_vertex>\nfloat hr=aBit<1.5?1.:mod(floor(aSt.x/aBit),2.),hu=aBit<1.5?0.:mod(floor(aSt.y/aBit),2.);float rk=fract(sin(dot(floor(position.xz*.8),vec2(12.9898,78.233)))*43758.5453);\n"
       // in ruins: a heap of what it was, black from the fire
       +"if(hu>.5&&aLay<.5)transformed.y=transformed.y*.11+rk*.42*step(.15,position.y);if(hr<.5)transformed=vec3(0.,-60.,0.);\n";
   function material(){
@@ -70,8 +81,8 @@
       s.fragmentShader="uniform float uLit;varying vec4 vCol;varying vec3 vAt;\nfloat bh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float bn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(bh(i),bh(i+vec2(1.,0.)),f.x),mix(bh(i+vec2(0.,1.)),bh(i+vec2(1.,1.)),f.x),f.y);}\n"
         +s.fragmentShader.replace("#include <color_fragment>","float bd=length(vViewPosition);vec2 bq=vec2(vAt.x+vAt.y*.7,vAt.z-vAt.y*.6);float bg=mix(bn(bq*9.)*.6+bn(bq*1.3)*.4,.5,smoothstep(25.,90.,bd));diffuseColor.rgb=vCol.rgb*(.84+.32*bg);")
         .replace("#include <emissivemap_fragment>","#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(1.,.82,.5)*vCol.a*(.03+.95*uLit);");};       // (vViewPosition is lambert's own)
-    MAT.customProgramCacheKey=()=>"town-bases-1";
-    DEP=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking});DEP.onBeforeCompile=s=>{s.vertexShader="attribute float aBit;attribute float aLay;attribute vec2 aSt;\n"+s.vertexShader.replace("#include <begin_vertex>",BODY);};DEP.customProgramCacheKey=()=>"town-bases-d1";return MAT;
+    MAT.customProgramCacheKey=()=>"town-bases-2";
+    DEP=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking});DEP.onBeforeCompile=s=>{s.vertexShader="attribute float aBit;attribute float aLay;attribute vec2 aSt;\n"+s.vertexShader.replace("#include <begin_vertex>",BODY);};DEP.customProgramCacheKey=()=>"town-bases-d2";return MAT;
   }
   const GEO=[];
   function geometry(m){
@@ -100,7 +111,7 @@
         const lx=(V.x-b.cx)*b.ux+(V.z-b.cz)*b.uz,lz=(V.x-b.cx)*b.vx+(V.z-b.cz)*b.vz,nd=hyp(max(0,-lx,lx-G[0]),max(0,-lz,lz-G[1]),up),far=nd>AIR?2:nd>FINE?1:0,k=m*6+far*2+(b.mirror?1:0);LIST[k].push(b);now+=k+":"+b.i+",";}}
     if(now===was&&!dirty)return;was=now;dirty=false;shown=0;
     for(let k=0;k<18;k++){const L=LIST[k];if(!L.length){if(POOL[k]){POOL[k].count=0;POOL[k].visible=false;}continue;}const m=Math.floor(k/6),mir=k&1,M=pool(m,(k%6)>>1,mir),I=M.instanceMatrix.array,Q=M.geometry.attributes.aSt.array,s=mir?-1:1;
-      L.forEach((b,j)=>{const o=j*16;I[o]=s*b.ux;I[o+1]=0;I[o+2]=b.uz;I[o+3]=0;I[o+4]=0;I[o+5]=1;I[o+6]=0;I[o+7]=0;I[o+8]=s*b.vx;I[o+9]=0;I[o+10]=b.vz;I[o+11]=0;I[o+12]=s*b.cx;I[o+13]=0;I[o+14]=b.cz;I[o+15]=1;Q[j*2]=b.here[m];Q[j*2+1]=b.hurt[m];});
+      L.forEach((b,j)=>{const o=j*16;I[o]=s*b.ux;I[o+1]=0;I[o+2]=b.uz;I[o+3]=0;I[o+4]=0;I[o+5]=1;I[o+6]=0;I[o+7]=0;I[o+8]=s*b.vx;I[o+9]=0;I[o+10]=b.vz;I[o+11]=0;I[o+12]=s*b.cx;I[o+13]=0;I[o+14]=b.cz;I[o+15]=1;Q[j*2]=b.here[m]-b.here[m]%2;Q[j*2+1]=b.hurt[m];});
       M.instanceMatrix.needsUpdate=true;M.geometry.attributes.aSt.needsUpdate=true;M.count=L.length;M.visible=true;shown+=L.length;}
   }
 
@@ -136,7 +147,7 @@
   function park(b,p,dt){
     if((parkT-=dt)>0||!C.citySpawnMilitaryUnit)return;parkT=.7;
     for(let m=0;m<b.size;m++)for(const k in REAL[m]){const j=+k,[id,x,z,yaw]=REAL[m][k];if(!has(b.here[m],j)||has(b.hurt[m],j)||b.recs.some(r=>r.m===m&&r.j===j))continue;const q=b.at(x,z);if(hyp(q.x-p.x,q.z-p.z)>190)continue;
-      const rec={m,j,r:null,x:q.x,z:q.z};b.recs.push(rec);const got=v=>{if(!v||rec.r)return;rec.r=v;if(b.dead)return;b.here[m]=off(b.here[m],j);dirty=true;},go=()=>{const r=safe(()=>C.citySpawnMilitaryUnit(id,q.x,q.z,heading(b,yaw),{hot:true,onReady:got}),null);if(r&&r.pos)got(r);};
+      const rec={m,j,r:null,x:q.x,z:q.z};b.recs.push(rec);const got=v=>{if(!v||rec.r)return;rec.r=v;if(b.dead)return;b.here[m]=off(b.here[m],j);dirty=true;},go=()=>{const r=safe(()=>C.citySpawnMilitaryUnit(id,q.x,q.z,heading(b,yaw),{hot:true,nation:idOf(over(b.i)),onReady:got}),null);if(r&&r.pos)got(r);};
       const L=C.milModels&&C.milModels.load?C.milModels.load([id]):null;if(L&&L.then)L.then(go,()=>{});else go();return;}
   }
   function clear(b){
@@ -148,12 +159,33 @@
   // ---- the men -----------------------------------------------------------------------------------------------------------------
   const G=(()=>{
     let A=null;
-    const POST=[[["gate",30,5,30,-20,3],["yard",20,28,28,-10,3]],[["gate",30,5,30,-20,2],["barracks",18,76,60,60,4],["pad",92,44,110,20,3]],[["line",190,84,220,130,5],["launch",392,54,392,0,3]]];
+    const WATCH=/gate|gun|launch/,POST=[[["gate",30,5,30,-20,3],["yard",20,28,28,-10,3]],[["gate",30,5,30,-20,2],["barracks",18,76,60,60,4],["pad",92,44,110,20,3]],[["line",190,84,220,130,5],["launch",392,54,392,0,3]]];
+    // a handful of them at a place: k its name, w how many
+    function troop(b,m,k,x,z,fx,fz,c){const id=idOf(over(b.i)),a=b.at(x,z),f=b.at(fx,fz);return safe(()=>C.army.spawnForce({id:"town:"+b.i+":"+m+k,side:id,nation:id,name:F.places[b.i][0]+", the garrison",hostile:A&&A.hot>0?"always":"never",units:["men*"+c],training:b.size>2?"pro":"thug",gun:b.size>1?"carbine,ak47,ak47,lmg":"ak47",at:a,face:f,order:{type:"hold",at:a,heading:Math.atan2(f.x-a.x,f.z-a.z)}}),null);}
+    const late=()=>{const h=C.cityHour?C.cityHour():12;return h>=22||h<6;};
     function stand(b){
-      if(A&&A.b===b)return;if(A)leave();if(b.day===today()||!C.army||!C.army.spawnForce)return;const s=(mil(b.i)||{soldiers:60}).soldiers,own=over(b.i)===b.i,most=own?max(3,min(26,Math.round(s*.11))):max(4,min(18,Math.round(s*.3)));let n=0;A={b,F:[],in:0,hot:0,say:0,sayT:0,lost:3};const id=idOf(over(b.i));
-      for(let m=0;m<b.size;m++)for(const [k,x,z,fx,fz,w] of POST[m]){const c=min(w,most-n);if(c<=0)continue;n+=c;const a=b.at(x,z),f=b.at(fx,fz),q=safe(()=>C.army.spawnForce({id:"town:"+b.i+":"+m+k,side:id,nation:id,name:F.places[b.i][0]+", the garrison",hostile:"never",units:["men*"+c],training:b.size>2?"pro":"thug",gun:b.size>1?"carbine,ak47,ak47,lmg":"ak47",at:a,face:f,order:{type:"hold",at:a,heading:Math.atan2(f.x-a.x,f.z-a.z)}}),null);if(q)A.F.push(q);}
+      if(A&&A.b===b)return;if(A)leave();if(b.day===today()||!C.army||!C.army.spawnForce)return;const s=(mil(b.i)||{soldiers:60}).soldiers,own=over(b.i)===b.i,most=own?max(3,min(26,Math.round(s*.11))):max(4,min(18,Math.round(s*.3)));let n=0;A={b,F:[],M:[],in:0,hot:0,say:0,sayT:0,lost:3,dayT:1};
+      const L=[];for(let m=0;m<b.size;m++){for(const q of POST[m])L.push([m,...q]);for(const [j,x,z] of GUNS[m])if(has(book(b)[m],j)&&!has(b.hurt[m],j))L.push([m,"gun"+j,x,z-1.1,x,z-9,2]);}
+      // (the gate first, then a gun and a handful who have the day, in turns: a small army does not only stand watch)
+      const on=L.filter(q=>WATCH.test(q[1])),rest=L.filter(q=>!WATCH.test(q[1])),M=on.splice(0,1);while(on.length||rest.length){if(on.length)M.push(on.shift());if(rest.length)M.push(rest.shift());}
+      for(const [m,k,x,z,fx,fz,w] of M){const c=min(w,most-n);if(c<=0)continue;n+=c;const q={m,k,x,z,fx,fz,c,f:null,at:"post",bed:!WATCH.test(k)&&late()};A.M.push(q);if(!q.bed){q.f=troop(b,m,k,x,z,fx,fz,c);if(q.f)A.F.push(q.f);}}
+    }
+    /* THEIR DAY. At the post from eight, the midday meal, in line before the flag at five, supper, and at ten to bed: they go to
+       their hut, and once nobody can see it they are in it. Whoever watches stays where he is. */
+    const HUT=[[13,32.4,13,36.6],[16,55.4,16,60],[143,53.6,143,58]],MEAL=[[29,31,29,40],[37.2,54.5,37.2,60],[37.2,54.5,37.2,60]];
+    function hours(b){
+      const h=C.cityHour?C.cityHour():12,top=b.size-1,want=A.hot>0?"post":late()?"bed":h<7||h>=12&&h<13||h>=18&&h<19?"meal":h>=17&&h<18||h>=7&&h<8?"line":"post";let k=0;
+      for(const q of A.M){if(WATCH.test(q.k))continue;const n=k++;if(q.gun!=null){if(C.flak&&C.flak.hot("town:"+b.i))continue;q.gun=null;}if(q.bed){if(want==="bed")continue;const o=HUT[min(q.m,top)],a=b.at(o[2],o[3]);if(C.npcMintSafe&&!C.npcMintSafe(a.x,a.z,14))continue;q.f=troop(b,q.m,q.k,o[0],o[1],o[0],o[1]-6,q.c);if(!q.f)continue;A.F.push(q.f);q.bed=false;q.at="bed";}
+        if(!q.f)continue;if(q.at!==want){q.at=want;const o=want==="bed"?HUT[min(q.m,top)]:want==="meal"?MEAL[top]:want==="line"?[20+n*7,30,29,40]:[q.x,q.z,q.fx,q.fz],a=b.at(o[0]+(want==="meal"?(n%3-1)*3:0),o[1]),f=b.at(o[2],o[3]);safe(()=>C.army.orderForce(q.f,{type:"move",at:a,heading:Math.atan2(f.x-a.x,f.z-a.z)}));}
+        else if(want==="bed"){const t=safe(()=>C.army.status(q.f),null),o=HUT[min(q.m,top)],a=b.at(o[0],o[1]);if(!t||!t.ready||!t.alive||hyp(t.x-a.x,t.z-a.z)>9||C.npcMintSafe&&!C.npcMintSafe(t.x,t.z,30))continue;q.c=t.alive;A.had=max(0,(A.had||0)-t.alive);const i=A.F.indexOf(q.f);if(i>=0)A.F.splice(i,1);safe(()=>C.army.disband(q.f));q.f=null;q.bed=true;}}
     }
     function leave(){if(!A)return;for(const f of A.F)safe(()=>C.army.disband(f));A=null;}
+    // is somebody at that gun? Nobody has been made yet: then it is in the book whether there are soldiers
+    function crewed(b,j){if(b.day===today())return false;if(!A||A.b!==b)return((mil(b.i)||{}).soldiers||0)>0;
+      const up=q=>{const t=q&&q.f?safe(()=>C.army.status(q.f),null):null;return t&&(!t.ready||t.alive>0)?t:null;},own=A.M.find(q=>q.k==="gun"+j);if(up(own))return true;
+      // (nobody of its own, or they are dead: whoever has the day runs there)
+      let q=A.M.find(q=>q.gun===j);if(q&&!up(q)){q.gun=null;q=null;}let g=null;for(const L of GUNS)for(const e of L)if(e[0]===j)g=e;if(!g)return false;const a=b.at(g[1],g[2]-1.1);if(!q){q=A.M.find(q=>!WATCH.test(q.k)&&q.gun==null&&up(q));if(!q)return false;q.gun=j;q.at="gun";safe(()=>C.army.orderForce(q.f,{type:"move",at:a}));}
+      const t=up(q);return!t.ready||hyp(t.x-a.x,t.z-a.z)<7;}
     const temper=h=>{for(const f of A.F)if(C.army.temper)C.army.temper(f,h?"always":"never");};
     function angry(b){if(A&&A.b===b&&!A.hot){A.hot=60;temper(true);}}
     // whose man he is: the country he holds or lives in. His own army asks him what he wants before it shoots; it shoots all the same if he does not go
@@ -162,24 +194,55 @@
       A.in=inside?A.in+dt:max(0,A.in-dt*2);A.sayT-=dt;const S0=C.speech,g=b.at(21,3),say=s=>{if(S0&&S0.say)safe(()=>S0.say({x:g.x,y:3,z:g.z},s,{force:true,secs:max(2.8,s.length*.07),ear:120,wall:true,headY:0}));};
       if(!A.hot&&A.sayT<=0){if(A.say===0&&gd<26){A.say=1;A.sayT=7;say("Army ground. Not a step further.");}else if(A.say<2&&inside){A.say=2;A.sayT=8;say("Get out of there, or we shoot.");}}if(gd>160&&!inside)A.say=0;
       const was=A.hot;if(A.in>5)A.hot=60;else if(A.hot>0&&!inside&&hyp(p.x-b.x,p.z-b.z)>max(b.plot.hx,b.plot.hz)+120)A.hot=max(0,A.hot-dt);if((A.hot>0)!==(was>0))temper(A.hot>0);
-      if((A.lost-=dt)<=0){A.lost=3;let n=0,r=0;for(const f of A.F){const s=safe(()=>C.army.status(f),null);if(s&&s.ready){r++;n+=s.alive;}}if(r&&r===A.F.length){if(A.had==null||n>A.had)A.had=n;const fell=A.had-n-(A.told||0);if(fell>0){A.told=(A.told||0)+fell;if(C.polwar&&C.polwar.casualties)safe(()=>C.polwar.casualties(idOf(b.i),fell));}if(!n){b.day=today();if(over(b.i)!==b.i&&C.smallWar&&C.smallWar.free)C.smallWar.free(b.i,true);}}}
+      if((A.dayT-=dt)<=0){A.dayT=1.1;hours(b);}
+      if((A.lost-=dt)<=0){A.lost=3;let n=0,r=0;for(const f of A.F){const s=safe(()=>C.army.status(f),null);if(s&&s.ready){r++;n+=s.alive;}}if(r&&r===A.F.length){if(A.had==null||n+(A.told||0)>A.had)A.had=n+(A.told||0);const fell=A.had-n-(A.told||0);if(fell>0){A.told=(A.told||0)+fell;if(C.polwar&&C.polwar.casualties)safe(()=>C.polwar.casualties(idOf(b.i),fell));}if(!n&&!A.M.some(q=>q.bed)){b.day=today();if(over(b.i)!==b.i&&C.smallWar&&C.smallWar.free)C.smallWar.free(b.i,true);}}}
     }
-    return{stand,leave,watch,angry,get a(){return A;}};
+    return{stand,leave,watch,angry,crewed,get a(){return A;}};
   })();
+
+  // ---- the guns against whoever flies here (city/flak.js) ----------------------------------------------------------------------------
+  /* The drawn gun is there for ever; the one that turns and can be taken hold of stands in its place from six hundred metres on,
+     where neither is more than three points high. A piece of the work each step. */
+  const GUNS=[[[13,14.4,6.6,2.3],[14,36.4,31,-2.2]],[[21,45,88,-1.57],[22,96,88,-1.57]],[[15,334,41,-2.3]]];
+  let ARM=null;
+  function arm(b){
+    if(b.fl||ARM||!C.flak||!C.flak.raise||!C.fortBattery||!C.gunMount||!ROOT||!b.size)return;const L=[],k=book(b);for(let m=0;m<b.size;m++)for(const [j,x,z,a] of GUNS[m])if(has(k[m],j)){const q=b.at(x,z),c=Math.cos(a),s=Math.sin(a);L.push({m,j,at:[q.x,q.z,Math.atan2(b.uz*c+b.vz*s,b.ux*c+b.vx*s)]});}if(!L.length)return;
+    const root=new THREE.Group();root.name="town guns "+b.i;root.userData.dynamic=true;ROOT.add(root);b.gunRoot=root;b.gunCols=[];
+    const id="town:"+b.i,it=C.flak.raise({id,nation:idOf(over(b.i)),root,x:b.x,z:b.z,y:0,r:[0,560,640,760][b.size],top:[0,700,800,950][b.size],at:L.map(q=>q.at),
+      host:{toWorld:(x,z)=>({x,z}),solid:(x,z,w,d,y0,y1)=>{const c={minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,y0,y1,ref:null,tag:"gun:"+b.i};b.gunCols.push(c);if(C.colliderAdd)C.colliderAdd(c);else C.colliders.push(c);return c;}},
+      saved:i=>has(b.hurt[L[i].m],L[i].j),save:(i,o)=>{const q=L[i];b.hurt[q.m]=o?on(b.hurt[q.m],q.j):off(b.hurt[q.m],q.j);b.fell=today();dirty=true;keep();if(o){G.angry(b);if(F.realm&&F.realm.worn)safe(()=>F.realm.worn(b.i,"base",.04));}},
+      crewed:i=>G.crewed(b,L[i].j),angry:()=>!!(G.a&&G.a.b===b&&G.a.hot>0)});
+    ARM={b,it,L,root};
+  }
+  if(C.flak&&C.flak.elsewhere)C.flak.elsewhere.push(()=>{const L=[];for(const b of B){if(!b||!b.size)continue;const k=book(b);let n=0,m=0;for(let q=0;q<b.size;q++)for(const [j] of GUNS[q])if(has(k[q],j)){n++;if(!has(b.hurt[q],j))m++;}if(m)L.push({id:"town:"+b.i,x:b.x,z:b.z,r:[0,560,640,760][b.size],share:m/n});}return L;});
+  // (one piece a frame; when all of it stands the drawn ones go, in the same frame)
+  function arming(){const q=ARM;if(!q)return;if(q.root.parent!==ROOT||q.b.gunRoot!==q.root){ARM=null;return;}const r=safe(()=>q.it.next(),{done:true});if(r.done){q.b.fl=q.L;ARM=null;lay(q.b);dirty=true;}}
+  function disarm(b){if(!b.gunRoot)return;if(ARM&&ARM.b===b)ARM=null;if(C.flak&&C.flak.drop)C.flak.drop("town:"+b.i);if(C.colliderRemoveMany)C.colliderRemoveMany(b.gunCols);else for(const c of b.gunCols)if(C.colliderRemove)C.colliderRemove(c);if(b.gunRoot.parent)b.gunRoot.parent.remove(b.gunRoot);b.gunRoot=null;b.fl=null;b.gunCols=[];lay(b);dirty=true;}
+
+  // ---- the board at the gate: whose ground this is ------------------------------------------------------------------------------------
+  function board(b){
+    const id=idOf(over(b.i));if(b.board&&b.board.parent===ROOT&&b.boardId===id||!ROOT||typeof document==="undefined")return;unboard(b);const c=document.createElement("canvas");c.width=256;c.height=128;const q=c.getContext("2d");if(!q)return;
+    q.fillStyle="#e9e6da";q.fillRect(0,0,256,128);q.strokeStyle="#1f2220";q.lineWidth=4;q.strokeRect(5,5,246,118);const f=safe(()=>C.flags.texture(id).image,null);if(f&&f.width)safe(()=>q.drawImage(f,16,16,72,48));q.strokeRect(16,16,72,48);
+    const name=(F.realm&&F.realm.name?F.realm.name(over(b.i)):F.places[b.i][0]).replace(/^The /,"");q.fillStyle="#1f2220";q.textAlign="left";q.textBaseline="middle";q.font="bold 34px sans-serif";q.fillText("ARMY",100,40,140);q.textAlign="center";q.font="bold 19px sans-serif";q.fillText(name,128,82,232);q.fillStyle="#a3261e";q.font="bold 17px sans-serif";q.fillText("Halt. No entry without a pass.",128,106,232);
+    const t=new THREE.CanvasTexture(c),g=new THREE.Group(),steel=C.cmat?C.cmat(0x4d5150):new THREE.MeshLambertMaterial({color:0x4d5150}),P=new THREE.Mesh(new THREE.PlaneGeometry(2.6,1.3),new THREE.MeshLambertMaterial({map:t,emissive:0xffffff,emissiveMap:t,emissiveIntensity:.06})),w=b.at(19.3,-1.1);P.position.set(0,1.75,.04);g.add(P);const B=new THREE.Mesh(new THREE.BoxGeometry(2.68,1.38,.05),steel);B.position.set(0,1.75,0);g.add(B);for(const s of [-1,1]){const m=new THREE.Mesh(new THREE.BoxGeometry(.08,2.4,.08),steel);m.position.set(s*1.05,1.2,-.05);g.add(m);}
+    g.position.set(w.x,0,w.z);g.rotation.y=Math.atan2(-b.vx,-b.vz);g.name="army ground "+b.i;ROOT.add(g);b.board=g;b.boardId=id;b.boardT=t;}
+  function unboard(b){const g=b.board;if(!g)return;if(g.parent)g.parent.remove(g);g.traverse(o=>{if(o.geometry)o.geometry.dispose();});g.children[0].material.dispose();b.boardT.dispose();b.board=null;}
 
   // ---- the flag in the middle of the post ------------------------------------------------------------------------------------------
   function flag(b){const id=idOf(over(b.i));if(b.flagId===id&&b.flag&&b.flag.parent===ROOT||!C.flags||!C.flags.pole||!ROOT)return;if(b.flag&&b.flag.parent)b.flag.parent.remove(b.flag);const q=b.at(29,40),h=safe(()=>C.flags.pole(ROOT,{x:q.x,y:.55,z:q.z,height:11,finial:"ball",id}),null);b.flagId=id;b.flag=h&&(h.group||h)||null;}
 
   // ---- the turn of the clock ----------------------------------------------------------------------------------------------------
-  let acc=0,slow=0,last=-1,hooked=false,near=null;
+  let acc=0,slow=0,last=-1,hooked=false,near=null,HUM=null;
   function hook(){if(hooked||!C.cityExplosion)return;hooked=true;
     // where a town's army comes out onto the road (city/frontline.js gateOf); the fort and Kesh answer for themselves
     const g=F.armyGate;F.armyGate=id=>{const i=F.places.findIndex((p,k)=>k&&idOf(k)===id);return i>0&&B[i]?B[i].gate:g?g(id):null;};
     const f=C.cityExplosion,w=function(x,z,o){const r=f.apply(this,arguments);try{blast(+x,+z,o);}catch(e){}return r;};Object.assign(w,f);C.cityExplosion=w;}
   function step(dt){
     for(let k=LATER.length-1;k>=0;k--)if((LATER[k].t-=dt)<=0){const q=LATER.splice(k,1)[0];safe(q.f);}
+    arming();if(HUM&&C.heavyVoice){const p=you();if(p)C.heavyVoice.bed("generator",.8,hyp(p.x-HUM.x,p.z-HUM.z,p.y||0),1.02);}
     acc+=dt;if(acc<.25)return;const s=acc;acc=0;if(!C.game||C.game.mode!=="city")return;hook();open_();const p=you();if(!p)return;let b=null,bd=1e9;
-    for(const q of B){if(!q)continue;const d=hyp(max(0,abs(p.x-q.x)-q.plot.hx),max(0,abs(p.z-q.z)-q.plot.hz));q.d=d;if(d<bd){bd=d;b=q;}if(q.cols&&d>520)solidOff(q);else if(!q.cols&&d<420&&q.size)solidOn(q);if(q.recs.length&&d>330)clear(q);}
+    for(const q of B){if(!q)continue;const d=hyp(max(0,abs(p.x-q.x)-q.plot.hx),max(0,abs(p.z-q.z)-q.plot.hz));q.d=d;if(d<bd){bd=d;b=q;}if(q.cols&&d>520)solidOff(q);else if(!q.cols&&d<420&&q.size)solidOn(q);if(q.recs.length&&d>330)clear(q);if(q.gunRoot&&(d>900||!q.size||q.gunRoot.parent!==ROOT))disarm(q);else if(!q.fl&&d<620&&q.size)arm(q);if(q.board&&d>900)unboard(q);else if(d<700&&q.size)board(q);}
+    HUM=null;if(b&&b.size&&bd<160){const m=b.size>1?1:0,j=m?14:10;if(!has(b.hurt[m],j))HUM=m?b.at(121,63):b.at(48.9,22.2);}
     if((slow-=s)<=0){slow=2;for(const q of B)if(q&&(q.size===0||q.d>q.most*160||!F.realm)){lay(q);if(q.size)flag(q);}}
     if(b&&b.size&&bd<480&&(p.y||0)<260)G.stand(b);else if(G.a&&G.a.b.d>560)G.leave();if(b&&b.size&&bd<200){park(b,p,s);}if(b)G.watch(b,p,s);
     const d=today();if(d!==last){last=d;for(const q of B)if(q){if(q.goneDay&&d-q.goneDay>2){q.gone=[0,0,0];q.goneDay=0;}if(q.d>420)mend(q);}}
@@ -187,7 +250,7 @@
   if(C.onUpdate)C.onUpdate(38.88,step);if(C.onAlways)C.onAlways(57.2,draw);
   // a town that has grown or shrunk (realm.js tells it only when nobody looks)
   const bind=()=>{const R=F.realm;if(!R||R._bases)return;R._bases=true;if(Array.isArray(R.onSize))R.onSize.push((i,what)=>{if(what==="base"&&B[i])lay(B[i]);});};if(C.onUpdate)C.onUpdate(38.87,bind);
-  F.baseBlast=blast;for(const b of B)if(b)b.state=()=>({size:b.size,here:b.here.slice(),hurt:b.hurt.slice(),real:b.recs.filter(r=>r.r).length,men:G.a&&G.a.b===b?G.a.F.length:0,hot:G.a&&G.a.b===b?G.a.hot:0,solids:b.cols?b.cols.length:0});
+  F.baseBlast=blast;for(const b of B)if(b)b.state=()=>({size:b.size,here:b.here.slice(),hurt:b.hurt.slice(),real:b.recs.filter(r=>r.r).length,men:G.a&&G.a.b===b?G.a.F.length:0,hot:G.a&&G.a.b===b?G.a.hot:0,solids:b.cols?b.cols.length:0,guns:b.fl?b.fl.length:0,asleep:G.a&&G.a.b===b?G.a.M.filter(q=>q.bed).length:0});
   C.baseStats=()=>({drawn:shown,pools:POOL.filter(Boolean).length,triangles:POOL.reduce((n,M,k)=>n+(M&&M.visible?M.count*GEO[Math.floor(k/6)].tris[(k%6)>>1]:0),0),kB:Math.round(GEO.reduce((n,g)=>n+(g?g.A.position.count*24+(g.near.count+g.far.count+g.air.count)*2:0),0)/1024),near:G.a?G.a.b.i:-1});
   F._bases={lay,draw,step,blast,mend,G,geometry,book,has};
 })(window.CBZ);

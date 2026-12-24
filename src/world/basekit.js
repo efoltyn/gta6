@@ -410,6 +410,8 @@
       },
     };
     P.siteSize = { proto: [18, 13], comms: [4, 4], gen: [7, 5], mess: [17, 11], brig: [6.4, 6.4] };
+    // EVERY HALL HAS A FLOOR: concrete under whatever has walls and no floor of its own (the workshops stood on the lawn)
+    P.build.forEach(function (b) { if (/^(shed|hangar|has|firestation|igloo|tower)$/.test(b.kind)) pave("concrete", rect(b.rect.x0 - 0.6, b.rect.z0 - 0.6, b.rect.x1 + 0.6, b.rect.z1 + 0.6), "floor-" + b.id).floor = true; });
     P.dims = DIMS;
     P.standRect = standRect;
     return P;
@@ -798,17 +800,18 @@
     c.globalAlpha = 0.07;
     for (let i = 0; i < 900; i++) { c.fillStyle = rnd() < 0.5 ? "#8a7754" : "#4f4532"; c.beginPath(); c.arc(rnd() * cv.width, rnd() * cv.height, (2 + rnd() * 9) * sc, 0, 7); c.fill(); }
     c.globalAlpha = 1;
-    R(rect(-P.hx + 6, P.taxiway.z + 9, P.hx - 6, P.hz - 6), SURF.grass);                 // infield + overrun
-    R(rect(-P.hx + 52, -P.hz + 6, P.hx - 6, -7), SURF.grass);                             // cantonment lawns
+    R(rect(-P.hx + 6, P.taxiway.z + 9, P.hx - 6, P.hz - 6), opt.grass || SURF.grass);                 // infield + overrun
+    R(rect(-P.hx + 52, -P.hz + 6, P.hx - 6, -7), opt.grass || SURF.grass);                             // cantonment lawns
     c.globalAlpha = 0.25;
-    for (let z = -P.hz; z < P.hz; z += 12) R(rect(-P.hx, z, P.hx, z + 6), SURF.grassL);
+    for (let z = -P.hz; z < P.hz; z += 12) R(rect(-P.hx, z, P.hx, z + 6), opt.grassL || SURF.grassL);
     c.globalAlpha = 1;
     // pavements, in painting order
+    const grass = opt.grass || SURF.grass, grassL = opt.grassL || SURF.grassL;
     const ORDER = ["track", "gravel", "grass", "concrete", "lot", "hardstand", "road", "apron", "taxi", "runway"];
     ORDER.forEach(function (k) {
       P.pave.forEach(function (p) {
         if (p.kind !== k) return;
-        if (k === "grass") { R(p, SURF.grassL); c.globalAlpha = 0.35; for (let x = p.x0; x < p.x1; x += 8) R(rect(x, p.z0, x + 4, p.z1), SURF.grass); c.globalAlpha = 1; return; }
+        if (k === "grass") { R(p, grassL); c.globalAlpha = 0.35; for (let x = p.x0; x < p.x1; x += 8) R(rect(x, p.z0, x + 4, p.z1), grass); c.globalAlpha = 1; return; }
         R(p, p.tone || SURF[k] || SURF.concrete);
       });
     });
@@ -1507,7 +1510,7 @@
     const THREE = T();
     const K = { root: host.root, plan: P, out: { hangars: [], towers: [], tower: null, buildings: {} } };
     if (host.ground !== false && typeof document !== "undefined") {
-      const cv = paintGround(P, host.res || 2048, { dirt: host.dirt });
+      const cv = paintGround(P, host.res || 2048, { dirt: host.dirt, grass: host.grass, grassL: host.grassL });
       const tex = new THREE.CanvasTexture(cv);
       if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(tex);
       tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true;
