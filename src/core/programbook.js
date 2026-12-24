@@ -52,7 +52,7 @@
   const CBZ = window.CBZ;
   if (!CBZ || (CBZ.CONFIG && (CBZ.CONFIG.PROGRAM_BOOK === false || CBZ.CONFIG.PROGRAM_BOOK === "0"))) return;
   if (typeof location !== "undefined" && /[?&]cfg_PROGRAM_BOOK=(0|false)\b/.test(location.search || "")) return;
-  const SHIPPED = [/*shipped*/];                                    // (written by tools/program-book.mjs)
+  const SHIPPED = ["city_frontier_phone", "city_-_phone", /*shipped*/];                                    // (written by tools/program-book.mjs)
   let r = null, gl = null, KHR = null;
   const DONE = 0x91B1, MOST = 480, STRIKES = 6, SOON = 60, PHONE = !!CBZ.isMobileDevice;
   const now = function () { return performance.now(); };
