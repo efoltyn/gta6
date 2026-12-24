@@ -1252,6 +1252,12 @@
   Object.defineProperty(GlassRef.prototype, "material", { get: function () { return _refMat || (_refMat = glassMat()); } });
   Object.defineProperty(GlassRef.prototype, "userData", { get: function () { return GLASS_REF_UD; } });
   const GLASS_REF_UD = Object.freeze({});
+  /* A PANE'S RECORD. There are 23,000 of them in Gang City, and thirty fields in each, of which two in three said the same in
+     nearly every pane: clear, whole, square to the street, unlit. Those stand once, on the class; a pane has its own where it
+     differs (the garbage collector walks what is there, 24 Dec 2026). */
+  function Pane(x, y, z, hw, hh, hd) { this.x = x; this.y = y; this.z = z; this.hw = hw; this.hh = hh; this.hd = hd; this.win = null; this.pool = null; this.inst = -1; this.col = null; this._grp = null; }
+  Object.assign(Pane.prototype, { mesh: null, litPool: null, litId: -1, lit: false, tint: 0, kind: "clear", frontageRole: "", glassStyle: "plate", hp: 1, maxHp: 1, yaw: 0, yc: 1, ys: 0, shattered: false });
+  Object.defineProperty(Pane.prototype, "span", { get: function () { return Math.max(this.hw, this.hd); } });
   function addCityGlass(group, lx, ly, lz, pw, ph, pd, ox, oz, o, list) {
     o = o || {};
     // OWNER RULE: no gray windows. The "reflective" mirror panes read as flat
@@ -1263,17 +1269,13 @@
     const wy = o.wy != null ? o.wy : ((o.oy || 0) + ly);
     const wz = o.wz != null ? o.wz : ((oz || 0) + lz);
     const yaw = o.yaw || 0;
-    const rec = { mesh: null, pool: null, inst: -1, litPool: null, litId: -1, lit: false,
-      tint: (o.tint || 0) % GLASS_TINTS,
-      kind: (allowMirror && o.kind === "reflective") ? "reflective" : "clear",   // pooled-pane glass kind (see-through vs mirror-ish)
-      frontageRole: o.role || "",
-      glassStyle: o.laminated ? "laminated" : (o.tempered ? "tempered" : (o.role === "shop" ? "tempered" : "plate")),
-      hp: o.laminated ? 3 : 1,
-      maxHp: o.laminated ? 3 : 1,
-      win: o.win || null,   // the window this pane glazes (a facade window), or null
-      x: wx, y: wy, z: wz, span: Math.max(pw, pd) * 0.5, hw: pw / 2, hh: ph / 2, hd: pd / 2,
-      yaw: yaw, yc: yaw ? Math.cos(yaw) : 1, ys: yaw ? Math.sin(yaw) : 0,
-      shattered: false, col: null };
+    const rec = new Pane(wx, wy, wz, pw / 2, ph / 2, pd / 2);
+    rec.win = o.win || null;                                                         // the window this pane glazes (a facade window), or null
+    const tint = (o.tint || 0) % GLASS_TINTS; if (tint) rec.tint = tint;
+    if (allowMirror && o.kind === "reflective") rec.kind = "reflective";             // pooled-pane glass kind (see-through vs mirror-ish)
+    if (o.role) rec.frontageRole = o.role;
+    if (o.laminated) { rec.glassStyle = "laminated"; rec.hp = rec.maxHp = 3; } else if (o.tempered || o.role === "shop") rec.glassStyle = "tempered";
+    if (yaw) { rec.yaw = yaw; rec.yc = Math.cos(yaw); rec.ys = Math.sin(yaw); }
     if (o.external) {
       // EXTERNAL panes (executive partitions, airports, terminals, showrooms,
       // fuel stations, shelters, display cases): one shared breakable glass
@@ -1326,7 +1328,7 @@
         // ~15% of non-solid panes are flagged "lit after dusk" — deterministic
         // per world position so the night skyline doesn't reshuffle every run.
         const hsh = Math.sin(rec.x * 12.9898 + rec.y * 78.233 + rec.z * 37.719) * 43758.5453;
-        rec.lit = (hsh - Math.floor(hsh)) < 0.15;
+        if ((hsh - Math.floor(hsh)) < 0.15) rec.lit = true;
       }
       rec._grp = group;
       pendingGlass.push(rec);
@@ -4405,21 +4407,19 @@
     B.dried = false;
     const b = S.b, n = R.n, T = R.T, losP = [], ownP = [];
     for (let i = 0; i < n; i++) {
-      const m = new THREE.Mesh(R.geo[i], R.mat[i]), o = i * 10, f = R.fl[i], p = R.par[i];
-      m.name = R.name[i];
-      m.position.set(T[o], T[o + 1], T[o + 2]);
-      m.quaternion.set(T[o + 3], T[o + 4], T[o + 5], T[o + 6]);
-      m.scale.set(T[o + 7], T[o + 8], T[o + 9]);
-      m.castShadow = !!(f & 1); m.receiveShadow = !!(f & 2); m.frustumCulled = !!(f & 16);
+      const o = i * 10, f = R.fl[i], p = R.par[i], back = CBZ.pieceBack ? CBZ.pieceBack(R.geo[i], R.mat[i], T, o) : null, m = back || new THREE.Mesh(R.geo[i], R.mat[i]);
+      if (m.name !== R.name[i]) m.name = R.name[i];
+      if (!back) { m.position.set(T[o], T[o + 1], T[o + 2]); m.quaternion.set(T[o + 3], T[o + 4], T[o + 5], T[o + 6]); m.scale.set(T[o + 7], T[o + 8], T[o + 9]); }
+      m.castShadow = !!(f & 1); m.receiveShadow = !!(f & 2); if (m.frustumCulled !== !!(f & 16)) m.frustumCulled = !!(f & 16);
       const x = R.extra && R.extra[i];
-      if (x) { m.renderOrder = x[0]; m.layers.mask = x[1]; }
       m.visible = false;
-      // the matrices are set here, never left to a frame (static subtrees may skip the walk)
-      m.updateMatrix();
-      m.matrixAutoUpdate = !!(f & 8);
+      // the matrices are set here, never left to a frame (static subtrees may skip the walk). A piece makes them when it is asked
+      if (!back) m.updateMatrix();
+      if (m.matrixAutoUpdate !== !!(f & 8)) m.matrixAutoUpdate = !!(f & 8);
       if (m.matrixWorldAutoUpdate !== !!(f & 32)) m.matrixWorldAutoUpdate = !!(f & 32);
       p.add(m);
-      m.matrixWorld.multiplyMatrices(p.matrixWorld, m.matrix);
+      if (!back) m.matrixWorld.multiplyMatrices(p.matrixWorld, m.matrix);
+      if (x) { m.renderOrder = x[0]; m.layers.mask = x[1]; }
       if (R.slice[i]) CBZ.batchWallSliceSet(m, R.slice[i]);
       if (R.walls[i]) for (const e of R.walls[i]) e.walls.push(m);
       if (R.cols[i]) { for (const c of R.cols[i]) c.ref = m; if (CBZ.colliderRefSay) CBZ.colliderRefSay(m); }
@@ -6308,9 +6308,8 @@
       // the shell's own paint is graded (gradeHex); a caller furnishing the
       // inside through the record's lbox (o.raw, see `built.lbox`) keeps its swatch
       else { const gc = o.raw ? col : gradeHex(col); mm = o.mat || (o.los ? vcMat(gc) : CBZ.cmat(gc)); }
-      const m = new THREE.Mesh(unitBoxGeo(!!o.los, ly - bh / 2 <= 0.2), mm);
-      m.position.set(lx, ly, lz);
-      m.scale.set(bw, bh, bd);
+      const m = CBZ.Piece ? new CBZ.Piece(unitBoxGeo(!!o.los, ly - bh / 2 <= 0.2), mm, lx, ly, lz, bw, bh, bd) : new THREE.Mesh(unitBoxGeo(!!o.los, ly - bh / 2 <= 0.2), mm);      // (core/piece.js: hidden once it is merged)
+      if (!m.isPiece) { m.position.set(lx, ly, lz); m.scale.set(bw, bh, bd); }
       // o.shrink [-x, +x, -y, +y, -z, +z]: the DRAWN box stands that far in
       // from the solid one on each side (the collider keeps the full box). A
       // house of state's partition is drawn 3 cm inside its own faces, so the
