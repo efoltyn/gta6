@@ -8506,7 +8506,7 @@
     const fl = st.flee > 0 ? Math.min(1, st.flee) : 0;
     const U = Math.max(st.mood, th);            // upright share: tread / thrash
     const P = 1 - U;                            // prone share
-    const br = st.breast ? 1 - fl : 0;          // a fleeing breaststroker crawls
+    const br = Math.min(1, +st.breast || 0) * (1 - fl);          // a fleeing breaststroker crawls
     const cr = 1 - br;
     const ph = st.stroke;
     const pitchDrive = Math.max(-0.45, Math.min(0.45, -(+o.vy || 0) * 0.22));
@@ -8631,6 +8631,21 @@
       ch.neck.rotation.x = swMix("nX") - glance * 0.5;
       ch.neck.rotation.y = swMix("nY") + glance * look * 0.9 + look * 0.8 * th;
     }
+    /* HURT (st.hurt 1..0, st.hurtPart, st.hurtSide: city/swim.js after a bite).
+       A bitten leg trails and does not kick, a bitten arm is held in against
+       the belly, a bitten trunk is held with one hand: he pulls on with the rest. */
+    const hk = Math.min(1, st.hurt || 0);
+    if (hk > 0.01 && ch.parts && ch.low) {
+      const L = st.hurtSide !== -1, to = function (o, k, v) { if (o) o.rotation[k] += (v - o.rotation[k]) * hk; };
+      if (st.hurtPart === "leg") {
+        const p = L ? ch.parts.ll : ch.parts.rl, q = L ? ch.low.ll : ch.low.rl;
+        to(p, "x", swMix("bx") * 0.9 + 0.10); to(p, "z", 0); to(q, "x", 0.28);
+      } else {
+        const l = st.hurtPart === "arm" ? L : false, p = l ? ch.parts.la : ch.parts.ra, q = l ? ch.low.la : ch.low.ra;
+        to(p, "x", -0.50); to(p, "z", l ? -0.22 : 0.22); to(q, "x", -1.75);
+      }
+      if (ch.body) ch.body.rotation.z += 0.10 * hk * (L ? 1 : -1) * Math.sin(ph);
+    }
     // HIPS TO THE SURFACE. Upright, the caller's float depth hangs the feet
     // st.floatD under the water; prone, the hips must ride ~0.1 m under it.
     if (ch.model) {
@@ -8653,6 +8668,16 @@
         if (ch.parts.rl) ch.parts.rl.rotation.x += (-gg * 0.30 + 0.18) * th;
       }
     } else if (ch.body) ch.body.rotation.z = 0;
+    /* THE BODY GOES WHERE THE HEAD POINTS (st.tilt, rad, + head down; city/
+       swim.js from the way he really moves through the water). Only the chest
+       leaned before, so a dive was a level swimmer sinking. The whole man
+       turns about his hips. */
+    const tilt = +st.tilt || 0;
+    ch.group.rotation.order = "YXZ"; ch.group.rotation.x = tilt;
+    if (Math.abs(tilt) > 0.002) {
+      const y = hipYOf(ch) * ((ch.model && ch.model.scale.y) || 1) + ((ch.model && ch.model.position.y) || 0), b = y * Math.sin(tilt), yw = ch.group.rotation.y;
+      ch.group.position.y += y * (1 - Math.cos(tilt)); ch.group.position.x -= Math.sin(yw) * b; ch.group.position.z -= Math.cos(yw) * b;
+    }
     lockCharacterHips(ch);
     legRootsFollow(ch);
     return true;
@@ -8673,9 +8698,9 @@
     beginCharacterHipFrame(ch);
     const t = st.t || 0, k = Math.max(0, Math.min(1, st.k == null ? 1 : st.k));
     const f1 = Math.sin(t * 7.3), f2 = Math.sin(t * 5.1 + 1.3), f3 = Math.sin(t * 9.7 + 0.4);
-    const torso = st.part !== "leg", left = st.side !== -1;
+    const arm = st.part === "arm", torso = st.part !== "leg" && !arm, left = st.side !== -1;
     if (ch.body) {
-      ch.body.rotation.x = torso ? 0.55 + 0.25 * k * f2 : -0.35 + 0.20 * k * f2;
+      ch.body.rotation.x = torso ? 0.55 + 0.25 * k * f2 : arm ? 0.12 + 0.22 * k * f2 : -0.35 + 0.20 * k * f2;
       ch.body.rotation.y = 0.25 * k * f1;
       ch.body.rotation.z = 0.20 * k * f3;
       ch.body.position.set(0, 0, 0);
@@ -8684,7 +8709,14 @@
     if (ch.parts) {
       if (ch.parts.la) { ch.parts.la.rotation.x = (left ? up : beat) + 0.5 * k * f1; ch.parts.la.rotation.z = 0.35 + 0.30 * k * f3; ch.parts.la.rotation.y = 0; }
       if (ch.parts.ra) { ch.parts.ra.rotation.x = (left ? beat : up) - 0.5 * k * f2; ch.parts.ra.rotation.z = -(0.35 + 0.30 * k * f1); ch.parts.ra.rotation.y = 0; }
-      if (torso) {
+      if (arm) {
+        // the bitten arm is drawn out straight over his head by his own weight; the other fist goes for the snout; both legs run
+        const bit = left ? ch.parts.la : ch.parts.ra, free = left ? ch.parts.ra : ch.parts.la;
+        if (bit) { bit.rotation.x = -2.85; bit.rotation.z = left ? 0.10 : -0.10; }
+        if (free) { free.rotation.x = -2.15 + 0.75 * k * Math.sin(t * 8.1); free.rotation.z = (left ? -1 : 1) * (0.05 + 0.25 * k * f3); }
+        if (ch.parts.ll) { ch.parts.ll.rotation.x = -0.10 + 0.75 * k * f1; ch.parts.ll.rotation.z = -0.10; }
+        if (ch.parts.rl) { ch.parts.rl.rotation.x = -0.10 - 0.75 * k * f1; ch.parts.rl.rotation.z = 0.10; }
+      } else if (torso) {
         if (ch.parts.ll) { ch.parts.ll.rotation.x = 0.90 + 0.60 * k * f2; ch.parts.ll.rotation.z = -0.10; }
         if (ch.parts.rl) { ch.parts.rl.rotation.x = 0.90 - 0.60 * k * f2; ch.parts.rl.rotation.z = 0.10; }
       } else {
@@ -8696,11 +8728,26 @@
     if (ch.low) {
       if (ch.low.la) ch.low.la.rotation.x = -(0.30 + 0.60 * k * Math.max(0, f2));
       if (ch.low.ra) ch.low.ra.rotation.x = -(0.30 + 0.60 * k * Math.max(0, f1));
-      const bitK = torso ? -1 : (left ? 0 : 1);
+      if (arm) { const lo = left ? ch.low.la : ch.low.ra; if (lo) lo.rotation.x = -0.06; }
+      const bitK = torso || arm ? -1 : (left ? 0 : 1);
       if (ch.low.ll) ch.low.ll.rotation.x = bitK === 0 ? 0.08 : 0.35 + 0.70 * k * Math.max(0, f3);
       if (ch.low.rl) ch.low.rl.rotation.x = bitK === 1 ? 0.08 : 0.35 + 0.70 * k * Math.max(0, -f3);
     }
-    if (ch.neck) { ch.neck.rotation.x = -0.60; ch.neck.rotation.y = 0.40 * k * f3; }
+    if (ch.neck) { ch.neck.rotation.x = -0.60; ch.neck.rotation.y = 0.40 * k * f3; ch.neck.rotation.z = 0; }
+    /* THE SWING GOES THROUGH HIM: st.whip (-1..1) is how far his weight hangs
+       behind the head that shakes him; the free ends are thrown the furthest.
+       st.shock, 1 at the bite and gone in half a second: the blow itself. */
+    const w = st.whip || 0, sh = st.shock || 0;
+    if (w || sh) {
+      const P = ch.parts || {};
+      if (ch.body) ch.body.rotation.z += 0.42 * w;
+      if (ch.neck) { ch.neck.rotation.z = -0.55 * w; ch.neck.rotation.x += 0.75 * sh; }
+      const bL = !torso && !arm && left, bR = !torso && !arm && !left, aL = arm && left, aR = arm && !left;
+      if (P.ll && !bL) P.ll.rotation.z += 0.60 * w - 0.35 * sh;
+      if (P.rl && !bR) P.rl.rotation.z += 0.60 * w + 0.35 * sh;
+      if (P.la && !aL) P.la.rotation.z += 0.70 * w + 0.90 * sh;
+      if (P.ra && !aR) P.ra.rotation.z += 0.70 * w - 0.90 * sh;
+    }
     if (ch.model) ch.model.position.y = 0;
     lockCharacterHips(ch);
     legRootsFollow(ch);

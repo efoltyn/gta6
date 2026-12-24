@@ -362,6 +362,7 @@
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.setColorAt(0, col.setRGB(1, 1, 1));
       out[k] = im; root.add(im); yield;
     }
+    wrecks = wreckSpots(); yield;
     CBZ.city.arena.root.add(root);
     P = out;
   }
@@ -452,12 +453,32 @@
     }
     return W;
   }
+  /* ONE CANNOT SWIM THROUGH HER: her two sides plank by plank (the starboard
+     one stove in amidships, down to where one swims in), her keel, the wheel-
+     house and the stem. In the world's own boxes, once for every wreck. */
+  const setWreck = (w) => { q4.setFromEuler(e3.set(w.h * 0.3, w.a, w.h, "YXZ")); e3.order = "XYZ"; return tmp.compose(v3.set(w.x, bedY(w.x, w.z) - 0.55, w.z), q4, s3.set(1.25, 1.25, 1.25)); };
+  function solid(w) {
+    if (!CBZ.colliders || w.solid) return; w.solid = true;
+    const box = function (x0, x1, y0, y1, z0, z1) {
+      const b = { minX: 1e9, maxX: -1e9, minZ: 1e9, maxZ: -1e9, y0: 1e9, y1: -1e9, seaWreck: true };
+      for (let i = 0; i < 8; i++) { v3.set(i & 1 ? x1 : x0, i & 2 ? y1 : y0, i & 4 ? z1 : z0).applyMatrix4(tmp); b.minX = Math.min(b.minX, v3.x); b.maxX = Math.max(b.maxX, v3.x); b.minZ = Math.min(b.minZ, v3.z); b.maxZ = Math.max(b.maxZ, v3.z); b.y0 = Math.min(b.y0, v3.y); b.y1 = Math.max(b.y1, v3.y); }
+      CBZ.colliders.push(b);
+    };
+    const wide = (z) => (z < -5 ? 1.7 + (z + 8) * 0.27 : z < 0 ? 2.5 : z < 4 ? 2.7 - z * 0.1 : z < 7 ? 2.3 - (z - 4) * 0.37 : 1.2 - (z - 7) * 0.6);
+    for (let z = -7.6; z < 8; z += 0.9) for (const s of [-1, 1]) {
+      const x = s * wide(z), low = s > 0 && z > -5 && z < 3.2;
+      setWreck(w); box(x - 0.14, x + 0.14, low ? 0 : 0.2, low ? 0.75 : z > 5 ? 2.7 : 1.8, z - 0.42, z + 0.42);
+    }
+    for (let z = -7.6; z < 8; z += 1.8) { setWreck(w); box(-0.7, 0.7, -0.2, 0.25, z - 0.9, z + 0.9); }
+    setWreck(w); box(-1.2, 1.1, 1.5, 3.8, 0.4, 3.0);
+    if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+  }
   function wreck(c) {
     const im = P.wreck; if (!wrecks) wrecks = wreckSpots();
     let best = null, bd = 260; for (const w of wrecks) { const d = hyp(w.x - c.x, w.z - c.z); if (d < bd) { bd = d; best = w; } }
     im.count = best ? 1 : 0; im.visible = !!best; if (!best) return;
-    q4.setFromEuler(e3.set(best.h * 0.3, best.a, best.h, "YXZ")); e3.order = "XYZ";
-    im.setMatrixAt(0, tmp.compose(v3.set(best.x, bedY(best.x, best.z) - 0.55, best.z), q4, s3.set(1.25, 1.25, 1.25))); im.setColorAt(0, col.setRGB(1, 1, 1)); im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true;
+    solid(best);
+    im.setMatrixAt(0, setWreck(best)); im.setColorAt(0, col.setRGB(1, 1, 1)); im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true;
   }
 
   // ---- THE CLOCK ---------------------------------------------------------------

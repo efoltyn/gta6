@@ -1544,6 +1544,8 @@
     if (a && a._mSeize) { a._mSeize.on = false; a._mSeize.yaw = 0; a._mSeize.jaw = -1; }
     if (h.marine) {
       const ch = victimChar(h);
+      // (the player: out of the jaws' turn into his own over half a second, city/swim.js; and he swims hurt)
+      if (h.isPlayer && ch && ch.group && CBZ.citySwimFreed && CBZ.player && !CBZ.player.dead && h.mst.t > 0.05) CBZ.citySwimFreed(ch.group.quaternion, h.mst.part, h.mst.side);
       if (ch && ch.group && ch.group.rotation) { ch.group.rotation.x = 0; ch.group.rotation.z = 0; }
     }
     if (h.marine && a && CBZ.swimJaw) { try { CBZ.swimJaw(a, 0); } catch (e) {} }
@@ -1706,14 +1708,17 @@
     // rate (Hz) for a 4.5 m animal, slower and shorter as the body grows;
     // roll: rad of a roll, rollEvery: s between them; fwd/dragV: m/s on and
     // down while holding, dragD: m under the surface it takes you to;
-    // once: s it holds before letting go; carry: s a kill rides down
-    great_white_shark: { lift: 2.8, shake: 0.42, hz: 2.3, roll: 1.4, rollEvery: 2.6, fwd: 1.6, dragV: 0.9, dragD: 6, carry: 4 },
-    bull_shark: { lift: 0.5, shake: 0.55, hz: 3.4, roll: 0.6, rollEvery: 2.0, fwd: 1.3, dragV: 0.35, dragD: 2.2, carry: 3 },
-    hammerhead_shark: { lift: 0.4, shake: 0.30, hz: 3.0, roll: 0.2, rollEvery: 9, fwd: 0.9, dragV: 0.2, dragD: 1.5, once: 0.9, carry: 2 },
-    megalodon: { lift: 2.2, shake: 0.10, hz: 0.9, roll: 0.25, rollEvery: 6, fwd: 2.6, dragV: 1.6, dragD: 16, engulf: true, carry: 5 },
-    orca: { lift: 1.2, shake: 0.35, hz: 1.6, roll: 0.8, rollEvery: 3.5, fwd: 1.8, dragV: 0.8, dragD: 5, carry: 4 },
-    barracuda: { lift: 0, shake: 0.25, hz: 5.0, roll: 0, rollEvery: 99, fwd: 0.6, dragV: 0, dragD: 0, once: 0.45, carry: 1 },
-    _: { lift: 0.8, shake: 0.35, hz: 2.6, roll: 0.5, rollEvery: 3, fwd: 1.2, dragV: 0.5, dragD: 3, carry: 3 },
+    // once: s it holds before letting go; carry: s a kill rides down;
+    // side: rad it turns onto its side to bite; breach: how often a strike
+    // from below on somebody at the top goes on out of the water; dive: m/s
+    // straight down with him before the shaking starts
+    great_white_shark: { lift: 2.8, shake: 0.42, hz: 2.3, roll: 1.4, rollEvery: 2.6, fwd: 1.6, dragV: 0.9, dragD: 6, carry: 4, side: 0.80, breach: 0.85, dive: 2.6 },
+    bull_shark: { lift: 0.5, shake: 0.55, hz: 3.4, roll: 0.6, rollEvery: 2.0, fwd: 1.3, dragV: 0.35, dragD: 2.2, carry: 3, side: 0.55, breach: 0.2, dive: 1.0 },
+    hammerhead_shark: { lift: 0.4, shake: 0.30, hz: 3.0, roll: 0.2, rollEvery: 9, fwd: 0.9, dragV: 0.2, dragD: 1.5, once: 0.9, carry: 2, side: 0.40, breach: 0, dive: 0.4 },
+    megalodon: { lift: 2.2, shake: 0.10, hz: 0.9, roll: 0.25, rollEvery: 6, fwd: 2.6, dragV: 1.6, dragD: 16, engulf: true, carry: 5, side: 0.25, breach: 0.4, dive: 4.0 },
+    orca: { lift: 1.2, shake: 0.35, hz: 1.6, roll: 0.8, rollEvery: 3.5, fwd: 1.8, dragV: 0.8, dragD: 5, carry: 4, side: 0.90, breach: 0.7, dive: 2.4 },
+    barracuda: { lift: 0, shake: 0.25, hz: 5.0, roll: 0, rollEvery: 99, fwd: 0.6, dragV: 0, dragD: 0, once: 0.45, carry: 1, side: 0.15, breach: 0, dive: 0 },
+    _: { lift: 0.8, shake: 0.35, hz: 2.6, roll: 0.5, rollEvery: 3, fwd: 1.2, dragV: 0.5, dragD: 3, carry: 3, side: 0.50, breach: 0.2, dive: 1.4 },
   };
   const M_STRIKE = 0.45;            // s the strike's momentum carries both
   const _hax = { fx: 1, fy: 0, fz: 0, ux: 0, uy: 1, uz: 0, sx: 0, sy: 0, sz: 1 };
@@ -1771,6 +1776,14 @@
           return;
         }
       }
+      if (M.part === "arm") {
+        const el = ch.low && (M.side > 0 ? ch.low.la : ch.low.ra);
+        if (el) {
+          el.localToWorld(_mv[0].set(0, -((ch.profile && ch.profile.armLo) || 0.57) * 0.5, 0));
+          out.x = _mv[0].x; out.y = _mv[0].y; out.z = _mv[0].z;
+          return;
+        }
+      }
       ch.body.localToWorld(_mv[0].set(0, 1.12, 0));
       out.x = _mv[0].x; out.y = _mv[0].y; out.z = _mv[0].z;
       return;
@@ -1786,15 +1799,15 @@
     if (h.marine.engulf) { M.D = 0.55; return; }
     if (!ch || !ch.parts || !ch.low) return;
     let best = Infinity;
-    for (let i = 0; i < 3; i++) {
-      M.part = i === 0 ? "torso" : "leg"; M.side = i === 2 ? -1 : 1;
+    for (let i = 0; i < 5; i++) {
+      M.part = i === 0 ? "torso" : i < 3 ? "leg" : "arm"; M.side = i === 2 || i === 4 ? -1 : 1;
       partWorld(h, _pw);
       const d = Math.hypot(_pw.x - h.jaw.x, _pw.y - h.jaw.y, _pw.z - h.jaw.z);
       if (d < best) { best = d; _seizePose.part = M.part; _seizePose.side = M.side; }
     }
     M.part = _seizePose.part; M.side = _seizePose.side;
-    // an adult's thigh and trunk, through the bite
-    M.D = M.part === "leg" ? 0.16 : 0.30;
+    // an adult's thigh, forearm and trunk, through the bite
+    M.D = M.part === "leg" ? 0.16 : M.part === "arm" ? 0.10 : 0.30;
   }
   function marineBegin(h) {
     const a = h.attacker, g = a.group, M = h.mst;
@@ -1803,21 +1816,25 @@
     M.rollDir = Math.random() < 0.5 ? -1 : 1; M.lastS = 0;
     M.lenM = mb.len * ((g.scale && g.scale.x) || 1);
     M.yaw0 = g.rotation ? g.rotation.y : 0;
-    M.pitch = 0;
+    M.pitch = 0; M.rx = 0; M.dt = 0; M.breach = 0; M.env = 0; M.envT = 0.9; M.envOn = true;
+    M.fy = M.fv = 0; M.whip = 0; M.shock = 0; M.gx = null; M.wx = M.wy = M.wz = 0;
     if (CBZ.marineHeadAxes(g, _hax)) { M.dx = _hax.fx; M.dy = _hax.fy; M.dz = _hax.fz; }
     M.vx = M.dx * 3; M.vy = M.dy * 3; M.vz = M.dz * 3;
-    jawWorld(h, h.jaw);
+    jawWorld(h, h.jaw); M.y0 = h.jaw.y;
     marinePickPart(h);
     M.k = 0.6;
     a._mSeize = a._mSeize || { on: false, yaw: 0, jaw: -1 };
-    a._mSeize.on = true; a._mSeize.yaw = 0; a._mSeize.jaw = 0.5;
+    a._mSeize.on = true; a._mSeize.yaw = 0; a._mSeize.jaw = 0.5; a._mSeize.drive = 1; a._mSeize.lag = 0;
   }
   // the last lunge: close what is left of the gap by the end of the wind,
   // jaws opening as it comes
   function marineWind(h, dt) {
     const a = h.attacker, g = a.group, M = h.mst;
     M.t += dt;
-    a._mSeize.on = true; a._mSeize.yaw = 0;
+    a._mSeize.on = true; a._mSeize.yaw = 0; a._mSeize.drive = 1;
+    // over onto its side as it comes, so that the jaws close across him
+    M.rx += (h.marine.side * M.rollDir - M.rx) * (1 - Math.exp(-7 * dt));
+    g.rotation.x = h.baseRotX + M.rx;
     a._mSeize.jaw = Math.min(1, 0.5 + 0.5 * smooth(h.t / (S_WIND * 0.7)));
     if (!jawWorld(h, h.jaw) || dt <= 0) return;
     partWorld(h, _pw);
@@ -1833,11 +1850,12 @@
     M.pitch += (clamp(Math.atan2(ldy, Math.max(0.5, Math.hypot(ldx, ldz))), -0.9, 0.9) - M.pitch) * (1 - Math.exp(-8 * dt));
     g.rotation.z = h.baseRotZ + M.pitch;
     a._poseOwn = true;
+    jawWorld(h, h.jaw);                                    // (turned: the teeth are somewhere else now)
     const left = Math.max(dt, S_WIND - h.t + dt);
     let sx = (_pw.x - h.jaw.x) * dt / left, sy = (_pw.y - h.jaw.y) * dt / left, sz = (_pw.z - h.jaw.z) * dt / left;
     // a great white's lunge is ~11 m/s; bigger bodies a little faster
     const sl = Math.hypot(sx, sy, sz), cap = 12 * Math.sqrt(M.lenM / 4.5) * dt;
-    M.gap = Math.max(0, Math.hypot(_pw.x - h.jaw.x, _pw.y - h.jaw.y, _pw.z - h.jaw.z) - sl);
+    M.gap = Math.max(0, Math.hypot(_pw.x - h.jaw.x, _pw.y - h.jaw.y, _pw.z - h.jaw.z) - Math.min(sl, cap));
     if (sl > cap) { sx *= cap / sl; sy *= cap / sl; sz *= cap / sl; }
     g.position.x += sx; g.position.y += sy; g.position.z += sz;
     const vl = Math.hypot(sx, sy, sz) / dt;
@@ -1854,16 +1872,36 @@
     M.vx = M.dx * spd; M.vz = M.dz * spd;
     // the lift, from below: a body rising at the strike keeps rising
     M.vy = M.dy * spd + P.lift * Math.max(0, 0.3 + M.dy);
-    M.t = 0;
+    M.t = 0; M.shock = 1;
+    // (what is left between the teeth and the part is taken up in a tenth of a second, not in one picture)
+    partWorld(h, _pw); M.ox = _pw.x - h.jaw.x; M.oy = _pw.y - h.jaw.y; M.oz = _pw.z - h.jaw.z;
+    { const l = Math.hypot(M.ox, M.oy, M.oz); if (l > 2) { M.ox *= 2 / l; M.oy *= 2 / l; M.oz *= 2 / l; } }
+    // where he is turned now: from here he is swung round to lie as the jaws hold him
+    const ch = victimChar(h);
+    if (ch && ch.group && THREE) (M.q || (M.q = new THREE.Quaternion())).copy(ch.group.quaternion);
+    M.fy = M.yaw0; M.fv = 0;
+    /* OUT OF THE WATER. From well below, on somebody at the top, the rush does
+       not stop at the surface: the tail drives it on, and the whole animal
+       goes up through it with him across its jaws, turns over in the air and
+       comes down on its side. */
+    const g = a.group, sea = seaAt(g.position.x, g.position.z);
+    if (P.breach && sea - h.jaw.y < 1.8 && (M.dy > 0.32 || h.jaw.y - M.y0 > 0.9) && Math.random() < P.breach) {
+      M.breach = 1; M.splashed = false;
+      M.vy = clamp(6.4 * Math.sqrt(M.lenM / 4.5), 5, 9);
+      const hv = Math.hypot(M.vx, M.vz) || 1, hw = Math.min(hv, 3.4); M.vx *= hw / hv; M.vz *= hw / hv;
+    }
   }
   // the attacker's body through the strike, the hold and the carry
   function marineMove(h, dt) {
     const a = h.attacker, g = a.group, M = h.mst, P = h.marine;
     const ms = a._mSeize;
     ms.on = true;
-    M.t += dt;
+    M.t += dt; M.dt = dt; M.shock *= Math.exp(-5 * dt);
+    ms.lag = (ms.lag || 0) + (ms.yaw - (ms.lag || 0)) * (1 - Math.exp(-7 * dt));
     const sea = seaAt(g.position.x, g.position.z);
     if (h.phase === "strike") {
+      if (M.breach) { marineBreach(h, dt, sea); return; }
+      ms.drive = 0.9; g.rotation.x = h.baseRotX + M.rx;
       // momentum through water: the strike speed bleeds off over a body length
       const e = Math.exp(-2.4 * dt);
       M.vx *= e; M.vz *= e; M.vy *= Math.exp(-1.6 * dt);
@@ -1885,14 +1923,24 @@
     }
     // ---- the saw. Bigger animals shake slower and shorter (1/sqrt length).
     const big = Math.sqrt(Math.max(0.4, M.lenM / 4.5));
-    const hz = P.hz / big, A = P.shake / big;
+    /* DOWN FIRST, THEN THE SHAKING. It goes for the deep with him, tail
+       driving, and works on him down there: bursts of a second or two with
+       the whole body, and a rest between them in which it only swims on. */
+    const depth = sea - g.position.y, diving = depth < P.dragD && M.t < 4 && P.dive > 0;
+    M.envT -= dt;
+    if (M.envT <= 0) { M.envOn = !M.envOn; M.envT = M.envOn ? 1.1 + Math.random() * 0.8 : 0.5 + Math.random() * 0.5; }
+    M.env += ((diving ? 0.35 : M.envOn ? 1 : 0.18) - M.env) * (1 - Math.exp(-6 * dt));
+    ms.drive = diving ? 1 : 0.35 + 0.45 * M.env;
+    const hz = P.hz / big, A = P.shake * 1.15 * M.env / big;
     const prev = Math.sin(M.ph);
     M.ph += dt * hz * 6.283185307;
     // a rip one way and a slower drag back, not a sine
     const rip = Math.sin(M.ph) + 0.28 * Math.sin(2 * M.ph);
     const yaw = A * rip;
     ms.yaw = yaw * 0.7;
-    g.rotation.y = M.yaw0 + yaw * 0.35;
+    M.yaw0 += 0.16 * M.rollDir * dt * (diving ? 0.3 : 1);         // round, not straight on
+    a.heading = -M.yaw0;
+    g.rotation.y = M.yaw0 + yaw * 0.45;
     // each rip re-closes the teeth: a beat of pain and blood at the turn
     if (prev < 0 && Math.sin(M.ph) >= 0 && h.phase === "hold") {
       h.beatHit = 1;
@@ -1902,16 +1950,15 @@
     ms.jaw = M.k * (1 - 0.10 * Math.max(0, Math.cos(M.ph * 2)));
     // on and down: forward along its heading, under until dragD deep
     const hd = -M.yaw0;
-    const depth = sea - g.position.y;
-    const down = depth < P.dragD ? P.dragV : 0;
-    const fwd = P.fwd * (0.75 + 0.35 * Math.sin(M.t * 1.3));
+    const down = depth >= P.dragD ? 0 : diving ? Math.max(P.dragV, P.dive * smooth(M.t / 0.8)) : P.dragV;
+    const fwd = P.fwd * (0.75 + 0.35 * Math.sin(M.t * 1.3)) * (diving ? 1.25 : 1 - 0.45 * M.env);
     // what the strike's climb has left dies away into the hold
     M.vy *= Math.exp(-3 * dt);
     g.position.x += Math.cos(hd) * fwd * dt;
     g.position.z += Math.sin(hd) * fwd * dt;
     g.position.y += (M.vy - down) * dt;
     if (g.position.y > sea + 0.1) g.position.y = sea + 0.1;
-    M.pitch += ((down > 0 ? -0.32 : -0.04) - M.pitch) * (1 - Math.exp(-2.5 * dt));
+    M.pitch += ((diving ? -Math.atan2(down, Math.max(0.8, fwd)) * 0.8 : down > 0 ? -0.25 : 0.05) - M.pitch) * (1 - Math.exp(-2.5 * dt));
     g.rotation.z = h.baseRotZ + M.pitch;
     // AIR GOES UP: a swimmer dragged under loses the breath in their lungs in
     // gulps, from the mouth (a corpse, the last of it, in a trickle)
@@ -1931,7 +1978,30 @@
     if (M.rollPh < 1) M.rollPh = Math.min(1, M.rollPh + dt / 1.5);
     const rp = M.rollPh;
     const rk = rp < 0.35 ? smooth(rp / 0.35) : (rp < 0.6 ? 1 : 1 - smooth((rp - 0.6) / 0.4));
-    g.rotation.x = h.baseRotX + P.roll * M.rollDir * (rp < 1 ? rk : 0);
+    M.rx *= Math.exp(-1.6 * dt);                                    // (it comes back upright off its side)
+    g.rotation.x = h.baseRotX + M.rx + P.roll * M.rollDir * (rp < 1 ? rk : 0);
+  }
+  // up through the surface, over, and down on its side (see OUT OF THE WATER)
+  function marineBreach(h, dt, sea) {
+    const a = h.attacker, g = a.group, M = h.mst, ms = a._mSeize, wet = g.position.y < sea;
+    const hit = function (k) { if (CBZ.waterHit) try { CBZ.waterHit(g.position.x, sea, g.position.z, { kind: "body", mass: (11 * M.lenM * M.lenM * M.lenM + 78) * k, speed: Math.max(3, Math.hypot(M.vx, M.vy, M.vz)) }); } catch (e) {} };
+    if (M.breach === 1 && !wet) M.breach = 2;
+    if (!M.splashed && h.jaw.y > sea) { M.splashed = true; hit(0.6); }
+    if (M.breach === 2) {
+      M.vy -= 9.81 * dt;                                            // nothing holds it up now
+      if (wet && M.vy < 0) { M.breach = 3; hit(1); predatorTrauma(0.6); }
+    } else if (M.breach === 3) { const e = Math.exp(-3 * dt); M.vy *= e; M.vx *= e; M.vz *= e; }
+    g.position.x += M.vx * dt; g.position.y += M.vy * dt; g.position.z += M.vz * dt;
+    ms.drive = M.breach === 1 ? 1 : M.breach === 2 ? 0.55 : 0.3;
+    ms.jaw = M.k; ms.yaw = M.breach === 2 ? 0.22 * Math.sin(M.t * 9) : 0;
+    const air = M.breach === 2;
+    // steep on the way up; the head falls away as the climb is spent
+    const want = air ? clamp(M.vy * 0.17, -0.55, 1.15) : clamp(Math.atan2(M.vy, Math.max(0.6, Math.hypot(M.vx, M.vz))), -0.6, 1.15);
+    M.pitch += (want - M.pitch) * (1 - Math.exp(-(air ? 4 : 7) * dt));
+    M.rx += ((air ? 1.45 : h.marine.side) * M.rollDir - M.rx) * (1 - Math.exp(-(air ? 2.6 : 5) * dt));
+    g.rotation.z = h.baseRotZ + M.pitch; g.rotation.x = h.baseRotX + M.rx;
+    a._poseOwn = true;
+    if (M.breach === 3 && (M.landT = (M.landT || 0) + dt) > 0.45 || M.t > 4) { M.breach = 0; M.landT = 0; h.t = 9; M.vy = Math.min(0, M.vy); }
   }
   /* HOLD THE BODY AT THE BITE. The bitten part's centre is put exactly
      between the teeth (h.jaw, solved from the jaw bones after this frame's
@@ -1940,28 +2010,52 @@
   function placeHeldBody(h, ch, G) {
     const M = h.mst;
     CBZ.marineHeadAxes(h.attacker.group, _hax);
-    const Y = _mv[0], Z = _mv[1], X = _mv[2];
-    if (M.part === "leg") {
-      Y.set(_hax.fx * 0.55, 0.85, _hax.fz * 0.55).normalize();
-      Z.set(_hax.sx, _hax.sy, _hax.sz).multiplyScalar(M.side);
-    } else {
+    const Y = _mv[0], Z = _mv[1], X = _mv[2], dt = M.dt || 0;
+    // how the bite itself travels: a body in water streams away from that, and in the air it hangs
+    if (M.gx != null && dt > 0) {
+      const e = 1 - Math.exp(-6 * dt);
+      M.wx += (clamp((G.x - M.gx) / dt, -14, 14) - M.wx) * e; M.wy += (clamp((G.y - M.gy) / dt, -14, 14) - M.wy) * e; M.wz += (clamp((G.z - M.gz) / dt, -14, 14) - M.wz) * e;
+    }
+    M.gx = G.x; M.gy = G.y; M.gz = G.z;
+    if (M.part === "torso") {
       Y.set(_hax.sx, _hax.sy, _hax.sz).multiplyScalar(M.side);
       Z.set(-_hax.fx, -_hax.fy, -_hax.fz);
+    } else {
+      // which way the rest of him goes from the teeth: out of the mouth and up (a leg) or down (an arm), and with the water
+      const arm = M.part === "arm";
+      Y.set(_hax.fx * (arm ? 0.8 : 0.55) - M.wx * 0.16, (arm ? -0.35 : 0.85) - M.wy * 0.16, _hax.fz * (arm ? 0.8 : 0.55) - M.wz * 0.16);
+      const f = Y.x * _hax.fx + Y.y * _hax.fy + Y.z * _hax.fz, l = Y.length() || 1;
+      if (f < 0.35 * l) { const q = 0.35 * l - f; Y.x += _hax.fx * q; Y.y += _hax.fy * q; Y.z += _hax.fz * q; }   // (never back into its head)
+      Y.normalize(); if (arm) Y.multiplyScalar(-1);
+      Z.set(_hax.sx, _hax.sy, _hax.sz).multiplyScalar(M.side);
     }
     X.crossVectors(Y, Z).normalize();
     Z.crossVectors(X, Y).normalize();
     _mm.makeBasis(X, Y, Z);
-    ch.group.quaternion.setFromRotationMatrix(_mm);
+    /* FLUNG WITH THE SHAKE. His weight follows the head late and swings past
+       it: a spring on the head's yaw, and what it lags by is laid on him
+       round the bite. The bitten part stays between the teeth all the same,
+       it is put there last. */
+    const yt = Math.atan2(-_hax.fz, _hax.fx);
+    let off = yt - M.fy; off = Math.atan2(Math.sin(off), Math.cos(off)); M.fy = yt - off;
+    if (dt > 0) { const n = Math.min(4, Math.ceil(dt / 0.012)), q = dt / n; for (let i = 0; i < n; i++) { M.fv += (70 * (yt - M.fy) - 6.5 * M.fv) * q; M.fy += M.fv * q; } }
+    M.whip = clamp((M.fy - yt) * 1.7, -1, 1);
+    const T = _lQ[0].setFromRotationMatrix(_mm);
+    _lQ[1].setFromAxisAngle(_mv[3].set(_hax.ux, _hax.uy, _hax.uz), M.whip); T.premultiply(_lQ[1]);
+    if (!M.q) M.q = new THREE.Quaternion().copy(ch.group.quaternion);
+    M.q.slerp(T, dt > 0 ? 1 - Math.exp(-(9 + 14 * Math.min(1, M.t)) * dt) : 0);
+    ch.group.quaternion.copy(M.q);
     // pose first (the part's place depends on the pose), then move the whole
     // body by whatever puts that part on the teeth
     _seizePose.t = M.t; _seizePose.part = M.part; _seizePose.side = M.side;
     const hpK = h.isPlayer ? 1 : (h.victim && h.victim.hp != null && h.victim.maxHp ? clamp(h.victim.hp / h.victim.maxHp, 0.25, 1) : 1);
     _seizePose.k = (h.phase === "hold" ? 1 : 0.8) * hpK;
-    _seizePose.reach = 1;
+    _seizePose.reach = 1; _seizePose.whip = M.whip; _seizePose.shock = M.shock;
     if (CBZ.poseSeizedSwimmer) { try { CBZ.poseSeizedSwimmer(ch, _seizePose); } catch (e) {} }
     ch.group.position.set(G.x, G.y, G.z);
     partWorld(h, _pw);
-    ch.group.position.set(G.x + (G.x - _pw.x), G.y + (G.y - _pw.y), G.z + (G.z - _pw.z));
+    const o = M.t < 0.6 ? Math.exp(-26 * M.t) : 0;
+    ch.group.position.set(G.x + (G.x - _pw.x) + (M.ox || 0) * o, G.y + (G.y - _pw.y) + (M.oy || 0) * o, G.z + (G.z - _pw.z) + (M.oz || 0) * o);
     ch.group.updateMatrixWorld(true);
   }
   function marineAnchor(h) {
@@ -2967,6 +3061,12 @@
       let l = Math.hypot(dx, dz);
       if (l < 0.01) { dx = 1; dz = 0; l = 1; }
       dx /= l; dz /= l;
+      // in the water he is let go and carried on by the last swing, he is not moved
+      if (h.marine && CBZ.citySwimShove && CBZ.citySwimShove(dx * 3.2 + h.mst.wx * 0.3, 1.2, dz * 3.2 + h.mst.wz * 0.3)) {
+        predatorTrauma(0.35);
+        if (CBZ.game) CBZ.game.invuln = Math.max(CBZ.game.invuln || 0, 1.2);
+        return;
+      }
       if (knockPlayer(dx, dz, 9.5, 6.2, (Math.random() < 0.5 ? -1 : 1) * 4.2)) P.vy = 0;
       if (CBZ.game) CBZ.game.invuln = Math.max(CBZ.game.invuln || 0, 1.2);
       return;
@@ -3035,6 +3135,7 @@
       if (h.phase === "strike") {
         thrashAttacker(h, dt);
         anchorVictim(h, dt);
+        if (h.marine && h.mst.breach) continue;                    // (still on its way up or down)
         if (h.t >= (h.marine ? M_STRIKE : S_STRIKE)) { h.phase = "hold"; h.t = 0; scheduleQTE(h); }
         continue;
       }

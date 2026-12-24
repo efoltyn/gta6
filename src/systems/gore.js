@@ -1206,14 +1206,16 @@
   }
   function cloudTexture() {
     if (cloudTex) return cloudTex;
-    cloudRows(4 * CT_C);
+    // (what is not worked out yet comes in the next pictures, a cell at a time, while the cloud is still opening:
+    // all of it at once was the longest frame of a shark attack)
+    cloudRows(8);
     cloudTex = new THREE.DataTexture(cloudData, CT_N, CT_N, THREE.RGBAFormat);
     cloudTex.generateMipmaps = true;
     cloudTex.minFilter = THREE.LinearMipmapLinearFilter;
     cloudTex.magFilter = THREE.LinearFilter;
     cloudTex.wrapS = cloudTex.wrapT = THREE.ClampToEdgeWrapping;
     cloudTex.needsUpdate = true;
-    cloudLat = null; cloudDens = null;
+    if (cloudRow >= 4 * CT_C) { cloudLat = null; cloudDens = null; }
     return cloudTex;
   }
 
@@ -1499,9 +1501,14 @@
     puff(x, y, z, vx * 0.08, 0, vz * 0.08, 0.004 + Math.min(0.03, size * 0.05), 0.1, 0.12 + Math.min(0.5, size), 0.005, 8 + Math.random() * 6, 0.2);
   }
 
-  let curT = 0;
+  let curT = 0, puffTurn = 0;
   function updatePuffs(dt) {
-    const n0 = puffs.length;
+    const n0 = puffs.length; puffTurn++;
+    if (cloudTex && cloudRow < 4 * CT_C) {
+      const c = (cloudRow / CT_C) | 0; cloudRows(10);
+      if (((cloudRow / CT_C) | 0) !== c) cloudTex.needsUpdate = true;
+      if (cloudRow >= 4 * CT_C) { cloudLat = null; cloudDens = null; }
+    }
     for (let i = n0 - 1; i >= 0; i--) {
       const t = (P_T[i] += dt);
       if (t >= P_LIFE[i]) { killPuff(i); continue; }
@@ -1513,7 +1520,8 @@
       // the surface and current are broad slow fields: staggered re-sample,
       // except a puff near the lid, which tracks the moving swell every frame.
       const nearSurf = P_SURF[i] === 1 || P_Y[i] + rr > P_SY[i] - 1.5;
-      if (nearSurf) P_SY[i] = seaY(P_X[i], P_Z[i]);
+      // (a big cloud's puffs take turns, four pictures round: the sea's height is a sum of thirty waves)
+      if (nearSurf && (n0 < 60 || ((i + puffTurn) & 3) === 0)) P_SY[i] = seaY(P_X[i], P_Z[i]);
       P_CT[i] -= dt;
       if (P_CT[i] <= 0) {
         P_CT[i] = 0.45 + Math.random() * 0.3;

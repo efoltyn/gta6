@@ -646,7 +646,7 @@ document.body.appendChild(b);}}catch(e){}})();
   <script src="src/entities/tattoo.js?v=r45a"></script>
   <!-- shoes by role + the ankle they hang on; before character.js (it fits them at build) -->
   <script src="src/entities/footwear.js?v=rel70"></script>
-  <script src="src/entities/character.js?v=free1224+sea1224e"></script>
+  <script src="src/entities/character.js?v=free1224+sea1224f"></script>
   <script src="src/entities/salute.js?v=phone1222a"></script>
   <script src="src/entities/headwear.js?v=air1224"></script>
   <!-- real jewelry (PBR metal, brilliants, draped link chains, pendants): before watch.js (its metals) and bling.js -->
@@ -1539,7 +1539,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- 4d-4. WILDLIFE + HUNTING + DOGS. The bestiary (defineSpecies) loads FIRST,
      then every biome batch of species, then the hunting engine and the dog
      companion system (both self-register as high-order landmasses). -->
-<script src="src/city/wildlife_rig.js?v=anim1224+fa1221"></script>
+<script src="src/city/wildlife_rig.js?v=anim1224+fa1221+sea1224f"></script>
 <script src="src/city/wildlife_species.js?v=attach1"></script>
 <script src="src/city/wildlife/beast_kit.js?v=anim1224"></script>
 <script src="src/city/wildlife/beast_move.js?v=anim1224"></script>
@@ -1565,7 +1565,7 @@ document.body.appendChild(b);}}catch(e){}})();
      binds CBZ.wildlifeTraits once, at load); absent, the engine falls
      straight back to the species constant. -->
 <script src="src/city/wildlife_traits.js?v=indiv1"></script>
-<script src="src/city/wildlife.js?v=sea1224+sea1224d&frontier1220+fa1221"></script>
+<script src="src/city/wildlife.js?v=+sea1224f&frontier1220+fa1221"></script>
 <script src="src/city/wildlife_tame.js?v=more1223+fa1221"></script>
 <!-- an animal is a solid body measured off its mesh, and it can jump -->
 <script src="src/city/animal_body.js?v=anim1224"></script>
@@ -2165,7 +2165,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/fitout_trades.js?v=said1222+fc1222"></script>
 <script src="src/city/fitout_gang.js?v=tv1223c+hd3b+mem1220b"></script>
 <script src="src/city/family.js?v=ekey2"></script>
-<script src="src/city/swim.js?v=sea1224+sw3+gnd1209+city1213+sea1224d"></script>
+<script src="src/city/swim.js?v=sw3+gnd1209+city1213+sea1224f"></script>
 <!-- TSUNAMI. The whole event is one number — the sea-level surge in
      world/water_spec.js — because everything that cares about water in this
      game already reads sea level. It authors no water mesh, no flood damage
@@ -2474,7 +2474,7 @@ document.body.appendChild(b);}}catch(e){}})();
      always-updater is in the sort -->
 <!-- projected decals: blood cut out of the struck mesh's own triangles (cars) -->
 <script src="src/systems/surfacedecal.js?v=fc1228"></script>
-<script src="src/systems/gore.js?v=perf1223y+corpse1213b+fix1214+mem1220e+mem1220l+blood1224b+sea1224e"></script>
+<script src="src/systems/gore.js?v=perf1223y+corpse1213b+fix1214+mem1220e+mem1220l+blood1224b+sea1224f"></script>
 <!-- the attackers' teeth (systems/dentition.js): every family's dental arch
      from real anatomy, or the attacker's own built body; wounds.js strikes
      each tooth against the bitten body. Before wounds.js. -->
@@ -2493,7 +2493,7 @@ document.body.appendChild(b);}}catch(e){}})();
      predatorHunt (stalking FSM w/ menace gauge), predatorSeize (the grab),
      predatorDread (tension bus). Medium-agnostic, so a shark and a bear run the
      same brain. After wounds.js (routes through CBZ.bodyBite). -->
-<script src="src/systems/predator.js?v=sea1224+fa1221+sea1224d"></script>
+<script src="src/systems/predator.js?v=fa1221+sea1224f"></script>
 <!-- The LAND sibling of the swim rig. Land animals had no jaw articulation and
      no spine bend at all — a bear grabbing you moved nothing. Discovery is
      geometric (no species table), so all 45 species animate from one change.
@@ -2553,7 +2553,7 @@ document.body.appendChild(b);}}catch(e){}})();
      Reverts whole with CBZ.CONFIG.MARINE_FRENZY = false. -->
 <script src="src/city/marine_frenzy.js?v=sharkfix3"></script>
 <!-- THE SEA ROUND HIM (city/sea_life.js): who lives in Frontier's sea, the sharks that blood calls in any city, and what stands on the bottom. After everything above, which moves them. -->
-<script src="src/city/sea_life.js?v=sea1224+sea1224d&frontier1220"></script>
+<script src="src/city/sea_life.js?v=+sea1224f&frontier1220"></script>
 <!-- CHILDREN ARE NOT TARGETS. Wraps the shared damage/kill/KO/crowd-kill/gore/
      lock-on/predator buses and seals child hp against the ~32 raw `.hp -=`
      sites that bypass every bus. Hooks are lazily retried for 10s, so exact

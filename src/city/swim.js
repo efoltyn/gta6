@@ -1053,6 +1053,9 @@
     // from where the jaws let go instead of snapping back to where it was.
     if (CBZ.predatorSeized && swimming && CBZ.predatorSeized(P)) {
       S.y = P.pos.y; S.vx = 0; S.vz = 0; S.vy = 0;
+      px = P.pos.x; pz = P.pos.z;                            // (let go, he is where he was let go, not where he was taken)
+      const surf = pool ? pool.y : surfAt(px, pz); S.surf = surf; S.sub = submergenceAt(px, S.y, pz, surf); S.tilt = 0;
+      breathStep(P, surf, dt); publish(P);                   // (held under is under: his air, the camera, the ear)
       return;
     }
     if (pool && pool.kind==="yacht" && swimming && Math.hypot(P.pos.x-px,P.pos.z-pz)<2) {
@@ -1251,7 +1254,7 @@
     // must not buy you mode.js's idle stamina regen for free.
     const hard = !!(CBZ.keys && CBZ.keys["shift"]) && stepLen > 1e-4 &&
       (P.stamina == null || P.stamina > 0);
-    let want = (hard ? SWIM_SPEED_FAST : SWIM_SPEED) * swimFactor;
+    let want = (hard ? SWIM_SPEED_FAST : SWIM_SPEED) * swimFactor * (1 - 0.32 * Math.min(1, S.hurt || 0));      // (bitten: with what he has left)
     // swimming into the waves is slower: every crest pushes you back and you
     // spend strokes climbing it (up to a third of your pace in a 1.5 m sea)
     if (!pool && stepLen > 1e-4 && typeof CBZ.waterSeaState === "function") {
@@ -1331,7 +1334,17 @@
     //    copy of it. Same numbers, same ordering — the bob still lands in the
     //    position the pose is given, which is why this is two calls and not one.
     const spd = Math.hypot(S.vx, S.vz);
-    const treadBob = CBZ.swimAnimStep(S, spd, fdt);
+    /* UNDER WATER HE SWIMS UNDER WATER: a breaststroke with a long glide, no
+       arms over his head, the whole body along the way he goes: head first
+       down, head up towards the light. Up and down are swimming too, so he
+       does not tread while he dives. */
+    const under = S.headUnder ? 1 : 0, e = 1 - Math.exp(-4 * fdt), up = S.headUnder && (vin || Math.abs(S.vy) > 0.75) ? Math.abs(S.vy) : 0;
+    S.breast = (S.breast || 0) + (under - (S.breast || 0)) * e;
+    S.rate = 1 - 0.22 * S.breast * (hard ? 0 : 1);
+    const tilt = under && Math.hypot(spd, up) > 0.35 ? Math.max(-1.25, Math.min(1.35, Math.atan2(-S.vy, Math.max(0.05, spd)))) : 0;
+    S.tilt = (S.tilt || 0) + (tilt - (S.tilt || 0)) * (1 - Math.exp(-3.2 * fdt));
+    if (S.hurt > 0) S.hurt = Math.max(0, S.hurt - fdt / 26);
+    const treadBob = CBZ.swimAnimStep(S, Math.hypot(spd, up), fdt);
     P._swimPhase = S.stroke;
 
     P.pos.y = S.y + treadBob;
@@ -1400,8 +1413,27 @@
     // the bots' swim pose (prone crawl, upright tread): the body is drawn round
     // the tread line, so at the surface the hips ride just under the water
     S.prone = true; S.floatD = TREAD_DEPTH;
-    return CBZ.poseSwimmer(CBZ.playerChar, S, { pos: P.pos, vy: S.vy });
+    const ch = CBZ.playerChar, ok = CBZ.poseSwimmer(ch, S, { pos: P.pos, vy: S.tilt ? 0 : S.vy });
+    // out of the jaws: from the way they held him into his own stroke
+    if (freed.t < 1 && ch && ch.group && freed.q) {
+      freed.t = Math.min(1, freed.t + 1 / 36);
+      const k = freed.t * freed.t * (3 - 2 * freed.t);
+      freed.to.copy(ch.group.quaternion); ch.group.quaternion.copy(freed.q).slerp(freed.to, k);
+    }
+    return ok;
   }
+  const freed = { t: 1, q: null, to: null };
+  // systems/predator.js: a sea animal has let go of him. q: how he was turned; part "leg" | "arm" | "torso", side +1 his left
+  CBZ.citySwimFreed = function (q, part, side) {
+    if (!q || !window.THREE) return;
+    freed.q = (freed.q || new THREE.Quaternion()).copy(q); freed.to = freed.to || new THREE.Quaternion(); freed.t = 0;
+    S.hurt = 1.15; S.hurtPart = part; S.hurtSide = side;
+  };
+  CBZ.citySwimShove = function (x, y, z) {
+    if (!swimming) return false;
+    S.vx = x; S.vz = z; S.vy = y;
+    return true;
+  };
 
   /* EVERY STROKE PUTS A HAND IN THE WATER, and until now the sea did not
      notice. world/water_impact.js is the one bus that sizes a splash and its
