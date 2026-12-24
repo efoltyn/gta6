@@ -455,7 +455,7 @@
       });
     });
     if (line) I.registerFor(p, {
-      id: "gov-" + tag + "-speak", speak: true, speakCD: 20, forceYes: true, campaignSafe: true, label: "…",
+      id: "gov-" + tag + "-speak", speak: true, speakCD: 20, forceYes: true, campaignSafe: true, label: "Listen",
       canShow: function () { return calm(p) && !!V && !G.rolling; },
       onSelect: function () { line(); },
     });

@@ -142,7 +142,7 @@ body.mode-city:not(.touch) #interact{
 body.mode-city #interactName{
   font:700 12px/1.2 Fredoka, system-ui, sans-serif; letter-spacing:1.2px;
   text-transform:uppercase; color:#b9c6d6; margin:0 1px 5px;
-  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  white-space:normal; overflow:visible; text-overflow:clip;
 }
 body.mode-city #interactName .iname-role{ text-transform:none; letter-spacing:.3px; }
 /* no words next to a button (owner, 2026-08-18): the note line is gone */
@@ -156,7 +156,7 @@ body.mode-city:not(.touch) #interact .ikey{
 }
 body.mode-city #interact .ilab{
   font:var(--verb-font); color:var(--verb-ink); letter-spacing:.2px;
-  text-transform:none; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  text-transform:none; white-space:normal; overflow:visible; text-overflow:clip;
 }
 body.mode-city:not(.touch) #interact .iopt.ibad .ikey{ border-color:var(--verb-bad-rim); color:var(--verb-bad-ink); background:rgba(255,120,100,.08); }
 body.mode-city #interact .iopt.ibad .ilab{ color:var(--verb-bad-ink); }
@@ -208,7 +208,7 @@ body.touch.mode-city #interact .itouch-act:active{ background:var(--verb-press);
   touch-action:manipulation; -webkit-tap-highlight-color:transparent; cursor:pointer;
   transition:transform .08s ease, background .12s ease;
 }
-.vpill .vword{ min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.vpill .vword{ min-width:0; overflow:visible; text-overflow:clip; }
 /* a flex item will not shrink below its text without min-width:0: the old
    rule's ellipsis never fired and a long verb ran out past the 240px rim */
 .vpill .vkey{ flex:none; }

@@ -162,7 +162,7 @@
     if (!btnWrap) return;
     const b = btnWrap.querySelector("#tvTilt");
     if (!b) return;
-    b.textContent = tiltBusy ? "TILT…" : (tiltOn ? "TILT ON" : "TILT OFF");
+    b.textContent = tiltBusy ? "TILT" : (tiltOn ? "TILT ON" : "TILT OFF");
     b.classList.toggle("tilt-on", tiltOn);
     b.setAttribute("aria-pressed", tiltOn ? "true" : "false");
   }

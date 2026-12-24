@@ -298,7 +298,7 @@
       const t = cur ? cur + " " + words[i] : words[i];
       if (ctx.measureText(t).width > maxW && cur) {
         out.push(cur); cur = words[i];
-        if (out.length === max) { cur = ""; out[max - 1] = out[max - 1].replace(/\s*\S*$/, "") + "..."; break; }
+        if (out.length === max) { cur = ""; break; }
       } else cur = t;
     }
     if (cur && out.length < max) out.push(cur);
@@ -1133,7 +1133,7 @@
     if (ST.toast && ST.clock < ST.toastUntil)
       label(ST.toast,24,231,18,ST.toastOk ? green : red,464);
     else label("Change over chart period",24,231,18,muted,464);
-    if (!tape.length) rows.push(emptyRow("Waiting for opening quotes…"));
+    if (!tape.length) rows.push(emptyRow("Waiting for opening quotes"));
     for (const q of tape) rows.push(function(y) {
       const h = 248;
       if (y+h < 248 || y > BAR_Y) return h;

@@ -23,15 +23,15 @@
 
 <!-- styles, split by concern -->
 <link rel="stylesheet" href="css/base.css">
-<link rel="stylesheet" href="css/hud.css?v=nr1222+nukerocket1213+trunkped1214+fix1214+front1221">
+<link rel="stylesheet" href="css/hud.css?v=answers1224+nukerocket1213+trunkped1214+fix1214+front1221">
 <link rel="stylesheet" href="css/survival_hud.css?v=pace1015">
-<link rel="stylesheet" href="css/screens.css?v=thumb1222b">
+<link rel="stylesheet" href="css/screens.css?v=answers1224">
 <link rel="stylesheet" href="css/shark_title.css?v=thumb1222b">
-<link rel="stylesheet" href="css/mobile.css?v=word1223+thumb1222b+front1221">
+<link rel="stylesheet" href="css/mobile.css?v=answers1224+thumb1222b+front1221">
 <link rel="stylesheet" href="css/inventory.css?v=haskbd1014">
-<link rel="stylesheet" href="css/city.css?v=glass1222a">
-<link rel="stylesheet" href="css/campaign.css?v=word1223">
-<link rel="stylesheet" href="css/interact_touch.css?v=word1223">
+<link rel="stylesheet" href="css/city.css?v=answers1224">
+<link rel="stylesheet" href="css/campaign.css?v=answers1224">
+<link rel="stylesheet" href="css/interact_touch.css?v=answers1224">
 <link rel="stylesheet" href="css/title_hub.css?v=thumb1222b">
 </head>
 <body class="campaign-build">
@@ -481,7 +481,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- systems/voice.js: CBZ.voice, what a person does and says is the situation
      in front of him (threat by sight, the one line picker, panic by sight).
      Before read.js / peds.js / prisonvoice.js, which all call it. -->
-<script src="src/systems/voice.js?v=r42b"></script>
+<script src="src/systems/voice.js?v=answers1224"></script>
 <!-- THE CHARGE TABLE: real US Army urban-breaching arithmetic (2 lb mousehole /
      5 lb one man / 7 lb two abreast) plus the CONTACT-vs-STANDOFF law, published
      once so the prison door, the bank vault and every wall price themselves in
@@ -760,7 +760,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/brain.js?v=moves1222"></script>
 <!-- systems/command.js: CBZ.command, orders obeyed or not (every game). Pure
      logic over CBZ.brain + CBZ.voice; games register their bodies (use). -->
-<script src="src/systems/command.js?v=cmd1022o"></script>
+<script src="src/systems/command.js?v=answers1224"></script>
 <script src="src/entities/security.js?v=jas1020"></script>
 
 <!-- 4. systems — economy/quests load before actors that reference them -->
@@ -1030,7 +1030,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/compass.js"></script>
 <script src="src/systems/combat.js?v=wound1125e"></script>
 <script src="src/systems/killstreaks.js?v=jailv1001"></script>
-<script src="src/systems/interact.js?v=more1223"></script>
+<script src="src/systems/interact.js?v=answers1224"></script>
 <!-- TRADE: your pockets and his on one table (opened by the Trade verb on a person). -->
 <script src="src/systems/prisontrade.js?v=deal1122"></script>
 <!-- FRIENDSHIP IS OFFERED, NOT BROWSED. BEFRIEND used to sit on every inmate's
@@ -1100,7 +1100,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/escapeend.js?v=end1"></script>
 <script src="src/systems/runstats.js?v=end1"></script>
 <script src="src/systems/touch.js?v=more1223"></script>
-<script src="src/systems/touch_vehicle.js?v=r47a"></script>
+<script src="src/systems/touch_vehicle.js?v=answers1224"></script>
 <!-- THE WAY OUT of any seat (car, boat, cockpit, armor, saddle, chair, bed):
      CBZ.seatState/seatExit, the key pinned on the door, the one touch EXIT. -->
 <!-- where a floating touch button may go (the verb column, the way out): pure rect math -->
@@ -1980,7 +1980,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE VERB WHEEL (Q / a touch tap): everything you can do to the thing you
      look at, laid round it; orders about a third person start here. Reads
      city/interactions.js's wheelOf/fireOn. -->
-<script src="src/city/verbwheel.js?v=more1223"></script>
+<script src="src/city/verbwheel.js?v=answers1224"></script>
 <!-- FUEL. The world has been generating "Pump & Go Fuel" lots since long
      before this file — they just had nothing to sell, because no vehicle had
      a tank. Player vehicle only (a hundred NPC cars silently running dry is a
@@ -2050,7 +2050,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/interact.js?v=more1223+regbag1208+copcar1209+vbag1209+aptflow1209+bagbody1210+trunkped1214+fix1214+front1220-nb10"></script>
 <!-- ORDERS ABOUT SOMEONE ELSE (the principal seat): Attack / Guard / Tail /
      Stand down on anyone who works for you. Registers into interactions. -->
-<script src="src/city/orders.js?v=more1223"></script>
+<script src="src/city/orders.js?v=answers1224"></script>
 <script src="src/city/known.js?v=hunt1222"></script>
 <script src="src/city/manhunt.js?v=hunt1222"></script>
 <script src="src/city/hunted.js?v=hunt1222"></script>
@@ -2377,7 +2377,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- HOLLER: who says what about what happened, and what comes of what he says (holler.js); drawn on the phone (holler_screen.js) -->
 <script src="src/city/holler.js?v=news1223"></script>
 <script src="src/city/holler_screen.js?v=tv1223d"></script>
-<script src="src/city/phone.js?v=more1223+assist1212+city1213+front1221+fc1221"></script>
+<script src="src/city/phone.js?v=answers1224+assist1212+city1213+front1221+fc1221"></script>
 <!-- YOUR ASSISTANT (city/assistant.js): the Assistant contact brings a car you
      own to the kerb near you (a real person drives it in on the road network,
      gets out, walks off) or your helicopter to the nearest pad (a pilot flies
@@ -2571,7 +2571,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/net/netactors.js?v=mp2"></script>
 <script src="src/net/networld.js?v=vit3"></script>
 <script src="src/net/netvoice.js?v=nodash1"></script>
-<script src="src/net/netui.js?v=nodash1"></script>
+<script src="src/net/netui.js?v=answers1224"></script>
 
 <!-- W-wave: women & families -->
 <script src="src/city/familytree.js?v=w09290219"></script>
@@ -3088,10 +3088,10 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/games/boxing.js?v=r49c+lo1123"></script>
 <script src="src/games/airport.js?v=r49c"></script>
 <script src="src/games/military.js?v=r49c"></script>
-<script src="src/games/government.js?v=r49c+civ3b+gnd1209+city1213-kerb2"></script>
+<script src="src/games/government.js?v=answers1224+civ3b+gnd1209+city1213-kerb2"></script>
 <script src="src/games/police.js?v=r49c+gnd1209"></script>
 <script src="src/city/prison_bridge.js"></script>
-<script src="src/systems/newlife.js?v=islesave1022&frontier1220"></script>
+<script src="src/systems/newlife.js?v=answers1224&frontier1220"></script>
 
 <!-- 5. quality + loop + boot -->
 <script src="src/core/quality.js?v=perf1224d+hd1220"></script>
@@ -3227,7 +3227,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/town_bases.js?v=r50a"></script>
 <script src="src/frontier/mesas.js?v=fl2311"></script>
 <script src="src/frontier/nation.js?v=fw38"></script>
-<script src="src/frontier/street.js?v=more1223"></script>
+<script src="src/frontier/street.js?v=answers1226"></script>
 <script src="src/frontier/street_hats.js?v=hats1"></script>
 <script src="src/frontier/harbour.js?v=fw31"></script>
 <script src="src/frontier/hulks.js?v=fake1223"></script>

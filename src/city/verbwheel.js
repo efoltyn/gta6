@@ -88,8 +88,8 @@
   function short(label) {
     if (CBZ.cityVerbWord) { try { const v = CBZ.cityVerbWord(label); if (v) return v; } catch (e) {} }
     let s = String(label || "").split(/\s+[—–-]\s+/)[0].replace(/[?.!]+$/, "").trim();
-    if (s.length > 22) { const sp = s.slice(0, 22).lastIndexOf(" "); s = sp > 6 ? s.slice(0, sp) : s.slice(0, 21) + "…"; }
-    return s || "…";
+    if (s.length > 22) { const sp = s.slice(0, 22).lastIndexOf(" "); if (sp > 6) s = s.slice(0, sp); }
+    return s || "Use";
   }
 
   // ---- WHICH VERBS, IN WHAT ORDER -------------------------------------------

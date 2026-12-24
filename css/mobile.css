@@ -158,7 +158,7 @@ html, body { touch-action: none; -webkit-user-select: none; user-select: none; }
   #detectWrap .lab { letter-spacing: 1.2px; }
   #detectWrap .lab > span:first-child { display: none; }
   #detectState { flex: 1 1 auto; min-width: 0; text-align: left;
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    overflow:visible; text-overflow:clip; white-space:normal; }
 }
 /* stick-press (L3) crouch latch: amber knob says "you're crouched" */
 #tstick.tcrouch #tknob { background: rgba(255,209,102,.55); }
@@ -682,14 +682,14 @@ body.tveh-on #cityFlightHud { display: none !important; }
     right: 0;
     bottom: calc(100% + 23px);
     max-width: 100%;
-    overflow: hidden;
+    overflow:visible;
     color: #fff;
     font-size: 16px;
     line-height: 20px;
     text-align: right;
-    text-overflow: ellipsis;
+    text-overflow:clip;
     text-shadow: 0 2px 5px #000;
-    white-space: nowrap;
+    white-space:normal;
   }
   body.touch #interactNote {
     position: absolute;
@@ -699,13 +699,13 @@ body.tveh-on #cityFlightHud { display: none !important; }
     min-height: 0;
     max-height: 14px;
     margin: 0;
-    overflow: hidden;
+    overflow:visible;
     font-size: 11px;
     line-height: 14px;
     text-align: right;
-    text-overflow: ellipsis;
+    text-overflow:clip;
     text-shadow: 0 2px 4px #000;
-    white-space: nowrap;
+    white-space:normal;
   }
   body.touch #interactOpts {
     display: flex;

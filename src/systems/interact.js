@@ -322,7 +322,9 @@
   function shortText(s, max) {
     s = String(s || "");
     max = max || 28;
-    return s.length > max ? s.slice(0, Math.max(0, max - 1)) + "…" : s;
+    if (s.length <= max) return s;
+    const sp = s.slice(0, max + 1).lastIndexOf(" ");      // (whole words, and no dots: a button never ends in them)
+    return sp > 0 ? s.slice(0, sp) : s;
   }
   // who he runs with: his gang's name (systems/prisoncars.js), or Independent
   function gangShort(a) {

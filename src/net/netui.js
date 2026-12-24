@@ -71,7 +71,7 @@
     const name = (panel.querySelector("#netName").value || "").trim();
     if (!name) { err.textContent = "Pick a character name first."; return; }
     namePref(name);
-    err.textContent = "Connecting…";
+    err.textContent = "Connecting";
     net.connect({
       name,
       role: panel.querySelector("#netRole").value,
