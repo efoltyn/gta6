@@ -414,7 +414,7 @@ document.body.appendChild(b);}}catch(e){}})();
      r128 build and its separate loader scripts are gone. -->
 <script src="src/vendor/three.r187.js?v=perf1224t+bookb"></script>
 <!-- real frustum culling for InstancedMesh pools (every camera, shadow pass included); must precede every InstancedMesh -->
-<script src="src/core/instcull.js?v=r52d"></script>
+<script src="src/core/instcull.js?v=perf1224x"></script>
 <!-- procedural backdrop terrain: noise (public-domain simplex/perlin) then
      the terrain builder. BOTH must load before city/world.js runs, since
      buildCity() calls CBZ.buildTerrain() and routes groundHeightAt →
@@ -532,7 +532,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/prisonlazy.js?v=rel801224+wall6"></script>
 <script src="src/core/renderer.js?v=book3+blood1224+fogv+book1224b"></script>
 <!-- A phone is sent only what its lens holds (after the renderer, whose frame it stands round) -->
-<script src="src/core/drawpack.js?v=perf1224u"></script>
+<script src="src/core/drawpack.js?v=perf1224x"></script>
 <script src="src/core/heldpack.js?v=perf1224w"></script>
 <!-- THE GROUND STOPS BEING DRAWN OVER A HOLE. Must load AFTER core/renderer.js:
      its installFog REPLACES THREE.ShaderChunk.fog_fragment wholesale, so a patch
@@ -1618,7 +1618,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/arena_fights.js?v=nv1223e+sites3+gnd1209+mem1220c+mem1220e"></script>
 <!-- street hardware kit: signal/lamp prototypes + the additive road light
      pools. Pure builders, no placement; props.js (next) places them. -->
-<script src="src/city/street_hardware.js?v=ruin1224"></script>
+<script src="src/city/street_hardware.js?v=perf1224x"></script>
 <script src="src/city/trolley.js?v=trolley1222q"></script>
 <script src="src/city/props.js?v=eject1224+brk2"></script>
 <script src="src/city/streetprops_kit.js?v=l3d1205+l3d3h"></script>
@@ -3191,13 +3191,13 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/world/building_dress.js?v=perf1225a+bld1122b+roof1206"></script>
 <script src="src/core/farcull.js?v=big1225+bld1122f+nat3+airhz1220+mem1220c+mem1220e+mem1220f+shell1222+jail4"></script>
 <!-- whole-building frustum hide before every draw (exact: view frustum + sun shadow frustum); also owns CBZ.subtreeSphere, which city/cctv.js's feed scope reuses -->
-<script src="src/core/viewscope.js?v=perf1224r+regbag1208+mem1220l"></script>
+<script src="src/core/viewscope.js?v=perf1224x+regbag1208+mem1220l"></script>
 <script src="src/core/losgrid.js?v=slices1+mem1220c+slice1224"></script>
 <script src="src/core/staticfreeze.js?v=r36a+lazyint1220"></script>
 <script src="src/systems/settings.js?v=r47a+debug1212"></script>
 <!-- Settings -> Debug: red text over people saying which code branch and which updater is moving each body part -->
 <script src="src/systems/debugview.js?v=debug1212"></script>
-<script src="src/core/batch.js?v=perf1224j+lazyint1220+runs1220b+mem1220d+mem1220e+mem1220g+mem1220k+shell1222+jail4+pieces1"></script>
+<script src="src/core/batch.js?v=perf1224x+lazyint1220+runs1220b+mem1220d+mem1220e+mem1220g+mem1220k+shell1222+jail4+pieces1"></script>
 <!-- Render-realism layer: light-writer arbiter, world PBR promotion, env reach,
      exposure, contact AO. MUST load after core/quality.js (reads
      CBZ.onQualityChange) AND after core/batch.js — it wraps CBZ.batchStaticUnder

@@ -2045,6 +2045,7 @@
      or three late). */
   const _fr = new THREE.Frustum(), _pm = new THREE.Matrix4(), _sp = new THREE.Sphere();
   const _rfList = [], _rfPool = [];
+  (CBZ.eyeHides || (CBZ.eyeHides = [])).push(function (L) { for (let i = 0; i < interiorMeshes.length; i++) { const it = interiorMeshes[i], m = it.deref ? it.deref() : it; if (m && m._eyeHid && m._near && m._want && !m._cbzPacked) L.push(m); } });
   function _cmpRf(a, b) { return a.d2 - b.d2; }
   function roomFrame() {
     if (!interiorMeshes.length) return;
@@ -2073,9 +2074,9 @@
           if (dx0 * dx0 + dy0 * dy0 + dz0 * dz0 > 18 * 18) {
             // (one looks in at a house's windows: its own walls do not hide its rooms, only other houses do)
             const occ = CBZ.isSphereOccluded(bs0.center.x, bs0.center.y, bs0.center.z, bs0.radius + 1.0) && !(CBZ.occ && CBZ.occ.indoors(bs0.center.x, bs0.center.y, bs0.center.z));
-            m.visible = !occ;
-          } else if (!m.visible) m.visible = true;
-        } else if (!m.visible) m.visible = true;
+            m.visible = !occ; m._eyeHid = occ;
+          } else { m._eyeHid = false; if (!m.visible) m.visible = true; }
+        } else { m._eyeHid = false; if (!m.visible) m.visible = true; }
         continue;
       }
       if (!prepared) { cam.updateMatrixWorld(); _pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); _fr.setFromProjectionMatrix(_pm); prepared = true; }
