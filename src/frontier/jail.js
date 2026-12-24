@@ -66,9 +66,10 @@
   H.takes=()=>!!(F.JAIL_INSIDE&&g.mode==="city"&&C.city&&C.city.built&&site()&&C.ensurePrison);
   // what he carries, in one place: the jail game empties his hands at the start of a run (systems/state.js)
   const arms=()=>({inv:(C.weaponInventory||[]).slice(),cur:C.currentWeaponId||null}),arm=a=>{if(!a||!C.unlockWeapon)return;for(const id of a.inv)C.unlockWeapon(id,{select:false});if(a.cur&&C.setCurrentWeapon)C.setCurrentWeapon(a.cur);};
-  const own=()=>{if(C.cityOutfitApplyPlayer)try{C.cityOutfitApplyPlayer();}catch(e){}};
+  const own=H.own=()=>{if(C.playerChar)C.playerChar._prisonOutfitKey=null;if(C.cityOutfitApplyPlayer)try{C.cityOutfitApplyPlayer();}catch(e){}};
   // somebody who has no business where he is: not brought here, not dressed as one of them, not a visitor in the visitors' room
-  H.stranger=()=>H.on&&(H.as==="visitor"||H.as==="intruder")&&!(F.jailPass&&F.jailPass());
+  H.guest=()=>H.on&&(H.as==="visitor"||H.as==="intruder");
+  H.stranger=()=>H.guest()&&!(F.jailPass&&F.jailPass());
   /* THE WALL IS DOWN ON BOTH SIDES. The lengths a charge took out of it outside (prison.js) are taken out of the jail's own
      here, before it is merged: the run of wall and its coping leave, what is left of them on either side is put up again,
      the wire hangs over the gap. */

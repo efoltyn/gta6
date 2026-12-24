@@ -58,7 +58,7 @@
       if (CBZ.addHeat) CBZ.addHeat(45);
       return true;
     },
-    off: function () { if (!U) return; if (U.from) U.from._inOrange = false; U = null; looks.clear(); dress(); },
+    off: function () { if (!U) return; if (U.from) U.from._inOrange = false; U = null; looks.clear(); dress(); if (CBZ.jailHost && CBZ.jailHost.guest && CBZ.jailHost.guest()) CBZ.jailHost.own(); },
   };
 
   function tick(dt) {
