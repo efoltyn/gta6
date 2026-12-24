@@ -6026,7 +6026,13 @@
         c.main = main;
         const wallTop = main && main.b ? main.b.storeys * main.b.FH : 6.4;
         const roofH = (main && main.b && main.b.parapetH ? main.b.parapetH : 0.7) + 0.35;
-        box(root, cx + 8, wallTop + roofH / 2, cz - 34, 47, roofH, 29, M.tileRoof, { cast: false });
+        // a tiled roof, hipped, on its eaves (it was one flat slab of clay the size of the house)
+        box(root, cx + 8, wallTop + roofH - 0.1, cz - 34, 46.6, 0.2, 28.6, M.timber, { cast: false });
+        if (CBZ.civicShapes) {
+          const rf = new THREE.Mesh(CBZ.civicShapes.hipped(47.4, 29.4, 22, 0.5, wallTop + roofH, wallTop + roofH + 4.6), cm(M.tileRoof));
+          rf.position.set(cx + 8, 0, cz - 34); rf.castShadow = true; rf.matrixAutoUpdate = false; rf.updateMatrix(); root.add(rf);
+          box(root, cx + 8, wallTop + roofH + 4.62, cz - 34, 22.4, 0.24, 0.7, shadeX(M.tileRoof, 0.86), { cast: false });
+        }
         yield;
         // (adobe: thick rounded stucco, vigas, a portal on log posts; the
         // default brick walk-up made the courtyard two tenements)
@@ -6310,7 +6316,16 @@
           { district: "industrial" });
         yield;
         // a shallow monitor roof so the box does not read as a shoebox
-        box(root, BCX, 9.5, BCZ, BW * 0.42, 1.4, BD + 0.6, M.steelD, { cast: false });
+        // (a plate 27 m wide hung in the air a metre and a half over the roof, out past both walls.
+        // It is a monitor now: an upstand on the roof, a strip of windows, a ridge)
+        if (main && main.b && CBZ.civicShapes) {
+          const y0 = main.b.h, MW = 9, MD = BD - 7, top = y0 + (main.b.parapetH || 0.7) + 1.3;
+          box(root, BCX, y0 + 0.3, BCZ, MW + 0.3, 0.7, MD + 0.3, M.steelD, { cast: false });
+          box(root, BCX, (y0 + 0.6 + top) / 2, BCZ, MW, top - y0 - 0.6, MD, 0x5f7480, { cast: false });
+          for (let i = 0; i <= 10; i++) box(root, BCX, (y0 + 0.6 + top) / 2, BCZ - MD / 2 + i * MD / 10, MW + 0.12, top - y0 - 0.6, 0.14, M.steelD, { cast: false });
+          const rm = new THREE.Mesh(CBZ.civicShapes.hipped(MW + 1, MD + 1, 0.3, MD + 0.6, top, top + 1.5), cm(M.steelD));
+          rm.position.set(BCX, 0, BCZ); rm.matrixAutoUpdate = false; rm.updateMatrix(); root.add(rm);
+        }
 
         // ---- THE LOADING DOCK. A truck-height deck against the shed's own
         // front face, with three roller doors, rubber bumpers and a stair
@@ -7717,6 +7732,8 @@
     for (let r = 0; r < 3; r++) {
       const ez = v.z0 + 1.6 + r * ((gz - 2.4 - v.z0) / 3);
       if (ez > gz - 1.6) break;
+      // (four posts to a rack: its two shelves hung in the air between the walls)
+      for (const px of [-1, 1]) for (const pz of [-1, 1]) b.lbox(insideX + px * (BAY / 2 - 0.73), y + 1.0, ez + pz * 0.32, 0.06, 2.0, 0.06, SRM.steelD, { cast: false });
       b.lbox(insideX, y + 1.1, ez, BAY - 1.4, 0.09, 0.7, SRM.steelD, { cast: false });
       b.lbox(insideX, y + 1.85, ez, BAY - 1.4, 0.09, 0.7, SRM.steelD, { cast: false });
       // the boxes are spaced off the BAY the plate actually gave us — a typed

@@ -1404,6 +1404,15 @@
         }
       }
       dark.push(put(new THREE.BoxGeometry(b.w + 0.3, 0.35, b.d + 0.3), 0, b.h + 0.17, 0));
+      // THE SHAFT GROWS OUT OF THE HOUSE: a low parapet round its roof and, inside it, an eight-sided foot that slopes in to the shaft
+      // (it stood on the lid of a box as if put down there)
+      {
+        const py = b.h + 0.34;
+        for (const sg of [-1, 1]) { conc.push(put(boxM(b.w + 0.1, 0.62, 0.3, 1), 0, py + 0.31, sg * (b.d / 2 - 0.1))); conc.push(put(boxM(0.3, 0.62, b.d - 0.5, 1), sg * (b.w / 2 - 0.1), py + 0.31, 0)); }
+        const ro = Math.min(R8 * 1.55, Math.min(b.w, b.d) / 2 - 0.5), a = new THREE.CylinderGeometry(ro, ro, 0.5, 8, 1, true), c = new THREE.CylinderGeometry(R8 * 1.02 + 0.45, ro, 1.0, 8, 1, true);
+        a.rotateY(Math.PI / 8); uvScale(a, 8, 1); a.translate(0, py + 0.25, 0); conc.push(a);
+        c.rotateY(Math.PI / 8); uvScale(c, 8, 1); c.translate(0, py + 1.0, 0); conc.push(c);
+      }
       // the way in: a door set in a frame under a small canopy (it was one dark slab on the wall)
       {
         const zf = b.d / 2;
@@ -2426,8 +2435,9 @@
       if (up >= 1) cols.push([airDoors[i], D / 2, adW, 0.4, 0, 0, adH]);
     }
     for (const x of dockDoors) { yield* rest();
+      dado.push(put(boxM(ddW, 1.2, 0.25, 1), x, 0.6, -D / 2));                // (the dock's face under the door: it was a hole a man high, the bumpers hung in it)
       shutter.push(put(boxM(ddW, ddH, 0.12, 1, true), x, ddH / 2 + 1.2, -D / 2 - 0.05));
-      cols.push([x, -D / 2 - 0.05, ddW, 0.3, 0, 1.2, 1.2 + ddH]);           // shut: you cannot walk off the dock through it
+      cols.push([x, -D / 2 - 0.05, ddW, 0.3, 0, 0, 1.2 + ddH]);           // shut: you cannot walk off the dock through it
       // dock shelter (black foam pads) + leveller lip + bumpers
       for (const sg of [-1, 1]) dark.push(put(new THREE.BoxGeometry(0.5, ddH + 0.6, 0.9), x + sg * (ddW / 2 + 0.25), 1.2 + ddH / 2, -D / 2 - 0.5));
       dark.push(put(new THREE.BoxGeometry(ddW + 1, 0.6, 0.9), x, 1.2 + ddH + 0.3, -D / 2 - 0.5));
@@ -2799,6 +2809,8 @@
       // outlet: in the middle it came down onto the manifold, a 0.73 m pipe
       const tx0 = Math.min.apply(null, o.tanks.map(function (t) { return t[0]; }));
       const sx = (b.x0 + tx0) / 2;
+      // (its treads lie on two strings a side: they hung in the air)
+      for (const sg of [-1, 1]) for (const e of [-1, 1]) steel.push(put(new THREE.BoxGeometry(0.05, 0.2, 2.05), sx + e * 0.51, 0.72, b.z1 + sg * 1.05, sg * 0.751));
       for (const sg of [-1, 1]) for (let k = 0; k < 5; k++) { yield* rest();
         steel.push(put(new THREE.BoxGeometry(1.0, 0.05, 0.28), sx, 0.3 + k * 0.28, b.z1 + sg * (1.6 - k * 0.3)));
         plats.push(k < 4 ? [sx, b.z1 + sg * (1.6 - k * 0.3), 1.0, 0.3, 0.325 + k * 0.28] : [sx, b.z1 + sg * 0.35, 1.0, 0.4, 0.325 + k * 0.28]);
@@ -2934,6 +2946,7 @@
         // coiled overhead door drum tucked behind header + warm interior bay strip light
         shutterUp.push(put(new THREE.CylinderGeometry(0.38, 0.38, bw - 0.1, 14), x, bh - 0.28, zF - 0.55, 0, 0, Math.PI / 2));
         lit.push(put(new THREE.BoxGeometry(0.32, 0.08, D * 0.62), x, H1 - 0.22, 0));
+        for (const f of [-0.25, 0, 0.25]) dark.push(put(new THREE.BoxGeometry(0.04, 0.24, 0.04), x, H1 - 0.08, f * D));      // (it hangs by three rods)
       } else {
         // sectional bay door with horizontal vision-lite transom
         shutter.push(put(boxM(bw - 0.16, bh - 0.1, 0.14, 1, true), x, bh / 2, zF - 0.16));
@@ -3021,7 +3034,10 @@
       } else {
         glassG.push(loft(plan, ch + 1.0, offsetPoly(plan, 0.45), ch + 3.0, 1));
       }
-      dark.push(put(boxM(ww + 2.2, 0.38, wd + 2.2, 1), wx, ch + 3.19, wz));
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) dark.push(member(wx + sx * ww / 2, ch + 0.98, wz + sz * wd / 2, wx + sx * (ww / 2 + 0.42), ch + 3.05, wz + sz * (wd / 2 + 0.42), 0.09));      // its corner posts carry it
+      dark.push(put(boxM(ww + 1.5, 0.26, wd + 1.5, 1), wx, ch + 3.13, wz));                  // (its roof stood a metre out past everything under it)
+      dark.push(put(boxM(ww + 0.5, 0.22, wd + 0.5, 1), wx, ch + 3.36, wz));
+      dark.push(put(boxM(ww + 0.3, 0.14, wd + 0.3, 1), wx, ch + 1.02, wz));                    // the sill the glass stands on
       lit.push(put(new THREE.BoxGeometry(ww - 1, 0.06, 0.3), wx, ch + 2.9, wz));
     }
     // hose-drying tower with corner pilasters, cornice coping, and framed vertical glazing
