@@ -2026,7 +2026,8 @@
           const bs0 = m.geometry.boundingSphere;
           const dx0 = bs0.center.x - cx, dy0 = bs0.center.y - cy, dz0 = bs0.center.z - cz;
           if (dx0 * dx0 + dy0 * dy0 + dz0 * dz0 > 18 * 18) {
-            const occ = CBZ.isSphereOccluded(bs0.center.x, bs0.center.y, bs0.center.z, bs0.radius + 1.0);
+            // (one looks in at a house's windows: its own walls do not hide its rooms, only other houses do)
+            const occ = CBZ.isSphereOccluded(bs0.center.x, bs0.center.y, bs0.center.z, bs0.radius + 1.0) && !(CBZ.occ && CBZ.occ.indoors(bs0.center.x, bs0.center.y, bs0.center.z));
             m.visible = !occ;
           } else if (!m.visible) m.visible = true;
         } else if (!m.visible) m.visible = true;
@@ -2040,7 +2041,7 @@
         d2 = dx * dx + dy * dy + dz * dz;
         if (fastDrive && d2 > 26 * 26) continue;
         _sp.center.copy(bs.center); _sp.radius = bs.radius * 1.3 + 8;
-        if (!_fr.intersectsSphere(_sp) || occOn && d2 > 18 * 18 && CBZ.isSphereOccluded(bs.center.x, bs.center.y, bs.center.z, bs.radius + 1.5)) d2 += 1e6;
+        if (!_fr.intersectsSphere(_sp) || occOn && d2 > 18 * 18 && CBZ.isSphereOccluded(bs.center.x, bs.center.y, bs.center.z, bs.radius + 1.5) && !(CBZ.occ && CBZ.occ.indoors(bs.center.x, bs.center.y, bs.center.z))) d2 += 1e6;
       }
       let rec = _rfPool[nCand];
       if (!rec) _rfPool[nCand] = rec = { m: null, d2: 0 };

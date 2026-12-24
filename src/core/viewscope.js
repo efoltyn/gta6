@@ -253,6 +253,23 @@
   const occTop = new Float32Array(OCC_TW * OCC_TH);
   const occVP = new Float32Array(16);
   let occValid = false, occCamX = 0, occCamY = 0, occCamZ = 0, occShadowFrame = false;
+  /* THE DEPTHS ARE OF ONE LENS. Whoever asks before this frame's are drawn (the updaters do) or after somebody has turned the
+     camera since asks a picture that is no longer the one he will be seen in: what reached over its edge was called hidden for
+     the part one saw, and that part's other half came into view on the turn, missing for a frame. Turning alone changes nothing
+     behind a wall, so then all of the thing must have lain in that picture; and the houses' boxes are drawn 1.15 m inside
+     their walls, which is what the eye may have gone aside meanwhile, and no more. */
+  let occNow = false, occQx = 0, occQy = 0, occQz = 0, occQw = 1, occStep = 0;
+  function sameLens() {
+    const c = CBZ.camera; if (!occNow || !c) return false;
+    const p = c.position, q = c.quaternion;
+    return p.x === occCamX && p.y === occCamY && p.z === occCamZ && q.x === occQx && q.y === occQy && q.z === occQz && q.w === occQw;
+  }
+  // may an answer from the older picture stand (its things whole in it)?
+  function nearLens() {
+    const c = CBZ.camera; if (!c || occStep > 0.9) return false;
+    const p = c.position, a = p.x - occCamX, b = p.y - occCamY, d = p.z - occCamZ;
+    return a * a + b * b + d * d < 0.81;
+  }
   const _occPool = [];
   for (let i = 0; i < 64; i++) _occPool.push({ b: null, score: 0, by: 0 });
   const _inX = new Float32Array(8), _inY = new Float32Array(8), _inW = new Float32Array(8);
@@ -377,13 +394,15 @@
     if (!root || !root.visible || !shells || !shells.length || !cam || !cam.isPerspectiveCamera) return;
     cam.updateWorldMatrix(true, false);
     const cp = cam.position;
+    occStep = Math.hypot(cp.x - occCamX, cp.y - occCamY, cp.z - occCamZ);
+    occCamX = cp.x; occCamY = cp.y; occCamZ = cp.z;
+    { const q = cam.quaternion; occQx = q.x; occQy = q.y; occQz = q.z; occQw = q.w; }
     // Above 75 m (flight / high overlook) buildings rarely occlude the skyline;
     // skip rasterization completely so aerial frames pay 0.00 ms.
     if (cp.y > 75) return;
     const t0 = performance.now();
     _m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
-    occVP.set(_m.elements);
-    occCamX = cp.x; occCamY = cp.y; occCamZ = cp.z;
+    occVP.set(_m.elements); occNow = true;
     const R = CBZ.renderer, sun = CBZ.sun;
     occShadowFrame = !!(R && R.shadowMap && R.shadowMap.enabled && sun && sun.castShadow && sun.shadow &&
       (R.shadowMap.needsUpdate || R.shadowMap.autoUpdate));
@@ -535,6 +554,7 @@
   // (whole: only if all of it is in the picture, for whoever keeps the answer while the lens turns a little)
   function isBoxOccluded(minX, minY, minZ, maxX, maxY, maxZ, pad, whole) {
     if (!occValid) return false;
+    if (!sameLens()) { if (!nearLens()) return false; whole = true; }
     A.occTests++;
     const p = pad != null ? pad : 1.2;
     const x0 = minX - p, x1 = maxX + p;
@@ -626,7 +646,7 @@
   function boxHid(B, i, w) { OC.tests++; const r = isBoxOccluded(B[i] - w, B[i + 1] - 0.3, B[i + 2] - w, B[i + 3] + w, B[i + 4] + 0.3, B[i + 5] + w, 0, true); if (r) OC.hits++; return r; }
   // an upright sheet from a to b, y0 to y1: what lies beyond it, seen through it, is hidden when all of it is (the far sea: world/water_spec.js)
   function wallHid(ax, az, bx, bz, y0, y1) {
-    if (!occValid) return false;
+    if (!occValid || !sameLens() && !nearLens()) return false;
     const m = occVP; let near = 1e9, x0 = 1e9, x1 = -1e9, v0 = 1e9, v1 = -1e9;
     for (let c = 0; c < 4; c++) {
       const x = c & 1 ? bx : ax, z = c & 1 ? bz : az, y = c & 2 ? y1 : y0, w = m[3] * x + m[7] * y + m[11] * z + m[15]; if (w < 3) return false;
@@ -683,6 +703,7 @@
   if (CBZ.onAlways) CBZ.onAlways(94.6, buildOcclusion); else CBZ.always.push({ order: 94.6, fn: buildOcclusion });
 
   // ---- the pass -----------------------------------------------------------
+  const old = function () { occNow = false; };
   const hidden = [];
   const viewF = new THREE.Frustum(), sunF = new THREE.Frustum();
   const _m = new THREE.Matrix4(), _s = new THREE.Sphere();
@@ -699,6 +720,9 @@
   // Both chains: updaters do not run while paused, the always chain does.
   if (CBZ.onUpdate) CBZ.onUpdate(-99, restore); else CBZ.updaters.push({ order: -99, fn: restore });
   if (CBZ.onAlways) CBZ.onAlways(-99, restore); else CBZ.always.push({ order: -99, fn: restore });
+  // (a new frame: the depths are the last one's until 94.6)
+  if (CBZ.onUpdate) CBZ.onUpdate(-99, old);
+  if (CBZ.onAlways) CBZ.onAlways(-99, old);
 
   function pass() {
     if (CBZ.CONFIG.VIEW_SCOPE === false || CBZ.loopHold) return;
