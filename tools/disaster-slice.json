@@ -3867,6 +3867,9 @@
   "world/yardfurniture.js"
  ],
  "drop": [
+  "src/city/far_things.js",
+  "src/frontier/far_roofs.js",
+  "src/city/far_roofs.js",
   "src/city/fireorder.js",
   "src/vendor/WaterReflect.js",
   "src/vendor/DRACOLoader.js",
