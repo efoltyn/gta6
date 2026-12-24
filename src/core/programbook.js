@@ -38,7 +38,7 @@
   "use strict";
   const CBZ = window.CBZ, r = CBZ && CBZ.renderer;
   if (!r || !r.isWebGLRenderer || (CBZ.CONFIG && (CBZ.CONFIG.PROGRAM_BOOK === false || CBZ.CONFIG.PROGRAM_BOOK === "0"))) return;
-  const SHIPPED = [/*shipped*/];                                    // (written by tools/program-book.mjs)
+  const SHIPPED = ["index_city_frontier_phone", "index_city_-_phone", /*shipped*/];                                    // (written by tools/program-book.mjs)
   const gl = r.getContext();
   let KHR = null;
   try { KHR = gl.getExtension("KHR_parallel_shader_compile"); } catch (e) { KHR = null; }
