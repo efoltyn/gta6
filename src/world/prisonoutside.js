@@ -946,6 +946,11 @@
       }
       return "go";
     }
+    if (CBZ.jailHost && CBZ.jailHost.on) {                    // (no field here: he is in the country, and it has him)
+      if (p.z > w.out.z + 25) { w.gone++; return "gone"; }
+      n.target.set(w.out.x, 0, w.out.z + 40);
+      return "go";
+    }
     const ax = GX + ARCH_DX, az = GZ - 2.6;
     if (ph === 1) {
       // across the field to the gate's walk-through lane

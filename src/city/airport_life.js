@@ -81,7 +81,7 @@
   }
   function leaveLines(t) { const W = t.ap._ways; if (!W || !W.desks) return; for (const d of W.desks) { const i = d.line.indexOf(t); if (i >= 0) d.line.splice(i, 1); } const i = W.queue.indexOf(t); if (i >= 0) W.queue.splice(i, 1); if (t.lane != null && W.lanes[t.lane] === t) W.lanes[t.lane] = 0; t.lane = null; }
   // which flight he is on: one that has people to come, and time for them
-  function flight(ap, soon) { const now = T(), D = CBZ.airline.departures(ap).filter(function (d) { return d.shut - now > (soon ? 60 : 150) && d.shut - now < 1500 && on(d) < Math.ceil(MOST / 3); }); if (!D.length) return null; D.sort(function (a, b) { return on(a) - on(b) || a.go - b.go; }); return D[0]; }
+  function flight(ap, soon) { const now = T(), D = CBZ.airline.departures(ap).filter(function (d) { return d.shut - now > (soon ? 60 : 150) && d.shut - now < 1500 && on(d) < Math.ceil(MOST / 3); }); if (!D.length) return null; return D[0]; }
   function on(d) { let n = 0; for (const t of L) if (t.dep && t.dep.line === d.line && t.dep.leg === d.leg) n++; return n; }
 
   // ---- in by the kerb

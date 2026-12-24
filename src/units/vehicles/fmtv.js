@@ -96,7 +96,8 @@
   }
 
   /* ---- THE BODY: built once into shared geometry (one per material) -------- */
-  function body() {
+  // `flat`: the ammunition truck's (city/ammotruck.js): no benches, no bows, no canvas
+  function body(flat) {
     const HK = CBZ.hullKit, G = HK.geo();
     // ---------------------------------------------------------- frame + running gear
     G.m("paint").c(0.6);
@@ -284,9 +285,9 @@
       for (let z = BED.z0 - 0.10; z > BED.z1; z -= 0.88) G.box(s * 1.17, 2.32, z, 0.05, 0.42, 0.05);
       G.box(s * 1.17, 2.28, zc, 0.03, 0.10, len - 0.1); G.box(s * 1.17, 2.48, zc, 0.03, 0.10, len - 0.1);
       // the troop seat: plank, the folding legs, the rail it hinges on
-      G.box(s * 0.98, BED.y + 0.43, zc - 0.05, 0.38, 0.04, len - 0.30);
-      for (let z = BED.z0 - 0.45; z > BED.z1 + 0.2; z -= 0.86) G.box(s * 0.84, BED.y + 0.21, z, 0.04, 0.42, 0.04);
-      G.box(s * 1.16, BED.y + 0.40, zc - 0.05, 0.03, 0.04, len - 0.30);
+      if (!flat) G.box(s * 0.98, BED.y + 0.43, zc - 0.05, 0.38, 0.04, len - 0.30);
+      if (!flat) for (let z = BED.z0 - 0.45; z > BED.z1 + 0.2; z -= 0.86) G.box(s * 0.84, BED.y + 0.21, z, 0.04, 0.42, 0.04);
+      if (!flat) G.box(s * 1.16, BED.y + 0.40, zc - 0.05, 0.03, 0.04, len - 0.30);
       G.restore();
       // mud flaps behind the tandem, a lashing D-ring under the side
       G.save().m("black").c(1).box(s * 1.00, 0.78, AXR - 0.70, 0.48, 0.60, 0.02).restore();
@@ -312,11 +313,11 @@
     G.restore();
     // the bows inside the cover (seen from the open tail; the cover hangs from them)
     G.m("dark").c(1);
-    for (let k = 0; k < 5; k++) {
+    if (!flat) for (let k = 0; k < 5; k++) {
       const z = BED.z0 - 0.06 - k * (len - 0.10) / 4, A = arch(0.985);
       for (let i = 0; i < A.length - 1; i++) G.tube([A[i][0], A[i][1], z], [A[i + 1][0], A[i + 1][1], z], 0.02, 0.02, 5);
     }
-    G.tube([0, 3.25, BED.z0 - 0.06], [0, 3.25, BED.z1 + 0.04], 0.018, 0.018, 5);                // the ridge pole
+    if (!flat) G.tube([0, 3.25, BED.z0 - 0.06], [0, 3.25, BED.z1 + 0.04], 0.018, 0.018, 5);                // the ridge pole
     const geos = G.build({ uv: 2.6, mud: 1.15 });
 
     // ---------------------------------------------------------- the canvas cover
@@ -408,7 +409,7 @@
   function build(ctx) {
     const THREE = window.THREE, HK = CBZ.hullKit;
     if (!THREE || !HK) return null;
-    const B = HK.cache("fmtv", body);
+    const B = ctx.load ? HK.cache("fmtv:flat", function () { return body(true); }) : HK.cache("fmtv", body);
     const side = ctx.side || ctx.team || null, ground = ctx.ground || ctx.arena;
     const sc = HK.scheme(ctx.nation, ground, side);
     const M = HK.mats(sc);
@@ -416,10 +417,10 @@
     const bodyG = new THREE.Group(); bodyG.name = "body"; root.add(bodyG);
     HK.meshes(bodyG, B.geos, M, "hull");
     const cover = new THREE.Group(); cover.name = "cover"; bodyG.add(cover);
-    HK.meshes(cover, B.cGeos, M, "cover");
+    if (!ctx.load) HK.meshes(cover, B.cGeos, M, "cover");
     // the tailgate on its hinge at the floor
     const gate = new THREE.Group(); gate.name = "tailgate"; gate.position.set(0, BED.y, BED.z1 + 0.02); bodyG.add(gate);
-    HK.meshes(gate, B.tgGeos, M, "gate");
+    if (!ctx.load) HK.meshes(gate, B.tgGeos, M, "gate");
     // the ring's traversing carriage and the gun
     const turret = new THREE.Group(); turret.name = "turret"; turret.position.set(RING.x, RING.y, RING.z); bodyG.add(turret);
     HK.meshes(turret, B.rGeos, M, "carriage");

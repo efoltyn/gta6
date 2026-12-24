@@ -20,7 +20,7 @@
 (function(C){
   "use strict";
   const F=C&&C.frontier;if(!F||!F.places)return;
-  const STATES=[["liberty","High Meadow",[0,3,13,14]],["frostback","Frostback",[6,15,2,9,8]],["amber","Amber",[1,10,7,11]],["coast","the South Coast",[12,4,5]]];
+  const STATES=[["liberty","High Meadow",[0,3,13,14]],["frostback","Frostback",[6,15,2,9,8]],["amber","Amber",[1,10,7,11]],["coast","the South Coast",[12,4,5,16]]];
   F.townId=i=>i?"frontier"+i:"libertyville";
   const name=i=>F.name?F.name(i):F.places[i][0];
   // a town's own ground once it is drawn (towns.js), its middle before that
@@ -38,7 +38,7 @@
   const S=F.saltlands={minX:2676,maxX:3690,minZ:-1200,maxZ:250};
   F.nationLand=A=>{
     C.registerCityRegion(A,{name:"The Saltlands",subtitle:"Kingdom of Kesh",biome:"desert",country:"kesh",minX:S.minX,maxX:S.maxX,minZ:S.minZ,maxZ:S.maxZ});
-    C.registerCityRegion(A,{name:"The Saltlands, south",biome:"desert",country:"kesh",mapLabel:false,minX:2920,maxX:S.maxX,minZ:S.maxZ,maxZ:2380});};
+    C.registerCityRegion(A,{name:"The Saltlands, south",biome:"desert",country:"kesh",mapLabel:false,minX:2920,maxX:S.maxX,minZ:S.maxZ,maxZ:1500});};
   const K=(C.COUNTRIES||[]).find(c=>c.id==="kesh"),base=(F.reserved||[]).find(q=>q.id==="base-east");
   if(K&&base){
     const cap=K.settlements.find(s=>s.capital);

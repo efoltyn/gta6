@@ -119,13 +119,14 @@
       if (!m._asphalt) sh.fragmentShader = "#define HW_OWN_GRAIN\n" + sh.fragmentShader;
       sh.uniforms.uDetail = _detailU;
       sh.uniforms.uKind = { value: kind };
+      sh.uniforms.uShift = CBZ.worldShift;
       sh.vertexShader = sh.vertexShader
-        .replace("#include <common>", "#include <common>\nattribute vec4 aSec;\nattribute vec4 aLane;\nvarying vec4 vSec;\nvarying vec4 vLane;\nvarying vec3 vHw;")
-        .replace("#include <project_vertex>", "#include <project_vertex>\nvSec = aSec; vLane = aLane; vHw = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+        .replace("#include <common>", "#include <common>\nattribute vec4 aSec;\nattribute vec4 aLane;\nvarying vec4 vSec;\nvarying vec4 vLane;\nvarying vec3 vHw;\nuniform vec3 uShift;")
+        .replace("#include <project_vertex>", "#include <project_vertex>\nvSec = aSec; vLane = aLane; vHw = (modelMatrix * vec4(transformed, 1.0)).xyz - uShift;");
       sh.fragmentShader = sh.fragmentShader
         .replace("#include <common>", [
           "#include <common>",
-          "uniform float uDetail; uniform float uKind;",
+          "uniform float uDetail; uniform float uKind; uniform vec3 uShift;",
           "varying vec4 vSec; varying vec4 vLane; varying vec3 vHw;",
           // hash without sine (Hoskins) on a 256-periodic lattice: world
           // coordinates run to +-7 km, and a float hash of raw coordinates

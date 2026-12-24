@@ -148,6 +148,7 @@
     {id:"camp-north",kind:"camp",name:"Militant camp, north",x:1500,z:0,r:140,flat:32},
     {id:"camp-south",kind:"camp",name:"Militant camp, south",x:1500,z:2800,r:140,flat:32},
     {id:"camp-east",kind:"camp",name:"Militant camp, east",x:3200,z:2700,r:140,flat:32},
+    ...(F.places[16]?[{id:"airport-dawn",kind:"airport",name:"Port Dawn's airfield",x:6060,z:-1318,r:387,hx:380,hz:72,flat:1}]:[]),      // (north of the city, east to west, 760 m: nothing stands there yet)
     {id:"checkpoint-north",kind:"checkpoint",name:"Desert highway checkpoint, north",x:2400,z:-50,r:60,relief:0,on:"road"},
     {id:"checkpoint-south",kind:"checkpoint",name:"Desert highway checkpoint, south",x:2400,z:1250,r:60,relief:0,on:"road"},
   ];
@@ -188,7 +189,7 @@
   F.estates=C.steps(function*(A){
     const sites=[[-850,-667,"Maple Farm"],[1170,-732,"Meadow House"],[2432,135,"Dry Creek"],
       [-2368,-1680,"Alder Lodge"],[34,-3430,"Winter Cabin"],[4100,1000,"Glass Key"],[4600,2700,"Heron Point"],
-      [-4400,1500,"West Sound"],[6100,-900,"Dawn Palace"],[5500,300,"Sail House"],[-4900,500,"Plover Cottage"]];
+      [-4400,1500,"West Sound"],[5470,-1040,"Dawn Palace"],[5500,300,"Sail House"],[-4900,500,"Plover Cottage"]];
     for(const [i,[x,z,title]] of sites.entries()){
       yield;
       const rich=[1,5,7,8].includes(i),w=rich?22:13,d=rich?18:11,st=rich?2:1;

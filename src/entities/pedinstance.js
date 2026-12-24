@@ -431,6 +431,7 @@
     const gpu = gpuPagesOk();
     const s = C.proto, img = pageImage(C, C.PH0);
     const t = new THREE.DataTexture(img.data, img.width, img.height, THREE.RGBAFormat, THREE.UnsignedByteType);
+    t._cbzStay = true;
     t.flipY = false; t.premultiplyAlpha = false; t.unpackAlignment = 4;
     t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
     t.minFilter = C.minFilter; t.magFilter = s.magFilter; t.generateMipmaps = C.mips;
@@ -507,6 +508,7 @@
     // WebGL2 texSubImage2D rejects null data (GL_INVALID_VALUE 1281) in three r187;
     // hand R.initTexture a transient typed buffer and drop the CPU reference immediately.
     const tmp = new THREE.DataTexture(new Uint8Array(C.PW * oldPH * 4), C.PW, oldPH, THREE.RGBAFormat, THREE.UnsignedByteType);
+    tmp._cbzStay = true;
     tmp.flipY = false; tmp.generateMipmaps = false; tmp.minFilter = tmp.magFilter = THREE.NearestFilter;
     tmp.colorSpace = P.tex.colorSpace;
     const prevFb = gl.getParameter(gl.FRAMEBUFFER_BINDING);

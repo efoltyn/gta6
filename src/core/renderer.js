@@ -829,7 +829,7 @@
   };
   const q = function (v, lo, hi, step) { v = +v; if (!Number.isFinite(v)) v = 0; v = v < lo ? lo : (v > hi ? hi : v); return Math.round(v / step) * step; };
   if (!WEBGL) {
-    CBZ.setFogAniso = CBZ.setFarAir = CBZ.setBlackLevel = CBZ.setWorldLook = CBZ.setGrade = CBZ.setNightEye = CBZ.setRoomLight = CBZ.setFlameLight = function () {};
+    CBZ.setFogAniso = CBZ.setFarAir = CBZ.setBlackLevel = CBZ.setWorldLook = CBZ.setGrade = CBZ.setDrain = CBZ.setNightEye = CBZ.setRoomLight = CBZ.setFlameLight = function () {};
   } else {
     // 0.65 keeps the look-up multiplier at or above 0.35, which is the clamp
     // Kd/c -> 1 needs; 2.5 is a downward range of 1/3.5 of the level one,
@@ -890,7 +890,12 @@
     /* CBZ.setGrade(r, g, b, sat) — the disaster's own print: a gain per
        channel and a saturation, all as OFFSETS from 1 (0,0,0,0 = today). */
     const grade = programUniforms({ cbzGrade: 4 });
-    CBZ.setGrade = function (r, g, b, sat) { grade(q(r, -0.6, 0.6, 0.01), q(g, -0.6, 0.6, 0.01), q(b, -0.6, 0.6, 0.01), q(sat, -1, 1, 0.01)); };
+    let gR = 0, gG = 0, gB = 0, gS = 0, drain = 0;
+    const print = function () { grade(gR, gG, gB, q(gS - drain, -1, 1, 0.01)); };
+    CBZ.setGrade = function (r, g, b, sat) { gR = q(r, -0.6, 0.6, 0.01); gG = q(g, -0.6, 0.6, 0.01); gB = q(b, -0.6, 0.6, 0.01); gS = +sat || 0; print(); };
+    // the colour going out of the world as you bleed (systems/eyes.js), 0..1: in the
+    // print itself. A CSS filter on the canvas costs a phone a second full screen a frame.
+    CBZ.setDrain = function (k) { drain = q(k, 0, 1, 0.1); print(); };
   }
 
   // One scheduler owns shadow refreshes. Previously this file requested a

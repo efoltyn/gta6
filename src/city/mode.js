@@ -523,12 +523,13 @@
   // Keeping a second private set of city keyframes here made the final result
   // depend on whether mode.js or gfx.js happened to write last.
   CBZ.onAlways(94, function (dt) {
-    if (g.mode !== "city") return;
+    const jail = !!(CBZ.jailHost && CBZ.jailHost.on);       // (its own lamps and its own dark, but this country's air over the wall)
+    if (g.mode !== "city" && !jail) return;
     const A = city.arena; if (!A) return;
     // The life-game map now extends across a bridge onto a second island.
     // Follow the player so shadows stay useful in either district.
     const focus = CBZ.player && CBZ.player.pos ? CBZ.player.pos : A.center;
-    if (CBZ.lightRig && CBZ.lightRig.cityFrame) CBZ.lightRig.cityFrame(focus);
+    if (!jail && CBZ.lightRig && CBZ.lightRig.cityFrame) CBZ.lightRig.cityFrame(focus);
     // Fog is atmospheric depth over the REAL coast, terrain and buildings.
     // AIRBORNE IS AN ALTITUDE, NOT A VEHICLE (a plane, a heli, a chute, a
     // freefall), and THE AIR IS AROUND THE EYE, NOT THE BODY (a lens hung far

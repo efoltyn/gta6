@@ -94,7 +94,7 @@
       const m=k.deckLayer("asphalt",.5+i*.4);if(!m||m.userData.pale)continue;m.userData.pale=true;const was=m.onBeforeCompile,key=m.customProgramCacheKey;
       m.onBeforeCompile=function(sh,r){
         was.call(this,sh,r);if(sh.fragmentShader.indexOf("varying vec3 vHw;")<0||sh.fragmentShader.indexOf("#include <lights_lambert_fragment>")<0)return;
-        sh.fragmentShader=sh.fragmentShader.replace("varying vec3 vHw;","varying vec3 vHw;\n"+F.roadPaleGLSL).replace("#include <lights_lambert_fragment>","diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.29,0.28,0.255),roadPale(vHw.xz,distance(cameraPosition,vHw)));\n#include <lights_lambert_fragment>");
+        sh.fragmentShader=sh.fragmentShader.replace("varying vec3 vHw;","varying vec3 vHw;\n"+F.roadPaleGLSL).replace("#include <lights_lambert_fragment>","diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.29,0.28,0.255),roadPale(vHw.xz,distance(cameraPosition-uShift,vHw)));\n#include <lights_lambert_fragment>");
       };
       m.customProgramCacheKey=function(){return key.call(this)+"|pale";};
     }
@@ -124,9 +124,9 @@
     float rP=max(0.05,abs(dot(rX,rN))+abs(dot(rY,rN)));
     int rK=int(texelFetch(uRoadM,ivec2(rUv*vec2(textureSize(uRoadM,0))),0).g*8.0);
     float rLine=rK<3||rK==5?1.0:0.0;
-    float rA=clamp((max(0.0,0.8*rP-5.0)*rLine-rD)/rP+0.5,0.0,1.0)*(rK==0?1.0:smoothstep(45.0,110.0,distance(cameraPosition,vLandW)));
+    float rA=clamp((max(0.0,0.8*rP-5.0)*rLine-rD)/rP+0.5,0.0,1.0)*(rK==0?1.0:smoothstep(45.0,110.0,distance(cameraPosition-uShift,vLandW)));
     vec3 rC=uRoadC[rK];
-    if(rK==0)rC=mix(rC,vec3(0.29,0.28,0.255),roadPale(vLandW.xz,distance(cameraPosition,vLandW)));
+    if(rK==0)rC=mix(rC,vec3(0.29,0.28,0.255),roadPale(vLandW.xz,distance(cameraPosition-uShift,vLandW)));
     diffuseColor.rgb=mix(diffuseColor.rgb,rC,rA*0.95);
   }
 }`;

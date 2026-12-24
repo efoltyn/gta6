@@ -61,6 +61,7 @@
 
   function setState(s) {
     if (s !== "title") menuFree();
+    else if (CBZ.jailHost && CBZ.jailHost.on) CBZ.jailHost.leave();
     if (s === "paused" && g.state !== "paused") pausedAt = performance.now();
     g.state = s;
     document.body.classList.toggle("state-playing", s === "playing");
@@ -92,6 +93,9 @@
     CBZ.hitstop = 0;
     CBZ.slowmo = 0;
     const prev = g.mode;
+    // the jail that stands in a country (frontier/jail.js): whatever else is asked for, he is out of it first
+    if (CBZ.jailHost && CBZ.jailHost.on && id !== "escape") CBZ.jailHost.leave();
+    const hosted = !!(CBZ.jailHost && CBZ.jailHost.on);
     // "gungame" is only a real destination while modes/gungame.js registered
     // it (GUNGAME_V1) — otherwise the button falls back to escape, exactly
     // like the pre-mode stub did.
@@ -128,7 +132,7 @@
     const ggw = g.mode === "gungame" && CBZ.gungameWorlds ? CBZ.gungameWorlds() : null;
     // The prison is built the first time a mode shows it (core/prisonlazy.js).
     // Synchronous: every caller that goes on to startRun() gets a built jail.
-    if ((g.mode === "escape" || (ggw && ggw.jail)) && CBZ.ensurePrison) CBZ.ensurePrison();
+    if ((g.mode === "escape" || (ggw && ggw.jail)) && CBZ.ensurePrison) CBZ.ensurePrison(hosted);
     if (CBZ.prisonRoot) {
       CBZ.prisonRoot.visible = g.mode === "escape" || !!(ggw && ggw.jail);
       // batched on first show (core/batch.js); before the page's load event
@@ -136,11 +140,11 @@
       if (CBZ.prisonRoot.visible && CBZ.ensurePrisonBatched && document.readyState === "complete") CBZ.ensurePrisonBatched();
     }
     if (!CBZ.islandModeOn(g.mode) && CBZ.surv && CBZ.surv.arena) CBZ.surv.arena.root.visible = !!(ggw && ggw.island);
-    if (g.mode !== "city" && CBZ.city && CBZ.city.arena) CBZ.city.arena.root.visible = false;
+    if (g.mode !== "city" && CBZ.city && CBZ.city.arena) CBZ.city.arena.root.visible = hosted;
     // When entering Prison Escape from Gang City on mobile, shed heavy city
     // proxy/atlas/canvas/streamed GPU state so the prison never runs under
     // Gang City's peak memory footprint (returning to city restores cleanly).
-    if (CBZ.isMobileDevice && prev === "city" && g.mode === "escape") {
+    if (!hosted && CBZ.isMobileDevice && prev === "city" && g.mode === "escape") {
       try { if (CBZ.cityStreamParkAllForEscape) CBZ.cityStreamParkAllForEscape(); } catch (e) {}
       try { if (CBZ.carInstances && CBZ.carInstances.releaseAll) CBZ.carInstances.releaseAll(); } catch (e) {}
       try { if (CBZ.pedInstance && CBZ.pedInstance.teardown) CBZ.pedInstance.teardown(); } catch (e) {}
@@ -330,6 +334,7 @@
     // THE PRISON: a death, a transfer, the cop going down. One line on black
     // (systems/escapeend.js), no sting on top of the body hitting the floor.
     if (g.mode === "escape") {
+      if (CBZ.jailHost && CBZ.jailHost.lost(reason)) return;
       setState("lost");
       ensureStreetsBtn(false);
       if (CBZ.escapeEnd) CBZ.escapeEnd.show("lost", reason);
@@ -350,6 +355,7 @@
 
   function winGame(reason, actor) {
     if (g.state === "won") return;
+    if (CBZ.jailHost && CBZ.jailHost.on) { CBZ.jailHost.out(reason); return; }
     // BROUGHT HERE FROM GANG CITY, AND BROKE OUT: no end card. You come out
     // over the wall into the city you were taken from, in the jumpsuit, with
     // the manhunt on (games/jail.js cityJailBreakout).

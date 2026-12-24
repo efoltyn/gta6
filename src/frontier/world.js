@@ -42,8 +42,10 @@
     ["Marigold",2400,600,"goldspire"],["Copper Bend",1200,1900,"foundry"],
     ["Southport",-2400,1900,"capeharbor"],["Orchard Row",-2400,600,"harvestmarket"],
     ["Rivergate",0,600,"harvestmarket"],["Timberline",-1200,-2900,"pinecrest"]);
+  // PORT DAWN, a city on an island of its own: no road goes there (towns.js 16; boats and aeroplanes do)
+  if(F.expanded)F.places.push(["Port Dawn",6060,-900,"harvestmarket"]);
   F.islands=[[5000,1900,560,480],[4100,1000,220,170],[4600,2700,220,260],
-    [-4400,1500,420,360],[-4900,500,195,185],[6100,-900,510,460],[5500,300,160,240]];
+    [-4400,1500,420,360],[-4900,500,195,185],[6060,-900,690,640],[5500,300,160,240]];
   F.routes=[[-3520,-700,3440,-700],[0,-3820,0,2810],[-2400,-2900,0,-2900],
     [-2400,-2900,-2400,-700],[2400,-700,2400,1900],[0,1900,5000,1900],
     [-2920,-2350,-2400,-2350],[-240,-700,-240,-1025],[-2400,-2900,-2400,-3620]];
@@ -138,6 +140,7 @@
     return F.bayAt?min(m,F.bayAt(x,z)):m;
   }
   F.coast=coast;
+  F.greenIsle=(x,z)=>x<5000||!F.places[16]?0:smooth((x-5000)/250)*smooth((60-z)/200)*.9;
   function clearance(x,z) {
     let dist=Infinity;
     for(const [u,v,a,b] of F.routes)dist=min(dist,max(min(u,a)-x,x-max(u,a),min(v,b)-z,z-max(v,b)));
@@ -224,8 +227,9 @@
     const north=smooth((-z-1730+230*n)/590);
     // lowland: forest in the hollows of the mottle, meadow on the open ground
     col.copy(P.forest).lerp(P.meadow,smooth((n-.22)/.5));
-    col.lerp(P.dry,smooth((x-1150+240*n)/460)*.85);
-    col.lerp(P.dune,smooth((x-1650)/380)*(.55+.45*n));
+    const sand=1-F.greenIsle(x,z);                                              // (Port Dawn lies off the desert, and rain falls on it)
+    col.lerp(P.dry,smooth((x-1150+240*n)/460)*.85*sand);
+    col.lerp(P.dune,smooth((x-1650)/380)*(.55+.45*n)*sand);
     // the winter floor: snow on the open ground, the stands dark through it
     if(north>0){
       const stand=smooth((.58-n)/.34);
@@ -391,12 +395,14 @@
     }
     reuse(["roadrules.js","waterfield.js","highways.js"]);
     add("ground",ground);
+    if(F.lands)add("lands",C.steps(F.lands.steps));                                                     // (whose ground it is, once there is ground: lands.js)
     if(level>=1)add("roads",F.roads);
     if(level>=2){
       add("towns",F.settlements);
       add("motels",F.lodgings);
       add("crew houses",F.crewHouses);
       if(F.seatsStand)add("seats",F.seatsStand);
+      if(F.borderStands)add("borders",F.borderStands);
       for(const b of legacy)if(b.bootKey==="lm:precinct_site.js")add("precinct",b.fn);
     }
     if(level>=2&&F.airfieldsStand)add("airports",F.airfieldsStand);                                      // (airports.js)

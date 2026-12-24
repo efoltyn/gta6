@@ -707,6 +707,11 @@
   let airCineOn = false;
   const look = new THREE.Vector3(player.pos.x, player.pos.y + 1.4, player.pos.z);
   const lookV = { x: { v: 0 }, y: { v: 0 }, z: { v: 0 } };
+  // THE GROUND WAS RENUMBERED UNDER HIM (frontier/jail.js): the lens and all it trails come along, nothing eases across
+  CBZ.cameraShift = function (dx, dz) {
+    for (const v of [camera.position, look, prev, _cineLook, _airCineLook, fightCam.chase, fightCam.at]) { v.x += dx; v.z += dz; }
+    camera.updateMatrixWorld(true);
+  };
   let fov = 62, fovV = { v: 0 }, heightV = { v: 0 };
   const fightCam = { on: false, chase: new THREE.Vector3(), at: new THREE.Vector3(), q: new THREE.Quaternion() };      // (a dogfight's view, laid over the chase)
   let height = 1.4;

@@ -57,7 +57,7 @@
   }
   // a string of flags from pole to pole, sagging
   function bunting(K,s,e,col){
-    const D=Math.hypot(e[0]-s[0],e[1]-s[1]),n=Math.round(D/.95),ry=Math.atan2(e[0]-s[0],e[1]-s[1]),f=t=>[s[0]+(e[0]-s[0])*t,5.5-1.5*4*t*(1-t),s[1]+(e[1]-s[1])*t];
+    const D=Math.hypot(e[0]-s[0],e[1]-s[1]),n=Math.round(D/.95),ry=Math.atan2(e[0]-s[0],e[1]-s[1]),f=t=>[s[0]+(e[0]-s[0])*t,6-.6*4*t*(1-t),s[1]+(e[1]-s[1])*t];
     for(let i=0;i<8;i++){const p=f(i/8),q=f((i+1)/8);K.rod("wire",p[0],p[1],p[2],q[0],q[1],q[2],.012,3);}
     for(let i=1;i<n;i++){const p=f(i/n),t=new THREE.BufferGeometry(),c=Math.cos(ry-Math.PI/2)*.19,z=-Math.sin(ry-Math.PI/2)*.19;
       t.setAttribute("position",new THREE.Float32BufferAttribute([-c,0,-z, c,0,z, 0,-.42,0, c,0,z, -c,0,-z, 0,-.42,0],3));t.computeVertexNormals();t.setAttribute("uv",new THREE.Float32BufferAttribute(new Float32Array(12),2));t.translate(p[0],p[1]-.02,p[2]);K.put(col[i%3],t);}
@@ -75,7 +75,8 @@
       }
       // strings of flags from pole to pole, sagging
       const col=[["clC","clA","amberC"],["blue","clA","clC"],["tealB","amberC","clA"]][Math.floor(H(l.cx,l.cz,0x5a4)*3)];
-      for(const [a,b] of [[0,1],[2,3],[0,2],[1,3],[0,3]]){const s=P[a],e=P[b];if(!s||!e)continue;
+      // (over the names on the showroom's brand wall, not across them: strung high, and none along the wall itself)
+      for(const [a,b] of [[0,1],[2,3],[0,2],[1,3]]){const s=P[a],e=P[b];if(!s||!e)continue;const o=q=>Math.abs((q[0]+x0-l.door.x)*nx+(q[1]+z0-l.door.z)*nz);if(o(s)<4&&o(e)<4)continue;
         bunting(K,s,e,col);
       }
       // white lines between the cars

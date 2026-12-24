@@ -27,7 +27,7 @@
     up=p=>!gone(p)&&!(p.ko>0),face=(p,q)=>{if(C.cityPedFaceTo)safe(()=>C.cityPedFaceTo(p,q.x,q.z,1));},hands=(p,on)=>{if(p&&p.char){p.char.handsUp=!!on;p.char.surrender=!!on;}};
   const short=i=>Q.short(i),she=q=>q&&q[1]==="f";
   // ---------------------------------------------------------------- what their soldiers wear: each its own cloth, tape in the first colour of the flag on both arms
-  const CLOTH=["ocp","marpat","woodland","drab","emr","drab","flecktarn","marpat","drab","woodland","marpat","ragpatch","emr","woodland","ocp","woodland"],KIT=[0x7a6a4e,0x8c7a58,0x4f5136,0x4a4e38,0x4a4e38,0x5d5a4e,0x4f5438,0x8c7a58,0x3a3530,0x4f5136,0x8c7a58,0x5a5440,0x4a4e38,0x4f5136,0x7a6a4e,0x4f5136];
+  const CLOTH=["ocp","marpat","woodland","drab","emr","drab","flecktarn","marpat","drab","woodland","marpat","ragpatch","emr","woodland","ocp","woodland","marpat"],KIT=[0x7a6a4e,0x8c7a58,0x4f5136,0x4a4e38,0x4a4e38,0x5d5a4e,0x4f5438,0x8c7a58,0x3a3530,0x4f5136,0x8c7a58,0x5a5440,0x4a4e38,0x4f5136,0x7a6a4e,0x4f5136,0x5d6b75];
   const colour=i=>{const f=Q.LAND[i]&&Q.LAND[i].flag;return parseInt((f?f.colors.find(q=>q!=="#f4f1e8"&&q!=="#16181c")||f.colors[0]:"#b1202f").slice(1),16);};
   {const N=C.combatKit&&C.combatKit.NATIONS;if(N)for(let i=1;i<Q.N;i++)if(!N[Q.id(i)]){const w=Q.LAND[i].w;N[Q.id(i)]=Object.assign({},w>.6?N.republic:w>.35?N.mbeya:N.junta||N.mbeya,{camo:CLOTH[i],kit:KIT[i],helmetHex:KIT[i]});}}
   F.soldier=(by,q,o)=>{

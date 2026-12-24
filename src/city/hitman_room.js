@@ -907,10 +907,16 @@
     if (g0 && !g0.visible && !g0._cbzFarcullHid) return true;
     return false;
   }
-  function ensure3D() {
+  // (`soon`: he comes near the motel, nobody is in it: a piece between the steps. Whoever needs it now has the rest of it now)
+  function ensure3D(soon) {
     if (!ensureAnchor() || !B) return null;
-    if (isMotelDown(B.lot, B.lot && B.lot.building)) return null;
     if (B.built3D) return B.room;
+    if (B.making && !B.making.done) { if (soon) return B.room; B.making.finish(); return B.built3D ? B.room : null; }
+    const b = B, it = roomSteps(); if (soon && CBZ.inPieces) { b.making = CBZ.inPieces((function* () { for (;;) { if (B !== b || it.next().done) return; yield; } })(), { name: "a motel room" }); return b.room; }
+    let r; while (!(r = it.next()).done) {} return r.value;
+  }
+  function* roomSteps() {
+    if (isMotelDown(B.lot, B.lot && B.lot.building)) return null;
     const A = arena();
     if (!A || A.root !== B.root) return null;
     const group = new THREE.Group();
@@ -921,11 +927,11 @@
     B.group = group;
     try {
       const S = new Batch();
-      buildShell(S);
-      buildFurniture(S);
-      S.finish(group, B, { frozen: true });
-      buildDoor(); buildWindow(); buildLight();
-      buildCase(); buildPhone(); buildTV(); buildCloset(); buildBoard();
+      buildShell(S); yield;
+      buildFurniture(S); yield;
+      S.finish(group, B, { frozen: true }); yield;
+      buildDoor(); buildWindow(); buildLight(); yield;
+      buildCase(); buildPhone(); yield; buildTV(); buildCloset(); yield; buildBoard(); yield;
     } catch (e) {
       if (window.console) console.error("[hmRoom] build failed", e);
       A.root.add(group); disposeBuilt(); refusedRoot = A.root; return null;
@@ -956,9 +962,9 @@
     const rm = ensureAnchor();
     if (!rm || !B) return null;
     if (B.built3D) return rm;
-    if (!CBZ.isMobileDevice || (opts && opts.force) || isHitmanOrigin() || nearMotel(B.ox, B.gy, B.oz)) {
-      return ensure3D();
-    }
+    if (!CBZ.isMobileDevice || (opts && opts.force) || isHitmanOrigin()) return ensure3D();
+    // (near: it is being made; whoever asks may leave his paper at the door meanwhile, B.pending)
+    if (nearMotel(B.ox, B.gy, B.oz)) ensure3D(true);
     return rm;
   }
 
@@ -1421,7 +1427,7 @@
         if (!B || B.root !== curRoot) ensureAnchor();
         if (!B || isMotelDown(B.lot, B.lot && B.lot.building)) return;
         if (!isHitmanOrigin() && !nearMotel(B.ox, B.gy, B.oz)) return;
-        ensure3D();
+        ensure3D(!isHitmanOrigin());
       } else {
         const S = CBZ.slice;
         if (S && S.stream && (_waitT -= (dt || 0.016)) > 0) return;       // checked twice a second

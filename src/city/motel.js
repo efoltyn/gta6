@@ -1672,8 +1672,8 @@
       S.pop();
       osolid(DO.x1 - 0.06, hz - lw, DO.x1 + 0.02, hz, 0, DO.h);
       // the sign over the door, the hours on the glass
-      S.box("fascia", 1.5, 0.42, 0.1, (DO.x0 + DO.x1) / 2, 2.42, ez + 0.06);
-      S.add(panelGeo(1.44, 0.36, 0, 0, 1, 1), "signOffice", (DO.x0 + DO.x1) / 2, 2.42, ez + 0.122);
+      S.box("fascia", 1.5, 0.35, 0.1, (DO.x0 + DO.x1) / 2, 2.34, ez + 0.06);       // (under the edge of the eave: at 2.42 the eave took the tops of the letters from the street)
+      S.add(panelGeo(1.2, 0.3, 0, 0, 1, 1), "signOffice", (DO.x0 + DO.x1) / 2, 2.34, ez + 0.122);
       S.box("black", 0.7, 0.2, 0.05, swx, 2.0, ez - 0.09);
       S.add(panelGeo(0.66, 0.165, 0, 0, 1, 1), "signVacancy", swx, 2.0, ez - 0.053);
       // the court wall (the night window) and the wall on the side street (a window)

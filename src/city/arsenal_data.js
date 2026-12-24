@@ -98,6 +98,7 @@
       frontier13: { soldiers: 20,  jet: 0, missiles: 0, readiness: 0.35 },   // Orchard Row
       frontier14: { soldiers: 135, jet: 1, missiles: 0, readiness: 0.5 },    // Rivergate
       frontier15: { soldiers: 35,  jet: 0, missiles: 0, readiness: 0.45 },   // Timberline
+      frontier16: { soldiers: 80,  jet: 0, missiles: 0, readiness: 0.55 },   // Port Dawn: an island needs few
     },
     // ---- BUNKERS. roofCE = metres of concrete-equivalent over the room
     // (city/bunkers.js); a GBU-57 dropped by a B-2 from 900 m gets ~4.4 m, and

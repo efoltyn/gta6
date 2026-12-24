@@ -1,6 +1,6 @@
 /* Frontier's airports: three fields that airliners fly between all day.
 
-   JUNIPER, between the capital and Rivergate; MESA VERDE, by the desert road; SOUTHPORT, by the west road. Each is a real
+   JUNIPER, between the capital and Rivergate; COPPER BEND, in the southern desert; SOUTHPORT, by the west road. Each is a real
    field off city/airport_kit.js (runway, taxiway, stands, lights, tower, a terminal one walks through), raised from the few
    numbers below when somebody comes near, and there from the start as a record: systems/airline.js flies between the records.
    Ten airliners, three stands-to-stand legs each and round again; stands and hours are worked out by
@@ -17,7 +17,7 @@
   // yaw: the terminal looks to local +z. PI north, PI/2 east, -PI/2 west. link: where along the kerb the road comes in; road: to where
   const Q=[
     {id:"air-juniper",name:"Juniper International",city:"Juniper",code:"JNP",x:-600,z:-230,yaw:Math.PI,link:-100,road:-700,hub:true},
-    {id:"air-mesa",name:"Mesa Verde Field",city:"Mesa Verde",code:"MSV",x:1978,z:1300,yaw:Math.PI/2,link:-90,road:2400,grass:0xa8875a},
+    {id:"air-copper",name:"Copper Bend Airport",city:"Copper Bend",code:"CPB",x:1550,z:2445,yaw:Math.PI,link:0,road:1900,grass:0xa8875a,wind:1},
     {id:"air-southport",name:"Southport Airport",city:"Southport",code:"SPT",x:-1870,z:1338,yaw:-Math.PI/2,link:-48,road:-2400,wind:1},
   ];
   const EX={x0:-535,x1:535,z0:-92,z1:322},LIVERY=[0x2d5fb0,0xb33636,0x1f7a4d,0xc78a1f],L=F.airports=[],COUNT=10;
@@ -52,7 +52,7 @@
   // which way the lines go round, and where each stands (tools/airline-timetable.mjs: SOLVED)
   const AB=()=>L.map(a=>a.id);
   const LINES=()=>{const I=AB(),n=I.length,o=[];for(let i=0;i<COUNT;i++){const loop=[];for(let k=0;k<n;k++)loop.push(I[((i%2?-1:1)*k+i+3*n)%n]);o.push({id:"line"+(i+1),livery:LIVERY[i%4],loop,stands:loop.map((_,k)=>(SOLVED&&SOLVED.stands[i]||[])[k]??(i+k)%4),phase:SOLVED?SOLVED.phase[i]:null});}return o;};
-  const SOLVED={"period":1680,"phase":[204,794,1482,88,350,62,880,1358,518,658],"stands":[[0,0,2],[3,1,2],[1,3,2],[3,2,0],[0,3,3],[1,1,2],[2,2,0],[1,1,1],[3,3,0],[0,1,2]]};/*@SOLVED@*/
+  const SOLVED={"period":1630,"phase":[888,1296,1558,626,480,52,348,202,864,938],"stands":[[0,1,3],[3,3,1],[3,3,3],[0,0,0],[3,3,2],[2,1,0],[0,2,0],[3,1,2],[0,3,1],[3,1,2]]};/*@SOLVED@*/
   const plan=(q,early)=>{
     const s=spec(q),c=W(q,0,115),turned=Math.abs(Math.sin(q.yaw))>.5,hx=turned?207:535,hz=turned?535:207,k=W(q,q.link,275);
     F.reserved.push({id:q.id,kind:"airport",name:q.name,x:c.x,z:c.z,r:Math.hypot(hx,hz),hx,hz,flat:1});
@@ -65,7 +65,7 @@
   F.airportAt=(x,z,pad)=>L.find(a=>x>a.rect.minX-(pad||0)&&x<a.rect.maxX+(pad||0)&&z>a.rect.minZ-(pad||0)&&z<a.rect.maxZ+(pad||0))||null;
   // the highest ground within r of there: what a flight has to clear
   const ground=(x,z,r)=>{let h=F.height(x,z);if(r)for(let i=0;i<8;i++){const a=i*Math.PI/4;h=Math.max(h,F.height(x+Math.cos(a)*r*.7,z+Math.sin(a)*r*.7));}return h;};
-  F.airlineNet=()=>({lines:LINES(),wind:Object.fromEntries(L.map(a=>[a.id,a.q.wind||0])),ground,cruise:620,climb:Math.tan(.16),climbMax:Math.tan(.26),gs:Math.tan(.061),gsMax:Math.tan(.1),desc:Math.tan(.09),descMax:Math.tan(.13),fafAlt:170,ifLeg:1700,moc:15,depLeg:1300,cruiseSeg:400,
+  F.airlineNet=()=>({lines:LINES(),wind:Object.fromEntries(L.map(a=>[a.id,a.q.wind||0])),ground,cruise:620,climb:Math.tan(.16),climbMax:Math.tan(.26),gs:Math.tan(.061),gsMax:Math.tan(.1),desc:Math.tan(.09),descMax:Math.tan(.13),fafAlt:170,ifLeg:1700,moc:13,depLeg:1300,cruiseSeg:400,
     vClimb:80,vTerm:84,vCruise:96,vFaf:66,vApp:56,bank:28,ahead:7,taxi:12,stand:190,fare:60,farePerM:.05,period:SOLVED&&SOLVED.period});
   const records=()=>{for(const a of L){a.spec.rec=C.airfieldRecord(a.spec);a.ap=a.spec.rec.ap;a.ap.busy=true;}C.airlineNet=F.airlineNet();};
   F.airportRecords=records;

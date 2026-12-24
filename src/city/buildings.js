@@ -5819,7 +5819,7 @@
     const FO = CBZ.facadeOpenings;
     const kind = shellDoorKind(opts, dressDef, storeys, shellColorway(cx, cz, 0x888888, opts).facade);
     const doorReach = FO && FO.doorReach && kind !== "deck"
-      ? FO.doorReach(kind === "derelict" ? "house" : kind, { own: !!(dressDef && dressDef.ownDoor), light: kind !== "derelict" && kind !== "shop" }) : 0;
+      ? FO.doorReach(kind === "derelict" ? "house" : kind, { own: !!(dressDef && dressDef.ownDoor), light: kind !== "derelict" && kind !== "shop", canopy: opts.nameOver ? false : undefined }) : 0;
     // the facade's own depth at this size, per parcel (a grammar's details
     // are position-hashed: a brickhouse stoop varies 0.3 m lot to lot), per
     // style / storeys / program / door axis / 0.5 m of plan. ~0.4 ms a run.
@@ -6439,6 +6439,8 @@
         // them in a second file (the drift that floats banners).
         publishOrder: function (rec) { civicOrderRec = rec; },
         slabCx, slabCz, slabW, slabD,
+        // how much air there is before face s (0 -z, 1 +z, 2 -x, 3 +x), to the next house: nothing is lettered where nobody can stand to read it
+        air: opts.wallAir || function () { return 1e9; },
         garageGround: !!opts.garageGround,
         showroom: !!opts.showroom,
         // the engine doors: the order leaves their whole span open
@@ -7341,6 +7343,9 @@
           own: !!(kitDressedDef && kitDressedDef.ownDoor),
           step: !kitDoorDrawn || doorKind === "townhouse",   // a townhouse always gets its stoop
           lampSide: (h01b(0x1a3) < 0.5 ? 1 : -1),
+          // (a deep portal has it on its pier, not in the shade behind that)
+          numberAt: kitDressedDef && kitDressedDef.portal && storeys >= 2 && doorKind !== "shop" ? kitDressedDef.portal : null,
+          canopy: opts.nameOver ? false : undefined,         // the host letters the wall over this door
         });
     }
     for (const roller of rollers) {
@@ -7806,6 +7811,23 @@
   // The connected island district reuses the exact same enterable shell and
   // stair rig, so every added tower behaves like the original city buildings.
   CBZ.cityMakeBuilding = makeBuilding;
+  /* THE AIR BEFORE A WALL, for makeBuilding's opts.wallAir: metres from face s of a shell (x, z, w, d) to the next one on `list` (lots:
+     cx, cz, w, d; `_foot` [x, z, w, d] once it is known what stands there, till then the parcel less a metre). */
+  CBZ.cityWallAir = function (list, self, x, z, w, d) {
+    const A = CBZ.city && CBZ.city.arena, all = A && A.lots && A.lots !== list ? A.lots : null;      // (and whatever else stands there by the time it is asked)
+    return function (s) {
+      const hz = s < 2, out = s === 0 || s === 2 ? -1 : 1; let best = 1e9;
+      for (let i = 0, n = list.length; i < n + (all ? all.length : 0); i++) {
+        const l = i < n ? list[i] : all[i - n]; if (!l || l === self || l.kind === "park" || l.cx == null) continue;
+        const q = l._foot || (i < n ? [l.cx, l.cz, l.w - 1, l.d - 1] : [l.cx, l.cz, l.w, l.d]);
+        if (Math.abs(q[0] - x) < 1 && Math.abs(q[1] - z) < 1) continue;                    // (itself)
+        const side = hz ? Math.abs(q[0] - x) - (q[2] + w) / 2 : Math.abs(q[1] - z) - (q[3] + d) / 2; if (side > -0.2) continue;
+        const gap = hz ? out * (q[1] - z) - (q[3] + d) / 2 : out * (q[0] - x) - (q[2] + w) / 2;
+        if (gap > -1 && gap < best) best = gap;
+      }
+      return Math.max(0, best);
+    };
+  };
   // The ONE shared translucent glass material (windows/shards/awnings pool).
   // Exported so interior builders outside this file (city/exec_office.js's
   // meeting-room front) share the same cached material instance instead of
@@ -9463,6 +9485,13 @@
   }
 
   // public hook (and back-compat wrapper) — every shop building gets dressed
+  /* FURNISHED LATER, AS ONE WALKS UP: a shop whose furniture is long hands its parts over here (CBZ.furnishLater) and they follow, one a
+     piece, within the same walls' rule as the rest. */
+  function* shopSteps(b, lot, door) {
+    const later = CBZ.furnishLater = []; try { furnishShop(b, lot, door); } finally { CBZ.furnishLater = null; }
+    const kind = (b.shop && b.shop.kind) || lot.kind || "shop";
+    for (const it of later) for (let r = { done: false }; !r.done;) { yield; bounded(b, "shop:" + kind, function () { try { r = it.next(); } catch (e) { r = { done: true }; console.error("[" + kind + "]", e); } }); }
+  }
   function furnishShop(b, lot, door) {
     const kind = (lot.building && lot.building.shop && lot.building.shop.kind) || (lot.kind) || "store";
     furnishInterior(b, kind, door);
@@ -11377,7 +11406,7 @@
           apparatus: engines ? { w: 3.7, h: 4.2 } : null, fh: engines ? 4.6 : undefined,
           retail: !!shop.retail, facade: specialFacade, district: dk,
           civic: civicSpec, dress: shopDress,
-          storefront: !porticoLive, houseNumber: addrNum,
+          storefront: !porticoLive, nameOver: !porticoLive, houseNumber: addrNum, wallAir: CBZ.cityWallAir(city.lots, lot, lot.cx, lot.cz, w, d),
         };
         standBack(shopStoreys, shopOpts);
         shopOpts.reach = setback;
@@ -11514,7 +11543,7 @@
           // ground floor placed ~ up to 10 cars; continue the catalog upstairs.
           if (deferShopInt) {
             queueLazyInterior(b, lot.cx, lot.cz, CBZ.steps(function* () {
-              furnishShop(b, lot, door);
+              yield* shopSteps(b, lot, door);
               let carIdx = 10;
               for (let k = 1; k < shopStoreys; k++) { yield; carIdx += showroomFloor(b, dealKind, door, k * FH, carIdx); }
             }), { r: 45 });
@@ -11552,7 +11581,7 @@
           }
           if (deferShopInt) {
             queueLazyInterior(b, lot.cx, lot.cz, CBZ.steps(function* () {
-              furnishShop(b, lot, door);
+              yield* shopSteps(b, lot, door);
               for (let ui = 0; ui < eagerUpperK.length; ui++) {
                 const k = eagerUpperK[ui];
                 yield;
@@ -12358,6 +12387,7 @@
     if (along) plate.rotation.y = di.nx > 0 ? -Math.PI / 2 : Math.PI / 2;
     else if (di.nz > 0) plate.rotation.y = Math.PI;
     plate.renderOrder = 2; plate.userData.shopSign = true; b.group.add(plate);
+    b._namePlate = plate; b._nameBlade = [];
 
     // PROJECTING DOUBLE-SIDED BLADE SIGN (readable looking down the sidewalk!)
     if (runW >= 5.0 && reach >= 0.85) {
@@ -12372,7 +12402,7 @@
       b.group.add(brk);
       const cab = new THREE.Mesh(new THREE.BoxGeometry(...fx(bladeT, bladeH + 0.06, bladeW + 0.06)), mat(0x1b2028));
       cab.position.set(bx, fasC, bz);
-      b.group.add(cab);
+      b.group.add(cab); b._nameBlade.push(brk, cab);
       const bMat = new THREE.MeshBasicMaterial({
         map: signFaceTex(name, color, { compact: true }),
         polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
@@ -12383,7 +12413,7 @@
         bf.position.set(bx + tx * s * (bladeT / 2 + 0.012), fasC, bz + tz * s * (bladeT / 2 + 0.012));
         // Face perpendicular to the building wall (along the sidewalk!)
         bf.rotation.y = along ? (s > 0 ? 0 : Math.PI) : (s > 0 ? Math.PI / 2 : -Math.PI / 2);
-        bf.userData.shopSign = true;
+        bf.userData.shopSign = true; b._nameBlade.push(bf);
         b.group.add(bf);
       }
     }

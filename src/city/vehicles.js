@@ -2342,8 +2342,8 @@
         pushGeo(HG.lip("U", "n"), faceMat(0, 0.16, 0, 0, 0, 0, lx, ly, 1), lipCol, 0.06);
         pushGeo(HG.lip("L", "n"), faceMat(0, 0.16, 0, 0, 0, 0, lx, ly, 1), lipCol, 0.06);
       }
-      if (prof.br && HG && HG.beard) {
-        const bCol = prof.br === "stubble" ? occMixHex(hairHex, skinHex, 0.56) : hairHex;
+      if (prof.br && prof.br !== "stubble" && HG && HG.beard) {
+        const bCol = hairHex;
         pushGeo(HG.beard(prof.br, form), faceMat(0, 0, 0), bCol, 0.08);
       }
     }
@@ -7330,6 +7330,7 @@
   /* WHICH VOICE (systems/carsound.js): the engine that lies under its lid says it (enginebay.js kindOf), a car
      with a file of its own says it itself, a motorcycle by what it is built as. */
   const VOICE = { i4: "sedan", v6: "v6", v8: "truck", v8c: "muscle", i6: "diesel", midi6: "diesel", flat6: "flat6", mid8: "sports", mid12: "v12", mid12g: "hyper", v12: "hush", v12c: "spyder", v8t: "massif", ev: "ev" };
+  CBZ.carVoice = engineFlavor;
   function engineFlavor(car) {
     const feel = car._playerCarFeel, cls = feel && feel.class, u = car.group && car.group.userData;
     if (cls === "motorcycle") return /chopper|cruiser|bobber|scrambler/i.test((car.model && (car.model.name + " " + (car.model.designStyle || ""))) || "") ? "twin" : "bike";
