@@ -2634,7 +2634,7 @@
       }
       // what hangs: off the frame (rigid: the whole floor), a slab across
       // its span, a wall panel over a hole off the panel beside it
-      const limW = S.rigid ? 99 : 1, limT = S.rigid ? 99 : S.frame ? 1 : 3;
+      const limW = S.rigid ? (S.material === "timber" ? 2 : 99) : 1, limT = S.rigid ? (S.material === "timber" ? 3 : 99) : S.frame ? 1 : 3;   // (studs and joists reach two bays, a steel frame the floor)
       for (let q = 0; q < ord.length; q++) {
         const c = ord[q];
         for (const nb of c.lat) {
@@ -3281,7 +3281,7 @@
       yield;
     }
     if (fleshM && fleshM.size) res.meshes = bufMeshes(fleshM, { x: 0, y: 0, z: 0 });
-    if (o.open !== false) openBoxes(S, H, res.chunks);
+    if (o.open !== false) openBoxes(S, H);
     S.active = Math.max(S.active, 3);
     return res;
   }
@@ -3323,7 +3323,8 @@
     }
   }
   function drop1(live, dead, b) { const i = live.indexOf(b); if (i >= 0) live.splice(i, 1); else dead.push(b); }
-  function openBoxes(S, H, list) {
+  function openBoxes(S, H) {
+    let list;
     const U = HU[H.ax], V = HV[H.ax], lo = [0, 0, 0], hi = [0, 0, 0];
     const k = H.rect ? 0.99 : 0.72;
     lo[H.ax] = H.w0; hi[H.ax] = H.w1;
@@ -3332,6 +3333,9 @@
     for (const x of [lo[0], hi[0]]) for (const z of [lo[2], hi[2]]) { _v3.set(x, 0, z).applyMatrix4(S.L); x0 = Math.min(x0, _v3.x); x1 = Math.max(x1, _v3.x); z0 = Math.min(z0, _v3.z); z1 = Math.max(z1, _v3.z); }
     const y0 = S.gy + lo[1], y1 = S.gy + hi[1];
     const hits = function (b) { return b.minX < x1 - 0.02 && b.maxX > x0 + 0.02 && b.minZ < z1 - 0.02 && b.maxZ > z0 + 0.02 && (b.y0 == null || b.y0 < y1 - 0.02) && (b.y1 == null || b.y1 > y0 + 0.02); };
+    // (every piece whose cell the hole reaches: the floor piece behind a wall holds a share of its box too)
+    list = [];
+    for (let s = levelOf(S, lo[1]), e = levelOf(S, hi[1]); s <= e; s++) for (const c of S.levels[s]) if (c.standing && c.x1 > lo[0] && c.x0 < hi[0] && c.z1 > lo[2] && c.z0 < hi[2]) list.push(c);
     for (const c of list) shareOut(S, c, hits);
     for (const c of list) {
       if (c.subCols) {
@@ -3661,7 +3665,12 @@
     const wide = o.w / 2 + 0.22, E = 0.5 * o.mass * o.v * o.v;
     const S = structFor(bld, false) || (E * 1.6 > 12 * wide ? structFor(bld, true, { y: at.y + 1, r: 1, direct: true }) : null);
     if (!S || S.failed) return 0;
-    if (!S.ready || S.wantRefine) { S.used = nowT; S.hurry = nowT; return null; }
+    if (!S.ready || S.wantRefine) {
+      S.used = nowT; S.hurry = nowT;
+      // (a car hits once, a tank goes on leaning: the car's blow waits for the cut)
+      if (o.push === 0 && !S.pending.length) { S.idle = false; S.pending.push({ k: "fn", fn: function () { C.ram(bld, at, dx, dz, o); } }); }
+      return null;
+    }
     if (!S.swapped && E + o.mass * 6 < PUNCH[S.material] * wide * 2 * Math.min(1.2, o.h)) return 0;
     if (!S.region.all) { const y = at.y - S.gy; wantRefine(S, y, y + o.h); if (S.wantRefine) return null; }
     swap(S); S.idle = false; S.used = nowT;

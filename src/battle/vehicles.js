@@ -824,7 +824,7 @@ function vehMove(u, sdt, ctrl) {
   // a tank at speed goes through a house (city/collapse.js ram)
   else if (hitEnd && Math.abs(u.ds.v) > 3.5 && CBZ.structure && CBZ.structure.ram && bodyKg(u) > 14000) {
     const k = u.ds.v < 0 ? -1 : 1, sx = Math.sin(u.h) * k, sz = Math.cos(u.h) * k;
-    u.ds.v *= CBZ.structure.ram(u.pos.x + sx * u.vlen, u.pos.y, u.pos.z + sz * u.vlen, sx, sz, { mass: bodyKg(u), v: u.ds.v, w: u.vwid * 2, h: 2.4 });
+    u.ds.v *= Math.max(0, CBZ.structure.ram(u.pos.x + sx * u.vlen, u.pos.y, u.pos.z + sz * u.vlen, sx, sz, { mass: bodyKg(u), v: u.ds.v, w: u.vwid * 2, h: 2.4 }));
   }
   else if (hitEnd || (Math.abs(u.ds.v) > 1 && got < Math.abs(u.ds.v) * sdt * 0.3)) u.ds.v = 0;
   u.speed = Math.abs(u.ds.v);

@@ -8820,7 +8820,9 @@
     // the wall takes the same blow: by its energy, so a loaded truck goes where a hatchback scuffs
     if (E > 160 && CBZ.cityDamageBuilding) after("car.wall", () => CBZ.cityDamageBuilding(px, (CBZ.floorAt ? CBZ.floorAt(px, pz) : 0) + 1.0, pz, E > 650 ? 1.4 : 0.8, { glass: false }));
     // (a car goes into a wooden house, a loaded truck through brick: city/collapse.js ram)
-    if (E > 90 && !pole && !trip && CBZ.structure && CBZ.structure.ram) { const d = vehicleDims(car), m = A.m, y0 = car.pos.y || 0; after("car.ram", () => CBZ.structure.ram(px, y0, pz, nx, nz, { mass: m, v: vn, w: +d.width || 1.9, h: +d.height || 1.5, push: 0, byPlayer: own })); }
+    if (E > 90 && !pole && !trip && CBZ.structure && CBZ.structure.ram) { const d = vehicleDims(car), m = A.m, y0 = car.pos.y || 0; after("car.ram", () => {
+      if (!CBZ.structure.ram(px, y0, pz, nx, nz, { mass: m, v: vn, w: +d.width || 1.9, h: +d.height || 1.5, push: 0, byPlayer: own }) && E > 650 && CBZ.cityBreach) CBZ.cityBreach(px, pz, Math.min(2.6, 1.6 + E / 3000));
+    }); }
     return vn;
   }
   // scraping along it: sparks, a screech, a line down the paint
