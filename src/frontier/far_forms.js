@@ -200,13 +200,15 @@
   }
   /* A HOUSE THAT FELL IS NOT THERE FROM AFAR EITHER, the rest of its street is. (One hole in one house took the far form of the
      whole street away.) What of the picture stands over its lot goes; its heap (city/demolition.js) is seen from anywhere. */
-  const FELL=new Set();
+  const FELL=new Map();      // lot -> [its middle, the triangles that went: where, what]
   function fall(){
-    const S=C.structure,L=S&&S.allLots?S.allLots():[];if(!W)return;
-    for(const l of L){const b=l&&l.building;if(!l||!l.demolished||!b||!(b.w>0))continue;const id=Math.round(b.ox)+","+Math.round(b.oz);if(FELL.has(id))continue;FELL.add(id);
-      const at=W.m.geometry.attributes.position,P=at.array;if(!P)continue;let n=0;const hw=b.w/2+1.2,hd=b.d/2+1.2;
-      for(let i=0;i<P.length;i+=9){const x=(P[i]+P[i+3]+P[i+6])/3-b.ox,z=(P[i+2]+P[i+5]+P[i+8])/3-b.oz;if(x>-hw&&x<hw&&z>-hd&&z<hd){for(let j=3;j<9;j++)P[i+j]=P[i+j%3];n++;}}
-      if(n)at.needsUpdate=true;}
+    const S=C.structure,L=S&&S.allLots?S.allLots():[],D=C.cityDemolition;if(!W)return;
+    // (built again: what went of the picture is put back, also while its town is away)
+    for(const [id,q] of FELL)if(D&&D.ruined&&!D.ruined(q[0])){const at=W.m.geometry.attributes.position,P=at.array;if(P)for(let i=0;i<q[1].length;i++)P.set(q[2].subarray(i*9,i*9+9),q[1][i]);if(q[1].length)at.needsUpdate=true;FELL.delete(id);}
+    for(const l of L){const b=l&&l.building;if(!l||!l.demolished||!b||!(b.w>0)||D&&D.ruined&&!D.ruined(l))continue;const id=Math.round(l.cx)+","+Math.round(l.cz);if(FELL.has(id))continue;
+      const at=W.m.geometry.attributes.position,P=at.array;if(!P)continue;const went=[],kept=[],hw=b.w/2+1.2,hd=b.d/2+1.2;
+      for(let i=0;i<P.length;i+=9){const x=(P[i]+P[i+3]+P[i+6])/3-b.ox,z=(P[i+2]+P[i+5]+P[i+8])/3-b.oz;if(x>-hw&&x<hw&&z>-hd&&z<hd){went.push(i);for(let j=0;j<9;j++)kept.push(P[i+j]);for(let j=3;j<9;j++)P[i+j]=P[i+j%3];}}
+      FELL.set(id,[{cx:l.cx,cz:l.cz},went,Float32Array.from(kept)]);if(went.length)at.needsUpdate=true;}
   }
   function things(root,dt){
     const w=thingMesh(root);if(!w)return;let dirty=false;const look=(w.t-=dt)<=0;if(look){w.t=.25;fall();}

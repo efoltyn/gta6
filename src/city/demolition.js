@@ -995,6 +995,22 @@
     return true;
   }
 
+  /* WHERE ITS TOWN IS WHEN ITS DAY COMES. Let go (core/citystream.js freed it):
+     the next one built there is whole anyway, the record ends. Put away: it is
+     whole to whoever looks from afar (its heap goes, its far form stands
+     again: healed), and the house itself is put back when the town is. Both
+     used to be put back at once, and a dozen boxes of a house that was not
+     there stood on the lot. */
+  function townOf(rec) {
+    const g = rec.lot && rec.lot.building && rec.lot.building.group, A = arena(), root = A && A.root;
+    if (!g || (g.userData && g.userData._cbzFreed)) return "gone";
+    if (!root) return "here";
+    for (let p = g, n = 0; p && n < 16; p = p.parent, n++) if (p === root) return "here";
+    return "away";
+  }
+  // is there still a ruin to be seen on it (city/metro.js, frontier/far_forms.js ask for the far form)
+  D.ruined = function (lot) { const r = lot && ledger.get(keyOf(lot)); return !!r && !r.healed; };
+  D.healed = function (lot) { const r = lot && ledger.get(keyOf(lot)); return !!r && !!r.healed; };
   function rebuild(rec, opts) {
     opts = opts || {};
     const lot = rec.lot, b = lot.building;
@@ -1125,7 +1141,12 @@
     const owned = (healed > 1 && fastPurge()) ? reSetsBegin() : false;
     try {
       for (const rec of recs) {
-        if (!rec.held && now - rec.at >= T_REBUILT) rebuild(rec);
+        if (!rec.held && now - rec.at >= T_REBUILT) {
+          const w = townOf(rec);
+          if (w === "here") rebuild(rec);
+          else if (w === "gone") { clearPhaseProps(rec); CBZ.ruins.drop(rec.k, false); ledger.delete(rec.k); }
+          else if (!rec.healed) { rec.healed = true; clearPhaseProps(rec); CBZ.ruins.drop(rec.k, false); }
+        }
         else setPhase(rec, phaseFor(rec));
       }
     } finally { reSetsEnd(owned); }

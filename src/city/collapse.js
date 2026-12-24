@@ -1227,16 +1227,31 @@
     if (!c.sp) return;
     for (const sp of c.sp) if (!sp.done) { sp.done = true; S.promo.push(sp); }
   }
-  function flushSpans(S) {
+  /* `only`: the ones these pieces are in (they are about to be read); else as
+     many as `ms` allows (a tower going down cut all of its hundred in the
+     frame its first empty cell was crushed). */
+  function flushSpans(S, only, ms) {
     // (never inside a cut or a refine: those own the pieces' buffers until
     // they are banded; the spans wait for the next frame after it)
     if (!S.promo.length || S.disposed || S.gen || S.refining) return;
-    const list = S.promo.splice(0);
+    let list;
+    if (only) {
+      const want = new Set(); for (const c of only) if (c.sp) for (const sp of c.sp) want.add(sp);
+      if (!want.size) return;
+      list = S.promo.filter(function (sp) { return want.has(sp); });
+      if (!list.length) return;
+      S.promo = S.promo.filter(function (sp) { return !want.has(sp); });
+    } else list = S.promo;
+    const t0 = performance.now();
+    let took = 0;
     const V = new Float32Array(ST * 3);
     const P = [V.subarray(0, ST), V.subarray(ST, ST * 2), V.subarray(ST * 2, ST * 3)];
     S.promoting = true;
     try {
-      for (const sp of list) {
+      for (let q = 0; q < list.length; q++) {
+        const sp = list[q];
+        if (ms && q && performance.now() - t0 > ms) break;
+        took = q + 1;
         const rg = sp.rg;
         if (!rg) continue;
         for (let r = 0; r < rg.length; r += 3) {
@@ -1261,23 +1276,20 @@
         sp.rg = null;
       }
     } finally { S.promoting = false; }
+    if (!only) list.splice(0, took);
     // (every piece that took some: a storey refined since is cut down its piers too)
-    const made = [], before = new Map();
-    for (const ch of S.chunks) if (ch.bufs) { made.push(ch); before.set(ch, ch.rg ? ch.rg.length : 0); }
-    if (!made.length) return;
-    makeBands(S, made, S.root);
-    for (const ch of made) {
-      ch.bufs = null;
+    for (const ch of S.chunks) {
+      if (!ch.bufs) continue;
+      const M = ch.bufs, n0 = ch.rg ? ch.rg.length : 0; ch.bufs = null;
+      M.forEach(function (B, mt) { patchPut(S, ch, mt, B); });
       // a piece already gone from the picture draws none of it
-      if (ch.hidden && ch.rg) for (let k = before.get(ch) || 0; k < ch.rg.length; k += 3) {
+      if (ch.hidden && ch.rg) for (let k = n0; k < ch.rg.length; k += 3) {
         const mesh = S.meshes[ch.rg[k]];
-        if (!mesh) continue;
         mesh.geometry.attributes.position.array.fill(0, ch.rg[k + 1] * 3, (ch.rg[k + 1] + ch.rg[k + 2]) * 3);
         S.dirty.add(mesh);
       }
     }
-    S.bytes = bandBytes(S);
-    stats.spans = (stats.spans || 0) + list.length;
+    stats.spans = (stats.spans || 0) + took;
   }
   // take a run / a wall out of the mesh that draws it (remembered: a rebuild
   // puts it back)
@@ -2132,8 +2144,11 @@
 
   /* A set of chunks' own geometry, building-local minus `off`, one geometry
      per material. */
-  function geoOf(S, list, off) {
-    if (S.promo.length) flushSpans(S);
+  function geoOf(S, list, off) { const g = geoSteps(S, list, off); let q; do q = g.next(); while (!q.done); return q.value; }
+  const GEO_STEP = PHONE ? 2500 : 12000;                  // vertices copied between yields
+  function* geoSteps(S, list, off) {
+    if (S.promo.length) flushSpans(S, list);
+    let step = 0;
     const byMat = new Map();
     for (const c of list) {
       const rg = c.rg;
@@ -2145,10 +2160,11 @@
       }
     }
     const out = [];
-    byMat.forEach(function (L, mt) {
+    for (const ent of byMat) {
+      const mt = ent[0], L = ent[1];
       let nv = 0;
       for (let k = 0; k < L.length; k += 3) nv += L[k + 2];
-      if (!nv) return;
+      if (!nv) continue;
       const vc = !!S.meshes[L[0]].geometry.attributes.color;
       const P = new Float32Array(nv * 3), N = new Int8Array(nv * 3), U = new Float32Array(nv * 2), Cc = vc ? new Uint8Array(nv * 3) : null;
       let o = 0;
@@ -2167,6 +2183,7 @@
             else { Cc[o * 3] = 255; Cc[o * 3 + 1] = 255; Cc[o * 3 + 2] = 255; }
           }
         }
+        if ((step += n) > GEO_STEP) { step = 0; yield; if (S.disposed) return out; }
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.BufferAttribute(P, 3));
@@ -2175,7 +2192,7 @@
       if (Cc) g.setAttribute("color", new THREE.BufferAttribute(Cc, 3, true));
       g.boundingSphere = ballOf(P);
       out.push(new THREE.Mesh(g, mt));
-    });
+    }
     // the glass of a piece outside the region was never cut: it is still
     // its panes in the pools, so the piece takes them now, as geometry
     const live = [];
@@ -2186,10 +2203,10 @@
       }
       if (c.liveInst) for (const it of c.liveInst) live.push({ geo: it.im.geometry, mat: it.mat, M: new THREE.Matrix4().fromArray(it.m), col: it.col });
     }
-    if (live.length) for (const ms of liveMeshes(S, live, off)) out.push(ms);
+    if (live.length) { yield; if (S.disposed) return out; for (const ms of liveMeshes(S, live, off)) out.push(ms); }
     // ... and so are the triangles it left in the merged meshes (LIVE)
     const lm = new Map();
-    for (const c of list) if (c.lr) liveTris(S, c, lm);
+    for (const c of list) if (c.lr) { liveTris(S, c, lm); yield; if (S.disposed) return out; }
     if (lm.size) for (const ms of bufMeshes(lm, off)) out.push(ms);
     return out;
   }
@@ -2549,8 +2566,7 @@
   }
   function hideChunk(S, c) {
     if (c.hidden || S.disposed) return;
-    if (S.promo.length) flushSpans(S);
-    c.hidden = true;
+    c.hidden = true;                           // (a span it is in goes dark for it when it is cut)
     if (c.lr) hideLive(S, c);
     if (c.livePanes) for (const gp of c.livePanes) hidePane(gp);
     if (c.liveInst) {
@@ -3488,16 +3504,22 @@
      brick does not. Every piece that comes away has the edges it leaves on
      its neighbours bitten, a few a frame. */
   const RAG_MAX = PHONE ? 14 : TABLET ? 40 : 90;
+  function* ragOne(S, it) {
+    const n = it[0], H = it[1];
+    if (!n.standing || n.hidden) return;
+    S.rags = (S.rags || 0) + 1;
+    const hp = n.hp, r = yield* pierceG(S, H, { mark: false, one: n });
+    n.hp = Math.max(n.hp, hp * 0.85);                              // (a frayed edge carries what it carried)
+    if (r.area > 0.05 && CBZ.debris) { _v3.set(H.ax === 0 ? facePlane(S, n.kind ? 3 : n.f) : H.u, H.ax === 1 ? H.w1 : H.v, H.ax === 0 ? H.u : H.ax === 2 ? (n.kind ? H.v : facePlane(S, n.f)) : H.v).applyMatrix4(S.L); try { CBZ.debris.chips(_v3.x, _v3.y, _v3.z, { material: S.coreMat, count: 3, power: 0.5, dust: false }); } catch (e) {} }
+  }
   function ragEdges(S, budget) {
     const Q = S.ragQ, t0 = performance.now();
-    while (Q.length && (S.rags || 0) < RAG_MAX && performance.now() - t0 < budget) {
-      const it = Q.shift(), n = it[0], H = it[1];
-      if (!n.standing || n.hidden) continue;
-      S.rags = (S.rags || 0) + 1;
-      const hp = n.hp, r = pierce(S, H, { mark: false, one: n });
-      n.hp = Math.max(n.hp, hp * 0.85);                              // (a frayed edge carries what it carried)
-      if (r.area > 0.05 && CBZ.debris) { _v3.set(H.ax === 0 ? facePlane(S, n.kind ? 3 : n.f) : H.u, H.ax === 1 ? H.w1 : H.v, H.ax === 0 ? H.u : H.ax === 2 ? (n.kind ? H.v : facePlane(S, n.f)) : H.v).applyMatrix4(S.L); try { CBZ.debris.chips(_v3.x, _v3.y, _v3.z, { material: S.coreMat, count: 3, power: 0.5, dust: false }); } catch (e) {} }
-    }
+    do {
+      if (!S.ragG) { if (!Q.length || (S.rags || 0) >= RAG_MAX) break; S.ragG = ragOne(S, Q.shift()); }
+      let d = true;
+      try { d = S.ragG.next().done; } catch (e) {}
+      if (d) S.ragG = null;
+    } while (performance.now() - t0 < budget);
     if ((S.rags || 0) >= RAG_MAX) Q.length = 0;
   }
   function fray(S, c) {
@@ -3709,8 +3731,8 @@
      time inside a budget: the hole first, then the glass, the room, the soot. */
   const ACT_MS = PHONE ? 2 : 4;
   function runActs(S) {
-    const A = S.acts, t0 = performance.now();
-    while (A.length && performance.now() - t0 < ACT_MS) {
+    const A = S.acts, t0 = performance.now(), ms = bud(ACT_MS);
+    while (A.length && performance.now() - t0 < ms) {
       let d = true;
       try { d = A[0].next().done; } catch (e) { console.warn("[collapse] strike", e); }
       if (d) A.shift();
@@ -3904,8 +3926,12 @@
     let n = 0;
     while (workHi.length && (n === 0 || performance.now() - t0 < budget)) {
       const f = workHi.shift();
-      try { f(); } catch (e) { console.warn("[collapse] work", e); }
       n++;
+      try {
+        // (a job that hands back its steps is run as far as the frame goes, and is first again in the next)
+        const g = f();
+        if (g && g.next) { let d = false; do d = g.next().done; while (!d && performance.now() - t0 < budget); if (!d) { workHi.unshift(f); break; } }
+      } catch (e) { console.warn("[collapse] work", e); }
     }
     while (work.length && (n === 0 || performance.now() - t0 < budget)) {
       const f = work.shift();
@@ -3922,15 +3948,24 @@
     }
   }
   // a part's picture: its chunks' own geometry about its body's centre
-  function buildPart(p) {
+  // (in steps while nobody waits for it: runWork; whoever needs it now runs it to its end)
+  function buildPart(p) { const g = p.gen || partSteps(p); p.gen = null; while (!g.next().done); }
+  function partJob(p) { return function () { if (p.meshes) return null; if (!p.gen) p.gen = partSteps(p); return p.gen; }; }
+  function* partSteps(p) {
     if (p.meshes) return;
     const B = p.body, S = p.S;
     // (a body that has died since -- settled, broken up, gone as pieces --
     // still wants its picture: the kept rubble, the ghost and the pieces are
     // made of it. Only a structure that is gone has nothing to copy from.)
     if (!B || S.disposed) { for (const c of p.chunks) hideChunk(S, c); p.meshes = []; return; }
-    p.meshes = geoOf(S, p.chunks.filter(function (c) { return c.tris; }), B.com);
-    for (const ms of p.meshes) { ms.castShadow = !PHONE; ms.receiveShadow = true; glassDraw(ms); B.g.add(ms); }
+    const com = B.com.clone(), made = yield* geoSteps(S, p.chunks.filter(function (c) { return c.tris; }), com);
+    if (p.meshes) return;
+    p.gen = null;
+    // (it may have changed hands meanwhile: a segment of a split block has a middle of its own)
+    const H = p.body || B;
+    p.meshes = made;
+    if (H.com.distanceToSquared(com) > 1e-9) for (const ms of made) ms.position.set(com.x - H.com.x, com.y - H.com.y, com.z - H.com.z);
+    for (const ms of p.meshes) { ms.castShadow = !PHONE; ms.receiveShadow = true; glassDraw(ms); H.g.add(ms); }
     for (const c of p.chunks) hideChunk(S, c);
     if (p.ghost && --p.ghost.n <= 0) dropGhost(p.ghost);
   }
@@ -4023,7 +4058,7 @@
         if (ghost) { p.ghost = ghost; ghost.n++; }
         // the bottom part (the one that lands) goes to the head of the queue:
         // it is copied this same frame, inside the budget, never all at once
-        if (!was) { if (p === parts[0]) workHi.unshift(buildPart.bind(null, p)); else workHi.push(buildPart.bind(null, p)); }
+        if (!was) { if (p === parts[0]) workHi.unshift(partJob(p)); else workHi.push(partJob(p)); }
       }
     }
     g.position.copy(B.pos); g.quaternion.copy(B.q);
@@ -4726,15 +4761,29 @@
     if (droppers.indexOf(B) < 0) droppers.push(B);
   }
   const SETTLE_PER_FRAME = PHONE ? 3 : 6;
+  const BAKE_MS = PHONE ? 1.2 : 3;
   function stepBaking() {
     let n = SETTLE_PER_FRAME;
+    const t0 = performance.now(), ms = bud(BAKE_MS);
     for (let i = baking.length - 1; i >= 0 && n > 0; i--) {
       const B = baking[i];
       let ready = true;
       for (const p of B.parts) if (!p.meshes) { ready = false; break; }
       if (!ready) continue;
+      if (!B.sure) {
+        if (!heldAt(B, null)) { baking.splice(i, 1); drop(B); n--; continue; }
+        B.sure = true; B.g.updateMatrixWorld(true);
+      }
+      // its boxes, read off its triangles, in steps
+      if (B.cols2 === undefined) {
+        if (!B.colG) B.colG = surfaceCols(B.g);
+        let q; do q = B.colG.next(); while (!q.done && performance.now() - t0 < ms);
+        if (!q.done) return;
+        B.colG = null; B.cols2 = q.value;
+        if (performance.now() - t0 > ms) return;
+      }
       baking.splice(i, 1);
-      settleNow(B);
+      keepBody(B);
       n--;
     }
   }
@@ -4814,7 +4863,7 @@
       if (B.pos.y < -120) { droppers.splice(i, 1); if (B.g.parent) B.g.parent.remove(B.g); B.g.traverse(function (o) { if (o.isMesh && o.geometry) o.geometry.dispose(); }); continue; }
       B.g.position.copy(B.pos); B.g.quaternion.copy(B.q);
       if (!B.g.matrixAutoUpdate) { B.g.updateMatrix(); B.g.updateMatrixWorld(true); }
-      if (landed) { droppers.splice(i, 1); keepBody(B); }
+      if (landed) { droppers.splice(i, 1); if (B.kept) keepBody(B); else { B.sure = true; B.cols2 = undefined; B.colG = null; if (baking.indexOf(B) < 0) baking.push(B); } }
     }
   }
   /* KEEP: the body is rubble where it lies. It is KEPT as it is (debris.js
@@ -4867,7 +4916,9 @@
          across vertical gaps >= 0.55 m (preserving open windows & arches) and
          marked `noStep: true` so vertical wall edges never act as mid-air floors. */
   const _cw = HAS3 ? new THREE.Vector3() : null;
-  function meshSurfaceCols(group) {
+  function meshSurfaceCols(group) { const g = surfaceCols(group); let q; do q = g.next(); while (!q.done); return q.value; }
+  function* surfaceCols(group) {
+    let work = 0;
     if (!group || !HAS3) return null;
     group.updateMatrixWorld(true);
     const CELL = 0.50;
@@ -4944,19 +4995,21 @@
       }
     }
 
-    group.traverse(function (m) {
-      if (!m || !m.isMesh || !m.visible || !m.geometry) return;
+    const all = []; group.traverse(function (m) { all.push(m); });
+    for (const m of all) {
+      if (!m || !m.isMesh || !m.visible || !m.geometry) continue;
       const mat = Array.isArray(m.material) ? m.material[0] : m.material;
       // Transparent shattered window glass never acts as a solid walking platform
-      if (mat && mat.transparent && mat.opacity < 0.85) return;
-      if (m.userData && m.userData.isGlass) return;
+      if (mat && mat.transparent && mat.opacity < 0.85) continue;
+      if (m.userData && m.userData.isGlass) continue;
       const posAttr = m.geometry.attributes && m.geometry.attributes.position;
-      if (!posAttr || posAttr.count < 3) return;
+      if (!posAttr || posAttr.count < 3) continue;
       const pa = posAttr.array;
       const idx = m.geometry.index ? m.geometry.index.array : null;
       const count = idx ? idx.length : posAttr.count;
       const e = m.matrixWorld.elements;
       for (let i = 0; i + 2 < count; i += 3) {
+        if (++work > 260) { work = 0; yield; }
         const i0 = (idx ? idx[i] : i) * 3;
         const i1 = (idx ? idx[i + 1] : i + 1) * 3;
         const i2 = (idx ? idx[i + 2] : i + 2) * 3;
@@ -5006,10 +5059,11 @@
           }
         } else if (slope < 0.52) {
           // Upright broken wall / steep leaning slab: horizontal blocker only (never a mid-air floor)
-          sampleWallTri(ax, ay, az, bx, by, bz, cx, cy, cz);
+          sampleWallTri(ax, ay, az, bx, by, bz, cx, cy, cz); work += 12;
         }
       }
-    });
+    }
+    yield;
     if (!anyTri) return null;
 
     const out = [];
@@ -5100,7 +5154,8 @@
 
   function bodyCols(B) {
     // Primary path: exact colliders from the body's real visible solid triangles
-    const exact = meshSurfaceCols(B.g);
+    const exact = B.cols2 !== undefined ? B.cols2 : meshSurfaceCols(B.g);
+    B.cols2 = undefined;
     if (exact && exact.length) return exact;
     // Headless / no-mesh fallback: tight per-chunk solids (never merge hollow multi-wall parts)
     const out = [];
@@ -5309,7 +5364,8 @@
     const S = B.S, p = B.parts.shift();
     // its meshes -> pieces, at the body's pose (queued: a block pancaking
     // through ten storeys sheds one every few frames)
-    if (!p.meshes) buildPart(p);
+    // (one that was never drawn on the body is not drawn for the last frame of it: its pieces are made from its solids)
+    if (!p.meshes) { p.gen = null; for (const c of p.chunks) hideChunk(S, c); p.meshes = []; if (p.ghost && --p.ghost.n <= 0) dropGhost(p.ghost); }
     const hold = new THREE.Group();
     hold.position.copy(B.pos); hold.quaternion.copy(B.q);
     for (const ms of p.meshes) { B.g.remove(ms); hold.add(ms); }
@@ -5489,6 +5545,13 @@
   }
   // run the cutters within the frame's budget (the lab and a tool may pass
   // Infinity to cut synchronously)
+  /* A PHONE'S FRAME IS SHARED. Each of the queues below had a budget of its
+     own, and on a tower's worst frame they all had something to do. What is
+     left of one common allowance is what the next one gets (never nothing:
+     every queue moves on a little). */
+  const FRAME_MS = 5;
+  let frameT0 = 0;
+  function bud(ms) { return PHONE ? Math.max(0.25, Math.min(ms, FRAME_MS - (performance.now() - frameT0))) : ms; }
   function runCuts(budgetMs) {
     const t0 = performance.now();
     let L = structs;
@@ -6085,15 +6148,11 @@
   function startWave(S) {
     if (!CBZ.gpuParticles || waves.length > 2) return;
     const n = PHONE ? 9 : 15, R0 = Math.max(S.hw, S.hd) + 1, reach = Math.min(75, 16 + S.h * 1.7), rays = [];
-    let open = 0;
     for (let i = 0; i < n; i++) {
       const a = (i + rnd() * 0.5) / n * 6.2832, dx = Math.cos(a), dz = Math.sin(a), r0 = Math.min(Math.abs(dx) > 1e-3 ? S.hw / Math.abs(dx) : 1e9, Math.abs(dz) > 1e-3 ? S.hd / Math.abs(dz) : 1e9) + 1;
-      let far = reach;
-      if (CBZ.rayColliders) { try { const q = {}; if (CBZ.rayColliders(S.ox + dx * r0, S.gy + 3, S.oz + dz * r0, dx, 0, dz, reach, q) && q.t > 0) far = q.t; } catch (e) {} }
-      if (far > reach * 0.7) open++;
-      rays.push({ dx: dx, dz: dz, r0: r0, far: far, r: 0 });
+      rays.push({ dx: dx, dz: dz, r0: r0, far: 0, r: 0 });
     }
-    waves.push({ S: S, t: 0, acc: 0, rays: rays, reach: reach, push: Math.min(1.6, 1 + 0.5 * (1 - open / n)), col: dustCol(S), y: S.gy, x: S.ox, z: S.oz, k: Math.min(1.5, 0.75 + S.h / 40) * Math.min(1.25, S.m.dust), T: 4 + Math.min(4, S.h / 14), R0: R0 });
+    waves.push({ open: 0, S: S, t: 0, acc: 0, rays: rays, reach: reach, push: 1, col: dustCol(S), y: S.gy, x: S.ox, z: S.oz, k: Math.min(1.5, 0.75 + S.h / 40) * Math.min(1.25, S.m.dust), T: 4 + Math.min(4, S.h / 14), R0: R0 });
   }
   function stepWaves(dt) {
     const GP = CBZ.gpuParticles;
@@ -6101,10 +6160,19 @@
       const w = waves[i];
       w.t += dt; w.acc += dt;
       if (w.t > w.T || !GP) { waves.splice(i, 1); continue; }
+      // (how far each way is open is looked up one way a frame)
+      const u = w.rays.find(function (q) { return !q.far; });
+      if (u) {
+        u.far = w.reach;
+        if (CBZ.rayColliders) { try { const q = {}; if (CBZ.rayColliders(w.x + u.dx * u.r0, w.y + 3, w.z + u.dz * u.r0, u.dx, 0, u.dz, w.reach, q) && q.t > 0) u.far = q.t; } catch (e) {} }
+        if (u.far > w.reach * 0.7) w.open++;
+        w.push = Math.min(1.6, 1 + 0.5 * (1 - w.open / w.rays.length));
+      }
       if (w.acc < 0.17) continue;
       w.acc = 0;
       const f = 1 - Math.pow(1 - w.t / w.T, 2.2);
       for (const q of w.rays) {
+        if (!q.far) continue;
         const lim = q.far < w.reach * 0.7 ? Math.max(1, q.far - 1.5) : q.far * w.push, r = Math.min(lim, f * w.reach * w.push);
         if (q.r >= lim && rnd() < 0.7) continue;                  // it has filled that way
         q.r = r;
@@ -6248,7 +6316,7 @@
     if (!structs.length && !waves.length && !bodies.length && !jobs.length && !work.length && !workHi.length && !workIdle.length && !droppers.length && !baking.length && !settled.length) return;
     const t0 = performance.now();
     dt = Math.min(dt, 0.1);
-    nowT += dt;
+    nowT += dt; frameT0 = t0;
     freeBudget = FREE_PER_FRAME;
     runCuts(SLICE_MS);
     let ta = performance.now(); prof("cut", ta - t0);
@@ -6266,21 +6334,25 @@
       if (S.pending.length && !S.swapped && S.pending[0].o && S.pending[0].o.direct) { swap(S); S.idle = false; continue; }
       while (S.pending.length) { const q = S.pending.shift(); try { applyReq(S, q); } catch (e) { console.warn("[collapse] request", e); } if (q.o && q.o.direct) break; }
       if (scars.size && scars.has(S.grp)) reopen(S);
+      // (a building that is going is cut through while it still leans)
+      if (S.job && !S.precut && S.spans.length) { S.precut = true; for (const sp of S.spans) if (!sp.done) { sp.done = true; S.promo.push(sp); } }
+      if (S.promo.length && S.job) flushSpans(S, null, bud(PHONE ? 1.2 : 3));
       if (!S.swapped) { if (S.idle && nowT - S.used > (PHONE ? 8 : 25)) dispose(S, true); continue; }
       stepSoon(S);
       if (S.acts.length) runActs(S);
-      if (S.ragQ.length) ragEdges(S, PHONE ? 1 : 2);
-      if (S.promo.length) flushSpans(S);
+      if (S.ragQ.length || S.ragG) ragEdges(S, bud(PHONE ? 1 : 2));
+      if (S.promo.length && !S.job) flushSpans(S, null, bud(PHONE ? 1.2 : 3));
       if (S.xv && nowT - S.xT > 2) S.xv = null;           // the live sources' read-back arrays (viewOf)
       S.tick += dt;
-      if (S.active > 0 && S.tick >= TICK) {
+      // (a phone puts the load path off to the next frame when this one is full, twice at most)
+      if (S.active > 0 && S.tick >= TICK && (!PHONE || S.tick > TICK + 0.07 || performance.now() - frameT0 < 2)) {
         S.tick = 0;
         let changed = 0;
         try { changed = solve(S); } catch (e) { console.warn("[collapse] solve", e); }
         if (!changed && !S.condemned) S.active -= TICK;
       }
       { const tb = performance.now(); prof("solve", tb - ta); ta = tb; }
-      runSurgery(S, SURG_MS);
+      runSurgery(S, bud(SURG_MS));
       flushWorld(S);
       { const tb = performance.now(); prof("boxes", tb - ta); ta = tb; }
       // a building nothing is left of, with nothing falling, is done
@@ -6293,7 +6365,7 @@
     stepBodies(dt);
     { const tb = performance.now(); prof("bodies", tb - ta); ta = tb; }
     // (what falls has had its share of a phone's frame: the pieces take what is left of it)
-    runWork(PHONE ? Math.max(0.4, Math.min(WORK_MS, 5 - (ta - t0))) : WORK_MS);
+    runWork(bud(WORK_MS));
     stepBaking();
     { const tb = performance.now(); prof("work", tb - ta); ta = tb; }
     stepDroppers(dt);
