@@ -1075,7 +1075,7 @@
      Another camera draws the pools themselves. ?cfg_DRAW_PACK_LETS=0: every pool draws itself. 
      (It was off in 61: people who walk stood there paler than they are, a red shirt pink, until a list carried the word of their
      material: oddField, words, above. Looked at again close, by day and night: looks/r113/tone1.jpg.) */
-  const LET = 16, LV = LET * 3, LW = 1536, LROWS = 128, LMAX = 12000, SHAPE_MAX = 3000;
+  const LET = 16, LV = LET * 3, LW = 1536, LROWS = 128, LMAX = 8192, SHAPE_MAX = 3000;
   const LT = { tex: { value: null }, d: null, rows: 0, n: 0, by: new WeakMap(), sets: new Map(), used: [], id: 0, lets: 0, all: [], holes: [], ms: 0, msAt: -1 };
   const LOOK_L = { position: 1, normal: 1, color: 1, uv: 1, bodyFx: 1 };
   const soft = (m) => !!(m && m.defines && m.defines.CBZ_SOFT !== undefined);        // (it dissolves before its distance ends, core/sight.js: on a list the row says where that is)
@@ -1106,8 +1106,8 @@
   }
   /* WHO IS NOT DRAWN ANY MORE GIVES HIS PLACE BACK. The table used to be thrown away whole when it was full, and in the next picture
      every shape in sight was written again and the whole of it sent: 236 ms and 94 (Juniper, 24 Dec 2026). */
-  function letsFree() {
-    const old = LT.n > LROOM * LW / LV / 2 * 0.7 ? 480 : 1800;      // (nearly full: sooner, or it doubles for two towns at once)
+  function letsFree(at) {
+    const old = at || (LT.n > LROOM * LW / LV / 2 * 0.7 ? 480 : 1800);      // (nearly full: sooner, or it doubles for two towns at once)
     let n = 0; for (const s of LT.all) { if (V.frame - s.seen <= old) { LT.all[n++] = s; continue; } const i = s.L.indexOf(s); if (i >= 0) s.L.splice(i, 1); LT.holes.push([s.at, s.k]); }
     if (n === LT.all.length) return; LT.all.length = n; const H = LT.holes.sort((a, b) => a[0] - b[0]); let w = 0;
     for (let i = 1; i < H.length; i++) if (H[w][0] + H[w][1] === H[i][0]) H[w][1] += H[i][1]; else H[++w] = H[i];
@@ -1130,7 +1130,10 @@
     if (ahead) { let all = true; for (const a of [P, A.normal, X, C, U, F]) if (!want(a)) all = false; if (!all) return undefined; }
     const t0 = performance.now();
     const p = held(P), n = held(A.normal), x = X ? held(X) : null, c = C ? held(C) : null, u = U ? held(U) : null, f = F ? held(F) : null; if (!p || !n || X && !x || C && !c || U && !u || F && !f) return undefined;
-    s.k = Math.ceil(nt / LET); s.at = letsAt(s.k); if (s.at < 0) return null;
+    s.k = Math.ceil(nt / LET); s.at = letsAt(s.k);
+    // (full: what was in no picture for two seconds goes at once, and the table does not grow for it. It had doubled twice in Frontier, to 24 MB here and as much on the card)
+    if ((s.at < 0 || Math.ceil((s.at + s.k) * LV * 2 / LW) > LT.rows && LT.rows) && V.frame - (LT.freeAt || -99) > 60) { LT.freeAt = V.frame; if (s.at >= 0) { if (s.at + s.k === LT.n) LT.n = s.at; else LT.holes.push([s.at, s.k]); } letsFree(120); s.at = letsAt(s.k); }
+    if (s.at < 0) return null;
     s.seen = V.frame; s.L = L; L.push(s); LT.all.push(s); const need = Math.ceil(LT.n * LV * 2 / LW), T0 = LT.tex.value;
     if (need > LT.rows) {
       let r = Math.max(LROOM, LT.rows); while (r < need) r *= 2; const d = new Uint32Array(LW * r * 4); if (LT.d) d.set(LT.d); LT.d = d; LT.u = new Float32Array(d.buffer); LT.rows = r;

@@ -523,6 +523,7 @@
   CBZ.streamLightAlone = lightAlone;
   function seesFar(name, opts) { return opts && opts.see != null ? !!opts.see : CBZ.FRONTIER ? !COPIED.test(name || "") : OPEN.test(name || ""); }
   function more(j) {
+    if (j.boot && CBZ.slice) { const G = CBZ.sight(); return Math.max(0, Math.max(G.horizonReach || 0, G.reach || 0, G.far || 0) + 60 - Math.max(0, CBZ.slice.view())); }
     if (!j.see || !CBZ.slice) return 0;
     const SG = CBZ.sight(), v = SG.airborne ? 0 : CBZ.slice.view();
     // (what is laid in many steps, a town's ground, its woods, begins a little sooner: five seconds of road on a slow phone)
@@ -1068,6 +1069,7 @@
   function park(job) { return inBatch(parkOne, job); }
   function parkOne(job) {
     stayBehind(job);
+    if (job.boot && job.bld) { const b = job.bld, C = new Set(job.cols), F = new Set(job.plats); for (const c of b.colliders || []) if (c) C.add(c); for (const c of b.platforms || []) if (c) F.add(c); job.cols = Array.from(C); job.plats = Array.from(F); }      // (what was put up in it since)
     for (const k of childrenOf(job)) if (k.state === "built" && k.objs) park(k);
     takeLos(job);
     const away = job.fn ? null : function () { return job.state === "parked"; };
@@ -1117,6 +1119,8 @@
       if (o.geometry) { o.geometry = nothing(); o._cbzPk = undefined; }
       o.parent = null; o.children = []; o.visible = false; o.userData = new Freed();
       if (o._losWalls) o._losWalls = null;
+      if (o._cbzThrift) o._cbzThrift = null;      // (src/frontier/thrift.js: every small piece of the house, by name)
+      if (o.isPiece === true) o._f = null;      // (whoever still holds it holds its numbers and that it is dead, not its places and matrices: core/piece.js)
     }
     return all.length;
   }
@@ -1154,6 +1158,9 @@
     go(b, 0);
     if (Array.isArray(b.colliders)) b.colliders.length = 0;
     if (Array.isArray(b.platforms)) b.platforms.length = 0;
+    // (panes and walls whatever pool they stood in: the glass of a whole town may share one, and that one stands)
+    if (Array.isArray(b.windows)) b.windows.length = 0;
+    if (Array.isArray(b.losMeshes)) b.losMeshes.length = 0;
     if (Array.isArray(b._doorKeep)) b._doorKeep.length = 0;      // (what must stay clear before its doors: said again when it is built again, and twice then)
   }
   /* FREE a far job: everything it made goes, and it is queued to run again.
@@ -2080,8 +2087,35 @@
       lost.delete(j); j._mended = (j._mended || 0) + 1; CBZ.streamStats.mended = (CBZ.streamStats.mended || 0) + 1; freeJob(j); return;
     }
   }
+  /* THE TOWN THE GAME BEGINS IN LEAVES TOO. What the boot stood inside the keep circle was nobody's parcel: with the player in
+     Port Dawn, six kilometres off, Juniper's old middle still stood with 12,654 things and 5,252 walls to be asked by every ray.
+     Its houses are parcels from the moment he is a kilometre from where he began: put away whole when they are past the end of
+     the air, and hung back in before they can be seen (`boot`, more above). They have no builder that could raise them again
+     (they were dealt with the whole town), so they are kept, small. Their merged walls stand on: those are the far picture. */
+  let bootX = null, bootZ = 0, adopted = false;
+  function adoptBoot(P) {
+    if (bootX === null) { bootX = P.pos.x; bootZ = P.pos.z; return; }
+    if (Math.hypot(P.pos.x - bootX, P.pos.z - bootZ) < 1000) return;
+    adopted = true; if (CFG.STREAM_BOOT_TOWN === false || !(CBZ.FRONTIER || CFG.STREAM_BOOT_TOWN === "all")) return;
+    const root = cityRoot(), L = root && root.userData && root.userData.shells; if (!L || !L.length) return;
+    const of = new Map(), mine = [];
+    for (const b of L) {
+      const o = b && b.group; if (!o || o.parent !== root || jobOf(o) || !(b.w > 0) || !(b.d > 0) || (o.userData && (o.userData.dynamic || o.userData.keepFar))) continue;
+      const w = b.w / 2 + 8, d = b.d / 2 + 8, job = { rect: { minX: b.ox - w, maxX: b.ox + w, minZ: b.oz - d, maxZ: b.oz + d }, name: "old house " + Math.round(b.ox) + "," + Math.round(b.oz), pure: false, state: "built", boot: true, bld: b, objs: [{ o: o, parent: root }], cols: [], plats: [], spill: 0 };
+      jobOfTop.set(o, job); of.set(o, job); mine.push(job);
+    }
+    if (!mine.length) return;
+    // its boxes: by its own lists, else by the piece they belong to
+    const own = new Map(); for (const j of mine) { const b = j.bld; for (const c of (b.colliders || []).concat(b.platforms || [])) if (c) own.set(c, j); for (const q of b.windows || []) if (q && q.col) own.set(q.col, j); for (const q of b.doors || []) if (q && q.col) own.set(q.col, j); }
+    const holder = function (c) { const j = own.get(c); if (j) return j; for (let p = c.ref; p; p = p.parent) if (of.has(p)) return of.get(p); return null; };
+    for (const [A, k] of [[CBZ.colliders, "cols"], [CBZ.platforms, "plats"]]) if (A) for (const c of A) { const j = c && holder(c); if (j) j[k].push(c); }
+    for (const j of mine) jobs.push(j);
+    CBZ.streamStats.adopted = mine.length;
+  }
+  CBZ.streamReset = function () { bootX = null; adopted = false; };
   function planTick(force, ms) {
     const s = CBZ.slice; if (!s || !s.stream) return;
+    if (!adopted && !force && CBZ.player && CBZ.player.pos && CBZ.game && CBZ.game.state === "playing") adoptBoot(CBZ.player);
     if (lost.size) mend();
     const P = CBZ.player; if (!P || !P.pos) return;
     const t0 = performance.now();
@@ -2111,7 +2145,7 @@
     for (let i = 0; i < jobs.length; i++) {
       const j = jobs[i];
       if (j.state === "built") continue;
-      if (((VIEW > 0 || force) && jobKeeps(j, spillOf(j) + more(j))) ||
+      if (((VIEW > 0 || force || j.boot) && jobKeeps(j, spillOf(j) + more(j))) ||
           (airLM && isAirLandmark(j) && airLandmarkInRange(j, EYE.x, EYE.z, AH, lead, spillOf(j))) ||
           held(j)) {
         want.push(j);
