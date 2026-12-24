@@ -905,6 +905,8 @@ workfront: { tint: true, build(M, B) {
     return (MATS[mk] = m);
   }
 
+  // (worn cloth seen by itself, not in the crowd's sets: your own sleeve down the lens, with the first gun)
+  (CBZ.drawBehindCard || (CBZ.drawBehindCard = [])).push(function () { return CBZ.warmStandIn ? [CBZ.warmStandIn(material(false), "nc")] : []; });
   const GEO = Object.create(null);
   (CBZ.wornShelves || (CBZ.wornShelves = [])).push(GEO);             // (character.js geoForget)
   /* SITTING DOWN. Cloth under the hips stood straight through the thighs and the

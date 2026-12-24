@@ -1103,6 +1103,7 @@
               walker, as long as fewer than `flight` are still linking;
        send   when the set has nothing left to issue, its geometry and
               textures go up in slices of `bytes` (CBZ.uploadSteps);
+       draw   then one of each of its kinds is drawn, unseen, one a frame;
        make   with no set in hand, the next ready set's make() is called:
               one a frame, never in a frame that issued.
      A frame that ran long (dt over 50 ms: the streamer or a builder is busy)
@@ -1119,7 +1120,7 @@
   }
   const PUMP = {
     sets: [], byId: new Map(), dupes: [], adopted: 0,
-    cur: null, flight: [], touch: [], slowRun: 0, startAt: -1, lastIssue: -99, lit: false,
+    cur: null, flight: [], touch: [], slowRun: 0, drawWait: 0, startAt: -1, lastIssue: -99, lit: false,
     cost: { make: 0, compile: 0, poll: 0, touch: 0, upload: 0, frames: 0, steps: 0 },
     peak: { issue: 0, flight: 0, touch: 0, make: 0 },
   };
@@ -1152,7 +1153,7 @@
     adoptSets();
     for (const s of PUMP.sets) {
       if (s.order > 9) break;                                  // (they are kept in order)
-      if (s.state === "compile" || s.state === "upload" || (s.state === "wait" && s.runs === 0 && setReady(s))) return true;
+      if (s.state === "compile" || s.state === "upload" || s.state === "draw" || (s.state === "wait" && s.runs === 0 && setReady(s))) return true;
     }
     return false;
   }
@@ -1196,6 +1197,58 @@
     if (s.state !== "compile") s.to = frameNo;
     const ms = performance.now() - t0;
     s.ms.make += ms; PUMP.cost.make += ms;
+  }
+  /* AND DRAWN ONCE (LINKED IS NOT DRAWN, above): of each kind in a set one corner, three times the same, with the thing's own
+     material and the same kinds of numbers a corner, behind the lens: nothing of it can be seen, nothing is sent up for it,
+     and the pipeline is there when the thing is. Not what still has a picture to send: that would be its cost now. */
+  const MINI = new Map(); let miniG = null;
+  function miniGeo(g) {
+    const A = g.attributes, inst = !!g.isInstancedBufferGeometry; let k = inst ? "i" : "";
+    for (const n in A) { const a = A[n]; if (a.isInterleavedBufferAttribute || !a.itemSize) return null; k += "|" + n + a.itemSize + (a.normalized ? "n" : "") + (a.isInstancedBufferAttribute ? "i" : "") + (a._cbzGO || a._cbzHeld || !a.array ? "" : a.array.constructor.name); }
+    let q = MINI.get(k); if (q) return q;
+    q = inst ? new THREE.InstancedBufferGeometry() : new THREE.BufferGeometry();
+    for (const n in A) { const a = A[n], T = a._cbzGO || a._cbzHeld || !a.array ? Float32Array : a.array.constructor, C = a.isInstancedBufferAttribute ? THREE.InstancedBufferAttribute : THREE.BufferAttribute; q.setAttribute(n, new C(new T(3 * a.itemSize), a.itemSize, a.normalized)); }
+    if (inst) q.instanceCount = 1;
+    q.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1); MINI.set(k, q); return q;
+  }
+  function picturesSent(m) {
+    const P = CBZ.renderer.properties, there = function (t) { return !t || !t.isTexture || t.isRenderTargetTexture || !!P.get(t).__webglInit; };
+    for (const k in m) if (!there(m[k])) return false;
+    if (m.uniforms) for (const k in m.uniforms) if (m.uniforms[k] && !there(m.uniforms[k].value)) return false;
+    return true;
+  }
+  function miniOf(o) {
+    const m = o.material, g = o.geometry;
+    if (!m || !m.isMaterial || m.visible === false || !g || !g.attributes || !g.attributes.position || o.isBatchedMesh || (g.morphAttributes && g.morphAttributes.position) || !picturesSent(m)) return null;
+    let q = null;
+    if (o.isSprite) q = new THREE.Sprite(m);
+    else {
+      const mg = miniGeo(g); if (!mg) return null;
+      if (o.isInstancedMesh) { q = new THREE.InstancedMesh(mg, m, 1); if (o.instanceColor) q.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3), 3); q.instanceMatrix.array.fill(0); }
+      else if (o.isSkinnedMesh) { if (!o.skeleton) return null; q = new THREE.SkinnedMesh(mg, m); q.bind(o.skeleton, new THREE.Matrix4()); }
+      else if (o.isPoints) q = new THREE.Points(mg, m); else if (o.isLineSegments) q = new THREE.LineSegments(mg, m); else if (o.isMesh) q = new THREE.Mesh(mg, m); else return null;
+    }
+    q.name = "drawn ahead"; q.frustumCulled = q.matrixAutoUpdate = q.castShadow = false; q.receiveShadow = o.receiveShadow; q.renderOrder = o.renderOrder; q.userData.packAll = true; q.userData.noBatch = true; q.raycast = function () {};
+    return q;
+  }
+  // one more of them; false: all of the set have been in a picture
+  function drawOne(s) {
+    if (!miniG) { miniG = new THREE.Group(); miniG.name = "drawn ahead"; miniG.matrixAutoUpdate = false; miniG.userData.dynamic = true; miniG.userData.noBatch = true; }
+    if (miniG.parent !== CBZ.scene) CBZ.scene.add(miniG);
+    for (const q of miniG.children.slice()) { miniG.remove(q); if (q.isInstancedMesh) q.dispose(); }
+    if (!s.kinds) {
+      s.kinds = []; s.at = 0; const had = new Set();
+      for (const root of s.objs || []) root.traverse(function (o) { const m = o.material; if (!m || !m.isMaterial) return; const k = progSig(m, variantOf(o)) + "|" + m.depthTest + m.depthWrite + m.colorWrite; if (!had.has(k)) { had.add(k); s.kinds.push(o); } });
+    }
+    while (s.at < s.kinds.length) {
+      let q = null; try { q = miniOf(s.kinds[s.at++]); } catch (e) { q = null; }
+      if (!q) continue;
+      const e = CBZ.camera.matrixWorld.elements; q.matrix.makeScale(0, 0, 0).setPosition(e[12] + e[8] * 3, e[13] + e[9] * 3, e[14] + e[10] * 3);
+      miniG.add(q); s.drawn = (s.drawn | 0) + 1;
+      return true;
+    }
+    s.kinds = null;
+    return false;
   }
   function pumpStep(dt) {
     const r = CBZ.renderer, L = pumpLimits(), C = PUMP.cost;
@@ -1245,7 +1298,7 @@
       if (got > PUMP.peak.issue) PUMP.peak.issue = got;
       if (PUMP.flight.length > PUMP.peak.flight) PUMP.peak.flight = PUMP.flight.length;
       if (got) PUMP.lastIssue = frameNo;
-      else s.state = s.def.upload === false || !CBZ.uploadSteps ? "done" : "upload";
+      else s.state = s.def.upload === false || !CBZ.uploadSteps ? "draw" : "upload";
       t1 = performance.now(); s.ms.compile += t1 - t0; C.compile += t1 - t0; C.steps++;
     } else if (s.state === "upload") {
       // (a slice draws to a render target, which waits for a link: the rig's
@@ -1260,8 +1313,14 @@
         if (!s.up) s.up = CBZ.uploadSteps(s.objs, { bytes: L.bytes, all: true, shared: true });
         step = s.up.next();
       } catch (e) { s.error = String(e && e.message || e); step = { done: true, value: 0 }; }
-      if (step.done) { s.bytes += step.value | 0; s.up = null; s.state = "done"; }
+      if (step.done) { s.bytes += step.value | 0; s.up = null; s.state = "draw"; }
       t1 = performance.now(); s.ms.upload += t1 - t0; C.upload += t1 - t0; C.steps++;
+    }
+    if (s.state === "draw") {
+      if (PUMP.flight.length || PUMP.touch.length || dt > 0.034 && ++PUMP.drawWait < 120) return;      // (a new pipeline costs its frame something: a quiet one)
+      PUMP.drawWait = 0;
+      let more = false; try { more = drawOne(s); } catch (e) { s.error = String(e && e.message || e); }
+      if (!more) s.state = "done";
     }
     if (s.state === "done" || s.state === "error") {
       s.to = frameNo;
@@ -1418,13 +1477,13 @@
       const s = PUMP.sets[i];
       // (a set whose ready() still says no is not work in hand: a unit file
       // that never arrives, a mode that has no cars)
-      if (s.state === "compile" || s.state === "upload") out.pending.sets++;
+      if (s.state === "compile" || s.state === "upload" || s.state === "draw") out.pending.sets++;
       else if (s.state === "wait") {
         let rdy = true;
         if (typeof s.def.ready === "function") { try { rdy = !!s.def.ready(); } catch (e) { rdy = false; } }
         if (rdy) out.pending.sets++; else out.pending.notReady.push(s.id);
       }
-      out.sets.push({ id: s.id, state: s.state, objects: s.objects, queued: s.reps, programs: s.programs, bytes: s.bytes, frames: s.to >= 0 ? s.to - s.from : -1,
+      out.sets.push({ id: s.id, state: s.state, objects: s.objects, queued: s.reps, drawn: s.drawn | 0, programs: s.programs, bytes: s.bytes, frames: s.to >= 0 ? s.to - s.from : -1,
         ms: round(s.ms.make + s.ms.compile + s.ms.upload), makeMs: round(s.ms.make), error: s.error || undefined });
     }
     // who draws with a missed program: one walk of the scene, read only

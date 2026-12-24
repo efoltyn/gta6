@@ -1138,6 +1138,28 @@
      on the title card, so the context and its programs are paid for before
      anybody plays. Blob URLs are also ~60 bytes where a data: URI was ~4 KB in
      every innerHTML rebuild of every grid cell. */
+  /* IN TWO STEPS: he is put before the lens and what he is made of is linked, and the picture is taken when the card says it
+     is. Each new kind of cloth or metal was linked in the draw, one after the other: 750 ms in one frame for a hat with a
+     band and a badge (looks/tour/links.txt, Gang City, 131.5 s). */
+  function stand(obj, then) {
+    if (!boot3()) { dropAsset(obj); then(false); return; }
+    let said = false; const go = function () { if (said) return; said = true; then(shoot(obj)); };
+    if (!R3.compileAsync) { go(); return; }
+    try {
+      while (RHOLD.children.length) RHOLD.remove(RHOLD.children[0]);
+      RHOLD.add(obj); const back = plain(obj);
+      let p = null; try { p = R3.compileAsync(RSCENE, RCAM); } finally { unplain(back); }
+      p.then(function () { if (window.requestIdleCallback) window.requestIdleCallback(go, { timeout: 250 }); else go(); }, go);
+      setTimeout(go, 6000);
+    } catch (e) { go(); }
+  }
+  // the Lambert twin of whatever is shaded by the sky (see (a) below), and back
+  function plain(obj) {
+    const L = [];
+    obj.traverse(function (o) { const m = o.material; if (m && !Array.isArray(m) && m._cbzPbr && m._cbzTwin) { L.push([o, m]); o.material = m._cbzTwin; } });
+    return L;
+  }
+  function unplain(L) { for (let i = 0; i < L.length; i++) L[i][0].material = L[i][1]; }
   function shoot(obj) {
     const T = window.THREE;
     if (!boot3()) { dropAsset(obj); return false; }
@@ -1152,13 +1174,7 @@
       // graphics tiers, and its envMap is the LIVE sky — so the same item baked
       // at midnight would cache darker than at noon. An icon must not depend on
       // the hour. Shoot the Lambert twin, restore afterwards.
-      obj.traverse(function (o) {
-        const m = o.material;
-        if (m && !Array.isArray(m) && m._cbzPbr && m._cbzTwin) {
-          (swapped || (swapped = [])).push([o, m]);
-          o.material = m._cbzTwin;
-        }
-      });
+      swapped = plain(obj);
 
       let box = new T.Box3().setFromObject(RHOLD);
       if (!isFinite(box.min.x) || box.min.x > box.max.x) return false;
@@ -1195,7 +1211,7 @@
     } catch (e) {
       return false;
     } finally {
-      if (swapped) for (let i = 0; i < swapped.length; i++) swapped[i][0].material = swapped[i][1];
+      if (swapped) unplain(swapped);
       dropAsset(obj);
       if (RHOLD) { while (RHOLD.children.length) RHOLD.remove(RHOLD.children[0]); RHOLD.position.set(0, 0, 0); }
     }
@@ -1253,12 +1269,15 @@
     busy = true;
     let obj = null;
     try { obj = job.build(); } catch (e) { obj = null; }
-    if (!obj || !shoot(obj)) { landed(job.k, ""); return; }
-    const cv = R3.domElement;
-    if (!cv.toBlob || !window.URL || !URL.createObjectURL) { landed(job.k, cv.toDataURL("image/png")); return; }
-    try {
-      cv.toBlob(function (b) { landed(job.k, b ? URL.createObjectURL(b) : ""); }, "image/png");
-    } catch (e) { landed(job.k, ""); }
+    if (!obj) { landed(job.k, ""); return; }
+    stand(obj, function (ok) {
+      if (!ok) { landed(job.k, ""); return; }
+      const cv = R3.domElement;
+      if (!cv.toBlob || !window.URL || !URL.createObjectURL) { landed(job.k, cv.toDataURL("image/png")); return; }
+      try {
+        cv.toBlob(function (b) { landed(job.k, b ? URL.createObjectURL(b) : ""); }, "image/png");
+      } catch (e) { landed(job.k, ""); }
+    });
   }
   /* THE TORCH AND THE WEAPON-SLOT FACES (city/weapon_thumbnails.js used to run
      a SECOND offscreen WebGL context for these, with its own toDataURL). One

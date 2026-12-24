@@ -591,6 +591,7 @@
     LOOSE_MAT.onBeforeCompile = fitShader;
     LOOSE_MAT.name = "fitout:loose";
     LOOSE_MAT._shared = true;
+    if (CBZ.softEdge) CBZ.softEdge(LOOSE_MAT);              // (its pools thin out at their end, core/sight.js: put on at the first of them it was another program than the one asked for ahead)
     return LOOSE_MAT;
   }
   // the decals' canvases (B.decal): registered once by whoever paints them
