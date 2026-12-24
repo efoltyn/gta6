@@ -307,6 +307,10 @@
     if (!p || p.ped || !ped || posts.indexOf(p) < 0) return false;
     p.ped = ped; p.adopted = false; liveBodies++; ped._venueStaff = p.venue; if (p.after) { try { p.after(ped); } catch (e) {} } return true;
   };
+  // the other way round: whoever stands here is relieved and walks off by himself, the post is empty (frontier/jail_visit.js)
+  CBZ.cityStaffLet = function (p) { const b = p && p.ped; if (!b) return null; p.ped = null; if (!p.adopted) liveBodies = Math.max(0, liveBodies - 1); p.adopted = false; return b; };
+  // behind a black picture: he stands there when it clears, wherever one looks
+  CBZ.cityStaffNow = function (p) { if (!p || p.lost) return false; if (p.ped) { if ((CBZ.cityPeds || []).indexOf(p.ped) >= 0) return true; dropPost(p, "swept"); } p.came = true; return man(p); };
   function man(p) {
     if (p.res && CBZ.residents) { if (CBZ.residents.body(p.res)) return false; const a = CBZ.homeward && CBZ.homeward.bring(p); if (a) { p.ped = a; p.adopted = true; if (p.after) { try { p.after(a); } catch (e) {} } return true; } if (a === false) return false; }
     // (a) BIND TO THE WORLD FIRST. contracts.js's law: never spawn a body the

@@ -54,7 +54,7 @@
       J.beams.push({b,arm,pool,x:X+ox,z:Z+oz,k:H(x,z,4)*20,way:[[x*.7,z*.6],[x*1.02+Math.sign(x)*15,z*.8],[x*.4,z*.72],[x*.8,z+Math.sign(z)*21]].map(q=>[X+q[0],Z+q[1]])});F.lightAt?.(A,X+x+(Math.abs(x)>=P.w?Math.sign(x)*4:0),9,Z+z+Math.sign(z)*4,0);}
     // ---- the roofs behind the wall, and the three ports that stand through its south side
     for(const [a,b,c,e,h] of P.roofs){const x=(a+b)/2,z=(c+e)/2+P.o,w=b-a,q=e-c;panel(x,h/2,z,w,h,q);K.box("concB",x,h+.15,z,w+.5,.3,q+.5);K.box("snow",x,h+.33,z,w,.06,q);K.box("steel",x+w*.2,h+.8,z-q*.15,2.2,1.1,1.6);K.solid(x-w/2,x+w/2,z-q/2,z+q/2,0,h);}
-    P.ports.forEach((x,i)=>{panel(x,3.5,P.d,10.4,7,14);K.box("concB",x,7.1,P.d,10.8,.24,14.4);K.box("night",x,1.18,P.d+7.015,1.42,2.3,.03);K.box("steel",x,2.42,P.d+7.05,1.7,.12,.1);for(const s of [-1,1])K.box("steel",x+s*.8,1.2,P.d+7.05,.12,2.4,.1);K.box("lamp",x,2.75,P.d+7.08,1,.14,.14);K.solid(x-5.2,x+5.2,P.d-7,P.d+7,0,7);F.lightAt?.(A,X+x,3.4,Z+P.d+9,0);});
+    P.ports.forEach((x,i)=>{panel(x,3.5,P.d,10.4,7,14);K.box("concB",x,7.1,P.d,10.8,.24,14.4);K.box("night",x,1.18,P.d+7.015,1.42,2.3,.03);K.box("steel",x,2.42,P.d+7.05,1.7,.12,.1);for(const s of [-1,1])K.box("steel",x+s*.8,1.2,P.d+7.05,.12,2.4,.1);K.box("lamp",x,2.75,P.d+7.08,1,.14,.14);if(x)K.solid(x-5.2,x+5.2,P.d-7,P.d+7,0,7);else{K.solid(-5.2,-.75,P.d-7,P.d+7,0,7);K.solid(.75,5.2,P.d-7,P.d+7,0,7);K.solid(-.75,.75,P.d-7,P.d+5,0,7);K.solid(-.75,.75,P.d+5,P.d+7,2.4,7);}F.lightAt?.(A,X+x,3.4,Z+P.d+9,0);});
     // ---- before it: the officers' hut, two bollards, the name on the wall, the ground between it and the road
     F.hut(out,{x:24,z:P.d+10,w:6.4,d:5,h:3.4,face:"z+",at:0,dw:1,dh:2.2,wall:"conc",leaf:"dark",iron:"dark",floor:"conc"});out.box("dark",24,3.5,P.d+10,7,.24,5.6);out.box("snow",24,3.7,P.d+10,6.8,.18,5.4);out.box("lamp",24,2.9,P.d+12.62,1.4,.12,.12);F.lightAt?.(A,X+24,3.4,Z+P.d+14,0);
     for(const s of [-1,1]){out.box("yellow",s*3.2,.5,P.d+9,.4,1,.4);out.solid(s*3.2-.3,s*3.2+.3,P.d+8.7,P.d+9.3,0,1);}
@@ -88,7 +88,12 @@
   };
   // ---- a length of it goes
   // a port's outer door: in its frame, or blown off it and flat on the ground before the dark
-  F.portDoor=(J,i,off)=>{const x=J.x+PLAN.ports[i],z=J.z+PLAN.d+7.06;if(off)m4.makeRotationX(-Math.PI/2+.05).multiply(new THREE.Matrix4().makeRotationZ(.22)).setPosition(x+.5,.09,z+3.3);else m4.makeTranslation(x,0,z);J.doors.setMatrixAt(i,m4);J.doors.instanceMatrix.needsUpdate=true;};
+  // (k: how far it stands open, 0 to 1, about its hinge. The middle one is a real opening with a step of room behind it:
+  // whoever comes out comes from there, jail_visit.js; shut, the leaf stops a body and a look)
+  F.portDoor=(J,i,off,k)=>{
+    const x=J.x+PLAN.ports[i],z=J.z+PLAN.d+7.06;if(off)m4.makeRotationX(-Math.PI/2+.05).multiply(new THREE.Matrix4().makeRotationZ(.22)).setPosition(x+.5,.09,z+3.3);else if(k>0){const a=-k*1.8;m4.makeRotationY(a).setPosition(x-.72+Math.cos(a)*.72,0,z-Math.sin(a)*.72);}else m4.makeTranslation(x,0,z);J.doors.setMatrixAt(i,m4);J.doors.instanceMatrix.needsUpdate=true;
+    if(PLAN.ports[i])return;const L=J.leaf||(J.leaf={minX:x-.75,maxX:x+.75,minZ:z-.16,maxZ:z+.04,y0:0,y1:2.4,ref:null}),shut=!off&&!(k>0);if(shut===!!J.leafIn)return;J.leafIn=shut;if(shut){if(C.colliderAdd)C.colliderAdd(L);else C.colliders.push(L);}else if(C.colliderRemove)C.colliderRemove(L);else C.colliders.splice(C.colliders.indexOf(L),1);
+  };
   F.prisonBreach=(J,i,by)=>{
     const s=J.S[i];if(!s||!s.up)return false;s.up=false;(s.gate?J.gate:J.wall).setMatrixAt(s.k,ZERO);(s.gate?J.gate:J.wall).instanceMatrix.needsUpdate=true;if(!s.gate){J.body.setMatrixAt(s.k,ZERO);J.body.instanceMatrix.needsUpdate=true;}J.rubble.setMatrixAt(J.down%16,m4.makeRotationY(s.ax?0:Math.PI/2).setPosition(J.x+s.x,0,J.z+s.z));J.rubble.count=Math.min(16,++J.down);J.rubble.instanceMatrix.needsUpdate=true;
     if(C.colliderRemove)C.colliderRemove(s.col);else{const k=C.colliders.indexOf(s.col);if(k>=0)C.colliders.splice(k,1);if(C.markCollidersDirty)C.markCollidersDirty();}
