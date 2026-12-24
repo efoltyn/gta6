@@ -3754,6 +3754,7 @@
     thN++;
     return r;
   }
+  const thBoats = []; let thBoatT = 0;
   function gatherThreats(dt) {
     if (thFrame === mmFrame) return;
     thFrame = mmFrame;
@@ -3778,7 +3779,12 @@
       t.len = mmLen(o); t.apex = apex; t.eater = eater;
     }
     const sc = CBZ.seaCraft;
-    const list = sc && sc.list ? sc.list() : null;
+    // a city's boats are cars' records (dolphins ride a bow here too, a shoal hears the engine)
+    if (CBZ.cityCars && CBZ.isMarineHull) {
+      thBoatT -= dt;
+      if (thBoatT <= 0) { thBoatT = 1; thBoats.length = 0; for (let i = 0; i < CBZ.cityCars.length; i++) { const c = CBZ.cityCars[i]; if (c && !c.dead && c.pos && CBZ.isMarineHull(c)) thBoats.push(c); } }
+    }
+    const list = sc && sc.list && (!thBoats.length) ? sc.list() : thBoats.length ? thBoats : null;
     if (list) {
       for (let i = 0; i < list.length; i++) {
         const b = list[i];
@@ -3795,7 +3801,7 @@
         if (bvx * bvx + bvz * bvz > 2500) { t.vx = 0; t.vz = 0; } else { t.vx = bvx; t.vz = bvz; }
         if (b._mmLoa == null) {
           let loa = 8;
-          try { const spc = sc.spec && sc.spec(b); if (spc && spc.loa > 0) loa = +spc.loa; } catch (e) {}
+          try { const spc = b.model && CBZ.marineHulls && CBZ.marineHulls.specFor ? CBZ.marineHulls.specFor(b) : sc && sc.spec && sc.spec(b); if (spc && spc.loa > 0) loa = +spc.loa; } catch (e) {}
           b._mmLoa = loa;
         }
         t.spd = sp2; t.len = b._mmLoa; t.apex = false; t.eater = false;
