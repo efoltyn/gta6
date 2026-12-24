@@ -1442,6 +1442,16 @@
     }
     return { P, cover: { band: (a) => (Math.abs(wrapA(a)) > 1.1 && Math.abs(wrapA(a)) < 2.4 ? 0.10 : B(a)), room: () => HA_HAIR } };
   }
+  /* CORNROWS: hair, not a hat, and a hat's way of lying on a skull: rows from the brow over the
+     crown, close as a cap, and their ends in the neck. */
+  function buildCornrows(lod, form) {
+    const H = Head(form), P = parts(), seg = Q(lod, 64, 26), n = 9;
+    const B = band([[0, 0.490], [0.55, 0.478], [1.05, 0.400], [1.35, 0.330], [1.75, 0.300], [2.4, 0.190], [PI, 0.140]]);
+    const G = crownGrid(H, { seg, rowsT: Q(lod, [0, 0.08, 0.2, 0.33, 0.46, 0.6, 0.74, 0.88, 1], [0, 0.4, 0.8, 1]), band: B, radial(a, t, d, R) { const x = d[0] * R; return R + 0.0045 + (lod ? 0.006 : 0.017 * Math.pow(Math.abs(Math.cos(x / 0.60 * n * PI)), 0.8) * (0.85 + 0.15 * Math.sin((d[1] + d[2]) * R * 90))); } });
+    addGrid(P("main"), G, true, HINT_OUT); lipUnder(P("under"), H, G, 0.0008);
+    if (!lod) for (let i = 0; i < 6; i++) { const a = PI + (i / 5 * 2 - 1) * 0.62, y = B(a) + 0.02, r = H.ring(a, y) + 0.008, p = [Math.sin(a) * r, y, Math.cos(a) * r]; tube(P("main"), [p, [p[0] * 1.03, y - 0.07, p[2] * 1.05], [p[0] * 1.02, y - 0.15, p[2] * 1.03]], [[p[0], 0, p[2]], [p[0], 0, p[2]], [p[0], 0, p[2]]], (t) => 0.026 * (1 - 0.45 * t), 0.022, false, 5); }
+    return { P, cover: { hide: true } };
+  }
   /* A FLAT CAP: a soft pancake pulled forward onto its own short peak. */
   function buildFlatcap(lod, form) {
     const H = Head(form), P = parts(), seg = Q(lod, 48, 24);
@@ -2305,6 +2315,7 @@
     trapper: (l, f, v) => buildTrapper(l, f, v),
     flatcap: (l, f) => buildFlatcap(l, f),
     kerchief: (l, f) => buildKerchief(l, f),
+    cornrows: (l, f) => buildCornrows(l, f),
     beret: (l, f, v) => buildBeret(l, f, v),
     durag: (l, f) => buildDurag(l, f),
     bandana: (l, f, v) => buildBandana(l, f, v),
@@ -2543,6 +2554,7 @@
     straw:     { surf: "straw", rough: 0.92, metal: 0.00, bump: 0.016 },
     trapper:   { surf: "felt",  rough: 0.96, metal: 0.00, bump: 0.014 },
     flatcap:   { surf: "twill", rough: 0.94, metal: 0.00, bump: 0.012 },
+    cornrows:  { surf: "knit",  rough: 0.80, metal: 0.00, bump: 0.020 },
     kerchief:  { surf: "twill", rough: 0.92, metal: 0.00, bump: 0.008 },
     durag:     { surf: "satin", rough: 0.42, metal: 0.06, bump: 0.004, envI: 0.72 },
     ballistic: { surf: "composite", rough: 0.78, metal: 0.04, bump: 0.009 },
@@ -2556,7 +2568,7 @@
   const DEFAULTS = {
     ballcap: [0x22262e], peaked: [0x1b2233, 0x0e0f12], milcap: [0x44503a], fedora: [0x3b3a38, 0x151414], trilby: [0x5a5550, 0x1b1a19],
     cowboy: [0x8a6a44, 0x3a2615], bucket: [0x6b7152], sun: [0xe6d3a3, 0x3a2e24], campaign: [0x8a7752, 0x4a3218], hardhat: [0xe8c020],
-    straw: [0xd6bd84, 0x3a2615], trapper: [0x4a3a2a, 0x9a8260], flatcap: [0x4a463e], kerchief: [0x7a2f35],
+    straw: [0xd6bd84, 0x3a2615], trapper: [0x4a3a2a, 0x9a8260], flatcap: [0x4a463e], kerchief: [0x7a2f35], cornrows: [0x17120f],
     beanie: [0x2a2d33], beret: [0x6a1a1e], durag: [0x121316], bandana: [0xa0282a], headband: [0xa0282a], turban: [0x1f3a6b],
     shemagh: [0xd9d2c0, 0x121212], hijab: [0x2b2d3a], hood: [0x2f3136], balaclava: [0x17181b], toque: [0xf4f2ec], firehat: [0x17181a, 0xd9b24a], tophat: [0x141518, 0x7a1b2c], plume: [0xd9b24a, 0xf0ece2], ballistic: [0x4a4d3a], pasgt: [0x4c5236], b6b47: [0x55593f, 0x3b3d2e], riot: [0x14161b], moto: [0x121417, 0xc02828], race: [0xe8e8e8, 0xc41e1e],
   };

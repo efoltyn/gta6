@@ -764,6 +764,7 @@
     });
     const n = rank === "sergeant" ? 3 : rank === "corporal" ? 2 : 0;
     for (let i = 0; i < n; i++) { const y = 0.27 + i * 0.062; P.A.poly("side", [[0.10, y + 0.075], [0.5, y], [0.90, y + 0.075], [0.90, y + 0.112], [0.5, y + 0.037], [0.10, y + 0.112]], GOLD); }
+    if (c && c.short) { delete parts.arms; parts.sleeves = "short"; }
     if (rank === "lieutenant" || rank === "captain") { P.T.rect("side", 0.24, 0, 0.52, 0.085, "#1b2a44"); for (let i = 0; i < (rank === "captain" ? 2 : 1); i++) P.T.rect("side", 0.36 + i * 0.16, 0.010, 0.10, 0.066, GOLD); for (const x of [0.36, 0.60]) for (let i = 0; i < (rank === "captain" ? 2 : 1); i++) P.T.rect("front", x + i * 0.030, 0.085, 0.016, 0.040, GOLD); }
     return parts;
   };
@@ -1854,12 +1855,58 @@
       if (m === 5) { R.rect("back", 0.14, 0.20, 0.72, 0.16, ac); R.rect("back", 0.20, 0.245, 0.60, 0.020, tc); R.rect("back", 0.20, 0.300, 0.44, 0.018, tc); R.rect("front", 0.60, 0.25, 0.17, 0.040, ac); }
       if (m === 6) { let n = seed | 1; const rnd = () => { n = (Math.imul(n, 1103515245) + 12345) >>> 0; return (n >>> 8) / 16777216; }; for (let i = 0; i < 26; i++) R.dot("front", 0.18 + 0.64 * rnd(), 0.30 + 0.45 * rnd(), 0.012 + 0.050 * rnd() * rnd(), "rgba(112,16,14," + (0.30 + 0.4 * rnd()).toFixed(2) + ")"); }
     };
+    /* WHAT IS PRINTED ON IT. Shapes one can name across a street: a number, a skull, a sun going down;
+       and cloths: flowers, dots, leopard, stripes, palms, scales that glitter. */
+    const rng = (n) => { n = (n >>> 0) | 1; return () => { n = (Math.imul(n, 1103515245) + 12345) >>> 0; return (n >>> 8) / 16777216; }; };
+    const digit = (R, col, d, x, y, w, h, css) => { const S = [119, 36, 93, 109, 46, 107, 123, 37, 127, 111][d], t = w * 0.27, g = h * 0.145; for (const [b, a] of [[1, [x, y, w, g]], [2, [x, y, t, h / 2]], [4, [x + w - t, y, t, h / 2]], [8, [x, y + h / 2 - g / 2, w, g]], [16, [x, y + h / 2, t, h / 2]], [32, [x + w - t, y + h / 2, t, h / 2]], [64, [x, y + h - g, w, g]]]) if (S & b) R.rect(col, a[0], a[1], a[2], a[3], css); };
+    const num = (R, n, css, rim) => { for (const [col, y, h, w] of [["front", 0.27, 0.27, 0.17], ["back", 0.17, 0.38, 0.24]]) { const q = String(n).split("").map(Number), W = q.length * w * 1.18 - w * 0.18; q.forEach((d, i) => { const x = 0.5 - W / 2 + i * w * 1.18; if (rim) digit(R, col, d, x - 0.012, y - 0.010, w + 0.024, h + 0.020, rim); digit(R, col, d, x, y, w, h, css); }); } };
+    const cloth = (R, k) => {
+      const r = rng(seed ^ (R === A ? 77 : 5)), limb = R === A || R === L, ky = limb ? 0.30 : 1;
+      for (const col of ALL3) {
+        const wide = col === "front" || col === "back" ? 1 : 0.6, dot = (x, y, q, css) => { const p = []; for (let i = 0; i < 9; i++) { const g = i / 9 * 6.2832; p.push([Math.max(0, Math.min(1, x + Math.cos(g) * q / wide)), Math.max(0, Math.min(1, y + Math.sin(g) * q * 0.7 * ky))]); } R.poly(col, p, css); };
+        if (k === 1) for (let i = 0; i < 26; i++) { const x = r(), y = r(), q = 0.030 + 0.030 * r(); for (let j = 0; j < 5; j++) dot(x + Math.cos(j * 1.257) * q / wide, y + Math.sin(j * 1.257) * q * 0.7 * ky, q * 0.72, i % 3 ? ac : uc); dot(x, y, q * 0.45, i % 3 ? uc : ac); }
+        if (k === 2) for (let j = 0; j < 12; j++) for (let i = 0; i < 7; i++) dot((i + (j & 1 ? 0.5 : 0)) / 6.5, (j + 0.5) / 12, 0.026, ac);
+        if (k === 3) for (let i = 0; i < 60; i++) { const x = r(), y = r(), q = 0.020 + 0.022 * r(); dot(x, y, q * 1.35, "#2a1c12"); dot(x + 0.010, y + 0.004, q * 0.72, ac); }
+        if (k === 4) for (let y = 0.05; y < 1; y += limb ? 0.075 : 0.105) R.rect(col, 0, y, 1, limb ? 0.032 : 0.046, ac);
+        if (k === 5) for (let i = 7; i > 0; i--) dot(0.5, limb ? 0.3 : 0.38, i * 0.115, [ac, uc, tc][i % 3]);
+        if (k === 6) for (let i = 0; i < 15; i++) { const x = r(), y = r(), a = r() * 6.28, q = 0.13 + 0.08 * r(); for (const s of [-0.9, -0.45, 0, 0.45, 0.9]) { const c2 = Math.cos(a + s), s2 = Math.sin(a + s) * 0.7 * ky; R.poly(col, [[x, y], [x + c2 * q * 0.5 - s2 * 0.030, y + s2 * q * 0.5 + c2 * 0.016 * ky], [x + c2 * q, y + s2 * q], [x + c2 * q * 0.5 + s2 * 0.030, y + s2 * q * 0.5 - c2 * 0.016 * ky]].map((p) => [Math.max(0, Math.min(1, p[0])), Math.max(0, Math.min(1, p[1]))]), i & 1 ? ac : uc); } }
+        if (k === 7) { const n = col === "front" || col === "back" ? 15 : 7; for (let j = 0; j < (limb ? 34 : 44); j++) for (let i = 0; i < n; i++) { const q = r(); if (q > 0.40) R.rect(col, (i + (j & 1 ? 0.5 : 0)) / n, j / (limb ? 34 : 44), 0.6 / n, limb ? 0.018 : 0.015, q > 0.93 ? "rgba(255,255,255,0.85)" : q > 0.7 ? "rgba(255,255,255,0.28)" : "rgba(0,0,0,0.22)"); } }
+        if (k === 8) for (let i = 0; i < 30; i++) dot(r(), r(), 0.05 + 0.07 * r(), i % 3 === 0 ? ac : i % 3 === 1 ? uc : lo2);
+        if (k === 9) for (let x = 0.04; x < 1; x += wide === 1 ? 0.09 : 0.15) R.rect(col, x, 0, 0.022, 1, ac);
+        if (k === 10) for (let j = 0; j < 9; j++) for (let i = 0; i < 6; i++) if ((i + j) & 1) R.rect(col, i / 6, j / 9, 1 / 6, 1 / 9, ac);
+      }
+    };
+    const emblem = (R, m) => {
+      const C = (x, y, r, css) => R.dot("front", x, y, r, css), P2 = (p, css) => R.poly("front", p, css);
+      if (m === 8) num(R, c.num != null ? c.num : 23, ac, uc);
+      if (m === 9) { C(0.5, 0.33, 0.150, ac); R.rect("front", 0.41, 0.40, 0.18, 0.085, ac); for (const s of [-1, 1]) C(0.5 + s * 0.062, 0.335, 0.042, tc); P2([[0.5, 0.36], [0.522, 0.395], [0.478, 0.395]], tc); for (let i = 0; i < 4; i++) R.rect("front", 0.432 + i * 0.040, 0.425, 0.008, 0.060, tc); }
+      if (m === 10) { const p = []; for (let i = 0; i < 10; i++) { const g = i / 10 * 6.2832 - 1.5708, r = i & 1 ? 0.070 : 0.175; p.push([0.5 + Math.cos(g) * r, 0.36 + Math.sin(g) * r * 0.72]); } P2(p, ac); }
+      if (m === 11) P2([[0.56, 0.20], [0.40, 0.37], [0.49, 0.37], [0.43, 0.53], [0.62, 0.32], [0.52, 0.32]], ac);
+      if (m === 12) { C(0.5, 0.34, 0.165, ac); for (let i = 0; i < 4; i++) R.rect("front", 0.32, 0.355 + i * 0.030, 0.36, 0.010 + i * 0.003, tc); P2([[0.60, 0.46], [0.625, 0.46], [0.655, 0.25], [0.635, 0.25]], uc); for (const [a, b] of [[0.74, 0.27], [0.56, 0.24], [0.71, 0.21], [0.60, 0.20]]) P2([[0.645, 0.255], [a, b], [0.650, 0.235]], uc); }
+      if (m === 13) { for (let i = 0; i < 3; i++) P2([[0.27 + i * 0.16, 0.47], [0.37 + i * 0.16, 0.47], [0.47 + i * 0.16, 0.26], [0.37 + i * 0.16, 0.26]], i === 1 ? uc : ac); R.rect("front", 0.25, 0.50, 0.50, 0.018, ac); }
+      if (m === 14) for (const col of ALL3) { const n = col === "side" ? 3 : 6; for (let i = 0; i < n; i++) { const x = i / n, w = 1 / n; R.poly(col, [[x, 0.80], [x + w * 0.2, 0.56 + (i & 1) * 0.06], [x + w * 0.45, 0.68], [x + w * 0.7, 0.48 + (i & 1) * 0.05], [x + w, 0.80]], ac); R.poly(col, [[x + w * 0.1, 0.80], [x + w * 0.35, 0.72], [x + w * 0.7, 0.60], [x + w * 0.9, 0.80]], uc); } }
+    };
     const leaves = (R, css, y) => { for (const s of [-1, 1]) R.poly("front", [[0.5 + s * 0.02, 0], [0.5 + s * 0.20, 0], [0.5 + s * 0.19, y * 0.8], [0.5 + s * 0.09, y]], css); };
     const done = (r) => { lived(P, c, seed); T.shade(); if (r.jacket) J.shade(); if (r.arms || r.sleeves !== "none") A.shade(); L.shade(); return r; };
     const cuffs = (css) => { for (const col of ALL3) A.rect(col, 0, 0.90, 1, 0.075, css); };
 
     // (what shows under a hem that ends at the knee: stockings, or her own legs. It was the skirt's cloth down to the shoe: trousers)
-    const stockings = () => { const h = c.sheer && c.skin != null ? hx(c.skin) : hx(trou); for (const col of ALL3) L.rect(col, 0, 0.34, 1, 0.66, h); for (const [x, w] of [[0.28, 0.44], [0.36, 0.28], [0.43, 0.14]]) L.rect("front", x, 0.34, w, 0.64, "rgba(255,255,255,0.022)"); L.rect("back", 0.488, 0.34, 0.024, 0.62, c.sheer ? "rgba(0,0,0,0)" : "rgba(0,0,0,0.22)"); };
+    const stockings = () => { const h = c.sheer && !c.tights && c.skin != null ? hx(c.skin) : hx(trou); for (const col of ALL3) L.rect(col, 0, 0.34, 1, 0.66, h); for (const [x, w] of [[0.28, 0.44], [0.36, 0.28], [0.43, 0.14]]) L.rect("front", x, 0.34, w, 0.64, "rgba(255,255,255,0.022)"); L.rect("back", 0.488, 0.34, 0.024, 0.62, c.sheer ? "rgba(0,0,0,0)" : "rgba(0,0,0,0.22)"); };
+    // no sleeves: the shoulder is his own, and the cloth is two broad straps over it
+    const armholes = (w) => { for (const s of [0, 1]) { const m = (x) => (s ? 1 - x : x); for (const col of ["front", "back"]) { T.poly(col, [[m(0), 0], [m(w), 0], [m(w * 0.80), 0.12], [m(w * 0.45), 0.24], [m(0), 0.33]], skinCss); T.poly(col, [[m(w), 0], [m(w + 0.022), 0], [m(w * 0.80 + 0.022), 0.125], [m(w * 0.45 + 0.02), 0.255], [m(0), 0.355], [m(0), 0.33], [m(w * 0.45), 0.24], [m(w * 0.80), 0.12]], lo2); } } T.rect("side", 0, 0, 1, 0.33, skinCss); T.rect("side", 0, 0.33, 1, 0.022, lo2); };
+    // the back of a jacket that says whose it is
+    const emblemBack = (R) => { const D = (x, y, r, css) => R.dot("back", x, y, r, css); D(0.5, 0.46, 0.27, ac); D(0.5, 0.46, 0.225, tc); D(0.5, 0.44, 0.120, ac); R.rect("back", 0.42, 0.50, 0.16, 0.08, ac); for (const s of [-1, 1]) D(0.5 + s * 0.052, 0.445, 0.034, tc); R.rect("back", 0.16, 0.10, 0.68, 0.085, ac); for (let i = 0; i < 6; i++) R.rect("back", 0.20 + i * 0.105, 0.118, 0.055, 0.050, tc); R.rect("back", 0.24, 0.80, 0.52, 0.070, ac); };
+    const skinCss = hx(c.skin != null ? c.skin : 0xcf9a72);
+    // (a skirt under any top, in a cloth of its own: `len` of the way to the ground)
+    const skirted = (r) => { L.fill(hx(c.skirtc)); stockings(); return Object.assign(r, { hips: 1, legs: 1, hem: { len: c.len != null ? c.len : 0.42, flare: c.flare != null ? c.flare : 1.25, folds: c.flare > 1.5 ? 14 : 6, hex: c.skirtc } }); };
+    if (cut === "slip" || cut === "sundr") {                  // a dress on two straps: for the night, for the sun
+      T.fill(tc); if (c.print) cloth(T, c.print); if (c.shine) for (const [x, w] of [[0.24, 0.10], [0.60, 0.07]]) T.rect("front", x, 0, w, 1, "rgba(255,255,255,0.20)");
+      T.rect("front", 0, 0, 1, 0.155, skinCss); T.rect("back", 0, 0, 1, 0.300, skinCss); T.rect("side", 0, 0, 1, 0.215, skinCss);
+      T.poly("front", [[0, 0.215], [0.27, 0.125], [0.5, 0.235], [0.73, 0.125], [1, 0.215], [1, 0.30], [0, 0.30]], tc); if (c.print === 7) T.poly("front", [[0, 0.215], [0.27, 0.125], [0.5, 0.235], [0.73, 0.125], [1, 0.215], [1, 0.24], [0, 0.24]], hi);
+      for (const s of [-1, 1]) T.rect("front", 0.5 + s * 0.245 - 0.013, 0, 0.026, 0.15, ac); for (const s of [-1, 1]) T.rect("back", 0.5 + s * 0.22 - 0.013, 0, 0.026, 0.31, ac);
+      if (cut === "sundr") for (const col of ALL3) T.rect(col, 0, 0.72, 1, 0.045, ac);
+      L.fill(tc); stockings(); return done({ torso: 1, legs: 1, hips: 1, sleeves: "none", bareNeck: 1, yoke: c.skin, hem: { len: c.len != null ? c.len : cut === "slip" ? 0.40 : 0.55, flare: c.flare != null ? c.flare : cut === "slip" ? 1.06 : 1.55, folds: cut === "slip" ? 4 : 12 } });
+    }
     if (cut === "frock") {                                    // a maid's, a waitress's: collar, cuffs, buttons, to the knee
       T.fill(tc); A.fill(tc); L.fill(tc); leaves(T, uc, 0.17); T.rect("front", 0.492, 0.12, 0.016, 0.62, lo2); for (let i = 0; i < 5; i++) T.dot("front", 0.5, 0.20 + i * 0.115, 0.014, uc);
       for (const x of [0.31, 0.67]) T.poly("front", [[x, 0.30], [x + 0.02, 0.30], [x + (x < 0.5 ? 0.05 : -0.03), 0.76], [x + (x < 0.5 ? 0.03 : -0.05), 0.76]], lo); hemBand(T, lo, TORSO_ROW.waist, 0.03); mark(T, c.mark);
@@ -1875,7 +1922,44 @@
       L.fill(c.skirt ? tc : hx(trou)); if (!c.skirt) trousers(); else stockings();
       return done(c.skirt ? { torso: 1, arms: 1, legs: 1, jacket: 1, hips: 1, hem: { len: 0.48, flare: 1.10, folds: 4 } } : { torso: 1, arms: 1, legs: 1, jacket: 1 });
     }
-    trousers();
+    if (c.skirtc != null) { L.fill(hx(c.skirtc)); stockings(); }
+    else if (c.legg) { L.fill(hx(trou)); if (c.legg === 2) { L.rect("side", 0.40, 0, 0.10, 1, ac); L.rect("side", 0.53, 0, 0.05, 1, ac); } if (c.shine) { L.rect("front", 0.30, 0, 0.14, 1, "rgba(255,255,255,0.22)"); L.rect("side", 0.4, 0, 0.12, 1, "rgba(255,255,255,0.14)"); } }
+    else trousers();
+    if (c.shorts) { for (const col of ALL3) { L.rect(col, 0, 0.465, 1, 0.535, skinCss); L.rect(col, 0, 0.44, 1, 0.030, tone(trou, -0.3)); if (c.socks) L.rect(col, 0, 0.80, 1, 0.20, hx(c.socks)); } }
+    if (cut === "jersey") {                                   // to the thigh, no sleeves, a number one reads from the other pavement
+      T.fill(tc); if (c.print) cloth(T, c.print); T.poly("front", [[0.30, 0], [0.70, 0], [0.5, 0.24]], ac); T.poly("front", [[0.34, 0], [0.66, 0], [0.5, 0.20]], c.open ? skinCss : uc); T.rect("side", 0.10, 0, 0.80, 0.18, ac); T.rect("side", 0.36, 0.18, 0.28, 0.82, ac); T.rect("side", 0.44, 0.18, 0.12, 0.82, uc);
+      num(T, c.num != null ? c.num : 23, ac, uc); armholes(0.085); return done({ torso: 1, legs: 1, sleeves: "none" });
+    }
+    if (cut === "mesh") {                                     // a net over bare skin
+      T.fill(tone(top, 0.08)); for (const col of ALL3) { const n = col === "side" ? 6 : 12; for (let j = 0; j < 30; j++) for (let i = 0; i < n; i++) T.rect(col, (i + 0.2) / n, (j + 0.25) / 30, 0.45 / n, 0.016, skinCss); } hemBand(T, lo2, 0.775, 0.03); T.rect("front", 0.3, 0, 0.4, 0.05, lo2);
+      A.fill(tc); for (const col of ALL3) for (let j = 0; j < 34; j++) for (let i = 0; i < 5; i++) A.rect(col, (i + 0.2) / 5, (j + 0.2) / 34, 0.12, 0.013, skinCss); return done(c.skirtc != null ? skirted({ torso: 1, arms: 1 }) : { torso: 1, arms: 1, legs: 1 });
+    }
+    if (cut === "denimj" || cut === "bomber" || cut === "parka" || cut === "leathj" || cut === "blazer") {
+      const w1 = { denimj: 0.17, bomber: 0.10, parka: 0.13, leathj: 0.20, blazer: 0.05 }[cut], w0 = cut === "blazer" ? 0.17 : 0.13;
+      T.fill(uc); T.poly("front", [[0.36, 0], [0.64, 0], [0.5, 0.15]], tone(under, -0.25)); if (c.mark >= 8) emblem(T, c.mark); hemBand(T, tone(under, -0.2)); J.fill(tc); A.fill(tc); if (c.print) { cloth(J, c.print); cloth(A, c.print); }
+      const st = cut === "denimj" ? "#c98f4a" : lo2;
+      for (const s of [-1, 1]) { const X = (x) => 0.5 + s * x; J.poly("front", [[X(w0), 0], [X(w0 + 0.05), 0], [X(w1 + 0.045), 1], [X(w1), 1]], cut === "bomber" || cut === "leathj" ? "#a9aeb4" : lo2); if (cut === "denimj") { J.rect("front", X(0.32) - 0.12, 0.225, 0.24, 0.012, st); J.poly("front", [[X(0.40), 0.24], [X(0.42), 0.24], [X(0.33), 0.88], [X(0.31), 0.88]], st); J.poly("front", [[X(0.25), 0.24], [X(0.27), 0.24], [X(0.27), 0.88], [X(0.25), 0.88]], st); J.rect("front", X(0.32) - 0.075, 0.27, 0.15, 0.13, lo); J.rect("front", X(0.32) - 0.075, 0.27, 0.15, 0.035, lo2); J.dot("front", X(0.32), 0.295, 0.013, "#d8c49a"); }
+        if (cut === "leathj") { J.poly("front", [[X(0.20), 0.05], [X(0.40), 0.10], [X(0.36), 0.30], [X(0.24), 0.36]], hi); J.poly("front", [[X(0.27), 0.58], [X(0.42), 0.66], [X(0.41), 0.685], [X(0.26), 0.605]], "#b9bec4"); }
+        if (cut === "parka" || cut === "bomber") { J.rect("front", X(0.31) - 0.085, 0.62, 0.17, 0.18, lo); J.rect("front", X(0.31) - 0.085, 0.62, 0.17, 0.045, lo2); }
+        if (cut === "blazer") { J.poly("front", [[X(0.17), 0], [X(0.33), 0], [X(0.36), 0.17], [X(0.07), 0.55]], hi); J.rect("front", X(0.30) - 0.085, 0.66, 0.17, 0.030, lo2); } }
+      if (cut === "bomber") { hemBand(J, ac, 0.90, 0.10); cuffs(ac); J.rect("side", 0.3, 0.40, 0.4, 0.014, lo2); } else if (cut === "denimj") { hemBand(J, lo, 0.92, 0.08); J.rect("back", 0.05, 0.24, 0.9, 0.012, st); for (const x of [0.28, 0.72]) J.rect("back", x, 0.24, 0.014, 0.68, st); cuffs(lo); for (const col of ALL3) A.rect(col, 0, 0.895, 1, 0.010, st); } else cuffs(lo2);
+      if (c.num) emblemBack(J);
+      J.clear("cap", 0, 0, 1, 1); J.clearPoly("front", [[0.5 - w0, 0], [0.5 + w0, 0], [0.5 + w1, 1], [0.5 - w1, 1]]);
+      if (c.skirtc != null) return done(skirted({ torso: 1, arms: 1, jacket: 1 }));
+      return done({ torso: 1, arms: 1, legs: 1, jacket: 1, boxy: cut === "parka" || cut === "bomber" ? 1 : 0 });
+    }
+    if (cut === "hoody") {                                    // pulled over the head: a big print, a pouch, two strings
+      T.fill(tc); A.fill(tc); if (c.print) { cloth(T, c.print); cloth(A, c.print); } T.poly("front", [[0.22, 0.56], [0.78, 0.56], [0.84, 0.76], [0.16, 0.76]], lo); T.poly("front", [[0.22, 0.56], [0.78, 0.56], [0.785, 0.575], [0.215, 0.575]], lo2); emblem(T, c.mark); for (const x of [0.435, 0.545]) { T.rect("front", x, 0.03, 0.018, 0.20, "#ece8de"); T.dot("front", x + 0.009, 0.235, 0.014, "#ece8de"); }
+      hemBand(T, lo2, 0.76, 0.05); cuffs(lo2); const q = { torso: 1, arms: 1, legs: 1, hood: c.up ? undefined : { hex: top } }; return done(c.skirtc != null ? skirted(q) : q);
+    }
+    if (cut === "blouse") {                                   // soft, a bow or a bare collarbone, sleeves to the wrist
+      T.fill(tc); A.fill(tc); if (c.print) { cloth(T, c.print); cloth(A, c.print); } if (c.shine) T.rect("front", 0.22, 0, 0.10, 0.8, "rgba(255,255,255,0.16)"); T.poly("front", [[0.35, 0], [0.65, 0], [0.5, 0.26]], skinCss); for (const s of [-1, 1]) T.poly("front", [[0.5 + s * 0.15, 0], [0.5 + s * 0.20, 0], [0.5 + s * 0.02, 0.32], [0.5, 0.26]], hi); T.rect("front", 0.493, 0.30, 0.014, 0.50, lo); cuffs(lo); hemBand(T, lo, 0.775, 0.02);
+      return done(c.skirtc != null ? skirted({ torso: 1, arms: 1 }) : { torso: 1, arms: 1, legs: 1 });
+    }
+    if (cut === "crop") {                                     // it ends over the navel
+      T.fill(tc); if (c.print) cloth(T, c.print); T.poly("front", [[0.26, 0], [0.74, 0], [0.5, 0.15]], skinCss); emblem(T, c.mark); for (const col of ALL3) { T.rect(col, 0, 0.60, 1, 0.20, skinCss); T.rect(col, 0, 0.575, 1, 0.025, lo2); } T.dot("front", 0.5, 0.70, 0.010, "rgba(60,30,20,0.6)");
+      const q = { torso: 1, sleeves: c.long ? undefined : "short", legs: 1 }; if (c.long) { A.fill(tc); if (c.print) cloth(A, c.print); q.arms = 1; delete q.sleeves; } return done(c.skirtc != null ? skirted(q) : q);
+    }
     if (cut === "boiler") {                                   // one piece, zipped, bands that shine in headlights
       L.fill(tc); L.rect("side", 0.485, 0, 0.03, 1, lo); T.fill(tc); A.fill(tc); T.rect("front", 0.485, 0, 0.030, 1, "#8d9196"); T.rect("front", 0.497, 0, 0.007, 1, "#55595e"); leaves(T, lo, 0.15);
       for (const s of [-1, 1]) { T.rect("front", 0.5 + s * 0.24 - 0.09, 0.26, 0.18, 0.15, lo); T.rect("front", 0.5 + s * 0.24 - 0.09, 0.26, 0.18, 0.030, lo2); }
@@ -1921,25 +2005,27 @@
         const n = R === A ? 5 : col === "front" ? 13 : 6; R.rect(col, 0, y0 - h * 0.75, 1, h * 0.22, uc); R.rect(col, 0, y0 + h * 2.55, 1, h * 0.22, uc);
         for (let k = 0; k < 3; k++) for (let i = 0; i < n; i++) { const y = y0 + (k + 0.05) * h, o = k === 1 ? 0.5 : 0, w = k === 1 ? 0.46 : 0.30; R.poly(col, [[(i + o + 0.5 - w) / n, y], [(i + o + 0.5) / n, y - h * 0.42], [Math.min(1, (i + o + 0.5 + w) / n), y], [(i + o + 0.5) / n, y + h * 0.42]].map((q) => [Math.min(1, q[0]), q[1]]), k === 1 ? ac : uc); }
       }
-      hemBand(T, lo2, 0.76, 0.05); cuffs(lo2); return done({ torso: 1, arms: 1, legs: 1 });
+      if (c.print) { cloth(T, c.print); cloth(A, c.print); } hemBand(T, lo2, 0.76, 0.05); cuffs(lo2); return done(c.skirtc != null ? skirted({ torso: 1, arms: 1 }) : { torso: 1, arms: 1, legs: 1 });
     }
     if (cut === "tank") {                                     // a vest that was white once
-      T.poly("front", [[0.30, 0], [0.70, 0], [0.60, 0.17], [0.40, 0.17]], lo2); for (const col of ALL3) for (let x = 0.03; x < 1; x += col === "front" ? 0.05 : 0.10) T.rect(col, x, 0, 0.012, 0.8, "rgba(0,0,0,0.06)"); T.rect("side", 0.1, 0, 0.8, 0.12, lo2); hemBand(T, lo, 0.775, 0.02);
-      return done({ torso: 1, legs: 1, sleeves: "none" });
+      T.poly("front", [[0.30, 0], [0.70, 0], [0.60, 0.17], [0.40, 0.17]], lo2); for (const col of ALL3) for (let x = 0.03; x < 1; x += col === "front" ? 0.05 : 0.10) T.rect(col, x, 0, 0.012, 0.8, "rgba(0,0,0,0.06)"); T.rect("side", 0.1, 0, 0.8, 0.12, lo2); if (c.print) cloth(T, c.print); emblem(T, c.mark); hemBand(T, lo, 0.775, 0.02); armholes(0.115);
+      return done(c.skirtc != null ? skirted({ torso: 1, sleeves: "none" }) : { torso: 1, legs: 1, sleeves: "none" });
     }
     if (cut === "shirt" || cut === "polo") {
       if (c.stripe) for (const col of ALL3) for (let x = 0.02; x < 1; x += col === "front" ? 0.07 : 0.14) { T.rect(col, x, 0, 0.020, 0.82, rgba(acc, 0.55)); A.rect(col, x, 0, 0.05, 1, rgba(acc, 0.45)); }
       T.poly("front", [[0.42, 0], [0.58, 0], [0.5, cut === "polo" ? 0.17 : 0.13]], tone(top, -0.5)); leaves(T, cut === "polo" && acc !== under ? ac : hi, 0.17); T.rect("front", 0.480, 0.13, 0.040, cut === "polo" ? 0.17 : 0.66, lo); for (let i = 0; i < (cut === "polo" ? 2 : 6); i++) T.dot("front", 0.5, 0.18 + i * 0.105, 0.011, cut === "polo" ? "#efece2" : lo2);
-      if (cut === "shirt" && !c.mark) mark(T, 3); mark(T, c.mark);
-      A.fill(tc); if (c.stripe) for (const col of ALL3) for (let x = 0.05; x < 1; x += 0.16) A.rect(col, x, 0, 0.05, 1, rgba(acc, 0.45)); for (const col of ALL3) { if (c.long) A.rect(col, 0, 0.90, 1, 0.08, lo); else A.rect(col, 0, 0.245, 1, 0.050, cut === "polo" ? ac : lo); }
+      if (c.print) { cloth(T, c.print); T.rect("front", 0.480, 0.13, 0.040, 0.66, lo); leaves(T, hi, 0.17); }
+      if (c.open) { T.poly("front", [[0.33, 0], [0.67, 0], [0.53, c.open === 2 ? 0.80 : 0.46], [0.47, c.open === 2 ? 0.80 : 0.46]], c.open === 2 && c.collar != null ? uc : skinCss); for (const s of [-1, 1]) T.poly("front", [[0.5 + s * 0.17, 0], [0.5 + s * 0.29, 0], [0.5 + s * 0.24, 0.20], [0.5 + s * 0.10, 0.24]], hi); }
+      if (cut === "shirt" && !c.mark && !c.print) mark(T, 3); mark(T, c.mark);
+      A.fill(tc); if (c.print) cloth(A, c.print); if (c.stripe) for (const col of ALL3) for (let x = 0.05; x < 1; x += 0.16) A.rect(col, x, 0, 0.05, 1, rgba(acc, 0.45)); for (const col of ALL3) { if (c.long) A.rect(col, 0, 0.90, 1, 0.08, lo); else A.rect(col, 0, 0.245, 1, 0.050, cut === "polo" ? ac : lo); }
       hemBand(T, lo, 0.775, 0.02); return done(Object.assign({ torso: 1, legs: 1 }, c.long ? { arms: 1 } : { sleeves: "short" }));
     }
-    T.poly("front", [[0.34, 0], [0.66, 0], [0.5, 0.13]], lo2); T.poly("front", [[0.31, 0], [0.34, 0], [0.5, 0.13], [0.66, 0], [0.69, 0], [0.5, 0.165]], lo); A.fill(tc); for (const col of ALL3) A.rect(col, 0, 0.27, 1, 0.022, lo); mark(T, c.mark); hemBand(T, lo, 0.785, 0.015);
-    return done({ torso: 1, legs: 1, sleeves: "short" });
+    T.poly("front", [[0.34, 0], [0.66, 0], [0.5, 0.13]], lo2); T.poly("front", [[0.31, 0], [0.34, 0], [0.5, 0.13], [0.66, 0], [0.69, 0], [0.5, 0.165]], lo); A.fill(tc); if (c.print) cloth(T, c.print); for (const col of ALL3) A.rect(col, 0, 0.27, 1, 0.022, lo); mark(T, c.mark); emblem(T, c.mark); hemBand(T, lo, 0.785, 0.015);
+    return done(c.skirtc != null ? skirted({ torso: 1, sleeves: "short" }) : { torso: 1, legs: 1, sleeves: "short" });
   };
   const CREW_CUTS = { work: 1, check: 1, braces: 1, hoodie: 1, coat: 1, western: 1, silk: 1, varsity: 1, puffer: 1, track: 1, suit: 1 };
   const lerpN2 = (a, b, t) => a + (b - a) * t;
-  const TRADE_KEY = ["cut", "torso", "collar", "legs", "accent", "wear", "mark", "tie", "denim", "cargo", "bands", "oil", "dust", "skirt", "stripe", "long", "rolled", "garter", "piping", "brass", "comb", "up", "sheer"];
+  const TRADE_KEY = ["cut", "torso", "collar", "legs", "accent", "wear", "mark", "tie", "denim", "cargo", "bands", "oil", "dust", "skirt", "stripe", "long", "rolled", "garter", "piping", "brass", "comb", "up", "sheer", "print", "num", "shorts", "legg", "skirtc", "tights", "len", "flare", "shine", "socks", "open", "tr"];
 
   // TRACK JACKET + TRACK PANTS. The stripe is ONE line: flank of the jacket,
   // the side of the sleeve (shoulder to cuff, both lofted segments read the
@@ -3358,6 +3444,7 @@
     const c = rec.colors || {};
     if (id.indexOf("gang:") === 0) {
       // a crew's own cut in the crew's colours: one atlas per cut and colours
+      if (c.tr) return "trade|" + TRADE_KEY.map((k) => (c[k] === true ? 1 : c[k] != null ? c[k] : "")).join("|") + "|" + (c.sheer ? (c.skin != null ? c.skin | 0 : ch && ch.skinTone != null ? ch.skinTone | 0 : 0xcf9a72) : "");
       return "crew|" + (c.cut || "hoodie") + (c.up ? "+" : "") + "|" + (c.torso | 0) + "|" + (c.collar | 0) + "|" + (c.legs | 0) + "|" + (c.accent != null ? c.accent | 0 : -1);
     }
     if (CIVVIE_IDS[id] && !rec.forcePaint) {         // the street nobody
@@ -3378,7 +3465,7 @@
       if (si < 0 || si >= SUIT_STYLES.length) si = 0;
       return "suit|" + si;
     }
-    if (id === "police" && (c.rank || (c.torso != null && c.torso !== 0x24407a))) return "police|" + (c.rank || "") + "|" + (c.torso | 0) + "|" + (c.legs | 0);
+    if (id === "police" && (c.rank || (c.torso != null && c.torso !== 0x24407a))) return "police|" + (c.rank || "") + (c.short ? "~" : "") + "|" + (c.torso | 0) + "|" + (c.legs | 0);
     if (id === "coveralls" && c.torso != null && (c.torso !== 0x3a4150 || c.clean)) return "coveralls|" + (c.torso | 0) + "|" + (c.clean ? 1 : 0);
     if (id === "stage") return "stage|" + (c.cut || "revue") + "|" + (c.torso | 0) + "|" + (c.accent | 0) + "|" + (c.legs | 0) + "|" + (c.coat != null ? c.coat | 0 : -1);
     if (id === "trade") return "trade|" + TRADE_KEY.map((k) => (c[k] === true ? 1 : c[k] != null ? c[k] : "")).join("|") + "|" + (c.sheer ? (c.skin != null ? c.skin | 0 : ch && ch.skinTone != null ? ch.skinTone | 0 : 0xcf9a72) : "");
@@ -4580,7 +4667,7 @@
       // the old box's hem and open at the neck (character.js humanShellSpec).
       const chestM = s.torso && s.torso[0];
       const spec = jf && chestM && CBZ.humanShellSpec ? CBZ.humanShellSpec(ch, "jacket", {
-        y0: chestM.position.y + jf.y - jf.dims[1] / 2, off: (set.parts.boxy ? 0.044 : 0.03) * ((ch.profile && ch.profile.torsoH) || 0.95) / 0.95,
+        y0: chestM.position.y + jf.y - jf.dims[1] / 2, off: (set.parts.boxy ? 0.033 : 0.026) * ((ch.profile && ch.profile.torsoH) || 0.95) / 0.95,
         box: { w: jf.dims[0], h: jf.dims[1], d: jf.dims[2], y: chestM.position.y + jf.y }, origin: chestM.position.y + jf.y,
         // MODELLED LAPELS: the tailored fronts tell the shell where the V runs
         lapel: xr > 0 && set.parts.neck && set.parts.neck.lap ? { xr: xr, yb: set.parts.neck.lap, g0: set.parts.neck.gorge || 0.215 } : null,
