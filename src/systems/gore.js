@@ -6625,6 +6625,20 @@
     const g = a && a.group, mo = g && g._aquaticMouth;
     return (mo && mo.contract && mo.contract.grip && g.parent) ? mo : null;
   }
+  /* A LIMB IS COPIED WITHOUT ITS LUGGAGE. three's clone() writes everything a
+     mesh carries in userData out as text and reads it back (its loft, its
+     paint, its far twin): 5 to 40 ms a limb, in the frame of a blast. The copy
+     points at the same things instead. */
+  function copyLimb(part) {
+    const bag = [];
+    part.traverse(function (o) { bag.push(o, o.userData); o.userData = NO_OPTS; });
+    let fly = null;
+    try { fly = part.clone(); } catch (e) { fly = null; }
+    for (let i = 0; i < bag.length; i += 2) bag[i].userData = bag[i + 1];
+    let k = 1;
+    if (fly) fly.traverse(function (o) { o.userData = Object.assign({}, bag[k]); k += 2; });
+    return fly;
+  }
   function stripSockets(fly) {
     const stripQ = [];
     fly.traverse((o) => { if (o !== fly && o.userData && o.userData.isSocket) stripQ.push(o); });
@@ -6632,7 +6646,8 @@
   }
   function holdInMouth(part, by, mo, key, wet) {
     if (mouthfuls.length >= 6) return false;
-    const fly = part.clone();
+    const fly = copyLimb(part);
+    if (!fly) return false;
     stripSockets(fly);
     fly.visible = true;
     fly.userData.isMouthful = true;               // for the tools: this child of a shark is a meal
@@ -6831,24 +6846,13 @@
     // the part's exact world transform. Never a generic red cube.
     if (!opts.noFly && bits.length < 500) {
       let fly = realGib && realGib.isObject3D ? realGib : null;
-      if (!fly) {
-        try { fly = part.clone(); }
-        catch (e) {
-          // Guard against circular refs inside userData (e.g. LOD proxies) during Object3D.copy
-          const saved = [];
-          part.traverse((o) => { if (o.userData && Object.keys(o.userData).length) { saved.push([o, o.userData]); o.userData = {}; } });
-          try { fly = part.clone(); } catch (e2) { fly = null; }
-          for (let si = 0; si < saved.length; si++) saved[si][0].userData = saved[si][1];
-        }
-      }
+      if (!fly) fly = copyLimb(part);
       if (!fly) return true;
       // strip SOCKETS (hand/weapon mounts) but keep the two-segment limb's
       // `low` joint group — it holds the forearm/shin mesh + cap, and the old
       // "remove every non-Mesh child" loop would amputate the flying gib at
       // the elbow/knee. Sockets are tagged userData.isSocket in character.js.
-      const stripQ = [];
-      if (fly !== realGib) fly.traverse((o) => { if (o !== fly && o.userData && o.userData.isSocket) stripQ.push(o); });
-      for (let i = 0; i < stripQ.length; i++) { if (stripQ[i].parent) stripQ[i].parent.remove(stripQ[i]); }
+      if (fly !== realGib) stripSockets(fly);
       fly.visible = true;
       // A SEVERED LIMB MUST BE VISIBLE EVEN WHEN ITS ORIGINAL IS INSTANCED.
       // entities/pedinstance.js parks pooled body meshes on a private layer
@@ -7141,7 +7145,7 @@
     // already knows WHO died and HOW, so kills arriving from ANY pipeline
     // (player, ped-vs-ped, cops) stamp an entry wound + clothing soak with
     // zero changes at the kill sites. Guarded + self-gating (distance/caps).
-    if (ctx && ctx.ped && CBZ.bodyWound && !bledOut) {
+    if (ctx && ctx.ped && CBZ.bodyWound && !bledOut && !boom && !fallCause && !ranOver) {      // (none of the three leaves a bullet hole)
       // ANCHOR AT THE REAL IMPACT POINT: the kill impulse carries the actual ray
       // hit point (fpsmode threads imp.point) and caliber, so seat the wound THERE
       // on the struck body part — not at the generic gore centre (ped.pos + 1.0)

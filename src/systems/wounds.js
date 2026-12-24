@@ -878,42 +878,45 @@
   const _ppBest = { mesh: null, region: "torso" };
   // Reproject a shot onto the exact posed rig panels (skipping decals so stacked
   // shots never project onto an older bullet hole disc).
-  const markRay = new THREE.Raycaster(), markHits = [];
-  markRay.layers.enableAll();
   const markSlots = ["head", "torso", "pelvis", "arms", "armsLower", "legs", "legsLower"];
+  const _coO = new THREE.Vector3(), _coD = new THREE.Vector3(), _coL = new THREE.Vector3(), _coN = new THREE.Vector3(), _coM = new THREE.Matrix4();
+  const CONTACT = { point: new THREE.Vector3(), object: null };
   function corpseSurface(actor, wp, dir, limit) {
     const ch = actor && actor.char;
     if (!dir || !ch || !ch.skinSlots || ch._people || !actor.group) return null;
-    const ray = markRay.ray;
-    ray.direction.set(dir.x || 0, dir.y || 0, dir.z || 0);
-    if (ray.direction.lengthSq() < 1e-8) return null;
-    ray.direction.normalize();
-    ray.origin.set(wp.x, wp.y, wp.z);
-    if (limit == null) ray.origin.addScaledVector(ray.direction, -0.46);
-    markRay.far = limit != null ? limit : 1.05;
+    _coD.set(dir.x || 0, dir.y || 0, dir.z || 0);
+    if (_coD.lengthSq() < 1e-8) return null;
+    _coD.normalize();
+    _coO.set(wp.x, wp.y, wp.z);
+    if (limit == null) _coO.addScaledVector(_coD, -0.46);
+    let far = limit != null ? limit : 1.05;
     actor.group.updateWorldMatrix(true, true);
-    markHits.length = 0;
-    const testMesh = (m) => {
-      if (!m || !m.isMesh || m.visible === false) return;
-      let parent = m;
-      while (parent && parent !== actor.group && parent.visible) parent = parent.parent;
-      if (parent === actor.group) markRay.intersectObject(m, false, markHits);
+    CONTACT.object = null;
+    const test = function (m) {
+      if (!m || !m.isMesh || m.visible === false || !m.geometry) return;
+      let up = m;
+      while (up && up !== actor.group && up.visible) up = up.parent;
+      if (up !== actor.group) return;
+      const g = m.geometry; if (!g.boundingSphere) g.computeBoundingSphere();
+      // the line into the part's own space: the nearest triangle there (localRay)
+      _coM.copy(m.matrixWorld).invert();
+      _coL.copy(_coO).applyMatrix4(_coM);
+      _coN.copy(_coO).addScaledVector(_coD, far).applyMatrix4(_coM).sub(_coL);
+      const len = _coN.length(); if (!(len > 1e-6)) return; _coN.multiplyScalar(1 / len);
+      const B = g.boundingSphere, t = Math.max(0, Math.min(len, _tmpS.copy(B.center).sub(_coL).dot(_coN)));
+      if (_tmpS.copy(_coL).addScaledVector(_coN, t).distanceToSquared(B.center) > B.radius * B.radius) return;
+      const hit = localRay(g, _coL, _coN, len);
+      if (!hit) return;
+      far *= hit.t / len; CONTACT.object = m; CONTACT.point.copy(hit.p).applyMatrix4(m.matrixWorld);
     };
     for (let s = 0; s < markSlots.length; s++) {
-      const name = markSlots[s];
-      const panels = ch.skinSlots[name];
+      const name = markSlots[s], panels = ch.skinSlots[name];
       if (!panels || (name === "head" && actor._decapped)) continue;
-      for (let j = 0; j < panels.length; j++) {
-        const m = panels[j];
-        testMesh(m);
-        if (name === "arms") { const bm = bareOf(m); if (bm) testMesh(bm); }
-      }
+      for (let j = 0; j < panels.length; j++) { test(panels[j]); if (name === "arms") { const bm = bareOf(panels[j]); if (bm) test(bm); } }
     }
-    if (markHits.length > 1) markHits.sort((a, b) => a.distance - b.distance);
-    const hit = markHits[0] || null;
-    markHits.length = 0;
-    return hit;
+    return CONTACT.object ? CONTACT : null;
   }
+  const _tmpS = new THREE.Vector3();
   CBZ.corpseSurface = corpseSurface;
   function regionOfPart(actor, mesh) {
     const S = actor && actor.char && actor.char.skinSlots;
