@@ -566,7 +566,7 @@ document.body.appendChild(b);}}catch(e){}})();
      Needs core/seed.js for CBZ.hashN; bakes lazily on first request, so it only
      has to precede its first consumer — world/materials.js. -->
 <script src="src/world/textures_surface.js?v=dark1222a+grass1206+mem1220c"></script>
-<script src="src/world/materials.js?v=perf1224i"></script>
+<script src="src/world/materials.js?v=cloth1224"></script>
 <script src="src/world/fuel_station.js?v=dark1222a+bld1122b+bld1122e+safe1203+regbag1208+gnd1209+real7873eb"></script>
 <script src="src/world/prisonkit.js?v=left1123"></script>
 <!-- THE LADDER, DRAWN (world/ladderkit.js): stiles, rungs and a cage built
@@ -633,7 +633,7 @@ document.body.appendChild(b);}}catch(e){}})();
   <script src="src/entities/tattoo.js?v=r45a"></script>
   <!-- shoes by role + the ankle they hang on; before character.js (it fits them at build) -->
   <script src="src/entities/footwear.js?v=rel70"></script>
-  <script src="src/entities/character.js?v=rel70"></script>
+  <script src="src/entities/character.js?v=cloth1224"></script>
   <script src="src/entities/salute.js?v=phone1222a"></script>
   <script src="src/entities/headwear.js?v=rel70"></script>
   <!-- real jewelry (PBR metal, brilliants, draped link chains, pendants): before watch.js (its metals) and bling.js -->
@@ -1423,9 +1423,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- BED COVER: a sleeper goes under a real cloth duvet (systems/bedcover.js). -->
 <script src="src/systems/bedcover.js?v=night1222e"></script>
 <script src="src/city/economy.js?v=perf1224e"></script>
-<script src="src/city/clothes.js?v=rel70+neck1213+armourhats1213"></script>
-<script src="src/entities/dutykit.js?v=anatomy1122"></script>
-<script src="src/entities/wornkit.js?v=rel70"></script>
+<script src="src/city/clothes.js?v=cloth1224+neck1213+armourhats1213"></script>
+<script src="src/entities/dutykit.js?v=cloth1224"></script>
+<script src="src/entities/wornkit.js?v=cloth1224"></script>
 <!-- THE CITY'S LAW over CBZ.brain: cop perception/hearing, the authority
      ladder (warn/order/cuff), witness reports -> wanted, and the "city-law"
      act executor. Pure logic; wanted.js and police.js bind into it. -->
@@ -1443,9 +1443,9 @@ document.body.appendChild(b);}}catch(e){}})();
      demand ladder: a mugger, a doorman, a corner crew, a guard asking first).
      peds.js think() yields to it; nothing runs at parse. -->
 <script src="src/city/ladder.js?v=r41d+ten1209-nb7"></script>
-<script src="src/entities/pedinstance.js?v=perf1226a+phone3+pop1209+mem1220e+mem1220j"></script>
+<script src="src/entities/pedinstance.js?v=cloth1224+phone3+pop1209+mem1220e+mem1220j"></script>
 <!-- THE BLENDER PEOPLE: the nearest peds wear real skinned bodies (MakeHuman CC0 pack, assets/people) driven by their own procedural rig; after pedinstance.js (it hands rigs back) and character.js (facePose) -->
-<script src="src/entities/people.js?v=r45a+corpse1213"></script>
+<script src="src/entities/people.js?v=cloth1224+corpse1213"></script>
 <!-- Occupied structures: floors, a role per floor, access control, boss/VIP
      placement. After peds.js (uses the ped factory + the guard primitive) and
      after interior_programs.js. This is what puts a boss on the top floor. -->
