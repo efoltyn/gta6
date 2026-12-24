@@ -24,6 +24,7 @@
        passer(x, z, k, g)    somebody of this town who is out in the street now
        at(h, i, hour, day)   where he is by the clock (below)     here(h, i)  and as far as one can see it from the street
        someone(x, z, o)      one who is out and has no body yet   body(key, ped)  he has one now (null: no more)
+       census()              how many people each town has, and what they do at an hour
        unit(bx, bz, U)       the home behind the door of a flat   lease(id, ped)  somebody of the city has taken it
    Children live there too and are never counted among the dead.
    ============================================================ */
@@ -31,79 +32,124 @@
   "use strict";
   const CBZ = window.CBZ;
   if (!CBZ || !CBZ.game) return;
-  const F = CBZ.frontier || null;
+  // (asked each time: this file is read long before src/frontier/world.js makes it, and what was kept here was "none")
+  const land = function () { return CBZ.frontier || null; };
   const H = function (a, b, s) { return CBZ.hash01 ? CBZ.hash01(a, b, s) : 0.5; };
   const hour = function () { return CBZ.citySunHour ? CBZ.citySunHour() : 12; };
   const str = function (s) { let h = 7; for (let i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) | 0; return h; };
   const NOFLAT = /^(bank|jewelry|hospital|security|carlot|chop|gas|gym|lodging|casino|club|drugs|stripclub|cityhall|police)$/;
 
   // ---------------------------------------------------------------- the homes
-  let HOMES = [], of = null, ln = -1, metros = -1; const AT = new Map(), IDS = new Map();
+  let HOMES = [], of = null, ln = -1, metros = -1, AT = new Map(), IDS = new Map(), WORKS = new Map(), T = null;      // (T: the list that is being written, beside the one in use)
   const cell = function (x, z) { return Math.round(x) + "," + Math.round(z); };
-  function add(h) { if (IDS.has(h.id)) return; h.s = str(h.id) % 100003; IDS.set(h.id, h); HOMES.push(h); const k = cell(h.bx, h.bz), a = AT.get(k); if (a) a.push(h); else AT.set(k, [h]); }
+  function add(h) { const I = T ? T.IDS : IDS, A = T ? T.AT : AT; if (I.has(h.id)) return; h.s = str(h.id) % 100003; I.set(h.id, h); (T ? T.HOMES : HOMES).push(h); const k = cell(h.bx, h.bz), a = A.get(k); if (a) a.push(h); else A.set(k, [h]); }
   // one adult, or two
   const pair = function (id) { return H(str(id) % 9973, 3, 0x51a) < 0.55 ? 2 : 1; };
   function house(x, z, town) { const id = "house:" + x + "," + z; add({ id: id, kind: "house", x: x, z: z, bx: x, bz: z, n: pair(id), town: town }); }
-  /* a block: flats on every storey over the hall or the shop, two or more a storey. One in seven stands empty.
-     (their ids are the doors': city/interior_programs.js) */
+  /* THE HOUSE AS IT WILL STAND. A town's lot is a record from the start and a building when one comes near (city/towngen.js):
+     its measures, its storeys, its door and its name are there, and they are all the two planners need, city/res_plan.js
+     for a block of flats and city/house_plan.js for whatever lets rooms. Their flats and beds are counted, not guessed. */
   const REAL = new Map();                                    // building -> its real doors, once it stands (unit)
-  function block(x, z, w, d, st, ground, town) {
-    const L = REAL.get(cell(x, z)); if (L) { L.forEach(function (h) { h.town = town; add(h); }); return; }
-    const per = Math.max(2, Math.min(12, Math.round(w * d / 85)));
-    for (let k = ground; k < st; k++) for (let n = 0; n < per; n++) {
-      const id = "apt:" + Math.round(x) + "_" + Math.round(z) + ":" + k + ":" + n; if (H(str(id) % 9973, 5, 0x51b) < 0.14) continue;
-      add({ id: id, kind: "flat", x: x, z: z, bx: x, bz: z, n: pair(id), floor: k, u: n, town: town });
+  function shell(l) {
+    const b = l.building, w = b.w || l.w, d = b.d || l.d, o = b.door || {}, nx = Math.sign(Math.round(o.nx || 0)), nz = Math.sign(Math.round(o.nz || 0)) || (nx ? 0 : 1), x = at0(b.ox, b.x, l.cx), z = at0(b.oz, b.z, l.cz), st = b.storeys | 0 || 1;
+    // (which side the door is on: where its point lies, whichever way its normal was written)
+    const s = ((o.x || 0) - x) * nx + ((o.z || 0) - z) * nz < 0 ? -1 : 1, b2 = { name: b.name, w: w, d: d, storeys: st, FH: b.FH || 3.2, wt: b.wt != null ? b.wt : 0.4, ox: x, oz: z, side: b.side, home: b.home, colliders: [], localDoor: { x: nx * s * w / 2, z: nz * s * d / 2, nx: -nx * s, nz: -nz * s }, floorTops: [], hangar: b.hangar, megaDeck: b.megaDeck };
+    for (let k = 0; k <= st; k++) b2.floorTops.push(k * b2.FH); return b2;
+  }
+  const at0 = function (a, b, c) { return Number.isFinite(a) ? a : Number.isFinite(b) ? b : c; };
+  // flats from storey `ground` up. One in seven stands empty, or whichever its own plan says
+  function* block(l, ground, town, room) {
+    const b = l.building, x = at0(b.ox, b.x, l.cx), z = at0(b.oz, b.z, l.cz), st = b.storeys | 0 || 1, L = REAL.get(cell(x, z)); if (L) { L.forEach(function (h) { h.town = town; h.pl = null; add(h); }); return; }
+    const B = shell(l); if (CBZ.cityStairPlan) try { B.stairPlan = CBZ.cityStairPlan(B) || null; } catch (e) { B.stairPlan = null; }
+    for (let k = ground; k < st; k++) {
+      let P = null; try { P = CBZ.resPlan ? CBZ.resPlan(B, k) : null; } catch (e) { P = null; }
+      const U = P ? P.units.filter(function (u) { return u.kind === "flat"; }) : null, per = U ? U.length : k ? Math.max(1, Math.round(B.w * B.d / 110)) : 0;
+      for (let n = 0; n < per; n++) {
+        const id = "apt:" + Math.round(x) + "_" + Math.round(z) + ":" + k + ":" + n; let none = H(str(id) % 9973, 5, 0x51b) < 0.14;
+        if (U && CBZ.fitoutUnitPlan && !room) try { const q = CBZ.fitoutUnitPlan(Object.assign({ id: id, n: n, floor: k, y: k * B.FH }, U[n]), 0); if (q) none = q.tenant === "vacant"; } catch (e) { /* the share, then */ }
+        if (!none || room) add({ id: id, kind: room ? "room" : "flat", x: x, z: z, bx: x, bz: z, n: room ? 1 : pair(id), floor: k, u: n, town: town });
+      }
+      yield;
     }
+  }
+  /* A small house of rooms (city/house_plan.js): an inn's, with somebody who passes through in each; a bunkhouse, two to a room;
+     flats of a room or two. The one who lives in it is found by the room: the fit-out asks byId(roomId(...)). */
+  const roomId = function (use, x, z, k, i) { return use + ":" + Math.round(x) + "_" + Math.round(z) + ":" + k + ":" + i; };
+  function rooms(l, town) {
+    const b = l.building, x = at0(b.ox, b.x, l.cx), z = at0(b.oz, b.z, l.cz); let P = b._house || null; if (!P && CBZ.cityHouse) { const B = shell(l); try { P = CBZ.cityHouse.plan(B, Object.assign({}, l, { building: B })); } catch (e) { P = null; } }
+    if (!P || !P.floors || P.use === "house" || P.use === "farm") return false; const lets = P.use === "inn" && CBZ.cityLodgingLets ? CBZ.cityLodgingLets(P) : null; let n = 0;
+    P.floors.forEach(function (f, k) { f.rooms.forEach(function (q, i) {
+      const beds = P.use === "inn" ? (q.type === "guest" && !(lets && lets.n === q.n) ? 1 : 0) : q.type === "bunks" ? 2 : q.type === "cubicle" || q.type === "flatstudio" || q.type === "bed" ? 1 : 0;
+      for (let j = 0; j < beds; j++) { n++; add({ id: roomId(P.use === "inn" ? "inn" : "bunk", x, z, k, i + (j ? "." + j : "")), kind: P.use === "inn" ? "room" : "bunk", x: x, z: z, bx: x, bz: z, n: 1, floor: k, u: i, town: town }); }
+    }); });
+    return n > 0;
   }
   /* A flat that stands (city/fitout_plans.js fitoutTenancy): its own door, its own number. The doors guessed off the plan go */
   // (o.kind "room": a hotel's, an inn's or a motel's, let by the night)
   function unit(bx, bz, U, o) {
-    const k = cell(bx, bz), had = IDS.get(U.id); if (had && had.real) { had.U = U; return had; }
+    const k = cell(bx, bz), had = IDS.get(U.id), room = !!(o && o.kind === "room"); if (had && had.real) { had.U = U; return had; }
     let L = REAL.get(k), town = had ? had.town : null; if (!L) { REAL.set(k, L = []); const a = AT.get(k) || []; if (a[0]) town = a[0].town; const out = new Set(a); HOMES = HOMES.filter(function (h) { return !out.has(h); }); for (const h of a) IDS.delete(h.id); AT.delete(k); NEAR.length = 0; }
     else if (L[0]) town = L[0].town;
-    const h = { id: U.id, kind: o && o.kind || "flat", real: true, U: U, x: bx, z: bz, bx: bx, bz: bz, n: o && o.kind === "room" ? 1 : pair(U.id), floor: U.floor | 0, u: U.n | 0, town: town }; L.push(h); add(h); return h;
+    const h = { id: U.id, kind: o && o.kind || "flat", real: true, U: U, x: bx, z: bz, bx: bx, bz: bz, motel: !!(o && o.motel), n: room ? 1 : pair(U.id), floor: U.floor | 0, u: U.n | 0, town: town }; L.push(h); const t = T; T = null; add(h); T = t; return h;
   }
   const NEAR = [];
   function over(x, z, town) { const id = "over:" + Math.round(x) + "_" + Math.round(z); add({ id: id, kind: "over", x: x, z: z, bx: x, bz: z, n: pair(id), town: town }); }
-  function lot(l, town) {
-    const b = l.building; if (!b || !(b.w > 0 && b.d > 0) || b.park) return;
-    const x = Number.isFinite(b.ox) ? b.ox : l.cx, z = Number.isFinite(b.oz) ? b.oz : l.cz, st = b.storeys | 0 || 1;
-    if (b.home || b.resBlock || b._house || l.kind === "home") { if (st >= 3 && !(b._house && b._house.use === "house")) block(x, z, b.w, b.d, st, 1, town); else house(x, z, town); }
-    else if ((b.shop || b.vendorSpot) && st > 1 && st < 4 && !NOFLAT.test(l.kind || "")) over(x, z, town);
+  // whose upper floors nobody lives on
+  const NONE = /^(bank|gas|cityhall|police)$/;
+  function* lot(l, town) {
+    const b = l.building; if (!b || b.park || b.abandoned || b.fuelStation || b.motelOf || l.demolished || !((b.w || l.w) > 0 && (b.d || l.d) > 0)) return;
+    const x = at0(b.ox, b.x, l.cx), z = at0(b.oz, b.z, l.cz), st = b.storeys | 0 || 1, own = !!l.town;       // (own: a town's lot, city/towngen.js)
+    if (b.home || b.resBlock || b._house || l.kind === "home") {
+      if (l.kind === "home" && l.outskirtsId) { house(x, z, town); return; }
+      if (st >= (own ? 4 : 3) && !(b._house && b._house.use === "house") && !b.isHouse || st > 1 && /^apartments$/i.test(b.name || "") && !b.isHouse) { yield* block(l, 0, town, /hotel/i.test(b.name || "")); return; }
+      if (!own || !rooms(l, town)) house(x, z, town); return;
+    }
+    if (!(b.shop || b.vendorSpot)) return;
+    if (l.kind === "lodging") { if (!rooms(l, town)) over(x, z, town); return; }
+    if (own) { if (st > 1 && !NONE.test(l.kind || "")) yield* block(l, 1, town); }
+    else if (st > 1 && st < 4 && !NOFLAT.test(l.kind || "")) over(x, z, town);
   }
   /* Written down a few at a time as soon as the city stands (a planned city has nine thousand buildings), and to
      the end at once when somebody asks before that. */
-  let work = null;
-  function build() { start(); if (work) { while (!work.next().done); work = null; } return HOMES; }
-  if (CBZ.onUpdate) { let t = 0; CBZ.onUpdate(41.96, function (dt) { if (CBZ.game.mode !== "city") return; if (work) { if (work.next().done) work = null; } else if ((t += dt || 0) > 3) { t = 0; start(); } }); }
+  let work = null, hands = null;
+  const next = function () { let q; T = work.T; try { q = work.it.next(); } finally { T = null; } if (q.done) { const t = work.T; work = null; take(t); } return q.done; };
+  // the new list is whole: it takes the place of the old one, with every door that is a real one by now
+  function take(t) {
+    REAL.forEach(function (L, k) { const a = t.AT.get(k); if (!a || a.every(function (h) { return h.real; })) return; const out = new Set(a); t.HOMES = t.HOMES.filter(function (h) { return !out.has(h); }); a.forEach(function (h) { t.IDS.delete(h.id); }); t.AT.set(k, L.slice()); for (const h of L) { h.town = a[0].town; t.IDS.set(h.id, h); t.HOMES.push(h); } });
+    HOMES = t.HOMES; AT = t.AT; IDS = t.IDS; WORKS = t.WORKS; NEAR.length = 0; hands = staffing(HOMES);
+  }
+  /* Who works in which shop, looked through once: city/homeward.js asks when one comes near it */
+  let STAFF = null;
+  function* staffing(L) { const M = new Map(); let k = 0; for (const h of L) { if (h.kind === "metro" || h.kind === "room") continue; for (let i = 0; i < h.n; i++) { const o = habit(h, i).work; if (o && o.k) { const a = M.get(o.k); if (!a) M.set(o.k, [[h, i, o]]); else if (a.length < 4) a.push([h, i, o]); } } if (++k % 40 === 0) yield; } STAFF = M; }
+  // (behind the loading card, a piece at a time: whoever asks in play finds it whole)
+  if (CBZ.beforePlay) CBZ.beforePlay(function* () { start(); let k = 0; while (work) { next(); if (++k % 6 === 0) yield; } while (hands) { if (hands.next().done) hands = null; yield; } });
+  function build() { start(); while (work) next(); return HOMES; }
+  if (CBZ.onUpdate) { let t = 0; CBZ.onUpdate(41.96, function (dt) {
+    if (CBZ.game.mode !== "city") return; if (!work && !hands) { if ((t += dt || 0) > 3) { t = 0; start(); } return; }
+    const t0 = performance.now(); do { if (work) next(); else if (hands.next().done) hands = null; } while ((work || hands) && performance.now() - t0 < 1.5);
+  }); }
   function start() {
     const A = CBZ.city && CBZ.city.arena; if (!A) return;
     const X = A.annex || {}, L = [A.lots, A.homeLots, X.lots, X.homeLots]; let n = 0; for (const a of L) if (Array.isArray(a)) n += a.length;
     const M = CBZ.metroCities || []; let m = 0; for (const c of M) m += c && c.plan && c.plan.bldgs ? c.plan.bldgs.length : 0;
     if (of === A && ln === n && metros === m) return;
-    of = A; ln = n; metros = m; HOMES = []; AT.clear(); IDS.clear(); WORKS.clear(); NEAR.length = 0; work = write(L, M);
+    of = A; ln = n; metros = m; work = { it: write(L, M), T: { HOMES: [], AT: new Map(), IDS: new Map(), WORKS: new Map() } };
   }
-  function workAt(town, kind, name, x, z) { let a = WORKS.get(town); if (!a) WORKS.set(town, a = []); a.push({ kind: kind, name: name, x: x, z: z }); }
+  function workAt(town, kind, name, x, z, k) { const W = T.WORKS; let a = W.get(town); if (!a) W.set(town, a = []); a.push({ kind: kind, name: name, x: x, z: z, k: k }); }
   function* write(L, M) {
     let k = 0; const some = function () { return ++k % 120 === 0; };
-    // Frontier's towns off their plans: a town is there before it is built
-    const R = [];
-    if (F && F.layoutOf) for (let i = 0; i < (F.places || []).length; i++) {
-      const p = F.places[i], lay = F.layoutOf(i); if (!lay) continue; yield; const r = lay.rect; R.push(r);
-      for (const l of lay.lots) if (l.pick.shopKind) workAt(p[0], l.pick.shopKind, l.pick.name, l.door.x, l.door.z);
-      for (const l of lay.lots) { const st = l.pick.storeys | 0 || 1; if (l.pick.lotKind === "home") { if (st >= 3) block(l.cx, l.cz, l.w, l.d, st, 1, p[0]); else house(l.cx, l.cz, p[0]); } else if (st > 1 && st < 4 && !NOFLAT.test(l.pick.shopKind || "")) over(l.cx, l.cz, p[0]); }
-    }
-    const near = function (x, z) { if (!F || !F.places) return null; let b = null, bd = 420; for (const p of F.places) { const d = Math.hypot(p[1] - x, p[2] - z); if (d < bd) { bd = d; b = p[0]; } } return b; };
+    // (every town's lots are in the list from the start, built or not: a town out there has its people before one has been to it)
+    const F = land(), near = function (x, z) { if (!F || !F.places) return null; let b = null, bd = 1e9; F.places.forEach(function (p, i) { const L = F.layoutOf ? F.layoutOf(i) : null, R = L && L.rect, d = R ? Math.hypot(Math.max(R.minX - x, 0, x - R.maxX), Math.max(R.minZ - z, 0, z - R.maxZ)) : Math.max(0, Math.hypot(p[1] - x, p[2] - z) - 160); if (d < bd) { bd = d; b = p[0]; } }); return bd < 260 ? b : null; };
     const seen = new Set();
-    const cells = new Set(); for (const a of L) if (Array.isArray(a)) for (const l of a) { const b = l && l.building; if (b) cells.add(cell(Number.isFinite(b.ox) ? b.ox : l.cx, Number.isFinite(b.oz) ? b.oz : l.cz)); }
+    const cells = new Set(); for (const a of L) if (Array.isArray(a)) for (const l of a) { const b = l && l.building; if (b) cells.add(cell(at0(b.ox, b.x, l.cx), at0(b.oz, b.z, l.cz))); }
     for (const a of L) if (Array.isArray(a)) for (const l of a) {
-      if (!l || seen.has(l)) continue; seen.add(l); if (R.some(function (r) { return l.cx > r.minX && l.cx < r.maxX && l.cz > r.minZ && l.cz < r.maxZ; })) continue;
-      const town = near(l.cx, l.cz), sb = l.building; lot(l, town); if (sb && sb.shop && sb.door) workAt(town, l.kind, sb.name, sb.door.x, sb.door.z); if (some()) yield;
+      if (!l || seen.has(l)) continue; seen.add(l);
+      const town = near(l.cx, l.cz), sb = l.building; if (sb && sb.shop && sb.door) workAt(town, l.kind, sb.name, sb.door.x, sb.door.z, cell(l.cx, l.cz)); yield* lot(l, town); if (some()) yield;
     }
     // (flats that stand in a building that is no block by its record)
-    REAL.forEach(function (L, k) { if (cells.has(k)) for (const h of L) if (!IDS.has(h.id)) { h.town = near(h.bx, h.bz); add(h); } });
+    REAL.forEach(function (L, k) { if (cells.has(k)) for (const h of L) if (!T.IDS.has(h.id)) { h.town = near(h.bx, h.bz); add(h); } });
     // who is passing through has a room at the motel (city/motel.js): some of them, each night other ones
-    if (CBZ.cityMotels) for (const m of CBZ.cityMotels()) { if (REAL.has(cell(m.lot.cx, m.lot.cz))) continue; const n = 6; for (let i = 0; i < n; i++) { const c = m.lot; add({ id: "room:" + Math.round(c.cx) + "_" + Math.round(c.cz) + ":" + i, kind: "room", x: c.cx, z: c.cz, bx: c.cx, bz: c.cz, n: 1, u: i, town: near(c.cx, c.cz) }); } }
+    if (CBZ.cityMotels) for (const m of CBZ.cityMotels()) { if (REAL.has(cell(m.lot.cx, m.lot.cz))) continue; const n = 6; for (let i = 0; i < n; i++) { const c = m.lot; add({ id: "room:" + Math.round(c.cx) + "_" + Math.round(c.cz) + ":" + i, kind: "room", motel: true, x: c.cx, z: c.cz, bx: c.cx, bz: c.cz, n: 1, u: i, town: near(c.cx, c.cz) }); } }
     // the planned cities: one row a building (n: everybody in it)
     for (const c of M) { const P = c && c.plan; if (!P || !P.bldgs) continue; for (let i = 0; i < P.bldgs.length; i++) {
       if (some()) yield; const b = P.bldgs[i];
@@ -131,14 +177,14 @@
      A day runs from six to six, as the calendar does (core/daynight.js): two in the morning is hour 26 of the day before. */
   const TRADE = { food: "cook", bar: "barkeeper", casino: "dealer", bank: "clerk", clothing: "shop assistant", electronics: "shop assistant", jewelry: "shop assistant", hardware: "shop assistant", pawn: "clerk", guns: "clerk", barber: "barber", pharmacy: "pharmacist", chop: "mechanic", carlot: "car salesman", gas: "fuel hand", hospital: "nurse", gym: "trainer", realtor: "clerk", eyewear: "optician", security: "guard", cityhall: "clerk" };
   const HANDS = ["builder", "driver", "cleaner", "electrician", "mechanic", "teacher", "nurse", "carpenter", "plumber", "clerk"];
-  const WORKS = new Map();                                   // town -> the places one can work at
+  // (WORKS: town -> the places one can work at)
   function workOf(h, i) {
     const L = WORKS.get(h.town) || [], q = H(h.s, i, 0x530); if (!L.length || q > 0.62) return { name: null, kind: null, job: HANDS[Math.floor(H(h.s, i, 0x531) * HANDS.length)], x: null, z: null };
-    const w = L[Math.floor(q / 0.62 * L.length)]; return { name: w.name, kind: w.kind, job: TRADE[w.kind] || "shop assistant", x: w.x, z: w.z };
+    const w = L[Math.floor(q / 0.62 * L.length)]; return { name: w.name, kind: w.kind, job: TRADE[w.kind] || "shop assistant", x: w.x, z: w.z, k: w.k };
   }
   // does a road go from there to another town (Port Dawn lies on an island)
   const ROAD = new Map();
-  function byRoad(t) { if (!F || !F.routes || !F.places) return true; let v = ROAD.get(t); if (v != null) return v; const p = F.places.find(function (q) { return q[0] === t; }); v = !p || F.routes.some(function (r) { return p[1] > Math.min(r[0], r[2]) - 60 && p[1] < Math.max(r[0], r[2]) + 60 && p[2] > Math.min(r[1], r[3]) - 60 && p[2] < Math.max(r[1], r[3]) + 60; }); ROAD.set(t, v); return v; }
+  function byRoad(t) { if (!land() || !land().routes || !land().places) return true; let v = ROAD.get(t); if (v != null) return v; const p = land().places.find(function (q) { return q[0] === t; }); v = !p || land().routes.some(function (r) { return p[1] > Math.min(r[0], r[2]) - 60 && p[1] < Math.max(r[0], r[2]) + 60 && p[2] > Math.min(r[1], r[3]) - 60 && p[2] < Math.max(r[1], r[3]) + 60; }); ROAD.set(t, v); return v; }
   function habit(h, i) {
     const P = h.pl || (h.pl = {}); if (P[i]) return P[i];
     const r = function (k) { return H(h.s, i * 3 + 1, k); }, u = r(0x540), kid = i >= 10, o = { wake: 6 + 2.2 * r(0x541), bed: 21.6 + 3 * r(0x542), a: 0, b: 0, job: null, night: false, u: r(0x543) };
@@ -175,8 +221,8 @@
   const inAt = function (h, i, hr, d) { return at(h, i, hr, d).in; };
   const today = function () { return CBZ.dayCount ? CBZ.dayCount() | 0 : 0; };
   // the hours of the whole house, for its windows: who is still up tonight goes to bed at, who is up first rises at (of the day that is)
-  function bedtime(h) { let b = 0; for (let i = 0; i < h.n; i++) if (alive(h, i)) { const o = habit(h, i); b = Math.max(b, o.night ? 0 : o.bed); } return b || 22; }
-  function rises(h) { let b = 24; for (let i = 0; i < h.n; i++) if (alive(h, i)) { const o = habit(h, i); if (!o.night) b = Math.min(b, o.wake); } return b < 24 ? b : 7; }
+  function bedtime(q) { let b = 0; for (const h of under(q)) for (let i = 0; i < h.n; i++) if (alive(h, i)) { const o = habit(h, i); b = Math.max(b, o.night ? 0 : o.bed); } return b || 22; }
+  function rises(q) { let b = 24; for (const h of under(q)) for (let i = 0; i < h.n; i++) if (alive(h, i)) { const o = habit(h, i); if (!o.night) b = Math.min(b, o.wake); } return b < 24 ? b : 7; }
 
   /* ONE MAN, ONE BODY. Whoever makes a body of somebody says so (the street, his sofa, the way between them), and nobody
      makes a second one while that one is about. */
@@ -192,7 +238,10 @@
     if (!alive(h, i)) return null; const a = at(h, i, hr); if (hr == null) { const p = body(key(h, i)); if (p && p !== true && p.pos) { const near = Math.hypot(p.pos.x - h.bx, p.pos.z - h.bz) < 16; if (!near) return null; if (!a.in) return _at("home", true, false); } else if (p === true) return null; }
     return a.in ? a : null;
   }
-  const some = function (h, f, hr) { const n = h.n; for (let i = 0; i < n; i++) { const a = inNow(h, i, hr); if (a && f(a)) return true; } return false; };
+  // (the rooms of one small house share its windows: any of them)
+  const under = function (h) { return h.kind === "bunk" ? AT.get(cell(h.bx, h.bz)) || [h] : [h]; };
+  const one = function (h, f, hr) { const n = h.n; for (let i = 0; i < n; i++) { const a = inNow(h, i, hr); if (a && f(a)) return true; } return false; };
+  const some = function (h, f, hr) { const L = under(h); for (let k = 0; k < L.length; k++) if (one(L[k], f, hr)) return true; return false; };
   const homeAt = function (h, hr) { return some(h, function () { return true; }, hr); }, upAt = function (h, hr) { return some(h, function (a) { return !a.bed; }, hr); };
   // the children of a couple: they have rooms and hours, they are never counted among the dead
   const kids = function (h) { if (h.n !== 2 || h.kind !== "house" && h.kind !== "flat") return 0; const u = H(h.s, 9, 0x550); return u < 0.2 ? 1 : u < 0.34 ? 2 : 0; };
@@ -247,7 +296,7 @@
     for (const h of L) {
       if (++seen % 16 === 0) yield;
       const d = Math.hypot(h.x - e.x, h.z - e.z); if (d < td) { td = d; town = h.town; }
-      population += h.n; const has = B.get(h.id); if (e.k === "c" && (has || h.kind === "flat" || h.kind === "metro")) continue;      // (a charge in a hall is not the whole block; and who is seen in there is hit as a body)
+      population += h.n; const has = B.get(h.id); if (e.k === "c" && (has || h.kind === "flat" || h.kind === "bunk" || h.kind === "room" || h.kind === "metro")) continue;      // (a charge in a hall is not the whole block; and who is seen in there is hit as a body)
       if (h.kind === "metro" && e.k === "n" && !W.graves[h.id] && !downs.some(function (o) { return Math.abs(h.bx - o.x) < 1.5 && Math.abs(h.bz - o.z) < 1.5; })) {
         let was = 0; for (const o of W.fallen) if (o.k === "n") { const q = Math.hypot(h.x - o.x, h.z - o.z); if (q <= o.r) was = Math.max(was, Math.round(h.n * lethal(o, q))); }
         const all = Math.max(was, Math.round(h.n * lethal(e, d))), k = all - was;
@@ -267,21 +316,21 @@
     return { dead: dead, hurt: hurt, out: Math.round(out), population: population, town: nowNamed(bt || town), names: top.map(function (q) { return { name: who(q.h, q.i).name, rank: q.rank }; }).filter(function (q) { return q.name; }) };
   }
   // (a town may have been given another name since: frontier/land.js rename)
-  function nowNamed(t) { const i = F && F.places ? F.places.findIndex(function (p) { return p[0] === t; }) : -1, q = i >= 0 && F.towns && F.towns[i]; return q && q.name || t; }
+  function nowNamed(t) { const i = land() && land().places ? land().places.findIndex(function (p) { return p[0] === t; }) : -1, q = i >= 0 && land().towns && land().towns[i]; return q && q.name || t; }
   const round = function (n) { return Math.round(n * 10) / 10; };
-  const under = function (x, z, R) { return HOMES.filter(function (h) { return Math.abs(h.x - x) <= R && Math.abs(h.z - z) <= R; }); };
+  const within = function (x, z, R) { return HOMES.filter(function (h) { return Math.abs(h.x - x) <= R && Math.abs(h.z - z) <= R; }); };
   // (tell: a big one. It is called when everybody has been found, some frames from now)
   const jobs = [];
   if (CBZ.onAlways) CBZ.onAlways(41.97, function () {
     const j = jobs[0]; if (!j) return; if (j.W !== book()) { jobs.shift(); return; }
-    if (work) { if (work.next().done) work = null; return; }
-    if (!j.it) { j.it = reapSteps(j.e, under(j.e.x, j.e.z, j.e.r)); return; }
+    if (work) { next(); return; }
+    if (!j.it) { j.it = reapSteps(j.e, within(j.e.x, j.e.z, j.e.r)); return; }
     const t = performance.now(); let q; do q = j.it.next(); while (!q.done && performance.now() - t < 2); if (q.done) { jobs.shift(); j.tell(q.value); }
   });
   function fall(x, z, R, o, tell) {
     o = o || {}; const e = { k: o.fireR > 0 ? "n" : "c", x: round(x), z: round(z), r: round(R), s: (book().fn = (book().fn | 0) + 1), h: round(hour()), d: today() }; if (o.fireR > 0) e.f = o.fireR;
     if (tell) { start(); jobs.push({ e: e, W: book(), tell: tell }); return null; }
-    build(); return reap(e, under(x, z, R));
+    build(); return reap(e, within(x, z, R));
   }
   /* a building came down on them */
   function down(b, o) {
@@ -301,11 +350,12 @@
   }
   const around = function (x, z) { return round_(x, z).L; };
   // (on his way to or from another town, and not on foot: src/frontier/commuters.js)
-  const drives = function (h, i, a) { return a.what === "way" && !!(F && F.commuters) && !!habit(h, i).by; };
+  const drives = function (h, i, a) { return a.what === "way" && !!(land() && land().commuters) && !!habit(h, i).by; };
   // ...and who of them is out, by the clock (looked up every eight seconds; of a big block, a few)
   function outOf(q) {
     const n = CBZ.now || 0; if (q.out && n - q.at < 8000 && n >= q.at) return q.out; const hr = hour(), d = today(), O = q.out = []; q.at = n;
-    for (const h of q.L) for (let k = 0, m = Math.min(h.n, 6); k < m && O.length < 1500; k++) { const i = h.kind === "metro" ? (k * 37 + h.s) % h.n : k, a = at(h, i, hr, d); if (!a.in && a.what !== "work" && !drives(h, i, a)) O.push([h, i]); }
+    const S = Math.max(1, Math.ceil(q.L.length / 420)), from = q.turn = ((q.turn | 0) + 1) % S;      // (a city of three thousand homes: a share of them each time)
+    for (let y = from; y < q.L.length; y += S) for (let h = q.L[y], k = 0, m = Math.min(h.n, 6); k < m && O.length < 1500; k++) { const i = h.kind === "metro" ? (k * 37 + h.s) % h.n : k, a = at(h, i, hr, d); if (!a.in && a.what !== "work" && !drives(h, i, a)) O.push([h, i]); }
     return O;
   }
   /* o: { gender, mate: the key of whoever he walks with (his own household first), home: only of this home, any: whether he is out by the clock or not } */
@@ -351,11 +401,30 @@
   let lotsOf = null, lotsN = -1; const LOT = new Map();
   function lotOf(h) {
     const A = CBZ.city && CBZ.city.arena; if (!A) return null; const L = [A.lots, A.homeLots, CBZ.structure && CBZ.structure.extraLots]; let n = 0; for (const a of L) n += a ? a.length : 0;
-    if (lotsOf !== A || lotsN !== n) { lotsOf = A; lotsN = n; LOT.clear(); for (const a of L) for (const l of a || []) { const b = l && l.building; if (b) LOT.set(cell(Number.isFinite(b.ox) ? b.ox : l.cx, Number.isFinite(b.oz) ? b.oz : l.cz), l); } }
+    if (lotsOf !== A || lotsN !== n) { lotsOf = A; lotsN = n; LOT.clear(); for (const a of L) for (const l of a || []) { const b = l && l.building; if (b) LOT.set(cell(at0(b.ox, b.x, l.cx), at0(b.oz, b.z, l.cz)), l); } }
     const l = LOT.get(cell(h.bx, h.bz)); return l && l.building && !l.building._down && !l.demolished ? l : null;
   }
 
-  CBZ.residents = { homes: build, who: who, at: at, inAt: inAt, alive: alive, left: left, empty: empty, lost: lost, fall: fall, down: down, died: died, gone: gone, passer: passer, someone: someone, around: around,
-    of: function (x, z) { build(); return AT.get(cell(x, z)) || []; }, byId: function (id) { build(); return IDS.get(id) || null; }, unit: unit, lease: lease, key: key, parse: parse, body: body, face: face, met: met, lotOf: lotOf, roomWay: roomWay,
+  /* HOW MANY PEOPLE. One line a town: { town, people, adults, children, guests, homes, soldiers, hours: { 3: { asleep, home,
+     work, out }, ... } }. Guests are whoever passes through and has a room that night; soldiers are the country's own book
+     and live in its base, beside the others. Counted once a day; the hours of a big town are taken from some two hundred of it. */
+  let CEN = null;
+  function census() {
+    const L = build(), d = today(); if (CEN && CEN.d === d && CEN.of === HOMES && CEN.fn === (book().fn | 0) + (book().gn | 0)) return CEN.list; const W = book(), M = new Map(), F = land();
+    for (const h of L) {
+      const k = h.town || ""; let t = M.get(k); if (!t) M.set(k, t = { town: h.town ? nowNamed(h.town) : "the country", people: 0, adults: 0, children: 0, guests: 0, homes: 0, soldiers: 0, hours: {}, _: [], at: h.town }); let n = 0;
+      if (h.kind === "metro") n = h.n; else for (let i = 0; i < h.n; i++) if (alive(h, i, W)) n++;
+      if (h.kind === "room") { t.guests += n; } else { t.adults += n; if (n) { t.homes++; t.children += kids(h); } } if (n) t._.push(h);
+    }
+    M.forEach(function (t) {
+      t.people = t.adults + t.children + t.guests; const S = Math.max(1, Math.ceil(t._.length / 200));
+      for (const hr of [3, 8, 12, 16, 19, 22]) { const o = { asleep: 0, home: 0, work: 0, out: 0 }; let n = 0; for (let y = 0; y < t._.length; y += S) { const h = t._[y]; for (let i = 0; i < Math.min(h.n, 4); i++) { const a = at(h, i, hr, d); n++; if (a.bed) o.asleep++; else if (a.in) o.home++; else if (a.what === "work" || a.what === "lunch" || a.what === "way") o.work++; else o.out++; } } for (const k in o) o[k] = Math.round(o[k] / Math.max(1, n) * (t.adults + t.guests)); t.hours[hr] = o; }
+      if (F && F.places && CBZ.polwar && CBZ.polwar.militaryOf) { const i = F.places.findIndex(function (p) { return p[0] === t.at; }); if (i >= 0) try { const m = CBZ.polwar.militaryOf(F.realm && F.realm.id ? F.realm.id(i) : F.townId(i)); t.soldiers = m && m.soldiers | 0; } catch (e) { t.soldiers = 0; } }
+      delete t._; delete t.at;
+    });
+    CEN = { d: d, of: HOMES, fn: (W.fn | 0) + (W.gn | 0), list: Array.from(M.values()).sort(function (a, b) { return b.people - a.people; }) }; return CEN.list;
+  }
+  CBZ.residents = { census: census, homes: build, who: who, at: at, inAt: inAt, alive: alive, left: left, empty: empty, lost: lost, fall: fall, down: down, died: died, gone: gone, passer: passer, someone: someone, around: around,
+    of: function (x, z) { build(); return AT.get(cell(x, z)) || []; }, byId: function (id) { build(); return IDS.get(id) || null; }, unit: unit, lease: lease, key: key, parse: parse, body: body, face: face, met: met, roomId: roomId, staffOf: function (l) { return STAFF && !work ? STAFF.get(cell(l.cx, l.cz)) || [] : null; }, lotOf: lotOf, roomWay: roomWay,
     here: inNow, homeAt: homeAt, upAt: upAt, bedtime: bedtime, rises: rises, kids: kids, job: function (k) { const q = parse(k); return q ? habit(q.h, q.i).job : null; }, work: workOf, hours: habit };
 })();

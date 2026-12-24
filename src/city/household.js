@@ -48,7 +48,7 @@
   const IN = 0.8, IN_DAY = 0.55;
   function roll(x, z, k) { return h01(Math.round(x), Math.round(z), k + night() * 7.31); }
   // the household in the house that stands there (city/residents.js), or null
-  function folk(x, z) { const R = CBZ.residents; if (!R || painted.has(key(x, z))) return null; const L = R.of(x, z); for (let i = 0; i < L.length; i++) if (L[i].kind === "house" || L[i].kind === "over") return L[i]; return null; }
+  function folk(x, z) { const R = CBZ.residents; if (!R || painted.has(key(x, z))) return null; const L = R.of(x, z); for (let i = 0; i < L.length; i++) if (L[i].kind === "house" || L[i].kind === "over" || L[i].kind === "bunk") return L[i]; return null; }
   function bedtime(x, z) { const f = folk(x, z); if (f) return CBZ.residents.bedtime(f); const r = roll(x, z, 2); return r < 0.04 ? 40 : r < 0.12 ? 26 + roll(x, z, 3) : 21 + 3.5 * roll(x, z, 3); }      // (40: not tonight)
   function rises(x, z) { const f = folk(x, z); if (f) return CBZ.residents.rises(f); return 5.5 + 2 * h01(Math.round(x), Math.round(z), 4); }
   function abed(x, z, h) { const t = h < 12 ? h + 24 : h; return t >= bedtime(x, z) && !(h < 12 && h >= rises(x, z)); }

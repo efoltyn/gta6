@@ -84,7 +84,7 @@
     pt(d.x - U.inX * 0.75, d.z - U.inZ * 0.75); pt(d.x + U.inX * 0.8, d.z + U.inZ * 0.8); const R = U.plan && U.plan.living; if (R) { const m = Math.max(0.9, Math.min(R.d1 - 0.3, R.d0 + 0.35)); pt(d.x + U.inX * m, d.z + U.inZ * m); } return L;
   }
   function way(r, from, to) {
-    const lot = RS.lotOf(r.q.h), b = lot && lot.building; if (!b) return [to]; const W = frame(b), up = Math.abs(to.y - from.y) > 1.2, flat = r.q.h.kind === "flat", hi = to.y > from.y ? to : from, lo = hi === to ? from : to;
+    const lot = RS.lotOf(r.q.h), b = lot && lot.building; if (!b) return [to]; const W = frame(b), up = Math.abs(to.y - from.y) > 1.2, flat = r.q.h.kind === "flat" || r.q.h.kind === "room" && !!(r.q.h.U && r.q.h.U.door && !r.q.h.motel), hi = to.y > from.y ? to : from, lo = hi === to ? from : to;
     if (b._house && !flat) {
       if (!up) return byRooms(b, W, from.y, from, to).concat([to]);
       const S = CBZ.stairs && CBZ.stairs.route ? CBZ.stairs.route(from, to) : null; if (!S || !S.length) return null; const st = S.slice(0, -1); if (!st.length) return null;
@@ -187,8 +187,7 @@
      most, while it is open and he has his hours, for as long as the player is near enough to look in. */
   const HANDS = /^(food|bar|clothing|electronics|hardware|pharmacy|pawn|guns|barber|gym|chop|jewelry|eyewear)$/, SHIFT = new Map();
   function crew(lot, L) {
-    const b = lot.building, w = E().wayIn(lot); if (!w || !b.door) return L; const near = RS.around(lot.cx, lot.cz), K = [];
-    for (const h of near) for (let i = 0; i < Math.min(h.n, 2) && K.length < 2; i++) { const o = RS.hours(h, i).work; if (o && o.x != null && o.name === b.name && hyp(o.x - w.door.x, o.z - w.door.z) < 9) K.push([h, i, o]); }
+    const b = lot.building, w = E().wayIn(lot); if (!w || !b.door) return L; const K = RS.staffOf(lot).filter(function (q) { return RS.alive(q[0], q[1]); }).slice(0, 2);
     const W = frame(b), spots = []; for (const m of [1.6, 2.6, 3.6]) for (const s of [2, -2, 3, -3, 1.2, -1.2]) spots.push({ x: w.inside.x + w.nx * m - w.nz * s, z: w.inside.z + w.nz * m + w.nx * s, s: s });
     for (const [h, i, o] of K) {
       const at = spots.findIndex(function (q) { const l = W.inn(q.x, q.z), v = b.vendorSpot; return Math.abs(l.x) < b.w / 2 - 0.7 && Math.abs(l.z) < b.d / 2 - 0.7 && (!b.clearFloorPoint || b.clearFloorPoint(l.x, l.z, 0.45, 0)) && (!v || hyp(v.x - q.x, v.z - q.z) > 1.6); }); if (at < 0) break;
@@ -204,7 +203,7 @@
     if ((shiftT += dt || 0) < 1.7 || !CBZ.game || CBZ.game.mode !== "city" || !E() || !CBZ.cityStaffPost) return; shiftT = 0;
     const P = CBZ.player && CBZ.player.pos, A = CBZ.city && CBZ.city.arena; if (!P || !A) return; let made = 0;
     for (const l of SHIFT.keys()) if (hyp(l.cx - P.x, l.cz - P.z) > 130) { const L = SHIFT.get(l); SHIFT.delete(l); if (L.length && CBZ.cityStaffUnpost) CBZ.cityStaffUnpost(L); }
-    for (const l of A.shopLots || []) { if (made) break; const b = l && l.building; if (!b || !b.group || SHIFT.has(l) || !HANDS.test(l.kind || "") || hyp(l.cx - P.x, l.cz - P.z) > 90) continue; made = 1; const L = []; SHIFT.set(l, L); crew(l, L); }
+    for (const l of A.shopLots || []) { if (made) break; const b = l && l.building; if (!RS.staffOf(l)) break; if (!b || !b.group || SHIFT.has(l) || !HANDS.test(l.kind || "") || hyp(l.cx - P.x, l.cz - P.z) > 90) continue; made = 1; const L = []; SHIFT.set(l, L); crew(l, L); }
   });
 
   function dress(p, k) {

@@ -1174,13 +1174,13 @@
   // the door of his house on this pavement, or null
   function doorOf(site, h) {
     const M = site.homes || (site.homes = new Map()); let v = M.get(h.id); if (v !== undefined) return v; let bd = 24 * 24; v = null;
-    const room = h.kind === "room"; if (room) bd = 34 * 34;      // (a motel: where one comes in off the road)
+    const room = !!h.motel; if (room) bd = 34 * 34;      // (a motel: where one comes in off the road)
     for (const s of site.spots) if (s.type === "door" && s.home && !!s.motel === room) { const d = (s.x - h.bx) * (s.x - h.bx) + (s.z - h.bz) * (s.z - h.bz); if (d < bd) { bd = d; v = s; } }
     M.set(h.id, v); return v;
   }
   function behind(s) {
     const RS = CBZ.residents; if (!RS || !s.home) return null; if (s.homesOf && s.homesAt > CLOCK - 60) return s.homesOf; let bd = s.motel ? 34 * 34 : 24 * 24, b = null;
-    for (const h of RS.around(s.x, s.z)) { if ((h.kind === "room") !== !!s.motel) continue; const d = (s.x - h.bx) * (s.x - h.bx) + (s.z - h.bz) * (s.z - h.bz); if (d < bd) { bd = d; b = h; } }
+    for (const h of RS.around(s.x, s.z)) { if (!!h.motel !== !!s.motel) continue; const d = (s.x - h.bx) * (s.x - h.bx) + (s.z - h.bz) * (s.z - h.bz); if (d < bd) { bd = d; b = h; } }
     s.homesAt = CLOCK; return (s.homesOf = b ? RS.of(b.bx, b.bz) : []);
   }
   /* HE IS DUE AT HOME: he goes there. Friends part; whoever lives with him comes along. */
