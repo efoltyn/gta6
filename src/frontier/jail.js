@@ -47,7 +47,9 @@
   }
   const body=(x,y,z)=>{const P=C.player;P.pos.set(x,y,z);P.vy=0;P.grounded=true;if(C.playerChar&&C.playerChar.group)C.playerChar.group.position.copy(P.pos);C.bodyTeleported?.(P);};
 
-  H.takes=()=>!!(g.mode==="city"&&C.city&&C.city.built&&site()&&C.ensurePrison);
+  // (off until the country is drawn again when he steps out: seen 2026-12-24)
+  if(F.JAIL_INSIDE==null)F.JAIL_INSIDE=false;
+  H.takes=()=>!!(F.JAIL_INSIDE&&g.mode==="city"&&C.city&&C.city.built&&site()&&C.ensurePrison);
   H.enter=function*(){
     const J=site(),P=C.player;if(!J||H.on||S.busy)return;S.busy=true;S.free=null;
     try{
