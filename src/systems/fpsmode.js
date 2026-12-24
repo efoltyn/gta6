@@ -778,6 +778,15 @@
     });
     prebuildOwned();
   });
+  // (the first gun he draws: core/fxwarm.js draws one of each kind of its parts behind the loading card)
+  (CBZ.drawBehindCard || (CBZ.drawBehindCard = [])).push(function () {
+    [handR, handL].forEach(function (h) { const v = h.visible; h.visible = true; wearBodyHand(h); h.visible = v; });
+    weaponModels.forEach(function (m, i) { if (m && hasWeaponIndex(i) && CBZ.sights && CBZ.sights.fpReady) CBZ.sights.fpReady(m, WEAPONS[i]); });
+    const L = [vm, carriedGun], S = CBZ.warmStandIn;
+    // (and of the kinds that guns he has not got yet are made of)
+    if (S) for (const side of [0, 2]) for (const M of [THREE.MeshPhongMaterial, THREE.MeshLambertMaterial]) { const o = S(new M({ color: 0x888888, side: side, transparent: true }), "nu"); o.renderOrder = 1000; L.push(o); }
+    return L;
+  });
   carriedGun.position.set(0.02, 0.02, 0.03);
   // Local orientation so the barrel lies along the socket -Y (down the forearm):
   // rotation.x ≈ -π/2 (no Math.PI on Y). Paired with animChar's -1.571 arm

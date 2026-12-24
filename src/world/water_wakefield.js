@@ -319,6 +319,7 @@
       } else {
         rtA = makeRT(THREE.HalfFloatType, THREE.LinearFilter); rtB = makeRT(THREE.HalfFloatType, THREE.LinearFilter);
       }
+      if (simMat) { built = true; box.valid = false; AUD.builds++; return built; }      // (its programs are kept: dispose)
       simScene = new THREE.Scene();
       simCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
       const geo = new THREE.BufferGeometry();
@@ -355,10 +356,7 @@
   function dispose() {
     [rtA, rtB, ftA, ftB].forEach(function (t) { if (t) t.dispose(); });
     rtA = rtB = ftA = ftB = null;
-    if (simMesh) { simMesh.geometry.dispose(); simMesh = null; }
-    if (simMat) { simMat.dispose(); simMat = null; }
-    if (foamMat) { foamMat.dispose(); foamMat = null; }
-    simScene = null; simCam = null;
+    // (what it is drawn with stays: a material let go of takes its program along, and the next boat waited for the driver again)
     if (built) AUD.disposes++;
     built = false;
     box.valid = false;
@@ -631,6 +629,26 @@
     AUD.steps++;
   }
 
+  /* NOBODY WAITS FOR ITS PROGRAMS. A picture drawn off the screen is never left out while its program is with the driver
+     (core/fxwarm.js, 4): the first boat in sight of Port Dawn stood the game for 560 ms (looks/tour/f2, 24 Dec 2026).
+     They are asked for behind the loading card (warm, below), and until they are linked no step is made. */
+  let asked = null;
+  function drawable() {
+    if (!asked) {
+      asked = []; const prev = R.getRenderTarget(), one = simMesh.material;
+      try { for (const m of [simMat, foamMat]) if (m) { simMesh.material = m; R.setRenderTarget(m === simMat ? rtB : ftB); R.compile(simScene, simCam); const q = R.properties.get(m); if (q && q.currentProgram) asked.push(q.currentProgram); } }
+      catch (e) { asked = []; } finally { simMesh.material = one; R.setRenderTarget(prev); }
+    }
+    for (const p of asked) if (p.cbzLinked !== true && typeof p.isReady === "function") { let ok = true; try { ok = p.isReady() === true; } catch (e) {} if (!ok || (p._polls = (p._polls | 0) + 1) < 40) return false; }      // (core/fxwarm.js asks it for its uniforms once it is linked, and marks it; forty frames at most)
+    return true;
+  }
+  if (CBZ.beforePlay) CBZ.beforePlay(function () {
+    if (!on() || !waterMode() || !CBZ.camera) return;
+    // (the map of the coast is made by whoever asks first: he was hit, and it stood 60 ms)
+    if (CBZ.worldPlan && CBZ.worldPlan.landAt) CBZ.worldPlan.landAt(0, 0);
+    if (build()) drawable();
+  });
+
   // After the source producers (water_wake.js runs at 60) and before render.
   CBZ.onUpdate(60.5, function (dt) {
     if (!on() || !waterMode()) { if (built) dispose(); return; }
@@ -657,6 +675,7 @@
       gain = 0; U.uWakeBox.value.w = 0; box.valid = false; acc = 0;
       return;
     }
+    if (!drawable()) { srcN = 0; stampN = 0; bandN = 0; return; }
     const fresh = !box.valid;
     gain = quietT > SETTLE_T - FADE_T ? Math.max(0, (SETTLE_T - quietT) / FADE_T) : 1;
     acc += dt;

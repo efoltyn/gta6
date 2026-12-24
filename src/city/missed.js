@@ -156,6 +156,8 @@
   // where she comes from: a door not far off that you are not looking at
   // (nobody begins his way where a car is about to be)
   function inLane(q) { return (CBZ.cityCars || []).some(function (k) { return k && k.pos && !k.dead && hyp(k.pos, q) < 5; }); }
+  // (his picture is taken a step a frame, city/mugshot.js; nobody sets out with it before it is there)
+  function photographed(c) { return !c.pic || !CBZ.cityMugshotSoon || safe(function () { const s = Object.assign({}, c.pic); if (!s.outfit) delete s.outfit; return CBZ.cityMugshotSoon(s, { w: 336, h: 448 }) === null ? "wait" : ""; }, "") !== "wait"; }
   function comesFrom(c) {
     const A = CBZ.city && CBZ.city.arena, E = CBZ.cityErrand, at = { x: c.x, z: c.z }, hidden = function (q) { return !CBZ.leave || CBZ.leave.unseen({ x: q.x, y: 0, z: q.z }); }; let best = null, bd = 1e9;
     for (const l of (A && A.lots) || []) { const d = l && !l.demolished && l.building && l.building.door; if (!d) continue; const r = Math.hypot(d.x - c.x, d.z - c.z); if (r < 16 || r > 70 || r >= bd) continue; const w = E && E.wayIn ? safe(function () { return E.wayIn(l); }, null) : null, q = w && w.out ? w.out : d; if (hidden(q)) { bd = r; best = q; } }
@@ -163,7 +165,7 @@
     return best;
   }
   function comes(c) {
-    const E = CBZ.cityErrand, A = CBZ.city && CBZ.city.arena; if (!E || !A || !CBZ.cityPostNpc) return false; let p = c.rel._p, mine = !!p && p === c._mine;
+    const E = CBZ.cityErrand, A = CBZ.city && CBZ.city.arena; if (!E || !A || !CBZ.cityPostNpc || !photographed(c)) return false; let p = c.rel._p, mine = !!p && p === c._mine;
     if (mine && !p.dead && (!CBZ.cityPeds || CBZ.cityPeds.indexOf(p) >= 0) && !E.fit(p)) return false;        // (he is still running: the same man comes back, not a second one)
     if (!(p && !p.dead && E.fit(p) && hyp(p.pos, c) < 160 && (!CBZ.cityPeds || CBZ.cityPeds.indexOf(p) >= 0))) {
       const q = comesFrom(c); if (!q) return false; mine = true;
