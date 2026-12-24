@@ -1468,9 +1468,9 @@
     const B = band([[0, 0.515], [0.8, 0.44], [1.25, 0.26], [1.6, 0.155], [2.3, 0.130], [PI, 0.085]]);
     const G = crownGrid(H, { seg, rowsT: Q(lod, [0, 0.05, 0.14, 0.26, 0.40, 0.55, 0.70, 0.85, 1], [0, 0.25, 0.55, 1]), band: B, radial(a, t, d, R) { return R + 0.017 + 0.016 * Math.max(0, -Math.cos(a)) * (1 - t) + (lod ? 0 : 0.0045 * Math.sin(9 * a) * (1 - t) * (0.4 + 0.6 * Math.abs(Math.sin(a)))); } });
     addGrid(P("main"), G, true, HINT_OUT); lipUnder(P("under"), H, G, 0.0014);
-    const K = [0, -0.045, 0.262];
+    const K = [0, -0.062, 0.236];
     for (const s of [-1, 1]) {
-      const pts = [], nr = []; for (let k = 0; k <= 8; k++) { const t = k / 8, a = s * lerp(1.42, 0.10, t), y = lerp(0.205, 0.008, Math.pow(t, 0.8)), pr = H.project([Math.sin(a) * 0.30, y, Math.cos(a) * 0.30], 0.010); pts.push(k === 8 ? K : pr.p); nr.push(pr.n); }
+      const pts = [], nr = []; for (let k = 0; k <= 8; k++) { const t = k / 8, a = s * lerp(1.42, 0.10, Math.pow(t, 1.5)), y = lerp(0.205, -0.030, Math.pow(t, 0.55)), pr = H.project([Math.sin(a) * 0.30, y, Math.cos(a) * 0.30], 0.006);      /* (down behind the cheek and along under the jaw: it stood off the face like a bridle) */ pts.push(k === 8 ? K : pr.p); nr.push(pr.n); }
       tube(P("main"), pts, nr, (t) => lerp(0.125, 0.045, t), 0.018, false, 6);
       tube(P("main"), [K, [K[0] + s * 0.045, K[1] - 0.035, K[2] + 0.020], [K[0] + s * 0.075, K[1] - 0.115, K[2] + 0.012]], [[0, 0, 1], [0, 0, 1], [0, 0, 1]], (t) => lerp(0.030, 0.070, t), 0.012, false, 5);
     }
@@ -1899,7 +1899,7 @@
       d = smin(d, (Math.sqrt(px * px + py * py + pz * pz) - 1) * 0.27, 0.07);
       // down past the ears and the nape in one line: cloth does not go in under a
       // jaw (and a ray from the middle must leave it once, or the sheet tears)
-      return smin(d, Math.max(Math.hypot(x, (z + 0.040) * 0.90) - lerp(0.262, 0.302, sm01(y / 0.26)), y - 0.36, -0.07 - y), 0.05);
+      return smin(d, Math.max(Math.hypot(x, (z + 0.040) * 0.90) - lerp(0.262, 0.302, sm01(y / 0.26)) + 0.060 * sm01((0.10 - y) / 0.16) * sm01((z + 0.02) / 0.10), y - 0.36, -0.07 - y), 0.05);
     };
     // the FIRST way out (a skull's field is only true near the skull: far off it
     // dips below nothing again, and halving the whole ray found that as well)
