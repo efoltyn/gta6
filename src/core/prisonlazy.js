@@ -327,9 +327,9 @@
       else if (arr === CBZ.losBlockers && CBZ.losRemoveMany) CBZ.losRemoveMany(out);
       else { const d = new Set(out); let w = 0; for (let i = 0; i < arr.length; i++) if (!d.has(arr[i])) arr[w++] = arr[i]; arr.length = w; }
     };
-    for (const k of Object.getOwnPropertyNames(CBZ)) { if (!NOT_BUSES[k]) clean(readOwn(CBZ, k)); }
-    for (const arr of L) clean(arr);
-    lists.forEach(function (_, arr) { clean(arr); });
+    const tired = CBZ.pacer ? CBZ.pacer() : function () { return false; };
+    for (const k of Object.getOwnPropertyNames(CBZ)) { if (!NOT_BUSES[k]) clean(readOwn(CBZ, k)); if (tired()) { yield; tired(true); } }
+    for (const arr of L.concat(Array.from(lists.keys()))) { clean(arr); if (tired()) { yield; tired(true); } }
     yield;
     U.keys.forEach(function (was, k) { if (was === GONE) delete CBZ[k]; else writeOwn(CBZ, k, was); });
     if (!U.mode && CBZ.modes) delete CBZ.modes.escape;
