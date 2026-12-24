@@ -603,7 +603,8 @@ defs = [0, 1, 2, 3, 4, 5].map(function (i) { return { loop: i % 2 ? [A[1].id, A[
   }
   function lost(L) {
     const r = L.rec, p = L.pose; if (!r || !r.group || !r.group.parent && L.on) { if (r) lose(L, "gone"); return true; }
-    if (r.destroyed) { if (p.ph === PH.air && p.y > 3) FALL.push({ line: null, rec: r, grp: r.group, t: 0, vy: Math.sin(p.p) * p.v, spd: p.v, pitch: p.p, bank: p.b, roll: (CBZ.hash01 ? CBZ.hash01(p.x, p.z, 0x5a) : 0.3) < 0.5 ? -0.3 : 0.25, smoke: 0, shotBy: true, phase: "falling" }); lose(L, "destroyed"); return true; }
+    if (r.destroyed) { if (p.ph === PH.air && p.y > 3 && CBZ.airBreak) { const left = (CBZ.hash01 ? CBZ.hash01(p.x, p.z, 0x5a) : 0.3) < 0.5, f = fwd(p.h), c = Math.cos(p.p) * p.v; CBZ.airBreak.shed(r.group, left ? "wingL" : "wingR", { x: f.x * c, y: Math.sin(p.p) * p.v, z: f.z * c }); }
+      if (p.ph === PH.air && p.y > 3) FALL.push({ line: null, rec: r, grp: r.group, t: 0, vy: Math.sin(p.p) * p.v, spd: p.v, pitch: p.p, bank: p.b, roll: (CBZ.hash01 ? CBZ.hash01(p.x, p.z, 0x5a) : 0.3) < 0.5 ? -0.3 : 0.25, smoke: 0, shotBy: true, phase: "falling" }); lose(L, "destroyed"); return true; }
     if (r.taken) { lose(L, "taken"); return true; }
     return false;
   }

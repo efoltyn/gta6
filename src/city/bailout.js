@@ -707,6 +707,8 @@
        seabed (world/water_float.js, the same owner as a drowned car). */
     const sea = !!(CBZ.cityWaterAt && CBZ.cityWaterAt(c.pos.x, c.pos.z)) &&
       !(CBZ.surfaceTopAt && CBZ.surfaceTopAt(c.pos.x, c.pos.z) > (CBZ.floorAt ? +CBZ.floorAt(c.pos.x, c.pos.z) || 0 : 0) + 0.01);
+    const vf = Math.cos(c.pitch || 0) * speed, sink = Math.max(4, c.vy < 0 ? -c.vy : 0, -Math.sin(c.pitch || 0) * speed), fall = { x: c.pos.x, y: c.pos.y, z: c.pos.z, vx: Math.sin(c.heading) * vf, vy: -sink, vz: Math.cos(c.heading) * vf, yaw: c.modelYawOffset, byPlayer: true };
+    if (sea && CBZ.airBreak && c.group && c.group.parent && CBZ.airBreak.crash(c.group, Object.assign({ kind: "water" }, fall))) { c.dead = true; return; }
     if (sea && c.group && c.group.parent && CBZ.waterFloat) {
       const sy = CBZ.citySeaHeightAt ? +CBZ.citySeaHeightAt(c.pos.x, c.pos.z) || 0 : 0;
       if (CBZ.waterHit) {
@@ -733,6 +735,7 @@
     } else if (CBZ.cityAirstrikeExplosion) {
       try { CBZ.cityAirstrikeExplosion(c.pos.x, c.pos.z, { power: 3.0, radius: 16, y: c.pos.y, byPlayer: true }); } catch (e) {}
     }
+    if (CBZ.airBreak && c.group && c.group.parent) { try { CBZ.airBreak.crash(c.group, fall); } catch (e) {} }
     if (c.group && c.group.parent) c.group.parent.remove(c.group);
     c.dead = true;
   }

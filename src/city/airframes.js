@@ -2465,6 +2465,8 @@
     });
   }
   if (CBZ.onUpdate) CBZ.onUpdate(56, function (dt) { lodTick(dt); releaseTick(dt); });
+  // it is coming apart (city/airbreak.js): the detail it has now is the detail it keeps
+  function freeze(grp) { const rig = rigOf(grp); if (rig) _live.delete(rig); }
   function dispose(grp) {
     const rig = rigOf(grp);
     if (rig) _live.delete(rig);
@@ -2525,7 +2527,7 @@
     build: build, rig: rigOf, animate: animate, poseDoor: poseDoor, poseCockpitDoor: poseCockpitDoor,
     poseGear: function (grp, t) { const r = rigOf(grp); if (r) { r.state.gear = t; poseGear(r, t); } },
     hideDeck: function (grp, on) { const r = rigOf(grp); if (r) { r.deckHidden = !!on; if (r.deck) r.deck.visible = !on && !!r.lodInt; } },
-    cabin: cabinSpec, toRoot: toRoot, dispose: dispose, lodTick: lodTick,
+    cabin: cabinSpec, toRoot: toRoot, dispose: dispose, freeze: freeze, lodTick: lodTick,
     template: template, types: Object.keys(TYPES).concat(["heli"]), liveries: LIVERIES, livery: livery,
     heliVariants: ["civil", "police", "news", "medical", "vip"],
     dims: DIMS, NEAR_R: NEAR_R, INTERIOR_R: INTERIOR_R,

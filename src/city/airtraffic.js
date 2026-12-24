@@ -643,6 +643,7 @@
     // quiet = fpsmode already stamped the impact at the exact hull point (bullets);
     // skip this center spark so a sustained burst doesn't double every hit.
     if (!quiet && CBZ.bulletImpact) { try { CBZ.bulletImpact({ x: t.grp.position.x, y: t.grp.position.y, z: t.grp.position.z }, { x: 0, y: 1, z: 0 }, { kind: "spark", power: 1.1 }); } catch (e) {} }
+    if (CBZ.airBreak && t.grp) CBZ.airBreak.hit(t.grp, { frac: dmg / trafficHP(t) });
     if (t.hp <= 0) downTraffic(t);
   }
 
@@ -704,6 +705,8 @@
     t.yawRate = t.kind === "heli" ? (Math.random() < 0.5 ? -1 : 1) * (3.5 + Math.random() * 3) : 0;     // tail-rotor-loss death spin
     t.rollDir = t.yawRate >= 0 ? 1 : -1;
     t.spinT = 0; t.fallT = 0; t.smokeCD = 0;
+    // what it rolls or spins for: a wing is off, or the tail (city/airbreak.js)
+    if (!struck && CBZ.airBreak && t.grp) CBZ.airBreak.shed(t.grp, t.kind === "heli" ? "tail" : t.rollRate > 0 ? "wingR" : "wingL", { x: t.crashDir.x * t.crashSpd, y: t.vy, z: t.crashDir.z * t.crashSpd });
     if (!struck && t.kind === "heli" && CBZ.heliShootDownBurst && t.grp) {
       try { CBZ.heliShootDownBurst(t.grp.position.x, t.grp.position.y, t.grp.position.z, { scale: 0.9 }); } catch (e) {}
     }

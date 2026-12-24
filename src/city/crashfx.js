@@ -1897,6 +1897,8 @@
   CBZ.spawnHeliWreck = function (srcGroup, x, surfY, z, opts) {
     opts = opts || {};
     if (!srcGroup) return null;
+    // it breaks up and lies there in its own pieces (city/airbreak.js); what stands below is for a page without that file
+    if (CBZ.airBreak) { const S = CBZ.airBreak.site(srcGroup) || CBZ.airBreak.take(srcGroup, x, surfY, z); if (S) return { group: srcGroup, site: S, inPlace: !!opts.inPlace }; }
     while (heliWrecks.length >= HELI_WRECK_CAP) disposeHeliWreck(heliWrecks.shift());
     const inPlace = !!opts.inPlace;
     // Strip any leftover crew container or searchlight beams before charring

@@ -497,6 +497,7 @@
     rec.hp = Math.max(0, (rec.hp == null ? rec.maxHp || 250 : rec.hp) - amount);
     if (point && point.x != null) rec._lastDamagePoint = { x: point.x, y: point.y, z: point.z };
     const hpFrac = rec.maxHp > 0 ? rec.hp / rec.maxHp : 0;
+    if (CBZ.airBreak && !opts.fire) { try { CBZ.airBreak.hit(rec.group, { frac: amount / (rec.maxHp || 250), x: point && point.x, y: point && point.y, z: point && point.z, yaw: rec.modelYawOffset }); } catch (e) {} }
     if (hpFrac <= 0.58) rec._damaged = true;
     if (hpFrac <= 0.24) { rec._burning = true; rec._burnT = Math.min(rec._burnT || 0, 0.05); }
     if (rec.hp > 0) return false;
@@ -511,12 +512,16 @@
     grp.userData.milKind = null;
     grp.userData.destroyed = true;
     grp.userData.craft = null;
-    charAircraft(grp);
+    // (in the air it falls first, with a wing off: systems/airline.js. On the ground it breaks where it stands)
+    const up = grp.position.y - (CBZ.floorAt ? +CBZ.floorAt(grp.position.x, grp.position.z) || 0 : 0) > 4;
+    if (!CBZ.airBreak) charAircraft(grp);
     // Leave the actual model as a wreck; a small permanent list/settle keeps it
     // from reading as an untouched aircraft paused behind the fireball.
-    grp.rotation.x += rec.flightKind === "airliner" ? -0.04 : -0.09;
-    grp.rotation.z += rec.flightKind === "airliner" ? 0.12 : 0.20;
-    grp.position.y -= rec.flightKind === "airliner" ? 0.18 : 0.12;
+    if (!CBZ.airBreak) {
+      grp.rotation.x += rec.flightKind === "airliner" ? -0.04 : -0.09;
+      grp.rotation.z += rec.flightKind === "airliner" ? 0.12 : 0.20;
+      grp.position.y -= rec.flightKind === "airliner" ? 0.18 : 0.12;
+    }
     if (cabinState.rec === rec) cabinForceClear(false);
     const hook = grp.userData.cabin && grp.userData.cabin.passengerCabin;
     if (hook) { hook.state = "destroyed"; hook.active = false; emitPassengerCabin("destroyed", hook, rec); }
@@ -541,6 +546,7 @@
       try { CBZ.cityCrashSmoke(x, y, z); if (heavy) CBZ.cityCrashSmoke(x - 1.4, y + 0.5, z + 0.8); } catch (e) {}
     }
     if (CBZ.shake) { try { CBZ.shake(heavy ? 1.5 : 1.0); } catch (e) {} }
+    if (!up && CBZ.airBreak) { try { CBZ.airBreak.crash(grp, { x: grp.position.x, y: grp.position.y, z: grp.position.z, vx: 0, vy: 0, vz: 0, kind: "parked", yaw: rec.modelYawOffset, byPlayer: !!opts.byPlayer }); } catch (e) {} }
     return true;
   };
 

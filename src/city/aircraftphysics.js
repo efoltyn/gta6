@@ -270,7 +270,7 @@
   // inp: { cycF, cycR, pedal, coll } each -1..1
   //   cycF  cyclic fore/aft (+ forward)      cycR  lateral cyclic (+ right)
   //   pedal + = nose LEFT                    coll  collective (+ up)
-  // env: { top, vlift, authority, onGround, autorotating, sink }
+  // env: { top, vlift, authority, onGround, autorotating, sink, spin (rad/s), noTail }
   // st (mutated): vx, vy, vz, heading, yawRate, bank, pitch, roll
   //   pitch/roll are the attitude the airframe SHOWS, in the one convention
   //   every craft shares: pitch + = nose UP, roll + = RIGHT wing down
@@ -303,8 +303,10 @@
     const pedalRate = parked ? 0 : pedal * HELI_PEDAL_RATE;
     // (g*tan(bank)/v is the true rate, but at 50 m/s that is a 70-second
     // circle; a game heli turns on the bank it shows, full stick ~8 s round)
+    // no tail rotor: the engine turns the cabin round; speed over the fin holds it straight again, less power too
+    const spin = env.spin && !env.onGround ? env.spin * (env.autorotating ? 0.15 : 1) * (1 - 0.88 * cruise) * (0.75 + 0.45 * coll) : 0;
     const bankRate = (!parked && cruise > 0) ? -HELI_BANK_TURN * (st.bank / HELI_BANK_MAX) * cruise : 0;
-    st.yawRate = (st.yawRate || 0) + (pedalRate + bankRate - (st.yawRate || 0)) * Math.min(1, dt * 5);
+    st.yawRate = (st.yawRate || 0) + (pedalRate * (env.noTail ? 0.12 : 1) + bankRate + spin - (st.yawRate || 0)) * Math.min(1, dt * 5);
     if (Math.abs(st.yawRate) < 1e-4 && !pedalRate && !bankRate) st.yawRate = 0;
     const dh = st.yawRate * dt;
     st.heading = h0 + dh;
@@ -359,7 +361,8 @@
   // inp: { pitch, roll, yaw, thr } each -1..1
   //   pitch + = pull back (nose up)      roll + = stick right (bank right)
   //   yaw   + = right rudder             thr  + = throttle up, - = down/brakes
-  // env: { onGround, agl, authority, groundMul }
+  // env: { onGround, agl, authority, groundMul, thrustMul, rollPull, yawPull (rad/s), shake 0..1, glide (rad) }
+  //   the last four are what damage does (city/airbreak.js effects): a dead engine drags that side round
   // C:   { vmax, thrust, dragK, vstall, vminfly, vr, gacc, rollMax, rollRate,
   //        rollGain, turnK, pitchMax, pitchRate, bleed, autoLevel, span,
   //        corner (m/s, best turn), cornerK (how much better there), turnBleed (m/s^2 lost in the hardest turn) }
@@ -390,7 +393,7 @@
     // airspeed: engine against drag, a climb bleeds it, a dive builds it
     let v = st.airspeed || 0;
     let pitch = st.pitch || 0, roll = st.roll || 0;
-    v += (st.thr * C.thrust - C.dragK * v * v) * dt;
+    v += (st.thr * C.thrust * (env.thrustMul != null ? env.thrustMul : 1) - C.dragK * v * v) * dt;
     v -= C.bleed * Math.sin(pitch) * dt;
     if (onGround) {
       v -= 0.4 * dt;                               // rolling friction
@@ -408,6 +411,7 @@
       // rollGain: how hard the bank closes on what the stick asks (per s)
       roll += Math.max(-C.rollRate, Math.min(C.rollRate, d * (C.rollGain || 3))) * dt;
     } else roll *= Math.max(0, 1 - C.autoLevel * dt);
+    if (!onGround) { if (env.rollPull) roll += env.rollPull * dt; if (env.shake) { st.shakeT = (st.shakeT || 0) + dt; roll += Math.sin(st.shakeT * 31) * env.shake * 0.35 * dt; pitch += Math.sin(st.shakeT * 23 + 1) * env.shake * 0.22 * dt; } }
     roll = Math.max(-C.rollMax, Math.min(C.rollMax, roll));
     const sr = Math.sin(roll), cr = Math.cos(roll);
 
@@ -428,7 +432,7 @@
         if (slow > 0) { const cap = C.pitchMax * (1 - slow) - (env.dead ? 0.34 : 0.2) * slow; if (pIn > 0) pIn *= 1 - 0.85 * slow; if (pitch > cap) pitch += (cap - pitch) * Math.min(1, dt * 1.8); }
       }
       if (pIn) pitch += pIn * C.pitchRate * (pIn > 0 ? Math.abs(cr) : 1) * dt;
-      else pitch *= Math.max(0, 1 - PLANE_PITCH_LEVEL * dt);
+      else pitch += (-(env.glide || 0) - pitch) * Math.min(1, PLANE_PITCH_LEVEL * dt);      // (nothing pushes: hands off, she glides down, not along)
       pitch = Math.max(-C.pitchMax, Math.min(C.pitchMax, pitch));
     }
 
@@ -465,6 +469,7 @@
          the bunkers behind it. At a walk it turns in its own length (C.wheel, m); fast, only as hard as the tyres hold. */
       yawRate = -clamp1(yIn + rIn) * Math.min(v / (C.wheel || 11), 7 / v + 0.03);
     }
+    if (env.yawPull && !onGround) yawRate += env.yawPull;
     st.heading = (st.heading || 0) + yawRate * dt;
 
     // SAG: under the lift band gravity wins; it fades once flying speed returns
@@ -479,7 +484,7 @@
     st.vz = Math.cos(st.heading) * cp * v;
     st.vy = Math.sin(pitch) * v - sag;
     const gm = env.groundMul || 1;
-    if (!onGround && gm > 1) st.vy += (gm - 1) * 6;   // a floaty cushion right at the deck
+    if (!onGround && gm > 1) st.vy += (gm - 1) * 6 * (env.glide > 0.06 ? 0.3 : 1);   // a floaty cushion right at the deck
     st.airspeed = v; st.pitch = pitch; st.roll = roll; st.sag = sag;
     st.yawRate = yawRate; st.stalled = stalled;
     return st;
