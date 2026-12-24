@@ -6690,19 +6690,34 @@
   let tick = 0, sweepT = 0, deadT = 0, skinT = 0;
   /* THE FIRST ROUND THAT HITS YOU ran code the browser had never run, on limbs
      whose skin nobody had asked for yet: several times the cost of the tenth.
-     So you are shot a dozen times behind the loading card, and nothing stays. */
-  const REH = [[0, 1.15, 0.12], [0.34, 1.12, 0], [-0.34, 0.95, 0], [0.1, 0.68, 0.06], [-0.1, 0.3, 0.05], [0, 1.6, 0.1]];
+     So you are shot sixty times behind the loading card, spray and floor and
+     all, and nothing stays. */
+  const REH = [[0, 1.15, 0.12], [0.34, 1.12, 0], [-0.34, 0.95, 0], [0.1, 0.68, 0.06], [-0.1, 0.3, 0.05], [0, 1.6, 0.1]], REH_N = 60;
+  const _rhD = { x: 0, y: 0, z: -1 };
   let rehN = 0;
+  function rehearsed() {
+    rehN = REH_N;
+    const a = CBZ.playerWoundActor;
+    if (a) { CBZ.woundsForget(a); a._woundT = null; }
+    if (CBZ.goreWipe) CBZ.goreWipe();
+  }
   function rehearse() {
     const a = CBZ.playerWoundActor, P = CBZ.player;
     if (!a || !P || !P.pos || P.dead || !a.char || !a.group || !a.group.parent || (!rehN && CBZ.woundsCount(a))) return;
-    const q = REH[rehN % REH.length]; a._woundT = null;
-    try { CBZ.bodyWound(a, { x: P.pos.x + q[0], y: (P.pos.y || 0) + q[1], z: P.pos.z + q[2] }, { cal: 1, exact: true, exit: true, dir: { x: 0, y: 0, z: -1 } }); CBZ.woundSoak(a, P.pos.x + q[0], (P.pos.y || 0) + q[1], P.pos.z + q[2], 6, true); } catch (e) { rehN = 99; }
-    if (++rehN >= 12) { rehN = 99; CBZ.woundsForget(a); a._woundT = null; }
+    for (let k = 0; k < 3; k++) {
+      const q = REH[rehN % REH.length], x = P.pos.x + q[0], y = (P.pos.y || 0) + q[1], z = P.pos.z + q[2], t = Math.random() * 6.28;
+      a._woundT = null; _rhD.x = Math.sin(t); _rhD.z = Math.cos(t);
+      try {
+        CBZ.bodyWound(a, { x: x, y: y, z: z }, { cal: 1, exact: true, exit: true, dir: _rhD });
+        CBZ.woundSoak(a, x, y, z, 6 + rehN, true);
+        if (CBZ.gore && CBZ.gore.spray) CBZ.gore.spray({ x: x, y: y, z: z }, 0.7, _rhD, { exit: true });
+      } catch (e) { rehearsed(); return; }
+      if (++rehN >= REH_N) { rehearsed(); return; }
+    }
   }
   CBZ.onAlways(9, function (dt) {
     if (CBZ.clearGore && !CBZ.clearGore._wounds) wrapClearGore();
-    if (rehN < 12) { if (CBZ.cardUp) rehearse(); else if (rehN) { rehN = 99; if (CBZ.playerWoundActor) CBZ.woundsForget(CBZ.playerWoundActor); } }
+    if (rehN < REH_N) { if (CBZ.cardUp) rehearse(); else if (rehN) rehearsed(); }
     if (JOBS.length) {
       const t0 = performance.now();
       jobsRun(BITE_BUDGET);

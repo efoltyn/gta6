@@ -8077,14 +8077,22 @@
   };
 
   // wipe all gore (called on a match reset / scene swap)
+  // what flies and what lies, gone (bodies keep what they lost)
+  CBZ.goreWipe = function () {
+    airN = 0; if (airGeo) airGeo.instanceCount = 0;
+    mqN = 0; MQC.fill(null);
+    for (const s of splats) freeSlick(s); splats.length = 0; slickN = 0;
+    for (const w of walls) ldRelease(w); walls.length = 0;
+    for (let i = 0; i < GL_MAX; i++) { glDetach(GL[i]); GL[i].on = false; GL[i].rec = null; GLR[i] = -1; }
+    glHi = 0;
+    for (let i = 0; i < WW_MAX; i++) { WW[i].on = false; WW[i].run = null; }
+  };
   CBZ.clearGore = function () {
+    CBZ.goreWipe(); vdWait.length = 0;
     for (const r of severed) restoreRecord(r); severed.length = 0;   // every rig leaves whole
     for (const b of bits) rm(b.m); bits.length = 0;
-    airN = 0; if (airGeo) airGeo.instanceCount = 0;
     if (airMesh && airMesh.parent) airMesh.parent.remove(airMesh);       // re-added on the next frame
-    for (const s of splats) freeSlick(s); splats.length = 0; slickN = 0;
     filmSeaDrop(); filmSeaNo = null; filmCpuDear = false;
-    for (const w of walls) ldRelease(w); walls.length = 0;
     while (vehRecs.length) vdDrop(vehRecs.length - 1);
     if (ldMesh && ldMesh.parent) ldMesh.parent.remove(ldMesh);          // re-added on the next mark
     // water medium: drop the plume + every bleed source. The pooled sprites go
@@ -8095,9 +8103,6 @@
     if (scatMesh && scatMesh.parent) scatMesh.parent.remove(scatMesh);
     chum.length = 0; chumOut.length = 0; wetEvent = false;
     for (const w of WOUNDS) endWound(w); WOUNDS.length = 0;
-    for (let i = 0; i < GL_MAX; i++) { glDetach(GL[i]); GL[i].on = false; GL[i].rec = null; GLR[i] = -1; }
-    glHi = 0;
-    for (let i = 0; i < WW_MAX; i++) { WW[i].on = false; WW[i].run = null; }
     killCtx = null; swashEvents = 0;   // the match total is per match
   };
 
