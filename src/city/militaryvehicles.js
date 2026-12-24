@@ -1089,6 +1089,7 @@
     try { return CBZ.fullMap && CBZ.fullMap.waypoint ? CBZ.fullMap.waypoint("city") : null; }
     catch (e) { return null; }
   }
+  const _markCols = [];
   function patriotTarget(wp) {
     /* ASK THE SHELL FIRST. Resolving a designated point against COLLIDERS was
        right in spirit and wrong on the most common building in the city: the
@@ -1123,7 +1124,8 @@
       }
     }
     let wall = null, best = 5.0;
-    const cols = CBZ.colliders || [];
+    // only the boxes round the mark: it walked every box in the city, twice, at every shot
+    const cols = CBZ.queryCollidersNear ? CBZ.queryCollidersNear(wp.x, wp.z, 8, _markCols) : CBZ.colliders || [];
     for (let i = 0; i < cols.length; i++) {
       const c = cols[i];
       const y0 = c.y0 == null ? 0 : c.y0, y1 = c.y1 == null ? 0 : c.y1;
