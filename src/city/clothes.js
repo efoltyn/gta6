@@ -4318,7 +4318,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
       let wx = 0, wf = 0, wb = 0; for (let c = 0; c < N; c++) { const i = (row * N + c) * 3; wx = Math.max(wx, Math.abs(q[i])); wf = Math.max(wf, q[i + 2]); wb = Math.max(wb, -q[i + 2]); }
       // up: how far the front of the cloth has turned to face the ceiling; it turns back to the front over the knee
       const lap = sm(l / 0.13), knee = sm((l - T + 0.05) / 0.13), a = (lap * (1 - knee)) * Math.PI / 2, up = Math.sin(a), fr = Math.cos(a), hem = Math.max(0, l - T);
-      const cy = y0 - 0.02 - Math.max(0, l - T - 0.02), cz = Math.min(l, T) * lap, half = P.hipX + r + 0.016 + 0.05 * hem, top = r + 0.014, under = r * (1 - 0.25 * knee);
+      const cy = y0 - 0.02 - Math.max(0, l - T - 0.02), cz = Math.min(l, T) * lap, half = P.hipX + r + 0.016 + 0.05 * hem, top = r + 0.014, under = r * (1.38 - 0.63 * knee) + 0.012 * (1 - knee);
       for (let c = 0; c < N; c++) {
         const i = (row * N + c) * 3, u = q[i] / wx, v = q[i + 2] >= 0 ? q[i + 2] / wf : q[i + 2] / wb, d = (v >= 0 ? top : under) * Math.sign(v) * Math.pow(Math.abs(v), 0.7), w = lap < 1 ? 1 - lap : 0;
         const x = Math.sign(u) * Math.pow(Math.abs(u), 0.8) * half, ny = cy + d * up, nz = cz + d * fr;
@@ -4332,6 +4332,18 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
   const _sh = [0, 1].map(() => ({ hx: 0, hy: 0, hz: 0, kx: 0, ky: 0, kz: 0, ax: 0, ay: 0, az: 0, flex: 0 }));
   const { sqrt, max, min, abs, exp } = Math;
   const _sk = new THREE.Vector3(), _sbq = new THREE.Quaternion(), _slq = new THREE.Quaternion();
+  /* A CALF KICKED UP BEHIND LIES IN THE CLOTH, and the cloth lies over it: the hem is lifted there, in
+     an arch as wide as a hand each side of the leg. (It went straight on down and the shin came out
+     through the back of every long skirt and coat.) o: a leg as it stands, knee k, ankle b; gives the
+     height at which the point (x, y, z) of the cloth hangs. */
+  function overCalf(o, x, y, z, r) {
+    const dz = o.bz - o.kz; if (dz > -0.10 || z > o.kz + 0.06) return y;
+    const t = min(1, max(0, (z - o.kz) / dz)), slope = min(1, max(0, (-dz / max(0.02, o.ky - o.by) - 0.45) / 0.5)), top = o.ky + (o.by - o.ky) * t + r;
+    if (slope <= 0 || y >= top) return y;
+    const d = abs(x - (o.kx + (o.bx - o.kx) * t)), side = 1 - cl01s((d - r * 1.05) / (r * 2.2)), into = cl01s((o.kz + 0.06 - z) / 0.08);
+    return y + (top - y) * side * into * slope;
+  }
+  CBZ.clothOverCalf = overCalf;
   function skirtFollow(ch, dt) {
     const sm = ch._skirtMesh; if (!sm || !sm.visible) return;
     const own = sm.userData.own, base = own && sm.geometry === own.g ? own.base : sm.geometry.userData.lapOf || sm.geometry, K = base.userData.skirt, P = ch.parts, L = ch.low, B = ch.body;
@@ -4350,7 +4362,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
       _slq.copy(_sbq).multiply(leg.quaternion);
       _sk.set(0, low.position.y, 0).applyQuaternion(_slq); o.kx = o.hx + _sk.x; o.ky = o.hy + _sk.y; o.kz = o.hz + _sk.z;
       o.flex = _sk.z / max(0.05, abs(low.position.y));
-      _sk.set(0, foot ? foot.position.y : low.position.y, 0).applyQuaternion(_slq.multiply(low.quaternion)); o.ay = o.ky + _sk.y;
+      _sk.set(0, foot ? foot.position.y : low.position.y, 0).applyQuaternion(_slq.multiply(low.quaternion)); o.ay = o.ky + _sk.y; o.bx = o.kx + _sk.x; o.by = o.ay; o.bz = o.kz + _sk.z;
       { const l = sqrt(_sk.x * _sk.x + _sk.z * _sk.z), k = min(1, 0.7 * max(0.05, -_sk.y) / (l || 1)); o.ax = o.kx + _sk.x * k; o.az = o.kz + _sk.z * k; }      // (a heel kicked up behind leaves the hem hanging from the calf)
     }
     let S = own;
@@ -4372,7 +4384,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
         else { t = max(0, min(1, (o.ky - y) / max(0.05, o.ky - o.ay))); x = o.kx + (o.ax - o.kx) * t; z = o.kz + (o.az - o.kz) * t; q = w * (0.82 - 0.22 * t); }
         if (i) { bx = x; bz = z; } else { ax = x; az = z; } if (q > rad) rad = q;
       }
-      const loose = min(1, (r - K.from + 0.15) / 3); rad += 0.036 * loose + 0.002 * (1 - loose); const soft = 0.0009 * loose;      // (snug on the hips)
+      const loose = min(1, (r - K.from + 0.15) / 3); rad += 0.036 * loose + (0.002 + 0.036 * min(0.45, max(0, -_sh[0].flex, -_sh[1].flex))) * (1 - loose); const soft = 0.0009 * loose;      // (snug on the hips)
       let ex = bx - ax, ez = bz - az; const len = sqrt(ex * ex + ez * ez) || 1e-6; ex /= len; ez /= len;
       const s0 = max(0, min(len, -(ax * ex + az * ez))), ox = ax + ex * s0, oz = az + ez * s0;        // (inside both the legs' round and the skirt's)
       const drawn = 1 - min(0.22, max(0, len - 0.30) * 0.5) * (r - K.from) / (K.rows - K.from);
@@ -4384,7 +4396,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
         const free = R0 * drawn, d = free - T, want = 0.5 * (free + T + sqrt(d * d + soft)) - free;
         let o = out[k]; o = want > o ? want : o + (want - o) * back; out[k] = o;
         const R = (free + o) * (r === K.inner ? 0.97 : 1);
-        p[c] = ox + dx * R; p[c + 2] = oz + dz * R;
+        p[c] = ox + dx * R; p[c + 2] = oz + dz * R; p[c + 1] = overCalf(_sh[1], p[c], overCalf(_sh[0], p[c], p0[c + 1], p[c + 2], w * 0.95), p[c + 2], w * 0.95);
       }
     }
     // which way it faces: down the cloth, across it (the turned-up hem keeps the one it had)

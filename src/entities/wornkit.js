@@ -951,7 +951,7 @@ workfront: { tint: true, build(M, B) {
       const leg = i ? P.rl : P.ll, lo = i ? L.rl : L.ll, foot = leg.userData.foot, q = _hip[i];
       _v.copy(leg.position).sub(B.position).applyQuaternion(_qi); q.hx = _v.x; q.hy = _v.y; q.hz = _v.z; _ql.copy(_qi).multiply(leg.quaternion);
       _v.set(0, lo.position.y, 0).applyQuaternion(_ql); q.kx = q.hx + _v.x; q.ky = q.hy + _v.y; q.kz = q.hz + _v.z; q.flex = _v.z / Math.max(0.05, Math.abs(lo.position.y));
-      _v.set(0, foot ? foot.position.y : lo.position.y, 0).applyQuaternion(_ql.multiply(lo.quaternion)); q.ax = q.kx + _v.x; q.ay = q.ky + _v.y; q.az = q.kz + _v.z; q.fall = Math.min(0.7, Math.abs(_v.z) / Math.max(0.05, Math.abs(_v.y)));
+      _v.set(0, foot ? foot.position.y : lo.position.y, 0).applyQuaternion(_ql.multiply(lo.quaternion)); q.ax = q.kx + _v.x; q.ay = q.ky + _v.y; q.az = q.kz + _v.z; q.bx = q.ax; q.by = q.ay; q.bz = q.az; q.fall = Math.min(0.7, Math.abs(_v.z) / Math.max(0.05, Math.abs(_v.y)));
       { const far = 0.7 * Math.max(0.05, -_v.y), l = Math.hypot(_v.x, _v.z); if (l > far) { q.ax = q.kx + _v.x * far / l; q.az = q.kz + _v.z * far / l; } }      // (a heel kicked up behind leaves the tail hanging from the calf: it does not carry the hem out with it)
     }
     // (both legs straight down: it hangs as it was cut)
@@ -960,7 +960,7 @@ workfront: { tint: true, build(M, B) {
     let W = own;
     if (!W || W.base !== base) { const g = base.clone(); g.morphAttributes = {}; g._shared = false; g.boundingSphere = base.boundingSphere.clone(); g.boundingSphere.radius += 0.45; if (W) W.g.dispose(); W = o.userData.own = { g, base, out: new Float32Array(low.length) }; }
     if (o.geometry !== W.g) { o.geometry = W.g; o.userData.pedInstSkip = true; }
-    const p = W.g.attributes.position.array, p0 = base.attributes.position.array, out = W.out, w = ((ch.profile && ch.profile.legW) || 0.2) * 0.5, back = 1 - Math.exp(-9 * (dt || 0.016)); let left = 0;
+    const calf = CBZ.clothOverCalf, p = W.g.attributes.position.array, p0 = base.attributes.position.array, out = W.out, w = ((ch.profile && ch.profile.legW) || 0.2) * 0.5, back = 1 - Math.exp(-9 * (dt || 0.016)); let left = 0;
     for (let n = 0; n < low.length; n++) {
       const c = low[n] * 3, x0 = p0[c], y = p0[c + 1], z0 = p0[c + 2]; let ax = 0, az = 0, bx = 0, bz = 0, rad = 0;
       for (let i = 0; i < 2; i++) {
@@ -974,7 +974,7 @@ workfront: { tint: true, build(M, B) {
       const ds = dx * ex + dz * ez, dq = Math.abs(dz * ex - dx * ez); let T = Math.min(dq > 1e-4 ? rad / dq : 9, ds > 1e-4 ? (len - s0) / ds : ds < -1e-4 ? -s0 / ds : 9);
       for (let e = 0; e < 2; e++) { const b = (e ? len - s0 : -s0) * ds, h = e ? len - s0 : s0, disc = rad * rad - h * h + b * b; if (disc > 0) { const t = b + Math.sqrt(disc); if (t > T) T = t; } }
       const want = Math.max(0, T - R0); let u = out[n]; u = want > u ? want : u + (want - u) * back; out[n] = u; if (u > left) left = u;
-      p[c] = x0 + dx * u; p[c + 2] = z0 + dz * u;
+      p[c] = x0 + dx * u; p[c + 2] = z0 + dz * u; if (calf) p[c + 1] = calf(_hip[1], p[c], calf(_hip[0], p[c], y, p[c + 2], w * 1.05), p[c + 2], w * 1.05);
     }
     if (still && left < 0.004) { stiff(o); return; }
     W.g.attributes.position.needsUpdate = true;

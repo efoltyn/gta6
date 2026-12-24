@@ -200,18 +200,18 @@
       // The back of the thigh supports the lower seat. Offset the deep
       // sections rearward to keep the front at the original trouser line.
       hipCloth: { top: 0.68, bot: 1, rows: [
-        [0, 1.01, 1.205, -0.235, 2.1], [0.105, 1.025, 1.18, -0.18, 2.1],
-        [0.22, 1.005, 1.115, -0.105, 2.08], [0.40, 0.96, 1.025, -0.025, 2.06],
+        [0, 1.01, 1.165, -0.195, 2.1], [0.105, 1.02, 1.15, -0.150, 2.1],
+        [0.22, 1.005, 1.10, -0.090, 2.08], [0.40, 0.96, 1.025, -0.025, 2.06],
         [0.62, 0.87, 0.89, 0.02, 2.04], [1, 0.75, 0.77, 0, 2]] },
       // SHORTS: cloth over a bare shin ends in a hem at the knee, a cloth's
       // thickness off the skin, not in a trouser's ball round the joint
       hipShorts: { top: 0.68, bot: 0.03, rows: [
-        [0, 1.01, 1.205, -0.235, 2.1], [0.105, 1.025, 1.18, -0.18, 2.1],
-        [0.22, 1.005, 1.115, -0.105, 2.08], [0.40, 0.96, 1.025, -0.025, 2.06],
+        [0, 1.01, 1.165, -0.195, 2.1], [0.105, 1.02, 1.15, -0.150, 2.1],
+        [0.22, 1.005, 1.10, -0.090, 2.08], [0.40, 0.96, 1.025, -0.025, 2.06],
         [0.62, 0.87, 0.90, 0.02, 2.04], [0.86, 0.79, 0.815, 0.02, 2], [0.93, 0.785, 0.81, 0.02, 2]] },
       hipBare: { top: 0.68, bot: 1, mus: LEG_UP_MUS, musK: 0.8, rows: [
-        [0, 1.01, 1.205, -0.235, 2.1], [0.105, 1.025, 1.18, -0.18, 2.1],
-        [0.22, 1.005, 1.115, -0.105, 2.08], [0.40, 0.94, 1.015, -0.015, 2.02],
+        [0, 1.01, 1.165, -0.195, 2.1], [0.105, 1.02, 1.15, -0.150, 2.1],
+        [0.22, 1.005, 1.10, -0.090, 2.08], [0.40, 0.94, 1.015, -0.015, 2.02],
         [0.56, 0.84, 0.90, 0.03, 2], [0.80, 0.70, 0.74, 0.03, 2], [1, 0.66, 0.68, 0.01, 2]] },
       bare: { top: 0.92, bot: 1, mus: LEG_UP_MUS, rows: [
         [0.00, 0.96, 0.96, 0.00, 2.0], [0.16, 0.98, 0.99, 0.02, 2.15], [0.45, 0.87, 0.92, 0.05, 2.1],
@@ -4572,7 +4572,7 @@
     const full = ringTable(rows), trunkA = AX - 0.40 * R;
     const at = function (y) { const r = full(y); if (y > shoulderY - 1.2 * R && r.a > trunkA) r.a = trunkA; return r; };
     const waistH = P.waistShare > 0 ? P.waistShare * P.torsoH : 0;
-    const gluteW = P.child ? 0.6 : (P.fem ? 2.05 : 3.0) * (ph.soft ? 1.06 : ph.lw < 0.95 ? 0.86 : 1);      // (a child's is flat, and stays so till eighteen)
+    const gluteW = P.child ? 0.6 : (P.fem ? 1.85 : 2.6) * (ph.soft ? 1.06 : ph.lw < 0.95 ? 0.86 : 1);      // (a child's is flat, and stays so till eighteen)
     const grownM = !P.child && !P.fem;
     const gluteDomeY = function (y, ax) {
       // Smooth C1 rounded teardrop profile: full upper glute slope curving
@@ -5731,6 +5731,7 @@
         if (z < -0.01 && ang < 0) {
           const backK = sm01(-z / (0.13 * pk));
           nz += 0.022 * pk * sw * Math.pow(tY, 1.05) * backK;
+          if (!S.kid) { ny -= 0.070 * pk * sw * tY * tY * backK; nz += 0.020 * pk * sw * tY * tY * backK; }      // (he sits on it: it comes down to where the thigh is, no notch between)
         }
         dp[i * 3] = 0;
         dp[i * 3 + 1] = ny - py;
