@@ -2,7 +2,7 @@
    net/netactors.js — remote player avatars. Each connected player
    broadcasts their own state (~12Hz); this file turns everyone
    else's stream into a walking, driving, shooting character:
-   full rig + name·role tag, drawn by net.js's clock and track, a real
+   full rig, his name over it, drawn by net.js's clock and track, a real
    car visual while they drive, weapon-in-hand, death pose.
    These actors are also REAL combat targets: they're scanned by
    the gun hitscan (PvP) and, on the sim host, offered to cop/ped
@@ -40,21 +40,66 @@
     };
   }
 
-  /* HIS NAME OVER HIS HEAD: letters that turn to whoever looks, no board. (It was the
-     street's own sign, city/props.js makeLabelSprite: three metres of steel on a man's
-     neck, black from behind.) */
-  const tags = new Map();
-  function nameTag(text, color) {
-    const k = text + "|" + color; let m = tags.get(k);
-    if (!m) {
-      const c = document.createElement("canvas"); c.width = 256; c.height = 48;
-      const x = c.getContext("2d"); x.font = "600 30px Fredoka, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle";
-      x.lineWidth = 6; x.lineJoin = "round"; x.strokeStyle = "rgba(0,0,0,.8)"; x.strokeText(text, 128, 25, 248); x.fillStyle = color; x.fillText(text, 128, 25, 248);
-      m = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, toneMapped: false });
-      tags.set(k, m);
-    }
-    const s = new THREE.Sprite(m); s.scale.set(1.5, 0.28, 1); s.renderOrder = 5; return s;
+  /* A REAL PLAYER CARRIES HIS NAME OVER HIS HEAD, and nobody else in this world does.
+     Letters, no board, upright and turned to whoever looks, behind a wall when he is. As
+     large in the picture near or far (it grows with the distance between 4 and 30 m), so a
+     phone can read it wherever one meets people; past 60 m it is gone. In a car it stands
+     over the roof.
+     TO THE RIGHT OF IT, only while he is heard: a loudspeaker whose waves are as many as he
+     is loud (net/netvoice.js loud). It hangs on the name's right end, so the name keeps
+     its place when it comes and goes. */
+  const TAG_FAR = 60, sheets = new Map();
+  function sheet(key, w, h, paint) {
+    let m = sheets.get(key); if (m) return m;
+    const c = document.createElement("canvas"); c.width = w; c.height = h; paint(c.getContext("2d"));
+    const t = new THREE.CanvasTexture(c); t.anisotropy = 4;
+    m = new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false, fog: false });
+    m._shared = true; m.userData.wide = w / h; sheets.set(key, m); return m;
   }
+  const FONT = "600 44px Fredoka, sans-serif";
+  function nameSheet(text, color) {
+    const x = document.createElement("canvas").getContext("2d"); x.font = FONT;
+    const w = Math.ceil(x.measureText(text).width) + 16;
+    return sheet("n|" + text + "|" + color, w, 64, function (x) {
+      x.font = FONT; x.textBaseline = "middle"; x.lineJoin = "round"; x.lineWidth = 9; x.strokeStyle = "rgba(0,0,0,.82)"; x.strokeText(text, 8, 34); x.fillStyle = color; x.fillText(text, 8, 34);
+    });
+  }
+  const loudSheet = function (n) {             // n waves, 0..3
+    return sheet("loud|" + n, 80, 64, function (x) {
+      x.lineJoin = x.lineCap = "round";
+      for (const [w, c] of [[9, "rgba(0,0,0,.82)"], [0, "#fff"]]) {
+        x.beginPath(); x.moveTo(8, 25); x.lineTo(17, 25); x.lineTo(30, 13); x.lineTo(30, 53); x.lineTo(17, 41); x.lineTo(8, 41); x.closePath();
+        if (w) { x.lineWidth = w; x.strokeStyle = c; x.stroke(); } else { x.fillStyle = c; x.fill(); }
+        x.strokeStyle = c; x.lineWidth = w ? 5 + w * 0.7 : 5;
+        for (let k = 1; k <= n; k++) { x.beginPath(); x.arc(30, 33, 1 + k * 11, -0.72, 0.72); x.stroke(); }
+      }
+    });
+  };
+  function tagTick(R, dt) {
+    const at = R.at, cam = CBZ.camera, root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
+    const d = at && cam ? Math.hypot(at.x - cam.position.x, at.y + 1.8 - cam.position.y, at.z - cam.position.z) : 1e9;
+    const show = !!root && !R.loading && !R.dead && d < TAG_FAR;
+    if (!show) { if (R.tag) R.tag.visible = R.sign.visible = false; return; }
+    if (!R.tag) {
+      const mk = function (m, order) { const s = new THREE.Sprite(m); s.renderOrder = order; s.name = "player name"; s.raycast = function () {}; return s; };
+      R.tag = mk(nameSheet(net.cleanName(R.name), "#ffffff"), 5); R.tag.center.set(0.5, 0);
+      R.sign = mk(loudSheet(0), 5); R.tagH = null;
+    }
+    if (R.tag.parent !== root) { root.add(R.tag); root.add(R.sign); }
+    const car = R.driving && R.carVis && R.carVis.userData.vehicleDims;
+    const want = R.driving ? (car && car.height || 1.55) + 0.25 : (CBZ.charHeadY ? CBZ.charHeadY(R.ch) : 1.97) - (R.crouch ? 0.45 : 0) + 0.03;
+    R.tagH = R.tagH === null ? want : R.tagH + (want - R.tagH) * Math.min(1, dt * 10);
+    const h = 0.052 * Math.max(4, Math.min(30, d)) * (cam.fov < 60 ? cam.fov / 60 : 1), w = h * R.tag.material.userData.wide;       // (a scope does not blow it up)
+    R.tag.scale.set(w, h, 1); R.tag.position.set(at.x, at.y + R.tagH, at.z);
+    // (it falls slower than it rises, or it would flicker between two syllables)
+    const l = CBZ.netVoice ? CBZ.netVoice.loud(R.id) : 0; R.loud = l > (R.loud || 0) ? l : Math.max(0, (R.loud || 0) - dt * 2.2);
+    R.sign.visible = R.loud > 0.02; R.tag.visible = true;
+    if (R.sign.visible) {
+      R.sign.material = loudSheet(R.loud > 0.72 ? 3 : R.loud > 0.45 ? 2 : R.loud > 0.18 ? 1 : 0);
+      const sw = h * R.sign.material.userData.wide; R.sign.scale.set(sw, h, 1); R.sign.position.copy(R.tag.position); R.sign.center.set(-(w / 2) / sw, 0);
+    }
+  }
+  function dropTag(R) { for (const s of [R.tag, R.sign]) if (s && s.parent) s.parent.remove(s); if (R.tag) { const m = R.tag.material; m.map.dispose(); m.dispose(); for (const [k, v] of sheets) if (v === m) sheets.delete(k); } R.tag = R.sign = null; }
 
   function buildRig(R) {
     const s = styleFor(R.id, R.role);
@@ -63,11 +108,6 @@
     R.group = ch.group;
     R.group.userData._pedOwned = true;
     R.pos = ch.group.position;
-    const roleName = (R.role || "").toLowerCase();
-    const tagText = R.name + (roleName && roleName !== "civ" ? " · " + roleName.toUpperCase() : "");
-    R.tag = nameTag(tagText, s.color);
-    R.tag.position.y = (CBZ.charHeadY ? CBZ.charHeadY(ch) : 1.97) + 0.12;
-    ch.group.add(R.tag);
     R._deadPosed = false;
     attach(R.group);
   }
@@ -115,17 +155,6 @@
     for (const R of remotes.values()) out.push(R);
     return out;
   };
-  // proximity-voice 🔊 pip over the speaker's head (netvoice.js drives this)
-  CBZ.netSetSpeaking = function (R, on) {
-    if (on && !R.speakTag && R.group && CBZ.makeLabelSprite) {
-      R.speakTag = CBZ.makeLabelSprite("", { color: "#7fe0a0" });
-      R.speakTag.position.y = CBZ.charHeadY ? CBZ.charHeadY(R) : 1.97;
-      R.speakTag.scale.set(0.9, 0.9, 1);
-      R.group.add(R.speakTag);
-    }
-    if (R.speakTag) R.speakTag.visible = !!on && !R.dead;
-  };
-
   // ---- incoming state ------------------------------------------------------
   net.on("state", function (m) {
     if (g.mode !== "city") return;
@@ -139,7 +168,7 @@
       dropRig(R);
       R._deadPosed = false;
     }
-    R.dead = !!m.dead;
+    R.dead = !!m.dead; R.crouch = !!m.cr;
     const wasDriving = R.driving;
     R.driving = !!m.car;
     if (R.driving) {
@@ -154,10 +183,10 @@
 
   net.on("leave", function (m) {
     const R = remotes.get(m.id);
-    if (R) { dropRig(R); dropCar(R); remotes.delete(m.id); }
+    if (R) { dropRig(R); dropCar(R); dropTag(R); remotes.delete(m.id); }
   });
   net.on("_offline", function () {
-    for (const R of remotes.values()) { dropRig(R); dropCar(R); }
+    for (const R of remotes.values()) { dropRig(R); dropCar(R); dropTag(R); }
     remotes.clear();
   });
 
@@ -174,6 +203,7 @@
         attach(R.group);
         R.group.visible = !R.loading;
         R.group.position.set(s.x, s.y || 0, s.z);
+        R.at = R.group.position;
         R.group.rotation.y = s.h;
         if (R.dead) {
           if (!R._deadPosed && CBZ.deathPose) { CBZ.deathPose(R.ch, R.id + 7); R._deadPosed = true; }
@@ -199,9 +229,12 @@
         attach(R.carVis);
         R.carVis.position.set(c.x, 0, c.z);
         R.carVis.rotation.y = c.h;
+        R.at = R.carVis.position;
       }
     }
   });
+
+  if (CBZ.onAlways) CBZ.onAlways(46.35, function (dt) { if (net.active && g.mode === "city") for (const R of remotes.values()) tagTick(R, dt); });
 
   // ---- remote gunfire fx ----------------------------------------------------
   net.onEv("shot", function (m) {

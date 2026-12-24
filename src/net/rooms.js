@@ -102,7 +102,7 @@
   const BP_LIMIT = 256 * 1024;
 
   const sanitizeName = function (n) {
-    return String(n || "").replace(/[^\w \-'.]/g, "").trim().slice(0, 20) || "Stranger";
+    return String(n == null ? "" : n).normalize("NFC").replace(/[^\p{L}\p{M}\p{N} _\-'.]/gu, "").replace(/(\p{M}{2})\p{M}+/gu, "$1").replace(/\s+/g, " ").trim().slice(0, 20) || "Stranger";
   };
 
   function makeRelay(opts) {
@@ -110,7 +110,7 @@
     const maxPlayers = opts.maxPlayers || 8;
     const info = {
       name: opts.name || "A ROOM", motd: opts.motd || "", tags: opts.tags || ["room"],
-      maxPlayers: maxPlayers, iceServers: opts.iceServers || [],
+      maxPlayers: maxPlayers,
     };
     const players = new Map();      // id -> {id, name, role, pid, conn, admin, joinedAt}
     let nextId = 1;
@@ -118,7 +118,7 @@
     let bpDropped = 0;
 
     function bpShedable(msg) {
-      if (msg.t === "world" || msg.t === "state") return true;
+      if (msg.t === "world" || msg.t === "state" || msg.t === "voice") return true;
       return msg.t === "ev" && msg.e === "to" && msg.d &&
         (msg.d.t === "world" || msg.d.t === "state");
     }
@@ -138,6 +138,7 @@
         try { p.conn.send(str); } catch (e) {}
       });
     }
+    function near(a, b) { return !!a.at && !!b.at && Math.abs(a.at[0] - b.at[0]) < 60 && Math.abs(a.at[2] - b.at[2]) < 60; }
     function pickHost() {
       let oldest = null;
       players.forEach(function (p) { if (!oldest || p.joinedAt < oldest.joinedAt) oldest = p; });
@@ -222,6 +223,13 @@
             try { conn.close(); } catch (e) {}
             return;
           }
+          // (the first one's world is the room's)
+          if (!players.size) info.at = m.at || "";
+          else if (info.at && m.at && m.at !== info.at) {
+            try { conn.send(JSON.stringify({ t: "deny", reason: "They are in " + info.at + ". Open that game to meet them." })); } catch (e) {}
+            try { conn.close(); } catch (e) {}
+            return;
+          }
           const role = typeof m.role === "string" ? m.role.slice(0, 16) : "civ";
           const pid = (typeof m.pid === "string" && m.pid) ? m.pid.slice(0, 64) : null;
           /* RECONNECT DEDUPE, same reason as server.js: a phone whose radio
@@ -251,7 +259,7 @@
             t: "welcome", id: p.id, hostId: hostId, feat: FEAT,
             server: {
               name: info.name, motd: info.motd, tags: info.tags,
-              maxPlayers: maxPlayers, iceServers: info.iceServers, feat: FEAT,
+              maxPlayers: maxPlayers, feat: FEAT,
             },
             players: others,
           });
@@ -262,8 +270,15 @@
         if (!p) return;
 
         switch (m.t) {
+          /* A WORD goes to those within earshot (net/netvoice.js), and to nobody whose line is behind. */
+          case "voice":
+            if (typeof m.b !== "string" || m.b.length > 600) break;
+            m.id = p.id;
+            players.forEach(function (q) { if (q !== p && near(p, q)) send(q, m); });
+            break;
           case "state":
             m.id = p.id;
+            if (Array.isArray(m.p)) p.at = m.p;
             broadcast(m, p.id);
             break;
           case "world":
@@ -345,7 +360,9 @@
        iceServers array replaces the default STUN list entirely — which is
        what you want when you are paying for TURN and do not want a race
        against a public STUN server that may be down. */
-    return ice ? { config: { iceServers: ice, sdpSemantics: "unified-plan" } } : {};
+    const o = ice ? { config: { iceServers: ice, sdpSemantics: "unified-plan" } } : {};
+    // CBZ.peerServer = {host, port, path, secure}: a broker of one's own instead of PeerJS's public one
+    return Object.assign(o, G.CBZ && G.CBZ.peerServer || {});
   }
 
   /* ============================================================ LOADING PEERJS
@@ -436,6 +453,77 @@
     };
   }
 
+  /* THE OWNER IS PLAYER #1 THROUGH A LOOPBACK. Not a special case in
+     the relay — a connection object whose send() lands in this same
+     tab. It is deferred by a microtask so a welcome can never arrive
+     inside the caller's own send() frame, which is the one difference
+     between a loopback and a wire that a protocol can notice. */
+  function serve(sock, name, opts) {
+    const relay = sock._relay = makeRelay({ name: name, onRoster: opts.onRoster, maxPlayers: opts.maxPlayers });
+    const handle = relay.join({
+      send: function (str) { Promise.resolve().then(function () { sock._in(str); }); },
+      close: function () { sock._down(); },
+      buffered: function () { return 0; },
+    });
+    sock.send = function (str) { handle.message(str); };
+    sock._up();
+    return { relay: relay, handle: handle };
+  }
+
+  /* ============================================================ NEARBY
+     Two iPhones beside each other, no router and no internet: Apple's own
+     session over Bluetooth and direct Wi-Fi (ios/App/App/Nearby.swift). A web
+     page cannot open that, so this is there in the app only. The app's side
+     is a post box and knows nothing of the game:
+       page -> app   webkit.messageHandlers.near.postMessage({do: "host" | "find" | "join" | "send" | "drop" | "stop", ..})
+       app -> page   CBZNear([{on: "ready" | "found" | "lost" | "open" | "msg" | "close" | "fail", id, name, s, why}, ..])
+     One phone hosts: the room logic above runs in it, exactly as in a tab.
+       near:host     be found, and be the room
+       near:<id>     join the one that find() named */
+  const nearBox = function () { try { return G.webkit.messageHandlers.near || null; } catch (e) { return null; } };
+  let nearEar = null, nearFind = null;
+  const post = function (m) { const b = nearBox(); if (b) b.postMessage(m); };
+  G.CBZNear = function (list) {
+    for (const e of list) {
+      if ((e.on === "found" || e.on === "lost") && nearFind) nearFind(e);
+      else if (nearEar) nearEar(e);
+    }
+  };
+  function find(cb, name) { nearFind = cb; post({ do: cb ? "find" : "stop", name: name || "" }); }
+  // places and words may be lost on the way (the next is there at once), everything else may not
+  const loose = function (s) { return /^\{"t":"(state|voice)"/.test(s) ? 1 : 0; };
+  function openNear(url, opts) {
+    const sock = makeSocket(), asHost = /^near:host$/i.test(url), him = url.slice(5), conns = new Map();
+    let own = null, up = false;
+    const wrap = function (id) { return { send: function (s) { post({ do: "send", to: id, s: s, loose: loose(s) }); }, close: function () { post({ do: "drop", to: id }); }, buffered: function () { return 0; } }; };
+    const timer = setTimeout(function () { if (!up) sock.close(asHost ? "Bluetooth and Wi-Fi are off." : "They did not answer."); }, 25000);
+    const live = function () { up = true; clearTimeout(timer); };
+    nearFind = null;
+    nearEar = function (e) {
+      if (e.on === "fail") { if (!up) sock.close(e.why || "Bluetooth and Wi-Fi are off."); return; }
+      if (asHost) {
+        if (e.on === "ready" && !own) { live(); own = serve(sock, opts.name || "Nearby", opts); }
+        else if (e.on === "open" && own) conns.set(e.id, own.relay.join(wrap(e.id)));
+        else if (e.on === "msg" && conns.has(e.id)) conns.get(e.id).message(e.s);
+        else if (e.on === "close" && conns.has(e.id)) { conns.get(e.id).gone(); conns.delete(e.id); }
+      } else if (e.id === him) {
+        if (e.on === "open") { live(); const c = wrap(him); sock.send = c.send; sock._up(); }
+        else if (e.on === "msg") sock._in(e.s);
+        else if (e.on === "close") { if (up) { done(); sock._down(); } else sock.close("They said no."); }
+      }
+    };
+    const mine = nearEar;
+    function done() { clearTimeout(timer); if (nearEar === mine) nearEar = null; post({ do: "stop" }); }
+    sock.close = function (why) {
+      if (sock.readyState === 3) return;
+      if (own) { const o = own; own = null; o.relay.closeAll("The room is closed."); }
+      done();
+      if (why && !up) sock._fail(why); else sock._down();
+    };
+    post(asHost ? { do: "host", name: opts.name || "" } : { do: "join", id: him, name: opts.name || "" });
+    return sock;
+  }
+
   /* ============================================================ OPEN
      url forms:
        room:CODE          join that room
@@ -445,12 +533,13 @@
      before anything arrives — every real event is deferred past that. */
   function open(url, opts) {
     opts = opts || {};
+    if (/^near:/i.test(url)) return openNear(url, opts);
     const sock = makeSocket();
     const parts = String(url || "").split(":");
     parts.shift();                                     // "room"
     let code = cleanCode(parts[0] === "host" ? "" : parts[0] || "");
     const asHost = parts.indexOf("host") > 0 || parts[0] === "host";
-    let peer = null, relay = null, myConn = null, handle = null;
+    let peer = null, relay = null, handle = null;
     let opened = false;
     const timeout = setTimeout(function () {
       if (!opened) sock._fail(asHost
@@ -477,21 +566,8 @@
         done();
         sock.code = code;
         if (opts.onCode) try { opts.onCode(code); } catch (e) {}
-        relay = makeRelay({ name: opts.roomName || ("ROOM " + code), onRoster: opts.onRoster, maxPlayers: opts.maxPlayers });
-        sock._relay = relay;
-        /* THE OWNER IS PLAYER #1 THROUGH A LOOPBACK. Not a special case in
-           the relay — a connection object whose send() lands in this same
-           tab. It is deferred by a microtask so a welcome can never arrive
-           inside the caller's own send() frame, which is the one difference
-           between a loopback and a wire that a protocol can notice. */
-        myConn = {
-          send: function (str) { Promise.resolve().then(function () { sock._in(str); }); },
-          close: function () { sock._down(); },
-          buffered: function () { return 0; },
-        };
-        handle = relay.join(myConn);
-        sock.send = function (str) { if (handle) handle.message(str); };
-        sock._up();
+        const own = serve(sock, opts.roomName || ("ROOM " + code), opts);
+        relay = own.relay; handle = own.handle;
       });
       peer.on("connection", function (c) {
         const w = wrapConn(c);
@@ -571,6 +647,8 @@
 
   const API = {
     open: open,
+    near: function () { return !!nearBox(); },
+    find: find,
     isRoomUrl: function (u) { return /^room:/i.test(String(u || "")); },
     newCode: newCode,
     cleanCode: cleanCode,

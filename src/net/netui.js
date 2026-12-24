@@ -22,123 +22,128 @@
     "#netJoin .cnt{font-size:12px;color:#7fe0a0;margin-bottom:8px}",
     "#netJoin input,#netJoin select{width:100%;box-sizing:border-box;background:#101627;border:1px solid #31405f;border-radius:8px;color:#eef;padding:7px 9px;margin:3px 0 8px;font-family:inherit;font-size:14px}",
     "#netJoin label{font-size:11px;color:#8a96b0;text-transform:uppercase;letter-spacing:.8px}",
-    "#netJoinBtn{width:100%;background:#2563eb;border:0;border-radius:9px;color:#fff;font-family:inherit;font-weight:600;font-size:16px;padding:9px 0;cursor:pointer}",
-    "#netJoinBtn:hover{background:#3b76f0}",
+    "#netJoin button:not(#netShut){width:100%;background:#2563eb;border:0;border-radius:9px;color:#fff;font-family:inherit;font-weight:600;font-size:16px;padding:9px 0;cursor:pointer}",
+    "#netJoin button:not(#netShut):hover{background:#3b76f0}",
     "#netJoinErr{color:#ff9b9b;font-size:12.5px;min-height:16px;margin-top:6px}",
     "#netChat{position:absolute;left:14px;bottom:118px;z-index:55;width:380px;max-width:44vw;font-family:Fredoka,sans-serif;pointer-events:none}",
     "#netChatLog{display:flex;flex-direction:column;gap:2px;max-height:200px;overflow:hidden;justify-content:flex-end}",
     "#netChatLog div{font-size:13.5px;line-height:1.3;color:#e8eefb;text-shadow:0 1px 2px #000,0 0 6px rgba(0,0,0,.6);opacity:.96;word-wrap:break-word}",
     "#netChatLog .k-me{color:#d6a6ff}#netChatLog .k-do{color:#ffce7a}#netChatLog .k-ooc{color:#9aa6bd}#netChatLog .k-sys{color:#ffe87a}#netChatLog .nm{color:#8fd0ff;font-weight:600}",
     "#netChatIn{display:none;margin-top:6px;pointer-events:auto;background:rgba(8,12,22,.9);border:1px solid #31405f;border-radius:8px;color:#eef;padding:7px 10px;width:100%;box-sizing:border-box;font-family:inherit;font-size:14px;outline:none}",
-    "#netOnline{position:absolute;right:14px;top:12px;z-index:54;color:#9fd0ff;font-family:Fredoka,sans-serif;font-size:13px;text-shadow:0 1px 2px #000;display:none}",
+    "#netOnline{position:absolute;left:50%;top:max(8px,env(safe-area-inset-top));transform:translateX(-50%);z-index:54;color:#dfe7f5;font-family:Fredoka,sans-serif;font-size:13px;text-shadow:0 1px 2px #000;display:none;align-items:center;gap:10px;white-space:pre}",
+    "#netTalk{pointer-events:auto;border:0;border-radius:999px;background:rgba(10,14,24,.62);color:#fff;font:600 14px Fredoka,sans-serif;min-width:62px;min-height:34px;padding:0 14px;cursor:pointer;touch-action:manipulation}#netTalk.on{background:#2fae62}",
+    "#netDoor{position:fixed;right:max(14px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));z-index:60;border:0;border-radius:999px;background:#2563eb;color:#fff;font:600 15px Fredoka,sans-serif;padding:10px 16px;cursor:pointer}",
+    "#netShut{position:absolute;right:8px;top:6px;background:none;border:0;color:#aab6cf;font-size:24px;padding:4px 8px;cursor:pointer}#netCodeRow{display:flex;gap:8px;margin-top:8px}#netCodeRow input{margin:0;text-transform:uppercase;letter-spacing:3px}#netCodeRow button{margin:0}#netFound:not(:empty){display:grid;gap:8px;margin-top:8px}",
   ].join("\n");
   document.head.appendChild(css);
 
-  // ---- join panel -----------------------------------------------------------
-  let info = null;
+  // ---- the panel on the title -------------------------------------------------
+  /* WHO IS THERE TO PLAY WITH, by what this page is:
+       server   server/server.js serves it: that is the room (window.CBZ_MP_SERVER is on the page)
+       near     the iPhone app: the phones round him, no internet (rooms.js openNear)
+       room     any page in a browser: one hosts and gets four letters, the others type them (rooms.js)
+     Pages of games that have no city have none of it. */
+  let info = window.CBZ_MP_SERVER && window.CBZ_MP_SERVER.game === "cell-block-z" ? window.CBZ_MP_SERVER : null;
+  const nearby = (function () { try { return !!window.webkit.messageHandlers.near; } catch (e) { return false; } })();
+  const KIND = info ? "server" : nearby ? "near" : "room";
+  let code = "", open = false, finding = false;
   const panel = document.createElement("div");
   panel.id = "netJoin";
   panel.style.display = "none";
   document.body.appendChild(panel);
+  const door = document.createElement("button");
+  door.id = "netDoor"; door.type = "button"; door.textContent = "Play together"; door.style.display = "none";
+  document.body.appendChild(door);
+  door.addEventListener("click", function () { open = true; panelTick(); });
 
   function namePref(v) {
     try { if (v != null) localStorage.setItem("CBZ_NET_NAME", v); return localStorage.getItem("CBZ_NET_NAME") || ""; } catch (e) { return ""; }
   }
-
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  const $ = function (q) { return panel.querySelector(q); };
   function count() { return info.players + "/" + info.maxPlayers + " online"; }
   function renderPanel() {
-    if (!info) return;
-    const roles = info.roles && info.roles.length ? info.roles : [{ id: "civ", label: "Civilian" }];
+    const roles = info && info.roles && info.roles.length ? info.roles : [];
     panel.innerHTML =
-      '<h3>' + esc(info.name) + "</h3>" +
-      '<div class="motd">' + esc(info.motd || "") + "</div>" +
-      '<div class="cnt">' + count() + "</div>" +
-      "<label>Character name</label>" +
-      '<input id="netName" maxlength="20" placeholder="Eli Cross" value="' + esc(namePref(null)) + '">' +
-      "<label>Role</label>" +
-      '<select id="netRole">' + roles.map(function (r) { return '<option value="' + esc(r.id) + '">' + esc(r.label || r.id) + "</option>"; }).join("") + "</select>" +
-      (info.passworded ? "<label>Password</label><input id=\"netPass\" type=\"password\">" : "") +
-      '<button id="netJoinBtn">Join</button>' +
+      (info ? "<h3>" + esc(info.name) + '</h3><div class="motd">' + esc(info.motd || "") + '</div><div class="cnt">' + count() + "</div>" : '<button id="netShut" type="button" aria-label="Close">×</button>') +
+      "<label>Your name</label>" +
+      '<input id="netName" maxlength="20" autocomplete="off" value="' + esc(namePref(null)) + '">' +
+      (roles.length ? '<label>Role</label><select id="netRole">' + roles.map(function (r) { return '<option value="' + esc(r.id) + '">' + esc(r.label || r.id) + "</option>"; }).join("") + "</select>" : "") +
+      (info && info.passworded ? '<label>Password</label><input id="netPass" type="password">' : "") +
+      (KIND === "server" ? '<button id="netJoinBtn" type="button">Join</button>' :
+        '<button id="netHostBtn" type="button">Host</button>' +
+        (KIND === "near" ? '<div id="netFound"></div>' : '<div id="netCodeRow"><input id="netCode" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="Code"><button id="netJoinBtn" type="button">Join</button></div>')) +
       '<div id="netJoinErr"></div>';
-    panel.querySelector("#netJoinBtn").addEventListener("click", join);
-    panel.querySelector("#netName").addEventListener("keydown", function (e) { e.stopPropagation(); if (e.key === "Enter") join(); });
-    if (panel.querySelector("#netPass")) panel.querySelector("#netPass").addEventListener("keydown", function (e) { e.stopPropagation(); if (e.key === "Enter") join(); });
+    const on = function (q, f) { if ($(q)) $(q).addEventListener("click", f); };
+    on("#netShut", function () { open = false; panelTick(); });
+    on("#netHostBtn", function () { go({ url: KIND + ":host", first: true }); });
+    on("#netJoinBtn", function () {
+      if (KIND === "server") { go({ first: !info.players }); return; }
+      const c = $("#netCode").value.toUpperCase().replace(/[^A-Z2-9]/g, "");
+      if (c.length !== 4) $("#netJoinErr").textContent = "Four letters, from whoever hosts."; else go({ url: "room:" + c });
+    });
+    for (const i of panel.querySelectorAll("input")) i.addEventListener("keydown", function (e) { e.stopPropagation(); if (e.key === "Enter" && $("#netJoinBtn")) $("#netJoinBtn").click(); });
   }
 
-  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
-
-  function join() {
-    const err = panel.querySelector("#netJoinErr");
-    const name = (panel.querySelector("#netName").value || "").trim();
-    if (!name) { err.textContent = "Pick a character name first."; return; }
-    namePref(name);
+  function go(o) {
+    const err = $("#netJoinErr"), typed = $("#netName").value.trim();
+    if (!typed) { err.textContent = "Your name first."; $("#netName").focus(); return; }
+    const name = net.cleanName(typed); namePref(name);
+    if (finding) { finding = false; CBZ.rooms.find(null); }
     err.textContent = "Connecting";
-    panel.style.display = "none";
     net.connect({
-      name, first: !info.players,
-      role: panel.querySelector("#netRole").value,
-      pass: panel.querySelector("#netPass") ? panel.querySelector("#netPass").value : "",
+      name: name, url: o.url, first: o.first,
+      role: $("#netRole") ? $("#netRole").value : "civ",
+      pass: $("#netPass") ? $("#netPass").value : "",
+      onCode: function (c) { code = c; refreshOnline(); },
       onWelcome: function (m) {
         err.textContent = "";
-        addLine("k-sys", "Connected to " + esc(m.server.name) + " · T to talk · /help for commands");
+        if (o.url && !o.first && KIND === "room") code = o.url.slice(5);
+        if (info) addLine("k-sys", "Connected to " + esc(m.server.name));
         if (m.server.motd) addLine("k-sys", esc(m.server.motd));
-        online.style.display = "block";
         refreshOnline();
       },
-      onError: function (reason) { err.textContent = reason || "Couldn't join."; if (g.state === "title") panel.style.display = "block"; },
+      onError: function (reason) { err.textContent = reason || "Couldn't join."; panelTick(); },
     });
     // (the line is laid and the world is built at the same time: systems/state.js)
     // pressed before the last script is in: as soon as it is
-    (function go() { if (CBZ.bootComplete) CBZ.enterRoom(); else setTimeout(go, 20); })();
+    (function on() { if (CBZ.bootComplete) CBZ.enterRoom(); else setTimeout(on, 20); })();
+    panelTick();
   }
 
-  // The lobby probe. Two things were wrong with it and both were visible in
-  // the console on the live site:
-  //
-  // 1. THE PATH WAS ROOT-ABSOLUTE. "/api/info" resolves against the ORIGIN, so
-  //    on GitHub Pages — where the game is served from /gta6/ — it asked
-  //    https://efoltyn.github.io/api/info and got a 404 from the domain root.
-  //    Relative to the page, it is a sibling of index.html.
-  // 2. IT NEVER GAVE UP. A 404 is not a transient hiccup, it means there is no
-  //    multiplayer server behind this build at all — but the 4 s interval kept
-  //    asking forever, so a static deploy printed a fresh 404 every four
-  //    seconds for as long as the title screen was open. That is the console
-  //    spam. One failure now stops the poll; nothing else about multiplayer
-  //    changes, because a build with no server has no lobby to show either way.
-  const _loc = typeof location !== "undefined" ? location : null;
-  const _host = (_loc && _loc.hostname) || "";
-  const _search = (_loc && _loc.search) || "";
-  /* server/server.js writes what it is into every page it serves (window.CBZ_MP_SERVER):
-     the panel stands there with the page, no question asked first, and on the pages of one
-     game too (frontier.html, gang-city.html), which never ask. */
-  const _served = window.CBZ_MP_SERVER || null;
-  const _wantMp = /[?&](mp|room|server|net)=/i.test(_search) || !!_served;
-  const _staticHost = !_served && ( !_loc || _loc.protocol === "file:" ||
-    /(?:^|\.)(?:github\.io|gitlab\.io|netlify\.app|vercel\.app|pages\.dev)$/i.test(_host) ||
-    !!CBZ.START_MODE ||
-    (!_wantMp && /[?&]mode=/i.test(_search)));
-  let probeDead = _staticHost;
-  function show(j) {
-    if (!j || j.game !== "cell-block-z") return;
-    const drawn = !!info; info = j;
-    if (g.state !== "title" || net.active || net.joining) return;
-    // (a name half typed stays: only the head count is new)
-    if (drawn) panel.querySelector(".cnt").textContent = count(); else renderPanel();
-    panel.style.display = "block";
+  // the phones round him, by the names their players typed
+  function foundRow(e) {
+    const box = $("#netFound"); if (!box) return;
+    const id = "nf-" + e.id, old = box.querySelector('[data-id="' + CSS.escape(e.id) + '"]');
+    if (e.on === "lost") { if (old) old.remove(); return; }
+    if (old) return;
+    const b = document.createElement("button"); b.type = "button"; b.dataset.id = e.id; b.id = id; b.textContent = "Join " + net.cleanName(e.name);
+    b.addEventListener("click", function () { go({ url: "near:" + e.id }); }); box.appendChild(b);
   }
-  function poll() {
-    if (probeDead) return;
-    fetch("api/info").then(function (r) {
-      if (!r.ok) { probeDead = true; return null; }
-      return r.json();
-    }).then(show).catch(function () { probeDead = true; });
+
+  /* A SERVER'S HEAD COUNT is asked every four seconds while the title is up; one failure
+     (a page without a server) and it is never asked again. */
+  let drawn = false, asked = 0;
+  function panelTick() {
+    const free = g.state === "title" && !net.active && !net.joining, city = g.mode === "city";
+    const show = free && (KIND === "server" || city && open);
+    if (show && !drawn) { renderPanel(); drawn = true; }
+    panel.style.display = show ? "block" : "none";
+    door.style.display = free && city && KIND !== "server" && !open ? "block" : "none";
+    if (KIND === "near" && show !== finding) {
+      finding = show;
+      net.rooms().then(function (R) { if (finding) { $("#netFound").textContent = ""; R.find(foundRow, namePref(null)); } else R.find(null); }, function () {});
+    }
+    if (show && KIND === "server" && performance.now() - asked > 3900) {
+      asked = performance.now();
+      fetch("api/info").then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { if (j && j.game === "cell-block-z") { info = j; $(".cnt").textContent = count(); } else asked = Infinity; }).catch(function () { asked = Infinity; });
+    }
   }
+  if (KIND === "server") asked = performance.now();
+  panelTick();
+  setInterval(panelTick, 1000);
   // (his save is asked for while he types: the world is not begun before it is known where he stands in it)
-  if (_served) { show(_served); if (CBZ.cityWorldStoreReady && !CBZ.isMobileDevice) CBZ.cityWorldStoreReady(); } else if (!probeDead && g.state === "title") poll();
-  setInterval(function () {
-    if (net.active || net.joining) { panel.style.display = "none"; return; }
-    if (g.state === "title") poll(); else panel.style.display = "none";
-  }, 4000);
+  if (info && CBZ.cityWorldStoreReady && !CBZ.isMobileDevice) CBZ.cityWorldStoreReady();
 
   // ---- chat -----------------------------------------------------------------
   const chat = document.createElement("div");
@@ -148,13 +153,21 @@
   const log = chat.querySelector("#netChatLog");
   const inp = chat.querySelector("#netChatIn");
 
+  // who is in, the room's letters, and the one thing to press: Talk (Y). While it is open it says Mute.
   const online = document.createElement("div");
   online.id = "netOnline";
+  online.innerHTML = '<span></span><button id="netTalk" type="button">Talk</button>';
   document.body.appendChild(online);
+  const talk = online.lastChild;
   function refreshOnline() {
-    if (!net.active) { online.style.display = "none"; return; }
-    online.textContent = "" + (net.server ? net.server.name : "server") + " · " + (net.players.size + 1) + " online";
+    online.style.display = net.active ? "flex" : "none";
+    if (!net.active) { code = ""; return; }
+    online.firstChild.textContent = (code ? code + "  " : "") + (net.players.size + 1) + (net.players.size ? " players" : " player");
+    const V = CBZ.netVoice; talk.style.display = V ? "" : "none";
+    if (V) { talk.textContent = V.on ? "Mute" : "Talk"; talk.classList.toggle("on", V.on); }
   }
+  for (const ev of ["pointerdown", "touchstart", "mousedown", "click"]) talk.addEventListener(ev, function (e) { e.stopPropagation(); if (ev === "click") { CBZ.netVoice.toggle(); talk.blur(); } });
+  if (CBZ.netVoice) CBZ.netVoice.onchange = refreshOnline;
 
   function addLine(kind, html) {
     const d = document.createElement("div");

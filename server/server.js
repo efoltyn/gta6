@@ -43,9 +43,6 @@ const DEFAULT_CFG = {
     { id: "taxi", label: "Taxi Driver" },
     { id: "crook", label: "Crook" },
   ],
-  // Optional: extra ICE servers for proximity voice (your own TURN server, etc.)
-  // Default is a public STUN server; most home/NAT setups work with just that.
-  iceServers: [],
   // Optional: URL of a directory server to announce to (see server/directory.js)
   directory: "",
   // Optional: the public URL players use to reach this server (for directory listings)
@@ -711,7 +708,7 @@ const players = new Map(); // id -> {id, name, conn, admin, joinedAt}
 let hostId = null;
 
 const sanitizeName = (n) =>
-  String(n || "").replace(/[^\w \-'.]/g, "").trim().slice(0, 20) || "Stranger";
+  String(n == null ? "" : n).normalize("NFC").replace(/[^\p{L}\p{M}\p{N} _\-'.]/gu, "").replace(/(\p{M}{2})\p{M}+/gu, "$1").replace(/\s+/g, " ").trim().slice(0, 20) || "Stranger";
 
 function info() {
   return {
@@ -744,7 +741,7 @@ function connBuffered(p) {
   return s && typeof s.writableLength === "number" ? s.writableLength : 0;
 }
 function bpShedable(msg) {
-  if (msg.t === "world" || msg.t === "state") return true;            // a raw snapshot
+  if (msg.t === "world" || msg.t === "state" || msg.t === "voice") return true;            // a raw snapshot
   return msg.t === "ev" && msg.e === "to" && msg.d &&                 // a "to"-wrapped per-guest snapshot
     (msg.d.t === "world" || msg.d.t === "state");
 }
@@ -764,6 +761,8 @@ function broadcast(msg, exceptId) {
   }
 }
 
+const near = (a, b) => !!a.at && !!b.at && Math.abs(a.at[0] - b.at[0]) < 60 && Math.abs(a.at[2] - b.at[2]) < 60;
+let roomAt = "";   // the world of whoever came first into the empty room (Frontier, Gang City)
 function pickHost() {
   let oldest = null;
   for (const p of players.values()) if (!oldest || p.joinedAt < oldest.joinedAt) oldest = p;
@@ -869,6 +868,12 @@ function onConnection(conn, req) {
         conn.close();
         return;
       }
+      if (!players.size) roomAt = m.at || "";
+      else if (roomAt && m.at && m.at !== roomAt) {
+        conn.send(JSON.stringify({ t: "deny", reason: "They are in " + roomAt + ". Open that game to meet them." }));
+        conn.close();
+        return;
+      }
       const role = (cfg.roles || []).some((r) => r.id === m.role) ? m.role : ((cfg.roles && cfg.roles[0] && cfg.roles[0].id) || "civ");
       const pid = (typeof m.pid === "string" && m.pid) ? m.pid.slice(0, 64) : null;
       // RECONNECT / stale-socket cleanup: a friend whose tunnel blipped (or who
@@ -902,7 +907,7 @@ function onConnection(conn, req) {
         hostId,
         feat: FEAT,
         world: worldInfo,
-        server: { name: cfg.name, motd: cfg.motd, tags: cfg.tags, maxPlayers: cfg.maxPlayers, iceServers: cfg.iceServers || [], feat: FEAT, world: worldInfo },
+        server: { name: cfg.name, motd: cfg.motd, tags: cfg.tags, maxPlayers: cfg.maxPlayers, feat: FEAT, world: worldInfo },
         players: [...players.values()].filter((q) => q.id !== p.id).map((q) => ({ id: q.id, name: q.name, role: q.role })),
       });
       // the host is an admin on their own server
@@ -929,7 +934,13 @@ function onConnection(conn, req) {
     switch (m.t) {
       case "state": // own avatar state, high-frequency -> relay to everyone else
         m.id = p.id;
+        if (Array.isArray(m.p)) p.at = m.p;
         broadcast(m, p.id);
+        break;
+      case "voice": // a word: to those within earshot, and to nobody whose line is behind (src/net/netvoice.js)
+        if (typeof m.b !== "string" || m.b.length > 600) break;
+        m.id = p.id;
+        for (const q of players.values()) if (q !== p && near(p, q)) send(q, m);
         break;
       case "world": // NPC/world snapshot -> only the sim host may publish
         if (p.id === hostId) broadcast(m, p.id);

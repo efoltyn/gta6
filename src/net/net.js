@@ -39,6 +39,14 @@
   // suppress the local NPC/traffic/cop simulation? (guests render puppets instead)
   net.noSim = function () { return net.active ? net.id !== net.hostId : net.joining === "guest"; };
 
+  /* A NAME COMES FROM A STRANGER: letters of any script, figures, and what stands inside a
+     name; no markup, no invisible or turning marks, twenty of them. (The relays say the
+     same again before they hand it on: server/server.js, rooms.js sanitizeName.) */
+  net.cleanName = function (n) { return String(n == null ? "" : n).normalize("NFC").replace(/[^\p{L}\p{M}\p{N} _\-'.]/gu, "").replace(/(\p{M}{2})\p{M}+/gu, "$1").replace(/\s+/g, " ").trim().slice(0, 20) || "Stranger"; };
+
+  // which world this page is: two who stand in different ones cannot meet
+  net.where = function () { return (CBZ.FRONTIER ? "Frontier" : CBZ.STICK_LOOK ? "Stick City" : "Gang City") + (CBZ.WORLD_SEED === 90210 || CBZ.WORLD_SEED == null ? "" : " " + CBZ.WORLD_SEED); };
+
   net.on = function (type, fn) { (net._handlers[type] = net._handlers[type] || []).push(fn); };
   net.onEv = function (sub, fn) { (net._evHandlers[sub] = net._evHandlers[sub] || []).push(fn); };
   function emit(map, key, m) {
@@ -59,7 +67,7 @@
   const BP_LIMIT = 64 * 1024;        // bytes queued-but-unsent before we shed snapshots
   net._bpDropped = 0;
   function bpShedable(obj) {
-    if (obj.t === "world" || obj.t === "state") return true;            // a raw snapshot
+    if (obj.t === "world" || obj.t === "state" || obj.t === "voice") return true;            // a raw snapshot, or a word already old
     return obj.t === "ev" && obj.e === "to" && obj.d &&                 // a per-guest "to"-wrapped snapshot
       (obj.d.t === "world" || obj.d.t === "state");
   }
@@ -163,7 +171,7 @@
   function attach(sock, opts) {
     net.ws = sock;
     sock.onopen = function () {
-      const m = { t: "hello", name: opts.name, role: opts.role, pass: opts.pass || "", v: 1 };
+      const m = { t: "hello", name: net.cleanName(opts.name), role: opts.role, pass: opts.pass || "", v: 1, at: net.where() };
       // stable identity across sessions (netpersist.js) — keys the saved character
       if (CBZ.netPid) try { m.pid = CBZ.netPid(); } catch (e) {}
       net.send(m);
@@ -194,6 +202,7 @@
 
   function refused(opts, why) { net.joining = null; if (opts && opts.onError) opts.onError(why); }
 
+  net.rooms = loadRooms;
   net.connect = function (opts) {
     opts = opts || {};
     net.joining = opts.first ? "host" : "guest";
@@ -201,10 +210,10 @@
     const url = opts.url || proto + "//" + location.host + "/ws";
     net.name = opts.name || "Stranger";
     net.role = opts.role || "civ";
-    if (/^room:/i.test(url)) {
+    if (/^(room|near):/i.test(url)) {
       loadRooms().then(function (R) {
         attach(R.open(url, {
-          onCode: opts.onCode, onRoster: opts.onRoster,
+          onCode: opts.onCode, name: net.cleanName(opts.name), onRoster: opts.onRoster,
           maxPlayers: opts.maxPlayers, roomName: opts.roomName,
         }), opts);
       }).catch(function (e) {
@@ -231,7 +240,7 @@
         net.joining = null;
         saidLast = ""; saidLoading = true;
         net.players.clear();
-        for (const p of m.players || []) net.players.set(p.id, p);
+        for (const p of m.players || []) { p.name = net.cleanName(p.name); net.players.set(p.id, p); }
         emit(net._handlers, "welcome", m);
         if (opts && opts.onWelcome) opts.onWelcome(m);
         break;
@@ -240,6 +249,7 @@
         emit(net._handlers, "deny", m);
         break;
       case "join":
+        m.name = net.cleanName(m.name);
         net.players.set(m.id, { id: m.id, name: m.name, role: m.role });
         emit(net._handlers, "join", m);
         break;
@@ -309,7 +319,7 @@
     return {
       last: function () { return q.length ? q[q.length - 1] : null; },
       clear: function () { q.length = 0; shown = false; },
-      push: function (n, p) { p.n = n; q.push(p); if (q.length > 14) q.shift(); },
+      push: function (n, p) { if (q.length && n <= q[q.length - 1].n) { if (n > q[q.length - 1].n - 5000) return; q.length = 0; } p.n = n; q.push(p); if (q.length > 14) q.shift(); },
       at: function (T, dt) {
         const m = q.length; if (!m) return null;
         let i = m - 1; while (i > 0 && q[i].n > T) i--;
@@ -353,8 +363,6 @@
     if (P.dead) m.dead = 1;
     if (P.crouch) m.cr = 1;
     if (CBZ.cardUp) m.ld = 1;           // (behind his loading card: where he will be, not yet there)
-    // proximity-voice speaking flag (netvoice.js) — drives the 🔊 pip over heads
-    if (net.voiceSpeaking && net.voiceSpeaking()) m.v = 1;
     // holding a gun (host turns this into NPC gunpoint reactions near you)
     if (m.w && CBZ.weaponById && !(CBZ.weaponById(m.w) || {}).melee && !P.dead && !P.driving) m.aim = 1;
     if (P.driving && P._vehicle) {
