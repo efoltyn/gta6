@@ -29,7 +29,7 @@
     k.box("cover",0,Y+R*.42,L*.445,R*1.15,R*.34,R*.7,0,.5);
     const slab=(pts,t,key)=>{const s=new THREE.Shape(pts.map(q=>new THREE.Vector2(q[0],q[1]))),e=new THREE.ExtrudeGeometry(s,{depth:t,bevelEnabled:false});return [e,key];};
     for(const s of [-1,1]){if(o.wing===0||(o.wing===1&&s>0))continue;const [w]=slab([[0,L*.12],[L*.44,-L*.13],[L*.44,-L*.18],[0,-L*.09]],.42,"skin");w.rotateX(Math.PI/2);if(s<0)w.scale(-1,1,1);w.rotateZ(s*.07);w.translate(s*R*.7,Y-R*.45,0);if(s<0){const ix=w.index,a=w.attributes.position;if(!ix)for(let i=0;i<a.count;i+=3){for(const at of ["position","normal","uv"]){const b=w.attributes[at],n=b.itemSize;for(let q=0;q<n;q++){const j=(i+1)*n+q,l=(i+2)*n+q,h=b.array[j];b.array[j]=b.array[l];b.array[l]=h;}}}w.computeVertexNormals();}k.put("skin",w);
-      k.box("rust",s*(R+L*.11),Y-R*.95,L*.03,.5,.8,2.6);k.box("wood",s*(R+1.7),.7,-L*.02,1.1,1.4,1.1);k.box("steel",s*(R+1.7),Y*.5+.4,-L*.02,.3,Y-.6,.3);}
+      k.box("rust",s*(R+L*.11),Y-R*.95+.12,L*.03,.5,1.04,2.6);k.box("wood",s*(R+1.7),.7,-L*.02,1.1,1.4,1.1);k.box("steel",s*(R+1.7),Y*.5+.4,-L*.02,.3,Y-.6,.3);}
     if(o.fin!==0){const [f]=slab([[0,0],[L*.17,0],[L*.225,L*.16],[L*.15,L*.16]],.34,"band");f.rotateY(Math.PI/2);f.translate(-.17,Y+R*.95,-L*.27);k.put("band",f);for(const s of [-1,1])k.box("skin",s*L*.085,Y+R*.75,-L*.44,L*.17,.22,L*.075,s*.32);}
     k.box("wood",0,.7,L*.34,1.1,1.4,1.1);k.box("steel",0,Y*.5+.2,L*.34,.26,Y-.8,.26);
     if(o.cut){k.box("dark",0,Y,L*.5-.2,R*1.5,R*1.5,.1);}
@@ -59,7 +59,7 @@
       wall(-d/2+.1,0);wall(d/2-.1,8.2);for(const s of [-1,1])K.solid(x+d/2-.2,x+d/2+.1,z+(s<0?-R:8.2),z+(s<0?-8.2:R),0,7);      // (all three stand open to the apron: the middle one was shut, a barrel one could not enter)
       K.solid(x-d/2,x-d/2+.3,z-R,z+R,0,7);for(const s of [-1,1])K.solid(x-d/2,x+d/2,z+s*R-.5,z+s*R+.5,0,4);
       K.box("conc",x,.03,z,d,.05,w-1);K.box("white",x+d/2+.12,7.1,z,.06,.9,7.5);K.box(["red","green","yellow"][i],x+d/2+.16,7.1,z,.03,.5,6.2);
-      {K.box("lamp",x,7.2,z,3,.08,.4);F.lightAt?.(A,x0+x+2,6,z0+z,0);K.box("wood",x-d/2+1.2,.9,z-5,.9,.1,4);for(const s of [-1,1])K.box("wood",x-d/2+1.2,.45,z-5+s*1.8,.7,.9,.1);K.box("red",x-d/2+1.1,.6,z+4,.8,1.2,1.6);for(let k=0;k<3;k++)K.cyl("rust",x-d/2+1.4+k*.7,.45,z+7,.29,.29,.88,12);K.cyl("dark",x-4,.35,z+6.4,.55,.55,.3,14);}
+      {K.box("lamp",x,7.2,z,3,.08,.4);for(const s of [-1,1])K.box("rust",x+s*1.1,7.71,z,.03,.95,.03);F.lightAt?.(A,x0+x+2,6,z0+z,0);K.box("wood",x-d/2+1.2,.9,z-5,.9,.1,4);for(const s of [-1,1])K.box("wood",x-d/2+1.2,.45,z-5+s*1.8,.7,.9,.1);K.box("red",x-d/2+1.1,.6,z+4,.8,1.2,1.6);for(let k=0;k<3;k++)K.cyl("rust",x-d/2+1.4+k*.7,.45,z+7,.29,.29,.88,12);K.cyl("dark",x-4,.35,z+6.4,.55,.55,.3,14);}
     });
     // ---- the hut with a glass top, the fuel, the sock, a cable drum table
     { const [x,z]=P.hut;F.hut(K,{x,z,w:6,d:5,h:3,face:"x+",at:-1,dw:1,dh:2.1,wall:"white",leaf:"wood",iron:"dark",floor:"dark"});K.box("wood",x,3.1,z,6.6,.2,5.6);K.box("dark",x,4.1,z,3.4,1.8,3.4);K.box("wood",x,5.1,z,4.2,.18,4.2);K.box("dark",x+3.04,1.7,z+1.2,.05,1,1.6);K.cyl("steel",x-1.2,6.8,z,.04,.05,3.4,6);K.box("lamp",x+3.1,2.7,z-1,.1,.14,.7);F.lightAt?.(A,x0+x+4,3,z0+z-1,0);}
