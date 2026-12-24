@@ -282,7 +282,7 @@
       if (edge(pad, B.DLEFT)) tapKey("q");      // the wheel on your own car
       edge(pad, B.LB); edge(pad, B.B); edge(pad, B.X); edge(pad, B.DUP); edge(pad, B.BACK);
       padE(false);
-      if (edge(pad, B.DRIGHT) && CBZ.verbWheel && CBZ.verbWheel.isOpen()) tapKey("e");
+      if (edge(pad, B.DRIGHT) && CBZ.interactions && CBZ.interactions.chosen && CBZ.interactions.chosen()) tapKey("e");
       setAim(false); setFire(false);
     } else {
       // ---- ON FOOT ----

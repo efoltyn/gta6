@@ -6069,7 +6069,6 @@
     // just from scrolling past them; they answer the number keys and taps.
     if (CBZ.game.mode === "city") {
       if (CBZ.game.state !== "playing" || CBZ.cityMenuOpen || (CBZ.fullMap && CBZ.fullMap.active)) return;
-      if (CBZ.verbWheel && CBZ.verbWheel.isOpen()) return;          // scrolling the verb wheel, not the guns
       // guns put away for a cop (police.js stowGuns): a scroll brings them back
       if ((CBZ.game._copStow || CBZ.game.cityStowedWeapon) && CBZ.cityRedrawWeapon) { e.preventDefault(); CBZ.cityRedrawWeapon(); return; }
       const INV = CBZ.inventory;

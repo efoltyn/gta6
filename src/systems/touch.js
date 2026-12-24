@@ -697,7 +697,7 @@
 
   // Any UI a tap should reach natively (buttons/options/panels) — so a touch on
   // one never starts the joystick / look-drag or a world tap. .screen already
-  // covers title/pause/win/lose overlays. #verbWheel is the tap-a-thing verb
+  // covers title/pause/win/lose overlays. #survVerbs is the column of the words,
   // column, and #cRadar / #minimap taps open the full map (fullmap.js).
   const UI_SEL = "#tbtns, #tveh, #interact, .screen, #fullMap, " +
     "#raceBoard, #speedwayStandings, " +
@@ -706,7 +706,7 @@
     // joystick's corner anchor now sits over its left-hand cells. A slot tap
     // must reach the slot, not start a walk.
     "#hotbar, #weaponStrip, " +
-    "#phone, #dashboard, #originWheel, button, [data-act], .iopt, .tpill, #cRadar, #minimap, #verbWheel, #prisonTrade";
+    "#phone, #dashboard, #originWheel, button, [data-act], .iopt, .tpill, #cRadar, #minimap, #survVerbs, #prisonTrade";
   const inUI = (t) => t && t.closest && t.closest(UI_SEL);
 
   // The stick's ANALOG reading, published for anything that flies. WASD are
@@ -1134,13 +1134,12 @@
   // in; a ped just aims the camera and lets interactions.js raise its card.
   /* THE WORLD IS THE BUTTON (owner 2026-09-29: "pressing a person ... should
      do what you have E do now, everything"). A tapped person, car or animal
-     opens city/verbwheel.js on it: every verb that thing has, the obvious one
-     first. A thing with one verb just does it. Rides ask the President's own
+     is what the card is about from then on (city/interactions.js touchOn): the
+     same card he has when you walk up. A thing with one verb just does it. Rides ask the President's own
      intercept first (his column, his helicopter). */
   function wheelOn(rec) {
-    const VW = CBZ.verbWheel;
-    const ok = CBZ.economyMode ? CBZ.economyMode() : CBZ.game.mode === "city";
-    return !!(VW && ok && VW.openFor(rec));
+    const I = CBZ.interactions, ok = CBZ.economyMode ? CBZ.economyMode() : CBZ.game.mode === "city";
+    return !!(I && I.touchOn && ok && I.touchOn(rec));
   }
   function triggerTarget(kind, rec) {
     if (!recAlive(kind, rec)) return false;
@@ -1159,7 +1158,7 @@
     }
     if (kind === "cand") {
       const live = (CBZ.interactions && CBZ.interactions.liveLike(rec)) || rec;
-      return !!(CBZ.verbWheel && CBZ.verbWheel.openFor(live));
+      return !!(CBZ.interactions && CBZ.interactions.touchOn(live));
     }
     if ((kind === "car" || kind === "machine") && CBZ.cityRideIntercept && CBZ.cityRideIntercept()) return true;
     if ((kind === "car" || kind === "machine" || kind === "animal") && wheelOn(rec)) return true;
@@ -1204,8 +1203,8 @@
   // Box3, so a plane's door/wing root is usable even when its origin is far away.
   let ownBox = null;
   function tapOwn(x, y) {
-    const I = CBZ.interactions, VW = CBZ.verbWheel, car = CBZ.player._vehicle, T3 = window.THREE, cam = CBZ.camera;
-    if (!I || !I.wheelCand || !VW || !VW.open || !car.group || !T3 || !cam || CBZ.cityMenuOpen || (VW.justClosed && VW.justClosed())) return false;
+    const I = CBZ.interactions, car = CBZ.player._vehicle, T3 = window.THREE, cam = CBZ.camera;
+    if (!I || !I.wheelCand || !I.touchOn || !car.group || !T3 || !cam || CBZ.cityMenuOpen) return false;
     const c = I.wheelCand(); if (!c || c.kind !== "vehicle:inside") return false;
     if (CBZ.carFpActive && CBZ.carFpActive()) { if (y < innerHeight * 0.55) return false; }      // from the seat: the dashboard, not the street
     else {
@@ -1213,11 +1212,12 @@
       ownBox.v.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1); ownBox.r.setFromCamera(ownBox.v, cam);
       if (!ownBox.r.ray.intersectBox(ownBox.b.setFromObject(car.group), ownBox.h)) return false;
     }
-    return VW.open(c);
+    return I.touchOn(c);
   }
   function tapWorld(x, y) {
     if (!tapRay || !CBZ.camera || !CBZ.player || !CBZ.player.pos || CBZ.game.state !== "playing") return false;
     if (CBZ.cityMenuOpen) return false;
+    if (CBZ.interactions && CBZ.interactions.choose) CBZ.interactions.choose(null);        // (a tap elsewhere: the one he had touched is not meant any more)
     /* THE CAR YOU SIT IN IS A THING TOO. Behind the wheel a tap was nothing at
        all, so letting your people out, taking a fare, the radio, the anchor and
        the mate at the helm (the "vehicle:inside" verbs, on the keyboard's Q)
@@ -1361,7 +1361,7 @@
     // President's column, walk-to-a-car); anything else in reach opens its
     // verbs, and anything farther is walked to and opened on arrival.
     // (the islands too: their counters, racks and cases are the same registry)
-    if (!(target && target.kind === "trunk") && (CBZ.economyMode ? CBZ.economyMode(CBZ.game.mode) : CBZ.game.mode === "city") && CBZ.interactions && CBZ.interactions.tapPick && CBZ.verbWheel) {
+    if (!(target && target.kind === "trunk") && (CBZ.economyMode ? CBZ.economyMode(CBZ.game.mode) : CBZ.game.mode === "city") && CBZ.interactions && CBZ.interactions.tapPick) {
       const pk = CBZ.interactions.tapPick(x, y, {
         ray: tapRay.ray, under: target ? target.rec : null, underPoint: target && hits.length ? hits[0].point : null,
       });
@@ -1369,7 +1369,7 @@
         const t = pk.cand.t, tp = t && (t.pos || (t.group && t.group.position));
         if (pk.live) {
           if (tp && pk.cand.layers && pk.cand.layers.indexOf("ped") >= 0) faceToward(tp.x, tp.z);
-          if (CBZ.verbWheel.openFor(pk.cand)) return true;
+          if (CBZ.interactions.touchOn(pk.cand)) return true;
         } else if (pk.dist <= WALK_MAX) { startWalk("cand", pk.cand); return true; }
       }
     }

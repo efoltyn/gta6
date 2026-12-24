@@ -26,7 +26,7 @@
    ids. A new word for people needs a line here when it is no person's own.
 
    CBZ.peopleWords.fold(cand, pass, api) -> options for gatedPool
-       api  { alive(o): is it still possible, fire(o), label(o), touch }
+       api  { alive(o): is it still possible, fire(o), label(o) }
    CBZ.peopleWords.DROPPED, .over (who had more own words than three)
 ============================================================ */
 (function () {
@@ -92,10 +92,11 @@
   /* WHOEVER STANDS IN THE STREET: a stranger, a dealer, a guard, a policeman, a boss, one of one's own. His own words come
      first; then what he and you are to each other; then what your people do with him; what is done against him last. */
   const STREET = {
-    of: ["order-call-off", MONEY, "ped-put-in-work", ORDERS, EVERYONE, JOIN, MATE, DEAL, BRING, BRIBE, ONHIM, ROB, "threaten"],
+    of: ["order-call-off", MONEY, "ped-put-in-work", ORDERS, EVERYONE, JOIN, MATE, DEAL, BRING, BRIBE, ONHIM, ROB, "threaten", "rs-hand-grab"],
     groups: [
       G("rough", "Get rough", ["rob", "threaten"]),
       G("rough", "Get rough", ["rough", "rob", "threaten", "onhim"]),
+      G("rough", "Get rough", ["rough", "rob", "threaten", "onhim", "rs-hand-grab"], [G("hands", "Lay hands", ["rob", "rs-hand-grab"])]),
       // the General (city/presidency.js), the captain at the gate (city/president_public.js), the broker (city/boatyard.js),
       // the council (games/government.js), Mona on the quay (games/ocean.js): people with a whole trade of their own
       G("buy-jets", "Buy", ["pres-buy-jet", "pres-buy-heavy", "pres-buy-b2", "pres-buy-warhead", "pres-buy-mop"], [G("bombers", "Bombers", ["pres-buy-heavy", "pres-buy-b2"]), G("bombs", "Bombs", ["pres-buy-warhead", "pres-buy-mop"])]),
@@ -119,9 +120,9 @@
       G("deal", "Deal", ["deal", "pg-truce", "pg-block", "bring", "ped-recruit", "pg-favour"], [G("bring", him("Win over"), ["ped-recruit", "pg-favour"])]),
       G("ask", "Ask", ["join", "ped-prospect", "ped-put-in-jump", "ped-put-in-hit", "deal", "pg-truce", "pg-block", "bring", "ped-recruit", "pg-favour", "ped-put-in-work", "mate", "ped-crew-favor", "ped-leave-crew"], [
         G("join", "Join", ["ped-prospect", "ped-put-in-jump", "ped-put-in-hit"]), G("mate", "Gang", ["ped-crew-favor", "ped-leave-crew", "ped-put-in-work"])]),
-      G("lean", him("Lean on"), ["guard-bribe", "gov-seat-file", "rough", "rob", "threaten", "onhim"]),
-      G("lean", him("Deal with"), ["pres-dismiss", "lean", "rough", "rob", "threaten", "onhim"]),
-      G("onhim", "Orders", ["order-call-off", "rough", "rob", "threaten", "onhim"]),
+      G("lean", him("Lean on"), ["guard-bribe", "gov-seat-file", "rough", "rob", "threaten", "onhim", "rs-hand-grab"]),
+      G("lean", him("Deal with"), ["pres-dismiss", "lean", "rough", "rob", "threaten", "onhim", "rs-hand-grab"]),
+      G("onhim", "Orders", ["order-call-off", "rough", "rob", "threaten", "onhim", "rs-hand-grab"]),
     ],
   };
 
@@ -189,6 +190,24 @@
   }
   function fit(row, groups, n) { for (let i = 0; i < groups.length && row.length > n; i++) row = gather(row, groups[i]); return row; }
 
+  /* STILL TOO MANY: the first two stand, and the others behind one word that names them ("Take Pistol / Rifle"). It says what is
+     there; a button for "the rest" does not. A row of ten goods goes on like that, three at a time. */
+  const plain = (n, t, api) => n.o ? (n.as || api.label(n.o)).replace(/<[^>]+>/g, "") : wordOf(n.g, t);
+  function named(L, api) { return { k: "pack", g: { id: "pack", of: [], word: (t) => { const S = L.map((n) => plain(n, t, api)), a = S[0].split(" ")[0], same = S.length > 1 && S.every((x) => x.split(" ")[0] === a && x.length > a.length), T = same ? S.map((x) => x.slice(a.length + 1)) : S; return (same ? a + " " : "") + (T.length > 2 ? T[0] + " to " + T[T.length - 1] : T.join(" / ")); } }, kids: packed(L, api) }; }
+  function packed(L, api) {
+    if (L.length <= MAX) return L; if (L.length === 4) return [L[0], L[1], named(L.slice(2), api)];
+    const n = Math.ceil(L.length / MAX), out = []; for (let i = 0; i < L.length; i += n) { const P = L.slice(i, i + n); out.push(P.length > 1 ? named(P, api) : P[0]); } return out;
+  }
+  const pack = (row, api) => row.length > MAX ? [row[0], row[1], named(row.slice(2), api)] : row;
+  /* A THING, A CAR, AN ANIMAL: the same rule and the same three. What is honest first, as it was registered; what is a crime
+     behind "By force" while there is something honest to do; a long list of goods behind their names. */
+  function things(cand, pass, api) {
+    const out = [], good = [], back = [], bad = [];
+    for (const o of pass) { if (o.speak) { out.push(o); continue; } (o.bad && !o.thumb ? bad : o.wheel ? back : good).push({ k: o.id, o: o }); }
+    let row = good.concat(back); if (row.length && bad.length > 1) row = row.concat({ k: "force", g: { id: "force", word: "By force" }, kids: packed(bad, api) }); else row = row.concat(bad);
+    for (const n of pack(row, api)) out.push(top(n, cand, api, null)); return out;
+  }
+
   const over = {};
   const wordOf = (g, t) => keep(typeof g.word === "function" ? g.word(t) : g.word);
   const leaves = (n, f) => n.o ? f(n.o) : n.kids.some((k) => leaves(k, f));
@@ -203,8 +222,8 @@
     // whoever gave him all he had is not asked again while he lies tied
     const tied = !held && !body && TIED_BY.some((k) => ids[k]); if (tied && t && t.robbed) { have.delete("ped-mug"); have.delete("ped-pickpocket"); }
     let P = held ? HAND : body || ko && !tied ? BODY : tied ? TIED : cand.gunpoint ? AIM : STREET;
-    const quiet = [], hush = function (id) { const o = have.get(id); if (o) { have.delete(id); quiet.push(o); } };
-    let hands = null; if (P === STREET || P === TIED) { hands = have.get("rs-hand-grab") || null; if (hands) have.delete("rs-hand-grab"); }
+    const have0 = have.get("rs-hand-grab") || null, quiet = [], hush = function (id) { const o = have.get(id); if (o) { have.delete(id); quiet.push(o); } };
+    let hands = null; if (P === TIED) { hands = have.get("rs-hand-grab") || null; if (hands) have.delete("rs-hand-grab"); }
     if (held) {
       const thrown = have.get("rs-hand-throw"), host = !!ids["rs-hand-ransom"];
       // (whom he only holds by the collar is thrown with the red button; whom he carries may be thrown with a word)
@@ -222,22 +241,20 @@
     const is = (n, k) => n.k === k || n.was === k;
     if (P === STREET && row.length > MAX && row.some((n) => is(n, "orders"))) row = row.filter((n) => !is(n, "all"));
     /* THE POLICE WANT HIM: he gives himself up, he talks, he pays. What he threatens them with comes after he has talked. */
-    let after = null; if (P === STREET && ids["cop-alibi"] && ids["cop-surrender"] && row.length > MAX) { const F = row.filter((n) => is(n, "threaten") || is(n, "onhim")); if (F.length) { row = row.filter((n) => F.indexOf(n) < 0); after = F; if (row.length > MAX) { const b = row.findIndex((n) => is(n, "guard-bribe")); if (b >= 0) after = [{ k: "lean", g: { id: "lean", word: him("Lean on") }, kids: row.splice(b, 1).concat(F) }]; } } }
-    let n = MAX;
-    if (hands && !api.touch) { const tight = fit(row, STREET.groups.slice(0, 2), MAX - 1); if (tight.length < MAX) { row = tight; n = MAX - 1; } }
-    row = fit(row, P.groups, shop ? Math.max(n, mine.length + 1) : n);
+    let after = null; if (P === STREET && ids["cop-alibi"] && ids["cop-surrender"] && row.length > MAX) { const F = row.filter((n) => is(n, "threaten") || is(n, "onhim") || n.k === "rs-hand-grab"); if (F.length) { row = row.filter((n) => F.indexOf(n) < 0); after = F; if (row.length > MAX) { const b = row.findIndex((n) => is(n, "guard-bribe")); if (b >= 0) after = [{ k: "lean", g: { id: "lean", word: him("Lean on") }, kids: F.length < 3 ? row.splice(b, 1).concat(F) : row.splice(b, 1).concat({ k: "rough", g: { id: "rough", word: "Get rough" }, kids: F }) }]; } } }
+    row = fit(row, P.groups, shop ? Math.max(MAX, mine.length + 1) : MAX);
     if (!shop && row.length > MAX) {
-      // more words of his own than there is room for: the first, and what one can ask him; what is done against him waits for the hands or the gun
+      // more words of his own than there is room for: the first, and what one can ask him
       const L = row.filter((x) => mine.indexOf(x) >= 0 || /^(join|mate|deal|bring|ask|ped-put-in-work)$/.test(x.was || x.k)); if (L.length > 2) { const g = { id: "ask", word: "Ask" }, at = row.indexOf(L[1]), rest = L.slice(1); row = row.filter((x) => rest.indexOf(x) < 0); row.splice(at, 0, { k: "ask", g: g, kids: rest, loose: true }); }
-      if (row.length > MAX) { const b = row.findIndex((x) => /^(rough|lean|rob|threaten|onhim)$/.test(x.k) || x.k === "threaten"); if (b >= 0) row.splice(b, 1); }
-      if (row.length > MAX || L.length > 4) over[(t && t.name || cand.kind) + ": " + row.map((x) => x.o ? x.o.id : x.g.id).join(" | ")] = 1;
     }
+    row = pack(row, api);
     const at = after ? row.findIndex((n) => n.k === "cop-alibi") : -1; if (after && at < 0) row = row.concat(after);
     if (at >= 0) { const o = row[at].o, wanted = () => ((CBZ.game && CBZ.game.wanted) | 0) > 0;
       const rest = row.filter((n, i) => i !== at).concat(after.length > 1 ? { k: "rough", g: { id: "rough", word: "Get rough" }, kids: after } : after);
       row[at] = { k: "cop-alibi", o: like(o, { next: () => wanted() ? rest.map((k) => behind(k, t, api, wanted)) : [] }) }; }
     for (let i = 0; i < row.length; i++) out.push(top(row[i], cand, api, P));
     if (hands) { if (row.length < MAX) out.push(hands); else quiet.push(hands); }
+    if (P === STREET && have0 && !row.some((n) => n.o === have0)) quiet.push(have0);        // (hold E takes him wherever his word stands)
     for (let i = 0; i < quiet.length; i++) out.push(still(quiet[i]));             // (a key of its own reaches it: hold E, F. It has no word)
     return out;
   }
@@ -250,13 +267,13 @@
     const t = cand.t;
     return { id: "to-" + n.g.id, label: wordOf(n.g, t), head: true, bad: each(n, (o) => !!o.bad), anyone: leaves(n, (o) => !!o.anyone), thumb: thumb || leaves(n, (o) => !!o.thumb && o.thumb !== "seat"),
       layer: "people", forceYes: true, campaignSafe: true, koOk: true, prio: 0, kids: n.kids, nextName: t && t.nameKnown && t.name || "", nextArmed: P === AIM || P === HAND,
-      next: () => n.kids.map((k) => behind(k, t, api)) };
+      next: () => packed(n.kids.filter((k) => leaves(k, api.alive)), api).map((k) => behind(k, t, api)) };
   }
   function behind(n, t, api, only) {
     if (n.o) { const o = n.o; if (typeof o.label === "string") keep(o.label);
       return { id: o.id, label: n.as || (() => api.label(o)), bad: !!o.bad, harm: !!o.harm, say: o.say, head: true, canShow: () => (!only || only()) && api.alive(o), fn: () => api.fire(o) }; }
-    return { id: "to-" + n.g.id, label: wordOf(n.g, t), bad: each(n, (o) => !!o.bad), head: true, canShow: () => (!only || only()) && leaves(n, api.alive), next: () => n.kids.map((k) => behind(k, t, api)) };
+    return { id: "to-" + n.g.id, label: wordOf(n.g, t), bad: each(n, (o) => !!o.bad), head: true, canShow: () => (!only || only()) && leaves(n, api.alive), next: () => packed(n.kids.filter((k) => leaves(k, api.alive)), api).map((k) => behind(k, t, api)) };
   }
 
-  CBZ.peopleWords = { fold: fold, DROPPED: DROPPED, over: () => Object.keys(over), MAX: MAX, plans: { STREET: STREET, AIM: AIM, TIED: TIED, BODY: BODY, HAND: HAND, ORDERS: ORDERS, EVERYONE: EVERYONE, ONHIM: ONHIM } };
+  CBZ.peopleWords = { fold: fold, things: things, DROPPED: DROPPED, over: () => Object.keys(over), MAX: MAX, plans: { STREET: STREET, AIM: AIM, TIED: TIED, BODY: BODY, HAND: HAND, ORDERS: ORDERS, EVERYONE: EVERYONE, ONHIM: ONHIM } };
 })();

@@ -305,7 +305,6 @@
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const gm = CBZ.game;
     if (!gm || gm.state !== "playing") return;
-    if (CBZ.verbWheel && CBZ.verbWheel.isOpen && CBZ.verbWheel.isOpen()) return;
     const k = String(e.key || "").toLowerCase();
     let used = true;
     if (k.length === 1 && k >= "0" && k <= "9") { if (!e.repeat) typed(k); }

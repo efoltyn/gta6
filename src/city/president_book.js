@@ -503,7 +503,7 @@
     // the page and ate the taps meant for it; the dock's Back / Close / Next
     // are the reader's buttons, city/president_dock.js)
     st.textContent = "html.pres-reading #cityHud, html.pres-reading #hotbar { visibility: hidden !important; }" +
-      "html.pres-reading #touch, html.pres-reading #tExit, html.pres-reading #verbWheel { display: none !important; }";
+      "html.pres-reading #touch, html.pres-reading #tExit, html.pres-reading #survVerbs { display: none !important; }";
     const host = document.head || document.documentElement || document.body;
     if (host && host.appendChild) host.appendChild(st);
   })();
