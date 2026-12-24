@@ -412,7 +412,7 @@ document.body.appendChild(b);}}catch(e){}})();
      the GLTF/DRACO/RGBE/3MF loaders, BufferGeometryUtils, the meshlet
      pipeline). Built by tools/three/build.mjs from tools/three/entry.js; the
      r128 build and its separate loader scripts are gone. -->
-<script src="src/vendor/three.r187.js?v=perf1224k+book"></script>
+<script src="src/vendor/three.r187.js?v=book1+book"></script>
 <!-- real frustum culling for InstancedMesh pools (every camera, shadow pass included); must precede every InstancedMesh -->
 <script src="src/core/instcull.js?v=r52d"></script>
 <!-- procedural backdrop terrain: noise (public-domain simplex/perlin) then
@@ -463,7 +463,7 @@ document.body.appendChild(b);}}catch(e){}})();
      the streamer, farcull and the scatter hand-overs read (CBZ.sight()). -->
 <script src="src/core/sight.js?v=perf1226a+airhz1220"></script>
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
-<script src="src/core/lodlights.js?v=ruin1224+book1224"></script>
+<script src="src/core/lodlights.js?v=book1+book1224"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
 <script src="src/core/citystream.js?v=perf1224o+jail4"></script>
 <script src="src/core/seed.js?v=w09290242x"></script>
@@ -1076,7 +1076,7 @@ document.body.appendChild(b);}}catch(e){}})();
      C4 — are covered structurally), plus its verb and its worth. Loads
      before every consumer: systems/inventory.js, city/hud.js, charpanel.js,
      city/inventory.js. Only needs CBZ + CBZ.CONFIG. -->
-<script src="src/city/itemicons.js?v=iphone1201+front1220+book1224"></script>
+<script src="src/city/itemicons.js?v=book1+front1220+book1224"></script>
 <script src="src/systems/hotbar_model.js?v=goods1022"></script>
 <script src="src/systems/helditem_model.js?v=mil0929"></script>
 <script src="src/systems/inventory.js?v=one1224"></script>
@@ -1633,12 +1633,12 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/bedcover.js?v=night1222e"></script>
 <script src="src/city/adboard.js?v=word1223"></script>
 <script src="src/city/wallads.js?v=board1223"></script>
-<script src="src/city/mode.js?v=jail1224+l3d3tw+fall1208+airhz1220+mem1220m+front1221+mn2+book1224"></script>
+<script src="src/city/mode.js?v=book1+l3d3tw+fall1208+airhz1220+mem1220m+front1221+mn2+book1224"></script>
 <script src="src/city/economy.js?v=perf1224e"></script>
 <script src="src/city/clothes.js?v=sp1224a+neck1213+armourhats1213"></script>
 <script src="src/city/outfits.js?v=spikes5+own1"></script>
 <script src="src/entities/dutykit.js?v=cloth1224"></script>
-<script src="src/entities/wornkit.js?v=card1224+book1224"></script>
+<script src="src/entities/wornkit.js?v=book1+book1224"></script>
 <script src="src/city/hunger.js?v=hour1222"></script>
 <!-- THE CITY'S LAW over CBZ.brain: cop perception/hearing, the authority
      ladder (warn/order/cuff), witness reports -> wanted, and the "city-law"
@@ -1713,7 +1713,7 @@ document.body.appendChild(b);}}catch(e){}})();
      real lamp that goes to whichever of them or of the headlights is on you -->
 <script src="src/city/nighttorches.js?v=war1222za+lamps1222c"></script>
 <!-- whoever stands in one of those beams: his shadow on the ground and the wall, his eyes -->
-<script src="src/city/beamshadows.js?v=anim1224+book1224"></script>
+<script src="src/city/beamshadows.js?v=book1+book1224"></script>
 <!-- a lit shop's light on its own pavement -->
 <script src="src/city/shopglow.js?v=r42a"></script>
 <!-- city/wetmirror.js: the lamps, windows, headlights and beams that lie in a wet street at night (after shopglow, nighttorches; the shader half is systems/weather.js) -->
@@ -2164,7 +2164,7 @@ document.body.appendChild(b);}}catch(e){}})();
      real fixtures) and freed when you leave. After storegoods (same lazy
      dresser shape), furniture.js (CBZ.furnish) and interior_programs.js
      (which declares every floor to it). -->
-<script src="src/city/fitout.js?v=clock1224+book1224"></script>
+<script src="src/city/fitout.js?v=book1+book1224"></script>
 <script src="src/city/fitout_plans.js?v=res1224d"></script>
 <script src="src/city/fitout_block.js?v=clock1224"></script>
 <script src="src/city/penthouse.js?v=l3d1+l3d3tw"></script>
@@ -2396,7 +2396,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- HOLLER: who says what about what happened, and what comes of what he says (holler.js); drawn on the phone (holler_screen.js) -->
 <script src="src/city/holler.js?v=news1223"></script>
 <script src="src/city/holler_screen.js?v=tv1223d"></script>
-<script src="src/city/phone.js?v=clock1224+assist1212+city1213+front1221+fc1221+book1224"></script>
+<script src="src/city/phone.js?v=book1+assist1212+city1213+front1221+fc1221+book1224"></script>
 <!-- YOUR ASSISTANT (city/assistant.js): the Assistant contact brings a car you
      own to the kerb near you (a real person drives it in on the road network,
      gets out, walks off) or your helicopter to the nearest pad (a pilot flies
@@ -3206,7 +3206,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/gfx.js?v=perf1224g"></script>
 <script src="src/city/localinst.js?v=r36a+nat3+lazyint1220+rule1220b"></script>
 <script src="src/core/profile.js?v=street1009"></script>
-<script src="src/core/fxwarm.js?v=perf1224h+mem1220d+mem1220e+mem1220j+book1224"></script>
+<script src="src/core/fxwarm.js?v=book1+mem1220d+mem1220e+mem1220j+book1224"></script>
 <script src="src/city/cctv.js?v=clock1224+mem1220l"></script>
 <script src="src/core/loop.js?v=perf1224h+hd1220+mem1220i+mem1220j"></script>
 <script src="src/frontier/world.js?v=juniper1224+sea1224d&frontier1220+front1221+mtn1221+fc1221-feet+dawn1224+jun1224"></script>
