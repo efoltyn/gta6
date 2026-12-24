@@ -6,22 +6,21 @@
      hit        a thin grey trail; the worse, the thicker and the blacker, and near
                 the end there is fire in it. He flies worse as well (the authority in
                 city/aircraft.js flyPilot), and goes home if he can.
-     brought down   either a wing goes: it is cut out of the aeroplane where it
-                stands (the same geometry, no second model), tumbles down by itself,
-                and the rest screws itself after it; or he burns, nose down, and
+     brought down   either a wing goes (city/airbreak.js cuts it out of the
+                aeroplane) and the rest screws itself after it; or he burns, nose down, and
                 sometimes does not get as far as the ground.
      the pilot  gets out if there is height left and he is lucky: the roster's own
                 man, under a parachute, and he walks away from where he lands. Shoot
                 him down there or take him.
      the wreck  keeps going the way it went, so it comes down on something, and what
-                is left lies there and burns (crashfx.js spawnHeliWreck).
+                is left lies there and burns (city/airbreak.js crash).
 
    PUBLIC: CBZ.airWound = {
      smoke(j, dt)              the trail of a jet that is hurt (j.hp / j.maxHp)
      down(j, how, dir)         how "gun" | "missile"; dir the way it was going
      fall(j, dt, ground)       one step of it; "impact" | "burst" | null
-     cutWing(group, side)      -> the wing, a group of its own (null: it has none)
-     live() }                  pieces and parachutes in the air
+     trail(o, x,y,z, k, dt)    the ribbon behind something that moves (o keeps it); fuel(o, x,y,z) the white one
+     live() }                  parachutes in the air
    Used by city/aircraft.js. Cost: nothing until somebody is hit.
 ============================================================ */
 (function () {
@@ -41,32 +40,19 @@
     if (Math.hypot(x - o.tx, y - o.ty, z - o.tz) > [16, 22, 26][step]) { P.push(o.tube, x, y, z, 0, 0, 0); o.tx = x; o.ty = y; o.tz = z; } else P.head(o.tube, x, y, z);
     if (k > 0.75 && CBZ.cityCrashSmoke && (o.fireT = (o.fireT || 0) - dt) <= 0) { o.fireT = 0.12; safe(function () { CBZ.cityCrashSmoke(x, y - 0.5, z, { count: 0, flame: true, scale: 1.3 }); }); }
   }
+  // what runs out of a wing: a thin white thread, a second and a half long
+  function fuel(o, x, y, z) {
+    const S = CBZ.smokeTrail, T = window.THREE; if (!S || !S.shared || !T) return; const P = S.shared(); if (o.tube && P.alive && !P.alive(o.tube)) close(o);
+    if (!o.tube) { o.tube = safe(function () { return P.open({ w0: 0.12, w1: 1.1, life: 1.7, a0: 0.42, col: new T.Color(0.86, 0.87, 0.88), rise: -0.6, wind: 0.5, drag: 1.4 }); }, null); o.tx = 1e9; if (!o.tube) return; }
+    if (Math.hypot(x - o.tx, y - o.ty, z - o.tz) > 11) { P.push(o.tube, x, y, z, 0, 0, 0); o.tx = x; o.ty = y; o.tz = z; } else P.head(o.tube, x, y, z);
+  }
   function smoke(j, dt) {
     const h = j.hp / (j.maxHp || 1); if (h > 0.85) { if (j.wd) close(j.wd); return; }
     const W = j.wd || (j.wd = {}); trail(W, j.pos.x - j.dir.x * 6, j.pos.y - j.dir.y * 6 + 0.6, j.pos.z - j.dir.z * 6, h < 0.45 ? 0.7 : 0.2, dt);
   }
 
-  // ---- a wing goes ----------------------------------------------------------------
-  function cutWing(g, side) {
-    const T = window.THREE; if (!T || !g || !g.traverse || g._cut) return null;
-    const dim = g.userData && g.userData.aircraftDims, cut = (dim && dim.span || 10.7) * 0.2; g.updateMatrixWorld(true);
-    const inv = new T.Matrix4().copy(g.matrixWorld).invert(), M = new T.Matrix4(), v = new T.Vector3(), out = new T.Group(); let n = 0; const todo = [];
-    g.traverse(function (o) { if (o.isMesh && !o.isInstancedMesh && o.visible && o.geometry && o.geometry.attributes.position) todo.push(o); });
-    for (let q = 0; q < todo.length; q++) {
-      const o = todo[q], G = o.geometry, A = G.attributes.position, I = G.index, N = I ? I.count : A.count; M.multiplyMatrices(inv, o.matrixWorld);
-      const far = new Uint8Array(A.count); let any = false; for (let i = 0; i < A.count; i++) { v.fromBufferAttribute(A, i).applyMatrix4(M); if (v.x * side > cut) { far[i] = 1; any = true; } } if (!any) continue;
-      const a = [], b = []; for (let i = 0; i < N; i += 3) { const x = I ? I.getX(i) : i, y = I ? I.getX(i + 1) : i + 1, z = I ? I.getX(i + 2) : i + 2; (far[x] + far[y] + far[z] >= 2 ? b : a).push(x, y, z); }
-      if (!b.length) continue; n += b.length;
-      const part = function (L) { const Q = new T.BufferGeometry(); for (const k in G.attributes) Q.setAttribute(k, G.attributes[k]); Q.setIndex(L); return Q; };
-      const m = new T.Mesh(part(b), o.material); m.matrixAutoUpdate = false; m.matrix.copy(M); m.castShadow = true; out.add(m); o.geometry = part(a);
-    }
-    if (!n) return null; g._cut = side; out.name = "wing-off";
-    // (it turns about its own middle, not about the aeroplane it was on)
-    const mid = side * (cut + (dim && dim.span || 10.7) / 2) / 2, B = new T.Matrix4().makeTranslation(-mid, 0, 0); out.children.forEach(function (m) { m.matrix.premultiply(B); m.matrixWorldNeedsUpdate = true; }); out.userData.mid = mid; return out;
-  }
-
   // ---- what falls by itself, and who hangs under a parachute ----------------------------
-  const BITS = [], MEN = [], LAST = [], CHIPS = [], LATER = [];
+  const MEN = [], LAST = [], CHIPS = [], LATER = [];
   /* THE BLOW ITSELF. He came apart at a hundred and fifty metres without a sound of it in the picture (r45): a flash,
      the fuel in one ball and a second one further on (he does two hundred metres a second), sparks, a handful of
      burning pieces that fall on their own, each with its own smoke; and the bang when it gets to you, a third of a
@@ -98,10 +84,7 @@
   }
   function down(j, how, dir) {
     const D = j.fallen = { how: how, t: 0, wing: 0, vx: dir.x * j.speed, vy: dir.y * j.speed, vz: dir.z * j.speed, roll: 0, burst: -1 }, agl = j.pos.y - groundAt(j.pos.x, j.pos.z);
-    if (rnd() < (how === "missile" ? 0.65 : 0.5)) {
-      const s = rnd() < 0.5 ? 1 : -1, w = cutWing(j.group, s), R = root();
-      if (w && R) { D.wing = s; w.rotation.copy(j.group.rotation); w.position.set(w.userData.mid, 0, 0).applyEuler(w.rotation).add(j.group.position); R.add(w); BITS.push({ g: w, x: w.position.x, y: w.position.y, z: w.position.z, vx: D.vx * 0.75 + dir.z * s * 14, vy: D.vy + 6, vz: D.vz * 0.75 - dir.x * s * 14, a: 5 + rnd() * 4, b: 2 + rnd() * 3, t: 0 }); }
-    }
+    if (CBZ.airBreak && rnd() < (how === "missile" ? 0.7 : 0.55)) { const s = rnd() < 0.5 ? 1 : -1; if (CBZ.airBreak.shed(j.group, s > 0 ? "wingL" : "wingR", { x: D.vx, y: D.vy, z: D.vz })) D.wing = -s; }      // (it rolls to the side that has no wing)
     if (!D.wing && rnd() < 0.45) D.burst = 1.6 + rnd() * 2.6;                              // it burns through before it is down
     bang(j, how, dir);
     const p = j.pilot; LAST.unshift({ who: p && p.name, agl: Math.round(agl), how: how, out: null, fell: D }); LAST.length = Math.min(LAST.length, 4); D.out = p && !p.dead && agl > 75 && rnd() < (how === "missile" ? 0.55 : 0.8) ? 0.45 + rnd() * 0.9 : -1;
@@ -130,11 +113,6 @@
     return null;
   }
   function tick(dt) {
-    for (let i = BITS.length - 1; i >= 0; i--) {
-      const q = BITS[i]; q.t += dt; if (q.lies > 0) { if ((q.lies -= dt) <= 0) { if (q.g.parent) q.g.parent.remove(q.g); BITS.splice(i, 1); } continue; }
-      const k = Math.exp(-0.5 * dt); q.vx *= k; q.vz *= k; q.vy = Math.max(-46, q.vy * k - 9.8 * dt); q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.g.position.set(q.x, q.y, q.z); q.g.rotation.z += q.a * dt; q.g.rotation.x += q.b * dt; trail(q, q.x, q.y, q.z, 0.5, dt);
-      const f = groundAt(q.x, q.z); if (q.y <= f + 0.4) { close(q); q.lies = 90; q.g.position.y = f + 0.25; q.g.rotation.set(0.05, q.g.rotation.y, 0.09); if (CBZ.cityCrashSmoke) safe(function () { CBZ.cityCrashSmoke(q.x, f, q.z, { count: 4, scale: 1.2 }); }); if (CBZ.sfxAt) safe(function () { CBZ.sfxAt("crash", q.x, q.z); }); }
-    }
     for (let i = MEN.length - 1; i >= 0; i--) {
       const m = MEN[i], p = m.p; m.t += dt;
       if (m.landed) { if ((m.landed -= dt) <= 0) { if (m.c && m.c.parent) m.c.parent.remove(m.c); MEN.splice(i, 1); } else if (m.c) { const s = Math.max(0.05, Math.min(1, m.landed / 6)); m.c.scale.set(1, 0.12 * s + 0.02, 1); } continue; }
@@ -157,6 +135,6 @@
       }
     }
   }
-  if (CBZ.onUpdate) CBZ.onUpdate(33.8, function (dt) { if (BITS.length || MEN.length) tick(dt || 0); if (CHIPS.length || LATER.length) stepChips(dt || 0); });
-  CBZ.airWound = { smoke: smoke, down: down, fall: fall, cutWing: cutWing, eject: eject, tick: tick, clear: function (j) { if (j && j.wd) close(j.wd); if (j && j.fallen) close(j.fallen); }, live: function () { return { last: LAST.map(function (q) { return { who: q.who, agl: q.agl, how: q.how, out: q.out, fell: +q.fell.t.toFixed(1) }; }), bits: BITS.length, men: MEN.map(function (m) { return { name: m.p.name, x: m.x, y: m.y, z: m.z, open: +m.open.toFixed(2), landed: !!m.landed }; }) }; } };
+  if (CBZ.onUpdate) CBZ.onUpdate(33.8, function (dt) { if (MEN.length) tick(dt || 0); if (CHIPS.length || LATER.length) stepChips(dt || 0); });
+  CBZ.airWound = { smoke: smoke, down: down, fall: fall, trail: trail, close: close, fuel: fuel, eject: eject, tick: tick, clear: function (j) { if (j && j.wd) close(j.wd); if (j && j.fallen) close(j.fallen); }, live: function () { return { last: LAST.map(function (q) { return { who: q.who, agl: q.agl, how: q.how, out: q.out, fell: +q.fell.t.toFixed(1) }; }), men: MEN.map(function (m) { return { name: m.p.name, x: m.x, y: m.y, z: m.z, open: +m.open.toFixed(2), landed: !!m.landed }; }) }; } };
 })();

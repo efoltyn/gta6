@@ -2832,6 +2832,7 @@
     if (!heli || heli.downed) return;
     heli.hp -= dmg;
     if (CBZ.bulletImpact && heli.pos) { try { CBZ.bulletImpact({ x: heli.pos.x, y: heli.pos.y, z: heli.pos.z }, { x: 0, y: 1, z: 0 }, { kind: "spark", power: 1.2 }); } catch (e) {} }
+    if (CBZ.airBreak && heli.group) CBZ.airBreak.hit(heli.group, { frac: dmg / (heli.maxHp || 200), fromX: fromX, fromZ: fromZ, vel: { x: heli.vx || 0, y: 0, z: heli.vz || 0 } });
     if (heli.hp <= 0) downHeli();
   }
   function downHeli() {
@@ -2851,6 +2852,7 @@
     heli.yawRate = (rng() < 0.5 ? -1 : 1) * (3.6 + rng() * 2.8); // tail-rotor-loss death spin
     heli.rollDir = heli.yawRate >= 0 ? 1 : -1;
     heli.fallT = 0; heli.smokeCD = 0;
+    if (CBZ.airBreak && heli.group) CBZ.airBreak.shed(heli.group, rng() < 0.6 ? "tail" : "trotor", { x: heli.vx, y: heli.vy, z: heli.vz });
     heli.gunCD = heli.missileCD = 9999;                    // weapons dead
     if (heli.searchlight) heli.searchlight.setVisible(false);
     else { if (heli.cone) heli.cone.visible = false; if (heli.pool) heli.pool.visible = false; }
@@ -3066,6 +3068,7 @@
     if (!j || j.downed) return;
     j.hp -= dmg; j.wasHit = true;
     if (CBZ.bulletImpact && j.pos) { try { CBZ.bulletImpact({ x: j.pos.x, y: j.pos.y, z: j.pos.z }, { x: 0, y: 1, z: 0 }, { kind: "spark", power: 1.2 }); } catch (e) {} }
+    if (CBZ.airBreak && j.group) CBZ.airBreak.hit(j.group, { frac: dmg / (j.maxHp || 70), vel: { x: j.dir.x * (j.speed || 0), y: j.dir.y * (j.speed || 0), z: j.dir.z * (j.speed || 0) } });
     if (j.hp <= 0) downJet(j, how);
   }
   function downJet(j, how) {

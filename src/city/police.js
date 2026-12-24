@@ -1782,6 +1782,7 @@
     // quiet = the caller already stamped the impact at the exact hull point
     // (fpsmode's bullet path), so skip this center-of-mass spark to avoid doubling.
     if (!quiet && CBZ.bulletImpact) { try { CBZ.bulletImpact({ x: chopper.pos.x, y: chopper.pos.y, z: chopper.pos.z }, { x: 0, y: 1, z: 0 }, { kind: "spark", power: 1.2 }); } catch (e) {} }
+    if (CBZ.airBreak && chopper.group) { try { CBZ.airBreak.hit(chopper.group, { frac: dmg / (chopper.maxHp || 120) }); } catch (e) {} }
     if (chopper.hp <= 0) downChopper();
   }
   // ---- PLAIN-GUNFIRE HULL HIT (owner: "they also can't be shot") -------------
@@ -1828,6 +1829,7 @@
     chopper.yawRate = (Math.random() < 0.5 ? -1 : 1) * (3.8 + Math.random() * 2.6);   // tail-rotor-loss death spin
     chopper.rollDir = Math.random() < 0.5 ? -1 : 1;
     chopper.fallT = 0;
+    if (CBZ.airBreak && chopper.group) { try { CBZ.airBreak.shed(chopper.group, "tail", { x: chopper.vx, y: chopper.vy, z: chopper.vz }); } catch (e) {} }
     if (chopper.searchlight) chopper.searchlight.setVisible(false);
     else { if (chopper.cone) chopper.cone.visible = false; if (chopper.pool) chopper.pool.visible = false; }
     // Visible mid-air engine / tail-rotor kill detonation + sparks & flying metal bits

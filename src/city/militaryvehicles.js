@@ -715,6 +715,7 @@
     const veh = unitOf(rec), y = (rec.pos.y || 0) + 1.2, P = CBZ.player, inside = rec === armor; rec.fuse = 0; rec.destroyed = true; rec.taken = true; rec.hot = false; rec.burnT = 60; veh.dead = true;
     if (inside) { exitArmor(); if (P) { try { if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(9999, rec.pos.x, rec.pos.z, "burned in the tank", false, null, false); } catch (e) {} } }
     if (CBZ.detonate) { try { CBZ.detonate(rec.pos.x, y, rec.pos.z, "tank", { byPlayer: false }); } catch (e) {} }
+    if (rec.group && /heli|plane|jet/.test(rec.kind || "") && CBZ.airBreak) { veh._black = true; CBZ.airBreak.crash(rec.group, { x: rec.pos.x, y: rec.pos.y || 0, z: rec.pos.z, vx: 0, vy: 0, vz: 0, kind: "parked" }); return; }
     if (rec.group && !veh._black) { veh._black = true; rec.group.traverse(function (o) { if (!o.isMesh || !o.material || !o.material.color || Array.isArray(o.material)) return; o.material = o.material.clone(); o.material.color.multiplyScalar(0.28); }); }
   }
   function hurtLook(rec, veh, dt) {

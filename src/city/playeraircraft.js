@@ -559,12 +559,14 @@
   // ring off the skin (a metallic smack + the whine of a skip), the airframe
   // jolts (camera shake on the chase view, a seat jolt in the cockpit), a
   // wedge on the screen rim points where it came from (eyes.js), and a hurt
-  // airframe trails smoke (tickDamageSmoke). The camera stays yours.
+  // airframe trails smoke (city/airbreak.js effects). The camera stays yours.
   function damageCraft(craft, dmg, fromX, fromZ) {
     if (!craft || craft.destroyed || dmg <= 0) return;
     // (nothing left of it, and hit again: it comes apart)
-    if (craft.hp <= 0 && (craft.over = (craft.over || 0) + dmg) > 90 && !craft.onGround && _aircraftFlying() === craft) { crashCraft(craft); return; }
+    if (craft.hp <= 0 && (craft.over = (craft.over || 0) + dmg) > 90 && !craft.onGround && !craft.lost && _aircraftFlying() === craft) { if (!CBZ.airBreak || !CBZ.airBreak.breakUp(craft)) { crashCraft(craft); return; } }
     craft.hp = Math.max(0, craft.hp - dmg);
+    // where it hit, and what that does to her (city/airbreak.js): the skin, an engine, a wing, the tail
+    if (CBZ.airBreak) { try { CBZ.airBreak.wound(craft, dmg / (craft.maxHp || 220), fromX, fromZ); } catch (e) {} }
     if (CBZ.shake) { try { CBZ.shake(Math.min(0.5, 0.08 + dmg * 0.01)); } catch (e) {} }
     if (CBZ.cockpitHitJolt) { try { CBZ.cockpitHitJolt(Math.min(1, 0.2 + dmg / 30)); } catch (e) {} }
     if (CBZ.hitFlash) { try { CBZ.hitFlash(Math.min(1, 0.25 + dmg / 40)); } catch (e) {} }
@@ -577,36 +579,6 @@
         if (dmg < 25 && Math.random() < 0.45) CBZ.sfx("armor_hit", { volume: 0.65, ghost: true });
       } catch (e) {}
     }
-  }
-  // A HURT AIRFRAME SMOKES. Below 60% a thin grey wisp off the engine deck,
-  // thicker and darker as it drops, flame licks at the root once the engine
-  // is nearly gone. Throttled puffs on crashfx's pooled smoke sprites
-  // (cityCrashSmoke caps every call), so a limping bird costs a few sprites.
-  const SMOKE_AT = 0.6;
-  const _smokeWorld = { x: 0, y: 0, z: 0 };
-  function _setW(x, y, z) { _smokeWorld.x = x; _smokeWorld.y = y; _smokeWorld.z = z; }
-  function tickDamageSmoke(craft, dt) {
-    if (!CBZ.cityCrashSmoke || !craft || !craft.maxHp) return;
-    const frac = craft.hp / craft.maxHp;
-    if (frac >= SMOKE_AT) { craft._smokeT = 0; return; }
-    const hurt = 1 - frac / SMOKE_AT;                       // 0 at the threshold .. 1 wrecked
-    craft._smokeT = (craft._smokeT || 0) - dt;
-    if (craft._smokeT > 0) return;
-    craft._smokeT = 0.42 - 0.24 * hurt;                     // denser as it gets worse
-    // the engine sits aft of the cabin, behind the nose along the heading
-    // (the shared rig's nose is (sin h, cos h); airport meshes carry a model
-    // yaw offset in their group, so the group's local axes are not trusted)
-    const h = craft.heading || 0;
-    const back = craft.kind === "heli" ? 1.2 : Math.max(2.6, (craft.cameraAhead || 8) * 0.3);
-    _setW(craft.pos.x - Math.sin(h) * back, craft.pos.y + 0.9, craft.pos.z - Math.cos(h) * back);
-    try {
-      CBZ.cityCrashSmoke(_smokeWorld.x, _smokeWorld.y, _smokeWorld.z, {
-        count: hurt > 0.6 ? 2 : 1,
-        scale: 0.55 + hurt * 0.8,
-        shade: 0.42 - hurt * 0.32,                          // grey wisp -> black
-        flame: frac < 0.2,
-      });
-    } catch (e) {}
   }
   // 0..1 multiplier applied to the pilot's control inputs (thrust/yaw/climb/
   // bank) — degrades gently from CTRL_DEGRADE_AT down to CTRL_FLOOR, never to
@@ -1099,7 +1071,7 @@
     if (!craft || craft.destroyed) return false;
     if (_aircraftFlying() === craft) { crashCraft(craft); return true; }
     craft.destroyed = true; craft.hp = 0; craft.rotorRate = 0;
-    charAircraftWreck(craft.group);
+    if (!CBZ.airBreak || !CBZ.airBreak.crash(craft.group, { x: craft.pos.x, y: craft.pos.y, z: craft.pos.z, vx: 0, vy: 0, vz: 0, kind: "parked", yaw: craft.modelYawOffset })) charAircraftWreck(craft.group);
     return true;
   };
   // the parked bird's collider leaves with the pilot and comes back where
@@ -1593,6 +1565,7 @@
   function exitAircraft() {
     const P = CBZ.player; if (!P) return;
     const craft = P._aircraft;
+    if (craft && craft.slide) { if (P.dead) { P.driving = false; P._aircraft = null; } else if (craft.speed < 3) leaveSlide(craft); return; }
     // BAILOUT SEAM (city/bailout.js). Everything below this line assumes you
     // are stepping out of a PARKED aircraft: it zeroes the craft's attitude and
     // velocity, forces onGround, drops the gear and sets you on the floor
@@ -1694,6 +1667,7 @@
   function exitAircraftWithDoors() {
     const P = CBZ.player;
     const craft = P && P._aircraft;
+    if (craft && craft.slide) { exitAircraft(); return; }
     if (craft && craft._auto && !craft.onGround) return;      // (nobody opens that door in the air)
     if (craft && craft._auto) { const f = craft._auto; craft._auto = null; f.phase = "failed"; if (f.onFail) f.onFail("left"); }
     if (!craft || !CBZ.aircraftDoorArc) { exitAircraft(); return; }
@@ -1999,11 +1973,6 @@
     return FV;
   }
   CBZ.airFightView = function (dt, off, eye) { const c = _aircraftFlying(); if (!c) { FV.k = 0; return null; } return fightView(c, dt, off, eye); };
-  // your own jet smokes as theirs do (city/airwound.js), and burns when the engine is gone
-  function hurtSmoke(craft, dt) {
-    const Wd = CBZ.airWound; if (!Wd || !Wd.smoke || !fighter(craft)) return; if (craft.onGround || !(craft.hp < craft.maxHp * 0.85)) { if (craft.wd && craft.wd.tube) Wd.clear(craft); return; }
-    const cp = Math.cos(craft.pitch), D = craft.smokeDir || (craft.smokeDir = { x: 0, y: 0, z: 0 }); D.x = Math.sin(craft.heading) * cp; D.y = Math.sin(craft.pitch); D.z = Math.cos(craft.heading) * cp; Wd.smoke({ hp: craft.hp, maxHp: craft.maxHp, pos: craft.pos, dir: D, wd: craft.wd || (craft.wd = {}) }, dt);
-  }
   function clamp1of(v) { return v > 1 ? 1 : v < -1 ? -1 : v || 0; }
   // where he will be when your rounds are there, and how far your nose is off it (rad); null with nobody near enough
   function leadOf(craft) {
@@ -2578,6 +2547,119 @@
     } catch (e) {}
   }
 
+  // THE MACHINE LEAVES ITS OWNER. Its registry is told it is gone; the hull itself is city/airbreak.js's by now
+  // (`own`: cut into its pieces, lying there, freed when there are too many). What it cannot take is kept as before.
+  // o { x, z, water, building, speed, part, soft: whoever sat in the back is alive }
+  function leaveWreck(craft, o) {
+    const own = !!(CBZ.airBreak && CBZ.airBreak.owns(craft.group)), x = o.x, z = o.z, water = o.water, heavy = craft.airClass === "airliner";
+    let kept = null;   // the wreck this crash leaves in the world (a water crash sinks it)
+    if (craft.externalGroup && craft.sourceRec) {
+      const rec = craft.sourceRec;
+      rec.destroyed = true; rec.taken = true; rec.hot = false;
+      rec.hijackable = false; rec.hp = 0;
+      detachPropCollider(rec);
+      if (rec.group && rec.group.userData) {
+        rec.group.userData.craft = null;
+        rec.group.userData.destroyed = true;
+        rec.group.userData.hijackable = false;
+        rec.group.userData.milKind = null;
+        const cabin = rec.group.userData.cabin && rec.group.userData.cabin.passengerCabin;
+        if (cabin) {
+          cabin.state = "destroyed"; cabin.active = false;
+          if (CBZ.citySpillCabin && !o.soft) {
+            const gp = (rec.group && rec.group.position) || craft.pos || { x: 0, z: 0 };
+            try { CBZ.citySpillCabin(cabin, gp.x, gp.z, true); } catch (e) {}
+          }
+        }
+      }
+      if (!own && water !== "ditch") charAircraftWreck(rec.group || craft.group);
+      const wingTorque = o.part === "left-wing" ? 0.34 : o.part === "right-wing" ? -0.34 : 0;
+      craft.roll += (heavy ? 0.28 : 0.42) + wingTorque;
+      craft.pitch -= (heavy ? 0.10 : 0.18) + Math.min(0.18, o.speed * 0.002);
+      setCraftRotation(craft, craft.pitch, craft.heading, craft.roll);
+      if (!own && !o.building && (rec.group || craft.group)) {
+        const wg = rec.group || craft.group;
+        const wgy = floorY(wg.position.x, wg.position.z);
+        wg.position.y = Math.max(wgy + 0.5, Math.min(wg.position.y, wgy + Math.max(0.6, (craft.belly || 1.2) * 0.6)));
+        kept = wg;
+      }
+      if (stolenAir === craft) stolenAir = null;
+    } else if (craft.worldParked) {
+      if (!own && water !== "ditch") charAircraftWreck(craft.group);
+      craft.roll += 0.42; craft.pitch -= 0.12;
+      setCraftRotation(craft, craft.pitch, craft.heading, craft.roll);
+      const gy = floorY(craft.pos.x, craft.pos.z);
+      craft.pos.y = Math.max(gy + 0.4, Math.min(craft.pos.y, gy + craft.belly));
+      craft.group.position.copy(craft.pos);
+      if (craft.group.userData && craft.group.userData.rotorDisc) craft.group.userData.rotorDisc.visible = false;
+      craft.rotorRate = 0;
+      kept = craft.group;
+    } else if (heli === craft) {
+      const wg = heli.group;
+      heli = null;
+      if (!own && !o.building && wg && wg.parent) { keepGroundCrashWreck(wg, x, z, craft.heading, craft.pitch, craft.roll, craft.belly, water); kept = wg; }
+      else disposeGroup(wg);
+      placeHeli();
+    } else if (jet === craft) {
+      const wg = jet.group;
+      jet = null;
+      if (!own && !o.building && wg && wg.parent) { keepGroundCrashWreck(wg, x, z, craft.heading, craft.pitch, craft.roll, craft.belly, water); kept = wg; }
+      else disposeGroup(wg);
+      placeJet();
+    } else {
+      const wg = craft.group;
+      if (!own && !o.building && wg && wg.parent) { keepGroundCrashWreck(wg, x, z, craft.heading, craft.pitch, craft.roll, craft.belly, water); kept = wg; }
+      else disposeGroup(wg);
+      if (stolenAir === craft) stolenAir = null;
+    }
+    if (water && kept && !own) sinkWreck(kept, craft, water);
+  }
+
+  /* DOWN WITHOUT WHEELS, or down too hard for them, but flat and not fast: no fireball. She lies on her belly and
+     slides (city/airbreak.js has the body, the sparks, the furrow), he sits in her till she stands still, and then
+     he is out beside her, hurt by how fast it was. A helicopter falls on its skids the same way, and its rotor goes. */
+  const BELLY_MAX = { prop: 62, jet: 108, airliner: 112 };
+  function bellyOk(craft, sink) {
+    if (!CBZ.airBreak || craft.lost && craft.lost.kind !== "boom" || (craft.pitch || 0) < (craft.kind === "heli" ? -0.6 : -0.32) || Math.abs(craft.roll || 0) > (craft.kind === "heli" ? 0.8 : 0.55)) return false;
+    return craft.kind === "heli" ? sink < 15 && craft.speed < 26 : sink < 15 && (craft.speed || 0) < (BELLY_MAX[craft.airClass] || 100);
+  }
+  function bellyLand(craft, sink) {
+    const v = Math.hypot(craft.vx || 0, craft.vz || 0), rotor = craft.kind === "heli", hook = craft.group.userData.cabin && craft.group.userData.cabin.passengerCabin;
+    const S = CBZ.airBreak.crash(craft.group, { x: craft.pos.x, y: craft.pos.y, z: craft.pos.z, vx: craft.vx, vy: -sink, vz: craft.vz, kind: rotor ? "flat" : "belly", yaw: craft.modelYawOffset, byPlayer: true });
+    if (!S) return false;
+    S.carry = craft.group;                                // (whoever sits in the back slides along)
+    const AI = CBZ.cityAircraftImpact; if (AI && AI.spare) { try { AI.spare(craft); } catch (e) {} }
+    craft.destroyed = true; craft.hp = 0; craft.slide = S; craft.slideT = 0; craft.slideHurt = rotor ? 6 + sink * 2.6 + v * 0.5 : 5 + sink * 1.4 + v * 0.22; craft.vx = craft.vy = craft.vz = 0;
+    if (CBZ.shake) { try { CBZ.shake(1); } catch (e) {} }
+    if (CBZ.sfx) { try { CBZ.sfx("crash", { volume: 1 }); } catch (e) {} }
+    leaveWreck(craft, { x: craft.pos.x, z: craft.pos.z, water: null, building: false, speed: v, soft: true });
+    if (hook && hook.seats && hook.seats.length) evac.push({ hook: hook, S: S, i: 0, t: 1.5 });
+    return true;
+  }
+  // those in the back: when she stands they come out by the door, one after the other; not all of them
+  const evac = [];
+  function stepEvac(dt) {
+    for (let i = evac.length - 1; i >= 0; i--) {
+      const E = evac[i]; if (E.S.freed) { evac.splice(i, 1); continue; } if (!E.S.still || (E.t -= dt) > 0) continue; E.t = 0.35;
+      let a = null; while (E.i < E.hook.seats.length && !a) { a = E.hook.seats[E.i++].occupant; if (a && (a === CBZ.player || !a.group)) a = null; } if (!a) { evac.splice(i, 1); continue; }
+      const dead = a.dead || (E.i * 7919 % 100) < 14; if (CBZ.cityUnseat) { try { CBZ.cityUnseat(a, { state: a.dead ? "dead" : "walk", keepPose: dead }); } catch (e) {} } if (dead && !a.dead && CBZ.cityKillPed) { try { CBZ.cityKillPed(a, { fromX: E.S.x, fromZ: E.S.z, force: 2, byPlayer: true }, "plane crash"); } catch (e) {} } else if (!a.dead) a.alarmed = 12;
+    }
+  }
+  function slideStep(craft, dt) {
+    const P = CBZ.player, S = craft.slide, p = S.whole || S.main; if (P.dead) { P.driving = false; P._aircraft = null; return; }
+    if (p && !p.dead) { craft.pos.copy(p.g.position); craft.speed = Math.hypot(p.v.x, p.v.z); if (p.rammed && !craft.rammed) { craft.rammed = true; if (CBZ.cityHurtPlayer) { try { CBZ.cityHurtPlayer(Math.round(12 + craft.slideHurt), craft.pos.x, craft.pos.z, craft.kind === "heli" ? "helicopter crash" : "plane crash", false, null, false); } catch (e) {} } if (CBZ.shake) CBZ.shake(1.2); if (P.dead) { P.driving = false; P._aircraft = null; return; } } if (craft.speed > 3 && CBZ.shake && (craft.slideSh = (craft.slideSh || 0) - dt) <= 0) { craft.slideSh = 0.12; CBZ.shake(Math.min(0.5, 0.08 + craft.speed * 0.006)); } }
+    P.pos.copy(craft.pos); P.speed = craft.speed; P.vy = 0; P.grounded = false; if (CBZ.playerChar && CBZ.playerChar.group) { CBZ.playerChar.group.position.copy(P.pos); CBZ.playerChar.group.visible = false; }
+    if (S.still) craft.slideT += dt; if (craft.slideT > 1.1 || S.freed) leaveSlide(craft); hideHud();
+  }
+  function leaveSlide(craft) {
+    const P = CBZ.player, S = craft.slide, p = S.whole || S.main, h = p && !p.dead ? new THREE.Euler().setFromQuaternion(p.g.quaternion, "YXZ").y : craft.heading, w = p ? Math.max(1.4, Math.min(p.R.f / 2, p.h.x)) : 1.4; let bx = craft.pos.x, bz = craft.pos.z;
+    // beside the cabin, ahead of the wing, on whichever side is free
+    const L = p ? p.R.L * 0.28 : 2; for (let i = 0; i < 6; i++) { const s = i & 1 ? 1 : -1, d = w + 1.3 + (i >> 1) * 1.6, x = craft.pos.x + Math.sin(h) * L - Math.cos(h) * d * s, z = craft.pos.z + Math.cos(h) * L + Math.sin(h) * d * s; bx = x; bz = z; const near = CBZ.queryCollidersNear ? CBZ.queryCollidersNear(x, z, 0.4, []) : []; if (!near.some(function (c) { return x > c.minX - 0.4 && x < c.maxX + 0.4 && z > c.minZ - 0.4 && z < c.maxZ + 0.4 && (c.y1 == null || c.y1 > craft.pos.y - 1); })) break; }
+    P.driving = false; P._aircraft = null; const top = CBZ.surfaceTopAt ? CBZ.surfaceTopAt(bx, bz, craft.pos.y + 0.5, 0) : 0; P.pos.set(bx, Math.max(floorY(bx, bz), top), bz); P.vy = 0; P.grounded = true; if (CBZ.bodyTeleported) { try { CBZ.bodyTeleported(P); } catch (e) {} }
+    if (CBZ.playerChar && CBZ.playerChar.group) { CBZ.playerChar.group.visible = true; CBZ.playerChar.group.position.copy(P.pos); }
+    if (CBZ.cityHurtPlayer) { try { CBZ.cityHurtPlayer(Math.round(Math.min(72, craft.slideHurt)), craft.pos.x, craft.pos.z, craft.kind === "heli" ? "helicopter crash" : "plane crash", false, null, false); } catch (e) {} }
+  }
+
   // The fireball ending. An adopted external airframe becomes a persistent,
   // non-boardable wreck; it must never ride the normal F-exit path because that
   // path deliberately restores a pristine parked aircraft and its collider.
@@ -2631,6 +2713,7 @@
     // a ditching is a splash, not a fireball: no strike, no blast, and the
     // impact tracker is told so (its safety net would price one regardless)
     if (water === "ditch" && AI && AI.spare) { try { AI.spare(craft); } catch (e) {} }
+    if (water === "ditch" && CBZ.airBreak) { try { CBZ.airBreak.crash(craft.group, { x: x, y: y, z: z, vx: preVx, vy: preVy, vz: preVz, kind: "ditch", yaw: craft.modelYawOffset, byPlayer: true }); } catch (e) {} }
     if (water !== "ditch" && AI && CBZ.cityAircraftStrike) {
       try {
         struck = CBZ.cityAircraftStrike(craft, craft._airHit || { x: x, y: y, z: z, nx: impact && impact.nx, nz: impact && impact.nz },
@@ -2730,67 +2813,7 @@
       }
     }
 
-    let kept = null;   // the wreck this crash leaves in the world (a water crash sinks it)
-    if (craft.externalGroup && craft.sourceRec) {
-      const rec = craft.sourceRec;
-      rec.destroyed = true; rec.taken = true; rec.hot = false;
-      rec.hijackable = false; rec.hp = 0;
-      detachPropCollider(rec);
-      if (rec.group && rec.group.userData) {
-        rec.group.userData.craft = null;
-        rec.group.userData.destroyed = true;
-        rec.group.userData.hijackable = false;
-        rec.group.userData.milKind = null;
-        const cabin = rec.group.userData.cabin && rec.group.userData.cabin.passengerCabin;
-        if (cabin) {
-          cabin.state = "destroyed"; cabin.active = false;
-          if (CBZ.citySpillCabin) {
-            const gp = (rec.group && rec.group.position) || craft.pos || { x: 0, z: 0 };
-            try { CBZ.citySpillCabin(cabin, gp.x, gp.z, true); } catch (e) {}
-          }
-        }
-      }
-      if (water !== "ditch") charAircraftWreck(rec.group || craft.group);
-      const wingTorque = impact && impact.part === "left-wing" ? 0.34 : impact && impact.part === "right-wing" ? -0.34 : 0;
-      craft.roll += (heavy ? 0.28 : 0.42) + wingTorque;
-      craft.pitch -= (heavy ? 0.10 : 0.18) + Math.min(0.18, impactSpeed * 0.002);
-      setCraftRotation(craft, craft.pitch, craft.heading, craft.roll);
-      if (!buildingHit && (rec.group || craft.group)) {
-        const wg = rec.group || craft.group;
-        const wgy = floorY(wg.position.x, wg.position.z);
-        wg.position.y = Math.max(wgy + 0.5, Math.min(wg.position.y, wgy + Math.max(0.6, (craft.belly || 1.2) * 0.6)));
-        kept = wg;
-      }
-      if (stolenAir === craft) stolenAir = null;
-    } else if (craft.worldParked) {
-      if (water !== "ditch") charAircraftWreck(craft.group);
-      craft.roll += 0.42; craft.pitch -= 0.12;
-      setCraftRotation(craft, craft.pitch, craft.heading, craft.roll);
-      const gy = floorY(craft.pos.x, craft.pos.z);
-      craft.pos.y = Math.max(gy + 0.4, Math.min(craft.pos.y, gy + craft.belly));
-      craft.group.position.copy(craft.pos);
-      if (craft.group.userData && craft.group.userData.rotorDisc) craft.group.userData.rotorDisc.visible = false;
-      craft.rotorRate = 0;
-      kept = craft.group;
-    } else if (heli === craft) {
-      const wg = heli.group;
-      heli = null;
-      if (!buildingHit && wg && wg.parent) { keepGroundCrashWreck(wg, x, z, craft.heading, craft.pitch, craft.roll, craft.belly, water); kept = wg; }
-      else disposeGroup(wg);
-      placeHeli();
-    } else if (jet === craft) {
-      const wg = jet.group;
-      jet = null;
-      if (!buildingHit && wg && wg.parent) { keepGroundCrashWreck(wg, x, z, craft.heading, craft.pitch, craft.roll, craft.belly, water); kept = wg; }
-      else disposeGroup(wg);
-      placeJet();
-    } else {
-      const wg = craft.group;
-      if (!buildingHit && wg && wg.parent) { keepGroundCrashWreck(wg, x, z, craft.heading, craft.pitch, craft.roll, craft.belly, water); kept = wg; }
-      else disposeGroup(wg);
-      if (stolenAir === craft) stolenAir = null;
-    }
-    if (water && kept) sinkWreck(kept, craft, water);
+    leaveWreck(craft, { x: x, z: z, water: water, building: buildingHit, speed: impactSpeed, part: impact && impact.part });
   }
   // Shared crash entry for disasters/tests and other city systems: it always
   // routes through the same persistent-wreck transition as a physical impact.
@@ -2869,11 +2892,13 @@
     const dead = craft.maxHp > 0 && craft.hp <= 0 && !craft.onGround;
     if (dead) { inp.thr = 0; craft.thr = Math.max(0, craft.thr - dt * 0.9); if (inp.pitch > 0) inp.pitch *= 0.5; if (!craft.told) { craft.told = true; if (CBZ.city && CBZ.city.note) CBZ.city.note("The engine is gone. Bring her down or jump.", 5); } } else craft.told = craft.told && craft.hp <= 0;
     const env = _wingEnv;
-    env.onGround = craft.onGround; env.agl = agl; env.authority = controlAuthority(craft); env.dead = dead;
+    const E = CBZ.airBreak ? CBZ.airBreak.effects(craft, dt) : null;
+    env.onGround = craft.onGround; env.agl = agl; env.authority = controlAuthority(craft) * (E ? E.auth : 1); env.dead = dead;
+    env.thrustMul = E ? E.thrust : 1; env.yawPull = E ? E.yaw : 0; env.rollPull = E ? E.roll : 0; env.shake = E ? E.shake : 0; env.glide = dead ? 0.085 : E ? (1 - E.thrust) * 0.05 : 0;
     env.groundMul = (A && !craft.onGround && agl < C.span * 1.25) ? A.groundEffectMul(agl, C.span) : 1;
     if (!A || !A.planeStep) return;
     A.planeStep(craft, inp, dt, env, C);
-    craft.speed = craft.airspeed; gunTick(craft, dt); hurtSmoke(craft, dt);
+    craft.speed = craft.airspeed; gunTick(craft, dt);
     craft.aoa = craft.stalled ? 24 : Math.abs(craft.pitch) * 12;
 
     // engine visuals: burner glow + throttle-driven plume
@@ -2937,8 +2962,8 @@
   // same envelope, ground effect, ETL, rotor and attitude either way.
   function heliPhysics(craft, inp, dt) {
     const A = CBZ.aeroPhysics;
-    const authority = controlAuthority(craft);
-    craft.autorotating = !!craft._noPilot || (craft.maxHp > 0 && (craft.hp / craft.maxHp) <= AUTOROTATE_AT);
+    const E = CBZ.airBreak ? CBZ.airBreak.effects(craft, dt) : null, authority = controlAuthority(craft) * (E ? E.auth : 1);
+    craft.autorotating = !!craft._noPilot || !!E && E.thrust <= 0 || (craft.maxHp > 0 && (craft.hp / craft.maxHp) <= AUTOROTATE_AT);
     craft.perfVmax = HELI_TOP;
 
     // ETL + ground effect feed the collective's authority (rooftop-aware AGL,
@@ -2957,6 +2982,7 @@
     const env = _heliEnv;
     env.top = HELI_TOP; env.authority = authority; env.onGround = craft.onGround;
     env.vlift = HELI_VLIFT * authority * (etl + (groundMul - 1) * 0.6);
+    env.vlift *= E ? 0.35 + 0.65 * E.thrust : 1; env.spin = E ? E.spin : 0; env.noTail = !!(craft.wnd && craft.wnd.noTail);
     env.autorotating = craft.autorotating;
     if (craft.autorotating) {
       // engine out: capped sink, collective near the deck flares it off
@@ -3030,11 +3056,15 @@
       const sink = -(craft.vy || 0);
       if (craft.kind === "heli") {
         // hard landing: flaring the collective near the deck is a real skill
+        if (craft.lost || sink > 7.6) {      // (the skids fold)
+          craft.pos.y = minY; if (!bellyOk(craft, sink) || !bellyLand(craft, sink)) crashCraft(craft); return; }
         if (sink > FLARE_SINK * 1.6) damageCraft(craft, Math.min(60, (sink - FLARE_SINK) * 4));
       } else if (wasAir) {
+        if (craft.lost) { crashCraft(craft); return; }
         const td = touchdownRisk(sink, craft.pitch || 0);
         craft.lastTouchdown = { sink, pitch: craft.pitch || 0, severity: td.severity, crashChance: td.chance };
-        if (td.chance > 0 && touchdownRoll() < td.chance) { crashCraft(craft); return; }
+        // (nothing left to let the wheels down with: she comes in on her belly whatever he does)
+        if (craft.hp <= 0 || td.chance > 0 && touchdownRoll() < td.chance) { craft.pos.y = minY; if (!bellyOk(craft, sink) || !bellyLand(craft, sink)) crashCraft(craft); return; }
         if (td.damage > 0) damageCraft(craft, td.damage);
         craft.pitch = Math.max(0, craft.pitch || 0) * 0.3;
         craft.sag = 0;
@@ -3043,7 +3073,9 @@
       if (craft.vy < 0) craft.vy = 0;
       craft.onGround = true;
     }
-    animateAirframe(craft, craft.pos.y - surfY, dt);
+    // she flew, and nothing is left to let the wheels down with: however softly he sets her down, it is on her belly
+    if (craft.kind !== "heli") { if (craft.pos.y > minY + 4) craft._flew = true; else if (craft.pos.y < minY + 0.3 && craft._flew) { craft._flew = false; if (craft.hp <= 0 && craft.speed > 12 && bellyOk(craft, 0)) { craft.pos.y = minY; if (bellyLand(craft, Math.max(1, -(craft.vy || 0)))) return; } } }
+    animateAirframe(craft, craft.pos.y - surfY, dt); if (craft.wnd && CBZ.airBreak) CBZ.airBreak.stopped(craft, dt);
     craft.group.position.set(craft.pos.x, craft.pos.y, craft.pos.z);
     setCraftRotation(craft, craft.pitch || 0, craft.heading, craft.roll || 0);
   }
@@ -3078,12 +3110,13 @@
       const rig = craft.group.userData.rig;
       if (rig && rig.canFire && rig.canFire(BAY_SHOT)) fireMissile(craft);
     }
-    if (craft.kind === "heli") flyHeliV2(craft, dt); else flyWing(craft, dt);
+    if (craft.slide) { slideStep(craft, dt); return; }
+    if (craft.lost && CBZ.airBreak) { CBZ.airBreak.effects(craft, dt); CBZ.airBreak.lostStep(craft, dt); }
+    else if (craft.kind === "heli") flyHeliV2(craft, dt); else flyWing(craft, dt);
     integrateV2(craft, dt);
     // a wall strike / slammed touchdown crashed the craft this frame —
     // crashCraft already ran exitAircraft, so the pilot owns the transform
     if (craft.destroyed || !P._aircraft) return;
-    tickDamageSmoke(craft, dt);
     // ---- KEEP-GATE: land ANY stolen/borrowed plane or helicopter inside ANY
     // hangar you OWN (airport hangar, built compound hangar, or Spire deck
     // hangar), slow, and it becomes permanently yours & stored there!
@@ -3336,6 +3369,7 @@
     const hpPct = craft.maxHp > 0 ? Math.round(100 * craft.hp / craft.maxHp) : 100;
     const rwr = updateAirRwr(craft); sight(craft, CBZ.cityAirThreats ? CBZ.cityAirThreats() : null, CBZ.wallDt || 1 / 60);
     let warning = craft.autorotating ? "  ↻" : (craft.stalled ? "  ↘" : "");
+    { const E = craft.wnd && CBZ.airBreak ? CBZ.airBreak.word(craft) : ""; if (E) warning += "  " + E; }
     if (rwr && rwr.inboundMsl > 0) {
       warning += "  ⚠ MISSILE";
       el.style.borderColor = "rgba(255,68,54,0.85)";
@@ -3658,6 +3692,7 @@
       return;
     }
     if (g.state !== "playing") return;
+    if (evac.length) stepEvac(dt);
     for (let i = crashWrecks.length - 1; i >= 0; i--) {
       const w = crashWrecks[i];
       w.age += dt;

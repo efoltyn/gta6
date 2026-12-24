@@ -961,10 +961,19 @@
       else { try { killZone(x, y, z, Math.max(6, s.dims.span * 0.6), s, "plane crash"); } catch (e) {} }
     }
 
+    /* THE AIRFRAME'S OWN END is city/airbreak.js's, on the ground, in the water
+       and against a wall: it is cut at its seams into its own pieces, and they
+       fall, slide, burn and lie there. The deformation and the shatter below
+       are for a page without that file. */
+    let broken = null;
+    // (on its roof is on the ground, for a wreck)
+    const face = building && !(CBZ.surfaceTopAt && !(hit && (hit.nx || hit.nz)) && Math.abs(CBZ.surfaceTopAt(x, z, y + 3, 0) - y) < 2.6);
+    if (grp && CBZ.airBreak) { try { broken = CBZ.airBreak.crash(grp, { x: x, y: y, z: z, vx: dx * Math.hypot(s.vx, s.vz), vy: s.vy, vz: dz * Math.hypot(s.vx, s.vz), kind: face ? "wall" : undefined, nx: face ? hit && hit.nx || -dx : 0, nz: face ? hit && hit.nz || -dz : 0, byPlayer: s.byPlayer, yaw: s.obj && s.obj.modelYawOffset }); } catch (e) {} }
+
     // THE AIRFRAME'S OWN END — city/crashdeform.js, extended from cars to
     // aircraft. Feature-detected: if crashdeform is absent (or headless with a
     // stub renderer) the whole beat silently skips.
-    if (CBZ.CONFIG.AIR_IMPACT_DEFORM && CBZ.cityAircraftImpactDeform) {
+    if (!broken && CBZ.CONFIG.AIR_IMPACT_DEFORM && CBZ.cityAircraftImpactDeform) {
       const defObj = s.obj, defX = x, defY = y, defZ = z;
       const defDx = dx, defDy = Math.max(-1, Math.min(1, s.vy / Math.max(1, v))), defDz = dz;
       const defV = Math.min(60, v), defDims = s.dims, defCls = s.cls, defScale = scale;
@@ -985,7 +994,7 @@
     // rigid-body sim as pieces of itself, carrying what is left of the
     // airframe's momentum on into the wound and down the face. A lodged,
     // whole hull hanging off a tower was the "toy plane" read.
-    if (strike && building && grp) {
+    if (!broken && strike && building && grp) {
       if (CBZ.isMobileDevice && CBZ.impact && CBZ.impact.later) {
         CBZ.impact.later("air.breakUp", function () {
           try { breakUp(s, grp, dx, dz, vImp); } catch (e) {}
@@ -998,7 +1007,7 @@
     }
 
     // The ground skid/settle is a GROUND-impact beat only (stays grounded on pavement).
-    if (strike && !building && grp) {
+    if (!broken && strike && !building && grp) {
       const spinK = Math.min(1, v / 60);
       const skidV = Math.min(26, v * 0.35);
       const belly = Math.max(0.45, Math.min(1.6, (s.dims && s.dims.height ? s.dims.height * 0.28 : 0.75)));
