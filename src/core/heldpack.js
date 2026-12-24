@@ -509,7 +509,7 @@
   function unroll(until) {
     let n = 0;
     while (roots.length && ++n < 400 && !(n % 32 === 0 && performance.now() > until)) {
-      const o = roots.pop(), g = o.geometry; if (o.visible === false && !o._cbzFarcullHid && !o._cbzScopeHidden) continue;
+      const o = roots.pop(), g = o.geometry; if (CBZ.streamFreed && CBZ.streamFreed(o) || o.visible === false && !o._cbzFarcullHid && !o._cbzScopeHidden) continue;
       if (g && g.attributes && g.attributes.position && !g._cbzAway && !g._cbzNoDraw && !o.isSkinnedMesh && !(o.userData && o.userData.dynamic) && !g.attributes.position._cbzOn) { g._cbzAway = g._cbzNew = true; g._cbzMetO = new WeakRef(o); behind.push(g); sorted = 0; }
       for (let i = 0; i < o.children.length; i++) roots.push(o.children[i]);
     }
@@ -533,7 +533,7 @@
   }
   const _0 = { x: 0, y: 0, z: 0 };
   function ahead(late) {
-    const c = CBZ.camera, r = CBZ.renderer, gl = r && r.getContext && r.getContext(), K = gl && self.__cbzGLAttr && self.__cbzGLAttr.get(gl); if (!K || !c) return;
+    const c = CBZ.camera, r = CBZ.renderer, gl = r && r.getContext && r.getContext(), K = gl && self.__cbzGLAttr && self.__cbzGLAttr.get(gl); if (!K || !c) { roots.length = 0; return; }
     const t0 = performance.now(), until = t0 + (late ? 1 : 2), most = late ? 1e6 : 2e6;
     if (roots.length) unroll(until);
     if (!behind.length) return;

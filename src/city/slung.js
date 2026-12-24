@@ -60,7 +60,7 @@
   C.onAlways(95.7,dt=>{
     if(g.mode!=="city")return;
     const cam=C.camera&&C.camera.position;let n=0,F=null;
-    for(let i=ON.length-1;i>=0;i--){const p=ON[i],q=p._slung;if(q&&calm(p)&&p.char&&q.parent){
+    for(let i=ON.length-1;i>=0;i--){const p=ON[i],q=p._slung;if(q&&calm(p)&&p.char&&q.parent&&p.group&&p.group.parent){
       const o=p.group,d=o&&cam?(o.position.x-cam.x)**2+(o.position.z-cam.z)**2:0,near=d<(q.visible?OUT:NEAR);if(q.visible!==near)q.visible=near;
       if(!near&&o&&o.visible!==false&&n<CAP&&(F=F||farMesh())&&q.userData.box){const b=q.userData.box;q.updateWorldMatrix(true,false);v3.set((b.min.x+b.max.x)/2,(b.min.y+b.max.y)/2,(b.min.z+b.max.z)/2);m4.copy(q.matrixWorld).multiply(mb.makeTranslation(v3.x,v3.y,v3.z)).multiply(mb.makeScale(b.max.x-b.min.x,b.max.y-b.min.y,b.max.z-b.min.z));F.setMatrixAt(n++,m4);}
       continue;}if(q)q.visible=false;ON.splice(i,1);}

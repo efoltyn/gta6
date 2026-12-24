@@ -1107,7 +1107,8 @@
   /* WHO IS NOT DRAWN ANY MORE GIVES HIS PLACE BACK. The table used to be thrown away whole when it was full, and in the next picture
      every shape in sight was written again and the whole of it sent: 236 ms and 94 (Juniper, 24 Dec 2026). */
   function letsFree() {
-    let n = 0; for (const s of LT.all) { if (V.frame - s.seen <= 1800) { LT.all[n++] = s; continue; } const i = s.L.indexOf(s); if (i >= 0) s.L.splice(i, 1); LT.holes.push([s.at, s.k]); }
+    const old = LT.n > LROOM * LW / LV / 2 * 0.7 ? 480 : 1800;      // (nearly full: sooner, or it doubles for two towns at once)
+    let n = 0; for (const s of LT.all) { if (V.frame - s.seen <= old) { LT.all[n++] = s; continue; } const i = s.L.indexOf(s); if (i >= 0) s.L.splice(i, 1); LT.holes.push([s.at, s.k]); }
     if (n === LT.all.length) return; LT.all.length = n; const H = LT.holes.sort((a, b) => a[0] - b[0]); let w = 0;
     for (let i = 1; i < H.length; i++) if (H[w][0] + H[w][1] === H[i][0]) H[w][1] += H[i][1]; else H[++w] = H[i];
     H.length = w + 1; if (H[w][0] + H[w][1] === LT.n) LT.n = H.pop()[0];

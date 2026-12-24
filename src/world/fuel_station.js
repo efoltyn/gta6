@@ -952,7 +952,7 @@
     for (const key of Object.keys(acc)) {
       if (late()) yield 0;
       const geo = BGU.mergeBufferGeometries(acc[key], false);
-      acc[key].forEach(function (g) { g.dispose(); });
+      acc[key].forEach(function (g) { g.dispose(); }); acc[key].length = 0;      // (the station's record holds this room by its toWorld: the pieces stayed with it, a hundred of them, as long as the country)
       geo.computeBoundingSphere();
       if (CBZ.gpuOnlyAttrs && !geo._shared) CBZ.gpuOnlyAttrs(geo, ["normal", "color"]);
       const mesh = new THREE.Mesh(geo, matForKey[key] || m.solid);
