@@ -690,7 +690,7 @@ document.body.appendChild(b);}}catch(e){}})();
      body; and what the kit stops (systems/armour.js, CBZ.armour.resolve). -->
 <script src="src/warlord/camo.js?v=r187a"></script>
 <script src="src/systems/armour.js?v=inf1028c"></script>
-<script src="src/entities/combatkit.js?v=r30c"></script>
+<script src="src/entities/combatkit.js?v=towns1224"></script>
 <!-- NPC War's country table (pure data, no DOM): with it combatKit.nation(id)
      answers for every real army's issue kit, so a city character can wear any
      of them (city/hitman_m_army.js dresses a private army in one). -->
@@ -1510,21 +1510,21 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE AIRFRAME KIT (loft / wing / merge) the NPC War airframes build on, and milAirDrive / milAirAim / milAirPoint, the calls the city makes on a flying unit. The machines themselves are the unit files Fort Brandt parks (island_military.js). -->
 <script src="src/city/mil_air.js?v=army1013m"></script>
 <!-- THE ONE BASE PLANNER + KIT (world/basekit.js): every military base's layout and its hangars, shelters, tower, fuel farm, HESCO. Before island_military (Fort Brandt is laid out by it). -->
-<script src="src/world/basekit.js?v=base1224+sites3+step1220+mem1220b"></script>
+<script src="src/world/basekit.js?v=towns1224+sites3+step1220+mem1220b"></script>
 <!-- ONE ARMY (city/army.js): the door to NPC War's battle core, sim and unit kit. Only the API + loader ride the page; the unit files and the war engine load when a force or Fort Brandt's motor pool needs them. -->
-<script src="src/city/army.js?v=base1224"></script>
+<script src="src/city/army.js?v=towns1224"></script>
 <!-- ONE UNIT, BUILT FOR THE CITY (city/unitmodels.js): CBZ.milModels, the one path that builds a units/vehicles machine outside the battle (Fort Brandt, the player's F-35, the airbase, The Isles' army). After army.js (its loader), before island_military. -->
 <script src="src/city/unitmodels.js?v=base1224"></script>
 <!-- A parked launcher is one buffer a material until something moves it (city/parkpack.js) -->
 <script src="src/city/parkpack.js?v=base1224"></script>
-<script src="src/city/island_military.js?v=base1224"></script>
+<script src="src/city/island_military.js?v=towns1224"></script>
 <script src="src/city/biome_desert.js?v=r25a+safe1203+l3d1205+nat1206+nat3+gnd1209+front1221"></script>
 <!-- One fire for every drum, burner and flare (city/drumfire.js) -->
 <script src="src/city/drumfire.js?v=base1224"></script>
 <!-- THE BATTERY BEHIND FORT BRANDT'S EARTH WALLS (city/battery.js): tents, mess, nets, ammunition, its eight men's day. island_military raises it, baseday walks its men. -->
-<script src="src/city/battery.js?v=base1224"></script>
+<script src="src/city/battery.js?v=towns1224"></script>
 <!-- Flak guns at a base: the drum of sky over it, the bursts, the guns one can take (city/flak.js) -->
-<script src="src/city/flak.js?v=base1224"></script>
+<script src="src/city/flak.js?v=towns1224"></script>
 <script src="src/city/baseday.js?v=flak1224"></script>
 <script src="src/city/baselorry.js?v=lorry1222+milbase1222l"></script>
 <!-- WHAT FORT BRANDT HAS AND IS WITHOUT (city/basestores.js): three bunkers, the fuel tanks, the load on the lorry -->
@@ -2211,7 +2211,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- sims-overhaul wave 1: drivable military hardware + smart team combat (self-contained, self-registering via CBZ.interactions) -->
 <!-- city/ammotruck.js: the truck with the crane that loads a launcher again (city/unitmodels.js builds it) -->
 <script src="src/city/ammotruck.js?v=mis1224c"></script>
-<script src="src/city/militaryvehicles.js?v=crash1224+brk1224"></script>
+<script src="src/city/militaryvehicles.js?v=towns1224+brk1224"></script>
 <!-- STRATEGIC LAYER part 2 — the B-2 (registers into the militaryvehicles
      seam above), the bunker-buster and the nuke. Conventional blasts use the
      wrapped explosion chain; the nuke uses impactbus's analytic field. -->
@@ -3238,13 +3238,13 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/realm.js?v=hair1224+dawn1224"></script>
 <script src="src/frontier/seats.js?v=hair1224+dawn1224"></script>
 <!-- every town its own army, on ground kept free from the first (src/frontier/town_bases.js) -->
-<script src="src/frontier/base_shapes.js?v=base1223"></script>
-<script src="src/frontier/town_bases.js?v=hair1224+dawn1224"></script>
+<script src="src/frontier/base_shapes.js?v=towns1224"></script>
+<script src="src/frontier/town_bases.js?v=towns1224+dawn1224"></script>
 <script src="src/frontier/airports.js?v=dawnair1224+dawn1"></script>
 <script src="src/frontier/lands.js?v=lands1224+dawn1224"></script>
 <script src="src/frontier/mesas.js?v=lands1224"></script>
 <script src="src/frontier/nation.js?v=lands1224+dawn1224"></script>
-<script src="src/frontier/street.js?v=answers1226"></script>
+<script src="src/frontier/street.js?v=towns1224"></script>
 <script src="src/frontier/street_hats.js?v=hats1"></script>
 <script src="src/frontier/harbour.js?v=card1224+dawn1224+sea1224e"></script>
 <script src="src/frontier/marina.js?v=+sea1224e"></script>
@@ -3302,7 +3302,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- what countries do to each other: trade, a pact, a threat, war, peace; from his desk, by telephone, and by themselves -->
 <script src="src/frontier/town_arms.js?v=arms1223"></script>
 <script src="src/frontier/life.js?v=dawnair1224+dawn1224+air24+dawn1"></script>
-<script src="src/frontier/far_bases.js?v=flak1224+air24+dawn1"></script>
+<script src="src/frontier/far_bases.js?v=towns1224+air24+dawn1"></script>
 <!-- a mayor's chair, a governor's, the President's (src/frontier/chair.js): after life.js, whose mayors it asks -->
 <script src="src/frontier/chair.js?v=more1223"></script>
 <!-- Rosa, Lucia, Sal, Ines, Krall: people with a name in Juniper, Cape Harbor and Lantern Key (src/frontier/faces.js) -->
