@@ -1093,9 +1093,14 @@
   //   false = declined (flag off, no readable legs, out of range, budget full)
   //           — the caller runs CBZ.wildlifeDeathTumble instead.
   CBZ.quadRagdoll = function (actor, opts) {
+    // a beast on its own bones falls by them (city/wildlife/beast_move.js); the
+    // points below are the dogs' and whatever else has only a body to throw
+    if (beastOf(actor)) { if (!ON()) return false; actor._quadRagOn = true; started++; return CBZ.beastMove.die(actor, opts); }
     try { return start(actor, opts); } catch (e) { return false; }
   };
+  function beastOf(a) { var u = a && a.group && a.group.userData; return u && u.beast && CBZ.beastMove ? u.beast : null; }
   CBZ.quadRagdollActive = function (actor) {
+    if (beastOf(actor)) return !!beastOf(actor).fall;
     if (!actor || actor._quadSlot == null) return false;
     var s = slots[actor._quadSlot];
     return !!(s && s.used && s.act === actor);
@@ -1104,6 +1109,7 @@
   // death so a caller can pick its path without starting anything.
   CBZ.quadRagdollCan = function (actor) {
     if (!ON() || !actor || !actor.group) return false;
+    if (beastOf(actor)) return true;
     try { return !!buildRig(actor); } catch (e) { return false; }
   };
 
@@ -1115,6 +1121,7 @@
   CBZ.quadRagdollPin = function (actor, opts) {
     if (!actor) return false;
     opts = opts || {};
+    if (beastOf(actor)) return typeof opts.at === "function" && CBZ.beastMove.pin(actor, opts);
     var s = (actor._quadSlot != null) ? slots[actor._quadSlot] : null;
     if (!s || !s.used || s.act !== actor) {
       if (!CBZ.quadRagdoll(actor, { imp: 1 })) return false;
@@ -1178,6 +1185,7 @@
   // ==========================================================================
   CBZ.quadRagdollStep = function (dt) {
     if (!(dt > 0)) return;
+    if (CBZ.beastMove) CBZ.beastMove.deadStep(dt);
     for (var i = 0; i < slots.length; i++) {
       var s = slots[i];
       if (!s.used) continue;

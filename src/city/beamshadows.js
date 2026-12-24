@@ -157,15 +157,11 @@
     }
   }
   function beastEyes(a, B, d, reach) {
-    const hm = a.gait && a.gait.headMesh;
-    if (!hm || a.dead) return;
-    const de = hm.userData && hm.userData.eyes, g = hm.geometry && hm.geometry.parameters || {};
-    hm.updateWorldMatrix(true, false);
+    const r = a.group && a.group.userData.beast;
+    if (!r || a.dead || !r.st) return;
     for (let i = 0; i < 2; i++) {
-      if (de && de[i]) _e.set(de[i][0], de[i][1], de[i][2]);
-      else _e.set((g.width || 0.4) / 2, (g.height || 0.4) * 0.22, (i ? 1 : -1) * (g.depth || 0.4) * 0.42);
-      hm.localToWorld(_e);
-      const f = facing(hm, true, B);                        // (a beast's head looks down its own +x)
+      CBZ.beastMove.eye(r, i, _e, _f);
+      const dx = B.ox - _e.x, dy = B.oy - _e.y, dz = B.oz - _e.z, f = (_f.x * dx + _f.y * dy + _f.z * dz) / (Math.sqrt(dx * dx + dy * dy + dz * dz) || 1);
       if (f < 0.35) return;
       const k = 1.5 * step(0.35, 0.8, f) * (1 - step(reach * 0.8, reach, d));
       eye(_e.x, _e.y, _e.z, 0.55 * k, 0.95 * k, 0.60 * k, 0.05);

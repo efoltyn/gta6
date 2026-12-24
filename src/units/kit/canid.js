@@ -2023,8 +2023,8 @@
     if (st.px == null) { st.px = gx; st.pz = gz; st.ph = h; }
     const mdx = gx - st.px, mdz = gz - st.pz;
     let v = (mdx * cos(h) + mdz * sin(h)) / dt / sc, vl = (-mdx * sin(h) + mdz * cos(h)) / dt / sc, turn = wrapPi(h - st.ph) / dt;
-    const ground = c.ground ? groundFn(rig, c.ground, sc, gy) : null;
-    if (mdx * mdx + mdz * mdz > 9 * sc * sc) { v = 0; vl = 0; turn = 0; CBZ.quadGait.reset(rig.G, gx / sc, gz / sc, h, ground, 0); }
+    const ground = c.ground ? groundFn(rig, c.ground, sc) : null;
+    if (mdx * mdx + mdz * mdz > 9 * sc * sc) { v = 0; vl = 0; turn = 0; CBZ.quadGait.reset(rig.G, gx / sc, gz / sc, h, ground, gy / sc); }
     st.px = gx; st.pz = gz; st.ph = h;
     st.v = approach(st.v, clamp(v, -4, 24), 9, dt);
     st.vl = approach(st.vl, clamp(vl, -4, 4), 9, dt);
@@ -2074,8 +2074,8 @@
     const trotK = (M.wT || 0) + (M.wC || 0) * 0.6, galK = M.wG || 0;
     for (let i = 0; i < 4; i++) G.D.feet[i].z = (i < 2 ? (i % 2 ? 1 : -1) * D.zF : (i % 2 ? 1 : -1) * D.zH) * (1 - 0.6 * trotK - 0.4 * galK);
     if (postK < 0.08) {
-      if (st.wasPost) { CBZ.quadGait.reset(G, gx / sc, gz / sc, h, ground, 0); st.wasPost = false; }
-      CBZ.quadGait.step(G, dt, st.v, st.turn, gx / sc, gz / sc, h, ground, 0);
+      if (st.wasPost) { CBZ.quadGait.reset(G, gx / sc, gz / sc, h, ground, gy / sc); st.wasPost = false; }
+      CBZ.quadGait.step(G, dt, st.v, st.turn, gx / sc, gz / sc, h, ground, gy / sc);
     } else st.wasPost = true;
     const moveK = clamp(av / (0.4 * sqrt(K)), 0, 1) * (1 - postK);
     const wW = (M.wW || 0), gal = galK * moveK, lope = (M.wC || 0) * moveK, trot = (M.wT || 0) * moveK;
@@ -2127,7 +2127,7 @@
     if (st.air > 0.01) {
       const ah = (c.airH || 0.18 * K) * st.air, tilt = (c.airTilt || 0) * 0.25;
       pY += ah; cY += ah; pR += tilt; cR += tilt;
-    } else if (st.wasAir) { CBZ.quadGait.reset(G, gx / sc, gz / sc, h, ground, 0); }
+    } else if (st.wasAir) { CBZ.quadGait.reset(G, gx / sc, gz / sc, h, ground, gy / sc); }
     st.wasAir = st.air > 0.3;
     const fl = st.flinch;
     cY -= 0.02 * K * fl; pY -= 0.015 * K * fl; cZ += 0.015 * K * fl * (st.flinchS || 1); cRx += 0.12 * fl * (st.flinchS || 1);
@@ -2224,12 +2224,14 @@
     while (landH < liftF) landH += 1;
     return frac((liftF + landH) / 2);
   }
-  function groundFn(rig, fn, sc, gy) {
-    const gf = rig._gf || (rig._gf = { fn: null, sc: 1, gy: 0, f: null });
-    gf.fn = fn; gf.sc = sc; gf.gy = gy;
+  // the floor in the body's own metres, measured from the world's zero: a paw
+  // that is down keeps its height while the body climbs past it
+  function groundFn(rig, fn, sc) {
+    const gf = rig._gf || (rig._gf = { fn: null, sc: 1, f: null });
+    gf.fn = fn; gf.sc = sc;
     if (!gf.f) gf.f = function (x, z) {
       const y = gf.fn(x * gf.sc, z * gf.sc);
-      return (y == null || !isFinite(y)) ? null : (y - gf.gy) / gf.sc;
+      return (y == null || !isFinite(y)) ? null : y / gf.sc;
     };
     return gf.f;
   }

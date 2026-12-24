@@ -1,713 +1,443 @@
 /* ============================================================
-   city/wildlife/beast_kit.js — CBZ.beastKit: THE BESTIARY'S BODIES.
+   city/wildlife/beast_kit.js — CBZ.beastKit: THE LAND ANIMAL'S BODY.
 
-   Every land animal the open world spawns (wildlife.js), the beast pit
-   (arena_fights.js), the pelt hood (pelts.js) and the cavalry bake
-   (warlord/mounts.js) is the posed group a species row's build(ctx) returns.
-   They used to be thirty coloured boxes each. This kit draws them as REAL
-   bodies: lofted shells (CBZ.loftKit, the same rings-along-a-line maths the
-   battle's skinned animals use) with the coat baked into vertex colours, a
-   procedural pattern texture for the animals that are their pattern (tiger,
-   cheetah, leopard, snow leopard, zebra, giraffe, Holstein), eyes, real ears,
-   hooves, pads, horns, antlers, tusks, a trunk.
+   Every four-legged animal that is not a dog (units/kit/canid.js) and every
+   ape is ONE skinned mesh made here: a horse, a tiger and a hare are the
+   same landmarks with other numbers. beast_bodies.js holds the numbers and
+   the coats, beast_move.js moves it.
 
-   THE CONTRACT IT KEEPS (city/wildlife_rig.js, systems/predator_anim.js,
-   systems/quadruped_ragdoll.js, city/pelts.js and the warlord bake all
-   DISCOVER the body from its children, so the shape of the group is law):
-     * metres, FEET AT y = 0, NOSE TOWARD +X, a flat group of plain Meshes.
-     * every mesh's .position is its geometry's bounding-box CENTRE (the rig
-       reads bottom = position.y - height / 2, exactly as it did for boxes).
-     * one mesh per LEG, taller than wide, planted on the ground: a column.
-     * the head (plus the neck on grazers, plus the lower jaw on predators)
-       is far forward and up off the ground: the head cluster. The lower jaw
-       sits low and forward in it, which is what predator_anim's maw opens.
-     * the torso is the longest mesh (the saddle finder's pick), and the
-       group carries userData.saddle {x, y, width} for wildlife_tame.js.
-     * the neck mesh carries userData.pivot [x, y] (its root in the
-       shoulders) so the graze rotates the head down instead of sliding it,
-       and the head mesh carries userData.eyes (mesh-local) for the glow.
-   Geometry is cached per species variant and shared (geo._shared, never
-   disposed by unfillBody); the materials are TWO shared Lambert materials
-   plus one per coat pattern. An animal is 7 to 10 draw calls, down from
-   20 to 30 boxes.
+   HOW A BODY IS DRAWN. In side view, as one would draw it: a STATION is a
+   point on the back and the point of the belly under it (or the front and
+   the back of a leg), with the half width there. Trunk and neck are one
+   run of stations from the buttock to the poll; the skull, the lower jaw,
+   each leg (from the shoulder blade or the hip bone to the hoof), the tail,
+   ears and horns are their own.
 
-   AUTHORING: real adult dimensions in metres. The kit divides by the row's
-   `scale` (the engine multiplies it back in), so the rendered animal stands
-   at its real height while the row keeps its gameplay class.
+   HOW THE PIECES BECOME ONE SKIN (weld). Each piece knows how far a point
+   is from its surface. Where two meet, both are drawn out to the smooth
+   union of the two, take the normal of that union and share each other's
+   bones half and half on the line where they cross: the shoulder flows into
+   the ribs and bends with them. What lies inside is not drawn.
 
-   API
-     CBZ.beastKit.build(id, P, ctx)   P = a body description (see quad()),
-                                      returns the posed THREE.Group
-     CBZ.beastKit.quad(o)             family generator -> a body description
-     CBZ.beastKit.mix / shade         colour helpers for species paint hooks
+   THE MESH: metres, feet at y = 0, nose toward +X, its own scale 1 / row
+   scale (the engine's group multiplies the row's scale back in). Two levels
+   on one skeleton. The bones are matrices in the mesh's own space
+   (bindMode "detached"): no Object3D tree to walk.
+
+     beastKit.make(id, key, row) -> template (cached): { geo[near, far], D, ... }
+     beastKit.body(tpl, id)      -> THREE.Group with userData.beast = rig
+     beastKit.piece(id, bones)   -> a plain mesh of some bones' skin (a hood)
+     beastKit.coatMat()          the plain vertex-colour Lambert
+     beastKit.mix / shade / smooth / grain
 ============================================================ */
 (function () {
   "use strict";
   const CBZ = window.CBZ;
   if (!CBZ || !window.THREE) return;
   const THREE = window.THREE;
-  const TAU = Math.PI * 2;
-  const W1 = [0, 1];
+  const PI = Math.PI, TAU = PI * 2;
 
   // ---------------------------------------------------------------- colour
-  function rgb(h) { return [(h >> 16) & 255, (h >> 8) & 255, h & 255]; }
   function mix(a, b, t) {
     if (t <= 0) return a; if (t >= 1) return b;
-    const A = rgb(a), B = rgb(b);
-    return (Math.round(A[0] + (B[0] - A[0]) * t) << 16) | (Math.round(A[1] + (B[1] - A[1]) * t) << 8) | Math.round(A[2] + (B[2] - A[2]) * t);
+    const r = a >> 16 & 255, g = a >> 8 & 255, c = a & 255;
+    return (r + ((b >> 16 & 255) - r) * t + .5 | 0) << 16 | (g + ((b >> 8 & 255) - g) * t + .5 | 0) << 8 | (c + ((b & 255) - c) * t + .5 | 0);
   }
   function shade(a, k) {
-    const A = rgb(a);
-    return (Math.min(255, Math.round(A[0] * k)) << 16) | (Math.min(255, Math.round(A[1] * k)) << 8) | Math.min(255, Math.round(A[2] * k));
+    const r = (a >> 16 & 255) * k + .5 | 0, g = (a >> 8 & 255) * k + .5 | 0, c = (a & 255) * k + .5 | 0;
+    return (r > 255 ? 255 : r) << 16 | (g > 255 ? 255 : g) << 8 | (c > 255 ? 255 : c);
   }
-  function K_grain(x, y, z) { return grain(x, y, z) * (0.92 + 0.16 * Math.abs(Math.sin(z * 40 + x * 13))); }
-  function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
-  function smooth(a, b, v) { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); }
-  // fur grain: a cheap position hash, +-5 % brightness, so a coat is not plastic
-  function grain(x, y, z) {
-    const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453;
-    return 0.95 + 0.1 * (s - Math.floor(s));
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function smooth(a, b, v) { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+  const HB = new ArrayBuffer(12), HF = new Float32Array(HB), HI = new Int32Array(HB);
+  function hash(x, y, z) { HF[0] = x; HF[1] = y; HF[2] = z; let h = Math.imul(HI[0] ^ 0x27d4eb2d, 0x5bd1e995) ^ Math.imul(HI[1] ^ 0x165667b1, 0x3c6ef372) ^ Math.imul(HI[2] ^ 0x9e3779b1 | 0, 0x1b873593); h = Math.imul(h ^ h >>> 15, 0x2c1b3c6d); h = Math.imul(h ^ h >>> 12, 0x297a2d39); return ((h ^ h >>> 15) >>> 0) / 4294967296; }
+  function grain(x, y, z) { return 0.96 + 0.08 * hash(x, y, z); }
+  // smooth value noise, 0..1
+  function noise(x, y, z) {
+    const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z);
+    let u = x - i, v = y - j, w = z - k; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); w = w * w * (3 - 2 * w);
+    const a = lerp(lerp(hash(i, j, k), hash(i + 1, j, k), u), lerp(hash(i, j + 1, k), hash(i + 1, j + 1, k), u), v), b = lerp(lerp(hash(i, j, k + 1), hash(i + 1, j, k + 1), u), lerp(hash(i, j + 1, k + 1), hash(i + 1, j + 1, k + 1), u), v);
+    return a + (b - a) * w;
   }
+  // coats are written as the colour one SEES; the shader wants linear light
+  function lin(v) { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
 
-  // ---------------------------------------------------------------- maths
-  // Catmull-Rom through key rows (column 0 is the parameter, monotonic)
-  function sampleKeys(keys, n) {
-    const out = [];
-    const x0 = keys[0][0], x1 = keys[keys.length - 1][0];
-    for (let i = 0; i < n; i++) {
-      const x = x0 + (x1 - x0) * i / (n - 1);
-      let k = 0;
-      while (k < keys.length - 2 && keys[k + 1][0] < x) k++;
-      const p1 = keys[k], p2 = keys[k + 1], p0 = keys[Math.max(0, k - 1)], p3 = keys[Math.min(keys.length - 1, k + 2)];
-      const t = (x - p1[0]) / ((p2[0] - p1[0]) || 1);
-      const row = [x];
-      for (let c = 1; c < p1.length; c++) {
-        const a = p0[c], b = p1[c], cc = p2[c], d = p3[c];
-        const t2 = t * t, t3 = t2 * t;
-        let v = 0.5 * ((2 * b) + (-a + cc) * t + (2 * a - 5 * b + 4 * cc - d) * t2 + (-a + 3 * b - 3 * cc + d) * t3);
-        // never overshoot below zero (radii)
-        row.push(Math.max(Math.min(b, cc) * 0.5, v));
-      }
-      out.push(row);
-    }
-    return out;
-  }
-  // resample a polyline chain [[x,y,z?,r...]] to n points by arc length
-  function chain(pts, n) {
-    const L = [0];
-    for (let i = 1; i < pts.length; i++) L.push(L[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1], (pts[i][2] || 0) - (pts[i - 1][2] || 0)));
-    const tot = L[L.length - 1] || 1, out = [];
-    for (let i = 0; i < n; i++) {
-      const s = tot * i / (n - 1);
-      let k = 0; while (k < pts.length - 2 && L[k + 1] < s) k++;
-      const t = (s - L[k]) / ((L[k + 1] - L[k]) || 1), a = pts[k], b = pts[k + 1], row = [];
-      for (let c = 0; c < Math.max(a.length, b.length); c++) row.push((a[c] || 0) + ((b[c] || 0) - (a[c] || 0)) * t);
-      row.push(s / tot);
-      out.push(row);
-    }
+  // ---------------------------------------------------------------- bones
+  const BONE = {
+    pelvis: 0, loin: 1, chest: 2, n0: 3, n1: 4, n2: 5, head: 6, jaw: 7, earL: 8, earR: 9,
+    t0: 10, t1: 11, t2: 12, t3: 13,
+    FL: [14, 15, 16, 17, 18], FR: [19, 20, 21, 22, 23],      // blade, upper arm, forearm, cannon, foot
+    HL: [24, 25, 26, 27], HR: [28, 29, 30, 31],              // thigh, shin, cannon, foot
+    lid: 32, k0: 33, k1: 34, k2: 35, k3: 36,                 // eyelids; an elephant's trunk
+  };
+  const NB = 33, NBT = 37;
+
+  // ---------------------------------------------------------------- vectors
+  function sub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+  function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+  function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+  function unit(v) { const l = Math.hypot(v[0], v[1], v[2]) || 1; v[0] /= l; v[1] /= l; v[2] /= l; return v; }
+  function cr(p0, p1, p2, p3, t) { const t2 = t * t, t3 = t2 * t; return 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3); }
+  function mixW(A, B, f) {
+    const m = new Map();
+    for (let k = 0; k < A.length; k += 2) m.set(A[k], (m.get(A[k]) || 0) + A[k + 1] * (1 - f));
+    for (let k = 0; k < B.length; k += 2) m.set(B[k], (m.get(B[k]) || 0) + B[k + 1] * f);
+    let L = Array.from(m).filter(function (q) { return q[1] > 0.004; });
+    if (L.length > 4) { L.sort(function (p, q) { return q[1] - p[1]; }); L.length = 4; }
+    const out = []; let s = 0; for (const q of L) s += q[1];
+    for (const q of L) out.push(q[0], q[1] / s);
     return out;
   }
 
-  // ---------------------------------------------------------------- a part
-  // One Part = one mesh: a loftKit shell with a colour function, an optional
-  // pattern uv. `plain` lofts (eyes, nose, hooves, horns) sample the white
-  // half of the pattern texture so a tiger's eyes are not striped.
-  function Part(name, uv) {
-    this.name = name; this.G = CBZ.loftKit.geo(); this.G.uvOn = !!uv; this.uv = !!uv;
-    this.ud = {};
-  }
-  // The renderer writes sRGB (outputColorSpace) and r128 takes vertex colours
-  // as LINEAR, so a hex authored as the colour you SEE has to be linearised
-  // or every coat comes out bleached (the old box tiger read butter-yellow).
-  const LIN = new Float32Array(256);
-  for (let i = 0; i < 256; i++) { const c = i / 255; LIN[i] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
-  function toLinearHex(h) {
-    return (Math.round(LIN[(h >> 16) & 255] * 255) << 16) | (Math.round(LIN[(h >> 8) & 255] * 255) << 8) | Math.round(LIN[h & 255] * 255);
-  }
-  Part.prototype.loft = function (st, segs, colour, opts, plain) {
-    const G = this.G, i0 = G.uv.length;
-    CBZ.loftKit.loft(G, st, segs, function (x, y, z, ca, sa, R, t) { return toLinearHex(colour(x, y, z, ca, sa, R, t)); }, opts);
-    if (this.uv) {
-      for (let i = i0; i < G.uv.length; i += 2) {
-        // flipY: the canvas's TOP half (the pattern) is v 0.5..1
-        if (plain) { G.uv[i] = 0.5; G.uv[i + 1] = 0.22; }
-        else G.uv[i + 1] = 0.5 + G.uv[i + 1] * 0.5;
+  /* ---------------------------------------------------------------- a run
+     run(name, stations, o): the surface through stations
+       { a:[x,y,z?], b:[x,y,z?], w, sq?, sk?, wts, tag? }   (a the back / front point, b the belly / back point)
+     or, for a tube, { c:[x,y,z], r | ru, rd, w }.
+       sq  below 1 squarer, above 1 leaner corners;  sk > 0 narrower toward a
+       o.S segments, o.n rings to a span, o.far the stations kept far off,
+       o.capA / capB length of the end caps x the end's least radius (0 = open)
+       o.up  the tubes' reference side, o.face which way their front looks (ru below 0: a cup);  o.lod 0 = near only                    */
+  function rings(st, n, o) {
+    const m = st.length, out = [];
+    const at = function (i) { return st[clamp(i, 0, m - 1)]; };
+    const N3 = ["a", "b", "c"], N1 = ["w", "sq", "sk", "ru", "rd", "t"];
+    for (let i = 0; i < m - 1; i++) for (let s = 0; s < n || (i === m - 2 && s === n); s++) {
+      const f = s / n, p0 = at(i - 1), p1 = st[i], p2 = st[i + 1], p3 = at(i + 2), R = { u: i + f };
+      if (f === 0) Object.assign(R, p1);
+      else if (f === 1) Object.assign(R, p2);
+      else {
+        for (const k of N3) if (p1[k]) R[k] = [0, 1, 2].map(function (q) { return cr(p0[k][q], p1[k][q], p2[k][q], p3[k][q], f); });
+        for (const k of N1) { const v = cr(p0[k], p1[k], p2[k], p3[k], f), lo = Math.min(p1[k], p2[k]), hi = Math.max(p1[k], p2[k]); R[k] = v < lo ? lo : v > hi ? hi : v; }
+        R.wts = mixW(p1.wts, p2.wts, f); R.tag = f < 0.5 ? p1.tag : p2.tag;
       }
+      out.push(R);
     }
-  };
-  Part.prototype.ellipsoid = function (cx, cy, cz, rx, ry, rz, segs, colour, plain, rings) {
-    const st = [], n = Math.max(2, rings || 4);
-    for (let i = 0; i < n; i++) {
-      const t = -0.86 + 1.72 * i / (n - 1), k = Math.sqrt(1 - t * t);
-      st.push({ x: cx + t * rx, y: cy, z: cz, rt: ry * k, rb: ry * k, w: rz * k, wts: W1 });
+    if (m === 1) out.push(Object.assign({ u: 0 }, st[0]));
+    return out;
+  }
+  function norm(st) {
+    return st.map(function (q) {
+      const r = Object.assign({ sq: 1, sk: 0, ru: 0, rd: 0, w: 0, t: 0, wts: [0, 1] }, q);
+      if (r.a) { r.a = [r.a[0], r.a[1], r.a[2] || 0]; r.b = [r.b[0], r.b[1], r.b[2] || 0]; }
+      if (r.c) { r.c = [r.c[0], r.c[1], r.c[2] || 0]; if (r.r) { r.ru = r.ru || r.r; r.rd = r.rd || r.r; r.w = r.w || r.r; } }
+      return r;
+    });
+  }
+  function run(name, stations, o) {
+    o = Object.assign({ S: 10, n: 1, capA: 0.6, capB: 0.6 }, o || {});
+    const st = norm(stations);
+    const tot = [0]; const cen = function (q) { return q.c || [(q.a[0] + q.b[0]) / 2, (q.a[1] + q.b[1]) / 2, (q.a[2] + q.b[2]) / 2]; };
+    for (let i = 1; i < st.length; i++) { const p = cen(st[i - 1]), q = cen(st[i]); tot.push(tot[i - 1] + Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])); }
+    st.forEach(function (q, i) { q.t = tot[i] / (tot[tot.length - 1] || 1); });
+    return { name: name, st: st, o: o };
+  }
+  function frames(R, o) {
+    const N = R.length;
+    for (const r of R) {
+      if (r.a) { r.c = [(r.a[0] + r.b[0]) / 2, (r.a[1] + r.b[1]) / 2, (r.a[2] + r.b[2]) / 2]; const d = sub(r.a, r.b); r.ru = r.rd = Math.hypot(d[0], d[1], d[2]) / 2; r.U = unit(d); }
     }
-    this.loft(st, segs, typeof colour === "function" ? colour : function () { return colour; }, { capLen: 0.55, capN: segs <= 6 ? 1 : 2 }, plain !== false);
-  };
-  // a tapered tube through 3-D points [[x,y,z,r],...] (horns, antler tines,
-  // tusks, toes); r may be a [rt, rb, w] triple
-  Part.prototype.tube = function (pts, n, segs, colour, plain, opts) {
-    const c = chain(pts, n), st = [];
-    for (let i = 0; i < c.length; i++) {
-      const r = c[i][3];
-      st.push({ x: c[i][0], y: c[i][1], z: c[i][2], rt: r, rb: r, w: r * ((opts && opts.flat) || 1), wts: W1, t: c[i][c[i].length - 1] });
+    for (let i = 0; i < N; i++) {
+      const r = R[i], T = unit(sub(R[Math.min(N - 1, i + 1)].c, R[Math.max(0, i - 1)].c));
+      r.T = T;
+      if (!r.U && o.face) { const F = o.face, d = dot(F, T); r.U = unit([F[0] - T[0] * d, F[1] - T[1] * d, F[2] - T[2] * d]); }
+      if (!r.U) {
+        const ref = o.up || [0, 0, 1];
+        let s = cross(ref, T); if (Math.hypot(s[0], s[1], s[2]) < 1e-3) s = Math.abs(T[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+        r.U = unit(s);                                                             // across the reference
+      }
+      r.Sd = unit(cross(T, r.U));
+      if (r.Sd[0] !== r.Sd[0]) r.Sd = [0, 0, 1];
     }
-    this.loft(st, segs, typeof colour === "function" ? colour : function () { return colour; },
-      Object.assign({ capLen: 0.8, capA: false, capN: 1, side: (opts && opts.side) || pickSide(pts) }, opts || {}), plain !== false);
-  };
-  function pickSide(pts) {
-    const a = pts[0], b = pts[pts.length - 1];
-    const d = [b[0] - a[0], b[1] - a[1], (b[2] || 0) - (a[2] || 0)];
-    const l = Math.hypot(d[0], d[1], d[2]) || 1;
-    return Math.abs(d[2] / l) > 0.8 ? [1, 0, 0] : [0, 0, 1];
+  }
+  const TRIG = new Map();
+  function circle(S) { let c = TRIG.get(S); if (!c) { c = []; for (let j = 0; j < S; j++) { const a = TAU * j / S; c.push([Math.cos(a), Math.sin(a)]); } TRIG.set(S, c); } return c; }
+  function ringPoint(r, ca, sa, out) {
+    const e = r.sq, pc = e === 1 ? ca : Math.sign(ca) * Math.pow(Math.abs(ca), e), ps = e === 1 ? sa : Math.sign(sa) * Math.pow(Math.abs(sa), e);
+    const u = pc * (ca >= 0 ? r.ru : r.rd), s = ps * r.w * (1 - r.sk * ca);
+    out[0] = r.c[0] + r.U[0] * u + r.Sd[0] * s; out[1] = r.c[1] + r.U[1] * u + r.Sd[1] * s; out[2] = r.c[2] + r.U[2] * u + r.Sd[2] * s;
+    return out;
+  }
+  // the run laid out at a level: rings, points, caps
+  function lay(p, lod) {
+    const o = p.o;
+    let st = p.st, n = o.n, S = o.S;
+    if (lod) {
+      const keep = o.far || null;
+      st = p.st.filter(function (q, i) { return keep ? keep.indexOf(i) >= 0 : i === 0 || i === p.st.length - 1 || i % 2 === 0; });
+      n = 1; S = o.farS || Math.max(4, Math.round(S * 0.55));
+    }
+    const R = rings(st, n, o); frames(R, o);
+    const C = circle(S), V = [], q = [0, 0, 0];
+    const add = function (r, ca, sa, k, push) {
+      ringPoint(r, ca, sa, q);
+      const x = r.c[0] + (q[0] - r.c[0]) * k + r.T[0] * push, y = r.c[1] + (q[1] - r.c[1]) * k + r.T[1] * push, z = r.c[2] + (q[2] - r.c[2]) * k + r.T[2] * push;
+      V.push({ x: x, y: y, z: z, ca: ca, sa: sa, r: r, wts: r.wts, h: 0 });
+    };
+    const I = [], tri = function (a, b, c) { I.push(a, b, c); };
+    const bridge = function (A, B) { for (let j = 0; j < S; j++) { const k = (j + 1) % S; tri(A + j, A + k, B + j); tri(A + k, B + k, B + j); } };
+    const ring = function (r, k, push) { const s = V.length; for (let j = 0; j < S; j++) add(r, C[j][0], C[j][1], k, push); return s; };
+    const base = [];
+    for (let i = 0; i < R.length; i++) base.push(ring(R[i], 1, 0));
+    for (let i = 0; i < R.length - 1; i++) bridge(base[i], base[i + 1]);
+    const cap = function (r, from, dir, len) {
+      const L = Math.min(r.ru, r.rd, r.w) * len;
+      let prev = from;
+      if (!lod && len > 0.3 && !o.flatCap) { const m = ring(r, 0.72, dir * L * 0.62); if (dir > 0) bridge(prev, m); else bridge(m, prev); prev = m; }
+      const pole = V.length; add(r, 0, 0, 0, dir * L); V[pole].x = r.c[0] + r.T[0] * dir * L; V[pole].y = r.c[1] + r.T[1] * dir * L; V[pole].z = r.c[2] + r.T[2] * dir * L;
+      for (let j = 0; j < S; j++) { const k = (j + 1) % S; if (dir > 0) tri(prev + j, prev + k, pole); else tri(prev + k, prev + j, pole); }
+    };
+    if (o.capA != null && o.capA !== false) cap(R[0], base[0], -1, o.capA);
+    if (o.capB != null && o.capB !== false) cap(R[R.length - 1], base[R.length - 1], 1, o.capB);
+    return { p: p, R: R, V: V, I: I, S: S };
   }
 
-  // ---------------------------------------------------------------- textures
-  // Coat patterns, painted once per pattern on a 256 x 512 canvas. The top
-  // half (v 0..0.5) is the tiling pattern (it wraps round every body ring and
-  // repeats along it); the bottom half is plain white for the parts that
-  // must not wear it. The texture MULTIPLIES the vertex colour: dark marks
-  // on white.
-  const PATTERNS = {};
-  function lcg(seed) { let s = seed >>> 0 || 1; return function () { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
-  function blob(g, cx, cy, rx, ry, rot, W, H) {
-    // draw wrapped (the tile repeats both ways inside the pattern half)
-    for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
-      g.save(); g.translate(cx + ox * W, cy + oy * H); g.rotate(rot || 0); g.scale(rx, ry);
-      g.beginPath(); g.arc(0, 0, 1, 0, TAU); g.restore(); g.fill();
+  /* how far (x, y, z) is from a run's surface (below 0: inside), the way
+     out there, and the bones of the skin there */
+  const FO = { d: 0, nx: 0, ny: 0, nz: 0, i: 0, f: 0 };
+  function field(L, x, y, z) {
+    const R = L.R, N = R.length;
+    let best = 1e9;
+    for (let i = 0; i < N - 1; i++) {
+      const a = R[i], b = R[i + 1];
+      const ax = a.c[0], ay = a.c[1], az = a.c[2], ex = b.c[0] - ax, ey = b.c[1] - ay, ez = b.c[2] - az;
+      const l2 = ex * ex + ey * ey + ez * ez || 1e-9;
+      let f = ((x - ax) * ex + (y - ay) * ey + (z - az) * ez) / l2;
+      const f0 = f; f = f < 0 ? 0 : f > 1 ? 1 : f;
+      if (f !== f0 && i > 0 && f0 < 0) continue;                                     // (its neighbour's)
+      const qx = x - ax - ex * f, qy = y - ay - ey * f, qz = z - az - ez * f;
+      const Ux = lerp(a.U[0], b.U[0], f), Uy = lerp(a.U[1], b.U[1], f), Uz = lerp(a.U[2], b.U[2], f);
+      const Sx = lerp(a.Sd[0], b.Sd[0], f), Sy = lerp(a.Sd[1], b.Sd[1], f), Sz = lerp(a.Sd[2], b.Sd[2], f);
+      let u = qx * Ux + qy * Uy + qz * Uz, s = qx * Sx + qy * Sy + qz * Sz;
+      const rho = Math.hypot(u, s) || 1e-9, cu = u / rho, cs = s / rho;
+      const ru = lerp(u >= 0 ? a.ru : a.rd, u >= 0 ? b.ru : b.rd, f), w = lerp(a.w, b.w, f) * (1 - lerp(a.sk, b.sk, f) * cu);
+      const r = 1 / Math.sqrt(cu * cu / (ru * ru) + cs * cs / (w * w) || 1e-9);
+      let nu = cu / (ru * ru), ns = cs / (w * w); const nl = Math.hypot(nu, ns) || 1; nu /= nl; ns /= nl;
+      let d = (rho - r) * (cu * nu + cs * ns);
+      // past an end: the cap
+      if (f !== f0) { const e = Math.sqrt(l2) * Math.abs(f0 - f); d = d > 0 ? Math.hypot(d, e) : e - 0.35 * Math.min(ru, w); }
+      if (d < best) {
+        best = d; FO.i = i; FO.f = f;
+        FO.nx = Ux * nu + Sx * ns; FO.ny = Uy * nu + Sy * ns; FO.nz = Uz * nu + Sz * ns;
+      }
+    }
+    FO.d = best;
+    return FO;
+  }
+
+  // ---------------------------------------------------------------- the weld
+  function weld(A, B, k, share) {
+    // two passes: each run's points against the other as it was drawn
+    const go = function (P, Q, out) {
+      const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+      for (const r of Q.R) { const m = Math.max(r.ru, r.rd, r.w) + k; for (let c = 0; c < 3; c++) { lo[c] = Math.min(lo[c], r.c[c] - m); hi[c] = Math.max(hi[c], r.c[c] + m); } }
+      for (let i = 0; i < P.V.length; i++) {
+        const v = P.V[i], p0 = v.o || (v.o = [v.x, v.y, v.z]);
+        if (p0[0] < lo[0] || p0[0] > hi[0] || p0[1] < lo[1] || p0[1] > hi[1] || p0[2] < lo[2] || p0[2] > hi[2]) continue;
+        const F = field(Q, p0[0], p0[1], p0[2]), d = F.d;
+        if (d >= k) continue;
+        if (d < -0.9 * k) { v.in = true; continue; }
+        const h = 1 - Math.abs(d) / k, bulge = h * h * k / 4;
+        // on the other's side of the line where they cross, this skin rises to
+        // the union too and then goes under it
+        const f = d >= 0 ? 1 : smooth(-0.8 * k, -0.2 * k, d), off = d >= 0 ? bulge : (-d + bulge) * f - 0.25 * k * (1 - f);
+        const w = d >= 0 ? 0.5 * h : 1 - 0.5 * h;
+        const R = Q.R, a = R[F.i], b = R[Math.min(R.length - 1, F.i + 1)];
+        out.push([v, off, w, F.nx, F.ny, F.nz, mixW(a.wts, b.wts, F.f), d]);
+      }
+    };
+    const JA = [], JB = [];
+    go(A, B, JA); go(B, A, JB);
+    for (const J of [JA, JB]) for (const q of J) {
+      const v = q[0], w = q[2];
+      const nx = lerp(v.nx, q[3], w), ny = lerp(v.ny, q[4], w), nz = lerp(v.nz, q[5], w), l = Math.hypot(nx, ny, nz) || 1;
+      if (q[1] > (v.lift || 0) || q[1] < 0) { v.lift = q[1]; v.x = v.o[0] + nx / l * q[1]; v.y = v.o[1] + ny / l * q[1]; v.z = v.o[2] + nz / l * q[1]; }
+      if (w > v.h) { v.h = w; v.wn = [q[3], q[4], q[5]]; v.wts = mixW(v.r.wts, q[6], w * (J === JA ? share : 1)); }
+      if (q[7] < -0.75 * k) v.in = true;
     }
   }
-  const PAINT = {
-    // tiger: paired, forked dark stripes running round the body
-    tiger: function (g, W, H, r) {
-      g.fillStyle = "#141010";
-      const n = 9;
-      for (let i = 0; i < n; i++) {
-        const x0 = (i + 0.2 + r() * 0.5) * W / n, wv = 3 + r() * 4;
-        g.beginPath();
-        // a stripe tapers to a point toward the belly (v = 0 and v = H)
-        const L = H * (0.3 + r() * 0.17);
-        g.moveTo(x0, H / 2 - L);
-        for (let k = 0; k <= 12; k++) { const t = k / 12; g.lineTo(x0 + Math.sin(t * 6 + i) * 5 + wv * Math.sin(t * Math.PI), H / 2 - L + 2 * L * t); }
-        for (let k = 12; k >= 0; k--) { const t = k / 12; g.lineTo(x0 + Math.sin(t * 6 + i) * 5 - wv * Math.sin(t * Math.PI), H / 2 - L + 2 * L * t); }
-        g.fill();
-        if (r() < 0.6) {           // the fork
-          const y = H / 2 + (r() - 0.5) * H * 0.4, s = r() < 0.5 ? -1 : 1;
-          g.beginPath(); g.moveTo(x0, y); g.lineTo(x0 + s * 14, y + 26); g.lineTo(x0 + s * 10, y + 30); g.lineTo(x0 - s * 2, y + 6); g.fill();
-        }
+  function normals(L) {
+    const V = L.V, I = L.I;
+    for (const v of V) { v.nx = v.ny = v.nz = 0; }
+    for (let t = 0; t < I.length; t += 3) {
+      const a = V[I[t]], b = V[I[t + 1]], c = V[I[t + 2]];
+      const ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z, wx = c.x - a.x, wy = c.y - a.y, wz = c.z - a.z;
+      const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+      a.nx += nx; a.ny += ny; a.nz += nz; b.nx += nx; b.ny += ny; b.nz += nz; c.nx += nx; c.ny += ny; c.nz += nz;
+    }
+    for (const v of V) { const l = Math.hypot(v.nx, v.ny, v.nz) || 1; v.nx /= l; v.ny /= l; v.nz /= l; }
+  }
+
+  /* ---------------------------------------------------------------- the skin
+     spec (beast_bodies.js):
+       runs   { name: run }            welds  [[nameA, nameB, k metres], ...]
+       hair   [{ on: run name, len, w, at(v) -> 0..1, dir:[x,y,z], n }]   tufts
+       paint(name, v) -> seen colour (v: x y z ca sa r{t,u,tag})
+       fur(name, v) -> [strength, strand width m, sign, down]
+       pattern  { name, fn } a 256 x 256 coat painted from the skin itself     */
+  function skin(spec, lod) {
+    const L = {}, names = [];
+    for (const k in spec.runs) { const p = spec.runs[k]; if (!p || (lod && p.o.lod === 0)) continue; L[k] = lay(p, lod); names.push(k); normals(L[k]); }
+    if (spec.bump) for (const k of names) for (const v of L[k].V) { const h = spec.bump(k, v, lod); if (h) { v.x += v.nx * h; v.y += v.ny * h; v.z += v.nz * h; } }
+    for (const w of spec.welds || []) if (L[w[0]] && L[w[1]]) weld(L[w[0]], L[w[1]], w[2], w[3] == null ? 1 : w[3]);
+    const P = [], N = [], C = [], SI = [], SW = [], F = [], UV = [], ix = [];
+    const pat = spec.pattern && spec.pattern.on;
+    for (const k of names) {
+      const A = L[k]; normals(A);
+      const at0 = P.length / 3, seamed = pat && pat[k];
+      for (const v of A.V) {
+        if (v.h > 0) { const w = v.h; let nx = lerp(v.nx, v.wn[0], w), ny = lerp(v.ny, v.wn[1], w), nz = lerp(v.nz, v.wn[2], w); const l = Math.hypot(nx, ny, nz) || 1; v.nx = nx / l; v.ny = ny / l; v.nz = nz / l; }
+        P.push(v.x, Math.max(0, v.y), v.z); N.push(v.nx, v.ny, v.nz);
+        const c = seamed ? 0xffffff : Math.floor(spec.paint(k, v)); C.push(lin((c >> 16) & 255), lin((c >> 8) & 255), lin(c & 255));
+        for (let j = 0; j < 4; j++) { SI.push(j * 2 < v.wts.length ? v.wts[j * 2] : 0); SW.push(j * 2 < v.wts.length ? v.wts[j * 2 + 1] : 0); }
+        const f = spec.fur ? spec.fur(k, v) : null;
+        if (f && f[0] > 0) {
+          const T = v.r.T, s = f[2] == null ? -1 : f[2]; let dx = T[0] * s, dy = T[1] * s - (f[3] || 0), dz = T[2] * s;
+          const d = dx * v.nx + dy * v.ny + dz * v.nz; dx -= v.nx * d; dy -= v.ny * d; dz -= v.nz * d; const l = Math.hypot(dx, dy, dz) || 1;
+          F.push(dx / l * f[0], dy / l * f[0], dz / l * f[0], f[1]);
+        } else F.push(0, 0, 0, 0.004);
+        // mirrored left and right: 0 on the spine, 1 under the belly (no seam)
+        if (pat) { if (seamed) { const a = Math.acos(clamp(v.ca, -1, 1)) / PI; UV.push(seamed[0] + (seamed[2] - seamed[0]) * clamp(v.r.t, 0, 1), seamed[1] + (seamed[3] - seamed[1]) * (v.ca === 0 && v.sa === 0 ? 0.5 : a)); } else UV.push(0.998, 0.998); }
       }
-    },
-    // cheetah: solid round black spots, dense and even
-    cheetah: function (g, W, H, r) {
-      g.fillStyle = "#17110c";
-      // (v texels are ~2x larger on the hide than u texels: half-height blobs read round)
-      for (let i = 0; i < 90; i++) { const s = 4 + r() * 3; blob(g, r() * W, r() * H, s, s * 0.5 * (0.85 + r() * 0.3), 0, W, H); }
-    },
-    // leopard / snow leopard rosettes: a broken ring round a darker centre
-    rosette: function (g, W, H, r, ink, core) {
-      for (let i = 0; i < 34; i++) {
-        const cx = r() * W, cy = r() * H, R = 9 + r() * 6;
-        if (core) { g.fillStyle = core; blob(g, cx, cy, R * 0.75, R * 0.33, 0, W, H); }
-        g.fillStyle = ink;
-        const k = 4 + Math.floor(r() * 3);
-        for (let j = 0; j < k; j++) {
-          const a = j / k * TAU + r() * 0.5;
-          blob(g, cx + Math.cos(a) * R, cy + Math.sin(a) * R * 0.45, 3.2 + r() * 2.2, 1.3 + r() * 0.8, 0, W, H);
-        }
+      for (let t = 0; t < A.I.length; t += 3) {
+        const a = A.V[A.I[t]], b = A.V[A.I[t + 1]], c = A.V[A.I[t + 2]];
+        if (a.in && b.in && c.in) continue;
+        ix.push(at0 + A.I[t], at0 + A.I[t + 1], at0 + A.I[t + 2]);
       }
-      g.fillStyle = ink;
-      for (let i = 0; i < 30; i++) blob(g, r() * W, r() * H, 2 + r() * 1.6, 1 + r() * 0.8, 0, W, H);
-    },
-    leopard: function (g, W, H, r) { PAINT.rosette(g, W, H, r, "#1b130c", "#c49a5c"); },
-    snow_leopard: function (g, W, H, r) { PAINT.rosette(g, W, H, r, "#3b3a3c", "#c9c7c4"); },
-    // zebra: bold black stripes, even ground, round the body to the belly
-    zebra: function (g, W, H, r) {
-      g.fillStyle = "#121212";
-      const n = 12;
-      for (let i = 0; i < n; i++) {
-        const x0 = (i + 0.5) * W / n, wv = 6 + r() * 3;
-        g.beginPath();
-        g.moveTo(x0 - wv, 0);
-        for (let k = 0; k <= 16; k++) { const t = k / 16; g.lineTo(x0 + Math.sin(t * TAU + i * 0.7) * 4 - wv * (0.7 + 0.3 * Math.sin(t * Math.PI)), H * t); }
-        for (let k = 16; k >= 0; k--) { const t = k / 16; g.lineTo(x0 + Math.sin(t * TAU + i * 0.7) * 4 + wv * (0.7 + 0.3 * Math.sin(t * Math.PI)), H * t); }
-        g.fill();
-      }
-    },
-    // giraffe: big chestnut polygons with a cream net between them
-    giraffe: function (g, W, H, r) {
-      // a texel round the body spans ~2x what one along it does (the ring
-      // wraps a 2.4 m barrel into half the canvas), so the cells are drawn
-      // twice as many down v as across u and come out square on the hide
-      g.fillStyle = "#f4ead8"; g.fillRect(0, 0, W, H);
-      g.fillStyle = "#8a4b22";
-      const nx = 4, ny = 8, cw = W / nx, chh = H / ny;
-      for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
-        const cx = (i + 0.5 + (j % 2) * 0.5 + (r() - 0.5) * 0.15) * cw, cy = (j + 0.5 + (r() - 0.5) * 0.15) * chh;
-        for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
-          g.beginPath();
-          const k = 6 + Math.floor(r() * 2);
-          for (let s = 0; s < k; s++) {
-            const a = s / k * TAU + i + j, kk = 0.86 + r() * 0.1;
-            const px = cx + ox * W + Math.cos(a) * cw * 0.45 * kk, py = cy + oy * H + Math.sin(a) * chh * 0.45 * kk;
-            if (s) g.lineTo(px, py); else g.moveTo(px, py);
+    }
+    // tufts: three-sided spikes of hair rooted in the skin
+    if (!lod || spec.farHair) for (const H of spec.hair || []) {
+      const A = L[H.on]; if (!A) continue;
+      let seed = 11; const rnd = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+      for (let i = 0; i < A.V.length; i++) {
+        const v = A.V[i]; if (v.in) continue;
+        const k = H.at(v); if (!(k > 0)) continue;
+        for (let q = 0; q < (H.n || 1); q++) {
+          const nb = A.V[Math.min(A.V.length - 1, i + 1)], f = q ? rnd() * 0.8 + 0.1 : 0;
+          const bx = lerp(v.x, nb.x, f), by = lerp(v.y, nb.y, f), bz = lerp(v.z, nb.z, f);
+          if (q && Math.hypot(nb.x - v.x, nb.y - v.y, nb.z - v.z) > H.len * 3) continue;
+          let dx = H.dir[0] + v.nx * (H.out || 0.4) + (rnd() - 0.5) * 0.35, dy = H.dir[1] + v.ny * (H.out || 0.4) + (rnd() - 0.5) * 0.25, dz = v.nz * (H.out || 0.4) + (rnd() - 0.5) * 0.35;
+          const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
+          const len = H.len * k * (0.7 + 0.6 * rnd()), w = H.w * (0.8 + 0.4 * rnd());
+          const e1 = unit(cross([dx, dy, dz], [v.nx, v.ny, v.nz + 1e-3])), e2 = cross([dx, dy, dz], e1), s0 = P.length / 3;
+          const base = Math.floor(H.col ? H.col(v, 0) : spec.paint(H.on, v)), tip = Math.floor(H.col ? H.col(v, 1) : shade(base, 1.12));
+          for (let j = 0; j < 4; j++) {
+            const a = TAU * j / 3, t = j === 3;
+            P.push(t ? bx + dx * len : bx - v.nx * w * 0.6 + (e1[0] * Math.cos(a) + e2[0] * Math.sin(a)) * w, Math.max(0.002, t ? by + dy * len : by - v.ny * w * 0.6 + (e1[1] * Math.cos(a) + e2[1] * Math.sin(a)) * w), t ? bz + dz * len : bz - v.nz * w * 0.6 + (e1[2] * Math.cos(a) + e2[2] * Math.sin(a)) * w);
+            N.push(v.nx, v.ny, v.nz); const c = t ? tip : base; C.push(lin((c >> 16) & 255), lin((c >> 8) & 255), lin(c & 255));
+            for (let m = 0; m < 4; m++) { SI.push(m * 2 < v.wts.length ? v.wts[m * 2] : 0); SW.push(m * 2 < v.wts.length ? v.wts[m * 2 + 1] : 0); }
+            F.push(dx * 0.5, dy * 0.5, dz * 0.5, 0.004); if (pat) UV.push(0.998, 0.998);
           }
-          g.closePath(); g.fill();
+          ix.push(s0, s0 + 1, s0 + 3, s0 + 1, s0 + 2, s0 + 3, s0 + 2, s0, s0 + 3);
         }
       }
-    },
-    // Holstein: big hard-edged black patches on white
-    holstein: function (g, W, H, r) {
-      g.fillStyle = "#151313";
-      for (let i = 0; i < 6; i++) {
-        const cx = r() * W, cy = r() * H;
-        for (let k = 0; k < 7; k++) blob(g, cx + (r() - 0.5) * 50, cy + (r() - 0.5) * 50, 16 + r() * 18, 14 + r() * 16, r() * 3, W, H);
-      }
-    },
-  };
-  function patternMat(name) {
-    if (PATTERNS[name]) return PATTERNS[name];
-    let tex = null;
-    try {
-      const cv = document.createElement("canvas");
-      cv.width = 256; cv.height = 512;
-      const g = cv.getContext("2d");
-      g.fillStyle = "#ffffff"; g.fillRect(0, 0, 256, 512);
-      g.save(); g.beginPath(); g.rect(0, 0, 256, 256); g.clip();
-      PAINT[name](g, 256, 256, lcg(name.length * 7919 + 13));
-      g.restore();
-      tex = new THREE.CanvasTexture(cv);
-      tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.ClampToEdgeWrapping;
-      tex.anisotropy = 2;
-    } catch (e) { tex = null; }
-    const m = new THREE.MeshLambertMaterial({ vertexColors: true, map: tex });
-    m._shared = true; m.name = "beast-coat:" + name;
-    PATTERNS[name] = m;
-    return m;
-  }
-  let plainMat = null;
-  function coatMat() {
-    if (!plainMat) { plainMat = new THREE.MeshLambertMaterial({ vertexColors: true }); plainMat._shared = true; plainMat.name = "beast-coat"; }
-    return plainMat;
-  }
-
-  // ---------------------------------------------------------------- builder
-  // P (a body description, built by quad() or by hand):
-  //   pattern, uScale       coat texture + tiles per metre
-  //   parts: { name: Part } with ud (userData) on each
-  //   saddle {x,y,width}
-  // build() centres every part, scales by 1/row.scale, caches per key.
-  const CACHE = new Map();
-  function finish(P, k) {
-    const out = [];
-    const order = P.order || Object.keys(P.parts);
-    for (let n = 0; n < order.length; n++) {
-      const part = P.parts[order[n]]; if (!part || !part.G.n) continue;
-      const G = part.G, p = G.p;
-      let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
-      for (let i = 0; i < p.length; i += 3) {
-        p[i] *= k; p[i + 1] *= k; p[i + 2] *= k;
-        if (p[i] < x0) x0 = p[i]; if (p[i] > x1) x1 = p[i];
-        if (p[i + 1] < y0) y0 = p[i + 1]; if (p[i + 1] > y1) y1 = p[i + 1];
-        if (p[i + 2] < z0) z0 = p[i + 2]; if (p[i + 2] > z1) z1 = p[i + 2];
-      }
-      const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, cz = (z0 + z1) / 2;
-      for (let i = 0; i < p.length; i += 3) { p[i] -= cx; p[i + 1] -= cy; p[i + 2] -= cz; }
-      const geo = CBZ.loftKit.toGeometry(G, { static: true });
-      geo.computeBoundingBox(); geo.computeBoundingSphere();
-      geo._shared = true; geo.userData = { _shared: true };
-      const ud = Object.assign({}, part.ud);
-      if (ud.pivot) ud.pivot = [ud.pivot[0] * k, ud.pivot[1] * k];
-      if (ud.eyes) ud.eyes = ud.eyes.map(function (e) { return [e[0] * k - cx, e[1] * k - cy, e[2] * k - cz, e[3] * k]; });
-      out.push({ name: part.name, geo: geo, pos: [cx, cy, cz], ud: ud, uv: part.uv });
     }
-    const sad = P.saddle ? { x: P.saddle.x * k, y: P.saddle.y * k, width: P.saddle.width * k } : null;
-    return { parts: out, saddle: sad, pattern: P.pattern || null };
-  }
-  function build(id, key, make, ctx) {
-    const sp = CBZ.WILDLIFE_SPECIES && CBZ.WILDLIFE_SPECIES[id];
-    const sc = (sp && sp.scale) || 1;
-    const ck = id + "|" + key;
-    let B = CACHE.get(ck);
-    if (!B) { B = finish(make(), 1 / sc); CACHE.set(ck, B); }
-    const g = new THREE.Group();
-    g.name = "beast:" + id;
-    const pm = B.pattern ? patternMat(B.pattern) : null, cm = coatMat();
-    for (let i = 0; i < B.parts.length; i++) {
-      const q = B.parts[i];
-      const m = new THREE.Mesh(q.geo, q.uv && pm ? pm : cm);
-      // the barrel is named plainly "body": wildlife_traits.js finds the hull
-      // a hunger cue swells by that name
-      m.name = q.name === "body" ? "body" : id + ":" + q.name;
-      m.position.set(q.pos[0], q.pos[1], q.pos[2]);
-      for (const u in q.ud) m.userData[u] = q.ud[u];
-      g.add(m);
-    }
-    if (B.saddle) g.userData.saddle = B.saddle;
+    // only the corners that are drawn
+    const map = new Int32Array(P.length / 3).fill(-1); let n = 0; const IX = new Uint16Array(ix.length);
+    for (let i = 0; i < ix.length; i++) { if (map[ix[i]] < 0) map[ix[i]] = n++; IX[i] = map[ix[i]]; }
+    const pick = function (A, s, T) { const o = new T(n * s); for (let i = 0; i < map.length; i++) if (map[i] >= 0) for (let c = 0; c < s; c++) o[map[i] * s + c] = A[i * s + c]; return o; };
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(pick(P, 3, Float32Array), 3));
+    g.setAttribute("normal", new THREE.BufferAttribute(pick(N, 3, Float32Array), 3));
+    g.setAttribute("color", new THREE.BufferAttribute(pick(C, 3, Float32Array), 3));
+    g.setAttribute("skinIndex", new THREE.BufferAttribute(pick(SI, 4, Uint16Array), 4));
+    g.setAttribute("skinWeight", new THREE.BufferAttribute(pick(SW, 4, Float32Array), 4));
+    g.setAttribute("fur", new THREE.BufferAttribute(pick(F, 4, Float32Array), 4));
+    if (pat) g.setAttribute("uv", new THREE.BufferAttribute(pick(UV, 2, Float32Array), 2));
+    g.setIndex(new THREE.BufferAttribute(IX, 1));
+    g._shared = true; g.userData = { _shared: true };
     return g;
   }
 
-  // ================================================================ QUAD
-  // The family generator. Every number is real metres / degrees. Missing
-  // fields default from the family. Returns P for build().
-  //
-  //   fam      "hoof" (ungulates) | "cat" | "dog" | "bear" | "pig" | "hare"
-  //   L        body length, point of shoulder to point of buttock
-  //   WH, HH   withers height, hip (croup) height
-  //   chest    chest depth (withers top to brisket)
-  //   belly    ground to belly line at the waist
-  //   W        half-width of the barrel
-  //   hump     extra height over the withers (bison, grizzly)
-  //   neck     { len, ang (deg above horizontal), r0 (root radius), r1 }
-  //   head     { len, D (depth), Wd (half-width), ang (deg below horizontal),
-  //              prof: [[t, rt, rb, w], ...] fractions along the head }
-  //   leg      { f: front radius at the forearm, c: cannon radius, h: hind thigh }
-  //   tail     { len, r, droop (deg), tuft }
-  //   ear      { len, w, kind, up (deg), out (deg), back (deg) }
-  //   eye      { r, t, up, side } on the head frame
-  //   coat     { back, body, belly, leg, sock, sockH, hoof, face, muzzle,
-  //              nose, earIn, eye, tail, tailTip, mane }
-  //   paint    optional (part, x, y, z, ca, sa, t, c) -> hex override
-  //   extra    optional (K) -> adds horns/antlers/mane via K.head / K.torso
-  //   grazer   true: the neck is its own mesh in the head cluster (graze pivot)
-  //   jaw      true: a separate lower jaw (predators: the maw opens)
-  // ================================================================
-  const FAM = {
-    hoof: { prof: [[-0.04, 0.36, 0.42, 0.42], [0.12, 0.5, 0.5, 0.5], [0.32, 0.46, 0.5, 0.44], [0.55, 0.34, 0.42, 0.34], [0.8, 0.3, 0.36, 0.3], [0.96, 0.3, 0.33, 0.31], [1.0, 0.22, 0.24, 0.24]] },
-    cat: { prof: [[-0.05, 0.4, 0.4, 0.42], [0.15, 0.5, 0.5, 0.5], [0.42, 0.46, 0.5, 0.5], [0.62, 0.34, 0.44, 0.42], [0.82, 0.3, 0.36, 0.34], [0.96, 0.27, 0.3, 0.28], [1.0, 0.18, 0.2, 0.2]] },
-    dog: { prof: [[-0.05, 0.4, 0.38, 0.4], [0.15, 0.5, 0.46, 0.5], [0.38, 0.46, 0.44, 0.46], [0.5, 0.32, 0.38, 0.3], [0.78, 0.22, 0.3, 0.2], [0.97, 0.2, 0.24, 0.18], [1.0, 0.14, 0.16, 0.13]] },
-    bear: { prof: [[-0.05, 0.42, 0.42, 0.44], [0.15, 0.52, 0.5, 0.54], [0.42, 0.46, 0.48, 0.5], [0.56, 0.34, 0.4, 0.34], [0.8, 0.27, 0.32, 0.25], [0.97, 0.25, 0.28, 0.23], [1.0, 0.17, 0.2, 0.17]] },
-    pig: { prof: [[-0.05, 0.42, 0.44, 0.44], [0.2, 0.5, 0.52, 0.5], [0.5, 0.4, 0.44, 0.38], [0.8, 0.3, 0.32, 0.28], [0.97, 0.3, 0.3, 0.3], [1.0, 0.29, 0.29, 0.29]] },
-    hare: { prof: [[-0.05, 0.4, 0.4, 0.42], [0.2, 0.5, 0.5, 0.5], [0.5, 0.44, 0.46, 0.42], [0.8, 0.32, 0.36, 0.3], [0.97, 0.24, 0.26, 0.22], [1.0, 0.16, 0.18, 0.16]] },
-  };
-
-  function quad(o) {
-    const fam = o.fam || "hoof", F = FAM[fam];
-    const L = o.L, WH = o.WH, HH = o.HH || WH * 0.98;
-    const chest = o.chest || WH * 0.45, belly = o.belly != null ? o.belly : WH - chest;
-    const BW = o.W || L * 0.16, hump = o.hump || 0, sag = o.sag != null ? o.sag : WH * 0.02;
-    const C = Object.assign({ back: 0x806040, body: 0x8a6a48, belly: 0xd0b890, leg: null, sock: null, sockH: 0, hoof: 0x2a2520, face: null, muzzle: null, nose: 0x1d1a18, earIn: 0xc9a58a, eye: 0x1a120c, tail: null, tailTip: null, mane: null, pad: 0x242020, claw: 0x2c2620 }, o.coat || {});
-    if (C.leg == null) C.leg = C.body;
-    if (C.face == null) C.face = C.body;
-    if (C.muzzle == null) C.muzzle = C.face;
-    if (C.tail == null) C.tail = C.body;
-    if (C.tailTip == null) C.tailTip = C.tail;
-    const pat = o.pattern || null, UV = !!pat;
-    const paint = o.paint || null;
-    const P = { parts: {}, pattern: pat, order: ["torso", "neck", "head", "jaw", "legFL", "legFR", "legHL", "legHR", "tail"] };
-    const torso = P.parts.torso = new Part("body", UV);
-    const xr = -L / 2, xf = L / 2;
-    const bellyY = belly, brisket = WH - chest;
-    const rumpD = o.rumpD || (HH - bellyY) * 0.95;
-    const tk = o.tuck != null ? o.tuck : 0.05 * WH;    // flank tuck-up toward the stifle
-    // torso keys: [x, top, bottom, halfWidth]
-    const keys = o.torsoKeys || [
-      [xr - 0.02 * L, HH - rumpD * 0.42, HH - rumpD * 0.8, BW * 0.5],
-      [xr + 0.05 * L, HH - 0.03 * WH, HH - rumpD, BW * 0.8],
-      [xr + 0.2 * L, HH + 0.005 * WH, bellyY + tk, BW * 0.92],
-      [-0.05 * L, (HH + WH) / 2 - sag + hump * 0.25, bellyY, BW * (o.barrel || 1)],
-      [0.2 * L, WH + hump * 0.9 - 0.01 * WH, brisket + 0.15 * chest * 0, BW * 0.95],
-      [0.34 * L, WH + hump - 0.03 * WH, brisket, BW * 0.82],
-      [xf, WH - chest * (o.chestFront || 0.3), brisket + chest * 0.12, BW * 0.6],
-      [xf + 0.04 * L, WH - chest * 0.5, brisket + chest * 0.3, BW * 0.38],
-    ];
-    const rows = sampleKeys(keys, o.torsoRings || 11);
-    const st = rows.map(function (r) { const y = (r[1] + r[2]) / 2, h = (r[1] - r[2]) / 2; return { x: r[0], y: y, rt: h, rb: h, w: r[3], sq: o.sq || 0.92, wts: W1 }; });
-    const uS = o.uScale || 1.6;
-    function bodyCol(x, y, z, ca, sa, R, t, part) {
-      let c = C.body;
-      if (ca > 0.25) c = mix(c, C.back, smooth(0.25, 0.95, ca));
-      if (ca < -0.15) c = mix(c, C.belly, smooth(-0.15, -0.75, ca));
-      if (paint) c = paint(part, x, y, z, ca, sa, t, c);
-      return shade(c, grain(x, y, z));
-    }
-    torso.loft(st, o.torsoSegs || 14, function (x, y, z, ca, sa, R, t) { return bodyCol(x, y, z, ca, sa, R, t, "torso"); }, { capLen: 0.7, uScale: uS });
-    const sx = o.saddleX != null ? o.saddleX : 0.1 * L;
-    let sTop = WH;
-    for (let i = 0, best = 1e9; i < rows.length; i++) { const d = Math.abs(rows[i][0] - sx); if (d < best) { best = d; sTop = rows[i][1]; } }
-    P.saddle = { x: sx, y: o.saddleY || sTop, width: BW * 2 };
-
-    // ---- neck: root inside the shoulders, up to the poll
-    const N = Object.assign({ len: 0.5 * L, ang: 40, r0: chest * 0.42, r1: chest * 0.24, w0: null, w1: null }, o.neck || {});
-    const na = N.ang * Math.PI / 180;
-    const nx0 = xf - 0.12 * L, ny0 = WH - chest * 0.38 + hump * 0.4;
-    const nx1 = nx0 + Math.cos(na) * N.len, ny1 = ny0 + Math.sin(na) * N.len;
-    const neckPart = o.grazer ? (P.parts.neck = new Part("neck", UV)) : torso;
-    const nst = [];
-    for (let i = 0; i <= 6; i++) {
-      const t = i / 6, bend = Math.sin(t * Math.PI) * (N.arch || 0.04) * N.len;
-      const r = N.r0 + (N.r1 - N.r0) * Math.pow(t, 0.8);
-      const w = (N.w0 || N.r0 * 0.8) + ((N.w1 || N.r1 * 0.85) - (N.w0 || N.r0 * 0.8)) * t;
-      nst.push({ x: nx0 + (nx1 - nx0) * t - Math.sin(na) * bend, y: ny0 + (ny1 - ny0) * t + Math.cos(na) * bend, rt: r * (N.crest || 0.9), rb: r * (N.dewlap || 1.1), w: w, wts: W1 });
-    }
-    neckPart.loft(nst, 10, function (x, y, z, ca, sa, R, t) {
-      let c = mix(C.body, C.face, t * 0.6);
-      if (ca > 0.4 && C.mane) c = mix(c, C.mane, smooth(0.4, 0.8, ca));
-      if (ca < -0.3) c = mix(c, C.belly, smooth(-0.3, -0.85, ca) * (o.throatPale != null ? o.throatPale : 0.8));
-      if (paint) c = paint("neck", x, y, z, ca, sa, t, c);
-      return shade(c, grain(x, y, z));
-    }, { capA: false, capN: 2, uScale: uS });
-    if (o.grazer) P.parts.neck.ud.pivot = [nx0, ny0];
-
-    // ---- head: along its own axis from the poll, angled nose-down
-    const H = Object.assign({ len: 0.3 * L, D: chest * 0.55, Wd: chest * 0.3, ang: 45 }, o.head || {});
-    const ha = H.ang * Math.PI / 180;
-    const ax = [Math.cos(ha), -Math.sin(ha)], up = [Math.sin(ha), Math.cos(ha)];
-    const hx0 = nx1 + (H.dx || 0), hy0 = ny1 + (H.dy || 0);
-    function hp(t, u, s) { return [hx0 + ax[0] * t * H.len + up[0] * u, hy0 + ax[1] * t * H.len + up[1] * u, s]; }
-    const head = P.parts.head = new Part("head", UV);
-    const prof = H.prof || F.prof;
-    const hrows = sampleKeys(prof, 9);
-    const hst = hrows.map(function (r) { const q = hp(r[0], (r[1] - r[2]) * H.D * 0.5 * 0, 0); return { x: q[0], y: q[1], z: 0, rt: r[1] * H.D, rb: r[2] * H.D, w: r[3] * H.Wd * 2, sq: H.sq || 0.95, wts: W1, t: r[0] }; });
-    const mz = H.muzzleAt != null ? H.muzzleAt : 0.62;
-    head.loft(hst, 12, function (x, y, z, ca, sa, R, t) {
-      const tt = R.t != null ? R.t : t;
-      let c = C.face;
-      if (tt > mz) c = mix(c, C.muzzle, smooth(mz, mz + 0.15, tt));
-      if (ca < -0.35 && C.chin) c = mix(c, C.chin, smooth(-0.35, -0.8, ca));
-      if (tt > 0.97 && ca > -0.3) c = mix(c, C.nose, smooth(0.97, 1.0, tt));
-      if (paint) c = paint("head", x, y, z, ca, sa, tt, c);
-      return shade(c, grain(x, y, z));
-    }, { capLen: 0.6, uScale: uS * 1.4 });
-    // nose leather / nostrils
-    const tipR = prof[prof.length - 2];
-    const nq = hp(1.0, H.D * tipR[1] * (H.noseUp != null ? H.noseUp : 0.25), 0);
-    if (H.nosePad !== false) head.ellipsoid(nq[0] - ax[0] * 0.01, nq[1], 0, H.len * 0.035, H.D * tipR[1] * 0.45, H.Wd * 2 * tipR[3] * 0.85, 8, C.nose, true, 3);
-    // eyes
-    const E = Object.assign({ r: H.D * 0.11, t: 0.3, up: 0.28, side: 0.92 }, o.eye || {});
-    head.ud.eyes = [];
-    [-1, 1].forEach(function (s) {
-      const pr = sampleKeys(prof, 30).reduce(function (b, r) { return Math.abs(r[0] - E.t) < Math.abs(b[0] - E.t) ? r : b; });
-      const q = hp(E.t, H.D * pr[1] * E.up, s * H.Wd * 2 * pr[3] * E.side);
-      // the eye: a dark glossy ball set in a lid ring of the face colour,
-      // and one catch-light so it reads as wet at a distance
-      head.ellipsoid(q[0] + ax[0] * E.r * 0.1, q[1], q[2] + s * E.r * 0.2, E.r * 1.2, E.r * 0.9, E.r * 0.8, 6, function (x, y, z, ca, sa) {
-        return (s * sa) > 0.55 ? C.eye : (E.lid || shade(C.face, 0.6));
-      });
-      if (E.shine !== false) head.ellipsoid(q[0] + ax[0] * E.r * 0.45, q[1] + E.r * 0.32, q[2] + s * E.r * 0.72, E.r * 0.22, E.r * 0.22, E.r * 0.16, 4, 0xf4f0e8, true, 3);
-      head.ud.eyes.push([q[0] + ax[0] * E.r * 0.3, q[1], q[2] + s * E.r * 0.7, E.r]);
-    });
-    // ears
-    const EA = o.ear;
-    if (EA) {
-      [-1, 1].forEach(function (s) {
-        const pr = prof[1];
-        const base = hp(EA.t != null ? EA.t : 0.05, H.D * pr[1] * (EA.u != null ? EA.u : 0.85), s * H.Wd * (EA.s != null ? EA.s : 0.75));
-        const upA = (EA.up != null ? EA.up : 60) * Math.PI / 180, outA = (EA.out != null ? EA.out : 30) * Math.PI / 180, bk = (EA.back != null ? EA.back : 10) * Math.PI / 180;
-        // direction: start pointing up, lean out sideways and back
-        const d = [-Math.sin(bk) * Math.cos(upA) - 0.0, Math.sin(upA), s * Math.cos(upA)];
-        const dl = Math.hypot(d[0], d[1], d[2]); d[0] /= dl; d[1] /= dl; d[2] /= dl;
-        const k = EA.kind || "point", n = 6, est = [];
-        for (let i = 0; i <= n; i++) {
-          const t = i / n;
-          let wv;
-          if (k === "round") wv = Math.sqrt(Math.max(0, 1 - Math.pow(2 * t - 1, 2))) * 0.6 + (1 - t) * 0.4;
-          else if (k === "long") wv = Math.sin(Math.min(1, t * 1.15 + 0.15) * Math.PI) * 0.9 + 0.1 * (1 - t);
-          else if (k === "floppy") wv = 0.6 + 0.4 * Math.sin(t * Math.PI);
-          else wv = (1 - t) * 0.9 + Math.sin(t * Math.PI) * 0.25;
-          wv = Math.max(0.04, wv);
-          const droop = k === "floppy" ? t * t * EA.len * 0.7 : 0;
-          est.push({ x: base[0] + d[0] * EA.len * t - Math.sin(bk) * droop * 0.3, y: base[1] + d[1] * EA.len * t - droop, z: base[2] + d[2] * EA.len * t, rt: EA.w * 0.13 * (1 - t * 0.6), rb: EA.w * 0.13 * (1 - t * 0.6), w: EA.w * 0.5 * wv, sq: 1, wts: W1, t: t });
-        }
-        // the flat of the ear faces forward-out; its cup (front) is the pale side
-        head.loft(est, 6, function (x, y, z, ca, sa, R, t) {
-          let c = ca < -0.2 ? mix(C.face, C.earIn, smooth(-0.2, -0.7, ca) * (1 - smooth(0.7, 1, R.t != null ? R.t : t) * 0.4)) : (EA.back_c || C.face);
-          if (EA.tip && (R.t != null ? R.t : t) > 0.72) c = EA.tip;
-          return shade(c, grain(x, y, z));
-        }, { side: EA.face === "side" ? [1, 0, 0] : [0, 0, 1], capLen: 0.5, capN: 1 }, true);
-      });
-    }
-    // lower jaw (predators): its own mesh, low and forward in the cluster
-    if (o.jaw) {
-      const jaw = P.parts.jaw = new Part("jaw", UV);
-      const jst = [];
-      const J = [[0.32, 0.2, 0.32], [0.55, 0.18, 0.28], [0.8, 0.15, 0.22], [0.97, 0.12, 0.17]];
-      for (let i = 0; i < J.length; i++) {
-        const pr = sampleKeys(prof, 30).reduce(function (b, r) { return Math.abs(r[0] - J[i][0]) < Math.abs(b[0] - J[i][0]) ? r : b; });
-        const q = hp(J[i][0], -H.D * pr[2] * 0.82, 0);
-        jst.push({ x: q[0], y: q[1], z: 0, rt: H.D * J[i][1], rb: H.D * J[i][1] * 0.9, w: H.Wd * 2 * J[i][2], wts: W1, t: J[i][0] });
+  // ---------------------------------------------------------------- the coat
+  /* A coat that is a drawing (stripes, spots, patches) is painted once, 256 x
+     256, from the skin itself: each run has its own rectangle, along it and
+     from the spine round to the belly, and spec.paint is asked for every
+     point of it. No canvas: it is the same in Node. */
+  function coatOf(spec) {
+    const n = 256, D = new Uint8Array(n * n * 4).fill(255), on = spec.pattern.on, q = [0, 0, 0], v = { x: 0, y: 0, z: 0, ca: 0, sa: 0, r: null }, A = {}, cols = [];
+    for (const k in on) { const b = on[k]; A[k] = lay(spec.runs[k], 0).R; for (let x = Math.floor(b[0] * n), e = Math.ceil(b[2] * n); x < e; x++) cols.push([k, x]); }
+    const column = function (c, step) {
+      const k = c[0], x = c[1], R = A[k], b = on[k], y0 = Math.floor(b[1] * n), y1 = Math.ceil(b[3] * n), t = clamp((x + 0.5 - b[0] * n) / ((b[2] - b[0]) * n), 0, 1);
+      let i = 0; while (i < R.length - 2 && R[i + 1].t < t) i++;
+      const r0 = R[i], r1 = R[i + 1], f = clamp((t - r0.t) / (r1.t - r0.t || 1), 0, 1), m = function (p, s) { return [lerp(p[0], s[0], f), lerp(p[1], s[1], f), lerp(p[2], s[2], f)]; };
+      const r = v.r = { c: m(r0.c, r1.c), U: m(r0.U, r1.U), Sd: r0.Sd, ru: lerp(r0.ru, r1.ru, f), rd: lerp(r0.rd, r1.rd, f), w: lerp(r0.w, r1.w, f), sq: lerp(r0.sq, r1.sq, f), sk: lerp(r0.sk, r1.sk, f), t: t, u: lerp(r0.u, r1.u, f), T: r0.T, tag: r0.tag };
+      for (let y = y0; y < y1; y += step) {
+        const a = clamp((y + step / 2 - b[1] * n) / ((b[3] - b[1]) * n), 0, 1) * PI; v.ca = Math.cos(a); v.sa = Math.sin(a);
+        ringPoint(r, v.ca, v.sa, q); v.x = q[0]; v.y = q[1]; v.z = q[2];
+        const h = Math.floor(spec.paint(k, v)); for (let g = 0; g < step; g++) for (let e = 0; e < step; e++) { if (x + g >= n || y + e >= n || x + g >= Math.ceil(b[2] * n) || y + e >= y1) continue; const o = ((y + e) * n + x + g) * 4; D[o] = h >> 16 & 255; D[o + 1] = h >> 8 & 255; D[o + 2] = h & 255; }
       }
-      jaw.loft(jst, 12, function (x, y, z, ca, sa, R, t) {
-        let c = mix(C.chin || C.muzzle, C.belly, ca < 0 ? 0.3 : 0);
-        if (paint) c = paint("jaw", x, y, z, ca, sa, t, c);
-        return shade(c, grain(x, y, z));
-      }, { capLen: 0.8, capN: 2, uScale: uS });
-    }
-
-    // ---- legs
-    const LG = Object.assign({ f: chest * 0.2, c: chest * 0.085, h: chest * 0.26 }, o.leg || {});
-    const lz = o.legZ != null ? o.legZ : BW * 0.6;
-    function legChains(front) {
-      const x = front ? (o.frontX != null ? o.frontX : 0.3 * L) : (o.hindX != null ? o.hindX : -0.33 * L);
-      const c = LG.c, f = LG.f, h = LG.h;
-      if (fam === "hoof" || fam === "pig") {
-        const hoofH = o.hoofH || Math.max(0.05, WH * 0.05);
-        if (front) return [
-          [x - 0.02 * L, WH - chest * 0.52, f * 1.25, f * 1.2, f * 0.95],
-          [x - 0.035 * L, brisket - chest * 0.02, f * 1.05, f, f * 0.82],
-          [x - 0.025 * L, brisket - (brisket * 0.55), f * 0.62, f * 0.66, f * 0.55],
-          [x - 0.02 * L, WH * 0.27, c * 1.25, c * 1.2, c * 1.1],     // knee (carpus)
-          [x - 0.015 * L, WH * 0.2, c, c, c * 0.9],
-          [x - 0.01 * L, hoofH * 2.2, c * 1.15, c * 1.15, c * 1.0],    // fetlock
-          [x + 0.012 * L, hoofH * 1.2, c * 1.0, c * 0.9, c * 0.92],   // pastern
-          [x + 0.02 * L, hoofH, c * 1.12, c * 1.0, c * 1.02],
-          [x + 0.03 * L, 0.004, c * 1.3, c * 1.15, c * 1.15],
-        ];
-        return [
-          [x + 0.02 * L, HH - chest * 0.36, h * 1.25, h * 1.15, h * 0.7],
-          [x + 0.07 * L, HH * 0.66, h * 1.0, h * 1.05, h * 0.72],          // stifle
-          [x - 0.01 * L, HH * 0.47, h * 0.62, h * 0.75, h * 0.55],
-          [x - 0.065 * L, HH * 0.34, c * 1.25, c * 1.55, c * 1.0],        // hock
-          [x - 0.055 * L, HH * 0.24, c, c * 1.05, c * 0.9],
-          [x - 0.045 * L, hoofH * 2.2, c * 1.12, c * 1.12, c * 1.0],
-          [x - 0.025 * L, hoofH * 1.2, c, c * 0.9, c * 0.92],
-          [x - 0.015 * L, hoofH, c * 1.12, c, c * 1.02],
-          [x - 0.005 * L, 0.004, c * 1.3, c * 1.15, c * 1.15],
-        ];
-      }
-      if (fam === "bear") {
-        if (front) return [
-          [x, WH - chest * 0.5, f * 1.3, f * 1.3, f * 1.0],
-          [x - 0.03 * L, brisket, f * 1.15, f * 1.15, f * 0.9],
-          [x - 0.01 * L, WH * 0.22, f * 0.9, f * 0.95, f * 0.8],
-          [x + 0.01 * L, WH * 0.08, f * 0.95, f * 0.9, f * 0.95],
-          [x + 0.06 * L, 0.035, f * 0.55, f * 0.5, f * 1.0],
-          [x + 0.1 * L, 0.004, f * 0.3, f * 0.3, f * 0.85],
-        ];
-        return [
-          [x + 0.02 * L, HH - chest * 0.36, h * 1.3, h * 1.2, h * 1.0],
-          [x + 0.05 * L, HH * 0.5, h * 1.05, h * 1.05, h * 0.85],
-          [x - 0.01 * L, HH * 0.2, h * 0.75, h * 0.8, h * 0.7],
-          [x - 0.03 * L, 0.07, h * 0.65, h * 0.6, h * 0.7],
-          [x + 0.04 * L, 0.03, h * 0.45, h * 0.4, h * 0.72],
-          [x + 0.08 * L, 0.004, h * 0.25, h * 0.25, h * 0.6],
-        ];
-      }
-      if (fam === "hare") {
-        if (front) return [
-          [x, WH - chest * 0.5, f, f, f * 0.85],
-          [x - 0.01 * L, brisket, f * 0.8, f * 0.8, f * 0.7],
-          [x, WH * 0.12, f * 0.55, f * 0.55, f * 0.55],
-          [x + 0.05 * L, 0.02, f * 0.5, f * 0.45, f * 0.55],
-          [x + 0.08 * L, 0.004, f * 0.3, f * 0.3, f * 0.45],
-        ];
-        return [
-          [x + 0.06 * L, HH * 0.75, h * 1.2, h * 1.1, h * 0.9],
-          [x + 0.08 * L, HH * 0.38, h * 1.05, h * 1.1, h * 0.85],
-          [x - 0.05 * L, HH * 0.14, h * 0.6, h * 0.6, h * 0.5],
-          [x - 0.03 * L, 0.03, h * 0.45, h * 0.4, h * 0.5],
-          [x + 0.1 * L, 0.004, h * 0.3, h * 0.25, h * 0.45],
-        ];
-      }
-      // digitigrade: cats and dogs
-      const pawR = o.paw || f * 0.85;
-      if (front) return [
-        [x - 0.02 * L, WH - chest * 0.5, f * 1.35, f * 1.25, f * 1.0],
-        [x - 0.05 * L, brisket + chest * 0.05, f * 1.1, f * 1.05, f * 0.85],
-        [x - 0.02 * L, WH * 0.32, f * 0.8, f * 0.75, f * 0.68],
-        [x - 0.005 * L, WH * 0.1, f * 0.58, f * 0.58, f * 0.58],
-        [x + 0.015 * L, pawR * 0.9, pawR * 0.75, pawR * 0.7, pawR * 0.8],
-        [x + 0.035 * L, pawR * 0.45, pawR * 0.95, pawR * 0.85, pawR * 0.9],
-        [x + 0.05 * L, 0.004, pawR * 0.6, pawR * 0.55, pawR * 0.75],
-      ];
-      return [
-        [x + 0.03 * L, HH - chest * 0.36, h * 1.3, h * 1.2, h * 0.95],
-        [x + 0.09 * L, HH * 0.58, h * 1.0, h * 1.0, h * 0.8],             // stifle
-        [x - 0.02 * L, HH * 0.42, h * 0.65, h * 0.72, h * 0.55],
-        [x - 0.075 * L, HH * 0.27, f * 0.55, f * 0.68, f * 0.5],           // hock
-        [x - 0.05 * L, HH * 0.1, f * 0.5, f * 0.5, f * 0.5],
-        [x - 0.03 * L, pawR * 0.9, pawR * 0.7, pawR * 0.65, pawR * 0.75],
-        [x - 0.01 * L, pawR * 0.45, pawR * 0.9, pawR * 0.8, pawR * 0.88],
-        [x + 0.005 * L, 0.004, pawR * 0.58, pawR * 0.52, pawR * 0.7],
-      ];
-    }
-    const hoofH = o.hoofH || Math.max(0.05, WH * 0.05);
-    ["FL", "FR", "HL", "HR"].forEach(function (nm) {
-      const front = nm[0] === "F", s = nm[1] === "L" ? 1 : -1;
-      const pts = o.legPts ? o.legPts(front) : legChains(front);
-      const leg = P.parts["leg" + nm] = new Part("leg" + nm, UV);
-      leg.ud.leg = nm;
-      const z = s * (front ? lz : lz * (o.hindZ || 1.02));
-      const lst = [];
-      // the leg's root sits INSIDE the body (shoulder blade / thigh under the
-      // skin), splaying out to the foot's track: its top never pokes out
-      // through the flank as a flap
-      const inK = o.legRoot != null ? o.legRoot : 0.62;
-      for (let i = 0; i < pts.length; i++) {
-        const u = i / (pts.length - 1), k2 = Math.min(1, inK + (1 - inK) * Math.min(1, u * 2.2));
-        lst.push({ x: pts[i][0], y: pts[i][1], z: z * k2, rt: pts[i][2], rb: pts[i][3], w: i === 0 ? Math.min(pts[i][4], Math.max(0.01, BW * 0.92 - Math.abs(z) * inK) * 0.9) : pts[i][4], wts: W1, t: u });
-      }
-      const hooved = fam === "hoof" || fam === "pig";
-      leg.loft(lst, o.legSegs || 7, function (x, y, z2, ca, sa, R, t) {
-        let c = mix(C.body, C.leg, smooth(WH * 0.62, WH * 0.4, y));
-        if (C.sock && y < C.sockH) c = mix(c, C.sock, smooth(C.sockH, C.sockH * 0.8, y));
-        if (hooved && y < hoofH * 1.05) c = C.hoof;
-        if (!hooved && y < 0.012) c = C.pad;
-        if (paint) c = paint(front ? "legF" : "legH", x, y, z2, ca, sa, t, c);
-        return y < hoofH * 1.05 && hooved ? shade(c, 0.9 + 0.2 * clamp01(y / hoofH)) : shade(c, grain(x, y, z2));
-      }, { side: [0, 0, 1], capA: false, capB: true, capLen: 0.3, capN: 2, uScale: uS }, false);   // the root is buried in the body: no cap
-      // a flat sole: the end cap must not dip under the ground plane (the
-      // rig reads a leg's bottom off its bounding box)
-      for (let i = 1; i < leg.G.p.length; i += 3) if (leg.G.p[i] < 0) leg.G.p[i] = 0;
-      // claws on paws (bears / dogs / cats show them little; bears a lot)
-      if (o.claws) {
-        const last = pts[pts.length - 1];
-        for (let k = -1.5; k <= 1.5; k += 1) {
-          const cz = z + k * last[4] * 0.45;
-          leg.tube([[last[0] + last[2] * 0.6, 0.04, cz, o.claws], [last[0] + last[2] * 0.6 + o.claws * 4, 0.012, cz, o.claws * 0.3]], 3, 5, C.claw, true);
-        }
-      }
-    });
-
-    // ---- tail
-    const T = o.tail;
-    if (T) {
-      const tail = P.parts.tail = new Part("tail", UV);
-      const da = (T.droop != null ? T.droop : 60) * Math.PI / 180;
-      const tx0 = xr + 0.02 * L, ty0 = HH - rumpD * 0.15 + (T.dy || 0);
-      const pts = [];
-      const n = 8;
-      for (let i = 0; i <= n; i++) {
-        const t = i / n, a = da * (0.4 + 0.6 * t) + (T.curl || 0) * t * t;
-        const prev = pts.length ? pts[pts.length - 1] : [tx0, ty0];
-        const step = T.len / n;
-        pts.push(i === 0 ? [tx0, ty0] : [prev[0] - Math.cos(a) * step, prev[1] - Math.sin(a) * step]);
-      }
-      const tst = pts.map(function (p, i) {
-        const t = i / n, r = T.r * (1 - t * (T.taper != null ? T.taper : 0.6)) * (T.bush ? (1 + T.bush * Math.sin(t * Math.PI * 0.9)) : 1);
-        return { x: p[0], y: p[1], z: 0, rt: r, rb: r, w: r * (T.flat || 1), wts: W1, t: t };
-      });
-      tail.loft(tst, 7, function (x, y, z, ca, sa, R, t) {
-        const tt = R.t != null ? R.t : t;
-        let c = mix(C.tail, C.tailTip, smooth(T.tipAt || 0.75, 1, tt));
-        if (paint) c = paint("tail", x, y, z, ca, sa, tt, c);
-        return shade(c, grain(x, y, z));
-      }, { capLen: 0.9, capN: 2, uScale: uS * 1.5 });
-      if (T.tuft) {
-        const e = pts[pts.length - 1];
-        tail.ellipsoid(e[0] - T.tuft * 0.5, e[1] - T.tuft * 0.4, 0, T.tuft * 1.2, T.tuft * 0.8, T.tuft * 0.75, 10, C.tailTip);
-      }
-      if (T.switch) {     // a horse/cow switch: long hair falling from the dock
-        const e = pts[Math.floor(n * 0.35)], end = T.hairTo != null ? T.hairTo : Math.max(0.35, e[1] - T.len * 1.05);
-        const dz = e[1] - end;
-        tail.tube([[e[0], e[1], 0, T.switch], [e[0] - dz * 0.18, e[1] - dz * 0.2, 0, T.switch * 1.2], [e[0] - dz * 0.24, e[1] - dz * 0.55, 0, T.switch * 1.25], [e[0] - dz * 0.2, end + dz * 0.12, 0, T.switch * 0.95], [e[0] - dz * 0.16, end, 0, T.switch * 0.35]], 9, 9, function (x, y, z, ca, sa, R) { return shade(C.tailTip, K_grain(x * 9, y * 2, z * 9)); }, false, { flat: 0.65 });
-      }
-    }
-
-    // ---- species extras (horns, antlers, manes, tusks, trunks, humps)
-    // a point on the neck's crest (t 0 root .. 1 poll), for manes
-    function crestAt(t, lift) {
-      const f = t * (nst.length - 1), i = Math.min(nst.length - 2, Math.floor(f)), u = f - i, a = nst[i], b = nst[i + 1];
-      const tx = b.x - a.x, ty = b.y - a.y, tl = Math.hypot(tx, ty) || 1;
-      const r = (a.rt + (b.rt - a.rt) * u) * (lift != null ? lift : 0.92);
-      return [a.x + tx * u - ty / tl * r, a.y + ty * u + tx / tl * r];
-    }
-    // the torso's top line at x (for ridges, humps, saddles)
-    function topAt(x) {
-      for (let i = 0; i < rows.length - 1; i++) if (x >= rows[i][0] && x <= rows[i + 1][0]) { const u = (x - rows[i][0]) / ((rows[i + 1][0] - rows[i][0]) || 1); return rows[i][1] + (rows[i + 1][1] - rows[i][1]) * u; }
-      return x < rows[0][0] ? rows[0][1] : rows[rows.length - 1][1];
-    }
-    if (o.extra) o.extra({ P: P, crestAt: crestAt, topAt: topAt, head: head, torso: torso, neck: neckPart, hp: hp, H: H, ax: ax, up: up, C: C, L: L, WH: WH, HH: HH, chest: chest, BW: BW, nx0: nx0, ny0: ny0, nx1: nx1, ny1: ny1, xr: xr, xf: xf, mix: mix, shade: shade, grain: grain, smooth: smooth, Part: Part });
-    return P;
+    };
+    // coarse at once (nobody is near a body that has just been made), fine in the next frames
+    const tex = new THREE.DataTexture(D, n, n, THREE.RGBAFormat, THREE.UnsignedByteType);
+    tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.anisotropy = 2; tex.needsUpdate = true;
+    tex.name = "beast-coat:" + spec.pattern.name;
+    const job = { i: 0, cols: cols, run: function (ms) { const t0 = performance.now(); while (job.i < cols.length) { column(cols[job.i++], 1); if (performance.now() - t0 > ms) return false; } tex.needsUpdate = true; return true; } };
+    if (clock) { for (let i = 0; i < cols.length; i++) if (cols[i][1] % 8 === 0) column(cols[i], 8); JOBS.push(job); } else job.run(1e9);
+    return tex;
   }
+  const JOBS = [], clock = typeof CBZ.onAlways === "function";
+  if (clock) CBZ.onAlways(47.9, function () { if (JOBS.length && JOBS[0].run(1.5)) JOBS.shift(); });
+  let plain = null, furM = null;
+  function coatMat() { if (!plain) { plain = new THREE.MeshLambertMaterial({ vertexColors: true }); plain._shared = true; plain.name = "beast-coat"; } return plain; }
+  function furMat() { return furM || (furM = CBZ.loftKit.furMaterial("beast-fur")); }
 
-  CBZ.beastKit = { build: build, quad: quad, coatMat: coatMat, mix: mix, shade: shade, smooth: smooth, grain: grain, Part: Part, sampleKeys: sampleKeys, patternMat: patternMat, PAINT: PAINT };
+  // ---------------------------------------------------------------- templates
+  const TPL = new Map();
+  function make(id, key, build) {
+    const k = id + "|" + key;
+    let T = TPL.get(k);
+    if (T) return T;
+    const spec = build();
+    T = { id: id, key: k, spec: spec, D: spec.D, geo: [skin(spec, 0), null], mat: null, parts: null };
+    // the sphere of every pose it takes (a rearing horse, a long neck down)
+    const D = spec.D, r = D.radius || Math.max(D.withers * 1.25, D.length * 0.85);
+    T.sphere = new THREE.Sphere(new THREE.Vector3(0, D.withers * 0.6, 0), r);
+    for (const g of [T.geo[0]]) g.boundingSphere = T.sphere.clone();
+    if (spec.pattern) { T.mat = CBZ.loftKit.furMaterial("beast-fur:" + k); T.mat.map = coatOf(spec); }
+    TPL.set(k, T);
+    return T;
+  }
+  function far(T) { if (!T.geo[1]) { T.geo[1] = skin(T.spec, 1); T.geo[1].boundingSphere = T.sphere.clone(); } return T.geo[1]; }
+
+  // a bone that is only a matrix (three.js's Skeleton asks no more of it)
+  function Bone(name) { this.name = name; this.isBone = true; this.matrixWorld = new THREE.Matrix4(); this.children = []; this.parent = null; }
+  Bone.prototype.updateWorldMatrix = Bone.prototype.updateMatrixWorld = function () {};
+  let seq = 0;
+  function body(T, id) {
+    const sp = CBZ.WILDLIFE_SPECIES && CBZ.WILDLIFE_SPECIES[id], sc = (sp && sp.scale) || 1;
+    const nb = T.D.trunk ? NBT : NB, bones = [], inv = [];
+    for (let i = 0; i < nb; i++) { const j = T.D.j[i] || [0, 0, 0], b = new Bone("beast" + i); b.matrixWorld.makeTranslation(j[0], j[1], j[2]); bones.push(b); inv.push(new THREE.Matrix4().makeTranslation(-j[0], -j[1], -j[2])); }
+    const mesh = new THREE.SkinnedMesh(T.geo[0], T.mat || furMat());
+    mesh.bindMode = "detached"; mesh.name = "body";
+    mesh.bind(new THREE.Skeleton(bones, inv), new THREE.Matrix4());
+    mesh.boundingSphere = T.sphere; mesh.boundingBox = null;
+    mesh.castShadow = true;
+    mesh.scale.setScalar(1 / sc);
+    const g = new THREE.Group(); g.name = "beast:" + id; g.add(mesh);
+    const D = T.D, k = 1 / sc;
+    g.userData.beast = { id: id, T: T, D: D, mesh: mesh, group: g, bones: bones, lod: 0, seed: ++seq };
+    if (D.saddle) g.userData.saddle = { x: D.saddle.x * k, y: D.saddle.y * k, width: D.saddle.width * k };
+    return g;
+  }
+  /* some bones' skin as a plain mesh standing where it stood (a pelt hood is
+     the head, the ears and the horns) */
+  function piece(g, want) {
+    const rig = g && g.userData && g.userData.beast; if (!rig) return null;
+    const src = rig.T.geo[0], SI = src.attributes.skinIndex.array, SW = src.attributes.skinWeight.array, I = src.index.array, out = [];
+    const ok = function (i) { let s = 0; for (let k = 0; k < 4; k++) if (want.indexOf(SI[i * 4 + k]) >= 0) s += SW[i * 4 + k]; return s > 0.5; };
+    for (let t = 0; t < I.length; t += 3) if (ok(I[t]) && ok(I[t + 1]) && ok(I[t + 2])) out.push(I[t], I[t + 1], I[t + 2]);
+    if (!out.length) return null;
+    const c = new THREE.BufferGeometry(), map = new Map();
+    for (const i of out) if (!map.has(i)) map.set(i, map.size);
+    for (const a of ["position", "normal", "color", "fur", "uv"]) { const A = src.attributes[a]; if (!A) continue; const s = A.itemSize, B = new Float32Array(map.size * s); map.forEach(function (n, o) { for (let q = 0; q < s; q++) B[n * s + q] = A.array[o * s + q]; }); c.setAttribute(a, new THREE.BufferAttribute(B, s)); }
+    c.setIndex(out.map(function (i) { return map.get(i); })); c.computeBoundingBox(); c.computeBoundingSphere();
+    const m = new THREE.Mesh(c, rig.T.mat || furMat()); m.scale.copy(rig.mesh.scale); m.name = "beast-piece";
+    return m;
+  }
+  const HEAD = [BONE.head, BONE.jaw, BONE.earL, BONE.earR, BONE.lid];
+
+  CBZ.beastKit = { BONE: BONE, NB: NB, NBT: NBT, run: run, make: make, far: far, body: body, piece: piece, HEAD: HEAD, coatMat: coatMat, furMat: furMat,
+    mix: mix, shade: shade, smooth: smooth, grain: grain, noise: noise, hash: hash, lerp: lerp, clamp: clamp, mixW: mixW, unit: unit, cross: cross, sub: sub,
+    ready: function () { return !!(CBZ.loftKit && CBZ.loftKit.furMaterial && CBZ.quadGait && CBZ.beastMove); }, templates: TPL, Bone: Bone, skin: skin, coatOf: coatOf, painted: function () { while (JOBS.length) { JOBS[0].run(1e9); JOBS.shift(); } } };
 })();

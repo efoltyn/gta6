@@ -1547,12 +1547,9 @@
     }
     if (h.marine && a && CBZ.swimJaw) { try { CBZ.swimJaw(a, 0); } catch (e) {} }
     // a person let go by a land animal stands back up, or stays down a moment
-    const braced = !!(h.land && h.land.kind === "beast" && h.lst.feet);
     if (h.land) { landRelease(h); h.land = null; }
     // release the limb/jaw layer too, or a bear walks away mid-rear.
     if (CBZ.predatorPose && a) { try { CBZ.predatorPose(a, h.style, 0, 0, 0); } catch (e) {} }
-    // (and a bestiary body's planted legs ease back into its gait)
-    if (braced) landUnbrace(a);
     // AND HAND THE STRIKE CLOCK BACK. creature_combat sets `_atkAnim` at the
     // strike frame; if that strike won a seize, predatorHunt stops calling
     // creatureFight and its endAttack never runs, so the flag stayed latched
@@ -1628,6 +1625,9 @@
   // drive the optional limb/jaw layer. Guarded twice: predator_anim.js may not
   // be loaded at all, and it may throw on a rig it cannot discover.
   function poseAttacker(h, p, k, dt) {
+    // (a body on its own bones rears and crouches itself: its group stays level)
+    const ab = h.attacker && h.attacker.group, au = ab && ab.userData;
+    if (au && au.beast) { ab.rotation.x = 0; ab.rotation.z = 0; }
     if (!CBZ.predatorPose) return;
     try { CBZ.predatorPose(h.attacker, h.style, p, k, dt); } catch (e) {}
   }
@@ -1970,19 +1970,11 @@
   //  behind it on the far side from the animal, standing on its feet or
   //  lying on its side on the ground. The body follows the limb only when
   //  the limb cannot reach any further: that is the drag.
-  //  A canid (units/kit/canid.js) reaches its jaw for the part and its legs
-  //  step. A bestiary body (bears, big cats: city/wildlife/beast_kit.js) is
-  //  rigid parts on rigid leg columns, so it works differently:
-  //    wind    it lunges and knocks the person down as it comes (its head
-  //            cannot come up to a standing arm); the limb is thrown up at
-  //            the jaws, and they shut when it is there
-  //    hold    it does not haul (rigid legs cannot step): its feet stay
-  //            planted where they stood (landPlantFeet; let go, the legs
-  //            ease back into the gait, landUnbrace) and it works the
-  //            person with its head and weight: a bear rears and slams, a
-  //            cat holds still, shudders and yanks. Held up toward jaws above
-  //            their reach, the person comes up off the ground about their
-  //            feet (by an arm) or hangs from the leg, shoulders down
+  //  Every body reaches its jaw for the part and steps with its own legs (a
+  //  canid: units/kit/canid.js; bears, big cats, the rest: city/wildlife/
+  //  beast_move.js). The heavy ones knock the person down as they come and
+  //  work them with their weight: a bear's beat is its slam, a cat holds
+  //  still, shudders and yanks
   //  and the two bodies are kept apart as capsules (landClear): its lunge
   //  stops where its head or chest meets the person, and a person pressed
   //  into it is pushed back out.
@@ -1993,24 +1985,13 @@
     // of a worry burst and the pause; fallAt: s into the hold the person goes
     // down; fallT: s the fall takes
     worry: { pull: 0.62, pullOn: 0.44, pullOff: 0.36, shakeOn: 0.55, shakeOff: 0.35, fallAt: 0.15, fallT: 0.55 },
-    // a bestiary body (bears: maul, big cats: pin, the rest) does not haul
-    // (landMove): it knocks the person down as it comes, in a fall no faster
-    // than a shoved body topples (~4 m/s at the chest), and works them with
-    // its head and its weight; only the worry bursts are timed here
-    maul: { pull: 0, pullOn: 0.4, pullOff: 0.4, shakeOn: 0.4, shakeOff: 0.6, fallAt: 0, fallT: 0.75 },
-    pin: { pull: 0, pullOn: 0.5, pullOff: 0.7, shakeOn: 0.3, shakeOff: 0.9, fallAt: 0, fallT: 0.75 },
-    beast: { pull: 0, pullOn: 0.44, pullOff: 0.4, shakeOn: 0.5, shakeOff: 0.4, fallAt: 0, fallT: 0.75 },
+    // bears: maul, big cats: pin, the rest: they knock the person down as they
+    // come, in a fall no faster than a shoved body topples (~4 m/s at the
+    // chest), and haul slower than a dog, with more behind it
+    maul: { pull: 0.3, pullOn: 0.4, pullOff: 0.4, shakeOn: 0.4, shakeOff: 0.6, fallAt: 0, fallT: 0.75 },
+    pin: { pull: 0.35, pullOn: 0.5, pullOff: 0.7, shakeOn: 0.3, shakeOff: 0.9, fallAt: 0, fallT: 0.75 },
+    beast: { pull: 0.35, pullOn: 0.44, pullOff: 0.4, shakeOn: 0.5, shakeOff: 0.4, fallAt: 0, fallT: 0.75 },
   };
-  // a part of a bestiary body by its name (city/wildlife/beast_kit.js names
-  // them "<id>:<part>")
-  function landPartMesh(g, part) {
-    const kids = g.children;
-    for (let i = 0; i < kids.length; i++) {
-      const n = kids[i].name;
-      if (n && n.length > part.length && n.charCodeAt(n.length - part.length - 1) === 58 && n.endsWith(part)) return kids[i];
-    }
-    return null;
-  }
   const _lA = { x: 0, y: 0, z: 0 }, _lB = { x: 0, y: 0, z: 0 }, _lC = { x: 0, y: 0, z: 0 };
   const _lQ = THREE ? [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()] : null;
   const _lV = THREE ? [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] : null;
@@ -2041,19 +2022,10 @@
       // (rearing to a raised arm; the head down to a leg on the ground)
       return { kind: "canid", rig: rig, P: LAND_BITE.worry, reach: D.mouth.x * wsc * 0.9, hi: wH * 1.44, lo: Math.max(0.28, wH * 0.41), mass: Math.max(5, D.mass || 30) };
     }
-    // a bestiary body (bears, big cats: city/wildlife/beast_kit.js): rigid
-    // lofted parts. The mouth is the tip of the lower jaw, where the upper
-    // teeth close on it.
-    const jawM = g && landPartMesh(g, "jaw"), headM = g && landPartMesh(g, "head");
-    const mouthM = jawM || headM;
-    if (mouthM && mouthM.geometry) {
-      const geo = mouthM.geometry;
-      if (!geo.boundingBox) geo.computeBoundingBox();
-      const bb = geo.boundingBox, len = bb.max.x - bb.min.x, ht = bb.max.y - bb.min.y;
-      const tip = jawM ? { x: bb.max.x - 0.06 * len, y: bb.max.y - 0.12 * ht, z: 0 } : { x: bb.max.x - 0.06 * len, y: bb.min.y + 0.22 * ht, z: 0 };
-      const sp = a.species || {}, sc = (g.scale && g.scale.x) || 1;
-      return { kind: "beast", mouth: mouthM, tip: tip, P: LAND_BITE[h.style] || LAND_BITE.beast,
-        jawW: (bb.max.z - bb.min.z) * 0.5 * sc, reach: 0, hi: 9, lo: 0, mass: Math.max(10, sp.mass || 80 * Math.pow(actorScale(a), 3)) };
+    const br = ud && ud.beast;
+    if (br && CBZ.beastMove) {
+      const D = br.D, wsc = br.mesh.scale.x * ((g.scale && g.scale.x) || 1), wH = D.withers * wsc;
+      return { kind: "beast", rig: br, P: LAND_BITE[h.style] || LAND_BITE.beast, jawW: CBZ.beastMove.jawRadius(br), reach: D.head.mouth[0] * wsc * 0.95, hi: Math.min(1.5, wH * 1.2), lo: Math.max(0.12, wH * 0.12), mass: Math.max(5, D.kg) };
     }
     return null;
   }
@@ -2064,9 +2036,8 @@
       return isFinite(out.x) && isFinite(out.y) && isFinite(out.z);
     }
     if (L && L.kind === "beast") {
-      L.mouth.updateWorldMatrix(true, false);
-      L.mouth.localToWorld(_lV[0].set(L.tip.x, L.tip.y, L.tip.z));
-      out.x = _lV[0].x; out.y = _lV[0].y; out.z = _lV[0].z;
+      L.rig.mesh.updateWorldMatrix(true, false);
+      CBZ.beastMove.mouth(L.rig, out);
       return isFinite(out.x) && isFinite(out.y) && isFinite(out.z);
     }
     return false;
@@ -2152,7 +2123,6 @@
     L.drive = clamp(Math.pow(Lp.mass / 80, 0.2) * (1 + Math.min(8, a._pace || 0) * 0.035), 0.72, 1.65);
     L.down = down0 ? 1 : 0; L.fall = down0 ? 1 : 0;
     L.t = 0; L.ct = 0; L.pullT = 0; L.shakeT = 0; L.twist = 0; L.twistV = 0; L.lean = 0; L.gap = 1; L.latM = null; L.sl = 0; L.pOk = false;
-    L.bx = null; L.bz = null; L.feet = null;
     // the person turns to it from where they were facing
     L.rx = vp.x; L.rz = vp.z; L.ry = vp.y; L.yaw = yaw;
     L.inc = 0;
@@ -2186,16 +2156,11 @@
       landPartWorld(h, _lB);
       landMouth(h, _lA);
       const dx = _lB.x - _lA.x, dz = _lB.z - _lA.z, along = -(dx * L.ux + dz * L.uz);
-      // (a bestiary mouth cannot come up or down to the part: the teeth wait
-      // for the falling person's limb to reach them)
-      L.gap = Lp.kind === "beast" ? Math.hypot(dx, _lB.y - _lA.y, dz) : Math.hypot(dx, dz);
+      L.gap = Math.hypot(dx, dz);
       v = -clamp(along * 6, -2.5, 2.5);
-    } else if ((h.phase === "hold" || h.phase === "carry") && Lp.kind !== "beast") {
+    } else if (h.phase === "hold" || h.phase === "carry") {
       // THE HAUL: pulls and braces. A heavier animal hauls harder; upright
-      // the person takes the first pulls on their feet. (A bestiary body's
-      // legs are rigid columns that cannot step: moving it would skate all
-      // four feet, so a bear or a cat works the person with its head and
-      // its weight where it stands: the rear and slam, the pin's yank)
+      // the person takes the first pulls on their feet.
       L.pullT += dt;
       const cyc = P.pullOn + P.pullOff;
       if (L.pullT >= cyc) L.pullT -= cyc;
@@ -2204,26 +2169,16 @@
       v *= (0.25 + 0.75 * L.down) * L.drive;
       if (h.phase === "carry") v *= 0.6;
     }
-    if (Lp.kind === "beast") {
-      // a rigid body: the lunge moves its base, and stops where its head or
-      // chest meets the person (it does not drive on through them)
-      if (L.bx == null) { L.bx = g.position.x; L.bz = g.position.z; }
-      if (v < 0) {
-        const ch = victimChar(h);
-        if (ch && _pc) {
-          const gap = -landPen(h, ch, landBeastCapsWorld(h));
-          v = Math.max(v, -Math.max(0, gap - 0.01) / dt);
-        }
-      }
-      L.bx += L.ux * v * dt; L.bz += L.uz * v * dt;
-    } else {
-      g.position.x += L.ux * v * dt; g.position.z += L.uz * v * dt;
-      g.position.y = landAnimalGround(g.position.x, g.position.z, g.position.y);
+    if (Lp.kind === "beast" && v < 0) {
+      // a heavy one stops where its head or chest meets the person (it does
+      // not drive on through them)
+      const ch = victimChar(h);
+      if (ch && _pc) v = Math.max(v, -Math.max(0, -landPen(h, ch, landBeastCapsWorld(h)) - 0.01) / dt);
     }
-    // face the person. A rigid body stops turning once its teeth are in:
-    // turning it would skid all four feet (a canid's legs step round instead)
+    g.position.x += L.ux * v * dt; g.position.z += L.uz * v * dt;
+    g.position.y = landAnimalGround(g.position.x, g.position.z, g.position.y);
     const hd = Math.atan2(-L.uz, -L.ux);
-    if (Lp.kind !== "beast" || h.phase === "wind") a.heading = turnToward(a.heading != null ? a.heading : hd, hd, 6 * dt);
+    a.heading = turnToward(a.heading != null ? a.heading : hd, hd, 6 * dt);
     a.faceH = a.heading;
     if (g.rotation) g.rotation.y = -a.heading;
     // the worry, in bursts (a bear's beat is its slam)
@@ -2231,7 +2186,7 @@
     const sc = P.shakeOn + P.shakeOff;
     if (L.shakeT >= sc) { L.shakeT -= sc; if (h.phase === "hold" && h.style !== "maul") h.beatHit = 1; }
     const shake = h.phase === "hold" && L.shakeT < P.shakeOn;
-    if (Lp.kind === "beast") { landBeastPose(h, dt, shake, v); g.updateMatrixWorld(true); return; }
+    if (Lp.kind === "beast") landBeat(h, dt);
     // the grip: the mouth's own reach in front of the feet, at the part's height
     const G = a._landGrip || (a._landGrip = { on: true, now: false, shake: false, lunge: 0, gape: 0, to: { x: 0, y: 0, z: 0 } });
     G.on = true; G.shake = shake;
@@ -2246,156 +2201,31 @@
       G.to.x = g.position.x - L.ux * Lp.reach; G.to.z = g.position.z - L.uz * Lp.reach;
       G.to.y = g.position.y + landPartHeight(h);
     }
-    if (Lp.kind === "canid") {
-      G.now = true;
-      try { CBZ.canid.animateActor(a, dt); } catch (e) {}
-      G.now = false;
-    }
+    G.now = true;
+    try { if (Lp.kind === "canid") CBZ.canid.animateActor(a, dt); else CBZ.beastMove.actor(a, dt); } catch (e) {}
+    G.now = false;
     g.updateMatrixWorld(true);
   }
 
-  // a bestiary body holding a person: its own style's rhythm on the head and
-  // limbs (predator_anim's layer, which also rears the body and lifts it by
-  // the rear's sagitta so the hind feet stay on the ground), no roll (that
-  // would lift its feet), a lower rear than a free one (it has hold of
-  // somebody: a full rear would lift them off the ground by the arm), and the
-  // bear's slam still the beat of the pain
-  function landBeastPose(h, dt, shake, v) {
-    const L = h.lst, a = h.attacker, g = a.group;
-    const s = Math.max(0.35, actorScale(a) || 1), sq = Math.sqrt(s);
-    let p = 0, k = 0.85;
+  // the beat of a heavy animal's pain: a bear's slam, a cat's yank
+  function landBeat(h, dt) {
+    const sq = Math.sqrt(Math.max(0.35, actorScale(h.attacker) || 1));
     if (h.style === "maul") {
-      if (h.phase === "hold" || h.phase === "carry") {
-        const per = MAUL_CYCLE * sq;
-        h.styT += dt;
-        if (h.styT >= per) { h.styT -= per; h.styN++; h.styBeat = -1; }
-        p = h.styT / per;
-        // A slow frame may cross the entire slam window. Latch once per cycle.
-        if (h.styBeat !== h.styN && p >= MAUL_REAR_END + 0.55 * (MAUL_SLAM_END - MAUL_REAR_END)) {
-          h.styBeat = h.styN; h.beatHit = 1;
-          predatorTrauma(0.8);
-          if (CBZ.doHitstop) { try { CBZ.doHitstop(0.05); } catch (e) {} }
-          if (CBZ.sfx) { try { CBZ.sfx("punch", _sfxOpts); } catch (e) {} }
-        }
-      }
-      k = 0.4;
-    } else if (h.style === "pin") {
-      p = h.hold > 0.1 ? Math.min(1, h.t / h.hold) : 0;
-      if (p > PIN_YANK_A && p < PIN_YANK_B && h.styBeat < 0) { h.styBeat = 0; h.beatHit = 1; predatorTrauma(0.65); }
-    } else {
+      if (h.phase !== "hold" && h.phase !== "carry") return;
+      const per = MAUL_CYCLE * sq;
       h.styT += dt;
-      p = (h.styT / (WORRY_CYCLE * sq)) % 1;
-      k = shake ? 0.85 : 0.5;
-    }
-    g.rotation.x = h.baseRotX;
-    g.rotation.z = h.baseRotZ;
-    g.position.set(L.bx, landAnimalGround(L.bx, L.bz, g.position.y), L.bz);
-    // the pose takes the limbs over from the gait across a fifth of a second
-    // (the lunge leaves them mid-stride; a snap would skid the feet)
-    if (h.phase !== "wind") poseAttacker(h, p, k * h.thrash * smooth((L.ct || 0) / 0.22), dt);
-    // (the feet plant as soon as the lunge has stopped carrying it)
-    landPlantFeet(h, h.phase !== "wind" || Math.abs(v || 0) < 0.08);
-  }
-
-  // ---- planted feet. A bestiary leg is a rigid column that turns about its
-  // top (city/wildlife_rig.js's gait walks it the same way). Once the teeth
-  // are in, each foot stays where it stood: every frame, after the gait and
-  // the pose have written the leg, the column is turned about its top until
-  // its foot is back over that spot (the stride the lunge left it in, the
-  // settle the gait would slide it through, the trunk crouching, shuddering
-  // and rearing above it). A foot the pose lifts (the rear, the swat) is let
-  // go, and plants again where it comes down.
-  function landPlantFeet(h, on) {
-    const a = h.attacker, gt = a.gait, g = a.group, L = h.lst;
-    if (!gt || !gt.cols || !g || !_lV) return;
-    g.updateMatrixWorld(true);
-    const sc = (g.scale && g.scale.x) || 1;
-    const inv = g.getWorldQuaternion(_lQ[0]).invert();
-    if (!L.feet) L.feet = [];
-    for (let c = 0; c < gt.cols.length; c++) {
-      const col = gt.cols[c];
-      // the foot: the bottom of the column's lowest part
-      let fm = null, fy = 1e9;
-      for (let p = 0; p < col.parts.length; p++) {
-        const m = col.parts[p].m, geo = m.geometry;
-        if (!geo) continue;
-        if (!geo.boundingBox) geo.computeBoundingBox();
-        const yb = m.position.y + geo.boundingBox.min.y * (m.scale ? m.scale.y : 1);
-        if (yb < fy) { fy = yb; fm = m; }
+      if (h.styT >= per) { h.styT -= per; h.styN++; h.styBeat = -1; }
+      // A slow frame may cross the entire slam window. Latch once per cycle.
+      if (h.styBeat !== h.styN && h.styT / per >= MAUL_REAR_END + 0.55 * (MAUL_SLAM_END - MAUL_REAR_END)) {
+        h.styBeat = h.styN; h.beatHit = 1;
+        predatorTrauma(0.8);
+        if (CBZ.doHitstop) { try { CBZ.doHitstop(0.05); } catch (e) {} }
+        if (CBZ.sfx) { try { CBZ.sfx("punch", _sfxOpts); } catch (e) {} }
       }
-      if (!fm) continue;
-      const bb = fm.geometry.boundingBox;
-      const W = fm.localToWorld(_lV[4].set((bb.min.x + bb.max.x) * 0.5, bb.min.y, (bb.min.z + bb.max.z) * 0.5));
-      const F = L.feet[c] || (L.feet[c] = { on: false, x: 0, z: 0, px: 0, pz: 0, pOn: false });
-      const down = W.y - landAnimalGround(W.x, W.z, W.y) <= 0.035;
-      if (!on || !down) { F.on = false; F.pOn = down; F.px = W.x; F.pz = W.z; continue; }
-      // (planting, a foot that was down a frame ago plants where it was: the
-      // gait reads the body's motion a frame late, and would take one more
-      // stride after the body has stopped)
-      if (!F.on) { F.on = true; F.x = F.pOn ? F.px : W.x; F.z = F.pOn ? F.pz : W.z; }
-      // the error along the body, in the group's own units, and the foot's
-      // offset (rx, ry) from the column top: the turn d that moves the foot
-      // forward by ex, rx cos d - ry sin d = rx + ex (the stride's
-      // small-angle form, then one Newton step)
-      const ex = _lV[5].set(F.x - W.x, 0, F.z - W.z).applyQuaternion(inv).x / sc;
-      g.worldToLocal(W);
-      const rx = W.x - col.x, ry = W.y - col.top;
-      if (ry > -0.05) continue;
-      let d = ex / -ry;
-      d -= (rx * Math.cos(d) - ry * Math.sin(d) - rx - ex) / (-rx * Math.sin(d) - ry * Math.cos(d));
-      if (!isFinite(d)) continue;
-      landColTurn(col, col.parts[0].m.rotation.z + clamp(d, -0.45, 0.45));
-    }
-    g.updateMatrixWorld(true);
-  }
-
-  // turn a leg column about its top to angle `z` (its own rotation.z)
-  function landColTurn(col, z) {
-    const d = z - col.parts[0].m.rotation.z;
-    if (Math.abs(d) < 1e-6) return;
-    const cd = Math.cos(d), sd = Math.sin(d);
-    for (let p = 0; p < col.parts.length; p++) {
-      const m = col.parts[p].m, px = m.position.x - col.x, py = m.position.y - col.top;
-      m.position.x = col.x + px * cd - py * sd;
-      m.position.y = col.top + px * sd + py * cd;
-      m.rotation.z += d;
-    }
-  }
-  // let go, a bestiary body's legs are still where they planted. They ease
-  // back into its gait over a third of a second, on top of whatever the
-  // gait writes meanwhile (walking off, the stride grows under them; standing,
-  // they settle), rather than snapping to it the frame it starts walking
-  const UNBRACE = [], UNBRACE_T = 0.3;
-  function landUnbrace(a) {
-    const gt = a && a.gait;
-    if (!gt || !gt.cols) return;
-    let e = null;
-    for (let i = 0; i < UNBRACE.length; i++) if (UNBRACE[i].a === a) { e = UNBRACE[i]; break; }
-    if (!e) { e = { a: a, t: 0, w0: 1, off: [], last: [] }; UNBRACE.push(e); }
-    e.t = 0; e.w0 = 1;
-    for (let c = 0; c < gt.cols.length; c++) {
-      const col = gt.cols[c], z = col.parts[0].m.rotation.z;
-      e.off[c] = z - col.parts[0].rz; e.last[c] = z;
-    }
-  }
-  function landUnbraceTick(dt) {
-    for (let i = UNBRACE.length - 1; i >= 0; i--) {
-      const e = UNBRACE[i], gt = e.a.gait;
-      e.t += dt;
-      const w = e.t >= UNBRACE_T || !gt || e.a.dead || e.a._seizing ? 0 : 1 - smooth(e.t / UNBRACE_T);
-      if (gt && gt.cols && !e.a._seizing) {
-        for (let c = 0; c < gt.cols.length && c < e.off.length; c++) {
-          const col = gt.cols[c], z = col.parts[0].m.rotation.z;
-          // the gait's own angle this frame: fresh if it wrote one, else
-          // ours less the brace we added
-          const base = z !== e.last[c] ? z : z - e.off[c] * e.w0;
-          landColTurn(col, base + e.off[c] * w);
-          e.last[c] = col.parts[0].m.rotation.z;
-        }
-      }
-      e.w0 = w;
-      if (w <= 0) UNBRACE.splice(i, 1);
-    }
+    } else if (h.style === "pin") {
+      const p = h.hold > 0.1 ? Math.min(1, h.t / h.hold) : 0;
+      if (p > PIN_YANK_A && p < PIN_YANK_B && h.styBeat < 0) { h.styBeat = 0; h.beatHit = 1; predatorTrauma(0.65); }
+    } else h.styT += dt;
   }
 
   // the held limb solved so the bitten point of its lower segment is at T,
@@ -2547,28 +2377,6 @@
     _cQ.x = p2.x + d2x * t; _cQ.y = p2.y + d2y * t; _cQ.z = p2.z + d2z * t;
     return Math.hypot(_cP.x - _cQ.x, _cP.y - _cQ.y, _cP.z - _cQ.z);
   }
-  function landBeastCaps(Lp, g) {
-    if (Lp.caps) return Lp.caps;
-    const caps = [];
-    const kids = g.children;
-    for (let i = 0; i < kids.length; i++) {
-      const m = kids[i];
-      if (!m.isMesh || !m.geometry) continue;
-      const geo = m.geometry;
-      if (!geo.boundingBox) geo.computeBoundingBox();
-      const bb = geo.boundingBox;
-      const hx = (bb.max.x - bb.min.x) / 2, hy = (bb.max.y - bb.min.y) / 2, hz = (bb.max.z - bb.min.z) / 2;
-      const cx = (bb.max.x + bb.min.x) / 2, cy = (bb.max.y + bb.min.y) / 2, cz = (bb.max.z + bb.min.z) / 2;
-      let r, a, b;
-      if (hx >= hy && hx >= hz) { r = (hy + hz) * 0.425; a = new THREE.Vector3(cx - hx + r, cy, cz); b = new THREE.Vector3(cx + hx - r, cy, cz); }
-      else if (hy >= hz) { r = (hx + hz) * 0.425; a = new THREE.Vector3(cx, cy - hy + r, cz); b = new THREE.Vector3(cx, cy + hy - r, cz); }
-      else { r = (hx + hy) * 0.425; a = new THREE.Vector3(cx, cy, cz - hz + r); b = new THREE.Vector3(cx, cy, cz + hz - r); }
-      if (!(r > 0.01)) continue;
-      caps.push({ m: m, a: a, b: b, r: r, wa: new THREE.Vector3(), wb: new THREE.Vector3(), wr: 0 });
-    }
-    Lp.caps = caps;
-    return caps;
-  }
   const _pc = THREE ? [0, 1, 2, 3, 4, 5, 6, 7, 8].map(() => ({ a: new THREE.Vector3(), b: new THREE.Vector3(), r: 0 })) : null;
   const _pcK = ["la", "ra", "ll", "rl"];
   function landPersonCaps(h, ch) {
@@ -2598,15 +2406,8 @@
   }
   // the animal's capsules where it stands now
   function landBeastCapsWorld(h) {
-    const ag = h.attacker && h.attacker.group;
-    const caps = landBeastCaps(h.land, ag);
-    ag.updateMatrixWorld(true);
-    for (let i = 0; i < caps.length; i++) {
-      const c = caps[i], mw = c.m.matrixWorld;
-      c.wa.copy(c.a).applyMatrix4(mw); c.wb.copy(c.b).applyMatrix4(mw);
-      c.wr = c.r * mw.getMaxScaleOnAxis();
-    }
-    return caps;
+    h.attacker.group.updateMatrixWorld(true);
+    return h.land.caps = CBZ.beastMove.capsules(h.land.rig, h.land.caps);
   }
   // the deepest the person is into the animal (negative: the gap between
   // them), with the way out across the ground in _cOut
@@ -2689,7 +2490,7 @@
     L.down = smooth(L.fall);
     // the trunk: hauled forward on a pull, braced back between; the shake
     // twists it through the held limb
-    const pull = h.phase === "hold" && h.land.kind !== "beast" && L.pullT < h.land.P.pullOn ? 1 : 0;
+    const pull = h.phase === "hold" && L.pullT < h.land.P.pullOn ? 1 : 0;
     L.lean += ((pull ? -0.8 : 0.5) - L.lean) * (1 - Math.exp(-6 * dt));
     const arm = L.part !== "leg";
     L.yaw = turnToward(L.yaw, arm ? Math.atan2(L.ux, L.uz) : Math.atan2(-L.side * L.uz, L.side * L.ux), 9 * dt);
@@ -2848,11 +2649,6 @@
     const L = h.lst, ch = victimChar(h), a = h.attacker;
     if (a && a._landGrip) { a._landGrip.on = false; a._landGrip.now = false; }
     if (a) a.faceH = null;
-    // a rigid body stands where it held
-    if (a && a.group && h.land && h.land.kind === "beast" && L.bx != null) {
-      a.group.position.x = L.bx; a.group.position.z = L.bz;
-      a.group.position.y = landAnimalGround(L.bx, L.bz, a.group.position.y);
-    }
     if (!ch || !ch.group) return;
     const yaw = L.yaw || 0;
     if (L.down < 0.5) {
@@ -3142,7 +2938,6 @@
   }
 
   function seizeTick(dt) {
-    if (UNBRACE.length) landUnbraceTick(dt);
     if (!SEIZES.length) return;
     if (!on()) { for (let i = SEIZES.length - 1; i >= 0; i--) endSeize(SEIZES[i], "aborted"); return; }
     for (let i = SEIZES.length - 1; i >= 0; i--) {
@@ -3181,10 +2976,9 @@
           if (h.land.kind === "beast") landAnchor(h, dt, true); else landTurn(h, dt);
         }
         // the teeth close when they are ON the part (a lunge that still has
-        // ground to cover gets a few more frames, never a jump; a bestiary
-        // mouth waits longer, for the falling person's limb to come to it)
+        // ground to cover gets a few more frames, never a jump)
         const ready = h.marine ? (h.t >= S_WIND && (h.mst.gap < 0.06 || h.t >= S_WIND + 0.4))
-          : h.land ? (h.t >= S_WIND && (h.lst.gap < (h.land.kind === "beast" ? 0.04 : 0.12) || h.t >= S_WIND + (h.land.kind === "beast" ? 0.7 : 0.35))) : h.t >= S_WIND;
+          : h.land ? (h.t >= S_WIND && (h.lst.gap < 0.12 || h.t >= S_WIND + 0.35)) : h.t >= S_WIND;
         if (ready) {
           h.phase = "strike"; h.t = 0;
           if (h.marine) { marineContact(h); anchorVictim(h); }
