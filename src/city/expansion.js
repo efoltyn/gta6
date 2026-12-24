@@ -1096,28 +1096,54 @@
       for (let lz = -70; lz <= 70; lz += 12) push(ok(106, lz, false));
       return out;
     }
-    function islandTrees() {
+    /* ONE LIST, KNOWN BEFORE A HOUSE STANDS. The far trees (world/far_stand.js) are planted when the world is made, the near
+       ones when a phone comes to the district: both off this list. It is read against the plan's houses and doors, not the
+       built ones, and each tree is its own ground's (hash01), whoever was built before it. */
+    let treeList = null;
+    function treePlan() {
+      if (treeList) return treeList;
+      const lots0 = lots.length, placed0 = placed.length, hsh = CBZ.hash01 || function () { return 0.5; };
+      const stand = function (x, z, w, d, side) { placed.push({ x: x, z: z, w: w, d: d }); if (side != null) lots.push({ building: { door: doorOf(x, z, w, d, side) } }); };
+      for (const t of PLAN_TOWERS) stand(cx + t.x, cz + t.z, t.w, t.d, t.side);
+      for (const h of PLAN_HOUSES) stand(cx + h.x, cz + h.z, h.w, h.d, h.side);
+      stand(cx + SHOWROOM_AT.x, cz + SHOWROOM_AT.z, SHOWROOM_W, SHOWROOM_D, SHOWROOM_AT.side);
+      { const SZ = CBZ.FUEL_STATION_SIZE || { frontage: 24, depth: 26 }; stand(cx + GAS_AT.x, cz + GAS_AT.z, SZ.frontage, SZ.depth, null); }
       const trees = [];
-      for (const site of treeSites()) {
-        const x = site[0], z = site[1];
-        const broad = rng() < 0.5;                 // mix conifers + round broadleaf
-        const h = (broad ? 4.0 : 5.0) + rng() * 3.5;
+      let sites = [];
+      try { sites = treeSites(); } finally { lots.length = lots0; placed.length = placed0; }
+      for (const site of sites) {
+        const x = site[0], z = site[1], u = function (k) { return hsh(x, z, 0x7f0 + k); };
+        const broad = u(0) < 0.5;                 // mix conifers + round broadleaf
+        const h = (broad ? 4.0 : 5.0) + u(1) * 3.5;
+        const bark = 0.32 + u(8) * 0.14;
         trees.push({
           x, z, h, broad,
-          tr: 0.7 + rng() * 0.5,                   // trunk radius scale
-          rot: rng() * 6.28,
-          lean: (rng() - 0.5) * 0.05,
-          cR: broad ? h * (0.40 + rng() * 0.16) : 0.85 + rng() * 0.5,
-          cH: broad ? h * (0.55 + rng() * 0.2) : h * (0.95 + rng() * 0.2),
-          cY: broad ? h * (0.7 + rng() * 0.1) : h * 0.5,
+          tr: 0.7 + u(2) * 0.5,                   // trunk radius scale
+          rot: u(3) * 6.28,
+          lean: (u(4) - 0.5) * 0.05,
+          cR: broad ? h * (0.40 + u(5) * 0.16) : 0.85 + u(5) * 0.5,
+          cH: broad ? h * (0.55 + u(6) * 0.2) : h * (0.95 + u(6) * 0.2),
+          cY: broad ? h * (0.7 + u(7) * 0.1) : h * 0.5,
+          bark: [bark, bark * 0.62, bark * 0.36],
+          leaf: broad ? [0.24 + u(9) * 0.16, 0.46 + u(10) * 0.16, 0.18 + u(11) * 0.08] : [0.10 + u(9) * 0.08, 0.30 + u(10) * 0.14, 0.14 + u(11) * 0.07],
         });
       }
       // (the boards of the island's edge, props.js annexSpots, are read past no crown)
-      { const A = CBZ.city && CBZ.city.arena && CBZ.city.arena.annex || city.annex; if (A && A.radius > 40) for (let i = trees.length - 1; i >= 0; i--) {
+      { const A = { cx: cx, cz: cz, radius: R }; if (A.radius > 40) for (let i = trees.length - 1; i >= 0; i--) {
         const x = trees[i].x - A.cx, z = trees[i].z - A.cz, e = A.radius - 14;
         if (Math.abs(x - 24) < 9 && z > e - 34 || Math.abs(x + 24) < 9 && z < 34 - e || x < 34 - e && (Math.abs(z + 32) < 9 || Math.abs(z - 34) < 9)) trees.splice(i, 1);
       } }
-      const N = trees.length;
+      return (treeList = trees);
+    }
+    // the crown's box is 1.2 high and 0.6 round at scale 1 (the crown geometry below)
+    function farTrees() {
+      if (!CBZ.farStand || !CBZ.farStand.wanted()) return;
+      CBZ.farStand.trees("annex", root, treePlan().map(function (t) {
+        return { x: t.x, y: -0.2, z: t.z, h: t.cY + 0.3, top: t.cY + 0.2 + 1.2 * t.cH * (t.broad ? 0.9 : 1), r: 0.6 * t.cR, bole: 0.3 * t.tr, rgb: t.leaf, ry: t.rot };
+      }));
+    }
+    function islandTrees() {
+      const trees = treePlan(), N = trees.length;
       if (!N) return;
 
       // unit geometries (base at y=0 so per-instance Y-scale grows upward)
@@ -1191,10 +1217,9 @@
           CBZ.treeRegisterTree("island", 0, parts);
         }
         // colours
-        const s = 0.32 + rng() * 0.14; col.setRGB(s, s * 0.62, s * 0.36);    // bark
+        col.setRGB(t.bark[0], t.bark[1], t.bark[2]);
         tCol[i * 3] = col.r; tCol[i * 3 + 1] = col.g; tCol[i * 3 + 2] = col.b;
-        if (t.broad) col.setRGB(0.24 + rng() * 0.16, 0.46 + rng() * 0.16, 0.18 + rng() * 0.08);
-        else col.setRGB(0.10 + rng() * 0.08, 0.30 + rng() * 0.14, 0.14 + rng() * 0.07);
+        col.setRGB(t.leaf[0], t.leaf[1], t.leaf[2]);
         cCol[i * 3] = col.r; cCol[i * 3 + 1] = col.g; cCol[i * 3 + 2] = col.b;
       }
       trunkIM.instanceColor = new THREE.InstancedBufferAttribute(tCol, 3);
@@ -1202,6 +1227,7 @@
       trunkIM.instanceMatrix.needsUpdate = true;
       crownIM.instanceMatrix.needsUpdate = true;
       root.add(trunkIM); root.add(crownIM);
+      if (CBZ.farStand) CBZ.farStand.real("annex", trunkIM);
       // contact: the crown's footprint in shade on the turf (the island
       // surface is flat at y = 0)
       if (CBZ.treeFoot) {
@@ -1354,6 +1380,7 @@
       build3D.streamed = true;
       const aJob = CBZ.sliceAt({ minX: cx - R, maxX: cx + R, minZ: cz - R, maxZ: cz + R }, function () { for (const _ of run3D()); }, { name: "annex-3d", defer: true, gen: run3D });
       if (aJob) aJob.noFree = true;
+      farTrees();
     } else {
       for (const _ of run3D());
     }

@@ -1778,6 +1778,8 @@
     for (const fn of builtPlans(A)) {
       let list = [];
       try { list = fn() || []; } catch (e) { console.error("[metro built plan]", e); }
+      // (its trees stand with its houses' copies: a town had its roofs on the horizon and no tree till it was built)
+      if (list.trees && CBZ.townKit && CBZ.townKit.farTrees && CBZ.farStand && CBZ.farStand.wanted()) { try { CBZ.townKit.farTrees(root, list.trees); } catch (e) { console.error("[far trees]", e); } }
       for (const r of list) {
         /* A FILLING STATION IS NOT A SHELL, and a plan says where one stands:
            the spot is held empty, or the slice manifest's measured record of

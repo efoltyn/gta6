@@ -771,8 +771,18 @@
       m.name = "town-trees"; o.root.add(m);
     }
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    if (o.key && CBZ.farStand) CBZ.farStand.real(o.key, tIM);
     return { count: n };
   }
+  // the same trees from afar, before the town is built (world/far_stand.js); o as above
+  function farTrees(root, o) {
+    if (!CBZ.farStand || !o || !o.list || !o.list.length) return null;
+    return CBZ.farStand.trees(o.key, root, o.list.map(function (t) {
+      const sc = (t.s || 1.9) * (0.9 + 0.25 * h01(t.x, t.z, 0x7e3)), a = h01(t.x, t.z, 0x7e2) < 0.5;
+      return { x: t.x, y: o.y || 0, z: t.z, h: 2.3 * sc, top: (2.3 + (o.conifer ? 3.9 : 2.7)) * sc, r: (o.conifer ? 1.05 : 1.25) * sc, bole: 0.13 * sc, conifer: !!o.conifer,
+        hex: o.conifer ? (a ? 0x47744f : 0x52805a) : a ? 0x5f9a4c : 0x76a856, ry: h01(t.x, t.z, 0x7e1) * 6.283 };
+    }));
+  }
 
-  CBZ.townKit = { church: church, school: school, waterTower: waterTower, sheds: sheds, laneEnds: laneEnds, villageGate: villageGate, boma: boma, trees: trees };
+  CBZ.townKit = { church: church, school: school, waterTower: waterTower, sheds: sheds, laneEnds: laneEnds, villageGate: villageGate, boma: boma, trees: trees, farTrees: farTrees };
 })();

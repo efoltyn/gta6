@@ -716,12 +716,13 @@
        answered "taken" for every edge lot of Dry Gulch and Pinecrest: the
        ground kept for the town was refusing the town. */
     let nearTaken = null;
+    const PR = CBZ.placement || null;            // (a plan reserves nothing, but it reads: its edge is the edge that will be built)
     function takenNear() {
       if (nearTaken) return nearTaken;
       nearTaken = [];
       const bx0 = minX - 60, bx1 = maxX + 60, bz0 = minZ - 60, bz1 = maxZ + 60;
       let snap = null;
-      try { snap = P && P.snapshot ? P.snapshot() : null; } catch (e) { snap = null; }
+      try { snap = PR && PR.snapshot ? PR.snapshot() : null; } catch (e) { snap = null; }
       if (!snap) return (nearTaken = null);
       for (const r of snap) {
         if (!r || r.stackable || !(r.maxX > bx0 && r.minX < bx1 && r.maxZ > bz0 && r.minZ < bz1)) continue;
@@ -780,7 +781,7 @@
       // what already stands there
       const tk = takenNear();
       if (tk) { for (let q = 0; q < tk.length; q++) { const t = tk[q]; if (x1 > t.minX && x0 < t.maxX && z1 > t.minZ && z0 < t.maxZ) { fringeNo.taken++; return false; } } }
-      else if (P && P.isFree) { try { if (!P.isFree({ minX: x0, maxX: x1, minZ: z0, maxZ: z1 })) { fringeNo.taken++; return false; } } catch (e) {} }
+      else if (PR && PR.isFree) { try { if (!PR.isFree({ minX: x0, maxX: x1, minZ: z0, maxZ: z1 })) { fringeNo.taken++; return false; } } catch (e) {} }
       // water, and ground that is not level
       const pts = [[x0, z0], [x1, z0], [x0, z1], [x1, z1], [(x0 + x1) / 2, (z0 + z1) / 2]];
       for (const pt of pts) {
@@ -820,7 +821,7 @@
               gap: fl === "desert" ? 0.45 : 0.28,
               sites: Object.assign({ church: true, school: cols * rows >= 4, tower: fl !== "snow" && fl !== "port" && fl !== "fishing" && cfg.shopDress !== "adobe" }, cfg.sites || null) });
           } catch (e) { FR = null; twarn("fringe " + cfg.name, e); }
-          if (!PLAN && fcache && FR) fcache[fkey] = FR;
+          if (fcache && FR) fcache[fkey] = FR;           // (a plan's too: what stands far off is what will be built)
         }
         if (!PLAN) {
           (CBZ._townEdge = CBZ._townEdge || {})[cfg.name || "town"] = Object.assign({ lots: FR ? FR.lots.length : -1, sites: FR ? FR.sites.map(function (q) { return q.kind + "@" + Math.round(q.x) + "," + Math.round(q.z); }) : [], stubs: FR ? FR.stubs.length : 0 }, fringeNo);
@@ -831,6 +832,40 @@
           reserveRect({ minX: lt.cx - lt.w / 2, maxX: lt.cx + lt.w / 2, minZ: lt.cz - lt.d / 2, maxZ: lt.cz + lt.d / 2 });
         }
       }
+    }
+
+    /* (ONE LIST for the trees a town plants and for the far ones that stand there before it: a phone plans every town when
+       the world is made and builds it when somebody comes. Kept with the edge, so a town built a second time has the same
+       trees, and does not find its own first houses in their way.) */
+    const edgeKey = "town@" + Math.round(cx) + "," + Math.round(cz);
+    function edgeTrees(fl) {
+      /* THE TREES AT THE EDGE: behind the last gardens, down one side of
+         each lane, in the churchyard and the school yard. Few in the
+         desert, conifers in the mountains. Only on ground nobody has. */
+      if (FR.treeAt) return FR.treeAt;
+      const treeAt = FR.treeAt = [], sparse = fl === "desert" ? 0.25 : 1;
+      const tree = function (x, z, sc, sure) {
+        if (!sure && h01(x, z, 0x7ea) > 0.62 * sparse) return;
+        if (!sure && !fringeFree(x - 1.2, x + 1.2, z - 1.2, z + 1.2)) return;
+        for (const sh of FR.sheds) if (Math.hypot(sh.x - x, sh.z - z) < 3.5) return;
+        treeAt.push({ x: x, z: z, s: sc });
+      };
+      for (const lt of FR.lots) {
+        const n = lt.door, tx = -n.nz, tz = n.nx, back = (n.nx ? lt.w : lt.d) / 2 + 2.6, half = (n.nx ? lt.d : lt.w) / 2;
+        for (const q of [-0.55, 0.5]) tree(lt.cx - n.nx * back + tx * half * q, lt.cz - n.nz * back + tz * half * q, 1.7 + 0.7 * h01(lt.cx + q, lt.cz, 0x7eb));
+      }
+      for (const st of FR.stubs) {
+        const ux = Math.sign(st.x1 - st.x0), uz = Math.sign(st.z1 - st.z0), len = Math.abs(st.x1 - st.x0) + Math.abs(st.z1 - st.z0);
+        const sd = h01(st.x0, st.z0, 0x7ec) < 0.5 ? -1 : 1;
+        for (let a = 7; a < len - 2; a += 10) tree(st.x0 + ux * a - uz * sd * (st.w / 2 + 2.4), st.z0 + uz * a + ux * sd * (st.w / 2 + 2.4), 1.8);
+      }
+      for (const si of FR.sites) {
+        if (si.kind === "tower") continue;
+        // its back corners (the church's and the school's yards are clear there)
+        const ox = -si.nx, oz = -si.nz, bk = (si.nx ? si.w : si.d) / 2 - 2.6, sdw = (si.nx ? si.d : si.w) / 2 - 2.6;
+        for (const q of [-1, 1]) tree(si.x + ox * bk + (-oz) * sdw * q, si.z + oz * bk + ox * sdw * q, 2.2, true);
+      }
+      return treeAt;
     }
 
     // ANCHOR PLAN — now that lots[] exist, ask the composer which central lots
@@ -1674,6 +1709,7 @@
        Lowport's green, that one walks through. (city/metro.js BUILT) */
     if (PLAN) {
       if (deal) for (const lt of lots) if (lt === deal.green || (deal.assign && !deal.assign.has(lt))) planned.push({ x: lt.cx, z: lt.cz, w: lt.w - 1, d: lt.d - 1, empty: true });
+      if (FR && CBZ.townKit) { const fl = String((comp && comp.flavor) || ""); planned.trees = { key: edgeKey, y: 0.03, list: edgeTrees(fl), conifer: fl === "snow" }; }
       return planned;
     }
     if (HAS_KIT) {
@@ -2223,35 +2259,11 @@
           else if (si.kind === "tower") TK.waterTower(o);
         } catch (e) { twarn("edge " + cfg.name + " " + si.kind, e); }
       }
-      /* THE TREES AT THE EDGE: behind the last gardens, down one side of
-         each lane, in the churchyard and the school yard. Few in the
-         desert, conifers in the mountains. Only on ground nobody has. */
-      const treeAt = [], sparse = fl === "desert" ? 0.25 : 1;
-      const tree = function (x, z, sc, sure) {
-        if (!sure && h01(x, z, 0x7ea) > 0.62 * sparse) return;
-        if (!sure && !fringeFree(x - 1.2, x + 1.2, z - 1.2, z + 1.2)) return;
-        for (const sh of FR.sheds) if (Math.hypot(sh.x - x, sh.z - z) < 3.5) return;
-        treeAt.push({ x: x, z: z, s: sc });
-      };
-      for (const lt of FR.lots) {
-        const n = lt.door, tx = -n.nz, tz = n.nx, back = (n.nx ? lt.w : lt.d) / 2 + 2.6, half = (n.nx ? lt.d : lt.w) / 2;
-        for (const q of [-0.55, 0.5]) tree(lt.cx - n.nx * back + tx * half * q, lt.cz - n.nz * back + tz * half * q, 1.7 + 0.7 * h01(lt.cx + q, lt.cz, 0x7eb));
-      }
-      for (const st of FR.stubs) {
-        const ux = Math.sign(st.x1 - st.x0), uz = Math.sign(st.z1 - st.z0), len = Math.abs(st.x1 - st.x0) + Math.abs(st.z1 - st.z0);
-        const sd = h01(st.x0, st.z0, 0x7ec) < 0.5 ? -1 : 1;
-        for (let a = 7; a < len - 2; a += 10) tree(st.x0 + ux * a - uz * sd * (st.w / 2 + 2.4), st.z0 + uz * a + ux * sd * (st.w / 2 + 2.4), 1.8);
-      }
-      for (const si of FR.sites) {
-        if (si.kind === "tower") continue;
-        // its back corners (the church's and the school's yards are clear there)
-        const ox = -si.nx, oz = -si.nz, bk = (si.nx ? si.w : si.d) / 2 - 2.6, sdw = (si.nx ? si.d : si.w) / 2 - 2.6;
-        for (const q of [-1, 1]) tree(si.x + ox * bk + (-oz) * sdw * q, si.z + oz * bk + ox * sdw * q, 2.2, true);
-      }
+      const treeAt = edgeTrees(fl);
       try {
         TK.sheds({ root: root, x: cx, z: cz, y: 0.03, wood: fl === "desert" ? 0x8f7146 : undefined, list: FR.sheds.filter(function (sh) { return sh.lot && sh.lot._rec; }) });
         TK.laneEnds({ root: root, x: cx, z: cz, y: 0.03, list: ends });
-        TK.trees({ root: root, y: 0.03, list: treeAt, conifer: fl === "snow" });
+        TK.trees({ root: root, y: 0.03, list: treeAt, conifer: fl === "snow", key: edgeKey });
       } catch (e) { twarn("edge " + cfg.name, e); }
       if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     }

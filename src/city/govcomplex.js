@@ -2699,6 +2699,58 @@
     repeat(F.root, g, EST.topiary, W, function () { return 0; });
     for (const w of W) col(w.x, w.z, 0.6, 0.6, 0, 1.5);
   }
+  /* WHERE A SEAT OF GOVERNMENT HAS ITS TREES, before it is built and after: a phone builds the Capitol when its player comes
+     within three hundred metres, and its allees stood up in the lawn in front of him. The list says it once; the builder
+     plants the near trees off it, the start of the world the far ones (world/far_stand.js). Local (u, v), +v to the gate. */
+  const SITE_TREES = {
+    capitol: function () {
+      const tp = [];
+      for (let v = 31; v <= 86; v += 11) if (Math.abs(v - 63) > 4) for (const s of [-1, 1]) { tp.push([s * 33, v]); tp.push([s * 78, v]); }
+      for (const s of [-1, 1]) tp.push([s * 78, 20]);
+      for (let u = -110; u <= 110; u += 22) tp.push([u, -101]);
+      for (let v = -64; v <= 8; v += 18) { tp.push([127, v]); tp.push([-127, v]); tp.push([118, v + 9]); }
+      for (const q of [[-124, -104], [124, -104], [100, -92], [-100, -100], [56, 12], [-56, 12], [70, -100]]) tp.push(q);
+      return tp;
+    },
+    agency: function () {
+      return [
+        [-72, -16], [-72, -28], [110, -16], [110, -32], [126, -16], [138, -28],
+        [-114, -18], [-132, -18], [-132, -46], [-132, -74], [-114, -74],
+        [136, -54], [142, -80],
+        [-150, 42], [-150, 68], [-150, 94], [44, 42], [44, 68], [44, 94], [138, 36], [138, 64], [138, 92],
+      ];
+    },
+    cityhall: function () {
+      const tp = [];
+      for (let v = -52; v <= 28; v += 16) for (const s of [-1, 1]) tp.push([s * 65, v]);
+      for (let u = -44; u <= 44; u += 22) tp.push([u, -59]);
+      for (const q of [[-47, 4], [47, 4], [-48, -24], [48, -24]]) tp.push(q);
+      return tp;
+    },
+  };
+  function estateTrees(spec, T, dv0, hv, DW) {
+    const tp = [];
+    if (T.allee) for (let v = dv0 + 12; v < hv - 16; v += 12) for (const s of [-1, 1]) tp.push([s * (DW / 2 + 8.5), v]);
+    for (const t of (spec.trees || [])) tp.push(t);
+    return tp;
+  }
+  function siteTreeSize(x, z) { return 0.92 + h01(x, z, 0x7e5) * 0.22; }
+  function farSiteTrees(city, site, def) {
+    if (!CBZ.farStand || !CBZ.farStand.wanted() || !city.root) return;
+    const spec = def.id === "execmansion" ? MANSION_ESTATE : def.id === "governor" ? GOVERNOR_ESTATE : def.estate || null;
+    const c = { rect: site.rect, cx: site.cx, cz: site.cz, root: city.root };
+    let pts = null, F = estateFrame(c, 1);
+    if (SITE_TREES[def.id]) pts = SITE_TREES[def.id]();
+    else if (spec) {
+      F = estateFrame(c, spec.gateSide != null ? spec.gateSide : def.gateSide != null ? def.gateSide : 1);
+      const T = Object.assign({}, EST_TIER[spec.tier || 3] || EST_TIER[3], spec.security || {}), v1 = spec.forecourt && spec.forecourt.v1;
+      pts = estateTrees(spec, v1 == null ? Object.assign(T, { allee: false }) : T, v1, F.hv, spec.driveW || 11);
+    }
+    if (pts && pts.length) CBZ.farStand.trees("gov:" + def.id, city.root, pts.map(function (p) {
+      const q = F.p(p[0], p[1]), sc = siteTreeSize(q.x, q.z);
+      return { x: q.x, y: YP, z: q.z, h: 3.6 * sc, top: 9.2 * sc, r: 2.9 * sc, bole: 0.22 * sc, conifer: true, hex: 0x5a8a45, ry: h01(q.x, q.z, 0x7e6) * 6.283 };
+    }));
+  }
   // TREES from the shared vegetation kit (leaf-card crowns, painted bark) —
   // the same trees the streets use, instanced, each with a trunk collider.
   function trees(F, pts, big, opts) {
@@ -2717,7 +2769,7 @@
     const ti = [], ci = [], feet = [], base = big ? 3.6 : 2.7, baseY = opts.y != null ? opts.y : YP;
     for (const p of pts) {
       const q = F.p(p[0], p[1]);
-      const sc = 0.92 + h01(q.x, q.z, 0x7e5) * 0.22, ry = h01(q.x, q.z, 0x7e6) * 6.283;
+      const sc = siteTreeSize(q.x, q.z), ry = h01(q.x, q.z, 0x7e6) * 6.283;
       // the base sits on the PAD (YP) and the lawn (YG) covers its foot: seated 4 cm
       ti.push({ x: q.x, y: baseY, z: q.z, ry: ry, sx: sc, sy: sc, sz: sc });
       ci.push({ x: q.x, y: baseY + base * sc, z: q.z, ry: ry, sx: sc, sy: sc, sz: sc });
@@ -2726,6 +2778,7 @@
       if (!opts.noFoot) feet.push(q.x, YG, q.z, (big ? 3.1 : 2.3) * sc, (big ? 1.2 : 0.95) * sc);
     }
     const a = instances(F.root, trunk, tm, ti);
+    if (opts.site && a && CBZ.farStand) CBZ.farStand.real("gov:" + opts.site, a);
     const b = instances(F.root, crown, crm, ci);
     if (!opts.noFoot && CBZ.treeFoot && feet.length) CBZ.treeFoot.add(F.root, feet, { name: "estate-trees" });
     if (VK && VK.depthMaterial && b) { const dm = VK.depthMaterial("foliage"); if (dm) b.customDepthMaterial = dm; }
@@ -3889,10 +3942,7 @@
       }
       lampRow(root, lp);
     }
-    const tp = [];
-    if (T.allee) for (let v = dv0 + 12; v < hv - 16; v += 12) for (const s of [-1, 1]) tp.push([s * (DW / 2 + 8.5), v]);
-    for (const t of (spec.trees || [])) tp.push(t);
-    layout.trees = trees(F, tp, true);
+    layout.trees = trees(F, estateTrees(spec, T, dv0, hv, DW), true, { site: c.site && c.site.def && c.site.def.id });
     const up = [];
     for (const s of [-1, 1]) { up.push([s * (FC.hw - 2.2), FC.v1 - 2.2]); up.push([s * (DW / 2 + 1.9), FC.v1 + 2.4]); }
     urns(F, up.concat(urnPts));
@@ -5319,13 +5369,7 @@
         bollardLine(root, cx, cz + MALL1 - 1.2, 21.6, new THREE.CylinderGeometry(0.24, 0.28, 1.0, 8), 0.28, 1.0);
         // TREES: an allee down each side of the mall, a row along each lawn's
         // outer walk, a belt along the back and the two sides, clumps in the corners
-        { const tp = [];
-          for (let v = 31; v <= 86; v += 11) if (Math.abs(v - 63) > 4) for (const s of [-1, 1]) { tp.push([s * 33, v]); tp.push([s * 78, v]); }
-          for (const s of [-1, 1]) tp.push([s * 78, 20]);
-          for (let u = -110; u <= 110; u += 22) tp.push([u, -101]);
-          for (let v = -64; v <= 8; v += 18) { tp.push([127, v]); tp.push([-127, v]); tp.push([118, v + 9]); }
-          for (const q of [[-124, -104], [124, -104], [100, -92], [-100, -100], [56, 12], [-56, 12], [70, -100]]) tp.push(q);
-          trees(F, tp, true); }
+        trees(F, SITE_TREES.capitol(), true, { site: "capitol" });
         // THE HYPHENS: an open colonnade from the centre block to each wing
         if (K) for (const s of [-1, 1]) {
           try {
@@ -5549,12 +5593,7 @@
           { u0: -64.5, v0: -20, u1: -64.5, v1: -10, h: 0.9, w: 0.75 },
           { u0: 102.5, v0: -20, u1: 102.5, v1: -10, h: 0.9, w: 0.75 },
         ], EST.hedge);
-        trees(wF, [
-          [-72, -16], [-72, -28], [110, -16], [110, -32], [126, -16], [138, -28],
-          [-114, -18], [-132, -18], [-132, -46], [-132, -74], [-114, -74],
-          [136, -54], [142, -80],
-          [-150, 42], [-150, 68], [-150, 94], [44, 42], [44, 68], [44, 94], [138, 36], [138, 64], [138, 92],
-        ], true);
+        trees(wF, SITE_TREES.agency(), true, { site: "agency" });
         // the antenna farm along the north fence, west of the annex: three
         // dishes on pedestals, each turned to its own satellite
         const plant = new Kit();
@@ -5802,11 +5841,7 @@
         }
         for (const k in SH) SH[k].finish(root, "cityhall-" + k);
         // trees round the plot's edge and on the two lawns
-        { const tp = [];
-          for (let v = -52; v <= 28; v += 16) for (const s of [-1, 1]) tp.push([s * 65, v]);
-          for (let u = -44; u <= 44; u += 22) tp.push([u, -59]);
-          for (const q of [[-47, 4], [47, 4], [-48, -24], [48, -24]]) tp.push(q);
-          trees(F, tp, true); }
+        trees(F, SITE_TREES.cityhall(), true, { site: "cityhall" });
         const lamps = [];
         for (let i = 0; i < 4; i++) { lamps.push({ x: cx - 28, z: cz + 20 + i * 11 }); lamps.push({ x: cx + 28, z: cz + 20 + i * 11 }); }
         lampRow(root, lamps);
@@ -8146,6 +8181,7 @@
       if (streamIt) {
         site._roadLaid = true; site.roads = linkRoad(city, site, streamFor(def.id + ":road"));
         site.job = CBZ.sliceAt(site.rect, siteParts, { name: "gov site " + def.id });
+        try { farSiteTrees(city, site, def); } catch (e) { console.error("[far trees] " + def.id, e); }
         // Allow visited far govcomplex sites to free cleanly on mobile when player leaves
         if (site.job) site.job.noFree = !CBZ.isMobileDevice;
       } else {

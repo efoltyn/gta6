@@ -41,7 +41,8 @@
     stands.set(key, S);
     return S;
   }
-  function hangs(o) { let p = o, n = 0; while (p && n++ < 12) { if (p === CBZ.scene) return true; p = p.parent; } return false; }
+  // (hidden for its distance, core/farcull.js, is as good as gone)
+  function hangs(o) { let p = o, n = 0; while (p && n++ < 12) { if (p._cbzFarcullHid) return false; if (p === CBZ.scene) return true; p = p.parent; } return false; }
   function step(v, to, dt) { return to > v ? Math.min(to, v + dt / GIVE_S) : Math.max(to, v - dt / GIVE_S); }
   function tick(dt) {
     const quick = CBZ.cardUp || !CBZ.game || CBZ.game.state !== "playing";
