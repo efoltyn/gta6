@@ -336,7 +336,8 @@
     for (const f of F) this.quad(P[f[0]], P[f[1]], P[f[2]], P[f[3]], color);
   };
   Acc.prototype.empty = function () { return !this.p.length; };
-  Acc.prototype.mesh = function (mat) {
+  Acc.prototype.mesh = function (mat) { const it = this.meshSteps(mat); let r = it.next(); while (!r.done) r = it.next(); return r.value; };
+  Acc.prototype.meshSteps = function* (mat) {
     if (!this.p.length) return null;
     const pSrc = this.p, nSrc = this.n, cSrc = this.c;
     const secSrc = this.sec, laneSrc = this.lane;
@@ -350,6 +351,7 @@
     const uSec = hasSec ? [] : null, uLane = hasSec ? [] : null;
     let unique = 0;
     for (let i = 0; i < nv; i++) {
+      if ((i & 511) === 511) yield;
       const i3 = i * 3;
       const x = pSrc[i3], y = pSrc[i3 + 1], z = pSrc[i3 + 2];
       const nx = Math.max(-127, Math.min(127, Math.round(nSrc[i3] * 127)));
@@ -749,6 +751,9 @@
     return out;
   }
 
+  // (steps of some milliseconds, not of thirty-two stations: the streamer weighs the world's lists between two)
+  function paced(f) { return function* () { const it = f(); for (;;) { const t0 = performance.now(); do { if (it.next().done) return; } while (performance.now() - t0 < 3); yield; } }; }
+
   function buildNow(rec, city) {
     if (rec.built) return;
     rec.built = true;
@@ -917,11 +922,13 @@
     // not depend on `want`: the first walk records them in call order, every
     // later walk of this highway replays them
     let runMemo = null, runN = 0;
-    function runsWhere(test, s0, s1, step) {
+    function runsWhere(test, s0, s1, step) { const it = runsSteps(test, s0, s1, step); let r = it.next(); while (!r.done) r = it.next(); return r.value; }
+    function* runsSteps(test, s0, s1, step) {
       if (runMemo && runMemo.done) return runMemo[runN++];
       // contiguous s-intervals where test(s) holds, at `step` resolution
-      const out = []; let a = null;
+      const out = []; let a = null, n = 0;
       for (let s = s0; s <= s1 + 1e-6; s += step) {
+        if ((++n & 31) === 0) yield;
         const ok = test(s);
         if (ok && a == null) a = s;
         if (!ok && a != null) { out.push([a, s - step]); a = null; }
@@ -1011,7 +1018,9 @@
       }
     }
 
-    function walk() {
+    /* (a piece at a time: a chunk of the freeway was 28 ms in one frame of a phone's drive, the first of its road, with the
+       scans, more. Whoever wants it now drains it.) */
+    function* walkSteps() {
     runN = 0;
 
     // ---- DECK --------------------------------------------------------------
@@ -1024,6 +1033,7 @@
       return false;
     }
     for (let i = 0; i < deckPts.length - 1; i++) {
+      if ((i & 63) === 63) yield;
       const a = deckPts[i], b = deckPts[i + 1], C = chunkOf((a.s + b.s) / 2);
       if (C.off) continue;
       const eN_a = a.cutN ? S.trav : half, eP_a = a.cutP ? S.trav : half;
@@ -1074,6 +1084,7 @@
       }
     }
 
+    yield;
     // ---- PAINT (paved only) -------------------------------------------------
     function stripe(s0, s1, lat, w, color) {
       // solid line along [s0,s1] at lateral lat, sampled on stations
@@ -1091,16 +1102,17 @@
       const endPad = 1.0;
       for (const side of [-1, 1]) {
         // outer edge line — broken where an attached ramp lane owns the edge
-        for (const r of runsWhere(function (s) { return !cutAtS(s, side) && !inGap(s, side, false); }, endPad, totalS - endPad, 2)) {
+        for (const r of yield* runsSteps(function (s) { return !cutAtS(s, side) && !inGap(s, side, false); }, endPad, totalS - endPad, 2)) {
           if (r[1] - r[0] > 1) stripe(r[0], r[1], side * (S.trav + 0.1), 0.2, WHITE);
         }
         if (S.median) {
-          for (const r of runsWhere(function (s) { return !inGap(s, 0, true); }, endPad, totalS - endPad, 2))
+          for (const r of yield* runsSteps(function (s) { return !inGap(s, 0, true); }, endPad, totalS - endPad, 2))
             if (r[1] - r[0] > 1) stripe(r[0], r[1], side * (S.medHalf - 0.1), 0.16, YELLOW);
         }
         // lane dividers: 3 m dash / 9 m gap, with a raised marker mid-gap
         for (let k = 1; k < S.lanesPerDir; k++) {
           const lat = side * (S.medHalf + k * S.laneW);
+          yield;
           for (let s = 6; s + 3 < totalS - endPad; s += 12) {
             if (inBox(s) || inBox(s + 3)) continue;
             const a = at(s), b = at(s + 3), C = chunkOf(s + 1.5);
@@ -1126,13 +1138,14 @@
         }
       }
       if (!S.median) {                                    // undivided: double yellow centreline
-        for (const r of runsWhere(function (s) { return !inGap(s, 0, true); }, endPad, totalS - endPad, 2)) {
+        for (const r of yield* runsSteps(function (s) { return !inGap(s, 0, true); }, endPad, totalS - endPad, 2)) {
           if (r[1] - r[0] < 1) continue;
           stripe(r[0], r[1], -0.2, 0.12, YELLOW); stripe(r[0], r[1], 0.2, 0.12, YELLOW);
         }
       }
     }
 
+    yield;
     // ---- MEDIAN BARRIER (F-shape) -------------------------------------------
     const CONC = col(0xa4a39b), CONC_D = col(0x8d8c85), STEEL = col(0x9aa1a8), POST = col(0x707780);
     const CUSH_Y = col(0xe2b418), CUSH_K = col(0x1f1f21), DEL_W = col(0xe8e8e2), DEL_A = col(0xd8861c);
@@ -1192,7 +1205,7 @@
         for (const g of PIERS) if (Math.hypot(p.x - g.x, p.z - g.z) < g.r) return true;
         return false;
       };
-      for (const r of runsWhere(function (s) { return !inGap(s, 0, true) && !pierHit(s); }, 3, totalS - 3, 2)) {
+      for (const r of yield* runsSteps(function (s) { return !inGap(s, 0, true) && !pierHit(s); }, 3, totalS - 3, 2)) {
         if (r[1] - r[0] < 6) continue;
         extrude(null, r[0], r[1], 0, F_SHAPE, CONC, 0, false);
         cushion(r[0], 0, -1); cushion(r[1], 0, 1);
@@ -1201,6 +1214,7 @@
       for (const c of pendingCushions) addWallColliders(c[0], c[1], c[2], 0.33, 0.9, 0);
     }
 
+    yield;
     // ---- GUARDRAILS, RIP-RAP FILL, DELINEATORS ------------------------------
     function railWanted(p, side) {
       if (S.isDirt) return false;
@@ -1213,7 +1227,7 @@
       if (BR && BR.onFill(p.s)) return true;                        // up on a bridge approach: a drop either side
       return false;
     }
-    function stoneStrip(side, s0, s1) {
+    function* stoneStrip(side, s0, s1) {
       // armour stone from the deck edge down below the sea surface
       const seaY = (CBZ.SEA_Y != null ? CBZ.SEA_Y : -0.48);
       const rows = [[0, 0], [0.7, -0.12], [1.9, -0.75], [3.2, -1.55], [4.8, -2.7]];
@@ -1237,6 +1251,7 @@
         return [p.x + p.nx * (lat + side * (r ? (jx - 0.5) * 0.5 : 0)), y, p.z + p.nz * (lat + side * (r ? (jx - 0.5) * 0.5 : 0))];
       }
       for (let i = 0; i < fine.length - 1; i++) {
+        if ((i & 31) === 31) yield;
         const a = fine[i], b = fine[i + 1], C = chunkOf((a.s + b.s) / 2);
         if (C.off) continue;
         for (let r = 0; r < rows.length - 1; r++) {
@@ -1245,11 +1260,13 @@
         }
       }
     }
-    function guardrail(side, s0, s1, collide) {
+    function* guardrail(side, s0, s1, collide) {
       const lat = side * (half - 0.45);
       const beamProf = W_BEAM.map(function (q) { return [side * q[0], q[1]]; });
       extrude(null, s0, s1, lat, beamProf, STEEL, 0.62, false);
+      let post = 0; yield;
       for (let s = s0; s <= s1 + 0.01; s += 1.905) {
+        if ((++post & 31) === 0) yield;
         if (chunkOf(s).off) continue;
         const p = at(Math.min(s, s1)), C = chunkOf(s), y = yAt(p, lat);
         const x = p.x + p.nx * (lat + side * 0.12), z = p.z + p.nz * (lat + side * 0.12);
@@ -1267,19 +1284,19 @@
     }
     for (const side of [-1, 1]) {
       // water fill
-      for (const r of runsWhere(function (s) { const p = at(s, _atS); return side < 0 ? waterSide(p, -1) : waterSide(p, 1); }, 0, totalS, 4)) {
-        stoneStrip(side, Math.max(0, r[0] - 4), Math.min(totalS, r[1] + 4));
+      for (const r of yield* runsSteps(function (s) { const p = at(s, _atS); return side < 0 ? waterSide(p, -1) : waterSide(p, 1); }, 0, totalS, 4)) {
+        yield* stoneStrip(side, Math.max(0, r[0] - 4), Math.min(totalS, r[1] + 4));
       }
       if (S.isDirt) continue;
       // rails: water edges (solid), curve outsides (visual on arcs)
-      for (const r of runsWhere(function (s) {
+      for (const r of yield* runsSteps(function (s) {
         const p = at(s);
         p.cutN = isCut(p, -1); p.cutP = isCut(p, 1);
         p.wN = side < 0 && waterSide(p, -1); p.wP = side > 0 && waterSide(p, 1);
         return railWanted(p, side) && !inGap(s, side, false);
       }, 2, totalS - 2, 2)) {
         if (r[1] - r[0] < 16) continue;
-        guardrail(side, r[0], r[1], true);
+        yield* guardrail(side, r[0], r[1], true);
       }
       // delineators where there is no rail
       for (let s = 20; s < totalS - 10; s += 48) {
@@ -1309,6 +1326,7 @@
       }
     }
 
+    yield;
     // ---- SOUND WALLS near towns --------------------------------------------
     if (towns) {
       if (towns.length) {
@@ -1363,9 +1381,10 @@
             return false;
           };
           for (const run of runs) {
-            for (const r of runsWhere(near, st[run.i0].s + 6, st[run.i1].s - 6, 4)) {
+            for (const r of yield* runsSteps(near, st[run.i0].s + 6, st[run.i1].s - 6, 4)) {
               if (r[1] - r[0] < 30) continue;
               const lat = side * wallLat;
+              yield;
               for (let s = r[0]; s < r[1] - 0.5; s += 4) {
                 const e = Math.min(r[1], s + 4), m = at((s + e) / 2), C = chunkOf(m.s);
                 if (C.off) continue;
@@ -1382,19 +1401,23 @@
       }
     }
 
-    }   // walk()
+    }   // walkSteps()
+    function walk() { const it = walkSteps(); while (!it.next().done) {} }
 
     // ---- emit chunk meshes ---------------------------------------------------
     const deckMat = deckLayer(S.isDirt ? "dirt" : (S.theme === "concrete" ? "concrete" : "asphalt"), S.layer || 0);
-    function emit(list, cols, group) {
+    function emit(list, cols, group) { const it = emitSteps(list, cols, group); while (!it.next().done) {} }
+    function* emitSteps(list, cols, group) {
       for (const C of list) {
         if (!C) continue;
-        const d = C.deck.mesh(deckMat);
+        const d = yield* C.deck.meshSteps(deckMat);
         if (d) { d.receiveShadow = true; group.add(d); }
+        yield;
         const detail = [];
-        const pm = C.paint.mesh(M.paint);
+        const pm = yield* C.paint.meshSteps(M.paint);
         if (pm) { pm.renderOrder = 1; pm.userData.roadPaint = true; group.add(pm); detail.push(pm); }
-        const fm = C.furn.mesh(M.furn);
+        yield;
+        const fm = yield* C.furn.meshSteps(M.furn);
         if (fm) { fm.castShadow = false; fm.receiveShadow = true; group.add(fm); detail.push(fm); }
         if (detail.length && d) registerChunk(d, detail);
       }
@@ -1428,17 +1451,18 @@
         rects.push(x0 <= x1 ? { minX: x0 - reach, maxX: x1 + reach, minZ: z0 - reach, maxZ: z1 + reach } : null);
       }
       runMemo = [];
+      let doneMemo = null;            // the scans of the first whole walk of this road
       let boot = null, bootCols = null;
       const bootWant = rects.map(function (r) { return !!(r && CBZ.sliceKeepsRect(r.minX, r.maxX, r.minZ, r.maxZ)); });
       if (bootWant.indexOf(true) >= 0) {
         chunks = []; colliders = []; want = bootWant;
-        walk(); runMemo.done = true;
+        walk(); runMemo.done = true; doneMemo = runMemo;
         boot = chunks; bootCols = colliders;
       }
       const parent = city.root;
       rects.forEach(function (r, k) {
         if (!r) return;
-        CBZ.sliceAt(r, function () {
+        const raise = function* () {
           let list, cols;
           if (bootWant[k]) {
             // drawn by the boot walk (consumed once: a freed chunk re-walks)
@@ -1447,16 +1471,27 @@
             if (boot[k]) for (let i = 0; i < bootCols.length; i += 2) if (bootCols[i + 1] === boot[k]) cols.push(bootCols[i], null);
             boot[k] = null;
           } else {
-            chunks = []; colliders = []; want = []; want[k] = true;
-            walk(); runMemo.done = true;
-            list = chunks; cols = colliders;
+            /* THE PIECES OF TWO WALKS MAY LIE BETWEEN EACH OTHER (somebody nearer is built first): what a walk writes to is this
+               closure's, so each has its own, put in place for its piece and taken out after it */
+            const mine = { chunks: [], colliders: [], want: [], memo: doneMemo || [], n: 0 }; mine.want[k] = true;
+            const it = walkSteps();
+            for (let first = true; ; first = false) {
+              const was = [chunks, colliders, want, runMemo, runN]; let q;
+              chunks = mine.chunks; colliders = mine.colliders; want = mine.want; runMemo = mine.memo; if (!first) runN = mine.n;
+              try { q = it.next(); } finally { mine.n = runN; chunks = was[0]; colliders = was[1]; want = was[2]; runMemo = was[3]; runN = was[4]; }
+              if (q.done) break;
+              yield;
+            }
+            if (!doneMemo) { mine.memo.done = true; doneMemo = mine.memo; }
+            list = mine.chunks; cols = mine.colliders;
           }
-          chunks = colliders = null;
+          yield;
           const g = new THREE.Group();
           g.name = "highway"; g.userData.terrain = true;
-          emit(list, cols, g);
+          yield* emitSteps(list, cols, g);
           if (g.children.length || cols.length) parent.add(g);
-        }, { name: "highway " + (S.route || "") + " chunk " + k, pure: true });
+        };
+        CBZ.sliceAt(r, function () { const it = raise(); while (!it.next().done) {} }, { name: "highway " + (S.route || "") + " chunk " + k, pure: true, gen: paced(raise) });
       });
       chunks = colliders = null; want = null;
     }
