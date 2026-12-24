@@ -89,6 +89,8 @@
     if (u && (u.fx || u.transient || u.decal || u.goreDecal || u.noHit || u.charRig || u.occupant ||
       u.pilot || u.waterSurface || u.glassPool || u.carGlass || u.hijackable || u.craft || u.aircraftDims || u.mover)) return true;
     if (o._bulletHole) return true;
+    // (the packer's own: a sheet, a list, a plain form. What is on them stands in the scene itself and is hit there; their corners are on the card alone)
+    if (u && (u.packLets || u.packPlain) || o.name === "what stands still" || o.name === "many shapes") return true;
     if (o.name && SKIP_NAME.test(o.name)) return true;
     return false;
   }
