@@ -32,7 +32,7 @@
     "#netChatIn{display:none;margin-top:6px;pointer-events:auto;background:rgba(8,12,22,.9);border:1px solid #31405f;border-radius:8px;color:#eef;padding:7px 10px;width:100%;box-sizing:border-box;font-family:inherit;font-size:14px;outline:none}",
     "#netOnline{position:absolute;left:50%;top:max(8px,env(safe-area-inset-top));transform:translateX(-50%);z-index:54;color:#dfe7f5;font-family:Fredoka,sans-serif;font-size:13px;text-shadow:0 1px 2px #000;display:none;align-items:center;gap:10px;white-space:pre}",
     "#netTalk{pointer-events:auto;border:0;border-radius:999px;background:rgba(10,14,24,.62);color:#fff;font:600 14px Fredoka,sans-serif;min-width:62px;min-height:34px;padding:0 14px;cursor:pointer;touch-action:manipulation}#netTalk.on{background:#2fae62}",
-    "#netDoor{position:fixed;right:max(14px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));z-index:60;border:0;border-radius:999px;background:#2563eb;color:#fff;font:600 15px Fredoka,sans-serif;padding:10px 16px;cursor:pointer}",
+    "#title #netDoor{color:#fff;border-color:rgba(255,255,255,.4)}",
     "#netShut{position:absolute;right:8px;top:6px;background:none;border:0;color:#aab6cf;font-size:24px;padding:4px 8px;cursor:pointer}#netCodeRow{display:flex;gap:8px;margin-top:8px}#netCodeRow input{margin:0;text-transform:uppercase;letter-spacing:3px}#netCodeRow button{margin:0}#netFound:not(:empty){display:grid;gap:8px;margin-top:8px}",
   ].join("\n");
   document.head.appendChild(css);
@@ -51,9 +51,7 @@
   panel.id = "netJoin";
   panel.style.display = "none";
   document.body.appendChild(panel);
-  const door = document.createElement("button");
-  door.id = "netDoor"; door.type = "button"; door.textContent = "Play together"; door.style.display = "none";
-  document.body.appendChild(door);
+  const door = document.getElementById("netDoor") || document.createElement("button");      // (index.html, under PLAY)
   door.addEventListener("click", function () { open = true; panelTick(); });
 
   function namePref(v) {
@@ -129,7 +127,7 @@
     const show = free && (KIND === "server" || city && open);
     if (show && !drawn) { renderPanel(); drawn = true; }
     panel.style.display = show ? "block" : "none";
-    door.style.display = free && city && KIND !== "server" && !open ? "block" : "none";
+    door.style.display = city && KIND !== "server" ? "" : "none";
     if (KIND === "near" && show !== finding) {
       finding = show;
       net.rooms().then(function (R) { if (finding) { $("#netFound").textContent = ""; R.find(foundRow, namePref(null)); } else R.find(null); }, function () {});
@@ -161,7 +159,7 @@
   const talk = online.lastChild;
   function refreshOnline() {
     online.style.display = net.active ? "flex" : "none";
-    if (!net.active) { code = ""; return; }
+    if (!net.active) return;
     online.firstChild.textContent = (code ? code + "  " : "") + (net.players.size + 1) + (net.players.size ? " players" : " player");
     const V = CBZ.netVoice; talk.style.display = V ? "" : "none";
     if (V) { talk.textContent = V.on ? "Mute" : "Talk"; talk.classList.toggle("on", V.on); }
@@ -198,8 +196,10 @@
     refreshOnline();
   });
   net.on("host", function (m) { refreshOnline(); });
+  // (the page goes: say so, or the others see him stand there until the line is given up. After net/netpersist.js, which saves in the same breath)
+  addEventListener("pagehide", function () { net.disconnect(); });
   net.on("deny", function (m) { addLine("k-sys", "" + esc(m.reason || "Removed from server")); });
-  net.on("_offline", function () { refreshOnline(); addLine("k-sys", "Connection lost"); });
+  net.on("_offline", function () { code = ""; refreshOnline(); addLine("k-sys", "Connection lost"); });
 
   let chatOpen = false;
   function openChat() {
