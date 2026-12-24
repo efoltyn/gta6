@@ -9,7 +9,8 @@
    through the arch, sits down in the lounge; when his gate boards he walks out to the aeroplane, up its stair, and flies.
    Those who came on it get off, wait for a bag and go out to the road. Bodies are ordinary people on the city's own legs
    (moveOrder), twenty-six on a phone, forty-eight elsewhere, only while one is near; the cases are one draw. A shot, a fight, an
-   alarm, and they are nobody's but their own again and run.
+   alarm, and they are nobody's but their own again and run. Where the gates are upstairs (Halloran) they climb the stair to
+   the search, board through the bridge, and come down to their cases by the other stair.
 
    YOU. At the arch the machine knows a gun, a knife, a bat. Then: hand it over (it comes back when you leave the closed
    side, here or where you land), slip the guard something, turn round, or walk on, and he draws. At the gate one needs
@@ -38,16 +39,26 @@
     const p = ap.plan, s = p.sec, arch = s.lanes.map(function (x) { return x + 0.96; }), CX = (p.x0 + p.x1) / 2;
     const W = { p: p, ent: (ap.spec.terminal.entrances || [CX - p.W * 0.3, CX, CX + p.W * 0.3]), arch: arch, line: s.zLine, y: p.two ? s.y : 0 };
     W.gates = p.two ? ap.gates.map(function (q) { return q.stand && q.stand.bridge ? q.stand.bridge.doorX : null; }) : ap.spec.terminal.gateDoors.slice(0, ap.gates.length);
-    if (!p.two) {
+    {
       // desks with somebody behind them (the first is where you buy), then the machines
       W.desks = []; p.islands.forEach(function (q, i) { for (const e of [-1, 1]) if (i || e > 0) W.desks.push({ x: q.x + e * 3.1, z: q.z0 + 8.5, out: q.x + e * 3.9, top: q.z1 + 1.2, agent: "ck" + i + (e > 0 ? "e" : "w"), line: [] }); });
       for (let i = 0; i < 4; i++) W.desks.push({ x: p.hall.kioskX + (i - 1.5) * 0.95, z: p.zb + 6.35, out: p.hall.kioskX + (i - 1.5) * 0.95, top: p.zb + 7.4, kiosk: true, line: [] });
-      W.q0 = s.lanes[0] - 1.4; W.q1 = s.lanes[s.lanes.length - 1] + 1.4; W.qz = p.zb + 5.7; W.qa = p.zb + 4.5; W.queue = []; W.lanes = arch.map(function () { return 0; });
-      W.in = p.lounge.x0 + 1.2; W.aisles = [p.z0 + 7.1, p.z0 + 11.6];
-      const c = p.carousels[0]; W.bag = { x: c.x, z: c.z + c.w / 2 + 1.1, x0: c.x - c.l / 2 }; W.back = { x: p.arr.door, z: p.z0 }; W.exit = (p.arr.portals[0][0] + p.arr.portals[0][1]) / 2;
+      W.q0 = s.lanes[0] - 1.4; W.q1 = s.lanes[s.lanes.length - 1] + 1.4; W.qz = s.zLine + 5.7; W.qa = s.zLine + 4.5; W.queue = []; W.lanes = arch.map(function () { return 0; });
+      W.in = p.lounge.x0 + 1.2; W.aisles = [p.z0 + 7.1, p.z0 + 11.6]; W.cz = p.z0 + 3.2; W.al = p.two ? [W.cz].concat(W.aisles) : W.aisles; W.kerb = p.two ? 2.3 : 5.5;
+      const c = p.carousels[p.carousels.length - 1], q = p.arr.portals[p.arr.portals.length - 1]; W.bag = { x: c.x, z: c.z + c.w / 2 + 1.1, x0: c.x - c.l / 2 }; W.back = { x: p.arr.door, z: p.z0 }; W.exit = (q[0] + q[1]) / 2;
+      if (p.two) { const u = p.stair, d = p.arr.stair; W.up = [[u.x + 0.6, u.zTop + u.n * u.going + 0.9, 0.08], [u.x + 0.6, u.zTop + u.n * u.going, 0.08], [u.x + 0.6, u.zTop, W.y], [u.x + 0.6, u.zTop - 1.5]]; W.down = [[d.x, d.zTop - 0.5, W.y], [d.x, d.zTop, W.y], [d.x, d.zTop + d.n * d.going, 0.08], [d.x + 1.2, W.bag.z - 1.6]]; W.inW = s.x0 - 2.2; W.inE = s.x1 + 2.2; W.well = d.x; }
     }
     return ap._ways = W;
   }
+  // THE GATE FLOOR in ways: the column one walks from aisle to aisle in, for whoever is at x; and from one place on the first aisle to another
+  // (upstairs the search stands in the middle, and round it one goes by the glass)
+  function col(W, x) { return !W.p.two ? W.in : x < W.p.core.x0 ? W.inW : x > W.well ? W.well + 5 : W.inE; }
+  function aisle(W, z) { let b = W.al[0]; for (const a of W.al) if (Math.abs(a - z) < Math.abs(b - z)) b = a; return b; }      // (whoever sits with his back to the others has the one by the glass)
+  function side(W, x) { return x < W.p.core.x0 + 13 ? W.inW : W.inE; }
+  function across(W, a, b) { if (!W.p.two || side(W, a) === side(W, b)) return []; const p = side(W, a), q = side(W, b); return [[p, W.aisles[0]], [p, W.cz], [q, W.cz], [q, W.aisles[0]]]; }
+  // the bridge at this gate, if an aeroplane is at the end of it: from the door in the glass to the hull
+  function bridge(ap, G) { const b = (ap.bridges || []).find(function (q) { return q.gate === G; }); return b && b.docked && b.jb && !(G.occupant && G.occupant._underway) ? b : null; }
+  function tunnel(W, b) { const c = b.jb.cab; return [[b.ax, W.p.z0 + 0.6, W.y], [b.ax, b.az, b.ya], [c.x + 3.3, c.z, c.y], [c.x + 0.5, c.z, c.y]]; }
 
   /* ==============================================================
      THE TRAVELLERS
@@ -55,14 +66,21 @@
   const L = []; let AP = null, made = 0, wait = 0, still = 0;
   const E = function () { return CBZ.cityErrand; };
   function wp(ap, lx, lz) { return ap.toWorld(lx, lz); }
-  function route(t, pts, then) { t.way = pts; t.i = 0; t.then = then; t.near = 1e9; t.slow = 0; }
+  // how high he is: on the way to a point that says so he rises or goes down to it evenly
+  function high(t) { const p = t.p; if (!t.ap.plan.two || p._propSeat) return; p._occupyY = t.y || 0; p.pos.y = t.y || 0; }
+  function climbs(t) {
+    const q = t.way[t.i]; if (!q || q[2] == null) return; const w = wp(t.ap, q[0], q[1]), d = hyp(w.x - t.p.pos.x, w.z - t.p.pos.z);
+    if (t.leg !== q) { t.leg = q; t.ly = t.y || 0; t.ld = Math.max(0.3, d); } t.y = q[2] + (t.ly - q[2]) * Math.min(1, Math.max(0, d - 0.3) / t.ld);
+  }
+  function route(t, pts, then) { t.way = pts; t.i = 0; t.leg = null; t.then = then; t.near = 1e9; t.slow = 0; }
   function stop(t, face) { const p = t.p; p.moveOrder = null; p.state = "idle"; p.speed = 0; if (face != null) t.face = face; }
   // one step along his way -> true when he is there
   function walk(t, dt) {
     const p = t.p, q = t.way[t.i]; if (!q) return true;
     const w = wp(t.ap, q[0], q[1]), d = hyp(w.x - p.pos.x, w.z - p.pos.z), last = t.i === t.way.length - 1;
+    climbs(t);
     if (d < t.near - 0.15) { t.near = d; t.slow = 0; } else t.slow += dt;
-    if (d < (last ? 0.35 : 0.45) || t.slow > 5) { t.i++; t.near = 1e9; t.slow = 0; if (t.i >= t.way.length) { stop(t); return true; } return false; }
+    if (d < (last ? 0.35 : 0.45) || t.slow > 5) { if (q[2] != null) t.y = q[2]; t.i++; t.near = 1e9; t.slow = 0; if (t.i >= t.way.length) { stop(t); return true; } return false; }
     p.state = "walk"; p.controlled = true; p._keepThrough = true; const o = p.moveOrder && p.moveOrder._air ? p.moveOrder : (p.moveOrder = { _air: true }); o.x = w.x; o.z = w.z; o.speed = t.v; o.stop = last ? 0.2 : 0.3; o.leg = !last; o.t = CBZ.now || 1;
     // (his hand on the door: city/buildings.js)
     if (t.ap.doors) for (const r of t.ap.doors) if (Math.abs(r.wx - p.pos.x) + Math.abs(r.wz - p.pos.z) < 3.4) r._errand = (CBZ.now || 0) + 900;
@@ -70,14 +88,15 @@
   }
   function turn(t, lh) { const p = t.p, w = lh + t.ap.yaw; if (CBZ.cityPedFaceTo) CBZ.cityPedFaceTo(p, p.pos.x + Math.sin(w) * 4, p.pos.z + Math.cos(w) * 4, 0.4); else if (p.group) p.group.rotation.y = w; }
 
-  function body(ap, lx, lz) {
-    const w = wp(ap, lx, lz), k = ++made, p = CBZ.cityPostNpc && CBZ.cityPostNpc(w.x, w.z, { archetype: H(k, ap.x, 0x61) < 0.35 ? "professional" : "tourist", aggr: 0.06, wealth: 0.4 + H(k, ap.z, 0x62) * 0.4, src: "airport", controlled: true });
+  function body(ap, lx, lz, y) {
+    const w = wp(ap, lx, lz), k = ++made, p = CBZ.cityPostNpc && CBZ.cityPostNpc(w.x, w.z, { archetype: H(k, ap.x, 0x61) < 0.35 ? "professional" : "tourist", aggr: 0.06, wealth: 0.4 + H(k, ap.z, 0x62) * 0.4, src: "airport", controlled: true, floorY: y || 0 });
     if (!p) return null; p.job = "traveller"; p._airportPlaced = 1; p._navOk = true;
-    const t = { p: p, ap: ap, k: k, v: 1.15 + H(k, 3, 0x63) * 0.4, bag: H(k, 5, 0x64) < 0.8 ? { c: Math.floor(H(k, 7, 0x65) * 6), at: 0 } : null, st: "", w: 0, own: true }; L.push(t); return t;
+    const t = { p: p, ap: ap, k: k, v: 1.15 + H(k, 3, 0x63) * 0.4, bag: H(k, 5, 0x64) < 0.8 ? { c: Math.floor(H(k, 7, 0x65) * 6), at: 0 } : null, st: "", w: 0, own: true, y: y || 0 }; L.push(t); high(t); return t;
   }
   function drop(t, free) {
     const i = L.indexOf(t); if (i >= 0) L.splice(i, 1); leaveLines(t); const p = t.p; if (t.seat) { if (p._propSeat && CBZ.propStand) CBZ.propStand(p); t.seat = null; }
-    if (p.dead) return; p.moveOrder = null; p._keepThrough = false; if (free) { if (E()) E().free(p); else p.controlled = false; p._occupySrc = null; } else if (t.own) { if (CBZ.cityUnpostNpc) CBZ.cityUnpostNpc(p); } else if (CBZ.npcLife && CBZ.npcLife.release) { CBZ.npcLife.release(p); if (E()) E().free(p); }
+    if (p.dead) return; p.moveOrder = null; p._keepThrough = false; if (t.y > 0.2 || p._occupyY) p._floorReal = true;      // (his own again up there: he runs on the floor that is there)
+    if (free) { if (E()) E().free(p); else p.controlled = false; p._occupySrc = null; } else if (t.own) { if (CBZ.cityUnpostNpc) CBZ.cityUnpostNpc(p); } else if (CBZ.npcLife && CBZ.npcLife.release) { CBZ.npcLife.release(p); if (E()) E().free(p); }
   }
   function leaveLines(t) { const W = t.ap._ways; if (!W || !W.desks) return; for (const d of W.desks) { const i = d.line.indexOf(t); if (i >= 0) d.line.splice(i, 1); } const i = W.queue.indexOf(t); if (i >= 0) W.queue.splice(i, 1); if (t.lane != null && W.lanes[t.lane] === t) W.lanes[t.lane] = 0; t.lane = null; }
   // which flight he is on: one that has people to come, and time for them
@@ -86,7 +105,7 @@
 
   // ---- in by the kerb
   function comes(ap) {
-    const W = ways(ap), d = flight(ap); if (!d) return null; const k = made + 1, x = W.ent[Math.floor(H(k, 1, 0x71) * W.ent.length)], s = H(k, 2, 0x72) < 0.5 ? -1 : 1, lx = x + s * (9 + H(k, 3, 0x73) * 16), lz = W.p.z1 + 5.5, w = wp(ap, lx, lz);
+    const W = ways(ap), d = flight(ap); if (!d) return null; const k = made + 1, x = W.ent[Math.floor(H(k, 1, 0x71) * W.ent.length)], s = H(k, 2, 0x72) < 0.5 ? -1 : 1, lx = x + s * (9 + H(k, 3, 0x73) * 16), lz = W.p.z1 + W.kerb, w = wp(ap, lx, lz);
     if (!unseen(w.x, w.z)) { if (++still > 40) still = 0; else return null; } still = 0;
     const t = body(ap, lx, lz); if (!t) return null; t.dep = d; route(t, [[x + (H(k, 4, 0x74) - 0.5) * 2, W.p.z1 + 2.4], [x + (H(k, 4, 0x74) - 0.5) * 2, W.p.z1 - 3]], "desk"); t.st = "walk"; return t;
   }
@@ -102,23 +121,23 @@
   }
   function loafs(ap, at) {
     const W = ways(ap), k = made + 1, q = spot(ap, k); if (!q) return null; let lx = q.x, lz = q.z;
-    if (!at) { const x = W.ent[Math.floor(H(k, 1, 0x71) * W.ent.length)], s = H(k, 2, 0x72) < 0.5 ? -1 : 1; lx = x + s * (9 + H(k, 3, 0x73) * 16); lz = W.p.z1 + 5.5; const w = wp(ap, lx, lz); if (!unseen(w.x, w.z)) return null; const t = body(ap, lx, lz); if (!t) return null; t.loaf = q; route(t, [[x, W.p.z1 + 2.4], [x, W.p.z1 - 3], [x, W.p.zb + 18.4], [q.x, W.p.zb + 18.4], [q.x, q.z]], "loaf"); t.st = "walk"; return t; }
+    if (!at) { const x = W.ent[Math.floor(H(k, 1, 0x71) * W.ent.length)], s = H(k, 2, 0x72) < 0.5 ? -1 : 1; lx = x + s * (9 + H(k, 3, 0x73) * 16); lz = W.p.z1 + W.kerb; const w = wp(ap, lx, lz); if (!unseen(w.x, w.z)) return null; const t = body(ap, lx, lz); if (!t) return null; t.loaf = q; route(t, [[x, W.p.z1 + 2.4], [x, W.p.z1 - 3], [x, W.p.zb + 18.4], [q.x, W.p.zb + 18.4], [q.x, q.z]], "loaf"); t.st = "walk"; return t; }
     const w = wp(ap, lx, lz); if (!unseen(w.x, w.z)) return null; const t = body(ap, lx, lz); if (!t) return null; t.loaf = q; t.st = "loaf"; t.w = 8 + H(k, 4, 0x93) * 70; return t;
   }
   // ---- already here when you come: at a desk, in the line, in a chair
   function here(ap) {
-    const W = ways(ap), k = made + 1, r = H(k, 6, 0x75); let lx, lz, st;
+    const W = ways(ap), k = made + 1, r = H(k, 6, 0x75); let lx, lz, st, y = 0;
     const seat = r < 0.62 ? chair(ap, k) : null, d = flight(ap, !!seat); if (!d) return null;
-    if (seat) { const l = ap.toLocal(seat.x, seat.z); lx = l.lx; lz = l.lz; st = "seat"; } else if (r < 0.8) { lx = W.q1 - 0.95 * W.queue.length; lz = W.qa; st = "queue"; } else { const q = W.desks[k % W.desks.length]; if (q.line.length) return null; lx = q.x; lz = q.z; st = "desk"; }
-    const w = wp(ap, lx, lz); if (!unseen(w.x, w.z)) return null; const t = body(ap, lx, lz); if (!t) return null; t.dep = d;
+    if (seat) { const l = ap.toLocal(seat.x, seat.z); lx = l.lx; lz = l.lz; y = W.y; st = "seat"; } else if (r < 0.8) { lx = W.q1 - 0.95 * W.queue.length; lz = W.qa; y = W.y; st = "queue"; } else { const q = W.desks[k % W.desks.length]; if (q.line.length) return null; lx = q.x; lz = q.z; st = "desk"; }
+    const w = wp(ap, lx, lz); if (!unseen(w.x, w.z)) return null; const t = body(ap, lx, lz, y); if (!t) return null; t.dep = d;
     if (st === "seat") { t.seat = seat; t.st = "sit"; if (CBZ.propSit && !CBZ.propSit(t.p, seat, { instant: true })) t.st = "stand"; } else if (st === "queue") { W.queue.push(t); t.st = "queue"; } else { const q = W.desks[k % W.desks.length]; q.line.push(t); t.desk = q; t.st = "line"; }
     return t;
   }
-  function chair(ap, k) { const S = ap.waitSeats || [], W = ways(ap), n = S.length; if (!n) return null; for (let i = 0; i < 12; i++) { const q = S[Math.floor(H(k, i, 0x81) * n)]; if (!q || q.occupant || L.some(function (t) { return t.seat === q; })) continue; const l = ap.toLocal(q.x, q.z); if (l.lz < W.p.zb - 1 && l.lx < W.p.lounge.x1) return q; } return null; }
+  function chair(ap, k) { const S = ap.waitSeats || [], W = ways(ap), n = S.length; if (!n) return null; for (let i = 0; i < 12; i++) { const q = S[Math.floor(H(k, i, 0x81) * n)]; if (!q || q.occupant || L.some(function (t) { return t.seat === q; })) continue; const l = ap.toLocal(q.x, q.z); if (l.lz < W.p.zb - 1 && l.lx < W.p.lounge.x1 && (!W.p.two || q.y > 2)) return q; } return null; }
   function toChair(t) {
-    const W = ways(t.ap), q = chair(t.ap, t.k + made), a = t.g ? [[t.g[0], W.aisles[0]], [W.in, W.aisles[0]]] : [[W.in, W.p.z0 + 3.2]]; t.g = null;
-    if (!q) { const x = W.in + 3 + H(t.k, 9, 0x82) * 30; route(t, a.concat([[W.in, W.aisles[0]], [x, W.aisles[0]]]), "stand"); return; }
-    t.seat = q; const l = t.ap.toLocal(q.x, q.z), f = q.face - t.ap.yaw, fz = l.lz + Math.cos(f) * 0.75, ai = Math.abs(W.aisles[0] - fz) < Math.abs(W.aisles[1] - fz) ? W.aisles[0] : W.aisles[1]; route(t, a.concat([[W.in, ai], [l.lx, ai], [l.lx, fz]]), "sit");
+    const W = ways(t.ap), q = chair(t.ap, t.k + made), from = t.g ? t.g[0] : t.out != null ? t.out : W.in, a = t.g ? [[from, W.aisles[0]]] : [[from, W.cz]]; t.g = null;
+    if (!q) { const x = W.p.two ? from - (from < W.p.core.x0 ? 3 + H(t.k, 9, 0x82) * 18 : -3 - H(t.k, 9, 0x82) * 18) : W.in + 3 + H(t.k, 9, 0x82) * 30; route(t, a.concat([[W.p.two ? from : W.in, W.aisles[0]], [x, W.aisles[0]]]), "stand"); return; }
+    t.seat = q; const l = t.ap.toLocal(q.x, q.z), f = q.face - t.ap.yaw, fz = l.lz + Math.cos(f) * 0.75, ai = aisle(W, fz); const c = col(W, l.lx); route(t, a.concat(across(W, from, l.lx), c !== side(W, l.lx) && W.p.two ? [[side(W, l.lx), W.aisles[0]]] : [], [[c, W.aisles[0]], [c, ai], [l.lx, ai], [l.lx, fz]]), "sit");
   }
   // ---- what comes next, when he is where he was going
   function next(t) {
@@ -126,10 +145,10 @@
     if (n === "desk") { let b = null; for (const d of W.desks) { const c = d.line.length * (d.kiosk ? 1.6 : 1) + H(t.k, d.x, 0x83); if (d.line.length < (d.kiosk ? 1 : 4) && (!b || c < b.c)) b = { d: d, c: c }; } if (!b) { t.st = "hang"; t.w = 6; return; } b.d.line.push(t); t.desk = b.d; const kx = W.p.hall.kioskX + 5.8; route(t, b.d.kiosk ? [[kx, W.p.zb + 17.5], [kx, b.d.top + 5], [kx, b.d.top + 0.8]] : [[b.d.x, b.d.top + 2 + b.d.line.length]], "line"); t.st = "walk"; }
     else if (n === "loaf") { t.st = "loaf"; t.w = 25 + H(t.k, 4, 0x93) * 70; }
     else if (n === "line") t.st = "line";
-    else if (n === "toqueue") { W.queue.push(t); route(t, [[W.q0 + 0.1, W.qz + 3.4], [W.q0 + 0.1, W.qz]], "queue"); t.st = "walk"; }
+    else if (n === "toqueue") { if (W.up && !(t.y > 2)) { route(t, W.up, "toqueue"); t.st = "walk"; return; } W.queue.push(t); route(t, [[W.q0 + 0.1, W.qz + 3.4], [W.q0 + 0.1, W.qz]], "queue"); t.st = "walk"; }
     else if (n === "queue") t.st = "queue";
     else if (n === "arch") { t.st = "arch"; t.w = 1.1; if (t.bag) t.bag.belt = 0.001; }
-    else if (n === "through") { if (W.lanes[t.lane] === t) W.lanes[t.lane] = 0; t.lane = null; const x = W.arch[W.arch.length - 1]; route(t, [[t.x, W.line - 5.4], [Math.max(t.x, x), W.line - 7], [W.p.sec.x1 - 1.6, W.p.z0 + 3.2]], "lounge"); t.st = "walk"; }
+    else if (n === "through") { if (W.lanes[t.lane] === t) W.lanes[t.lane] = 0; t.lane = null; const x = W.arch[W.arch.length - 1]; const west = W.p.two && t.dep && W.gates[t.ap.gates.indexOf(t.dep.gate)] < W.p.core.x0; t.out = W.p.two ? (west ? W.inW : W.inE) : W.in; route(t, W.p.two ? [[t.x, W.line - 5.6], [t.x, W.cz], [t.out, W.cz]] : [[t.x, W.line - 5.4], [Math.max(t.x, x), W.line - 7], [W.p.sec.x1 - 1.6, W.p.z0 + 3.2]], "lounge"); t.st = "walk"; }
     else if (n === "lounge") { toChair(t); t.st = "walk"; }
     else if (n === "sit") { t.st = "sit"; if (!t.seat || t.seat.occupant && t.seat.occupant !== t.p || !CBZ.propSit || !CBZ.propSit(t.p, t.seat)) { t.seat = null; t.st = "stand"; } }
     else if (n === "stand") t.st = "stand";
@@ -139,11 +158,11 @@
     else if (n === "gone") t.st = "gone";
   }
   function step(t, dt) {
-    const p = t.p, W = ways(t.ap), now = T(); t.w -= dt; if (t.bag && t.bag.belt) { t.bag.belt += dt * 0.42; if (t.bag.belt > 1) t.bag.belt = 0; }
+    const p = t.p, W = ways(t.ap), now = T(); t.w -= dt; high(t); if (t.bag && t.bag.belt) { t.bag.belt += dt * 0.42; if (t.bag.belt > 1) t.bag.belt = 0; }
     if (t.st === "walk") { if (walk(t, dt)) next(t); return; }
     if (t.st === "loaf") {
       turn(t, t.loaf.f); if (t.w > 0) return; const q = t.loaf, up = [[q.x, W.p.zb + 18.4]]; t.loaf = null; const d = H(t.k, 6, 0x94) < 0.7 ? flight(t.ap) : null;
-      if (d) { t.dep = d; route(t, up, "desk"); } else { const x = W.ent[t.k % W.ent.length]; route(t, up.concat([[x, W.p.zb + 18.4], [x, W.p.z1 + 3], [x + (t.k % 2 ? 1 : -1) * 12, W.p.z1 + 5.5]]), "gone"); } t.st = "walk"; return;
+      if (d) { t.dep = d; route(t, up, "desk"); } else { const x = W.ent[t.k % W.ent.length]; route(t, up.concat([[x, W.p.zb + 18.4], [x, W.p.z1 + 3], [x + (t.k % 2 ? 1 : -1) * 12, W.p.z1 + W.kerb]]), "gone"); } t.st = "walk"; return;
     }
     if (t.st === "hang") { if (t.w < 0) { t.then = "desk"; next(t); } return; }
     if (t.st === "line") {
@@ -152,7 +171,7 @@
       if (Math.abs(l.lz - z) > 0.4 || Math.abs(l.lx - d.x) > 0.5) { if (!t.way || t.way.z !== z) { route(t, [[d.x, z]], null); t.way.z = z; } walk(t, dt); return; }
       if (p.moveOrder) stop(t); if (i) { turn(t, Math.PI); t.w = 0; return; } turn(t, d.kiosk ? Math.PI : d.x < d.out ? -Math.PI / 2 : Math.PI / 2);
       if (!t.served) { t.served = true; t.w = 6 + H(t.k, 8, 0x85) * 9; return; } if (t.w > 0) return;
-      d.line.shift(); t.desk = null; const zz = W.p.zb + 16.2, kx = W.p.hall.kioskX + 5.8; route(t, (d.kiosk ? [[d.out, d.top + 0.8], [kx, d.top + 0.8]] : [[d.out, d.top + 0.6], [d.out + 2, zz], [W.p.core.x0 - 6.5, zz]]).concat([ [W.q0 - 1 - H(t.k, 4, 0x86) * 2, W.qz + 5]]), "toqueue"); t.st = "walk"; return;
+      d.line.shift(); t.desk = null; const zz = W.p.zb + 16.2, kx = W.p.hall.kioskX + 5.8; route(t, (d.kiosk ? [[d.out, d.top + 0.8], [kx, d.top + 0.8]] : [[d.out, d.top + 0.6], [d.out + 2, zz], [W.p.core.x0 - 6.5, zz]]).concat(W.up ? (d.kiosk ? [] : [[W.up[0][0], zz]]).concat([[W.up[0][0], W.up[0][1] + 3.6]]) : [ [W.q0 - 1 - H(t.k, 4, 0x86) * 2, W.qz + 5]]), "toqueue"); t.st = "walk"; return;
     }
     if (t.st === "queue") {
       const i = W.queue.indexOf(t), x = Math.max(W.q0, W.q1 - 0.95 * i), z = W.qa, l = t.ap.toLocal(p.pos.x, p.pos.z);
@@ -165,20 +184,23 @@
     if (t.st === "arch") { turn(t, Math.PI); if (t.w < 0) { route(t, [[t.x, W.line + 0.9], [t.x, W.line - 1.4], [t.x, W.line - 4.2]], "through"); t.st = "walk"; } return; }
     if (t.st === "sit" || t.st === "stand") {
       const d = t.dep; if (!d || now < d.board + H(t.k, 1, 0x87) * 45) return; if (now > d.shut - 25) { t.dep = flight(t.ap, true); return; }
-      const G = W.gates[t.ap.gates.indexOf(d.gate)]; if (G == null) { t.dep = null; return; } const l = t.ap.toLocal(p.pos.x, p.pos.z), ai = Math.abs(W.aisles[0] - l.lz) < Math.abs(W.aisles[1] - l.lz) ? W.aisles[0] : W.aisles[1];
+      const G = W.gates[t.ap.gates.indexOf(d.gate)]; if (G == null) { t.dep = null; return; } const l = t.ap.toLocal(p.pos.x, p.pos.z), ai = aisle(W, l.lz);
       if (t.seat) { if (CBZ.propStand) CBZ.propStand(p); t.seat = null; t.w = 1.4; t.st = "rise"; t.g = [G, ai, l.lx]; return; } t.g = [G, ai, l.lx]; t.st = "rise"; return;
     }
-    if (t.st === "rise") { if (t.w > 0) return; p.controlled = true; const q = t.g, far = q[1] === W.aisles[1]; route(t, (far ? [[q[2], q[1]], [W.in, q[1]], [W.in, W.aisles[0]]] : [[q[2], q[1]]]).concat([[q[0], W.aisles[0]], [q[0], W.p.z0 + 1.5]]), "gate"); t.st = "walk"; return; }
+    if (t.st === "rise") { if (t.w > 0) return; p.controlled = true; const q = t.g, far = q[1] !== W.aisles[0], c = col(W, q[2]); route(t, (far ? [[q[2], q[1]], [c, q[1]], [c, W.aisles[0]]] : [[q[2], q[1]]]).concat(across(W, q[2], q[0]), [[q[0], W.aisles[0]], [q[0], W.p.z0 + 1.5]]), "gate"); t.st = "walk"; return; }
     if (t.st === "gate") {
-      const s = CBZ.airline.standing(t.ap).find(function (q) { return q.gate === t.dep.gate && q.line === t.dep.line; }), f = s && s.rec && s.left > 20 && CBZ.cityStairFoot && CBZ.cityStairFoot(s.rec, 0);
+      const s = CBZ.airline.standing(t.ap).find(function (q) { return q.gate === t.dep.gate && q.line === t.dep.line; }), b = W.p.two && bridge(t.ap, t.dep.gate), f = s && s.rec && s.left > (W.p.two ? 34 : 20) && CBZ.cityStairFoot && CBZ.cityStairFoot(s.rec, 0);
+      if (f && W.p.two && !b) return;                    // (it is just being put to the door)
       if (!f) { t.dep = flight(t.ap, true); toChair(t); t.st = "walk"; return; } if (CBZ.cityDeplaning && CBZ.cityDeplaning(s.rec)) return;
+      if (b) { route(t, tunnel(W, b), "foot"); t.st = "walk"; t.rec = s.rec; t.br = b; return; }
       const l = t.ap.toLocal(f.x, f.z); route(t, [[t.g[0], W.p.z0 - 2.5], [t.g[0], W.p.z0 - 8], [l.lx + 1.4, l.lz + 11], [l.lx + 0.6, l.lz + 0.4]], "foot"); t.st = "walk"; t.rec = s.rec; return;
     }
     if (t.st === "foot") {
       if (t.rec && !t.rec._underway && CBZ.cityEmplane && CBZ.cityEmplane(t.rec, p)) { const i = L.indexOf(t); if (i >= 0) L.splice(i, 1); return; }
+      if (t.br) { const b = t.br; t.br = null; route(t, tunnel(W, b).reverse().slice(1).concat([[b.ax, W.p.z0 + 2, W.y]]), "lounge"); t.g = [b.ax]; t.dep = flight(t.ap, true); t.st = "walk"; return; }
       const l = t.ap.toLocal(p.pos.x, p.pos.z); route(t, [[l.lx + 2, W.p.z0 - 8], [W.gates[1], W.p.z0 - 4], [W.gates[1], W.p.z0 + 2]], "lounge"); t.g = [W.gates[1]]; t.dep = flight(t.ap, true); t.st = "walk"; return;
     }
-    if (t.st === "bags") { turn(t, Math.PI); if (t.w > 0) return; if (!t.bag) t.bag = { c: t.k % 6, at: 0 }; const x = W.ent[W.ent.length - 1], z = W.p.z1; route(t, [[W.exit, W.bag.z + 1.2], [W.exit, W.p.zb + 2.6], [W.exit - 7.8, W.p.zb + 4.5], [W.exit - 7.8, W.p.zb + 14], [x + 7, z - 7], [x, z - 2.5], [x, z + 3], [x + (t.k % 2 ? 1 : -1) * (8 + t.k % 9), z + 5.5]], "gone"); t.st = "walk"; return; }
+    if (t.st === "bags") { turn(t, Math.PI); if (t.w > 0) return; if (!t.bag) t.bag = { c: t.k % 6, at: 0 }; const x = W.ent[W.ent.length - 1], z = W.p.z1; route(t, [[W.exit, W.bag.z + 1.2], [W.exit, W.p.zb + 2.6], [W.exit - 7.8, W.p.zb + 4.5], [W.exit - 7.8, W.p.zb + 14], [x + 7, z - 7], [x, z - 2.5], [x, z + 3], [x + (t.k % 2 ? 1 : -1) * (8 + t.k % 9), z + W.kerb]], "gone"); t.st = "walk"; return; }
     if (t.st === "gone") { if (unseen(p.pos.x, p.pos.z)) drop(t); else if (CBZ.leave && CBZ.leave.go) { const i = L.indexOf(t); if (i >= 0) L.splice(i, 1); p.moveOrder = null; if (E()) E().free(p); CBZ.leave.go(p, { tag: "airport" }); } }
   }
   // ---- those who came on it: let off by the door (city/island_airport.js), and from the last step on they are ours
@@ -187,9 +209,13 @@
       if (!s.rec || s.since < 7 || s.since > 45 || s.line._offT > T() - 60 || !CBZ.cityDeplane) continue; s.line._offT = T(); CBZ.cityDeplane(s.rec, { limit: OFF });
     }
     for (const p of CBZ.cityPeds) {
-      if (!p._deplaned) continue; const r = p._deplaned; p._deplaned = null; if (p.dead || p.rage || p.state === "flee" || !r._line || hyp(p.pos.x - ap.x, p.pos.z - ap.z) > 600) continue;
+      if (!p._deplaned) continue; const r = p._deplaned; p._deplaned = null; if (p.dead || p.rage || p.state === "flee" || !r._line || hyp(p.pos.x - ap.x, p.pos.z - ap.z) > 600) { if (!p.dead && p._occupyY > 2) { p.controlled = false; p._floorReal = true; } continue; }
       const W = ways(ap), l = ap.toLocal(p.pos.x, p.pos.z), k = ++made, t = { p: p, ap: ap, k: k, v: 1.2 + H(k, 3, 0x63) * 0.35, bag: H(k, 5, 0x64) < 0.45 ? { c: Math.floor(H(k, 7, 0x65) * 6), at: 0 } : null, st: "walk", w: 0, own: !!p._aircraftCabinSpawned }; L.push(t); p.controlled = true; p._navOk = true; p._airportPlaced = 1;
-      const bx = Math.min(W.exit - 1, W.bag.x0 + 2 + H(k, 1, 0x88) * 6); route(t, [[l.lx + 1.4, l.lz + 11], [W.back.x, W.back.z - 5], [W.back.x, W.back.z + 1.8], [W.bag.x0 - 1.7, W.bag.z - 2], [W.bag.x0 - 1.2, W.bag.z + 0.2], [bx, W.bag.z]], "bags");
+      if (W.p.two) { t.y = p.pos.y || 0; p._floorReal = false; }
+      const b = W.p.two && t.y > 2 ? (ap.bridges || []).find(function (q) { return q.gate.occupant === r || q.docked && Math.abs(q.jb.cab.x - l.lx) < 6; }) : null, bx = Math.min(W.exit - 1, W.bag.x0 + 2 + H(k, 1, 0x88) * 6); const bags = [[W.bag.x0 - 1.7, W.bag.z - 2], [W.bag.x0 - 1.2, W.bag.z + 0.2], [bx, W.bag.z]];
+      if (b) { route(t, tunnel(W, b).reverse().slice(1).concat([[b.ax, W.p.z0 + 1.6, W.y], [b.ax, W.aisles[0]]], across(W, b.ax, W.well), [[W.well, W.aisles[0]]], W.down, bags), "bags"); continue; }
+      if (W.p.two) { const i = L.indexOf(t); if (i >= 0) L.splice(i, 1); if (E()) E().free(p); else p.controlled = false; continue; }      // (off by a stair, out on the apron: he finds his own way)
+      route(t, [[l.lx + 1.4, l.lz + 11], [W.back.x, W.back.z - 5], [W.back.x, W.back.z + 1.8], [W.bag.x0 - 1.7, W.bag.z - 2], [W.bag.x0 - 1.2, W.bag.z + 0.2], [bx, W.bag.z]], "bags");
     }
   }
 
@@ -203,7 +229,7 @@
     const root = CBZ.city.arena.root; if (cases.m.parent !== root) root.add(cases.m); let k = 0; const o = cases.o;
     for (const t of L) {
       const b = t.bag, p = t.p; if (!b || p.dead || !p.group || !p.group.visible || k >= MOST + 24) continue; const h = p.group.rotation.y, s = Math.sin(h), c = Math.cos(h), y = p.pos.y || 0;
-      if (b.belt && t.x != null) { const W = ways(t.ap), w = wp(t.ap, t.x - 2.11, W.line + 3.9 - b.belt * 7.8); o.position.set(w.x, 0.9, w.z); o.rotation.set(-Math.PI / 2, t.ap.yaw, 0); b.at = 1; }
+      if (b.belt && t.x != null) { const W = ways(t.ap), w = wp(t.ap, t.x - 2.11, W.line + 3.9 - b.belt * 7.8); o.position.set(w.x, W.y + 0.9, w.z); o.rotation.set(-Math.PI / 2, t.ap.yaw, 0); b.at = 1; }
       else { const go = p.moveOrder ? 1 : 0; b.at += (go - b.at) * 0.12; const back = 0.32 + 0.36 * b.at, side = 0.34 - 0.12 * b.at; o.position.set(p.pos.x - s * back + c * side, y, p.pos.z - c * back - s * side); o.rotation.set(0.62 * b.at, h, 0); }
       o.updateMatrix(); cases.m.setMatrixAt(k, o.matrix); cases.m.setColorAt(k, cases.c.setHex(COL[b.c])); k++;
     }
@@ -305,7 +331,7 @@
       // (what they keep is never lost: whoever is far from every airport, and not in the air, has it again)
       if ((acc += dt) > 3) { acc = 0; if (box() && !(CBZ.cityCabinAboard && CBZ.cityCabinAboard()) && !P._aircraft && (P.pos.y || 0) < 60 && !CBZ.airports.some(function (a) { return hyp(a.x - P.pos.x, a.z - P.pos.z) < 700; })) back(); } if (cases && cases.m.visible) bags(null); return;
     }
-    guards(ap); you(ap, dt); if (ap.plan.two || !ap.busy && !ap.waitSeats) return;
+    guards(ap); you(ap, dt); if (!ap.busy && !ap.waitSeats) return;
     // somebody shoots, or is shot at: they are people again
     for (let i = L.length - 1; i >= 0; i--) { const t = L[i], p = t.p; if (p.dead) { drop(t); continue; } if (p.culled || !p.group || !p.group.parent) { drop(t, true); continue; } if (!calm(p)) { drop(t, true); if (p.alarmed > 1 || p.state === "flee") wait = Math.max(wait, 20); continue; } try { step(t, dt); } catch (e) { console.error("[airport life]", t.st, e); drop(t, true); } }
     if ((acc += dt) > 0.35) {

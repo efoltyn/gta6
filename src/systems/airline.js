@@ -394,13 +394,14 @@
     return n;
   }
   // one line after another gets the hour at which it is in nobody's way, spread over the round
-  function solve() {
+  function solve() { return drained(solveSteps()); }
+  function* solveSteps() {
     const U = LINES.map(uses), M = U.length ? U[0].length : 0, shifts = []; let bad = 0;
-    LINES.forEach(function (L, i) {
-      let best = 0, bc = Infinity;
-      for (let s = 0; s < M; s += 2) { let c = 0; for (let j = 0; j < i && c < bc; j++) c += clash(U[j], U[i], s - shifts[j]) * 100; const want = i / LINES.length * M, off = Math.abs(mod(s - want + M / 2, M) - M / 2); c += off * 0.02; if (c < bc) { bc = c; best = s; } }
-      shifts.push(best); L.phase = best * 2; bad += Math.floor(bc / 100);
-    });
+    for (let i = 0; i < LINES.length; i++) {
+      const L = LINES[i]; let best = 0, bc = Infinity;
+      for (let s = 0; s < M; s += 2) { if (s % 48 === 46) yield; let c = 0; for (let j = 0; j < i && c < bc; j++) c += clash(U[j], U[i], s - shifts[j]) * 100; const want = i / LINES.length * M, off = Math.abs(mod(s - want + M / 2, M) - M / 2); c += off * 0.02; if (c < bc) { bc = c; best = s; } }
+      shifts.push(best); L.phase = best * 2; bad += Math.floor(bc / 100); yield;
+    }
     return { phases: LINES.map(function (L) { return L.phase; }), period: PERIOD, clashes: bad };
   }
 
@@ -411,13 +412,13 @@
     N = Object.assign({}, REAL, CBZ.airlineNet || {}); if (N.ahead == null) N.ahead = 22;
     let defs = N.lines;
     if (!defs) {
-      // two fields and nobody has said more (Gang City): there and back, two from the one and one from the other
+      // two fields and nobody has said more (Gang City): there and back, three from the one and three from the other
       const A = CBZ.airports.slice().sort(function (a, b) { return (b.hub ? 1 : 0) - (a.hub ? 1 : 0); });
-      defs = [{ loop: [A[0].id, A[1].id], stands: [0, 0], livery: 0x2d5fb0 }, { loop: [A[1].id, A[0].id], stands: [1, 1], livery: 0xb33636 }, { loop: [A[0].id, A[1].id], stands: [2, 2], livery: 0x1f7a4d }];
+defs = [0, 1, 2, 3, 4, 5].map(function (i) { return { loop: i % 2 ? [A[1].id, A[0].id] : [A[0].id, A[1].id], stands: i < 3 ? [i, i] : [i - 3, (i - 2) % 3], livery: [0x2d5fb0, 0xb33636, 0x1f7a4d, 0xc78a1f][i % 4] }; });
     }
     yield* filmSteps(defs);
     const R = lineUp(defs, N.period); LINES = R.lines; PERIOD = R.period; if (!LINES.length) return;
-    if (defs.some(function (d) { return d.phase == null; }) || N.period && N.period !== PERIOD) solve();
+    if (defs.some(function (d) { return d.phase == null; }) || N.period && N.period !== PERIOD) yield* solveSteps();
     ready = true;
   }
   function boot() { const it = bootSteps(); while (!it.next().done); }

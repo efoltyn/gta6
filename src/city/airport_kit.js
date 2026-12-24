@@ -1772,7 +1772,21 @@
     const RR = 1.7, TH = 2.75;
     // ---- the rotunda and its fixed link to the facade
     const lk0x = o.ax - o.wnx * (RR + 1.5), lk0z = o.az - o.wnz * (RR + 1.5);
-    skin.push(put(new THREE.CylinderGeometry(RR, RR, TH + 0.35, 20), o.ax, o.ya + TH / 2, o.az));
+    // its wall, with the two ways through it left open (it was a whole drum, and one walked through steel)
+    {
+      const doors = [Math.atan2(-o.wnx, -o.wnz), Math.atan2(o.bx + o.nx * 3.25 - o.ax, o.bz + o.nz * 3.25 - o.az)], n = 40, st = Math.PI * 2 / n;
+      const shut = function (i) { const a = (i + 0.5) * st; return doors.every(function (d) { return Math.abs(Math.atan2(Math.sin(a - d), Math.cos(a - d))) > 0.86; }); };
+      let i0 = 0; while (i0 < n && shut(i0)) i0++;
+      for (let k = 0; k < n; k++) {
+        if (!shut((i0 + k) % n)) continue; let m = 1; while (k + m < n && shut((i0 + k + m) % n)) m++;
+        for (const inner of [false, true]) {
+          const w = new THREE.CylinderGeometry(RR - (inner ? 0.07 : 0), RR - (inner ? 0.07 : 0), TH + 0.35, m, 1, true, ((i0 + k) % n) * st, m * st);
+          if (inner) { const a = w.index.array, q = w.attributes.normal; for (let j = 0; j < a.length; j += 3) { const t = a[j]; a[j] = a[j + 1]; a[j + 1] = t; } for (let j = 0; j < q.count; j++) q.setXYZ(j, -q.getX(j), q.getY(j), -q.getZ(j)); }
+          skin.push(put(w, o.ax, o.ya + TH / 2, o.az));
+        }
+        k += m;
+      }
+    }
     dark.push(put(new THREE.CylinderGeometry(RR + 0.06, RR + 0.06, 0.25, 20), o.ax, o.ya + TH + 0.3, o.az));
     dark.push(put(new THREE.CylinderGeometry(RR * 0.95, RR * 0.95, 0.3, 20), o.ax, o.ya - 0.15, o.az));
     conc.push(put(new THREE.CylinderGeometry(0.45, 0.55, o.ya - 0.3, 12), o.ax, (o.ya - 0.3) / 2, o.az));   // the rotunda column
@@ -4200,6 +4214,8 @@
         clad.push(put(boxM(r[1] - r[0], 0.4, r[3] - r[2], 1), (r[0] + r[1]) / 2, MY - 0.24, (r[2] + r[3]) / 2));
         ctx.plat((r[0] + r[1]) / 2, (r[2] + r[3]) / 2, r[1] - r[0], r[3] - r[2], MY + 0.06);
       }
+      // (the head of the stair: a hand's breadth of nothing lay between its last tread and the floor)
+      floorG.push(put(boxM(pl.stair.w, 0.08, 0.34, 2), pl.stair.x, MY + 0.02, zm - 0.15)); ctx.plat(pl.stair.x, zm - 0.15, pl.stair.w, 0.34, MY + 0.06);
       // the slab edge: a steel fascia and a glass balustrade (gaps at stair head
       // and at the paired escalator bank at st.x + 7 on full two-level terminals)
       const st = pl.stair;
@@ -4598,7 +4614,7 @@
     const ap = CBZ.registerAirport(reg);
     if (!ap) return null;
     for (let i = 0; i < ap.gates.length; i++) { ap.gates[i].nose = "in"; ap.gates[i].pushZ = spec.taxiZ; ap.gates[i].stand = stands[i]; }
-    ap.plan = tplan; ap.spec = spec;
+    ap.plan = tplan; ap.spec = spec; if (spec.busy) ap.busy = true;
     ap.builtBy = reg.builtBy;
     ap.subtitle = spec.subtitle || "Airport";
     ap.biome = spec.biome || "airport";
@@ -5044,7 +5060,7 @@
             const d = Math.hypot(grp.position.x - b.gate.x, grp.position.z - b.gate.z);
             let dh = grp.rotation.y - b.gate.worldHeading;
             dh = Math.atan2(Math.sin(dh), Math.cos(dh));
-            here = d < 1.5 && Math.abs(dh) < 0.1;
+            here = d < 1.5 && Math.abs(dh) < 0.1 && !occ._underway;      // (it draws back before the aeroplane is pushed out)
           }
           if (here !== !!b.docked) b.build(here, here ? doorOf(grp) : null);
           // where a passenger stepping off the aeroplane lands: the bridge cab

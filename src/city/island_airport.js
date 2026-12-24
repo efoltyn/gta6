@@ -919,13 +919,15 @@
   // ONE path, in plane-local metres, and every leg of it is a straight line a
   // real person could walk: out of the row into the aisle, forward up the
   // aisle, square to the door, then down the stairs to the apron.
-  function deplaneLegs(cab, w) {
-    const f = doorFootLocal(cab, 0);
+  // (off: a jet bridge is at the door, and he steps out into it, level)
+  function atBridge(rec) { const k = rec.group.userData.bridgeDock; if (!k || (rec.group.position.y || 0) > 0.6) return null; const l = cabinLocal(rec, k.x, k.z); return { x: l.x, z: l.z, y: k.y - (rec.group.position.y || 0), w: k }; }
+  function deplaneLegs(cab, w, off) {
+    const f = off || doorFootLocal(cab, 0);
     return [
       { x: w.from.x, z: 0, y: cab.floorTop },                    // into the aisle
       { x: cab.doorX, z: 0, y: cab.floorTop },                   // up the aisle
       { x: cab.doorX, z: cab.doorZ, y: cab.floorTop },           // square to the door
-      { x: f.x, z: f.z, y: 0 },                                  // down the airstairs
+      { x: f.x, z: f.z, y: f.y || 0 },                           // down the airstairs
     ];
   }
 
@@ -939,7 +941,7 @@
     // the next one stands up when the one before him has had two seconds: they go down the aisle as a file, all at one pace
     if ((d.gap -= dt) <= 0 && d.queue.length) {
       const nx = d.queue.shift();
-      if (nx.a && !nx.a.dead && nx.a._npcAttached && deplaneStand(nx)) { nx.legs = deplaneLegs(cab, nx); nx.leg = 0; d.walking.push(nx); d.gap = 2.2; }
+      if (nx.a && !nx.a.dead && nx.a._npcAttached && deplaneStand(nx)) { nx.off = atBridge(rec); nx.legs = deplaneLegs(cab, nx, nx.off); nx.leg = 0; d.walking.push(nx); d.gap = 2.2; }
     }
     for (let i = d.walking.length - 1; i >= 0; i--) if (!deplaneWalk(d, d.walking[i], dt)) d.walking.splice(i, 1);
     return !d.walking.length && !d.queue.length;
@@ -955,13 +957,14 @@
       an.x = tgt.x; an.z = tgt.z; an.y = tgt.y; w.leg++;
       if (w.leg < w.legs.length) return true;
       // ON THE APRON, and only NOW is the street brain the right owner
-      const out = doorFootWorld(grp, cab, 0);
+      const out = w.off ? w.off.w : doorFootWorld(grp, cab, 0);
       a._deplaning = false;
       // (he is off this aeroplane for good: when it is put away, he is not. city/airport_life.js sees him to the door)
       if (a._aircraftCabin) { const o = a._aircraftCabin.occupants, i = o ? o.indexOf(a) : -1; if (i >= 0) o.splice(i, 1); a._aircraftCabin = null; a._aircraftSeat = -1; }
       a._deplaned = d.rec;
-      cityUnseat(a, { state: "walk", x: out && out.x, z: out && out.z, ground: true });
-      if (!a.dead && a.target && a.target.set) {
+      cityUnseat(a, { state: "walk", x: out && out.x, z: out && out.z, y: w.off ? out.y : undefined, ground: true });
+      if (w.off) { a._occupyY = out.y; a.controlled = true; }                 // (up there it is the airport's people who see him on)
+      else if (!a.dead && a.target && a.target.set) {
         a.pause = 0.2;
         // and they WALK OFF the stand rather than standing in the stairs' footprint
         const far = cabinWorldG(grp, cab.doorX, cab.doorZ - 7.5 * (cab.scale || 1));
@@ -988,9 +991,9 @@
     for (const s of cab.seats) { if (s.cockpit || s.pose === "stand" || s.occupant || s.kind !== "aircraft-seat") continue; if (!seat || s.x > seat.x) seat = s; }
     if (!seat) return false;
     seat.occupant = a; a.moveOrder = null; a.path = null; a.state = "walk"; a._deplaning = true;
-    const l = cabinLocal(rec, a.pos.x, a.pos.z), f = doorFootLocal(cab, 0);
-    CBZ.npcLife.attach(a, grp, { x: l.x, y: 0, z: l.z, yaw: Math.PI, pose: "stand", state: "walk" });
-    emplanes.push({ rec: rec, a: a, seat: seat, leg: 0, legs: [{ x: f.x, z: f.z, y: 0 }, { x: cab.doorX, z: cab.doorZ, y: cab.floorTop }, { x: cab.doorX, z: 0, y: cab.floorTop }, { x: seat.x, z: 0, y: cab.floorTop }] });
+    const l = cabinLocal(rec, a.pos.x, a.pos.z), off = a.pos.y > 2 ? atBridge(rec) : null, f = off || doorFootLocal(cab, 0);
+    CBZ.npcLife.attach(a, grp, { x: l.x, y: off ? off.y : 0, z: l.z, yaw: Math.PI, pose: "stand", state: "walk" }); a._occupyY = 0;
+    emplanes.push({ rec: rec, a: a, seat: seat, leg: 0, legs: [{ x: f.x, z: f.z, y: f.y || 0 }, { x: cab.doorX, z: cab.doorZ, y: cab.floorTop }, { x: cab.doorX, z: 0, y: cab.floorTop }, { x: seat.x, z: 0, y: cab.floorTop }] });
     return true;
   };
   CBZ.cityEmplaning = function (rec) { let n = 0; for (const e of emplanes) if (e.rec === rec) n++; return n; };
@@ -2534,7 +2537,7 @@
     // =====================================================================
     const AP = CBZ.buildAirfield ? yield* CBZ.stepped(CBZ.buildAirfield, CBZ, [city, {
       id: "halloran", name: "Halloran Field", code: "HLR", city: "Los Vantos", hub: true,
-      builtBy: "island_airport", subtitle: "International Airport", biome: "airport",
+      builtBy: "island_airport", subtitle: "International Airport", biome: "airport", busy: true,
       x: RWY_CX, z: RWY_Z, yaw: 0,
       bounds: { minX: A_MINX, maxX: A_MAXX, minZ: A_MINZ, maxZ: A_MAXZ },
       runway: { len: RWY_LEN, w: RWY_W },
