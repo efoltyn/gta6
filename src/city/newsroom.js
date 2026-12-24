@@ -663,7 +663,7 @@
         const e = D[i];
         if (!e || e.you || !(e.t > SEEN.deathT)) continue;
         if (e.t > newest) newest = e.t;
-        if (e.mass) { massStory(e.mass); continue; }
+        if (e.mass) { if (!intoIncident(e.mass)) massStory(e.mass); continue; }
         const c = e.cause || "unknown";
         // a few rigs dying in the same blast as a crowd are already in its count
         if (CLOCK - (MASS_AT[c] || -1e9) < 90) continue;
@@ -688,6 +688,7 @@
     const where = M.place || null;
     const crowdW = CROWD_WORD[M.crowd] || null;
     // "Liberty Square rally" / "the Mansion protest" / "a rally"
+    const at = where ? (crowdW ? " at " : " in ") : " at ";
     const target = where && crowdW ? where + " " + crowdW : where ? where : crowdW ? "a " + crowdW : "a crowd";
     const tally = hurt > 0 ? (dead > 0 ? num(dead) + " dead, " + num(hurt) + " injured" : num(hurt) + " injured") : num(dead) + " dead";
     const kills = dead > 0 ? " kills " + num(dead) + (hurt > 0 ? ", " + num(hurt) + " injured" : "") : ", " + num(hurt) + " injured";
@@ -697,7 +698,9 @@
         return "Nuclear strike on " + (M.city || where || homeCity().name) + ": " + num(dead) + " dead";
       case "blast":
         if (/air|missile|rocket/.test(M.cause || "")) return "Airstrike on " + target + kills;
-        return "Bombing at " + target + kills;
+        return where || crowdW ? (M.byPlayer || M.crowd ? "Bombing" : "Explosion") + at + target + kills : "Explosion" + kills;
+      case "down": return "Building collapse" + (where ? " in " + where : "") + kills;
+      case "crash": return "Plane crash" + (where ? " in " + where : "") + kills;
       case "shooting":
         if (M.by === "police") return "Police open fire on " + who + (where ? " at " + where : "") + ": " + tally;
         if (M.by === "army") return (M.crowd === "rally" || M.crowd === "protest" || M.crowd === "march" || M.crowd === "riot" ? "Soldiers" : "Troops") + " open fire on " + who + (where ? " at " + where : "") + ": " + tally;
@@ -712,12 +715,19 @@
     }
   }
   function massSub(M) {
+    if (M.names) return M.names + (M.family === "nuke" && M.hurt > 0 ? ". " + num(M.hurt) + " injured" : "");
     if (M.family === "nuke" && M.rings) {
       const r = M.rings, close = (r[0] | 0) + (r[1] | 0) + (r[2] | 0);
       return (M.hurt > 0 ? num(M.hurt) + " injured. " : "") + (close ? num(close) + " in the fireball's reach" : "Radiation warning for the area");
     }
     if (M.trampled > 0 && M.family !== "stampede") return num(M.trampled) + " hurt in the crush to get away";
     return M.byPlayer ? "Police are looking for the attacker" : "";
+  }
+  // the bomb he set off is a story already (3b): it learns who died, and there is no second one beside it
+  function intoIncident(M) {
+    if (!/^(blast|down)$/.test(M.family) || M.crowd || M.x == null) return false;
+    for (const I of INC) if (/^(blast|bomb|fire)$/.test(I.kind) && CLOCK - I.t < 90 && Math.hypot(I.x - M.x, I.z - M.z) < 200) { I.dead = Math.max(I.dead, M.dead); I.names = M.names; I.dirty = true; I.t = CLOCK; return true; }
+    return false;
   }
   function massStory(M) {
     if (!M || !((M.dead | 0) + (M.hurt | 0) > 0)) return false;
@@ -726,8 +736,8 @@
     const big = M.dead >= 5 || M.hurt >= 20 || M.family === "nuke";
     return push(massHeadline(M), {
       kind: big ? "breaking" : "story", rank: M.family === "nuke" || M.dead >= 50 ? 2 : big ? 1 : 0, cat: M.family === "nuke" || M.family === "blast" ? "WAR" : M.family === "car" ? "CRIME" : "NATION",
-      look: M.family === "nuke" ? "nuke" : M.family === "blast" ? "strike" : "police", sub: massSub(M),
-      key: "mass:" + M.id + ":" + M.dead + ":" + M.hurt, hold: 5, tag: "mass:" + M.id, phone: M.dead >= 50,
+      look: M.family === "nuke" ? "nuke" : M.family === "blast" ? "strike" : "police", sub: massSub(M), at: M.x != null ? { x: M.x, z: M.z } : null, say: massHeadline(M) + "." + (M.names ? " The dead: " + M.names + "." : ""),
+      key: "mass:" + M.id + ":" + M.dead + ":" + M.hurt, hold: 5, tag: "mass:" + M.id, phone: M.dead >= 50 && !M.names,
     });
   }
   const DEATHS = Object.create(null);
@@ -856,7 +866,8 @@
     }
     if (n >= 2 || I.cops) brk = true;
     if (n >= 5) rank = 1;
-    if (I.cops && n >= 2) sub = "A police officer is among the dead";
+    if (I.names && n) sub = I.names;
+    else if (I.cops && n >= 2) sub = "A police officer is among the dead";
     else if (I.cops) sub = "";
     if (I.you && !sub) { const S = suspectNow({ x: I.x, z: I.z }); sub = S ? "Police are looking for " + manWord(S) : "Police have no description yet"; }
     if (!sub && v && I.place) sub = I.place;
@@ -966,6 +977,7 @@
   CBZ.news = {
     push: push, on: function (f) { if (typeof f === "function") HEAR.push(f); },
     event: event,
+    where: districtAt,
     massHeadline: massHeadline,     // the words for a crowdstore.js casualty event
     wire: wire,
     turn: function () { rotate(); return N.cur || fallback(); },          // the bulletin goes on when its time is over
