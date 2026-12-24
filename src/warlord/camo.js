@@ -999,6 +999,17 @@
   /* ============================================================ THE BAKE */
   const canvasCache = new Map();   // pattern|palette|res  -> HTMLCanvasElement
   const meanCache = new Map();     // same key             -> mean sRGB int
+  /* A tile is seeded by its name, so its mean is a constant: painting it and reading it back only to know that was 50 to
+     75 ms of the frame in which the first soldier in it stood up (looks/tour/bk3, 24 Dec 2026). These are of the tile in
+     its own palette at 256, reckoned outside the page with the strokes below. WHOEVER CHANGES A PATTERN OR A PALETTE takes
+     its number out of here (then it is measured, as before) or puts the new one in: CBZ.camo.meansMeasured(). */
+  const MEAN = {
+    desert3: 0x7b674b, multicam: 0x7a7053, tigerdesert: 0x89744d, marpat: 0x968162, chip6: 0xa18d6b, urbandigi: 0x616062, woodland:
+    0x4b4d33, flecktarn: 0x6b6b4c, emr: 0x585943, ocp: 0x888162, khaki: 0x93805e, drab: 0x777156, saltcrust: 0xcecac1, wadishadow:
+    0x71624e, nightraid: 0x2a2b2e, ragpatch: 0x7f684e, stripedrobe: 0xb9ae97, mtp: 0x7d7557, type07: 0x5a6243, cce: 0x504f37, mm14:
+    0x606246, zayit: 0x626146, irgcdigi: 0x656245, irandes: 0x928364, kpa: 0x636045, rokgranite: 0x575641, jgsdf: 0x565e40, cadpat:
+    0x5a5f44, pantera: 0x4f4e36, vegetato: 0x4f4b34, turkdigi: 0x616148, inddigi: 0x656244,
+  };
   const texCache = new Map();      // ...|rx|ry            -> THREE.CanvasTexture
   const matCache = new Map();      // ...|tint             -> MeshLambertMaterial
 
@@ -1062,12 +1073,13 @@
      200 m (see the header arithmetic). The plain average of the tile's
      texels, which is what the GPU's top mip level computes, so this number
      IS what the distant rank shows. */
-  function meanOf(id, opts) {
+  function meanOf(id, opts, measure) {
     const rec = PAT_BY_ID[id];
     if (!rec) return 0x808080;
     const pal = palOf(rec, opts), N = resOf(opts);
     const key = rec.id + "|" + pal.id + "|" + N;
     if (meanCache.has(key)) return meanCache.get(key);
+    if (!measure && N === 256 && pal.id === rec.palette && MEAN[rec.id] !== undefined) return MEAN[rec.id];
     const src = bake(id, opts);
     if (!src) return 0x808080;
     // the tile's true mean, read off its own (CPU) pixels: no second canvas,
@@ -1137,6 +1149,8 @@
     canvas: function (id, opts) { return bake(id, opts); },
     steps: steps,
     mean: function (id, opts) { return meanOf(id, opts); },
+    // tools: { pattern: [measured on this page, in the table] }
+    meansMeasured: function () { const o = {}; for (const p of PATTERNS) o[p.id] = [meanOf(p.id, null, true), MEAN[p.id]].map(function (v) { return v === undefined ? null : hx(v); }); return o; },
 
     /* THE ATLAS HOOK — the call outfits.js should reach for first.
        Stamps the cached tile into any 2d context, tiled, clipped to the rect.

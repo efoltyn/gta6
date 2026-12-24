@@ -80,24 +80,47 @@
   }
   // the map's own canvas holds pixels only while the map is open, like the
   // ink plate below (a phone never pays for a map it is not looking at)
+  /* HOW BIG IT IS IS KNOWN BEFORE IT OPENS. Asking the page in the step that shows the map made it lay itself out there and then:
+     69 ms (looks/tour/bl4, 24 Dec 2026). It is measured once behind the card and kept while the window is the same; what has
+     changed since (a chip that came or went) is looked up behind the first picture, when the asking costs nothing. */
+  const SIZE = { key: "", LAY: null, W: 0, H: 0 };
+  function sizeKey() { return window.innerWidth + "x" + window.innerHeight + "@" + (window.devicePixelRatio || 1) + (root.classList.contains("key-open") ? "k" : ""); }
   function sizeCanvas(open) {
     if (!open) { if (cv.width !== 1 || cv.height !== 1) { cv.width = 1; cv.height = 1; } return; }
+    if (map.opening && SIZE.LAY && SIZE.key === sizeKey()) {
+      LAY = SIZE.LAY; map._chromeKey = chromeState();
+      const later = function () { if (map.active && LAY) lookAgain(); };
+      requestAnimationFrame(function () { setTimeout(later, 0); });
+    } else measureSize();
+    W = LAY.W; H = LAY.H; S = LAY.S;
+    PAD = Math.round(Math.min(W, H) * 0.03 + 8);
+    if (cv.width !== LAY.bw || cv.height !== LAY.bh) { cv.width = LAY.bw; cv.height = LAY.bh; }
+    ink.key = "";   // a new size is a new ink plate
+  }
+  function lookAgain() {
+    const was = JSON.stringify([LAY.bw, LAY.bh, LAY.ui, LAY.chrome]); measureSize();
+    if (JSON.stringify([LAY.bw, LAY.bh, LAY.ui, LAY.chrome]) !== was) { sizeFrom(); draw(); }
+  }
+  function sizeFrom() {
+    if (W === LAY.W && H === LAY.H && S === LAY.S) return;
+    W = LAY.W; H = LAY.H; S = LAY.S; PAD = Math.round(Math.min(W, H) * 0.03 + 8);
+    if (cv.width !== LAY.bw || cv.height !== LAY.bh) { cv.width = LAY.bw; cv.height = LAY.bh; }
+    ink.key = ""; if (panMode()) clampPan();
+  }
+  function measureSize() {
     const r = cv.getBoundingClientRect();
     const head = root.querySelector(".fullmap-head"), foot = root.querySelector(".fullmap-foot");
     const hr = head && head.getBoundingClientRect(), fr = foot && foot.getBoundingClientRect();
     const chrome = { t: hr && hr.height ? hr.bottom - r.top : 0, b: fr && fr.height ? r.bottom - fr.top : 0 };
     LAY = mapLayout({ left: r.left, top: r.top, width: r.width || 960, height: r.height || 620 },
       window.innerWidth || r.width, window.innerHeight || r.height, safeInsets(), chrome, window.devicePixelRatio || 1, PHONE);
-    W = LAY.W; H = LAY.H; S = LAY.S;
-    PAD = Math.round(Math.min(W, H) * 0.03 + 8);
-    if (cv.width !== LAY.bw || cv.height !== LAY.bh) { cv.width = LAY.bw; cv.height = LAY.bh; }
-    ink.key = "";   // a new size is a new ink plate
-    measureChrome();
+    measureChrome(true);
+    SIZE.key = sizeKey(); SIZE.LAY = LAY;
   }
   // the controls over the chart, as boxes in canvas pixels (re-measured when
   // one of them appears, goes or the Key opens; never per frame)
-  function measureChrome() {
-    if (!LAY || !map.active) return;
+  function measureChrome(now) {
+    if (!LAY || !map.active && !now || map.opening && !now) return;      // (opening: lookAgain does it)
     const r = cv.getBoundingClientRect(), out = [];
     const sel = ".fullmap-titlechip, #fullMapClose, #fullMapZoom, #fullMapKeyBtn, #fullMapReadout, .fullmap-actions, #fullMapLegend";
     root.querySelectorAll(sel).forEach(function (el) {
@@ -142,7 +165,7 @@
   function frontier() { return !!(CBZ.FRONTIER && CBZ.frontier) && mode() === "city"; }
 
   const map = {
-    active: false,
+    active: false, opening: false,
     points: { escape: null, survival: null, city: null },
     routes: { escape: null, survival: null, city: null },
     projection: null,
@@ -630,9 +653,10 @@
 
   function open() {
     if (map.active) return true;
+    map.opening = false;
     if (CBZ.game.state !== "playing" && CBZ.game.state !== "paused") return false;
     if (CBZ.simView && CBZ.simView.active && CBZ.setSimulationView) CBZ.setSimulationView(false);
-    map.active = true;
+    map.active = map.opening = true;
     // MUTUAL EXCLUSION with the phone(s): the map and a raised handset never
     // share the screen. map.active is set first so their close() paths skip
     // the pointer-relock (the map owns the cursor now).
@@ -655,7 +679,7 @@
     // the one how-to line shows for a moment, then gets out of the way
     root.classList.remove("hint-faded");
     clearTimeout(map._hintT);
-    map._hintT = setTimeout(function () { root.classList.add("hint-faded"); setTimeout(measureChrome, 700); }, 3500);
+    map._hintT = setTimeout(function () { root.classList.add("hint-faded"); setTimeout(function () { measureChrome(); }, 700); }, 3500);
     sizeCanvas(true);                    // measured now that it is laid out
     if (panMode()) setCityView(false);   // drop the view on the player
     if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
@@ -664,13 +688,14 @@
     const curWp = activeWaypoint();
     if (curWp && !patriotContext()) rebuildRoute(curWp);
     draw();
+    map.opening = false;
     updateGuide();
     return true;
   }
 
   function close(relock) {
     if (!map.active) return;
-    map.active = false;
+    map.active = map.opening = false;
     if (PICK) { const P = PICK; PICK = null; if (P.onCancel) { try { P.onCancel(); } catch (e) {} } }
     root.classList.remove("fullmap-picking");
     releaseInk();
@@ -1814,7 +1839,7 @@
     if (iconUrlCache[kind]) return iconUrlCache[kind];
     const c = document.createElement("canvas");
     c.width = c.height = 30;
-    const g = c.getContext("2d");
+    const g = c.getContext("2d", { willReadFrequently: true });      // (it is read, once, and never drawn: no business of the card's, 3 ms each)
     drawIcon(g, 15, 15, kind, { size: 12, shadow: false });
     let u = "";
     try { u = c.toDataURL("image/png"); } catch (e) {}
@@ -2519,6 +2544,16 @@
     if (map.active || !CBZ.game || CBZ.game.state !== "playing" || CBZ.cardUp || AHEAD.rest-- > 0) return;
     const l = CBZ.stepLoadStats ? CBZ.stepLoadStats().load : 0; if (l > 1 && (AHEAD.n = (AHEAD.n | 0) + 1) & 3) return;       // (a crowded frame gives a quarter)
     if (!terrainAhead(PHONE ? 0.8 : 1)) AHEAD.rest = 30;
+  });
+  // the key's pictures, and the page laid out once with the map on it (nobody sees it: it is off again before anything is painted)
+  if (CBZ.beforePlay) CBZ.beforePlay(function* () {
+    while (AHEAD.icons < KEY_ICONS.length) { iconDataURL(KEY_ICONS[AHEAD.icons++]); yield; }
+    if (map.active || !panMode()) return;
+    const had = root.getAttribute("aria-hidden"), open = root.classList.contains("key-open");
+    if (legend) setLegend(keyHTML(mode(), frontier())); yield; if (map.active) return;
+    document.body.classList.add("full-map-open"); root.classList.toggle("key-open", map._keyOpen); if (zoomWrap) zoomWrap.style.display = (!CBZ.CONFIG || CBZ.CONFIG.MAP_ZOOM_BUTTONS !== false) ? "" : "none";
+    try { measureSize(); } finally { document.body.classList.remove("full-map-open"); root.classList.toggle("key-open", open); if (had != null) root.setAttribute("aria-hidden", had); }
+    SIZE.key = SIZE.key.replace(/k$/, "") + (map._keyOpen ? "k" : "");
   });
   if (CBZ.beforePlay) CBZ.beforePlay(function* () {
     if (countriesShown() && CBZ.countriesAhead && !CBZ.countriesReady()) yield* CBZ.countriesAhead();

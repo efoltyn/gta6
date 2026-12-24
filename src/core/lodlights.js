@@ -202,6 +202,7 @@
     this.cap = 0; this.n = 0; this.arr = {};
     this.groups = new Map();      // key -> { s, n }
     this.geo = null; this.pts = null; this.rebuild = false;
+    this.next = null; this.at = 0;   // the bigger one that is on its way to the card, and how many of its columns are there
     this.lo = Infinity; this.hi = -1;
     this.mat = new THREE.ShaderMaterial({
       uniforms: U, vertexShader: vs, fragmentShader: FRAG,
@@ -244,9 +245,20 @@
     this.mark(s, s + n);
   };
   Layer.prototype.clear = function () { this.groups.clear(); this.n = 0; this.lo = Infinity; this.hi = -1; if (this.geo) this.geo.setDrawRange(0, 0); };
-  Layer.prototype.flush = function (root) {
-    if (!this.cap) return;
-    if (this.rebuild || !this.geo) {
+  /* THE FIRST DARK SENT IT ALL AT ONCE: three layers, ten columns, up to a million lights in one frame (42 ms of bufferData in
+     the frame of nightfall, looks/tour/bl4, 24 Dec 2026). Now a column a step, from the first dusk on, before anything of it
+     shows; a layer that has grown is drawn as it was until the bigger one is there. true: this step has sent one. */
+  function card3() { const r = CBZ.renderer, gl = r && r.isWebGLRenderer && r.getContext(); return gl && !gl.isContextLost() && self.__cbzGLAttr && self.__cbzGLAttr.get(gl) || null; }
+  function send(g, name) {
+    const K = card3(), card = self.__cbzCard;
+    if (!K || !card) return false;                 // (the draw will do it)
+    const G = card.g, O = card.o; card.g = g; card.o = null;
+    try { K.update(g.attributes[name], 34962); } finally { card.g = G; card.o = O; }
+    return true;
+  }
+  Layer.prototype.flush = function (root, sent) {
+    if (!this.cap) return false;
+    if (this.rebuild) {
       const g = new THREE.BufferGeometry();
       for (const s of this.spec) {
         const a = new THREE.BufferAttribute(this.arr[s[0]], s[1], !!s[3]);
@@ -254,10 +266,21 @@
         g.setAttribute(s[0], a);
       }
       g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e7);
+      if (this.next) { const K = card3(); if (K) for (const k in this.next.attributes) K.remove(this.next.attributes[k]); }      // (three never saw it: it is not dispose()'s to take back)
+      this.next = g; this.at = 0;
+      this.rebuild = false; this.lo = Infinity; this.hi = -1;
+    }
+    let did = false;
+    if (this.next) {
+      while (this.at < this.spec.length) {
+        if (sent && !CBZ.cardUp) return false;
+        if (!send(this.next, this.spec[this.at][0])) { this.at = this.spec.length; break; }
+        this.at++; did = sent = true;
+      }
       const old = this.geo;
-      this.geo = g;
+      this.geo = this.next; this.next = null;
       if (!this.pts) {
-        this.pts = new THREE.Points(g, this.mat);
+        this.pts = new THREE.Points(this.geo, this.mat);
         this.pts.name = "lod-lights-" + this.name;
         this.pts.frustumCulled = false;
         this.pts.matrixAutoUpdate = false;
@@ -265,10 +288,11 @@
         this.pts.raycast = function () {};          // never a bullet / LOS target
         this.pts.userData.terrain = true;           // core/farcull + batch.js leave it alone
         this.pts.userData.noBatch = true;
-      } else this.pts.geometry = g;
+      } else this.pts.geometry = this.geo;
       if (old) old.dispose();
-      this.rebuild = false; this.lo = Infinity; this.hi = -1;
-    } else if (this.hi > this.lo) {
+    }
+    // (what changed while it was on its way is in lo..hi too)
+    if (this.hi > this.lo) {
       const lo = this.lo, hi = Math.min(this.hi, this.cap);
       for (const s of this.spec) {
         const a = this.geo.attributes[s[0]];
@@ -280,6 +304,7 @@
     }
     this.geo.setDrawRange(0, this.n);
     if (root && this.pts.parent !== root) root.add(this.pts);
+    return did;
   };
 
   const STATIC = new Layer("static", [["position", 3, Float32Array], ["aCol", 4, Uint8Array, true], ["aPar", 4, Float32Array]], VS_STATIC);
@@ -383,7 +408,8 @@
     return { gap: 66, v: 12, size: 2.0 };
   }
   let _laneSig = "";
-  function buildTraffic(city) {
+  // (a piece at a time: seventy milliseconds of asking how high the road lies, looks/tour/bl4)
+  function* trafficSteps(city) {
     const roads = (city && city.roads) || [];
     const ground = city && typeof city.groundHeightAt === "function" ? city.groundHeightAt
       : (CBZ.cityGroundHeightAt || function () { return 0; });
@@ -393,7 +419,7 @@
       if (r.elevated && CBZ.roadDeckY) y = Math.max(y, CBZ.roadDeckY(r, x, z));
       return y + 0.8;
     };
-    const out = [];
+    const out = [], due = CBZ.pacer(2);
     for (const r of roads) {
       if (!r || !(r.len > 30) || r.access || r.noTraffic || r.closed) continue;
       if (!Number.isFinite(r.x) || !Number.isFinite(r.z)) continue;
@@ -408,6 +434,7 @@
           const phi = h01(r.x + dir * 7, r.z + li * 3, 811);
           let pa = null;
           for (let p = 0; p < np; p++) {
+            if (due()) { yield; due(true); }
             const a0 = -r.len / 2 + p * pl, a1 = a0 + pl;
             const s0 = dir > 0 ? a0 : a1, s1 = dir > 0 ? a1 : a0;
             const ax = r.vertical ? r.x + lat : r.x + s0, az = r.vertical ? r.z + s0 : r.z + lat;
@@ -462,7 +489,7 @@
   // ---------------------------------------------------------------------
   //  THE DRIVER
   // ---------------------------------------------------------------------
-  let sweepT = 0, roadsSeen = -1, shellsSeen = -1;
+  let sweepT = 0, roadsSeen = -1, shellsSeen = -1, traffic = null;
   function smooth(a, b, x) { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
   function tick(dt) {
     const g = CBZ.game;
@@ -477,7 +504,7 @@
     U.uNight.value = night;
     const show = night > 0.003;
     for (const L of LAYERS) if (L.pts && L.pts.visible !== show) L.pts.visible = show;
-    if (!live || !show) return;
+    if (!live || !(n > 0.01)) return;               // (from the first dusk on, before anything shows)
     dt = +dt || 0.016;
     U.uTime.value = (U.uTime.value + dt) % 7200;
     // late passes and new roads/shells (streamed builders add both)
@@ -485,11 +512,17 @@
     if (!isles && sweepT <= 0) {
       sweepT = 2;
       const nr = (CITY.roads || []).length;
-      if (nr !== roadsSeen) { roadsSeen = nr; try { buildTraffic(CITY); } catch (e) { console.error("[lodlights] traffic", e); } }
+      if (nr !== roadsSeen) { roadsSeen = nr; traffic = trafficSteps(CITY); }
       const sh = (CITY.root && CITY.root.userData && CITY.root.userData.shells) || [];
       if (sh.length !== shellsSeen) { shellsSeen = sh.length; try { buildShellBeacons(CITY); } catch (e) { console.error("[lodlights] beacons", e); } }
     }
-    for (const L of LAYERS) L.flush(isles ? CBZ.scene : ROOT);
+    if (!isles && traffic) {
+      try { for (;;) { if (traffic.next().done) { traffic = null; break; } if (!CBZ.cardUp) break; } } catch (e) { traffic = null; console.error("[lodlights] traffic", e); }
+    }
+    let sent = false;
+    for (const L of LAYERS) sent = L.flush(isles ? CBZ.scene : ROOT, sent) || sent;
+    for (const L of LAYERS) if (L.pts && L.pts.visible !== show) L.pts.visible = show;
+    if (!show) return;
     const MF = CBZ.metroFabric && CBZ.metroFabric.uniforms;
     U.uLate.value = MF && MF.uMfLate ? MF.uMfLate.value : 0;
     U.uHome.value = MF && MF.uMfHome ? MF.uMfHome.value : 0.52;
@@ -520,7 +553,7 @@
     CITY = city || null;
     ROOT = city && city.root ? city.root : null;
     for (const L of LAYERS) L.clear();
-    roadsSeen = -1; shellsSeen = -1; sweepT = 0;
+    roadsSeen = -1; shellsSeen = -1; sweepT = 0; traffic = null;
   }
   function drop(key) { api.version++; for (const L of LAYERS) L.drop(key); }
 

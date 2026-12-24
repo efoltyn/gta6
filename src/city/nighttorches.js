@@ -164,29 +164,32 @@
     return d2 * (kind === "phone" ? 4 : 1) * (p._nightLight ? 0.7 : 1);
   }
   let round = 0;
-  function sweep(list, cam) {
-    if (!list) return;
-    for (let i = 0; i < list.length; i++) {
-      const p = list[i];
-      if (!p || p._nlRound === round) continue;                  // (a man can stand on both lists)
-      p._nlRound = round;
-      const d = wants(p, cam);
-      if (d < Infinity) offer(p, d);
+  /* A thousand people asked how dark it is where they stand was 22 ms of the frame of nightfall, and six men opening their
+     fists round a torch another 20 (looks/tour/bl4, 24 Dec 2026): so many in a step as go into a millisecond and a half, and
+     one man a step gets his light. */
+  function* chooseSteps(cam) {
+    const due = CBZ.pacer(1.5); pickN = 0; round++;
+    for (const list of [CBZ.cityArmy, CBZ.cityCops, CBZ.cityPeds]) {
+      if (!list) continue;
+      for (let i = 0; i < list.length; i++) {
+        const p = list[i];
+        if (!p || p._nlRound === round) continue;                  // (a man can stand on both lists)
+        p._nlRound = round;
+        const d = wants(p, cam);
+        if (d < Infinity) offer(p, d);
+        if ((i & 7) === 7 && due()) { yield; due(true); }
+      }
     }
-  }
-  function choose(cam) {
-    pickN = 0; round++;
-    sweep(CBZ.cityArmy, cam); sweep(CBZ.cityCops, cam); sweep(CBZ.cityPeds, cam);
     for (const S of slots) {
       if (!S.who) continue;
       let keep = false;
-      for (let i = 0; i < pickN; i++) if (_pick[i] === S.who) { keep = lightOf(S.who) === S.kind; if (keep) _pick[i] = null; break; }
+      for (let i = 0; i < pickN; i++) if (_pick[i] === S.who) { keep = able(S.who) && lightOf(S.who) === S.kind; if (keep) _pick[i] = null; break; }
       if (!keep) drop(S);
     }
     for (let i = 0; i < pickN; i++) {
       const p = _pick[i]; _pick[i] = null;
       if (!p) continue;
-      for (const S of slots) if (!S.who) { take(S, p, lightOf(p)); break; }
+      for (const S of slots) if (!S.who) { if (able(p) && lightOf(p)) { take(S, p, lightOf(p)); yield; } break; }
     }
   }
 
@@ -381,10 +384,10 @@
   /* ================================================================ THE TICK
      54.8: after every body has been posed for this frame (peds 34, police 35,
      the gun hands 54.6) and after the player's own light (54.7). */
-  let chooseT = 0, live = false;
+  let chooseT = 0, live = false, choosing = null;
   function off() {
     if (!live) return;
-    live = false;
+    live = false; choosing = null;
     for (const S of slots) if (S.who) drop(S);
     if (OTHER.light) { OTHER.light.visible = false; OTHER.light.intensity = 0; }
     OTHER.of = OTHER.next = null; OTHER.k = 0;
@@ -396,7 +399,8 @@
     live = true;
     dt = dt > 0 ? Math.min(dt, 0.1) : 0;
     chooseT -= dt;
-    if (chooseT <= 0) { chooseT = 0.5; choose(cam); }
+    if (!choosing && chooseT <= 0) { chooseT = 0.5; choosing = chooseSteps(cam); }
+    if (choosing && choosing.next().done) choosing = null;
     const now = CBZ.now || 0;
     if (CBZ.softBeamTime) CBZ.softBeamTime.value = now * 0.001;    // the drift in the dust of every beam
     for (let i = 0; i < slots.length; i++) {
@@ -408,6 +412,14 @@
       show(S, p, cam, dt, i);
     }
     driveOther(cam, dt);
+  });
+
+  // (behind the card, whatever the hour: the first dusk has enough to do)
+  if (CBZ.beforePlay) CBZ.beforePlay(function* () {
+    if (!CBZ.game || CBZ.game.mode !== "city" || !CBZ.scene) return;
+    build(); yield;
+    for (const S of slots) if (!S.torch && CBZ.buildStreetFlashlight) { S.torch = CBZ.buildStreetFlashlight(); S.torch.visible = false; yield; }
+    if (CBZ.fpHands && CBZ.fpHands.bodyHandGeometry) for (const lod of [1, 0]) { CBZ.fpHands.bodyHandGeometry(1, "torch", lod); yield; }      // (the fist round it)
   });
 
   // the street's one real lamp, as a beam record (city/beamshadows.js: what it
