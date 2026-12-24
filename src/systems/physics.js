@@ -383,6 +383,23 @@
     return n;
   }
   CBZ.queryCollidersInto = queryInto;
+  /* THE SAME FOR A RECTANGLE, q: x0, x1, z0, z1, and only the boxes that come within a metre of it, by the squares' numbers
+     (boundsOf): the camera's arm is four metres long and was asked against every box of nine squares, ten numbers each. */
+  CBZ.queryCollidersRect = function (q, out) {
+    gridFresh(); let n = 0; const qid = ++colQueryId, x0 = q[0], x1 = q[1], z0 = q[2], z1 = q[3];
+    const cityOn = !CBZ.game || CBZ.game.mode === "city", prisonOn = !CBZ.prisonRoot || CBZ.prisonRoot.visible !== false;
+    const gx0 = Math.floor(x0 / COL_CELL), gx1 = Math.floor(x1 / COL_CELL), gz0 = Math.floor(z0 / COL_CELL), gz1 = Math.floor(z1 / COL_CELL);
+    for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) {
+      const bucket = colBuckets.get(colKey(gx, gz)); if (!bucket) continue;
+      const B = boundsOf(bucket);
+      for (let i = 0, k = 0; i < bucket.length; i++, k += 4) {
+        if (B[k] > x1 || B[k + 1] < x0 || B[k + 2] > z1 || B[k + 3] < z0) continue;
+        const c = bucket[i]; if ((c._city && !cityOn) || (c._prison && !prisonOn) || c._qSeen === qid) continue;
+        c._qSeen = qid; out[n++] = c;
+      }
+    }
+    return n;
+  };
   CBZ.queryCollidersNear = function (x, z, radius, out) {
     out = out || [];
     out.length = queryInto(x, z, radius, out);

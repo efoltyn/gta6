@@ -849,56 +849,60 @@
   // stops strictly in front of its face (tu - pad), never crossing it.
   // Broadphase (perf): query the collider grid around the arm's midpoint.
   const _sweepNear = [];
-  function sweepAxisBox(ox, oy, oz, dx, dy, dz, bx0, bx1, by0, by1, bz0, bz1, best, rad) {
-    const minX = bx0 - rad, maxX = bx1 + rad, minZ = bz0 - rad, maxZ = bz1 + rad;
-    const minY = by0 - rad, maxY = by1 + rad;
-    let t0 = 0, t1 = best, ta, tb, tmp;
-    if (dx > -1e-8 && dx < 1e-8) { if (ox < minX || ox > maxX) return best; }
-    else { ta = (minX - ox) / dx; tb = (maxX - ox) / dx; if (ta > tb) { tmp = ta; ta = tb; tb = tmp; } if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) return best; }
-    if (dy > -1e-8 && dy < 1e-8) { if (oy < minY || oy > maxY) return best; }
-    else { ta = (minY - oy) / dy; tb = (maxY - oy) / dy; if (ta > tb) { tmp = ta; ta = tb; tb = tmp; } if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) return best; }
-    if (dz > -1e-8 && dz < 1e-8) { if (oz < minZ || oz > maxZ) return best; }
-    else { ta = (minZ - oz) / dz; tb = (maxZ - oz) / dz; if (ta > tb) { tmp = ta; ta = tb; tb = tmp; } if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) return best; }
-    if (t0 > 0.001) return t0 < best ? t0 : best;
+  /* THE RAY AND THE BOXES LIE IN TABLES, no number goes along in a call: Chrome's engine puts a fraction that is handed over
+     in an object of its own, and twelve of them for every wall near the lens were 200 KB for each picture (24 Dec 2026).
+     RAY: from 0 to 2, direction 3 to 5, the lens' radius 6, how far it may go so far 7. BOX: x0 x1, y0 y1, z0 z1. */
+  const RAY = new Float64Array(8), TURNED = new Float64Array(6), BOX = new Float64Array(6), RECT = new Float64Array(4);
+  function setRay(ox, oy, oz, dx, dy, dz, rad, best) { RAY[0] = ox; RAY[1] = oy; RAY[2] = oz; RAY[3] = dx; RAY[4] = dy; RAY[5] = dz; RAY[6] = rad; RAY[7] = best; }
+  // is BOX (wide: grown by the lens' radius) entered along P (a ray's first six numbers) before RAY[7]? HIT[0]: where
+  const HIT = new Float64Array(1);
+  function slab(P, wide) {
+    const grow = wide ? RAY[6] : 0; let t0 = 0, t1 = RAY[7];
+    for (let k = 0; k < 3; k++) {
+      const o = P[k], d = P[k + 3], lo = BOX[k * 2] - grow, hi = BOX[k * 2 + 1] + grow;
+      if (d > -1e-8 && d < 1e-8) { if (o < lo || o > hi) return false; continue; }
+      let ta = (lo - o) / d, tb = (hi - o) / d; if (ta > tb) { const q = ta; ta = tb; tb = q; }
+      if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) return false;
+    }
+    HIT[0] = t0; return true;
+  }
+  function sweepBox(P) {
+    if (!slab(P, true)) return;
+    if (HIT[0] > 0.001) { if (HIT[0] < RAY[7]) RAY[7] = HIT[0]; return; }
     // Origin is inside the rad-expanded shell (t0 <= 0.001). Ignore only if
     // already embedded inside the real solid; if in free air, block rays that
     // head into the unexpanded wall face.
-    if (ox > bx0 && ox < bx1 && oy > by0 && oy < by1 && oz > bz0 && oz < bz1) return best;
-    const tu = slabT(ox, oy, oz, dx, dy, dz, bx0, bx1, by0, by1, bz0, bz1, best);
-    if (tu >= 0) {
-      const safe = Math.max(0, tu - Math.min(rad, 0.14));
-      if (safe < best) return safe;
-    }
-    return best;
+    const ox = P[0], oy = P[1], oz = P[2]; if (ox > BOX[0] && ox < BOX[1] && oy > BOX[2] && oy < BOX[3] && oz > BOX[4] && oz < BOX[5]) return;
+    // (asked that much farther than the lens may go: which wall was asked first moved it by a hand's breadth)
+    const far = RAY[7], pad = Math.min(RAY[6], 0.14); RAY[7] = far + pad;
+    const safe = slab(P, false) ? Math.max(0, HIT[0] - pad) : far; RAY[7] = safe < far ? safe : far;
   }
-  function sweepColliderBox(c, ox, oy, oz, dx, dy, dz, best, rad) {
-    const by0 = c.y0 != null ? c.y0 : -1e4, by1 = c.y1 != null ? c.y1 : 1e4;
+  // RAY against one collider: RAY[7] is as far as it lets the lens go
+  function sweepCollider(c) {
+    BOX[0] = c.minX; BOX[1] = c.maxX; BOX[2] = c.y0 != null ? c.y0 : -1e4; BOX[3] = c.y1 != null ? c.y1 : 1e4; BOX[4] = c.minZ; BOX[5] = c.maxZ;
     if (c.yaw && c.cx != null && c.hw != null && c.hd != null) {
-      // cheap conservative AABB reject before OBB transform
-      if (slabT(ox, oy, oz, dx, dy, dz, c.minX - rad, c.maxX + rad, by0 - rad, by1 + rad, c.minZ - rad, c.maxZ + rad, best) < 0) return best;
-      const co = Math.cos(c.yaw), si = Math.sin(c.yaw);
-      const rx = ox - c.cx, rz = oz - c.cz;
-      return sweepAxisBox(rx * co - rz * si, oy, rx * si + rz * co,
-        dx * co - dz * si, dy, dx * si + dz * co,
-        -c.hw, c.hw, by0, by1, -c.hd, c.hd, best, rad);
+      if (!slab(RAY, true)) return;      // (cheap: the box round it, before it is turned)
+      const co = Math.cos(c.yaw), si = Math.sin(c.yaw), rx = RAY[0] - c.cx, rz = RAY[2] - c.cz, dx = RAY[3], dz = RAY[5];
+      TURNED[0] = rx * co - rz * si; TURNED[1] = RAY[1]; TURNED[2] = rx * si + rz * co; TURNED[3] = dx * co - dz * si; TURNED[4] = RAY[4]; TURNED[5] = dx * si + dz * co;
+      BOX[0] = -c.hw; BOX[1] = c.hw; BOX[4] = -c.hd; BOX[5] = c.hd; sweepBox(TURNED); return;
     }
-    return sweepAxisBox(ox, oy, oz, dx, dy, dz, c.minX, c.maxX, by0, by1, c.minZ, c.maxZ, best, rad);
+    sweepBox(RAY);
   }
-  const _lsO = [0, 0, 0, 0, 0, 0, 0]; let _lsBest = 0;
-  function longSweep(c) { if (!c.noCam) _lsBest = sweepColliderBox(c, _lsO[0], _lsO[1], _lsO[2], _lsO[3], _lsO[4], _lsO[5], _lsBest, _lsO[6]); return false; }
+  function longSweep(c) { if (!c.noCam) sweepCollider(c); return false; }
   function sweepColliders(ox, oy, oz, dx, dy, dz, dist, rad) {
-    let best = dist;
+    setRay(ox, oy, oz, dx, dy, dz, rad, dist);
     const cx = ox + dx * dist * 0.5, cz = oz + dz * dist * 0.5, cr = dist * 0.5 + rad + 1;
     let cs = CBZ.colliders, cn = cs.length;
     /* A LONG ARM IS ASKED ALONG ITSELF. The boxes near an arm were those in a circle round its middle: for five metres of boom a
        handful, but when he has been put down somewhere else (he wakes, he is driven off, a story begins) the lens is still a kilometre behind
        him, and the circle held the whole town: 102 ms in one frame of a drive. */
     if (dist > 24 && rad < 0.9 && CBZ.segmentHitsCollider) {
-      _lsO[0] = ox; _lsO[1] = oy; _lsO[2] = oz; _lsO[3] = dx; _lsO[4] = dy; _lsO[5] = dz; _lsO[6] = rad; _lsBest = best;
       CBZ.segmentHitsCollider(ox, oz, ox + dx * dist, oz + dz * dist, rad, longSweep);
-      best = _lsBest; cn = 0;
-    } else if (CBZ.queryCollidersInto) {
-      cn = CBZ.queryCollidersInto(cx, cz, cr, _sweepNear);
+      cn = 0;
+    } else if (CBZ.queryCollidersRect) {
+      const ex = ox + dx * dist, ez = oz + dz * dist, m = rad + 0.05;
+      RECT[0] = (ox < ex ? ox : ex) - m; RECT[1] = (ox > ex ? ox : ex) + m; RECT[2] = (oz < ez ? oz : ez) - m; RECT[3] = (oz > ez ? oz : ez) + m;
+      cn = CBZ.queryCollidersRect(RECT, _sweepNear);
       cs = _sweepNear;
     } else if (CBZ.queryCollidersNear) {
       cs = CBZ.queryCollidersNear(cx, cz, cr, _sweepNear);
@@ -910,7 +914,7 @@
       const c = cs[i];
       if (c.noCam) continue;
       if ((c._city && !sweepCityOn) || (c._prison && !sweepPrisonOn)) continue;   // hidden city geometry never grabs the jail camera
-      best = sweepColliderBox(c, ox, oy, oz, dx, dy, dz, best, rad);
+      sweepCollider(c);
     }
     // CAMERA-ONLY BOXES (CBZ.camColliders): surfaces a lens must not pass
     // that are not physics walls — lift car ceilings (city/elevators.js,
@@ -922,10 +926,10 @@
         const c = cc[i];
         // a box belongs to one world (city, prison and island share coordinates)
         if (!c || c.off || (c.mode && !(CBZ.game && CBZ.game.mode === c.mode))) continue;
-        best = sweepColliderBox(c, ox, oy, oz, dx, dy, dz, best, rad);
+        sweepCollider(c);
       }
     }
-    return best;
+    return RAY[7];
   }
 
   /* THE CAMERA RESPECTS PEOPLE TOO (owner: "when the cam gets too close to
@@ -935,43 +939,29 @@
      the lens inside his skull and the near plane opened it. Every standing
      body near the arm is a 0.6 m box, head height, swept exactly like a wall.
      Bodies on the floor (dead, KO'd) are stepped over, as they are for feet. */
-  function slabT(ox, oy, oz, dx, dy, dz, minX, maxX, minY, maxY, minZ, maxZ, best) {
-    let t0 = 0, t1 = best, ta, tb, tmp;
-    if (dx > -1e-8 && dx < 1e-8) { if (ox < minX || ox > maxX) return -1; }
-    else { ta = (minX - ox) / dx; tb = (maxX - ox) / dx; if (ta > tb) { tmp = ta; ta = tb; tb = tmp; } if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) return -1; }
-    if (dy > -1e-8 && dy < 1e-8) { if (oy < minY || oy > maxY) return -1; }
-    else { ta = (minY - oy) / dy; tb = (maxY - oy) / dy; if (ta > tb) { tmp = ta; ta = tb; tb = tmp; } if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) return -1; }
-    if (dz > -1e-8 && dz < 1e-8) { if (oz < minZ || oz > maxZ) return -1; }
-    else { ta = (minZ - oz) / dz; tb = (maxZ - oz) / dz; if (ta > tb) { tmp = ta; ta = tb; tb = tmp; } if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) return -1; }
-    return t0;
-  }
   const BODY_HALF = 0.30, BODY_TOP = 1.82;
-  function sweepBody(a, p, ox, oy, oz, dx, dy, dz, best, rad) {
-    if (!p) return best;
-    // only bodies the arm can reach: cheap reject on the flat distance
-    const ax = Math.abs(p.x - ox), az = Math.abs(p.z - oz);
-    if (ax > best + BODY_HALF + rad || az > best + BODY_HALF + rad) return best;
-    const t = slabT(ox, oy, oz, dx, dy, dz,
-      p.x - BODY_HALF - rad, p.x + BODY_HALF + rad,
-      (p.y || 0) - rad, (p.y || 0) + BODY_TOP + rad,
-      p.z - BODY_HALF - rad, p.z + BODY_HALF + rad, best);
-    return (t > 0.001 && t < best) ? t : best;
+  function sweepBody(p) {
+    if (!p) return;
+    const best = RAY[7], rad = RAY[6], far = best + BODY_HALF + rad, x = p.x, z = p.z, y = p.y || 0, ax = x - RAY[0], az = z - RAY[2];
+    if (ax > far || ax < -far || az > far || az < -far) return;      // only bodies the arm can reach
+    BOX[0] = x - BODY_HALF; BOX[1] = x + BODY_HALF; BOX[2] = y; BOX[3] = y + BODY_TOP; BOX[4] = z - BODY_HALF; BOX[5] = z + BODY_HALF;
+    if (slab(RAY, true) && HIT[0] > 0.001 && HIT[0] < best) RAY[7] = HIT[0];
   }
   function standingBody(a) { return a && !a.dead && !(a.ko > 0) && !a.escaped && !(a.group && a.group.visible === false); }
   function sweepActors(ox, oy, oz, dx, dy, dz, dist, rad) {
-    let best = dist;
+    setRay(ox, oy, oz, dx, dy, dz, rad, dist);
     const mode = CBZ.game && CBZ.game.mode;
     if (mode === "escape") {
       const G = CBZ.guards || [], N = CBZ.npcs || [];
-      for (let i = 0; i < G.length; i++) { const a = G[i]; if (standingBody(a)) best = sweepBody(a, a.group.position, ox, oy, oz, dx, dy, dz, best, rad); }
-      for (let i = 0; i < N.length; i++) { const a = N[i]; if (!a._crowd && standingBody(a)) best = sweepBody(a, a.group.position, ox, oy, oz, dx, dy, dz, best, rad); }
+      for (let i = 0; i < G.length; i++) { const a = G[i]; if (standingBody(a)) sweepBody(a.group.position); }
+      for (let i = 0; i < N.length; i++) { const a = N[i]; if (!a._crowd && standingBody(a)) sweepBody(a.group.position); }
     } else if (mode === "city") {
       // (phone pool: the boom is a few metres long; the near list holds everybody it can reach)
       const P = (CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds || [], C = CBZ.cityCops || [];
-      for (let i = 0; i < P.length; i++) { const a = P[i]; if (!a.dead && !a.culled && !a.inCar && a.pos) best = sweepBody(a, a.pos, ox, oy, oz, dx, dy, dz, best, rad); }
-      for (let i = 0; i < C.length; i++) { const a = C[i]; if (!a.dead && !a.inCar && a.pos) best = sweepBody(a, a.pos, ox, oy, oz, dx, dy, dz, best, rad); }
+      for (let i = 0; i < P.length; i++) { const a = P[i]; if (!a.dead && !a.culled && !a.inCar && a.pos) sweepBody(a.pos); }
+      for (let i = 0; i < C.length; i++) { const a = C[i]; if (!a.dead && !a.inCar && a.pos) sweepBody(a.pos); }
     }
-    return best;
+    return RAY[7];
   }
 
   /* ---- HOW FAR CAN A LENS GO FROM HERE TO THERE ---------------------------
