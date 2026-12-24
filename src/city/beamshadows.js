@@ -130,6 +130,7 @@
     CBZ.scene.add(eyes.pts);
     return eyes.pts;
   }
+  (CBZ.warmSets || (CBZ.warmSets = [])).push({ id: "eyeshine", order: 32, upload: false, ready: function () { return !!CBZ.scene; }, make: function () { const E = eyePoints(); E.visible = eyes.n > 0; return [E]; } });
   function eye(x, y, z, r, g, b, size) {
     if (eyes.n >= EYES) return;
     const i = eyes.n++;

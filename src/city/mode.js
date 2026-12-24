@@ -440,6 +440,7 @@
       if (cam === CBZ.camera && heldIn) { cam.projectionMatrix.copy(_worldP); heldIn = false; }
     });
   }
+  (CBZ.drawBehindCard || (CBZ.drawBehindCard = [])).push(function () { heldLens(); return [heldA]; });
   // is anything held at the eye this frame?
   function heldThings() {
     const kids = CBZ.camera ? CBZ.camera.children : null;

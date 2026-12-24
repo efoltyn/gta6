@@ -412,7 +412,7 @@ document.body.appendChild(b);}}catch(e){}})();
      the GLTF/DRACO/RGBE/3MF loaders, BufferGeometryUtils, the meshlet
      pipeline). Built by tools/three/build.mjs from tools/three/entry.js; the
      r128 build and its separate loader scripts are gone. -->
-<script src="src/vendor/three.r187.js?v=perf1224k"></script>
+<script src="src/vendor/three.r187.js?v=book1+book"></script>
 <!-- real frustum culling for InstancedMesh pools (every camera, shadow pass included); must precede every InstancedMesh -->
 <script src="src/core/instcull.js?v=r52d"></script>
 <!-- procedural backdrop terrain: noise (public-domain simplex/perlin) then
@@ -463,9 +463,9 @@ document.body.appendChild(b);}}catch(e){}})();
      the streamer, farcull and the scatter hand-overs read (CBZ.sight()). -->
 <script src="src/core/sight.js?v=perf1226a+airhz1220"></script>
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
-<script src="src/core/lodlights.js?v=ruin1224"></script>
+<script src="src/core/lodlights.js?v=book1+book1224"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
-<script src="src/core/citystream.js?v=perf1224o+jail4"></script>
+<script src="src/core/citystream.js?v=perf1224q+jail4"></script>
 <script src="src/core/seed.js?v=w09290242x"></script>
 <!-- THE MODE CAPABILITY BUS (CBZ.modeHas / worldActors / blastWorldActors).
      Turns "is this the city?" into "may I vault / may I blow up here?", so the
@@ -529,9 +529,11 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/scene.js?v=big1224"></script>
 <script src="src/core/prisonlazy.js?v=rel801224+wall6"></script>
 <script src="src/core/renderer.js?v=haze1224+blood1224+fogv"></script>
+<!-- the programs of the last visit, linked while the title is read (core/programbook.js) -->
+<script src="src/core/programbook.js?v=book1224"></script>
 <!-- A phone is sent only what its lens holds (after the renderer, whose frame it stands round) -->
-<script src="src/core/drawpack.js?v=perf1224o"></script>
-<script src="src/core/heldpack.js?v=perf1224o"></script>
+<script src="src/core/drawpack.js?v=perf1224q"></script>
+<script src="src/core/heldpack.js?v=perf1224q"></script>
 <!-- THE GROUND STOPS BEING DRAWN OVER A HOLE. Must load AFTER core/renderer.js:
      its installFog REPLACES THREE.ShaderChunk.fog_fragment wholesale, so a patch
      installed before it is erased in silence. groundmask.js asserts CBZ.renderer
@@ -564,7 +566,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/lights.js?v=r28d"></script>
 <script src="src/core/sky.js?v=dark1222e"></script>
 <script src="src/core/daynight.js?v=clock1224+dark1222a"></script>
-<script src="src/core/clockface.js?v=clk1224"></script>
+<script src="src/core/clockface.js?v=perf1224q"></script>
 
 <!-- 2. world geometry -->
 <!-- Procedural surface library: tiling colour + normal + roughness CanvasTextures
@@ -573,7 +575,7 @@ document.body.appendChild(b);}}catch(e){}})();
      has to precede its first consumer — world/materials.js. -->
 <script src="src/world/textures_surface.js?v=dark1222a+grass1206+mem1220c"></script>
 <script src="src/world/materials.js?v=big1225+jail4"></script>
-<script src="src/world/fuel_station.js?v=dark1222a+bld1122b+bld1122e+safe1203+regbag1208+gnd1209+real7873eb"></script>
+<script src="src/world/fuel_station.js?v=perf1224q+bld1122b+bld1122e+safe1203+regbag1208+gnd1209+real7873eb"></script>
 <script src="src/world/prisonkit.js?v=big1225+jail4"></script>
 <!-- THE LADDER, DRAWN (world/ladderkit.js): stiles, rungs and a cage built
      off the same numbers systems/climb.js climbs, + railed landings. Every
@@ -1074,7 +1076,7 @@ document.body.appendChild(b);}}catch(e){}})();
      C4 — are covered structurally), plus its verb and its worth. Loads
      before every consumer: systems/inventory.js, city/hud.js, charpanel.js,
      city/inventory.js. Only needs CBZ + CBZ.CONFIG. -->
-<script src="src/city/itemicons.js?v=iphone1201+front1220"></script>
+<script src="src/city/itemicons.js?v=book1+front1220+book1224"></script>
 <script src="src/systems/hotbar_model.js?v=goods1022"></script>
 <script src="src/systems/helditem_model.js?v=mil0929"></script>
 <script src="src/systems/inventory.js?v=one1224"></script>
@@ -1287,7 +1289,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/world.js?v=perf1223p+dts3+gnd1209+city1213+mem1220c&frontier1220"></script>
 <!-- ONE FLAG SYSTEM (city/flags.js): every nation's design, the cloth shader, poles, staffs, banners, the President's flag designer. Before every file that hangs a flag. -->
 <script src="src/city/flags.js?v=spikes3b"></script>
-<script src="src/city/interior_programs.js?v=sp1224b"></script>
+<script src="src/city/interior_programs.js?v=perf1224q"></script>
 <!-- office equipment built from its parts (server racks, the drinks machine, ...): interior_programs.js asks for them at build time -->
 <script src="src/city/office_kit.js?v=l3d1205+cash1210"></script>
 <!-- KEYS ARE THINGS PEOPLE CARRY (city/keys.js). A key is an ordinary
@@ -1502,7 +1504,7 @@ document.body.appendChild(b);}}catch(e){}})();
      this file has parsed. -->
 <script src="src/city/airport_kit.js?v=air1224+pr4-ph8+fit1+sites3+gnd1209+fences1213+mem1220b+mem1220k+air26+dawn1+floor1+hall2+known1+sl1+pieces1"></script>
 <!-- THE OUTSKIRTS KIT (city/outskirts_kit.js): the desert motel and diner, the farm barn, the snow cabin, the beach carts, built as the real things. Needs airport_kit above; called at worldgen. -->
-<script src="src/city/outskirts_kit.js?v=spikes3+gnd1209+sl1"></script>
+<script src="src/city/outskirts_kit.js?v=perf1224q+gnd1209+sl1"></script>
 <!-- WHAT STANDS AT THE EDGE OF A TOWN (city/townkit.js): the church, the school, the water tower, garden sheds, field gates, a village's gateway and compound fences. Needs outskirts_kit above; called by towngen.js at worldgen. -->
 <script src="src/city/townkit.js?v=nv1223c"></script>
 <!-- WHAT STANDS INSIDE A TERMINAL (check-in piers and their belts, the baggage halls, reclaim, the security checkpoint, gate lounges, cafes, toilets), fitted to the plan airport_kit.js publishes. After the kit, before any field is built. -->
@@ -1631,12 +1633,12 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/bedcover.js?v=night1222e"></script>
 <script src="src/city/adboard.js?v=word1223"></script>
 <script src="src/city/wallads.js?v=board1223"></script>
-<script src="src/city/mode.js?v=jail1224+l3d3tw+fall1208+airhz1220+mem1220m+front1221+mn2"></script>
+<script src="src/city/mode.js?v=book1+l3d3tw+fall1208+airhz1220+mem1220m+front1221+mn2+book1224"></script>
 <script src="src/city/economy.js?v=perf1224e"></script>
 <script src="src/city/clothes.js?v=sp1224a+neck1213+armourhats1213"></script>
 <script src="src/city/outfits.js?v=spikes5+own1"></script>
 <script src="src/entities/dutykit.js?v=cloth1224"></script>
-<script src="src/entities/wornkit.js?v=card1224"></script>
+<script src="src/entities/wornkit.js?v=book1+book1224"></script>
 <script src="src/city/hunger.js?v=hour1222"></script>
 <!-- THE CITY'S LAW over CBZ.brain: cop perception/hearing, the authority
      ladder (warn/order/cuff), witness reports -> wanted, and the "city-law"
@@ -1700,7 +1702,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- WHO STANDS DOWN THE STREET (city/far_people.js): in Frontier whoever is too far for his body is drawn as the crowd is, till he is six pixels tall. Needs crowdgpu.js and peds.js above. -->
 <script src="src/city/far_people.js?v=men1224"></script>
 <!-- A LONG GUN THAT IS NOT IN THE HANDS IS ON THE BACK (city/slung.js, Frontier): near what far_people.js shows far. -->
-<script src="src/city/slung.js?v=fw26"></script>
+<script src="src/city/slung.js?v=perf1224q"></script>
 <script src="src/city/blobshadows.js?v=cars1+beach1207+mem1220e"></script>
 <!-- headlight pools + tail glow on the road at night (instanced ground decals,
      no dynamic lights); pushes the shared lamp emissives up after dark.
@@ -1711,7 +1713,7 @@ document.body.appendChild(b);}}catch(e){}})();
      real lamp that goes to whichever of them or of the headlights is on you -->
 <script src="src/city/nighttorches.js?v=war1222za+lamps1222c"></script>
 <!-- whoever stands in one of those beams: his shadow on the ground and the wall, his eyes -->
-<script src="src/city/beamshadows.js?v=anim1224"></script>
+<script src="src/city/beamshadows.js?v=book1+book1224"></script>
 <!-- a lit shop's light on its own pavement -->
 <script src="src/city/shopglow.js?v=r42a"></script>
 <!-- city/wetmirror.js: the lamps, windows, headlights and beams that lie in a wet street at night (after shopglow, nighttorches; the shader half is systems/weather.js) -->
@@ -2162,7 +2164,7 @@ document.body.appendChild(b);}}catch(e){}})();
      real fixtures) and freed when you leave. After storegoods (same lazy
      dresser shape), furniture.js (CBZ.furnish) and interior_programs.js
      (which declares every floor to it). -->
-<script src="src/city/fitout.js?v=clock1224"></script>
+<script src="src/city/fitout.js?v=book1+book1224"></script>
 <script src="src/city/fitout_plans.js?v=res1224d"></script>
 <script src="src/city/fitout_block.js?v=clock1224"></script>
 <script src="src/city/penthouse.js?v=l3d1+l3d3tw"></script>
@@ -2394,7 +2396,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- HOLLER: who says what about what happened, and what comes of what he says (holler.js); drawn on the phone (holler_screen.js) -->
 <script src="src/city/holler.js?v=news1223"></script>
 <script src="src/city/holler_screen.js?v=tv1223d"></script>
-<script src="src/city/phone.js?v=clock1224+assist1212+city1213+front1221+fc1221"></script>
+<script src="src/city/phone.js?v=book1+assist1212+city1213+front1221+fc1221+book1224"></script>
 <!-- YOUR ASSISTANT (city/assistant.js): the Assistant contact brings a car you
      own to the kerb near you (a real person drives it in on the road network,
      gets out, walks off) or your helicopter to the nearest pad (a pilot flies
@@ -3204,7 +3206,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/gfx.js?v=perf1224g"></script>
 <script src="src/city/localinst.js?v=r36a+nat3+lazyint1220+rule1220b"></script>
 <script src="src/core/profile.js?v=street1009"></script>
-<script src="src/core/fxwarm.js?v=perf1224h+mem1220d+mem1220e+mem1220j"></script>
+<script src="src/core/fxwarm.js?v=book1+mem1220d+mem1220e+mem1220j+book1224"></script>
 <script src="src/city/cctv.js?v=clock1224+mem1220l"></script>
 <script src="src/core/loop.js?v=perf1224h+hd1220+mem1220i+mem1220j"></script>
 <script src="src/frontier/world.js?v=juniper1224+sea1224d&frontier1220+front1221+mtn1221+fc1221-feet+dawn1224+jun1224"></script>

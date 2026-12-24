@@ -285,6 +285,13 @@
   const STATIC = new Layer("static", [["position", 3, Float32Array], ["aCol", 4, Uint8Array, true], ["aPar", 4, Float32Array]], VS_STATIC);
   const WINDOWS = new Layer("windows", [["position", 3, Float32Array], ["aWinA", 4, Uint8Array], ["aWinB", 4, Uint8Array]], VS_WINDOWS);
   const TRAFFIC = new Layer("traffic", [["position", 3, Float32Array], ["aB", 3, Float32Array], ["aT", 4, Float32Array]], VS_TRAFFIC);
+  // (the first dark of a session: all three at once, and he sees them come on)
+  (CBZ.warmSets || (CBZ.warmSets = [])).push({ id: "lod-lights", order: 31, upload: false, make: function () {
+    return [STATIC, WINDOWS, TRAFFIC].map(function (L) {
+      const g = new THREE.BufferGeometry(); for (const s of L.spec) g.setAttribute(s[0], new THREE.BufferAttribute(new s[2](3 * s[1]), s[1], !!s[3]));
+      return new THREE.Points(g, L.mat);
+    });
+  } });
   const LAYERS = [STATIC, WINDOWS, TRAFFIC];
 
   let CITY = null, ROOT = null;

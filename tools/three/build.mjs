@@ -527,6 +527,25 @@ function _cbzQuatCb() { this._e.setFromQuaternion( this, undefined, false ); }
     "\t\t\tconst program = setProgram( camera, scene, geometry, material, object );\n\n\t\t\tstate.setMaterial( material, frontFaceCW );",
     "\t\t\tconst program = setProgram( camera, scene, geometry, material, object );\n\n\t\t\tif ( program === null ) return; // CBZ: still linking; drawn when the driver is done (cbzDeferUnlinked)\n\n\t\t\tstate.setMaterial( material, frontFaceCW );", 1, "renderBufferDirect: skip a deferred program"],
 
+  // ---- A PROGRAM LINKED BEFORE ANYBODY ASKED FOR IT (core/programbook.js) ----
+  // renderer.cbzBook.take( vertex, fragment, first ) hands over a program that was linked ahead from the
+  // very same text, or one that is in use already: two materials whose keys differ and whose text does not
+  // (the key holds the words of a hook, the text what it did) share one program of the card, and with it the
+  // record of what its uniforms hold. .born( .. ) is told of every one that had to be linked here.
+  ["build/three.module.js", "\tconst program = gl.createProgram();\n", "\tlet program = null; // CBZ: (the book may have it)\n", 1, "WebGLProgram: program later"],
+  ["build/three.module.js",
+    "\tconst glVertexShader = WebGLShader( gl, gl.VERTEX_SHADER, vertexGlsl );\n\tconst glFragmentShader = WebGLShader( gl, gl.FRAGMENT_SHADER, fragmentGlsl );\n\n\tgl.attachShader( program, glVertexShader );\n\tgl.attachShader( program, glFragmentShader );\n",
+    "\tconst _cbzFirst = parameters.index0AttributeName !== undefined ? parameters.index0AttributeName : parameters.morphTargets === true ? 'position' : '';\n\tlet _cbzRec = renderer.cbzBook !== undefined ? renderer.cbzBook.take( vertexGlsl, fragmentGlsl, _cbzFirst ) : null; // CBZ: core/programbook.js\n\tconst _cbzHad = _cbzRec !== null;\n\n\tprogram = _cbzHad ? _cbzRec.program : gl.createProgram();\n\n\tconst glVertexShader = _cbzHad ? _cbzRec.vs : WebGLShader( gl, gl.VERTEX_SHADER, vertexGlsl );\n\tconst glFragmentShader = _cbzHad ? _cbzRec.fs : WebGLShader( gl, gl.FRAGMENT_SHADER, fragmentGlsl );\n\n\tif ( ! _cbzHad ) {\n\n\tgl.attachShader( program, glVertexShader );\n\tgl.attachShader( program, glFragmentShader );\n", 1, "WebGLProgram: from the book"],
+  ["build/three.module.js",
+    "\tgl.linkProgram( program );\n\n\tfunction onFirstUse( self ) {\n",
+    "\tgl.linkProgram( program );\n\n\t}\n\n\tif ( ! _cbzHad && renderer.cbzBook !== undefined ) _cbzRec = renderer.cbzBook.born( vertexGlsl, fragmentGlsl, _cbzFirst, program, glVertexShader, glFragmentShader );\n\n\tfunction onFirstUse( self ) {\n\n\t\tif ( _cbzRec !== null && _cbzRec.uniforms !== undefined ) { // CBZ: another wears it: one record of what it holds\n\n\t\t\tcachedUniforms = _cbzRec.uniforms;\n\t\t\tcachedAttributes = _cbzRec.attributes;\n\t\t\treturn;\n\n\t\t}\n", 1, "WebGLProgram: linked here, told"],
+  ["build/three.module.js",
+    "\t\tcachedAttributes = fetchAttributeLocations( gl, program );\n",
+    "\t\tcachedAttributes = fetchAttributeLocations( gl, program );\n\n\t\tif ( _cbzRec !== null ) { _cbzRec.uniforms = cachedUniforms; _cbzRec.attributes = cachedAttributes; }\n", 1, "WebGLProgram: what it holds"],
+  ["build/three.module.js",
+    "\t\tbindingStates.releaseStatesOfProgram( this );\n\n\t\tgl.deleteProgram( program );\n",
+    "\t\tbindingStates.releaseStatesOfProgram( this );\n\n\t\tif ( _cbzRec === null || renderer.cbzBook.drop( _cbzRec ) ) gl.deleteProgram( program );\n", 1, "WebGLProgram: let go"],
+
   // ---- DRACOLoader's default decoder URLs, made at module load ------------
   // `new URL(.., import.meta.url)` at top level throws in the node vm checks
   // (no URL there) and means nothing in a classic script; the game always
