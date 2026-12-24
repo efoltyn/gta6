@@ -1207,6 +1207,7 @@
   // how near the player a job's content joined the scene (a probe reads it:
   // anything under the fog's end is content appearing in view)
   function noteAdd(job, how) {
+    if (job.objs && CBZ.held && CBZ.held.coming) CBZ.held.coming(job.objs.map(function (it) { return it.o; }));      // (it goes to the card before it is seen)
     const P = CBZ.player && CBZ.player.pos; if (!P || !job.rect) return;
     const d = Math.sqrt(distTo(job.rect, P.x, P.z));
     const L = CBZ.streamStats.adds || (CBZ.streamStats.adds = []);
