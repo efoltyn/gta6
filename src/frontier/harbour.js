@@ -3,12 +3,25 @@
      F.harbour(K, A, town, lay)   called by dress.js inside the town's parcel: the
                                   quay edge along the bay, the piers and what is
                                   tied to them
+     F.ports()                    [{ town, name, x, z, piers: [{ x, z, dx, dz, len, w }], quay, sea }]: where a boat can lie, in the
+                                  world's metres; a pier runs from its foot (x, z) out along (dx, dz); sea: open water before it
      F.lighthouse(A, town, at)    stands with the town, seen from far off; its
                                   beam goes round after dark                     */
 (function(C){
   "use strict";
   const F=C&&C.frontier;
-  if(!F||!window.THREE)return;
+  if(!F)return;
+  let PORTS=null;
+  F.ports=()=>{
+    if(PORTS)return PORTS;if(!F.layoutOf)return[];const L=[];
+    F.places.forEach(([,X,Z],i)=>{const D=(F.layoutOf(i)||{}).def;if(!D||!D.piers&&!D.port)return;
+      const piers=(D.piers||[]).map(([x,z,dx,dz,len,w])=>({x:X+x,z:Z+z,dx,dz,len,w:w||3})),q=D.port&&F.portPlan?{x:X+D.port.x,z:Z+D.port.z+F.portPlan.quay,len:F.portPlan.w*2}:null,o=q||piers[0];
+      // out of the basin: the nearest water three hundred metres from any shore
+      let sea=null;for(let r=100;r<2600&&!sea;r+=50)for(let k=0;k<24&&!sea;k++){const x=o.x+Math.sin(k*Math.PI/12)*r,z=o.z+Math.cos(k*Math.PI/12)*r;if(F.coast(x,z)<-300)sea={x,z};}
+      L.push({town:i,name:F.name?F.name(i):F.places[i][0],x:o.x,z:o.z,piers,quay:q,sea});});
+    return PORTS=L;
+  };
+  if(!window.THREE)return;
   const THREE=window.THREE,H=(x,z,s)=>C.hash01?C.hash01(x,z,s):.5,SEA=()=>C.SEA_Y!=null?C.SEA_Y:-.48;
   // a hull lofted from stations [z, half width at the rail, half width at the water, rail height]: bow at +z
   function hull(st,draft){
