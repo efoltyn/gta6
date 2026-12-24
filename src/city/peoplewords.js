@@ -195,7 +195,7 @@
   /* STILL TOO MANY: the first two stand, and the others behind one word that names them ("Take Pistol / Rifle"). It says what is
      there; a button for "the rest" does not. A row of ten goods goes on like that, three at a time. */
   const plain = (n, t, api) => n.o ? (n.as || api.label(n.o)).replace(/<[^>]+>/g, "") : wordOf(n.g, t);
-  function named(L, api) { return { k: "pack", g: { id: "pack", of: [], word: (t) => { const S = L.map((n) => plain(n, t, api)), a = S[0].split(" ")[0], same = S.length > 1 && S.every((x) => x.split(" ")[0] === a && x.length > a.length), T = same ? S.map((x) => x.slice(a.length + 1)) : S; return (same ? a + " " : "") + (T.length > 2 ? T[0] + " to " + T[T.length - 1] : T.join(" / ")); } }, kids: packed(L, api) }; }
+  function named(L, api) { return { k: "pack", g: { id: "pack", of: [], word: (t) => { const S = L.map((n) => plain(n, t, api)), W = S.map((x) => x.split(" ")); let k = 0; while (W.every((x) => x.length > k + 1 && x[k] === W[0][k])) k++; const T = W.map((x) => x.slice(k).join(" ")), a = W[0].slice(0, k).join(" "); return (a ? a + " " : "") + (k && T.join(" / ").length > 24 ? T[0] + " to " + T[T.length - 1] : T.join(" / ")); } }, kids: packed(L, api) }; }
   function packed(L, api) {
     if (L.length <= MAX) return L; if (L.length === 4) return [L[0], L[1], named(L.slice(2), api)];
     const n = Math.ceil(L.length / MAX), out = []; for (let i = 0; i < L.length; i += n) { const P = L.slice(i, i + n); out.push(P.length > 1 ? named(P, api) : P[0]); } return out;
@@ -249,6 +249,8 @@
       // more words of his own than there is room for: the first, and what one can ask him
       const L = row.filter((x) => mine.indexOf(x) >= 0 || /^(join|mate|deal|bring|ask|ped-put-in-work)$/.test(x.was || x.k)); if (L.length > 2) { const g = { id: "ask", word: "Ask" }, at = row.indexOf(L[1]), rest = L.slice(1); row = row.filter((x) => rest.indexOf(x) < 0); row.splice(at, 0, { k: "ask", g: g, kids: rest, loose: true }); }
     }
+    // (at a counter his till and his threats are one word, not two of three: "Business to Get rough" stood on a button)
+    if (shop && row.length > MAX) { const bad = row.filter((n) => n.k === "rough" || n.o && n.o.bad && mine.indexOf(n) >= 0); if (bad.length > 1) { const kids = []; for (const n of bad) if (n.loose && n.kids) kids.push(...n.kids); else kids.push(n); row = row.filter((n) => bad.indexOf(n) < 0).concat({ k: "rough", g: { id: "rough", word: ROUGH }, kids: packed(kids, api), loose: true }); } }
     row = pack(row, api);
     const at = after ? row.findIndex((n) => n.k === "cop-alibi") : -1; if (after && at < 0) row = row.concat(after);
     if (at >= 0) { const o = row[at].o, wanted = () => ((CBZ.game && CBZ.game.wanted) | 0) > 0;

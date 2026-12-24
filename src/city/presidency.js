@@ -4229,6 +4229,8 @@
   }
   // he sat there once, and sits there no more: whatever it was that ended it
   function former() { return !!st().sat && !seat(); }
+  // on the Mansion's ground, inside its fence
+  function inHouse(x, z) { const s = mansionSite(), r = s && s.rect, G = s && s.security && s.security.gate; if (!r) return false; return x > r.minX && x < r.maxX && z > r.minZ && z < (G ? G.lineZ : r.maxZ); }
   function inCountry(rec, x, z) {
     const P = CBZ.player;
     const px = x != null ? x : (P && P.pos ? P.pos.x : null);
@@ -5080,7 +5082,7 @@
     // THE WARRANT (city/transfer.js): charged for what you did with the
     // office — the marshals come through §6's own arrest path (the grace,
     // the border, the jail). impeached marks it as the Senate's doing.
-    oust: oust, former: former,
+    oust: oust, former: former, inHouse: inHouse,
     charge: function (why, title, impeached) {
       const S = st();
       if (S.arrestArmed) return false;

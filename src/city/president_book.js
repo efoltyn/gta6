@@ -422,6 +422,8 @@
   };
 
   // ---- E (or a tap) on the closed book: Read
+  // (the briefing is the President's: whoever is out of office reads the paper like everybody)
+  function his() { const Pz = CBZ.presidency; try { return !!(Pz && Pz.seat && Pz.seat()); } catch (e) { return false; } }
   function wireZone() {
     if (B.wiredZone || !CBZ.interactions || !CBZ.interactions.registerFixtures) return;
     B.wiredZone = true;
@@ -430,7 +432,7 @@
       reach: function () { return 2.4; },
       dot: function () { return 0.3; },
       list: function () {
-        if (!SRC || !B.closed || !B.closed.visible || B.isOpen) return null;
+        if (!SRC || !B.closed || !B.closed.visible || B.isOpen || !his()) return null;
         const P = CBZ.player;
         if (!P || !P.pos) return null;
         const w = deskWorld(CLOSED_AT.x, CLOSED_Y + BOOK_T, CLOSED_AT.z);
@@ -476,7 +478,7 @@
     open: open, close: close, isOpen: function () { return B.isOpen; }, turn: turn, goTo: goTo,
     // the desk dock's Briefing button (city/president_dock.js): the book is on
     // the desk and nobody has his attention
-    canOpen: function () { const p = PO(); return !!(SRC && B.closed && B.closed.visible && !B.isOpen && !(p && p.busy && p.busy())); },
+    canOpen: function () { const p = PO(); return !!(SRC && his() && B.closed && B.closed.visible && !B.isOpen && !(p && p.busy && p.busy())); },
     // where the reader is: the dock greys the turn that goes nowhere
     pageState: function () { const n = spreads(), one = single(); return { first: B.spread === 0 && (!one || B.focus === 0), last: B.spread >= n - 1 && (!one || B.focus === 1 || ids()[B.spread * 2 + 1] == null) }; },
     audit: function () {
