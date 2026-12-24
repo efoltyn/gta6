@@ -845,7 +845,7 @@ async function main() {
     const snapA = await takeSnapshot(B, sid, crashP);
     await ev("__ms.rmRoots()");
     log(`snapshot A ${snapA.jsonMB.toFixed(0)} MB json, ${snapA.meta.node_count} nodes; dominators`);
-    R.heap = analyze(snapA, { top: TOP });
+    R.heap = analyze(snapA, { top: TOP, abTop: +opt("--ab-top", 60) });
     log(`analysis ${R.heap.ms} ms (${R.heap.domIters} passes)`);
     const idsA = R.heap._ids; delete R.heap._ids;
     /* C. the tour */
@@ -905,6 +905,7 @@ function print(R) {
     h.unowned.slice(0, 8).forEach((x) => o.push(`   ${lpad(x.MB.toFixed(1), 7)} MB  ${pad(x.cls, 28)} ${x.path}`));
     o.push("   by class (self size):");
     h.classes.slice(0, 12).forEach((x) => o.push(`   ${pad(x.cls, 52)} ${lpad(x.MB.toFixed(1), 7)} ${lpad(x.n, 8)}`));
+    if (h.abuf) { o.push(`   what holds the array buffers (${h.abuf.MB} MB of 4 KB and more), by path:`); h.abuf.rows.slice(0, 60).forEach((x) => o.push(`   ${lpad(x.MB.toFixed(1), 7)} MB ${lpad(x.n, 5)}x  ${x.path}`)); }
     o.push("   by kind of record (its first fields): MB, how many, boxed numbers on them (of these in lists), one of them hangs on");
     (h.shapes || []).slice(0, 45).forEach((x) => o.push(`   ${lpad((x.MB + x.numbersMB).toFixed(2), 6)} ${lpad(x.n, 7)} ${lpad(x.numbers, 8)} ${lpad(x.inLists, 8)}  ${x.shape}   ${x.path.slice(-90)}`));
   }
