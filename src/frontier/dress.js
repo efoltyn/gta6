@@ -78,6 +78,13 @@
       &&all.every(l=>{const ax=l.door.x,az=l.door.z,dx=l.laneTarget.x-ax,dz=l.laneTarget.z-az,q=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-ax-dx*q,z-az-dz*q)>1.3+r;})
       &&lay.lanes.every(s=>s.pts.every(p=>Math.hypot(p[0]-x,p[1]-z)>s.half+(s===own?.4:1.6)));
 
+    /* BEFORE A SHOP'S NAME nothing tall is set down: the board is four and a half metres wide over the door, and is read from the street
+       and from either side of it (a line pole stood two metres before THE BLACK CAT, a news stand across its blade) */
+    const names=lay.lots.filter(l=>l.pick&&l.pick.lotKind!=="home"&&l.pick.name);
+    const named=(x,z,r)=>names.some(l=>{const dx=x-l.door.x,dz=z-l.door.z,o=dx*l.door.nx+dz*l.door.nz,t=Math.abs(dx*l.door.nz-dz*l.door.nx);return o>-.5&&o<7&&t<2.7+r+o*.5;});
+    // (a big thing, a stall or a news stand, not before its blade at the end of the front either, nor before what is painted on the front half of its side)
+    const lettered=(x,z,r)=>names.some(l=>{const dx=x-l.door.x,dz=z-l.door.z,o=dx*l.door.nx+dz*l.door.nz,t=Math.abs(dx*l.door.nz-dz*l.door.nx),h=(l.door.nx?l.d:l.w)/2;return o>-.5&&o<4+r&&t<h+1||o>-8-r&&o<=-.5&&t<h+4.5+r;});
+
     // ---- the shops nobody opened, the tenements, blocks and warehouses: real shells with a door and a bare inside (hulks.js)
     F.derelicts?.(A,town,lay);
 
@@ -134,7 +141,7 @@
         const sg=D.poles||1;let last=null;
         along(ln.pts,38,6).forEach((p,i)=>{
           let at=null;
-          for(const [slide,o] of [[0,1.5],[3,1.5],[-3,1.5],[6,1.5],[-6,1.5],[0,2.6]]){const x=p.x+p.ux*slide+p.uz*sg*(ln.half+o),z=p.z+p.uz*slide-p.ux*sg*(ln.half+o);if(clear(x,z,.35,ln.s)&&!stood(x,z)){at={x,z};break;}}
+          for(const [slide,o] of [[0,1.5],[3,1.5],[-3,1.5],[6,1.5],[-6,1.5],[9,1.5],[-9,1.5],[0,2.6]]){const x=p.x+p.ux*slide+p.uz*sg*(ln.half+o),z=p.z+p.uz*slide-p.ux*sg*(ln.half+o);if(clear(x,z,.35,ln.s)&&!named(x,z,.2)&&!stood(x,z)){at={x,z};break;}}
           if(!at)return;                                      // (the wire just spans it)
           poles.push(at);
           const lean=(H(at.x,at.z,0xa11)-.5)*(D.dying?.09:.03),TOP=8.6,tx=X(at.x)+lean*TOP,tz=Z(at.z);
@@ -165,7 +172,7 @@
         for(const [x,z,n] of [[-16,-20,4],[17,-24,3]]){for(let j=0;j<n;j++)for(let i=0;i<5-j;i++)K.rod("pole",m.x+x+(i-(4-j)/2)*.42,.2+j*.36,m.z+z-2.6,m.x+x+(i-(4-j)/2)*.42,.2+j*.36,m.z+z+2.6,.2,7);K.solid(m.x+x-1.1,m.x+x+1.1,m.z+z-2.7,m.z+z+2.7,0,1.4);}
       }
       if(D.woods&&D.woods.kind==="firSnow")for(const s of lay.lanes)berm(K,s);
-      F.streetLife?.(K,A,town,lay,(x,z,r)=>clear(x,z,r)&&poles.every(q=>Math.hypot(q.x-x,q.z-z)>r+.4)&&!(D.stack&&Math.hypot(x-x0-D.stack.x,z-z0-D.stack.z)<4+r)&&F.routes.every(([a,b,u,v])=>x<Math.min(a,u)-12-r||x>Math.max(a,u)+12+r||z<Math.min(b,v)-12-r||z>Math.max(b,v)+12+r));
+      F.streetLife?.(K,A,town,lay,(x,z,r)=>clear(x,z,r)&&!(r>=1.2&&(named(x,z,r)||lettered(x,z,r)))&&poles.every(q=>Math.hypot(q.x-x,q.z-z)>r+.4)&&!(D.stack&&Math.hypot(x-x0-D.stack.x,z-z0-D.stack.z)<4+r)&&F.routes.every(([a,b,u,v])=>x<Math.min(a,u)-12-r||x>Math.max(a,u)+12+r||z<Math.min(b,v)-12-r||z>Math.max(b,v)+12+r));
       for(const q of [].concat(D.ghost||[]))ghost(q);
       if(D.bay)F.harbour?.(K,A,town,lay);
       if(D.wheel)F.resortNight?.(K,A,town,lay);
@@ -211,7 +218,11 @@
       x.globalCompositeOperation="destination-out";for(let i=0;i<900;i++){x.fillStyle="rgba(0,0,0,"+(.15+.6*H(i,3,1)).toFixed(2)+")";x.fillRect(H(i,1,2)*W,H(i,2,3)*h,2+H(i,4,5)*22,1+H(i,5,6)*3);}
       const t=new THREE.CanvasTexture(c);if(THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;
       // on the side the highway sees first
-      const tx=-l.door.nz,tz=l.door.nx,far=s=>Math.hypot(l.cx+tx*s*5-x0,l.cz+tz*s*5-z0),s=q.side||(far(1)<far(-1)?1:-1),run=(l.door.nx?l.d:l.w)/2-.75,deep=(l.door.nx?l.w:l.d)-3;
+      const tx=-l.door.nz,tz=l.door.nx,far=s=>Math.hypot(l.cx+tx*s*5-x0,l.cz+tz*s*5-z0),
+        // (the shell as it stands: a shop in a row is thirty centimetres short of its lot, and its brick stands out from that. The words were
+        //  half a metre inside the wall, all of them, and nobody ever read them. On a side where one can stand off it.)
+        S=(A.lots||[]).find(o=>Math.abs(o.cx-l.cx)<1&&Math.abs(o.cz-l.cz)<1)||l,air=C.cityWallAir?C.cityWallAir((A.lots||[]).map(o=>o===S?null:{cx:o.cx,cz:o.cz,w:o.w,d:o.d,_foot:[o.building&&o.building.x||o.cx,o.building&&o.building.z||o.cz,o.w,o.d]}).filter(Boolean),null,S.cx,S.cz,S.w,S.d):()=>1e9,
+        room=s=>air(l.door.nx?(tz*s<0?0:1):(tx*s<0?2:3)),want=q.side||(far(1)<far(-1)?1:-1),s=room(want)>=8||room(want)>=room(-want)?want:-want,run=(l.door.nx?S.d:S.w)/2+.19,deep=(l.door.nx?l.w:l.d)-3;
       const m=new THREE.Mesh(new THREE.PlaneGeometry(deep,deep*h/W),new THREE.MeshLambertMaterial({map:t,transparent:true,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4}));
       m.position.set(l.cx+tx*s*(run+.05),3.55,l.cz+tz*s*(run+.05));m.rotation.y=Math.atan2(tx*s,tz*s);m.name="painted wall";A.root.add(m);
     }

@@ -1370,7 +1370,7 @@
       P.addMerged(G, B.sign, m, {});
     }
     if (B.fids && B.fids.length) {
-      const ft = P.fidsTex();
+      const ft = P.fidsTex(o.ap);
       P.addMerged(G, B.fids, new THREE.MeshLambertMaterial({ map: ft, emissive: 0xffffff, emissiveMap: ft, emissiveIntensity: 0.9 }), {});
     }
     if (B.menu && B.menu.length) {

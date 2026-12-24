@@ -853,7 +853,7 @@
     if (splatDeath && CBZ.cityImpactSplat) {
       // the gory landing splat (blood pool + crimson sheet + gibs + bone-crunch),
       // seated right where the body hits. cityImpactSplat itself calls CBZ.gore.
-      CBZ.cityImpactSplat(P.pos.x, P.pos.y + 0.6, P.pos.z, { player: true, speed: P._fellSpeed || 24, dir: gdir });
+      CBZ.cityImpactSplat(P.pos.x, P.pos.y + 0.6, P.pos.z, { player: true, speed: P._fellSpeed || 24, dir: gdir, vel: fv });
     } else if (CBZ.gore) {
       // the burst scales with the killing force too; a fatal headshot pops
       // (skull frags + instant wall paint), a fatal run-over drags a smear.

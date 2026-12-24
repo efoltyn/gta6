@@ -245,6 +245,12 @@
     // swings down about the sill hinge; stowed it lies flat up the fuselage
     g.rotation.x = (1 - t) * 1.32;
   }
+  // an airliner at a stand without a bridge stands on its own stair, however far it is down (systems/airline.js)
+  CBZ.aircraftStair = function (rec, t) {
+    const grp = rec && rec.group; if (!grp || !grp.parent || arc && arc.group === grp) return;
+    let g = grp.userData._cbzStair; if (!g && t > 0) { const S = doorSpec(rec, grp); if (!S || S.inY == null || S.noStair) return; g = grp.userData._cbzStair = buildStair(grp, S); }
+    poseStair(g, t);
+  };
   // lab hook: one deployed stair for a sill `drop` metres up (the turntable)
   CBZ.debugBuildAirstair = function (drop) {
     const holder = new window.THREE.Group();

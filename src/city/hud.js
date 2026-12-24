@@ -218,7 +218,10 @@
     //      seawall — when you stand near the desert/forest/snow causeway you
     //      should SEE that land coming up. Each registered region paints as land
     //      + a sand coastline (distance-culled to ≤~12 nearby rects at 14Hz).
-    const REGIONS = A.regions || [];
+    // Frontier: the map's own ground (relief, coast, the countries' colours) and every road that is there
+    const FR = CBZ.frontier && CBZ.frontier.on, GR = FR && CBZ.fullMap && CBZ.fullMap.ground ? CBZ.fullMap.ground(px, pz, R + 6) : null;
+    if (GR) { ctx.imageSmoothingEnabled = true; ctx.drawImage(GR.cv, u(GR.x0), v(GR.z0), GR.w * sc, GR.w * sc); ctx.fillStyle = "rgba(14,20,30,.34)"; ctx.fillRect(u(GR.x0), v(GR.z0), GR.w * sc, GR.w * sc); }
+    const REGIONS = GR ? [] : A.regions || [];
     if (REGIONS.length) {
       const palFn = (CBZ.fullMap && CBZ.fullMap.biomePal) || null;
       const FALLBACK = { desert: { fill: "#5a4f37" }, forest: { fill: "#2f4030" }, snow: { fill: "#5a6470" }, farmland: { fill: "#4a4a2e" }, speedway: { fill: "#403a44" }, airport: { fill: "#34373d" }, military: { fill: "#3a3f34" }, commerce: { fill: "#3a4636" }, _default: { fill: "#272d35" } };
@@ -334,6 +337,19 @@
       for (let k = 0; k < A.zLines.length; k++) {
         ctx.lineWidth = Math.max(1.5, ((zw && zw[k]) || A.ROAD) * sc * 0.85) + extra;
         ctx.beginPath(); ctx.moveTo(u(A.minX), v(A.zLines[k])); ctx.lineTo(u(A.maxX), v(A.zLines[k])); ctx.stroke();
+      }
+    }
+    if (FR && A.roads) {
+      const e = R + 20;
+      for (let pass = 0; pass < 2; pass++) for (const hw of [false, true]) {
+        ctx.strokeStyle = pass ? (hw ? "rgba(236,196,104,.9)" : "rgba(226,228,232,.7)") : "rgba(8,11,15,.65)";
+        for (const r of A.roads) {
+          if (!r || !(r.len > 0) || (r.district === "highway" || !!r.avenue) !== hw) continue;
+          const h = r.len / 2; if (r.vertical ? Math.abs(r.x - px) > e || Math.abs(r.z - pz) > h + e : Math.abs(r.z - pz) > e || Math.abs(r.x - px) > h + e) continue;
+          ctx.lineWidth = Math.max(1.5, (r.w || 12) * sc * 0.85) + (pass ? 0 : 2.5); ctx.beginPath();
+          if (r.vertical) { ctx.moveTo(u(r.x), v(Math.max(r.z - h, pz - e))); ctx.lineTo(u(r.x), v(Math.min(r.z + h, pz + e))); } else { ctx.moveTo(u(Math.max(r.x - h, px - e)), v(r.z)); ctx.lineTo(u(Math.min(r.x + h, px + e)), v(r.z)); }
+          ctx.stroke();
+        }
       }
     }
     roadPass("rgba(8,11,15,.65)", 2.5);

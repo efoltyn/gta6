@@ -15,6 +15,7 @@
          hydra    Hydra-class 70 mm rocket           1.45   0.070
          mlrs     MLRS-class 227 mm rocket           3.94   0.227
          patriot  Patriot (PAC-2 class) interceptor  5.31   0.410
+         pac3     PAC-3 MSE interceptor              5.24   0.290
          shell    120 mm HEAT tank round             0.98   0.120
          mk82     Mk-82 low-drag 500 lb              2.22   0.273
          mk84     Mk-84 low-drag 2000 lb             3.28   0.458
@@ -35,6 +36,15 @@
       Smoke billows, drifts downwind, fades slowly; the oldest puff recycles
       when the cap is hit. The first FLARE_CAP fire slots are reserved motor
       flares a launcher claims once and rewrites every frame.
+
+      A trail lies in the air as long as its spec says (`life`), spreads, and
+      drifts on the world's one wind (systems/smoketrail.js breeze).
+
+   3b. THE LAUNCH (launchBlast) and THE LOFTED PATH (path, pathStep, pathAim):
+      what a launcher truck's round does to the ground behind it, and how it
+      flies: kicked out along the tube, boosted while the motor burns, then
+      coasting, slower over the top and faster again coming down. The city's
+      trucks (city/aircraft.js) and the battle's (battle/fire.js) both fly it.
 
    4. THE ATTACHED PLUME. CBZ.createRocketPlume / CBZ.setRocketPlume, the
       afterburner/booster cone every propelled machine wears (jets, the
@@ -149,9 +159,10 @@
   const SPEC = {
     aam:     { L: 3.65, D: 0.178, burn: 2.8, flare: 0.55, trail: { s0: 0.35, s1: 2.2, life: 2.6, a0: 0.34, shade: 0.9, spacing: 2.4 } },
     atgm:    { L: 1.63, D: 0.178, burn: 2.6, flare: 0.45, trail: { s0: 0.3, s1: 1.8, life: 2.4, a0: 0.38, shade: 0.82, spacing: 2.0 } },
-    hydra:   { L: 1.45, D: 0.070, burn: 1.1, flare: 0.40, trail: { s0: 0.3, s1: 2.4, life: 3.2, a0: 0.55, shade: 0.8, spacing: 1.6 } },
-    mlrs:    { L: 3.94, D: 0.227, burn: 1.8, flare: 0.90, trail: { s0: 0.6, s1: 3.6, life: 4.0, a0: 0.6, shade: 0.78, spacing: 2.2 } },
-    patriot: { L: 5.31, D: 0.410, burn: Infinity, flare: 1.30, trail: { s0: 0.9, s1: 5.0, life: 4.2, a0: 0.62, shade: 0.86, spacing: 2.2 } },
+    hydra:   { L: 1.45, D: 0.070, burn: 1.1, flare: 0.40, trail: { s0: 0.3, s1: 2.4, life: 4.5, a0: 0.55, shade: 0.8, spacing: 1.6, lay: 1.2 } },
+    mlrs:    { L: 3.94, D: 0.227, burn: 2.2, flare: 1.5, trail: { s0: 0.8, s1: 9, life: 13, a0: 0.62, shade: 0.8, spacing: 2.2, lay: 2.4 } },
+    patriot: { L: 5.31, D: 0.410, burn: 3.6, flare: 1.9, trail: { s0: 1.0, s1: 11, life: 15, a0: 0.66, shade: 0.92, spacing: 2.2, lay: 3.8 } },
+    pac3:    { L: 5.24, D: 0.290, burn: 3.2, flare: 1.7, trail: { s0: 0.8, s1: 9, life: 14, a0: 0.64, shade: 0.94, spacing: 2.2, lay: 3.4 } },
     shell:   { L: 0.98, D: 0.120, burn: Infinity, flare: 0.28, tracer: true, trail: null },
     mk82:    { L: 2.22, D: 0.273 },
     mk84:    { L: 3.28, D: 0.458 },
@@ -236,6 +247,20 @@
       P.push({ g: band(R, zn - noseL - 0.06, zn - noseL), c: COL.greyD });
       P.push({ g: band(R, -0.4, -0.34), c: COL.greyD });
       fins(4, [[R * 0.9, zt + 0.06], [R * 0.9, zt + 1.0], [R + 0.23, zt + 0.42], [R + 0.23, zt + 0.08]], 0.014, Math.PI / 4).forEach((g) => P.push({ g, c: COL.grey }));
+      return { body: P };
+    },
+    // PAC-3 MSE: a slim white tube under a long ogive, the seeker band, short
+    // strakes forward, the bigger control fins at the tail.
+    pac3: function (s) {
+      const L = s.L, R = s.D / 2, zt = -L / 2, zn = L / 2, noseL = 1.05;
+      const P = [];
+      P.push({ g: latheZ([[0, zt], [R * 0.62, zt], [R * 0.9, zt + 0.08], [R, zt + 0.2]], 16), c: COL.dark });
+      P.push({ g: latheZ([[R, zt + 0.2], [R, zn - noseL]], 18), c: COL.white });
+      P.push({ g: latheZ(ogive(R, noseL, zn - noseL, 10, 0.006).concat([[0, zn]]), 18), c: COL.radome });
+      P.push({ g: band(R, zn - noseL - 0.06, zn - noseL), c: COL.greyD });
+      P.push({ g: band(R, 0.1, 0.14), c: COL.brown });
+      fins(4, [[R * 0.9, 1.05], [R * 0.9, 1.34], [R + 0.09, 1.2], [R + 0.09, 1.08]], 0.010, Math.PI / 4).forEach((g) => P.push({ g, c: COL.grey }));
+      fins(4, [[R * 0.9, zt + 0.12], [R * 0.9, zt + 0.72], [R + 0.23, zt + 0.40], [R + 0.23, zt + 0.14]], 0.012, Math.PI / 4).forEach((g) => P.push({ g, c: COL.grey }));
       return { body: P };
     },
     // 120 mm HEAT: standoff probe, cone, body, slim tail boom, four fins.
@@ -617,7 +642,7 @@
       spinV: new Float32Array(n), windK: new Float32Array(n), fadeIn: new Float32Array(n),
     };
   }
-  const SMOKE_CAP = 420, FIRE_CAP = 96, FLARE_CAP = 64;
+  const SMOKE_CAP = 560, FIRE_CAP = 96, FLARE_CAP = 64;
   let smoke = null, fire = null, flaresClaimed = 0;
   function clouds() {
     if (!smoke) {
@@ -631,7 +656,7 @@
     }
     return smoke;
   }
-  const WIND_X = 0.9, WIND_Z = 0.45;          // a light breeze the smoke drifts on (m/s)
+  const WIND = { x: 0.9, z: 0.45 };           // what the smoke drifts on (m/s): the world's wind, read once a step
   function puff(C, x, y, z, vx, vy, vz, s0, s1, life, a0, r, g, b, o) {
     let i = C.next;
     C.next = i + 1 >= C.n ? C.reserved : i + 1;   // oldest recycled
@@ -662,9 +687,9 @@
       const dg = Math.max(0, 1 - C.drag[i] * dt);
       C.vel[i3] *= dg; C.vel[i3 + 1] = C.vel[i3 + 1] * dg + C.rise[i] * dt; C.vel[i3 + 2] *= dg;
       const wk = C.windK[i] * Math.min(1, k * 3);
-      A.pos[i3] += (C.vel[i3] + WIND_X * wk) * dt;
+      A.pos[i3] += (C.vel[i3] + WIND.x * wk) * dt;
       A.pos[i3 + 1] += C.vel[i3 + 1] * dt;
-      A.pos[i3 + 2] += (C.vel[i3 + 2] + WIND_Z * wk) * dt;
+      A.pos[i3 + 2] += (C.vel[i3 + 2] + WIND.z * wk) * dt;
       // grows fast then slows (a billow), fades in, holds, fades slowly out
       A.size[i] = C.s0[i] + (C.s1[i] - C.s0[i]) * (1 - (1 - k) * (1 - k));
       const fin = C.fadeIn[i] > 0 ? Math.min(1, k * C.max[i] / C.fadeIn[i]) : 1;
@@ -715,8 +740,13 @@
     if (base < 0) return;
     const fl = 0.78 + fxr() * 0.44;
     setFlare(base, tx, ty, tz, size * 0.42 * fl, 1, 1, 0.95, 0.82);
+    // far off a burning motor is still a point of light
+    const cam = CBZ.camera;
+    if (cam) size = Math.max(size, Math.min(14, Math.hypot(cam.position.x - tx, cam.position.y - ty, cam.position.z - tz) * 0.0045));
     const back = size * 0.25;
     setFlare(base + 1, tx - dx * back, ty - dy * back, tz - dz * back, size * fl, 0.72 * fl, 1, 0.55, 0.16);
+    // and by night it lights the ground it goes over (the one pooled flash light, city/crashfx.js)
+    if (size > 1.2 && CBZ.blastFlash && cam && Math.hypot(cam.position.x - tx, cam.position.z - tz) < 420) CBZ.blastFlash(tx, ty, tz, 2.6 * fl, 34 + size * 8);
   }
 
   // ---- a smoke trail ----------------------------------------------------
@@ -742,14 +772,15 @@
         _tc.setRGB(sh, sh, sh * 0.97).convertSRGBToLinear();
         // the specs were sized for a puff budget; a tube costs nothing per metre,
         // so it can be as wide and as lasting as real rocket smoke
-        st.tube = P.open({ w0: spec.s0 * 0.5, w1: spec.s1 * 0.75, life: spec.life * 1.8, a0: Math.min(0.92, spec.a0 * 1.35), col: _tc, rise: 0.25, wind: 1, drag: 1.2 });
+        st.tube = P.open({ w0: spec.s0 * 0.5, w1: spec.s1 * 0.75, life: spec.life * 1.8, a0: Math.min(0.92, spec.a0 * 1.35), col: _tc, rise: 0.25, wind: 1, drag: 1.2, heat: 1 });
         st.tubeSpec = spec; st.on = true;
         st.x = tx; st.y = ty; st.z = tz;
         P.push(st.tube, tx, ty, tz, -dx * 1.2, -dy * 1.2, -dz * 1.2);
         P.push(st.tube, tx, ty, tz, -dx * 1.2, -dy * 1.2, -dz * 1.2);
         return;
       }
-      const gap = Math.max(spec.spacing * 1.5, (speed || 0) * spec.life * 1.8 / (P.NP - 3));
+      // its points have to cover what is laid: the motor's burn (`lay`), or a life of it
+      const gap = Math.max(spec.spacing * 1.5, (speed || 0) * Math.min(spec.lay || 1e9, spec.life * 1.8) / (P.NP - 3));
       if (Math.hypot(tx - st.x, ty - st.y, tz - st.z) >= gap) {
         P.push(st.tube, tx, ty, tz, -dx * 1.2, -dy * 1.2, -dz * 1.2);
         st.x = tx; st.y = ty; st.z = tz;
@@ -849,6 +880,118 @@
     if (f.flare >= 0) { flareOff(f.flare, 2); flarePairs.push(f.flare); f.flare = -1; }
     f.st.on = false;
   }
+  /* ---- A ROUND LEAVES ITS LAUNCHER ----------------------------------------
+     One launch for every truck: fire out of the mouth, the motor's jet out of
+     the back of the tube and down onto the ground, the cloud that rolls away
+     from there, the black place it leaves, the light, and the sound when it
+     gets to you.
+       m  {x,y,z} the mouth   d  {x,y,z} unit, the way it goes
+       v  {x,y,z} the tube's back end   k  size (1 = a 227 mm rocket)
+       o  { gy, dust:[r,g,b] linear, dustK, quiet } */
+  const lastBurn = { x: 1e9, z: 1e9, t: -1e9 };
+  function launchBlast(m, d, v, k, o) {
+    o = o || {};
+    k = k || 1;
+    const gy = o.gy != null ? o.gy : CBZ.floorAt ? +CBZ.floorAt(v.x, v.z) || 0 : 0;
+    const j = () => fxr() - 0.5;
+    for (let i = 0; i < 5; i++) firePuff(m.x + d.x * i * 0.8 * k, m.y + d.y * i * 0.8 * k, m.z + d.z * i * 0.8 * k, d.x * 14, d.y * 14, d.z * 14, 1.3 * k, 3.4 * k, 0.16 + i * 0.03, 1, 1, 0.72, 0.36);
+    for (let i = 0; i < 4; i++) firePuff(v.x - d.x * i * k, v.y - d.y * i * k, v.z - d.z * i * k, -d.x * 16, -d.y * 16, -d.z * 16, 1.1 * k, 3.0 * k, 0.2 + i * 0.03, 0.95, 1, 0.62, 0.26);
+    // out of the mouth, along with it
+    for (let i = 0; i < 8; i++) {
+      const s = 3 + fxr() * 16, sh = 0.8 + fxr() * 0.12;
+      smokePuff(m.x, m.y, m.z, d.x * s + j() * 4, d.y * s + j() * 3, d.z * s + j() * 4, 1.1 * k, (5 + fxr() * 4) * k, 4 + fxr() * 4, 0.5, sh, sh, sh * 0.97, { drag: 1.1, rise: 0.3 });
+    }
+    // where the jet meets the ground: behind it, opposite to the way it flies
+    const h = Math.hypot(d.x, d.z) || 1, bx = -d.x / h, bz = -d.z / h;
+    const t = d.y > 0.05 ? Math.min(9 * k, Math.max(0, v.y - gy) / d.y) : 7 * k;
+    const gx = v.x - d.x * t, gz = v.z - d.z * t;
+    const c = o.dust || [0.62, 0.58, 0.52], w = o.dustK != null ? o.dustK : 0.6;
+    // (the next one of a salvo finds the ground swept: less of it each time)
+    const near = Math.hypot(gx - lastBurn.x, gz - lastBurn.z) < 2.5, now = CBZ.now || 0, thin = near && now - lastBurn.t < 1500 ? 0.5 : 1;
+    lastBurn.t = now;
+    // the sheet: flat along the ground, straight out behind, faster than one can look
+    for (let i = 0; i < 9 * thin; i++) {
+      const a = j() * 1.1, ca = Math.cos(a), sa = Math.sin(a), ux = bx * ca - bz * sa, uz = bx * sa + bz * ca, s = 13 + fxr() * 17, sh = 0.7 + fxr() * 0.16, u = i % 2;
+      smokePuff(gx + ux * fxr() * 1.5, gy + 0.35 * k, gz + uz * fxr() * 1.5, ux * s, 0.3, uz * s, 1.6 * k, (5 + fxr() * 3) * k, 3 + fxr() * 2, 0.72, u ? c[0] * 1.15 : sh, u ? c[1] * 1.15 : sh * 0.98, u ? c[2] * 1.15 : sh * 0.95, { drag: 1.9, rise: 0.12, fadeIn: 0.03 });
+    }
+    // the wall of dust it pushes out all round, in the ground's own colour, standing up as it slows
+    for (let i = 0; i < 12 * thin; i++) {
+      const a = (i + fxr()) / (12 * thin) * 6.283, s = 5 + fxr() * 5, d1 = 0.92 + fxr() * 0.3;
+      smokePuff(gx + Math.cos(a) * 1.2, gy + 0.5 * k, gz + Math.sin(a) * 1.2, Math.cos(a) * s + bx * 3, 0.9 + fxr() * 1.1, Math.sin(a) * s + bz * 3, 2.2 * k, (7 + fxr() * 4) * k, 6 + fxr() * 4, 0.4 + 0.42 * w, c[0] * d1, c[1] * d1, c[2] * d1, { drag: 1.45, rise: 0.2 });
+    }
+    // what is left hanging: thin, wide, low, going off with the wind
+    for (let i = 0; i < 5 * thin; i++) {
+      const s = 1 + fxr() * 3, r = 2 + fxr() * 6, x = gx + bx * r + j() * 5, z = gz + bz * r + j() * 5;
+      smokePuff(x, gy + 1.1 * k, z, bx * s, 0.15, bz * s, 4 * k, (11 + fxr() * 6) * k, 13 + fxr() * 6, 0.2 + 0.22 * w, c[0] * 1.1, c[1] * 1.1, c[2] * 1.1, { drag: 0.7, rise: 0.05, fadeIn: 1.6 });
+    }
+    // THE GROUND IT BURNT: a tongue, not a coin. Black where the jet struck, drawn out behind and paler
+    if (!near) {
+      lastBurn.x = gx; lastBurn.z = gz;
+      if (CBZ.blastScorch) { try { for (let i = 0; i < 4; i++) { const r = [0, 1.5, 3.0, 4.3][i] * k; CBZ.blastScorch(gx + bx * r + j() * 0.5, gy, gz + bz * r + j() * 0.5, [1.9, 1.7, 1.35, 0.95][i] * k); } } catch (e) {} }
+    }
+    if (CBZ.blastFlash) CBZ.blastFlash(m.x, m.y + 1, m.z, 5, 60 * k);
+    if (!o.quiet) launchSound(m.x, m.y, m.z);
+  }
+  // sound walks: 343 m a second (the lightning before the thunder)
+  function launchSound(x, y, z) {
+    const cam = CBZ.camera;
+    if (!CBZ.sfx) return;
+    const d = cam ? Math.hypot(cam.position.x - x, cam.position.y - y, cam.position.z - z) : 0;
+    try { CBZ.sfx("missile_launch", { dist: d, delay: Math.min(8, d / 343), ghost: true, force: true }); } catch (e) {}
+  }
+
+  /* ---- THE LOFTED PATH ----------------------------------------------------
+     p0 the mouth, d the tube's own axis (unit), t the aim point. A curve that
+     leaves along the tube and comes down steeply on the aim point, walked at a
+     real pace: thrust while the motor burns, then drag and gravity along the
+     line it is on. pathStep moves q.x,y,z and q.dx,dy,dz; true = arrived. */
+  const PN = 48;
+  function path(p0, d, t, o) {
+    o = o || {};
+    const q = { a: { x: p0.x, y: p0.y, z: p0.z }, d: { x: d.x, y: d.y, z: d.z }, p1: {}, p2: {}, p3: {}, dive: o.dive || 0.95,
+      burn: o.burn || 2.2, t: 0, s: 0, u: 0, k: 0, len: 0, v: 0, tab: new Float32Array(PN + 1), x: p0.x, y: p0.y, z: p0.z, dx: d.x, dy: d.y, dz: d.z };
+    const r = Math.hypot(t.x - p0.x, t.z - p0.z);
+    q.v0 = 26; q.vm = Math.max(120, Math.min(520, 130 + r * 0.17)); q.v = q.v0;
+    pathAim(q, t.x, t.y, t.z);
+    q.drag = 0.5 / Math.max(200, q.len);
+    return q;
+  }
+  function pathAt(q, u, o) {
+    const v = 1 - u, a = v * v * v, b = 3 * v * v * u, c = 3 * v * u * u, e = u * u * u;
+    o.x = a * q.a.x + b * q.p1.x + c * q.p2.x + e * q.p3.x;
+    o.y = a * q.a.y + b * q.p1.y + c * q.p2.y + e * q.p3.y;
+    o.z = a * q.a.z + b * q.p1.z + c * q.p2.z + e * q.p3.z;
+    return o;
+  }
+  const _pa = { x: 0, y: 0, z: 0 };
+  function pathAim(q, x, y, z) {
+    const dx = x - q.a.x, dz = z - q.a.z, r = Math.hypot(dx, dz) || 1, ux = dx / r, uz = dz / r, a = r * 0.42, b = r * 0.36;
+    q.p1.x = q.a.x + q.d.x * a; q.p1.y = q.a.y + q.d.y * a; q.p1.z = q.a.z + q.d.z * a;
+    q.p2.x = x - ux * Math.cos(q.dive) * b; q.p2.y = y + Math.sin(q.dive) * b; q.p2.z = z - uz * Math.cos(q.dive) * b;
+    q.p3.x = x; q.p3.y = y; q.p3.z = z;
+    let L = 0, lx = q.a.x, ly = q.a.y, lz = q.a.z;
+    q.tab[0] = 0;
+    for (let i = 1; i <= PN; i++) { pathAt(q, i / PN, _pa); L += Math.hypot(_pa.x - lx, _pa.y - ly, _pa.z - lz); q.tab[i] = L; lx = _pa.x; ly = _pa.y; lz = _pa.z; }
+    q.len = L;
+    // (moved in flight: it is as far along as it was)
+    const f = q.u * PN, i = Math.min(PN - 1, f | 0);
+    q.k = i; q.s = q.tab[i] + (q.tab[i + 1] - q.tab[i]) * (f - i);
+  }
+  function pathStep(q, dt) {
+    q.t += dt;
+    if (q.t < q.burn) q.v += (q.vm - q.v0) / q.burn * dt;
+    else q.v = Math.max(q.vm * 0.45, q.v - (9.81 * q.dy + q.drag * q.v * q.v) * dt);
+    q.s += q.v * dt;
+    while (q.k < PN - 1 && q.tab[q.k + 1] < q.s) q.k++;
+    const a = q.tab[q.k], b = q.tab[q.k + 1];
+    q.u = Math.min(1, (q.k + (b > a ? (q.s - a) / (b - a) : 1)) / PN);
+    pathAt(q, q.u, _pa);
+    const dx = _pa.x - q.x, dy = _pa.y - q.y, dz = _pa.z - q.z, l = Math.hypot(dx, dy, dz);
+    if (l > 1e-5) { q.dx = dx / l; q.dy = dy / l; q.dz = dz / l; }
+    q.x = _pa.x; q.y = _pa.y; q.z = _pa.z;
+    return q.s >= q.len;
+  }
+
   // the munition row a launcher names (weapons/munitiontable.js) → the shape drawn
   function shapeOf(mun) {
     const T = CBZ.munitionTable, r = T && mun ? T.get(mun) : null;
@@ -858,6 +1001,7 @@
   // ---- the one per-frame step (after fpsmode's rockets at 52) ------------
   function step(dt) {
     if (!smoke) return;
+    if (CBZ.smokeTrail && CBZ.smokeTrail.breeze) CBZ.smokeTrail.breeze(WIND);
     clouds();
     const ls = smoke.live || smoke.dirty ? stepCloud(smoke, dt) : 0;
     const lf = fire.live || fire.dirty ? stepCloud(fire, dt) : 0;
@@ -944,6 +1088,15 @@
     return true;
   };
 
+  // everything a launch draws with, linked before the first one (core/fxwarm.js)
+  (CBZ.warmSets || (CBZ.warmSets = [])).push({ id: "munitions", order: 45, make: function () {
+    clouds();
+    const out = [smoke.pts, fire.pts], P = CBZ.smokeTrail ? CBZ.smokeTrail.shared() : null, b = new THREE.Mesh(geos("hydra").body, mats().body);
+    b.castShadow = true; out.push(b);
+    if (P) out.push(P.mesh);
+    return out;
+  } });
+
   // ================================================================ API ====
   CBZ.munitions = {
     SPEC: SPEC,
@@ -962,6 +1115,11 @@
     flareOff: flareOff,
     motorFlare: motorFlare,
     trail: trail,
+    launchBlast: launchBlast,
+    launchSound: launchSound,
+    path: path,
+    pathAim: pathAim,
+    pathStep: pathStep,
     flight: flight,
     flightStep: flightStep,
     flightEnd: flightEnd,

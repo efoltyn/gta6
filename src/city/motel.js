@@ -1396,7 +1396,7 @@
     const cols = [], plats = [], beds = [];
     const M = {
       root: site.root, lot: site.lot || null, group: G, x: site.x, z: site.z, gy: site.gy, yaw: yaw, plan: site.plan,
-      rooms: [], bays: [], office: null, name: site.name || "Harbor Lights Motel", own: own, cols: cols, plats: plats, stalls: [], doors: [], lets: [], _pendingDoors: [],
+      rooms: [], bays: [], office: null, name: site.name || "Harbor Lights Motel", own: own, cols: cols, plats: plats, stalls: [], doors: [], lets: [], guestRooms: [], _pendingDoors: [],
     };
     // lot metres -> world
     function WL(lx, lz) { return { x: site.x + lx * co + lz * si, z: site.z - lx * si + lz * co }; }
@@ -1463,12 +1463,17 @@
           const bx = cx0 + WT + U.HX;
           const rec = { label: c.label, kind: c.kind || "guest", open: !!c.open, next: !!c.next, lot: toLot(bx, 0), yaw: w.at[2] };
           S.push(bx, 0, 0, 0);
-          unitFront(S, { closed: !c.open && !c.let, let: !!c.let, label: c.label });
+          // (whoever else stays here has a room one can go into like any other: lodgers, below. The manager keeps his shut)
+          const stay = !c.open && !c.let && rec.kind === "guest";
+          unitFront(S, { closed: !c.open && !c.let && !stay, let: !!c.let || stay, label: c.label });
           if (c.sit) { lawnChair(S, 0.42, OZ + 0.42, 0.1, "chairTeal"); if (c.sit > 1) lawnChair(S, -1.98, OZ + 0.4, -0.12, "chairTeal"); }
           S.pop();
           if (c.let) {
             R.push(bx, 0, 0, 0); unitShell(R, true); unitBath(R, true); unitFurniture(R, {}); R.pop();
             letRoom(rec, bx, wsolid, toLot, wc, ws);
+          } else if (stay) {
+            I.push(bx, 0, 0, 0); unitShell(I); unitBath(I); unitFurniture(I, {}); I.pop();
+            letRoom(rec, bx, wsolid, toLot, wc, ws, true);
           } else if (!c.open) {
             I.push(bx, 0, 0, 0); unitShell(I); unitBath(I); unitFurniture(I, {}); I.pop();
             wsolid(cx0, -OZ, cx1, OZ, -0.4, H + 0.3);
@@ -1547,12 +1552,13 @@
        numbers, as city/hitman_room.js stands them), its door on a hinge with a
        lock (city/interior_programs.js CBZ.cityUnitDoors: whoever has the room
        opens it, anybody else picks, pries or kicks), and its bed. */
-    function letRoom(rec, bx, wsolid, toLot, wc, ws) {
+    function letRoom(rec, bx, wsolid, toLot, wc, ws, stay) {
       const D = U.DOOR, W = U.WIN, BD = U.BDOOR, HX = U.HX, HZ = U.HZ, OX = U.OX, OZ2 = U.OZ, IH = U.IH, PZ = U.PZ, PT = U.PT, BX = U.BX, AX = U.AX, top = H + 0.3;
       const put = function (x0, z0, x1, z1, y0, y1, noStep) { return wsolid(bx + x0, z0, bx + x1, z1, y0, y1, noStep ? { noStep: true } : null); };
       // the rear wall round the bathroom window: a sill, a lintel, and the sash itself while it is shut
-      const O = U.BOUT; put(-OX, -OZ2, O.x0, -HZ, -0.4, top); put(O.x1, -OZ2, OX, -HZ, -0.4, top); put(O.x0, -OZ2, O.x1, -HZ, -0.4, O.y0); put(O.x0, -OZ2, O.x1, -HZ, O.y1, top);
-      const shut = wsolid(bx + O.x0, -OZ2, bx + O.x1, -HZ, O.y0, O.y1, { noLook: true });
+      const O = U.BOUT; if (stay) put(-OX, -OZ2, OX, -HZ, -0.4, top);
+      let shut = null; if (!stay) { put(-OX, -OZ2, O.x0, -HZ, -0.4, top); put(O.x1, -OZ2, OX, -HZ, -0.4, top); put(O.x0, -OZ2, O.x1, -HZ, -0.4, O.y0); put(O.x0, -OZ2, O.x1, -HZ, O.y1, top);
+        shut = wsolid(bx + O.x0, -OZ2, bx + O.x1, -HZ, O.y0, O.y1, { noLook: true }); }
       put(-OX, -OZ2, -HX, OZ2, -0.4, top); put(HX, -OZ2, OX, OZ2, -0.4, top);
       pane(put(-OX, HZ, D.x0, OZ2, -0.4, top), bx + U.GAP.x0, HZ, bx + U.GAP.x1, HZ, W.y0, W.y1, toLot); put(D.x1, HZ, OX, OZ2, -0.4, top); put(D.x0, HZ, D.x1, OZ2, D.h, top);
       put(-HX, PZ - PT, AX, PZ, 0, IH); put(BX, -HZ, AX, BD.z0, 0, IH); put(BX, BD.z1, AX, PZ - PT, 0, IH); put(BX, BD.z0, AX, BD.z1, BD.h, IH);
@@ -1565,8 +1571,8 @@
       put(L.TOILET.x - 0.23, -HZ, L.TOILET.x + 0.23, L.TOILET.z + 0.34, 0, 0.8, true); put(L.VANITY.x0, L.VANITY.z0, L.VANITY.x1, L.VANITY.z1, 0, L.VANITY.top);
       const at = function (x, z) { const q = toLot(bx + x, z), v = WL(q[0], q[1]); return { x: v.x, z: v.z }; };
       const dcx = (D.x0 + D.x1) / 2;
-      rec.let = true;
-      { const c = (O.x0 + O.x1) / 2, h = O.y1 - O.y0, sw = O.x1 - O.x0, B = new Batch(), g = new THREE.Group();
+      if (stay) rec.guest = true; else rec.let = true;
+      if (!stay) { const c = (O.x0 + O.x1) / 2, h = O.y1 - O.y0, sw = O.x1 - O.x0, B = new Batch(), g = new THREE.Group();
         for (const s of [-1, 1]) { B.box("steel", 0.04, h, 0.03, s * (sw / 2 - 0.02), h / 2, 0); B.box("steel", sw - 0.08, 0.04, 0.03, 0, h / 2 + s * (h / 2 - 0.02), 0); }
         wz(B, "glassFrost", -sw / 2 + 0.03, sw / 2 - 0.03, 0.03, h - 0.03, 0.004, 1); wz(B, "glassFrost", -sw / 2 + 0.03, sw / 2 - 0.03, 0.03, h - 0.03, -0.004, -1);
         B.finish(g, own, {}); const lp = toLot(bx + c, -HZ - U.WT / 2); g.position.set(lp[0], SL + O.y0, lp[1]); g.rotation.y = rec.yaw; G.add(g);
@@ -1578,7 +1584,7 @@
       const by = M.yaw + rec.yaw, bc = at((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2), hd = at(b.x0 - 1, (b.z0 + b.z1) / 2);
       beds.push({ room: rec, x: bc.x, z: bc.z, hx: hd.x - bc.x, hz: hd.z - bc.z, len: b.x1 - b.x0, yaw: by });
       // (the room beside the cheap one is lived in tonight: city/motelnight.js. The clerk does not let it.)
-      rec.site = M.lot; if (rec.next) M.next = rec; else M.lets.push(rec);
+      rec.site = M.lot; if (stay) M.guestRooms.push(rec); else if (rec.next) M.next = rec; else M.lets.push(rec);
     }
 
     /* The breezeway: an open bay with the ice chest and the soda machine,
@@ -1672,8 +1678,8 @@
       S.pop();
       osolid(DO.x1 - 0.06, hz - lw, DO.x1 + 0.02, hz, 0, DO.h);
       // the sign over the door, the hours on the glass
-      S.box("fascia", 1.5, 0.42, 0.1, (DO.x0 + DO.x1) / 2, 2.42, ez + 0.06);
-      S.add(panelGeo(1.44, 0.36, 0, 0, 1, 1), "signOffice", (DO.x0 + DO.x1) / 2, 2.42, ez + 0.122);
+      S.box("fascia", 1.5, 0.35, 0.1, (DO.x0 + DO.x1) / 2, 2.34, ez + 0.06);       // (under the edge of the eave: at 2.42 the eave took the tops of the letters from the street)
+      S.add(panelGeo(1.2, 0.3, 0, 0, 1, 1), "signOffice", (DO.x0 + DO.x1) / 2, 2.34, ez + 0.122);
       S.box("black", 0.7, 0.2, 0.05, swx, 2.0, ez - 0.09);
       S.add(panelGeo(0.66, 0.165, 0, 0, 1, 1), "signVacancy", swx, 2.0, ez - 0.053);
       // the court wall (the night window) and the wall on the side street (a window)
@@ -2033,6 +2039,7 @@
       for (let k = 0; k < 3; k++) { S.rbox("galv", 0.12, 0.3, 0.22, 0.02, -hw - 0.06, SL + 1.3, sdz - 2.0 - k * 0.32); S.add(new THREE.CylinderGeometry(0.08, 0.08, 0.05, 10).rotateZ(Math.PI / 2), "glass", -hw - 0.13, SL + 1.36, sdz - 2.0 - k * 0.32); }
       M.frontage = { x0: -2.7, x1: 2.7 };
       // where the city's FOR SALE board and an owner's address post stand (city/plots.js): off the walk, at the lot line
+      M.mouth = WL((kB + pXa) / 2 + 0.4, site.hd + 1.6);          // where one comes in off the road, on foot too
       M.signAt = WL(kB + 0.5, site.hd - 0.95); M.postAt = WL(pXa + 0.35, site.hd - 0.5);
     }
 
@@ -2059,6 +2066,7 @@
       roofLetters(rx0 + (nR * MOD - 5.8) / 2, SL + H + 0.22, f + OVER - 0.35);
       roofGear([[rx0 + MOD * 1.5, zc - 1.8, "vent"], [x0 + len - 3, zc - 1.8, "vent"], [x0 + 2.5, f - 3, "aerial"]]);
       M.frontage = { x0: x0, x1: x0 + len };
+      M.mouth = WL(x0 + len / 2, site.hd + 1.6);
       M.signAt = WL(x0 + 1.0, k0 + 6.0); M.postAt = WL(x0 + 3.0, k0 + 6.0);
     }
 
@@ -2113,7 +2121,7 @@
     if (CBZ.propRegisterBed) for (const b of beds) {
       const r = CBZ.propRegisterBed(b.x, site.gy + SL, b.z, b.hx, b.hz, b.len, site.gy + SL + LAY.BED.top, "bed", site.lot || null);
       if (r) { r.under = { w: LAY.BED.z1 - LAY.BED.z0, l: LAY.BED.x1 - LAY.BED.x0, h: 0.24 }; if (CBZ.hideUnder) CBZ.hideUnder(r); }
-      if (r) { r.motelBed = b.room.label; r.isMine = function () { return !!(CBZ.cityLodgingMotelBed && CBZ.cityLodgingMotelBed(r)); }; }
+      if (r && b.room.guest) b.room.bed = r; else if (r) { r.motelBed = b.room.label; r.isMine = function () { return !!(CBZ.cityLodgingMotelBed && CBZ.cityLodgingMotelBed(r)); }; }
     }
 
     /* A ROOM IS WORTH ITS PRICE (city/lodging.js). Of the rooms that are let the one
@@ -2429,7 +2437,7 @@
         // a parcel of its own in the city's list, so the stories that ask for "the motel" find it
         const alongX = g.nz !== 0;
         const lot = { cx: g.x, cz: g.z, w: 2 * (alongX ? ROW.hw : ROW.hd), d: 2 * (alongX ? ROW.hd : ROW.hw), kind: "motel", district: null, grid: false, building: record(M, g.nx, g.nz, 0) };
-        M.lot = lot; for (const r of M.lets.concat(M.next || [])) r.site = lot;
+        M.lot = lot; for (const r of M.lets.concat(M.guestRooms, M.next || [])) r.site = lot;
         signSpots(M, lot);
         if (A.lots) A.lots.push(lot);
       }
@@ -2489,23 +2497,29 @@
      few cars in the bays once the city's own kerbs are parked. The clerk is the
      shop's own (city/peds.js posts him at lot.building.vendorSpot). */
   let parkT = 0;
-  /* THE GUESTS: two people who are staying, out on the walk by their own doors
-     with nowhere to be (city/citystaff.js posts: a body only when you are near,
-     and nobody re-minted once he has been shot). The rest come in at the desk
-     (city/customers.js) and go along to a door. */
-  function guests(M) {
-    if (M.guests || !CBZ.cityStaffPost) return;
-    M.guests = true;
-    const doors = M.rooms.filter(function (r) { return !r.let && r !== M.hit; });
-    for (let k = 0; k < Math.min(2, doors.length); k++) {
-      const r = doors[Math.floor((k + 0.5) * doors.length / 2)], h = CBZ.hash01 ? CBZ.hash01(r.x, r.z, 0x4d11 + k) : 0.5;
-      const id = "motel:" + Math.round(M.x) + ":" + Math.round(M.z) + ":" + r.label, tx = r.nz, tz = -r.nx, out = U.OZ + 1.0, side = -0.5 - h * 0.8;
-      if (CBZ.cityStaffPosts && CBZ.cityStaffPosts().some(function (p) { return p.id === id; })) continue;     // (the building came back; he never left)
-      const lot = M.lot;
-      CBZ.cityStaffPost({ venue: "motel", id: id, job: "motel guest", archetype: "worker", x: r.x + r.nx * out + tx * side, z: r.z + r.nz * out + tz * side,
-        face: Math.atan2(r.nx, r.nz) + (h - 0.5) * 0.9, opts: { wealth: 0.2 + h * 0.3, aggr: 0.15 }, near: 130, far: 210,
-        alive: function () { const m = lot && lot.building && lot.building.motelOf; return !!(m && m.group.parent && !lot.demolished); } });
-    }
+  /* WHO IS STAYING: in each of the other rooms somebody who passes through, for three nights, and then somebody else; one
+     room in three is free (city/residents.js, kind "room"). He sleeps there, he is up in it in the morning and in the
+     evening, or stands on the walk by his door, and is out by day. His door is locked; go in, and he has something to say
+     (city/fitout_plans.js, a tenant's ladder). */
+  function lodgers(M) {
+    const RS = CBZ.residents, FP = CBZ.fitoutProps, lot = M.lot; if (M.staying || !CBZ.cityStaffPost || !RS || !FP || !FP.folk || !lot) return;
+    M.staying = true; const venue = "motel:" + Math.round(M.x) + ":" + Math.round(M.z); if (CBZ.cityStaffVenue) CBZ.cityStaffVenue(venue, { stations: 0, note: "the guests" });
+    const here = function () { const m = lot.building && lot.building.motelOf; return m === M && !!M.group.parent && !lot.demolished; };
+    M.guestRooms.forEach(function (r, i) {
+      if (!r.door || !r.bed) return; const h = RS.unit(lot.cx, lot.cz, { id: "room:" + Math.round(lot.cx) + "_" + Math.round(lot.cz) + ":" + i, n: i, floor: 0, y: r.gy, label: "Room " + r.label }, { kind: "room" });
+      const at = function (x, z) { return { x: r.x + r.nz * x + r.nx * z, z: r.z - r.nx * x + r.nz * z }; }, u = CBZ.hash01 ? CBZ.hash01(r.x, r.z, 0x4d11) : 0.5;
+      const home = { room: true, id: r.door.id, door: r.door, warned: false, x0: 0, x1: 0, z0: 0, z1: 0, y: r.gy, dx: r.door.x, dz: r.door.z, inX: -r.nx, inZ: -r.nz,
+        inside: function (q) { const dx = q.x - r.x, dz = q.z - r.z; return Math.abs(dx * r.nz - dz * r.nx) < U.HX && Math.abs(dx * r.nx + dz * r.nz) < U.HZ && Math.abs((q.y || 0) - r.gy) < 1.8; } };
+      const F = FP.folk(h, home, {}), put = function (what, q, face, bed) {
+        const s = F.spec(0, what, {}), k = s.res; s.opts.floorY = r.gy;
+        CBZ.cityStaffPost({ venue: venue, id: venue + ":" + i + ":" + what, res: k, job: "motel guest", x: q.x, z: q.z, face: face, bed: bed || null, opts: s.opts, near: 60, far: 100, after: s.after,
+          release: function (ped, why) { return !!CBZ.homeward && CBZ.homeward.left(ped, k, why); },
+          alive: function (p) { if (!here()) return false; if (p && p.ped && !p.ped.dead && (p.ped._ladder || p.ped.rage)) return true; return s.when(p); } });
+      };
+      const f = Math.atan2(r.nx, r.nz); put("bed", at((LAY.BED.x0 + LAY.BED.x1) / 2, (LAY.BED.z0 + LAY.BED.z1) / 2), f, r.bed);
+      if (u < 0.3) put("up", at(-0.5 - u, U.OZ + 1.0), f + (u - 0.15) * 2); else put("up", at(0.75, 0.6 + u), f + (u - 0.6) * 2.4);
+      r.door.lodger = function () { const p = RS.body(RS.key(h, 0)); return p && p !== true && p._propBed ? p : null; };
+    });
   }
   // a door along the row that is somebody's (not a let one): where a guest who has just paid is going
   CBZ.cityMotelDoorFor = function (lot, h) {
@@ -2520,7 +2534,7 @@
     const pl = CBZ.player, d = pl && pl.pos ? Math.hypot(pl.pos.x - M.x, pl.pos.z - M.z) : Infinity;
     if (M.inside) M.inside.visible = d < 85 && (pl.pos.y || 0) < 30;
     if (!slow) return;
-    if (d <= 200) guests(M);
+    if (d <= 200) lodgers(M);
     // (the cars in the bays stood there from two hundred metres on: in open country, Frontier, from where the haze closes)
     const S = CBZ.FRONTIER && CBZ.sight ? CBZ.sight() : null, from = S ? S.far + 60 : 200, late = !!(S && M._tended && d < S.far - 40);
     if (d > from) return;

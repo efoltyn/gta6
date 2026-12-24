@@ -962,6 +962,9 @@
       });
     }
 
+    // A FIELD WITH AEROPLANES COMING AND GOING ALL DAY (systems/airline.js): nobody drives about on its taxiway, under
+    // its wings or up to its doors; the push has a tug of its own and an airliner its own stair
+    if (ap.busy) for (const k of ["followme", "inspect", "stairs", "tug", "fuel"]) delete f.routes[k];
     for (const k in f.routes) if (!validateRoute(f.routes[k])) delete f.routes[k];
     nudged += nudgeNodes(f);
 
@@ -1050,6 +1053,13 @@
     if (!on() || !CBZ.airports) return;
     for (const ap of CBZ.airports) { try { buildField(city, ap); } catch (e) { console.error("[airside]", ap && ap.id, e); } }
   }
+  // one field, raised by itself (frontier/airports.js)
+  CBZ.airsideField = function (city, ap) { if (on()) { try { buildField(city, ap); } catch (e) { console.error("[airside]", ap && ap.id, e); } } };
+  // an aeroplane that was not there when the field was (systems/airline.js): everybody drives round it
+  CBZ.airsideCraft = function (grp) {
+    const d = grp && grp.userData && grp.userData.aircraftDims; if (!d) return;
+    for (const f of FIELDS) if (!f.craft.some(function (c) { return c.grp === grp; })) f.craft.push({ grp: grp, len: +d.length || 30, span: +d.span || 30, lastX: grp.position.x, lastZ: grp.position.z, moving: false });
+  };
   // ORDER 23: both fields exist (Halloran 21, Cape Harbor 22) and their
   // parked fleets are in the scene graph to be discovered.
   if (CBZ.addLandmass) CBZ.addLandmass(buildAirside, 23);

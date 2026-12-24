@@ -263,6 +263,7 @@
     return c;
   }
   let messPool = null, yardPool = null, messKey = "";
+  if (CBZ.onPrisonDown) CBZ.onPrisonDown(function () { messPool = yardPool = null; messKey = ""; });          // (the jail is taken down: core/prisonlazy.js)
   function allotMess(seats, force) {
     if (!seats || !seats.length) return;
     const counts = headcount();

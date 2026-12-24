@@ -119,7 +119,8 @@
      records out of the list would not keep them out. */
   function stampOwn(arr, from, to) {
     if (!arr) return;
-    for (let i = from; i < to; i++) { const c = arr[i]; if (c && typeof c === "object") c._prison = true; }
+    // (built from a city page the list's own push had called it the city's too, and no wall stood in either)
+    for (let i = from; i < to; i++) { const c = arr[i]; if (c && typeof c === "object") { c._prison = true; if (c._city) c._city = false; } }
   }
 
   /* EAGER UNLESS THE PAGE STARTS IN GANG CITY. config.js has already read the
@@ -233,6 +234,7 @@
     const gained = new Map();
     for (let i = 0; i < buses.length; i++) {
       const arr = buses[i], got = arr.length - keep[i];
+      if (got > 0 && UP) UP.lists.push([arr, arr.slice(keep[i])]);
       if (got > 0) { inserted.set(arr, (inserted.get(arr) || 0) + got); gained.set(arr, got); }
       if (got > 0 && (arr === CBZ.colliders || arr === CBZ.platforms)) stampOwn(arr, keep[i], arr.length);
       if (lifted[i] && lifted[i].length) appendAll(arr, lifted[i]);
@@ -261,7 +263,10 @@
       if (kind === 2) delete o[k];
       else writeOwn(o, k, cur);
     }
-    for (let j = 0; j < 3; j++) if (objs[j]) changed[j].forEach(function (k) { ownedOf(objs[j]).add(k); });
+    for (let j = 0; j < 3; j++) if (objs[j]) changed[j].forEach(function (k) {
+      if (UP && j === 0 && !UP.keys.has(k)) UP.keys.set(k, before[0].has(k) ? before[0].get(k) : GONE);
+      ownedOf(objs[j]).add(k);
+    });
     report.builders.push({ name: q.name, ms: +ms.toFixed(2) });
   }
 
@@ -282,6 +287,57 @@
     }
   }
   if (!pageLoaded) addEventListener("load", function () { pageLoaded = true; drainLoadQueue(); }, { once: true });
+
+  /* AND TAKEN DOWN AGAIN (CBZ.prisonDown), for a jail that stands in a country (frontier/
+     jail.js): a phone cannot carry a jail nobody is in, 350 MB of it. Every builder's whole
+     file is inside its function, so what it was dies with it: here is written down what it
+     put where: the lists it grew, its frame work, its listeners, the registries that keep
+     their own books (core/citystream.js streamBusHook) and the names on CBZ as they were
+     before. Taken back, the page is one on which no jail was ever built, and the next time
+     each builder runs as the first time. Whoever outside keeps something of the jail's
+     (a bed list, a face he remembers) gives it up in CBZ.onPrisonDown(fn). */
+  const GONE = {}, JAIL = { name: "jail" }, downHooks = [];
+  let UP = null;
+  CBZ.onPrisonDown = function (fn) { downHooks.push(fn); };
+  let going = null;                                  // (being taken down, a piece at a time; whoever wants it built first lets that end)
+  CBZ.prisonDown = function () { if (!going && UP && !building) going = down(); return !!going; };
+  CBZ.prisonDownStep = function () { if (!going) return true; if (going.next().done) { going = null; return true; } return false; };
+  const down = function* () {
+    const U = UP, R = CBZ.prisonRoot; UP = null; built = false; report.built = false; building = true;
+    for (const f of downHooks) { try { f(); } catch (e) { console.error("[prison] down", e); } }
+    const work = new Set(U.work), rest = function (L) { let w = 0; for (let i = 0; i < L.length; i++) if (!work.has(L[i])) L[w++] = L[i]; L.length = w; };
+    rest(CBZ.updaters); rest(CBZ.always);
+    for (const l of U.listen) window.removeEventListener(l[0], l[1], l[2]);
+    for (const h of U.hooks) { try { h[0].drop(h[1]); } catch (e) { console.error("[prison] down", e); } }
+    yield;
+    // whoever stands in there, came later or moved: he is the jail's if he hangs in it
+    const tops = R.children.filter(function (o) { return !U.kids.has(o); }).concat(CBZ.scene.children.filter(function (o) { return U.scene.has(o); }));
+    const inside = function (o) { for (let q = o; q; q = q.parent) if (q === R || U.scene.has(q)) return true; return false; };
+    const L = CBZ.streamLists ? CBZ.streamLists().buses : [], seen = new Set(), lists = new Map();
+    for (const e of U.lists) { let s = lists.get(e[0]); if (!s) lists.set(e[0], (s = new Set())); for (const x of e[1]) s.add(x); }
+    const bodies = [];
+    for (const arr of [CBZ.npcs, CBZ.guards]) for (const a of arr || []) if (a && a.group && inside(a.group)) bodies.push(a.group);
+    const clean = function (arr) {
+      if (!Array.isArray(arr) || seen.has(arr) || !Object.isExtensible(arr) || arr === R.children || arr === CBZ.scene.children) return; seen.add(arr);
+      const s = lists.get(arr), out = [];
+      for (let i = 0; i < arr.length; i++) { const x = arr[i], o = x && typeof x === "object" && (x.isObject3D ? x : x.group || x.mesh || x.ref); if (s && s.has(x) || x && x._prison === true || o && o.isObject3D && inside(o)) out.push(x); }
+      if (!out.length) return;
+      if (arr === CBZ.colliders && CBZ.colliderRemoveMany) CBZ.colliderRemoveMany(out);
+      else if (arr === CBZ.platforms && CBZ.platformRemoveMany) CBZ.platformRemoveMany(out);
+      else if (arr === CBZ.losBlockers && CBZ.losRemoveMany) CBZ.losRemoveMany(out);
+      else { const d = new Set(out); let w = 0; for (let i = 0; i < arr.length; i++) if (!d.has(arr[i])) arr[w++] = arr[i]; arr.length = w; }
+    };
+    for (const k of Object.getOwnPropertyNames(CBZ)) { if (!NOT_BUSES[k]) clean(readOwn(CBZ, k)); }
+    for (const arr of L) clean(arr);
+    lists.forEach(function (_, arr) { clean(arr); });
+    yield;
+    U.keys.forEach(function (was, k) { if (was === GONE) delete CBZ[k]; else writeOwn(CBZ, k, was); });
+    if (!U.mode && CBZ.modes) delete CBZ.modes.escape;
+    owned.clear(); inserted.clear(); for (const q of queue) if (U.ran.has(q)) { q.fn = U.ran.get(q); q.gained = null; }
+    if (CBZ.freeTree) { const dead = new Set(), tex = new Set(); for (const o of bodies.concat(tops)) { CBZ.freeTree(o, JAIL, dead, tex); yield; } }
+    else for (const o of tops) if (o.parent) o.parent.remove(o);
+    R.userData._batched = false; building = false; report.builders.length = 0;
+  };
 
   // One-shot hooks for systems that sized themselves off the prison at load
   // (entities/ambientstate.js): run after the build, before anyone plays.
@@ -316,27 +372,52 @@
   };
   CBZ.prisonWanted = function () { return wanted && !built; };
 
-  CBZ.ensurePrison = function () {
-    if (built || building) return built;
+  /* A JAIL THAT STANDS IN A COUNTRY (frontier/jail.js) has that country round it, not the
+     field, the outer wall and the lot a kilometre off: those wait, and are raised if the jail
+     game itself is ever played on this page. */
+  const OUTSIDE = { "world/prisonoutside.js": 1 };
+  const due = function (hosted) { return queue.filter(function (q) { return q.fn && !(hosted && OUTSIDE[q.name]); }); };
+  CBZ.ensurePrison = function (hosted) {
+    if (building && !going) return built;
     if (!CBZ.bootComplete) { wanted = true; return false; }
+    const it = CBZ.prisonSteps(hosted); while (!it.next().done);
+    return built;
+  };
+  // the same, a builder at a time (nothing else may run in between: config.js CBZ.loopHold)
+  CBZ.prisonSteps = function* (hosted) {
+    while (!CBZ.prisonDownStep()) yield;
+    const todo = due(hosted);
+    if (built && !todo.length || building) return;
     building = true;
+    const hooks = CBZ.streamLists ? CBZ.streamLists().hooks : [], marks = hooks.map(function (h) { try { return h.mark(); } catch (e) { return null; } });
+    if (hosted && !built) UP = { lists: [], keys: new Map(), work: [], listen: [], hooks: [], ran: new Map(), mode: !!(CBZ.modes && CBZ.modes.escape), kids: new Set(CBZ.prisonRoot.children), scene: new Set(CBZ.scene.children) };
+    else UP = null;                                   // (the jail game's own, or both on one page: it stays)
+    const books = UP && CBZ.streamLists ? CBZ.streamLists().buses.map(function (a) { return [a, a.length]; }) : [];
     if (CBZ.bootStep) CBZ.bootStep("prison:build");
     const t0 = performance.now();
-    const u0 = CBZ.updaters.length, a0 = CBZ.always.length;
     const winAdd = window.addEventListener;
-    window.addEventListener = function (type, fn, opts) {
-      if (type === "load") { loadQueue.push(fn); return; }
-      return winAdd.call(this, type, fn, opts);
-    };
-    try {
-      for (let i = 0; i < queue.length; i++) {
-        runOne(queue[i]);
-        queue[i].fn = null; queue[i].keys = null;     // the snapshots are done with
-      }
-    } finally { window.addEventListener = winAdd; }
-    // New frame work leaves the lists now (a frame may be iterating them)
-    // and is slotted in by core/loop.js at the top of the next frame.
-    const newU = CBZ.updaters.splice(u0), newA = CBZ.always.splice(a0);
+    const newU = [], newA = [];
+    for (let i = 0; i < todo.length; i++) {
+      const u0 = CBZ.updaters.length, a0 = CBZ.always.length;
+      window.addEventListener = function (type, fn, opts) {
+        if (type === "load") { loadQueue.push(fn); return; }
+        if (UP) UP.listen.push([type, fn, opts]);
+        return winAdd.call(this, type, fn, opts);
+      };
+      const texWas = CBZ._texOwner; if (UP) { CBZ._texOwner = JAIL; UP.ran.set(todo[i], todo[i].fn); }
+      try { runOne(todo[i]); } finally { window.addEventListener = winAdd; CBZ._texOwner = texWas; }
+      todo[i].fn = null; if (!UP) todo[i].keys = null;         // the snapshots are done with
+      // New frame work leaves the lists now (a frame may be iterating them)
+      // and is slotted in by core/loop.js at the top of the next frame.
+      appendAll(newU, CBZ.updaters.splice(u0)); appendAll(newA, CBZ.always.splice(a0));
+      yield;
+    }
+    if (UP) {
+      UP.work = newU.concat(newA);
+      hooks.forEach(function (h, i) { if (marks[i] == null) return; try { const got = h.since(marks[i]); if (got && got.length) UP.hooks.push([h, got]); } catch (e) {} });
+      for (const b of books) if (b[0].length > b[1]) UP.lists.push([b[0], b[0].slice(b[1])]);
+      const was = UP.scene; UP.scene = new Set(CBZ.scene.children.filter(function (o) { return !was.has(o); }));
+    }
     if (CBZ.frameListsAdd) CBZ.frameListsAdd(newU, newA);
     else { appendAll(CBZ.updaters, newU); appendAll(CBZ.always, newA); }
     built = true; building = false; wanted = false;
@@ -347,11 +428,10 @@
     for (let i = 0; i < afterHooks.length; i++) {
       try { afterHooks[i](); } catch (e) { report.errors.push("after-build: " + (e && e.message)); console.error("[prison] after-build hook", e); }
     }
-    afterHooks.length = 0;
+    if (!UP) afterHooks.length = 0;                   // (asked again when it is built again)
     report.built = true;
     report.ms = +(performance.now() - t0).toFixed(1);
     if (report.conflicts.length) console.warn("[prison] replay conflicts (later script wins):", report.conflicts.join(", "));
-    return true;
   };
 
   CBZ.prisonBuildReport = function () {

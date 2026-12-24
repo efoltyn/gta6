@@ -41,7 +41,8 @@
     12:["The tally clerk knows what is in the boxes. For two hundred and fifty, so do you.","Holub sits in the hiring hall from one till five. For the sort of work nobody writes down.","The big house in the cove. Fridays they come in evening dress."],
     13:["Six buildings and a sheriff. That is how many apples go missing.","Pickers come in autumn. Some of them never quite go.","You can hear a car from here for two minutes before it comes. We all look."],
     14:["Keep out of Ash Alley after dark. They are not bad people. They are hungry.","School is out at three. Mind how you drive.","Up on Crown Hill the lawns have more light than the Bottoms has rooms."],
-    15:["The burner goes day and night. You will smell of it till Sunday.","Past the last lamp it is only forest, and there are wolves in it.","One street, one mill, one bar. You choose the order."]};
+    15:["The burner goes day and night. You will smell of it till Sunday.","Past the last lamp it is only forest, and there are wolves in it.","One street, one mill, one bar. You choose the order."],
+    16:["Nobody comes here by mistake. There is no road.","The last boat goes before midnight. After that you are one of us till morning.","Everything on this island came over the pier, and somebody was paid for looking away."]};
   // what he did elsewhere and people talk about: told by two of them, then it is old
   const Q=n=>F.first&&F.first[n]||null,D=n=>F[n]&&F[n].D||null,NEWS=F.localNews=[
     ["load",14,()=>!!(F.first&&F.first.load==="done"),"Somebody came through the gate with a loaded pickup and two men behind him. That was you, wasn't it."],

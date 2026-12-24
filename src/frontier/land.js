@@ -64,7 +64,7 @@
   // the ground at your feet: clods, tufts, trodden snow (the mips take it away with distance)
   vec4 g1=texture2D(uLandN,lp.xz/7.3), g2=texture2D(uLandN,lp.xz/1.9+0.37);
   // (snow, clean or trodden to slush, is what has no colour of its own)
-  float cmax=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)), white=smoothstep(0.74,0.88,min(diffuseColor.r,min(diffuseColor.g,diffuseColor.b))/max(cmax,0.001))*smoothstep(0.07,0.18,cmax), eye=distance(cameraPosition,lp);
+  float cmax=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)), white=smoothstep(0.74,0.88,min(diffuseColor.r,min(diffuseColor.g,diffuseColor.b))/max(cmax,0.001))*smoothstep(0.07,0.18,cmax), eye=distance(cameraPosition-uShift,lp);
   // (a 7 m tile seen from a hill is wallpaper: it goes before its repeats can be counted)
   float n1=1.0-smoothstep(25.0,130.0,eye), n2=1.0-smoothstep(12.0,60.0,eye);
   diffuseColor.rgb*=1.0+mix((g1.r-0.5)*0.42*n1+((g2.b-0.5)*0.55+(g2.r-0.5)*0.25)*n2,(g1.r-0.5)*0.10*n1+(g2.b-0.5)*0.10*n2,white);
@@ -153,8 +153,8 @@
     m.onBeforeCompile=sh=>{
       const U=C.aerialHazeUniforms||{};sh.uniforms.uCbzHazeCol=U.uCbzHazeCol||{value:new THREE.Color(.22,.26,.33)};sh.uniforms.uCbzHazeSun=U.uCbzHazeSun||{value:new THREE.Vector3(0,.96,-.28)};
       if(sh.vertexShader.indexOf("#include <fog_vertex>")>=0&&sh.fragmentShader.indexOf("#include <tonemapping_fragment>")>=0&&sh.fragmentShader.indexOf("#include <fog_fragment>")>=0){
-        sh.vertexShader="varying vec2 vHighAir;\n"+sh.vertexShader.replace("#include <fog_vertex>",`#include <fog_vertex>
-{ float eyeY=-dot(viewMatrix[1].xyz,viewMatrix[3].xyz); vec3 aw=cameraPosition+mvPosition.xyz*mat3(viewMatrix);
+        sh.uniforms.uShift=C.worldShift||{value:new THREE.Vector3()};sh.vertexShader="varying vec2 vHighAir;\nuniform vec3 uShift;\n"+sh.vertexShader.replace("#include <fog_vertex>",`#include <fog_vertex>
+{ float eyeY=-dot(viewMatrix[1].xyz,viewMatrix[3].xyz); vec3 aw=cameraPosition-uShift+mvPosition.xyz*mat3(viewMatrix);
   float ah=eyeY<-0.4?0.0:dot(mvPosition.xyz,viewMatrix[1].xyz)+eyeY; vHighAir=vec2(mix(ah,min(ah,8.0),smoothstep(${BELT-300}.0,${BELT}.0,${axisGL("aw")})),length(mvPosition.xyz)); }`);
         if(land)sh.uniforms.uLim=LIM;sh.uniforms.uSeen=SEEN;const dith=seen&&C.SIGHT_DITHER_GLSL;
         sh.fragmentShader="varying vec2 vHighAir;\nuniform vec3 uCbzHazeCol;\n"+(land?"uniform float uLim;\n":"")+(dith?"uniform float uSeen;\n"+dith+"\n":"")+sh.fragmentShader.replace("#include <clipping_planes_fragment>",dith?"#include <clipping_planes_fragment>\nif(cbzDither(gl_FragCoord.xy)<smoothstep(0.82,0.98,vHighAir.y/uSeen))discard;":"#include <clipping_planes_fragment>").replace("#include <tonemapping_fragment>",`float highAir=smoothstep(8.0,90.0,vHighAir.x);
@@ -191,13 +191,13 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
     // (THE LAND IS WHAT EVERYTHING LIES ON: streets six centimetres over it, yards, the painted ground of a base four and a half.
     //  It is pushed back in depth as Gang City's is, city/continent.js, and whatever lies on it wins at any distance)
     const m=new THREE.MeshLambertMaterial(Object.assign({vertexColors:true,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:8},opts));
-    m.name="frontier-land";m.userData.soft=soft;
+    m.name="frontier-land";m.userData.soft=soft;(F.landMats||(F.landMats=[])).push(m);
     m.userData._cbzFogScaled=true;return F.highAir(m,sh=>{
       if(sh.vertexShader.indexOf("#include <project_vertex>")<0||sh.fragmentShader.indexOf("#include <color_fragment>")<0)return;
       sh.uniforms.uLandN={value:F.landNoise()};if(F.farRoadsU)Object.assign(sh.uniforms,F.farRoadsU());{const q=F.cliff;sh.uniforms.uCliff={value:new THREE.Vector3(q?q.x:0,q?q.z:0,q?q.reach:1)};sh.uniforms.uCliffC={value:q?new THREE.Vector3(...q.tint):new THREE.Vector3(1,1,1)};}
       sh.vertexShader=sh.vertexShader.replace("#include <common>","#include <common>\nvarying vec3 vLandW;\nvarying vec3 vLandN;")
-        .replace("#include <project_vertex>","#include <project_vertex>\nvLandW=(modelMatrix*vec4(transformed,1.0)).xyz;\nvLandN=mat3(modelMatrix)*objectNormal;");
-      sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\n"+(F.farRoadsDecl||"")+"uniform sampler2D uLandN;\nuniform vec3 uCliff;\nuniform vec3 uCliffC;\nuniform vec3 uCbzHazeSun;\nvarying vec3 vLandW;\nvarying vec3 vLandN;")
+        .replace("#include <project_vertex>","#include <project_vertex>\nvLandW=(modelMatrix*vec4(transformed,1.0)).xyz-uShift;\nvLandN=mat3(modelMatrix)*objectNormal;");
+      sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\n"+(F.farRoadsDecl||"")+"uniform vec3 uShift;\nuniform sampler2D uLandN;\nuniform vec3 uCliff;\nuniform vec3 uCliffC;\nuniform vec3 uCbzHazeSun;\nvarying vec3 vLandW;\nvarying vec3 vLandN;")
         .replace("#include <color_fragment>","#include <color_fragment>"+LAND_GLSL);
     },"frontier-land-7"+(seen?"s":""),seen,true);
   };
@@ -215,7 +215,7 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
       // (outside the belt whatever stands there, a dune or a mesa, is haze at that distance)
       let mid=1e9;for(let i=1;i<a.length;i+=3)mid=Math.min(mid,axis(a[i-1],a[i+1]));
       if(mid>=BELT){low.push(o);continue;}
-      high++;const k=Math.floor((s.center.x+8000)/1600)+","+Math.floor((s.center.z+8000)/1200);B.has(k)?B.get(k).push(o):B.set(k,[o]);
+      high++;const k=Math.floor((s.center.x+8000)/1600)+","+Math.floor((s.center.z+8000)/1200)+m.material.uuid;B.has(k)?B.get(k).push(o):B.set(k,[o]);
     }
     if(!high)return{low,high,blocks:0};
     for(const L of B.values()){
@@ -427,9 +427,12 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
   F.townGroundSteps=function*(root,lay){const {ribbon,patch}=F.layGround;
     const D=lay.def,surf=D.surface||{street:"dirt",yard:"gravel"};
     // side streets first, the main one over their mouths
-    const by={};for(const l of lay.lanes)if(!l.main)(by[l.surf||surf.street]||(by[l.surf||surf.street]=[])).push({pts:l.pts,half:l.half,fade0:.5,fade1:7});
+    // (a lane runs out into the grass over some metres; asphalt between kerbs ends where it ends. Dawn Avenue's last nine metres
+    //  were grass with a yellow line on it)
+    const paved=k=>/^(avenue|slum|setts|tarmac)$/.test(k);
+    const by={};for(const l of lay.lanes)if(!l.main)(by[l.surf||surf.street]||(by[l.surf||surf.street]=[])).push({pts:l.pts,half:l.half,fade0:paved(l.surf||surf.street)?.05:.5,fade1:paved(l.surf||surf.street)?.05:7});
     for(const k in by)yield* ribbon(root,by[k],k,1);
-    yield* ribbon(root,lay.lanes.filter(l=>l.main).map(l=>({pts:l.pts,half:l.half,fade0:2,fade1:9})),surf.street,2);
+    yield* ribbon(root,lay.lanes.filter(l=>l.main).map(l=>({pts:l.pts,half:l.half,fade0:paved(surf.street)?.05:2,fade1:paved(surf.street)?.05:9})),surf.street,2);
     const {yards,list}=yardsOf(lay);
     for(const k in yards)yield* patch(root,yards[k],k);
     yield* patch(root,list,surf.yard);

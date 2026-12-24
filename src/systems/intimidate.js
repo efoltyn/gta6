@@ -421,6 +421,7 @@
   };
 
   let currentTarget = null;
+  if (CBZ.onPrisonDown) CBZ.onPrisonDown(function () { currentTarget = null; });          // (the jail is taken down: core/prisonlazy.js)
   let robWas = false;
 
   function tick(dt) {

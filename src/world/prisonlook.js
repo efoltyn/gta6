@@ -396,6 +396,7 @@
   }
 
   let wasOn = false, maskDone = false, lastQual = null;
+  if (CBZ.onPrisonDown) CBZ.onPrisonDown(function () { hall.length = night.length = 0; lampsBuilt = maskDone = wasOn = false; });          // (the jail is taken down: core/prisonlazy.js)
   CBZ.onAlways(95.5, function (dt) {
     drive(dt || 0.016);
     const on = !!U.prOn.value;

@@ -261,6 +261,8 @@
       // yourself: never six metres off, never out of your sight, so by the rule below he never came at all, and the
       // skipper sailed alone. The hull was not there a moment ago; whoever is aboard her is there with her, once.
       came: !!spec.came,
+      // somebody in particular (city/residents.js), who has one body at a time wherever that is
+      res: spec.res || null, floorY: spec.opts && spec.opts.floorY != null ? spec.opts.floorY : null,
       near: spec.near != null ? +spec.near : 170,
       far: spec.far != null ? +spec.far : 320,
       ped: null, adopted: false, lost: false, fails: 0,
@@ -298,7 +300,15 @@
     return !!p._in && SN.shut(p._in);
   }
 
+  // posts that are no more (a shop far behind you): they leave the list, and whoever stands at one goes
+  CBZ.cityStaffUnpost = function (L) { for (const p of L || []) { const i = posts.indexOf(p); if (i < 0) continue; if (p.ped) dropPost(p, "far"); posts.splice(i, 1); } };
+  // he has come home on his own feet and sits down here (city/homeward.js): this post is his from now on
+  CBZ.cityStaffTake = function (p, ped) {
+    if (!p || p.ped || !ped || posts.indexOf(p) < 0) return false;
+    p.ped = ped; p.adopted = false; liveBodies++; ped._venueStaff = p.venue; if (p.after) { try { p.after(ped); } catch (e) {} } return true;
+  };
   function man(p) {
+    if (p.res && CBZ.residents) { if (CBZ.residents.body(p.res)) return false; const a = CBZ.homeward && CBZ.homeward.bring(p); if (a) { p.ped = a; p.adopted = true; if (p.after) { try { p.after(a); } catch (e) {} } return true; } if (a === false) return false; }
     // (a) BIND TO THE WORLD FIRST. contracts.js's law: never spawn a body the
     //     simulation already runs. boatyard's broker IS marina's broker.
     if (p.adopt) {
@@ -362,6 +372,7 @@
     if (!placed) { if (CBZ.cityUnpostNpc) { try { CBZ.cityUnpostNpc(ped); } catch (e) {} } p.fails++; return false; }
 
     p.ped = ped; p.adopted = false; liveBodies++;
+    if (p.res && CBZ.residents) CBZ.residents.body(p.res, ped);
     if (p.after) { try { p.after(ped); } catch (e) {} }
     return true;
   }

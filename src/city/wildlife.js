@@ -1276,6 +1276,7 @@
       killAnimal(a, hit, w);
       return { head: !!(hit && hit.head), down: true, dmg: dmg };
     }
+    if (a._seizing && CBZ.predatorStruck) { try { CBZ.predatorStruck(a, dmg / Math.max(1, a.maxHp || 100), !!(hit && hit.head)); } catch (e) {} }   // (it lets go of whom it holds)
     if (a.tamed && !a.ridden && !a.species.aquatic && LIVE() && !a.snake && CBZ.creatureFlinch) CBZ.creatureFlinch(a);
     // WOUNDED — predators charge, prey bolts. (A TAMED animal never turns on
     // its owner: it just takes the hit — shooting your own pet is on you.)
@@ -3753,6 +3754,7 @@
     thN++;
     return r;
   }
+  const thBoats = []; let thBoatT = 0;
   function gatherThreats(dt) {
     if (thFrame === mmFrame) return;
     thFrame = mmFrame;
@@ -3777,7 +3779,12 @@
       t.len = mmLen(o); t.apex = apex; t.eater = eater;
     }
     const sc = CBZ.seaCraft;
-    const list = sc && sc.list ? sc.list() : null;
+    // a city's boats are cars' records (dolphins ride a bow here too, a shoal hears the engine)
+    if (CBZ.cityCars && CBZ.isMarineHull) {
+      thBoatT -= dt;
+      if (thBoatT <= 0) { thBoatT = 1; thBoats.length = 0; for (let i = 0; i < CBZ.cityCars.length; i++) { const c = CBZ.cityCars[i]; if (c && !c.dead && c.pos && CBZ.isMarineHull(c)) thBoats.push(c); } }
+    }
+    const list = sc && sc.list && (!thBoats.length) ? sc.list() : thBoats.length ? thBoats : null;
     if (list) {
       for (let i = 0; i < list.length; i++) {
         const b = list[i];
@@ -3794,7 +3801,7 @@
         if (bvx * bvx + bvz * bvz > 2500) { t.vx = 0; t.vz = 0; } else { t.vx = bvx; t.vz = bvz; }
         if (b._mmLoa == null) {
           let loa = 8;
-          try { const spc = sc.spec && sc.spec(b); if (spc && spc.loa > 0) loa = +spc.loa; } catch (e) {}
+          try { const spc = b.model && CBZ.marineHulls && CBZ.marineHulls.specFor ? CBZ.marineHulls.specFor(b) : sc && sc.spec && sc.spec(b); if (spc && spc.loa > 0) loa = +spc.loa; } catch (e) {}
           b._mmLoa = loa;
         }
         t.spd = sp2; t.len = b._mmLoa; t.apex = false; t.eater = false;
@@ -4959,7 +4966,7 @@
     const sp = (CBZ.WILDLIFE_SPECIES || {})[id];
     const made = [];
     if (!sp || !root || !points || !points.length) return made;
-    const hr = into || (points.length > 1 ? newHerd(sp) : null);
+    const hr = into && into !== true ? into : (into || points.length > 1 ? newHerd(sp) : null);      // (true: a new herd that starts with this one)
     for (let i = 0; i < points.length; i++) {
       const p = points[i];
       if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) continue;
@@ -4969,6 +4976,16 @@
       made.push(a);
     }
     return made;
+  };
+
+  /* ..AND AWAY AGAIN (city/sea_life.js, for what it set down): off every list,
+     its own geometry given back. Nothing that somebody holds, rides or owns. */
+  CBZ.cityWildlifeFree = function (a) {
+    if (!a || !a.group || a.ridden || a.tamed || a._seizing || a._seizedBy || a._jawHeld || a._mpRoll) return false;
+    a.group.traverse(function (o) { const g = o.geometry; if (g && g.dispose && !g._shared && !(g.userData && g.userData._shared)) g.dispose(); });
+    removeCarcass(a);
+    a._despawned = true; a.dead = true;
+    return true;
   };
 
   // ============================================================

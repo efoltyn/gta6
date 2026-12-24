@@ -28,6 +28,7 @@
       // (what is carried is put down beside the door: he stood in the doorway with his boxes, and nobody got into the shop)
       drop:{x:l.door.x+l.door.nx*1.15-l.door.nz*1.75,z:l.door.z+l.door.nz*1.15+l.door.nx*1.75,nx:l.door.nx,nz:l.door.nz},lot:l,name:l.pick.name};
   }
+  F.kerbFor=stand;F.cornerFor=(i,at,p,lo,hi)=>corner(i,at,p,lo,hi);                 // (who drives home does it by the same rules: commuters.js)
   F.kerbAt=(i,name)=>{const lay=F.layoutOf(i),l=lay&&lay.lots.find(l=>l.pick.name===name);return l?stand(lay,l):null;};
   F.vanJob=(i,p,V)=>{V=V||F.van;const want=V===F.visit?CALLS:WANTS;
     const lay=F.layoutOf(i);if(!lay)return null;const L=[];

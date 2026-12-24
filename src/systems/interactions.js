@@ -2129,6 +2129,7 @@
   // YOU ARE OUT, AND THE WORLD KEEPS GOING: the run out (systems/escapeend.js)
   // owns the ending and calls winGame itself after the fade.
   function getOut(reason) {
+    if (CBZ.jailHost && CBZ.jailHost.on) { CBZ.jailHost.out(reason); return; }      // (the jail stands in a country: frontier/jail.js)
     if (CBZ.escapeEnd && CBZ.escapeEnd.outro(reason)) return;
     CBZ.winGame(reason === "gate" ? undefined : reason);
   }

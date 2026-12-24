@@ -1048,6 +1048,7 @@
         `program` names what the patch is for; the audit sums it.
      ========================================================== */
   const programs = [];
+  if (CBZ.onPrisonDown) CBZ.onPrisonDown(function () { programs.length = fenceRuns.length = towerRecs.length = 0; for (const k of Array.from(MATS.keys())) if (/^lit:/.test(k)) MATS.delete(k); });          // (the jail is taken down: core/prisonlazy.js)
   // THE ONE GROUND-LAYER RULE, shared by every flat patch in the prison
   // (world/ground.js's base/yard/walkway, world/southblock.js's apron, path
   // and court, and ground() below). Lower patch => pushed further back, so

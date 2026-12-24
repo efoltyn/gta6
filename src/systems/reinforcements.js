@@ -133,6 +133,7 @@
     }
     callT = 0; standT = 0; spawnCd = 0; reprimeCd = 0; announced = false;
   }
+  if (CBZ.onPrisonDown) CBZ.onPrisonDown(function () { mine.length = 0; LEAVING.length = 0; });          // (the jail is taken down: core/prisonlazy.js)
   const LEAVING = [];        // stood down, walking back to their tower, not yet out of sight
 
   // ---- spawn one reinforcement from a tower corner ---------------------

@@ -431,6 +431,7 @@
     electLeaders();
   }
   const leaders = {};
+  if (CBZ.onPrisonDown) CBZ.onPrisonDown(function () { inited = false; for (const k in leaders) delete leaders[k]; });          // (the jail is taken down: core/prisonlazy.js)
   CBZ.prisonCarLeader = function (car) { const m = leaders[car]; return m && alive(m) ? m : null; };
 
   function setClique(n, gang) {

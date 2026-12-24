@@ -801,7 +801,13 @@
     k.torus(x, y, z, 0.26, 0.085, 0x141414, "solid", 0, ry, 0, null, 16);
     k.cyl(x, y, z, 0.2, 0.2, 0.16, 0x1c1c1c, "solid", 0, ry - Math.PI / 2, Math.PI / 2, 12);     // sidewall/bead face
   }
-  function buildGarage(lot, out) {
+  function buildGarage(lot, out) { const it = garageSteps(lot, out); let r; while (!(r = it.next()).done) {} return r.value; }
+  // as one comes near, a part between the steps (60 ms it was in one); let go of meanwhile, it stops
+  function garageSoon(lot, out) {
+    if (!CBZ.inPieces || !CBZ.isMobileDevice || CBZ.cardUp) return buildGarage(lot, out);
+    out.making = CBZ.inPieces((function* () { try { yield* garageSteps(lot, out); } finally { out.making = null; } })(), { name: "a garage" });
+  }
+  function* garageSteps(lot, out) {
     out = out || GAR;
     if (isModHostDown(lot, lot && lot.building)) return false;
     const KIT = CBZ.storeFixtureKit;
@@ -865,6 +871,7 @@
     }
     take(-1.5, 1.5, 0, 3.0);                                                        // the doorway lane
 
+    yield;
     // ---- THE LIFT, straight in behind the roller door ----
     const side0 = b.liftSide || ((CBZ.hash01 ? CBZ.hash01(lot.cx, lot.cz, "chopside") : 0.3) < 0.5 ? -1 : 1);       // the strip side; the other has the skip and the floor bay
     const bayDep = Math.max(5.9, Math.min(back - 6.0, 6.6));
@@ -937,6 +944,7 @@
       const dw = W(0, 0); return { x: p.x, z: p.z, y: FF, yaw: yawF(0, 1), H: CEIL - FF, lift: mover.set, door: roll.set, doorAt: { x: dw.x, z: dw.z }, spots: spots, rack: { x: r.x, z: r.z } };
     })() : null;
 
+    yield;
     // ---- THE FLOOR BAY: bare floor, a trolley jack, axle stands ----
     const cbLat = -side0 * Math.min(Tf - 2.4, 6.2), cbDep = Math.max(3.2, Math.min(back - 3.0, 5.2));
     if (free(cbLat - 1.6, cbLat + 1.6, cbDep - 2.5, cbDep + 2.5)) {
@@ -957,6 +965,7 @@
       }
     }
 
+    yield;
     // ---- WALL KIT along both side walls: chests, bench, compressor, drums; tyres on the back wall
     const wallRun = function (side, dFrom, dTo, pieces) {
       let d = dFrom;
@@ -1092,6 +1101,7 @@
       break;
     }
 
+    yield;
     // ---- THE STRIP BAY: what a chop shop is for ---------------------------------
     // On the side of the door away from the lift: an engine out of a car,
     // hanging off a shop crane; the gas-axe trolley beside the chop bay; and
@@ -1258,6 +1268,7 @@
       }
     }
 
+    yield;
     // ---- LED battens off the ceiling, over the bays and the benches ----
     const lampH = Math.min(CEIL - FF - 0.35, 3.6);
     /* THE FLOOR IS ONE SKIN with what has happened to it in its colours: brightest under
@@ -1351,7 +1362,7 @@
       const dx = P.pos.x - lot.cx, dz = P.pos.z - lot.cz;
       if (dx * dx + dz * dz > 50 * 50) return;
       GAR.built = A;
-      try { buildGarage(lot); } catch (e) { /* the bay zone still works without the dressing */ }
+      try { garageSoon(lot, GAR); } catch (e) { /* the bay zone still works without the dressing */ }
     }
     if (GAR.group && GAR.bounds) {
       const B = GAR.bounds, x = P.pos.x, z = P.pos.z;
@@ -1367,6 +1378,7 @@
   const TGAR = new Map();
   let tgarT = 0, tgarArena = null;
   function freeGarage(R) {
+    if (R && R.making) { R.making.drop(); R.making = null; }
     if (R.bay && R.lot && CBZ.chopShop) { const down = isModHostDown(R.lot, R.lot.building); CBZ.chopShop[down ? "forget" : "close"](R.lot); } R.bay = null;
     if (R.group && R.cars) for (const v of R.cars) if (v.parent) v.parent.remove(v);
     if (R.group) { if (R.group.parent) R.group.parent.remove(R.group); R.group.traverse(function (o) { if (o.isMesh && o.geometry) o.geometry.dispose(); }); }
@@ -1404,7 +1416,7 @@
       if (Math.hypot(P.pos.x - L.cx, P.pos.z - L.cz) > 50) continue;
       const R = { group: null, bounds: null, stats: null, cols: null };
       TGAR.set(L, R);
-      try { buildGarage(L, R); } catch (e) { /* the shell still stands */ }
+      try { garageSoon(L, R); } catch (e) { /* the shell still stands */ }
     }
   });
   if (CBZ.onBuildingDown) CBZ.onBuildingDown(function (lot, b, realB) {

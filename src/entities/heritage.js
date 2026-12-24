@@ -111,14 +111,14 @@
     // ---------------------------------------------------------------- WHITE CAR
     white: { name: "White", car: "white", weight: 25,
       skins: [0xeebd98, 0xf5d3b3, 0xf0c39a, 0xe8c39a, 0xe8b58c, 0xe8b096, 0xd9b08e],
-      hair: [0x4a3526, 0x2a2018, 0x7a4a2e, 0xb08a4a, 0xa3401f, 0x8c7a68, 0x5a4636],
+      hair: [0x4a3526, 0x2a2018, 0x7a4a2e, 0x8f7350, 0x7a3f24, 0x8c7a68, 0x5a4636],
       styles: [["short", 4], ["crop", 3], ["buzz", 4], ["long", 1], ["pony", 0.4]],
       bald: 0.18, beard: { full: 0.22, goatee: 0.20, stubble: 0.22, moustache: 0.08 }, grey: 0.10,
       ink: 0.55, sets: [["web", 2], ["script", 2], ["blackwork", 1.5], ["teardrop", 0.5]], tank: 0.40,
       eyes: [["brown", 3], ["hazel", 2], ["blue", 3], ["green", 1.5], ["grey", 1]], nose: [4, 5, 1], lips: 0.15, lids: [3, 6, 1] },
     easteuro: { name: "Eastern European", car: "white", weight: 5,
       skins: [0xeebd98, 0xf0c39a, 0xecc6a3, 0xe8b58c, 0xf5d3b3],
-      hair: [0x4a3526, 0x2a2018, 0x8c7a68, 0xb08a4a, 0x6a5a48], styles: [["buzz", 5], ["short", 2], ["crop", 1]],
+      hair: [0x4a3526, 0x2a2018, 0x8c7a68, 0x8f7350, 0x6a5a48], styles: [["buzz", 5], ["short", 2], ["crop", 1]],
       bald: 0.32, beard: { stubble: 0.35, goatee: 0.08, full: 0.06 }, grey: 0.10,
       ink: 0.75, sets: [["vory", 4], ["web", 1]], tank: 0.55,
       eyes: [["blue", 4], ["grey", 3], ["green", 2], ["brown", 2], ["hazel", 1]], nose: [3, 6, 1], lips: 0.10, lids: [3, 6, 1] },
@@ -284,6 +284,7 @@
     // stubble off c.hair, so they follow). Drawn last to keep the stream above.
     const gr = r(), gs = r();
     if (gr < (d.grey || 0)) look.hair = greyOf(look.hair, gs);
+    if (look.beard === "full" && (gs * 7) % 1 < 0.55) look.beard = "boxed";      // (half of them keep it short)
     return look;
   }
   function heritageRoll(id, rng, over) {

@@ -103,7 +103,19 @@
     }
     const after = folk && FP.tenantIn ? function (ped) { FP.tenantIn(ped, folk); } : null;
     const gun = !!folk && H(Math.round(B.ox * 3.1 + B.oz * 7.7), 37, 0x60A) < 0.25;
+    // (who they are is the house's, and where they are in it is the clock's: city/residents.js, city/fitout_plans.js folk)
+    const RS = CBZ.residents, HM = folk && RS && !owned ? RS.of(B.ox, B.oz).filter(function (h) { return h.kind === "house"; })[0] : null; if (HM) folk.id = HM.id;
+    const table = plan._table || (plan._table = {}), PP = HM && FP.folk ? plan._people || (plan._people = FP.folk(HM, folk, { armed: gun, table: function (i) { const L = table.live && table.live(); return !!(L && L[seatNo(i)]); } })) : null;
+    const seatNo = function (i) { return i >= 10 ? HM.n + i - 10 : i; };
     const holder = function () { return gun ? { resident: true, armed: true, weapon: "Pistol" } : { resident: true }; };
+    // the beds that are left are the children's, room by room; in a house without a big bedroom the grown ones come first
+    const nextBed = function (r) { const m = plan._beds || (plan._beds = new Map()), had = m.get(r); if (had != null) return had; const big = plan.floors.some(function (f) { return (f.rooms || []).some(function (q) { return q.master; }); }), L = []; if (!big) for (let i = 0; i < HM.n; i++) L.push(i); for (let i = 0; i < PP.kids; i++) L.push(10 + i); const v = L[m.size]; m.set(r, v == null ? -1 : v); return m.get(r); };
+    // a table with a chair for each of them: that is where they eat (the dining room's before the kitchen's)
+    const atTable = function (tb, best) {
+      const S = tb && tb.piece && tb.piece.seats; if (!PP || !S || !S[0] || !S[0].rec || table.best && !best && table.live && table.live()) return;
+      table.best = !!best; const recs = S.filter(function (q) { return q && q.rec; }); table.live = function () { return CBZ.propSeats && CBZ.propSeats.indexOf(recs[0].rec) >= 0 ? recs : null; };
+      for (let q = 0; q < HM.n + PP.kids; q++) { const i = q < HM.n ? q : 10 + q - HM.n, c = recs[q]; if (c) B.person(PP.spec(i, "eat", { x: c.x - B.ox, z: c.z - B.oz, face: c.face, seat: c.rec })); }
+    };
     const nn = F.alongX ? F.nz : F.nx;                    // the d axis's sign on its building-local axis
 
     // ---- boxes in the frame ---------------------------------------------------
@@ -612,10 +624,10 @@
       const sd = tv ? tv.a : (r.d0 + r.d1) / 2;
       const sofa = sofaLen >= 1.5 ? put(r, outer, sd, sofaLen, 0.9, 0.9) : null;
       if (tv) FP.drawTV(B, tv.x, tv.z, tv.yaw, Math.max(1.2, T.tv));
-      let seat = null;
+      let seat = null, sofaSeats = [];
       if (sofa) {
         const S = kit("sofa", sofa, { len: sofaLen, tone: tone });
-        if (S && S.seats && S.seats[0] && S.seats[0].rec) seat = S.seats[0];
+        if (S && S.seats && S.seats[0] && S.seats[0].rec) { seat = S.seats[0]; sofaSeats = S.seats.filter(function (q) { return q && q.rec; }); }
         const ct = at(r, outer, sofa.a, 0.02 + 0.9 + 0.55), cp = F.P(ct.d, ct.t);
         B.furn("coffee", cp.x, cp.z, sofa.yaw, { len: Math.min(1.2, sofaLen - 0.6), deep: 0.55, tone: tone });
         r._keep.push({ d0: ct.d - 0.7, d1: ct.d + 0.7, t0: ct.t - 0.4, t1: ct.t + 0.4 });
@@ -655,7 +667,9 @@
       lightAt(r, sd, (r.t0 + r.t1) / 2, { kind: T.light, drop: 0.55, r: 5 });
       if (r.d1 - r.d0 > 4.6) lightAt(r, r.d0 + 1.0, (r.t0 + r.t1) / 2, { kind: "dome", r: 3.6, i: 0.4 });
       // somebody home: on the sofa while they are up (city/household.js: the hours the windows keep), by day where there is no such answer
-      if (seat && !owned && (HH || H(salt, 21, 0x9E0) < 0.5) &&
+      if (seat && PP) for (let q = 0; q < HM.n + PP.kids && q < sofaSeats.length; q++) { const st = sofaSeats[q]; B.person(PP.spec(q < HM.n ? q : 10 + q - HM.n, "up", { x: st.x - B.ox, z: st.z - B.oz, face: st.face, seat: st.rec })); }
+      else if (!seat && PP) { let n = 0; for (const o of [0, 0.9, -0.9, 1.6]) { const p = F.P((r.d0 + r.d1) / 2 + o, (r.t0 + r.t1) / 2); if (n < HM.n && B.clear(p.x, p.z, 0.35)) B.person(PP.spec(n++, "up", { x: p.x, z: p.z, face: F.yaw(-1, 0) })); } }      // (no sofa: on their feet)
+      else if (seat && !owned && (HH || H(salt, 21, 0x9E0) < 0.5) &&
           B.person({ x: seat.x - B.ox, z: seat.z - B.oz, face: seat.face, seat: seat.rec, when: HH ? isUp : "day", opts: holder(), after: after }) && HH) HH.seated(B.ox, B.oz);
     };
 
@@ -754,7 +768,7 @@
           const q = tb.d + (tb.along ? s * (tb.len / 2 + 0.4) : 0), v = tb.t + (tb.along ? 0 : s * (tb.len / 2 + 0.4)), Q = { d0: q - 0.27, d1: q + 0.27, t0: v - 0.27, t1: v + 0.27 };
           if (free(r, Q) && !splits(r, Q)) { FP.highChair(B, F, q, v); r._keep.push(Q); break; }
         }
-        if (tb) { B.light(tb.x, tb.z, { kind: plan.tier === "poor" ? "bulb" : "pendant", drop: 0.75, r: 3.6, i: 0.55, rect: loc(r), shade: look.accent }); hb(tb.d, fy + 0.8, tb.t, 0.24, 0.1, 0.24, 0x8a9a6a); }
+        if (tb) { atTable(tb); B.light(tb.x, tb.z, { kind: plan.tier === "poor" ? "bulb" : "pendant", drop: 0.75, r: 3.6, i: 0.55, rect: loc(r), shade: look.accent }); hb(tb.d, fy + 0.8, tb.t, 0.24, 0.1, 0.24, 0x8a9a6a); }
       }
       // a bin by the back door, a tall cupboard where there is wall for it
       const cb = put(r, outer, r.d1 - 0.6, 0.9, 0.5, 0.6, { noWin: true });
@@ -769,6 +783,7 @@
       const len = clamp(room - 2.0, 1.2, plan.tier === "rich" ? 2.6 : 2.0);
       const tb = tableSet(r, dc, tc, len, 0.95, len >= 1.9 ? 6 : 4, alongD, true);
       if (tb) {
+        atTable(tb, true);
         B.light(tb.x, tb.z, { kind: "pendant", drop: 0.8, r: 4.6, i: 0.6, rect: loc(r), shade: look.accent });
         rug(tb.d, tb.t, tb.along ? tb.len + 1.3 : 2.5, tb.along ? 2.5 : tb.len + 1.3, look.rug);
         hb(tb.d, fy + 0.8, tb.t, 0.3, 0.12, 0.3, 0x7a8a9a);
@@ -824,11 +839,14 @@
       if (P) {
         const W = wallOf(r, head);
         const c = at(r, head, P.a, 0.14 + L / 2), cp = F.P(c.d, c.t);
-        const bd = B.furn("bed", cp.x, cp.z, F.yaw(-W.dd, -W.dt), { len: L, wide: wide, tone: { linen: 0xe8e8ee, duvet: r.master ? look.linen : pick(FP.LINEN, 20 + idx), frame: tone.frame } });
+        const bd = B.furn("bed", cp.x, cp.z, F.yaw(-W.dd, -W.dt), { len: L, wide: wide, two: !!(r.master && HM && HM.n > 1), tone: { linen: 0xe8e8ee, duvet: r.master ? look.linen : pick(FP.LINEN, 20 + idx), frame: tone.frame } });
         // A rebuilt floor owns a fresh anchor. Never reattach to a retired bed.
         r._bedRec = bd && bd.beds && bd.beds[0] || null;
         bedRec = r._bedRec || null;
-        if (bedRec && r.master && (HH || H(salt, 22, 0x9E1) < 0.5) && !owned)
+        if (PP && r.master && bd && bd.beds) for (let i = 0; i < HM.n && i < bd.beds.length; i++) B.person(PP.spec(i, "bed", { x: cp.x, z: cp.z, face: F.yaw(-W.dd, -W.dt), bed: bd.beds[i] }));
+        // (a room that is not the big one: a child's, or whoever found no room in that bed)
+        else if (PP && bedRec) { const i = nextBed(r); if (i >= 0) B.person(PP.spec(i, "bed", { x: cp.x, z: cp.z, face: F.yaw(-W.dd, -W.dt), bed: bedRec })); }
+        else if (bedRec && r.master && (HH || H(salt, 22, 0x9E1) < 0.5) && !owned)
           B.person({ x: cp.x, z: cp.z, face: F.yaw(-W.dd, -W.dt), bed: bedRec, when: HH ? isAbed : "night", opts: holder(), after: after });
         B.loot(cp.x, cp.z, "mattress");
         if (ns) {
@@ -1220,6 +1238,7 @@
         const bd = bedAt(r, head, P, L, wide, ns, idx, pick(FP.LINEN, 30 + idx));
         art(r, head, P.a, fy + 1.55, Math.min(1.1, wide), 0.6, FP.ART[(H(salt + idx, 9, 0xA27) * FP.ART.length) | 0]);
         if (plan.use === "inn" && plan.lot) inBed = bd;
+        else if (PP && r._bedRec) { const i = nextBed(r); if (i >= 0) B.person(PP.spec(i, "bed", { x: bd.x, z: bd.z, face: bd.yaw, bed: r._bedRec })); }
         else if (r._bedRec && !owned && H(salt, 40 + idx, 0x9E4) < 0.35) B.person({ x: bd.x, z: bd.z, face: bd.yaw, bed: r._bedRec, when: HH ? isAbed : "night", opts: { resident: true }, after: after });
         // the TV on a dresser across from the foot of the bed
         const tv = put(r, OPP[head], P.a, 1.1, 0.42, 0.4) || put(r, O.outer, null, 1.1, 0.42, 0.5);

@@ -117,6 +117,8 @@
   const SHAPES = Object.create(null);
   function unitBuild(id, o) {
     o = o || {};
+    // the launchers' ammunition truck is the cargo truck with a crane and rounds on it (city/ammotruck.js)
+    const truck = id === "ammo_truck"; if (truck) id = "fmtv";
     const K = CBZ.unitKit, def = K && K.get ? K.get(id) : null;
     if (!def || typeof def.build !== "function") return null;
     const nation = o.nation || NATION, ground = o.ground || "city";
@@ -127,18 +129,19 @@
     let b = null;
     try {
       b = def.build({ THREE: THREE, mat: CBZ.cmat, rng: lcgOf(o.seed), seed: o.seed | 0, id: id, ground: ground,
-        side: sc.side, team: sc.side, nation: nation, flagId: nation, flag: flag, color: sc.color, sideInfo: null });
+        load: truck, side: sc.side, team: sc.side, nation: nation, flagId: nation, flag: flag, color: sc.color, sideInfo: null });
     } catch (e) { console.warn("[units] " + id + " build failed:", e); b = null; }
     if (!b || !b.group) return null;
     const g = b.group, rig = b.rig || g.userData.rig || null;
     // (the kind's shapes stay with its file when the last of them has gone: held packed, core/heldpack.js)
-    if (!SHAPES[id]) { const S = SHAPES[id] = {}; let n = 0; g.traverse(function (o) { if (o.geometry && o.geometry.attributes) S[n++] = o.geometry; }); (CBZ.heldShelves = CBZ.heldShelves || []).push(S); }
+    const shelf = truck ? "ammo_truck" : id; if (!SHAPES[shelf]) { const S = SHAPES[shelf] = {}; let n = 0; g.traverse(function (o) { if (o.geometry && o.geometry.attributes) S[n++] = o.geometry; }); (CBZ.heldShelves = CBZ.heldShelves || []).push(S); }
     if (rig && typeof rig.mark === "function") { try { rig.mark(nation, ground, sc); } catch (e) {} }
     if (rig && rig.settle) { try { rig.settle(); } catch (e) {} }
     g.rotation.order = "YXZ";
     g.userData.unitId = id;
     if (rig) g.userData.rig = rig;
-    const veh = unitVeh(id, def, g, rig, sc);
+    if (truck) { id = "ammo_truck"; g.userData.unitId = id; if (CBZ.ammoTruck) CBZ.ammoTruck.dress(g, rig, CBZ.hullKit.mats(CBZ.hullKit.scheme(nation, ground, sc.side))); }
+    const veh = unitVeh(id, def, g, rig, sc); if (truck) veh.wpn = [];      // (no gun on it)
     g.userData.unitVeh = veh;
     // whoever FLIES it (playeraircraft.js, aircraft.js) drives its look
     // through CBZ.milAirDrive(group, { thr, agl, speed, vy }, dt)
@@ -170,7 +173,7 @@
     const meta = K.meta ? K.meta(id) : null;
     return {
       group: g, rig: rig, def: def, unitId: id, veh: veh,
-      name: (meta && meta.name) || id,
+      name: truck ? "Ammunition truck" : (meta && meta.name) || id,
       // an airframe boards by its span; its SOLID is the body it has
       footW: air && dims ? dims.span : (b.footW || 3), footL: air && dims ? dims.length : (b.footL || 5),
       height: b.height || (dims && dims.height) || 3,
@@ -215,13 +218,15 @@
     });
   });
 
+  const AMMO = ["fmtv", "m270_mlrs", "patriot_launcher"];      // whose files the ammunition truck needs
   let _milSeed = 0;
   CBZ.milModels = {};
   Object.keys(MODEL_UNIT).forEach(function (k) {
     CBZ.milModels[k] = function (o) { return unitBuild(MODEL_UNIT[k], Object.assign({ seed: ++_milSeed }, o || {})); };
   });
   Object.defineProperty(CBZ.milModels, "load", { enumerable: false, value: function (kinds) {
-    const ids = (kinds && kinds.length ? kinds : Object.keys(MODEL_UNIT)).map(function (k) { return MODEL_UNIT[k] || k; });
+    const ids = [];
+    (kinds && kinds.length ? kinds : Object.keys(MODEL_UNIT)).forEach(function (k) { (k === "ammo_truck" ? AMMO : [MODEL_UNIT[k] || k]).forEach(function (id) { if (ids.indexOf(id) < 0) ids.push(id); }); });
     return loadUnits(ids);
   } });
   Object.defineProperty(CBZ.milModels, "unitOf", { enumerable: false, value: function (k) { return MODEL_UNIT[k] || null; } });
@@ -229,6 +234,7 @@
   // is this kind's (or unit id's) file on the page yet? (a build would answer)
   Object.defineProperty(CBZ.milModels, "has", { enumerable: false, value: function (k) {
     const K = CBZ.unitKit, id = MODEL_UNIT[k] || k;
+    if (k === "ammo_truck") return !!(K && K.has && AMMO.every(function (q) { return K.has(q); }));
     return !!(K && K.has && K.has(id));
   } });
 })();

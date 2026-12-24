@@ -974,7 +974,7 @@
     this._feetZ = this._fitSeed = this._fleeTill = this._gangFearT = this._gi = this._groupT = this._handLod = this._heldT = this._hidT =
     this._home = this._leanAt = this._leanNext = this._longHair = this._memT = this._microT = this._mv = this._named = this._nav = this._noGrabT =
     this._notedT = this._on = this._prevSteerX = this._prevSteerZ = this._probeT = this._revT = this._rigSeed = this._role = this._roleSeedX =
-    this._roleSeedZ = this._screamT = this._seenT = this._sfCD = this._shadowOn = this._snapAt = this._spawnHidden = this._stage = this._stuck =
+    this._roleSeedZ = this._screamT = this._seenT = this._sfCD = this._shadowOn = this._snapAt = this._spawnHidden = this._tailorJ = this._tailorT = this._rigReady = this._stage = this._stuck =
     this._thinkBank = this._thinkDue = this._tick = this._traversal = this._traverseProbeT = this._windup = this._work = this._wornOutfit =
     this.affluent = this.ageYears = this.aggr = this.alarmed = this.ammo = this.approach = this.archetype = this.armed = this.attackCD = this.band =
     this.baseSpeed = this.behavior = this.bounty = this.bountyTag = this.callT = this.cash = this.char = this.chatT = this.child = this.dead =
@@ -1081,6 +1081,23 @@
   }
   Ped.prototype = Object.prototype;                       // (a plain record to whoever asks)
   function pedRecord(o) { const p = new Ped(); for (const k in o) p[k] = o[k]; return p; }
+  /* THE TAILOR. Whoever is minted while one plays is not seen yet (_spawnHidden): his clothes were cut, his hat and collar made and
+     put on him in the step he was minted all the same, the longest thing a clerk or a guest cost: 30 to 60 ms each (looks/shopprof).
+     Now he stands there in his plain colours, unseen, and is dressed a piece at a time (outfits.js cityDressSteps); he is not shown
+     before that is done (the reveal at 95.5), three seconds at the most, and whoever dresses him otherwise meanwhile has the last word. */
+  function tailored(opts) { return !!(CBZ.inPieces && CBZ.cityDressSteps && !CBZ.cardUp && !opts.allowVisibleSpawn && CBZ.isMobileDevice && g.state === "playing"); }
+  function tailor(p, fit) {
+    const ch = p.char, n = ch._dressN | 0;
+    p._tailorT = CBZ.now || performance.now();
+    p._tailorJ = CBZ.inPieces((function* () {
+      try {
+        const it = CBZ.cityDressSteps(ch, fit.colors, fit);
+        while ((ch._dressN | 0) === n && !p.dead && p.char === ch) { if (it.next().done) break; yield; }
+      } finally { p._tailorJ = null; }
+    })(), { name: "somebody's clothes" });
+  }
+  // may he be seen? (dressed; or it has taken too long, then at once)
+  function dressed(p) { const J = p._tailorJ; if (!J || J.done) return true; if ((CBZ.now || performance.now()) - p._tailorT < 3000) return false; J.finish(); return true; }
   function makePed(x, z, r, opts) {
     opts = opts || {};
     const ag = A0();
@@ -1154,7 +1171,7 @@
       if (!isChild && roll >= 0.88) return HAIR[roll < 0.955 ? 3 : 5];   // grey, then white
       const t = isChild ? roll : roll / 0.88;
       const h = HAIR[NATURAL_HAIR[Math.min(3, (t * 4) | 0)]];
-      return CBZ.cityHairColorFor ? CBZ.cityHairColorFor(h, skin) : h;
+      return CBZ.cityHairColorFor ? CBZ.cityHairColorFor(h, skin, (t * 4) % 1) : h;
     };
     // SHORT SLEEVE: the two-segment rig has a real forearm mesh now —
     // makeCharacter paints it skin-colored when shortSleeve is set, which
@@ -1269,7 +1286,7 @@
     // business/tycoon get a composed blazer/shirt/tie (or the apex tux). Flip
     // the flag false to bring the painted basics seams back for nobodies.
     const _plain = !CBZ.CONFIG || CBZ.CONFIG.CITY_PLAIN_CIVVIES == null || !!CBZ.CONFIG.CITY_PLAIN_CIVVIES;
-    let _castFit = null, _deferredFit = null;
+    let _castFit = null, _deferredFit = null, _tailorFit = null;
     // ONE PERSON, ONE WARDROBE: dealt off his colours and his name (off the colours
     // alone fifteen men of a crew were one man), kept in the record for every
     // later re-dress (outfits.js pedSeed). No draw on the random stream.
@@ -1279,7 +1296,8 @@
       // in a tailored suit or a hi-vis work vest. Absent = adult, as before.
       const cast = CBZ.cityOutfitFor({ archetype, affluent, job: opts.job, gang: opts.gang, vendor: opts.vendor, rng: r, seed: fitSeed, sex: gender, age: ageYears, band: (ch && ch.band) || "adult", shirt: outfit }), fit = named && named.colors ? named : cast;
       if (fit && fit.colors) {
-        if (ch) CBZ.cityRecolorRig(ch, fit.colors, fit);
+        if (ch && tailored(opts)) _tailorFit = fit;
+        else if (ch) CBZ.cityRecolorRig(ch, fit.colors, fit);
         else _deferredFit = fit;
         _castFit = fit.id;                          // stamped on the ped below (redress revert read)
       }
@@ -1504,6 +1522,7 @@
         ch.group.add(ns); ped.tag = ns;
       }
     }
+    if (_tailorFit) { if (ped._spawnHidden) tailor(ped, _tailorFit); else CBZ.cityRecolorRig(ch, _tailorFit.colors, _tailorFit); }
     if (_rigless) {
       ped._rigRel = { fresh: true, look: _look, fit: _deferredFit, shortSleeve: shortSleeve, plain: _plain, outfit: outfit, jobRecast: jobRecast, noOutfit: !opts.outfit };
     } else {
@@ -3473,14 +3492,16 @@
     const D = p._rigRel; if (!D) return;
     p._rigRel = null;
     const holder = p.group;
-    const nc = seededRig(p._rigSeed, D.look);
+    const R = p._rigReady && p._rigReady.D === D ? p._rigReady : null; p._rigReady = null;      // (made as he came near: aheadSteps)
+    const nc = R ? R.ch : seededRig(p._rigSeed, D.look);
     if (D.fresh) {
       const ng = nc.group;
       Object.defineProperty(ng, "position", { configurable: true, enumerable: true, value: p.pos });
       if (holder && holder.isObject3D) { ng.quaternion.copy(holder.quaternion); ng.visible = holder.visible; }
       p.char = nc; p.group = ng;
       p._handLod = 1;
-      if (D.fit && D.fit.colors && CBZ.cityRecolorRig) {
+      if (R && R.dressed) { /* he has them on */ }
+      else if (D.fit && D.fit.colors && CBZ.cityRecolorRig) {
         try { CBZ.cityRecolorRig(nc, D.fit.colors, D.fit); } catch (e) {}
       } else if (D.noOutfit && !D.plain && CBZ.cityApplyClothes && !D.shortSleeve) {
         try { CBZ.cityApplyClothes(nc, { id: "basics", colors: { torso: D.outfit } }); } catch (e) {}
@@ -3516,6 +3537,17 @@
     const sig = rigSig(ng);
     if (sig !== D.sig) { rigStats.mismatched++; rigStats.last = (p.name || "?") + " " + D.sig + " -> " + sig; }
   }
+  /* HIS BODY IS MADE BEFORE HE WAKES. The ring woke a sleeper and built his rig and dressed him in that step: 60 to 120 ms the first
+     time each cut of clothes came near. Whoever is within thirty metres of waking has it made between the steps, one at a time. */
+  let _ahead = null;
+  function* aheadSteps(p, D) {
+    try {
+      const nc = seededRig(p._rigSeed, D.look); let on = false; yield;
+      if (D.fresh && D.fit && D.fit.colors && CBZ.cityDressSteps) { const it = CBZ.cityDressSteps(nc, D.fit.colors, D.fit); while (!it.next().done) { if (p._rigRel !== D) return; yield; } on = true; }
+      if (p._rigRel === D && p._dormant) { p._rigReady = { D: D, ch: nc, dressed: on }; READY.push(p); if (READY.length > 6) { const q = READY.shift(); if (q !== p) q._rigReady = null; } }
+    } finally { _ahead = null; }
+  }
+  const READY = [];
   function sleepFreshDormant(p, parentRoot) {
     p._dormParent = parentRoot || null;
     p._dormant = true; p._dtBank = 0; p._dormAt = CBZ.now || performance.now();
@@ -3701,7 +3733,8 @@
     if (!eyesNow()) return;
     const cx = cam ? cam.position.x : _eyes[0], cz = cam ? cam.position.z : _eyes[1];
     const hold = Math.sqrt(VIS_D2) * 1.6, hold2 = hold * hold;
-    let builds = 0, walking = 0, errands = 0;
+    let builds = 0, walking = 0, errands = 0, next = null, nextD = 900;
+    const may = !_ahead && CBZ.inPieces && CBZ.isMobileDevice && g.state === "playing";
     for (let k = n - 1; k >= 0; k--) {
       // walk: straight to the next point of his route at his pace
       if (rSpd[k] > 0) {
@@ -3724,9 +3757,10 @@
         const p = _dorm[k];
         if (p._rigRel && d2 > hold2) { if (builds >= 1) continue; builds++; }
         wakePed(p, k, "ring");
-      }
+      } else if (may && w < 1e4 && d2 < (w + 30) * (w + 30)) { const p = _dorm[k]; if (p._rigRel && !p._rigReady) { const q = Math.sqrt(d2) - w; if (q < nextD) { nextD = q; next = p; } } }
     }
     recStats.walking = walking;
+    if (next && next._rigRel) _ahead = CBZ.inPieces(aheadSteps(next, next._rigRel), { name: "a body ahead" });
     /* THE ROWS RE-ASKED, A SLICE A FRAME. Anybody who died or was taken
        while he was a row (a gang's raid, a job binding him, a hold, a war's
        ground) wakes: the same test that let him go, asked again. Asking it
@@ -3813,8 +3847,10 @@
     // THE SLEEPER'S RIG: the ones asleep long enough let theirs go, a few a beat, one a step: each has a second
     // body made for him to compare with, and six of them in one step were 50 ms on the Mac (r80 @35.45)
     if (DORM_ON && CBZ.CONFIG.PHONE_RIG_RELEASE !== false && _dorm.length && (!_relWork || _relWork.done)) {
-      const now = CBZ.now || performance.now(), away = [];
-      for (let k = 0; k < _dorm.length && away.length < RIG_REL_PER_BEAT; k++) {
+      // (each is a second body made to compare with, and a third when he wakes: the few who have just gone keep theirs)
+      let whole = 0; for (let k = 0; k < _dorm.length; k++) if (!_dorm[k]._rigRel) whole++;
+      const now = CBZ.now || performance.now(), away = [], KEEP = CBZ.memory && CBZ.memory.tight ? 0 : 24;
+      for (let k = 0; k < _dorm.length && away.length < Math.min(RIG_REL_PER_BEAT, whole - KEEP); k++) {
         const p = _dorm[k];
         // (a far record keeps his rig longer: most of the ones that wake, a
         // war, a draft, the player turning back, wake within seconds, and a
@@ -9323,7 +9359,7 @@
     const fadeR = Math.max(24, visR * 0.6), fadeD2 = fadeR * fadeR;
     for (let i = 0; i < _pendingSpawnReveal.length; i++) {
       const p = _pendingSpawnReveal[i];
-      if (!p || !p.group || !p.pos || p.dead || p.culled || !p._spawnHidden) continue;
+      if (!p || !p.group || !p.pos || p.dead || p.culled || !p._spawnHidden || p._tailorJ && !dressed(p)) continue;
       const dx = p.pos.x - cx, dy = (p.pos.y || 0) - cy, dz = p.pos.z - cz;
       const d2 = dx * dx + dy * dy + dz * dz;
       if (d2 >= bornFarD2) {
@@ -9553,6 +9589,7 @@
       if (p.poseCower > 0) p.poseCower -= dt;   // brief flinch/cringe at gunfire+blasts
       if (p._scareT > 0) p._scareT -= dt;       // hobo-jumpscare lunge marker (transient)
       if (p.tweakT > 0) p.tweakT -= dt;
+      if (p._tailorJ && !p._spawnHidden) p._tailorJ.finish();      // (somebody else has shown him)
       if (p.npcHeat > 0) { p.npcHeat = Math.max(0, p.npcHeat - dt * 4); }
       if (p.offenseT > 0) p.offenseT -= dt;
       if (p.ko > 0 && !p.dead) p.ko -= dt;

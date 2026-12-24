@@ -1,91 +1,32 @@
 /* ============================================================
-   systems/airline.js — AEROPLANES THAT ACTUALLY GO SOMEWHERE.
+   systems/airline.js — AEROPLANES WITH A TIMETABLE.
 
-   OWNER (2026-08-09): "have planes actually actually go up to the runway,
-   take off, land at the other airport."
+   Eli, 2026-12-24: "airports and airplanes in frontier should actually be running".
 
-   WHAT WAS THERE BEFORE. Four airliners bolted to four gates and never
-   moved; one scripted pushback that creeps four metres and resets; ambient
-   GA traffic orbiting the city on fixed rings (city/airtraffic.js) that
-   never touches a runway. Nothing in the game had ever taken off from one
-   place and landed at another.
+   Every scheduled aeroplane is one LINE: a round of airfields it flies for ever, a stand of its own at each. A leg from
+   stand to stand is flown ONCE, when the world is made, by a pilot who is only numbers: pushed back, taxies, lines up,
+   rolls, rotates, climbs, cruises, comes down the glideslope, brakes, taxies in and parks. That flight is kept as a FILM
+   (twice a second: where, which way, how steep). All the rounds take the same time, so where every aeroplane is at any
+   hour, the past ones and the coming ones, is one lookup (`poseAt`): far away it costs nothing, a departures board is
+   simply true, and after a night's sleep the country has flown on.
 
-   WHAT THIS FILE ADDS, AND WHAT IT REFUSES TO ADD. It adds a SHUTTLE: an
-   aeroplane that lives at a gate, boards, taxis to the holding point, lines
-   up, rolls, rotates, climbs, cruises, descends on the extended centreline
-   of the far field's into-wind end, touches down in the touchdown zone,
-   brakes, taxis in, parks at a free stand, turns round and flies back. That
-   is the whole feature.
+   NEAR, THE SAME AEROPLANE IS REAL: the hull, cabin, pilots, passengers and damage of city/island_airport.js, put where
+   the film says. Far away it is a small jet of its own shape in one draw for all of them, which lies a hand inside the
+   real one: there is no moment at which one becomes the other. Whoever steals it, or shoots it, has taken it out of the
+   timetable: the hull is his, the rest of its flights are cancelled, and a day later the airline has another.
 
-   It adds NO AEROPLANE. The airframe is claimed out of the parked fleet
-   island_airport.js and city/airport_kit.js already built — a full
-   `placed` record, which is why every one of these comes free and none of it
-   is re-implemented here:
+   THE FLIGHT IS PLANNED as one is filed (planFlight): both ends of both runways, clear of every building
+   (city/airspace.js) and the ground, steeper where it has to be, a dog-leg where the way is too short to climb and
+   come down. CBZ.airlineNet says how high and how fast for this country (Frontier flies low and short).
 
-     • THE PILOTS. The cabin ships two cockpit seats marked
-       `reservedForNpc` with `role:"pilot"`; entities/npclife.js casts real
-       uniformed bodies into them whenever anybody is close enough to see
-       them, and island_airport.js's order-55.2 seat hold keeps them facing
-       forward in a hull that is now moving. The owner asked for "planes
-       flown by pilots" and the seats for them were already in the aeroplane.
-     • THE CABIN — passengers, doors that ease open at the gate, the walk-in
-       board, the deplane file, the seats you can sit in.
-     • THE CONSEQUENCES. It is still a damageable civil aircraft: shoot one
-       down on final and it dies the way it always did. Hijack one at the
-       gate (`rec.taken`) and THE FLIGHT IS CANCELLED — the shuttle lets go
-       of the airframe the same frame, because an aeroplane you stole is not
-       an aeroplane the airline still operates.
-
-   THE PROFILE IS A REAL ONE (2026-10-19; owner: "planes fly too low, and
-   they fly through buildings"). It used to be "scale-honest": cruise at 6%
-   of the 2.2 km leg (90-380 m), a 9 deg climb and a 5.5 deg descent flown
-   STRAIGHT between the fields — which put an airliner across the downtown
-   at tower height, through towers the old altitude never knew existed (the
-   Kingsbridge CBD runs to 70 storeys; the Gang City flagship is 166 m).
-   Now a flight is planned the way one is filed:
-
-     DEPARTURE  straight out on the runway heading for 6 km, climbing at
-                7 deg (an A320's all-engine gradient is 6-10 deg).
-     EN ROUTE   up to CRUISE_ALT (3,000 m: ten times the tallest roof in
-                the world, inside the 14 km far plane so the jet is still a
-                glint in the sky) and across. The fields are 2.2 km apart, so
-                the route is LENGTHENED to what the climb and the descent
-                actually need (a dog-leg out over open country, on the side
-                away from the downtown) rather than the profile squashed to
-                fit the map.
-     ARRIVAL    a 4 deg descent to the intermediate fix, 8 km of level-ish
-                intermediate on the extended centreline, then the FINAL: a
-                3 deg glideslope from the final approach fix at 600 m
-                (2,000 ft, 11.5 km out) to the touchdown zone — the ILS.
-
-   Altitude is still a CLOSED FORM of distance (so it cannot oscillate and
-   lands at exactly field elevation): the lower of the cruise, the climb line
-   in distance FLOWN since liftoff, and the descent line in path distance
-   REMAINING to touchdown. Speed is the same: 250 kt in the terminal area,
-   290 kt en route, 140 kt at the final fix, V_APP over the threshold.
-
-   CLEARANCE IS CHECKED, NOT ASSUMED (planFlight). Every candidate route —
-   both departure ends x both arrival ends — is sampled every 150 m against
-   city/airspace.js (every building in the world as a record, near and far)
-   and the terrain, inside a corridor that widens from the runway at 15%
-   (the ICAO approach/departure surface splay). The required margin grows
-   from 35 m at the runway end to the en-route 300 m. A route whose climb
-   meets a roof is flown at a steeper gradient (up to 14 deg); one whose
-   approach does is flown steeper (up to a 5.5 deg London City glideslope);
-   the route that needs the least of that wins — which is how a flight goes
-   AROUND a skyline when the other runway end gives it a clean path, and
-   OVER it when nothing does.
-
-   AND IF IT STILL HITS SOMETHING, IT HITS IT. Every airborne frame sweeps the
-   airframe (fuselage + both wingtips) against city/airspace.js; a contact is
-   a strike through city/aircraftimpact.js (the building carve, the fuel
-   fire, the occupants) and a shot-down airliner falls out of the sky and
-   crashes where it lands instead of hanging where the rocket found it.
-
-   Flags: `AIRLINE_V1=false` -> no shuttles, the fleet stays parked, and the
-   world is exactly the one before this file. Ratchet:
-   `CBZ.airlineAudit().stranded` (shuttles that hold an airframe but can
-   reach no gate) pinned at 0.
+     CBZ.airlineNet = { lines: [{ id, loop: [airport ids], stands: [gate index], phase }], wind: { id: end }, ground(x,z,r), ...N }
+     CBZ.airline.now()                    seconds of the timetable;  .clock(t) "14.20"
+     CBZ.airline.departures(ap)           [{ line, leg, flight, to, gate, board, go, price, state }], soonest first
+     CBZ.airline.arrivals(ap)             [{ line, flight, from, gate, at, state }]
+     CBZ.airline.book(dep) / .cancel()    the seat (CBZ.airlineTicket)
+     CBZ.airline.standing(ap)             [{ line, rec, gate, dep, since, left }]: who stands there now
+     CBZ.airline.solve(steps)             finds stands and phases (tools/airline-timetable.mjs)
+   Flag: AIRLINE_V1=false: nobody flies.
 ============================================================ */
 (function () {
   "use strict";
@@ -93,233 +34,40 @@
   if (!CBZ) return;
   const CFG = (CBZ.CONFIG = CBZ.CONFIG || {});
   if (CFG.AIRLINE_V1 == null) CFG.AIRLINE_V1 = true;
-  // airborne airframe sweep against every building (city/airspace.js) and the
-  // terrain; false = the flight never tests what it flies through
-  if (CFG.AIRLINE_COLLIDE == null) CFG.AIRLINE_COLLIDE = true;
+  const DEG = Math.PI / 180, tan = function (d) { return Math.tan(d * DEG); };
 
-  // ---- the numbers, all in metres and seconds ---------------------------
-  const TAXI_SPD = 8.5;          // apron/taxiway speed
-  const TAXI_ACC = 2.2;
-  const TURN_RATE = 0.55;        // rad/s on the ground (a tight airliner turn)
-  const AIR_TURN = 0.24;         // rad/s in the air -> a ~60 s 360, i.e. rate one
-  /* TAKE-OFF ACCELERATION, and it is scaled for the same reason the climb
-     profile is. An A320 accelerates at ~2 m/s2 and needs ~1.8 km of concrete.
-     This world's longest runway is 1,090 m and its shortest is 900 — so at the
-     real number the aeroplane uses 1,089 m of Halloran's 1,090 (measured: the
-     take-off roll took 90 sim-seconds and rotated over the far threshold) and
-     runs clean off the end at Cape Harbor. 4.5 m/s2 puts the roll at 484 m,
-     which is 54% of the SHORTEST field — the margin a real one is built with.
-     The audit at the bottom of this file now checks that relationship for
-     every registered field instead of leaving it to arithmetic nobody redoes. */
-  const ROLL_ACC = 4.5;          // take-off acceleration
-  const VR = 66;                 // rotate speed
-  const V_CLIMB = 92;            // V2 + a margin, at liftoff
-  const V_TERM = 128;            // 250 kt: the terminal-area speed
-  const V_CRUISE = 150;          // 290 kt en route (cruise is below FL100)
-  const V_FAF = 72;              // 140 kt at the final approach fix
-  const V_APP = 58;              // over the threshold
-  const BRAKE = 3.2;             // after touchdown (brakes + reversers)
-  const G = 9.81;
-  const DEG = Math.PI / 180;
-  const CRUISE_ALT = Math.max(3000, Math.min(10000, +CFG.AIRLINE_CRUISE_M || 3000));
-  const TAN_CLIMB = Math.tan(7 * DEG), TAN_CLIMB_MAX = Math.tan(14 * DEG);
-  const TAN_GS = Math.tan(3 * DEG), TAN_GS_MAX = Math.tan(5.5 * DEG);
-  const TAN_DESC = Math.tan(4 * DEG), TAN_DESC_MAX = Math.tan(6 * DEG);
-  const FAF_ALT = 600;           // glideslope intercept above the field (2,000 ft)
-  const IF_LEG = 8000;           // intermediate segment on the centreline
-  const DEP_LEG = 6000;          // straight-out climb on the runway heading
-  const CRUISE_SEG = 8000;       // the least level flight a route is planned with
-  const FLARE_D = 60;            // the profile commands zero THIS far short of
-                                 // the aiming point, to absorb the ease lag
-  const MAX_PITCH = 12 * DEG;
-  const MAX_BANK = 25 * DEG;     // airline standard bank angle
-  const MOC_FIELD = 35, MOC_ENROUTE = 300;   // obstacle clearance at the runway end / en route
-  const SAMPLE = 150;            // route clearance sampling, metres
-  const TURN_S = 45;             // on stand, doors shut
-  const BOARD_S = 40;            // doors open at the gate
-  const HOLD_MAX = 150;          // how long a ticket holds the aeroplane
-  const FARE_BASE = 120, FARE_PER_M = 0.25;
+  // ---- the numbers: metres, seconds, tangents. (A real country's: CBZ.airlineNet overrides them for a small one)
+  const REAL = {
+    taxi: 8.5, taxiAcc: 2.2, turn: 0.55,                 // on the ground
+    rollAcc: 4.5, vr: 66,                                // the shortest field is 900 m: 484 m of roll
+    vClimb: 92, vTerm: 128, vCruise: 150, vFaf: 72, vApp: 58, brake: 3.2, bank: 25,
+    cruise: 3000, climb: tan(7), climbMax: tan(14), gs: tan(3), gsMax: tan(5.5), desc: tan(4), descMax: tan(6),
+    fafAlt: 600, ifLeg: 8000, depLeg: 6000, cruiseSeg: 8000,
+    moc: 35, stand: 170, fare: 120, farePerM: 0.25,
+    lines: null, wind: null, ground: null,
+  };
+  let N = Object.assign({}, REAL);
+  const G = 9.81, FLARE_D = 60, SAMPLE = 150, MOC_ENROUTE = 300, MAX_PITCH = 12 * DEG;
+  const DT = 0.05, KEEP = 10, FPS = 1 / (DT * KEEP);     // the pilot thinks twenty times a second, the film keeps two
+  const PH = { stand: 0, push: 1, out: 2, lineup: 3, roll: 4, air: 5, rollout: 6, in: 7, park: 8 };
+  const ALIGHT = 6, BOARD_FROM = 40, DOORS = 14;         // after it has stopped: they get off, they get on; the doors shut so long before it goes
 
-  const shuttles = (CBZ.airlineShuttles = []);
-  let cityRef = null;
-  let ticket = null;             // the player's booking (city/ticketing.js sets it)
-  let uid = 0;
-
+  function takeoffRun() { return (N.vr * N.vr) / (2 * N.rollAcc); }
+  function landingRun() { return (N.vApp * N.vApp) / (2 * N.brake); }
   function note(m, s) { if (CBZ.city && CBZ.city.note) { try { CBZ.city.note(m, s || 2.6); } catch (e) {} } }
   function fwd(h) { return { x: Math.cos(h), z: -Math.sin(h) }; }
   function headingTo(x, z, tx, tz) { return Math.atan2(z - tz, tx - x); }
   function wrap(a) { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; }
   function dist(ax, az, bx, bz) { return Math.hypot(bx - ax, bz - az); }
-
-  /* ==============================================================
-     CLAIMING AN AIRFRAME. The fleet is already on the ramp; a
-     shuttle is a parked aeroplane that has somewhere to be. We bind
-     records to gates by POSITION, because that is the one fact the
-     two builders (island_airport.js and airport_kit.js) both state
-     out loud — neither of them knows this file exists.
-     ============================================================== */
-  function bindGates() {
-    const recs = (CBZ.airportKit && CBZ.airportKit.records) ? CBZ.airportKit.records() : null;
-    if (!recs) return;
-    for (let i = 0; i < CBZ.airports.length; i++) {
-      const ap = CBZ.airports[i];
-      for (let k = 0; k < ap.gates.length; k++) {
-        const g = ap.gates[k];
-        if (g.occupant && g.occupant.group) continue;      // already a live record
-        g.occupant = null;
-        for (let r = 0; r < recs.length; r++) {
-          const rec = recs[r];
-          if (!rec || !rec.group || !rec.group.parent || rec.taken || rec.destroyed) continue;
-          if (rec.flightKind !== "airliner") continue;
-          if (rec._airlineGate) continue;
-          if (dist(rec.group.position.x, rec.group.position.z, g.x, g.z) > 6) continue;
-          g.occupant = rec; rec._airlineGate = g; rec._airlineHome = ap;
-          break;
-        }
-      }
-    }
-  }
-
-  function freeGate(ap, holder) {
-    for (let i = 0; i < ap.gates.length; i++) {
-      const g = ap.gates[i];
-      if (!g.occupant || g.occupant === holder) return g;
-    }
-    return null;
-  }
-
-  // Which end do you use to fly THIS course? The end whose departure
-  // direction most nearly matches it — the whole runway-selection decision at
-  // a one-runway field, minus the wind we do not simulate.
-  function endForCourse(ap, course) {
-    let best = ap.ends[0], bd = -2;
-    for (let i = 0; i < ap.ends.length; i++) {
-      const d = Math.cos(ap.ends[i].dir - course);
-      if (d > bd) { bd = d; best = ap.ends[i]; }
-    }
-    return best;
-  }
-
-  function fare(a, b) {
-    return Math.round((FARE_BASE + CBZ.airportDistance(a, b) * FARE_PER_M) / 10) * 10;
-  }
-
-  /* ==============================================================
-     THE SHUTTLE
-     ============================================================== */
-  function makeShuttle(rec, ap, dest) {
-    const s = {
-      id: "flt" + (++uid),
-      rec: rec, grp: rec.group,
-      at: ap, to: dest, gate: rec._airlineGate || null,
-      phase: "turn", t: 0, hold: 0,
-      spd: 0, alt: 0, pitch: 0, bank: 0,
-      route: [], wp: 0,
-      liftoff: null, faf: null, td: null, arrEnd: null, depEnd: null,
-      cruiseAlt: 0, legD: 0,
-      dead: false, playerAboard: false,
-    };
-    s.grp.rotation.order = "YXZ";   // heading, then bank, then pitch — see below
-    if (s.gate) s.gate.occupant = rec;
-    return s;
-  }
-
-  function abandon(s, why) {
-    if (s.dead) return;
-    s.dead = true;
-    pushEnd(s);
-    if (s.gate && s.gate.occupant === s.rec) s.gate.occupant = null;
-    if (s.rec) { s.rec._airlineGate = null; s.rec._airlineShuttle = null; }
-    if (ticket && ticket.shuttle === s) {
-      note("Flight " + s.id.toUpperCase() + " cancelled · " + why + ". Your fare is refunded.", 4);
-      if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(ticket.price);
-      ticket = null; CBZ.airlineTicket = null;
-    }
-  }
-
-  // ---- ground route builders (all LOCAL to the field, then toWorld) ------
-  function nearestConn(ap, lx) {
-    const H = ap.runway.len / 2;
-    const cs = ap.connectors && ap.connectors.length ? ap.connectors : [-H + 45, 0, H - 45];
-    let best = cs[0], bd = Infinity;
-    for (let i = 0; i < cs.length; i++) {
-      const d = Math.abs(cs[i] - lx);
-      if (d < bd) { bd = d; best = cs[i]; }
-    }
-    return best;
-  }
-
-  function routeOut(s) {
-    const ap = s.at, g = s.gate;
-    const H = ap.runway.len / 2;
-    const end = (s.flight && s.flight.de) || endForCourse(ap, headingTo(ap.x, ap.z, s.to.x, s.to.z));
-    s.depEnd = end;
-    // BACKTRACK, which is what a field with connectors rather than a
-    // full-length parallel taxiway actually does: cross onto the runway at the
-    // nearest connector, roll down to the threshold, turn round, line up.
-    const conn = nearestConn(ap, end.sign * (H - 60));
-    const gl = g ? { lx: g.lx, lz: g.lz } : ap.toLocal(s.grp.position.x, s.grp.position.z);
-    const pts = [
-      [gl.lx, ap.taxiZ],
-      [conn, ap.taxiZ],
-      [conn, 0],
-      [end.sign * (H - 25), 0],
-    ];
-    s.route = pts.map(function (p) { const w = ap.toWorld(p[0], p[1]); return { x: w.x, z: w.z }; });
-    s.wp = 0; s.wpBest = null; s.wpStale = 0;
-  }
-
-  function routeIn(s) {
-    const ap = s.at, g = s.gate;
-    const l = ap.toLocal(s.grp.position.x, s.grp.position.z);
-    const conn = nearestConn(ap, l.lx);
-    const pts = [[conn, 0], [conn, ap.taxiZ], [g.lx, ap.taxiZ], [g.lx, g.lz]];
-    s.route = pts.map(function (p) { const w = ap.toWorld(p[0], p[1]); return { x: w.x, z: w.z }; });
-    s.wp = 0; s.wpBest = null; s.wpStale = 0;
-  }
-
-  /* THE TUG. airside.js's pushback tug body (the one the apron fleet
-     drives), coupled to the nose gear for the length of the push and
-     unhitched when the aeroplane is on the taxiway. */
-  function pushStart(s) {
-    if (s.tug || !CBZ.airsideBodies || !CBZ.airsideBodies.tug || !s.grp.parent) return;
-    try {
-      const rig = CBZ.airsideBodies.tug(0xe8c020);
-      rig.grp.userData.dynamic = true;
-      s.grp.parent.add(rig.grp);
-      s.tug = rig.grp;
-      pushTug(s);
-    } catch (e) { s.tug = null; }
-  }
-  function pushTug(s) {
-    if (!s.tug) return;
-    const d = s.grp.userData && s.grp.userData.aircraftDims;
-    const reach = (d && d.length ? d.length * 0.5 : 19) + 2.2;
-    const f = fwd(s.grp.rotation.y);
-    s.tug.position.set(s.grp.position.x + f.x * reach, 0, s.grp.position.z + f.z * reach);
-    // the tug faces the aeroplane (its model noses down +Z)
-    s.tug.rotation.y = Math.atan2(-f.x, -f.z);
-  }
-  function pushEnd(s) {
-    if (!s.tug) return;
-    if (s.tug.parent) s.tug.parent.remove(s.tug);
-    s.tug.traverse(function (o) { if (o.geometry && !o.geometry._shared) o.geometry.dispose(); });
-    s.tug = null;
-  }
-
-  /* ==============================================================
-     THE FLIGHT PLAN (see the header). Filed when the doors close,
-     before the pushback, because it decides which runway end the
-     aeroplane taxis to.
-     ============================================================== */
   function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
   function lineupPt(ap, end) { return ap.toWorld(end.sign * (ap.runway.len / 2 - 25), 0); }
   function farEndPt(ap, end) { return ap.toWorld(-end.sign * (ap.runway.len / 2), 0); }
-  function cityCentre() {
-    const a = CBZ.city && CBZ.city.arena;
-    return a && a.center ? { x: a.center.x, z: a.center.z } : { x: 0, z: 0 };
-  }
+  function cityCentre() { const a = CBZ.city && CBZ.city.arena; return a && a.center ? { x: a.center.x, z: a.center.z } : { x: 0, z: 0 }; }
+  function apOf(id) { return CBZ.airportById ? CBZ.airportById(id) : null; }
 
+  /* ==============================================================
+     THE FLIGHT PLAN
+     ============================================================== */
   // The altitude a plan commands `flown` metres past liftoff with `rem`
   // metres of path left to the touchdown point: the lower of the cruise, the
   // climb line and the descent line (the en-route descent to the final fix,
@@ -328,19 +76,19 @@
     const climb = F.depY + Math.max(0, flown) * F.tanC;
     const desc = rem <= F.fafD
       ? F.arrY + Math.max(0, rem - FLARE_D) * F.tanGS
-      : F.arrY + FAF_ALT + (rem - F.fafD) * F.tanD;
+      : F.arrY + N.fafAlt + (rem - F.fafD) * F.tanD;
     return Math.min(F.cruise, climb, desc);
   }
 
   function makePlan(from, to, de, ae, gr) {
     const fd = fwd(de.dir), ad = fwd(ae.dir);
     const lu = lineupPt(from, de), fe = farEndPt(from, de);
-    const LO = { x: lu.x + fd.x * TAKEOFF_RUN, z: lu.z + fd.z * TAKEOFF_RUN };
-    const DEP = { x: fe.x + fd.x * DEP_LEG, z: fe.z + fd.z * DEP_LEG };
+    const LO = { x: lu.x + fd.x * takeoffRun(), z: lu.z + fd.z * takeoffRun() };
+    const DEP = { x: fe.x + fd.x * N.depLeg, z: fe.z + fd.z * N.depLeg };
     const TD = { x: ae.tdz.x, z: ae.tdz.z };
-    const fafD = FAF_ALT / gr.tanGS + FLARE_D;          // path metres, final fix -> touchdown
+    const fafD = N.fafAlt / gr.tanGS + FLARE_D;          // path metres, final fix -> touchdown
     const FAF = { x: TD.x - ad.x * fafD, z: TD.z - ad.z * fafD };
-    const IFX = { x: TD.x - ad.x * (fafD + IF_LEG), z: TD.z - ad.z * (fafD + IF_LEG) };
+    const IFX = { x: TD.x - ad.x * (fafD + N.ifLeg), z: TD.z - ad.z * (fafD + N.ifLeg) };
     const depY = +from.y || 0, arrY = +to.y || 0;
     let wps = [LO, DEP, IFX, FAF, TD];
     let M = null;
@@ -350,8 +98,8 @@
     // the side `gr.side`, far enough out that both fit with level flight
     // between them.
     const runEnd = dist(LO.x, LO.z, fe.x, fe.z);
-    const need = (gr.cruise - depY) / gr.tanC + CRUISE_SEG + Math.max(0, gr.cruise - arrY - FAF_ALT) / gr.tanD + IF_LEG + fafD;
-    const L0 = dist(LO.x, LO.z, DEP.x, DEP.z) + dist(DEP.x, DEP.z, IFX.x, IFX.z) + IF_LEG + fafD;
+    const need = (gr.cruise - depY) / gr.tanC + N.cruiseSeg + Math.max(0, gr.cruise - arrY - N.fafAlt) / gr.tanD + N.ifLeg + fafD;
+    const L0 = dist(LO.x, LO.z, DEP.x, DEP.z) + dist(DEP.x, DEP.z, IFX.x, IFX.z) + N.ifLeg + fafD;
     if (L0 < need) {
       const lx = IFX.x - DEP.x, lz = IFX.z - DEP.z;
       const d = Math.hypot(lx, lz);
@@ -382,7 +130,7 @@
   function checkPlan(F) {
     const AS = CBZ.airspace;
     const out = { needC: F.tanC, needK: 1, needCr: F.cruise, worst: 0, samples: 0 };
-    if (!AS || !AS.corridorTop) return out;
+    if ((!AS || !AS.corridorTop) && !N.ground) return out;
     const W = F.wps;
     for (let i = 0; i < W.length - 1; i++) {
       const a = W[i], b = W[i + 1];
@@ -399,13 +147,13 @@
         t += alt >= F.cruise - 1 && dField > 15000 ? SAMPLE * 4 : SAMPLE;
         if (dDep < 0 || dArr < 0) continue;              // over the runway itself
         const Wc = Math.min(1500, 100 + 0.15 * dField);   // the ICAO surface splay
-        const moc = Math.min(MOC_ENROUTE, MOC_FIELD + 0.03 * dField);
-        const req = AS.corridorTop(x, z, Wc, ux, uz) + moc;
+        const moc = Math.min(MOC_ENROUTE, N.moc + 0.03 * dField);
+        const top = AS && AS.corridorTop ? AS.corridorTop(x, z, Wc, ux, uz) : 0, req = Math.max(top, N.ground ? N.ground(x, z, Wc) : 0) + moc;
         out.samples++;
         if (alt >= req) continue;
         out.worst = Math.max(out.worst, req - alt);
         const climb = F.depY + flown * F.tanC;
-        const desc = rem <= F.fafD ? F.arrY + Math.max(0, rem - FLARE_D) * F.tanGS : F.arrY + FAF_ALT + (rem - F.fafD) * F.tanD;
+        const desc = rem <= F.fafD ? F.arrY + Math.max(0, rem - FLARE_D) * F.tanGS : F.arrY + N.fafAlt + (rem - F.fafD) * F.tanD;
         if (climb <= desc && climb < F.cruise) out.needC = Math.max(out.needC, (req - F.depY) / Math.max(1, flown));
         else if (desc < climb && desc < F.cruise) out.needK = Math.max(out.needK, (req - F.arrY) / Math.max(1, desc - F.arrY));
         else out.needCr = Math.max(out.needCr, req);
@@ -416,17 +164,15 @@
 
   function gradeFor(c, side) {
     return {
-      tanC: Math.min(TAN_CLIMB_MAX, Math.max(TAN_CLIMB, c.needC * 1.03)),
-      tanGS: Math.min(TAN_GS_MAX, TAN_GS * Math.max(1, c.needK * 1.03)),
-      tanD: Math.min(TAN_DESC_MAX, TAN_DESC * Math.max(1, c.needK * 1.03)),
-      cruise: Math.min(10000, Math.max(CRUISE_ALT, c.needCr + 50)),
+      tanC: Math.min(N.climbMax, Math.max(N.climb, c.needC * 1.03)),
+      tanGS: Math.min(N.gsMax, N.gs * Math.max(1, c.needK * 1.03)),
+      tanD: Math.min(N.descMax, N.desc * Math.max(1, c.needK * 1.03)),
+      cruise: Math.min(10000, Math.max(N.cruise, c.needCr + 50)),
       side: side,
     };
   }
 
-  // Every departure end x every arrival end x both dogleg sides; the plan that
-  // needs the least steepening, flies the least far and keeps its dogleg off
-  // the downtown wins. Then it is re-checked once, as it will be flown.
+  // Every departure end x every arrival end x both dogleg sides: the plan that needs the least steepening and flies the least far
   function planFlight(s) {
     const from = s.at, to = s.to;
     const course = headingTo(from.x, from.z, to.x, to.z);
@@ -434,18 +180,20 @@
     let best = null, bestCost = Infinity;
     for (let i = 0; i < from.ends.length; i++) for (let j = 0; j < to.ends.length; j++) for (let k = -1; k <= 1; k += 2) {
       const de = from.ends[i], ae = to.ends[j];
-      const g0 = { tanC: TAN_CLIMB, tanGS: TAN_GS, tanD: TAN_DESC, cruise: CRUISE_ALT, side: k };
+      // (the wind: at a field with one, everybody takes off and lands the same way, and nobody meets anybody head on)
+      if (N.wind && (N.wind[from.id] != null && N.wind[from.id] !== i || N.wind[to.id] != null && N.wind[to.id] !== j)) continue;
+      const g0 = { tanC: N.climb, tanGS: N.gs, tanD: N.desc, cruise: N.cruise, side: k };
       let F, c;
       try { F = makePlan(from, to, de, ae, g0); } catch (e) { continue; }
       if (k > 0 && !F.M) continue;                       // no dogleg: both sides are one plan
       try { c = checkPlan(F); } catch (e) { continue; }
       const gr = gradeFor(c, k);
-      let cost = (gr.tanC / TAN_CLIMB - 1) * 4 + (gr.tanGS / TAN_GS - 1) * 8 + (gr.cruise - CRUISE_ALT) / 500
+      let cost = (gr.tanC / N.climb - 1) * 4 + (gr.tanGS / N.gs - 1) * 8 + (gr.cruise - N.cruise) / 500
         + F.total / 25000 + (1 - Math.cos(de.dir - course)) * 0.25 + (1 - Math.cos(ae.dir - course)) * 0.25;
       if (F.M) cost += Math.max(0, 6000 - dist(F.M.x, F.M.z, cc.x, cc.z)) / 3000;
       // a shortfall the steepening caps cannot cover counts heavily
-      if (c.needC > TAN_CLIMB_MAX) cost += 50;
-      if (TAN_GS * c.needK > TAN_GS_MAX) cost += 50;
+      if (c.needC > N.climbMax) cost += 50;
+      if (N.gs * c.needK > N.gsMax) cost += 50;
       if (cost < bestCost) { bestCost = cost; best = { F: F, gr: gr, c: c }; }
     }
     if (!best) return null;
@@ -462,22 +210,256 @@
     return F;
   }
 
-  function armAir(s) {
-    if (!s.flight) planFlight(s);
-    const F = s.flight;
-    s.arrEnd = F.ae;
-    s.td = { x: F.TD.x, z: F.TD.z };
-    s.faf = F.wps[F.iFAF];
-    s.legD = F.total;
-    s.cruiseAlt = F.cruise;
-    s.liftoff = { x: s.grp.position.x, z: s.grp.position.z };
-    s.onFinal = false; s.awp = 1; s.flown = 0; s.vy = 0; s.rem = F.total;
+  /* ==============================================================
+     ONE LEG, FLOWN ONCE. From the stand gf at `from` to the stand gt at `to`; what comes out is the film.
+     ============================================================== */
+  // how the ground is taxied: only across where there is pavement (ap.connectors)
+  function nearestConn(ap, lx, sign) {
+    const H = ap.runway.len / 2, cs = ap.connectors && ap.connectors.length ? ap.connectors : [-H + 45, 0, H - 45];
+    let best = cs[0], bd = Infinity;
+    // (sign: rolling out that way, only an exit still ahead of him)
+    for (const c of cs) { const d = Math.abs(c - lx) + (sign && (c - lx) * sign < 12 ? 1e4 : 0); if (d < bd) { bd = d; best = c; } }
+    return best;
+  }
+  const plans = new Map();
+  function planOf(a, b) { const k = a.id + ">" + b.id; if (!plans.has(k)) plans.set(k, planFlight({ at: a, to: b })); return plans.get(k); }
+  function film(from, to, gf, gt) {
+    const F = planOf(from, to); if (!F) return null;
+    const out = [], P = { x: gf.x, y: from.y || 0, z: gf.z, h: gf.worldHeading, p: 0, b: 0, v: 0 };
+    let ph = PH.push, n = 0, route = null, wp = 0, best = null, stale = 0, t = 0;
+    let flown = 0, awp = 1, final = false, alt = P.y, vy = 0, on = 0, off = 0, mark = null, parkT = 0;
+    const H = from.runway.len / 2, conn = nearestConn(from, F.de.sign * (H - 60));
+    const keep = function () { out.push(P.x, P.y, P.z, P.h, P.p, P.b, P.v, ph); };
+    const lay = function (ap, pts) { route = pts.map(function (q) { return ap.toWorld(q[0], q[1]); }); wp = 0; best = null; stale = 0; };
+    const steer = function (tx, tz, rate) { const dh = wrap(headingTo(P.x, P.z, tx, tz) - P.h), s = Math.max(-rate * DT, Math.min(rate * DT, dh)); P.h += s; return { dh: dh, rate: s / DT }; };
+    const go = function (s) { const f = fwd(P.h); P.x += f.x * P.v * DT * (s || 1); P.z += f.z * P.v * DT * (s || 1); };
+    const acc = function (v, a) { P.v = P.v < v ? Math.min(v, P.v + a * DT) : Math.max(v, P.v - a * DT); };
+    const nose = gf.nose === "in";
+    if (!nose) { ph = PH.out; lay(from, [[gf.lx, from.taxiZ], [conn, from.taxiZ], [conn, 0], [F.de.sign * (H - 25), 0]]); }
+    for (let i = 0; i < 40000; i++) {
+      if (i % KEEP === 0) keep();
+      if (ph === PH.push) {
+        // A NOSE-IN STAND IS LEFT BACKWARDS, onto the taxiway, and swung the way it will go
+        const l = from.toLocal(P.x, P.z), left = l.lz - from.taxiZ;
+        if (left > 0.4) { acc(Math.min(2.4, 0.35 + left * 0.16), 0.5); go(-1); }
+        else {
+          P.v = 0; const want = from.dirWorld(conn >= gf.lx ? 0 : Math.PI), dh = wrap(want - P.h);
+          P.h += Math.max(-0.2 * DT, Math.min(0.2 * DT, dh));
+          if (Math.abs(dh) < 0.02) { P.h = want; ph = PH.out; lay(from, [[conn, from.taxiZ], [conn, 0], [F.de.sign * (H - 25), 0]]); }
+        }
+      } else if (ph === PH.out || ph === PH.in) {
+        const w = route[wp];
+        if (!w) { if (ph === PH.out) { ph = PH.lineup; } else { ph = PH.park; mark = { x: P.x, z: P.z, h: P.h }; parkT = 0; } continue; }
+        const d = dist(P.x, P.z, w.x, w.z), last = wp === route.length - 1, q = steer(w.x, w.z, N.turn);
+        acc(Math.max(1.6, N.taxi * (1 - Math.min(0.72, Math.abs(q.dh) * 0.55)) * (last ? Math.min(1, d / 18) : 1)), N.taxiAcc); go();
+        // (a corner is made when it is within the turn he can make, or when he stops getting nearer: nobody circles a crossing)
+        if (best == null || d < best - 0.5) { best = d; stale = 0; } else stale += DT;
+        if (d < (last ? 2.2 : 20) || stale > 10) { wp++; best = null; stale = 0; }
+      } else if (ph === PH.lineup) {
+        const dh = wrap(F.de.dir - P.h); P.h += Math.max(-N.turn * DT, Math.min(N.turn * DT, dh)); acc(1.2, N.taxiAcc); go();
+        if (Math.abs(dh) < 0.02) { P.h = F.de.dir; ph = PH.roll; }
+      } else if (ph === PH.roll) {
+        const w = from.toWorld(-F.de.sign * (H - 20), 0); acc(N.vClimb, N.rollAcc); steer(w.x, w.z, 0.25); go();
+        if (P.v >= N.vr) { ph = PH.air; off = t; }
+      } else if (ph === PH.air) {
+        const W = F.wps, omega = G * Math.tan(N.bank * DEG) / Math.max(40, P.v); let q;
+        if (!final) {
+          // a corner of the way is passed when he is abeam of it, the turn begun in time
+          const a = W[awp - 1], b = W[awp], c = W[awp + 1], lx = b.x - a.x, lz = b.z - a.z, ll = Math.hypot(lx, lz) || 1, along = ((P.x - b.x) * lx + (P.z - b.z) * lz) / ll;
+          let lead = 0;
+          if (c) { const ox = c.x - b.x, oz = c.z - b.z, ol = Math.hypot(ox, oz) || 1, turn = Math.acos(Math.max(-1, Math.min(1, (lx * ox + lz * oz) / (ll * ol)))); lead = Math.min(P.v / omega * Math.tan(Math.min(turn, 2.4) / 2), 0.45 * Math.min(ll, ol)); }
+          if (along >= -lead) { awp++; if (awp > F.iIF) final = true; }
+        }
+        const ad = F.ad, along = (P.x - F.TD.x) * ad.x + (P.z - F.TD.z) * ad.z;
+        if (final) { const ahead = Math.max(0, Math.min(-along, Math.max(N.vApp * 9, P.v * N.ahead))); q = steer(F.TD.x + ad.x * (along + ahead), F.TD.z + ad.z * (along + ahead), omega * 1.5); }
+        else q = steer(W[awp].x, W[awp].z, omega);
+        const rem = final ? Math.max(0, -along) : Math.hypot(W[awp].x - P.x, W[awp].z - P.z) + F.cum[awp];
+        // the speed and the height are closed forms of the way flown and the way left: he crosses the threshold as he should
+        const dep = Math.min(N.vCruise, N.vClimb + flown * 0.012);
+        const arr = rem <= F.fafD ? N.vApp + (N.vFaf - N.vApp) * clamp01((rem - 400) / Math.max(1, F.fafD - 400)) : rem <= F.fafD + N.ifLeg ? N.vFaf + (N.vTerm - N.vFaf) * clamp01((rem - F.fafD) / N.ifLeg) : Math.min(N.vCruise, N.vTerm + (rem - F.fafD - N.ifLeg) * 0.004);
+        const v = Math.min(dep, arr); acc(v, P.v > v ? (rem < F.fafD ? 1.2 : 0.9) : 1.5); go(); flown += P.v * DT;
+        const was = alt; alt += (profAlt(F, flown, rem) - alt) * Math.min(1, DT * (final && alt - F.arrY < 25 ? 3.6 : 1.4)); P.y = alt; vy = (alt - was) / DT;
+        P.p += (Math.max(-MAX_PITCH, Math.min(MAX_PITCH, Math.atan2(vy, P.v))) - P.p) * Math.min(1, DT * 2);
+        P.b += (Math.max(-N.bank * DEG, Math.min(N.bank * DEG, Math.atan(q.rate * P.v / G))) - P.b) * Math.min(1, DT * 1.4);
+        if (final && ((alt - F.arrY < 0.35 && rem < 90) || along >= 0)) { P.y = F.arrY; ph = PH.rollout; on = t; F.miss = Math.abs(to.toLocal(P.x, P.z).lz); }
+      } else if (ph === PH.rollout) {
+        P.p *= 1 - DT * 2; P.b *= 1 - DT * 3;
+        const l = to.toLocal(P.x, P.z), s = -F.ae.sign, HT = to.runway.len / 2, left = Math.max(20, HT - s * l.lx - 25), w = to.toWorld(s * (HT - 20), 0);
+        acc(N.taxi, Math.max(N.brake, (P.v * P.v - N.taxi * N.taxi) / (2 * left))); steer(w.x, w.z, 0.2); go();
+        if (P.v <= N.taxi + 0.1) { P.p = P.b = 0; const l2 = to.toLocal(P.x, P.z), c = nearestConn(to, l2.lx, s); ph = PH.in; lay(to, [[c, 0], [c, to.taxiZ], [gt.lx, to.taxiZ], [gt.lx, gt.lz]]); }
+      } else {
+        // onto the mark exactly: the next leg begins there
+        parkT += DT; P.v = 0; const k = Math.min(1, parkT / 3), e = k * k * (3 - 2 * k);
+        P.x = mark.x + (gt.x - mark.x) * e; P.z = mark.z + (gt.z - mark.z) * e; P.h = mark.h + wrap(gt.worldHeading - mark.h) * e; P.y = to.y || 0;
+        if (k >= 1) { t += DT; keep(); break; }
+      }
+      t += DT;
+    }
+    return { from: from, to: to, gf: gf, gt: gt, plan: F, n: out.length / 8, a: new Float32Array(out), dur: (out.length / 8 - 1) / FPS, off: off, on: on, flown: flown };
   }
 
   /* ==============================================================
-     WHAT IT HITS. city/airspace.js knows every building (near
-     colliders and far records); city/aircraftimpact.js knows what an
-     airliner does to one.
+     THE LINES. A line's round: stand, leg, stand, leg ... All rounds are made as long as the longest one.
+     ============================================================== */
+  let LINES = [], PERIOD = 0, ready = false;
+  const _p = { x: 0, y: 0, z: 0, h: 0, p: 0, b: 0, v: 0, ph: 0, leg: 0, t: 0, left: 0 };
+  function mod(a, b) { return ((a % b) + b) % b; }
+  function onFilm(f, t, o) {
+    const u = Math.max(0, Math.min(f.n - 1, t * FPS)), i = Math.min(f.n - 2, Math.floor(u)), k = u - i, a = f.a, p = i * 8, q = p + 8;
+    o.x = a[p] + (a[q] - a[p]) * k; o.y = a[p + 1] + (a[q + 1] - a[p + 1]) * k; o.z = a[p + 2] + (a[q + 2] - a[p + 2]) * k;
+    o.h = a[p + 3] + wrap(a[q + 3] - a[p + 3]) * k; o.p = a[p + 4] + (a[q + 4] - a[p + 4]) * k; o.b = a[p + 5] + (a[q + 5] - a[p + 5]) * k; o.v = a[p + 6] + (a[q + 6] - a[p + 6]) * k; o.ph = a[p + 7];
+    return o;
+  }
+  // where this line's aeroplane is at T: at its stand (ph 0; t since it stopped, left till it goes) or so far into a leg
+  function poseAt(L, T, o) {
+    o = o || _p; const u = mod(T - L.phase, PERIOD); let k = 0; while (k + 1 < L.legs.length && u >= L.legs[k + 1].at) k++;
+    const g = L.legs[k], s = u - g.at; o.leg = k;
+    if (s < g.stand) { const q = g.film.gf; o.x = q.x; o.y = g.film.from.y || 0; o.z = q.z; o.h = q.worldHeading; o.p = o.b = o.v = 0; o.ph = PH.stand; o.t = s; o.left = g.stand - s; return o; }
+    onFilm(g.film, s - g.stand, o); o.t = s - g.stand; o.left = g.film.dur - o.t; return o;
+  }
+  // when leg k of this line next leaves its stand, from T on
+  function nextGo(L, k, T) { const g = L.legs[k], u = mod(T - L.phase, PERIOD), go = g.at + g.stand; return T + mod(go - u, PERIOD); }
+
+  const films = new Map();
+  function filmOf(a, b, ga, gb) { const key = [a.id, ga.id, b.id, gb.id].join(">"); let f = films.get(key); if (f === undefined) { f = film(a, b, ga, gb); films.set(key, f); } return f; }
+  // the way there, and the legs, one at a time: half a second of a phone's work in pieces
+  function* filmSteps(defs) {
+    for (const d of defs) for (let k = 0; k < d.loop.length; k++) { const m = (k + 1) % d.loop.length, a = apOf(d.loop[k]), b = apOf(d.loop[m]); if (!a || !b || a === b || !a.gates.length || !b.gates.length) continue; if (!plans.has(a.id + ">" + b.id)) { planOf(a, b); yield; } const n = films.size; filmOf(a, b, gateOf(a, d.stands[k]), gateOf(b, d.stands[m])); if (films.size > n) yield; }
+  }
+  function gateOf(ap, k) { return ap.gates[k % ap.gates.length]; }
+  function lineUp(defs, period) {
+    const L = [];
+    defs.forEach(function (d, i) {
+      const aps = d.loop.map(apOf); if (aps.some(function (a) { return !a || !a.gates.length; })) return;
+      const legs = aps.map(function (a, k) { const m = (k + 1) % aps.length; return { film: filmOf(a, aps[m], gateOf(a, d.stands[k]), gateOf(aps[m], d.stands[m])), at: 0, stand: N.stand }; });
+      if (legs.some(function (g) { return !g.film; })) return;
+      L.push({ i: i, id: d.id || "line" + i, livery: d.livery, type: d.type || "narrowbody", phase: d.phase || 0, legs: legs, rec: null, on: false, out: 0, pose: { x: 0, y: 0, z: 0, h: 0, p: 0, b: 0, v: 0, ph: 0, leg: 0, t: 0, left: 0 } });
+    });
+    let per = 0; for (const q of L) { q.sum = q.legs.reduce(function (s, g) { return s + g.film.dur + g.stand; }, 0); per = Math.max(per, q.sum); }
+    per = Math.max(period || 0, Math.ceil(per / 10) * 10);
+    for (const q of L) { const more = (per - q.sum) / q.legs.length; let at = 0; for (const g of q.legs) { g.stand += more; g.at = at; at += g.stand + g.film.dur; } }
+    return { lines: L, period: per };
+  }
+  function flightNo(L, k) { return "FR " + (100 + (L.i + 1) * 10 + k + 1); }
+
+  /* WHO IS IN WHOSE WAY. Two aeroplanes at one field: 47 m between them on the ground, and one at a time on a runway, from
+     the moment it turns on to it until it is off; a landing one has it from its last eight hundred metres. */
+  const CLOSE = 47;
+  function uses(L) {                                     // second by second over the round: where on the ground, on whose runway
+    const out = [], o = {}, save = L.phase; L.phase = 0;
+    for (let t = 0; t < PERIOD; t += 2) {
+      poseAt(L, t, o); const f = L.legs[o.leg].film, air = o.ph === PH.air, near = air && f.dur - o.t > 0 && f.on - o.t < 14 && f.on >= o.t, ap = o.ph === PH.stand || o.ph <= PH.roll || air && o.t - f.off < 8 ? f.from : f.to;
+      if (air && !near && !(o.t - f.off < 8)) { out.push(null); continue; }
+      const l = ap.toLocal(o.x, o.z); out.push({ ap: ap.id, x: o.x, z: o.z, air: air, rwy: air || Math.abs(l.lz) < 40, still: o.ph === PH.stand });
+    }
+    L.phase = save; return out;
+  }
+  function clash(A, B, shift) {                          // (shift: how much later B is, in steps of two seconds)
+    let n = 0; const M = A.length;
+    for (let i = 0; i < M; i++) { const a = A[i], b = B[((i - shift) % M + M) % M]; if (!a || !b || a.ap !== b.ap) continue; if (a.rwy && b.rwy) { n += 1; continue; } if (a.air || b.air || a.still && b.still && a.x !== b.x) continue; if (Math.abs(a.x - b.x) < CLOSE && Math.hypot(a.x - b.x, a.z - b.z) < CLOSE) n += 1; }
+    return n;
+  }
+  // one line after another gets the hour at which it is in nobody's way, spread over the round
+  function solve() {
+    const U = LINES.map(uses), M = U.length ? U[0].length : 0, shifts = []; let bad = 0;
+    LINES.forEach(function (L, i) {
+      let best = 0, bc = Infinity;
+      for (let s = 0; s < M; s += 2) { let c = 0; for (let j = 0; j < i && c < bc; j++) c += clash(U[j], U[i], s - shifts[j]) * 100; const want = i / LINES.length * M, off = Math.abs(mod(s - want + M / 2, M) - M / 2); c += off * 0.02; if (c < bc) { bc = c; best = s; } }
+      shifts.push(best); L.phase = best * 2; bad += Math.floor(bc / 100);
+    });
+    return { phases: LINES.map(function (L) { return L.phase; }), period: PERIOD, clashes: bad };
+  }
+
+  function* bootSteps() {
+    for (const L of LINES) dropBody(L);
+    LINES = []; ready = false; films.clear(); plans.clear(); ticket = null; CBZ.airlineTicket = null; far = null; T = null;
+    if (CFG.AIRLINE_V1 === false || !CBZ.airports || CBZ.airports.length < 2) return;
+    N = Object.assign({}, REAL, CBZ.airlineNet || {}); if (N.ahead == null) N.ahead = 22;
+    let defs = N.lines;
+    if (!defs) {
+      // two fields and nobody has said more (Gang City): there and back, two from the one and one from the other
+      const A = CBZ.airports.slice().sort(function (a, b) { return (b.hub ? 1 : 0) - (a.hub ? 1 : 0); });
+      defs = [{ loop: [A[0].id, A[1].id], stands: [0, 0], livery: 0x2d5fb0 }, { loop: [A[1].id, A[0].id], stands: [1, 1], livery: 0xb33636 }, { loop: [A[0].id, A[1].id], stands: [2, 2], livery: 0x1f7a4d }];
+    }
+    yield* filmSteps(defs);
+    const R = lineUp(defs, N.period); LINES = R.lines; PERIOD = R.period; if (!LINES.length) return;
+    if (defs.some(function (d) { return d.phase == null; }) || N.period && N.period !== PERIOD) solve();
+    ready = true;
+  }
+  function boot() { const it = bootSteps(); while (!it.next().done); }
+  CBZ.airlineReset = boot;
+
+  /* ==============================================================
+     THE HOUR. The timetable goes by the world's clock. It runs evenly while somebody looks, and is put on after a sleep;
+     with him in the air nothing is put on: the clock he lands by is the one he took off by.
+     ============================================================== */
+  let T = null, skew = 0;
+  function sph() { return (CBZ.dayCycleSeconds ? +CBZ.dayCycleSeconds() || 2880 : 2880) / 24; }
+  function world() { const h = CBZ.citySunHour ? CBZ.citySunHour() : CBZ.cityHour ? CBZ.cityHour() : 12, d = CBZ.dayCount ? CBZ.dayCount() | 0 : 0; return (d * 24 + (h + 18) % 24) * sph(); }
+  function clock(t) { const h = mod(t / sph() + 6, 24), m = Math.floor((h % 1) * 60); return Math.floor(h) + "." + (m < 10 ? "0" : "") + m; }
+  function tickClock(dt, aboard) {
+    const w = world(); if (T == null) { T = w; skew = 0; return; }
+    T += dt; const d = w + skew - T;
+    if (Math.abs(d) > 30) { if (aboard) skew -= d; else T += d; } else T += Math.max(-0.04 * dt, Math.min(0.04 * dt, d));
+  }
+
+  /* ==============================================================
+     THE BODY: near enough to be looked at, it is the real aeroplane
+     ============================================================== */
+  let ticket = null, far = null, rideL = null;
+  const phone = function () { return CBZ.deviceClass === "phone"; };
+  function reach() { const S = CBZ.sight ? CBZ.sight() : null; return phone() ? 430 : Math.min(900, (S && S.detail) || 900); }
+  let making = null;
+  function body(L) {
+    if (L.rec) { if (!L.on) { CBZ.airportKit.unstow(L.rec); L.on = true; if (CBZ.airsideCraft) CBZ.airsideCraft(L.rec.group); } return; }
+    const K = CBZ.airportKit, AF = CBZ.airframes; if (!K || !K.airliner || making) return;
+    const put = function () {
+      making = null; if (!ready || LINES.indexOf(L) < 0 || L.rec) return; const p = L.pose, D = CBZ.airfieldParts && CBZ.airfieldParts.aircraftEnvelope ? CBZ.airfieldParts.aircraftEnvelope(L.type) : { span: 36, length: 38 };
+      const g = K.airliner(p.x, p.z, p.h, L.livery || 0x2d5fb0, L.type);
+      // (people in it, but not a hundred bodies on one apron: the rest get on and off here)
+      let n = phone() ? 9 : 18; for (const s of g.userData.cabin && g.userData.cabin.seats || []) if (s.reservedForNpc && s.kind === "aircraft-seat" && --n < 0) s.reservedForNpc = false;
+      K.boardable(g, p.x, p.z, p.h, D.span * 0.6, D.length * 0.6, "Airliner");
+      g.rotation.order = "YXZ"; L.rec = K.record(g); L.rec._line = L; L.on = true; if (CBZ.airsideCraft) CBZ.airsideCraft(g); set(L, 0);
+    };
+    // (the first of its kind is a tenth of a second of work: a piece a frame)
+    if (AF && AF.templateSteps && CBZ.farStand && !CBZ.cardUp && CBZ.game.state === "playing") { making = L; CBZ.farStand.later((function* () { try { yield* AF.templateSteps(L.type); yield; put(); } finally { if (making === L) making = null; } })()); }
+    else put();
+  }
+  function stow(L) { if (L.rec && L.on) { leave(L); unhitch(L); CBZ.airportKit.stow(L.rec); L.on = false; } }
+  function dropBody(L) { if (L.rec) { const g = L.rec.group; stow(L); if (CBZ.airframes && CBZ.airframes.dispose) try { CBZ.airframes.dispose(g); } catch (e) {} } L.rec = null; L.on = false; }
+  function leave(L) { const g = L.stoodAt; if (g && g.occupant === L.rec) g.occupant = null; L.stoodAt = null; }
+
+  // THE TUG (city/airside.js's), on the nose gear for the length of the push
+  function hitch(L) {
+    if (!L.tug) { const B = CBZ.airsideBodies; if (!B || !B.tug || !L.rec.group.parent) return; try { const r = B.tug(0xe8c020); r.grp.userData.dynamic = true; L.rec.group.parent.add(r.grp); L.tug = r.grp; } catch (e) { return; } }
+    const d = L.rec.aircraftDims, m = (d && d.length ? d.length * 0.5 : 19) + 2.2, f = fwd(L.pose.h); L.tug.position.set(L.pose.x + f.x * m, L.pose.y, L.pose.z + f.z * m); L.tug.rotation.y = Math.atan2(-f.x, -f.z);
+  }
+  function unhitch(L) { const t = L.tug; if (!t) return; L.tug = null; if (t.parent) t.parent.remove(t); t.traverse(function (o) { if (o.geometry && !o.geometry._shared) o.geometry.dispose(); }); }
+
+  // the hull where the film has it, and its gear, flaps, lights and doors as they are at that point of a flight
+  function set(L, dt) {
+    const rec = L.rec, g = rec.group, p = L.pose, bx = g.position.x, by = g.position.y, bz = g.position.z;
+    g.position.set(p.x, p.y, p.z); g.rotation.set(p.b, p.h, p.p); rec.heading = p.h; rec._underway = p.ph !== PH.stand || p.left < 3;
+    const f = L.legs[p.leg].film, alt = p.y - (p.t < f.dur / 2 ? f.from.y || 0 : f.to.y || 0);
+    if (p.ph === PH.stand) {
+      const q = f.gf; if (L.stoodAt !== q) { leave(L); L.stoodAt = q; if (!q.occupant || !q.occupant.group) q.occupant = rec; }
+      const open = p.t > ALIGHT && p.left > DOORS - 4; if (L.door !== open) { L.door = open; if (CBZ.cityAircraftDoorSet) CBZ.cityAircraftDoorSet(rec, open); }
+      L.stair = Math.max(0, Math.min(1, (L.stair || 0) + (open ? dt / 2.4 : -dt / 2)));
+    } else { if (L.door !== null) { L.door = null; if (CBZ.cityAircraftDoorSet) CBZ.cityAircraftDoorSet(rec, false); } L.stair = 0; leave(L); }
+    if (CBZ.aircraftStair && !(L.stoodAt && L.stoodAt.stand && L.stoodAt.stand.bridge) && L.stairs !== L.stair) { L.stairs = L.stair; CBZ.aircraftStair(rec, L.stair); }
+    if (p.ph === PH.push) hitch(L); else unhitch(L);
+    if (CBZ.airframes && CBZ.airframes.rig(g)) {
+      const a = L.afs || (L.afs = { gear: 1, running: false, power: 0, lights: "nav", flap: 0 }), air = p.ph === PH.air, up = p.p > 0.01, on = air || p.ph === PH.roll || p.ph === PH.lineup || p.ph === PH.rollout;
+      a.running = p.ph !== PH.stand && !(p.ph === PH.park); a.power = p.ph === PH.roll ? 1 : air ? (up ? 0.9 : 0.45) : a.running ? 0.12 : 0;
+      a.gear = !air ? 1 : alt < 45 || !up && f.on - p.t < 45 ? 1 : 0; a.flap = p.ph === PH.roll || p.ph === PH.lineup || p.ph === PH.rollout || air && alt < 200 ? 0.6 : 0;
+      a.lights = on ? "on" : "nav"; a.landing = on && alt < 300; a.ail = Math.max(-1, Math.min(1, p.b * 1.5));
+      CBZ.airframes.animate(g, a, dt);
+    }
+    if (dt && CBZ.cabinRider && CBZ.cabinRider(rec)) CBZ.cabinCarry(rec, p.x - bx, p.y - by, p.z - bz);
+  }
+
+  /* ==============================================================
+     IT IS SHOT, OR STOLEN
      ============================================================== */
   function airDims(s) {
     if (s._dims) return s._dims;
@@ -490,29 +472,21 @@
   }
   function groundY(x, z) {
     let gy = CBZ.airspace && CBZ.airspace.terrainAt ? CBZ.airspace.terrainAt(x, z) : 0;
+    if (N.ground) gy = Math.max(gy, N.ground(x, z, 0));
     if (CBZ.floorAt) { const f = +CBZ.floorAt(x, z); if (isFinite(f) && f > gy) gy = f; }
     return gy;
   }
   const _sa = { x: 0, y: 0, z: 0 }, _sb = { x: 0, y: 0, z: 0 };
-  function strikeCheck(s, before, falling) {
-    const AS = CBZ.airspace;
-    if (!AS || !AS.sweepAirframe || CFG.AIRLINE_COLLIDE === false) return false;
-    const P = s.grp.position, F = s.flight;
-    if (!falling && F) {
-      // the runway, its approach lights and the field's own masts are not
-      // obstacles to the aeroplane using them
-      if (s.flown < F.runEnd + 1500 && P.y - F.depY < 45) return false;
-      if (s.onFinal && P.y - F.arrY < 45) return false;
-    }
-    const d = airDims(s), cy = d.height * 0.35;
-    _sa.x = before.x; _sa.y = before.y + cy; _sa.z = before.z;
-    _sb.x = P.x; _sb.y = P.y + cy; _sb.z = P.z;
-    let h = null;
-    try { h = AS.sweepAirframe(_sa, _sb, d); } catch (e) { h = null; }
-    if (h) { crash(s, h); return true; }
-    const gy = groundY(P.x, P.z);
-    if (P.y < gy - 0.3) { crash(s, { x: P.x, y: gy, z: P.z, building: false }); return true; }
-    return false;
+
+  // no lift and nobody flying: down, with what way it had, till it meets something
+  const FALL = [];
+  function fall(s, dt) {
+    const P = s.grp.position, bx = P.x, by = P.y, bz = P.z, f = fwd(s.grp.rotation.y); s.t += dt; s.vy -= G * 0.85 * dt; s.spd = Math.max(30, s.spd - 2.5 * dt);
+    P.x += f.x * s.spd * dt; P.z += f.z * s.spd * dt; P.y += s.vy * dt; s.pitch = Math.max(-1.1, s.pitch - dt * 0.3); s.bank += s.roll * dt; s.grp.rotation.z = s.pitch; s.grp.rotation.x = s.bank;
+    if ((s.smoke -= dt) <= 0 && CBZ.cityCrashSmoke) { s.smoke = 0.08; try { CBZ.cityCrashSmoke(P.x, P.y + 2, P.z); } catch (e) {} }
+    if (CBZ.cabinRider && CBZ.cabinRider(s.rec)) { s.playerAboard = true; CBZ.cabinCarry(s.rec, P.x - bx, P.y - by, P.z - bz); }
+    const AS = CBZ.airspace; if (AS && AS.sweepAirframe) { const d = airDims(s), c = d.height * 0.35; _sa.x = bx; _sa.y = by + c; _sa.z = bz; _sb.x = P.x; _sb.y = P.y + c; _sb.z = P.z; let h = null; try { h = AS.sweepAirframe(_sa, _sb, d); } catch (e) { h = null; } if (h) { crash(s, h); return true; } }
+    const gy = groundY(P.x, P.z); if (P.y < gy + 0.2 || s.t > 90) { crash(s, { x: P.x, y: gy, z: P.z, building: false }); return true; } return false;
   }
   function crash(s, hit) {
     if (s.crashed) return;
@@ -520,7 +494,7 @@
     const f = fwd(grp.rotation.y);
     // a falling airliner was shot down, and the only thing in the city that
     // shoots airliners down is the player
-    const byPlayer = s.phase === "falling";
+    const byPlayer = !!s.shotBy;
     s.crashed = true;
     if (s.playerAboard && CBZ.cityHurtPlayer) { try { CBZ.cityHurtPlayer(9999, hit.x, hit.z, "plane crash", false, null, false); } catch (e) {} }
     const cab = grp.userData && grp.userData.cabin && grp.userData.cabin.passengerCabin;
@@ -545,547 +519,121 @@
     // it came down (the impact cartwheels it).
     if (hit.building) { if (grp.parent) grp.parent.remove(grp); }
     else { grp.position.y = hit.y; }
-    abandon(s, "the aircraft crashed");
+    lose(s, "crashed");
   }
 
-  // ---- the shared mover: steer toward a point, obeying a turn rate ------
-  function steer(s, tx, tz, rate, dt) {
-    const want = headingTo(s.grp.position.x, s.grp.position.z, tx, tz);
-    const dh = wrap(want - s.grp.rotation.y);
-    const step = Math.max(-rate * dt, Math.min(rate * dt, dh));
-    s.grp.rotation.y += step;
-    return { dh: dh, rate: step / Math.max(1e-6, dt) };
-  }
 
-  function advance(s, dt) {
-    const f = fwd(s.grp.rotation.y);
-    const dx = f.x * s.spd * dt, dz = f.z * s.spd * dt;
-    s.grp.position.x += dx; s.grp.position.z += dz;
-    return { dx: dx, dz: dz };
+  // the airline has lost this aeroplane; the hull is somebody else's now. In a day it has another.
+  function lose(s, why) {
+    const L = s.line || s; if (!L.rec) return; leave(L); unhitch(L); L.rec._line = null; L.rec._underway = false; L.rec = null; L.on = false; L.stair = L.stairs = 0; L.door = null; L.out = T + Math.max(PERIOD, 24 * sph());
+    if (ticket && ticket.line === L) { note("Flight " + ticket.flight + " is cancelled. Your fare is refunded.", 4); if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(ticket.price); ticket = null; CBZ.airlineTicket = null; }
   }
-
-  function accelTo(s, target, acc, dt) {
-    if (s.spd < target) s.spd = Math.min(target, s.spd + acc * dt);
-    else s.spd = Math.max(target, s.spd - acc * dt);
+  function lost(L) {
+    const r = L.rec, p = L.pose; if (!r || !r.group || !r.group.parent && L.on) { if (r) lose(L, "gone"); return true; }
+    if (r.destroyed) { if (p.ph === PH.air && p.y > 3) FALL.push({ line: null, rec: r, grp: r.group, t: 0, vy: Math.sin(p.p) * p.v, spd: p.v, pitch: p.p, bank: p.b, roll: (CBZ.hash01 ? CBZ.hash01(p.x, p.z, 0x5a) : 0.3) < 0.5 ? -0.3 : 0.25, smoke: 0, shotBy: true, phase: "falling" }); lose(L, "destroyed"); return true; }
+    if (r.taken) { lose(L, "taken"); return true; }
+    return false;
   }
 
   /* ==============================================================
-     ONE TICK OF ONE SHUTTLE
+     FROM AFAR: all of them in two draws (the hull, the colours), each a hand inside the real one
      ============================================================== */
-  function tick(s, dt) {
-    const rec = s.rec;
-    if (!rec || !rec.group || !rec.group.parent) { abandon(s, "the aircraft is gone"); return; }
-    // SHOT DOWN IN THE AIR, IT FALLS. It used to be abandoned on the spot and
-    // hang where the rocket found it; now it is flown down ballistically until
-    // it meets a building or the ground (the "falling" phase below).
-    if (rec.destroyed && !s.crashed) {
-      if (s.phase === "air") {
-        s.phase = "falling"; s.t = 0;
-        s.rollRate = (Math.random() < 0.5 ? -1 : 1) * (0.12 + Math.random() * 0.25);
-      } else if (s.phase !== "falling") { abandon(s, "the aircraft was destroyed"); return; }
-    } else if (rec.taken) { abandon(s, "the aircraft was taken"); return; }
-
-    const before = { x: s.grp.position.x, y: s.grp.position.y, z: s.grp.position.z };
-    s.playerAboard = !!(CBZ.cabinRider && CBZ.cabinRider(rec));
-
-    switch (s.phase) {
-      case "turn": {
-        s.spd = 0; s.t += dt;
-        if (s.t >= TURN_S) {
-          s.t = 0; s.hold = 0; s.phase = "boarding";
-          if (ticket && ticket.shuttle === s) {
-            note("Now boarding " + s.id.toUpperCase() + " to " + s.to.name + " · stand " + (s.gate ? s.gate.id : "?") + ".", 4);
-          }
-        }
-        break;
-      }
-      case "boarding": {
-        s.spd = 0; s.t += dt;
-        // THE DOOR IS THE AIRPORT'S, NOT OURS. cityAircraftDoorSet is the same
-        // verb the boarding arc and the deplane use; setting it here is what
-        // makes a gate aeroplane read as one that is loading.
-        if (CBZ.cityAircraftDoorSet) { try { CBZ.cityAircraftDoorSet(rec, true); } catch (e) {} }
-        // A ticket HOLDS the aeroplane. Miss it anyway and the fare rolls to
-        // the next departure rather than evaporating — a missed connection is
-        // an annoyance, not a robbery.
-        const waiting = ticket && ticket.shuttle === s && !s.playerAboard;
-        if (waiting) s.hold += dt;
-        if (s.t >= BOARD_S && (!waiting || s.hold >= HOLD_MAX)) {
-          if (waiting) {
-            note("Flight " + s.id.toUpperCase() + " has closed. Your seat rolls to the next departure.", 4);
-            ticket.shuttle = null;
-          }
-          if (CBZ.cityAircraftDoorSet) { try { CBZ.cityAircraftDoorSet(rec, false); } catch (e) {} }
-          if (s.gate && s.gate.occupant === rec) s.gate.occupant = null;
-          // FILE THE PLAN: it picks the runway end the taxi goes to
-          s.flight = null;
-          try { planFlight(s); } catch (e) { try { console.error("[airline plan]", e); } catch (e2) {} }
-          /* A NOSE-IN STAND IS LEFT BACKWARDS. The kit parks every airliner
-             nose to the terminal (the jet bridge is on its L1 door), so the
-             departure starts with a PUSHBACK: a tug on the nose gear walks it
-             tail-first back to the taxiway centreline and swings it onto the
-             taxiway toward the runway end it will use; then it taxis. */
-          if (s.gate && s.gate.nose === "in") { s.pushGate = s.gate; s.phase = "push"; s.t = 0; s.spd = 0; pushStart(s); }
-          else { routeOut(s); s.phase = "taxiOut"; s.t = 0; }
-          if (s.playerAboard) note("Doors closed. " + s.at.code + " to " + s.to.code + " · taxiing to runway " + s.depEnd.name + ".", 4);
-        }
-        break;
-      }
-      case "push": {
-        const ap = s.at, g = s.pushGate;
-        const l = ap.toLocal(s.grp.position.x, s.grp.position.z);
-        const remain = l.lz - ap.taxiZ;
-        // which way along the taxiway: toward the connector for the end in use
-        const end = s.depEnd || endForCourse(ap, headingTo(ap.x, ap.z, s.to.x, s.to.z));
-        const conn = nearestConn(ap, end.sign * (ap.runway.len / 2 - 60));
-        const want = ap.dirWorld(conn >= (g ? g.lx : l.lx) ? 0 : Math.PI);   // local +X or -X
-        if (remain > 0.4) {
-          accelTo(s, Math.min(1.3, 0.25 + remain * 0.12), 0.35, dt);
-          const f = fwd(s.grp.rotation.y);
-          s.grp.position.x -= f.x * s.spd * dt; s.grp.position.z -= f.z * s.spd * dt;
-        } else {
-          s.spd = 0;
-          const dh = wrap(want - s.grp.rotation.y);
-          const step = Math.max(-0.14 * dt, Math.min(0.14 * dt, dh));
-          s.grp.rotation.y += step;
-          if (Math.abs(dh) < 0.03) {
-            s.grp.rotation.y = want;
-            pushEnd(s);
-            routeOut(s);
-            s.route.shift();                      // already on the taxiway centreline
-            s.phase = "taxiOut"; s.t = 0;
-          }
-        }
-        pushTug(s);
-        break;
-      }
-      case "taxiOut":
-      case "taxiIn": {
-        const wpt = s.route[s.wp];
-        if (!wpt) {
-          if (s.phase === "taxiOut") { s.phase = "lineup"; s.t = 0; }
-          else { s.phase = "park"; s.t = 0; }
-          break;
-        }
-        const d = dist(s.grp.position.x, s.grp.position.z, wpt.x, wpt.z);
-        const last = s.wp === s.route.length - 1;
-        const t = steer(s, wpt.x, wpt.z, TURN_RATE, dt);
-        // slow for a turn and for the last few metres — an airliner does not
-        // take a taxiway corner at 8 m/s.
-        const turnCut = 1 - Math.min(0.72, Math.abs(t.dh) * 0.55);
-        const target = Math.max(1.6, TAXI_SPD * turnCut * (last ? Math.min(1, d / 18) : 1));
-        accelTo(s, target, TAXI_ACC, dt);
-        advance(s, dt);
-        /* THE WATCHDOG, and it is not defensive padding. A turn-rate-limited
-           follower ORBITS any waypoint whose capture radius is smaller than
-           its own turn circle: at 8.5 m/s and 0.55 rad/s the circle is 15.5 m
-           against a 9 m capture, so one badly-approached corner is an airliner
-           doing laps of a taxiway intersection for ever — and a shuttle that
-           never departs is a departures board that counts down to nothing.
-           The turn-cut usually keeps the circle small enough; when it does not,
-           a waypoint that has stopped getting closer for 10 s is a waypoint
-           already made, so take it and fly. Cutting one corner is a far
-           smaller lie than a wedged network. */
-        if (s.wpBest == null || d < s.wpBest - 0.5) { s.wpBest = d; s.wpStale = 0; }
-        else s.wpStale += dt;
-        // The capture radius has to EXCEED the turn circle or the corner can
-        // never be made: 8.5 m/s at 0.55 rad/s is a 15.5 m circle, and the old
-        // 9 m sent the aeroplane round the intersection until the turn-cut
-        // bled off enough speed to fall inside it (measured: a 780 m taxi took
-        // 240 sim-seconds, an effective 3.2 m/s). 20 m captures cleanly, and
-        // cutting a taxiway corner by that much is what aircraft do anyway.
-        if (d < (last ? 2.2 : 20) || s.wpStale > 10) { s.wp++; s.wpBest = null; s.wpStale = 0; }
-        break;
-      }
-      case "lineup": {
-        // swing onto the centreline heading, then release the brakes.
-        const dh = wrap(s.depEnd.dir - s.grp.rotation.y);
-        const step = Math.max(-TURN_RATE * dt, Math.min(TURN_RATE * dt, dh));
-        s.grp.rotation.y += step;
-        accelTo(s, 1.2, TAXI_ACC, dt);
-        advance(s, dt);
-        if (Math.abs(dh) < 0.02) {
-          s.grp.rotation.y = s.depEnd.dir;
-          s.phase = "roll"; s.t = 0;
-          armAir(s);
-          if (s.playerAboard) note("Cleared for take-off, runway " + s.depEnd.name + ".", 3);
-        }
-        break;
-      }
-      case "roll": {
-        accelTo(s, V_CLIMB, ROLL_ACC, dt);
-        // hold the centreline: steer at the far threshold, gently.
-        const far = s.at.toWorld(s.depEnd.sign * -(s.at.runway.len / 2 - 20), 0);
-        steer(s, far.x, far.z, 0.25, dt);
-        advance(s, dt);
-        if (s.spd >= VR) {
-          s.phase = "air"; s.t = 0;
-          s.liftoff = { x: s.grp.position.x, z: s.grp.position.z };
-        }
-        break;
-      }
-      case "air": {
-        const F = s.flight;
-        const P = s.grp.position;
-        const W = F.wps;
-        // the turn the aeroplane can actually fly: standard bank at this speed
-        const omega = G * Math.tan(MAX_BANK) / Math.max(40, s.spd);
-        // ---- lateral: the waypoint chain, then the localizer
-        if (!s.onFinal) {
-          // A WAYPOINT IS PASSED BY A HALF-PLANE, never by a capture radius:
-          // a 6 km turn circle orbits any radius smaller than itself. The
-          // fly-by lead starts the turn early by R tan(turn/2).
-          const a = W[s.awp - 1], b = W[s.awp], c = W[s.awp + 1];
-          const lx = b.x - a.x, lz = b.z - a.z, ll = Math.hypot(lx, lz) || 1;
-          const along = ((P.x - b.x) * lx + (P.z - b.z) * lz) / ll;
-          let lead = 0;
-          if (c) {
-            const ox = c.x - b.x, oz = c.z - b.z, ol = Math.hypot(ox, oz) || 1;
-            const turn = Math.acos(Math.max(-1, Math.min(1, (lx * ox + lz * oz) / (ll * ol))));
-            lead = Math.min((s.spd / omega) * Math.tan(Math.min(turn, 2.4) / 2), 0.45 * Math.min(ll, ol));
-          }
-          if (along >= -lead) { s.awp++; if (s.awp > F.iIF) s.onFinal = true; }
-        }
-        let t;
-        if (s.onFinal) {
-          // THE LOCALIZER: pursue a point on the extended centreline ahead,
-          // which lines the aeroplane up smoothly from any intercept angle.
-          const ad = F.ad;
-          const alongTd = (P.x - F.TD.x) * ad.x + (P.z - F.TD.z) * ad.z;   // negative before the aiming point
-          const ahead = Math.max(0, Math.min(-alongTd, Math.max(900, s.spd * 22)));
-          t = steer(s, F.TD.x + ad.x * (alongTd + ahead), F.TD.z + ad.z * (alongTd + ahead), omega * 1.5, dt);
-        } else {
-          t = steer(s, W[s.awp].x, W[s.awp].z, omega, dt);
-        }
-        // path distance left to the touchdown point
-        const rem = s.onFinal
-          ? Math.max(0, -((P.x - F.TD.x) * F.ad.x + (P.z - F.TD.z) * F.ad.z))
-          : Math.hypot(W[s.awp].x - P.x, W[s.awp].z - P.z) + F.cum[s.awp];
-        s.rem = rem;
-        // ---- speed: a closed form of distance flown and distance left, so
-        // crossing the threshold at V_APP is arithmetic, not a hope
-        const vDep = Math.min(V_CRUISE, V_CLIMB + s.flown * 0.012);
-        let vArr;
-        if (rem <= F.fafD) vArr = V_APP + (V_FAF - V_APP) * clamp01((rem - 400) / Math.max(1, F.fafD - 400));
-        else if (rem <= F.fafD + IF_LEG) vArr = V_FAF + (V_TERM - V_FAF) * clamp01((rem - F.fafD) / IF_LEG);
-        else vArr = Math.min(V_CRUISE, V_TERM + (rem - F.fafD - IF_LEG) * 0.004);
-        const vWant = Math.min(vDep, vArr);
-        accelTo(s, vWant, s.spd > vWant ? (rem < F.fafD ? 1.2 : 0.9) : 1.5, dt);
-        const mv = advance(s, dt);
-        s.flown += Math.hypot(mv.dx, mv.dz);
-        // ---- vertical: the closed-form profile (see the header)
-        const want = profAlt(F, s.flown, rem);
-        const prevAlt = s.alt;
-        // ease rather than snap, so the profile's corners are rounded the way
-        // an aeroplane rounds them; tighter near the ground, where the lag is
-        // the difference between a landing and a go-around
-        s.alt += (want - s.alt) * Math.min(1, dt * (s.onFinal && s.alt - F.arrY < 25 ? 3.6 : 1.4));
-        P.y = s.alt;
-        s.vy = (s.alt - prevAlt) / Math.max(1e-4, dt);
-        // attitude: pitch from the actual flight-path angle, bank from the
-        // actual turn rate (a coordinated turn: tan(bank) = omega v / g)
-        const fpa = s.spd > 1 ? Math.atan2(s.vy, s.spd) : 0;
-        s.pitch += (Math.max(-MAX_PITCH, Math.min(MAX_PITCH, fpa)) - s.pitch) * Math.min(1, dt * 2);
-        const bWant = Math.max(-MAX_BANK, Math.min(MAX_BANK, Math.atan(t.rate * s.spd / G)));
-        s.bank += (bWant - s.bank) * Math.min(1, dt * 2);
-        s.grp.rotation.z = s.pitch; s.grp.rotation.x = s.bank;
-        // ---- what it flies into
-        if (strikeCheck(s, before, false)) return;
-        // ARE THE WHEELS DOWN? Either the profile has flown you onto the
-        // ground near the aiming point, OR you are PAST it measured along the
-        // landing direction (a distance test alone grows again the moment you
-        // overfly the mark: a go-around nobody asked for).
-        const ld = F.ad;
-        const past = (P.x - s.td.x) * ld.x + (P.z - s.td.z) * ld.z;
-        if (s.onFinal && ((s.alt - F.arrY < 0.35 && rem < 90) || past >= 0)) {
-          P.y = F.arrY; s.alt = F.arrY;
-          s.pitch = 0; s.bank = 0; s.vy = 0;
-          s.grp.rotation.z = 0; s.grp.rotation.x = 0;
-          s.phase = "rollout"; s.t = 0;
-          // arriving: the far field is now home.
-          const prev = s.at; s.at = s.to; s.to = prev;
-          s.flight = null;
-          s.gate = freeGate(s.at, rec);
-          if (!s.gate) { s.stranded = true; s.gate = s.at.gates[0] || null; }
-          if (s.gate) s.gate.occupant = rec;
-          if (s.playerAboard) note("Welcome to " + s.at.name + ".", 4);
-        }
-        break;
-      }
-      case "falling": {
-        // SHOT DOWN: no lift, no pilot. Gravity, the momentum it had, the
-        // nose dropping and a slow roll, a smoke trail down the arc — until
-        // it meets a building or the ground.
-        const P = s.grp.position;
-        s.t += dt;
-        s.vy = (s.vy || 0) - G * 0.85 * dt;
-        s.spd = Math.max(30, s.spd - 2.5 * dt);
-        advance(s, dt);
-        P.y += s.vy * dt;
-        s.alt = P.y;
-        s.pitch = Math.max(-1.1, s.pitch - dt * 0.3);
-        s.bank += (s.rollRate || 0) * dt;
-        s.grp.rotation.z = s.pitch; s.grp.rotation.x = s.bank;
-        s.smokeT = (s.smokeT || 0) - dt;
-        if (s.smokeT <= 0 && CBZ.cityCrashSmoke) { s.smokeT = 0.08; try { CBZ.cityCrashSmoke(P.x, P.y + 2, P.z); } catch (e) {} }
-        if (strikeCheck(s, before, true)) return;
-        if (s.t > 90) { crash(s, { x: P.x, y: groundY(P.x, P.z), z: P.z, building: false }); return; }
-        break;
-      }
-      case "rollout": {
-        /* BRAKE AS HARD AS THE CONCRETE LEFT DEMANDS. The nominal rate stops
-           an aeroplane that crossed the threshold at V_APP inside every field
-           in the network (the shortFields audit checks exactly that), but a
-           runway is a hard limit rather than a target: if anything ever puts
-           an aircraft down long or fast, standing on the brakes is what a crew
-           does, and running off the end into the sea is not an option the
-           simulation should keep open. Solved from the runway actually
-           remaining, so it is a no-op on a normal landing. */
-        const l = s.at.toLocal(s.grp.position.x, s.grp.position.z);
-        const remain = Math.max(20, s.at.runway.len / 2 - (-s.arrEnd.sign) * l.lx - 25);
-        const need = (s.spd * s.spd - TAXI_SPD * TAXI_SPD) / (2 * remain);
-        accelTo(s, TAXI_SPD, Math.max(BRAKE, need), dt);
-        const far = s.at.toWorld(s.arrEnd.sign * -(s.at.runway.len / 2 - 20), 0);
-        steer(s, far.x, far.z, 0.2, dt);
-        advance(s, dt);
-        if (s.spd <= TAXI_SPD + 0.1) { routeIn(s); s.phase = "taxiIn"; s.t = 0; }
-        break;
-      }
-      case "park": {
-        s.spd = 0;
-        // settle exactly on the stand so the next departure starts from the
-        // stand the field declared, not from where the taxi happened to stop.
-        if (s.gate) {
-          s.grp.position.x += (s.gate.x - s.grp.position.x) * Math.min(1, dt * 2.5);
-          s.grp.position.z += (s.gate.z - s.grp.position.z) * Math.min(1, dt * 2.5);
-          const dh = wrap(s.gate.worldHeading - s.grp.rotation.y);
-          s.grp.rotation.y += dh * Math.min(1, dt * 2.5);
-        }
-        s.t += dt;
-        if (s.t > 3) {
-          if (s.gate) { s.grp.position.set(s.gate.x, 0, s.gate.z); s.grp.rotation.y = s.gate.worldHeading; }
-          if (CBZ.cityAircraftDoorSet) { try { CBZ.cityAircraftDoorSet(rec, true); } catch (e) {} }
-          if (CBZ.cityDeplane && !s.playerAboard) { try { CBZ.cityDeplane(rec, { limit: 6 }); } catch (e) {} }
-          if (ticket && ticket.shuttle === s && s.playerAboard) {
-            note("Arrived at " + s.at.name + ". Mind the step.", 4);
-            ticket = null; CBZ.airlineTicket = null;
-          }
-          rec._airlineGate = s.gate;
-          s.phase = "turn"; s.t = 0;
-        }
-        break;
-      }
+  function farMake() {
+    const THREE = window.THREE; if (!THREE || far) return; const A = CBZ.city && CBZ.city.arena; if (!A || !A.root) return;
+    const pos = [[], []], face = function (k, q) { for (let i = 1; i + 1 < q.length; i++) pos[k].push.apply(pos[k], q[0].concat(q[i], q[i + 1])); };
+    // the tube: nose at +x, eight sides; [x, radius, height of its middle]
+    const S = [[18.4, .2, 3.3], [17.2, 1.1, 3.5], [14.5, 1.85, 3.85], [-8, 1.9, 3.85], [-14, 1.2, 4.5], [-18.6, .3, 5.2]], ring = function (s) { const o = []; for (let i = 0; i < 8; i++) { const a = (i + .5) * Math.PI / 4; o.push([s[0], s[2] + Math.sin(a) * s[1], Math.cos(a) * s[1]]); } return o; };
+    for (let i = 1; i < S.length; i++) { const a = ring(S[i - 1]), b = ring(S[i]); for (let j = 0; j < 8; j++) { const n = (j + 1) % 8; face(i === S.length - 1 ? 1 : 0, [a[j], a[n], b[n], b[j]]); } }
+    // wings, tailplane and fin: thin slabs, both faces
+    const slab = function (k, p, t) { const a = p.map(function (q) { return [q[0], q[1] + t, q[2]]; }), b = p.map(function (q) { return [q[0], q[1] - t, q[2]]; }); face(k, a); face(k, b.slice().reverse()); };
+    for (const s of [1, -1]) { const w = [[4.5, 2.9, s * 1.5], [-3.6, 3.9, s * 17.4], [-5, 3.9, s * 17.4], [-3.6, 2.9, s * 1.5]], h = [[-14.4, 5, s * .3], [-17, 5.5, s * 6], [-18.3, 5.5, s * 6], [-17.8, 5, s * .3]]; if (s > 0) { w.reverse(); h.reverse(); } slab(0, w, .16); slab(0, h, .1);
+      const e = function (x, r) { const o = []; for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; o.push([x, 2 + Math.sin(a) * r, s * 5.7 + Math.cos(a) * r]); } return o; }, a = e(5.6, .95), b = e(1.6, .7); for (let j = 0; j < 6; j++) { const n = (j + 1) % 6; face(1, [a[j], a[n], b[n], b[j]]); } face(1, a.slice().reverse()); }
+    for (const s of [1, -1]) { const f = [[-11.6, 5.4, s * .14], [-16.6, 11.4, s * .14], [-18.6, 11.4, s * .14], [-17.6, 5.4, s * .14]]; if (s < 0) f.reverse(); face(1, f); }
+    const c = new THREE.Color(), n = LINES.length, geo = pos.map(function (q) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(q, 3)); g.computeVertexNormals(); return g; });
+    const mesh = geo.map(function (g, k) { const m = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide }), n); m.name = "far airliners"; m.frustumCulled = false; m.castShadow = m.receiveShadow = false; m.raycast = function () {}; m.userData.dynamic = true; m.count = 0; for (let i = 0; i < n; i++) m.setColorAt(i, c.setHex(k ? LINES[i].livery || 0x2d5fb0 : 0xe8eaec)); A.root.add(m); return m; });
+    far = { mesh: mesh, m: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(0, 0, 0, "YXZ"), v: new THREE.Vector3(), one: new THREE.Vector3(1, 1, 1), c: c, root: A.root };
+  }
+  function farDraw(cam) {
+    if (!far) farMake(); if (!far) return; const S = CBZ.sight ? CBZ.sight() : null, most = Math.max(1200, (S && S.horizon) || 4000) + 100; let n = 0;
+    for (const L of LINES) {
+      if (L.out) continue; const p = L.pose, d = Math.hypot(p.x - cam.x, p.y - cam.y, p.z - cam.z); if (d > most || L.on && d < 260) continue;
+      far.e.set(p.b, p.h, p.p); far.m.compose(far.v.set(p.x, p.y, p.z), far.q.setFromEuler(far.e), far.one); far.mesh[0].setMatrixAt(n, far.m); far.mesh[1].setMatrixAt(n, far.m); far.mesh[1].setColorAt(n, far.c.setHex(L.livery || 0x2d5fb0)); n++;
     }
-
-    // THE AIRFRAME WORKS THE LEG (city/airframes.js): engines spool on the
-    // push, flaps out for the roll and the approach, gear up after a positive
-    // climb and down on the descent, strobes on the runway and aloft, beacon
-    // whenever the engines turn, landing lights low.
-    if (CBZ.airframes && CBZ.airframes.rig(s.grp)) {
-      const a = s._afs || (s._afs = { gear: 1, running: false, power: 0, lights: "nav", flap: 0 });
-      const air = s.phase === "air", alt = s.alt || 0, prev = s._afAlt == null ? alt : s._afAlt;
-      const climb = (alt - prev) / Math.max(1e-3, dt);
-      s._afAlt = alt;
-      a.running = s.phase !== "boarding" && s.phase !== "turn";
-      a.power = s.phase === "roll" ? 1 : (air ? (climb > 0.5 ? 0.9 : 0.45) : (a.running ? 0.12 : 0));
-      if (!air) a.gear = 1;
-      else if (alt > 45 && climb > 0.5) a.gear = 0;
-      else if (alt < 260 && climb < -0.5) a.gear = 1;
-      a.flap = s.phase === "roll" || s.phase === "lineup" || (air && alt < 300) || s.phase === "rollout" ? 0.6 : 0;
-      a.lights = air || s.phase === "roll" || s.phase === "lineup" || s.phase === "rollout" ? "on" : "nav";
-      a.landing = a.lights === "on" && alt < 300;
-      a.ail = Math.max(-1, Math.min(1, (s.bank || 0) * 1.5));
-      CBZ.airframes.animate(s.grp, a, dt);
-    }
-    // keep the boardable record's own fields honest — 20 systems read these.
-    rec.heading = s.grp.rotation.y;
-    // AND CARRY WHOEVER IS IN THE CABIN. island_airport.js owns the room; this
-    // is the one call that tells it the room moved.
-    if (s.playerAboard && CBZ.cabinCarry) {
-      CBZ.cabinCarry(rec, s.grp.position.x - before.x, s.grp.position.y - before.y, s.grp.position.z - before.z);
-    }
+    for (const m of far.mesh) { m.count = n; m.visible = n > 0; if (n) { m.instanceMatrix.needsUpdate = true; } } if (n && far.mesh[1].instanceColor) far.mesh[1].instanceColor.needsUpdate = true;
   }
 
-  /* ==============================================================
-     BOOT / REBUILD. Landmass builders re-run on a world rebuild and
-     hand us a fresh `placed` fleet; every shuttle we hold is then a
-     ghost pointing at a detached group.
-     ============================================================== */
-  function boot() {
-    shuttles.length = 0;
-    uid = 0;
-    if (CFG.AIRLINE_V1 === false) return;
-    if (!CBZ.airports || CBZ.airports.length < 2) return;
-    bindGates();
-    // ONE SHUTTLE PER FIELD, each pointed at the busiest other field. Two
-    // airports therefore give two aeroplanes passing each other in the air,
-    // which is exactly the reading the owner asked for and costs two hulls
-    // that were already built and parked.
-    for (let i = 0; i < CBZ.airports.length; i++) {
-      const ap = CBZ.airports[i];
-      const others = CBZ.airportOthers(ap);
-      if (!others.length) continue;
-      let dest = others[0];
-      for (const o of others) if (o.hub && !ap.hub) dest = o;
-      let claimed = null;
-      for (let k = 0; k < ap.gates.length; k++) {
-        const g = ap.gates[k];
-        const rec = g.occupant;
-        if (rec && rec.group && rec.group.parent && !rec.taken && !rec.destroyed && !rec._airlineShuttle) {
-          claimed = rec; break;
-        }
-      }
-      if (!claimed) continue;
-      const s = makeShuttle(claimed, ap, dest);
-      claimed._airlineShuttle = s;
-      // stagger the two so they are never in the same phase — half a turn
-      // apart means one is boarding while the other is airborne.
-      s.t = i * (TURN_S / 2);
-      shuttles.push(s);
-    }
-  }
-  CBZ.airlineReset = boot;
-
+  // ---------------------------------------------------------------- every frame
+  let cityRef = null, coming = null;
   CBZ.onUpdate(42.9, function (dt) {
-    if (CFG.AIRLINE_V1 === false) return;
-    if (!CBZ.game || CBZ.game.mode !== "city") return;
+    if (CFG.AIRLINE_V1 === false || !CBZ.game || CBZ.game.mode !== "city") return;
     if (!CBZ.airports || CBZ.airports.length < 2) return;
-    if (cityRef !== CBZ.city) { cityRef = CBZ.city; boot(); }
-    if (!shuttles.length) return;
-    if (dt > 0.25) dt = 0.25;                 // a stall must not teleport an aeroplane
-    for (let i = shuttles.length - 1; i >= 0; i--) {
-      const s = shuttles[i];
-      // A FIELD THE CITY STREAMER BUILT AGAIN (it frees a far airfield and
-      // re-runs its builder on the way back) registers a fresh record under
-      // the same id. A shuttle bound for it flies to the live one: holding the
-      // old record held the whole old airfield (its group, its 42 MB ground)
-      // for as long as the shuttle flew.
-      const fresh = s.to && CBZ.airportById ? CBZ.airportById(s.to.id) : null;
-      if (fresh && fresh !== s.to) s.to = fresh;
-      try { tick(s, dt); } catch (e) { try { console.error("[airline]", s.id, e); } catch (e2) {} abandon(s, "a fault"); }
-      if (s.dead) shuttles.splice(i, 1);
+    const A = CBZ.city && CBZ.city.arena; if (cityRef !== A) { cityRef = A; coming = bootSteps(); }
+    if (coming) { try { if (coming.next().done) coming = null; } catch (e) { coming = null; console.error("[airline]", e); } return; }
+    if (!ready) return;
+    if (dt > 0.25) dt = 0.25;                            // (a stall does not throw an aeroplane)
+    let ride = null; if (CBZ.cabinRider) for (const L of LINES) if (L.rec && CBZ.cabinRider(L.rec)) ride = L;
+    tickClock(dt, !!ride);
+    const P = CBZ.player, cam = CBZ.camera ? CBZ.camera.position : P.pos, R = reach();
+    for (const L of LINES) {
+      if (L.out) { if (T < L.out) continue; poseAt(L, T, L.pose); if (Math.hypot(L.pose.x - cam.x, L.pose.z - cam.z) < R * 2 || L.pose.ph !== PH.air) continue; L.out = 0; }
+      if (L.on && lost(L)) continue;
+      const was = L.pose.ph, leg = L.pose.leg; poseAt(L, T, L.pose);
+      const d = Math.hypot(L.pose.x - cam.x, L.pose.y - cam.y, L.pose.z - cam.z);
+      if (L === ride || d < (L.on ? R * 1.2 : R)) body(L); else if (L.on) stow(L);
+      if (L.rec && L.on) set(L, dt);
+      if (L === ride) says(L, was, leg);
     }
+    for (let i = FALL.length - 1; i >= 0; i--) if (fall(FALL[i], dt)) FALL.splice(i, 1);
+    if (ticket && !ride && T > ticket.go) {              // it has gone without him: the seat is one in the next
+      const d = CBZ.airline.departures(ticket.from).find(function (q) { return q.to === ticket.to && q.go > T + 20; });
+      if (d) { const pr = ticket.price; ticket = CBZ.airlineTicket = Object.assign(d, { from: ticket.from, price: pr }); note("It has gone without you. Your seat is on " + d.flight + " at " + clock(d.go) + ".", 4.5); }
+    }
+    farDraw(cam);
   });
-
-  /* ==============================================================
-     THE TICKET COUNTER'S SIDE OF THE WALL. city/ticketing.js owns
-     the desk, the prompt and the money; this owns what a seat IS.
-     ============================================================== */
-  // Roughly how long until this shuttle is next boarding at `ap`, in seconds.
-  // Honest about the phases it cannot time precisely (an airborne leg depends
-  // on where it is), which is why the airborne case measures real distance.
-  function etaBoarding(s, ap) {
-    if (s.at === ap) {
-      if (s.phase === "turn") return Math.max(0, TURN_S - s.t);
-      if (s.phase === "boarding") return 0;
-      return null;                          // it is leaving; catch the next one
-    }
-    if (s.to !== ap) return null;
-    let d = 0;
-    // a planned leg averages ~115 m/s from liftoff to touchdown (the climb,
-    // the 290 kt en route, the 140 kt final)
-    if (s.phase === "air") d = (s.rem || 0) / 115 + 70;     // + rollout, taxi in, turnaround
-    else d = (s.flight ? s.flight.total : (s.legD || 60000)) / 115 + 160;
-    return d;
+  function says(L, was, leg) {
+    const p = L.pose, f = L.legs[p.leg].film;
+    if (was === p.ph) return;
+    if (p.ph === PH.push) note("Doors closed. " + f.to.name + ", " + Math.max(1, Math.round((f.on - f.off) / sph() * 60 / 10) * 10) + " minutes.", 4);
+    else if (p.ph === PH.stand && was === PH.park) { note(f.from.name + ".", 3); if (ticket && ticket.line === L) { ticket = null; CBZ.airlineTicket = null; } }
   }
 
-  CBZ.airlineDepartures = function (ap) {
-    const out = [];
-    if (!ap) return out;
-    for (let i = 0; i < shuttles.length; i++) {
-      const s = shuttles[i];
-      if (s.dead) continue;
-      const other = s.at === ap ? s.to : (s.to === ap ? s.at : null);
-      if (!other) continue;
-      const eta = etaBoarding(s, ap);
-      if (eta == null) continue;
-      out.push({
-        shuttle: s, id: s.id, to: other, eta: eta,
-        gate: s.at === ap && s.gate ? s.gate.id : null,
-        boarding: s.at === ap && s.phase === "boarding",
-        price: fare(ap, other),
-      });
-    }
-    out.sort(function (a, b) { return a.eta - b.eta; });
-    return out;
-  };
-
-  CBZ.airlineBook = function (dep) {
-    if (!dep || !dep.shuttle || dep.shuttle.dead) return null;
-    ticket = {
-      shuttle: dep.shuttle, id: dep.shuttle.id,
-      from: dep.shuttle.at, to: dep.to, price: dep.price,
-      gate: dep.gate, bought: true,
-    };
-    CBZ.airlineTicket = ticket;
-    return ticket;
-  };
-
-  CBZ.airlineCancelTicket = function () { ticket = null; CBZ.airlineTicket = null; };
-  CBZ.airlineFare = fare;
-
   /* ==============================================================
-     THE RATCHET. `stranded` is a shuttle that landed with nowhere to
-     park — the one failure that silently wedges the network. Pinned
-     at 0. `crewed` is reported beside it because "planes flown by
-     pilots" is the ask, and a flight whose cockpit seats are empty
-     while somebody is watching is the failure of it.
+     THE BOARD, THE DESK
      ============================================================== */
-  /* IS THIS FIELD LONG ENOUGH FOR THE AEROPLANE THE NETWORK FLIES? Pure
-     arithmetic off this file's own constants and the field's own runway, so it
-     is answerable without flying anything and it stays true when somebody
-     retunes an acceleration. `shortFields` is what stops the next airport
-     being declared with 400 m of runway and discovering it by watching an
-     airliner drive into the sea. 1.15 is the margin a real field is built to. */
-  const TAKEOFF_RUN = (VR * VR) / (2 * ROLL_ACC);
-  const LANDING_RUN = (V_APP * V_APP) / (2 * BRAKE);
-  function fieldTooShort(ap) {
-    if (!ap || !ap.runway) return false;
-    if (ap.runway.len < TAKEOFF_RUN * 1.15) return true;
-    return (ap.runway.len - ap.runway.tdz) < LANDING_RUN * 1.15;
+  function fare(a, b) { return Math.round((N.fare + CBZ.airportDistance(a, b) * N.farePerM) / 10) * 10; }
+  function same(a, b) { return !!a && !!b && a.id === b.id; }
+  function departures(ap) {
+    const out = []; if (!ready || !ap || T == null) return out;
+    for (const L of LINES) for (let k = 0; k < L.legs.length; k++) {
+      const g = L.legs[k], f = g.film; if (!same(f.from, ap)) continue; let go = nextGo(L, k, T); if (L.out && go < L.out) go += PERIOD * Math.ceil((L.out - go) / PERIOD);
+      const here = go - T < g.stand, left = go - T, st = here ? (g.stand - left < BOARD_FROM ? "Landed" : left > DOORS ? "Boarding" : "Closed") : "On time";
+      out.push({ line: L, leg: k, flight: flightNo(L, k), from: f.from, to: f.to, gate: f.gf, board: go - g.stand + BOARD_FROM, shut: go - DOORS, go: go, at: go + f.dur, price: fare(f.from, f.to), state: st });
+    }
+    return out.sort(function (a, b) { return a.go - b.go; });
   }
+  function arrivals(ap) {
+    const out = []; if (!ready || !ap || T == null) return out;
+    for (const L of LINES) for (let k = 0; k < L.legs.length; k++) {
+      const f = L.legs[k].film; if (!same(f.to, ap) || L.out) continue; let at = nextGo(L, k, T) + f.dur; if (at - PERIOD > T) at -= PERIOD;
+      out.push({ line: L, flight: flightNo(L, k), from: f.from, gate: f.gt, at: at, state: at - T < f.dur ? (at - T < f.dur - f.on ? "Landed" : "On the way") : "On time" });
+    }
+    return out.sort(function (a, b) { return a.at - b.at; });
+  }
+  function standing(ap) { const o = []; for (const L of LINES) { const p = L.pose; if (L.out || p.ph !== PH.stand) continue; const f = L.legs[p.leg].film; if (same(f.from, ap)) o.push({ line: L, rec: L.on ? L.rec : null, gate: f.gf, to: f.to, flight: flightNo(L, p.leg), since: p.t, left: p.left, boarding: p.t > BOARD_FROM && p.left > DOORS }); } return o; }
+  CBZ.airline = {
+    now: function () { return T; }, clock: clock, departures: departures, arrivals: arrivals, standing: standing, fare: fare, PH: PH,
+    book: function (d) { ticket = d ? Object.assign({}, d, { bought: CBZ.now || 0 }) : null; CBZ.airlineTicket = ticket; return ticket; },
+    cancel: function () { ticket = null; CBZ.airlineTicket = null; },
+    lineOf: function (rec) { return rec && rec._line || null; }, lines: function () { return LINES; }, period: function () { return PERIOD; }, poseAt: poseAt, solve: solve, boot: boot,
+    bootSteps: function* (A) { cityRef = A; coming = null; yield* bootSteps(); },          // (with the world, under its card: frontier/airports.js)
+    clash: clash, uses: uses, lineUp: function (d, p) { const R = lineUp(d, p); PERIOD = R.period; return R; },
+  };
 
+  // Is every runway long enough, does every plan clear the ground, did every leg come down on the middle line?
   CBZ.airlineAudit = function () {
-    let stranded = 0, crewed = 0, airborne = 0, unclear = 0;
-    const rows = [];
-    let shortFields = 0;
-    const shortWhere = [];
-    if (CBZ.airports) {
-      for (const ap of CBZ.airports) {
-        if (fieldTooShort(ap)) { shortFields++; shortWhere.push(ap.code + ":" + Math.round(ap.runway.len) + "m"); }
-      }
-    }
-    for (let i = 0; i < shuttles.length; i++) {
-      const s = shuttles[i];
-      if (s.stranded) stranded++;
-      if (s.phase === "air") airborne++;
-      let pilots = 0;
-      const cab = s.grp && s.grp.userData && s.grp.userData.cabin;
-      if (cab && cab.seats) {
-        for (const seat of cab.seats) if (seat.cockpit && seat.occupant) pilots++;
-      }
-      if (pilots > 0) crewed++;
-      const F = s.flight;
-      rows.push({
-        id: s.id, phase: s.phase, at: s.at.code, to: s.to.code,
-        spd: Math.round(s.spd), alt: Math.round(s.alt), pilots: pilots,
-        gate: s.gate ? s.gate.id : null,
-        plan: F ? {
-          dep: F.de.name, arr: F.ae.name, km: +(F.total / 1000).toFixed(1), cruise: Math.round(F.cruise),
-          climbDeg: +(Math.atan(F.tanC) / DEG).toFixed(1), gsDeg: +(Math.atan(F.tanGS) / DEG).toFixed(1),
-          dogleg: !!F.M, residual: F.residual || 0, samples: F.samples || 0,
-        } : null,
-      });
-      if (F && F.residual > 0) unclear++;
-    }
-    return {
-      shuttles: shuttles.length, airborne: airborne, crewed: crewed,
-      // RATCHET: filed plans that could not be made to clear every building
-      // and the terrain (0 = every flight in the sky is above what it flies over)
-      unclear: unclear, cruiseAlt: CRUISE_ALT,
-      stranded: stranded, ticket: ticket ? ticket.id : null, rows: rows,
-      shortFields: shortFields, shortWhere: shortWhere,
-      takeoffRun: Math.round(TAKEOFF_RUN), landingRun: Math.round(LANDING_RUN),
-    };
+    const rows = [], seen = new Set(); let unclear = 0, wide = 0, short = 0;
+    for (const ap of CBZ.airports || []) if (ap.gates.length && (ap.runway.len < takeoffRun() * 1.15 || ap.runway.len - ap.runway.tdz < landingRun() * 1.15)) short++;
+    for (const L of LINES) for (const g of L.legs) { const f = g.film, F = f.plan, key = f.from.id + f.gf.id + f.to.id + f.gt.id; if (seen.has(key)) continue; seen.add(key); if (F.residual > 0) unclear++; if (F.miss > 3) wide++; rows.push({ leg: f.from.code + " " + f.gf.id + " > " + f.to.code + " " + f.gt.id, s: Math.round(f.dur), air: Math.round(f.on - f.off), km: +(F.total / 1000).toFixed(1), cruise: Math.round(F.cruise), residual: F.residual || 0, miss: +(F.miss || 0).toFixed(1) }); }
+    return { lines: LINES.length, period: PERIOD, airborne: LINES.filter(function (L) { return !L.out && L.pose.ph === PH.air; }).length, real: LINES.filter(function (L) { return L.on; }).length, out: LINES.filter(function (L) { return L.out; }).length, unclear: unclear, wide: wide, shortFields: short, ticket: ticket ? ticket.flight : null, rows: rows };
   };
 })();

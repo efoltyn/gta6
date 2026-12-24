@@ -392,7 +392,7 @@
       const highSide = kind !== "timber" && H(0x3b35) < 0.6;
       flanks.forEach(function (f, fi) {
         const L = f.span;
-        const ghost = fi === ghostSide && L >= 11;
+        const ghost = fi === ghostSide && L >= 11 && !(ctx.air && ctx.air(f.s) < 8);      // (an advertisement three metres from the next wall is read by nobody)
         const Lg = ghost ? Math.min(L * 0.46, 7.2) : 0;
         const holes = [];
         for (let k = 0; k < ST; k++) {

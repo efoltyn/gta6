@@ -20,7 +20,7 @@
    And a changed man is given up sooner (city/wanted.js: the clock runs faster).
 
    THE BORDER. Their army stops at it, and their warrant does not count on the
-   other side: two stars at most, the neighbours' own police want no trouble. Come
+   other side (in Frontier it goes by who gets on with whom: over()): two stars at most, the neighbours' own police want no trouble. Come
    back within three days and they remember.
 
    HANDS UP. With soldiers in front of you who see you: they hold their fire,
@@ -103,7 +103,23 @@
   //  THE BORDER
   // ================================================================
   function store() { const w = g.cityWorld, h = w && w.version === 2 ? w : g; return h.wantedAbroad || (h.wantedAbroad = {}); }
-  function land() { const P = CBZ.player; return CBZ.countryAt && P && P.pos ? safe(function () { return CBZ.countryAt(P.pos.x, P.pos.z); }) : null; }
+  function land() { const P = CBZ.player; const f = CBZ.landAt || CBZ.countryAt; return f && P && P.pos ? safe(function () { return f(P.pos.x, P.pos.z); }) : null; }
+  /* SIXTEEN COUNTRIES, A MILE ACROSS (src/frontier/lands.js). What he did counts where he did it. A friend of theirs hands him over:
+     the stars come with him, and both want him. Whoever cannot stand them is glad of it. The rest look away, unless it was so
+     much that nobody can (one star). And where he is wanted already they have not forgotten him. */
+  function over(from, at, n, S) {
+    const F = CBZ.frontier, L = F && F.on && F.lands; if (!L) return false;
+    const a = L.index(from), b = L.index(at), ha = L.head(a), hb = L.head(b), kesh = a === L.KESH || b === L.KESH;
+    const friends = !kesh && (ha === hb || F.realm.allied(ha, hb) || F.realm.likes(ha, hb) >= 25), foes = !kesh && !friends && F.realm.likes(ha, hb) <= -30;
+    S[from] = { stars: n, day: day() }; if (CBZ.armyHunt && CBZ.armyHunt.home && !friends) safe(function () { CBZ.armyHunt.home(); });
+    const old = S[at] && day() - S[at].day <= REMEMBER ? S[at].stars : 0; delete S[at];
+    const want = Math.max(old, friends ? n : !foes && n >= 4 ? 1 : 0);
+    if (want < n) safe(function () { CBZ.cityReduceWanted(n - want); }); else if (want > n && CBZ.cityRaiseStars) safe(function () { CBZ.cityRaiseStars(want, "still wanted here"); });
+    if (want < n && !old) D = null;
+    HOMELAND = want ? at : null;
+    note(old ? "They have not forgotten you in " + L.short(b) + "." : friends ? L.short(b) + " and " + L.short(a) + " are friends. They are after you here as well." : want ? "You are over the border. " + L.short(b) + " keeps an eye on you." : "You are over the border. " + L.short(a) + "'s police stop here.", 4);
+    return true;
+  }
   function border(dt) {
     if ((borderT -= dt) > 0) return; borderT = 1;
     const at = land(); if (!at) return;
@@ -111,6 +127,7 @@
     if (!((g.wanted | 0) >= 1)) { HOMELAND = null; if (S[at] && day() - S[at].day <= REMEMBER && (g.wanted | 0) < S[at].stars) { const n = S[at].stars; delete S[at]; if (CBZ.cityRaiseStars) safe(function () { CBZ.cityRaiseStars(n, "still wanted here"); }); note("They have not forgotten you here.", 3.4); HOMELAND = at; } else if (S[at] && day() - S[at].day > REMEMBER) delete S[at]; return; }
     if (HOMELAND == null) { HOMELAND = at; return; }                                 // (whose stars these are)
     if (at === HOMELAND) return;
+    if (over(HOMELAND, at, g.wanted | 0, S)) return;
     const n = g.wanted | 0; S[HOMELAND] = { stars: Math.max(1, n - 1), day: day() }; HOMELAND = at;
     if (CBZ.armyHunt && CBZ.armyHunt.home) safe(function () { CBZ.armyHunt.home(); });
     if (n > 2 && CBZ.cityReduceWanted) safe(function () { CBZ.cityReduceWanted(n - 2); });

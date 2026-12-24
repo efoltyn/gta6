@@ -155,7 +155,7 @@
       }}));
   };
   const mayors=F.mayors=[["Iris Grant","f"],["Raul Vega","m"],["June Park","f"],["Sam Ellis","m"],["Tessa Lin","f"],["Drew Costa","m"],["Ruth Snow","f"],["Leon West","m"],
-    ["Hazel Banks","f"],["Jules Stone","m"],["Anton Hayes","m"],["Lena Cross","f"],["Marie Sol","f"],["Bill Sharp","m"],["Rita Cole","f"],["Cam Bell","m"]];
+    ["Hazel Banks","f"],["Jules Stone","m"],["Anton Hayes","m"],["Lena Cross","f"],["Marie Sol","f"],["Bill Sharp","m"],["Rita Cole","f"],["Cam Bell","m"],["Ines Marchetti","f"]];
   function citizens(){
     const rng=C.seedStream("frontier-mayors");
     for(const t of F.towns){
@@ -226,10 +226,11 @@
     F.places.forEach(([,X,Z],i)=>{const D=(F.layoutOf(i)||{}).def;if(!D)return;
       for(const [k,label,icon,note] of KNOWN){const q=D[k];if(q)L.push({x:X+(q.x||0),z:Z+(k==="strip"?D.tower?D.tower.z:(q.z0+q.z1)/2:q.z||0),label,icon,note,kind:"place"});}
       if(D.ski)L.push({x:X+D.ski.base[0],z:Z+D.ski.base[1],label:"The chair lift",icon:"lift",note:"up for twelve dollars, down for nothing",kind:"place"});});
+    for(const a of F.airports||[])if(a.ap){const p=a.ap.toWorld(0,a.ap.kerbZ);L.push({x:p.x,z:p.z,label:a.q.name,icon:"airfield",note:"flights to "+F.airports.filter(b=>b!==a).map(b=>b.q.city).join(" and "),kind:"place"});}
     return sights=L;
   };
   F.destinations=()=>{
-    const out=F.towns.map(t=>({x:t.x,z:t.z,label:t.name,kind:"town"}));
+    const out=F.towns.map((t,i)=>({x:t.x,z:t.z,label:t.name,kind:"town",i}));if(F.lands)for(const q of F.lands.cross)out.push({x:q.x,z:q.z,label:F.lands.short(q.a)+" and "+F.lands.short(q.b),kind:"post"});
     // every motel, by its office door (Juniper's is Gang City's own, on its grid)
     for(const m of C.cityMotels?.()||[]){const d=m.lot.building.door;out.push({x:d.x,z:d.z,label:m.name,kind:"motel"});}
     if(F.level>=3){
