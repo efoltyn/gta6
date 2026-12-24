@@ -77,6 +77,16 @@
 ============================================================ */
 (function () {
   "use strict";
+  // (core/sight.js has it; the war's own pages, games/battle.html and the others, load without that file)
+  function ditherGLSL() { return (window.CBZ && window.CBZ.SIGHT_DITHER_GLSL) || [
+    "",
+    "#ifndef CBZ_DITHER",                       // (a material may have two reasons to dissolve: its haze and its far form)
+    "#define CBZ_DITHER",
+    "float cbzBayer2( vec2 a ) { a = floor( a ); return fract( a.x * 0.5 + a.y * a.y * 0.75 ); }",
+    "float cbzDither( vec2 p ) { return cbzBayer2( 0.5 * p ) * 0.25 + cbzBayer2( p ) + 0.03125; }",
+    "#endif",
+    "",
+  ].join("\n"); }
   const CBZ = window.CBZ, THREE = window.THREE;
   if (!CBZ || !THREE || CBZ.crowdGPU) return;
 
@@ -702,7 +712,7 @@
         .replace("#include <color_vertex>", "#ifdef CBZ_LOOK\nvBodyFx = vec4(0.0); vBodyP = vec3(0.0);\n#endif")      // (no wet, no dirt: what a card gives an output nobody writes, said)
         .replace("#include <beginnormal_vertex>", "cgSkin();\nvColor = vec4( cgColor(), 1.0 );\nvec3 objectNormal = cgN;")   // (r187: vColor is a vec4 in every vertex shader)
         .replace("#include <begin_vertex>", "vec3 transformed = cgP;").replace("#include <project_vertex>", GLSL_FADE_POS);
-      sh.fragmentShader = "varying float vFade;\n" + CBZ.SIGHT_DITHER_GLSL + sh.fragmentShader.replace("#include <clipping_planes_fragment>", GLSL_FADE_CUT);
+      sh.fragmentShader = "varying float vFade;\n" + ditherGLSL() + sh.fragmentShader.replace("#include <clipping_planes_fragment>", GLSL_FADE_CUT);
     };
     mat.customProgramCacheKey = function () { return "crowdgpu-mesh-5"; };
     // the far crowd shows the same skin and cloth colours as the near bodies
@@ -734,7 +744,7 @@
           "  vLookA = iLook; vLookB = iLook2.xy; vGear = iVel.w;\n}")
         .replace("#include <beginnormal_vertex>", "cgBill();\nvec3 objectNormal = cgN;")
         .replace("#include <begin_vertex>", "vec3 transformed = cgP;").replace("#include <project_vertex>", GLSL_FADE_POS);
-      sh.fragmentShader = "varying float vFade;\n" + CBZ.SIGHT_DITHER_GLSL + sh.fragmentShader
+      sh.fragmentShader = "varying float vFade;\n" + ditherGLSL() + sh.fragmentShader
         .replace("#include <clipping_planes_fragment>", GLSL_FADE_CUT)
         .replace("#include <common>", "#include <common>\nuniform sampler2D uAtlas; uniform sampler2D uPalette;\nvarying vec2 vImUv; varying vec4 vLookA; varying vec2 vLookB; varying float vGear;\n" +
           "vec3 cgPalF(float i) { return texture2D(uPalette, vec2((i + 0.5) / 256.0, 0.5)).rgb; }")
