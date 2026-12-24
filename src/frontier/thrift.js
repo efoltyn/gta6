@@ -27,12 +27,13 @@
   const F=C&&C.frontier;
   if(!F||!window.THREE)return;
   const THREE=window.THREE,BIG=1.7,PHONE=C.deviceClass==="phone"||!!C.isMobileDevice,FAR=PHONE?62:125,NEAR=PHONE?20:40;     // drawn out to FAR metres for each metre of radius, never less than NEAR
-  const SEEN=new WeakMap(),scale=new THREE.Vector3(),a=new THREE.Vector3(),q=new THREE.Quaternion();let pieces=0,off=0;
+  const scale=new THREE.Vector3(),a=new THREE.Vector3(),q=new THREE.Quaternion();let pieces=0,off=0;
   F.thrift=lot=>{
     const g=lot.building&&lot.building.group;if(!g||!g.parent)return null;
-    let L=SEEN.get(g);if(L&&L.n===g.children.length)return L;
+    let L=g._cbzThrift;                                                                  // (on the house itself, and let go of with it: core/citystream.js letGo. In a table of its own it kept every piece of every town he had been to)
+    if(L&&L.n===g.children.length)return L;
     if(L)for(const p of L.list)p.o.layers.mask=p.was;                                  // (something was added or taken away: look again)
-    L={n:g.children.length,list:[]};SEEN.set(g,L);
+    L={n:g.children.length,list:[]};g._cbzThrift=L;
     const walk=o=>{
       if(o.userData&&(o.userData.dynamic||o.userData.streamJob))return;
       if(o.isMesh&&!o.isInstancedMesh&&!o._cbzInterior&&o.layers.mask){

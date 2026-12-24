@@ -546,6 +546,7 @@
       const pe = cam.projectionMatrix.elements; let q = nCand; for (let i = 0; i < nCand; i++) { const b = _occPool[i].b; q = (Math.imul(q, 31) + Math.round(b.ox * 7) * 13 + Math.round(b.oz * 7)) | 0; }
       if (q !== OC.who) { OC.who = q; OC.stamp++; }
       OC.on = occValid && Math.abs(pe[8]) < 1e-6 && Math.abs(pe[9]) < 1e-6; OC.x = cp.x; OC.y = cp.y; OC.z = cp.z; OC.fx = fx; OC.fy = fy; OC.fz = fz; OC.kx = pe[0] * 0.5 * OCC_W; OC.ky = pe[5] * 0.5 * OCC_H; }
+    for (let i = nCand; i < _occPool.length; i++) _occPool[i].b = null;      // (a place nobody has now remembers no house)
     A.occOccluders = nCand;
     A.occFillPct = Math.round((filled / (OCC_W * OCC_H)) * 100);
     A.occMs = +(A.occMs * 0.9 + (performance.now() - t0) * 0.1).toFixed(3);
