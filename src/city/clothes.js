@@ -3975,11 +3975,11 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     const row = ROWS[part === "jacket" ? "jacket" : part] || ROWS.torso, ry0 = row[0], ry1 = row[1];
     // (printed cloth, both === 3: laid along the body, and turned back at the edge of the column, not held there)
     const far = part === "jacket" ? 0.68 : 0.94;      // (never as far as a jacket's opening)
-    const lay = both === 3 ? (t) => { t -= 0.5; const s = t < 0 ? -1 : 1; t = Math.abs(t); if (t > far) t = 2 * far - t; if (t > 0.496) t = 0.992 - t; return 0.5 + s * t; } : null;
+    const lay = both === 3 ? (t, wrap) => { t -= 0.5; const s = t < 0 ? -1 : 1; t = Math.abs(t); if (t > far) t = 2 * far - t; if (t > 0.496) t = 0.992 - t; if (part === "jacket" && wrap && t < 0.38) t = 0.76 - t; return 0.5 + s * t; } : null;
     p = fpPainters[key] = {
       key: "cloth-fp:" + key, along: both === 3,
       fn: function (face, u, v, x) {
-        if (lay && x != null && (face === "front" || face === "back" || face === "side")) { u = lay(0.5 + (face === "back" ? -x : x) / (2 * xr)); if (face === "side") face = "front"; } else
+        if (lay && x != null && (face === "front" || face === "back" || face === "side")) { u = lay(0.5 + (face === "back" ? -x : x) / (2 * xr), face === "side"); if (face === "side") face = "front"; } else
         if (face === "front" && x != null) u = Math.min(0.996, Math.max(0.004, 0.5 + x / (2 * xr)));
         else if (both && face === "back" && x != null) u = Math.min(0.996, Math.max(0.004, 0.5 - x / (2 * xr)));
         else if (both === 1 && face === "side" && x != null) u = Math.min(0.996, Math.max(0.004, Math.abs(x) / xr));
