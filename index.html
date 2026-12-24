@@ -834,7 +834,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/entities/keycard.js?v=day1122"></script>
 <!-- Shared NPC identity/placement layer: jail actors, city scenes and moving
      aircraft passengers request real actors through one reusable contract. -->
-<script src="src/entities/npclife.js?v=r50b+slump1209-nb18"></script>
+<script src="src/entities/npclife.js?v=r50b+slump1209-nb18+air24"></script>
 <!-- Who is in this prison: ten heritages (skin range, hair, facial hair, ink,
      jumpsuit tied at the waist). Rolled by npc.js; the ink is painted by
      city/clothes.js and the head atlas below. -->
@@ -1485,7 +1485,7 @@ document.body.appendChild(b);}}catch(e){}})();
      module that parks, flies or boards one. -->
 <script src="src/city/airframe_kit.js?v=nv1223e"></script>
 <script src="src/city/airframes.js?v=nv1223e+sites3"></script>
-<script src="src/city/island_airport.js?v=word1223+l3d2veh+sites3+fences1213+mem1220c"></script>
+<script src="src/city/island_airport.js?v=word1223+l3d2veh+sites3+fences1213+mem1220c+air24"></script>
 <!-- THE AIRFIELD KIT: CBZ.buildAirfield draws EVERY airfield from one spec
      (runway + ICAO paint, lights, approach lights, PAPI, taxiways, nose-in
      stands with docking jet bridges, the walkable terminal, tower, hangars,
@@ -1493,16 +1493,16 @@ document.body.appendChild(b);}}catch(e){}})();
      dressing through the city streamer. island_airport.js (Halloran) and
      airport_capeharbor.js are specs; both builders run at worldgen, after
      this file has parsed. -->
-<script src="src/city/airport_kit.js?v=nv1223e+pr4-ph8+fit1+sites3+gnd1209+fences1213+mem1220b+mem1220k"></script>
+<script src="src/city/airport_kit.js?v=nv1223e+pr4-ph8+fit1+sites3+gnd1209+fences1213+mem1220b+mem1220k+air24"></script>
 <!-- THE OUTSKIRTS KIT (city/outskirts_kit.js): the desert motel and diner, the farm barn, the snow cabin, the beach carts, built as the real things. Needs airport_kit above; called at worldgen. -->
 <script src="src/city/outskirts_kit.js?v=r55b+gnd1209"></script>
 <!-- WHAT STANDS AT THE EDGE OF A TOWN (city/townkit.js): the church, the school, the water tower, garden sheds, field gates, a village's gateway and compound fences. Needs outskirts_kit above; called by towngen.js at worldgen. -->
 <script src="src/city/townkit.js?v=nv1223c"></script>
 <!-- WHAT STANDS INSIDE A TERMINAL (check-in piers and their belts, the baggage halls, reclaim, the security checkpoint, gate lounges, cafes, toilets), fitted to the plan airport_kit.js publishes. After the kit, before any field is built. -->
-<script src="src/city/airport_fitout.js?v=fl2302+mem1220b"></script>
+<script src="src/city/airport_fitout.js?v=fl2302+mem1220b+air24"></script>
 <!-- WHAT IS INSIDE FORT BRANDT'S BUILDINGS (city/base_fitout.js): the headquarters' rooms and armoury, barracks bunks and washrooms, the mess and kitchen, ops, guardhouse, tower cab, hangar kit. Hangs on airport_fitout's pen; island_military calls it. -->
 <script src="src/city/base_fitout.js?v=r41d+sites3"></script>
-<script src="src/city/airport_capeharbor.js?v=roll1222+sweep1222c+sites3"></script>
+<script src="src/city/airport_capeharbor.js?v=roll1222+sweep1222c+sites3+air24"></script>
 <!-- THE AIRFRAME KIT (loft / wing / merge) the NPC War airframes build on, and milAirDrive / milAirAim / milAirPoint, the calls the city makes on a flying unit. The machines themselves are the unit files Fort Brandt parks (island_military.js). -->
 <script src="src/city/mil_air.js?v=army1013m"></script>
 <!-- THE ONE BASE PLANNER + KIT (world/basekit.js): every military base's layout and its hangars, shelters, tower, fuel farm, HESCO. Before island_military (Fort Brandt is laid out by it). -->
@@ -1789,7 +1789,7 @@ document.body.appendChild(b);}}catch(e){}})();
      control hands over (and the reverse on exit). Wired behind the existing
      board/enter APIs — militaryvehicles.js + playeraircraft.js call into it,
      island_airport.js panel/airstair easing honours its open flag. -->
-<script src="src/city/aircraft_doors.js?v=f35one1022+b2fix1"></script>
+<script src="src/city/aircraft_doors.js?v=f35one1022+b2fix1+air24"></script>
 <!-- THE DISASTER ISLAND'S REAL MACHINES: a share of the parked cars become real
      cars (vehicles.js), a rooftop helipad with a flyable helicopter
      (playeraircraft.js CBZ.airParkFlyable), the island's weather fed into both.
@@ -2019,19 +2019,13 @@ document.body.appendChild(b);}}catch(e){}})();
      enterable, drivable and damageable like anything else — never scenery.
      After roadrules.js (the access law) and island_airport.js (the apron
      geometry it works). Revert with ?cfg_AIRSIDE_TRAFFIC=0. -->
-<script src="src/city/airside.js?v=air0929r"></script>
-<!-- THE AIRLINE. Claims a parked airliner off a stand and flies it, for real:
-     doors, taxi to the holding point via a connector, backtrack, line up,
-     rotate, climb, cruise, descend on the far field's extended centreline,
-     touch down in the touchdown zone, brake, taxi in, park, turn round, fly
-     back. No new aeroplane and no new pilots — the airframe it moves is the
-     one island_airport.js parks, so its cockpit seats, its cabin, its
-     passengers, its doors and its damage model all come with it. Hijack one
-     and the flight is cancelled. Then ticketing.js sells you a seat on it:
-     [E] at any check-in counter, the flight holds its doors for you, and you
-     ride the cabin the whole way. After the fields that register themselves. -->
-<script src="src/systems/airline.js?v=gpuleak1022"></script>
-<script src="src/city/ticketing.js?v=word1223"></script>
+<script src="src/city/airside.js?v=air0929r+air24"></script>
+<!-- THE AIRLINE (systems/airline.js): airliners with a timetable, each always somewhere on it; near, the real hull of
+     island_airport.js. ticketing.js sells the seats, airport_life.js has the travellers, the search and the gates.
+     After the fields that register themselves. -->
+<script src="src/systems/airline.js?v=gpuleak1022+air24"></script>
+<script src="src/city/ticketing.js?v=word1223+air24"></script>
+<script src="src/city/airport_life.js?v=air1"></script>
 <!-- HIGHWAY CHECKPOINTS. Permanent policed shoulders, as opposed to the
      dynamic roadblock police.js already stages across your lane at 3 stars.
      The officers run police.js's OWN posted-officer brain (c._post) and the
@@ -3194,10 +3188,10 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/profile.js?v=street1009"></script>
 <script src="src/core/fxwarm.js?v=perf1224c+mem1220d+mem1220e+mem1220j"></script>
 <script src="src/city/cctv.js?v=perf1226a+mem1220l"></script>
-<script src="src/core/loop.js?v=perf1224c+hd1220+mem1220i+mem1220j"></script>
-<script src="src/frontier/world.js?v=lands1224&frontier1220+front1221+mtn1221+fc1221-feet+lands1224"></script>
-<script src="src/frontier/far_roads.js?v=lands1224+jail2"></script>
-<script src="src/frontier/land.js?v=lands1224+jail2"></script>
+<script src="src/core/loop.js?v=perf1225b+hd1220+mem1220i+mem1220j"></script>
+<script src="src/frontier/world.js?v=lands1224+air24&frontier1220+front1221+mtn1221+fc1221-feet+dawn1224"></script>
+<script src="src/frontier/far_roads.js?v=lands1224"></script>
+<script src="src/frontier/land.js?v=lands1224"></script>
 <script src="src/frontier/trees.js?v=trees1225"></script>
 <script src="src/frontier/towns.js?v=jail1224+jail2"></script>
 <script src="src/frontier/far_walls.js?v=fw19"></script>
@@ -3226,16 +3220,17 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/vane_night.js?v=fw5-nb21"></script>
 <script src="src/frontier/vane_light.js?v=fw22-nb21"></script>
 <script src="src/frontier/vane_will.js?v=rel65b"></script>
-<script src="src/frontier/places.js?v=hair1224+dawn1224"></script>
+<script src="src/frontier/places.js?v=sign1223+dawn1224+air24"></script>
 <!-- sixteen countries: flag, treasury, friends (the table is city/polity.js, polwar.js, relations.js); and a white house in each -->
 <script src="src/frontier/realm.js?v=hair1224+dawn1224"></script>
 <script src="src/frontier/seats.js?v=hair1224+dawn1224"></script>
 <!-- every town its own army, on ground kept free from the first (src/frontier/town_bases.js) -->
 <script src="src/frontier/base_shapes.js?v=base1223"></script>
-<script src="src/frontier/town_bases.js?v=r50a"></script>
-<script src="src/frontier/lands.js?v=lands1224"></script>
-<script src="src/frontier/mesas.js?v=lands1224+jail2"></script>
-<script src="src/frontier/nation.js?v=lands1224"></script>
+<script src="src/frontier/town_bases.js?v=r50a+dawn1224"></script>
+<script src="src/frontier/airports.js?v=air1"></script>
+<script src="src/frontier/lands.js?v=lands1224+dawn1224"></script>
+<script src="src/frontier/mesas.js?v=lands1224"></script>
+<script src="src/frontier/nation.js?v=lands1224+dawn1224"></script>
 <script src="src/frontier/street.js?v=answers1226"></script>
 <script src="src/frontier/street_hats.js?v=hats1"></script>
 <script src="src/frontier/harbour.js?v=lands1224+dawn1224"></script>
@@ -3286,8 +3281,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/town_wars.js?v=own1223+war1223"></script>
 <!-- what countries do to each other: trade, a pact, a threat, war, peace; from his desk, by telephone, and by themselves -->
 <script src="src/frontier/town_arms.js?v=arms1223"></script>
-<script src="src/frontier/life.js?v=lands1224+dawn1224"></script>
-<script src="src/frontier/far_bases.js?v=fl2311"></script>
+<script src="src/frontier/life.js?v=lands1224+dawn1224+air24"></script>
+<script src="src/frontier/far_bases.js?v=fl2311+air24"></script>
 <!-- a mayor's chair, a governor's, the President's (src/frontier/chair.js): after life.js, whose mayors it asks -->
 <script src="src/frontier/chair.js?v=more1223"></script>
 <!-- Rosa, Lucia, Sal, Ines, Krall: people with a name in Juniper, Cape Harbor and Lantern Key (src/frontier/faces.js) -->

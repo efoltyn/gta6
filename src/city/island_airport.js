@@ -116,7 +116,6 @@
   // 55.1, after worldgen) and run it ONCE. The mid-pushback airliner is left out —
   // it's scripted by its own loop and boarding it would fight that animation.
   const placed = [];
-  let _reg = false;
   /* AIRPORT_ENTRY_V2 — the landside overhaul: the frontage fence opening +
      sea wall, the forecourt (gate, canopy, footway, lamps), the taxi rank and
      the tower's door/stairs/controller. One flag, one revert: off restores the
@@ -548,6 +547,11 @@
   // ignored burning airframe eventually cooks off into the same persistent
   // wreck transition. The currently flown record is excluded because its live
   // craft controller owns HP and crash physics.
+  // THE FLEET CAN BE TAKEN: whatever is on the ramp and not yet known to city/militaryvehicles.js (it loads later)
+  if (CBZ.onUpdate) CBZ.onUpdate(55.1, function () {
+    if (!CBZ.cityRegisterMilitaryVehicle) return;
+    for (let i = 0; i < placed.length; i++) if (!placed[i]._milReg) { placed[i]._milReg = true; CBZ.cityRegisterMilitaryVehicle(placed[i]); }
+  });
   if (CBZ.onUpdate) CBZ.onUpdate(35.64, function (dt) {
     if (CBZ.game.mode !== "city" || CBZ.game.state !== "playing") return;
     for (let i = 0; i < placed.length; i++) {
@@ -861,7 +865,7 @@
   // cabin actually empties. Dedupe is by ACTOR, not by the wrapper record, so
   // calling cityDeplane twice on the same aircraft cannot queue anybody twice.
   function deplaneHas(d, a) {
-    if (d.walking && d.walking.a === a) return true;
+    for (const w of d.walking) if (w.a === a) return true;
     for (let i = 0; i < d.queue.length; i++) if (d.queue[i].a === a) return true;
     return false;
   }
@@ -887,7 +891,7 @@
     const q = deplaneQueue(cab);
     if (!q.length) return 0;
     let d = deplaneOf(rec);
-    if (!d) { d = { rec: rec, cab: cab, queue: [], walking: null, gap: 0 }; deplanes.push(d); }
+    if (!d) { d = { rec: rec, cab: cab, queue: [], walking: [], gap: 0 }; deplanes.push(d); }
     for (let i = 0; i < q.length; i++) {
       if (opts.limit > 0 && d.queue.length >= opts.limit) break;
       if (!deplaneHas(d, q[i].a)) d.queue.push(q[i]);
@@ -925,76 +929,89 @@
   }
 
   function deplaneStep(d, dt) {
-    const cab = d.cab, rec = d.rec;
-    const grp = rec.group;
-    if (!grp || !grp.parent || rec.destroyed) return true;       // aircraft gone: drop the arc
+    const cab = d.cab, rec = d.rec, grp = rec.group;
+    if (!grp || !grp.parent || rec.destroyed) { for (const w of d.walking) w.a._deplaning = false; return true; }       // aircraft gone: drop the arc
     // THE DOOR OPENS FIRST, through the SAME flag the boarding arc uses, so the
     // panel/airstair plays its one existing animation and a manually shut door
     // is overridden for exactly as long as people are getting off.
     rec._doorArcOpen = true;
-    const w = d.walking;
-    if (!w) {
-      d.gap -= dt;
-      if (d.gap > 0) return false;
-      if (!d.queue.length) return true;                          // everyone is off
+    // the next one stands up when the one before him has had two seconds: they go down the aisle as a file, all at one pace
+    if ((d.gap -= dt) <= 0 && d.queue.length) {
       const nx = d.queue.shift();
-      if (!nx.a || nx.a.dead || !nx.a._npcAttached) return false;
-      if (!deplaneStand(nx)) return false;
-      nx.legs = deplaneLegs(cab, nx);
-      nx.leg = 0;
-      d.walking = nx;
-      return false;
+      if (nx.a && !nx.a.dead && nx.a._npcAttached && deplaneStand(nx)) { nx.legs = deplaneLegs(cab, nx); nx.leg = 0; d.walking.push(nx); d.gap = 2.2; }
     }
-    const a = w.a, rec0 = a._npcAttached;
-    if (!a.group || !rec0 || !rec0.anchor) { a._deplaning = false; d.walking = null; d.gap = 0.4; return false; }
-    // SHOT ON THE AISLE. The body drops where it stands (keepPose) — a corpse
-    // does not finish walking to the door, and the queue behind it moves up.
-    if (a.dead) {
-      a._deplaning = false;
-      try { cityUnseat(a, { state: "dead", keepPose: true }); } catch (e) {}
-      d.walking = null; d.gap = 0.5;
-      return false;
-    }
-    const an = rec0.anchor, tgt = w.legs[w.leg];
-    const dx = tgt.x - an.x, dz = tgt.z - an.z;
-    const dist = Math.hypot(dx, dz);
-    const stepD = DEPLANE_SPD * dt;
+    for (let i = d.walking.length - 1; i >= 0; i--) if (!deplaneWalk(d, d.walking[i], dt)) d.walking.splice(i, 1);
+    return !d.walking.length && !d.queue.length;
+  }
+  // one of the file, one step -> false when he is off it
+  function deplaneWalk(d, w, dt) {
+    const cab = d.cab, grp = d.rec.group, a = w.a, rec0 = a._npcAttached;
+    if (!a.group || !rec0 || !rec0.anchor) { a._deplaning = false; return false; }
+    // SHOT ON THE AISLE. The body drops where it stands (keepPose): a corpse does not finish walking to the door
+    if (a.dead) { a._deplaning = false; try { cityUnseat(a, { state: "dead", keepPose: true }); } catch (e) {} return false; }
+    const an = rec0.anchor, tgt = w.legs[w.leg], dx = tgt.x - an.x, dz = tgt.z - an.z, dist = Math.hypot(dx, dz), stepD = DEPLANE_SPD * dt;
     if (dist <= stepD || dist < 0.02) {
-      an.x = tgt.x; an.z = tgt.z; an.y = tgt.y;
-      w.leg++;
-      if (w.leg >= w.legs.length) {
-        // ON THE APRON — and only NOW is the street brain the right owner.
-        const out = doorFootWorld(grp, cab, 0);
-        a._deplaning = false;
-        cityUnseat(a, { state: "walk", x: out && out.x, z: out && out.z, ground: true });
-        if (!a.dead && a.target && a.target.set) {
-          a.pause = 0.2;
-          // and they WALK OFF the stand rather than standing in the stairs'
-          // footprint waiting for the next person to land on top of them.
-          const far = cabinWorldG(grp, cab.doorX, cab.doorZ - 7.5 * (cab.scale || 1));
-          a.target.set(far.x, 0, far.z);
-        }
-        d.walking = null;
-        d.gap = 1.1;                                             // the queue steps up
-        return false;
+      an.x = tgt.x; an.z = tgt.z; an.y = tgt.y; w.leg++;
+      if (w.leg < w.legs.length) return true;
+      // ON THE APRON, and only NOW is the street brain the right owner
+      const out = doorFootWorld(grp, cab, 0);
+      a._deplaning = false;
+      // (he is off this aeroplane for good: when it is put away, he is not. city/airport_life.js sees him to the door)
+      if (a._aircraftCabin) { const o = a._aircraftCabin.occupants, i = o ? o.indexOf(a) : -1; if (i >= 0) o.splice(i, 1); a._aircraftCabin = null; a._aircraftSeat = -1; }
+      a._deplaned = d.rec;
+      cityUnseat(a, { state: "walk", x: out && out.x, z: out && out.z, ground: true });
+      if (!a.dead && a.target && a.target.set) {
+        a.pause = 0.2;
+        // and they WALK OFF the stand rather than standing in the stairs' footprint
+        const far = cabinWorldG(grp, cab.doorX, cab.doorZ - 7.5 * (cab.scale || 1));
+        a.target.set(far.x, 0, far.z);
       }
       return false;
     }
     const k = stepD / dist;
     an.x += dx * k; an.z += dz * k;
-    // y is carried by the SAME fraction of the leg that x/z are, so standing up
-    // is a lift and the airstair descent is a ramp — never a snap, and it lands
-    // exactly on the leg's height at the moment the leg ends.
+    // y is carried by the SAME fraction of the leg that x/z are, so standing up is a lift and the stair a ramp
     an.y += (tgt.y - an.y) * k;
-    an.yaw = Math.atan2(dx, dz);
-    an.pitch = 0; an.roll = 0;
-    if (CBZ.animChar && a.char && a.group.visible) {
-      try { CBZ.animChar(a.char, DEPLANE_SPD, dt); } catch (e) {}
-    }
-    return false;
+    an.yaw = Math.atan2(dx, dz); an.pitch = 0; an.roll = 0;
+    if (CBZ.animChar && a.char && a.group.visible) { try { CBZ.animChar(a.char, DEPLANE_SPD, dt); } catch (e) {} }
+    return true;
   }
 
+  /* AND THE OTHER WAY: somebody walks up the stairs, down the aisle, and sits. The same trick as getting off: he hangs on
+     the hull from the bottom step on, and only the anchor moves. -> true if there is a seat for him. */
+  const emplanes = [];
+  CBZ.cityEmplane = function (rec, a) {
+    const grp = rec && rec.group, cab = grp && grp.parent && !rec.destroyed && !rec.taken && grp.userData.cabin;
+    if (!cab || !cab.seats || !a || a.dead || a._npcAttached || !CBZ.npcLife || !CBZ.npcLife.attach) return false;
+    let seat = null;
+    for (const s of cab.seats) { if (s.cockpit || s.pose === "stand" || s.occupant || s.kind !== "aircraft-seat") continue; if (!seat || s.x > seat.x) seat = s; }
+    if (!seat) return false;
+    seat.occupant = a; a.moveOrder = null; a.path = null; a.state = "walk"; a._deplaning = true;
+    const l = cabinLocal(rec, a.pos.x, a.pos.z), f = doorFootLocal(cab, 0);
+    CBZ.npcLife.attach(a, grp, { x: l.x, y: 0, z: l.z, yaw: Math.PI, pose: "stand", state: "walk" });
+    emplanes.push({ rec: rec, a: a, seat: seat, leg: 0, legs: [{ x: f.x, z: f.z, y: 0 }, { x: cab.doorX, z: cab.doorZ, y: cab.floorTop }, { x: cab.doorX, z: 0, y: cab.floorTop }, { x: seat.x, z: 0, y: cab.floorTop }] });
+    return true;
+  };
+  CBZ.cityEmplaning = function (rec) { let n = 0; for (const e of emplanes) if (e.rec === rec) n++; return n; };
+  function emplaneTick(dt) {
+    for (let i = emplanes.length - 1; i >= 0; i--) {
+      const e = emplanes[i], a = e.a, r = a._npcAttached;
+      if (!e.rec.group.parent || e.rec.destroyed || !r || !r.anchor || a.dead) { a._deplaning = false; if (e.seat.occupant === a) e.seat.occupant = null; if (a.dead && r) { try { cityUnseat(a, { state: "dead", keepPose: true }); } catch (x) {} } emplanes.splice(i, 1); continue; }
+      const an = r.anchor, t = e.legs[e.leg];
+      if (!t) {
+        // in his seat, as npclife seats anybody
+        a._deplaning = false; emplanes.splice(i, 1); const s = e.seat;
+        CBZ.npcLife.attach(a, e.rec.group, { x: s.x, y: s.y, z: s.z, yaw: s.heading == null ? Math.PI / 2 : s.heading, pose: "sit", state: "sit", cushionH: s.cushionH, floorBelow: s.floorBelow });
+        const hook = e.rec.group.userData.cabin.passengerCabin; if (hook && hook.passengerSeats && hook.passengerSeats.indexOf(s) < 0) hook.passengerSeats.push(s);
+        if (CBZ.npcLife.cabinTake) CBZ.npcLife.cabinTake(hook, a); continue;
+      }
+      const dx = t.x - an.x, dz = t.z - an.z, d = Math.hypot(dx, dz), v = 1.25 * dt;
+      if (d <= v || d < 0.02) { an.x = t.x; an.z = t.z; an.y = t.y; e.leg++; }
+      else { const k = v / d; an.x += dx * k; an.z += dz * k; an.y += (t.y - an.y) * k; an.yaw = Math.atan2(dx, dz); an.pitch = an.roll = 0; if (CBZ.animChar && a.char && a.group.visible) try { CBZ.animChar(a.char, 1.25, dt); } catch (x) {} }
+    }
+  }
   function deplaneTick(dt) {
+    if (emplanes.length) emplaneTick(dt);
     for (let i = deplanes.length - 1; i >= 0; i--) {
       const d = deplanes[i];
       let done = false;
@@ -1005,26 +1022,30 @@
       // Hand the door back — but never out from under a LIVE player boarding
       // arc, which owns the same flag (aircraft_doors.js setDoorFlag).
       if (d.rec && !(CBZ.aircraftDoorArc && CBZ.aircraftDoorArc.active)) d.rec._doorArcOpen = false;
-      if (d.walking && d.walking.a) d.walking.a._deplaning = false;
+      for (const w of d.walking) w.a._deplaning = false;
       deplanes.splice(i, 1);
     }
   }
   function deplaneReset() {
+    for (const e of emplanes) e.a._deplaning = false; emplanes.length = 0;
     for (let i = 0; i < deplanes.length; i++) {
       const d = deplanes[i];
       // Hand the door back — but never out from under a LIVE player boarding
       // arc, which owns the same flag (aircraft_doors.js setDoorFlag).
       if (d.rec && !(CBZ.aircraftDoorArc && CBZ.aircraftDoorArc.active)) d.rec._doorArcOpen = false;
-      if (d.walking && d.walking.a) d.walking.a._deplaning = false;
+      for (const w of d.walking) w.a._deplaning = false;
     }
     deplanes.length = 0;
   }
+  CBZ.cityDeplaning = function (rec) { const d = deplaneOf(rec); return d ? d.queue.length + d.walking.length : 0; };
+  // where the foot of its stairs is
+  CBZ.cityStairFoot = function (rec, n) { const g = rec && rec.group, c = g && g.userData.cabin; return c ? doorFootWorld(g, c, n || 0) : null; };
   // Census for the audit: how many arcs are live and how many bodies are on
   // the aisle right now.
   function deplaneCensus() {
     let walking = 0, queued = 0;
     for (let i = 0; i < deplanes.length; i++) {
-      if (deplanes[i].walking) walking++;
+      walking += deplanes[i].walking.length;
       queued += deplanes[i].queue.length;
     }
     return { arcs: deplanes.length, walking: walking, queued: queued };
@@ -1089,6 +1110,8 @@
       if (CBZ.playerChar && CBZ.playerChar.group) CBZ.playerChar.group.position.copy(P.pos);
     }
     if (cabinState.platform) cabinSolvePlatform(rec, cabinState.platform);
+    // (the flight deck's shut door was a wall of the world at the gate: under way the room's own clamp below holds it)
+    if (dx || dz) { const c = rec.group.userData.cabin; if (c._cockpitCol) { if (c._cockpitColOn) cockpitDoorDetach(c); c._cockpitCol = null; } rec._rolling = CBZ.now || 0; }
     return true;
   };
 
@@ -1129,7 +1152,7 @@
     // Eight, not the whole cabin: a steady file of people past you IS the read,
     // and 26 of them at an unhurried walking pace would still be going ten
     // minutes after you had flown the aircraft away.
-    if (CBZ.CONFIG.AIRCRAFT_DEPLANE !== false) {
+    if (CBZ.CONFIG.AIRCRAFT_DEPLANE !== false && !rec._line) {      // (one with a timetable is filled and emptied by it: city/airport_life.js)
       try { CBZ.cityDeplane(rec, { limit: 8 }); } catch (e) {}
     }
   }
@@ -1192,7 +1215,7 @@
       if (cab._cockpitColOn) cockpitDoorDetach(cab);
       return;
     }
-    const want = insideThis && !rec.taken && !rec.destroyed && rec.group && rec.group.parent;
+    const want = insideThis && !rec.taken && !rec.destroyed && rec.group && rec.group.parent && !((CBZ.now || 0) - (rec._rolling || -1e9) < 400);
     if (!want) { if (cab._cockpitColOn) cockpitDoorDetach(cab); return; }
     if (!cab._cockpitCol) {
       // doorway box in cabin-local space: thin across the bulkhead, spanning
@@ -1296,7 +1319,7 @@
       canShow: function (v, ctx) {
         if (!v || v.flightKind !== "airliner" || v.taken) return false;
         if (!v.group || !v.group.parent || !v.group.userData || !v.group.userData.cabin) return false;
-        if (cabinState.inside || cabinState.pending) return false;
+        if (cabinState.inside || cabinState.pending || v._underway) return false;      // (nobody climbs into one that rolls)
         const P = CBZ.player;
         if (!P || P.dead || P.driving || P._aircraft) return false;
         return true;
@@ -1351,12 +1374,12 @@
              it holds for any future mover. */
           canShow: function () {
             const rec = cabinState.rec;
-            return !!rec && !!rec.group && rec.group.position.y < 0.6;
+            return !!rec && !!rec.group && rec.group.position.y < 0.6 && !rec._underway;
           },
           onSelect: function () {
             if (!cabinState.inside) return;
             const rec = cabinState.rec;
-            if (rec && rec.group && rec.group.position.y >= 0.6) return;
+            if (rec && rec.group && (rec.group.position.y >= 0.6 || rec._underway)) return;
             cabinState.pending = { rec: rec, t: 0.5, dir: "out" };
           },
         },
@@ -1633,14 +1656,16 @@
     let outside = 0;
     for (let i = 0; i < deplanes.length; i++) {
       const d = deplanes[i], w = d.walking;
-      const an = w && w.a && w.a._npcAttached && w.a._npcAttached.anchor;
-      if (!an || !d.cab) continue;
+      if (!d.cab) continue;
+      for (const q of w) {
+      const an = q.a && q.a._npcAttached && q.a._npcAttached.anchor; if (!an) continue;
       // the walkable envelope: the cabin box, plus the stair run out of the door
       const sc = d.cab.scale || 1;
       const inCabin = Math.abs(an.z) <= 2.0 * sc && an.x > -14.5 * sc && an.x < 15.0 * sc;
       const onStair = Math.abs(an.x - d.cab.doorX) <= 2.0 * sc &&
         an.z <= d.cab.doorZ + 0.2 && an.z >= d.cab.doorZ - (1.6 * sc + 2.0);
       if (!inCabin && !onStair) outside++;
+      }
     }
     return {
       seats: seats, occupied: occupied, misaligned: misaligned, roleless: roleless,
@@ -1653,7 +1678,7 @@
   // plane is stolen, the player dies, or the mode changes)
   CBZ.onUpdate(55.2, function (dt) {
     if (!CBZ.game || CBZ.game.mode !== "city") {
-      if (deplanes.length) deplaneReset();     // never freeze a body mid-aisle
+      if (deplanes.length || emplanes.length) deplaneReset();     // never freeze a body mid-aisle
       if (cabinState.inside || cabinState.pending) cabinForceClear(true);
       return;
     }
@@ -1837,14 +1862,161 @@
   const C_METAL  = 0xb9c0c8;   // fuselage aluminium
   const C_FENCE  = 0x8a9099;   // chain-link tone
 
+  // where the aeroplanes stand: the world under construction, else the one there is (a scheduled aeroplane is
+  // made long after the airfield: systems/airline.js; and Frontier has airfields without Halloran)
+  let _kitRoot = null;
+  function kitRoot() { const A = CBZ.city && CBZ.city.arena; return (_kitRoot && _kitRoot.parent && _kitRoot) || CBZ._cityRootBuilding || (A && A.root) || CBZ.scene; }
+  /* OUT OF SIGHT, OUT OF THE LISTS. An airliner on its way across the country is arithmetic (systems/airline.js):
+     its hull is taken off the scene and out of everything that walks the fleet each frame, and comes back as it was,
+     with its dents. Nobody is left in the seats; whoever was cast into them goes with the cabin (entities/npclife.js). */
+  function stowPlane(rec) {
+    if (!rec || !rec.group) return;
+    let i = placed.indexOf(rec); if (i >= 0) placed.splice(i, 1);
+    const cab = rec.group.userData.cabin, hook = cab && cab.passengerCabin;
+    if (hook) { i = passengerCabins.indexOf(hook); if (i >= 0) passengerCabins.splice(i, 1); emitPassengerCabin("stowed", hook, rec); }
+    for (let k = deplanes.length - 1; k >= 0; k--) if (deplanes[k].rec === rec) deplanes.splice(k, 1);
+    if (CBZ.cityUnregisterMilitaryVehicle) CBZ.cityUnregisterMilitaryVehicle(rec);
+    rec._milReg = false;
+    if (rec.group.parent) rec.group.parent.remove(rec.group);
+  }
+  function unstowPlane(rec) {
+    if (!rec || !rec.group) return;
+    if (!rec.group.parent) kitRoot().add(rec.group);
+    if (placed.indexOf(rec) < 0) placed.push(rec);
+    const cab = rec.group.userData.cabin, hook = cab && cab.passengerCabin;
+    if (hook && passengerCabins.indexOf(hook) < 0) {
+      for (const s of cab.seats) if (s.occupant && s.occupant !== CBZ.player) s.occupant = null;
+      passengerCabins.push(hook); emitPassengerCabin("registered", hook, rec);
+    }
+  }
+  function seatHash(PX, PZ, x, z, salt) {
+    return CBZ.hash01 ? CBZ.hash01(PX + x * 7.13, PZ + z * 11.71, salt) : 0.5;
+  }
+  // the cabin record every consumer reads (boarding, npclife, cockpit, doors)
+  function cabinRecord(g, spec, opts) {
+    const PX = g.position.x, PZ = g.position.z;
+    const CUSH = seatCushion();
+    const seats = [];
+    // COCKPIT CREW SEATS — the captain (port) and first officer. Both are
+    // crewed; the player takes a chair by DISPLACING its occupant
+    // (CBZ.cityVacateFlightDeck). cockpit.js reads these anchors for the
+    // pilot EYE point, so the anchor stays ON the cushion top.
+    for (const p of spec.pilots) {
+      seats.push({
+        id: p.id, x: p.x, y: p.y, z: p.z, heading: p.heading, kind: "cockpit-seat", role: "pilot", job: p.job,
+        cockpit: true, reservedForNpc: opts.crew !== false, occupant: null,
+        cushionH: spec.pilotCushion, floorBelow: spec.pilotCushion,
+      });
+    }
+    // PASSENGERS. Occupancy is a POSITION HASH, never a draw on the shared
+    // build stream (stable under edits, identical per seed across clients).
+    // Forward rows board first under a hard cap: that is what a boarding
+    // aircraft looks like and it keeps the rig count sane.
+    const cap = opts.npcCap != null ? opts.npcCap : 26;
+    const rows = Math.max(1, spec.rows || 1);
+    let reservedN = 0, id = 0;
+    for (const s of spec.seats) {
+      const fill = spec.rows ? 0.62 - 0.52 * ((s.row || 0) / Math.max(1, rows - 1)) : 0.62;
+      const reserve = reservedN < cap && seatHash(PX, PZ, s.x, s.z, 0x5EA7) < fill;
+      if (reserve) reservedN++;
+      seats.push({
+        id: "seat-" + (id++), x: s.x, y: s.y, z: s.z, heading: s.heading,
+        // no `job`: npclife's aircraftPassenger profile casts "traveller"
+        kind: "aircraft-seat", row: s.row, col: s.col, window: !!s.window,
+        reservedForNpc: reserve, occupant: null,
+        // declared chair geometry (entities/character.js via propSeatRef),
+        // real metres: the anchor sits ON the cushion top
+        cushionH: CUSH, floorBelow: CUSH,
+      });
+    }
+    // ONE standing flight attendant in the forward galley, facing aft
+    if (spec.crew && CBZ.CONFIG.AIRLINER_CABIN_CREW !== false && opts.crew !== false) {
+      seats.push({
+        id: "seat-crew", x: spec.crew.x, y: spec.crew.y, z: spec.crew.z,
+        heading: spec.crew.heading, kind: "cabin-crew", role: "pilot", job: "flight attendant",
+        pose: "stand", state: "idle", reservedForNpc: true, occupant: null,
+      });
+    }
+    const rig = AF.rig(g);
+    const cab = {
+      floorTop: spec.floorTop,
+      doorX: spec.door.x, doorZ: spec.door.z, doorOut: spec.doorOut, doorIn: spec.doorIn,
+      entry: spec.entry, exit: spec.exit,
+      seats: seats, doorT: 0, cockpitT: 0,
+      rows: spec.rows, abreast: spec.abreast,
+      walk: spec.walk || null, bodyY: spec.bodyY,
+      // the flight deck brought its own room: cockpit.js dresses only the
+      // live instruments and hides the airframe's static panel
+      flightDeck: true,
+      // WHERE THE FLIGHT DECK IS — the standing point between the pilot
+      // chairs (aircraft_doors.js walks the player here for the "already
+      // aboard" hijack beat)
+      deckX: spec.deckStand ? spec.deckStand.x : 0, deckZ: spec.deckStand ? spec.deckStand.z : 0,
+      poseDoor: function (t) { AF.poseDoor(g, "L1", t); },
+      poseCockpitDoor: function (t) { AF.poseCockpitDoor(g, t); },
+    };
+    // the door hardware aircraft_doors.js and the easing below look for
+    if (rig && rig.doors.L1) cab.panel = rig.doors.L1.node;
+    if (rig && rig.cdoor) cab.cockpitLeaf = rig.cdoor;
+    return cab;
+  }
+
+  // (x, z, heading, livery[, type]) -> group; type "narrowbody" | "widebody"
+  function buildAirliner(x, z, heading, livery, type) {
+    const g = AF.build(type || "narrowbody", { livery: livery, noseX: true });
+    // The complete airframe is one movable object: without this tag the
+    // static batcher would bake the cabin into world space at the gate.
+    g.userData.dynamic = true;
+    g.position.set(x, 0, z); g.rotation.y = heading;
+    g.userData.cabin = cabinRecord(g, AF.cabin(g), {});
+    kitRoot().add(g);
+    return g;
+  }
+  // the business jet: airstair door, club four + divan, crewed flight deck
+  function buildPrivateJet(x, z, heading, livery) {
+    const g = AF.build("bizjet", { livery: livery, noseX: true });
+    g.userData.dynamic = true;
+    g.position.set(x, 0, z); g.rotation.y = heading;
+    const spec = AF.cabin(g);
+    const cab = cabinRecord(g, spec, { npcCap: 4 });
+    // an airstair is not a walk-in deck: the stair rig below owns the door
+    const rig = AF.rig(g);
+    cab.panel = null;
+    g.userData.cabin = cab;
+    g.userData.doorRig = {
+      panel: rig.doors.L1.node, t: 0, mode: "stair",
+      doorX: spec.door.x, doorZ: spec.door.z,
+      pose: function (t) { AF.poseDoor(g, "L1", t); },
+    };
+    kitRoot().add(g);
+    return g;
+  }
+
+  /* THE AIRFRAMES, PUBLISHED: the kit and systems/airline.js build and fly
+     the ONE airliner this file defines (hull, cabin, seats, pilots, doors,
+     damage, the hand-off to the player's flight physics). `boardable` is
+     what makes a group a member of `placed`, and `placed` is what the gun
+     path, the blast path, the boarding arc and the flight hand-off read. */
+  CBZ.airportKit = {
+    airliner: buildAirliner,        // (x, z, heading, livery[, "widebody"]) -> group
+    widebody: function (x, z, h, l) { return buildAirliner(x, z, h, l, "widebody"); },
+    jet: buildPrivateJet,           // (x, z, heading, livery) -> group
+    boardable: function (grp, x, z, h, w, l, name) { boardablePlane(grp, x, z, h, w, l, name); return grp; },
+    record: function (grp) { for (let i = 0; i < placed.length; i++) if (placed[i].group === grp) return placed[i]; return null; },
+    stow: stowPlane, unstow: unstowPlane,
+    dims: AIRCRAFT_DIMS,
+    records: function () { return placed; },
+  };
+
+
   CBZ.addLandmass(CBZ.steps(function* (city) {
-    const root = city.root;
+    const root = _kitRoot = city.root;
     armRng();
     // a city rebuild re-runs this builder → fresh plane groups. Clear the capture
     // + one-shot guard so the rebuilt fleet re-registers as boardable, and
     // drop any stale cabin-boarding state (platform/collider refs die with
     // the old groups).
-    placed.length = 0; _reg = false; deplaneReset(); cabinReset(); resetPassengerCabins();
+    placed.length = 0; deplaneReset(); cabinReset(); resetPassengerCabins();
     // the taxi rank re-arms with the world; its cars are ordinary parked
     // records (cleared by clearCars) and its drivers are citystaff posts
     // (cleared with the venue), so only our own index needs resetting.
@@ -2360,123 +2532,6 @@
     //     group root at ground level (wheels on y = 0), nose down local +X,
     //     port = local -Z (the L1 door side).
     // =====================================================================
-    function seatHash(PX, PZ, x, z, salt) {
-      return CBZ.hash01 ? CBZ.hash01(PX + x * 7.13, PZ + z * 11.71, salt) : 0.5;
-    }
-    // the cabin record every consumer reads (boarding, npclife, cockpit, doors)
-    function cabinRecord(g, spec, opts) {
-      const PX = g.position.x, PZ = g.position.z;
-      const CUSH = seatCushion();
-      const seats = [];
-      // COCKPIT CREW SEATS — the captain (port) and first officer. Both are
-      // crewed; the player takes a chair by DISPLACING its occupant
-      // (CBZ.cityVacateFlightDeck). cockpit.js reads these anchors for the
-      // pilot EYE point, so the anchor stays ON the cushion top.
-      for (const p of spec.pilots) {
-        seats.push({
-          id: p.id, x: p.x, y: p.y, z: p.z, heading: p.heading, kind: "cockpit-seat", role: "pilot", job: p.job,
-          cockpit: true, reservedForNpc: opts.crew !== false, occupant: null,
-          cushionH: spec.pilotCushion, floorBelow: spec.pilotCushion,
-        });
-      }
-      // PASSENGERS. Occupancy is a POSITION HASH, never a draw on the shared
-      // build stream (stable under edits, identical per seed across clients).
-      // Forward rows board first under a hard cap: that is what a boarding
-      // aircraft looks like and it keeps the rig count sane.
-      const cap = opts.npcCap != null ? opts.npcCap : 26;
-      const rows = Math.max(1, spec.rows || 1);
-      let reservedN = 0, id = 0;
-      for (const s of spec.seats) {
-        const fill = spec.rows ? 0.62 - 0.52 * ((s.row || 0) / Math.max(1, rows - 1)) : 0.62;
-        const reserve = reservedN < cap && seatHash(PX, PZ, s.x, s.z, 0x5EA7) < fill;
-        if (reserve) reservedN++;
-        seats.push({
-          id: "seat-" + (id++), x: s.x, y: s.y, z: s.z, heading: s.heading,
-          // no `job`: npclife's aircraftPassenger profile casts "traveller"
-          kind: "aircraft-seat", row: s.row, col: s.col, window: !!s.window,
-          reservedForNpc: reserve, occupant: null,
-          // declared chair geometry (entities/character.js via propSeatRef),
-          // real metres: the anchor sits ON the cushion top
-          cushionH: CUSH, floorBelow: CUSH,
-        });
-      }
-      // ONE standing flight attendant in the forward galley, facing aft
-      if (spec.crew && CBZ.CONFIG.AIRLINER_CABIN_CREW !== false && opts.crew !== false) {
-        seats.push({
-          id: "seat-crew", x: spec.crew.x, y: spec.crew.y, z: spec.crew.z,
-          heading: spec.crew.heading, kind: "cabin-crew", role: "pilot", job: "flight attendant",
-          pose: "stand", state: "idle", reservedForNpc: true, occupant: null,
-        });
-      }
-      const rig = AF.rig(g);
-      const cab = {
-        floorTop: spec.floorTop,
-        doorX: spec.door.x, doorZ: spec.door.z, doorOut: spec.doorOut, doorIn: spec.doorIn,
-        entry: spec.entry, exit: spec.exit,
-        seats: seats, doorT: 0, cockpitT: 0,
-        rows: spec.rows, abreast: spec.abreast,
-        walk: spec.walk || null, bodyY: spec.bodyY,
-        // the flight deck brought its own room: cockpit.js dresses only the
-        // live instruments and hides the airframe's static panel
-        flightDeck: true,
-        // WHERE THE FLIGHT DECK IS — the standing point between the pilot
-        // chairs (aircraft_doors.js walks the player here for the "already
-        // aboard" hijack beat)
-        deckX: spec.deckStand ? spec.deckStand.x : 0, deckZ: spec.deckStand ? spec.deckStand.z : 0,
-        poseDoor: function (t) { AF.poseDoor(g, "L1", t); },
-        poseCockpitDoor: function (t) { AF.poseCockpitDoor(g, t); },
-      };
-      // the door hardware aircraft_doors.js and the easing below look for
-      if (rig && rig.doors.L1) cab.panel = rig.doors.L1.node;
-      if (rig && rig.cdoor) cab.cockpitLeaf = rig.cdoor;
-      return cab;
-    }
-
-    // (x, z, heading, livery[, type]) -> group; type "narrowbody" | "widebody"
-    function buildAirliner(x, z, heading, livery, type) {
-      const g = AF.build(type || "narrowbody", { livery: livery, noseX: true });
-      // The complete airframe is one movable object: without this tag the
-      // static batcher would bake the cabin into world space at the gate.
-      g.userData.dynamic = true;
-      g.position.set(x, 0, z); g.rotation.y = heading;
-      g.userData.cabin = cabinRecord(g, AF.cabin(g), {});
-      root.add(g);
-      return g;
-    }
-    // the business jet: airstair door, club four + divan, crewed flight deck
-    function buildPrivateJet(x, z, heading, livery) {
-      const g = AF.build("bizjet", { livery: livery, noseX: true });
-      g.userData.dynamic = true;
-      g.position.set(x, 0, z); g.rotation.y = heading;
-      const spec = AF.cabin(g);
-      const cab = cabinRecord(g, spec, { npcCap: 4 });
-      // an airstair is not a walk-in deck: the stair rig below owns the door
-      const rig = AF.rig(g);
-      cab.panel = null;
-      g.userData.cabin = cab;
-      g.userData.doorRig = {
-        panel: rig.doors.L1.node, t: 0, mode: "stair",
-        doorX: spec.door.x, doorZ: spec.door.z,
-        pose: function (t) { AF.poseDoor(g, "L1", t); },
-      };
-      root.add(g);
-      return g;
-    }
-
-    /* THE AIRFRAMES, PUBLISHED: the kit and systems/airline.js build and fly
-       the ONE airliner this file defines (hull, cabin, seats, pilots, doors,
-       damage, the hand-off to the player's flight physics). `boardable` is
-       what makes a group a member of `placed`, and `placed` is what the gun
-       path, the blast path, the boarding arc and the flight hand-off read. */
-    CBZ.airportKit = {
-      airliner: buildAirliner,        // (x, z, heading, livery[, "widebody"]) -> group
-      widebody: function (x, z, h, l) { return buildAirliner(x, z, h, l, "widebody"); },
-      jet: buildPrivateJet,           // (x, z, heading, livery) -> group
-      boardable: boardablePlane,      // (group, x, z, heading, footW, footL, name)
-      dims: AIRCRAFT_DIMS,
-      records: function () { return placed; },
-    };
-
     const AP = CBZ.buildAirfield ? yield* CBZ.stepped(CBZ.buildAirfield, CBZ, [city, {
       id: "halloran", name: "Halloran Field", code: "HLR", city: "Los Vantos", hub: true,
       builtBy: "island_airport", subtitle: "International Airport", biome: "airport",
@@ -2496,7 +2551,7 @@
       kerbZ: LZ(KERB_LANE_Z),
       stands: CONTACT_XS.map(function (x, i) { return { id: "HLR-" + (i + 1), num: String(i + 1), lx: LX(x), bridge: true }; })
         .concat(REMOTE_XS.map(function (x, i) { return { id: "HLR-R" + (i + 1), num: "R" + (i + 1), lx: LX(x) }; })),
-      parked: ["HLR-1", "HLR-2", "HLR-3:widebody"],
+      parked: ["HLR-R1:widebody"],                         // (the bridges are the timetable's: systems/airline.js)
       jets: [{ lx: LX(240 + ADX), lz: LZ(-64 + ADZ), heading: -Math.PI / 2 + 0.2 }, { lx: LX(240 + ADX), lz: LZ(-32 + ADZ), heading: -Math.PI / 2 - 0.3 }],
       aprons: [{ x0: LX(-175 + ADX), z0: TAX_Z - RWY_Z + 11.5, x1: LX(255 + ADX), z1: LZ(TERM_Z0) }],
       paved: [
@@ -3317,16 +3372,5 @@
       }
     }
 
-    // ---- MAKE THE PARKED FLEET STEALABLE (deferred — militaryvehicles.js loads
-    // after this island). Run once after worldgen; feature-detected so a missing
-    // module just leaves the jets as solid scenery.
-    if (CBZ.onUpdate) {
-      CBZ.onUpdate(55.1, function () {
-        if (_reg) return;
-        if (!CBZ.cityRegisterMilitaryVehicle) return;
-        placed.forEach(function (p) { CBZ.cityRegisterMilitaryVehicle(p); });
-        _reg = true;
-      });
-    }
   }), 21);
 })();

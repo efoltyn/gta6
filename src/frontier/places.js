@@ -34,6 +34,7 @@
     };
     F.signs.push(draw);draw();
   }
+  F.sign=sign;
   /* THE SIGNS AT A TOWN'S LIMITS: where they stand and which way they face, as data (F.roads builds them from it, and
      trees.js keeps the roadside wood out of the way of the sight along the road to each: a fir two metres past a board's
      edge hid a third of it from a car a hundred metres off). x, z, yaw: the board; nx, nz: where its face looks; w: its width. */
@@ -294,7 +295,6 @@
     // Named facilities win the biome lookup inside their own grounds.
     const broad=A.regions.filter(r=>["Frostback Range","Amber Desert","High Meadow"].includes(r.name));
     for(const region of broad){A.regions.splice(A.regions.indexOf(region),1);A.regions.push(region);}
-    F.sign=sign;
     if(F.level>=3)F.land?.(A);
     if(F.level>=2)F.life?.(A);
   };
