@@ -76,6 +76,10 @@
   function predictable(o) {
     const g = o.geometry;
     if (!g || !o.instanceMatrix) return false;
+    // (the packer's own plain forms, core/drawpack.js: they get their places while a picture is asked for. What the pool itself
+    // holds is one place of nobody, never on the card, until another camera drew the scene: from then on it was measured, was
+    // empty, and was not even asked for. Every lamp post past seventeen metres was gone from the main picture, 24 Dec 2026)
+    if (o.userData.packPlain) return false;
     // SCENERY ONLY: pools whose owner declared them static (r128's default
     // StaticDrawUsage). Actor, traffic, FX and camera-following pools are
     // DynamicDrawUsage; they are few, move every frame, and one of them at the

@@ -739,7 +739,26 @@
   if (CBZ.onUpdate) CBZ.onUpdate(-99, old);
   if (CBZ.onAlways) CBZ.onAlways(-99, old);
 
+  /* WHAT THIS EYE CANNOT SEE ANOTHER MAY. All of it is hidden for the main camera's picture and shown again when the next frame begins. A
+     picture taken by another camera in between (a photograph, a glass that turns up late) had the main eye's gaps: the walls of the
+     house behind him were not there. So it is shown for the length of that picture, and what others hide for the main eye alone
+     with it (CBZ.eyeHides: fn(list) puts them on the list; city/street_hardware.js, core/batch.js). */
+  function wrap(R) {
+    if (!R || R._cbzEyeWrap || typeof R.render !== "function") return;
+    R._cbzEyeWrap = true; const draw = R.render, more = [];
+    R.render = function (scene, cam) {
+      if (scene !== CBZ.scene || !cam || cam === CBZ.camera) return draw.apply(this, arguments);
+      const n = hidden.length, L = more.length ? [] : more, was = [];
+      for (let i = 0; i < n; i++) if (!hidden[i].visible) was.push(hidden[i]);
+      for (const f of CBZ.eyeHides || []) f(L);
+      for (let i = 0; i < L.length; i++) if (!L[i].visible) was.push(L[i]);
+      L.length = 0;
+      for (let i = 0; i < was.length; i++) was[i].visible = true;
+      try { return draw.apply(this, arguments); } finally { for (let i = 0; i < was.length; i++) was[i].visible = false; }
+    };
+  }
   function pass() {
+    wrap(CBZ.renderer);                                     // (now, when all others have wrapped it: core/matrixskip.js leaves the hidden out first)
     if (CBZ.CONFIG.VIEW_SCOPE === false || CBZ.loopHold) return;
     if (!CBZ.CONFIG || CBZ.CONFIG.RENDER_FRAMES === false) return;   // nothing is drawn, nothing to save
     const g = CBZ.game;

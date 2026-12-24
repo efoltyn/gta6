@@ -41,7 +41,7 @@
     const P=g.attributes.position,N=g.attributes.normal,K=g.attributes.color,n=P.count;if(g.index||n<3600||!N)return;const p=P.array,q=N.array,c=K.array,same=(a,b)=>{a*=3;b*=3;return p[a]===p[b]&&p[a+1]===p[b+1]&&p[a+2]===p[b+2]&&q[a]===q[b]&&q[a+1]===q[b+1]&&q[a+2]===q[b+2]&&c[a]===c[b]&&c[a+1]===c[b+1]&&c[a+2]===c[b+2];};
     const at=new Uint32Array(n),from=new Uint32Array(n);let m=0;for(let i=0;i<n;i++){if((i&255)===0&&tired()){yield;tired(true);}let j=-1;const lo=i-i%3-3;if(i%6>=3)for(let k=i-1;k>=Math.max(0,lo);k--)if(same(i,k)){j=at[k];break;}if(j<0){j=m;from[m++]=i;}at[i]=j;}
     const p2=new Float32Array(m*3),n2=new Int8Array(m*3),c2=new Uint8Array(m*3);for(let i=0;i<m;i++){if((i&255)===0&&tired()){yield;tired(true);}const s=from[i]*3,d=i*3;for(let a=0;a<3;a++){p2[d+a]=p[s+a];n2[d+a]=Math.max(-127,Math.min(127,Math.round(q[s+a]*(N.normalized?1:127))));c2[d+a]=c[s+a];}}
-    g.setAttribute("position",new THREE.BufferAttribute(p2,3));g.setAttribute("normal",new THREE.BufferAttribute(n2,3,true));g.setAttribute("color",new THREE.BufferAttribute(c2,3,true));g.setIndex(new THREE.BufferAttribute(at,1));
+    g.setAttribute("position",new THREE.BufferAttribute(p2,3));g.setAttribute("normal",new THREE.BufferAttribute(n2,3,true));g.setAttribute("color",new THREE.BufferAttribute(c2,3,true));g.setIndex(new THREE.BufferAttribute(m<65536?Uint16Array.from(at):at,1));      // (the longer number only where there are so many corners)
   }
   const never=()=>false;
   F.finishPaint=(K,mats,shadow)=>F.finishPaintSteps(K,mats,shadow,never).next().value;
