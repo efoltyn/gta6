@@ -19,8 +19,8 @@
    SMOOTHED at the view's scale (a coarse world pass, then the view sharpened
    once it stops moving); roads, coastline and every building that exists
    are vector ink re-drawn for the settled view. Frontier draws Frontier:
-   its towns, survey lots, landmarks and homes, and none of Gang City's
-   countries, crews or geography.
+   its sixteen countries (frontier/lands.js), towns, survey lots, landmarks
+   and homes, and none of Gang City's countries, crews or geography.
 ============================================================ */
 (function () {
   "use strict";
@@ -111,6 +111,7 @@
     // with its N. A town under the bar was half covered ("Marigo|ld").
     if (LAY.scale) out.push({ x0: LAY.scale.x - 198, y0: LAY.scale.y - 22, x1: LAY.scale.x + 4, y1: LAY.scale.y + 16 });
     if (LAY.compass) { const c = LAY.compass; out.push({ x0: c.x - c.r - 6, y0: c.y - c.r - 22, x1: c.x + c.r + 6, y1: c.y + c.r + 6 }); }
+    if (LAY.where && lands()) out.push({ x0: LAY.where.x - 4, y0: LAY.where.y - 4, x1: LAY.where.x + 236, y1: LAY.where.y + 30 });      // (the country he stands in)
     LAY.chrome = out;
     map._chromeKey = chromeState();
   }
@@ -1434,7 +1435,8 @@
   // Gang City's nations (city/polity.js + borders.js). Frontier registers its
   // towns with the same polity runtime, which hands every one of them to the
   // default "Republic of Liberty": that is bookkeeping, not geography it has.
-  function countriesShown() { return !frontier() && !!CBZ.countryList; }
+  function lands() { const L = frontier() && CBZ.frontier.lands; return L && L.grid ? L : null; }      // (src/frontier/lands.js)
+  function countriesShown() { return !!CBZ.countryList && (!frontier() || !!lands()); }
   function countryPaths() {
     if (!countriesShown() || !CBZ.countryBorders || !CBZ.countryVersion) return null;
     let list;
@@ -1461,7 +1463,9 @@
     const pos = CBZ.player && CBZ.player.pos;
     if (!pos || !CBZ.countryRecAt || !countriesShown()) return;
     let rec = null;
-    try { rec = CBZ.countryRecAt(pos.x, pos.z); } catch (e) { rec = null; }
+    const FL = lands();
+    if (FL) { const i = FL.at(pos.x, pos.z); rec = i < 0 ? null : { id: FL.id(i), name: FL.name(i) }; }
+    else try { rec = CBZ.countryRecAt(pos.x, pos.z); } catch (e) { rec = null; }
     if (!rec) return;
     let col = "#d8d2c2";
     try { const c = (CBZ.countryList(true) || []).find(function (q) { return q.id === rec.id; }); if (c) col = c.color; } catch (e) {}
@@ -1470,8 +1474,9 @@
     ctx.font = "800 12px Fredoka, sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
     const w = ctx.measureText(nm).width + 34, x0 = LAY ? LAY.where.x : 14, y0 = LAY ? LAY.where.y : 14;
     ctx.fillStyle = "rgba(8,14,22,.72)"; rrect(ctx, x0, y0, w, 24, 7); ctx.fill();
-    ctx.fillStyle = col; ctx.fillRect(x0 + 9, y0 + 7, 12, 10);
-    ctx.strokeStyle = "rgba(255,255,255,.6)"; ctx.lineWidth = 1; ctx.strokeRect(x0 + 9, y0 + 7, 12, 10);
+    const fl = FL && flagChip(rec.id);
+    if (fl) ctx.drawImage(fl, x0 + 8, y0 + 7, 15, 10); else { ctx.fillStyle = col; ctx.fillRect(x0 + 9, y0 + 7, 12, 10); }
+    ctx.strokeStyle = "rgba(255,255,255,.6)"; ctx.lineWidth = 1; ctx.strokeRect(x0 + 8, y0 + 7, fl ? 15 : 13, 10);
     ctx.fillStyle = "#f2ecdc"; ctx.fillText(nm, x0 + 27, y0 + 12.5);
     ctx.restore();
     stats.furniture++;
@@ -1497,10 +1502,55 @@
     ctx.restore();
     ctx.setLineDash([]);
   }
+  // a country's flag, small, painted once (city/flags.js)
+  const chips = new Map();
+  function flagChip(id) {
+    const B = CBZ.flags; if (!B || !B.paint || !B.designFor) return null;
+    const over = B.resolveId ? B.resolveId(id) : id, d = B.designFor(over || id), key = id + ":" + over + ":" + JSON.stringify(d.colors) + d.layout;
+    let c = chips.get(id);
+    if (!c || c._key !== key) { c = document.createElement("canvas"); c.width = 48; c.height = 32; c._key = key; try { B.paint(c.getContext("2d"), d, 48, 32, { grain: false }); } catch (e) { return null; } chips.set(id, c); }
+    return c;
+  }
+  /* FRONTIER'S COUNTRIES, lettered in their own ground: as large as the ground allows, in one line or up to three, where no
+     town, road sign or control is. Where a country is too small for its name the town's own name and flag say it already. */
+  const nameAt = { key: "", spots: null, at: [] };
+  function drawLandNames(p) {
+    const L = lands(); if (!L) return;
+    const sc = p.sc, fade = Math.max(0, Math.min(1, (W / sc - 1000) / 900)); if (fade < 0.05) return;
+    if (nameAt.key !== L.ver) { nameAt.key = L.ver; nameAt.at = []; nameAt.spots = L.spots(); }
+    const prevA = ctx.globalAlpha;
+    for (let i = 0; i < L.n; i++) {
+      const w = L.name(i).toUpperCase().split(" "), forms = [[w.join(" ")]];
+      if (w.length > 1) {   // two lines, three: broken where they come out most equal
+        let b = null, bd = 1e9;
+        for (let k = 1; k < w.length; k++) { const f = [w.slice(0, k).join(" "), w.slice(k).join(" ")], d = Math.max(f[0].length, f[1].length); if (d < bd) { bd = d; b = f; } }
+        forms.push(b); if (w.length > 2) forms.push([w.slice(0, w.length - 2).join(" "), w[w.length - 2], w[w.length - 1]]);
+      }
+      ctx.font = "800 10px Fredoka, sans-serif";
+      const wide = forms.map(function (f) { return Math.max.apply(null, f.map(function (t) { return ctx.measureText(t).width + t.length * 1.6; })); });
+      const fit = function (q, k) { return Math.min(PHONE ? 15 : 22, 10 * q[2] * 1.7 * sc / wide[k], q[3] * 1.7 * sc / (forms[k].length * 1.2)); };
+      const box = function (q, k, s) { const hw = wide[k] * s / 20 + 3, hh = forms[k].length * s * 0.6 + 2, x = p.x(q[0]), y = p.z(q[1]); return [x - hw, y - hh, x + hw, y + hh]; };
+      const free = function (b) { return inChart(b[0], b[1], 0) && inChart(b[2], b[3], 0) && !boxHit(labelBoxes, b[0], b[1], b[2], b[3]) && !chromeHit(b[0], b[1], b[2], b[3]); };
+      let best = nameAt.at[i];
+      if (best && (best.sc !== sc || !free(box(best.q, best.k, best.s)))) best = null;
+      if (!best) for (const q of nameAt.spots[i]) for (let k = 0; k < forms.length; k++) {
+        const s0 = fit(q, k); if (s0 < 9.5 || best && s0 <= best.s * 1.04) continue;
+        if (free(box(q, k, s0))) best = { q: q, k: k, s: s0, sc: sc };
+      }
+      nameAt.at[i] = best; if (!best) continue;
+      const f = forms[best.k], s0 = best.s, x = p.x(best.q[0]), y = p.z(best.q[1]);
+      ctx.globalAlpha = prevA * fade;
+      if ("letterSpacing" in ctx) ctx.letterSpacing = (s0 * 0.16).toFixed(1) + "px";
+      for (let n = 0; n < f.length; n++) mapLabel(f[n], x, y + (n - (f.length - 1) / 2) * s0 * 1.2 + s0 * 0.36, { size: s0, weight: 800, fill: "rgba(255,252,242,.96)", haloC: "rgba(28,34,44,.55)", haloW: 3, boxes: [], force: true });
+      if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
+      const b = box(best.q, best.k, s0); labelBoxes.push({ x0: b[0], y0: b[1], x1: b[2], y1: b[3] });
+    }
+    ctx.globalAlpha = prevA;
+  }
   // country names, lettered across the land at country scale: biggest on the
   // world view, gone by the time you are reading streets
   function drawCountryNames(p) {
-    if (!countriesShown()) return;
+    if (!countriesShown() || frontier()) return;
     const spanM = W / p.sc;   // metres across the chart
     const fade = Math.max(0, Math.min(1, (spanM - 1400) / 1600));
     if (fade <= 0.02) return;
@@ -2144,7 +2194,9 @@
   //   T.height(x,z)  ground height in metres
   //   T.color(x,z,h) the world's own land cover {r,g,b} 0..1 sRGB (Frontier), or
   //   T.cover(x,z)   a fallback cover [r,g,b] 0..255 (the biome blend field)
-  //   T.tint(x,z)    an optional wash [r,g,b,a] (Gang City's countries)
+  //   T.tint(x,z)    an optional wash [r,g,b,a] (the countries)
+  //   T.ink(x,z,h,shore,cell)  a printed map's own colour [r,g,b] 0..255 for land and water (Frontier): it takes the place of
+  //                  color and cover, its relief is shaded full strength and it carries no contours
   const TERRAIN_WATER = { coast: [96, 170, 178], shallow: [52, 128, 150], shelf: [30, 86, 114], deep: [15, 46, 74] };
   function terrainJob(x0, z0, x1, z1, cols, rows) {
     cols = Math.max(2, cols | 0); rows = Math.max(2, rows | 0);
@@ -2171,6 +2223,11 @@
         try { s = +T.shore(x, z); } catch (e) { s = 1; }
         if (!Number.isFinite(s)) s = 1;
         S0[k] = s;
+        if (s < 0 && T.ink) {
+          const w = T.ink(x, z, 0, s, cell);
+          H0[k] = 0; px[q] = w[0]; px[q + 1] = w[1]; px[q + 2] = w[2]; px[q + 3] = 255;
+          continue;
+        }
         if (s < 0) {
           // bathymetry off the same signed coast field: pale at the beach,
           // the shelf, then open water
@@ -2187,8 +2244,9 @@
         try { h = Math.max(0, +T.height(x, z) || 0); } catch (e) { h = 0; }
         H0[k] = h;
         let r, g, b;
-        const c = T.color ? T.color(x, z, h) : null;
-        if (c) {
+        const print = T.ink ? T.ink(x, z, h, s, cell) : null, c = !print && T.color ? T.color(x, z, h) : null;
+        if (print) { r = print[0]; g = print[1]; b = print[2]; }
+        else if (c) {
           // the world's own cover, toned for a chart: a touch darker and calmer
           // so white names over it read, never a different colour of ground
           const l = c.r * 0.3 + c.g * 0.55 + c.b * 0.15;
@@ -2204,9 +2262,11 @@
         // call a sample), and a contour where a band boundary is crossed
         const hW = i > 0 && S0[k - 1] >= 0 ? H0[k - 1] : h;
         const hN = j > 0 && S0[k - cols] >= 0 ? H0[k - cols] : h;
-        let L = 1 - ((hW - h) / job.dx + (hN - h) / job.dz) * 0.26;
+        const fall = (hW - h) / job.dx + (hN - h) / job.dz;
+        let L = 1 - fall * 0.26;
         L = L < 0.7 ? 0.7 : (L > 1.16 ? 1.16 : L);
-        if (ci && h > 2) {
+        if (print) { L = Math.tanh(fall * 0.85); L = 1 - L * (L > 0 ? 0.46 : 0.17); }      // (the shadow side deep, the light side never burnt out)
+        else if (ci && h > 2) {
           const band = Math.floor(h / ci);
           if (band !== Math.floor(hW / ci) || band !== Math.floor(hN / ci)) L *= 0.9;
         }
@@ -2257,6 +2317,8 @@
       : (A.groundHeightAt ? function (x, z) { return A.groundHeightAt(x, z); } : function () { return 0; });
     const T = { shore: mt.shoreAt, height: height, color: typeof mt.colorAt === "function" ? mt.colorAt : null, cover: null, tint: null };
     if (!T.color) T.cover = coverSampler(A);
+    const FL = lands();
+    if (FL) { T.ink = FL.ink; T.height = FL.relief; T.tint = FL.wash; return T; }
     if (countriesShown() && typeof CBZ.countryAtExact === "function") {
       const nTint = Object.create(null);
       try { for (const c of CBZ.countryList()) nTint[c.id] = hexRgb(c.color).concat([c.home ? 0.13 : 0.2]); } catch (e) {}
@@ -2393,7 +2455,7 @@
     const base = TERR.world && TERR.world.done ? TERR.world : TERR.coarse;
     if (!base || !TERR.T) return;
     if (base.dx * p.sc <= 2.4) { TERR.detail = null; return; }       // the world pass is sharp enough here
-    const step = PHONE ? 3.6 : 2.6;
+    const step = 2.4;
     // a pass (done or under way) that covers this view at about this sharpness will do
     const fits = function (J) {
       if (!J) return false;
@@ -2449,6 +2511,21 @@
     if (TERR.detail && TERR.detail.cv) put(TERR.detail);
     ctx.restore();
   }
+  /* THE SAME GROUND FOR THE RADAR (city/hud.js), a piece of it round him: 72 samples a side, a few rows a call, and a new piece
+     when he nears the edge of the old one. -> { cv, x0, z0, w } or null (no countries here, or not ready yet) */
+  const RAD = { cur: null, job: null, T: null, key: "" };
+  map.ground = function (x, z, R) {
+    const L = lands(), A = CBZ.city && CBZ.city.arena; if (!L || !A || !A.mapTerrain) return null;
+    const key = L.ver + ":" + Math.round(R / 20); if (RAD.key !== key || RAD.A !== A) { RAD.key = key; RAD.A = A; RAD.T = terrainSampler(A); RAD.job = null; }
+    const w = R * 3.2, c = RAD.cur, off = c ? Math.max(Math.abs(x - c.x0 - c.w / 2), Math.abs(z - c.z0 - c.w / 2)) : 1e9;
+    if (RAD.job && Math.max(Math.abs(x - RAD.job.x0 - w / 2), Math.abs(z - RAD.job.z0 - w / 2)) > w / 2 - R) RAD.job = null;
+    if (!RAD.job && (!c || c.key !== key || off > R * 0.3)) RAD.job = terrainJob(x - w / 2, z - w / 2, x + w / 2, z + w / 2, 72, 72);
+    if (RAD.job) {
+      const now = function () { return performance.now(); };
+      if (terrainRows(RAD.job, RAD.T, now() + 0.6, now)) { const J = terrainCanvas(RAD.job); RAD.job = null; RAD.cur = { cv: J.cv, x0: J.x0, z0: J.z0, w: w, key: key }; }
+    }
+    const q = RAD.cur; return q && x - R >= q.x0 && x + R <= q.x0 + q.w && z - R >= q.z0 && z + R <= q.z0 + q.w ? q : null;
+  };
   // the sharpest finished pass that covers the view (its coastline is the one inked)
   function terrainBest(p) {
     const D = TERR.detail;
@@ -3441,6 +3518,7 @@
   // and the reused builders' sites (a fort, a precinct) are not geography.
   const NATURAL = { snow: 1, desert: 1, forest: 1, farmland: 1, beach: 1, wilds: 1, tundra: 1, swamp: 1, jungle: 1 };
   function drawRegionNames(p, A, settlementNames) {
+    if (lands()) return;                                // (its countries are lettered there: drawLandNames)
     const cand = [];
     const seen = new Set();
     const FR = frontier();
@@ -3551,7 +3629,7 @@
       let homes = null;
       for (const d of list) {
         if (!d || !Number.isFinite(d.x) || !Number.isFinite(d.z) || !d.label) continue;
-        const e = { x: d.x, z: d.z, gx: d.x, gz: d.z, label: String(d.label), kind: d.kind, owned: !!d.owned, built: d.built || null, icon: d.icon || null, note: d.note || "" };
+        const e = { x: d.x, z: d.z, gx: d.x, gz: d.z, label: String(d.label), kind: d.kind, owned: !!d.owned, built: d.built || null, icon: d.icon || null, note: d.note || "", i: d.i };
         if (e.kind === "home" && !e.owned) {
           if (!homes) { homes = new Map(); for (const l of F.homes || []) if (l && l.building) homes.set(l.building.name, l); }
           e.owned = homeOwned(homes.get(e.label));
@@ -3599,12 +3677,14 @@
     if (d.kind === "lot") return d.owned ? "land" : "lot";
     if (d.kind === "home") return d.owned ? "home" : "estate";
     if (d.kind === "motel") return "motel";
+    if (d.kind === "post") return "sealed";
     if (d.kind === "place") return MAP_ICONS[d.icon] ? d.icon : "_default";      // (what a town is known for: frontier/life.js F.sights)
     return /fort|brandt|armory|base\b/i.test(d.label) ? "fort" : /renner|vane rock/i.test(d.label) ? "hq" : "cityhall";
   }
   function frontierSub(d) {
     const money = function (n) { return n > 0 ? " · $" + Math.round(n).toLocaleString("en-US") : ""; };
-    if (d.kind === "town") return "Town";
+    if (d.kind === "town") { const L = lands(), r = L && d.i != null ? CBZ.frontier.realm.ruler(d.i) : null; return r ? L.name(L.head(d.i)) + " · " + (r.you ? "yours" : r.name) : "Town"; }
+    if (d.kind === "post") return "Border post";
     if (d.kind === "motel") return "Motel · rooms from $30";
     if (d.kind === "place") return d.note || "Landmark";
     if (d.kind === "lot") return d.owned ? (d.built ? String(d.built) : "Your land") : "Land for sale" + money(d.price);
@@ -3639,8 +3719,8 @@
       const ik = frontierIcon(d), mine = ik === "land" || ik === "home";
       const sx = p.x(d.x), sy = p.z(d.z);
       if (sx < -m || sx > W + m || sy < -m || sy > H + m) continue;
-      const minor = !mine && (ik === "lot" || ik === "estate" || ik === "motel" || d.kind === "place");
-      if (minor && sc < 0.085) continue;   // the survey's lots once a town is more than a dot
+      const minor = !mine && (ik === "lot" || ik === "estate" || ik === "motel" || d.kind === "place" || d.kind === "post");
+      if (minor && sc < (d.kind === "post" ? 0.13 : 0.085)) continue;   // the survey's lots once a town is more than a dot
       const size = ik === "town" ? (sc < 0.07 ? 7.5 : 8.5) : mine ? 8.5 : (ik === "fort" || ik === "cityhall") ? 8 : 6.5;
       // at street scale a town IS its streets and buildings: its name stands
       // in its square instead of a badge over the plaza
@@ -3660,7 +3740,14 @@
       }
       const go = { x: q.d.gx, z: q.d.gz, label: q.d.label };
       if (q.bare) { pickAdd(q.sx, q.sy, 22, q.ik, q.d.label, frontierSub(q.d), q.d.x, q.d.z, go); return; }
-      drawIcon(ctx, q.sx, q.sy, q.ik, { size: q.size, tier: q.ik === "town" || q.mine }); stats.icons++;
+      // a town is a country's capital: its flag marks it
+      const fl = q.ik === "town" && q.d.i != null && lands() ? flagChip(CBZ.frontier.realm.id(q.d.i)) : null;
+      if (fl) {
+        const w = q.size * 1.9, h = w * 2 / 3;
+        ctx.fillStyle = "rgba(16,20,28,.85)"; ctx.fillRect(q.sx - w / 2 - 1.6, q.sy - h / 2 - 1.6, w + 3.2, h + 3.2);
+        ctx.drawImage(fl, q.sx - w / 2, q.sy - h / 2, w, h);
+      } else drawIcon(ctx, q.sx, q.sy, q.ik, { size: q.size, tier: q.ik === "town" || q.mine });
+      stats.icons++;
       pickAdd(q.sx, q.sy, q.r, q.ik, q.d.label, frontierSub(q.d), q.d.x, q.d.z, go);
       labelBoxes.push({ x0: q.sx - q.r, y0: q.sy - q.r, x1: q.sx + q.r, y1: q.sy + q.r });
     };
@@ -3679,6 +3766,7 @@
     for (const q of second) {
       if (boxHit(labelBoxes, q.sx - q.r, q.sy - q.r, q.sx + q.r, q.sy + q.r)) continue;
       put(q);
+      if (q.d.kind === "post") continue;
       if ((q.ik === "lot" && sc >= 0.22) || (q.ik === "estate" && sc >= 0.3) || (q.d.kind === "place" && sc >= 0.12)) {
         labelAround(q.d.label, q.sx, q.sy, q.r, { size: 10, fill: q.ik === "lot" ? "#ffd58a" : "rgba(236,226,206,.92)", haloC: "rgba(0,0,0,.78)" });
       }
@@ -3757,7 +3845,7 @@
     // so nothing can ever be drawn on top of anything else.
     drawCountryNames(p);             // nations under every place name (they fade as you zoom in)
     if (!FR) drawCityTitle(p, A);    // Gang City's capital
-    if (FR) drawFrontier(p);         // Frontier: its towns, lots, landmarks and homes
+    if (FR) { drawFrontier(p); drawLandNames(p); }      // Frontier: its towns, lots, landmarks and homes, and round them its countries
     if (MAP_V2()) {
       if (detail) drawCityPoisLive(p, A); // city services only at city scale
       drawSettlementsLive(p);        // named towns (labels collision-avoided)
@@ -4086,8 +4174,7 @@
   // One compact panel, folded behind a "Key" chip on a phone and open beside
   // the chart on a desk. It names the marks actually on THIS map, in pictures
   // (the chart and its key are one vocabulary), and nothing that is not:
-  // Frontier's key has no countries, borders, wars or crews, because Frontier
-  // has none. No instructions in it: tapping a place is how you find out.
+  // Frontier's key has no crews. No instructions in it: tapping a place is how you find out.
   function setLegend(html) {
     // rebuilt every redraw, written only when it changed (a dozen data-URI
     // pictograms re-decoded 12x a second would be the cost otherwise)
@@ -4115,7 +4202,7 @@
       keySwatch("background:#d6d1c6;box-shadow:0 0 0 1px rgba(14,18,24,.72)", "Building", "sq");
     if (FR) {
       return keyGroup("Map", you + road) +
-        keyGroup("Places", keyItem("town", "Town") + keyItem("lot", "Land for sale") + keyItem("land", "Your land") +
+        keyGroup("Places", (lands() ? keySwatch("background:repeating-linear-gradient(90deg,#f6eedc 0 5px,transparent 5px 8px)", "Border", "bar") + (countryPaths() && countryPaths().hasWar ? keySwatch("background:repeating-linear-gradient(90deg,#ff5446 0 8px,transparent 8px 10px)", "Front", "bar") : "") + keyItem("sealed", "Border post") : keyItem("town", "Town")) + keyItem("lot", "Land for sale") + keyItem("land", "Your land") +
           keyItem("estate", "House for sale") + keyItem("home", "Your home") + keyItem("fort", "Landmark")) +
         keyGroup("Heat", keySwatch("background:#ff6a5a", "Police") + keyItem("seen", "Last seen"));
     }

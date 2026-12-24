@@ -38,7 +38,7 @@
   const S=F.saltlands={minX:2676,maxX:3690,minZ:-1200,maxZ:250};
   F.nationLand=A=>{
     C.registerCityRegion(A,{name:"The Saltlands",subtitle:"Kingdom of Kesh",biome:"desert",country:"kesh",minX:S.minX,maxX:S.maxX,minZ:S.minZ,maxZ:S.maxZ});
-    C.registerCityRegion(A,{name:"The Saltlands, south",biome:"desert",country:"kesh",mapLabel:false,minX:2920,maxX:S.maxX,minZ:S.maxZ,maxZ:2380});};
+    C.registerCityRegion(A,{name:"The Saltlands, south",biome:"desert",country:"kesh",mapLabel:false,minX:2920,maxX:S.maxX,minZ:S.maxZ,maxZ:1500});};
   const K=(C.COUNTRIES||[]).find(c=>c.id==="kesh"),base=(F.reserved||[]).find(q=>q.id==="base-east");
   if(K&&base){
     const cap=K.settlements.find(s=>s.capital);
