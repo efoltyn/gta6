@@ -680,14 +680,17 @@
     root.classList.remove("hint-faded");
     clearTimeout(map._hintT);
     map._hintT = setTimeout(function () { root.classList.add("hint-faded"); setTimeout(function () { measureChrome(); }, 700); }, 3500);
-    sizeCanvas(true);                    // measured now that it is laid out
-    if (panMode()) setCityView(false);   // drop the view on the player
+    const ready = prepTake();
+    if (!ready) {
+      sizeCanvas(true);
+      if (panMode()) setCityView(false);   // drop the view on the player
+    } else { map._chromeKey = chromeState(); requestAnimationFrame(function () { setTimeout(function () { if (map.active && LAY) lookAgain(); }, 0); }); }
     if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
     // Refresh the active GPS route on map open so street directions always
     // start from where the player is right now.
     const curWp = activeWaypoint();
     if (curWp && !patriotContext()) rebuildRoute(curWp);
-    draw();
+    if (!ready) draw();
     map.opening = false;
     updateGuide();
     return true;
@@ -698,8 +701,11 @@
     map.active = map.opening = false;
     if (PICK) { const P = PICK; PICK = null; if (P.onCancel) { try { P.onCancel(); } catch (e) {} } }
     root.classList.remove("fullmap-picking");
-    releaseInk();
-    sizeCanvas(false);
+    // (the chart it opened with, clean of marks, is the next picture already)
+    const clean = BASE.on && mode() === "city" && ink.cv.width === cv.width; if (clean) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(ink.cv, 0, 0); }
+    BASE.on = false; releaseInk();
+    if (mode() !== "city") sizeCanvas(false);      // (the city's stays: the next picture is made on it, PREP)
+    PREP.ok = clean; PREP.it = null; PREP.wait = 0;
     drag = null; tGesture = null; _fcErr = ""; _fcErrUntil = 0;
     map._cursor = null; map._sel = null; map._hoverKey = "";
     zoomRepeatStop();   // a held zoom chip must never keep repeating past the map
@@ -1545,7 +1551,7 @@
   function drawLandNames(p) {
     const L = lands(); if (!L) return;
     const sc = p.sc, fade = Math.max(0, Math.min(1, (W / sc - 1000) / 900)); if (fade < 0.05) return;
-    if (nameAt.key !== L.ver) { nameAt.key = L.ver; nameAt.at = []; nameAt.spots = L.spots(); }
+    if (nameAt.key !== L.ver && !namesAhead(L, 3)) return;      // (a sixth of a second of looking for room: three milliseconds of it a picture, then they stand there)
     const prevA = ctx.globalAlpha;
     for (let i = 0; i < L.n; i++) {
       const w = L.name(i).toUpperCase().split(" "), forms = [[w.join(" ")]];
@@ -2499,6 +2505,77 @@
     return { x: x, z: z, w: W0, h: H0, cell: cell };
   }
   const hereFits = function (J, q) { return !!J && Math.abs((J.x0 + J.x1) / 2 - q.x) < q.w * 0.11 && Math.abs((J.z0 + J.z1) / 2 - q.z) < q.h * 0.11 && Math.abs((J.x1 - J.x0) / q.w - 1) < 0.02 && Math.abs((J.z1 - J.z0) / q.h - 1) < 0.02; };
+  function namesAhead(L, ms) {
+    if (!L.spotsSteps) { nameAt.key = L.ver; nameAt.at = []; nameAt.spots = L.spots(); return true; }
+    const until = performance.now() + ms;
+    if (AHEAD.nameKey !== L.ver) { AHEAD.nameKey = L.ver; AHEAD.names = L.spotsSteps(); }
+    let r; do r = AHEAD.names.next(); while (!r.done && performance.now() < until);
+    if (r.done) { nameAt.key = L.ver; nameAt.at = []; nameAt.spots = r.value; AHEAD.nameKey = ""; }
+    return !!r.done;
+  }
+  // what the first look needs, before anything else: true if it is all there
+  function first(until, now, b, ms) {
+    if (!hereAhead(b, until, now)) return false;
+    const L = lands(); if (L && L.spotsSteps && nameAt.key !== L.ver) { namesAhead(L, ms); return false; }
+    if (countriesShown() && !borderPaths) { countryPaths(); return false; }
+    return !prepStep();
+  }
+
+  /* THE FIRST PICTURE IS DRAWN BEFORE HE ASKS FOR IT. Opening the map was one frame of 227 to 270 ms on a phone (24 Dec 2026):
+     its page laid out for the first time, the names' room worked out, everything drawn, and all of that painted by the browser
+     before it could show any of it. Now the chart lies ready on its own canvas, laid out but invisible (css/hud.css), drawn a
+     piece a frame as he would find it, without whatever moves; opening shows it and puts him on it, and as long as he does not move
+     it, that is all there is to draw (BASE). It is drawn again when he has gone a tenth of the chart's width, once he is slow and the
+     frames are easy. One canvas (4 MB on a phone) stays for it; the ink plate and the rest go with the map as they did. */
+  const PREP = { ok: false, it: null, p: null, view: null, size: "", here: null, map: "", at: 0, x: 0, z: 0, wait: 0 };
+  const PREP_PX = 56;                                                  // so far he may be from the middle of it when it opens
+  function prepFits() {
+    if (!PREP.ok && !PREP.it || PREP.size !== sizeKey() || PREP.A !== TERR.A || PREP.which !== mode()) return false;
+    const v = map.view, z = v.z, ox = v.ox, oz = v.oz, f = v.fitted;
+    setCityView(false); const w = Object.assign({}, map.view); v.z = z; v.ox = ox; v.oz = oz; v.fitted = f;
+    const q = PREP.view, sc = PREP.sc;
+    return Math.abs(w.z / q.z - 1) < 0.08 && Math.hypot(w.ox - q.ox, w.oz - q.oz) * sc < PREP_PX;
+  }
+  function prepStep() {                                                // true: it did something
+    if (map.active || PICK || mode() !== "city" || !TERR.T || !(CBZ.player && CBZ.player.pos)) return false;
+    const t = performance.now();
+    if (!PREP.it) {
+      if (t < PREP.wait) return false; PREP.wait = t + 500;
+      const P = CBZ.player.pos, far = PREP.seen ? Math.hypot(P.x - PREP.seen.x, P.z - PREP.seen.z) : 0; PREP.seen = { x: P.x, z: P.z };
+      if (SIZE.key !== sizeKey()) { measureSize(); return true; }
+      if (PREP.ok && PREP.map === TERR.key && PREP.here === TERR.here && prepFits() && t - PREP.at < 240000) return false;
+      if (far > 6 && PREP.at) return false;                             // (driving, flying: it would be old before it is done)
+      LAY = SIZE.LAY; W = LAY.W; H = LAY.H; S = LAY.S; PAD = Math.round(Math.min(W, H) * 0.03 + 8);
+      if (cv.width !== LAY.bw || cv.height !== LAY.bh) { cv.width = LAY.bw; cv.height = LAY.bh; }
+      setCityView(false);
+      PREP.ok = false; PREP.view = Object.assign({}, map.view); PREP.size = SIZE.key; PREP.A = TERR.A; PREP.which = mode(); PREP.map = TERR.key; PREP.here = TERR.here; PREP.it = drawSteps();
+    }
+    Object.assign(map.view, PREP.view); TERR.detail = PREP.here; still = true;
+    try { if (PREP.it.next().done) { PREP.it = null; PREP.ok = true; PREP.at = t; PREP.p = map.projection; PREP.sc = PREP.p.sc; } }
+    catch (e) { PREP.it = null; PREP.at = t; PREP.wait = t + 60000; console.error("[map ahead: picture]", e); }
+    finally { still = false; TERR.detail = null; }
+    if (map.projection) PREP.sc = map.projection.sc;
+    return true;
+  }
+  // the map opens: is the picture good? What is still missing of it is drawn now
+  function prepTake() {
+    if (PICK || launcherContext() || !prepFits()) { PREP.ok = false; PREP.it = null; return false; }
+    if (PREP.it) { still = true; TERR.detail = PREP.here; Object.assign(map.view, PREP.view); try { while (!PREP.it.next().done); } catch (e) { PREP.it = null; return false; } finally { still = false; } PREP.it = null; }
+    PREP.ok = false;                                                    // (from now on it is the live one)
+    Object.assign(map.view, PREP.view); LAY = SIZE.LAY; const p = map.projection = makeProjection(boundsFor(mode()));
+    baseKeep(p); ctx.setTransform(S, 0, 0, S, 0, 0); marks(p);
+    drawWords(mode(), frontier(), false);
+    return true;
+  }
+  // the piece he will see first: painted, or there is none to paint (true); else a little more of it is painted now (false)
+  function hereAhead(b, until, now) {
+    const q = terrainHere(b);
+    if (!q || !TERR.world || !(TERR.world.dx > q.cell) || hereFits(TERR.here, q)) return true;
+    if (!hereFits(AHEAD.here, q)) AHEAD.here = terrainJob(q.x - q.w / 2, q.z - q.h / 2, q.x + q.w / 2, q.z + q.h / 2, Math.round(q.w / q.cell), Math.round(q.h / q.cell));
+    const J = AHEAD.here;
+    if (terrainRows(J, TERR.T, until, now)) { J.detail = true; TERR.here = terrainCanvas(J); AHEAD.here = null; }
+    return false;
+  }
   function terrainAhead(ms) {
     const A = CBZ.city && CBZ.city.arena;
     if (mode() !== "city" || !A || !A.mapTerrain || AHEAD.bad === A) return false;
@@ -2510,25 +2587,17 @@
       if (!S && (TERR.A !== A || TERR.key !== key || !TERR.T)) { S = AHEAD.S = terrainSet(A, b); if (!S.T) { AHEAD.S = null; AHEAD.bad = A; } return true; }
       if (S) {
         if (!S.coarse.cv) { if (terrainRows(S.coarse, S.T, until, now)) { terrainCanvas(S.coarse); if (TERR.A !== A) terrainTake(S, false); } return true; }
-        if (!S.world.cv) { if (terrainRows(S.world, S.T, until, now)) { terrainCanvas(S.world); terrainTake(S, true); AHEAD.S = null; } return true; }
+        if (TERR.T === S.T && TERR.A === A && !first(until, now, b, ms)) return true;
+        if (!S.world.cv) { if (terrainRows(S.world, S.T, until, now)) { terrainCanvas(S.world); terrainTake(S, true, TERR.T === S.T ? TERR.here : null); AHEAD.S = null; } return true; }
         AHEAD.S = null;                                                                          // (an open map has finished it)
       }
+      if (!first(until, now, b, ms)) return true;
       if (TERR.world && !TERR.world.cv) {                                                         // (begun by an early opening: go on with it)
         if (terrainRows(TERR.world, TERR.T, until, now)) { terrainCanvas(TERR.world); terrainDone(); } return true;
       }
-      const q = terrainHere(b);
-      if (q && TERR.world && TERR.world.dx > q.cell && !hereFits(TERR.here, q)) {
-        if (!hereFits(AHEAD.here, q)) AHEAD.here = terrainJob(q.x - q.w / 2, q.z - q.h / 2, q.x + q.w / 2, q.z + q.h / 2, Math.round(q.w / q.cell), Math.round(q.h / q.cell));
-        const J = AHEAD.here;
-        if (terrainRows(J, TERR.T, until, now)) { J.detail = true; TERR.here = terrainCanvas(J); AHEAD.here = null; } return true;
-      }
       // where the names could stand
       const L = lands();
-      if (L && L.spotsSteps && nameAt.key !== L.ver) {
-        if (AHEAD.nameKey !== L.ver) { AHEAD.nameKey = L.ver; AHEAD.names = L.spotsSteps(); }
-        let r; do r = AHEAD.names.next(); while (!r.done && now() < until);
-        if (r.done) { nameAt.key = L.ver; nameAt.at = []; nameAt.spots = r.value; AHEAD.nameKey = ""; } return true;
-      }
+      if (L && L.spotsSteps && nameAt.key !== L.ver) { namesAhead(L, ms); return true; }
       // the key's little pictures, one a frame
       if (AHEAD.icons < KEY_ICONS.length) { iconDataURL(KEY_ICONS[AHEAD.icons++]); return true; }
       if (countriesShown() && !borderPaths) { countryPaths(); return true; }
@@ -2536,28 +2605,29 @@
     return false;
   }
   function terrainDone() { ink.key = ""; map._terrainTick = (map._terrainTick || 0) + 1; for (let i = TERR.queue.length - 1; i >= 0; i--) if (TERR.queue[i].cv) TERR.queue.splice(i, 1); }
-  function terrainTake(S, whole) {
-    TERR.A = S.A; TERR.key = S.key; TERR.T = S.T; TERR.coarse = S.coarse; TERR.world = S.world; TERR.detail = TERR.pending = TERR.here = null; TERR.queue.length = 0; if (whole) terrainDone();
+  function terrainTake(S, whole, here) {
+    TERR.A = S.A; TERR.key = S.key; TERR.T = S.T; TERR.coarse = S.coarse; TERR.world = S.world; TERR.detail = TERR.pending = null; TERR.here = here || null; TERR.queue.length = 0; if (whole) terrainDone();
   }
   const KEY_ICONS = ["home", "mission", "town", "chopper", "seen", "hospital", "bank", "guns", "gas", "casino", "carlot", "food", "board", "lot", "land", "estate", "fort", "sealed"];
   if (CBZ.onAlways) CBZ.onAlways(96.2, function () {
     if (map.active || !CBZ.game || CBZ.game.state !== "playing" || CBZ.cardUp || AHEAD.rest-- > 0) return;
     const l = CBZ.stepLoadStats ? CBZ.stepLoadStats().load : 0; if (l > 1 && (AHEAD.n = (AHEAD.n | 0) + 1) & 3) return;       // (a crowded frame gives a quarter)
-    if (!terrainAhead(PHONE ? 0.8 : 1)) AHEAD.rest = 30;
+    // (until the first picture is there, twice as much in an easy frame)
+    if (!terrainAhead((PHONE ? 0.8 : 1) * (PREP.at || l > 0 ? 1 : 2.2))) AHEAD.rest = 30;
   });
-  // the key's pictures, and the page laid out once with the map on it (nobody sees it: it is off again before anything is painted)
+  // the key's pictures, and how big the page makes it
   if (CBZ.beforePlay) CBZ.beforePlay(function* () {
     while (AHEAD.icons < KEY_ICONS.length) { iconDataURL(KEY_ICONS[AHEAD.icons++]); yield; }
     if (map.active || !panMode()) return;
-    const had = root.getAttribute("aria-hidden"), open = root.classList.contains("key-open");
     if (legend) setLegend(keyHTML(mode(), frontier())); yield; if (map.active) return;
-    document.body.classList.add("full-map-open"); root.classList.toggle("key-open", map._keyOpen); if (zoomWrap) zoomWrap.style.display = (!CBZ.CONFIG || CBZ.CONFIG.MAP_ZOOM_BUTTONS !== false) ? "" : "none";
-    try { measureSize(); } finally { document.body.classList.remove("full-map-open"); root.classList.toggle("key-open", open); if (had != null) root.setAttribute("aria-hidden", had); }
-    SIZE.key = SIZE.key.replace(/k$/, "") + (map._keyOpen ? "k" : "");
+    root.classList.toggle("key-open", map._keyOpen); if (zoomWrap) zoomWrap.style.display = (!CBZ.CONFIG || CBZ.CONFIG.MAP_ZOOM_BUTTONS !== false) ? "" : "none";
+    measureSize();
   });
   if (CBZ.beforePlay) CBZ.beforePlay(function* () {
     if (countriesShown() && CBZ.countriesAhead && !CBZ.countriesReady()) yield* CBZ.countriesAhead();
     for (let i = 0; i < 400 && !(TERR.coarse && TERR.coarse.cv && TERR.A === (CBZ.city && CBZ.city.arena)); i++) { if (!terrainAhead(5)) return; yield; }
+    // (the first picture, behind everybody else who wants something made before the game)
+    CBZ.beforePlay(function* () { for (let i = 0; i < 900 && !PREP.ok && !map.active; i++) { if (!terrainAhead(8)) return; yield; } });
   });
   map.ahead = function () { return { coarse: !!(TERR.coarse && TERR.coarse.cv), world: !!(TERR.world && TERR.world.cv), here: !!TERR.here, rows: AHEAD.S && AHEAD.S.world ? AHEAD.S.world.row + "/" + AHEAD.S.world.rows : null }; };
   // the sharpened view: asked for once the view has held still, at ~2.6 px a
@@ -3327,7 +3397,8 @@
     // re-drawn as soon as the view holds still (the 12 Hz loop is not waited for)
     if (want !== ink.key && !map._inkT) map._inkT = setTimeout(function () { map._inkT = 0; if (map.active) draw(); }, INK_SETTLE_MS + 10);
   }
-  function drawInk(p, A) {
+  function drawInk(p, A) { const it = inkSteps(p, A); while (!it.next().done); }
+  function* inkSteps(p, A) {
     const box = viewBox(p);
     // land from the region shapes, for a world with no sampled ground (a build
     // without continent.js / frontier/world.js)
@@ -3344,9 +3415,12 @@
       if (annexRg) paintLandTop(annexRg, p, "commerce");
     }
     drawCoastline(p, box);
+    if (still) yield;
     if (!frontier()) drawMetroGround(p, box);   // Gang City's planned cities: river, parks, streets
+    if (still) yield;
     drawParks(A, p, box);
     drawBuildings(A, p, box);
+    if (still) yield;
     drawArenaRoads(A, p, box);
   }
   // the coast, crisp over the smoothed ground: the sharpest pass's contour
@@ -3886,13 +3960,13 @@
     }
   }
 
-  function drawCity(p) {
+  function* drawCity(p) {
     const A = CBZ.city && CBZ.city.arena;
     if (!A) { text("CITY DISTRICT", 0, (CBZ.CITY && CBZ.CITY.center.z) || -700, p, "rgba(235,245,255,.5)", 18); return; }
     const FR = frontier();
     // the ground (sampled, smoothed), then the ink (coast, roads, buildings)
     if (terrainReady(A, p.bounds)) { drawTerrain(p); terrainPump(); }
-    inkLayer(p, A);
+    if (still) { yield; bakeMode = true; try { yield* inkSteps(p, A); } finally { bakeMode = false; } yield; } else inkLayer(p, A);
     const wanted = MAP_V2() ? starCount() : ((CBZ.game && CBZ.game.wanted) || 0);
     // the tactical layer (blocks, crews, people) once a city block is legible
     const detail = p.sc >= 0.15;
@@ -3923,30 +3997,10 @@
     // Tactical block/actor ink is useful only when zoomed into a city. At the
     // geographic fit it disappears so terrain and named cities own the map.
     if (detail) {
-      drawGangTurf(p); drawStoreControl(p);   // (in Frontier a quarter is a town, city/turf.js; and the shops that pay you, with what is waiting there)
-      for (let i = 0; i < (CBZ.cityPeds || []).length; i += Math.max(1, Math.ceil(CBZ.cityPeds.length / 380))) {
-        const ped = CBZ.cityPeds[i]; if (!ped.dead) dot(ped.pos.x, ped.pos.z, p,
-          CBZ.cityTargetsPlayer && CBZ.cityTargetsPlayer(ped) ? "#ff3b35" : "rgba(232,238,245,.62)",
-          CBZ.cityTargetsPlayer && CBZ.cityTargetsPlayer(ped) ? 3.0 : 1.6);
-      }
-      // the people a phone keeps off the roster (city/peds.js: the far crowd
-      // asleep and THE FAR RECORD) are still standing where they are
-      const DP = CBZ.cityDormantPeds;
-      if (DP && DP.length) {
-        const at = {}, stride = Math.max(1, Math.ceil(DP.length / 380));
-        for (let i = 0; i < DP.length; i += stride) {
-          const ped = DP[i]; if (!ped || ped.dead || !ped.pos) continue;
-          const q = CBZ.cityPersonXZ ? CBZ.cityPersonXZ(ped, at) : ped.pos;
-          dot(q.x, q.z, p, "rgba(232,238,245,.62)", 1.6);
-        }
-      }
-      for (const car of CBZ.cityCars || []) if (!car.dead) dot(car.pos.x, car.pos.z, p, "rgba(245,245,255,.7)", 2);
-      for (const cop of CBZ.cityCops || []) if (!cop.dead) {
-        const hot = CBZ.cityTargetsPlayer && CBZ.cityTargetsPlayer(cop);
-        dot(cop.pos.x, cop.pos.z, p, hot ? "#ff3b35" : "#5bd0ff", hot ? 3.2 : 2.7);
-      }
-      for (const a of CBZ.cityWildlife || []) if (a && !a.dead && CBZ.cityTargetsPlayer && CBZ.cityTargetsPlayer(a)) dot(a.pos.x, a.pos.z, p, "#ff3b35", 3.0);
+      drawGangTurf(p); drawStoreControl(p); if (still) yield;   // (in Frontier a quarter is a town, city/turf.js; and the shops that pay you, with what is waiting there)
+      if (!still) drawDots(p);
     }
+    if (still) yield;
     drawCountryBorders(p);           // whose ground: one stroked path, crisp at any zoom (Gang City)
     // ---- MAP_V2 LIVE GLYPH LAYER: fixed-size at the current zoom so nothing
     //      balloons. POI icons + settlements always; climb marks + board ticks
@@ -3956,17 +4010,22 @@
     // cannot be moved), then REGIONS by size (area features, whose name is the
     // first thing a real chart drops when space runs out). One shared box list,
     // so nothing can ever be drawn on top of anything else.
+    if (still) yield;
     drawCountryNames(p);             // nations under every place name (they fade as you zoom in)
     if (!FR) drawCityTitle(p, A);    // Gang City's capital
-    if (FR) { drawFrontier(p); drawLandNames(p); }      // Frontier: its towns, lots, landmarks and homes, and round them its countries
+    if (FR) { drawFrontier(p); if (still) yield; drawLandNames(p); }      // Frontier: its towns, lots, landmarks and homes, and round them its countries
     if (MAP_V2()) {
+      if (still) yield;
       if (detail) drawCityPoisLive(p, A); // city services only at city scale
+      if (still) yield;
       drawSettlementsLive(p);        // named towns (labels collision-avoided)
     }
+    if (still) yield;
     if (!FR) drawMetroNames(p, detail);   // planned cities at the fit, their districts zoomed in
     reserveIconBoxes();
     drawRegionNames(p, A, settlementNameSet());
     drawWaterNames(p, A);
+    if (still) yield;
     drawRoadNames(p);                // last claim on space: highways, then country roads
     if (MAP_V2() && (p.sc >= 0.17 || (map._cursor && !ICONS_V2()))) { drawBoardTicks(p); }
     if (!MAP_V2()) {   // the legacy marks (CBZ.CONFIG.MAP_V2 = false), live like everything else now
@@ -3990,6 +4049,35 @@
       };
       ring(A.lots); if (A.annex) ring(A.annex.lots);
     }
+    if (!still) drawBurning(p, A, wanted);
+  }
+  // who walks and drives about there
+  function drawDots(p) {
+    for (let i = 0; i < (CBZ.cityPeds || []).length; i += Math.max(1, Math.ceil(CBZ.cityPeds.length / 380))) {
+      const ped = CBZ.cityPeds[i]; if (!ped.dead) dot(ped.pos.x, ped.pos.z, p,
+        CBZ.cityTargetsPlayer && CBZ.cityTargetsPlayer(ped) ? "#ff3b35" : "rgba(232,238,245,.62)",
+        CBZ.cityTargetsPlayer && CBZ.cityTargetsPlayer(ped) ? 3.0 : 1.6);
+    }
+    // the people a phone keeps off the roster (city/peds.js: the far crowd
+    // asleep and THE FAR RECORD) are still standing where they are
+    const DP = CBZ.cityDormantPeds;
+    if (DP && DP.length) {
+      const at = {}, stride = Math.max(1, Math.ceil(DP.length / 380));
+      for (let i = 0; i < DP.length; i += stride) {
+        const ped = DP[i]; if (!ped || ped.dead || !ped.pos) continue;
+        const q = CBZ.cityPersonXZ ? CBZ.cityPersonXZ(ped, at) : ped.pos;
+        dot(q.x, q.z, p, "rgba(232,238,245,.62)", 1.6);
+      }
+    }
+    for (const car of CBZ.cityCars || []) if (!car.dead) dot(car.pos.x, car.pos.z, p, "rgba(245,245,255,.7)", 2);
+    for (const cop of CBZ.cityCops || []) if (!cop.dead) {
+      const hot = CBZ.cityTargetsPlayer && CBZ.cityTargetsPlayer(cop);
+      dot(cop.pos.x, cop.pos.z, p, hot ? "#ff3b35" : "#5bd0ff", hot ? 3.2 : 2.7);
+    }
+    for (const a of CBZ.cityWildlife || []) if (a && !a.dead && CBZ.cityTargetsPlayer && CBZ.cityTargetsPlayer(a)) dot(a.pos.x, a.pos.z, p, "#ff3b35", 3.0);
+  }
+  // what presses, what burns, what flies, and the job
+  function drawBurning(p, A, wanted) {
     // ---- NEED-SURFACING: when a need is pressing, pulse the place that fixes it,
     //      so the map answers "why is this lit? because you need it right now". ----
     const G = CBZ.game, npulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.006);
@@ -4151,7 +4239,39 @@
     for (let z = Math.ceil(b.minZ / gap) * gap; z <= b.maxZ; z += gap) line(b.minX, z, b.maxX, z, p, ctx.strokeStyle, 1);
   }
 
+  /* Whole, or a piece at a time (yield) for the picture made ahead: PREP. That one is without whatever moves: `still`. */
+  let still = false;
   function draw() {
+    if (!map.active) { PREP.ok = false; PREP.it = null; }
+    if (BASE.on) { const p = makeProjection(boundsFor(mode())); if (baseGood(p)) { drawOnBase(p); return; } BASE.on = false; ink.key = ""; ink.p = null; }
+    const it = drawSteps(); while (!it.next().done);
+  }
+  /* As long as he only looks, the chart under the marks is the one it opened with (kept on the ink plate, which has nothing else
+     to do till he moves it), and a picture is that and whoever is about on it: twenty strokes, not six hundred. */
+  const BASE = { on: false, vk: "", at: 0, wv: "", map: "", sealed: false, picks: null, boxes: null, stats: null };
+  const viewOf = function (p) { return p.sc.toFixed(5) + "," + p.left.toFixed(1) + "," + p.top.toFixed(1) + "," + W + "x" + H + "@" + S; };
+  function baseKeep(p) {
+    if (ink.cv.width !== cv.width || ink.cv.height !== cv.height) { ink.cv.width = cv.width; ink.cv.height = cv.height; }
+    const g = ink.cv.getContext("2d"); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.drawImage(cv, 0, 0);
+    BASE.on = true; BASE.vk = viewOf(p); BASE.at = performance.now(); BASE.wv = worldVersion(TERR.A); BASE.map = terrainKey(TERR.A); BASE.sealed = starCount() >= 3;
+    BASE.picks = map._picks.slice(); BASE.boxes = labelBoxes.slice(); BASE.stats = Object.assign({}, stats); ink.key = "base"; ink.p = p;
+  }
+  function baseGood(p) {
+    const A = CBZ.city && CBZ.city.arena;
+    return map.active && mode() === "city" && A === TERR.A && !PICK && !drag && !tGesture && !launcherContext() && BASE.vk === viewOf(p) && ink.cv.width === cv.width &&
+      BASE.map === terrainKey(A) && BASE.sealed === starCount() >= 3 && (performance.now() - BASE.at < 20000 || BASE.wv === worldVersion(A));
+  }
+  function drawOnBase(p) {
+    map.projection = p; Object.assign(stats, BASE.stats); map._picks = BASE.picks.slice(); labelBoxes = BASE.boxes.slice();
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(ink.cv, 0, 0); ctx.setTransform(S, 0, 0, S, 0, 0);
+    marks(p); drawWords("city", frontier(), false);
+  }
+  function marks(p) {
+    if (p.sc >= 0.15) drawDots(p);
+    drawBurning(p, TERR.A, MAP_V2() ? starCount() : ((CBZ.game && CBZ.game.wanted) || 0));
+    drawLive(p); drawHoverTip(p); if (MAP_V2()) drawWantedStars(starCount());
+  }
+  function* drawSteps() {
     if (!ctx) return;
     const which = mode(), p = map.projection = makeProjection(boundsFor(which));
     const launcher = !PICK ? launcherContext() : null;
@@ -4210,24 +4330,30 @@
     // The city view is a geographic terrain map, not graph paper. Prison and
     // survival retain their small tactical grid.
     if (!panMode(which)) drawGrid(p);
+    if (still) yield;
     if (which === "survival") drawSurvival(p);
-    else if (which === "city") drawCity(p);
+    else if (which === "city") yield* drawCity(p);
     else if (which === "archipelago") drawIsles(p);
     else drawEscape(p);
-    drawGunSky(p); drawActiveSorties(p);
-    drawWaypoint(p); drawPlayer(p);
+    if (!still) drawLive(p); else yield;
     drawVignette();   // soft dark edges pull the eye to the chart, not the frame
     // THE ONE LABEL YOU ASKED FOR, last so nothing can paint over it.
-    drawHoverTip(p);
+    if (!still) drawHoverTip(p);
     if (panMode(which)) {
       drawCompassRose();
       drawScaleBar(p);
       if (which === "city") drawWhereChip();
-      if (MAP_V2()) drawWantedStars(starCount());   // only rendered when > 0
+      if (MAP_V2() && !still) drawWantedStars(starCount());   // only rendered when > 0
     } else {
       ctx.fillStyle = "rgba(223,250,255,.82)"; ctx.font = "700 14px Fredoka, sans-serif"; ctx.textAlign = "center";
       ctx.fillText("N", LAY ? LAY.compass.x : W / 2, LAY ? LAY.compass.y : 18); stats.furniture++;
     }
+    if (still) yield;
+    drawWords(which, FR, fireControl);
+  }
+  function drawLive(p) { drawGunSky(p); drawActiveSorties(p); drawWaypoint(p); drawPlayer(p); }
+  // the chips and the key round the chart
+  function drawWords(which, FR, fireControl) {
     const wp = activeWaypoint();
     const route = activeRoute();
     if (PICK) {

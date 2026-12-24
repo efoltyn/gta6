@@ -456,12 +456,13 @@ body.sim-view #interact{display:none !important;}
    reads as physically in front of the map, and JS keeps them mutually
    exclusive (fullmap.open() stows the phone; phone open() closes the map). */
 #fullMap{
-  display:none; position:fixed; inset:0; z-index:60; align-items:center; justify-content:center;
+  /* (laid out all the time and not shown, so that opening it lays nothing out: systems/fullmap.js PREP) */
+  display:flex; visibility:hidden; contain:layout; position:fixed; inset:0; z-index:60; align-items:center; justify-content:center;
   padding:max(18px, env(safe-area-inset-top, 0px)) max(18px, env(safe-area-inset-right, 0px))
     max(18px, env(safe-area-inset-bottom, 0px)) max(18px, env(safe-area-inset-left, 0px));
   box-sizing:border-box; background:rgba(3,8,15,.78); backdrop-filter:blur(6px);
 }
-body.full-map-open #fullMap{display:flex;}
+body.full-map-open #fullMap{visibility:visible;}
 #fullMap [hidden]{display:none !important;}
 /* THE SHELL IS THE CHART. A framed panel on a desk; edge to edge on a phone
    (below). --fm-* are where the floating controls sit: inside the frame here,
@@ -559,7 +560,7 @@ body.full-map-open #fullMap{display:flex;}
 /* A PHONE (or any short screen): the chart goes edge to edge and the controls
    step inside the notch and the home bar. */
 @media (max-width: 900px), (max-height: 560px) {
-  #fullMap{padding:0;}
+  #fullMap{padding:0; backdrop-filter:none;}      /* (the chart covers all of it: nothing to blur) */
   .fullmap-shell{
     width:100%; height:100%; border:0; border-radius:0;
     --fm-t:calc(8px + env(safe-area-inset-top, 0px)); --fm-r:calc(8px + env(safe-area-inset-right, 0px));

@@ -116,6 +116,8 @@
     LL.each(addLamp);
     for (let i = 0; i < fronts.length; i++) { const F = fronts[i]; put(F.x, F.y, F.z, F.r, F.v, 0.2); }
   }
+  // (the first dusk would read all of them in the frame it falls in, 7 ms: behind the card)
+  if (CBZ.beforePlay) CBZ.beforePlay(function () { if (city()) lamps(); });
   // the lit shop fronts (city/shopglow.js): the wash each throws on its pavement
   let fronts = [];
   // the lamps strike with the dusk (core/daynight.js nightAmount, the same ramp props.js lights them on)

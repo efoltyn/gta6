@@ -447,8 +447,10 @@
   //  of the building groups, done lazily on the FIRST dusk.
   // ===================================================================
   let nightMats = null, nightOn = false, lastArena = null;
-  function collectNightMats(A) {
-    const set = new Set();
+  // (some houses a step, from the first dusk on: all of the city at once was one of that frame's long pieces)
+  let gather = null;
+  function* collectNightMats(A) {
+    const set = new Set(), due = CBZ.pacer(1);
     const lots = (A.lots || []).slice();
     if (A.annex && A.annex.lots) lots.push.apply(lots, A.annex.lots);
     for (const lot of lots) {
@@ -462,8 +464,9 @@
           set.add(m);
         }
       });
+      if (due()) { yield; due(true); }
     }
-    return set;
+    nightMats = set; gather = null;
   }
   CBZ.onAlways(48, function () {
     const A = CBZ.city && CBZ.city.arena;
@@ -472,11 +475,12 @@
       if (nightOn && nightMats) { for (const m of nightMats) m.emissiveIntensity = m._dayEi; nightOn = false; }
       return;
     }
-    if (A !== lastArena) { lastArena = A; nightMats = null; nightOn = false; }   // fresh build → recollect
+    if (A !== lastArena) { lastArena = A; nightMats = gather = null; nightOn = false; }   // fresh build → recollect
     const n = CBZ.litAmount == null ? 0 : CBZ.litAmount;
     const want = nightOn ? n > 0.45 : n > 0.6;     // hysteresis — no thrash at the threshold
+    if (!nightMats && n > 0.2) { if (!gather) gather = collectNightMats(A); do { if (gather.next().done) break; } while (want !== nightOn); }
     if (want === nightOn) return;
-    if (!nightMats) nightMats = collectNightMats(A);
+    if (!nightMats) return;
     // windows go from "tinted" to LIT, neon goes hot; capped so nothing blows out
     for (const m of nightMats) m.emissiveIntensity = want ? Math.min(1.45, m._dayEi + 0.5) : m._dayEi;
     nightOn = want;
