@@ -584,7 +584,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- Furniture kit: CBZ.furnish draws a piece AND registers its use-anchor in one
      call. After materials.js (resolves addBox at call time); before its consumers
      lounge.js / cafeteria.js / clutter.js. -->
-<script src="src/city/furniture.js?v=fl2309+city1213"></script>
+<script src="src/city/furniture.js?v=res1224c"></script>
 <!-- NEWS ONE (city/newsroom.js): what happened, the one store of news every
      screen, phone and paper reads. aerial.js: a true place drawn from the air.
      newsstudio.js: the anchor at a real desk, the reporter, the wall behind them.
@@ -690,7 +690,7 @@ document.body.appendChild(b);}}catch(e){}})();
      of typed arrays (position, clip, look, affiliation, alive/hurt/dead). It
      draws through crowdgpu.js, takes every blast, round, car and nuke through
      one damage path, and counts the dead for the news. After crowdgpu. -->
-<script src="src/entities/crowdstore.js?v=res1224b"></script>
+<script src="src/entities/crowdstore.js?v=res1224c"></script>
 <!-- CBZ.verbs: THE ONE library of what two people do to each other with their
      hands, for every game: grab, carry, throw, shove, tackle, cuff, frisk,
      drag, escort, choke, shield, mug (verbs.js), the bodies both of them wear
@@ -1675,11 +1675,11 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- your own flat at night, and the door you chose (city/homedoor.js) -->
 <script src="src/city/homedoor.js?v=mn1222"></script>
 <!-- the people in the flats, who stay the same and remember (city/neighbours.js) -->
-<script src="src/city/neighbours.js?v=res1224"></script>
+<script src="src/city/neighbours.js?v=res1224c"></script>
 <!-- who lives behind every door, near or far, and who of them is dead (city/residents.js) -->
-<script src="src/city/residents.js?v=res1224b"></script>
+<script src="src/city/residents.js?v=res1224c"></script>
 <!-- the man at the lit window (city/windowman.js) -->
-<script src="src/city/windowman.js?v=r49c"></script>
+<script src="src/city/windowman.js?v=res1224c"></script>
 <!-- somebody waits for whoever you killed (city/missed.js) -->
 <script src="src/city/missed.js?v=r49c"></script>
 <!-- who speaks to a new man: the collector, the man with an errand, whoever wants the price on his head (city/firstpeople.js) -->
@@ -1865,12 +1865,12 @@ document.body.appendChild(b);}}catch(e){}})();
      real fixtures) and freed when you leave. After storegoods (same lazy
      dresser shape), furniture.js (CBZ.furnish) and interior_programs.js
      (which declares every floor to it). -->
-<script src="src/city/fitout.js?v=perf1224c+house1122r3+l3dh+ten1209+city1213+mem1220b+mem1220i"></script>
-<script src="src/city/fitout_plans.js?v=tv1223c+house1122r2+l3d+l3d3h+ten1209"></script>
+<script src="src/city/fitout.js?v=res1224c"></script>
+<script src="src/city/fitout_plans.js?v=res1224c"></script>
 <script src="src/city/fitout_block.js?v=r39a"></script>
 <!-- IS ANYBODY UP IN THAT HOUSE: one answer for its windows (interiorlight.js),
      for who the fit-out puts on the sofa or in the bed, and for the lamps. -->
-<script src="src/city/fitout_house.js?v=res1224"></script>
+<script src="src/city/fitout_house.js?v=res1224c"></script>
 <script src="src/city/fitout_work.js?v=more1223+safe1203+civ3"></script>
 <script src="src/city/civic_rooms.js?v=tv1223d"></script>
 <script src="src/city/civic_upper.js?v=upper1205"></script>
@@ -1955,6 +1955,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/racket.js?v=rel65"></script>
 <!-- one errand walker, the people who buy, and the one who robs (needs shops.js's ledger and racket.js's book) -->
 <script src="src/city/errand.js?v=r41a-nb25"></script>
+<!-- in at his own door and out of it, on his own feet (city/homeward.js) -->
+<script src="src/city/homeward.js?v=res1224c"></script>
 <script src="src/city/customers.js?v=r37a-nb3"></script>
 <script src="src/city/chase.js?v=r49c"></script>
 <script src="src/city/stickup.js?v=c1122+vbag1209"></script>
@@ -2044,7 +2046,7 @@ document.body.appendChild(b);}}catch(e){}})();
      same way. After phone_apps.js (contacts/script call into it), vehicles.js,
      playeraircraft.js, storage.js, realestate.js, boarding.js. -->
 <script src="src/city/assistant.js?v=r49c+assist1212d"></script>
-<script src="src/city/killfeed.js?v=res1224b"></script>
+<script src="src/city/killfeed.js?v=res1224c"></script>
 <!-- THE MORGUE (DEATH_DROPS_V2 / CORPSE_PERSIST / EMS_RESPONSE): what a death
      leaves behind and who comes for it. Wraps cityKillPed + cityHurtCop the
      same way killfeed.js does — so it loads AFTER killfeed, leaving the feed
