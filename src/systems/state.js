@@ -762,6 +762,7 @@
     // what is better made here than in the street (config.js CBZ.beforePlay): 60 ms of it
     // a frame, and no more than three seconds in all
     let left = CBZ.beforePlayStep ? 1 : 0, spent = 0;
+    let settle = 0, sn = 0;
     (function tick() {
       const t = performance.now(), d = t - prev; prev = t;
       if (CBZ.cardUp === 1 && g.state === "playing" && t < first) { deadline = t + cap; since = t; lastSig = sig(); requestAnimationFrame(tick); return; }
@@ -774,8 +775,17 @@
       if (left && spent < 3000) { do left = CBZ.beforePlayStep(); while (left && performance.now() - t < 60); prev = performance.now(); spent += prev - t; if (left && t < deadline) { requestAnimationFrame(tick); return; } }
       // (the people of the town are still coming in: city/peds.js)
       if (t < deadline && CBZ.citySpawnBusy && CBZ.citySpawnBusy()) { cheap = still = last8.length = 0; requestAnimationFrame(tick); return; }
-      if (CBZ.cardStill || (cheap >= 3 && n >= 4) || (V2 && calm && n >= 5) || (info && (V2 ? still >= 4 && n >= 5 : still >= 5 && n >= 6)) || t > deadline) {
-        if (g.state === "playing" && CBZ.programsReady && !CBZ.programsReady(t - since)) { CBZ.cardStill = true; requestAnimationFrame(tick); return; }
+      if (CBZ.cardStill || settle || (cheap >= 3 && n >= 4) || (V2 && calm && n >= 5) || (info && (V2 ? still >= 4 && n >= 5 : still >= 5 && n >= 6)) || t > deadline) {
+        if (g.state === "playing" && !(settle > 0) && CBZ.programsReady && !CBZ.programsReady(t - since)) { CBZ.cardStill = true; requestAnimationFrame(tick); return; }
+        /* AND ITS FIRST SECOND. While everything stood still for the driver nothing was brought in; with the first steps after
+           it the streets, the rooms and the people of a second came at once, five hundred buffers a picture, in eleven pictures
+           of a tenth of a second and more, and he watched that (looks/r162, 0 to 1.2 s). Those steps are made here: till three
+           of them run are cheap or as cheap as this device gets, two seconds at the most. Then the driver is asked once more. */
+        if (g.state === "playing" && CBZ.isMobileDevice && settle >= 0) {
+          if (CBZ.cardStill || !settle) { CBZ.cardStill = false; settle = t; sn = 0; last8.length = 0; cheap = 0; requestAnimationFrame(tick); return; }
+          if (++sn < 6 || !(cheap >= 3 && Math.max.apply(null, last8.slice(-3)) < 45 || sn > 9 && Math.max.apply(null, last8.slice(-3)) <= Math.min.apply(null, last8) * 1.3) && t - settle < 2000) { requestAnimationFrame(tick); return; }
+          settle = -1; requestAnimationFrame(tick); return;
+        }
         CBZ.cardUp = 0; CBZ.cardStill = false; if (CBZ.beforePlayDrop) CBZ.beforePlayDrop(); done(); return; }
       requestAnimationFrame(tick);
     })();

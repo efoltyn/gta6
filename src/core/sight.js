@@ -422,8 +422,11 @@
        CBZ.softGlsl(root, l)          the vertex half for a shader that places its things itself
        userData.softEnd = 320         the same end, said by whoever leaves out whole cells past it (core/farcull.js)
        userData.drawAir = [y0, y1]    it is not drawn from above y1: its distance draws in from afar while the eye rises
-                                      from y0, and at y1 nothing is within it
-       CBZ.endOf(o)                   where this pool ends for the eye as it stands now (metres; 0: nowhere)
+                                      from y0, and all the way there it thins, near and far alike: what lies straight
+                                      below was whole to 400 m and gone twenty metres higher
+       userData.packFar = 1           a building's fittings: they end where it stands as its far copy (CBZ.fitFar)
+       CBZ.endOf(o)                   where this pool ends for the eye as it stands now (whole metres; 0: nowhere). What is
+                                      behind the point is the share of it that is gone at any distance
      The number itself reaches the shader a draw at a time (tools/three/build.mjs, __cbzSoft). */
   const SOFT_FROM = CBZ.SOFT_FROM = 0.75, _soft = [0, 0, 0, 0];
   self.__cbzSoft = function (o) {
@@ -433,12 +436,18 @@
   };
   CBZ.endOf = function (o) {
     const u = o.userData; let d = u && +u.drawDist > 0 ? +u.drawDist : 0; if (u && u.softEnd > 0 && !(d > 0 && d < u.softEnd)) d = u.softEnd;
+    if (u && u.packFar) { const f = CBZ.fitFar(); if (f < 1e8 && !(d > 0 && d < f)) d = f; }
+    d = Math.ceil(d);
     const A = u && u.drawAir; if (!A || !CBZ.camera) return d;
     const y = CBZ.camera.matrixWorld.elements[13]; if (!(y > A[0])) return d;
-    const t = Math.min(1, (y - A[0]) / (A[1] - A[0])), a = Math.min(d || 1e9, S.reach || 2500);
-    return Math.max(1, a + (Math.min(a, A[1] * 0.98) - a) * t);
+    const t = Math.floor(Math.min(1, (y - A[0]) / (A[1] - A[0])) * 64) / 64, a = Math.min(d || 1e9, S.reach || 2500);
+    return Math.max(1, Math.round(a + (Math.min(a, A[1] * 0.98) - a) * t)) + Math.min(t, 63 / 64);      // (in steps of two metres: whoever keeps a list by it makes it anew for each)
   };
-  CBZ.softGlsl = function (root, l) { return "{ float cbzL = " + l + "; vCbzSoft = cbzL > 0.0 ? clamp( ( distance( " + root + ", cbzSoft.xyz ) / cbzL - " + SOFT_FROM.toFixed(2) + " ) / " + (1 - SOFT_FROM).toFixed(2) + ", 0.0, 1.0 ) : 0.0; if ( vCbzSoft >= 1.0 ) gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 ); }\n"; };
+  // where a building's own fittings end (its far copy has them painted on)
+  CBZ.fitFar = function () {
+    return CBZ.game && CBZ.game.mode === "city" && +CBZ.cityCullRadius > 0 ? (CBZ.deviceClass === "phone" && CBZ.cityHouseR > 0 ? CBZ.cityHouseR + 40 : CBZ.sight().detail + 50) : 1e9;
+  };
+  CBZ.softGlsl = function (root, l) { return "{ float cbzL = floor( " + l + " ); vCbzSoft = cbzL > 0.0 ? clamp( max( fract( " + l + " ), ( distance( " + root + ", cbzSoft.xyz ) / cbzL - " + SOFT_FROM.toFixed(2) + " ) / " + (1 - SOFT_FROM).toFixed(2) + " ), 0.0, 1.0 ) : 0.0; if ( vCbzSoft >= 1.0 ) gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 ); }\n"; };
   CBZ.softCut = function (d, l) { return l > 0 ? Math.max(0, Math.min(1, (d / l - SOFT_FROM) / (1 - SOFT_FROM))) : 0; };      // (the same on the CPU)
   if (THREE && THREE.ShaderChunk) {
     const SC = THREE.ShaderChunk;

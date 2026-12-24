@@ -346,6 +346,7 @@
     const cx = (nx + xx) / 2, cy = (ny + xy) / 2, cz = (nz + xz) / 2;
     const rad = Math.hypot(xx - nx, xy - ny, xz - nz) / 2 + span + 1;
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), rad);
+    if (CBZ.softEdge) CBZ.softEdge(mat);              // (a pane dissolves into its house's far copy: core/sight.js)
     const im = new THREE.InstancedMesh(geo, mat, recs.length);
     im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     im.castShadow = false; im.receiveShadow = false; im.renderOrder = 1;
@@ -530,6 +531,7 @@
     geo.boundingSphere = new THREE.Sphere(
       new THREE.Vector3((nx + xx) / 2, (ny + xy) / 2, (nz + xz) / 2),
       Math.hypot(xx - nx, xy - ny, xz - nz) / 2 + span + 1);
+    if (CBZ.softEdge) CBZ.softEdge(matM);
     const im = new THREE.InstancedMesh(geo, matM, recs.length);
     im.castShadow = false; im.receiveShadow = true; im.renderOrder = 0;
     im.frustumCulled = true;

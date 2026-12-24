@@ -4052,7 +4052,7 @@
     this._left = this._pitchNow = this._wallHit = this._waveY = this._solids = this._stuckT = this._csTable = this._occFrame = this._proxySwF =
     this._lodTrack = this._proxy = this._occDriver = this._occPass = this._wayHit = this._matSwapN = this._prevLaneIdx = this._sleep =
     this._panicBailed = this._tailMeshes = this._through = this._barred = this._skirtT = this._tailVisual = this._arenaRoot = this._swatRetarget =
-    this._shed = this._wiOx = this._wiOz = this._wiOver = this._farD = this._farBody = this._farPass = this._home = this._proxyRec = this._wasShed =
+    this._shed = this._wiOx = this._wiOz = this._wiOver = this._farD = this._farBody = this._farPass = this._farK = this._home = this._proxyRec = this._wasShed =
     this._kerbParked = this._lotParked = this._wayAt = this._ground = this._way = this.trafArch = this.honkCD = this.blockedT = this._cruiseTuned =
     this._wetX = this._wetZ = this._wetT = this._wet = this._vsl = this._acc = this._mul = this._late = this._greenAt = this._aidT = this._blobSlot = this._plan = this._hero = this._rbBar =
     this._luck = this._wheelList = this._wheelVis = this._wsHead = this._wsSteer = this._suspH = this._suspP = this._aiSteer = this._wakeStamp =
@@ -10599,9 +10599,12 @@
       _bodyF = _vframe; const cam = CBZ.camera, ph = (window.innerHeight || 800) * ((cam && cam.zoom) || 1) / (2 * Math.tan(((cam && cam.fov) || 60) * Math.PI / 360));
       const d = Math.max(60, Math.min(150, 4.6 * ph / 24)); _bodyD2 = d * d;
     }
+    // (his far form comes in over him and he goes when it is whole: far_forms.js. Till then he stays, a third farther at the most)
+    if (FF.full && (c._proxy || c.group && c.group.visible && !c._deferred) && !FF.full(c)) return _bodyD2 * 1.8;
     return _bodyD2;
   }
   CBZ.carBodyD2 = bodyD2;
+  CBZ.carBodyBase = function () { return _bodyF === -1 ? 1e12 : _bodyD2; };
   function moverVis(c, d2) {
     const CI = CBZ.carInstances;
     const cam = CBZ.camera && CBZ.camera.position;

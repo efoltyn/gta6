@@ -1957,9 +1957,15 @@
   }
   function dropRig(i) {
     const k = arig[i]; arig[i] = -1;
-    if (S.life[i] === ST.ALIVE) S.hide[i] = 0;
-    if (k < 0 || !RIGS[k]) return;
+    if (k < 0 || !RIGS[k]) { if (S.life[i] === ST.ALIVE) S.hide[i] = 0; return; }
     const R = RIGS[k]; RIGS[k] = null;
+    const ped = R.ped;
+    // (he stays in the crowd: its form of him comes in over his body before that goes)
+    if (S.life[i] === ST.ALIVE && amob[i] >= 0 && ped && !ped.dead && inCity()) { ST.comeBack(i, function () { letGo(R); }); return; }
+    if (S.life[i] === ST.ALIVE) S.hide[i] = 0;
+    letGo(R);
+  }
+  function letGo(R) {
     const ped = R.ped;
     if (!ped) return;
     ped.moveOrder = null;

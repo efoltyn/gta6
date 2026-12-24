@@ -5,8 +5,9 @@
 
    So whoever is too far for his body is drawn as the crowd is: the same human from the same bake (entities/crowdgpu.js), in
    the colours he has on, walking as he walks, until he is six pixels tall. One layer for all of them, which past forty-four
-   metres is one draw of two triangles each. The frame his body is drawn he is not in it, and the other way about: whoever
-   stands here may get his body in plain view (peds.js 95.5), and gives it back at the band's edge though you watch him.
+   metres is one draw of two triangles each. Whoever stands here may get his body in plain view (peds.js 95.5), and gives it back
+   at the band's edge though you watch him: what is drawn of him here thins out over his body, and has come in over it before
+   that goes (entities/crowdgpu.js, NOBODY CHANGES FORM AT ONCE). At the far end he comes and goes in the same way.
 
    GANG CITY HAS ITS CROWD, and still: whoever has been put somewhere to stand there (the people with flowers before the White House, a man
    who waits for him at a door, the guards of a rich man) was never seen by him who walked straight at them on a phone. So there it is
@@ -14,6 +15,7 @@
 
      CBZ.farPeople.has(p)     he was drawn here in the last frame
      CBZ.farPeople.ready(p)   ...and where he really is: his body may take over in plain view (peds.js 95.5)
+     CBZ.farPeople.take(p)    peds.js wants to let his body go: true when he stands here whole
      CBZ.farPeople.reach()    metres to where a person is six pixels tall; 0 where this is not on (peds.js pedDrawBand().far)
      His hat and a long gun change his outline, so they are on him out there too, in the same draw (crowdgpu.js outline()): on
      his back while he is calm (slung.js hangs it there on the body as well), in his hands when he has drawn it.
@@ -22,7 +24,7 @@
   "use strict";
   const C=window.CBZ;if(!C||!C.crowdGPU||!C.onAlways)return;const OWN=!C.FRONTIER;                          // (only those who stand somewhere)
   const g=C.game||(C.game={}),TAU=Math.PI*2,CAP=C.deviceClass==="phone"?120:220,_xz={x:0,z:0},wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
-  let L=null,ok=false,walkR=0,runR=0,idleR=.25,R=0,Rt=0,stamp=0,shown=0,cut=0,odd=false;const want=[];
+  let L=null,ok=false,walkR=0,runR=0,idleR=.25,R=0,Rt=0,stamp=0,shown=0,cut=0,odd=false,seq=0;const want=[],EDGE=24;
   // six pixels of the screen he holds (a man of a metre seventy-five), never past the haze
   function reach(){
     if(!ok||g.mode!=="city")return 0;
@@ -72,17 +74,19 @@
     if(g.mode!=="city"||!C.cityPeds||!cam){if(L&&shown){L.clear();shown=0;}ok=false;return;}
     if(OWN&&!C.cityPeds.some(p=>p&&p._stands&&!p.dead)){if(shown){L.clear();shown=0;}return;}
     if(!L){
-      if(CG.ok&&!CG.ok())return;L=CG.layer({name:"far people",cap:CAP,parent:C.scene,maxDraw:320});if(!L)return;
+      if(CG.ok&&!CG.ok())return;L=CG.layer({name:"far people",cap:CAP*3,parent:C.scene,maxDraw:320});if(!L)return;
       const w=CG.clip("walk"),r=CG.clip("run"),i=CG.clip("idle");walkR=(w&&w.radPerM||4.4)/TAU;runR=(r&&r.radPerM||2.3)/TAU;idleR=1/(i&&i.period||4);
     }
     ok=true;const far=reach();if(!far){if(shown){L.clear();shown=0;}return;}
     const ex=cam.position.x,ez=cam.position.z,far2=far*far,P=C.cityPeds,S=C.cityDormantPeds||[];let n=0;
     // (cut on every other beat of the crowd's, five times a second; the card carries him between. And at once when somebody's body came or went,
     //  which is all that is asked in the frames between: a person is a big thing to read)
-    if(CG.beat&&(!CG.beat()||(odd=!odd))){let turn=false;for(let i=0;i<P.length&&!turn;i++){const p=P[i],q=p.group;if(!q)continue;if(q.visible!==false)turn=shown>0&&p._farN===stamp;else if(p._farN!==stamp&&p._farBody===stamp)turn=true;if(q.visible!==false)p._farBody=stamp;}if(!turn)return;}
-    const see=(p,x,z)=>{const dx=x-ex,dz=z-ez;if(dx*dx+dz*dz>far2||n>=CAP||!eligible(p)||!born(p,x,z,far))return;want[n++]=p;};
-    for(let i=0;i<P.length;i++){const p=P[i];if(!p.group)continue;if(p.group.visible===false)see(p,p.pos.x,p.pos.z);else p._farBody=stamp+1;}
-    for(let i=0;i<S.length;i++){const p=S[i];if(p){C.cityPersonXZ?C.cityPersonXZ(p,_xz):(_xz.x=p.pos.x,_xz.z=p.pos.z);see(p,_xz.x,_xz.z);if(p._spawnHidden)born(p,_xz.x,_xz.z,far);}}
+    if(CG.beat&&(!CG.beat()||(odd=!odd))){let turn=false;for(let i=0;i<P.length&&!turn;i++){const p=P[i],q=p.group;if(!q)continue;if(q.visible!==false){const w=takes(p);turn=shown>0&&(p._farN===stamp)!==w&&(w?eligible(p):true);}else if(p._farN!==stamp&&p._farBody===stamp)turn=true;if(q.visible!==false)p._farBody=stamp;}if(!turn)return;}
+    const off2=(far+EDGE)*(far+EDGE);let real=0;
+    // (body: he is drawn himself, and stands here only for as long as he goes out of it; past the end he is noted as elsewhere, and comes in softly)
+    const see=(p,x,z,body)=>{const dx=x-ex,dz=z-ez,d2=dx*dx+dz*dz;if(d2>off2||n>=CAP*3||!eligible(p))return;const out=body||d2>far2;if(out?false:real>=CAP||!born(p,x,z,far))return;if(!out)real++;p._farOut=out;want[n++]=p;};
+    for(let i=0;i<P.length;i++){const p=P[i];if(!p.group)continue;if(p.group.visible===false)see(p,p.pos.x,p.pos.z,false);else{p._farBody=stamp+1;see(p,p.pos.x,p.pos.z,!takes(p));}}
+    for(let i=0;i<S.length;i++){const p=S[i];if(p){C.cityPersonXZ?C.cityPersonXZ(p,_xz):(_xz.x=p.pos.x,_xz.z=p.pos.z);see(p,_xz.x,_xz.z,false);if(p._spawnHidden)born(p,_xz.x,_xz.z,far);}}
     const now=CG.now?CG.now():0,t=C.now||0,st=stamp+1;L.begin();
     for(let i=0;i<n;i++){
       const p=want[i];let x=p.pos.x,z=p.pos.z,y=p.pos.y||0;if(p._dormant&&C.cityPersonXZ){C.cityPersonXZ(p,_xz);if((x!==_xz.x||z!==_xz.z||p._farWalked)&&C.cityGroundHeightAt){p._farWalked=true;y=C.cityGroundHeightAt(_xz.x,_xz.z);}x=_xz.x;z=_xz.z;}else p._farWalked=false;
@@ -98,9 +102,9 @@
       f.h+=wrap((f.m?Math.atan2(vx,vz):p._dormant&&p._farWalked?f.h:h)-f.h)*Math.min(1,d*7);
       const rate=f.m?sp*(f.m===2?runR:walkR):idleR;f.ph=(f.ph+rate*d)%1;
       const sit=!f.m&&(p._propSeat||p.char&&p.char.sitting),lie=p._propBed||p._propLie||p.ko>0;
-      L.add(f.x,f.y,f.z,f.h,lookOf(p),lie?"down":sit?"sit":f.m===2?"run":f.m?"walk":"idle",f.ph-now*rate,rate,p._farSize||1,vx,vz,gearOf(p));p._farN=st;
+      L.add(f.x,f.y,f.z,f.h,lookOf(p),lie?"down":sit?"sit":f.m===2?"run":f.m?"walk":"idle",f.ph-now*rate,rate,p._farSize||1,vx,vz,gearOf(p),0,p._farKey||(p._farKey=++seq),p._farOut?2:1);if(p._farOut)continue;if(p._farN!==stamp)p._farFrom=t;p._farN=st;
     }
-    stamp=st;shown=n;cut++;L.commit(null);
+    stamp=st;shown=real;cut++;L.commit(null);
     for(let i=n;i<want.length;i++)want[i]=null;
   });
   // may his body take over: is he drawn where he is? (woken out of a wall he stood ten metres off; from close by it is not waited for)
@@ -108,5 +112,8 @@
     if(!has(p))return false;const f=p._farAt,t=((C.now||0)-f.t)/1000,x=f.x+f.vx*t-p.pos.x,z=f.z+f.vz*t-p.pos.z,c=C.camera.position;
     return x*x+z*z<.36||(p.pos.x-c.x)**2+(p.pos.z-c.z)**2<900;
   }
-  C.farPeople={has,ready,reach:()=>OWN?0:reach(),lookOf,stats:()=>({reach:Math.round(reach()),people:shown,cuts:cut,drawn:L?L.drawn.slice():null})};
+  // his body may go when what is drawn of him here has come in over it
+  function take(p){if(!ok)return true;p._farTake=C.now||0;return has(p)&&(C.now||0)-p._farFrom>520;}
+  function takes(p){return p._farTake>0&&(C.now||0)-p._farTake<600;}
+  C.farPeople={has,ready,take,reach:()=>OWN?0:reach(),lookOf,stats:()=>({reach:Math.round(reach()),people:shown,cuts:cut,drawn:L?L.drawn.slice():null})};
 })();

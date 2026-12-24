@@ -254,11 +254,11 @@ CBZ.massDraw = (function () {
      rigs. The core's own height is a 1.5 m grid's, up to a hand off it on a
      dune's face: feet in the sand, or a man floating over his shadow, and a
      jump in height when he became a rig. */
-  function addRow(L, r, C, age, dt, near) {
+  function addRow(L, r, C, age, dt, near, how) {
     const vx = C.vx[r], vz = C.vz[r], spd = Math.sqrt(vx * vx + vz * vz);
     const fell = C.life[r] === 4 || (C.down[r] && spd <= 0.12);
     if (fell && D.fellAs[r] && D.fellAs[r] !== 255) {
-      L.add(C.x[r], near ? HOST.groundAt(C.x[r], C.z[r]) : C.y[r], C.z[r], C.heading[r], D.look[r], D.fellAs[r], fallPhase(r), 0, 1, 0, 0, D.gear[r] & ~2);
+      L.add(C.x[r], near ? HOST.groundAt(C.x[r], C.z[r]) : C.y[r], C.z[r], C.heading[r], D.look[r], D.fellAs[r], fallPhase(r), 0, 1, 0, 0, D.gear[r] & ~2, 0, r, how);
       return;
     }
     const c = clipFor(r, spd, C);
@@ -270,7 +270,7 @@ CBZ.massDraw = (function () {
     const a = age > 0.6 ? 0.6 : age;
     const px = C.x[r] + vx * a, pz = C.z[r] + vz * a;
     const y = near && !(C.vlt && C.vlt[r] > 0) ? HOST.groundAt(px, pz) : C.y[r];
-    L.add(px, y, pz, C.heading[r], D.look[r], c.index, ph, rate, 1, vx, vz, D.gear[r]);
+    L.add(px, y, pz, C.heading[r], D.look[r], c.index, ph, rate, 1, vx, vz, D.gear[r], 0, r, how);
   }
   D.frame = function (dt) {
     if (!D.on) return;
@@ -291,8 +291,10 @@ CBZ.massDraw = (function () {
     D.near.begin();
     let cn = 0;
     for (let r = 0; r < n; r++) {
-      if (C.tier[r] === 0 || D.look[r] < 0) continue;
+      if (D.look[r] < 0) continue;
       const l = C.life[r];
+      // (he has just got his own body: what was drawn of him here thins out over it, entities/crowdgpu.js NOBODY CHANGES FORM AT ONCE)
+      if (C.tier[r] === 0) { if ((l === 1 || l === 2) && D.near.going(r)) addRow(D.near, r, C, age0, dt, true, 2); continue; }
       if (l !== 1 && l !== 2 && !(l === 4 && !D.inDead[r])) continue;       // (the dead not yet in the dead layer: falling, or just down)
       const dx = C.x[r] - cp.x, dz = C.z[r] - cp.z, d2 = dx * dx + dz * dz;
       if (d2 > nr2) continue;
