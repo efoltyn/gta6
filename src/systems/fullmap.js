@@ -854,6 +854,10 @@
       mapLabel(isNuke ? "BOMBER · NUKE" : "BOMBER", bx, bz - 15, { size: 10, fill: col, haloC: "rgba(0,0,0,.85)", force: true });
     }
   }
+  // the sky the guns of a base reach (city/flak.js): a red ring, paler with every gun that is gone
+  function drawGunSky(p) {
+    if (mode() !== "city" || !CBZ.flak) return; const L = CBZ.flak.zones(); for (let i = 0; i < L.length; i++) { const q = L[i], x = p.x(q.x), z = p.z(q.z), r = q.r * p.sc; ctx.save(); ctx.beginPath(); ctx.arc(x, z, r, 0, Math.PI * 2); ctx.fillStyle = "rgba(226,58,44," + (0.09 * q.share).toFixed(3) + ")"; ctx.fill(); ctx.strokeStyle = "rgba(240,66,50," + (0.35 + 0.55 * q.share).toFixed(2) + ")"; ctx.lineWidth = 2.2; ctx.setLineDash([9, 6]); ctx.stroke(); ctx.restore(); }
+  }
   function drawWaypoint(p) {
     if (PICK) { drawPick(p); return; }
     const launcher = launcherContext();
@@ -4099,7 +4103,7 @@
     else if (which === "city") drawCity(p);
     else if (which === "archipelago") drawIsles(p);
     else drawEscape(p);
-    drawActiveSorties(p);
+    drawGunSky(p); drawActiveSorties(p);
     drawWaypoint(p); drawPlayer(p);
     drawVignette();   // soft dark edges pull the eye to the chart, not the frame
     // THE ONE LABEL YOU ASKED FOR, last so nothing can paint over it.

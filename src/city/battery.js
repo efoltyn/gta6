@@ -34,19 +34,23 @@
   const T = function () { return window.THREE; }, HZ = [[0, "sleep"], [6, "eat"], [7, "fix"], [9, "wash"], [10.5, "drill"], [12, "eat"], [13, "fix2"], [15, "carry"], [16.5, "drill"], [18, "eat"], [19, "free"], [22, "sleep"]];
   const MEN = 8, MOUTH = -156, LANE = -154.6, CYCLE = 44, LINE = 16, DAYS = 3;
   const TENTS = [104.1, 111.7], TZ = -168.4, MESS = { x: 140, z: -166.6 }, AMMO = { x: 172, z: -167.4 }, GEN = { x: 118, z: -182 }, FUEL = { x: 213, z: -170 }, BOX = { x: 205, z: -181.5 }, NEST = [{ x: 72.4, z: -153.6, yaw: -Math.PI / 2 }, { x: 210, z: -152, yaw: Math.PI / 2 }], FIRE = { x: 107.9, z: -160.4 }, PALLET = { x: 178.1, z: -155.6 };
+  const GUNS = [[75.2, -173, 1.1], [40, -175, 0.9], [221.4, -159.5, 2.3], [219, -124, -2.4]];      // (two west, two east; the pair of truck k runs to gun k)
   const pits = function (P) { return P._pits || (P._pits = P.build.filter(function (b) { return b.kind === "revetment"; })); };
 
   // ---- the day, plain numbers -------------------------------------------------------------------------------
   // the two on watch: another pair every six hours
   function onWatch(h, i) { return (i >> 1) === Math.floor(h / 6) % 4; }
   function hourPhase(h) { let p = HZ[0][1]; for (let i = 0; i < HZ.length; i++) if (h >= HZ[i][0]) p = HZ[i][1]; return p; }
-  function phaseOf(h, now, i, alarm) { if (alarm) return "alarm"; if (onWatch(h, i)) return "watch"; const p = hourPhase(h); return p === "drill" ? (now % CYCLE < LINE ? "line" : "posts") : p; }
+  function phaseOf(h, now, i, alarm, guns) { if (guns) return "guns"; if (alarm) return "alarm"; if (onWatch(h, i)) return "watch"; const p = hourPhase(h); return p === "drill" ? (now % CYCLE < LINE ? "line" : "posts") : p; }
   // beside his truck: the driver by the cab on its left, the other further back on its right (a missile launcher's feet stand out: clear of them)
   function atTruck(P, i, flip) {
     const k = i >> 1, b = pits(P)[k % pits(P).length], s = ((i & 1) === 0) !== !!flip ? 1 : -1, big = k < 2; return { x: b.x + s * 2.0, z: b.z + ((i & 1) === 0 ? (big ? 6 : 1.8) : (big ? 2.6 : -3.6)), side: s, k: k };
   }
+  // at her nose, bonnet or lamps before him: whoever comes along the front of the pits sees somebody at work
+  function atNose(P, i) { const k = i >> 1, b = pits(P)[k % pits(P).length]; return { x: b.x + (k & 1 ? 0.55 : -0.55), z: b.z + (k < 2 ? 8.0 : 3.35), yaw: Math.PI }; }
   function place(P, phase, u, there) {
     const i = u.battery, L = pits(P); if (!L.length) return null; const q = atTruck(P, i, phase === "fix2" || phase === "wash"), here = !there || there(q.k);
+    if (phase === "guns") { const s = CBZ.flak && CBZ.flak.seat("fort-brandt", i >> 1, i & 1); if (s) return { x: s.x, z: s.z, yaw: s.yaw, act: i & 1 ? "fix" : "guard", run: true }; phase = "alarm"; }
     if (phase === "watch") { const n = NEST[i & 1]; return { x: n.x, z: n.z, yaw: n.yaw, act: "guard" }; }
     if (phase === "eat") return { x: MESS.x - 3 + (i % 4) * 2, z: MESS.z + 5.4 + (i >> 2) * 0.9, yaw: Math.PI, act: "eat", hall: "battery" };
     if (phase === "sleep") { const t = i >> 2; return { x: TENTS[t] + ((i & 1) - 0.5) * 0.7, z: TZ + 5 + (i % 4 >> 1) * 0.8, yaw: Math.PI, act: "sleep", house: "battery" }; }
@@ -54,6 +58,7 @@
     if (phase === "line") return { x: L[q.k].x + (i & 1 ? -0.9 : 0.9), z: -152.6, yaw: Math.PI, act: "guard" };
     if ((phase === "posts" || phase === "alarm") && here) return { x: q.x, z: q.z, yaw: q.side * Math.PI / 2, act: "guard", run: true };
     if (phase === "alarm") return { x: L[q.k].x + (i & 1 ? -4 : 4), z: LANE, yaw: 0, act: "guard", run: true };
+    if ((phase === "fix" || phase === "fix2" || phase === "wash") && here && (i & 1) === (phase === "fix" ? 0 : 1)) { const n = atNose(P, i); return { x: n.x, z: n.z, yaw: n.yaw, act: phase === "wash" ? "wash" : "fix" }; }
     if ((phase === "fix" || phase === "fix2" || phase === "wash") && here) return { x: q.x, z: q.z, yaw: -q.side * Math.PI / 2, act: phase === "wash" ? "wash" : "fix" };
     const a = i * Math.PI / 4 + 0.3; return { x: FIRE.x + Math.sin(a) * 1.55, z: FIRE.z + Math.cos(a) * 1.55, yaw: a + Math.PI, act: "talk" };      // (his truck is gone, or the day's work is done)
   }
@@ -61,6 +66,8 @@
      along the front, and in. The next point on the way from (x, z) to (tx, tz). */
   function bay(P, x) { let n = 0; pits(P).forEach(function (b) { if (x > b.x - b.w / 2) n++; if (x > b.x + b.w / 2) n++; }); return n; }
   function way(P, x, z, tx, tz) {
+    // (into a gun's ring and out of it by its gap)
+    for (let i = 0; i < GUNS.length; i++) { const g = GUNS[i], a = Math.hypot(x - g[0], z - g[1]), b = Math.hypot(tx - g[0], tz - g[1]), gx = g[0] + Math.cos(g[2]) * 3.7, gz = g[1] + Math.sin(g[2]) * 3.7, d = Math.hypot(x - gx, z - gz); if (a < 3.4 && b > 2.6 && d > 0.5) return { x: gx, z: gz }; if (b < 2.6 && a >= 3.4 && d > 0.5) { tx = gx; tz = gz; if (z < MOUTH && x < 60 === tx < 60 && (x < 83 && tx < 83 || a < 9)) return { x: tx, z: tz }; } }
     // (not through the fire: a step to the side of it)
     { const ax = tx - x, az = tz - z, l2 = ax * ax + az * az, u = l2 > 0.01 ? ((FIRE.x - x) * ax + (FIRE.z - z) * az) / l2 : -1, l = Math.sqrt(l2) || 1, off = ((FIRE.x - x) * az - (FIRE.z - z) * ax) / l; if (u > 0 && u < 1 && Math.abs(off) < 0.8 && Math.hypot(FIRE.x - x, FIRE.z - z) < 3) { const s = off > 0 ? -1 : 1; return { x: FIRE.x + az / l * s * 1.25, z: FIRE.z - ax / l * s * 1.25 }; } }
     const west = pits(P)[0].x - 9, east = pits(P)[pits(P).length - 1].x + 9, open = function (a) { return a < west || a > east; };
@@ -247,9 +254,9 @@
     const g = CBZ.game; if (!g || g.mode !== "city" || !(dt > 0)) return; hear(dt); if (S.pops) { for (let i = S.pops.length - 1; i >= 0; i--) if ((S.pops[i].t -= dt) <= 0) { const q = S.pops.splice(i, 1)[0]; if (CBZ.cityExplosion) { try { CBZ.cityExplosion(q.x, q.z, { radius: q.big ? 6.5 : 3.6, power: q.big ? 1.1 : 0.6, byPlayer: q.you, cause: "fuel explosion", dmgMul: 0.7 }); } catch (e) {} } } if (!S.pops.length) S.pops = null; }
     if (S.stood > 0 && (S.stood -= dt) <= 0 && CBZ.cityBaseStandTo) { try { CBZ.cityBaseStandTo(false); } catch (e) {} }
     if ((S.t -= dt) > 0) return; S.t = 0.5; look(); const B = CBZ._militaryBase, Y = CBZ.player && CBZ.player.pos; if (!B || !Y || !S.base || !S.base.parent) return;
-    const L = CBZ.cityMilitaryPersonnel || []; let n = 1e9; S.run = 0; for (let i = 0; i < L.length; i++) { const t = L[i], U = t && t._squad; if (!U || U.battery == null || t.dead) continue; const d = Math.hypot(t.pos.x - Y.x, t.pos.z - Y.z); if ((U.phase === "posts" || U.phase === "alarm") && d < n) { n = d; S.run = 1 + (U.battery >> 1); }
+    const L = CBZ.cityMilitaryPersonnel || []; let n = 1e9; if (CBZ.flak) { const C = [[], [], [], []]; for (let i = 0; i < L.length; i++) { const U = L[i] && L[i]._squad; if (U && U.battery != null) C[U.battery >> 1][U.battery & 1] = L[i]; } for (let i = 0; i < 4; i++) CBZ.flak.crew("fort-brandt", i, C[i]); } S.run = 0; for (let i = 0; i < L.length; i++) { const t = L[i], U = t && t._squad; if (!U || U.battery == null || t.dead) continue; const d = Math.hypot(t.pos.x - Y.x, t.pos.z - Y.z); if ((U.phase === "posts" || U.phase === "alarm") && d < n) { n = d; S.run = 1 + (U.battery >> 1); }
       if (U.battery === 0 && U.phase === "posts" && S.said !== "posts" && d < 45 && CBZ.citySay) { try { CBZ.citySay(t, "To your trucks! Move!"); } catch (e) {} } if (U.battery === 0) S.said = U.phase; if (U.there && U.q && U.q.act === "fix" && d < 40 && (S.wrench = (S.wrench || 0) - 0.5) <= 0) { S.wrench = 1.5 + (i % 5) * 0.7; if (CBZ.worldSfx) { try { CBZ.worldSfx("metal_hit", t.pos.x, t.pos.z, { volume: 0.2, ref: 9 }); } catch (e) {} } } }
-    const d = today(), b = book(); if (d === S.day) return; const x = B.center.x + AMMO.x, z = B.center.z + AMMO.z; if (Math.hypot(Y.x - x, Y.z - z) < 180 || (CBZ.npcMintSafe && !CBZ.npcMintSafe(x, z, 40))) return; S.day = d; for (const id in WHAT) if (b[id] && (d + 1 - b[id] >= DAYS || d + 1 < b[id])) { b[id] = 0; dead(id, false); if (S.parts[id]) S.parts[id].tank.hp = WHAT[id].hp; }
+    const d = today(), b = book(); if (d === S.day) return; const x = B.center.x + AMMO.x, z = B.center.z + AMMO.z; if (Math.hypot(Y.x - x, Y.z - z) < 180 || (CBZ.npcMintSafe && !CBZ.npcMintSafe(x, z, 40))) return; S.day = d; for (const id in WHAT) if (b[id] && (d + 1 - b[id] >= DAYS || d + 1 < b[id])) { b[id] = 0; dead(id, false); if (S.parts[id]) S.parts[id].tank.hp = WHAT[id].hp; } if (CBZ.flak) for (let i = 0; i < GUNS.length; i++) { const w = b["gun" + i]; if (w && (d + 1 - w >= DAYS || d + 1 < w)) CBZ.flak.mend("fort-brandt", i); }
   }
   if (CBZ.onUpdate) CBZ.onUpdate(38.73, tick);
   (CBZ.warmSets || (CBZ.warmSets = [])).push({ id: "fort-nets", order: 73, upload: false, ready: function () { return !!(CBZ.game && CBZ.game.mode === "city" && window.THREE && CBZ.baseKit); }, make: function () { return [new (T().Mesh)(new (T().PlaneGeometry)(1, 1), netMat())]; } });
@@ -257,7 +264,10 @@
   // what city/baseday.js asks of a man of the battery
   CBZ.fortBattery = {
     men: MEN, raise: raise, rules: rules,
-    phase: function (now, U, alarm) { return phaseOf(CBZ.cityHour ? CBZ.cityHour() : 12, now, U.battery, alarm); },
+    phase: function (now, U, alarm) { return phaseOf(CBZ.cityHour ? CBZ.cityHour() : 12, now, U.battery, alarm, !!(CBZ.flak && CBZ.flak.hot("fort-brandt"))); },
+    kit: { Fuse: Fuse, rod: rod, cyl: cyl, k: k, bagGeo: bagGeo }, GUNS: GUNS,
+    // the four guns, and what the save knows of them
+    flak: function (base, host) { return { id: "fort-brandt", nation: "republic", root: base, host: host, at: GUNS, saved: function (i) { return !!book()["gun" + i]; }, save: function (i, on) { book()["gun" + i] = on ? today() + 1 : 0; } }; },
     place: function (P, phase, U) { return place(P, phase, U, there); },
     way: way,
     // where the i-th of them is made: his place at this hour

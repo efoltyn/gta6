@@ -109,7 +109,7 @@
     if (U.drive && CBZ.fortLorry && CBZ.fortLorry.man(t, U, dt)) return true;      // (he has the lorry: city/baselorry.js)
     if (U.beat != null) { if (D.phase === "alarm" ) { t.moveOrder = null; return false; } march(t, beat(P, U.beat, D.now), PATROL_V, cx, cz); relief(t, U); return true; }
     if (U.phase !== phase) {                    // not all at once: a man every third of a second
-      U.wait = (U.wait == null ? (U.phase == null || D.phase === "alarm" ? 0.05 : 0.34) * U.i : U.wait) - dt; if (U.wait > 0 && U.phase != null) return U.phase !== "parade" ? act(t, U, P, cx, cz, dt) : false;
+      U.wait = (U.wait == null ? (U.phase == null || D.phase === "alarm" || phase === "guns" ? 0.05 : 0.34) * U.i : U.wait) - dt; if (U.wait > 0 && U.phase != null) return U.phase !== "parade" ? act(t, U, P, cx, cz, dt) : false;
       release(t); U.phase = phase; U.wait = null; U.q = BT ? BT.place(P, phase, U) : place(P, D.phase, U, D.lap); t._drill = !BT && D.phase === "parade" ? U.drill : null; t._stationed = U.q ? { x: cx + U.q.x, z: cz + U.q.z, yaw: U.q.yaw } : U.rank;
       // neither he nor the place in sight: he is there already
       const at = t._stationed; if (Math.hypot(at.x - t.pos.x, at.z - t.pos.z) > 24 && unseen(t.pos.x, t.pos.z) && unseen(at.x, at.z)) put(t, at.x, at.z);
