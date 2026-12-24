@@ -284,8 +284,8 @@
     // opts.store false: a one-off body (people.js, a real one), not cached;
     // opts.concealed: a jacket over the belt (a detective in his suit): the
     // belt and all on it are under it, unseen, and the shield is on the breast
-    const straps = K.straps && opts.straps !== false, store = opts.store !== false, concealed = !!opts.concealed;
-    const key = S.key + "|" + kind + "|" + (gun || "-") + "|" + (torch ? 1 : 0) + "|" + (straps ? shirt : 0) + "|" + m.toFixed(4) + "|" + cw.toFixed(3) + (concealed ? "|c" : "");
+    const plate = opts.over && opts.over.attributes ? opts.over : null, straps = K.straps && !plate && opts.straps !== false, store = opts.store !== false, concealed = !!opts.concealed;
+    const key = S.key + "|" + kind + "|" + (gun || "-") + "|" + (torch ? 1 : 0) + "|" + (straps ? shirt : 0) + "|" + m.toFixed(4) + "|" + cw.toFixed(3) + (concealed ? "|c" : "") + (plate ? "|v" + plate.uuid : "");
     if (store && GEO[key]) return GEO[key];
     const B = new Builder();
     const clr = 0.003 * m;
@@ -467,14 +467,21 @@
       return F;
     };
     const chestBadge = K.badge || (concealed ? K.beltBadge : null);
-    if (chestBadge && ch.torsoFrontZ) {
+    if (chestBadge && plate) {
+      /* (a plate carrier is on: the badge is worn on it, on the left breast, and the camera stays
+         at home. It was on the shirt under the carrier, half of it showing at the edge.) */
+      const p = plate.attributes.position, ix = plate.index, xB = 0.085 * m, yB = S.shoulderY - 0.165 * m; let z = -1;
+      for (let i = 0, n = ix ? ix.count : p.count; i < n; i += 3) { const a = ix ? ix.getX(i) : i, b = ix ? ix.getX(i + 1) : i + 1, c = ix ? ix.getX(i + 2) : i + 2; for (const [dx, dy] of [[0, 0], [-0.022, 0.03], [0.022, 0.03], [0, -0.035]]) { const X = xB + dx * m, Y = yB + dy * m, ax = p.getX(a), ay = p.getY(a), bx = p.getX(b), by = p.getY(b), cx = p.getX(c), cy = p.getY(c), d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy); if (Math.abs(d) < 1e-9) continue; const u = ((by - cy) * (X - cx) + (cx - bx) * (Y - cy)) / d, v = ((cy - ay) * (X - cx) + (ax - cx) * (Y - cy)) / d; if (u < 0 || v < 0 || u + v > 1) continue; z = Math.max(z, u * p.getZ(a) + v * p.getZ(b) + (1 - u - v) * p.getZ(c)); } }
+      if (z > 0) badge(B, frame([xB, yB, z + 0.003 * m], [0.12, 0, 1]), chestBadge, m, 0);
+    } else if (chestBadge && ch.torsoFrontZ) {
       const yB = colTop - 0.27 * P.torsoH, xB = 0.40 * S.at(yB).a;
       const F = onChest(chestFrame(xB, yB), 0.06 * m, 0.07 * m);
       badge(B, F, chestBadge, m, 0);
     }
-    if (K.mic && ch.torsoFrontZ) {
-      const yM = S.shoulderY - 0.075 * S.vs, xM = 0.56 * S.at(yM).a;
-      const F = onChest(chestFrame(xM, yM), 0.045 * m, 0.058 * m);
+    if (K.mic && !plate && ch.torsoFrontZ) {
+      // (the camera on the row of buttons, under the tie's knot or over the tie: it was clipped over half the badge)
+      const yM = colTop - (K.badge && K.badge.shape ? 0.375 : 0.33) * P.torsoH, xM = 0;
+      const F = onChest(chestFrame(xM, yM), 0.045 * m, 0.058 * m); F.o = add(F.o, F.n, 0.012 * m);
       box(B, F, 0, 0, 0.011 * m, 0.042 * m, 0.056 * m, 0.022 * m, RADIO);
       box(B, F, 0, 0.012 * m, 0.0225 * m, 0.03 * m, 0.022 * m, 0.002 * m, tone(RADIO, 0.18));
       box(B, F, 0, 0.034 * m, 0.006 * m, 0.012 * m, 0.014 * m, 0.012 * m, RADIO);   // the clip over the strap
@@ -599,8 +606,14 @@
   }
   if (typeof CBZ.onUpdate === "function") CBZ.onUpdate(92, sweep);
 
+  // a plate carrier goes on over the uniform, or comes off it (city/armor.js): body space geometry, or null
+  function over(ch, g) {
+    const k = ch && ch._dutyKit; if (!k || !k.userData.opts || (k.userData.opts.over || null) === (g || null)) return;
+    const o = Object.assign({}, k.userData.opts, { over: g || null, torchOut: k.userData.torchOut }), n = geometry(ch, k.userData.kind, o); if (n) { k.geometry = n; k.userData.opts = o; }
+  }
+
   CBZ.dutyKit = {
-    version: 1,
+    version: 1, over: over,
     KINDS: KINDS, CASE: CASE,
     kindOf: kindOf,
     material: material,

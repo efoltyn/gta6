@@ -1464,13 +1464,13 @@
   /* ---- SLEEPING ROUGH -----------------------------------------------------------
      Everything he has is on him, none of it was bought together and all of it
      has been slept in. c.look says which man (city/outfits.js ROUGH deals them):
-       coat    a heavy coat buttoned wrong over a jumper      (worn: ropecoat)
+       coat    a heavy coat buttoned wrong over a jumper      (worn: wintercoat)
        parka   an open parka over a hoodie, taped where it tore
        bed     long underwear and a stretched cardigan, under a blanket
        layers  a jacket too small over a jumper too long
        liner   a track suit, the shins bagged and taped, under bin liners
      torso = the outer cloth, collar = what is under it, legs, tape / wrap.
-     What hangs loose over this (skirts, blanket, rope, sack) is
+     What hangs loose over this (skirts, blanket, sack) is
      entities/wornkit.js. */
   PAINT.homeless = function (P, c) {
     const look = (c && c.look) || "parka";
@@ -1524,11 +1524,10 @@
         for (const sg of [-1, 1]) { const x = 0.5 + sg * 0.285; J.rect("front", x - 0.004, 0.30, 0.010, 0.70, "#9a9270"); }                       // (the zip, that does not)
         J.rect("front", 0.06, 0.60, 0.19, 0.20, tone(outer, -0.16)); J.rect("front", 0.06, 0.60, 0.19, 0.035, tone(outer, -0.4)); J.rect("front", 0.76, 0.60, 0.19, 0.20, tone(outer, -0.16));
         J.poly("front", [[0.76, 0.60], [0.95, 0.66], [0.93, 0.80], [0.80, 0.86]], tone(outer, -0.55));                                         // (a pocket torn down)
-        tape(J, "front", 0.07, 0.33, 0.20, 0.055); J.poly("back", [[0.12, 0.40], [0.88, 0.30], [0.88, 0.36], [0.12, 0.46]], TAPE); tape(J, "back", 0.30, 0.62, 0.34, 0.05);
+        tape(J, "front", 0.07, 0.33, 0.20, 0.055); 
         tear(J, "side", 0.2, 0.45, 0.5, 0.12, "#c9c2ae");                                                                                       // (the stuffing)
       } else {
         J.rect("front", 0.09, 0.30, 0.15, 0.016, tone(outer, -0.5)); sew(J, "front", 0.76, 0.44, 0.17, 0.15, 0x6a3a2a); tear(J, "back", 0.36, 0.20, 0.30, 0.22, tone(under, -0.35));
-        tape(J, "side", 0, 0.66, 1, 0.05);
       }
       // (from the waist down it is wornkit's skirts that hang)
       stain(J, "front", 0.20, 0.85, 0.16, true); stain(J, "front", 0.80, 0.50, 0.16); stain(J, "back", 0.45, 0.72, 0.42, true); stain(J, "back", 0.70, 0.45, 0.3); stain(J, "side", 0.5, 0.6, 0.6, true);
@@ -1652,13 +1651,12 @@
       J.rect("back", 0, 0, 1, 0.09, hx(acc)); hemBand(J, tone(top, -0.3), 0.90, 0.10); for (const col of ALL) A.rect(col, 0, 0.90, 1, 0.10, tone(top, -0.3));
       J.clear("cap", 0, 0, 1, 1); J.clearPoly("front", [[0.40, 0], [0.60, 0], [0.5, 0.30]]);
     } else {                                                 // coat: long, double breasted, worn open
-      for (const s of [-1, 1]) { J.poly("front", [[0.5 + s * 0.17, 0], [0.5 + s * 0.31, 0], [0.5 + s * 0.42, 0.17], [0.5 + s * 0.34, 0.26], [0.5 + s * 0.20, 0.58]], tone(top, -0.20)); J.poly("front", [[0.5 + s * 0.42, 0.17], [0.5 + s * 0.435, 0.175], [0.5 + s * 0.21, 0.60], [0.5 + s * 0.20, 0.58]], tone(top, -0.5)); for (const y of [0.52, 0.68, 0.84]) J.dot("front", 0.5 + s * 0.33, y, 0.020, buttonTone(top)); J.rect("front", 0.5 + s * 0.33 - 0.08, 0.60, 0.16, 0.03, tone(top, -0.34)); }
-      J.rect("back", 0, 0, 1, 0.10, tone(top, -0.16)); J.rect("back", 0.12, 0.70, 0.76, 0.06, tone(top, -0.22)); J.rect("back", 0.494, 0.1, 0.012, 0.9, tone(top, -0.2));
+      for (const s of [-1, 1]) for (const y of [0.40, 0.56, 0.72]) J.dot("front", 0.5 + s * 0.30, y, 0.016, tone(top, -0.45));
+      J.rect("back", 0, 0, 1, 0.10, tone(top, -0.16)); J.rect("back", 0.494, 0.1, 0.012, 0.9, tone(top, -0.2));
       for (const col of ALL) A.rect(col, 0, 0.84, 1, 0.022, tone(top, -0.34));
       openFront(0.17, 0.20);
     }
-    // (what hangs from the waist hangs there itself: wornkit's tails and skirts)
-    if (cut === "silk" || cut === "check" || cut === "coat") for (const col of ALL) J.clear(col, 0, 0.84, 1, 0.16);
+    
     T.shade(); J.shade(); A.shade();
     return { torso: 1, arms: 1, legs: 1, jacket: 1, boxy: cut === "silk" || cut === "check" ? 0 : 1 };
   };
@@ -4224,6 +4222,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
      and leans with the hips; the legs push it (skirtFollow). The painted
      legs stay underneath (what shows under the hem is the same fabric).
      Hidden on any other garment; one-line revert: CBZ.CONFIG.CITY_SKIRT_MESH = false. */
+  const cl01s = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
   const SKIRT_GEO = Object.create(null), SKIRT_MAT = Object.create(null);
   function skirtGeometry(S, hem) {
     const key = S.key + "|" + hem.len + "|" + hem.flare + "|" + (hem.folds | 0) + "|" + (hem.pleat ? 1 : 0);
@@ -4232,7 +4231,8 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     const pk = S.pk || 1;
     const yTop = S.pTop - 0.015, yHip = S.hipY + 0.05 * pk;
     const yHem = S.hipY - hem.len * (S.hipY - 0.05);
-    const w0 = S.pel(yHip);
+    // (a seat is as deep as it is: the outline of the hips alone left it standing out through the cloth)
+    const seatAt = (y) => (S.gluteBack ? S.gluteBack(y) * 0.92 : 0), w0 = Object.assign({}, S.pel(yHip)); w0.zb = Math.max(w0.zb + seatAt(yHip), S.pel(S.hipY + 0.012 * pk).zb + seatAt(S.hipY + 0.012 * pk));
     const pos = [], idx = [];
     const ys = [];
     for (let i = 0; i <= ROWS; i++) {
@@ -4243,7 +4243,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     for (let r = 0; r < ys.length; r++) {
       const y = ys[r], inner = r === ys.length - 1;
       let a, zf, zb, n, u;
-      if (y >= yHip) { const q = S.pel(Math.min(y, S.pTop)); a = q.a; zf = q.zf; zb = q.zb; n = q.n || 2.6; u = 0; }
+      if (y >= yHip) { const q = S.pel(Math.min(y, S.pTop)); a = q.a; zf = q.zf; zb = lerpN2(q.zb + seatAt(y), w0.zb, cl01s((yTop - y) / Math.max(0.01, yTop - yHip)) * 0.5); n = q.n || 2.6; u = 0; }
       else {
         u = (yHip - y) / Math.max(0.05, yHip - yHem);
         const f = 1 + (hem.flare - 1) * Math.pow(u, 1.15);
@@ -4577,7 +4577,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
       const chestM = s.torso && s.torso[0];
       const spec = jf && chestM && CBZ.humanShellSpec ? CBZ.humanShellSpec(ch, "jacket", {
         y0: chestM.position.y + jf.y - jf.dims[1] / 2, off: (set.parts.boxy ? 0.033 : 0.026) * ((ch.profile && ch.profile.torsoH) || 0.95) / 0.95,
-        box: { w: jf.dims[0], h: jf.dims[1], d: jf.dims[2], y: chestM.position.y + jf.y }, origin: chestM.position.y + jf.y,
+        short: !!set.parts.hem, box: { w: jf.dims[0], h: jf.dims[1], d: jf.dims[2], y: chestM.position.y + jf.y }, origin: chestM.position.y + jf.y,
         // MODELLED LAPELS: the tailored fronts tell the shell where the V runs
         lapel: xr > 0 && set.parts.neck && set.parts.neck.lap ? { xr: xr, yb: set.parts.neck.lap, g0: set.parts.neck.gorge || 0.215 } : null,
       }) : null;

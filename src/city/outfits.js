@@ -381,7 +381,7 @@
     nortenos: [
       { tr: 1, cut: "denimj", num: 1, torso: 0x2b3a52, collar: "$c", accent: "$c", legs: DARKJEAN, denim: 1, leg: "loose", shoes: 0x5a3820, foot: "work", hat: "ballcap:trucker", hatHex: "$c", hatAcc: WHITE },
       { cut: "check", torso: "$c", collar: BLACK, legs: 0x2f3b4c, leg: "loose", shoes: 0x3a2c1f, foot: "work", worn: "checktails", hat: "bandana", hatHex: "$c", groom: { beard: "full" } },
-      { tr: 1, cut: "tee", mark: 14, torso: BLACK, accent: "$c", collar: 0xe8a83a, legs: DARKJEAN, denim: 1, leg: "loose", shoes: 0x3a2c1f, foot: "work", worn: "longhem+walletchain", wornHex: BLACK, hat: "ballcap:back", hatHex: "$c", ink: "trad" }],
+      { tr: 1, cut: "tee", mark: 14, torso: BLACK, accent: "$c", collar: 0xe8a83a, legs: DARKJEAN, denim: 1, leg: "loose", shoes: 0x3a2c1f, foot: "work", worn: "longhem", wornHex: BLACK, hat: "ballcap:back", hatHex: "$c", ink: "trad" }],
     // Arenal Cartel: tan suede, a stockman's hat, a plate of a buckle
     cartel: [
       { cut: "western", torso: "$c", collar: SNOW, legs: 0x3d5572, leg: "slim", shoes: 0x4a2f1c, foot: "cowboy", worn: "buckle", hat: "cowboy:cattleman", hatHex: 0xd9c49a, hatAcc: 0x4a2f1c, groom: { beard: "moustache" } },
@@ -396,9 +396,9 @@
       { tr: 1, cut: "slip", torso: "$c", shine: 1, accent: "$c", legs: 0x1c1a1e, len: 0.55, shoes: BLACK, foot: "court", worn: "furshrug", wornHex: 0x2a2320, sex: "f", groom: { hair: "bob", lip: 0x8a1220 } }],
     // Iron Saints MC: a leather with no sleeves, the wheel on its back, a chain to the wallet
     angels: [
-      { tr: 1, cut: "tee", mark: 9, torso: BLACK, accent: 0xc9c4b4, legs: 0x2f3b4c, denim: 1, wear: 2, shoes: 0x1a1512, foot: "combat", worn: "cut+walletchain", hat: "bandana", hatHex: BLACK, ink: "trad", groom: { hair: "long", beard: "full" } },
-      { tr: 1, cut: "tank", torso: 0x8a8f96, legs: BLACK, leg: "slim", shoes: 0x1a1512, foot: "combat", worn: "cut+walletchain", shades: 1, ink: "trad", groom: { hair: "buzz", beard: "matted" } },
-      { tr: 1, cut: "leathj", num: 1, torso: 0x1d1a19, collar: 0x6b6f75, accent: "$a", legs: 0x2f3b4c, denim: 1, wear: 2, shoes: 0x1a1512, foot: "combat", worn: "walletchain", hat: "pasgt", hatHex: BLACK, groom: { beard: "full" } },
+      { tr: 1, cut: "tee", mark: 9, torso: BLACK, accent: 0xc9c4b4, legs: 0x2f3b4c, denim: 1, wear: 2, shoes: 0x1a1512, foot: "combat", worn: "cut", hat: "bandana", hatHex: BLACK, ink: "trad", groom: { hair: "long", beard: "full" } },
+      { tr: 1, cut: "tank", torso: 0x8a8f96, legs: BLACK, leg: "slim", shoes: 0x1a1512, foot: "combat", worn: "cut", shades: 1, ink: "trad", groom: { hair: "buzz", beard: "matted" } },
+      { tr: 1, cut: "leathj", num: 1, torso: 0x1d1a19, collar: 0x6b6f75, accent: "$a", legs: 0x2f3b4c, denim: 1, wear: 2, shoes: 0x1a1512, foot: "combat", hat: "pasgt", hatHex: BLACK, groom: { beard: "full" } },
       { tr: 1, cut: "crop", mark: 9, torso: BLACK, accent: "$a", legs: BLACK, legg: 1, shine: 1, leg: "legg", shoes: 0x1a1512, foot: "combat", worn: "cut", sex: "f", hat: "bandana", hatHex: "$a", ink: "trad", groom: { hair: "long" } }],
     // Ironwood Brotherhood: bone shirts to the neck, braces, shaved heads
     brand: [
@@ -861,11 +861,12 @@
     let by = _fixed.get(rec); if (!by) _fixed.set(rec, by = new Map()); let F = by.get(key); if (F) return F;
     const c = rec.colors || {}, cut = c.cut, gang = String(rec.id).indexOf("gang:") === 0, none = rec.id === "homeless" || rec.id === "stage" || rec.id === "militant" || rec.tier === "kid" || rec.tier === "institution" || typeof rec.kit === "string" || rec.composite;
     let neck = none ? null : suit ? (rec.uniform === "exec" || gang ? "peakfront" : "suitfront") : cut ? (gang && cut === "tee" && !c.tr ? null : NECK_OF[cut] || null) : NECK_ID[rec.id] || null;
+    const dress = rec.id === "police" && c.rank === "chief"; if (dress) neck = "peakfront";
     let own = suit ? (key != null ? key : c.torso) : cut === "waist" ? (c.collar != null ? c.collar : 0xf2f0e8) : rec.id === "waiter" ? 0xeceae4 : cut === "frock" || rec.id === "bartender" ? (c.collar != null ? c.collar : c.torso) : cut === "western" ? (c.collar != null ? c.collar : c.torso) : c.torso;
     if (c.open) neck = null;
     if (cut === "suit2") { neck = "suitfront"; own = c.torso; }
     const worn = rec.worn, list = [];
-    if (/cloak|shawl|blanket|scarf|furcoat|rigshirt|carrier|riotgear|vest\b|whitecoat|labcoat|furhood|robe|furshrug|neckrag|muffler/.test(worn || "") || (worn && worn.indexOf("gilet") >= 0)) neck = null;
+    if (/cloak|shawl|blanket|scarf|furcoat|rigshirt|carrier|riotgear|vest\b|whitecoat|labcoat|furhood|robe|furshrug|neckrag|muffler/.test(worn || "") || (worn && worn.indexOf("gilet") >= 0)) neck = worn === "hivest" ? neck : null;
     const hexW = worn && rec.wornHex != null ? rec.wornHex : own;
     if (neck && own != null) list.push(own === hexW ? neck : neck + "@" + hex6(own));
     // (what is tied round it: read off the garment that was painted, or said by the cut)
@@ -873,7 +874,7 @@
     const tied = none ? null : cut === "waist" ? (c.tie === 1 ? "tieshort@" + hex6(c.accent) : c.tie === 2 ? "bow@" + hex6(c.accent) : null) : N && N.tie != null ? (N.vest ? "tieshort@" : "tie@") + hex6(N.tie) : N && N.bow != null ? "bow@" + hex6(N.bow) : null;
     if (tied && (neck || suit)) list.push(tied);
     const hasNeck = !!(neck && own != null);
-    if (suit && neck || cut === "suit" || cut === "blazer" && c.collar != null || cut === "suit2" || rec.id === "tuxedo") list.unshift("dresscollar@" + hex6((cut === "suit" || cut === "blazer" || cut === "suit2") && c.collar != null ? c.collar : N && N.shirt != null ? N.shirt : 0xecebe6));      // (the shirt's own collar, inside the jacket's)
+    if (suit && neck || cut === "suit" || cut === "blazer" && c.collar != null || cut === "suit2" || rec.id === "tuxedo" || dress) list.unshift("dresscollar@" + hex6((cut === "suit" || cut === "blazer" || cut === "suit2") && c.collar != null ? c.collar : N && N.shirt != null ? N.shirt : 0xecebe6));      // (the shirt's own collar, inside the jacket's)
     // (a shirt that is tucked in shows the belt it is tucked behind; a duty belt is its own)
     if (!none && !rec.duty && !worn && /^(shirt|check|braces|polo|western)$/.test(cut || "") && !(c.skirt)) list.push("belt");
     /* A SHIRT WORN OUT IS ONE SHIRT (character.js humanShirtHem): how far under the belt it hangs,
@@ -2813,10 +2814,10 @@
     { re: /collector|\bmuscle\b|enforcer|holding your people|\bheavy\b/, name: "Black Leather", who: "who comes for it", tier: "street", ink: "block", m: [
       { cut: "coat", torso: 0x1b1a1c, collar: 0x5a1f24, legs: 0x23252b, foot: "combat", worn: "longcoat", gloves: 0x0f1012, groom: TOUGH },
       { cut: "work", torso: 0x1f1c1c, collar: 0x8d9095, accent: 0x2c2826, legs: 0x2b3340, denim: 1, wear: 1, foot: "combat", gloves: 0x0f1012, groom: { life: 5, hair: "buzz", beard: "goatee" } },
-      { cut: "leathj", torso: 0x17181c, collar: 0x8a8f96, legs: 0x2b3340, denim: 1, leg: "slim", foot: "combat", gloves: 0x0f1012, worn: "walletchain", hat: "flatcap", hatHex: 0x26282d, groom: { beard: "full", life: 5 } }] },
+      { cut: "leathj", torso: 0x17181c, collar: 0x8a8f96, legs: 0x2b3340, denim: 1, leg: "slim", foot: "combat", gloves: 0x0f1012, hat: "flatcap", hatHex: 0x26282d, groom: { beard: "full", life: 5 } }] },
     { re: /\bbiker\b/, name: "Road Leathers", hard: 1, who: "whoever rides", tier: "street", ink: "trad", m: [
-      { cut: "work", torso: 0x1d1a19, collar: 0x8f8b82, accent: 0x2c2826, legs: DENIM, denim: 1, wear: 2, foot: "combat", worn: "walletchain", hat: "headband", hatHex: 0x7a2a22, groom: { life: 4, beard: "full", hair: "long" } },
-      { cut: "tee", torso: 0x26282c, mark: 9, accent: 0xb87a3a, legs: 0x2a3340, denim: 1, wear: 2, foot: "combat", hat: "bandana", hatHex: 0x7a1f1f, worn: "cut+walletchain", groom: { life: 4, beard: "full" } }], f: [
+      { cut: "work", torso: 0x1d1a19, collar: 0x8f8b82, accent: 0x2c2826, legs: DENIM, denim: 1, wear: 2, foot: "combat", hat: "headband", hatHex: 0x7a2a22, groom: { life: 4, beard: "full", hair: "long" } },
+      { cut: "tee", torso: 0x26282c, mark: 9, accent: 0xb87a3a, legs: 0x2a3340, denim: 1, wear: 2, foot: "combat", hat: "bandana", hatHex: 0x7a1f1f, worn: "cut", groom: { life: 4, beard: "full" } }], f: [
       { cut: "work", torso: 0x1d1a19, collar: 0x7a2a22, accent: 0x2c2826, legs: 0x23262c, wear: 1, foot: "combat", groom: { hair: "long" } }] },
     { re: /drifter|hitchhiker/, name: "Roadside Layers", who: "whoever is on his way", tier: "street", m: [
       { cut: "work", torso: 0x5b4a34, collar: 0x8a8474, accent: 0x7a6a4c, legs: 0x4a4a3f, wear: 2, dust: 1, foot: "work", hat: "cowboy:old", hatHex: 0x5f4e38, worn: "bedroll", groom: { life: 2, beard: "full", hair: "long" } }], f: [
@@ -3168,7 +3169,7 @@
      Owner: "bums looking much scarier". They were four shades of drab on the
      cleanest young men in the city: a brown leotard, combed hair, new trainers.
      What frightens at night is real: a shape that is not a body's (a coat to the
-     shins on a rope, a blanket, a sack), no face under the hood, a beard nobody
+     shins, a blanket, a sack), no face under the hood, a beard nobody
      cut, a man bent over with one leg dragging, who smiles and has no teeth.
      Five people. Each row is one record, made once, so everybody dealt the same
      man shares his atlas, his coat and his hood in the crowd's sets.
@@ -3181,7 +3182,7 @@
      look: what is painted under it (clothes.js PAINT.homeless). sex: only he, or only she. */
   const BANDAGE = 0xb9ad92;
   const ROUGH = [
-    { look: "coat", worn: "ropecoat", hat: "beanie:slip", capColor: 0x4b2c24, gloves: 0x3a332a, foot: "pair", hair: "long", limp: 0.45, tic: "mutter",
+    { look: "coat", worn: "wintercoat", hat: "beanie:slip", capColor: 0x4b2c24, gloves: 0x3a332a, foot: "pair", hair: "long", limp: 0.45, tic: "mutter",
       cloth: [{ torso: 0x3b352d, collar: 0x7a6330, legs: 0x2d2c2b }, { torso: 0x3b352d, collar: 0x5c3034, legs: 0x3a3d42 }] },
     { look: "parka", worn: "parka", hat: "hood", capColor: 0x2b2e33, gloves: BANDAGE, foot: "twotaped", hair: "locs", limp: 0, hood: 1, tic: "stare",
       cloth: [{ torso: 0x4a4a36, collar: 0x2b2e33, legs: 0x35393f }, { torso: 0x4a4a36, collar: 0x33292a, legs: 0x4b4437 }] },

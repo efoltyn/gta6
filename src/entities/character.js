@@ -376,7 +376,10 @@
           // back to the canonical frame: a normal scales by the inverse (x a, 1, x a)
           nx *= a; nz *= a;
           const l = Math.hypot(nx, ny, nz) || 1;
-          N[o * 3] = nx / l; N[o * 3 + 1] = ny / l; N[o * 3 + 2] = nz / l;
+          // (a thigh tapers to the knee and a calf swells from it: lit from above, one was dark and
+          // the other light at the very line they meet at. Toward a joint both are shaded upright.)
+          const jt = /Up$/.test(kind) ? sm01((p - 0.62) / 0.38) : 1 - sm01(p / 0.34), kj = p >= 0 && p <= 1 ? 1 - jt : 1;
+          { const y2 = ny / l * kj, q2 = Math.sqrt(Math.max(1e-6, 1 - y2 * y2)) / (Math.hypot(nx, nz) / l || 1); N[o * 3] = nx / l * q2; N[o * 3 + 1] = y2; N[o * 3 + 2] = nz / l * q2; }
         }
         const uq = k / n;
         U[o * 2] = (f + uq) / 4; U[o * 2 + 1] = vB + vA * Math.min(1, Math.max(0, 1 + q[1]));
@@ -5071,14 +5074,14 @@
       if (Math.abs(out[0]) > cap) out[0] = Math.sign(out[0]) * cap;
     }
     for (let pass = 0; pass < 2; pass++) for (const R of secs) {
-      const x = out[0], zr = out[1] - R.zc;
+      const hip = R === secs[0] ? 0 : pelvisFeatX(S, y, Math.max(-1, Math.min(1, out[0] / R.a)), Math.max(-1, Math.min(1, out[1] / R.zb))), x = out[0] - hip, zr = out[1] - R.zc;      // (her hips are rounder behind than their outline)
       const zz = zr >= 0 ? R.zf : R.zb;
       const cz = Math.max(-1, Math.min(1, zr / zz));
       const zb = zr - (R === secs[0] ? featZ(S, k, x / R.a, cz) : pelvisFeatZ(S, y, x / R.a, cz));   // the body's own relief at this spot (the pelvis: its seat)
       const F = Math.pow(Math.abs(x) / R.a, R.n) + Math.pow(Math.abs(zb) / zz, R.n);
       const rho = Math.pow(F, 1 / R.n), rad = Math.hypot(x, zb);
       const need = 1 + m / Math.max(rad, 1e-4);
-      if (rho < need) { const s = need / Math.max(rho, 1e-4); out[0] = x * s; out[1] = R.zc + zb * s + (zr - zb); }
+      if (rho < need) { const s = need / Math.max(rho, 1e-4); out[0] = x * s + hip; out[1] = R.zc + zb * s + (zr - zb); }
     }
   }
   /* The rings of a part, TOP first, each a section record plus the relief
@@ -5167,17 +5170,20 @@
        drape below), open at the front between the quarters (the paint's
        cut), and only a SEATED body (spec.seated: jacketPosture swaps it)
        wears the old swept front. */
-    if (part === "jacket") y0 = Math.min(y0, S.hipY - 0.085 * S.pk);
+    if (part === "jacket") y0 = spec.short ? S.pTop - 0.085 * S.vs : Math.min(y0, S.hipY - 0.085 * S.pk);      // (short: over a skirt it ends on the hip bone)
     const drapeR = part === "jacket" ? S.at(S.base + 0.60 * S.sp) : null;
-    const fitted = part === "jacket" && spec.off < 0.028, drapeK = part === "jacket" ? (fitted ? (S.P.fem ? 0.76 : 0.85) : S.P.fem ? 0.84 : 0.91) : 0;      // (a tailored one goes in at the waist)
+    const fitted = part === "jacket" && spec.off < 0.028, drapeK = part === "jacket" ? (fitted ? (S.P.fem ? 0.76 : 0.85) : S.P.fem ? 0.95 : 0.96) : 0;      // (a tailored one goes in at the waist)
     const armIn = part === "jacket" ? jacketArmIn(S) : null;
     const ringAt = function (y) {
       const r = part === "chest" ? S.full(y) : S.at(y);
       r.tf = S.tf; r.tb = S.tb; r.k = (y - S.base) / S.sp;
+      if (part === "jacket" && y >= S.pTop + 0.03 && y < S.pTop + 0.15) { const p = S.pel(S.pTop), w = sm01((S.pTop + 0.15 - y) / 0.12); r.a = Math.max(r.a, lerpN(r.a, p.a, w)); r.zf = Math.max(r.zf, lerpN(r.zf, p.zf, w)); r.zb = Math.max(r.zb, lerpN(r.zb, p.zb, w)); }      // (it goes out over the hips from the waist down; it stepped out over them at the belt)
       if (shell && y < S.pTop + 0.03) {                         // never inside the pelvis (nor, a jacket, its seat)
         const p = S.pel(Math.max(S.pBot, Math.min(y, S.pTop)));
         const seat = part === "jacket" ? (S.gluteBack ? S.gluteBack(y) : S.glute * 0.16 * S.pd * gss(y - (S.hipY - 0.015 * S.pk), 0.055 * S.pk)) : 0;
         r.a = Math.max(r.a, p.a); r.zf = Math.max(r.zf, p.zf); r.zb = Math.max(r.zb, p.zb + seat);
+        if (part === "jacket" && y < S.hipY + 0.03) { const q = S.pel(S.hipY + 0.03); r.a = Math.max(r.a, q.a); r.zf = Math.max(r.zf, q.zf); r.zb = Math.max(r.zb, q.zb + (S.gluteBack ? S.gluteBack(S.hipY + 0.03) : 0)); }      // (and falls from there: it does not go in again under the seat)
+        if (spec.short) { const w = 0.020 * S.vs * sm01((S.pTop + 0.03 - y) / 0.05); r.a += w; r.zf += w; r.zb += w; }
       }
       const aHere = r.a;
       if (shell) {
@@ -5215,7 +5221,7 @@
         const body = r.a, cl = (0.016 + 0.010 * sm01((S.pTop + 0.02 - y) / 0.06)) * S.vs;
         r.a = Math.max(r.a + cl * w, lerpN(a0, hangR.a * hangK, w)); r.zf = Math.max(r.zf + cl * w, lerpN(r.zf, hangR.zf * (S.adultF ? 1.02 : 0.97), w)); r.zb = Math.max(r.zb + cl * w, lerpN(r.zb, hangR.zb * 0.93, w));
         if (y > S.hipY + 0.10 * S.pk) r.a = Math.max(body + 0.006 * S.vs, Math.min(r.a, hangIn(y)));      // (the arm hangs beside it)
-        if (y < S.hipY + 0.10 * S.pk) { r.a = Math.max(r.a, S.thighOut + 0.012 * S.vs); r.zf = Math.max(r.zf, S.thighF + 0.016 * S.vs); r.n = Math.max(r.n, 2.7); }
+        if (y < S.hipY + 0.10 * S.pk) { r.a = Math.max(r.a, S.thighOut + 0.012 * S.vs); r.zf = Math.max(r.zf, S.thighF + 0.020 * S.vs); r.n = Math.max(r.n, 3.1); }
       }
       if (part === "waist" && !hangs) {                          // tuck only the overlapped top inside the chest
         const m = 1 - (S.adultF ? 0.036 : 0.025) * cl01((y - S.chestBot - 0.002) / 0.03);
@@ -5462,8 +5468,15 @@
         if (lap && p.c > 0.15) z += lapelRoll(S, lap, p.x, 1 - v) * Math.min(1, (p.c - 0.15) / 0.3);
         if (R.lift) y += R.lift * sm01((p.c + 0.15) / 0.55);   // the jacket's cutaway front (partRings)
         if (armIn) { _jc[0] = x; _jc[1] = z; jacketFit(S, y, _jc, armIn); x = _jc[0]; z = _jc[1]; }
+        // THE SHIRT STAYS UNDER IT. The rings over the shoulder blades and the collar bones are the
+        // shoulder pad's, rounder than the man in them: his own chest and back came out through
+        // the cloth there, a patch with a torn edge on every jacket.
+        if (armIn && y > S.shoulderY - 2.6 * S.R && Math.abs(x) < S.AX - 0.25 * S.R) {
+          let yy = y, q = null; const fr = p.c >= 0; for (let it = 0; it < 3; it++) { q = S.full(Math.min(yy, S.yN)); yy = y + (q.tw || 0) * (fr ? S.tf : -S.tb) * Math.pow(Math.max(0, 1 - Math.min(1, Math.abs(x) / Math.max(q.a, 1e-3))), 0.8); }
+          const e = Math.abs(x) / Math.max(q.a, 1e-3); if (e < 1 && y < S.yN + 0.02 * S.vs) { const b = (fr ? q.zf : q.zb) * Math.pow(1 - Math.pow(e, q.n), 1 / q.n) + lerpN(0.92 * (spec.off || 0.026), 0.009 * S.vs, sm01((y - S.shoulderY - 0.1 * S.R) / Math.max(0.02, S.yN - S.tf * 0.5 - S.shoulderY))), k = (y - S.base) / S.sp, ft = Math.abs(featZ(S, k, x / Math.max(S.at(y).a, 1e-3), fr ? 1 : -1, 0.5)); const w = sm01((y - S.shoulderY + 2.6 * S.R) / (1.2 * S.R)); z = lerpN(z, fr ? Math.max(z, q.zc + b + ft) : Math.min(z, q.zc - b - ft), w); }
+        }
         if (armIn && jacketArmhole(S, x, y, z, _jp)) hole[o] = 1;
-        else if (armIn && jacketPad(S, x, y, z, _jp)) { x = _jp[0]; y = _jp[1]; z = _jp[2]; }
+        else if (armIn && jacketPad(S, x, y, z, _jp)) { const z0 = z; x = _jp[0]; y = _jp[1]; z = _jp[2]; if (Math.abs(x) < S.AX - 0.55 * S.R && Math.abs(z) < Math.abs(z0) && z * z0 > 0) z = z0; }
         put(x, y, z, f, u, v);
       }
     }
@@ -5721,7 +5734,7 @@
     // painted-collar pools one per neck, not one per body type
     const who = part === "collar" ? "N" + [S.nRx, S.nRz, S.nZc, S.tf, S.tb, S.vs].map((x) => x.toFixed(4)).join(",") : S.key;
     if (part === "collar") sp.key = who + "|collar|" + (sp.bare ? 1 : 0) + "|" + [box.w, box.h, box.d].map((x) => (+x).toFixed(4)).join(",");
-    else sp.key = who + "|" + part + "|" + [box.w, box.h, box.d, box.y, origin, sp.y0 || 0, sp.y1 || 0, sp.off || 0, sp.flat || 0, sp.bare ? 1 : 0, sp.seated ? 1 : 0, sp.brief ? 1 : 0, sp.hem || 0].map((x) => (+x).toFixed(4)).join(",") + (sp.skinny ? "|skin" : "") +
+    else sp.key = who + "|" + part + "|" + [box.w, box.h, box.d, box.y, origin, sp.y0 || 0, sp.y1 || 0, sp.off || 0, sp.flat || 0, sp.bare ? 1 : 0, sp.seated ? 1 : 0, sp.brief ? 1 : 0, sp.hem || 0, sp.short ? 1 : 0].map((x) => (+x).toFixed(4)).join(",") + (sp.skinny ? "|skin" : "") +
       (sp.lapel ? "|L" + [sp.lapel.xr, sp.lapel.yb, sp.lapel.g0].map((x) => (+x).toFixed(4)).join(",") : "");
     return sp;
   }
@@ -5883,6 +5896,8 @@
     g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2));
     g.setIndex(I);
     finishGeo(g);
+    // (below the pivot it is shaded as the sleeve it goes into: the crossing of the two was a torn line round the arm)
+    { const N = g.attributes.normal; for (let i = 0; i < hs.length; i++) { const w = hs[i] < 0.2 * R ? sm01((0.2 * R - hs[i]) / (0.32 * R)) : 0; if (w) for (let j = 0; j < RV; j++) { const q = i * RV + j, al = -Math.PI / 4 + ((j / (nq + 1)) | 0) * Math.PI / 2 + ((j % (nq + 1)) / nq) * Math.PI / 2, x = lerpN(N.getX(q), Math.sin(al), w), y = lerpN(N.getY(q), 0.06, w), z = lerpN(N.getZ(q), Math.cos(al), w), l = Math.hypot(x, y, z) || 1; N.setXYZ(q, x / l, y / l, z / l); } } }
     g.computeBoundingBox(); g.computeBoundingSphere();
     g.name = "sleeve-cap";
     g._shared = true;
@@ -5957,7 +5972,7 @@
     const y0 = opts.y0 != null ? opts.y0 : S.base, y1 = opts.y1 != null ? opts.y1 : S.yTop;
     const box = opts.box || { w: S.W * 2, h: y1 - y0, d: S.D * 2, y: (y0 + y1) / 2 };
     return partSpec(S, kind, box, opts.origin != null ? opts.origin : 0,
-      { y0, y1, off: opts.off != null ? opts.off : 0.03 * S.vs, flat: opts.flat || 0, lapel: opts.lapel || null });
+      { y0, y1, off: opts.off != null ? opts.off : 0.03 * S.vs, flat: opts.flat || 0, lapel: opts.lapel || null, short: !!opts.short });
   }
   CBZ.humanShellSpec = shellSpec;
 
@@ -8897,7 +8912,7 @@
     const alt = jm.userData._jacketAlt;
     let next = alt && alt.key && alt.seated === want && alt.y0 === sp.y0 && alt.S === sp.S ? alt : null;
     if (!next) {
-      next = partSpec(sp.S, "jacket", sp.box, sp.origin, { y0: sp.y0, y1: sp.y1, off: sp.off, flat: sp.flat, lapel: sp.lapel, seated: want });
+      next = partSpec(sp.S, "jacket", sp.box, sp.origin, { y0: sp.y0, y1: sp.y1, off: sp.off, flat: sp.flat, lapel: sp.lapel, short: sp.short, seated: want });
     }
     next.lod = sp.lod;
     jm.userData._jacketAlt = sp;

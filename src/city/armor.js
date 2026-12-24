@@ -104,7 +104,7 @@
       else if (mesh.parent) mesh.parent.remove(mesh);
       return;
     }
-    if (mesh._armorBody) { restoreArms(mesh._armorBody); mesh._armorBody = null; }
+    if (mesh._armorBody) { if (CBZ.dutyKit && CBZ.dutyKit.over) CBZ.dutyKit.over(mesh._armorBody, null); restoreArms(mesh._armorBody); mesh._armorBody = null; }
     if (mesh.parent) mesh.parent.remove(mesh);
     const pool = pools[mesh.userData.armorKind];
     if (pool && pool.length < POOL_MAX) pool.push(mesh);
@@ -1209,7 +1209,7 @@
         an.body.add(vest); out.push(vest);
       }
       // the arms are carried clear of the carrier's sides (armClear above)
-      if (vest && an.ch) { vest._armorBody = an.ch; setArmsClear(an.ch, fit); }
+      if (vest && an.ch) { vest._armorBody = an.ch; setArmsClear(an.ch, fit); if (CBZ.dutyKit && CBZ.dutyKit.over && vest.geometry && vest.geometry.userData && vest.geometry.userData._bodyLocal) CBZ.dutyKit.over(an.ch, vest.geometry); }
       // SWAT heavy entry carrier -> sculpted curved deltoid ballistic brassards
       // mounted on each upper arm so they swing naturally with the shoulder.
       if (k.id === "swatVest" && redesignOn() && an.ch) {
