@@ -152,7 +152,7 @@
   const UNITS = {
     tank: ["m1_abrams"], ifv: ["bradley_ifv"], apc: ["stryker_apc"],
     luv: ["hmmwv"], luvPool: ["jltv", "maxxpro_mrap"],
-    truck: ["fmtv", "m35_truck"], mlrs: ["m270_mlrs"], patriot: ["patriot_launcher"],
+    truck: ["fmtv", "ammo_truck", "m35_truck"], mlrs: ["m270_mlrs"], patriot: ["patriot_launcher"],
     fighter: ["f35"], attackHeli: ["ah64_apache"], heli: ["uh60_black_hawk"], drone: ["mq9_reaper"],
     bomber: ["b52"], cargo: ["a400m"],
   };
@@ -663,7 +663,7 @@
     const gen = FLEET.gen;
     FLEET.promise = CBZ.milModels.load(fleetIds()).then(function (got) {
       if (gen !== FLEET.gen) return;
-      FLEET.queue = FLEET.stands.filter(function (q) { return got.indexOf(q.id) >= 0; });
+      FLEET.queue = FLEET.stands.filter(function (q) { return got.indexOf(q.id) >= 0 || CBZ.milModels.has(q.id); });
       // Put fighters/helis at the front so a 5-star scramble never waits behind 20 ground hulls
       FLEET.queue.sort(function (a, b) { return (isAirStand(b) ? 1 : 0) - (isAirStand(a) ? 1 : 0); });
       FLEET.state = "building"; FLEET.buildT = 0;

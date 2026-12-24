@@ -1568,7 +1568,7 @@ function stepRockets(sdt) {
       const sp = r.vel.length() || 1, acc = (M.vMax - M.v0) / M.burn;
       r.vel.addScaledVector(r.vel, acc * sdt / sp);
     }
-    r.vel.y -= r.grav * sdt;
+    if (!r.path) r.vel.y -= r.grav * sdt;
     /* A GUIDED ROUND (a laser-guided bomb: src/battle/vehicles.js vehRelease
        sets `homing`) steers its horizontal velocity so the rest of its fall
        ends on the mark, wherever the mark has walked to since release. */
@@ -1582,6 +1582,9 @@ function stepRockets(sdt) {
         r.vel.z += ((hm.pos.z - r.pos.z) / tl - r.vel.z) * k;
       }
     }
+    // a launcher truck's rocket walks its lofted path (weapons/munitions.js)
+    let there = false;
+    if (r.path) { const q = r.path; there = CBZ.munitions.pathStep(q, sdt); r.vel.set(q.x - r.pos.x, q.y - r.pos.y, q.z - r.pos.z).multiplyScalar(1 / sdt); }
     const step = r.vel.length() * sdt;
     r.travelled = (r.travelled || 0) + step;
     const px = r.pos.x, py = r.pos.y, pz = r.pos.z;
@@ -1607,7 +1610,7 @@ function stepRockets(sdt) {
     let tHit = sw ? sw.t : Infinity;
     const direct = rocketBody(r, px, py, pz, tHit);
     if (direct) tHit = direct.t;
-    let boom = tHit <= 1 || r.t > (r.life || 7);
+    let boom = tHit <= 1 || there || r.t > (r.life || 7);
     if (!HOST.sweep && !boom) boom = r.pos.y <= HOST.groundAt(r.pos.x, r.pos.z) + 0.25;
     if (boom) {
       rockets.splice(i, 1);
