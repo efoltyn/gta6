@@ -63,7 +63,7 @@ const PATCHES = [
   // that hundreds of things get writes it here and builds the file again.
   ["build/three.core.js",
     "\t\tthis.pivot = null;\n",
-    "\t\tthis.pivot = null;\n\t\t" + ["_cbzStaleWorld", "_cbzSt", "_cbzStN", "_rb", "_pinst", "_pinstSkip", "_cbzAsk", "_cbzScopeHidden", "_cbzFarcullHid", "_cbzMatrixOwnedFrame", "_cbzWalk",
+    "\t\t" + ["_cbzStaleWorld", "_cbzSt", "_cbzStN", "_rb", "_pinst", "_pinstSkip", "_cbzAsk", "_cbzScopeHidden", "_cbzFarcullHid", "_cbzMatrixOwnedFrame", "_cbzWalk",
       "_cbzHiddenBin", "_cbzPk", "_cbzMet", "_cbzMetV", "_cbzTicket", "_cbzLinked", "_losInner", "_losN", "_losB", "_losJ", "_columnHead", "_cbzPelvRig", "_wantCast", "_cellC", "_cellBox", "_cbzView", "_cbzFog", "_cbzSafe"].map((k) => "this." + k + " = ").join("") + "undefined;\n", 1, "Object3D: one shape"],
   ["build/three.core.js",
     "\t\tthis._normalizationScale = array !== undefined ? getNormalizationScale( array ) : undefined;\n",
@@ -73,6 +73,40 @@ const PATCHES = [
     "\t\tthis._transformed = false;\n",
     "\t\tthis._transformed = false;\n\t\t" + ["parameters", "_listeners", "_shared", "_cbzProto", "_cbzQuantized", "_cbzMet", "_cbzMetV", "_cbzFreed", "_cbzPinL", "_cbzStands", "_evictable", "_cbzTintGeo", "_kinAsked", "_cbzUnit",
       "_cbzNoDraw", "_cbzGOSharedDone", "_cbzPkRaw", "_cbzPk", "_cbzPackNo", "_cbzPoolOf", "_cbzKitPacked", "_furnShape", "_cbzHalf", "_cbzSheet", "_cbzRoofShared", "_carLodSrc", "_cbzWornAt", "_losPacks"].map((k) => "this." + k + " = ").join("") + "undefined;\n", 1, "BufferGeometry: one shape"],
+  // ---- WHAT A THING WEIGHS IN SAFARI ---------------------------------------
+  // Weighed in Safari's own engine (jsc, 24 Dec 2026): a mesh 1,520 bytes, an attribute 720, and a
+  // city has 40,000 and 26,000 of them. Two causes. A class with a parent that has no fields is given
+  // the parent's room to start with, outgrows it, and lives in a store of 64 places from then on: so
+  // the three big classes make themselves, and the parent's methods are still in their line
+  // (instanceof too). And ten fields that nearly every mesh has at the same value stand once, on the
+  // class; whoever sets one has his own. The list of changed ranges is made with the first range.
+  ...[["Object3D", "isObject3D: { value: true, writable: true }, matrixWorldAutoUpdate: { value: true, writable: true }, customDepthMaterial: { value: undefined, writable: true }, customDistanceMaterial: { value: undefined, writable: true }, static: { value: false, writable: true }, pivot: { value: null, writable: true }"],
+    ["BufferAttribute", "isBufferAttribute: { value: true, writable: true }, updateRanges: { value: Object.freeze( [] ), writable: true }"],
+    ["BufferGeometry", ""]].map(([c, own]) => ["build/three.core.js",
+    `class ${c} extends EventDispatcher {\n`,
+    `class ${c} { // CBZ: its own maker, EventDispatcher's line\n\n\tstatic {\n\n\t\tObject.setPrototypeOf( this.prototype, EventDispatcher.prototype );\n\t\tObject.defineProperties( this.prototype, { ${own} } );\n\n\t}\n`, 1, c + ": makes itself"]),
+  ["build/three.core.js", { of: "class Object3D {", text: "\t\tsuper();\n" }, "", 1, "Object3D: no parent to call"],
+  ["build/three.core.js", { of: "class BufferGeometry {", text: "\t\tsuper();\n" }, "", 1, "BufferGeometry: no parent to call"],
+  ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tsuper();\n" }, "", 1, "BufferAttribute: no parent to call"],
+  ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.updateRanges = [];\n" }, "", 1, "BufferAttribute: the list of ranges is made with the first"],
+  ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.updateRanges.push( { start, count } );\n" }, "\t\tif ( Object.isFrozen( this.updateRanges ) ) this.updateRanges = [];\n\t\tthis.updateRanges.push( { start, count } );\n", 1, "BufferAttribute: the list of ranges is made with the first"],
+  ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.updateRanges.length = 0;\n" }, "\t\tif ( this.updateRanges.length > 0 ) this.updateRanges.length = 0;\n", 1, "BufferAttribute: the list of ranges is made with the first"],
+  ["build/three.core.js", { of: "class Mesh extends", text: "\t\tthis.isMesh = true;\n" }, "", 1, "Mesh: once, on the class"],
+  ["build/three.core.js", { of: "class Mesh extends", text: "\n\t\tthis.morphTargetDictionary = undefined;\n" }, "\n", 1, "Mesh: once, on the class"],
+  ["build/three.core.js", { of: "class Mesh extends", text: "\t\t\tthis.morphTargetDictionary = undefined;\n" }, "\t\t\tif ( this.morphTargetDictionary !== undefined ) this.morphTargetDictionary = undefined;\n", 1, "Mesh: a copy keeps the class's"],
+  ["build/three.core.js", { of: "class Mesh extends", text: "\n\t\tthis.morphTargetInfluences = undefined;\n" }, "\n", 1, "Mesh: once, on the class"],
+  ["build/three.core.js", { of: "class Mesh extends", text: "\t\t\tthis.morphTargetInfluences = undefined;\n" }, "\t\t\tif ( this.morphTargetInfluences !== undefined ) this.morphTargetInfluences = undefined;\n", 1, "Mesh: a copy keeps the class's"],
+  ["build/three.core.js", { of: "class Mesh extends", text: "\t\tthis.count = 1;\n" }, "", 1, "Mesh: once, on the class"],
+  ["build/three.core.js", "class Mesh extends Object3D {\n", "class Mesh extends Object3D {\n\n\tstatic {\n\n\t\tObject.defineProperties( this.prototype, { isMesh: { value: true, writable: true }, morphTargetDictionary: { value: undefined, writable: true }, morphTargetInfluences: { value: undefined, writable: true }, count: { value: 1, writable: true } } );\n\n\t}\n", 1, "Mesh: once, on the class"],
+  ["build/three.core.js", "\t\tthis.isObject3D = true;\n", "", 1, "Object3D: once, on the class"],
+  ["build/three.core.js", "\t\tthis.matrixWorldAutoUpdate = Object3D.DEFAULT_MATRIX_WORLD_AUTO_UPDATE; // checked by the renderer\n", "", 1, "Object3D: once, on the class"],
+  ["build/three.core.js", "\t\tthis.customDepthMaterial = undefined;\n", "", 1, "Object3D: once, on the class"],
+  ["build/three.core.js", "\t\tthis.customDistanceMaterial = undefined;\n", "", 1, "Object3D: once, on the class"],
+  ["build/three.core.js", "\t\tthis.static = false;\n", "", 1, "Object3D: once, on the class"],
+  ["build/three.core.js", "\t\tthis.pivot = ( source.pivot !== null ) ? source.pivot.clone() : null;\n", "\t\tif ( source.pivot !== null || this.pivot !== null ) this.pivot = ( source.pivot !== null ) ? source.pivot.clone() : null;\n", 1, "Object3D: a copy keeps the class's"],
+  ["build/three.core.js", "\t\tthis.matrixWorldAutoUpdate = source.matrixWorldAutoUpdate;\n", "\t\tif ( this.matrixWorldAutoUpdate !== source.matrixWorldAutoUpdate ) this.matrixWorldAutoUpdate = source.matrixWorldAutoUpdate;\n", 1, "Object3D: a copy keeps the class's"],
+  ["build/three.core.js", "\t\tthis.static = source.static;\n", "\t\tif ( this.static !== source.static ) this.static = source.static;\n", 1, "Object3D: a copy keeps the class's"],
+  ["build/three.core.js", "\t\tthis.isBufferAttribute = true;\n", "", 1, "BufferAttribute: once, on the class"],
   // (a copy read the lazy `up` and `animations` of what it copied and so made both, on both)
   ["build/three.core.js",
     "\t\tthis.up.copy( source.up );\n",
@@ -471,6 +505,12 @@ function applyPatches(file, text) {
   for (const [f, find, repl, want, why] of PATCHES) {
     if (f !== file) continue;
     if (want === 0) continue;
+    if (find.of) {                       // (only inside that class)
+      const i = text.indexOf("\n" + find.of), j = text.indexOf("\nclass ", i + 1), own = i < 0 ? "" : text.slice(i, j < 0 ? undefined : j), n = own.split(find.text).length - 1;
+      if (n !== want) throw new Error(`patch "${why}" expected ${want} match(es) in ${find.of}, found ${n}`);
+      text = text.slice(0, i) + own.split(find.text).join(repl) + (j < 0 ? "" : text.slice(j));
+      continue;
+    }
     if (find instanceof RegExp) {
       const g = new RegExp(find.source, "g");
       const n = (text.match(g) || []).length;

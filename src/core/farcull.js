@@ -804,8 +804,8 @@
       c.material = o.material;
       c.castShadow = o.castShadow;
       c.receiveShadow = o.receiveShadow;
-      c.customDepthMaterial = o.customDepthMaterial;
-      c.customDistanceMaterial = o.customDistanceMaterial;
+      if (c.customDepthMaterial !== o.customDepthMaterial) c.customDepthMaterial = o.customDepthMaterial;
+      if (c.customDistanceMaterial !== o.customDistanceMaterial) c.customDistanceMaterial = o.customDistanceMaterial;
       c.renderOrder = o.renderOrder;
     }
   }

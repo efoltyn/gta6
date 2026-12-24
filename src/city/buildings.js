@@ -4408,7 +4408,7 @@
       // the matrices are set here, never left to a frame (static subtrees may skip the walk)
       m.updateMatrix();
       m.matrixAutoUpdate = !!(f & 8);
-      m.matrixWorldAutoUpdate = !!(f & 32);
+      if (m.matrixWorldAutoUpdate !== !!(f & 32)) m.matrixWorldAutoUpdate = !!(f & 32);
       p.add(m);
       m.matrixWorld.multiplyMatrices(p.matrixWorld, m.matrix);
       if (R.slice[i]) CBZ.batchWallSliceSet(m, R.slice[i]);
