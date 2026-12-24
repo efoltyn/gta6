@@ -284,6 +284,7 @@
     // stubble off c.hair, so they follow). Drawn last to keep the stream above.
     const gr = r(), gs = r();
     if (gr < (d.grey || 0)) look.hair = greyOf(look.hair, gs);
+    if (look.beard === "full" && (gs * 7) % 1 < 0.55) look.beard = "boxed";      // (half of them keep it short)
     return look;
   }
   function heritageRoll(id, rng, over) {

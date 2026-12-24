@@ -1596,7 +1596,7 @@
     keys.cloth = plan.map(function (ly) { return ly.key; });
     keys.shoes = shoesFor(cast, worn);
     keys.hair = hairKey(look, cast);
-    const beard = !cast.f && !cast.kid ? look.beard || null : null;
+    const beard = !cast.f && !cast.kid ? { boxed: "full", matted: "full", longstache: "moustache" }[look.beard] || look.beard || null : null;
     keys.beard = beard === "full" ? "beard:full" : beard === "goatee" ? "beard:goatee" : beard === "moustache" ? "beard:moustache" : null;
     P.keys = keys;
     // ---- body faces under the clothes go
