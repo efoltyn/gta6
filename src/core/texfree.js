@@ -429,7 +429,7 @@
   };
   setInterval(function () {
     if (typeof document !== "undefined" && document.hidden) return;
-    sweep(false);
+    sweep(false); sweepPainted(performance.now() / 1000);
   }, SWEEP_S * 1000);
 
   /* ---- PAINTED WHEN FIRST DRAWN, GIVEN BACK ONCE UPLOADED ------------------
@@ -444,13 +444,18 @@
      opts.keep: keep the canvas after upload (a texture read as a SOURCE by
      other code). The painter must be pure: same picture every call. */
   const READERS = new Set();
+  /* PAINTED FOR SOMEBODY WHO ONLY LOOKED. Whoever reads .image paints it: a coat whose dust is printed over it, a badge that is
+     copied. Its canvas went back after its upload, and one that was read and never drawn kept it for good. Eight seconds
+     after its painter was done it goes, unless somebody has painted on it since (its version moved); who asks again has it again. */
+  const painted = new Set(), PAINT_KEEP = 8;
+  function sweepPainted(now) { for (const q of painted) { if (now - q.at < PAINT_KEEP) continue; painted.delete(q); q.back(); } }
   CBZ.lazyCanvasTexture = function (w, h, paint, opts) {
     opts = opts || {};
     const t = new Orig(undefined);          // not Watched: this one frees itself
     t._cbzOwner = CBZ._texOwner || null;
     const dims = cappedDims(w, h, !!opts.keepSize, opts.read), dw = dims[0], dh = dims[1];
     const isCapped = dw < w || dh < h;
-    let cv = null, job = null;
+    let cv = null, job = null, mine = null;      // (mine: what the painter made and nobody has taken yet)
     /* A PAINTER MAY BE A GENERATOR (yield between its passes): read .image
        and it runs to the end, as always; t._cbzPaintSteps() is the same
        painting a pass at a time, for an upload that is sliced (core/fxwarm.js
@@ -496,6 +501,11 @@
         } catch (e) {}
       }
       cv = c; A.lazyPainted++;
+      if (!opts.keep && !opts.eager && CFG.TEX_FREE !== false) {
+        if (mine) painted.delete(mine);
+        const v = t.version, q = mine = { at: performance.now() / 1000, back: function () { if (mine !== q) return; mine = null; if (cv === c && t.version === v) { t._cbzRelease(); A.looked = (A.looked || 0) + 1; } } };
+        painted.add(q);
+      }
     };
     Object.defineProperty(t, "image", {
       configurable: true, enumerable: true,
@@ -905,5 +915,5 @@
     return { track: track, wear: wear, audit: audit, sweep: sweepLooks };
   })();
 
-  CBZ.texFreeAudit = function () { sweep(); return { tracked: tracked.length, created: A.tracked, freed: A.freed, freedMB: +A.freedMB.toFixed(1), lazyPainted: A.lazyPainted, lazyReleased: A.lazyReleased, repaintedAfterFree: A.repaintedAfterFree, sample: A.names.slice() }; };
+  CBZ.texFreeAudit = function () { sweep(); return { tracked: tracked.length, created: A.tracked, freed: A.freed, freedMB: +A.freedMB.toFixed(1), lazyPainted: A.lazyPainted, lazyReleased: A.lazyReleased, looked: A.looked || 0, paintedWaiting: painted.size, repaintedAfterFree: A.repaintedAfterFree, sample: A.names.slice() }; };
 })();

@@ -21,18 +21,16 @@
     const group=new THREE.Group();
     group.position.set(x,F.height(x,z),z);group.rotation.y=yaw;A.root.add(group);
     for(const dx of [-.37,.37])block(group,w*dx,1.57,0,.105,3.14,.105,0x738386);
-    const cv=document.createElement("canvas");cv.width=512;cv.height=160;
-    const ct=cv.getContext("2d"),tex=new THREE.CanvasTexture(cv);
-    tex.colorSpace=THREE.SRGBColorSpace;
-    const board=new THREE.Mesh(new THREE.BoxGeometry(w,w*.3125,.12),new THREE.MeshBasicMaterial({map:tex}));
-    board.position.y=2.8;group.add(board);
-    const draw=()=>{
+    // (painted when it is first seen: every sign of the country was, seventy-six of them, a third of a megabyte each, before the first step)
+    const tex=C.lazyCanvasTexture(512,160,ct=>{
       ct.fillStyle="#094a42";ct.fillRect(0,0,512,160);
       ct.strokeStyle="#f8f6db";ct.lineWidth=4;ct.strokeRect(6,6,500,148);
       ct.textAlign="center";ct.fillStyle="#f5ca70";ct.font="bold 27px Arial";ct.fillText(sub(),256,48,466);
-      ct.fillStyle="white";ct.font="bold 62px Arial";ct.fillText(title(),256,122,470);tex.needsUpdate=true;
-    };
-    F.signs.push(draw);draw();
+      ct.fillStyle="white";ct.font="bold 62px Arial";ct.fillText(title(),256,122,470);
+    },{name:"road sign"});tex.colorSpace=THREE.SRGBColorSpace;let said=sub()+"|"+title();
+    const board=new THREE.Mesh(new THREE.BoxGeometry(w,w*.3125,.12),new THREE.MeshBasicMaterial({map:tex}));
+    board.position.y=2.8;group.add(board);
+    F.signs.push(()=>{const w=sub()+"|"+title();if(w===said)return;said=w;tex._cbzRelease();tex.needsUpdate=true;});
   }
   F.sign=sign;
   /* THE SIGNS AT A TOWN'S LIMITS: where they stand and which way they face, as data (F.roads builds them from it, and

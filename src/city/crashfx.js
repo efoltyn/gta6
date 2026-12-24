@@ -3455,6 +3455,7 @@
     g.globalCompositeOperation = "source-atop"; g.globalAlpha = 0.62 * k; g.fillStyle = "#" + ("000000" + (col >>> 0).toString(16)).slice(-6);
     g.fillRect(0, 0, cv.width, cv.height);
     const t = map.clone(); t.image = cv; t.needsUpdate = true;
+    if (map._cbzRelease) map._cbzRelease();                 // (it painted itself to be read here: core/texfree.js)
     return t;
   }
   function dustMat(m, col, k) {
