@@ -3995,7 +3995,8 @@
   };
   CBZ.onThird(34.8, function (dt) {
     if (g.mode !== "city") {
-      if (_appliedId !== null) {
+      // (who comes into Frontier's jail as a visitor or by a hole in its wall is in his own there: frontier/jail.js)
+      if (_appliedId !== null && !(CBZ.jailHost && CBZ.jailHost.guest && CBZ.jailHost.guest())) {
         // leaving the city in PAINTED cloth: strip it (restores the rig's flat
         // geometry+materials) and hand the look back to the mode that owns it —
         // applyPlayerRole would otherwise tint a canvas texture (orange tux).
