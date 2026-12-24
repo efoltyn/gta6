@@ -371,7 +371,7 @@
   // weapon pickups dropped in the world (cops/gangsters that get downed).
   CBZ.cityDrops = CBZ.cityDrops || [];
 
-  const SKIN = [0xf0c39a, 0xe8b58c, 0xc08a5a, 0x8a5a3a, 0x6b4a32, 0xd8a177, 0xfae0c8, 0x5a3c28];
+  const SKIN = [0xf0c39a, 0xe8b58c, 0xc08a5a, 0x8a5a3a, 0x6b4a32, 0xd8a177, 0xeebd98, 0x5a3c28];
   const HAIR = [0x2a2018, 0x4a3526, 0x121315, 0xb9b1a6, 0x7a4a2e, 0xdedede];
   // WHAT NORMAL PEOPLE WEAR — two racks, not one. The old single shared
   // palette dealt legs and torso from the SAME bright pool, so the street

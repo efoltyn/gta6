@@ -218,7 +218,9 @@
 
   // ------------------------------------------------------------ the styles
   // The foot's plan (half-width at the widest line, unit): heel, waist, ball, toe.
-  const PLAN = [[-0.5, 0.34], [-0.38, 0.40], [-0.2, 0.405], [0.02, 0.38], [0.22, 0.47], [0.36, 0.455], [0.5, 0.40]];
+  // (W is the shin's box, nineteen centimetres: at that width every shoe was a snow boot. A man's sole is eleven at the
+  // ball, seven at the heel, eight in the waist: SLIM)
+  const PLAN = [[-0.5, 0.235], [-0.38, 0.275], [-0.2, 0.272], [0.02, 0.250], [0.22, 0.325], [0.36, 0.310], [0.5, 0.245]], SLIM = 0.72;
   /* Per style:
        top      the upper's top line along z (the collar / tongue / instep / toe)
        topW     half-width of the top (the collar hugging the ankle)
@@ -284,6 +286,14 @@
       wide: 0.84, heelR: 0.06, heelP: 2.4, toeR: 0.28, toeP: 1.5,
       sole: { heel: 0.40, fore: 0.05, spring: 0.03, welt: 0.012, arch: 0.17, color: 0x14110f, n: 7 },
       hem: 0.66, flex: [-0.20, 0.60],
+    },
+    // for the night: a high heel, and a sole two fingers thick under the ball
+    platform: {
+      top: [[-0.5, 0.98], [-0.3, 0.92], [-0.12, 0.80], [0.0, 0.70], [0.12, 0.62], [0.28, 0.54], [0.42, 0.46], [0.5, 0.38]],
+      topW: [[-0.5, 0.22], [-0.3, 0.26], [-0.05, 0.27], [0.15, 0.27], [0.32, 0.25], [0.5, 0.14]],
+      wide: 0.86, heelR: 0.05, heelP: 2.4, toeR: 0.24, toeP: 1.7,
+      sole: { heel: 0.74, fore: 0.27, spring: 0.02, welt: 0.0, arch: 0.25, color: 0x17151a, n: 7 },
+      strapY: 1, hem: 0.90, flex: [-0.15, 0.50],
     },
     slipon: {
       top: [[-0.5, 0.80], [-0.3, 0.80], [-0.1, 0.80], [0.02, 0.83], [0.12, 0.72], [0.25, 0.56], [0.38, 0.46], [0.5, 0.40]],
@@ -367,7 +377,7 @@
     const x0 = curve(PLAN, z) * st.wide;
     return {
       z, cx: 0, nb: 5, nt: 2.4,
-      x0: x0 * g, xt: Math.min(x0, curve(st.topW, z)) * g,
+      x0: x0 * g, xt: Math.min(x0, curve(st.topW, z) * SLIM) * g,
       ym: ym0, yt: ym0 + (yt0 - ym0) * gy, yb: ym0 - (ym0 - yb0) * Math.pow(gy, 0.25),
     };
   }
@@ -387,7 +397,7 @@
     const ym0 = yb0 + (yt0 - yb0) * 0.34;
     const x0 = curve(PLAN, z) * (z < 0.05 ? 0.95 : 0.90);
     const gy = z < 0 ? Math.pow(g, 0.5) : Math.pow(g, 0.9);
-    return { z, cx: 0, nb: 3.2, nt: 2.2, x0: x0 * g, xt: Math.min(x0, curve(FOOT_TOPW, z)) * g,
+    return { z, cx: 0, nb: 3.2, nt: 2.2, x0: x0 * g, xt: Math.min(x0, curve(FOOT_TOPW, z) * SLIM) * g,
              ym: ym0, yt: ym0 + (yt0 - ym0) * gy, yb: ym0 - (ym0 - yb0) * Math.pow(gy, 0.3) };
   }
   // side: +1 = the big toe on +x (the body's right leg, which hangs at -x)
@@ -399,11 +409,12 @@
     const seg = lod >= 2 ? 4 : 5;
     for (const t of (lod >= 2 ? [TOES[0], TOES[2], TOES[4]] : TOES)) {
       const k = lod >= 2 && t !== TOES[0] ? 1.35 : 1;
-      blob(kit, side * (t[0] + 0.02), lift + t[3] * 0.92, t[1], t[2] * k, t[3], t[4], seg);
+      blob(kit, side * (t[0] + 0.02) * SLIM, lift + t[3] * 0.92, t[1], t[2] * k * SLIM, t[3], t[4], seg);
     }
   }
 
   // ------------------------------------------------------------ builders
+  const SHAFT_X = 0.86, SHAFT_Z = 0.86;
   function buildShoe(st, lod) {
     const far = lod >= 2;
     const M = far ? 8 : 12, N = far ? 7 : 12;
@@ -416,7 +427,7 @@
     loftZ(tr, soleZ.map((z) => soleSec(st, z, endG(z, -0.515, 0.515, st.heelR, st.heelP, st.toeR + 0.01, st.toeP))), far ? 8 : 12);
     const cz = ANKLE_Z;
     if (st.shaft) {
-      const [top, hx, hz] = st.shaft, s = st.scallop || 0;
+      const [top, hx, hz] = [st.shaft[0], st.shaft[1] * SHAFT_X, st.shaft[2] * SHAFT_Z], s = st.scallop || 0;
       // the shaft rises out of the foot slim at the ankle and opens toward
       // the top, where the tucked trouser leg has to fit inside it
       const rows = [[0.55, hx * 0.80, hz * 0.84], [0.85, hx * 0.86, hz * 0.90], [Math.min(top - 0.3, st.hem + 0.02), hx * 0.97, hz * 0.98], [top - 0.12, hx * 1.01, hz], [top - 0.04, hx * 1.05, hz * 1.04], [top, hx * 1.03, hz * 1.02]];
@@ -432,7 +443,7 @@
     if (st.crumple) {                                   // (a bag has no shape of its own: it is pushed in here and stands out there)
       for (let i = 0; i < up.P.length; i += 3) { const x = up.P[i], y = up.P[i + 1], z = up.P[i + 2], w = Math.sin(z * 23 + y * 9) * Math.sin(y * 17 + x * 13 + 1) + 0.6 * Math.sin(x * 29 + z * 31), k = 1 + st.crumple * w * clamp01((y - 0.10) / 0.2); up.P[i] = x * k; up.P[i + 1] = y + (y > 0.2 ? 0.018 * w : 0); up.P[i + 2] = (z - cz) * k + cz; }
     }
-    if (st.tie) for (const dy of far ? [0] : [0, 0.05]) { const pts = [], ns = [], ws = []; for (let k = 0; k <= 12; k++) { const th = k / 12 * Math.PI * 2, s = Math.sin(th), c = Math.cos(th); pts.push([0.43 * spow(s, 0.8), st.tie + dy, cz + 0.335 * spow(c, 0.8)]); ns.push([s, 0, c]); ws.push([0, 1, 0]); } band(tr, pts, ns, ws, 0.022, 0.035); }
+    if (st.tie) for (const dy of far ? [0] : [0, 0.05]) { const pts = [], ns = [], ws = []; for (let k = 0; k <= 12; k++) { const th = k / 12 * Math.PI * 2, s = Math.sin(th), c = Math.cos(th); pts.push([0.43 * SHAFT_X * spow(s, 0.8), st.tie + dy, cz + 0.335 * SHAFT_Z * spow(c, 0.8)]); ns.push([s, 0, c]); ws.push([0, 1, 0]); } band(tr, pts, ns, ws, 0.022, 0.035); }
     if (st.tape) for (const z of st.tape) {
       const pts = [], ns = [], ws = []; for (let i = 0; i <= (far ? 5 : 9); i++) { const zz = z + 0.03 * Math.sin(i * 0.9 + z * 20), S = upperSec(st, zz), th = -0.25 + (Math.PI + 0.5) * i / (far ? 5 : 9), q = [0, 0, 0]; secPt(S, th, pt); secPt(S, th + 0.02, q); let n = nrm([q[1] - pt[1], -(q[0] - pt[0]), 0]); if (n[0] * Math.cos(th) + n[1] * Math.sin(th) < 0) n = [-n[0], -n[1], 0]; pts.push([pt[0], pt[1], zz]); ns.push(n); ws.push([0, 0, 1]); }
       band(tr, pts, ns, ws, 0.052, 0.030);
@@ -458,7 +469,7 @@
       }
       // up the shaft front
       if (L.y && st.shaft) {
-        const [, hx, hz] = st.shaft;
+        const hx = st.shaft[1] * SHAFT_X, hz = st.shaft[2] * SHAFT_Z;
         const top = st.shaft[0], y2 = Math.min(top - 0.3, st.hem + 0.02);
         for (const y of L.y) {
           const kx = y < 0.85 ? lerp(0.80, 0.86, (y - 0.55) / 0.30) : y < y2 ? lerp(0.86, 0.97, (y - 0.85) / (y2 - 0.85)) : lerp(0.97, 1.01, clamp01((y - y2) / (top - 0.12 - y2)));
@@ -520,7 +531,7 @@
     const zs = zSamples(-0.52, 0.56, far ? 7 : 11);
     loftZ(bed, zs.map((z) => {
       const g = endG(z, -0.52, 0.56, 0.16, 2.0, 0.20, 2.0);
-      const x0 = (curve(PLAN, z) * 0.90 + 0.05) * g, ym = lift * 0.5;
+      const x0 = (curve(PLAN, z) * 0.95 + 0.03) * g, ym = lift * 0.5;
       return { z, cx: 0, nb: 8, nt: 8, x0, xt: x0, ym, yt: ym + lift * 0.5 * Math.pow(g, 0.5), yb: ym - lift * 0.5 * Math.pow(g, 0.5) };
     }), far ? 8 : 12);
     const straps = new Kit();
@@ -540,7 +551,7 @@
     const n = far ? 3 : 5;
     if (st.straps === "rags") {
       for (const z of far ? [0.20, 0.04, -0.14] : [0.26, 0.17, 0.08, -0.02, -0.13, -0.26]) { const b = over(z, -0.35, Math.PI + 0.35, far ? 4 : 7, 0.010 + 0.014 * Math.abs(Math.sin(z * 31))); band(straps, b[0].map((q, i) => [q[0], q[1], q[2] + 0.035 * Math.sin(i * 1.1 + z * 40)]), b[1], b[2], far ? 0.10 : 0.066, 0.035); }
-      for (const [y, a, b] of far ? [[0.92, 0.36, 0.30]] : [[0.74, 0.37, 0.32], [0.88, 0.35, 0.30], [1.02, 0.36, 0.31]]) { const pts = [], ns = [], ws = []; for (let k = 0; k <= (far ? 8 : 14); k++) { const th = k / (far ? 8 : 14) * Math.PI * 2, s = Math.sin(th), c = Math.cos(th); pts.push([a * spow(s, 0.9), y + 0.03 * Math.sin(th + y * 9), ANKLE_Z + b * spow(c, 0.9)]); ns.push([s, 0, c]); ws.push([0, 1, 0]); } band(straps, pts, ns, ws, far ? 0.16 : 0.085, 0.040); }
+      for (const [y, a, b] of far ? [[0.92, 0.36, 0.30]] : [[0.74, 0.37, 0.32], [0.88, 0.35, 0.30], [1.02, 0.36, 0.31]]) { const pts = [], ns = [], ws = []; for (let k = 0; k <= (far ? 8 : 14); k++) { const th = k / (far ? 8 : 14) * Math.PI * 2, s = Math.sin(th), c = Math.cos(th); pts.push([a * SLIM * spow(s, 0.9), y + 0.03 * Math.sin(th + y * 9), ANKLE_Z + b * spow(c, 0.9)]); ns.push([s, 0, c]); ws.push([0, 1, 0]); } band(straps, pts, ns, ws, far ? 0.16 : 0.085, 0.040); }
     } else if (st.straps === "sandal") {
       for (const z of [0.22, 0.08]) { const b = over(z, 0.02, Math.PI - 0.02, n, 0.012); band(straps, b[0], b[1], b[2], 0.05, 0.04); }
       // the heel strap: round the back at ankle-bone height
@@ -556,7 +567,7 @@
       band(straps, pts, ns, ws, 0.05, 0.035);
     } else {
       // the thong: a post between the big and second toe, a strap to each side
-      const px = side * 0.13, pz = 0.37;
+      const px = side * 0.13 * SLIM, pz = 0.37;
       const top = [px, lift + 0.20, pz - 0.02];
       band(straps, [[px, lift + 0.004, pz], [px, lift + 0.21, pz - 0.021]], [[0, 0, 1], [0, 0, 1]], [[1, 0, 0], [1, 0, 0]], 0.02, 0.03);
       for (const sx of [-1, 1]) {

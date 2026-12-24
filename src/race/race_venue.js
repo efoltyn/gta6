@@ -563,7 +563,7 @@
     const T1 = STAND.T1, T2 = STAND.T2, TRD = STAND.TREAD, RS = STAND.RISER;
     const crowd = { x: [], y: [], z: [], yaw: [], stand: [], ph: [], look: [] };
     const CG = root && root.CBZ && root.CBZ.crowdGPU;
-    const SKINS = [0xf1c9a5, 0xe0a878, 0xc68642, 0x8d5524, 0xffdbac, 0xa66a3c, 0x6b4226];
+    const SKINS = [0xf1c9a5, 0xe0a878, 0xc68642, 0x8d5524, 0xeec09a, 0xa66a3c, 0x6b4226];
     const HAIRS = [0x2a1d16, 0x3a2a1f, 0x6d4b2b, 0x1a1a1a, 0x9a7a4a, 0xb8b0a0];
     const PANTS = [0x2a3446, 0x3b3f47, 0x1f2226, 0x4a4036, 0x5a6270, 0x2d3a52];
     const toHex = (c) => ((Math.round(c[0] * 255) & 255) << 16) | ((Math.round(c[1] * 255) & 255) << 8) | (Math.round(c[2] * 255) & 255);

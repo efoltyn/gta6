@@ -35,7 +35,8 @@
   const lerp = (a, b, t) => a + (b - a) * t;
   // one number per (i, k), the same on every machine
   const hash = (i, k) => { let h = Math.imul((i | 0) + 0x9e3779b9, 0x85ebca6b) ^ Math.imul((k | 0) + 0x632be5ab, 0xc2b2ae35); h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); return ((h ^ (h >>> 13)) >>> 0) / 4294967296; };
-  const mix = (a, b, t) => (Math.round(lerp(a >> 16 & 255, b >> 16 & 255, t)) << 16) | (Math.round(lerp(a >> 8 & 255, b >> 8 & 255, t)) << 8) | Math.round(lerp(a & 255, b & 255, t));
+  let GRIME_K = 1;                     // (0: new cloth, no dirt in it)
+  const mix = (a, b, t0) => { const t = b === GRIME ? t0 * GRIME_K : t0; return (Math.round(lerp(a >> 16 & 255, b >> 16 & 255, t)) << 16) | (Math.round(lerp(a >> 8 & 255, b >> 8 & 255, t)) << 8) | Math.round(lerp(a & 255, b & 255, t)); };
   const dim = (h, k) => (Math.min(255, Math.round((h >> 16 & 255) * k)) << 16) | (Math.min(255, Math.round((h >> 8 & 255) * k)) << 8) | Math.min(255, Math.round((h & 255) * k));
   const GRIME = 0x241d14;
 
@@ -410,13 +411,15 @@
     if (o.collar !== false) collar(M, B, Object.assign({ hex: o.hex, up: 0.030, down: 0.055, gap: 0.34 }, o.collar || {}));
     if (o.lapels !== false) lapels(M, B, Object.assign({ hex: o.hex, w: 0.070, to: 0.27, off: off * B.m + 0.012, x1: Math.sin((o.gap || [0, 0.24])[1]) * B.reach(S.pTop + 0.1 * B.m, 0) / B.m * 0.7 }, o.lapels || {}));
   }
+  // rows of [out, up, shade] round the neck; pt: how far its two points hang down in front
+  function neckBand(M, B, hex, gap, pr, pt) { const S = B.S, m = B.m, was = M.cloth, N = 22, rows = []; M.cloth = false; pr.forEach(([o, y, k], r) => { const row = []; for (let i = 0; i <= N; i++) { const th = lerp(gap, TAU - gap, i / N), c = Math.cos(th), f = Math.max(0, c), d = r === pr.length - 1 && pt ? pt * Math.pow(f, 6) : 0; row.push([Math.sin(th) * (S.nRx + o * m), S.yN + (y - 0.034 * f - d) * m, S.nZc + c * (S.nRz + (o + d * 0.6) * m), dim(hex, k), 0, 0]); } rows.push(row); }); M.sheet(rows, false); M.cloth = was; }
   // a shirt's: a band round the neck, and two leaves turned down over it to their points
   function shirtCollar(M, B, hex) {
     const S = B.S, m = B.m, was = M.cloth, N = 22, rows = [[], [], [], []]; M.cloth = false;
     for (let i = 0; i <= N; i++) {
       const th = lerp(0.12, TAU - 0.12, i / N), c = Math.cos(th), f = Math.max(0, c), pt = Math.pow(f, 5), e = (o, y, z) => [Math.sin(th) * (S.nRx + o * m), S.yN + (y - 0.034 * f) * m, S.nZc + c * (S.nRz + o * m) + (z || 0) * m];
       const put = (r, p, k) => rows[r].push([p[0], p[1], p[2], dim(hex, k), 0, 0]);
-      put(0, e(0.017, 0.010), 0.66); put(1, e(0.025, 0.021), 1.0); put(2, e(0.036, 0.002, 0.004 * f), 1.02); put(3, [e(0.044, -0.016)[0] * (1 + 0.10 * pt), e(0.044, -0.016 - 0.034 * pt)[1], e(0.044, -0.016, 0.018 * f)[2]], 0.90);
+      put(0, e(0.013, 0.004), 0.66); put(1, e(0.019, 0.016), 1.0); put(2, e(0.029, 0.004, 0.004 * f), 1.02); put(3, [e(0.037, -0.016)[0] * (1 + 0.10 * pt), e(0.037, -0.016 - 0.034 * pt)[1], e(0.037, -0.016, 0.018 * f)[2]], 0.90);
     }
     M.sheet(rows, false); M.sheet([rows[3], rows[3].map((q) => [q[0] * 0.985, q[1] + 0.004, q[2] - 0.006, dim(hex, 0.4), 0, 0])], false); M.cloth = was;
   }
@@ -559,8 +562,35 @@
     shirtcollar: { tint: true, build(M, B) { shirtCollar(M, B, 0xffffff); } },
     // a round neck, knitted double
     crewneck: { tint: true, build(M, B) { const S = B.S, m = B.m, was = M.cloth, rows = []; M.cloth = false; for (const [o, y, k] of [[0.008, -0.006, 0.62], [0.015, 0.004, 0.86], [0.026, -0.006, 0.94], [0.046, -0.030, 0.92]]) { const row = []; for (let i = 0; i < 22; i++) { const th = i / 22 * TAU, c = Math.cos(th); row.push([Math.sin(th) * (S.nRx + o * m), S.yN + (y - 0.034 * Math.max(0, c)) * m, S.nZc + c * (S.nRz + o * m), dim(0xffffff, k * (i & 1 ? 0.92 : 1)), 0.2, 0]); } rows.push(row); } M.sheet(rows, true); M.cloth = was; } },
-    // it stands, and closes: a tunic's, a boiler suit's, a porter's
-    standcollar: { tint: true, build(M, B) { collar(M, B, { hex: 0xffffff, up: 0.045, down: 0, gap: 0.10, lift: 1, off: -0.004 }); } },
+    // it stands, and closes, close to the neck: a tunic's, a porter's
+    standcollar: { tint: true, build(M, B) { neckBand(M, B, 0xffffff, 0.10, [[0.012, -0.022, 0.8], [0.017, 0.016, 1], [0.022, 0.019, 1.05], [0.029, -0.016, 0.9]]); } },
+    // a shirt's inside a jacket: a finger of white, and its two points
+    dresscollar: { tint: true, build(M, B) { neckBand(M, B, 0xffffff, 0.13, [[0.010, -0.010, 0.7], [0.016, 0.017, 1], [0.023, 0.012, 1.02], [0.030, -0.016, 0.92]], 0.026); } },
+    // ---- the street's own things ----
+    // a jersey, a long tee: to the thigh, wide
+    longhem: { tint: true, build(M, B) { skirts(M, B, { hex: 0xffffff, len: 0.205, up: 0.05, flare: -0.005, off: 0.66, wave: 0.40, gap: -0.05, shut: -0.05, torn: 0, seed: 15, dirt: 0, cols: 26 }); } },
+    // what shows over trousers worn that low
+    boxers: { tint: true, build(M, B) { const S = B.S, m = B.m; for (const [y0, y1, o, k, hex] of [[-0.035, 0.030, 0.012, 1, 0xffffff], [0.024, 0.046, 0.017, 1, 0x1c1c20]]) { const rows = [[], []]; for (let i = 0; i < 28; i++) { const th = i / 28 * TAU; [y0, y1].forEach((y, r) => { const p = B.out(S.pTop + y * m, th, o * m); rows[r].push([p[0], p[1], p[2], dim(hex, k * (i & 1 && hex === 0xffffff ? 0.82 : 1)), 0, 0]); }); } M.sheet(rows, true); } } },
+    // gold, as thick as a thumb, and what hangs from it
+    chain: { build(M, B) { const m = B.m, e = necklace(M, B, 0.0085, 0xd9a93a, 0.060, 0.30), y = (e[0][1] + e[1][1]) / 2, z = Math.max(e[0][2], e[1][2]) + 0.008 * m, c = [0, y - 0.020 * m, z]; M.cord([e[0], c, e[1]], 0.0085 * m, 0xe2b84c, 5); for (const [r, d, h] of [[0.036, 0, 0xc9952c], [0.029, 0.007, 0xf0cc6a], [0.014, 0.011, 0xb07f22]]) M.cord([[0, c[1] - 0.034 * m, c[2] + d * m - 0.004], [0, c[1] - 0.034 * m, c[2] + (d + 0.006) * m]], r * m, h, 14); } },
+    chains: { build(M, B) { KINDS.chain.build(M, B); necklace(M, B, 0.0060, 0xe6c05a, 0.050, 0.38); } },
+    // from the belt to the pocket behind
+    walletchain: { build(M, B) { const m = B.m, S = B.S, p = []; for (let i = 0; i <= 10; i++) { const t = i / 10, q = B.out(S.pTop - 0.02 * m - 0.115 * m * Math.sin(Math.PI * t), lerp(-0.8, -2.5, t), 0.030); p.push(q); } M.cord(p, 0.0070 * m, (i, k) => ((i + k) & 1 ? 0x7d8288 : 0xd4d9df), 5); } },
+    // a square of cloth round the neck, its corner in front
+    neckrag: { tint: true, build(M, B) { const S = B.S, m = B.m, rows = []; for (let r = 0; r <= 4; r++) { const t = r / 4, row = []; for (let i = 0; i <= 14; i++) { const u = i / 14 * 2 - 1, th = u * 1.5 * (1 - 0.62 * t * t), c = Math.cos(th), y = S.yN + (0.020 - 0.030 * c - 0.155 * t * (1 - 0.7 * Math.abs(u))) * m, k = t < 0.3 ? 0 : 1; row.push([Math.sin(th) * (S.nRx + 0.034 * m) * (1 + 0.15 * t), y, Math.max(S.nZc + c * (S.nRz + 0.040 * m), k ? chest(B, Math.sin(th) * S.nRx, Math.min(y, S.shoulderY)) + 0.024 : -9), dim(0xffffff, 0.80 + 0.24 * ((i * 3 + r * 5) % 4 === 0 ? 1 : 0.5)), 0.4, 0]); } rows.push(row); } M.sheet(rows, false); const b = []; for (let i = 0; i <= 8; i++) { const th = lerp(1.3, TAU - 1.3, i / 8); b.push([Math.sin(th) * (S.nRx + 0.034 * m), S.yN + 0.006 * m, S.nZc + Math.cos(th) * (S.nRz + 0.036 * m)]); } M.cord(b, 0.013 * m, 0xffffff, 5); } },
+    // wool, twice round and an end hanging
+    muffler: { tint: true, build(M, B) { const was = GRIME_K; GRIME_K = 0; scarf(M, B, { hex: 0xffffff, len: 0.30 }); GRIME_K = was; } },
+    // the hood of a parka, thrown back, fur round its edge; and the coat to the thigh
+    furhood: { tint: true, build(M, B) { const S = B.S, m = B.m, N = 22, rows = []; skirts(M, B, { hex: 0xffffff, len: 0.30, flare: 0.05, off: 0.95, gap: 0.30, shut: 0.16, torn: 0, seed: 3, dirt: 0, cols: 26 }); for (const [r, y, z, k] of [[0.030, 0.000, -0.01, 0.8], [0.075, 0.030, -0.05, 1], [0.110, -0.010, -0.075, 0.95], [0.060, -0.085, -0.055, 0.7]]) { const row = []; for (let i = 0; i <= N; i++) { const th = lerp(0.45, TAU - 0.45, i / N), c = Math.cos(th); row.push([Math.sin(th) * (S.nRx + r * m), S.yN + (y - 0.05 * Math.max(0, c)) * m, S.nZc + c * (S.nRz + r * m * (c < 0 ? 1.5 : 0.8)) + (c < 0 ? z * m * -c : 0), dim(0xffffff, k), 0.4, 0]); } rows.push(row); } M.sheet(rows, false); const f = rows[1].map((q) => [q[0] * 1.02, q[1] + 0.014 * m, q[2]]); M.cord(f, (i) => 0.026 * m * (0.8 + 0.5 * hash(i, 5)), (i, k) => dim(0xd8c6a0, 0.7 + 0.4 * hash(i * 3 + k, 9)), 6); } },
+    // a judge's robe: black, wide, to the ankle, pleated from the yoke
+    robe: { tint: true, build(M, B) { const m = B.m; vest(M, B, { hex: 0xffffff, off: 0.030, down: -0.02, gap: [0.16, 0.05], cols: 24, rows: 8, zip: 0x8a8a8a }); skirts(M, B, { hex: 0xffffff, len: 0.88, up: 0.055, flare: 0.17, off: 1.0, wave: 1.7, gap: 0.03, shut: 0.03, torn: 0, seed: 5, dirt: 0, cols: 40 }); neckBand(M, B, 0xffffff, 0.30, [[0.030, -0.03, 0.7], [0.040, 0.004, 1], [0.052, 0.0, 0.95], [0.070, -0.05, 0.8]]); } },
+    // fur, to the elbow, over a dress
+    furshrug: { tint: true, build(M, B) { const was = GRIME_K; GRIME_K = 0; const rows = shawl(M, B, { hex: 0xffffff, back: 0.27, side: 0.20, front: 0.17, open: 0.36, pinned: 0.35, torn: 0, seed: 4, dirt: 0, rows: 4, cols: 30 }); GRIME_K = was; for (const r of [2, 4, 6, 8]) if (rows[r]) M.cord(rows[r].map((q) => [q[0], q[1], q[2]]), (i) => 0.024 * B.m * (0.7 + 0.6 * hash(i, r)), (i, k) => dim(0xffffff, 0.72 + 0.4 * hash(i * 5 + k, r)), 5); } },
+    handbag: { tint: true, build(M, B) { shoulderBag(M, B, 1.62, [0.20, 0.15, 0.08], 0xffffff, 0xd0d0d0, 0); } },
+    bumbag: { tint: true, build(M, B) { const m = B.m, S = B.S; beltOf(M, B, 0x1b1c20, 0.012); for (const [w, d, k] of [[0.20, 0.050, 0.85], [0.17, 0.075, 1]]) { const a = B.out(S.pTop + 0.012 * m, 0.25, 0.03), b = B.out(S.pTop - 0.085 * m, 0.25, 0.03); bar(M, a, b, w * m, d * m, dim(0xffffff, k)); } } },
+    pack: { tint: true, build(M, B) { const c0 = M.c.length; KINDS.rucksack.build(M, B); for (let i = c0; i < M.c.length; i += 3) { const l = Math.min(1, (M.c[i] + M.c[i + 1] + M.c[i + 2]) / 0.72); M.c[i] = M.c[i + 1] = M.c[i + 2] = l; } } },
+    // a jumper by its sleeves, over the shoulders
+    knotted: { tint: true, build(M, B) { const S = B.S, m = B.m, was = GRIME_K; GRIME_K = 0; shawl(M, B, { hex: 0xffffff, back: 0.30, side: 0.08, front: 0.07, open: 0.5, pinned: 0.5, torn: 0, seed: 6, dirt: 0, rows: 4, cols: 26 }); GRIME_K = was; for (const s of [-1, 1]) { const p = []; for (let i = 0; i <= 6; i++) { const t = i / 6, y = S.shoulderY - (0.02 + 0.22 * t) * m, x = s * lerp(0.10, 0.015, Math.min(1, t * 2)) * m + s * (t > 0.5 ? (t - 0.5) * 0.09 * m : 0); p.push([x, y, chest(B, x, y) + 0.035]); } M.cord(p, 0.022 * m, 0xffffff, 6); } } },
     // a jacket's front: collar, lapels, two pocket flaps, the button it hangs from
     suitfront: { tint: true, build(M, B) { jacketFront(M, B, 0xffffff, { w: 0.078, to: 0.315 }); } },
     // peaked, and wide: whoever wants to be looked at
@@ -636,7 +666,7 @@
       bar(M, [-0.105 * m, y + 0.075 * m, z - 0.004 * m], [-0.105 * m, y - 0.02 * m, z], 0.018 * m, 0.006 * m, 0xd2b45a); bar(M, [-0.060 * m, y + 0.050 * m, z - 0.004 * m], [-0.060 * m, y - 0.02 * m, z], 0.011 * m, 0.011 * m, 0x8d949c); bar(M, [0.085 * m, y + 0.045 * m, z - 0.004 * m], [0.085 * m, y - 0.02 * m, z], 0.010 * m, 0.010 * m, 0xb8402c);
     } },
     // the hem of a shirt nobody tucked in: a hand's breadth of loose cloth over the belt
-    hem: { tint: true, build(M, B) { skirts(M, B, { hex: 0xffffff, len: 0.115, up: 0.045, flare: 0.015, off: 0.55, wave: 0.55, gap: 0.0, shut: 0.0, torn: 0, seed: 5, dirt: 0 }); } },
+    hem: { tint: true, build(M, B) { skirts(M, B, { hex: 0xffffff, len: 0.100, up: 0.045, flare: 0.0, off: 0.50, wave: 0.35, gap: -0.05, shut: -0.05, torn: 0, seed: 5, dirt: 0 }); } },
     // a cloth over the shoulder: who stands behind a bar
     barcloth: { build(M, B) {
       const S = B.S, m = B.m, x0 = 0.60 * S.AX, F = (y) => (B.ch.torsoFrontZ ? B.ch.torsoFrontZ(x0, y) : B.reach(y, 0)) + 0.022, zb = -(B.ch.torsoBackZ ? -B.ch.torsoBackZ(x0, S.shoulderY - 0.1 * m) : B.reach(S.shoulderY - 0.1 * m, Math.PI)) - 0.022, rows = [], was = M.cloth; M.cloth = false;
@@ -886,23 +916,30 @@
   function cuffRing(mesh, style) {
     const g = mesh.geometry, key = g.uuid + "|" + style; if (CUFF[key]) return CUFF[key];
     if (!g.boundingBox) g.computeBoundingBox();
-    const b = g.boundingBox, h = b.max.y - b.min.y, p = g.attributes.position, sx = Math.abs(mesh.scale.x) || 1, sy = Math.abs(mesh.scale.y) || 1, sz = Math.abs(mesh.scale.z) || 1, K = { long: [[0.115, 0.004], [0.105, 0.016], [0.020, 0.018], [0.010, 0.002]], short: [[0.33, 0.003], [0.26, 0.010], [0.165, 0.017], [0.16, 0.004]], roll: [[0.22, 0.004], [0.20, 0.014], [0.13, 0.019], [0.06, 0.016], [0.05, 0.004]] }[style], N = 12, M = new Mesh();
+    const b = g.boundingBox, h = b.max.y - b.min.y, p = g.attributes.position, sx = Math.abs(mesh.scale.x) || 1, sy = Math.abs(mesh.scale.y) || 1, sz = Math.abs(mesh.scale.z) || 1, K = { long: [[0.100, 0.002], [0.092, 0.006], [0.018, 0.007], [0.010, 0.001]], short: [[0.30, 0.002], [0.25, 0.005], [0.165, 0.011], [0.16, 0.002]], roll: [[0.20, 0.002], [0.185, 0.007], [0.12, 0.009], [0.065, 0.007], [0.055, 0.002]], shorts: [[0.26, 0.002], [0.20, 0.008], [0.055, 0.024], [0.05, 0.004]] }[style], N = 12, M = new Mesh();
     if (!K || !(h > 0)) return null;
     const cx = (b.min.x + b.max.x) / 2, cz = (b.min.z + b.max.z) / 2;
     const rows = K.map(([f, off]) => { const y = b.min.y + h * f, r = new Float32Array(N); let far = 0; for (let i = 0; i < p.count; i++) { if (Math.abs(p.getY(i) - y) > h * 0.16) continue; const x = (p.getX(i) - cx) * sx, z = (p.getZ(i) - cz) * sz, l = Math.hypot(x, z), k = Math.round(Math.atan2(x, z) / TAU * N + N) % N; if (l > r[k]) r[k] = l; if (l > far) far = l; } return Array.from({ length: N }, (_, k) => { const a = k / N * TAU, l = (r[k] || far * 0.92) + off / 0.7; return [cx + Math.sin(a) * l / sx, y, cz + Math.cos(a) * l / sz, off < 0.008 ? 0x9a9a9a : 0xffffff, 0, 0]; }); });
     M.sheet(rows, true); const q = M.geometry(); void sy; q.name = "cuff~" + style; return (CUFF[key] = q);
   }
-  // style: "long" | "short" | "roll" | null
-  function cuffs(ch, style, hex) {
-    const s = ch && ch.skinSlots; if (!s) return; const list = ch._cuffs, on = style && !ch.child && !(ch.ageYears != null && ch.ageYears < 16) ? (style === "long" ? s.armsLower : s.arms) || [] : [];
-    const same = on.length ? style + "|" + (hex | 0) : ""; if (list && list.same === same && list.every((c, i) => c.parent === on[i])) return;      // (dressed again in what he has on)
-    if (list) { for (const c of list) if (c.parent) c.parent.remove(c); } else if (!on.length) return;
-    ch._cuffs = undefined; if (!on.length) return;
-    const out = []; for (const m of on.slice(0, 2)) { const g = m && m.isMesh && m.visible !== false && cuffRing(m, style); if (!g) continue; const c = new THREE.Mesh(g, material(false, hex)); c.name = "cuff"; c.castShadow = false; c.userData.clothingPart = "cuff"; m.add(c); out.push(c); }
-    out.same = same; if (out.length) ch._cuffs = out;
+  // list: [style, colour] pairs: "long" | "short" | "roll" on the arms, "shorts" on the legs
+  function cuffs(ch, list) {
+    const s = ch && ch.skinSlots; if (!s) return; const old = ch._cuffs, on = [], young = ch.child || (ch.ageYears != null && ch.ageYears < 16);
+    if (!young) for (const q of list || []) if (q && q[0]) for (const m of ((q[0] === "long" ? s.armsLower : q[0] === "shorts" ? s.legs : s.arms) || []).slice(0, 2)) if (m && m.isMesh && m.visible !== false) on.push([m, q[0], q[1] | 0]);
+    const same = on.map((q) => q[1] + q[2]).join("|"); if (!old && !on.length || old && old.same === same && old.every((c, i) => c.parent === on[i][0])) return;      // (dressed again in what he has on)
+    if (old) for (const c of old) if (c.parent) c.parent.remove(c);
+    ch._cuffs = undefined; const out = [];
+    for (const [m, style, hex] of on) { const g = cuffRing(m, style); if (!g) continue; const c = new THREE.Mesh(g, material(false, hex)); c.name = "cuff"; c.castShadow = false; c.userData.clothingPart = "cuff"; m.add(c); out.push(c); }
+    out.same = same; if (out.length === on.length && out.length) ch._cuffs = out; else for (const c of out) if (c.parent) c.parent.remove(c);
+  }
+  /* HOW TROUSERS ARE CUT: the same leg, wider or closer. baggy: they stand on the shoe. */
+  const LEG = { baggy: [1.13, 1.42], loose: [1.05, 1.16], slim: [0.96, 0.90], skinny: [0.93, 0.80], legg: [0.90, 0.74] };
+  function legs(ch, cut, bare) {
+    const s = ch && ch.skinSlots, id = cut ? cut + (bare ? "~" : "") : undefined; if (!s || ch._legCut === id) return; ch._legCut = id; const K = LEG[cut] ? [LEG[cut][0], bare ? 1 : LEG[cut][1]] : [1, 1];
+    [s.legs, s.legsLower].forEach((L, j) => { for (const m of L || []) if (m && m.isMesh) { const b = m.userData._leg0 || (m.userData._leg0 = [m.scale.x, m.scale.z]); m.scale.x = b[0] * K[j]; m.scale.z = b[1] * (1 + (K[j] - 1) * 0.8); } });
   }
 
   // STOOP: the one number for a bent back and the coat that hangs from it
   const bent = (kind) => (KINDS[kind] && KINDS[kind].bent) || 0;
-  CBZ.wornKit = { KINDS, bent, cuffs, wear, seat, strip, follow, geometry, material };
+  CBZ.wornKit = { KINDS, LEG, bent, cuffs, legs, wear, seat, strip, follow, geometry, material };
 })();

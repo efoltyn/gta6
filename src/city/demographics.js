@@ -107,7 +107,7 @@
   //  light -> dark below for readability; NOT invented — see header).
   // ------------------------------------------------------------
   //  peds.js SKIN pool, light -> dark (luminance-sorted, for reference):
-  //    0xfae0c8 (lightest) > 0xf0c39a > 0xe8b58c > 0xd8a177 > 0xc08a5a
+  //    0xeebd98 (lightest) > 0xf0c39a > 0xe8b58c > 0xd8a177 > 0xc08a5a
   //    > 0x8a5a3a > 0x6b4a32 > 0x5a3c28 (darkest)
   // ============================================================
   const CONFIGS = {
@@ -118,7 +118,7 @@
     republic: {
       skinWeights: [
         [0xf0c39a, 1], [0xe8b58c, 1], [0xc08a5a, 1], [0x8a5a3a, 1],
-        [0x6b4a32, 1], [0xd8a177, 1], [0xfae0c8, 1], [0x5a3c28, 1],
+        [0x6b4a32, 1], [0xd8a177, 1], [0xeebd98, 1], [0x5a3c28, 1],
       ],
       firstM: [], firstF: [], surnames: [],
       mix: 1.0, outfitPalette: null,
@@ -130,7 +130,7 @@
     // ("port cities polyglot" per the plan).
     veridia: {
       skinWeights: [
-        [0xfae0c8, 30], [0xf0c39a, 28], [0xe8b58c, 20], [0xd8a177, 10],
+        [0xeebd98, 30], [0xf0c39a, 28], [0xe8b58c, 20], [0xd8a177, 10],
         [0xc08a5a, 6], [0x8a5a3a, 3], [0x6b4a32, 2], [0x5a3c28, 1],
       ],
       firstM: ["Anders", "Felix", "Henrik", "Klaus", "Luca", "Mattias", "Niels", "Oskar", "Pieter", "Soren", "Viggo", "Wilhelm"],
@@ -148,7 +148,7 @@
     kesh: {
       skinWeights: [
         [0xc08a5a, 26], [0xd8a177, 24], [0x8a5a3a, 20], [0xe8b58c, 12],
-        [0x6b4a32, 10], [0xf0c39a, 4], [0x5a3c28, 3], [0xfae0c8, 1],
+        [0x6b4a32, 10], [0xf0c39a, 4], [0x5a3c28, 3], [0xeebd98, 1],
       ],
       firstM: ["Arjun", "Ravi", "Vikram", "Sanjay", "Anil", "Rohan", "Deepak", "Ashok", "Nikhil", "Suresh", "Manoj", "Rajesh"],
       firstF: ["Devi", "Priya", "Meera", "Anjali", "Kavita", "Sunita", "Lakshmi", "Radha", "Pooja", "Divya", "Asha", "Indira"],
@@ -163,7 +163,7 @@
     solara: {
       skinWeights: [
         [0xe8b58c, 26], [0xf0c39a, 22], [0xd8a177, 18], [0xc08a5a, 16],
-        [0xfae0c8, 10], [0x8a5a3a, 5], [0x6b4a32, 2], [0x5a3c28, 1],
+        [0xeebd98, 10], [0x8a5a3a, 5], [0x6b4a32, 2], [0x5a3c28, 1],
       ],
       firstM: ["Haruto", "Kenji", "Wei", "Jian", "Minho", "Daiki", "Ryo", "Takashi", "Yong", "Hyun", "Feng", "Sora"],
       firstF: ["Yui", "Sakura", "Mei", "Ling", "Jisoo", "Hana", "Aiko", "Yuna", "Xia", "Naomi", "Suki", "Rina"],
@@ -184,7 +184,7 @@
     mbeya: {
       skinWeights: [
         [0x5a3c28, 28], [0x6b4a32, 26], [0x8a5a3a, 22], [0xc08a5a, 12],
-        [0xd8a177, 6], [0xe8b58c, 3], [0xf0c39a, 2], [0xfae0c8, 1],
+        [0xd8a177, 6], [0xe8b58c, 3], [0xf0c39a, 2], [0xeebd98, 1],
       ],
       firstM: ["Kwame", "Kofi", "Tendai", "Sipho", "Jabari", "Chidi", "Themba", "Obi", "Kato", "Amadi", "Bakari", "Enzi"],
       firstF: ["Amara", "Zola", "Nia", "Ayana", "Folake", "Chiamaka", "Thandiwe", "Imani", "Sade", "Nala", "Adaeze", "Zuri"],

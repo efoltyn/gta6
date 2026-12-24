@@ -170,9 +170,9 @@
       bare: { top: 1, bot: 1, mus: ARM_UP_MUS, rows: [
         [0.00, 0.95, 0.95, 0.00], [0.10, 0.92, 0.95, 0.00], [0.22, 0.85, 0.89, 0.00], [0.36, 0.75, 0.80, 0.00],
         [0.50, 0.68, 0.74, 0.01], [0.66, 0.64, 0.71, 0.02], [0.80, 0.605, 0.655, 0.02], [0.92, 0.592, 0.60, 0.00], [1.00, 0.594, 0.594, 0.00]] },
-      cloth: { top: 1, bot: 1, mus: ARM_UP_MUS, musK: 0.55, rows: [
-        [0.00, 0.95, 0.95, 0.00], [0.10, 0.935, 0.955, 0.00], [0.24, 0.885, 0.92, 0.00], [0.45, 0.80, 0.86, 0.01], [0.65, 0.75, 0.81, 0.02],
-        [0.82, 0.71, 0.75, 0.01], [1.00, 0.70, 0.71, 0.00]] },
+      cloth: { top: 0.97, bot: 1, mus: ARM_UP_MUS, musK: 0.40, rows: [
+        [0.00, 0.93, 0.95, 0.00], [0.10, 0.90, 0.95, 0.00], [0.24, 0.81, 0.89, 0.00], [0.45, 0.72, 0.79, 0.01], [0.65, 0.67, 0.74, 0.02],
+        [0.82, 0.64, 0.69, 0.01], [1.00, 0.63, 0.65, 0.00]] },
     },
     // THE WRIST: the crease is the hand's own wrist plus a hair (rx 0.34 /
     // rz 0.50 of the box = 2.2 x 3.2 cm on a man round a hand's 2.0 x 2.9;
@@ -184,7 +184,7 @@
         [0.00, 0.66, 0.66, 0.00], [0.05, 0.662, 0.661, 0.00], [0.14, 0.692, 0.682, 0.01], [0.24, 0.71, 0.71, 0.01], [0.42, 0.63, 0.66, 0.01],
         [0.62, 0.52, 0.60, 0.00], [0.82, 0.415, 0.55, 0.00], [0.94, 0.36, 0.52, 0.00], [1.00, 0.348, 0.508, 0.00]] },
       cloth: { top: 1, bot: 0.22, rows: [
-        [0.00, 0.778, 0.789, 0.00], [0.22, 0.80, 0.82, 0.01], [0.60, 0.68, 0.74, 0.00],
+        [0.00, 0.70, 0.722, 0.00], [0.22, 0.72, 0.75, 0.01], [0.60, 0.62, 0.69, 0.00],
         [0.90, 0.49, 0.635, 0.00], [0.965, 0.49, 0.635, 0.00], [1.00, 0.455, 0.60, 0.00]] },
     },
     /* THE THIGHS MEET (owner 2026-11-22: "middle crotch ... still looks like
@@ -2794,7 +2794,7 @@
       return inMouth(gridGeo(P, I));
     });
   }
-  const LASH = 0x17110e, TEETH = 0xe2dac8, TEETH_BAD = 0x8d7443, CAVITY = 0x2a0e0d;
+  const LASH = 0x17110e, TEETH = 0xe2dac8, TEETH_BAD = 0x8d7443, TEETH_GOLD = 0xe0ae3a, CAVITY = 0x2a0e0d;
   function defaultEyeShape(skin, hair) { const h = hashN(skin ^ 0x5bd1e995, hair) % 10; return h < 3 ? 0 : (h < 8 ? 1 : 2); }
 
   /* THE FACE'S POSE — the ONE writer of every face transform (facial.js calls
@@ -4878,8 +4878,8 @@
      cloth bunching at a lifted shoulder, the same cloth on both. */
   const SH_N = 2.6;                     // front-view squareness of the shoulder (2 = round)
   const PAD_GROW = 0.003;               // the shell's pad stands this far (x vs) outside the sleeve head
-  const ROOF_RISE = 0.036;              // the shoulder line rises this much (x vs) from the sleeve head to the neck
-  const SH_SLOPE = 0.2;                 // ...and falls this much per unit out over the sleeve head (the arm's dome still clears)
+  const ROOF_RISE = 0.048;              // the shoulder line rises this much (x vs) from the sleeve head to the neck
+  const SH_SLOPE = 0.34;                // ...and falls this much per unit out over the sleeve head (the arm's dome still clears)
   const SH_TOP_N = 1.6;                 // the section across the top of the shoulders (2 = ellipse, lower = a lens)
   // semi-axes of the shoulder about the arm pivot, `g` (x vs) further out:
   // g = 0 the sleeve head, PAD_GROW the shell's pad
@@ -4887,7 +4887,7 @@
     const R = S.R, v = S.vs, c = g * v;
     // (out: the arm is 0.86 R across since the anatomy pass, R deep: a sleeve
     // head cut to R across stood a centimetre into the ribs on a seated body)
-    return { out: 0.955 * R + 0.005 * v + c, up: 0.955 * R + 0.007 * v + c, dz: R + 0.005 * v + c, down: R + 0.005 * v + c };
+    return { out: 0.915 * R + 0.005 * v + c, up: 0.93 * R + 0.006 * v + c, dz: 0.945 * R + 0.004 * v + c, down: 0.95 * R + 0.004 * v + c };      // (it was a ball standing on the arm)
   }
   // the shape's level set (1 on the surface; homogeneous of degree 2, so a
   // point p projects onto the surface along its ray as p / sqrt(F))
@@ -5155,7 +5155,7 @@
        wears the old swept front. */
     if (part === "jacket") y0 = Math.min(y0, S.hipY - 0.085 * S.pk);
     const drapeR = part === "jacket" ? S.at(S.base + 0.60 * S.sp) : null;
-    const drapeK = part === "jacket" ? (S.P.fem ? 0.90 : 0.96) : 0;
+    const fitted = part === "jacket" && spec.off < 0.028, drapeK = part === "jacket" ? (fitted ? (S.P.fem ? 0.76 : 0.85) : S.P.fem ? 0.84 : 0.91) : 0;      // (a tailored one goes in at the waist)
     const armIn = part === "jacket" ? jacketArmIn(S) : null;
     const ringAt = function (y) {
       const r = part === "chest" ? S.full(y) : S.at(y);
@@ -12571,6 +12571,7 @@
     if (R.mid) { const n = R.shade | 0; kin(F.lidUp.geometry, "lid up" + n, 0.0043); kin(F.lidLow.geometry, "lid low" + n, 0.0043); }
     const M = rig.mouthIn, bad = !!(g && g.teeth === "bad");
     if (M && M.teethUp && !!rig._badTeeth !== bad) { rig._badTeeth = bad; M.teethUp.geometry = teethGeometry("U", bad); M.teethLow.geometry = teethGeometry("L", bad); M.teethUp.material = M.teethLow.material = cmat(bad ? TEETH_BAD : TEETH); }
+    if (M && M.teethUp) { const gold = !!(g && g.teeth === "gold"); if (gold !== !!rig._goldTeeth) { rig._goldTeeth = gold; M.teethUp.material = gold ? cmat(TEETH_GOLD) : cmat(bad ? TEETH_BAD : TEETH); } }
     // the eyes under it, and the lips the cold has split
     const em = F.eyeL && F.eyeL.material; if (was.eye === undefined) { was.eye = em; was.lip = F.mouth.material; }
     const tired = !!(g && (g.life === 2 || g.life === 3 || g.life === 6)), ik = tired && was.eye ? Object.keys(_eyeMats).find((k) => _eyeMats[k] === was.eye) : null;
