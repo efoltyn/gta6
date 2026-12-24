@@ -1702,6 +1702,22 @@
       f.over = q[4]; f.v.par = q[3]; return;
     }
   }
+  /* A ROOF OF ITS OWN AND NO LINE FOR IT is said, once a house: City Hall stood a plain block from two hundred metres on, its dome gone, and
+     nobody was told (the tool that wrote the lines had raised it without its crown). Asked when the real one arrives. */
+  const roofSaid = new Set();
+  function roofKnown(b, rec) {
+    if (!CBZ.farRoofs || !b || !b.group || !rec || !rec.fab || rec.fab.over && !b.roofCrowned) return;
+    const roof = b.roofKind || b.roof || "flat", body = b.h + (b.parapetH || 0);
+    let top = body; for (const q of b.crownBoxes || []) top = Math.max(top, q[3]);
+    if (b.roofCrowned && THREE) { try { top = Math.max(top, new THREE.Box3().setFromObject(b.group).max.y - (b.group.position.y || 0)); } catch (e) {} }
+    let far = rec.fab.over ? body : 0; for (const q of rec.fab.over || []) far = Math.max(far, q[6]);
+    if (rec.fab.over ? top - far < 1.5 : top - body < 1.5 && (roof === "flat" || !b.isHouse)) return;
+    const key = Math.round(b.ox) + "," + Math.round(b.oz);
+    if (roofSaid.has(key) || CBZ.govShells && CBZ.govShells().some(function (q) { return q.b === b || q.b && q.b.group === b.group; })) return;      // (a seat of government: city/far_things.js)
+    roofSaid.add(key);
+    console.warn("[far roofs] the house at " + key + " (" + [b.w, b.d, b.h].map(function (v) { return Math.round(v * 10) / 10; }).join(" x ") + ", " + top.toFixed(0) + " m to its top) " +
+      (rec.fab.over ? "is " + (top - far).toFixed(0) + " m lower from afar" : "has no line") + ": node tools/far-roofs.mjs " + (CBZ.FRONTIER ? "frontier" : "city"));
+  }
   function fabricOf(r) {
     const f = wearWalls(fabricPlain(r), r);
     roofOf(f);
@@ -1853,7 +1869,7 @@
     // registry, and the live one is the later)
     for (let i = shells.length - 1; i >= 0; i--) {
       const b = shells[i];
-      if (b && b.group && !b.park) builtPut(shellRec(b, lotOf.get(b.group)), "shells");
+      if (b && b.group && !b.park) roofKnown(b, builtPut(shellRec(b, lotOf.get(b.group)), "shells"));
     }
     BUILT.shellsSeen = shells.length;
     // the plans of this world's towns whose builder may not have run
@@ -1945,6 +1961,7 @@
   // a shell nobody planned: its record joins its tile and the tile is rewritten
   function builtLate(b) {
     const rec = builtPut(shellRec(b, null), "late");
+    roofKnown(b, rec);
     if (!rec || !BUILT.prep) return;
     BUILT.P.bldgs.push(rec.fab);
     builtTexture(BUILT.recs.length);
@@ -2018,7 +2035,7 @@
         }
       }
       if (rec) {
-        rec.grp = b.group;
+        rec.grp = b.group; roofKnown(b, rec);
         BUILT.covered.set(b.group, rec);
       } else {
         builtLate(b);
