@@ -101,7 +101,7 @@
   function state() {
     let turned = false;
     for (let i = 0; i < shown.length; i++) {
-      const c = shown[i].c, l = shown[i].w.l, k = c.dead || c.ref && c.ref.broken || l.demolished || l.building._down ? 0 : Math.min(1.4, c.k || 1);
+      const c = shown[i].c, l = shown[i].w.l, k = c.dead || c.ref && (c.ref.broken || c.ref.out) || l.demolished || l.building._down ? 0 : Math.min(1.4, c.k || 1);
       if (tint.array[i * 4 + 3] !== k) { tint.array[i * 4 + 3] = k; turned = true; }
     }
     if (turned) tint.needsUpdate = true;

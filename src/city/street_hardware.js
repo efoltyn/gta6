@@ -610,6 +610,7 @@
         const mi = this.map[i]; if (mi < 0) return;
         const im = this.meshes[mi]; im.setMatrixAt(this.local[i], m); im.instanceMatrix.needsUpdate = true;
       },
+      getMatrixAt: function (i, m) { const mi = this.map[i]; if (mi >= 0) this.meshes[mi].getMatrixAt(this.local[i], m); },
       setColorAt: function (i, c) {
         const mi = this.map[i]; if (mi < 0) return;
         const im = this.meshes[mi]; im.setColorAt(this.local[i], c);

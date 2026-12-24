@@ -316,6 +316,17 @@
     STATIC.mark(k, k + 1);
   }
 
+  // (the same, for a while: a street without power, city/props.js lampsOut)
+  function dim(key, i, off) {
+    const g = STATIC.groups.get(key);
+    if (!g || !(i >= 0) || i >= g.n) return;
+    const k = (g.s + i) * 4, a = STATIC.arr.aPar, D = g.dim || (g.dim = new Map());
+    if (off) { if (D.has(i) || !(a[k] > 0)) return; D.set(i, a[k]); a[k] = 0; }
+    else { if (!D.has(i)) return; a[k] = D.get(i); D.delete(i); }
+    api.version++;
+    STATIC.mark(g.s + i, g.s + i + 1);
+  }
+
   function count(key) { const g = STATIC.groups.get(key); return g ? g.n : 0; }
   function each(fn) {
     if (!STATIC.cap) return;
@@ -507,7 +518,7 @@
   function drop(key) { api.version++; for (const L of LAYERS) L.drop(key); }
 
   Object.assign(api, {
-    reset: reset, lights: lights, kill: kill, each: each, count: count, windows: windows, windowKeep: windowKeep, drop: drop, uniforms: U,
+    reset: reset, lights: lights, kill: kill, dim: dim, each: each, count: count, windows: windows, windowKeep: windowKeep, drop: drop, uniforms: U,
     stats: function () {
       return { static: STATIC.n, windows: WINDOWS.n, traffic: TRAFFIC.n, groups: STATIC.groups.size + WINDOWS.groups.size + TRAFFIC.groups.size,
         drawCalls: LAYERS.filter(function (L) { return L.pts && L.pts.visible && L.n > 0; }).length };

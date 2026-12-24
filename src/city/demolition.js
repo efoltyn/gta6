@@ -236,6 +236,164 @@
     if (r && r.glass) list.push({ material: r.glass, kind: "glass", weight: 0.6 });
     return list;
   }
+  /* ============================================================
+     THE HEAP. What the falling pieces leave is a floor of blocks: a house is
+     nine tenths air, and the tenth that is not lay about a hand deep. A fifth
+     of its height, over its plot and a stride beyond, is what is left of one:
+     so every fallen lot has a mound of broken wall, slab and dust in its own
+     colour, under and between the real pieces that came down on it. It grows
+     inside the dust while they land. One climbs it (steps a man takes, and a
+     tank); the ground round it is grey.
+     It is also the ruin itself: it lies there however far he goes and however
+     often the pieces are given back, it is what a street away or an aircraft
+     sees, and a saved or a bombed-out city has it on every lot. All of them
+     are three draws: the near kind, the plain kind past the first forty, and
+     the dust on the ground.
+     ============================================================ */
+  const HEAPS = new Map(), HEAP_MAX = 640, HEAP_FINE = CBZ.deviceClass === "phone" ? 14 : 40;
+  let HM = null;
+  const heapProf = function (u, v) { const r = Math.hypot(u, v) , q = Math.max(Math.abs(u), Math.abs(v)), k = Math.min(1, 0.55 * r + 0.45 * q); return Math.pow(Math.max(0, 1 - Math.pow(k, 2.1)), 0.85); };
+  function heapGeo(fine) {
+    let s = 9176; const R = function () { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
+    const P = [], K = [], N = fine ? 20 : 9, H = [];
+    for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) {
+      const u = i / N * 2 - 1, v = j / N * 2 - 1, e = i === 0 || j === 0 || i === N || j === N;
+      H.push([u + (e ? 0 : (R() - 0.5) * 1.1 / N), e ? -0.04 : heapProf(u, v) * (0.8 + 0.2 * Math.sin(u * 5.3 + 1.1) * Math.cos(v * 4.7) + 0.13 * Math.sin(u * 11 + v * 9)) * (0.84 + 0.24 * R()), v + (e ? 0 : (R() - 0.5) * 1.1 / N)]);
+    }
+    const tri = function (a, b, c, k) { for (const p of [a, b, c]) { P.push(p[0], p[1], p[2]); K.push(k[0], k[1], k[2]); } };
+    const tone = function () { const t = R(), q = 0.72 + 0.4 * R(); return t < 0.1 ? [q * 1.0, q * 0.8, q * 0.72] : t < 0.4 ? [q * 0.8, q * 0.82, q * 0.84] : [q, q, q]; };
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+      const a = H[i * (N + 1) + j], b = H[i * (N + 1) + j + 1], c = H[(i + 1) * (N + 1) + j + 1], d = H[(i + 1) * (N + 1) + j];
+      if (R() < 0.5) { tri(a, b, c, tone()); tri(a, c, d, tone()); } else { tri(a, b, d, tone()); tri(b, c, d, tone()); }
+    }
+    // the blocks in it: broken stones of every size, slabs on edge, a few bars
+    const D = CBZ.debris, M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), S3 = new THREE.Vector3(), V = new THREE.Vector3();
+    for (let n = fine ? (CBZ.deviceClass === "phone" ? 80 : 190) : 14; n-- > 0;) {
+      const a = R() * 6.2832, r = Math.sqrt(R()) * 0.93, u = Math.cos(a) * r, v = Math.sin(a) * r, big = R(), m = big < 0.07 ? 0.15 : 0.028 + 0.07 * R() * R(), slab = R() < 0.35;
+      let g = D && D.chunkGeo ? D.chunkGeo(n) : new THREE.BoxGeometry(1, 1, 1); if (g.index) g = g.toNonIndexed();
+      S3.set(m * (slab ? 1.7 : 1), m * (slab ? 1.6 : 4.2), m * (slab ? 1.2 : 1));
+      M.compose(V.set(u, heapProf(u, v) * 0.86, v), Q.setFromEuler(E.set((R() - 0.5) * (slab ? 1.2 : 0.7), R() * 6.28, (R() - 0.5) * (slab ? 1.2 : 0.7))), S3);
+      const p = g.attributes.position, k = tone();
+      for (let i = 0; i < p.count; i++) { V.fromBufferAttribute(p, i).applyMatrix4(M); P.push(V.x, V.y, V.z); K.push(k[0] * 1.12, k[1] * 1.12, k[2] * 1.12); }
+    }
+    const G = new THREE.BufferGeometry();
+    G.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); G.setAttribute("color", new THREE.Float32BufferAttribute(K, 3)); G.computeVertexNormals();      // (no shared corners: every face its own)
+    G._shared = true;
+    return G;
+  }
+  function heapMeshes() {
+    const A = arena(), root = A && A.root;
+    if (!root || !window.THREE) return null;
+    if (HM && HM.root === root) return HM;
+    if (HM) for (const im of HM.L) if (im.parent) im.parent.remove(im);
+    const m = HM ? HM.L[0].material : new THREE.MeshLambertMaterial({ vertexColors: true, name: "ruin-heap" });
+    let gm = HM && HM.L[2].material;
+    if (!gm) {
+      const n = 64, cv = document.createElement("canvas"); cv.width = cv.height = n;
+      const c = cv.getContext("2d"), I = c.createImageData(n, n);
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const k = (y * n + x) * 4, r = Math.hypot(x + 0.5 - n / 2, y + 0.5 - n / 2) / (n / 2), w = 0.12 * Math.sin(x * 0.9 + Math.sin(y * 0.6) * 2) * Math.sin(y * 0.7), e = x && y && x < n - 1 && y < n - 1; I.data[k] = I.data[k + 1] = I.data[k + 2] = 255; I.data[k + 3] = e ? 235 * Math.min(1, Math.max(0, (1 - r + w) * 1.7)) : 0; }
+      c.putImageData(I, 0, 0);
+      gm = new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, name: "ruin-dust" });
+    }
+    const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); flat._shared = true;
+    const L = [[HM ? HM.L[0].geometry : heapGeo(true), m, HEAP_FINE], [HM ? HM.L[1].geometry : heapGeo(false), m, HEAP_MAX], [flat, gm, HEAP_MAX]].map(function (q, i) {
+      const im = new THREE.InstancedMesh(q[0], q[1], q[2]);
+      im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(q[2] * 3), 3);
+      im.name = ["ruins", "ruins far", "ruin dust"][i]; im.count = 0; im.frustumCulled = false; im.matrixAutoUpdate = false; im.castShadow = false; im.receiveShadow = true; im.raycast = function () {};
+      im.userData.dynamic = im.userData.cullLocked = true; if (i === 2) im.renderOrder = 1;
+      root.add(im); return im;
+    });
+    return (HM = { root: root, L: L });
+  }
+  const _hm = window.THREE ? new THREE.Matrix4() : null, _hq = window.THREE ? new THREE.Quaternion() : null, _hp = window.THREE ? new THREE.Vector3() : null, _hs = window.THREE ? new THREE.Vector3() : null, _hc = window.THREE ? new THREE.Color() : null, _hy = window.THREE ? new THREE.Vector3(0, 1, 0) : null;
+  function heapDraw() {
+    const M = heapMeshes(); if (!M) return;
+    let f = 0, p = 0, d = 0;
+    HEAPS.forEach(function (h) {
+      const im = f < HEAP_FINE ? M.L[0] : M.L[1], i = f < HEAP_FINE ? f++ : p++;
+      if (i >= HEAP_MAX || d >= HEAP_MAX) return;
+      const k = h.k, e = k * k * (3 - 2 * k);
+      _hq.setFromAxisAngle(_hy, h.yaw + h.turn);
+      im.setMatrixAt(i, _hm.compose(_hp.set(h.x, h.y, h.z), _hq, _hs.set(h.w * (0.72 + 0.28 * e), Math.max(0.02, h.h * e), h.d * (0.72 + 0.28 * e))));
+      im.setColorAt(i, h.col);
+      M.L[2].setMatrixAt(d, _hm.compose(_hp.set(h.x, h.y + 0.022 + (d % 7) * 0.002, h.z), _hq, _hs.set(h.w * 2 * 2.1 * (0.55 + 0.45 * e), 1, h.d * 2 * 2.1 * (0.55 + 0.45 * e))));
+      M.L[2].setColorAt(d++, _hc.setHex(0x8f8a82).lerp(h.col, 0.3));
+    });
+    M.L[0].count = f; M.L[1].count = p; M.L[2].count = d;
+    for (const im of M.L) { im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; im.visible = im.count > 0; }
+  }
+  function heapSteps(h, on) {
+    const A = CBZ.platforms; if (!A) return;
+    if (!on) { if (h.plats && h.plats.length) { if (CBZ.platformRemoveMany) CBZ.platformRemoveMany(new Set(h.plats)); else { for (const p of h.plats) { const i = A.indexOf(p); if (i >= 0) A.splice(i, 1); } if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty(); } } h.plats = null; return; }
+    if (h.plats) return;
+    h.plats = [];
+    // (a man steps up 0.45)
+    for (let y = 0.34; y < h.h * 0.84; y += 0.4) {
+      const r = Math.pow(1 - Math.pow(Math.min(1, y / h.h), 1 / 0.85), 1 / 2.1) * 0.86, c = Math.abs(Math.cos(h.yaw)), s = Math.abs(Math.sin(h.yaw)), hx = (h.w * c + h.d * s) * r, hz = (h.w * s + h.d * c) * r;
+      if (hx < 0.5 || hz < 0.5) break;
+      h.plats.push({ minX: h.x - hx, maxX: h.x + hx, minZ: h.z - hz, maxZ: h.z + hz, top: h.y + y, heap: true });
+    }
+    if (CBZ.platformAddMany) CBZ.platformAddMany(h.plats); else { for (const p of h.plats) A.push(p); if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty(); }
+  }
+  const heapsMoving = new Set();
+  let heapDirty = false;
+  CBZ.ruins = {
+    /* b came down: its heap, growing (slow) or there (a save, a lot nobody saw fall) */
+    add: function (key, b, slow) {
+      let h = HEAPS.get(key);
+      if (h) { h.to = 1; if (!slow) h.k = 1; heapsMoving.add(h); heapDirty = true; return h; }
+      if (!window.THREE || HEAPS.size >= HEAP_MAX || !(b.w > 0 && b.d > 0)) return null;
+      const st = Math.max(1, b.storeys || 1), H = b.h > 0 ? +b.h : st * (b.FH || 3.2), hash = CBZ.hash01 ? CBZ.hash01(b.ox, b.oz, 31) : 0.5;
+      const wall = b.skin && b.skin.hex != null ? b.skin.hex : b.wallColor != null ? b.wallColor : 0x8b8f94;
+      h = { x: b.ox, z: b.oz, y: b.gy || b.oy || (CBZ.floorAt ? (+CBZ.floorAt(b.ox + b.w * 0.75, b.oz, 2) || 0) : 0), w: b.w * 0.5 + 1.6 + Math.min(4, H * 0.05), d: b.d * 0.5 + 1.6 + Math.min(4, H * 0.05),
+        h: Math.max(0.7, Math.min(7.5, 0.19 * H * (0.9 + 0.25 * hash))), yaw: b.yaw || (b.group && b.group.rotation ? b.group.rotation.y : 0) || 0, turn: hash < 0.5 ? 0 : Math.PI, k: slow ? 0 : 1, to: 1, key: key, b: b,
+        col: new THREE.Color(typeof wall === "number" ? wall : 0x8b8f94).lerp(new THREE.Color(0x9a958c), 0.45), plats: null };
+      HEAPS.set(key, h); heapsMoving.add(h); heapDirty = true;
+      return h;
+    },
+    drop: function (key, slow) {
+      const h = HEAPS.get(key); if (!h) return;
+      heapSteps(h, false);
+      if (slow) { h.to = 0; heapsMoving.add(h); } else { HEAPS.delete(key); heapsMoving.delete(h); }
+      heapDirty = true;
+    },
+    at: function (x, z) { let r = null; HEAPS.forEach(function (h) { if (Math.abs(x - h.x) < h.w && Math.abs(z - h.z) < h.d) r = h; }); return r; },
+    get: function (key) { return HEAPS.get(key) || null; },
+    list: function () { return Array.from(HEAPS.values()); },
+  };
+  function stepHeaps(dt) {
+    if (HM && HM.root !== (arena() || {}).root && HEAPS.size) heapDirty = true;
+    if (!heapsMoving.size && !heapDirty) return;
+    heapsMoving.forEach(function (h) {
+      h.k += Math.sign(h.to - h.k) * dt / (h.to ? 5 : 3);
+      if (h.to ? h.k >= 1 : h.k <= 0) { h.k = h.to; heapsMoving.delete(h); if (h.to) heapSteps(h, true); else HEAPS.delete(h.key); }
+    });
+    heapDirty = false;
+    heapDraw();
+  }
+  (CBZ.warmSets || (CBZ.warmSets = [])).push({ id: "ruins", order: 43,
+    ready: function () { return !!(CBZ.scene && arena() && arena().root && CBZ.game && CBZ.game.mode === "city"); },
+    make: function () { const M = heapMeshes(); return M ? M.L : []; } });
+
+  /* A TOWN THE STREAMER LET GO AND BUILT AGAIN (core/citystream.js) had its
+     fallen houses back, whole, on their own rubble. The record knows the place:
+     the new house on it comes down again before anyone is near. */
+  let relinkT = 0;
+  function relink(dt) {
+    if ((relinkT -= dt) > 0) return; relinkT = 1;
+    let L = null, n = 0;
+    ledger.forEach(function (rec) {
+      const b = rec.lot && rec.lot.building, g = b && b.group;
+      if (n > 3 || !b || (g && !(g.userData && g.userData._cbzFreed))) return;
+      if (!L) { L = new Map(); const R = arena() || {}, A = (R.lots || []).concat(R.annex && R.annex.lots || []); for (const l of A) if (l && l.building && l.building.group && !l.demolished) L.set(keyOf(l), l); }
+      const l = L.get(rec.k); if (!l || l === rec.lot && l.building === b) return;
+      n++;
+      ledger.delete(rec.k);
+      if (rec.propGroup) clearPhaseProps(rec);
+      destroy(l, { quiet: true, silent: true, at: rec.at, held: rec.held });
+    });
+  }
+
   function buildRubble(rec) {
     const lot = rec.lot, b = lot.building, g = new THREE.Group();
     const W = Math.max(2, b.w - 1.2), Dp = Math.max(2, b.d - 1.2);
@@ -250,12 +408,13 @@
     // mound on top of it. The mound is for a lot that never fell on screen
     // (a save, a net replay, a collapse over the concurrency cap).
     const fell = !!(CBZ.collapse && CBZ.collapse.leftRubble && CBZ.collapse.leftRubble(rec.k));
-    if (CBZ.debris && !fell) {
+    CBZ.ruins.add(rec.k, b, fell && liveCity());
+    if (CBZ.debris && !fell && CBZ.deviceClass !== "phone" && detailed) {
       try {
         CBZ.debris.pile({
-          x: b.ox, z: b.oz, w: W, d: Dp, h: detailed ? peak : Math.min(1.4, peak * 0.45),
+          x: b.ox, z: b.oz, w: W + 5, d: Dp + 5, h: peak,
           materials: rubbleMats(b), owner: rec.k, solid: true,
-          count: detailed ? Math.round(Math.min(110, 20 + W * Dp * 0.2)) : 12,
+          count: Math.round(Math.min(60, 12 + W * Dp * 0.1)),
         });
       } catch (e) {}
     }
@@ -623,6 +782,7 @@
   //        and a load must not animate.
   function setPhase(rec, phase) {
     if (rec.phase === phase) return;
+    if (rec.phase === 1) CBZ.ruins.drop(rec.k, liveCity());
     const anim = liveCity() && rec.phase !== 0;
     if (anim) finishTweenFor(rec);                // settle any in-flight tween → propGroup is the current settled group
     const fromPhase = rec.phase;
@@ -845,6 +1005,7 @@
     if (anim && rec.propGroup) { retire = rec.propGroup; releasePropCols(rec); rec.propGroup = null; }
     else clearPhaseProps(rec);
     ledger.delete(rec.k);
+    CBZ.ruins.drop(rec.k, false);
     // any piece of the old building still lying on the lot goes before it stands again
     if (CBZ.debris) { try { CBZ.debris.clear(rec.k); } catch (e) {} }
     lot.demolished = false;
@@ -921,7 +1082,8 @@
   // ========================================================================
 
   // ---- ticking: phase advancement (cheap — ledger is tiny, early-out when 0) --
-  CBZ.onUpdate(34.5, function () {
+  CBZ.onUpdate(34.5, function (dt) {
+    if (CBZ.game && CBZ.game.mode === "city") { stepHeaps(Math.min(0.1, +dt || 0.016)); if (ledger.size) relink(+dt || 0.016); }
     if (!CBZ.game || CBZ.game.mode !== "city") {
       /* MODE-EXIT SEAM — the tween leak. rebuild() at the `retire` line starts
          an exit tween for the scaffold, and setPhase() starts one on every

@@ -2257,6 +2257,7 @@
       for (let i = 0; i < n; i++) {
         const c = cols[i];
         if (c === own) continue;
+        if (c.debrisId) { const q = recs.get(c.debrisId); if (q && q.low >= rec.low - 0.01) continue; }
         const r = lcRow(c, true), T = LCT;
         if (!(T[r + 11] & 2)) continue;
         const y1 = T[r + 5];
@@ -2276,7 +2277,9 @@
       const L = stampIdx.get(hk(cx, cz));
       if (!L) continue;
       for (const r of L) {
-        if (r === rec || recs.get(r.id) !== r || r.low >= (rec.low + rec.top) / 2) continue;
+        // (strictly lower: two pieces leaning into each other each found the other's
+        // middle under its own foot, and the pair hung where the wall had been)
+        if (r === rec || recs.get(r.id) !== r || r.low >= rec.low - 0.01) continue;
         const a = r.hfs;
         for (let i = 0; i < a.length; i += 3) {
           if (a[i] !== cx || a[i + 1] !== cz) continue;
