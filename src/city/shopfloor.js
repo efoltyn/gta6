@@ -651,6 +651,7 @@
     const it = (function* () {
       try {
         yield* make(S);
+        if (CBZ.readySteps && S.group) yield* CBZ.readySteps(S.group);
         if (S.cols && S.cols.length && CBZ.colliders) {
           if (CBZ.colliderAddMany) CBZ.colliderAddMany(S.cols);
           else { for (const c of S.cols) CBZ.colliders.push(c); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }

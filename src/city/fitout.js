@@ -1816,10 +1816,11 @@
     if (!run) { let r; while (!(r = it.next()).done) { /* no loop to give it to */ } return; }
     const j = JOB = { s: s, k: k, it: it, J: null };
     // (at the door, or in the house: now; else what the step leaves over)
-    j.J = run((function* () { try { yield* it; } finally { if (JOB === j) JOB = null; scanT = 0; } })(), { name: "rooms", ms: function () { const l = CBZ.stepLoad ? CBZ.stepLoad() : 0; return s.near < 7 ? 6 : l > 1 ? 1.2 : l ? 2 : 3.5; } });
+    j.J = run((function* () { try { yield* it; const L = s.live[k]; if (L && L.group && CBZ.readySteps) yield* CBZ.readySteps(L.group); } finally { if (JOB === j) JOB = null; scanT = 0; } })(), { name: "rooms", ms: function () { const l = CBZ.stepLoad ? CBZ.stepLoad() : 0; return s.near < 7 ? 6 : l > 1 ? 1.2 : l ? 2 : 3.5; } });
   }
   function whole(s, k) {
     const L = s.live[k]; if (!L) return false; if (L.empty || L.ready) return true;
+    if (JOB && JOB.s === s && JOB.k === k) return false;                 // (its programs and pictures are on their way)
     // (2: it will come, however long it takes; true: he has four seconds)
     for (let i = 0, late = performance.now() - L.at > (s.eye < 12 ? 1200 : 4000); i < PARTS.length; i++) { let due = false; try { due = PARTS[i](s.b, s.lot, k, L); } catch (e) {} if (due === 2 || due && !late) return false; }
     return (L.ready = true);

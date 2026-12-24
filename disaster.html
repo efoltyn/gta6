@@ -468,7 +468,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
 <script src="src/core/lodlights.js?v=dark1222a"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
-<script src="src/core/citystream.js?v=jail1224"></script>
+<script src="src/core/citystream.js?v=perf1224c"></script>
 <script src="src/core/seed.js?v=w09290242x"></script>
 <!-- THE MODE CAPABILITY BUS (CBZ.modeHas / worldActors / blastWorldActors).
      Turns "is this the city?" into "may I vault / may I blow up here?", so the
@@ -633,9 +633,9 @@ document.body.appendChild(b);}}catch(e){}})();
   <script src="src/entities/tattoo.js?v=r45a"></script>
   <!-- shoes by role + the ankle they hang on; before character.js (it fits them at build) -->
   <script src="src/entities/footwear.js?v=rel70"></script>
-  <script src="src/entities/character.js?v=free1224"></script>
+  <script src="src/entities/character.js?v=perf1224c"></script>
   <script src="src/entities/salute.js?v=phone1222a"></script>
-  <script src="src/entities/headwear.js?v=cloth1225"></script>
+  <script src="src/entities/headwear.js?v=perf1224c"></script>
   <!-- real jewelry (PBR metal, brilliants, draped link chains, pendants): before watch.js (its metals) and bling.js -->
   <script src="src/entities/jewelry_kit.js?v=perf1222zl+mem1220b"></script>
   <!-- sunglasses FITTED to the head they are worn on (every pair: bling, the detail kit, the portrait, warlord); after character.js + jewelry_kit.js (its street environment) -->
@@ -748,7 +748,7 @@ document.body.appendChild(b);}}catch(e){}})();
 
 <!-- 4. systems — economy/quests load before actors that reference them -->
 <script src="src/systems/audio.js?v=r43a"></script>
-<script src="src/systems/carsound.js?v=r44a"></script>
+<script src="src/systems/carsound.js?v=perf1224b"></script>
 <script src="src/systems/hud.js?v=noobj1022"></script>
 
 <!-- weapon tuning/appearances are data-only and also feed the armory room -->
@@ -1498,7 +1498,7 @@ document.body.appendChild(b);}}catch(e){}})();
      per-car occupancy map). Before playercars.js (dressCabin upholsters its
      seats) and vehicles.js / boarding.js / passengerseat.js (all read it). -->
 <script src="src/city/carseats.js?v=r42a+slump1209"></script>
-<script src="src/city/playercars.js?v=fw34"></script>
+<script src="src/city/playercars.js?v=perf1224b"></script>
 <!-- systems/volfx.js: the volumetric fireball / smoke / fire (raymarched boxes
      fitted to the room) + spark streaks, and THE shared 3D noise atlas
      (CBZ.volNoise) that city/nukefx.js also marches. Before crashfx (its
@@ -1524,7 +1524,7 @@ document.body.appendChild(b);}}catch(e){}})();
      geometry, switched in pixel space). Before vehicles.js (buildCar queues
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
 <script src="src/city/carlod.js?v=r55b"></script>
-<script src="src/city/vehicles.js?v=beard1224"></script>
+<script src="src/city/vehicles.js?v=perf1224b"></script>
 <script src="src/city/carinstances.js?v=surf1223+nat3+front1221"></script>
 <script src="src/city/playeraircraft.js?v=word1223+r42a+bang1222a+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i+front1221+fly1221+ditch1221e"></script>
 <!-- COCKPIT: diegetic aircraft interiors. Airframes author ZERO lines — the
@@ -1829,7 +1829,7 @@ document.body.appendChild(b);}}catch(e){}})();
      near you, plus its real catalog stock as the real item models, buyable
      where they stand. After shops.js (it calls CBZ.cityShopAcquire), itemassets.js (the
      models), interactions.js (the verbs) and worldmap.js (addLandmass). -->
-<script src="src/city/storegoods.js?v=nv1223c"></script>
+<script src="src/city/storegoods.js?v=perf1224c"></script>
 <!-- THE CAR DEALER (city/dealership.js): the cars on a dealer's floor are its
      stock, each with its price on a sticker in the windscreen, bought (or
      financed) standing at it. After buildings.js (CBZ.cityShowroomCars),
@@ -1865,7 +1865,7 @@ document.body.appendChild(b);}}catch(e){}})();
      real fixtures) and freed when you leave. After storegoods (same lazy
      dresser shape), furniture.js (CBZ.furnish) and interior_programs.js
      (which declares every floor to it). -->
-<script src="src/city/fitout.js?v=perf1224r+house1122r3+l3dh+ten1209+city1213+mem1220b+mem1220i"></script>
+<script src="src/city/fitout.js?v=perf1224c+house1122r3+l3dh+ten1209+city1213+mem1220b+mem1220i"></script>
 <script src="src/city/fitout_plans.js?v=tv1223c+house1122r2+l3d+l3d3h+ten1209"></script>
 <script src="src/city/fitout_block.js?v=r39a"></script>
 <!-- IS ANYBODY UP IN THAT HOUSE: one answer for its windows (interiorlight.js),
@@ -1934,7 +1934,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/town_pavements.js?v=mk2203"></script>
 <script src="src/city/metro_fabric.js?v=nv1223e+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m+gnd1209+city1213+mem1220c"></script>
 <script src="src/city/metro_ground.js?v=mk2207+grass1206+gnd1209"></script>
-<script src="src/city/metro.js?v=nv1223e+safe1203+l3d3m+city1213+airhz1220+mem1220f+mem1220i+mem1220j+mem1220l+front1221"></script>
+<script src="src/city/metro.js?v=perf1224c+safe1203+l3d3m+city1213+airhz1220+mem1220f+mem1220i+mem1220j+mem1220l+front1221"></script>
 <!-- THE METRO RIVERS ARE EMBANKED (city/riverwalls.js): the river wall, the riverside walk on it as a deck over the water, its parapet, lamps, benches and ladders, through Kingsport and Karvel; metro.js calls it. -->
 <script src="src/city/riverwalls.js?v=sw3"></script>
 <script src="src/city/metro_structs.js?v=sweep1222c+l3d2veh+l3d3m"></script>
@@ -2068,8 +2068,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/hitman_paper.js?v=tv1223c"></script>
 <script src="src/city/hitman_hands.js?v=word1223"></script>
 <!-- the city's motel and the kit its rooms are built from; the hitman's room is one of them (load before it) -->
-<script src="src/city/motel.js?v=nv1224b+fl2309+l3d3h+fc1221"></script>
-<script src="src/city/hitman_room.js?v=tv1223c"></script>
+<script src="src/city/motel.js?v=home1222+fl2309+l3d3h+fc1221"></script>
+<script src="src/city/hitman_room.js?v=perf1224c"></script>
 <script src="src/city/dossier.js?v=inworld1"></script>
 <script src="src/city/hitman_fallout.js?v=roofscene1122"></script>
 <script src="src/city/agency.js?v=tv1223c+civ3"></script>
@@ -2748,7 +2748,7 @@ document.body.appendChild(b);}}catch(e){}})();
      and registers its own window-load handler SECOND, so the static merge has
      finished before it promotes materials. -->
 <script src="src/core/gfx.js?v=perf1224r"></script>
-<script src="src/core/loop.js?v=perf1225b+hd1220+mem1220i+mem1220j"></script>
+<script src="src/core/loop.js?v=perf1224c+hd1220+mem1220i+mem1220j"></script>
 <script src="src/frontier/world.js?v=lands1224&frontier1220+front1221+mtn1221+fc1221-feet+lands1224"></script>
 <script src="src/frontier/far_roads.js?v=lands1224"></script>
 <script src="src/frontier/land.js?v=lands1224"></script>

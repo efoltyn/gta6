@@ -2040,8 +2040,10 @@
     const root = BUILT.arena && BUILT.arena.root;
     if (!root) return;
     linkNewShells(root);
+    // (a district's merged walls each name every house in them: a house is asked once, not once a wall. 57 ms it was)
+    const asked = new Set();
     const snap = function (rec) {
-      if (!rec || rec.gone) return;
+      if (!rec || rec.gone || asked.has(rec)) return; asked.add(rec);
       const want = nearVisible(rec.grp, root) ? 1 : 0;
       if (want) builtArrive(rec);
       else if (rec.ready !== 0) {

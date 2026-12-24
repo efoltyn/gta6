@@ -902,6 +902,7 @@
   }
   function recolorRig(ch, c, rec, opts) {
     if (!ch || !ch.skinSlots || !c) return false;
+    ch._dressN = (ch._dressN | 0) + 1;                      // (whoever is dressing him by pieces sees that somebody else has: peds.js THE TAILOR)
     const s = ch.skinSlots;
     // THE RIGHT SHOES FOR THE JOB (entities/footwear.js): boots on officers,
     // slip-ons on inmates, oxfords on suits. Same slot mesh, so the paint

@@ -2198,6 +2198,37 @@
   const FOOT = { x0: -17, x1: 17, z0: -21, z1: 11 };
   let V_clearT = null, clearClock = 0;
   const _bs = new THREE.Sphere(), _iv = new THREE.Vector3(), _im = new THREE.Matrix4(), _zero = new THREE.Matrix4().makeScale(0, 0, 0);
+  // props are small; ground, terrain and merged districts are not touched. Never the precinct itself, a living body (a rig tags itself
+  // dynamic) or a vehicle, nor anything that hangs in one
+  function* clearDrawn(own, inF) {
+    const st = [CBZ.scene]; let n = 0, w = 0;
+    while (st.length) {
+      const m = st.pop(); if (m === own || (m.userData && (m.userData.dynamic || m.userData.vehicleDims))) continue;
+      for (let i = 0; i < m.children.length; i++) st.push(m.children[i]);
+      if (++w > 400) { w = 0; yield; }
+      if (!m.isMesh || !m.visible || !m.geometry) continue;
+      const geo = m.geometry;
+      if (m.isInstancedMesh) {
+        let hit = 0;
+        for (let k = 0; k < m.count; k++) {
+          if (++w > 1500) { w = 0; yield; if (k >= m.count) break; }
+          m.getMatrixAt(k, _im);
+          _im.premultiply(m.matrixWorld);
+          _iv.setFromMatrixPosition(_im);
+          if (inF(_iv.x, _iv.z) && _iv.y < 6) { m.setMatrixAt(k, _zero); hit++; }
+        }
+        if (hit) { m.instanceMatrix.needsUpdate = true; n += hit; }
+        continue;
+      }
+      if (!geo.boundingSphere) { try { geo.computeBoundingSphere(); } catch (e) { continue; } }
+      if (!geo.boundingSphere) continue;
+      _bs.copy(geo.boundingSphere).applyMatrix4(m.matrixWorld);
+      if (_bs.radius > 4.5 || _bs.center.y > 6) continue;
+      if (!inF(_bs.center.x, _bs.center.z)) continue;
+      m.visible = false; m.userData._precinctCleared = true; n++;
+    }
+    return n;
+  }
   function clearFootprint(venue) {
     const o = venue && venue.origin, own = venue && venue.group;
     if (!o) return 0;
@@ -2218,33 +2249,9 @@
     if (n && CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     // meshes and instances: props are small; ground, terrain and merged
     // districts are not touched
-    const scene = CBZ.scene;
-    if (scene && scene.traverse) {
-      scene.traverse(function (m) {
-        if (!m.isMesh || !m.visible || !m.geometry) return;
-        // never the precinct itself, a living body (a rig tags itself dynamic)
-        // or a vehicle
-        for (let q = m; q; q = q.parent) if (q === own || (q.userData && (q.userData.dynamic || q.userData.vehicleDims))) return;
-        const geo = m.geometry;
-        if (m.isInstancedMesh) {
-          let hit = 0;
-          for (let k = 0; k < m.count; k++) {
-            m.getMatrixAt(k, _im);
-            _im.premultiply(m.matrixWorld);
-            _iv.setFromMatrixPosition(_im);
-            if (inF(_iv.x, _iv.z) && _iv.y < 6) { m.setMatrixAt(k, _zero); hit++; }
-          }
-          if (hit) { m.instanceMatrix.needsUpdate = true; n += hit; }
-          return;
-        }
-        if (!geo.boundingSphere) { try { geo.computeBoundingSphere(); } catch (e) { return; } }
-        if (!geo.boundingSphere) return;
-        _bs.copy(geo.boundingSphere).applyMatrix4(m.matrixWorld);
-        if (_bs.radius > 4.5 || _bs.center.y > 6) return;
-        if (!inF(_bs.center.x, _bs.center.z)) return;
-        m.visible = false; m.userData._precinctCleared = true; n++;
-      });
-    }
+    /* (every mesh of the city is asked, each instance of it: 50 ms in the step the station was built in, and again at each later
+       look. Now a few hundred a piece, between the steps) */
+    if (CBZ.scene) { const it = clearDrawn(own, inF); if (CBZ.inPieces && CBZ.game && CBZ.game.state === "playing" && !CBZ.cardUp) CBZ.inPieces(it, { name: "the station's ground" }); else { let r; while (!(r = it.next()).done) {} n += r.value; } }
     // seats and beds another builder registered inside the walls
     if (CBZ.propUnregister) {
       const gone = [];

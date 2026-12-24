@@ -485,7 +485,7 @@
     }
     return Float32Array.from(out);
   }
-  function exactPass(P, form, margin, beardGeo) {
+  function* exactSteps(P, form, margin, beardGeo) {
     const M = bodyMap(form, beardGeo), pts = BODY_PTS.get(M), C0 = coarseOf(M);
     if (!pts || !pts.length) return;
     const roles = Object.keys(P.map);
@@ -526,9 +526,11 @@
       if (!tris.length) break;
       const push = new Map();
       const A = [0, 0, 0], B = [0, 0, 0], C = [0, 0, 0];
-      for (let i = 0; i < pts.length; i += 5) {
+      yield;
+      for (let i = 0, rays = 0; i < pts.length; i += 5) {
         const L = bins.get(pts[i + 4]);
         if (!L) continue;
+        if ((rays += L.length) > 9000) { rays = 0; yield; }
         const dx = pts[i], dy = pts[i + 1], dz = pts[i + 2], r = pts[i + 3];
         for (const id of L) {
           const part = tris[id], p = part.p, ia = tris[id + 1], ib = tris[id + 2], ic = tris[id + 3];
@@ -2346,12 +2348,13 @@
   const STRAPPED = { ballistic: 1, pasgt: 1, b6b47: 1 };
   function geometry(kind, form, variant, lod, beardGeo) { const it = geometrySteps(kind, form, variant, lod, beardGeo); let r; do r = it.next(); while (!r.done); return r.value; }
   // (the same with pauses, for whoever makes them beforehand: the head's map, the hat, its fitting)
+  function keyOf(k, form, variant, lod, beardGeo) { return k + "|" + (form === "f" || form === "c" || form === "t" ? form : "m") + "|" + (variant || "") + "|" + (lod ? 1 : 0) + (STRAPPED[k] && beardGeo && beardGeo.attributes ? "|" + beardGeo.uuid : ""); }
   function* geometrySteps(kind, form, variant, lod, beardGeo) {
     const k = canon(kind);
     if (!k) return null;
     const f = form === "f" || form === "c" || form === "t" ? form : "m";
     const bg = STRAPPED[k] && beardGeo && beardGeo.attributes ? beardGeo : null;
-    const key = k + "|" + f + "|" + (variant || "") + "|" + (lod ? 1 : 0) + (bg ? "|" + bg.uuid : "");
+    const key = keyOf(k, form, variant, lod, beardGeo);
     let c = CACHE[key];
     if (c) return c;
     yield* bodyMapSteps(f, bg);
@@ -2361,7 +2364,7 @@
     // off the REAL head: skull, ears, nose, neck, brows (raised too), lips
     clearHead(out.P, f, CLEAR_M, bg);
     yield;
-    exactPass(out.P, f, CLEAR_M * 0.5, bg);
+    yield* exactSteps(out.P, f, CLEAR_M * 0.5, bg);
     if (CACHE[key]) return CACHE[key];                 // (somebody could not wait for it)
     const geos = {};
     // a stable role order so a hat's meshes always come out the same way round
@@ -2694,13 +2697,14 @@
      crown and clamped under the hat's real inner surface at BOTH LODs, or
      hidden), the beard under a face veil, and the hanging tails of a bandana
      or headband (they fall behind long hair, not through it). */
-  function fitHair(rig) {
+  // (ahead: the hair for that distance is pressed and kept, nothing on him changes)
+  function fitHair(rig, ahead) {
     const st = rig._hw, S = rig.skinSlots || {}, hair = S.hair || [];
     const act = st && st.active, hidden = st && st.hidden && Object.keys(st.hidden).length;
     const cover = act && !hidden ? act.cover : null;
     const form = rig.headForm || "m";
     const k = ((rig.profile && rig.profile.headSize) || 0.6) / 0.6;
-    const far = !!(st && st.lod);
+    const far = !!(ahead !== undefined ? ahead : st && st.lod);
     // the cover of each LOD's own geometry: near hair under the near hat, far under far
     const hides = (ud) => !!(cover && (cover.hide || (cover.hideLong && LONG_HAIR[ud.hairStyle])));
     let longShown = false;
@@ -2710,7 +2714,7 @@
       if (!m || !m.isMesh) continue;
       const ud = m.userData;
       const hide = hides(ud);
-      hwHide(m, hide);
+      if (ahead === undefined) hwHide(m, hide);
       if (hide) continue;
       if (!cover && !ud.hairLods0) continue;                 // never touched, nothing to undo
       // an afro stands through any crown: under a hat the base is the curly cut
@@ -2727,9 +2731,11 @@
         if (CBZ.bodyKin) CBZ.bodyKin(g, "hair " + ud.hairStyle + (far ? " far" : ""), far ? undefined : 0.002);
         pair = far ? { near: base.near, far: g } : { near: g, far: base.far };
       }
+      if (ahead !== undefined) continue;
       ud.hairLods = pair;
       m.geometry = far ? pair.far : pair.near;
     }
+    if (ahead !== undefined) return;
     const beard = S.beard || [];
     for (let i = 0; i < beard.length; i++) if (beard[i] && beard[i].isMesh) hwHide(beard[i], !!(cover && cover.hideBeard));
     if (act) for (const m of act.meshes) if (m.userData.hatRole === "tail") m.visible = !longShown;
@@ -2900,11 +2906,30 @@
     if (on) st.hidden[why] = true; else delete st.hidden[why];
     resolve(rig);
   }
+  /* CUT BEFORE HE PUTS IT ON (character.js lodReady, which asks here): the hat of the other distance, and the hair pressed under
+     it, `ms` of them a call. It was one step, 35 ms and more, the first time a kind of hat came near on a kind of head.
+     -> true when all of it lies ready */
+  const COMING = new Map(), FITTED = new WeakMap();
+  function lodReady(rig, lod, ms) {
+    const st = rig && rig._hw; lod = lod >= 2 ? 1 : 0;
+    if (!st || st.lod === lod) return true;
+    const form = rig.headForm || "m", t = performance.now();
+    for (const o in st.layers) {
+      const L = st.layers[o], key = keyOf(L.kind, form, L.variant, lod, L.beard); if (CACHE[key]) continue;
+      if (!(ms > 0)) return false;
+      let it = COMING.get(key); if (!it) COMING.set(key, it = geometrySteps(L.kind, form, L.variant, lod, L.beard));
+      for (;;) { if (it.next().done) { COMING.delete(key); break; } if (performance.now() - t >= ms) return false; }
+    }
+    if (FITTED.get(rig) === lod || !st.active || !rig.skinSlots) return true;
+    if (performance.now() - t >= ms) return false;
+    fitHair(rig, lod); FITTED.set(rig, lod);          // (pressed and kept: putting it on finds it)
+    return performance.now() - t < ms;
+  }
   function setLod(rig, lod) {
     const st = rig && rig._hw;
     lod = lod >= 2 ? 1 : 0;              // the body's LOD: 1 near, 2 far
     if (!st || st.lod === lod) return;
-    st.lod = lod;
+    st.lod = lod; FITTED.delete(rig);
     const form = rig.headForm || "m";
     for (const o in st.layers) {
       const L = st.layers[o], entry = geometry(L.kind, form, L.variant, lod, L.beard);
@@ -2980,7 +3005,7 @@
       if (!rig || !kind || !canon(kind)) return;
       yield* geometrySteps(canon(kind), rig.headForm || "m", variant != null ? variant : VARIANT_OF[kind] || "", rig._hw ? rig._hw.lod : 0, beardOf(rig));
     },
-    setHidden, setLod, worn, build, kindFor, parseKind, canon,
+    setHidden, setLod, lodReady, worn, build, kindFor, parseKind, canon,
     geometry, compressHair, fitHair,
     // for tools/headwear-check.mjs
     _fit: { Head, skullSdf, earSdf, HC, HA, O_SOFT, formOf },

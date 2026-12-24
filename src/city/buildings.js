@@ -9485,6 +9485,13 @@
   }
 
   // public hook (and back-compat wrapper) — every shop building gets dressed
+  /* FURNISHED LATER, AS ONE WALKS UP: a shop whose furniture is long hands its parts over here (CBZ.furnishLater) and they follow, one a
+     piece, within the same walls' rule as the rest. */
+  function* shopSteps(b, lot, door) {
+    const later = CBZ.furnishLater = []; try { furnishShop(b, lot, door); } finally { CBZ.furnishLater = null; }
+    const kind = (b.shop && b.shop.kind) || lot.kind || "shop";
+    for (const it of later) for (let r = { done: false }; !r.done;) { yield; bounded(b, "shop:" + kind, function () { try { r = it.next(); } catch (e) { r = { done: true }; console.error("[" + kind + "]", e); } }); }
+  }
   function furnishShop(b, lot, door) {
     const kind = (lot.building && lot.building.shop && lot.building.shop.kind) || (lot.kind) || "store";
     furnishInterior(b, kind, door);
@@ -11536,7 +11543,7 @@
           // ground floor placed ~ up to 10 cars; continue the catalog upstairs.
           if (deferShopInt) {
             queueLazyInterior(b, lot.cx, lot.cz, CBZ.steps(function* () {
-              furnishShop(b, lot, door);
+              yield* shopSteps(b, lot, door);
               let carIdx = 10;
               for (let k = 1; k < shopStoreys; k++) { yield; carIdx += showroomFloor(b, dealKind, door, k * FH, carIdx); }
             }), { r: 45 });
@@ -11574,7 +11581,7 @@
           }
           if (deferShopInt) {
             queueLazyInterior(b, lot.cx, lot.cz, CBZ.steps(function* () {
-              furnishShop(b, lot, door);
+              yield* shopSteps(b, lot, door);
               for (let ui = 0; ui < eagerUpperK.length; ui++) {
                 const k = eagerUpperK[ui];
                 yield;
