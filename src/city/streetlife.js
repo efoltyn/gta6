@@ -2302,6 +2302,7 @@
     // the face back to the pooled rig's placeholder tan (CBZ.charSetSkin)
     if (CBZ.charSetSkin) CBZ.charSetSkin(ch, L.skin);
     C.dressRig(ch, look);
+    if (CBZ.cityLookShape && !ch.child) CBZ.cityLookShape(ch, L);
     ped.outfit = L.shirt;
   }
   CBZ.paintPerson = paintRig;                      // (a real body made up as a painted one: a driver too, city/vehicles.js occPromoteSeat)

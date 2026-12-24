@@ -281,11 +281,12 @@
      Register before the first bake; without any, the bake is what it was. */
   const GEAR = [];
   const S_GEAR = 8;
-  // HAT(lookRecord) -> {k, color} | null: the hat a crowd look wears (Stick City)
+  // HAT(lookRecord) -> {k, color} | null: the hat a crowd look wears (Stick City), or {near: true, color}: the one
+  // hat a host hung as class 1 (gear), and the brimmed outline on the far picture (src/frontier/street_hats.js)
   let HAT = null;
   function hatCode(id) {
     const lk = LOOKS[id]; if (!lk) return 0;
-    if (lk._hat == null) { const h = HAT(lk); lk._hat = h && h.k > 0 ? h.k * 65536 + 256 * palIndex(h.color) : 0; }
+    if (lk._hat == null) { const h = HAT(lk); lk._hat = !h ? 0 : h.k > 0 ? h.k * 65536 + 256 * palIndex(h.color) : h.near ? 1 + 32 + 256 * palIndex(h.color) : 0; }
     return lk._hat;
   }
   function damp(c, t, r, dt) { return c + (t - c) * (1 - Math.exp(-r * dt)); }
