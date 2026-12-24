@@ -228,7 +228,7 @@
         [0.00, 0.72, 0.75, 0.01], [0.10, 0.725, 0.77, -0.02], [0.28, 0.76, 0.83, -0.09],
         [0.46, 0.66, 0.72, -0.08], [0.64, 0.52, 0.57, -0.06], [0.82, 0.41, 0.47, -0.05], [1.00, 0.44, 0.50, 0.02]] },
       cloth: { top: 1, bot: 0.3, rows: [
-        [0.00, 0.82, 0.84, 0.01], [0.30, 0.82, 0.86, -0.03], [0.72, 0.74, 0.78, -0.02],
+        [0.00, 0.832, 0.855, 0.00], [0.14, 0.828, 0.862, -0.01], [0.34, 0.815, 0.86, -0.03], [0.72, 0.74, 0.78, -0.02],
         [1.00, 0.77, 0.80, 0.00]] },
     },
   };
@@ -244,13 +244,14 @@
     // eases back to it: a shin drawn narrower than its box (P.shinK) still
     // starts at the width the thigh ends at. "@84", a woman's forearm: it
     // starts at her slim elbow and is itself by the belly of the muscle)
-    const at = name.split("@"), fit = at[1] ? at[1] / 100 : 1, q = at[0].split("+"), T = LIMB_SHAPES[kind][q[0]], lv = q[1] ? +q[1] : 0, r = T.rows;
+    // ("#115": a trouser leg cut wider, or closer, below the knee: that much % at its hem)
+    const cutAt = name.split("#"), hemK = cutAt[1] ? cutAt[1] / 100 : 1, at = cutAt[0].split("@"), fit = at[1] ? at[1] / 100 : 1, q = at[0].split("+"), T = LIMB_SHAPES[kind][q[0]], lv = q[1] ? +q[1] : 0, r = T.rows;
     const ts = r.map((x) => x[0]), f = [1, 2, 3, 4].map((k) => pchip(ts, r.map((x) => (k === 4 ? x[4] || 2 : x[k]))));
     const M = (T.mus || []).map((m) => [m[0], m[1], m[2], m[3] * Math.PI / 180, m[4], (m[5] + LIMB_DEF[lv] * m[6]) * (T.musK || 1)]);
     const PI = Math.PI, lobe = (d, s) => { if (d > PI) d -= 2 * PI; else if (d < -PI) d += 2 * PI; d /= s; return d > 2.6 || d < -2.6 ? 0 : _exp(-d * d); };
     S = _limbSh[id] = {
       top: T.top, bot: T.bot, rows: r, hips: /^hip/.test(q[0]), smooth: !M.length,
-      at: function (t) { const w = fit === 1 ? 1 : lerpN(fit, 1, sm01(t / (fit < 1 ? 0.32 : 0.45))); return [f[0](t) * w, f[1](t) * w, f[2](t), f[3](t)]; },
+      at: function (t) { const w = (fit === 1 ? 1 : lerpN(fit, 1, sm01(t / (fit < 1 ? 0.32 : 0.45)))) * (hemK === 1 ? 1 : lerpN(1, hemK, sm01(t / 0.8))); return [f[0](t) * w, f[1](t) * w, f[2](t), f[3](t)]; },
       mus: function (t, a) {
         let v = 0;
         for (const m of M) {

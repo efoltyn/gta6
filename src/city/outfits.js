@@ -878,7 +878,7 @@
     if (!none && !rec.duty && !worn && /^(shirt|check|braces|polo|western)$/.test(cut || "") && !(c.skirt)) list.push("belt");
     /* A SHIRT WORN OUT IS ONE SHIRT (character.js humanShirtHem): how far under the belt it hangs,
        in metres. It was a tucked one with a skirt of its own colour tied on under it. */
-    const parts = worn ? worn.split("+") : [], loose = parts.indexOf("longhem") >= 0 ? 0.150 : parts.indexOf("hem") >= 0 ? 0.062 : !worn && /^(hoody|tee|knit|cardi|tunic|jersey)$/.test(cut || "") && !c.skirtc && !c.skirt && !rec.duty && !none ? 0.050 : 0;
+    const parts = worn ? worn.split("+") : [], loose = parts.indexOf("longhem") >= 0 ? 0.150 : parts.indexOf("hem") >= 0 ? 0.062 : !worn && /^(hoody|tee|knit|cardi|tunic|jersey)$/.test(cut || "") && !c.skirtc && !c.skirt && !rec.duty && !none ? 0.050 : PP && PP.out && !rec.duty && !c.skirtc && !c.skirt ? 0.045 : 0;
     const rest = parts.filter((k) => k !== "hem" && k !== "longhem" && k !== "tails" && k !== "checktails"); if (rest.length) list.push(rest.join("+"));
     let slv = none ? null : c.short ? "short" : cut ? ((cut === "shirt" || cut === "crop") && c.long ? "long" : cut === "waist" ? (c.rolled ? "roll" : "long") : gang && cut === "tee" && !c.tr ? null : SLEEVE_OF[cut] || null) : suit || /^(police|precinct|sheriff|security|corrections|ranger|driver|pilot|mariner|office|farmer|coveralls|leather|denim_jacket|tactical|waiter|hunter|hiker|ski|ski_patrol|racer|groundcrew|ems|chef|marshal|detective|busdriver|cabincrew|blouse)$/.test(rec.id) ? "long" : null;
     // (a dress shirt shows a finger's breadth of itself at the wrist)
