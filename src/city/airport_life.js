@@ -123,7 +123,7 @@
   // ---- what comes next, when he is where he was going
   function next(t) {
     const W = ways(t.ap), n = t.then; t.then = null; t.w = 0;
-    if (n === "desk") { let b = null; for (const d of W.desks) { const c = d.line.length * (d.kiosk ? 1.6 : 1) + H(t.k, d.x, 0x83); if (d.line.length < (d.kiosk ? 1 : 4) && (!b || c < b.c)) b = { d: d, c: c }; } if (!b) { t.st = "hang"; t.w = 6; return; } b.d.line.push(t); t.desk = b.d; const kx = W.p.hall.kioskX + 5.8; route(t, b.d.kiosk ? [[kx, b.d.top + 5], [kx, b.d.top + 0.8]] : [[b.d.x, b.d.top + 2 + b.d.line.length]], "line"); t.st = "walk"; }
+    if (n === "desk") { let b = null; for (const d of W.desks) { const c = d.line.length * (d.kiosk ? 1.6 : 1) + H(t.k, d.x, 0x83); if (d.line.length < (d.kiosk ? 1 : 4) && (!b || c < b.c)) b = { d: d, c: c }; } if (!b) { t.st = "hang"; t.w = 6; return; } b.d.line.push(t); t.desk = b.d; const kx = W.p.hall.kioskX + 5.8; route(t, b.d.kiosk ? [[kx, W.p.zb + 17.5], [kx, b.d.top + 5], [kx, b.d.top + 0.8]] : [[b.d.x, b.d.top + 2 + b.d.line.length]], "line"); t.st = "walk"; }
     else if (n === "loaf") { t.st = "loaf"; t.w = 25 + H(t.k, 4, 0x93) * 70; }
     else if (n === "line") t.st = "line";
     else if (n === "toqueue") { W.queue.push(t); route(t, [[W.q0 + 0.1, W.qz + 3.4], [W.q0 + 0.1, W.qz]], "queue"); t.st = "walk"; }
