@@ -6001,6 +6001,7 @@
         const t = performance.now(); torsoBake(spec, lod, paint); _cutMs += performance.now() - t;
       }
     }
+    if (rig._hw && CBZ.headwear && CBZ.headwear.lodReady) { const t = performance.now(), ok = CBZ.headwear.lodReady(rig, lod, 3 - _cutMs); _cutMs += performance.now() - t; if (!ok) return false; }
     return true;
   }
   function setTorsoLod(rig, lod) {
@@ -6164,7 +6165,7 @@
     this._mountK = this._pelv = this._pelvR = this._pelvRd = this._pelvT = this._pelvYaw = this._planted = this._prevYaw = this._proneB =
     this._proneFast = this._pubT = this._px = this._pxAt = this._rNx = this._rNy = this._rNz = this._readyAt = this._sCovK = this._sPeek =
     this._seatShinScaled = this._seatSol = this._seatSunk = this._shotR = this._skirtMesh = this._sleeveHeads = this._stA = this._stGo = this._stHf =
-    this._stHk = this._stT = this._stanceNk = this._sy = this._tierAt = this._tierN = this._traverseRecover = this._vzS = this._wornKit = this._wt =
+    this._stHk = this._stT = this._stanceNk = this._sy = this._tierAt = this._tierWait = this._tierN = this._traverseRecover = this._vzS = this._wornKit = this._wt =
     this._wtAt = this._wtL = this._wtN = this._wtO = this._wtS = this._ww = this.ageYears = this.armWear = this.bakeLight = this.band = this.blockT =
     this.bob = this.body = this.breath = this.child = this.crouch = this.detail = this.dodgeT = this.face = this.faceNodes = this.faceRest =
     this.fall = this.feet = this.fightStance = this.footStep = this.gait = this.group = this.handFit = this.handsUp = this.head = this.headForm =
@@ -6796,6 +6797,9 @@
       }
       rig._tierAt = want; rig._handAt = hand;
       if (hand !== handNow) { handNow = hand; rig._tierN = (rig._tierN | 0) + 1; setBodyHandLod(rig, hand); }
+      // (what he has on for that distance is cut first, a piece a frame; close before the eye there is no waiting)
+      if (want !== lodNow && (rig._tierWait = (rig._tierWait | 0) + 1) < 90 && !lodReady(rig, want)) return;
+      rig._tierWait = 0;
       if (want !== lodNow) { lodNow = want; rig._tierN = (rig._tierN | 0) + 1; setLimbLod(rig, want); setHairLod(rig, want); setTorsoLod(rig, want); }
     };
     // HEADWEAR: the role's uniform hat (c.cap = its colour, c.capKind the kind,

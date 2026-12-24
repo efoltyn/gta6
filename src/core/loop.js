@@ -206,7 +206,8 @@
   let pieceMax = 0, pieceWho = "";
   CBZ.inPieces = function (it, opts) {
     const J = { it: it, name: (opts && opts.name) || "", ms: opts && opts.ms, done: false, value: undefined, busy: false,
-      finish: function () { while (!J.done && !J.busy) onePiece(J); return J.value; },
+      // (CBZ.hurry: somebody waits for it now; what is only better done beforehand is left out, core/fxwarm.js readySteps)
+      finish: function () { const was = CBZ.hurry; CBZ.hurry = true; try { while (!J.done && !J.busy) onePiece(J); } finally { CBZ.hurry = was; } return J.value; },
       drop: function () { J.done = true; } };
     if (opts && opts.soon) piecesQ.unshift(J); else piecesQ.push(J);
     return J;

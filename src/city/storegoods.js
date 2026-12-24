@@ -1142,6 +1142,7 @@
     plan.meshes = kit.finish(fix);
     yield;
     plan.meshes = plan.meshes.concat(yield* drawStock(plan, goods));
+    if (CBZ.readySteps) yield* CBZ.readySteps(grp);
     root.add(grp);
     plan.cols = fixtureCols(plan);
     if (plan.cols.length && CBZ.colliders) {
