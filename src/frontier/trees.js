@@ -138,8 +138,12 @@
       if(!opt||opt.far!==false)growFar(root,kind,points);
       return points.length;
     }
-    const geo=GEO[kind]||(GEO[kind]=KIND[kind]());geo._shared=true;MAT||(MAT=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,name:"frontier-trees"}));if(!MAT.userData.air)leaf(MAT,true);
-    lay(root,kind,geo,MAT,points,CELL,"Frontier "+kind);return points.length;
+    const geo=GEO[kind]||(GEO[kind]=KIND[kind]());geo._shared=true;MAT||(MAT=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,name:"frontier-trees"}));if(!MAT.userData.air){leaf(MAT,true);C.softEdge?.(MAT);}
+    /* (these have no far form: each cell thins out where its tallest is a pixel high, core/sight.js, and at nine hundred metres at the
+       latest, before the land it stands on can come: core/sight.js `build`) */
+    const ph=(self.innerHeight||800)/(2*Math.tan(((C.camera&&C.camera.fov)||60)*Math.PI/360));
+    for(const m of lay(root,kind,geo,MAT,points,CELL,"Frontier "+kind)){let h=0;const e=m.instanceMatrix.array;for(let i=0;i<m.count;i++)h=Math.max(h,Math.hypot(e[i*16+4],e[i*16+5],e[i*16+6]));m.userData.softEnd=Math.min(900,Math.round(h*(LOW[kind]?1.3:1)*ph));}
+    return points.length;
   };
   // (what stands high stands in the mountain's air: land.js. It moves no corner, so what is out of view is still left out)
   const leaf=(m,seen)=>{F.highAir?.(m,null,seen?"frontier-trees-2":"frontier-wood-2",seen);m.userData.cbzInstanceBounded=true;return m;};
