@@ -102,6 +102,7 @@
   const photo = function (c, w, h) { return CBZ.cityMugshotCanvas && c.pic ? safe(function () { const s = Object.assign({}, c.pic); if (!s.outfit) delete s.outfit; return CBZ.cityMugshotCanvas(s, { w: w || 168, h: h || 224 }); }, null) : null; };
   // head and shoulders out of the booth's head-to-knee picture
   function face(c, x, X, Y, w, h) { const p = photo(c, 336, 448); if (p) x.drawImage(p, 80, 14, 176, 176 * h / w, X, Y, w, h); return !!p; }
+  let soon = 0;
   function died(p, imp, mate, cause) {
     if (CFG.MISSED === false || g.mode !== "city" || !counts(p)) return null;
     const P = CBZ.player, att = imp && imp.attacker && imp.attacker !== PA() && !imp.attacker.isPlayer ? imp.attacker : null, me = !att && (imp ? imp.byPlayer !== false : true); if (!P || !P.pos || !me && hyp(p.pos, P.pos) > 45) return null;
@@ -111,7 +112,9 @@
     const h = hour(), wit = saw(p), out = g.cityWornOutfit, c = { id: p.name + "@" + night(), n: p.name, g: p.gender === "f" || p.female ? "f" : "m", rel: relative(p, mate), x: Math.round(p.pos.x * 10) / 10, z: Math.round(p.pos.z * 10) / 10, y: p.pos.y || 0, dk: dk, day: night(),
       from: h >= 6 && h < 20 ? night() : night() + 1, me: me ? 1 : 0, by: att ? (att.gang && CBZ.cityGangById ? safe(function () { return CBZ.cityGangById(att.gang).name; }, "") : att.cop || att.kind === "cop" ? "police" : "") : "", saw: wit.length, mask: me && g.cityMasked ? 1 : 0, look: me && out ? out.id || "" : "", wore: me ? wore(out) : "", how: /shot|bled/.test(cause || "") ? "shot" : /run over|crash/.test(cause || "") ? "ran down" : /stab/.test(cause || "") ? "stabbed" : /beat|punch|kick/.test(cause || "") ? "beat" : "killed",
       pic: likeness(p), found: 0, knows: 0, nights: 0, went: -1, st: "open", _w: wit, _b: p };
-    L.push(c); save(); if (me && CBZ.cityWindow) safe(function () { return CBZ.cityWindow.saw("murder", c.x, c.z, c); }, 0);        // (somebody at a lit window: city/windowman.js)
+    // (written down once for all who fall together, not in the frame they fall in: a whole world's save each)
+    L.push(c); if (!(soon > 0 && Math.abs((CBZ.now || 0) - soon) < 3000)) { soon = (CBZ.now || 0) + 1; const f = function () { soon = 0; save(); }; if (!(CBZ.impact && CBZ.impact.later && CBZ.impact.later("missed.save", f))) f(); }
+    if (me && CBZ.cityWindow) safe(function () { return CBZ.cityWindow.saw("murder", c.x, c.z, c); }, 0);        // (somebody at a lit window: city/windowman.js)
     return c;
   }
   function wrap() {

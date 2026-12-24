@@ -519,7 +519,9 @@
     }
     const x = opts.x != null ? opts.x : CBZ.player.pos.x;
     const z = opts.z != null ? opts.z : CBZ.player.pos.z;
-    if (CBZ.cityEvent) CBZ.cityEvent("crime", { crime: (CRIME[opts.type] && CRIME[opts.type].label) || opts.type || "crime", type: opts.type || "", you: true, severity: amount, x, z, panic: Math.min(5, amount / 40) }, { silent: true, noWanted: true });
+    // (the paper, the streets' nerves and the tally hear of it in the next frame: 20 to 30 ms of the frame of the act, looks/tour/sh)
+    const act = { crime: (CRIME[opts.type] && CRIME[opts.type].label) || opts.type || "crime", type: opts.type || "", you: true, severity: amount, x, z, panic: Math.min(5, amount / 40) }, tell = function () { if (CBZ.cityEvent) CBZ.cityEvent("crime", act, { silent: true, noWanted: true }); };
+    if (!(CBZ.impact && CBZ.impact.later && CBZ.impact.later("crime.event", tell))) tell();
     // opts.law: the act was done to / in front of an officer by the caller's
     // own knowledge (a gun stop, a blow on a cop, a hit on a crewed cruiser)
     if (opts.instant) { report(amount, opts.law ? firsthand(opts) : opts); return; }

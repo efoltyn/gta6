@@ -397,6 +397,26 @@
     e.meshes = list.map(function (mesh) { return { mesh: mesh, orig: null, bsr: null, base: null, n: e.hitN || 0, budget: budget == null ? OUTER_BUDGET : budget }; });
     if (e.air) for (let i = 0; i < e.meshes.length; i++) ready(e, e.meshes[i]);
   }
+  /* ONE STEP TOWARDS IT, for metal that has time (a blast beside a row of cars: 170 to 250 ms in the frame of the flash, looks/tour/sh,
+     24 Dec 2026). A panel of a car nobody has touched lies packed (core/heldpack.js), is shared, and has too few corners: first the
+     other thread opens it, then it is copied, then it gets its corners; the hit itself comes last. true: something was done, or is
+     being waited for; false: ready() has little left to do. */
+  function towards(e, r, idle) {
+    if (r.base || e.air || r.lined !== undefined || (e.lined && r.mesh.name === "cabin_room")) return false;
+    const mesh = r.mesh, geo = mesh.geometry._carLodSrc || mesh.geometry; if (!geo._shared) return false;
+    mesh.updateWorldMatrix(true, false); _gInv.copy(e.car.group.matrixWorld).invert();
+    let near = false; for (let i = 0; i < e.hits.length && !near; i++) if (e.hits[i].i > r.n && reaches(e, r, e.hits[i])) near = true;
+    if (!near) return false;
+    if (r.of !== geo) { r.copy = null; r.fine = false; r.of = geo; r.wait = 0; }
+    if (!r.copy) {
+      const H = CBZ.held; let here = true;
+      if (H && H.want && r.wait < 45) { for (const k in geo.attributes) { const a = geo.attributes[k]; if (a && a._cbzZ && !H.want(a)) here = false; } if (geo.index && geo.index._cbzZ && !H.want(geo.index)) here = false; }
+      if (!here) { r.wait++; idle.n++; return true; }
+      r.copy = panelCopy(geo); return true;
+    }
+    if (!r.fine && (mesh.material._bodyPaint || mesh.material._playerCarOwned)) { refine(r.copy); r.fine = true; return true; }
+    return false;
+  }
   function ready(e, r) {
     const lined = e.lined && r.mesh.name === "cabin_room" && !r.lined;
     if (r.base && !lined) return r;
@@ -406,12 +426,13 @@
     if (geo._shared) {                      // box rig / [C]-cycle template cache
       r.orig = geo;
       if (mesh.geometry !== geo && !mesh.geometry._shared) mesh.geometry.dispose();
-      geo = panelCopy(geo);
+      const fine = !lined && r.copy && r.of === geo && r.fine;
+      geo = !lined && r.copy && r.of === geo ? r.copy : panelCopy(geo); r.copy = null;
       /* The cabin's lining is a few long planes a hand inside the skin. Caved in
          with it they stayed straight between their far corners and came out through
          the door: a car struck in the side gets a lining that can bend. */
       if (lined) { r.lined = true; r.n = 0; if (geo.index) { const g = geo.toNonIndexed(); g._shared = false; g.boundingSphere = geo.boundingSphere; geo = g; } refine(geo); }
-      else if (mesh.material._bodyPaint || mesh.material._playerCarOwned) refine(geo);
+      else if (!fine && (mesh.material._bodyPaint || mesh.material._playerCarOwned)) refine(geo);
       mesh.geometry = geo;
     } else { if (lined) r.lined = true; ensureFloatNormal(geo); }
     // craters move verts up to the outer budget past the rest hull — widen the
@@ -438,7 +459,7 @@
     r.n = e.hitN;
   }
   // everything, now: somebody is about to cut into it
-  function settle(e) { if (!e.behind) return; e.behind = false; if (!ensureScratch()) return; e.car.group.updateWorldMatrix(true, true); for (let i = 0; i < e.meshes.length; i++) catchUp(e, e.meshes[i]); }
+  function settle(e) { if (!e.behind) return; e.behind = e.soon = false; if (!ensureScratch()) return; e.car.group.updateWorldMatrix(true, true); for (let i = 0; i < e.meshes.length; i++) catchUp(e, e.meshes[i]); }
 
   // ---- material reads: dead lamps + frosted glass ------------------------
   function isHeadMat(m) {
@@ -1156,7 +1177,7 @@
     { const H = e.hits || (e.hits = []); if (H.length >= 12) { settle(e); H.shift(); }
       H.push({ i: (e.hitN = (e.hitN || 0) + 1), p: new THREE.Vector3(point.x, point.y, point.z).applyMatrix4(_gInv), n: new THREE.Vector3(wdx, wdy, wdz).transformDirection(_gInv),
         t: glance > 0 ? new THREE.Vector3(tanX, tanY, tanZ).transformDirection(_gInv) : new THREE.Vector3(), st: stretch, sq: squash, R: depth >= 0 ? Math.min(R, 0.9) : R, amp: depth >= 0 ? Math.min(0.06, amp) : amp, cz: cabinZ, cy: cabinY, fold: fold, both: !!fold && glance > 0.6 }); }
-    e.behind = true; if (!fold) settle(e);                                                // a dent is small; a crash takes its turn (the tick below)
+    e.behind = true; if (opts && opts.soon && !fold) e.soon = true; else if (!fold) settle(e);                                                // a dent is small; a crash takes its turn (the tick below)
     _gp.set(point.x, point.y, point.z).applyMatrix4(_gInv);
     const frac = depth >= 0 ? depth / 0.65 : amp / OUTER_BUDGET;                          // 0.65 m gone: that end is done for
     let fwdKick = 0;
@@ -2481,6 +2502,23 @@
       if (stepFade(e, dt)) fading.splice(i, 1);
     }
     const cam = CBZ.camera && CBZ.camera.position;
+    // the metal a blast has left to do: the nearest car first, one step of one panel a frame and more while there is room
+    let S = null; for (let i = 0; i < damaged.length; i++) { const e = damaged[i]; if (e.behind && e.soon && e.meshes && !e.fading && !e.air && !entGone(e)) (S || (S = [])).push(e); }
+    if (S) {
+      if (S.length > 1) S.sort(function (a, b) { return camDist2(a) - camDist2(b); });
+      const idle = { n: 0 };
+      for (const e of S) {
+        if (did && now() - t0 > SHARE) break;
+        if (!ensureScratch()) break; e.car.group.updateWorldMatrix(true, true); let left = false;
+        for (const r of e.meshes) {
+          if (r.n >= e.hitN && !(e.lined && r.mesh.name === "cabin_room" && !r.lined)) continue;
+          if (did && now() - t0 > SHARE) { left = true; break; }
+          const w = idle.n; if (towards(e, r, idle)) { left = true; if (idle.n === w) did = true; continue; }
+          did = true; catchUp(e, r);
+        }
+        if (!left) e.behind = e.soon = false;
+      }
+    }
     for (let i = damaged.length - 1; i >= 0; i--) {
       const e = damaged[i], car = e.car;
       if (e.fading) continue;            // mid-fade entries are driven by stepFade above only
@@ -2488,7 +2526,7 @@
       if (e.air) { stepAirBurn(e, dt, cam); continue; }   // airframes have no flaps/bumper
       const sp = Math.abs(car.v || 0);
       // the metal first, as much of it as this frame has room for
-      if (e.behind) {
+      if (e.behind && !e.soon) {
         car.group.updateWorldMatrix(true, true); let left = false;
         for (let k = 0; k < e.meshes.length; k++) { const r = e.meshes[k]; if (r.n >= e.hitN && !(e.lined && r.mesh.name === "cabin_room" && !r.lined)) continue; if (did && now() - t0 > SHARE) { left = true; break; } did = true; catchUp(e, r); }
         e.behind = left;
