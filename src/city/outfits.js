@@ -874,6 +874,7 @@
     const PP = !none && CBZ.cityClothesTex ? (CBZ.cityClothesTex(rec, ch) || {}).parts : null, N = PP && (PP.tied ? PP.tied : PP.neck);
     const tied = none ? null : cut === "waist" ? (c.tie === 1 ? "tieshort@" + hex6(c.accent) : c.tie === 2 ? "bow@" + hex6(c.accent) : null) : N && N.tie != null ? (N.vest ? "tieshort@" : "tie@") + hex6(N.tie) : N && N.bow != null ? "bow@" + hex6(N.bow) : null;
     if (tied && (neck || suit)) list.push(tied);
+    if (PP && PP.neck && PP.neck.pin && neck) list.push(PP.neck.pin === "flag" ? "flagpin" : "lapelpin@" + (PP.neck.pin === "detail" ? "c0262e" : "d4b25a"));
     const hasNeck = !!(neck && own != null);
     if (suit && neck || cut === "suit" || cut === "blazer" && c.collar != null || cut === "suit2" || rec.id === "tuxedo" || dress || rec.id === "comp" && c.blazer >= 0) list.unshift("dresscollar@" + hex6((cut === "suit" || cut === "blazer" || cut === "suit2") && c.collar != null ? c.collar : N && N.shirt != null ? N.shirt : 0xecebe6));      // (the shirt's own collar, inside the jacket's)
     // (a shirt that is tucked in shows the belt it is tucked behind; a duty belt is its own)

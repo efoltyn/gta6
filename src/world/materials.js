@@ -142,9 +142,9 @@
     "\tif ( near > 0.0 ) {\n" +
     "\t\t#ifdef CBZ_HAIR\n" +
     "\t\tfloat q = ( vBodyP.x + vBodyP.z ) * 14.0, s = cbzNoise( vec3( vBodyFx.z * 9.0, vBodyP.y * 14.0, q ) ), t = cbzNoise( vec3( vBodyFx.z * 26.0 + 7.0, vBodyP.y * 22.0, q * 1.7 ) );\n" +
-    // (the hairline and the ends of a lock are strands, not an edge. Strands one can see: sixty
-    // of them to the hand's breadth were a cloud of dots under every head of long hair)
-    "\t\tif ( vBodyFx.y > 0.02 && vBodyFx.y > 0.40 + 0.62 * cbzNoise( vec3( vBodyFx.z * 13.0, vBodyP.y * 3.0, q * 1.5 ) ) ) discard;\n" +
+    // (the hairline and the ends of a lock are strands, not an edge. Strands as thick as a pencil:
+    // any finer and the screen has fewer dots than they have, and they are drawn as a cloud of them)
+    "\t\tif ( vBodyFx.y > 0.02 && vBodyFx.y > 0.58 + 0.44 * cbzNoise( vec3( vBodyFx.z * 4.5, vBodyP.y * 2.0, q * 1.2 ) ) ) discard;\n" +
     // (fair hair is fine and lets the light through: at a dark head's contrast
     // blonde and red read as straw)
     "\t\tfloat fair = 1.0 - 0.55 * smoothstep( 0.035, 0.16, dot( c, vec3( 0.30, 0.59, 0.11 ) ) );\n" +
@@ -182,7 +182,7 @@
     const mx = (a, b, t) => a + (b - a) * t, ss = (a, b, v) => { v = Math.max(0, Math.min(1, (v - a) / (b - a))); return v * v * (3 - 2 * v); };
     const noise = (x, y, z) => { const S = Math.sin, a = x + 1.3 * S(y * 1.31 + 1.7), b = y + 1.3 * S(z * 1.31 + 4.1), c = z + 1.3 * S(x * 1.31 + 2.3); return 0.5 + 0.1667 * (S(a * 2.3) + S(b * 2.7 + 1.3) + S(c * 2.1 + 2.9)); };
     const foldAt = (p) => { const r = 0.5 + 0.5 * Math.sin(p[1] * 135 + (p[0] - p[2]) * 46 + 11 * noise(p[0] * 11 + 3.7, p[1] * 14 + 3.7, p[2] * 11 + 3.7)), m = ss(0.30, 0.72, noise(p[0] * 7 + 11, p[1] * 7 + 11, p[2] * 7 + 11)); return [r * r * m, m]; };
-    const cut = (e, z, p) => e > 0.02 && e > 0.40 + 0.62 * noise(z * 13, p[1] * 3, (p[0] + p[2]) * 21);      // the hair's feathered edge
+    const cut = (e, z, p) => e > 0.02 && e > 0.58 + 0.44 * noise(z * 4.5, p[1] * 2, (p[0] + p[2]) * 16.8);      // the hair's feathered edge
     CBZ.bodyDetailJS = function (s) {
       const fx = s.fx, p = s.O;
       const VU = s.up || [0, 1, 0], H = [0, 1, 2].map((a) => s.V[a] + 0.75 * VU[a] + 0.35 * (s.toCam || s.V)[a]), hl = Math.hypot(H[0], H[1], H[2]), dt = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

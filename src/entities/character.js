@@ -5218,7 +5218,7 @@
       if (shell) {
         if (drapeR && y < drapeR.y) { r.a = Math.max(r.a, drapeR.a * drapeK); r.zf = Math.max(r.zf, drapeR.zf * drapeK); r.zb = Math.max(r.zb, drapeR.zb * drapeK); }
         if (spec.flat) { r.n = Math.max(r.n, spec.flat); }
-        r.a += off; r.zf += off; r.zb += off;
+        r.a += off; r.zf += off; r.zb += part === "jacket" ? off * (1 - 0.42 * sm01((r.k - 0.45) / 0.25)) : off;      // (over the shoulder blades it lies closer: it was a hump)
         // THE JACKET HANGS INSIDE THE ARMS: the sleeves are painted on the arm
         // lofts, so the shell's flank stops short of the arm's inner surface
         // (the idle carry tilts the arm in; a swing only moves it in z), never
@@ -5364,6 +5364,7 @@
     const R = 0.99 * r * Math.sqrt(h) + clr, ax = Math.abs(out[0]), dx = ax - S.P.hipX, d = Math.hypot(dx, out[1]); if (d >= R) return;
     if (dx > 0 && d > 1e-4) { out[0] = Math.sign(out[0]) * (S.P.hipX + dx * R / d); out[1] *= R / d; } else out[1] = (out[1] < 0 ? -1 : 1) * Math.sqrt(R * R - dx * dx);
   }
+  const lapWide = (S) => (ax) => 1 - 0.5 * sm01((ax - 0.55 * S.W) / (0.35 * S.W));
   function torsoBake(spec, lod, paint) {
     lod = lod >= 2 ? 2 : 1;
     const key = spec.key + "|" + lod + "|" + (paint ? paint.key : "-");
@@ -5512,18 +5513,40 @@
         // the cloth there, a patch with a torn edge on every jacket.
         if (armIn && y > S.shoulderY - 2.6 * S.R && Math.abs(x) < S.AX - 0.25 * S.R) {
           let yy = y, q = null; const fr = p.c >= 0; for (let it = 0; it < 3; it++) { q = S.full(Math.min(yy, S.yN)); yy = y + (q.tw || 0) * (fr ? S.tf : -S.tb) * Math.pow(Math.max(0, 1 - Math.min(1, Math.abs(x) / Math.max(q.a, 1e-3))), 0.8); }
-          const e = Math.abs(x) / Math.max(q.a, 1e-3); if (e < 1 && y < S.yN + 0.02 * S.vs) { const b = (fr ? q.zf : q.zb) * Math.pow(1 - Math.pow(e, q.n), 1 / q.n) + lerpN(0.92 * (spec.off || 0.026), 0.009 * S.vs, sm01((y - S.shoulderY - 0.1 * S.R) / Math.max(0.02, S.yN - S.tf * 0.5 - S.shoulderY))), k = (y - S.base) / S.sp, ft = Math.abs(featZ(S, k, x / Math.max(S.at(y).a, 1e-3), fr ? 1 : -1, 0.5)); const w = sm01((y - S.shoulderY + 2.6 * S.R) / (1.2 * S.R)); z = lerpN(z, fr ? Math.max(z, q.zc + b + ft) : Math.min(z, q.zc - b - ft), w); }
+          const e = Math.abs(x) / Math.max(q.a, 1e-3); if (e < 1 && y < S.yN + 0.02 * S.vs) { const b = (fr ? q.zf : q.zb) * Math.pow(1 - Math.pow(e, q.n), 1 / q.n) + lerpN((fr ? 0.92 : lerpN(0.56, 0.40, sm01((Math.abs(x) / S.AX - 0.42) / 0.26))) * (spec.off || 0.026), 0.009 * S.vs, sm01((y - S.shoulderY - 0.1 * S.R) / Math.max(0.02, S.yN - S.tf * 0.5 - S.shoulderY))), k = (y - S.base) / S.sp, ft = Math.abs(featZ(S, k, x / Math.max(S.at(y).a, 1e-3), fr ? 1 : -1, 0.5)); const w = sm01((y - S.shoulderY + 2.6 * S.R) / (1.2 * S.R)); z = lerpN(z, fr ? Math.max(z, q.zc + b + ft) : Math.min(z, q.zc - b - ft), w);  if (!fr && y > S.shoulderY - 0.2 * S.R) z = lerpN(z, Math.max(z, q.zc - b), sm01((Math.abs(x) / S.AX - 0.60) / 0.14)); }      // (at the armhole it lies down on him: its edge stood off behind the shoulder and the sky was in it)
         }
         if (armIn && jacketArmhole(S, x, y, z, _jp)) hole[o] = 1;
-        else if (armIn && jacketPad(S, x, y, z, _jp)) { const z0 = z; x = _jp[0]; y = _jp[1]; z = _jp[2]; if (Math.abs(x) < S.AX - 0.55 * S.R && Math.abs(z) < Math.abs(z0) && z * z0 > 0) z = z0; }
+        else if (armIn && jacketPad(S, x, y, z, _jp)) { const z0 = z; x = _jp[0]; y = _jp[1]; z = _jp[2]; if (Math.abs(x) < S.AX - 0.55 * S.R && Math.abs(z) < Math.abs(z0) && z * z0 > 0) z = z0;  else if (z < 0) { const w = sm01((-z / S.R - 0.35) / 0.35) * sm01((y - S.shoulderY + 0.3 * S.R) / (0.5 * S.R)); z *= 1 - 0.13 * w; y -= 0.05 * S.R * w; } }      // (its hind edge goes in under the sleeve head)
         put(x, y, z, f, u, v);
       }
     }
+    /* A COAT GOES STRAIGHT OVER A HOLLOW. The shell followed the man at every height, a finger
+       off him: in under the breast, in at the waist, out at the belt in a step, in again at the
+       small of the back. Cloth hangs from where it touches: down each column it is brought
+       toward the straight line between the places that hold it out. (front, back, side: how far) */
+    if (part === "jacket" && lod < 2) {
+      const n = rings.length, yHi = [S.shoulderY + 0.2 * S.R, S.shoulderY - 1.35 * S.R], K = S.adultF ? [0.80, 0.36, 0.42] : [0.55, 0.36, 0.34];
+      const wide = lapWide(S);
+      for (let f = 0; f < 4; f++) for (let k = 0; k < cols[f].length; k++) {
+        const q = []; for (let i = 0; i < n; i++) q.push(ringStart[i] + fo[f] + k);
+        const e4 = f === 0 || f === 2 ? Math.pow(Math.abs(cols[f][k] - 0.5) * 2, 4) : 1;      // (at the seam both faces do the same, or it opens)
+        for (const ax of f === 0 || f === 2 ? [2, 0] : [0]) {
+          const top = ax === 2 ? yHi[0] : yHi[1], amt = ax === 0 ? K[2] : f === 0 ? K[0] : K[1], P = q.filter((v) => !hole[v] && Pp[v * 3 + 1] + oy < top); if (P.length < 4) continue;
+          const sg = ax === 2 ? (f === 0 ? 1 : -1) : Math.sign(Pp[P[P.length >> 1] * 3]) || 0; if (!sg) continue;
+          // the hull of the profile, top to bottom
+          const H = []; for (const v of P) { const y = Pp[v * 3 + 1], d = Pp[v * 3 + ax] * sg; while (H.length > 1) { const a = H[H.length - 2], b = H[H.length - 1]; if ((b[1] - a[1]) * (a[0] - y) <= (d - a[1]) * (a[0] - b[0])) H.pop(); else break; } H.push([y, d]); }
+          let h = 0; for (const v of P) { const y = Pp[v * 3 + 1]; while (h < H.length - 2 && H[h + 1][0] > y) h++; const a = H[h], b = H[h + 1] || a, t = a[0] - b[0] > 1e-6 ? (a[0] - y) / (a[0] - b[0]) : 0, d = Pp[v * 3 + ax] * sg, to = a[1] + (b[1] - a[1]) * cl01(t); if (to > d) Pp[v * 3 + ax] = (d + (to - d) * amt * (ax === 2 ? wide(Math.abs(Pp[v * 3])) * (1 - e4) : e4)) * sg; }
+        }
+      }
+    }
     const idx = [];
+    const lining = [];                                            // (drawn, but no part of the shape its shading comes from)
     const tri = (a, b, c) => { if (!(hole[a] || hole[b] || hole[c])) idx.push(a, b, c); };   // the armholes stay open
     for (let i = 0; i < rings.length - 1; i++) for (let f = 0; f < 4; f++) for (let k = 0; k < cols[f].length - 1; k++) {
       const c = ringStart[i] + fo[f] + k, b = c + RV;
       tri(b, b + 1, c); tri(b + 1, c + 1, c);
+      // (at the edge of an armhole one looks at the inside of the cloth too: with nothing there the sky was in it)
+      if (part === "jacket" && lod < 2 && Math.abs(Pp[c * 3]) > 0.58 * S.AX && Math.abs(Pp[c * 3 + 1] + oy - S.shoulderY - 0.3 * S.R) < 0.9 * S.R) for (const q of [[b, c, b + 1], [b + 1, c, c + 1]]) if (!(hole[q[0]] || hole[q[1]] || hole[q[2]])) lining.push(q[0], q[1], q[2]);
     }
     // FAN CAPS on duplicated rims (shrunk a hair so the smooth-normal weld
     // leaves the visible rim's normals alone)
@@ -5564,6 +5587,7 @@
     // the armholes' vertices are not part of the garment: compact them away
     // (a vertex no triangle uses still exists for every tool that reads one)
     if (part === "jacket") {
+      for (const q of lining) idx.push(q);
       const used = new Int32Array(nUsed).fill(-1);
       for (let i = 0; i < idx.length; i++) used[idx[i]] = 0;
       let n2 = 0;
@@ -5586,7 +5610,8 @@
       else { U[i * 2] = Fc[i] < 4 ? (Fc[i] + Uq[i]) / 4 : Uq[i]; U[i * 2 + 1] = Vq[i]; }
     }
     g.setAttribute("uv", new THREE.BufferAttribute(U, 2));
-    g.setIndex(new THREE.BufferAttribute(nUsed > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 1));
+    const whole = idx.length - lining.length, ixOf = (a) => new THREE.BufferAttribute(nUsed > 65535 ? new Uint32Array(a) : new Uint16Array(a), 1);
+    g.setIndex(ixOf(lining.length ? idx.slice(0, whole) : idx));
     finishGeo(g);
     if (part === "collar" && spec.bare) {
       // the skin fillet starts as the neck's own side (upright) and turns into
@@ -5643,6 +5668,7 @@
     }
     g.computeBoundingBox(); g.computeBoundingSphere();
     g.parameters = { width: box.w, height: box.h, depth: box.d };   // the box this part replaced
+    if (lining.length) g.setIndex(ixOf(idx));
     g.userData.torso = { part, box, origin: oy, face: Fc.slice(0, nUsed), u: Uq.slice(0, nUsed), v: Vq.slice(0, nUsed), rings: rings.length, nq };
     g.name = "torso~" + part + "~" + lod;
     g._shared = true;
