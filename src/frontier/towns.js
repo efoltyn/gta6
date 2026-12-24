@@ -411,6 +411,48 @@
     },
   };
 
+  /* PORT DAWN: a whole city on an island, round a harbour. The avenue goes up from the ferry pier to the house of whoever rules, five
+     streets cross it, tall in the middle and lower to the shore; bars and sheds along the quay, villas on the west cape. No road
+     from anywhere: one comes by boat or by air. */
+  const DECO = (n, c, st, rent) => home(n, c, { storeys: st, rent, opts: { stairs: true, dress: { style: "artdeco" } } }), STONE = (o) => ({ opts: { retail: true, stairs: true, dress: { style: o || "stone" } } });
+  const MIDTOWN = [[DECO("Dawn Flats", 0xd8cdb8, 7, 190), 22, 21], [DECO("Harbour View", 0xb9c9cc, 6, 170), 24, 21], [home("Consul House", 0xa88f76, { storeys: 6, rent: 160 }), 21, 20], [DECO("Pilot Buildings", 0xcfae92, 5, 140), 22, 20], [home("Mercer Flats", 0x8f7462, { storeys: 5, rent: 120 }), 20, 19], [DECO("Lantern Court", 0xe2dccb, 8, 210), 24, 22],
+    [shop("DAWN DELI", "food", 0x7f5a3c, 2), 15, 15], [shop("THE LONG WATCH", "bar", 0x34404c, 2), 15, 15], [shop("ISLAND OPTICS", "electronics", 0x5b6a72, 3, STONE()), 16, 16], 22, 16, [shop("SALT & THREAD", "clothing", 0x8d7f92, 2), 15, 15]];
+  const UPTOWN = [18, 24, 14, [home("Garden Flats", 0xb7a98f, { storeys: 4, rent: 110 }), 20, 19], [home("Garden Flats", 0x93a08c, { storeys: 4, rent: 110 }), 20, 19], [home("House", 0xe4ddcb, { storeys: 2, rent: 150 }), 18, 20], [home("House", 0xc7b299, { storeys: 2, rent: 150 }), 18, 20], [home("House", 0xa9b7bd, { storeys: 2, rent: 150 }), 18, 20], [shop("CORNER STORE", "food", 0x8a5a3a), 15, 15]];
+  if (F.places[16]) TOWNS[16] = {
+    palette: { ground: 0x9a9b7c, verge: 0x7c8f58, road: 0x4c4d50, wood: 0x8b8074, accent: 0x2b5a78, sidewalk: 0xa9a59a, edge: 0x8d8a80 }, biome: "city", level: 30, tall: 14, poles: 0, wealth: 0.65, surface: { street: "avenue", yard: "slabs" },
+    woods: { kind: "palm", step: 24, reach: 330, from: 14, inside: 80, top: 40, grade: 0.6, bare: 0.5, h: [7, 11], avenue: ["Dawn Avenue", 10], shore: 6 },
+    bay: [[0, 470, 250, 160], [0, 640, 190, 230]],
+    streets: [
+      { name: "Dawn Avenue", half: 6, main: true, pts: [[0, 288], [4, 200], [0, 100], [-4, 0], [0, -120], [0, -252]], fill: [MIDTOWN],
+        left: [[DECO("Harbour House Hotel", 0xcabfa8, 9, 300), 28, 24], [shop("DAWN MERCANTILE BANK", "bank", 0xb5ab97, 12, STONE("gothic")), 28, 26], [shop("AURORA", "jewelry", 0x3b3f4c, 3, STONE()), 17, 17], [shop("NORTHLIGHT", "clothing", 0x9a9184, 8, STONE("artdeco")), 24, 24]],
+        right: [[DECO("Hotel Meridian", 0xe0cdb4, 11, 320), 30, 25], [shop("ISLAND TELEGRAPH", "electronics", 0x5a6b78, 6, STONE("artdeco")), 24, 22], [shop("THE ASSEMBLY ROOMS", "casino", 0xb08a45, 3, STONE("artdeco")), 34, 27], [DECO("Beacon Tower", 0xc9d3d6, 13, 340), 28, 26]] },
+      { name: "Harbour Street", half: 5.4, pts: [[-330, 470], [-276, 408], [-190, 334], [-96, 296], [0, 288], [96, 296], [190, 334], [276, 408], [330, 470]], fill: [[[DEAD, 24, 20, "warehouse"], [home("Quay Flats", 0x84604c, { storeys: 4, rent: 90 }), 20, 19], 20, [shop("NET LOFT", "hardware", 0x6b5a48, 2), 18, 17], [home("Quay Flats", 0x6f5648, { storeys: 3, rent: 85 }), 20, 18]]],
+        left: [[DEAD, 24, 20, "warehouse"], [shop("THE BILGE", "bar", 0x3f3a34, 2), 16, 16], [shop("DAWN CHANDLERY", "hardware", 0x5a5246, 2), 20, 18], [shop("FISH HALL", "food", 0x6d8790), 24, 19], [shop("ROPEWALK ARMS", "guns", 0x4a4c50, 2), 17, 16], [home("Quay Flats", 0x8a5c4a, { storeys: 5, rent: 100 }), 22, 20], [shop("FERRY CAFE", "food", 0xd0a25a), 17, 15], 26, [shop("CUSTOMS & LOAN", "pawn", 0x6b7278, 2), 17, 16], [home("Quay Flats", 0x7a5546, { storeys: 5, rent: 100 }), 22, 20], [shop("THE GANGWAY", "bar", 0x2f4656, 2), 16, 16], [DEAD, 26, 21, "warehouse"], [DEAD, 24, 20, "warehouse"], [shop("SLIPWAY MOTORS", "chop", 0x55534d, 1, { opts: { showroom: true } }), 24, 21]] },
+      { name: "Exchange Street", half: 5, pts: [[-240, 202], [-130, 196], [0, 200], [130, 196], [240, 204]], fill: [MIDTOWN],
+        left: [[shop("SAINT ELMO'S HOSPITAL", "hospital", 0xd0ccc0, 5, { opts: { retail: false, stairs: true } }), 34, 27]], right: [[law("PORT DAWN POLICE", 0x6d7580), 20, 18], [shop("DAWN DRUGS", "pharmacy", 0xb9c6bd, 2), 16, 16]] },
+      { name: "Consul Street", half: 5, pts: [[-240, 96], [-140, 100], [0, 96], [140, 100], [240, 94]], fill: [MIDTOWN], left: [30, [shop("CAPSTAN GYM", "gym", 0x5a4a44, 2), 20, 18]], right: [24, [shop("KEEL & COMB", "barber", 0x8c4a40, 2), 14, 14]] },
+      { name: "Market Street", half: 5, pts: [[-300, -6], [-150, -2], [0, -4], [150, -2], [236, -8]], fill: [MIDTOWN, UPTOWN], left: [[shop("ISLAND MOTORS", "carlot", 0x54606a, 1, { opts: { showroom: true } }), 26, 24]], right: [[shop("MARKET FUEL", "gas", 0x3f6f86), 28, 22]] },
+      { name: "Garden Street", half: 4.4, pts: [[-216, -112], [-140, -104], [0, -106], [140, -104], [216, -112]], fill: [UPTOWN], left: [12], right: [12] },
+      { name: "North Street", half: 4.4, pts: [[-206, -206], [-120, -200], [0, -204], [120, -200], [206, -204]], fill: [UPTOWN], left: [12], right: [12] },
+      { name: "Barrack Road", half: 4, lamps: 60, pts: [[206, -204], [300, -200], [420, -206]] },
+      { name: "Mercer Street", half: 4.6, pts: [[-150, 312], [-146, 196], [-150, 98], [-146, -2], [-150, -104], [-146, -204]], left: [24], right: [24] },
+      { name: "Pilot Street", half: 4.6, pts: [[150, 312], [146, 196], [150, 98], [146, -2], [150, -104], [146, -204]], left: [24], right: [24] },
+      { name: "Cape Road", half: 4, yard: "lawn", grand: true, wealth: 0.95, lamps: 36, pts: [[-300, -6], [-372, 10], [-440, 60], [-470, 140], [-440, 230]],
+        left: [40, [home("Cape Villa", 0xf0ebe0, { storeys: 2, rent: 900, opts: { stairs: true, dress: { style: "intl" } } }), 32, 30], [home("Cape Villa", 0xe8dcc6, { storeys: 2, rent: 950, opts: { stairs: true, dress: { style: "spanish" } } }), 32, 30], [home("Cape Villa", 0xe4e8e6, { storeys: 2, rent: 940, opts: { stairs: true, dress: { style: "intl" } } }), 32, 30]],
+        right: [20, [home("Cape Villa", 0xf2e6d0, { storeys: 2, rent: 990, opts: { stairs: true, dress: { style: "romanvilla" } } }), 34, 32], 6, [home("Cape Villa", 0xdfe3da, { storeys: 2, rent: 920, opts: { stairs: true, dress: { style: "intl" } } }), 32, 30]] },
+    ],
+    // the ferry's pier in the middle, wide and lit; the working boats left and right of it
+    piers: [[0, 312, 0, 1, 112, 9], [-128, 330, 0, 1, 74], [128, 330, 0, 1, 74], [-246, 452, 1, 0, 46], [246, 452, -1, 0, 46]],
+    pads: [[-33, 33, -326, -260]], mayor: { x: 14, z: -238 },
+    boats: [["trawler", -122.6, 372, 0, 0], ["trawler", -133.6, 388, 3.14, 1], ["trawler", 133.6, 380, 0, 2]],
+    moor: [[122.4, 352, 0, "Speedboat"], [122.4, 392, 0, "Speedboat"], [-210, 455.4, 1.57, "Speedboat"]],
+    light: { x: -540, z: 250 },
+    view: { street: [2, 250, 0, 60], end: [0, 420, 0, 250], night: [-60, 300, 80, 290], air: [380, 620, 0, 60] },
+    park: [[8.4, 150, 0, "Adler Massiv"], [-8.4, 44, 3.14, "Vitesse Millenne"], [8.4, -60, 0, "Bison Vista"], [-60, 285, 1.4, "Bison Hauler"], [110, 290, 1.7, "Bison Rampart"], [-200, 106.4, 1.57, "Kotori Kaze"], [204, 90, 1.57, "Voltra Ion"]],
+    life: [["nets", "Harbour Street", 0.30, -1, 0, "nets"], ["pots", "Harbour Street", 0.36, -1, 0.3, "pots"], ["fishboxes", "Harbour Street", 0.33, -1, 0.2], ["gulls", "Harbour Street", 0.42, -1, 0], ["gulls", "Harbour Street", 0.62, -1, 0], ["bench", "Harbour Street", 0.45, -1, 3.14, "bench1"], ["bench", "Harbour Street", 0.55, -1, 3.14, "bench2"], ["luggage", "Harbour Street", 0.52, -1, 0, "queue"], ["icecart", "Harbour Street", 0.58, -1, 0, "ice", 1.2], ["fire", "Harbour Street", 0.14, -1, 0, "quayfire"], ["drums", "Harbour Street", 0.10, -1, 0], ["newsstand", "Dawn Avenue", 0.30, 1, 0], ["board", "Dawn Avenue", 0.12, -1, 0, "board"], ["hydrant", "Consul Street", 0.3, 1, 0], ["hydrant", "Exchange Street", 0.7, -1, 0], ["bench", "Garden Street", 0.4, 1, 0, "bench3"], ["mast", "by:market fuel", 0.2, 0, 0]],
+    people: [["nets", -1.2, 1.3, "fisherman"], ["nets", 1.3, 1.2, "fisherman"], ["pots", 0.6, 1.9, "fisherman"], ["queue", 0.8, 1.4, "traveller", { as: "resident" }], ["queue", -0.9, 1.5, "traveller", { as: "resident" }], ["bench1", 0, 0, "traveller", { sit: 0, as: "resident" }], ["bench2", 0, 0, "tourist", { sit: 1, as: "resident" }], ["ice", 0, -1.1, "ice cream man", { face: 0 }], ["quayfire", 1.1, 0.7, "docker"], ["quayfire", -1.0, 0.9, "docker"], ["door:harbour house", 2.8, 2.4, "doorman", { face: 0, as: "professional" }], ["door:hotel meridian", 2.8, 2.4, "doorman", { face: 0, as: "professional" }], ["door:bilge", 2.2, 2.1, "deckhand", { face: 0.4 }], ["door:gangway", -2.2, 2.1, "deckhand", { face: -0.4 }], ["board", 0.4, 1.3, "clerk"], ["bench3", 0, 0, "retired pilot", { sit: 0, as: "resident" }]],
+  };
+
   // ground a town keeps for its own landmarks, and how much of it (metres from the middle)
   const MARKS = F.MARKS = { mine: 17, tower: 8, stack: 8, church: 13, light: 9, barn: 17, mill: 5, stand: 6, gate: 27, auction: 25, oil: 70, sawmill: 58, surplus: 25, plinth: 7, school: 18 };
   // level ground a landmark needs past its town's own `level`, if more than the usual 14 m (the flare: 60 m all round it)
