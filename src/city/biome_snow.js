@@ -1814,6 +1814,33 @@
     const paced = function* (it) { for (;;) { const t0 = performance.now(); do { if (it.next().done) return; } while (performance.now() - t0 < 4); yield; } };
     const farOK = _snowStream && CFGS.SNOW_TERRAIN_V2 !== false && !!CBZ.farStand && !!CBZ.mtnGridGeometry && typeof CBZ.alpineSkin === "function";
     const mercyStand = farOK ? CBZ.farStand.open("mount-mercy") : null, greatStand = farOK ? CBZ.farStand.open("greater-range") : null;
+    const runStand = farOK ? CBZ.farStand.open("mercy-run") : null;       // (its own: the village brings the near one, not the mountain)
+    /* THE GROOMED RUN, the mountain's own white stripe: a strip on its ground from the summit to the valley, no flat plane cut
+       through the hill. It is seen from as far as the mountain is, so it wears the mountain's haze (under the street's it was
+       pure haze from five hundred metres, a glaring band on a dark face) and lies on the far copy too: it came with the resort,
+       in one picture (seen at (600,-3195), 2026-12-23). `ground`: the far copy's coarse field, which the strip must clear. */
+    function skiStrip(far, ground) {
+      const sz0 = -1680 + DZ, sz1 = -1295 + DZ, segZ = 48, halfW = 13;
+      const geo = new THREE.PlaneGeometry(halfW * 2, sz1 - sz0, 2, segZ);
+      geo.rotateX(-Math.PI / 2);
+      const pa = geo.attributes.position;
+      for (let i = 0; i < pa.count; i++) {
+        const wz = (sz0 + sz1) / 2 + pa.getZ(i), wx = snowRunXAt(wz) + pa.getX(i), y = mountainHeightAt(wx, wz) + 0.14;
+        pa.setXYZ(i, wx, ground ? Math.max(y, ground(wx, wz) + 0.6) : y, wz);
+      }
+      pa.needsUpdate = true; geo.computeVertexNormals(); geo.computeBoundingSphere();
+      // Coplanar snow flickered into disconnected white scraps at airfield distance: the strip is biased toward the camera in
+      // depth, its walkable geometry stays on the real mountain
+      const mat = new THREE.MeshLambertMaterial({ color: 0xeaf2f7, polygonOffset: true, polygonOffsetFactor: far ? -6 : -2, polygonOffsetUnits: far ? -12 : -2 });
+      if (CBZ.terrainFogScale) CBZ.terrainFogScale(mat, 0.12);
+      if (CBZ.terrainAerial) CBZ.terrainAerial(mat, { start: 1500, full: 6000, minY: 6, maxY: 40, amount: 0.62 });
+      if (runStand) runStand.wear(mat, far ? "far" : "near");
+      const m = new THREE.Mesh(geo, mat);
+      m.receiveShadow = !far; m.name = far ? "mount-mercy-run-far" : "mount-mercy-run"; m.matrixAutoUpdate = false; m.updateMatrix();
+      m.userData.distantLandmark = true;
+      if (runStand) { if (far) root.add(runStand.add(m)); else runStand.real(m); }
+      return m;
+    }
     function* buildMercyGround(far) {
       if (CFGS.SNOW_TERRAIN_V2 === false) {
         const legacy = new THREE.Mesh(new THREE.PlaneGeometry(HX * 2 + 40, HZ * 2 + 40),
@@ -2124,7 +2151,7 @@
       g.name = "mount-mercy-earth-terrain";
       if (!geo.boundingSphere) geo.computeBoundingSphere();
       g.frustumCulled = true;
-      if (far) { g.name += "-far"; g.userData.realGround = g.userData.worldSurface = g.userData.sparseTerrain = false; root.add(mercyStand.add(g)); return; }
+      if (far) { g.name += "-far"; g.userData.realGround = g.userData.worldSurface = g.userData.sparseTerrain = false; root.add(mercyStand.add(g)); yield; skiStrip(true, FF.h); return; }
       root.add(g);
       if (mercyStand) mercyStand.real(g);
       // far LOD: every 2nd grid line past 1.5 km (the grid is ~2 m on the
@@ -3385,29 +3412,9 @@
 
     // ---- SKI RUN with slalom gates (red/blue poles down the slope) -------
     (function skiRun() {
-      const sx = 470 + DX, sz0 = -1680 + DZ, sz1 = -1295 + DZ;     // summit to resort valley
-      // A segmented groomed strip follows the exact real-ground oracle. It is
-      // world-space geometry, so there is no flat plane cutting through the hill.
-      const segZ = 48, halfW = 13;
-      const runGeo = new THREE.PlaneGeometry(halfW * 2, sz1 - sz0, 2, segZ);
-      runGeo.rotateX(-Math.PI / 2);
-      const pa = runGeo.attributes.position;
-      for (let i = 0; i < pa.count; i++) {
-        const wz = (sz0 + sz1) / 2 + pa.getZ(i);
-        const wx = snowRunXAt(wz) + pa.getX(i);
-        pa.setXYZ(i, wx, mountainHeightAt(wx, wz) + 0.14, wz);
-      }
-      pa.needsUpdate = true; runGeo.computeVertexNormals(); runGeo.computeBoundingSphere();
-      const runMat = new THREE.MeshLambertMaterial({
-        color: 0xeaf2f7,
-        // Coplanar snow flickered into disconnected white scraps at airfield
-        // distance. Bias this authored groomed strip toward the camera in depth
-        // without lifting its walkable geometry off the real mountain oracle.
-        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-      });
-      const run = new THREE.Mesh(runGeo, runMat);
+      const sz0 = -1680 + DZ, sz1 = -1295 + DZ;     // summit to resort valley
+      const run = skiStrip(false);
       run.userData.mountMercySkiRun = true;
-      run.receiveShadow = true;
       root.add(run);
       // slalom gate poles (instanced — alternating sides)
       const gates = 9;
