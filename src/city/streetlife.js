@@ -39,7 +39,7 @@
       narrow pavement, a 2x2 of coworkers) and ONE SHARED GOAL (a door, a
       food place, a bus stop, a bench, a far street). Kinds: solo, couple,
       friends, family (two adults and their kids, the kids real child rigs
-      when promoted), coworkers in suits (office districts, lunch), teens
+      when promoted), coworkers in suits (office districts, lunch), young people of twenty
       (afternoons), and the standing ones: a chat circle outside a shop, a
       queue along the wall of a food place, smokers outside an office (bars
       at night), people at a bus stop, people on a bench, someone browsing a
@@ -833,8 +833,8 @@
   function stamp() { return ST.clock(); }
 
   // ================================================================ groups
-  const KIND = { SOLO: 0, COUPLE: 1, FRIENDS: 2, FAMILY: 3, WORK: 4, TEENS: 5, CHAT: 6, QUEUE: 7, SMOKE: 8, BUS: 9, BENCH: 10, BROWSE: 11 };
-  const KIND_NAMES = ["solo", "couple", "friends", "family", "coworkers", "teens", "chat", "queue", "smokers", "busstop", "bench", "browse"];
+  const KIND = { SOLO: 0, COUPLE: 1, FRIENDS: 2, FAMILY: 3, WORK: 4, YOUNG: 5, CHAT: 6, QUEUE: 7, SMOKE: 8, BUS: 9, BENCH: 10, BROWSE: 11 };
+  const KIND_NAMES = ["solo", "couple", "friends", "family", "coworkers", "young", "chat", "queue", "smokers", "busstop", "bench", "browse"];
   const MODE = { WALK: 0, WAIT: 1, CROSS: 2, STAND: 3, DOOR_IN: 4, DOOR_OUT: 5, FLEE: 6, HELP: 7 };
   const GM = 6;
   const GMAX = BUD.rows + 64;
@@ -936,7 +936,7 @@
   const SUITS = [0x1d2333, 0x2a2d33, 0x16181c, 0x3a3f48, 0x2b3346];
   const PANTS = [0x2a3446, 0x3b3f47, 0x1f2226, 0x4a4036, 0x5a6270, 0x6b6150];
   const JEANS = [0x2d3a52, 0x3a4a66, 0x22293a];
-  const TEENS = [0xe2574c, 0x4fa3e0, 0xe8c84a, 0x7a3fb0, 0x33a37a, 0xe8e6e0, 0x16161a];
+  const YOUNG = [0xe2574c, 0x4fa3e0, 0xe8c84a, 0x7a3fb0, 0x33a37a, 0xe8e6e0, 0x16161a];
   const KIDS = [0xe2574c, 0x4fa3e0, 0xe8c84a, 0xd96bb0, 0x33a37a, 0xf08c2c];
   function lookId(o) {
     const C = CBZ.crowdGPU;
@@ -957,16 +957,17 @@
     const night = inH(h, 20, 5);
     // (a town's own clothes: its streets say what is worn on them, src/frontier/town_walks.js)
     const wear = !kid && mix.wear;
-    if (wear && !(kind === KIND.TEENS && rnd() < 0.5)) { shirt = pick(wear.s); pants = pick(wear.p); sleeve = rnd() < wear.coat ? shirt : skin; }
+    if (wear && !(kind === KIND.YOUNG && rnd() < 0.5)) { shirt = pick(wear.s); pants = pick(wear.p); sleeve = rnd() < wear.coat ? shirt : skin; }
     else if (kid) { shirt = pick(KIDS); pants = pick(JEANS); shoes = 0xd8d8d8; sleeve = rnd() < 0.6 ? skin : shirt; }
     else if (kind === KIND.WORK || (kind === KIND.SOLO && mix.o > 0.5 && inH(h, 7, 19) && rnd() < 0.55)) {
       const s = pick(SUITS); shirt = s; pants = rnd() < 0.8 ? s : pick(PANTS); sleeve = s; shoes = rnd() < 0.7 ? 0x16120e : 0x4a2e1c;
       if (fem && rnd() < 0.4) { shirt = pick([0xe8e6e0, 0x8a939c, 0x6e2b33]); sleeve = shirt; }
-    } else if (kind === KIND.TEENS) { shirt = pick(TEENS); pants = pick(JEANS); sleeve = rnd() < 0.5 ? skin : shirt; shoes = 0xd8d8d8; }
+    } else if (kind === KIND.YOUNG) { shirt = pick(YOUNG); pants = pick(JEANS); sleeve = rnd() < 0.5 ? skin : shirt; shoes = 0xd8d8d8; }
     else if (night && mix.n > 0.3) { shirt = pick(PARTY); pants = rnd() < 0.5 ? 0x16161a : pick(JEANS); sleeve = rnd() < 0.5 ? skin : shirt; }
     else if (mix.o > 0.6 && mix.s < 0.2) { shirt = rnd() < 0.5 ? pick(WORKGEAR) : pick(CASUAL); pants = pick(PANTS); sleeve = shirt; }
     else { shirt = rnd() < 0.25 && mix.s > 0.3 ? pick(BRIGHT) : pick(CASUAL); pants = rnd() < 0.5 ? pick(JEANS) : pick(PANTS); sleeve = rnd() < 0.45 ? skin : shirt; }
-    return lookId({ build: fem ? "f" : "m", skin: skin, shirt: shirt, pants: pants, hair: hair, shoes: shoes, sleeve: sleeve });
+    // (a child far off is never the grown woman's body made small)
+    return lookId({ build: fem && !kid ? "f" : "m", skin: skin, shirt: shirt, pants: pants, hair: hair, shoes: shoes, sleeve: sleeve });
   }
 
   // ================================================================ clips
@@ -1126,7 +1127,7 @@
     const wCouple = n === 2 ? 1.2 + mix.n * (day ? 0.2 : 1.5) : 0;
     const wFriends = 0.9 + (day ? 0 : mix.n * 1.5);
     const W = [wCouple, wFriends, wFam, wWork, n >= 3 || n === 2 ? wTeen : 0];
-    const K = [KIND.COUPLE, KIND.FRIENDS, KIND.FAMILY, KIND.WORK, KIND.TEENS];
+    const K = [KIND.COUPLE, KIND.FRIENDS, KIND.FAMILY, KIND.WORK, KIND.YOUNG];
     let t = 0; for (const w of W) t += w;
     let x = rnd() * t, kind = KIND.FRIENDS;
     for (let i = 0; i < W.length; i++) { x -= W[i]; if (x <= 0) { kind = K[i]; break; } }
@@ -1146,14 +1147,14 @@
       out.push({ fem: fem, kid: kid });
     }
     let pace = kind === KIND.SOLO ? 1.25 + rnd() * 0.32 : kind === KIND.FAMILY ? 0.95 + rnd() * 0.14 : kind === KIND.WORK ? 1.2 + rnd() * 0.2
-      : kind === KIND.TEENS ? 1.18 + rnd() * 0.25 : 1.08 + rnd() * 0.22;
+      : kind === KIND.YOUNG ? 1.18 + rnd() * 0.25 : 1.08 + rnd() * 0.22;
     return { who: out, pace: pace };
   }
 
   function makeRow(g, x, y, z, yaw, look, kid) {
     const G = storeGroup(); if (!G) return -1;
     const C = clips();
-    const r = G.add(x, y, z, yaw, look, C.idle, rnd(), 0.25, kid ? { scale: 0.64 + rnd() * 0.1, prot: true } : { scale: gKind[g] === KIND.TEENS ? 0.93 + rnd() * 0.04 : 0.95 + rnd() * 0.1 });
+    const r = G.add(x, y, z, yaw, look, C.idle, rnd(), 0.25, kid ? { scale: 0.64 + rnd() * 0.1, prot: true } : { scale: 0.95 + rnd() * 0.1 });
     if (r < 0) return -1;
     S.pnow[r] = 1; S.posT[r] = stamp();
     notHim(r); mKid[r] = kid ? 1 : 0; mRig[r] = -1; mStand[r] = 0; mPhone[r] = 0; mLat[r] = 0; mFwd[r] = 0;
@@ -1190,7 +1191,7 @@
     const s = doorOf(site, mine.h); if (!s || s.lot && s.lot.demolished) return false;
     for (const r of ms) if (r !== lead && !mKid[r]) { const q = mRes[r] ? RS.parse(mRes[r]) : null; if (!q || q.h !== mine.h) part(g, r); }
     if (gSpot[g] >= 0) { const old = site.spots[gSpot[g]]; if (old) old.occ = Math.max(0, old.occ - 1); }
-    gSpot[g] = s.id; s.occ++; gGX[g] = eX(site, s.e, s.u, 0); gGZ[g] = eZ(site, s.e, s.u, 0); gGoalN[g] = site.ea[s.e]; gStall[g] = 0; gKind[g] = Math.min(gKind[g], KIND.TEENS); return true;
+    gSpot[g] = s.id; s.occ++; gGX[g] = eX(site, s.e, s.u, 0); gGZ[g] = eZ(site, s.e, s.u, 0); gGoalN[g] = site.ea[s.e]; gStall[g] = 0; gKind[g] = Math.min(gKind[g], KIND.YOUNG); return true;
   }
   function toOwn(g) { const site = SITES[gSite[g]], s = site && gSpot[g] >= 0 ? site.spots[gSpot[g]] : null; if (!s || !s.home) return false; for (let k = 0; k < GM; k++) { const r = gMem[g * GM + k], q = r >= 0 && mRes[r] ? CBZ.residents.parse(mRes[r]) : null; if (q && doorOf(site, q.h) === s) return true; } return false; }
   // one of them goes his own way from where he walks
@@ -1817,14 +1818,14 @@
 
   // ================================================================ activities
   function arriveSpot(g, sp) {
-    if (sp.type === "door" && gKind[g] <= KIND.TEENS) {
+    if (sp.type === "door" && gKind[g] <= KIND.YOUNG) {
       // going in
       gMode[g] = MODE.DOOR_IN; gT[g] = 0; gT2[g] = 0;
       return;
     }
     // a walking group stops for a while: what it does there, and who it
     // goes back to being when it walks on
-    gKind0[g] = gKind[g] <= KIND.TEENS ? gKind[g] : gKind0[g];
+    gKind0[g] = gKind[g] <= KIND.YOUNG ? gKind[g] : gKind0[g];
     if (sp.type === "bench") gKind[g] = KIND.BENCH;
     else if (sp.type === "bus") gKind[g] = KIND.BUS;
     else gKind[g] = gN[g] >= 2 && rnd() < 0.7 ? KIND.CHAT : KIND.BROWSE;
@@ -1946,7 +1947,7 @@
     if (site.ek[e] === 1) { const q = nearestSide(site, gX[g], gZ[g], 30); if (q) { e = q.e; u = q.u; } }
     gE[g] = e; gDir[g] = rnd() < 0.5 ? 1 : -1; gS[g] = gDir[g] > 0 ? u : site.elen[e] - u;
     gMode[g] = MODE.WALK; gWide[g] = 0;
-    if (gKind[g] > KIND.TEENS) gKind[g] = gKind0[g] >= 0 && gKind0[g] <= KIND.TEENS && (gN[g] > 1 || gKind0[g] === KIND.SOLO) ? gKind0[g] : (gN[g] > 1 ? KIND.FRIENDS : KIND.SOLO);
+    if (gKind[g] > KIND.YOUNG) gKind[g] = gKind0[g] >= 0 && gKind0[g] <= KIND.YOUNG && (gN[g] > 1 || gKind0[g] === KIND.SOLO) ? gKind0[g] : (gN[g] > 1 ? KIND.FRIENDS : KIND.SOLO);
     gKind0[g] = -1; gGoalN[g] = -1;
     enterEdge(g, e);
     anchorOnEdge(g);

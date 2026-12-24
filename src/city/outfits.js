@@ -903,6 +903,7 @@
   }
   function recolorRig(ch, c, rec, opts) {
     if (!ch || !ch.skinSlots || !c) return false;
+    if (rec && ch.profile && ch.profile.child && grownOnly(rec)) { rec = CAT.kidhoodie || CAT.hoodie || null; if (rec) c = rec.colors; }
     ch._dressN = (ch._dressN | 0) + 1;                      // (whoever is dressing him by pieces sees that somebody else has: peds.js THE TAILOR)
     const s = ch.skinSlots;
     // THE RIGHT SHOES FOR THE JOB (entities/footwear.js): boots on officers,
@@ -2217,7 +2218,7 @@
     hunter: 1, ranger: 1, hiker: 1, farmer: 1, fisherman: 1, mariner: 1, lifeguard: 1,
     ski: 1, ski_patrol: 1, groundcrew: 1, cabincrew: 1, bartender: 1, driver: 1,
     housekeeping: 1, athletic: 1, pitcrew: 1, marshal: 1, racer: 1,
-    leather: 1, tactical: 1, designer: 1, suit: 1, tuxedo: 1, homeless: 1, militant: 1, stage: 1, teller: 1, trade: 1,
+    leather: 1, tactical: 1, designer: 1, suit: 1, tuxedo: 1, homeless: 1, militant: 1, stage: 1, teller: 1, trade: 1, sundress: 1, blouse: 1,
   };
   function minorBanned(rec) {
     if (!rec) return false;                      // null = plain civvies, always fine
@@ -2320,17 +2321,24 @@
     }
     return out;
   };
+  // NOBODY UNDER EIGHTEEN in anything cut for a grown woman or a night out, whoever dresses them: the
+  // casting, a shop, a closet, a save. (recolorRig, the one place a garment is put on, asks this)
+  function grownOnly(rec) {
+    const c = rec && rec.colors; if (!rec) return false;
+    return /^(sundress|blouse|dress|stage|lifeguard)/.test(rec.id || "") || !!c && (/^(slip|sundr|mesh|crop|tank|blouse|flapper|revue|cabaret|gogo|disco|frock)$/.test(c.cut || "") || !!c.open || (c.skirtc != null || c.skirt) && !(c.len >= 0.44));
+  }
+  CBZ.cityGrownOnly = grownOnly;
   function teenFit(spec, seed) {
+    // (ordinary loose clothes, girls and boys alike)
     const roll = rollBy(seed, 73);
     if (isFem(spec)) {
-      if (roll < 20) return femGarment("sundress", seed);
-      if (roll < 40) return femGarment("blouse", seed);
-      if (roll < 56) return CAT.hoodie || null;
-      if (roll < 70) return CAT.denim_jacket || null;
-      if (roll < 82) return CAT.varsity || null;
+      if (roll < 28) return recolored(CAT.kidhoodie, kidColors("kidhoodie", seed)) || CAT.hoodie || null;
+      if (roll < 48) return CAT.denim_jacket || null;
+      if (roll < 64) return CAT.varsity || null;
+      if (roll < 76) return CAT.tracksuit || null;
       return null;                               // plain tee + jeans
     }
-    if (roll < 22) return CAT.hoodie || null;
+    if (roll < 22) return recolored(CAT.kidhoodie, kidColors("kidhoodie", seed)) || CAT.hoodie || null;
     if (roll < 40) return CAT.tracksuit || null;
     if (roll < 56) return CAT.denim_jacket || null;
     if (roll < 68) return CAT.varsity || null;

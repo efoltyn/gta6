@@ -200,18 +200,18 @@
       // The back of the thigh supports the lower seat. Offset the deep
       // sections rearward to keep the front at the original trouser line.
       hipCloth: { top: 0.68, bot: 1, rows: [
-        [0, 1.01, 1.205, -0.235, 2.1], [0.105, 1.025, 1.18, -0.18, 2.1],
-        [0.22, 1.005, 1.115, -0.105, 2.08], [0.40, 0.96, 1.025, -0.025, 2.06],
+        [0, 1.01, 1.165, -0.195, 2.1], [0.105, 1.02, 1.15, -0.150, 2.1],
+        [0.22, 1.005, 1.10, -0.090, 2.08], [0.40, 0.96, 1.025, -0.025, 2.06],
         [0.62, 0.87, 0.89, 0.02, 2.04], [1, 0.75, 0.77, 0, 2]] },
       // SHORTS: cloth over a bare shin ends in a hem at the knee, a cloth's
       // thickness off the skin, not in a trouser's ball round the joint
       hipShorts: { top: 0.68, bot: 0.03, rows: [
-        [0, 1.01, 1.205, -0.235, 2.1], [0.105, 1.025, 1.18, -0.18, 2.1],
-        [0.22, 1.005, 1.115, -0.105, 2.08], [0.40, 0.96, 1.025, -0.025, 2.06],
+        [0, 1.01, 1.165, -0.195, 2.1], [0.105, 1.02, 1.15, -0.150, 2.1],
+        [0.22, 1.005, 1.10, -0.090, 2.08], [0.40, 0.96, 1.025, -0.025, 2.06],
         [0.62, 0.87, 0.90, 0.02, 2.04], [0.86, 0.79, 0.815, 0.02, 2], [0.93, 0.785, 0.81, 0.02, 2]] },
       hipBare: { top: 0.68, bot: 1, mus: LEG_UP_MUS, musK: 0.8, rows: [
-        [0, 1.01, 1.205, -0.235, 2.1], [0.105, 1.025, 1.18, -0.18, 2.1],
-        [0.22, 1.005, 1.115, -0.105, 2.08], [0.40, 0.94, 1.015, -0.015, 2.02],
+        [0, 1.01, 1.165, -0.195, 2.1], [0.105, 1.02, 1.15, -0.150, 2.1],
+        [0.22, 1.005, 1.10, -0.090, 2.08], [0.40, 0.94, 1.015, -0.015, 2.02],
         [0.56, 0.84, 0.90, 0.03, 2], [0.80, 0.70, 0.74, 0.03, 2], [1, 0.66, 0.68, 0.01, 2]] },
       bare: { top: 0.92, bot: 1, mus: LEG_UP_MUS, rows: [
         [0.00, 0.96, 0.96, 0.00, 2.0], [0.16, 0.98, 0.99, 0.02, 2.15], [0.45, 0.87, 0.92, 0.05, 2.1],
@@ -1232,8 +1232,10 @@
   function childProfile(build, age) {
     const G = growthAt(age);
     const fem = build === "f";
-    // female shape blends in across 11 -> 16
-    const fb = fem ? Math.min(1, Math.max(0, (age - 11) / 5)) : 0;
+    /* NOBODY UNDER EIGHTEEN HAS ANY SHARE of the grown woman's or the grown man's figure: a girl
+       and a boy of an age are one body, taller and broader in the shoulder with the years. All she
+       has of the woman she will be is her HEIGHT (tall: so 17.9 and 18 stand level). */
+    const fb = 0, tall = fem ? Math.min(1, Math.max(0, (age - 11) / 5)) : 0;
     const mix = (m, f) => m + (f - m) * fb;
 
     const total = G.h * ADULT_TOP;
@@ -1251,8 +1253,8 @@
        child is growing into: a girl's blends to the woman's stature with her
        shape, so 17.9 and 18 are the same height. */
     {
-      const adult = crownOf(ADULT_M) * (1 + (GIRL.statureMul - 1) * fb);
-      const neckUp = 1 + NECK_LEN * G.nk * headKAt(age) * (1 + (GIRL.neckK - 1) * fb) / 0.95;
+      const adult = crownOf(ADULT_M) * (1 + (GIRL.statureMul - 1) * tall);
+      const neckUp = 1 + NECK_LEN * G.nk * headKAt(age) * (1 + (GIRL.neckK - 1) * tall) / 0.95;
       const f = (G.h * adult + 0.02 - headSize * headKAt(age) + 0.6 * neckDrop) / (legLen + torsoTotal * neckUp);
       legLen *= f; torsoTotal *= f;
     }
@@ -1310,7 +1312,7 @@
     // (in step with headForm: the lids are built for the form's)
     if (age < 12) { p.headX = EYE_HX.c; p.headZ = 0.94; }
     else if (fem) p.headX = EYE_HX.f;
-    p.neckK = 1 + (GIRL.neckK - 1) * fb;
+    p.neckK = 1 + (GIRL.neckK - 1) * tall;
     p.shinK = 0.9 + (GIRL.shinK - 0.9) * fb;
 
     p.jacketW = p.torsoW + 0.06; p.jacketD = p.torsoD + 0.10;
@@ -4370,8 +4372,8 @@
       // shoulders were a shelf under his ears)
       Math.min(neckY, pivotY - 0.07 * vs * (P.headK || 1)) - 0.95 * R - 0.034 * vs);
     const ph = PHYSIQUE[P.physique] || PHYSIQUE.average;
-    const fem = P.fem ? (P.child ? cl01((P.ageYears - 11) / 5) : 1) : 0;
-    const man = P.fem ? 0 : (P.child ? cl01((P.ageYears - 12) / 6) : 1);
+    const fem = P.fem && !P.child ? 1 : 0;                      // (under eighteen: neither, childProfile)
+    const man = P.fem || P.child ? 0 : 1;
     const kidK = P.child ? cl01((P.ageYears - 2) / 14) : 1;     // a body's definition fades in with age
     // THE NECK where it meets the body (headGeometry's column at the junction)
     // (the head's pivot scale is a vector: the column is squeezed with the skull)
@@ -4570,7 +4572,7 @@
     const full = ringTable(rows), trunkA = AX - 0.40 * R;
     const at = function (y) { const r = full(y); if (y > shoulderY - 1.2 * R && r.a > trunkA) r.a = trunkA; return r; };
     const waistH = P.waistShare > 0 ? P.waistShare * P.torsoH : 0;
-    const gluteW = (P.child || P.fem ? 1 + (adultF ? 1.05 : 1.08) * fem : 3.0) * (ph.soft ? 1.06 : ph.lw < 0.95 ? 0.86 : 1) * (0.5 + 0.5 * kidK);
+    const gluteW = P.child ? 0.6 : (P.fem ? 1.85 : 2.6) * (ph.soft ? 1.06 : ph.lw < 0.95 ? 0.86 : 1);      // (a child's is flat, and stays so till eighteen)
     const grownM = !P.child && !P.fem;
     const gluteDomeY = function (y, ax) {
       // Smooth C1 rounded teardrop profile: full upper glute slope curving
@@ -5183,7 +5185,7 @@
        wears the old swept front. */
     if (part === "jacket") y0 = spec.short ? S.pTop - 0.085 * S.vs : Math.min(y0, S.hipY - 0.085 * S.pk);      // (short: over a skirt it ends on the hip bone)
     const drapeR = part === "jacket" ? S.at(S.base + 0.60 * S.sp) : null;
-    const fitted = part === "jacket" && spec.off < 0.028, drapeK = part === "jacket" ? (fitted ? (S.P.fem ? 0.76 : 0.85) : S.P.fem ? 0.95 : 0.96) : 0;      // (a tailored one goes in at the waist)
+    const fitted = part === "jacket" && spec.off < 0.028, drapeK = part === "jacket" ? (fitted ? (S.adultF ? 0.76 : 0.85) : S.adultF ? 0.95 : 0.96) : 0;      // (a tailored one goes in at the waist)
     const armIn = part === "jacket" ? jacketArmIn(S) : null;
     const ringAt = function (y) {
       const r = part === "chest" ? S.full(y) : S.at(y);
@@ -5729,6 +5731,7 @@
         if (z < -0.01 && ang < 0) {
           const backK = sm01(-z / (0.13 * pk));
           nz += 0.022 * pk * sw * Math.pow(tY, 1.05) * backK;
+          if (!S.kid) { ny -= 0.070 * pk * sw * tY * tY * backK; nz += 0.020 * pk * sw * tY * tY * backK; }      // (he sits on it: it comes down to where the thigh is, no notch between)
         }
         dp[i * 3] = 0;
         dp[i * 3 + 1] = ny - py;
