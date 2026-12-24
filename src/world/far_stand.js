@@ -26,7 +26,7 @@
   const CBZ = window.CBZ, THREE = window.THREE;
   if (!CBZ || !THREE) return;
   const GIVE_S = 1.5, STEP_MS = 3, FAR_AWAY = 1e9;
-  const stands = new Map(), queue = [];
+  const stands = new Map(), early = new Map(), queue = [];
 
   function open(key) {
     const old = stands.get(key);
@@ -40,6 +40,7 @@
       add: function (m) { m.userData.farLod = "stand"; m.userData.dynamic = true; m.raycast = function () {}; m.castShadow = false; m.visible = false; S.far.push(m); return m; },
       real: function (o) { S.obj = o; if (!S.far.length) { S.k = 1; S.near.value = 1; } },
     };
+    if (early.has(key)) S.obj = early.get(key);
     stands.set(key, S);
     return S;
   }
@@ -126,7 +127,8 @@
   CBZ.farStand = {
     open: open, trees: trees,
     get: function (key) { return stands.get(key) || null; },
-    real: function (key, o) { const S = stands.get(key); if (S) S.real(o); },
+    // (a town in sight of the start is built before its far trees are laid: who comes first is remembered)
+    real: function (key, o) { early.set(key, o); const S = stands.get(key); if (S) S.real(o); },
     // (a phone builds its places as it comes to them; elsewhere they stand from the start)
     wanted: function () { return !!(CBZ.slice && CBZ.slice.stream && CBZ.sliceAt); },
     later: function (gen) { queue.push(gen); },
