@@ -381,7 +381,7 @@
     nortenos: [
       { tr: 1, cut: "denimj", num: 1, torso: 0x2b3a52, collar: "$c", accent: "$c", legs: DARKJEAN, denim: 1, leg: "loose", shoes: 0x5a3820, foot: "work", hat: "ballcap:trucker", hatHex: "$c", hatAcc: WHITE },
       { cut: "check", torso: "$c", collar: BLACK, legs: 0x2f3b4c, leg: "loose", shoes: 0x3a2c1f, foot: "work", worn: "checktails", hat: "bandana", hatHex: "$c", groom: { beard: "full" } },
-      { tr: 1, cut: "tee", mark: 14, torso: BLACK, accent: "$c", collar: 0xe8a83a, legs: DARKJEAN, denim: 1, leg: "loose", shoes: 0x3a2c1f, foot: "work", worn: "longhem+walletchain", wornHex: BLACK, hat: "ballcap:back", hatHex: "$c", ink: "trad" }],
+      { tr: 1, cut: "tee", mark: 14, torso: BLACK, accent: "$c", collar: 0xe8a83a, legs: DARKJEAN, denim: 1, leg: "loose", shoes: 0x3a2c1f, foot: "work", worn: "longhem", wornHex: BLACK, hat: "ballcap:back", hatHex: "$c", ink: "trad" }],
     // Arenal Cartel: tan suede, a stockman's hat, a plate of a buckle
     cartel: [
       { cut: "western", torso: "$c", collar: SNOW, legs: 0x3d5572, leg: "slim", shoes: 0x4a2f1c, foot: "cowboy", worn: "buckle", hat: "cowboy:cattleman", hatHex: 0xd9c49a, hatAcc: 0x4a2f1c, groom: { beard: "moustache" } },
@@ -396,9 +396,9 @@
       { tr: 1, cut: "slip", torso: "$c", shine: 1, accent: "$c", legs: 0x1c1a1e, len: 0.55, shoes: BLACK, foot: "court", worn: "furshrug", wornHex: 0x2a2320, sex: "f", groom: { hair: "bob", lip: 0x8a1220 } }],
     // Iron Saints MC: a leather with no sleeves, the wheel on its back, a chain to the wallet
     angels: [
-      { tr: 1, cut: "tee", mark: 9, torso: BLACK, accent: 0xc9c4b4, legs: 0x2f3b4c, denim: 1, wear: 2, shoes: 0x1a1512, foot: "combat", worn: "cut+walletchain", hat: "bandana", hatHex: BLACK, ink: "trad", groom: { hair: "long", beard: "full" } },
-      { tr: 1, cut: "tank", torso: 0x8a8f96, legs: BLACK, leg: "slim", shoes: 0x1a1512, foot: "combat", worn: "cut+walletchain", shades: 1, ink: "trad", groom: { hair: "buzz", beard: "matted" } },
-      { tr: 1, cut: "leathj", num: 1, torso: 0x1d1a19, collar: 0x6b6f75, accent: "$a", legs: 0x2f3b4c, denim: 1, wear: 2, shoes: 0x1a1512, foot: "combat", worn: "walletchain", hat: "pasgt", hatHex: BLACK, groom: { beard: "full" } },
+      { tr: 1, cut: "tee", mark: 9, torso: BLACK, accent: 0xc9c4b4, legs: 0x2f3b4c, denim: 1, wear: 2, shoes: 0x1a1512, foot: "combat", worn: "cut", hat: "bandana", hatHex: BLACK, ink: "trad", groom: { hair: "long", beard: "full" } },
+      { tr: 1, cut: "tank", torso: 0x8a8f96, legs: BLACK, leg: "slim", shoes: 0x1a1512, foot: "combat", worn: "cut", shades: 1, ink: "trad", groom: { hair: "buzz", beard: "matted" } },
+      { tr: 1, cut: "leathj", num: 1, torso: 0x1d1a19, collar: 0x6b6f75, accent: "$a", legs: 0x2f3b4c, denim: 1, wear: 2, shoes: 0x1a1512, foot: "combat", hat: "pasgt", hatHex: BLACK, groom: { beard: "full" } },
       { tr: 1, cut: "crop", mark: 9, torso: BLACK, accent: "$a", legs: BLACK, legg: 1, shine: 1, leg: "legg", shoes: 0x1a1512, foot: "combat", worn: "cut", sex: "f", hat: "bandana", hatHex: "$a", ink: "trad", groom: { hair: "long" } }],
     // Ironwood Brotherhood: bone shirts to the neck, braces, shaved heads
     brand: [
@@ -850,33 +850,54 @@
      jumper its ribbed neck, a jacket its lapels and pocket flaps, trousers a belt; and
      where its sleeves end (entities/wornkit.js). Said once here, for every record. */
   const NECK_OF = { shirt: "shirtcollar", polo: "shirtcollar", check: "shirtcollar", braces: "shirtcollar", waist: "shirtcollar", work: "workfront", wind: "workfront", tee: "crewneck", knit: "crewneck", tunic: "standcollar", porter: "standcollar", boiler: "shirtcollar", suit: "suitfront", coat: "coatfront", robe: null, western: "shirtcollar", silk: "shirtcollar", frock: "shirtcollar", denimj: "shirtcollar", bomber: "standcollar", leathj: "peakfront", blazer: "suitfront", mesh: "crewneck" };
-  const NECK_ID = { police: "shirtcollar", precinct: "shirtcollar", sheriff: "shirtcollar", security: "shirtcollar", corrections: "shirtcollar", ranger: "shirtcollar", driver: "suitfront", pilot: "shirtcollar", mariner: "shirtcollar", mailman: "shirtcollar", busdriver: "shirtcollar", detective: "shirtcollar", office: "shirtcollar", teller: "shirtcollar", farmer: "shirtcollar", coveralls: "shirtcollar", janitor: "shirtcollar", housekeeping: "shirtcollar", ems: "standcollar", chef: "standcollar", chapel: "standcollar", scrubs: null, blouse: "shirtcollar", leather: "workfront", denim_jacket: "workfront", marshal: "shirtcollar", waiter: "suitfront", valet: "shirtcollar", bartender: "shirtcollar" };
+  const NECK_ID = { police: "shirtcollar", precinct: "shirtcollar", sheriff: "shirtcollar", security: "shirtcollar", corrections: "shirtcollar", ranger: "shirtcollar", driver: "shirtcollar", pilot: "shirtcollar", mariner: "shirtcollar", mailman: "shirtcollar", busdriver: "shirtcollar", detective: "shirtcollar", office: "shirtcollar", teller: "shirtcollar", farmer: "shirtcollar", coveralls: "shirtcollar", janitor: "shirtcollar", housekeeping: "shirtcollar", ems: "standcollar", chef: "standcollar", chapel: "standcollar", scrubs: null, blouse: "shirtcollar", leather: "workfront", denim_jacket: "workfront", marshal: "shirtcollar", waiter: "shirtcollar", valet: "shirtcollar", bartender: "shirtcollar", tuxedo: "suitfront" };
   const SLEEVE_OF = { tee: "short", polo: "short", tunic: "short", frock: "short", braces: "roll", shirt: "short", tank: null, coat: "long", work: "long", check: "long", suit: "long", suit2: "long", knit: "long", cardi: "long", hood: "long", wind: "long", boiler: "long", porter: "long", western: "long", silk: "long", hoodie: "long", puffer: "long", varsity: "long", denimj: "long", bomber: "long", parka: "long", leathj: "long", blazer: "long", hoody: "long", blouse: "long", mesh: "long", crop: "short" };
   const hex6 = (h) => ("00000" + (h >>> 0).toString(16)).slice(-6);
   const dimHex = (h, k) => (Math.round((h >> 16 & 255) * k) << 16) | (Math.round((h >> 8 & 255) * k) << 8) | Math.round((h & 255) * k);
   const _fixed = new WeakMap();
   function fixOf(rec, ch) {
     if (!rec || !on("CITY_CLOTH_SHAPE")) return null;
-    const suit = rec.formal === "suit" || rec.id === "suit", key = suit && CBZ.cityPaintedBodyHex ? CBZ.cityPaintedBodyHex(rec, ch) : null;      // (a suit's cloth is its style's: asked of what was painted)
+    const suit = rec.formal === "suit" || rec.id === "suit", key = (suit || rec.id === "tuxedo") && CBZ.cityPaintedBodyHex ? CBZ.cityPaintedBodyHex(rec, ch) : null;      // (a suit's cloth is its style's: asked of what was painted)
     let by = _fixed.get(rec); if (!by) _fixed.set(rec, by = new Map()); let F = by.get(key); if (F) return F;
     const c = rec.colors || {}, cut = c.cut, gang = String(rec.id).indexOf("gang:") === 0, none = rec.id === "homeless" || rec.id === "stage" || rec.id === "militant" || rec.tier === "kid" || rec.tier === "institution" || typeof rec.kit === "string" || rec.composite;
     let neck = none ? null : suit ? (rec.uniform === "exec" || gang ? "peakfront" : "suitfront") : cut ? (gang && cut === "tee" && !c.tr ? null : NECK_OF[cut] || null) : NECK_ID[rec.id] || null;
-    let own = suit ? (key != null ? key : c.torso) : cut === "waist" ? (c.collar != null ? c.collar : 0xf2f0e8) : cut === "frock" || rec.id === "bartender" ? (c.collar != null ? c.collar : c.torso) : cut === "western" ? (c.collar != null ? c.collar : c.torso) : c.torso;
+    const dress = rec.id === "police" && c.rank === "chief"; if (dress) neck = "suitfront";
+    if (rec.id === "comp") { const P0 = CBZ.cityClothesTex ? (CBZ.cityClothesTex(rec, ch) || {}).parts : null; neck = !P0 ? null : c.blazer >= 0 ? "suitfront" : c.bomber >= 0 ? "standcollar" : P0.neck && (P0.neck.collar || P0.neck.tie != null || P0.neck.bow != null) ? "shirtcollar" : "crewneck"; }
+    let own = rec.id === "comp" ? (c.blazer >= 0 ? c.blazer : c.bomber >= 0 ? c.bomber : c.shirt) : suit || rec.id === "tuxedo" ? (key != null ? key : c.torso) : cut === "waist" ? (c.collar != null ? c.collar : 0xf2f0e8) : rec.id === "waiter" ? 0xeceae4 : cut === "frock" || rec.id === "bartender" ? (c.collar != null ? c.collar : c.torso) : cut === "western" ? (c.collar != null ? c.collar : c.torso) : c.torso;
     if (c.open) neck = null;
     if (cut === "suit2") { neck = "suitfront"; own = c.torso; }
     const worn = rec.worn, list = [];
-    if (/cloak|shawl|blanket|scarf|furcoat|rigshirt|carrier|riotgear|vest\b|whitecoat|labcoat|furhood|robe|furshrug|neckrag|muffler/.test(worn || "") || (worn && worn.indexOf("gilet") >= 0)) neck = null;
+    if (/cloak|shawl|blanket|scarf|furcoat|rigshirt|carrier|riotgear|vest\b|whitecoat|labcoat|furhood|robe|furshrug|neckrag|muffler/.test(worn || "") || (worn && worn.indexOf("gilet") >= 0)) neck = worn === "hivest" ? neck : null;
     const hexW = worn && rec.wornHex != null ? rec.wornHex : own;
     if (neck && own != null) list.push(own === hexW ? neck : neck + "@" + hex6(own));
-    if (suit && neck || cut === "suit" || cut === "blazer" && c.collar != null || rec.id === "waiter" || rec.id === "driver") list.unshift("dresscollar@" + hex6((cut === "suit" || cut === "blazer") && c.collar != null ? c.collar : 0xecebe6));      // (the shirt's own collar, inside the jacket's)
+    // (what is tied round it: read off the garment that was painted, or said by the cut)
+    const PP = !none && CBZ.cityClothesTex ? (CBZ.cityClothesTex(rec, ch) || {}).parts : null, N = PP && (PP.tied ? PP.tied : PP.neck);
+    const tied = none ? null : cut === "waist" ? (c.tie === 1 ? "tieshort@" + hex6(c.accent) : c.tie === 2 ? "bow@" + hex6(c.accent) : null) : N && N.tie != null ? (N.vest ? "tieshort@" : "tie@") + hex6(N.tie) : N && N.bow != null ? "bow@" + hex6(N.bow) : null;
+    if (tied && (neck || suit)) list.push(tied);
+    const hasNeck = !!(neck && own != null);
+    if (suit && neck || cut === "suit" || cut === "blazer" && c.collar != null || cut === "suit2" || rec.id === "tuxedo" || dress || rec.id === "comp" && c.blazer >= 0) list.unshift("dresscollar@" + hex6((cut === "suit" || cut === "blazer" || cut === "suit2") && c.collar != null ? c.collar : N && N.shirt != null ? N.shirt : 0xecebe6));      // (the shirt's own collar, inside the jacket's)
     // (a shirt that is tucked in shows the belt it is tucked behind; a duty belt is its own)
     if (!none && !rec.duty && !worn && /^(shirt|check|braces|polo|western)$/.test(cut || "") && !(c.skirt)) list.push("belt");
-    if (worn) list.push(worn);
-    let slv = none ? null : c.short ? "short" : cut ? ((cut === "shirt" || cut === "crop") && c.long ? "long" : cut === "waist" ? (c.rolled ? "roll" : "long") : gang && cut === "tee" && !c.tr ? null : SLEEVE_OF[cut] || null) : suit || /^(police|precinct|sheriff|security|corrections|ranger|driver|pilot|mariner|office|farmer|coveralls|leather|denim_jacket|tactical|waiter|hunter|hiker|ski|ski_patrol|racer|groundcrew|ems|chef|marshal|detective|busdriver|cabincrew|blouse)$/.test(rec.id) ? "long" : null;
+    /* A SHIRT WORN OUT IS ONE SHIRT (character.js humanShirtHem): how far under the belt it hangs,
+       in metres. It was a tucked one with a skirt of its own colour tied on under it. */
+    const parts = worn ? worn.split("+") : [], loose = parts.indexOf("longhem") >= 0 ? 0.100 : parts.indexOf("hem") >= 0 ? 0.062 : !worn && /^(hoody|tee|knit|cardi|tunic|jersey)$/.test(cut || "") && !c.skirtc && !c.skirt && !rec.duty && !none ? 0.050 : PP && PP.out && !rec.duty && !c.skirtc && !c.skirt ? 0.045 : 0;
+    const rest = parts.filter((k) => k !== "hem" && k !== "longhem" && k !== "tails" && k !== "checktails"); if (rest.length) list.push(rest.join("+"));
+    let slv = none ? null : c.short ? "short" : cut ? ((cut === "shirt" || cut === "crop") && c.long ? "long" : cut === "waist" ? (c.rolled ? "roll" : "long") : gang && cut === "tee" && !c.tr ? null : SLEEVE_OF[cut] || null) : suit || /^(police|precinct|sheriff|security|corrections|ranger|driver|pilot|mariner|office|farmer|coveralls|leather|denim_jacket|tactical|waiter|hunter|hiker|ski|ski_patrol|racer|groundcrew|ems|chef|marshal|detective|busdriver|cabincrew|blouse|comp)$/.test(rec.id) ? "long" : null;
     // (a dress shirt shows a finger's breadth of itself at the wrist)
-    const slvHex = cut === "suit" || suit ? 0xeceae4 : cut === "waist" ? (c.collar != null ? c.collar : 0xf2f0e8) : cut === "frock" ? (c.collar != null ? c.collar : c.torso) : c.arms != null && cut !== "varsity" ? c.arms : c.torso;
-    F = { worn: list.length ? list.join("+") : undefined, hex: list.length === 1 && list[0] === neck ? own : hexW, cuffs: [[slv, slvHex != null ? dimHex(slvHex, 0.92) : 0x808080]].concat(c.shorts ? [["shorts", dimHex(c.legs != null ? c.legs : 0x4a4a42, 0.95)]] : []) };
+    const slvHex = cut === "suit" || suit ? 0xeceae4 : cut === "waist" ? (c.collar != null ? c.collar : 0xf2f0e8) : cut === "frock" ? (c.collar != null ? c.collar : c.torso) : rec.id === "comp" ? own : c.arms != null && cut !== "varsity" ? c.arms : c.torso;
+    F = { worn: list.length ? list.join("+") : undefined, hex: list.length === 1 && list[0] === neck ? own : hexW, neck: hasNeck, loose, cuffs: [[slv, slvHex != null ? dimHex(slvHex, 0.92) : 0x808080]].concat(c.shorts ? [["shorts", dimHex(c.legs != null ? c.legs : 0x4a4a42, 0.95)]] : []) };
     by.set(key, F); return F;
+  }
+  // hangs on him what fixOf says his clothes have: how long the shirt, the collar, tie and coat over it, the cuffs, the cut of the legs
+  function sewOn(ch, fix, rec, c, pp) {
+    const s = ch.skinSlots;
+    if (CBZ.humanShirtHem) CBZ.humanShirtHem(ch, fix && fix.loose && !ch.child && ch.group && ch.group.userData.humanScale ? fix.loose / ch.group.userData.humanScale : 0);
+    if (CBZ.wornKit) CBZ.wornKit.wear(ch, fix ? fix.worn : rec && rec.worn, fix ? fix.hex : rec ? rec.wornHex : undefined);
+    if (CBZ.wornKit && CBZ.wornKit.cuffs) { CBZ.wornKit.cuffs(ch, fix && fix.cuffs); CBZ.wornKit.legs(ch, rec && rec.leg, !!c.shorts); }
+    // (a round neck is a ring of ribbing on the shoulders, not a stand-up collar with a ring on it)
+    // (_bareNeck, clothes.js: hidden on purpose. The sweep that mends holes in clothes took a hidden band for one, and
+    // put everybody in a round neck into a plain jumper)
+    if (s.collar) { const crew = !!(fix && fix.neck); if (crew) { ch._bareNeck = true; for (const m of s.collar) if (m) m.visible = false; } else if (ch._crewHid && !(pp && pp.bareNeck)) { ch._bareNeck = false; for (const m of s.collar) if (m) m.visible = true; } ch._crewHid = crew; }
   }
   function recolorRig(ch, c, rec, opts) {
     if (!ch || !ch.skinSlots || !c) return false;
@@ -895,7 +916,8 @@
       if (ch._bandana && CBZ.cityAttachBandana) CBZ.cityAttachBandana(ch, null);
       detailKit(ch, null);
       if (CBZ.dutyKit) CBZ.dutyKit.wear(ch, null);
-      if (CBZ.wornKit) { CBZ.wornKit.wear(ch, null); CBZ.wornKit.cuffs(ch, null); CBZ.wornKit.legs(ch, null); }
+      // (what he put together in his closet has a collar, a tie and lapels like anybody's: a President's own suit was the only one without)
+      sewOn(ch, fixOf(ch._compRec, ch), null, {}, null);
       if (CBZ.combatKit && ch._combatKit) CBZ.combatKit.strip(ch);
       paintGloves(ch, null);
       if (CBZ.tattoo) CBZ.tattoo.refresh(ch);
@@ -993,12 +1015,7 @@
     // WHAT HANGS OVER IT (entities/wornkit.js): rec.worn names it, a coat's
     // skirts, a blanket, a sack; any other fit takes it off.
     const fix = fixOf(rec, ch);
-    if (CBZ.wornKit) CBZ.wornKit.wear(ch, fix ? fix.worn : rec && rec.worn, fix ? fix.hex : rec ? rec.wornHex : undefined);
-    if (CBZ.wornKit && CBZ.wornKit.cuffs) { CBZ.wornKit.cuffs(ch, fix && fix.cuffs); CBZ.wornKit.legs(ch, rec && rec.leg, !!c.shorts); }
-    // (a round neck is a ring of ribbing on the shoulders, not a stand-up collar with a ring on it)
-    // (_bareNeck, clothes.js: hidden on purpose. The sweep that mends holes in clothes took a hidden band for one, and
-    // put everybody in a round neck into a plain jumper)
-    if (s.collar) { const crew = !!(fix && fix.worn && fix.worn.indexOf("crewneck") === 0); if (crew) { ch._bareNeck = true; for (const m of s.collar) if (m) m.visible = false; } else if (ch._crewHid && !(pp && pp.bareNeck)) { ch._bareNeck = false; for (const m of s.collar) if (m) m.visible = true; } ch._crewHid = crew; }
+    sewOn(ch, fix, rec, c, pp);
     // THE LIFE BEHIND THE CLOTHES: a record that says what it did to the body
     // (rec.groom) is that person, not only his coat. Your own face stays yours,
     // and so does a dead man's who is left in somebody else's clothes: a body
@@ -2535,7 +2552,7 @@
     const a = /clubgoer|club member|vip patron|club girl|out on the town/i.test(title) ? "nightlife" : spec.archetype || "";
     // the ones beside the President: half of them have a coat over it
     if (/secret service|close protection/i.test(title) && h32(seed, 311) % 2) return dressed("detail:coat", CAT.detail, { worn: "longcoat", wornHex: 0x17181c, colors: { gloves: 0x101114 } });
-    if (/\bjudge\b|magistrate/i.test(title)) return tradeRecord("judge" + (isFem(spec) ? "f" : "m"), { name: "The Robe", tier: "law", who: "the bench", ink: "" }, { cut: "coat", torso: 0x17171a, collar: 0xf0ece0, tie: 1, legs: 0x17171a, foot: isFem(spec) ? "court" : "oxford", worn: "robe", wornHex: 0x1b1b1f, groom: { life: 4 } }, isFem(spec));
+    if (/\bjudge\b|magistrate/i.test(title)) return tradeRecord("judge" + (isFem(spec) ? "f" : "m"), { name: "The Robe", tier: "law", who: "the bench", ink: "" }, { cut: "coat", torso: 0x17171a, collar: 0xf0ece0, tie: 1, legs: 0x17171a, foot: isFem(spec) ? "court" : "oxford", worn: "robe+jabot@f0ece0", wornHex: 0x1b1b1f, groom: { life: 4 } }, isFem(spec));
     // the desks that recruit and the men at the top wear their rank, not a jumper
     if (/desk sergeant/i.test(title)) return dressed("rank:sergeant", CAT.police, LAW_RANK.sergeant);
     if (/police commissioner|police chief/i.test(title)) return dressed("rank:chief", CAT.police, LAW_RANK.chief);
@@ -2804,10 +2821,10 @@
     { re: /collector|\bmuscle\b|enforcer|holding your people|\bheavy\b/, name: "Black Leather", who: "who comes for it", tier: "street", ink: "block", m: [
       { cut: "coat", torso: 0x1b1a1c, collar: 0x5a1f24, legs: 0x23252b, foot: "combat", worn: "longcoat", gloves: 0x0f1012, groom: TOUGH },
       { cut: "work", torso: 0x1f1c1c, collar: 0x8d9095, accent: 0x2c2826, legs: 0x2b3340, denim: 1, wear: 1, foot: "combat", gloves: 0x0f1012, groom: { life: 5, hair: "buzz", beard: "goatee" } },
-      { cut: "leathj", torso: 0x17181c, collar: 0x8a8f96, legs: 0x2b3340, denim: 1, leg: "slim", foot: "combat", gloves: 0x0f1012, worn: "walletchain", hat: "flatcap", hatHex: 0x26282d, groom: { beard: "full", life: 5 } }] },
+      { cut: "leathj", torso: 0x17181c, collar: 0x8a8f96, legs: 0x2b3340, denim: 1, leg: "slim", foot: "combat", gloves: 0x0f1012, hat: "flatcap", hatHex: 0x26282d, groom: { beard: "full", life: 5 } }] },
     { re: /\bbiker\b/, name: "Road Leathers", hard: 1, who: "whoever rides", tier: "street", ink: "trad", m: [
-      { cut: "work", torso: 0x1d1a19, collar: 0x8f8b82, accent: 0x2c2826, legs: DENIM, denim: 1, wear: 2, foot: "combat", worn: "walletchain", hat: "headband", hatHex: 0x7a2a22, groom: { life: 4, beard: "full", hair: "long" } },
-      { cut: "tee", torso: 0x26282c, mark: 9, accent: 0xb87a3a, legs: 0x2a3340, denim: 1, wear: 2, foot: "combat", hat: "bandana", hatHex: 0x7a1f1f, worn: "cut+walletchain", groom: { life: 4, beard: "full" } }], f: [
+      { cut: "work", torso: 0x1d1a19, collar: 0x8f8b82, accent: 0x2c2826, legs: DENIM, denim: 1, wear: 2, foot: "combat", hat: "headband", hatHex: 0x7a2a22, groom: { life: 4, beard: "full", hair: "long" } },
+      { cut: "tee", torso: 0x26282c, mark: 9, accent: 0xb87a3a, legs: 0x2a3340, denim: 1, wear: 2, foot: "combat", hat: "bandana", hatHex: 0x7a1f1f, worn: "cut", groom: { life: 4, beard: "full" } }], f: [
       { cut: "work", torso: 0x1d1a19, collar: 0x7a2a22, accent: 0x2c2826, legs: 0x23262c, wear: 1, foot: "combat", groom: { hair: "long" } }] },
     { re: /drifter|hitchhiker/, name: "Roadside Layers", who: "whoever is on his way", tier: "street", m: [
       { cut: "work", torso: 0x5b4a34, collar: 0x8a8474, accent: 0x7a6a4c, legs: 0x4a4a3f, wear: 2, dust: 1, foot: "work", hat: "cowboy:old", hatHex: 0x5f4e38, worn: "bedroll", groom: { life: 2, beard: "full", hair: "long" } }], f: [
@@ -2976,8 +2993,8 @@
     { re: /^(?!.*arch:(professional|office|exec)).*federal agent|^agent\b/, name: "Raid Jacket", who: "the bureau", tier: "law", ink: "", m: [
       { cut: "wind", torso: 0x1c2740, collar: 0xe9eaec, accent: 0xe2b53a, mark: 5, legs: 0x2b2e36, foot: "oxford", duty: "detective" }], f: [
       { cut: "wind", torso: 0x1c2740, collar: 0xe9eaec, accent: 0xe2b53a, mark: 5, legs: 0x2b2e36, foot: "loafer", duty: "detective", groom: { hair: "pony" } }] },
-    { re: /chief of staff|campaign manager|speechwriter|scheduler/, name: "Jacket Off, Sleeves Up", who: "the corridor", tier: "work", ink: "", m: [
-      { cut: "waist", torso: 0x2c2f38, collar: 0xe3ecf4, accent: 0x7a2432, tie: 1, rolled: 1, legs: 0x2c2f38, foot: "oxford", worn: "pass" }], f: [
+    { re: /chief of staff|campaign manager|speechwriter|scheduler/, name: "Jacket Off", who: "the corridor", tier: "work", ink: "", m: [
+      { cut: "waist", torso: 0x2c2f38, collar: 0xe3ecf4, accent: 0x7a2432, tie: 1, legs: 0x2c2f38, foot: "oxford", worn: "pass" }], f: [
       { cut: "suit2", torso: 0x4a3a56, collar: 0xf2f0e8, accent: 0x2b2233, legs: 0x2b2e36, foot: "court", worn: "pass", groom: { hair: "bob" } }] },
     { re: /\bstudent\b/, name: "Books and a Hood", who: "the lecture hall", tier: "street", m: [
       { cut: "hood", torso: 0x4a5f86, collar: 0xe6e3da, legs: DENIM, denim: 1, wear: 1, foot: "sneaker", shoes: 0xe9e7e0, worn: "rucksack" },
@@ -3159,7 +3176,7 @@
      Owner: "bums looking much scarier". They were four shades of drab on the
      cleanest young men in the city: a brown leotard, combed hair, new trainers.
      What frightens at night is real: a shape that is not a body's (a coat to the
-     shins on a rope, a blanket, a sack), no face under the hood, a beard nobody
+     shins, a blanket, a sack), no face under the hood, a beard nobody
      cut, a man bent over with one leg dragging, who smiles and has no teeth.
      Five people. Each row is one record, made once, so everybody dealt the same
      man shares his atlas, his coat and his hood in the crowd's sets.
@@ -3172,7 +3189,7 @@
      look: what is painted under it (clothes.js PAINT.homeless). sex: only he, or only she. */
   const BANDAGE = 0xb9ad92;
   const ROUGH = [
-    { look: "coat", worn: "ropecoat", hat: "beanie:slip", capColor: 0x4b2c24, gloves: 0x3a332a, foot: "pair", hair: "long", limp: 0.45, tic: "mutter",
+    { look: "coat", worn: "wintercoat", hat: "beanie:slip", capColor: 0x4b2c24, gloves: 0x3a332a, foot: "pair", hair: "long", limp: 0.45, tic: "mutter",
       cloth: [{ torso: 0x3b352d, collar: 0x7a6330, legs: 0x2d2c2b }, { torso: 0x3b352d, collar: 0x5c3034, legs: 0x3a3d42 }] },
     { look: "parka", worn: "parka", hat: "hood", capColor: 0x2b2e33, gloves: BANDAGE, foot: "twotaped", hair: "locs", limp: 0, hood: 1, tic: "stare",
       cloth: [{ torso: 0x4a4a36, collar: 0x2b2e33, legs: 0x35393f }, { torso: 0x4a4a36, collar: 0x33292a, legs: 0x4b4437 }] },
