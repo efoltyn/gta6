@@ -1692,8 +1692,19 @@
   }
   /* A PLAN KNOWS THE PAINT ITS CALLER ASKED FOR, NOT WHAT THE STREET PUTS OVER IT: `r.look()` (city/buildings.js cityShellSkin)
      says so, half a millisecond a building, and is asked when the copy is drawn, not when the world is made. */
+  /* WHAT MAKES ONE KNOW IT FROM AFAR: its gable, its false front, its tower, its porch, measured off the real one once
+     (tools/far-roofs.mjs, tools/far-downtown.mjs). [wide, deep, high, parapet, solids]; a building that has changed since is not that one. */
+  function roofOf(f) {
+    const T = CBZ.farRoofs, X = Math.round(f.x), Z = Math.round(f.z);
+    if (T) for (const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {       // (half a metre rounds either way)
+      const q = T[(X + a) + "," + (Z + b)];
+      if (!q || Math.abs(q[0] - f.w) > 0.3 || Math.abs(q[1] - f.d) > 0.3 || Math.abs(q[2] - f.h) > 0.3) continue;
+      f.over = q[4]; f.v.par = q[3]; return;
+    }
+  }
   function fabricOf(r) {
     const f = wearWalls(fabricPlain(r), r);
+    roofOf(f);
     if (typeof r.look === "function") f.look = function () {
       f.look = null;
       let k = null; try { k = r.look(); } catch (e) { k = null; }
@@ -1737,7 +1748,7 @@
     return {
       type: (r.facade === "office" || r.facade === "retail") && st >= 4 ? "office" : "apt",
       x: r.x, z: r.z, y: r.y || 0, w: r.w, d: r.d, h: h, st: st, fh: fh,
-      style: style, wall: hexOf(r.color), glass: 0x46505a, roof: roof === "mansard" ? "mansard" : "flat", uniform: true,
+      style: style, wall: hexOf(r.color), glass: 0x46505a, roof: roof === "mansard" ? "mansard" : "flat", uniform: true, bare: true,
       v: { bay: bay, par: r.par > 0.2 && r.par < 3 ? r.par : 0.9, vbits: r.lived ? 32 : 0 },      // (its type says only that it is no tall office; its lot says whether it is flats)
     };
   }

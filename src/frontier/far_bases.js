@@ -33,6 +33,9 @@
       for(let i=0;i+1<line.length;i++){const flat=Math.abs(line[i+1][0]-line[i][0])>Math.abs(line[i+1][1]-line[i][1])*.7;face([A[i],A[i+1],B[i+1],B[i]],flat?roof:i&&right!=null&&line[i][0]>0?right:wall);}
       face(A.slice().reverse(),front==null?wall:front);face(B,wall);};
     const box=(x,z,yaw,w,d,y0,y1,roof,wall,front)=>body(x,z,yaw,[[-w/2,y0],[-w/2,y1],[w/2,y1],[w/2,y0]],d,roof,wall,front);
+    // eight sides about a middle, [how wide from it to a side, how high] from one to the next; and four sides that lean out
+    const turned=(x,z,yaw,L,hex)=>{for(let i=0;i+1<L.length;i++)for(let k=0;k<8;k++){const at=(q,j)=>{const a=(k+j)*Math.PI/4+Math.PI/8-(yaw||0),r=q[0]/Math.cos(Math.PI/8);return[x+Math.cos(a)*r,q[1],z+Math.sin(a)*r];};face([at(L[i],1),at(L[i],0),at(L[i+1],0),at(L[i+1],1)],hex);}};
+    const cup=(x,z,yaw,w0,y0,w1,y1,hex)=>{const s=Math.sin(yaw||0),c=Math.cos(yaw||0),at=(u,v,y)=>[x+u*c+v*s,y,z-u*s+v*c],E=[[-1,1],[1,1],[1,-1],[-1,-1]];for(let k=0;k<4;k++){const a=E[k],b=E[(k+1)%4];face([at(a[0]*w0/2,a[1]*w0/2,y0),at(b[0]*w0/2,b[1]*w0/2,y0),at(b[0]*w1/2,b[1]*w1/2,y1),at(a[0]*w1/2,a[1]*w1/2,y1)],hex);}};
     const vault=(w,h,foot,n)=>{const L=[];if(foot)L.push([-w/2,0]);for(let i=0;i<=n;i++){const a=Math.PI*(1-i/n);L.push([Math.cos(a)*w/2,(foot||0)+Math.sin(a)*h]);}if(foot)L.push([w/2,0]);return L;};
     const mound=(w,top,h)=>[[-w/2,0],[-top/2,h],[top/2,h],[w/2,0]];
 
@@ -56,7 +59,10 @@
       flat:b=>box(b.x,b.z,0,b.w-1,b.d-1,0,b.h,0x6c6d6c,0x7d858c),
       hangar:b=>body(b.x,b.z,b.yaw,vault(b.w-1.4,6.6,7.9,8),b.d-1.6,0x777d84,0x7b8178,MOUTH),
       has:b=>body(b.x,b.z,b.yaw,vault((b.inner||b.w-6)+1,9.3,0,8),b.d-1,0x7d7a72,0x807d74,MOUTH),
-      tower:b=>{const h=b.h||24;box(b.x,b.z,b.yaw,10.4,8.4,0,4,0x6d706e,0x8b8b83);box(b.x,b.z,b.yaw,5,5,4,h,0x8b8b83,0x8b8b83);box(b.x,b.z,b.yaw,7,7,h-.4,h+3.6,0x6d706e,0x4d5557);},
+      // (city/airport_kit.js P.tower as the field and the fort raise it: the house at its foot, the eight-sided shaft, the drum that widens under the cab, glass that leans out, the roof over it)
+      tower:b=>{const h=b.h||24,y=b.yaw,C=0x8b8b83,D=0x4b4f52;box(b.x,b.z,y,11.7,9.7,0,7,D,C);box(b.x,b.z,y,12,10,7,7.3,D,D);
+        turned(b.x,b.z,y,[[3.15,7],[3,h-3.4]],C);turned(b.x,b.z,y,[[3,h-3.4],[3.7,h-.45]],C);box(b.x,b.z,y,8.9,8.9,h-.4,h+.9,C,C);
+        cup(b.x,b.z,y,8.6,h+.9,9.8,h+3.4,0x4d5557);box(b.x,b.z,y,11.6,11.6,h+3.4,h+3.95,0x6d706e,D);box(b.x,b.z,y,2.6,2.6,h+3.95,h+5,0x9a9d9c,0x9a9d9c);},
       fuelfarm:b=>{const r=(b.r||6)-.3,h=(b.h||9)-.2;for(const t of b.tanks||[]){box(b.x+t[0],b.z+t[1],0,r*1.94,r*.8,0,h,0xc0c2bb,0xafb2aa);box(b.x+t[0],b.z+t[1],Math.PI/4,r*1.94,r*.8,0,h,0xc0c2bb,0xafb2aa);box(b.x+t[0],b.z+t[1],Math.PI/2,r*1.94,r*.8,0,h,0xc0c2bb,0xafb2aa);box(b.x+t[0],b.z+t[1],-Math.PI/4,r*1.94,r*.8,0,h,0xc0c2bb,0xafb2aa);}},
       building:b=>box(b.x,b.z,b.yaw,b.w-.9,b.d-.9,0,3.1*(b.storeys||1)+.2,0x464746,b.id==="hq"?0x474940:0x4d5046),
       firestation:b=>box(b.x,b.z,b.yaw,b.w-1.2,b.d-1.2,0,5,0x6c6d6c,0x8d8780),
