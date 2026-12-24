@@ -64,6 +64,7 @@
   let loading = null;
   function template(kind) {
     if (art[kind]) return art[kind];
+    if (GUNS[kind].make) { const q = GUNS[kind].make(); if (q) q.traverse(function (o) { if (o.isMesh) o.geometry._shared = o.material._shared = true; }); return (art[kind] = q || null); }      // (one that is drawn elsewhere: city/flak.js)
     const M = CBZ.milModels; if (!M || !M.build || (M.has && !M.has(GUNS[kind].unit))) return null;
     let made = null; try { made = M.build(GUNS[kind].unit, {}); } catch (e) { made = null; }
     const t = made && made.rig && made.rig.turret; if (!t) return null;
@@ -85,7 +86,7 @@
     const T = template(m.kind); if (!T) return false;
     const t = T.clone(true); m.turret = t; m.gunN = t.getObjectByName("gun"); m.tube = t.getObjectByName("tube"); m.muz = t.getObjectByName("muzzle"); m.box = t.getObjectByName("ammo"); m.shieldN = t.getObjectByName("shield");
     if (m.shieldN) m.shieldN.visible = m.shield > 0;
-    t.position.y = m.high; m.root.add(t);
+    t.position.y = m.high; m.root.add(t); if (m.G.bare) { m.root.traverse(function (o) { if (o.isMesh) o.userData.gunMount = true; }); if (m.gunner && !m.you && !m.gunner.dead) grips(m, m.gunner); return true; }
     if (!steel) { steel = new THREE.MeshLambertMaterial({ color: 0x3b3a37 }); steel._shared = true; }
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.062, m.high, 10), steel); post.position.y = m.high / 2; post.castShadow = true; m.root.add(post);
     const foot = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.03, 0.46), steel); foot.position.y = 0.015; m.root.add(foot);
@@ -111,7 +112,7 @@
     o = o || {};
     const kind = GUNS[o.gun] ? o.gun : "dshk", G = GUNS[kind], at = o.y != null ? { x: o.x || 0, y: o.y, z: o.z || 0, on: o.on || "bed" } : place(car, o.on);
     if (!at) return null;
-    const m = { car: car, kind: kind, G: G, host: bodyOf(car), root: new THREE.Group(), on: at.on, high: at.on === "roof" ? 0.42 : 1.195, turret: null, yaw: o.yaw || 0, pitch: 0.05, home: o.yaw || 0, arc: o.arc || PI,
+    const m = { car: car, kind: kind, G: G, host: bodyOf(car), root: new THREE.Group(), on: at.on, high: G.high || (at.on === "roof" ? 0.42 : 1.195), turret: null, yaw: o.yaw || 0, pitch: 0.05, home: o.yaw || 0, arc: o.arc || PI,
       rounds: o.rounds != null ? o.rounds : 300, belt: G.belt, reload: 0, cool: 0, burst: 0, held: false, by: null, heat: 0, kick: 0, track: 0, last: null, lastT: -9, t: 0, gunner: null, shield: o.shield === false ? 0 : 60, shots: 0, hits: 0, dead: false };
     m.auto = o.y == null ? (o.on || "auto") : null;
     m.root.name = "gunmount"; m.root.position.set(at.x, at.y, at.z); m.host.add(m.root);
@@ -225,6 +226,13 @@
     const C = CBZ.cityCars; if (C) for (let i = 0; i < C.length; i++) { const c = C[i]; if (c && c !== mine && c.pos && !c.dead && !(P && P._vehicle === c && P.driving)) test(c, 1.15, 0.1, 1.9, "car"); }
     return best ? { a: best === you ? best : best, t: bt, what: what } : null;
   }
+  // the first machine in the air on the line: the same asks a rifle makes (systems/fpsmode.js)
+  function aloft(o, d, max) {
+    let best = null; const ask = function (f, hurt) { if (!f) return; let r = null; try { r = f(o.x, o.y, o.z, d.x, d.y, d.z, max); } catch (e) {} if (r && (!best || r.dist < best.t)) best = { t: r.dist, hurt: function (n, from) { try { hurt(r, n, from); } catch (e) {} } }; };
+    const light = function (r, n, f) { if (r.hitBullet) r.hitBullet(n, f.x, f.z, r.rec); };
+    ask(CBZ.cityAircraftRayTest, function (r, n, f) { CBZ.cityAircraftDamage(n, f.x, f.z); }); ask(CBZ.cityCivilAircraftRayTest, function (r, n) { CBZ.cityDamageCivilAircraft(r.rec, n, r, { byPlayer: true }); }); ask(CBZ.cityPoliceAirRayTest, light); ask(CBZ.cityAirTrafficRayTest, light);
+    return best;
+  }
   function round(m) {
     const G = m.G; if (!m.turret || !m.muz) return;
     m.root.updateWorldMatrix(true, true); m.muz.getWorldPosition(_a); m.muz.getWorldDirection(_b);
@@ -236,12 +244,14 @@
     let max = G.range, wall = false;
     if (CBZ.rayColliders) { try { if (CBZ.rayColliders(o.x, o.y, o.z, d.x, d.y, d.z, max, _hit)) { max = _hit.t; wall = true; } } catch (e) {} }
     for (let t = 6; t < max; t += 6) { const x = o.x + d.x * t, z = o.z + d.z * t, y = CBZ.floorAt ? CBZ.floorAt(x, z, o.y + d.y * t + 1) : 0; if (o.y + d.y * t < y) { max = t - 2; wall = true; break; } }
-    const h = victim(m, o, d, max), T = h ? h.t : max, by = m.by || m.gunner, you = m.you;
+    let h = victim(m, o, d, max); const fly = G.air ? aloft(o, d, h ? h.t : max) : null; if (fly) h = null; const T = fly ? fly.t : h ? h.t : max, by = m.by || m.gunner, you = m.you;
     const e = { x: o.x + d.x * T, y: o.y + d.y * T, z: o.z + d.z * T };
     if (CBZ.tracer) { try { CBZ.tracer(o, e, { muzzleScale: 1.35, hit: !!h, shooter: by, weapon: G.voice, tracer: m.shots % 3 === 0 ? true : undefined, mm: 12.7, v: G.v, byPlayer: you, brass: true }); } catch (err) {} }
-    if (CBZ.sfx) { const P = CBZ.player && CBZ.player.pos; CBZ.sfx("shoot_lmg", { pitch: 0.76, volume: 0.95, dist: P ? Math.hypot(P.x - o.x, P.z - o.z) : 0, force: true }); }
+    if (CBZ.sfx) { const P = CBZ.player && CBZ.player.pos; CBZ.sfx(G.sound || "shoot_lmg", { pitch: G.pitch || 0.76, volume: G.loud || 0.95, dist: P ? Math.hypot(P.x - o.x, P.z - o.z) : 0, force: true }); }
     m.shots++; m.belt--; m.rounds--; m.heat = Math.min(1, m.heat + 0.012); m.kick = 1;
     m.kg -= G.roundKg; m.car.loadKg = Math.max(0, (m.car.loadKg || 0) - G.roundKg);
+    // (a shell with a fuse: it goes off where it strikes, or up there when its time is over)
+    if (G.air) { if (fly) { m.hits++; fly.hurt(G.air * (0.8 + rng() * 0.4), o); } if (CBZ.flak && (fly || !wall && !h)) CBZ.flak.puff(e.x, e.y, e.z); }
     if (h) {
       m.hits++;
       const imp = { fromX: o.x, fromZ: o.z, dir: d, attacker: by, byPlayer: !!you, force: 7, fling: 3, cause: "shot", cal: "12.7" };
@@ -281,7 +291,7 @@
       if (m.held && m.gunner && !m.gunner.dead && m.reload <= 0 && m.belt > 0) {
         while (m.cool <= 0 && m.belt > 0) { round(m); m.burst++; m.cool += 1 / m.G.rof; if (!m.you && m.burst >= m.G.burst) { m.burst = 0; m.cool += m.G.pause * (0.8 + rng() * 0.5); break; } }
       } else { m.burst = 0; if (m.cool < 0) m.cool = 0; }
-      if (m.turret) { m.turret.rotation.y = m.yaw; if (m.gunN) m.gunN.rotation.x = -m.pitch; if (m.tube) m.tube.position.z = -0.035 * m.kick; if (m.box) m.box.visible = !(m.reload > m.G.change * 0.35 && m.reload < m.G.change * 0.85); }
+      if (m.turret) { m.turret.rotation.y = m.yaw; if (m.gunN) m.gunN.rotation.x = -m.pitch; if (m.tube) m.tube.position.z = -(m.G.recoil || 0.035) * m.kick; if (m.box) m.box.visible = !(m.reload > m.G.change * 0.35 && m.reload < m.G.change * 0.85); }
     }
   }
   /* A GUNNER'S EYE, for whoever drives a crew (city/militantroad.js, the army):

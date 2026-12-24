@@ -981,7 +981,9 @@
         }
         continue;
       }
-      const combat = !!(t.rage || t.npcWanted || t.state === "fight" || t.state === "flee" || t.state === "shoot");
+      if (t._mount) continue;                                  // (he stands at a gun: city/gunmount.js has him)
+      const duty = !!(CBZ.flak && CBZ.flak.duty(t)); if (duty) { t.rage = null; if (t.state === "fight" || t.state === "shoot") t.state = "walk"; }      // (to the guns, whatever else there is)
+      const combat = !duty && !!(t.rage || t.npcWanted || t.state === "fight" || t.state === "flee" || t.state === "shoot");
       if (combat) { if (t._squad && (t._propBed || t._propSeat || t.moveOrder || t._load) && CBZ.baseDay) CBZ.baseDay.release(t); t.pause = 0; t.activityState = t.state; continue; }
       // HIS DAY (city/baseday.js): work, the mess, his bed. On parade it hands him back
       if (t._squad && CBZ.baseDay && CBZ.baseDay.tick(t, dt)) continue;
@@ -1135,7 +1137,8 @@
     CBZ.fortStoreParts = [];
     const host = {
       root: BASE, y: 0, worldY: 0, axisAligned: true, ladderRoot: root,
-      groundName: "military-island-surface", dirt: "#6b5d44",
+      groundName: "military-island-surface", dirt: "#6b5d44", srgb: true,        // (its colours are paint, the renderer counts light: read as light, dark earth was white at noon)
+     
       lodLights: "fort-brandt",        // the field's lights join the city's LOD lights (core/lodlights.js)
       toWorld: function (lx, lz) { return { x: CEN_X + lx, z: CEN_Z + lz }; },
       solid: function (lx, lz, w, d, y0, y1) { return col(CEN_X + lx, CEN_Z + lz, w, d, y0, y1); },
@@ -1293,6 +1296,7 @@
     yield "stands";
     // THE BATTERY behind its earth walls: tents, mess, nets, ammunition (city/battery.js)
     if (CBZ.fortBattery && PLAN) yield* CBZ.fortBattery.raise(BASE, host, PLAN);
+    if (CBZ.flak && CBZ.fortBattery && PLAN) yield* CBZ.flak.raise(CBZ.fortBattery.flak(BASE, host));      // the guns round it (city/flak.js)
 
     // ---- PARADE GROUND — anchors are filled by real troops below ----
     const parW = PLAN ? W(PLAN.anchors.parade) : { x: CEN_X - 110, z: CEN_Z - 46 };
@@ -1382,11 +1386,11 @@
       const walks = PLAN && CBZ.baseDay ? pts.map(function (pt, k) { const q = CBZ.baseDay.rules.beat(PLAN, k, 0); return { x: CEN_X + q.x, z: CEN_Z + q.z }; }) : null;
       pts.forEach(function (pt, k) { if (walks && k < 10) trooper(walks[k].x, walks[k].z, null, null, function (p) { p._squad = { i: 100 + k, beat: k, q: null }; }); else trooper(pt.x, pt.z); });
     }
-    for (let i = 2; i < paradeAnchors.length; i++) drill(i);
-    // the eight of the battery, each where he is at this hour (city/battery.js, city/baseday.js)
+    // the eight of the battery, each where he is at this hour, before the ranks are filled: whoever is made after you have come may not appear before your eyes (city/battery.js, city/baseday.js)
     if (CBZ.fortBattery && CBZ.baseDay && PLAN) for (let i = 0; i < CBZ.fortBattery.men; i++) {
       const q = CBZ.fortBattery.first(PLAN, i); trooper(CEN_X + q.x, CEN_Z + q.z, { aggr: 0.4 }, null, function (p) { p._squad = { i: i, row: i >> 1, column: i & 1, battery: i, phase: null, q: null, rank: { x: CEN_X + q.x, z: CEN_Z + q.z, yaw: q.yaw } }; });
     }
+    for (let i = 2; i < paradeAnchors.length; i++) drill(i);
     yield "roster";
 
     // ========================================================================

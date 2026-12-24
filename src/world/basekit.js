@@ -316,7 +316,10 @@
     P.marks.rows = [{ x0: 76, x1: 204, z: -24 + 6 }, { x0: 76, x1: 204, z: -54 + 4.5 }, { x0: 76, x1: 204, z: -84 + 5.4 }];
 
     /* ---------------- AIR DEFENCE + ARTILLERY: revetments ---------------- */
-    pave("gravel", rect(76, -157, 204, -146), "battery-apron");
+    // bare earth from the back road to the cross road, and what the trucks have written into it: out of each pit, a bend each way
+    pave("gravel", rect(70, -187, 226, -146), "battery-apron").tone = "#7d6847";
+    P.ruts = []; [92, 124, 156, 188].forEach(function (x, i) { const L = function (d) { return [[x, -174], [x, -158], [x + d * 0.8, -153], [x + d * 5, -148.4], [x + d * 13, -145.4]]; }; P.ruts.push(L(1), L(-1)); if (i % 2) P.ruts.push([[x, -160], [x, -145]]); });
+    P.ruts.push([[70, -151.6], [110, -150.4], [160, -151.8], [226, -150.2]], [[226, -152.6], [204, -156], [203, -170], [212, -176]]);
     [["patriot", "Missile Launcher"], ["patriot", "Missile Launcher"], ["mlrs", "Rocket Artillery"], ["mlrs", "Rocket Artillery"]].forEach(function (v, i) {
       const x = 92 + i * 32;
       build("revetment", x, -166, 16, 19, { id: "revet" + i, open: "+z" });
@@ -806,9 +809,13 @@
       P.pave.forEach(function (p) {
         if (p.kind !== k) return;
         if (k === "grass") { R(p, SURF.grassL); c.globalAlpha = 0.35; for (let x = p.x0; x < p.x1; x += 8) R(rect(x, p.z0, x + 4, p.z1), SURF.grass); c.globalAlpha = 1; return; }
-        R(p, SURF[k] || SURF.concrete);
+        R(p, p.tone || SURF[k] || SURF.concrete);
       });
     });
+    // earth is not one colour, and wheels leave two lines in it
+    P.pave.forEach(function (p) { if (!p.tone) return; c.save(); c.beginPath(); c.rect(X(p.x0), Z(p.z0), (p.x1 - p.x0) * sx, (p.z1 - p.z0) * sz); c.clip(); for (let i = 0; i < 260; i++) { c.globalAlpha = 0.05 + rnd() * 0.08; c.fillStyle = rnd() < 0.6 ? "#4a3a24" : "#a48c62"; c.beginPath(); c.ellipse(X(p.x0 + rnd() * (p.x1 - p.x0)), Z(p.z0 + rnd() * (p.z1 - p.z0)), (1 + rnd() * 5) * sc, (0.6 + rnd() * 2) * sc, rnd() * 3, 0, 7); c.fill(); } c.restore(); });
+    (P.ruts || []).forEach(function (L) { [-1, 1].forEach(function (s) { [[1.3, 0.22], [0.5, 0.42]].forEach(function (w) { c.globalAlpha = w[1]; c.strokeStyle = "#3f301c"; c.lineWidth = Math.max(1, w[0] * sc); c.lineJoin = "round"; c.setLineDash([]); c.beginPath(); L.forEach(function (q, i) { const a = L[Math.max(0, i - 1)], b = L[Math.min(L.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, x = X(q[0] - (b[1] - a[1]) / l * s), z = Z(q[1] + (b[0] - a[0]) / l * s); if (i) c.lineTo(x, z); else c.moveTo(x, z); }); c.stroke(); }); }); });
+    c.globalAlpha = 1;
     // concrete joints on the apron and hardstand (6 m slabs)
     c.globalAlpha = 0.18;
     P.pave.forEach(function (p) {
