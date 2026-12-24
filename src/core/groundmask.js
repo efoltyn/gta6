@@ -158,7 +158,7 @@
      sinkhole was a ring of cracks round an intact road. An element that does
      not call itself a Vector4 is sliced like any value, and still uploads (the
      uploader only calls its toArray). The profile texture the same way. */
-  for (let i = 0; i < SLOTS; i++) { const v = new THREE.Vector4(0, 0, 0, 0); v.isVector4 = false; slots.push(v); }
+  for (let i = 0; i < SLOTS; i++) { const v = new THREE.Vector4(0, 0, 0, 0); v.isVector4 = false; v.cbzOnce = true; slots.push(v); }      // (cbzOnce: changed between pictures only, tools/three/build.mjs)
   profTex.isTexture = false;
   const uHoles = { value: slots };
 
