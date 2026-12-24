@@ -1297,20 +1297,20 @@ document.body.appendChild(b);}}catch(e){}})();
      the-hole rects, the facade scan + cut, the no-shared-plane pass and the
      house numbers. Before buildings.js and world/disaster_arena.js (both build
      with it at build time). -->
-<script src="src/city/facade_openings.js?v=r37a+house1122"></script>
-<script src="src/city/buildings.js?v=perf1226a+impact1220b+mem1220k+mem1220l+glass1222+thin1222+riser1222-nb4"></script>
+<script src="src/city/facade_openings.js?v=nv1224a+house1122"></script>
+<script src="src/city/buildings.js?v=nv1224a+impact1220b+mem1220k+mem1220l+glass1222+thin1222+riser1222-nb4"></script>
 <script src="src/city/helideck.js?v=fac2+roof1206+mrg1206"></script>
 <!-- THE FACADE KIT. facade_kit.js is the registry + the shared vocabulary and
      the seam buildings.js calls (CBZ.dressFacade); city/facades/*.js each
      register ONE style and must load after it. The generalisation of what
      govcomplex.js does to this same office shell: a spec at the call site.
      Inert until a caller passes {dress:{style}} (or ?cfg_FACADE_KIT_CITY=1). -->
-<script src="src/city/facade_kit.js?v=edge1222+bld1122a+bld1122e+ms1206+hd3+roof1206"></script>
+<script src="src/city/facade_kit.js?v=nv1224a+bld1122a+bld1122e+ms1206+hd3+roof1206"></script>
 <script src="src/city/facades/brick.js?v=escape1222+bld1122b"></script>
 <script src="src/city/facades/stone.js?v=mrg10200048"></script>
 <script src="src/city/facades/mosque.js?v=mrg10200048"></script>
 <script src="src/city/facades/artdeco.js?v=mrg10200048+roof1206"></script>
-<script src="src/city/facades/brutalist.js?v=mrg10200048+roof1206"></script>
+<script src="src/city/facades/brutalist.js?v=nv1224a+roof1206"></script>
 <script src="src/city/facades/hightech.js?v=winfall1203+roof1206"></script>
 <script src="src/city/facades/pagoda.js?v=mrg10200048"></script>
 <script src="src/city/facades/gothic.js?v=mrg10200048"></script>
@@ -1349,10 +1349,10 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/facades/ranch.js?v=house1020b"></script>
 <script src="src/city/facades/trailer.js?v=edge1222"></script>
 <script src="src/city/facades/brickhouse.js?v=house1020b"></script>
-<script src="src/city/facades/commercial.js?v=bld1122a+bld1122e"></script>
+<script src="src/city/facades/commercial.js?v=nv1224a+bld1122e"></script>
 <!-- the small towns' one- and two-storey shops (towngen.js names it; the
      automatic pick gives it to every 1-2 storey shop with no spec) -->
-<script src="src/city/facades/mainstreet.js?v=fl2301"></script>
+<script src="src/city/facades/mainstreet.js?v=nv1224a"></script>
 <script src="src/city/facade_demo.js?v=fk2"></script>
 <!-- THE HOUSE LOT: a detached house standing on its land (front yard, side yards, the
      garage wing on the driveway, walk, hedge / fence, back fence, mailbox). towngen.js and
@@ -1457,7 +1457,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/settlements.js?v=perf1222j+bld1122g+l3d3h+fc1221"></script>
 <!-- THE PLAN OF A SMALL TOWN (city/townplan.js): Main Street, the streets behind it, the lot rows, who goes where, the edge of town. Pure data; towngen.js builds from it. -->
 <script src="src/city/townplan.js?v=l3d2towns+l3d3tp"></script>
-<script src="src/city/towngen.js?v=nv1223c+house1122r2+fixB1+bld1122a+bld1122d+bld1122e+bld1122f+bld1122g+fin1122+bld1123a+safe1203+ms1206+l3d3h+aircol1214+fc1221-same"></script>
+<script src="src/city/towngen.js?v=nv1224a+house1122r2+fixB1+bld1122a+bld1122d+bld1122e+bld1122f+bld1122g+fin1122+bld1123a+safe1203+ms1206+l3d3h+aircol1214+fc1221-same"></script>
 <!-- THE ONE BET SLIP (city/betslip.js): every wager in the city is written on
      it at the venue that takes it (Ironjaw ringside/pit, Southpaw bookmaker,
      APEX bookmaker, the Speedway race book, the racepark windows) and settled
@@ -1888,7 +1888,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/collapse.js?v=r42f+rubblecol1214+rubblephys1214+fix1214+impact1220+mem1220e+mem1220i+mem1220j+mem1220n+real78656d"></script>
 <script src="src/systems/strike.js?v=strike1013m"></script>
 <script src="src/city/structural.js?v=cb1222+rubblephys1214+mem1220i+mem1220m+mem1220n"></script>
-<script src="src/city/nukefx.js?v=r187a+multinuke3"></script>
+<script src="src/city/nukefx.js?v=nv1224a+multinuke3"></script>
 <!-- CITY TORNADO: Rankine vortex, EF0-EF5, roof-first structural damage,
      thrown vehicles priced through the impact bus's kinetic row. Spawns from
      severe weather, deterministic per in-game day. The survival-mode duplicate
@@ -2411,7 +2411,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/hitman_paper.js?v=tv1223c"></script>
 <script src="src/city/hitman_hands.js?v=word1223"></script>
 <!-- the city's motel and the kit its rooms are built from; the hitman's room is one of them (load before it) -->
-<script src="src/city/motel.js?v=home1222+fl2309+l3d3h+fc1221"></script>
+<script src="src/city/motel.js?v=nv1224a+fl2309+l3d3h+fc1221"></script>
 <script src="src/city/hitman_room.js?v=tv1223c"></script>
 <script src="src/city/hitman.js?v=day1222"></script>
 <script src="src/city/dossier.js?v=inworld1"></script>
@@ -3233,14 +3233,14 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/hulks.js?v=fake1223"></script>
 <script src="src/frontier/border.js?v=fake1223"></script>
 <script src="src/frontier/resort.js?v=fake1223"></script>
-<script src="src/frontier/carlots.js?v=fake1223"></script>
+<script src="src/frontier/carlots.js?v=nv1224a"></script>
 <script src="src/frontier/oil.js?v=fake1223"></script>
 <script src="src/frontier/airstrip.js?v=fake1223"></script>
 <script src="src/frontier/ski.js?v=fake1223"></script>
 <script src="src/frontier/sawmill.js?v=fake1223"></script>
 <script src="src/frontier/prison.js?v=fake1223"></script>
-<script src="src/frontier/port.js?v=fake1223"></script>
-<script src="src/frontier/dress.js?v=fake1223"></script>
+<script src="src/frontier/port.js?v=nv1224a"></script>
+<script src="src/frontier/dress.js?v=nv1224a"></script>
 <script src="src/frontier/yards.js?v=r42a"></script>
 <script src="src/frontier/thrift.js?v=ft1321"></script>
 <script src="src/frontier/law.js?v=r40a+mn3-nb4"></script>
