@@ -591,6 +591,7 @@
   }
 
   // ---------------------------------------------------------------- GPU side
+  const FADE_T = 0.4;                     // (seconds of an exchange: NOBODY CHANGES FORM AT ONCE, below)
   const GPU = { tried: false, ok: false, why: "", boneTex: null, mat: null, impMat: null, geos: null, quad: null, atlas: null, atlasTried: false, U: null, maxTex: 0 };
   const GLSL_SKIN = [
     "uniform highp sampler2D uBones;",
@@ -627,7 +628,13 @@
   // rate-driven gait. Not in GLSL_SKIN: the atlas bake has no instances.
   const GLSL_VEL = "attribute vec4 iVel;\nvec3 cgBase() { return iPos.xyz + vec3(iVel.x, 0.0, iVel.y) * clamp(uTime - iVel.z, 0.0, 0.6); }\n" +
     // iPos.w = the heading at the cut (-pi..pi) + 16 x how fast he turns, in tenths of a radian a second
-    "float cgW() { float k = floor((iPos.w + 8.0) / 16.0); return iPos.w - 16.0 * k + 0.1 * k * clamp(uTime - iVel.z, 0.0, 0.15); }";
+    "float cgW() { float k = floor((iPos.w + 8.0) / 16.0); return iPos.w - 16.0 * k + 0.1 * k * clamp(uTime - iVel.z, 0.0, 0.15); }\n" +
+    // iFade = when he began to change form (GPU clock) + 10000 x how: 1 coming, 2 going, 3 and 4 the same over (or off) his own body
+    "attribute float iFade;\nvarying float vFade;\nvoid cgFade() { float m = floor(iFade / 10000.0), t = uTime - (iFade - m * 10000.0); if (t < -1.0) t = 9.0;\n" +
+    "  float a = clamp(t / " + FADE_T.toFixed(2) + ", 0.0, 1.0); vFade = m < 0.5 ? 1.0 : mod(m, 2.0) > 0.5 ? a : 2.0 + a; }\n";
+  const GLSL_FADE_POS = "#include <project_vertex>\ncgFade();\nif (vFade > 2.999) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n" +
+    "else if (iFade > 29999.0) { vec4 cq = projectionMatrix * vec4(mvPosition.xy, min(mvPosition.z + 0.35, -0.2), 1.0); gl_Position.z = cq.z / cq.w * gl_Position.w; }";
+  const GLSL_FADE_CUT = "#include <clipping_planes_fragment>\nif (vFade < 0.999) { if (cbzDither(gl_FragCoord.xy) >= vFade) discard; } else if (vFade > 1.5 && cbzDither(gl_FragCoord.xy) < vFade - 2.0) discard;";
   // WHAT THIS PERSON WEARS: iVel.w = gear code (bit 0 helmet, bit 1 rifle, bit 2 kit,
   // bit 3 the rifle is the second one, bits 4..7 a cap, a brimmed hat, a long gun slung, one held
   // (on the far picture only: outline()), bits 8..15 the helmet's or hat's palette index);
@@ -691,11 +698,12 @@
           "  if (s < 0.5) return cgPal(iLook.x);\n  if (s < 1.5) return cgPal(iLook.y);\n  if (s < 2.5) return cgPal(iLook.z);\n" +
           "  if (s < 3.5) return cgPal(iLook.w);\n  if (s < 4.5) return cgPal(iLook2.x);\n  if (s < 5.5) return cgPal(iLook2.y);\n" +
           "  if (s < 6.5) return color.rgb;\n  if (s < 7.5) return cgPal(iLook.x) * vec3(0.80, 0.60, 0.58);\n  return cgPal(mod(floor(iVel.w / 256.0), 256.0));\n}")
-        .replace("#include <color_vertex>", "")
+        .replace("#include <color_vertex>", "#ifdef CBZ_LOOK\nvBodyFx = vec4(0.0); vBodyP = vec3(0.0);\n#endif")      // (no wet, no dirt: what a card gives an output nobody writes, said)
         .replace("#include <beginnormal_vertex>", "cgSkin();\nvColor = vec4( cgColor(), 1.0 );\nvec3 objectNormal = cgN;")   // (r187: vColor is a vec4 in every vertex shader)
-        .replace("#include <begin_vertex>", "vec3 transformed = cgP;");
+        .replace("#include <begin_vertex>", "vec3 transformed = cgP;").replace("#include <project_vertex>", GLSL_FADE_POS);
+      sh.fragmentShader = "varying float vFade;\n" + CBZ.SIGHT_DITHER_GLSL + sh.fragmentShader.replace("#include <clipping_planes_fragment>", GLSL_FADE_CUT);
     };
-    mat.customProgramCacheKey = function () { return "crowdgpu-mesh-4"; };
+    mat.customProgramCacheKey = function () { return "crowdgpu-mesh-5"; };
     // the far crowd shows the same skin and cloth colours as the near bodies
     // (the look curve, world/materials.js)
     if (CBZ.lookMat) CBZ.lookMat(mat);
@@ -724,8 +732,9 @@
           "  vImUv = vec2((col + position.x + 0.5) * uAtlasCell.x, (row + position.y) * uAtlasCell.y);\n" +
           "  vLookA = iLook; vLookB = iLook2.xy; vGear = iVel.w;\n}")
         .replace("#include <beginnormal_vertex>", "cgBill();\nvec3 objectNormal = cgN;")
-        .replace("#include <begin_vertex>", "vec3 transformed = cgP;");
-      sh.fragmentShader = sh.fragmentShader
+        .replace("#include <begin_vertex>", "vec3 transformed = cgP;").replace("#include <project_vertex>", GLSL_FADE_POS);
+      sh.fragmentShader = "varying float vFade;\n" + CBZ.SIGHT_DITHER_GLSL + sh.fragmentShader
+        .replace("#include <clipping_planes_fragment>", GLSL_FADE_CUT)
         .replace("#include <common>", "#include <common>\nuniform sampler2D uAtlas; uniform sampler2D uPalette;\nvarying vec2 vImUv; varying vec4 vLookA; varying vec2 vLookB; varying float vGear;\n" +
           "vec3 cgPalF(float i) { return texture2D(uPalette, vec2((i + 0.5) / 256.0, 0.5)).rgb; }")
         .replace("#include <color_fragment>",
@@ -743,7 +752,7 @@
           "#ifdef CBZ_LOOK\npc = cbzLook( pc );\n#endif\n" +
           "diffuseColor.rgb *= pc * osh;");
     };
-    imp.customProgramCacheKey = function () { return "crowdgpu-imp-5"; };
+    imp.customProgramCacheKey = function () { return "crowdgpu-imp-6"; };
     if (CBZ.lookMat) CBZ.lookMat(imp);
     GPU.impMat = imp;
     // ---- shared base geometry per (body, lod)
@@ -910,6 +919,21 @@
     };
   }
 
+  /* NOBODY CHANGES FORM AT ONCE. The four forms (near, near on a light body, thin, picture) and his own body stand for one
+     another by his distance, and each exchange was done in one frame, a man of forty-four to three hundred pixels. Whoever
+     feeds a layer says who each one is (add's last two: key, a small whole number that stays his, and how): then the form he
+     leaves is drawn FADE_T longer and the new one comes in through it, pixel for pixel in the game's one dither, and the card
+     does it by its own clock between two cuts.
+       how  0  he stands here
+            1  the same, and if he was elsewhere (2) he comes in softly: his own body still stands below, or he walks into
+               sight from afar. Whoever takes the body away waits for it: crowdGPU.linger(fn) calls fn after that
+            2  he is drawn elsewhere now, in his own body, or not at all: what was drawn of him here thins out
+     Over a body the form lies a third of a metre nearer to the eye, so it is the one that is seen where both are. */
+  const lingering = [];
+  function linger(fn) { lingering.push({ t: FADE_T + 0.12, fn: fn }); }
+  if (CBZ.onAlways) CBZ.onAlways(95.05, function (dt) {
+    for (let i = lingering.length - 1; i >= 0; i--) { const q = lingering[i]; q.t -= Math.min(dt || 0, 0.1); if (q.t <= 0) { lingering.splice(i, 1); try { q.fn(); } catch (e) { console.error(e); } } }
+  });
   // ---------------------------------------------------------------- layers
   const LAYERS = [];
   function instGeo(base, cap) {
@@ -923,6 +947,7 @@
       at.setUsage(THREE.DynamicDrawUsage);
       g.setAttribute(k, at); A[k] = at;
     }
+    { const at = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1); at.setUsage(THREE.DynamicDrawUsage); g.setAttribute("iFade", at); A.iFade = at; }
     g.instanceCount = 0;
     return { geo: g, A: A, cap: cap, n: 0 };
   }
@@ -945,6 +970,13 @@
     const sx = new Float32Array(cap), sy = new Float32Array(cap), sz = new Float32Array(cap), syaw = new Float32Array(cap);
     const slook = new Int32Array(cap), sclip = new Uint8Array(cap), sph = new Float32Array(cap), srate = new Float32Array(cap), sscale = new Float32Array(cap);
     const svx = new Float32Array(cap), svz = new Float32Array(cap), sturn = new Float32Array(cap), sgear = new Float32Array(cap);
+    const skey = new Int32Array(cap), show = new Uint8Array(cap);
+    // by key: the form he is drawn in, the one he leaves, since when, in which cut he was last here, over his body or not
+    let KN = 0, kL = null, kO = null, kT = null, kC = null, kV = null, cutN = 1;
+    function room(k) {
+      const N = Math.max(256, KN * 2, k + 64), g = function (A, a) { if (a) A.set(a); return A; };
+      kL = g(new Uint8Array(N), kL); kO = g(new Uint8Array(N), kO); kT = g(new Float32Array(N), kT); kC = g(new Uint32Array(N), kC); kV = g(new Uint8Array(N), kV); KN = N;
+    }
     const sbin = new Uint16Array(cap), order = new Int32Array(cap), binCount = new Int32Array(NBIN + 1);
     // shown[i] = 1 when the last commit drew instance i (in range, in front,
     // inside a tier's cap): a caller hangs a held prop ONLY on a body that is
@@ -957,9 +989,12 @@
       begin: function () { n = 0; },
       // scale: optional uniform size (1 = the real body); warlord's map zoom reads it
       // vx, vz: optional velocity (m/s) the GPU carries the body along until the next cut
-      // turn: optional rate (rad/s) it turns him at meanwhile
-      add: function (x, y, z, yaw, lk, clip, phase, rate, scale, vx, vz, gear, turn) {
+      // turn: optional rate (rad/s) it turns him at meanwhile; key, how: who he is, and is he here (NOBODY CHANGES FORM AT ONCE)
+      add: function (x, y, z, yaw, lk, clip, phase, rate, scale, vx, vz, gear, turn, key, how) {
+        if (key >= KN) room(key);
+        if (how === 2 && kC[key] !== cutN) { kL[key] = kO[key] = 0; kT[key] = -9; kC[key] = cutN + 1; return -1; }      // (nothing of him was drawn: it is noted that he is elsewhere)
         if (n >= cap) return -1;
+        skey[n] = key >= 0 ? key : -1; show[n] = how | 0;
         sgear[n] = gear || (HAT ? hatCode(lk | 0) : 0);
         sx[n] = x; sy[n] = y; sz[n] = z; syaw[n] = yaw; slook[n] = lk | 0;
         const C = typeof clip === "number" ? CLIPS[clip] : CLIP_IX[clip];
@@ -968,8 +1003,10 @@
         return n++;
       },
       count: function () { return n; },
+      // is something of him still drawn here (he may have his own body already)?
+      going: function (key) { const t = key < KN && kC[key] === cutN ? clockNow() - kT[key] : 9; return key < KN && kC[key] === cutN && (kL[key] > 0 || t > -0.01 && t < FADE_T + 0.1); },
       commit: commit,
-      clear: function () { shown.fill(0, 0, Math.max(n, 1)); n = 0; if (meshes) for (let i = 0; i < meshes.length; i++) { meshes[i].P.n = 0; meshes[i].P.geo.instanceCount = 0; meshes[i].mesh.visible = false; } L.drawn = [0, 0, 0, 0]; },
+      clear: function () { cutN += 2; shown.fill(0, 0, Math.max(n, 1)); n = 0; if (meshes) for (let i = 0; i < meshes.length; i++) { meshes[i].P.n = 0; meshes[i].P.geo.instanceCount = 0; meshes[i].mesh.visible = false; } L.drawn = [0, 0, 0, 0]; },
       dispose: function () {
         dead = true;
         if (group && group.parent) group.parent.remove(group);
@@ -997,7 +1034,7 @@
       // (a layer may ask for fewer of the dear ones: the thousands behind a crowd, city/crowd_rest.js)
       const c1 = Math.max(1, opts.near != null ? Math.min(TIER.cap1, opts.near) : TIER.cap1), c2 = Math.max(1, opts.mid != null ? Math.min(TIER.cap2, opts.mid) : TIER.cap2), caps = [Math.min(cap, c1), Math.min(cap, c1), Math.min(cap, c2)];
       for (let b = 0; b < BODIES.length; b++) for (let l = 0; l < NL; l++) {
-        const P = instGeo(GPU.geos[b][l], caps[l]);
+        const P = instGeo(GPU.geos[b][l], caps[l] + SPARE);
         const m = new THREE.Mesh(P.geo, GPU.mat);
         m.frustumCulled = false; m.castShadow = false; m.receiveShadow = false; m.visible = false;
         m.matrixAutoUpdate = false; m.userData.dynamic = true; m.name = "crowd-lod" + ["1", "1m", "2"][l] + "-" + BODIES[b].build;
@@ -1006,11 +1043,11 @@
       // the upper half of the thin man, from the same corners: the first part of his index
       busts = null;
       if (GPU.geos.every(function (g) { return g[NL - 1].upper > 0; })) busts = BODIES.map(function (B, b) {
-        const g = GPU.geos[b][NL - 1], P = instGeo(g, caps[2]), m = new THREE.Mesh(P.geo, GPU.mat); P.geo.setDrawRange(0, g.upper);
+        const g = GPU.geos[b][NL - 1], P = instGeo(g, caps[2] + SPARE), m = new THREE.Mesh(P.geo, GPU.mat); P.geo.setDrawRange(0, g.upper);
         m.frustumCulled = false; m.castShadow = m.receiveShadow = false; m.visible = false; m.matrixAutoUpdate = false; m.userData.dynamic = true; m.userData.packAll = true; m.name = "crowd-lod2-upper-" + B.build; group.add(m);
         const q = { mesh: m, P: P, body: b, lod: 2 }; meshes.push(q); return q;
       });
-      const PI = instGeo(GPU.quad, cap);
+      const PI = instGeo(GPU.quad, cap + 4 * SPARE); lim1 = caps[0]; lim2 = caps[2];
       const mi = new THREE.Mesh(PI.geo, GPU.impMat);
       mi.frustumCulled = false; mi.castShadow = false; mi.visible = false; mi.matrixAutoUpdate = false; mi.name = "crowd-lod3";
       group.add(mi); meshes.push({ mesh: mi, P: PI, body: -1, lod: 3 });
@@ -1022,7 +1059,9 @@
     }
     const _v = new THREE.Vector3();
     const _box = new THREE.Box3(), _sph = new THREE.Sphere();
-    function put(P, i, row0, frames, body) {
+    let lim1 = 0, lim2 = 0;                                          // (how many near and thin ones; those who are just leaving a form stand in the spare places)
+    const SPARE = DEVICE === "phone" ? 12 : 40, own1 = BODIES.map(() => 0), own2 = BODIES.map(() => 0);
+    function put(P, i, row0, frames, body, fade) {
       const k = P.n++, o = k * 4, A = P.A;
       const lk = LOOKS[slook[i]] || LOOKS[0];
       A.iPos.array[o] = sx[i]; A.iPos.array[o + 1] = sy[i]; A.iPos.array[o + 2] = sz[i]; A.iPos.array[o + 3] = Math.atan2(Math.sin(syaw[i]), Math.cos(syaw[i])) + (sturn[i] ? 16 * Math.round(sturn[i] * 10) : 0);
@@ -1030,7 +1069,7 @@
       const ix = lk.ix;
       A.iLook.array[o] = ix[0]; A.iLook.array[o + 1] = ix[1]; A.iLook.array[o + 2] = ix[2]; A.iLook.array[o + 3] = ix[3];
       A.iLook2.array[o] = ix[4]; A.iLook2.array[o + 1] = ix[5]; A.iLook2.array[o + 2] = body; A.iLook2.array[o + 3] = sscale[i];
-      A.iVel.array[o] = svx[i]; A.iVel.array[o + 1] = svz[i]; A.iVel.array[o + 2] = cutT; A.iVel.array[o + 3] = sgear[i];
+      A.iVel.array[o] = svx[i]; A.iVel.array[o + 1] = svz[i]; A.iVel.array[o + 2] = cutT; A.iVel.array[o + 3] = sgear[i]; A.iFade.array[k] = fade;
     }
     let cutT = 0;
     // cam: optional THREE camera or {x,y,z, fx,fz} in WORLD space; defaults to CBZ.camera
@@ -1085,7 +1124,12 @@
       // crowd targets stay full animated 3D meshes instead of impostor cards.
       const zoomK = (C && C.fov > 0 && C.fov < 50) ? Math.min(3.5, 60 / C.fov) : 1.0;
       const d0Lim = TIER.d0 * zoomK, d1Lim = TIER.d1 * zoomK, d2Lim = TIER.d2 * zoomK;
-      let n1 = 0, n2 = 0, n3 = 0;
+      let n1 = 0, n2 = 0, n3 = 0; own1.fill(0); own2.fill(0); cutN++;
+      // form f of him: 1 near, 2 near on a light body, 3 thin (up: its upper half), 4 the picture
+      const draw = function (i, f, up, body, Cl, fade) {
+        const P = f === 1 ? meshes[body * NL].P : f === 2 ? meshes[body * NL + 1].P : f === 3 ? (up && busts ? busts[body].P : meshes[body * NL + 2].P) : imp; if (!P || P.n >= P.cap) return;
+        if (f === 4) put(P, i, Cl.imp0, Cl.imp * (Cl.once && !Cl.impOf ? -1 : 1), body, fade); else put(P, i, body * ROWS + Cl.row0, Cl.n * (Cl.once ? -1 : 1), body, fade);
+      };
       const veil = DEVICE !== "desktop" ? veilFor(cx, cy, cz) : null;
       let bx0 = Infinity, by0 = Infinity, bz0 = Infinity, bx1 = -Infinity, by1 = -Infinity, bz1 = -Infinity;
       for (let k = 0; k < m; k++) {
@@ -1096,23 +1140,35 @@
         const lk = LOOKS[slook[i]] || LOOKS[0], body = lk.body;
         const Cl = CLIPS[sclip[i]];
         const dx = sx[i] - cx, dz = sz[i] - cz, d = Math.sqrt(dx * dx + dz * dz);
-        const PF = meshes[body * NL].P, PM = meshes[body * NL + 1].P, P2 = meshes[body * NL + 2].P, P1 = d < d0Lim ? PF : PM;
-        const row = body * ROWS + Cl.row0, one = Cl.once ? -1 : 1, oneI = Cl.once && !Cl.impOf ? -1 : 1;      // (borrowed frames loop as their owner's do)
-        // (one allowance for both near ones)
-        // behind the heads before him: two triangles are enough for the bit of him one might see
-        const behind = veil && d < d2Lim && STANDS[Cl.id] === 1 ? veil(dx, dz, d, sy[i] - cy) : 0;
-        if (behind === 1 && imp && imp.n < imp.cap) { put(imp, i, Cl.imp0, Cl.imp * oneI, body); n3++; shown[i] = 1; continue; }
-        if (d < d1Lim && PF.n + PM.n < PF.cap) { put(P1, i, row, Cl.n * one, body); n1++; shown[i] = 1; }
-        // (one allowance for the whole thin ones and the upper halves)
-        else if (behind === 2 && busts && busts[body].P.n + P2.n < P2.cap) { put(busts[body].P, i, row, Cl.n * one, body); n2++; shown[i] = 1; }
-        else if ((d < d2Lim || !imp) && P2.n + (busts ? busts[body].P.n : 0) < P2.cap) { put(P2, i, row, Cl.n * one, body); n2++; shown[i] = 1; }
-        else if (imp && imp.n < imp.cap) { put(imp, i, Cl.imp0, Cl.imp * oneI, body); n3++; shown[i] = 1; }
+        const key = skey[i], known = key >= 0 && kC[key] === cutN - 1, was = known ? kL[key] : 0;
+        let f = 0, up = false;
+        if (show[i] === 2) f = 0;                                                    // (his own body is drawn)
+        else {
+          // (one allowance for both near ones; he keeps the better form a little farther than he got it)
+          // behind the heads before him: two triangles are enough for the bit of him one might see
+          const behind = veil && d < d2Lim && STANDS[Cl.id] === 1 ? veil(dx, dz, d, sy[i] - cy) : 0, near = was === 1 || was === 2;
+          if (behind === 1 && imp) f = 4;
+          else if (d * (near ? 0.94 : 1) < d1Lim && own1[body] < lim1) { f = d * (was === 1 ? 0.92 : 1) < d0Lim ? 1 : 2; own1[body]++; }
+          // (one allowance for the whole thin ones and the upper halves)
+          else if ((d * (near || was === 3 ? 0.95 : 1) < d2Lim || !imp || behind === 2 && busts) && own2[body] < lim2) { f = 3; up = behind === 2; own2[body]++; }
+          else if (imp) f = 4;
+        }
+        let fade = 0;
+        if (key >= 0) {
+          if (!known) { kL[key] = f; kO[key] = 0; kT[key] = -9; kV[key] = 0; }        // (he was not in the picture: as he is)
+          else if (f !== was) { kO[key] = was; kL[key] = f; kT[key] = !was && show[i] !== 1 ? -9 : cutT; kV[key] = !f || !was ? 2 : 0; }
+          kC[key] = cutN;
+          const t = cutT - kT[key];
+          if (t > -0.01 && t < FADE_T + (kV[key] ? 0.4 : 0.1)) { fade = 10000 * (1 + kV[key]) + kT[key]; if (kO[key]) draw(i, kO[key], up, body, Cl, fade + 10000); }
+        }
+        if (!f) continue;
+        draw(i, f, up, body, Cl, fade); if (f < 3) n1++; else if (f === 3) n2++; else n3++; shown[i] = 1;
       }
       for (let k = 0; k < meshes.length; k++) {
         const M = meshes[k], P = M.P;
         P.geo.instanceCount = P.n;
         M.mesh.visible = P.n > 0;
-        if (P.n) for (const a in P.A) { const at = P.A[a]; at.needsUpdate = true; at.clearUpdateRanges(); at.addUpdateRange(0, P.n * 4); }
+        if (P.n) for (const a in P.A) { const at = P.A[a]; at.needsUpdate = true; at.clearUpdateRanges(); at.addUpdateRange(0, P.n * at.itemSize); }
       }
       L.drawn = [0, n1, n2, n3];
       // the extent of the people drawn (plus a body, plus the walk the GPU
@@ -1195,6 +1251,7 @@
       if (ch) LAYERS.slice().forEach(function (L) { if (L.retier) L.retier(); });
       return Object.assign({}, TIER);
     },
+    linger: linger,
     gear: function (fn) { if (typeof fn === "function" && GEAR.indexOf(fn) < 0) GEAR.push(fn); return !BAKE; },
     // Stick City: fn(lookRecord) -> {k, color} picks each look's baked hat class
     hats: function (fn) { HAT = typeof fn === "function" ? fn : null; for (let i = 0; i < LOOKS.length; i++) LOOKS[i]._hat = null; },

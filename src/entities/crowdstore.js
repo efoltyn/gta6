@@ -97,7 +97,7 @@
     phase: new Float32Array(CAP), rate: new Float32Array(CAP), scale: new Float32Array(CAP),
     clip: new Uint8Array(CAP), pnow: new Uint8Array(CAP), look: new Int32Array(CAP).fill(-1),
     aff: new Uint8Array(CAP), grp: new Int16Array(CAP).fill(-1), life: new Uint8Array(CAP),
-    own: new Uint8Array(CAP), hide: new Uint8Array(CAP),
+    own: new Uint8Array(CAP), hide: new Uint8Array(CAP), soft: new Float32Array(CAP),
     prot: new Uint8Array(CAP),       // 1 = a child (systems/childsafe.js: CHILDREN ARE NOT TARGETS): runs, never hurt
     panicT: new Float32Array(CAP), fleeX: new Float32Array(CAP), fleeZ: new Float32Array(CAP),
     hurtT: new Float32Array(CAP), deadT: new Float32Array(CAP), evt: new Int32Array(CAP),
@@ -649,6 +649,9 @@
   }
 
   // ---------------------------------------------------------------- THE HAND-OVER: a struck row becomes a real body
+  /* comeBack(r, done): the row's own body goes back to the crowd in plain view. The crowd's form of him comes in over it first,
+     and done() takes the body away when that is through. */
+  function comeBack(r, done) { S.hide[r] = 0; S.soft[r] = CLOCK + 0.5; const C = CBZ.crowdGPU; if (C && C.linger) C.linger(done); else done(); }
   /* realize(r, why) -> ped | null. The owner's promote(r) builds the full rig
      for this person NOW (mob.js frees a slot from the farthest non-front rig
      when its budget is full), so the hit that follows lands on a body that
@@ -1546,9 +1549,10 @@
     for (let k = 0; k < rows.length; k++) {
       const r = rows[k];
       S.drawn[r] = 0;
-      if (S.hide[r] || S.look[r] < 0) continue;
-      const lf = S.life[r];
-      if (lf === DEAD) { const li = L.add(S.x[r], S.y[r], S.z[r], S.yaw[r], S.look[r], CLIP.down, 0, 0, S.scale[r]); if (li >= 0) LROW[li] = r; continue; }
+      if (S.look[r] < 0) continue;
+      // (his own body is drawn: what the crowd drew of him thins out over it, entities/crowdgpu.js NOBODY CHANGES FORM AT ONCE)
+      const lf = S.life[r], how = S.hide[r] ? 2 : S.soft[r] > CLOCK ? 1 : 0;
+      if (lf === DEAD) { if (how === 2) continue; const li = L.add(S.x[r], S.y[r], S.z[r], S.yaw[r], S.look[r], CLIP.down, 0, 0, S.scale[r]); if (li >= 0) LROW[li] = r; continue; }
       const rate = S.rate[r];
       let ph = S.pnow[r] ? S.phase[r] - now * rate : S.phase[r];
       let x = S.x[r], z = S.z[r], yaw = S.yaw[r], turn = S.turn[r];
@@ -1560,7 +1564,7 @@
         const age = Math.min(0.6, Math.max(0, CLOCK - S.posT[r]));
         x += S.vx[r] * age; z += S.vz[r] * age; ph += age * rate;
       } else if (G.beat && S.pnow[r]) ph += Math.min(0.6, Math.max(0, CLOCK - S.posT[r])) * rate;
-      const li = L.add(x, S.y[r], z, yaw, S.look[r], S.clip[r], ph, rate, S.scale[r], S.vx[r], S.vz[r], 0, turn);
+      const li = L.add(x, S.y[r], z, yaw, S.look[r], S.clip[r], ph, rate, S.scale[r], S.vx[r], S.vz[r], 0, turn, r, how);
       if (li >= 0) { LROW[li] = r; if (TAP) TAP(r, G, x, z, yaw, S.vx[r], S.vz[r], turn); }
     }
     L.commit(cam && cam.isCamera ? cam : null);
@@ -1677,7 +1681,7 @@
     footprint: function (c, out) { return c && c.pos ? footprint(c, out || {}) : null; },
     crush: crush, ahead: ahead, near: near,
     // the hand-over: a struck row as a real body (null = the store resolves it)
-    realize: realize, roundOnPed: roundOnPed, lastShotPed: function () { return shotPed; },
+    realize: realize, comeBack: comeBack, roundOnPed: roundOnPed, lastShotPed: function () { return shotPed; },
     kill: function (r, cause, o) { return casualty(r, DEAD, cause || "violence", o || {}); },
     hurt: function (r, cause, o) { return casualty(r, HURT, cause || "violence", o || {}); },
     life: function (r) { return S.life[r]; },

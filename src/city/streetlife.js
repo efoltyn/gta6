@@ -2385,12 +2385,17 @@
           }
           S.posT[r] = stamp();
         }
+        const park = function () {
+        ent.away = false; if (ped.dead) { ent.ped = null; poolReady = false; return; }
         if (CBZ.cityPedStash) { try { CBZ.cityPedStash(ped); } catch (e) {} }
         ped._parked = true; ped.group.visible = false; ped.moveOrder = null;
         ped.pos.set(PARK, 0, PARK); if (ped.target) ped.target.set(PARK, 0, PARK); if (CBZ.bodyTeleported) CBZ.bodyTeleported(ped);
         ped.rage = null; ped.mem = null; ped.state = "walk"; ped.path = null; ped.finalGoal = null;
         ped.cliqueId = null; ped.friends = null; ped._streetRow = -1;
         if (CBZ.setCharPose && ped.char) CBZ.setCharPose(ped.char, "stand");
+        };
+        // (the crowd's form of him comes in over his body before that goes: entities/crowdgpu.js)
+        if (keepRow && S.life[r] === ST.ALIVE && ST.comeBack) { ent.away = true; ST.comeBack(r, park); } else park();
       } else if (ped) {
         // a body is the world's (the corpse law): the slot gets a new rig later
         ent.ped = null; poolReady = false;
@@ -2531,7 +2536,7 @@
     }
     return false;
   }
-  function freeAny() { for (const e of POOL) if (e.ped && e.row < 0) return true; return false; }
+  function freeAny() { for (const e of POOL) if (e.ped && e.row < 0 && !e.away) return true; return false; }
   function bodyOf(r) {
     const C = CBZ.crowdGPU, L = C && C.lookOf ? C.lookOf(S.look[r]) : null;
     return L && L.build === "f" ? "f" : "m";
@@ -2539,7 +2544,7 @@
   // the free body nearest to him in height
   function freeEntry(build, r) {
     const k = S.scale[r] || 1; let best = null, bd = 9;
-    for (const e of POOL) if (e.ped && e.row < 0 && e.build === build) { const d = Math.abs((e.ped._streetK || 1) - k); if (d < bd) { bd = d; best = e; } }
+    for (const e of POOL) if (e.ped && e.row < 0 && !e.away && e.build === build) { const d = Math.abs((e.ped._streetK || 1) - k); if (d < bd) { bd = d; best = e; } }
     return best;
   }
   // a detached rig hands back to the street: a solo walker on the nearest pavement

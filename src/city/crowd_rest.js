@@ -178,7 +178,7 @@
       }
       // room for a man who walks into them
       if (P) { const dx = x - P.x, dz = z - P.z, d2 = dx * dx + dz * dz; if (d2 < ROOM * ROOM) { const d = Math.sqrt(d2) || 1, f = ROOM + (H.h01(i, 9, 410) * 2.4); x = P.x + dx / d * f; z = P.z + dz / d * f; } }
-      Q.add(x, e.y[i], z, yaw, e.look[i], c.index, (H.h01(i, 4, 412) + T * rate) % 1, rate, 1, vx, vz);
+      Q.add(x, e.y[i], z, yaw, e.look[i], c.index, (H.h01(i, 4, 412) + T * rate) % 1, rate, 1, vx, vz, 0, 0, i);
     }
     Q.commit(cam); e.dirty = false; e.dx = cam.x; e.dz = cam.z;
   }

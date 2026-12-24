@@ -2622,6 +2622,12 @@
     _fading.push(a);
     return true;
   };
+  // the other way: true while he dissolves (called again each step); then false, and whoever asked hides him
+  CBZ.rigFadeOut = function (a) {
+    if (a._pedFade) { if (!a._pedFade.out) a._pedFade.out = true; return true; }
+    if (!CBZ.rigFadeIn(a)) return false;
+    a._pedFade.out = true; a._pedFade.t = FADE_SECS; return true;
+  };
   function endFade(a, i) {
     const F = a._pedFade;
     if (F) for (let j = 0; j < F.parts.length; j++) {
@@ -2642,7 +2648,9 @@
     for (let i = _fading.length - 1; i >= 0; i--) {
       const a = _fading[i], F = a._pedFade, g = a.group;
       if (!F || !g || !g.parent || a.culled || g.visible === false) { endFade(a, i); continue; }
-      F.t += Math.min(dt || 0, 0.1);
+      F.t += Math.min(dt || 0, 0.1) * (F.out ? -1 : 1);
+      // (he keeps his fade, at nothing, until he is hidden: put back into his own materials he would stand there for a frame)
+      if (F.out && F.t <= 0) { F.t = 0; g.visible = false; endFade(a, i); continue; }
       const k = Math.min(1, F.t / FADE_SECS), s = k * k * (3 - 2 * k);
       if (k >= 1) { endFade(a, i); continue; }
       for (let j = 0; j < F.parts.length; j++) {

@@ -997,7 +997,7 @@
     this.mood = this._farBody = this._keep = this._keepCalm = this._losCD = this._losClear = this.sees = this.lostT = this.vagrant = this._gDoorCD =
     this._gDoorGoal = this.cliqueId = this.friends = this.lkx = this.lkz = this._bnTp = this.opinion = this.culled = this.collected =
     this._occupyAwake = this._fireTgt = this._fireTgtT = this._aimTgt = this._aimTgtT = this.organization = this.organizationLoyalty =
-    this._farWalked = this._farAt = this._farFit = this._farSize = this._farLook = this._farHatOf = this._farHat = this._farN = this._powerOf =
+    this._farWalked = this._farAt = this._farFit = this._farSize = this._farLook = this._farHatOf = this._farHat = this._farN = this._farKey = this._farOut = this._farTake = this._farFrom = this._powerOf =
     this._vsX = this._vsZ = this._npcLifeSpawned = this._npcProfile = this._npcLife = this._crowd = this._street = this._streetK = this._wasParked =
     this._squad = this.activityState = this._streetRow = this._pendingSpawnReveal = this._pendingVisReveal = this.witnessType = this._rkNamed =
     this._slung = this._vipStash = this.moveOrder = this._faceT = this._boardRun = this._seatHold = this._sid = this._parked = this._digs =
@@ -9797,7 +9797,7 @@
       } else if (wasVis) {
         vis = renderImportant || d2 < hideD2;
         if (vis) p._seenT = 0;
-        else if (d2 < farBandD2 && p.enterT <= 0 && !p.dead) p._seenT = 0;                 // (drawn as the crowd is from this frame on: city/far_people.js)
+        else if (d2 < farBandD2 && p.enterT <= 0 && !p.dead) { p._seenT = 0; vis = d2 < hideD2 * 2 && CBZ.farPeople.take && !CBZ.farPeople.take(p); }                 // (drawn as the crowd is, once that has come in over him: city/far_people.js)
         else if (p.enterT <= 0 && d2 < Math.max(hideD2 * 1.8, 200 * 200)) {
           if ((p._seenT = (p._seenT || 0) - dt) <= 0) {
             p._seenT = 0.25;
@@ -9809,6 +9809,7 @@
           }
           vis = p._seenK !== false;
         }
+        else if (p.enterT <= 0 && !p.dead && p._seenK !== false && CBZ.rigFadeOut) vis = CBZ.rigFadeOut(p);      // (watched to the very end: he dissolves)
       } else if (p.enterT <= 0 && (renderImportant || d2 < preVisD2)) {
         // Currently invisible: NEVER flip false -> true at order 34 against
         // last frame's stale camera. Queue for post-camera flush (always 95.5)
