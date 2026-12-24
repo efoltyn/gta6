@@ -464,7 +464,8 @@
        the CPU in a millisecond or two and uploads from memory; a bigger sheet
        (a 320 x 160 ink chart of thousands of strokes: 0.6 s of CPU raster)
        stays on the GPU, where entities/pedinstance.js copies it GPU to GPU. */
-    const cpu = w * h <= 32768;
+    // (opts.cpu: the caller's painter does read back, whatever its size)
+    const cpu = !!opts.cpu || w * h <= 32768;
     const begin = function () {
       const c = document.createElement("canvas"); c.width = w; c.height = h;
       let r = null;

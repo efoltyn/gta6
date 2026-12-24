@@ -892,7 +892,9 @@
      Object3D child order is insertion order), so the merged buffer is
      byte-identical per seed across clients. Returns the number of merged
      meshes added.                                                        */
-  function mergeMinted(b, minted) {
+  function mergeMinted(b, minted) { const it = mergeSteps(b, minted); let q = it.next(); while (!q.done) q = it.next(); return q.value; }
+  // (a few meshes a piece: a hideout's furniture was 48 ms in one step)
+  function* mergeSteps(b, minted) {
     if (!CFG.OCCUPY_BATCH || !b || !b.group || !minted) return 0;
     const THREE = window.THREE;
     const BGU = THREE && THREE.BufferGeometryUtils;
@@ -906,19 +908,23 @@
     // as core/batch.js's refSet/losSet do. Built once per occupation (a rare
     // event), never per floor.
     const spared = new Set();
-    const cs = CBZ.colliders || [];
-    for (let i = 0; i < cs.length; i++) if (cs[i] && cs[i].ref) spared.add(cs[i].ref);
+    // (whose mesh is a box's is known to the collider grid: physics.js colliderRefHas. It went over every box of the world)
+    const walls = CBZ.colliderRefHas ? null : CBZ.colliders || [];
+    if (walls) for (let i = 0; i < walls.length; i++) if (walls[i] && walls[i].ref) spared.add(walls[i].ref);
     const ps = CBZ.platforms || [];
     for (let i = 0; i < ps.length; i++) if (ps[i] && ps[i].ref) spared.add(ps[i].ref);
     const ls = CBZ.losBlockers || [];
-    for (let i = 0; i < ls.length; i++) if (ls[i]) spared.add(ls[i]);
+    for (let i = 0; i < ls.length; i++) { if ((i & 8191) === 8191) yield; if (ls[i]) spared.add(ls[i]); }
+    yield;
+    if (!walls) { CBZ.colliderRefHas(b.group); yield; }
 
     // matrices must be CURRENT before anything is baked. This runs BEFORE the
     // re-freeze below, so the freshly-minted boxes still carry
     // matrixAutoUpdate=true and force-updating recomputes their local matrix
     // from position/scale; already-frozen ancestors keep their baked one.
     b.group.updateMatrixWorld(true);
-    if (!_m4.inv) { _m4.inv = new THREE.Matrix4(); _m4.rel = new THREE.Matrix4(); }
+    yield;
+    const _m4 = { inv: new THREE.Matrix4(), rel: new THREE.Matrix4() };
     // bake into the BUILDING's frame, not the world's — the merged mesh is a
     // child of b.group (see the header), so it must ride b.group's translation.
     _m4.inv.copy(b.group.matrixWorld).invert();
@@ -934,7 +940,7 @@
         const m = src[i];
         if (!m || !m.isMesh || !m.parent) { MERGED.skipped++; continue; }
         if (m.userData && Object.keys(m.userData).length > 0) { MERGED.skipped++; continue; }
-        if (spared.has(m)) { MERGED.skipped++; continue; }
+        if (spared.has(m) || (!walls && CBZ.colliderRefHas(m))) { MERGED.skipped++; continue; }
         // (a head or a neck that moves: one of them in the bucket and the merger refuses the lot)
         if (m.geometry && m.geometry.morphTargetsRelative) { MERGED.skipped++; continue; }
         const key = mergeKey(m);
@@ -944,12 +950,14 @@
         bk.push(m);
       }
       const out = [];
-      buckets.forEach(function (list, key) {
+      for (const [key, list] of buckets) {
+        yield;
         // one mesh alone in its class has nothing to gain from a merge — and it
         // is NOT "not plain", so it is counted on its own line in the audit.
-        if (list.length < 2) { MERGED.solo += list.length; return; }
+        if (list.length < 2) { MERGED.solo += list.length; continue; }
         const geos = [];
         for (let i = 0; i < list.length; i++) {
+          if (i % 12 === 11) yield;
           const m = list[i], gsrc = m.geometry;
           // r128 BoxGeometry is INDEXED and ships SIX face groups; a naive
           // groups.length>1 guard would reject every box in the game (the
@@ -985,7 +993,7 @@
         let merged = null;
         try { merged = BGU.mergeBufferGeometries(geos, false); } catch (e) { merged = null; }
         for (let i = 0; i < geos.length; i++) if (geos[i].dispose) geos[i].dispose();
-        if (!merged) { MERGED.refused++; return; }  // helper refused → originals stay drawn
+        if (!merged) { MERGED.refused++; continue; }  // helper refused → originals stay drawn
         if (merged.clearGroups) merged.clearGroups();
         if (CBZ.deviceClass === "phone" && merged.attributes && merged.attributes.normal && !(merged.attributes.normal.array instanceof Int8Array)) {
           const na = merged.attributes.normal.array;
@@ -1023,7 +1031,7 @@
         for (let i = 0; i < list.length; i++) if (list[i].visible) { list[i].visible = false; hid++; }
         out.push(mesh);
         added++;
-      });
+      }
       if (out.length) b._occupyMerged[k] = out;
     }
     MERGED.meshes += added;
@@ -1050,7 +1058,9 @@
     };
   };
 
-  CBZ.cityOccupyBuilding = function (lot, spec) {
+  CBZ.cityOccupyBuilding = function (lot, spec) { const it = CBZ.cityOccupySteps(lot, spec); let q = it.next(); while (!q.done) q = it.next(); return q.value; };
+  // (the same a person, a floor, a dozen pieces of furniture at a time, for whoever can wait a second: city/gangs.js tendBenches)
+  CBZ.cityOccupySteps = function* (lot, spec) {
     if (!CFG.OCCUPY_V1) return null;
     spec = spec || {};
     if (!lot || !CBZ.cityMakePed || !CBZ.cityPeds) return null;
@@ -1073,6 +1083,7 @@
     if (b && CFG.OCCUPY_STAIRS && spec.stairs !== false && CBZ.cityStairCore) {
       try { core = CBZ.cityStairCore(lot, spec.stairOpts || null); } catch (e) { core = null; }
     }
+    yield;
     // How you ARRIVE on a floor: the front door downstairs, the stairhead
     // everywhere above. Every interior program orients off this, so the boss's
     // desk always faces the way you actually come in.
@@ -1207,6 +1218,7 @@
             finally { const got = mintClose(mint); if (got) minted[k] = got; }
           }
         }
+        yield;
         fr.y = room ? room.y : (CBZ.floorAt && door ? CBZ.floorAt(door.x, door.z) : 0);
 
         // ---- CAST from the program's role-tagged anchors ------------------
@@ -1252,7 +1264,7 @@
           if (used >= MAX) break;
           const ped = spawnPost(rec, fs, postRole, k, room, pts[i], exterior, rng, spec, {});
           if (!ped) continue;
-          fr.posts.push(ped); used++;
+          fr.posts.push(ped); used++; yield;
         }
 
         // ---- SEATED workers (clerks at their desks) ----------------------
@@ -1269,7 +1281,7 @@
           for (let i = 0; i < seats.length && used < MAX; i++) {
             const ped = spawnPost(rec, fs, ROLES[st.role] || ROLES.clerk, k, room, seats[i], false, rng, spec,
               { seated: true, access: fs.access || "staff", pose: "sit" });
-            if (ped) { fr.posts.push(ped); used++; }
+            if (ped) { fr.posts.push(ped); used++; yield; }
           }
         }
 
@@ -1283,7 +1295,7 @@
               pose: fs.pose || vp.pose || (fs.seated === false ? "stand" : "sit"),
               access: fs.access || "vip",
             });
-            if (ped) { rec.vip = ped; fr.posts.push(ped); used++; }
+            if (ped) { rec.vip = ped; fr.posts.push(ped); used++; yield; }
           }
         }
         const famN = fs.family === true ? 2 : (fs.family | 0);
@@ -1302,7 +1314,7 @@
           for (let i = 0; i < fpts.length && used < MAX; i++) {
             const ped = spawnPost(rec, fs, ROLES.family, k, room, fpts[i], false, rng, spec,
               { family: true, access: fs.access || "vip", pose: fpts[i].pose || "stand" });
-            if (ped) { ped.isFamily = true; rec.family.push(ped); fr.posts.push(ped); used++; }
+            if (ped) { ped.isFamily = true; rec.family.push(ped); fr.posts.push(ped); used++; yield; }
           }
         }
       }
@@ -1316,7 +1328,7 @@
     // Runs BEFORE the re-freeze on purpose: the merge needs live matrices on
     // the boxes it is baking, and the freeze below then covers the originals,
     // the merged copies and the stair core in one pass.
-    if (b && b.group) { try { mergeMinted(b, minted); } catch (e) {} }
+    if (b && b.group) { try { yield* mergeSteps(b, minted); } catch (e) {} yield; }
 
     // ---- RE-FREEZE this building ----------------------------------------
     // Occupancy runs AFTER mode.js's one-shot batch+freeze pass over the arena

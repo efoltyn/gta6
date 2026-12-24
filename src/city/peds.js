@@ -3111,7 +3111,7 @@
     // a few now; the rest within REC_RECHECK_S, a rig a frame (the rows are
     // re-asked, and a hot spot is an answer): a war is ~20 s from its push
     // to the lot, and twenty rigs built in one frame is a phone's hitch
-    CBZ.cityRecordsWakeNear(x, z, r, "hot", 3);
+    CBZ.cityRecordsWakeNear(x, z, r, "hot", 1);
   };
   // the eyes the ring is measured from: the player, the camera, and on a
   // host each guest's actor (net/networld.js simulates the city for them)
@@ -3733,7 +3733,7 @@
     if (!eyesNow()) return;
     const cx = cam ? cam.position.x : _eyes[0], cz = cam ? cam.position.z : _eyes[1];
     const hold = Math.sqrt(VIS_D2) * 1.6, hold2 = hold * hold;
-    let builds = 0, walking = 0, errands = 0, next = null, nextD = 900;
+    let builds = 0, walking = 0, errands = 0, next = null, nextD = 900, due = null, dueD = 1e12;
     const may = !_ahead && CBZ.inPieces && CBZ.isMobileDevice && g.state === "playing";
     for (let k = n - 1; k >= 0; k--) {
       // walk: straight to the next point of his route at his pace
@@ -3755,10 +3755,15 @@
       const w = rWake[k], d2 = eyeD2(rX[k], rZ[k]);
       if (d2 < w * w) {
         const p = _dorm[k];
-        if (p._rigRel && d2 > hold2) { if (builds >= 1) continue; builds++; }
+        /* ONE BODY A STEP, THE NEAREST FIRST. Those inside the drawn band all had theirs in the step they were asked for: three at
+           once were a hundred milliseconds. One who is made already (aheadSteps) costs little; of the others the nearest is next, and
+           only whoever stands within a room of him does not wait. */
+        if (p._rigRel && !p._rigReady && d2 > 64) { if (d2 < dueD) { dueD = d2; due = p; } continue; }
+        if (p._rigRel) builds++;
         wakePed(p, k, "ring");
       } else if (may && w < 1e4 && d2 < (w + 30) * (w + 30)) { const p = _dorm[k]; if (p._rigRel && !p._rigReady) { const q = Math.sqrt(d2) - w; if (q < nextD) { nextD = q; next = p; } } }
     }
+    if (due && !builds) { builds++; wakePed(due, recIndex(due), "ring"); }
     recStats.walking = walking;
     if (next && next._rigRel) _ahead = CBZ.inPieces(aheadSteps(next, next._rigRel), { name: "a body ahead" });
     /* THE ROWS RE-ASKED, A SLICE A FRAME. Anybody who died or was taken
@@ -3780,7 +3785,7 @@
         if (_recCur >= _dorm.length) _recCur = 0;
         const k = _recCur++;
         const p = _dorm[k];
-        if (!p.pos || p.dead) { _recCur--; wakePed(p, k, "owner"); continue; }
+        if (!p.pos || p.dead) { if (p._rigRel && builds >= 1) continue; if (p._rigRel) builds++; _recCur--; wakePed(p, k, "owner"); continue; }
         const cls = rCls[k];
         let wr = recWakeOf(k);
         if (!rec && !budget && cls === REC_CLS_AMBIENT) wr = 1e5;
