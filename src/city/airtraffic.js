@@ -873,6 +873,8 @@
       const adopted = CBZ.spawnHeliWreck(t.grp, p.x, surf, p.z, { heading: t.grp.rotation.y });
       if (adopted) t.grp = null;   // ownership handed to persistent wreck LRU; removeTraffic skips dispose
     }
+    // (if no blast has claimed it as a crash already: city/aircraftimpact.js)
+    else if (t.kind === "plane" && CBZ.airBreak && t.grp && !CBZ.airBreak.owns(t.grp)) { try { CBZ.airBreak.crash(t.grp, { x: p.x, y: surf + 0.6, z: p.z, vx: t.crashDir.x * t.crashSpd, vy: t.vy, vz: t.crashDir.z * t.crashSpd }); } catch (e) {} }
     if (CBZ.shake) CBZ.shake(0.55);
     return true;
   }

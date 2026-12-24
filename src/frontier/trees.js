@@ -158,10 +158,48 @@
     for(const a of cells.values()){
       const m=new THREE.InstancedMesh(geo,MAT,a.length);
       a.forEach((p,i)=>{const s=C.hash01?C.hash01(p.x,p.z,0x51):.5;q.position.set(p.x,p.y-(LOW[kind]?.04:.02*p.h+.15),p.z);q.rotation.set((s-.5)*(kind==="palm"?.16:.05),s*6.28,(s*7%1-.5)*.05);q.scale.set(p.h*wide*(.86+.3*(s*3%1)),p.h,p.h*wide*(.86+.3*(s*3%1)));q.updateMatrix();m.setMatrixAt(i,q.matrix);const t=p.tint==null?1:p.tint;m.setColorAt(i,c.setRGB(t,t,t));});
-      m.name=name;out.push(m);m.computeBoundingSphere();m.castShadow=!LOW[kind]&&C.deviceClass!=="phone";root.add(m);
+      m.name=name;if(!LOW[kind]){STAND.push(hold(m));if(DOWN.size)a.forEach((p,i)=>{const D=DOWN.get(spot(p.x,p.z));if(D){m.getMatrixAt(i,TM);m.setMatrixAt(i,lie(TM,D));}});}
+      out.push(m);m.computeBoundingSphere();m.castShadow=!LOW[kind]&&C.deviceClass!=="phone";root.add(m);
     }
     return out;
   }
+  /* ONE IS STRUCK, AND GOES OVER (a wing, a piece of a wreck, a machine that flies too low: CBZ.treesStruck, asked by
+     city/airbreak.js and city/playeraircraft.js). It is the very instance that stands there, near form and far, turned about
+     its foot: no other tree is made, no draw is added, and it lies there from then on, also when its cell is laid again. The
+     near one falls in view; the far one, a few pixels of it, lies when the near one does. */
+  const STAND=[],DOWN=new Map(),FALLS=[],TM=new THREE.Matrix4(),TR=new THREE.Matrix4(),AX=new THREE.Vector3(),hold=m=>typeof WeakRef==="undefined"?{deref:()=>m}:new WeakRef(m),spot=(x,z)=>Math.round(x*4)+","+Math.round(z*4);
+  // D {ax, az: the axis it turns about, a: how far it is over}
+  const lie=(m,D)=>{const e=m.elements,x=e[12],y=e[13],z=e[14];m.premultiply(TR.makeRotationAxis(AX.set(D.ax,0,D.az),D.a));m.setPosition(x,y+.12*Math.sin(D.a),z);return m;};
+  const put=(m,i)=>{const q=m.instanceMatrix;if(q.addUpdateRange)q.addUpdateRange(i*16,16);q.needsUpdate=true;};
+  function strike(o){
+    let n=0;const r=o.r||1,most=o.most||6;
+    for(let k=STAND.length-1;k>=0&&n<most;k--){
+      const m=STAND[k].deref();if(!m||!m.count||!m.instanceMatrix.array||m.instanceMatrix.array.length<m.count*16){if(!m||!m.count)STAND.splice(k,1);continue;}
+      const s=m.boundingSphere;if(!s||Math.hypot(s.center.x-o.x,s.center.z-o.z)>s.radius+r)continue;let up=false;for(let p=m;p;p=p.parent)if(p===C.scene){up=true;break;}if(!up)continue;
+      const e=m.instanceMatrix.array,far=/far$/.test(m.name);
+      for(let i=0;i<m.count&&n<most;i++){
+        const j=i*16,x=e[j+12],z=e[j+14],dx=x-o.x,dz=z-o.z;if(dx*dx+dz*dz>r*r)continue;const y=e[j+13],h=Math.hypot(e[j+4],e[j+5],e[j+6]);if(o.low>y+h*.9||o.top!=null&&o.top<y)continue;
+        const key=spot(x,z);let D=DOWN.get(key);if(D)continue;if(DOWN.size>600)DOWN.delete(DOWN.keys().next().value);
+        const l=Math.hypot(o.dx,o.dz)||1,g=F.height?(F.height(x+o.dx/l*h*.7,z+o.dz/l*h*.7)-F.height(x,z))/(h*.7):0;
+        // (over the way the thing went, down to the slope that is there; its limbs keep it a hand off the ground)
+        DOWN.set(key,D={ax:o.dz/l,az:-o.dx/l,a:0,end:Math.max(.9,Math.min(1.95,Math.PI/2-.09-Math.atan(g)))});FALLS.push({x,z,h,D,w:.35+Math.min(1.6,(o.v||10)*.02),near:far?null:[m,i,m.matrixWorld&&new THREE.Matrix4().fromArray(e,j)],far:null,looked:false});n++;
+        if(C.colliders&&C.queryCollidersNear)for(const c of C.queryCollidersNear(x,z,.5,[]))if(c.noCam&&Math.abs((c.minX+c.maxX)/2-x)<.05&&Math.abs((c.minZ+c.maxZ)/2-z)<.05&&C.colliderRemove)C.colliderRemove(c);
+        if(C.debris&&C.debris.chips)try{C.debris.chips(x,y+Math.min(3,h*.2),z,{kind:"wood",color:0x6b5136,count:7,power:1,dir:{x:o.dx/l,y:.5,z:o.dz/l},spread:.9,dust:false});}catch(e){}
+        if(C.sfxAt)try{C.sfxAt("crash",x,z,{volume:.5,pitch:.6});}catch(e){}
+      }
+    }
+    return n;
+  }
+  // its other forms (the far one, and the near one if the far was found first), once
+  function others(f){for(const w of STAND){const m=w.deref();if(!m||!m.count||!m.instanceMatrix.array||f.near&&m===f.near[0])continue;const s=m.boundingSphere;if(!s||Math.hypot(s.center.x-f.x,s.center.z-f.z)>s.radius)continue;const e=m.instanceMatrix.array;if(e.length<m.count*16)continue;for(let i=0;i<m.count;i++)if(Math.abs(e[i*16+12]-f.x)<.13&&Math.abs(e[i*16+14]-f.z)<.13){const q=[m,i,new THREE.Matrix4().fromArray(e,i*16)];if(/far$/.test(m.name))f.far=q;else f.near=q;break;}}}
+  (C.treeBreakers||(C.treeBreakers=[])).push(strike);
+  C.onUpdate?.(33.75,dt=>{
+    dt=Math.min(dt||0,.05);for(let k=FALLS.length-1;k>=0;k--){const f=FALLS[k],D=f.D;if(!f.looked){f.looked=true;others(f);}
+      f.w+=14.7/Math.max(4,f.h)*Math.sin(Math.max(.06,D.a))*dt;D.a+=f.w*dt;let done=false;if(D.a>=D.end){D.a=D.end;if(f.n||f.w<.5){done=true;}else{f.n=1;f.w*=-.16;if(C.cityDustKick)try{C.cityDustKick(f.x-D.az*f.h*.6,F.height?F.height(f.x,f.z):0,f.z+D.ax*f.h*.6,.9);}catch(e){}}}
+      for(const q of [f.near,done?f.far:null])if(q&&q[0].count>q[1]&&q[0].instanceMatrix.array.length>=q[0].count*16){q[0].setMatrixAt(q[1],lie(TM.copy(q[2]),D));put(q[0],q[1]);}
+      if(done)FALLS.splice(k,1);}
+  });
+  F.treesDown=()=>({down:DOWN.size,falling:FALLS.length,cells:STAND.length});
   /* THE WOOD ON THE RANGE. The mountain was grass, then rock, with a fir here and there. Where the land is painted as wood from
      afar (land.js woodOf, the one formula) firs stand: near ones whole, and from SWAP on the same trees as eight faces each, a
      few hundred to a draw, seen from any town. They pass into each other by the game's own crossfade (core/sight.js). */

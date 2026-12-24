@@ -3052,6 +3052,13 @@
 
   // ---- V2 integrator: rooftop-aware ground clamp, wall strikes, touchdown
   // judgement (slam/nose-first = crash), gear + prop-spin animation hooks ----
+  // INTO THE TREETOPS: they break, and so does what flies into them. A light aeroplane does not come out the other side.
+  function treetops(craft, dt) {
+    if (!CBZ.treesStruck || craft.onGround || (craft._treeT = (craft._treeT || 0) - dt) > 0) return; const v = Math.hypot(craft.vx || 0, craft.vy || 0, craft.vz || 0), up = craft.pos.y - floorY(craft.pos.x, craft.pos.z); if (v < 8 || up > 32) { craft._treeT = 0.08; return; }
+    craft._treeT = Math.max(0.03, Math.min(0.1, 4 / v)); const D = airframeDims(craft), l = Math.hypot(craft.vx, craft.vz) || 1, heli = craft.kind === "heli", n = CBZ.treesStruck({ x: craft.pos.x, z: craft.pos.z, r: Math.max(2, D.span * 0.42), low: craft.pos.y - (heli ? 0.4 : 0.2), top: craft.pos.y + D.height, dx: craft.vx / l, dz: craft.vz / l, v: v, most: 5 });
+    if (!n) return; damageCraft(craft, Math.min(150, n * v * v * 0.012 * (craft.airClass === "airliner" ? 0.35 : craft.airClass === "jet" ? 0.8 : 1.3)), craft.pos.x + Math.sin(craft.heading) * 9, craft.pos.z + Math.cos(craft.heading) * 9);
+    const k = Math.max(0.55, 1 - n * (craft.airClass === "airliner" ? 0.02 : 0.09)); craft.vx *= k; craft.vz *= k; if (craft.airspeed) craft.airspeed *= k; craft.roll += (Math.random() - 0.5) * 0.35 * Math.min(2, n);
+  }
   function integrateV2(craft, dt) {
     const wasAir = !craft.onGround;
     const sweepFrom = craft._sweepFrom || (craft._sweepFrom = new THREE.Vector3());
@@ -3061,6 +3068,7 @@
     craft.pos.y += craft.vy * dt;
     craft.pos.z += craft.vz * dt;
     attempted.copy(craft.pos);
+    treetops(craft, dt);
     const airframeHit = sweptAirframeImpact(craft, sweepFrom, attempted);
     if (airframeHit && craft._auto) pilotStops(craft._auto, craft, sweepFrom, airframeHit);
     else if (airframeHit && resolveAirframeImpact(craft, sweepFrom, attempted, airframeHit)) return;
