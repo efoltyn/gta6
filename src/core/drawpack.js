@@ -733,7 +733,7 @@
        CBZ.plainForms.clear()              a new world is being built: whoever is not in the scene any more is let go
      Only where the pack is: another camera, a tablet and a desk see the things themselves, as ever. */
   const NEAR_PX = 1, nearOf = (err) => err * V.eph / NEAR_PX;
-  const PL = { src: [], pools: new Map(), epoch: -1, vers: -1, n: 0 };
+  const PL = { src: [], pools: new Map(), epoch: -1, vers: -1, n: 0, asked: -1 };
   const _e = new THREE.Euler(), _qq = new THREE.Quaternion(), _sc = new THREE.Vector3(), _c = new THREE.Color();
   function plainPool(key, geo, mat) {
     let q = PL.pools.get(key); if (q) return q;
@@ -768,20 +768,32 @@
       // (its owner stops it at a distance: its plain form goes by its own size, a pixel and a half, and not all of a block with
       // the block's nearest corner: roof plant of a whole street came and went at 220 m)
       const u = im.userData, dd = +u.drawDist || 0; if (dd > 0 && K.reach < 1e5) u.drawDist = Math.max(dd, Math.ceil(K.reach * PLAIN_FAR()));
-      PL.src.push({ end: dd > 0 && K.reach < 1e5, im: im, attr: im.instanceMatrix, col: im.instanceColor, n: im.count, K: K }); PL.epoch = -1; im.addEventListener("dispose", plainGone); return true;
+      const S = im._cbzPlainOf = { end: dd > 0 && K.reach < 1e5, im: im, attr: im.instanceMatrix, col: im.instanceColor, n: im.count, K: K, st: false, x: NaN, y: 0, z: 0, got: 0 }; PL.src.push(S); PL.epoch = -1; im.addEventListener("dispose", plainGone); return true;
     },
     clear: function () { for (const S of PL.src.slice()) if (!inScene(S.im)) plainGone({ target: S.im }); PL.epoch = -1; },
     stats: function () { const o = { from: PL.src.length }; PL.pools.forEach((q, k) => { o[k] = q.n; }); return o; },
   };
   // (who is let go here is drawn as himself at any distance, should he come back)
-  function plainGone(e) { const im = e.target, i = PL.src.findIndex((S) => S.im === im); if (i >= 0) PL.src.splice(i, 1); delete im.userData.packNear; im.removeEventListener("dispose", plainGone); PL.epoch = -1; }
+  function plainGone(e) { const im = e.target, i = PL.src.findIndex((S) => S.im === im); if (i >= 0) PL.src.splice(i, 1)[0].got = 0; delete im.userData.packNear; im.removeEventListener("dispose", plainGone); PL.epoch = -1; }
   const inScene = (o) => { while (o.parent) o = o.parent; return o === CBZ.scene; };
   // (on the page and in it: the streamer, the culling and the fog hide the things, and their plain forms with them)
   const stands = (o) => { for (; o; o = o.parent) { if (!o.visible) return false; if (o === CBZ.scene) return true; } return false; };
+  /* WHO HAS COME INTO THE PICTURE SINCE. The plain forms are gathered once for all kinds and hold while the eye does; but the
+     things they are read off come and go meanwhile: after a jump the street's cells were shown (city/street_hardware.js cullSets)
+     some pictures after the eye had come to rest, and until it moved again the poles of a whole street were drawn by nobody
+     (Juniper, one arrival in three, 24 Dec 2026). So each source is asked in every picture: does it stand, where, in which colours. */
+  function plainNews() {
+    let v = PL.src.length;
+    for (let i = 0; i < PL.src.length; i++) {
+      const S = PL.src[i], e = S.im.matrixWorld.elements, st = stands(S.im); v += S.attr.version + (S.col ? S.col.version : 0);
+      if (st !== S.st || S.x !== e[12] || S.y !== e[13] || S.z !== e[14]) { S.st = st; S.x = e[12]; S.y = e[13]; S.z = e[14]; PL.epoch = -1; }
+    }
+    if (v !== PL.vers) { PL.vers = v; PL.epoch = -1; }
+  }
   function plainGather() {
     PL.pools.forEach((q) => { q.n = 0; }); PL.n = 0; V.limit = 1e9; V.flim = V.fog;
     for (let s = 0; s < PL.src.length; s++) {
-      const S = PL.src[s], im = S.im, K = S.K, L = K.L; if (!plainOk(K) || !stands(im)) continue;
+      const S = PL.src[s], im = S.im, K = S.K, L = K.L; S.got = 0; if (!plainOk(K) || !S.st) continue;
       const c = im._cellC; if (c) { ask5(c.x, c.y, c.z, c.r, 1e6); if (!seen(true, false)) continue; }
       const a = S.attr.array, tint = S.col && S.col.array, W = im.matrixWorld, e = W.elements, flat0 = isPlain(W); if (!a) continue;      // (asked for only now: core/heldpack.js keeps packed what nobody reads)
       const near = nearOf(K.err), far = K.reach * V.eph / (S.end ? 1.5 : MIN_PX), N2 = near * near, F2 = Math.min(far, V.fog + 4) * Math.min(far, V.fog + 4), n = Math.min(S.n, a.length / 16);
@@ -789,7 +801,7 @@
         let x = a[o + 12], y = a[o + 13], z = a[o + 14]; if (!flat0) { const X = e[0] * x + e[4] * y + e[8] * z + e[12], Y = e[1] * x + e[5] * y + e[9] * z + e[13]; z = e[2] * x + e[6] * y + e[10] * z + e[14]; x = X; y = Y; }
         const dx = x - V.ex, dy = y - V.ey, dz = z - V.ez, d2 = dx * dx + dy * dy + dz * dz; if (d2 <= N2 || d2 > F2 || K.above && dy > 0) continue;
         const sy = Math.sqrt(a[o + 4] * a[o + 4] + a[o + 5] * a[o + 5] + a[o + 6] * a[o + 6]); if (!(sy > 1e-4)) continue; AT[0] = x; AT[1] = y + K.y * sy; AT[2] = z; AT[3] = K.r * sy; AT[4] = 1e6; if (!seen(true, false)) continue;
-        const d = Math.sqrt(d2), px = V.eph / d / MIN_PX;
+        const d = Math.sqrt(d2), px = V.eph / d / MIN_PX; S.got++;
         for (let p = 0; p < L.length; p++) {
           const Q = L[p]; if (Q.min && Q.min * px < 1 || Q.max && Q.max * px >= 1 || Q.flat && Q.flat * Math.abs(dy) / d * px < 1) continue;
           const q = Q.q, t = q.n * 16, k = q.n * 3; if (t + 16 > q.M.length) { q.M = more(q.M, t + 16); q.K = more(q.K, k + 3); }
@@ -803,8 +815,7 @@
     PL.pools.forEach((q) => { const n = q.n; if (!n) return; const m = room(q, "m", n, 16, Float32Array, THREE.InstancedBufferAttribute), c = room(q, "c", n, 3, Float32Array, THREE.InstancedBufferAttribute); m.array.set(q.M.subarray(0, n * 16)); c.array.set(q.K.subarray(0, n * 3)); sent(m, n * 16); sent(c, n * 3); });
   }
   function packPlain(im, q) {
-    let v = PL.src.length; for (let i = 0; i < PL.src.length; i++) v += PL.src[i].attr.version;
-    if (PL.epoch !== V.epoch || PL.vers !== v) { PL.epoch = V.epoch; PL.vers = v; plainGather(); }
+    if (PL.asked !== V.frame) { PL.asked = V.frame; plainNews(); if (PL.epoch !== V.epoch) { PL.epoch = V.epoch; plainGather(); } }
     if (!q.n) { S.skipped++; return true; }
     S.pools++; S.sent += q.n * tris(im.geometry);
     swapped.push(0, im, im.instanceMatrix, im.instanceColor, 0); im.instanceMatrix = q.m; im.instanceColor = q.c; im.count = q.n; halve(im.geometry);
@@ -1556,12 +1567,17 @@
     S.frame = V.frame; S.asked = S.skipped = S.pools = S.meshes = S.hot = S.clusters = S.behind = S.repacks = S.bytes = S.sent = S.whole = 0;
     return true;
   }
-  /* IS ANYBODY MISSING? Once a second one of the things that were asked is followed to where it should have been drawn: by itself, its
+  /* IS ANYBODY MISSING? Ten times a second one of the things that were asked is followed to where it should have been drawn: by itself, its
      list, its sheet or its plain form. If that one was not drawn, or nothing was picked of a thing that stands in the lens, for a
      second and a half on end, it is said on the console by name, once, and kept in CBZ.drawPack.missing. */
   const AU = { o: null, at: -1, due: 300, skip: 1, bad: 0, asked: 1, said: new Set() }, missing = [];
   const isOut = (m) => m._cbzOut !== undefined && self.__cbzCard && self.__cbzCard.t - m._cbzOut <= 1;
   const gotIt = (a) => !a || !SH.gl || onCardNow(a.isInterleavedBufferAttribute ? a.data : a);
+  function ofPicks(o, rec, itself) {
+    if (!rec.onL) return itself() || (rec.m && !gotIt(rec.m) ? "its places are not on the card" : null);
+    const Z = rec.Z; return !Z || Z.mesh.parent !== CBZ.scene ? "its list is not in the scene" : isOut(Z.mesh) ? "its list was left out" : !Z.g.instanceCount ? "its list is empty" : LT.tex.value && LT.tex.value._cbzUp !== true ? "the table of shapes is not on the card" : !gotIt(Z.a) ? "its list is not on the card" : null;
+  }
+  const plainOfIt = (o) => (o._cbzPlainOf ? o._cbzPlainOf.got : 0);      // (how many of this very pool stand as plain forms)
   function fault(o) {
     const g = o.geometry, u = o.userData || {}, A = g && g.attributes; if (!A || !A.position) return null;
     if (u.packPage || u.packLets || u.packOnly || u.packIn || u.packSelf) return isOut(o) ? "it was left out of the picture" : null;
@@ -1572,17 +1588,15 @@
     }
     if (u.packPlain) return u.packPlain.n && isOut(o) ? "the plain forms were left out" : null;
     const rec = o._cbzPk; if (!rec) return itself();
-    if (rec.k > 0) {
-      if (!rec.onL) return itself() || (rec.m && !gotIt(rec.m) ? "its places are not on the card" : null);
-      const Z = rec.Z; return !Z || Z.mesh.parent !== CBZ.scene ? "its list is not in the scene" : isOut(Z.mesh) ? "its list was left out" : !Z.g.instanceCount ? "its list is empty" : LT.tex.value && LT.tex.value._cbzUp !== true ? "the table of shapes is not on the card" : !gotIt(Z.a) ? "its list is not on the card" : null;
-    }
+    if (rec.k > 0) { const near = ofPicks(o, rec, itself); if (near !== null || !o._cbzPlain) return near; }      // (some of it near: then its far ones)
     const K = o._cbzPlain, p = protoOf(g, o.material), M = o.instanceMatrix; if (!p || asleep(M)) return null; if (!(p.w + p.h + p.d > 0)) return "it was measured as nothing";
     if (K && u.packNear) for (const part of K.L) if (part.q.n && isOut(part.q.im)) return "its plain form was left out";
     const a = held(M), W = o.matrixWorld, plain = isPlain(W); if (!a) return null; V.limit = u.drawDist ? u.drawDist * 0.8 : V.far * 0.8; if (o.material && o.material.fog !== false) V.flim = V.fog * 0.8;
     for (let i = 0, n = Math.min(o.count, 48); i < n; i++) if (inst(a, i, p, W, plain) && AT[4] * V.ph > 3 * Math.hypot(AT[0] - V.x, AT[1] - V.y, AT[2] - V.z) && seen(false, false)) {
       const d = Math.hypot(AT[0] - V.x, AT[1] - V.y, AT[2] - V.z);
       if (u.packAbove && AT[1] > V.y || u.packFar) continue;
-      if (K && u.packNear && plainOk(K) && d > nearOf(u.packNear) * 0.9) { if (d < K.reach * V.eph * 0.5 && !K.L.some((q) => q.q.n > 0)) return "neither itself nor its plain form"; continue; }
+      if (K && u.packNear && plainOk(K) && d > nearOf(u.packNear) * 0.9) { if (d < Math.min(K.reach * V.eph * 0.5, V.fog * 0.8) && !(plainOfIt(o) > 0)) return "neither itself nor its plain form"; continue; }
+      if (rec.k > 0) continue;
       return "it stands in the lens and nothing of it was picked";
     }
     return null;
@@ -1591,9 +1605,9 @@
     const o = AU.o; if (o === null) { AU.skip = Math.max(1, AU.skip); return; }
     let f = null; if (AU.at === V.frame) try { f = fault(o); } catch (e) { f = null; }
     if (f !== null) { if (++AU.bad < 90) return; const k = (o.name || o.type) + ": " + f; if (!AU.said.has(k) && AU.said.size < 40) { AU.said.add(k); let p = o.parent, up = ""; for (let i = 0; p && i < 3; i++, p = p.parent) up += " < " + (p.name || p.type); missing.push(k + up); console.warn("[missing in view] " + k + up); } }
-    AU.o = null; AU.bad = 0; AU.due = V.frame + 60; AU.skip = 1 + (Math.imul(V.frame, 0x9E3779B1) >>> 8) % Math.max(1, S.asked);
+    AU.o = null; AU.bad = 0; AU.due = V.frame + 6; AU.skip = 1 + (Math.imul(V.frame, 0x9E3779B1) >>> 8) % Math.max(1, S.asked);
   }
-  function end() { if (V.on) watch(); V.on = false; V.cam = null; putBack(); }
+  function end() { putBack(); if (V.on) watch(); V.on = false; V.cam = null; }
   // (three calls this once a picture, when everything in it has been asked and nothing is drawn yet)
   function between(R) {
     const M = R && R.shadowMap, f = M && M.render; if (!f || M._cbzSheet) return;
