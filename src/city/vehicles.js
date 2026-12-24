@@ -11019,6 +11019,9 @@
     for (let k = 0; k < Math.min(n, 32); k++) {
       _trafShedCursor = (_trafShedCursor + 1) % n;
       const c = cars[_trafShedCursor];
+      // (the people in it were hung there while it was near: they go home first, wherever it stopped being looked at. A body
+      // of fifty-five pieces each, and with one in it a car could not go back to its record)
+      if (c && c._occRigged && !c.player && !c.dead && c.pos && Math.hypot(c.pos.x - camx, c.pos.z - camz) > 220 && Math.hypot(c.pos.x - px, c.pos.z - pz) > 220) { try { occDemote(c, true); } catch (e) {} }
       if (!c || c._deferred || c._shed || !shedTraffic(c)) continue;
       const dcx = c.pos.x - camx, dcz = c.pos.z - camz, dpx = c.pos.x - px, dpz = c.pos.z - pz;
       if (Math.min(dcx * dcx + dcz * dcz, dpx * dpx + dpz * dpz) < out2) continue;

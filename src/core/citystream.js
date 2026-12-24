@@ -570,6 +570,20 @@
      nothing is pooled before or after (a lift goes up in fifty small pieces, and what another parcel has waiting would
      be pooled fifty times); the panes it made are pooled by the next frame, beside their house. */
   function jobOf(o) { for (let p = o; p; p = p.parent) { const j = jobOfTop.get(p); if (j) return j; } return null; }
+  // whose is it, a parcel that is still being built among them (its things are held out of the world meanwhile: stepHold)
+  CBZ.streamOwnerOf = function (o) {
+    const j = jobOf(o); if (j) return j;
+    for (const k of [stepping, capturing]) if (k && k._acc && k._acc.tops) for (let p = o; p; p = p.parent) if (k._acc.tops.has(p)) return k;
+    return null;
+  };
+  // this is that parcel's, whoever put it up: it is held, parked and freed with it
+  CBZ.streamGive = function (job, o) {
+    const it = { o: o, parent: o.parent || cityRoot() }, A = job._acc;
+    if (A) { A.objs.push(it); if (A.tops) A.tops.add(o); if (job !== capturing && o.parent) o.parent.remove(o); return; }
+    if (!job.objs) return; job.objs.push(it); jobOfTop.set(o, job);
+    if (job.state !== "built" && o.parent) o.parent.remove(o);
+    CBZ.streamStats.given = (CBZ.streamStats.given || 0) + 1;
+  };
   const QUIET = { quiet: true, noPre: true, noPost: true };
   CBZ.streamInto = function (o, fn, quiet) {
     const job = capturing ? null : jobOf(o);
@@ -1261,6 +1275,7 @@
     for (const k of job.hooks || []) { try { k.h.drop(k.items); } catch (e) { console.error("[stream drop]", e); } }
     for (const b of job.bus || []) dropItems(b.arr, b.items);
     job.hooks = null;
+    if (job.lamps) { if (CBZ.lodLights && CBZ.lodLights.drop) for (const k of job.lamps) CBZ.lodLights.drop(k); job.lamps = null; }      // (its lit windows as one sees them from afar: a new set came with each visit)
     let n = 0; for (const it of job.objs || []) if (it.o) n += letGo(it.o);
     CBZ.streamStats.letGo = (CBZ.streamStats.letGo || 0) + n;
     for (const b of records) { try { loosen(b); } catch (e) { console.error("[stream record]", e); } }

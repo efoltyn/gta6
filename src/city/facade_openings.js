@@ -579,17 +579,19 @@
     const tx = nz, tz = -nx;
     for (let i = 0; i < n; i++) {
       const off = (i - (n - 1) / 2) * dw * 0.96;
-      numPending.push({ x: wx + tx * off, y: wy, z: wz + tz * off, nx: nx, nz: nz, tx: tx, tz: tz, w: dw, h: h, dg: +text[i], _grp: group });
+      numPending.push({ x: wx + tx * off, y: wy, z: wz + tz * off, nx: nx, nz: nz, tx: tx, tz: tz, w: dw, h: h, dg: +text[i], _grp: group, _own: CBZ.poolOwner ? CBZ.poolOwner() : null });
     }
   };
   CBZ.facadeNumbersFlush = function () {
     if (!numPending.length || !window.THREE) return;
-    const T = window.THREE;
     const batch = numPending; numPending = [];
-    const mat = numberMaterial();
+    if (CBZ.poolsByOwner) CBZ.poolsByOwner(batch, numbersOf); else numbersOf(batch, null);
+  };
+  function numbersOf(batch, owner) {
+    const T = window.THREE, mat = numberMaterial();
     let root = null;
     for (const r of batch) { if (r._grp) { root = CBZ.poolIdentityHost ? CBZ.poolIdentityHost(r._grp) : r._grp.parent; if (root) break; } }
-    if (!root) root = CBZ.scene;
+    if (!root || root === CBZ.scene) root = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
     if (!root) return;
     const phone = CBZ.deviceClass === "phone", SECT = phone ? 96 : 320, cells = new Map();      // (a phone's cells are small enough to be left out one by one: packReach)
     for (const r of batch) { const k = Math.floor(r.x / SECT) + "," + Math.floor(r.z / SECT); let a = cells.get(k); if (!a) { a = []; cells.set(k, a); } a.push(r); }
@@ -634,9 +636,9 @@
       mesh.userData.worldSpacePool = "houseNumbers";
       mesh.userData.digitCount = n;
       root.add(mesh);
-      numPools.push(mesh);
+      numPools.push(mesh); if (CBZ.poolGive) CBZ.poolGive(mesh, owner);
     });
-  };
+  }
   CBZ.facadeNumbersHideInBox = function (x0, x1, y0, y1, z0, z1) {
     let hidden = 0;
     for (let i = numPending.length - 1; i >= 0; i--) {

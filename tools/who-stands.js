@@ -16,6 +16,15 @@
   }
   const L = Object.keys(m).map(function (k) { return [m[k][0], m[k][1], Math.round(m[k][2] / 1024), k.replace(/\s+/g, " ").slice(0, 190)]; }), by = {}, st = {};
   for (const j of C.streamJobs || []) st[(j.boot ? "boot " : j.fn ? "" : "no builder ") + j.state] = (st[(j.boot ? "boot " : j.fn ? "" : "no builder ") + j.state] || 0) + 1;
+  // the cars with a body: why each keeps it, and what hangs on it
+  const why = {}, eye = C.camera && C.camera.position; for (const c of C.cityCars || []) {
+    const g = c && c.group; if (!g) continue; let n = 0, men = 0; g.traverse(function (o) { n++; if (o.name === "character-model" || o.userData && o.userData.charRig) men++; }); if (n < 3) continue;
+    const u = g.userData, r = u.carVisual && u.carVisual._cbzDoorRig, d = eye ? Math.hypot(c.pos.x - eye.x, c.pos.z - eye.z) : 0;
+    const k = [d < 150 ? "near" : d < 500 ? "to 500 m" : "far", c._sleep ? "asleep" : c._proxy ? "proxy" : "awake", c.road ? "in traffic" : "parked", men && "men " + men, c.occ && c.occ.rigs && "rigs " + c.occ.rigs, r && r._made && "doors made", r && r.split && "doors open", u.paintHex == null && "no paint of record", c._emergency && "emergency", c.npcDriver && "driver", c._patrolCar && "patrol", c._routeDrive && "on a route", c._persist && "persists", c.mods && "mods", c.crumple && "dented", c._cargoFleet && "cargo", c._builtN != null && g.children.length !== c._builtN && "hung on " + (g.children.length - c._builtN)].filter(Boolean).join(", ");
+    const w = why[k] || (why[k] = [0, 0]); w[0]++; w[1] += n;
+  }
+  by.cars = Object.keys(why).map(function (k) { return [why[k][0], why[k][1], k]; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 40);
+  by.pictures = C.texFreeAudit ? C.texFreeAudit() : null;
   by.most = L.slice().sort(function (a, b) { return b[1] - a[1]; }).slice(0, 40); by.places = L.slice().sort(function (a, b) { return b[2] - a[2]; }).slice(0, 25);
   by.jobs = st; by.pieces = C.pieceStats; by.looks = C.cityCarShedAudit ? C.cityCarShedAudit() : null; by.adopted = C.streamStats && C.streamStats.adopted;
   return by;
