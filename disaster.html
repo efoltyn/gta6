@@ -1013,7 +1013,7 @@ document.body.appendChild(b);}}catch(e){}})();
      CBZ.seatState/seatExit, the key pinned on the door, the one touch EXIT. -->
 <!-- where a floating touch button may go (the verb column, the way out): pure rect math -->
 <script src="src/systems/touch_layout.js?v=one1224+front1221"></script>
-<script src="src/systems/seat_exit.js?v=war1222j+pres1028"></script>
+<script src="src/systems/seat_exit.js?v=eject1224+pres1028+brk2"></script>
 <!-- Xbox / gamepad support (GTA-style scheme). Loads before loop.js so its
      per-frame poll joins the updater sort; feeds the same CBZ.keys/CBZ.cam
      the keyboard + touch layers use. -->
@@ -1492,8 +1492,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/airfight.js?v=away1222a"></script>
 <!-- city/airbreak.js: how any aircraft is hurt, cut at its seams into its own pieces, and how the wreck falls and lies.
      Before airwound.js, aircraft.js and playeraircraft.js, which call it when something is hit. -->
-<script src="src/city/airbreak.js?v=brk1224"></script>
-<script src="src/city/airwound.js?v=crash1224+brk1224"></script>
+<script src="src/city/airbreak.js?v=brk1224+brk2"></script>
+<script src="src/city/airwound.js?v=crash1224+brk1224+brk2"></script>
 <script src="src/city/airpilot.js?v=fight1222a"></script>
 <script src="src/city/roadsense.js?v=r40a"></script>
 <script src="src/city/carparts.js?v=r42a"></script>
@@ -1539,7 +1539,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/carlod.js?v=r55b"></script>
 <script src="src/city/vehicles.js?v=big1225+jail4"></script>
 <script src="src/city/carinstances.js?v=surf1223+nat3+front1221"></script>
-<script src="src/city/playeraircraft.js?v=crash1224+r42a+bang1222a+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i+front1221+fly1221+ditch1221e+jail5+low1+wall6+brk1224"></script>
+<script src="src/city/playeraircraft.js?v=crash1224+r42a+bang1222a+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i+front1221+fly1221+ditch1221e+jail5+low1+wall6+brk1224+brk2"></script>
 <!-- COCKPIT: diegetic aircraft interiors. Airframes author ZERO lines — the
      spec generator derives ~40 numbers from what already exists, taking the
      eye point from geometry the artists already placed (the modelled captain's
@@ -1561,7 +1561,7 @@ document.body.appendChild(b);}}catch(e){}})();
      is priced through CBZ.detonate so it damages buildings like any other
      impact of that mass and speed. After playeraircraft.js (uses the exported
      setCraftRotation) and after cockpit_view.js. Revert: ?cfg_BAILOUT=0. -->
-<script src="src/city/bailout.js?v=crash1224+ditch1221b+brk1224"></script>
+<script src="src/city/bailout.js?v=crash1224+ditch1221b+brk1224+brk2"></script>
 <!-- elevator-grammar boarding doors for every flyable aircraft: the door
      visibly opens, you walk in through the opening, it closes, THEN flight
      control hands over (and the reverse on exit). Wired behind the existing
@@ -2761,7 +2761,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/world.js?v=big1225+sea1224d&frontier1220+front1221+mtn1221+fc1221-feet+dawn1224"></script>
 <script src="src/frontier/far_roads.js?v=lands1224"></script>
 <script src="src/frontier/land.js?v=big1225+sea1224d+jail4"></script>
-<script src="src/frontier/trees.js?v=trees1225"></script>
+<script src="src/frontier/trees.js?v=eject1224+brk2"></script>
 <script src="src/frontier/towns.js?v=dawnair1224+dawn1224+dawn1"></script>
 <script src="src/frontier/far_walls.js?v=big1225+dawn1224"></script>
 <script src="src/frontier/far_car_shapes.js?v=nv1223g"></script>
