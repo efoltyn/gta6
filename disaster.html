@@ -558,7 +558,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- GROUND YOU CAN TAKE AWAY A BUCKET AT A TIME (bare ground only). -->
 <script src="src/core/lights.js?v=r28d"></script>
 <script src="src/core/sky.js?v=dark1222e"></script>
-<script src="src/core/daynight.js?v=war1222k+dark1222a"></script>
+<script src="src/core/daynight.js?v=clock1224+dark1222a"></script>
 <script src="src/core/clockface.js?v=clk1224"></script>
 
 <!-- 2. world geometry -->
@@ -595,7 +595,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/newsroom.js?v=res1224b"></script>
 <script src="src/city/aerial.js?v=tv1223d"></script>
 <script src="src/city/newsstudio.js?v=tv1223d+gov3"></script>
-<script src="src/city/television.js?v=news1223"></script>
+<script src="src/city/television.js?v=clock1224"></script>
 <script src="src/city/channels.js?v=news1223"></script>
 <script src="src/city/programmes.js?v=news1223"></script>
 <!-- FURNITURE MOVES WHEN YOU WALK INTO IT (owner: "physics, not another
@@ -642,7 +642,7 @@ document.body.appendChild(b);}}catch(e){}})();
   <!-- sunglasses FITTED to the head they are worn on (every pair: bling, the detail kit, the portrait, warlord); after character.js + jewelry_kit.js (its street environment) -->
   <script src="src/entities/eyewear.js?v=armourm1011"></script>
   <!-- the wristwatch: every body's left wrist (by role) + the FP arm's; after character.js + fphands.js -->
-  <script src="src/entities/watch.js?v=perf1222d"></script>
+  <script src="src/entities/watch.js?v=clock1224"></script>
   <!-- STICK CITY: the hat library (every hat procedural, one merged geometry each) and the stick look (?stick=1 or CBZ.STICK_LOOK; off = nothing). After character.js and the dressing modules it stubs (footwear, headwear, jewelry_kit, eyewear, watch, tattoo); before player.js (the player body is built at load) and crowdgpu.js (its hat gear compiles off CBZ.stickLook). -->
   <script src="src/entities/hats.js?v=stick1103"></script>
   <!-- the jewellery library (watches, bracelets, chains + pendants, rings, earrings, grills): after hats.js (its modelling kit) and jewelry_kit.js (the metals' environment) -->
@@ -1505,11 +1505,11 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/carbody.js?v=perf1222zl+glass1213+engine1222"></script>
 <script src="src/city/carbench.js?v=r42a"></script>
 <script src="src/city/carfuria.js?v=kanzler1222"></script>
-<script src="src/city/carkanzler.js?v=r42a"></script>
+<script src="src/city/carkanzler.js?v=clock1224"></script>
 <script src="src/city/carvista.js?v=r42a"></script>
 <script src="src/city/carsaetta.js?v=four1222"></script>
 <script src="src/city/carlido.js?v=four1222"></script>
-<script src="src/city/carobelisk.js?v=four1222"></script>
+<script src="src/city/carobelisk.js?v=clock1224"></script>
 <script src="src/city/carmassiv.js?v=four1222"></script>
 <script src="src/city/carwheels.js?v=r42a"></script>
 <!-- city/carseats.js: the ONE seat model (layouts per body, doors, the
@@ -1874,14 +1874,14 @@ document.body.appendChild(b);}}catch(e){}})();
      real fixtures) and freed when you leave. After storegoods (same lazy
      dresser shape), furniture.js (CBZ.furnish) and interior_programs.js
      (which declares every floor to it). -->
-<script src="src/city/fitout.js?v=res1224c"></script>
+<script src="src/city/fitout.js?v=clock1224"></script>
 <script src="src/city/fitout_plans.js?v=res1224d"></script>
-<script src="src/city/fitout_block.js?v=r39a"></script>
+<script src="src/city/fitout_block.js?v=clock1224"></script>
 <!-- IS ANYBODY UP IN THAT HOUSE: one answer for its windows (interiorlight.js),
      for who the fit-out puts on the sofa or in the bed, and for the lamps. -->
 <script src="src/city/fitout_house.js?v=census1224"></script>
 <script src="src/city/fitout_work.js?v=more1223+safe1203+civ3"></script>
-<script src="src/city/civic_rooms.js?v=tv1223d"></script>
+<script src="src/city/civic_rooms.js?v=clock1224"></script>
 <script src="src/city/civic_upper.js?v=upper1205"></script>
 <script src="src/city/downtown_rooms.js?v=dtrooms1205+civ3+regbag1208"></script>
 <script src="src/city/firehouse.js?v=civic1206"></script>
@@ -1890,7 +1890,7 @@ document.body.appendChild(b);}}catch(e){}})();
      rostrum, chandeliers, hall benches, the screening line) and the plans of the chambers and the Governor's house;
      gov_federal.js plans the Bureau's and the Defence HQ's floors (corridors, offices, the core) round the one room
      each federal program builds. interior_programs.js asks for both at build time. -->
-<script src="src/city/fitout_trades.js?v=said1222+fc1222"></script>
+<script src="src/city/fitout_trades.js?v=clock1224+fc1222"></script>
 <script src="src/city/fitout_gang.js?v=tv1223c+hd3b+mem1220b"></script>
 <script src="src/city/swim.js?v=deck1224+gnd1209+city1213+sea1224f+deck1224"></script>
 <!-- TSUNAMI. The whole event is one number — the sea-level surge in
@@ -1932,7 +1932,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- CAPE HARBOR'S HARBOUR (city/cape_harbour.js): the avenue at the head of its main street run on to a quay with two portal cranes, a steamer and two sheds (order 45.6; built from kingsport_docks.js's harbour kit). -->
 <script src="src/city/cape_harbour.js?v=fw1700"></script>
 <!-- THE IRONWORKS OF FOUNDRY FLATS (city/foundry_works.js): at the west end of its main street, gate, casting hall, smoking chimney, three shifts (order 45.8). -->
-<script src="src/city/foundry_works.js?v=fl2301"></script>
+<script src="src/city/foundry_works.js?v=clock1224"></script>
 <!-- THE BORDER POST AT KESH JUNCTION, THE STOCKYARD AT COYLE SIDING (city/farm_town_works.js): each the last part of its town's own build (minicities.js townExtra). -->
 <script src="src/city/farm_town_works.js?v=r42e"></script>
 <!-- WHAT EACH VILLAGE LIVES ON (city/village_works.js): the dye yard, the well, the coffee, the dates, the bricks; each the last part of its village's own build (countries.js). -->
@@ -1941,7 +1941,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/market_square.js?v=mk2205"></script>
 <!-- PEOPLE ON THE STREETS OF THE COUNTRY'S TOWNS (city/town_pavements.js): each built town hands its footways, crossings and doors to the street crowd (streetlife.js), as the Frontier's towns do. -->
 <script src="src/city/town_pavements.js?v=mk2203"></script>
-<script src="src/city/metro_fabric.js?v=nv1223e+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m+gnd1209+city1213+mem1220c"></script>
+<script src="src/city/metro_fabric.js?v=clock1224+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m+gnd1209+city1213+mem1220c"></script>
 <script src="src/city/metro_ground.js?v=mk2207+grass1206+gnd1209"></script>
 <script src="src/city/metro.js?v=ruin1224+safe1203+l3d3m+city1213+airhz1220+mem1220f+mem1220i+mem1220j+mem1220l+front1221"></script>
 <!-- THE METRO RIVERS ARE EMBANKED (city/riverwalls.js): the river wall, the riverside walk on it as a deck over the water, its parapet, lamps, benches and ladders, through Kingsport and Karvel; metro.js calls it. -->
@@ -2083,7 +2083,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/hitman_room.js?v=perf1224c"></script>
 <script src="src/city/dossier.js?v=inworld1"></script>
 <script src="src/city/hitman_fallout.js?v=roofscene1122"></script>
-<script src="src/city/agency.js?v=tv1223c+civ3"></script>
+<script src="src/city/agency.js?v=clock1224+civ3"></script>
 <!-- AUTHORED HITMAN JOBS (one file each, registered with CBZ.hitmanJobs in
      city/hitman.js; delivered by the burner, the envelope and the folder).
      sawyou: the man on the pavement looks up your scope, draws a hand across
@@ -2102,7 +2102,7 @@ document.body.appendChild(b);}}catch(e){}})();
      blind wall to a roof with a line to where he stands; and a base that
      stands to behind the shot (CBZ.cityBaseStandTo). Reads CBZ._militaryBase,
      CBZ.ladderKit, CBZ.motorcade.kit at run time. -->
-<script src="src/city/hitman_m_general.js?v=phone1222b+pr3+pr4"></script>
+<script src="src/city/hitman_m_general.js?v=clock1224+pr3+pr4"></script>
 <!-- army / column: a man who is never alone. Thirty armed men organised as a
      detail (a ring that walks with him on the detail brain, a team at each
      site with door, corner and roof posts, three cars on the road graph), a
@@ -2110,7 +2110,7 @@ document.body.appendChild(b);}}catch(e){}})();
      shot, a body, a watcher or a false colleague. "army" wears the detail's
      black suit; "column" wears a real army's issue from NPC War's table.
      Reads CBZ.protection.guardRing/longShot, CBZ.motorcade.kit at run time. -->
-<script src="src/city/hitman_m_army.js?v=army1122j"></script>
+<script src="src/city/hitman_m_army.js?v=clock1224"></script>
 <!-- the hours between the files: a small name a day (city/hitman_m_small.js) -->
 <script src="src/city/hitman_m_small.js?v=r49c"></script>
 <!-- Canonical story layer: the diegetic phone mounts first, then the campaign
@@ -2832,7 +2832,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/town_work.js?v=res1224d"></script>
 <script src="src/frontier/marshal.js?v=more1223"></script>
 <script src="src/frontier/night_boat.js?v=r45a-nb21"></script>
-<script src="src/frontier/sea_lanes.js?v=deck1224+deck1224"></script>
+<script src="src/frontier/sea_lanes.js?v=clock1224+deck1224"></script>
 <script src="src/frontier/voss.js?v=nb21"></script>
 <script src="src/frontier/packs.js?v=fw14"></script>
 <!-- what is in the boxes of that van, by night too, and what a shop is short of when one is gone (city/nightgoods.js) -->
@@ -2848,7 +2848,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/lives.js?v=fw34"></script>
 <script src="src/frontier/regard.js?v=fw36-nb21"></script>
 <script src="src/frontier/coach_body.js?v=fw35"></script>
-<script src="src/frontier/coach.js?v=r49c"></script>
+<script src="src/frontier/coach.js?v=clock1224"></script>
 <!-- who works in another town comes home by car or with the coach (frontier/commuters.js) -->
 <script src="src/frontier/commuters.js?v=res1224d"></script>
 <!-- a crew of the next town, in a truck, on its way to a house of his; the clerk who saw them leave -->
