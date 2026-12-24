@@ -468,7 +468,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
 <script src="src/core/lodlights.js?v=ruin1224"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
-<script src="src/core/citystream.js?v=big1225+jail4"></script>
+<script src="src/core/citystream.js?v=perf1224m+jail4"></script>
 <script src="src/core/seed.js?v=w09290242x"></script>
 <!-- THE MODE CAPABILITY BUS (CBZ.modeHas / worldActors / blastWorldActors).
      Turns "is this the city?" into "may I vault / may I blow up here?", so the
@@ -530,8 +530,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/prisonlazy.js?v=rel801224+wall6"></script>
 <script src="src/core/renderer.js?v=haze1224+blood1224+fogv"></script>
 <!-- A phone is sent only what its lens holds (after the renderer, whose frame it stands round) -->
-<script src="src/core/drawpack.js?v=perf1224l"></script>
-<script src="src/core/heldpack.js?v=perf1224l"></script>
+<script src="src/core/drawpack.js?v=perf1224m"></script>
+<script src="src/core/heldpack.js?v=perf1224m"></script>
 <!-- THE GROUND STOPS BEING DRAWN OVER A HOLE. Must load AFTER core/renderer.js:
      its installFog REPLACES THREE.ShaderChunk.fog_fragment wholesale, so a patch
      installed before it is erased in silence. groundmask.js asserts CBZ.renderer
@@ -596,7 +596,7 @@ document.body.appendChild(b);}}catch(e){}})();
      set) and every city/ room that hangs a TV. -->
 <script src="src/city/newsroom.js?v=res1224b"></script>
 <script src="src/city/aerial.js?v=tv1223d"></script>
-<script src="src/city/newsstudio.js?v=tv1223d+gov3"></script>
+<script src="src/city/newsstudio.js?v=perf1224m+gov3"></script>
 <script src="src/city/television.js?v=clock1224"></script>
 <script src="src/city/channels.js?v=news1223"></script>
 <script src="src/city/programmes.js?v=news1223"></script>

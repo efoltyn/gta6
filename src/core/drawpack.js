@@ -1142,7 +1142,7 @@
   // (a list that is new in this picture was not there when three went through the scene: he draws himself once more)
   function ready(Z) { if (Z.mesh.parent !== CBZ.scene) { CBZ.scene.add(Z.mesh); Z.born = V.frame; } Z.used = V.frame; return Z.born < V.frame && Z.no !== V.frame && linked(Z.mesh); }      // (nor one that was passed over in this picture as idle)
   function letPicks(rec) { const on = rec.C.on, of = rec.of, N = rec.n; if (!rec.pk || rec.pk.length < rec.want) rec.pk = new Uint32Array(Math.ceil(rec.want * 1.4) + 8); let w = 0; for (let i = 0; i < N; i++) { const c = of[i]; if (c >= 0 && on[c]) rec.pk[w++] = i; } rec.k = w; rec.lv = ++LT.id; }
-  function onList(im, rec, Z, s) { rec.ls = s; Z.used = V.frame; if (Z.at !== V.frame) { Z.at = V.frame; Z.list.length = 0; } Z.list.push(im, rec); }
+  function onList(im, rec, Z, s) { rec.ls = s; im.geometry._cbzListed = true; Z.used = V.frame; if (Z.at !== V.frame) { Z.at = V.frame; Z.list.length = 0; } Z.list.push(im, rec); }
   // when everything has been asked: the lists of this picture
   function lists() {
     LT.lets = 0;
