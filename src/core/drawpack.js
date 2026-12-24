@@ -176,15 +176,22 @@
   }
   // (a far form has its fog turned down, world/terrain_overhaul.js: it is there to be seen past the end)
   const foggy = (m) => !!(m && !Array.isArray(m) && m.fog !== false && !m.isShaderMaterial && !(m.userData && m.userData._cbzFogScaled));
+  /* NOT A NUMBER IN A CALL. A fraction handed to a function, or laid in an object of mixed things, becomes a little object of its
+     own in Chrome's engine: x, y, z, r and thickness of every piece asked were a megabyte and more for each picture of a walk
+     (looks/tour/wg.heapprofile, 24 Dec 2026). What is asked lies in AT (x, y, z, r, thickness), and what the depths are asked in
+     their own list (core/viewscope.js, q). */
+  const AT = new Float64Array(5);
+  const ask5 = (x, y, z, r, thick) => { AT[0] = x; AT[1] = y; AT[2] = z; AT[3] = r; AT[4] = thick; };
   // a ball in the lens, and thick enough to see? wide: with the slack
-  function seen(x, y, z, r, thick, wide, cast) {
+  function seen(wide, cast) {
+    const x = AT[0], y = AT[1], z = AT[2], r = AT[3], thick = AT[4];
     const dx = x - V.x, dy = y - V.y, dz = z - V.z, m = wide ? r + SLACK_M : r;
     const f = dx * V.fx + dy * V.fy + dz * V.fz;
     let hit = f > -m && f - r <= V.flim;
     if (hit) {
       const A = dx * V.rx + dy * V.ry + dz * V.rz, B = dx * V.ux + dy * V.uy + dz * V.uz, a = Math.abs(A), b = Math.abs(B);
       hit = wide ? a <= f * V.th2 + m * V.sh2 && b <= f * V.tv2 + m * V.sv2 : a <= f * V.th + m * V.sh && b <= f * V.tv + m * V.sv;
-      if (hit && V.oc !== null && f > 18 && V.oc.hid(A, B, f, r + (wide ? 2.2 : 0.4)) && !V.oc.indoors(x, y, z)) hit = false;
+      if (hit && V.oc !== null && f > 18) { const q = V.oc.q; q[0] = A; q[1] = B; q[2] = f; q[3] = r + (wide ? 2.2 : 0.4); if (hidAt(V.oc)) hit = false; }
     }
     if (hit) {
       const d = Math.sqrt(dx * dx + dy * dy + dz * dz) - r;
@@ -192,8 +199,12 @@
       if (d <= 0.5 || thick * V.ph >= (wide ? MIN_PX * 0.85 : MIN_PX) * d) return true;
       hit = false;
     }
-    return !!(cast && V.sun && Math.hypot(x - V.sx, z - V.sz) - r < V.sr);
+    return !!(cast && V.sun && Math.sqrt((x - V.sx) * (x - V.sx) + (z - V.sz) * (z - V.sz)) - r < V.sr);
   }
+  // hidden behind houses, and not standing in one that is seen? (q: right, up, ahead and the ball; AT: where it is)
+  function hidAt(oc) { const q = oc.q; if (!oc.hid()) return false; q[0] = AT[0]; q[1] = AT[1]; q[2] = AT[2]; q[3] = q[4] = q[5] = 0; return !oc.inHouse(); }
+  // the same of a box, the six numbers from B[i] on
+  function hidBox(oc, B, i, wide) { if (!oc.box(B, i, wide)) return false; const q = oc.q, x = B[i], y = B[i + 1], z = B[i + 2], X = B[i + 3], Y = B[i + 4], Z = B[i + 5]; q[0] = (x + X) / 2; q[1] = (y + Y) / 2; q[2] = (z + Z) / 2; q[3] = (X - x) / 2; q[4] = (Y - y) / 2; q[5] = (Z - z) / 2; return !oc.inHouse(); }
 
   /* ---- a pool's clusters -------------------------------------------------- */
   const _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
@@ -209,24 +220,23 @@
     if (!b || !(b.max.x >= b.min.x)) return null;
     return (g._cbzProto = { x: (b.min.x + b.max.x) / 2, y: (b.min.y + b.max.y) / 2, z: (b.min.z + b.max.z) / 2, w: b.max.x - b.min.x, h: b.max.y - b.min.y, d: b.max.z - b.min.z });
   }
-  // instance i of a (column-major) matrix array, under the object's own matrix W: ball and thickness into I
-  const I = { x: 0, y: 0, z: 0, r: 0, t: 0 };
+  // instance i of a (column-major) matrix array, under the object's own matrix W: ball and thickness into AT
   let GROW = 0;
   function inst(a, i, p, W, plain) {
     const o = i * 16;
     const sx = Math.sqrt(a[o] * a[o] + a[o + 1] * a[o + 1] + a[o + 2] * a[o + 2]), sy = Math.sqrt(a[o + 4] * a[o + 4] + a[o + 5] * a[o + 5] + a[o + 6] * a[o + 6]), sz = Math.sqrt(a[o + 8] * a[o + 8] + a[o + 9] * a[o + 9] + a[o + 10] * a[o + 10]);
     let A = p.w * sx, B = p.h * sy, D = p.d * sz;
-    I.r = Math.sqrt(A * A + B * B + D * D) / 2;
-    if (!(I.r > 1e-4)) { I.r = 0; return false; }
+    let r = Math.sqrt(A * A + B * B + D * D) / 2;
+    if (!(r > 1e-4)) return false;
     // the middle of its three sizes: a bar is as thick as a bar, a pane as wide as a pane
-    I.t = Math.max(Math.min(A, B), Math.min(Math.max(A, B), D));
+    let thick = Math.max(Math.min(A, B), Math.min(Math.max(A, B), D));
     let x = a[o] * p.x + a[o + 4] * p.y + a[o + 8] * p.z + a[o + 12], y = a[o + 1] * p.x + a[o + 5] * p.y + a[o + 9] * p.z + a[o + 13], z = a[o + 2] * p.x + a[o + 6] * p.y + a[o + 10] * p.z + a[o + 14];
     if (!plain) {
-      const e = W.elements, k = Math.max(Math.hypot(e[0], e[1], e[2]), Math.hypot(e[4], e[5], e[6]), Math.hypot(e[8], e[9], e[10]));
+      const e = W.elements, k = Math.max(Math.sqrt(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]), Math.sqrt(e[4] * e[4] + e[5] * e[5] + e[6] * e[6]), Math.sqrt(e[8] * e[8] + e[9] * e[9] + e[10] * e[10]));
       const X = e[0] * x + e[4] * y + e[8] * z + e[12], Y = e[1] * x + e[5] * y + e[9] * z + e[13], Z = e[2] * x + e[6] * y + e[10] * z + e[14];
-      x = X; y = Y; z = Z; I.r *= k; I.t *= k;
+      x = X; y = Y; z = Z; r *= k; thick *= k;
     }
-    I.x = x; I.y = y; I.z = z; I.r += GROW;
+    AT[0] = x; AT[1] = y; AT[2] = z; AT[3] = r + GROW; AT[4] = thick;
     return true;
   }
   // (an array the GPU alone holds comes back when read, core/batch.js GO_ARRAY, and that waits for the GPU: not for this)
@@ -274,10 +284,10 @@
     pI = more(pI, n * 4); pC = more(pC, n); PT.clear();
     for (let i = 0; i < n; i++) {
       if (!inst(a, i, p, W, plain)) { pC[i] = -1; continue; }
-      const had = PT.n, c = PT.of(cellKey(Math.floor(I.x / CELL), Math.floor(I.y / TALL) + 2, Math.floor(I.z / CELL), klass(I.t))), o = i * 4, u = c * 5;
+      const had = PT.n, thick = AT[4]; let kl = 0; while (kl < 6 && thick >= THICK[kl]) kl++; const c = PT.of(cellKey(Math.floor(AT[0] / CELL), Math.floor(AT[1] / TALL) + 2, Math.floor(AT[2] / CELL), kl)), o = i * 4, u = c * 5;
       if (PT.n > had) { if (u + 5 > pS.length) pS = more(pS, u + 5); pS[u] = pS[u + 1] = pS[u + 2] = pS[u + 3] = pS[u + 4] = 0; }
-      pI[o] = I.x; pI[o + 1] = I.y; pI[o + 2] = I.z; pI[o + 3] = I.r; pC[i] = c;
-      pS[u] += I.x; pS[u + 1] += I.y; pS[u + 2] += I.z; pS[u + 3]++; if (I.t > pS[u + 4]) pS[u + 4] = I.t;
+      pI[o] = AT[0]; pI[o + 1] = AT[1]; pI[o + 2] = AT[2]; pI[o + 3] = AT[3]; pC[i] = c;
+      pS[u] += AT[0]; pS[u + 1] += AT[1]; pS[u + 2] += AT[2]; pS[u + 3]++; if (thick > pS[u + 4]) pS[u + 4] = thick;
     }
     const m = PT.n, C = new Clusters(m), b = C.b, at = C.at;
     for (let c = 0; c < m; c++) { const u = c * 5, k = pS[u + 3]; b[u] = pS[u] / k; b[u + 1] = pS[u + 1] / k; b[u + 2] = pS[u + 2] / k; b[u + 3] = 0; b[u + 4] = pS[u + 4]; at[c + 1] = at[c] + k; }
@@ -419,11 +429,14 @@
         if (a <= A && a >= -A && c <= B && c >= -B) {
           const d = Math.sqrt(dx * dx + dy * dy + dz * dz) - m; if (d <= 0.5 || (b[o + 4] * px >= d && d <= lim)) hit = 1;
           // (behind a house there is nothing to see. Nearer than eighteen metres one may look in at a window)
-          if (hit && oc !== null && f > 18 && (box !== null ? oc.box(box, i * 6, ow) : oc.hid(a, c, f, r + ow)) && !(box !== null ? oc.indoors((box[i * 6] + box[i * 6 + 3]) / 2, (box[i * 6 + 1] + box[i * 6 + 4]) / 2, (box[i * 6 + 2] + box[i * 6 + 5]) / 2, (box[i * 6 + 3] - box[i * 6]) / 2, (box[i * 6 + 4] - box[i * 6 + 1]) / 2, (box[i * 6 + 5] - box[i * 6 + 2]) / 2) : oc.indoors(b[o], b[o + 1], b[o + 2]))) { hit = 0; S.behind += at[i + 1] - at[i]; }
+          if (hit && oc !== null && f > 18) {
+            let hid = false; if (box !== null) hid = hidBox(oc, box, i * 6, wide); else { const q = oc.q; q[0] = a; q[1] = c; q[2] = f; q[3] = r + ow; AT[0] = b[o]; AT[1] = b[o + 1]; AT[2] = b[o + 2]; hid = hidAt(oc); }
+            if (hid) { hit = 0; S.behind += at[i + 1] - at[i]; }
+          }
           if (hit && mine && own[i] !== null && f > 60 && away(own[i])) hit = 0;
         }
       }
-      if (!hit && sun && Math.hypot(b[o] - V.sx, b[o + 2] - V.sz) - r < V.sr + (wide ? 8 : 0)) hit = 1;
+      if (!hit && sun && Math.sqrt((b[o] - V.sx) * (b[o] - V.sx) + (b[o + 2] - V.sz) * (b[o + 2] - V.sz)) - r < V.sr + (wide ? 8 : 0)) hit = 1;
       if (hit) {
         hit = 127;
         if (turned) { const q = i * 6; hit = 64 | (X > box[q] - M ? 1 : 0) | (X < box[q + 3] + M ? 2 : 0) | (Y > box[q + 1] - M ? 4 : 0) | (Y < box[q + 4] + M ? 8 : 0) | (Z > box[q + 2] - M ? 16 : 0) | (Z < box[q + 5] + M ? 32 : 0); }
@@ -666,10 +679,10 @@
       const e = W.elements, lim = u.packNear ? nearOf(u.packNear) : 1e9, L2 = lim * lim, up = u.packAbove ? V.ey : 1e9;
       for (let i = 0, o = 12; i < n; i++, o += 16) {
         const x = a[o], y = a[o + 1], z = a[o + 2], X = plain ? x : e[0] * x + e[4] * y + e[8] * z + e[12], Y = plain ? y : e[1] * x + e[5] * y + e[9] * z + e[13], Z = plain ? z : e[2] * x + e[6] * y + e[10] * z + e[14], dx = X - V.ex, dy = Y - V.ey, dz = Z - V.ez;
-        if (Y <= up && dx * dx + dy * dy + dz * dz <= L2 && inst(a, i, p, W, plain) && seen(I.x, I.y, I.z, I.r, I.t, true, cast)) P[w++] = i;
+        if (Y <= up && dx * dx + dy * dy + dz * dz <= L2 && inst(a, i, p, W, plain) && seen(true, cast)) P[w++] = i;
       }
     } else
-    for (let i = 0; i < n; i++) if (inst(a, i, p, W, plain) && seen(I.x, I.y, I.z, I.r, I.t, true, cast)) P[w++] = i;
+    for (let i = 0; i < n; i++) if (inst(a, i, p, W, plain) && seen(true, cast)) P[w++] = i;
     let same = !fresh && rec.k === w && rec.pk && rec.pk.length >= w;
     for (let i = 0; same && i < w; i++) if (rec.pk[i] !== P[i]) same = false;
     if (rec.room > 0) rec.seen = V.frame;
@@ -763,13 +776,13 @@
     PL.pools.forEach((q) => { q.n = 0; }); PL.n = 0; V.limit = 1e9; V.flim = V.fog;
     for (let s = 0; s < PL.src.length; s++) {
       const S = PL.src[s], im = S.im, K = S.K, L = K.L; if (!stands(im)) continue;
-      const c = im._cellC; if (c && !seen(c.x, c.y, c.z, c.r, 1e6, true, false)) continue;
+      const c = im._cellC; if (c) { ask5(c.x, c.y, c.z, c.r, 1e6); if (!seen(true, false)) continue; }
       const a = S.attr.array, tint = S.col && S.col.array, W = im.matrixWorld, e = W.elements, flat0 = isPlain(W); if (!a) continue;      // (asked for only now: core/heldpack.js keeps packed what nobody reads)
       const near = nearOf(K.err), far = K.reach * V.eph / (S.end ? 1.5 : MIN_PX), N2 = near * near, F2 = Math.min(far, V.fog + 4) * Math.min(far, V.fog + 4), n = Math.min(S.n, a.length / 16);
       for (let i = 0, o = 0; i < n; i++, o += 16) {
         let x = a[o + 12], y = a[o + 13], z = a[o + 14]; if (!flat0) { const X = e[0] * x + e[4] * y + e[8] * z + e[12], Y = e[1] * x + e[5] * y + e[9] * z + e[13]; z = e[2] * x + e[6] * y + e[10] * z + e[14]; x = X; y = Y; }
         const dx = x - V.ex, dy = y - V.ey, dz = z - V.ez, d2 = dx * dx + dy * dy + dz * dz; if (d2 <= N2 || d2 > F2 || K.above && dy > 0) continue;
-        const sy = Math.sqrt(a[o + 4] * a[o + 4] + a[o + 5] * a[o + 5] + a[o + 6] * a[o + 6]); if (!(sy > 1e-4) || !seen(x, y + K.y * sy, z, K.r * sy, 1e6, true, false)) continue;
+        const sy = Math.sqrt(a[o + 4] * a[o + 4] + a[o + 5] * a[o + 5] + a[o + 6] * a[o + 6]); if (!(sy > 1e-4)) continue; AT[0] = x; AT[1] = y + K.y * sy; AT[2] = z; AT[3] = K.r * sy; AT[4] = 1e6; if (!seen(true, false)) continue;
         const d = Math.sqrt(d2), px = V.eph / d / MIN_PX;
         for (let p = 0; p < L.length; p++) {
           const Q = L[p]; if (Q.min && Q.min * px < 1 || Q.max && Q.max * px >= 1 || Q.flat && Q.flat * Math.abs(dy) / d * px < 1) continue;
@@ -974,7 +987,7 @@
     const M = wide ? SLACK_M : HOLD_M, dx = q.x - V.x, dy = q.y - V.y, dz = q.z - V.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz) - q.rad;
     if (d > 8) {
       const f = dx * V.fx + dy * V.fy + dz * V.fz; if (f - q.rad > V.fog + (wide ? 8 : 0) || q.rad * 2 * V.ph < TUNE.small * d * (wide ? 0.85 : 1)) return 0;
-      const b = q.box; if (V.oc !== null && d > 18 && V.oc.box(b, 0, wide ? 2 : 0.4) && !V.oc.indoors(q.x, q.y, q.z, (b[3] - b[0]) / 2, (b[4] - b[1]) / 2, (b[5] - b[2]) / 2)) return 0;
+      if (V.oc !== null && d > 18 && hidBox(V.oc, q.box, 0, wide)) return 0;
     }
     const b = q.box; return 64 | (V.x > b[0] - M ? 1 : 0) | (V.x < b[3] + M ? 2 : 0) | (V.y > b[1] - M ? 4 : 0) | (V.y < b[4] + M ? 8 : 0) | (V.z > b[2] - M ? 16 : 0) | (V.z < b[5] + M ? 32 : 0);
   }
@@ -997,7 +1010,7 @@
   }
   function gatherPage(P) {
     let n = 0; P.dirty = false; P.fat = 0;
-    P.parts.forEach((q) => { q.have = q.seen === V.frame || seen(q.x, q.y, q.z, q.rad, 1e6, true, false) && stands(q.o) && same(q, q.o, q.o.geometry) ? sides(q, true) : 0; if (q.have) n += q.X.length; });
+    P.parts.forEach((q) => { q.have = q.seen === V.frame || (ask5(q.x, q.y, q.z, q.rad, 1e6), seen(true, false)) && stands(q.o) && same(q, q.o, q.o.geometry) ? sides(q, true) : 0; if (q.have) n += q.X.length; });
     P.k = 0; if (!n) return;
     const out = room(P, "i", n, 1, Uint16Array, THREE.BufferAttribute), d = out.array; let w = 0;
     P.parts.forEach((q) => {
@@ -1208,12 +1221,13 @@
       anyway();
       const e = mesh.matrixWorld.elements, ph = V.ph, oc = V.oc; let n = 0;
       for (let b = 0, o = 0; b < nb; b++, o += 8) {
-        const x = F[o + 6] + e[12], z = F[o + 7] + e[14], dx = x - V.x, dz = z - V.z, f0 = Math.hypot(dx, dz), d = Math.max(1, f0 - R), lo = F[o] + e[13], hi = F[o + 1] + e[13], was = have[b] === 2 ? 1.2 : 1;
+        const x = F[o + 6] + e[12], z = F[o + 7] + e[14], dx = x - V.x, dz = z - V.z, f0 = Math.sqrt(dx * dx + dz * dz), d = Math.max(1, f0 - R), lo = F[o] + e[13], hi = F[o + 1] + e[13], was = have[b] === 2 ? 1.2 : 1;
         const flat = whole[b] === 2 && d > 250 && F[o + 4] * ph / d < 0.4 * was && (F[o + 4] < 0.03 && F[o + 5] < 0.03 || B * cx * Math.min(1, Math.abs(V.y - (lo + hi) / 2) / d + Math.abs(dx) / f0 * F[o + 2] + Math.abs(dz) / f0 * F[o + 3]) * ph / d < 1.5 * was);
         let s = flat ? 2 : 1; st[b] = whole[b] === 2 ? s | 4 : whole[b] ? 1 | 4 : 0; if (!whole[b]) continue;
-        const y = (lo + hi) / 2, r = Math.hypot(R, (hi - lo) / 2);
-        if (!seen(x, y, z, wide ? r + d * 0.07 : r + HOLD_M, 1e6, wide, false)) { st[b] &= 3; continue; }
-        if (oc !== null && d > 18) { box[0] = x - half; box[1] = lo; box[2] = z - halfz; box[3] = x + half; box[4] = hi; box[5] = z + halfz; if (oc.box(box, 0, wide ? 2 : 0.4)) { st[b] &= 3; continue; } }
+        const y = (lo + hi) / 2, r = Math.sqrt(R * R + (hi - lo) * (hi - lo) / 4);
+        AT[0] = x; AT[1] = y; AT[2] = z; AT[3] = wide ? r + d * 0.07 : r + HOLD_M; AT[4] = 1e6;
+        if (!seen(wide, false)) { st[b] &= 3; continue; }
+        if (oc !== null && d > 18) { box[0] = x - half; box[1] = lo; box[2] = z - halfz; box[3] = x + half; box[4] = hi; box[5] = z + halfz; if (oc.box(box, 0, wide)) { st[b] &= 3; continue; } }
         n += s === 2 ? 48 : 384;
       }
       return n;
@@ -1302,7 +1316,7 @@
     if (o.isInstancedMesh) return packPool(o);
     const g = o.geometry, X = g.index, n = X ? X.count : 0;
     const u = o.userData;
-    if (u && u.packPage) { const P = u.packPage, B = P.box, x = (B.min.x + B.max.x) / 2, y = (B.min.y + B.max.y) / 2, z = (B.min.z + B.max.z) / 2; anyway(); if (!P.parts.size || P.want !== V.frame && !seen(x, y, z, Math.hypot(B.max.x - x, B.max.y - y, B.max.z - z), 1e6, true, false)) { P.no = V.frame; S.skipped++; return true; } for (const k in P.g.attributes) onCard(P.g, k); P.last = V.frame; P.g.drawRange.count = 0; return false; }
+    if (u && u.packPage) { const P = u.packPage, B = P.box, x = (B.min.x + B.max.x) / 2, y = (B.min.y + B.max.y) / 2, z = (B.min.z + B.max.z) / 2; anyway(); if (!P.parts.size || P.want !== V.frame && (ask5(x, y, z, Math.hypot(B.max.x - x, B.max.y - y, B.max.z - z), 1e6), !seen(true, false))) { P.no = V.frame; S.skipped++; return true; } for (const k in P.g.attributes) onCard(P.g, k); P.last = V.frame; P.g.drawRange.count = 0; return false; }
     if (u && u.packLets) { const Z = u.packLets; Z.g.instanceCount = 0; if (Z.used < V.frame - 90) { Z.no = V.frame; return true; } return false; }      // (filled when all have been asked)
     if (o._cbzSt !== null && STAND()) { if (standing(o, g)) return true; if (o._cbzSt && o._cbzSt.wait) return tiny(o, g); }
     if (u && u.packIn && u.packIn.parent === o.parent) { S.skipped++; return true; }      // (one mesh stands for it here)
@@ -1360,7 +1374,10 @@
     const c = s.center, dx = e[0] * c.x + e[4] * c.y + e[8] * c.z + e[12] - V.x, dy = e[1] * c.x + e[5] * c.y + e[9] * c.z + e[13] - V.y, dz = e[2] * c.x + e[6] * c.y + e[10] * c.z + e[14] - V.z;
     const d = Math.sqrt(dx * dx + dy * dy + dz * dz) - r; if (d < 8) return false;
     if (dx * V.fx + dy * V.fy + dz * V.fz - r > V.fog && foggy(o.material)) { S.skipped++; return true; }
-    if (V.oc !== null && d > 18 && V.oc.hid(dx * V.rx + dy * V.ry + dz * V.rz, dx * V.ux + dy * V.uy + dz * V.uz, dx * V.fx + dy * V.fy + dz * V.fz, r + 0.4) && !V.oc.indoors(dx + V.x, dy + V.y, dz + V.z)) { S.skipped++; return true; }
+    if (V.oc !== null && d > 18) {
+      const q = V.oc.q; q[0] = dx * V.rx + dy * V.ry + dz * V.rz; q[1] = dx * V.ux + dy * V.uy + dz * V.uz; q[2] = dx * V.fx + dy * V.fy + dz * V.fz; q[3] = r + 0.4; AT[0] = dx + V.x; AT[1] = dy + V.y; AT[2] = dz + V.z;
+      if (hidAt(V.oc)) { S.skipped++; return true; }
+    }
     // (a sign seen from behind: one flat face, one side of it, and it looks the other way. It was a draw all the
     // same. Its front is local +z, mirrored or not: three turns the winding with the matrix)
     if (g.type === "PlaneGeometry" && o.material && o.material.side === 0 && s.center.z === 0 && okMat(o.material) && dx * e[8] + dy * e[9] + dz * e[10] > 0) { S.skipped++; return true; }

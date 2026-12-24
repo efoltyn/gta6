@@ -285,7 +285,6 @@
       const p = swapped[i], w = p._cbzWalk;
       if (w === undefined) continue;
       if (w.real !== null) settle(p, w);
-      w.list.length = 0;
     }
     swapped.length = 0;
   }
@@ -311,18 +310,16 @@
           if (a.isScene === true) seen.delete(a);
           w.list.length = 0; p._cbzWalk = undefined;
           wide[i] = wide[wide.length - 1]; wide.pop();
-        }
+        } else if (w.list.length && tick - w.last > 60) w.list.length = 0;
         continue;
       }
       w.last = tick;
-      if (!reach) continue;
+      if (!reach) { if (w.list.length) w.list.length = 0; continue; }
       const real = p.children, list = w.list;
       if (real.length < WIDE) { w.cold = tick + COLD; continue; }
-      list.length = 0;
-      for (let j = 0; j < real.length; j++) {
-        const c = real[j];
-        if (c.visible !== false) list.push(c);
-      }
+      let n = 0;      // (written over, not emptied and filled: an emptied list gives its room back and takes it again each picture)
+      for (let j = 0; j < real.length; j++) { const c = real[j]; if (c.visible !== false) list[n++] = c; }
+      if (list.length !== n) list.length = n;
       const hid = real.length - list.length;
       if (hid < MIN_HIDDEN) { list.length = 0; w.cold = tick + COLD; continue; }
       w.real = real; w.n = list.length;
