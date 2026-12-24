@@ -473,7 +473,9 @@
     opts = opts || {};
     // (all of it lies in one plane and is drawn in the order it was painted: last of the solid things, tested against them, and
     //  writing no depth, so nothing flickers. Land, planes and people are in the depth already)
-    const m = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+    // (no slope in its offset: seen flat along the ground that is a whole point of the picture, more than the five centimetres a floor
+    //  lies over it, and from twenty metres on the lawn lay over the terrazzo. The land is pushed back by its own)
+    const m = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -2 });
     m.name = "airfield-ground";
     const r = opts.rwy || [-1, -1, 0, 0];
     const U = { afRwy: { value: new THREE.Vector4(r[0], r[1], r[2], r[3]) }, afPanel: { value: opts.panel || 5 }, afTdz: { value: opts.tdz || 300 } };
@@ -1092,7 +1094,7 @@
     pg.rotateX(-Math.PI / 2);
     const pm = new THREE.MeshBasicMaterial({
       map: poolTex(), color: 0xffe7c4, transparent: true, opacity: 0, depthWrite: false,
-      blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8,
+      blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -8,
     });
     P.glowOpacity(pm, 0, 0.32, root || parent);
     const pool = instanceAt(pg, pm, list, 0.09);
