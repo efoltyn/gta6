@@ -462,33 +462,15 @@
     freeGL(a); const n = stays(new a.constructor(a.array, a.itemSize, a.normalized)); if (a.meshPerAttribute) n.meshPerAttribute = a.meshPerAttribute; g.setAttribute(k, n); if (n.isInstancedBufferAttribute) g._maxInstanceCount = undefined; return n;
   }
   // a buffer for n items; grown by half again, the old one given back
-  /* WHAT THE CARD HAS IS NOT KEPT HERE TOO. Each set of picks had its array beside its buffer, half as large again as it had
-     to be, and nobody read it: the next gathering writes it all anew. 11 MB of them on a phone in one street (weighed 22 Dec
-     2026). Now the array goes when the card has taken it (three calls onUploadCallback), and what is gathered after that is
-     written in a table all share, one for each kind, and is sent from there at once. */
-  const NONE = new Map(), PADS = new Map(), none = (T) => { let a = NONE.get(T); if (!a) NONE.set(T, a = new T(1)); return a; };
-  function taken() { if (this._cbzRoom) this.array = none(this.array.constructor); }
-  function pad(slot, T, n) { let L = PADS.get(T); if (!L) PADS.set(T, L = {}); let a = L[slot]; if (!a || a.length < n) a = L[slot] = new T(Math.max(4096, Math.ceil(n * 1.3))); return a; }
-  // (keep: the shadow's lens asks a pool where its things are, core/instcull.js, and reads them here)
-  function room(rec, slot, n, size, T, Attr, keep) {
+  function room(rec, slot, n, size, T, Attr) {
     let a = rec[slot];
-    if (a && a.count >= n && a.array.constructor === T && !(keep && a._cbzRoom)) {
-      if (a.array.length >= n * size) return a;                // (the card has not had it yet)
-      const K = cardList(), b = K && K.get(a); if (b && b.buffer) { a.array = pad(slot, T, n * size); return a; }
-    }
+    if (a && a.array.length >= n * size && a.array.constructor === T) return a;
     if (a) freeGL(a);
     a = rec[slot] = new Attr(new T(Math.max(16, Math.ceil(n * 1.4)) * size), size);
     a.setUsage(THREE.DynamicDrawUsage); a._cbzPack = true;
-    if (!keep && SH.gl && cardList()) { a._cbzRoom = true; a.onUploadCallback = taken; }
     return a;
   }
-  function sent(a, n) {
-    S.bytes += n * a.array.BYTES_PER_ELEMENT; S.repacks++;
-    const d = a.array; if (!a._cbzRoom || !isPad(d)) { a.clearUpdateRanges(); a.addUpdateRange(0, n); a.needsUpdate = true; return; }
-    // (a buffer that has held triangles may be written through this door, and through no other but its own, which belongs to whatever is bound)
-    const gl = SH.gl; gl.bindBuffer(gl.COPY_WRITE_BUFFER, cardList().get(a).buffer); if (n) gl.bufferSubData(gl.COPY_WRITE_BUFFER, 0, d, 0, n); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null); a.array = none(d.constructor);
-  }
-  const isPad = (d) => { const L = PADS.get(d.constructor); for (const k in L) if (L[k] === d) return true; return false; };
+  function sent(a, n) { a.clearUpdateRanges(); a.addUpdateRange(0, n); a.needsUpdate = true; S.bytes += n * a.array.BYTES_PER_ELEMENT; S.repacks++; }
 
   /* ONE SHEET FOR WHAT MOVES. Every set of body parts, every kind of car is a pool that is
      written again in each frame, and each sent its picks by itself: 44 pieces a frame on the
@@ -590,7 +572,7 @@
      picture (593 places of 8 px, the same frozen moment drawn both ways). */
   function gather(rec, im) {
     leaveSheet(rec);
-    const on = rec.C.on, of = rec.of, N = rec.n, n = rec.want, src = im.instanceMatrix.array, col = im.instanceColor, out = room(rec, "m", n, 16, Float32Array, THREE.InstancedBufferAttribute, V.sun && im.castShadow), d = out.array;
+    const on = rec.C.on, of = rec.of, N = rec.n, n = rec.want, src = im.instanceMatrix.array, col = im.instanceColor, out = room(rec, "m", n, 16, Float32Array, THREE.InstancedBufferAttribute), d = out.array;
     const ca = col && col.array, cs = col ? col.itemSize : 0, co = ca ? room(rec, "c", n, cs, ca.constructor, THREE.InstancedBufferAttribute) : null, P = rec.x ? pickRoom(n) : null;
     if (co) co.normalized = col.normalized;
     let w = 0;
@@ -683,7 +665,7 @@
       return w;
     }
     leaveSheet(rec);
-    const out = room(rec, "m", w, 16, Float32Array, THREE.InstancedBufferAttribute, V.sun && cast), d = out.array, co = ca ? room(rec, "c", w, cs, ca.constructor, THREE.InstancedBufferAttribute) : null;
+    const out = room(rec, "m", w, 16, Float32Array, THREE.InstancedBufferAttribute), d = out.array, co = ca ? room(rec, "c", w, cs, ca.constructor, THREE.InstancedBufferAttribute) : null;
     if (co) co.normalized = col.normalized;
     for (let v = 0; v < w; v++) {
       const s = P[v] * 16, t = v * 16; for (let e = 0; e < 16; e++) d[t + e] = a[s + e];
@@ -1223,7 +1205,7 @@
         const m = v0 + B / 2 * W + B / 2, fine = (o) => !(o >= 0 && (st[o] & 3) === 2), side = (p, step, f) => { if (f) for (let k = 0; k < B; k++) { d[w++] = m; d[w++] = p + k * step; d[w++] = p + (k + 1) * step; } else { d[w++] = m; d[w++] = p; d[w++] = p + B * step; } };
         side(v0 + B, -1, fine(J ? b - N : -1)); side(v0, W, fine(I ? b - 1 : -1)); side(v0 + B * W, 1, fine(J < N - 1 ? b + N : -1)); side(v0 + B * W + B, -W, fine(I < N - 1 ? b + 1 : -1));
       }
-      rec.k = w; sent(out, w); return rec;
+      rec.k = w; rec.new = true; out.clearUpdateRanges(); out.addUpdateRange(0, w); out.needsUpdate = true; return rec;
     } };
     group.add(mesh); mesh.updateMatrix(); mesh.updateWorldMatrix(true, false); for (const m of T) m.userData.packIn = mesh; return mesh;
   };
