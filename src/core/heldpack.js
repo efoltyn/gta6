@@ -258,13 +258,15 @@
       if (!stack.length) { newTurn(); if (!stack.length) return; if (n) return; }
       // (a body's own parts stand on a layer no lens looks at: entities/pedinstance.js draws them from its own pages)
       const unseen0 = stack.pop(), o = stack.pop(), unseen = unseen0 || o.visible === false, dark = unseen || !(o.layers.mask & 1); n++; sum.n++; if (unseen0 === 2) sum.away++;
+      // (a hidden box of a house: its numbers are enough, core/piece.js)
+      const slim = o.isPiece === true && unseen && CBZ.thinPiece(o); if (slim) sum.n -= 0.8;
       const rest = unseen0 === 2 || M.tight ? 60 : REST;          // (a parked district is nobody's to read)
       const g = o.geometry;
       if (g) { g._cbzMet = turn; if (!dark) { const near = M.tight > 0 && !o.isInstancedMesh && !farOff(o, g) ? 0.5 : 0; if (near || !(g._cbzMetV >= turn)) g._cbzMetV = turn + near; } if (o.isInstancedMesh) { o._cbzMet = turn; if (!dark) o._cbzMetV = turn; } }
       if (g && g.attributes) {
         for (const k in g.attributes) { const a = g.attributes[k]; if (a && !a.isInterleavedBufferAttribute) count(a); }
         if (g.index) count(g.index);
-        if (!(o.userData && o.userData.dynamic)) lookGeo(g, dark || farOff(o, g), rest);
+        if (slim || !(o.userData && o.userData.dynamic)) lookGeo(g, dark || farOff(o, g), rest);
         if (o.isInstancedMesh) { const m = o.instanceMatrix, c = o.instanceColor; if (m) { count(m); if (plain(m)) look(m, "array", 16, dark, rest); } if (c) { count(c); if (plain(c)) look(c, "array", c.itemSize, dark, rest); } }
       }
       const ch = o.children; for (let i = 0; i < ch.length; i++) stack.push(ch[i], unseen0 === 2 ? 2 : unseen);
