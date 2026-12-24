@@ -901,6 +901,7 @@
     //     trade (T2). Solid props go through placement.placeAsset when present.
     // =====================================================================
     const mk = CBZ.cityMakeBuilding;
+    const mkSteps = mk && (mk.steps || function* () { return mk.apply(null, arguments); });
     const district = cfg.district || cfg.name || "town";
     const filled = [];
     /* WHERE STREET FURNITURE MAY NOT STAND: in front of a way in. Every lot
@@ -1454,7 +1455,7 @@
           bb.home = { tier: 0, name: pick.name || "Home", price: 0, rent: pick.rent != null ? pick.rent : 90, listed: false, owned: false, floorY: 0, door: doorPt };
           stampHomeOwner(bb, storeys);
         }
-        const buildShell = function (late) {
+        const buildShell = function* (late) {
           if (lotRec.demolished || (CBZ.isBuildingDown && CBZ.isBuildingDown(lotRec, bb))) return;
           const ltY = lt.fringe ? 0.03 : LOT_Y;
           let b = null;
@@ -1487,7 +1488,7 @@
           const tradeDress = isShop && storeys < 2 && shellOpts && shellOpts.showroom && !shellOpts.dress && (sk === "carlot" || sk === "chop")
             ? Object.assign({}, shellOpts, { dress: { style: sk === "chop" ? "garage" : "showroom", accent: color } }) : shellOpts;
           // (what the shell is told of its neighbours, and that its name goes over its door)
-          try { b = mk(root, bx, bz, w, d, storeys, shellColor, sideArg, Object.assign({}, tradeDress, { nameOver: !!(isShop && pick.name && !pick.civic), wallAir: CBZ.cityWallAir ? CBZ.cityWallAir(lots, lt, bx, bz, w, d) : undefined })); } catch (e) { b = null; }
+          try { b = yield* mkSteps(root, bx, bz, w, d, storeys, shellColor, sideArg, Object.assign({}, tradeDress, { nameOver: !!(isShop && pick.name && !pick.civic), wallAir: CBZ.cityWallAir ? CBZ.cityWallAir(lots, lt, bx, bz, w, d) : undefined })); } catch (e) { b = null; }
           if (!b) return;
           // the shell's record under the data decided above (which wins, as the
           // object spread used to make it).
@@ -1595,6 +1596,7 @@
                 const gy0 = (Array.isArray(b.floorTops) && b.floorTops[0] != null) ? b.floorTops[0] : 0.14;
                 try { CBZ.cityStoreSafeSite(lotRec, { parent: b.group, lx: roomPlan.lx(sU, sV), ly: gy0 + 0.06, lz: roomPlan.lz(sU, sV), yaw: roomPlan.yaw(1, 0), grade: "office" }); } catch (e) {}
               }
+              yield;
               if (CBZ.cityFurnishInterior) { try { CBZ.cityFurnishInterior(b, sk, { nx: inx, nz: inz }); } catch (e) {} }
               // THE FIT-OUT learns what this ground floor is, as the mainland's
               // shops tell it (buildings.js): the counter clad, the floor and
@@ -1607,6 +1609,7 @@
                     { kind: sk, name: pick.name, town: true, counter: { x: ccx, z: ccz, w: cw, d: cdp2 }, door: b.localDoor, flags: { retail: true } });
                 } catch (e) {}
               }
+              yield;
               // a tower over a shop has a lift (city/elevators.js raises it when
               // somebody comes near): its place is fixed now, counter known, so
               // the flats below are planned round its landing, not over it
@@ -1614,7 +1617,7 @@
               if (CBZ.cityFurnishApartment) {
                 const fh = b.FH || 3.2;
                 for (let k = 1; k < (b.storeys || storeys); k++) {
-                  try { CBZ.cityFurnishApartment(b, k * fh, (((lt.cx | 0) * 7 + (lt.cz | 0)) ^ k) & 0x7fffffff); } catch (e) {}
+                  yield; try { CBZ.cityFurnishApartment(b, k * fh, (((lt.cx | 0) * 7 + (lt.cz | 0)) ^ k) & 0x7fffffff); } catch (e) {}
                 }
               }
             }
@@ -1623,6 +1626,7 @@
             // bedrooms, bathroom, a stair where it has an upstairs), room
             // doors, and the "house" fit-out on every floor
             // (city/house_plan.js + city/fitout_house.js)
+            yield;
             try { HK.furnish(bb, lotRec); } catch (e) { if (window.console) console.warn("[town house]", e); }
           } else if (!isShop && V2 && CBZ.cityFurnishApartment) {
             // V2 — a LIVED-IN home: every storey dressed as a real flat, which
@@ -1631,15 +1635,17 @@
             // rule: a house is a place with a bed, not a decorated box.
             const fh = b.FH || 3.2;
             for (let k = 0; k < (b.storeys || storeys); k++) {
-              try { CBZ.cityFurnishApartment(b, k * fh, (((lt.cx | 0) + (lt.cz | 0) * 3) ^ (k * 7)) & 0x7fffffff); } catch (e) {}
+              yield; try { CBZ.cityFurnishApartment(b, k * fh, (((lt.cx | 0) + (lt.cz | 0) * 3) ^ (k * 7)) & 0x7fffffff); } catch (e) {}
             }
           }
           // the house's land: garage wing, walk, front hedge or fence, back
           // fence, shrubs, mailbox (city/house_yard.js)
+          yield;
           if (HLOT) { try { const yr = CBZ.houseLot.dress(root, Object.assign({}, HLOT, { y: ltY, storeys: bb.storeys, tier: hTier, wealth: hWealth, lot: lotRec })); if (yr) { lotRec._yard = yr; bb._yard = yr; } } catch (e) { if (window.console) console.warn("[house lot]", e); } }
           // the shop's front: fascia, painted name, awning (one maker, the mainland's)
           // (a building of state wears its own grammar's entrance: no shop
           // fascia, no canvas awning on a parliament)
+          yield;
           if (isShop && pick.name && CBZ.cityShopFront && !pick.civic) CBZ.cityShopFront(b, sideArg, w, d, color, pick.name, sk);
           if (isShop && !pick.civic) shopCanopy(lt, w, d, sk, b);
           // a late parcel's canopy is merged with it (the town's merge ran long
@@ -1649,14 +1655,17 @@
           // (a spawn, a fast travel). That one was never planned, and its
           // trade's stock went over the counter: FEED & SEED, Brandt Crossing.
           // (Before the pass has run for this city, the pass plans it.)
+          yield;
           if (late) flushCanopies();
           if (isShop && CBZ.storeGoodsPlan) CBZ.storeGoodsPlan(lotRec);
           // a casino shell that landed after the order-90 dress pass (a town
           // built when you came near it lands its shells after the pass too,
           // without being "late": city/casino.js tells which)
+          yield;
           if (late && kind === "casino" && CBZ.dressCasino) CBZ.dressCasino(root, lotRec);
           else if (kind === "casino" && CBZ.dressCasinoLanded) CBZ.dressCasinoLanded(root, lotRec);
           // a bank shell that landed after the order-90 pass: its strongroom, teller line and staff (city/bank.js)
+          yield;
           if (late && kind === "bank" && CBZ.cityBankDress) CBZ.cityBankDress(lotRec);
         };
         plannedLots.push({ lt: lt, lotRec: lotRec, w: w, d: d, buildShell: buildShell });
@@ -1795,8 +1804,16 @@
       if (!put) parcels.push({ rect: r, lots: [pl], street: pl.lt.street, side: pl.lt.doorSide });
     }
     for (const q of parcels) {
-      const fns = q.lots.map(function (pl) { return function () { pl.buildShell(pl.lateShell); }; });
-      if (CBZ.sliceAt) CBZ.sliceAt(q.rect, fns.length > 1 ? fns : fns[0], { name: "town lot " + (cfg.name || ""), see: q.lots.some(function (pl) { return pl.lotRec.building && pl.lotRec.building.fuelStation; }) });      // (a filling station has no far copy: it stands out to the haze)
+      // (a shell a few milliseconds at a time, and what stands in it a room at a time: a bank was 66 ms in one frame, a shop 31)
+      const steps = function* () {
+        for (const pl of q.lots) {
+          const it = pl.buildShell(pl.lateShell);
+          for (let t0 = performance.now(); !it.next().done;) if (performance.now() - t0 > 3) { yield; t0 = performance.now(); }
+          yield;
+        }
+      };
+      const fns = [function () { const it = steps(); while (!it.next().done) {} }];
+      if (CBZ.sliceAt) CBZ.sliceAt(q.rect, fns[0], { name: "town lot " + (cfg.name || ""), gen: steps, see: q.lots.some(function (pl) { return pl.lotRec.building && pl.lotRec.building.fuelStation; }) });      // (a filling station has no far copy: it stands out to the haze)
       else for (const f of fns) f();
       for (const pl of q.lots) pl.lateShell = true;
     }
