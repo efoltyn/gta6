@@ -5267,6 +5267,8 @@
       // can now run many frames after this shot (real flight time), by which
       // point other shots/frames will have overwritten the shared vectors.
       const launchDir = fwd.clone();
+      // (the house it is going to hit is cut while it flies: city/collapse.js prepare)
+      if (CBZ.game.mode === "city" && CBZ.structure && CBZ.structure.aimAt) { try { const p0 = CBZ.camera.position; CBZ.structure.aimAt(p0.x, p0.y, p0.z, launchDir.x, launchDir.y, launchDir.z, 260); } catch (e) {} }
       const launchEye = eye.clone();
       const detonate = function () {
         // ---- THE SPLIT (2026-08-06) ----------------------------------------
@@ -6069,7 +6071,6 @@
     // just from scrolling past them; they answer the number keys and taps.
     if (CBZ.game.mode === "city") {
       if (CBZ.game.state !== "playing" || CBZ.cityMenuOpen || (CBZ.fullMap && CBZ.fullMap.active)) return;
-      if (CBZ.verbWheel && CBZ.verbWheel.isOpen()) return;          // scrolling the verb wheel, not the guns
       // guns put away for a cop (police.js stowGuns): a scroll brings them back
       if ((CBZ.game._copStow || CBZ.game.cityStowedWeapon) && CBZ.cityRedrawWeapon) { e.preventDefault(); CBZ.cityRedrawWeapon(); return; }
       const INV = CBZ.inventory;

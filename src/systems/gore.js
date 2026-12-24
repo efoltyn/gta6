@@ -167,7 +167,7 @@
 
   function scene() { return CBZ.scene; }
   function floorAt(x, z) { return CBZ.floorAt ? CBZ.floorAt(x, z) : 0; }
-  function rm(m) { if (!m) return; if (m.parent) m.parent.remove(m); if (m.material && !m.material._shared && m.material.dispose) m.material.dispose(); }
+  function rm(m) { if (!m) return; if (m.parent) m.parent.remove(m); if (m._cut) m.traverse(function (o) { if (o.geometry && o.geometry._cutOwn) o.geometry.dispose(); }); if (m.material && !m.material._shared && m.material.dispose) m.material.dispose(); }
 
   // ---- shared geometry (one allocation, reused by every bit/decal) ----
   const G_GIB = new THREE.BoxGeometry(1, 1, 1);       // legacy chunk (realism OFF) only — the stump
@@ -1124,13 +1124,13 @@
      reaches its depth (WATER_EXT), and the water between it and the eye is
      the fog. */
   const TAU_PER_L = 12.65;              // green optical depth through a sphere's middle: per litre, per m^2 of radius^2
-  const CLOUD_SEEN = 2.5;               // what is drawn: the ledger's optical depth, as seen
-  const CLOUD_D_CAP = 1.8;              // seen depth through a puff's middle, at most (its rim stays soft)
-  const CLOUD_OVER = 1.8;               // in-scatter opacity per unit of seen depth
+  const CLOUD_SEEN = 1.3;               // what is drawn: the ledger's optical depth, as seen
+  const CLOUD_D_CAP = 0.85;             // seen depth through a puff's middle, at most (its rim stays soft)
+  const CLOUD_OVER = 1.15;              // in-scatter opacity per unit of seen depth
   const CLOUD_ABS = [0.03, 0.8, 1.0];   // absorption per unit of seen depth: red passes, green and blue go
   const CLOUD_EDGE = 0xa01313;          // display sRGB: a thin cloud's red, lit
   const CLOUD_CORE = 0x5e090a;          // display sRGB: a dense cloud's red
-  const CLOUD_CORE_D = [0.4, 1.8];      // seen depth from which the dense red comes in, to where it has
+  const CLOUD_CORE_D = [0.15, 0.85];      // seen depth from which the dense red comes in, to where it has
   const WATER_EXT = [0.37, 0.065, 0.04];// per metre: the sea's own clear water (cbzWaterShade's ab + 0.02): the daylight down to the blood
   const CLOUD_VEIL = [0.32, 0.15, 0.14];// per metre of sight line: what the water over it takes of a cloud seen from above (the live cloud's own 0.3 a metre down, red first)
   const L_TAU = 140;                    // s: the water taking a cloud's blood below seeing
@@ -1255,16 +1255,21 @@
   const PLUME_VS = [
     "attribute vec4 iPos;",   // xyz centre, w = quad size (m)
     "attribute vec4 iMisc;",  // x seen optical depth through the middle, y the live surface over it, z rotation, w swirl cell 0..3
-    "uniform float uAbove;",
+    "uniform float uAbove; uniform vec2 uCur;",       // (the current round the lens: its way, as long as it is strong, 0..1)
     "varying vec4 vAff; varying float vLitW; varying float vA; varying vec3 vTint; varying float vSee; varying float vBias;",
     "#include <fog_pars_vertex>",
     "void main() {",
-    "  vec2 cuv = vec2(mod(iMisc.w, 2.0), floor(iMisc.w * 0.5 + 0.01)) * 0.5 + (uv * 0.96 + 0.02) * 0.5;",
+    "  float cell = floor(iMisc.w), drawn = fract(iMisc.w) * 1.1;",
+    "  vec2 cuv = vec2(mod(cell, 2.0), floor(cell * 0.5 + 0.01)) * 0.5 + (uv * 0.96 + 0.02) * 0.5;",
     "  vec4 mvPosition = modelViewMatrix * vec4(iPos.xyz, 1.0);",
     "  float vz = -mvPosition.z;",
     "  float c = cos(iMisc.z), s = sin(iMisc.z);",
     "  vec2 q = position.xy * iPos.w;",
     "  vec2 rq = vec2(c * q.x - s * q.y, s * q.x + c * q.y);",
+    // THE WATER DRAWS IT OUT: longer down the current the older it is, narrower across, its top ahead of its foot. A puff that only
+    // grew stayed a ball, and a dozen of them a red bush
+    "  vec2 dr = (viewMatrix * vec4(uCur.x, 0.0, uCur.y, 0.0)).xy; float dl = length(dr);",
+    "  if (dl > 0.001) { vec2 dn = dr / dl; float k = 1.7 * dl * drawn, al = dot(rq, dn); vec2 ac = rq - dn * al; rq = dn * (al * (1.0 + k) + rq.y * 0.55 * k) + ac / (1.0 + 0.38 * k); }",
     "  mvPosition.xy += rq;",
     "  float lit = rq.y / max(iPos.w, 0.001) + 0.5;",        // how far up the puff this corner is, on screen
     // this corner in the world, and how far under the live surface over the
@@ -1300,7 +1305,7 @@
     // UNDER IT: lit by the daylight that reaches this depth (red first); the
     // water between the blood and the eye is the fog. A LENS INSIDE THE
     // CLOUD sees murk, not a red screen.
-    "    vTint = max(exp(-" + glslV3(WATER_EXT) + " * h), vec3(0.3));",
+    "    vTint = max(exp(-" + glslV3(WATER_EXT) + " * h) * exp(-0.05 * h), vec3(0.09));",
     "    vSee = 1.0;",
     "    vBias = 0.0;",
     "    vA *= mix(" + LENS_FLOOR.toFixed(3) + ", 1.0, smoothstep(0.35 * iPos.w, 0.9 * iPos.w + 1.2, vz));",
@@ -1355,7 +1360,7 @@
       const mat = new THREE.ShaderMaterial({
         uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
           map: { value: null },
-          uAbove: { value: 0 },
+          uAbove: { value: 0 }, uCur: { value: new THREE.Vector2() },
         }]),
         vertexShader: PLUME_VS,
         fragmentShader: [
@@ -1436,6 +1441,7 @@
       smat.uniforms.map.value = cloudTexture();
       // one camera state for both passes
       smat.uniforms.uAbove = mat.uniforms.uAbove;
+      smat.uniforms.uCur = mat.uniforms.uCur;
       smat._shared = true;
       scatMesh = new THREE.Mesh(plumeGeo, smat);
       scatMesh.frustumCulled = false;
@@ -1493,6 +1499,7 @@
     puff(x, y, z, vx * 0.08, 0, vz * 0.08, 0.004 + Math.min(0.03, size * 0.05), 0.1, 0.12 + Math.min(0.5, size), 0.005, 8 + Math.random() * 6, 0.2);
   }
 
+  let curT = 0;
   function updatePuffs(dt) {
     const n0 = puffs.length;
     for (let i = n0 - 1; i >= 0; i--) {
@@ -1564,6 +1571,11 @@
     plumeMesh.renderOrder = above ? 2 : 5; scatMesh.renderOrder = above ? 2.5 : 5.5;
     const U = plumeMesh.material.uniforms;
     U.uAbove.value = above ? 1 : 0;
+    if (cp && CBZ.waterField && CBZ.waterField.currentAt && (curT -= dt) <= 0) {
+      curT = 0.5; let x = 0.25, z = 0.12;                         // (there is always some drift)
+      try { const c = CBZ.waterField.currentAt(cp.x, cp.z, undefined, _cur); if (isFinite(c.x) && isFinite(c.z)) { x += c.x * 1.6; z += c.z * 1.6; } } catch (e) {}
+      const l = Math.hypot(x, z), m = Math.max(0.35, Math.min(1, l)) / (l || 1); U.uCur.value.set(x * m, z * m);
+    }
     {
       const nA = CBZ.nightAmount;
       scatMesh.material.uniforms.uLight.value = 1 - 0.7 * (typeof nA === "number" && isFinite(nA) ? Math.max(0, Math.min(1, nA)) : 0);
@@ -1597,7 +1609,7 @@
       ap[o] = P_X[i]; ap[o + 1] = P_Y[i]; ap[o + 2] = P_Z[i]; ap[o + 3] = sc;
       // (the live surface over it: what stands above the water is cut, and
       // from above its depth is the column it is seen through)
-      am[o] = alpha; am[o + 1] = P_SY[i]; am[o + 2] = P_ROT[i]; am[o + 3] = P_SH[i];
+      am[o] = alpha; am[o + 1] = P_SY[i]; am[o + 2] = P_ROT[i]; am[o + 3] = P_SH[i] + 0.9 * (1 - Math.exp(-t / 5));
       LC_W[i] = 0; LC_N[i] = 0;
       if (me) {
         // in front of the lens only, thinned as the shader thins it when the
@@ -3459,7 +3471,7 @@
     if (!(ml > 0.01)) return;
     if (dist2Cam(w.x, w.z) > 55 * 55) { WOUND_AUDIT.unseenMl += ml; return; }
     let jx = w.nx, jy = 0.25, jz = w.nz;
-    if (w.dirL && w.node) { _bn.copy(w.dirL).transformDirection(w.node.matrixWorld); jx = _bn.x; jy = _bn.y + 0.15; jz = _bn.z; }
+    if (w.dirL && w.node) { _bn.copy(w.dirL).transformDirection(w.node.matrixWorld); jx = _bn.x; jy = _bn.y + 0.15; jz = _bn.z; if (w.lying) jy = Math.max(jy, 0.2); }
     const n = Math.max(3, Math.min(12, Math.round(ml / 0.12), dropsLeft));
     if (n <= 0 || dropsLeft <= 0) { w.res += ml; return; }
     const each = ml / n, sp0 = 1.2 + 3.3 * p;
@@ -3527,6 +3539,7 @@
       const fy = woundFloor(w, dt);
       if (dt > 0) touchDown(w, fy, dt);
       const lying = w.y - fy < LIE_H || (dead && w.y - fy < 0.85) || !!(a && (a.ko > 0 || a.downed) && w.y - fy < 0.75);
+      w.lying = lying;
       // A CORPSE DRAINS BY GRAVITY: lying, a hole on the down side (low on the
       // body) empties faster than one on top (x1.4 at the floor .. x0.6 at
       // 26 cm up)
@@ -3595,7 +3608,7 @@
       if (w.chum) { if (CBZ.goreChumStop) { try { CBZ.goreChumStop(w.chum); } catch (e) {} } w.chum = null; }
       // AN ARTERY'S BEATS, while there is a heart to beat them: the jet goes
       // through the hole, so it does not wait for the clothes to soak
-      const spurts = w.artery && !lying && w.zone !== "chest" && w.zone !== "abdomen";
+      const spurts = w.artery && (!lying || (w.site === "stump" && !dead)) && !(w.vb && w.vb.band > 0.5) && w.zone !== "chest" && w.zone !== "abdomen";
       let jetShare = 0, pres = 0;
       if (spurts && outF > 0.3) {
         if (!dead) pres = Math.max(0.15, Math.min(1, (bloodLeft(a) - 0.45) / 0.5));
@@ -6802,7 +6815,7 @@
        • a SKIRT of torn meat running back INTO the body, so the stump is a
          solid seen edge-on instead of a disc floating at the joint (it sits
          inside the torso/shoulder mesh, which is exactly where flesh belongs)
-       • four hanging FLAPS past the rim — the ragged outline you register first
+       • the garment round the cut soaked dark, its upper edge uneven
      Colours are authored DARK on purpose; see the DECAL note. flatShading is on
      so the facets read as torn (r128 derives face normals in the shader, which
      is why computeVertexNormals below is only the graceful-degradation path).
@@ -6813,6 +6826,7 @@
   const STUMP_BORE = [0.055, 0.008, 0.010]; // the hole: near-black, reads as depth with no shadow
   const STUMP_RAW = [0.34, 0.048, 0.052];   // the raw margin at the cut rim
   const STUMP_MEAT = [0.13, 0.016, 0.020];  // deep meat: the skirt and the hanging flaps
+  const STUMP_SOAK = [0.10, 0.012, 0.014];  // blood in cloth
   function stumpGeo() {
     if (G_STUMP) return G_STUMP;
     const N = 13;
@@ -6822,7 +6836,7 @@
       // the angle DECREASES with i, which is what makes a (centre, i, i+1) fan
       // wind FRONT-face toward +Y — the direction the cut looks out of.
       const a = -(i / N) * 6.28318;
-      const w = 1 + 0.17 * Math.sin(a * 3 + p1) + 0.12 * Math.sin(a * 5 + p2) + 0.08 * Math.sin(a * 7 + p3);
+      const w = 1 + 0.05 * Math.sin(a * 3 + p1) + 0.04 * Math.sin(a * 5 + p2) + 0.03 * Math.sin(a * 7 + p3);
       const cx = Math.cos(a), cz = Math.sin(a), R = 0.5 * w;
       rr.push(R);
       rim.push([cx * R, 0.015 + 0.035 * Math.sin(a * 4 + p2), cz * R]);   // the rim is not level either
@@ -6843,10 +6857,12 @@
       tri(bore[i], STUMP_BORE, rim[j], STUMP_RAW, bore[j], STUMP_BORE);
       tri(rim[i], STUMP_RAW, skirt[i], STUMP_MEAT, skirt[j], STUMP_MEAT);            // skirt into the body
       tri(rim[i], STUMP_RAW, skirt[j], STUMP_MEAT, rim[j], STUMP_RAW);
-      if (i % 3 === 1) {                                                             // four torn flaps
-        const am = -((i + 0.5) / N) * 6.28318, R2 = (rr[i] + rr[j]) * 0.71;
-        tri(rim[i], STUMP_RAW, [Math.cos(am) * R2, -0.30, Math.sin(am) * R2], STUMP_MEAT, rim[j], STUMP_RAW);
-      }
+      // the cloth round the cut, soaked: a dark band up the sleeve, its edge uneven
+      const up = (k) => -(0.5 + 0.2 * Math.sin(k * 1.45 + p1) + 0.12 * Math.sin(k * 2.9 + p3));
+      const o = (k, y, q) => { const t = -(k / N) * 6.28318; return [Math.cos(t) * q, y, Math.sin(t) * q]; };
+      const a0 = o(i, 0.05, 0.56), b0 = o(j, 0.05, 0.56), a1 = o(i, up(i), 0.575), b1 = o(j, up(j), 0.575);
+      tri(a0, STUMP_MEAT, a1, STUMP_SOAK, b1, STUMP_SOAK); tri(a0, STUMP_MEAT, b1, STUMP_SOAK, b0, STUMP_MEAT);
+      tri(rim[i], STUMP_RAW, a0, STUMP_MEAT, b0, STUMP_MEAT); tri(rim[i], STUMP_RAW, b0, STUMP_MEAT, rim[j], STUMP_RAW);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3));
@@ -6859,7 +6875,7 @@
   function stumpMat() {
     if (M_STUMP) return M_STUMP;
     // white base × per-vertex colour = the whole ramp in one material. DoubleSide
-    // because the hanging flaps are single-sheet tags and you WILL walk round
+    // because the soaked band is a single sheet and you WILL walk round
     // them; r128 flips the normal for back faces, so they still light correctly.
     M_STUMP = new THREE.MeshLambertMaterial({
       color: 0xffffff, vertexColors: true, flatShading: true, side: THREE.DoubleSide,
@@ -6886,6 +6902,7 @@
     ll_low: { r: 0.12, onBody: false, ay: -1, low: "ll" },
     rl_low: { r: 0.12, onBody: false, ay: -1, low: "rl" },
   };
+  function zoneArm(k) { return k === "la" || k === "ra" || k === "la_low" || k === "ra_low"; }
   const SEV_LIMBS = ["ll", "rl", "la", "ra"];
   const SEV_ALL = ["head", "la", "ra", "la_low", "ra_low", "ll", "rl", "ll_low", "rl_low"];
   function actorChar(a) { return a ? (a.char || (a.isPlayer ? CBZ.playerChar : null)) : null; }
@@ -6943,9 +6960,9 @@
     fly.traverse((o) => { if (o !== fly && o.userData && o.userData.isSocket) stripQ.push(o); });
     for (let i = 0; i < stripQ.length; i++) { if (stripQ[i].parent) stripQ[i].parent.remove(stripQ[i]); }
   }
-  function holdInMouth(part, by, mo, key, wet) {
+  function holdInMouth(part, by, mo, key, wet, piece) {
     if (mouthfuls.length >= 6) return false;
-    const fly = copyLimb(part);
+    const fly = piece || copyLimb(part);
     if (!fly) return false;
     stripSockets(fly);
     fly.visible = true;
@@ -6977,7 +6994,7 @@
       const f = mouthfuls[i], m = f.m;
       const g = f.by && f.by.group;
       if (!m.parent || !g || !g.parent || (f.by.culled) || !g.visible) {
-        if (m.parent) m.parent.remove(m);            // shared rig materials: never dispose
+        rm(m);                                       // (shared rig materials: never disposed; the cut's own geometry is)
         mouthfuls.splice(i, 1); continue;
       }
       f.t += dt;
@@ -6998,7 +7015,7 @@
         const sc = 1 - e * 0.92;
         m.scale.set(f.s0.x * sc, f.s0.y * sc, f.s0.z * sc);
       } else {
-        m.parent.remove(m); mouthfuls.splice(i, 1); continue;
+        rm(m); mouthfuls.splice(i, 1); continue;
       }
       // it bleeds where it is: blooms in the water, drops in the air
       f.bledT -= dt;
@@ -7037,6 +7054,109 @@
   };
 
   const _svm = new THREE.Matrix4();
+  /* THE CUT GOES THROUGH THE LIMB, not round the joint. A whole arm used to
+     vanish at the shoulder, sleeve head and all, and left the armhole of an
+     empty jacket with a red cap in it. Now it is cut half way along: everything
+     on it (skin, sleeve, armband, trouser leg) in two at one uneven line. The
+     upper half stays on him and moves as the joint does; the lower half, with
+     its own hand and glove or its shoe, is the piece that flies. */
+  const _ctM = new THREE.Matrix4(), _ctI = new THREE.Matrix4(), _ctV = new THREE.Vector3(), _ctN = new THREE.Vector3();
+  function jag(x, z) { const t = Math.atan2(x, z); return 0.012 * Math.sin(t * 3 + 0.6) + 0.009 * Math.sin(t * 7 + 2) + 0.006 * Math.sin(t * 13); }
+  // the part of a geometry on one side of the line; the same one when all of it
+  // is, null when none (M: its space into the limb's)
+  function cutGeo(geo, M, above, yc) {
+    const A = geo.attributes, pa = A.position;
+    if (CBZ.geoExpandAll && (!pa.array || (A.normal && !A.normal.array))) CBZ.geoExpandAll(geo);
+    if (!pa || !pa.array || pa.isInterleavedBufferAttribute) return geo;
+    const e = M.elements, sg = above ? 1 : -1;
+    // (a hand, a shoe: all of it well past the line)
+    if (!geo.boundingSphere) geo.computeBoundingSphere();
+    { const B = geo.boundingSphere, c = B.center, yy = (e[1] * c.x + e[5] * c.y + e[9] * c.z + e[13] - yc) * sg, r = B.radius * M.getMaxScaleOnAxis() + 0.03; if (yy > r) return geo; if (yy < -r) return null; }
+    const n = pa.count, D = new Float32Array(n);
+    let inN = 0;
+    for (let i = 0; i < n; i++) {
+      const x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i), X = e[0] * x + e[4] * y + e[8] * z + e[12], Y = e[1] * x + e[5] * y + e[9] * z + e[13], Z = e[2] * x + e[6] * y + e[10] * z + e[14];
+      D[i] = (Y - yc - jag(X, Z)) * sg; if (D[i] >= 0) inN++;
+    }
+    if (inN === n) return geo;
+    if (!inN) return null;
+    const names = Object.keys(A).filter(function (k) { const a = A[k]; return a.array && !a.isInterleavedBufferAttribute; });
+    const out = {}, map = new Int32Array(n).fill(-1), ix = [], edge = new Map();
+    for (const k of names) out[k] = [];
+    let N = 0;
+    const keep = function (i) { if (map[i] < 0) { map[i] = N++; for (const k of names) { const a = A[k], q = a.itemSize; for (let c = 0; c < q; c++) out[k].push(a.array[i * q + c]); } } return map[i]; };
+    const mid = function (i, j) {                          // where the edge i (in) -> j (out) crosses the line
+      const key = i * n + j; let v = edge.get(key); if (v != null) return v;
+      const t = D[i] / (D[i] - D[j]); v = N++; edge.set(key, v);
+      for (const k of names) { const a = A[k], q = a.itemSize; for (let c = 0; c < q; c++) out[k].push(a.array[i * q + c] * (1 - t) + a.array[j * q + c] * t); }
+      return v;
+    };
+    const I = geo.index ? geo.index.array : null, nt = (I ? I.length : n) / 3 | 0, T = [0, 0, 0];
+    for (let t = 0; t < nt; t++) {
+      let k = 0; for (let c = 0; c < 3; c++) { T[c] = I ? I[t * 3 + c] : t * 3 + c; if (D[T[c]] >= 0) k++; }
+      if (!k) continue;
+      if (k === 3) { ix.push(keep(T[0]), keep(T[1]), keep(T[2])); continue; }
+      // turned so that the odd corner out comes first
+      const odd = k === 1 ? 0 : 1; let r = 0; while ((D[T[r]] >= 0 ? 0 : 1) !== odd) r++;
+      const a = T[r], b = T[(r + 1) % 3], c = T[(r + 2) % 3];
+      if (k === 1) ix.push(keep(a), mid(a, b), mid(a, c));
+      else { const p = mid(b, a), q = mid(c, a), B = keep(b), C = keep(c); ix.push(p, B, C, p, C, q); }
+    }
+    const g = new THREE.BufferGeometry();
+    for (const k of names) { const a = A[k]; g.setAttribute(k, new THREE.BufferAttribute(new a.array.constructor(out[k]), a.itemSize, a.normalized)); }
+    g.setIndex(ix);
+    g.computeBoundingSphere(); g.computeBoundingBox();
+    g._cutOwn = true;
+    return g;
+  }
+  // where along the limb, and how thick it is there: { y, x, z, rx, rz } in the part's space
+  function cutAt(part, low) {
+    const u = part.userData || NO_OPTS, m = low ? part.children.find(function (o) { return o.isMesh && o.geometry && o.geometry.userData && o.geometry.userData.limb; }) : u.main;
+    if (!m || !m.geometry || !CBZ.humanLimbHalfAt) return null;
+    const g = m.geometry; if (!g.boundingBox) g.computeBoundingBox();
+    const y = low ? (m.position.y + g.boundingBox.min.y) * 0.4 : (u.low ? u.low.position.y : m.position.y + g.boundingBox.min.y) * 0.52, h = CBZ.humanLimbHalfAt(g, y - m.position.y);
+    return h ? { y: y, x: m.position.x, z: m.position.z + h.cz, rx: h.hx, rz: h.hz } : null;
+  }
+  // every drawn piece of the limb, in two. fly: the copy the lower half goes on
+  function cutLimb(part, fly, C) {
+    const stub = new THREE.Group(); stub.name = "sever-stub";
+    _ctI.copy(part.matrixWorld).invert();
+    const src = [], cpy = [];
+    part.traverse(function (o) { src.push(o); });
+    if (fly) fly.traverse(function (o) { cpy.push(o); });
+    const gone = [];
+    for (let i = 0; i < src.length; i++) {
+      const o = src[i], c = cpy[i];
+      if (!o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) continue;
+      let shown = true; for (let p = o; p && p !== part; p = p.parent) if (p.visible === false) { shown = false; break; }
+      if (!shown) continue;
+      if (o._baseGeo || o._wset) { if (c) gone.push(c); continue; }              // (a hole in it: it went with the cut)
+      _ctM.multiplyMatrices(_ctI, o.matrixWorld);
+      const up = o.isSkinnedMesh ? null : cutGeo(o.geometry, _ctM, true, C.y);
+      if (up) {
+        const m = new THREE.Mesh(up, o.material); m.name = o.name; m.castShadow = o.castShadow; m.receiveShadow = o.receiveShadow; m.renderOrder = o.renderOrder;
+        _ctM.decompose(m.position, m.quaternion, m.scale);
+        if (up._cutOwn) m.userData.pedInstSkip = true;
+        stub.add(m);
+      }
+      if (c && c.isMesh) {
+        const dn = up === o.geometry ? null : up ? cutGeo(o.geometry, _ctM, false, C.y) : o.geometry;
+        if (!dn) gone.push(c);
+        else if (dn._cutOwn) { c.geometry = dn; c.userData.pedInstSkip = true; }
+      }
+    }
+    for (let i = 0; i < gone.length; i++) if (gone[i].parent) gone[i].parent.remove(gone[i]);
+    return stub;
+  }
+  function capOn(node, C, down) {
+    const m = new THREE.Mesh(stumpGeo(), stumpMat());
+    m.position.set(C.x, C.y, C.z);
+    m.scale.set(C.rx * 1.9, (C.rx + C.rz) * 0.62, C.rz * 1.9);
+    m.rotation.set(down ? Math.PI : 0, down ? 0 : 2, 0);
+    m.castShadow = m.receiveShadow = false;
+    node.add(m);
+    return m;
+  }
   function severBody(actor, key, opts) {
     opts = opts || {};
     if (!CBZ.scene || !STUMPS[key]) return false;
@@ -7084,44 +7204,57 @@
       severed.push(r);
     }
     const realGib = ch._people && CBZ.people && CBZ.people.sever ? CBZ.people.sever(ch, key, opts) : null;
-    part.visible = false;
-    // ---- FITTED STUMP CAP: parented directly to `part.parent` at `part.position`
-    // so it inherits humanScale (~0.70), exact joint origin, and exact L/R side
-    // without ever floating or inverting. When CBZ.people.sever already built a
-    // skinned domed stump on P.root, mount only a lightweight bleeding anchor
-    // instead of stacking a second jagged flat-shaded triangle stump on top.
-    const J = STUMPS[key];
-    const parent = part.parent || (J.onBody ? (ch.body || ch.group) : ch.group);
-    let stump = null;
-    if (parent) {
-      if (realGib) {
-        stump = new THREE.Object3D();
-        stump.name = "sever-stump-" + key;
-        stump.position.copy(part.position);
-        parent.add(stump);
-        if (realGib.userData && realGib.userData.pivot) {
-          parent.updateWorldMatrix(true, false);
-          stump.position.copy(realGib.userData.pivot).applyMatrix4(_svm.copy(parent.matrixWorld).invert());
-        }
-      } else {
-        stump = new THREE.Mesh(stumpGeo(), stumpMat());
-        stump.name = "sever-stump-" + key;
-        stump.position.copy(part.position);
+    const J = STUMPS[key], parent = part.parent || (J.onBody ? (ch.body || ch.group) : ch.group);
+    const C = !realGib && key !== "head" ? cutAt(part, !!J.low) : null;
+    const flies = !opts.noFly && !opts.reapply && bits.length < (CBZ.deviceClass === "phone" ? 40 : 500);
+    let fly = flies && !realGib ? copyLimb(part) : null, stump = null, stub = null;
+    if (C && parent) {
+      stub = cutLimb(part, fly, C); stub._cut = true;
+      // one joint, two holders: whatever poses the arm that is gone poses what is left of it
+      Object.defineProperty(stub, "position", { configurable: true, enumerable: true, value: part.position });
+      Object.defineProperty(stub, "rotation", { configurable: true, enumerable: true, value: part.rotation });
+      Object.defineProperty(stub, "quaternion", { configurable: true, enumerable: true, value: part.quaternion });
+      parent.add(stub);
+      stump = capOn(stub, C, true); stump.name = "sever-stump-" + key;
+      if (fly) { fly._cut = true; capOn(fly, C, false); }
+    } else if (parent) {
+      stump = realGib ? new THREE.Object3D() : new THREE.Mesh(stumpGeo(), stumpMat());
+      stump.name = "sever-stump-" + key;
+      stump.position.copy(part.position);
+      parent.add(stump);
+      if (realGib && realGib.userData && realGib.userData.pivot) {
+        parent.updateWorldMatrix(true, false);
+        stump.position.copy(realGib.userData.pivot).applyMatrix4(_svm.copy(parent.matrixWorld).invert());
+      } else if (!realGib) {
         stump.scale.set(J.r * 2, J.r * 1.15, J.r * 2);
         stump.rotation.set(J.ay < 0 ? Math.PI : 0, Math.random() * 6.28, 0);
         stump.castShadow = false; stump.receiveShadow = false;
-        parent.add(stump);
       }
     }
-    r.items.push({ key, part, stump });
+    part.visible = false;
+    ch._tierN = (ch._tierN | 0) + 1;                           // (his parts are not what they were: entities/pedinstance.js)
+    r.items.push({ key, part, stump, stub });
     // Persist severed keys on actor so rigRelease/rigRebuild never silently regrows limbs
     if (!actor._severedKeys) actor._severedKeys = [];
     if (actor._severedKeys.indexOf(key) < 0) actor._severedKeys.push(key);
     // Open arterial stump wound across all modes (water wounds feed sea dye, air spurts drops)
     if (stump && (debrisLaw() || survMode() || sharkMode())) {
       const zName = key === "head" ? "neck" : (key.indexOf("la") === 0 ? "armL" : key.indexOf("ra") === 0 ? "armR" : key.indexOf("ll") === 0 ? "legL" : "legR");
-      openWound(actor, { node: stump, dir: _UPY, site: "stump", zone: zName,
-        artery: true, lps: key === "head" ? 0.032 : (key === "ll" || key === "rl" ? 0.025 : 0.015), tau: 25, exposed: true });
+      const lps = key === "head" ? 0.032 : (key === "ll" || key === "rl" ? 0.025 : 0.015), VT = CBZ.vitals;
+      // vitals keeps it where it keeps everybody's (a tourniquet stops it, it can
+      // kill him); a neck, and the modes it does not run in, bleed by themselves
+      if (key !== "head" && VT && VT.amputated && (cityMode() || (CBZ.game && CBZ.game.mode === "escape")))
+        VT.amputated(who(actor), { zone: zName, node: stump, lps: lps, by: opts.by || null, critical: !!opts.critical, again: !!opts.reapply, leg: zName.charAt(0) === "l", fromX: opts.fromX, fromZ: opts.fromZ });
+      else if (!opts.reapply) openWound(actor, { node: stump, dir: _UPY, site: "stump", zone: zName, artery: true, lps: lps, tau: 25, exposed: true });
+    }
+    if (zoneArm(key)) {
+      ch.armGone = key.charAt(0) === "l" ? -1 : 1; ch._stumpAt = stump; ch._stumpLow = !!J.low;
+      // what that hand held falls
+      if (key.charAt(0) === "r" && actor && !actor.isPlayer && !actor.dead && !opts.reapply && actor.armed && actor.weapon && CBZ.cityDropWeapon && cityMode() && actor.pos) {
+        try { CBZ.cityDropWeapon(actor.pos.x, actor.pos.z, actor.weapon, actor.ammo, { y: actor.pos.y, body: actor }); } catch (e) {}
+        actor.armed = false; actor.weapon = null; actor.ammo = 0;
+        if (CBZ.syncActorWeapon) { try { CBZ.syncActorWeapon(actor); } catch (e) {} }
+      }
     }
     if (key === "ll" || key === "rl" || key === "ll_low" || key === "rl_low") {
       ch.legGone = key.charAt(0) === "l" ? -1 : 1; ch.legHurt = null;
@@ -7129,7 +7262,7 @@
     // ---- INTO THE MOUTH THAT TOOK IT (see THE MOUTHFUL above) --------------
     const biter = biterActor(opts);
     const jaws = !opts.noFly && !opts.boom ? mouthOf(biter) : null;
-    if (jaws && holdInMouth(part, biter, jaws, key, wetHere)) {
+    if (jaws && holdInMouth(part, biter, jaws, key, wetHere, fly)) {
       // the joint vents in its own medium exactly as the flying path does
       const prevWet0 = wetEvent; wetEvent = wetHere;
       const _pm = part.matrixWorld.elements;
@@ -7143,9 +7276,8 @@
     // ---- FLYING PART: a clone of the REAL meshes — same proportions, same
     // clothing/skin materials (shared refs, never disposed) — launched from
     // the part's exact world transform. Never a generic red cube.
-    if (!opts.noFly && bits.length < (CBZ.deviceClass === "phone" ? 40 : 500)) {
-      let fly = realGib && realGib.isObject3D ? realGib : null;
-      if (!fly) fly = copyLimb(part);
+    if (flies) {
+      if (realGib && realGib.isObject3D) fly = realGib;
       if (!fly) return true;
       // strip SOCKETS (hand/weapon mounts) but keep the two-segment limb's
       // `low` joint group — it holds the forearm/shin mesh + cap, and the old
@@ -7160,7 +7292,18 @@
       // layers.mask into the clone, so an un-revealed gib would fly off
       // invisible. One call, guarded: a no-op when the system is off.
       if (CBZ.pedInstanceReveal && fly !== realGib) CBZ.pedInstanceReveal(fly);
-      if (fly !== realGib) part.matrixWorld.decompose(fly.position, fly.quaternion, fly.scale);
+      if (fly !== realGib) {
+        // it turns about its own middle, and is thrown from there
+        part.matrixWorld.decompose(fly.position, fly.quaternion, fly.scale);
+        if (C) {
+          const mid = fly, w = new THREE.Group(), len = (J.low ? 0.75 : 1.5) * Math.abs(C.y);
+          w._cut = true; w.quaternion.copy(mid.quaternion);
+          _ctV.set(C.x, C.y - len, C.z).multiply(mid.scale);
+          mid.position.set(-_ctV.x, -_ctV.y, -_ctV.z); mid.quaternion.identity();
+          _ctN.set(C.x, C.y - len, C.z).applyMatrix4(part.matrixWorld);
+          w.position.copy(_ctN); w.add(mid); fly = w;
+        }
+      }
       scene().add(fly);
       let dx = opts.dir ? opts.dir.x || 0 : 0, dz = opts.dir ? opts.dir.z || 0 : 0;
       const dl = Math.hypot(dx, dz);
@@ -7177,7 +7320,7 @@
         m: fly, vx: dx * sp + (Math.random() - 0.5) * 1.5, vy: up, vz: dz * sp + (Math.random() - 0.5) * 1.5,
         kind: "gib", mat: null,
         sx: (Math.random() - 0.5) * 12, sy: (Math.random() - 0.5) * 12, sz: (Math.random() - 0.5) * 12,
-        landed: false, bled: false, baseScale: 1, rad: key === "head" ? 0.3 : 0.2,
+        landed: false, bled: false, baseScale: 1, rad: key === "head" ? 0.3 : C ? Math.max(0.05, C.rx * 0.7) : 0.2, flat: !!C,
         // THIS IS A REAL BODY PART, NOT A GENERIC BOX. The flag is what lets
         // CBZ.goreAudit() tell the two apart, and `gibs` (anonymous cubes) is
         // pinned at 0 on the island — see the LAYER 3 block.
@@ -7231,6 +7374,8 @@
       const it = r.items[i];
       if (it.part) it.part.visible = true;
       if (it.stump) rm(it.stump);
+      if (it.stub) rm(it.stub);
+      if (r.ch && zoneArm(it.key)) { r.ch.armGone = 0; r.ch._stumpAt = null; }
       if (it.key === "ll" || it.key === "rl" || it.key === "ll_low" || it.key === "rl_low") hadLeg = true;
       if (it.key === "head" && r.actor) r.actor._decapped = false;
     }
@@ -7897,6 +8042,7 @@
       // end-of-life so the battlefield clears. Jail/survival never set this
       // early-rest state (b.landed stays in the original physics path below),
       // so they fall through to the byte-identical settle/expire logic.
+      if (b.lay && b.layT > 0) { b.layT -= dt; m.quaternion.slerp(b.lay, Math.min(1, dt * 12)); }
       if (gibCity && b.landed) {
         b.life -= dt;
         // CITY debris: over the last ~1.6s of life the gib SHRINKS toward zero
@@ -7978,6 +8124,12 @@
       // road paint; jail/survival keep the original bare radius.
       const rr = gibCity ? (b.rad || 0.06) + 0.012 : (b.rad || 0.06);
       if (m.position.y <= fl + rr && b.vy < 0) {
+        // an arm comes to lie along the ground, it does not stand in it
+        if (b.flat && !b.lay) {
+          _ctV.set(0, 1, 0).applyQuaternion(m.quaternion); _ctN.set(_ctV.x, 0, _ctV.z);
+          if (_ctN.lengthSq() < 0.01) _ctN.set(1, 0, 0);
+          b.lay = new THREE.Quaternion().setFromUnitVectors(_ctV, _ctN.normalize()).multiply(m.quaternion); b.layT = 0.6; b.sx = b.sy = b.sz = 0;
+        }
         if (gibCity) {
           // CITY SETTLE: clamp to ground, kill vertical, bleed off horizontal +
           // spin. A slow piece comes to REST this frame; a still-fast one keeps a

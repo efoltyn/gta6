@@ -1538,17 +1538,50 @@
     "  float alpha = 1.0 - (1.0 - Fs) * tb * (1.0 - foA);",
     "  return vec4(col / max(alpha, 0.02), alpha);",
     "}",
-    // from below: Snell's window (refract() decides; total internal reflection
-    // outside it shows the water column)
-    "vec4 cbzWaterShadeUnder(vec3 N, vec3 V, float mss, vec3 tirCol) {",
-    "  vec3 n = -N;",
-    "  float cw = clamp(dot(n, V), 0.0, 1.0);",
+    /* THE SURFACE FROM BELOW. Everything above the water stands in a window of
+       49 degrees round the zenith: refract() carries the ray out, the sky is
+       read there, and Schlick takes the light away towards the window's rim.
+       Outside it the surface is a mirror of what is under it, never one tone:
+       the mirrored ray runs down to the bed (depth) through its own length of
+       water, so over sand it is bright where a wave tips it down and the blue
+       of the distance where it lies flat, and in the deep it goes from that
+       blue to near black. Every ripple slides the one over the other, which
+       is what one sees moving. The web of the focused light lies on both.
+       (P: where on the surface; eye: how deep the lens is; caustics were an
+       additive sheet of their own 190 m across, laid flat through the waves.) */
+    "vec4 cbzWaterShadeUnder(vec3 P, vec3 N, vec3 V, float mss, vec3 medium, float depth, float foam, float fp, float t) {",
+    "  float eyeD = length(cameraPosition - P), eye = max(0.0, P.y - cameraPosition.y);",
+    "  float lod = max(0.0, log2(fp * 54.0 + 0.001));",
+    "  vec2 q1 = P.xz * 0.21 + vec2(t * 0.031, t * 0.017), q2 = vec2(P.z, -P.x) * 0.17 + vec2(-t * 0.023, t * 0.029);",
+    "  float a = textureLod(uFoamTex, q1, lod).r, b = textureLod(uFoamTex, q2, lod).r;",
+    "  float fine = 1.0 - smoothstep(18.0, 60.0, eyeD);",
+    // the small ripples of the wind, which the footprint of the sea's own rows leaves out in a harbour
+    "  vec2 rp = vec2(cbzSNoise(P.xz * 1.7 + vec2(t * 0.55, t * 0.2)) - cbzSNoise(P.xz * 1.1 - vec2(t * 0.3, t * 0.42)), cbzSNoise(P.zx * 1.5 + vec2(t * 0.35, -t * 0.5)) - cbzSNoise(P.zx * 0.9 + vec2(-t * 0.25, t * 0.33)));",
+    "  vec3 n = -normalize(N + vec3(rp.x, 0.0, rp.y) * 0.20 * fine);",
+    "  float cw = clamp(dot(n, V), 0.02, 1.0);",
     "  float k = 1.0 - 1.7769 * (1.0 - cw * cw);",
-    "  float win = smoothstep(-0.06, 0.32, k);",
-    "  vec3 rt = refract(-V, n, 1.333);",
+    "  float ct = sqrt(max(k, 0.0)), x = 1.0 - ct;",
+    "  float win = (1.0 - x * x * x * x * x) * smoothstep(-0.02, 0.10 + 2.0 * mss, k);",
+    "  vec3 rt = k > 0.0 ? refract(-V, n, 1.333) : vec3(-V.x, 0.0, -V.z);",
     "  vec3 ru = normalize(rt + vec3(0.0, 0.002, 0.0));",
-    "  vec3 skyW = cbzSky(ru, sqrt(clamp(mss, 0.0004, 0.5))) * 0.9 + uGlintRad * pow(max(dot(ru, uGlintDir), 0.0), 48.0) * 0.6;",
-    "  return vec4(mix(tirCol, skyW, win), 1.0);",
+    "  vec3 thru = exp(-vec3(0.075, 0.026, 0.014) * eye);",
+    "  vec3 skyW = (cbzSky(ru, sqrt(clamp(mss, 0.0004, 0.5))) * 1.1 + uGlintRad * (pow(max(dot(ru, uGlintDir), 0.0), 220.0) * 3.0 + pow(max(dot(ru, uGlintDir), 0.0), 14.0) * 0.16)) * thru;",
+    // the mirror: down to the bed and what is left of its light, or the dark under it
+    "  vec3 r = reflect(-V, n); float down = max(-r.y, 0.015);",
+    "  float len = depth / down;",
+    "  vec3 E = (uKeyRad * max(uKeyDir.y, 0.0) + uSkyAmb) * exp(-vec3(0.075, 0.026, 0.014) * depth);",
+    "  vec2 hit = P.xz + r.xz * min(len, 60.0);",
+    "  float web = min(textureLod(uFoamTex, hit * 0.21 + vec2(t * 0.031, t * 0.017), lod + 1.0).r, textureLod(uFoamTex, vec2(hit.y, -hit.x) * 0.17 + vec2(-t * 0.023, t * 0.029), lod + 1.0).r);",
+    "  vec3 bed = vec3(0.36, 0.33, 0.26) * E * (0.62 + 1.6 * web * exp(-0.12 * depth));",
+    "  vec3 col = medium * mix(1.0, 0.22, smoothstep(0.02, 0.75, down));",
+    "  col = mix(col, bed, exp(-vec3(0.16, 0.075, 0.06) * len));",
+    "  col = mix(col, skyW, win);",
+    // the light where the waves gather it, seen on their underside
+    "  float g = min(a, b); g = g * g * fine * exp(-eye * 0.10);",
+    "  col += (uKeyRad * 0.30 + uSkyAmb * 0.25) * thru * g * (0.5 + win);",
+    // foam seen from under it: white from the light through it at the rim, a shadow in the window
+    "  col = mix(col, E * 0.42, clamp(foam, 0.0, 1.0) * 0.7);",
+    "  return vec4(col, 1.0);",
     "}",
   ].join("\n");
   CBZ.waterShadeGLSL = function () { return SHADE_GLSL; };
@@ -2349,11 +2382,11 @@
       "  vec3 N = normalize(vec3(-slope.x, 1.0, -slope.y));",
       // outside Snell's window a swimmer sees the water column mirrored
       "  #ifdef USE_FOG",
-      "    vec3 cbzTir = fogColor * 0.55;",
+      "    vec3 cbzTir = fogColor * 0.92;",
       "  #else",
       "    vec3 cbzTir = uSkyLow * 0.2;",
       "  #endif",
-      "  vec4 sh = under > 0.5 ? cbzWaterShadeUnder(N, V, mss, cbzTir)",
+      "  vec4 sh = under > 0.5 ? cbzWaterShadeUnder(vSeaWorld, N, V, mss, cbzTir, max(depth, 0.4), foamC, fp, uSeaTime)",
       "    : cbzWaterShade(vSeaWorld, vSeaWorld.xz, N, V, mss, mix(depth, max(depth, 3.5 * smoothstep(0.0, 0.25, depth)), still), turb, clamp(foamC, 0.0, 1.0), crest, allow, fp, uSeaTime);",
       "  vec3 outColor = sh.rgb;",
       "  if (uSeaLampC.w > 0.5 && under < 0.5) outColor += cbzLampGlints(N, V, vSeaWorld, max(mss, 0.002)) * (1.0 - clamp(foamC, 0.0, 1.0)) / max(sh.a, 0.02);",
@@ -4132,6 +4165,7 @@
     uCauTime: { value: 0 },
     uCauSun: { value: new THREE.Vector4(1, 1, 1, 0) },   // rgb sun * gain, w = on
     uCauTex: { value: null },
+    uCauWet: { value: 0 },                               // 1 while the lens is under (world/water_underwater.js)
   };
   CBZ.waterCausticUniforms = CAU_U;
   const _cauCache = new WeakMap();
@@ -4145,6 +4179,7 @@
     shader.uniforms.uCauTime = CAU_U.uCauTime;
     shader.uniforms.uCauSun = CAU_U.uCauSun;
     shader.uniforms.uCauTex = CAU_U.uCauTex;
+    shader.uniforms.uCauWet = CAU_U.uCauWet;
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vCbzCauW;")
       .replace("#include <project_vertex>",
@@ -4154,7 +4189,7 @@
         "vCbzCauW = ( modelMatrix * cbzCauP ).xyz;");
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>",
-        "#include <common>\nvarying vec3 vCbzCauW;\nuniform float uCauSeaY;\nuniform float uCauTime;\nuniform vec4 uCauSun;\nuniform sampler2D uCauTex;")
+        "#include <common>\n#define CBZ_CAU\nvarying vec3 vCbzCauW;\nuniform float uCauSeaY;\nuniform float uCauTime;\nuniform vec4 uCauSun;\nuniform float uCauWet;\nuniform sampler2D uCauTex;")
       .replace("#include <tonemapping_fragment>",
         "if ( uCauSun.w > 0.0 && vCbzCauW.y < uCauSeaY ) {\n" +
         "  float cbzCd = uCauSeaY - vCbzCauW.y;\n" +
@@ -4166,6 +4201,12 @@
         // web dims, and right at the waterline there is no lens yet
         "  float cbzCk = exp( -cbzCd * 0.15 ) * smoothstep( 0.05, 0.7, cbzCd );\n" +
         "  gl_FragColor.rgb += gl_FragColor.rgb * uCauSun.rgb * ( cbzCc * cbzCc * 1.6 * cbzCk * uCauSun.w );\n" +
+        // SEEN FROM THE AIR A DEEP BED IS NOT THERE. Near the eye the sheet lets things show as if through two and a half metres
+        // (a swimmer's legs): the rest of the column, down to this bed and up again, is taken here. Without it the open sea by a
+        // swimmer's shoulder was as pale as the sand sixty metres down.
+        "  if ( uCauWet < 0.5 && cbzCd > 2.5 ) {\n" +
+        "    gl_FragColor.rgb = mix( vec3( 0.010, 0.052, 0.078 ) * uCauSun.rgb, gl_FragColor.rgb, exp( -vec3( 0.42, 0.13, 0.085 ) * ( cbzCd - 2.5 ) ) );\n" +
+        "  }\n" +
         "}\n#include <tonemapping_fragment>");
   }
   CBZ.waterCausticMaterial = function (mat) {

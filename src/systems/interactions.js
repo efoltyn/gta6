@@ -396,7 +396,6 @@
   // else also fires on the same press.
   addEventListener("keydown", function (e) {
     if (!pills.size || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (CBZ.verbWheel && CBZ.verbWheel.isOpen()) return;   // the city verb wheel is modal
     const gm = CBZ.game;
     if (!gm || gm.state !== "playing") return;
     const k = String(e.key || "").toLowerCase();

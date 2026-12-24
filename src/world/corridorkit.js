@@ -581,6 +581,7 @@
   function portAlarm(d) {
     const g = CBZ.game;
     if (!g || g.mode !== "escape" || g.role === "cop" || g.state !== "playing") return;
+    if (CBZ.prisonUniform && CBZ.prisonUniform.trusted()) return;                // (an officer going off shift)
     if (CBZ.worldSfx) CBZ.worldSfx("lockdown", d.x, d.z, { ref: 30, volume: 0.9, gap: 2 });
     if (CBZ.reportCrime) { try { CBZ.reportCrime(45, { type: "escape" }); } catch (e) {} }
     if (CBZ.addHeat) { try { CBZ.addHeat(30); } catch (e) {} }

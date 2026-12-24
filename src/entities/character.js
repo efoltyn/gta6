@@ -560,11 +560,14 @@
       // cloth a little way down the span — v clamped to the end itself is the
       // waistband / sleeve-head line at best and the NEIGHBOURING garment row
       // at worst (clothes.js rowInset).
-      const vTop = 1 - 0.07, vBot = 0.02;
+      const vTop = 1 - 0.07, vBot = 0.02, leg = /^leg/.test(spec.kind), hind = {};
+      if (leg) for (let i = 0, zb = {}; i < nv; i++) if (!(P[i * 3 + 2] >= zb[F[i]])) { zb[F[i]] = P[i * 3 + 2]; hind[F[i]] = Q[i] < 0.5 ? 0.03 : 0.97; }
       for (let i = 0; i < nv; i++) {
         const y = P[i * 3 + 1];
         const v = y > y0 - 1e-5 ? vTop : Math.min(vTop, Math.max(vBot, (y + hb) / spec.boxH));
-        const uv = paint.fn(LIMB_FACE[F[i]], Q[i], v);
+        // (and a stripe down the leg stops at the knee's own round end: over it, it crossed the kneecap of everybody who sat down)
+        const end = leg && LIMB_FACE[F[i]] === "side" && (y > y0 + 0.2 * sz || y < y0 - sy - 0.2 * sz);
+        const uv = paint.fn(LIMB_FACE[F[i]], end ? hind[F[i]] : Q[i], v);
         U[i * 2] = uv[0]; U[i * 2 + 1] = uv[1];
       }
       g.setAttribute("uv", new THREE.BufferAttribute(U, 2));
@@ -4567,7 +4570,8 @@
     const full = ringTable(rows), trunkA = AX - 0.40 * R;
     const at = function (y) { const r = full(y); if (y > shoulderY - 1.2 * R && r.a > trunkA) r.a = trunkA; return r; };
     const waistH = P.waistShare > 0 ? P.waistShare * P.torsoH : 0;
-    const gluteW = (1 + (adultF ? 1.98 : 1.08) * fem) * (ph.soft ? 1.06 : ph.lw < 0.95 ? 0.86 : 1) * (0.5 + 0.5 * kidK);
+    const gluteW = (P.child || P.fem ? 1 + (adultF ? 1.05 : 1.08) * fem : 3.0) * (ph.soft ? 1.06 : ph.lw < 0.95 ? 0.86 : 1) * (0.5 + 0.5 * kidK);
+    const grownM = !P.child && !P.fem;
     const gluteDomeY = function (y, ax) {
       // Smooth C1 rounded teardrop profile: full upper glute slope curving
       // early from the sacrum, peaking gently right around hipY, and turning
@@ -4579,7 +4583,7 @@
       const yFold = hipY - lerpN(0.066, 0.104, fem) * (1 - 0.38 * outerLift - innerLift) * pk;
       const yPeak = hipY + lerpN(0.008, adultF ? 0.012 : -0.002, fem) * pk;
       const yUpper = pTop + (adultF ? 0 : 0.018 * pk);
-      if (y <= yFold || y >= yUpper) return 0;
+      if ((y <= yFold && !grownM) || y >= yUpper) return 0;
       if (adultF) {
         // An elliptical arc keeps the upper and lower flanks full. Round
         // its ends into the belt and thigh instead of cutting the arc off.
@@ -4587,7 +4591,13 @@
         const arc = (Math.sqrt(1 - 0.96 * u * u) - 0.2) / 0.8;
         // The belt already slopes toward the small of the back. Match
         // that slope above, easing the lower arc into the hamstrings.
-        return y > yPeak ? (1 - u * u) * (1 - 0.29 * u * u) : arc * sm01((1 - u) / 0.3);
+        // (and runs out at the belt without a corner: it began there at a slope, a knob under every waistband)
+        return y > yPeak ? Math.pow(1 - u * u, 1.45) : lerpN(arc * sm01((1 - u) / 0.3), Math.pow(1 - u * u, 1.35), 0.75);      // (and into the thigh)
+      }
+      if (grownM) {
+        // a man's: flatter, higher, and it goes into the thigh in one line
+        const p = hipY + 0.034 * pk, f = hipY - 0.094 * pk, u = y > p ? (y - p) / (yUpper - p) : (p - y) / (p - f);
+        return u < 1 && y > f ? Math.pow(1 - u * u, y > p ? 1.45 : 1.6) : 0;
       }
       if (y >= yPeak) {
         const u = (y - yPeak) / Math.max(1e-4, yUpper - yPeak);
@@ -4611,7 +4621,7 @@
       // grooves, the back; nothing on a child, a hint on a fit woman)
       arm: LIMB_DEF[limbDef(P)], def: P.child ? 0 : ph.def * (P.fem ? 0.62 : 1), kid: !!P.child, soft: ph.soft,
       pec: man * ph.pec * kidK, pecK: ph.soft ? 0.62 : 0.68,
-      bust: fem * ph.bust, bustK: 0.665 - 0.05 * elder,
+      bust: fem * (adultF && ph.bust > 1 ? 1 + (ph.bust - 1) * 0.35 : ph.bust), bustK: 0.665 - 0.05 * elder,
       belly: (P.child ? 0 : ph.belly * (P.fem ? 0.6 : 1)) + 0.35 * elder,
       scap: ph.scap * (0.4 + 0.6 * kidK), spine: ph.spine * (0.4 + 0.6 * kidK), elder,
       glute: gluteW, gluteDomeY, gluteBack,
@@ -4649,7 +4659,8 @@
         // Broad base over the ribs with a lower, outward-facing apex.
         // The cloth bridges the sternum and rolls under the chest.
         const h = k - S.bustK + 0.016 * (ax - 0.43);
-        const rise = gss(h, h > 0 ? 0.145 : 0.085);
+        // (rounded at its fullest, not a cone; and a shirt falls from there, it does not go back in under it)
+        const rise = Math.exp(-0.5 * Math.pow(Math.abs(h) / (h > 0 ? 0.150 : cloth ? 0.112 : 0.092), 2.3));
         const width = 0.30 + 0.045 * sm01(h / 0.11);
         dz += S.bust * D * fw * rise * (0.48 * gss(am - 0.43, width) + 0.10 * gss(xn, 0.68) + (cloth ? 0.10 * gss(xn, 0.20) : 0));
         // Soft abdominal wall and the shallow groove between the obliques.
@@ -5574,10 +5585,27 @@
     g.setAttribute("position", new THREE.BufferAttribute(Pp.slice(0, nUsed * 3), 3));
     g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(nUsed * 3), 3));
     const U = new Float32Array(nUsed * 2);
+    // (a print goes round him: how far along the cloth from the middle, not how far to the side. On
+    // the flank, where the surface runs away from the eye, a sequin was a dash a hand long)
+    let along = null;
+    if (paint && paint.along) {
+      along = new Float32Array(nUsed); let edgeL = 0, edgeR = 0;
+      for (let a = 0, b; a < nUsed; a = b) {
+        for (b = a + 1; b < nUsed && Fc[b] === Fc[a] && Uq[b] > Uq[b - 1]; b++) { /* one ring's points on this side of him */ }
+        // (the flank goes on from the front's edge, forward or back round him)
+        const f = Fc[a], len = (i, j) => Math.hypot(Pp[i * 3] - Pp[j * 3], Pp[i * 3 + 2] - Pp[j * 3 + 2]);
+        if (f === 1) { along[a] = edgeR; for (let i = a + 1; i < b; i++) along[i] = along[i - 1] + len(i, i - 1); continue; }
+        if (f === 3) { along[b - 1] = edgeL; for (let i = b - 2; i >= a; i--) along[i] = along[i + 1] - len(i, i + 1); continue; }
+        let mid = a; for (let i = a; i < b; i++) if (Math.abs(Pp[i * 3]) < Math.abs(Pp[mid * 3])) mid = i;
+        along[mid] = Pp[mid * 3];
+        for (const s of [1, -1]) for (let i = mid + s; i >= a && i < b; i += s) { const dx = Pp[i * 3] - Pp[(i - s) * 3], dz = Pp[i * 3 + 2] - Pp[(i - s) * 3 + 2]; along[i] = along[i - s] + Math.sign(dx) * Math.hypot(dx, dz * 0.9); }
+        if (f === 0) { edgeL = along[a]; edgeR = along[b - 1]; }
+      }
+    }
     for (let i = 0; i < nUsed; i++) {
       // (x: the vertex's body-local x, for a painter that lays the FRONT out in
       // body units rather than across the face — city/clothes.js tailoring)
-      if (paint) { const uv = paint.fn(TORSO_FACE[Fc[i]], Uq[i], Vq[i], Pp[i * 3]); U[i * 2] = uv[0]; U[i * 2 + 1] = uv[1]; }
+      if (paint) { const uv = paint.fn(TORSO_FACE[Fc[i]], Uq[i], Vq[i], along ? along[i] : Pp[i * 3]); U[i * 2] = uv[0]; U[i * 2 + 1] = uv[1]; }
       else { U[i * 2] = Fc[i] < 4 ? (Fc[i] + Uq[i]) / 4 : Uq[i]; U[i * 2 + 1] = Vq[i]; }
     }
     g.setAttribute("uv", new THREE.BufferAttribute(U, 2));
@@ -5632,7 +5660,7 @@
         // the armpit and the flank the arm hangs against; under the chest or the bust
         const da = Math.hypot(ax - (S.AX - 0.80 * R), 0.8 * (Y - (S.shoulderY - 1.55 * R)));
         out[0] += 0.24 * gss(da, 0.60 * R) + 0.20 * sm01((ax - 0.80 * S.W) / (0.2 * S.W)) * sm01((S.shoulderY - 1.2 * R - Y) / 0.05) * sm01((k - 0.25) / 0.2);
-        if (z > 0) out[0] += (S.bust > 0.5 ? 0.10 : 0.12 * Math.min(1.4, S.pec)) * gss(k - (S.bust > 0.5 ? S.bustK - 0.115 : 0.70), 0.028) * sm01((0.88 * S.W - ax) / 0.08) * sm01((ax - 0.02) / 0.05);
+        if (z > 0) out[0] += (S.bust > 0.5 ? 0.055 : 0.12 * Math.min(1.4, S.pec)) * gss(k - (S.bust > 0.5 ? S.bustK - 0.125 : 0.70), S.bust > 0.5 ? 0.050 : 0.028) * sm01((0.88 * S.W - ax) / 0.08) * sm01((ax - 0.02) / 0.05);
         if (bareSkin) { out[0] += 0.35 * gss(x, 0.012) * gss(k - 0.375, 0.012) * (z > 0 ? 1 : 0); out[1] = 0.10 * gss(k - 1.1, 0.2); }
         else if (cloth) out[2] = Math.min(1, 0.75 * gss(k - 0.20, 0.12) * (0.35 + 0.65 * sm01(ax / S.W)) + 0.60 * gss(Math.hypot(ax - (S.AX - 0.7 * R), Y - (S.shoulderY - 1.0 * R)), 0.85 * R) + 0.02) * (S.bust > 0.5 ? 0.7 : 1);
       });
@@ -8547,28 +8575,28 @@
     // ---- UPRIGHT (the tread cycle above, verbatim numbers) -----------------
     const tw = Math.sin(st.tread), t2 = Math.sin(st.tread * 2);
     const up = _swU;
-    /* treading is upright (a slight lean), the legs in the eggbeater: thighs
-       forward and nearly level as if sitting on a chair, knees spread, the
-       shins hanging under the knees and circling out of phase. On this rig a
-       hip's NEGATIVE rotation.x swings the thigh forward (positive is behind
-       the body: the crawl uses that to lie the legs out along a prone
-       torso), and the left hip spreads with negative rotation.z, the right
-       with positive (measured on the built rig). */
-    _swU.bx = 0.20;
-    _swU.by = 0;
-    _swU.laX = -0.35 + t2 * 0.42;
-    _swU.laZ = -0.62;
-    _swU.raX = -0.35 - t2 * 0.42;
-    _swU.raZ = 0.62;
-    _swU.elL = -0.85;
-    _swU.elR = -0.85;
-    const c2 = Math.cos(st.tread * 2);
-    _swU.llX = -1.22 + t2 * 0.14;
-    _swU.rlX = -1.22 - c2 * 0.14;
-    _swU.llZ = -0.32 + c2 * 0.10;
-    _swU.rlZ = 0.32 - t2 * 0.10;
-    _swU.knL = 1.30 + (0.5 + 0.5 * Math.sin(st.tread * 2 + 1.2)) * 0.30;
-    _swU.knR = 1.30 + (0.5 + 0.5 * Math.cos(st.tread * 2 + 1.2)) * 0.30;
+    /* TREADING IS HANGING IN THE WATER, not sitting in it. With both thighs
+       level and the shins straight down he sat on a chair nobody saw. The
+       legs go slowly past each other, long, a little before the hips, the
+       knee giving on the way forward and the shin following it; the arms lie
+       out on the water and press, out and in. (On this rig a hip's NEGATIVE
+       rotation.x swings the thigh forward, the left hip spreads with negative
+       rotation.z and the left arm with positive.) */
+    const sc = Math.sin(st.tread * 1.5), scl = Math.sin(st.tread * 1.5 - 1.15);
+    _swU.bx = 0.16 + 0.03 * t2;
+    _swU.by = 0.07 * sc;
+    _swU.laX = -0.62 + 0.20 * Math.sin(st.tread * 1.8);
+    _swU.laZ = 0.78 + 0.34 * Math.sin(st.tread * 1.8 + 1.2);
+    _swU.raX = -0.62 + 0.20 * Math.sin(st.tread * 1.8 + 0.5);
+    _swU.raZ = -(0.78 + 0.34 * Math.sin(st.tread * 1.8 + 1.7));
+    _swU.elL = -0.50 - 0.22 * Math.sin(st.tread * 1.8);
+    _swU.elR = -0.50 - 0.22 * Math.sin(st.tread * 1.8 + 0.5);
+    _swU.llX = -0.24 + 0.44 * sc;
+    _swU.rlX = -0.24 - 0.44 * sc;
+    _swU.llZ = -0.13;
+    _swU.rlZ = 0.13;
+    _swU.knL = 0.48 - 0.40 * scl;
+    _swU.knR = 0.48 + 0.40 * scl;
     _swU.nX = -0.1;
     _swU.nY = 0;
     _swW.cr = cr; _swW.br = br; _swW.P = P; _swW.U = U;
@@ -8617,8 +8645,8 @@
       if (ch.body) { ch.body.rotation.x += 0.20 * th * gg; ch.body.rotation.z = f * 0.26 * th; }
       const FLAIL = -2.6;
       if (ch.parts) {
-        if (ch.parts.la) { ch.parts.la.rotation.x = Math.max(FLAIL, ch.parts.la.rotation.x + (-1.45 - f * 0.80) * th); ch.parts.la.rotation.z -= 0.50 * th; }
-        if (ch.parts.ra) { ch.parts.ra.rotation.x = Math.max(FLAIL, ch.parts.ra.rotation.x + (-1.45 + f * 0.80) * th); ch.parts.ra.rotation.z += 0.50 * th; }
+        if (ch.parts.la) { ch.parts.la.rotation.x = Math.max(FLAIL, ch.parts.la.rotation.x + (-1.45 - f * 0.80) * th); ch.parts.la.rotation.z -= 0.30 * th; }
+        if (ch.parts.ra) { ch.parts.ra.rotation.x = Math.max(FLAIL, ch.parts.ra.rotation.x + (-1.45 + f * 0.80) * th); ch.parts.ra.rotation.z += 0.30 * th; }
         // the legs kick harder and lower, never up behind: the thigh swings
         // round the tread's seat and a little down from it (+ is behind)
         if (ch.parts.ll) ch.parts.ll.rotation.x += (gg * 0.30 + 0.18) * th;
@@ -9034,6 +9062,20 @@
     arm.rotation.x += A.x; arm.rotation.z += A.z; if (low) low.rotation.x += A.e;
     lockCharacterHips(ch);
   }
+  // AN ARM IS OFF: the other hand is clamped round what is left of it
+  // (shoulder x, y, z and the elbow, worked out for the reach across the chest: to the other upper arm, to the other forearm)
+  const HOLD_UP = [-0.6, 1.15, 0.55, -1.9], HOLD_LOW = [-1, 1.03, 1, -0.87];
+  function holdStump(ch, speed, dt) {
+    const st = ch._stumpAt, on = !!(st && st.parent && speed < 3.4 && ch._ab === "locomotion" && !ch.pose && !ch.verbHold && !ch.handCarry && !ch.aimingPose && !ch.legGone && !(ch.crouchK > 0.1));
+    const other = ch.armGone < 0 ? ch.parts.ra : ch.parts.la;
+    const k = ch._hsK = damp(ch._hsK || 0, on && other && other.visible !== false && !(ch.armGone < 0 && ch.sockets && ch.sockets.rightHand && ch.sockets.rightHand.children.some(inHand)) ? 1 : 0, 7, dt);
+    if (k < 0.02) return;
+    const s = ch.armGone < 0 ? 1 : -1, low = s > 0 ? ch.low.ra : ch.low.la, H = ch._stumpLow ? HOLD_LOW : HOLD_UP, own = s > 0 ? ch.parts.la : ch.parts.ra;
+    other.rotation.x += (H[0] - other.rotation.x) * k; other.rotation.y += (s * H[1] - other.rotation.y) * k; other.rotation.z += (s * H[2] - other.rotation.z) * k;
+    if (low) low.rotation.x += (H[3] - low.rotation.x) * k;
+    own.rotation.x += (-0.3 - own.rotation.x) * k * 0.8;          // drawn in, a little forward
+    if (ch.neck) ch.neck.rotation.x += (0.24 - ch.neck.rotation.x) * k * 0.5;
+  }
   function holdLegOff(ch) {
     const A = ch._hg; if (!A || !A.arm) return;
     A.arm.rotation.x -= A.x; A.arm.rotation.z -= A.z; if (A.low) A.low.rotation.x -= A.e;
@@ -9095,6 +9137,7 @@
     // pelvis 26 cm below them. The leg roots go where the pelvis draws its
     // hip joints (THE LEGS HANG FROM THE PELVIS'S OWN HIP JOINTS).
     if (ch.legHurt || ch._hgK) holdLeg(ch, ch._abSpd || 0, dt);
+    if (ch.armGone || ch._hsK > 0.02) holdStump(ch, ch._abSpd || 0, dt);
     if ((ch._say || ch._sy) && CBZ.sayHand) CBZ.sayHand.on(ch, dt);            // (one hand goes with the words: entities/poses.js SAYING)
     legRootsFollow(ch);
     if (ch.leanAt != null || ch._lnK) leanBack(ch, dt, ch._abSpd || 0);
@@ -10784,13 +10827,14 @@
     // STALE-FLAG GUARD: a pooled rig promoted with legGone still set for a
     // frame walks folded face-down; the hidden leg mesh is ground truth.
     if (ch.legGone) {
-      const gonePart = ch.legGone < 0 ? ch.parts.ll : ch.parts.rl;
-      if (gonePart && gonePart.visible !== false) { ch.legGone = 0; }
+      const gonePart = ch.legGone < 0 ? ch.parts.ll : ch.parts.rl, goneShin = ch.low && (ch.legGone < 0 ? ch.low.ll : ch.low.rl);
+      if (gonePart && gonePart.visible !== false && !(goneShin && goneShin.visible === false)) { ch.legGone = 0; }
     }
     const legGone = ch.legGone;                     // -1 left / +1 right / 0|undef
     const hurtSide = lh ? lh.side : 0;
     const sev = lh ? Math.min(1, lh.sev) : 0;
-    ch.limpSpeedMul = legGone ? 0.0 : (fresh ? 1 - sev * 0.5 : 1);
+    ch.limpSpeedMul = legGone ? 0.2 :               // (hopping on the leg he has)
+      (fresh ? 1 - sev * 0.5 : 1);
 
     // ---- legs: opposed hip swing + biomechanical knee flexion ----
     const legRate = 16, armRate = 14;
@@ -11202,7 +11246,8 @@
       ch.body.rotation.z += hurtSide * plant * sev * 0.16;
     }
 
-    // ---- LEG SEVERED: sink into a low crawl/collapse ----
+    // ---- LEG SEVERED: up on the one he has, his arms out for balance (in the
+    // city he is on the floor instead: systems/vitals.js stands) ----
     if (legGone) {
       ch._gOn = 0;
       const crawl = moving ? sinP : 0;
@@ -11215,8 +11260,8 @@
       if (goodLeg) { goodLeg.rotation.x = damp(goodLeg.rotation.x, -0.5 + crawl * 0.5, 10, dt); goodLeg.scale.y = damp(goodLeg.scale.y, 1, 10, dt); }
       setKnee(goodKnee, 0.85 - crawl * 0.3, 10);
       if (stumpLeg) stumpLeg.rotation.x = damp(stumpLeg.rotation.x, -0.2, 10, dt);
-      if (ch.parts.la) { ch.parts.la.rotation.x = damp(ch.parts.la.rotation.x, -1.5 + crawl * 0.6, 10, dt); ch.parts.la.rotation.z = damp(ch.parts.la.rotation.z, 0.2, 10, dt); }
-      if (ch.parts.ra) { ch.parts.ra.rotation.x = damp(ch.parts.ra.rotation.x, -1.5 - crawl * 0.6, 10, dt); ch.parts.ra.rotation.z = damp(ch.parts.ra.rotation.z, -0.2, 10, dt); }
+      if (ch.parts.la) { ch.parts.la.rotation.x = damp(ch.parts.la.rotation.x, -0.35 + crawl * 0.3, 10, dt); ch.parts.la.rotation.z = damp(ch.parts.la.rotation.z, 0.5, 10, dt); }
+      if (ch.parts.ra) { ch.parts.ra.rotation.x = damp(ch.parts.ra.rotation.x, -0.35 - crawl * 0.3, 10, dt); ch.parts.ra.rotation.z = damp(ch.parts.ra.rotation.z, -0.5, 10, dt); }
       setElbow(J.la, -0.7 - crawl * 0.25, 10); setElbow(J.ra, -0.7 + crawl * 0.25, 10);
       if (ch.neck) ch.neck.rotation.x = damp(ch.neck.rotation.x, -0.5, 9, dt);
       lockCharacterHips(ch);

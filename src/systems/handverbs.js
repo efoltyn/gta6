@@ -204,7 +204,7 @@
   const col = () => !!(CBZ.game && CBZ.game.mode === "city");
   const over = {};      // (who had more words than there is room for: the likeliest stood there. tools read it: handVerbs.over())
   function columnOf(M, pins, rows) {
-    const off = M.o.off || OFF_NONE, all = M.set.filter((v) => !off[v.id]), P = (pins || []).slice(0, all.length ? Math.min(1, Math.max(0, rows - all.length)) : rows);
+    const off = M.o.off || OFF_NONE, all = M.set.filter((v) => !off[v.id]), mine = {}, P = ((all.forEach((v) => { mine[String(v.label).replace(/<[^>]+>/g, "")] = 1; }), pins) || []).filter((v) => !mine[String(v.label).replace(/<[^>]+>/g, "")]).slice(0, all.length ? Math.min(1, Math.max(0, rows - all.length)) : rows);
     if (all.length > rows) over[(M.o.name || "") + ": " + all.map((v) => String(v.label).replace(/<[^>]+>/g, "")).join(" | ")] = 1;
     const L = all.slice(0, rows - P.length);
     return M.o.low ? P.concat(L) : L.concat(P);
@@ -219,7 +219,7 @@
     if (wc && document.body.classList && document.body.classList.contains("cine-prompt-open")) { away(); return; }
     const o = M.o, now = wall(), el = dockEl(), B = CBZ.byThumb, up = el.classList.contains("show"), swim = !!o.swim, at = wc && CBZ.wordPlace ? CBZ.wordPlace() : null;
     // (an offer stands alone, Accept and Reject: a car door beside it had pushed Reject away)
-    const offer = M.set.some((v) => v.label === "Reject"), set = wc ? columnOf(M, D.main && !offer ? D.pins : null, at ? at.rows : 3) : M.set, off = wc ? OFF_NONE : o.off || OFF_NONE, nm = o.name || "";
+    const offer = M.set.some((v) => v.label === "Reject"), set = wc ? columnOf(M, D.main && !offer ? D.pins : null, at ? at.rows : 3) : M.set, off = wc ? o.faint || OFF_NONE : o.off || OFF_NONE, nm = o.name || "";
     if (!set.length) { away(); return; }
     let key = (swim ? "swim:" : wc ? "wc:" : "") + nm + "#";
     for (let i = 0; i < set.length; i++) key += set[i].label + (off[set[i].id] ? "~" : "") + "|";

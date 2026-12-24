@@ -293,7 +293,7 @@
   // a city panel, the map or the verb wheel owns the keys and the glass
   function blocked() {
     if (!city()) return false;
-    return !!(CBZ.cityMenuOpen || (CBZ.fullMap && CBZ.fullMap.active) || (CBZ.verbWheel && CBZ.verbWheel.isOpen && CBZ.verbWheel.isOpen()));
+    return !!(CBZ.cityMenuOpen || (CBZ.fullMap && CBZ.fullMap.active));
   }
   function hudDirty() { if (CBZ.cityHudDirty) { try { CBZ.cityHudDirty(); } catch (e) {} } }
 

@@ -1216,6 +1216,12 @@
     // A swimmer's origin is below the waterline; a wader's is not.
     const surfY = +CBZ.citySeaHeightAt(x, z);
     if (!Number.isFinite(surfY) || !(py < surfY - 0.2)) return null;
+    /* HIS HEAD IS OUT, SO THE LENS IS. Under the surface at a flat angle one
+       sees the water's own underside: a lens that sank behind a man who only
+       swims showed him cut off at the collar. The surface is its floor until
+       he dives. */
+    const st = CBZ.citySwimState && CBZ.citySwimState();
+    if (st && st.swimming && !st.headUnder && surfY - py < 1.9) return surfY + 0.42;
     const bedY = +CBZ.citySeaBedYAt(x, z);
     if (!Number.isFinite(bedY)) return null;
     // Same 0.35 m stand-off the pavement gets: the lens rests just above the
