@@ -75,6 +75,20 @@
     rigs.push(rig);
   }
   CBZ.faceRegister = register;
+  /* WHO IS OFF THE SCENE IS NOT HELD HERE. A body that slept is taken apart and made again on waking, and each time another is made
+     beside it to compare with (city/peds.js): this list kept all three, whole, for eight to twelve seconds after nobody else did,
+     and on a walk that was six hundred bodies of fifty nodes each, 35 MB (24 Dec 2026). They are remembered weakly now, and one
+     that comes back into the scene is taken up again within half a second. */
+  CBZ.faceForget = function (rig) { const i = rig && rig._faceReg ? rigs.indexOf(rig) : -1; if (i < 0) return; releaseNeck(rig); rig._faceReg = false; rig._fa = null; rigs[i] = rigs[rigs.length - 1]; rigs.pop(); };      // (taken apart for good)
+  const away = [], WEAK = typeof WeakRef === "function";
+  function comeBack() {
+    let n = 0;
+    for (let i = 0; i < away.length; i++) {
+      const rig = away[i].deref(); if (!rig || rig._faceReg) continue;
+      if (rig.group && rig.group.parent) register(rig); else away[n++] = away[i];
+    }
+    away.length = n;
+  }
   // rigs built before this file loaded, and the actor behind each rig
   function sweepActors() {
     const lists = [CBZ.guards, CBZ.npcs, CBZ.cityPeds, CBZ.cityCops, CBZ.cityMedics, CBZ.bots];
@@ -530,9 +544,9 @@
     frame++;
     if (_P && _P._aircraft && _P.pos && _P.pos.y > 110 && (frame & 3) !== 0) return;
     hook();
-    if (frame % 30 === 1) sweepActors();
+    if (frame % 30 === 1) { sweepActors(); if (away.length) comeBack(); }
     const now = CBZ.now || 0;
-    const prune = frame % 240 === 0;
+    const prune = frame % (WEAK ? 30 : 240) === 0;
     for (let i = rigs.length - 1; i >= 0; i--) {
       const rig = rigs[i], g = rig.group, R = rig.faceRest;
       if (!g || !g.parent) {
@@ -542,6 +556,7 @@
           releaseNeck(rig); H.faceLod(rig, true); H.facePose(rig, H.faceRestPose);
           rig._faceReg = false; rig._fa = null;
           rigs[i] = rigs[rigs.length - 1]; rigs.pop();
+          if (WEAK) away.push(new WeakRef(rig));
         }
         continue;
       }

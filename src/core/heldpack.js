@@ -281,7 +281,7 @@
       const slim = o.isPiece === true && unseen && CBZ.thinPiece(o); if (slim) sum.n -= 0.8;
       const rest = unseen0 === 2 || M.tight ? 60 : REST;          // (a parked district is nobody's to read)
       const g = o.geometry;
-      if (g) { g._cbzMet = turn; if (!dark) { const near = behindFar(o, g) ? 0 : 0.5; if (near || !(g._cbzMetV >= turn)) g._cbzMetV = turn + near; g._cbzMetO = o; if (o.isInstancedMesh) o._cbzMetV = turn + near; } if (o.isInstancedMesh) o._cbzMet = turn; }
+      if (g) { g._cbzMet = turn; if (!dark) { const near = behindFar(o, g) ? 0 : 0.5; if (near || !(g._cbzMetV >= turn)) g._cbzMetV = turn + near; if (!near && !(g._cbzMetO && g._cbzMetO.deref() === o)) g._cbzMetO = new WeakRef(o); if (o.isInstancedMesh) o._cbzMetV = turn + near; } if (o.isInstancedMesh) o._cbzMet = turn; }
       if (g && g.attributes) {
         for (const k in g.attributes) { const a = g.attributes[k]; if (a && !a.isInterleavedBufferAttribute) count(a); }
         if (g.index) count(g.index);
@@ -484,7 +484,7 @@
     c.getWorldDirection(_d); const f = Math.hypot(_d.x, _d.z) || 1, fx = _d.x / f, fz = _d.z / f, half = Math.min(2.6, Math.atan(Math.tan(c.fov * Math.PI / 360) * c.aspect) + 0.7), px = c.position.x, pz = c.position.z; let sent = 0;
     for (let n = Math.min(behind.length, 400); n > 0 && behind.length && sent < 1.5e6; n--) {
       if (bAt >= behind.length) bAt = 0;
-      const g = behind[bAt], o = g._cbzMetO, s = o && (o.isInstancedMesh ? o.boundingSphere : g.boundingSphere), P = g.attributes.position;
+      const g = behind[bAt], o = g._cbzMetO && g._cbzMetO.deref(), s = o && (o.isInstancedMesh ? o.boundingSphere : g.boundingSphere), P = g.attributes.position;
       if (!s || !P || P._cbzOn || !o.parent || g !== o.geometry) { g._cbzAway = false; behind[bAt] = behind[behind.length - 1]; behind.pop(); continue; }
       bAt++;
       const e = o.matrixWorld.elements, q = s.center, x = e[0] * q.x + e[4] * q.y + e[8] * q.z + e[12] - px, z = e[2] * q.x + e[6] * q.y + e[10] * q.z + e[14] - pz, l = Math.hypot(x, z);
