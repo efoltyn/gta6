@@ -126,6 +126,8 @@
     g.jailSentence=0;g._jailSentenceIn=0;g.jailBail=0;g._jailBailIn=0;g._cityArrestRun=false;g._arrestFrom=null;g.detection=0;g.busted=false;
     if(C.cityHudDirty)C.cityHudDirty();return true;
   }
+  // behind the black the officer is at his place before the port again
+  const stood=()=>{const J=site(),p=J&&J.guards&&J.guards[3];if(p&&C.cityStaffNow)try{C.cityStaffNow(p);}catch(e){console.error("[jail] officer",e);}};
   // OUT, and nobody said he could go
   H.out=how=>{
     if(!H.on||S.busy)return false;const p=C.player.pos,as=H.as,U=C.prisonUniform,on=!!(U&&U.on()),known=!(U&&U.trusted()),fit=on?"corrections":"inmate",men=F.jailWith?F.jailWith():[];if(!back(p.x,p.y,p.z))return false;
@@ -146,11 +148,11 @@
   // out because they let him: behind a short black, before the port, in what he came in
   H.release=(why,settle)=>{
     if(!H.on||S.busy)return H.on;S.busy=true;
-    C.blackCut(why==="served"?"Time served.":"",()=>{S.busy=false;if(!back(FRONT.x,0,FRONT.z))return;if(C.cityEvidenceReturn)C.cityEvidenceReturn();if(C.cityOutfitApplyPlayer)try{C.cityOutfitApplyPlayer();}catch(e){}g.escapedConvict=false;settle&&settle();if(C.cam)C.cam.yaw=Math.PI;},900);
+    C.blackCut(why==="served"?"Time served.":"",()=>{S.busy=false;if(!back(FRONT.x,0,FRONT.z))return;stood();if(C.cityEvidenceReturn)C.cityEvidenceReturn();if(C.cityOutfitApplyPlayer)try{C.cityOutfitApplyPlayer();}catch(e){}g.escapedConvict=false;settle&&settle();if(C.cam)C.cam.yaw=Math.PI;},900);
     return true;
   };
   // a visit is over: his weapons back, the street
-  H.home=()=>{if(!H.on||S.busy||H.as!=="visitor")return false;S.busy=true;C.blackCut("",()=>{S.busy=false;if(!back(FRONT.x,0,FRONT.z))return;if(C.cityEvidenceReturn)C.cityEvidenceReturn();g.cityEvidence=S.bag;S.bag=null;own();if(C.cam)C.cam.yaw=Math.PI;},700);return true;};
+  H.home=()=>{if(!H.on||S.busy||H.as!=="visitor")return false;S.busy=true;C.blackCut("",()=>{S.busy=false;if(!back(FRONT.x,0,FRONT.z))return;stood();if(C.cityEvidenceReturn)C.cityEvidenceReturn();g.cityEvidence=S.bag;S.bag=null;own();if(C.cam)C.cam.yaw=Math.PI;},700);return true;};
   // they have him, whoever he was: from here on he is one of the others
   function keep(){
     const T=C.cityJailSentence?C.cityJailSentence(3):{prison:156,bail:3050};if(H.as!=="visitor"&&C.cityEvidenceSeize)C.cityEvidenceSeize();

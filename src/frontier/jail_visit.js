@@ -7,6 +7,8 @@
    THE DOOR. The officer before the south port has two or three words for whoever comes up:
      Visit <name>    weapons stay with him; the visiting room, the glass between them. There one can pay his bail.
      Go in           said to a colleague: only to a man in a prison officer's uniform nobody has seen through.
+   He is there day and night. People come out of the middle door and go in by it: his relief at seven and at seven, another
+   man some time after he was killed, he himself when one stands there before he does; and whoever one has paid for.
    And without a word: a charge on a port's outer door, or on the wall (prison.js), and one walks in with whatever one
    carries. The door lies before its frame, the wall stands open on the inside as well (jail.js), till he is far away again.
 
@@ -18,6 +20,7 @@
   const J=()=>(F.prisons||[]).find(q=>q.A===(C.city&&C.city.arena)),CU=()=>C.custody,first=r=>String(r.name||"").split(" ")[0],$=n=>"$"+Math.round(n).toLocaleString("en-US");
   F.jailHeld=()=>{const L=CU()&&CU().held?CU().held():[];return L.filter(r=>r.agency!=="gang"&&r.name&&r.gender!=="f")                       /* (a men's prison) */;};
   const bail=r=>2500*(1+(r.charges||[]).length)+(r.status==="convicted"?7500:0);
+  const freed=[];                                                      // paid for, and not yet out of the door
   let men=[],who=null;                                                 // { n, r } the held in the yard; the one behind the glass
 
   // ---- the jail is up: they are in it (jail.js calls this when he is in)
@@ -43,7 +46,7 @@
   C.prisonHeldFree=a=>!!(a&&a._held&&C.prisonCrew&&!C.prisonCrew.has(a)&&!(who&&who.n===a));
 
   // ---- the visiting room
-  C.jailVisitBail=()=>{if(!who)return false;const c=bail(who.r);if((g.cash||0)<c)return false;g.cash-=c;try{CU().release(who.r.id,{how:"bail"});}catch(e){}if(C.prisonSay)C.prisonSay(who.n,"I won't forget it.",{force:true,secs:2.6});who.paid=true;who.r=null;if(C.cityHudDirty)C.cityHudDirty();return true;};
+  C.jailVisitBail=()=>{if(!who)return false;const c=bail(who.r);if((g.cash||0)<c)return false;g.cash-=c;try{CU().release(who.r.id,{how:"bail",body:false});}catch(e){}freed.push({r:who.r,t:0});if(C.prisonSay)C.prisonSay(who.n,"I won't forget it.",{force:true,secs:2.6});who.paid=true;who.r=null;if(C.cityHudDirty)C.cityHudDirty();return true;};
   C.jailVisitLeave=()=>{if(!H().on||H().as!=="visitor")return false;return H().home();};
   const inRoom=p=>p.x>DOOR[0]&&p.x<DOOR[1]&&p.z>DOOR[2]&&p.z<DOOR[3]&&p.y<2;
   F.jailPass=()=>!!(H().on&&H().as==="visitor"&&inRoom(C.player.pos));
@@ -63,6 +66,51 @@
   const visit=i=>({id:"jail-visit"+i,slot:["e","q","r"][i],prio:14-i,label:()=>{const r=F.jailHeld()[i];return r?"Visit "+first(r):"";},canShow:()=>calm()&&!uniform()&&!!F.jailHeld()[i],onSelect:()=>{const r=F.jailHeld()[i];if(r)go({as:"visitor",at:ROOM,who:r.id});}});
   const WORDS={id:"jaildoor",kind:"jaildoor",prio:13,list:(c,x,z)=>{const p=officer();return p&&Math.hypot(p.pos.x-x,p.pos.z-z)<4.6?[{ped:p,x:p.pos.x,y:1.2,z:p.pos.z}]:null;},reach:()=>5,dot:()=>-.3,name:()=>"",
     verbs:[visit(0),visit(1),visit(2),{id:"jail-in",slot:"e",prio:15,label:()=>"Go in",canShow:()=>calm()&&uniform(),onSelect:()=>go({as:"guard",at:{x:0,z:118}})}]};
+  /* ---- THE MIDDLE DOOR AND WHO GOES THROUGH IT. A walk is { b, way, end }: points he goes to one after the other on the
+     city's own mover, the first or the last of them behind the leaf. It opens while somebody is about to pass. */
+  const E=()=>C.cityErrand,W=[],BACK=150,SHIFT=h=>h>=7&&h<19?1:0,door={k:0,want:0};let shift=null,none=0,dead=0,astray=0;
+  const at=(q,x,z)=>({x:q.x+x,z:q.z+F.prisonPlan.d+z}),IN=q=>at(q,0,5.9),OUT=q=>at(q,0,8.9),off=(b,p)=>Math.hypot(b.pos.x-p.x,b.pos.z-p.z);
+  const own=b=>b&&b.pos&&!b.dead&&!(b.ko>0)&&!b.surrender&&!b.rage&&!b.restraint&&!b._keepFree&&!(b.alarmed>0);
+  // out of the dark behind the leaf, where nobody has seen him come to be
+  function come(q,o,way,end){
+    const p=IN(q);if(!E()||!C.cityPostNpc||C.citySpawnDraining)return null;let b=null;try{b=C.cityPostNpc(p.x,p.z,Object.assign({pin:false,face:0,allowVisibleSpawn:true},o));}catch(e){console.error("[jail door] man",e);}
+    if(b)W.push({b,way:[OUT(q)].concat(way),end,t:0});return b;
+  }
+  const enlist=(q,p,way,end)=>{const b=come(q,Object.assign({src:"staff:"+p.venue,job:p.job,archetype:p.archetype},p.opts),way,end);if(b){b.job=p.job;b._venueStaff=p.venue;}return b;};
+  const stand=(p,b)=>{E().free(b);b.staffPost={x:p.x,z:p.z,face:p.face};b.state="idle";b.speed=0;};
+  function walks(q,t){
+    let want=0;for(let i=W.length-1;i>=0;i--){
+      const w=W[i],b=w.b;if(!own(b)||(C.cityPeds||[]).indexOf(b)<0||(w.t+=t)>30){W.splice(i,1);if(b&&!b.dead&&E())E().free(b);continue;}
+      const p=w.way[0];if(off(b,p)<.55){if(w.shut&&w.way.length<2&&door.k>0){E().stand(b);continue;}w.t=0;w.way.shift();if(!w.way.length){W.splice(i,1);w.end&&w.end(b);}continue;}      // (shut: not gone before the door is)
+      const z=b.pos.z-q.z-F.prisonPlan.d,inside=z<7.7,goes=p.z-q.z-F.prisonPlan.d<7;if(Math.abs(b.pos.x-q.x)<2.4&&(inside&&!goes||goes&&z<10.2&&z>6.6)){want=1;if(door.k<.7&&!open.has(0)){E().stand(b);continue;}}
+      E().through(b,p,1.35);
+    }
+    door.want=want;
+  }
+  function officers(q,t){
+    const p=q.guards&&q.guards[3],P=C.player.pos;if(!p||!C.cityStaffTake)return;const d=Math.hypot(P.x-p.x,P.z-p.z),near=d<130,round=at(q,2,10.4),s=SHIFT(C.cityHour?C.cityHour():12);
+    if(p.lost){if((dead+=t)>BACK&&(g.wanted|0)<1){p.lost=false;dead=0;}return;}dead=0;
+    let b=p.ped;if(b&&!b.dead&&(C.cityPeds||[]).indexOf(b)<0)b=null;
+    // (nobody there and one looks: city/citystaff.js puts nobody down in plain view, so he comes out of the door)
+    if(!b){shift=s;if(near&&(none+=t)>1.4&&!W.length){none=0;const n=enlist(q,p,[round,at(q,4.4,10.4),{x:p.x,z:p.z}],m=>{if(p.ped===m)stand(p,m);});if(n&&!C.cityStaffTake(p,n))C.cityUnpostNpc&&C.cityUnpostNpc(n);}return;}none=0;
+    if(b.dead||W.some(w=>w.b===b))return;
+    // he ran, or was taken: he is not coming back to it
+    if(off(b,p)>25){if((astray+=t)>60){astray=0;C.cityStaffLet(p);if(C.leave&&!b.restraint)C.leave.go(b,{tag:"prison officer"});}return;}astray=0;
+    if(!b.staffPost){if(own(b))W.push({b,way:[{x:p.x,z:p.z}],end:m=>stand(p,m),t:0});return;}              // (it is over, and he goes back to his place)
+    if(shift===null||!near||(g.wanted|0)>0){shift=s;return;}
+    if(s!==shift&&own(b)&&!W.length&&!(b._faceT>0)){shift=s;enlist(q,p,[round,at(q,3.4,10.4)],n=>{
+      const o=p.ped;if(!o||o.dead||!own(o)){if(!o&&C.cityStaffTake(p,n))W.push({b:n,way:[{x:p.x,z:p.z}],end:m=>stand(p,m),t:0});else E().free(n);return;}
+      C.cityStaffLet(p);o.staffPost=null;W.push({b:o,way:[at(q,4.8,11.2),at(q,1.4,11.2),OUT(q),IN(q)],end:m=>C.cityUnpostNpc&&C.cityUnpostNpc(m),shut:true,t:0});C.cityStaffTake(p,n);W.push({b:n,way:[{x:p.x,z:p.z}],end:m=>stand(p,m),t:0});});}
+  }
+  // the man one has paid for: a little after one stands outside oneself
+  function outs(q,t){
+    for(let i=freed.length-1;i>=0;i--){const f=freed[i],P=C.player.pos;if(Math.hypot(P.x-q.x,P.z-q.z)>400){freed.splice(i,1);continue;}if((f.t+=t)<4||W.length)continue;const r=f.r,L=r.look||{},o={job:r.job||"civilian",archetype:"resident",src:"custody:release"};if(L.outfit!=null)o.outfit=L.outfit;if(L.skin!=null)o.skin=L.skin;
+      const b=come(q,o,[at(q,-3,14),at(q,-9,30)],m=>{m._occupySrc=null;E().free(m);});if(!b)continue;freed.splice(i,1);b.name=r.name;b.nameKnown=true;b._sid=r.sid;r.body=true;return;}
+  }
+  C.onUpdate(41.95,dt=>{
+    if(g.mode!=="city"||door.k===door.want||open.has(0)&&!door.k)return;const q=J();if(!q)return;const was=door.k;door.k=door.want?Math.min(1,was+dt*1.6):Math.max(0,was-dt*1.3);
+    if(open.has(0)){door.k=0;return;}F.portDoor(q,1,false,door.k*door.k*(3-2*door.k));if(!was&&C.worldSfx)try{C.worldSfx("door_open",q.x,q.z+F.prisonPlan.d+7,{ref:6,volume:.6});}catch(e){}
+  });
   // a charge on an outer door: it stands open for three minutes, and one walks in
   const open=new Map();let wired=false,hook=false,acc=0;
   function blast(){
@@ -73,8 +121,11 @@
     if(!wired&&F.fixtures&&C.interactions&&C.interactions.registerFixtures){wired=true;F.fixtures(WORDS);}
     const lx=P.pos.x-q.x,lz=P.pos.z-q.z,far=Math.max(Math.abs(lx),Math.abs(lz))>330,free=!P.driving&&!P.dead&&P.pos.y<3;
     for(const [X,s] of open){if(s<=t&&far){open.delete(X);F.portDoor(q,PORTS.indexOf(X),false);continue;}open.set(X,Math.max(0,s-t));if(free&&Math.abs(P.pos.x-q.o.x-X)<1.3&&Math.abs(P.pos.z-q.o.z-FACE)<1.1){go({as:"intruder",at:{x:X,z:118}});return;}}
+    walks(q,t);officers(q,t);outs(q,t);
+    // (and behind whoever comes out, before the leaf falls shut)
+    if(free&&door.k>.5&&Math.abs(lx)<.75&&lz<F.prisonPlan.d+6.8&&lz>F.prisonPlan.d+4){go({as:"intruder",at:{x:0,z:118}});return;}
     // through the wall where it is down: a step past its line, and he stands where he stands
     if(free&&q.hole&&Math.abs(lx)<F.prisonPlan.w-.4&&Math.abs(lz)<F.prisonPlan.d-.4)go({as:"intruder",at:{x:Math.max(-122,Math.min(122,P.pos.x-q.o.x)),z:Math.max(-114,Math.min(126,P.pos.z-q.o.z))}});
   });
-  F.jailDoor={open,men:()=>men,visited:()=>who};
+  F.jailDoor={open,walks:W,door,men:()=>men,visited:()=>who};
 })(window.CBZ);
