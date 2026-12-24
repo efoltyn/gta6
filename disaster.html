@@ -629,14 +629,14 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- 3. entities -->
   <!-- the ONE hand: first person (gun kit hands, fists, car wheel, bailout) AND
        every body's hand (character.js builds it) — so it loads before bodies -->
-  <script src="src/systems/fphands.js?v=r28e"></script>
+  <script src="src/systems/fphands.js?v=spikes3b"></script>
   <!-- ink in skin: tattoo charts for arms / hands / head, profiles, the FP sync; before character.js (its arm UVs read the chart split) -->
   <script src="src/entities/tattoo.js?v=r45a"></script>
   <!-- shoes by role + the ankle they hang on; before character.js (it fits them at build) -->
   <script src="src/entities/footwear.js?v=rel70"></script>
   <script src="src/entities/character.js?v=sp1224a+sea1224f"></script>
   <script src="src/entities/salute.js?v=phone1222a"></script>
-  <script src="src/entities/headwear.js?v=air1224"></script>
+  <script src="src/entities/headwear.js?v=spikes3b"></script>
   <!-- real jewelry (PBR metal, brilliants, draped link chains, pendants): before watch.js (its metals) and bling.js -->
   <script src="src/entities/jewelry_kit.js?v=perf1222zl+mem1220b"></script>
   <!-- sunglasses FITTED to the head they are worn on (every pair: bling, the detail kit, the portrait, warlord); after character.js + jewelry_kit.js (its street environment) -->
@@ -674,9 +674,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- SOLDIER KIT (entities/combatkit.js): plate carriers, helmets, eye pro,
      gloves, knee pads, real camouflage (warlord/camo.js, shared) fitted to the
      body; and what the kit stops (systems/armour.js, CBZ.armour.resolve). -->
-<script src="src/warlord/camo.js?v=r187a"></script>
+<script src="src/warlord/camo.js?v=spikes3b"></script>
 <script src="src/systems/armour.js?v=inf1028c"></script>
-<script src="src/entities/combatkit.js?v=towns1224"></script>
+<script src="src/entities/combatkit.js?v=spikes3b"></script>
 <!-- NPC War's country table (pure data, no DOM): with it combatKit.nation(id)
      answers for every real army's issue kit, so a city character can wear any
      of them (city/hitman_m_army.js dresses a private army in one). -->
@@ -1180,7 +1180,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- the grid street layer (road, kerbs, footways, markings) world.js builds -->
 <script src="src/city/streetkit.js?v=fl2301+dts3+hd1220"></script>
 <!-- ONE FLAG SYSTEM (city/flags.js): every nation's design, the cloth shader, poles, staffs, banners, the President's flag designer. Before every file that hangs a flag. -->
-<script src="src/city/flags.js?v=fw38-nb26"></script>
+<script src="src/city/flags.js?v=spikes3b"></script>
 <!-- office equipment built from its parts (server racks, the drinks machine, ...): interior_programs.js asks for them at build time -->
 <!-- KEYS ARE THINGS PEOPLE CARRY (city/keys.js). A key is an ordinary
      inventory item; an NPC's keys live on the NPC and every existing way to
@@ -1354,9 +1354,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/mil_air.js?v=army1013m"></script>
 <!-- THE ONE BASE PLANNER + KIT (world/basekit.js): every military base's layout and its hangars, shelters, tower, fuel farm, HESCO. Before island_military (Fort Brandt is laid out by it). -->
 <!-- ONE ARMY (city/army.js): the door to NPC War's battle core, sim and unit kit. Only the API + loader ride the page; the unit files and the war engine load when a force or Fort Brandt's motor pool needs them. -->
-<script src="src/city/army.js?v=towns1224"></script>
+<script src="src/city/army.js?v=spikes3b"></script>
 <!-- ONE UNIT, BUILT FOR THE CITY (city/unitmodels.js): CBZ.milModels, the one path that builds a units/vehicles machine outside the battle (Fort Brandt, the player's F-35, the airbase, The Isles' army). After army.js (its loader), before island_military. -->
-<script src="src/city/unitmodels.js?v=base1224"></script>
+<script src="src/city/unitmodels.js?v=spikes3b"></script>
 <!-- A parked launcher is one buffer a material until something moves it (city/parkpack.js) -->
 <script src="src/city/parkpack.js?v=base1224"></script>
 <!-- Whoever is made at a base while he looks comes out of a tent or from behind a wall (city/comeout.js) -->
@@ -2800,7 +2800,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/seats.js?v=hair1224+dawn1224"></script>
 <!-- every town its own army, on ground kept free from the first (src/frontier/town_bases.js) -->
 <script src="src/frontier/base_shapes.js?v=towns1224"></script>
-<script src="src/frontier/town_bases.js?v=towns1224+dawn1224"></script>
+<script src="src/frontier/town_bases.js?v=spikes3b+dawn1224"></script>
 <script src="src/frontier/airports.js?v=dawnair1224+dawn1"></script>
 <script src="src/frontier/lands.js?v=spikes3+dawn1224+sl1"></script>
 <script src="src/frontier/mesas.js?v=lands1224"></script>
@@ -2853,7 +2853,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/commuters.js?v=res1224d"></script>
 <!-- a crew of the next town, in a truck, on its way to a house of his; the clerk who saw them leave -->
 <script src="src/frontier/comers.js?v=fw38"></script>
-<script src="src/frontier/taken.js?v=men1224+dawn1224"></script>
+<script src="src/frontier/taken.js?v=spikes3b+dawn1224"></script>
 <script src="src/frontier/moves.js?v=more1223"></script>
 <!-- a ruler has been shot: the flag, his soldiers, who comes after him, and who paid (src/frontier/ruler_dead.js) -->
 <script src="src/frontier/ruler_dead.js?v=nb27"></script>
