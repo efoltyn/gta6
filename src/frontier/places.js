@@ -79,7 +79,7 @@
         if(at<start||at>end)return;
         const rad=i?54:axis?111:163;
         // (a town that grows off the road does not stop it: the highway runs on past)
-        if(!F.hasLayout?.(i))cuts.push([at-rad,at+rad]);
+        if(!i||!F.hasLayout?.(i))cuts.push([at-rad,at+rad]);
         for(const s of F.limitSigns())if(s.r===ri&&s.i===i)sign(A,s.x,s.z,s.yaw,()=>name(i),()=>i===5?"OUTER ISLES":"TOWN LIMITS");
       });
       for(const [l,r] of cuts.sort((p,q)=>p[0]-q[0])){run(start,l);start=r;}
@@ -101,8 +101,8 @@
     for(const [i,[,x,z,recipe]] of F.places.entries()){
       const town={id:i,x,z,seat:register(i),name:name(i)};
       F.towns.push(town);
-      if(!i)continue;
-      const cfg=Object.assign({},C.CITY_TEMPLATES[recipe],{arena:A,cx:x,cz:z,name:name(i),id:"frontier"+i,
+      if(!i&&!F.hasLayout?.(0))continue;                                                  // (Juniper: its old middle is city/world.js's, its quarters are a plan like the rest)
+      const cfg=Object.assign({},C.CITY_TEMPLATES[recipe||"capeharbor"],{arena:A,cx:x,cz:z,name:name(i),id:"frontier"+i,
         district:"frontier"+i,pattern:"grid",plan:"grid",streetStyle:"town",cols:2,rows:2,
         blockW:34,blockD:34,roadW:14,density:i>7?.62:.84,fringe:i<8,integratedSkyline:false,skyline:{townMax:2},
         // somewhere to sell what you lifted, never more than a town away (the
@@ -125,6 +125,7 @@
       // fifteen were painted before the first step, a second of the start)
       if(lay&&F.townGround)C.sliceAt({...lay.rect},()=>F.townGround(A.root,lay),{name:"town ground "+i,pure:true,defer:true,gen:()=>F.townGroundSteps(A.root,lay)});
       if(lay)F.townExtras?.(A,town,lay);                                       // (dress.js)
+      if(!i)continue;                                                                      // (its shops are found with the old ones: trade.js; its ground has a name already)
       town.shops=A.shopLots.slice(n);
       town.region=C.registerCityRegion(A,{name:name(i),biome:cfg.biome,kind:"rect",...(lay?lay.rect:{minX:x-76,maxX:x+76,minZ:z-76,maxZ:z+76})});
       if(lay&&F.walks&&town.region)town.region.walked=true;
