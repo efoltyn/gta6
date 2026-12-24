@@ -69,7 +69,7 @@
     while (wait.length && T - wait[0].at >= LATE) {
       const q = wait.shift(); p.n += q.k; if (q.ev) { const L2 = p.ev || (p.ev = []); if (L2.length < 5 && !L2.some(function (x) { return x.k === q.ev.k; })) L2.push(q.ev); continue; }
       if (q.who && p.who.length < NAMES) p.who.push(q.who);
-      if (q.m && (q.m.dead | 0) >= 4) { const id = String(q.m.id), b = p.big.filter(function (x) { return x.id === id; })[0]; if (b) b.n = q.m.dead | 0; else if (p.big.length < 6) p.big.push({ id: id, n: q.m.dead | 0, f: q.m.family === "nuke" ? "nuke" : q.m.family === "blast" ? (/air|missile|rocket/.test(q.m.cause || "") ? "air" : "bomb") : "guns", at: q.m.place || q.m.city || "" }); }
+      if (q.m && (q.m.dead | 0) >= 4) { const id = String(q.m.id), b = p.big.filter(function (x) { return x.id === id; })[0]; if (b) b.n = q.m.dead | 0; else if (p.big.length < 6) p.big.push({ id: id, n: q.m.dead | 0, f: q.m.family === "nuke" ? "nuke" : q.m.family === "blast" ? (/air|missile|rocket/.test(q.m.cause || "") ? "air" : "bomb") : "guns", at: q.m.place || q.m.city || "", w: /^(\d|$)/.test(q.m.names || "") ? "" : q.m.names }); }
     }
   }
 
@@ -91,7 +91,7 @@
 
     for (const b of p.big) {
       const s = b.f === "nuke" ? "A nuclear bomb fell" + inn(b.at) + "." : b.f === "air" ? "There was an airstrike" + inn(b.at) + "." : b.f === "bomb" ? "A bomb went off" + inn(b.at) + "." : "Shots were fired into a crowd" + inn(b.at) + ".";
-      add("big:" + b.id, b.n, told["big:" + b.id] == null ? [s, cap(people(b.n)) + " died there."] : ["It is " + num(b.n) + " dead now" + inn(b.at) + "."]);
+      add("big:" + b.id, b.n, told["big:" + b.id] == null ? [s, cap(people(b.n)) + " died there."].concat(b.w ? [b.w + "."] : []) : ["It is " + num(b.n) + " dead now" + inn(b.at) + "."]);
     }
 
     // the war

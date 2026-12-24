@@ -60,6 +60,8 @@
   base.rotation.x = -Math.PI / 2;
   base.position.set((FX0 + FX1) / 2, -0.02, (FZ0 + FZ1) / 2);
   base.receiveShadow = true;
+  base.userData.dynamic = true;            // (one mesh, never merged: a jail that stands in another country has its land)
+  CBZ.prisonField = base;
   scene.add(base);
 
   // yard grass — worn exercise-yard turf (was: a 4 m checker)

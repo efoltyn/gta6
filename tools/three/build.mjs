@@ -148,7 +148,19 @@ function _cbzQuatCb() { this._e.setFromQuaternion( this, undefined, false ); }
   // canvas belongs to its painter, who counts in the size he made it.
   ["build/three.module.js",
     "let image = resizeImage( texture.image, false, capabilities.maxTextureSize );",
-    "let image = resizeImage( self.__cbzTexImage ? self.__cbzTexImage( texture ) : texture.image, false, capabilities.maxTextureSize );", 1, "uploadTexture: the size for the card"],
+    "let image = resizeImage( self.__cbzTexImage ? self.__cbzTexImage( texture ) : texture.image, false, capabilities.maxTextureSize );\n\t\t\tif ( image ) { textureProperties.__cbzW = image.width; textureProperties.__cbzH = image.height; }", 1, "uploadTexture: the size for the card"],
+  // ---- what lies on the card, since when nobody drew it, and a picture that was put away ----
+  // core/texfree.js THE CARD'S SHELF: each picture is known when it is made, stamped when it is drawn (the frame's
+  // number, in three's own record of it), and one that was taken off the card comes back from its packed copy.
+  ["build/three.module.js",
+    "\t\t\ttexture.addEventListener( 'dispose', onTextureDispose );\n\t\t\ttrack( texture );\n",
+    "\t\t\ttexture.addEventListener( 'dispose', onTextureDispose );\n\t\t\ttrack( texture );\n\t\t\tif ( self.__cbzTexIn ) self.__cbzTexIn( texture ); // CBZ: the card's shelf\n", 1, "initTexture: known to the shelf"],
+  ["build/three.module.js",
+    "\t\tif ( texture.isVideoTexture ) updateVideoTexture( texture );\n\n\t\tif ( texture.isRenderTargetTexture === false && texture.isExternalTexture !== true && texture.version > 0 && textureProperties.__version !== texture.version ) {\n\n\t\t\tconst image = texture.image;\n",
+    "\t\ttextureProperties.__cbzUsed = info.render.frame; // CBZ: drawn now\n\t\tif ( texture.isVideoTexture ) updateVideoTexture( texture );\n\n\t\tif ( texture.isRenderTargetTexture === false && texture.isExternalTexture !== true && texture.version > 0 && textureProperties.__version !== texture.version ) {\n\n\t\t\tconst image = self.__cbzTexAsk ? self.__cbzTexAsk( texture ) : texture.image;\n", 1, "setTexture2D: stamped"],
+  ["build/three.module.js",
+    "const isImageBitmap = ( typeof ImageBitmap !== 'undefined' && texture.image instanceof ImageBitmap );",
+    "const isImageBitmap = ( typeof ImageBitmap !== 'undefined' && ( self.__cbzTexAsk ? self.__cbzTexAsk( texture ) : texture.image ) instanceof ImageBitmap );", 1, "uploadTexture: asked of the shelf"],
 
   // ---- InstancedMesh is not frustum culled by default (r128) --------------
   // r187 culls a pool by a sphere over its instances computed ONCE and never
