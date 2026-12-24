@@ -508,7 +508,7 @@
     // WebGL2 texSubImage2D rejects null data (GL_INVALID_VALUE 1281) in three r187;
     // hand R.initTexture a transient typed buffer and drop the CPU reference immediately.
     const tmp = new THREE.DataTexture(new Uint8Array(C.PW * oldPH * 4), C.PW, oldPH, THREE.RGBAFormat, THREE.UnsignedByteType);
-    tmp._cbzStay = true;
+    tmp._cbzStay = true; tmp.needsUpdate = true;      // (without that three made no room for it on the card, and every growth fell back on reading the page off it: 97 ms of waiting, 24 Dec 2026)
     tmp.flipY = false; tmp.generateMipmaps = false; tmp.minFilter = tmp.magFilter = THREE.NearestFilter;
     tmp.colorSpace = P.tex.colorSpace;
     const prevFb = gl.getParameter(gl.FRAMEBUFFER_BINDING);
@@ -522,7 +522,7 @@
       // 1. old rows -> scratch
       gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pr.__webglTexture, 0);
-      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) return false;
+      if (!C.fbOk && gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) return false;      // (asked once for each kind of page: to ask waits for all the card has in hand)
       st.activeTexture(gl.TEXTURE0);
       st.bindTexture(gl.TEXTURE_2D, tp.__webglTexture);
       gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, C.PW, oldPH);
@@ -547,7 +547,8 @@
       // 3. scratch -> the top rows of the page, then its mips
       gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tp.__webglTexture, 0);
-      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error("scratch not readable");
+      if (!C.fbOk && gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error("scratch not readable");
+      C.fbOk = true;
       st.activeTexture(gl.TEXTURE0);
       st.bindTexture(gl.TEXTURE_2D, pp.__webglTexture);
       gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, PH - oldPH, 0, 0, C.PW, oldPH);
