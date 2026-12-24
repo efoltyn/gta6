@@ -136,6 +136,8 @@
     let leg = 0;
     const cols = a.gait && a.gait.cols;
     if (cols && cols.length) for (let i = 0; i < cols.length; i++) leg = Math.max(leg, +cols[i].h || 0);
+    const bst = grp.userData && grp.userData.beast;
+    if (bst) leg = bst.D.legLen * bst.mesh.scale.x;
     if (!(leg > 0) && a.dims && a.dims.withers) leg = a.dims.withers * 0.55 / (Math.abs(grp.scale.x) || 1);
     if (!(leg > 0)) leg = Math.max(0, belly);
     return {
@@ -586,7 +588,8 @@
       const me = f.meshes[i];
       if (!me.visible) continue;
       // a skinned body's bounds follow its pose: refresh before the test
-      if (me.isSkinnedMesh) { me.boundingSphere = null; me.boundingBox = null; }
+      // (a beast's sphere already holds every pose of it)
+      if (me.isSkinnedMesh && me.bindMode !== "detached") { me.boundingSphere = null; me.boundingBox = null; }
       try { me.raycast(_ray, _hits); } catch (e) {}
     }
     if (!_hits.length) return null;

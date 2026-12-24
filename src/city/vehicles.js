@@ -4052,7 +4052,7 @@
     this._left = this._pitchNow = this._wallHit = this._waveY = this._solids = this._stuckT = this._csTable = this._occFrame = this._proxySwF =
     this._lodTrack = this._proxy = this._occDriver = this._occPass = this._wayHit = this._matSwapN = this._prevLaneIdx = this._sleep =
     this._panicBailed = this._tailMeshes = this._through = this._barred = this._skirtT = this._tailVisual = this._arenaRoot = this._swatRetarget =
-    this._shed = this._wiOx = this._wiOz = this._wiOver = this._farD = this._farBody = this._farPass = this._farK = this._home = this._proxyRec = this._wasShed =
+    this._shed = this._wiOx = this._wiOz = this._wiOver = this._farD = this._farBody = this._farPass = this._farK = this._farRow = this._home = this._proxyRec = this._wasShed =
     this._kerbParked = this._lotParked = this._wayAt = this._ground = this._way = this.trafArch = this.honkCD = this.blockedT = this._cruiseTuned =
     this._wetX = this._wetZ = this._wetT = this._wet = this._vsl = this._acc = this._mul = this._late = this._greenAt = this._aidT = this._blobSlot = this._plan = this._hero = this._rbBar =
     this._luck = this._wheelList = this._wheelVis = this._wsHead = this._wsSteer = this._suspH = this._suspP = this._aiSteer = this._wakeStamp =
@@ -10684,8 +10684,15 @@
      hundred and fifty metres is over him at sixty. A hull longer than twenty has three times its length, whatever else stands
      (there are few), and sleeps forty metres past that; its far form carries it from there to the haze (city/far_boats.js). */
   function hullRing(c) { const l = CBZ.farBoats ? CBZ.farBoats.loa(c) : 0; return l > 20 ? l * 3 : 0; }
-  function sleepAt2(c) { const r = hullRing(c); return r ? Math.max(SLEEP_D2, (r + 40) * (r + 40)) : SLEEP_D2; }
-  function wakeAt2(c) { const r = hullRing(c); return r ? Math.max(WAKE_D2, r * r) : WAKE_D2; }
+  /* AND WHAT HAS NO FAR FORM AT ALL (an airfield's tugs and baggage trains, the farm's old lorry: put on the street with a body
+     of its own, no catalogue car, no shape in src/frontier/far_forms.js) is drawn as itself to the end of the air: it went out
+     like a lamp at a hundred and fifteen metres. There are a dozen of them in a world. */
+  function plainRing(c) {
+    const FF = CBZ.farForms; if (!FF || !FF.own || !FF.own(c) || c._indoorCar || FF.knows(c) || (CBZ.farBoats && CBZ.farBoats.loa(c) > 0)) return 0;
+    const f = (CBZ.sight ? CBZ.sight().far : (+CBZ.cityFogFar || 150)) + 30; return Math.min(1600, f);
+  }
+  function sleepAt2(c) { const h = hullRing(c), r = h ? h + 40 : plainRing(c); return r ? Math.max(SLEEP_D2, r * r) : SLEEP_D2; }
+  function wakeAt2(c) { const h = hullRing(c), r = h || plainRing(c) - 10; return r > 0 ? Math.max(WAKE_D2, r * r) : WAKE_D2; }
   function sleepRing() { SLEEP_D2 = CBZ.carSleepD2(); const w = Math.sqrt(SLEEP_D2) - 10; WAKE_D2 = w * w; }
   const sleepers = [];
   let _wakeCursor = 0;

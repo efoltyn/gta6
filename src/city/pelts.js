@@ -203,7 +203,9 @@
   // (a full whitetail rack reads as a crown, not a mast).
   function buildHood(sp) {
     const grp = buildModel(sp); if (!grp) return null;
-    const hv = harvestHead(grp);
+    // a skinned beast gives its head, ears and horns off its own skin
+    const own = grp.userData.beast && CBZ.beastKit.piece(grp, CBZ.beastKit.HEAD);
+    const hv = own ? { head: [own], headMesh: null } : harvestHead(grp);
     if (!hv.head.length) return null;
     const wrap = new THREE.Group();
     for (let i = 0; i < hv.head.length; i++) {
@@ -217,7 +219,8 @@
     for (let i = 0; i < wrap.children.length; i++) wrap.children[i].position.sub(c0);
     const size = b0.getSize(new THREE.Vector3());
     const hm = hv.headMesh && meshDims(hv.headMesh);
-    const lateral = Math.max(0.08, (hm && hm.d) || size.z);
+    // (the skull's own width: horns and ears stand wider)
+    const lateral = Math.max(0.08, own ? grp.userData.beast.D.eye.z * 2.6 * own.scale.x : (hm && hm.d) || size.z);
     const natural = lateral * (sp.scale || 1);
     let k = Math.min(0.95, Math.max(0.5, natural)) / lateral;
     if (size.x * k > 1.15) k = 1.15 / size.x;

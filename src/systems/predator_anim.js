@@ -570,6 +570,10 @@
   // ==========================================================================
   function predatorPose(a, style, p, k, dt) {
     if (!ON()) return;
+    // a body that moves itself (city/wildlife/beast_move.js) is told what it is
+    // doing and does it with its own bones, its feet on the ground
+    var ub = a && a.group && a.group.userData;
+    if (ub && ub.beast) { var P = a._posed || (a._posed = { style: null, p: 0, k: 0 }); P.style = style; P.p = p || 0; P.k = k > 0 ? Math.min(1, k) : 0; return; }
     var rig = predatorRigBuild(a); if (!rig) return;
     if (!(k > 0)) { release(rig); return; }         // also catches NaN/undefined
     if (k > 1) k = 1;
