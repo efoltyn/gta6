@@ -334,7 +334,7 @@
     U.keys.forEach(function (was, k) { if (was === GONE) delete CBZ[k]; else writeOwn(CBZ, k, was); });
     if (!U.mode && CBZ.modes) delete CBZ.modes.escape;
     owned.clear(); inserted.clear(); for (const q of queue) if (U.ran.has(q)) { q.fn = U.ran.get(q); q.gained = null; }
-    if (CBZ.freeTree) { const dead = new Set(), tex = new Set(); for (const o of bodies.concat(tops)) { CBZ.freeTree(o, JAIL, dead, tex); yield; } }
+    if (CBZ.streamFreeTree) { const dead = new Set(), tex = new Set(); for (const o of bodies.concat(tops)) { CBZ.streamFreeTree(o, JAIL, dead, tex); yield; } }
     else for (const o of tops) if (o.parent) o.parent.remove(o);
     for (const k in R.userData) delete R.userData[k]; Object.assign(R.userData, U.notes);      // (what was written on it: merged, both passes of it, core/batch.js)
     if (CBZ.lookTex && CBZ.lookTex.sweep) { try { CBZ.lookTex.sweep(); } catch (e) {} }

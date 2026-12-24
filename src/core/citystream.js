@@ -1123,7 +1123,7 @@
   /* THE SAME FOR WHAT IS NO JOB OF OURS (core/prisonlazy.js: the jail): whose lists it grew
      (hooks, buses), and one of its things off the scene, off the card and out of memory. */
   CBZ.streamLists = function () { return { hooks: busHooks, buses: moduleBuses }; };
-  CBZ.freeTree = function (o, owner, dead, tex) {
+  CBZ.streamFreeTree = function (o, owner, dead, tex) {
     if (CBZ.farcullForget) { try { CBZ.farcullForget(o); } catch (e) {} }
     if (CBZ.batchForgetUnder) { try { CBZ.batchForgetUnder(o); } catch (e) {} }
     if (o.parent) o.parent.remove(o);
