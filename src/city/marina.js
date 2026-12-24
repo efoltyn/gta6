@@ -2398,7 +2398,7 @@
   CBZ.cityMarina = {
     site: function () { return site; },
     exists: function () { return !!site; },
-    desk: function () { return site ? site.desk : null; },
+    desk: function () { return site ? site.desk : CBZ.frontier && CBZ.frontier.marinaDesk ? CBZ.frontier.marinaDesk() : null; },
     fuelDock: function () { return site ? site.fuel : null; },
     berths: berthList,
     pontoonRig: function () { return pontoonRig; },

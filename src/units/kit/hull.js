@@ -948,6 +948,8 @@
     if (this.tyreIM) this.tyreIM.instanceMatrix.needsUpdate = true;
     for (let k = 0; k < this.rimIMs.length; k++) this.rimIMs[k].instanceMatrix.needsUpdate = true;
   };
+  // a round leaves (yaw: which way, off the nose): the whole truck rocks on its springs
+  RP.kick = function (yaw, k) { this.pv -= Math.cos(yaw) * k; this.rv += Math.sin(yaw) * k; };
   RP.aimTurret = function (rel, el, dt) {
     if (!this.turret || this.jammed) return;
     const tc = this.tcfg || {};

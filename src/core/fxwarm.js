@@ -813,6 +813,16 @@
     for (const k in g.attributes) n += of(g.attributes[k]);
     return n + of(g.index);
   }
+  /* A ROOM IS READY FOR THE CARD BEFORE ITS GLASS CLEARS: its programs are asked for, its pictures painted and sent up, a pass
+     at a time. Each poster was painted, and each new kind of thing linked, in the frame it was first seen in: on the threshold
+     (looks/shopw). For whoever builds a room in pieces, as its last ones. Its corners it leaves to the draw (a phone packs them). */
+  CBZ.readySteps = function* (group) {
+    if (!group || CBZ.hurry || !CBZ.isMobileDevice) return;
+    if (CBZ.shaderQueue) { try { CBZ.shaderQueue(group, { full: true }); } catch (e) { console.error("[room programs]", e); } yield 0; }
+    if (!CBZ.uploadSteps) return;
+    const it = CBZ.uploadSteps(group, { bytes: 5e5, all: true, pics: true });
+    while (!CBZ.hurry && !it.next().done) yield 0;
+  };
   CBZ.uploadSteps = function* (root, opts) {
     const r = CBZ.renderer;
     if (!r || !root || !r.render || (CBZ.CONFIG && CBZ.CONFIG.RENDER_FRAMES === false)) return 0;
@@ -835,7 +845,7 @@
       if (o !== root && !o.visible && !all) continue;
       for (let c = o.children.length - 1; c >= 0; c--) stack.push(o.children[c]);
       const g = o.geometry;
-      if (g && g.isBufferGeometry && g.attributes && g.attributes.position && !g._cbzNoDraw && (shared || !g._shared) && !UP.done.has(g)) { UP.done.add(g); geos.push(g); }
+      if (g && !(opts && opts.pics) && g.isBufferGeometry && g.attributes && g.attributes.position && !g._cbzNoDraw && (shared || !g._shared) && !UP.done.has(g)) { UP.done.add(g); geos.push(g); }
       const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : null;
       if (ms) for (const m of ms) {
         if (!m) continue;
@@ -892,7 +902,8 @@
       const tp = t._cbzPaintSteps && r.properties ? r.properties.get(t) : null;
       if (t._cbzPaintSteps && !(tp && tp.__webglInit && tp.__version === t.version)) {
         const pit = t._cbzPaintSteps();
-        for (let s = pit.next(); !s.done; s = pit.next()) if (late()) yield 0;
+        for (let s = pit.next(); !s.done; s = pit.next()) if (late() || opts && opts.pics) yield 0;
+        if (opts && opts.pics) yield 0;                        // (painted; sent in the next)
       }
       try { r.initTexture(t); } catch (e) {}
       // (a lazy canvas texture, core/texfree.js, is sized by its numbers:
@@ -902,7 +913,7 @@
       const im = t._cbzLazyW > 0 ? null : t.image;
       const b = t._cbzLazyW > 0 ? t._cbzLazyW * t._cbzLazyH * 4 : im && im.width && im.height ? im.width * im.height * 4 : 65536;
       sent += b; total += b;
-      if (sent >= limit || late()) { sent = 0; yield 0; }
+      if (sent >= limit || late() || opts && opts.pics) { sent = 0; yield 0; }
     }
     return total;
   };

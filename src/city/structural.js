@@ -1592,7 +1592,8 @@
     const hx = b.w * 0.48, hz = b.d * 0.48;
     const cause = "crushed in the collapse";
     try {
-      if (CBZ.crowds && CBZ.crowds.crush) CBZ.crowds.crush(b.ox, b.oz, Math.max(hx, hz), { cause: cause, byPlayer: !!rec.byPlayer });
+      if (CBZ.residents) CBZ.residents.down(b, { byPlayer: !!rec.byPlayer });      // (whoever was in and is no body just now)
+        if (CBZ.crowds && CBZ.crowds.crush) CBZ.crowds.crush(b.ox, b.oz, Math.max(hx, hz), { cause: cause, byPlayer: !!rec.byPlayer });
       const peds0 = (CBZ.cityPeds || []).slice();
       for (const p of peds0) {
         if (!p || p.dead || !p.pos) continue;
@@ -1625,6 +1626,7 @@
       try {
         const hx = b.w * 0.50, hz = b.d * 0.50;
         const cause = "buried in the collapse";
+        if (CBZ.residents) CBZ.residents.down(b, { byPlayer: !!rec.byPlayer });      // (whoever was in and is no body just now)
         if (CBZ.crowds && CBZ.crowds.crush) CBZ.crowds.crush(b.ox, b.oz, Math.max(hx, hz), { cause: cause, byPlayer: !!rec.byPlayer });
         const peds0 = (CBZ.cityPeds || []).slice();
         for (const p of peds0) {

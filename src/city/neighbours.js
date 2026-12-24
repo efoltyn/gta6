@@ -49,7 +49,7 @@
   const mem = function (id) { const B = book(); return B[id] || (B[id] = { t: 0 }); };
   const trust = function (id) { const m = book()[id]; return m ? m.t || 0 : 0; };
   function nudge(id, d) { if (!id) return 0; const m = mem(id); m.t = Math.max(-3, Math.min(3, Math.round(((m.t || 0) + d) * 100) / 100)); return m.t; }
-  const gone = function (id) { const m = book()[id]; return !!(m && m.gone); };
+  const gone = function (id) { const m = book()[id]; return !!(m && m.gone) || !!(CBZ.residents && CBZ.residents.lost(id)); };
   const MN = function () { return CBZ.cityMotelNight; };
 
   const names = new Map();
@@ -139,7 +139,7 @@
   // who is dead stays so: the flat is empty from then on
   const watch = []; let t = 0; CBZ.onUpdate(41.95, function (dt) {
     if ((t += dt || 0) < 1) return; t = 0; if (g.mode !== "city") return;
-    for (const p of watch) if (p.ped.dead) mem(p.id).gone = nightNo() || 1;
+    for (const p of watch) if (p.ped.dead && (!CBZ.residents || !CBZ.residents.byId(p.id) || CBZ.residents.lost(p.id))) mem(p.id).gone = nightNo() || 1;
     watch.length = 0;
     if (CBZ.fitoutTenants) for (const p of CBZ.fitoutTenants()) if (p._home && p._home.id && !p._home.house && !p._home.room) watch.push({ ped: p, id: p._home.id });
     flats.forEach(function (f, lot) { const R = MN() && MN()._rec.get(lot); if (R) for (const p of R.peds) watch.push({ ped: p, id: f.id }); });

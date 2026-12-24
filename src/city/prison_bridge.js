@@ -41,6 +41,7 @@
 
   CBZ.cityJailRelease = function (reason) {
     if (!g || g.mode !== "escape") return false;
+    if (CBZ.jailHost && CBZ.jailHost.on) return CBZ.jailHost.release(reason, function () { settle(reason); });
     g.jailSentence = 0; g._jailSentenceIn = 0; g._jailBailIn = 0;
     g.escapedConvict = false; g.escapedFromJail = false;
     // he was brought here out of Gang City or off the islands: that is where he
@@ -85,6 +86,12 @@
       if (CBZ.bodyTeleported) { try { CBZ.bodyTeleported(P); } catch (e) {} }
       if (typeof CBZ.cityFaceOpen === "function") { try { CBZ.cityFaceOpen(P); } catch (e) {} }
     }
+    settle(reason);
+    return true;
+  };
+
+  // clean in the city's books: the manhunt off, the bail paid or the charge closed
+  function settle(reason) {
     if (CBZ.cityWantedReset) { try { CBZ.cityWantedReset(); } catch (e) {} }
     if (CBZ.cityClearConvict) { try { CBZ.cityClearConvict(); } catch (e) {} }
     if (CBZ.arrestCount) CBZ.arrestCount("releases");
@@ -95,10 +102,10 @@
       g._bailCost = 0; g._bailCrew = false;
       if (CBZ.cityWorldCommit) { try { CBZ.cityWorldCommit(); } catch (e) {} }
     } else if (reason === "served") g.cityOpenCharge = null;
-    return true;
-  };
+  }
 
   CBZ.cityJailBreakout = function (reason) {
+    if (g && CBZ.jailHost && CBZ.jailHost.on) return CBZ.jailHost.out(reason);
     if (!g || g.mode !== "escape" || !g.cityWorld) return false;
     const isles = g._arrestFrom === "archipelago";
     g._arrestFrom = null;

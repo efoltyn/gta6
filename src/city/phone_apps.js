@@ -1392,6 +1392,7 @@
     { id: "mil:m35_truck",       unitId: "m35_truck",        name: "M35 6x6 Cargo Truck",  price: 95000,   sub: "All-terrain military troop carrier" },
     { id: "mil:jltv",            unitId: "jltv",             name: "Oshkosh JLTV",         price: 115000,  sub: "Joint Light Tactical Vehicle" },
     { id: "mil:fmtv",            unitId: "fmtv",             name: "FMTV Heavy Truck",     price: 135000,  sub: "Armored logistics carrier" },
+    { id: "mil:ammo_truck",      unitId: "ammo_truck",       name: "Ammunition Truck",     price: 260000,  sub: "Rockets, missiles and a crane" },
     { id: "mil:maxxpro_mrap",    unitId: "maxxpro_mrap",     name: "MaxxPro MRAP",         price: 220000,  sub: "Mine-resistant armored truck" },
     { id: "mil:stryker_apc",     unitId: "stryker_apc",      name: "M1126 Stryker APC",    price: 650000,  sub: "8x8 armored personnel carrier" },
     { id: "mil:bradley_ifv",     unitId: "bradley_ifv",      name: "M2 Bradley IFV",       price: 1100000, sub: "Tracked infantry fighting vehicle" },
@@ -1485,7 +1486,7 @@
     // 3) Military Armor & Ground
     for (let i = 0; i < MIL_GROUND.length; i++) {
       const m = MIL_GROUND[i];
-      const mp = carvanaPhotoPaths(m.id, "armor", "military");
+      const mp = carvanaPhotoPaths(m.unitId === "ammo_truck" ? "mil:fmtv" : m.id, "armor", "military");
       out.push({
         id: m.id,
         kind: "armor",

@@ -784,6 +784,11 @@
   }
 
   function furnish(b) {
+    // (furnished late, as one walks up: in parts, city/buildings.js FURNISHED LATER. It was 150 ms in one)
+    const it = furnishSteps(b); if (CBZ.furnishLater && b && typeof b.lbox === "function") { CBZ.furnishLater.push(it); return true; }
+    let r; while (!(r = it.next()).done) {} return r.value;
+  }
+  function* furnishSteps(b) {
     if (!b || typeof b.lbox !== "function") return false;
     const viaPlan = !!b._realtorPlan;                   // false: a town's shop, which stood its own counter
     const P = b._realtorPlan || plan(b);
@@ -918,6 +923,7 @@
       }
     }
     if (full) {
+      yield;
       // ---- the development model, on the lounge side of the way in ----
       const mu = -g * 4.5, mv = V0 + 4.3, ML = 2.2, MD = 1.4;
       body(mu, mv, fy + 0.08, ML - 0.1, MD - 0.1, 0.78, C.char, fy + 1.56);
@@ -926,6 +932,7 @@
       const su = -g * 2.2, sv = V0 + 1.55;
       box(su, sv, fy, 0.1, 0.1, 2.19, 0xf4f3ee, Object.assign({ y0: fy, y1: fy + 2.2 }, SOLID));   // the post
       if (k) { at(su, sv, 0, g > 0 ? 1 : -1); yardSign(k, sh, fy); }                               // its arm reaches away from the way in
+      yield;
       // ---- the waiting corner: sofa on the side wall, coffee table, two armchairs, a lamp ----
       const lv = V0 + 2.95, lu = -g * (Ti - 0.5);
       box(-g * (Ti - 1.85), lv, fy, 3.5, 2.9, 0.012, 0x5d6b70, { cast: false });                   // a rug
@@ -933,6 +940,7 @@
       piece("coffee", -g * (Ti - 1.8), lv, g, 0, { len: 1.1, deep: 0.6 });
       for (const dv of [-0.62, 0.62]) piece("armchair", -g * (Ti - 3.05), lv + dv, -g, 0, { tone: { cloth: 0x8a8477, frame: 0x3a2b1e } });
       piece("lamp", -g * (Ti - 0.42), lv + 1.55, 0, 0, { h: 1.6 });
+      yield;
       // ---- the listings wall, on the back wall of that side, a console of brochures under it ----
       const w0 = P.archC + P.archW / 2 + 0.15, lw = Ti - w0, lc = -g * (w0 + lw / 2);
       if (k && lw > 2.2) {
@@ -950,6 +958,7 @@
           potPlant(k, 0, fy + 0.72, 0.02, 1.5);
         }
       }
+      yield;
       // ---- the agents: desks in two rows, a client chair across each ----
       const rows = deep >= 8.6 ? [V0 + 2.5, V0 + 5.75] : [V0 + 2.6];
       for (const col of [4.7, 8.5]) {
@@ -965,6 +974,7 @@
           }
         }
       }
+      yield;
       // ---- behind them: files along the back wall, the listings map and the licences over it ----
       const fc = g * (w0 + lw / 2);
       if (lw > 2.4) {
@@ -1005,12 +1015,14 @@
     if (full) {
       const vP = P.vP, vM = P.vM, vR = P.vR, MWh = P.MWh, GH = 2.3;
       const G0 = -(MWh - T / 2), G1 = MWh - T / 2;                 // the closing room's glazed front
+      yield;
       // ---- the back wall of the sales floor: solid either side, a cased opening into each hall ----
       for (const sd of [-1, 1]) {
         run(true, vP, sd * (MWh - T / 2), sd * Ti, [{ c: sd * P.archC, w: P.archW, h: GH }]);
         casing(true, vP, sd * P.archC, P.archW, GH, C.oak);
         piece("planter", sd * (MWh + 0.27), vP - T / 2 - 0.32, 0, -1, { kind: "tree", s: 0.95, pot: 0xe9e5db });
       }
+      yield;
       // ---- the closing room: glass to the sales floor, the agency's name over it ----
       const dC = g * (MWh - 0.85), dW = 0.95, dH = GH;              // (a door as tall as the glass, to the head rail)
       const spans = [[G0, dC - dW / 2 - 0.06], [dC + dW / 2 + 0.06, G1]];           // either side of the door and its frame
@@ -1064,6 +1076,7 @@
         k.cyl(0.4, fy + 0.83, 0.2, 0.04, 0.045, 0.18, 0, "glass");                                   // a jug of water, glasses
         for (let i = 0; i < 3; i++) k.cyl(0.52 + i * 0.07, fy + 0.79, 0.26 - i * 0.05, 0.028, 0.024, 0.09, 0, "glass");
       }
+      yield;
       // ---- the halls: the lift stands in one, the stair is at the end of the other ----
       /* HARNESS TRAP: the lift is built after this, on the first side wall
          city/elevators.js pickLobby tries (+x for a door on a z face, -z for a
@@ -1086,6 +1099,7 @@
         piece("bench", hu + sd * 0.3, hv - 0.4, sd, 0, { len: 1.6, tone: { wood: C.oak } });
         if (k) { at(hu, hv - 0.4, sd, 0); framed(k, sh, "blue", 0, fy + 1.65, 0.86, 0.62, C.dark, "metal"); }
       }
+      yield;
       // ---- the corridor behind the closing room, and the rooms off it ----
       const rooms = P.rooms, stairEnd = P.stair ? P.uS + g * T / 2 : -g * Ti;
       const gaps = [];
@@ -1164,6 +1178,7 @@
       }
     }
 
+    yield;
     // ---- build: one mesh per finish, one for the print ----
     if (b.group && b.group.isObject3D) {
       const grp = new THREE.Group();

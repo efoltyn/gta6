@@ -42,8 +42,10 @@
     ["Marigold",2400,600,"goldspire"],["Copper Bend",1200,1900,"foundry"],
     ["Southport",-2400,1900,"capeharbor"],["Orchard Row",-2400,600,"harvestmarket"],
     ["Rivergate",0,600,"harvestmarket"],["Timberline",-1200,-2900,"pinecrest"]);
+  // PORT DAWN, a city on an island of its own: no road goes there (towns.js 16; boats and aeroplanes do)
+  if(F.expanded)F.places.push(["Port Dawn",6060,-900,"harvestmarket"]);
   F.islands=[[5000,1900,560,480],[4100,1000,220,170],[4600,2700,220,260],
-    [-4400,1500,420,360],[-4900,500,195,185],[6100,-900,510,460],[5500,300,160,240]];
+    [-4400,1500,420,360],[-4900,500,195,185],[6060,-900,690,640],[5500,300,160,240]];
   F.routes=[[-3520,-700,3440,-700],[0,-3820,0,2810],[-2400,-2900,0,-2900],
     [-2400,-2900,-2400,-700],[2400,-700,2400,1900],[0,1900,5000,1900],
     [-2920,-2350,-2400,-2350],[-240,-700,-240,-1025],[-2400,-2900,-2400,-3620]];
@@ -138,6 +140,7 @@
     return F.bayAt?min(m,F.bayAt(x,z)):m;
   }
   F.coast=coast;
+  F.greenIsle=(x,z)=>x<5000||!F.places[16]?0:smooth((x-5000)/250)*smooth((60-z)/200)*.9;
   function clearance(x,z) {
     let dist=Infinity;
     for(const [u,v,a,b] of F.routes)dist=min(dist,max(min(u,a)-x,x-max(u,a),min(v,b)-z,z-max(v,b)));
@@ -161,12 +164,15 @@
     if(!q&&F.cuts)for(let k=0;k<F.cuts.length&&!q;k++)q=F.cuts[k](x,z);return q?mix(h,q.y,q.k):h;
   }
   F.country=(x,z)=>country(x,z);
+  // (THE BOTTOM OF THE SEA: metres of water at d metres off the coast. One law with city/waterfield.js, city/swim.js and the sea's
+  //  own picture of the depths, city/world.js: it lay at fourteen metres everywhere, and a diver swam through it)
+  const seaDepth=d=>min(1.1*d,1.1+.075*d,62);
   // (a mesa has a mesh of its own, finer than this survey: the land goes under it. mesas.js; F.bare: as if it were not there)
   function country(x,z) {const h=bare(x,z);return F.mesaGround?F.mesaGround(x,z,h):h;}
   F.bare=(x,z)=>bare(x,z);
   function bare(x,z) {
     const edge=coast(x,z);
-    if(edge<0)return max(-14,edge*.22);
+    if(edge<0)return -.48-seaDepth(-edge);
     if(abs(x)>3850)return 0;
     const reach=clearance(x,z);
     const k=smooth((reach-35)/160)*smooth(edge/100),hill=(F.knollAt?F.knollAt(x,z)*smooth((reach-38)/75):0)+(F.rennerRim?F.rennerRim(x,z):0)+(F.vaneRock?F.vaneRock(x,z):0);
@@ -224,8 +230,9 @@
     const north=smooth((-z-1730+230*n)/590);
     // lowland: forest in the hollows of the mottle, meadow on the open ground
     col.copy(P.forest).lerp(P.meadow,smooth((n-.22)/.5));
-    col.lerp(P.dry,smooth((x-1150+240*n)/460)*.85);
-    col.lerp(P.dune,smooth((x-1650)/380)*(.55+.45*n));
+    const sand=1-F.greenIsle(x,z);                                              // (Port Dawn lies off the desert, and rain falls on it)
+    col.lerp(P.dry,smooth((x-1150+240*n)/460)*.85*sand);
+    col.lerp(P.dune,smooth((x-1650)/380)*(.55+.45*n)*sand);
     // the winter floor: snow on the open ground, the stands dark through it
     if(north>0){
       const stand=smooth((.58-n)/.34);
@@ -304,6 +311,39 @@
     const i=floor(x),j=floor(z),u=x-i,v=z-j,a=vertex(i,j),b=vertex(i+1,j),c=vertex(i,j+1),d=vertex(i+1,j+1);
     return max(0,top,u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v));
   };
+  F.meadowAt=(x,z)=>noise(x,z,64)*.7+noise(x,z,23)*.3;                                                  // (where weed grows: the paint here, the blades city/sea_life.js)
+  // the drawn bottom under a point of the sea (F.height is the ground one stands on: never under zero)
+  F.bedY=function(x,z){
+    x/=step;z/=step;const i=floor(x),j=floor(z),u=x-i,v=z-j,a=vertex(i,j),b=vertex(i+1,j),c=vertex(i,j+1),d=vertex(i+1,j+1);
+    return -.045+(u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v));
+  };
+  /* THE DEEP. The land's own tiles end where the sea is some forty metres deep; past them there was no bottom at all. Squares of
+     two hundred metres to the end of the sea, out of sight under the water unless one is in it, and a hem of them three metres
+     under the tiles' edge, so that no gap stands open where the two meet. */
+  function deep(A,mat,have){
+    const S=200,P=[],K=[],U=[],col=new THREE.Color(),Y=(x,z)=>-.525-seaDepth(max(0,-coast(x,z))),fine=(x,z)=>have.has(floor(x/400)+","+floor(z/400));
+    for(let x=-7800;x<8600;x+=S)for(let z=-8800;z<7400;z+=S){
+      const inside=fine(x+1,z+1);let low=0;
+      if(inside){if([[-1,0],[1,0],[0,-1],[0,1]].every(([a,b])=>fine(x+S/2+a*S,z+S/2+b*S)))continue;low=3;}
+      const q=[[x,z],[x,z+S],[x+S,z],[x+S,z],[x,z+S],[x+S,z+S]];
+      for(const [a,b] of q){const y=Y(a,b)-low;P.push(a,y,b);U.push(a/12,b/12);bedPaint(col.setHex(0xc4b08a),a,b,y);if(C.groundLinear)C.groundLinear(col,col);K.push(col.r,col.g,col.b);}
+    }
+    const g=new THREE.BufferGeometry();
+    for(const [k,p,n] of [["position",P,3],["color",K,3],["uv",U,2]])g.setAttribute(k,new THREE.Float32BufferAttribute(p,n));
+    g.computeVertexNormals();
+    const m=new THREE.Mesh(g,mat);m.name="Frontier deep";m.visible=false;m.frustumCulled=false;m.userData.terrain=m.userData.underlay=m.userData.seaFloor=m.userData.dynamic=true;A.root.add(m);
+    C.onAlways?.(99.7,()=>{m.visible=!!(m.parent&&C.cityCameraSubmerged&&C.cityCameraSubmerged());});
+  }
+  // sand, and what grows on it: meadows of weed in patches where light comes down, rubble, silt further out
+  function bedPaint(col,x,z,y){
+    const d=-y-.5;if(d<.8)return col;
+    P0||={weed:new THREE.Color(0x3d4a2b),rubble:new THREE.Color(0x6a6558),silt:new THREE.Color(0x6c7468)};
+    const w=F.meadowAt(x,z),r=noise(x+900,z-400,41);
+    col.lerp(P0.weed,smooth((w-.5)/.14)*smooth((d-.8)/2.5)*(1-smooth((d-16)/16))*.78);
+    col.lerp(P0.rubble,smooth((r-.62)/.14)*smooth((d-1.5)/4)*.6);
+    return col.lerp(P0.silt,smooth((d-8)/34)*.75);
+  }
+  let P0=null;
   const ground=C.steps(function*(A) {                                        // (a strip of land at a time)
     A.mapTerrain={shoreAt:coast,heightAt:F.height,colorAt:F.colorAt,bounds:{minX:-5500,maxX:6800,minZ:-4400,maxZ:3500}};
     C.registerCityGroundHeight(F.height);
@@ -319,11 +359,11 @@
     const mat=F.landSkin?F.landSkin({map:tex}):new THREE.MeshLambertMaterial({vertexColors:true,map:tex});
     // Shade gullies and dune faces at the survey resolution. No grass meshes.
     const col=new THREE.Color();
-    const ix=[];
+    const ix=[],wet=C.waterCausticMaterial?C.waterCausticMaterial(mat):mat,have=new Set();                  // (wet: the same ground with the sun's moving light on it under water)
     for(let i=0;i<20;i++)for(let j=0;j<20;j++){const a=21*j+i;ix.push(a,a+21,a+1,a+1,a+21,a+22);}
     for(let bx=-280;bx<340;bx+=20){yield;for(let bz=-220;bz<180;bz+=20){
       if(coast(bx*step+200,bz*step+200)<-480)continue;
-      yield;
+      yield;have.add(bx/20+","+bz/20);let under=false;
       const pos=[], colors=[],uv=[];
       for(let j=0;j<=20;j++)for(let i=0;i<=20;i++){
         const u=bx+i,v=bz+j,x=u*step,z=v*step,y=vertex(u,v);
@@ -350,14 +390,16 @@
         // range rendered pastel. Gang City's ground and the alpine skin decode
         // through the same CBZ.groundLinear; the old paint here darkened by
         // hand instead (x0.45-0.73, x0.55-1.2) and the hues stayed neon.
+        if(y<-1){under=true;bedPaint(col,x,z,y);}
         if(C.groundLinear)C.groundLinear(col,col);
         pos.push(x,y-.045,z);colors.push(col.r,col.g,col.b);uv.push(x/12,z/12);
       }
       const g=new THREE.BufferGeometry();
       for(const [k,p,n] of [["position",pos,3],["color",colors,3],["uv",uv,2]])g.setAttribute(k,new THREE.Float32BufferAttribute(p,n));
       g.setIndex(ix);g.computeVertexNormals();
-      const mesh=new THREE.Mesh(g,mat);mesh.receiveShadow=true;mesh.userData.terrain=true;mesh.name="Frontier land";A.root.add(mesh);
+      const mesh=new THREE.Mesh(g,under?wet:mat);mesh.receiveShadow=true;mesh.userData.terrain=true;mesh.name="Frontier land";A.root.add(mesh);
     }}
+    yield;deep(A,wet,have);
     yield;
     // (the ground's own colour under them, so the sand runs up into the rock without a line)
     F.mesas?.(A,{map:tex},(c,x,z,y)=>{const n=noise(x,z,185)*.62+noise(x,z,54)*.28+seed(floor(x/step),floor(z/step))*.1;paint(c,x,z,y,n,0,0,0,.8,true);c.multiplyScalar(.9+.16*n);if(C.groundLinear)C.groundLinear(c,c);});
@@ -391,12 +433,14 @@
     }
     reuse(["roadrules.js","waterfield.js","highways.js"]);
     add("ground",ground);
+    if(F.lands)add("lands",C.steps(F.lands.steps));                                                     // (whose ground it is, once there is ground: lands.js)
     if(level>=1)add("roads",F.roads);
     if(level>=2){
       add("towns",F.settlements);
       add("motels",F.lodgings);
       add("crew houses",F.crewHouses);
       if(F.seatsStand)add("seats",F.seatsStand);
+      if(F.borderStands)add("borders",F.borderStands);
       for(const b of legacy)if(b.bootKey==="lm:precinct_site.js")add("precinct",b.fn);
     }
     if(level>=3)add("estates",F.estates);
@@ -416,6 +460,7 @@
     reuse(["roadrules.js#2","waterfield.js#2"]);
     if(level>=7)add("town landmarks",F.landmarks);
     add("finish",F.finish);
+    if(level>=2&&F.marinaStand)add("marinas",F.marinaStand);                                           // (its boards need F.sign: finish)
     if(level>=2&&F.farWoodsSteps)add("far woods",C.steps(F.farWoodsSteps));                          // (trees.js: every town's, to the end of the air)
     if(F.farRoadsSteps)add("far roads",C.steps(F.farRoadsSteps));                                       // (when everything that is laid is planned)
   };

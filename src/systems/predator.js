@@ -1366,7 +1366,7 @@
       onEnd: null, mode0: "", result: "",
       qteN: 0, qteState: "", qteAt: 0, qteOpenAt: 0, qteOpenT: 0, promptHTML: "",
       pulseT: 0, thrashPh: 0, pinned: false, atFn: null,
-      dmgAcc: 0, dmgT: 0,
+      dmgAcc: 0, dmgT: 0, fought: 0,
       baseRotX: 0, baseRotZ: 0,
       // ---- land-style state (the saw rhythms). The four original styles are
       //      continuous rotations driven by thrashPh; maul/worry/constrict are
@@ -1446,6 +1446,7 @@
     h.pulseT = 0; h.thrashPh = 0; h.pinned = false;
     h.dmgAcc = 0; h.dmgT = 0.28;
     h.styT = 0; h.styN = 0; h.styBeat = -1; h.swatSide = 1; h.beatHit = 0;
+    h.fought = 0;
     h.panic = 0; h.qtePanicAt = nowS();   // presses from BEFORE this grab are not panic
     h.qteMax = (opts.qteMax != null && opts.qteMax > 0) ? (opts.qteMax | 0) : QTE_MAX;
     // THE PREDATOR LEARNS YOUR TRICK. Every window this particular hunter has
@@ -1581,6 +1582,48 @@
     }
   }
   CBZ.predatorRelease = predatorRelease;
+
+  /* FIGHTING FREE. Whatever hurts the animal while it holds somebody counts
+     against its grip: a share of its own health, three times that on the head
+     (nose, eyes, gills). Past GRIP it opens its mouth, whoever it was that
+     hit it. Bullets and blasts arrive through city/wildlife.js cityWildlifeHit;
+     a held person's own blows through predatorStrikeBack: the fire key while
+     the teeth are in him, four with bare hands, two with a blade. */
+  const GRIP = 0.1, BLOW_GAP = 0.36;
+  function predatorStruck(attacker, share, head) {
+    for (let i = SEIZES.length - 1; i >= 0; i--) {
+      const h = SEIZES[i];
+      if (h.attacker !== attacker || (h.phase !== "strike" && h.phase !== "hold")) continue;
+      h.fought += Math.max(0, share) * (head ? 3 : 1);
+      if (h.fought < GRIP) return false;
+      resolveSeize(h, "escaped", false);
+      return true;
+    }
+    return false;
+  }
+  CBZ.predatorStruck = predatorStruck;
+  let blowAt = -9;
+  CBZ.predatorStrikeBack = function () {
+    let h = null;
+    for (let i = 0; i < SEIZES.length; i++) if (SEIZES[i].isPlayer && !SEIZES[i].nonLethal) h = SEIZES[i];
+    if (!h || (h.phase !== "strike" && h.phase !== "hold")) return false;
+    // (a gun in his hands on land shoots: its bullets come in by the other way)
+    if (!(CBZ.player && CBZ.player._swim) && CBZ.fpsArmed && CBZ.fpsArmed()) return false;
+    const t = nowS();
+    if (t - blowAt < BLOW_GAP) return true;
+    blowAt = t;
+    let w = null;
+    try { w = CBZ.cityCurrentWeapon ? CBZ.cityCurrentWeapon() : null; } catch (e) {}
+    const blade = !!(w && /knife|machete|katana|sword|axe|cleaver|blade|shiv/i.test(w.name || ""));
+    predatorTrauma(0.2);
+    if (CBZ.sfx) { try { CBZ.sfx("punch", _sfxTick); } catch (e) {} }
+    if (blade && h.medium === "water" && CBZ.goreBloom) { try { CBZ.goreBloom(h.jaw.x, h.jaw.y + 0.2, h.jaw.z, { amount: 0.6 }); } catch (e) {} }
+    predatorStruck(h.attacker, blade ? 0.017 : 0.0085, true);
+    return true;
+  };
+  if (typeof window !== "undefined" && window.addEventListener) {
+    window.addEventListener("mousedown", function (e) { if (SEIZES.length && e && e.button === 0) CBZ.predatorStrikeBack(); }, true);
+  }
 
   // ============================================================
   //  §C. THE SEIZE STYLE VOCABULARY
@@ -3614,6 +3657,9 @@
     return dx * dx + dz * dz < SCORE_R * SCORE_R;
   }
 
+  function mayCommit(hunter, target, opts) {
+    return typeof opts.turn !== "function" || opts.turn(hunter, target) !== false;
+  }
   function predatorHunt(hunter, target, dt, opts) {
     if (!on()) return "cruise";
     if (!hunter || !hunter.group || !target || !(dt > 0)) return "cruise";
@@ -3762,7 +3808,8 @@
          withdraw for minutes). On its orbit it commits; out beyond it the
          gauge simply waits at the peak until the stalk brings it back in. */
       if (sub && (h.st === "circle" || h.st === "bump" || h.st === "scent") && dist <= circleR * 1.15) {
-        enterCommit(hunter, h, opts, stinger);
+        if (mayCommit(hunter, target, opts)) enterCommit(hunter, h, opts, stinger);
+        else h.menace = MEN_PEAK * 0.7;      // another one is going in: it keeps to the ring
       } else if (sub && h.st !== "disengage" && h.t < 15) {
         // (a swimmer it cannot get near - over the shallows - it does give up)
         h.menace = MEN_PEAK;
@@ -3854,6 +3901,14 @@
         // the pass is decided ON the orbit, never from out where a rush cannot
         // arrive: a water hunter blown wide keeps circling in until it is back
         if (h.t >= h.circleDur && (!sub || dist <= circleR * 1.15)) {
+          /* ONE AT A TIME (opts.turn: may this one go in now?). While another
+             of the ring has the strike, the rest keep circling; now and then
+             one of them comes in shut-mouthed and shoulders the quarry. */
+          if (!mayCommit(hunter, target, opts)) {
+            h.circleDur = circleTime(opts); h.t = 0;
+            if (isP && Math.random() < 0.3) setState(hunter, h, "bump", opts);
+            break;
+          }
           // an ambusher that has been sitting still is WOUND UP: the longer the
           // wait, the likelier this pass is the real one. Everything else keeps
           // the flat 45/30/25 split exactly.

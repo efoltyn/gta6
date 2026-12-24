@@ -2585,6 +2585,8 @@
     scene.add(scMesh);
     return scMesh;
   }
+  // the burnt patch's picture is painted and sent ahead, not in the frame of the first blast (core/fxwarm.js)
+  (CBZ.warmSets || (CBZ.warmSets = [])).push({ id: "scorch", order: 46, make: function () { return [ensureScorch()]; } });
   const _scN = new THREE.Vector3(), _scQ = new THREE.Quaternion(), _scP = new THREE.Vector3(), _scS = new THREE.Vector3(), _scM = new THREE.Matrix4();
   CBZ.blastScorch = function (x, y, z, radius, normal) {
     const M = ensureScorch();

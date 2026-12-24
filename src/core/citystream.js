@@ -712,6 +712,7 @@
       if (g.index) g.index._cbzUploaded = false;
     });
   }
+  CBZ.releaseGPU = releaseGPU;
   function removeFrom(arr, list) {
     if (!arr || !list || !list.length) return;
     const drop = new Set(list);
@@ -1102,6 +1103,7 @@
   function childrenOf(job) { const out = []; for (const j of jobs) if (j.parent === job) out.push(j); return out; }
   function freeJob(job) { return inBatch(freeOne, job); }
   function freeOne(job) {
+    job._back = null; job._backDone = false;
     // a job in steps caught half-built: what it made so far is its to free
     if (job.state === "building" && job._acc) {
       const A = job._acc, it = job._it;
@@ -1249,7 +1251,17 @@
     };
     visit(o);
   }
+  function* backSteps(job) {
+    const tired = CBZ.pacer();
+    for (const it of (job.objs || []).slice()) {
+      const L = []; it.o.traverse(function (c) { const g = c.geometry; if (g && g.attributes && ((g.attributes.position && g.attributes.position._cbzQ) || (g.attributes.normal && g.attributes.normal._cbzQn))) L.push(g); });
+      for (const g of L) { if (job.state !== "parked") return; expandGeo(g); if (tired()) { yield; tired(true); } }
+      if (!job.fn && CBZ.isMobileDevice && CBZ.freeStaticArrays) { try { yield* CBZ.stepped(CBZ.freeStaticArrays, null, [it.o]); } catch (e) {} }
+      if (job.state !== "parked") return;
+    }
+  }
   function unpark(job) {
+    const ready = job._backDone; job._back = null; job._backDone = false;
     noteAdd(job, "unpark");
     // a pruned job the player reached before it was merged: merged now (62k
     // single draws of downtown came back at once in a Pilot run without it)
@@ -1257,7 +1269,7 @@
     if (job._needsBatch && root && CBZ.batchStaticUnder && window.THREE) batchPruned(job, root);
     // what stands keeps one copy of its vertices, like everything else the
     // boot and the streamer stand (a phone paid for these twice)
-    const freeArrays = !job.fn && CBZ.isMobileDevice && !!CBZ.freeStaticArrays;
+    const freeArrays = !ready && !job.fn && CBZ.isMobileDevice && !!CBZ.freeStaticArrays;
     const deadCols = new Set(), deadPlats = new Set(), deadLos = new Set();
     for (const it of job.objs) {
       expandTree(it.o);
@@ -1897,6 +1909,13 @@
   function inSteps(j) { return !!(j.steps || (j.gen && (j.stepI != null || CFG.STREAM_BUILDER_STEPS !== false))); }
   function bringIn(j, urgent) {
     const t0 = performance.now();
+    /* (put away and wanted again, not at once: its corners are unpacked and its arrays given away as before, a piece at a time,
+       while it is still out of the scene; then it only has to be hung back in. All of it was one step, 60 to 80 ms) */
+    if (j.state === "parked" && !urgent && !j._needsBatch && !j._backDone) {
+      if (!j._back) j._back = backSteps(j);
+      if (!j._back.next().done) { CBZ.streamStats.ms.unpark += performance.now() - t0; return false; }
+      j._back = null; j._backDone = true; if (performance.now() - t0 > 3) return false;
+    }
     if (j.state === "parked") { unpark(j); const ms = performance.now() - t0; CBZ.streamStats.ms.unpark += ms; slowNote(j, "unpark", ms); return true; }
     if (inSteps(j) && !urgent) {
       if (j._settleStep != null) {
@@ -2168,7 +2187,7 @@
     // a job in steps keeps going until it is whole (its parts are held out
     // of the scene meanwhile), wherever the player went
     while (stepping && performance.now() - t0 < share) {
-      if (stepping.state !== "building" || bringIn(stepping, false)) stepping = null;
+      if (stepping.state !== "building" && !(stepping.state === "parked" && (stepping._back || stepping._backDone)) || bringIn(stepping, false)) stepping = null;
       did = true;
     }
     while (!stepping && plan.wi < plan.want.length) {

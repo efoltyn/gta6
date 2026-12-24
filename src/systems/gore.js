@@ -596,8 +596,9 @@
     "}",
   ].join("\n");
 
+  const LD_LIGHT = { value: 1 };          // the day's light on a stain, on the floor and on a car alike
   let ldMesh = null, ldGeo = null, ldMat = null, ldCell = null, ldTime = null, ldFx = null, ldClipA = null;
-  let ldClock = 0, ldMatDirty = false, ldFxDirty = false;
+  let ldClock = 0, ldMatDirty = false, ldFxDirty = false, ldAttrDirty = false;
   const ldFree = [];                       // free slot indices
   const ldProxies = [];                    // pooled Object3D transforms (records' `m`)
   const _ldZero = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -613,7 +614,7 @@
       ldClipA.setUsage(THREE.DynamicDrawUsage);
       ldGeo.setAttribute("aClip", ldClipA);
       ldMat = new THREE.ShaderMaterial({
-        uniforms: { uMap: { value: landAtlas() }, uTime: { value: 0 }, uLight: { value: 1.0 } },
+        uniforms: { uMap: { value: landAtlas() }, uTime: { value: 0 }, uLight: LD_LIGHT },
         vertexShader: LD_VS, fragmentShader: LD_FS,
         transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide,
         blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
@@ -639,12 +640,25 @@
     if (sc && ldMesh.parent !== sc) sc.add(ldMesh);
     return ldMesh;
   }
+  /* WHAT GOES TO THE GPU is the stretch of slots written this frame, not the
+     whole pool: one drop on the floor sent 120 KB (five arrays of 960 marks),
+     every frame that anything bled. Slots are handed out from the low end, so a
+     frame's marks lie together. */
+  let ldLo = 1e9, ldHi = -1, ldTop = 0;
+  function ldTouch(slot) { if (slot < ldLo) ldLo = slot; if (slot > ldHi) ldHi = slot; }
+  function ldSend(a) {                                       // (three empties the list once it is sent; a step nobody drew stays on it)
+    let lo = ldLo * a.itemSize, hi = (ldHi + 1) * a.itemSize;
+    const U = a.updateRanges; for (let i = 0; i < U.length; i++) { lo = Math.min(lo, U[i].start); hi = Math.max(hi, U[i].start + U[i].count); }
+    a.clearUpdateRanges(); a.addUpdateRange(lo, hi - lo); a.needsUpdate = true;
+  }
+  function ldSetMatrix(slot, m) { ldMesh.setMatrixAt(slot, m); ldMatDirty = true; ldTouch(slot); }
   // claim a slot + a transform proxy. null when the pool is full (the caller
   // recycles the oldest far mark and asks again).
   function ldAlloc() {
     landLayer();
     if (!ldFree.length) return null;
     const slot = ldFree.pop();
+    if (slot >= ldTop) { ldTop = slot + 1; ldMesh.count = ldTop; }
     const m = ldProxies.pop() || new THREE.Object3D();
     m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); m.scale.set(1, 1, 1);
     return { slot, m };
@@ -652,7 +666,7 @@
   // write a slot's shape + clocks once, at spawn
   function ldWrite(slot, m, cell, kind, growT, dryT, grow0, thick, thrEnd, alpha, delay) {
     m.updateMatrix();
-    ldMesh.setMatrixAt(slot, m.matrix);
+    ldSetMatrix(slot, m.matrix);
     const i = slot * 4;
     ldCell.array[i] = cell[0] * LD_CELL_W; ldCell.array[i + 1] = 1 - (cell[1] + 1) * LD_CELL_H;
     ldCell.array[i + 2] = 0; ldCell.array[i + 3] = kind;
@@ -661,26 +675,26 @@
     // unclipped until a wall mark says where its surface ends (ldClip)
     const a = ldClipA.array;
     a[i] = -1e4; a[i + 1] = 1e4; a[i + 2] = -1e4; a[i + 3] = 1e4;
-    ldMatDirty = true; ldCell.needsUpdate = true; ldTime.needsUpdate = true; ldFxDirty = true; ldClipA.needsUpdate = true;
+    ldAttrDirty = true;
   }
   // a wall mark's solid surface, metres from the mark's centre: s along the
   // face's tangent (nz, -nx), v up (see aClip). Once, at spawn, after ldWrite.
   function ldClip(slot, s0, s1, v0, v1) {
     const i = slot * 4, a = ldClipA.array;
     a[i] = s0; a[i + 1] = s1; a[i + 2] = v0; a[i + 3] = v1;
-    ldClipA.needsUpdate = true;
+    ldAttrDirty = true; ldTouch(slot);
   }
   // per-frame: only when a mark's fade/burial/wash actually moved it
   function ldSetFx(slot, alpha, shrink) {
     const i = slot * 4, a = ldFx.array;
-    if (Math.abs(a[i] - alpha) > 0.004 || Math.abs(a[i + 2] - shrink) > 0.004) { a[i] = alpha; a[i + 2] = shrink; ldFxDirty = true; }
+    if (Math.abs(a[i] - alpha) > 0.004 || Math.abs(a[i + 2] - shrink) > 0.004) { a[i] = alpha; a[i + 2] = shrink; ldFxDirty = true; ldTouch(slot); }
   }
   function ldRelease(rec) {
     if (!rec || rec.slot == null || rec.slot < 0) return;
     if (ldMesh) {
-      ldMesh.setMatrixAt(rec.slot, _ldZero);
+      ldSetMatrix(rec.slot, _ldZero);
       ldFx.array[rec.slot * 4] = 0;
-      ldMatDirty = true; ldFxDirty = true;
+      ldFxDirty = true;
     }
     ldFree.push(rec.slot);
     if (rec.m && ldProxies.length < LD_CAP) ldProxies.push(rec.m);
@@ -726,7 +740,7 @@
       for (k = 0; k < 16; k++) L[k] = e[k];
       w.moved = true;
       _anM.multiplyMatrices(ref.matrixWorld, w.local);
-      if (ldMesh && w.slot >= 0) { ldMesh.setMatrixAt(w.slot, _anM); ldMatDirty = true; }
+      if (ldMesh && w.slot >= 0) ldSetMatrix(w.slot, _anM);
       w.m.position.setFromMatrixPosition(_anM);
     }
     w.chk -= dt;
@@ -752,9 +766,13 @@
     let dl = 1.0;
     if (CBZ.dayLight != null && isFinite(CBZ.dayLight)) dl = 0.42 + 0.58 * Math.max(0, Math.min(1, CBZ.dayLight));
     else if (CBZ.sky && typeof CBZ.sky.dayFactor === "number") dl = 0.42 + 0.58 * Math.max(0, Math.min(1, CBZ.sky.dayFactor));
-    ldMat.uniforms.uLight.value = dl;
-    if (ldMatDirty) { ldMesh.instanceMatrix.needsUpdate = true; ldMatDirty = false; }
-    if (ldFxDirty) { ldFx.needsUpdate = true; ldFxDirty = false; }
+    LD_LIGHT.value = dl;
+    if (ldHi >= 0) {
+      if (ldMatDirty) ldSend(ldMesh.instanceMatrix);
+      if (ldFxDirty || ldAttrDirty) ldSend(ldFx);
+      if (ldAttrDirty) { ldSend(ldCell); ldSend(ldTime); ldSend(ldClipA); }
+      ldMatDirty = ldFxDirty = ldAttrDirty = false; ldLo = 1e9; ldHi = -1;
+    }
   }
 
   function dist2Cam(x, z) {
@@ -1410,12 +1428,40 @@
      the fresh one refused — the newest blood is the blood the player is
      looking at. */
   function puff(x, y, z, vx, vy, vz, litres, r0, rb, K, life, fadeIn) {
-    // Floating underwater billboard blood clouds removed.
-    return 0;
+    if (!plumeReady() || !(litres > 0)) return 0;
+    PLUME_AUDIT.puffs++; PLUME_AUDIT.litres += litres;
+    let i = puffs.length;
+    const cap = Math.min(PUFF_MAX, puffCap());
+    if (i >= cap) {
+      let best = 0, bf = -1;
+      for (let k = 0; k < puffs.length; k++) { const f = P_T[k] / P_LIFE[k]; if (f > bf) { bf = f; best = k; } }
+      i = best;
+    } else puffs.length++;
+    // CLAMP AT SPAWN against this puff's own column: a plume born half out of
+    // the water is the "mist over the sea" read
+    const surf = seaY(x, z);
+    const lid = surf - LID_GAP - Math.min(r0, 0.5);
+    if (y > lid) y = lid;
+    P_X[i] = x; P_Y[i] = y; P_Z[i] = z;
+    P_VX[i] = vx; P_VY[i] = vy; P_VZ[i] = vz;
+    P_T[i] = 0; P_LIFE[i] = life; P_IN[i] = fadeIn || 0.25;
+    P_R0[i] = r0; P_RB[i] = rb; P_K[i] = K; P_L[i] = litres;
+    P_DRAG[i] = 0.12 + Math.random() * 0.1;          // water kills momentum in a second
+    P_RISE[i] = -0.01 + Math.random() * 0.04;         // blood is a shade denser than the sea: it barely drifts
+    P_PH[i] = Math.random() * 6.28; P_PH2[i] = Math.random() * 6.28;
+    P_FQ[i] = 0.5 + Math.random() * 0.7; P_WOB[i] = 0.04 + Math.random() * 0.06;
+    P_ROT[i] = Math.random() * 6.28; P_SPIN[i] = (Math.random() - 0.5) * 0.25;
+    P_CX[i] = 0; P_CZ[i] = 0; P_CT[i] = 0; P_SY[i] = surf; P_SURF[i] = 0;
+    P_SH[i] = (Math.random() * 4) | 0; P_ID[i] = ++puffSeq;
+    return P_ID[i];
   }
 
+  // a ballistic droplet reborn in the sea: water kills a drop's momentum in
+  // centimetres. Most drops just join the cloud they came from — only about a
+  // third leave a wisp of their own, or a burst of forty drops is forty clouds.
   function puffFromBit(x, y, z, vx, vy, vz, size, mist) {
-    return;
+    if (Math.random() > (mist ? 0.15 : 0.3)) return;
+    puff(x, y, z, vx * 0.08, 0, vz * 0.08, 0.004 + Math.min(0.03, size * 0.05), 0.1, 0.12 + Math.min(0.5, size), 0.005, 8 + Math.random() * 6, 0.2);
   }
 
   function updatePuffs(dt) {
@@ -1590,15 +1636,39 @@
   CBZ.goreBloom = function (x, y, z, opts) {
     if (!waterOn() || !CBZ.scene) return;
     opts = opts || {};
-    const amt = Math.max(0.25, Math.min(3, opts.amount == null ? 1 : opts.amount));
-    const sy = seaY(x, z);
-    const depth = sy - y;
-    // Surface-riding wave-synced dye film (no floating underwater billboards).
-    if (depth < 4.5) {
-      const k = Math.max(0.25, 1 - Math.max(0, depth) / 5.0);
-      filmAdd(x, z, (0.08 + amt * 0.16 + (opts.arterial ? 0.10 : 0)) * k, opts);
-      PLUME_AUDIT.blooms++;
+    const d2 = dist2Cam(x, z);
+    if (CBZ.camera && CBZ.camera.position && d2 > 90 * 90) return;
+    const lod = d2 > 45 * 45 ? 0.5 : 1;
+    let amt = Math.max(0.3, Math.min(3, opts.amount == null ? 1 : opts.amount));
+    {
+      const ex = x - lastBloomX, ey = y - lastBloomY, ez = z - lastBloomZ;
+      if (plumeClock - lastBloomT < 0.3 && ex * ex + ey * ey + ez * ez < 2.5 * 2.5) amt *= 0.35;
+      else { lastBloomX = x; lastBloomY = y; lastBloomZ = z; lastBloomT = plumeClock; }
     }
+    const art = !!opts.arterial;
+    PLUME_AUDIT.blooms++;
+    let dx = 0, dy = 0, dz = 0;
+    if (opts.dir) {
+      dx = +opts.dir.x || 0; dy = +opts.dir.y || 0; dz = +opts.dir.z || 0;
+      const l = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (l > 0.001) { dx /= l; dy /= l; dz /= l; } else { dx = dy = dz = 0; }
+    }
+    const litres = 0.05 + 0.09 * amt + (art ? 0.08 : 0);
+    const big = Math.min(1.7, 0.6 + amt * 0.4);
+    const nb = Math.max(2, Math.round((2.5 + amt * 1.4 + (art ? 1 : 0)) * lod));
+    for (let i = 0; i < nb; i++) {
+      const a = Math.random() * 6.28, r = Math.random() * 0.12 * big;
+      const sp = (art ? 1.0 : 0.6) + Math.random() * 0.6;
+      puff(x + Math.cos(a) * r, y + (Math.random() - 0.5) * 0.15, z + Math.sin(a) * r,
+        dx * sp + Math.cos(a) * sp * 0.35, dy * sp * 0.5, dz * sp + Math.sin(a) * sp * 0.35,
+        litres / nb, 0.16 + Math.random() * 0.1, (0.3 + Math.random() * 0.35) * big,
+        0.005 + Math.random() * 0.004, 24 + Math.random() * 14, 0.18);
+    }
+    /* FROM ABOVE, THE STAIN IS THE BLOOD AS WELL. A wound near the top puts
+       part of what it lets out straight into the top layer (its own budget,
+       not the 0.3 s arrival throttle, which a bite would lose to the trail). */
+    const topD = seaY(x, z) - y;
+    if (topD < 2) filmAdd(x, z, litres * 0.35 * (1 - topD / 2));
   };
 
   /* ---- THE FILM ON TOP: BLOOD AT THE SURFACE IS A LEDGER, NOT A TIMER -----
@@ -2019,14 +2089,49 @@
     if (!waterOn() || !CBZ.scene) return false;
     if (typeof x !== "number" || typeof y !== "number" || typeof z !== "number") return false;
     if (!isFinite(x) || !isFinite(y) || !isFinite(z)) return false;
-    if (!woundInWater(x, y, z)) return false;
-    for (let i = 0; i < 4; i++) {
-      if (plumeClock - KC_T[i] < 2.0 && Math.hypot(x - KC_X[i], z - KC_Z[i]) < 4.0) return false;
+    if (!woundInWater(x, y, z)) return false;         // a land death is not this
+    opts = opts || {};
+    const size = Math.max(0.4, Math.min(3, opts.size == null ? 1 : opts.size));
+    const d2 = dist2Cam(x, z);
+    if (CBZ.camera && CBZ.camera.position && d2 > 110 * 110) return false;
+    for (let k = 0; k < 4; k++) {
+      const ex = x - KC_X[k], ez = z - KC_Z[k];
+      if (plumeClock - KC_T[k] < 2 && ex * ex + ez * ez < 16) return true;   // already bleeding here
     }
+    // KILLS STACK in normal play (thirty eaten in forty seconds): count the
+    // recent ones and thin each new plume, so a frenzy is a murky patch of
+    // water rather than a red wall.
+    let recent = 0;
+    for (let k = 0; k < 4; k++) if (plumeClock - KC_T[k] < 6) recent++;
     KC_X[kcI] = x; KC_Z[kcI] = z; KC_T[kcI] = plumeClock; kcI = (kcI + 1) & 3;
-    const amt = opts && opts.amount != null ? opts.amount : 1.4;
-    filmAdd(x, z, 0.45 + amt * 0.35, opts);
     PLUME_AUDIT.kills++;
+    const lod = (d2 > 55 * 55 ? 0.5 : 1) / (1 + recent * 0.5);
+    // 1 — the bloom at the wound (goreBloom's own merge would cut it if a bite
+    //     burst just fired here, so reset that memory: this one is the kill)
+    lastBloomT = -1;
+    CBZ.goreBloom(x, y, z, { amount: Math.min(2.4, 0.9 + size * 0.7) * (recent ? 0.6 : 1), arterial: true });
+    // 2 — the body of it: a few big lobes round the body holding most of the
+    //     blood a torn body lets out at once (0.6 + 0.9 L a size: a shark's
+    //     kill on a person is ~1.5-2.5 L), opening for a few seconds and
+    //     hanging there for a minute as they spread and thin.
+    const Lk = (0.6 + 0.9 * size) * (recent ? 0.6 : 1);
+    const n = Math.max(2, Math.round((2 + size * 1.5) * lod));
+    const rad = 0.3 + size * 0.35;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * 6.28, r = rad * (0.3 + Math.random() * 0.7);
+      puff(x + Math.cos(a) * r, y + (Math.random() - 0.3) * rad, z + Math.sin(a) * r,
+        Math.cos(a) * 0.25, 0.02, Math.sin(a) * 0.25,
+        Lk * 0.8 / n, 0.25 + size * 0.12, (0.6 + size * 0.4) * (0.7 + Math.random() * 0.3),
+        0.008 + Math.random() * 0.005, 45 + Math.random() * 25, 0.5);
+    }
+    // 3 — the body keeps leaking while it sinks
+    if (opts.trail !== false) {
+      try { CBZ.goreChum(x, y, z, 0.8, 10 + size * 6); } catch (e) {}
+    }
+    // and the stain overhead: from a boat, that dark patch IS the kill (the
+    // litres of it that reach the top layer from this depth)
+    const kd = seaY(x, z) - y;
+    if (kd < 3) filmAdd(x, z, (0.7 + 0.5 * size) * FILM_L_PER_AMOUNT * (recent ? 0.5 : 1) * (1 - kd / 3));
     return true;
   };
 
@@ -2990,8 +3095,9 @@
         am[o2 + 1] = 0;
       }
     }
-    aiPos.needsUpdate = true; aiVel.needsUpdate = true; aiMisc.needsUpdate = true;
+    airSend(aiPos, n); airSend(aiVel, n); airSend(aiMisc, n);
   }
+  function airSend(a, n) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; }
 
   // where a severed piece comes to rest it bleeds: what is in it lets go from
   // its cut face, a small wound riding the piece (A WOUND BLEEDS), so the
@@ -3100,7 +3206,7 @@
   const WOUND_AUDIT = { opened: 0, ended: 0, outMl: 0, internalMl: 0, dripMl: 0, spurtMl: 0, pouredMl: 0,
     unseenMl: 0, wetMl: 0, beats: 0, smears: 0, flungMl: 0, castOffMl: 0, takenMl: 0 };
   const _bw = new THREE.Vector3(), _bn = new THREE.Vector3(), _bd = new THREE.Vector3();
-  let woundSeq = 0, dropsLeft = 0;
+  let woundSeq = 0, dropsLeft = 0, soaksLeft = 0;
   function bodyDead(a) { return !!(a && (a.dead || (a.hp != null && a.hp <= 0))); }
   // one record per body: the player's adapters all mean CBZ.player (as in vitals.js)
   function who(a) { return a && a.isPlayer === true && CBZ.player ? CBZ.player : (a || null); }
@@ -3167,7 +3273,7 @@
       id: ++woundSeq, actor: actor || null, node: o.node || null, local: new THREE.Vector3(), dirL: null,
       at: o.at || null, fixed: o.x != null && !o.node && !o.at, fx: +o.x || 0, fy0: +o.y || 0, fz: +o.z || 0,
       site, zone, kind: o.kind || "", artery: !!o.artery, mouth: !!o.mouth,
-      vb: o.vb || null, mlps: 0, vtLast: -1, cav: 0, extNow: 1,
+      vb: o.vb || null, mlps: 0, flow: 0, vtLast: -1, cav: 0, extNow: 1,
       lps: Math.max(0, Math.min(0.06, +o.lps || 0)), tau: Math.max(1, +o.tau || 30),
       ext: o.vb ? (EXT_FRAC[zone] != null ? EXT_FRAC[zone] : 1) : 1,
       exposed: o.exposed != null ? !!o.exposed : cov.exposed, resCap, res: 0,
@@ -3313,7 +3419,7 @@
     _woundFrame++;
     const _wPhone = CBZ.deviceClass === "phone";
     const _wCam = _wPhone && CBZ.camera && CBZ.camera.position;
-    dropsLeft = dropBudget();
+    dropsLeft = dropBudget(); soaksLeft = 1;                 // (one shirt gets wetter a frame, the next one in the next)
     for (let i = WOUNDS.length - 1; i >= 0; i--) {
       const w = WOUNDS[i], a = w.actor;
       let dt = frameDt;
@@ -3382,7 +3488,7 @@
       w.cav += (total - outF) * fdt;
       w.internal += (total - outF) * fdt; WOUND_AUDIT.internalMl += (total - outF) * fdt;
       const ml = outF * fdt;
-      w.extNow = ext;
+      w.extNow = ext; w.flow = outF;
       w.out += ml; WOUND_AUDIT.outMl += ml;
       const done = (w.vb ? w.vb.closed : w.lps < 0.00001) &&
         w.pend < DRIP_ML && w.pour < 0.05 && w.jet < 0.05;
@@ -3422,7 +3528,8 @@
       if (!w.exposed && a && CBZ.woundSoak) {
         w.soakT -= dt;
         const held = w.res + w.wick;
-        if (w.soakT <= 0 && held > w.soakShown * 1.04 + 0.2) {
+        if (w.soakT <= 0 && soaksLeft > 0 && held > w.soakShown * 1.04 + 0.2) {
+          soaksLeft--;
           w.soakT = 0.3;
           let ok = false;
           try { ok = CBZ.woundSoak(a, w.x, w.y, w.z, held, !lying); } catch (e) { ok = false; }
@@ -3514,6 +3621,31 @@
     return openWound(opts.actor || null, { x, y, z, lps: opts.lps, tau: opts.tau, site: "fixed", exposed: true });
   };
   CBZ.goreBleedList = function () { return WOUNDS; };
+  /* CBZ.bleedOf(actor, out) — HOW HARD SOMEBODY BLEEDS, AND WHERE. Null when he
+     does not; else out (or one shared record) with
+       mlps   what leaves his skin now, ml/s, all his wounds together
+              (a graze under 1, a round through a leg 5 to 10, a lost leg 25 and falling)
+       x,y,z  the wound that gives the most, where it is this frame
+       wet    that wound is under water
+       n      how many wounds run
+       left   the blood he still has, 1 = all of it
+     The player is any of his actors, or CBZ.player. Nothing is allocated. */
+  const BLEED_OUT = { mlps: 0, x: 0, y: 0, z: 0, wet: false, n: 0, left: 1 };
+  CBZ.bleedOf = function (actor, out) {
+    actor = who(actor);
+    if (!actor) return null;
+    out = out || BLEED_OUT;
+    let sum = 0, top = 0, n = 0;
+    for (let i = 0; i < WOUNDS.length; i++) {
+      const w = WOUNDS[i];
+      if (w.actor !== actor || w.mouth || !w.have || !(w.flow > 0.02)) continue;
+      sum += w.flow; n++;
+      if (w.flow > top) { top = w.flow; out.x = w.x; out.y = w.y; out.z = w.z; out.wet = !!w.wet; }
+    }
+    if (!n) return null;
+    out.mlps = sum; out.n = n; out.left = bloodLeft(actor);
+    return out;
+  };
 
   /* THE BODY AS IT IS DRAWN. A rig's pivots (the hip groups, the neck group,
      the trunk group) are not where its flesh is: a chest-high point is
@@ -3811,8 +3943,50 @@
       if (!c.wet) continue;                       // a bleeder on dry land is not chum
       const o = c.out;
       o.x = x; o.y = y; o.z = z;
-      o.strength = c.rate * Math.min(1, c.ttl / 3);   // scent strength for AI predators
+      o.strength = c.rate * Math.min(1, c.ttl / 3);   // the trail thins as it runs out
       chumOut.push(o);
+      /* THE TRAIL IS THE FLOW. A bleeder puts CHUM_LPS x rate^1.2 litres a
+         second into the water (rate 1: an artery opened, 1.5 L/min), falling
+         away as it runs out. While the wound sits inside the puff it is
+         filling, that puff takes the blood and billows (one cloud, not a
+         stack of them); when the body has moved out of it, or it is a few
+         seconds old, a new puff starts where the wound is now. So a still
+         bleeder grows a cloud and a moving one leaves a ribbon behind it that
+         widens and thins, and the line of them IS the trail. They start a
+         fifth of a metre apart and wider than that (round ten: started 0.45 m
+         apart and smaller, they read as a dotted line of rings), each a
+         different size and opening at its own rate, so the ribbon is one
+         streak of uneven density, never a row of beads. */
+      const flow = CHUM_LPS * Math.pow(c.rate, 1.2) * Math.min(1, c.ttl / 3);
+      c.lit = (c.lit || 0) + flow * dt;
+      c.acc += dt;
+      const mx = c.px == null ? 0 : x - c.px, mz = c.pz == null ? 0 : z - c.pz;
+      if (c.acc >= 0.25 || mx * mx + mz * mz > 0.2 * 0.2) {
+        c.acc = 0;
+        if (dist2Cam(x, z) < 90 * 90) {
+          let k = puffIndex(c.pid);
+          if (k >= 0) {
+            const rr = puffR(k, P_T[k]);
+            const ex = x - P_X[k], ey = y - P_Y[k], ez = z - P_Z[k];
+            if (P_T[k] < 6 && ex * ex + ey * ey + ez * ez < rr * rr * 0.25) P_L[k] += c.lit * Math.exp(P_T[k] / L_TAU);
+            else k = -1;
+          }
+          if (k < 0) {
+            // (shed into the body's wake, not thrown as a jet: born small and
+            // slow to open, so the line is dark at the wound and thins behind)
+            c.pid = puff(x + (Math.random() - 0.5) * 0.24, y + (Math.random() - 0.5) * 0.12, z + (Math.random() - 0.5) * 0.24,
+              0, 0, 0, c.lit, (0.15 + c.rate * 0.08) * (0.75 + Math.random() * 0.5), (0.12 + c.rate * 0.14) * (0.6 + Math.random() * 0.8),
+              (0.004 + c.rate * 0.004) * (0.7 + Math.random() * 0.6), 20 + c.rate * 20 + Math.random() * 6, 0.3);
+            c.px = x; c.pz = z;
+          }
+          PLUME_AUDIT.chumPuffs++; PLUME_AUDIT.chumLitres += c.lit;
+        }
+        // a bleeder near the top puts some of what it bleeds into the top
+        // layer (most of it at the surface, none from 1.5 m down)
+        const cd = seaY(x, z) - y;
+        if (cd < 1.5) filmAdd(x, z, c.lit * 0.4 * (1 - Math.max(0, cd) / 1.5));
+        c.lit = 0;
+      }
     }
   }
 
@@ -3985,34 +4159,6 @@
     s = { gx, gz, nx: -gx * inv, ny: inv, nz: -gz * inv, grade: Math.min(g2, 1.4), stepped };
     if (!stepped && slopeMemo.size < 96) slopeMemo.set(key, s);
     return s;
-  }
-  // Clip a flat ground pool to its slab edge when a vertical kerb drop lies
-  // inside its quad, using LD_VS/LD_FS's built-in world-XZ aClip (aCell.w = 2).
-  function clipGroundKerb(slot, cx, cz, reach) {
-    if (slot < 0 || !ldCell || !ldClipA) return;
-    const r = Math.min(2.2, Math.max(0.3, reach || 0.5));
-    const h0 = decalFloorAt(cx, cz);
-    const DROP = 0.045;
-    let x0 = -1e4, x1 = 1e4, z0 = -1e4, z1 = 1e4, hit = false;
-    function scanAxis(dx, dz) {
-      let lo = 0, hi = r, found = false;
-      for (let d = 0.2; d <= r + 1e-4; d += 0.25) {
-        if (Math.abs(decalFloorAt(cx + dx * d, cz + dz * d) - h0) > DROP) { hi = d; lo = Math.max(0, d - 0.25); found = true; break; }
-      }
-      if (!found) return null;
-      for (let k = 0; k < 4; k++) {
-        const mid = (lo + hi) * 0.5;
-        if (Math.abs(decalFloorAt(cx + dx * mid, cz + dz * mid) - h0) > DROP) hi = mid; else lo = mid;
-      }
-      return lo;
-    }
-    const px = scanAxis(1, 0); if (px != null) { x1 = px; hit = true; }
-    const nx = scanAxis(-1, 0); if (nx != null) { x0 = -nx; hit = true; }
-    const pz = scanAxis(0, 1); if (pz != null) { z1 = pz; hit = true; }
-    const nz = scanAxis(0, -1); if (nz != null) { z0 = -nz; hit = true; }
-    ldCell.array[slot * 4 + 3] = hit ? 2 : 0;
-    ldCell.needsUpdate = true;
-    ldClip(slot, x0, x1, z0, z1);
   }
   // lay a plane decal ON the surface at (x,z), spun by `spin` about its own
   // normal and lifted `lift` clear of it. `s` may be null → the original flat
@@ -4235,13 +4381,12 @@
     const nz = scanAxis(0, -1, rz), pz = scanAxis(0, 1, rz);
     if (nx == null && px == null && nz == null && pz == null) {
       if (ldCell.array[slot * 4 + 3] !== 0) {
-        ldCell.array[slot * 4 + 3] = 0; ldCell.needsUpdate = true;
+        ldCell.array[slot * 4 + 3] = 0;
         ldClip(slot, -1e4, 1e4, -1e4, 1e4);
       }
       return;
     }
     ldCell.array[slot * 4 + 3] = 2;
-    ldCell.needsUpdate = true;
     ldClip(slot, nx != null ? -nx : -1e4, px != null ? px : 1e4, nz != null ? -nz : -1e4, pz != null ? pz : 1e4);
   }
 
@@ -4350,6 +4495,14 @@
   for (let i = 0; i < GL_MAX; i++) GL.push({ on: false, pool: false, x: 0, y: 0, z: 0, cx: 0, cz: 0, v: 0, r: 0, k: 1,
     rec: null, t0: 0, tf: 0, dryAt: 0, wetAdd: 0, run: 0, edge: false, ax: 0, az: 0, enx: 0, enz: 1, ro: 0, corpsePool: false, actor: null });
   const GROUND_AUDIT = { landedMl: 0, joined: 0, marks: 0, pools: 0, promoted: 0, pouredMl: 0, resized: 0, unseenMl: 0, runs: 0 };
+  /* Every drop that lands asks which wet spot it touches: 512 records behind
+     three pointers each, for every drop, was the dearest thing a wound did.
+     Their places and sizes stand side by side here (r < 0: nothing there). */
+  const GLX = new Float32Array(GL_MAX), GLZ = new Float32Array(GL_MAX), GLR = new Float32Array(GL_MAX).fill(-1);
+  let glHi = 0;
+  for (let i = 0; i < GL_MAX; i++) GL[i].i = i;
+  function glPut(e) { const i = e.i; GLX[i] = e.cx; GLZ[i] = e.cz; GLR[i] = e.on ? e.r * e.k : -1; if (e.on && i >= glHi) glHi = i + 1; }
+  function glOff(e) { e.on = false; e.rec = null; GLR[e.i] = -1; glDetach(e); }
   function rOfMl(ml) { return Math.sqrt(Math.max(0, ml) * M2_PER_ML / Math.PI); }
   function glLive(e) { return e.on && e.rec && e.rec.slot >= 0; }
   function glWet(e) { return plumeClock - e.tf < (e.pool ? 150 : 30); }
@@ -4368,10 +4521,12 @@
     }
     let best = null, bd = Infinity;
     const extra = corpseActor ? 0.22 : 0;
-    for (let i = 0; i < GL_MAX; i++) {
+    for (let i = 0; i < glHi; i++) {
+      const gr = GLR[i]; if (gr < 0) continue;
+      const gx = x - GLX[i], gz = z - GLZ[i], gR = gr + reach + extra;
+      if (gx * gx + gz * gz >= gR * gR) continue;
       const e = GL[i];
-      if (!e.on) continue;
-      if (!glLive(e)) { e.on = false; e.rec = null; glDetach(e); continue; }
+      if (!glLive(e)) { glOff(e); continue; }
       if ((!corpseActor && !glWet(e)) || Math.abs(e.y - y) > (corpseActor ? 0.3 : 0.2)) continue;
       if (corpseActor && !e.pool) continue;
       // Don't hijack another corpse's owned pool if searching for a specific corpse
@@ -4391,7 +4546,7 @@
     let anyPick = GL[0], anyOld = Infinity;
     for (let i = 0; i < GL_MAX; i++) {
       const e = GL[i];
-      if (!e.on || !glLive(e)) { e.on = false; e.rec = null; glDetach(e); return e; }
+      if (!e.on || !glLive(e)) { glOff(e); return e; }
       if (!e.pool) {
         if (e.tf < dropOld) { dropOld = e.tf; dropPick = e; }
       } else if (!e.corpsePool) {
@@ -4419,7 +4574,7 @@
     if (ldClock > oldT) {
       const blend = Math.min(0.45, (add / Math.max(45, e.v)) * 2.2);
       ldTime.array[i] = oldT + (ldClock - oldT) * blend;
-      ldTime.needsUpdate = true;
+      ldAttrDirty = true; ldTouch(rec.slot);
     }
     e.wetAdd = 0;
     e.dryAt = plumeClock;
@@ -4440,7 +4595,7 @@
       const fi = rec.slot * 4 + 1;
       if (Math.abs(ldFx.array[fi] - wantThick) > 0.02) {
         ldFx.array[fi] = wantThick;
-        ldFxDirty = true;
+        ldFxDirty = true; ldTouch(rec.slot);
       }
     }
     if (!e.pool) return;
@@ -4461,12 +4616,12 @@
     m.scale.set(R * 3.45, R * 3.45 * k, 1);
     m.updateMatrix();
     if (ldMesh && rec.slot >= 0) {
-      ldMesh.setMatrixAt(rec.slot, m.matrix); ldMatDirty = true;
+      ldSetMatrix(rec.slot, m.matrix);
       const rad = R * 1.725 * k;
       clipGroundSlot(rec.slot, cx, cz, m.position.y - landLift(s), rad, rad, s);
     }
     rec.grow = rec.max = R;
-    e.r = R; e.cx = cx; e.cz = cz; e.k = k;
+    e.r = R; e.cx = cx; e.cz = cz; e.k = k; glPut(e);
     GROUND_AUDIT.resized++;
     // past STEEP the slope does not hold it: what it will not hold runs on down
     if (s && s.grade > STEEP && e.v - e.run > 150) {
@@ -4484,7 +4639,7 @@
     if (ldFx && rec.slot >= 0) {
       const wantThick = Math.min(1.6, 0.95 + Math.min(0.65, e.v / 1600));
       const fi = rec.slot * 4 + 1;
-      if (Math.abs(ldFx.array[fi] - wantThick) > 0.02) { ldFx.array[fi] = wantThick; ldFxDirty = true; }
+      if (Math.abs(ldFx.array[fi] - wantThick) > 0.02) { ldFx.array[fi] = wantThick; ldFxDirty = true; ldTouch(rec.slot); }
     }
     const R = Math.max(e.r, 0.006, Math.sqrt(e.v * M2_PER_ML / EDGE_VIS));
     const ro = R / EDGE_LONG, along = R * EDGE_LONG;
@@ -4502,12 +4657,12 @@
     m.scale.set(along * 3.45, ro * 3.45, 1);
     m.updateMatrix();
     if (ldMesh && rec.slot >= 0) {
-      ldMesh.setMatrixAt(rec.slot, m.matrix); ldMatDirty = true;
+      ldSetMatrix(rec.slot, m.matrix);
       const rad = Math.max(along, ro) * 1.725;
       clipGroundSlot(rec.slot, cx, cz, m.position.y - landLift(s), rad, rad, s);
     }
     rec.grow = rec.max = R;
-    e.r = R; e.ro = ro; e.k = EDGE_LONG; e.cx = cx; e.cz = cz;
+    e.r = R; e.ro = ro; e.k = EDGE_LONG; e.cx = cx; e.cz = cz; glPut(e);
     GROUND_AUDIT.resized++;
   }
   // turn a single drop's spot into a pool (its mark's slot goes back, the pool takes one)
@@ -4520,7 +4675,7 @@
     if (!rec) return;
     const k = splats.indexOf(old);
     if (k >= 0) { freeSlick(old); splats.splice(k, 1); }
-    e.rec = rec; e.pool = true; e.cx = e.x; e.cz = e.z; e.k = 1; e.r = rec.grow;
+    e.rec = rec; e.pool = true; e.cx = e.x; e.cz = e.z; e.k = 1; e.r = rec.grow; glPut(e);
     GROUND_AUDIT.promoted++;
   }
   function glFeed(e, ml, x, z) {
@@ -4574,7 +4729,7 @@
     const e = glEntry();
     e.on = true; e.pool = false; e.edge = false; e.x = e.cx = x; e.z = e.cz = z; e.y = y; e.v = ml; e.r = D * 0.5; e.k = 1;
     e.rec = rec; e.t0 = e.tf = e.dryAt = plumeClock; e.wetAdd = 0; e.run = 0;
-    e.corpsePool = false; e.actor = null;
+    e.corpsePool = false; e.actor = null; glPut(e);
   }
   // blood running off a body lying on the floor, onto the floor at (x,fy,z).
   // `last` is the spot this wound fed last time (the fast path); optional
@@ -4610,7 +4765,7 @@
     e = glEntry();
     e.on = true; e.pool = true; e.edge = false; e.x = e.cx = x; e.z = e.cz = z; e.y = decalFloorAt(x, z, fy + 0.05, true); e.v = ml + carry; e.r = rec.grow; e.k = 1;
     e.rec = rec; e.t0 = e.tf = e.dryAt = plumeClock; e.wetAdd = 0; e.run = 0;
-    e.corpsePool = !!corpseActor; e.actor = corpseActor || null;
+    e.corpsePool = !!corpseActor; e.actor = corpseActor || null; glPut(e);
     if (corpseActor) {
       rec.isCorpsePool = true;
       rec.hold = Math.max(rec.hold, 3600);
@@ -4853,7 +5008,7 @@
       e = glEntry();
       e.on = true; e.pool = true; e.edge = true; e.x = e.cx = e.ax = ex; e.z = e.cz = e.az = ez; e.enx = nx; e.enz = nz;
       // the surface it lies on, read the way a drop's landing is (AFL)
-      e.y = decalFloorAt(ex, ez, fy + 0.05, true); e.v = carry; e.r = rec.grow; e.k = 1; e.rec = rec; e.t0 = e.tf = e.dryAt = plumeClock; e.run = 0;
+      e.y = decalFloorAt(ex, ez, fy + 0.05, true); e.v = carry; e.r = rec.grow; e.k = 1; e.rec = rec; e.t0 = e.tf = e.dryAt = plumeClock; e.run = 0; glPut(e);
     } else {
       // the body settles: the edge follows it a little
       e.ax += (ex - e.ax) * 0.2; e.az += (ez - e.az) * 0.2;
@@ -5543,7 +5698,7 @@
       for (let k = 0; k < _vHits.length; k++) {
         const h = _vHits[k];
         if (h.distance >= bestD || !h.face) continue;
-        bestD = h.distance; best = h; VH.root = _vRoots[i]; VH.mesh = m;
+        bestD = h.distance; _vRay.far = bestD; best = h; VH.root = _vRoots[i]; VH.mesh = m;
       }
     }
     _vHits.length = 0;
@@ -5610,7 +5765,7 @@
   // field is smeared along the pane's projected gravity (uDown, in cell uv),
   // every tap clamped inside this cell so nothing bleeds in from the atlas.
   const VD_FS_GLASS = [
-    "uniform sampler2D uMap; uniform vec4 uCell; uniform vec2 uDown;",
+    "uniform sampler2D uMap; uniform vec4 uCell; uniform vec2 uDown; uniform float uLight;",
     "varying vec2 vUv; varying vec4 vS;",
     "varying vec3 vN; varying vec3 vTx; varying vec3 vTy; varying vec3 vView;",
     "float tap(vec2 q) { return texture2D(uMap, clamp(q, uCell.xy, uCell.xy + uCell.zw)).r; }",
@@ -5633,14 +5788,14 @@
     "  vec3 V = normalize(vView);",
     "  vec3 N = dot(vN, V) < 0.0 ? -vN : vN;",
     "  float spec = smoothstep(0.35, 0.6, pow(max(dot(N, normalize(normalize(vec3(0.3, 1.0, 0.22)) + V)), 0.0), 40.0));",
-    "  F = mix(F, vec3(0.9, 0.85, 0.85), clamp(wet * spec * 0.5, 0.0, 0.5));",
+    "  F = mix(F * uLight, vec3(0.9, 0.85, 0.85) * uLight, clamp(wet * spec * 0.5, 0.0, 0.5));",
     "  gl_FragColor = vec4(F, c * (0.34 + 0.46 * body + wet * spec * 0.2));",
     "}",
   ].join("\n");
   const vdFree = { paint: [], glass: [] };
   function vdMaterial(glass) {
     const u = {
-      uMap: { value: landAtlas() }, uTime: VD_TIME,
+      uMap: { value: landAtlas() }, uTime: VD_TIME, uLight: LD_LIGHT,
       uCell: { value: new THREE.Vector4() }, uT: { value: new THREE.Vector4() }, uFx: { value: new THREE.Vector4() },
       uTx: { value: new THREE.Vector3(1, 0, 0) }, uTy: { value: new THREE.Vector3(0, 1, 0) },
       uDown: { value: new THREE.Vector2(0, -1) },
@@ -5652,9 +5807,11 @@
       fog: false, lights: false,
     };
     if (!glass) {
-      // the floor's 2x multiply: the paint's own clearcoat and light come through
-      o.blending = THREE.CustomBlending; o.blendEquation = THREE.AddEquation;
-      o.blendSrc = THREE.DstColorFactor; o.blendDst = THREE.SrcColorFactor;
+      // laid on like the floor's (LD_FS writes colour x coverage): this kept
+      // the old 2x multiply after the floor had left it, and no light reached
+      // it at all, so what a car wore was black with a black rim
+      o.blending = THREE.CustomBlending; o.blendEquation = THREE.AddEquation; o.toneMapped = false;
+      o.blendSrc = THREE.OneFactor; o.blendDst = THREE.OneMinusSrcAlphaFactor;
       o.blendSrcAlpha = THREE.ZeroFactor; o.blendDstAlpha = THREE.OneFactor;
     }
     const m = new THREE.ShaderMaterial(o);
@@ -5703,11 +5860,25 @@
   /* vehicleStamp(hit, sx, sy, cell, o) — a decal sx x sy metres on the body at
      hit.p, facing hit.n. o: { tx,ty,tz travel dir (the cell's +v runs along
      it; else spun at random), growT, dryT, grow0, thick, thrEnd, delay } */
+  /* ONE STAMP A FRAME. A mark on a car is cut out of every panel it touches
+     (tens of thousands of triangles looked through); a man who met bumper,
+     bonnet and glass in one step paid for three. The others wait their turn,
+     kept in the car's own space, because it drives on. */
+  const vdWait = [];
+  let vdDone = false;
   function vehicleStamp(hit, sx, sy, cell, o) {
     const SD = CBZ.surfaceDecal;
     if (!SD || !hit) return null;
     o = o || NO_OPTS;
     const root = hit.root;
+    if (vdDone) {
+      if (vdWait.length >= 6) return null;
+      const inv = _hWi.copy(root.matrixWorld).invert(), c = Object.assign({}, o);
+      if (o.tx != null) c.dir = new THREE.Vector3(o.tx, o.ty || 0, o.tz || 0).transformDirection(inv);
+      vdWait.push({ root: root, glass: hit.glass, p: hit.p.clone().applyMatrix4(inv), n: hit.n.clone().transformDirection(inv), sx: sx, sy: sy, cell: cell, o: c });
+      return true;
+    }
+    vdDone = true;
     // budgets: this car's oldest mark, then the oldest anywhere, give way
     let mine = 0, oldest = -1;
     for (let i = 0; i < vehRecs.length; i++) if (vehRecs[i].root === root) { mine++; if (oldest < 0) oldest = i; }
@@ -5809,6 +5980,18 @@
     VD_AUDIT.stamps++;
     vehRecs.push(rec);
     return rec;
+  }
+  function vdNext() {
+    if (vdDone) { vdDone = false; return; }                  // (this frame had its one)
+    while (vdWait.length) {
+      const w = vdWait.shift();
+      if (refShown(w.root) < 0) continue;
+      const M = w.root.matrixWorld;
+      w.p.applyMatrix4(M); w.n.transformDirection(M);
+      if (w.o.dir) { w.o.dir.transformDirection(M); w.o.tx = w.o.dir.x; w.o.ty = w.o.dir.y; w.o.tz = w.o.dir.z; }
+      vehicleStamp(w, w.sx, w.sy, w.cell, w.o);
+      return;
+    }
   }
   function vdDrop(i) {
     const r = vehRecs[i];
@@ -6596,6 +6779,20 @@
     const g = a && a.group, mo = g && g._aquaticMouth;
     return (mo && mo.contract && mo.contract.grip && g.parent) ? mo : null;
   }
+  /* A LIMB IS COPIED WITHOUT ITS LUGGAGE. three's clone() writes everything a
+     mesh carries in userData out as text and reads it back (its loft, its
+     paint, its far twin): 5 to 40 ms a limb, in the frame of a blast. The copy
+     points at the same things instead. */
+  function copyLimb(part) {
+    const bag = [];
+    part.traverse(function (o) { bag.push(o, o.userData); o.userData = NO_OPTS; });
+    let fly = null;
+    try { fly = part.clone(); } catch (e) { fly = null; }
+    for (let i = 0; i < bag.length; i += 2) bag[i].userData = bag[i + 1];
+    let k = 1;
+    if (fly) fly.traverse(function (o) { o.userData = Object.assign({}, bag[k]); k += 2; });
+    return fly;
+  }
   function stripSockets(fly) {
     const stripQ = [];
     fly.traverse((o) => { if (o !== fly && o.userData && o.userData.isSocket) stripQ.push(o); });
@@ -6603,7 +6800,8 @@
   }
   function holdInMouth(part, by, mo, key, wet) {
     if (mouthfuls.length >= 6) return false;
-    const fly = part.clone();
+    const fly = copyLimb(part);
+    if (!fly) return false;
     stripSockets(fly);
     fly.visible = true;
     fly.userData.isMouthful = true;               // for the tools: this child of a shark is a meal
@@ -6800,26 +6998,15 @@
     // ---- FLYING PART: a clone of the REAL meshes — same proportions, same
     // clothing/skin materials (shared refs, never disposed) — launched from
     // the part's exact world transform. Never a generic red cube.
-    if (!opts.noFly && bits.length < 500) {
+    if (!opts.noFly && bits.length < (CBZ.deviceClass === "phone" ? 40 : 500)) {
       let fly = realGib && realGib.isObject3D ? realGib : null;
-      if (!fly) {
-        try { fly = part.clone(); }
-        catch (e) {
-          // Guard against circular refs inside userData (e.g. LOD proxies) during Object3D.copy
-          const saved = [];
-          part.traverse((o) => { if (o.userData && Object.keys(o.userData).length) { saved.push([o, o.userData]); o.userData = {}; } });
-          try { fly = part.clone(); } catch (e2) { fly = null; }
-          for (let si = 0; si < saved.length; si++) saved[si][0].userData = saved[si][1];
-        }
-      }
+      if (!fly) fly = copyLimb(part);
       if (!fly) return true;
       // strip SOCKETS (hand/weapon mounts) but keep the two-segment limb's
       // `low` joint group — it holds the forearm/shin mesh + cap, and the old
       // "remove every non-Mesh child" loop would amputate the flying gib at
       // the elbow/knee. Sockets are tagged userData.isSocket in character.js.
-      const stripQ = [];
-      if (fly !== realGib) fly.traverse((o) => { if (o !== fly && o.userData && o.userData.isSocket) stripQ.push(o); });
-      for (let i = 0; i < stripQ.length; i++) { if (stripQ[i].parent) stripQ[i].parent.remove(stripQ[i]); }
+      if (fly !== realGib) stripSockets(fly);
       fly.visible = true;
       // A SEVERED LIMB MUST BE VISIBLE EVEN WHEN ITS ORIGINAL IS INSTANCED.
       // entities/pedinstance.js parks pooled body meshes on a private layer
@@ -6876,6 +7063,13 @@
   }
 
   const limbRigs = CBZ.goreLimbs = [];
+  // blood on a car's paint and on its glass: two programs nothing else draws
+  let vdWarm = null;
+  (CBZ.warmSets || (CBZ.warmSets = [])).push({
+    id: "car-blood", order: 9, keep: true,
+    ready: function () { return !!CBZ.scene && !!CBZ.warmStandIn; },
+    make: function () { return vdWarm || (vdWarm = [CBZ.warmStandIn(vdMaterial(false), "nu"), CBZ.warmStandIn(vdMaterial(true), "nu")]); },
+  });
   // the stump of a torn limb, alone and in a set, before the first one is torn
   // (core/fxwarm.js, THE DECLARED WARM SETS)
   let stumpL = null;
@@ -7105,7 +7299,7 @@
     // already knows WHO died and HOW, so kills arriving from ANY pipeline
     // (player, ped-vs-ped, cops) stamp an entry wound + clothing soak with
     // zero changes at the kill sites. Guarded + self-gating (distance/caps).
-    if (ctx && ctx.ped && CBZ.bodyWound && !bledOut) {
+    if (ctx && ctx.ped && CBZ.bodyWound && !bledOut && !boom && !fallCause && !ranOver) {      // (none of the three leaves a bullet hole)
       // ANCHOR AT THE REAL IMPACT POINT: the kill impulse carries the actual ray
       // hit point (fpsmode threads imp.point) and caliber, so seat the wound THERE
       // on the struck body part — not at the generic gore centre (ped.pos + 1.0)
@@ -7664,13 +7858,21 @@
     const filmMat = slickN > 0 ? filmSync() : null;
     for (let i = splats.length - 1; i >= 0; i--) {
       const s = splats[i];
+      // a stain on the floor changes in seconds: each is looked at eight times
+      // a second (over the time that went by), not five hundred of them a frame
+      let sd = dt;
+      if (!s.water) {
+        if (s.due > plumeClock) continue;
+        if (s.due != null) sd = plumeClock - s.at;
+        s.at = plumeClock; s.due = plumeClock + 0.1 + Math.random() * 0.05;
+      }
       // ROOM SHOOTOUT PERSISTENCE: keep layered blood pools on floors inside
       // 36 m from fading out while the player is still in the room/scene
       // (still washes away normally if flooded/swashed/buried).
       if (!s.water && s.washT !== -1 && s.t > s.hold * 0.5 && s.m && dist2Cam(s.m.position.x, s.m.position.z) < 36 * 36) {
         // Hold dried stain indefinitely while nearby; fade clock resumes when you leave
       } else {
-        s.t += dt;
+        s.t += sd;
       }
       /* WATER TAKES THE BLOOD BACK (GORE_WASH). The island's headline events
          are a tsunami and a flash flood, and blood used to sit through both:
@@ -7684,7 +7886,7 @@
          for every live decal) and skipped for surface slicks, which ARE the
          water. */
       if (!s.water && s.washT !== -1 && washOn()) {
-        s.washT = (s.washT || 0) - dt;
+        s.washT = (s.washT || 0) - sd;
         if (s.washT <= 0) {
           s.washT = 0.5 + Math.random() * 0.35;
           if (washDepthAt(s.m.position.x, s.m.position.z) > 0.09) {
@@ -7702,7 +7904,7 @@
          ~0.12 s; the band test retires everything that is not on a shoreline
          after a single query, and a mark washed to nothing retires here. */
       if (!s.water && swashOn() && !s.swashOff) {
-        s.swashT = (s.swashT || 0) - dt;
+        s.swashT = (s.swashT || 0) - sd;
         if (s.swashT <= 0) {
           s.swashT = 0.09 + Math.random() * 0.05;
           if (s.swashBand === undefined) s.swashBand = swashBand(s);
@@ -7805,10 +8007,17 @@
       const w = walls[i];
       // ROOM SHOOTOUT PERSISTENCE: keep layered blood splatters & drips on
       // walls inside 36 m while the player is still in the room/scene.
+      let wd = dt;
+      if (w.due > plumeClock && !(w.ref && w.vis < 1)) {        // (a door's mark is still carried every frame)
+        if (w.ref && !rideAnchor(w, dt)) { ldRelease(w); walls.splice(i, 1); }
+        continue;
+      }
+      if (w.due != null) wd = Math.max(dt, plumeClock - w.at);
+      w.at = plumeClock; w.due = plumeClock + 0.1 + Math.random() * 0.05;
       if (w.t > w.hold * 0.5 && w.m && dist2Cam(w.m.position.x, w.m.position.z) < 36 * 36) {
         // Hold dried wall splatter/drip indefinitely while nearby
       } else {
-        w.t += dt;
+        w.t += wd;
       }
       // splats and drips grow on the GPU; only the end of their life is ours
       const fadeOut = w.t > w.hold ? Math.max(0, 1 - (w.t - w.hold) / w.fade) : 1;
@@ -7816,6 +8025,7 @@
       if (w.slot >= 0) ldSetFx(w.slot, fadeOut * (w.ref ? w.vis : 1), (1 - fadeOut) * 0.3);
       if (w.t > w.hold + w.fade) { ldRelease(w); walls.splice(i, 1); }
     }
+    vdNext();
     if (vehRecs.length) updateVehicleBlood(dt);
     ldFlush(dt);
   });
@@ -8014,7 +8224,8 @@
     if (scatMesh && scatMesh.parent) scatMesh.parent.remove(scatMesh);
     chum.length = 0; chumOut.length = 0; wetEvent = false;
     for (const w of WOUNDS) endWound(w); WOUNDS.length = 0;
-    for (let i = 0; i < GL_MAX; i++) { glDetach(GL[i]); GL[i].on = false; GL[i].rec = null; }
+    for (let i = 0; i < GL_MAX; i++) { glDetach(GL[i]); GL[i].on = false; GL[i].rec = null; GLR[i] = -1; }
+    glHi = 0;
     for (let i = 0; i < WW_MAX; i++) { WW[i].on = false; WW[i].run = null; }
     killCtx = null; swashEvents = 0;   // the match total is per match
   };

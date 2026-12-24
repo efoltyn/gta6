@@ -74,7 +74,7 @@
   const DEF_W = 168, DEF_H = 224;                 // 3:4 — head to knee
   const CACHE_MAX = 24;
 
-  let R = null, broken = false, renders = 0;
+  let R = null, broken = false, renders = 0, lost = 0;
   const cache = [];                                // [{ sig, canvas, url }] — small, LRU by splice
 
   function try_(fn, dflt) { try { return fn(); } catch (e) { return dflt; } }
@@ -98,6 +98,9 @@
       scene.add(amb, key, rim);
       const cam = new THREE.PerspectiveCamera(26, DEF_W / DEF_H, 0.1, 40);
       R = { rend: rend, owned: owned, scene: scene, cam: cam, rig: null, bodySig: "" };
+      // (a phone short of memory takes a second picture of WebGL away first. The booth is put up anew for the next face; the third time
+      // there are no more photographs: every caller has words for that)
+      if (owned) rend.domElement.addEventListener("webglcontextlost", function () { if (R && R.rend === rend) R = null; if (++lost > 2) broken = true; });
       return R;
     } catch (e) { broken = true; return null; }
   }

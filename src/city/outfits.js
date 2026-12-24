@@ -903,6 +903,7 @@
   }
   function recolorRig(ch, c, rec, opts) {
     if (!ch || !ch.skinSlots || !c) return false;
+    ch._dressN = (ch._dressN | 0) + 1;                      // (whoever is dressing him by pieces sees that somebody else has: peds.js THE TAILOR)
     const s = ch.skinSlots;
     // THE RIGHT SHOES FOR THE JOB (entities/footwear.js): boots on officers,
     // slip-ons on inmates, oxfords on suits. Same slot mesh, so the paint
@@ -2416,7 +2417,7 @@
     if (band !== "adult") return pickBy(["crop", "crop", "short", "buzz"], seed, 143);
     if (SHORN.test(served(spec)) || spec.cop || spec.kind === "cop" || spec.swat) return "buzz";
     if (deepSkin(spec.skin)) return pickBy(["buzz", "curly", "buzz", "afro", "crop", "locs"], seed, 149);
-    return pickBy(["short", "short", "crop", "buzz", "curly"], seed, 149);
+    return pickBy(["short", "short", "short", "crop", "crop", "crop", "buzz", "curly"], seed, 149);
   }
   CBZ.cityHairStyleFor = hairStyleFor;
   /* THE HEAD GOES WITH THE SKIN. The colour of the hair was dealt without asking whose it
@@ -2424,7 +2425,16 @@
      the city. Black and dark brown there, and the cuts such hair is worn in (hairStyleFor).
      And a man may have a beard: not one in a thousand had. */
   function deepSkin(hex) { return hex != null && 0.30 * (hex >> 16 & 255) + 0.59 * (hex >> 8 & 255) + 0.11 * (hex & 255) < 112; }
-  CBZ.cityHairColorFor = function (hair, skin) { return deepSkin(skin) && (hair === 0x7a4a2e || hair === 0x4a3526) ? (hair === 0x7a4a2e ? 0x17120f : 0x241a14) : hair; };
+  /* what he was dealt is one of four (dark brown, brown, black, auburn), and a quarter of the
+     fair town was copper-headed. By skin: black and near it on deep and olive skins; on the
+     fair ones the browns, and of the last quarter some light brown, some dark blond, some
+     auburn. roll 0..1: his own, where in his quarter he fell. */
+  CBZ.cityHairColorFor = function (hair, skin, roll) {
+    if (deepSkin(skin)) return hair === 0x7a4a2e ? 0x17120f : hair === 0x4a3526 ? 0x241a14 : hair;
+    if (hair !== 0x7a4a2e || skin == null) return hair;
+    const L = 0.30 * (skin >> 16 & 255) + 0.59 * (skin >> 8 & 255) + 0.11 * (skin & 255), q = roll == null ? 0.2 : roll;
+    return L < 172 ? (q < 0.5 ? 0x1c1511 : 0x33241a) : q < 0.36 ? 0x5f4630 : q < 0.72 ? 0x86694a : 0x6b3f28;
+  };
   CBZ.cityBeardFor = function (spec) {                       // c.beard for makeCharacter, or nothing (two in five have a day's growth anyway)
     if (!spec || isFem(spec) || bandOf(spec) !== "adult" || spec.cop || spec.kind === "cop" || SHORN.test(served(spec)) || /chef|cook|nurse|doctor|pilot|secret service|butler|valet|president|minister|senator|mayor|official|anchor/i.test(spec.job || "")) return undefined;
     const k = rollBy(Math.abs(spec.seed | 0), 263); return k < 4 ? "full" : k < 9 ? "boxed" : k < 16 ? "goatee" : k < 21 ? "moustache" : k < 29 ? "stubble" : undefined;

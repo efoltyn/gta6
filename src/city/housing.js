@@ -336,6 +336,9 @@
   }
   CBZ.cityUnitDoorForLease = doorForUnit;
 
+  // he is the one who lives behind that door, for everybody who asks (city/residents.js)
+  function register(ped, unit) { const d = !ped._crowd && !ped._res && CBZ.residents ? doorForUnit(unit) : null; if (d) { CBZ.residents.lease(d.id, ped); ped._leased = d.id; } }
+
   // stamp a lease onto a ped: claim the unit, set the persistent anchors the
   // consumers read (ped._unit + ped._digs), and bump the building's _tenants
   // tally (additive — never touches home.owned/listed). Returns the home LOT.
@@ -359,6 +362,7 @@
     const hm = unit.lot && unit.lot.building && unit.lot.building.home;
     if (hm) hm._tenants = (hm._tenants | 0) + 1;
     grantUnitKey(ped, unit);            // he lives here; he carries the key
+    register(ped, unit);
     return unit.lot;
   }
 
@@ -423,6 +427,8 @@
         cache.free.push(u);
       }
     }
+    if (ped._leased && CBZ.residents && !ped.dead) CBZ.residents.lease(ped._leased, null);      // (a dead man's flat was his)
+    ped._leased = null;
     ped._unit = null;
     ped._household = null;
     return u || null;

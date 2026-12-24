@@ -1229,13 +1229,13 @@
 
     // Rich peds and cars are finite object rosters. Snapshot them once; later
     // frames only advance cursors through jobs whose shock time has arrived.
-    const peds = CBZ.cityPeds || [];
-    for (let i = 0; i < peds.length; i++) {
-      const p = peds[i];
-      if (!p || p.dead || !p.pos) continue;
-      const d = distance2D(p.pos, x, z);
+    // (a phone keeps far people as records off the roster: they are under it too, city/peds.js)
+    const at = {}, each = CBZ.cityPersonsEach || function (fn) { (CBZ.cityPeds || []).forEach(function (p) { fn(p, false); }); };
+    each(function (p, asleep) {
+      if (!p || p.dead || !p.pos) return;
+      const d = distance2D(asleep && CBZ.cityPersonXZ ? CBZ.cityPersonXZ(p, at) : p.pos, x, z);
       if (d <= maxR) w.peds.push({ ref: p, d: d, at: nuclearShockArrival(d, fireR) });
-    }
+    });
     const cars = CBZ.cityCars || [];
     for (let i = 0; i < cars.length; i++) {
       const cv = cars[i];
@@ -1300,6 +1300,7 @@
         // fling is zero. Nuclear wind is a broad horizontal load, so keep the
         // death impulse on its topple branch instead of reintroducing lift.
         const corpseDrag = Math.min(13.5, drag);
+        if (p._dormant && CBZ.cityPersonWake) CBZ.cityPersonWake(p);
         try { CBZ.cityKillPed(p, { fromX: w.x, fromZ: w.z, dir: dir,
           force: corpseDrag, fling: 0, pressurePsi: psi, kind: "nuke",
           by: w.by, byPlayer: w.byPlayer }, "nuclear blast"); } catch (e) {}

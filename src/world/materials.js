@@ -139,12 +139,20 @@
     "float cbzNoise( vec3 p ) { vec3 q = p + 1.3 * sin( p.yzx * 1.31 + vec3( 1.7, 4.1, 2.3 ) ); return 0.5 + 0.1667 * ( sin( q.x * 2.3 ) + sin( q.y * 2.7 + 1.3 ) + sin( q.z * 2.1 + 2.9 ) ); }\n" +
     "vec3 cbzSurface( vec3 c, float dist ) {\n" +
     "\tfloat near = 1.0 - smoothstep( 7.0, 14.0, dist );\n" +
+    // A STRAND THINNER THAN THREE DOTS OF THE SCREEN IS NOT DRAWN. It was: whatever
+    // the noise said at each dot, so hair was a cloud of them, over every lock and
+    // at every end. wide: how many strands' breadths one dot covers. Where there
+    // are too many the noise is its own mean, so an end is where it is at any distance.
+    "\t#ifdef CBZ_HAIR\n" +
+    "\tfloat q = ( vBodyP.x + vBodyP.z ) * 14.0, wide = fwidth( vBodyFx.z ) * 9.0 + fwidth( vBodyP.y ) * 14.0 + fwidth( q ), fine = length( fwidth( vBodyP ) );\n" +
+    "\tif ( vBodyFx.y > 0.02 && vBodyFx.y > 0.42 + 0.60 * mix( 0.5, cbzNoise( vec3( vBodyFx.z * 9.0, vBodyP.y * 3.0, q * 1.3 ) ), 1.0 - smoothstep( 0.45, 1.3, wide ) ) ) discard;\n" +
+    "\t#endif\n" +
     "\tif ( near > 0.0 ) {\n" +
     "\t\t#ifdef CBZ_HAIR\n" +
-    "\t\tfloat q = ( vBodyP.x + vBodyP.z ) * 14.0, s = cbzNoise( vec3( vBodyFx.z * 9.0, vBodyP.y * 14.0, q ) ), t = cbzNoise( vec3( vBodyFx.z * 26.0 + 7.0, vBodyP.y * 22.0, q * 1.7 ) );\n" +
-    // (the hairline and the ends of a lock are strands, not an edge. Strands as thick as a pencil:
-    // any finer and the screen has fewer dots than they have, and they are drawn as a cloud of them)
-    "\t\tif ( vBodyFx.y > 0.02 && vBodyFx.y > 0.58 + 0.44 * cbzNoise( vec3( vBodyFx.z * 4.5, vBodyP.y * 2.0, q * 1.2 ) ) ) discard;\n" +
+    "\t\tfloat s = mix( 0.5, cbzNoise( vec3( vBodyFx.z * 9.0, vBodyP.y * 14.0, q ) ), 1.0 - smoothstep( 0.5, 1.5, wide ) ), t = mix( 0.5, cbzNoise( vec3( vBodyFx.z * 26.0 + 7.0, vBodyP.y * 22.0, q * 1.7 ) ), 1.0 - smoothstep( 0.2, 0.6, wide ) );\n" +
+    // (tight curls: little rings that run into each other, no way they are combed. sin alone, no lattice)
+    "\t\tif ( vBodyFx.w > 0.1 ) { vec3 r = vBodyP * 220.0 + 1.9 * sin( vBodyP.yzx * 97.0 + vec3( 0.7, 2.9, 5.1 ) ); float w = 1.0 - smoothstep( 0.7, 2.2, fine * 220.0 );\n" +
+    "\t\t\tfloat u = abs( sin( r.x + 1.3 * sin( r.y ) ) + sin( r.y + 1.3 * sin( r.z ) ) + sin( r.z + 1.3 * sin( r.x ) ) ) * 0.62; s = mix( 0.42, min( 1.0, u ) * 0.92 - 0.02, w ); t = s; }\n" +
     // (fair hair is fine and lets the light through: at a dark head's contrast
     // blonde and red read as straw)
     "\t\tfloat fair = 1.0 - 0.55 * smoothstep( 0.035, 0.16, dot( c, vec3( 0.30, 0.59, 0.11 ) ) );\n" +
@@ -182,12 +190,12 @@
     const mx = (a, b, t) => a + (b - a) * t, ss = (a, b, v) => { v = Math.max(0, Math.min(1, (v - a) / (b - a))); return v * v * (3 - 2 * v); };
     const noise = (x, y, z) => { const S = Math.sin, a = x + 1.3 * S(y * 1.31 + 1.7), b = y + 1.3 * S(z * 1.31 + 4.1), c = z + 1.3 * S(x * 1.31 + 2.3); return 0.5 + 0.1667 * (S(a * 2.3) + S(b * 2.7 + 1.3) + S(c * 2.1 + 2.9)); };
     const foldAt = (p) => { const r = 0.5 + 0.5 * Math.sin(p[1] * 135 + (p[0] - p[2]) * 46 + 11 * noise(p[0] * 11 + 3.7, p[1] * 14 + 3.7, p[2] * 11 + 3.7)), m = ss(0.30, 0.72, noise(p[0] * 7 + 11, p[1] * 7 + 11, p[2] * 7 + 11)); return [r * r * m, m]; };
-    const cut = (e, z, p) => e > 0.02 && e > 0.58 + 0.44 * noise(z * 4.5, p[1] * 2, (p[0] + p[2]) * 16.8);      // the hair's feathered edge
+    const cut = (e, z, p) => e > 0.02 && e > 0.42 + 0.60 * noise(z * 9, p[1] * 3, (p[0] + p[2]) * 18.2);      // the hair's feathered edge
     CBZ.bodyDetailJS = function (s) {
       const fx = s.fx, p = s.O;
       const VU = s.up || [0, 1, 0], H = [0, 1, 2].map((a) => s.V[a] + 0.75 * VU[a] + 0.35 * (s.toCam || s.V)[a]), hl = Math.hypot(H[0], H[1], H[2]), dt = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
       if (s.hair) {
-        const q = (p[0] + p[2]) * 14, a = noise(fx[2] * 9, p[1] * 14, q), b = noise(fx[2] * 26 + 7, p[1] * 22, q * 1.7), fair = 1 - 0.55 * ss(0.035, 0.16, 0.30 * s.col[0] + 0.59 * s.col[1] + 0.11 * s.col[2]), k = 1.02 + fair * (0.40 * a + 0.24 * b - 0.32);
+        const q = (p[0] + p[2]) * 14, W = Math.max(0, (fx[3] - 0.502) * 4), S = Math.sin, R = p.map((v, i) => v * 220 + 1.9 * S(p[(i + 1) % 3] * 97 + [0.7, 2.9, 5.1][i])), cu = Math.min(1, 0.62 * Math.abs(S(R[0] + 1.3 * S(R[1])) + S(R[1] + 1.3 * S(R[2])) + S(R[2] + 1.3 * S(R[0])))) * 0.92 - 0.02, a = W > 0.1 ? cu : noise(fx[2] * 9, p[1] * 14, q), b = W > 0.1 ? cu : noise(fx[2] * 26 + 7, p[1] * 22, q * 1.7), fair = 1 - 0.55 * ss(0.035, 0.16, 0.30 * s.col[0] + 0.59 * s.col[1] + 0.11 * s.col[2]), k = 1.02 + fair * (0.40 * a + 0.24 * b - 0.32);
         const e = 1 - Math.max(0, Math.min(1, dt(s.N, s.V))), ny = dt(s.N, VU), T = VU.map((v, i) => v - s.N[i] * ny), tl = Math.hypot(T[0], T[1], T[2]) || 1;
         const d = dt(T, H) / tl / hl + 0.35 * ((0.55 * a + 0.45 * b) * 0.30 * fair - 0.12);
         return { col: s.col.map((c) => Math.pow(Math.max(0, c * k), 1 + 0.6 * fx[0]) * (1 - 0.4 * fx[0])), N: null, rim: 1 + 0.55 * e * e * e * e + 0.85 * Math.pow(Math.max(0, 1 - d * d), 14) * Math.max(0, Math.min(1, dt(s.N, s.toCam || s.V) + 0.2)) };

@@ -71,7 +71,9 @@
   };
   const TURNS = 32, CYCLE = 1470, REF = 3600, RATE = 44100;       // thirty-two times two crank turns, at 3,600 a minute, 44.1 kHz
   const made = new Map();
-  function loops(name) {
+  function loops(name) { const it = loopSteps(name); let r; while (!(r = it.next()).done) {} return r.value; }
+  // (a few turns at a time, for the car he is walking up to: `soon`. Nobody else's chance gets into it between two of them)
+  function* loopSteps(name) {
     let L = made.get(name); if (L) return L;
     const Y = LAYOUT[name] || LAYOUT.i4, n = TURNS * CYCLE, on = new Float32Array(n), off = new Float32Array(n); seed = 4001 + name.length * 77 + name.charCodeAt(name.length - 1) * 13 + Y.fire.length;
     // each cylinder its own length of pipe and its own strength, the same every turn: that is the half orders one hears as character
@@ -87,14 +89,15 @@
         e1 *= a1; e2 *= a2; e3 *= a3; e4 *= a4; e5 *= a5; if (++j === n) j = 0;
       }
     };
-    for (let c = 0; c < TURNS; c++) for (const y of cyl) {
+    for (let c = 0; c < TURNS; c++) { if (c && c % 4 === 0) { const s = seed; yield; seed = s; } for (const y of cyl) {
       const at = c * CYCLE + y.at + y.late;
       lay(on, at + (rnd() - 0.5) * 7, y.amp * (0.95 + rnd() * 0.10), Y.soft * y.dull, 0.25, 300);
       if (Y.knock) lay(on, at + 6, Y.knock * (0.5 + rnd() * 0.5), 0.05, 1.6, 90);
       // on the overrun nothing burns but what is left over: weaker, duller, no two alike, now and then a miss or a late one
       const k = rnd(); lay(off, at + (rnd() - 0.5) * 15, y.amp * (k < 0.06 ? 0.15 : k > 0.95 ? 1.5 : 0.62 + rnd() * 0.40), Y.soft * 1.9 * y.dull + 0.25, 0.20, 420);
       if (Y.knock) lay(off, at + 6, Y.knock * 0.45 * rnd(), 0.05, 1.4, 90);
-    }
+    } }
+    { const s = seed; yield; seed = s; }
     for (const d of [on, off]) { let m = 0, e = 0; for (let i = 0; i < n; i++) m += d[i]; m /= n; for (let i = 0; i < n; i++) { d[i] -= m; e += d[i] * d[i]; } const g = 0.20 / Math.sqrt(e / n || 1); for (let i = 0; i < n; i++) d[i] *= g; }
     made.set(name, L = { on: on, off: off }); return L;
   }
@@ -344,7 +347,12 @@
   // made while the world is, not when somebody first drives past (audio.js initAudio)
   function ready() { const c = CBZ.getAudioCtx && CBZ.getAudioCtx(); if (!c || c.state === "closed") return; stuff(c); engBuf("i4"); }
 
-  CBZ.carAudio = { ready: ready, start: start, stop: stop, update: update, drive: drive, crash: crash, land: land, others: others, VOICES: V, GROUND: GROUND, loops: loops, state: function () { return rig ? rig.voice || "on" : null; } };
+  let coming = null;
+  function soon(voice) {
+    const F = V[voice]; if (!F || F.ev || !buf || coming && !coming.done || buf.eng.has(F.lay) || !CBZ.inPieces) return;
+    coming = CBZ.inPieces((function* () { yield* loopSteps(F.lay); if (buf) engBuf(F.lay); })(), { name: "an engine's sound" });
+  }
+  CBZ.carAudio = { ready: ready, soon: soon, start: start, stop: stop, update: update, drive: drive, crash: crash, land: land, others: others, VOICES: V, GROUND: GROUND, loops: loops, state: function () { return rig ? rig.voice || "on" : null; } };
   // whoever drove stopped feeding it (out of the car, dead, another mode): it does not drone on
   if (CBZ.onAlways) CBZ.onAlways(86.1, function (dt) { const g = CBZ.game || {}; if (rig && (g.state !== "playing" || now() - fed > 0.4)) stop(); others(dt || 0.016); });
 })();

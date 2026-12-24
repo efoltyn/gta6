@@ -155,7 +155,7 @@
       }}));
   };
   const mayors=F.mayors=[["Iris Grant","f"],["Raul Vega","m"],["June Park","f"],["Sam Ellis","m"],["Tessa Lin","f"],["Drew Costa","m"],["Ruth Snow","f"],["Leon West","m"],
-    ["Hazel Banks","f"],["Jules Stone","m"],["Anton Hayes","m"],["Lena Cross","f"],["Marie Sol","f"],["Bill Sharp","m"],["Rita Cole","f"],["Cam Bell","m"]];
+    ["Hazel Banks","f"],["Jules Stone","m"],["Anton Hayes","m"],["Lena Cross","f"],["Marie Sol","f"],["Bill Sharp","m"],["Rita Cole","f"],["Cam Bell","m"],["Ines Marchetti","f"]];
   function citizens(){
     const rng=C.seedStream("frontier-mayors");
     for(const t of F.towns){
@@ -229,7 +229,7 @@
     return sights=L;
   };
   F.destinations=()=>{
-    const out=F.towns.map(t=>({x:t.x,z:t.z,label:t.name,kind:"town"}));
+    const out=F.towns.map((t,i)=>({x:t.x,z:t.z,label:t.name,kind:"town",i}));if(F.lands)for(const q of F.lands.cross)out.push({x:q.x,z:q.z,label:F.lands.short(q.a)+" and "+F.lands.short(q.b),kind:"post"});
     // every motel, by its office door (Juniper's is Gang City's own, on its grid)
     for(const m of C.cityMotels?.()||[]){const d=m.lot.building.door;out.push({x:d.x,z:d.z,label:m.name,kind:"motel"});}
     if(F.level>=3){

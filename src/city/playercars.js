@@ -1163,8 +1163,9 @@
     return A;
   }
   // indexed pieces (Float32 pos, Int8 normal, Uint8 color, Uint16 index) → one packed geometry
-  function bakeAcc(A, f, shared) {
-    shadeCabin(A.list, f);
+  function* bakeSteps(A, f, shared) {
+    let since = 0;                                           // (corners since the last breath)
+    for (let i = 0; i < A.list.length; i++) { shadeCabin([A.list[i]], f); if ((since += A.list[i].geo.attributes.position.count) > 1200) { since = 0; yield; } }
     let n = 0, ni = 0;
     for (let i = 0; i < A.list.length; i++) {
       const g = A.list[i].geo, pc = g.attributes.position.count;
@@ -1198,6 +1199,7 @@
       }
       vo += pc;
       g.dispose();
+      if ((since += pc) > 2500) { since = 0; yield; }
     }
     A.list.length = 0;
     const geo = new THREE.BufferGeometry();
@@ -1459,11 +1461,20 @@
       root.userData._cabinBuilt = false;
       return info;
     }
+    if (opts && opts.soon && CBZ.inPieces) {
+      const u = root.userData; u._cabinBuilt = false;
+      u._cabinJob = CBZ.inPieces((function* () { yield* cabinSteps(root, o, Lay, D, false); u._cabinBuilt = true; u._cabinJob = null; yield;
+        // (and what the card needs for it: the two programs, the picture of the dials, the corners)
+        if (CBZ.shaderQueue) { CBZ.shaderQueue(root, {}); yield; } if (CBZ.uploadSteps) yield* CBZ.uploadSteps(root, { bytes: 1e6 }); })(), { name: "a car's cabin" });
+      return info;
+    }
     buildCabinMeshes(root, o, Lay, D, !(opts && opts.disposable));
     root.userData._cabinBuilt = true;
     return info;
   }
-  function buildCabinMeshes(root, o, Lay, D, sharedGeo) {
+  function buildCabinMeshes(root, o, Lay, D, sharedGeo) { const it = cabinSteps(root, o, Lay, D, sharedGeo); while (!it.next().done) {} }
+  // (the same a piece at a time: ahead, for the car he walks up to, cabinSoon below. It was 20 to 60 ms in the frame he got in, on a Mac)
+  function* cabinSteps(root, o, Lay, D, sharedGeo) {
     const own = roomOf(root.userData._cabinSpec && root.userData._cabinSpec.style), theme = Object.assign({}, THEMES[Lay.kind] || THEMES.sedan5, own || {}), TONE = own && own.tone ? Object.assign({}, TONES, own.tone) : TONES;
     const A = cabinAcc();
     const cabW = D.cabW, halfW = D.halfW, zR = D.zR, zF = D.zF, cl = D.cl, cz = D.cz;
@@ -1522,6 +1533,7 @@
     const roofed = !o.open;                       // (an open car has no headliner, no pillars, no visors and no belts)
     if (roofed) A.rbox(Math.max(0.4, roofW - 0.10), 0.035, Math.max(0.30, (zTF - zTR) * 0.98), 0.012, 0, roofY - 0.028, (zTR + zTF) * 0.5, TONE.head);
 
+    yield;
     // ---- PILLARS, handles, the sill -------------------------------------
     [1, -1].forEach(function (s) {
       const xIn = s * (halfW - 0.11), xTop = s * (roofW * 0.5 - 0.075);
@@ -1538,6 +1550,7 @@
       A.box(0.065, 0.012, Math.min(1.3, cl * 0.7), s * (halfW - 0.09), floorY + 0.008, cz + 0.05, TONE.trim);   // sill scuff
     });
 
+    yield;
     // ---- SEATS: the model's seats, upholstered --------------------------
     const RECL = -0.2;
     function backHeight(s) {
@@ -1615,6 +1628,7 @@
       A.box(cabW * 0.86, 0.05, shelfD, 0, beltY - 0.06, (lastZ - 0.30 + zR + 0.09) * 0.5, TONE.struct);
     }
 
+    yield;
     // ---- DASH: a deep slab to the glass, a sloped padded top, a rolled
     //      leading edge, a knee wall, and a HOOD over the cluster ----------
     const dW = cabW - 0.12;
@@ -1650,6 +1664,7 @@
     const gx = -Math.sign(wheelX || 1) * Math.min(0.42, cabW * 0.24);
     A.box(0.38, 0.012, 0.015, gx, dashTopY - 0.12, fz - 0.004, TONE.grille);
     A.box(0.06, 0.018, 0.022, gx - Math.sign(gx) * 0.12, dashTopY - 0.105, fz - 0.012, TONE.trim);
+    yield;
     // ---- CENTRE STACK: screen housing, climate row, down to the console --
     const scW = Math.min(0.28, cabW * 0.16), scH = scW * 0.6;
     const scY = dashTopY - 0.075 - scH * 0.1, scZ = fz - (own ? 0.044 : 0.018);
@@ -1689,6 +1704,7 @@
       A.rbox(0.03, 0.03, 0.03, 0.012, wheelX - 0.205, wheelY - 0.072, wheelZ + 0.018, TONE.leather);
     }
 
+    yield;
     // ---- THE COLUMN and its stalks (static); the wheel itself is live ------
     const colF = mtx(wheelX, wheelY, wheelZ, RAKE, 0, 0);
     const col = (lx, ly, lz, rx, ry, rz) => colF.clone().multiply(mtx(lx, ly, lz, rx, ry, rz));
@@ -1706,6 +1722,7 @@
     A.box(0.016, 0.10, 0.03, wheelX + 0.07, floorY + 0.16, zF - 0.07, TONE.struct, 0.22);
     A.box(0.06, 0.14, 0.02, wheelX + 0.17, floorY + 0.09, zF - 0.11, TONE.struct, 0.25);         // dead pedal
 
+    yield;
     // ---- HEADER: mirror, visors, dome ------------------------------------
     if (roofed) { A.rbox(0.26, 0.075, 0.045, 0.02, 0, roofY - 0.10, zTF - 0.02, TONE.struct);                  // mirror housing
     A.box(0.24, 0.062, 0.008, 0, roofY - 0.10, zTF - 0.045, TONE.mirror);                         // its glass
@@ -1718,8 +1735,9 @@
     [-0.05, 0.05].forEach(function (lx) { A.box(0.038, 0.006, 0.045, lx, roofY - 0.05, zTF - 0.16, TONE.lamp); });
     if (Lay.rows > 1) A.box(0.12, 0.006, 0.08, 0, roofY - 0.035, Lay.seats[Lay.seats.length - 1].z + 0.1, TONE.lamp); }   // rear dome lamp
 
+    yield;
     // ---- BAKE: the room is one mesh ----------------------------------------
-    const roomGeo = bakeAcc(A, { floorY: floorY, roofY: roofY, dashTopY: dashTopY, dashFaceZ: fz, cushionY: cushionY, zF: zF, halfW: halfW }, sharedGeo);
+    const roomGeo = yield* bakeSteps(A, { floorY: floorY, roofY: roofY, dashTopY: dashTopY, dashFaceZ: fz, cushionY: cushionY, zF: zF, halfW: halfW }, sharedGeo);
     roomGeo._cbzFar = CABIN_FAR;
     const room = new THREE.Mesh(roomGeo, cabinMat());
     room.name = "cabin_room";
@@ -1727,6 +1745,7 @@
     room.userData.noSeal = true;
     root.add(room);
 
+    yield;
     // ---- THE LIT GLASS: cluster face + centre screen, one mesh ---------------
     const glassGeo = quadsGeo([
       atlasQuad(clW, clH, ATLAS.cl, mtx(wheelX, clY, clZ - 0.012)),
@@ -1741,6 +1760,7 @@
     glassM.userData.carScreen = 0.03;
     root.add(glassM);
 
+    yield;
     // ---- THE WHEEL: a live group so it can turn ----------------------------
     const W = cabinAcc();
     W.ring(wheelR, theme.rim ? 0.017 : 0.024, null, theme.rim || TONE.leather);                                                // the rim
@@ -1754,7 +1774,7 @@
       W.rbox(0.03, 0.03, 0.012, 0.008, s * wheelR * 0.42, -0.005, -0.012, TONE.trim);        // spoke buttons
     });
     if (!theme.spokes) W.rbox(0.035, wheelR * 0.8, 0.02, 0.01, 0, -wheelR * 0.52, 0.006, TONE.struct);          // 6 o'clock spoke
-    const wheelGeo2 = bakeAcc(W, { floorY: -0.6, roofY: 0.6, dashTopY: 10, dashFaceZ: 10, cushionY: -10, zF: 10, halfW: 10 }, sharedGeo);
+    const wheelGeo2 = yield* bakeSteps(W, { floorY: -0.6, roofY: 0.6, dashTopY: 10, dashFaceZ: 10, cushionY: -10, zF: 10, halfW: 10 }, sharedGeo);
     wheelGeo2._cbzFar = CABIN_FAR;
     const steer = new THREE.Group();
     steer.name = "cabin_steer";
@@ -1773,6 +1793,7 @@
   // Mobile on-demand cabin build (on board/enter/cockpit) & >30 m exit disposal
   const _mobCabins = [];
   function disposeCabinVis(vis) {
+    if (vis && vis.userData && vis.userData._cabinJob) { vis.userData._cabinJob.finish(); }
     if (!vis || !vis.userData || !vis.userData._cabinBuilt) return;
     const names = ["cabin_room", "cabin_screens", "cabin_steer"];
     for (let i = 0; i < names.length; i++) {
@@ -1787,16 +1808,17 @@
     }
     vis.userData._cabinBuilt = false;
   }
-  function ensureCabin(carOrVis) {
+  function ensureCabin(carOrVis, soon) {
     if (!carOrVis) return false;
     const isObj = !!carOrVis.isObject3D;
     const car = isObj ? null : carOrVis;
     const vis = isObj ? carOrVis : (car._playerCarVisual || (car.group && car.group.userData && car.group.userData.carVisual));
     if (!vis || !vis.userData) return false;
+    if (vis.userData._cabinJob) { if (soon) return true; vis.userData._cabinJob.finish(); }        // (begun as he walked up: the rest of it now)
     if (vis.userData._cabinBuilt) return true;
     const spec = vis.userData._cabinSpec;
     if (!spec || !spec.o) return false;
-    dressCabin(vis, spec.o, { force: true, style: spec.style, disposable: !!CBZ.isMobileDevice });
+    dressCabin(vis, spec.o, { force: true, style: spec.style, disposable: !!CBZ.isMobileDevice, soon: soon === true });
     if (CBZ.isMobileDevice) {
       let found = false;
       for (let i = 0; i < _mobCabins.length; i++) if (_mobCabins[i].vis === vis) { _mobCabins[i].car = car || _mobCabins[i].car; found = true; break; }
@@ -1806,11 +1828,18 @@
   }
   CBZ.ensureCabin = ensureCabin;
   if (CBZ.onUpdate && CBZ.isMobileDevice) {
-    let _cabSweepT = 0;
+    let _cabSweepT = 0, _soonT = 0;
     CBZ.onUpdate(42.5, function (dt) {
       const P = CBZ.player;
       if (P && P.driving && P._vehicle) ensureCabin(P._vehicle);
       if (active) ensureCabin(active);
+      /* THE CAR HE WALKS UP TO IS READY WHEN HE GETS IN: its cabin, and the sound of its engine, which is laid down pulse by
+         pulse. Both were made in the frame he took the wheel: 183 to 311 ms (looks/shopw). */
+      if ((_soonT -= dt || 0.016) <= 0) {
+        _soonT = 0.3; let c = null, bd = 49;
+        if (P && P.pos && !P.driving && !P.dead && !P._aircraft) for (const q of CBZ.cityCars || []) { if (!q || !q.pos || q.dead || q._deferred || !q.group || q.boat) continue; const dx = q.pos.x - P.pos.x, dz = q.pos.z - P.pos.z, d = dx * dx + dz * dz; if (d < bd) { bd = d; c = q; } }
+        if (c) { ensureCabin(c, true); if (CBZ.carAudio && CBZ.carAudio.soon && CBZ.carVoice) CBZ.carAudio.soon(CBZ.carVoice(c)); }
+      }
       if (!_mobCabins.length) return;
       _cabSweepT += dt || 0.016;
       if (_cabSweepT < 0.75) return;

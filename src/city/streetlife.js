@@ -822,6 +822,7 @@
       // the store's hand-over (a round, a blast, a car near the lens): the
       // struck person becomes a real body on that call
       promote: function (r) { return promoteNow(r); } });
+    GS.whoIs = function (r) { return mRes[r] || null; };                    // (the dead have names: crowdstore.js)
     return GS;
   }
   function stamp() { return ST.clock(); }
@@ -852,6 +853,7 @@
   // members, by store row
   const CAP = ST.cap();
   const mG = new Int32Array(CAP).fill(-1), mK = new Uint8Array(CAP), mKid = new Uint8Array(CAP);
+  const mRes = [];                                   // row -> who of the town he is (city/residents.js key), or null: somebody passing through
   const mLat = new Float32Array(CAP), mFwd = new Float32Array(CAP), mSLat = new Float32Array(CAP), mSFwd = new Float32Array(CAP);
   const mTX = new Float32Array(CAP), mTZ = new Float32Array(CAP), mTY = new Float32Array(CAP), mFace = new Float32Array(CAP);
   const mStand = new Uint8Array(CAP), mWalkClip = new Uint8Array(CAP), mRig = new Int16Array(CAP).fill(-1), mPhone = new Uint8Array(CAP);
@@ -938,8 +940,14 @@
   }
   // what this person wears: who they are (the group's kind), where (the
   // pavement's use), when (the hour)
-  function dress(kind, fem, kid, mix, h) {
-    const skin = pick(SKINS), hair = pick(HAIRS);
+  // (who: one of the town, city/residents.js. His skin and hair are his own, and his clothes are the same all day)
+  function dress(kind, fem, kid, mix, h, who) {
+    const was = SEED, f = who ? CBZ.residents.face(who.h, who.i) : null; if (f) SEED = (Math.imul(f.seed, 2654435761) ^ 0x51eec5) >>> 0;
+    try { return dressed(kind, fem, kid, f ? mixOf(who.h) : mix, f ? 13 : h, f); } finally { if (f) SEED = was; }
+  }
+  const fromHim = function (L, u) { return L[Math.min(L.length - 1, (u * L.length) | 0)]; };
+  function dressed(kind, fem, kid, mix, h, f) {
+    const skin = f ? fromHim(SKINS, f.a) : pick(SKINS), hair = f ? fromHim(HAIRS, f.b) : pick(HAIRS); if (f) kind = KIND.SOLO;
     let shirt, pants, shoes = rnd() < 0.3 ? 0xd8d8d8 : 0x2b2b2b, sleeve;
     const night = inH(h, 20, 5);
     // (a town's own clothes: its streets say what is worn on them, src/frontier/town_walks.js)
@@ -1143,9 +1151,49 @@
     const r = G.add(x, y, z, yaw, look, C.idle, rnd(), 0.25, kid ? { scale: 0.64 + rnd() * 0.1, prot: true } : { scale: gKind[g] === KIND.TEENS ? 0.93 + rnd() * 0.04 : 0.95 + rnd() * 0.1 });
     if (r < 0) return -1;
     S.pnow[r] = 1; S.posT[r] = stamp();
-    mKid[r] = kid ? 1 : 0; mRig[r] = -1; mStand[r] = 0; mPhone[r] = 0; mLat[r] = 0; mFwd[r] = 0;
+    notHim(r); mKid[r] = kid ? 1 : 0; mRig[r] = -1; mStand[r] = 0; mPhone[r] = 0; mLat[r] = 0; mFwd[r] = 0;
     if (!addMember(g, r)) { G.remove(r); return -1; }
     return r;
+  }
+
+  /* THEY ARE SOMEBODY. Who walks here at this hour is one of the town who is out at this hour (city/residents.js): the pair
+     has one roof if one of them is out with the other, and goes back to it. When nobody of the town is left to be out,
+     he is passing through. `home`: out of this door only those who live behind it. */
+  function townsfolk(who, x, z, home) {
+    const RS = CBZ.residents; if (!RS || onIsles()) return; let mate = null;
+    for (const p of who) { if (p.kid) continue; const q = RS.someone(x, z, { mate: mate, gender: mate ? null : p.fem ? "f" : "m", home: home || null }) || !mate && RS.someone(x, z, { home: home || null }); if (!q) continue; p.res = q; p.fem = q.gender === "f"; mate = q.key; RS.body(q.key, true); }
+  }
+  const isHim = function (r, q) { if (r < 0 || !q) { if (q) CBZ.residents.body(q.key, null); return; } mRes[r] = q.key; };
+  function notHim(r) { const k = mRes[r]; if (!k) { mRes[r] = null; return; } mRes[r] = null; if (k && CBZ.residents && CBZ.residents.body(k) === true) CBZ.residents.body(k, null); }
+  // the door of his house on this pavement, or null
+  function doorOf(site, h) {
+    const M = site.homes || (site.homes = new Map()); let v = M.get(h.id); if (v !== undefined) return v; let bd = 24 * 24; v = null;
+    for (const s of site.spots) if (s.type === "door" && s.home) { const d = (s.x - h.bx) * (s.x - h.bx) + (s.z - h.bz) * (s.z - h.bz); if (d < bd) { bd = d; v = s; } }
+    M.set(h.id, v); return v;
+  }
+  function behind(s) {
+    const RS = CBZ.residents; if (!RS || !s.home) return null; if (s.homesOf && s.homesAt > CLOCK - 60) return s.homesOf; let bd = 24 * 24, b = null;
+    for (const h of RS.around(s.x, s.z)) { const d = (s.x - h.bx) * (s.x - h.bx) + (s.z - h.bz) * (s.z - h.bz); if (d < bd) { bd = d; b = h; } }
+    s.homesAt = CLOCK; return (s.homesOf = b ? RS.of(b.bx, b.bz) : []);
+  }
+  /* HE IS DUE AT HOME: he goes there. Friends part; whoever lives with him comes along. */
+  function goHome(g) {
+    const RS = CBZ.residents, site = SITES[gSite[g]]; if (!RS || !site || gMode[g] === MODE.DOOR_OUT) return false;
+    const ms = members(g, _ms2).slice(); let mine = null, lead = -1;
+    for (const r of ms) { const q = mRes[r] ? RS.parse(mRes[r]) : null; if (q && RS.inAt(q.h, q.i)) { mine = q; lead = r; break; } } if (!mine) return false;
+    const s = doorOf(site, mine.h); if (!s || s.lot && s.lot.demolished) return false;
+    for (const r of ms) if (r !== lead && !mKid[r]) { const q = mRes[r] ? RS.parse(mRes[r]) : null; if (!q || q.h !== mine.h) part(g, r); }
+    if (gSpot[g] >= 0) { const old = site.spots[gSpot[g]]; if (old) old.occ = Math.max(0, old.occ - 1); }
+    gSpot[g] = s.id; s.occ++; gGX[g] = eX(site, s.e, s.u, 0); gGZ[g] = eZ(site, s.e, s.u, 0); gGoalN[g] = site.ea[s.e]; gStall[g] = 0; gKind[g] = Math.min(gKind[g], KIND.TEENS); return true;
+  }
+  function toOwn(g) { const site = SITES[gSite[g]], s = site && gSpot[g] >= 0 ? site.spots[gSpot[g]] : null; if (!s || !s.home) return false; for (let k = 0; k < GM; k++) { const r = gMem[g * GM + k], q = r >= 0 && mRes[r] ? CBZ.residents.parse(mRes[r]) : null; if (q && doorOf(site, q.h) === s) return true; } return false; }
+  // one of them goes his own way from where he walks
+  function part(g, r) {
+    if (gMode[g] !== MODE.WALK || gE[g] < 0) return; const n = allocGroup(); if (n < 0) return; const lat = mLat[r];
+    for (let k = 0; k < GM; k++) if (gMem[g * GM + k] === r) { gMem[g * GM + k] = -1; gN[g]--; }
+    gKind[n] = KIND.SOLO; gSite[n] = gSite[g]; gMode[n] = MODE.WALK; gE[n] = gE[g]; gDir[n] = gDir[g]; gS[n] = clamp(gS[g] + mFwd[r], 0, SITES[gSite[g]].elen[gE[g]]); gSpd[n] = 1.25; gCur[n] = gCur[g]; gLat[n] = gLat[g];
+    addMember(n, r); if (mRig[r] >= 0 && POOL[mRig[r]]) { POOL[mRig[r]].g = n; POOL[mRig[r]].gs = gSer[n]; clique(n); clique(g); }
+    enterEdge(n, gE[n]); anchorOnEdge(n); gFX[n] = gTX[n]; gFZ[n] = gTZ[n]; mFwd[r] = 0; mLat[r] = lat; pickGoal(n);
   }
 
   // a walking group on edge e of site si
@@ -1156,13 +1204,13 @@
     const u = dir > 0 ? s0 : L - s0;
     const x = eX(site, e, u, 0), z = eZ(site, e, u, 0);
     if (!initial && (!hidden(x, z) || CBZ.cityQuiet && !CBZ.cityQuiet(x, z))) return 0;
-    const gr = rollGroup(ring.mix, h), cs = cast(gr.kind, gr.n);
+    const gr = rollGroup(ring.mix, h), cs = cast(gr.kind, gr.n); townsfolk(cs.who, x, z);
     const g = allocGroup(); if (g < 0) return 0;
     gKind[g] = gr.kind; gSite[g] = si; gMode[g] = MODE.WALK; gE[g] = e; gDir[g] = dir; gS[g] = s0;
     gSpd[g] = cs.pace; gCur[g] = cs.pace;
     const y = edgeY(site, e, u);
     for (const p of cs.who) {
-      const r = makeRow(g, x, y, z, 0, dress(gr.kind, p.fem, p.kid, ring.mix, h), p.kid);
+      const r = makeRow(g, x, y, z, 0, dress(gr.kind, p.fem, p.kid, ring.mix, h, p.res), p.kid); isHim(r, p.res);
       if (r >= 0) mPhone[r] = gr.kind === KIND.SOLO && rnd() < 0.18 ? 1 : 0;
     }
     if (!gN[g]) { freeGroup(g); return 0; }
@@ -1263,8 +1311,9 @@
     const y = edgeY(site, best.e, best.u);
     const fem0 = rnd() < 0.5;
     for (let i = 0; i < n; i++) {
-      const fem = kind === KIND.BENCH && n === 2 ? (i ? !fem0 : fem0) : rnd() < 0.5, kid = !!(on && on.kids && i >= n - (on.kids === on.n ? n : Math.min(on.kids, n - 1)));
-      makeRow(g, best.x, y, best.z, 0, dress(kind === KIND.SMOKE && best.office ? KIND.WORK : kind, fem, kid, ring.mix, h), kid);
+      let fem = kind === KIND.BENCH && n === 2 ? (i ? !fem0 : fem0) : rnd() < 0.5; const kid = !!(on && on.kids && i >= n - (on.kids === on.n ? n : Math.min(on.kids, n - 1)));
+      const p = { fem: fem, kid: kid, res: null }; townsfolk([p], best.x, best.z); fem = p.fem;
+      isHim(makeRow(g, best.x, y, best.z, 0, dress(kind === KIND.SMOKE && best.office ? KIND.WORK : kind, fem, kid, ring.mix, h, p.res), kid), p.res);
     }
     if (!gN[g]) { freeGroup(g); return 0; }
     if (on && on.kids) gKind0[g] = KIND.FAMILY;
@@ -1298,8 +1347,13 @@
     if (!best) return 0;
     if (!hidden(best.x, best.z) || CBZ.cityQuiet && !CBZ.cityQuiet(best.x, best.z)) return 0;
     const ring = site.rings[site.ering[best.e]];
-    const gr = rollGroup(ring.mix, HOUR), cs = cast(gr.kind, gr.n);
-    const g = allocGroup(); if (g < 0) return 0;
+    const gr = rollGroup(ring.mix, HOUR), B = behind(best); let cs = cast(gr.kind, gr.n);
+    if (B && B.length) {       // out of a house comes who lives there, and is due out
+      let q = null; for (const h of B) if ((q = CBZ.residents.someone(best.x, best.z, { home: h }))) break; if (!q) return 0;
+      const m = q.h.n > 1 ? CBZ.residents.someone(best.x, best.z, { home: q.h, mate: q.key }) : null, both = m && m.key !== q.key; gr.kind = both ? KIND.COUPLE : KIND.SOLO; gr.n = both ? 2 : 1; cs = cast(gr.kind, gr.n);
+      cs.who[0].res = q; cs.who[0].fem = q.gender === "f"; CBZ.residents.body(q.key, true); if (both) { cs.who[1].res = m; cs.who[1].fem = m.gender === "f"; CBZ.residents.body(m.key, true); }
+    } else townsfolk(cs.who, best.x, best.z);
+    const g = allocGroup(); if (g < 0) { for (const p of cs.who) isHim(-1, p.res); return 0; }
     gKind[g] = gr.kind; gSite[g] = si; gMode[g] = MODE.DOOR_OUT; gE[g] = best.e; gSpot[g] = best.id; best.occ++;
     gSpd[g] = cs.pace; gCur[g] = cs.pace; gT[g] = 0;
     gDir[g] = rnd() < 0.5 ? 1 : -1;
@@ -1314,7 +1368,7 @@
     let i = 0;
     for (const p of cs.who) {
       const back = Math.max(0, gT[g] - 0.9 * i);
-      makeRow(g, best.x + px * back, y, best.z + pz * back, Math.atan2(px, pz), dress(gr.kind, p.fem, p.kid, ring.mix, HOUR), p.kid);
+      isHim(makeRow(g, best.x + px * back, y, best.z + pz * back, Math.atan2(px, pz), dress(gr.kind, p.fem, p.kid, ring.mix, HOUR, p.res), p.kid), p.res);
       i++;
     }
     if (!gN[g]) { freeGroup(g); return 0; }
@@ -1383,6 +1437,7 @@
       gSpot[g] = -1;
     }
     if (SHELTER && gMode[g] !== MODE.DOOR_OUT && toDoor(g)) return;
+    if (goHome(g)) return;
     // an errand: what is on in this town at this hour, if it is not across town
     if (site.pull && gMode[g] !== MODE.DOOR_OUT && rnd() < 0.34) {
       const s = site.pull[(rnd() * site.pull.length) | 0];
@@ -1911,6 +1966,7 @@
   // ================================================================ despawn
   function removeRow(r) {
     if (mRig[r] >= 0) unpromote(r, true);
+    notHim(r);
     if (mG[r] >= 0) dropMember(r);
     const G = storeGroup();
     if (G && S.life[r] === ST.ALIVE && S.grp[r] === G.ix) G.remove(r);
@@ -2028,7 +2084,15 @@
         // each one goes in at the door: off the world when nobody sees the
         // doorway, else he stands at it (finishing his cigarette) until then
         // (a smoking break is one to three people at one door: a cheap check)
-        for (const r of ms) if (Math.hypot(S.x[r] - sp.x, S.z[r] - sp.z) < (SHELTER ? 1.1 : 0.4) && (outOfSight(r) || SHELTER && awayFromYou(r) > 18)) removeRow(r);
+        /* HIS OWN DOOR: he goes in at it. As a body he walks in and sits down (city/homeward.js); far off he is in when he has reached it */
+        let went = false; if (sp.home && CBZ.homeward && !SHELTER) for (const r of ms) {
+          const q = mRes[r] ? CBZ.residents.parse(mRes[r]) : null; if (!q || doorOf(site, q.h) !== sp || Math.hypot(S.x[r] - sp.x, S.z[r] - sp.z) > 1.3) continue;
+          if (mRig[r] < 0 && !outOfSight(r) && awayFromYou(r) < 45) promoteNow(r);
+          if (mRig[r] >= 0) { went = true; const p = POOL[mRig[r]].ped, k = mRes[r]; mRes[r] = null; retire(p); p._crowd = p._street = false; p._streetRow = -1; if (!CBZ.homeward.enter(p, k) && CBZ.leave) { p._res = null; CBZ.residents.body(k, null); CBZ.leave.go(p, { tag: "street" }); } }
+          else if (outOfSight(r) || awayFromYou(r) >= 45) { went = true; removeRow(r); }
+        }
+        if (went || !gUsed[g]) return;
+        for (const r of ms) if (mG[r] === g && Math.hypot(S.x[r] - sp.x, S.z[r] - sp.z) < (SHELTER ? 1.1 : 0.4) && (outOfSight(r) || SHELTER && awayFromYou(r) > 18)) removeRow(r);
         if (!gUsed[g]) return;
         // (you go on looking: nobody comes to the door, and he walks on. He stood before it as long as you watched, half a minute of it)
         if (t >= 1 && !SHELTER && (gT2[g] += dt) > 5 + (gSer[g] % 5)) { if (!rejoin(g)) removeGroup(g); return; }
@@ -2237,7 +2301,7 @@
   let prewarm = 0, poolReady = false;
   function wantPool() {
     let m = 0, f = 0, k = 0;
-    for (const e of POOL) if (e.ped) { if (e.build === "kid") k++; else if (e.build === "f") f++; else m++; }
+    for (const e of POOL) if (e.ped && e.build !== "guest") { if (e.build === "kid") k++; else if (e.build === "f") f++; else m++; }
     if (m < Math.ceil(BUD.rigs / 2)) return "m";
     if (f < Math.floor(BUD.rigs / 2)) return "f";
     if (k < BUD.kids) return "kid";
@@ -2335,7 +2399,8 @@
     if (ped.char) { ped._way = ped.char.standWay = waitOf(r); ped.char.standSide = -1; if (CBZ.stands) CBZ.stands.clear(ped.char, sp > 0.25 ? 0 : -1); }
     if (CBZ.setCharPose && ped.char) CBZ.setCharPose(ped.char, "stand");
     if (ped.char && sp > 0.25) ped.char.phase = (((S.phase[r] || 0) % 1) + 1) % 1 * TAU;
-    ped._streetRow = r;
+    ped._streetRow = r; ped._res = null;
+    if (mRes[r] && CBZ.residents) { const RS = CBZ.residents, q = RS.parse(mRes[r]); if (q) { const w = RS.who(q.h, q.i); ped.name = w.name || ped.name; ped.gender = w.gender; ped.job = RS.job(mRes[r]); ped.nameKnown = RS.met(mRes[r]); RS.body(mRes[r], ped); } }
     ent.hp0 = ped.hp; ent.ko0 = false; ent.dead0 = false;
     ped._spawnHidden = false; ped._pendingSpawnReveal = false; ped._pendingVisReveal = false;
     ped.group.visible = true;
@@ -2360,6 +2425,7 @@
     if (ent) {
       const ped = ent.ped;
       ent.row = -1; ent.g = -1;
+      if (ped && ped._res && CBZ.residents) { if (ped.nameKnown) CBZ.residents.met(ped._res, true); if (!ped.dead) { CBZ.residents.body(ped._res, mRes[r] === ped._res ? true : null); ped._res = null; } }
       if (ped && !ped.dead) {
         if (keepRow && S.life[r] === ST.ALIVE) {
           // (where he was DRAWN: at this distance he steps every third to sixth frame and is drawn between his steps, a hand's breadth behind himself: peds.js `between`)
@@ -2388,6 +2454,7 @@
         }
         const park = function () {
         ent.away = false; if (ped.dead) { ent.ped = null; poolReady = false; return; }
+        if (ent.build === "guest") { ent.ped = null; if (CBZ.cityUnpostNpc) CBZ.cityUnpostNpc(ped); return; }      // (he came out of his house in this body, and it was his alone)
         if (CBZ.cityPedStash) { try { CBZ.cityPedStash(ped); } catch (e) {} }
         ped._parked = true; ped.group.visible = false; ped.moveOrder = null;
         ped.pos.set(PARK, 0, PARK); if (ped.target) ped.target.set(PARK, 0, PARK); if (CBZ.bodyTeleported) CBZ.bodyTeleported(ped);
@@ -2565,6 +2632,22 @@
     unpromote(r, true);
   }
 
+  /* HE HAS COME OUT OF HIS HOUSE (city/homeward.js): from here he is one of the street, in the body he has. */
+  function join(ped, k) {
+    const RS = CBZ.residents, q = RS && RS.parse(k), G = storeGroup(); if (!q || !G || !G.add || !streetMode()) return false; let si = -1, e = null;
+    for (let i = 0; i < SITES.length && !e; i++) if (SITES[i]) { e = nearestSide(SITES[i], ped.pos.x, ped.pos.z, 18); if (e) si = i; } if (!e) return false;
+    const g = allocGroup(); if (g < 0) return false; const r = makeRow(g, ped.pos.x, ped.pos.y || 0, ped.pos.z, ped.group.rotation.y, lookOf(k) || 0, false); if (r < 0) { freeGroup(g); return false; }
+    const ent = { ped: ped, build: "guest", row: r, g: g, gs: gSer[g], hp0: ped.hp, ko0: false, dead0: false }; let slot = POOL.findIndex(function (x) { return !x || !x.ped; }); if (slot < 0) slot = POOL.push(ent) - 1; else POOL[slot] = ent;
+    mRig[r] = slot; S.hide[r] = 1; mRes[r] = k; RS.body(k, ped); ped._crowd = ped._street = true; ped._streetRow = r; ped.controlled = false; ped._navOk = false; ped.staffPost = null; ped.moveOrder = null; ped._venueStaff = null; ped.state = "walk"; ped.path = null;
+    gKind[g] = KIND.SOLO; gSite[g] = si; gMode[g] = MODE.WALK; gE[g] = e.e; gDir[g] = rnd() < 0.5 ? 1 : -1; gS[g] = gDir[g] > 0 ? e.u : SITES[si].elen[e.e] - e.u; gSpd[g] = gCur[g] = 1.3;
+    enterEdge(g, e.e); anchorOnEdge(g); pickGoal(g); gFX[g] = gTX[g]; gFZ[g] = gTZ[g]; gLat[g] = keepRight(g, formation(g)); asTheyStand(g); return true;
+  }
+  // what somebody has on today
+  const PLAIN = { o: 0.05, s: 0.1, h: 0.2, n: 0.03, l: 0.1, wear: null };
+  // (his own street says what is worn there, wherever he walks)
+  function mixOf(h) { for (const s of SITES) if (s && s.town && h.bx > s.minX - 60 && h.bx < s.maxX + 60 && h.bz > s.minZ - 60 && h.bz < s.maxZ + 60) { const d = doorOf(s, h); if (d) return s.rings[s.ering[d.e]].mix; break; } return PLAIN; }
+  function lookOf(k) { const RS = CBZ.residents, q = RS && RS.parse(k); if (!q || q.i >= 10) return null; return dress(KIND.SOLO, RS.who(q.h, q.i).gender === "f", false, PLAIN, 13, q); }
+
   // ---- YOU HIT ONE: their friends react, through the shared brain
   function harmCheck(ent) {
     const ped = ent.ped;
@@ -2692,6 +2775,7 @@
   }
   function clearAll() {
     for (let g = 0; g < gHi; g++) if (gUsed[g]) removeGroup(g);
+    for (let r = 0; r < mRes.length; r++) if (mRes[r]) notHim(r);
     liveRows = 0;
   }
   function frame(dt) {
@@ -2736,6 +2820,8 @@
         // you are watching walks on until R + 120, where it is a few pixels
         if (d > R + 25 && !rig && (d > R + 120 || hidden(gX[g], gZ[g]))) { removeGroup(g); continue; }
         n += gN[g]; if (gMode[g] === MODE.STAND) st += gN[g];
+        // (the hour has come for one of them: not at the next corner he happens to be going to)
+        if (gMode[g] === MODE.WALK && !SHELTER && ((g + (CLOCK * 2 | 0)) & 3) === 0 && !toOwn(g)) goHome(g);
         if (d > farD && !rig && d > 45) { farD = d; far = g; }
       }
       liveRows = n; standShare = n ? st / n : 0.2;
@@ -2907,12 +2993,13 @@
       for (let i = 0; i < GM; i++) {
         const r = gMem[g * GM + i]; if (r < 0) continue;
         out.push({ r: r, g: g, n: gN[g], kind: KIND_NAMES[gKind[g]], mode: gMode[g], x: S.x[r], z: S.z[r], sx: mTX[r], sz: mTZ[r],
-          kid: !!mKid[r], rig: mRig[r] >= 0, life: S.life[r] });
+          kid: !!mKid[r], rig: mRig[r] >= 0, life: S.life[r], who: mRes[r] || null, spot: gSpot[g] >= 0 ? (SITES[gSite[g]].spots[gSpot[g]] || {}).type : null });
       }
     }
     return out;
   }
   CBZ.streetLife = {
+    join: join, lookOf: lookOf,
     mayCross: mayCross,      // (along: 1 = x, 2 = z; how long he has waited; no lights there): the residents wait by it too, peds.js
     reset: reset, audit: audit, inspect: inspect, budget: function () { return Object.assign({ device: DEVICE }, BUD); },
     sites: function () { return SITES.filter(Boolean).map(function (s) { return { key: s.key, rings: s.rings.length, edges: s.nE, crossings: s.crossings, spots: s.spots.length, obstacles: s.obsU ? s.obsU.length : 0 }; }); },

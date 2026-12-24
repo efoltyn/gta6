@@ -1106,6 +1106,7 @@
       // That is the single worst bug this feature could ship (see the header),
       // so the player special-case stays and stays here.
       canReach: function (t) { return inWater(t); },
+      turn: function () { return s.turn !== false; },
       seize: {
         // The killfeed string. The kit leaves `cause` undefined and
         // seizeOptsFor then writes "mauled by a Great White Shark" in Title
@@ -1579,7 +1580,7 @@
     const mul = underMul(s, s.state);
     if (mul == null) return;              // cruise / vanish / disengage: waterline states
     if (!q) return;
-    s.diveWant = q.depth + draft * mul;
+    s.diveWant = q.depth + draft * mul + (s.state === "circle" || s.state === "scent" ? RING_DEEP[Math.min(4, s.slot || 0)] : 0);
   }
 
   /* IS THIS THE MOMENT? Same shape as strikeWants: every condition is a
@@ -2198,6 +2199,77 @@
     return beginBreach(a, s, why === "strike" ? "strike" : "idle", surf);
   };
 
+  /* ============================================================
+     SEVERAL SHARKS ON ONE BODY ARE A RING, NOT A PILE. Each one's hunt ran by
+     itself: three of them swam the same circle at the same depth and could all
+     bite in the same second. Whoever is on a quarry is in its ring now:
+       slot   0 rides high (the fin), the next ones wider and at other depths
+       turn   one strike at a time; while one goes in the rest circle or come
+              in shut-mouthed, and after it there is a breath before the next
+     Alone, a shark has slot 0 and the turn is always its own.
+     ============================================================ */
+  const RING = [], RING_FREE = new WeakMap(), RING_DEEP = [0, 3.4, 6.8, 1.8, 5];
+  function ring(a, s, q, t) {
+    let mine = null, others = 0, slot = 0, busy = false;
+    for (let i = RING.length - 1; i >= 0; i--) {
+      const r = RING[i];
+      if (r.a === a) { mine = r; continue; }
+      if (r.a.dead || !(Math.abs(t - r.t) < 0.8)) RING.splice(i, 1);
+    }
+    if (!mine) RING.push(mine = { a: a, q: q, t: t });
+    mine.t = t; mine.q = q;
+    let before = true;
+    for (let i = 0; i < RING.length; i++) {
+      const r = RING[i];
+      if (r === mine) { before = false; continue; }
+      if (r.q !== q) continue;
+      others++;
+      if (before) slot++;
+      const st = r.a._hunt && r.a._hunt.st;
+      if (st === "rush" || st === "seize") busy = true;
+    }
+    s.slot = slot;
+    s.turn = !others || (!busy && !(t < (RING_FREE.get(q) || 0)));
+    if (s.orbit0 == null) s.orbit0 = s.opts.orbitR;
+    s.opts.orbitR = s.orbit0 * (1 + 0.32 * Math.min(4, slot));
+    // they go round the same way, as sharks on a carcass do
+    if (others && a._hunt && a._hunt.st === "circle" && RING[0].q === q && RING[0].a._hunt && RING[0].a !== a) a._hunt.orbitDir = RING[0].a._hunt.orbitDir;
+  }
+  function ringStruck(a, t) {
+    const q = a._hunt && a._hunt.quarry;
+    if (q) RING_FREE.set(q, t + 2.2 + hash1((t * 10) | 0) * 2.4);
+  }
+  /* WHO SWIMS HERE besides the player: a survivor bot, or a grown person of the
+     city who is in the water and not over it on a deck. Asked twice a second. */
+  const SWIMMERS = [], _occ = [];
+  let swimT = -9;
+  function swimmers() {
+    const t = clock();
+    if (Math.abs(t - swimT) < 0.5) return SWIMMERS;
+    swimT = t; SWIMMERS.length = 0;
+    const bots = CBZ.bots;
+    if (bots) for (let i = 0; i < bots.length; i++) { const b = bots[i]; if (b && !b.dead && b.swim && b.pos) SWIMMERS.push(b); }
+    if (CBZ.cityPeds && CBZ.waterOccupants) {
+      CBZ.waterOccupants(_occ);
+      for (let i = 0; i < _occ.length; i++) {
+        const o = _occ[i], p = o.kind === "ped" ? o.ref : null;
+        if (!p || p.dead || !p.pos || p.child || p.band === "child" || p.band === "teen" || p.band === "infant" || p.inCar) continue;
+        if (p.pos.y < surfaceAt(p.pos.x, p.pos.z, t) - 0.7) SWIMMERS.push(p);
+      }
+    }
+    return SWIMMERS;
+  }
+  CBZ.sharkSwimmers = swimmers;
+  /* IT IS OVER: it turns to `heading` and swims off under its own power. */
+  CBZ.sharkLeave = function (a, heading, secs) {
+    if (!a || a.dead || a._seizing || a.ridden || a.tamed) return false;
+    const s = ensure(a);
+    s.bail = Math.max(s.bail, secs || 20); s.awayH = heading;
+    if (CBZ.predatorDisengage) { try { CBZ.predatorDisengage(a, secs || 20); } catch (e) {} }
+    onState(a, "disengage");
+    return true;
+  };
+
   // ============================================================
   //  THE ONE ENTRY POINT — ticked by wildlife.js's aquatic branch.
   //  Returns true when the hunt owned this actor's transform.
@@ -2221,7 +2293,8 @@
       // wildlife.js here would run its nearestWater recovery — a hard position
       // set, i.e. a teleport the player would watch happen. Only if it is still
       // wedged after a few seconds do we let that recovery have it.
-      const ok = swim(a, a.heading, s.opts.cruiseSpeed * 0.9, dt);
+      const ok = swim(a, s.awayH != null ? s.awayH : a.heading, s.opts.cruiseSpeed * 0.9, dt);
+      if (s.bail <= 0) s.awayH = null;
       s.wedged = ok ? 0 : (s.wedged || 0) + dt;
       proxy(a, s, dist, dt);
       if (s.wedged > 3.5) { s.wedged = 0; s.owned = false; return false; }
@@ -2244,18 +2317,24 @@
        way it would take you. The stalk machine is the same either way. */
     let quarry = player;
     const senseR = (s.opts && s.opts.senseR) || SENSE_R;
-    if (!(dist < senseR && inWater(player)) && CBZ.bots && CBZ.bots.length) {
+    const held = a._seizing && a._seizing.victim;
+    if (held && !held.dead) quarry = held;
+    else if (!(dist < senseR && inWater(player))) {
       let best = senseR, pick = null;
-      for (let i = 0; i < CBZ.bots.length; i++) {
-        const b = CBZ.bots[i];
-        if (!b || b.dead || !b.swim || !b.pos) continue;
+      const L = swimmers();
+      for (let i = 0; i < L.length; i++) {
+        const b = L[i];
+        if (!b || b.dead || !b.pos) continue;
         const d = Math.hypot(b.pos.x - grp.position.x, b.pos.z - grp.position.z);
         if (d < best) { best = d; pick = b; }
       }
       if (pick) quarry = pick;
     }
     let st = null;
+    const was = s.state;
+    ring(a, s, quarry, clock());
     try { st = hunt(a, quarry, dt, s.opts); } catch (e) { st = null; }
+    if ((was === "rush" || was === "seize") && st !== "rush" && st !== "seize") ringStruck(a, clock());
     if (!st || st === "cruise") {
       if (s.state !== "cruise") onState(a, "cruise");
       proxy(a, s, dist, dt);

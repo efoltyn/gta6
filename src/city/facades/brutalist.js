@@ -51,6 +51,7 @@
   if (!CBZ || !CBZ.registerFacade) return;
 
   CBZ.registerFacade("brutalist", {
+    portal: { t: 2.25, n: 1.22 },       // its piers stand this far out either side of the door (FO.door hangs the number on one)
     label: "Beton Brut",
     // WHAT IT IS MADE OF (city/collapse.js MATERIALS)
     structure: "concrete",

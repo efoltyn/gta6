@@ -736,7 +736,7 @@
     "air:jet-missile": "aam",        // the fighter's rail round
     "air:heli-missile": "atgm",      // the gunship's Hellfire-class
     "armor:tank-main": "shell",      // 120 mm HEAT, tracer, no motor smoke
-    "armor:patriot-map": "patriot",
+    "armor:patriot-map": "pac3",     // what its cells hold
     "armor:mlrs": "mlrs",            // 227 mm guided rocket, 90 kg
   };
   const MUNITION_DEFAULT = "hydra";   // an unnamed launcher (the chop-shop rocket car) fires a 70 mm rocket
@@ -1498,7 +1498,7 @@
     }
     m.group.position.set(fx, fy, fz);
     m.dir.set(target.x - fx, (target.y != null ? target.y : 1) - fy, target.z - fz).normalize();
-    m.life = 0; m.byPlayer = !!byPlayer; m.seek = seek || null; m.route = null; m.site = null; m.fx = null;
+    m.life = 0; m.heard = false; m.camD = null; m.byPlayer = !!byPlayer; m.seek = seek || null; m.route = null; m.site = null; m.fx = null;
     if (m.trail && m.trail.tube && CBZ.smokeTrail) {
       try { CBZ.smokeTrail.shared().close(m.trail.tube); } catch (e) {}
       m.trail.tube = null;
@@ -1523,8 +1523,7 @@
       if (type === "shell") {
         CBZ.sfx("tank_cannon", byPlayer ? undefined : { dist: CBZ.camera ? Math.hypot(fx - CBZ.camera.position.x, fy - CBZ.camera.position.y, fz - CBZ.camera.position.z) : 40, ghost: true });
       } else {
-        const dCam = !byPlayer && CBZ.camera ? Math.hypot(fx - CBZ.camera.position.x, fy - CBZ.camera.position.y, fz - CBZ.camera.position.z) : null;
-        CBZ.sfx("missile_launch", dCam != null ? { dist: dCam, ghost: true } : undefined);
+        if (byPlayer) CBZ.sfx("missile_launch"); else MU.launchSound(fx, fy, fz);
       }
     }
     return m;
@@ -1822,13 +1821,10 @@
     return !!m;                                // false ⇒ pool was at MAX_MISSILES
   };
 
-  // ---- PUBLIC: a map-designated Patriot flight on the SAME missile pool ----
-  // Meteor Shower proved the useful silhouette: a visible body, one coherent
-  // incoming direction and a long smoke train ending in a real impact. A ground
-  // launcher needs a lofted path rather than the disaster's falling rock, so we
-  // attach four cubic control points to the ordinary pooled missile record.
-  // updateMissiles remains the only transform writer and detonate() remains the
-  // only blast owner. No second projectile or explosion engine is introduced.
+  // ---- PUBLIC: a launcher truck's round at a place on the ground, on the SAME pool ----
+  // It leaves along the tube it stood in (opts.dir), burns, coasts over the top and
+  // comes down on the point (weapons/munitions.js path); whatever house stands in the
+  // way of it is what it hits. detonate() stays the one owner of the blast.
   CBZ.cityFireMissileAt = function (x, y, z, target, opts) {
     if (!g || g.mode !== "city" || !target) return false;
     if (CBZ.CONFIG && CBZ.CONFIG.PATRIOT_V1 === false) return false;
@@ -1838,31 +1834,14 @@
     const ty = isFinite(+target.y) ? +target.y : 1.0;
     const dx = tx - x, dz = tz - z, dist = Math.hypot(dx, dz);
     if (dist < 8) return false;                 // never launch back into the truck
-    const ux = dx / dist, uz = dz / dist;
-    /* THE LOFT IS THE WHOLE SILHOUETTE. Meteor Shower reads because the rock
-       crosses a lot of SKY before it arrives; a surface-to-surface round has to
-       climb to do the same. The first pass capped the apex at 105 m and the
-       flight at 6.5 s, which is a sensible ceiling for a 400 m shot and a
-       nearly FLAT skim for a 1.5 km one — the map lets you designate anywhere
-       in the city, so the long shot is the common case, not the edge case.
-       Apex now stays proportional to range (roughly a 1:4 climb) up to a real
-       ceiling, and the clock is paced off distance so the arc reads at any
-       range instead of turning into a tracer. */
-    const rise = Math.max(24, Math.min(220, 18 + dist * 0.22));
-    const apex = Math.max(y, ty) + rise;
-    const targetPoint = { x: tx, y: ty, z: tz };
-    const m = launchMissile(x, y, z, targetPoint, opts.byPlayer !== false, null, opts.munition || MUNITION_BY_SITE[opts.site] || "patriot");
+    const targetPoint = { x: tx, y: ty, z: tz }, type = opts.munition || MUNITION_BY_SITE[opts.site] || "pac3";
+    // (without a tube to ask: forty-five degrees up, towards it)
+    const d = opts.dir || { x: dx / dist * 0.72, y: 0.69, z: dz / dist * 0.72 };
+    const m = launchMissile(x, y, z, targetPoint, opts.byPlayer !== false, null, type, { silent: true });
     if (!m) return false;
-    const lead = Math.min(34, Math.max(10, dist * 0.14));
-    const approach = Math.min(90, Math.max(14, dist * 0.26));
-    const duration = Math.max(1.25, Math.min(8.5, 0.95 + dist / 145));
-    m.route = {
-      t: 0, duration: duration,
-      p0: { x: x, y: y, z: z },
-      p1: { x: x + ux * lead, y: apex, z: z + uz * lead },
-      p2: { x: tx - ux * approach, y: apex - rise * 0.08, z: tz - uz * approach },
-      p3: targetPoint,
-    };
+    m.dir.set(d.x, d.y, d.z).normalize();
+    m.group.lookAt(x + m.dir.x, y + m.dir.y, z + m.dir.z);
+    m.route = MU.path({ x: x, y: y, z: z }, m.dir, targetPoint, { burn: m.spec.burn, dive: opts.dive || 0.95 });
     m.site = opts.site || "armor:patriot-map";
     // THE OWNER NAMED THE CLOUD: "explode on impact with the beautiful rpg
     // cloud". So the warhead identity travels WITH the round and detonate()
@@ -1874,7 +1853,7 @@
     patriotStats.launches++;
     patriotStats.lastFlight = {
       from: { x: x, y: y, z: z }, to: { x: tx, y: ty, z: tz },
-      distance: +dist.toFixed(1), apex: +apex.toFixed(1), duration: +duration.toFixed(2),
+      distance: +dist.toFixed(1), length: +m.route.len.toFixed(1),
     };
     return true;
   };
@@ -1888,7 +1867,7 @@
       if (!live) {
         const q = m.route, p = m.group.position;
         live = { x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2),
-          progress: q.duration > 0 ? +(q.t / q.duration).toFixed(3) : 1, munition: m.type, burning: m.life < m.spec.burn };
+          progress: +q.u.toFixed(3), munition: m.type, burning: m.life < m.spec.burn };
       }
     }
     const st = MU.stats();
@@ -2319,7 +2298,7 @@
         p.y = Math.max(S.fy, ground + 1.5);
         if (u.booster) u.booster.visible = true;
         if (u.wings) u.wings.scale.set(0.12, 0.12, 1);
-        if (CBZ.sfx) CBZ.sfx("missile_launch");
+        MU.launchSound(S.fx, S.fy, S.fz);
       }
       const cg = Math.cos(S.gam);
       m.dir.set(Math.sin(S.psi) * cg, Math.sin(S.gam), Math.cos(S.psi) * cg);
@@ -2470,6 +2449,13 @@
     for (let i = 0; i < jets.length; i++) near(jets[i]);
     return (m.last = best);
   }
+  // going over your head: once, when it is as near as it will come
+  function flyBy(m, p) {
+    const c = CBZ.camera; if (!c || m.heard || m.life < 0.6) return;
+    const d = Math.hypot(c.position.x - p.x, c.position.y - p.y, c.position.z - p.z), was = m.camD;
+    m.camD = d; if (was == null || d <= was) return;
+    m.heard = true; if (was < 170 && CBZ.sfx) CBZ.sfx("missile_launch", { dist: was * 0.6, delay: was / 343, ghost: true, pitch: 0.62, volume: 0.7 });
+  }
   function updateMissiles(dt, r) {
     for (let i = missiles.length - 1; i >= 0; i--) {
       const m = missiles[i];
@@ -2510,25 +2496,15 @@
         }
       }
       const prevX = p.x, prevY = p.y, prevZ = p.z;
-      let routeHit = false, step = 0;
+      let routeHit = false, step = 0, met = null;
       if (m.route) {
         const q = m.route;
-        q.t = Math.min(q.duration, q.t + dt);
-        const u = q.duration > 0 ? q.t / q.duration : 1;
-        const v = 1 - u, vv = v * v, uu = u * u;
-        p.x = vv * v * q.p0.x + 3 * vv * u * q.p1.x + 3 * v * uu * q.p2.x + uu * u * q.p3.x;
-        p.y = vv * v * q.p0.y + 3 * vv * u * q.p1.y + 3 * v * uu * q.p2.y + uu * u * q.p3.y;
-        p.z = vv * v * q.p0.z + 3 * vv * u * q.p1.z + 3 * v * uu * q.p2.z + uu * u * q.p3.z;
-        // Analytic tangent keeps the missile body aligned to the actual curve.
-        m.dir.set(
-          3 * vv * (q.p1.x - q.p0.x) + 6 * v * u * (q.p2.x - q.p1.x) + 3 * uu * (q.p3.x - q.p2.x),
-          3 * vv * (q.p1.y - q.p0.y) + 6 * v * u * (q.p2.y - q.p1.y) + 3 * uu * (q.p3.y - q.p2.y),
-          3 * vv * (q.p1.z - q.p0.z) + 6 * v * u * (q.p2.z - q.p1.z) + 3 * uu * (q.p3.z - q.p2.z)
-        );
-        if (m.dir.lengthSq() > 1e-6) m.dir.normalize();
-        m.group.lookAt(p.x + m.dir.x, p.y + m.dir.y, p.z + m.dir.z);
+        routeHit = MU.pathStep(q, dt);
+        p.set(q.x, q.y, q.z); m.dir.set(q.dx, q.dy, q.dz);
+        m.group.lookAt(p.x + q.dx, p.y + q.dy, p.z + q.dz);
         step = Math.hypot(p.x - prevX, p.y - prevY, p.z - prevZ);
-        routeHit = u >= 1;
+        // a house or a hill in its way (once it is clear of its own truck)
+        met = m.life > 0.25 && step > 0 ? sweepStep(prevX, prevY, prevZ, p.x, p.y, p.z) : null;
       } else {
         // After motor burnout, bleed speed cleanly and arc slightly under gravity
         if (m.life >= sp.burn) {
@@ -2541,7 +2517,7 @@
         p.x += m.dir.x * step; p.y += m.dir.y * step; p.z += m.dir.z * step;
       }
       m.life += dt;
-      if (dt > 0) m.speed = step / dt;
+      if (dt > 0) m.speed = m.route ? m.route.v : step / dt;
       /* MOTOR + TRAIL (weapons/munitions.js). */
       const tx = p.x - m.dir.x * half, ty = p.y - m.dir.y * half, tz = p.z - m.dir.z * half;
       if (m.life < sp.burn) {
@@ -2583,9 +2559,12 @@
         return false;
       }
       // detonate ONLY on genuine impact: ground, building/vehicle, or real proximity fuse.
-      let hit = routeHit || !!m.spent, airburst = !!m.spent, hx = p.x, hy = p.y, hz = p.z;
+      flyBy(m, p);
+      let hit = routeHit || !!met || !!m.spent, airburst = !!m.spent, hx = p.x, hy = p.y, hz = p.z;
       let hitCol = null, hitNormal = null;
-      if (routeHit && m.route) {
+      if (met) {
+        hx = met.x; hy = met.y; hz = met.z; hitNormal = met.normal;
+      } else if (routeHit && m.route) {
         hx = m.route.p3.x; hy = m.route.p3.y; hz = m.route.p3.z;
       } else if (!m.route && missilePaceOn() && step > 0) {
         const contact = {};
@@ -2650,7 +2629,9 @@
         }
         const hitInfo = {
           dirx: m.dir ? m.dir.x : 0,
+          diry: m.dir ? m.dir.y : 0,
           dirz: m.dir ? m.dir.z : 0,
+          speed: m.speed, lot: met ? met.lot : null,
           normal: hitNormal,
           struck: hitCol ? { kind: "collider", c: hitCol } : null,
           airburst: airburst,
@@ -2720,7 +2701,7 @@
      LOOK (the Patriot/MLRS "rpg cloud"); it never changes the charge. */
   // tomahawk is its own munition-table row; the ballistic body borrows the
   // heaviest general-purpose bomb row the table already prices
-  const ROUND_ROW = { aam: "aam", atgm: "hellfire", hydra: "hydra", mlrs: "rocket227", patriot: "patriot", shell: "shell",
+  const ROUND_ROW = { aam: "aam", atgm: "hellfire", hydra: "hydra", mlrs: "rocket227", patriot: "patriot", pac3: "patriot", shell: "shell",
     tomahawk: "tomahawk", iskander: "mk84" };
   function detonate(x, y, z, byPlayer, fx, type, hit) {
     const row = ROUND_ROW[type] || "missile";
@@ -2728,7 +2709,7 @@
     if (fx && fx.kind) o.fx = { kind: fx.kind };
     // a long-range round says which way it was going and what it struck
     if (hit) {
-      o.dirx = hit.dirx; o.dirz = hit.dirz;
+      o.dirx = hit.dirx; o.diry = hit.diry; o.dirz = hit.dirz; if (hit.speed) o.vel = hit.speed;
       if (hit.normal) o.normal = hit.normal;
       if (hit.struck) o.struck = hit.struck;
       if (hit.by != null) o.by = hit.by;
