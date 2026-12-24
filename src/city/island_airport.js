@@ -414,6 +414,8 @@
   function cityUnseat(a, opts) {
     if (!a || !a.group) return false;
     opts = opts || {};
+    // NOBODY STEPS OUT OF AN AEROPLANE THAT FLIES: whoever would run runs nowhere, and stays where he sits
+    { const h = a._npcAttached && a._npcAttached.parent; if (h && h.userData && h.userData.cabin && h.position.y > 3 && !a.dead && !opts.keepPose) return false; }
     a._seatHold = false;
     if (opts.seat && opts.seat.occupant === a) opts.seat.occupant = null;
     /* ---- A BODY LEAVES AN AIRCRAFT THROUGH THE DOOR ----------------------
@@ -705,6 +707,8 @@
     if (rec && cabinState.rec !== rec) return false;
     return true;
   };
+  // Where in it: metres along (nose +) and across
+  CBZ.cityCabinPlace = function (rec) { const P = CBZ.player, c = rec && rec.group && rec.group.userData.cabin; if (!c || !c.walk) return null; const l = cabinLocal(rec, P.pos.x, P.pos.z); return { x: l.x, z: l.z, deck: l.x > c.walk.wall }; };
   // Where the flight deck is, in world space, for a caller that needs to walk
   // the player to it. Null when this airframe has no reachable flight deck.
   CBZ.cityCabinFlightDeck = function (rec) {
@@ -730,6 +734,12 @@
       const a = s.occupant;
       if (a === CBZ.player) { s.occupant = null; continue; }
       if (!a || !a.group) continue;
+      if (rec.group.position.y > 3) {
+        // up there they are sent back into the cabin, to the first free seats
+        let to = null; for (const q of cab.seats) if (!q.cockpit && q.pose !== "stand" && !q.occupant && q.kind === "aircraft-seat" && (!to || q.x > to.x)) to = q;
+        if (!to || a.dead || !CBZ.npcLife || !CBZ.npcLife.attach) continue; s.occupant = null; to.occupant = a; n++;
+        CBZ.npcLife.attach(a, rec.group, { x: to.x, y: to.y, z: to.z, yaw: to.heading == null ? Math.PI / 2 : to.heading, pose: "sit", state: "sit", cushionH: to.cushionH, floorBelow: to.floorBelow }); continue;
+      }
       // put them down on the apron beside the forward door, spaced apart
       const out = cabinWorld(rec, cab.doorX, -(4.6 + n * 1.4) * (cab.scale || 1));
       cityUnseat(a, { seat: s, state: "walk", x: out.x, z: out.z, ground: true });
@@ -1038,6 +1048,7 @@
     deplanes.length = 0;
   }
   CBZ.cityDeplaning = function (rec) { const d = deplaneOf(rec); return d ? d.queue.length + d.walking.length : 0; };
+  CBZ.cityDeplaneStop = function (rec) { const d = deplaneOf(rec); if (d) d.queue.length = 0; };      // (who still sits stays)
   // where the foot of its stairs is
   CBZ.cityStairFoot = function (rec, n) { const g = rec && rec.group, c = g && g.userData.cabin; return c ? doorFootWorld(g, c, n || 0) : null; };
   // Census for the audit: how many arcs are live and how many bodies are on
