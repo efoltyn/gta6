@@ -5335,8 +5335,9 @@
       if (dr.colIn && (dr.t > 0.30 || (dr._who && dr._pw === dr._who && dr._palmL && !dr._pull && dr._ps < 0.6))) {
         CBZ.colliderRemove(dr.col);
         dr.colIn = false;
-        // the doorway is open; the leaf standing in the room is solid (systems/doorleaf.js)
-        if (CBZ.doorLeaf) CBZ.doorLeaf.set(dr, [dr.pivot, dr.pivot2], true);
+        // the doorway is open; the leaf standing in the room is solid (systems/doorleaf.js). A terminal's glass slides
+        // along its own wall (city/airport_kit.js door): no leaf stands in the room, and its pivot is a number, no Object3D
+        if (CBZ.doorLeaf && !dr.sliding) CBZ.doorLeaf.set(dr, [dr.pivot, dr.pivot2], true);
       } else if (!dr.colIn && dr.t < 0.25) {
         // leaf is shut. If someone is still standing in the gap, hold it open a
         // beat longer rather than trapping them; otherwise re-solidify the wall.
