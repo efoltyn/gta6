@@ -552,14 +552,18 @@
   }
 
   // (whole: only if all of it is in the picture, for whoever keeps the answer while the lens turns a little)
+  /* NO NUMBER IS HANDED OVER IN A CALL HERE, they are laid in Q. A fraction given to a function that is not written out in its
+     caller is put in a little object of its own by Chrome's engine: the picks of a turn of the head ask this of thousands of
+     pieces, six numbers each, and that alone was a megabyte a frame (24 Dec 2026). Q: 0 to 5 the box, 6 the wider, 7 the depth. */
+  const Q = new Float64Array(8);
   function isBoxOccluded(minX, minY, minZ, maxX, maxY, maxZ, pad, whole) {
+    Q[0] = minX; Q[1] = minY; Q[2] = minZ; Q[3] = maxX; Q[4] = maxY; Q[5] = maxZ; Q[6] = pad != null ? pad : 1.2; return boxIn(whole === true);
+  }
+  function boxIn(whole) {
     if (!occValid) return false;
     if (!sameLens()) { if (!nearLens()) return false; whole = true; }
     A.occTests++;
-    const p = pad != null ? pad : 1.2;
-    const x0 = minX - p, x1 = maxX + p;
-    const y0 = minY - p, y1 = maxY + p;
-    const z0 = minZ - p, z1 = maxZ + p;
+    const p = Q[6], x0 = Q[0] - p, x1 = Q[3] + p, y0 = Q[1] - p, y1 = Q[4] + p, z0 = Q[2] - p, z1 = Q[5] + p;
     if (occCamX >= x0 && occCamX <= x1 && occCamY >= y0 && occCamY <= y1 && occCamZ >= z0 && occCamZ <= z1) return false;
 
     const m = occVP;
@@ -587,12 +591,13 @@
     const px1 = sMaxX < OCC_W - 2 ? (Math.ceil(sMaxX) + 1) : (OCC_W - 1);
     const py0 = sMinY > 1 ? (Math.floor(sMinY) - 1) : 0;
     const py1 = sMaxY < OCC_H - 2 ? (Math.ceil(sMaxY) + 1) : (OCC_H - 1);
-    const testInvW = 1.0 / Math.max(0.2, minW - 1.2);
+    Q[7] = 1.0 / Math.max(0.2, minW - 1.2);
 
-    return rectHid(px0, px1, py0, py1, testInvW);
+    return rectHid(px0, px1, py0, py1);
   }
-  // are all of these pixels nearer than that already
-  function rectHid(px0, px1, py0, py1, testInvW) {
+  // are all of these pixels nearer than that (Q[7]) already
+  function rectHid(px0, px1, py0, py1) {
+    const testInvW = Q[7];
     // Level-2 Top Hi-Z (16x9) instant accept for large/mid screen boxes
     const tx0 = px0 >> 4, tx1 = px1 >> 4, ty0 = py0 >> 4, ty1 = py1 >> 4;
     let topOk = true;
@@ -630,8 +635,10 @@
      It knows already where the piece lies in the lens: a to the right, c up, f ahead, r its ball. What reaches over the edge of
      the picture is not hidden: its picks stand until the lens has turned a degree and a half or gone half a metre, and nothing
      was drawn out there to hide it (the houses' boxes are 1.15 m inside their walls: that is what the half metre costs). */
-  const OC = CBZ.occ = { on: false, stamp: 0, x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: 0, kx: 0, ky: 0, tests: 0, hits: 0, hid: ballHid, box: boxHid, wall: wallHid, indoors: indoors, house: house };
-  function ballHid(a, c, f, r) {
+  const OC = CBZ.occ = { on: false, q: Q, stamp: 0, x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: 0, kx: 0, ky: 0, tests: 0, hits: 0, hid: ballHid, box: boxHid, inHouse: inHouse, wall: wallHid, indoors: indoors, house: house };
+  // (q: a, c, f, r)
+  function ballHid() {
+    const a = Q[0], c = Q[1], f = Q[2], r = Q[3];
     const n = f - r; if (n < 3) return false;
     const e = f + r, l = a - r, h = a + r, b = c - r, t = c + r;
     const x0 = (l < 0 ? l / n : l / e) * OC.kx + OCC_W / 2, x1 = (h > 0 ? h / n : h / e) * OC.kx + OCC_W / 2;
@@ -639,11 +646,11 @@
     const y0 = (b < 0 ? b / n : b / e) * OC.ky + OCC_H / 2, y1 = (t > 0 ? t / n : t / e) * OC.ky + OCC_H / 2;
     if (y0 < 4 || y1 > OCC_H - 4) return false;
     OC.tests++;
-    if (!rectHid(Math.floor(x0) - 1, Math.ceil(x1), Math.floor(y0) - 1, Math.ceil(y1), 1 / (n - 0.5))) return false;
+    Q[7] = 1 / (n - 0.5); if (!rectHid(Math.floor(x0) - 1, Math.ceil(x1), Math.floor(y0) - 1, Math.ceil(y1))) return false;
     OC.hits++; return true;
   }
-  // the same of a box in the world, as wide as it is and w metres more to every side (a street's things are twelve metres wide and three high: their ball stands over the roofs)
-  function boxHid(B, i, w) { OC.tests++; const r = isBoxOccluded(B[i] - w, B[i + 1] - 0.3, B[i + 2] - w, B[i + 3] + w, B[i + 4] + 0.3, B[i + 5] + w, 0, true); if (r) OC.hits++; return r; }
+  // the same of a box in the world, the six numbers from B[i] on, as wide as it is and more to every side, 2 m (wide) or 0.4 (a street's things are twelve metres wide and three high: their ball stands over the roofs)
+  function boxHid(B, i, wide) { OC.tests++; const w = wide ? 2 : 0.4; Q[0] = B[i] - w; Q[1] = B[i + 1] - 0.3; Q[2] = B[i + 2] - w; Q[3] = B[i + 3] + w; Q[4] = B[i + 4] + 0.3; Q[5] = B[i + 5] + w; Q[6] = 0; if (!boxIn(true)) return false; OC.hits++; return true; }
   // an upright sheet from a to b, y0 to y1: what lies beyond it, seen through it, is hidden when all of it is (the far sea: world/water_spec.js)
   function wallHid(ax, az, bx, bz, y0, y1) {
     if (!occValid || !sameLens() && !nearLens()) return false;
@@ -654,49 +661,56 @@
       if (w < near) near = w; if (sx < x0) x0 = sx; if (sx > x1) x1 = sx; if (sy < v0) v0 = sy; if (sy > v1) v1 = sy;
     }
     if (x0 < 4 || x1 > OCC_W - 4 || v0 < 4 || v1 > OCC_H - 4) return false;
-    OC.tests++; if (!rectHid(Math.floor(x0) - 1, Math.ceil(x1), Math.floor(v0) - 1, Math.ceil(v1), 1 / (near - 0.5))) return false;
+    OC.tests++; Q[7] = 1 / (near - 0.5); if (!rectHid(Math.floor(x0) - 1, Math.ceil(x1), Math.floor(v0) - 1, Math.ceil(v1))) return false;
     OC.hits++; return true;
   }
   /* WHAT STANDS IN A HOUSE IS NOT HIDDEN BY THAT HOUSE: one looks in at its windows. The picture of depths does not know which
      house it was, so a piece that seems hidden and stands in one is hidden only when the whole house is, behind others.
-     indoors(x, y, z): it stands in a house that is not. (The houses in squares of 32 m, made again when there are more.) */
-  const HS = 32, hq = (i, j) => (i + 2048) * 4096 + j + 2048; let hGrid = null, hN = -1, hRoot = null, hFrame = 0;
+     indoors(x, y, z): it stands in a house that is not (inHouse: the same of what lies in q: a middle, and half of the box to each side). (The houses in squares of 32 m, made again when there are more.) */
+  const HS = 32, hq = (i, j) => (i + 2048) * 4096 + j + 2048; let hGrid = null, hN = -1, hRoot = null, hFrame = 0, hL = null, hAt = null, hHid = null, hB = null;      // (the squares hold numbers: which house of the list)
   function houses() {
     const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root, L = root && root.userData && root.userData.shells; if (!L) return null;
     if (hGrid && hRoot === root && hN === L.length) return hGrid;
-    hGrid = new Map(); hRoot = root; hN = L.length;
+    hGrid = new Map(); hRoot = root; hN = L.length; hL = L; hAt = new Int32Array(hN).fill(-1); hHid = new Uint8Array(hN); hB = new Float64Array(hN * 6);
     for (let i = 0; i < L.length; i++) {
       const b = L[i]; if (!b || !(b.w > 0) || !(b.d > 0) || !(b.h > 0) || b.w > 400 || b.d > 400) continue;
-      for (let a = Math.floor((b.ox - b.w / 2) / HS); a <= Math.floor((b.ox + b.w / 2) / HS); a++) for (let c = Math.floor((b.oz - b.d / 2) / HS); c <= Math.floor((b.oz + b.d / 2) / HS); c++) { const k = hq(a, c), q = hGrid.get(k); if (q) q.push(b); else hGrid.set(k, [b]); }
+      for (let a = Math.floor((b.ox - b.w / 2) / HS); a <= Math.floor((b.ox + b.w / 2) / HS); a++) for (let c = Math.floor((b.oz - b.d / 2) / HS); c <= Math.floor((b.oz + b.d / 2) / HS); c++) { const k = hq(a, c), q = hGrid.get(k); if (q) q.push(i); else hGrid.set(k, [i]); }
     }
     return hGrid;
   }
   // the house a place belongs to, its trim and sills with it (pad metres off its walls), or null
   function house(x, y, z, pad) {
-    const H = houses(), q = H && H.get(hq(Math.floor(x / HS), Math.floor(z / HS))); if (!q) return null;
-    for (let i = 0; i < q.length; i++) { const b = q[i], by = b.group && b.group.position ? b.group.position.y || 0 : 0; if (Math.abs(x - b.ox) <= b.w / 2 + pad && Math.abs(z - b.oz) <= b.d / 2 + pad && y >= by + 0.6 && y <= by + b.h + 6) return b; }
+    const H = houses(), L = hL, q = H && H.get(hq(Math.floor(x / HS), Math.floor(z / HS))); if (!q) return null;
+    for (let i = 0; i < q.length; i++) { const b = L[q[i]], by = b.group && b.group.position ? b.group.position.y || 0 : 0; if (Math.abs(x - b.ox) <= b.w / 2 + pad && Math.abs(z - b.oz) <= b.d / 2 + pad && y >= by + 0.6 && y <= by + b.h + 6) return b; }
     return null;
   }
   // (a box's middle, and half of it to each side: any part of it that is inside a house counts)
-  function indoors(x, y, z, hx, hy, hz) {
-    const H = houses(); if (!H) return false;
-    const ax = (hx || 0) - 0.5, az = (hz || 0) - 0.5, ay = hy || 0, i0 = Math.floor((x - Math.max(0, ax)) / HS), i1 = Math.floor((x + Math.max(0, ax)) / HS), k0 = Math.floor((z - Math.max(0, az)) / HS), k1 = Math.floor((z + Math.max(0, az)) / HS);
+  function indoors(x, y, z, hx, hy, hz) { Q[0] = x; Q[1] = y; Q[2] = z; Q[3] = hx || 0; Q[4] = hy || 0; Q[5] = hz || 0; return inHouse(); }
+  function inHouse() {
+    const H = houses(); if (H === null) return false;
+    const x = Q[0], y = Q[1], z = Q[2], ax = Q[3] - 0.5, az = Q[5] - 0.5, ay = Q[4], wx = ax > 0 ? ax : 0, wz = az > 0 ? az : 0;
+    const i0 = Math.floor((x - wx) / HS), i1 = Math.floor((x + wx) / HS), k0 = Math.floor((z - wz) / HS), k1 = Math.floor((z + wz) / HS);
     if (i1 - i0 > 4 || k1 - k0 > 4) return true;
     for (let a = i0; a <= i1; a++) for (let c = k0; c <= k1; c++) {
-      const q = H.get(hq(a, c)); if (!q) continue;
+      const q = H.get(hq(a, c)); if (q === undefined) continue;
       for (let i = 0; i < q.length; i++) {
-        const b = q[i], by = b.group && b.group.position ? b.group.position.y || 0 : 0;
-        if (Math.abs(x - b.ox) > b.w / 2 + ax || Math.abs(z - b.oz) > b.d / 2 + az || y + ay < by || y - ay > by + b.h) continue;
-        if (b._occAt !== hFrame) { b._occAt = hFrame; b._occHid = isBoxOccluded(b.ox - b.w / 2, by, b.oz - b.d / 2, b.ox + b.w / 2, by + b.h, b.oz + b.d / 2, 0.4, true); }
-        if (!b._occHid) return true;
+        const n = q[i], o = n * 6; if (hAt[n] !== hFrame) houseNow(n);
+        if (x + ax < hB[o] || x - ax > hB[o + 3] || z + az < hB[o + 2] || z - az > hB[o + 5] || y + ay < hB[o + 1] || y - ay > hB[o + 4]) continue;
+        if (hHid[n] === 0) { Q[0] = hB[o]; Q[1] = hB[o + 1]; Q[2] = hB[o + 2]; Q[3] = hB[o + 3]; Q[4] = hB[o + 4]; Q[5] = hB[o + 5]; Q[6] = 0.4; hHid[n] = boxIn(true) ? 1 : 2; }
+        if (hHid[n] === 2) return true;
       }
     }
     return false;
   }
+  // where a house stands in this frame (what falls, falls: its floor is read again), and that nobody has asked yet whether it is hidden
+  function houseNow(n) {
+    const b = hL[n], o = n * 6, by = b.group && b.group.position ? b.group.position.y || 0 : 0; hAt[n] = hFrame; hHid[n] = 0;
+    hB[o] = b.ox - b.w / 2; hB[o + 1] = by; hB[o + 2] = b.oz - b.d / 2; hB[o + 3] = b.ox + b.w / 2; hB[o + 4] = by + b.h; hB[o + 5] = b.oz + b.d / 2;
+  }
   CBZ.isBoxOccluded = isBoxOccluded;
   CBZ.isSphereOccluded = function (x, y, z, r) {
     if (!occValid) return false;
-    return isBoxOccluded(x - r, y - r, z - r, x + r, y + r, z + r, 0.35);
+    Q[0] = x - r; Q[1] = y - r; Q[2] = z - r; Q[3] = x + r; Q[4] = y + r; Q[5] = z + r; Q[6] = 0.35; return boxIn(false);
   };
   CBZ.viewOcclusionValid = function () { return occValid; };
   CBZ.viewOcclusionShadowFrame = function () { return occShadowFrame; };
@@ -776,7 +790,7 @@
           if ((!f || now - f.at >= FOG_REMEASURE_MS) && fogMeasures > 0) { fogMeasures--; A.fogMeasures++; f = moverSphere(o, now); }
           if (f && f.ok) { cx = o.position.x; cy = o.position.y; cz = o.position.z; r = f.r; }
         }
-        if (r >= 0 && Math.hypot(cx - SG.x, cz - SG.z) - r > reach) {
+        if (r >= 0 && Math.sqrt((cx - SG.x) * (cx - SG.x) + (cz - SG.z) * (cz - SG.z)) - r > reach) {
           let sc = o._cbzSafe;
           if ((!sc || sc.kids !== o.children.length) && safeChecks > 0) { safeChecks--; sc = { safe: fogSafeTree(o), kids: o.children.length }; o._cbzSafe = sc; }
           if (sc && sc.safe && sc.kids === o.children.length) {
