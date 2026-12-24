@@ -928,7 +928,10 @@
     nearPeds = [];
   }
 
-  function buildField(city, ap) {
+  function buildField(city, ap) { const it = fieldSteps(city, ap); while (!it.next().done); }
+  // (a vehicle or two to a piece: airport_kit.js P.rest)
+  function* fieldSteps(city, ap) {
+    const K = CBZ.airfieldParts, rest = K && K.rest || function* () {};
     const f = deriveField(ap);
     if (!f) return;
     const root = city.root;
@@ -946,7 +949,7 @@
 
     // ---- pave what we drive on: PAINT in the field's own canvas
     if (ap.paint) {
-      ap.paint(function (P) {
+      yield* (ap.paint.steps || function* (fn) { ap.paint(fn); })(function (P) {
         const ASPH = 0x3e4145, W = 0xe9ecef;
         // the tail lane and the two links: edge lines + dashed centre on the concrete
         for (const z of [f.laneZ - 3.5, f.laneZ + 3.5]) P.line([[f.westX - 3.5, z], [f.eastX + 3.5, z]], 0.18, W);
@@ -965,9 +968,11 @@
     // A FIELD WITH AEROPLANES COMING AND GOING ALL DAY (systems/airline.js): nobody drives about on its taxiway, under
     // its wings or up to its doors; the push has a tug of its own and an airliner its own stair
     if (ap.busy) for (const k of ["followme", "inspect", "stairs", "tug", "fuel"]) delete f.routes[k];
+    yield* rest();
     for (const k in f.routes) if (!validateRoute(f.routes[k])) delete f.routes[k];
     nudged += nudgeNodes(f);
 
+    yield* rest();
     // ---- the service network as road records (axis-aligned fields only:
     //      a road record cannot carry a bearing)
     const ax = Math.min(Math.abs(Math.sin(ap.yaw)), Math.abs(Math.cos(ap.yaw))) < 0.03;
@@ -1004,13 +1009,13 @@
       for (const k in extra) o[k] = extra[k];
       return o;
     }
-    let p = place("tug", 0.15);
+    yield* rest(); let p = place("tug", 0.15);
     if (p) spawn(buildTug(0xe8c020), base(p, { kind: "tug", name: "Pushback Tug", color: 0xe8c020, value: 11000, maxV: 6.0, acc: 3.0, brake: 6.0, turnK: 0.002 }));
-    p = place("baggage", 0.55);
+    yield* rest(); p = place("baggage", 0.55);
     const tractor = !p ? null : spawn(buildBaggageTractor(0xd8dbdf), base(p, { kind: "baggage", name: "Baggage Tractor", color: 0xd8dbdf, value: 7000, maxV: 4.2, acc: 2.2, brake: 5.0, turnK: 0.02 }));
     if (tractor && p) {
       const nCarts = 2 + ((h01(p.x, p.z, 5401) * 2) | 0);
-      for (let i = 0; i < nCarts; i++) {
+      for (let i = 0; i < nCarts; i++) { yield* rest();
         const cart = buildCart(p.x, p.z, i);
         cart.grp.userData.dynamic = true;
         cart.grp.userData.airsidePart = true;
@@ -1021,13 +1026,13 @@
       }
       for (let s = 0; s <= 16; s++) tractor.trail.push({ x: p.x - Math.sin(p.heading) * s * 0.8, z: p.z - Math.cos(p.heading) * s * 0.8 });
     }
-    p = place("catering", 0.78);
+    yield* rest(); p = place("catering", 0.78);
     if (p) spawn(buildCatering(0xe6e9ec), base(p, { kind: "catering", name: "Catering Lift", color: 0xe6e9ec, value: 14000, maxV: 4.6, acc: 2.0, brake: 5.0, turnK: 0.03 }));
-    p = place("fuel", 0.35);
+    yield* rest(); p = place("fuel", 0.35);
     if (p) spawn(buildBowser(0x2f4d78), base(p, { kind: "fuel", name: "Fuel Bowser", color: 0x2f4d78, value: 18000, maxV: 4.4, acc: 1.8, brake: 4.6, turnK: 0.035 }));
-    p = place("stairs", 0.25);
+    yield* rest(); p = place("stairs", 0.25);
     if (p) spawn(buildStairs(0xdcdfe2), base(p, { kind: "stairs", name: "Airstairs Truck", color: 0xdcdfe2, value: 16000, maxV: 3.6, acc: 1.6, brake: 4.4, turnK: 0.03 }));
-    p = place("followme", 0.42);
+    yield* rest(); p = place("followme", 0.42);
     if (p) spawn(buildFollowMe(), base(p, { kind: "followme", name: "Follow-Me Car", body: "sedan", style: "sedan", color: 0xf2c010, value: 9000, maxV: 11.0, acc: 4.5, brake: 8.0, turnK: 0.0016 }));
 
     // ---- the ramp crew: a marshaller off the first stand's starboard wingtip,
@@ -1055,6 +1060,7 @@
   }
   // one field, raised by itself (frontier/airports.js)
   CBZ.airsideField = function (city, ap) { if (on()) { try { buildField(city, ap); } catch (e) { console.error("[airside]", ap && ap.id, e); } } };
+  CBZ.airsideField.steps = function* (city, ap) { if (on()) { try { yield* fieldSteps(city, ap); } catch (e) { console.error("[airside]", ap && ap.id, e); } } };
   // an aeroplane that was not there when the field was (systems/airline.js): everybody drives round it
   CBZ.airsideCraft = function (grp) {
     const d = grp && grp.userData && grp.userData.aircraftDims; if (!d) return;
