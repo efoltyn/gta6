@@ -391,12 +391,14 @@
     }
     reuse(["roadrules.js","waterfield.js","highways.js"]);
     add("ground",ground);
+    if(F.lands)add("lands",C.steps(F.lands.steps));                                                     // (whose ground it is, once there is ground: lands.js)
     if(level>=1)add("roads",F.roads);
     if(level>=2){
       add("towns",F.settlements);
       add("motels",F.lodgings);
       add("crew houses",F.crewHouses);
       if(F.seatsStand)add("seats",F.seatsStand);
+      if(F.borderStands)add("borders",F.borderStands);
       for(const b of legacy)if(b.bootKey==="lm:precinct_site.js")add("precinct",b.fn);
     }
     if(level>=3)add("estates",F.estates);
