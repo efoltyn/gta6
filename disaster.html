@@ -468,7 +468,7 @@ document.body.appendChild(b);}}catch(e){}})();
      the streamer, farcull and the scatter hand-overs read (CBZ.sight()). -->
 <script src="src/core/sight.js?v=perf1226a+airhz1220"></script>
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
-<script src="src/core/lodlights.js?v=book1+book1224+slice1224"></script>
+<script src="src/core/lodlights.js?v=slices1+book1224+slice1224"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
 <script src="src/core/citystream.js?v=perf1224s+jail4"></script>
 <script src="src/core/seed.js?v=w09290242x"></script>
@@ -678,7 +678,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- SOLDIER KIT (entities/combatkit.js): plate carriers, helmets, eye pro,
      gloves, knee pads, real camouflage (warlord/camo.js, shared) fitted to the
      body; and what the kit stops (systems/armour.js, CBZ.armour.resolve). -->
-<script src="src/warlord/camo.js?v=spikes3b+slice1224"></script>
+<script src="src/warlord/camo.js?v=slices1+slice1224"></script>
 <script src="src/systems/armour.js?v=inf1028c"></script>
 <script src="src/entities/combatkit.js?v=spikes3b"></script>
 <!-- NPC War's country table (pure data, no DOM): with it combatKit.nation(id)
@@ -858,7 +858,7 @@ document.body.appendChild(b);}}catch(e){}})();
      (city) buys one shadowless SpotLight + floor pool, toggled through
      CBZ.playerFlashlight. After weapons/flashlight.js (the model) and
      prisonnight.js (CBZ.prisonLights.level prices the dark). -->
-<script src="src/systems/playerflashlight.js?v=war1222za+trolley1222b+slice1224"></script>
+<script src="src/systems/playerflashlight.js?v=slices1+trolley1222b+slice1224"></script>
 <!-- HOW LIT IS THIS SPOT (CBZ.lightAt), for the city's night: the lamps that
      burn (core/lodlights.js), the moon, rooms, torches and headlights. After
      fixtures.js (it is a rig of it), brain.js (every eye reads it) and
@@ -1520,7 +1520,7 @@ document.body.appendChild(b);}}catch(e){}})();
      per-car occupancy map). Before playercars.js (dressCabin upholsters its
      seats) and vehicles.js / boarding.js / passengerseat.js (all read it). -->
 <script src="src/city/carseats.js?v=r42a+slump1209"></script>
-<script src="src/city/playercars.js?v=sp1224a+slice1224"></script>
+<script src="src/city/playercars.js?v=slices1+slice1224"></script>
 <!-- systems/volfx.js: the volumetric fireball / smoke / fire (raymarched boxes
      fitted to the room) + spark streaks, and THE shared 3D noise atlas
      (CBZ.volNoise) that city/nukefx.js also marches. Before crashfx (its
@@ -2136,7 +2136,7 @@ document.body.appendChild(b);}}catch(e){}})();
      metre 683 pedestrians tried to walk went into geometry, 37 of them grinding
      for over 1.5 s at a time. The window is 320 m around the player (peds stop
      drawing at 95 m), marked across frames so a rebuild is never a hitch. -->
-<script src="src/systems/fullmap.js?v=spikes3+sl1+slice1224"></script>
+<script src="src/systems/fullmap.js?v=slices1+sl1+slice1224"></script>
 
 <!-- cinematic death gore — shared by both games; loads before loop.js so its
      always-updater is in the sort -->
@@ -2683,7 +2683,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/prison_bridge.js"></script>
 
 <!-- 5. quality + loop + boot -->
-<script src="src/core/quality.js?v=perf1224h+hd1220+slice1224"></script>
+<script src="src/core/quality.js?v=slices1+hd1220+slice1224"></script>
 
 <!-- REAL BOATS. Four hulls with real numbers replace one mesh wearing three
      name aliases: a 4.5m RIB, the 6.2m runabout (mesh untouched — zero art
@@ -2700,7 +2700,7 @@ document.body.appendChild(b);}}catch(e){}})();
      reads but THREE — but it MUST parse before water_hulls.js, whose builders
      call it at build() time. -->
 <script src="src/world/hull_loft.js?v=loft1"></script>
-<script src="src/world/water_hulls.js?v=sharkscene1-st1-ph8+slice1224"></script>
+<script src="src/world/water_hulls.js?v=slices1+slice1224"></script>
 <script src="src/city/ferry_hull.js?v=boats1224"></script>
 <script src="src/world/water_helm.js?v=wake1122a"></script>
 
