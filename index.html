@@ -465,7 +465,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
 <script src="src/core/lodlights.js?v=ruin1224"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
-<script src="src/core/citystream.js?v=perf1224m+jail4"></script>
+<script src="src/core/citystream.js?v=perf1224o+jail4"></script>
 <script src="src/core/seed.js?v=w09290242x"></script>
 <!-- THE MODE CAPABILITY BUS (CBZ.modeHas / worldActors / blastWorldActors).
      Turns "is this the city?" into "may I vault / may I blow up here?", so the
@@ -530,8 +530,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/prisonlazy.js?v=rel801224+wall6"></script>
 <script src="src/core/renderer.js?v=haze1224+blood1224+fogv"></script>
 <!-- A phone is sent only what its lens holds (after the renderer, whose frame it stands round) -->
-<script src="src/core/drawpack.js?v=perf1224m"></script>
-<script src="src/core/heldpack.js?v=perf1224n"></script>
+<script src="src/core/drawpack.js?v=perf1224o"></script>
+<script src="src/core/heldpack.js?v=perf1224o"></script>
 <!-- THE GROUND STOPS BEING DRAWN OVER A HOLE. Must load AFTER core/renderer.js:
      its installFog REPLACES THREE.ShaderChunk.fog_fragment wholesale, so a patch
      installed before it is erased in silence. groundmask.js asserts CBZ.renderer
@@ -1668,7 +1668,7 @@ document.body.appendChild(b);}}catch(e){}})();
      demand ladder: a mugger, a doorman, a corner crew, a guard asking first).
      peds.js think() yields to it; nothing runs at parse. -->
 <script src="src/city/ladder.js?v=r41d+ten1209-nb7"></script>
-<script src="src/entities/pedinstance.js?v=fly1224+phone3+pop1209+mem1220e+mem1220j+ride1+ride2"></script>
+<script src="src/entities/pedinstance.js?v=perf1224o+phone3+pop1209+mem1220e+mem1220j+ride1+ride2"></script>
 <!-- THE BLENDER PEOPLE: the nearest peds wear real skinned bodies (MakeHuman CC0 pack, assets/people) driven by their own procedural rig; after pedinstance.js (it hands rigs back) and character.js (facePose) -->
 <script src="src/entities/people.js?v=beard1224+corpse1213"></script>
 <!-- Occupied structures: floors, a role per floor, access control, boss/VIP
