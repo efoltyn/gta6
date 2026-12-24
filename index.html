@@ -412,7 +412,7 @@ document.body.appendChild(b);}}catch(e){}})();
      the GLTF/DRACO/RGBE/3MF loaders, BufferGeometryUtils, the meshlet
      pipeline). Built by tools/three/build.mjs from tools/three/entry.js; the
      r128 build and its separate loader scripts are gone. -->
-<script src="src/vendor/three.r187.js?v=perf1224d"></script>
+<script src="src/vendor/three.r187.js?v=perf1224g"></script>
 <!-- real frustum culling for InstancedMesh pools (every camera, shadow pass included); must precede every InstancedMesh -->
 <script src="src/core/instcull.js?v=r52d"></script>
 <!-- procedural backdrop terrain: noise (public-domain simplex/perlin) then
@@ -454,7 +454,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/config.js?v=perf1226a+pop1209+debug1212+hd1220+mem1220j&frontier1220+guard1220+night1222a"></script>
 <!-- CITY SLICES (?slice=name|x,z,r): one piece of Gang City booted as its own world.
      Parses the URL only; with no slice every helper answers "keep". -->
-<script src="src/core/texfree.js?v=sp1224a+mem1220c+mem1220f+shell1222+keep1222"></script>
+<script src="src/core/texfree.js?v=perf1224g+mem1220c+mem1220f+shell1222+keep1222"></script>
 <script src="src/core/drawcheck.js?v=r29e"></script>
 <script src="src/core/bakecache.js?v=r29e+airhz1220"></script>
 <script src="src/core/rectgrid.js?v=phonefit1"></script>
@@ -529,12 +529,12 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/renderer.js?v=haze1224+blood1224+fogv"></script>
 <!-- A phone is sent only what its lens holds (after the renderer, whose frame it stands round) -->
 <script src="src/core/drawpack.js?v=perf1224f"></script>
-<script src="src/core/heldpack.js?v=perf1224a"></script>
+<script src="src/core/heldpack.js?v=perf1224g"></script>
 <!-- THE GROUND STOPS BEING DRAWN OVER A HOLE. Must load AFTER core/renderer.js:
      its installFog REPLACES THREE.ShaderChunk.fog_fragment wholesale, so a patch
      installed before it is erased in silence. groundmask.js asserts CBZ.renderer
      exists and appends rather than rewriting. -->
-<script src="src/core/groundmask.js?v=norim1020+real786610"></script>
+<script src="src/core/groundmask.js?v=perf1224g+real786610"></script>
 <!-- THE LIGHT ENGINE (WebGPU only): core/clusterlights.js installs Forward+
      clustered lighting on the WebGPURenderer, so hundreds of fire / lava /
      explosion point lights light their surroundings with no recompiles, and
@@ -1031,7 +1031,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/reactions.js?v=moves1222+floors1209+fix1214"></script>
 <script src="src/systems/facial.js?v=beard1224+fix1214"></script>
 <script src="src/systems/ambient.js"></script>
-<script src="src/systems/weather.js?v=dark1222e"></script>
+<script src="src/systems/weather.js?v=perf1224g"></script>
 <script src="src/systems/compass.js"></script>
 <script src="src/systems/combat.js?v=wound1125e"></script>
 <script src="src/systems/killstreaks.js?v=jailv1001"></script>
@@ -1115,7 +1115,7 @@ document.body.appendChild(b);}}catch(e){}})();
      per-frame poll joins the updater sort; feeds the same CBZ.keys/CBZ.cam
      the keyboard + touch layers use. -->
 <script src="src/systems/gamepad.js?v=one1224"></script>
-<script src="src/systems/fpsmode.js?v=fly1224+ride2"></script>
+<script src="src/systems/fpsmode.js?v=perf1224g+ride2"></script>
 <script src="src/systems/surfacehit.js?v=perf1223y+mem1220b+mem1220j"></script>
 <script src="src/systems/gunfx.js?v=mis1224"></script>
 <script src="src/systems/intimidate.js?v=big1225+jail4"></script>
@@ -1903,7 +1903,7 @@ document.body.appendChild(b);}}catch(e){}})();
      skin on buildings that are still standing. Reverts: ?cfg_COLLAPSE_V2=0
      (callers fall back to their snap) · ?cfg_COLLAPSE_FRAGMENTS=0 (chunks
      turn to dust instead of pieces) · ?cfg_COLLAPSE_SKIN=0 (no wound dressing). -->
-<script src="src/city/collapse.js?v=deck1224+rubblecol1214+rubblephys1214+fix1214+impact1220+mem1220e+mem1220i+mem1220j+mem1220n+real78656d"></script>
+<script src="src/city/collapse.js?v=perf1224g+rubblecol1214+rubblephys1214+fix1214+impact1220+mem1220e+mem1220i+mem1220j+mem1220n+real78656d"></script>
 <script src="src/systems/strike.js?v=strike1013m"></script>
 <script src="src/city/structural.js?v=haze1224b"></script>
 <script src="src/city/nukefx.js?v=nv1224b+multinuke3"></script>
@@ -1950,7 +1950,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- the man at the lit window (city/windowman.js) -->
 <script src="src/city/windowman.js?v=res1224c"></script>
 <!-- somebody waits for whoever you killed (city/missed.js) -->
-<script src="src/city/missed.js?v=r49c"></script>
+<script src="src/city/missed.js?v=perf1224g"></script>
 <!-- who speaks to a new man: the collector, the man with an errand, whoever wants the price on his head (city/firstpeople.js) -->
 <script src="src/city/firstpeople.js?v=chr1222-nb27"></script>
 <!-- the Executive's way back up (city/comeback.js) -->
@@ -1982,7 +1982,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- AIMING DOWN THE SIGHTS: the gun's sight solved onto the eye in first
      person, reticles at infinity on red-dot glass, a real scope (magnified
      second camera in the ocular), sway + breath, the 3P cheek weld. -->
-<script src="src/systems/sights.js?v=hands1122"></script>
+<script src="src/systems/sights.js?v=perf1224g"></script>
 <!-- missile lock-on squares + homing hand-off. After fpsmode/weapons (whose
      fire paths it feeds). Revert: CBZ.CONFIG.WEAPON_LOCKON = false. -->
 <script src="src/systems/lockon.js?v=dog1222e"></script>
@@ -2258,7 +2258,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/town_pavements.js?v=mk2203"></script>
 <script src="src/city/metro_fabric.js?v=clock1224+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m+gnd1209+city1213+mem1220c"></script>
 <script src="src/city/metro_ground.js?v=mk2207+grass1206+gnd1209"></script>
-<script src="src/city/metro.js?v=ruin1224+safe1203+l3d3m+city1213+airhz1220+mem1220f+mem1220i+mem1220j+mem1220l+front1221"></script>
+<script src="src/city/metro.js?v=perf1224g+safe1203+l3d3m+city1213+airhz1220+mem1220f+mem1220i+mem1220j+mem1220l+front1221"></script>
 <!-- THE METRO RIVERS ARE EMBANKED (city/riverwalls.js): the river wall, the riverside walk on it as a deck over the water, its parapet, lamps, benches and ladders, through Kingsport and Karvel; metro.js calls it. -->
 <script src="src/city/riverwalls.js?v=sw3"></script>
 <script src="src/city/metro_structs.js?v=sweep1222c+l3d2veh+l3d3m"></script>
@@ -3111,7 +3111,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/newlife.js?v=answers1224&frontier1220"></script>
 
 <!-- 5. quality + loop + boot -->
-<script src="src/core/quality.js?v=perf1224d+hd1220"></script>
+<script src="src/core/quality.js?v=perf1224g+hd1220"></script>
 
 <!-- REAL BOATS. Four hulls with real numbers replace one mesh wearing three
      name aliases: a 4.5m RIB, the 6.2m runabout (mesh untouched — zero art
@@ -3146,7 +3146,7 @@ document.body.appendChild(b);}}catch(e){}})();
      feature-detected at call time). -->
 <script src="src/world/water_stability.js?v=wake1122a"></script>
 <script src="src/world/water_wake.js?v=perf1223x"></script>
-<script src="src/world/water_wakefield.js?v=wake1122f"></script>
+<script src="src/world/water_wakefield.js?v=perf1224g"></script>
 <!-- The float block (CBZ.waterFloat / waterSubmergenceAt / waterRideAt — cars
      sink and wallow, corpses float face-down) and the impact bus
      (CBZ.waterHit — one call made ~58 existing bullet/explosion sites
@@ -3193,16 +3193,16 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/settings.js?v=r47a+debug1212"></script>
 <!-- Settings -> Debug: red text over people saying which code branch and which updater is moving each body part -->
 <script src="src/systems/debugview.js?v=debug1212"></script>
-<script src="src/core/batch.js?v=big1225+lazyint1220+runs1220b+mem1220d+mem1220e+mem1220g+mem1220k+shell1222+jail4"></script>
+<script src="src/core/batch.js?v=perf1224g+lazyint1220+runs1220b+mem1220d+mem1220e+mem1220g+mem1220k+shell1222+jail4"></script>
 <!-- Render-realism layer: light-writer arbiter, world PBR promotion, env reach,
      exposure, contact AO. MUST load after core/quality.js (reads
      CBZ.onQualityChange) AND after core/batch.js — it wraps CBZ.batchStaticUnder
      and registers its own window-load handler SECOND, so the static merge has
      finished before it promotes materials. -->
-<script src="src/core/gfx.js?v=perf1224r"></script>
+<script src="src/core/gfx.js?v=perf1224g"></script>
 <script src="src/city/localinst.js?v=r36a+nat3+lazyint1220+rule1220b"></script>
 <script src="src/core/profile.js?v=street1009"></script>
-<script src="src/core/fxwarm.js?v=perf1224c+mem1220d+mem1220e+mem1220j"></script>
+<script src="src/core/fxwarm.js?v=perf1224g+mem1220d+mem1220e+mem1220j"></script>
 <script src="src/city/cctv.js?v=clock1224+mem1220l"></script>
 <script src="src/core/loop.js?v=sea1224+hd1220+mem1220i+mem1220j"></script>
 <script src="src/frontier/world.js?v=juniper1224+sea1224d&frontier1220+front1221+mtn1221+fc1221-feet+dawn1224+jun1224"></script>

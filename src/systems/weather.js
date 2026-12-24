@@ -856,6 +856,7 @@
   const MIR = CBZ.isMobileDevice ? 5 : 10;
   const uMirN = { value: 0 }, uMirP = { value: [] }, uMirC = { value: [] };
   for (let i = 0; i < MIR; i++) { uMirP.value.push(new THREE.Vector4(0, 1, 0, 1)); uMirC.value.push(new THREE.Vector4(0, 0, 0, 1)); }
+  uMirP.value[0].cbzOnce = uMirC.value[0].cbzOnce = true;      // (changed between pictures only: sent to each program once a picture, tools/three/build.mjs)
   CBZ.weatherMirror = { max: MIR, n: uMirN, pos: uMirP.value, col: uMirC.value };
   /* WHY THE WATER IS NOT JUST A DARK PATCH. Two terms, both free:
      · a FRESNEL sky reflection — water read at a grazing angle is mostly sky,

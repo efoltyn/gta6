@@ -260,7 +260,7 @@
       const unseen0 = stack.pop(), o = stack.pop(), unseen = unseen0 || o.visible === false, dark = unseen || !(o.layers.mask & 1); n++; sum.n++; if (unseen0 === 2) sum.away++;
       const rest = unseen0 === 2 || M.tight ? 60 : REST;          // (a parked district is nobody's to read)
       const g = o.geometry;
-      if (g) { g._cbzMet = turn; if (!dark) g._cbzMetV = turn; if (o.isInstancedMesh) { o._cbzMet = turn; if (!dark) o._cbzMetV = turn; } }
+      if (g) { g._cbzMet = turn; if (!dark) { const near = M.tight > 0 && !o.isInstancedMesh && !farOff(o, g) ? 0.5 : 0; if (near || !(g._cbzMetV >= turn)) g._cbzMetV = turn + near; } if (o.isInstancedMesh) { o._cbzMet = turn; if (!dark) o._cbzMetV = turn; } }
       if (g && g.attributes) {
         for (const k in g.attributes) { const a = g.attributes[k]; if (a && !a.isInterleavedBufferAttribute) count(a); }
         if (g.index) count(g.index);
@@ -367,7 +367,9 @@
   function past(x, idle) {
     if (!(x._cbzMet >= turn - 1)) return idle > 600;
     if (!(x._cbzMetV >= turn - 1)) return idle > 900;
-    return M.tight > 0 && idle > 1800;
+    // (what stands within 120 m, though it is behind him: it left the card with the rest, and when he turned round all of it was
+    // sent again in one step, 104 ms of a fight; only when there is no other way)
+    return M.tight > 0 && idle > 1800 && (M.tight > 1 || !(x._cbzMetV % 1));
   }
   const flags = (g) => { for (const k in g.attributes) if (g.attributes[k]) g.attributes[k]._cbzUploaded = false; if (g.index) g.index._cbzUploaded = false; };
   function leave(d, idle) {

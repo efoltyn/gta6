@@ -277,6 +277,28 @@ function _cbzQuatCb() { this._e.setFromQuaternion( this, undefined, false ); }
     "const colorSpace = ( _currentRenderTarget === null ) ? _this.outputColorSpace :",
     "const colorSpace = ( _currentRenderTarget === null || _currentRenderTarget.cbzScreen === true ) ? _this.outputColorSpace :", 1, "renderer: screen target colour space"],
 
+  // ---- WHAT A PROGRAM HAS IT IS NOT TOLD AGAIN ------------------------------
+  // Pictures are drawn a material after the other, and programs take turns: at each turn all lamps, sixteen
+  // holes in the ground and the wet street's lights were flattened and sent to a program that had them from
+  // the turn before in the same picture (1.2 ms of every frame on foot in Gang City, looks/tour/gc, 24 Dec
+  // 2026). A program keeps its uniforms. So the lamps go to each program once a picture (a picture: one
+  // render call, one camera, one light state), and so does a list whose first element says cbzOnce: its owner
+  // changes it between pictures only.
+  ["build/three.module.js",
+    "function setValueV4fArray( gl, v ) {\n\n",
+    "let _cbzStamp = 0; // CBZ: which picture this is\n\nfunction setValueV4fArray( gl, v ) {\n\n\tconst first = v[ 0 ];\n\tif ( first !== undefined && first.cbzOnce === true ) {\n\n\t\tif ( this.cbzAt === _cbzStamp && this.cbzFrom === first ) return;\n\t\tthis.cbzAt = _cbzStamp; this.cbzFrom = first;\n\n\t} else if ( this.cbzFrom !== undefined ) this.cbzFrom = undefined;\n\n", 1, "vec4 lists: once a picture"],
+  ["build/three.module.js",
+    "\t\t\tcurrentRenderState = renderStates.get( scene, renderStateStack.length );\n",
+    "\t\t\t_cbzStamp ++; // CBZ\n\t\t\tcurrentRenderState = renderStates.get( scene, renderStateStack.length );\n", 1, "a picture begins"],
+  ["build/three.module.js",
+    "\t\t\t\tcurrentRenderState = renderStateStack[ renderStateStack.length - 1 ];\n\n\t\t\t\ttextures.setTextureUnits(",
+    "\t\t\t\t_cbzStamp ++; // CBZ: back in the outer one\n\t\t\t\tcurrentRenderState = renderStateStack[ renderStateStack.length - 1 ];\n\n\t\t\t\ttextures.setTextureUnits(", 1, "a picture goes on"],
+  ["build/three.module.js",
+    "\t\t\t\t\trefreshMaterial = true;\t\t// set to true on material change\n",
+    "\t\t\t\t\t_cbzStamp ++; // CBZ: another lens\n\t\t\t\t\trefreshMaterial = true;\t\t// set to true on material change\n", 1, "another lens"],
+  ["build/three.module.js",
+    "\t\t\t\t\tmarkUniformsLightsNeedsUpdate( m_uniforms, refreshLights );\n",
+    "\t\t\t\t\tif ( refreshLights === true && program.cbzLit === _cbzStamp ) refreshLights = false; // CBZ: it has them\n\t\t\t\t\telse if ( refreshLights === true ) program.cbzLit = _cbzStamp;\n\t\t\t\t\tmarkUniformsLightsNeedsUpdate( m_uniforms, refreshLights );\n", 1, "lamps: once a picture"],
   // ---- onUploadCallback fires on the FIRST upload only (r128) -------------
   // r147 made it fire on every transfer. The game hangs "drop the CPU copy"
   // on it (core/citystream.js, core/batch.js, city/metro_fabric.js): on r187

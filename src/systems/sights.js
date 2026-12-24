@@ -662,6 +662,8 @@
   /* Called by fpsmode AFTER it has written the hip pose onto vm. Blends to
      the solved sight pose. o: { aim, dt, recoil, recoilSide, punch, reload,
      bobX, bobY, swap } */
+  // his sight's glass, made before he raises it (systems/fpsmode.js: drawn once behind the loading card)
+  S.fpReady = function (model, w) { const rec = S.resolve(model, w); return rec ? ensureFx(model, rec) : null; };
   S.fpApply = function (vmObj, model, w, o) {
     const rec = model ? S.resolve(model, w) : null;
     fpState.vm = vmObj; fpState.model = model; fpState.rec = rec;
