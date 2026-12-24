@@ -457,7 +457,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/config.js?v=perf1226a+pop1209+debug1212+hd1220+mem1220j&frontier1220+guard1220+night1222a"></script>
 <!-- CITY SLICES (?slice=name|x,z,r): one piece of Gang City booted as its own world.
      Parses the URL only; with no slice every helper answers "keep". -->
-<script src="src/core/texfree.js?v=perf1224a+mem1220c+mem1220f+shell1222+keep1222"></script>
+<script src="src/core/texfree.js?v=sp1224a+mem1220c+mem1220f+shell1222+keep1222"></script>
 <script src="src/core/drawcheck.js?v=r29e"></script>
 <script src="src/core/bakecache.js?v=r29e+airhz1220"></script>
 <script src="src/core/rectgrid.js?v=phonefit1"></script>
@@ -634,7 +634,7 @@ document.body.appendChild(b);}}catch(e){}})();
   <script src="src/entities/tattoo.js?v=r45a"></script>
   <!-- shoes by role + the ankle they hang on; before character.js (it fits them at build) -->
   <script src="src/entities/footwear.js?v=rel70"></script>
-  <script src="src/entities/character.js?v=free1224+sea1224f"></script>
+  <script src="src/entities/character.js?v=sp1224a+sea1224f"></script>
   <script src="src/entities/salute.js?v=phone1222a"></script>
   <script src="src/entities/headwear.js?v=air1224"></script>
   <!-- real jewelry (PBR metal, brilliants, draped link chains, pendants): before watch.js (its metals) and bling.js -->
@@ -891,7 +891,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/input.js?v=haskbd1014"></script>
 <script src="src/systems/spatialgrid.js?v=pf0930v"></script>
 <script src="src/systems/camera.js?v=big1225+ceil1210+duck1210+fa1221"></script>
-<script src="src/systems/physics.js?v=deck1224+fall1208+arms1208b+reach1209+gnd1209+cage1210+ceil1210+duck1210+drag1212+corpse1213+impact1220+mem1220c+chop1222+jail5"></script>
+<script src="src/systems/physics.js?v=sp1224a+fall1208+arms1208b+reach1209+gnd1209+cage1210+ceil1210+duck1210+drag1212+corpse1213+impact1220+mem1220c+chop1222+jail5"></script>
 <script src="src/systems/doorleaf.js?v=leaf1209+gap1210+box1210"></script>
 <script src="src/systems/meshcollider.js?v=meshcol1+gnd1209"></script>
 <!-- THE ONE MOVER (CBZ.bodyMove) every human body is moved through, and the per-frame net (onUpdate 99.97) that puts back anything that crossed a wall. After physics.js (sweepCircle/collide/walkGroundAt). -->
@@ -1438,7 +1438,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- BED COVER: a sleeper goes under a real cloth duvet (systems/bedcover.js). -->
 <script src="src/systems/bedcover.js?v=night1222e"></script>
 <script src="src/city/economy.js?v=perf1224e"></script>
-<script src="src/city/clothes.js?v=rel821224b+neck1213+armourhats1213"></script>
+<script src="src/city/clothes.js?v=sp1224a+neck1213+armourhats1213"></script>
 <script src="src/entities/dutykit.js?v=cloth1224"></script>
 <script src="src/entities/wornkit.js?v=card1224"></script>
 <!-- THE CITY'S LAW over CBZ.brain: cop perception/hearing, the authority
@@ -1502,8 +1502,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/airpilot.js?v=fight1222a"></script>
 <script src="src/city/roadsense.js?v=r40a"></script>
 <script src="src/city/carparts.js?v=r42a"></script>
-<script src="src/city/carbody.js?v=perf1222zl+glass1213+engine1222"></script>
-<script src="src/city/carbench.js?v=r42a"></script>
+<script src="src/city/carbody.js?v=sp1224a+glass1213+engine1222"></script>
+<script src="src/city/carbench.js?v=sp1224a"></script>
 <script src="src/city/carfuria.js?v=kanzler1222"></script>
 <script src="src/city/carkanzler.js?v=clock1224"></script>
 <script src="src/city/carvista.js?v=r42a"></script>
@@ -1516,7 +1516,7 @@ document.body.appendChild(b);}}catch(e){}})();
      per-car occupancy map). Before playercars.js (dressCabin upholsters its
      seats) and vehicles.js / boarding.js / passengerseat.js (all read it). -->
 <script src="src/city/carseats.js?v=r42a+slump1209"></script>
-<script src="src/city/playercars.js?v=perf1224b"></script>
+<script src="src/city/playercars.js?v=sp1224a"></script>
 <!-- systems/volfx.js: the volumetric fireball / smoke / fire (raymarched boxes
      fitted to the room) + spark streaks, and THE shared 3D noise atlas
      (CBZ.volNoise) that city/nukefx.js also marches. Before crashfx (its
@@ -1838,12 +1838,12 @@ document.body.appendChild(b);}}catch(e){}})();
      near you, plus its real catalog stock as the real item models, buyable
      where they stand. After shops.js (it calls CBZ.cityShopAcquire), itemassets.js (the
      models), interactions.js (the verbs) and worldmap.js (addLandmass). -->
-<script src="src/city/storegoods.js?v=perf1224c"></script>
+<script src="src/city/storegoods.js?v=sp1224a"></script>
 <!-- THE CAR DEALER (city/dealership.js): the cars on a dealer's floor are its
      stock, each with its price on a sticker in the windscreen, bought (or
      financed) standing at it. After buildings.js (CBZ.cityShowroomCars),
      interactions.js and bank.js (the auto note). -->
-<script src="src/city/dealership.js?v=more1223"></script>
+<script src="src/city/dealership.js?v=sp1224a"></script>
 <!-- THE ISLANDS' SHOPS (world/island_shops.js): every island outfitter, tailor,
      optician, phone shop and trade fitted with the store systems above, per
      building, through CBZ.islandVenue; a counter and a clerk in each. -->
@@ -2769,7 +2769,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/trees.js?v=juniper1224+brk2+jun1224"></script>
 <script src="src/frontier/towns.js?v=juniper1224+dawn1224+dawn1+jun1224+ends1224"></script>
 <script src="src/frontier/far_walls.js?v=juniper1224+dawn1224+jun1224+ends1224"></script>
-<script src="src/frontier/far_car_shapes.js?v=nv1223g"></script>
+<script src="src/frontier/far_car_shapes.js?v=sp1224a"></script>
 <script src="src/frontier/far_motel.js?v=fw20"></script>
 <script src="src/frontier/far_things.js?v=more1223"></script>
 <script src="src/frontier/far_forms.js?v=ruin1224"></script>
