@@ -415,7 +415,7 @@
        `vFogDepth` right after. Appending leaves every one of those intact. */
     THREE.ShaderChunk.fog_pars_vertex = parsV +
       "\n#ifdef USE_FOG\n  varying float cbzFogY;\n  varying float cbzFogRaw;\n" +
-      "  varying float cbzFogUp;\n#endif\n";
+      "  varying vec3 cbzFogV;\n#endif\n";
     THREE.ShaderChunk.fog_vertex = vtx +
       "\n#ifdef USE_FOG\n" +
       // HOW FAR AWAY it is, not how far ahead (three's own -mvPosition.z). By depth the haze on one and the same hill grew and shrank
@@ -425,11 +425,19 @@
       "  float cbzRelY = dot( mvPosition.xyz, viewMatrix[1].xyz );\n" +
       "  cbzFogY = " + CAM_Y + " + cbzRelY;\n" +
       "  cbzFogRaw = vFogDepth;\n" +
-      "  cbzFogUp = cbzRelY / max( length( mvPosition.xyz ), 1e-4 );\n" +
+      // A DISTANCE IS NOT A STRAIGHT LINE BETWEEN THREE CORNERS. The length was taken at the corners and carried across: in the
+      // middle of an airfield's lawn, one shape a kilometre long, the ground at your feet was as far off as its corners, and
+      // white with haze (Eli's airport, 2026-12-24; only where the fog ends nearer than the corners, so one run had it and the
+      // next had not). The place is carried across, and the length is taken in every point.
+      "  cbzFogV = mvPosition.xyz;\n" +
       "#endif\n";
     THREE.ShaderChunk.fog_pars_fragment = parsF +
       "\n#ifdef USE_FOG\n  varying float cbzFogY;\n  varying float cbzFogRaw;\n" +
+<<<<<<< HEAD
       "  varying float cbzFogUp;\n  uniform float cbzUwAniso;\n  uniform float cbzUwSil;\n  uniform vec4 cbzUwLit;\n  uniform vec4 cbzFarAir;\n#endif\n";
+=======
+      "  varying vec3 cbzFogV;\n  uniform float cbzUwAniso;\n  uniform float cbzUwSil;\n  uniform vec4 cbzFarAir;\n#endif\n";
+>>>>>>> 70c3dbc6a
 
     const H = Math.max(1, +CBZ.CONFIG.RENDER_FOG_HEIGHT || 110);
     const FLOOR = Math.max(0, Math.min(0.95, +CBZ.CONFIG.RENDER_FOG_FLOOR));
@@ -517,7 +525,10 @@
       // are 0, which is every dry frame in the game — same float, bit for bit.
       // The max() is the clamp Kd/c -> 1 needs (the upward range would run to
       // infinity); 0.30 caps the look-up advantage at 3.3x the level range.
-      "  float cbzFogD = vFogDepth * max( 0.30,",
+      // (what a builder has done to its own vFogDepth is a factor on it, and stays one; a shader that fills in vFogDepth by hand keeps it)
+      "  float cbzFogLen = cbzFogRaw > 1e-3 ? length( cbzFogV ) : cbzFogRaw;",
+      "  float cbzFogUp = dot( cbzFogV, viewMatrix[1].xyz ) / max( cbzFogLen, 1e-4 );",
+      "  float cbzFogD = vFogDepth * ( cbzFogRaw > 1e-3 ? cbzFogLen / cbzFogRaw : 1.0 ) * max( 0.30,",
       "    ( 1.0 - cbzUwAniso * cbzFogUp ) * ( 1.0 + cbzUwSil * max( 0.0, -cbzFogUp ) ) );",
       "  #ifdef FOG_EXP2",
       "    float cbzFogFactor = 1.0 - exp( - fogDensity * fogDensity * cbzFogD * cbzFogD );",
@@ -656,9 +667,9 @@
           // exp2 fog has no far plane; 1 - exp(-(d*sigma)^2) = 0.999 at
           // d*sigma = 2.63, so that is this slab's saturation depth.
           "    float cbzSatD = 2.63 / max( fogDensity, 1e-6 );",
-          "    float cbzMelt = smoothstep( 0.5 * cbzSatD, cbzSatD, cbzFogRaw );",
+          "    float cbzMelt = smoothstep( 0.5 * cbzSatD, cbzSatD, cbzFogLen );",
           "  #else",
-          "    float cbzMelt = smoothstep( mix( fogNear, fogFar, 0.5 ), fogFar, cbzFogRaw );",
+          "    float cbzMelt = smoothstep( mix( fogNear, fogFar, 0.5 ), fogFar, cbzFogLen );",
           "  #endif",
           "  float cbzAir = 1.0 - exp( - max( " + CAM_Y + ", 0.0 ) / " + glslF(2 * H, 2) + " );",
           // Lift the FACTOR, not the haze: a builder that scaled its own
@@ -673,7 +684,7 @@
     // past w metres of depth IS fog.color (the dome's horizon and everything
     // below it), so the sea's far edge, wherever the camera's far plane cuts
     // it, can only ever cut sky-coloured sea
-    body.push("  if ( cbzTailOn > 0.5 ) cbzFogFactor = mix( cbzFogFactor, 1.0, smoothstep( cbzFarAir.z, cbzFarAir.w, cbzFogRaw ) );");
+    body.push("  if ( cbzTailOn > 0.5 ) cbzFogFactor = mix( cbzFogFactor, 1.0, smoothstep( cbzFarAir.z, cbzFarAir.w, cbzFogLen ) );");
 
     /* IN FRONTIER THE HAZE CLOSES AT ITS END, AT EVERY HEIGHT. The height term above keeps part of a thing's own colour for good:
        13 % of a chimney forty metres up, however far. In Gang City a far copy stands on behind it; here whatever is past the fog's

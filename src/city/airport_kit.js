@@ -230,6 +230,9 @@
         if (maps) {
           const m = new THREE.MeshStandardMaterial({ color: tint, roughness: rough, metalness: metal, envMap: CBZ.ENV || null });
           CBZ.surfaceApply(m, kind, { repeat: 1, roughness: rough, metalness: metal });
+          // (the picture gives the grain, the tint the colour: without the pictures, on the lowest quality, walls were pale and the
+          //  ceiling ochre, and with them dark, and dark red)
+          const q = CBZ.surfaceMapMean ? CBZ.surfaceMapMean(maps.map) : null; if (q) { m.color.r = Math.min(4, m.color.r / Math.max(0.05, q[0])); m.color.g = Math.min(4, m.color.g / Math.max(0.05, q[1])); m.color.b = Math.min(4, m.color.b / Math.max(0.05, q[2])); }
           if (CBZ.terrainFogScale) CBZ.terrainFogScale(m, 0.10);
           return m;
         }
