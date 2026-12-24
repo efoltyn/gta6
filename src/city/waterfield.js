@@ -318,6 +318,7 @@
   let _lcIx = null, _lcIz = 0;
   const _LCC = new Float64Array(4);
   function coastAt(x, z) {
+    if (!(x === x && z === z)) return 24;       // (no place at all is dry ground)
     const A = arena();
     const terrain = A && A.mapTerrain;
     if (terrain && typeof terrain.shoreAt === "function") {

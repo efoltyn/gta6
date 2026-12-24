@@ -326,6 +326,7 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
      is laid when one comes near it, a few rows of its streets a frame (places.js,
      core/citystream.js). The plain names run to the end, as they always did. */
   const all=it=>{let r=it.next();while(!r.done)r=it.next();return r.value;};
+  F.streetSkinSteps=(kind,half)=>skinSteps(kind,half);
   F.streetSkin=(kind,half)=>SKINS[kind+"|"+(half||0)]||all(skinSteps(kind,half));
   function* skinSteps(kind,half){
     const key=kind+"|"+(half||0);if(SKINS[key])return SKINS[key];

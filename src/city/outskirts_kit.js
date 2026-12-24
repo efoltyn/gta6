@@ -51,7 +51,7 @@
   const PAVED = { conc: 1, concDk: 1, asphalt: 1, stone: 1, gravel: 1 };
   Frame.prototype.box = function (key, x, y, z, w, h, d, ry, rx, rz) {
     const K = CBZ.airfieldParts;
-    const g = K ? K.boxM(w, h, d, 1) : new THREE.BoxGeometry(w, h, d);
+    const g = K ? K.box(w, h, d, 1) : new THREE.BoxGeometry(w, h, d);
     if (rz) g.rotateZ(rz);
     if (rx) g.rotateX(rx);
     if (ry) g.rotateY(ry);
@@ -64,7 +64,7 @@
     return this.put(key, g);
   };
   Frame.prototype.cyl = function (key, x, y, z, rt, rb, h, seg, rx, rz, open) {
-    const g = new THREE.CylinderGeometry(rt, rb, h, seg || 10, 1, !!open);
+    const K = CBZ.airfieldParts, g = K ? K.round(rt, rb, h, seg, open) : new THREE.CylinderGeometry(rt, rb, h, seg || 10, 1, !!open);
     if (rz) g.rotateZ(rz);
     if (rx) g.rotateX(rx);
     g.translate(x, y, z);
@@ -112,7 +112,8 @@
     return p;
   };
   // merge every bucket into one mesh each, placed by the frame
-  Frame.prototype.finish = function (mats, shadow) {
+  Frame.prototype.finish = function (mats, shadow) { return this.finishSteps(mats, shadow).next().value; };
+  Frame.prototype.finishSteps = function* (mats, shadow, tired) {       // (tired: it may pause between two of them, config.js CBZ.pacer)
     const K = CBZ.airfieldParts;
     const grp = new THREE.Group();
     grp.position.set(this.ox, this.oy, this.oz);
@@ -122,6 +123,7 @@
       const m = mats[key] || cmat(0x888888);
       const mesh = K.addMerged(grp, this.bk[key], m, { cast: shadow ? shadow[key] !== false : true, name: key });
       if (mesh) mesh.userData.outskirts = key;
+      if (tired && tired()) { yield; tired(true); }
     }
     grp.updateMatrixWorld(true);
     if (this._doors && this._doors.length && CBZ.cityUnitDoors && CBZ.cityUnitDoors.add) {

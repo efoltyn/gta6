@@ -451,7 +451,7 @@ document.body.appendChild(b);}}catch(e){}})();
 ============================================================ -->
 
 <!-- 0. namespace + constants -->
-<script src="src/config.js?v=perf1226a+pop1209+debug1212+hd1220+mem1220j&frontier1220+guard1220+night1222a"></script>
+<script src="src/config.js?v=perf1226a+pop1209+debug1212+hd1220+mem1220j&frontier1220+guard1220+night1222a+sl1"></script>
 <!-- CITY SLICES (?slice=name|x,z,r): one piece of Gang City booted as its own world.
      Parses the URL only; with no slice every helper answers "keep". -->
 <script src="src/core/texfree.js?v=perf1224g+mem1220c+mem1220f+shell1222+keep1222"></script>
@@ -1387,7 +1387,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- Shared signed shoreline/depth/current oracle. Loaded immediately after
      the landmass registry so rendering, swimmers, boats and aquatic wildlife
      all consult the same coast instead of inventing separate radius tests. -->
-<script src="src/city/waterfield.js?v=plan1122+sw3+mem1220b+mem1220e"></script>
+<script src="src/city/waterfield.js?v=plan1122+sw3+mem1220b+mem1220e+sl1"></script>
 <script src="src/city/highways.js?v=jail1224"></script>
 <!-- WHERE A NETWORK ROUTE CROSSES WATER: the bridge (approach fill, abutments,
      girders on pile bents, railings) and the lift highways.js gives the deck. -->
@@ -1498,9 +1498,9 @@ document.body.appendChild(b);}}catch(e){}})();
      dressing through the city streamer. island_airport.js (Halloran) and
      airport_capeharbor.js are specs; both builders run at worldgen, after
      this file has parsed. -->
-<script src="src/city/airport_kit.js?v=clock1224+pr4-ph8+fit1+sites3+gnd1209+fences1213+mem1220b+mem1220k+air26+dawn1+floor1+hall2+known1"></script>
+<script src="src/city/airport_kit.js?v=clock1224+pr4-ph8+fit1+sites3+gnd1209+fences1213+mem1220b+mem1220k+air26+dawn1+floor1+hall2+known1+sl1"></script>
 <!-- THE OUTSKIRTS KIT (city/outskirts_kit.js): the desert motel and diner, the farm barn, the snow cabin, the beach carts, built as the real things. Needs airport_kit above; called at worldgen. -->
-<script src="src/city/outskirts_kit.js?v=r55b+gnd1209"></script>
+<script src="src/city/outskirts_kit.js?v=r55b+gnd1209+sl1"></script>
 <!-- WHAT STANDS AT THE EDGE OF A TOWN (city/townkit.js): the church, the school, the water tower, garden sheds, field gates, a village's gateway and compound fences. Needs outskirts_kit above; called by towngen.js at worldgen. -->
 <script src="src/city/townkit.js?v=nv1223c"></script>
 <!-- WHAT STANDS INSIDE A TERMINAL (check-in piers and their belts, the baggage halls, reclaim, the security checkpoint, gate lounges, cafes, toilets), fitted to the plan airport_kit.js publishes. After the kit, before any field is built. -->
@@ -1546,7 +1546,7 @@ document.body.appendChild(b);}}catch(e){}})();
      flock is one draw. Before the flocks (wild nature, the sea scene) and the
      bestiary's chicken; it reads units/kit/loft.js (below) only when a body
      is built. -->
-<script src="src/world/birdkit.js?v=anim1224"></script>
+<script src="src/world/birdkit.js?v=anim1224+sl1"></script>
 <!-- 4d-3. WILD NATURE — lush instanced trees forested onto the
      far backdrop relief (world/terrain.js). Self-registers as a high-order
      landmass; runs via cityWorldGeo after terrain + biomes exist. -->
@@ -2092,7 +2092,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/explosives.js?v=mil0929"></script>
 <script src="src/systems/helditems.js?v=lights1222"></script>
 <script src="src/city/armored.js?v=fw31"></script>
-<script src="src/city/death.js?v=air1224+r26a+fall1208+corpse1213+blood1224d&frontier1220"></script>
+<script src="src/city/death.js?v=air1224+r26a+fall1208+corpse1213+blood1224d&frontier1220+sl1"></script>
 <script src="src/city/camera.js?v=deathcam1009"></script>
 <script src="src/city/ragdoll.js?v=r41a+corpse1213+mem1220e"></script>
 <script src="src/city/carstrike.js?v=r52d+chop1222"></script>
@@ -2306,7 +2306,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/carrocket.js?v=r49c"></script>
 <script src="src/city/crewdriver.js?v=r49c"></script>
 <script src="src/city/stuntjumps.js?v=r43a+bld1122g+gnd1209"></script>
-<script src="src/city/storage.js?v=nv1223+assist1212+front1220"></script>
+<script src="src/city/storage.js?v=nv1223+assist1212+front1220+sl1"></script>
 <!-- MARINA + BOATYARD: finger berths, Med-moor quay, fuel dock, travel-lift
      well, IALA Region B buoyage, and a dealer with three demo hulls floating
      at its own dock. Buying reuses zillow.js's cash AND financed paths (no 7th
@@ -2426,7 +2426,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/hitman_paper.js?v=tv1223c"></script>
 <script src="src/city/hitman_hands.js?v=word1223"></script>
 <!-- the city's motel and the kit its rooms are built from; the hitman's room is one of them (load before it) -->
-<script src="src/city/motel.js?v=census1224"></script>
+<script src="src/city/motel.js?v=census1224+sl1"></script>
 <script src="src/city/hitman_room.js?v=perf1224c"></script>
 <script src="src/city/hitman.js?v=clock1224"></script>
 <script src="src/city/dossier.js?v=inworld1"></script>
@@ -2487,7 +2487,7 @@ document.body.appendChild(b);}}catch(e){}})();
      for over 1.5 s at a time. The window is 320 m around the player (peds stop
      drawing at 95 m), marked across frames so a rebuild is never a hitch. -->
 <script src="src/city/pednav.js?v=perf1222zj+chop1222"></script>
-<script src="src/systems/fullmap.js?v=flak1224"></script>
+<script src="src/systems/fullmap.js?v=flak1224+sl1"></script>
 
 <!-- cinematic death gore — shared by both games; loads before loop.js so its
      always-updater is in the sort -->
@@ -2721,7 +2721,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- LOWPORT'S HARBOUR (city/lowport_harbour.js): the quay, slipway, jetties and moored boats, fish market and chandlery on the coast east of Lowport, its Harbour Road off the town's main street (landmass order 36; built from kingsport_docks.js's harbour kit). -->
 <script src="src/city/lowport_harbour.js?v=fl2301+lo1123+l3d3tp+gnd1209"></script>
 <!-- WHOSE GROUND IS THIS (city/borders.js): every point to one country, derived from the claims the world already makes; CBZ.countryAt / CBZ.countryList / CBZ.countryBorders for the map, the radar and every rule that cares. -->
-<script src="src/city/borders.js?v=lands1224+lands1224"></script>
+<script src="src/city/borders.js?v=lands1224+lands1224+sl1"></script>
 <!-- REAL CASINOS — order-90 dress pass over every casino lot (mainland Golden
      Ace + composed town casinos): marquee/mast exterior, felt tables with
      seats + an "[E] Sit at the table" that opens the casino floor. Loads after
@@ -3207,7 +3207,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/loop.js?v=sea1224+hd1220+mem1220i+mem1220j"></script>
 <script src="src/frontier/world.js?v=juniper1224+sea1224d&frontier1220+front1221+mtn1221+fc1221-feet+dawn1224+jun1224"></script>
 <script src="src/frontier/far_roads.js?v=lands1224"></script>
-<script src="src/frontier/land.js?v=ends1224+sea1224d+jail4+ends1224"></script>
+<script src="src/frontier/land.js?v=ends1224+sea1224d+jail4+ends1224+sl1"></script>
 <script src="src/frontier/trees.js?v=juniper1224+brk2+jun1224"></script>
 <script src="src/frontier/towns.js?v=juniper1224+dawn1224+dawn1+jun1224+ends1224"></script>
 <script src="src/frontier/far_walls.js?v=juniper1224+dawn1224+jun1224+ends1224"></script>
@@ -3244,13 +3244,13 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/base_shapes.js?v=towns1224"></script>
 <script src="src/frontier/town_bases.js?v=towns1224+dawn1224"></script>
 <script src="src/frontier/airports.js?v=dawnair1224+dawn1"></script>
-<script src="src/frontier/lands.js?v=lands1224+dawn1224"></script>
+<script src="src/frontier/lands.js?v=lands1224+dawn1224+sl1"></script>
 <script src="src/frontier/mesas.js?v=lands1224"></script>
 <script src="src/frontier/nation.js?v=juniper1224+dawn1224+jun1224"></script>
-<script src="src/frontier/street.js?v=towns1224"></script>
+<script src="src/frontier/street.js?v=towns1224+sl1"></script>
 <script src="src/frontier/street_hats.js?v=hats1"></script>
-<script src="src/frontier/harbour.js?v=card1224+dawn1224+sea1224e"></script>
-<script src="src/frontier/marina.js?v=+sea1224e"></script>
+<script src="src/frontier/harbour.js?v=card1224+dawn1224+sea1224e+sl1"></script>
+<script src="src/frontier/marina.js?v=+sea1224e+sl1"></script>
 <script src="src/frontier/hulks.js?v=fake1223"></script>
 <script src="src/frontier/border.js?v=dawnair1224+dawn1224+dawn1"></script>
 <script src="src/frontier/resort.js?v=fake1223"></script>
@@ -3267,7 +3267,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- into the prison from outside: a visit, a colleague, a charge on the door; and whoever is held there -->
 <script src="src/frontier/jail_visit.js?v=visit1224+jail4+wall6+visit2"></script>
 <script src="src/frontier/port.js?v=nv1224b"></script>
-<script src="src/frontier/dress.js?v=nv1224b"></script>
+<script src="src/frontier/dress.js?v=nv1224b+sl1"></script>
 <script src="src/frontier/yards.js?v=r42a"></script>
 <script src="src/frontier/thrift.js?v=ft1321"></script>
 <script src="src/frontier/law.js?v=air1224+mn3-nb4+dawn1224"></script>

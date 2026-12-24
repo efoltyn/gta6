@@ -2174,8 +2174,8 @@
     };
     return run;
   };
-  // when a long loop should yield: true after five milliseconds; pacer(true) when it goes on
-  CBZ.pacer = function () { let due = performance.now() + 5; return function (on) { const t = performance.now(); if (!on && t < due) return false; due = t + 5; return true; }; };
+  // when a long loop should yield: true after five milliseconds, or ms; pacer(true) when it goes on
+  CBZ.pacer = function (ms) { ms = ms || 5; let due = performance.now() + ms; return function (on) { const t = performance.now(); if (!on && t < due) return false; due = t + ms; return true; }; };
   CBZ.stepped = function* (fn, self, args) { return fn.steps ? yield* fn.steps.apply(self, args || []) : fn.apply(self, args || []); };
 
   // ---- THE ONE QUALITY KNOB (owner rule: NO hardcoded content budgets). ----

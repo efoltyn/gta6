@@ -79,40 +79,42 @@
     // (one width a run: the ground under a nearer front is under the building)
     return(side.at.length>2?[{pts:side.at,half:9,halves:side.h}]:[]).concat(out.filter(q=>q.at.length>2).map(q=>{const o=m.half+KERB+q.w/2;return{half:q.w/2,pts:q.at.map(p=>[p[0]+p[2]*o,p[1]+p[3]*o])};}));
   };
-  function kerbs(K,lay,x0,z0){
+  function* kerbs(K,lay,x0,z0,tired){
     const m=lay.lanes.find(l=>l.main),cut=[];
     for(const l of lay.lots.concat(lay.dead))if(l.street===m.name)cut.push([l.laneTarget.x,l.laneTarget.z,l.pick&&/gas|chop/.test(l.pick.shopKind||"")?6:l.pick&&l.pick.lotKind==="home"?2.2:1.4]);
     for(const s of lay.lanes)if(s!==m)for(const p of s.pts)cut.push([p[0],p[1],s.half+1.1]);
-    F.along(m.pts,1.6,.8).forEach(p=>{for(const sg of [-1,1]){
+    for(const p of F.along(m.pts,1.6,.8)){if(tired()){yield;tired(true);}for(const sg of [-1,1]){
       const o=m.half+KERB/2-.02,x=p.x-p.uz*sg*o,z=p.z+p.ux*sg*o;
       if(F.routes.some(([a,b,u,v])=>x>Math.min(a,u)-9&&x<Math.max(a,u)+9&&z>Math.min(b,v)-9&&z<Math.max(b,v)+9))continue;
       const low=cut.some(q=>Math.hypot(q[0]-x,q[1]-z)<q[2]),h=H(Math.round(x*3),Math.round(z*3),0xb7),top=low?.045:.135+(h-.5)*.016;
       K.box(h<.42?"stone":h<.8?"kerbA":"kerbB",x-x0,top/2-.05,z-z0,1.585,top+.1,KERB,Math.atan2(-p.uz,p.ux));
-    }});
+    }}
   }
-  F.harbour=(K,A,town,lay)=>{
-    const D=lay.def,x0=town.x,z0=town.z;
+  F.harbour=function*(K,A,town,lay,tired){
+    const P=C.airfieldParts,D=lay.def,x0=town.x,z0=town.z;
     const thing=(x,z,ry,y)=>{const set=(k,g)=>{g.rotateY(ry);g.translate(x,y,z);K.put(k,g);};return{
       put:set,
-      box(k,a,b,c,w,h,d,yaw){const g=new THREE.BoxGeometry(w,h,d);if(yaw)g.rotateY(yaw);g.translate(a,b,c);set(k,g);},
-      cyl(k,a,b,c,r,h,seg,rx,rz){const g=new THREE.CylinderGeometry(r,r,h,seg||10);if(rx)g.rotateX(rx);if(rz)g.rotateZ(rz);g.translate(a,b,c);set(k,g);},
-      ball(k,a,b,c,r){const g=new THREE.SphereGeometry(r,8,6);g.translate(a,b,c);set(k,g);},
-      ring(k,a,b,c,R,r,rx,ry2){const g=new THREE.TorusGeometry(R,r,7,12);if(ry2)g.rotateY(Math.PI/2);if(rx)g.rotateX(rx);g.translate(a,b,c);set(k,g);},
+      box(k,a,b,c,w,h,d,yaw){const g=P.box(w,h,d);if(yaw)g.rotateY(yaw);g.translate(a,b,c);set(k,g);},
+      cyl(k,a,b,c,r,h,seg,rx,rz){const g=P.round(r,r,h,seg);if(rx)g.rotateX(rx);if(rz)g.rotateZ(rz);g.translate(a,b,c);set(k,g);},
+      ball(k,a,b,c,r){set(k,P.ball(r,8,6).translate(a,b,c));},
+      ring(k,a,b,c,R,r,rx,ry2){const g=P.ring(R,r,7,12);if(ry2)g.rotateY(Math.PI/2);if(rx)g.rotateX(rx);g.translate(a,b,c);set(k,g);},
       beam(k,a,b,c,a1,b1,c1,t){const L=Math.hypot(a1-a,b1-b,c1-c),g=new THREE.BoxGeometry(t,t,L),q=new THREE.Object3D();q.position.set((a+a1)/2,(b+b1)/2,(c+c1)/2);q.lookAt(a1,b1,c1);q.updateMatrix();g.applyMatrix4(q.matrix);set(k,g);},
     };};
     // ---- the quay: a coping of dressed stone where the ground stops, its wall going down, bollards, ladders, tyres
     const rim=D.beach||D.port?[]:F.rim(lay).map(p=>[p[0]-x0,p[1]-z0]);
     let run=0;
     for(let i=0;i+1<rim.length;i++){
+      if(tired()){yield;tired(true);}
       const [ax,az]=rim[i],[cx,cz]=rim[i+1],L=Math.hypot(cx-ax,cz-az),ry=Math.atan2(-(cz-az),cx-ax),mx=(ax+cx)/2,mz=(az+cz)/2,T=thing(mx,mz,ry,0);
       T.box("stone",0,.09,0,L+.05,.3,1.25);T.box("stoneB",0,-1.75,.5,L+.05,3.4,.35);                       // (+z is the water: the street goes round it clockwise)
       run+=L;if(i%4===1){T.cyl("iron",0,.45,.1,.15,.5,12);T.cyl("iron",0,.7,.1,.22,.09,12);}
       if(i%6===3){for(const s of [-.2,.2])T.box("iron",s,-1.1,.72,.05,2.7,.05);for(let k=0;k<7;k++)T.box("iron",0,-.05-k*.36,.72,.4,.04,.04);}
       if(i%3===0)T.ring("tyre",.3,-.42,.78,.36,.13,0,0);
     }
-    if(D.kerbs)kerbs(K,lay,x0,z0);
+    if(D.kerbs)yield* kerbs(K,lay,x0,z0,tired);
     // ---- out of the water for the winter: on blocks and shored up, the ladder still against her
     for(const [kind,x,z,ry,k] of D.hauled||[]){
+      if(tired()){yield;tired(true);}
       const big=kind==="trawler",up=big?1.3:.71,T=thing(x,z,ry,up),G=thing(x,z,ry,0),[hw,hl]=BOATS[kind](T,k);
       if(big){
         for(const q of [-4.4,-1.6,1.3,3.9]){G.box("pile",0,.17,q,1.7,.34,.36);G.box("wood",0,.47,q,1.2,.28,.32);}
@@ -129,9 +131,9 @@
     // ---- the piers: planks on piles, straight out, square to the world so a foot finds them
     for(const [px,pz,dx,dz,len,wide] of D.piers||[]){
       const w=wide||3.2,top=.4,n=Math.round(len/.34),y0=SEA();
-      for(let i=0;i<n;i++){const t=(i+.5)*.34,j=H(px+i,pz,0xb1);K.box(j<.7?"plank":"plankB",px+dx*t,top-.03,pz+dz*t,dx?.31:w,.055,dz?.31:w,(j-.5)*.02);}
+      for(let i=0;i<n;i++){if(tired()){yield;tired(true);}const t=(i+.5)*.34,j=H(px+i,pz,0xb1);K.box(j<.7?"plank":"plankB",px+dx*t,top-.03,pz+dz*t,dx?.31:w,.055,dz?.31:w,(j-.5)*.02);}
       for(const s of [-1,1]){K.box("joist",px+dx*len/2+(dz?s*(w/2-.25):0),top-.17,pz+dz*len/2+(dx?s*(w/2-.25):0),dx?len:.2,.22,dz?len:.2);
-        for(let t=1.2;t<len;t+=4.4){const x=px+dx*t+(dz?s*(w/2-.12):0),z=pz+dz*t+(dx?s*(w/2-.12):0),up=H(x,z,0xb2)<.5;K.cyl("pile",x,(up?1.15:.36)/2-2.6,z,.15,.17,(up?1.15:.36)+5.2,9);if(up)K.cyl("rope",x,1.0,z,.19,.19,.14,9);
+        for(let t=1.2;t<len;t+=4.4){if(tired()){yield;tired(true);}const x=px+dx*t+(dz?s*(w/2-.12):0),z=pz+dz*t+(dx?s*(w/2-.12):0),up=H(x,z,0xb2)<.5;K.cyl("pile",x,(up?1.15:.36)/2-2.6,z,.15,.17,(up?1.15:.36)+5.2,9);if(up)K.cyl("rope",x,1.0,z,.19,.19,.14,9);
           // what grows on it: weed to the tide's mark, mussels in lumps under it, a dark foot
           K.cyl("tideweed",x,-.5,z,.165,.2,.5,9);for(let j=0;j<4;j++){const h=H(x*7+j,z*5,0xc1),a=h*19;K.cyl("mussel",x+Math.sin(a)*.07,-.85-j*.32-h*.2,z+Math.cos(a)*.07,.15+.05*h,.17+.04*h,.3,7);}K.solid(x-.17,x+.17,z-.17,z+.17,top,up?1.2:top+.02);}}
       const xa=px+dx*-1,xb=px+dx*len,za=pz+dz*-1,zb=pz+dz*len;K.plat(Math.min(xa,xb)-(dx?0:w/2),Math.max(xa,xb)+(dx?0:w/2),Math.min(za,zb)-(dz?0:w/2),Math.max(za,zb)+(dz?0:w/2),top);
@@ -141,12 +143,14 @@
     }
     // a pleasure pier: a rail and a string of lamps down both sides
     for(const [px,pz,dx,dz,len,wide] of D.piers||[])if(wide&&wide<20)for(const s of [-1,1]){
+      if(tired()){yield;tired(true);}
       const o=wide/2-.12;for(let t=3;t<len;t+=3){const x=px+dx*t+(dz?s*o:0),z=pz+dz*t+(dx?s*o:0);K.box("white",x,.95,z,.09,1.1,.09);if(Math.round(t)%12===0){K.box("steel",x,2.4,z,.08,2.6,.08);K.box("lampOn",x,3.78,z,.26,.26,.26);}}
       for(const y of [1.0,1.46])K.box("white",px+dx*len/2+(dz?s*o:0),y,pz+dz*len/2+(dx?s*o:0),dx?len-4:.06,.06,dz?len-4:.06);
       const a=[px+dx*2+(dz?s*o:0),pz+dz*2+(dx?s*o:0)],b=[px+dx*len+(dz?s*o:0),pz+dz*len+(dx?s*o:0)];K.solid(Math.min(a[0],b[0])-.06,Math.max(a[0],b[0])+.06,Math.min(a[1],b[1])-.06,Math.max(a[1],b[1])+.06,.4,1.5);
       for(let t=12;t<len;t+=36)F.lightAt?.(A,x0+px+dx*t+(dz?s*o*.7:0),4.2,z0+pz+dz*t+(dx?s*o*.7:0),0);
     }
     for(const [kind,x,z,ry,k] of D.boats||[]){
+      if(tired()){yield;tired(true);}
       const T=thing(x,z,ry,SEA()+.02),[hw,hl,h]=BOATS[kind](T,k),c=Math.abs(Math.cos(ry)),s=Math.abs(Math.sin(ry)),X=hw*c+hl*s,Z=hw*s+hl*c;K.solid(x-X,x+X,z-Z,z+Z,SEA()-.6,SEA()+h*(kind==="dory"?1:.45));
     }
   };

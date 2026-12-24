@@ -443,11 +443,14 @@
   /* THE NEAREST CLEAR GROUND, doors toward `face`. Square rings out from the
      anchor; a candidate's cost is its distance plus what it loses by facing
      the wrong way, and the rings stop once they are further out than the
-     best cost found. Deterministic: the same world gives the same site. */
-  function findSite(prop, A0) {
+     best cost found. Deterministic: the same world gives the same site.
+     Two milliseconds a frame (core/loop.js inPieces): some thousand candidates were 35 in one. */
+  function* findSite(prop, A0) {
+    const tired = CBZ.pacer(2);
     const d = dimsOf(prop.unit), R = 240, step = 1.5;
     const ax = Math.round(A0.x * 2) / 2, az = Math.round(A0.z * 2) / 2;
     const ob = gather(ax, az, R + 50, A0, prop.id);
+    yield; tired(true);
     const face = A0.face || A0;
     let best = null, bestCost = Infinity;
     const tryAt = function (x, z) {
@@ -469,6 +472,7 @@
       if (!k) { tryAt(ax, az); continue; }
       for (let i = -k; i < k; i++) {
         const t = i * step;
+        if (tired()) { yield; tired(true); }
         tryAt(ax + t, az - r); tryAt(ax + r, az + t); tryAt(ax - t, az + r); tryAt(ax - r, az - t);
       }
     }
@@ -690,7 +694,11 @@
       // a search that found nothing is not run again until you have moved
       if (!site && U.failAt && Math.hypot(P.x - U.failAt.x, P.z - U.failAt.z) < 40) { U.readyT = 0; continue; }
       if (!site) {
-        site = findSite(prop, A0);
+        const J = U.search || (U.search = CBZ.inPieces(findSite(prop, A0), { name: "storage site" }));
+        if (!J.done) continue;
+        site = J.value || null; U.search = null;
+        // (it took a few frames: is the ground still clear?)
+        if (site) { const F = frame(site.x, site.z, site.q), r = footprint(F, U.d); if (!siteClear(gather((r.minX + r.maxX) / 2, (r.minZ + r.maxZ) / 2, 60, A0, prop.id), r, A0, !A0.inYard)) { U.readyT = 0; continue; } }
         if (site) { S.sites[prop.id] = { x: site.x, z: site.z, q: site.q }; _dirty = true; }
       }
       if (!site) {

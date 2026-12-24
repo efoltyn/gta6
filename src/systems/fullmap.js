@@ -642,6 +642,7 @@
     if (CBZ.cityClosePhone) { try { CBZ.cityClosePhone(); } catch (e) {} }
     clearMoveKeys();
     ink.key = "";      // re-ink fresh each open (ownership/renovations may have moved)
+    TERR.detail = TERR.here;   // (the piece round him, painted while he played: the first picture is the sharp one)
     map._cursor = null; map._sel = null; map._hoverKey = "";
     root.setAttribute("aria-hidden", "false");
     document.body.classList.add("full-map-open");
@@ -1442,7 +1443,7 @@
   function countryPaths() {
     if (!countriesShown() || !CBZ.countryBorders || !CBZ.countryVersion) return null;
     let list;
-    try { list = CBZ.countryBorders(); } catch (e) { return null; }
+    try { list = CBZ.countryBorders(true); if (!list.length) list = CBZ.countryBorders(); } catch (e) { return null; }      // (what there is, however old: the new one is on its way)
     let key = CBZ.countryVersion() + ":";
     for (const b of list) key += b.war ? "1" : "0";
     if (borderPaths && borderPaths.key === key) return borderPaths;
@@ -1557,7 +1558,7 @@
     const fade = Math.max(0, Math.min(1, (spanM - 1400) / 1600));
     if (fade <= 0.02) return;
     let list;
-    try { list = CBZ.countryList(); } catch (e) { return; }
+    try { list = CBZ.countryList(true); if (!list.length) list = CBZ.countryList(); } catch (e) { return; }
     const own = [];
     const prevA = ctx.globalAlpha;
     for (const c of list) {
@@ -2215,10 +2216,12 @@
     const cell = Math.max(job.dx, job.dz), ci = terrainContour(cell);
     const W0 = TERRAIN_WATER;
     const mix = function (a, b, t) { return a + (b - a) * t; };
+    const clock = until && now;
     while (job.row < job.rows) {
-      const j = job.row++;
-      const z = job.z0 + (j + 0.5) * job.dz;
-      for (let i = 0; i < cols; i++) {
+      const j = job.row, z = job.z0 + (j + 0.5) * job.dz;
+      // (it may stop anywhere in a row: four rows of a view are two thousand samples, 25 ms)
+      for (let i = job.col || 0; i < cols; i++) {
+        if (clock && (i & 15) === 0 && i !== job.col && now() > until) { job.col = i; return false; }
         const k = j * cols + i, q = k * 4;
         const x = job.x0 + (i + 0.5) * job.dx;
         let s;
@@ -2279,18 +2282,19 @@
         }
         px[q] = r; px[q + 1] = g; px[q + 2] = b; px[q + 3] = 255;
       }
-      if (until && now && (j & 3) === 3 && now() > until) break;
+      job.col = 0; job.row++;
+      if (clock && now() > until) return false;
     }
-    if (job.row >= job.rows) { job.done = true; job.coast = terrainCoast(job); }
-    return job.done;
+    if (!job.done) { if (!terrainCoast(job, clock ? until : 0, now)) return false; job.done = true; }
+    return true;
   }
   // The coastline as line segments (marching squares on the signed shore
   // samples), so the map can draw it crisp over the smoothed raster.
-  function terrainCoast(job) {
-    const cols = job.cols, rows = job.rows, S0 = job.s, out = [];
+  function terrainCoast(job, until, now) {
+    const cols = job.cols, rows = job.rows, S0 = job.s, out = job.line || (job.line = []);
     const X = function (i) { return job.x0 + (i + 0.5) * job.dx; }, Z = function (j) { return job.z0 + (j + 0.5) * job.dz; };
     const lerp = function (a, b) { return a / (a - b); };
-    for (let j = 0; j + 1 < rows; j++) for (let i = 0; i + 1 < cols; i++) {
+    for (let j = job.shore || 0; j + 1 < rows; j++) { if (until && now() > until) { job.shore = j; return false; } for (let i = 0; i + 1 < cols; i++) {
       const a = S0[j * cols + i], b = S0[j * cols + i + 1], c = S0[(j + 1) * cols + i + 1], d = S0[(j + 1) * cols + i];
       const m = (a < 0 ? 1 : 0) | (b < 0 ? 2 : 0) | (c < 0 ? 4 : 0) | (d < 0 ? 8 : 0);
       if (m === 0 || m === 15) continue;
@@ -2302,8 +2306,9 @@
       if ((m & 1) !== (m >> 3 & 1)) pts.push(X(i), Z(j) + lerp(a, d) * job.dz);
       if (pts.length === 4) out.push(pts[0], pts[1], pts[2], pts[3]);
       else if (pts.length === 8) out.push(pts[0], pts[1], pts[2], pts[3], pts[4], pts[5], pts[6], pts[7]);
-    }
-    return new Float32Array(out);
+    } }
+    job.coast = new Float32Array(out); job.line = null;
+    return true;
   }
   /* FULLMAP-TERRAIN:END */
 
@@ -2326,7 +2331,7 @@
       try { for (const c of CBZ.countryList()) nTint[c.id] = hexRgb(c.color).concat([c.home ? 0.13 : 0.2]); } catch (e) {}
       T.tint = function (x, z) {
         let cid = null;
-        try { cid = CBZ.countryAtExact(x, z, true); } catch (e) { cid = null; }
+        try { cid = CBZ.countryNear && CBZ.countryNear(x, z) || CBZ.countryAtExact(x, z, true); } catch (e) { cid = null; }
         return (cid && nTint[cid]) || null;
       };
     }
@@ -2421,22 +2426,29 @@
     const c = document.createElement("canvas");
     c.width = job.cols; c.height = job.rows;
     const g = c.getContext("2d");
-    const img = g.createImageData(job.cols, job.rows);
-    img.data.set(job.px);
-    g.putImageData(img, 0, 0);
+    if (typeof ImageData === "function") g.putImageData(new ImageData(job.px, job.cols, job.rows), 0, 0);
+    else { const img = g.createImageData(job.cols, job.rows); img.data.set(job.px); g.putImageData(img, 0, 0); }
     job.cv = c;
-    job.px = null; job.h = null;   // the canvas is the picture now; the shore grid stays for the coast
+    job.px = job.h = job.s = null;   // the canvas is the picture now, and the coast is its own line
     return job;
   }
   function terrainKey(A) {
     return (A.mapTerrain ? "t" : "-") + ":" + (countriesShown() && CBZ.countryVersion ? CBZ.countryVersion() : 0);
   }
   function terrainReady(A, b) {
-    const key = terrainKey(A);
-    if (TERR.A === A && TERR.key === key && TERR.T) return true;
-    TERR.A = A; TERR.key = key; TERR.T = terrainSampler(A);
-    TERR.coarse = TERR.world = TERR.detail = null; TERR.queue.length = 0;
-    if (!TERR.T) return false;
+    // (a border has moved since it was painted: what there is is shown, the new one is painted meanwhile and takes its place whole)
+    if (TERR.A === A && TERR.T) { if (TERR.world && !TERR.world.cv && TERR.queue.indexOf(TERR.world) < 0) TERR.queue.push(TERR.world); return true; }
+    const S = terrainSet(A, b); TERR.queue.length = 0; TERR.detail = TERR.pending = TERR.here = null;
+    TERR.A = A; TERR.key = S.key; TERR.T = S.T; TERR.coarse = TERR.world = null;
+    if (!S.T) return false;
+    terrainRows(S.coarse, S.T); terrainCanvas(S.coarse);
+    TERR.coarse = S.coarse; TERR.world = S.world; TERR.queue.push(S.world);
+    return true;
+  }
+  // the passes of one world, laid out and not begun
+  function terrainSet(A, b) {
+    const S = { A: A, key: terrainKey(A), T: terrainSampler(A), coarse: null, world: null, here: null };
+    if (!S.T) return S;
     // past the chart's edge by enough open sea that the shelf never meets the
     // raster's border, so zoomed out the water runs on into the flat deep fill
     const mg = 700, x0 = b.minX - mg, x1 = b.maxX + mg, z0 = b.minZ - mg, z1 = b.maxZ + mg;
@@ -2444,13 +2456,75 @@
     const fit = function (n) { return [Math.max(8, Math.round(n * sw / big)), Math.max(8, Math.round(n * sh / big))]; };
     const c0 = fit(120), c1 = fit(PHONE ? 400 : 760);
     // the coarse pass now (a few thousand samples), the full world queued
-    TERR.coarse = terrainJob(x0, z0, x1, z1, c0[0], c0[1]);
-    terrainRows(TERR.coarse, TERR.T);
-    terrainCanvas(TERR.coarse);
-    TERR.world = terrainJob(x0, z0, x1, z1, c1[0], c1[1]);
-    TERR.queue.push(TERR.world);
-    return true;
+    S.coarse = terrainJob(x0, z0, x1, z1, c0[0], c0[1]);
+    S.world = terrainJob(x0, z0, x1, z1, c1[0], c1[1]);
+    return S;
   }
+  /* PAINTED BEFORE HE ASKS FOR IT. Opening the map cost 290 ms in Gang City, and then one watched the country fill in. The borders
+     and the coarse country are worked out behind the loading card; the whole country, and the piece round him that the map opens
+     on (terrainHere), a millisecond a frame while he plays, from then on; the piece is made again when he has gone six hundred
+     metres. What takes the place of something is put there whole. */
+  const AHEAD = { S: null, here: null, bad: null, icons: 0, rest: 0 };
+  // the view the map opens on, as far as one knows before it is open: a little more than that on every side
+  function terrainHere(b) {
+    const P = CBZ.player && CBZ.player.pos; if (!P) return null;
+    const w = LAY ? LAY.W : window.innerWidth || 812, h = LAY ? LAY.H : window.innerHeight || 375, pad = 2 * Math.round(Math.min(w, h) * 0.03 + 8);
+    const sc = Math.max(1e-6, Math.min((w - pad) / 5200, (h - pad) / 3000)), m = 1.44, cell = 2.4 / sc, W0 = w / sc * m, H0 = h / sc * m;
+    const x = Math.max(b.minX - 120, Math.min(b.maxX + 120, P.x)), z = Math.max(b.minZ - 120, Math.min(b.maxZ + 120, P.z));
+    return { x: x, z: z, w: W0, h: H0, cell: cell };
+  }
+  const hereFits = function (J, q) { return !!J && Math.abs((J.x0 + J.x1) / 2 - q.x) < q.w * 0.11 && Math.abs((J.z0 + J.z1) / 2 - q.z) < q.h * 0.11 && Math.abs((J.x1 - J.x0) / q.w - 1) < 0.02 && Math.abs((J.z1 - J.z0) / q.h - 1) < 0.02; };
+  function terrainAhead(ms) {
+    const A = CBZ.city && CBZ.city.arena;
+    if (mode() !== "city" || !A || !A.mapTerrain || AHEAD.bad === A) return false;
+    if (countriesShown() && CBZ.countriesReady && !CBZ.countriesReady()) return false;          // (city/borders.js has its own share of the frame)
+    const now = function () { return performance.now(); }, until = now() + ms, b = boundsFor("city"), key = terrainKey(A);
+    try {
+      let S = AHEAD.S;
+      if (S && (S.A !== A || S.key !== key)) S = AHEAD.S = null;
+      if (!S && (TERR.A !== A || TERR.key !== key || !TERR.T)) { S = AHEAD.S = terrainSet(A, b); if (!S.T) { AHEAD.S = null; AHEAD.bad = A; } return true; }
+      if (S) {
+        if (!S.coarse.cv) { if (terrainRows(S.coarse, S.T, until, now)) { terrainCanvas(S.coarse); if (TERR.A !== A) terrainTake(S, false); } return true; }
+        if (!S.world.cv) { if (terrainRows(S.world, S.T, until, now)) { terrainCanvas(S.world); terrainTake(S, true); AHEAD.S = null; } return true; }
+        AHEAD.S = null;                                                                          // (an open map has finished it)
+      }
+      if (TERR.world && !TERR.world.cv) {                                                         // (begun by an early opening: go on with it)
+        if (terrainRows(TERR.world, TERR.T, until, now)) { terrainCanvas(TERR.world); terrainDone(); } return true;
+      }
+      const q = terrainHere(b);
+      if (q && TERR.world && TERR.world.dx > q.cell && !hereFits(TERR.here, q)) {
+        if (!hereFits(AHEAD.here, q)) AHEAD.here = terrainJob(q.x - q.w / 2, q.z - q.h / 2, q.x + q.w / 2, q.z + q.h / 2, Math.round(q.w / q.cell), Math.round(q.h / q.cell));
+        const J = AHEAD.here;
+        if (terrainRows(J, TERR.T, until, now)) { J.detail = true; TERR.here = terrainCanvas(J); AHEAD.here = null; } return true;
+      }
+      // where the names could stand
+      const L = lands();
+      if (L && L.spotsSteps && nameAt.key !== L.ver) {
+        if (AHEAD.nameKey !== L.ver) { AHEAD.nameKey = L.ver; AHEAD.names = L.spotsSteps(); }
+        let r; do r = AHEAD.names.next(); while (!r.done && now() < until);
+        if (r.done) { nameAt.key = L.ver; nameAt.at = []; nameAt.spots = r.value; AHEAD.nameKey = ""; } return true;
+      }
+      // the key's little pictures, one a frame
+      if (AHEAD.icons < KEY_ICONS.length) { iconDataURL(KEY_ICONS[AHEAD.icons++]); return true; }
+      if (countriesShown() && !borderPaths) { countryPaths(); return true; }
+    } catch (e) { AHEAD.S = AHEAD.here = null; AHEAD.bad = A; console.error("[map ahead]", e); }
+    return false;
+  }
+  function terrainDone() { ink.key = ""; map._terrainTick = (map._terrainTick || 0) + 1; for (let i = TERR.queue.length - 1; i >= 0; i--) if (TERR.queue[i].cv) TERR.queue.splice(i, 1); }
+  function terrainTake(S, whole) {
+    TERR.A = S.A; TERR.key = S.key; TERR.T = S.T; TERR.coarse = S.coarse; TERR.world = S.world; TERR.detail = TERR.pending = TERR.here = null; TERR.queue.length = 0; if (whole) terrainDone();
+  }
+  const KEY_ICONS = ["home", "mission", "town", "chopper", "seen", "hospital", "bank", "guns", "gas", "casino", "carlot", "food", "board", "lot", "land", "estate", "fort", "sealed"];
+  if (CBZ.onAlways) CBZ.onAlways(96.2, function () {
+    if (map.active || !CBZ.game || CBZ.game.state !== "playing" || CBZ.cardUp || AHEAD.rest-- > 0) return;
+    const l = CBZ.stepLoadStats ? CBZ.stepLoadStats().load : 0; if (l > 1 && (AHEAD.n = (AHEAD.n | 0) + 1) & 3) return;       // (a crowded frame gives a quarter)
+    if (!terrainAhead(PHONE ? 0.8 : 1)) AHEAD.rest = 30;
+  });
+  if (CBZ.beforePlay) CBZ.beforePlay(function* () {
+    if (countriesShown() && CBZ.countriesAhead && !CBZ.countriesReady()) yield* CBZ.countriesAhead();
+    for (let i = 0; i < 400 && !(TERR.coarse && TERR.coarse.cv && TERR.A === (CBZ.city && CBZ.city.arena)); i++) { if (!terrainAhead(5)) return; yield; }
+  });
+  map.ahead = function () { return { coarse: !!(TERR.coarse && TERR.coarse.cv), world: !!(TERR.world && TERR.world.cv), here: !!TERR.here, rows: AHEAD.S && AHEAD.S.world ? AHEAD.S.world.row + "/" + AHEAD.S.world.rows : null }; };
   // the sharpened view: asked for once the view has held still, at ~2.6 px a
   // sample over the view and a margin round it, when the world pass is soft here
   function terrainWantDetail(p) {
@@ -2465,6 +2539,7 @@
       return J.x0 <= p.wx(0) && J.x1 >= p.wx(W) && J.z0 <= p.wz(0) && J.z1 >= p.wz(H) && cell >= step * 0.7 && cell <= step * 1.6;
     };
     if (fits(TERR.pending) || (!TERR.pending && fits(TERR.detail))) return;
+    if (fits(TERR.here)) { TERR.detail = TERR.here; TERR.pending = null; ink.key = ""; return; }
     const m = 0.22, vx0 = p.wx(-W * m), vx1 = p.wx(W * (1 + m)), vz0 = p.wz(-H * m), vz1 = p.wz(H * (1 + m));
     const cols = Math.round(W * (1 + 2 * m) / step), rows = Math.round(H * (1 + 2 * m) / step);
     const job = terrainJob(vx0, vz0, vx1, vz1, cols, rows);
@@ -2476,10 +2551,11 @@
     terrainPump();
   }
   function terrainPump() {
-    if (TERR.raf || !TERR.queue.length) return;
+    if (TERR.raf || !TERR.queue.length && (!TERR.A || TERR.key === terrainKey(TERR.A))) return;
     const tick = function () {
       TERR.raf = 0;
-      if (!map.active || !TERR.queue.length) return;
+      if (!map.active) return;
+      if (!TERR.queue.length) { if (TERR.key !== terrainKey(TERR.A) && terrainAhead(PHONE ? 4 : 6)) TERR.raf = requestAnimationFrame(tick); return; }
       const now = function () { return performance.now(); };
       const until = now() + (PHONE ? 6 : 9);
       while (TERR.queue.length && now() < until) {
@@ -4211,7 +4287,7 @@
       let war = false;
       try {
         const bp = countryPaths();
-        war = !!(bp && bp.hasWar) || (CBZ.countryList() || []).some(function (c) { return c && c.atWar === true; });
+        war = !!(bp && bp.hasWar) || (CBZ.countryList(true) || []).some(function (c) { return c && c.atWar === true; });
       } catch (e) { war = false; }
       nations = keySwatch("background:repeating-linear-gradient(90deg,#f6eedc 0 5px,transparent 5px 8px)", "Border", "bar") +
         (war ? keySwatch("background:repeating-linear-gradient(90deg,#ff5446 0 8px,transparent 8px 10px)", "Front", "bar") : "");

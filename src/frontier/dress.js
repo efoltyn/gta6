@@ -37,29 +37,32 @@
   /* A TOWN'S PAINTED THINGS ARE ONE MESH, and it was sent whole, sixty thousand triangles in Rivergate, whatever the lens held: what sends a
      phone only its part (core/drawpack.js) divides a mesh by its index, and this one had none. The two corners a rectangle's two triangles
      have in common are one corner now, and the normals a byte each: two thirds of the memory, and it can be divided. */
-  function weld(g){
+  function* weld(g,tired){
     const P=g.attributes.position,N=g.attributes.normal,K=g.attributes.color,n=P.count;if(g.index||n<3600||!N)return;const p=P.array,q=N.array,c=K.array,same=(a,b)=>{a*=3;b*=3;return p[a]===p[b]&&p[a+1]===p[b+1]&&p[a+2]===p[b+2]&&q[a]===q[b]&&q[a+1]===q[b+1]&&q[a+2]===q[b+2]&&c[a]===c[b]&&c[a+1]===c[b+1]&&c[a+2]===c[b+2];};
-    const at=new Uint32Array(n),from=new Uint32Array(n);let m=0;for(let i=0;i<n;i++){let j=-1;const lo=i-i%3-3;if(i%6>=3)for(let k=i-1;k>=Math.max(0,lo);k--)if(same(i,k)){j=at[k];break;}if(j<0){j=m;from[m++]=i;}at[i]=j;}
-    const p2=new Float32Array(m*3),n2=new Int8Array(m*3),c2=new Uint8Array(m*3);for(let i=0;i<m;i++){const s=from[i]*3,d=i*3;for(let a=0;a<3;a++){p2[d+a]=p[s+a];n2[d+a]=Math.max(-127,Math.min(127,Math.round(q[s+a]*(N.normalized?1:127))));c2[d+a]=c[s+a];}}
+    const at=new Uint32Array(n),from=new Uint32Array(n);let m=0;for(let i=0;i<n;i++){if((i&255)===0&&tired()){yield;tired(true);}let j=-1;const lo=i-i%3-3;if(i%6>=3)for(let k=i-1;k>=Math.max(0,lo);k--)if(same(i,k)){j=at[k];break;}if(j<0){j=m;from[m++]=i;}at[i]=j;}
+    const p2=new Float32Array(m*3),n2=new Int8Array(m*3),c2=new Uint8Array(m*3);for(let i=0;i<m;i++){if((i&255)===0&&tired()){yield;tired(true);}const s=from[i]*3,d=i*3;for(let a=0;a<3;a++){p2[d+a]=p[s+a];n2[d+a]=Math.max(-127,Math.min(127,Math.round(q[s+a]*(N.normalized?1:127))));c2[d+a]=c[s+a];}}
     g.setAttribute("position",new THREE.BufferAttribute(p2,3));g.setAttribute("normal",new THREE.BufferAttribute(n2,3,true));g.setAttribute("color",new THREE.BufferAttribute(c2,3,true));g.setIndex(new THREE.BufferAttribute(at,1));
   }
-  F.finishPaint=(K,mats,shadow)=>{
+  const never=()=>false;
+  F.finishPaint=(K,mats,shadow)=>F.finishPaintSteps(K,mats,shadow,never).next().value;
+  F.finishPaintSteps=function*(K,mats,shadow,tired){                                          // (it may pause: config.js CBZ.pacer)
     const lists={painted:[],paintedFlat:[]};
     for(const k of Object.keys(K.bk)){
       const m=mats[k];if(!m||m.map||m.transparent||m.polygonOffset||(m.emissive&&m.emissive.getHex()))continue;
       for(const g of K.bk[k])lists[shadow&&shadow[k]===false?"paintedFlat":"painted"].push([g,m.color]);delete K.bk[k];
     }
-    const grp=K.finish(mats,shadow),P=C.airfieldParts;PAINT||(PAINT=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,name:"frontier-paint"}));
+    const grp=yield* K.finishSteps(mats,shadow,tired),P=C.airfieldParts;PAINT||(PAINT=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,name:"frontier-paint"}));
     for(const k in lists){
       const L=lists[k];if(!L.length)continue;
       // (the kit's merger unindexes every piece in order and keeps no colours: they are laid on after it)
       const n=L.map(([g])=>g.index?g.index.count:g.attributes.position.count),c=new Uint8Array(n.reduce((a,b)=>a+b,0)*3);let o=0;
-      L.forEach(([g,q],i)=>{
+      for(let i=0;i<L.length;i++){const [g,q]=L[i];
+        if(tired()){yield;tired(true);}
         const v=[q.r,q.g,q.b].map(x=>x*255),m=g.userData&&g.userData.mottle,tn=g.userData&&g.userData.tint,P=g.attributes.position,I=g.index;      // (mottle: a heap is not one colour; tint: its own, corner by corner)
         for(let k=0;k<n[i];k++,o+=3){let f=1;if(m){const j=I?I.getX(k):k,h=H(Math.round(P.getX(j)*1.7),Math.round(P.getZ(j)*1.7),Math.round(P.getY(j)*2));f=1+m*(h-.45);}for(let a=0;a<3;a++)c[o+a]=Math.max(0,Math.min(255,Math.round(v[a]*f*(tn?tn[k*3+a]:1))));}
-      });
-      const g=P.mergeGeos(L.map(q=>q[0]));if(!g||g.attributes.position.count*3!==c.length){console.error("[frontier] paint merge",town0(K),g&&g.attributes.position.count,c.length/3);continue;}
-      g.setAttribute("color",new THREE.BufferAttribute(c,3,true));g.deleteAttribute("uv");if(C.deviceClass==="phone")weld(g);
+      }
+      const g=yield* P.mergeSteps(L.map(q=>q[0]),false,tired,true);if(!g||g.attributes.position.count*3!==c.length){console.error("[frontier] paint merge",town0(K),g&&g.attributes.position.count,c.length/3);continue;}
+      g.setAttribute("color",new THREE.BufferAttribute(c,3,true));if(C.deviceClass==="phone")yield* weld(g,tired);
       const m=new THREE.Mesh(g,PAINT);m.name=k;m.castShadow=k==="painted";m.receiveShadow=true;m.matrixAutoUpdate=false;m.updateMatrix();m.userData.outskirts=k;grp.add(m);
     }
     grp.updateMatrixWorld(true);return grp;
@@ -131,7 +134,9 @@
     // (a town along a road has its poles there too: the road's own stretch, or the whole width of the town)
     if(D.road){const a=D.road.line?[x0+D.road.line[0][0],z0+D.road.line[0][1]]:[R.minX-30,z0],b=D.road.line?[x0+D.road.line[1][0],z0+D.road.line[1][1]]:[R.maxX+30,z0],n=Math.max(2,Math.round(Math.hypot(b[0]-a[0],b[1]-a[1])/4)),q=Array.from({length:n+1},(_,i)=>[a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n]);lines.push({pts:[a,b],half:14.4,main:true,road:true});lay.roadLine={pts:q.filter(p=>p[0]>=R.minX&&p[0]<=R.maxX&&p[1]>=R.minZ&&p[1]<=R.maxZ),half:12.5};}
     for(const q of D.park||[])PARKED.push({x:x0+q[0],z:z0+q[1],face:q[2],model:q[3],A,car:null,kerb:true});      // (free kerbs all: tools/parked-cars.mjs finds the places and fails when one meets a wall)
-    const raise=()=>{
+    /* A PIECE AT A TIME, two and a half milliseconds each: at Port Dawn it was 233 in one frame, on the way in. It is held out of
+       the scene until it is whole (core/citystream.js), and begun a hundred and forty metres past where the haze closes. */
+    const raise=function*(){const tired=C.pacer(2.5);
       const O=C.outskirts;if(!O?.Frame||!C.airfieldParts)return;
       const L=O.mats(),K=new O.Frame(A.root,x0,0,z0,0),X=x=>x-x0,Z=z=>z-z0,poles=[];
       const stood=(x,z)=>PARKED.some(q=>q.A===A&&!q.kerb&&Math.abs(q.x-x)<2.9&&Math.abs(q.z-z)<2.9);      // (a car on a lot was there first)
@@ -139,10 +144,11 @@
       for(const ln of lines){
         if(!ln.main||D.poles===0)continue;
         const sg=D.poles||1;let last=null;
-        along(ln.pts,38,6).forEach((p,i)=>{
+        for(const [i,p] of along(ln.pts,38,6).entries()){
+          if(tired()){yield;tired(true);}
           let at=null;
           for(const [slide,o] of [[0,1.5],[3,1.5],[-3,1.5],[6,1.5],[-6,1.5],[9,1.5],[-9,1.5],[0,2.6]]){const x=p.x+p.ux*slide+p.uz*sg*(ln.half+o),z=p.z+p.uz*slide-p.ux*sg*(ln.half+o);if(clear(x,z,.35,ln.s)&&!named(x,z,.2)&&!stood(x,z)){at={x,z};break;}}
-          if(!at)return;                                      // (the wire just spans it)
+          if(!at)continue;                                    // (the wire just spans it)
           poles.push(at);
           const lean=(H(at.x,at.z,0xa11)-.5)*(D.dying?.09:.03),TOP=8.6,tx=X(at.x)+lean*TOP,tz=Z(at.z);
           K.rod("pole",X(at.x),0,tz,tx,TOP,tz,.13,8);K.solid(X(at.x)-.16,X(at.x)+.16,tz-.16,tz+.16,0,TOP);
@@ -152,10 +158,11 @@
           if(i%4===1){K.cyl("can",tx+a.x*.42,TOP-1.6,tz+a.z*.42,.27,.27,.85,12);K.cyl("pin",tx+a.x*.42,TOP-1.1,tz+a.z*.42,.05,.05,.16,8);}
           if(last)for(let q=0;q<3;q++){if(D.dying&&q===2&&i%3===1)continue;const s=last[q],e=pins[q],n=5;for(let k=0;k<n;k++){const f=t=>[s[0]+(e[0]-s[0])*t,s[1]+(e[1]-s[1])*t-2.8*t*(1-t),s[2]+(e[2]-s[2])*t],u=f(k/n),v=f((k+1)/n);K.rod("wire",u[0],u[1],u[2],v[0],v[1],v[2],.013,3);}}
           last=pins;
-        });
+        }
       }
       // a boardwalk in front of every shop on the main street, or gravel in front of a road's
       for(const l of all){
+        if(tired()){yield;tired(true);}
         const shop=!l.pick||l.pick.lotKind!=="home";if(!shop||(l.pick&&l.pick.shopKind==="gas"))continue;
         const nx=l.door.nx,nz=l.door.nz,run=nx?l.d:l.w,ex=X(l.door.x),ez=Z(l.door.z),put=(k,o,y,w,h,d)=>K.box(k,ex+nx*o,y,ez+nz*o,nx?d:w,h,nx?w:d);
         if(D.boards){
@@ -164,23 +171,26 @@
           const cx=ex+nx*o,cz=ez+nz*o;K.plat(cx-(nx?deep/2:hr),cx+(nx?deep/2:hr),cz-(nx?hr:deep/2),cz+(nx?hr:deep/2),.16);
         }
       }
-      if(D.stack)smelter(K,D.stack);
-      F.forecourtDress?.(K,A,town,lay,clear);
-      if(D.auction)F.auctionDress?.(K,A,town,D.auction);
+      if(D.stack){smelter(K,D.stack);yield;tired(true);}
+      F.forecourtDress?.(K,A,town,lay,clear);if(tired()){yield;tired(true);}
+      if(D.auction){F.auctionDress?.(K,A,town,D.auction);yield;tired(true);}
       if(D.mine){
         const m=D.mine;
         for(const [x,z,n] of [[-16,-20,4],[17,-24,3]]){for(let j=0;j<n;j++)for(let i=0;i<5-j;i++)K.rod("pole",m.x+x+(i-(4-j)/2)*.42,.2+j*.36,m.z+z-2.6,m.x+x+(i-(4-j)/2)*.42,.2+j*.36,m.z+z+2.6,.2,7);K.solid(m.x+x-1.1,m.x+x+1.1,m.z+z-2.7,m.z+z+2.7,0,1.4);}
       }
-      if(D.woods&&D.woods.kind==="firSnow")for(const s of lay.lanes)berm(K,s);
-      F.streetLife?.(K,A,town,lay,(x,z,r)=>clear(x,z,r)&&!(r>=1.2&&(named(x,z,r)||lettered(x,z,r)))&&poles.every(q=>Math.hypot(q.x-x,q.z-z)>r+.4)&&!(D.stack&&Math.hypot(x-x0-D.stack.x,z-z0-D.stack.z)<4+r)&&F.routes.every(([a,b,u,v])=>x<Math.min(a,u)-12-r||x>Math.max(a,u)+12+r||z<Math.min(b,v)-12-r||z>Math.max(b,v)+12+r));
+      if(D.woods&&D.woods.kind==="firSnow")for(const s of lay.lanes){berm(K,s);if(tired()){yield;tired(true);}}
+      if(F.streetLife)yield* F.streetLife(K,A,town,lay,(x,z,r)=>clear(x,z,r)&&!(r>=1.2&&(named(x,z,r)||lettered(x,z,r)))&&poles.every(q=>Math.hypot(q.x-x,q.z-z)>r+.4)&&!(D.stack&&Math.hypot(x-x0-D.stack.x,z-z0-D.stack.z)<4+r)&&F.routes.every(([a,b,u,v])=>x<Math.min(a,u)-12-r||x>Math.max(a,u)+12+r||z<Math.min(b,v)-12-r||z>Math.max(b,v)+12+r),tired);
       for(const q of [].concat(D.ghost||[]))ghost(q);
-      if(D.bay)F.harbour?.(K,A,town,lay);
-      if(D.wheel)F.resortNight?.(K,A,town,lay);
+      if(D.bay&&F.harbour)yield* F.harbour(K,A,town,lay,tired);
+      if(D.wheel){F.resortNight?.(K,A,town,lay);yield;tired(true);}
       if(D.mill)mill(K,D.mill);
-      const own=Object.assign({},F.harbourPaints?.(L),F.streetPaints?.(L)),snowy=hex=>new THREE.MeshLambertMaterial({color:hex,map:F.streetSkin("trodden").map});
-      F.finishPaint(K,{...own,pole:L.paint(0x4a3d30),pin:L.paint(0x8f979a),can:L.paint(0x747b7e),wire:L.paint(0x16171a),joist:L.paint(0x3f372d),plank:L.paint(0x71624c),plankB:L.paint(0x5e513f),tinM:L.paint(0x9aa0a2),redM:L.paint(0x9a2f24),berm:snowy(0xf0f2f5),bermB:snowy(0xc9c4bb),
-        brick:L.paint(0x7a4030),brickDk:L.paint(0x4d2d24),rust:L.paint(0x6e4430),steel:L.paint(0x4c4744),slag:L.paint(0x171615),conc:L.conc(0x7d766b)},{wire:false,ember:false,snow:false,berm:false,bermB:false,paper:false,paperB:false});
+      if(tired()){yield;tired(true);}
+      let br=null;if(K.bk.berm||K.bk.bermB)for(const it=F.streetSkinSteps("trodden");;){const q=it.next();if(q.done){br=q.value;break;}if(tired()){yield;tired(true);}}                // (the trodden snow's picture: only where the plough threw some up)
+      const own=Object.assign({},F.harbourPaints?.(L),F.streetPaints?.(L)),snowy=hex=>new THREE.MeshLambertMaterial({color:hex,map:br.map});
+      yield* F.finishPaintSteps(K,{...own,pole:L.paint(0x4a3d30),pin:L.paint(0x8f979a),can:L.paint(0x747b7e),wire:L.paint(0x16171a),joist:L.paint(0x3f372d),plank:L.paint(0x71624c),plankB:L.paint(0x5e513f),tinM:L.paint(0x9aa0a2),redM:L.paint(0x9a2f24),...(br?{berm:snowy(0xf0f2f5),bermB:snowy(0xc9c4bb)}:{}),
+        brick:L.paint(0x7a4030),brickDk:L.paint(0x4d2d24),rust:L.paint(0x6e4430),steel:L.paint(0x4c4744),slag:L.paint(0x171615),conc:L.conc(0x7d766b)},{wire:false,ember:false,snow:false,berm:false,bermB:false,paper:false,paperB:false},tired);
     };
+    const whole=()=>{const it=raise();while(!it.next().done);};
     // the snow the plough threw up: long low banks along both edges of a street,
     // open where a path or a side street comes in, rounded, tailing off at the ends.
     // THE BANK LIES AT THE STREET'S EDGE, the trodden path is behind it (town_walks.js: 1.3 m
@@ -264,7 +274,7 @@
         for(let i=0;i<13;i++){const a=H(i,x+90,0xc2)*6.2832,q=1.02+H(i,x+90,0xc3)*.3,w=.22+Math.pow(H(i,x+90,0xc4),2)*.75,g=new THREE.DodecahedronGeometry(w,0);g.scale(1,.7,.85);g.rotateY(a*3);g.translate(s.x+x+Math.cos(a)*r*q,w*.3,s.z+z+Math.sin(a)*r*.8*q);g.userData.mottle=1.4;K.put("slag",g);}
         for(const [a,b] of [[1,.4],[.66,.66]])K.solid(s.x+x-r*a,s.x+x+r*a,s.z+z-r*b,s.z+z+r*b,0,h*.62);}
     }
-    if(C.sliceAt)C.sliceAt({minX:R.minX-30,maxX:R.maxX+30,minZ:R.minZ-12,maxZ:R.maxZ+12},raise,{name:"street "+town.name});else raise();
+    if(C.sliceAt)C.sliceAt({minX:R.minX-30,maxX:R.maxX+30,minZ:R.minZ-12,maxZ:R.maxZ+12},whole,{name:"street "+town.name,gen:raise});else whole();
   };
   // the trucks and cars standing about: once the city's own kerbs are parked
   let t=0,lx=1e9,lz=0,calm=0;
