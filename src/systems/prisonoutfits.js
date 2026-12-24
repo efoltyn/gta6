@@ -98,7 +98,8 @@
     if (!CBZ.game || CBZ.game.mode !== "escape") return false;
     let changed = false;
     const playerId = CBZ.player && CBZ.player.role === "cop" || CBZ.prisonUniform && CBZ.prisonUniform.on() ? "corrections" : "inmate";
-    changed = dressChar(CBZ.playerChar, playerId) || changed;
+    const guest = CBZ.jailHost && CBZ.jailHost.on && (CBZ.jailHost.as === "visitor" || CBZ.jailHost.as === "intruder");      // (in his own)
+    if (!guest) changed = dressChar(CBZ.playerChar, playerId) || changed;
     const guards = CBZ.guards || [];
     for (let i = 0; i < guards.length; i++) {
       const g = guards[i];

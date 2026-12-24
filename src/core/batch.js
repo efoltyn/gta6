@@ -2826,7 +2826,9 @@
     out.setIndex(new THREE.BufferAttribute(idx, 1));
     return { geometry: out, counts, xform };
   }
-  CBZ.batchTexturedUnder = function (target) {
+  // (it may stop between two buckets, as the pass above does)
+  CBZ.batchTexturedUnder = CBZ.steps(function* (target) {
+    const tired = CBZ.pacer();
     if (!target || target.userData._texBatched) return null;
     target.userData._texBatched = true;
     const isPrison = !!(CBZ.prisonRoot && target === CBZ.prisonRoot);
@@ -2865,8 +2867,9 @@
     for (const c of target.children.slice()) walk(c);
     let merged = 0, removed = 0;
     const doomed = new Set();
-    buckets.forEach(function (b) {
-      if (b.meshes.length < 2) return;
+    for (const b of buckets.values()) {
+      if (tired()) { yield; tired(true); }
+      if (b.meshes.length < 2) continue;
       const chunks = splitChunks(b.meshes, b.tops);
       for (let ci = 0; ci < chunks.length; ci++) {
         const meshes = chunks[ci].meshes, tops = chunks[ci].tops;
@@ -2930,7 +2933,7 @@
         }
         merged++;
       }
-    });
+    }
     if (doomed.size) {
       const parents = new Set();
       doomed.forEach((m) => parents.add(m.parent));
@@ -2941,7 +2944,7 @@
     st.texMerged = (st.texMerged || 0) + merged;
     st.texRemoved = (st.texRemoved || 0) + removed;
     return { merged, removed };
-  };
+  });
 
   const _noop = function () {};
   function packPrisonGeoAttrs(g, mesh, canQuantPos) {
@@ -3107,12 +3110,14 @@
   // the title was pure load time. systems/state.js (setMode) and
   // modes/gungame.js (the JAIL map) call this when they unhide it; the load
   // pass below still does it at once when the page opens on the prison.
-  CBZ.ensurePrisonBatched = function () {
+  CBZ.ensurePrisonBatched = CBZ.steps(function* () {
     const R = CBZ.prisonRoot;
     if (!R || R.userData._batched) return;
-    CBZ.batchStaticUnder(R);
-    CBZ.batchTexturedUnder(R);            // the kit's textured pieces (world/prisonkit.js stat)
-    if (CBZ.freezeStaticUnder) CBZ.freezeStaticUnder(R);
+    yield* CBZ.stepped(CBZ.batchStaticUnder, null, [R]);
+    yield* CBZ.stepped(CBZ.batchTexturedUnder, null, [R]);            // the kit's textured pieces (world/prisonkit.js stat)
+    yield;
+    if (CBZ.freezeStaticUnder) yield* CBZ.stepped(CBZ.freezeStaticUnder, null, [R]);
+    yield;
     // Release duplicate CPU Float32Arrays after GPU upload for both merged shells
     // and non-merged static prison meshes (preserving dynamic/mover & losBlockers).
     if (CBZ.freeStaticArrays) {
@@ -3121,9 +3126,11 @@
         CBZ.freeStaticArrays(R, { merged: false });
       } catch (e) { console.error("[free arrays prison]", e); }
     }
+    yield;
     try { freePrisonNonMergedArrays(R); } catch (e) { console.error("[free prison non-merged]", e); }
+    yield;
     if (CBZ.prisonLook && CBZ.prisonLook.sweep) { try { CBZ.prisonLook.sweep(); } catch (e) {} }
-  };
+  });
   function runOnce() {
     if (done) return;
     done = true;

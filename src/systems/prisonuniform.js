@@ -27,6 +27,7 @@
   const g = CBZ.game;
   const NEAR = 3.4, LOOK_S = 7, ASK_S = 3.6, TELL_S = 6;
   let U = null;                       // { from, blown, wokeT, t0 }
+  const pass = function () { const F = CBZ.frontier; return !!(F && F.jailPass && F.jailPass()); };
   const looks = new Map();            // officer -> seconds he has had a good look
   const jail = function () { return g.mode === "escape" && g.role !== "cop"; };
   const say = function (a, line) { if (CBZ.prisonSay) { try { CBZ.prisonSay(a, line, { force: true, secs: 2.4 }); } catch (e) {} } };
@@ -45,11 +46,14 @@
       return true;
     },
     on: function () { return !!U; },
-    trusted: function () { return !!U && !U.blown && jail(); },
+    // he came in with one on (frontier/jail_visit.js)
+    assume: function () { looks.clear(); U = { from: null, blown: false, wokeT: 0, t0: 0 }; dress(); },
+    // (a visitor in the visitors' room has every right to be there: the same eyes, the same question)
+    trusted: function () { return jail() && (!!U && !U.blown || pass()); },
     blow: function (by) {
       if (!API.trusted()) return false;
-      U.blown = true;
-      if (by && by.group && !by.dead) { say(by, by === U.from ? "He's got my uniform!" : "That's no officer!"); by.alert = 1; }
+      if (pass()) CBZ.jailHost.as = "intruder"; else U.blown = true;
+      if (by && by.group && !by.dead) { say(by, !U ? "Guards! In here!" : by === U.from ? "He's got my uniform!" : "That's no officer!"); by.alert = 1; }
       if (CBZ.prisonOffense) CBZ.prisonOffense("restricted", { seenBy: by || null });
       if (CBZ.addHeat) CBZ.addHeat(45);
       return true;

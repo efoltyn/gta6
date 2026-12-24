@@ -11,7 +11,8 @@
 
      C.jailHost.on          he is inside, and the jail game is running
      C.jailHost.takes()     whoever is sentenced in this world comes here (city/wanted.js)
-     C.jailHost.enter()     steps: the jail is built, the country round it, he is in his cell.
+     C.jailHost.as          what he is in there: "inmate", "visitor", "guard" (in the clothes of one), "intruder"
+     C.jailHost.enter(o)    (o: {as, at: {x, z}, who} for whoever is not brought there: jail_visit.js) steps: the jail is built, the country round it, he is in his cell.
                             Run behind the black cut (city/wanted.js CBZ.blackCut)
      C.jailHost.out(how)    through the wall, whichever way (interactions.js, the wall itself)
      C.jailHost.release(why) served, or bail: out of the port in his own clothes, with his things
@@ -33,7 +34,7 @@
   const S={busy:false,lost:false,away:[],off:false,down:0,keep:null};
   const root=()=>C.prisonRoot,arena=()=>C.city&&C.city.arena,site=()=>(F.prisons||[]).find(J=>J.A===arena())||null;
   F.jailAt=()=>{const J=site();return J?J.o:null;};
-  const H=C.jailHost={on:false,busy:()=>S.busy};
+  const H=C.jailHost={on:false,as:"inmate",busy:()=>S.busy};
 
   // ---- the two places, one of them always where it belongs
   function place(o,x,y,z){o.position.set(x,y,z);o.updateMatrix();o.matrixWorld.copy(o.matrix);o.matrixWorldNeedsUpdate=false;for(const c of o.children)c.updateMatrixWorld(true);}
@@ -55,10 +56,17 @@
 
   if(F.JAIL_INSIDE==null)F.JAIL_INSIDE=true;
   H.takes=()=>!!(F.JAIL_INSIDE&&g.mode==="city"&&C.city&&C.city.built&&site()&&C.ensurePrison);
-  H.enter=function*(){
+  // what he carries, in one place: the jail game empties his hands at the start of a run (systems/state.js)
+  const arms=()=>({inv:(C.weaponInventory||[]).slice(),cur:C.currentWeaponId||null}),arm=a=>{if(!a||!C.unlockWeapon)return;for(const id of a.inv)C.unlockWeapon(id,{select:false});if(a.cur&&C.setCurrentWeapon)C.setCurrentWeapon(a.cur);};
+  const own=()=>{if(C.cityOutfitApplyPlayer)try{C.cityOutfitApplyPlayer();}catch(e){}};
+  // somebody who has no business where he is: not brought here, not dressed as one of them, not a visitor in the visitors' room
+  H.stranger=()=>H.on&&(H.as==="visitor"||H.as==="intruder")&&!(F.jailPass&&F.jailPass());
+  H.enter=function*(o){
     const J=site(),P=C.player;if(!J||H.on||S.busy)return;S.busy=true;S.down=0;
     try{
       yield* C.prisonSteps(true);
+      // (merged in turns too, before anything asks for all of it at once; nothing runs meanwhile, C.loopHold)
+      if(C.ensurePrisonBatched&&root()){root().visible=true;yield* C.stepped(C.ensurePrisonBatched,null,[]);root().visible=false;}
       // (the street he was taken in is let go, the land round the prison is there before he can look over the wall)
       if(P.driving&&C.cityExitVehicle)try{C.cityExitVehicle();}catch(e){}
       body(J.o.x+FRONT.x,0,J.o.z+FRONT.z);if(C.camera)C.camera.position.set(P.pos.x,2.2,P.pos.z);
@@ -66,10 +74,14 @@
       if(C.cityWorldCommit)try{C.cityWorldCommit();}catch(e){}
       S.keep={elapsed:g.elapsed||0,hunger:g.hunger,tired:g.tired,kills:g.kills};
       H.on=true;
-      g._cityArrestRun=true;g._arrestFrom="city";g._arrestIntake=true;
+      const as=H.as=o&&o.as||"inmate",hp=P.hp/(P.maxHp||200);let kit=null;if(as==="visitor"){S.bag=g.cityEvidence||null;g.cityEvidence=null;if(C.cityEvidenceSeize)C.cityEvidenceSeize();}      // (what lies here from another time is not handed out at the door)
+      else if(as!=="inmate")kit=arms();
+      if(as!=="inmate"){g._jailSentenceIn=0;g._jailBailIn=0;}g._cityArrestRun=true;g._arrestFrom="city";g._arrestIntake=true;
       C.setMode("escape");yield;C.setRole("inmate");C.startRun();country(J.o);J.shell.visible=false;under(true);S.off=false;
       if(C.prisonField)C.prisonField.visible=false;                          // (its own field is for the jail that stands in no country)
-      const bag=C.cityEvidenceHeld&&C.cityEvidenceHeld();if(bag&&(bag.guns||bag.melee)&&C.prisonPlaceItem)C.prisonPlaceItem(BAG,102.8,.8,104.77);     // (the property cage, world/prisonwings.js)
+      if(as!=="inmate"){arm(kit);P.hp=Math.max(10,Math.round(100*hp));if(as==="guard"&&C.prisonUniform)C.prisonUniform.assume();else own();body(o.at.x,0,o.at.z);if(C.cam)C.cam.yaw=0;}
+      if(F.jailFill)F.jailFill(o);
+      const bag=as==="inmate"&&C.cityEvidenceHeld&&C.cityEvidenceHeld();if(bag&&(bag.guns||bag.melee)&&C.prisonPlaceItem)C.prisonPlaceItem(BAG,102.8,.8,104.77);     // (the property cage, world/prisonwings.js)
     }finally{S.busy=false;}
   };
   const BAG="Property Bag";
@@ -90,7 +102,13 @@
   }
   // OUT, and nobody said he could go
   H.out=how=>{
-    if(!H.on||S.busy)return false;const p=C.player.pos,fit=C.prisonUniform&&C.prisonUniform.on()?"corrections":"inmate";if(!back(p.x,p.y,p.z))return false;
+    if(!H.on||S.busy)return false;const p=C.player.pos,as=H.as,U=C.prisonUniform,on=!!(U&&U.on()),known=!(U&&U.trusted()),fit=on?"corrections":"inmate",men=F.jailWith?F.jailWith():[];if(!back(p.x,p.y,p.z))return false;
+    if(F.jailOut)F.jailOut(men);
+    // he came of his own accord: in what he came in, and wanted only for what they saw (or whom he took along)
+    if(as!=="inmate"){
+      own();if(known||men.length){g.heat=Math.max(g.heat||0,((C.CITY&&C.CITY.starHeat)||[0,300,650,1100])[3]+5);g.wanted=Math.max(3,g.wanted|0);g.cityCrimeLabel="Prison break";g.cityLastKnown={x:C.player.pos.x,z:C.player.pos.z,t:C.now};if(C.cityAddStars)try{C.cityAddStars(0,"Prison break");}catch(e){}}
+      if(C.cityHudDirty)C.cityHudDirty();return true;
+    }
     if(C.arrestCount)C.arrestCount("escapes");if(C.cityEvent)try{C.cityEvent("jail-escape",{respect:4,panic:2},{noWanted:true});}catch(e){}
     if(C.cityWearOutfit)try{C.cityWearOutfit(fit,{silent:true});}catch(e){}
     g.escapedConvict=true;g.escapedFromJail=true;const T=(C.CITY&&C.CITY.starHeat)||[0,300,650,1100,3200,12000];g.heat=Math.max(g.heat||0,T[3]+5);g.wanted=Math.max(3,g.wanted|0);
@@ -105,10 +123,18 @@
     C.blackCut(why==="served"?"Time served.":"",()=>{S.busy=false;if(!back(FRONT.x,0,FRONT.z))return;if(C.cityEvidenceReturn)C.cityEvidenceReturn();if(C.cityOutfitApplyPlayer)try{C.cityOutfitApplyPlayer();}catch(e){}g.escapedConvict=false;settle&&settle();if(C.cam)C.cam.yaw=Math.PI;},900);
     return true;
   };
+  // a visit is over: his weapons back, the street
+  H.home=()=>{if(!H.on||S.busy||H.as!=="visitor")return false;S.busy=true;C.blackCut("",()=>{S.busy=false;if(!back(FRONT.x,0,FRONT.z))return;if(C.cityEvidenceReturn)C.cityEvidenceReturn();g.cityEvidence=S.bag;S.bag=null;own();if(C.cam)C.cam.yaw=Math.PI;},700);return true;};
+  // they have him, whoever he was: from here on he is one of the others
+  function keep(){
+    const T=C.cityJailSentence?C.cityJailSentence(3):{prison:156,bail:3050};if(H.as!=="visitor"&&C.cityEvidenceSeize)C.cityEvidenceSeize();
+    H.as="inmate";g.jailSentence=T.prison;g.jailServed=2;g.jailBail=T.bail;g._jailStars=3;if(C.playerChar)C.playerChar._prisonOutfitKey=null;if(C.prisonOutfitSyncNow)C.prisonOutfitSyncNow();
+    const bag=C.cityEvidenceHeld&&C.cityEvidenceHeld();if(bag&&(bag.guns||bag.melee)&&C.prisonPlaceItem)C.prisonPlaceItem(BAG,102.8,.8,104.77);
+  }
   H.lost=why=>{
     if(!H.on)return false;if(S.lost)return true;S.lost=true;
     const line=why==="dead"?String(g._deathLine||"You bled out in the yard").replace(/\.*$/,"."):C.prisonTier&&C.prisonTier.card&&C.prisonTier.card()?C.prisonTier.card().line:"";
-    C.blackCut(line,()=>{S.lost=false;if(!H.on)return;g._jailSentenceIn=Math.round((+g.jailSentence||0)+60);g._jailBailIn=g.jailBail|0;g._arrestIntake=true;g._cityArrestRun=true;C.startRun();});
+    C.blackCut(line,()=>{S.lost=false;if(!H.on)return;if(H.as!=="inmate")keep();g._jailSentenceIn=Math.round((+g.jailSentence||0)+60);g._jailBailIn=g.jailBail|0;g._arrestIntake=true;g._cityArrestRun=true;C.startRun();});
     return true;
   };
   H.leave=()=>{if(!H.on||S.busy)return;if(C.player.driving&&C.cityExitVehicle&&C.player._vehicle)try{C.cityExitVehicle();}catch(e){}back(FRONT.x,0,FRONT.z);};
@@ -116,6 +142,7 @@
   // ---- while he is in there: over the wall is out, however he came over it; and the bag with his things in the cage
   C.onUpdate(40.6,()=>{
     if(!H.on||S.busy||g.mode!=="escape")return;const p=C.player.pos;wide(sees(p));
+    if(H.as!=="inmate"&&(C.player.captureState==="cuffed"||C.playerChar&&C.playerChar.cuffed))keep();
     if(!C.player.dead&&!C.crawling&&(p.x<WIRE.x0-PAST||p.x>WIRE.x1+PAST||p.z<WIRE.z0-PAST||p.z>WIRE.z1+PAST)){H.out("wall");return;}
     if(g.inventory&&g.inventory[BAG]){delete g.inventory[BAG];if(C.cityEvidenceReturn)C.cityEvidenceReturn();if(C.refreshInventory)C.refreshInventory();}
   });

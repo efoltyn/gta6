@@ -1065,7 +1065,8 @@
   function P() { return CBZ.player && CBZ.player.pos; }
   function inmatePlayer() {
     const g = CBZ.game;
-    return !!(g && g.state === "playing" && g.mode === "escape" && g.role !== "cop" && CBZ.player && !CBZ.player.dead);
+    return !!(g && g.state === "playing" && g.mode === "escape" && g.role !== "cop" && CBZ.player && !CBZ.player.dead &&
+      !(CBZ.jailHost && CBZ.jailHost.on && CBZ.jailHost.as !== "inmate"));      // (no cell is his, no count is short of him)
   }
   // somebody else's hands are on him: an arrest, the walk to the hole, the medics
   function inCustody() {

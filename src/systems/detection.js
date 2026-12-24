@@ -326,6 +326,7 @@
 
   // restricted zones — being seen here is itself a crime
   function zoneOf(p) {
+    if (CBZ.jailHost && CBZ.jailHost.on && CBZ.jailHost.stranger()) return "the prison";      // (he was not brought here: frontier/jail_visit.js)
     if (CBZ.prisonUniform && CBZ.prisonUniform.trusted()) return null;          // (an officer may be anywhere)
     if (p.x > 18.5 && p.x < 29.5 && p.z > -6.5 && p.z < 8.5) return "the armory";
     if (p.x > 18.5 && p.x < 29.5 && p.z > 29.5 && p.z < 44.5) return "the staff lounge";

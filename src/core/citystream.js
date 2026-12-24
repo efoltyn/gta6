@@ -1076,7 +1076,8 @@
      A PERSON IS NOT A PIECE OF A HOUSE. A body that hangs in the tree (a clerk on his
      chair, entities/npclife.js) keeps his own; his chair has no house any more, and
      that is how his keeper knows. */
-  let NIL = null, NILM = null;
+  let NIL = null, NILM = null, BARE = null;
+  function nothingWorn() { return BARE || (BARE = Object.assign(new window.THREE.MeshBasicMaterial(), { name: "freed", _shared: true })); }
   function nothing() {
     const T = window.THREE;
     if (!NIL) { NIL = new T.BufferGeometry(); NIL.setAttribute("position", new T.BufferAttribute(new Float32Array(0), 3)); NIL._shared = true; NIL.name = "freed"; NIL.boundingBox = new T.Box3(new T.Vector3(), new T.Vector3()); NIL.boundingSphere = new T.Sphere(new T.Vector3(), 0); NILM = new T.InstancedBufferAttribute(new Float32Array(0), 16); }
@@ -1126,7 +1127,10 @@
     if (CBZ.farcullForget) { try { CBZ.farcullForget(o); } catch (e) {} }
     if (CBZ.batchForgetUnder) { try { CBZ.batchForgetUnder(o); } catch (e) {} }
     if (o.parent) o.parent.remove(o);
-    offCard(o, owner, dead, tex); return letGo(o);
+    offCard(o, owner, dead, tex);
+    // (a man of his is remembered in a dozen places by his joints, and a joint's cloth holds its picture: that too)
+    const bare = nothingWorn(); o.traverse(function (c) { if (c.material && c.isMesh) c.material = bare; });
+    return letGo(o);
   };
   function freeJob(job) { return inBatch(freeOne, job); }
   function freeOne(job) {

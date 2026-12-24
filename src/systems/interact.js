@@ -176,6 +176,7 @@
       }
       return { ok: true, msg: "" };
     } },
+    follow:   { label: "Come along", fn: (a) => ({ ok: !!(CBZ.prisonHeldFollow && CBZ.prisonHeldFollow(a)), msg: "" }) },
     uniform:  { label: "Wear uniform", fn: (a) => ({ ok: !!(CBZ.prisonUniform && CBZ.prisonUniform.wear(a)), msg: "" }) },
     // a boot in him (combat.js punch on a floored man is the ground blow)
     kick:     { label: "Kick",      fn: (a) => (CBZ.punch ? CBZ.punch(a) : { ok: false, msg: "" }) },
@@ -471,6 +472,8 @@
       const lead = canTell ? "tell" : (deals ? "trade" : null);
       return lead ? [lead, money, "steal", "grab"] : [money, "steal", "grab", "shove"];
     }
+    // one of those the police took, somebody's man: he comes when he is told (frontier/jail_visit.js)
+    if (CBZ.prisonHeldFree && CBZ.prisonHeldFree(a)) return ["follow"];
     /* AN INMATE: one headline (what this man is to you right now), then the
        three things you can do with anybody: deal, lift, take hold. */
     const offering = !!(CBZ.prisonFriendOffered && CBZ.prisonFriendOffered(a));
