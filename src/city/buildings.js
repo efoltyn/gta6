@@ -1702,6 +1702,7 @@
     }
     if (CBZ.shopNight) CBZ.shopNight.glass(gp.x, gp.z);     // (a shop that has shut: somebody hears it, or a bell does)
     if (!gp._cutFacade) openHole(gp, hit);                  // corner & edge glass remnants in the frame, room behind
+    else if (CBZ.collapse && CBZ.collapse.paneGone) CBZ.collapse.paneGone(gp);   // (a cut building draws its panes itself)
     if (!CBZ.debris) return;
     // THE PANE ITSELF BREAKS: oriented to the pane's true world yaw/rake (fixes
     // rotated/tilted panes and thin X-axis panes), cut into aligned radial

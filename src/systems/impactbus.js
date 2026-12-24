@@ -793,9 +793,11 @@
 
     let surface = null;
     if (!opts.noDamage && !opts.airburst && !opts.noWallCarve && W > 0 && row.charge > 0 &&
-        row.pen > 0 && row.struct >= 6 && row.id !== "nuke" && CBZ.structure && CBZ.structure.impactSurface) {
+        (row.pen > 0 || row.shaped) && row.struct >= 6 && row.id !== "nuke" && CBZ.structure && CBZ.structure.impactSurface) {
       const tS = performance.now();
-      surface = CBZ.structure.impactSurface(x, y, z, W, opts);
+      // (a tank's round brings its speed as well: a third of it goes into the wall)
+      const MT = CBZ.munitionTable, mr = MT && MT.get(row.id), mk = mr && /^(heat|he|ke|hedp)$/.test(mr.cls) ? (mr.sub || mr.mass || 0) * mr.v * mr.v * 0.5 / TNT_J : 0;
+      surface = CBZ.structure.impactSurface(x, y, z, W, mk > 0 ? Object.assign({}, opts, { ke: Math.min(1.5, mk * 0.35) }) : opts);
       stage("surface", tS);
       if (surface) {
         fxOpts.cutMesh = true;

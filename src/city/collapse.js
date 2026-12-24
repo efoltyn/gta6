@@ -427,6 +427,7 @@
   const MAX_BAYS = PHONE ? 5 : 12;                     // per axis
   const BANDS = PHONE ? 2 : 10;                        // standing draw bands (storey groups)
   const SLICE_MS = PHONE ? 2 : 6;                      // cutting budget per frame
+  const HURRY_MS = PHONE ? 4.5 : 6;                    // ... for a building that waits for it with a hole in it
   const CUT_STEP = PHONE ? 127 : 1023;                 // triangles between yields (a slice must fit a phone frame)
   const GATHER_STEP = PHONE ? 40 : 300;                // meshes / instances read between yields
   const MAX_PARTS = PHONE ? 8 : 14;                    // level groups a falling cluster is drawn in
@@ -575,7 +576,7 @@
     const ns = D.storeys;
     if (!hint || !isFinite(hint.y)) return { all: true, fine: null };
     // Keep roof trim on the same fracture grid as the walls of small buildings.
-    if (hint.direct && ns <= (PHONE ? 4 : 7) && C.liveBytes() < CUT_BUDGET) return { all: true, fine: null };
+    if (hint.direct && ns <= (PHONE ? 2 : 7) && C.liveBytes() < CUT_BUDGET) return { all: true, fine: null };
     const k = Math.floor((hint.y - D.gy + SL) / D.FH);
     const pad = (C.liveBytes() > CUT_BUDGET ? 1 : REGION_PAD) + Math.ceil(Math.max(0, hint.r || 0) / D.FH);
     const s0 = Math.max(0, k - pad), s1 = Math.min(ns, k + pad);
@@ -602,13 +603,8 @@
       if (!op || op.t0 == null) continue;
       ((op.s === 0 || op.s === 1) ? ivX : ivZ).push([op.t0, op.t1]);
     }
-    // Finer horizontal cells for direct hits. Bound total graph size on towers.
-    const direct = hint && hint.direct;
-    const limit = direct ? Math.max(MAX_BAYS, Math.min(PHONE ? 6 : 18,
-      Math.floor(Math.sqrt((PHONE ? 320 : 3200) / (ns + 1))))) : MAX_BAYS;
-    const pitch = direct ? (PHONE ? 3.6 : 1.55) : BAY_TARGET;
-    const xs = bayLines(D.w, ivX, pitch, limit);
-    const zs = bayLines(D.d, ivZ, pitch, limit);
+    const xs = bayLines(D.w, ivX, BAY_TARGET, MAX_BAYS);
+    const zs = bayLines(D.d, ivZ, BAY_TARGET, MAX_BAYS);
     const nx = xs.length - 1, nz = zs.length - 1;
     // the frame: origin on the footprint centre, the group's own yaw
     D.grp.updateWorldMatrix(true, false);
@@ -626,7 +622,7 @@
       ready: false, swapped: false, disposed: false, gen: null, pending: [],
       meshes: [], pristine: [], dirty: new Set(), root: null,
       standingCount: 0, standingMass: 0, totalMass: 0, capMul: 1, active: 0, tick: 0,
-      levelLost: new Uint8Array(ns + 1), deadCols: [], deadPlats: [], newCols: [], newPlats: [], surgQ: [], surgI: 0,
+      levelLost: new Uint8Array(ns + 1), deadCols: [], deadPlats: [], newCols: [], newPlats: [], surgQ: [], surgI: 0, ragQ: [],
       instHide: [], origCols: null, coreMat: null, topY: D.h,
       region: regionOf(D, hint), livePanes: [], liveInst: [], readback: null,
       liveSrc: [], liveWalls: new Set(), triHid: [], wallHid: [], xv: null, xT: 0, liveBytes: 0, spans: [], promo: [], collect: null, promoting: false, spanMode: false,
@@ -1905,7 +1901,7 @@
     for (let b0 = 0; b0 <= S.ns; b0 += per) {
       const list = [];
       for (let s = b0; s < Math.min(S.ns + 1, b0 + per); s++) for (const c of S.levels[s]) list.push(c);
-      makeBands(S, list, root);
+      yield* bandSteps(S, list, root);
       // this band's cut buffers are copied: let them go now, not after the
       // last band (the peak was every chunk's buffers AND every band at once)
       for (const c of list) c.bufs = null;
@@ -1918,7 +1914,9 @@
   }
   // one merged mesh per material from these chunks' cut buffers, each chunk
   // a vertex range in it (c.rg)
-  function makeBands(S, list, root) {
+  function makeBands(S, list, root) { const g = bandSteps(S, list, root); while (!g.next().done); }
+  const BAND_STEP = PHONE ? 3000 : 12000;                 // vertices copied between yields
+  function* bandSteps(S, list, root) {
     const byMat = new Map();
     for (const c of list) {
       if (!c.bufs) continue;
@@ -1928,7 +1926,9 @@
         L.push([c, B]);
       });
     }
-    byMat.forEach(function (L, mt) {
+    let nc = 0;
+    for (const ent of byMat) {
+      const mt = ent[0], L = ent[1];
       let nv = 0;
       for (const it of L) nv += it[1].n / ST;
       // a vertex colour only a vertex-coloured material reads: everywhere
@@ -1947,6 +1947,7 @@
           U[o * 2] = A[s + 6]; U[o * 2 + 1] = A[s + 7];
           if (Cc) { packColU8(A[s + 8], Cc, o * 3); packColU8(A[s + 9], Cc, o * 3 + 1); packColU8(A[s + 10], Cc, o * 3 + 2); }
         }
+        if ((nc += n) > BAND_STEP) { nc = 0; yield; }
       }
       const g = new THREE.BufferGeometry();
       const pa = new THREE.BufferAttribute(P, 3);
@@ -1965,7 +1966,7 @@
       mesh.updateMatrixWorld(true);
       S.meshes.push(mesh);
       S.pristine.push(P.slice());
-    });
+    }
   }
 
   /* ============================================================
@@ -1990,6 +1991,7 @@
       if (rg) for (let k = 0; k < rg.length; k += 3) if (rg[k] === mi) { keep.push(c, k); nv += rg[k + 2]; }
     }
     if (nv >= A.position.count * 0.9) return;
+    if (S.patch) S.patch.forEach(function (q, k) { if (q.mi === mi) S.patch.delete(k); });
     const vc = !!A.color;
     const on = A.normal.array, ou = A.uv.array, oc = vc ? A.color.array : null;
     const NrmCtor = on.constructor || Float32Array;
@@ -2102,7 +2104,7 @@
       list.push(c);
     }
     yield;
-    makeBands(S, list, S.root);
+    yield* bandSteps(S, list, S.root);
     for (const c of list) c.bufs = null;
     // the coarse copies those storeys used to be drawn from go (the bands
     // they sat in are rebuilt without them)
@@ -2437,6 +2439,7 @@
     S.standingCount--; S.standingMass -= c.mass;
     if (c.tris) S.standingReal--;
     S.levelLost[c.s] = 1;
+    fray(S, c);
     S.active = Math.max(S.active, 3);
   }
   function surgery(S, c) {
@@ -2602,6 +2605,8 @@
         } else for (const b of c.below) if (b.standing && b.held) { c.direct = true; break; }
         c.held = c.direct;
         if (c.direct) ord.push(c);
+        c.arch = 0;
+        if (!design && !c.direct && c.kind === 0) { const b = wallAt(S, c.f, c.j, s - 1); c.arch = b.standing && b.held ? b.arch + 1 : 1; }
       }
       // what hangs: off the frame (rigid: the whole floor), a slab across
       // its span, a wall panel over a hole off the panel beside it
@@ -2612,7 +2617,8 @@
           if (nb.s !== s || !nb.standing || nb.held) continue;
           // the intact building is designed with everything it has hanging
           // where it hangs: a span is allowed as far as it was built
-          if (!design && c.hd + 1 > Math.max(nb.kind === 1 ? limT : limW, nb.hd0 || 0)) continue;
+          // (brickwork over a hole corbels: each course up reaches one bay further in)
+          if (!design && c.hd + 1 > Math.max(nb.kind === 1 ? limT : Math.max(limW, nb.arch), nb.hd0 || 0)) continue;
           nb.held = true; nb.hang = c; nb.hd = c.hd + 1;
           if (design) nb.hd0 = nb.hd;
           ord.push(nb);
@@ -2632,7 +2638,7 @@
           else {
             // what the link was built to hang (a floor spanning its bays), or
             // what the material can cantilever when it was never meant to
-            const cap = ((c.hang0 || 0) * S.sf[s] + m.hang * (S.rigid ? 3 : 1) * Math.min(c.cap0, p.cap0)) * Math.min(c.hp, p.hp) * S.capMul;
+            const cap = ((c.hang0 || 0) * S.sf[s] + (c.kind === 0 && p.kind === 0 && c.f === p.f && c.j > 0 && c.j < S.nWall[c.f] - 1 ? Math.max(m.hang, 0.55) : m.hang) * (S.rigid ? 3 : 1) * Math.min(c.cap0, p.cap0)) * Math.min(c.hp, p.hp) * S.capMul;
             if (L > cap) { c.tear = true; continue; }
           }
           p.inc += L;
@@ -2820,9 +2826,99 @@
     } catch (e) {}
   }
   // the chunk's own geometry handed to CBZ.debris as pieces of itself
+  /* A WALL BREAKS AS A WALL. The drawn building is skins: an outside face, a
+     lining, trim boards, and the sections the cut closed them with. Broken as
+     they were drawn they came down as sheets of wallpaper and hollow frames
+     of brick. A piece's solids are known: the piers, sills and lintels the
+     world has boxes for, and its floor plate. Those are what is broken now,
+     each through its whole thickness, wearing the face it had; the trim and
+     the glass go as bits, what stood on the floor as itself. */
+  function solidBoxes(S, c) {
+    const T = Math.abs(S.sin) < 0.02 || Math.abs(S.cos) < 0.02, out = [];
+    if (!T || !CBZ.debris || !CBZ.debris.shatterBox) return null;
+    if (c.kind === 1) {
+      if (c.s === 0 || !c.rg) return out;
+      const m = S.slabM || (S.slabM = slabMat(S)), a = new THREE.Vector3(c.x0, c.s * S.FH - SL, c.z0).applyMatrix4(S.L), b = new THREE.Vector3(c.x1, c.s * S.FH, c.z1).applyMatrix4(S.L);
+      out.push({ minX: Math.min(a.x, b.x), maxX: Math.max(a.x, b.x), minY: a.y, maxY: b.y, minZ: Math.min(a.z, b.z), maxZ: Math.max(a.z, b.z), mat: m });
+      return out;
+    }
+    const l0 = S.gy + ylo(S, c.s), l1 = S.gy + yhi(S, c.s);
+    for (const oc of c.origCols || []) {
+      const ref = oc.ref, mt = ref && (Array.isArray(ref.material) ? ref.material[0] : ref.material);
+      if (!mt || isGlass(mt) || ref.isGlassRef) continue;
+      const r = clipToChunk(S, c, oc.minX, oc.maxX, oc.minZ, oc.maxZ);
+      if (!r) continue;
+      const y0 = Math.max(l0, oc.y0 != null ? oc.y0 : l0), y1 = Math.min(l1, oc.y1 != null ? oc.y1 : l1), thin = Math.min(r.maxX - r.minX, r.maxZ - r.minZ);
+      if (y1 - y0 < 0.12 || thin < 0.1 || thin > 0.95) continue;
+      let sk = mt;
+      if (S.b && CBZ.cityIsShellMat && CBZ.cityIsShellMat(S.b, mt)) { try { sk = CBZ.citySkin(S.b, (r.minX + r.maxX) / 2, (r.minZ + r.maxZ) / 2) || mt; } catch (e) {} }
+      out.push({ minX: r.minX, maxX: r.maxX, minY: y0, maxY: y1, minZ: r.minZ, maxZ: r.maxZ, mat: sk });
+    }
+    // (the same wall twice over, a course inside a pier: the bigger one has it)
+    out.sort(function (a, b) { return vol6(b) - vol6(a); });
+    return out.filter(function (a, i) { for (let k = 0; k < i; k++) { const b = out[k]; if (a.minX > b.minX - 0.1 && a.maxX < b.maxX + 0.1 && a.minY > b.minY - 0.1 && a.maxY < b.maxY + 0.1 && a.minZ > b.minZ - 0.1 && a.maxZ < b.maxZ + 0.1) return false; } return true; }).slice(0, PHONE ? 3 : 6);
+  }
+  function vol6(b) { return (b.maxX - b.minX) * (b.maxY - b.minY) * (b.maxZ - b.minZ); }
+  function slabMat(S) { try { const m = C.materialsOf(S.b); if (m && m.slab) return m.slab; } catch (e) {} return S.slabCapMat || S.coreMat; }
+  // solids, in a budget shared by volume; false: nothing was made
+  function breakSolids(S, L, at, dir, power, vel, mass, first) {
+    const D = CBZ.debris, st = D.stats ? D.stats() : null, room = st ? Math.max(first ? 8 : 0, st.caps.live - st.live) : 0;
+    if (!CBZ.CONFIG.COLLAPSE_FRAGMENTS || room <= 4) return false;
+    let V = 0;
+    for (const b of L) V += vol6(b);
+    const n = Math.max(L.length, Math.min(room - 2, PHONE ? 7 : 14, Math.round((first ? 6 : 2) + mass * 1.1 * S.m.frag)));
+    for (const b of L) {
+      try {
+        const q = D.shatterBox(b, b.mat, { at: at, dir: dir || null, power: Math.max(0.4, Math.min(2.2, power || 0.6)), speed: 2.2 * S.m.spread, velocity: vel || null,
+          kind: RUBBLE_KIND[b.kind || S.material] || undefined, maxPieces: Math.max(1, Math.round(n * vol6(b) / V)), owner: S.key, solid: true, maxUp: PIECE_UP, maxSpin: PIECE_SPIN, snap: false,
+          size: Math.min(2.2, Math.max(0.45, 0.8 * S.m.fragSize)), dust: 0.9 * S.m.dust });
+        if (q) { S.stats.pieces += q.pieces; stats.pieces += q.pieces; }
+      } catch (e) {}
+    }
+    stats.shattered++;
+    return true;
+  }
+  // the furniture on a floor piece, without the floor and the ceiling under and over it
+  function looseOn(S, c, meshes) {
+    const y0 = c.s * S.FH + 0.04, out = [];
+    for (const ms of meshes) {
+      const P = ms.geometry.attributes.position.array;
+      let n = 0;
+      for (let i = 0; i < P.length; i += 9) {
+        const big = Math.max(Math.abs(P[i] - P[i + 3]) + Math.abs(P[i + 2] - P[i + 5]), Math.abs(P[i] - P[i + 6]) + Math.abs(P[i + 2] - P[i + 8])) > 2.6;
+        if (big || Math.max(P[i + 1], P[i + 4], P[i + 7]) < y0) { for (let j = 0; j < 9; j++) P[i + j] = P[i + (j % 3)]; } else n++;
+      }
+      if (n && ms.material !== S.slabCapMat && ms.material !== S.coreMat) { compactTris(ms.geometry); out.push(ms); } else ms.geometry.dispose();
+    }
+    return out;
+  }
+  function compactTris(g) {                      // drop the triangles that are a point
+    const A = g.attributes, P = A.position.array, keep = [];
+    for (let i = 0; i < P.length; i += 9) if (P[i] !== P[i + 3] || P[i + 1] !== P[i + 4] || P[i + 2] !== P[i + 5] || P[i] !== P[i + 6] || P[i + 1] !== P[i + 7] || P[i + 2] !== P[i + 8]) keep.push(i / 3);
+    if (keep.length * 9 === P.length) return;
+    for (const k in A) {
+      const a = A[k], z = a.itemSize, B = new a.array.constructor(keep.length * 3 * z);
+      for (let q = 0; q < keep.length; q++) for (let j = 0; j < 3 * z; j++) B[q * 3 * z + j] = a.array[keep[q] * z + j];
+      g.setAttribute(k, new THREE.BufferAttribute(B, z, a.normalized));
+    }
+  }
   function shatterStanding(S, c, dir, power) {
     const off = { x: 0, y: 0, z: 0 };
     const at = new THREE.Vector3(c.cx, c.cy, c.cz).applyMatrix4(S.L);
+    const L = solidBoxes(S, c);
+    if (L && L.length && breakSolids(S, L, at, dir, power, null, c.mass, c.impactCore)) {
+      if (c.kind === 0) {
+        try {
+          if (c.glA > 0.1) CBZ.debris.chips(at.x, at.y, at.z, { kind: "glass", count: PHONE ? 4 : 12, power: power, dir: dir, dust: false });
+          let tm = null; for (let k = 0; c.rg && k < c.rg.length; k += 3) { const m = S.meshes[c.rg[k]] && S.meshes[c.rg[k]].material; if (m && m !== S.coreMat && m !== _sootMat && !isGlass(m) && m !== L[0].mat) { tm = m; break; } }
+          if (tm) CBZ.debris.chips(at.x, at.y, at.z, { material: tm, count: PHONE ? 3 : 9, power: power, dir: dir, dust: false, size: 0.22 });
+        } catch (e) {}
+      } else if (c.vtris !== c.tris || c.tris > 30) {
+        const ms = looseOn(S, c, geoOf(S, [c], off));
+        if (ms.length) shatterMeshes(S, ms, S.L, at, dir, power, null, 0.8, null, false);
+      }
+      return;
+    }
     shatterMeshes(S, geoOf(S, [c], off), S.L, at, dir, power, null, c.mass, null, c.impactCore);
   }
   const _wm = HAS3 ? new THREE.Matrix4() : null;
@@ -2839,7 +2935,7 @@
       if (!holder) for (const ms of meshes) g.add(ms);
       g.updateMatrixWorld(true);
       // (pieces cost the cut linearly: a bay-sized chunk reads as broken in ten)
-      const n = Math.max(3, Math.min(Math.min(room - 2, PHONE ? 6 : 10), Math.round(2 + (mass || 2) * 1.1 * S.m.frag)));
+      const n = Math.max(3, Math.min(Math.min(room - 2, PHONE ? 6 : 10), Math.round((impactCore ? 7 : 2) + (mass || 2) * 1.1 * S.m.frag)));
       let r = null;
       try {
         r = D.shatter(g, {
@@ -2871,6 +2967,605 @@
     } catch (e) {}
   }
   function dustCol(S) { return mix(S.D.wall, 0xb3ada2, 0.5); }
+
+  /* ============================================================
+     4b. THE HOLE — what a small charge, or a machine, does to one wall.
+
+     A chunk is a bay: too big a bite for a tank shell. A bay used to be all
+     there was to lose, so one shell took a wall panel out along two ruled
+     lines and the brickwork over it followed, up to the roof. Now the wall
+     is PIERCED: a ragged star (a crater with cracks running from it) is cut
+     out of the standing geometry itself, through whatever pieces it lies
+     across, at the point and along the axis of the hit. What was in it flies
+     as pieces of that wall; the broken edge shows the wall's section all the
+     way round it (and its reinforcement, if it has any); the boxes the world
+     knows the wall by are cut round it, so a round, a look or a man passes
+     where it is open. The piece keeps the integrity of the wall it has left,
+     and the load path does the rest: a pier half gone gives way a moment
+     later, and brickwork over it corbels (loads(): the arch).
+
+     H = { ax, sg     the axis pierced (0 x, 1 y, 2 z) and the side it came from
+           u, v       the centre in the plane (ax 0: z,y; 1: x,z; 2: x,y)
+           a[], r[]   the star: ascending angles and their radii
+           w0, w1     how deep, building-local, along the axis }
+     ============================================================ */
+  const HU = [2, 0, 0], HV = [1, 2, 1];
+  const HOLE_MAT = { timber: 1.35, adobe: 1.25, brick: 1.05, masonry: 1.05, stone: 0.85, concrete: 0.85, steel: 0.95, glassbox: 1.05 };
+  function star(ax, sg, u, v, r, w0, w1, o) {
+    o = o || {};
+    const n = o.n || Math.max(8, Math.min(13, Math.round(8 + r * 3)));
+    const A = [], R = [], a0 = rnd() * 6.2832;
+    for (let i = 0; i < n; i++) {
+      const a = a0 + (i + (rnd() - 0.5) * 0.55) / n * 6.2832;
+      let q = r * (0.74 + rnd() * 0.42);
+      if (o.rect) {                                       // the hull's outline, broken
+        const c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
+        q = Math.min(c > 1e-3 ? o.rect[0] / c : 1e9, s > 1e-3 ? o.rect[1] / s : 1e9) * (1 + rnd() * 0.16);
+      }
+      A.push(a); R.push(q);
+    }
+    // cracks: a few hair-thin points of the star, running on into the wall
+    const m = [];
+    for (let i = 0; i < n; i++) {
+      m.push([A[i], R[i]]);
+      if (o.cracks && rnd() < o.cracks / n) {
+        const b = i + 1 < n ? A[i + 1] : A[0] + 6.2832, mid = A[i] + (b - A[i]) * (0.35 + rnd() * 0.3), q = Math.min(R[i], R[(i + 1) % n]) * 0.98, e = Math.min(0.12, 0.035 / q);
+        m.push([mid - e, q], [mid, q + r * (0.7 + rnd() * 1.5)], [mid + e, q]);
+      }
+    }
+    const H = { ax: ax, sg: sg, u: u, v: v, w0: w0, w1: w1, a: m.map(function (p) { return p[0]; }), rr: m.map(function (p) { return p[1]; }), r: r, x: null, y: null, max: 0 };
+    H.x = H.a.map(function (a, i) { return Math.cos(a) * H.rr[i]; }); H.y = H.a.map(function (a, i) { return Math.sin(a) * H.rr[i]; });
+    H.u0 = u + Math.min.apply(null, H.x); H.u1 = u + Math.max.apply(null, H.x); H.v0 = v + Math.min.apply(null, H.y); H.v1 = v + Math.max.apply(null, H.y);
+    H.min = Math.min.apply(null, H.rr);
+    return H;
+  }
+  // a convex polygon cut by the line e·(p - o) = 0 (in the plane U,V): both halves
+  function cutPoly(P, f) {
+    const lo = [], hi = [];
+    let pos = 0, neg = 0;
+    const d = P.map(f);
+    for (const q of d) { if (q > 1e-6) pos++; else if (q < -1e-6) neg++; }
+    if (!neg) return [null, P]; if (!pos) return [P, null];
+    for (let i = 0; i < P.length; i++) {
+      const j = (i + 1) % P.length, a = P[i], b = P[j], da = d[i], db = d[j];
+      if (da <= 1e-6) lo.push(a);
+      if (da >= -1e-6) hi.push(a);
+      if ((da > 1e-6 && db < -1e-6) || (da < -1e-6 && db > 1e-6)) { const v = lerpV(a, b, da / (da - db)); lo.push(v); hi.push(v); }
+    }
+    return [lo.length >= 3 ? lo : null, hi.length >= 3 ? hi : null];
+  }
+  // one triangle against the star: keep[] and gone[] polygons, seg(p, q, wedge) for each piece of broken edge
+  function starCut(H, P, keep, gone, seg) {
+    const U = HU[H.ax], V = HV[H.ax], ax = H.ax;
+    let Q = P, c = cutPoly(Q, function (p) { return p[ax] - H.w0; });
+    if (c[0]) keep.push(c[0]); if (!c[1]) return;
+    c = cutPoly(c[1], function (p) { return H.w1 - p[ax]; });
+    if (c[0]) keep.push(c[0]); if (!c[1]) return;
+    Q = c[1];
+    const n = H.a.length;
+    // (a polygon wholly outside every chord stays whole: most of the bounds' corners)
+    const outs = [];
+    let hit = false;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, x0 = H.x[i], y0 = H.y[i], x1 = H.x[j], y1 = H.y[j];
+      let W = cutPoly(Q, function (p) { return x0 * (p[V] - H.v) - y0 * (p[U] - H.u); })[1];
+      if (!W) continue;
+      W = cutPoly(W, function (p) { return (p[U] - H.u) * y1 - (p[V] - H.v) * x1; })[1];
+      if (!W) continue;
+      const ex = x1 - x0, ey = y1 - y0;
+      const s = cutPoly(W, function (p) { return ex * (p[V] - H.v - y0) - ey * (p[U] - H.u - x0); });    // left of the chord: inside
+      if (s[0]) outs.push(s[0]);
+      if (s[1]) {
+        hit = true; gone.push(s[1]);
+        if (s[0] && seg) {
+          let a = null, b = null, l = 1e-3;
+          const el = Math.hypot(ex, ey) || 1, E = [];
+          for (const p of s[1]) if (Math.abs(ex * (p[V] - H.v - y0) - ey * (p[U] - H.u - x0)) < 2e-4 * el) E.push(p);
+          for (let k = 0; k < E.length; k++) for (let m = k + 1; m < E.length; m++) { const d = Math.hypot(E[k][U] - E[m][U], E[k][V] - E[m][V]); if (d > l) { l = d; a = E[k]; b = E[m]; } }
+          if (a) seg(a, b, i);
+        }
+      }
+    }
+    if (!hit) { keep.length = 0; gone.length = 0; keep.push(P); return; }
+    for (const o of outs) keep.push(o);
+  }
+  function putTri(B, a, b, c) {
+    B.need(ST * 3);
+    for (const v of [a, b, c]) { const A = B.a, o = B.n; for (let k = 0; k < ST; k++) A[o + k] = v[k]; B.n += ST; }
+  }
+  function putPoly(B, Q) { for (let i = 1; i + 1 < Q.length; i++) putTri(B, Q[0], Q[i], Q[i + 1]); }
+  /* A piece's new triangles (a hole's edges and fragments) go into ONE patch
+     mesh per material, with room for the next hole's: a building shot full
+     of holes costs its material count in draws, not its hole count. */
+  function patchPut(S, c, mt, B) {
+    const n = B.n / ST;
+    if (!n) return;
+    const pt = S.patch || (S.patch = new Map());
+    let q = pt.get(mt);
+    if (!q || q.used + n > q.cap) {
+      const cap = Math.max(PHONE ? 600 : 1500, n * 2), g = new THREE.BufferGeometry(), vc = !!mt.vertexColors;
+      const pa = new THREE.BufferAttribute(new Float32Array(cap * 3), 3); pa.setUsage(THREE.DynamicDrawUsage);
+      g.setAttribute("position", pa);
+      g.setAttribute("normal", new THREE.BufferAttribute(new Int8Array(cap * 3), 3, true));
+      g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(cap * 2), 2));
+      if (vc) g.setAttribute("color", new THREE.BufferAttribute(new Uint8Array(cap * 3), 3, true));
+      g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, S.h / 2, 0), Math.hypot(S.hw + 4, S.hd + 4, S.h / 2 + 8));
+      const ms = new THREE.Mesh(g, mt);
+      ms.castShadow = !PHONE; ms.receiveShadow = true; glassDraw(ms); if (mt === _sootMat) { ms.castShadow = false; ms.renderOrder = 2; } ms.matrixAutoUpdate = false; ms.name = "collapsePatch";
+      S.root.add(ms); ms.updateMatrixWorld(true);
+      q = { mi: S.meshes.length, used: 0, cap: cap };
+      S.meshes.push(ms); S.pristine.push(new Float32Array(cap * 3)); pt.set(mt, q);
+      S.bytes = (S.bytes || 0) + cap * 40;
+    }
+    const mesh = S.meshes[q.mi], At = mesh.geometry.attributes, P = At.position.array, N = At.normal.array, U = At.uv.array, C0 = At.color ? At.color.array : null, PR = S.pristine[q.mi], A = B.a;
+    for (let v = 0; v < n; v++) {
+      const s = v * ST, o = q.used + v;
+      P[o * 3] = PR[o * 3] = A[s]; P[o * 3 + 1] = PR[o * 3 + 1] = A[s + 1]; P[o * 3 + 2] = PR[o * 3 + 2] = A[s + 2];
+      packNrmI8(A[s + 3], N, o * 3); packNrmI8(A[s + 4], N, o * 3 + 1); packNrmI8(A[s + 5], N, o * 3 + 2);
+      U[o * 2] = A[s + 6]; U[o * 2 + 1] = A[s + 7];
+      if (C0) { packColU8(A[s + 8], C0, o * 3); packColU8(A[s + 9], C0, o * 3 + 1); packColU8(A[s + 10], C0, o * 3 + 2); }
+    }
+    (c.rg || (c.rg = [])).push(q.mi, q.used, n);
+    q.used += n;
+    for (const k in At) At[k].needsUpdate = true;
+  }
+  // what a piece still draws from the building's own merged meshes (LIVE)
+  // becomes its own, so it can be cut
+  function ownTris(S, c) {
+    if (c.sp) { queueSpans(S, c); flushSpans(S); }
+    if (!c.lr) return;
+    const M = new Map();
+    liveTris(S, c, M); hideLive(S, c); c.lr = null; c.ltris = 0;
+    M.forEach(function (B, mt) { patchPut(S, c, mt, B); });
+  }
+  /* Every triangle of a piece that `box` [x0,x1,y0,y1,z0,z1] touches, handed
+     to fn(P, mesh material) -> null (leave it) or the polygons that replace it. */
+  const _tv = [new Float32Array(ST), new Float32Array(ST), new Float32Array(ST)];
+  function eachTri(S, c, box, fn, only) {
+    const rg = c.rg;
+    if (!rg) return;
+    const more = new Map(), n0 = rg.length;
+    for (let k = 0; k < n0; k += 3) {
+      const mesh = S.meshes[rg[k]];
+      if (!mesh || (only && !only(mesh.material))) continue;
+      const At = mesh.geometry.attributes, pp = S.pristine[rg[k]], P = At.position.array, nn = At.normal.array, uu = At.uv.array, cc = At.color ? At.color.array : null;
+      const nsA = attrScale(At.normal, nn), csA = cc ? attrScale(At.color, cc) : 1;
+      let changed = false;
+      for (let s = rg[k + 1], e = s + rg[k + 2]; s + 2 < e; s += 3) {
+        const i = s * 3;
+        const ax = pp[i], ay = pp[i + 1], az = pp[i + 2], bx = pp[i + 3], by = pp[i + 4], bz = pp[i + 5], dx = pp[i + 6], dy = pp[i + 7], dz = pp[i + 8];
+        if (Math.max(ax, bx, dx) < box[0] || Math.min(ax, bx, dx) > box[1] || Math.max(ay, by, dy) < box[2] || Math.min(ay, by, dy) > box[3] || Math.max(az, bz, dz) < box[4] || Math.min(az, bz, dz) > box[5]) continue;
+        if (ax === bx && bx === dx && ay === by && by === dy && az === bz && bz === dz) continue;      // cut away before
+        for (let j = 0; j < 3; j++) {
+          const v = _tv[j], q = s + j;
+          v[0] = pp[q * 3]; v[1] = pp[q * 3 + 1]; v[2] = pp[q * 3 + 2]; v[3] = nn[q * 3] * nsA; v[4] = nn[q * 3 + 1] * nsA; v[5] = nn[q * 3 + 2] * nsA;
+          v[6] = uu[q * 2]; v[7] = uu[q * 2 + 1];
+          if (cc) { v[8] = cc[q * 3] * csA; v[9] = cc[q * 3 + 1] * csA; v[10] = cc[q * 3 + 2] * csA; } else v[8] = v[9] = v[10] = 1;
+        }
+        const K = fn(_tv, mesh.material);
+        if (!K) continue;
+        changed = true;
+        for (const Q of K) { let B = more.get(mesh.material); if (!B) more.set(mesh.material, B = new Buf()); putPoly(B, Q); }
+        // (its own place holds nothing any more: one point, where it was)
+        for (let j = 0; j < 9; j++) P[i + j] = pp[i + j] = pp[i + (j % 3)];
+      }
+      if (changed) S.dirty.add(mesh);
+    }
+    more.forEach(function (B, mt) { patchPut(S, c, mt, B); });
+  }
+  let _rebar = null;
+  function rebarM() { return _rebar || (_rebar = mat(0x4c3428)); }
+  function facePlane(S, f) { return f === 0 ? -S.hd : f === 1 ? S.hd : f === 2 ? -S.hw : S.hw; }
+  /* pierce: the star out of every standing piece it lies across.
+     o.flesh    collect what was in it (-> meshes of it, building-local)
+     returns { area (m2 of wall opened), chunks, meshes } */
+  function pierce(S, H, o) {
+    o = o || {};
+    const U = HU[H.ax], V = HV[H.ax], box = [0, 0, 0, 0, 0, 0], fleshM = o.flesh ? new Map() : null;
+    box[H.ax * 2] = H.w0; box[H.ax * 2 + 1] = H.w1; box[U * 2] = H.u0; box[U * 2 + 1] = H.u1; box[V * 2] = H.v0; box[V * 2 + 1] = H.v1;
+    const list = [];
+    for (let s = levelOf(S, box[2]), e = levelOf(S, box[3]); s <= e; s++) for (const c of S.levels[s]) {
+      if (!c.standing || c.hidden || !c.tris || !c.gb) continue;
+      const g = c.gb;
+      if (g[1] < box[0] || g[0] > box[1] || g[3] < box[2] || g[2] > box[3] || g[5] < box[4] || g[4] > box[5]) continue;
+      if (fineLevel(S, c.s)) list.push(c);
+    }
+    const res = { area: 0, chunks: [], meshes: null };
+    const frame = S.m.ductile >= 0.4 && S.material !== "timber";
+    let bars = PHONE ? 3 : 7;
+    for (const c of list) {
+      ownTris(S, c);
+      const cap = new Buf(), steel = new Buf(), segs = [];
+      const T = c.kind === 0 ? WT : SLAB_T, wf = c.kind === 0 ? facePlane(S, c.f) : c.s * S.FH;
+      const mine = H.ax === 1 ? c.kind === 1 : c.kind === 0 && (c.f < 2) === (H.ax === 2);
+      const os = H.ax === 1 ? 1 : OUTN[c.f] ? OUTN[c.f][H.ax] : 0;
+      let cutA = 0;
+      eachTri(S, c, box, function (P, mt) {
+        const keep = [], gone = [], g = isGlass(mt);
+        const face = mine && !g && mt !== S.coreMat && mt !== S.slabCapMat && P[0][3 + H.ax] * os > 0.7 && Math.abs(P[0][H.ax] - wf) < (H.ax === 1 ? 0.12 : 0.16);
+        starCut(H, P, keep, gone, face ? function (a, b, i) { segs.push([a.slice(), b.slice(), i]); } : null);
+        if (!gone.length) return null;
+        for (const Q of gone) {
+          if (face) { let A = 0; for (let i = 1; i + 1 < Q.length; i++) A += Math.abs((Q[i][U] - Q[0][U]) * (Q[i + 1][V] - Q[0][V]) - (Q[i + 1][U] - Q[0][U]) * (Q[i][V] - Q[0][V])) / 2; cutA += A; }
+          if (fleshM) { let B = fleshM.get(mt); if (!B) fleshM.set(mt, B = new Buf()); putPoly(B, Q); }
+        }
+        return keep;
+      });
+      // the broken edge: the wall's section round the hole
+      for (const q of segs) {
+        const a = q[0], b = q[1], i = q[2], j = (i + 1) % H.a.length, ex = H.x[j] - H.x[i], ey = H.y[j] - H.y[i], l = Math.hypot(ex, ey) || 1;
+        const n = [0, 0, 0], dep = [0, 0, 0]; n[U] = -ey / l; n[V] = ex / l; dep[H.ax] = -os * T;
+        const pt = function (p, d) { return [p[0] + dep[0] * d, p[1] + dep[1] * d, p[2] + dep[2] * d]; };
+        const va = (Math.abs(ex) > Math.abs(ey) ? a[U] : a[V]) / CAP_TILE, vb = (Math.abs(ex) > Math.abs(ey) ? b[U] : b[V]) / CAP_TILE;
+        quad(cap, pt(a, 0), pt(b, 0), pt(b, 1), pt(a, 1), n, [0, va, 0, vb, 1, vb, 1, va]);
+        if (fleshM) { let B = fleshM.get(c.kind ? S.slabCapMat : S.coreMat); if (!B) fleshM.set(c.kind ? S.slabCapMat : S.coreMat, B = new Buf()); quad(B, pt(a, 0), pt(b, 0), pt(b, 1), pt(a, 1), [-n[0], -n[1], -n[2]], [0, va, 0, vb, 1, vb, 1, va]); }
+        if (frame && bars > 0 && Math.hypot(a[U] - b[U], a[V] - b[V]) > 0.12 && rnd() < 0.6) {
+          bars--;
+          // a bar out of the concrete, bent over by its own weight
+          const m0 = pt([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], 0.3 + rnd() * 0.4), L = 0.25 + rnd() * Math.min(0.7, H.r * 0.7);
+          const m1 = [m0[0] + n[0] * L * 0.55 + (rnd() - 0.5) * 0.12, m0[1] + n[1] * L * 0.55 - 0.03, m0[2] + n[2] * L * 0.55 + (rnd() - 0.5) * 0.12];
+          const m2 = [m1[0] + n[0] * L * 0.4 + (rnd() - 0.5) * 0.25, m1[1] + n[1] * L * 0.3 - L * 0.35, m1[2] + n[2] * L * 0.4 + (rnd() - 0.5) * 0.25];
+          bar(steel, m0, m1); bar(steel, m1, m2);
+        }
+      }
+      if (cap.n) patchPut(S, c, c.kind ? S.slabCapMat : S.coreMat, cap);
+      if (steel.n) patchPut(S, c, rebarM(), steel);
+      if (cutA > 0.02) {
+        res.area += cutA;
+        const whole = c.kind === 0 ? Math.max(0.8, c.opA) : Math.max(1, (c.x1 - c.x0) * (c.z1 - c.z0));
+        c.hp *= 1 - Math.min(0.92, cutA / whole * 1.15);
+      }
+      res.chunks.push(c);
+    }
+    if (fleshM && fleshM.size) res.meshes = bufMeshes(fleshM, { x: 0, y: 0, z: 0 });
+    if (o.open !== false) openBoxes(S, H, res.chunks);
+    S.active = Math.max(S.active, 3);
+    return res;
+  }
+  function bar(B, a, b) {
+    const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
+    const p = new THREE.Vector3(0, 1, 0); if (Math.abs(d.y) > 0.8) p.set(1, 0, 0);
+    const q = p.clone().cross(d).normalize(); p.copy(d).cross(q);
+    const R = 0.014, ring = function (o, k) { const t = k * 2.0944, c = Math.cos(t) * R, s = Math.sin(t) * R; return [o[0] + p.x * c + q.x * s, o[1] + p.y * c + q.y * s, o[2] + p.z * c + q.z * s]; };
+    for (let k = 0; k < 3; k++) { const t = (k + 0.5) * 2.0944, n = [p.x * Math.cos(t) + q.x * Math.sin(t), p.y * Math.cos(t) + q.y * Math.sin(t), p.z * Math.cos(t) + q.z * Math.sin(t)]; quad(B, ring(a, k), ring(a, k + 1), ring(b, k + 1), ring(b, k), n, [0, 0, 1, 0, 1, 1, 0, 1]); }
+  }
+  /* THE WORLD'S BOXES ROUND THE HOLE. The pieces' shares of the walls and
+     floors (as when a neighbour leaves, surgery()) and out of each share the
+     square the star surely clears: up to four boxes round an opening. */
+  function shareOut(S, c, hits) {
+    for (const oc of c.origCols || []) {
+      if (oc._cbzGone || !hits(oc)) continue;
+      oc._cbzGone = true; S.deadCols.push(oc);
+      for (const j of oc._cbzCh) {
+        if (!j.standing) continue;
+        const r = clipToChunk(S, j, oc.minX, oc.maxX, oc.minZ, oc.maxZ);
+        if (!r) continue;
+        const l0 = S.gy + ylo(S, j.s), l1 = S.gy + yhi(S, j.s);
+        r.y0 = Math.max(oc.y0 != null ? oc.y0 : l0, l0); r.y1 = Math.min(oc.y1 != null ? oc.y1 : l1, l1);
+        if (r.y1 - r.y0 < 0.05) continue;
+        r._cbzS = S; r._cbzSub = true; r.ref = oc.ref; r.noBreach = true;
+        (j.subCols || (j.subCols = [])).push(r); S.newCols.push(r);
+      }
+    }
+    for (const op of c.origPlats || []) {
+      if (op._cbzGone || !hits({ minX: op.minX, maxX: op.maxX, minZ: op.minZ, maxZ: op.maxZ, y0: op.top - 0.05, y1: op.top })) continue;
+      op._cbzGone = true; S.deadPlats.push(op);
+      for (const j of op._cbzCh) {
+        if (!j.standing) continue;
+        const r = clipToChunk(S, j, op.minX, op.maxX, op.minZ, op.maxZ);
+        if (!r) continue;
+        r.top = op.top; r._cbzS = S; r._cbzSub = true;
+        (j.subPlats || (j.subPlats = [])).push(r); S.newPlats.push(r);
+      }
+    }
+  }
+  function drop1(live, dead, b) { const i = live.indexOf(b); if (i >= 0) live.splice(i, 1); else dead.push(b); }
+  function openBoxes(S, H, list) {
+    const U = HU[H.ax], V = HV[H.ax], lo = [0, 0, 0], hi = [0, 0, 0];
+    const k = H.rect ? 0.99 : 0.72;
+    lo[H.ax] = H.w0; hi[H.ax] = H.w1;
+    lo[U] = H.u - (H.rect ? H.rect[0] : H.r * k); hi[U] = H.u + (H.rect ? H.rect[0] : H.r * k); lo[V] = H.v - (H.rect ? H.rect[1] : H.r * k); hi[V] = H.v + (H.rect ? H.rect[1] : H.r * k);
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const x of [lo[0], hi[0]]) for (const z of [lo[2], hi[2]]) { _v3.set(x, 0, z).applyMatrix4(S.L); x0 = Math.min(x0, _v3.x); x1 = Math.max(x1, _v3.x); z0 = Math.min(z0, _v3.z); z1 = Math.max(z1, _v3.z); }
+    const y0 = S.gy + lo[1], y1 = S.gy + hi[1];
+    const hits = function (b) { return b.minX < x1 - 0.02 && b.maxX > x0 + 0.02 && b.minZ < z1 - 0.02 && b.maxZ > z0 + 0.02 && (b.y0 == null || b.y0 < y1 - 0.02) && (b.y1 == null || b.y1 > y0 + 0.02); };
+    for (const c of list) shareOut(S, c, hits);
+    for (const c of list) {
+      if (c.subCols) {
+        const L = [];
+        for (const b of c.subCols) {
+          if (!hits(b)) { L.push(b); continue; }
+          drop1(S.newCols, S.deadCols, b);
+          const put = function (X0, X1, Y0, Y1, Z0, Z1) {
+            if (X1 - X0 < 0.05 || Y1 - Y0 < 0.05 || Z1 - Z0 < 0.05) return;
+            const n = Object.assign({}, b, { minX: X0, maxX: X1, y0: Y0, y1: Y1, minZ: Z0, maxZ: Z1 }); delete n._cells; L.push(n); S.newCols.push(n);
+          };
+          const thinX = b.maxX - b.minX < b.maxZ - b.minZ, a0 = Math.max(b.y0, y0), a1 = Math.min(b.y1, y1);
+          put(b.minX, b.maxX, b.y0, a0, b.minZ, b.maxZ); put(b.minX, b.maxX, a1, b.y1, b.minZ, b.maxZ);
+          if (thinX) { put(b.minX, b.maxX, a0, a1, b.minZ, z0); put(b.minX, b.maxX, a0, a1, z1, b.maxZ); }
+          else { put(b.minX, x0, a0, a1, b.minZ, b.maxZ); put(x1, b.maxX, a0, a1, b.minZ, b.maxZ); }
+        }
+        c.subCols = L;
+      }
+      if (c.subPlats && H.ax === 1) {
+        const L = [];
+        for (const b of c.subPlats) {
+          if (!hits({ minX: b.minX, maxX: b.maxX, minZ: b.minZ, maxZ: b.maxZ, y0: b.top - 0.05, y1: b.top })) { L.push(b); continue; }
+          drop1(S.newPlats, S.deadPlats, b);
+          const put = function (X0, X1, Z0, Z1) { if (X1 - X0 < 0.1 || Z1 - Z0 < 0.1) return; const n = { minX: X0, maxX: X1, minZ: Z0, maxZ: Z1, top: b.top, _cbzS: S, _cbzSub: true }; L.push(n); S.newPlats.push(n); };
+          const a0 = Math.max(b.minZ, z0), a1 = Math.min(b.maxZ, z1);
+          put(b.minX, b.maxX, b.minZ, a0); put(b.minX, b.maxX, a1, b.maxZ); put(b.minX, x0, a0, a1); put(x1, b.maxX, a0, a1);
+        }
+        c.subPlats = L;
+      }
+      for (const gp of (c.panes || [])) if (!gp.shattered && hits({ minX: gp.x - gp.hw, maxX: gp.x + gp.hw, minZ: gp.z - gp.hd, maxZ: gp.z + gp.hd, y0: gp.y - gp.hh, y1: gp.y + gp.hh })) { gp.shattered = true; if (gp.col) S.deadCols.push(gp.col); }
+    }
+    if (S.b && S.b.doors) for (const dr of S.b.doors) if (dr && dr.col && dr.col._cbzGone && !dr.demolished) { dr.demolished = true; dr.colIn = false; }
+    if (!S.losGone && S.b && S.b.losMeshes) { S.losGone = true; S.deadLos = S.b.losMeshes.concat((S.b.group && S.b.group._losWalls) || []); }
+  }
+
+  /* THE EDGES OF WHAT IS LEFT. A piece goes along the lines it was cut by;
+     brick does not. Every piece that comes away has the edges it leaves on
+     its neighbours bitten, a few a frame. */
+  const RAG_MAX = PHONE ? 14 : TABLET ? 40 : 90;
+  function ragEdges(S, budget) {
+    const Q = S.ragQ, t0 = performance.now();
+    while (Q.length && (S.rags || 0) < RAG_MAX && performance.now() - t0 < budget) {
+      const it = Q.shift(), n = it[0], H = it[1];
+      if (!n.standing || n.hidden) continue;
+      S.rags = (S.rags || 0) + 1;
+      const hp = n.hp, r = pierce(S, H, {});
+      n.hp = Math.max(n.hp, hp * 0.85);                              // (a frayed edge carries what it carried)
+      if (r.area > 0.05 && CBZ.debris) { _v3.set(H.ax === 0 ? facePlane(S, n.kind ? 3 : n.f) : H.u, H.ax === 1 ? H.w1 : H.v, H.ax === 0 ? H.u : H.ax === 2 ? (n.kind ? H.v : facePlane(S, n.f)) : H.v).applyMatrix4(S.L); try { CBZ.debris.chips(_v3.x, _v3.y, _v3.z, { material: S.coreMat, count: 3, power: 0.5, dust: false }); } catch (e) {} }
+    }
+    if ((S.rags || 0) >= RAG_MAX) Q.length = 0;
+  }
+  function fray(S, c) {
+    if (S.condemned || !c.tris || !fineLevel(S, c.s) || (S.rags || 0) + S.ragQ.length >= RAG_MAX) return;
+    const q = function (n, H) { S.ragQ.push([n, H]); };
+    if (c.kind === 0) {
+      const ax = c.f < 2 ? 2 : 0, sg = OUTN[c.f][ax], wf = facePlane(S, c.f), w0 = Math.min(wf + sg * 0.9, wf - sg * 0.5), w1 = Math.max(wf + sg * 0.9, wf - sg * 0.5);
+      const y0 = ylo(S, c.s), y1 = yhi(S, c.s), u0 = ax === 2 ? c.x0 : c.z0, u1 = ax === 2 ? c.x1 : c.z1;
+      for (const n of c.lat) if (n.standing && n.tris && n.kind === 0 && n.f === c.f && n.s === c.s) {
+        const u = n.j > c.j ? u1 : u0;
+        for (let i = 0; i < 2; i++) q(n, star(ax, sg, u + (rnd() - 0.5) * 0.2, y0 + (y1 - y0) * (0.12 + 0.5 * i + rnd() * 0.3), 0.35 + rnd() * 0.45, w0, w1, { n: 8 }));
+      }
+      for (const n of c.above.concat(c.below)) if (n.standing && n.tris && n.kind === 0 && n.f === c.f && n.s < S.ns) q(n, star(ax, sg, u0 + (u1 - u0) * (0.2 + rnd() * 0.6), n.s > c.s ? y1 : y0, 0.4 + rnd() * 0.5, w0, w1, { n: 9 }));
+    } else if (c.s > 0) {
+      const fy = c.s * S.FH;
+      for (const n of c.lat) if (n.standing && n.tris && n.kind === 1 && n.s === c.s) {
+        const x = n.ix > c.ix ? c.x1 : n.ix < c.ix ? c.x0 : c.x0 + (c.x1 - c.x0) * rnd(), z = n.iz > c.iz ? c.z1 : n.iz < c.iz ? c.z0 : c.z0 + (c.z1 - c.z0) * rnd();
+        q(n, star(1, 1, x, z, 0.5 + rnd() * 0.6, fy - SL - 0.12, fy + 0.1, { n: 9 }));
+      }
+    }
+  }
+
+  /* WHAT STANDS IN THE ROOM. Every triangle over the floor inside the burst
+     (a desk, a bed, a partition) goes: some of it out of the hole. */
+  /* SOOT ROUND IT, on the wall that is there: the wall's own triangles again,
+     a hair off it, in a black that thins out with the distance. Nothing over
+     a window, nothing in the hole. */
+  let _sootMat = null;
+  function sootM() {
+    if (_sootMat) return _sootMat;
+    const N = 64, cv = document.createElement("canvas"); cv.width = cv.height = N;
+    const g = cv.getContext("2d"), img = g.createImageData(N, N), r = capRng(77);
+    const W = []; for (let i = 0; i < 24; i++) W.push(0.7 + r() * 0.6);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const dx = (x + 0.5) / N * 2 - 1, dy = (y + 0.5) / N * 2 - 1, a = (Math.atan2(dy, dx) / 6.2832 + 1) % 1 * 24, i = Math.floor(a), f = a - i;
+      const q = Math.hypot(dx, dy) / Math.min(1, (W[i % 24] * (1 - f) + W[(i + 1) % 24] * f) * 0.95), k = (y * N + x) * 4;
+      img.data[k] = 20; img.data[k + 1] = 18; img.data[k + 2] = 17;
+      img.data[k + 3] = x && y && x < N - 1 && y < N - 1 ? Math.max(0, 225 * Math.pow(Math.max(0, 1 - q), 0.8)) : 0;
+    }
+    g.putImageData(img, 0, 0);
+    const t = new THREE.CanvasTexture(cv);
+    _sootMat = new THREE.MeshLambertMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+    _sootMat.name = "collapseSoot"; _sootMat._shared = true;
+    return _sootMat;
+  }
+  function soot(S, H, list, R) {
+    if (typeof document === "undefined") return;
+    const U = HU[H.ax], V = HV[H.ax], b = [0, 0, 0, 0, 0, 0], m = sootM();
+    b[H.ax * 2] = H.w0; b[H.ax * 2 + 1] = H.w1; b[U * 2] = H.u - R; b[U * 2 + 1] = H.u + R; b[V * 2] = H.v - R; b[V * 2 + 1] = H.v + R;
+    for (const c of list) {
+      if (!c.standing || c.hidden || c.kind !== 0) continue;
+      const os = OUTN[c.f][H.ax], wf = facePlane(S, c.f), B = new Buf();
+      if (!os) continue;
+      eachTri(S, c, b, function (P, mt) {
+        if (mt === m || mt === S.coreMat || isGlass(mt) || P[0][3 + H.ax] * os < 0.7 || (P[0][H.ax] - wf) * os < -0.12) return null;
+        const Q = P.map(function (v) { const o = v.slice(); o[H.ax] += os * 0.006; o[6] = (v[U] - H.u) / R * 0.5 + 0.5; o[7] = (v[V] - H.v - R * 0.15) / R * 0.5 + 0.5; return o; });
+        putTri(B, Q[0], Q[1], Q[2]);
+        return null;
+      });
+      patchPut(S, c, m, B);
+    }
+  }
+  function smashRoom(S, p, R) {
+    const out = new Map();
+    let n = 0;
+    const cap = PHONE ? 400 : 1600;
+    for (let s = levelOf(S, p.y - R * 0.4), e = levelOf(S, p.y + R * 0.4); s <= e; s++) for (const c of S.levels[s]) {
+      if (c.kind !== 1 || !c.standing || c.hidden || !c.tris || !fineLevel(S, c.s) || n > cap) continue;
+      if (Math.hypot(Math.max(c.x0 - p.x, 0, p.x - c.x1), Math.max(c.z0 - p.z, 0, p.z - c.z1)) > R) continue;
+      ownTris(S, c);
+      const y0 = s * S.FH + 0.06, y1 = (s + 1) * S.FH - SL - 0.03;
+      eachTri(S, c, [p.x - R, p.x + R, y0, y1, p.z - R, p.z + R], function (P, mt) {
+        if (n > cap || mt === S.slabCapMat) return null;
+        const x = (P[0][0] + P[1][0] + P[2][0]) / 3, y = (P[0][1] + P[1][1] + P[2][1]) / 3, z = (P[0][2] + P[1][2] + P[2][2]) / 3;
+        // (a partition's long triangles are not in the room, they are its wall)
+        if (Math.abs(P[0][0] - P[1][0]) + Math.abs(P[0][2] - P[1][2]) > 2.6 || Math.abs(P[1][0] - P[2][0]) + Math.abs(P[1][2] - P[2][2]) > 2.6 || Math.abs(P[0][0] - P[2][0]) + Math.abs(P[0][2] - P[2][2]) > 2.6) return null;
+        if (y < y0 || y > y1 || Math.hypot(x - p.x, (y - p.y) * 0.8, z - p.z) > R * (0.85 + 0.3 * Math.abs(Math.sin(Math.floor(x * 1.7) * 12.9 + Math.floor(z * 1.7) * 78.2)))) return null;
+        let B = out.get(mt); if (!B) out.set(mt, B = new Buf());
+        putTri(B, P[0], P[1], P[2]); n++;
+        return [];
+      });
+    }
+    return n ? bufMeshes(out, { x: 0, y: 0, z: 0 }) : null;
+  }
+  /* THE GLASS OF A CUT BUILDING is geometry of its pieces: a pane the glass
+     system breaks (a shot, a wave) goes dark here too (it went on being drawn). */
+  C.paneGone = function (gp) {
+    const S = gp && gp._cutFacade ? structAt(gp.x, gp.y, gp.z) : null;
+    if (!S) return;
+    const c0 = chunkAtWorld(S, gp.x, gp.y, gp.z);
+    if (!c0 || c0.hidden || !c0.rg) return;
+    _v3.set(gp.x, gp.y, gp.z).applyMatrix4(S.Linv);
+    const e = Math.max(gp.hw, gp.hd || 0) + 0.05, thin = Math.min(gp.hw, gp.hd || 0) + 0.08, X = c0.f < 2;
+    const b = [_v3.x - (X ? e : thin), _v3.x + (X ? e : thin), _v3.y - gp.hh - 0.05, _v3.y + gp.hh + 0.05, _v3.z - (X ? thin : e), _v3.z + (X ? thin : e)];
+    for (const c of [c0].concat(c0.lat)) if (c.kind === 0 && c.f === c0.f && c.standing && !c.hidden) eachTri(S, c, b, function (P) {
+      const x = (P[0][0] + P[1][0] + P[2][0]) / 3, y = (P[0][1] + P[1][1] + P[2][1]) / 3, z = (P[0][2] + P[1][2] + P[2][2]) / 3;
+      return x > b[0] && x < b[1] && y > b[2] && y < b[3] && z > b[4] && z < b[5] ? [] : null;
+    }, isGlass);
+  };
+
+  // something a little later (sim time), while the building is there
+  function soon(S, t, fn) { (S.soon || (S.soon = [])).push([nowT + t, fn]); }
+  function stepSoon(S) {
+    const L = S.soon;
+    if (!L || !L.length) return;
+    for (let i = L.length - 1; i >= 0; i--) if (nowT >= L[i][0]) { const f = L[i][1]; L.splice(i, 1); try { f(); } catch (e) { console.warn("[collapse] soon", e); } }
+  }
+  // a wall that lost most of itself does not go in the blast's own frame
+  function giveWay(S, list) {
+    for (const c of list) if (c.standing && c.kind === 0 && c.hp < 0.3 && !c.going) {
+      c.going = true;
+      soon(S, 0.35 + rnd() * 1.1, function () { c.going = false; if (c.standing && c.hp < 0.3) { crush(S, c); fray(S, c); } });
+    }
+  }
+  // plaster and bricks go on falling from the broken edge for a while
+  function trickle(S, at, r, col) {
+    let k = PHONE ? 6 : 12;
+    const next = function () {
+      if (S.disposed || --k < 0) return;
+      const a = (rnd() * 0.8 + 0.1) * 3.1416;
+      _v3.set(at.x + (rnd() - 0.5) * 0.3, at.y + Math.sin(a) * r * 0.9, at.z).applyMatrix4(S.L);
+      try { CBZ.debris.chips(_v3.x, _v3.y, _v3.z, { material: S.coreMat, count: 2 + (rnd() * 4 | 0), power: 0.35, dir: { x: 0, y: -1, z: 0 }, dust: rnd() < 0.4 }); } catch (e) {}
+      if (k === 8 && CBZ.sfx) CBZ.sfx("rumble", { volume: 0.25, dist: camTo(S) });
+      soon(S, 0.25 + rnd() * 0.9, next);
+    };
+    if (CBZ.debris && CBZ.debris.chips) soon(S, 0.5, next);
+  }
+  function camTo(S) { const p = CBZ.camera && CBZ.camera.position; return p ? Math.hypot(p.x - S.ox, p.z - S.oz) : 0; }
+
+  /* ONE ROUND, ONE WALL (applyDamage's front half for a direct hit).
+     fx = { W kg TNT, ke kg TNT of its speed, dirx, dirz } */
+  function strikeWall(S, p, dir, fx) {
+    const lp = new THREE.Vector3(p.x, p.y, p.z).applyMatrix4(S.Linv);
+    const n = new THREE.Vector3(dir ? dir.x : 0, dir ? dir.y : 0, dir ? dir.z : 1).applyQuaternion(S.q.clone().invert());
+    const ax = Math.abs(n.y) > 0.7 ? 1 : Math.abs(n.x) > Math.abs(n.z) ? 0 : 2, sg = n.getComponent(ax) < 0 ? -1 : 1;
+    const Law = CBZ.blastLaw, W = Math.max(0.05, fx.W || 0);
+    const r = Math.max(0.3, Math.min(2.6, (Law ? Law.breachRadius(W + (fx.ke || 0), 0.35) : 0.5) * 1.5 * (ax === 1 ? 0.85 : 1) * (HOLE_MAT[S.material] || 1)));
+    const U = HU[ax], V = HV[ax], wf = ax === 1 ? lp.y : ax === 0 ? sg * S.hw : sg * S.hd;
+    const deep = wf - sg * (ax === 1 ? 0.6 : 0.8), far = wf + sg * (ax === 1 ? 2.5 : 1.3);
+    let v = lp.getComponent(V);
+    if (ax !== 1) v = Math.max(v, r * 0.55 + 0.05);                // (it cannot be cut into the pavement)
+    const H = star(ax, sg, lp.getComponent(U), v, r, Math.min(deep, far), Math.max(deep, far), { cracks: 5 });
+    // the round's own way in: the room a stride or two behind the wall
+    const d = new THREE.Vector3(fx.dirx || 0, 0, fx.dirz || 0).applyQuaternion(S.q.clone().invert());
+    if (ax === 1) d.set(0, -1, 0); else if (d.lengthSq() < 1e-4 || d.getComponent(ax) * sg > -0.15) { d.set(0, 0, 0); d.setComponent(ax, -sg); }
+    d.normalize();
+    const room = new THREE.Vector3(lp.x, lp.y, lp.z).addScaledVector(d, 1.9);
+    const res = pierce(S, H, { flesh: true });
+    const at = new THREE.Vector3(p.x, p.y, p.z), dw = d.clone().applyQuaternion(S.q);
+    if (res.meshes) {
+      const m = Math.max(0.5, res.area * WT * S.m.rho);
+      const inM = res.meshes, k = Math.min(1, Math.sqrt(res.area / (2.2 * r * r))) * r * 0.8, bx = [0, 0, 0, 0, 0, 0];
+      let one = null;
+      if (Math.abs(S.sin) < 0.02 && ax !== 1) {
+        // (the wall that was in it is one solid, through its thickness)
+        bx[ax] = wf - sg * WT; bx[ax + 3] = wf; bx[U] = H.u - k; bx[U + 3] = H.u + k; bx[V] = H.v - k; bx[V + 3] = H.v + k;
+        for (const c of res.chunks) if (!one && c.kind === 0) { const q = solidBoxes(S, c); if (q && q.length) one = q[0].mat; }
+        if (one) one = { minX: S.ox + Math.min(bx[0], bx[3]), maxX: S.ox + Math.max(bx[0], bx[3]), minY: S.gy + bx[1], maxY: S.gy + bx[4], minZ: S.oz + Math.min(bx[2], bx[5]), maxZ: S.oz + Math.max(bx[2], bx[5]), mat: one };
+      }
+      if (one) { for (const q of inM) q.geometry.dispose(); work.unshift(function () { breakSolids(S, [one], at, { x: dw.x, y: 0.1, z: dw.z }, Math.min(2.2, 0.8 + Math.cbrt(W) * 0.6), null, m, true); }); }
+      else work.unshift(function () { shatterMeshes(S, inM, S.L, at, { x: dw.x, y: 0.1, z: dw.z }, Math.min(2.2, 0.8 + Math.cbrt(W) * 0.6), null, m, null, true); });
+    }
+    if (ax !== 1 || S.ns > 1) work.push(function () {
+      if (S.disposed) return;
+      const ms = smashRoom(S, room, 1.5 + 0.9 * Math.cbrt(W));
+      if (!ms) return;
+      _v3.copy(room).applyMatrix4(S.L);
+      shatterMeshes(S, ms, S.L, { x: _v3.x, y: _v3.y, z: _v3.z }, { x: -dw.x, y: 0.25, z: -dw.z }, 1.1, null, 2, null, false);
+    });
+    // what the blast throws back at whoever fired it
+    if (res.area > 0.1 && CBZ.debris) { try { CBZ.debris.chips(p.x, p.y, p.z, { material: S.coreMat, count: PHONE ? 10 : 26, power: 1 + Math.cbrt(W) * 0.4, dir: { x: -dw.x, y: 0.35, z: -dw.z } }); } catch (e) {} }
+    if (ax !== 1) workHi.push(function () { if (!S.disposed) soot(S, H, S.levels[levelOf(S, H.v)].concat(S.levels[levelOf(S, H.v + r * 2)], S.levels[levelOf(S, H.v - r * 2)]).filter(function (c, i, A) { return A.indexOf(c) === i; }), r * 2.1); });
+    giveWay(S, res.chunks);
+    if (ax !== 1) trickle(S, new THREE.Vector3(ax === 2 ? H.u : wf, H.v, ax === 2 ? wf : H.u), r);
+    // the burst comes out of the windows of that floor
+    const G = 3 + 2.2 * Math.cbrt(W), s = levelOf(S, lp.y);
+    let jets = PHONE ? 3 : 7;
+    for (const c of S.levels[s]) {
+      if (c.kind !== 0 || !c.standing || c.hidden || !(c.glA > 0.1)) continue;
+      const dd = Math.hypot(c.cx - room.x, c.cz - room.z);
+      if (dd > G) continue;
+      let had = 0;
+      eachTri(S, c, [-1e9, 1e9, -1e9, 1e9, -1e9, 1e9], function () { had++; return []; }, isGlass);
+      for (const gp of c.panes || []) if (!gp.shattered) { gp.shattered = true; if (gp.col) S.deadCols.push(gp.col); had++; }
+      if (!had || jets-- <= 0) continue;
+      const o = OUTN[c.f], fp = facePlane(S, c.f);
+      _v3.set(c.f < 2 ? c.cx : fp + o[0] * 0.3, c.s * S.FH + S.FH * 0.45, c.f < 2 ? fp + o[2] * 0.3 : c.cz).applyMatrix4(S.L);
+      const q = { x: _v3.x, y: _v3.y, z: _v3.z }, w = new THREE.Vector3(o[0], 0.05, o[2]).applyQuaternion(S.q);
+      soon(S, 0.02 + dd * 0.012, function () {
+        try {
+          if (CBZ.debris) CBZ.debris.chips(q.x, q.y, q.z, { kind: "glass", count: PHONE ? 6 : 14, power: 1.2, dir: { x: w.x, y: 0.05, z: w.z }, dust: false });
+          if (CBZ.cityDustKick) CBZ.cityDustKick(q.x, q.y, q.z, 0.7, dustCol(S), { dirx: w.x, dirz: w.z, speed: 5 });
+        } catch (e) {}
+      });
+    }
+    return { H: H, res: res, room: room };
+  }
+
+  /* A MACHINE THROUGH A WALL. `at` where its nose is on the building, (dx, dz)
+     the way it goes, o = { w, h, mass t, v m/s }. Its own outline goes out of
+     whatever stands within a stride of the nose: the wall, then the
+     partitions and the furniture as it comes to them. Returns the share of
+     its speed it keeps, 0 when the wall holds it, null while the building is
+     still being cut (the wall holds till then). */
+  const PUNCH = { timber: 28, adobe: 60, brick: 110, masonry: 110, stone: 190, concrete: 210, steel: 170, glassbox: 70 };     // kJ per m2 of wall driven out
+  C.ram = function (bld, at, dx, dz, o) {
+    if (!CBZ.CONFIG.COLLAPSE_V2) return 0;
+    const wide = o.w / 2 + 0.22, E = 0.5 * o.mass * o.v * o.v;
+    const S = structFor(bld, false) || (E * 1.6 > 12 * wide ? structFor(bld, true, { y: at.y + 1, r: 1, direct: true }) : null);
+    if (!S || S.failed) return 0;
+    if (!S.ready || S.wantRefine) { S.used = nowT; S.hurry = nowT; return null; }
+    if (!S.swapped && E + o.mass * 6 < PUNCH[S.material] * wide * 2 * Math.min(1.2, o.h)) return 0;
+    if (!S.region.all) { const y = at.y - S.gy; wantRefine(S, y, y + o.h); if (S.wantRefine) return null; }
+    swap(S);
+    const lp = _v3.set(at.x, at.y, at.z).applyMatrix4(S.Linv).clone(), d = new THREE.Vector3(dx, 0, dz).applyQuaternion(S.q.clone().invert());
+    const ax = Math.abs(d.x) > Math.abs(d.z) ? 0 : 2, sg = d.getComponent(ax) > 0 ? -1 : 1, U = HU[ax];
+    const w = lp.getComponent(ax), top = o.h + 0.25, slant = Math.abs(d.getComponent(ax === 0 ? 2 : 0)) * 1.2;
+    const a = w + sg * 1.6, b = w - sg * 1.25;
+    const H = star(ax, sg, lp.getComponent(U), lp.y + top / 2 - 0.35, wide, Math.min(a, b), Math.max(a, b), { n: 15, rect: [wide + slant, top / 2 + 0.4], cracks: 3 });
+    H.rect = [wide + slant, top / 2 + 0.4];
+    const res = pierce(S, H, { flesh: true });
+    if (!res.meshes && !res.area) return 1;
+    const cost = PUNCH[S.material] * Math.max(res.area, 0.6), push = o.mass * (o.push == null ? 4 : o.push);           // (the engine goes on pushing)
+    const keep = Math.sqrt(Math.max(0, (E + push - cost) / Math.max(1, E + push)));
+    const ms = res.meshes, p = { x: at.x, y: at.y + o.h * 0.5, z: at.z };
+    if (ms) work.unshift(function () { shatterMeshes(S, ms, S.L, p, { x: dx, y: 0.12, z: dz }, Math.min(1.8, 0.6 + o.v * 0.09), new THREE.Vector3(dx, 0, dz).multiplyScalar(o.v * 0.6), Math.max(1, res.area * WT * S.m.rho), null, true); });
+    giveWay(S, res.chunks);
+    if (res.area > 0.5) {
+      trickle(S, new THREE.Vector3(ax === 2 ? H.u : w, H.v, ax === 2 ? w : H.u), top / 2);
+      try { if (CBZ.cityDustKick) CBZ.cityDustKick(at.x, at.y + 1, at.z, 1.5, dustCol(S)); if (CBZ.sfx) CBZ.sfx("collapse", { volume: 0.5, dist: camTo(S) }); } catch (e) {}
+    }
+    S.used = nowT;
+    return Math.max(0.35, keep);
+  };
+  /* THE CUT AHEAD OF THE HIT: a round in the air, a gun laid on a house, a
+     tank rolling at one. The building is cut in the frames before, unseen
+     (nothing is swapped); if nothing comes of it the cut is thrown away. */
+  C.prepare = function (bld, y, r) {
+    if (!CBZ.CONFIG.COLLAPSE_V2) return false;
+    let S = structFor(bld, false);
+    if (S) { S.used = nowT; return S.ready; }
+    for (const q of structs) if (q.gen && !q.pending.length && !q.job) return false;      // one at a time
+    if (PHONE && structs.length >= 3) return false;
+    S = structFor(bld, true, { y: y, r: r || 2, direct: true });
+    if (S) { S.idle = true; S.used = nowT; }
+    return false;
+  };
+
 
   /* ============================================================
      5. THE FALL — rigid bodies made of chunks.
@@ -4480,8 +5175,17 @@
   // Infinity to cut synchronously)
   function runCuts(budgetMs) {
     const t0 = performance.now();
-    for (const S of structs) {
+    let L = structs;
+    // a building already hit is cut first, on a bigger share of the frame
+    const hot = structs.filter(function (S) { return S.gen && (S.pending.length || nowT - (S.hurry || -9) < 0.5); });
+    if (hot.length) { L = hot; if (budgetMs < HURRY_MS) budgetMs = HURRY_MS; }
+    for (const S of L) {
       if (!S.gen) continue;
+      // (and its wall smokes till it opens)
+      if (S.pending.length && S.pending[0].p && nowT - (S.puffT || -9) > 0.22) {
+        S.puffT = nowT; const p = S.pending[0].p;
+        try { if (CBZ.cityDustKick) CBZ.cityDustKick(p.x, p.y, p.z, 1.1, dustCol(S)); } catch (e) {}
+      }
       try {
         while (performance.now() - t0 < budgetMs) {
           const r = S.gen.next();
@@ -4514,6 +5218,7 @@
     const S = bld && bld.chunks ? bld : structFor(bld, true, opts.frac >= 1 ? null : { y: point.y, r: radius, direct: opts.direct });
     if (!S || S.failed) return null;
     if (opts.direct) S.direct = true;
+    S.idle = false; S.hurry = nowT;
     const req = { k: "dmg", p: { x: point.x, y: point.y, z: point.z }, r: radius, e: energy, dir: dir || null, o: opts, bld: bld };
     // a hit on storeys the bounded cut left coarse cuts them fine first
     if (!S.region.all && !opts.frac) {
@@ -4523,9 +5228,18 @@
     if (!S.ready || S.pending.length || S.wantRefine) { S.pending.push(req); return { queued: true, key: S.key }; }
     return applyReq(S, req);
   };
-  function applyDamage(S, p, R, E, dir, direct) {
+  /* A direct hit (o.W kg TNT): the round pierces the wall it met and bursts in
+     the room; from four kilos up it takes the bays round it as well. */
+  const BAY_W = 4;
+  function applyDamage(S, p, R, E, dir, direct, o) {
     let core = false;
     swap(S);
+    S.used = nowT; S.idle = false;
+    if (o && o.W > 0 && o.W < BAY_W) {
+      const k = strikeWall(S, p, dir, o);
+      return { key: S.key, removed: 0, weakened: k.res.chunks.length, hole: k.H.r };
+    }
+    if (o && o.W > 0) E *= 0.65;                                    // (the rest went into the room)
     const lp = new THREE.Vector3(p.x, p.y, p.z).applyMatrix4(S.Linv);
     let removed = 0, weakened = 0;
     const s0 = levelOf(S, lp.y - R), s1 = levelOf(S, lp.y + R);
@@ -4549,13 +5263,14 @@
         removed++;
       } else weakened++;
     }
+    if (o && o.W > 0) strikeWall(S, p, dir, o);
     S.active = Math.max(S.active, 4);
     if (removed) pall(S, p.x, Math.max(S.gy, p.y - 1), p.z, Math.min(1.0, 0.3 + removed * 0.08), Math.min(R, 4.5));
     return { key: S.key, removed: removed, weakened: weakened };
   }
   function applyReq(S, q) {
     if (q.k === "dmg") {
-      if (!q.o.frac) return applyDamage(S, q.p, q.r, q.e, q.dir, q.o.direct);
+      if (!q.o.frac) return applyDamage(S, q.p, q.r, q.e, q.dir, q.o.direct, q.o);
       // the ledger's fraction -> energy against what it reaches
       const lp = new THREE.Vector3(q.p.x, q.p.y, q.p.z).applyMatrix4(S.Linv);
       let T = 0;
@@ -5100,8 +5815,10 @@
       const S = structs.length ? structAt(x, y, z) : null;
       if (S) {
         const W = o && o.charge && o.charge.W > 0 ? o.charge.W : 0;
-        const E = W ? 4.2 * W : 1.2 * Math.pow(Math.max(0.4, r || 1), 3) + 0.8;
-        applyDamage(S, { x: x, y: y, z: z }, Math.max(1.4, (r || 1) * 1.6 + (W ? Math.cbrt(W) * 0.6 : 0)), E, null);
+        _v3.set(x, y, z).applyMatrix4(S.Linv);
+        const lx = _v3.x, lz = _v3.z, X = S.hw - Math.abs(lx) < S.hd - Math.abs(lz), n = new THREE.Vector3(X ? Math.sign(lx) : 0, 0, X ? 0 : Math.sign(lz)).applyQuaternion(S.q);
+        if (!(W > 0) && o && o.storey) applyDamage(S, { x: x, y: y, z: z }, Math.max(1.4, (r || 1) * 1.6), 1.2 * Math.pow(Math.max(0.4, r || 1), 3) + 0.8, null);
+        else applyDamage(S, { x: x, y: y, z: z }, Math.max(1.4, Math.cbrt(W) * 1.7), 4.2 * W, n, true, { W: W > 0 ? W * (o.charge.contact === false ? 0.7 : 1) : 5.6 * Math.pow(Math.max(0.3, r || 1), 3) * 0.3 });
         return null;
       }
       return orig.apply(this, arguments);
@@ -5127,7 +5844,9 @@
       if (!S.ready) continue;
       if (S.wantRefine && !S.gen) { const w = S.wantRefine; S.wantRefine = null; S.ready = false; S.gen = refineGen(S, w[0], w[1]); continue; }
       while (S.pending.length) { const q = S.pending.shift(); try { applyReq(S, q); } catch (e) { console.warn("[collapse] request", e); } }
-      if (!S.swapped) continue;
+      if (!S.swapped) { if (S.idle && nowT - S.used > (PHONE ? 8 : 25)) dispose(S, true); continue; }
+      stepSoon(S);
+      if (S.ragQ.length) ragEdges(S, PHONE ? 1 : 2);
       if (S.promo.length) flushSpans(S);
       if (S.xv && nowT - S.xT > 2) S.xv = null;           // the live sources' read-back arrays (viewOf)
       S.tick += dt;
