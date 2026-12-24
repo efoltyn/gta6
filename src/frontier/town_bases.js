@@ -159,34 +159,35 @@
   // ---- the men -----------------------------------------------------------------------------------------------------------------
   const G=(()=>{
     let A=null;
-    const WATCH=/gate|gun|launch/,POST=[[["gate",30,5,30,-20,3],["yard",20,28,28,-10,3]],[["gate",30,5,30,-20,2],["barracks",18,76,60,60,4],["pad",92,44,110,20,3]],[["line",190,84,220,130,5],["launch",392,54,392,0,3]]];
+    const WATCH=/^$/,POST=[[["yard",20,28,28,-10,3]],[["barracks",18,76,60,60,4],["pad",92,44,110,20,3]],[["line",190,84,220,130,5],["launch",392,54,392,0,3]]];
     // a handful of them at a place: k its name, w how many
-    function troop(b,m,k,x,z,fx,fz,c){const id=idOf(over(b.i)),a=b.at(x,z),f=b.at(fx,fz);return safe(()=>C.army.spawnForce({id:"town:"+b.i+":"+m+k,side:id,nation:id,name:F.places[b.i][0]+", the garrison",hostile:A&&A.hot>0?"always":"never",units:["men*"+c],training:b.size>2?"pro":"thug",gun:b.size>1?"carbine,ak47,ak47,lmg":"ak47",at:a,face:f,order:{type:"hold",at:a,heading:Math.atan2(f.x-a.x,f.z-a.z)}}),null);}
+    function troop(b,m,k,x,z,fx,fz,c){if(!C.army||!C.army.spawnForce)return null;const id=idOf(over(b.i)),a=b.at(x,z),f=b.at(fx,fz);return safe(()=>C.army.spawnForce({id:"town:"+b.i+":"+m+k,side:id,nation:id,name:F.places[b.i][0]+", the garrison",hostile:A&&A.hot>0?"always":"never",units:["men*"+c],training:b.size>2?"pro":"thug",gun:b.size>1?"carbine,ak47,ak47,lmg":"ak47",at:a,face:f,order:{type:"hold",at:a,heading:Math.atan2(f.x-a.x,f.z-a.z)}}),null);}
     const late=()=>{const h=C.cityHour?C.cityHour():12;return h>=22||h<6;};
     function stand(b){
-      if(A&&A.b===b)return;if(A)leave();if(b.day===today()||!C.army||!C.army.spawnForce)return;const s=(mil(b.i)||{soldiers:60}).soldiers,own=over(b.i)===b.i,most=own?max(3,min(26,Math.round(s*.11))):max(4,min(18,Math.round(s*.3)));let n=0;A={b,F:[],M:[],in:0,hot:0,say:0,sayT:0,lost:3,dayT:1};
-      const L=[];for(let m=0;m<b.size;m++){for(const q of POST[m])L.push([m,...q]);for(const [j,x,z] of GUNS[m])if(has(book(b)[m],j)&&!has(b.hurt[m],j))L.push([m,"gun"+j,x,z-1.1,x,z-9,2]);}
-      // (the gate first, then a gun and a handful who have the day, in turns: a small army does not only stand watch)
-      const on=L.filter(q=>WATCH.test(q[1])),rest=L.filter(q=>!WATCH.test(q[1])),M=on.splice(0,1);while(on.length||rest.length){if(on.length)M.push(on.shift());if(rest.length)M.push(rest.shift());}
-      for(const [m,k,x,z,fx,fz,w] of M){const c=min(w,most-n);if(c<=0)continue;n+=c;const q={m,k,x,z,fx,fz,c,f:null,at:"post",bed:!WATCH.test(k)&&late()};A.M.push(q);if(!q.bed){q.f=troop(b,m,k,x,z,fx,fz,c);if(q.f)A.F.push(q.f);}}
+      if(A&&A.b===b)return;if(A)leave();if(b.day===today())return;const s=(mil(b.i)||{soldiers:60}).soldiers,own=over(b.i)===b.i,most=own?max(3,min(26,Math.round(s*.11))):max(4,min(18,Math.round(s*.3)));let n=0;A={b,F:[],M:[],in:0,hot:0,say:0,sayT:0,lost:3,dayT:1};
+      const L=[];for(let m=0;m<b.size;m++){for(const q of POST[m])L.push([m,...q]);}
+      // (who watches is somebody: below. These have the day. Near him nobody is put into the open: they come out of their hut)
+      n=min(6,Math.ceil(most/2));const p0=you();for(const [m,k,x,z,fx,fz,w] of L){const c=min(w,most-n);if(c<=0)continue;n+=c;const q={m,k,x,z,fx,fz,c,f:null,at:"post",bed:late()||!!p0&&hyp(b.at(x,z).x-p0.x,b.at(x,z).z-p0.z)<430&&!!C.npcMintSafe&&!C.npcMintSafe(b.at(x,z).x,b.at(x,z).z,30)};A.M.push(q);if(!q.bed){q.f=troop(b,m,k,x,z,fx,fz,c);if(q.f)A.F.push(q.f);}}
     }
     /* THEIR DAY. At the post from eight, the midday meal, in line before the flag at five, supper, and at ten to bed: they go to
        their hut, and once nobody can see it they are in it. Whoever watches stays where he is. */
     const HUT=[[13,32.4,13,36.6],[16,55.4,16,60],[143,53.6,143,58]],MEAL=[[29,31,29,40],[37.2,54.5,37.2,60],[37.2,54.5,37.2,60]];
     function hours(b){
       const h=C.cityHour?C.cityHour():12,top=b.size-1,want=A.hot>0?"post":late()?"bed":h<7||h>=12&&h<13||h>=18&&h<19?"meal":h>=17&&h<18||h>=7&&h<8?"line":"post";let k=0;
-      for(const q of A.M){if(WATCH.test(q.k))continue;const n=k++;if(q.gun!=null){if(C.flak&&C.flak.hot("town:"+b.i))continue;q.gun=null;}if(q.bed){if(want==="bed")continue;const o=HUT[min(q.m,top)],a=b.at(o[2],o[3]);if(C.npcMintSafe&&!C.npcMintSafe(a.x,a.z,14))continue;q.f=troop(b,q.m,q.k,o[0],o[1],o[0],o[1]-6,q.c);if(!q.f)continue;A.F.push(q.f);q.bed=false;q.at="bed";}
+      for(const q of A.M){const n=k++;
+        // (the war engine had no room for a third army just then: asked again, and not every second)
+        if(q.f&&q.f.gone){const i=A.F.indexOf(q.f);if(i>=0)A.F.splice(i,1);q.f=null;q.bed=true;q.wait=5;}if(q.wait>0){q.wait--;continue;}if(q.gun!=null){if(C.flak&&C.flak.hot("town:"+b.i))continue;q.gun=null;}if(q.bed){if(want==="bed")continue;const o=HUT[min(q.m,top)],a=b.at(o[2],o[3]);if(C.npcMintSafe&&!C.npcMintSafe(a.x,a.z,14))continue;q.f=troop(b,q.m,q.k,o[0],o[1],o[0],o[1]-6,q.c);if(!q.f)continue;A.F.push(q.f);q.bed=false;q.at="bed";}
         if(!q.f)continue;if(q.at!==want){q.at=want;const o=want==="bed"?HUT[min(q.m,top)]:want==="meal"?MEAL[top]:want==="line"?[20+n*7,30,29,40]:[q.x,q.z,q.fx,q.fz],a=b.at(o[0]+(want==="meal"?(n%3-1)*3:0),o[1]),f=b.at(o[2],o[3]);safe(()=>C.army.orderForce(q.f,{type:"move",at:a,heading:Math.atan2(f.x-a.x,f.z-a.z)}));}
         else if(want==="bed"){const t=safe(()=>C.army.status(q.f),null),o=HUT[min(q.m,top)],a=b.at(o[0],o[1]);if(!t||!t.ready||!t.alive||hyp(t.x-a.x,t.z-a.z)>9||C.npcMintSafe&&!C.npcMintSafe(t.x,t.z,30))continue;q.c=t.alive;A.had=max(0,(A.had||0)-t.alive);const i=A.F.indexOf(q.f);if(i>=0)A.F.splice(i,1);safe(()=>C.army.disband(q.f));q.f=null;q.bed=true;}}
     }
     function leave(){if(!A)return;for(const f of A.F)safe(()=>C.army.disband(f));A=null;}
     // is somebody at that gun? Nobody has been made yet: then it is in the book whether there are soldiers
     function crewed(b,j){if(b.day===today())return false;if(!A||A.b!==b)return((mil(b.i)||{}).soldiers||0)>0;
-      const up=q=>{const t=q&&q.f?safe(()=>C.army.status(q.f),null):null;return t&&(!t.ready||t.alive>0)?t:null;},own=A.M.find(q=>q.k==="gun"+j);if(up(own))return true;
+      const up=q=>{const t=q&&q.f&&!q.f.gone?safe(()=>C.army.status(q.f),null):null;return t&&(!t.ready||t.alive>0)?t:null;},own=A.M.find(q=>q.k==="gun"+j);if(up(own))return true;
       // (nobody of its own, or they are dead: whoever has the day runs there)
       let q=A.M.find(q=>q.gun===j);if(q&&!up(q)){q.gun=null;q=null;}let g=null;for(const L of GUNS)for(const e of L)if(e[0]===j)g=e;if(!g)return false;const a=b.at(g[1],g[2]-1.1);if(!q){q=A.M.find(q=>!WATCH.test(q.k)&&q.gun==null&&up(q));if(!q)return false;q.gun=j;q.at="gun";safe(()=>C.army.orderForce(q.f,{type:"move",at:a}));}
-      const t=up(q);return!t.ready||hyp(t.x-a.x,t.z-a.z)<7;}
-    const temper=h=>{for(const f of A.F)if(C.army.temper)C.army.temper(f,h?"always":"never");};
+      const t=up(q);return!!t&&t.ready&&hyp(t.x-a.x,t.z-a.z)<7;}
+    const temper=h=>{for(const f of A.F)if(C.army.temper)C.army.temper(f,h?"always":"never");rouse(A.b,h);};
     function angry(b){if(A&&A.b===b&&!A.hot){A.hot=60;temper(true);}}
     // whose man he is: the country he holds or lives in. His own army asks him what he wants before it shoots; it shoots all the same if he does not go
     function watch(b,p,dt){
@@ -194,11 +195,39 @@
       A.in=inside?A.in+dt:max(0,A.in-dt*2);A.sayT-=dt;const S0=C.speech,g=b.at(21,3),say=s=>{if(S0&&S0.say)safe(()=>S0.say({x:g.x,y:3,z:g.z},s,{force:true,secs:max(2.8,s.length*.07),ear:120,wall:true,headY:0}));};
       if(!A.hot&&A.sayT<=0){if(A.say===0&&gd<26){A.say=1;A.sayT=7;say("Army ground. Not a step further.");}else if(A.say<2&&inside){A.say=2;A.sayT=8;say("Get out of there, or we shoot.");}}if(gd>160&&!inside)A.say=0;
       const was=A.hot;if(A.in>5)A.hot=60;else if(A.hot>0&&!inside&&hyp(p.x-b.x,p.z-b.z)>max(b.plot.hx,b.plot.hz)+120)A.hot=max(0,A.hot-dt);if((A.hot>0)!==(was>0))temper(A.hot>0);
+      if(A.hot>0)rouse(b,true);
       if((A.dayT-=dt)<=0){A.dayT=1.1;hours(b);}
-      if((A.lost-=dt)<=0){A.lost=3;let n=0,r=0;for(const f of A.F){const s=safe(()=>C.army.status(f),null);if(s&&s.ready){r++;n+=s.alive;}}if(r&&r===A.F.length){if(A.had==null||n+(A.told||0)>A.had)A.had=n+(A.told||0);const fell=A.had-n-(A.told||0);if(fell>0){A.told=(A.told||0)+fell;if(C.polwar&&C.polwar.casualties)safe(()=>C.polwar.casualties(idOf(b.i),fell));}if(!n&&!A.M.some(q=>q.bed)){b.day=today();if(over(b.i)!==b.i&&C.smallWar&&C.smallWar.free)C.smallWar.free(b.i,true);}}}
+      if((A.lost-=dt)<=0){A.lost=3;let n=0,r=0;for(const f of A.F){const s=safe(()=>C.army.status(f),null);if(s&&s.ready){r++;n+=s.alive;}}const w=b.men||[];if(r===A.F.length&&(r||w.length)&&!b.due){for(const q of w)if(q.p&&!q.p.dead&&!(q.p.ko>0))n++;if(A.had==null||n+(A.told||0)>A.had)A.had=n+(A.told||0);const fell=A.had-n-(A.told||0);if(fell>0){A.told=(A.told||0)+fell;if(C.polwar&&C.polwar.casualties)safe(()=>C.polwar.casualties(idOf(b.i),fell));}if(!n&&!A.M.some(q=>q.bed)){b.day=today();if(over(b.i)!==b.i&&C.smallWar&&C.smallWar.free)C.smallWar.free(b.i,true);}}}
     }
     return{stand,leave,watch,angry,crewed,get a(){return A;}};
   })();
+
+  // ---- who watches ------------------------------------------------------------------------------------------------------------------
+  /* TWO AT THE GATE, TWO AT EACH OF TWO GUNS, day and night, for as long as the country has soldiers. They are people like any other
+     (taken.js F.soldier, in its cloth; city/garrison.js holds them to their place), and not the war engine's: that one has room for two
+     armies in the whole world, takes its time to load, and knows nobody by name. Whoever drove up while it was busy or not there yet
+     found an airfield with nobody on it. They are made six hundred metres off, where a man is three points high; if he is nearer by
+     then, they come out of a hut (city/comeout.js). */
+  const SLOT=[[24.4,4.6,28,-20],[31.9,4.4,28,-20]];
+  function watchList(b){const L=SLOT.map(q=>({x:q[0],z:q[1],fx:q[2],fz:q[3],j:null}));let g=0;for(let m=0;m<b.size&&g<2;m++)for(const [j,x,z] of GUNS[m])if(g<2&&has(book(b)[m],j)&&!has(b.hurt[m],j)){g++;L.push({x:x-.2,z:z-1.1,fx:x,fz:z-20,j},{x:x-1.3,z:z-.6,fx:x+9,fz:z-.6,j});}return L.slice(0,max(2,min(6,Math.round(((mil(b.i)||{soldiers:60}).soldiers||0)*.11))));}
+  function cover(b){const L=[[13,37.5],[44.5,38.2],[3,45],[55,45],[2.5,3],[8,16.5]];if(b.size>1)L.push([16,61],[16,91],[103,64],[111.6,64],[70,98],[112,95],[60,100],[126,60]);if(b.size>2)L.push([166,50],[196,50],[143,59],[232,78],[262,78],[330,3],[445,80],[300,152],[60,152]);return L.map(([x,z])=>b.at(x,z));}
+  function man(b){
+    if(!b.men){if(b.day===today()||!((mil(b.i)||{}).soldiers>0))return;b.men=[];b.due=watchList(b);if(C.comeOut)C.comeOut.base("town:"+b.i,{minX:b.x-b.plot.hx,maxX:b.x+b.plot.hx,minZ:b.z-b.plot.hz,maxZ:b.z+b.plot.hz,covers:cover(b),who:p=>p._townBase===b.i});}
+    if(b.due&&F.soldier){const q=b.due.shift();if(!b.due.length)b.due=null;if(!q)return;const a=b.at(q.x,q.z),f=b.at(q.fx,q.fz),face=Math.atan2(f.x-a.x,f.z-a.z),p=F.soldier(over(b.i),{x:a.x,z:a.z,face},{src:"town-base"});if(p){p._townBase=b.i;p._stands=true;q.p=p;if(C.cityPostStand)safe(()=>C.cityPostStand(p,{x:a.x,z:a.z,face,kind:"sentry",relaxed:true,job:"soldier",tag:"townbase:"+b.i,radius:.7,leash:70,minStars:9}));b.men.push(q);}}
+    // (whose gun it is: city/flak.js)
+    if(b.fl&&C.flak&&C.flak.crew)b.fl.forEach((g,i)=>C.flak.crew("town:"+b.i,i,b.men.filter(q=>q.j===g.j&&q.p).map(q=>q.p)));
+  }
+  function unman(b){for(const q of b.men||[]){const p=q.p;if(!p||p.dead)continue;if(p._mount&&C.gunMount)safe(()=>C.gunMount.leave(p._mount));if(p._post&&C.cityPostRelease)safe(()=>C.cityPostRelease(p,"off"));if(C.cityUnpostNpc)safe(()=>C.cityUnpostNpc(p));}b.men=b.due=null;if(C.comeOut)C.comeOut.drop("town:"+b.i);}
+  // he is an enemy now, or no more
+  function rouse(b,h){const you_=C.city&&C.city.playerActor,p0=you();for(const q of b&&b.men||[]){const p=q.p;if(!p||p.dead||p.ko>0||p._npcAttached)continue;if(!h){if(p.rage===you_){p.rage=null;p.state="walk";}}else if(!p.rage&&you_&&p0&&hyp(p.pos.x-p0.x,p.pos.z-p0.z)<150&&!(C.flak&&C.flak.duty(p))){p.rage=you_;p.state="fight";}}}
+  /* NOBODY ELSE WALKS HERE. The ground is closed to whoever is scattered over the land (city/worldmap.js keep-outs), and who has strayed on
+     to it all the same goes out by the gate, or is not there any more once nobody sees him. */
+  let shut=null,outT=0;
+  function closed(dt){
+    const A=C.city&&C.city.arena;if(!A)return;if(shut!==A&&C.registerNoSpawnZone){shut=A;for(const b of B)if(b)C.registerNoSpawnZone(A,{minX:b.x-b.plot.hx-2,maxX:b.x+b.plot.hx+2,minZ:b.z-b.plot.hz-2,maxZ:b.z+b.plot.hz+2,label:"army-ground"});}
+    if((outT-=dt)>0||!C.cityPeds)return;outT=2;for(const p of C.cityPeds.slice()){if(!p||p.dead||p.isPlayer||!p.pos||p._townBase!=null||p.job==="soldier"||/^(army|military)/.test(p.organization||"")||p.companion||p.recruited||p.controlled||p.rage||p.inCar||p._npcAttached||p.kind==="cop"||p.ko>0)continue;const i=F.baseAt(p.pos.x,p.pos.z);if(i<0||!B[i].size)continue;const b=B[i];if(!(p._regionLife||!p.staffPost&&!p._post&&!p._occupySrc))continue;
+      if(C.cityDespawnPed&&(!C.npcMintSafe||C.npcMintSafe(p.pos.x,p.pos.z,22))&&(!C.bodyMayLeave||C.bodyMayLeave(p))){safe(()=>C.cityDespawnPed(p));continue;}const a=b.at(28,-24);p.path=null;p.finalGoal={x:a.x,z:a.z};if(p.target&&p.target.set)p.target.set(a.x,0,a.z);p.state="walk";p.pause=0;p._strollT=30;}
+  }
 
   // ---- the guns against whoever flies here (city/flak.js) ----------------------------------------------------------------------------
   /* The drawn gun is there for ever; the one that turns and can be taken hold of stands in its place from six hundred metres on,
@@ -244,13 +273,14 @@
     for(const q of B){if(!q)continue;const d=hyp(max(0,abs(p.x-q.x)-q.plot.hx),max(0,abs(p.z-q.z)-q.plot.hz));q.d=d;if(d<bd){bd=d;b=q;}if(q.cols&&d>520)solidOff(q);else if(!q.cols&&d<420&&q.size)solidOn(q);if(q.recs.length&&d>330)clear(q);if(q.gunRoot&&(d>900||!q.size||q.gunRoot.parent!==ROOT))disarm(q);else if(!q.fl&&d<620&&q.size)arm(q);if(q.board&&d>900)unboard(q);else if(d<700&&q.size)board(q);}
     HUM=null;if(b&&b.size&&bd<160){const m=b.size>1?1:0,j=m?14:10;if(!has(b.hurt[m],j))HUM=m?b.at(121,63):b.at(48.9,22.2);}
     if((slow-=s)<=0){slow=2;for(const q of B)if(q&&(q.size===0||q.d>q.most*160||!F.realm)){lay(q);if(q.size)flag(q);}}
+    closed(s);for(const q of B)if(q&&q.men&&(q.d>780||!q.size))unman(q);if(b&&b.size&&bd<650)man(b);if(b&&bd<900&&C.army&&C.army.load&&!C.army.ready&&!step.asked){step.asked=true;safe(()=>C.army.load());}
     if(b&&b.size&&bd<480&&(p.y||0)<260)G.stand(b);else if(G.a&&G.a.b.d>560)G.leave();if(b&&b.size&&bd<200){park(b,p,s);}if(b)G.watch(b,p,s);
     const d=today();if(d!==last){last=d;for(const q of B)if(q){if(q.goneDay&&d-q.goneDay>2){q.gone=[0,0,0];q.goneDay=0;}if(q.d>420)mend(q);}}
   }
   if(C.onUpdate)C.onUpdate(38.88,step);if(C.onAlways)C.onAlways(57.2,draw);
   // a town that has grown or shrunk (realm.js tells it only when nobody looks)
   const bind=()=>{const R=F.realm;if(!R||R._bases)return;R._bases=true;if(Array.isArray(R.onSize))R.onSize.push((i,what)=>{if(what==="base"&&B[i])lay(B[i]);});};if(C.onUpdate)C.onUpdate(38.87,bind);
-  F.baseBlast=blast;for(const b of B)if(b)b.state=()=>({size:b.size,here:b.here.slice(),hurt:b.hurt.slice(),real:b.recs.filter(r=>r.r).length,men:G.a&&G.a.b===b?G.a.F.length:0,hot:G.a&&G.a.b===b?G.a.hot:0,solids:b.cols?b.cols.length:0,guns:b.fl?b.fl.length:0,asleep:G.a&&G.a.b===b?G.a.M.filter(q=>q.bed).length:0});
+  F.baseBlast=blast;for(const b of B)if(b)b.state=()=>({size:b.size,here:b.here.slice(),hurt:b.hurt.slice(),real:b.recs.filter(r=>r.r).length,men:G.a&&G.a.b===b?G.a.F.length:0,hot:G.a&&G.a.b===b?G.a.hot:0,solids:b.cols?b.cols.length:0,guns:b.fl?b.fl.length:0,watch:(b.men||[]).filter(q=>q.p&&!q.p.dead).length,asleep:G.a&&G.a.b===b?G.a.M.filter(q=>q.bed).length:0});
   C.baseStats=()=>({drawn:shown,pools:POOL.filter(Boolean).length,triangles:POOL.reduce((n,M,k)=>n+(M&&M.visible?M.count*GEO[Math.floor(k/6)].tris[(k%6)>>1]:0),0),kB:Math.round(GEO.reduce((n,g)=>n+(g?g.A.position.count*24+(g.near.count+g.far.count+g.air.count)*2:0),0)/1024),near:G.a?G.a.b.i:-1});
   F._bases={lay,draw,step,blast,mend,G,geometry,book,has};
 })(window.CBZ);

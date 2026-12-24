@@ -98,7 +98,8 @@
     t.finalGoal = null; t.path = null; t.moveOrder = null; t.poseAimBack = false; if (t._crate) t._crate.visible = false; t._load = false; t._in = false; if (t._brush) t._brush.visible = false;
   }
   function put(t, x, z, y) { t.pos.x = x; t.pos.z = z; t.pos.y = y || 0; if (t.group && t.group.position !== t.pos) t.group.position.set(x, y || 0, z); if (t.target && t.target.set) t.target.set(x, 0, z); if (t._mv && CBZ.moves && CBZ.moves.reset) { try { CBZ.moves.reset(t._mv, t.pos); } catch (e) {} } }
-  function walk(t, x, z, run) { if (t.target && t.target.set && (t.target.x !== x || t.target.z !== z)) { t.target.set(x, 0, z); t.path = null; } t.state = "walk"; t.pause = 0; t._boardRun = !!run; t.activityState = "return-to-post"; }
+  // (city/pednav.js leads him round what is in the way by the same target: set back to the goal every frame he stood between the two, walking on the spot)
+  function walk(t, x, z, run) { const same = t._goX === x && t._goZ === z; t._goX = x; t._goZ = z; if (t.target && t.target.set && (t.target.x !== x || t.target.z !== z) && !(same && CBZ.pedNav && CBZ.pedNav.owns && CBZ.pedNav.owns(t))) { t.target.set(x, 0, z); t.path = null; } t.state = "walk"; t.pause = 0; t._boardRun = !!run; t.activityState = "return-to-post"; }
   function stand(t, yaw, dt) { t.state = "idle"; t.pause = Math.max(t.pause || 0, 1); t._boardRun = false; if (t.group && yaw != null) t.group.rotation.y = CBZ.lerpAngle ? CBZ.lerpAngle(t.group.rotation.y, yaw, Math.min(1, dt * 7)) : yaw; }
 
   /* ONE MAN, ONE FRAME (island_military.js garrisonTick hands him over when he is

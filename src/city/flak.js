@@ -103,7 +103,7 @@
   function serve(Z) {                                 // who is at which gun. Returns the share that fires, 0..1
     let n = 0; const Y = CBZ.player && CBZ.player.pos, GM = CBZ.gunMount;
     for (let i = 0; i < Z.guns.length; i++) {
-      const q = Z.guns[i], m = q.m; q.on = false; if (q.dead || !m || m.dead || m.you) continue; if (Z.o.crewed) { if (Z.hot > 0 && Z.since > 5 && Z.o.crewed(i)) { q.on = true; n++; } continue; } let man = m.gunner && well(m.gunner) ? m.gunner : null;
+      const q = Z.guns[i], m = q.m; q.on = false; if (q.dead || !m || m.dead || m.you) continue; if (Z.o.crewed && !q.men.length) { if (Z.hot > 0 && Z.since > 5 && Z.o.crewed(i)) { q.on = true; n++; } continue; } let man = m.gunner && well(m.gunner) ? m.gunner : null;
       if (Z.hot <= 0) { if (man) GM.leave(m, { x: q.car.pos.x - Math.sin(m.yaw) * 1.1, z: q.car.pos.z - Math.cos(m.yaw) * 1.1 }); continue; }
       for (let k = 0; k < q.men.length && !man; k++) { const p = q.men[k]; if (!well(p) || p._npcAttached || p.inCar || p._propBed || p._propSeat) continue; if (Math.hypot(p.pos.x - q.car.pos.x, p.pos.z - q.car.pos.z) < 1.7 && GM.man(m, p)) man = p; }
       // (from so far off that nobody can see a man, they are there when they have had the time to run)
