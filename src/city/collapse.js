@@ -2973,6 +2973,7 @@
   function breakSolids(S, L, at, dir, power, vel, mass, first) {
     const D = CBZ.debris, st = D.stats ? D.stats() : null, room = st ? Math.max(first ? 8 : 0, st.caps.live - st.live) : 0;
     if (!CBZ.CONFIG.COLLAPSE_FRAGMENTS || room <= 4) return false;
+    if (!first) { L = small(L); const cap = PHONE ? 5 : 10; if (L.length > cap) { for (let i = L.length - 1; i > 0; i--) { const j = (rnd() * (i + 1)) | 0, t = L[i]; L[i] = L[j]; L[j] = t; } L.length = cap; } crumbs(S, L[0].mat, at, vel, PHONE ? 4 : 12); }
     let V = 0;
     for (const b of L) V += vol6(b);
     const n = Math.max(L.length, Math.min(room - 2, PHONE ? 7 : 14, Math.round((first ? 6 : 2) + mass * 1.1 * S.m.frag)));
@@ -3002,7 +3003,7 @@
     let L = [], glass = 0, trim = null;
     for (const c of list) {
       const m = c.kind ? S.slabM || (S.slabM = slabMat(S)) : wallMat(S, c);
-      for (const b of localBoxes(S, c)) L.push(turnSolid(b, m));
+      for (const b of localBoxes(S, c)) { const t = turnSolid(b, m); t.slab = c.kind === 1; L.push(t); }
       if (c.kind === 0) glass += c.glA;
       if (!trim && c.rg) for (let k = 0; k < c.rg.length; k += 3) { const q = S.meshes[c.rg[k]] && S.meshes[c.rg[k]].material; if (q && q !== S.coreMat && q !== S.slabCapMat && q !== _sootMat && !isGlass(q) && q !== m) { trim = q; break; } }
     }
@@ -3012,9 +3013,12 @@
     } catch (e) {}
     if (!L.length) return true;
     if (room <= 3) return false;
-    L.sort(function (a, b) { return vol6(b) - vol6(a); });
+    // its walls first (what the house is known by), then its floors; nothing longer than a man can walk round
+    L = small(L);
+    L.sort(function (a, b) { return vol6(b) * (b.slab ? 0.35 : 1) - vol6(a) * (a.slab ? 0.35 : 1); });
     const n = Math.max(2, Math.min(room - 2, PHONE ? 6 : 14, Math.round(2 + mass * 0.8 * S.m.frag)));
     if (L.length > n) L = L.slice(0, n);
+    crumbs(S, L[0].mat, at, vel, PHONE ? 4 : 12);
     let V = 0; for (const b of L) V += vol6(b);
     for (const b of L) {
       const g = solidGeo(b);
@@ -3027,6 +3031,25 @@
     }
     stats.shattered++;
     return true;
+  }
+  /* A floor bay is five metres square. Broken in two or three it stood about
+     the ruin as doors do, on end, bigger than anything a house is made of. */
+  function small(L) {
+    const out = [];
+    for (const b of L) {
+      const ex = b.maxX - b.minX, ey = b.maxY - b.minY, ez = b.maxZ - b.minZ, nx = Math.min(4, Math.ceil(ex / 2)), ny = Math.min(3, Math.ceil(ey / 1.8)), nz = Math.min(4, Math.ceil(ez / 2));
+      if (nx * ny * nz < 2) { out.push(b); continue; }
+      for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) for (let k = 0; k < ny; k++) out.push(Object.assign({}, b, { minX: b.minX + ex * i / nx, maxX: b.minX + ex * (i + 1) / nx, minY: b.minY + ey * k / ny, maxY: b.minY + ey * (k + 1) / ny, minZ: b.minZ + ez * j / nz, maxZ: b.minZ + ez * (j + 1) / nz }));
+    }
+    return out;
+  }
+  // the rest of a bay, as stones and flakes of itself on the ground
+  function crumbs(S, m, at, vel, n) {
+    if (PHONE && S.ns > 6) return;      // (a tower has enough of its own)
+    try {
+      CBZ.debris.chips(at.x, at.y, at.z, { material: m, count: n, power: 0.8, dust: false, size: 0.34, speed: 2.2, owner: S.key });
+      CBZ.debris.chips(at.x, at.y, at.z, { material: S.coreMat, count: Math.ceil(n * 0.6), power: 0.7, dust: false, size: 0.24, owner: S.key });
+    } catch (e) {}
   }
   function poseOf(pos, q, com) { return new THREE.Matrix4().compose(pos, q, new THREE.Vector3(1, 1, 1)).multiply(new THREE.Matrix4().makeTranslation(-com.x, -com.y, -com.z)); }
   // the furniture on a floor piece, without the floor and the ceiling under and over it
@@ -4741,6 +4764,9 @@
       shatterBody(B);
       return;
     }
+    // Nor does a bay of floor or half a roof stay propped on its edge: a
+    // house's breaks as it comes to rest, a tower's when it is near upright.
+    if (B.parts.length < 2 && B.chunks.length < 8 && Math.cos(B.tilt) < (B.S.ns <= 4 ? 0.86 : 0.4) && Math.cos(B.tilt) > -0.86) { shatterBody(B); return; }
     const i0 = bodies.indexOf(B);
     if (i0 >= 0) bodies.splice(i0, 1);
     B.g.position.copy(B.pos); B.g.quaternion.copy(B.q);
@@ -6154,6 +6180,25 @@
     }
     waves.push({ open: 0, S: S, t: 0, acc: 0, rays: rays, reach: reach, push: 1, col: dustCol(S), y: S.gy, x: S.ox, z: S.oz, k: Math.min(1.5, 0.75 + S.h / 40) * Math.min(1.25, S.m.dust), T: 4 + Math.min(4, S.h / 14), R0: R0 });
   }
+  // whoever and whatever the front has gone over is grey with it (city/crashfx.js dustOn)
+  function dustThose(w) {
+    if (!CBZ.dustOn || CBZ.game && CBZ.game.mode !== "city") return;
+    const n = w.rays.length, seen = w.seen || (w.seen = new Set());
+    const one = function (a, car) {
+      if (!a || !a.pos || seen.has(a) || a.dead && car || (!car && (a.inCar || a._parked || a.culled))) return;
+      const dx = a.pos.x - w.x, dz = a.pos.z - w.z, d = Math.hypot(dx, dz);
+      if (d > w.reach * w.push + w.R0 || Math.abs((a.pos.y || 0) - w.y) > 7) return;
+      const q = w.rays[Math.round((Math.atan2(dz, dx) / 6.2832 + 1) * n) % n];
+      if (!q.far || d > q.r0 + q.r + 1) return;
+      seen.add(a);
+      CBZ.dustOn(a, w.col, 1.15 - 0.75 * d / (w.reach + w.R0), car);
+    };
+    const pa = CBZ.city && CBZ.city.playerActor;
+    if (pa && CBZ.player && !CBZ.player.driving) one(pa, false);
+    for (const p of CBZ.cityPeds || []) one(p, false);
+    for (const p of CBZ.cityCops || []) one(p, false);
+    for (const c of CBZ.cityCars || []) one(c, true);
+  }
   function stepWaves(dt) {
     const GP = CBZ.gpuParticles;
     for (let i = waves.length - 1; i >= 0; i--) {
@@ -6171,6 +6216,7 @@
       if (w.acc < 0.17) continue;
       w.acc = 0;
       const f = 1 - Math.pow(1 - w.t / w.T, 2.2);
+      dustThose(w);
       for (const q of w.rays) {
         if (!q.far) continue;
         const lim = q.far < w.reach * 0.7 ? Math.max(1, q.far - 1.5) : q.far * w.push, r = Math.min(lim, f * w.reach * w.push);

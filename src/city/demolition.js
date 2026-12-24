@@ -276,6 +276,13 @@
       const p = g.attributes.position, k = tone();
       for (let i = 0; i < p.count; i++) { V.fromBufferAttribute(p, i).applyMatrix4(M); P.push(V.x, V.y, V.z); K.push(k[0] * 1.12, k[1] * 1.12, k[2] * 1.12); }
     }
+    // and what rolled off it, small, all round
+    for (let n = fine ? (CBZ.deviceClass === "phone" ? 40 : 110) : 0; n-- > 0;) {
+      const a = R() * 6.2832, r = 0.9 + 0.5 * R() * R(), m = 0.012 + 0.03 * R() * R(); let g = D && D.chunkGeo ? D.chunkGeo(n) : new THREE.BoxGeometry(1, 1, 1); if (g.index) g = g.toNonIndexed();
+      M.compose(V.set(Math.cos(a) * r, m * 1.2, Math.sin(a) * r), Q.setFromEuler(E.set(R() - 0.5, R() * 6.28, R() - 0.5)), S3.set(m, m * 3.4, m));
+      const p = g.attributes.position, k = tone();
+      for (let i = 0; i < p.count; i++) { V.fromBufferAttribute(p, i).applyMatrix4(M); P.push(V.x, V.y, V.z); K.push(k[0], k[1], k[2]); }
+    }
     const G = new THREE.BufferGeometry();
     G.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); G.setAttribute("color", new THREE.Float32BufferAttribute(K, 3)); G.computeVertexNormals();      // (no shared corners: every face its own)
     G._shared = true;
@@ -344,10 +351,12 @@
       if (h) { h.to = 1; if (!slow) h.k = 1; heapsMoving.add(h); heapDirty = true; return h; }
       if (!window.THREE || HEAPS.size >= HEAP_MAX || !(b.w > 0 && b.d > 0)) return null;
       const st = Math.max(1, b.storeys || 1), H = b.h > 0 ? +b.h : st * (b.FH || 3.2), hash = CBZ.hash01 ? CBZ.hash01(b.ox, b.oz, 31) : 0.5;
-      const wall = b.skin && b.skin.hex != null ? b.skin.hex : b.wallColor != null ? b.wallColor : 0x8b8f94;
+      // (the colour that was on screen: a white house leaves white stones)
+      let wall = b.skin && b.skin.hex != null ? b.skin.hex : b.wallColor != null ? b.wallColor : 0x8b8f94;
+      try { const m = rubbleMats(b)[0].material; if (m && m.color && !(b.skin && b.skin.hex != null) && !m.map) wall = m.color.getHex(); } catch (e) {}
       h = { x: b.ox, z: b.oz, y: b.gy || b.oy || (CBZ.floorAt ? (+CBZ.floorAt(b.ox + b.w * 0.75, b.oz, 2) || 0) : 0), w: b.w * 0.5 + 1.6 + Math.min(4, H * 0.05), d: b.d * 0.5 + 1.6 + Math.min(4, H * 0.05),
-        h: Math.max(0.7, Math.min(7.5, 0.19 * H * (0.9 + 0.25 * hash))), yaw: b.yaw || (b.group && b.group.rotation ? b.group.rotation.y : 0) || 0, turn: hash < 0.5 ? 0 : Math.PI, k: slow ? 0 : 1, to: 1, key: key, b: b,
-        col: new THREE.Color(typeof wall === "number" ? wall : 0x8b8f94).lerp(new THREE.Color(0x9a958c), 0.45), plats: null };
+        h: Math.max(0.7, Math.min(7.5, (0.19 * H + 0.45) * (0.9 + 0.25 * hash))), yaw: b.yaw || (b.group && b.group.rotation ? b.group.rotation.y : 0) || 0, turn: hash < 0.5 ? 0 : Math.PI, k: slow ? 0 : 1, to: 1, key: key, b: b,
+        col: new THREE.Color(typeof wall === "number" ? wall : 0x8b8f94).lerp(new THREE.Color(0x9a958c), 0.22), plats: null };
       HEAPS.set(key, h); heapsMoving.add(h); heapDirty = true;
       return h;
     },

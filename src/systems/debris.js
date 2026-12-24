@@ -1832,6 +1832,20 @@
       const c0 = ax === 0 ? 0 : ax === 1 ? 4 : 8;
       if (Math.abs(E[c0 + 1]) < 0.86 && b.t < b.maxLife * 0.85) canRest = false;
     }
+    /* A SLAB DOES NOT REST ON ITS EDGE. One wedged against another, or set
+       down plumb by a clean landing, was as still as one lying flat and was
+       baked standing: a ruin was a row of doors. Its own weight goes on
+       turning it about the level line in its face, the way it already leans,
+       until it lies; one that something really holds rests in the end. */
+    if (b.contact && b.kind !== "glass" && b.t < b.maxLife * 1.6) {
+      const x = b.ext, a = b.thinAx, mid = Math.min(x[(a + 1) % 3], x[(a + 2) % 3]), fy = E[a * 4 + 1];
+      if (mid > 0.2 && x[a] < mid * 0.6 && Math.abs(fy) < 0.72) {
+        const nx = E[a * 4], nz = E[a * 4 + 2], l = Math.sqrt(nx * nx + nz * nz) || 1, k = (fy >= 0 ? 1 : -1) * Math.min(26, 13 / Math.max(0.4, mid)) * dt / l;
+        b.w.x -= nz * k; b.w.z += nx * k;
+        b.quiet = 0; b.calm = 0;
+        return 0;
+      }
+    }
     // rest test: dead still for a quarter second -> bake into rubble now
     const vl2 = b.v.lengthSq(), wl2 = b.w.lengthSq();
     const still = canRest && vl2 < 0.06 && wl2 < 0.2;
