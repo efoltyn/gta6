@@ -485,12 +485,12 @@
       },
       // register a BED. (hx,hz) = mattress centre -> pillow; drawnTop = the
       // mattress box's real top, which must equal the declared mattress top.
-      bed: function (len, topY, kind, drawnTop) {
+      bed: function (len, topY, kind, drawnTop, side) {
         // A diagonal metro shell turns the drawn furniture about its origin.
         // Register in that same frame before propuse hashes the coordinates.
         const angle = opts.frameYaw || 0, ca = Math.cos(angle), sa = Math.sin(angle);
-        const bx = ox + x*ca + z*sa, bz = oz - x*sa + z*ca, by = y + oy;
-        const hx = s*ca + c*sa, hz = c*ca - s*sa;
+        const hx = s*ca + c*sa, hz = c*ca - s*sa, e = side || 0;                 // (side: metres across, for one half of it)
+        const bx = ox + x*ca + z*sa + hz*e, bz = oz - x*sa + z*ca - hx*e, by = y + oy;
         if (opts.noAnchor) return null;
         if (drawnTop == null || Math.abs(drawnTop - topY) > EPS_CUSHION) led.mismatched++;
         // ...and when propuse has not parsed yet, the QUEUE. Every world/*
@@ -838,7 +838,9 @@
     } else {
       p.put(0, 0.12, L / 2 + 0.06, W + 0.10, 0.83, 0.12, P.head, { solid: true, band: [0, 0.95] });   // headboard
     }
-    const rb = p.bed(L - 0.10, y + 0.55, "bed", top);
+    // (opts.two: a couple's. Each has a half of it, and a blanket)
+    const half = opts.two && W >= 1.3 ? W * 0.24 : 0;
+    const rb = p.bed(L - 0.10, y + 0.55, "bed", top, half), rb2 = half ? p.bed(L - 0.10, y + 0.55, "bed", top, -half) : null;
     if (rb && D) { rb.under = { w: W, l: L, h: 0.24 }; if (CBZ.hideUnder) CBZ.hideUnder(rb); }
     /* WHAT THE BED IS MADE OF, for systems/bedcover.js: a sleeper gets a real
        cloth thrown over him, and the cloth has to land on THIS frame, mattress,
@@ -868,7 +870,9 @@
         boxes: B, color: D ? p.col("duvet") : P.blanket,
         clothW: W + 0.52, foot: -L / 2 - 0.22, topMax: L / 2 - 0.45,   // over the sides and the foot, short of the pillows
       };
-      if (rb) rb.cover = spec;
+      const own = function (o) { return Object.assign({}, spec, { boxes: B.map(function (b) { return [b[0] - o, b[1] - o, b[2], b[3], b[4], b[5]]; }), clothW: W / 2 + 0.3 }); };
+      if (rb) rb.cover = half ? own(half) : spec;
+      if (rb2) rb2.cover = own(-half);
       const wx0 = (opts.ox || 0) + x, wz0 = (opts.oz || 0) + z;
       (CBZ.bedCoverSpecs || (CBZ.bedCoverSpecs = new Map())).set(Math.round(wx0 * 20) + "," + Math.round(wz0 * 20), spec);
     }

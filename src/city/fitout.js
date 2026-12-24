@@ -1664,7 +1664,7 @@
   function buildFloor(s, k) { const it = floorSteps(s, k, 1e9); let r; while (!(r = it.next()).done) { /* at once */ } return !!r.value; }
   // ---- THE PEOPLE (citystaff.js posts, one venue for the whole fit-out) ----
   const PEOPLE = { opened: false, serial: 0, live: 0 };
-  const PEOPLE_MAX = CBZ.isMobileDevice ? 28 : 44;       // posts, of all the rooms that stand (a tenant is a day post and a night post)
+  const PEOPLE_MAX = CBZ.isMobileDevice ? 60 : 110;       // posts, of all the rooms that stand (somebody at home is a place on the sofa, one at the table and one in bed; he is in one of them)
   function postPeople(site, k, list, rec) {
     if (!list.length || !CBZ.cityStaffPost || CFG.INTERIOR_LIFE_V1 === false) return;
     if (!PEOPLE.opened) { PEOPLE.opened = true; if (CBZ.cityStaffVenue) CBZ.cityStaffVenue("fitout", { stations: 0, note: "people at home and at work" }); }
@@ -1681,7 +1681,8 @@
       const post = CBZ.cityStaffPost({
         venue: "fitout", id: "fit:" + site.key + ":" + k + ":" + i + ":" + (++PEOPLE.serial),
         x: wx + sp.x * tc + sp.z * ts, z: wz - sp.x * ts + sp.z * tc, face: (sp.face || 0) + turn, job: sp.job || null,
-        seat: sp.seat || null, bed: sp.bed || null, pose: sp.pose || null,
+        seat: sp.seat || null, bed: sp.bed || null, pose: sp.pose || null, res: sp.res || null,
+        release: sp.res && CBZ.homeward ? function (ped, why) { return CBZ.homeward.left(ped, sp.res, why); } : null,      // (he gets up and goes where he goes: city/homeward.js)
         // (as they are, not copied: somebody with a name brings his own dice, thrown afresh each
         // time he comes into the room, or he had another face at every return)
         opts: Object.defineProperties({ floorY: floorTopOf(site.b, k) }, Object.getOwnPropertyDescriptors(sp.opts || {})),
@@ -1694,7 +1695,7 @@
           if (!rec.live) return false;
           if (p && p.ped && !p.ped.dead && (p.ped._ladder || p.ped.rage)) return true;
           const n = CBZ.nightAmount == null ? 0 : CBZ.nightAmount;
-          if (typeof when === "function") return !!when();       // a household's own hours (city/household.js)
+          if (typeof when === "function") return !!when(p);       // a household's own hours (city/household.js)
           if (when === "night") return n > 0.45;
           if (when === "day") return n <= 0.45;
           return true;
