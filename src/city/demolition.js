@@ -365,6 +365,8 @@
     if (HM && HM.root !== (arena() || {}).root && HEAPS.size) heapDirty = true;
     if (!heapsMoving.size && !heapDirty) return;
     heapsMoving.forEach(function (h) {
+      const lim = h.to && h.k < 1 && CBZ.collapse && CBZ.collapse.left ? 1 - CBZ.collapse.left(h.b.group) : 1;
+      if (h.to && h.k >= lim && lim < 1) return;
       h.k += Math.sign(h.to - h.k) * dt / (h.to ? 5 : 3);
       if (h.to ? h.k >= 1 : h.k <= 0) { h.k = h.to; heapsMoving.delete(h); if (h.to) heapSteps(h, true); else HEAPS.delete(h.key); }
     });
