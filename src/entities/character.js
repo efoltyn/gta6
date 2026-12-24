@@ -2992,7 +2992,7 @@
         // what hangs: the underside of the jaw, and less and less up the front of it
         const w = sm01(s / 0.26) * (1 - sm01((s - 0.26) / 0.40)), dn = drop * w * side;
         const wv = S.lock > 0.3 ? 0.007 * w * vnoise(phi * 4 + s * 4, seed + 9) : 0;
-        P.push((px + nx * h) * (1 - 1.5 * dn) + wv, py + ny * h - dn, pz + nz * h + 0.50 * Math.min(dn, 0.05) - 0.10 * dn + wv);
+        P.push((px + nx * h) * (1 - 1.5 * dn) + wv, py + ny * h - dn, pz + nz * h + 0.50 * Math.min(dn, 0.05) + 0.14 * dn + wv);
         E.push(Math.max(sm01((s - 1 + S.feather) / S.feather), S.phi ? sm01((ap - W + 0.13) / 0.13) : 0.9 * sm01((ap - W + 0.11) / 0.11), sm01((0.09 - s) / 0.09)));
       }
     }
@@ -3148,6 +3148,7 @@
     buzz: {}, short: {}, crop: {},
     bob: { fringe: 1 }, long: { fringe: 2 }, pony: {}, bun: {}, pigtail: { fringe: 1 },
     afro: {}, curly: {}, locs: {},
+    ponylow: { under: 1 },            // (a ponytail under a hat: tied at the nape, headwear.js)
   };
 
   // ---- the head the hair is fitted to (face frame, unit head) --------------
@@ -3647,12 +3648,12 @@
         parts.push(hairLock([[a, tier ? 0.585 : 0.545], [a, 0.47], [a, 0.33], [a, lerpN(0.33, yT, 0.55)], [a, yT]],
           { n: far ? 5 : 8, seg: 4, w: far ? 0.085 : 0.056, t: 0.046, wRoot: 0.6, wTip: 0.62, tap: 0.8, off: (s) => lerpN(0.014, 0.030 + 0.010 * tier, sm01(s / 0.25)), back: aa > 1.95, wave: far ? 0 : 0.006, ph: i * 1.7, fray: 0 }));
       }
-    } else if (st === "pony" || st === "bun") {
+    } else if (st === "pony" || st === "bun" || st === "ponylow") {
       // pulled back: sleek over the skull, every line on it running to the tie
-      const tie = st === "pony" ? [0, 0.40, -0.32] : [0, 0.56, -0.24];
+      const nape = st === "ponylow", tie = nape ? [0, 0.215, -0.270] : st === "pony" ? [0, 0.40, -0.32] : [0, 0.56, -0.24];
       shell({ cols: 40, root: poleAt(tie), tied: true, line: (aa) => Math.max(hairKeys(HAIRLINES.f, aa), aa < 1.5 ? 0.318 : 0) - 0.010 * (1 - sm01((aa - 0.35) / 0.6)), T: (d, a, v) => hairT(0.026, 0.016, 0.026, 0.018, d) + 0.018 * (1 - sm01(v / 0.22)), band: 0.34, bury: 0.008, ridges: 18, rAmp: 0.007, wave: 0.03, fray: 0.22 });
-      if (st === "pony") {
-        const axis = [[0, 0.405, -0.300], [0, 0.420, -0.370], [0.006, 0.375, -0.440], [0.012, 0.250, -0.470], [0.014, 0.090, -0.462], [0.006, -0.060, -0.440], [-0.004, -0.165, -0.452]];
+      if (st !== "bun") {
+        const axis = nape ? [[0, 0.225, -0.262], [0, 0.212, -0.318], [0.004, 0.150, -0.352], [0.010, 0.050, -0.358], [0.012, -0.060, -0.346], [0.004, -0.150, -0.350]] : [[0, 0.405, -0.300], [0, 0.420, -0.370], [0.006, 0.375, -0.440], [0.012, 0.250, -0.470], [0.014, 0.090, -0.462], [0.006, -0.060, -0.440], [-0.004, -0.165, -0.452]];
         parts.push(hairTail(axis, (s) => 0.026 + 0.042 * sm01((s - 0.08) / 0.24) - 0.064 * sm01((s - 0.42) / 0.58), far ? 6 : 13, far ? 6 : 14, 6, far));
         parts.push(hairTube(sampleAxis(axis, 3, 0.10, 0.19), () => [0.074, 0.074], far ? 5 : 8, 0, 0, tubeUp));
       } else {
@@ -4230,7 +4231,7 @@
      `c.hairStyle` is the explicit control. `c.longHair` is the LEGACY boolean
      and still works untouched (player.js, peds.js, entities/crowd.js). */
   function hairStyleFor(c, P) {
-    if (c.hairStyle && HAIR_STYLES[c.hairStyle]) return c.hairStyle;
+    if (c.hairStyle && HAIR_STYLES[c.hairStyle] && !HAIR_STYLES[c.hairStyle].under) return c.hairStyle;
     if (c.bald) return "buzz";
     if (P.band === "baby") return "buzz";                  // wispy, barely there
     // Before puberty a boy and a girl share one body — the read comes from hair
@@ -13136,7 +13137,7 @@
     },
     regions: humanRegions,
     headAtlas: HEAD_ATLAS,
-    hairStyles: function () { return Object.keys(HAIR_STYLES); },
+    hairStyles: function () { return Object.keys(HAIR_STYLES).filter((k) => !HAIR_STYLES[k].under); },
     // HAIR FOLLOW: sync one hair mesh's morph influences to its neck's yaw now
     // (the renderer does it in onBeforeRender; tools call it after posing)
     hairFollow: hairFollowSync,

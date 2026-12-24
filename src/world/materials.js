@@ -144,14 +144,14 @@
     // at every end. wide: how many strands' breadths one dot covers. Where there
     // are too many the noise is its own mean, so an end is where it is at any distance.
     "\t#ifdef CBZ_HAIR\n" +
-    "\tfloat q = ( vBodyP.x + vBodyP.z ) * 14.0, wide = fwidth( vBodyFx.z ) * 9.0 + fwidth( vBodyP.y ) * 14.0 + fwidth( q );\n" +
+    "\tfloat q = ( vBodyP.x + vBodyP.z ) * 14.0, wide = fwidth( vBodyFx.z ) * 9.0 + fwidth( vBodyP.y ) * 14.0 + fwidth( q ), fine = length( fwidth( vBodyP ) );\n" +
     "\tif ( vBodyFx.y > 0.02 && vBodyFx.y > 0.42 + 0.60 * mix( 0.5, cbzNoise( vec3( vBodyFx.z * 9.0, vBodyP.y * 3.0, q * 1.3 ) ), 1.0 - smoothstep( 0.45, 1.3, wide ) ) ) discard;\n" +
     "\t#endif\n" +
     "\tif ( near > 0.0 ) {\n" +
     "\t\t#ifdef CBZ_HAIR\n" +
     "\t\tfloat s = mix( 0.5, cbzNoise( vec3( vBodyFx.z * 9.0, vBodyP.y * 14.0, q ) ), 1.0 - smoothstep( 0.5, 1.5, wide ) ), t = mix( 0.5, cbzNoise( vec3( vBodyFx.z * 26.0 + 7.0, vBodyP.y * 22.0, q * 1.7 ) ), 1.0 - smoothstep( 0.2, 0.6, wide ) );\n" +
     // (tight curls: little rings that run into each other, no way they are combed. sin alone, no lattice)
-    "\t\tif ( vBodyFx.w > 0.1 ) { vec3 r = vBodyP * 220.0 + 1.9 * sin( vBodyP.yzx * 97.0 + vec3( 0.7, 2.9, 5.1 ) ); float w = 1.0 - smoothstep( 0.7, 2.2, length( fwidth( vBodyP ) ) * 220.0 );\n" +
+    "\t\tif ( vBodyFx.w > 0.1 ) { vec3 r = vBodyP * 220.0 + 1.9 * sin( vBodyP.yzx * 97.0 + vec3( 0.7, 2.9, 5.1 ) ); float w = 1.0 - smoothstep( 0.7, 2.2, fine * 220.0 );\n" +
     "\t\t\tfloat u = abs( sin( r.x + 1.3 * sin( r.y ) ) + sin( r.y + 1.3 * sin( r.z ) ) + sin( r.z + 1.3 * sin( r.x ) ) ) * 0.62; s = mix( 0.42, min( 1.0, u ) * 0.92 - 0.02, w ); t = s; }\n" +
     // (fair hair is fine and lets the light through: at a dark head's contrast
     // blonde and red read as straw)
