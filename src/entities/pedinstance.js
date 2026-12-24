@@ -378,11 +378,11 @@
      coat at half its width and half its height, a quarter of what was painted, and that was
      drawn on the man two metres off as well: a tie, a badge, a stain and a seam were a blur
      on the one body one looks at. The clothes of whoever is within NEAR_M (and your own) go
-     onto one small page of their own at full size: NEAR_ROWS rows of seven, 2 MB at the most
+     onto one small page of their own at full size: NEAR_ROWS rows of four, 3 MB at the most
      where every coat of the street at that size would be thirty. One coat moves at a time,
      and only while you stand or stroll: its picture has to be painted again for it, and
      nobody reads a badge at a run. */
-  const NEAR_M = 4.5, NEAR_ROWS = 2, NEAR_FOR = 240;
+  const NEAR_M = 4.5, NEAR_ROWS = 3, NEAR_FOR = 240;
   let nearMoves = 0, _nearX = 0, _nearZ = 0;
   const nearNow = (t) => t._cbzNearAt !== undefined && stamp - t._cbzNearAt < NEAR_FOR;
   function pageClass(t, near) {
@@ -405,7 +405,7 @@
     /* A page is pageMax wide and starts one slot-row tall (power of two on
        WebGL1 or when mipped; exact slot-row on WebGL2 non-mipped mobile pages
        so a few slots cost a slim strip, not a huge padded sheet). */
-    const PW = full ? 1024 : pageMax;
+    const PW = full ? (srcW >= 256 ? 4 * (srcW + 2) : 1024) : pageMax;
     const R = CBZ.renderer;
     const npot = !!(R && R.capabilities && R.capabilities.isWebGL2);
     let PH0;

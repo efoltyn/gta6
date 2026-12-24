@@ -291,6 +291,8 @@
     const ry0 = ROWS[rowName][0], ry1 = ROWS[rowName][1], rh = ry1 - ry0, X0 = ROWS[rowName][2], RO = ROUND[rowName];
     function rect(col, x, y, w, h, color) {
       const c = COLS[col], cw = c[1] - c[0];
+      // (nothing runs over a row's edge: the next one is another piece of the clothes. The last stripe of a shirt was a dark cap on its sleeves)
+      if (y < 0) { h += y; y = 0; } if (y + h > 1) h = 1 - y; if (x < 0) { w += x; x = 0; } if (x + w > 1) w = 1 - x; if (!(h > 0 && w > 0)) return;
       ctx.fillStyle = color;
       ctx.fillRect(X0 + c[0] + x * cw, ry0 + y * rh, Math.max(1, w * cw), Math.max(1, h * rh));
     }
@@ -299,7 +301,7 @@
       ctx.fillStyle = color;
       ctx.beginPath();
       for (let i = 0; i < pts.length; i++) {
-        const px = X0 + c[0] + pts[i][0] * cw, py = ry0 + pts[i][1] * rh;
+        const px = X0 + c[0] + Math.max(0, Math.min(1, pts[i][0])) * cw, py = ry0 + Math.max(0, Math.min(1, pts[i][1])) * rh;
         if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
       }
       ctx.closePath(); ctx.fill();
@@ -307,7 +309,9 @@
     function dot(col, x, y, r, color) {
       const c = COLS[col], cw = c[1] - c[0];
       ctx.fillStyle = color;
-      ctx.beginPath(); const q = Math.max(1, r * cw); if (ctx.ellipse) ctx.ellipse(X0 + c[0] + x * cw, ry0 + y * rh, q, Math.max(1, q * RO[col]), 0, 0, 6.2832); else ctx.arc(X0 + c[0] + x * cw, ry0 + y * rh, q, 0, 6.2832); ctx.fill();
+      const q = Math.max(1, r * cw), e = q * RO[col] / rh, cut = y - e < 0 || y + e > 1 || x * cw - q < 0 || x * cw + q > cw;
+      if (cut) { ctx.save(); ctx.beginPath(); ctx.rect(X0 + c[0], ry0, cw, rh); ctx.clip(); }
+      ctx.beginPath(); if (ctx.ellipse) ctx.ellipse(X0 + c[0] + x * cw, ry0 + y * rh, q, Math.max(1, q * RO[col]), 0, 0, 6.2832); else ctx.arc(X0 + c[0] + x * cw, ry0 + y * rh, q, 0, 6.2832); ctx.fill(); if (cut) ctx.restore();
     }
     function clear(col, x, y, w, h) {
       const c = COLS[col], cw = c[1] - c[0];
@@ -1886,7 +1890,7 @@
     if (c.skirtc != null) { L.fill(hx(c.skirtc)); stockings(); }
     else if (c.legg) { L.fill(hx(trou)); if (c.legg === 2) { L.rect("side", 0.40, 0, 0.10, 1, ac); L.rect("side", 0.53, 0, 0.05, 1, ac); } if (c.shine) { L.rect("front", 0.30, 0, 0.14, 1, "rgba(255,255,255,0.22)"); L.rect("side", 0.4, 0, 0.12, 1, "rgba(255,255,255,0.14)"); } }
     else trousers();
-    if (c.shorts) { for (const col of ALL3) { L.rect(col, 0, 0.452, 1, 0.548, skinCss); if (c.socks) L.rect(col, 0, 0.80, 1, 0.20, hx(c.socks)); } }
+    if (c.shorts) { for (const col of ALL3) { L.rect(col, 0, 0.440, 1, 0.560, skinCss); if (c.socks) L.rect(col, 0, 0.80, 1, 0.20, hx(c.socks)); } }
     if (cut === "jersey") {                                   // to the thigh, no sleeves, a number one reads from the other pavement
       T.fill(tc); if (c.print) cloth(T, c.print); T.poly("front", [[0.30, 0], [0.70, 0], [0.5, 0.24]], ac); T.poly("front", [[0.34, 0], [0.66, 0], [0.5, 0.20]], c.open ? skinCss : uc); T.rect("side", 0.10, 0, 0.80, 0.18, ac); T.rect("side", 0.36, 0.18, 0.28, 0.82, ac); T.rect("side", 0.44, 0.18, 0.12, 0.82, uc);
       num(T, c.num != null ? c.num : 23, ac, uc); armholes(0.085); return done({ torso: 1, legs: 1, sleeves: "none" });
@@ -1981,7 +1985,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
       A.fill(tc); if (c.print) cloth(A, c.print); if (c.stripe) for (const col of ALL3) for (let x = 0.05; x < 1; x += 0.16) A.rect(col, x, 0, 0.05, 1, rgba(acc, 0.45)); for (const col of ALL3) { if (c.long) A.rect(col, 0, 0.90, 1, 0.08, lo); }
       return done(Object.assign({ torso: 1, legs: 1 }, c.long ? { arms: 1 } : { sleeves: "short" }));
     }
-    A.fill(tc); if (c.print) cloth(T, c.print); mark(T, c.mark); emblem(T, c.mark);
+    A.fill(tc); if (c.print) { cloth(T, c.print); cloth(A, c.print); } mark(T, c.mark); emblem(T, c.mark);
     return done(c.skirtc != null ? skirted({ torso: 1, sleeves: "short" }) : { torso: 1, legs: 1, sleeves: "short" });
   };
   const CREW_CUTS = { work: 1, check: 1, braces: 1, hoodie: 1, coat: 1, western: 1, silk: 1, varsity: 1, puffer: 1, track: 1, suit: 1 };
@@ -3631,6 +3635,8 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     else if (kind === "trade" && c.sheer) parts = PAINT.trade(P, Object.assign({}, c, { skin: key.slice(key.lastIndexOf("|") + 1) | 0 }));
     else if (PAINT[kind]) parts = PAINT[kind](P, c);
     if (parts && parts.jacket) coverUnderShell(ctx);
+    // (in the armhole the shirt under it shows a finger wide, its stripes drawn out along the seam: there it is plain cloth)
+    if (parts && parts.jacket) { const h = modalHex(ctx, "jacket", "front", 0.02, 0.22, 0.32, 0.6); if (h != null) { P.T.rect("front", 0, 0, 0.19, 0.50, hx(h)); P.T.rect("front", 0.81, 0, 0.19, 0.50, hx(h)); P.T.rect("side", 0, 0, 1, 0.50, hx(h)); P.T.rect("back", 0, 0, 0.08, 0.50, hx(h)); P.T.rect("back", 0.92, 0, 0.08, 0.50, hx(h)); } }
     if (parts && P.T.tied) parts.tied = P.T.tied;
     if (parts && parts.legs && !parts.hips && !parts.seat) { hipPanel(ctx, parts, c); parts.panel = 1; }
     return parts;
@@ -4964,7 +4970,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     clearComposite(ch);
     if (painted) {                                   // e.g. tuxedo → the painted look
       const rec = paintRec ? Object.assign({ id: painted }, paintRec) : { id: painted };
-      const pp = applyClothes(ch, rec);
+      const pp = applyClothes(ch, rec); ch._compRec = rec;
       // ONE SOURCE: ask the atlas what it painted (a suit's static colour field
       // is the catalog navy, not the style's own body).
       const derived = cityPaintedBodyHex(rec, ch);
@@ -4990,7 +4996,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
       const s = ch.skinSlots, setHex = (list, hex) => { if (list) for (const m of list) if (m) CBZ.paintMesh(m, hex); };
       setHex(s.torso, r.shirt); setHex(s.arms, r.shirt); setHex(s.armsLower, r.shirt); setHex(s.legs, r.legs); setHex(s.legsLower, r.legs); setHex(s.collar, r.shirt);
     }
-    applyClothes(ch, { id: "comp", colors: r });
+    ch._compRec = { id: "comp", colors: r }; applyClothes(ch, ch._compRec);
     ch._compRecipe = items.slice();
     return true;
   }

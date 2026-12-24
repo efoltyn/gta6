@@ -857,12 +857,13 @@
   const _fixed = new WeakMap();
   function fixOf(rec, ch) {
     if (!rec || !on("CITY_CLOTH_SHAPE")) return null;
-    const suit = rec.formal === "suit" || rec.id === "suit", key = suit && CBZ.cityPaintedBodyHex ? CBZ.cityPaintedBodyHex(rec, ch) : null;      // (a suit's cloth is its style's: asked of what was painted)
+    const suit = rec.formal === "suit" || rec.id === "suit", key = (suit || rec.id === "tuxedo") && CBZ.cityPaintedBodyHex ? CBZ.cityPaintedBodyHex(rec, ch) : null;      // (a suit's cloth is its style's: asked of what was painted)
     let by = _fixed.get(rec); if (!by) _fixed.set(rec, by = new Map()); let F = by.get(key); if (F) return F;
     const c = rec.colors || {}, cut = c.cut, gang = String(rec.id).indexOf("gang:") === 0, none = rec.id === "homeless" || rec.id === "stage" || rec.id === "militant" || rec.tier === "kid" || rec.tier === "institution" || typeof rec.kit === "string" || rec.composite;
     let neck = none ? null : suit ? (rec.uniform === "exec" || gang ? "peakfront" : "suitfront") : cut ? (gang && cut === "tee" && !c.tr ? null : NECK_OF[cut] || null) : NECK_ID[rec.id] || null;
     const dress = rec.id === "police" && c.rank === "chief"; if (dress) neck = "peakfront";
-    let own = suit ? (key != null ? key : c.torso) : cut === "waist" ? (c.collar != null ? c.collar : 0xf2f0e8) : rec.id === "waiter" ? 0xeceae4 : cut === "frock" || rec.id === "bartender" ? (c.collar != null ? c.collar : c.torso) : cut === "western" ? (c.collar != null ? c.collar : c.torso) : c.torso;
+    if (rec.id === "comp") { const P0 = CBZ.cityClothesTex ? (CBZ.cityClothesTex(rec, ch) || {}).parts : null; neck = !P0 ? null : c.blazer >= 0 ? "suitfront" : c.bomber >= 0 ? "standcollar" : P0.neck && (P0.neck.collar || P0.neck.tie != null || P0.neck.bow != null) ? "shirtcollar" : "crewneck"; }
+    let own = rec.id === "comp" ? (c.blazer >= 0 ? c.blazer : c.bomber >= 0 ? c.bomber : c.shirt) : suit || rec.id === "tuxedo" ? (key != null ? key : c.torso) : cut === "waist" ? (c.collar != null ? c.collar : 0xf2f0e8) : rec.id === "waiter" ? 0xeceae4 : cut === "frock" || rec.id === "bartender" ? (c.collar != null ? c.collar : c.torso) : cut === "western" ? (c.collar != null ? c.collar : c.torso) : c.torso;
     if (c.open) neck = null;
     if (cut === "suit2") { neck = "suitfront"; own = c.torso; }
     const worn = rec.worn, list = [];
@@ -874,18 +875,29 @@
     const tied = none ? null : cut === "waist" ? (c.tie === 1 ? "tieshort@" + hex6(c.accent) : c.tie === 2 ? "bow@" + hex6(c.accent) : null) : N && N.tie != null ? (N.vest ? "tieshort@" : "tie@") + hex6(N.tie) : N && N.bow != null ? "bow@" + hex6(N.bow) : null;
     if (tied && (neck || suit)) list.push(tied);
     const hasNeck = !!(neck && own != null);
-    if (suit && neck || cut === "suit" || cut === "blazer" && c.collar != null || cut === "suit2" || rec.id === "tuxedo" || dress) list.unshift("dresscollar@" + hex6((cut === "suit" || cut === "blazer" || cut === "suit2") && c.collar != null ? c.collar : N && N.shirt != null ? N.shirt : 0xecebe6));      // (the shirt's own collar, inside the jacket's)
+    if (suit && neck || cut === "suit" || cut === "blazer" && c.collar != null || cut === "suit2" || rec.id === "tuxedo" || dress || rec.id === "comp" && c.blazer >= 0) list.unshift("dresscollar@" + hex6((cut === "suit" || cut === "blazer" || cut === "suit2") && c.collar != null ? c.collar : N && N.shirt != null ? N.shirt : 0xecebe6));      // (the shirt's own collar, inside the jacket's)
     // (a shirt that is tucked in shows the belt it is tucked behind; a duty belt is its own)
     if (!none && !rec.duty && !worn && /^(shirt|check|braces|polo|western)$/.test(cut || "") && !(c.skirt)) list.push("belt");
     /* A SHIRT WORN OUT IS ONE SHIRT (character.js humanShirtHem): how far under the belt it hangs,
        in metres. It was a tucked one with a skirt of its own colour tied on under it. */
-    const parts = worn ? worn.split("+") : [], loose = parts.indexOf("longhem") >= 0 ? 0.150 : parts.indexOf("hem") >= 0 ? 0.062 : !worn && /^(hoody|tee|knit|cardi|tunic|jersey)$/.test(cut || "") && !c.skirtc && !c.skirt && !rec.duty && !none ? 0.050 : PP && PP.out && !rec.duty && !c.skirtc && !c.skirt ? 0.045 : 0;
+    const parts = worn ? worn.split("+") : [], loose = parts.indexOf("longhem") >= 0 ? 0.100 : parts.indexOf("hem") >= 0 ? 0.062 : !worn && /^(hoody|tee|knit|cardi|tunic|jersey)$/.test(cut || "") && !c.skirtc && !c.skirt && !rec.duty && !none ? 0.050 : PP && PP.out && !rec.duty && !c.skirtc && !c.skirt ? 0.045 : 0;
     const rest = parts.filter((k) => k !== "hem" && k !== "longhem" && k !== "tails" && k !== "checktails"); if (rest.length) list.push(rest.join("+"));
-    let slv = none ? null : c.short ? "short" : cut ? ((cut === "shirt" || cut === "crop") && c.long ? "long" : cut === "waist" ? (c.rolled ? "roll" : "long") : gang && cut === "tee" && !c.tr ? null : SLEEVE_OF[cut] || null) : suit || /^(police|precinct|sheriff|security|corrections|ranger|driver|pilot|mariner|office|farmer|coveralls|leather|denim_jacket|tactical|waiter|hunter|hiker|ski|ski_patrol|racer|groundcrew|ems|chef|marshal|detective|busdriver|cabincrew|blouse)$/.test(rec.id) ? "long" : null;
+    let slv = none ? null : c.short ? "short" : cut ? ((cut === "shirt" || cut === "crop") && c.long ? "long" : cut === "waist" ? (c.rolled ? "roll" : "long") : gang && cut === "tee" && !c.tr ? null : SLEEVE_OF[cut] || null) : suit || /^(police|precinct|sheriff|security|corrections|ranger|driver|pilot|mariner|office|farmer|coveralls|leather|denim_jacket|tactical|waiter|hunter|hiker|ski|ski_patrol|racer|groundcrew|ems|chef|marshal|detective|busdriver|cabincrew|blouse|comp)$/.test(rec.id) ? "long" : null;
     // (a dress shirt shows a finger's breadth of itself at the wrist)
-    const slvHex = cut === "suit" || suit ? 0xeceae4 : cut === "waist" ? (c.collar != null ? c.collar : 0xf2f0e8) : cut === "frock" ? (c.collar != null ? c.collar : c.torso) : c.arms != null && cut !== "varsity" ? c.arms : c.torso;
+    const slvHex = cut === "suit" || suit ? 0xeceae4 : cut === "waist" ? (c.collar != null ? c.collar : 0xf2f0e8) : cut === "frock" ? (c.collar != null ? c.collar : c.torso) : rec.id === "comp" ? own : c.arms != null && cut !== "varsity" ? c.arms : c.torso;
     F = { worn: list.length ? list.join("+") : undefined, hex: list.length === 1 && list[0] === neck ? own : hexW, neck: hasNeck, loose, cuffs: [[slv, slvHex != null ? dimHex(slvHex, 0.92) : 0x808080]].concat(c.shorts ? [["shorts", dimHex(c.legs != null ? c.legs : 0x4a4a42, 0.95)]] : []) };
     by.set(key, F); return F;
+  }
+  // hangs on him what fixOf says his clothes have: how long the shirt, the collar, tie and coat over it, the cuffs, the cut of the legs
+  function sewOn(ch, fix, rec, c, pp) {
+    const s = ch.skinSlots;
+    if (CBZ.humanShirtHem) CBZ.humanShirtHem(ch, fix && fix.loose && !ch.child && ch.group && ch.group.userData.humanScale ? fix.loose / ch.group.userData.humanScale : 0);
+    if (CBZ.wornKit) CBZ.wornKit.wear(ch, fix ? fix.worn : rec && rec.worn, fix ? fix.hex : rec ? rec.wornHex : undefined);
+    if (CBZ.wornKit && CBZ.wornKit.cuffs) { CBZ.wornKit.cuffs(ch, fix && fix.cuffs); CBZ.wornKit.legs(ch, rec && rec.leg, !!c.shorts); }
+    // (a round neck is a ring of ribbing on the shoulders, not a stand-up collar with a ring on it)
+    // (_bareNeck, clothes.js: hidden on purpose. The sweep that mends holes in clothes took a hidden band for one, and
+    // put everybody in a round neck into a plain jumper)
+    if (s.collar) { const crew = !!(fix && fix.neck); if (crew) { ch._bareNeck = true; for (const m of s.collar) if (m) m.visible = false; } else if (ch._crewHid && !(pp && pp.bareNeck)) { ch._bareNeck = false; for (const m of s.collar) if (m) m.visible = true; } ch._crewHid = crew; }
   }
   function recolorRig(ch, c, rec, opts) {
     if (!ch || !ch.skinSlots || !c) return false;
@@ -904,7 +916,8 @@
       if (ch._bandana && CBZ.cityAttachBandana) CBZ.cityAttachBandana(ch, null);
       detailKit(ch, null);
       if (CBZ.dutyKit) CBZ.dutyKit.wear(ch, null);
-      if (CBZ.wornKit) { CBZ.wornKit.wear(ch, null); CBZ.wornKit.cuffs(ch, null); CBZ.wornKit.legs(ch, null); }
+      // (what he put together in his closet has a collar, a tie and lapels like anybody's: a President's own suit was the only one without)
+      sewOn(ch, fixOf(ch._compRec, ch), null, {}, null);
       if (CBZ.combatKit && ch._combatKit) CBZ.combatKit.strip(ch);
       paintGloves(ch, null);
       if (CBZ.tattoo) CBZ.tattoo.refresh(ch);
@@ -1002,13 +1015,7 @@
     // WHAT HANGS OVER IT (entities/wornkit.js): rec.worn names it, a coat's
     // skirts, a blanket, a sack; any other fit takes it off.
     const fix = fixOf(rec, ch);
-    if (CBZ.humanShirtHem) CBZ.humanShirtHem(ch, fix && fix.loose && !ch.child && ch.group && ch.group.userData.humanScale ? fix.loose / ch.group.userData.humanScale : 0);
-    if (CBZ.wornKit) CBZ.wornKit.wear(ch, fix ? fix.worn : rec && rec.worn, fix ? fix.hex : rec ? rec.wornHex : undefined);
-    if (CBZ.wornKit && CBZ.wornKit.cuffs) { CBZ.wornKit.cuffs(ch, fix && fix.cuffs); CBZ.wornKit.legs(ch, rec && rec.leg, !!c.shorts); }
-    // (a round neck is a ring of ribbing on the shoulders, not a stand-up collar with a ring on it)
-    // (_bareNeck, clothes.js: hidden on purpose. The sweep that mends holes in clothes took a hidden band for one, and
-    // put everybody in a round neck into a plain jumper)
-    if (s.collar) { const crew = !!(fix && fix.neck); if (crew) { ch._bareNeck = true; for (const m of s.collar) if (m) m.visible = false; } else if (ch._crewHid && !(pp && pp.bareNeck)) { ch._bareNeck = false; for (const m of s.collar) if (m) m.visible = true; } ch._crewHid = crew; }
+    sewOn(ch, fix, rec, c, pp);
     // THE LIFE BEHIND THE CLOTHES: a record that says what it did to the body
     // (rec.groom) is that person, not only his coat. Your own face stays yours,
     // and so does a dead man's who is left in somebody else's clothes: a body

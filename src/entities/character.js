@@ -5185,7 +5185,7 @@
         const seat = part === "jacket" ? (S.gluteBack ? S.gluteBack(y) : S.glute * 0.16 * S.pd * gss(y - (S.hipY - 0.015 * S.pk), 0.055 * S.pk)) : 0;
         r.a = Math.max(r.a, p.a); r.zf = Math.max(r.zf, p.zf); r.zb = Math.max(r.zb, p.zb + seat);
         if (part === "jacket" && y < S.hipY + 0.03) { const q = S.pel(S.hipY + 0.03); r.a = Math.max(r.a, q.a); r.zf = Math.max(r.zf, q.zf); r.zb = Math.max(r.zb, q.zb + (S.gluteBack ? S.gluteBack(S.hipY + 0.03) : 0)); }      // (and falls from there: it does not go in again under the seat)
-        if (spec.short) { const w = 0.020 * S.vs * sm01((S.pTop + 0.03 - y) / 0.05); r.a += w; r.zf += w; r.zb += w; }
+        if (spec.short) { const w = 0.012 * S.vs * sm01((S.pTop + 0.03 - y) / 0.05); r.a += w; r.zf += w; r.zb += w; }
       }
       const aHere = r.a;
       if (shell) {
@@ -5333,7 +5333,7 @@
      trousers looking through it at the front of either hip. (out: x, z of its point at y) */
   function overThigh(S, y, out, clr) {
     const r = S.thighF, up = y - S.hipY, h = up > 0 ? 1 - (up * up) / (0.92 * 0.92 * r * r) : 1; if (h <= 0 || y < S.hipY - 0.30 * S.vs) return;
-    clr += 0.36 * Math.max(0, S.hipY + 0.02 - y);      // (a leg put forward, or out to the side)
+    clr += 0.30 * Math.max(0, S.hipY + 0.05 - y);      // (a leg put forward, or out to the side)
     const R = 0.99 * r * Math.sqrt(h) + clr, ax = Math.abs(out[0]), dx = ax - S.P.hipX, d = Math.hypot(dx, out[1]); if (d >= R) return;
     if (dx > 0 && d > 1e-4) { out[0] = Math.sign(out[0]) * (S.P.hipX + dx * R / d); out[1] *= R / d; } else out[1] = (out[1] < 0 ? -1 : 1) * Math.sqrt(R * R - dx * dx);
   }
