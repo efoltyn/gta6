@@ -1,86 +1,86 @@
 {
   "product": "Play",
   "mode": "portal",
-  "sourceCommit": "8b9b7c273e1b88dd98229db2c6c76a6a16bd0146",
-  "createdAt": "2026-12-24T19:15:02.998Z",
-  "fileCount": 2490,
-  "totalBytes": 145312739,
+  "sourceCommit": "29826f5c85834349e5636a3514662116ae81b4e5",
+  "createdAt": "2026-12-24T21:12:22.663Z",
+  "fileCount": 2493,
+  "totalBytes": 150169405,
   "slices": {
     "the-isles": {
       "mode": "archipelago",
-      "kept": 845,
+      "kept": 846,
       "dropped": 246,
-      "keptMB": 48.13,
+      "keptMB": 48.18,
       "droppedMB": 16.47
     },
     "shark-sim": {
       "mode": "sharksim",
-      "kept": 478,
+      "kept": 479,
       "dropped": 613,
-      "keptMB": 26.18,
-      "droppedMB": 38.42
+      "keptMB": 26.22,
+      "droppedMB": 38.43
     },
     "disaster-survival": {
       "mode": "survival",
-      "kept": 490,
+      "kept": 491,
       "dropped": 601,
-      "keptMB": 27.69,
-      "droppedMB": 36.91
+      "keptMB": 27.73,
+      "droppedMB": 36.92
     },
     "prison-escape": {
       "mode": "escape",
-      "kept": 500,
+      "kept": 501,
       "dropped": 591,
-      "keptMB": 29.15,
+      "keptMB": 29.2,
       "droppedMB": 35.45
     },
     "gang-city": {
       "mode": "city",
-      "kept": 1044,
+      "kept": 1045,
       "dropped": 47,
-      "keptMB": 61.29,
+      "keptMB": 61.34,
       "droppedMB": 3.32
     },
     "frontier": {
       "mode": "city",
-      "kept": 1044,
+      "kept": 1045,
       "dropped": 47,
-      "keptMB": 61.29,
+      "keptMB": 61.34,
       "droppedMB": 3.32
     },
     "stick-city": {
       "mode": "city",
-      "kept": 1044,
+      "kept": 1045,
       "dropped": 47,
-      "keptMB": 61.29,
+      "keptMB": 61.34,
       "droppedMB": 3.32
     },
     "gun-game": {
       "mode": "gungame",
-      "kept": 524,
+      "kept": 525,
       "dropped": 567,
-      "keptMB": 28.11,
-      "droppedMB": 36.49
+      "keptMB": 28.16,
+      "droppedMB": 36.5
     }
   },
   "bundles": {
     "gang-city": {
-      "scripts": 1044,
-      "joined": 1041,
+      "scripts": 1045,
+      "joined": 1042,
       "bundles": 16,
-      "MB": 30.3
+      "MB": 30.4
     },
     "frontier": {
-      "scripts": 1044,
-      "joined": 1041,
+      "scripts": 1045,
+      "joined": 1042,
       "bundles": 16,
-      "MB": 30.3
+      "MB": 30.4
     },
     "stick-city": {
-      "scripts": 1044,
-      "joined": 1041,
+      "scripts": 1045,
+      "joined": 1042,
       "bundles": 16,
-      "MB": 30.3
+      "MB": 30.4
     }
   },
   "files": [
@@ -691,8 +691,8 @@
     },
     {
       "file": "src/city/beamshadows.js",
-      "bytes": 10149,
-      "sha256": "b747ae5fab6008931e1cfeb68a642676bdaece62b3336a0de5b7e4114b2dbcc5"
+      "bytes": 10327,
+      "sha256": "92b30ea1dec8ca276f963a279e81dc10aa2bb94dc76db876c0d447391588987a"
     },
     {
       "file": "src/city/betslip.js",
@@ -766,8 +766,8 @@
     },
     {
       "file": "src/city/buildings.js",
-      "bytes": 320800,
-      "sha256": "b8270b375c1cf822f2c99755f3a5f45a1d94a67d387eafdd6f83863dea843914"
+      "bytes": 321736,
+      "sha256": "4373f663bfc268353e5ffe600b428b86eed664d49c8e507e6f785a8867326c25"
     },
     {
       "file": "src/city/buildings_civic.js",
@@ -861,8 +861,8 @@
     },
     {
       "file": "src/city/carinstances.js",
-      "bytes": 54798,
-      "sha256": "88f90af96530852585ab83f4adddf0145cff18d78895d300e4fbe94981d37d6c"
+      "bytes": 54855,
+      "sha256": "d20e3a8f1210e099683491fc1dec5c8d04f69735794c71d7cce6832e823ab1f9"
     },
     {
       "file": "src/city/carkanzler.js",
@@ -1351,8 +1351,8 @@
     },
     {
       "file": "src/city/facade_openings.js",
-      "bytes": 31800,
-      "sha256": "a7c420dad035d6ce12f938450a843b4526a825a78e5f8120fde13a0c4f2da420"
+      "bytes": 32052,
+      "sha256": "c24c490df833f4a410bd357994fb7ab8eb7a2e8133d94fd26443146f983947e9"
     },
     {
       "file": "src/city/facades/adobe.js",
@@ -1606,8 +1606,8 @@
     },
     {
       "file": "src/city/fitout.js",
-      "bytes": 64545,
-      "sha256": "6ae3d1212615e5612b3b4f1a9ef40cf7aa75f59fceeffdedba9b644ace7bb44c"
+      "bytes": 64583,
+      "sha256": "8bd37417f3fd48191d283e240af87dfdeb31b50ef6a75db80b8cc35d84ac8833"
     },
     {
       "file": "src/city/fitout_block.js",
@@ -1951,8 +1951,8 @@
     },
     {
       "file": "src/city/interior_programs.js",
-      "bytes": 296637,
-      "sha256": "2cd6f93b44efe84bd224c593e19761b7999162ae89853dd7c05d1933c196e3e9"
+      "bytes": 296690,
+      "sha256": "7974f16ae6c045908735e2ee4460b4a843297b3bf1084488c0b14abbaf35ea16"
     },
     {
       "file": "src/city/interiorlight.js",
@@ -1991,8 +1991,8 @@
     },
     {
       "file": "src/city/itemicons.js",
-      "bytes": 34706,
-      "sha256": "dde90a79a13223ecc97e5ea88285ec69b5f9a185b98d555b042aaaad3a984cf0"
+      "bytes": 35272,
+      "sha256": "e113c4c90bb3b7ea322203c6c1c69689d01cb2b4299473e0d3fb1e08a6a939c1"
     },
     {
       "file": "src/city/jewelry.js",
@@ -2206,8 +2206,8 @@
     },
     {
       "file": "src/city/mode.js",
-      "bytes": 32141,
-      "sha256": "5dc34d03e4cdac37d4d37cd1e79622085f125dd96892b14e132c6803e3fe5f58"
+      "bytes": 32231,
+      "sha256": "a1bcfdcc7cba576f344c50f3117be956a8394ebeaff196c759b669ef6966a682"
     },
     {
       "file": "src/city/modshop.js",
@@ -2361,8 +2361,8 @@
     },
     {
       "file": "src/city/outskirts_kit.js",
-      "bytes": 58669,
-      "sha256": "f6a80c7ece0fec37e51b02a317b671f59ddb90c0162b092b8b9f0c6c54c63f37"
+      "bytes": 58689,
+      "sha256": "5e6a30b17e08522c6cf9fd4c3fdd8fc9e5347e73fc89cbee6d7ec641412a6adb"
     },
     {
       "file": "src/city/ownhouse.js",
@@ -2436,8 +2436,8 @@
     },
     {
       "file": "src/city/phone.js",
-      "bytes": 69596,
-      "sha256": "24e2c3c1fd2ae98868b94a737347864b1a35bee3f46526fb8d180c6b9cffe38b"
+      "bytes": 69895,
+      "sha256": "1b4169695ed942d38f58764927a804f2532796903b2fa0b581d82c56bcf6e31a"
     },
     {
       "file": "src/city/phone_apps.js",
@@ -2836,8 +2836,8 @@
     },
     {
       "file": "src/city/slung.js",
-      "bytes": 5654,
-      "sha256": "b92a1b2b0c5fca948b5f7925c46e2df9cecd06e1db0e165eb86f914095a88145"
+      "bytes": 5679,
+      "sha256": "3b0726aa97e4d6d2009901babdf98f6b1c8da67ca19d9fd8ee45c4a3ddd96dc9"
     },
     {
       "file": "src/city/snowboard.js",
@@ -3041,8 +3041,8 @@
     },
     {
       "file": "src/city/vehicles.js",
-      "bytes": 326280,
-      "sha256": "2c167e86f51a77f0154ea9d17fcb5a03addc1debc37fa1443aa32a8582e760e9"
+      "bytes": 326435,
+      "sha256": "31862f9ff141d209f1463d63d5d95aa9f54e01f939249ea6a7bb5df06c933230"
     },
     {
       "file": "src/city/verbword.js",
@@ -3301,13 +3301,13 @@
     },
     {
       "file": "src/core/citystream.js",
-      "bytes": 61463,
-      "sha256": "51b867f25fd4bdd050b5a8ca2f0d8623d5f82972f183ea2a02f0f809e3f433e2"
+      "bytes": 67551,
+      "sha256": "3362f085a8b32e7767c9c5dba1539cd78bb6a3e3fc6b055a62a140dcf8cbe51d"
     },
     {
       "file": "src/core/clockface.js",
-      "bytes": 3450,
-      "sha256": "9d2342e0ac2c22fb8eabed9c39d5c021e299a8154d55c436b7cac9963f74b69b"
+      "bytes": 3532,
+      "sha256": "759920a277b1fa33b7c9a3b851c95d5dde3edfe9e79d0ba1147e39cc4feca9d4"
     },
     {
       "file": "src/core/clusterlights.js",
@@ -3326,8 +3326,8 @@
     },
     {
       "file": "src/core/drawpack.js",
-      "bytes": 86440,
-      "sha256": "fac93cbf00aaaf2b35298d4b480947393fa0da1804e7917f649aa11497a45695"
+      "bytes": 90587,
+      "sha256": "b14644d9c4408c9aa58abd360ea6ce0552579e309f6e8c6e785e5f0fef61b12f"
     },
     {
       "file": "src/core/farcull.js",
@@ -3336,8 +3336,8 @@
     },
     {
       "file": "src/core/fxwarm.js",
-      "bytes": 37625,
-      "sha256": "f5acfb03b5a720d498001f692688baffc09ffa92bc4d25965a34ee20f9be3d7c"
+      "bytes": 41002,
+      "sha256": "e9edbb3f917506f3ee8be3ac92e021f1d0d94565b054063643611dab13146b25"
     },
     {
       "file": "src/core/gfx.js",
@@ -3351,8 +3351,8 @@
     },
     {
       "file": "src/core/heldpack.js",
-      "bytes": 22570,
-      "sha256": "69f26abd663cdf6c8107c2e3b0dcb1876a654d7afdfc444c5c147a181f97da7d"
+      "bytes": 22623,
+      "sha256": "df4da2bc7f004f896c95e2238f8bd097a83353ce32fa72bc3716b9f75fc7938c"
     },
     {
       "file": "src/core/instcull.js",
@@ -3376,8 +3376,8 @@
     },
     {
       "file": "src/core/lodlights.js",
-      "bytes": 13759,
-      "sha256": "6c3ae1781de1f45b405438d43926a37ae94aacf99f01c67bfaef078fc82fab7f"
+      "bytes": 14073,
+      "sha256": "89a476d6bd481140d6686358f96e97e8d482b95d2d95e3043298267a4ca3115c"
     },
     {
       "file": "src/core/loop.js",
@@ -3440,6 +3440,11 @@
       "sha256": "e6821377939c8a34e4bd1852563625a6715641223ff087484b5be77aa93987e7"
     },
     {
+      "file": "src/core/programbook.js",
+      "bytes": 8722,
+      "sha256": "df55dda45d7711bcbb4764132c7f963c47bbffe065ff91639f2edf4e31a3d3a1"
+    },
+    {
       "file": "src/core/quality.js",
       "bytes": 17562,
       "sha256": "1987abc06b33992f6c75512a66e9fa382798042984618e1f6822a411b8733dd0"
@@ -3451,8 +3456,8 @@
     },
     {
       "file": "src/core/renderer.js",
-      "bytes": 21288,
-      "sha256": "d6d5410ada434a6139c55bed5f48b49d0088e595d192193d38e421263aa566a2"
+      "bytes": 21338,
+      "sha256": "11afe97b02d9ffd18628f7999ce456c428d1c73ee5f12d903bba0483e9c041be"
     },
     {
       "file": "src/core/scene.js",
@@ -3501,8 +3506,8 @@
     },
     {
       "file": "src/core/viewscope.js",
-      "bytes": 23347,
-      "sha256": "7b4ab435b7696de29da451e0becb2c9de4874ff2ec0cc5a1a9c7f4fb7a038f50"
+      "bytes": 23404,
+      "sha256": "9cd354c563cb109cda52afea24d98d5a2c994e99a9539570bc163466b2d4ce32"
     },
     {
       "file": "src/entities/ai.js",
@@ -3706,8 +3711,8 @@
     },
     {
       "file": "src/entities/wornkit.js",
-      "bytes": 74660,
-      "sha256": "005ced6f3f22cc52114ef0a6fc5c3797af04d860dbd8406f7f67bea5acc8e8d6"
+      "bytes": 74787,
+      "sha256": "da7e40599a49a9c86ecea5701efba406d2c4e919e2053ba4ae6fbf85f3de173e"
     },
     {
       "file": "src/frontier/airports.js",
@@ -4061,8 +4066,8 @@
     },
     {
       "file": "src/frontier/thrift.js",
-      "bytes": 3787,
-      "sha256": "77dba66e011470d62eeebe9b5bffae028967a239efb4d134a07ae73f336a24e4"
+      "bytes": 3772,
+      "sha256": "ff66837f2a9d878a3bfe904e61c3e76dc1efc02d082305622a9997b36e47d605"
     },
     {
       "file": "src/frontier/town_arms.js",
@@ -6046,8 +6051,8 @@
     },
     {
       "file": "src/vendor/three.r187.js",
-      "bytes": 1762045,
-      "sha256": "8013963c826acf7159ce5bb70493bd5c4a39998fbd1e37733332a7db06a49f54"
+      "bytes": 1762591,
+      "sha256": "a2e313719be82686e5d6f9f870ccce2bff7b0ae528d09f2d0bb9da3fbc25cea5"
     },
     {
       "file": "src/warlord/CONTRACT.md",
@@ -6451,8 +6456,8 @@
     },
     {
       "file": "src/world/fuel_station.js",
-      "bytes": 32906,
-      "sha256": "c4a00c3892e27d51fb4102f9bda88e92d4be9bf548641e80efed412df174aa19"
+      "bytes": 32924,
+      "sha256": "815d9161cd51247309c625ddc85b11bf2f3937f70b6896afb8cb15fd86905a73"
     },
     {
       "file": "src/world/ground.js",
@@ -12340,6 +12345,16 @@
       "sha256": "aa262fe6e8e8d2ff43c34bca443dc5965167cbfec763b2b53f6d768ea79c79bd"
     },
     {
+      "file": "assets/programs/city_-_phone.json",
+      "bytes": 2465492,
+      "sha256": "ca8f2cafbb88cbe6957371bec715a500ca508d9801313c25f1b0c7d080a2c75b"
+    },
+    {
+      "file": "assets/programs/city_frontier_phone.json",
+      "bytes": 2338469,
+      "sha256": "8a597b1719ae2eb5dc798582efc60e4326bcb5fed2e01e3c17cce6e4d3c492f0"
+    },
+    {
       "file": "assets/sky/day.jpg",
       "bytes": 196618,
       "sha256": "d1fcea3fa28ca1012379e9312a2a1b044a3360fe1b151b3e0f0e4ec9b6cd52e7"
@@ -12366,23 +12381,23 @@
     },
     {
       "file": "the-isles.html",
-      "bytes": 76437,
-      "sha256": "6e8f113f6fbd36c9922c7b51e5d7fc2f8c77cf3b6e24268753515203bf989983"
+      "bytes": 76574,
+      "sha256": "f154e428001a9961ac37affe3d5918a169a63e9ac4acc9d5970790d1a764356f"
     },
     {
       "file": "shark-sim.html",
-      "bytes": 52884,
-      "sha256": "50932bcdee79103be1da333578a3ad635cb7cb14da5251e5f80e76bcad5d943a"
+      "bytes": 53000,
+      "sha256": "627fb2ed57660015b40630a2dd0a9eaca227a992987c12b33a1114b0fef18dba"
     },
     {
       "file": "disaster-survival.html",
-      "bytes": 53153,
-      "sha256": "de5a5bbcc468a1c2d91ba7f31bde10348624cd2b84286ba73b50cdf93575a653"
+      "bytes": 53267,
+      "sha256": "78f2b2c39de73520309daedc2b054ba10a7933f01da493b7ef97c877fa8773d9"
     },
     {
       "file": "prison-escape.html",
-      "bytes": 53835,
-      "sha256": "4c27a16110bb34424b4b901c6a2ebb6e3b0ca80c4d050240df6889f5b524fc44"
+      "bytes": 53954,
+      "sha256": "a616dac025afcb45dbce0c8b2242def4d8e9883f0c8da9662564ff00c9da4426"
     },
     {
       "file": "bundles/gang-city-01.js",
@@ -12391,43 +12406,43 @@
     },
     {
       "file": "bundles/gang-city-02.js",
-      "bytes": 185496,
-      "sha256": "96d6633633479c704d762024c237de85b72992bb8767209d2a45e108bac0cc94"
+      "bytes": 194298,
+      "sha256": "3c93d460b0d2f6e776f171ca395f3b75890437bd891d4019c28426c23248b2e9"
     },
     {
       "file": "bundles/gang-city-03.js",
-      "bytes": 553104,
-      "sha256": "974dd5c66a6125960c9f9f99591d1257acc09dc621c5d09db64760afede19898"
+      "bytes": 526906,
+      "sha256": "32feb9fdb2027d7342a81bddca425400bf0e62fc1cf7ff5a26d7869e40e4c2ac"
     },
     {
       "file": "bundles/gang-city-04.js",
-      "bytes": 2507851,
-      "sha256": "67d5162079232427ce313303358b7e8635725063ba8cdb65e6d0c2d000578715"
+      "bytes": 2531876,
+      "sha256": "0b1566be256c5e22aaa16560a88bea3e12b2623b7dc67f28ccc93ab6a28375ac"
     },
     {
       "file": "bundles/gang-city-05.js",
-      "bytes": 2410274,
-      "sha256": "6d67a58eef4f6dac321c75d118f882ad31da0c0256867fc496c22d6e68d46c12"
+      "bytes": 2423784,
+      "sha256": "60de5a4c81e8177e25d8c2e43eeac64198afd992129151e1bc5dfde60ca011fa"
     },
     {
       "file": "bundles/gang-city-06.js",
-      "bytes": 1536642,
-      "sha256": "36edef656eebe7b325a92f104ba604341fe7398cf93182f97e6004fdf73f8935"
+      "bytes": 1537885,
+      "sha256": "715503d5abda9efc21ae83d434acac069861c8534b063ab1738b106ada341bb6"
     },
     {
       "file": "bundles/gang-city-07.js",
-      "bytes": 2474536,
-      "sha256": "aba2db603cc8e533ad623a8ec8804dac4532ce7f8874fe242a99e9f0d9e7e987"
+      "bytes": 2474558,
+      "sha256": "af6d52df632a8e2d39d17b4472dc3720bdda34d2169c1062755b58a0e425bc59"
     },
     {
       "file": "bundles/gang-city-08.js",
-      "bytes": 2478911,
-      "sha256": "dfe0c005acc1caf503d9ceab3074799de84582b914674fa62495eccec0515ded"
+      "bytes": 2479140,
+      "sha256": "c0e36ef4e0a23c5c41e8f4d59cd96fb6365eb07a5768043ff9b84d23c529233a"
     },
     {
       "file": "bundles/gang-city-09.js",
-      "bytes": 2293801,
-      "sha256": "a276fb03284029f7f014b41ebd4374fea67e863538eb24cc5042d48ae2b7b7e6"
+      "bytes": 2294230,
+      "sha256": "11cc57101a97aa7497e983e5e7d119f6e525398ebdcca0536c718c8dcfee903b"
     },
     {
       "file": "bundles/gang-city-10.js",
@@ -12436,13 +12451,13 @@
     },
     {
       "file": "bundles/gang-city-11.js",
-      "bytes": 2495185,
-      "sha256": "f8de0ce4725a4567b2b50cc274f4a5df22f14221e4024992249e230d9d2ff868"
+      "bytes": 2495228,
+      "sha256": "cf9bb96e679767ce386a120da8bcfa7c1d900470a6c4f1cec73272a8268336ee"
     },
     {
       "file": "bundles/gang-city-12.js",
-      "bytes": 2529245,
-      "sha256": "235a97be4b8656ada5ea09eab9377a20430fe8452c1616c8c721b06adc948380"
+      "bytes": 2529549,
+      "sha256": "b21128b737ecc66970467144dc88d410405c303ed2927adaeb8a46d124d6db28"
     },
     {
       "file": "bundles/gang-city-13.js",
@@ -12451,8 +12466,8 @@
     },
     {
       "file": "bundles/gang-city-14.js",
-      "bytes": 2056934,
-      "sha256": "525a3bd46e27323a9ec205b3dcde35b483c960b2c7c70721ee170e46bd7d257a"
+      "bytes": 2060378,
+      "sha256": "8e8be7aef0328af316c5edbdc3ac42304ff3067a70be97e206ab054e4445e683"
     },
     {
       "file": "bundles/gang-city-15.js",
@@ -12461,28 +12476,28 @@
     },
     {
       "file": "bundles/gang-city-16.js",
-      "bytes": 1758215,
-      "sha256": "a346da9d3fa0fd05304a3168a96faf41afcc35253e24e60a8351e2e6a3e61080"
+      "bytes": 1758203,
+      "sha256": "1d490280571cef4a6b805de320255f1162c6215f324cd1d3e4aa1514ff1f65ff"
     },
     {
       "file": "gang-city.html",
-      "bytes": 24936,
-      "sha256": "134bc00a01d532db581b53922b09a854777d9b003b5ffbff45444acd1e8cc918"
+      "bytes": 24945,
+      "sha256": "54c71d7d417ea8cb89bcd18cb43ca16ee9b25fe6d16f9745063d7b8270963afe"
     },
     {
       "file": "frontier.html",
-      "bytes": 24985,
-      "sha256": "24b833c2d61438acc6812344d5fa3ad261fcdc76bb242c0b784836977ef211f4"
+      "bytes": 24994,
+      "sha256": "bdf19d2bc43edba775b051720648a84152fc665f17ffbfdff53dac0a36e4eeec"
     },
     {
       "file": "stick-city.html",
-      "bytes": 25018,
-      "sha256": "9a18d522332de11a0c9e8798a590d96f356a914db7321395a6f999e261aa8626"
+      "bytes": 25027,
+      "sha256": "eff5764032b2e3a0530461d3c41280dd23d22657d884b5b08a1d82d34b148aae"
     },
     {
       "file": "gun-game.html",
-      "bytes": 55678,
-      "sha256": "9bc0f852f6d1e0c2e359bf237f88af456fc7c295016059648708525c722e1570"
+      "bytes": 55794,
+      "sha256": "b62f287d8c18f75cd961964a33ef24ccffbc719c9597f257bc8c73863e114987"
     },
     {
       "file": "games/battle.html",
@@ -12507,7 +12522,7 @@
     {
       "file": "games/ocean.html",
       "bytes": 106880,
-      "sha256": "2bb9b39f8bf777712bc5aaafa43a026a973c74f862a3ea22f1cd3fa16f49d992"
+      "sha256": "58b913ed2e4d0d806f74d904ebc035beb3b4a8ce197d891ed15a6495ece76882"
     },
     {
       "file": "games/president.html",
@@ -12517,7 +12532,7 @@
     {
       "file": "games/race.html",
       "bytes": 10170,
-      "sha256": "72bacebe581c18096c930b63dd834950c338e3caed4fdf5df036f8856b6e54f9"
+      "sha256": "8d457b12eb616d6aa1aa8831296420be614c561b2d5faf0ae240433022ad10dc"
     },
     {
       "file": "games/warlord.html",
