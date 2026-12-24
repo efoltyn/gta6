@@ -224,7 +224,8 @@
     while (piecesQ.length) {
       const J = piecesQ[0];
       if (J.done) { piecesQ.shift(); continue; }
-      const ms = J.ms ? J.ms() : load > 1 ? 1.5 : load ? 2.5 : 4;
+      // (behind the card nobody waits for the step: what is round him is made there, not in his first second)
+      const ms = CBZ.cardUp ? 24 : J.ms ? J.ms() : load > 1 ? 1.5 : load ? 2.5 : 4;
       if (performance.now() - t0 >= ms) return;
       onePiece(J);
       if (J.done && piecesQ[0] === J) piecesQ.shift();
@@ -249,7 +250,10 @@
     /* THE LAST WAIT BEHIND THE CARD (systems/state.js): everything stands, only programs
        are still with the driver. The day does not go on unseen meanwhile: the picture is
        drawn again as it is, until nothing in it is left out. */
-    if (CBZ.cardUp === 2 && CBZ.cardStill) { last = t; if (CBZ.programsTick) CBZ.programsTick(); draw(); schedule(); return; }
+    if (CBZ.cardUp === 2 && CBZ.cardStill) { last = t; if (CBZ.programsTick) CBZ.programsTick();
+      // (nor does he: but what is still to be MADE round him is, the rooms and the far country, before he sees it)
+      if (piecesQ.length) pieces(); if (CBZ.farStand) CBZ.farStand.tick(0);
+      draw(); schedule(); return; }
     // how long this frame keeps the main thread (CBZ.frameWorkMs, set at the
     // foot). Against the time between frames it tells the pixel governor
     // (core/quality.js) whether the thread or the GPU is what a frame waits for.

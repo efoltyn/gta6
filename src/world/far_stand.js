@@ -26,6 +26,7 @@
   const CBZ = window.CBZ, THREE = window.THREE;
   if (!CBZ || !THREE) return;
   const GIVE_S = 1.5, STEP_MS = 3, FAR_AWAY = 1e9;
+  let played = 0;
   const stands = new Map(), early = new Map(), queue = [];
 
   function open(key) {
@@ -67,9 +68,15 @@
         if (m.visible !== on) m.visible = on;
       }
     });
-    if (queue.length && !quick) {
+    /* (behind the card as much as it can take: the mountains were begun in the first picture of play, three
+       milliseconds of each of the first thirty. In play a little a frame, and in the first seconds, when everybody
+       has something to do, only where the step has time for it) */
+    const card = !!CBZ.cardUp && !!CBZ.game && CBZ.game.state === "playing";
+    if (!card && !quick) played += dt;
+    const share = card ? 24 : quick ? 0 : played < 4 ? (CBZ.frameWorkMs < 14 ? 1 : 0) : STEP_MS;
+    if (queue.length && share > 0) {
       const t0 = performance.now();
-      try { do { if (queue[0].next().done) { queue.shift(); break; } } while (performance.now() - t0 < STEP_MS); }
+      try { do { if (queue[0].next().done) { queue.shift(); break; } } while (performance.now() - t0 < share); }
       catch (e) { queue.shift(); console.error("[far stand]", e); }
     }
   }

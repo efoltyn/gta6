@@ -161,6 +161,13 @@
      Behind the card a linked one is asked for its uniforms at once: its first draw
      has that behind it. */
   const OPEN = [];
+  /* LINKED IS NOT FREE TO ASK. The first question for a program's uniforms goes through the same door as the
+     compiling: with others still in the driver's hand it waited for them, though its own program was done: the
+     speedway's far form and three roads met in one picture, 183 ms of 270 (looks/r161, city, 22.0 s). So in play a
+     picture never asks it. Whoever is new is left out (or drawn as he was, tools/three/build.mjs) until it has been
+     asked here: one a frame, when the driver has no other in hand, or after two thirds of a second. */
+  const WAIT = 40;
+  if (CBZ.renderer && CBZ.renderer.isWebGLRenderer) CBZ.renderer.cbzFreshMay = function (p) { return !!CBZ.cardUp || p.cbzLinked === true || !KHR || OPEN.indexOf(p) < 0; };
   function pollOpen(most, touch) {
     for (let i = 0, asked = 0; i < OPEN.length && asked < most;) {
       const p = OPEN[i];
@@ -168,6 +175,10 @@
       if (!done) { asked++; try { done = p.isReady() === true; } catch (e) { done = true; } }
       if (!done) { i++; continue; }
       if (p.program && p.cbzLinked !== true) {
+        if (!CBZ.cardUp && touch > 0) {            // (alone with the driver, or after its wait)
+          p.cbzSince = p.cbzSince || frameNo;
+          if (frameNo - p.cbzSince < WAIT && OPEN.some(function (q) { return q !== p && q.program && q.cbzDone === false; })) { i++; continue; }
+        }
         if (touch > 0) { touch--; try { p.getUniforms(); if (p.getAttributes) p.getAttributes(); p.cbzLinked = true; } catch (e) {} }
         else { i++; continue; }                                              // (linked; its turn is next frame)
       }
@@ -201,6 +212,7 @@
   CBZ.programsReady = function (ms) {
     if (!LAZY || (CBZ.CONFIG && CBZ.CONFIG.RENDER_FRAMES === false)) return true;
     if (whole < 2 || (CBZ.peopleLinked && !CBZ.peopleLinked())) return ms > 90000;
+    if (CBZ.farStand && CBZ.farStand.queue.length && ms < 8000) return false;      // (the mountains five kilometres off: world/far_stand.js)
     return cardAll || ms > 25000;
   };
   function countHeld() {
@@ -211,7 +223,7 @@
   CBZ.onAlways(1.21, function () {
     countHeld();
     if (CBZ.cardUp) pollOpen(48, 3);
-    else { cardClean = cardAll = false; if (OPEN.length) pollOpen(2, 1); }
+    else { cardClean = cardAll = false; if (OPEN.length) pollOpen(8, 1); }
   });
   // the picture stands still and only the driver works (core/loop.js, CBZ.cardStill)
   CBZ.programsTick = function () {
