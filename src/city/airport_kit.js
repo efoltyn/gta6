@@ -4210,7 +4210,7 @@
       if (key === said) return; said = key;
       const x = tex.image.getContext("2d"); x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = "#07101a"; x.fillRect(0, 0, W, H);
       x.textBaseline = "middle"; x.font = "700 25px Arial, sans-serif"; x.fillStyle = "#f5d24a"; x.fillText("DEPARTURES", 18, 24); x.font = "600 18px Arial, sans-serif"; x.fillText("GATE", 500, 26);
-      rows.forEach(function (r, i) { const y = 64 + i * 34; if (i % 2 === 0) { x.fillStyle = "#0e1c2c"; x.fillRect(0, y - 17, W, 34); } x.font = "600 24px Arial, sans-serif"; x.fillStyle = "#f5d24a"; x.fillText(r[0], 18, y); x.fillStyle = "#b9c6d2"; x.fillText(r[1], 100, y); x.fillStyle = "#f1f4f7"; x.fillText(r[2], 220, y, 270); x.fillText(r[3], 512, y); x.fillStyle = r[4] === "Boarding" ? "#6be38c" : r[4] === "Closed" ? "#ff8b6b" : "#f1f4f7"; x.fillText(r[4], 590, y); });
+      rows.forEach(function (r, i) { const y = 64 + i * 34; if (i % 2 === 0) { x.fillStyle = "#0e1c2c"; x.fillRect(0, y - 17, W, 34); } x.font = "600 24px Arial, sans-serif"; x.fillStyle = "#f5d24a"; x.fillText(r[0], 18, y); x.fillStyle = "#b9c6d2"; x.fillText(r[1], 100, y); x.fillStyle = "#f1f4f7"; x.fillText(r[2], 220, y, 270); x.fillText(r[3], 512, y); x.fillStyle = r[4] === "Boarding" ? "#6be38c" : r[4] === "Closed" || r[4] === "Cancelled" ? "#ff8b6b" : "#f1f4f7"; x.fillText(r[4], 590, y); });
       tex.needsUpdate = true;
     };
     CBZ.onUpdate(41.72, function (dt) { if ((left -= dt) > 0) return; left = 2; const P = CBZ.player; if (!CBZ.game || CBZ.game.mode !== "city" || !P || !P.pos || Math.hypot(P.pos.x - ap.x, P.pos.z - ap.z) > 700) return; try { draw(); } catch (e) {} });

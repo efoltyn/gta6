@@ -49,7 +49,7 @@
   let N = Object.assign({}, REAL);
   const G = 9.81, FLARE_D = 60, SAMPLE = 150, MOC_ENROUTE = 300, MAX_PITCH = 12 * DEG;
   const DT = 0.05, KEEP = 10, FPS = 1 / (DT * KEEP);     // the pilot thinks twenty times a second, the film keeps two
-  const PH = { stand: 0, push: 1, out: 2, lineup: 3, roll: 4, air: 5, rollout: 6, in: 7, park: 8 };
+  const PH = { stand: 0, push: 1, out: 2, lineup: 3, roll: 4, air: 5, rollout: 6, in: 7, park: 8, halt: 9 };
   const ALIGHT = 6, BOARD_FROM = 40, DOORS = 14;         // after it has stopped: they get off, they get on; the doors shut so long before it goes
 
   function takeoffRun() { return (N.vr * N.vr) / (2 * N.rollAcc); }
@@ -221,11 +221,34 @@
     for (const c of cs) { const d = Math.abs(c - lx) + (sign && (c - lx) * sign < 12 ? 1e4 : 0); if (d < bd) { bd = d; best = c; } }
     return best;
   }
+  // metres it comes too low over a hill or a roof on its way (0: sixty clear everywhere)
+  function tight(F) {
+    const AS = CBZ.airspace, W = F.wps; let worst = 0;
+    for (let i = 0; i < W.length - 1; i++) { const a = W[i], b = W[i + 1], l = dist(a.x, a.z, b.x, b.z) || 1; for (let t = 0; t < l; t += 160) { const rem = F.cum[i] - t; if (rem < 1100) break; const x = a.x + (b.x - a.x) * t / l, z = a.z + (b.z - a.z) * t / l; let h = N.ground ? N.ground(x, z, 320) : 0; if (AS && AS.corridorTop) h = Math.max(h, AS.corridorTop(x, z, 260, (b.x - a.x) / l, (b.z - a.z) / l)); worst = Math.max(worst, h + 60 - profAlt(F, F.total - rem, rem)); } }
+    return worst;
+  }
+  /* THE PILOT IS TOLD TO GO SOMEWHERE ELSE (city/hijack.js): from where he is in the air, up if he has to, and down on whichever
+     end of that field is the easier, with a turn wide enough to come down in. */
+  function divertPlan(o, to) {
+    let best = null, bc = 1e9; const f = fwd(o.h), P0 = { x: o.x, z: o.z }, AH = { x: o.x + f.x * 700, z: o.z + f.z * 700 }, arrY = to.y || 0;
+    for (const ae of to.ends) for (const wide of [0, 1700, 3200]) for (const side of [-1, 1]) for (const top of [0, 260, 560]) {
+      const ad = fwd(ae.dir), TD = { x: ae.tdz.x, z: ae.tdz.z }, fafD = N.fafAlt / N.gs + FLARE_D, FAF = { x: TD.x - ad.x * fafD, z: TD.z - ad.z * fafD }, IFX = { x: FAF.x - ad.x * N.ifLeg, z: FAF.z - ad.z * N.ifLeg }, cr = Math.max(N.cruise + top, o.y);
+      const lx = IFX.x - AH.x, lz = IFX.z - AH.z, d = Math.hypot(lx, lz) || 1, need = Math.max(3000, (cr - o.y) / N.climbMax + (cr - arrY - N.fafAlt) / N.desc) - 700 - N.ifLeg, more = Math.max(need - d, 0), h = Math.max(Math.sqrt(Math.max(0, Math.pow((d + more) / 2, 2) - d * d / 4)), wide);
+      if (!h && side > 0) continue;
+      const wps = [P0, AH, { x: (AH.x + IFX.x) / 2 - lz / d * h * side, z: (AH.z + IFX.z) / 2 + lx / d * h * side }, IFX, FAF, TD], cum = [0, 0, 0, 0, 0, 0]; for (let i = 4; i >= 0; i--) cum[i] = cum[i + 1] + dist(wps[i].x, wps[i].z, wps[i + 1].x, wps[i + 1].z);
+      const F = { wps: wps, cum: cum, total: cum[0], iIF: 3, iFAF: 4, fafD: fafD, depY: o.y, arrY: arrY, tanC: N.climbMax, tanGS: N.gs, tanD: N.desc, cruise: cr, de: ae, ae: ae, ad: ad, TD: TD, side: side, runEnd: -1e5, tdThr: dist(TD.x, TD.z, ae.x, ae.z) };
+      // (sharp corners are where he would be late on the line)
+      let turn = 0; for (let i = 1; i < 4; i++) { const p = wps[i - 1], q = wps[i], r = wps[i + 1], t = Math.abs(wrap(headingTo(q.x, q.z, r.x, r.z) - headingTo(p.x, p.z, q.x, q.z))); turn += Math.max(0, t - 0.9) * 3; }
+      const w = tight(F), c = F.total / 1000 + (w > 0 ? 3 + w / 4 : 0) + turn; if (c < bc) { bc = c; best = F; F.residual = Math.round(w); }
+    }
+    return best;
+  }
   const plans = new Map();
   function planOf(a, b) { const k = a.id + ">" + b.id; if (!plans.has(k)) plans.set(k, planFlight({ at: a, to: b })); return plans.get(k); }
-  function film(from, to, gf, gt) {
-    const F = planOf(from, to); if (!F) return null;
-    const out = [], P = { x: gf.x, y: from.y || 0, z: gf.z, h: gf.worldHeading, p: 0, b: 0, v: 0 };
+  // (air: where he is and how he flies, for one that is diverted; no stand to go to, gt null: it stops on the middle link, by itself)
+  function film(from, to, gf, gt, air) {
+    const F = air ? divertPlan(air, to) : planOf(from, to); if (!F) return null;
+    const out = [], P = air ? { x: air.x, y: air.y, z: air.z, h: air.h, p: air.p, b: air.b, v: air.v } : { x: gf.x, y: from.y || 0, z: gf.z, h: gf.worldHeading, p: 0, b: 0, v: 0 };
     let ph = PH.push, n = 0, route = null, wp = 0, best = null, stale = 0, t = 0;
     let flown = 0, awp = 1, final = false, alt = P.y, vy = 0, on = 0, off = 0, mark = null, parkT = 0;
     const H = from.runway.len / 2, conn = nearestConn(from, F.de.sign * (H - 60));
@@ -234,7 +257,8 @@
     const steer = function (tx, tz, rate) { const dh = wrap(headingTo(P.x, P.z, tx, tz) - P.h), s = Math.max(-rate * DT, Math.min(rate * DT, dh)); P.h += s; return { dh: dh, rate: s / DT }; };
     const go = function (s) { const f = fwd(P.h); P.x += f.x * P.v * DT * (s || 1); P.z += f.z * P.v * DT * (s || 1); };
     const acc = function (v, a) { P.v = P.v < v ? Math.min(v, P.v + a * DT) : Math.max(v, P.v - a * DT); };
-    const nose = gf.nose === "in";
+    const nose = !gf || gf.nose === "in";
+    if (air) ph = PH.air;
     if (!nose) { ph = PH.out; lay(from, [[gf.lx, from.taxiZ], [conn, from.taxiZ], [conn, 0], [F.de.sign * (H - 25), 0]]); }
     for (let i = 0; i < 40000; i++) {
       if (i % KEEP === 0) keep();
@@ -249,7 +273,7 @@
         }
       } else if (ph === PH.out || ph === PH.in) {
         const w = route[wp];
-        if (!w) { if (ph === PH.out) { ph = PH.lineup; } else { ph = PH.park; mark = { x: P.x, z: P.z, h: P.h }; parkT = 0; } continue; }
+        if (!w) { if (ph === PH.out) { ph = PH.lineup; } else if (!gt) { P.v = 0; keep(); break; } else { ph = PH.park; mark = { x: P.x, z: P.z, h: P.h }; parkT = 0; } continue; }
         const d = dist(P.x, P.z, w.x, w.z), last = wp === route.length - 1, q = steer(w.x, w.z, N.turn);
         acc(Math.max(1.6, N.taxi * (1 - Math.min(0.72, Math.abs(q.dh) * 0.55)) * (last ? Math.min(1, d / 18) : 1)), N.taxiAcc); go();
         // (a corner is made when it is within the turn he can make, or when he stops getting nearer: nobody circles a crossing)
@@ -286,7 +310,7 @@
         P.p *= 1 - DT * 2; P.b *= 1 - DT * 3;
         const l = to.toLocal(P.x, P.z), s = -F.ae.sign, HT = to.runway.len / 2, left = Math.max(20, HT - s * l.lx - 25), w = to.toWorld(s * (HT - 20), 0);
         acc(N.taxi, Math.max(N.brake, (P.v * P.v - N.taxi * N.taxi) / (2 * left))); steer(w.x, w.z, 0.2); go();
-        if (P.v <= N.taxi + 0.1) { P.p = P.b = 0; const l2 = to.toLocal(P.x, P.z), c = nearestConn(to, l2.lx, s); ph = PH.in; lay(to, [[c, 0], [c, to.taxiZ], [gt.lx, to.taxiZ], [gt.lx, gt.lz]]); }
+        if (P.v <= N.taxi + 0.1) { P.p = P.b = 0; const l2 = to.toLocal(P.x, P.z), c = nearestConn(to, l2.lx, s); ph = PH.in; const m = nearestConn(to, 0); lay(to, gt ? [[c, 0], [c, to.taxiZ], [gt.lx, to.taxiZ], [gt.lx, gt.lz]] : [[c, 0], [c, to.taxiZ], [m, to.taxiZ], [m, to.taxiZ * 0.55]]); }
       } else {
         // onto the mark exactly: the next leg begins there
         parkT += DT; P.v = 0; const k = Math.min(1, parkT / 3), e = k * k * (3 - 2 * k);
@@ -426,6 +450,21 @@
     else put();
   }
   function stow(L) { if (L.rec && L.on) { leave(L); unhitch(L); CBZ.airportKit.stow(L.rec); L.on = false; } }
+  // the film it is on now, and where on it: the timetable's, or its own since somebody took it over
+  function filmNow(L) { return L.own ? L.own.film : L.legs[L.pose.leg].film; }
+  function place(L) {
+    const o = L.own, p = L.pose; if (!o) return poseAt(L, T, p); const f = o.film, s = T - o.t0;
+    if (o.hold) { p.x = f.gf.x; p.y = f.from.y || 0; p.z = f.gf.z; p.h = f.gf.worldHeading; p.p = p.b = p.v = 0; p.ph = PH.stand; p.t = 60; p.left = 1e6; return p; }
+    onFilm(f, s, p); p.t = Math.min(s, f.dur); p.left = f.dur - s; if (s >= f.dur) { p.ph = PH.halt; p.v = 0; p.t = s - f.dur; o.done = true; } return p;
+  }
+  /* SOMEBODY ELSE SAYS WHERE IT GOES. hold: it stays at its stand. to: there, now if it flies, when it is up if it rolls. */
+  function hold(L) { if (!L.own && L.pose.ph === PH.stand) L.own = { film: L.legs[L.pose.leg].film, hold: true, t0: T }; L.held = true; }
+  function divert(L, to) {
+    const p = L.pose, f = filmNow(L); L.held = true; L.want = null; L.goal = to;
+    if (p.ph === PH.air) { if (f.on - p.t < 25 && f.to !== to) return "down"; const n = film(f.from, to, null, null, { x: p.x, y: p.y, z: p.z, h: p.h, p: p.p, b: p.b, v: Math.max(60, p.v) }); if (!n) return null; L.own = { film: n, t0: T }; return "turn"; }
+    if (p.ph === PH.stand) { const n = film(f.from, to, f.gf, null); if (!n) return null; L.own = { film: n, t0: T }; return "go"; }
+    if (p.ph < PH.air) { L.want = to; return "up"; } return "down";
+  }
   function dropBody(L) { if (L.rec) { const g = L.rec.group; stow(L); if (CBZ.airframes && CBZ.airframes.dispose) try { CBZ.airframes.dispose(g); } catch (e) {} } L.rec = null; L.on = false; }
   function leave(L) { const g = L.stoodAt; if (g && g.occupant === L.rec) g.occupant = null; L.stoodAt = null; }
 
@@ -439,18 +478,19 @@
   // the hull where the film has it, and its gear, flaps, lights and doors as they are at that point of a flight
   function set(L, dt) {
     const rec = L.rec, g = rec.group, p = L.pose, bx = g.position.x, by = g.position.y, bz = g.position.z;
-    g.position.set(p.x, p.y, p.z); g.rotation.set(p.b, p.h, p.p); rec.heading = p.h; rec._underway = p.ph !== PH.stand || p.left < 3;
-    const f = L.legs[p.leg].film, alt = p.y - (p.t < f.dur / 2 ? f.from.y || 0 : f.to.y || 0);
+    g.position.set(p.x, p.y, p.z); g.rotation.set(p.b, p.h, p.p); rec.heading = p.h; rec._underway = p.ph !== PH.halt && (p.ph !== PH.stand || p.left < 3);
+    const f = filmNow(L), alt = p.y - (p.t < f.dur / 2 ? f.from.y || 0 : f.to.y || 0);
     if (p.ph === PH.stand) {
       const q = f.gf; if (L.stoodAt !== q) { leave(L); L.stoodAt = q; if (!q.occupant || !q.occupant.group) q.occupant = rec; }
       const open = p.t > ALIGHT && p.left > DOORS - 4; if (L.door !== open) { L.door = open; if (CBZ.cityAircraftDoorSet) CBZ.cityAircraftDoorSet(rec, open); }
       L.stair = Math.max(0, Math.min(1, (L.stair || 0) + (open ? dt / 2.4 : -dt / 2)));
-    } else { if (L.door !== null) { L.door = null; if (CBZ.cityAircraftDoorSet) CBZ.cityAircraftDoorSet(rec, false); } L.stair = 0; leave(L); }
+    } else if (p.ph === PH.halt) { const open = p.t > 3; if (L.door !== open) { L.door = open; if (CBZ.cityAircraftDoorSet) CBZ.cityAircraftDoorSet(rec, open); } L.stair = Math.max(0, Math.min(1, (L.stair || 0) + (open ? dt / 2.4 : 0))); leave(L); }
+    else { if (L.door !== null) { L.door = null; if (CBZ.cityAircraftDoorSet) CBZ.cityAircraftDoorSet(rec, false); } L.stair = 0; leave(L); }
     if (CBZ.aircraftStair && !(L.stoodAt && L.stoodAt.stand && L.stoodAt.stand.bridge) && L.stairs !== L.stair) { L.stairs = L.stair; CBZ.aircraftStair(rec, L.stair); }
     if (p.ph === PH.push) hitch(L); else unhitch(L);
     if (CBZ.airframes && CBZ.airframes.rig(g)) {
       const a = L.afs || (L.afs = { gear: 1, running: false, power: 0, lights: "nav", flap: 0 }), air = p.ph === PH.air, up = p.p > 0.01, on = air || p.ph === PH.roll || p.ph === PH.lineup || p.ph === PH.rollout;
-      a.running = p.ph !== PH.stand && !(p.ph === PH.park); a.power = p.ph === PH.roll ? 1 : air ? (up ? 0.9 : 0.45) : a.running ? 0.12 : 0;
+      a.running = p.ph !== PH.stand && p.ph < PH.park; a.power = p.ph === PH.roll ? 1 : air ? (up ? 0.9 : 0.45) : a.running ? 0.12 : 0;
       a.gear = !air ? 1 : alt < 45 || !up && f.on - p.t < 45 ? 1 : 0; a.flap = p.ph === PH.roll || p.ph === PH.lineup || p.ph === PH.rollout || air && alt < 200 ? 0.6 : 0;
       a.lights = on ? "on" : "nav"; a.landing = on && alt < 300; a.ail = Math.max(-1, Math.min(1, p.b * 1.5));
       CBZ.airframes.animate(g, a, dt);
@@ -525,7 +565,7 @@
 
   // the airline has lost this aeroplane; the hull is somebody else's now. In a day it has another.
   function lose(s, why) {
-    const L = s.line || s; if (!L.rec) return; leave(L); unhitch(L); L.rec._line = null; L.rec._underway = false; L.rec = null; L.on = false; L.stair = L.stairs = 0; L.door = null; L.out = T + Math.max(PERIOD, 24 * sph());
+    const L = s.line || s; if (!L.rec) return; leave(L); unhitch(L); L.rec._line = null; L.rec._underway = false; L.own = null; L.held = false; L.want = null; L.rec = null; L.on = false; L.stair = L.stairs = 0; L.door = null; L.out = T + Math.max(PERIOD, 24 * sph());
     if (ticket && ticket.line === L) { note("Flight " + ticket.flight + " is cancelled. Your fare is refunded.", 4); if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(ticket.price); ticket = null; CBZ.airlineTicket = null; }
   }
   function lost(L) {
@@ -577,15 +617,17 @@
     for (const L of LINES) {
       if (L.out) { if (T < L.out) continue; poseAt(L, T, L.pose); if (Math.hypot(L.pose.x - cam.x, L.pose.z - cam.z) < R * 2 || L.pose.ph !== PH.air) continue; L.out = 0; }
       if (L.on && lost(L)) continue;
-      const was = L.pose.ph, leg = L.pose.leg; poseAt(L, T, L.pose);
+      const was = L.pose.ph, leg = L.pose.leg; place(L); if (L.held && !L.own && L.pose.ph === PH.stand) hold(L); if (L.want && L.pose.ph === PH.air && L.pose.y - (L.legs[leg].film.from.y || 0) > 60) divert(L, L.want);
       const d = Math.hypot(L.pose.x - cam.x, L.pose.y - cam.y, L.pose.z - cam.z);
       if (L === ride || d < (L.on ? R * 1.2 : R)) body(L); else if (L.on) stow(L);
       if (L.rec && L.on) set(L, dt);
-      if (L === ride) says(L, was, leg);
+      if (L === ride && !L.held) says(L, was, leg);
+      // (whoever took it has gone, and nobody is near: the airline fetches it, and flies that round again tomorrow)
+      if (L.held && L !== ride && d > R && (!L.own || L.own.hold || L.own.done)) { stow(L); L.own = null; L.held = false; L.want = null; L.out = T + PERIOD; }
     }
     for (let i = FALL.length - 1; i >= 0; i--) if (fall(FALL[i], dt)) FALL.splice(i, 1);
     if (ticket && !ride && T > ticket.go) {              // it has gone without him: the seat is one in the next
-      const d = CBZ.airline.departures(ticket.from).find(function (q) { return q.to === ticket.to && q.go > T + 20; });
+      const d = CBZ.airline.departures(ticket.from).find(function (q) { return q.to === ticket.to && q.go > T + 20 && q.state !== "Cancelled"; });
       if (d) { const pr = ticket.price; ticket = CBZ.airlineTicket = Object.assign(d, { from: ticket.from, price: pr }); note("It has gone without you. Your seat is on " + d.flight + " at " + clock(d.go) + ".", 4.5); }
     }
     farDraw(cam);
@@ -605,8 +647,8 @@
   function departures(ap) {
     const out = []; if (!ready || !ap || T == null) return out;
     for (const L of LINES) for (let k = 0; k < L.legs.length; k++) {
-      const g = L.legs[k], f = g.film; if (!same(f.from, ap)) continue; let go = nextGo(L, k, T); if (L.out && go < L.out) go += PERIOD * Math.ceil((L.out - go) / PERIOD);
-      const here = go - T < g.stand, left = go - T, st = here ? (g.stand - left < BOARD_FROM ? "Landed" : left > DOORS ? "Boarding" : "Closed") : "On time";
+      const g = L.legs[k], f = g.film; if (!same(f.from, ap)) continue; const go = nextGo(L, k, T), off = L.held || L.out && go < L.out;
+      const here = go - T < g.stand, left = go - T, st = off ? "Cancelled" : here ? (g.stand - left < BOARD_FROM ? "Landed" : left > DOORS ? "Boarding" : "Closed") : "On time";
       out.push({ line: L, leg: k, flight: flightNo(L, k), from: f.from, to: f.to, gate: f.gf, board: go - g.stand + BOARD_FROM, shut: go - DOORS, go: go, at: go + f.dur, price: fare(f.from, f.to), state: st });
     }
     return out.sort(function (a, b) { return a.go - b.go; });
@@ -614,17 +656,19 @@
   function arrivals(ap) {
     const out = []; if (!ready || !ap || T == null) return out;
     for (const L of LINES) for (let k = 0; k < L.legs.length; k++) {
-      const f = L.legs[k].film; if (!same(f.to, ap) || L.out) continue; let at = nextGo(L, k, T) + f.dur; if (at - PERIOD > T) at -= PERIOD;
+      const f = L.legs[k].film; if (!same(f.to, ap) || L.out || L.held) continue; let at = nextGo(L, k, T) + f.dur; if (at - PERIOD > T) at -= PERIOD;
       out.push({ line: L, flight: flightNo(L, k), from: f.from, gate: f.gt, at: at, state: at - T < f.dur ? (at - T < f.dur - f.on ? "Landed" : "On the way") : "On time" });
     }
     return out.sort(function (a, b) { return a.at - b.at; });
   }
-  function standing(ap) { const o = []; for (const L of LINES) { const p = L.pose; if (L.out || p.ph !== PH.stand) continue; const f = L.legs[p.leg].film; if (same(f.from, ap)) o.push({ line: L, rec: L.on ? L.rec : null, gate: f.gf, to: f.to, flight: flightNo(L, p.leg), since: p.t, left: p.left, boarding: p.t > BOARD_FROM && p.left > DOORS }); } return o; }
+  function standing(ap) { const o = []; for (const L of LINES) { const p = L.pose; if (L.out || L.held || p.ph !== PH.stand) continue; const f = L.legs[p.leg].film; if (same(f.from, ap)) o.push({ line: L, rec: L.on ? L.rec : null, gate: f.gf, to: f.to, flight: flightNo(L, p.leg), since: p.t, left: p.left, boarding: p.t > BOARD_FROM && p.left > DOORS }); } return o; }
   CBZ.airline = {
     now: function () { return T; }, clock: clock, departures: departures, arrivals: arrivals, standing: standing, fare: fare, PH: PH,
     book: function (d) { ticket = d ? Object.assign({}, d, { bought: CBZ.now || 0 }) : null; CBZ.airlineTicket = ticket; return ticket; },
     cancel: function () { ticket = null; CBZ.airlineTicket = null; },
-    lineOf: function (rec) { return rec && rec._line || null; }, lines: function () { return LINES; }, period: function () { return PERIOD; }, poseAt: poseAt, solve: solve, boot: boot,
+    lineOf: function (rec) { return rec && rec._line || null; }, lines: function () { return LINES; }, period: function () { return PERIOD; }, poseAt: poseAt, solve: solve, boot: boot, hold: hold, divert: divert,
+    // nobody flies it any more: it falls
+    drop: function (L) { const p = L.pose, r = L.rec; if (!r || p.ph !== PH.air) return false; FALL.push({ line: null, rec: r, grp: r.group, t: 0, vy: Math.sin(p.p) * p.v, spd: p.v, pitch: p.p, bank: p.b, roll: 0.12, smoke: 1e9, phase: "falling" }); lose(L, "down"); return true; },
     bootSteps: function* (A) { cityRef = A; coming = null; yield* bootSteps(); },          // (with the world, under its card: frontier/airports.js)
     clash: clash, uses: uses, lineUp: function (d, p) { const R = lineUp(d, p); PERIOD = R.period; return R; },
   };

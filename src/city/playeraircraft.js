@@ -955,7 +955,7 @@
     // "1,200 m" that is 1,200 m ASL over a 900 m mountain is 300 m AGL. Take
     // whichever of the two is higher so the opening shot is always sky.
     const gy = floorY(craft.pos.x, craft.pos.z);
-    const alt = Math.max(opts.alt != null ? opts.alt : 1200, gy + 400);
+    const alt = opts.here ? opts.alt : Math.max(opts.alt != null ? opts.alt : 1200, gy + 400);      // (here: taken over in flight, city/hijack.js)
     const spd = opts.speed != null ? opts.speed
       : (craft.kind === "heli" ? 18 : Math.max(JET_MIN, craft.cruise || 90));
     craft.pos.y = alt;

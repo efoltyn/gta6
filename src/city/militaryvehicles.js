@@ -367,6 +367,8 @@
     if (I.register) {
       I.register("milvehicle", {
         id: "milveh-take", slot: "e", ride: true, bad: true, campaignSafe: true,
+        // (rolling or in the air nobody climbs up to it; and aboard one that has a flight to make, one talks to the pilot: city/hijack.js)
+        canShow: function (v) { return !v._underway && !(v._line && CBZ.cityCabinAboard && CBZ.cityCabinAboard(v)); },
         label: function (v) {
           return v.civilian ? (v.flightKind === "airliner" ? "Hijack" : "Steal")
             : (v.kind === "tank" || v.kind === "patriot" || v.kind === "mlrs") ? "Commandeer"

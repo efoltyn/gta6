@@ -21,7 +21,7 @@
   // the next one to each place, soonest first; three places at most (a fourth is a flight away)
   function places(ap) {
     const A = CBZ.airline, T = A && A.now(), out = []; if (!A) return out;
-    for (const d of A.departures(ap)) { if (d.shut < T + WALK || out.some(function (q) { return q.to === d.to; })) continue; out.push(d); if (out.length === 3) break; }
+    for (const d of A.departures(ap)) { if (d.state === "Cancelled" || d.shut < T + WALK || out.some(function (q) { return q.to === d.to; })) continue; out.push(d); if (out.length === 3) break; }
     return out;
   }
   function word(d) { const s = (d.to.city || d.to.name) + " " + money(d.price), V = CBZ.cityVerbWord; return V && V.keep ? V.keep(s) : s; }
