@@ -213,7 +213,7 @@
     if (!LAZY || (CBZ.CONFIG && CBZ.CONFIG.RENDER_FRAMES === false)) return true;
     if (whole < 2 || (CBZ.peopleLinked && !CBZ.peopleLinked())) return ms > 90000;
     if (CBZ.farStand && CBZ.farStand.queue.length && ms < 8000) return false;      // (the mountains five kilometres off: world/far_stand.js)
-    return cardAll || ms > 25000;
+    return cardAll && aheadDone || ms > 25000;
   };
   function countHeld() {
     const d = CBZ.renderer ? CBZ.renderer.cbzDeferred | 0 : 0, n = d - heldAt;
@@ -222,15 +222,53 @@
   }
   CBZ.onAlways(1.21, function () {
     countHeld();
-    if (CBZ.cardUp) pollOpen(48, 3);
-    else { cardClean = cardAll = false; if (OPEN.length) pollOpen(8, 1); }
+    if (CBZ.cardUp) { pollOpen(48, 3); drawAhead(); }
+    else { cardClean = cardAll = false; if (aheadSet) { for (const q of aheadSet.L) CBZ.scene.remove(q); aheadSet = null; aheadDone = true; } if (OPEN.length) pollOpen(8, 1); }
   });
   // the picture stands still and only the driver works (core/loop.js, CBZ.cardStill)
   CBZ.programsTick = function () {
     frameNo++;
     countHeld(); pollOpen(48, 3);
-    if (CBZ.scene) { try { cardPrewarm(CBZ.scene); } catch (e) { console.error("[fxwarm]", e); } }
+    if (CBZ.scene) { try { cardPrewarm(CBZ.scene); } catch (e) { console.error("[fxwarm]", e); } drawAhead(); }
   };
+
+  /* LINKED IS NOT DRAWN. The first draw with a program, in the blend and over the picture it is used with, has the graphics
+     process build its pipeline, and the page's next frame waits for that: the first gun he drew stood three frames, 161, 189
+     and 124 ms of nothing but waiting (looks/tour/gc, 24 Dec 2026), with every program linked long before. So what he has in
+     his hands within the first minutes is drawn once behind the card: the thing's own shape and material, as large as nothing
+     (its matrix is a point), so not a pixel of it.
+       CBZ.drawBehindCard.push(function () { return [roots]; })      called once, when the card has all else
+     One of each kind is taken; a thing that places itself as it is drawn is left out. */
+  const HAND_IN = CBZ.drawBehindCard = CBZ.drawBehindCard || [];
+  let aheadDone = false, aheadSet = null;
+  function aheadKinds() {
+    const out = [], had = new Set(), own = THREE.Object3D.prototype.onBeforeRender;
+    for (const f of HAND_IN) {
+      let L = null; try { L = f(); } catch (e) { console.error("[fxwarm ahead]", e); }
+      for (const root of L || []) if (root && root.traverse) root.traverse(function (o) {
+        const m = o.material; if (!m || !m.isMaterial || !(o.isMesh || o.isSprite) || o.isInstancedMesh || o.isSkinnedMesh || o.onBeforeRender !== own || !o.geometry || !o.geometry.attributes.position) return;
+        const k = progSig(m, variantOf(o)) + "|" + m.depthTest + m.depthWrite + m.colorWrite; if (had.has(k)) return; had.add(k);
+        const q = o.isSprite ? new THREE.Sprite(m) : new THREE.Mesh(o.geometry, m);
+        q.name = "drawn ahead"; q.frustumCulled = q.matrixAutoUpdate = q.castShadow = false; q.receiveShadow = o.receiveShadow; q.renderOrder = o.renderOrder; q.userData.packAll = true; q.raycast = function () {};
+        out.push(q);
+      });
+    }
+    return out;
+  }
+  function drawAhead() {
+    if (aheadDone || !cardAll || !CBZ.scene || !CBZ.camera) return;
+    if (!aheadSet) {
+      const L = aheadKinds(); if (!L.length) { aheadDone = true; return; }
+      aheadSet = { L: L, T: L.map(function (q) { return CBZ.programTicket ? CBZ.programTicket(q) : null; }), n: 0 };
+      for (const q of L) CBZ.scene.add(q);
+    }
+    const e = CBZ.camera.matrixWorld.elements;
+    for (const q of aheadSet.L) q.matrix.makeScale(0, 0, 0).setPosition(e[12] - e[8] * 2, e[13] - e[9] * 2, e[14] - e[10] * 2);
+    if (aheadSet.n === 0 && !aheadSet.T.every(function (t) { return CBZ.programLinked(t, true); })) return;
+    if (++aheadSet.n < 3) return;                                  // (two pictures with all of them in it)
+    for (const q of aheadSet.L) CBZ.scene.remove(q);
+    aheadSet = null; aheadDone = true;
+  }
 
   // ---- the walker ---------------------------------------------------------
   // material -> { v: material.version, l: light signature, f: the variant

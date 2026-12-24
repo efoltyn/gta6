@@ -749,6 +749,17 @@
     S.readback.forEach(function (r) { letGo(r.attrs); });
     S.readback = null;
   }
+  /* What the card alone has of him is asked for before anything is read (core/batch.js batchFetchSteps), and is there two or
+     three frames later; the dust stands meanwhile. Whoever needs the cut in this very step (runCuts without end) does not
+     wait: readable() below gets it at once, as it always did. */
+  let atOnce = false;
+  function* fetchFirst(S) {
+    if (!CBZ.batchFetchSteps || atOnce) return;
+    const grp = S.D.grp, L = [], R = CBZ.batchRangesOf ? CBZ.batchRangesOf(grp) : null;
+    grp.traverse(function (o) { if (o.isMesh && !o.isSkinnedMesh && o.geometry && !(o.userData && (o.userData.debrisPiece || o.userData.cbzCollapseShell))) L.push(o.geometry); });
+    if (R) for (const e of R) if (e && !e.whole && !e._stash && e.mesh && !(e.mesh._cbzRoom && !e.mesh._cbzRoom.built) && !e.mesh._cbzPacked) L.push(e.mesh.geometry);
+    for (const q of yield* CBZ.batchFetchSteps(L, function () { return atOnce; })) (S.readback || (S.readback = new Map())).set(q[0], { attrs: q[1], n: 0 });
+  }
   function* gatherSources(S) {
     const D = S.D, grp = D.grp, out = [];
     const solids = new Set(D.solids || []);
@@ -1420,7 +1431,7 @@
   function* cutGen(S) {
     const t0 = performance.now();
     let srcs;
-    try { srcs = yield* gatherSources(S); } catch (e) { console.warn("[collapse] gather", e); srcs = []; }
+    try { yield* fetchFirst(S); srcs = yield* gatherSources(S); } catch (e) { console.warn("[collapse] gather", e); srcs = []; }
     holdReadback(S, srcs);
     S.cutGatherMs = performance.now() - t0;
     yield;
@@ -5579,7 +5590,7 @@
   let frameT0 = 0;
   function bud(ms) { return PHONE ? Math.max(0.25, Math.min(ms, FRAME_MS - (performance.now() - frameT0))) : ms; }
   function runCuts(budgetMs) {
-    const t0 = performance.now();
+    const t0 = performance.now(), was = atOnce; if (budgetMs === Infinity) atOnce = true;
     let L = structs;
     // a building already hit is cut first, on a bigger share of the frame
     const hot = structs.filter(function (S) { return S.gen && (S.pending.length || nowT - (S.hurry || -9) < 0.5); });
@@ -5595,6 +5606,7 @@
         while (performance.now() - t0 < budgetMs) {
           const r = S.gen.next();
           if (r.done) { S.gen = null; break; }
+          if (r.value === CBZ.WAIT && r.value && !atOnce) break;
         }
       } catch (e) {
         console.warn("[collapse] cut failed", e); S.gen = null; S.refining = false; releaseReadback(S);
@@ -5603,6 +5615,7 @@
       }
       if (performance.now() - t0 >= budgetMs) break;
     }
+    atOnce = was;
   }
   function ready(S) {
     if (S.ready) return true;

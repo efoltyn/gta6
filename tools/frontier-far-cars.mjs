@@ -90,5 +90,37 @@ for(const m of models){
   out[m.name]=seen.has(key)?seen.get(key):row;if(!seen.has(key))seen.set(key,m.name);
 }
 function box(s){return s.box.max.y;}
-fs.writeFileSync(R+"src/frontier/far_car_shapes.js","/* Written by tools/frontier-far-cars.mjs, which says what it is. */\n(function(C){if(C)C.farCarShapes="+JSON.stringify(out)+";})(window.CBZ);\n");
+// where the windscreen is, for the price card behind it (src/city/dealership.js): rays dropped onto the centre line of each street body
+// find the fall from the roof's front edge. style: [y, z, how far it leans back]
+const GLASS={},RC=new THREE.Raycaster(),_o=new THREE.Vector3(),_d=new THREE.Vector3(0,-1,0);
+for(const m of E.CARS){
+    const style=C.cityInferCarStyle(m);if(GLASS[style])continue;const v=C.cityBuildPlayerCarVisual(style,m.color);let out=null;
+      v.updateMatrixWorld(true);
+      const bb = new THREE.Box3().setFromObject(v);
+      const len = bb.max.z - bb.min.z, top = bb.max.y;
+      // the skin height along the centreline, nose to tail
+      const N = 40, prof = [];
+      for (let i = 0; i <= N; i++) {
+        const z = bb.min.z + len * i / N;
+        _o.set(0, top + 1, z); RC.set(_o, _d); RC.far = top + 2 - bb.min.y;
+        const hit = RC.intersectObject(v, true);
+        prof.push({ z: z, y: hit.length ? hit[0].point.y : bb.min.y });
+      }
+      // the roof is everything within a hand of the top; the windscreen is the
+      // fall from its front edge (a windscreen's height of it, no further)
+      let a = 0;
+      for (let i = 0; i <= N; i++) if (prof[i].y >= top - 0.07) a = i;
+      const slope = function (i) { return (prof[i].y - prof[i + 1].y) / (prof[i + 1].z - prof[i].z); };
+      if (a < N - 2) {
+        let b2 = a + 1;
+        while (b2 < N && prof[a].y - prof[b2].y < 0.44 && slope(b2) > 0.15) b2++;
+        if (prof[a].y - prof[b2].y > 0.18) {
+          const t = 0.55;
+          out = { y: prof[a].y + (prof[b2].y - prof[a].y) * t - bb.min.y, z: prof[a].z + (prof[b2].z - prof[a].z) * t,
+                  pitch: Math.atan2(prof[b2].z - prof[a].z, prof[a].y - prof[b2].y) };   // lean back from upright
+        }
+      }
+    if(out)GLASS[style]=[out.y,out.z,out.pitch].map(q=>+q.toFixed(3));
+}
+fs.writeFileSync(R+"src/frontier/far_car_shapes.js","/* Written by tools/frontier-far-cars.mjs, which says what it is. */\n(function(C){if(C)C.farCarShapes="+JSON.stringify(out)+";if(C)C.carScreens="+JSON.stringify(GLASS)+";})(window.CBZ);\n");
 console.log(Object.keys(out).length+" cars, "+seen.size+" shapes, "+fs.statSync(R+"src/frontier/far_car_shapes.js").size+" bytes");

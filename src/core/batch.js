@@ -151,6 +151,56 @@
     attr.array = dst;
     return true;
   }
+  // Quantized normalized Int16 positions live in [-1, 1] local space;
+  // de-normalize to Float32 so raw-array readers (city/collapse.js viewOf)
+  // AND getX() readers both see identical [-1, 1] floats.
+  function wideAgain(a) {
+    if (!a.normalized || !(a.array instanceof Int16Array)) return;
+    const q = a.array, f = new Float32Array(q.length);
+    for (let i = 0; i < q.length; i++) f[i] = q[i] / 32767;
+    a.array = f;
+    a._normalizationScale = 1;
+  }
+  /* THE SAME, AND NOBODY WAITS. Asked for straight away the card answers when it has done all it was told before: 69 ms in the
+     step a shell hit a house (looks/tour/gc, 24 Dec 2026). Here it copies what is wanted into buffers made to be read, a fence
+     goes behind that, and they are read when it has passed: two or three frames later, a millisecond.
+       yield* CBZ.batchFetchSteps(geos, late)   yields CBZ.WAIT while there is nothing to do but wait (no use asking again in
+                    this frame). late() true: whoever is behind it cannot wait after all: it ends there. -> [[geometry, the
+                    attributes that came]], for whoever gives them up again. Whatever did not come is asked for as ever. */
+  CBZ.WAIT = "wait";
+  const awayNow = (a) => !!a && !a.isInterleavedBufferAttribute && !a._cbzQ && !a._cbzQn && !a._cbzPkIndex && (a._cbzGO || a._cbzHeld ? !a._cbzArr && !a._cbzZ : !a.array);
+  CBZ.batchFetchSteps = function* (geos, late) {
+    const got = [], R = CBZ.renderer, gl = R && R.getContext && R.getContext(), M = self.__cbzGLAttr;
+    if (!gl || typeof WebGL2RenderingContext === "undefined" || !(gl instanceof WebGL2RenderingContext) || !gl.fenceSync || !M || !M.get(gl)) return got;
+    const K = M.get(gl), ask = [], had = new Set();
+    for (const g of geos) {
+      if (!g || had.has(g) || !g.attributes) continue; had.add(g);
+      const L = []; for (const k in g.attributes) if (awayNow(g.attributes[k])) L.push(g.attributes[k]); if (awayNow(g.index)) L.push(g.index);
+      for (const a of L) {
+        const b = K.get(a), T = b && b.buffer && ({ 5126: Float32Array, 5125: Uint32Array, 5123: Uint16Array, 5131: Uint16Array, 5121: Uint8Array, 5120: Int8Array, 5122: Int16Array })[b.type]; if (!T) continue;
+        const n = a.count * a.itemSize, buf = gl.createBuffer();
+        gl.bindBuffer(gl.COPY_WRITE_BUFFER, buf); gl.bufferData(gl.COPY_WRITE_BUFFER, n * T.BYTES_PER_ELEMENT, gl.STREAM_READ);
+        gl.bindBuffer(gl.COPY_READ_BUFFER, b.buffer); gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, 0, 0, n * T.BYTES_PER_ELEMENT);
+        ask.push({ g: g, a: a, was: b.buffer, buf: buf, T: T, n: n, v: a.version });
+      }
+    }
+    gl.bindBuffer(gl.COPY_READ_BUFFER, null); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null);
+    if (!ask.length) return got;
+    const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
+    let s = gl.TIMEOUT_EXPIRED, bytes = 0;
+    try {
+      for (let i = 0; i < 90 && s === gl.TIMEOUT_EXPIRED; i++) { if (late && late()) return got; yield CBZ.WAIT; s = gl.clientWaitSync(f, 0, 0); }
+      if (s !== gl.ALREADY_SIGNALED && s !== gl.CONDITION_SATISFIED || gl.isContextLost()) return got;
+      for (const q of ask) {
+        const b = K.get(q.a); if (q.a.version !== q.v || !b || b.buffer !== q.was || !awayNow(q.a)) continue;      // (written again, or fetched by somebody else meanwhile)
+        const d = new q.T(q.n); gl.bindBuffer(gl.COPY_READ_BUFFER, q.buf); gl.getBufferSubData(gl.COPY_READ_BUFFER, 0, d); gl.bindBuffer(gl.COPY_READ_BUFFER, null);
+        q.a.array = d; if (q.a === q.g.attributes.position) wideAgain(q.a);
+        let e = got.find(function (x) { return x[0] === q.g; }); if (!e) got.push(e = [q.g, []]); e[1].push(q.a);
+        if ((bytes += d.byteLength) > 1e6) { bytes = 0; yield; }
+      }
+    } finally { try { gl.deleteSync(f); } catch (e) {} for (const q of ask) gl.deleteBuffer(q.buf); }
+    return got;
+  };
   CBZ.batchReadbackGeo = function (g) {
     const R = CBZ.renderer, gl = R && R.getContext && R.getContext();
     if (!gl || typeof WebGL2RenderingContext === "undefined" || !(gl instanceof WebGL2RenderingContext)) return false;
@@ -159,15 +209,7 @@
         const a = g.attributes[k];
         if (a && !a.array && !a._cbzQ && !a._cbzQn) {
           if (!readBack(a, gl)) return false;
-          // Quantized normalized Int16 positions live in [-1, 1] local space;
-          // de-normalize to Float32 so raw-array readers (city/collapse.js viewOf)
-          // AND getX() readers both see identical [-1, 1] floats.
-          if (k === "position" && a.normalized && a.array instanceof Int16Array) {
-            const q = a.array, f = new Float32Array(q.length);
-            for (let i = 0; i < q.length; i++) f[i] = q[i] / 32767;
-            a.array = f;
-            a._normalizationScale = 1;
-          }
+          if (k === "position") wideAgain(a);
         }
       }
       if (g.index && !g.index.array && !readBack(g.index, gl)) return false;

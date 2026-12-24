@@ -403,7 +403,9 @@
   }
 
   // ---- THE LOFT --------------------------------------------------------------
-  function loft(S) {
+  // (a piece at a time: the shell of a new street body was 15 ms in one step. Whoever wants it now drains it)
+  function loft(S) { const it = loftSteps(S); let q = it.next(); while (!q.done) q = it.next(); return q.value; }
+  function* loftSteps(S) {
     const SH = makeShape(S);
     const zs = stationsFor(S, SH);
     const NS = zs.length;
@@ -534,6 +536,7 @@
     }
     for (let side = -1; side <= 1; side += 2) {
       for (let s = 0; s < NS - 1; s++) {
+        if ((s & 7) === 7) yield;
         for (let b = 0; b < NP - 1; b++) {
           const q = cellQuad(s, b, side), gid = cellGroup(s, b);
           const t1 = [q[0], q[1], q[2]], t2 = [q[0], q[2], q[3]];
@@ -592,6 +595,7 @@
     }
     for (let side = -1; side <= 1; side += 2) {
       for (let s = 0; s < NS - 1; s++) {
+        if ((s & 7) === 7) yield;
         for (let b = 0; b < NP - 1; b++) {
           if (cellDoor(s, b, side) >= 0 || cellBed(s, b) || cellOpen(s, b) || cellHole(s, b, side)) continue;
           const m = cellMat(s, b), gid = cellGroup(s, b), q = cellQuad(s, b, side);
@@ -605,6 +609,7 @@
       }
     }
 
+    yield;
     // pass 3: END CAPS — the flat fascia (nose) and tail face
     function capPoly(s) {
       const pts = secs[s].pts, ring = [];
@@ -655,7 +660,7 @@
     if (!S.openNose) cap(NS - 1, 1, (cy) => cy < lowY(NS - 1) ? "trim" : "paint");
     if (!S.openTail && !S.openTail2 && !lid) cap(0, -1, (cy) => cy < lowY(0) ? "trim" : "paint");
     let lidOut = null;
-    if (lid) lidOut = cutLid();
+    if (lid) { yield; lidOut = cutLid(); }
 
     /* THE LID, ITS HOLE AND THE BOX UNDER IT (see `lid` above). The tail cap
        is split along the lid's lower edge (cutY) and inside its sides
@@ -784,6 +789,7 @@
     const SHUT = S.shut != null ? S.shut : 0.006, T = S.doorThick || 0.07, J = S.jamb || 0.09;
     const floorY = S.floorY != null ? S.floorY : S.yB + 0.15, TOP = S.open ? P.G0 : P.G1;      // (an open car's door ends at the belt)
     for (let di = 0; di < doors.length; di++) {
+      yield;
       const d = doors[di], side = d.side;
       // stations of the hole (body) and of the leaf (inset by the shut line)
       const sIdx = [];
@@ -1344,6 +1350,6 @@
     return out;
   }
 
-  CBZ.carBody = { mono: mono, loft: loft, faceGrid: faceGrid, faceGridSteps: faceGridSteps, lines: lines, P: P, makeShape: makeShape, upperY: upperY,
+  CBZ.carBody = { mono: mono, loft: loft, loftSteps: loftSteps, faceGrid: faceGrid, faceGridSteps: faceGridSteps, lines: lines, P: P, makeShape: makeShape, upperY: upperY,
     hoods: new Map() };       // style -> the hood of its template's loft (playercars.js makeProcedural files it)
 })();

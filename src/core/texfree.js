@@ -443,6 +443,7 @@
      on a desk in a closed room: no canvas at all until someone sees it.
      opts.keep: keep the canvas after upload (a texture read as a SOURCE by
      other code). The painter must be pure: same picture every call. */
+  const READERS = new Set();
   CBZ.lazyCanvasTexture = function (w, h, paint, opts) {
     opts = opts || {};
     const t = new Orig(undefined);          // not Watched: this one frees itself
@@ -464,14 +465,22 @@
        the CPU in a millisecond or two and uploads from memory; a bigger sheet
        (a 320 x 160 ink chart of thousands of strokes: 0.6 s of CPU raster)
        stays on the GPU, where entities/pedinstance.js copies it GPU to GPU. */
-    const cpu = w * h <= 32768;
+    /* WHO READS WHAT HE DREW is found out, whatever the size: the garment atlas grew to 256 x 256 and went to the graphics
+       side, and each repaint of a coat stood still for as long as the card had work, 338 ms when he opened his map
+       (looks/tour/fr, 24 Dec 2026). On a canvas of that side the read is refused and noted; the painter is run once more on
+       the processor, and every picture of his from then on is painted there from the start. (opts.cpu: the caller says so himself) */
+    let cpu = !!opts.cpu || w * h <= 32768, reads = false;
     const begin = function () {
       const c = document.createElement("canvas"); c.width = w; c.height = h;
-      let r = null;
-      try { r = paint(cpu ? c.getContext("2d", { willReadFrequently: true }) : c.getContext("2d"), c); } catch (e) { console.error("[lazy canvas]", t.name || "", e); }
+      let r = null; if (!cpu && READERS.size) cpu = READERS.has(String(paint));
+      try { const x = c.getContext("2d", cpu ? { willReadFrequently: true } : undefined); if (!cpu && x) x.getImageData = function () { reads = true; throw new Error("this picture is read: it is painted again on the processor"); }; r = paint(x, c); } catch (e) { console.error("[lazy canvas]", t.name || "", e); }
       job = { c: c, it: r && typeof r.next === "function" ? r : null };
     };
     const end = function () {
+      if (reads && !cpu) {
+        giveBack(job.c); READERS.add(String(paint)); cpu = true; begin();
+        if (job.it) try { while (!job.it.next().done) {} } catch (e) { console.error("[lazy canvas]", t.name || "", e); }
+      }
       let c = job.c; job = null;
       if (isCapped && c && (c.width > dw || c.height > dh)) {
         try {

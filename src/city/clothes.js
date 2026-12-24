@@ -3713,7 +3713,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
        copied into the ped page. */
     let tex;
     if (CBZ.lazyCanvasTexture) {
-      tex = CBZ.lazyCanvasTexture(W, H, function (c2) { clothFill(c2, key, c); clothPaint(c2, key, c, known); });
+      tex = CBZ.lazyCanvasTexture(W, H, function (c2) { clothFill(c2, key, c); clothPaint(c2, key, c, known); }, { cpu: true });      // (on the processor as the first time, so it is the same picture; and it reads nothing back: `known`)
       tex.image = cv;                               // the canvas just painted serves the first read
     } else tex = new THREE.CanvasTexture(cv);
     tex.magFilter = THREE.LinearFilter;

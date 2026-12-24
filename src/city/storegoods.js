@@ -864,7 +864,37 @@
   /* A SHOP WHOSE SHELL IS BUILT LATER (a streamed town parcel, city/towngen.js)
      is planned then: its plan reads the shell's own frame, so at boot it had
      nothing to plan against. */
+  /* ITS ARTICLES FIRST, ONE AT A TIME. The plan wants the measure of everything the trade sells, and the first shop of a trade modelled and
+     baked all of it in the step its shell was built: 112 ms, a gun shop's guns alone 58. The shells hand their lots in here; between the steps
+     each article is made, then the floor is planned. Its shelves are drawn when he is near, and wait for that. */
+  const LATE = []; let lateJ = null;
+  function stockOf(lot) {
+    const b = lot && lot.building, e = econ(); if (!b || !e) return [];
+    return (b.stock || e.stockFor((b.shop && b.shop.kind) || lot.kind || "") || []).filter(function (n) { return !!e.ITEMS[n] && PROTO[n] === undefined; });
+  }
+  function* lateSteps() {
+    try {
+      while (LATE.length) {
+        const lot = LATE[0];
+        if (lot.building && lot.building.group && !lot.demolished) for (const n of stockOf(lot)) {
+          if (LATE[0] !== lot) break;
+          if (CBZ.itemAssetBakeSteps) { try { yield* CBZ.itemAssetBakeSteps(n, { lod: 0.5 }); } catch (err) { /* it has no model: protoOf says so */ } yield; }
+          protoOf(n); yield;
+        }
+        const i = LATE.indexOf(lot); if (i < 0) continue;                // (planned meanwhile: somebody asked)
+        LATE.splice(i, 1); planNow(lot); yield;
+      }
+    } finally { lateJ = null; }
+  }
+  // whoever must know a shop's floor now (its fit-out, a till) has it now
+  function planOwed(lot) { const i = lot ? LATE.indexOf(lot) : -1; if (i >= 0) { LATE.splice(i, 1); planNow(lot); } }
   CBZ.storeGoodsPlan = function (lot) {
+    if (!CBZ.inPieces || !CBZ.isMobileDevice) return planNow(lot);
+    lot = shimOf(lot); if (!lot || lot.demolished || LATE.indexOf(lot) >= 0) return null;
+    LATE.push(lot); if (!lateJ) lateJ = CBZ.inPieces(lateSteps(), { name: "a shop's goods" });
+    return null;
+  };
+  function planNow(lot) {
     const A = S.arena || (CBZ.city && CBZ.city.arena) || null;
     if (lot && lot.demolished) return null;
     lot = shimOf(lot);
@@ -875,7 +905,7 @@
     try { p = planLot(lot); } catch (err) { p = null; }
     if (p) { p._arena = A; PLANS.push(p); S.refreshed = false; }
     return p;
-  };
+  }
 
   /* ============================================================
      3. THE LIVE BUILD — fixtures, goods, real stock, colliders
@@ -1649,7 +1679,7 @@
   // the fit-out's occupancy ledger: building-local footprints of every fixture
   // this file stands in a shell (fitout_work.js keeps its plant, bin, stockroom
   // and set pieces out of them instead of re-deriving the layout).
-  CBZ.storeGoodsRects = function (b) { return (b && b.group && RECTS.get(b.group)) || null; };
+  CBZ.storeGoodsRects = function (b) { if (LATE.length && b && b.group) for (const l of LATE) if (l.building && l.building.group === b.group) { planOwed(l); break; } return (b && b.group && RECTS.get(b.group)) || null; };
   CBZ.cityGoodsLot = function (kind) {
     for (let i = 0; i < PLANS.length; i++) if (!kind || PLANS[i].kind === kind) return PLANS[i].lot;
     return null;

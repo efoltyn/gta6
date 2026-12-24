@@ -130,8 +130,10 @@
   }
 
   // Public: re-sync the whole scene's shared materials to the live tier.
+  let synced = null;                     // which of the two the scene wears since the last walk
   CBZ.gfxSyncMaterials = function (force) {
     const want = force != null ? !!force : wantTwins();
+    synced = want;
     swapTree(CBZ.scene, want);
     if (CBZ.prisonRoot) swapTree(CBZ.prisonRoot, want);
     return want;
@@ -505,7 +507,9 @@
     detailTex = null;                    // re-evaluate against the new tier
     for (const m of promoted.values()) { installShader(m); m.needsUpdate = true; }
     refreshPromotion();
-    CBZ.gfxSyncMaterials();
+    // (from one plain tier to the next there is nothing to change: the finer body is only handed out in a tier that has it,
+    // world/materials.js. On a phone the walk of all the scene was 40 ms in flight, for nothing)
+    if (wantTwins() || synced !== false) CBZ.gfxSyncMaterials();
     lastEnv = undefined;                 // force the env gate to re-evaluate
     envBackfill();
     if (CBZ.requestShadowUpdate) CBZ.requestShadowUpdate(true);
