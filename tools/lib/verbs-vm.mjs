@@ -72,7 +72,7 @@ export function loadVerbsVM(opts = {}) {
     TUNE: { walkSpeed: 6.4, crouchSpeed: 2.4, jumpVel: 8.2, gravity: 22 },
     game: { mode: opts.mode || "survival", state: "playing", level: 1 },
     onUpdate(order, fn) { updaters.push({ order, fn, file: loading }); },
-    onAlways: noop, on: noop, onModeExit: noop,
+    onAlways: noop, onThird(o, f) { this.onUpdate(o, f); }, onThirdDriving(o, f) { this.onUpdate(o, f); }, on: noop, onModeExit: noop,
     keys: {}, cam: { yaw: 0, pitch: 0 }, colliders: [], platforms: [], bots: [],
     now: 0, feelDt: 1 / 60,
     floorAt: (x, z) => W.floor(x, z),

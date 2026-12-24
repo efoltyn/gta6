@@ -526,7 +526,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- 1. core engine -->
 <script src="src/core/scene.js?v=neutralhaze1"></script>
 <script src="src/core/prisonlazy.js?v=isleleak1022"></script>
-<script src="src/core/renderer.js?v=perf1224r+blood1224"></script>
+<script src="src/core/renderer.js?v=perf1224r+blood1224+sea1224e"></script>
 <!-- A phone is sent only what its lens holds (after the renderer, whose frame it stands round) -->
 <script src="src/core/drawpack.js?v=perf1226a"></script>
 <script src="src/core/heldpack.js?v=perf1224a"></script>
@@ -633,7 +633,7 @@ document.body.appendChild(b);}}catch(e){}})();
   <script src="src/entities/tattoo.js?v=r45a"></script>
   <!-- shoes by role + the ankle they hang on; before character.js (it fits them at build) -->
   <script src="src/entities/footwear.js?v=rel70"></script>
-  <script src="src/entities/character.js?v=free1224"></script>
+  <script src="src/entities/character.js?v=free1224+sea1224e"></script>
   <script src="src/entities/salute.js?v=phone1222a"></script>
   <script src="src/entities/headwear.js?v=cloth1225"></script>
   <!-- real jewelry (PBR metal, brilliants, draped link chains, pendants): before watch.js (its metals) and bling.js -->
@@ -887,7 +887,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/prisonvoice.js?v=voice1022"></script>
 <script src="src/systems/input.js?v=haskbd1014"></script>
 <script src="src/systems/spatialgrid.js?v=pf0930v"></script>
-<script src="src/systems/camera.js?v=jail1224+ceil1210+duck1210+fa1221"></script>
+<script src="src/systems/camera.js?v=jail1224+ceil1210+duck1210+fa1221+sea1224e"></script>
 <script src="src/systems/physics.js?v=perf1224b+fall1208+arms1208b+reach1209+gnd1209+cage1210+ceil1210+duck1210+drag1212+corpse1213+impact1220+mem1220c+chop1222"></script>
 <script src="src/systems/doorleaf.js?v=leaf1209+gap1210+box1210"></script>
 <script src="src/systems/meshcollider.js?v=meshcol1+gnd1209"></script>
@@ -1162,7 +1162,7 @@ document.body.appendChild(b);}}catch(e){}})();
      camera-centred radial sea geometry, the shared ripple normal map and the
      shared water shading chunks. MUST load before city/world.js (its buildSea
      reads this) and before city/waterfield.js (its surfaceY delegates here). -->
-<script src="src/world/water_spec.js?v=perf1223x+fl2302+nat1206+city1213+airhz1220+real786ff5+sea1224d"></script>
+<script src="src/world/water_spec.js?v=perf1223x+fl2302+nat1206+city1213+airhz1220+real786ff5+sea1224e"></script>
 <!-- the tsunami kit shared by the island and the city: the run-up (the flood on the land as a shallow-water flow), the entrained debris, the flood hitting buildings, the drawdown seabed and the aftermath mud -->
 <script src="src/world/tsunami_runup.js?v=tsu1130"></script>
 <!-- where the water is brown: the silt the run-up scoured off the land, carried out to sea by the backwash, spread and settled (the sea shader's turbidity mask), and CBZ.waterTurbidAt, the one turbidity + current query the underwater medium and the swimmer read -->
@@ -2125,7 +2125,7 @@ document.body.appendChild(b);}}catch(e){}})();
      always-updater is in the sort -->
 <!-- projected decals: blood cut out of the struck mesh's own triangles (cars) -->
 <script src="src/systems/surfacedecal.js?v=fc1228"></script>
-<script src="src/systems/gore.js?v=perf1223y+corpse1213b+fix1214+mem1220e+mem1220l+blood1224b+sea1224d"></script>
+<script src="src/systems/gore.js?v=perf1223y+corpse1213b+fix1214+mem1220e+mem1220l+blood1224b+sea1224e"></script>
 <!-- the attackers' teeth (systems/dentition.js): every family's dental arch
      from real anatomy, or the attacker's own built body; wounds.js strikes
      each tooth against the bitten body. Before wounds.js. -->
@@ -2688,7 +2688,7 @@ document.body.appendChild(b);}}catch(e){}})();
      field, splash/wake FX. After core/quality.js so CBZ.onQualityChange exists
      at parse time; before core/loop.js so their updaters make the boot sort.
      No dependency on each other — any order among these three works. -->
-<script src="src/world/water_underwater.js?v=water1122c+city1213"></script>
+<script src="src/world/water_underwater.js?v=water1122c+city1213+sea1224e"></script>
 <script src="src/world/water_buoyancy.js?v=perf1223x"></script>
 <!-- Roll and capsize. A shark can now put a boat on its beam ends and roll it
      over, and a hull that goes over stays over — inverted, keel up, its people
@@ -2747,7 +2747,7 @@ document.body.appendChild(b);}}catch(e){}})();
      finished before it promotes materials. -->
 <script src="src/core/gfx.js?v=perf1224r"></script>
 <script src="src/core/loop.js?v=perf1225b+hd1220+mem1220i+mem1220j"></script>
-<script src="src/frontier/world.js?v=lands1224+sea1224d&frontier1220+front1221+mtn1221+fc1221-feet+lands1224"></script>
+<script src="src/frontier/world.js?v=lands1224+sea1224e&frontier1220+front1221+mtn1221+fc1221-feet+lands1224"></script>
 <script src="src/frontier/far_roads.js?v=lands1224"></script>
 <script src="src/frontier/land.js?v=lands1224+sea1224d"></script>
 <script src="src/frontier/trees.js?v=trees1225"></script>
@@ -2790,8 +2790,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/nation.js?v=lands1224"></script>
 <script src="src/frontier/street.js?v=answers1226"></script>
 <script src="src/frontier/street_hats.js?v=hats1"></script>
-<script src="src/frontier/harbour.js?v=lands1224+lands1224"></script>
-<script src="src/frontier/marina.js?v=sea1224+sea1224d"></script>
+<script src="src/frontier/harbour.js?v=lands1224+lands1224+sea1224e"></script>
+<script src="src/frontier/marina.js?v=+sea1224e"></script>
 <script src="src/frontier/hulks.js?v=fake1223"></script>
 <script src="src/frontier/border.js?v=lands1224+lands1224"></script>
 <script src="src/frontier/resort.js?v=fake1223"></script>
