@@ -1851,6 +1851,21 @@
   // That unused land lets the airport carry a runway which actually reads at
   // aircraft scale without pushing east into Diamond Speedway.
   const _WOFF = (CBZ.worldOff && CBZ.worldOff("airport")) || { dx: 0, dz: 0 };   // world-layout dial (zero today)
+  /* THE FIELD AS NUMBERS, there before anything of it stands: a phone raises it when somebody comes near, and the timetable
+     (systems/airline.js) flies from it all day. In its own metres; the origin is the middle of the runway. */
+  const FIELD = {
+    id: "halloran", name: "Halloran Field", code: "HLR", city: "Los Vantos", hub: true,
+    builtBy: "island_airport", subtitle: "International Airport", biome: "airport", busy: true,
+    x: -305 + _WOFF.dx, z: -220 + _WOFF.dz, yaw: 0,
+    bounds: { minX: -900 + _WOFF.dx, maxX: 290 + _WOFF.dx, minZ: -280 + _WOFF.dz, maxZ: 40 + _WOFF.dz },
+    runway: { len: 1090, w: 45 }, taxiZ: 95, conns: [-500, -160, 170, 500],
+    terminal: { x0: 190, x1: 365, z0: 211, z1: 257, levels: 2, mezzY: 4.5, islands: 4, canopy: 7, name: "Halloran Field", entrances: [210, 275, 340] },
+    kerbZ: 266.3,                        // the kerb-side lane of the frontage road
+    // three contact stands under the terminal; two remote ones on the east ramp
+    stands: [210, 278, 346].map(function (x, i) { return { id: "HLR-" + (i + 1), num: String(i + 1), lx: x, bridge: true }; })
+      .concat([430, 498].map(function (x, i) { return { id: "HLR-R" + (i + 1), num: "R" + (i + 1), lx: x }; })),
+  };
+  (CBZ.airportPlans || (CBZ.airportPlans = [])).push(Object.assign({ spec: FIELD }, FIELD));
   const A_MINX = -900 + _WOFF.dx, A_MAXX = 290 + _WOFF.dx, A_MINZ = -280 + _WOFF.dz, A_MAXZ = 40 + _WOFF.dz;
   // causeway widened to the 24m highway deck (x∈[-12,12]). The NORTH end
   // (CW_MINZ, mainland shore) is pinned; the south end lands on the field's
@@ -2097,12 +2112,10 @@
        kerb, and grows 20 m deeper toward the apron to hold a real gate floor.
        ===================================================================== */
     const ADX = _WOFF.dx, ADZ = _WOFF.dz;
-    const RWY_X0 = -850 + ADX, RWY_X1 = 240 + ADX, RWY_LEN = RWY_X1 - RWY_X0;
-    const RWY_CX = (RWY_X0 + RWY_X1) / 2;
-    const RWY_Z = -220 + ADZ, RWY_W = 45;
-    const TAX_Z = RWY_Z + 95;
-    const TERM_X0 = -115 + ADX, TERM_X1 = 60 + ADX;
-    const TERM_Z0 = -9 + ADZ, TERM_FRONT = 37 + ADZ;          // airside glass / landside doors
+    const RWY_CX = FIELD.x, RWY_Z = FIELD.z, RWY_LEN = FIELD.runway.len, RWY_W = FIELD.runway.w, RWY_X0 = RWY_CX - RWY_LEN / 2, RWY_X1 = RWY_CX + RWY_LEN / 2;      // (its numbers: FIELD, above)
+    const TAX_Z = RWY_Z + FIELD.taxiZ;
+    const TERM_X0 = RWY_CX + FIELD.terminal.x0, TERM_X1 = RWY_CX + FIELD.terminal.x1;
+    const TERM_Z0 = RWY_Z + FIELD.terminal.z0, TERM_FRONT = RWY_Z + FIELD.terminal.z1;          // airside glass / landside doors
     const TERM_W = TERM_X1 - TERM_X0, TERM_D = TERM_FRONT - TERM_Z0, TERM_Z = (TERM_Z0 + TERM_FRONT) / 2;
     const APRON_X = -40 + ADX, APRON_Z = -60 + ADZ;
     const FRONT_Z = A_MAXZ;                        // the island's north edge
@@ -2114,7 +2127,7 @@
     // (KERB_LANE_Z: the lane traffic arriving along the front takes, on the
     // terminal side) where a car pulls up at the kerb.
     const KERB_Z = TERM_FRONT + 4 + 7;             // the road record's own z (48)
-    const KERB_LANE_Z = KERB_Z - 1.7;              // the kerb-side (westbound) lane's centre
+    const KERB_LANE_Z = RWY_Z + FIELD.kerbZ;              // the kerb-side (westbound) lane's centre
     const KERB_X0 = TERM_X0 - 6;                   // the frontage road's west end, past the terminal's west gable
     const LINK_Z0 = A_MINZ + 13;                   // the approach link inside the gate (the causeway's T)
     const CW_HALF = 14.4;                          // the causeway's deck half width (24 m record + 3 m shoulders)
@@ -2126,12 +2139,9 @@
     const RANK_Z = KERB_Z - 15, RANK_N = 6, RANK_GAP = 6.4;
     const PARTS = CBZ.airfieldParts || null;
     const LX = function (x) { return x - RWY_CX; }, LZ = function (z) { return z - RWY_Z; };
-    // three contact stands, 60 m apart, under the terminal; two remote stands
-    // on the east ramp (the airline needs free stands to arrive at)
-    const CONTACT_XS = [-95 + ADX, -27 + ADX, 41 + ADX];
-    const REMOTE_XS = [125 + ADX, 193 + ADX];
 
 
+    const CONTACT_XS = FIELD.stands.filter(function (q) { return q.bridge; }).map(function (q) { return RWY_CX + q.lx; });
     yield;
     // =====================================================================
     //  6) CONTROL TOWER — a tall shaft with a glass cab on top, set beside
@@ -2535,25 +2545,9 @@
     //     group root at ground level (wheels on y = 0), nose down local +X,
     //     port = local -Z (the L1 door side).
     // =====================================================================
-    const AP = CBZ.buildAirfield ? yield* CBZ.stepped(CBZ.buildAirfield, CBZ, [city, {
-      id: "halloran", name: "Halloran Field", code: "HLR", city: "Los Vantos", hub: true,
-      builtBy: "island_airport", subtitle: "International Airport", biome: "airport", busy: true,
-      x: RWY_CX, z: RWY_Z, yaw: 0,
-      bounds: { minX: A_MINX, maxX: A_MAXX, minZ: A_MINZ, maxZ: A_MAXZ },
-      runway: { len: RWY_LEN, w: RWY_W },
+    const AP = CBZ.buildAirfield ? yield* CBZ.stepped(CBZ.buildAirfield, CBZ, [city, Object.assign(FIELD, {
       blast: 45,
-      taxiZ: TAX_Z - RWY_Z, taxiX0: -525, taxiX1: 525,
-      conns: [-500, -160, 170, 500],
-      terminal: {
-        x0: LX(TERM_X0), x1: LX(TERM_X1), z0: LZ(TERM_Z0), z1: LZ(TERM_FRONT),
-        levels: 2, mezzY: 4.5, islands: 4, canopy: 7, name: "Halloran Field",
-        entrances: [LX(-95 + ADX), LX(-30 + ADX), LX(35 + ADX)],
-      },
-      // the kerb the departures shuttle (airside.js) and the registry read:
-      // the kerb-side lane of the frontage road
-      kerbZ: LZ(KERB_LANE_Z),
-      stands: CONTACT_XS.map(function (x, i) { return { id: "HLR-" + (i + 1), num: String(i + 1), lx: LX(x), bridge: true }; })
-        .concat(REMOTE_XS.map(function (x, i) { return { id: "HLR-R" + (i + 1), num: "R" + (i + 1), lx: LX(x) }; })),
+      taxiX0: -525, taxiX1: 525,
       parked: ["HLR-R1:widebody"],                         // (the bridges are the timetable's: systems/airline.js)
       jets: [{ lx: LX(240 + ADX), lz: LZ(-64 + ADZ), heading: -Math.PI / 2 + 0.2 }, { lx: LX(240 + ADX), lz: LZ(-32 + ADZ), heading: -Math.PI / 2 - 0.3 }],
       aprons: [{ x0: LX(-175 + ADX), z0: TAX_Z - RWY_Z + 11.5, x1: LX(255 + ADX), z1: LZ(TERM_Z0) }],
@@ -2614,7 +2608,7 @@
         windsocks: [[-295, 55, 0.9], [295, 55, 0.9]],
         ulds: [[-245, 149, 0, 1], [-242, 145, 0, 1], [-239, 141, 0, 1], [-205, 149, Math.PI / 2, 1], [-201, 149, Math.PI / 2, 0], [-197, 149, Math.PI / 2, 1], [-193, 149, Math.PI / 2, 1]],
       },
-    }]) : null;
+    })]) : null;
     const gateZ = AP ? AP.gates[0].z : -46 + ADZ;
 
     /* THE TERMINAL, as the rest of the game knows it: forex.js hangs its

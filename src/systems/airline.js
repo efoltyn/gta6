@@ -405,6 +405,9 @@
     return { phases: LINES.map(function (L) { return L.phase; }), period: PERIOD, clashes: bad };
   }
 
+  /* WHERE THERE IS A FIELD IT IS KNOWN, raised or not. A phone raises an airport when somebody comes near it, so there was one or
+     none on the list, nowhere to fly, and an empty hall under a black board (Halloran on a phone, 2026-12-24). Frontier has its own list. */
+  function known() { if (CBZ.FRONTIER || CBZ.frontier && CBZ.frontier.on || !CBZ.airfieldRecord) return; for (const q of CBZ.airportPlans || []) if (q.spec && !apOf(q.id)) CBZ.airfieldRecord(q.spec); }
   function* bootSteps() {
     for (const L of LINES) dropBody(L);
     LINES = []; ready = false; films.clear(); plans.clear(); ticket = null; CBZ.airlineTicket = null; far = null; T = null;
@@ -636,8 +639,9 @@ defs = [0, 1, 2, 3, 4, 5].map(function (i) { return { loop: i % 2 ? [A[1].id, A[
   let cityRef = null, coming = null;
   CBZ.onUpdate(42.9, function (dt) {
     if (CFG.AIRLINE_V1 === false || !CBZ.game || CBZ.game.mode !== "city") return;
+    const A = CBZ.city && CBZ.city.arena; if (cityRef !== A) known();
     if (!CBZ.airports || CBZ.airports.length < 2) return;
-    const A = CBZ.city && CBZ.city.arena; if (cityRef !== A) { cityRef = A; coming = bootSteps(); }
+    if (cityRef !== A) { cityRef = A; coming = bootSteps(); }
     if (coming) { try { if (coming.next().done) coming = null; } catch (e) { coming = null; console.error("[airline]", e); } return; }
     if (!ready) return;
     if (dt > 0.25) dt = 0.25;                            // (a stall does not throw an aeroplane)

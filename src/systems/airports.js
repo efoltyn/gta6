@@ -98,11 +98,6 @@
     if (!spec || CFG.AIRPORT_REGISTRY_V1 === false) return null;
     const id = String(spec.id || "").trim();
     if (!id) return null;
-    if (byId[id]) {                       // a world rebuild re-registers: replace, never double
-      const i = airports.indexOf(byId[id]);
-      if (i >= 0) airports.splice(i, 1);
-      delete byId[id];
-    }
     const rw = spec.runway || {};
     const ap = {
       id: id,
@@ -219,6 +214,14 @@
     }
     ap.bounds = spec.bounds || { minX: minX, maxX: maxX, minZ: minZ, maxZ: maxZ };
 
+    /* REGISTERED AGAIN (raised after it was known as numbers: CBZ.airportPlans; or the world made anew): the same field, and the same gates,
+       with what is true of them now. The timetable flies between these very records (systems/airline.js). */
+    const old = byId[id];
+    if (old) {
+      const was = old.gates || []; for (const k in old) delete old[k];
+      ap.gates = ap.gates.map(function (q) { const g = was.find(function (w) { return w.id === q.id; }); if (!g) return q; const o = g.occupant; for (const k in g) delete g[k]; Object.assign(g, q); g.occupant = o && o.group && o.group.parent ? o : null; return g; });
+      return Object.assign(old, ap);
+    }
     airports.push(ap);
     byId[id] = ap;
     return ap;

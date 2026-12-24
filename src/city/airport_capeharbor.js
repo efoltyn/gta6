@@ -77,8 +77,82 @@
   const AP_X = CH_X + 380, AP_Z = CH_Z + 625;
   const YAW = 0.28 + Math.PI;             // runway 11/29, kerb facing the town
 
-  // where it will stand, for whoever sends you there before it is built (a phone builds it when you come near: city/hardware.js)
-  if (CFG.AIRPORT_CAPEHARBOR !== false) (CBZ.airportPlans || (CBZ.airportPlans = [])).push({ id: "capeharbor-air", name: "Cape Harbor Regional", city: "Cape Harbor", x: AP_X, z: AP_Z, yaw: YAW, runway: { len: 900, w: 45 } });
+  // THE FIELD, all of it that is numbers
+  const SPEC = {
+  id: "capeharbor-air",
+  name: "Cape Harbor Regional",
+  subtitle: "Regional Airport",
+  code: "CHR",
+  city: "Cape Harbor",
+  biome: "airport", busy: true,
+  x: AP_X, z: AP_Z, yaw: YAW,
+  // LOCAL metres, all of them (origin = runway midpoint, +Z = apron side).
+  runway: { len: 900, w: 45 },
+  taxiZ: 95, taxiX0: -430, taxiX1: 430,
+  conns: [-420, 0, 420],
+  // a one-level regional terminal: check-in, security, a ground-floor
+  // lounge with doors out to the apron; passengers walk to the airstairs
+  terminal: { x0: -90, x1: 90, z0: 210, z1: 250, levels: 1, islands: 3, canopy: 8, name: "Cape Harbor Regional" },
+  kerbZ: 262,
+  extent: { x0: -530, x1: 530, z0: -92, z1: 322 },
+  stands: [
+    { id: "CHR-1", num: "1", lx: -68 },
+    { id: "CHR-2", num: "2", lx: 0 },
+    { id: "CHR-3", num: "3", lx: 68 },
+  ],
+  // (all three stands are the timetable's: systems/airline.js)
+  parked: [],
+  jets: [{ lx: 135, lz: 160, heading: -Math.PI / 2 + 0.15 }, { lx: 163, lz: 172, heading: -Math.PI / 2 - 0.2 }],
+  aprons: [{ x0: -125, z0: 106.5, x1: 190, z1: 210 }],
+  paved: [
+    { x0: -200, z0: 106.5, x1: -140, z1: 138, color: 0x3c3f44 },     // fire station
+    { x0: -290, z0: 106.5, x1: -225, z1: 140, color: 0x8f8d87 },     // hangar apron
+    { x0: -370, z0: 106.5, x1: -310, z1: 150, color: 0x8f8d87 },     // cargo apron
+    { x0: -480, z0: 200, x1: -90, z1: 207, color: 0x3c3f44 },        // airside service road
+    { x0: -338, z0: 181.8, x1: -316, z1: 200, color: 0x3c3f44 },     // the cargo shed's truck court, docks to the service road
+    { x0: -150, z0: 268, x1: 150, z1: 316, color: 0x45484c },        // the surface car park
+    { x0: -120, z0: 256, x1: 120, z1: 268, color: 0x45484c },        // the kerb lane
+    { x0: -92, z0: 250, x1: 92, z1: 256, color: 0xa9a7a0 },          // the footway from the kerb to the doors (it was grass)
+  ],
+  tower: { lx: -122, lz: 232, H: 24 },
+  fence: {
+    runs: [
+      [-525, -88, 525, -88], [-525, -88, -525, 200], [525, -88, 525, 200],
+      [-525, 212, -90.3, 212], [90.3, 212, 525, 212],
+    ],
+    center: { x: 0, z: 60 },
+  },
+  paint: function (PA) {
+    // the surface car park: bay lines, the aisle, a kerb line at the doors
+    const W = 0xe6e9ec;
+    for (let x = -146; x < 146; x += 2.6) for (const z of [274, 289, 297, 312]) PA.rect(x, z, 0.12, 5, W);
+    PA.line([[-150, 281.5], [150, 281.5]], 0.12, W, [3, 3]);
+    PA.line([[-150, 304.5], [150, 304.5]], 0.12, W, [3, 3]);
+    PA.line([[-120, 256.6], [120, 256.6]], 0.15, W);
+    for (let k = 0; k < 3; k++) PA.rect(0, 259 + k * 0.9, 4.0, 0.45, W);
+  },
+  dressing: {
+    hangars: [{ lx: -258, lz: 162, yaw: Math.PI, w: 44, d: 38, h: 15, type: "arch", open: 0.5, aircraft: "turboprop" }],
+    sheds: [{ lx: -340, lz: 168, yaw: Math.PI, w: 50, d: 28, h: 9, airside: 3, docks: 4 }],
+    fuel: { lx: -440, lz: 165, yaw: 0, tanks: [[-11, -2, 7, 10], [11, -2, 7, 10]], bund: { x0: -21, z0: -12, x1: 21, z1: 10 } },
+    fire: { lx: -170, lz: 150, yaw: Math.PI, bays: 3 },
+    rental: { lx: 118, lz: 296, w: 30, d: 12, yaw: Math.PI / 2 },
+    asr: { lx: 330, lz: 175, h: 18 },
+    radome: { lx: 400, lz: 182, h: 14 },
+    ils: { end: 0, locDist: 70, gsOffset: 60, gsSide: -1 },
+    approach: [{ end: 0, len: 420, flashers: 5 }, { end: 1, len: 420, flashers: 0 }],
+    // (none at 0,292: the link road into town starts there, down the middle of the car park)
+    masts: [[-102, 152], [-34, 152], [34, 152], [102, 152], [-120, 292], [-42, 292], [42, 292], [120, 292]],
+    windsocks: [[-250, 55, 0.9], [250, 55, 0.9]],
+    ulds: [[-345, 128, 0, 1], [-341, 125, 0, 1], [-330, 128, Math.PI / 2, 0], [-326, 128, Math.PI / 2, 1]],
+  },
+  // the causeway plug: the town's far edge, the one the kerb faces.
+  road: { x: CH_X, z: CH_Z + CH_HZ },
+};
+
+  // where it will stand, for whoever sends you there before it is built (a phone builds it when you come near: city/hardware.js),
+  // and for the timetable, which flies there from the first day (systems/airline.js)
+  if (CFG.AIRPORT_CAPEHARBOR !== false) (CBZ.airportPlans || (CBZ.airportPlans = [])).push({ id: "capeharbor-air", name: "Cape Harbor Regional", city: "Cape Harbor", x: AP_X, z: AP_Z, yaw: YAW, runway: { len: 900, w: 45 }, spec: SPEC });
 
   /* IN STEPS, like Halloran. All at once it was one frame of a second and more, and so a phone did not build it while
      somebody flew faster than sixty metres a second (core/citystream.js): whoever came to land there in a jet saw a
@@ -87,79 +161,9 @@
     if (CFG.AIRPORT_CAPEHARBOR === false || !CBZ.buildAirfield) return;
     // A world rebuild re-runs every landmass builder; registerAirport replaces
     // by id, so nothing here needs a reset guard.
-    const ap = yield* CBZ.stepped(CBZ.buildAirfield, CBZ, [city, {
-      id: "capeharbor-air",
-      name: "Cape Harbor Regional",
-      subtitle: "Regional Airport",
-      code: "CHR",
-      city: "Cape Harbor",
-      biome: "airport",
-      x: AP_X, z: AP_Z, yaw: YAW,
-      // LOCAL metres, all of them (origin = runway midpoint, +Z = apron side).
-      runway: { len: 900, w: 45 },
-      taxiZ: 95, taxiX0: -430, taxiX1: 430,
-      conns: [-420, 0, 420],
-      // a one-level regional terminal: check-in, security, a ground-floor
-      // lounge with doors out to the apron; passengers walk to the airstairs
-      terminal: { x0: -90, x1: 90, z0: 210, z1: 250, levels: 1, islands: 3, canopy: 8, name: "Cape Harbor Regional" },
-      kerbZ: 262,
-      extent: { x0: -530, x1: 530, z0: -92, z1: 322 },
-      stands: [
-        { id: "CHR-1", num: "1", lx: -68 },
-        { id: "CHR-2", num: "2", lx: 0 },
-        { id: "CHR-3", num: "3", lx: 68 },
-      ],
-      // (all three stands are the timetable's: systems/airline.js)
-      parked: [],
-      jets: [{ lx: 135, lz: 160, heading: -Math.PI / 2 + 0.15 }, { lx: 163, lz: 172, heading: -Math.PI / 2 - 0.2 }],
-      aprons: [{ x0: -125, z0: 106.5, x1: 190, z1: 210 }],
-      paved: [
-        { x0: -200, z0: 106.5, x1: -140, z1: 138, color: 0x3c3f44 },     // fire station
-        { x0: -290, z0: 106.5, x1: -225, z1: 140, color: 0x8f8d87 },     // hangar apron
-        { x0: -370, z0: 106.5, x1: -310, z1: 150, color: 0x8f8d87 },     // cargo apron
-        { x0: -480, z0: 200, x1: -90, z1: 207, color: 0x3c3f44 },        // airside service road
-        { x0: -338, z0: 181.8, x1: -316, z1: 200, color: 0x3c3f44 },     // the cargo shed's truck court, docks to the service road
-        { x0: -150, z0: 268, x1: 150, z1: 316, color: 0x45484c },        // the surface car park
-        { x0: -120, z0: 256, x1: 120, z1: 268, color: 0x45484c },        // the kerb lane
-        { x0: -92, z0: 250, x1: 92, z1: 256, color: 0xa9a7a0 },          // the footway from the kerb to the doors (it was grass)
-      ],
-      tower: { lx: -122, lz: 232, H: 24 },
-      fence: {
-        runs: [
-          [-525, -88, 525, -88], [-525, -88, -525, 200], [525, -88, 525, 200],
-          [-525, 212, -90.3, 212], [90.3, 212, 525, 212],
-        ],
-        center: { x: 0, z: 60 },
-      },
-      paint: function (PA) {
-        // the surface car park: bay lines, the aisle, a kerb line at the doors
-        const W = 0xe6e9ec;
-        for (let x = -146; x < 146; x += 2.6) for (const z of [274, 289, 297, 312]) PA.rect(x, z, 0.12, 5, W);
-        PA.line([[-150, 281.5], [150, 281.5]], 0.12, W, [3, 3]);
-        PA.line([[-150, 304.5], [150, 304.5]], 0.12, W, [3, 3]);
-        PA.line([[-120, 256.6], [120, 256.6]], 0.15, W);
-        for (let k = 0; k < 3; k++) PA.rect(0, 259 + k * 0.9, 4.0, 0.45, W);
-      },
-      dressing: {
-        hangars: [{ lx: -258, lz: 162, yaw: Math.PI, w: 44, d: 38, h: 15, type: "arch", open: 0.5, aircraft: "turboprop" }],
-        sheds: [{ lx: -340, lz: 168, yaw: Math.PI, w: 50, d: 28, h: 9, airside: 3, docks: 4 }],
-        fuel: { lx: -440, lz: 165, yaw: 0, tanks: [[-11, -2, 7, 10], [11, -2, 7, 10]], bund: { x0: -21, z0: -12, x1: 21, z1: 10 } },
-        fire: { lx: -170, lz: 150, yaw: Math.PI, bays: 3 },
-        rental: { lx: 118, lz: 296, w: 30, d: 12, yaw: Math.PI / 2 },
-        asr: { lx: 330, lz: 175, h: 18 },
-        radome: { lx: 400, lz: 182, h: 14 },
-        ils: { end: 0, locDist: 70, gsOffset: 60, gsSide: -1 },
-        approach: [{ end: 0, len: 420, flashers: 5 }, { end: 1, len: 420, flashers: 0 }],
-        // (none at 0,292: the link road into town starts there, down the middle of the car park)
-        masts: [[-102, 152], [-34, 152], [34, 152], [102, 152], [-120, 292], [-42, 292], [42, 292], [120, 292]],
-        windsocks: [[-250, 55, 0.9], [250, 55, 0.9]],
-        ulds: [[-345, 128, 0, 1], [-341, 125, 0, 1], [-330, 128, Math.PI / 2, 0], [-326, 128, Math.PI / 2, 1]],
-      },
-      // the causeway plug: the town's far edge, the one the kerb faces.
-      road: { x: CH_X, z: CH_Z + CH_HZ },
-    }]);
+    const ap = yield* CBZ.stepped(CBZ.buildAirfield, CBZ, [city, SPEC]);
     yield;
-    if (ap) { ap.hub = false; ap.busy = true; }
+    if (ap) ap.hub = false;
     /* THE LAST 35 m INTO TOWN. The field's road ends on the town's rect edge
        (the plug above), but the town's streets end with its grid: its
        southmost street is 35 m inside that edge (centreline CH_Z + 85, read
