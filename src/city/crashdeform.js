@@ -2291,7 +2291,7 @@
       if (dead || !car || !car.group || !S) return; const st = ensureCarGlass(car); if (!st) return; let leaf = false;
       st.panes.forEach(function (p, k) {
         const q = S[k]; if (!q) return; if (p.isDoor || p.isLid) leaf = true;
-        if (q === 2) { p.broken = true; p.hp = 0; if (p.mesh) { p.mesh.visible = false; p.mesh.userData._cbzBroken = true; } }
+        if (q === 2) { p.broken = true; p.hp = 0; if (p.mesh) { p.mesh.visible = false; p.mesh.userData._cbzBroken = true; } if (!p.teethMesh) try { const tm = buildCarPaneTeeth(p, null); if (tm) { p.teethMesh = tm; st.teeth.push(tm); } } catch (e) {} }      // (and what is left of it in the frame)
         else if (!p.crazed) { p.crazed = true; p.hp = Math.min(p.hp, 1.0); if (p.mesh) { ensurePaneUVs(p.mesh.geometry); p.mesh.material = laminatedCrazeMat(p.origMat); } }
       });
       if (leaf && CBZ.carDoorRigSplit) { try { CBZ.carDoorRigSplit(car, true); } catch (e) {} }
@@ -2368,6 +2368,21 @@
       if (e && e.hits && e.hits.length) { n++; o.hits = e.hits.map(function (h) { return { p: a3(h.p), n: a3(h.n), t: a3(h.t), v: [h.st, h.sq, h.R, h.amp, h.cz, h.cy].map(r3), f: h.fold ? round(h.fold) : 0, b: h.both ? 1 : 0 }; }); o.sum = [e.front, e.rear, e.sideL, e.sideR, e.total].map(r3); if (e.lids) { o.lids = {}; for (const k in e.lids) if (e.lids[k].st) o.lids[k] = e.lids[k].st; } }
       const G = CBZ.carGlass.state(car); if (G) { o.glass = G; n++; }
       return n ? o : null;
+    },
+    /* ITS BODY GOES, WHAT HAPPENED TO IT STAYS (city/vehicles.js shedCar: a parked car past the fog). null: not that one, it has more
+       on it than its record can say (a hole in the metal, blood, more than a dozen blows). Else { rec }: what put lays on again. */
+    away: function (car, look) {
+      const e = entryFor(car, false); if (e && (e.fading || e.behind || (e.hitN || 0) > (e.hits ? e.hits.length : 0))) return null;
+      let mark = false; car.group.traverse(function (o) { if (o._bulletHole || (o.userData && o.userData.goreDecal)) mark = true; }); if (mark) return null;
+      if (look) return { rec: null };
+      const p = CBZ.carWreck.pack(car);
+      if (e) {
+        if (e.meshes) for (const r of e.meshes) if (r.orig && r.mesh.geometry !== r.orig && !r.mesh.geometry._shared) { r.mesh.geometry.dispose(); r.mesh.geometry = r.orig; }
+        if (e.shown) for (const o of e.shown.add) if (o.geometry && !o.geometry._shared) o.geometry.dispose();
+        release(e, true);
+      }
+      CBZ.carGlass.resetCar(car);
+      return { rec: p && (p.hits || p.parts || p.glass || p.flats) ? p : null };
     },
     // the one word both garages use: what is wrong with it now, kept on the car's record
     keep: function (car, rec) { const w = CBZ.carWreck.sig(car); if (car._wreckSig === w) return false; const first = car._wreckSig == null; car._wreckSig = w; if (first && rec.wreck) return false; const p = CBZ.carWreck.pack(car); if (p) { car._kept = true; rec.wreck = p; if (car._wreckRec) car._wreckRec = car._wreckPut = p; return true; } if (!rec.wreck) return false; delete rec.wreck; return true; },

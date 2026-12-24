@@ -10740,22 +10740,29 @@
      (userData.paintHex) and its dressing (c._dress, every cityWhenCarBuilt /
      cityAddParkedCar dressing, replayed). wakeCar builds it again, two a
      frame (wakeSlice), past the fog. A car anything happened to (damaged,
-     dented, owned, stolen, left by the player, a wreck, an emergency or
-     cargo unit, modded, something hung on it) keeps its body.
+     holed, owned, stolen, left by the player, a wreck, an emergency or
+     cargo unit, modded, something hung on it) keeps its body. One that is only
+     dented is written down (city/crashdeform.js carWreck) and dented again.
      ?cfg_PHONE_CAR_SHED=0 keeps every body. */
-  function shedable(c) {
-    if (!CBZ.isMobileDevice || CBZ.CONFIG.PHONE_CAR_SHED === false || (g.mode !== "city" && g.mode !== "archipelago")) return false;
-    const grp = c.group;
-    if (!grp || c._deferred || c._shed || !grp.userData || !grp.userData.carVisual || grp.userData.paintHex == null) return false;
-    if (c.crumple || (c.engineHp != null && c.engineHp < 100) || c.owned || c.stolen || c._playerLeft || c.abandoned || c._wrecked) return false;
-    if (c._emergency || c._lockupRec || c.mods || c._cargoFleet || c._husk || c._onFire || c._smoking || c._burnByPlayer) return false;
-    if (grp.scale.x !== 1 || grp.scale.y !== 1 || grp.scale.z !== 1) return false;
-    if (c._builtN == null || grp.children.length !== c._builtN) return false;
-    if (c.occ && (c.occ.rigs || c.occ.jacked)) return false;
-    const rig = grp.userData.carVisual._cbzDoorRig;
-    if (rig && rig.split) return false;
-    return true;
+  const hurt = (c) => !!(c.crumple || c._flats || c._parts || c._wreckRec || (c.engineHp != null && c.engineHp < 100));
+  // why it keeps its body, in a word; "" : it may go
+  function keeps(c) {
+    if (!CBZ.isMobileDevice || CBZ.CONFIG.PHONE_CAR_SHED === false || (g.mode !== "city" && g.mode !== "archipelago")) return "no phone's city";
+    const grp = c.group, u = grp && grp.userData;
+    if (!grp || c._deferred || c._shed || !u || !u.carVisual) return "no body";
+    if (u.paintHex == null) return "a body of its own";
+    if (c.owned || c.stolen || c._playerLeft || c.abandoned || c._wrecked) return "yours";
+    if (c._emergency || c._lockupRec || c.mods || c._cargoFleet || c._husk || c._onFire || c._smoking || c._burnByPlayer) return "a special one";
+    if (grp.scale.x !== 1 || grp.scale.y !== 1 || grp.scale.z !== 1) return "squashed";
+    if (c.occ && (c.occ.rigs || c.occ.jacked)) return "people in it";
+    const rig = u.carVisual._cbzDoorRig, was = hurt(c), n = grp.children.length;
+    if (was && !(CBZ.carWreck && CBZ.carWreck.away && CBZ.carWreck.away(c, true))) return "marks no record keeps";
+    if (c._builtN == null || n !== c._builtN) return "something hangs on it";
+    if (rig && rig.split && !was) return "doors open";                     // (a dented one's leaves are on for their glass and their dents, and come on again)
+    return "";
   }
+  const shedable = (c) => keeps(c) === "";
+  CBZ.cityCarKeeps = keeps;
   function disposeOwn(root) {
     root.traverse(function (o) {
       const m = o.material;
@@ -10768,6 +10775,7 @@
   function shedCar(c) {
     const grp = c.group, vis = grp.userData.carVisual;
     if (CBZ.carLodRestore) { try { CBZ.carLodRestore(c); } catch (e) {} }
+    const worn = hurt(c) && CBZ.carWreck && CBZ.carWreck.away ? CBZ.carWreck.away(c) : null;
     c._lodTrack = null;
     disposeOwn(grp);
     const rig = vis && vis._cbzDoorRig;
@@ -10780,6 +10788,9 @@
     c.seatOcc = null; c.occ = null; c._occDriver = null; c._occPass = null; c._occFrame = null;
     c._tailMeshes = null; c._tailVisual = null; c._brakeOn = false;
     c._deferred = true; c._shed = true; c._wasShed = true;
+    // (its numbers stand on the record; only the metal is laid again, among its other dressing)
+    if (worn && worn.rec && !c._wreckRec && !c._wreckDress) { c._wreckDress = true; c._wreckPut = worn.rec; CBZ.carWreck.put(c, worn.rec); c._afterBuild = null; }
+    else if (worn && (worn.rec || c._wreckRec)) c._wreckRec = c._wreckPut = worn.rec || {};
     grp.visible = false;
     shedStats.shed++;
   }
@@ -11009,7 +11020,7 @@
   // ... and one whose body may go back to a record: plain street traffic only
   function shedTraffic(c) {
     return movingCar(c) && c.road && !c._routeDrive && !c.npcDriver && !c._patrolCar && !c._emergency &&
-      !c._raceCar && !c._persist && !c.turning && !(c.wreckT > 0) && !c.pullover && !c.roadRageTarget &&
+      !c._raceCar && !c._persist && !c.turning && !(c.wreckT > 0) && !c.pullover && !c.roadRageTarget && !hurt(c) &&
       !(c.npcWanted > 0) && !c._heldBy && !c._disaster && !c._drvOut && !c._knock && !c._uturn && !c._round && !(c._crash && c._crash.on) && shedable(c);        // (nor one in the middle of something: its driver stands in the road beside it)
   }
   // one far traffic body back to its record (phone): true when one went
@@ -11120,7 +11131,7 @@
     return builds;
   }
   function wakeSlice(camx, camz, dt) {
-    let builds = pumpPhoneDeferred(camx, camz, dt) || 0;
+    let builds = pumpPhoneDeferred(camx, camz, dt) || 0, late = false;
     for (let k = Math.min(6, lookWait.length); k > 0 && builds < 1; k--) {      // (one a step, whichever has its look, or is close)
       const c = lookWait.shift(); if (!c || c.dead || !c._deferred || !c.group || !c.group.parent) continue;
       const dx = c.pos.x - camx, dz = c.pos.z - camz;
@@ -11136,6 +11147,8 @@
       if (!sleepers.length) return;
       if (_wakeCursor >= sleepers.length) _wakeCursor = 0;
       const c = sleepers[_wakeCursor];
+      // (his parcel was freed, and he with it: this list kept him and all that hangs on him)
+      if (c.group && CBZ.streamFreed && CBZ.streamFreed(c.group) && CBZ.cityCars.indexOf(c) < 0) { sleepers[_wakeCursor] = sleepers[sleepers.length - 1]; sleepers.pop(); continue; }
       if ((c._world || "city") !== g.mode) { _wakeCursor++; continue; }
       const dx = c.pos.x - camx, dz = c.pos.z - camz;
       const cy = CBZ.camera && CBZ.camera.position ? CBZ.camera.position.y : (P && P.pos ? P.pos.y : 0);
@@ -11149,7 +11162,8 @@
         }
         wakeCar(c);   // swap-remove: this index now holds another sleeper
       }
-      else _wakeCursor++;
+      // (he could not give his body up when he fell asleep, somebody sat in him or his dents were still being laid: asked again, one a step)
+      else { if (!late && !c._deferred && near3 > sleepAt2(c) && shedable(c)) { late = true; shedCar(c); } _wakeCursor++; }
     }
   }
   CBZ.citySleepAudit = function () { return { sleeping: sleepers.length, cars: (CBZ.cityCars || []).length }; };     // == the group-visibility cull distance below

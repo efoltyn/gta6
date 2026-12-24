@@ -1066,6 +1066,8 @@
     const d = grp && grp.userData && grp.userData.aircraftDims; if (!d) return;
     for (const f of FIELDS) if (!f.craft.some(function (c) { return c.grp === grp; })) f.craft.push({ grp: grp, len: +d.length || 30, span: +d.span || 30, lastX: grp.position.x, lastZ: grp.position.z, moving: false });
   };
+  // (a field that is freed takes its record and its vehicles with it: each visit to an airport had left another)
+  if (CBZ.streamBus) { CBZ.streamBus(FIELDS, "airsideFields"); CBZ.streamBus(V, "airsideVehicles"); }
   // ORDER 23: both fields exist (Halloran 21, Cape Harbor 22) and their
   // parked fleets are in the scene graph to be discovered.
   if (CBZ.addLandmass) CBZ.addLandmass(buildAirside, 23);
@@ -1080,6 +1082,14 @@
     if (!CBZ.game || CBZ.game.mode !== "city") return;
     if (!CBZ.city || !CBZ.city.arena || !CBZ.cityAddParkedCar) return;
     for (const f of FIELDS) {
+      if (f.kerbDone && f.fireDone) continue;
+      const G = f.ap.group; if (G && !G.parent) continue;                  // (it is still being raised, or put away)
+      // THEY ARE THE FIELD'S, though they come later: nobody owned them, and two fire engines of 309 pieces and four cars
+      // more stood at an airport after every visit (24 Dec 2026)
+      if (G && CBZ.streamInto) CBZ.streamInto(G, function () { late(f); }, true); else late(f);
+    }
+  });
+  function late(f) {
       if (!f.kerbDone && CBZ.CONFIG.AIRSIDE_KERB !== false) {
         f.kerbDone = true;
         const r = f.routes.kerb;
@@ -1120,8 +1130,7 @@
           if (u) { u.released = false; n++; }
         }
       }
-    }
-  });
+  }
 
   // ============================================================
   //  11. THE DRIVE — one waypoint follower for every vehicle.
