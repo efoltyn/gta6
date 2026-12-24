@@ -566,7 +566,7 @@ document.body.appendChild(b);}}catch(e){}})();
      Needs core/seed.js for CBZ.hashN; bakes lazily on first request, so it only
      has to precede its first consumer — world/materials.js. -->
 <script src="src/world/textures_surface.js?v=dark1222a+grass1206+mem1220c"></script>
-<script src="src/world/materials.js?v=cloth1225"></script>
+<script src="src/world/materials.js?v=hair1224"></script>
 <script src="src/world/fuel_station.js?v=dark1222a+bld1122b+bld1122e+safe1203+regbag1208+gnd1209+real7873eb"></script>
 <script src="src/world/prisonkit.js?v=left1123"></script>
 <!-- THE LADDER, DRAWN (world/ladderkit.js): stiles, rungs and a cage built
@@ -1048,7 +1048,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/world/island_venue.js?v=misleopstutte"></script>
 <script src="src/world/island_night.js?v=lampglow1022+real786e76"></script>
 <script src="src/systems/grapple.js?v=more1223+fall1208+drag1212+fix1214+mem1220e"></script>
-<script src="src/entities/survivorbot.js?v=crowd1222+dc1206+real787db5"></script>
+<script src="src/entities/survivorbot.js?v=hair1224+dc1206+real787db5"></script>
 <script src="src/modes/survival.js?v=crowd1222+fall1208+real7878d8"></script>
 <!-- THE ONE WAY A DISASTER HURTS THE PLAYER (CBZ.disasterHurt): warning before an
      instant death, i-frames, no chip, physical shelter, regen. survival.js's
@@ -2375,7 +2375,7 @@ document.body.appendChild(b);}}catch(e){}})();
      carries which payload, prices, delivery days, each nation's starting
      fleet and warheads, bunker hardness. polwar.js seeds from it; warroom.js
      gates, sells and flies off it. -->
-<script src="src/city/arsenal_data.js?v=base1223+fx1029"></script>
+<script src="src/city/arsenal_data.js?v=hair1224+fx1029+dawn1224"></script>
 <!-- P9: migration — policy per country (president legislates over
      LEGISLATE_DAYS days + an approval cost if unpopular; every other govType
      decrees instantly), daily individual-migration-evaluation propensity
@@ -2599,7 +2599,7 @@ document.body.appendChild(b);}}catch(e){}})();
      a rally the President calls, the Capitol march): the nearest are ordinary
      rigs, the rest one instanced fill, capped per device. -->
 <script src="src/city/crowd_rest.js?v=perf1226b"></script>
-<script src="src/city/mob.js?v=perf1226a"></script>
+<script src="src/city/mob.js?v=hair1224"></script>
 <!-- THE ORDER TO FIRE ON THE CROWD (city/fireorder.js): you in uniform, a
      crowd (mob.js in Gang City; the town hall on the islands), your officer's
      "Fire." as CBZ.command.bigOrder's three answers. After mob.js, coup.js,
@@ -2748,13 +2748,13 @@ document.body.appendChild(b);}}catch(e){}})();
      and registers its own window-load handler SECOND, so the static merge has
      finished before it promotes materials. -->
 <script src="src/core/gfx.js?v=perf1224r"></script>
-<script src="src/core/loop.js?v=perf1224c+hd1220+mem1220i+mem1220j"></script>
-<script src="src/frontier/world.js?v=lands1224&frontier1220+front1221+mtn1221+fc1221-feet+lands1224"></script>
+<script src="src/core/loop.js?v=hair1224+hd1220+mem1220i+mem1220j"></script>
+<script src="src/frontier/world.js?v=lands1224&frontier1220+front1221+mtn1221+fc1221-feet+dawn1224"></script>
 <script src="src/frontier/far_roads.js?v=lands1224"></script>
 <script src="src/frontier/land.js?v=lands1224"></script>
 <script src="src/frontier/trees.js?v=trees1225"></script>
-<script src="src/frontier/towns.js?v=jail1224"></script>
-<script src="src/frontier/far_walls.js?v=fw19"></script>
+<script src="src/frontier/towns.js?v=jail1224+dawn1224"></script>
+<script src="src/frontier/far_walls.js?v=hair1224+dawn1224"></script>
 <script src="src/frontier/far_car_shapes.js?v=nv1223g"></script>
 <script src="src/frontier/far_motel.js?v=fw20"></script>
 <script src="src/frontier/far_things.js?v=more1223"></script>
@@ -2763,7 +2763,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/far_boat_shapes.js?v=nv1223f"></script>
 <script src="src/city/far_boats.js?v=nv1223f"></script>
 <script src="src/frontier/town_walks.js?v=fw31"></script>
-<script src="src/frontier/locals.js?v=fw31-nb21"></script>
+<script src="src/frontier/locals.js?v=hair1224+dawn1224"></script>
 <script src="src/frontier/first_hour.js?v=more1223"></script>
 <script src="src/frontier/capital.js?v=r26a"></script>
 <script src="src/frontier/estate_rooms.js?v=ft1333"></script>
@@ -2780,21 +2780,21 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/vane_night.js?v=fw5-nb21"></script>
 <script src="src/frontier/vane_light.js?v=fw22-nb21"></script>
 <script src="src/frontier/vane_will.js?v=rel65b"></script>
-<script src="src/frontier/places.js?v=sign1223"></script>
+<script src="src/frontier/places.js?v=hair1224+dawn1224"></script>
 <!-- sixteen countries: flag, treasury, friends (the table is city/polity.js, polwar.js, relations.js); and a white house in each -->
-<script src="src/frontier/realm.js?v=fw43"></script>
-<script src="src/frontier/seats.js?v=sign1223"></script>
+<script src="src/frontier/realm.js?v=hair1224+dawn1224"></script>
+<script src="src/frontier/seats.js?v=hair1224+dawn1224"></script>
 <!-- every town its own army, on ground kept free from the first (src/frontier/town_bases.js) -->
 <script src="src/frontier/base_shapes.js?v=base1223"></script>
-<script src="src/frontier/town_bases.js?v=r50a"></script>
-<script src="src/frontier/lands.js?v=lands1224"></script>
+<script src="src/frontier/town_bases.js?v=hair1224+dawn1224"></script>
+<script src="src/frontier/lands.js?v=lands1224+dawn1224"></script>
 <script src="src/frontier/mesas.js?v=lands1224"></script>
-<script src="src/frontier/nation.js?v=lands1224"></script>
+<script src="src/frontier/nation.js?v=lands1224+dawn1224"></script>
 <script src="src/frontier/street.js?v=answers1226"></script>
 <script src="src/frontier/street_hats.js?v=hats1"></script>
-<script src="src/frontier/harbour.js?v=lands1224+lands1224"></script>
+<script src="src/frontier/harbour.js?v=lands1224+dawn1224"></script>
 <script src="src/frontier/hulks.js?v=fake1223"></script>
-<script src="src/frontier/border.js?v=lands1224+lands1224"></script>
+<script src="src/frontier/border.js?v=lands1224+dawn1224"></script>
 <script src="src/frontier/resort.js?v=fake1223"></script>
 <script src="src/frontier/carlots.js?v=nv1224b"></script>
 <script src="src/frontier/oil.js?v=fake1223"></script>
@@ -2808,7 +2808,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/dress.js?v=nv1224b"></script>
 <script src="src/frontier/yards.js?v=r42a"></script>
 <script src="src/frontier/thrift.js?v=ft1321"></script>
-<script src="src/frontier/law.js?v=lands1224+mn3-nb4+lands1224"></script>
+<script src="src/frontier/law.js?v=lands1224+mn3-nb4+dawn1224"></script>
 <script src="src/frontier/town_work.js?v=fw31"></script>
 <script src="src/frontier/marshal.js?v=more1223"></script>
 <script src="src/frontier/night_boat.js?v=r45a-nb21"></script>
@@ -2823,14 +2823,14 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/shift.js?v=more1223"></script>
 <script src="src/frontier/captives.js?v=more1223"></script>
 <!-- the coach between the towns: its body, its three lines and its stops, and a night one that is held up -->
-<script src="src/frontier/squares.js?v=fw34"></script>
+<script src="src/frontier/squares.js?v=hair1224+dawn1224"></script>
 <script src="src/frontier/lives.js?v=fw34"></script>
 <script src="src/frontier/regard.js?v=fw36-nb21"></script>
 <script src="src/frontier/coach_body.js?v=fw35"></script>
 <script src="src/frontier/coach.js?v=r49c"></script>
 <!-- a crew of the next town, in a truck, on its way to a house of his; the clerk who saw them leave -->
 <script src="src/frontier/comers.js?v=fw38"></script>
-<script src="src/frontier/taken.js?v=more1223"></script>
+<script src="src/frontier/taken.js?v=hair1224+dawn1224"></script>
 <script src="src/frontier/moves.js?v=more1223"></script>
 <!-- a ruler has been shot: the flag, his soldiers, who comes after him, and who paid (src/frontier/ruler_dead.js) -->
 <script src="src/frontier/ruler_dead.js?v=nb27"></script>
@@ -2839,7 +2839,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/town_wars.js?v=own1223+war1223"></script>
 <!-- what countries do to each other: trade, a pact, a threat, war, peace; from his desk, by telephone, and by themselves -->
 <script src="src/frontier/town_arms.js?v=arms1223"></script>
-<script src="src/frontier/life.js?v=lands1224+lands1224"></script>
+<script src="src/frontier/life.js?v=lands1224+dawn1224"></script>
 <script src="src/frontier/far_bases.js?v=fl2311"></script>
 <!-- a mayor's chair, a governor's, the President's (src/frontier/chair.js): after life.js, whose mayors it asks -->
 <script src="src/frontier/chair.js?v=more1223"></script>
