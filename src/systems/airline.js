@@ -449,6 +449,16 @@
     if (AF && AF.templateSteps && CBZ.farStand && !CBZ.cardUp && CBZ.game.state === "playing") { making = L; CBZ.farStand.later((function* () { try { yield* AF.templateSteps(L.type); yield; put(); } finally { if (making === L) making = null; } })()); }
     else put();
   }
+  /* THE ONE HE IS GOING TO FLY IN IS FULL OF PEOPLE: a third of what he sees from the door and more, thinner towards the tail. Before he is
+     in it (they take their seats one a frame, entities/npclife.js), and only this one: a whole cabin on every stand is a hundred bodies. */
+  const FULL = phone() ? 28 : CBZ.isMobileDevice ? 38 : 54;
+  function fill(L) {
+    const rec = L.rec, P = CBZ.player, c = rec.group.userData.cabin, h = c && c.passengerCabin; if (L.full === rec || L.pose.ph !== PH.stand || !h || !P || !P.pos) return;
+    const d = Math.hypot(P.pos.x - L.pose.x, P.pos.z - L.pose.z); if (d > (ticket && ticket.line === L ? 150 : 34)) return; L.full = rec;
+    const on = h.passengerSeats, S = c.seats.filter(function (s) { return s.kind === "aircraft-seat"; }); let n = FULL; for (const s of S) if (s.occupant || on.indexOf(s) >= 0) n--;
+    const rows = Math.max(1, c.rows || 1), at = function (s) { return s.row / rows + 0.9 * (CBZ.hash01 ? CBZ.hash01(s.x * 7.1 + L.pose.leg, s.z * 11.7, 0x5ea8) : 0.5); };
+    for (const s of S.filter(function (s) { return !s.occupant && on.indexOf(s) < 0; }).sort(function (a, b) { return at(a) - at(b); })) { if (--n < 0) break; s.reservedForNpc = true; on.push(s); }
+  }
   function stow(L) { if (L.rec && L.on) { leave(L); unhitch(L); CBZ.airportKit.stow(L.rec); L.on = false; } }
   // the film it is on now, and where on it: the timetable's, or its own since somebody took it over
   function filmNow(L) { return L.own ? L.own.film : L.legs[L.pose.leg].film; }
@@ -620,7 +630,7 @@
       const was = L.pose.ph, leg = L.pose.leg; place(L); if (L.held && !L.own && L.pose.ph === PH.stand) hold(L); if (L.want && L.pose.ph === PH.air && L.pose.y - (L.legs[leg].film.from.y || 0) > 60) divert(L, L.want);
       const d = Math.hypot(L.pose.x - cam.x, L.pose.y - cam.y, L.pose.z - cam.z);
       if (L === ride || d < (L.on ? R * 1.2 : R)) body(L); else if (L.on) stow(L);
-      if (L.rec && L.on) set(L, dt);
+      if (L.rec && L.on) { set(L, dt); fill(L); }
       if (L === ride && !L.held) says(L, was, leg);
       // (whoever took it has gone, and nobody is near: the airline fetches it, and flies that round again tomorrow)
       if (L.held && L !== ride && d > R && (!L.own || L.own.hold || L.own.done)) { stow(L); L.own = null; L.held = false; L.want = null; L.out = T + PERIOD; }

@@ -43,6 +43,7 @@
 
   /* ---- THE PILOT ---- */
   const fix = { x: 0, z: 0, p: null };
+  function spot() { const w = fix.p && fix.p.pos || CBZ.cityCabinFlightDeck(J.rec); if (w) { fix.x = w.x; fix.z = w.z; } }
   function goals() {
     const L = J.L, p = L.pose, f = L.own ? L.own.film : L.legs[p.leg].film, now = J.goal || f.to;
     return CBZ.airports.filter(function (a) { return a.gates.length && a !== now && !(p.ph === CBZ.airline.PH.stand && a === f.from); }).sort(function (a, b) { return hyp(a.x - p.x, a.z - p.z) - hyp(b.x - p.x, b.z - p.z); }).concat(!J.goal && p.ph === CBZ.airline.PH.stand ? [f.to] : []).filter(function (a, i, o) { return o.indexOf(a) === i; }).slice(0, 2);
@@ -63,7 +64,7 @@
     const I = CBZ.interactions; if (wired || !I || !I.registerFixtures) return; wired = true; const V = CBZ.cityVerbWord, word = function (s) { return V && V.keep ? V.keep(s) : s; };
     const can = function () { return J && armed(); };
     I.registerFixtures({ id: "hijack_pilot", kind: "hijack_pilot", prio: 14, thumb: "armed", near: 4,
-      list: function () { if (!can() || !J.at || J.at.x < J.wall - 1.4 || J.L.pose.ph > CBZ.airline.PH.air) return null; const w = CBZ.cityCabinFlightDeck(J.rec); fix.p = pilot(J.rec); if (fix.p && fix.p.pos) { fix.x = fix.p.pos.x; fix.z = fix.p.pos.z; } else if (w) { fix.x = w.x; fix.z = w.z; } else return null; fix.to = fix.p ? goals() : []; return [fix]; },
+      list: function () { if (!can() || !J.at || J.at.x < J.wall - 1.4 || J.L.pose.ph > CBZ.airline.PH.air) return null; const w = CBZ.cityCabinFlightDeck(J.rec); fix.p = pilot(J.rec); if (!fix.p && !w) return null; spot(); fix.to = fix.p ? goals() : []; return [fix]; },
       reach: function () { return 6; }, dot: function () { return -1; }, name: function (t) { return t.p ? "Pilot" : ""; },
       verbs: [0, 1].map(function (i) { return { id: "hijack-to" + i, slot: ["e", "i"][i], prio: 5 - i, thumb: true, label: function (t) { return t.to[i] ? word("To " + town(t.to[i])) : ""; }, canShow: function (t) { return !!t.to[i]; }, onSelect: function (t) { told(t.to[i]); } }; })
         .concat([{ id: "hijack-take", slot: "j", prio: 2, bad: true, thumb: true, label: function () { return word("Take over"); }, canShow: function () { return true; }, onSelect: take }]) });
@@ -102,7 +103,7 @@
     if (!J) { if (L && !P.dead && armed() && !P._propSeat) { if ((raise += dt) > 0.7) start(L); } else raise = 0; return; }
     J.t += dt; const rec = J.rec, L0 = J.L;
     if (L0.rec !== rec || rec.destroyed || rec.taken || P.dead) { end(); return; }
-    const c = rec.group.userData.cabin; J.wall = c && c.walk ? c.walk.wall : 0; J.at = L === L0 && CBZ.cityCabinPlace ? CBZ.cityCabinPlace(rec) : null; hands(); escort(dt);
+    const c = rec.group.userData.cabin; J.wall = c && c.walk ? c.walk.wall : 0; J.at = L === L0 && CBZ.cityCabinPlace ? CBZ.cityCabinPlace(rec) : null; hands(); escort(dt); if (J.at) spot();
     const PH = CBZ.airline.PH, p = L0.pose;
     // both of them dead or down, and it flies: a while on its own, then not
     if (J.had && p.ph === PH.air && !pilot(rec)) { J.dead += dt; if (J.dead > 1 && !J.warn) { J.warn = true; note("Nobody is flying.", 3); } if (J.dead > 16) { CBZ.airline.drop(L0); end(); return; } } else { J.dead = 0; J.warn = false; }
@@ -111,5 +112,7 @@
     const down = p.ph === PH.halt && p.t > 5 || p.ph === PH.stand && p.t > 5 && J.t > 6; if (down && !J.out) { J.out = true; if (CBZ.cityDeplane) CBZ.cityDeplane(rec, { limit: 40 }); if (p.ph === PH.halt && L) say(pilot(rec), "That is it. We are down.", 3); } if (!down) J.out = false;
     if (!L && (J.gap = (J.gap || 0) + dt) > 20) { if (hyp(P.pos.x - p.x, P.pos.z - p.z) > 120 || p.ph === PH.halt) end(); } else if (L) J.gap = 0;
   });
+  // the ground knows all the while where he is
+  if (CBZ.cityWantedEyes) CBZ.cityWantedEyes(function () { return !!J; });
   CBZ.hijack = { now: function () { return J ? { line: J.L.id, goal: J.goal ? J.goal.id : null, t: Math.round(J.t), phase: J.L.pose.ph, people: people(J.rec).length, pilots: pilots(J.rec).filter(function (p) { return !p.dead; }).length, escort: J.esc ? J.esc.length : 0, cops: J.cops.length } : null; }, end: end };
 })();

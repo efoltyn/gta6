@@ -1991,20 +1991,21 @@
       // A rig waiting for texture paging draws itself via Three.js; retry
       // claiming its parts 1-in-4 frames instead of re-probing 35 parts every frame.
       // (not when he has just changed his face or his hands: a part that comes with that lies where the sets left it)
-      if (r.selfDrawn && !isFresh && !r.parked && r._tierN === (a.char ? a.char._tierN | 0 : 0) && ((stamp + g.id) & 3) !== 0) { r.skipStamp = stamp; r.shown = stamp; continue; }
+      if (r.selfDrawn && !isFresh && !r.parked && !a._npcAttached && r._tierN === (a.char ? a.char._tierN | 0 : 0) && ((stamp + g.id) & 3) !== 0) { r.skipStamp = stamp; r.shown = stamp; continue; }
       // BEHIND-CAMERA & OCCLUDED PED FAST-PARK: a pooled rig strictly outside
       // this frame's padded view frustum or strictly behind a solid skyscraper
       // (viewscope.js 94.6) skips its 50-node walk + GPU instance draw completely.
       // The exact frame it enters view or clears the building corner, it walks
       // and unparks BEFORE renderer.render() — zero pop-in, zero gameplay loss.
-      if (!isFresh && !r.selfDrawn && !a._npcAttached && !a.player && (_camFrOn || _occOn)) {
-        const gx = g.position.x, gy = (g.position.y || 0) + 1.0, gz = g.position.z;
+      if (!isFresh && !r.selfDrawn && (!a._npcAttached || a._aircraftCabin) && !a.player && (_camFrOn || _occOn)) {
+        // (in a cabin his own place is one in the hull; where he is in the world is written by whoever moves it)
+        const at = a._npcAttached ? a.pos : g.position, gx = at.x, gy = (at.y || 0) + 1.0, gz = at.z;
         let skipVis = false;
         if (_camFrOn) {
-          _pedSph.center.set(gx, gy, gz); _pedSph.radius = 2.4;
+          _pedSph.center.set(gx, gy, gz); _pedSph.radius = a._npcAttached ? 7 : 2.4;
           if (!_camFr.intersectsSphere(_pedSph) && !(_lensOn && _lensFr.intersectsSphere(_pedSph))) skipVis = true;
         }
-        if (!skipVis && _occOn && CBZ.isSphereOccluded(gx, gy, gz, 1.85)) skipVis = true;
+        if (!skipVis && _occOn && !a._npcAttached && CBZ.isSphereOccluded(gx, gy, gz, 1.85)) skipVis = true;
         // (how many pictures in a row nobody could see him: his mover, city/peds.js, saves his limbs by it)
         if (!skipVis) a._outN = 0;
         else {
@@ -2389,9 +2390,11 @@
     // At cruising altitude (1.7 m peds are <1 px), skip pedinst scans/uploads
     // and hide the instanced ped root so zero ped pools submit during flight.
     const _highAir = !!((P && P._aircraft && P.pos && P.pos.y > 160) || (_cam && _cam.position && _cam.position.y > 220)) &&
+      !(CBZ.cityCabinAboard && CBZ.cityCabinAboard()) &&      // (in the cabin of an airliner they sit beside him)
       !(CBZ.bots && CBZ.bots.length);             // a spectator over the island still has people under him
     if (_highAir) {
-      if (poolRoot && poolRoot.visible) poolRoot.visible = false;
+      // (and nobody's head, which draws itself, stays behind in the air without him)
+      if (poolRoot && poolRoot.visible) { poolRoot.visible = false; rigs.forEach(parkRig); }
       return;
     }
     if (poolRoot && !poolRoot.visible) poolRoot.visible = true;

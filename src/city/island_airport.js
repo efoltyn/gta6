@@ -702,7 +702,7 @@
     return true;
   };
   // Where in it: metres along (nose +) and across
-  CBZ.cityCabinPlace = function (rec) { const P = CBZ.player, c = rec && rec.group && rec.group.userData.cabin; if (!c || !c.walk) return null; const l = cabinState.inside && cabinState.rec === rec && cabinState.l || cabinLocal(rec, P.pos.x, P.pos.z); return { x: l.x, z: l.z, deck: l.x > c.walk.wall }; };
+  CBZ.cityCabinPlace = function (rec) { rec = rec || cabinState.rec; const P = CBZ.player, c = rec && rec.group && rec.group.userData.cabin; if (!c || !c.walk) return null; const l = cabinState.inside && cabinState.rec === rec && cabinState.l || cabinLocal(rec, P.pos.x, P.pos.z); return { x: l.x, z: l.z, deck: l.x > c.walk.wall }; };
   // Where the flight deck is, in world space, for a caller that needs to walk
   // the player to it. Null when this airframe has no reachable flight deck.
   CBZ.cityCabinFlightDeck = function (rec) {
@@ -1098,6 +1098,8 @@
       const w = cabinAt(rec, S.l.x, c.floorTop, S.l.z); P.pos.set(w.x, w.y + up, w.z); if (!up) { P.vy = 0; P.grounded = true; }
     }
     S.w.copy(P.pos); S.w.y -= up; S.h = h;
+    // where the others are, now that it has moved: they were left four metres back, and whoever stood before him was behind him
+    for (const s of c.seats) { const a = s.occupant; if (a && a !== P && a._npcAttached && a.pos && a.group && a.group.parent === rec.group) { const p = a.group.position; cabinAt(rec, p.x, p.y, p.z, a.pos); } }
     const ch = CBZ.playerChar && CBZ.playerChar.group; if (ch) { ch.position.copy(P.pos); if (turn && !(seat && P._propSeat)) ch.rotation.y += turn; }
     if (turn && CBZ.cam) CBZ.cam.yaw += turn;                      // (he looks at the same row while it turns)
   }
@@ -1110,16 +1112,26 @@
   /* THE LENS STAYS IN THE ROOM. The boom behind him goes through a hull nobody has made solid: it stood over the nose. After
      every camera has had its say it is brought in along its own line to him, to where that line is still inside: under the
      lockers, over the seat backs, on his side of the bulkhead. */
+  // its climb and its bank, without its heading: up in here is the cabin's up, and the horizon leans outside the windows
+  const _cy = new THREE.Quaternion(), _ct = new THREE.Quaternion(), _cam0 = new THREE.Quaternion(), _cam1 = new THREE.Quaternion(), _UP = new THREE.Vector3(0, 1, 0);
+  function tilt(rec) { return _ct.copy(rec.group.quaternion).multiply(_cy.setFromAxisAngle(_UP, -rec.group.rotation.y)); }
+  CBZ.cabinTilt = function (v, about) { const S = cabinState; if (!S.inside || !S.l || CBZ.player._aircraft) return v; if (about) v.sub(about); v.applyQuaternion(tilt(S.rec)); return about ? v.add(about) : v; };
   function cabinLens() {
     const S = cabinState, P = CBZ.player, cam = CBZ.camera; if (!S.inside || !S.l || !cam || !P || P._aircraft || P.driving || P.dead || !S.rec.group.parent) return;
     const rec = S.rec, c = rec.group.userData.cabin, W = c.walk, sit = !!(P._aircraftCabinSeat && P._propSeat), deck = S.l.x > W.wall, F = c.floorTop;
     const x0 = deck ? W.wall + W.wallT + 0.12 : W.aft + 0.2, x1 = deck ? W.front - 0.1 : W.wall - W.wallT - 0.12, wide = deck ? Math.max(0.35, W.deckHalfW - 0.15) : Math.min(0.86, W.halfW), y0 = F + (sit ? 1.0 : 1.2), y1 = F + 2.02;
+    // (a camera that nobody has turned since is still leaning from the last time)
+    if (!cam.quaternion.equals(_cam1)) _cam0.copy(cam.quaternion); cam.quaternion.copy(_cam0).premultiply(tilt(rec)); _cam1.copy(cam.quaternion);
+    if (CBZ.fps && CBZ.fps.active) {                               // (in his head: where his head is)
+      const h = rec.group.rotation.y, co = Math.cos(h), si = Math.sin(h), dx = cam.position.x - P.pos.x, dz = cam.position.z - P.pos.z; S.hid = false;
+      cam.position.copy(cabinAt(rec, S.l.x + dx * co - dz * si, F + (sit ? 1.2 : Math.min(2.02, cam.position.y - S.w.y)), S.l.z + dx * si + dz * co, _lensC)); cam.updateMatrixWorld(true); return;
+    }
     const q = cabinInto(rec, cam.position.x, cam.position.y, cam.position.z, _lensC), e = _lensE.set(Math.max(x0, Math.min(x1, S.l.x)), F + (sit ? 1.18 : 1.58), Math.max(-wide, Math.min(wide, S.l.z)));
     const dx = q.x - e.x, dy = q.y - e.y, dz = q.z - e.z; let k = 1; const cut = function (d, from, lo, hi) { if (d > 1e-6) k = Math.min(k, (hi - from) / d); else if (d < -1e-6) k = Math.min(k, (lo - from) / d); }; cut(dx, e.x, x0, x1); cut(dy, e.y, y0, y1); cut(dz, e.z, -wide, wide);
     const ch = CBZ.playerChar && CBZ.playerChar.group, d = Math.hypot(dx, dy, dz) * Math.min(1, Math.max(0, k));
     // (his back to a wall: the lens is in his head, and his head is not in the picture)
     if (ch) { if (d < 0.5 && ch.visible) { ch.visible = false; S.hid = true; } else if (S.hid && d >= 0.62) { ch.visible = true; S.hid = false; } }
-    if (k >= 1 && Math.abs(S.l.z) <= wide) return; k = Math.max(0, k);
+    if (k >= 1 && Math.abs(S.l.z) <= wide) { cam.updateMatrixWorld(true); return; } k = Math.max(0, k);
     const w = cabinAt(rec, e.x + dx * k, e.y + dy * k, e.z + dz * k, _lensC); cam.position.copy(w); cam.updateMatrixWorld(true);
   }
   const _lensC = new THREE.Vector3(), _lensE = new THREE.Vector3();
