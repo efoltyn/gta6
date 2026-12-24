@@ -100,6 +100,8 @@
     const m = { p: p, x: j.pos.x, y: j.pos.y + 2, z: j.pos.z, vx: D.vx * 0.6, vy: D.vy * 0.3 + 26, vz: D.vz * 0.6, t: 0, open: 0, c: null, yaw: rnd() * 6.28, sway: rnd() * 6 }; MEN.push(m); if (CBZ.cityCrashSmoke) safe(function () { CBZ.cityCrashSmoke(m.x, m.y, m.z, { count: 2, scale: 0.7, shade: 0.7 }); });
     return true;
   }
+  // a man who leaves something in the air, with a parachute (a light aeroplane's pilot: city/airtraffic.js)
+  function jump(p, x, y, z, vx, vy, vz) { if (!p || !p.group || p.dead) return false; p.inCar = true; p.state = "pilot"; p._chute = true; p.group.visible = true; MEN.push({ p: p, x: x, y: y, z: z, vx: vx * 0.7, vy: vy, vz: vz * 0.7, t: 0, open: 0, c: null, yaw: Math.atan2(vx, vz), sway: rnd() * 6 }); return true; }
   function fall(j, dt, ground) {
     const D = j.fallen; D.t += dt; if (D.out > 0 && (D.out -= dt) <= 0) eject(j);
     const k = Math.exp(-(D.wing ? 0.16 : 0.06) * dt); D.vx *= k; D.vz *= k; D.vy = Math.max(-150, D.vy * k - (D.wing ? 14 : 11) * dt);
@@ -136,5 +138,5 @@
     }
   }
   if (CBZ.onUpdate) CBZ.onUpdate(33.8, function (dt) { if (MEN.length) tick(dt || 0); if (CHIPS.length || LATER.length) stepChips(dt || 0); });
-  CBZ.airWound = { smoke: smoke, down: down, fall: fall, trail: trail, close: close, fuel: fuel, eject: eject, tick: tick, clear: function (j) { if (j && j.wd) close(j.wd); if (j && j.fallen) close(j.fallen); }, live: function () { return { last: LAST.map(function (q) { return { who: q.who, agl: q.agl, how: q.how, out: q.out, fell: +q.fell.t.toFixed(1) }; }), men: MEN.map(function (m) { return { name: m.p.name, x: m.x, y: m.y, z: m.z, open: +m.open.toFixed(2), landed: !!m.landed }; }) }; } };
+  CBZ.airWound = { smoke: smoke, down: down, fall: fall, trail: trail, close: close, fuel: fuel, eject: eject, jump: jump, tick: tick, clear: function (j) { if (j && j.wd) close(j.wd); if (j && j.fallen) close(j.fallen); }, live: function () { return { last: LAST.map(function (q) { return { who: q.who, agl: q.agl, how: q.how, out: q.out, fell: +q.fell.t.toFixed(1) }; }), men: MEN.map(function (m) { return { name: m.p.name, x: m.x, y: m.y, z: m.z, open: +m.open.toFixed(2), landed: !!m.landed }; }) }; } };
 })();

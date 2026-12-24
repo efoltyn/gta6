@@ -227,7 +227,8 @@
   function craftNow() {
     const P = CBZ.player;
     if (!P || P.dead) return null;
-    return P._aircraft || null;
+    // (a machine that turns over and over, or slides on her belly, is seen from outside; his choice of the seat stays)
+    const c = P._aircraft; return c && !c.lost && !c.slide && !c.destroyed ? c : null;
   }
 
   function setActive(v) {

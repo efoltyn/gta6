@@ -114,10 +114,11 @@
 
     const craft = P._aircraft;
     if (craft && CBZ.airFlown && CBZ.airFlown(craft) && !craftGrounded(craft)) return null;      // nobody gets out of that in the air
+    if (craft && craft.slide && craft.speed > 3) return null;      // she still slides
     if (craft && CBZ.cityPlayerAircraftExit) {
       return {
         kind: "aircraft", key: "f",
-        verb: craftGrounded(craft) ? "Get out" : "Jump",
+        verb: craft.slide || craftGrounded(craft) ? "Get out" : CBZ.airEjects && CBZ.airEjects(craft) ? "Eject" : "Jump",
         at: above(craft.pos, 1.4),
         exit: function () { CBZ.cityPlayerAircraftExit(); },
       };
