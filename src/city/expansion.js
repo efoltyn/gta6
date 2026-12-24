@@ -652,13 +652,15 @@
     //      into, price pylon). It used to straddle the (cx-80, cz+80) junction
     //      and cut both streets; it now holds a proper mid-block frontage on
     //      the cz+80 cross-street, facing it, with aprons out to the shoulder.
-    function gasStation(x, z, rotY) {
+    function* gasStation(x, z, rotY) {
       const SZ = CBZ.FUEL_STATION_SIZE || { frontage: 24, depth: 26 };
       const odd = Math.abs(Math.round(Math.sin(rotY))) === 1;
       const w = odd ? SZ.depth : SZ.frontage, d = odd ? SZ.frontage : SZ.depth;
       addPlaced(x, z, w, d);
-      const st = CBZ.buildFuelStation
-        ? CBZ.buildFuelStation({ parent: root, x, z, y: 0, rotY, deck: 0.06, walkRise: 0, apron: 1.2, brand: "Island Gas", realGoods: !!CBZ.storeGoodsStation })
+      let due = performance.now() + 4;
+      const late = function () { const t = performance.now(); if (t < due) return false; due = t + 4; return true; };
+      const st = CBZ.buildFuelStationSteps
+        ? yield* CBZ.buildFuelStationSteps({ parent: root, x, z, y: 0, rotY, deck: 0.06, walkRise: 0, apron: 1.2, brand: "Island Gas", realGoods: !!CBZ.storeGoodsStation }, late)
         : null;
       const shopDef = { kind: "gas", name: "Island Gas", gas: true, retail: true };
       const sd = st && st.door
@@ -1352,7 +1354,7 @@
       });
     };
     for (const t of PLAN_TOWERS) part(t.name, function () { return tower(cx + t.x, cz + t.z, t.w, t.d, t.s, t.c, t.name, t.side); });
-    part("service station", function () { gasStation(cx + GAS_AT.x, cz + GAS_AT.z, GAS_AT.rot); });
+    part("service station", function () { return gasStation(cx + GAS_AT.x, cz + GAS_AT.z, GAS_AT.rot); });
     part("showroom", function () { showroom(cx + SHOWROOM_AT.x, cz + SHOWROOM_AT.z, SHOWROOM_AT.side); });
     for (let i = 0; i < PLAN_HOUSES.length; i++) {
       const h = PLAN_HOUSES[i];
