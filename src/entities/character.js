@@ -560,13 +560,14 @@
       // cloth a little way down the span — v clamped to the end itself is the
       // waistband / sleeve-head line at best and the NEIGHBOURING garment row
       // at worst (clothes.js rowInset).
-      const vTop = 1 - 0.07, vBot = 0.02, leg = /^leg/.test(spec.kind);
+      const vTop = 1 - 0.07, vBot = 0.02, leg = /^leg/.test(spec.kind), hind = {};
+      if (leg) for (let i = 0, zb = {}; i < nv; i++) if (!(P[i * 3 + 2] >= zb[F[i]])) { zb[F[i]] = P[i * 3 + 2]; hind[F[i]] = Q[i] < 0.5 ? 0.03 : 0.97; }
       for (let i = 0; i < nv; i++) {
         const y = P[i * 3 + 1];
         const v = y > y0 - 1e-5 ? vTop : Math.min(vTop, Math.max(vBot, (y + hb) / spec.boxH));
         // (and a stripe down the leg stops at the knee's own round end: over it, it crossed the kneecap of everybody who sat down)
-        const end = leg && LIMB_FACE[F[i]] === "side" && (y > y0 - 1e-5 || y < y0 - sy + 1e-5);
-        const uv = paint.fn(LIMB_FACE[F[i]], end ? 0.03 : Q[i], v);
+        const end = leg && LIMB_FACE[F[i]] === "side" && (y > y0 + 0.2 * sz || y < y0 - sy - 0.2 * sz);
+        const uv = paint.fn(LIMB_FACE[F[i]], end ? hind[F[i]] : Q[i], v);
         U[i * 2] = uv[0]; U[i * 2 + 1] = uv[1];
       }
       g.setAttribute("uv", new THREE.BufferAttribute(U, 2));
