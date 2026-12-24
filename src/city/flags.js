@@ -1088,6 +1088,10 @@
   /* a design's cloth is painted when it is first drawn (core/texfree.js): each nation's was when its first pole was planned.
      now(): the design as it is then. (cpu: the dye reads the canvas back) */
   function lazyTex(w, h, now, how) {
+    if (!CBZ.lazyCanvasTexture) {      // (the battle page and others do without core/texfree.js: painted at once, and once more when the design changes)
+      const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d", { willReadFrequently: true }), t = newTex(c); paint(g, now(), w, h, how);
+      t._cbzRelease = function () { g.clearRect(0, 0, w, h); paint(g, now(), w, h, how); }; return t;
+    }
     return dyed(CBZ.lazyCanvasTexture(w, h, function (g) { paint(g, now(), w, h, how); }, { name: "flag", cpu: true }));
   }
   function again(t) { t._cbzRelease(); t.needsUpdate = true; }
