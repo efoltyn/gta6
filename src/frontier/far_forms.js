@@ -20,8 +20,9 @@
    the air in one draw (far_things.js, written by tools/frontier-far-things.mjs), and where the real one is in the scene its far
    form dissolves off it in half a second, as a house's does (core/sight.js sightFade).
 
-   THE ANIMALS. A deer appeared at ninety or a hundred and thirty metres. Past that ring it is drawn as itself standing still:
-   the body of its kind, everything in it one mesh, a pool for each kind (city/wildlife.js moves it as it always did).
+   THE ANIMALS. A deer appeared at ninety or a hundred and thirty metres. Past that ring it is its own far skin (a buck a
+   buck, a doe a doe), a pool for each, and walks: the legs swing with the way it covers, each in its turn (city/wildlife.js
+   moves it as it always did).
 
      CBZ.farForms.has(car)     is this car seen in its far form now (it holds a place: drawn if it is in the picture)
      CBZ.farForms.stats()      how many of each */
@@ -200,24 +201,36 @@
     P.length=N.length=K.length=w3*3;
     const G=new THREE.BufferGeometry();G.setAttribute("position",new THREE.BufferAttribute(new Float32Array(P),3));G.setAttribute("normal",new THREE.BufferAttribute(new Int8Array(N),3,true));G.setAttribute("color",new THREE.BufferAttribute(new Uint8Array(K),3,true));return G;
   }
+  // a beast's far skin with what each corner needs to walk: how far down which leg it sits, and that leg's turn
+  function walker(T){
+    C.beastMove.prepare(T.D);const G=C.beastKit.far(T),I=G.attributes.skinIndex.array,W=G.attributes.skinWeight.array,Y=G.attributes.position.array,n=G.attributes.position.count,D=T.D,B=C.beastKit.BONE,A=new Float32Array(n*2),off=(C.beastMove.GAITS[D.gait]||C.beastMove.GAITS.cow)[0].off;
+    ["FL","FR","HL","HR"].forEach((k,l)=>{const top=D.j[B[k][l<2?1:0]][1];for(let i=0;i<n;i++){let w=0;for(let j=0;j<4;j++)if(B[k].indexOf(I[i*4+j])>(l<2?0:-1))w+=W[i*4+j];if(w>.5){A[i*2]=Math.max(0,1-Y[i*3+1]/top)*D.legLen*.42;A[i*2+1]=off[l];}}});
+    const g2=new THREE.BufferGeometry(),k=1/((C.WILDLIFE_SPECIES[T.id]||{}).scale||1),P=new Float32Array(Y);for(let i=0;i<P.length;i++)P[i]*=k;for(let i=0;i<A.length;i+=2)A[i]*=k;
+    g2.setAttribute("position",new THREE.BufferAttribute(P,3));for(const a of["normal","color","uv"])if(G.attributes[a])g2.setAttribute(a,G.attributes[a]);g2.setAttribute("aLeg",new THREE.BufferAttribute(A,2));g2.setIndex(G.index);
+    g2.setAttribute("aGo",new THREE.InstancedBufferAttribute(new Float32Array(POOL*2),2));g2.attributes.aGo.setUsage(THREE.DynamicDrawUsage);g2.userData.stride=D.legLen*k*1.35;return g2;
+  }
+  const WM=new Map();
+  function walkMat(map){let m=WM.get(map);if(m)return m;m=new THREE.MeshLambertMaterial({vertexColors:true,map:map||null,name:"frontier-far-herd"});
+    m.onBeforeCompile=s=>{s.vertexShader="attribute vec2 aLeg;attribute vec2 aGo;\n"+s.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nfloat hp=6.2831853*(aGo.x+aLeg.y);transformed.x+=aLeg.x*cos(hp)*aGo.y;transformed.y+=aLeg.x*max(0.,-sin(hp))*.35*aGo.y;");};m.customProgramCacheKey=()=>"far-herd-2";WM.set(map,m);return m;}
   let HM=null;
   function herd(root,V,dt){
     const W=C.cityWildlife;if(!W||!W.length||!C.wildlifeStill)return;
     for(const k of KIND.values())k.n=0;let made=false;const far=V.far+10,far2=far*far,e=C.camera.matrixWorld.elements,fx=-e[8],fz=-e[10];
     for(let i=0;i<W.length;i++){
       const a=W[i],G=a.group;if(!G||a.external||a.dead||a.ridden||a.tamed||G.visible!==false||a.species.aquatic)continue;
-      let k=KIND.get(a.species.id);
+      let k=KIND.get(a._farK||(a._farK=a.species.id));
       if(k===undefined||k&&k.im.parent!==root){
         // (one kind a frame, all of them in a world's first frames: the first look of one is ten milliseconds' work)
         if(made)continue;made=true;let body=null;try{body=C.wildlifeStill(a);}catch(x){}
-        if(!body){KIND.set(a.species.id,null);continue;}
-        const im=new THREE.InstancedMesh(still(body),HM||(HM=new THREE.MeshLambertMaterial({vertexColors:true,name:"frontier-far-herd"})),POOL);im.name="a herd down the road";im.frustumCulled=false;im.userData.dynamic=true;im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);im.count=0;im.raycast=()=>{};root.add(im);k={im,n:0};KIND.set(a.species.id,k);}
+        if(!body){KIND.set(a._farK,null);continue;}
+        const T=body.userData.farOf;if(T&&a._farK!==T.key){a._farK=T.key;k=KIND.get(T.key);if(k&&k.im.parent===root)continue;}
+        const im=T?new THREE.InstancedMesh(walker(T),walkMat(T.mat&&T.mat.map),POOL):new THREE.InstancedMesh(still(body),HM||(HM=new THREE.MeshLambertMaterial({vertexColors:true,name:"frontier-far-herd"})),POOL);im.name="a herd down the road";im.frustumCulled=false;im.userData.dynamic=true;im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);im.count=0;im.raycast=()=>{};root.add(im);k={im,n:0,go:im.geometry.attributes.aGo||null,st:im.geometry.userData.stride};KIND.set(a._farK,k);}
       const p=G.position,dx=p.x-V.x,dz=p.z-V.z,d2=dx*dx+dz*dz;if(!k||k.n>=POOL||d2>far2||dx*fx+dz*fz<-20)continue;
       // (thought about every fourth frame out there: between two thoughts it walks on evenly)
-      const f=a._farAt||(a._farAt={x:p.x,y:p.y,z:p.z,h:G.rotation.y}),r=Math.hypot(f.x-p.x,f.z-p.z)>6?1:Math.min(1,dt*7);let dh=G.rotation.y-f.h;dh=Math.atan2(Math.sin(dh),Math.cos(dh));f.x+=(p.x-f.x)*r;f.y+=(p.y-f.y)*r;f.z+=(p.z-f.z)*r;f.h+=dh*r;
+      const f=a._farAt||(a._farAt={x:p.x,y:p.y,z:p.z,h:G.rotation.y}),r=Math.hypot(f.x-p.x,f.z-p.z)>6?1:Math.min(1,dt*7);let dh=G.rotation.y-f.h;dh=Math.atan2(Math.sin(dh),Math.cos(dh));if(k.go){const w=Math.hypot(p.x-f.x,p.z-f.z)*r,v=w/Math.max(dt,.004);f.go=((f.go||a.home.x*.37)+w/(k.st*G.scale.x))%64;f.up=(f.up||0)+((v>.12?1:0)-(f.up||0))*Math.min(1,dt*4);k.go.array[k.n*2]=f.go;k.go.array[k.n*2+1]=f.up;}f.x+=(p.x-f.x)*r;f.y+=(p.y-f.y)*r;f.z+=(p.z-f.z)*r;f.h+=dh*r;
       const s=G.scale.x,c=Math.cos(f.h)*s,u=Math.sin(f.h)*s,m=k.im.instanceMatrix.array,o=k.n++*16;m[o]=c;m[o+1]=0;m[o+2]=-u;m[o+3]=0;m[o+4]=0;m[o+5]=s;m[o+6]=0;m[o+7]=0;m[o+8]=u;m[o+9]=0;m[o+10]=c;m[o+11]=0;m[o+12]=f.x;m[o+13]=f.y;m[o+14]=f.z;m[o+15]=1;
     }
-    for(const k of KIND.values())if(k){const im=k.im;if(im.count||k.n)im.instanceMatrix.needsUpdate=true;im.count=k.n;im.visible=k.n>0;}
+    for(const k of KIND.values())if(k){const im=k.im;if(im.count||k.n){im.instanceMatrix.needsUpdate=true;if(k.go)k.go.needsUpdate=true;}im.count=k.n;im.visible=k.n>0;}
   }
   // after every pool has said what it draws itself this frame (city/carinstances.js, 999.5)
   // (from the air too. None of it was drawn there: the motels came at three hundred metres and every car on a street at a
@@ -230,5 +243,5 @@
     if(W)W.m.visible=true;if(low)cars(A.root,V,Math.min(.1,dt||.016));else if(M)M.visible=false;
     if(F){motels(A.root,V);things(A.root,Math.min(.1,dt||.016));if(low&&(!V.airborne||V.y<240))herd(A.root,V,Math.min(.1,dt||.016));else for(const k of KIND.values())if(k)k.im.visible=false;}
   });
-  C.farForms={has,can,full,things:()=>W&&W.S.map(q=>[q.name,q.ready,q.gone]),stats:()=>({motels:L&&L.visible?L.count:0,cars:live?shown:0,held:live?held:0,places:PLACES,tris:live?shown*TRI:0,herds:[...KIND].map(([k,q])=>k+" "+(q?q.n+" of "+q.im.geometry.attributes.position.count/3+" tris":"-"))}),form,cars,motels,still};
+  C.farForms={has,can,full,things:()=>W&&W.S.map(q=>[q.name,q.ready,q.gone]),stats:()=>({motels:L&&L.visible?L.count:0,cars:live?shown:0,held:live?held:0,places:PLACES,tris:live?shown*TRI:0,herds:[...KIND].map(([k,q])=>k+" "+(q?q.n+" of "+(q.im.geometry.index||q.im.geometry.attributes.position).count/3+" tris":"-"))}),form,cars,motels,still};
 })(window.CBZ);

@@ -164,6 +164,7 @@ const CITY_SHARED_CORE = new Set([
   'src/city/wildlife_rig.js',
   'src/city/wildlife_species.js',
   'src/city/wildlife/beast_kit.js',
+  'src/city/wildlife/beast_move.js',
   'src/city/wildlife/beast_bodies.js',
   'src/city/wildlife/aquatic.js',
   'src/city/wildlife.js',

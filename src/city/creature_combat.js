@@ -413,6 +413,9 @@
     }
   }
 
+  // bodies whose own bones rear, crouch and toss: the group only travels
+  function ownBody(g) { var u = g && g.userData; return !!(u && (u.beast || u.canid)); }
+
   function creatureAnimateFlinch(actor, dt) {
     if (!actor || !actor.group) return;
     var t = actor._flinchT || 0;
@@ -433,6 +436,8 @@
     var jerk = 2.2 * _amt * _amt * dt; // integrated backward slide
     g.position.x -= Math.cos(h) * jerk;
     g.position.z -= Math.sin(h) * jerk;
+    // a body on its own bones gives where it was hit (beast_move, canid)
+    if (ownBody(g)) return;
     // rotation.z shudder that damps as _flinchT runs out
     g.rotation.z = Math.sin(t * 55) * 0.22 * _amt;
     // slight recoil pitch
@@ -767,6 +772,12 @@
        swing contributes its `yOff` as a DELTA — the same discipline the lunge
        above uses, and for the same reason ("so position never drifts").
        Land actors keep the absolute write, unchanged. */
+    if (ownBody(g)) {
+      // (a leap leaves the ground: only the rising half of a pounce is the body's)
+      g.position.y = gy + (style === 'pounce' ? Math.max(0, yOff) : 0);
+      g.rotation.x = 0; g.rotation.z = 0; actor._atkStyle = style;
+      return;
+    }
     if (swimsY(actor)) {
       var prevYO = actor._atkYOff || 0;
       if (yOff !== 0 || prevYO !== 0) { g.position.y += yOff - prevYO; actor._atkYOff = yOff; }
@@ -1236,6 +1247,7 @@
       var cj = CBZ.canid.jawRadius(cnR);
       if (cj > 0.01) jaw = cj;
     }
+    if (g0 && g0.userData && g0.userData.beast && CBZ.beastMove) jaw = CBZ.beastMove.jawRadius(g0.userData.beast);
     // A TUSK PAIR IS NARROWER THAN A JAW: same paired-crescent wound, less span.
     if (style === 'gore' || style === 'ram') jaw = Math.max(0.10, jaw * GORE_SPAN);
     if (victim) {

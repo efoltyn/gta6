@@ -35,7 +35,7 @@ const v=C.animalPace(bear,5,0,0.1);
 assert.ok(v>0 && v<1);
 assert.equal(C.animalPace(bear,5,Math.PI,0.1),0);
 // Load the loft and beast kit before the bodies that capture them at init.
-for(const name of ["units/kit/loft","city/wildlife_species","city/wildlife/beast_kit",
+for(const name of ["units/kit/loft","city/wildlife_species","city/wildlife/beast_kit","city/wildlife/beast_move",
                    "city/wildlife/beast_bodies","city/wildlife/bears"])
   vm.runInContext(source(name),ctx,{filename:name});
 const species=C.WILDLIFE_SPECIES.polar_bear;

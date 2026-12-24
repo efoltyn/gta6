@@ -630,7 +630,7 @@
          body is built. Without them this pack built no canids and no chickens. */
       files: ["units/kit/loft.js", "units/kit/gait.js", "world/birdkit.js",
         "city/wildlife_species.js", "units/kit/canid.js",
-        "city/wildlife/beast_kit.js", "city/wildlife/beast_bodies.js",
+        "city/wildlife/beast_kit.js", "city/wildlife/beast_move.js", "city/wildlife/beast_bodies.js",
         "city/wildlife/forest_deer.js", "city/wildlife/bears.js",
         "city/wildlife/canines.js", "city/wildlife/apes.js",
         "city/wildlife/bigcats.js", "city/wildlife/megafauna.js",

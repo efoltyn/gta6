@@ -465,7 +465,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
 <script src="src/core/lodlights.js?v=dark1222a"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
-<script src="src/core/citystream.js?v=perf1226b"></script>
+<script src="src/core/citystream.js?v=anim1224"></script>
 <script src="src/core/seed.js?v=w09290242x"></script>
 <!-- THE MODE CAPABILITY BUS (CBZ.modeHas / worldActors / blastWorldActors).
      Turns "is this the city?" into "may I vault / may I blow up here?", so the
@@ -1508,7 +1508,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE ONE BASE PLANNER + KIT (world/basekit.js): every military base's layout and its hangars, shelters, tower, fuel farm, HESCO. Before island_military (Fort Brandt is laid out by it). -->
 <script src="src/world/basekit.js?v=fl2303+sites3+step1220+mem1220b"></script>
 <!-- ONE ARMY (city/army.js): the door to NPC War's battle core, sim and unit kit. Only the API + loader ride the page; the unit files and the war engine load when a force or Fort Brandt's motor pool needs them. -->
-<script src="src/city/army.js?v=perf1226b+man1222+run1222+cars1222+door1222+sq1222+dog1222+ends1222+walls1222+r35c"></script>
+<script src="src/city/army.js?v=anim1224+man1222+run1222+cars1222+door1222+sq1222+dog1222+ends1222+walls1222+r35c"></script>
 <!-- ONE UNIT, BUILT FOR THE CITY (city/unitmodels.js): CBZ.milModels, the one path that builds a units/vehicles machine outside the battle (Fort Brandt, the player's F-35, the airbase, The Isles' army). After army.js (its loader), before island_military. -->
 <script src="src/city/unitmodels.js?v=r35c"></script>
 <script src="src/city/island_military.js?v=fl2311+bld1122b+pr3+pr4+sites3+fences1213+impact1220+step1220+mem1220c+mem1220i+mem1220j+mem1220l+front1221"></script>
@@ -1531,7 +1531,7 @@ document.body.appendChild(b);}}catch(e){}})();
      flock is one draw. Before the flocks (wild nature, the sea scene) and the
      bestiary's chicken; it reads units/kit/loft.js (below) only when a body
      is built. -->
-<script src="src/world/birdkit.js?v=bird1122e"></script>
+<script src="src/world/birdkit.js?v=anim1224"></script>
 <!-- 4d-3. WILD NATURE — lush instanced trees forested onto the
      far backdrop relief (world/terrain.js). Self-registers as a high-order
      landmass; runs via cityWorldGeo after terrain + biomes exist. -->
@@ -1539,15 +1539,16 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- 4d-4. WILDLIFE + HUNTING + DOGS. The bestiary (defineSpecies) loads FIRST,
      then every biome batch of species, then the hunting engine and the dog
      companion system (both self-register as high-order landmasses). -->
-<script src="src/city/wildlife_rig.js?v=sea1122c+fa1221"></script>
+<script src="src/city/wildlife_rig.js?v=anim1224+fa1221"></script>
 <script src="src/city/wildlife_species.js?v=attach1"></script>
-<script src="src/city/wildlife/beast_kit.js?v=r187a"></script>
+<script src="src/city/wildlife/beast_kit.js?v=anim1224"></script>
+<script src="src/city/wildlife/beast_move.js?v=anim1224"></script>
 <!-- THE DOG FAMILY (units/kit/canid.js): every dog and wild canid in every
      mode is this one body, a breed or a species being a row of real
      measurements. Before the bestiary rows that build it; it reads
      units/kit/loft.js and gait.js (below) only when a body is built. -->
-<script src="src/units/kit/canid.js?v=landbite1122b+fa1221"></script>
-<script src="src/city/wildlife/beast_bodies.js?v=bird1122a"></script>
+<script src="src/units/kit/canid.js?v=anim1224+fa1221"></script>
+<script src="src/city/wildlife/beast_bodies.js?v=anim1224"></script>
 <script src="src/city/wildlife/forest_deer.js?v=dog1122a"></script>
 <script src="src/city/wildlife/bears.js?v=attach1+fa1221"></script>
 <script src="src/city/wildlife/canines.js?v=dog1122a"></script>
@@ -1558,22 +1559,22 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/wildlife/snow_ungulates.js?v=attach1"></script>
 <script src="src/city/wildlife/small_game.js?v=attach1"></script>
 <script src="src/city/wildlife/snakes.js?v=wild1"></script>
-<script src="src/city/wildlife/aquatic.js?v=sea1122b"></script>
+<script src="src/city/wildlife/aquatic.js?v=anim1224"></script>
 <!-- EVERY ANIMAL IS AN INDIVIDUAL: the per-individual size draw and the
      hunger scalar wildlife.js spends. Must load BEFORE the engine (it
      binds CBZ.wildlifeTraits once, at load); absent, the engine falls
      straight back to the species constant. -->
 <script src="src/city/wildlife_traits.js?v=indiv1"></script>
-<script src="src/city/wildlife.js?v=word1223&frontier1220+fa1221"></script>
+<script src="src/city/wildlife.js?v=anim1224&frontier1220+fa1221"></script>
 <script src="src/city/wildlife_tame.js?v=more1223+fa1221"></script>
 <!-- an animal is a solid body measured off its mesh, and it can jump -->
-<script src="src/city/animal_body.js?v=body1209f"></script>
+<script src="src/city/animal_body.js?v=anim1224"></script>
 <!-- THE ONE DOG: city/dogmodel.js is the dog API (CBZ.dogModel) over the dog
      family's body (units/kit/canid.js, above); city/dogbrain.js is the loyal
      dog's protector rulebook (pure); dogs.js is the actor (pet / stray /
      guard / K9) and needs both before it. The body lofts with units/kit/
      loft.js and plants its feet with units/kit/gait.js, which load first. -->
-<script src="src/units/kit/gait.js?v=cheetah1011m"></script>
+<script src="src/units/kit/gait.js?v=anim1224"></script>
 <script src="src/units/kit/quadrig.js?v=npcw1011"></script>
 <script src="src/units/kit/loft.js?v=dog1122a"></script>
 <script src="src/city/dogmodel.js?v=dog1122a"></script>
@@ -1588,7 +1589,7 @@ document.body.appendChild(b);}}catch(e){}})();
      (predatorKit, marineGape, marineHurt) is asked for at CALL time, so its
      position here is about readability, not load order. -->
 <script src="src/systems/bite_angles.js?v=biteangles1"></script>
-<script src="src/city/creature_combat.js?v=sea1122b"></script>
+<script src="src/city/creature_combat.js?v=anim1224"></script>
 <script src="src/city/companions.js?v=r42b+fa1221"></script>
 <!-- IRONJAW ARENA. arena_venue.js is the BUILDING (raked bowl, concourse,
      vomitories, roof truss, light rig, jumbotron, instanced crowd);
@@ -1693,7 +1694,7 @@ document.body.appendChild(b);}}catch(e){}})();
      real lamp that goes to whichever of them or of the headlights is on you -->
 <script src="src/city/nighttorches.js?v=war1222za+lamps1222c"></script>
 <!-- whoever stands in one of those beams: his shadow on the ground and the wall, his eyes -->
-<script src="src/city/beamshadows.js?v=milbase1222l"></script>
+<script src="src/city/beamshadows.js?v=anim1224"></script>
 <!-- a lit shop's light on its own pavement -->
 <script src="src/city/shopglow.js?v=r42a"></script>
 <!-- city/wetmirror.js: the lamps, windows, headlights and beams that lie in a wet street at night (after shopglow, nighttorches; the shader half is systems/weather.js) -->
@@ -2349,7 +2350,7 @@ document.body.appendChild(b);}}catch(e){}})();
      harvested head as a hood + a fur mantle over the shoulders. Reuses
      armor.js's measured fit (loads after it) and wildlife's species builds;
      hooks skin() + the pocket Wear verb, all degrade-safe. -->
-<script src="src/city/pelts.js?v=nodash1"></script>
+<script src="src/city/pelts.js?v=anim1224"></script>
 <!-- 4d-4. GIG + CRIMINAL ECONOMY: player gig loops + own-a-company + NPC drivers -->
 <script src="src/city/gigs.js?v=fw31-nb22"></script>
 <script src="src/city/giglife.js?v=fl2303+civ3"></script>
@@ -2482,7 +2483,7 @@ document.body.appendChild(b);}}catch(e){}})();
      from real anatomy, or the attacker's own built body; wounds.js strikes
      each tooth against the bitten body. Before wounds.js. -->
 <script src="src/systems/dentition.js?v=bite1122b"></script>
-<script src="src/systems/wounds.js?v=r41i+corpse1213+limbwrap1213"></script>
+<script src="src/systems/wounds.js?v=anim1224+corpse1213+limbwrap1213"></script>
 <!-- BLOOD IS EARNED — the disaster island's trauma ledger + cause table.
      Owner-filmed: gore fired on EVERY survival death (a man who FROZE SOLID
      sprayed arterial red) and never for the violent, physical, player-caused
@@ -2496,12 +2497,12 @@ document.body.appendChild(b);}}catch(e){}})();
      predatorHunt (stalking FSM w/ menace gauge), predatorSeize (the grab),
      predatorDread (tension bus). Medium-agnostic, so a shark and a bear run the
      same brain. After wounds.js (routes through CBZ.bodyBite). -->
-<script src="src/systems/predator.js?v=r28e+fa1221"></script>
+<script src="src/systems/predator.js?v=anim1224+fa1221"></script>
 <!-- The LAND sibling of the swim rig. Land animals had no jaw articulation and
      no spine bend at all — a bear grabbing you moved nothing. Discovery is
      geometric (no species table), so all 45 species animate from one change.
      MUST follow predator.js; without this tag the whole animation lane is dead. -->
-<script src="src/systems/predator_anim.js?v=allmain1"></script>
+<script src="src/systems/predator_anim.js?v=anim1224"></script>
 <!-- THE APE MOVE SET. A silverback shared the wolf's `maul` row, so its entire
      animated repertoire was a jaw opening on the strike envelope. This adds the
      six things a knuckle-walker actually does — charge, overhead smash,
@@ -2517,7 +2518,7 @@ document.body.appendChild(b);}}catch(e){}})();
      evidence buildGaitRig reads), so there is no species table and the 46th
      animal ragdolls for free. Declines cleanly (snakes, fish, far kills, budget
      full) and the caller falls back to CBZ.wildlifeDeathTumble. -->
-<script src="src/systems/quadruped_ragdoll.js?v=loose1"></script>
+<script src="src/systems/quadruped_ragdoll.js?v=anim1224"></script>
 <!-- The shark is thin on purpose: numbers, fin/wake proxy, locomotion. After
      predator.js AND wildlife.js so both seams exist. -->
 <script src="src/city/wildlife_shark.js?v=sea1122c"></script>

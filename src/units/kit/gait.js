@@ -41,7 +41,11 @@
        strideMax                  stride capped at strideMax * legLen (cadence rises)
        vMove, turnMove            moving when |v| > vMove or |turn| > turnMove
        turnF                      on-the-spot turning cadence (/ sqrt(K))
-       settleRate, restLift, restStep   at rest: swing finish rate, lift, re-step distance (x K) }
+       settleRate, restLift, restStep   at rest: swing finish rate, lift, re-step distance (x K)
+       pick(G, v) -> index  (optional)  the animal's own choice of gait: one gait at a time,
+                    passed into over T.passT s (0.4) instead of mixed by speed (city/wildlife/beast_move.js)
+       reach       (with pick) the stance sweep never exceeds reach * legLen: duty shrinks with speed
+       swingAt(F, u, lift)  (optional) the swinging foot's height, instead of a half sine }
    Feet order is the D.feet order; dogmodel's is FL FR HL HR.
 
    HOW AN ANIMAL FILE USES IT (e.g. src/units/species/bengal_tiger.js):
@@ -165,7 +169,7 @@
   }
   function create(D, table) {
     const T = table || DOG;
-    const G = { D: D, T: T, phase: 0, mix: mix(0, D.K, D.legLen, null, T), feet: [], moving: false };
+    const G = { D: D, T: T, phase: 0, mix: T.pick ? { w: T.gaits.map(function (g, i) { return i ? 0 : 1; }), off: T.gaits[0].off.slice(), duty: T.gaits[0].duty, f: 1, S: 0, lift: 0 } : mix(0, D.K, D.legLen, null, T), feet: [], moving: false };
     for (let i = 0; i < D.feet.length; i++) {
       G.feet.push({ i: i, sw: false, u: 0, init: false, cx: 0, cz: 0, cy: 0,
         lx: D.feet[i].x, ly: 0, lz: D.feet[i].z, sx: 0, sy: 0, sz: 0, tx: 0, tz: 0, wy: 0, stanceT: 0 });
@@ -181,8 +185,22 @@
     const gyw = ground ? ground(_w.x, _w.z) : null;
     F.wy = (gyw == null || !isFinite(gyw)) ? gy : gyw;
   }
+  // one gait at a time: the weights walk over to the picked one
+  function picked(G, dt, v) {
+    const T = G.T, gs = T.gaits, M = G.mix, n = gs.length, nf = G.feet.length, i0 = T.pick(G, v), D = G.D, av = Math.abs(v);
+    if (!G.pw) { G.pw = new Array(n).fill(0); G.pw[i0] = 1; }
+    let s = 0; const k = dt / (T.passT || 0.4);
+    for (let i = 0; i < n; i++) { const w = G.pw[i]; G.pw[i] = i === i0 ? Math.min(1, w + k) : Math.max(0, w - k); s += G.pw[i]; }
+    let duty = 0, lift = 0;
+    for (let i = 0; i < n; i++) { const w = M.w[i] = G.pw[i] / s; duty += w * gs[i].duty; lift += w * gs[i].lift; if (gs[i].key) M[gs[i].key] = w; }
+    for (let j = 0; j < nf; j++) { let o = 0; for (let i = 0; i < n; i++) o += M.w[i] * gs[i].off[j]; M.off[j] = o; }
+    const f = T.fOf(av, D.K, G);
+    if (T.reach && av * duty / f > T.reach * D.legLen) duty = T.reach * D.legLen * f / av;
+    M.duty = duty; M.f = f; M.S = av > 0 ? duty * av / f : 0; M.lift = lift * D.K; G.gait = i0;
+    return M;
+  }
   function step(G, dt, v, turn, gx, gz, h, ground, gy) {
-    const D = G.D, T = G.T || DOG, M = mix(v, D.K, D.legLen, G.mix, T), nf = G.feet.length;
+    const D = G.D, T = G.T || DOG, M = T.pick ? picked(G, dt, v) : mix(v, D.K, D.legLen, G.mix, T), nf = G.feet.length;
     gy = gy || 0;
     const moving = Math.abs(v) > T.vMove || Math.abs(turn) > T.turnMove;
     G.moving = moving;
@@ -207,10 +225,12 @@
           const u = (ph - M.duty) / (1 - M.duty);
           if (!F.sw) { F.sw = true; F.sx = F.lx; F.sz = F.lz; F.sy = F.ly; }
           F.tx = base.x + S * 0.5; F.tz = base.z;
+          // turning, it lands where the leg will be halfway through its stance
+          if (T.pick && S) { const q = turn * 0.5 * M.duty / f; F.tz += F.tx * q; F.tx -= base.z * q; }
           const e = ease(u);
           F.u = u;
           F.lx = lerp(F.sx, F.tx, e); F.lz = lerp(F.sz, F.tz, e);
-          F.ly = lerp(F.sy || 0, 0, e) + M.lift * Math.sin(PI * u);
+          F.ly = lerp(F.sy || 0, 0, e) + (T.swingAt ? T.swingAt(F, u, M.lift) : M.lift * Math.sin(PI * u));
         }
       }
     } else {

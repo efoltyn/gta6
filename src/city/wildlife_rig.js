@@ -1,12 +1,7 @@
 /* ============================================================
-   city/wildlife_rig.js — THE ANIMAL BODY RIG, SHARED.
-
-   Discovery-based gait for every species build in the bestiary: any tall,
-   thin, ground-touching child is a leg; anything stacked on its (x,z) column
-   rides along; far-forward off-ground parts are the head. Nothing here is
-   new — this is the exact rig wildlife.js discovered and animated since the
-   living-wildlife wave, MOVED OUT so a page that is not the full city can
-   walk an animal without loading the 3,700-line hunting engine.
+   city/wildlife_rig.js — WHAT EVERY ANIMAL'S DRIVER SHARES: the temperament
+   of a species (classify), how a heading becomes a facing, how a body gains
+   and loses speed, the swim rig, and the one call that moves a body with legs.
 
    CONSUMERS (the BLOCK LAW's >= 3):
      1. city/wildlife.js        — the hunting engine (unchanged behaviour;
@@ -20,7 +15,7 @@
    always degraded.
 
    Publishes:
-     CBZ.wildlifeRig = { CLASSES, classify, meshDims, buildGait, animateGait,
+     CBZ.wildlifeRig = { CLASSES, classify, buildGait, animateGait,
                          buildSwim, animateSwim, swimJaw }
      CBZ.buildSwimRig / CBZ.animateSwim / CBZ.swimJaw — the AQUATIC rig,
      moved out of the hunting engine for the same reason the gait was
@@ -103,245 +98,16 @@
   }
 
   // ============================================================
-  //  GAIT RIG — the species builds are flat groups of unnamed boxes (feet at
-  //  y=0, nose +X), so the rig is DISCOVERED, not declared: any tall, thin,
-  //  ground-touching child is a leg; anything stacked on the same (x,z)
-  //  column (feet, paw pads, the tiger's leg stripes) rides along with it.
-  //  Head parts (far-forward, off the ground) are collected for the graze
-  //  dip. Everything is cached per ACTOR (groups are per-animal; geometries
-  //  are shared and never mutated — only mesh .position moves, exactly the
-  //  dogs.js trot pattern).
+  //  A BODY WITH LEGS moves itself: city/wildlife/beast_move.js on the bones
+  //  of beast_kit.js, the dogs on units/kit/canid.js. What is left here is the
+  //  one door every page calls (the hunting engine, the arena, NPC War).
   // ============================================================
-  function meshDims(m) {
-    const p = m.geometry && m.geometry.parameters;
-    if (p && p.width != null) return { w: Math.max(p.width, p.depth || p.width), h: p.height };
-    const bb = m.geometry && (m.geometry.boundingBox || (m.geometry.computeBoundingBox(), m.geometry.boundingBox));
-    if (!bb) return null;
-    return { w: Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z), h: bb.max.y - bb.min.y };
-  }
-  function buildGaitRig(a) {
-    const sp = a.species, grp = a.group;
-    if (sp.snake || sp.aquatic) return;
-    const kids = grp.children, cols = [], rest = [];
-    let maxX = 0;
-    for (let i = 0; i < kids.length; i++) {
-      const m = kids[i]; if (!m.isMesh) continue;
-      const d = meshDims(m); if (!d) continue;
-      if (m.position.x > maxX) maxX = m.position.x;
-      const bottom = m.position.y - d.h / 2;
-      // a LEG: taller than wide, planted at the ground
-      if (d.h >= 0.14 && d.h >= d.w * 1.1 && bottom <= 0.16 && bottom >= -0.05) {
-        let col = null;
-        // a DECLARED leg (beast_kit stamps userData.leg) is one whole limb:
-        // it starts its own column, however close the other foot stands
-        const decl = m.userData && m.userData.leg;
-        for (let c = 0; c < cols.length && !decl; c++) {
-          if (Math.abs(cols[c].x - m.position.x) <= 0.14 && Math.abs(cols[c].z - m.position.z) <= 0.14) { col = cols[c]; break; }
-        }
-        if (!col) { col = { x: m.position.x, z: m.position.z, top: 0, h: d.h, parts: [] }; cols.push(col); }
-        col.top = Math.max(col.top, m.position.y + d.h / 2);
-        col.h = Math.max(col.h, d.h);
-        col.parts.push({ m: m, bx: m.position.x, by: m.position.y, rz: m.rotation.z });
-      } else {
-        rest.push({ m: m, d: d, bottom: bottom });
-      }
-    }
-    if (cols.length < 2 || cols.length > 8) return;      // no readable legs — glide
-    let anyDecl = false;
-    for (let c = 0; c < cols.length; c++) if (cols[c].parts[0].m.userData && cols[c].parts[0].m.userData.leg) anyDecl = true;
-    // sweep 2: feet / pads / leg stripes stacked on a column ride with it
-    const head = [];
-    let headMesh = null, headVol = 0;
-    for (let i = 0; i < rest.length; i++) {
-      const r = rest[i], m = r.m;
-      let joined = false;
-      // declared limbs are whole: nothing else rides a declared column (a
-      // hare's body sits right over its hind feet and would swing with them)
-      for (let c = 0; c < cols.length && !anyDecl; c++) {
-        const col = cols[c];
-        if (Math.abs(col.x - m.position.x) <= 0.13 && Math.abs(col.z - m.position.z) <= 0.13 &&
-            m.position.y - r.d.h / 2 < col.top && r.d.h <= col.h * 1.2) {
-          col.parts.push({ m: m, bx: m.position.x, by: m.position.y, rz: m.rotation.z });
-          joined = true; break;
-        }
-      }
-      // head cluster (for the graze dip): far forward, up off the ground
-      if (!joined && maxX > 0.4 && m.position.x >= maxX * 0.55 && r.bottom >= 0.3) {
-        head.push({ m: m, bx: m.position.x, by: m.position.y, bottom: r.bottom, rz: m.rotation.z });
-        // THE head box (for the aggro eyes): the biggest far-forward block.
-        const vol = r.d.w * r.d.w * r.d.h;
-        if (m.position.x >= maxX * 0.62 && vol > headVol) { headVol = vol; headMesh = m; }
-      }
-    }
-    // diagonal-gait phase: FL+RR swing together, FR+RL oppose (a trot). Two
-    // legs (birds) degrade to left/right alternation via the same XOR.
-    let legH = 0;
-    for (let c = 0; c < cols.length; c++) {
-      const col = cols[c];
-      col.diag = (((col.x >= 0) ? 1 : 0) ^ ((col.z >= 0) ? 1 : 0)) ? -1 : 1;
-      legH = Math.max(legH, col.h);
-    }
-    let dip = 0;
-    if (head.length) {
-      dip = Infinity;
-      for (let i = 0; i < head.length; i++) dip = Math.min(dip, head[i].bottom);
-      dip = Math.max(0, Math.min(1.1, dip * 0.7));
-    }
-    /* A DECLARED NECK ROOT (city/wildlife/beast_kit.js stamps userData.pivot
-       on a grazer's neck): the graze then ROTATES the whole head cluster down
-       about the withers, the way a neck actually lowers, instead of sliding
-       the head off the shoulders. The angle is solved once, here: the one
-       that brings the lowest head point to ~10 cm off the grass. */
-    // a body that declares its eyes declares which mesh IS the head (a long
-    // neck can out-bulk it, which is all the volume test below can see)
-    for (let i = 0; i < head.length; i++) { const ud = head[i].m.userData; if (ud && ud.eyes) { headMesh = head[i].m; break; } }
-    let pivot = null, grazeA = 0;
-    for (let i = 0; i < head.length; i++) { const pv = head[i].m.userData && head[i].m.userData.pivot; if (pv) { pivot = pv; break; } }
-    if (pivot && headMesh) {
-      const hb = headMesh.geometry.boundingBox || (headMesh.geometry.computeBoundingBox(), headMesh.geometry.boundingBox);
-      const tx = headMesh.position.x + hb.max.x - pivot[0], ty = headMesh.position.y + hb.min.y - pivot[1];
-      // the lowest the muzzle can go, never past ~63 degrees (the rest of a
-      // real graze is splayed forelegs, which a rigid leg cannot do)
-      let best = 1e9;
-      for (let k = 1; k <= 22; k++) {
-        const an = k * 0.05, y = pivot[1] + tx * Math.sin(-an) + ty * Math.cos(-an);
-        if (y < best) { best = y; grazeA = an; }
-        if (y <= 0.1) break;
-      }
-    } else pivot = null;
-    for (let c = 0; c < cols.length; c++) {
-      const col = cols[c];
-      // the swing hinges at the top of the leg (the hip / shoulder inside the
-      // body), so a stride ROTATES the leg instead of sliding it flat
-      col.len = Math.max(0.1, col.top * 0.9);
-    }
-    const cls = classify(sp);
-    a.gait = {
-      cols: cols, head: head.length ? head : null, dip: dip, headMesh: headMesh, pivot: pivot, grazeA: grazeA,
-      amp: Math.max(0.04, Math.min(0.3, legH * 0.32)),
-      freq: Math.max(1.4, Math.min(9, (cls.stepFreq * 2.2) / Math.max(0.22, legH * (sp.scale || 1)))),
-      step: 0, k: 0, grazeK: 0,
-    };
-  }
-
-  // ---- the per-frame gait: legs swing by DISTANCE ACTUALLY MOVED (so every
-  //      state — wander, flee, stalk, tame-follow, ridden — animates for free),
-  //      plus the class flourishes: bound hop, lumber sway, run bob, graze dip.
+  function buildGaitRig(a) { void a; }
   function gaitAnimate(a, dt) {
-    const gt = a.gait; if (!gt) return;
-    const grp = a.group, sp = a.species, cls = classify(sp);
-    const mx = grp.position.x, mz = grp.position.z;
-    const mdx = a._gpx == null ? 0 : mx - a._gpx;
-    const mdz = a._gpz == null ? 0 : mz - a._gpz;
-    const moved = Math.hypot(mdx, mdz);
-    a._gpx = mx; a._gpz = mz;
-    const walking = moved > 0.0025;
-    // Keep a cheap observable invariant for audits: any visible land animal
-    // that moved should travel along the direction its nose faces. 1.0 means
-    // exact alignment, 0 means the old sideways slide, -1 means moonwalking.
-    a._motionMoved = walking ? moved : 0;
-    if (walking) {
-      const h = a.faceH == null ? a.heading : a.faceH;
-      a._motionAlignment = (mdx / moved) * Math.cos(h) + (mdz / moved) * Math.sin(h);
-    } else a._motionAlignment = 1;
-    // stride rate rides distance moved, but is CAPPED per class (a sprinting
-    // animal lengthens its stride, it doesn't blur its legs): elephants top
-    // out ~1.6 strides/s, rabbits ~3.5.
-    const bear = /_bear$/.test(sp.id);
-    const scale = grp.scale?.x || sp.scale || 1;
-    const speed = moved / Math.max(0.001, dt);
-    if (bear && walking) {
-      // Four-beat walk into a bounding run. Shorter stance with increasing
-      // speed keeps the support paw moving backwards at ground speed.
-      gt.run = (gt.run || 0) + (Math.min(1, Math.max(0, (speed - 1.6) / 2)) - (gt.run || 0)) * Math.min(1, dt * 7);
-      gt.stride = Math.max(1.12 * scale, speed / 2.25);
-      gt.step += Math.min(moved / gt.stride, dt * 2.25) * 2 * Math.PI;
-    } else if (walking) gt.step += Math.min(Math.min(moved, 1.5) * gt.freq, dt * (cls.stepCap || 15));
-    // TERRAIN SLOPE: pitch the body to the ground it actually walks over —
-    // read from the rise along the path (zero extra floorAt calls). At this
-    // point grp.position.y is still the CLEAN ground height (flourishes are
-    // added below), so d(y)/d(travel) IS the slope under the feet.
-    const gy = grp.position.y;
-    if (!a.ridden && a._gpy != null && moved > 0.01) {
-      const rawS = Math.max(-0.45, Math.min(0.45, Math.atan2(gy - a._gpy, moved)));
-      a._slope = (a._slope || 0) + (rawS - (a._slope || 0)) * Math.min(1, dt * 5);
-    }                                                  // parked: HOLD the slope it stopped on
-    a._gpy = gy;
-    // ease the swing weight in/out so legs settle instead of snapping
-    gt.k += ((walking ? 1 : 0) - gt.k) * Math.min(1, dt * 8);
-    if (gt.k > 0.02) {
-      const sw = Math.sin(gt.step) * gt.amp * gt.k;
-      const lift = gt.amp * 0.35 * gt.k;
-      for (let c = 0; c < gt.cols.length; c++) {
-        const col = gt.cols[c];
-        let s = sw * col.diag, up = Math.max(0, Math.sin(gt.step + (col.diag > 0 ? 0 : Math.PI))) * lift;
-        if (bear && gt.stride) {
-          const run = gt.run, stance = 0.61 - run * 0.26;
-          const phase = (gt.step / (2 * Math.PI) + (col.x > 0 ? 0.25 + run * 0.23 : 0)
-                         + (col.z > 0 ? 0.5 - run * 0.39 : 0)) % 1;
-          const t = Math.max(0, (phase - stance) / (1 - stance));
-          const travel = phase < stance ? 0.5 - phase / stance : t*t*(3-2*t) - 0.5;
-          s = travel * stance * gt.stride / scale * gt.k;
-          up = Math.sin(Math.PI * t) * (0.085 + run * 0.11) * gt.k;
-        }
-        const an = bear ? Math.asin(Math.max(-0.9, Math.min(0.9, s / col.len))) : s / col.len;
-        const ca = Math.cos(an), sa = Math.sin(an);
-        if (bear) up -= col.len * (1 - ca);
-        for (let p = 0; p < col.parts.length; p++) {
-          const pt = col.parts[p];
-          const rx = pt.bx - col.x, ry = pt.by - col.top;
-          pt.m.position.x = col.x + rx * ca - ry * sa;
-          pt.m.position.y = col.top + rx * sa + ry * ca + up;
-          pt.m.rotation.z = pt.rz + an;
-        }
-      }
-    } else if (gt.k <= 0.02 && gt._setl !== 1) {
-      gt._setl = 1;
-      for (let c = 0; c < gt.cols.length; c++) {
-        const col = gt.cols[c];
-        for (let p = 0; p < col.parts.length; p++) { const pt = col.parts[p]; pt.m.position.x = pt.bx; pt.m.position.y = pt.by; pt.m.rotation.z = pt.rz; }
-      }
-    }
-    if (walking) gt._setl = 0;
-    // class flourishes on the GROUP (after tick set y to ground level):
-    const fleeing = a.state === "flee" || a.state === "charge";
-    if (walking) {
-      if (cls.hop && (fleeing || sp._hopAlways)) {
-        grp.position.y += Math.abs(Math.sin(gt.step * 0.5)) * cls.hop * (sp.scale || 1) * 2.2;   // the BOUND
-      } else if (cls.bob) {
-        grp.position.y += Math.abs(Math.sin(gt.step)) * cls.bob * (sp.scale || 1) * gt.k;
-      }
-    }
-    // body pitch = terrain slope + the lumbering rock (bears) — one composed
-    // write, and only while no flinch/attack owns the transform.
-    if ((a._flinchT || 0) <= 0 && (a._atkAnim == null || a._atkAnim < 0)) {
-      const swayV = (walking && cls.sway) ? Math.sin(gt.step * 0.5) * cls.sway * gt.k : 0;
-      grp.rotation.z = (a._slope || 0) + swayV;
-    }
-    // graze dip: the head cluster eases down to the grass and back up
-    if (gt.head) {
-      const want = (a.state === "graze") ? 1 : 0;
-      gt.grazeK += (want - gt.grazeK) * Math.min(1, dt * 3);
-      if (gt.grazeK > 0.01 || gt._setg === 1) {
-        gt._setg = gt.grazeK > 0.01 ? 1 : 0;
-        if (gt.pivot) {
-          const an = -gt.grazeA * gt.grazeK, ca = Math.cos(an), sa = Math.sin(an), px = gt.pivot[0], py = gt.pivot[1];
-          for (let i = 0; i < gt.head.length; i++) {
-            const h = gt.head[i], rx = h.bx - px, ry = h.by - py;
-            h.m.position.x = px + rx * ca - ry * sa;
-            h.m.position.y = py + rx * sa + ry * ca;
-            h.m.rotation.z = h.rz + an;
-          }
-        } else {
-          const dy = gt.dip * gt.grazeK, dx = gt.dip * 0.3 * gt.grazeK;
-          for (let i = 0; i < gt.head.length; i++) {
-            const h = gt.head[i];
-            h.m.position.y = h.by - dy;
-            h.m.position.x = h.bx + dx;
-          }
-        }
-      }
-    }
+    const ud = a.group && a.group.userData; if (!ud) return;
+    if (ud.beast) CBZ.beastMove.actor(a, dt);
+    else if (ud.snakeRig) CBZ.beastMove.snake(a, dt);
+    else if (ud.canid && a.species && a.species.animate) a.species.animate(a, dt);
   }
 
   // ============================================================
@@ -870,7 +636,6 @@
   CBZ.wildlifeRig = {
     CLASSES: CLASSES,
     classify: classify,
-    meshDims: meshDims,
     buildGait: buildGaitRig,
     animateGait: gaitAnimate,
     buildSwim: buildSwimRig,

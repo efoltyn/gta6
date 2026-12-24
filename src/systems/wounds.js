@@ -4239,6 +4239,8 @@
       }
       return;
     }
+    const bs = ud.beast;
+    if (bs && bs.lod) { bs.mesh.geometry = bs.T.geo[0]; bs.lod = 0; bs.lodT = Math.max(bs.lodT || 0, 0.4); }
     const cr = ud.canidRig;
     if (cr && cr.lod && CBZ.canid && typeof CBZ.canid.collar === "function") {
       cr.lod = 0;

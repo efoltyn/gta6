@@ -621,7 +621,12 @@
   }
   CBZ.wildlifeFillBody = fillBody;
   // a body of its kind that belongs to nobody (src/frontier/far_forms.js makes the far one of it)
-  CBZ.wildlifeStill = function (a) { let b = null; try { b = a.species.build({ THREE: THREE, mat: mat, rng: seededRng(a.home.x, a.home.z) }); } catch (e) {} return b || fallbackMesh(a.species); };
+  CBZ.wildlifeStill = function (a) {
+    let b = null; try { b = a.species.build({ THREE: THREE, mat: mat, rng: seededRng(a.home.x, a.home.z) }); } catch (e) {}
+    const r = b && b.userData.beast;
+    if (r) { const m = new THREE.Mesh(CBZ.beastKit.far(r.T), r.mesh.material); m.scale.copy(r.mesh.scale); const g = new THREE.Group(); g.add(m); g.userData.farOf = r.T; return g; }
+    return b || fallbackMesh(a.species);
+  };
 
   /* ...AND GIVEN BACK when the animal is far again (draw radius + 400 m):
      its own geometries leave the GPU, the group is empty again, the record
@@ -933,76 +938,6 @@
   // reaches every game and every visual preset.
   const buildSwimRig = RIG.buildSwim;
   const animateSwim = RIG.animateSwim;
-
-  // ============================================================
-  //  AGGRO EYES — the Minecraft-wolf moment: the eyes of a hunting predator
-  //  GLOW RED. Unlit MeshBasicMaterial so they read at gameplay distance in
-  //  any light; created lazily on the discovered head box the first time an
-  //  animal aggros, swollen slightly bigger the moment it commits to the
-  //  charge. Off in stalk-free states and on death.
-  // ============================================================
-  let eyeMat = null;
-  function aggroEyeMat() {
-    if (!eyeMat) eyeMat = new THREE.MeshBasicMaterial({ color: 0xff2015 });
-    return eyeMat;
-  }
-  function makeEyes(a) {
-    const hm = a.gait && a.gait.headMesh;
-    if (!hm || !hm.geometry) return null;
-    // a beast-kit head declares its real eyes (mesh-local [x, y, z, r]): the
-    // glow sits ON them, not on the corners of a box that no longer exists
-    const de = hm.userData && hm.userData.eyes;
-    if (de && de.length) {
-      const out = [];
-      for (let i = 0; i < de.length; i++) {
-        const r = Math.max(0.02, de[i][3] * 1.15);
-        const e = new THREE.Mesh(CBZ.boxGeom(r * 1.6, r * 1.3, r * 1.6), aggroEyeMat());
-        e.position.set(de[i][0], de[i][1], de[i][2]);
-        e.visible = false;
-        hm.add(e);
-        out.push(e);
-      }
-      return out;
-    }
-    const p = hm.geometry.parameters || {};
-    const w = p.width || 0.4, h = p.height || 0.4, dep = p.depth || 0.4;
-    const s = Math.max(0.07, Math.min(0.17, dep * 0.26));
-    const eyes = [];
-    for (let sgn = -1; sgn <= 1; sgn += 2) {
-      const e = new THREE.Mesh(CBZ.boxGeom(s, s, s), aggroEyeMat());
-      // straddle the front-top CORNERS so the glow pokes out of the front
-      // AND side faces — readable head-on, in profile, and three-quarter.
-      e.position.set(w / 2 - s * 0.1, h * 0.22, sgn * (dep / 2 - s * 0.1));
-      e.visible = false;
-      hm.add(e);                                   // rides every head dip/turn
-      eyes.push(e);
-    }
-    return eyes;
-  }
-  /* THE EYES ARE A HUNGER READ TOO. Charging and stalking light them as they
-     always did; on top of that a predator that is genuinely STARVING carries
-     them lit while it is merely cruising, so the shape moving along the
-     treeline at night tells you what it wants before it has decided who. A
-     fed one is dark, which is the whole difference. Costs nothing:
-     setAggroEyes early-returns unless the mode actually changed, and the
-     hunger drive behind it is a cached scratch re-derived every few seconds. */
-  const EYE_STARVED = 0.82;
-  function eyeMode(a) {
-    if (a.state === "charge") return 2;
-    if (a.state === "stalk") return 1;
-    return (HUNGER(a) >= EYE_STARVED && a.species && predSpecies(a.species)) ? 1 : 0;
-  }
-
-  function setAggroEyes(a, mode) {   // 0 off · 1 stalking (lit) · 2 charging (lit + swollen)
-    if (a._eyeMode === mode) return;
-    a._eyeMode = mode;
-    if (!a._eyes && mode) a._eyes = makeEyes(a);
-    const eyes = a._eyes; if (!eyes) return;
-    for (let i = 0; i < eyes.length; i++) {
-      eyes[i].visible = mode > 0;
-      eyes[i].scale.setScalar(mode === 2 ? 1.5 : 1);
-    }
-  }
 
   // ---- matrix LOD: a hidden animal's subtree stops paying r128's per-frame
   //      updateMatrix() tax (the whole point of core/staticfreeze.js — we keep
@@ -1318,6 +1253,7 @@
     const dmg = Math.max(1, Math.round((w && w.damage || 20) * (hit && hit.head ? (w && w.headMult || 2) : 1) * fall));
     a.hitCount++;
     a.hp -= dmg;
+    a._hitAt = hit && hit.point ? { x: hit.point.x, y: hit.point.y, z: hit.point.z } : null;    // (beast_move: it flinches from there, and limps on a hit leg)
     /* SOMETHING IS BITING THE THING YOU ARE RIDING. This is the single funnel
        every damage class already arrives through (see the long note further
        down), so it is the one place that can tell the rider they are being
@@ -1667,7 +1603,6 @@
   function killAnimal(a, hit, w) {
     a.dead = true; a.ko = 0; a.state = "dead"; a.hp = 0;
     a.skinnable = true; a.skinT = CARCASS_LINGER;
-    if (LIVE()) setAggroEyes(a, 0);          // the light goes out
     // a dead shark stops being ticked, so its surface proxy must be told to go
     // down with it — otherwise the fin hangs on the water forever.
     if (CBZ.sharkFinDrop) { try { CBZ.sharkFinDrop(a); } catch (e) {} }
@@ -2245,6 +2180,7 @@
     const trMax = ((panicTurn ? 6.5 : 3.0) / (1 + SZ(a) * 0.3)) * dt;
     if (fd > trMax) fd = trMax; else if (fd < -trMax) fd = -trMax;
     a.faceH += fd;
+    if (CBZ.beastMove && CBZ.beastMove.busyLying(a)) { speed = 0; a.faceH -= fd; }
     if (CBZ.animalPace) speed = CBZ.animalPace(a, speed, a.heading - a.faceH, dt);
     // integrate ALONG THE FACING + the home fence. A COMMITTED hunter (state
     // "charge", which predatorHunt sets for bump/rush/seize) ignores the fence
@@ -2283,7 +2219,6 @@
       }
     }
     grp.position.y = groundY(grp.position.x, grp.position.z);
-    if (a.state === "stalk") grp.position.y -= 0.09 * SZ(a);   // the crouch
     faceAnimalHeading(grp, a.faceH);
     return moved;
   }
@@ -3137,7 +3072,6 @@
       // written a.state, so this is the same frame, not one behind — and a
       // STARVING predator's are lit before it has picked anything, which is
       // the one hunger cue that carries at night and across water.
-      setAggroEyes(a, eyeMode(a));
       // settle any leftover strike pitch between swings, or a bear that
       // swung once keeps its nose in the dirt for the rest of the encounter.
       if (grp.rotation.x !== 0 && (a._atkAnim == null || a._atkAnim < 0)) grp.rotation.x *= Math.max(0, 1 - dt * 6);
@@ -3153,30 +3087,7 @@
   //  anaconda CONSTRICTS on contact. All allocation-free, reading the cached
   //  segment refs (a.segs / a.hood / a.rattle) the build() registered.
   // ============================================================
-  function snakeAnimate(a, dt) {
-    const segs = a.segs; if (!segs || !segs.length) return;
-    const striking = a.strikeAnim > 0;
-    const waveSpd = a.state === "flee" ? 12 : (a.reared ? 2.5 : 5.5);
-    a.phase += dt * waveSpd;
-    const amp = a.reared ? 0.05 : 0.17 * (a.moving ? 1 : 0.35);
-    for (let i = 0; i < segs.length; i++) {
-      const s = segs[i]; if (!s) continue;
-      // base: laid out behind the head along local −X; head (i=0) lunges on a strike
-      s.position.x = -i * a.spacing + (striking && i < 3 ? (3 - i) * a.spacing * 1.0 * a.strikeAnim : 0);
-      s.position.z = Math.sin(a.phase - i * 0.7) * amp * Math.min(1, i / 2 + 0.35);
-      s.position.y = (a.reared && i < a.rear) ? a.baseY + (a.rear - i) * a.spacing * 0.85 : a.baseY;
-    }
-    // each segment faces along the curve toward the one ahead of it, so the
-    // lofted body bends with the wave instead of sliding sideways in steps
-    for (let i = segs.length - 1; i >= 1; i--) {
-      const s = segs[i], f = segs[i - 1]; if (!s || !f) continue;
-      s.rotation.y = -Math.atan2(f.position.z - s.position.z, f.position.x - s.position.x);
-    }
-    if (segs[0] && segs[1]) segs[0].rotation.y = segs[1].rotation.y;
-    if (a.strikeAnim > 0) a.strikeAnim = Math.max(0, a.strikeAnim - dt * 4);
-    if (a.hood) { const f = a.reared ? 1 : 0.12; for (let h = 0; h < a.hood.length; h++) if (a.hood[h]) a.hood[h].scale.setScalar(f); }
-    if (a.rattle && (a.reared || a.alarm > 0.1)) a.rattle.rotation.y += Math.sin(a.phase * 3.5) * 0.6;   // the shake rides the yaw set above
-  }
+  function snakeAnimate(a, dt) { gaitAnimate(a, dt); }
 
   function snakeTick(a, dt, P) {
     const sp = a.species, grp = a.group;
@@ -3261,12 +3172,10 @@
 
   function landLive(a, dt, P) {
     const sp = a.species, grp = a.group, cls = classify(sp);
-    // the Minecraft read: hunting eyes glow red (BEFORE the flinch return, so
-    // a shot wolf lights up on the very frame it turns on you).
-    setAggroEyes(a, eyeMode(a));
     // hit recoil owns the transform while it lasts; the state resumes after.
-    if ((a._flinchT || 0) > 0) { if (CBZ.creatureAnimateFlinch) CBZ.creatureAnimateFlinch(a, dt); return; }
+    if ((a._flinchT || 0) > 0) { if (CBZ.creatureAnimateFlinch) CBZ.creatureAnimateFlinch(a, dt); gaitAnimate(a, dt); return; }
     if (a.alarm > 0) a.alarm -= dt;
+    if (a._rest && a.state !== "idle") a._rest = 0;
     // THE SHARED PREDATOR BRAIN gets first refusal on every hunter. When it is
     // engaged it owns the transform for the frame (stalk / circle / bump /
     // vanish / rush / seize / disengage, plus the gait) and the FSM below is
@@ -3337,11 +3246,14 @@
     // ---- per-state steering ---------------------------------------------
     let spd = 0;
     if (a.state === "graze") {
-      if (a.stateT <= 0) { a.state = "wander"; a.stateT = 2 + Math.random() * 3; }
+      // eating, it takes a step on now and then
+      if (!a.snake && (a._feedT || 0) <= 0 && !a._drink) { a._stepT = (a._stepT == null ? 2 + Math.random() * 3 : a._stepT) - dt; if (a._stepT < 0) { spd = 0.28 * Math.sqrt(SZ(a)); if (a._stepT < -1.4) a._stepT = 2.5 + Math.random() * 4; } }
+      if (a.stateT <= 0) { a._drink = false; a.state = "wander"; a.stateT = 2 + Math.random() * 3; }
     } else if (a.state === "idle") {
       // A real pause: feet and gait settle while the body can make one small,
       // gradual look-turn. Threat sensing above still interrupts instantly.
-      if (!a._idleTurned && a.stateT > 0) {
+      if (a._rest) { a._rest += dt / 20; if (a.alarm > 0 || (hr && hr.panic > 0.3) || a.stateT <= 0) { a._rest = 0; a.stateT = Math.min(a.stateT, 0.5); } }
+      else if (!a._idleTurned && a.stateT > 0) {
         a._idleTurned = true;
         a.heading += (Math.random() - 0.5) * 0.7;
       }
@@ -3444,6 +3356,9 @@
         const stopRoll = Math.random();
         if (stopRoll < grazeP && (!hr || hr.panic <= 0.3) && a.alarm <= 0) {
           a.state = "graze";                           // stop & put the head down
+          // at the water's edge it drinks
+          a._drink = false;
+          if (CBZ.cityWaterDepthAt) { const r = 1.3 * SZ(a), wd = CBZ.cityWaterDepthAt(grp.position.x + Math.cos(a.faceH || a.heading) * r, grp.position.z + Math.sin(a.faceH || a.heading) * r); a._drink = wd > 0.02 && wd < 3; }
           a.stateT = (cls.grazeT[0] + Math.random() * (cls.grazeT[1] - cls.grazeT[0])) *
                      (eats ? hd.loiter : 1);
           spd = 0;
@@ -3451,6 +3366,8 @@
           a.state = "idle";                            // stand, listen, turn, then continue
           a.stateT = (1.4 + Math.random() * 3.2) * hd.loiter;
           a._idleTurned = false;
+          // some of its stops are a rest: it lies down, by night more often, and sleeps
+          if (grp.userData.beast && Math.random() < 0.3 + 0.5 * (CBZ.nightAmount || 0) && nearP > sq((sp.spook || 18) * 1.6)) { a._rest = 0.01; a.stateT = 30 + Math.random() * 60; }
           spd = 0;
         } else {
           // RESTLESS. A hungry animal re-aims twice as often and swings its
@@ -3538,6 +3455,7 @@
       const hearR = cls.hearR || 45;
       const dx = a.pos.x - x, dz = a.pos.z - z, d2 = dx * dx + dz * dz;
       if (d2 > hearR * hearR) continue;
+      a._hearT = 2.5; a._hearX = x; a._hearZ = z;                 // its head and ears go to it
       if (a.snake) { a.alarm = Math.max(a.alarm, 3); continue; }   // snakes coil, they don't run
       // never interrupt/downgrade a committed animal — just keep it hot.
       if (a.state === "flee" || a.state === "charge" || a.state === "stalk" || (a._flinchT || 0) > 0) {
@@ -4518,6 +4436,7 @@
           grp.rotation.x = (a._dieX0 || 0) * (1 - e);
           if (a._dieT <= 0) a._dieT = null;
         }
+        if (grp.visible !== false && !a.snake && !sp.aquatic) gaitAnimate(a, dt);        // (slack bones, and out of the ground)
         a.skinT -= dt;
         if (a.skinT <= 0) { removeCarcass(a); i--; continue; }
         // gently sink a skinned husk before it's culled.
@@ -4545,6 +4464,7 @@
       if (a.tamed && !sp.aquatic && !a._seizedBy && !a._jawHeld) {
         if (a._flinchT > 0 && !a.companionBusy && CBZ.creatureAnimateFlinch) {
           CBZ.creatureAnimateFlinch(a, dt);
+          gaitAnimate(a, dt);
           continue;
         }
         if (CBZ.cityTameFollow) CBZ.cityTameFollow(a, dt);
