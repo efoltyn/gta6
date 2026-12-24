@@ -907,7 +907,7 @@ document.body.appendChild(b);}}catch(e){}})();
      interactions.js's cameras multiply by, so darkness is priced once.
      After cellblock/guards/searchlight/npc (all read at parse), before the
      detection sweep that consumes the result. -->
-<script src="src/systems/prisonschedule.js?v=big1225+jail4"></script>
+<script src="src/systems/prisonschedule.js?v=big1225+jail5"></script>
 <script src="src/systems/prisonnight.js?v=dark1222e"></script>
 <!-- THE PLAYER'S FLASHLIGHT: owning a Guard Torch (prison) or a Flashlight
      (city) buys one shadowless SpotLight + floor pool, toggled through
@@ -957,7 +957,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/reality.js?v=support1"></script>
 <script src="src/systems/npcgrid.js?v=scale2"></script>
 <script src="src/systems/camera.js?v=big1225+ceil1210+duck1210+fa1221"></script>
-<script src="src/systems/physics.js?v=big1225+fall1208+arms1208b+reach1209+gnd1209+cage1210+ceil1210+duck1210+drag1212+corpse1213+impact1220+mem1220c+chop1222+deck1224"></script>
+<script src="src/systems/physics.js?v=big1225+fall1208+arms1208b+reach1209+gnd1209+cage1210+ceil1210+duck1210+drag1212+corpse1213+impact1220+mem1220c+chop1222+jail5"></script>
 <script src="src/systems/doorleaf.js?v=leaf1209+gap1210+box1210"></script>
 <script src="src/systems/meshcollider.js?v=meshcol1+gnd1209"></script>
 <!-- THE ONE MOVER (CBZ.bodyMove) every human body is moved through, and the per-frame net (onUpdate 99.97) that puts back anything that crossed a wall. After physics.js (sweepCircle/collide/walkGroundAt). -->
@@ -1759,7 +1759,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/carinstances.js?v=surf1223+nat3+front1221"></script>
 <script src="src/city/carparks.js?v=l3d2veh+aptflow1209+bagbody1210"></script>
 <script src="src/city/playerair.js?v=fixes63+fx1029"></script>
-<script src="src/city/playeraircraft.js?v=big1225+r42a+bang1222a+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i+front1221+fly1221+ditch1221e+jail4"></script>
+<script src="src/city/playeraircraft.js?v=big1225+r42a+bang1222a+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i+front1221+fly1221+ditch1221e+jail5"></script>
 <!-- COCKPIT: diegetic aircraft interiors. Airframes author ZERO lines — the
      spec generator derives ~40 numbers from what already exists, taking the
      eye point from geometry the artists already placed (the modelled captain's
@@ -1865,7 +1865,7 @@ document.body.appendChild(b);}}catch(e){}})();
      hit and a flight can be planned over: CBZ.airspace.topNear / ringTop /
      sweep / sweepAirframe. Read by playeraircraft.js, airtraffic.js and
      systems/airline.js at runtime; needs nothing loaded before it. -->
-<script src="src/city/airspace.js?v=perf1222g+aircol1214"></script>
+<script src="src/city/airspace.js?v=perf1222g+aircol1214+jail5"></script>
 <!-- ambient civilian air traffic (GA prop planes + a light heli orbiting the
      city, banking into their turns) — pure atmosphere, deterministic, gated by
      CBZ.CONFIG.AIR_TRAFFIC_AMBIENT -->
@@ -3247,7 +3247,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- the jail of the jail game in Red Bluff: who is sentenced goes there and comes out into the same country -->
 <script src="src/frontier/jail.js?v=big1225+jail4"></script>
 <!-- a pilot who can be rung from the yard, and what the prison does about it -->
-<script src="src/frontier/jail_heli.js?v=1+jail4"></script>
+<script src="src/frontier/jail_heli.js?v=1+jail5"></script>
 <!-- into the prison from outside: a visit, a colleague, a charge on the door; and whoever is held there -->
 <script src="src/frontier/jail_visit.js?v=1+jail4"></script>
 <script src="src/frontier/port.js?v=nv1224b"></script>
