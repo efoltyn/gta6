@@ -357,15 +357,31 @@
     im.userData.glassPool = true; im.userData.packFar = 1;      // (core/drawpack.js: gone where its building stands as a far copy)
     return im;
   }
+  /* A POOL IS ITS PARCEL'S. What waits for a pool is often flushed by somebody else: the next parcel makes room for its own before
+     it begins, and a shop fitted out as one walks up to it files its panes when nobody is counting. Such a pool was on no
+     parcel's list, and stood, empty of houses, for ever: 246 of them with 16 MB of places after three rounds of two towns
+     (Frontier, 24 Dec 2026). Each thing that waits knows whose it is (CBZ._texOwner, core/citystream.js capture), or whose house
+     it hangs on; every parcel gets pools of its own, and they are handed to it (streamGive). */
+  const ownerNow = () => { const j = CBZ._texOwner; return j && typeof j.state === "string" && j.rect ? j : null; };
+  function eachOwner(batch, make) {
+    const by = new Map();
+    for (const r of batch) { const j = r._own || (CBZ.streamOwnerOf && r._grp ? CBZ.streamOwnerOf(r._grp) : null); let a = by.get(j); if (!a) by.set(j, a = []); a.push(r); r._own = null; }
+    by.forEach(function (recs, j) { if (j && j.state === "queued" && !j._acc && j !== CBZ._texOwner) return; make(recs, j); });      // (its parcel has gone meanwhile: nobody needs them)
+  }
+  function give(im, j) { if (j && j !== CBZ._texOwner && CBZ.streamGive) CBZ.streamGive(j, im); }
+  CBZ.poolOwner = ownerNow; CBZ.poolsByOwner = eachOwner; CBZ.poolGive = give;      // (city/facade_openings.js: the house numbers)
+  const arenaRoot = () => (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ._cityRootBuilding || CBZ.scene;
   function buildGlassPools() {
     if (!pendingGlass.length) return;
-    const batch = pendingGlass; pendingGlass = [];
+    const batch = pendingGlass; pendingGlass = []; eachOwner(batch, glassPoolsOf);
+  }
+  function glassPoolsOf(batch, owner) {
     // parent the pools to the city root (the building groups' parent) so they
     // inherit the mode-visibility toggle. Records hold WORLD coords and the
     // root is at identity (the collider math proves it), so no re-basing.
     let root = null;
     for (const r of batch) { if (r._grp && r._grp.parent) { root = r._grp.parent; break; } }
-    if (!root || root === CBZ.scene) root = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
+    if (!root || root === CBZ.scene) root = arenaRoot();
     const mats = tintMats(), rmats = reflectMats();
     // partition by (tint, kind, sector) — see the sectored-pools note above.
     const buckets = new Map(), litBuckets = new Map();
@@ -386,7 +402,7 @@
         im.setMatrixAt(i, r.shattered ? _zeroM : paneMatrix(r));
       }
       im.instanceMatrix.needsUpdate = true;
-      root.add(im); glassPools.push(im);
+      root.add(im); glassPools.push(im); give(im, owner);
     });
     const litAll = [];
     litBuckets.forEach(function (recs) {
@@ -403,7 +419,7 @@
       lp.userData.litCapacity = recs.length;
       if (!glassNightOn) lp.count = 0;
       litPools.push(lp);
-      root.add(lp); glassPools.push(lp);
+      root.add(lp); glassPools.push(lp); give(lp, owner);
     });
     // a build landing mid-night flips its lit panes on immediately
     if (glassNightOn) for (const r of litAll) if (!r.shattered) paneShow(r, true);
@@ -411,7 +427,8 @@
     // pane, handing over by the pane's size on screen (it takes over as the
     // pane itself goes under a few pixels)
     if (CBZ.lodLights && litAll.length) {
-      CBZ.lodLights.lights("panes:" + (++_lodPaneBatch), litAll.map(function (r) {
+      const key = "panes:" + (++_lodPaneBatch); if (owner) (owner.lamps || (owner.lamps = [])).push(key);      // (dropped with the parcel: core/citystream.js freeOne)
+      CBZ.lodLights.lights(key, litAll.map(function (r) {
         return { x: r.x, y: r.y, z: r.z, c: 0xffc77a, s: Math.max(0.8, 2 * Math.max(r.hw, r.hd)), g: 2.6, f: -2.5 };
       }));
     }
@@ -433,17 +450,19 @@
   let trimCount = 0;
   let pendingTrim = [];
   function addTrim(group, lx, ly, lz, bw, bh, bd, col, ox, oz) {
-    const rec = { x: ox + lx, y: ly, z: oz + lz, hw: bw / 2, hh: bh / 2, hd: bd / 2, col: gradeHex(col >>> 0), pool: null, inst: -1, _grp: group };
+    const rec = { x: ox + lx, y: ly, z: oz + lz, hw: bw / 2, hh: bh / 2, hd: bd / 2, col: gradeHex(col >>> 0), pool: null, inst: -1, _grp: group, _own: ownerNow() };
     pendingTrim.push(rec); trimCount++;
     return rec;
   }
   const _trimC = new THREE.Color();
   function buildTrimPools() {
     if (!pendingTrim.length) return;
-    const batch = pendingTrim; pendingTrim = [];
+    const batch = pendingTrim; pendingTrim = []; eachOwner(batch, trimPoolsOf);
+  }
+  function trimPoolsOf(batch, owner) {
     let root = null;
     for (const r of batch) { if (r._grp && r._grp.parent) { root = CBZ.poolIdentityHost ? (CBZ.poolIdentityHost(r._grp) || r._grp.parent) : r._grp.parent; break; } }
-    if (!root) root = CBZ.scene;
+    if (!root || root === CBZ.scene) root = arenaRoot();
     if (!root) return;
     const bySect = new Map();
     const TRIM_SECT = CBZ.deviceClass === "phone" ? 192 : 48;      // (a phone is sent bar by bar, core/drawpack.js: small sectors only cost draws)
@@ -483,7 +502,7 @@
       im.userData.packFar = 1;
       // Keep window frames, mullions, sills, lintels, canopies & stoops across street blocks.
       im.userData.drawDist = CBZ.isMobileDevice ? 85 : 160;
-      root.add(im); glassPools.push(im);
+      root.add(im); glassPools.push(im); give(im, owner);
     });
   }
   CBZ.cityTrimStats = function () { return { recs: trimCount, pending: pendingTrim.length }; };
@@ -506,7 +525,7 @@
   const masonryPools = [];
   let pendingMasonry = [];
   function addMasonryTile(group, lx, ly, lz, bw, bh, bd, cwid, ox, oz) {
-    pendingMasonry.push({ x: ox + lx, y: ly, z: oz + lz, hw: bw / 2, hh: bh / 2, hd: bd / 2, cw: cwid, _grp: group });
+    pendingMasonry.push({ x: ox + lx, y: ly, z: oz + lz, hw: bw / 2, hh: bh / 2, hd: bd / 2, cw: cwid, _grp: group, _own: ownerNow() });
   }
   // like pooledIM, but the veneer is a LIT surface that must take the sun's
   // shadow (a brick band that ignores shadows reads as a decal), and it draws
@@ -543,9 +562,14 @@
     if (!pendingMasonry.length) return;
     const batch = pendingMasonry; pendingMasonry = [];
     if (!CBZ.masonryMat) return;                       // textures module absent → geometry-only masonry
+    eachOwner(batch, masonryPoolsOf);
+    hookMasonryQuality();
+    if (CBZ.getQualityLevel && CBZ.getQualityLevel() <= 0) masonryTier(0);
+  }
+  function masonryPoolsOf(batch, owner) {
     let root = null;
     for (const r of batch) { if (r._grp && r._grp.parent) { root = r._grp.parent; break; } }
-    if (!root || root === CBZ.scene) root = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
+    if (!root || root === CBZ.scene) root = arenaRoot();
     const byKS = new Map();
     for (const r of batch) {
       const k = r.cw + "|" + sectorKey(r);
@@ -564,10 +588,8 @@
         im.setMatrixAt(i, _pM.compose(_pPos, _pQ, _pScl));
       }
       im.instanceMatrix.needsUpdate = true;
-      root.add(im); masonryPools.push(im);
+      root.add(im); masonryPools.push(im); give(im, owner);
     });
-    hookMasonryQuality();
-    if (CBZ.getQualityLevel && CBZ.getQualityLevel() <= 0) masonryTier(0);
   }
   // ONE writer for the veneer's tier visibility. `cullLocked` tells
   // core/farcull.js that somebody else owns this object's hidden state, so its
@@ -1331,7 +1353,7 @@
         if ((hsh - Math.floor(hsh)) < 0.15) rec.lit = true;
       }
       rec._grp = group;
-      pendingGlass.push(rec);
+      rec._own = ownerNow(); pendingGlass.push(rec);
     }
     cityGlass.push(rec); if (list) list.push(rec);
     return rec.mesh;
