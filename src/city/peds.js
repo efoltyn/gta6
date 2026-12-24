@@ -9370,7 +9370,9 @@
       // Fast O(1) short-circuit via conservative software building-box depth buffer
       // before paying for an expensive losBlockers raycast past 40 m.
       const occFast = d2 > 40 * 40 && CBZ.isSphereOccluded && CBZ.isSphereOccluded(p.pos.x, (p.pos.y || 0) + 1.05, p.pos.z, 1.35);
-      const ok = occFast || !CBZ.npcTransitionSafe || CBZ.npcTransitionSafe(p.pos.x, p.pos.z, { minDistance: 0, maxDistance: 1e9, y: (p.pos.y || 0) + 1.05, occlusion: d2 > 40 * 40 });
+      // (who sits in an aeroplane has a hull about him, as long as you are not in there with him. Half a cabin was never shown:
+      // whoever was on the side you came from was in your view)
+      const ok = occFast || p._aircraftCabin && !(CBZ.cityCabinAboard && CBZ.cityCabinAboard()) || !CBZ.npcTransitionSafe || CBZ.npcTransitionSafe(p.pos.x, p.pos.z, { minDistance: 0, maxDistance: 1e9, y: (p.pos.y || 0) + 1.05, occlusion: d2 > 40 * 40 });
       if (ok) {
         p._spawnHidden = false; p._hidT = 0;
         if (CBZ.npcRevealStats) CBZ.npcRevealStats.revealed++;
