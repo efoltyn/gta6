@@ -462,15 +462,40 @@
     freeGL(a); const n = stays(new a.constructor(a.array, a.itemSize, a.normalized)); if (a.meshPerAttribute) n.meshPerAttribute = a.meshPerAttribute; g.setAttribute(k, n); if (n.isInstancedBufferAttribute) g._maxInstanceCount = undefined; return n;
   }
   // a buffer for n items; grown by half again, the old one given back
-  function room(rec, slot, n, size, T, Attr) {
+  /* WHAT THE CARD HAS IS NOT KEPT HERE TOO. Each set of picks had its array beside its buffer, half as large again as it had
+     to be, and nobody read it: the next gathering writes it all anew. 11 MB of them on a phone in one street (weighed 22 Dec
+     2026). Now the array goes when the card has taken it (three calls onUploadCallback), and what is gathered after that is
+     written in a table all share, one for each kind, and is sent from there at once. */
+  /* Which of the two it is stands on the buffer (_cbzRoom), and is not told by the length of its array: a pick of one thing
+     that carries one number fits the empty array too, was written there and marked as new, and three threw at the size
+     (Juniper airport, 24 Dec: a black picture). Only what is gathered again when its buffer has been taken off the card goes
+     this way (onHand): the index of a mesh, the places and colours of a pool. */
+  const OWN_ARRAY = 1, ON_CARD = 2, NONE = new Map(), PADS = {}, none = (T) => { let a = NONE.get(T); if (!a) NONE.set(T, a = new T(1)); return a; };
+  function taken() { if (this._cbzRoom === OWN_ARRAY) { this._cbzRoom = ON_CARD; this.array = none(this.array.constructor); } }
+  function pad(slot, T, n) { const k = slot + T.BYTES_PER_ELEMENT + T.name; let a = PADS[k]; if (!a || a.length < n) a = PADS[k] = new T(Math.max(4096, Math.ceil(n * 1.3))); return a; }
+  const onCardNow = (a) => { const K = cardList(), b = K && K.get(a); return !!b && !!b.buffer; };
+  // is what was gathered still on the card? (core/heldpack.js takes off what nobody drew; two or three looks in a list for each thing drawn)
+  const HANDS = ["m", "c", "i", "s"];
+  function onHand(rec) { for (let i = 0; i < 4; i++) { const a = rec[HANDS[i]]; if (a && a._cbzRoom === ON_CARD && !onCardNow(a)) { drop(rec); rec.k = -1; rec.pk = null; rec.epoch = -1; return; } } }
+  // (shared: it may go this way. A pool that throws a shadow may not: the shadow's lens asks it where its things are, core/instcull.js)
+  function room(rec, slot, n, size, T, Attr, shared) {
     let a = rec[slot];
-    if (a && a.array.length >= n * size && a.array.constructor === T) return a;
+    if (a && a.count >= n && a.array.constructor === T && (shared || !a._cbzRoom)) {
+      if (a._cbzRoom !== ON_CARD) return a;
+      if (onCardNow(a)) { a.array = pad(slot, T, n * size); return a; }
+    }
     if (a) freeGL(a);
     a = rec[slot] = new Attr(new T(Math.max(16, Math.ceil(n * 1.4)) * size), size);
     a.setUsage(THREE.DynamicDrawUsage); a._cbzPack = true;
+    if (shared && SH.gl && cardList()) { a._cbzRoom = OWN_ARRAY; a.onUploadCallback = taken; }
     return a;
   }
-  function sent(a, n) { a.clearUpdateRanges(); a.addUpdateRange(0, n); a.needsUpdate = true; S.bytes += n * a.array.BYTES_PER_ELEMENT; S.repacks++; }
+  function sent(a, n) {
+    const d = a.array; S.bytes += n * d.BYTES_PER_ELEMENT; S.repacks++;
+    if (a._cbzRoom !== ON_CARD) { a.clearUpdateRanges(); a.addUpdateRange(0, n); a.needsUpdate = true; return; }
+    // (a buffer that has held triangles may be written through this door, and through no other but its own, which belongs to whatever is bound)
+    const gl = SH.gl; gl.bindBuffer(gl.COPY_WRITE_BUFFER, cardList().get(a).buffer); if (n) gl.bufferSubData(gl.COPY_WRITE_BUFFER, 0, d, 0, n); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null); a.array = none(d.constructor);
+  }
 
   /* ONE SHEET FOR WHAT MOVES. Every set of body parts, every kind of car is a pool that is
      written again in each frame, and each sent its picks by itself: 44 pieces a frame on the
@@ -572,8 +597,8 @@
      picture (593 places of 8 px, the same frozen moment drawn both ways). */
   function gather(rec, im) {
     leaveSheet(rec);
-    const on = rec.C.on, of = rec.of, N = rec.n, n = rec.want, src = im.instanceMatrix.array, col = im.instanceColor, out = room(rec, "m", n, 16, Float32Array, THREE.InstancedBufferAttribute), d = out.array;
-    const ca = col && col.array, cs = col ? col.itemSize : 0, co = ca ? room(rec, "c", n, cs, ca.constructor, THREE.InstancedBufferAttribute) : null, P = rec.x ? pickRoom(n) : null;
+    const on = rec.C.on, of = rec.of, N = rec.n, n = rec.want, src = im.instanceMatrix.array, col = im.instanceColor, out = room(rec, "m", n, 16, Float32Array, THREE.InstancedBufferAttribute, !(V.sun && im.castShadow)), d = out.array;
+    const ca = col && col.array, cs = col ? col.itemSize : 0, co = ca ? room(rec, "c", n, cs, ca.constructor, THREE.InstancedBufferAttribute, true) : null, P = rec.x ? pickRoom(n) : null;
     if (co) co.normalized = col.normalized;
     let w = 0;
     for (let i = 0; i < N; i++) {
@@ -587,7 +612,7 @@
     rec.k = w; rec.cv = col ? col.version : -1;
   }
   function gatherIndex(rec) {
-    const on = rec.C.on, of = rec.of, R = rec.runs, n = rec.want, src = rec.attr._cbzPkIndex ? rec.attr._cbzPkArr : rec.src, out = room(rec, "i", n, 1, rec.T, THREE.BufferAttribute), d = out.array;
+    const on = rec.C.on, of = rec.of, R = rec.runs, n = rec.want, src = rec.attr._cbzPkIndex ? rec.attr._cbzPkArr : rec.src, out = room(rec, "i", n, 1, rec.T, THREE.BufferAttribute, true), d = out.array;
     let w = 0;
     for (let i = 0, N = of.length, D = rec.D; i < N; i++) if (on[of[i]]) {
       const a = R[i * 2], m = R[i * 2 + 1], way = on[of[i]];
@@ -605,7 +630,7 @@
     const C = rec.C, sum = rec.attr.version; if (rec.s && rec.sver === sum && rec.ssr === V.sr && Math.hypot(rec.ssx - V.sx, rec.ssz - V.sz) < CAST_M * 0.8) return rec.s;
     if (castOn.length < C.n) castOn = new Uint8Array(C.n * 2); let n = 0; const b = C.b, at = C.at;
     for (let i = 0, o = 0; i < C.n; i++, o += 5) { const h = Math.hypot(b[o] - V.sx, b[o + 2] - V.sz) - b[o + 3] < V.sr + CAST_M ? 1 : 0; castOn[i] = h; if (h) n += at[i + 1] - at[i]; }
-    rec.sver = sum; rec.ssr = V.sr; rec.ssx = V.sx; rec.ssz = V.sz; rec.sk = 0; const out = room(rec, "s", Math.max(3, n), 1, rec.T, THREE.BufferAttribute); if (!n) return out;
+    rec.sver = sum; rec.ssr = V.sr; rec.ssx = V.sx; rec.ssz = V.sz; rec.sk = 0; if (!n && rec.s) return rec.s; const out = room(rec, "s", Math.max(3, n), 1, rec.T, THREE.BufferAttribute, true); if (!n) { sent(out, 0); return out; }
     const of = rec.of, R = rec.runs, src = rec.attr._cbzPkIndex ? rec.attr._cbzPkArr : rec.src, d = out.array; let w = 0;
     for (let i = 0; i < of.length; i++) if (castOn[of[i]]) { const a = R[i * 2], m = R[i * 2 + 1]; if (m > 200) { d.set(src.subarray(a, a + m), w); w += m; } else for (let e = 0; e < m; e++) d[w++] = src[a + e]; }
     sent(out, w); rec.sk = w; return out;
@@ -665,7 +690,7 @@
       return w;
     }
     leaveSheet(rec);
-    const out = room(rec, "m", w, 16, Float32Array, THREE.InstancedBufferAttribute), d = out.array, co = ca ? room(rec, "c", w, cs, ca.constructor, THREE.InstancedBufferAttribute) : null;
+    const out = room(rec, "m", w, 16, Float32Array, THREE.InstancedBufferAttribute, !(V.sun && cast)), d = out.array, co = ca ? room(rec, "c", w, cs, ca.constructor, THREE.InstancedBufferAttribute, true) : null;
     if (co) co.normalized = col.normalized;
     for (let v = 0; v < w; v++) {
       const s = P[v] * 16, t = v * 16; for (let e = 0; e < 16; e++) d[t + e] = a[s + e];
@@ -1205,7 +1230,7 @@
         const m = v0 + B / 2 * W + B / 2, fine = (o) => !(o >= 0 && (st[o] & 3) === 2), side = (p, step, f) => { if (f) for (let k = 0; k < B; k++) { d[w++] = m; d[w++] = p + k * step; d[w++] = p + (k + 1) * step; } else { d[w++] = m; d[w++] = p; d[w++] = p + B * step; } };
         side(v0 + B, -1, fine(J ? b - N : -1)); side(v0, W, fine(I ? b - 1 : -1)); side(v0 + B * W, 1, fine(J < N - 1 ? b + N : -1)); side(v0 + B * W + B, -W, fine(I < N - 1 ? b + 1 : -1));
       }
-      rec.k = w; rec.new = true; out.clearUpdateRanges(); out.addUpdateRange(0, w); out.needsUpdate = true; return rec;
+      rec.k = w; sent(out, w); return rec;
     } };
     group.add(mesh); mesh.updateMatrix(); mesh.updateWorldMatrix(true, false); for (const m of T) m.userData.packIn = mesh; return mesh;
   };
@@ -1306,7 +1331,7 @@
     S.meshes++; S.whole += n / 3; V.limit = reach; V.flim = foggy(o.material) ? V.fog : 1e9;
     const turned = !!rec.D && !Array.isArray(o.material) && o.material.side === 0 && CBZ.CONFIG.DRAW_PACK_FACES !== false; if (turned !== rec.C.f) { rec.C.f = turned; rec.k = -1; rec.epoch = -1; }
     if (V.sun && o.castShadow) CAST.push(rec, g, X);
-    if (!choose(rec, false)) { S.skipped++; return true; }
+    onHand(rec); if (!choose(rec, false)) { S.skipped++; return true; }
     if (rec.k < 0) gatherIndex(rec);
     S.sent += rec.k / 3;
     swapped.push(1, g, rec.attr, rec);
@@ -1387,7 +1412,7 @@
     let Z = null, shp = null; const few = im.count <= FEW || rec.runs >= HOT_AFTER || im.userData.packNear || im.userData.packAbove, key = LETS() ? listOf(im, rec) : null;
     if (key !== null && (shp = shapeOf(im.geometry, im.material)) && im.count * shp.k < 60000) { Z = letSet(key, im, rec.runs >= HOT_AFTER); if (!ready(Z)) Z = null; }
     if (rec.onL !== (Z !== null)) { rec.onL = Z !== null; rec.k = -1; rec.pk = null; rec.epoch = -1; drop(rec); }
-    if (few) {
+    onHand(rec); if (few) {
       S.hot++;
       let q = 0; if (rec.x) for (const k of rec.x) q += im.geometry.attributes[k].version;
       const dressed = (im.instanceColor && rec.cv !== im.instanceColor.version) || (rec.x && q !== rec.xv);
