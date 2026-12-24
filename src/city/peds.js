@@ -9351,7 +9351,7 @@
     // (below). It used to be held like one minted at arm's length, so a clerk
     // posted while you drove at his shop stayed invisible until you turned away.
     // (where he is drawn past the band too, that is past the far one)
-    const visR = Math.sqrt(VIS_D2), bornR = Math.max(visR + 8, farR()), bornFarD2 = bornR * bornR, FP = CBZ.farPeople || null;
+    const visR = Math.sqrt(VIS_D2), bornR = Math.max(visR + 8, farR()), bornFarD2 = bornR * bornR, FP = CBZ.farPeople || null, standR = Math.max(bornR, FP && FP.stands ? FP.stands() : 0), standD2 = standR * standR;      // (who is drawn from further off, was born in view further off)
     // ...and a body that comes INTO the band while you look at it fades in
     // (pedinstance.js CBZ.rigFadeIn) rather than staying undrawn until you
     // look away. Only out at the band's edge: closer than this, a body you can
@@ -9362,7 +9362,7 @@
       if (!p || !p.group || !p.pos || p.dead || p.culled || !p._spawnHidden || p._tailorJ && !dressed(p)) continue;
       const dx = p.pos.x - cx, dy = (p.pos.y || 0) - cy, dz = p.pos.z - cz;
       const d2 = dx * dx + dy * dy + dz * dz;
-      if (d2 >= bornFarD2) {
+      if (d2 >= (p._stands ? standD2 : bornFarD2)) {
         p._spawnHidden = false; p._hidT = 0;
         if (CBZ.npcRevealStats) CBZ.npcRevealStats.revealed++;
         continue;

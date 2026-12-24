@@ -867,6 +867,7 @@
       : CBZ.cityMakePed(spec.x, spec.z, rng, actorOpts);
     if (p && !CBZ.npcLife) { root.add(p.group); CBZ.cityPeds.push(p); }
     if (p) {
+      p._stands = true;                  // (he is seen from down the road: city/far_people.js)
       p.organization = "military";
       p.organizationLoyalty = 100;
       GAR.troops.push(p);
@@ -890,6 +891,7 @@
       if (!t || (t._milPilot && t._npcAttached)) continue;
       if (CBZ.cityDespawnPed) { try { CBZ.cityDespawnPed(t); } catch (e) {} }
     }
+    if (CBZ.comeOut) CBZ.comeOut.drop("fort-brandt");
     stoodGone(); garrisonWork.left += T.length;
     T.length = 0; GAR.specs = []; GAR.next = -1; GAR.token = null; GAR.base = null;
     fortRooms();
@@ -1446,6 +1448,17 @@
     // where the numbers live.
     const RWY = PLAN ? PLAN.runway : { x: 0, z: HZ - 65, len: 2 * HX - 60, w: 30 };
     CBZ.fortStoreParts.ready = true;
+    // where somebody can come out of whom he did not see arrive (city/comeout.js): tents, the backs of the pits and of the houses, the towers' feet
+    if (CBZ.comeOut && PLAN) {
+      const C = []; const add = function (x, z) { C.push({ x: CEN_X + x, z: CEN_Z + z }); };
+      PLAN.build.forEach(function (b) {
+        const w = b.rect.x1 - b.rect.x0, d = b.rect.z1 - b.rect.z0, x = (b.rect.x0 + b.rect.x1) / 2, z = (b.rect.z0 + b.rect.z1) / 2;
+        if (/^(building|guardhouse|shed|hangar|firestation|igloo|earthwall|tower)$/.test(b.kind)) { add(x - w / 2 - 1.3, z); add(x + w / 2 + 1.3, z); add(x, z - d / 2 - 1.3); add(x, z + d / 2 + 1.3); }
+        else if (b.kind === "revetment") { add(b.rect.x0 - 1.1, b.rect.z0 + 3); add(b.rect.x1 + 1.1, b.rect.z0 + 3); add(b.rect.x0 + 1.4, b.rect.z0 + 2); add(b.rect.x1 - 1.4, b.rect.z0 + 2); }
+      });
+      if (CBZ.fortBattery) CBZ.fortBattery.covers.forEach(function (c) { add(c[0], c[1]); });
+      CBZ.comeOut.base("fort-brandt", { minX: MINX, maxX: MAXX, minZ: MINZ, maxZ: MAXZ, covers: C, who: function (p) { return p.job === "soldier" || p.organization === "military" || !!p._occupySrc || !!p._post; } });
+    }
     CBZ._militaryBase = {
       center: { x: CEN_X, z: CEN_Z }, minX: MINX, maxX: MAXX, minZ: MINZ, maxZ: MAXZ,
       armoryWired: armoryWired, boardable: placed.length,

@@ -115,5 +115,5 @@
   // his body may go when what is drawn of him here has come in over it
   function take(p){if(!ok)return true;p._farTake=C.now||0;return has(p)&&(C.now||0)-p._farFrom>520;}
   function takes(p){return p._farTake>0&&(C.now||0)-p._farTake<600;}
-  C.farPeople={has,ready,take,reach:()=>OWN?0:reach(),lookOf,stats:()=>({reach:Math.round(reach()),people:shown,cuts:cut,drawn:L?L.drawn.slice():null})};
+  C.farPeople={has,ready,take,stands:reach,reach:()=>OWN?0:reach(),lookOf,stats:()=>({reach:Math.round(reach()),people:shown,cuts:cut,drawn:L?L.drawn.slice():null})};
 })();
