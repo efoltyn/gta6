@@ -1298,7 +1298,7 @@ document.body.appendChild(b);}}catch(e){}})();
      house numbers. Before buildings.js and world/disaster_arena.js (both build
      with it at build time). -->
 <script src="src/city/facade_openings.js?v=r37a+house1122"></script>
-<script src="src/city/buildings.js?v=perf1225a+impact1220b+mem1220k+mem1220l+glass1222+thin1222+riser1222-nb4"></script>
+<script src="src/city/buildings.js?v=nv1223c+impact1220b+mem1220k+mem1220l+glass1222+thin1222+riser1222-nb4"></script>
 <script src="src/city/helideck.js?v=fac2+roof1206+mrg1206"></script>
 <!-- THE FACADE KIT. facade_kit.js is the registry + the shared vocabulary and
      the seam buildings.js calls (CBZ.dressFacade); city/facades/*.js each
@@ -1375,7 +1375,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/roofloot.js?v=r49c+roof1206"></script>
 <script src="src/city/beach.js?v=r49c+l3d1205+grass1206+beach1207+gnd1209+mem1220c"></script>
 <script src="src/city/quayside.js?v=perf1223k+sw3+gnd1209"></script>
-<script src="src/city/expansion.js?v=board1223+bld1122a+bld1122f+safe1203+shore1205+l3d2veh+grass1206+annexjob1220+front1221"></script>
+<script src="src/city/expansion.js?v=nv1223c+bld1122a+bld1122f+safe1203+shore1205+l3d2veh+grass1206+annexjob1220+front1221"></script>
 <!-- 4d-2. ARCHIPELAGO — worldmap registry + 3 islands + 4 biomes (worldmap.js
      MUST precede every island/biome; world.js runs them via CBZ.cityWorldGeo) -->
 <script src="src/city/worldmap.js?v=perf1222j+city1213&frontier1220"></script>
@@ -1457,7 +1457,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/settlements.js?v=perf1222j+bld1122g+l3d3h+fc1221"></script>
 <!-- THE PLAN OF A SMALL TOWN (city/townplan.js): Main Street, the streets behind it, the lot rows, who goes where, the edge of town. Pure data; towngen.js builds from it. -->
 <script src="src/city/townplan.js?v=l3d2towns+l3d3tp"></script>
-<script src="src/city/towngen.js?v=sign1223+house1122r2+fixB1+bld1122a+bld1122d+bld1122e+bld1122f+bld1122g+fin1122+bld1123a+safe1203+ms1206+l3d3h+aircol1214+fc1221-same"></script>
+<script src="src/city/towngen.js?v=nv1223c+house1122r2+fixB1+bld1122a+bld1122d+bld1122e+bld1122f+bld1122g+fin1122+bld1123a+safe1203+ms1206+l3d3h+aircol1214+fc1221-same"></script>
 <!-- THE ONE BET SLIP (city/betslip.js): every wager in the city is written on
      it at the venue that takes it (Ironjaw ringside/pit, Southpaw bookmaker,
      APEX bookmaker, the Speedway race book, the racepark windows) and settled
@@ -1497,7 +1497,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE OUTSKIRTS KIT (city/outskirts_kit.js): the desert motel and diner, the farm barn, the snow cabin, the beach carts, built as the real things. Needs airport_kit above; called at worldgen. -->
 <script src="src/city/outskirts_kit.js?v=r55b+gnd1209"></script>
 <!-- WHAT STANDS AT THE EDGE OF A TOWN (city/townkit.js): the church, the school, the water tower, garden sheds, field gates, a village's gateway and compound fences. Needs outskirts_kit above; called by towngen.js at worldgen. -->
-<script src="src/city/townkit.js?v=fake1223"></script>
+<script src="src/city/townkit.js?v=nv1223c"></script>
 <!-- WHAT STANDS INSIDE A TERMINAL (check-in piers and their belts, the baggage halls, reclaim, the security checkpoint, gate lounges, cafes, toilets), fitted to the plan airport_kit.js publishes. After the kit, before any field is built. -->
 <script src="src/city/airport_fitout.js?v=fl2302+mem1220b"></script>
 <!-- WHAT IS INSIDE FORT BRANDT'S BUILDINGS (city/base_fitout.js): the headquarters' rooms and armoury, barracks bunks and washrooms, the mess and kitchen, ops, guardhouse, tower cab, hangar kit. Hangs on airport_fitout's pen; island_military calls it. -->
@@ -1519,7 +1519,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/basestores.js?v=word1223"></script>
 <script src="src/city/biome_forest.js?v=word1223+bld1122a+nat1206+mem1220e"></script>
 <script src="src/city/biome_farmland.js?v=perf1225a+bld1122a+l3d1205+l3d2veh+nat3"></script>
-<script src="src/city/biome_snow.js?v=word1223+bld1122a-ph5+l3d1205+nat3+farmtn3+gnd1209+front1221"></script>
+<script src="src/city/biome_snow.js?v=nv1223c+bld1122a-ph5+l3d1205+nat3+farmtn3+gnd1209+front1221"></script>
 <script src="src/city/snowboard.js?v=word1223"></script>
 <!-- STRATEGIC LAYER part 1 — hardened bunkers (Fort Brandt command shelter
      w/ the nuclear vault + mountain/desert finds). Landmass order 40: after
@@ -2104,7 +2104,7 @@ document.body.appendChild(b);}}catch(e){}})();
      near you, plus its real catalog stock as the real item models, buyable
      where they stand. After shops.js (it calls CBZ.cityShopAcquire), itemassets.js (the
      models), interactions.js (the verbs) and worldmap.js (addLandmass). -->
-<script src="src/city/storegoods.js?v=perf1224r"></script>
+<script src="src/city/storegoods.js?v=nv1223c"></script>
 <!-- THE CAR DEALER (city/dealership.js): the cars on a dealer's floor are its
      stock, each with its price on a sticker in the windscreen, bought (or
      financed) standing at it. After buildings.js (CBZ.cityShowroomCars),
@@ -2911,7 +2911,7 @@ document.body.appendChild(b);}}catch(e){}})();
      staffs itself through power.js's protection layer rather than authoring
      guards. After power.js and the biome/continent builders whose empty land
      it claims. Revert with ?cfg_GOV_COMPLEX=0. -->
-<script src="src/city/govcomplex.js?v=r58a+bld1122e+bld1122f+grass1206+city1213+mem1220e+mem1220i&frontier1220-nb27"></script>
+<script src="src/city/govcomplex.js?v=nv1223c+bld1122e+bld1122f+grass1206+city1213+mem1220e+mem1220i&frontier1220-nb27"></script>
 <!-- THE PRISON'S OUTER PERIMETER (world/prisonoutside.js): the field past the
      wire, the staff lot and its drivable cars, the outer wall with the
      Executive Mansion's checkpoint for its gate, the break (out of the wire)
