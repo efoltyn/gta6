@@ -56,12 +56,12 @@
      house is still lit when you have walked up to it. */
   const painted = new Map();
   function paintedUp(u, h) { return u < share(h) / 0.6 && !(h >= 9 && h < 17 && u >= IN_DAY); }
-  function home(x, z, h) { if (h == null) h = hour(); const u = painted.get(key(x, z)); if (u != null) return u < (h >= 9 && h < 17 ? IN_DAY : 0.52 / 0.6); return roll(x, z, 1) < (h >= 9 && h < 17 ? IN_DAY : IN); }
+  function home(x, z, h) { if (CBZ.residents && CBZ.residents.empty(x, z)) return false; if (h == null) h = hour(); const u = painted.get(key(x, z)); if (u != null) return u < (h >= 9 && h < 17 ? IN_DAY : 0.52 / 0.6); return roll(x, z, 1) < (h >= 9 && h < 17 ? IN_DAY : IN); }
   // somebody has been woken (glass below him, city/shopnight.js): his light is on for so long
   const woke = new Map();
   function wake(x, z, secs) { woke.set(key(x, z), (CBZ.now || 0) + (secs || 120) * 1000); }
   function awake(x, z) { if (!woke.size) return false; const k = key(x, z), t = woke.get(k); if (t == null) return false; const n = CBZ.now || 0; if (n < t && t - n < 1e7) return true; woke.delete(k); return false; }
-  function up(x, z, h) { if (h == null) { h = hour(); if (awake(x, z)) return true; } const u = painted.get(key(x, z)); if (u != null) return paintedUp(u, h); return home(x, z, h) && !abed(x, z, h); }
+  function up(x, z, h) { if (CBZ.residents && CBZ.residents.empty(x, z)) return false; if (h == null) { h = hour(); if (awake(x, z)) return true; } const u = painted.get(key(x, z)); if (u != null) return paintedUp(u, h); return home(x, z, h) && !abed(x, z, h); }
   function asleep(x, z, h) { if (h == null) h = hour(); if (painted.has(key(x, z))) return home(x, z, h) && !up(x, z, h); return home(x, z, h) && abed(x, z, h); }
 
   /* THE FAR CITY'S HOMES are painted (city/metro_fabric.js, and their dots,

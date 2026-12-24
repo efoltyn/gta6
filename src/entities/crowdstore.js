@@ -437,7 +437,7 @@
       dead: 0, hurt: 0, byAff: [], causes: Object.create(null), groups: Object.create(null),
       place: null, crowd: null, who: null, side: null, gid: G ? G.ix : -1,
       byPlayer: !!o.byPlayer, by: o.by || null, rings: o.rings || null, city: o.city || null, est: null,
-      said: { dead: 0, hurt: 0 }, priced: 0, pricedAff: [], closed: false, reports: 0,
+      said: { dead: 0, hurt: 0 }, priced: 0, pricedAff: [], names: [], street: 0, closed: false, reports: 0,
     };
     if (G) { E.place = G.place; E.crowd = G.kind; E.who = G.who; E.side = G.side; }
     if (o.place) E.place = o.place;
@@ -466,6 +466,14 @@
   function toll() {
     const g = G_();
     return g.crowdToll || (g.crowdToll = { dead: 0, hurt: 0, events: [] });
+  }
+
+  /* HE HAD A NAME. A man in the street is somebody of that town (city/residents.js), and is dead there too.
+     (Under a nuclear bomb the homes are asked: the street's dead are among theirs.) */
+  function nameOf(E, G, r) {
+    const RS = CBZ.residents; if (!RS || E.names.length >= 40 || E.family === "nuke" && E.est) return;
+    const L = CBZ.crowdGPU && CBZ.crowdGPU.lookOf ? CBZ.crowdGPU.lookOf(S.look[r]) : null, g = L ? (L.build === "f" ? "f" : "m") : null;
+    try { const q = RS.passer(S.wx[r], S.wz[r], r + E.id * 7.3, g); if (q && q.name) { q.bury(); E.names.push({ name: q.name, rank: 0 }); } } catch (e) {}
   }
 
   // ---------------------------------------------------------------- one casualty
@@ -498,6 +506,8 @@
       if (lf === HURT) { G.hurt--; T.hurt--; if (S.evt[r] === E.id) E.hurt--; }
       E.dead++; E.byAff[a] = (E.byAff[a] | 0) + 1;
       G.dead++; deadN++; T.dead++;
+      if (G.name === "street") E.street++;
+      nameOf(E, G, r);
       // someone shot in their seat goes down where they sat, onto the tread
       if (S.clip[r] === CLIP.sit || S.clip[r] === CLIP.sitCheer) S.y[r] -= 0.4;
       S.life[r] = DEAD; S.deadT[r] = CLOCK; S.vx[r] = 0; S.vz[r] = 0; S.panicT[r] = 0;
@@ -854,8 +864,8 @@
   /* THE NUKE. Everyone inside the 5 psi ring dies at once; out to 1 psi the
      measured Hiroshima curve (city/nukefx.js nukeLethalAt) decides, and most
      of the rest are hurt. Counted BY RING. Where the bomb fell on a city with
-     a population (city/metro.js's planned cities), the headline figure is the
-     city's own people under those rings, not just the crowds drawn. */
+     people in it, the figure is everybody who lives there, not just the
+     crowds drawn. */
   const RING_NAMES = ["fireball", "psi20", "psi10", "psi5", "psi2", "psi1"];
   function rings(fireR) {
     if (CBZ.nukeRings) { try { const T = CBZ.nukeRings(fireR); if (T) return T; } catch (e) {} }
@@ -870,36 +880,11 @@
     return 0;
   }
   function ringOf(d, T) { for (let i = 0; i < RING_NAMES.length; i++) if (d <= T[RING_NAMES[i]]) return i; return 6; }
-  function cityAt(x, z) {
-    const L = CBZ.metroCities || [];
-    let best = null, bd = 1e18;
-    for (let i = 0; i < L.length; i++) {
-      const M = L[i], st = M && M.plan && M.plan.stats, f = st && st.footprint;
-      if (!f || !(st.population > 0)) continue;
-      const cx = Math.max(f.minX, Math.min(f.maxX, x)), cz = Math.max(f.minZ, Math.min(f.maxZ, z));
-      const d = (cx - x) * (cx - x) + (cz - z) * (cz - z);
-      if (d < bd) { bd = d; best = M; }
-    }
-    return best ? { M: best, d: Math.sqrt(bd) } : null;
-  }
-  // the city's own people under the rings: its population spread over its footprint
+  // the people under the rings who are no body and no row just now: by their homes (city/residents.js)
   function estimate(x, z, fireR, T) {
-    const c = cityAt(x, z);
-    if (!c || c.d > T.psi1) return null;
-    const st = c.M.plan.stats, f = st.footprint;
-    const W = Math.max(1, f.maxX - f.minX), D = Math.max(1, f.maxZ - f.minZ);
-    const dens = st.population / (W * D);
-    const step = Math.max(20, Math.sqrt(W * D / 6000));
-    let dead = 0, hurt = 0;
-    for (let gx = f.minX + step / 2; gx < f.maxX; gx += step) for (let gz = f.minZ + step / 2; gz < f.maxZ; gz += step) {
-      const d = Math.hypot(gx - x, gz - z);
-      if (d > T.psi1) continue;
-      const people = dens * step * step;
-      const pk = d <= T.psi5 ? 1 : lethal(d, fireR, T);
-      dead += people * pk;
-      hurt += people * (1 - pk) * (d <= T.psi2 ? 0.8 : 0.4);
-    }
-    return { city: c.M.name || null, population: st.population, dead: Math.round(dead), hurt: Math.round(hurt) };
+    if (!CBZ.residents) return null;
+    const q = CBZ.residents.fall(x, z, T.psi1, { fireR: fireR });
+    return q.population > 0 ? { city: q.town, population: q.population, dead: q.dead, hurt: q.hurt, out: q.out, names: q.names } : null;
   }
   function nuke(x, z, o) {
     o = o || {};
@@ -1429,17 +1414,17 @@
     if (CBZ.cityZoneAt) { try { const z = CBZ.cityZoneAt(E.x, E.z); if (z && z.name) return String(z.name).toLowerCase().replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); }); } catch (e) {} }
     return null;
   }
-  function round2(n) { if (n >= 10000) return Math.round(n / 1000) * 1000; if (n >= 1000) return Math.round(n / 100) * 100; return n; }
+  // everybody: the rows, and whoever was at home. Who was out in the street is drawn there or is not: he counts once
+  function deadOf(E) { return E.est ? E.dead + E.est.dead - Math.min(E.street, E.est.out) : E.dead; }
   // the record the news phrases (newsroom.js massHeadline)
   function snapshot(E) {
-    let dead = E.dead, hurt = Math.max(0, E.hurt);
-    if (E.family === "nuke" && E.est) { dead = round2(Math.max(dead, E.est.dead)); hurt = round2(Math.max(hurt, E.est.hurt)); }
+    const dead = deadOf(E), hurt = Math.max(0, E.hurt) + (E.est ? E.est.hurt : 0);
     let top = null, tn = 0;
     for (const c in E.causes) if (E.causes[c] > tn && c !== "stampede") { tn = E.causes[c]; top = c; }
     return {
       id: E.id, family: E.family, cause: top || E.cause, dead: dead, hurt: hurt, place: placeOf(E), crowd: E.crowd, who: E.who, side: E.side,
       byPlayer: E.byPlayer, by: E.by, car: E.car || null, city: E.city, rings: E.rings ? E.rings.slice() : null, trampled: E.causes.stampede | 0,
-      drawnDead: E.dead,
+      drawnDead: E.dead, spare: E.est ? Math.max(0, E.est.out - E.street) : 0, names: E.names.concat(E.est ? E.est.names : []), x: E.x, z: E.z,
     };
   }
   function ledgerCause(M) {
@@ -1514,7 +1499,7 @@
       const E = EVENTS[i];
       if (E.closed) continue;
       const idle = CLOCK - E.t1;
-      const M_dead = E.family === "nuke" && E.est ? Math.max(E.dead, E.est.dead) : E.dead;
+      const M_dead = deadOf(E);
       // the first word needs two dead or five hurt (one killing is the
       // ordinary death ledger's); after that, each time the toll grows a quarter
       const grew = E.reports === 0 ? (M_dead >= 2 || E.hurt >= 5 || E.family === "nuke")
