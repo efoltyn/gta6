@@ -1099,7 +1099,19 @@
         g.translate(lx, wy - gy, lz);
         list.push(g);
       };
-      const cList = grp ? [] : canopyGeo, sList = grp ? [] : soffitGeo, pList = grp ? [] : postGeo;
+      /* THE NAME STANDS ON THE PORCH. The porch roof is as high as the wall's name plate is low and two and a half metres before it:
+         from the street it covered the letters from below. The plate comes out over its front edge, on a board of its own; the blade
+         beside it, which one saw through the porch's posts, goes. */
+      const pList0 = [], plate = b && b._namePlate;
+      if (plate && plate.parent === grp && !yaw) {
+        const pw = plate.geometry.parameters.width, ph = plate.geometry.parameters.height, W1 = Math.min(W, pw + 0.24), y = CANOPY_TOP + 0.06 + ph / 2;
+        if (W1 > pw) {
+          frontBox(pList0, f.x + f.nx * (D - 0.09) - gx, y - gy, f.z + f.nz * (D - 0.09) - gz, f.alongZ ? 0.1 : W1, ph + 0.12, f.alongZ ? W1 : 0.1);
+          plate.position.set(f.x + f.nx * (D - 0.015) - gx, y - gy, f.z + f.nz * (D - 0.015) - gz);
+          for (const m of b._nameBlade || []) { if (m.parent) m.parent.remove(m); }
+        }
+      }
+      const cList = grp ? [] : canopyGeo, sList = grp ? [] : soffitGeo, pList = grp ? pList0 : postGeo;
       addPart(cList, cx0, y0 + th / 2, cz0, sx, th, sz);
       addPart(sList, cx0, y0 - 0.012, cz0, sx - 0.3, 0.02, sz - 0.3);
       if (er) {
@@ -1358,6 +1370,7 @@
            exactly as before; in the streamed city a far parcel of a big town
            is built only when the player comes within sight of it (and goes
            with the town when the town is freed). */
+        lt._foot = isShop && (pick.shopKind || inferShopKind(pick.name) || "food") === "gas" && stationFits(lt) ? null : [bx, bz, w, d];      // (a filling station takes its whole parcel)
         const lotRec = {
           cx: lt.cx, cz: lt.cz, w, d, kind, district,
           ring: lt.ring, zone: lt.zone, town: cfg.name,
@@ -1404,6 +1417,16 @@
           else keepFront(lt, doorT, 1.9, "door");
           // a shop's whole front is its sign's: no lamp stands across the face of it (a mast stood 2.4 m off a door, in every picture)
           if (isShop && !bb.fuelStation) keepFront(lt, doorT, Math.max(1.9, (lt.door.nz ? lt.w : lt.d) / 2 - 0.8), "front", 16);
+          // and a side wall on a side street may be lettered (a garage's board, a painted advertisement): no mast before that either
+          if (isShop && !bb.fuelStation && CBZ.cityWallAir) {
+            const air = CBZ.cityWallAir(lots, lt, bx, bz, w, d), nz = lt.door.nz, deep = sk === "chop" ? 1e9 : 8;
+            for (const s of nz ? [2, 3] : [0, 1]) {
+              if (air(s) < 8) continue;
+              const o = s % 2 ? 1 : -1, L = nz ? d : w, wall = (nz ? bx : bz) + o * (nz ? w : d) / 2, fr = (nz ? bz : bx) + (nz || lt.door.nx) * L / 2, bk = fr - (nz || lt.door.nx) * Math.min(deep, L);
+              const n0 = Math.min(wall, wall + o * 7), n1 = Math.max(wall, wall + o * 7), t0 = Math.min(fr, bk), t1 = Math.max(fr, bk);
+              frontKeep.push(nz ? { x0: n0, x1: n1, z0: t0, z1: t1, kind: "flank" } : { x0: t0, x1: t1, z0: n0, z1: n1, kind: "flank" });
+            }
+          }
           if (HLOT && isFinite(HLOT.driveAt)) keepFront(lt, HLOT.driveAt, (HLOT.driveHalf || 1.6) + 0.6, "drive");
         }
         // a house on a lot: where it stands and where its own drive runs
@@ -1463,7 +1486,8 @@
           // commercial.js); the automatic pick cannot tell them from a fuel depot
           const tradeDress = isShop && storeys < 2 && shellOpts && shellOpts.showroom && !shellOpts.dress && (sk === "carlot" || sk === "chop")
             ? Object.assign({}, shellOpts, { dress: { style: sk === "chop" ? "garage" : "showroom", accent: color } }) : shellOpts;
-          try { b = mk(root, bx, bz, w, d, storeys, shellColor, sideArg, tradeDress); } catch (e) { b = null; }
+          // (what the shell is told of its neighbours, and that its name goes over its door)
+          try { b = mk(root, bx, bz, w, d, storeys, shellColor, sideArg, Object.assign({}, tradeDress, { nameOver: !!(isShop && pick.name && !pick.civic), wallAir: CBZ.cityWallAir ? CBZ.cityWallAir(lots, lt, bx, bz, w, d) : undefined })); } catch (e) { b = null; }
           if (!b) return;
           // the shell's record under the data decided above (which wins, as the
           // object spread used to make it).

@@ -418,7 +418,7 @@
       if (kind === "townhouse") r = D.STOOP_LAND + D.STOOP_TREAD + 0.03;
       else r = (kind === "lobby" || kind === "office") ? D.STEP_LOBBY : D.STEP;
     }
-    if (kind === "lobby" || kind === "office" || o.canopy) r = Math.max(r, kind === "shop" ? D.CANOPY_SHOP : D.CANOPY);
+    if (o.canopy !== false && (kind === "lobby" || kind === "office" || o.canopy)) r = Math.max(r, kind === "shop" ? D.CANOPY_SHOP : D.CANOPY);
     else if (o.light !== false) r = Math.max(r, 0.17);   // the wall lantern
     return r;
   };
@@ -480,7 +480,9 @@
       }
     }
     // ---- a canopy over a lobby / office / shop door, lit from its soffit -------
-    if (kind === "lobby" || kind === "office" || o.canopy) {
+    // (o.canopy false: a trade's name goes on the wall over this door, buildings.js signAwning, and a canopy's front edge, a metre and
+    //  a half out on its two rods, hung before the upper half of it: Saint Brigid's)
+    if (o.canopy !== false && (kind === "lobby" || kind === "office" || o.canopy)) {
       const CW = W + 1.4, CD = kind === "shop" ? FO.DOOR.CANOPY_SHOP : FO.DOOR.CANOPY;
       const cy = Math.max(top + 0.12, yb + 2.45);
       const CC = o.canopyCol != null ? o.canopyCol : 0x33373c;
@@ -519,10 +521,10 @@
       // On the other side of the door from the lantern at eye height; on shops
       // mount beside the door jamb on a clear pier or just below the fascia so
       // it never gets buried behind the awning rail or fascia board.
-      const nt = o.numberOver ? t - (W / 2 + 0.34) * (o.lampSide || 1) : t - (W / 2 + 0.38) * (o.lampSide || 1);
-      const ny = o.numberOver ? Math.min(top - 0.14, yb + 1.92) : Math.min(top - 0.1, yb + 1.85);
+      const nt = o.numberAt ? o.numberAt.t * (o.lampSide || 1) * -1 : o.numberOver ? t - (W / 2 + 0.34) * (o.lampSide || 1) : t - (W / 2 + 0.38) * (o.lampSide || 1);
+      const ny = yb + 1.5;                         // (at eye height: at 1.9 the awning's valance or the canopy hung before it from across the street)
       // Stand proud of facade cladding (SKIN 0.05..0.12) and trim so digits never clip inside.
-      const c = FO.at(f, nt, ny, 0.12, 0, 0, 0);
+      const c = FO.at(f, nt, ny, o.numberAt ? o.numberAt.n : 0.12, 0, 0, 0);
       E.number(c[0], c[1], c[2], f.horiz ? { x: 0, z: f.out } : { x: f.out, z: 0 }, String(o.number), 0.18);
       out.push("number");
     }

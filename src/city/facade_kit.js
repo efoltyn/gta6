@@ -139,6 +139,7 @@
       // `ownDoor` tells the kit this grammar draws its own entrance, so the
       // automatic door surround is skipped rather than stacked on top of it.
       ownDoor: !!def.ownDoor,
+      portal: def.portal || null,
       // WHAT IS IT MADE OF. A key into city/collapse.js's MATERIALS table
       // ("masonry" | "brick" | "adobe" | "stone" | "concrete" | "steel" |
       // "glassbox" | "timber"). The grammar's AUTHOR knows this and nobody
