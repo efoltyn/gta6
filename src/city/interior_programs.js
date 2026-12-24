@@ -6463,7 +6463,7 @@
        back:   the STATE DINING ROOM, the BLUE ROOM, the service hall, and
                the Situation Room (presidency.js) behind its own door
      ======================================================================== */
-  function progStateHall(r, h, opts) {
+  function* progStateHall(r, h, opts) {
     // the first presidential program built: the world-rebuild boundary for
     // the ledger below
     presidentialReset();
@@ -6499,6 +6499,7 @@
     const lBE = sr.l0;                                    // Blue Room | Situation Room
     let usable = 0;
 
+    yield;
     // ---- walls -------------------------------------------------------------
     const eastDoor = (lEHe + HW) / 2;
     stateWall(F, "d", dEH, lEHe, HW, [{ c: eastDoor, w: 1.7, leaf: true, swing: -1, grand: true, label: "the East Room" }]);
@@ -6524,6 +6525,7 @@
       F.walls.push({ axis: "l", at: core.l1, from: core.d0, to: core.d1, t: 0, ops: [] });
     }
 
+    yield;
     // ---- rooms -------------------------------------------------------------
     const EH = stateRoom(F, { key: "entrancehall", name: "Entrance Hall", d0: 0, d1: dEH, l0: -HW, l1: lEHe, floor: SP.marble, drape: SP.red });
     const XH = stateRoom(F, { key: "crosshall", name: "Cross Hall", d0: dEH, d1: dXH, l0: -HW, l1: HW, floor: SP.marble, drape: SP.red });
@@ -6533,6 +6535,7 @@
     const BR = stateRoom(F, { key: "blueroom", name: "Blue Room", d0: dXH, d1: D, l0: lDB, l1: lBE, floor: SP.oak, drape: SP.blue, wains: SP.blue });
     const SH = stateRoom(F, { key: "servicehall", name: "Service Hall", d0: dXH, d1: D, l0: -HW, l1: lSvc, floor: SP.tile, rail: null, ceil: 0xf2f2ee });
 
+    yield;
     // ---- the ENTRANCE HALL ---------------------------------------------------
     // a screen of columns between it and the Cross Hall, with a clear bay on
     // the door axis; the architrave they carry runs under the ceiling
@@ -6574,6 +6577,7 @@
     stateGrandPiano(F, 3.9, F.doorL - 9.2, 1);
     statePainting(F, "l", lEHe - ST_T / 2, 2.2, -1, 1.3, 2.9, 1.3, 0x3a3b4a);
 
+    yield;
     // ---- the CROSS HALL ---------------------------------------------------
     stateRug(F, (dEH + dXH) / 2 + 0.3, (colW + HW - 1.0) / 2, 2.4, HW - 1.0 - colW, SP.rugRed, SP.gold, 0.14);
     stateCoffers(F, dEH, dXH, colW, HW, 3.6);
@@ -6593,6 +6597,7 @@
       for (const e of [-1, 1]) stateStandard(F, sr.d0 - 0.45, srDoorL + e * 1.95, e < 0 ? "nation" : "standard", false, e);
     }
 
+    yield;
     // ---- the EAST ROOM ------------------------------------------------------
     const erC = (lEHe + HW) / 2;
     stateRug(F, dEH / 2, erC, dEH - 1.6, HW - lEHe - 2.0, SP.rugCream, SP.rugGold, 0.3);
@@ -6605,6 +6610,7 @@
     for (const e of [-1, 1]) usable += presidentialUse(statePiece(F, "armchair", dEH / 2 + e * 2.0, HW - 0.7, F.face(0, -1), { tone: "warm" }));
     for (const e of [-1, 1]) statePiece(F, "planter", dEH - 0.7, lEHe + 0.8 + (e > 0 ? HW - lEHe - 1.6 : 0), 0, { kind: "tree" });
 
+    yield;
     // ---- the STATE DINING ROOM ----------------------------------------------
     const dmid = (dXH + D) / 2;
     stateRug(F, dmid, dinC, Math.min(14, D - dXH - 3), Math.min(7.6, lDB - lSvc - 3), SP.rugRed, SP.gold, 0.3);
@@ -6619,6 +6625,7 @@
       statePainting(F, "l", lDB - ST_T / 2, dd, -1, 1.4, 2.8, 1.2, 0x3d4a5a);
     }
 
+    yield;
     // ---- the BLUE ROOM ------------------------------------------------------
     // the oval reception room of the house: an oval of carpet, a round of
     // seats about one table, a fireplace, the country's portraits
@@ -6641,10 +6648,12 @@
     for (const dd of [dXH + 3.4, D - 3.4]) statePainting(F, "l", lDB + ST_T / 2, dd, 1, 1.35, 2.85, 1.2, 0x3a3b4a);
     for (const e of [-1, 1]) statePiece(F, "planter", D - 1.0, bluC + e * ((lBE - lDB) / 2 - 1.0), 0, { kind: "tree", s: 0.9 });
 
+    yield;
     // ---- the SERVICE HALL -----------------------------------------------------
     for (const dd of [D - 4.2, D - 2.0]) statePiece(F, "shelf", dd, lSvc - ST_T / 2 - 0.3, F.face(0, -1), { len: 1.9, h: 2.1 });
     stateDome(F, (dXH + D) / 2, (Math.max(stairE, core ? core.l1 : -HW) + lSvc) / 2, SH);
 
+    yield;
     // ---- the ledger ------------------------------------------------------------
     const entry = F.P(0, F.doorL);
     const A = { x: entry.x, z: entry.z, nx: F.nx, nz: F.nz, tx: F.tx, tz: F.tz, depth: D, span: F.W };
@@ -6684,7 +6693,7 @@
                axis), the MASTER BEDROOM with its bath and dressing room
        back:   the FAMILY DINING ROOM, a kitchen, the STUDY, the den
      ======================================================================== */
-  function progStateResidence(r, h, opts) {
+  function* progStateResidence(r, h, opts) {
     armStateFit();
     // no eager covering or ceiling strip: the finish is this storey's floor and ceiling
     const F = stateFrame(h, r);
@@ -6704,6 +6713,7 @@
     const site = stateSite(F);
     if (site && site.grandStair && site.grandStair.landing) landD = F.toF(site.grandStair.landing.x - F.h.ox, site.grandStair.landing.z - F.h.oz).d;
     let usable = 0;
+    yield;
     // ---- walls
     const gC = (lW + lA) / 2, mC = (lB + lC) / 2, dsC = (lC + HW) / 2;
     stateWall(F, "d", dC0, lW, HW, [
@@ -6735,6 +6745,7 @@
       F.walls.push({ axis: "l", at: core.l1, from: Math.max(core.d0, dC1), to: core.d1, t: 0, ops: [] });
       F.walls.push({ axis: "d", at: core.d0, from: lW, to: core.l1, t: 0, ops: [] });
     }
+    yield;
     // ---- rooms
     const CH = stateRoom(F, { key: "centrehall", name: "Centre Hall", d0: dC0, d1: dC1, l0: lW, l1: HW, floor: SP.oak, drape: SP.rugGold });
     const GB = stateRoom(F, { key: "guestroom", name: "Guest Bedroom", d0: 0, d1: dC0, l0: lW, l1: lA, floor: SP.oak, drape: SP.green });
@@ -6748,6 +6759,7 @@
     const DN = stateRoom(F, { key: "den", name: "Den", d0: dC1, d1: D, l0: lS1, l1: HW, floor: SP.oak, drape: SP.rugGold });
     const cm = (dC0 + dC1) / 2;
 
+    yield;
     // ---- CENTRE HALL: a long runner, two sitting groups, a piano, books
     stateRug(F, cm, (lW + 2.8 + HW - 1.0) / 2, 2.2, HW - 1.0 - (lW + 2.8), SP.rugGold, SP.rugRed, 0.16);
     for (const l of [-12, 4, 18]) stateChandelier(F, cm, l, 0.9, CH);
@@ -6765,6 +6777,7 @@
     stateBookcase(F, "d", dC1 - ST_T / 2, -1.0, -1, 2.2, 2.5);
     stateBookcase(F, "d", dC1 - ST_T / 2, 12.9, -1, 2.4, 2.5);
 
+    yield;
     // ---- FAMILY SALON: the fireplace group, a writing table, the balcony doors
     const fsC = (lA + lB) / 2;
     const fireD = dC0 * 0.58;
@@ -6788,6 +6801,7 @@
     F.box(0.06, 0, 0, 2.95, 0.05, 0.06, SP.cream);
     F.lights++;
 
+    yield;
     // ---- MASTER BEDROOM: the bed's head against the bath wall, a table
     // either side, a bench at its foot, two chairs in the window
     // between the bath door and the dressing-room door in that wall
@@ -6802,6 +6816,7 @@
     statePiece(F, "credenza", bedD, lB + ST_T / 2 + 0.3, F.face(0, 1), { len: 2.0, h: 0.95, tone: "warm" });
     statePainting(F, "l", lB + ST_T / 2, bedD, 1, 1.5, 2.6, 1.3, 0x4a5a3f);
     stateDome(F, bedD, (lB + lC) / 2, MB);
+    yield;
     // ---- BATH + DRESSING
     stateBath(F, BA);
     stateDome(F, dBath / 2, (lC + HW) / 2, BA);
@@ -6809,6 +6824,7 @@
     usable += presidentialUse(statePiece(F, "bench", (dBath + dC0) / 2, (lC + HW) / 2 - 0.3, F.face(0, 1), { len: 1.2, back: false, tone: "warm" }));
     stateDome(F, (dBath + dC0) / 2, (lC + HW) / 2, DS);
 
+    yield;
     // ---- GUEST BEDROOM
     const gbD = dC0 * 0.5, gbL = lW + 1.3;
     const gbed = statePiece(F, "bed", gbD, gbL, F.face(0, -1), { len: 2.1, wide: 1.6, tone: "warm" });
@@ -6819,22 +6835,26 @@
     stateRug(F, gbD, gbL + 1.4, 3.2, 3.4, SP.rugGreen, SP.rugCream, 0.18);
     stateDome(F, gbD, (lW + lA) / 2, GB);
 
+    yield;
     // ---- FAMILY DINING
     const fdD = (dC1 + D) / 2;
     stateRug(F, fdD, fdC, D - dC1 - 1.6, 4.8, SP.rugRed, SP.rugGold, 0.2);
     usable += presidentialUse(statePiece(F, "table", fdD, fdC, F.latL, { len: 3.2, deep: 1.2, seats: 8, tone: "warm" }));
     stateChandelier(F, fdD, fdC, 1.0, FD);
     statePiece(F, "credenza", dC1 + ST_T / 2 + 0.3, lCoreE + 1.8, F.face(1, 0), { len: 2.0, h: 0.9, tone: "warm" });
+    yield;
     // ---- KITCHEN
     stateKitchenRun(F, "l", lK1 - ST_T / 2, -1, dC1 + 1.0, D - 0.2);
     F.box(dC1 + 0.55, lK1 - ST_T / 2 - 0.4, 0, 1.95, 0.8, 0.7, 0xdcdcd8, SOLID);     // the refrigerator
     stateDome(F, fdD, (lK0 + lK1) / 2, KI);
+    yield;
     // ---- STUDY (the Treaty Room): a writing table, books on both walls
     const syD = (dC1 + D) / 2;
     usable += presidentialUse(statePiece(F, "table", syD, stC, F.latL, { len: 2.6, deep: 1.1, seats: 2, tone: "exec" }));
     stateBookcase(F, "l", lK1 + ST_T / 2, syD, 1, 3.4, 2.6);
     stateBookcase(F, "l", lS1 - ST_T / 2, syD, -1, 3.4, 2.6);
     stateChandelier(F, syD, stC, 0.9, SY);
+    yield;
     // ---- DEN: a sofa facing the set
     const tvL = dnC + 3.4;
     statePiece(F, "credenza", dC1 + ST_T / 2 + 0.3, tvL, F.face(1, 0), { len: 2.2, h: 0.6, tone: "exec" });
@@ -6862,7 +6882,7 @@
      front: a library, the SOLARIUM, a guest suite and its bath; back: a gym,
      a bedroom, a games room.
      ======================================================================== */
-  function progStatePrivate(r, h, opts) {
+  function* progStatePrivate(r, h, opts) {
     armStateFit();
     // no eager covering or ceiling strip: the finish is this storey's floor and ceiling
     const F = stateFrame(h, r);
@@ -7097,7 +7117,7 @@
      CABINET ROOM, south the PRESS BRIEFING ROOM, and at the far end, behind
      the podium's wall, the press secretary's office.
      ======================================================================== */
-  function progCabinetRoom(r, h, opts) {
+  function* progCabinetRoom(r, h, opts) {
     armStateFit();
     // no eager covering or ceiling strip: the finish is this storey's floor and ceiling
     const F = stateFrame(h, r);
@@ -7112,6 +7132,7 @@
     let mouthL = coreL0 + 2.3;
     if (F.mouths.length) mouthL = (F.mouths[0].l0 + F.mouths[0].l1) / 2;
     let usable = 0;
+    yield;
     // ---- walls
     stateWall(F, "d", dLob, -HW, HW, [
       { c: 0, w: 2 * LC - 0.7, leaf: false, h: 3.0, grand: true },
@@ -7126,6 +7147,7 @@
       F.walls.push({ axis: "d", at: coreD0, from: coreL0, to: HW, t: 0, ops: [{ c: mouthL, w: 1.6, h: 2.3 }] });
       F.walls.push({ axis: "l", at: coreL0, from: coreD0, to: D, t: 0, ops: [] });
     }
+    yield;
     // ---- rooms
     const LO = stateRoom(F, { key: "wwlobby", name: "West Wing Lobby", d0: 0, d1: dLob, l0: -HW, l1: HW, floor: SP.marble, drape: SP.navy });
     const CO = stateRoom(F, { key: "wwcorridor", name: "West Wing Corridor", d0: dLob, d1: dP1, l0: -LC, l1: LC, floor: SP.oak });
@@ -7134,6 +7156,7 @@
     const PR = stateRoom(F, { key: "pressroom", name: "Press Briefing Room", d0: dLob, d1: dP1, l0: -HW, l1: -LC, floor: SP.navy, drape: SP.navy, closed: true, rail: null, skirt: SP.black });
     const PO = stateRoom(F, { key: "pressoffice", name: "Press Office", d0: dP1, d1: D, l0: -HW, l1: coreL0, floor: SP.oak, drape: SP.blue });
 
+    yield;
     // ---- LOBBY
     const loC = dLob / 2;
     stateRug(F, loC, F.doorL, dLob - 1.4, 3.2, SP.rugBlue, SP.rugGold, 0.18);
@@ -7145,10 +7168,12 @@
     for (const e of [-1, 1]) statePiece(F, "planter", 0.9, F.doorL + e * 2.2, 0, { kind: "tree" });
     for (const l of [-3.4, 3.4, -HW + 1.5, HW - 1.5]) if (Math.abs(l) > 2.0 && Math.abs(Math.abs(l) - (LC + HW) / 2) > 1.4) statePainting(F, "d", dLob - ST_T / 2, l, -1, 1.35, 2.75, 1.1, 0x3a3b4a);
 
+    yield;
     // ---- CORRIDOR
     stateRug(F, (dLob + dP1) / 2, 0, dP1 - dLob - 1.2, 1.9, SP.rugRed, SP.rugGold, 0.12);
     for (const dd of [dLob + 4.5, (dLob + dP1) / 2 + 3.5]) stateDome(F, dd, 0, CO);
 
+    yield;
     // ---- CABINET ROOM: one long table, twenty chairs, the fireplace at its end
     const cabC = (LC + HW) / 2, cabD = (dLob + dCab1) / 2;
     stateRug(F, cabD, cabC, Math.min(13.4, dCab1 - dLob - 1.6), HW - LC - 1.6, SP.rugBlue, SP.rugGold, 0.3);
@@ -7169,10 +7194,12 @@
     F.fbox("fabric", cabD, cabC - 0.42, 0.74, 0.765, 0.36, 0.5, 0x9a3a36, 63 & ~8);     // the red leather folio, on the made table
     presidentialProp("cabinet-bureau", "Authorize", "bureau", h, r, folio);
 
+    yield;
     // ---- STAIR HALL
     usable += presidentialUse(statePiece(F, "bench", dCab1 + 1.3, HW - 0.5, F.face(0, -1), { len: 1.8, tone: "exec" }));
     stateDome(F, (dCab1 + coreD0) / 2, (LC + HW) / 2, SL);
 
+    yield;
     // ---- PRESS BRIEFING ROOM
     // the stage: two 18 cm risers onto a navy dais across the room's end, both
     // REGISTERED walk platforms (the drawn top is the top you stand on)
@@ -7238,6 +7265,7 @@
     const podP = F.P(podD, prC);
     F.fitLights.push({ x: podP.x, z: podP.z, r: 4.5, i: 0.9, rect: PR.rectL });
 
+    yield;
     // ---- PRESS OFFICE
     const poC = (-HW + coreL0) / 2;
     usable += presidentialUse(statePiece(F, "desk", (dP1 + D) / 2 + 0.6, poC - 2.5, F.face(-1, 0), { len: 1.6, tone: "exec" }));
@@ -7245,6 +7273,7 @@
     stateBookcase(F, "d", dP1 + ST_T / 2, poC - 5.2, 1, 2.2, 2.4);
     stateDome(F, (dP1 + D) / 2, poC, PO);
 
+    yield;
     // ---- THE PRESS CORPS. A seat of government has a press pool in its
     // briefing room; the program publishes where they stand and posts them
     // through citystaff directly (CBZ.interiorPeople shares a city-wide cap
@@ -7327,7 +7356,7 @@
      facing across a low table, and at the west end the fireplace with two
      armchairs. A private study and dining room open off it to the south.
      ======================================================================== */
-  function progOvalOffice(r, h, opts) {
+  function* progOvalOffice(r, h, opts) {
     armStateFit();
     // no eager covering or ceiling strip: the finish is this storey's floor and ceiling
     const F = stateFrame(h, r);
@@ -7341,6 +7370,7 @@
     const dStudy = stateSnap(F, "l-", dOut / 2);
     if (F.D < 26 || F.W < 16 || dOut < 9 || lCor - lOvS < 8) return stateOfficeFallback(F);
     let usable = 0;
+    yield;
     // ---- walls
     const outC = (dOut + dChief) / 2, chC = (dChief + Math.min(coreD0, D)) / 2;
     const dc = dOut / 2, lc = (lOvS + lCor) / 2;
@@ -7367,11 +7397,13 @@
     stateWall(F, "l", lVP, dChief, D, []);
     if (core && core.l0 > lCor + 0.05) F.box(coreD0 - ST_T / 2 - 0.01, (lCor + core.l0) / 2, 0, F.CL, ST_T, core.l0 - lCor, SP.ivory, SOLID);   // close the slot behind the core
     if (core) F.walls.push({ axis: "d", at: coreD0, from: lCor, to: HW, t: 0, ops: [{ c: F.mouths.length ? (F.mouths[0].l0 + F.mouths[0].l1) / 2 : (coreL0 + HW) / 2, w: 1.6, h: 2.3 }] });
+    yield;
     // ---- the oval's rectangle: a floor and a ceiling; its walls are behind the curve
     stateField(F, 0, dOut, lOvS, lCor, SP.oak, true);
     const OR = F.rect(0, dOut, lOvS, lCor);
     F.fitRooms.push({ x0: OR.x0, x1: OR.x1, z0: OR.z0, z1: OR.z1, tint: 0xf6f1e6 });
     const ovRoom = { rectL: OR };
+    yield;
     // ---- rooms round it
     const CO = stateRoom(F, { key: "wwhall", name: "West Wing Corridor", d0: 0, d1: Math.min(coreD0, D), l0: lCor, l1: HW, floor: SP.oak, drape: SP.navy });
     const OO = stateRoom(F, { key: "outeroffice", name: "Outer Oval Office", d0: dOut, d1: dChief, l0: -HW, l1: lCor, floor: SP.oak, drape: SP.rugGold });
@@ -7380,6 +7412,7 @@
     const STY = stateRoom(F, { key: "presstudy", name: "The President's Study", d0: 0, d1: dStudy, l0: -HW, l1: lOvS, floor: SP.oak, drape: SP.green, wains: SP.walnut });
     const PD = stateRoom(F, { key: "presdining", name: "Private Dining Room", d0: dStudy, d1: dOut, l0: -HW, l1: lOvS, floor: SP.oak, drape: SP.red });
 
+    yield;
     // ---- THE OVAL
     const N = 37, step = 2 * Math.PI / N;
     stateOval(F, {
@@ -7491,6 +7524,7 @@
         w: TVW, y0: F.Y + tvY - TVH / 2 - 0.03, y1: F.Y + tvY + TVH / 2, depth: 0.075, bracket: tvOff });
     }
 
+    yield;
     // ---- OUTER OFFICE: two secretaries' desks, a sofa for whoever is waiting
     const ooC = (-HW + lCor) / 2;
     const secDesk = F.P(dOut + 2.3, lc);
@@ -7501,6 +7535,7 @@
     stateBookcase(F, "d", dChief - ST_T / 2, lc - 1.0, -1, 2.4, 2.4);
     stateDome(F, outC, ooC, OO);
 
+    yield;
     // ---- CHIEF OF STAFF
     const csC = (lVP + lCor) / 2;
     usable += presidentialUse(statePiece(F, "desk", D - 2.9, csC, F.face(-1, 0), { len: 1.8, tone: "exec" }));
@@ -7510,6 +7545,7 @@
     stateDome(F, dChief + 3.5, csC, CS);
     stateDome(F, D - 3.0, csC, CS);
 
+    yield;
     // ---- THE VICE PRESIDENT: a desk facing the door, two chairs before it, a
     // sofa along the partition, his books, the two flags behind him
     const vpC = (-HW + lVP) / 2, vpD = D - 3.1;
@@ -7523,6 +7559,7 @@
     stateDome(F, dChief + 3.2, vpC, VO);
     stateDome(F, D - 3.4, vpC, VO);
 
+    yield;
     // ---- STUDY and PRIVATE DINING
     const stC = (-HW + lOvS) / 2;
     usable += presidentialUse(statePiece(F, "desk", dStudy - 1.3, stC - 0.4, F.face(-1, 0), { len: 1.4, tone: "exec" }));
@@ -7534,12 +7571,14 @@
     statePiece(F, "credenza", dOut - ST_T / 2 - 0.3, -HW + 2.4, F.face(-1, 0), { len: 1.6, tone: "warm" });
     stateChandelier(F, pdD, stC, 0.8, PD);
 
+    yield;
     // ---- CORRIDOR
     const coC = (lCor + HW) / 2;
     stateRug(F, (Math.min(coreD0, D) - 1.6) / 2 + 0.3, coC, Math.min(coreD0, D) - 2.8, 2.0, SP.rugRed, SP.rugGold, 0.12);
     for (const dd of [4.0, Math.min(coreD0, D) / 2, Math.min(coreD0, D) - 4.0]) stateDome(F, dd, coC, CO);
     usable += presidentialUse(statePiece(F, "bench", (dc + outC) / 2, lCor + ST_T / 2 + 0.35, F.face(0, 1), { len: 2.0, tone: "exec" }));
 
+    yield;
     // ---- the office's frame: in at the outer office door, looking at the desk
     const ovEntry = F.P(dc + A, lc);
     const n = { x: -F.nx, z: -F.nz };
@@ -8953,9 +8992,10 @@
     return out;
   }
   // dress every room the plan produced
-  function capitolDress(h, P, anchors, k) {
+  function* capitolDress(h, P, anchors, k) {
     for (const q of P.rooms) {
       if (q.open) continue;
+      yield;
       if (q.type === "hearing") roomHearing(h, q.rect, q.door, anchors, {});
       else if (q.type === "library") roomLibrary(h, q.rect, q.door, anchors);
       else if (q.type === "reception") roomReception(h, q.rect, q.door, anchors, {});
@@ -9151,7 +9191,7 @@
     run(false, S.d0 - 0.12, S.lo, S.hi);
   }
   // THE ROTUNDA — the Capitol's ground floor
-  function progRotunda(r, h, opts) {
+  function* progRotunda(r, h, opts) {
     cvFitStart(r, h);
     const b = h.b, plan = b._civicPlan || {};
     const RO = plan.rotunda || { x: 0, z: 0, r: 11.2, well: 7.4, band: 12.5 };
@@ -9167,10 +9207,12 @@
       b._civicWell = well;
       CIVIC.carved++;
     }
+    yield;
     shell(h, r);
     const anchors = [];
     const P = capitolPlan(r, h, 0);
     const F = P.F, dC = P.dC, lC = P.lC, RR = RO.r;
+    yield;
     // 2. THE ROTUNDA: a compass floor, sixteen columns in a ring, the ring
     //    beam under the gallery floor, benches between the columns
     const T = window.THREE, cc = F.p(dC, lC);
@@ -9222,18 +9264,22 @@
         b.group.add(m);
       }
     }
+    yield;
     // four bronze torcheres on the diagonals; a rope on four posts round the star
     for (let i = 0; i < 4; i++) {
       const a = Math.PI / 4 + i * Math.PI / 2;
       const px = cc.x + Math.cos(a) * (RR - 1.8), pz = cc.z + Math.sin(a) * (RR - 1.8);
       if (!cvFree(h, r, px, pz, 0.3, well)) continue;
+      yield;
       const G = gov(), fp = F.inv(px, pz);
       if (G) G.torchere(civKit(), F, fp.d, fp.l);
     }
+    yield;
     // brass posts and a velvet rope round the star
     { const G = gov(); if (G) G.ropeSquare(civKit(), F, dC, lC, 3.4); }
     F.anchor(anchors, dC - P.CX + 0.9, lC + 3.0, F.faceIn, "guard", "foldarms");
     F.anchor(anchors, dC + P.CX - 0.9, lC - 3.0, F.faceIn, "guard", "foldarms");
+    yield;
     // 3. THE ENTRANCE HALL on the axis: marble, the runner from the door to
     //    the rotunda, the screening line, portraits on its walls, benches
     const hd1 = dC - P.CX;
@@ -9243,23 +9289,28 @@
     // two walk-through detectors, an X-ray belt and its tables, a glazed rail
     // from wall to wall (gov_rooms.js; it was four posts and a table in a hall
     // 25 m wide that anybody walked round), and the officers who work it
+    yield;
     { const G = gov(); if (G) G.screening(civKit(), F, sd, lC, P.CX, anchors); }
     for (const s of [-1, 1]) {
       for (let d = 3.0; d < hd1 - 1.0; d += 4.5) F.art(d, lC + s * (P.CX - 0.1), -s, 1.8, 2.2, 2.6, s < 0 ? 0x3a4450 : 0x4a3a30, true);
       F.piece("bench", hd1 - 2.2, lC + s * (P.CX - 1.0), F.faceL(-s), { len: 2.4, tone: CV_LEATHER, solid: true });
     }
     F.chandelier(hd1 * 0.5, lC, 1.8);
+    yield;
     // 4. THE STATUARY HALL behind the rotunda (open to it, as in the real one)
     roomStatuary(h, F.rect(dC + P.CX, P.dK - 0.05, lC - P.CX + 0.12, lC + P.CX - 0.12), F.door(dC + P.CX, lC, 1), anchors);
+    yield;
     // 5. the grand stair to the gallery floor, in the core's stair hall
     try { capitolStair(h, F, P); } catch (e) { if (window.console) console.error("[civic] grand stair", e); }
+    yield;
     // 6. the corridor and the suites
-    capitolDress(h, P, anchors, 0);
+    yield* capitolDress(h, P, anchors, 0);
+    yield;
     return cvOut(anchors);
   }
 
   // THE CAPITOL'S UPPER FLOORS (1: hearings; 2: the members and the principal)
-  function progCapitolFloor(r, h, opts) {
+  function* progCapitolFloor(r, h, opts) {
     cvFitStart(r, h);
     const b = h.b, plan = b._civicPlan || {};
     shell(h, r);
@@ -9274,20 +9325,25 @@
     F.floor(dC - P.CX + 0.1, dC + P.CX - 0.1, lC - P.CX + 0.1, lC + P.CX - 0.1, CV.marble);
     wellRail(F, dC, lC, W);
     for (const s of [-1, 1]) for (const q of [-1, 1]) F.light(dC + q * (W + 2.0), lC + s * (W + 2.0), F.ceil - 0.05, 0.05, 0.9, 0.9, CV.day, 0.6);
+    yield;
     // the halls on the axis become rooms upstairs: walls on the gallery side
     const dFr = dC - P.CX, dBk = dC + P.CX;
     F.wallL(dFr, lC - P.CX, lC + P.CX, [{ c: lC, w: 2.2, leaf: -1, hinge: 1 }]);
     F.wallL(dBk, lC - P.CX, lC + P.CX, [{ c: lC, w: 2.2, leaf: 1, hinge: -1 }]);
+    yield;
     const front = F.rect(P.dF + 0.05, dFr - 0.12, lC - P.CX + 0.12, lC + P.CX - 0.12);
     const back = F.rect(dBk + 0.12, P.dK - 0.05, lC - P.CX + 0.12, lC + P.CX - 0.12);
     if (!top) {
       roomHearing(h, front, F.door(dFr, lC, -1), anchors, { carpet: CV.blue, dais: CV.red });
-      roomLibrary(h, back, F.door(dBk, lC, 1), anchors);
+      yield;
+    roomLibrary(h, back, F.door(dBk, lC, 1), anchors);
     } else {
       roomLibrary(h, front, F.door(dFr, lC, -1), anchors);
-      roomLeader(h, back, F.door(dBk, lC, 1), anchors, { rug: CV.blue });
+      yield;
+    roomLeader(h, back, F.door(dBk, lC, 1), anchors, { rug: CV.blue });
     }
-    capitolDress(h, P, anchors, top ? 2 : 1);
+    yield* capitolDress(h, P, anchors, top ? 2 : 1);
+    yield;
     return cvOut(anchors);
   }
 
@@ -9312,12 +9368,13 @@
     const CR = Math.min(lW - 2.6, zc - dCh1 - 3.6);    // radius of the top tier
     return { F: F, dF: dF, dK: dK, lMax: lMax, SC: SC, lW: lW, dL: dL, dCh0: dCh0, dCh1: dCh1, CR: CR, dRc: zc, vd0: vd0, vl: vl };
   }
-  function progChamber(r, h, opts) {
+  function* progChamber(r, h, opts) {
     cvFitStart(r, h);
     const b = h.b, plan = b._civicPlan || {};
     const house = plan.house || "senate";
     const P = chamberPlan(r, h);
     const F = P.F;
+    yield;
     // 1. the void: the slab over the house floor, the rostrum and the tiers
     if (CBZ.cityCarveShaft && Array.isArray(b.floorTops) && b.floorTops.length >= 3) {
       const q = F.rect(P.vd0, P.dK, -P.vl, P.vl);
@@ -9329,6 +9386,7 @@
     const anchors = [];
     const HT = CV_HOUSE[house] || CV_HOUSE.senate;
     const carpet = house === "senate" ? CV.red : CV.green;
+    yield;
     // 2. walls: the public lobby's wall (the great door on the axis, a door
     //    to each side corridor); the members' lobby behind it with a
     //    cloakroom either side; the house floor's own wall under the front
@@ -9345,6 +9403,7 @@
       F.wallD(s * P.lW, P.dCh0, P.dK, [{ c: P.dRc - 8.0, w: 1.8, leaf: -s, hinge: 1 }, { c: P.dCh0 + 3.2, w: 1.8, leaf: -s, hinge: -1 }],
         { hex: CV.plaster });
     }
+    yield;
     // 3. the public lobby: marble, a runner to the great door, benches, portraits
     F.floor(0, P.dCh0 - 0.1, -P.lMax + 0.05, P.lMax - 0.05, CV.marble);
     F.rug(0.4, P.dCh0 - 0.5, -1.2, 1.2, carpet, CV.gold, 0.15);
@@ -9363,6 +9422,7 @@
       F.floor(P.dCh0 + 0.1, P.dK, Math.min(l0, l1) + 0.1, Math.max(l0, l1) - 0.05, CV.marble);
       for (let d = P.dCh0 + 3; d < P.dK - 2; d += 6) F.light(d, s * (P.lW + P.SC / 2), F.ceil - 0.05, 0.05, 0.8, 0.8, CV.day, 0.6);
     }
+    yield;
     // 3b. the members' lobby and the two cloakrooms (gov_rooms.js)
     if (G) {
       const K = civKit();
@@ -9372,9 +9432,11 @@
           F.door(dMid, s * VH, s, true), anchors, { carpet: carpet, tone: HT });
     }
     for (const s of [-1, 1]) F.anchor(anchors, P.dCh1 - 0.8, s * 2.0, F.faceIn, "guard", "foldarms");
+    yield;
     // 4. THE HOUSE FLOOR: carpet, the tiers and their desks, the rostrum (gov_rooms.js)
     F.floor(P.dCh1 + 0.1, P.dK, -P.lW + 0.1, P.lW - 0.1, carpet);
     if (G) G.chamberFloor(civKit(), h, F, P, house, HT, anchors);
+    yield;
     // 5. the room's height: the side walls panelled to the dado, pilasters up
     //    to the ceiling of the void, a coffered ceiling, the laylight
     const H2 = (b.floorTops && b.floorTops[2] != null ? b.floorTops[2] : 2 * h.fh) - r.y - 0.2;
@@ -9404,6 +9466,7 @@
     return g;
   }
   function mergeCivic(list) {
+    if (CBZ.joinGeos) return CBZ.joinGeos(list);
     const T = window.THREE, pos = [], nor = [], uv = [];
     for (let k = 0; k < list.length; k++) {
       let g = list[k];
@@ -9423,7 +9486,7 @@
     return out;
   }
   // THE GALLERY FLOOR over a chamber
-  function progChamberGallery(r, h, opts) {
+  function* progChamberGallery(r, h, opts) {
     cvFitStart(r, h);
     const b = h.b, plan = b._civicPlan || {};
     const house = plan.house || "senate";
@@ -9432,6 +9495,7 @@
     const anchors = [];
     const P = chamberPlan(r, h);
     const F = P.F;
+    yield;
     // walls: the rooms' wall across the front band, the galleries' wall with
     // its two doors, the side galleries' walls
     F.wallL(P.dCh0 - 2.0, -P.lMax, P.lMax, [{ c: -12.0, w: 1.8, leaf: -1, hinge: 1 }, { c: 0, w: 2.0, leaf: -1, hinge: 1 }, { c: 12.0, w: 1.8, leaf: -1, hinge: -1 }]);
@@ -9439,9 +9503,13 @@
     F.wallL(P.dCh0, -P.lW, P.lW, [{ c: -6.0, w: 2.0, leaf: 1, hinge: 1 }, { c: 6.0, w: 2.0, leaf: 1, hinge: -1 }]);
     for (const s of [-1, 1]) F.wallD(s * P.lW, P.dCh0, P.dK, [{ c: P.vd0 + 4.0, w: 1.8, leaf: -s, hinge: 1 }]);
     // the front rooms: two committee rooms and a members' reading room
+    yield;
     roomHearing(h, F.rect(P.dF + 0.05, P.dCh0 - 2.12, -P.lMax + 0.05, -6.12), F.door(P.dCh0 - 2.0, -12.0, -1), anchors, { carpet: house === "senate" ? CV.red : CV.green, tone: HT });
+    yield;
     roomHearing(h, F.rect(P.dF + 0.05, P.dCh0 - 2.12, 6.12, P.lMax - 0.05), F.door(P.dCh0 - 2.0, 12.0, -1), anchors, { carpet: CV.blue, tone: HT });
+    yield;
     roomLibrary(h, F.rect(P.dF + 0.05, P.dCh0 - 2.12, -5.88, 5.88), F.door(P.dCh0 - 2.0, 0, -1), anchors);
+    yield;
     // the cross corridor and the side corridors
     F.floor(P.dCh0 - 1.9, P.dCh0 - 0.1, -P.lMax + 0.05, P.lMax - 0.05, CV.marble);
     for (const s of [-1, 1]) {
@@ -9449,6 +9517,7 @@
       for (let d = P.dCh0 + 3; d < P.dK - 2; d += 6) F.light(d, s * (P.lW + P.SC / 2), F.ceil - 0.05, 0.05, 0.8, 0.8, CV.day, 0.6);
     }
     for (let l = -P.lMax + 4; l < P.lMax - 3; l += 8) F.light(P.dCh0 - 1.0, l, F.ceil - 0.05, 0.05, 0.8, 0.8, CV.day, 0.6);
+    yield;
     // THE GALLERIES: carpet, the balustrade on the void's edge, benches
     F.floor(P.dCh0 + 0.1, P.vd0, -P.lW + 0.1, P.lW - 0.1, CV.blue);
     for (const s of [-1, 1]) F.floor(P.vd0, P.dK, Math.min(s * P.vl, s * P.lW) + 0.05, Math.max(s * P.vl, s * P.lW) - 0.1, CV.blue);
@@ -9467,6 +9536,7 @@
     rail(false, P.vd0 - 0.15, -P.vl - 0.3, P.vl + 0.3);
     for (const s of [-1, 1]) rail(true, s * (P.vl + 0.15), P.vd0, P.dK);
     CIVIC.galleries++;
+    yield;
     // benches: rows facing the chamber in the front gallery, one row on each side
     for (let d = P.vd0 - 1.1, i = 0; d > P.dCh0 + 0.9 && i < 3; d -= 1.2, i++)
       for (let l = -P.vl + 1.8; l < P.vl - 1.2; l += 3.2) F.piece("bench", d, l, F.faceOut, { len: 2.8, tone: HT, solid: true });
@@ -9834,18 +9904,18 @@
     R.chandelier(R.dep / 2, 0, 1.0);
     R.anchor(anchors, cd + 1.2, 0.8, R.faceIn, "family", "stand");
   }
-  function progGovResidence(r, h, opts) {
+  function* progGovResidence(r, h, opts) {
     cvFitStart(r, h);
     shell(h, r);
-    const G = gov(), a = G ? G.residence(civKit(), r, h, opts, false) : null;
+    const G = gov(), a = G ? yield* G.residence(civKit(), r, h, opts, false) : null;
     // HARNESS TRAP: a shell too small for the house plan (none today: the one
     // user is the Governor's 42 x 28 m house) gets its floor and nothing else
     return cvOut(a || []);
   }
-  function progGovPrivate(r, h, opts) {
+  function* progGovPrivate(r, h, opts) {
     cvFitStart(r, h);
     shell(h, r);
-    const G = gov(), a = G ? G.residence(civKit(), r, h, opts, true) : null;
+    const G = gov(), a = G ? yield* G.residence(civKit(), r, h, opts, true) : null;
     return cvOut(a || []);
   }
   CBZ.civicInteriorAudit = function () { return Object.assign({}, CIVIC); };

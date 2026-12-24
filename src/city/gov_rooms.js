@@ -45,14 +45,14 @@
   function mat() { return _mat || (_mat = new T.MeshLambertMaterial({ vertexColors: true })); }
   function bucket(b) {
     let k = OPEN.get(b);
-    if (!k) { k = { p: [], n: [], c: [], inst: Object.create(null) }; OPEN.set(b, k); }
+    if (!k) { k = { p: new Float32Array(9216), n: new Float32Array(9216), c: new Float32Array(9216), at: 0, inst: Object.create(null) }; OPEN.set(b, k); }
     return k;
   }
   function toGeo(k) {
     const g = new T.BufferGeometry();
-    g.setAttribute("position", new T.Float32BufferAttribute(k.p, 3));
-    g.setAttribute("normal", new T.Float32BufferAttribute(k.n, 3));
-    g.setAttribute("color", new T.Float32BufferAttribute(k.c, 3));
+    g.setAttribute("position", new T.BufferAttribute(k.p.slice(0, k.at), 3));
+    g.setAttribute("normal", new T.BufferAttribute(k.n.slice(0, k.at), 3));
+    g.setAttribute("color", new T.BufferAttribute(k.c.slice(0, k.at), 3));
     g.computeBoundingSphere(); g.computeBoundingBox();
     return g;
   }
@@ -60,7 +60,7 @@
     const b = h && h.b, k = b && OPEN.get(b);
     if (!k || !b.group) return;
     OPEN.delete(b);
-    if (k.p.length) {
+    if (k.at) {
       const m = new T.Mesh(toGeo(k), mat());
       m.name = "gov-rooms";
       m.castShadow = false; m.receiveShadow = true;
@@ -134,15 +134,30 @@
   }
   const _m = new T.Matrix4(), _l = new T.Matrix4(), _nm = new T.Matrix3(), _v = new T.Vector3();
   const _q = new T.Quaternion(), _s = new T.Vector3(), _p = new T.Vector3(), _up = new T.Vector3(0, 1, 0), _d = new T.Vector3();
+  /* (straight into arrays that double when they are full, by the same sums in the same order. It pushed nine numbers a corner onto three lists:
+     120 ms of the rotunda's 142 in one frame) */
+  function room(k, more) {
+    let n = k.p.length; if (k.at + more <= n) return;
+    while (n < k.at + more) n *= 2;
+    for (const f of ["p", "n", "c"]) { const a = new Float32Array(n); a.set(k[f].subarray(0, k.at)); k[f] = a; }
+  }
   function emit(k, geo, hex, m4) {
-    const P = geo.attributes.position, N = geo.attributes.normal;
+    const N0 = geo.attributes.position.count, A = geo.attributes.position.array, B = geo.attributes.normal.array, e = m4.elements;
     _nm.getNormalMatrix(m4);
-    const r = ((hex >> 16) & 255) / 255, g = ((hex >> 8) & 255) / 255, b = (hex & 255) / 255;
-    for (let i = 0; i < P.count; i++) {
-      _v.fromBufferAttribute(P, i).applyMatrix4(m4); k.p.push(_v.x, _v.y, _v.z);
-      _v.fromBufferAttribute(N, i).applyMatrix3(_nm).normalize(); k.n.push(_v.x, _v.y, _v.z);
-      k.c.push(r, g, b);
+    const q = _nm.elements, r = ((hex >> 16) & 255) / 255, g = ((hex >> 8) & 255) / 255, b = (hex & 255) / 255;
+    room(k, N0 * 3);
+    const P = k.p, N = k.n, C = k.c; let o = k.at;
+    for (let i = 0, j = 0; i < N0; i++, j += 3, o += 3) {
+      let x = A[j], y = A[j + 1], z = A[j + 2];
+      const w = 1 / (e[3] * x + e[7] * y + e[11] * z + e[15]);
+      P[o] = (e[0] * x + e[4] * y + e[8] * z + e[12]) * w; P[o + 1] = (e[1] * x + e[5] * y + e[9] * z + e[13]) * w; P[o + 2] = (e[2] * x + e[6] * y + e[10] * z + e[14]) * w;
+      x = B[j]; y = B[j + 1]; z = B[j + 2];
+      const nx = q[0] * x + q[3] * y + q[6] * z, ny = q[1] * x + q[4] * y + q[7] * z, nz = q[2] * x + q[5] * y + q[8] * z;
+      const l = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
+      N[o] = nx * l; N[o + 1] = ny * l; N[o + 2] = nz * l;
+      C[o] = r; C[o + 1] = g; C[o + 2] = b;
     }
+    k.at = o;
   }
 
   /* A PEN: a piece is authored in its own frame (a = across, y = up from the
@@ -912,7 +927,7 @@
                back   the Governor's private study | bedroom and bathroom |
                       breakfast room | bedroom and bathroom | landing and stair
      ================================================================ */
-  function residence(K, r, h, opts, upper) {
+  function* residence(K, r, h, opts, upper) {
     const CV = K.CV;
     const F = K.cvFrame(r, h, h.b.localDoor);
     const E = 0.4, dF = -E, dK = F.dep + E, lMax = F.half + E;
@@ -956,6 +971,7 @@
     wd(lS, dB, dK, upper ? [] : [{ c: dP + 2.2, w: 1.2, leaf: -1, hinge: 1 }]);
     // the staff hall / landing round the stair: open to the service passage.
     // Its floor stops at the stair: the well is the stair's own.
+    yield;
     roomStaff(K, h, rect(dB, dK, lS, lMax), F.door(dB, L((lS + lMax) / 2), 1));
     {
       const fl = function (d0, d1, u0, u1) { if (d1 - d0 > 0.3 && u1 - u0 > 0.3) F.floor(d0, d1, Math.min(L(u0), L(u1)), Math.max(L(u0), L(u1)), 0xcfc8b8, K.CV_INLAY); };
@@ -973,10 +989,15 @@
       wd(-HU, dF, dA, [{ c: dA * 0.55, w: 1.6, leaf: -1, hinge: -1 }]);
       wd(HU, dF, dA, []);
       wd(uN, dF, dA, [{ c: dA * 0.6, w: 1.1, leaf: 1, hinge: 1 }]);
+      yield;
       roomHall(K, h, rect(dF, dA, -HU, HU), F.door(dF, 0, 1), anchors, { guard: true });
+      yield;
       K.rooms.drawing(h, rect(dF, dA, -lMax, uD), doorD(dA, (-lMax + uD) / 2, -1), anchors);
+      yield;
       K.rooms.sitting(h, rect(dF, dA, uD, -HU), doorU(dA * 0.55, -HU, -1), anchors);
+      yield;
       K.rooms.dining(h, rect(dF, dA, HU, uN), doorD(dA, (HU + uN) / 2, -1), anchors);
+      yield;
       roomServery(K, h, rect(dF, dA, uN, lMax), doorD(dA, (uN + lMax) / 2, -1));
       // back: office | morning room + cloakroom | garden hall | kitchen + pantry
       const uO = -lMax + Math.round((lMax - 4.2) * 0.52 * 10) / 10, uG0 = -4.2, uG1 = 5.0;
@@ -987,12 +1008,18 @@
       wd(uG1, dB, dK, []);
       wl(dM, uO, uG0, []);
       wl(dP, uG1, lS, [{ c: (uG1 + lS) / 2, w: 1.0, leaf: -1, hinge: 1 }]);
+      yield;
       K.rooms.study(h, rect(dB, dK, -lMax, uO), doorD(dB, (-lMax + uO) / 2, 1), anchors, false);
+      yield;
       K.rooms.sitting(h, rect(dB, dM, uO, uG0), doorD(dB, (uO + uG0) / 2, 1), anchors);
+      yield;
       roomWash(K, h, rect(dM, dK, uO, uG0), doorU((dM + dK) / 2, uG0, -1));
+      yield;
       roomHall(K, h, rect(dB, dK, uG0, uG1), F.door(dB, L((uG0 + uG1) / 2), 1), anchors, { table: true });
       // the kitchen on the garden front (it has the windows), the pantry between it and the hall
+      yield;
       roomKitchen(K, h, rect(dP, dK, uG1, lS), doorU(dP + 2.2, lS, -1), anchors);
+      yield;
       roomPantry(K, h, rect(dB, dP, uG1, lS), doorD(dP, (uG1 + lS) / 2, -1));
     } else {
       const uP = -lMax + Math.round((lMax - HU) * 0.56 * 10) / 10;             // principal bedroom | dressing + bath
@@ -1010,13 +1037,21 @@
       wd(uA, dF, dA, [{ c: dH * 0.5, w: 1.0, leaf: 1, hinge: 1 }]);
       wd(uB, dF, dA, []);
       wl(dH, uA, uB, []);
+      yield;
       K.rooms.bedroom(h, rect(dF, dA, -lMax, uP), doorD(dA, (-lMax + uP) / 2, -1), anchors, true);
+      yield;
       roomDressing(K, h, rect(dF, dH, uP, uS0), doorU(dH * 0.5, uP, 1));
+      yield;
       roomBath(K, h, rect(dH, dA, uP, uS0), doorU((dH + dA) / 2, uP, 1));
+      yield;
       K.rooms.sitting(h, rect(dF, dA, uS0, uS1), doorD(dA, (uS0 + uS1) / 2, -1), anchors);
+      yield;
       K.rooms.bedroom(h, rect(dF, dA, uS1, uA), doorD(dA, (uS1 + uA) / 2, -1), anchors, false);
+      yield;
       roomBath(K, h, rect(dF, dH, uA, uB), doorU(dH * 0.5, uA, 1));
+      yield;
       roomPantry(K, h, rect(dH, dA, uA, uB), doorD(dA, uLin, -1));                // the linen room
+      yield;
       K.rooms.bedroom(h, rect(dF, dA, uB, lMax), doorD(dA, (uB + lMax) / 2, -1), anchors, false);
       // back: private study | bedroom + bath | breakfast room | bedroom + bath
       const uO = -lMax + Math.round((lMax - 4.2) * 0.52 * 10) / 10, uG0 = -4.2, uG1 = 5.0;
@@ -1028,11 +1063,17 @@
       wd(uG1, dB, dK, []);
       wl(dM, uO, uG0, [{ c: (uO + uG0) / 2 + 1.2, w: 1.0, leaf: 1, hinge: 1 }]);
       wl(dM, uG1, lS, [{ c: (uG1 + lS) / 2 + 1.0, w: 1.0, leaf: 1, hinge: 1 }]);
+      yield;
       K.rooms.study(h, rect(dB, dK, -lMax, uO), doorD(dB, (-lMax + uO) / 2, 1), anchors, true);
+      yield;
       K.rooms.bedroom(h, rect(dB, dM, uO, uG0), doorD(dB, (uO + uG0) / 2, 1), anchors, false);
+      yield;
       roomBath(K, h, rect(dM, dK, uO, uG0), doorD(dM, (uO + uG0) / 2 + 1.2, 1));
+      yield;
       K.rooms.dining(h, rect(dB, dK, uG0, uG1), doorD(dB, (uG0 + uG1) / 2, 1), anchors);
+      yield;
       K.rooms.bedroom(h, rect(dB, dM, uG1, lS), doorD(dB, (uG1 + lS) / 2, 1), anchors, false);
+      yield;
       roomBath(K, h, rect(dM, dK, uG1, lS), doorD(dM, (uG1 + lS) / 2 + 1.0, 1));
       F.anchor(anchors, (dA + dB) / 2, L(-lMax + 4.5), F.faceL(s), "guard", "foldarms");
     }
