@@ -125,7 +125,7 @@ CBZ.massDraw = (function () {
     if (D.look.length >= n) return;
     const g = function (A, T) { const b = new T(n); b.set(A); return b; };
     D.look = g(D.look, Int32Array); D.gear = g(D.gear, Float32Array); D.ph = g(D.ph, Float32Array); D.clipOf = g(D.clipOf, Uint8Array);
-    D.inDead = g(D.inDead, Uint8Array); D.fellAs = g(D.fellAs, Uint8Array); D.fallT = g(D.fallT, Float32Array);
+    D.inDead = g(D.inDead, Uint8Array); D.fellAs = g(D.fellAs, Uint8Array); D.phT = g(D.phT, Float32Array); D.fallT = g(D.fallT, Float32Array);
   };
   /* WHO ROW r LOOKS LIKE: the same man the rig is when he is promoted */
   function lookRow(r) {
@@ -190,7 +190,7 @@ CBZ.massDraw = (function () {
       fallBack: D.hasFalls ? G.clip("fallBack") : null, fallFace: D.hasFalls ? G.clip("fallFace") : null, fallKneel: D.hasFalls ? G.clip("fallKneel") : null,
       crawl: G.clip("proneCrawl"), prone: G.clip("rifleProne") || G.clip("proneCrawl"), kneel: G.clip("rifleKneel") || G.clip("rifleIdle"),
     };
-    D.look = new Int32Array(0); D.gear = new Float32Array(0); D.ph = new Float32Array(0); D.clipOf = new Uint8Array(0);
+    D.look = new Int32Array(0); D.gear = new Float32Array(0); D.ph = new Float32Array(0); D.phT = new Float32Array(0); D.clk = 0; D.clipOf = new Uint8Array(0);
     D.inDead = new Uint8Array(0); D.fellAs = new Uint8Array(0); D.fallT = new Float32Array(0); D.falling = [];
     D.cache = new Map();
     D.grow();
@@ -254,7 +254,8 @@ CBZ.massDraw = (function () {
      rigs. The core's own height is a 1.5 m grid's, up to a hand off it on a
      dune's face: feet in the sand, or a man floating over his shadow, and a
      jump in height when he became a rig. */
-  function addRow(L, r, C, age, dt, near, how) {
+  function leaving(r, C) { if (!MASS.leave.size || !MASS.leave.has(C.squad[r])) return false; const m = STORE.ref[r]; return !!m && MASS.mayLeave(m); }
+  function addRow(L, r, C, age, near, how) {
     const vx = C.vx[r], vz = C.vz[r], spd = Math.sqrt(vx * vx + vz * vz);
     const fell = C.life[r] === 4 || (C.down[r] && spd <= 0.12);
     if (fell && D.fellAs[r] && D.fellAs[r] !== 255) {
@@ -263,18 +264,24 @@ CBZ.massDraw = (function () {
     }
     const c = clipFor(r, spd, C);
     const rate = c.speed > 0 ? spd * c.radPerM / TAU : (c.period ? 1 / c.period : 0.25);
-    let ph = D.ph[r] + rate * dt;
+    /* HIS STRIDE IS ONE, whoever draws him. It was moved on by each layer that asked (twice a frame in the band both draw),
+       and the card moved it on again by its own clock: his legs ran at two and three times his pace, and the picture that
+       took over from another stood in another step. Now it goes by the time since it was last asked for, and the card is
+       told where it stands now. */
+    let el = D.clk - D.phT[r]; if (!(el > 0 && el < 0.6)) el = 0;
+    let ph = D.ph[r] + rate * el;
     ph -= Math.floor(ph);
-    D.ph[r] = ph;
+    D.ph[r] = ph; D.phT[r] = D.clk;
     D.clipOf[r] = c.index;
     const a = age > 0.6 ? 0.6 : age;
     const px = C.x[r] + vx * a, pz = C.z[r] + vz * a;
     const y = near && !(C.vlt && C.vlt[r] > 0) ? HOST.groundAt(px, pz) : C.y[r];
-    L.add(px, y, pz, C.heading[r], D.look[r], c.index, ph, rate, 1, vx, vz, D.gear[r], 0, r, how);
+    L.add(px, y, pz, C.heading[r], D.look[r], c.index, ph - CBZ.crowdGPU.now() * rate, rate, 1, vx, vz, D.gear[r], 0, r, how);
   }
   D.frame = function (dt) {
     if (!D.on) return;
     const t0 = performance.now();
+    D.clk += Math.max(0, Math.min(0.5, dt || 0));
     const C = STORE.cols, cp = CBZ.camera.position, n = STORE.rows;
     const nr2 = D.nearR * D.nearR, inner = Math.max(0, D.nearR - 14), in2 = inner * inner;
     // (the core steps every 0.1 s: a man is carried along his velocity since)
@@ -294,12 +301,13 @@ CBZ.massDraw = (function () {
       if (D.look[r] < 0) continue;
       const l = C.life[r];
       // (he has just got his own body: what was drawn of him here thins out over it, entities/crowdgpu.js NOBODY CHANGES FORM AT ONCE)
-      if (C.tier[r] === 0) { if ((l === 1 || l === 2) && D.near.going(r)) addRow(D.near, r, C, age0, dt, true, 2); continue; }
+      // (his body is about to be let go, mass.js massSchedule: he comes in here over it first)
+      if (C.tier[r] === 0) { if (l === 1 || l === 2) { if (leaving(r, C)) addRow(D.near, r, C, age0, true, 3); else if (D.near.going(r)) addRow(D.near, r, C, age0, true, 2); } continue; }
       if (l !== 1 && l !== 2 && !(l === 4 && !D.inDead[r])) continue;       // (the dead not yet in the dead layer: falling, or just down)
       const dx = C.x[r] - cp.x, dz = C.z[r] - cp.z, d2 = dx * dx + dz * dz;
       if (d2 > nr2) continue;
-      if (l === 4 && !D.fellAs[r]) { D.near.add(C.x[r], HOST.groundAt(C.x[r], C.z[r]), C.z[r], C.heading[r], D.look[r], CL.down.index, 0, 0, 1, 0, 0, D.gear[r] & ~2); continue; }
-      addRow(D.near, r, C, age0, dt, true);
+      if (l === 4 && !D.fellAs[r]) { D.near.add(C.x[r], HOST.groundAt(C.x[r], C.z[r]), C.z[r], C.heading[r], D.look[r], CL.down.index, 0, 0, 1, 0, 0, D.gear[r] & ~2, 0, r); continue; }
+      addRow(D.near, r, C, age0, true);
       cn++;
     }
     D.near.commit();
@@ -308,7 +316,6 @@ CBZ.massDraw = (function () {
     const moved = Math.hypot(cp.x - D.camAt.x, cp.z - D.camAt.z);
     if (D.farN >= D.farEvery || moved > 8) {
       D.farN = 0; D.camAt.x = cp.x; D.camAt.z = cp.z;
-      const fdt = dt * D.farEvery;
       D.far.begin();
       let cf = 0;
       for (let r = 0; r < n; r++) {
@@ -318,7 +325,7 @@ CBZ.massDraw = (function () {
         const dx = C.x[r] - cp.x, dz = C.z[r] - cp.z, d2 = dx * dx + dz * dz;
         // the band [inner, nearR] is in both: two identical impostors, never a gap
         if (d2 < in2) continue;
-        addRow(D.far, r, C, age0, fdt, d2 < 220 * 220);
+        addRow(D.far, r, C, age0, d2 < 220 * 220);
         cf++;
       }
       D.far.commit();
@@ -331,11 +338,12 @@ CBZ.massDraw = (function () {
       D.dead.begin();
       let cd = 0;
       for (let r = 0; r < n; r++) {
-        if (C.life[r] !== 4 || C.tier[r] === 0 || D.look[r] < 0) continue;
+        if (C.life[r] !== 4 || D.look[r] < 0) continue;
+        const own = C.tier[r] === 0; if (own && !D.dead.going(r)) continue;       // (he has his body now: what was drawn of him thins out over it)
         const fk = D.fellAs[r], flat = fk === 255;
         if (fk && !flat && D.fallT[r] < fallLen(fk)) continue;            // still going down: the living layers have him
         D.inDead[r] = 1;
-        D.dead.add(C.x[r], HOST.groundAt(C.x[r], C.z[r]), C.z[r], C.heading[r], D.look[r], flat ? CL.prone.index : fk || CL.down.index, fk && !flat ? 0.999 : 0, 0, 1, 0, 0, D.gear[r] & ~2);
+        D.dead.add(C.x[r], HOST.groundAt(C.x[r], C.z[r]), C.z[r], C.heading[r], D.look[r], flat ? CL.prone.index : fk || CL.down.index, fk && !flat ? 0.999 : 0, 0, 1, 0, 0, D.gear[r] & ~2, 0, r, own ? 2 : 0);
         cd++;
       }
       D.dead.commit();
@@ -361,7 +369,7 @@ CBZ.massDraw = (function () {
       if (c.speed > 0) ch.phase = c.phase0 + D.ph[r] * TAU;
     } else if (ch.phase != null && c.speed > 0) {
       let p = (ch.phase - c.phase0) / TAU;
-      D.ph[r] = p - Math.floor(p);
+      D.ph[r] = p - Math.floor(p); D.phT[r] = D.clk;
     }
   };
   D.audit = function () {

@@ -465,7 +465,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
 <script src="src/core/lodlights.js?v=dark1222a"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
-<script src="src/core/citystream.js?v=nv1223e"></script>
+<script src="src/core/citystream.js?v=perf1226b"></script>
 <script src="src/core/seed.js?v=w09290242x"></script>
 <!-- THE MODE CAPABILITY BUS (CBZ.modeHas / worldActors / blastWorldActors).
      Turns "is this the city?" into "may I vault / may I blow up here?", so the
@@ -700,7 +700,7 @@ document.body.appendChild(b);}}catch(e){}})();
      with its clips baked into a bone texture; LOD1/LOD2 are the rig's own
      tiers, LOD3 impostors rendered from it. mob.js, the arena seats and the
      race grandstands draw through it. Lazy: bakes on first use. -->
-<script src="src/entities/crowdgpu.js?v=perf1226a+mem1220b"></script>
+<script src="src/entities/crowdgpu.js?v=perf1226b+mem1220b"></script>
 <!-- THE ONE CROWD STORE (entities/crowdstore.js): every crowd member is a row
      of typed arrays (position, clip, look, affiliation, alive/hurt/dead). It
      draws through crowdgpu.js, takes every blast, round, car and nuke through
@@ -1508,7 +1508,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE ONE BASE PLANNER + KIT (world/basekit.js): every military base's layout and its hangars, shelters, tower, fuel farm, HESCO. Before island_military (Fort Brandt is laid out by it). -->
 <script src="src/world/basekit.js?v=fl2303+sites3+step1220+mem1220b"></script>
 <!-- ONE ARMY (city/army.js): the door to NPC War's battle core, sim and unit kit. Only the API + loader ride the page; the unit files and the war engine load when a force or Fort Brandt's motor pool needs them. -->
-<script src="src/city/army.js?v=perf1226a+man1222+run1222+cars1222+door1222+sq1222+dog1222+ends1222+walls1222+r35c"></script>
+<script src="src/city/army.js?v=perf1226b+man1222+run1222+cars1222+door1222+sq1222+dog1222+ends1222+walls1222+r35c"></script>
 <!-- ONE UNIT, BUILT FOR THE CITY (city/unitmodels.js): CBZ.milModels, the one path that builds a units/vehicles machine outside the battle (Fort Brandt, the player's F-35, the airbase, The Isles' army). After army.js (its loader), before island_military. -->
 <script src="src/city/unitmodels.js?v=r35c"></script>
 <script src="src/city/island_military.js?v=fl2311+bld1122b+pr3+pr4+sites3+fences1213+impact1220+step1220+mem1220c+mem1220i+mem1220j+mem1220l+front1221"></script>
@@ -2911,7 +2911,7 @@ document.body.appendChild(b);}}catch(e){}})();
      staffs itself through power.js's protection layer rather than authoring
      guards. After power.js and the biome/continent builders whose empty land
      it claims. Revert with ?cfg_GOV_COMPLEX=0. -->
-<script src="src/city/govcomplex.js?v=nv1223e+bld1122e+bld1122f+grass1206+city1213+mem1220e+mem1220i&frontier1220-nb27"></script>
+<script src="src/city/govcomplex.js?v=perf1226b+bld1122e+bld1122f+grass1206+city1213+mem1220e+mem1220i&frontier1220-nb27"></script>
 <!-- THE PRISON'S OUTER PERIMETER (world/prisonoutside.js): the field past the
      wire, the staff lot and its drivable cars, the outer wall with the
      Executive Mansion's checkpoint for its gate, the break (out of the wire)
@@ -3014,7 +3014,7 @@ document.body.appendChild(b);}}catch(e){}})();
      breaches. The one mass crowd for every political crowd (the gate protest,
      a rally the President calls, the Capitol march): the nearest are ordinary
      rigs, the rest one instanced fill, capped per device. -->
-<script src="src/city/crowd_rest.js?v=perf1226a"></script>
+<script src="src/city/crowd_rest.js?v=perf1226b"></script>
 <script src="src/city/mob.js?v=perf1226a"></script>
 <!-- THE ORDER TO FIRE ON THE CROWD (city/fireorder.js): you in uniform, a
      crowd (mob.js in Gang City; the town hall on the islands), your officer's
@@ -3071,9 +3071,9 @@ document.body.appendChild(b);}}catch(e){}})();
 
 <!-- 4b. game packages: engine registry first, then each packaged venue game
      (after every city system they facade: interactions, worldmap, economy) -->
-<script src="src/core/packages.js?v=rel65b&frontier1220"></script>
+<script src="src/core/packages.js?v=perf1226b&frontier1220"></script>
 <script src="src/games/casino.js?v=more1223"></script>
-<script src="src/games/ocean.js?v=r49c"></script>
+<script src="src/games/ocean.js?v=perf1226b"></script>
 <!-- games/warband.js DELETED 2026-07-29. OWNER: "the whole war band code — it
      was a dumb idea, but it's really what this whole game's point is: get
      enough people recruited, or get enough money, or enough guns, or somehow

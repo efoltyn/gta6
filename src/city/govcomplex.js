@@ -8190,7 +8190,9 @@
         !CBZ.sliceKeepsRect(site.rect.minX, site.rect.maxX, site.rect.minZ, site.rect.maxZ);
       if (streamIt) {
         site._roadLaid = true; site.roads = linkRoad(city, site, streamFor(def.id + ":road"));
-        site.job = CBZ.sliceAt(site.rect, siteParts, { name: "gov site " + def.id });
+        /* (the lawns, the gravel and the sett are painted when they are first asked for, a third of the longest step: one a step, ahead of it) */
+        const skins = ["dirt", "sand", "rock", "asphalt"].map(function (k) { return function () { if (CBZ.surfaceMaps) try { CBZ.surfaceMaps(k, { repeat: 1 }); } catch (e) {} }; });
+        site.job = CBZ.sliceAt(site.rect, skins.concat(siteParts), { name: "gov site " + def.id });
         try { farSiteTrees(city, site, def); } catch (e) { console.error("[far trees] " + def.id, e); }
         // Allow visited far govcomplex sites to free cleanly on mobile when player leaves
         if (site.job) site.job.noFree = !CBZ.isMobileDevice;

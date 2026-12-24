@@ -583,6 +583,8 @@
      Returns null until the world (arena + waterField) exists — the engine
      retries every ~1.2s.
   ============================================================ */
+  let LOOK = null;
+  const VENUE = { site: "ocean", resolve, busy: false };
   function resolve(CBZ) {
     try {
       const A = CBZ.city && CBZ.city.arena;
@@ -594,22 +596,28 @@
       // pick the bearing that reaches SUSTAINED open sea soonest (skips the
       // narrow harbour ring — that water can't hold a 660u wreck line)
       const step = 14, maxR = R0 + 6500, need = 460;
-      function openSeaR(bear) {
+      function openSeaR(bear, best) {
         const c = Math.cos(bear), s = Math.sin(bear);
         let runStart = -1;
         for (let r = 0; r <= maxR; r += step) {
+          if (runStart < 0 && r >= best) return Infinity;        // (no nearer than what there is)
           const x = cx + c * r, z = cz + s * r;
           if (wf.isNavigableWater(x, z, 38)) { if (runStart < 0) runStart = r; if (r - runStart >= need) return runStart; }
           else runStart = -1;
         }
         return Infinity;
       }
-      let bear = 0, best = Infinity;
-      for (let i = 0; i < 32; i++) {
-        const b = (i / 32) * Math.PI * 2;
-        const r = openSeaR(b);
-        if (r < best) { best = r; bear = b; }
+      // THIRTY-TWO WAYS OUT, and in play a few milliseconds of them a look (45 ms in one step it was, on a Mac). The world as it
+      // stands now is asked: it has grown meanwhile, it begins anew.
+      const g = CBZ.game, live = !!(g && g.state === "playing" && !CBZ.cardUp), key = [A.minX, A.maxX, A.minZ, A.maxZ].join();
+      if (!LOOK || LOOK.key !== key) LOOK = { key: key, i: 0, bear: 0, best: Infinity };
+      const until = performance.now() + 3;
+      while (LOOK.i < 32) {
+        const b = (LOOK.i++ / 32) * Math.PI * 2, r = openSeaR(b, LOOK.best);
+        if (r < LOOK.best) { LOOK.best = r; LOOK.bear = b; }
+        if (live && LOOK.i < 32 && performance.now() > until) { VENUE.busy = true; return null; }
       }
+      const bear = LOOK.bear, best = LOOK.best; LOOK = null; VENUE.busy = false;
       if (!isFinite(best)) return null;
       const c = Math.cos(bear), s = Math.sin(bear);
       // waterline: last land point before the sustained open sea begins
@@ -638,7 +646,9 @@
   }
 
   /* ================================ build ================================ */
-  function build(ctx, venue) {
+  function build(ctx, venue) { const it = steps(ctx, venue); while (!it.next().done) {} }
+  // (the same in parts, for the streamer: core/packages.js def.steps)
+  function* steps(ctx, venue) {
     C = ctx;
     const anchor = venue.anchor || {};
     const bear = anchor.bearing || 0;
@@ -681,6 +691,7 @@
     // the lantern, hung beside the hatch (shack-local 1.25, 1.98, 1.37)
     ctx.light(kx + Math.cos(face) * 1.25 + Math.sin(face) * 1.37, y0 + 2.0,
       kz - Math.sin(face) * 1.25 + Math.cos(face) * 1.37, 0xffc868, 0.9, 24);
+    yield;
     // sign
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 0.7),
       new THREE.MeshBasicMaterial({ map: ctx.canvasTex(256, 64, (x2) => {
@@ -708,6 +719,7 @@
       ],
     });
 
+    yield;
     // ---- PIER + CHUM BUCKET: the dive launch + the chum supply ----
     // posts run from the analytic seabed up to the deck so the pier is
     // support-connected, not floating over the shallows.
@@ -719,6 +731,7 @@
     // ---- WRECK LINE: five buoys + sunken hulls out along the bearing ----
     const rng = ctx.stream("wrecks");
     for (let i = 0; i < WRECK_DEFS.length; i++) {
+      yield;
       const def = WRECK_DEFS[i];
       let wx, wz;
       if (def.gold) { wx = V.deep.x; wz = V.deep.z; }
@@ -1444,12 +1457,15 @@
     // buoys ride the swell
     for (const w of V.wrecks) if (w.buoy) { w.buoy.position.y = surfaceY(w.wx, w.wz) + 0.1; w.buoy.rotation.x = Math.sin(simT * 1.1 + w.wx) * 0.08; w.buoy.rotation.z = Math.cos(simT * 0.9 + w.wz) * 0.08; }
   }
+  const SEED = [];                   // what is still to come into the sea
   function ensureSeeded() {
-    if (RT.seeded) return; RT.seeded = true;
-    for (let i = 0; i < CAP.schools; i++) { const a = i * 1.7, dd = 120 + i * 90; spawnSchool(V.center.x + Math.sin(a) * dd, V.center.z + Math.cos(a) * dd); }
-    for (let i = 0; i < 4; i++) { const a = i * 1.9, dd = 150 + i * 60; spawnShark(V.center.x + Math.sin(a) * dd, V.center.z + Math.cos(a) * dd); }
-    for (let i = 0; i < 2; i++) { const a = i * 3.1, dd = 120 + i * 90; spawnDolphins(V.center.x + Math.sin(a) * dd, V.center.z + Math.cos(a) * dd); }
-    for (let i = 0; i < CAP.seals; i++) spawnSeal();
+    if (RT.seeded) { const f = SEED.shift(); if (f) f(); return; }
+    // (the sea fills a school, a shark a step: all of it in one was 32 ms, their bodies are built with the first of each)
+    RT.seeded = true; SEED.length = 0; const put = (f) => SEED.push(f);
+    for (let i = 0; i < CAP.schools; i++) put(() => { const a = i * 1.7, dd = 120 + i * 90; spawnSchool(V.center.x + Math.sin(a) * dd, V.center.z + Math.cos(a) * dd); });
+    for (let i = 0; i < 4; i++) put(() => { const a = i * 1.9, dd = 150 + i * 60; spawnShark(V.center.x + Math.sin(a) * dd, V.center.z + Math.cos(a) * dd); });
+    for (let i = 0; i < 2; i++) put(() => { const a = i * 3.1, dd = 120 + i * 90; spawnDolphins(V.center.x + Math.sin(a) * dd, V.center.z + Math.cos(a) * dd); });
+    for (let i = 0; i < CAP.seals; i++) put(spawnSeal);
   }
   function despawnAll() {
     // NOTHING MAY BE DESPAWNED WITH THE DIVER IN ITS MOUTH. The seize machine
@@ -1467,7 +1483,7 @@
     if (chain.meg) { release("meg", chain.meg.mesh); chain.meg = null; }
     for (const s of chain.seals) release("seal", s.mesh); chain.seals.length = 0;
     for (const s of chain.schools) if (s.mesh) { s.mesh.visible = false; V.creatureRoot.remove(s.mesh); s.mesh.geometry = null; }
-    chain.schools.length = 0; chain.blood.length = 0; chain.orcaHere = false; RT.seeded = false;
+    chain.schools.length = 0; chain.blood.length = 0; chain.orcaHere = false; RT.seeded = false; SEED.length = 0;
   }
 
   /* ---- seals (SHARK-role prey worth more than a bait ball) ---- */
@@ -1728,8 +1744,9 @@
   /* ============================== register ============================= */
   CBZ.games.register({
     id: "ocean", title: "DEAD WATER",
-    venue: { site: "ocean", resolve },
+    venue: VENUE,
     build,
+    steps,
     update,
     api: {
       // where the charter kiosk stands in the world (its verbs are on it)

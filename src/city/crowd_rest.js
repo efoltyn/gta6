@@ -164,7 +164,7 @@
     if (!e.layer) e.layer = GP.layer({ name: "rest:" + e.id, cap: e.N, maxDraw: SEEN, near: 1, mid: CBZ.deviceClass === "phone" ? 12 : 160 });      // (a whole body is seventeen thousand triangles, and a thousand of them stand in front of these: page, r74, four and a half million at the microphone)
     const Q = e.layer, P = H.player(), C = CBZ.camera && CBZ.camera.position, cam = e.cam, cl = clips();
     cam.x = C ? C.x : P ? P.x : 0; cam.y = C ? C.y : 1.6; cam.z = C ? C.z : P ? P.z : 0;
-    const back = m.gone ? 0 : m.back || 0, off = m.gone || m.stage === "disperse", T = GP.time ? GP.time() : 0;
+    const back = m.gone ? 0 : m.back || 0, off = m.gone || m.stage === "disperse";      // (each one's phase is his own; the card moves it on)
     Q.begin();
     for (let i = 0; i < e.n; i++) {
       const s = e.s[i]; if (s >= e.len[i] - 0.01 && e.len[i] > 0) continue;
@@ -178,7 +178,7 @@
       }
       // room for a man who walks into them
       if (P) { const dx = x - P.x, dz = z - P.z, d2 = dx * dx + dz * dz; if (d2 < ROOM * ROOM) { const d = Math.sqrt(d2) || 1, f = ROOM + (H.h01(i, 9, 410) * 2.4); x = P.x + dx / d * f; z = P.z + dz / d * f; } }
-      Q.add(x, e.y[i], z, yaw, e.look[i], c.index, (H.h01(i, 4, 412) + T * rate) % 1, rate, 1, vx, vz, 0, 0, i);
+      Q.add(x, e.y[i], z, yaw, e.look[i], c.index, H.h01(i, 4, 412), rate, 1, vx, vz, 0, 0, i);
     }
     Q.commit(cam); e.dirty = false; e.dx = cam.x; e.dz = cam.z;
   }

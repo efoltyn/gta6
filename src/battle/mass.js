@@ -79,6 +79,7 @@ function massRides(team, i) {
 
 /* ---------------------------------------------------------------- begin */
 MASS.reset = function () {
+  if (MASS.leave) MASS.leave.clear();
   if (CBZ.massDraw && CBZ.massDraw.reset) CBZ.massDraw.reset();
   for (let i = 0; i < NV.length; i++) if (NV[i].mesh) CBZ.scene.remove(NV[i].mesh);
   NV.length = 0; MASS.mute = MASS.quiet = false;
@@ -1661,6 +1662,9 @@ function massDropObj(m) {
   }
 }
 const _view = { x: 0, z: 1, zoom: 1 };
+// squad -> when its crowd's forms began to come in over the bodies it is losing; and who of it loses his
+MASS.leave = new Map();
+MASS.mayLeave = function (m) { return !!(m.puppet && !m.dead && !m.you && !(typeof STUDY !== "undefined" && STUDY.m === m)); };
 function massSchedule(dt) {
   const Q2 = MASS.sq, C = STORE.cols;
   if (!Q2) return;
@@ -1717,9 +1721,19 @@ function massSchedule(dt) {
   for (let q = 0; q < Q2.n; q++) {
     let w = Q2.want[q] === 0 ? 0 : 2;
     const cur = Q2.tier[q];
-    if (w === cur || !Q2.men[q]) { if (w === cur) Q2.building[q] = 0; continue; }
+    if (w === cur || !Q2.men[q]) { if (w === cur) { Q2.building[q] = 0; if (MASS.leave.size) MASS.leave.delete(q); } continue; }
     if (w === 0) { if (!Q2.building[q]) { Q2.building[q] = 1; MASS.pending.push(q); } }
-    else if (cur === 0) massDemote(q, w);
+    else if (cur === 0) {
+      /* A BODY IS LET GO WHEN HE STANDS IN THE CROWD (entities/crowdgpu.js, NOBODY CHANGES FORM AT ONCE): half a second in
+         which he is both, his crowd's form coming in over him. After a cut of the lens there is nothing to see of it. */
+      const D = CBZ.massDraw, since = MASS.leave.get(q);
+      if (dt > 0 && D && D.on) {
+        if (since == null) { MASS.leave.set(q, D.clk); for (let j = 0; j < Q2.cnt[q]; j++) { const r = Q2.mem[q * 10 + j], m = STORE.ref[r]; if (m && MASS.mayLeave(m)) D.handoff(r, m, false); } continue; }
+        if (D.clk - since < 0.52) continue;
+        D.farN = 1e6;                                    // (the far ones are laid anew in this frame, with him)
+      }
+      MASS.leave.delete(q); massDemote(q, w);
+    }
     else Q2.tier[q] = w;
   }
 }
