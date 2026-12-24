@@ -681,7 +681,7 @@
        "Police open fire on protesters at the Mansion: 57 dead"
        "Nuclear strike on Keshtown: 48,000 dead"                            */
   const MASS_AT = Object.create(null);
-  function num(n) { n = Math.round(+n || 0); return n.toLocaleString ? n.toLocaleString("en-US") : String(n); }
+  function num(n) { return String(Math.round(+n || 0)).replace(/\B(?=(\d{3})+$)/g, ","); }
   const CROWD_WORD = { rally: "rally", march: "march", protest: "protest", riot: "riot", stadium: "fight night", race: "race" };
   function massHeadline(M) {
     const dead = M.dead | 0, hurt = M.hurt | 0;
