@@ -230,6 +230,7 @@
   function afterStep() {
     const me = c(); if (!me) return;
     A.ver++;
+    if (A.out) { for (const e of S.log) if (e.n > A.lastN) { A.lastN = e.n; if (e.k === "strike" && e.t === ME) warComesHome(e); } if (S.day !== A.newsDay) { A.newsDay = S.day; tvNews(); } return; }       // (he sees it on the news like everybody)
     for (const m of me.matters) {
       if (A.seenM[m.id]) continue;
       if (deliver(m)) A.seenM[m.id] = 1;
@@ -339,9 +340,19 @@
   function end(why) {
     if (A.ended) return;
     A.ended = true; A.why = why;
+    // OUT OF OFFICE IS NOT THE END (owner, 2026-12-25). Whoever lives goes on where he stands, a private man; the country and
+    // the world go on without him. The card is for the one who is dead, and for the one who has it all.
+    if (why !== "won" && !(CBZ.player && CBZ.player.dead)) { A.out = true; out(why); return; }
     // a storm in the building plays out first: its own end calls this, after
     const delay = CBZ.presStorm && CBZ.presStorm.active && CBZ.presStorm.active() ? 2600 : 1600;
     setTimeout(function () { card(why); }, delay);
+  }
+  function out(why) {
+    const go = function () {
+      if (CBZ.presBook) CBZ.presBook.setSource(null);                                  // (the book on the desk is the next man's)
+      const Pz = CBZ.presidency; if (seated() && Pz && Pz.oust) { try { Pz.oust({ how: why, title: "THE PRESIDENT IS OUT", line: LINE[why] || "Out of office." }); } catch (e) { console.error("[presGame]", e); } }
+    };
+    setTimeout(go, CBZ.presStorm && CBZ.presStorm.active && CBZ.presStorm.active() ? 2600 : 600);
   }
   function card(why) {
     const me = c();
@@ -420,8 +431,8 @@
       }
       return;
     }
-    if (A.ended) return;
-    eyes();
+    if (A.ended && !A.out) return;
+    if (!A.out) eyes();
     if (A.net && A.net.role !== "host") return;               // a guest steps on the host's ticks
     // the world waits while the game is paused or you are reading on the phone menu
     if (g.state !== "playing") return;

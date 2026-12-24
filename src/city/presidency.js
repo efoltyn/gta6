@@ -254,7 +254,6 @@
   // `campaignDays`; this is only the fallback when that read is unavailable).
   const CAMPAIGN_LEAD = 2;
   const ARREST_GRACE_SEC = 30;                          // marshals give you one warning
-  const JAIL_SENTENCE_SEC = 240, JAIL_BAIL = 60000;
 
   // ============================================================
   //  SMALL HELPERS — statecraft.js's own shapes, reused by convention.
@@ -4218,22 +4217,18 @@
       if (!settleBallot(d)) ballotPending = true;
     }
   }
+  /* A WARRANT IS A WARRANT (owner, 2026-12-25: "The game should not end when I am removed from office"). Ninety seconds after
+     the vote the screen went dark and he sat in a cell of the prison game: no officer had come. He is a private citizen now,
+     and the law comes for him as it comes for anybody: officers who drive up, hands on his wrists or a man who runs. */
   function arrestNow(why, title) {
     const S = st();
     S.arrestArmed = false;
-    g._jailSentenceIn = JAIL_SENTENCE_SEC;
-    g._jailBailIn = JAIL_BAIL;
-    const go = function () {
-      if (CBZ.cityArrestToPrison) { try { CBZ.cityArrestToPrison(); return; } catch (e) {} }
-      if (CBZ.setMode) CBZ.setMode("escape");
-      if (CBZ.setRole) CBZ.setRole("inmate");
-      if (CBZ.startRun) CBZ.startRun();
-    };
-    emitEvent("arrest", { why: why || null, title: title || "UNDER ARREST", impeached: !!S.impeached });
-    big(title || "UNDER ARREST");
-    if (CBZ.cityBustOverlay) { try { CBZ.cityBustOverlay(0, go, { title: title || "ARRESTED", note: why }); return; } catch (e) {} }
-    go();
+    emitEvent("arrest", { why: why || null, title: "Police are looking for the former President", impeached: !!S.impeached });
+    if (CBZ.cityAddStars) { try { CBZ.cityAddStars(3, why || "Crimes in office"); } catch (e) { console.error("[warrant]", e); } }
+    if (CBZ.cityHudDirty) CBZ.cityHudDirty();
   }
+  // he sat there once, and sits there no more: whatever it was that ended it
+  function former() { return !!st().sat && !seat(); }
   function inCountry(rec, x, z) {
     const P = CBZ.player;
     const px = x != null ? x : (P && P.pos ? P.pos.x : null);
@@ -4720,7 +4715,7 @@
     rec.office.holder = rec.office.deputy || null;
     rec.office.deputy = null;
     rec.vacuum = rec.office.holder ? null : day();
-    if (wasPlayer) { S.lastSeatId = h ? h.id : S.lastSeatId; S.wasPresident = false; }           // (what a junta does to the man before it is not about him any more)
+    if (wasPlayer) { S.lastSeatId = h ? h.id : S.lastSeatId; S.wasPresident = false; S.sat = true; S.outBy = o.how || "out"; }           // (what a junta does to the man before it is not about him any more)
     const successor = resolveSuccession(rec);
     SEAM.lastSid = successor.sid; SEAM.lastPed = null;
     if (successor.sid) rec.vacuum = null;
@@ -4765,6 +4760,10 @@
     // the country has a Vice President from the day it has a President, an
     // old save's included (cabinet() fills a post the save never had)
     { const S = st(), r0 = presRec(); if (r0 && r0.office && r0.office.holder) { if (!S.cabinet || !S.cabinet.vp) cabinet(); syncDeputy(); } }
+    // THE DAY HE IS OUT, whichever way it came (the vote, the count, the Senate, the army): everybody who worked for the
+    // office hears it once ("ousted"), not only when a crowd put him out. It was told for that one way only, and his orders,
+    // his visitors and the men he had sent stayed his.
+    { const S = st(), h = seat(); if (h) { S.sat = true; S.lastSeatId = h.id; S.outTold = false; } else if (S.sat && !S.outTold) { S.outTold = true; if (!S.outBy) emitEvent("ousted", { victim: { kind: "player", name: "The President", sid: PLAYER_SID_ }, how: S.impeached ? "removed by the Senate" : "out of office", why: null, successor: null, day: day() }); S.outBy = null; } }
     const cur = current();
     // FALLBACK for a body that died without passing cityKillPed (a sweep that
     // stamps .dead directly): the head of state we polled is dead and nobody
@@ -4805,7 +4804,7 @@
       intelKnown: !!S.intelKnown,
       raidsOrdered: S.raidsOrdered | 0, raidsWon: S.raidsWon | 0, raidsLost: S.raidsLost | 0,
       impeachDay: S.impeachDay, impeached: !!S.impeached,
-      wasPresident: !!S.wasPresident, lastSeatId: S.lastSeatId || null,
+      wasPresident: !!S.wasPresident, lastSeatId: S.lastSeatId || null, sat: !!S.sat, outTold: !!S.outTold,
       terms: S.terms | 0, voteDay: S.voteDay, campaignFor: S.campaignFor,
       attacksSeen: S.attacksSeen | 0,
       strikes: (S.strikes || []).slice(-12),
@@ -4831,7 +4830,7 @@
     S.raidsOrdered = obj.raidsOrdered | 0; S.raidsWon = obj.raidsWon | 0; S.raidsLost = obj.raidsLost | 0;
     S.impeachDay = obj.impeachDay != null ? obj.impeachDay : null;
     S.impeached = !!obj.impeached;
-    S.wasPresident = !!obj.wasPresident; S.lastSeatId = obj.lastSeatId || null;
+    S.wasPresident = !!obj.wasPresident; S.lastSeatId = obj.lastSeatId || null; S.sat = !!obj.sat; S.outTold = !!obj.outTold;
     S.terms = obj.terms | 0;
     S.voteDay = obj.voteDay != null ? obj.voteDay : null;
     S.campaignFor = obj.campaignFor != null ? obj.campaignFor : null;
@@ -4879,7 +4878,7 @@
      back through the one swear-in path. */
   function reseatIfLost() {
     const S = st();
-    if (!S.began || !S.wasPresident || S.impeached || S.arrestArmed || !S.lastSeatId || seat()) return;
+    if (!S.began || !S.wasPresident || S.impeached || S.arrestArmed || S.outTold || !S.lastSeatId || seat()) return;
     const rec = CBZ.polity && CBZ.polity.get ? CBZ.polity.get(S.lastSeatId) : null;
     if (!rec || !rec.office || rec.office.holder != null || rec.vacuum != null) return;
     if (CBZ.cityRun && CBZ.cityRun.swearIn) { try { CBZ.cityRun.swearIn(rec.id, { quiet: true }); } catch (e) {} }
@@ -5081,7 +5080,7 @@
     // THE WARRANT (city/transfer.js): charged for what you did with the
     // office — the marshals come through §6's own arrest path (the grace,
     // the border, the jail). impeached marks it as the Senate's doing.
-    oust: oust,
+    oust: oust, former: former,
     charge: function (why, title, impeached) {
       const S = st();
       if (S.arrestArmed) return false;
