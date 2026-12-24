@@ -439,6 +439,19 @@
     if (!b) gang.bench.push(b = { lot: lot, ranks: [], boss: false });
     if (boss) b.boss = true; else b.ranks.push(rk);
   }
+  /* ONE MAN A STEP. The boss, his house, his guards, his furniture and the men on the corner stood in one step: 91 ms as one came down
+     their street. They are nobody's to see for that second (tendBenches asks), and whoever has not come yet is still on the list. */
+  function* comeSteps(gang, b) {
+    const here = function () { return gang.turf.indexOf(b.lot) >= 0 && !gang.absorbed; };
+    try {
+      if (b.boss && here()) {                                             // (on the list till he stands: a crew without a boss chooses one)
+        yield* bossSteps(gang, b.lot);
+        if ((!gang.boss || gang.boss.dead) && farBlock(b.lot, benchM())) return;
+        b.boss = false; yield;
+      }
+      while (b.ranks.length && here()) { spawnGangMember(gang, b.lot, b.ranks.shift()); yield; }
+    } finally { b.coming = false; const i = (gang.bench || []).indexOf(b); if (i >= 0 && (!here() || !b.boss && !b.ranks.length)) gang.bench.splice(i, 1); }
+  }
   let benchT = 0, benchAt = null;
   function tendBenches(dt) {
     if (!benchM() || (benchT -= dt) > 0) return;
@@ -455,10 +468,10 @@
         if (farBlock(b.lot, benchM())) continue;
         const f = lotFront(b.lot, 0, 3);
         if (!jumped && CBZ.npcMintSafe && !CBZ.npcMintSafe(f.x, f.z, 0)) continue;
-        gang.bench.splice(i, 1);
-        if (gang.turf.indexOf(b.lot) < 0) continue;               // the block was taken while nobody looked
-        if (b.boss) standBoss(gang, b.lot);
-        for (const rk of b.ranks) spawnGangMember(gang, b.lot, rk);
+        if (b.coming) continue;
+        if (gang.turf.indexOf(b.lot) < 0) { gang.bench.splice(i, 1); continue; }               // the block was taken while nobody looked
+        b.coming = true;
+        if (CBZ.inPieces) CBZ.inPieces(comeSteps(gang, b), { name: "a crew at its door" }); else { const it = comeSteps(gang, b); while (!it.next().done) {} }
       }
       for (const lot of gang.turf) {
         if (!farBlock(lot, benchM() + 130)) continue;
@@ -478,7 +491,8 @@
 
   // ---- the gang BOSS: a named, tougher, always-armed lieutenant anchoring
   //      the crew's main turf. Defeating one is a real prize + heavy heat. ----
-  function standBoss(gang, blot) {
+  function standBoss(gang, blot) { const it = bossSteps(gang, blot); let q = it.next(); while (!q.done) q = it.next(); return q.value; }
+  function* bossSteps(gang, blot) {
       const A = CBZ.city && CBZ.city.arena, tt = gangType(gang), ag = CBZ.CITY.aggro || {};
       if (!A || !blot) return null;
       if (farBlock(blot, benchM())) {
@@ -501,7 +515,7 @@
       const bossHp = Math.round(240 * tt.hpMul);
       let boss = null, occ = null;
       if (CBZ.cityOccupyBuilding && CFG.GANG_HQ_FORTRESS !== false) {
-        occ = CBZ.cityOccupyBuilding(blot, {
+        occ = yield* CBZ.cityOccupySteps(blot, {
           id: "gang:" + gang.id, preset: "gang", src: "gangs:hq",
           faction: gang.id, gang: gang.id, outfit: gang.color,
           label: gang.name + " HQ", crime: "trespass",

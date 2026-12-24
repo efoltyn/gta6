@@ -39,48 +39,13 @@
   function now() { return (CBZ.now || 0) / 1000; }
   function priceOf(rec) { return Math.max(500, Math.round((rec.model && rec.model.value) || 1500)); }
 
-  /* WHERE A BODY'S WINDSCREEN IS. Each body style is measured once: the real
-     visual is built, and rays dropped onto its centreline from above find the
-     steepest run of glass ahead of the roof. -> { y, z, pitch } in the car's
-     own frame (nose +Z). */
-  const GLASS = Object.create(null);
-  const RC = new THREE.Raycaster(), _o = new THREE.Vector3(), _d = new THREE.Vector3(0, -1, 0);
+  /* WHERE A BODY'S WINDSCREEN IS: written down (CBZ.carGlass, src/frontier/far_car_shapes.js), measured off the real bodies by
+     tools/frontier-far-cars.mjs. It was found here, by building the body and dropping forty-one rays through every triangle of it: a tenth
+     of a second for each style, in the frame one drove past a dealer. -> { y, z, pitch } in the car's own frame (nose +Z). */
+  const NO_GLASS = { y: 1.05, z: 0.75, pitch: 0.95 }, GLASS = Object.create(null);
   function glassOf(model) {
-    const style = (CBZ.cityInferCarStyle && CBZ.cityInferCarStyle(model)) || "muscle";
-    if (GLASS[style]) return GLASS[style];
-    let out = { y: 1.05, z: 0.75, pitch: 0.95 };
-    let v = null;
-    try { v = CBZ.cityBuildPlayerCarVisual ? CBZ.cityBuildPlayerCarVisual(style, model && model.color) : null; } catch (e) { v = null; }
-    if (v) {
-      v.updateMatrixWorld(true);
-      const bb = new THREE.Box3().setFromObject(v);
-      const len = bb.max.z - bb.min.z, top = bb.max.y;
-      // the skin height along the centreline, nose to tail
-      const N = 40, prof = [];
-      for (let i = 0; i <= N; i++) {
-        const z = bb.min.z + len * i / N;
-        _o.set(0, top + 1, z); RC.set(_o, _d); RC.far = top + 2 - bb.min.y;
-        const hit = RC.intersectObject(v, true);
-        prof.push({ z: z, y: hit.length ? hit[0].point.y : bb.min.y });
-      }
-      // the roof is everything within a hand of the top; the windscreen is the
-      // fall from its front edge (a windscreen's height of it, no further)
-      let a = 0;
-      for (let i = 0; i <= N; i++) if (prof[i].y >= top - 0.07) a = i;
-      const slope = function (i) { return (prof[i].y - prof[i + 1].y) / (prof[i + 1].z - prof[i].z); };
-      if (a < N - 2) {
-        let b2 = a + 1;
-        while (b2 < N && prof[a].y - prof[b2].y < 0.44 && slope(b2) > 0.15) b2++;
-        if (prof[a].y - prof[b2].y > 0.18) {
-          const t = 0.55;
-          out = { y: prof[a].y + (prof[b2].y - prof[a].y) * t - bb.min.y, z: prof[a].z + (prof[b2].z - prof[a].z) * t,
-                  pitch: Math.atan2(prof[b2].z - prof[a].z, prof[a].y - prof[b2].y) };   // lean back from upright
-        }
-      }
-      v.traverse(function (o) { if (o.geometry && !o.geometry._shared && o.geometry.dispose) { try { o.geometry.dispose(); } catch (e) {} } });
-    }
-    GLASS[style] = out;
-    return out;
+    const style = (CBZ.cityInferCarStyle && CBZ.cityInferCarStyle(model)) || "muscle", q = CBZ.carGlass && CBZ.carGlass[style];
+    return q ? GLASS[style] || (GLASS[style] = { y: q[0], z: q[1], pitch: q[2] }) : NO_GLASS;
   }
 
   // the sticker: a dealer's window card

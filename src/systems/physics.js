@@ -539,13 +539,28 @@
     const minX = Math.min(ax, bx) - pad, maxX = Math.max(ax, bx) + pad;
     const minZ = Math.min(az, bz) - pad, maxZ = Math.max(az, bz) + pad;
     const gx0 = Math.floor(minX / COL_CELL), gx1 = Math.floor(maxX / COL_CELL);
-    const gz0 = Math.floor(minZ / COL_CELL), gz1 = Math.floor(maxZ / COL_CELL);
-    for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) {
+    /* ALONG THE LINE, NOT ALL OVER ITS RECTANGLE. A lane of thirty metres across the corner asked sixteen squares of eight
+       metres; it goes through five to seven. A box is filed in every square it comes within a metre of (COL_PAD), so
+       the squares the line itself passes hold whatever lies within `pad` of it, up to that metre; a wider pad widens the band.
+       And a box the line passes by is turned away by its written bounds, before anybody looks at it. */
+    const dx = bx - ax, dz = bz - az, wide = Math.max(0, pad - COL_PAD) + 0.01, steep = Math.abs(dx) > 1e-6 ? dz / dx : 0;
+    const len = Math.hypot(dx, dz) || 1, nx = -dz / len, nz = dx / len, nd = nx * ax + nz * az, anx = Math.abs(nx), anz = Math.abs(nz);
+    for (let gx = gx0; gx <= gx1; gx++) {
+      let z0 = minZ, z1 = maxZ;
+      if (steep !== 0 || Math.abs(dx) > 1e-6) {
+        // the stretch of it over this column of squares
+        const xa = Math.max(gx * COL_CELL - wide, Math.min(ax, bx)), xb = Math.min((gx + 1) * COL_CELL + wide, Math.max(ax, bx));
+        const za = az + (Math.min(xa, Math.max(ax, bx)) - ax) * steep, zb = az + (Math.max(xb, Math.min(ax, bx)) - ax) * steep;
+        z0 = Math.max(minZ, Math.min(za, zb) - wide); z1 = Math.min(maxZ, Math.max(za, zb) + wide);
+      }
+      const gz0 = Math.floor(z0 / COL_CELL), gz1 = Math.floor(z1 / COL_CELL);
+    for (let gz = gz0; gz <= gz1; gz++) {
       const bucket = colBuckets.get(colKey(gx, gz));
       if (!bucket) continue;
       const B = boundsOf(bucket);
       for (let i = 0, q = 0; i < bucket.length; i++, q += 4) {
         if (B[q] > maxX || B[q + 1] < minX || B[q + 2] > maxZ || B[q + 3] < minZ) continue;
+        if (Math.abs(nx * (B[q] + B[q + 1]) * 0.5 + nz * (B[q + 2] + B[q + 3]) * 0.5 - nd) > (anx * (B[q + 1] - B[q]) + anz * (B[q + 3] - B[q + 2])) * 0.5 + pad) continue;
         const c = bucket[i];
         if ((c._city && !cityOn) || (c._prison && !prisonOn)) continue;
         if (c.minX == null) continue;
@@ -553,6 +568,7 @@
         if (c.maxX < minX || c.minX > maxX || c.maxZ < minZ || c.minZ > maxZ) continue;
         if (hit(c)) return true;
       }
+    }
     }
     return false;
   };

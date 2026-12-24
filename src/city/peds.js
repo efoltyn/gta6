@@ -3111,7 +3111,7 @@
     // a few now; the rest within REC_RECHECK_S, a rig a frame (the rows are
     // re-asked, and a hot spot is an answer): a war is ~20 s from its push
     // to the lot, and twenty rigs built in one frame is a phone's hitch
-    CBZ.cityRecordsWakeNear(x, z, r, "hot", 3);
+    CBZ.cityRecordsWakeNear(x, z, r, "hot", 1);
   };
   // the eyes the ring is measured from: the player, the camera, and on a
   // host each guest's actor (net/networld.js simulates the city for them)
@@ -3258,12 +3258,13 @@
   let _rigSeedN = 0;
   const rigStats = { released: 0, rebuilt: 0, kept: 0, mismatched: 0, last: null };
   CBZ.pedRigStats = function () { let rel = 0; for (let i = 0; i < _dorm.length; i++) if (_dorm[i]._rigRel) rel++; return Object.assign({ asleep: _dorm.length, releasedNow: rel }, rigStats); };
-  function seededRig(seed, look) {
+  function seededRig(seed, look, trying) {
     const R0 = Math.random;
     let s = (seed >>> 0) || 1;
     Math.random = function () { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
     let ch;
-    try { ch = makeCharacter(look); } finally { Math.random = R0; }
+    try { ch = trying ? CBZ.characterTry(look) : makeCharacter(look); } finally { Math.random = R0; }
+    if (typeof ch === "function") return ch;                 // (something for him must be cut first: aheadSteps)
     if (ch && ch.group) { let k = 0; ch.group.traverse(function (o) { o._rb = k++; }); }
     return ch;
   }
@@ -3542,7 +3543,10 @@
   let _ahead = null;
   function* aheadSteps(p, D) {
     try {
-      const nc = seededRig(p._rigSeed, D.look); let on = false; yield;
+      let nc = null, on = false;
+      for (let n = 0; n < 24 && CBZ.characterTry; n++) { const q = seededRig(p._rigSeed, D.look, true); if (p._rigRel !== D) return; if (typeof q !== "function") { nc = q; break; } yield; q(); yield; }
+      if (!nc) nc = seededRig(p._rigSeed, D.look);
+      yield;
       if (D.fresh && D.fit && D.fit.colors && CBZ.cityDressSteps) { const it = CBZ.cityDressSteps(nc, D.fit.colors, D.fit); while (!it.next().done) { if (p._rigRel !== D) return; yield; } on = true; }
       if (p._rigRel === D && p._dormant) { p._rigReady = { D: D, ch: nc, dressed: on }; READY.push(p); if (READY.length > 6) { const q = READY.shift(); if (q !== p) q._rigReady = null; } }
     } finally { _ahead = null; }
@@ -3733,7 +3737,7 @@
     if (!eyesNow()) return;
     const cx = cam ? cam.position.x : _eyes[0], cz = cam ? cam.position.z : _eyes[1];
     const hold = Math.sqrt(VIS_D2) * 1.6, hold2 = hold * hold;
-    let builds = 0, walking = 0, errands = 0, next = null, nextD = 900;
+    let builds = 0, walking = 0, errands = 0, next = null, nextD = 900, due = null, dueD = 1e12;
     const may = !_ahead && CBZ.inPieces && CBZ.isMobileDevice && g.state === "playing";
     for (let k = n - 1; k >= 0; k--) {
       // walk: straight to the next point of his route at his pace
@@ -3755,10 +3759,15 @@
       const w = rWake[k], d2 = eyeD2(rX[k], rZ[k]);
       if (d2 < w * w) {
         const p = _dorm[k];
-        if (p._rigRel && d2 > hold2) { if (builds >= 1) continue; builds++; }
+        /* ONE BODY A STEP, THE NEAREST FIRST. Those inside the drawn band all had theirs in the step they were asked for: three at
+           once were a hundred milliseconds. One who is made already (aheadSteps) costs little; of the others the nearest is next, and
+           only whoever stands within a room of him does not wait. */
+        if (p._rigRel && !p._rigReady && d2 > 64) { if (d2 < dueD) { dueD = d2; due = p; } continue; }
+        if (p._rigRel) builds++;
         wakePed(p, k, "ring");
       } else if (may && w < 1e4 && d2 < (w + 30) * (w + 30)) { const p = _dorm[k]; if (p._rigRel && !p._rigReady) { const q = Math.sqrt(d2) - w; if (q < nextD) { nextD = q; next = p; } } }
     }
+    if (due && !builds) { builds++; wakePed(due, recIndex(due), "ring"); }
     recStats.walking = walking;
     if (next && next._rigRel) _ahead = CBZ.inPieces(aheadSteps(next, next._rigRel), { name: "a body ahead" });
     /* THE ROWS RE-ASKED, A SLICE A FRAME. Anybody who died or was taken
@@ -3780,7 +3789,7 @@
         if (_recCur >= _dorm.length) _recCur = 0;
         const k = _recCur++;
         const p = _dorm[k];
-        if (!p.pos || p.dead) { _recCur--; wakePed(p, k, "owner"); continue; }
+        if (!p.pos || p.dead) { if (p._rigRel && builds >= 1) continue; if (p._rigRel) builds++; _recCur--; wakePed(p, k, "owner"); continue; }
         const cls = rCls[k];
         let wr = recWakeOf(k);
         if (!rec && !budget && cls === REC_CLS_AMBIENT) wr = 1e5;

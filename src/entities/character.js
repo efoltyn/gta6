@@ -1490,8 +1490,15 @@
      Every geometry is cached and shared (see SHAPE); nothing is built per body.
   ============================================================ */
   const SHAPE = Object.create(null);
+  /* A BODY BEGUN, AND GIVEN UP AT THE FIRST THING THAT IS NOT THERE YET (CBZ.characterTry, below). The first of a kind of face, of
+     hair, of a cut of coat is cut from nothing, five to twenty milliseconds each, and a new man wanted three or four of them in one step.
+     While ASK is set, the first heavy one that is missing is thrown instead of cut: whoever asked cuts it between two steps and
+     begins again. Nothing of a body given up stays anywhere: it is counted and listed only when it is whole. */
+  let ASK = null; const HEAVY = /^(head|hair|hairU|beard)\|/;
+  function wantFirst(f) { ASK.f = f; throw ASK; }
   function shared(key, build) {
     let g = SHAPE[key];
+    if (!g && ASK && HEAVY.test(key)) wantFirst(function () { shared(key, build); });
     if (!g) { g = build(); g._shared = true; SHAPE[key] = g; }
     return g;
   }
@@ -5354,6 +5361,7 @@
     const key = spec.key + "|" + lod + "|" + (paint ? paint.key : "-");
     let g = TORSO_GEO[key];
     if (g) return g;
+    if (ASK) wantFirst(function () { torsoBake(spec, lod, paint); });
     const S = spec.S, part = spec.part;
     const rings = partRings(spec, lod);
     // Even column counts keep a dedicated centerline vertex loop right on u=0.5 (xn=0)
@@ -12796,6 +12804,14 @@
 
   CBZ.makeCharacter = function (c) {
     const ch = makeCharacter(c);
+    if (ch) { ch.personId = ++personN; RIGS.add(weak(ch)); }
+    return ch;
+  };
+  // -> the body, or a function that cuts the first thing missing for it (call it, ask again)
+  CBZ.characterTry = function (c) {
+    const A = ASK = { f: null }; let ch = null;
+    try { ch = makeCharacter(c); } catch (e) { if (e !== A) throw e; } finally { ASK = null; }
+    if (A.f) return A.f;                                 // (also if somebody on the way swallowed it: that body lacks a piece)
     if (ch) { ch.personId = ++personN; RIGS.add(weak(ch)); }
     return ch;
   };

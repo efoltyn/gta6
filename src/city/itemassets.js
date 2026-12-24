@@ -2972,6 +2972,15 @@
   // baked geometry (key defaults to name+opts). Same frame and origin as
   // CBZ.itemAsset's Group, so it is a drop-in replacement wherever a static
   // object is placed.
+  // (the same made ahead, its model and its baking each in a piece of its own: city/storegoods.js)
+  CBZ.itemAssetBakeSteps = function* (name, opts) {
+    const k = bakeKey(name, opts); if (BAKED.has(k)) return;
+    const lod = opts && opts.lod ? Math.max(0.2, Math.min(1, +opts.lod || 1)) : LOD;
+    const at = function (f) { const lod0 = LOD; LOD = lod; try { return f(); } finally { LOD = lod0; } };
+    const grp = at(function () { return CBZ.itemAsset(name, null, opts); }); if (!grp) return; yield;
+    const geo = BAKED.has(k) ? null : at(function () { return bakeGroup(grp); });
+    if (geo) BAKED.set(k, { geo: geo, kind: grp.userData.itemAsset, name: grp.userData.itemName });
+  };
   CBZ.itemAssetBaked = function (key, name, row, opts) {
     const k = key || bakeKey(name, opts);
     let e = BAKED.get(k);
