@@ -175,7 +175,15 @@
     if (!CBZ.cityMegaTower) return null;
     try { return CBZ.cityMegaTower(); } catch (e) { return null; }
   }
+  /* FROM THE JAIL'S NUMBERS TO THE COUNTRY'S (frontier/jail.js: while he is in there the country hangs shifted round
+     it). Whatever asks the land, the sea or the buildings' records asks with these; inside the wire the floor is the jail's. */
+  const HERE = { x: 0, z: 0 };
+  function land(x, z) { const W = CBZ.jailHost && CBZ.jailHost.on ? CBZ.worldShift.value : null; HERE.x = W ? x - W.x : x; HERE.z = W ? z - W.z : z; return HERE; }
   function floorY(x, z) {
+    if (CBZ.jailHost && CBZ.jailHost.on) {
+      const Q = CBZ.WORLD && CBZ.WORLD.wings; if (Q && x > Q.x0 && x < Q.x1 && z > Q.z0 && z < Q.z1) return 0;
+      const L = land(x, z), F = CBZ.frontier; return F && F.height ? F.height(L.x, L.z) || 0 : 0;
+    }
     // `floorAt` intentionally returns the fallback city datum (0) outside land.
     // Aircraft need the physical surface instead: over open water that is the
     // rendered sea, otherwise a hidden y=0 landing plane appears beneath them.
@@ -194,7 +202,7 @@
   // pier between (craft._roof), is a DITCHING now: see ditchCraft.
   function openWaterAt(x, z) {
     if (!CBZ.cityWaterAt) return false;
-    try { return !!CBZ.cityWaterAt(x, z); } catch (e) { return false; }
+    try { const L = land(x, z); return !!CBZ.cityWaterAt(L.x, L.z); } catch (e) { return false; }
   }
   function seaYAt(x, z) {
     if (CBZ.citySeaHeightAt) { try { const y = +CBZ.citySeaHeightAt(x, z); if (Number.isFinite(y)) return y; } catch (e) {} }
@@ -2284,6 +2292,7 @@
   function airObstacleCollider(c, craft) {
     if (!c || c.noAircraft || c.carCollider || aircraftColliderRef(c) || c === (craft.sourceRec && craft.sourceRec.collider)) return false;
     if (c.y1 == null) return false;
+    if (c._city && g.mode !== "city" || c._prison && CBZ.prisonRoot && CBZ.prisonRoot.visible === false) return false;      // (another world's wall, in the same numbers)
     const y0 = c.y0 != null ? c.y0 : 0;
     const h = c.y1 - y0;
     const wx = (c.yaw && c.hw != null) ? c.hw * 2 : (c.maxX - c.minX);
@@ -3639,7 +3648,7 @@
     if (f.onFail) { try { f.onFail(f, why); } catch (e) {} }
   }
   CBZ.onUpdate(12.7, function (dt) {
-    if (g.mode !== "city") {
+    if (g.mode !== "city" && !(CBZ.jailHost && CBZ.jailHost.on)) {      // (the jail that stands in a country: one is flown in to him there)
       if (ferries.length) ferries.length = 0;
       spinDown.length = 0;
       while (crashWrecks.length) { const old = crashWrecks.pop(); if (old && old.grp) disposeGroup(old.grp); }

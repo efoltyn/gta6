@@ -1084,8 +1084,10 @@
   function orderLive() { const C = CBZ.command; return !!(C && C.playerOrders && C.playerOrders().length); }
   // nobody sends him anywhere: not an inmate, already in somebody's hands, in
   // the hole, with the warden, or behind a wheel
+  // (or a helicopter is on its way to him, frontier/jail_heli.js: nobody has eyes for a man out of his cell)
+  function flownOut() { const F = CBZ.frontier; return !!(F && F.jailHeli && F.jailHeli.state()); }
   function excused() {
-    return !inmatePlayer() || inCustody() || wardenHas() || !!CBZ.player.driving ||
+    return flownOut() || !inmatePlayer() || inCustody() || wardenHas() || !!CBZ.player.driving ||
       !!(CBZ.playerCellSealed && CBZ.playerCellSealed());
   }
   function pcell() {
@@ -1294,7 +1296,7 @@
     if (!T) return;
     T.t += dt;
     const gd = T.gd, p = P();
-    if (!p || !inmatePlayer() || lockdownOn()) { endTake("off"); return; }
+    if (!p || !inmatePlayer() || lockdownOn() || flownOut()) { endTake("off"); return; }
     if (!ableGuard(gd) || (gd.hunt || 0) > 0) { endTake("officer busy"); return; }
     if (T.phase === "hands") { holdTick(T, dt); return; }
     if (excused()) { endTake("custody"); return; }

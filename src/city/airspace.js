@@ -202,7 +202,10 @@
   };
   // tallest roof within r of (x,z): the finest level whose cells keep the
   // lookup to <= ~49 cells. Conservative (whole cells), never optimistic.
-  AS.topNear = function (x, z, r) {
+  // (while he is in the jail that stands in a country, frontier/jail.js, whoever flies asks in the jail's numbers)
+  const off = function () { return CBZ.jailHost && CBZ.jailHost.on ? CBZ.worldShift.value : null; };
+  AS.topNear = function (x, z, r) { const W = off(); return W ? topNear(x - W.x, z - W.z, r) : topNear(x, z, r); };
+  const topNear = function (x, z, r) {
     fresh();
     r = Math.max(0, r || 0);
     let size = CELL, map = null;
@@ -241,7 +244,8 @@
   };
   // obstacle top + terrain inside a corridor half-width W at (x,z)
   AS.corridorTop = function (x, z, W, fx, fz) {
-    let t = AS.topNear(x, z, W);
+    const S = off(); if (S) { x -= S.x; z -= S.z; }
+    let t = topNear(x, z, W);
     let g = terrain(x, z);
     if (fx != null) {
       // across the track: the terrain either side, not only under the nose

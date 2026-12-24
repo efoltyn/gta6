@@ -3657,6 +3657,7 @@
     for (let i = 0; i < cols.length; i++) {
       const c = cols[i];
       if (c.y1 == null || c.y1 > reach || c.y1 <= best) continue;
+      if (c._city && CBZ.game.mode !== "city" || c._prison && CBZ.prisonRoot && CBZ.prisonRoot.visible === false) continue;      // (another world's box, in the same numbers)
       if (x < c.minX - pad || x > c.maxX + pad || z < c.minZ - pad || z > c.maxZ + pad) continue;
       if (c.yaw) {
         oriTrig(c);
