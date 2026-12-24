@@ -3430,6 +3430,125 @@
     if (P >= 1) addBlastWound(x, y0, z, ax, 0, az, 30 + rng() * 25);
   };
 
+  /* ============================================================
+     DUST ON WHOEVER STOOD IN IT. CBZ.dustOn(actor or car, colour, k): the wave
+     of a falling building (city/collapse.js stepWaves) has gone over him. His
+     clothes, his hair and his skin are grey with it, a car's paint is dull
+     and pale. The materials are his own with the colour moved, never a new
+     shader: a plain colour goes toward the dust, a printed cloth is printed
+     again under a film of it. For some seconds it comes off him as he runs.
+     It is brushed off where nobody looks (out of the picture, a few minutes
+     on, or after rain), never in view. One of them a frame.
+     ============================================================ */
+  const DUSTED = new Map(), dustQ = [];
+  const DUST_MAX = CBZ.deviceClass === "phone" ? 10 : 34;
+  const _dustC = new THREE.Color();
+  const dustMats = new Map();              // his material -> { mat, n (who wears it), tex }
+  function dustTex(map, col, k) {
+    const im = map && map.image;
+    if (!im || typeof im.getContext !== "function" || !(im.width > 1 && im.width <= 512 && im.height <= 1024)) return null;
+    const cv = document.createElement("canvas"); cv.width = im.width; cv.height = im.height;
+    const g = cv.getContext("2d");
+    g.drawImage(im, 0, 0);
+    g.globalCompositeOperation = "source-atop"; g.globalAlpha = 0.62 * k; g.fillStyle = "#" + ("000000" + (col >>> 0).toString(16)).slice(-6);
+    g.fillRect(0, 0, cv.width, cv.height);
+    const t = map.clone(); t.image = cv; t.needsUpdate = true;
+    return t;
+  }
+  function dustMat(m, col, k) {
+    let e = dustMats.get(m);
+    if (e) { e.n++; return e; }
+    // (three copies userData through JSON: a sculpted head keeps its textures there)
+    const ud = m.userData; let d; m.userData = {};
+    try { d = m.clone(); } finally { m.userData = ud; }
+    // (clone knows three's own fields only: the hooks and the marks other files read come along by hand)
+    for (const q in m) if (Object.prototype.hasOwnProperty.call(m, q) && (q[0] === "_" || q === "onBeforeCompile" || q === "customProgramCacheKey")) d[q] = m[q];
+    d.userData = ud; d._shared = false;
+    const tex = m.map ? dustTex(m.map, col, k) : null;
+    if (tex) d.map = tex;
+    else if (m.map) d.color.multiplyScalar(1 + 0.55 * k);
+    else d.color.lerp(_dustC.setHex(col), 0.66 * k);
+    e = { mat: d, n: 1, tex: tex };
+    dustMats.set(m, e);
+    return e;
+  }
+  function dustOff(m) {
+    const e = dustMats.get(m); if (!e || --e.n > 0) return;
+    dustMats.delete(m); if (e.tex) e.tex.dispose(); e.mat.dispose();
+  }
+  function dustPerson(a, r) {
+    const G = a.group || (a.char && a.char.group) || (a.isPlayer && CBZ.playerChar && CBZ.playerChar.group);
+    if (!G) return false;
+    r.L = [];
+    G.traverse(function (o) {
+      const m = o.material;
+      if (!o.isMesh || !m || Array.isArray(m) || !m.color || m.transparent || m.isMeshBasicMaterial || o.userData.debrisPiece) return;
+      const g = o.geometry; if (!g) return;
+      if (!g.boundingSphere) { try { g.computeBoundingSphere(); } catch (e) { return; } }
+      if (!(g.boundingSphere && g.boundingSphere.radius > 0.035)) return;                 // (an eye stays an eye)
+      r.L.push([o, m, null]);
+    });
+    for (const q of r.L) { q[2] = dustMat(q[1], r.col, r.k).mat; q[0].material = q[2]; }
+    return r.L.length > 0;
+  }
+  function dustCar(c, r) {
+    if (!c.group) return false;
+    if (CBZ.cityWakeCar) { try { CBZ.cityWakeCar(c); } catch (e) {} }          // (a parked one is drawn from a pool by the paint it had)
+    const seen = new Set(); r.P = [];
+    c.group.traverse(function (o) {
+      const m = o.material;
+      if (!m || Array.isArray(m) || !m._playerCarOwned || !m._bodyPaint || !m.color || seen.has(m)) return;
+      seen.add(m);
+      const w = { m: m, c: m.color.clone(), r: m.roughness, cr: m.clearcoatRoughness, e: m.envMapIntensity, d: null };
+      m.color.lerp(_dustC.setHex(r.col), 0.6 * r.k); w.d = m.color.clone();
+      if (m.roughness != null) m.roughness = Math.max(m.roughness, 0.85);
+      if (m.clearcoatRoughness != null) m.clearcoatRoughness = Math.max(m.clearcoatRoughness, 0.8);
+      if (m.envMapIntensity != null) m.envMapIntensity *= 0.4;
+      r.P.push(w);
+    });
+    return r.P.length > 0;
+  }
+  function dustClean(who, r) {
+    // (whatever somebody else has changed meanwhile, a new coat, a respray, stays)
+    if (r.L) for (const q of r.L) { if (q[0].material === q[2]) q[0].material = q[1]; dustOff(q[1]); }
+    if (r.P) for (const w of r.P) { if (w.m.color.equals(w.d)) w.m.color.copy(w.c); if (w.r != null) w.m.roughness = w.r; if (w.cr != null) w.m.clearcoatRoughness = w.cr; if (w.e != null) w.m.envMapIntensity = w.e; }
+    if (r.P && who.group && CBZ.cityWakeCar) { try { CBZ.cityWakeCar(who); } catch (e) {} }
+    DUSTED.delete(who);
+  }
+  CBZ.dustOn = function (who, col, k, car) {
+    if (!who || !(k > 0.08) || DUSTED.has(who) || DUSTED.size >= DUST_MAX) return false;
+    const r = { col: col == null ? 0xb5afa4 : col, k: Math.min(1, k), t: 0, puff: 0, on: false, L: null, P: null, car: !!car };
+    DUSTED.set(who, r); dustQ.push(who);
+    return true;
+  };
+  CBZ.dustStats = function () { return { dusted: DUSTED.size, waiting: dustQ.length, mats: dustMats.size }; };
+  CBZ.dustReset = function () { DUSTED.forEach(function (r, who) { dustClean(who, r); }); dustQ.length = 0; };
+  const _dustV = new THREE.Vector3();
+  let dustT = 0;
+  if (CBZ.onUpdate) CBZ.onUpdate(34.47, function (dt) {
+    if (!DUSTED.size) return;
+    if (dustQ.length) {
+      const who = dustQ.shift(), r = DUSTED.get(who);
+      if (r) { let ok = false; try { ok = r.car ? dustCar(who, r) : dustPerson(who, r); } catch (e) { ok = false; } if (ok) r.on = true; else dustClean(who, r); }
+    }
+    dustT += dt; if (dustT < 0.25) return;
+    const d = dustT; dustT = 0;
+    const GP = CBZ.gpuParticles, cam = CBZ.camera, rain = CBZ.weather && +CBZ.weather.intensity || 0;
+    let puffs = 4;
+    DUSTED.forEach(function (r, who) {
+      if (!r.on) return;
+      r.t += d;
+      const p = who.pos || (who.group && who.group.position); if (!p) { dustClean(who, r); return; }
+      if (GP && !r.car && r.t < 9 && puffs-- > 0) GP.emit("dust", { x: p.x, y: (p.y || 0) + 1.1, z: p.z, n: 1, r: 0.25, vy: 0.1, vr: 0.2, life: 1.6, size: 0.35, grow: 1.1, color: r.col, op: 0.28 * (1 - r.t / 9), drag: 1.5 });
+      const gone = who._cbzFreed || (who.group && who.group.userData && who.group.userData._cbzFreed);
+      if (!gone && r.t < (rain > 0.2 ? 25 : 200)) return;
+      // out of the picture: behind the eye, or too far off to tell
+      let see = false;
+      if (cam && !gone) { _dustV.set(p.x, (p.y || 0) + 1, p.z); const far = _dustV.distanceTo(cam.position); _dustV.applyMatrix4(cam.matrixWorldInverse); see = far < 90 && _dustV.z < 1 && Math.abs(_dustV.x) < -_dustV.z * 1.6 + 3; }
+      if (!see && !(who.isPlayer || who === (CBZ.city && CBZ.city.playerActor)) || r.t > 420) dustClean(who, r);
+    });
+  });
+
   /* THE PICTURES A FIRST CRASH OR A FIRST FIRE SHOWS, BEFORE IT (core/fxwarm.js,
      the declared warm sets). Nine of them were painted and sent to the graphics
      card in the frame of the hit: the first tyre that smoked asked for all the
