@@ -293,11 +293,44 @@
       gore: true,
       hem: 0.72, flex: [-0.35, 0.70],
     },
+    // what is left of a trainer, wound round with tape
+    taped: {
+      top: [[-0.5, 0.86], [-0.46, 0.94], [-0.41, 0.88], [-0.25, 0.90], [-0.08, 0.92], [0.02, 0.98], [0.10, 0.90], [0.22, 0.76], [0.34, 0.60], [0.42, 0.50], [0.5, 0.42]],
+      topW: [[-0.5, 0.27], [-0.3, 0.31], [-0.1, 0.31], [0.05, 0.28], [0.2, 0.33], [0.4, 0.31], [0.5, 0.26]],
+      wide: 1.03, heelR: 0.10, heelP: 2.4, toeR: 0.18, toeP: 2.0,
+      sole: { heel: 0.20, fore: 0.13, spring: 0.03, welt: 0.02, arch: 0, color: 0x8b9096, n: 5 },
+      tape: [0.02, 0.17, 0.31], hem: 0.80, flex: [-0.35, 0.70],
+    },
+    // a carrier bag for a sock and for a shoe, twisted shut round the ankle
+    bags: {
+      top: [[-0.5, 0.86], [-0.40, 0.98], [-0.2, 1.0], [0.0, 0.98], [0.14, 0.82], [0.28, 0.66], [0.40, 0.55], [0.5, 0.46]],
+      topW: [[-0.5, 0.30], [-0.2, 0.33], [0.1, 0.33], [0.3, 0.35], [0.5, 0.30]],
+      wide: 1.12, heelR: 0.13, heelP: 1.9, toeR: 0.18, toeP: 1.7,
+      sole: { heel: 0.07, fore: 0.06, spring: 0.04, welt: -0.04, arch: 0, color: 0x6d675c, n: 5 },
+      shaft: [1.62, 0.46, 0.35], crumple: 0.050, tie: 1.10, hem: 1.24, tuck: true, flex: [-0.25, 0.50],
+    },
+    // strips of blanket round and round a bare foot, the toes out of the end
+    rags: { foot: 0.03, footbed: 0x3a332a, straps: "rags", hem: 0.96, flex: [-0.30, 0.70] },
     sandal: { foot: 0.13, footbed: 0x5c4130, straps: "sandal", hem: 0.86, flex: [-0.35, 0.85] },
     flipflop: { foot: 0.08, footbed: 0x26272b, straps: "thong", hem: 0.84, flex: [-0.35, 0.85] },
     bare: { foot: 0, hem: 0.80, flex: [-0.35, 0.85] },
   };
   for (const k in STYLES) STYLES[k].id = k;
+  /* A FOOT OF EACH KIND: who has one boot, and who found the other in a bin.
+     [right, left], each a style and the colour it has instead of the outfit's
+     ("skin": his own, and the ground's). */
+  const ODD = {
+    oneshoe: [["work", 0x3d2f22], ["bare", "skin"]],
+    onebag: [["bags", 0xb9b7ab], ["taped", 0x4c4a48]],
+    pair: [["work", 0x2f2a24], ["taped", 0x6b3f36]],
+    twobags: [["bags", 0xb9b7ab], ["bags", 0x5d6f63]],
+    ragbag: [["rags", 0x6f6552], ["bags", 0x54707e]],
+    barefoot: [["bare", "skin"], ["bare", "skin"]],
+    tworags: [["rags", 0x5d5444], ["rags", 0x4f4a40]],
+    twotaped: [["taped", 0x4a4644], ["taped", 0x5b4a3d]],
+  };
+  const dirty = (h) => { const f = (n, k) => Math.round(((h >> n) & 255) * 0.62 + k * 0.24) << n; return f(16, 52) | f(8, 42) | f(0, 32); };
+  const legStyle = (style, leg) => (ODD[style] ? ODD[style][leg && leg.position && leg.position.x < 0 ? 0 : 1][0] : style);
 
   // the sole's top line (unit y) along z, for a style
   function soleLine(st, z) {
@@ -396,6 +429,14 @@
       }
     }
     const pt = [0, 0, 0];
+    if (st.crumple) {                                   // (a bag has no shape of its own: it is pushed in here and stands out there)
+      for (let i = 0; i < up.P.length; i += 3) { const x = up.P[i], y = up.P[i + 1], z = up.P[i + 2], w = Math.sin(z * 23 + y * 9) * Math.sin(y * 17 + x * 13 + 1) + 0.6 * Math.sin(x * 29 + z * 31), k = 1 + st.crumple * w * clamp01((y - 0.10) / 0.2); up.P[i] = x * k; up.P[i + 1] = y + (y > 0.2 ? 0.018 * w : 0); up.P[i + 2] = (z - cz) * k + cz; }
+    }
+    if (st.tie) for (const dy of far ? [0] : [0, 0.05]) { const pts = [], ns = [], ws = []; for (let k = 0; k <= 12; k++) { const th = k / 12 * Math.PI * 2, s = Math.sin(th), c = Math.cos(th); pts.push([0.43 * spow(s, 0.8), st.tie + dy, cz + 0.335 * spow(c, 0.8)]); ns.push([s, 0, c]); ws.push([0, 1, 0]); } band(tr, pts, ns, ws, 0.022, 0.035); }
+    if (st.tape) for (const z of st.tape) {
+      const pts = [], ns = [], ws = []; for (let i = 0; i <= (far ? 5 : 9); i++) { const zz = z + 0.03 * Math.sin(i * 0.9 + z * 20), S = upperSec(st, zz), th = -0.25 + (Math.PI + 0.5) * i / (far ? 5 : 9), q = [0, 0, 0]; secPt(S, th, pt); secPt(S, th + 0.02, q); let n = nrm([q[1] - pt[1], -(q[0] - pt[0]), 0]); if (n[0] * Math.cos(th) + n[1] * Math.sin(th) < 0) n = [-n[0], -n[1], 0]; pts.push([pt[0], pt[1], zz]); ns.push(n); ws.push([0, 0, 1]); }
+      band(tr, pts, ns, ws, 0.052, 0.030);
+    }
     if (st.laces && !far) {
       const L = st.laces;
       // across the instep: each rung follows the section's top curve
@@ -497,7 +538,10 @@
       return [pts, ns, ws];
     };
     const n = far ? 3 : 5;
-    if (st.straps === "sandal") {
+    if (st.straps === "rags") {
+      for (const z of far ? [0.20, 0.04, -0.14] : [0.26, 0.17, 0.08, -0.02, -0.13, -0.26]) { const b = over(z, -0.35, Math.PI + 0.35, far ? 4 : 7, 0.010 + 0.014 * Math.abs(Math.sin(z * 31))); band(straps, b[0].map((q, i) => [q[0], q[1], q[2] + 0.035 * Math.sin(i * 1.1 + z * 40)]), b[1], b[2], far ? 0.10 : 0.066, 0.035); }
+      for (const [y, a, b] of far ? [[0.92, 0.36, 0.30]] : [[0.74, 0.37, 0.32], [0.88, 0.35, 0.30], [1.02, 0.36, 0.31]]) { const pts = [], ns = [], ws = []; for (let k = 0; k <= (far ? 8 : 14); k++) { const th = k / (far ? 8 : 14) * Math.PI * 2, s = Math.sin(th), c = Math.cos(th); pts.push([a * spow(s, 0.9), y + 0.03 * Math.sin(th + y * 9), ANKLE_Z + b * spow(c, 0.9)]); ns.push([s, 0, c]); ws.push([0, 1, 0]); } band(straps, pts, ns, ws, far ? 0.16 : 0.085, 0.040); }
+    } else if (st.straps === "sandal") {
       for (const z of [0.22, 0.08]) { const b = over(z, 0.02, Math.PI - 0.02, n, 0.012); band(straps, b[0], b[1], b[2], 0.05, 0.04); }
       // the heel strap: round the back at ankle-bone height
       const pts = [], ns = [], ws = [];
@@ -558,7 +602,7 @@
   function fit(leg, style, color, skin, side) {
     const foot = leg && leg.userData && leg.userData.foot;
     if (!foot) return null;
-    const st = STYLES[style] || STYLES.sneaker;
+    const st = STYLES[legStyle(style, leg)] || STYLES.sneaker;
     const d = foot.userData.dims;
     const lod = foot.userData.lod || 1;
     const G = geometry(st.id, lod, side);
@@ -627,12 +671,12 @@
     c = c || {};
     const skin = rig && rig._fw ? rig._fw.skin : c.skin;
     if (c.shoes != null && skin != null && c.shoes === skin) return "bare";
-    if (c.footwear && STYLES[c.footwear]) return c.footwear;
+    if (c.footwear && (STYLES[c.footwear] || ODD[c.footwear])) return c.footwear;
     // same person, same shoes: seeded by what they are wearing, not by chance
     const seed = ((c.shoes | 0) * 31 + (c.legs | 0) * 7 + (c.torso | 0) + (c.skin | 0) * 3) | 0;
     const R = (s) => hash01(seed, s);
     if (rec) {
-      if (rec.footwear && STYLES[rec.footwear]) return rec.footwear;
+      if (rec.footwear && (STYLES[rec.footwear] || ODD[rec.footwear])) return rec.footwear;
       const id = String(rec.id || "");
       if (/^gang:/.test(id)) return R(3) < 0.8 ? "sneaker" : "work";
       if (/^biz:/.test(id)) return R(3) < 0.75 ? "oxford" : "loafer";
@@ -686,6 +730,11 @@
     }
     return true;
   }
+  // (after the outfit has painted both feet alike: each its own colour)
+  function eachFoot(rig) {
+    const O = rig && rig._fw && ODD[rig._fw.style]; if (!O) return;
+    for (const leg of [rig.parts.ll, rig.parts.rl]) { const m = leg.userData.cap, hex = O[leg.position.x < 0 ? 0 : 1][1]; if (m && hex != null) m.material = trimMat(hex === "skin" ? dirty(rig._fw.skin) : hex); if (m && m.userData.shoeStyle === "rags" && m.userData.skinFoot) m.userData.skinFoot.material = trimMat(dirty(rig._fw.skin)); }
+  }
   function setLod(rig, lod) {
     if (!rig || !rig._fw || !rig._fw.style) return;
     lod = lod >= 2 ? 2 : 1;
@@ -695,7 +744,7 @@
       const foot = leg.userData.foot, m = leg.userData.cap;
       if (!foot || !m) continue;
       foot.userData.lod = lod;
-      const G = geometry(rig._fw.style, lod, sideOf(leg));
+      const G = geometry(legStyle(rig._fw.style, leg), lod, sideOf(leg));
       m.geometry = G.upper;
       if (m.userData.trim && G.trim) m.userData.trim.geometry = G.trim;
       if (m.userData.skinFoot && G.skin) m.userData.skinFoot.geometry = G.skin;
@@ -705,7 +754,7 @@
   CBZ.footwear = {
     version: 1,
     STYLES, ANKLE_Y, ANKLE_Z,
-    geometry, fit, dress, restyle, styleFor, lod: setLod,
+    geometry, fit, dress, restyle, eachFoot, ODD, styleFor, lod: setLod,
     styles: function () { return Object.keys(STYLES); },
   };
 })();

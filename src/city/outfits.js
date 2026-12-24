@@ -879,6 +879,7 @@
     }
     paint(s.shoes, c.shoes != null ? c.shoes : 0x2b2b2b);
     sheen(s.shoes, !!c.gloss);
+    if (CBZ.footwear && CBZ.footwear.eachFoot) CBZ.footwear.eachFoot(ch);      // (one boot, and something else)
     // GANG colors = a SOLID shirt (painted above by the flat path) + a small
     // BANDANA mesh in the crew's bold FLAG color (the torso color, not the dark
     // accent). clothes.js owns the mesh; any non-gang fit clears a stale bandana
@@ -910,7 +911,7 @@
     if (rec && rec.groom && CBZ.charGroom && ch !== CBZ.playerChar) CBZ.charGroom(ch, rec.groom);
     // ..and it is on his face when nothing is going on: a crew, a killer and a militant look at you from under
     // their brows, who sleeps in a doorway looks tired. Everybody rested in the same kindly half smile (systems/facial.js).
-    if (ch.faceRest && ch !== CBZ.playerChar) { const g = rec && rec.groom; ch.faceRest.mood = !rec ? undefined : g && (g.life === 2 || g.life === 3) ? "worn" : g && g.life === 5 || rec.id === "militant" || rec.id === "swat" || rec.hard || String(rec.id).indexOf("gang:") === 0 ? "hard" : undefined; }
+    if (ch.faceRest && ch !== CBZ.playerChar) { const g = rec && rec.groom; ch.faceRest.mood = !rec ? undefined : g && (g.life === 2 || g.life === 3 || g.life === 6) ? "worn" : g && g.life === 5 || rec.id === "militant" || rec.id === "swat" || rec.hard || String(rec.id).indexOf("gang:") === 0 ? "hard" : undefined; }
     // THE COMBAT KIT (entities/combatkit.js): rec.kit names a soldier's loadout
     // (plate carrier, helmet, eye pro, gloves, knee pads, boots, the nation's
     // camouflage) and it IS armour (systems/armour.js); any other fit strips it.
@@ -2898,29 +2899,51 @@
        worn     what hangs over them (entities/wornkit.js)
        groom    what the life has done to the body (character.js charGroom) */
   const HAIR_ROUGH = [0x2a211a, 0x4a3b2c, 0x6d6456, 0x8d877b, 0x17120f];
+  /* TWELVE PEOPLE, not one in twelve colours: what each has over his shoulders is a shape
+     of its own (entities/wornkit.js), and so are his feet, his hat and what the years did.
+     look: what is painted under it (clothes.js PAINT.homeless). sex: only he, or only she. */
+  const BANDAGE = 0xb9ad92;
   const ROUGH = [
-    { look: "coat", worn: "ropecoat", hat: "beanie", capColor: 0x4b2c24, gloves: 0x3a332a, foot: "work", hair: "long", limp: 0.45,
+    { look: "coat", worn: "ropecoat", hat: "beanie:slip", capColor: 0x4b2c24, gloves: 0x3a332a, foot: "pair", hair: "long", limp: 0.45, tic: "mutter",
       cloth: [{ torso: 0x3b352d, collar: 0x7a6330, legs: 0x2d2c2b }, { torso: 0x3b352d, collar: 0x5c3034, legs: 0x3a3d42 }] },
-    { look: "parka", worn: "parka", hat: "hood", capColor: 0x2b2e33, gloves: 0x3b362d, foot: "combat", hair: "locs", limp: 0, hood: 1,
+    { look: "parka", worn: "parka", hat: "hood", capColor: 0x2b2e33, gloves: BANDAGE, foot: "twotaped", hair: "locs", limp: 0, hood: 1, tic: "stare",
       cloth: [{ torso: 0x4a4a36, collar: 0x2b2e33, legs: 0x35393f }, { torso: 0x4a4a36, collar: 0x33292a, legs: 0x4b4437 }] },
-    { look: "bed", worn: "blanket", foot: "bare", hair: "locs", limp: 0.34,
+    { look: "bed", worn: "blanket", foot: "barefoot", hair: "locs", limp: 0.34, tic: "twitch", life: 6,
       cloth: [{ torso: 0x7c725e, collar: 0xa29a84, legs: 0x4a4d52 }, { torso: 0x51493e, collar: 0x968c74, legs: 0x5a5144 }] },
-    { look: "layers", worn: "sack", hat: "bucket", capColor: 0x35352d, gloves: 0x2e2c29, foot: "work", hair: "bob", limp: 0.26,
+    { look: "layers", worn: "sack", hat: "bucket", capColor: 0x35352d, gloves: 0x2e2c29, foot: "work", hair: "bob", limp: 0.26, blind: 1, tic: "stare",
       cloth: [{ torso: 0x33363c, collar: 0x6a4a34, legs: 0x463f34 }, { torso: 0x33363c, collar: 0x4d5a48, legs: 0x2f3338 }] },
-    { look: "liner", worn: "liner", hat: "hood", capColor: 0x1b1c20, gloves: 0x33302b, foot: "work", hair: "long", limp: 0.40, hood: 1,
+    { look: "liner", worn: "liner", hat: "hood", capColor: 0x1b1c20, gloves: 0x33302b, foot: "twobags", hair: "long", limp: 0.40, hood: 1, tic: "mutter",
       cloth: [{ torso: 0x26303c, collar: 0x26303c, legs: 0x232a33 }, { torso: 0x3a2a2a, collar: 0x3a2a2a, legs: 0x2a2626 }] },
+    // the last one out of some army: a coat a head too long for him
+    { look: "layers", worn: "greatcoat", hat: "trapper:one", capColor: 0x4a4a3a, capAccent: 0x7a6a50, gloves: BANDAGE, foot: "oneshoe", hair: "long", limp: 0.55, life: 6, blind: -1, tic: "stare", sex: "m",
+      cloth: [{ torso: 0x474a3c, collar: 0x5b5344, legs: 0x3c3a30 }] },
+    { look: "coat", worn: "twocoats", foot: "onebag", hair: "locs", limp: 0.30, tic: "mutter", gloves: 0x3a332a,
+      cloth: [{ torso: 0x23262b, collar: 0x5a4632, legs: 0x33302b }, { torso: 0x23262b, collar: 0x59402f, legs: 0x3d4238 }] },
+    { look: "liner", worn: "tarp", hat: "hood", capColor: 0x2a527c, gloves: BANDAGE, foot: "ragbag", hair: "long", limp: 0.20, hood: 1, tic: "twitch",
+      cloth: [{ torso: 0x3a3d42, collar: 0x3a3d42, legs: 0x35322b }] },
+    { look: "bed", worn: "sleepbag", hat: "beanie:slip", capColor: 0x3d4a3c, foot: "tworags", hair: "long", limp: 0.42, tic: "mutter",
+      cloth: [{ torso: 0x5d5548, collar: 0x8f866f, legs: 0x4a4334 }] },
+    { look: "layers", worn: "gutted", hat: "kerchief", capColor: 0x5a3430, hatFor: "f", foot: "twotaped", hair: "locs", limp: 0, tic: "twitch", life: 6,
+      cloth: [{ torso: 0x3e3a34, collar: 0x6f6a58, legs: 0x3f3d35 }, { torso: 0x37423e, collar: 0x7a5a3a, legs: 0x33363b }] },
+    // he had an office
+    { look: "suit", worn: "oldsuit", foot: "barefoot", hair: "long", limp: 0.15, tic: "mutter", sex: "m",
+      cloth: [{ torso: 0x3c3f49, collar: 0xa8a08a, legs: 0x3c3f49 }] },
+    { look: "layers", worn: "skirtsthree", hat: "kerchief", capColor: 0x4d5245, gloves: 0x3a332a, foot: "ragbag", hair: "long", limp: 0.35, tic: "mutter", sex: "f",
+      cloth: [{ torso: 0x59564e, collar: 0x6d3a34, legs: 0x3a332a }] },
+    { look: "layers", worn: "housecoat", hat: "beanie:slip", capColor: 0x6b6350, gloves: BANDAGE, foot: "onebag", hair: "locs", limp: 0.25, tic: "stare", sex: "f", blind: 1,
+      cloth: [{ torso: 0x8f6a6c, collar: 0x59564e, legs: 0x47433b }] },
   ];
   const _rough = Object.create(null);
   function roughFit(spec, seed) {
-    const man = !isFem(spec), i = h32(seed, 151) % ROUGH.length, R = ROUGH[i], v = h32(seed, 157) % R.cloth.length, h = h32(seed, 163) % HAIR_ROUGH.length, side = h32(seed, 167) & 1;
-    const key = i + "|" + v + "|" + h + "|" + side + "|" + (man ? 1 : 0);
+    const man = !isFem(spec), own = ROUGH.filter((r) => !r.sex || r.sex === (man ? "m" : "f")), i = h32(seed, 151) % own.length, R = own[i], v = h32(seed, 157) % R.cloth.length, h = h32(seed, 163) % HAIR_ROUGH.length, side = h32(seed, 167) & 1;
+    const key = ROUGH.indexOf(R) + "|" + v + "|" + h + "|" + side + "|" + (man ? 1 : 0);
     if (_rough[key]) return _rough[key];
-    const c = R.cloth[v], hair = HAIR_ROUGH[h];
+    const c = R.cloth[v], hair = HAIR_ROUGH[h], hat = R.hatFor && R.hatFor !== (man ? "m" : "f") ? undefined : R.hat;
     return (_rough[key] = {
       id: "homeless", name: "Slept-In Layers", tier: "street", who: "the streets", price: 0, drip: 0, footwear: R.foot, worn: R.worn,
-      cap: !!R.hat, hat: R.hat, capColor: R.capColor,
+      cap: !!hat, hat, capColor: R.capColor, capAccent: R.capAccent,
       colors: { look: R.look, torso: c.torso, arms: c.torso, collar: c.collar, legs: c.legs, shoes: 0x241d17, gloves: R.gloves },
-      groom: { hair: R.hair, hairHex: hair, beard: man ? "matted" : null, beardHex: hair, life: R.hood ? 3 : 2, teeth: "bad", stoop: CBZ.wornKit ? CBZ.wornKit.bent(R.worn) : 0.25, limp: R.limp ? { side: side ? 1 : -1, sev: R.limp } : null },
+      groom: { hair: R.hair, hairHex: hair, beard: man ? "matted" : null, beardHex: hair, life: R.life || (R.hood ? 3 : 2), blind: R.blind ? (side ? R.blind : -R.blind) : undefined, tic: R.tic, teeth: "bad", stoop: CBZ.wornKit ? CBZ.wornKit.bent(R.worn) : 0.25, limp: R.limp ? { side: side ? 1 : -1, sev: R.limp } : null },
     });
   }
 

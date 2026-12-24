@@ -1005,7 +1005,7 @@
   function buildBallcap(lod, form, v) {
     const H = Head(form), P = parts();
     const rot = v === "back" ? PI : 0;              // worn backward: every feature turns, the band does not
-    const snap = v === "snap";                       // a snapback: tall structured front buckram, crisp flat brim
+    const snap = v === "snap" || v === "trucker";                       // a snapback: tall structured front buckram, crisp flat brim
     const seg = Q(lod, 48, 24);
     const openW = 0.40;                              // the snapback opening, half-width (rad)
     const arch = (ac) => sm01(1 - Math.abs(wrapA(ac - PI)) / openW);
@@ -1028,7 +1028,11 @@
         return r;
       },
     });
-    addGrid(P("main"), G, true, HINT_OUT);
+    if (v === "trucker") {                           // a front of foam, a net behind it
+      const front = (i) => Math.abs(wrapA((i + 0.5) / seg * TAU)) < 1.02;
+      addGrid(P("main"), G, true, HINT_OUT, (i) => front(i)); addGrid(P("accent"), G, true, HINT_OUT, (i) => !front(i));
+      if (!lod) { const row = G[3], p = row[0], n = V.norm(V.sub(G[4][0], HC)); boxPart(P("main"), V.add(p, V.mul(n, 0.001)), V.norm([0, 0.30, 1]), [0, 1, 0], 0.170, 0.095, 0.012); }
+    } else addGrid(P("main"), G, true, HINT_OUT);
     lipUnder(P("under"), H, G, 0.0012);
     // the bill: wider lateral sweep (compensates HEAD_SX=0.76), natural curved arch or crisp flat snapback visor
     const cols = Q(lod, 17, 7), inner = [];
@@ -1193,6 +1197,22 @@
   // Seated lower on the brow/occiput AND with sufficient crown headroom so the
   // skull never punches up through the crease, dome, or top of any hat.
   const HAT_BAND = band([[0, 0.468], [1.57, 0.436], [PI, 0.418]]);
+  /* THE HATS OF THE COUNTRY. One block, creased and brimmed as each trade creases it:
+     what one tells a man by at thirty metres is the outline of his hat.
+       (none) cattleman   gus  high behind, sloped to the brow   open  never creased
+       tele   low, a flat top with a rim to it, wide flat brim   pinch  pinched in front
+       boss   ten gallons   flat  the preacher's, dead level     old  sat on, sweated through */
+  const COWBOY = {
+    cattleman: {},
+    gus:   { hc: 0.352, rake: 0.105, taper: 0.17, side: 0.070, pinch: 0.062, crease: 0.050, reach: 0.245, curl: 0.120 },
+    open:  { hc: 0.310, dome: 1, side: 0, pinch: 0, crease: 0, reach: 0.270, curl: 0.070 },
+    tele:  { hc: 0.196, taper: 0.03, side: 0, pinch: 0, crease: 0, rim: 0.034, reach: 0.285, curl: 0.055, ribbon: 0.050 },
+    pinch: { hc: 0.276, taper: 0.13, side: 0.018, pinch: 0.088, crease: 0.060, reach: 0.225, curl: 0.205, ribbon: 0.024 },
+    boss:  { hc: 0.372, taper: 0.05, side: 0.070, pinch: 0.050, crease: 0.092, reach: 0.300, curl: 0.215, ribbon: 0.030 },
+    flat:  { hc: 0.214, taper: 0.05, side: 0, pinch: 0, crease: 0, level: 1, reach: 0.235, curl: 0, plane: 1, ribbon: 0.042 },
+    old:   { hc: 0.252, taper: 0.12, side: 0.052, pinch: 0.034, crease: 0.088, reach: 0.262, curl: 0.060, sag: 0.075, sweat: 1, ribbon: 0 },
+    lady:  { hc: 0.250, taper: 0.11, side: 0.050, pinch: 0.050, crease: 0.056, reach: 0.215, curl: 0.225, ribbon: 0.022 },
+  };
   function buildBrimmed(lod, form, kind, v) {
     const H = Head(form), P = parts(), seg = Q(lod, 48, 26);
     const S = {
@@ -1205,6 +1225,7 @@
       firehat:  { hc: 0.268, dome: 1, reach: 0.088, rear: 0.150, lat: 1.14, droop: 0.060, wave: 0, comb: 0.030, shield: 1 },
       campaign: { hc: 0.296, montana: 1, reach: 0.235, lat: 1.22, flat: 1, ribbon: 0.034 },
     }[kind];
+    if (kind === "cowboy" && COWBOY[v]) Object.assign(S, COWBOY[v]);
     const bandY = kind === "bucket" || kind === "sun" ? band([[0, 0.460], [1.57, 0.436], [PI, 0.426]]) : HAT_BAND;
     const base = ringPts(H, seg, bandY, 0.012);
     const baseYAvg = base.reduce((s, p) => s + p[1], 0) / base.length;
@@ -1231,7 +1252,8 @@
           if (S.side) r -= S.side * Math.exp(-Math.pow((Math.abs(wrapA(a)) - 1.38) / 0.38, 2)) * sm01((s - 0.40) / 0.55);
           if (S.round) r -= 0.036 * sm01((s - 0.68) / 0.32);
           const yRef = S.round ? lerp(p[1], baseYAvg, 0.72 * s) : S.level ? lerp(p[1], baseYAvg, s) : p[1];
-          y = yRef + S.hc * s - (S.round ? 0.012 * sm01((s - 0.76) / 0.24) : 0);
+          y = yRef + S.hc * s - (S.round ? 0.012 * sm01((s - 0.76) / 0.24) : 0) - (S.rake ? S.rake * s * (0.5 + 0.5 * Math.cos(a)) : 0);      // (rake: it falls away to the brow)
+          if (S.sweat) y += 0.016 * Math.sin(3 * a + 1) * s;
         }
         return [Math.sin(a) * r, y, Math.cos(a) * r];
       }));
@@ -1246,7 +1268,8 @@
         top.push(last.map((p) => {
           const x = p[0] * q, z = p[2] * q - (1 - q) * 0.01;
           // Raised crown shoulder ridge around the perimeter, dipping smoothly into the center crease
-          let y = lerp(p[1] + (S.round ? 0.008 : 0.022), p[1], q * q);
+          let y = lerp(p[1] + (S.round || S.plane ? 0.008 : 0.022), p[1], q * q);
+          if (S.rim) y -= S.rim * sm01((1 - q) / 0.22) * (1 - 0.45 * sm01((0.35 - q) / 0.35));        // (a gutter round a flat crown)
           if (S.crease) {
             const w = kind === "cowboy" ? 0.072 : (0.058 + 0.038 * sm01((-z + 0.1) / 0.3));
             y -= S.crease * Math.exp(-(x / w) * (x / w)) * sm01((0.36 - Math.abs(z + 0.01)) / 0.14) * sm01((1 - q) / 0.25);
@@ -1258,6 +1281,11 @@
       addGrid(P("main"), top, true, () => [0, 1, 0]);
     }
     lipUnder(P("under"), H, [base], 0.0012);
+    if (S.sweat) {                                      // years of sweat, come up through the felt in a tide
+      const K = Math.min(rows, Q(lod, 4, 2)), G = [];
+      for (let j = 0; j <= K; j++) G.push(wall[j].map((p, i) => { const r = Math.hypot(p[0], p[2]) + (j === K ? -0.002 : 0.0025), a = i / seg * TAU, y = p[1] + (j === K ? 0.020 * Math.sin(5 * a) + 0.012 * Math.sin(11 * a) : 0); return [Math.sin(a) * r, y, Math.cos(a) * r]; }));
+      addGrid(P("stain"), G, true, (i, j, p) => [p[0], 0, p[2]]);
+    }
     // ribbon / hatband on the crown base
     if (S.ribbon) {
       const lo = wall[0], hiRow = [];
@@ -1301,6 +1329,7 @@
       let y = pi[1];
       if (S.snap) y += vv * S.reach * (-0.32 * S.snap * Math.pow(Math.max(0, c), 1.45) + 0.34 * S.snap * Math.max(0, -c)) + vv * vv * 0.024 * sn * sn;
       if (S.curl) y += S.curl * Math.pow(vv, 1.65) * Math.pow(Math.abs(sn), 1.6) - 0.052 * vv * Math.pow(Math.max(0, c), 1.6) - 0.032 * vv * Math.pow(Math.max(0, -c), 1.6);
+      if (S.sag) y -= S.sag * vv * vv * (0.55 + 0.45 * Math.sin(2 * a + 0.7) + 0.30 * Math.sin(5 * a));       // (it has been rained on and sat on)
       if (S.slope) y -= S.slope * vv + 0.018 * vv * vv + (lod ? 0 : 0.003 * Math.sin(4 * PI * vv));
       if (S.droop) y -= S.droop * Math.pow(vv, 1.5) - S.wave * Math.sin(7 * a) * vv * vv;
       return y;
@@ -1312,7 +1341,7 @@
     return { P, cover: { band: bandY, room: () => HA_HAIR } };
   }
 
-  function buildHardhat(lod, form) {
+  function buildHardhat(lod, form, v) {
     const H = Head(form), P = parts(), seg = Q(lod, 44, 22);
     const B = band([[0, 0.474], [1.57, 0.448], [PI, 0.425]]);
     // True high-dome rounded HDPE safety shell (NO flat box top)
@@ -1346,13 +1375,23 @@
     }
     tube(P("trim"), pts, nr, 0.034, 0.006, true, 4);
     lipUnder(P("trim"), H, G, 0.003);
+    if (v === "lamp") {                                 // a miner's: the lamp on its plate, the cable over the crown
+      const row = G[Math.min(G.length - 2, Q(lod, 3, 1))], p = row[0], n = V.norm([0, 0.10, 1]);
+      boxPart(P("trim"), V.add(p, V.mul(n, 0.012)), n, [0, 1, 0], 0.105, 0.110, 0.030);
+      addGeo(P("trim"), new THREE.CylinderGeometry(0.052, 0.044, 0.056, lod ? 8 : 14), frameAt(V.add(p, V.mul(n, 0.050)), [0, 1, 0], n, 1, 1, 1));
+      ellipsoidPart(P("lamp"), V.add(p, V.mul(n, 0.076)), n, [0, 1, 0], 0.043, 0.043, 0.012, lod ? 8 : 12);
+      if (!lod) { const pts = [], nr = []; for (let j = 4; j < G.length; j++) { pts.push(G[j][0]); nr.push(V.norm(V.sub(G[j][0], HC))); } for (let j = G.length - 2; j >= 0; j--) { const q = G[j][seg >> 1]; pts.push(q); nr.push(V.norm(V.sub(q, HC))); } tube(P("trim"), pts, nr, 0.014, 0.012, false, 5); }
+    }
     return { P, cover: { band: B, room: () => HA + 0.022 } };
   }
 
-  function buildBeanie(lod, form) {
+  // slip: pulled on by somebody who did not look, half off behind; bobble: a ski hat's; fisher: a sailor's, above the ears
+  function buildBeanie(lod, form, v) {
+    const slip = v === "slip", bob = v === "bobble", fisher = v === "fisher";
     const H = Head(form, { ears: true }), P = parts();
     const seg = Q(lod, 60, 24), ribs = 34;
-    const B = band([[0, 0.452], [1.1, 0.405], [1.6, 0.328], [2.3, 0.272], [PI, 0.256]]);
+    const B0 = fisher ? band([[0, 0.488], [1.57, 0.448], [PI, 0.392]]) : band([[0, 0.452], [1.1, 0.405], [1.6, 0.328], [2.3, 0.272], [PI, 0.256]]);
+    const B = slip ? (a) => B0(a) + 0.052 * Math.max(0, Math.cos(a)) + 0.070 * Math.sin(a) * (0.6 + 0.4 * Math.cos(a)) - 0.040 * Math.max(0, -Math.cos(a)) : B0;
     const tc = 0.28;
     // Rounded knit dome with authentic thick folded-up ribbed cuff + gentle rear slouch
     const G = crownGrid(H, {
@@ -1364,13 +1403,70 @@
         if (t <= tc + 1e-6) r += 0.018 + 0.0038 * rib + 0.006 * Math.sin(PI * t / tc);
         else r += 0.0022 * rib * (1 - sm01((t - 0.82) * 5.5));
         // Natural gentle slouch at the back crown
-        r += 0.034 * sm01((t - 0.38) * 1.9) * Math.max(0, -Math.cos(a)) * 0.9;
+        const pole = sm01((1 - t) / 0.30);                       // (all round the crown meets in one point: it was slit there)
+        r += (slip ? 0.115 : fisher ? 0.004 : 0.034) * pole * sm01((t - 0.38) * 1.9) * Math.max(0, -Math.cos(a - (slip ? 0.5 : 0))) * 0.9;
+        if (slip) r += 0.040 * sm01((t - 0.3) * 2) * (1 - t) + (lod ? 0 : 0.010 * pole * Math.sin(3 * a + 7 * t) * sm01((t - 0.3) * 4));
         return r;
       },
     });
     addGrid(P("main"), G, true, HINT_OUT);
     lipUnder(P("under"), H, G, 0.0012);
+    if (bob) {                                          // a ball of cut wool
+      const top = G[G.length - 1][0], g = new THREE.SphereGeometry(1, lod ? 8 : 14, lod ? 6 : 10), q = g.attributes.position;
+      for (let i = 0; i < q.count; i++) { const k = 0.90 + 0.16 * Math.abs(Math.sin(q.getX(i) * 9 + 1) * Math.sin(q.getY(i) * 11) * Math.sin(q.getZ(i) * 10 + 2)); q.setXYZ(i, q.getX(i) * k, q.getY(i) * k, q.getZ(i) * k); }
+      addGeo(P("accent"), g, frameAt([top[0], top[1] + 0.045, top[2]], [0, 0, 1], [0, 1, 0], 0.078, 0.070, 0.078));
+      addGrid(P("accent"), G.slice(0, Q(lod, 5, 2)).map((r, j) => r.map((p) => V.add(HC, V.mul(V.sub(p, HC), 1.004)))), true, HINT_OUT);
+    }
     return { P, cover: { band: B, room: () => HA_HAIR } };
+  }
+
+  /* A TRAPPER'S CAP: cloth over the crown, fur turned up on the brow, a flap each side
+     down over the ear. "one": one of them has lost its string and stands out. */
+  function buildTrapper(lod, form, v) {
+    const H = Head(form, { ears: true }), P = parts(), seg = Q(lod, 44, 22);
+    const B = band([[0, 0.462], [1.1, 0.420], [1.6, 0.372], [2.3, 0.292], [PI, 0.262]]);
+    const G = crownGrid(H, { seg, rowsT: Q(lod, [0, 0.08, 0.2, 0.36, 0.52, 0.68, 0.84, 1], [0, 0.3, 0.65, 1]), band: B, radial(a, t, d, R) { return domeCrown(d, R, t, O_SOFT + 0.010, O_SOFT + 0.012, 0.366, 0.380, 0.380, 0.026, -0.006, 0.26) - (lod ? 0 : 0.004 * Math.exp(-Math.pow(wrapA(2 * a) / 0.10, 2)) * (1 - t)); } });
+    addGrid(P("main"), G, true, HINT_OUT); lipUnder(P("under"), H, G, 0.0012);
+    const fuzz = (i, j) => (lod ? 0 : 0.008 * Math.sin(i * 2.7 + j * 1.9) + 0.006 * Math.sin(i * 5.1 + j));
+    // the brow: a slab of fur from temple to temple
+    const n = Q(lod, 15, 7), brow = []; for (let j = 0; j <= 3; j++) { const t = j / 3, row = []; for (let i = 0; i < n; i++) { const a = lerp(-1.02, 1.02, i / (n - 1)), y = lerp(B(a) - 0.004, B(a) + 0.118 * (1 - 0.25 * Math.pow(Math.abs(a), 2)), t), r = H.ring(a, Math.min(y, 0.54)) + 0.030 + 0.012 * Math.sin(PI * t) + fuzz(i, j); row.push([Math.sin(a) * r, y, Math.cos(a) * r]); } brow.push(row); }
+    slab(P, brow, false, 0.030, (i, j, p) => [p[0], 0, p[2]], { top: "accent", bottom: "accent", edge: "accent" }, { innerEdge: true });
+    // the flaps, and the curtain of it behind
+    const m = Q(lod, 8, 5);
+    for (const s of [-1, 1]) {
+      const out = v === "one" && s > 0, F = []; for (let j = 0; j <= m; j++) { const t = j / m, row = []; for (let i = 0; i < 7; i++) { const u = i / 6, a = s * lerp(1.12 + 0.20 * t, 2.55 - 0.72 * t, u), y = lerp(B(a) + 0.030, 0.030 + 0.05 * Math.abs(u - 0.5), t), r = H.ring(a, Math.max(0.06, y)) + 0.030 + 0.012 * Math.sin(PI * t) + (out ? 0.34 * t * t : 0) + fuzz(i, j); row.push([Math.sin(a) * r, out ? y + 0.16 * t * t : y, Math.cos(a) * r]); } F.push(row); }
+      slab(P, F, false, 0.030, (i, j, p) => [p[0], 0, p[2]], { top: "accent", bottom: "under", edge: "accent" });
+      if (!lod && !out) { const q = F[m][3]; tube(P("trim"), [q, [q[0] * 0.98, q[1] - 0.05, q[2] + 0.012], [q[0] * 0.94, q[1] - 0.115, q[2] + 0.02]], [[s, 0, 0], [s, 0, 0], [s, 0, 0]], 0.010, 0.010, false, 5); }
+    }
+    return { P, cover: { band: (a) => (Math.abs(wrapA(a)) > 1.1 && Math.abs(wrapA(a)) < 2.4 ? 0.10 : B(a)), room: () => HA_HAIR } };
+  }
+  /* A FLAT CAP: a soft pancake pulled forward onto its own short peak. */
+  function buildFlatcap(lod, form) {
+    const H = Head(form), P = parts(), seg = Q(lod, 48, 24);
+    const B = band([[0, 0.478], [1.57, 0.440], [PI, 0.392]]);
+    const G = crownGrid(H, { seg, rowsT: Q(lod, [0, 0.06, 0.14, 0.24, 0.36, 0.50, 0.66, 0.84, 1], [0, 0.2, 0.5, 1]), band: B, radial(a, t, d, R) { const e = ellipExit(d, 0.372, 0.312, 0.432, 0.010, 0.026), w = sm01(t / 0.20); return Math.max(R + O_SOFT + 0.004, lerp(R + O_SOFT + 0.004, e + (lod ? 0 : 0.004 * Math.sin(4 * a + 5 * t) * (1 - t)), w)); } });
+    addGrid(P("main"), G, true, HINT_OUT); lipUnder(P("under"), H, G, 0.0012);
+    const cols = Q(lod, 15, 7), inner = []; for (let i = 0; i < cols; i++) { const a = (i / (cols - 1) * 2 - 1) * 1.02, r = H.ring(a, B(a)) + O_SOFT; inner.push([Math.sin(a) * r, B(a) + 0.012, Math.cos(a) * r]); }
+    brim(P, inner, (i) => { const f = (i / (cols - 1) * 2 - 1) * PI / 2 * 0.95; return [0.345 * Math.sin(f), 0, 0.16 + 0.265 * Math.cos(f)]; }, Q(lod, 4, 3), false, 0.014, { top: "main", bottom: "under", edge: "main" }, (i, vv, pi) => { const u = i / (cols - 1) * 2 - 1; return pi[1] - vv * 0.040 - 0.050 * u * u * vv; });
+    return { P, cover: { band: B, room: () => HA_HAIR } };
+  }
+  /* A KERCHIEF: a square folded over, tied under the chin, its corner down the neck. */
+  function buildKerchief(lod, form) {
+    const H = Head(form, { ears: true }), P = parts(), seg = Q(lod, 44, 22);
+    const B = band([[0, 0.515], [0.8, 0.44], [1.25, 0.26], [1.6, 0.155], [2.3, 0.130], [PI, 0.085]]);
+    const G = crownGrid(H, { seg, rowsT: Q(lod, [0, 0.05, 0.14, 0.26, 0.40, 0.55, 0.70, 0.85, 1], [0, 0.25, 0.55, 1]), band: B, radial(a, t, d, R) { return R + 0.017 + 0.016 * Math.max(0, -Math.cos(a)) * (1 - t) + (lod ? 0 : 0.0045 * Math.sin(9 * a) * (1 - t) * (0.4 + 0.6 * Math.abs(Math.sin(a)))); } });
+    addGrid(P("main"), G, true, HINT_OUT); lipUnder(P("under"), H, G, 0.0014);
+    const K = [0, -0.045, 0.262];
+    for (const s of [-1, 1]) {
+      const pts = [], nr = []; for (let k = 0; k <= 8; k++) { const t = k / 8, a = s * lerp(1.42, 0.10, t), y = lerp(0.205, 0.008, Math.pow(t, 0.8)), pr = H.project([Math.sin(a) * 0.30, y, Math.cos(a) * 0.30], 0.010); pts.push(k === 8 ? K : pr.p); nr.push(pr.n); }
+      tube(P("main"), pts, nr, (t) => lerp(0.125, 0.045, t), 0.018, false, 6);
+      tube(P("main"), [K, [K[0] + s * 0.045, K[1] - 0.035, K[2] + 0.020], [K[0] + s * 0.075, K[1] - 0.115, K[2] + 0.012]], [[0, 0, 1], [0, 0, 1], [0, 0, 1]], (t) => lerp(0.030, 0.070, t), 0.012, false, 5);
+    }
+    ellipsoidPart(P("main"), K, [0, 0, 1], [0, 1, 0], 0.034, 0.028, 0.024, lod ? 6 : 10);
+    // the corner behind
+    const T = []; for (let j = 0; j <= 4; j++) { const t = j / 4, row = []; for (let i = 0; i < 7; i++) { const a = PI + (i / 6 * 2 - 1) * 0.95 * (1 - 0.92 * t), y = lerp(0.115, -0.150, t), r = Math.max(0.20, H.ring(a, Math.max(0.02, y))) + 0.030 + 0.02 * t; row.push([Math.sin(a) * r, y, Math.cos(a) * r]); } T.push(row); }
+    slab(P, T, false, 0.010, (i, j, p) => [p[0], 0, p[2]], { top: "main", bottom: "under", edge: "main" });
+    return { P, cover: { band: (a) => B(a) - 0.01, room: () => HA_HAIR } };
   }
 
   function buildBeret(lod, form, v) {
@@ -2201,8 +2297,12 @@
     toque: (l, f) => buildToque(l, f),
     firehat: (l, f, v) => buildBrimmed(l, f, "firehat", v),
     campaign: (l, f, v) => buildBrimmed(l, f, "campaign", v),
-    hardhat: (l, f) => buildHardhat(l, f),
-    beanie: (l, f) => buildBeanie(l, f),
+    straw: (l, f, v) => buildBrimmed(l, f, "cowboy", v),
+    hardhat: (l, f, v) => buildHardhat(l, f, v),
+    beanie: (l, f, v) => buildBeanie(l, f, v),
+    trapper: (l, f, v) => buildTrapper(l, f, v),
+    flatcap: (l, f) => buildFlatcap(l, f),
+    kerchief: (l, f) => buildKerchief(l, f),
     beret: (l, f, v) => buildBeret(l, f, v),
     durag: (l, f) => buildDurag(l, f),
     bandana: (l, f, v) => buildBandana(l, f, v),
@@ -2268,7 +2368,7 @@
   }
   // how far every hat surface stays off the head (1 mm at HUMAN_SCALE)
   const CLEAR_M = 0.0015;
-  const ROLE_ORDER = ["main", "under", "inside", "accent", "accent2", "trim", "hard", "strap", "metal", "peak", "smoke", "clear", "tail"];
+  const ROLE_ORDER = ["main", "under", "inside", "stain", "accent", "accent2", "trim", "hard", "strap", "metal", "lamp", "peak", "smoke", "clear", "tail"];
 
   /* ---- MATERIALS: shared PBR + procedural surface micro-textures (CBZ_LOOK) ---
      Every hat & helmet material carries CBZ.lookMat so authored blacks (riot /
@@ -2438,6 +2538,10 @@
     beret:     { surf: "felt",  rough: 0.95, metal: 0.00, bump: 0.012 },
     beanie:    { surf: "knit",  rough: 0.96, metal: 0.00, bump: 0.020 },
     sun:       { surf: "straw", rough: 0.92, metal: 0.00, bump: 0.016 },
+    straw:     { surf: "straw", rough: 0.92, metal: 0.00, bump: 0.016 },
+    trapper:   { surf: "felt",  rough: 0.96, metal: 0.00, bump: 0.014 },
+    flatcap:   { surf: "twill", rough: 0.94, metal: 0.00, bump: 0.012 },
+    kerchief:  { surf: "twill", rough: 0.92, metal: 0.00, bump: 0.008 },
     durag:     { surf: "satin", rough: 0.42, metal: 0.06, bump: 0.004, envI: 0.72 },
     ballistic: { surf: "composite", rough: 0.78, metal: 0.04, bump: 0.009 },
     pasgt:     { surf: "composite", rough: 0.80, metal: 0.04, bump: 0.009 },
@@ -2450,6 +2554,7 @@
   const DEFAULTS = {
     ballcap: [0x22262e], peaked: [0x1b2233, 0x0e0f12], milcap: [0x44503a], fedora: [0x3b3a38, 0x151414], trilby: [0x5a5550, 0x1b1a19],
     cowboy: [0x8a6a44, 0x3a2615], bucket: [0x6b7152], sun: [0xe6d3a3, 0x3a2e24], campaign: [0x8a7752, 0x4a3218], hardhat: [0xe8c020],
+    straw: [0xd6bd84, 0x3a2615], trapper: [0x4a3a2a, 0x9a8260], flatcap: [0x4a463e], kerchief: [0x7a2f35],
     beanie: [0x2a2d33], beret: [0x6a1a1e], durag: [0x121316], bandana: [0xa0282a], headband: [0xa0282a], turban: [0x1f3a6b],
     shemagh: [0xd9d2c0, 0x121212], hijab: [0x2b2d3a], hood: [0x2f3136], balaclava: [0x17181b], toque: [0xf4f2ec], firehat: [0x17181a, 0xd9b24a], tophat: [0x141518, 0x7a1b2c], plume: [0xd9b24a, 0xf0ece2], ballistic: [0x4a4d3a], pasgt: [0x4c5236], b6b47: [0x55593f, 0x3b3d2e], riot: [0x14161b], moto: [0x121417, 0xc02828], race: [0xe8e8e8, 0xc41e1e],
   };
@@ -2462,7 +2567,7 @@
       case "main": return hwMat(main, sf);
       case "under": return hwMat(shade(main, 0.68), { surf: sf.surf || "twill", rough: Math.min(0.96, sf.rough + 0.08), metal: 0.01, bump: sf.bump || 0.007 });
       case "inside": return hwMat(shade(main, 0.30), sf);                              // (the inside of a hood: no light gets there)
-      case "accent": return hwMat(acc, kind === "cowboy" || kind === "campaign" ? { surf: "leather", rough: 0.58, metal: 0.04, bump: 0.006 } : sf);
+      case "accent": return hwMat(acc, kind === "cowboy" || kind === "straw" || kind === "campaign" ? { surf: "leather", rough: 0.58, metal: 0.04, bump: 0.006 } : sf);
       case "accent2": return visorMat("iridium");                                     // an iridium race visor
       case "trim": return hwMat(kind === "shemagh" ? acc : 0x131518, { surf: "leather", rough: 0.56, metal: 0.04, bump: 0.006 });
       case "hard": return hwMat(0x1a1c20, { surf: null, rough: 0.56, metal: 0.10, bump: 0, envI: 0.65 });
@@ -2472,6 +2577,8 @@
       case "smoke": return visorMat("smoke");
       case "clear": return clearMat();
       case "tail": return hwMat(main, sf);
+      case "stain": return hwMat(shade(main, 0.62), sf);
+      case "lamp": return hwMat(0xf4efd2, { surf: null, rough: 0.12, metal: 0.05, bump: 0, envI: 1.1 });
     }
     return hwMat(main, sf);
   }
@@ -2663,8 +2770,8 @@
      those two. Whatever shines or is seen through (a patent peak, a badge, a
      shell, a visor) stays a part of its own, and a hat on a shelf (build) keeps
      them all. */
-  const DEPTH = { main: 1, under: Math.pow(0.68, 2.2), inside: Math.pow(0.30, 2.2) };
-  const BANDED = { accent: 1, trim: 1, metal: 1 }, SHINY = { peak: 1, hard: 1, smoke: 1, clear: 1, accent2: 1, strap: 1 };
+  const DEPTH = { main: 1, stain: Math.pow(0.62, 2.2), under: Math.pow(0.68, 2.2), inside: Math.pow(0.30, 2.2) };
+  const BANDED = { accent: 1, trim: 1, metal: 1, lamp: 1 }, SHINY = { peak: 1, hard: 1, smoke: 1, clear: 1, accent2: 1, strap: 1 };
   const _fc = new THREE.Color();
   function banded(entry) {
     if (entry.isBanded == null) { const G = entry.geos; entry.isBanded = !!G.main && !!G.accent && !Object.keys(G).some((r) => SHINY[r]) && !/^(peaked|milcap|firehat|hardhat)$/.test(entry.kind); }

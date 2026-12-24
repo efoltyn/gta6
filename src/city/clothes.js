@@ -1514,7 +1514,10 @@
 
     // ---- what is under the coat
     T.fill(uc);
-    if (look === "bed") {                                             // a vest that was white
+    if (look === "suit") {                                            // a dress shirt nobody has washed, three buttons gone
+      T.poly("front", [[0.40, 0], [0.60, 0], [0.545, 0.34], [0.5, 0.42], [0.455, 0.34]], "#7a5a48"); for (const sg of [-1, 1]) T.poly("front", [[0.5 + sg * 0.10, 0], [0.5 + sg * 0.19, 0.01], [0.5 + sg * 0.085, 0.16], [0.5 + sg * 0.035, 0.36]], tone(under, 0.10));
+      T.rect("front", 0.488, 0.42, 0.024, 0.36, tone(under, -0.20)); for (let i = 0; i < 3; i++) T.dot("front", 0.5, 0.48 + i * 0.10, 0.011, "#efe9d8"); T.rect("back", 0, 0, 1, 0.78, oc); T.rect("side", 0, 0, 1, 0.78, oc); T.rect("front", 0, 0, 0.24, 0.78, oc); T.rect("front", 0.76, 0, 0.24, 0.78, oc); stain(T, "front", 0.46, 0.55, 0.20); stain(T, "front", 0.57, 0.36, 0.12, true); stain(T, "back", 0.5, 0.4, 0.4);
+    } else if (look === "bed") {                                      // a vest that was white
       T.poly("front", [[0.30, 0], [0.70, 0], [0.62, 0.20], [0.50, 0.25], [0.38, 0.20]], tone(under, -0.42));
       T.rect("front", 0.488, 0.22, 0.024, 0.24, tone(under, -0.22)); for (let i = 0; i < 3; i++) T.dot("front", 0.5, 0.26 + i * 0.075, 0.013, tone(under, -0.5));
       stain(T, "front", 0.40, 0.42, 0.17); stain(T, "front", 0.60, 0.58, 0.15); stain(T, "back", 0.5, 0.4, 0.4);
@@ -1527,7 +1530,7 @@
     hemBand(T, tone(under, -0.3));
 
     // ---- the coat
-    const shell = look !== "bed" && look !== "liner";
+    const shell = look !== "bed" && look !== "liner" && look !== "suit";
     if (shell) {
       J.fill(oc); J.clear("cap", 0, 0, 1, 1);
       for (const col of ALL) for (let i = 0; i < 9; i++) J.rect(col, rnd(), 0.02 + rnd() * 0.7, 0.012, 0.2 + 0.2 * rnd(), i & 1 ? tone(outer, 0.08) : tone(outer, -0.14));   // (creases it was slept into)
@@ -1559,7 +1562,7 @@
     T.shade();
 
     // ---- the arms: the coat's sleeve, and the longer one under it, and rags round the wrist
-    const slv = look === "bed" ? tone(outer, 0) : oc, cut = { coat: 0.80, parka: 0.74, bed: 0.92, layers: 0.50, liner: 0.90 }[look] || 0.80, wrap = look === "coat" || look === "parka" || look === "layers";
+    const slv = look === "bed" ? tone(outer, 0) : oc, cut = { coat: 0.80, parka: 0.74, bed: 0.92, layers: 0.50, liner: 0.90, suit: 0.93 }[look] || 0.80, wrap = look === "coat" || look === "parka" || look === "layers";
     A.fill(slv);
     for (const col of ALL) {
       A.rect(col, 0, cut, 1, 1 - cut, look === "bed" ? tone(outer, -0.2) : uc);
