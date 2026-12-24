@@ -194,7 +194,7 @@
 
   /* how far (x, y, z) is from a run's surface (below 0: inside), the way
      out there, and the bones of the skin there */
-  const FO = { d: 0, nx: 0, ny: 0, nz: 0, i: 0, f: 0 };
+  const FO = { d: 0, nx: 0, ny: 0, nz: 0, i: 0, f: 0, ca: 0, sa: 0 };
   function field(L, x, y, z) {
     const R = L.R, N = R.length;
     let best = 1e9;
@@ -217,7 +217,7 @@
       // past an end: the cap
       if (f !== f0) { const e = Math.sqrt(l2) * Math.abs(f0 - f); d = d > 0 ? Math.hypot(d, e) : e - 0.35 * Math.min(ru, w); }
       if (d < best) {
-        best = d; FO.i = i; FO.f = f;
+        best = d; FO.i = i; FO.f = f; { const a = u / ru, b = s / w, m = Math.hypot(a, b) || 1; FO.ca = a / m; FO.sa = b / m; }
         FO.nx = Ux * nu + Sx * ns; FO.ny = Uy * nu + Sy * ns; FO.nz = Uz * nu + Sz * ns;
       }
     }
@@ -243,7 +243,7 @@
         const f = d >= 0 ? 1 : smooth(-0.8 * k, -0.2 * k, d), off = d >= 0 ? bulge : (-d + bulge) * f - 0.25 * k * (1 - f);
         const w = d >= 0 ? 0.5 * h : 1 - 0.5 * h;
         const R = Q.R, a = R[F.i], b = R[Math.min(R.length - 1, F.i + 1)];
-        out.push([v, off, w, F.nx, F.ny, F.nz, mixW(a.wts, b.wts, F.f), d]);
+        out.push([v, off, w, F.nx, F.ny, F.nz, mixW(a.wts, b.wts, F.f), d, [Q, F.ca, F.sa, lerp(a.t || 0, b.t || 0, F.f)]]);
       }
     };
     const JA = [], JB = [];
@@ -252,7 +252,7 @@
       const v = q[0], w = q[2];
       const nx = lerp(v.nx, q[3], w), ny = lerp(v.ny, q[4], w), nz = lerp(v.nz, q[5], w), l = Math.hypot(nx, ny, nz) || 1;
       if (q[1] > (v.lift || 0) || q[1] < 0) { v.lift = q[1]; v.x = v.o[0] + nx / l * q[1]; v.y = v.o[1] + ny / l * q[1]; v.z = v.o[2] + nz / l * q[1]; }
-      if (w > v.h) { v.h = w; v.wn = [q[3], q[4], q[5]]; v.wts = mixW(v.r.wts, q[6], w * (J === JA ? share : 1)); }
+      if (w > v.h) { v.h = w; v.on = q[8]; v.wn = [q[3], q[4], q[5]]; v.wts = mixW(v.r.wts, q[6], w * (J === JA ? share : 1)); }
       if (q[7] < -0.75 * k) v.in = true;
     }
   }
@@ -439,5 +439,5 @@
 
   CBZ.beastKit = { BONE: BONE, NB: NB, NBT: NBT, run: run, make: make, far: far, body: body, piece: piece, HEAD: HEAD, coatMat: coatMat, furMat: furMat,
     mix: mix, shade: shade, smooth: smooth, grain: grain, noise: noise, hash: hash, lerp: lerp, clamp: clamp, mixW: mixW, unit: unit, cross: cross, sub: sub,
-    ready: function () { return !!(CBZ.loftKit && CBZ.loftKit.furMaterial && CBZ.quadGait && CBZ.beastMove); }, templates: TPL, Bone: Bone, skin: skin, coatOf: coatOf, painted: function () { while (JOBS.length) { JOBS[0].run(1e9); JOBS.shift(); } } };
+    ready: function () { return !!(CBZ.loftKit && CBZ.loftKit.furMaterial && CBZ.quadGait && CBZ.beastMove); }, templates: TPL, Bone: Bone, weld: weld, normals: normals, skin: skin, coatOf: coatOf, painted: function () { while (JOBS.length) { JOBS[0].run(1e9); JOBS.shift(); } } };
 })();

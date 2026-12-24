@@ -149,8 +149,8 @@
   // rear (low hocks), sloped pasterns.
   defRow("shepherd", {
     kind: "dog", name: "Shepherd", W: 0.63, mass: 35, BL: 1.14,
-    chestD: 0.47, ribW: 0.185, shW: 0.16, loinW: 0.132, croupW: 0.15, tuck: 0.11, croupH: 0.95, croupSlope: 0.44, hipD: 0.2,
-    neckL: 0.4, neckR: 0.112, neckAng: 0.8, ruff: 1.1,
+    chestD: 0.49, ribW: 0.2, shW: 0.175, loinW: 0.162, croupW: 0.166, tuck: 0.075, croupH: 0.95, croupSlope: 0.44, hipD: 0.2,
+    neckL: 0.36, neckR: 0.13, neckAng: 0.74, ruff: 1.15,
     headL: 0.4, muzK: 0.5, skullW: 0.27, skullH: 0.3, muzW: 0.12, muzH: 0.255, stop: 0.065, flews: 0.025, headAng: -0.34,
     ear: { type: "prick", L: 0.52, W: 0.31, tip: 0.9, cup: 0.42, th: 0.02, out: 0.18, fwd: 0.08, at: 0.14 },
     tail: { type: "brush", L: 0.7, R: 0.055, bush: 1.32, rest: 1.25, curl: 0.38 },
@@ -263,8 +263,8 @@
   // zygoma and a long muzzle; agouti grey with a dark cape, pale mask.
   defRow("gray_wolf", {
     name: "gray wolf", W: 0.79, mass: 41, BL: 1.16,
-    chestD: 0.46, ribW: 0.15, shW: 0.135, loinW: 0.11, croupW: 0.125, tuck: 0.15, croupH: 0.98, croupSlope: 0.3, hipD: 0.2,
-    neckL: 0.34, neckR: 0.105, neckAng: 0.56, ruff: 1.3,
+    chestD: 0.49, ribW: 0.182, shW: 0.166, loinW: 0.152, croupW: 0.152, tuck: 0.09, croupH: 0.98, croupSlope: 0.3, hipD: 0.2,
+    neckL: 0.33, neckR: 0.124, neckAng: 0.5, ruff: 1.32,
     headL: 0.36, muzK: 0.5, skullW: 0.28, skullH: 0.28, muzW: 0.1, muzH: 0.22, stop: 0.045, flews: 0.02, cheek: 1.25, headAng: -0.42, eyeK: 0.9,
     ear: { type: "prick", L: 0.37, W: 0.32, tip: 0.55, cup: 0.4, th: 0.03, out: 0.25, fwd: 0.04, at: 0.15 },
     tail: { type: "brush", L: 0.6, R: 0.06, bush: 1.45, rest: 1.35, curl: 0.0 },
@@ -303,8 +303,8 @@
   // ears, shorter legs, a much fuller ruff and brush; white to cream.
   defRow("arctic_wolf", {
     name: "Arctic wolf", W: 0.74, mass: 43, BL: 1.14,
-    chestD: 0.47, ribW: 0.165, shW: 0.148, loinW: 0.125, croupW: 0.138, tuck: 0.12, croupH: 0.98, croupSlope: 0.3, hipD: 0.2,
-    neckL: 0.32, neckR: 0.115, neckAng: 0.58, ruff: 1.45,
+    chestD: 0.5, ribW: 0.195, shW: 0.178, loinW: 0.168, croupW: 0.165, tuck: 0.07, croupH: 0.98, croupSlope: 0.3, hipD: 0.2,
+    neckL: 0.31, neckR: 0.13, neckAng: 0.58, ruff: 1.45,
     headL: 0.35, muzK: 0.44, skullW: 0.3, skullH: 0.29, muzW: 0.11, muzH: 0.24, stop: 0.055, flews: 0.02, cheek: 1.35, headAng: -0.4, eyeK: 0.88,
     ear: { type: "prick", L: 0.28, W: 0.3, tip: 0.3, cup: 0.38, th: 0.034, out: 0.28, fwd: 0.03, at: 0.15 },
     tail: { type: "brush", L: 0.57, R: 0.068, bush: 1.6, rest: 1.3, curl: 0.0 },
@@ -334,8 +334,8 @@
   // stripe down the front of each foreleg.
   defRow("coyote", {
     name: "coyote", W: 0.6, mass: 13, BL: 1.12,
-    chestD: 0.45, ribW: 0.125, shW: 0.115, loinW: 0.095, croupW: 0.105, tuck: 0.15, croupH: 0.99, croupSlope: 0.3, hipD: 0.2,
-    neckL: 0.33, neckR: 0.09, neckAng: 0.58, ruff: 1.2,
+    chestD: 0.47, ribW: 0.158, shW: 0.144, loinW: 0.13, croupW: 0.13, tuck: 0.1, croupH: 0.99, croupSlope: 0.3, hipD: 0.2,
+    neckL: 0.32, neckR: 0.108, neckAng: 0.58, ruff: 1.2,
     headL: 0.34, muzK: 0.53, skullW: 0.26, skullH: 0.27, muzW: 0.09, muzH: 0.21, stop: 0.04, flews: 0.015, cheek: 1.15, headAng: -0.45, eyeK: 1.0,
     ear: { type: "prick", L: 0.5, W: 0.34, tip: 0.95, cup: 0.42, th: 0.024, out: 0.22, fwd: 0.05, at: 0.14 },
     tail: { type: "brush", L: 0.6, R: 0.055, bush: 1.35, rest: 1.45, curl: 0.0 },
@@ -364,8 +364,8 @@
   // nearly as long as the body with a white tip, black stockings.
   defRow("red_fox", {
     name: "red fox", W: 0.4, mass: 5.6, BL: 1.28,
-    chestD: 0.45, ribW: 0.13, shW: 0.12, loinW: 0.1, croupW: 0.11, tuck: 0.14, croupH: 0.99, croupSlope: 0.28, hipD: 0.2,
-    neckL: 0.33, neckR: 0.095, neckAng: 0.62, ruff: 1.2,
+    chestD: 0.5, ribW: 0.178, shW: 0.158, loinW: 0.152, croupW: 0.15, tuck: 0.07, croupH: 0.99, croupSlope: 0.28, hipD: 0.2,
+    neckL: 0.3, neckR: 0.122, neckAng: 0.55, ruff: 1.25,
     headL: 0.37, muzK: 0.55, skullW: 0.27, skullH: 0.27, muzW: 0.085, muzH: 0.19, stop: 0.04, flews: 0.012, cheek: 1.2, headAng: -0.38, eyeK: 1.1, slit: true,
     ear: { type: "prick", L: 0.57, W: 0.4, tip: 0.95, cup: 0.45, th: 0.022, out: 0.25, fwd: 0.05, at: 0.13 },
     tail: { type: "brush", L: 1.05, R: 0.075, bush: 1.55, rest: 0.9, curl: 0.35 },
@@ -987,7 +987,7 @@
   //  BUILD — everything below needs THREE, CBZ.loftKit (sweep) and
   //  CBZ.quadGait, read when a body is built (all loaded before any spawn)
   // ==========================================================================
-  function kitReady() { return !!(W.THREE && CBZ.loftKit && CBZ.loftKit.sweep && CBZ.quadGait); }
+  function kitReady() { return !!(W.THREE && CBZ.loftKit && CBZ.loftKit.sweep && CBZ.quadGait && CBZ.beastKit); }
 
   // ---- THE SKELETON ---------------------------------------------------------
   const BN = { root: 0, pelvis: 1, loin: 2, chest: 3, ribs: 4, hackle: 5, neck: 6, neck1: 7, head: 8, jaw: 9, tongue: 10, earL: 11, earR: 12, collar: 13,
@@ -1140,7 +1140,8 @@
         case "gum": return GUM; case "mouth": return MOUTH; case "lip": return LIP;
       }
       let c = base;
-      const up = ca, down = -ca;
+      // (the breast looks forward: which way is up there is a matter of height)
+      const up = part === "torso" && x > xSh ? clamp((y - D.shj.y - 0.05 * K) / (0.12 * K), -1, 1) : ca, down = -up;
       switch (part) {
         case "torso": {
           const backK = sstep(0.05, 0.6, up);
@@ -1281,9 +1282,12 @@
     const F = R.fur, girK = D.girth;
     const tuftK = near ? (F.tufts || 0) : 0;
     const flen = F.len;
-    // ring counts: smooth up close (~9-10k triangles), ~1.5k far away
-    const S_T = near ? 26 : 10, S_N = near ? 20 : 8, S_L = near ? 12 : 6;
-    const stepT = near ? 0.032 * K : 0.1 * K, stepL = near ? 0.03 * K : 0.085 * K;
+    // ring counts: smooth up close, ~1.5k triangles far away
+    const S_T = near ? 20 : 10, S_N = near ? 16 : 8, S_L = near ? 10 : 6;
+    const stepT = near ? 0.045 * K : 0.1 * K, stepL = near ? 0.042 * K : 0.085 * K;
+    // the pieces that flow into each other (sewn, below)
+    const SK = {}, sewn = function (name, i0, sw) { SK[name] = { i0: i0, ix0: SK._ix, sw: sw, n: G.n, ix1: G.ix.length }; SK._ix = G.ix.length; };
+    const lay = function (name, make) { const i0 = G.n; SK._ix = G.ix.length; const sw = make(); if (sw && sw.rings) sewn(name, i0, sw); return sw; };
     const PV = BN.pelvis, LN = BN.loin, CH = BN.chest, RB = BN.ribs;
     const furOf = function (k, down, sign) { return { k: k * F.k, len: D.clump, down: down == null ? FUR_DOWN : down, sign: sign == null ? -1 : sign }; };
 
@@ -1336,8 +1340,8 @@
     } : null;
     // (on the chest's front the hair falls straight down; elsewhere it lies along the body)
     const furBody = furOf(1, 0.45, 1), furChest = furOf(1, 1, 0.15);
-    LK.sweep(G, T, { S: S_T, step: stepT, prof: profTorso, part: "torso", hkBone: BN.hackle, tufts: tuftTorso, capLen: 0.55,
-      fur: function (Rr, ca, sa, t) { return t > 0.93 ? furChest : furBody; } });
+    lay("torso", () => LK.sweep(G, T, { S: S_T, step: stepT, prof: profTorso, part: "torso", hkBone: BN.hackle, tufts: tuftTorso, capLen: 0.55,
+      fur: function (Rr, ca, sa, t) { return t > 0.93 ? furChest : furBody; } }));
 
     // ---- NECK: from inside the withers up to the back of the skull. The
     //      ruff thickens the crest and the throat (wolves, shepherds); a
@@ -1359,16 +1363,17 @@
       if (q < 0.42 * dens) return { len: flen * (4.5 + 3 * (ruff - 1) * 5) , w: flen * 1.8, down: 0.25 + 0.5 * Math.max(0, -ca) };
       return null;
     } : null;
-    LK.sweep(G, NK, { S: S_N, step: near ? 0.032 * K : 0.1 * K, part: "neck", hkBone: BN.hackle, fur: furOf(1, 0.2, -1), tufts: tuftNeck, capLen: 0.6 });
+    lay("neck", () => LK.sweep(G, NK, { S: S_N, step: near ? 0.032 * K : 0.1 * K, part: "neck", hkBone: BN.hackle, fur: furOf(1, 0.2, -1), tufts: tuftNeck, capLen: 0.6 }));
 
     // ---- HEAD: occiput -> cranium -> zygoma -> orbit/brow -> stop -> muzzle
     //      -> nose leather. Keys in head space (u along the axis, v up).
-    headShape(G, D, near, furOf);
+    lay("head", () => headShape(G, D, near, furOf));
     jawShape(G, D, near);
     if (near) eyes(G, D, near);
     ears(G, D, near, furOf);
-    tailShape(G, D, near, furOf, tuftK);
-    for (let L = 0; L < 4; L++) legShape(G, D, L, near, furOf, tuftK, S_L, stepL);
+    lay("tail", () => tailShape(G, D, near, furOf, tuftK));
+    for (let L = 0; L < 4; L++) { paw(G, D, L, (L % 2 ? 1 : -1) * (L < 2 ? D.zF : D.zH), L % 2 ? 1 : -1, near); lay("leg" + L, () => legShape(G, D, L, near, furOf, tuftK, S_L, stepL)); }
+    sew(G, SK, K);
     if (near) collarShape(G, D, near);
     if (tuftK > 0) LK.tufts(G, { seed: (R.id.length * 131 + 7) | 0, lift: 0.5 });
     const radius = Wt * 1.6 + D.tailL * 0.6;
@@ -1446,7 +1451,7 @@
       return 0;
     };
     const sw0 = LK.sweep(G, HK, {
-      S: near ? 24 : 8, step: near ? 0.045 * hl : 0.16 * hl, prof: prof, part: "head", capLen: 0.55,
+      S: near ? 20 : 8, step: near ? 0.055 * hl : 0.16 * hl, prof: prof, part: "head", capLen: 0.55,
       fur: function (Rr) { return Rr.muz ? { k: 0.25 * D.row.fur.k, len: D.clump * 0.5, down: 0.1, sign: -1 } : { k: 0.7 * D.row.fur.k, len: D.clump * 0.75, down: 0.15, sign: -1 }; },
       tufts: near && D.row.fur.cheek > 0 && D.row.fur.tufts > 0 ? function (Rr, ca, sa) {
         if (Rr.hu > hl * 0.5 || Rr.hu < hl * 0.1 || ca > 0.2 || ca < -0.85) return null;
@@ -1465,6 +1470,43 @@
       return [null, a];
     });
     D.headKeys = HK;
+    return sw0;
+  }
+  /* SEWN: where two pieces meet both rise to the smooth union of the two, take
+     its normal and each other's bones (city/wildlife/beast_kit.js weld): the
+     neck grows out of the withers, the shoulder lies under the skin of the
+     ribs, the haunch runs into the loin. What lies inside is not drawn. */
+  function sew(G, SK, K) {
+    const BK = CBZ.beastKit, L = {};
+    for (const k in SK) {
+      const q = SK[k]; if (!q || !q.sw) continue;
+      const sw = q.sw, R = sw.rings.map(function (r, i) { return { c: [r.x, r.y, r.z || 0], U: sw.U[i], Sd: sw.Sd[i], T: sw.T[i], ru: r.rt, rd: r.rb, w: r.w, sk: -(r.keel || 0) * 0.32, wts: r.wts, t: i / (sw.rings.length - 1) }; });
+      const V = [], I = [];
+      for (let i = q.i0; i < q.n; i++) { const w = []; for (let j = 0; j < 4; j++) if (G.sw[i * 4 + j] > 0) w.push(G.si[i * 4 + j], G.sw[i * 4 + j]); V.push({ x: G.p[i * 3], y: G.p[i * 3 + 1], z: G.p[i * 3 + 2], wts: w, r: { wts: w }, h: 0 }); }
+      for (let i = q.ix0; i < q.ix1; i++) I.push(G.ix[i] - q.i0);
+      L[k] = { R: R, V: V, I: I, q: q, part: k.slice(0, 3) === "leg" ? (k[3] < 2 ? "legF" : "legH") : k };
+    }
+    for (const k in L) BK.normals(L[k]);
+    const w = function (a, b, k, share) { if (L[a] && L[b]) BK.weld(L[a], L[b], k * K, share == null ? 1 : share); };
+    w("torso", "neck", 0.085); w("neck", "head", 0.05, 0.6); w("torso", "tail", 0.035);
+    w("torso", "leg0", 0.085, 0.55); w("torso", "leg1", 0.085, 0.55); w("torso", "leg2", 0.09, 0.8); w("torso", "leg3", 0.09, 0.8);
+    const gone = new Set(), both = G.sewn = new Map();
+    for (const k in L) {
+      const A = L[k], i0 = A.q.i0; BK.normals(A);
+      for (let i = 0; i < A.V.length; i++) {
+        const v = A.V[i], n = i0 + i; if (!v.h && !v.in) continue;
+        G.p[n * 3] = v.x; G.p[n * 3 + 1] = v.y; G.p[n * 3 + 2] = v.z;
+        if (v.h) {
+          const h = v.h, nx = lerp(v.nx, v.wn[0], h), ny = lerp(v.ny, v.wn[1], h), nz = lerp(v.nz, v.wn[2], h), l = hypot(nx, ny, nz) || 1; G.normalAt(n, nx / l, ny / l, nz / l);
+          for (let j = 0; j < 4; j++) { G.si[n * 4 + j] = j * 2 < v.wts.length ? v.wts[j * 2] : 0; G.sw[n * 4 + j] = j * 2 < v.wts.length ? v.wts[j * 2 + 1] : 0; }
+        }
+        if (v.on && v.h > 0.02) both.set(n, [v.on[0].part, v.on[1], v.on[2], v.on[3], v.h]);      // (and each other's coat)
+        if (v.in) gone.add(n);
+      }
+    }
+    const ix = []; for (let i = 0; i < G.ix.length; i += 3) if (!(gone.has(G.ix[i]) && gone.has(G.ix[i + 1]) && gone.has(G.ix[i + 2]))) ix.push(G.ix[i], G.ix[i + 1], G.ix[i + 2]);
+    G.ix = ix;
+    if (G.tuftRoots) G.tuftRoots = G.tuftRoots.filter(function (r) { if (gone.has(r.i)) return false; r.x = G.p[r.i * 3]; r.y = G.p[r.i * 3 + 1]; r.z = G.p[r.i * 3 + 2]; return true; });
   }
   // rewrite the tag / aux of a sweep's ring vertices after the fact
   function retag(G, sw, fn) {
@@ -1675,7 +1717,7 @@
       if (t > 0.1 && q < 0.55 * tuftK * R.fur.tail) return { len: R.fur.len * 5.5 * R.fur.tail, w: R.fur.len * 2, down: 0.15, sign: 1 };
       return null;
     } : null;
-    LK.sweep(G, TK, { S: near ? 12 : 6, step: near ? 0.036 * D.K : 0.11 * D.K, part: "tail", side: [0, 0, -1], capLen: 0.9, capRings: near ? 2 : 0,
+    return LK.sweep(G, TK, { S: near ? 10 : 6, step: near ? 0.036 * D.K : 0.11 * D.K, part: "tail", side: [0, 0, -1], capLen: 0.9, capRings: near ? 2 : 0,
       fur: furOf(T.type === "brush" ? 1.2 : 0.6, 0.0, 1), tufts: tuftT });
   }
 
@@ -1715,7 +1757,6 @@
       add({ x: mc.x - 0.006 * K, y: mc.y + 0.008 * K }, 0.018 * K, 0.016 * K, 0.021 * K, [m, 0.6, to, 0.4]);
       // on down into the paw's body, so the pastern ends inside the foot
       add({ x: mc.x + D.toeF * 0.12, y: mc.y - 0.012 * K }, 0.016 * K, 0.015 * K, 0.02 * K, [to, 0.75, m, 0.25]);
-      paw(G, D, Lg, z, s, near);
     } else {
       const hip = D.hip, st = D.stf, hk = D.hock, mt = D.mtp;
       const pv = BN.pelvis, fe = ids[0], ti = ids[1], m = ids[2], to = ids[3];
@@ -1736,7 +1777,6 @@
       add(at(hk, mt, 0.45), 0.015 * K, 0.017 * K, 0.017 * K, [m, 1]);
       add({ x: mt.x - 0.004 * K, y: mt.y + 0.008 * K }, 0.017 * K, 0.016 * K, 0.02 * K, [m, 0.6, to, 0.4]);
       add({ x: mt.x + D.toeH * 0.12, y: mt.y - 0.012 * K }, 0.015 * K, 0.015 * K, 0.019 * K, [to, 0.75, m, 0.25]);
-      paw(G, D, Lg, z, s, near);
     }
     const tuftL = tuftK > 0 ? function (Rr, ca, sa, t) {
       const q = hash3(Rr.x * 173 + Lg, ca * 37, sa * 41);
@@ -1745,7 +1785,7 @@
       if (!front && t > 0.08 && t < 0.42 && ca < -0.3 && q < 0.6 * tuftK * R.fur.pants) return { len: R.fur.len * 4.8 * R.fur.pants, w: R.fur.len * 1.8, down: 0.85, sign: -1 };
       return null;
     } : null;
-    LK.sweep(G, KK, { S: S, step: step, part: front ? "legF" : "legH", capLen: 0.5, capRings: near ? 1 : 0, fur: furOf(0.8, 0.0, -1), tufts: tuftL });
+    return LK.sweep(G, KK, { S: S, step: step, part: front ? "legF" : "legH", capLen: 0.5, capRings: near ? 1 : 0, fur: furOf(0.8, 0.0, -1), tufts: tuftL });
   }
 
   // ---- a paw: the foot pad body, four toes (III/IV forward, II/V set back
@@ -1847,7 +1887,7 @@
       packCanidBaseGeo(b.geo);
       if (b.shape && b.shape.base && b.shape.base !== b.geo) packCanidBaseGeo(b.shape.base);
       packCanidColor(b.geo);
-      s = { shape: b.shape, geo: b.geo, bs: out.bs, key: key };
+      s = { shape: b.shape, geo: b.geo, bs: out.bs, key: key, sewn: out.G.sewn };
       _shapes.set(key, s);
     }
     return s;
@@ -1859,7 +1899,11 @@
     if (!g) {
       const C = D.row.coats[coat] || D.row.coats[Object.keys(D.row.coats)[0]];
       const fn = coatFn(D, C, (D.row.id.length * 977) ^ (coat.length * 131), collarHex);
-      g = CBZ.loftKit.variant(sh.shape, fn, sh.bs);
+      const both = sh.sewn;
+      g = CBZ.loftKit.variant(sh.shape, both ? function (part, x, y, z, ca, sa, tag, t, aux, i) {
+        const c = fn(part, x, y, z, ca, sa, tag, t, aux), b = aux || tag ? null : both.get(i);
+        return b ? mixHex(c, fn(b[0], x, y, z, b[1], b[2], "", b[3], 0), b[4]) : c;
+      } : fn, sh.bs);
       packCanidColor(g);
       _geos.set(key, g);
     }
@@ -2804,7 +2848,8 @@
     const pantB = st.pant * (0.17 + 0.04 * sin(st.breathPh * 2));
     let jaw = pantB * (1 - st.aggr) * (1 - st.hold) + barkE * 0.5 + st.aggr * 0.08 + st.threat * 0.22 + biteOpen + st.howl * 0.3 + yelpE * 0.42 + yawnE * 0.8 + st.dead * 0.15;
     if (st.hold > 0.3) jaw = Math.min(jaw, 0.08);
-    rz(b[BN.jaw], -clamp(jaw, 0, 0.85));
+    // (at rest the lips meet: the jaw was built a little open round its teeth)
+    rz(b[BN.jaw], -clamp(jaw, 0, 0.85) + 0.1 * Math.max(0, 1 - jaw * 5));
     // the tongue comes out over the lower incisors when panting
     const tg = b[BN.tongue], tb = bp[BN.tongue];
     const out = clamp(st.pant * 1.3 - 0.25, 0, 1) * (1 - st.hold) * (1 - st.aggr * 0.8);
