@@ -527,6 +527,11 @@ function _cbzQuatCb() { this._e.setFromQuaternion( this, undefined, false ); }
     "\t\t\tconst program = setProgram( camera, scene, geometry, material, object );\n\n\t\t\tstate.setMaterial( material, frontFaceCW );",
     "\t\t\tconst program = setProgram( camera, scene, geometry, material, object );\n\n\t\t\tif ( program === null ) return; // CBZ: still linking; drawn when the driver is done (cbzDeferUnlinked)\n\n\t\t\tstate.setMaterial( material, frontFaceCW );", 1, "renderBufferDirect: skip a deferred program"],
 
+  // ---- SEEN FROM ONE SIDE OR FROM BOTH: ONE PROGRAM ----
+  // DOUBLE_SIDED turns the normal of a back round to the eye. A material that shows only its fronts has
+  // no backs in the picture (the card leaves them out), so with the turning in it, it draws what it drew;
+  // without, it was another program of the same picture: 17 of 260 in Frontier, 18 in Gang City.
+  ["build/three.module.js", "\t\t\tdoubleSided: material.side === DoubleSide,\n", "\t\t\tdoubleSided: material.side !== BackSide, // CBZ: (tools/three/build.mjs)\n", 1, "one or both sides: one program"],
   // ---- A PROGRAM LINKED BEFORE ANYBODY ASKED FOR IT (core/programbook.js) ----
   // renderer.cbzBook.take( vertex, fragment, first ) hands over a program that was linked ahead from the
   // very same text, or one that is in use already: two materials whose keys differ and whose text does not

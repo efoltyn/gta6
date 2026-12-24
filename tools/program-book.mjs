@@ -21,8 +21,9 @@ for (const f of files) {
   const own = J.lines.map((l) => { let i = num.get(l); if (i == null) { num.set(l, i = lines.length); lines.push(l); } return i; });
   // (runs of lines, renumbered: core/programbook.js)
   const turn = (a) => { const o = []; for (let i = 0; i < a.length; i += 2) for (let k = 0; k < a[i + 1]; k++) { const l = own[a[i] + k], e = o.length; if (e && o[e - 2] + o[e - 1] === l) o[e - 1]++; else o.push(l, 1); } return o; };
-  for (const [n, first, v, fr] of J.rows) { if (seen.has(n)) continue; seen.add(n); rows.push([n, first, turn(v), turn(fr)]); }
+  for (const [n, first, v, fr, s = -1] of J.rows) { if (seen.has(n)) continue; seen.add(n); rows.push([n, first, turn(v), turn(fr), s]); }
 }
+rows.sort((a, b) => a[4] - b[4]);                     // (soonest needed first)
 const out = path.join(ROOT, "assets/programs", world + ".json"), text = JSON.stringify({ world, lines, rows });
 mkdirSync(path.dirname(out), { recursive: true }); writeFileSync(out, text);
 const src = path.join(ROOT, "src/core/programbook.js"), was = readFileSync(src, "utf8"), m = was.match(/const SHIPPED = \[(.*?)\/\*shipped\*\/\]/);
