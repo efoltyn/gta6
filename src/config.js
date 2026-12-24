@@ -2127,7 +2127,7 @@
     return beforePlayQ.length + (beforeIt ? 1 : 0);
   };
   CBZ.beforePlayDrop = function () { beforePlayQ.length = 0; beforeIt = null; };      // (the card is going up)
-  CBZ.beforePlay = function (fn) { beforePlayQ.push(fn); };
+  CBZ.beforePlay = function (fn, first) { if (first) beforePlayQ.unshift(fn); else beforePlayQ.push(fn); };      // (first: it costs most in play)
 
   /* ROUND THE PLACE WHERE HE WILL STAND. Some of the world is built by the first call of
      whoever keeps it, for wherever the player is then: the far copies of the towns, an

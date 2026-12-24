@@ -87,7 +87,7 @@
       // borrow the portrait context; stand up our own only if there isn't one
       let rend = CBZ.cityPortraitRenderer ? try_(function () { return CBZ.cityPortraitRenderer(); }, null) : null;
       let owned = false;
-      if (!rend) { rend = new THREE.WebGLRenderer({ antialias: true, alpha: true }); rend.outputColorSpace = THREE.LinearSRGBColorSpace; owned = true; }   // r128's default (linear) output, as it always rendered
+      if (!rend) { rend = new THREE.WebGLRenderer({ antialias: true, alpha: true }); rend.outputColorSpace = THREE.LinearSRGBColorSpace; owned = true; if (rend.debug) rend.debug.checkShaderErrors = false; }   // r128's default (linear) output, as it always rendered
       rend.setPixelRatio(1);
       rend.setClearColor(0x000000, 0);
       const scene = new THREE.Scene();
@@ -340,7 +340,9 @@
     if (!(turn && turn.O.sig === O.sig) && !LINE.some(function (q) { return q.sig === O.sig; })) { LINE.push(O); if (LINE.length > 12) LINE.shift(); }
     return null;
   };
-  function step() {
+  // (behind the card there is time: whoever is on a television in sight as it goes has had his picture taken)
+  function step() { const t0 = clock(); do one(); while (CBZ.cardUp && (turn || LINE.length) && clock() - t0 < 12); }
+  function one() {
     if (!turn) { if (!LINE.length) return; const O = LINE.shift(); turn = { O: O, it: sitting(O) }; }
     const t = clock(); let q; try { q = turn.it.next(); } catch (e) { q = { done: true, value: null }; if (window.console) console.warn("[mugshot]", e); }
     turn.n = (turn.n || 0) + 1; if (clock() - t > worst) { worst = clock() - t; worstAt = turn.n; }
@@ -349,6 +351,12 @@
     turn = null;
   }
   if (CBZ.onAlways) CBZ.onAlways(97.3, step);
+  /* THE BOOTH IS PUT UP BEHIND THE CARD. A second picture of WebGL is a fifth of a second to open, and the first television
+     in sight asked for a face in the first step he saw. With one sitting its programs are linked too. */
+  if (CBZ.beforePlay) CBZ.beforePlay(function () {
+    if (CFG.CITY_MUGSHOT === false || !CBZ.game || CBZ.game.mode !== "city" || !booth()) return;
+    CBZ.cityMugshotSoon({}, { w: 220, h: 260, frame: "bust", clear: true });
+  }, true);
 
   CBZ.cityMugshotCanvas = function (spec, opts) {
     const e = entry(spec, opts);
