@@ -1326,6 +1326,7 @@
     return c[Math.min(n - 1, Math.floor(r() * n))].a;
   }
   let _sergeant = null;
+  if (CBZ.onPrisonDown) CBZ.onPrisonDown(function () { _sergeant = null; });          // (the jail is taken down: core/prisonlazy.js)
   function armorySergeant() {
     if (_sergeant && CBZ.guards && CBZ.guards.indexOf(_sergeant) >= 0) return _sergeant;
     _sergeant = pickArmorySergeant(CBZ.guards, rng);

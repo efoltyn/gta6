@@ -18,13 +18,19 @@
      C.jailHost.lost(why)   dead or transferred: no card, he wakes in his cell and it costs him time
      C.jailHost.leave()     whatever else ends it (the menu): the country in its place
 
-   When he is far enough off, what the jail held on the graphics card is given back.        */
+   OUTSIDE THE JAIL IS THE LIGHT FORM AGAIN, AT ONCE (prison.js): the same wall, the same ports, in the
+   same places. It was the jail itself for a while, drawn through a second group. Its sixty lamps came with
+   it, past the light budget (core/lightpin.js): sixteen point lights where the picture has four, that
+   number is in the key of every lit program there is, and until the driver had made them all again nothing
+   was drawn, not the ground, not he himself (seen 2026-12-24: only sky). And nobody can carry it: ten
+   seconds after he is out the jail is taken down (core/prisonlazy.js prisonDown), a few milliseconds a
+   frame, and is built anew for the next time.                                                 */
 (function(C){
   "use strict";
   const F=C&&C.frontier;if(!F||!window.THREE)return;
   const THREE=window.THREE,g=C.game,WIRE=(C.WORLD&&C.WORLD.wings)||{x0:-124,x1:124,z0:-116,z1:128};
   const FRONT={x:0,z:WIRE.z1+14},PAST=14,DOWN=.05;                     // (where one stands when the port has let one out; how far past the wall is out; the jail's floor lies five centimetres on the land)
-  const S={busy:false,lost:false,view:null,hid:[],free:null,keep:null};
+  const S={busy:false,lost:false,away:[],off:false,down:0,keep:null};
   const root=()=>C.prisonRoot,arena=()=>C.city&&C.city.arena,site=()=>(F.prisons||[]).find(J=>J.A===arena())||null;
   F.jailAt=()=>{const J=site();return J?J.o:null;};
   const H=C.jailHost={on:false,busy:()=>S.busy};
@@ -34,24 +40,23 @@
   function country(at){                                                 // at: the jail's origin in this country, or null: the country where it was
     const A=arena();if(!A)return;const v=C.worldShift.value;v.set(at?-at.x:0,at?-DOWN:0,at?-at.z:0);place(A.root,v.x,v.y,v.z);A.root.visible=true;
   }
-  // The jail seen from the country: hidden for the game (its walls, prisonRoot.visible), drawn through a second group that shows the same children
-  function show(on){
-    const R=root(),J=site();if(!R)return;
-    if(!S.view){S.view=new THREE.Group();S.view.name="jail from the country";S.view.userData.dynamic=true;S.view.matrixAutoUpdate=false;S.view.children=R.children;S.view.visible=false;C.scene.add(S.view);}
-    if(J)J.shell.visible=!on&&!H.on;S.view.visible=on;if(C.prisonField)C.prisonField.visible=!on;          // (its own field is for the jail that stands in no country)
+  /* From behind an eleven metre wall one sees the hills, the trees on them and the sky. The rest of the country (streets,
+     houses, what stands before the port) is put away while he is low and well inside, and is there before he can see it:
+     within thirty metres of the wall, or up on something. */
+  const HILLS=/land|mesa|tree|wood|veget|impostor|fir|pine/i,HIGH=5,NEAR=30;
+  function wide(on){
+    const A=arena();if(!A)return;if(on){for(const o of S.away)o.visible=true;S.away.length=0;S.off=false;return;}
+    if(S.off)return;S.off=true;for(const o of A.root.children)if(o.visible&&!o.isLight&&!HILLS.test(o.name||"")&&!(o.userData&&(o.userData.terrain||o.userData.vegetationLayer))){o.visible=false;S.away.push(o);}
   }
-  // (the men in there stand still when nobody is with them; those on the towers do that anyway)
-  function still(on){
-    if(!on){for(const q of S.hid)q.visible=true;S.hid.length=0;return;}
-    for(const a of [].concat(C.npcs||[],C.guards||[])){const q=a&&a.group;if(q&&q.visible&&q.position.y<8){q.visible=false;S.hid.push(q);}}
-  }
+  const sees=p=>p.y>HIGH||p.x<WIRE.x0+NEAR||p.x>WIRE.x1-NEAR||p.z<WIRE.z0+NEAR||p.z>WIRE.z1-NEAR;
+  // (the land lies five centimetres under the jail's floors, and those are pushed back in depth farther than it is)
+  const under=on=>{for(const m of F.landMats||[]){m.polygonOffsetFactor=on?18:1;m.polygonOffsetUnits=on?60:8;}};
   const body=(x,y,z)=>{const P=C.player;P.pos.set(x,y,z);P.vy=0;P.grounded=true;if(C.playerChar&&C.playerChar.group)C.playerChar.group.position.copy(P.pos);C.bodyTeleported?.(P);};
 
-  // (off until the country is drawn again when he steps out: seen 2026-12-24)
-  if(F.JAIL_INSIDE==null)F.JAIL_INSIDE=false;
+  if(F.JAIL_INSIDE==null)F.JAIL_INSIDE=true;
   H.takes=()=>!!(F.JAIL_INSIDE&&g.mode==="city"&&C.city&&C.city.built&&site()&&C.ensurePrison);
   H.enter=function*(){
-    const J=site(),P=C.player;if(!J||H.on||S.busy)return;S.busy=true;S.free=null;
+    const J=site(),P=C.player;if(!J||H.on||S.busy)return;S.busy=true;S.down=0;
     try{
       yield* C.prisonSteps(true);
       // (the street he was taken in is let go, the land round the prison is there before he can look over the wall)
@@ -60,10 +65,10 @@
       if(C.slice&&C.slice.stream&&C.streamTick){let n=0;while(!C.streamTick(true,40)&&n++<900)yield;}
       if(C.cityWorldCommit)try{C.cityWorldCommit();}catch(e){}
       S.keep={elapsed:g.elapsed||0,hunger:g.hunger,tired:g.tired,kills:g.kills};
-      show(false);still(false);H.on=true;place(root(),0,0,0);
+      H.on=true;
       g._cityArrestRun=true;g._arrestFrom="city";g._arrestIntake=true;
-      C.setMode("escape");yield;C.setRole("inmate");C.startRun();country(J.o);J.shell.visible=false;
-      if(C.prisonField)C.prisonField.visible=false;
+      C.setMode("escape");yield;C.setRole("inmate");C.startRun();country(J.o);J.shell.visible=false;under(true);S.off=false;
+      if(C.prisonField)C.prisonField.visible=false;                          // (its own field is for the jail that stands in no country)
       const bag=C.cityEvidenceHeld&&C.cityEvidenceHeld();if(bag&&(bag.guns||bag.melee)&&C.prisonPlaceItem)C.prisonPlaceItem(BAG,102.8,.8,104.77);     // (the property cage, world/prisonwings.js)
     }finally{S.busy=false;}
   };
@@ -75,8 +80,7 @@
     const J=site(),P=C.player,o=J&&J.o;if(!H.on)return false;H.on=false;
     const hurt=Math.max(.2,Math.min(1,(P.hp||100)/100)),run=g.elapsed||0,wx=o?o.x:0,wz=o?o.z:0;
     C.prisonTier?.crown?.();                                            // (the next time he comes in he is a new man to them)
-    C.setMode("city");country(null);
-    if(o)place(root(),o.x,DOWN,o.z);still(true);show(true);S.free=0;
+    wide(true);C.setMode("city");country(null);under(false);if(J)J.shell.visible=true;if(C.prisonField)C.prisonField.visible=true;S.down=10;
     const X=x+wx,Z=z+wz,G=C.floorAt?C.floorAt(X,Z,y+2):0;body(X,Math.max(y,Number.isFinite(G)?G:0),Z);C.cameraShift?.(wx,wz);
     P.maxHp=200;P.hp=Math.round(200*hurt);P.dead=false;P.captureState="normal";P.captureT=0;P.stun=0;P.subdue=0;P.crouch=false;P.stamina=C.CITY.staminaMax||100;if(C.playerChar)C.playerChar.cuffed=false;
     const k=S.keep||{};g.elapsed=(k.elapsed||0)+run;if(k.hunger!=null)g.hunger=k.hunger;if(k.tired!=null)g.tired=k.tired;if(k.kills!=null)g.kills=k.kills;S.keep=null;
@@ -110,20 +114,13 @@
 
   // ---- while he is in there: over the wall is out, however he came over it; and the bag with his things in the cage
   C.onUpdate(40.6,()=>{
-    if(!H.on||S.busy||g.mode!=="escape")return;const p=C.player.pos;
+    if(!H.on||S.busy||g.mode!=="escape")return;const p=C.player.pos;wide(sees(p));
     if(!C.player.dead&&!C.crawling&&(p.x<WIRE.x0-PAST||p.x>WIRE.x1+PAST||p.z<WIRE.z0-PAST||p.z>WIRE.z1+PAST)){H.out("wall");return;}
     if(g.inventory&&g.inventory[BAG]){delete g.inventory[BAG];if(C.cityEvidenceReturn)C.cityEvidenceReturn();if(C.refreshInventory)C.refreshInventory();}
   });
 
-  // ---- and when he has gone: the light form for the jail itself once he cannot see the change, and the card gets its memory back
-  const seen=(o,p)=>{const c=C.camera;if(!c)return false;const e=c.matrixWorld.elements,dx=o.x-p.x,dz=o.z-p.z,d=Math.hypot(dx,dz)||1,l=Math.hypot(e[8],e[10])||1;return -(e[8]*dx+e[10]*dz)/(d*l)>-.45;};
-  function let_go(q){                                                   // one of the prison's things
-    C.releaseGPU?.(q,()=>!H.on&&!(S.view&&S.view.visible));
-    q.traverse(m=>{for(const t of m.material?[].concat(m.material):[])for(const k of ["map","bumpMap","emissiveMap","alphaMap"]){const x=t[k];if(x&&(x._cbzLazy||x._cbzLive)&&C.texDispose)C.texDispose(x);}});
-  }
-  C.onAlways(94.2,()=>{
-    if(S.free==null||H.on||S.busy)return;const J=site(),R=root(),p=C.camera&&C.camera.position;if(!J||!p||!R)return;
-    if(S.view&&S.view.visible){const d=Math.max(Math.abs(p.x-J.x)-F.prisonPlan.w,Math.abs(p.z-J.z)-F.prisonPlan.d);if(d>420||d>70&&!seen(J.o,p)){show(false);S.free=0;}return;}
-    const t=performance.now();while(S.free<R.children.length&&performance.now()-t<1.5)let_go(R.children[S.free++]);if(S.free>=R.children.length)S.free=null;
-  });
+  // ---- and when he has gone: ten seconds, and it is taken down (outside the frame's own lists, which it is taken out of)
+  let turn=0;
+  const step=()=>{turn=0;if(H.on||S.busy)return;const t=performance.now();let over=false;try{while(!(over=C.prisonDownStep())&&performance.now()-t<3);}catch(e){console.error("[jail] down",e);over=true;}if(!over)turn=setTimeout(step,12);};
+  C.onAlways(94.2,dt=>{if(!S.down||H.on||S.busy)return;if((S.down-=Math.min(dt||0,.1))>0)return;S.down=0;if(C.prisonDown&&C.prisonDown()&&!turn)turn=setTimeout(step,0);});
 })(window.CBZ);

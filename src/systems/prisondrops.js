@@ -664,6 +664,7 @@
   };
 
   const placed = [];
+  if (CBZ.onPrisonDown) CBZ.onPrisonDown(function () { CBZ.prisonDropClear(); placed.length = 0; offered = null; });          // (the jail is taken down: core/prisonlazy.js)
   CBZ.prisonPlaceItem = function (item, x, y, z) {
     if (!item) return null;
     for (let i = 0; i < placed.length; i++) {                 // idempotent per spot

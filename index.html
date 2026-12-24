@@ -465,7 +465,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
 <script src="src/core/lodlights.js?v=dark1222a"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
-<script src="src/core/citystream.js?v=perf1224c"></script>
+<script src="src/core/citystream.js?v=perf1224c+jail2"></script>
 <script src="src/core/seed.js?v=w09290242x"></script>
 <!-- THE MODE CAPABILITY BUS (CBZ.modeHas / worldActors / blastWorldActors).
      Turns "is this the city?" into "may I vault / may I blow up here?", so the
@@ -487,7 +487,7 @@ document.body.appendChild(b);}}catch(e){}})();
      once so the prison door, the bank vault and every wall price themselves in
      the same unit. Must precede any file registering a breach target. -->
 <script src="src/weapons/munitiontable.js?v=mis1224"></script>
-<script src="src/systems/breach.js?v=strike1013m"></script>
+<script src="src/systems/breach.js?v=strike1013m+jail2"></script>
 <!-- THE AIRPORT REGISTRY (CBZ.registerAirport / CBZ.airports / the local
      airfield frame). An airport stops being a rectangle of the map and becomes
      a RECORD with an origin, a bearing and a runway, so a second field is a
@@ -524,8 +524,8 @@ document.body.appendChild(b);}}catch(e){}})();
 
 
 <!-- 1. core engine -->
-<script src="src/core/scene.js?v=big1224"></script>
-<script src="src/core/prisonlazy.js?v=big1224"></script>
+<script src="src/core/scene.js?v=big1224+jail2"></script>
+<script src="src/core/prisonlazy.js?v=big1224+jail2"></script>
 <script src="src/core/renderer.js?v=big1224+blood1224"></script>
 <!-- A phone is sent only what its lens holds (after the renderer, whose frame it stands round) -->
 <script src="src/core/drawpack.js?v=perf1226a"></script>
@@ -571,12 +571,12 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/world/textures_surface.js?v=dark1222a+grass1206+mem1220c"></script>
 <script src="src/world/materials.js?v=cloth1225"></script>
 <script src="src/world/fuel_station.js?v=dark1222a+bld1122b+bld1122e+safe1203+regbag1208+gnd1209+real7873eb"></script>
-<script src="src/world/prisonkit.js?v=left1123"></script>
+<script src="src/world/prisonkit.js?v=left1123+jail2"></script>
 <!-- THE LADDER, DRAWN (world/ladderkit.js): stiles, rungs and a cage built
      off the same numbers systems/climb.js climbs, + railed landings. Every
      tower ladder in every game is made here and registered with climb.js. -->
 <script src="src/world/ladderkit.js?v=lad1"></script>
-<script src="src/world/corridorkit.js?v=day1122"></script>
+<script src="src/world/corridorkit.js?v=day1122+jail2"></script>
 <!-- Masonry textures: procedural brick (stretcher bond + header courses) and
      ashlar (drafted-margin blocks) CanvasTextures + the fixed 6-colourway
      palette. After materials.js — it consumes CBZ.cmat. -->
@@ -617,7 +617,7 @@ document.body.appendChild(b);}}catch(e){}})();
      all resolved inside the per-frame driver, never at parse. -->
 <script src="src/systems/pushables.js?v=perf1225a+arms1208+corpse1213"></script>
 <script src="src/world/carfx.js?v=r26c+mem1220b"></script>
-<script src="src/world/ground.js?v=jail1224"></script>
+<script src="src/world/ground.js?v=jail1224+jail2"></script>
 <script src="src/world/cellblock.js?v=crowd1222"></script>
 <script src="src/world/yard.js?v=tow929"></script>
 <script src="src/world/razorwire.js?v=dsl3"></script>
@@ -767,7 +767,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/audio.js?v=r43a"></script>
 <script src="src/systems/carsound.js?v=perf1224b"></script>
 <script src="src/systems/hud.js?v=noobj1022"></script>
-<script src="src/systems/economy.js?v=left1123+real788b66"></script>
+<script src="src/systems/economy.js?v=left1123+jail2"></script>
 
 <!-- weapon tuning/appearances are data-only and also feed the armory room -->
 <script src="src/weapons/weapon-data.js?v=hold1122"></script>
@@ -806,7 +806,7 @@ document.body.appendChild(b);}}catch(e){}})();
      know which gun was out) and choreographs the reload the same way.
      After holsterprops — it reads the gun that module just placed. -->
 <script src="src/systems/gunhands.js?v=hands1122"></script>
-<script src="src/systems/prisondrops.js?v=take1123"></script>
+<script src="src/systems/prisondrops.js?v=take1123+jail2"></script>
 
 <!-- 2c. rooms (use addBox + addPack) -->
 <script src="src/world/roombuild.js"></script>
@@ -841,9 +841,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/entities/heritage.js?v=beard1224"></script>
 <!-- THE CARS: the yard sorts itself by race (heritage -> car), no colours.
      Before npc.js (its key holders are indexed by car) and ai.js. -->
-<script src="src/systems/prisoncars.js?v=own1122"></script>
+<script src="src/systems/prisoncars.js?v=own1122+jail2"></script>
 <script src="src/entities/npc.js?v=rel70"></script>
-<script src="src/entities/ai.js?v=gun1125"></script>
+<script src="src/entities/ai.js?v=gun1125+jail2"></script>
 <!-- ADMINISTRATION, and a warden who lives somewhere. Builds the block north
      of the cell wing (CBZ.WORLD.adminWing) behind the staff door cellblock.js
      now opens, and puts the Warden on a day: rounds, his desk, his quarters.
@@ -893,8 +893,8 @@ document.body.appendChild(b);}}catch(e){}})();
      require its service and return early without it. (pushables.js, the fourth,
      is up at the top of the world block — it has to precede the parse-time
      world files that register props.) -->
-<script src="src/systems/dayplan.js?v=day1122"></script>
-<script src="src/systems/fixtures.js?v=day1122"></script>
+<script src="src/systems/dayplan.js?v=day1122+jail2"></script>
+<script src="src/systems/fixtures.js?v=day1122+jail2"></script>
 <script src="src/systems/rest.js?v=eng1"></script>
 
 <!-- TIME OF DAY IS THE PILLAR (escape mode). prisonschedule.js carves the day
@@ -922,7 +922,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- ONE BIG FIRE THAT LIGHTS THE COUNTRY ROUND IT (CBZ.bigFlame): a gas flare, a
      burning tank. One term in every surface's light, and nightsight's answer. -->
 <script src="src/city/flare.js?v=roomlight1222h"></script>
-<script src="src/world/prisonlook.js?v=day1122"></script>
+<script src="src/world/prisonlook.js?v=day1122+jail2"></script>
 <!-- BODIES USE THE FURNITURE. The bunks in this wing had never once become
      propuse anchors (city/propuse.js loads 337 tags after world/cellblock.js,
      so every useBed() call silently degraded — measured: 21 props, 0 beds),
@@ -933,7 +933,7 @@ document.body.appendChild(b);}}catch(e){}})();
      AFTER prisonschedule.js (it reads that clock and never its own) and after
      cellblock/guards/npc; propuse.js is in the CITY block far below, so every
      call into it happens inside the per-frame sweep, never at parse. -->
-<script src="src/systems/prisonrest.js?v=day1122"></script>
+<script src="src/systems/prisonrest.js?v=day1122+jail2"></script>
 
 <!-- FOUR SECURITY LEVELS OVER ONE COMPOUND. Getting caught escaping used to
      end the run on a card that said TRANSFERRED and then handed you the same
@@ -956,7 +956,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/spatialgrid.js?v=pf0930v"></script>
 <script src="src/systems/reality.js?v=support1"></script>
 <script src="src/systems/npcgrid.js?v=scale2"></script>
-<script src="src/systems/camera.js?v=jail1224+ceil1210+duck1210+fa1221"></script>
+<script src="src/systems/camera.js?v=jail1224+jail2"></script>
 <script src="src/systems/physics.js?v=perf1224b+fall1208+arms1208b+reach1209+gnd1209+cage1210+ceil1210+duck1210+drag1212+corpse1213+impact1220+mem1220c+chop1222"></script>
 <script src="src/systems/doorleaf.js?v=leaf1209+gap1210+box1210"></script>
 <script src="src/systems/meshcollider.js?v=meshcol1+gnd1209"></script>
@@ -1009,15 +1009,15 @@ document.body.appendChild(b);}}catch(e){}})();
      actorweapons' self-heal pass is city-only. -->
 <script src="src/systems/prisonshanks.js?v=armed1"></script>
 <script src="src/systems/prisonlaw.js?v=law1"></script>
-<script src="src/systems/capture.js?v=cops1123+corpse1213"></script>
+<script src="src/systems/capture.js?v=cops1123+jail2"></script>
 <!-- the prison as a configuration of CBZ.brain: registration, the executor,
      yard law (a screw runs the ladder on a fight), witnesses, clique morale
      and rout, proportional retaliation -->
 <script src="src/systems/brain_prison.js?v=wound1125e"></script>
 <script src="src/systems/markers.js?v=day1122"></script>
 <script src="src/systems/music.js?v=samples1"></script>
-<script src="src/systems/reinforcements.js?v=cops1123"></script>
-<script src="src/systems/lockdown.js?v=cops1123"></script>
+<script src="src/systems/reinforcements.js?v=cops1123+jail2"></script>
+<script src="src/systems/lockdown.js?v=cops1123+jail2"></script>
 <!-- THE WARDEN'S HEAD: routine table, incident orders (shakedown/lockdown), summons to his office. world/adminwing.js drives his body off CBZ.warden. -->
 <script src="src/systems/prisonwarden.js?v=police2c"></script>
 <!-- TELLING: what the player saw or heard becomes something he can tell a guard or the warden; an officer checks it, the world changes, the yard finds out. -->
@@ -1030,7 +1030,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/compass.js"></script>
 <script src="src/systems/combat.js?v=wound1125e"></script>
 <script src="src/systems/killstreaks.js?v=jailv1001"></script>
-<script src="src/systems/interact.js?v=answers1224"></script>
+<script src="src/systems/interact.js?v=answers1224+jail2"></script>
 <!-- TRADE: your pockets and his on one table (opened by the Trade verb on a person). -->
 <script src="src/systems/prisontrade.js?v=deal1122"></script>
 <!-- FRIENDSHIP IS OFFERED, NOT BROWSED. BEFRIEND used to sit on every inmate's
@@ -1048,9 +1048,9 @@ document.body.appendChild(b);}}catch(e){}})();
      interactions.js: its capture-phase keys must run ahead of the pinned
      prompts' bound keys while you stand in a car. -->
 <script src="src/systems/liftpanel.js?v=word1223+aptflow1209+bagbody1210"></script>
-<script src="src/systems/interactions.js?v=jail1224+trunkped1214+fix1214"></script>
+<script src="src/systems/interactions.js?v=jail1224+jail2"></script>
 <!-- A door opened off the clock is noticed (systems/prisondoorwatch.js); after interactions.js (the door registry). -->
-<script src="src/systems/prisondoorwatch.js?v=jailv1001"></script>
+<script src="src/systems/prisondoorwatch.js?v=jailv1001+jail2"></script>
 <!-- THE LIFT, AS A MACHINE (no THREE, no DOM): call / go / park, the doors'
      holds. city/elevators.js and world/disaster_arena.js are its two bodies;
      both load after this. -->
@@ -1076,7 +1076,7 @@ document.body.appendChild(b);}}catch(e){}})();
      thread cannot repaint during that). Must load BEFORE state.js, which
      shows it, and before the city modules that call CBZ.bootStep(). -->
 <script src="src/systems/bootprogress.js?v=perf1222x"></script>
-<script src="src/systems/state.js?v=jail1224"></script>
+<script src="src/systems/state.js?v=jail1224+jail2"></script>
 <!-- AN APP GETS INTERRUPTED AND A TAB DOES NOT. WKWebView drops the WebGL
      context under memory pressure and hands it back later; three.js rebuilds
      its own GL resources, but nothing told the GAME, so a hundred survivors
@@ -1113,7 +1113,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/fpsmode.js?v=lift1222"></script>
 <script src="src/systems/surfacehit.js?v=perf1223y+mem1220b+mem1220j"></script>
 <script src="src/systems/gunfx.js?v=mis1224"></script>
-<script src="src/systems/intimidate.js?v=hold1122"></script>
+<script src="src/systems/intimidate.js?v=hold1122+jail2"></script>
 
 <!-- 4c. SURVIVAL — natural-disaster battle royale (a second game mode).
      Additive: registers its own updaters (gated by game.mode) and builds
@@ -1383,7 +1383,7 @@ document.body.appendChild(b);}}catch(e){}})();
      the landmass registry so rendering, swimmers, boats and aquatic wildlife
      all consult the same coast instead of inventing separate radius tests. -->
 <script src="src/city/waterfield.js?v=plan1122+sw3+mem1220b+mem1220e"></script>
-<script src="src/city/highways.js?v=jail1224"></script>
+<script src="src/city/highways.js?v=jail1224+jail2"></script>
 <!-- WHERE A NETWORK ROUTE CROSSES WATER: the bridge (approach fill, abutments,
      girders on pile bents, railings) and the lift highways.js gives the deck. -->
 <script src="src/city/roadbridges.js?v=l3d2+gnd1209"></script>
@@ -1614,7 +1614,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/bedcover.js?v=night1222e"></script>
 <script src="src/city/adboard.js?v=word1223"></script>
 <script src="src/city/wallads.js?v=board1223"></script>
-<script src="src/city/mode.js?v=jail1224+l3d3tw+fall1208+airhz1220+mem1220m+front1221+mn2"></script>
+<script src="src/city/mode.js?v=jail1224+jail2"></script>
 <script src="src/city/economy.js?v=perf1224e"></script>
 <script src="src/city/clothes.js?v=cloth1225+neck1213+armourhats1213"></script>
 <script src="src/city/outfits.js?v=perf1224c"></script>
@@ -1625,7 +1625,7 @@ document.body.appendChild(b);}}catch(e){}})();
      ladder (warn/order/cuff), witness reports -> wanted, and the "city-law"
      act executor. Pure logic; wanted.js and police.js bind into it. -->
 <script src="src/city/law.js?v=r45a+copcar1209+fc1221-nb11"></script>
-<script src="src/city/wanted.js?v=jail1224+r41d+copcar1209+floors1209-nb18"></script>
+<script src="src/city/wanted.js?v=jail1224+jail2"></script>
 <script src="src/city/identity.js?v=perm1+pr4"></script>
 <script src="src/city/worldstate.js?v=r44b+pr4+mem1220h+mem1220m&frontier1220-nb10"></script>
 <!-- THE ONE ORGANISATION LAYER. CBZ.factions.declare({id,ranks,wage,admission,bind})
@@ -2924,7 +2924,7 @@ document.body.appendChild(b);}}catch(e){}})();
      open. A prison builder (core/prisonlazy.js); AFTER govcomplex.js (it
      builds the gate from CBZ.govGateKit) and entities/guards.js (its two gate
      officers are CBZ.spawnGuard's). -->
-<script src="src/world/prisonoutside.js?v=jail1224+pr3+pr4"></script>
+<script src="src/world/prisonoutside.js?v=jail1224+jail2"></script>
 
 <!-- THE PRESIDENCY — one spine over organs built above: the President origin
      (candidacy's swearIn fast-forward), the Situation Room inside govcomplex's
@@ -3094,7 +3094,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/games/military.js?v=r49c"></script>
 <script src="src/games/government.js?v=answers1224+civ3b+gnd1209+city1213-kerb2"></script>
 <script src="src/games/police.js?v=perf1224c+gnd1209"></script>
-<script src="src/city/prison_bridge.js"></script>
+<script src="src/city/prison_bridge.js?v=a+jail2"></script>
 <script src="src/systems/newlife.js?v=answers1224&frontier1220"></script>
 
 <!-- 5. quality + loop + boot -->
@@ -3171,7 +3171,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/world/street_furniture.js?v=r52d+dts3"></script>
 <script src="src/world/world_grime.js?v=detail1"></script>
 <script src="src/world/building_dress.js?v=perf1225a+bld1122b+roof1206"></script>
-<script src="src/core/farcull.js?v=perf1225a+bld1122f+nat3+airhz1220+mem1220c+mem1220e+mem1220f+shell1222"></script>
+<script src="src/core/farcull.js?v=perf1225a+jail2"></script>
 <!-- whole-building frustum hide before every draw (exact: view frustum + sun shadow frustum); also owns CBZ.subtreeSphere, which city/cctv.js's feed scope reuses -->
 <script src="src/core/viewscope.js?v=perf1226a+regbag1208+mem1220l"></script>
 <script src="src/core/losgrid.js?v=perf1223w+mem1220c"></script>
@@ -3192,10 +3192,10 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/cctv.js?v=perf1226a+mem1220l"></script>
 <script src="src/core/loop.js?v=perf1224c+hd1220+mem1220i+mem1220j"></script>
 <script src="src/frontier/world.js?v=lands1224&frontier1220+front1221+mtn1221+fc1221-feet+lands1224"></script>
-<script src="src/frontier/far_roads.js?v=lands1224"></script>
-<script src="src/frontier/land.js?v=lands1224"></script>
+<script src="src/frontier/far_roads.js?v=lands1224+jail2"></script>
+<script src="src/frontier/land.js?v=lands1224+jail2"></script>
 <script src="src/frontier/trees.js?v=trees1225"></script>
-<script src="src/frontier/towns.js?v=jail1224"></script>
+<script src="src/frontier/towns.js?v=jail1224+jail2"></script>
 <script src="src/frontier/far_walls.js?v=fw19"></script>
 <script src="src/frontier/far_car_shapes.js?v=nv1223g"></script>
 <script src="src/frontier/far_motel.js?v=fw20"></script>
@@ -3230,7 +3230,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/base_shapes.js?v=base1223"></script>
 <script src="src/frontier/town_bases.js?v=r50a"></script>
 <script src="src/frontier/lands.js?v=lands1224"></script>
-<script src="src/frontier/mesas.js?v=lands1224"></script>
+<script src="src/frontier/mesas.js?v=lands1224+jail2"></script>
 <script src="src/frontier/nation.js?v=lands1224"></script>
 <script src="src/frontier/street.js?v=answers1226"></script>
 <script src="src/frontier/street_hats.js?v=hats1"></script>
@@ -3243,9 +3243,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/airstrip.js?v=fake1223"></script>
 <script src="src/frontier/ski.js?v=fake1223"></script>
 <script src="src/frontier/sawmill.js?v=fake1223"></script>
-<script src="src/frontier/prison.js?v=jail1224"></script>
+<script src="src/frontier/prison.js?v=jail1224+jail2"></script>
 <!-- the jail of the jail game in Red Bluff: who is sentenced goes there and comes out into the same country -->
-<script src="src/frontier/jail.js?v=jail1224"></script>
+<script src="src/frontier/jail.js?v=jail1224+jail2"></script>
 <script src="src/frontier/port.js?v=nv1224b"></script>
 <script src="src/frontier/dress.js?v=nv1224b"></script>
 <script src="src/frontier/yards.js?v=r42a"></script>

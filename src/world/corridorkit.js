@@ -437,6 +437,7 @@
         single leaf or a PAIR, either axis.
      ========================================================== */
   const doors = [];
+  if (CBZ.streamBus) CBZ.streamBus(doors, "corridorDoors");
   function keyTest(keys) {
     return function () {
       const g = CBZ.game;

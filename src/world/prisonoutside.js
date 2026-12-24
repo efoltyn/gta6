@@ -984,6 +984,7 @@
     }
     return best;
   }
+  if (CBZ.onPrisonDown) CBZ.onPrisonDown(function () { S.ways.length = 0; });          // (the jail is taken down: core/prisonlazy.js)
   CBZ.prisonRun = { steer: steer, nearest: nearestWay, ways: function () { ensureWays(); return S.ways; } };
 
   /* ==========================================================

@@ -66,6 +66,7 @@
   const SUNRISE = 6;                             // the hour phase 0 lands on
 
   const plans = [];
+  if (CBZ.streamBus) CBZ.streamBus(plans, "dayPlans");
 
   /* ---- the clock. `CBZ.dayPhase()` is 0..1 over one day with 0 at sunrise,
        which is the convention every other reader of this engine's sun already
