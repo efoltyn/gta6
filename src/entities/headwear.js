@@ -1244,8 +1244,10 @@
         } else if (S.montana) {
           // Crisp four-dent Montana peak
           const dent = 0.24 * sm01(s * 1.55) * (1 - Math.cos(4 * a)) / 2;
-          r = lerp(r0 * 1.03, 0.055, Math.pow(s, 1.18)) * (1 - dent);
-          y = p[1] + S.hc * Math.pow(s, 0.88);
+          // (it stands up from the brim, and is pinched at four corners near the top: it ran to a point like a witch's)
+          const k = sm01((s - 0.62) / 0.38);
+          r = r0 * (1.02 - 0.20 * s) * (1 - dent * (1 - 0.5 * k)) * (1 - 0.86 * k * k);
+          y = p[1] + S.hc * (s < 0.62 ? s / 0.62 * 0.80 : 0.80 + 0.20 * Math.sin((s - 0.62) / 0.38 * PI / 2));
         } else {
           r = r0 * (1 - S.taper * s);
           if (S.pinch) r -= S.pinch * Math.exp(-Math.pow((Math.abs(wrapA(a)) - 0.52) / 0.26, 2)) * sm01((s - 0.30) / 0.65);

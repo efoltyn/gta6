@@ -895,10 +895,11 @@
   // style: "long" | "short" | "roll" | null
   function cuffs(ch, style, hex) {
     const s = ch && ch.skinSlots; if (!s) return; const list = ch._cuffs, on = style && !ch.child && !(ch.ageYears != null && ch.ageYears < 16) ? (style === "long" ? s.armsLower : s.arms) || [] : [];
+    const same = on.length ? style + "|" + (hex | 0) : ""; if (list && list.same === same && list.every((c, i) => c.parent === on[i])) return;      // (dressed again in what he has on)
     if (list) { for (const c of list) if (c.parent) c.parent.remove(c); } else if (!on.length) return;
     ch._cuffs = undefined; if (!on.length) return;
     const out = []; for (const m of on.slice(0, 2)) { const g = m && m.isMesh && m.visible !== false && cuffRing(m, style); if (!g) continue; const c = new THREE.Mesh(g, material(false, hex)); c.name = "cuff"; c.castShadow = false; c.userData.clothingPart = "cuff"; m.add(c); out.push(c); }
-    if (out.length) ch._cuffs = out;
+    out.same = same; if (out.length) ch._cuffs = out;
   }
 
   // STOOP: the one number for a bent back and the coat that hangs from it

@@ -805,7 +805,7 @@
     const c = rec.colors || {}, cut = c.cut, gang = String(rec.id).indexOf("gang:") === 0, none = rec.id === "homeless" || rec.id === "stage" || rec.id === "militant" || rec.tier === "kid" || rec.tier === "institution" || typeof rec.kit === "string" || rec.composite;
     let neck = none ? null : suit ? (rec.uniform === "exec" || gang ? "peakfront" : "suitfront") : cut ? (gang && cut === "tee" ? null : NECK_OF[cut] || null) : NECK_ID[rec.id] || null;
     let own = suit ? (key != null ? key : c.torso) : cut === "waist" ? (c.collar != null ? c.collar : 0xf2f0e8) : cut === "frock" || rec.id === "bartender" ? (c.collar != null ? c.collar : c.torso) : cut === "western" ? (c.collar != null ? c.collar : c.torso) : c.torso;
-    if (cut === "suit2") neck = null;
+    if (cut === "suit2") { neck = "suitfront"; own = c.torso; }
     const worn = rec.worn, list = [];
     if (/cloak|shawl|blanket|scarf|furcoat|rigshirt|carrier|riotgear|vest\b|whitecoat|labcoat/.test(worn || "") || (worn && worn.indexOf("gilet") >= 0)) neck = null;
     const hexW = worn && rec.wornHex != null ? rec.wornHex : own;
@@ -2667,7 +2667,7 @@
     { cut: "field", torso: 0x8b7a55, collar: 0xb9b19a, legs: 0x3f4248, worn: "carrier", hat: "shemagh:veil", hatHex: 0x8c3b2c, foot: "sneaker" },
   ];
   // the man they listen to: a beret, a long coat, dark glasses, a grey beard
-  const COMMANDER = { cut: "field", torso: 0x4a4c38, collar: SOOT, legs: 0x4a4c38, worn: "longcoat", wornHex: 0x4a4c38, hat: "beret", hatHex: 0x5a1f1f, foot: "combat", shades: 1, beard: 1, beardHex: 0x8d877b, gloves: 0x1c1b19 };
+  const COMMANDER = { cut: "field", torso: 0x4a4c38, collar: SOOT, legs: 0x4a4c38, worn: "longcoat+coatfront", wornHex: 0x4a4c38, hat: "beret", hatHex: 0x5a1f1f, foot: "combat", shades: 1, beard: 1, beardHex: 0x8d877b, gloves: 0x1c1b19 };
   const _mil = Object.create(null);
   function militantFit(spec, seed) {
     const lead = /commander|leader|emir/i.test(spec.job || ""), i = h32(seed, 223) % MILITANTS.length, R = lead ? COMMANDER : MILITANTS[i], man = !isFem(spec), key = (lead ? "c" : i) + (man ? "m" : "f");
