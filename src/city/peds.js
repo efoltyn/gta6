@@ -3258,12 +3258,13 @@
   let _rigSeedN = 0;
   const rigStats = { released: 0, rebuilt: 0, kept: 0, mismatched: 0, last: null };
   CBZ.pedRigStats = function () { let rel = 0; for (let i = 0; i < _dorm.length; i++) if (_dorm[i]._rigRel) rel++; return Object.assign({ asleep: _dorm.length, releasedNow: rel }, rigStats); };
-  function seededRig(seed, look) {
+  function seededRig(seed, look, trying) {
     const R0 = Math.random;
     let s = (seed >>> 0) || 1;
     Math.random = function () { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
     let ch;
-    try { ch = makeCharacter(look); } finally { Math.random = R0; }
+    try { ch = trying ? CBZ.characterTry(look) : makeCharacter(look); } finally { Math.random = R0; }
+    if (typeof ch === "function") return ch;                 // (something for him must be cut first: aheadSteps)
     if (ch && ch.group) { let k = 0; ch.group.traverse(function (o) { o._rb = k++; }); }
     return ch;
   }
@@ -3542,7 +3543,10 @@
   let _ahead = null;
   function* aheadSteps(p, D) {
     try {
-      const nc = seededRig(p._rigSeed, D.look); let on = false; yield;
+      let nc = null, on = false;
+      for (let n = 0; n < 24 && CBZ.characterTry; n++) { const q = seededRig(p._rigSeed, D.look, true); if (p._rigRel !== D) return; if (typeof q !== "function") { nc = q; break; } yield; q(); yield; }
+      if (!nc) nc = seededRig(p._rigSeed, D.look);
+      yield;
       if (D.fresh && D.fit && D.fit.colors && CBZ.cityDressSteps) { const it = CBZ.cityDressSteps(nc, D.fit.colors, D.fit); while (!it.next().done) { if (p._rigRel !== D) return; yield; } on = true; }
       if (p._rigRel === D && p._dormant) { p._rigReady = { D: D, ch: nc, dressed: on }; READY.push(p); if (READY.length > 6) { const q = READY.shift(); if (q !== p) q._rigReady = null; } }
     } finally { _ahead = null; }
