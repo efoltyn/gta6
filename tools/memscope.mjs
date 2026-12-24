@@ -21,6 +21,7 @@
      node tools/memscope.mjs --root <dir>             # serve another tree
      node tools/memscope.mjs --json out.json          # default ~/harness/out/gta6/memscope-<label>.json
      node tools/memscope.mjs --top 20 --no-lock
+     node tools/memscope.mjs --full --walk 1500       # the report of the page after 1,500 frames of walking (--play is for the Isles alone)
      node tools/memscope.mjs --isles --play 60        # THE ISLES, real rAF play, heap + GPU every --every s
      node tools/memscope.mjs --isles --play 60 --travel 250 [--in-jet]  # carried to the next island at 250 m/s (in the runway F-35)
      node tools/memscope.mjs --isles --play 12 --snap --ab-top 3000 --eval x.js  # + heap snapshot, ArrayBuffers by path
@@ -236,8 +237,8 @@ function hookThree(){ var T = window.THREE; if (M.hooked || !T || !T.Object3D ||
   /* GARBAGE-COLLECTED WITHOUT dispose(): three still holds what it uploaded for it
      (r128 bindingStates keep the attributes, so their arrays AND GL buffers live on) */
   M.lost = { n: 0, MB: 0, by: {} };
-  M.descGpu = function(x){ var b = 0; if (x.isTexture) { var im = x.image; b = im ? (im.width || 0) * (im.height || 0) * 4 : 0; return { b: b, k: "TEX " + (x.name || "") }; }
-    for (var k in x.attributes) { var a = x.attributes[k]; if (a && a.array) b += a.array.byteLength; } if (x.index && x.index.array) b += x.index.array.byteLength; return { b: b, k: "GEO " + (x.name || x.type) + " [" + Object.keys(x.attributes || {}).join(",") + "]" }; };
+  M.descGpu = function(x){ var b = 0, sz = function(a){ if (!a) return 0; var r = a._cbzGO || a._cbzHeld ? a._cbzArr : a._cbzPkIndex ? null : a.array; return r ? r.byteLength : (a.count || 0) * (a.itemSize || 1) * 4; }; if (x.isTexture) { var im = x.image; b = im ? (im.width || 0) * (im.height || 0) * 4 : 0; return { b: b, k: "TEX " + (x.name || "") }; }
+    for (var k in x.attributes) b += sz(x.attributes[k]); b += sz(x.index); return { b: b, k: "GEO " + (x.name || x.type) + " [" + Object.keys(x.attributes || {}).join(",") + "]" }; };
   M.lostFR = new FinalizationRegistry(function(d){ M.lost.n++; M.lost.MB += d.b / 1048576; var r = M.lost.by[d.k] || (M.lost.by[d.k] = [0, 0]); r[0]++; r[1] += d.b / 1048576; });
   M.gpuLiveList = function(){ var out = []; M.gpuRefs = M.gpuRefs.filter(function(w){ var x = w.deref(); if (!x || M.gpuGone.has(x)) return false; out.push(x); return true; }); return out; };
   [T.BufferGeometry.prototype, T.Texture.prototype].forEach(function(P){ var ae = P.addEventListener, re = P.removeEventListener;
@@ -334,10 +335,13 @@ M.gpuWalk = function(farM){
   function hash(arr){ var u = arr.byteLength % 4 === 0 ? new Uint32Array(arr.buffer, arr.byteOffset, arr.byteLength >> 2) : new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength);
     var h = 2166136261 ^ u.length, n = u.length, step = Math.max(1, Math.floor(n / 2048));
     for (var i = 0; i < n; i += step) { h ^= u[i]; h = Math.imul(h, 16777619); } h ^= u[n - 1]; h = Math.imul(h, 16777619); return (h >>> 0).toString(36) + ":" + arr.byteLength; }
+  /* (what the page keeps packed or on the card alone is not opened by looking: core/heldpack.js, core/batch.js, core/drawpack.js hang a door on .array) */
+  function peek(d){ return !d ? null : d._cbzGO || d._cbzHeld ? d._cbzArr || null : d._cbzPkIndex ? null : d.array; }
   function attr(a, R, flags, label){ if (!a) return 0; var d = a.isInterleavedBufferAttribute ? a.data : a; if (seenBuf.has(d)) return 0; seenBuf.add(d);
     /* (a GPU-only attribute, core/batch.js CBZ.gpuOnlyAttrs: reading .array would READ IT BACK; look at its JS copy, if any) */
-    var arr = d._cbzGO ? d._cbzArr : d.array, e = arr && arr.BYTES_PER_ELEMENT || 4, n = (d.count || 0) * (d.stride || d.itemSize || 1) * e; if (arr && arr.byteLength > n) n = arr.byteLength;
-    var up = arr ? (M.upBuf.has(arr.buffer)) : true;
+    var Z = d._cbzZ, arr = peek(d), e = arr && arr.BYTES_PER_ELEMENT || Z && Z.T.BYTES_PER_ELEMENT || 4, n = (d.count || 0) * (d.stride || d.itemSize || 1) * e; if (arr && arr.byteLength > n) n = arr.byteLength;
+    if (Z && !d._cbzOn) n = Z.z;      // (packed, and not on the card)
+    var up = arr ? (M.upBuf.has(arr.buffer)) : Z ? !!d._cbzOn : true;
     if (!up) { R.notUp += n; tot.notUp += n; if (flags.hidden) { R.notUpHidden += n; tot.notUpHidden += n; } return 0; }
     R.gpu += n; R.geo += n; tot.gpu += n; tot.geo += n;
     var held = arr && arr.length ? arr.byteLength : 0;
@@ -386,8 +390,8 @@ M.gpuWalk = function(farM){
       if (mt.uniforms) for (var u in mt.uniforms) { var uv = mt.uniforms[u] && mt.uniforms[u].value; if (uv && uv.isTexture) tex(uv, R, m[1], { hidden: !m[2] }); } }); });
   geoInfo.forEach(function(gi, g){ var R = O(gi.owner), fl = { hidden: !gi.vis, far: gi.vis && gi.allFar, owner: gi.owner }, s = 0, held = 0;
     var names = Object.keys(g.attributes || {});
-    names.forEach(function(k){ s += attr(g.attributes[k], R, fl, gi.name + "." + k); var a = g.attributes[k], aa = a && (a._cbzGO ? a._cbzArr : a.array); if (aa && aa.length) held += aa.byteLength; });
-    s += attr(g.index, R, fl, gi.name + ".index"); if (g.index && g.index.array && g.index.array.length) held += g.index.array.byteLength;
+    names.forEach(function(k){ s += attr(g.attributes[k], R, fl, gi.name + "." + k); var a = g.attributes[k], aa = peek(a); if (aa && aa.length) held += aa.byteLength; });
+    s += attr(g.index, R, fl, gi.name + ".index"); { var ia = peek(g.index); if (ia && ia.length) held += ia.byteLength; }
     for (var mk in (g.morphAttributes || {})) (g.morphAttributes[mk] || []).forEach(function(a){ s += attr(a, R, fl, gi.name + ".morph"); });
     if (s > 0) big.push([gi.owner, String(gi.name).slice(0, 40), s, held, gi.users, gi.vis ? (gi.allFar ? "far" : "vis") : "HIDDEN"]); });
   /* shadow maps + render targets hanging off CBZ */
@@ -592,6 +596,7 @@ export function analyze(snap, { prevIds = null, top = 20, abTop = 0, trace = "" 
   if (trace) { const by = new Map(); let k = 0;
     for (let po = 0; po < root; po++) { const n = post[po]; if (nm(n) !== trace || k++ > 60000) continue; const pth = pathTo(n).replace(/\[\d+\]/g, "[]").replace(/\{\d+\}/g, "{}").replace(/@\d+/g, "@"); by.set(pth, (by.get(pth) || 0) + 1); }
     out.traceN = k; out.trace = [...by].sort((a, b) => b[1] - a[1]).slice(0, 40).map(([pth, c]) => `${lpad(String(c), 6)}  ${pth}`); }
+  { let a = 0, t = 0; for (let po = 0; po < root; po++) { const q = nm(post[po]); if (q === "system / JSArrayBufferData") a += self(post[po]); else if (q === "system / ExternalStringData") t += self(post[po]); } out.back = { arrays: +MB(a).toFixed(1), text: +MB(t).toFixed(1) }; }
   if (abTop) { const byPath = new Map(); let abTot = 0, k = 0;
     for (let po = 0; po < root; po++) { const n = post[po]; if (!/JSArrayBufferData|ArrayBufferBackingStore|system \/ BackingStore/.test(nm(n))) continue; const sz = self(n); if (sz < 4096) continue; abTot += sz;
       if (k++ > 60000) continue; const pth = pathTo(n).replace(/\[\d+\]/g, "[]").replace(/\{\d+\}/g, "{}"); let r = byPath.get(pth); if (!r) byPath.set(pth, r = { n: 0, b: 0 }); r.n++; r.b += sz; }
@@ -750,6 +755,7 @@ async function islesPlay(B, s, ev, base, sid) {
     o.push("   holders (CBZ.<key>, retained MB):"); heap.holders.slice(0, 15).forEach((x) => o.push(`   ${pad(x.holder, 52)} ${lpad(x.MB.toFixed(1), 7)}`));
     o.push("   unowned dominators:"); heap.unowned.slice(0, 10).forEach((x) => o.push(`   ${lpad(x.MB.toFixed(1), 7)} MB  ${pad(x.cls, 28)} ${x.path}`));
     o.push("   by class:"); heap.classes.slice(0, 15).forEach((x) => o.push(`   ${pad(x.cls, 52)} ${lpad(x.MB.toFixed(1), 7)} ${lpad(x.n, 8)}`));
+    if (heap.back) { const q = rows[rows.length - 1].abMB; o.push(`   V8's backing stores ${q} MB = arrays ${heap.back.arrays} + text held outside the heap ${heap.back.text} + rest ${(q - heap.back.arrays - heap.back.text).toFixed(1)}`); }
     if (heap.abuf) { o.push(`   ArrayBuffer backing stores ${heap.abuf.MB} MB, by retainer path:`); heap.abuf.rows.slice(0, 30).forEach((x) => o.push(`   ${lpad(x.MB.toFixed(1), 7)} MB ${lpad(x.n, 5)}x  ${x.path}`)); }
     console.log(o.join("\n"));
   }
@@ -835,6 +841,11 @@ async function main() {
     return { heapMB: +MB(h.usedSize).toFixed(1), arrayBuffersMB: +MB(h.backingStorageSize || 0).toFixed(1), gpuMB: +MB(g.total).toFixed(1), gl: { bufMB: +MB(g.buf).toFixed(1), texMB: +MB(g.tex).toFixed(1), rbMB: +MB(g.rb).toFixed(1), drawingBufferMB: +MB(g.db).toFixed(1), buffers: g.nbuf, textures: g.ntex },
       phoneMB: +MB(h.usedSize + (h.backingStorageSize || 0) + g.total).toFixed(1) }; };
   R.mem = await memNow();
+  /* --walk N: N frames of walking about first (W held, a slow turn), then everything below is of the page as it is then */
+  if (+opt("--walk", 0) > 0) { const N = +opt("--walk", 0); R.memStart = R.mem; log(`walking ${N} frames`);
+    for (let i = 0; i < N; i += 10) { await ev(`(function(){ var K = CBZ.keys || {}; __ms.step(10, function(){ K.w = true; if (CBZ.cam && typeof CBZ.cam.yaw === "number") CBZ.cam.yaw += 0.004; }); K.w = false; return 1; })()`, 600000); await sleep(2);
+      if (i && i % 300 === 0) { const m = await memNow(); log(`  ${i}: heap ${m.heapMB}, backing stores ${m.arrayBuffersMB}, GPU ${m.gpuMB} | the game's own count: ` + await ev(`JSON.stringify(CBZ.memory && { arrays: Math.round(CBZ.memory.arrays), packed: Math.round(CBZ.memory.packed), to: Math.round(CBZ.memory.packedTo), card: Math.round(CBZ.memory.card), things: CBZ.memory.things, tight: CBZ.memory.tight, waits: CBZ.held && Math.round(CBZ.held.card().waits), left: CBZ.held && CBZ.held.stats.left, opened: CBZ.held && CBZ.held.stats.opened })`)); } }
+    R.mem = await memNow(); }
   /* B. GPU walk */
   log("gpu walk");
   R.gpu = await ev(`__ms.gpuWalk(${FAR})`, 300000);
@@ -905,6 +916,7 @@ function print(R) {
     h.unowned.slice(0, 8).forEach((x) => o.push(`   ${lpad(x.MB.toFixed(1), 7)} MB  ${pad(x.cls, 28)} ${x.path}`));
     o.push("   by class (self size):");
     h.classes.slice(0, 12).forEach((x) => o.push(`   ${pad(x.cls, 52)} ${lpad(x.MB.toFixed(1), 7)} ${lpad(x.n, 8)}`));
+    if (h.back) o.push(`   V8's backing stores ${R.mem.arrayBuffersMB} MB = arrays ${h.back.arrays} + text held outside the heap (the scripts; two bytes a letter where one letter is not Latin) ${h.back.text} + rest ${(R.mem.arrayBuffersMB - h.back.arrays - h.back.text).toFixed(1)}`);
     if (h.abuf) { o.push(`   what holds the array buffers (${h.abuf.MB} MB of 4 KB and more), by path:`); h.abuf.rows.slice(0, 60).forEach((x) => o.push(`   ${lpad(x.MB.toFixed(1), 7)} MB ${lpad(x.n, 5)}x  ${x.path}`)); }
     o.push("   by kind of record (its first fields): MB, how many, boxed numbers on them (of these in lists), one of them hangs on");
     (h.shapes || []).slice(0, 45).forEach((x) => o.push(`   ${lpad((x.MB + x.numbersMB).toFixed(2), 6)} ${lpad(x.n, 7)} ${lpad(x.numbers, 8)} ${lpad(x.inLists, 8)}  ${x.shape}   ${x.path.slice(-90)}`));

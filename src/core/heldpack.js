@@ -184,6 +184,9 @@
     if (h._cbzAsk) return;
     h._cbzAsk = true; queue.push(h, st);
   }
+  // (core/drawpack.js: a sheet's corners are on the card and here, 1.6 MB of them each, and nobody reads them until something
+  // joins the sheet. Asked now and then: the first time its door is hung, then it is packed when nobody has come through it)
+  function rest(a, st) { if (on()) look(a, "array", st, true, 120); }
   const STATIC = 35044;
   const plain = (a) => a && !a.isInterleavedBufferAttribute && a.usage === STATIC && !a._cbzKeep && !(a._cbzLazyAttr && !a._cbzLazyDone);
   function lookGeo(g, unseen, rest) {
@@ -430,5 +433,5 @@
     const by = {}; for (const d of list) { if (!d.a) continue; const x = d.o || d.g; if (x && x._cbzMet >= turn - 1) continue; const k = x ? x.name || (d.o ? "pool" : "shape") + " " + (d.g && d.g.type || "") : "?"; const e = by[k] || (by[k] = [0, 0, k]); e[0] += d.size / 1048576; e[1]++; }
     return Object.values(by).sort(function (a, b) { return b[0] - a[0]; }).slice(0, 40);
   }
-  CBZ.held = { stats: S, open: open, after: after, asItWas: asItWas, frame: frame, all: all, card: function () { return { mb: cardB / 1048576, buffers: list.length, waits: freshB / 1048576 }; }, strays: strays };
+  CBZ.held = { stats: S, open: open, after: after, rest: rest, asItWas: asItWas, frame: frame, all: all, card: function () { return { mb: cardB / 1048576, buffers: list.length, waits: freshB / 1048576 }; }, strays: strays };
 })();

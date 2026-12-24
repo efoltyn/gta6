@@ -949,7 +949,7 @@
       for (let k = 0; k < 3; k++) { const v = e[k] * x + e[4 + k] * y + e[8 + k] * z + e[12 + k]; P3[i * 3 + k] = v; if (v < box[k]) box[k] = v; if (v > box[3 + k]) box[3 + k] = v; }
     }
     if (!(box[3] >= box[0])) { o._cbzSt = null; return; }
-    const cx = (box[0] + box[3]) / 2, cy = (box[1] + box[4]) / 2, cz = (box[2] + box[5]) / 2, S0 = placeFor(Math.floor(cx / PAGE) + "," + Math.floor(cz / PAGE) + kind.key + (o.receiveShadow ? "s" : ""), n, kind, m), P = S0[0], at = S0[1], G = P.g.attributes;
+    const cx = (box[0] + box[3]) / 2, cy = (box[1] + box[4]) / 2, cz = (box[2] + box[5]) / 2, S0 = placeFor(Math.floor(cx / PAGE) + "," + Math.floor(cz / PAGE) + kind.key + (o.receiveShadow ? "s" : ""), n, kind, m), P = S0[0], at = S0[1], G = P.g.attributes; P.took = V.frame;
     G.position.array.set(P3, at * 3);
     _n3.getNormalMatrix(o.matrixWorld); const N = _n3.elements, zn = A.normal.itemSize, dn = G.normal.array, zc = R.c ? A.color.itemSize : 0, uc = R.c ? unit(A.color, R.c) : 1, dc = G.color.array, cr = own ? 1 : m.color.r, cg = own ? 1 : m.color.g, cb = own ? 1 : m.color.b, w16 = (v) => v <= 0 ? 0 : v >= 1 ? 65535 : Math.round(v * 65535);
     for (let i = 0, t = at * 4; i < n; i++, t += 4) {
@@ -1023,7 +1023,8 @@
   function tidy() {
     for (let i = PG.all.length - 1; i >= 0; i--) {
       const P = PG.all[i]; P.parts.forEach((q) => { if (V.frame - q.seen > FORGET || !inScene(q.o)) leave(q, true); });
-      if (P.parts.size) continue;
+      // (what is on the card is not kept here whole as well: packed when nothing has joined it for a while, sooner when it is full)
+      if (P.parts.size) { if (CBZ.held && CBZ.held.rest && (P.end > PAGE_MAX - 2000 && !P.holes.length || V.frame - P.took > 900)) for (const k in P.g.attributes) CBZ.held.rest(P.g.attributes[k], P.g.attributes[k].itemSize); continue; }
       for (const k in P.g.attributes) freeGL(P.g.attributes[k]); if (P.i) freeGL(P.i); if (P.s) freeGL(P.s); P.g.dispose(); if (P.mesh.parent) P.mesh.parent.remove(P.mesh); PG.all.splice(i, 1); const L = PG.by.get(P.key); L.splice(L.indexOf(P), 1); if (!L.length) PG.by.delete(P.key);
     }
   }
