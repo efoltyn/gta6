@@ -93,6 +93,8 @@
     _cand.length = 0;
     for (let i = sites.length - 1; i >= 0; i--) {
       const s = sites[i];
+      // (its house has gone with its street: it was only asked about from near by, where nobody ever is again)
+      if (s.group && CBZ.streamFreed && CBZ.streamFreed(s.group)) { sites.splice(i, 1); continue; }
       if (!resolve(s)) { if (++s.miss > NEVER) sites.splice(i, 1); continue; }
       const dx = s.wx - cx, dz = s.wz - cz, dy = s.wy - cy, d2 = dx * dx + dy * dy + dz * dz;
       if (d2 > s.range * s.range) continue;

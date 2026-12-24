@@ -1724,6 +1724,7 @@
   // ========================================================================
   const STRIPS = [];                    // {m: mesh, ei: authored day intensity}
   const STRIP_CAP = 4000;
+  if (CBZ.streamBus) CBZ.streamBus(STRIPS, "ceilingStrips");      // (a freed district's go with it: they were looked over at dusk and dawn only, and filled the list for whoever came next)
   let nightApplied = -1;
   function ceilingStrip(m) {
     if (!m || !m.material || CBZ.CONFIG.INTERIOR_LIGHT_DAY === false) return m;

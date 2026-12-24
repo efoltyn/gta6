@@ -123,6 +123,7 @@
       const m = mats[key] || cmat(0x888888);
       const mesh = K.addMerged(grp, this.bk[key], m, { cast: shadow ? shadow[key] !== false : true, name: key });
       if (mesh) mesh.userData.outskirts = key;
+      delete this.bk[key];      // (merged: a town's people know the street's kit by a question of theirs, and with it lay every plank of it, 35 MB in one city)
       if (tired && tired()) { yield; tired(true); }
     }
     grp.updateMatrixWorld(true);
