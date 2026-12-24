@@ -31,8 +31,8 @@
      CBZ.eyes.reset()            everything off, lids open, now
 
    CBZ.canvasFilter(name, css) is the one writer of the game canvas's CSS
-   filter: drinking.js's blur and this file's desaturation used to fight over
-   canvas.style.filter; now each names its part and they compose.
+   filter (drinking.js's blur, the war's ride). The hurt desaturation is in the
+   picture's own print (core/renderer.js CBZ.setDrain).
 ============================================================ */
 (function () {
   "use strict";
@@ -215,7 +215,7 @@
     }
     if (sat !== satShown) {
       satShown = sat;
-      CBZ.canvasFilter("hurt", sat < 0.999 ? "saturate(" + sat.toFixed(2) + ")" : "");
+      if (CBZ.setDrain) CBZ.setDrain(1 - sat);
     }
     if ((lk > 0 || lidShown > 0) && buildLids() && lk !== lidShown) {
       lidShown = lk;
