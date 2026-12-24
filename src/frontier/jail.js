@@ -81,6 +81,7 @@
     const hurt=Math.max(.2,Math.min(1,(P.hp||100)/100)),run=g.elapsed||0,wx=o?o.x:0,wz=o?o.z:0;
     C.prisonTier?.crown?.();                                            // (the next time he comes in he is a new man to them)
     wide(true);C.setMode("city");country(null);under(false);if(J)J.shell.visible=true;if(C.prisonField)C.prisonField.visible=true;S.down=10;
+    const fly=P._aircraft;if(fly&&fly.pos){fly.pos.x+=wx;fly.pos.z+=wz;fly._world="city";if(fly._auto){fly._auto.to.x+=wx;fly._auto.to.z+=wz;}}      // (the machine he sits in comes along)
     const X=x+wx,Z=z+wz,G=C.floorAt?C.floorAt(X,Z,y+2):0;body(X,Math.max(y,Number.isFinite(G)?G:0),Z);C.cameraShift?.(wx,wz);
     P.maxHp=200;P.hp=Math.round(200*hurt);P.dead=false;P.captureState="normal";P.captureT=0;P.stun=0;P.subdue=0;P.crouch=false;P.stamina=C.CITY.staminaMax||100;if(C.playerChar)C.playerChar.cuffed=false;
     const k=S.keep||{};g.elapsed=(k.elapsed||0)+run;if(k.hunger!=null)g.hunger=k.hunger;if(k.tired!=null)g.tired=k.tired;if(k.kills!=null)g.kills=k.kills;S.keep=null;
@@ -110,7 +111,7 @@
     C.blackCut(line,()=>{S.lost=false;if(!H.on)return;g._jailSentenceIn=Math.round((+g.jailSentence||0)+60);g._jailBailIn=g.jailBail|0;g._arrestIntake=true;g._cityArrestRun=true;C.startRun();});
     return true;
   };
-  H.leave=()=>{if(H.on&&!S.busy)back(FRONT.x,0,FRONT.z);};
+  H.leave=()=>{if(!H.on||S.busy)return;if(C.player.driving&&C.cityExitVehicle&&C.player._vehicle)try{C.cityExitVehicle();}catch(e){}back(FRONT.x,0,FRONT.z);};
 
   // ---- while he is in there: over the wall is out, however he came over it; and the bag with his things in the cage
   C.onUpdate(40.6,()=>{

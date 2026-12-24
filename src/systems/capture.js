@@ -2071,6 +2071,7 @@
     if (!CBZ.prisonPrompt || (+g.jailBail || 0) <= 0 || !g.cityWorld || player.dead || confineT > 0) return;
     let best = null, bd = 2.2 * 2.2;
     for (let i = 0; i < PHONES.length; i++) {
+      if (i === 2 && CBZ.jailHost && CBZ.jailHost.on) continue;      // (that one rings a pilot: frontier/jail_heli.js)
       const dx = player.pos.x - PHONES[i].x, dz = player.pos.z - (PHONES[i].z + 0.7);
       const d2 = dx * dx + dz * dz;
       if (d2 < bd) { bd = d2; best = PHONES[i]; }

@@ -1804,6 +1804,8 @@
           const d = Math.hypot(c.pos.x - px, c.pos.z - pz);
           if (d <= 6.5) push(c, d);
         });
+        // (one that was flown here out of another world, and stands: frontier/jail_heli.js)
+        for (const c of worldParked) { if (c._world !== "city" || c.destroyed || c._ferry || !c.group || c === _aircraftFlying()) continue; const d = Math.hypot(c.pos.x - px, c.pos.z - pz); if (d <= 6.5) push(c, d); }
       },
     });
     II.register("owned-aircraft", { id: "aircraft-board", slot: "e", ride: true, prio: 6, campaignSafe: true, label: "Board", onSelect: boardCraft });
@@ -3395,7 +3397,7 @@
   function restOf(c) { return c.groundOffset != null ? c.groundOffset : c.belly + GROUND_PAD; }
   CBZ.airFerry = function (o) {
     o = o || {};
-    if (g.mode !== "city" || !o.to || !arenaRoot()) return null;
+    if (g.mode !== "city" && !(CBZ.jailHost && CBZ.jailHost.on) || !o.to || !arenaRoot()) return null;
     let craft = o.craft || null, rec = null;
     if (!craft && o.rec) {
       rec = o.rec;
