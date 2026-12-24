@@ -676,7 +676,7 @@
     if (!a || !p) return -1;                           // (nobody can say where they are or how big: whole, as buildPool says)
     let w = 0;
     if (u.packNear || u.packAbove) {                   // (only the few that stand near, and only above their roof: asked before anything else is)
-      const e = W.elements, lim = u.packNear ? nearOf(u.packNear) : 1e9, L2 = lim * lim, up = u.packAbove ? V.ey : 1e9;
+      const e = W.elements, lim = u.packNear && !(im._cbzPlain && !plainOk(im._cbzPlain)) ? nearOf(u.packNear) : 1e9, L2 = lim * lim, up = u.packAbove ? V.ey : 1e9;
       for (let i = 0, o = 12; i < n; i++, o += 16) {
         const x = a[o], y = a[o + 1], z = a[o + 2], X = plain ? x : e[0] * x + e[4] * y + e[8] * z + e[12], Y = plain ? y : e[1] * x + e[5] * y + e[9] * z + e[13], Z = plain ? z : e[2] * x + e[6] * y + e[10] * z + e[14], dx = X - V.ex, dy = Y - V.ey, dz = Z - V.ez;
         if (Y <= up && dx * dx + dy * dy + dz * dz <= L2 && inst(a, i, p, W, plain) && seen(true, cast)) P[w++] = i;
@@ -754,11 +754,17 @@
     });
     return (kind._made = { L: L, err: kind.err, reach: kind.reach || 1e6, r: kind.r || 1, y: kind.y || 0, above: !!kind.above });
   }
+  /* A PLAIN FORM STANDS FOR THE THING ONLY WHEN IT CAN BE DRAWN. The tubes have a program of their own, and the first street with
+     lamp posts asked for it: until the driver had it, fifteen seconds and more on a busy one, the posts past seventeen metres were
+     drawn by nobody, themselves or their plain form, and their glass hung in the air (Juniper, the owner's game, 24 Dec 2026).
+     Until every part of a kind can be drawn the thing itself is, at any distance. */
+  const plainOk = (K) => { for (let i = 0; i < K.L.length; i++) if (K.L[i].q.ok !== true) return false; return true; };
+  function plainAsk() { PL.pools.forEach((q) => { const ok = q.im.parent === CBZ.scene && linked(q.im); if (ok !== q.ok) { q.ok = ok; V.epoch++; } }); }
   const PLAIN_FAR = () => (window.innerHeight || 800) / (2 * Math.tan((CBZ.camera && CBZ.camera.fov || 60) * Math.PI / 360)) / 1.5;
   CBZ.plainForms = {
     add: function (im, kind) {
       if (CBZ.deviceClass !== "phone" || !im || !im.isInstancedMesh || !im.instanceMatrix) return false;
-      const K = plainKind(kind); im.userData.packNear = kind.err; if (kind.above) im.userData.packAbove = 1;
+      const K = plainKind(kind); im._cbzPlain = K; im.userData.packNear = kind.err; if (kind.above) im.userData.packAbove = 1;
       // (its owner stops it at a distance: its plain form goes by its own size, a pixel and a half, and not all of a block with
       // the block's nearest corner: roof plant of a whole street came and went at 220 m)
       const u = im.userData, dd = +u.drawDist || 0; if (dd > 0 && K.reach < 1e5) u.drawDist = Math.max(dd, Math.ceil(K.reach * PLAIN_FAR()));
@@ -775,7 +781,7 @@
   function plainGather() {
     PL.pools.forEach((q) => { q.n = 0; }); PL.n = 0; V.limit = 1e9; V.flim = V.fog;
     for (let s = 0; s < PL.src.length; s++) {
-      const S = PL.src[s], im = S.im, K = S.K, L = K.L; if (!stands(im)) continue;
+      const S = PL.src[s], im = S.im, K = S.K, L = K.L; if (!plainOk(K) || !stands(im)) continue;
       const c = im._cellC; if (c) { ask5(c.x, c.y, c.z, c.r, 1e6); if (!seen(true, false)) continue; }
       const a = S.attr.array, tint = S.col && S.col.array, W = im.matrixWorld, e = W.elements, flat0 = isPlain(W); if (!a) continue;      // (asked for only now: core/heldpack.js keeps packed what nobody reads)
       const near = nearOf(K.err), far = K.reach * V.eph / (S.end ? 1.5 : MIN_PX), N2 = near * near, F2 = Math.min(far, V.fog + 4) * Math.min(far, V.fog + 4), n = Math.min(S.n, a.length / 16);
@@ -921,7 +927,14 @@
   /* NOBODY GIVES HIS PLACE AWAY BEFORE THE OTHER CAN DRAW. While a program is still with the driver, what wears it is left out
      of the picture (core/fxwarm.js, 4), and a sheet wears the walls of a street. So until its program is linked the parts draw
      themselves, and the pools of a list too. The programs are asked for behind the loading card (the set at the end). */
-  function linked(mesh) { if (mesh._cbzLinked) return true; if (!CBZ.programTicket) return (mesh._cbzLinked = true); const t = mesh._cbzTicket !== undefined ? mesh._cbzTicket : (mesh._cbzTicket = CBZ.programTicket(mesh)); return (mesh._cbzLinked = t === null || CBZ.programLinked(t)); }
+  /* AND WHOEVER WAS LEFT OUT ALL THE SAME GIVES THE PLACE BACK. three stamps what it could not draw (_cbzOut: a program that is with
+     the driver again, after a change of light; corners that are gone). The ones he stands for draw themselves from the next picture
+     on, until his program is asked for anew and linked, and a while longer each time it happens. */
+  function linked(mesh) {
+    if (mesh._cbzOut !== undefined && mesh._cbzOut !== mesh._cbzOutWas) { mesh._cbzOutWas = mesh._cbzOut; mesh._cbzLinked = false; mesh._cbzTicket = undefined; mesh._cbzOutN = Math.min(8, (mesh._cbzOutN || 0) + 1); mesh._cbzTry = V.frame + 4 * (1 << mesh._cbzOutN); }
+    if (mesh._cbzTry > V.frame) return false;
+    if (mesh._cbzLinked) return true; if (!CBZ.programTicket) return (mesh._cbzLinked = true); const t = mesh._cbzTicket !== undefined ? mesh._cbzTicket : (mesh._cbzTicket = CBZ.programTicket(mesh)); return (mesh._cbzLinked = !CBZ.programLinked || CBZ.programLinked(t));
+  }
   function placeFor(key, n, kind, m0) {
     let L = PG.by.get(key); if (!L) PG.by.set(key, L = []);
     for (const P of L) {
@@ -1189,7 +1202,7 @@
   // (a list that is new in this picture was not there when three went through the scene: he draws himself once more)
   function ready(Z) { if (Z.mesh.parent !== CBZ.scene) { CBZ.scene.add(Z.mesh); Z.born = V.frame; } Z.used = V.frame; return Z.born < V.frame && Z.no !== V.frame && linked(Z.mesh); }      // (nor one that was passed over in this picture as idle)
   function letPicks(rec) { const on = rec.C.on, of = rec.of, N = rec.n; if (!rec.pk || rec.pk.length < rec.want) rec.pk = new Uint32Array(Math.ceil(rec.want * 1.4) + 8); let w = 0; for (let i = 0; i < N; i++) { const c = of[i]; if (c >= 0 && on[c]) rec.pk[w++] = i; } rec.k = w; rec.lv = ++LT.id; }
-  function onList(im, rec, Z, s) { rec.ls = s; im.geometry._cbzListed = true; Z.used = V.frame; if (Z.at !== V.frame) { Z.at = V.frame; Z.list.length = 0; } Z.list.push(im, rec); }
+  function onList(im, rec, Z, s) { rec.ls = s; im.geometry._cbzListed = true; Z.used = V.frame; if (Z.at !== V.frame) { Z.at = V.frame; Z.list.length = 0; } rec.Z = Z; Z.list.push(im, rec); }
   // when everything has been asked: the lists of this picture
   function lists() {
     LT.lets = 0;
@@ -1451,6 +1464,7 @@
   }
   function ask(o, cam) {
     if (o._cbzPkOdd) return false;
+    if (V.on && (AU.o === o || AU.o === null && V.frame >= AU.due && --AU.skip <= 0)) { AU.o = o; AU.at = V.frame; }
     try { return pack(o, cam); } catch (e) { o._cbzPkOdd = true; try { odd(o, "threw " + (e && e.message)); } catch (e2) {} return false; }
   }
   function packPool(im) {
@@ -1538,11 +1552,48 @@
     if (cam.parent === null) cam.updateMatrixWorld();
     if (SH.need) growSheet();
     if (PL.src.length) PL.pools.forEach((q) => { if (q.im.parent !== CBZ.scene) CBZ.scene.add(q.im); });
-    V.on = true; V.cam = cam; V.frame++; poolMs = 0; S.waited = 0; lens(cam); takeTurns(); takeOn(); if ((V.frame & 255) === 7) { tidy(); letsTidy(); }
+    V.on = true; V.cam = cam; V.frame++; poolMs = 0; S.waited = 0; lens(cam); if (PL.src.length) plainAsk(); takeTurns(); takeOn(); if ((V.frame & 255) === 7) { tidy(); letsTidy(); }
     S.frame = V.frame; S.asked = S.skipped = S.pools = S.meshes = S.hot = S.clusters = S.behind = S.repacks = S.bytes = S.sent = S.whole = 0;
     return true;
   }
-  function end() { V.on = false; V.cam = null; putBack(); }
+  /* IS ANYBODY MISSING? Once a second one of the things that were asked is followed to where it should have been drawn: by itself, its
+     list, its sheet or its plain form. If that one was not drawn, or nothing was picked of a thing that stands in the lens, for a
+     second and a half on end, it is said on the console by name, once, and kept in CBZ.drawPack.missing. */
+  const AU = { o: null, at: -1, due: 300, skip: 1, bad: 0, asked: 1, said: new Set() }, missing = [];
+  const isOut = (m) => m._cbzOut !== undefined && self.__cbzCard && self.__cbzCard.t - m._cbzOut <= 1;
+  const gotIt = (a) => !a || !SH.gl || onCardNow(a.isInterleavedBufferAttribute ? a.data : a);
+  function fault(o) {
+    const g = o.geometry, u = o.userData || {}, A = g && g.attributes; if (!A || !A.position) return null;
+    if (u.packPage || u.packLets || u.packOnly || u.packIn || u.packSelf) return isOut(o) ? "it was left out of the picture" : null;
+    const itself = () => (isOut(o) ? "its program is not linked, or its corners are gone" : null);
+    if (!o.isInstancedMesh) {
+      const q = o._cbzSt, P = q && q.page; if (!P || q.seen !== V.frame) return itself();
+      return P.mesh.parent !== CBZ.scene ? "its sheet is not in the scene" : isOut(P.mesh) ? "its sheet was left out" : !gotIt(P.g.attributes.position) ? "its sheet is not on the card" : null;
+    }
+    if (u.packPlain) return u.packPlain.n && isOut(o) ? "the plain forms were left out" : null;
+    const rec = o._cbzPk; if (!rec) return itself();
+    if (rec.k > 0) {
+      if (!rec.onL) return itself() || (rec.m && !gotIt(rec.m) ? "its places are not on the card" : null);
+      const Z = rec.Z; return !Z || Z.mesh.parent !== CBZ.scene ? "its list is not in the scene" : isOut(Z.mesh) ? "its list was left out" : !Z.g.instanceCount ? "its list is empty" : LT.tex.value && LT.tex.value._cbzUp !== true ? "the table of shapes is not on the card" : !gotIt(Z.a) ? "its list is not on the card" : null;
+    }
+    const K = o._cbzPlain, p = protoOf(g, o.material), M = o.instanceMatrix; if (!p || asleep(M)) return null; if (!(p.w + p.h + p.d > 0)) return "it was measured as nothing";
+    if (K && u.packNear) for (const part of K.L) if (part.q.n && isOut(part.q.im)) return "its plain form was left out";
+    const a = held(M), W = o.matrixWorld, plain = isPlain(W); if (!a) return null; V.limit = u.drawDist ? u.drawDist * 0.8 : V.far * 0.8; if (o.material && o.material.fog !== false) V.flim = V.fog * 0.8;
+    for (let i = 0, n = Math.min(o.count, 48); i < n; i++) if (inst(a, i, p, W, plain) && AT[4] * V.ph > 3 * Math.hypot(AT[0] - V.x, AT[1] - V.y, AT[2] - V.z) && seen(false, false)) {
+      const d = Math.hypot(AT[0] - V.x, AT[1] - V.y, AT[2] - V.z);
+      if (u.packAbove && AT[1] > V.y || u.packFar) continue;
+      if (K && u.packNear && plainOk(K) && d > nearOf(u.packNear) * 0.9) { if (d < K.reach * V.eph * 0.5 && !K.L.some((q) => q.q.n > 0)) return "neither itself nor its plain form"; continue; }
+      return "it stands in the lens and nothing of it was picked";
+    }
+    return null;
+  }
+  function watch() {
+    const o = AU.o; if (o === null) { AU.skip = Math.max(1, AU.skip); return; }
+    let f = null; if (AU.at === V.frame) try { f = fault(o); } catch (e) { f = null; }
+    if (f !== null) { if (++AU.bad < 90) return; const k = (o.name || o.type) + ": " + f; if (!AU.said.has(k) && AU.said.size < 40) { AU.said.add(k); let p = o.parent, up = ""; for (let i = 0; p && i < 3; i++, p = p.parent) up += " < " + (p.name || p.type); missing.push(k + up); console.warn("[missing in view] " + k + up); } }
+    AU.o = null; AU.bad = 0; AU.due = V.frame + 60; AU.skip = 1 + (Math.imul(V.frame, 0x9E3779B1) >>> 8) % Math.max(1, S.asked);
+  }
+  function end() { if (V.on) watch(); V.on = false; V.cam = null; putBack(); }
   // (three calls this once a picture, when everything in it has been asked and nothing is drawn yet)
   function between(R) {
     const M = R && R.shadowMap, f = M && M.render; if (!f || M._cbzSheet) return;
@@ -1551,7 +1602,7 @@
     SH.gl = R.getContext(); SH.on = !!cardList() && CBZ.CONFIG.DRAW_PACK_SHEET !== false;
   }
   self.__cbzPack = ask;
-  const API = CBZ.drawPack = { leave: null, tune: TUNE, begin: begin, end: end, pack: pack, let: letGo, soon: soonOne, free: freeGL, why: why, odd: oddOnes, stats: function () { return Object.assign({ standing: PG.parts, pages: PG.all.length, toStand: PG.wait.length, lists: LT.sets.size, shapes: LT.n, packets: LT.lets }, S); }, view: V };
+  const API = CBZ.drawPack = { leave: null, tune: TUNE, begin: begin, end: end, pack: pack, let: letGo, soon: soonOne, free: freeGL, why: why, odd: oddOnes, missing: missing, fault: fault, stats: function () { return Object.assign({ standing: PG.parts, pages: PG.all.length, toStand: PG.wait.length, lists: LT.sets.size, shapes: LT.n, packets: LT.lets }, S); }, view: V };
 
   // round the renderer's own frame. A picture taken inside it (a mirror) gets the whole of everything
   function wrap(R) {

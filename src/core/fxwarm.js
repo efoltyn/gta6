@@ -677,7 +677,9 @@
       if (t.at === frameNo) return false;
     }
     t.at = frameNo;
-    try { if (t.p.cbzLinked === true || t.p.isReady() === true) t.ok = true; } catch (e) { t.ok = true; }
+    // (linked, and three may take it: a program whose uniforms were not asked for yet is left out of the picture too, up to
+    // WAIT frames more. "Linked" said at once had the old one step aside for one who was not drawn)
+    try { if (t.p.cbzLinked === true || t.p.isReady() === true && (really || !CBZ.renderer.cbzFreshMay || CBZ.renderer.cbzFreshMay(t.p))) t.ok = true; } catch (e) { t.ok = true; }
     return t.ok;
   };
 
