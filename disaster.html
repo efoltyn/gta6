@@ -511,6 +511,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/prio.js?v=arch2"></script>
 <script src="src/core/lightpin.js?v=perf1224c"></script>
 <script src="src/core/matrixskip.js?v=r41h"></script>
+<!-- A HIDDEN BOX OF A HOUSE IS ITS NUMBERS (core/piece.js): needs three and CBZ.onAlways; before city/buildings.js, which builds of them, and core/heldpack.js, which makes them small. -->
+<script src="src/core/piece.js?v=perf1224i"></script>
 <!-- core/interfaces.js is NO LONGER LOADED (2026-07-29). It is 316 lines of
      which ~290 are the contracts index's prose and the rest is a single
      CBZ.INTERFACES list of 16 strings that, measured across src/, index.html,
@@ -529,7 +531,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/renderer.js?v=haze1224+blood1224+fogv"></script>
 <!-- A phone is sent only what its lens holds (after the renderer, whose frame it stands round) -->
 <script src="src/core/drawpack.js?v=perf1224f"></script>
-<script src="src/core/heldpack.js?v=perf1224g"></script>
+<script src="src/core/heldpack.js?v=perf1224i"></script>
 <!-- THE GROUND STOPS BEING DRAWN OVER A HOLE. Must load AFTER core/renderer.js:
      its installFog REPLACES THREE.ShaderChunk.fog_fragment wholesale, so a patch
      installed before it is erased in silence. groundmask.js asserts CBZ.renderer
