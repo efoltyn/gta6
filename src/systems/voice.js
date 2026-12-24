@@ -350,7 +350,10 @@
       soldier: ["Drop it!", "Weapon down!"],
       "*": ["You wanna do this?", "Don't."],
     },
-    dontWantTrouble: { "*": ["I don't want no trouble.", "We're good. We're good.", "Easy. I'm walking."] },
+    dontWantTrouble: {
+      "*": ["I don't want no trouble.", "We're good. We're good.", "Easy. I'm walking.", "Whoa. What did I do?", "Please. Leave me alone.", "I don't even know you!", "Okay. You win.", "Hey, calm down.", "Why me?", "I've got kids at home.", "Don't hurt me.", "I didn't do anything!"],
+      gangster: ["Alright. Not today.", "Easy, easy.", "We're good. We're good.", "I'll remember your face."],
+    },
     comply: {
       debt: ["Good.", "Smart."],
       "*": ["Okay! Okay!", "Don't shoot!", "Please. Please don't.", "Easy. Easy.", "I'm not doing anything!"],
@@ -467,7 +470,15 @@
     startBeat: { "*": ["The hell you looking at?", "Something funny?", "You want some?"] },
     war: { "*": ["That's him!", "You're dead here.", "Light him up!"] },
     rival: { "*": ["You don't belong here.", "Off our block.", "Wrong block."] },
-    scoffFight: { "*": ["You threatening me?", "Big mistake.", "Now we got a problem."] },
+    scoffFight: {
+      "*": ["You threatening me?", "Big mistake.", "Now we got a problem.", "Say that again.", "Wrong person, pal.", "Then do it."],
+      gangster: ["You know who I run with?", "Say that again.", "You're on my block.", "Then do it."],
+    },
+    // threatened by somebody who does not frighten him: he says so and goes on
+    unmoved: {
+      "*": ["Yeah? Or what?", "Get lost.", "I'm not scared of you.", "Go bother somebody else.", "Is that a joke?", "Try that on somebody else.", "You done?", "I'll call the cops."],
+      gangster: ["Cute.", "You lost?", "Walk away while you can."],
+    },
     // you threaten the man whose gun is already on you
     upperScoff: {
       "*": ["With what?", "You threatening me? Look at my hand.", "Ha. Say that again.", "I'm the one holding the gun.", "Cute. Keep talking."],
@@ -478,7 +489,7 @@
       gangster: ["You first, homie.", "Try me.", "Go ahead. Blink."],
     },
     upperShoot: { "*": ["Wrong answer.", "Nah. You're done.", "Talk to God."], gangster: ["Wrong block.", "Nah. You done."], law: ["Your choice.", "Shots! Shots!"] },
-    scared: { "*": ["Okay! I'm going!", "I'm leaving!", "Alright, alright!"] },
+    scared: { "*": ["Okay! I'm going!", "I'm leaving!", "Alright, alright!", "Please don't!", "Stay away from me!", "Somebody help!", "I'm sorry! I'm sorry!", "What do you want from me?"] },
     witness: { "*": ["Somebody call the cops!", "Did you see that?", "Oh my God."] },
     // ---- A SHOPKEEPER behind his counter (systems/shopfloor.js: the gun
     // store, the pawn shop, the jeweller). Goods walking to the door unpaid
@@ -531,11 +542,11 @@
     },
     // leaned on (command.threaten) with nothing pending: he takes it
     cowed: {
-      law: ["Sir.", "Understood, sir."],
-      soldier: ["Sir."],
-      gangster: ["Alright. Alright.", "Easy."],
-      inmate: ["Alright.", "Easy."],
-      "*": ["Okay.", "Alright."],
+      law: ["Understood, sir.", "It won't happen again, sir.", "Is that a threat, sir?", "I hear you, sir.", "Have I done something, sir?"],
+      soldier: ["Yes, sir.", "Understood, sir.", "It won't happen again, sir."],
+      gangster: ["Alright. Alright.", "Easy, boss.", "We're good, boss.", "I hear you."],
+      inmate: ["Alright.", "Easy.", "I hear you."],
+      "*": ["Okay. Okay.", "Alright, I get it.", "There's no need for that.", "What did I do?"],
     },
     turn: {
       law: ["Not anymore.", "That's enough."],
@@ -560,7 +571,7 @@
     return false;
   }
   function remember(s, t) { RECENT[recentI] = s; RECENT_T[recentI] = t; recentI = (recentI + 1) % RECENT.length; }
-  function pick(a, key, pool, step) {
+  function pick(a, key, pool, step, must) {
     if (!pool || !pool.length) return null;
     const t = now();
     if (step != null) {
@@ -580,7 +591,9 @@
       const s = pool[(start + n + k) % pool.length];
       if (!recently(s, t)) { if (said) said[key] = n + k + 1; remember(s, t); return s; }
     }
-    // everything was said a moment ago: silence beats a chorus
+    // everything was said a moment ago: silence beats a chorus, but not from
+    // the man you spoke to: he says his next one (ctx.must)
+    if (must) { const s = pool[(start + n) % pool.length]; if (said) said[key] = n + 1; remember(s, t); return s; }
     return null;
   }
   // A NO SAYS WHY, when one thing weighs most (command.js weight's reason):
@@ -668,7 +681,7 @@
     const pool = poolFor(topic, a, ctx);
     if (!pool) return null;
     const lad = ctx && ctx.ladder;
-    const s = pick(a, ALIAS[topic] && !LINES[topic] ? ALIAS[topic] : topic, pool, lad ? (lad.step | 0) : null);
+    const s = pick(a, ALIAS[topic] && !LINES[topic] ? ALIAS[topic] : topic, pool, lad ? (lad.step | 0) : null, !!(ctx && ctx.must));
     if (s) _lines++;
     return fill(s, a, ctx);
   }
@@ -692,7 +705,7 @@
       if (P && P.driving && !toYou && a._vehicle !== P._vehicle) return false;
     }
     if (S && S.say) {
-      try { return !!S.say(a, text, { secs: secs, force: toYou || !!(ctx && ctx.force), ear: ctx && ctx.ear }); } catch (e) { return false; }
+      try { return !!S.say(a, text, { secs: secs, force: toYou || !!(ctx && ctx.force), ear: ctx && ctx.ear, reply: !!(ctx && ctx.must) }); } catch (e) { return false; }
     }
     if (CBZ.citySay) { try { return CBZ.citySay(a, text, null, secs) !== false; } catch (e) { return false; } }
     return false;
@@ -918,7 +931,7 @@
         if (ctx.aimed && T > 0.55) return D("handsUp", "comply", 0.6);
         if (T > 0.7) return D("hurry", "scared", 0.5);
         if (T > 0.38) return D("backOff", "dontWantTrouble", 0.45);
-        return D("walkOff", null, 0);
+        return D("walkOff", "unmoved", 0.6);
       }
     }
     return D("ignore");
@@ -971,7 +984,7 @@
       // a stable talker: the same man is the one who speaks up
       const chance = dd.p * (0.6 + hashA(a, 0x7A1C) * 0.8);
       if (rnd() < chance || ctx.speak) {
-        const sayCtx = { by: by, victim: ctx.victim, mood: dd.mood, force: !!ctx.force, secs: ctx.secs };
+        const sayCtx = { by: by, victim: ctx.victim, mood: dd.mood, force: !!ctx.force, must: !!ctx.speak, secs: ctx.secs };
         if (say(a, topic, sayCtx)) _res.line = lastText;
       } else _silent++;
     }

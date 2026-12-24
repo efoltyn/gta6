@@ -606,7 +606,7 @@
     let no = R.no && R.no.from === from && t - R.no.t < 90 ? R.no : null;
     if (no && no.target && out(no.target)) no = null;
     R.no = null;
-    const ctx = { order: no ? no.order : null, from: from, to: man, target: no ? no.target : null, by: isPlayer(from) ? from : null, force: true };
+    const ctx = { order: no ? no.order : null, from: from, to: man, target: no ? no.target : null, by: isPlayer(from) ? from : null, force: true, must: true };
     const breakHim = function (floor) {
       const how = capability(man) !== "none" && stand < floor && P.courage > 0.45 ? "fight" : "walk";
       if (I) I.refusals.push(t, t);

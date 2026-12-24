@@ -112,7 +112,7 @@
   /* the cap is the column's, not the button's: these stretch to their widest
      member, so one long string is the whole rail's width. 190 is the most a
      393pt handset can give up before the stack reaches the joystick. */
-  min-width: 104px; max-width: 190px; height: var(--sv-h); padding: 0 18px;
+  min-width: 104px; max-width: 190px; min-height: var(--sv-h); padding: 4px 18px; box-sizing: border-box;
   border-radius: calc(var(--sv-h) / 2);
   border: 1.5px solid rgba(127,231,255,.5);
   background: rgba(10,20,32,.68); color: #eaf4ff;
@@ -141,7 +141,7 @@
   flex: 0 1 auto; min-width: 0;
   font: 700 12px/1 Fredoka, system-ui, sans-serif; letter-spacing: .3px;
   color: #ffd451; opacity: .9;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  overflow:visible; text-overflow:clip; white-space:normal;
 }
 /* the "[H] Tips" footer — neutral rim so it never competes with a verb */
 .svbtn.po-tips{
@@ -171,7 +171,7 @@
 /* the person's name, on top of the stack (column-reverse: last child) */
 #survVerbs .sv-who{
   align-self: flex-end; max-width: 220px; margin-bottom: 2px;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  overflow:visible; text-overflow:clip; white-space:normal;
   font-family: Fredoka, "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif;
   font-size: 16px; font-weight: 700; letter-spacing: .4px; color: #fff;
   paint-order: stroke fill;

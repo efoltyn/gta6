@@ -389,7 +389,7 @@ body.touch.mode-gungame #survBars{
 #ggHud .gg-death-skull{ width:15px; height:15px; fill:var(--gg-red); }
 #ggHud .gg-death-name{
   font-family:Fredoka,system-ui,sans-serif; font-weight:700; font-size:17px; color:var(--gg-ink);
-  white-space:nowrap; max-width:46vw; overflow:hidden; text-overflow:ellipsis;
+  white-space:normal; max-width:46vw; overflow:visible; text-overflow:clip;
 }
 #ggHud .gg-death-info.anon .gg-death-name{ display:none; }
 #ggHud .gg-death-wep{ grid-column:1 / span 2; display:flex; align-items:center; min-height:24px; }
@@ -457,7 +457,7 @@ body:not(.mode-gungame) .gg-standings{ display:none; }
   font-variant-numeric:tabular-nums; color:#8a7a66; font-weight:700; text-align:right;
 }
 .gg-standings .gg-k{ color:var(--ink); }
-.gg-standings .gg-nm{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.gg-standings .gg-nm{ white-space:normal; overflow:visible; text-overflow:clip; }
 .gg-standings .gg-row.win .gg-pl{ color:var(--orange); }
 .gg-standings .gg-mini{ display:inline-flex; align-items:center; gap:2px; }
 .gg-standings .gg-mini i{ width:9px; height:5px; border-radius:2px; background:rgba(22,32,46,.13); }

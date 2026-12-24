@@ -72,7 +72,7 @@
     busy = true;
     btn.disabled = true;
     btn.setAttribute("aria-busy", "true");
-    btn.textContent = "CLEARING SAVE…";
+    btn.textContent = "CLEARING";
     clearMemory();
     clearLocalProgress();
 
@@ -86,7 +86,7 @@
       return;
     }
     Promise.resolve(dbClear).then(function () {
-      btn.textContent = "STARTING FRESH…";
+      btn.textContent = "STARTING";
       window.location.reload();
     }, fail);
   });

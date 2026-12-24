@@ -247,7 +247,7 @@
   F.part=p=>{if(p)p._part=true;return p;};
   F.speak=(p,t,s)=>{if(!p||p.dead||!C.citySay)return false;p._says=(p._says||0)+1;try{return C.citySay(p,t,null,s||4);}finally{p._says--;}};
   {const was=C.speechGate,scared=p=>p.alarmed>0||p.fear>25||p.ko>0||!!p.rage||!!p.restraint||p.maxHp>0&&p.hp<p.maxHp*.75||/flee|fight|surrender/.test(p.state||"");
-    C.speechGate=(p,o)=>p&&p._part&&!p._says&&!scared(p)?false:typeof was==="function"?was(p,o):true;}
+    C.speechGate=(p,o)=>p&&p._part&&!p._says&&!(o&&o.reply)&&!scared(p)?false:typeof was==="function"?was(p,o):true;}
   /* WHAT A PERSON OFFERS HANGS ON THE PERSON. registerFixtures is for things: a finger on somebody's body
      asks the body, and what stood beside it as a thing of its own (somebody's Accept) was never found on
      a phone. So a row of `list` with a `ped` puts its verbs on him, once, before the street's own; the rest

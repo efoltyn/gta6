@@ -1310,7 +1310,7 @@
     const guarded = !!(t.vip || t.protectedBy || t._foreignLeader || t._presOfficer || t._powerOf);
     let res = null;
     if (CBZ.voice && CBZ.voice.react) {
-      try { res = CBZ.voice.react(t, "threatened", { by: P, threat: T, aimed: A.aiming, armed: A.armed, upper: upper, guarded: guarded, force: true }); } catch (e) { res = null; }
+      try { res = CBZ.voice.react(t, "threatened", { by: P, threat: T, aimed: A.aiming, armed: A.armed, upper: upper, guarded: guarded, force: true, speak: true }); } catch (e) { res = null; }
     }
     if (pres) polAct("threaten", t, null);
     return res;
