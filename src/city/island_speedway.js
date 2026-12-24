@@ -506,7 +506,7 @@
   /* the hard parts: a kerb round every car park row block, a planted strip
      between modules, and a lighting mast (twin heads) every 40 m along the
      strips. Merged, one mesh per material; the masts are solid. */
-  function buildParkParts(root, PK) {
+  function* buildParkParts(root, PK) {
     const BGU = THREE.BufferGeometryUtils;
     if (!BGU || !BGU.mergeBufferGeometries) return;
     const kerb = [], grass = [], pole = [], head = [], lens = [];
@@ -536,6 +536,7 @@
     };
     for (const P of PK.parks) {
       for (let i = 0; i < P.rows.length; i++) {
+        yield;
         const r = P.rows[i], zt = r.zm, zb = r.zm + 2 * BAY_L + AISLE;
         kerbRun(r.x0, zt, r.x1, zt); kerbRun(r.x0, zb, r.x1, zb);
         // the planted strip under the next module, with its masts
@@ -556,6 +557,7 @@
     const SP = PK.south;
     if (SP) {
       for (let i = 0; i < SP.rows.length; i++) {
+        yield;
         const r = SP.rows[i], zs = r.zb, zn = r.zm;
         for (const sd of r.sides) {
           kerbRun(sd.x0, zs, sd.x1, zs); kerbRun(sd.x0, zn, sd.x1, zn);
@@ -593,10 +595,10 @@
       for (const g of geos) g.dispose();
     };
     const lm = (c, o) => (CBZ.mat ? CBZ.mat(c, o) : new THREE.MeshLambertMaterial({ color: c }));
-    add(kerb, lm(0xb9b6ae), false);
-    add(grass, lm(0x4e6a38), false);
-    add(pole, lm(0x7d8186), true);
-    add(head, lm(0x55595e), true);
+    yield; add(kerb, lm(0xb9b6ae), false);
+    yield; add(grass, lm(0x4e6a38), false);
+    yield; add(pole, lm(0x7d8186), true);
+    yield; add(head, lm(0x55595e), true); yield;
     add(lens, CBZ.mat ? CBZ.mat(0xf4f1e2, { emissive: 0xf4f1e2, ei: 0.35 }) : lm(0xf4f1e2), false);
     // the coach lay-by's kerb and its shelter-less island
     const C = PK.coach, kz = C.z + 2.4, kh = Math.abs(C.x1 - C.x0) / 2 + 6;
@@ -621,7 +623,8 @@
     const SPAN = Math.max(SITE_HX, SITE_HZ + Math.abs(SITE_DZ)) + 4;
     const E = entrance();
     PARKS = planParks(E);
-    const buildSpeedway3D = function () {
+    // (a piece at a time: 58 ms in one frame of a phone's drive)
+    const raiseSpeedway3D = function* () {
       const phoneHalf = !!(CBZ.deviceClass === "phone" || CBZ.isMobileDevice);
       const TDIM = phoneHalf ? 512 : 1024;
       /* painted the first frame the ground is drawn, its canvas given back after
@@ -665,6 +668,7 @@
       }
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = 4;
+      yield;
       const shape = new THREE.Shape();
       for (let i = 0; i <= 192; i++) {
         const p = siteEdge(i / 192 * Math.PI * 2, 0);
@@ -705,22 +709,25 @@
       ground.matrixAutoUpdate = false; ground.updateMatrix();
       root.add(ground);
 
-      buildWalls();
-      buildCarvings();
-      if (PARKS) buildParkParts(root, PARKS);
-      buildSiteFence(root, PARKS, Math.min(E.doorX - 30, CX - 60));
+      yield;
+      buildWalls(); yield;
+      buildCarvings(); yield;
+      if (PARKS) { yield* buildParkParts(root, PARKS); yield; }
+      yield* buildSiteFence(root, PARKS, Math.min(E.doorX - 30, CX - 60));
       // THE BOWL'S FAR FORM IS PART OF THE SITE: made here, with the ground it
       // stands on, so wherever the site is drawn (this job on a phone, the
       // builder itself elsewhere) the bowl is on it, and where the streamer
       // has put the site away the bowl is away with it. (Not for a one-shot
       // studio page: that one stands the building itself, below.)
-      if (!CBZ.addLandmass._studioCollector) buildFar(root);
+      yield;
+      if (!CBZ.addLandmass._studioCollector) yield* buildFar(root);
     };
+    const buildSpeedway3D = function () { const it = raiseSpeedway3D(); while (!it.next().done) {} };
     if (CBZ.deviceClass === "phone" && CBZ.slice && CBZ.slice.stream && CBZ.sliceAt) {
       const sJob = CBZ.sliceAt(
         { minX: CX - SPAN, maxX: CX + SPAN, minZ: CZ - SPAN, maxZ: CZ + SPAN },
         buildSpeedway3D,
-        { name: "speedway-3d" }
+        { name: "speedway-3d", gen: raiseSpeedway3D }
       );
       if (sJob) sJob.noFree = true;
     } else {
@@ -790,7 +797,7 @@
      roads. Posts every 3 m along the superellipse 3 m inside the edge, a top
      and bottom rail, the mesh as one see-through skin; open where the access
      road comes in. Colliders every fourth panel. */
-  function buildSiteFence(root, PK, endX) {
+  function* buildSiteFence(root, PK, endX) {
     const BGU = THREE.BufferGeometryUtils;
     if (!BGU || !BGU.mergeBufferGeometries) return;
     const N = 420, pts = [];
@@ -803,10 +810,11 @@
     const post = [], rail = [], skin = [];
     const H = 2.1;
     let run = [];
-    const flush = () => {
+    const flush = function* () {
       if (run.length < 2) { run = []; return; }
       for (let k = 0; k < run.length; k++) {
         const p = run[k];
+        if (k % 24 === 23) yield;
         post.push(new THREE.CylinderGeometry(0.045, 0.05, H, 6).translate(p.x, H / 2, p.z));
         if (k === 0) continue;
         const q = run[k - 1], L = Math.hypot(p.x - q.x, p.z - q.z), yaw = -Math.atan2(p.z - q.z, p.x - q.x);
@@ -823,8 +831,8 @@
       }
       run = [];
     };
-    for (const p of pts) { if (open(p.x, p.z)) flush(); else run.push(p); }
-    flush();
+    for (const p of pts) { if (open(p.x, p.z)) yield* flush(); else run.push(p); }
+    yield* flush();
     const lm = (c) => (CBZ.mat ? CBZ.mat(c) : new THREE.MeshLambertMaterial({ color: c }));
     const add = (geos, m) => {
       if (!geos.length) return;
@@ -832,8 +840,8 @@
       mesh.matrixAutoUpdate = false; mesh.updateMatrix(); mesh.name = "speedway-site-fence";
       root.add(mesh); for (const g of geos) g.dispose();
     };
-    add(post, lm(0x9aa0a6));
-    add(rail, lm(0x9aa0a6));
+    yield; add(post, lm(0x9aa0a6));
+    yield; add(rail, lm(0x9aa0a6)); yield;
     add(skin, new THREE.MeshLambertMaterial({ color: 0x8a9096, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false }));
   }
 
@@ -887,10 +895,10 @@
   // 4 ms on a phone or tablet, 6 on a desktop; twice that for a body already inside)
   const STEP_MS = CBZ.isMobileDevice ? 4 : 6;
 
-  function buildFar(root) {
+  function* buildFar(root) {
     if (STAD.far) { STAD.far.dispose(); STAD.far = null; }
     if (!RC || !RACE.venue || !RACE.venue.far || !root) return;
-    const F = RACE.venue.far(THREE, RC, { quality: QUALITY }), grp = F.group;
+    const F = yield* RACE.venue.farSteps(THREE, RC, { quality: QUALITY }), grp = F.group;
     grp.name = "bullring-far";
     grp.position.set(VX, FAR_LIFT, VZ); grp.rotation.y = Math.PI;
     grp.matrixAutoUpdate = false; grp.updateMatrix();

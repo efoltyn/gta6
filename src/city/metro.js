@@ -669,28 +669,33 @@
   //  Two crowns: the street/yard tree and the big park/avenue tree.
   // ------------------------------------------------------------------
   let treeKit = null;
-  function trees(root, P, floorAt) {
+  function drain(it) { let r = it.next(); while (!r.done) r = it.next(); return r.value; }
+  function* trees(root, P, floorAt) {
     if (!P.trees.length || !CBZ.treeCrownGeo || !CBZ.treeTrunkGeo) return [];
     const VK = CBZ.vegetationKit;
     if (!treeKit) {
+      const crownS = CBZ.treeCrownGeo({ tiers: 2, r: 1.5, h: 3.1, seg: 7, taper: 0.66, site: "metro-street", leaf: !!VK, cards: 12 }); yield;
+      const crownL = CBZ.treeCrownGeo({ tiers: 2, r: 2.6, h: 4.6, seg: 7, taper: 0.7, site: "metro-park", leaf: !!VK, cards: 16 }); yield;
       treeKit = {
         // barkShade: the bole has no colour attribute and the bark material reads one (black trunks otherwise)
         trunk: (function (g) { return CBZ.streetPropKit ? CBZ.streetPropKit.barkShade(g) : g; })(CBZ.treeTrunkGeo({ rTop: 0.1, rBase: 0.17, h: 3.2, seg: 7, roots: 4, rise: 0.18, dip: 0.04, spread: 1.6, flare: 1.4, uvRepeat: 3, site: "metro" })),
-        crownS: CBZ.treeCrownGeo({ tiers: 2, r: 1.5, h: 3.1, seg: 7, taper: 0.66, site: "metro-street", leaf: !!VK, cards: 12 }),
-        crownL: CBZ.treeCrownGeo({ tiers: 2, r: 2.6, h: 4.6, seg: 7, taper: 0.7, site: "metro-park", leaf: !!VK, cards: 16 }),
+        crownS: crownS, crownL: crownL,
         trunkM: VK ? VK.material("wood", 0x8c6a48) : new THREE.MeshLambertMaterial({ color: 0x6e4a2c }),
         crownM: VK ? [VK.material("foliage", 0x5f9a4c), VK.material("foliage", 0x6f9e50)] : [new THREE.MeshLambertMaterial({ color: 0x3f7d3a }), new THREE.MeshLambertMaterial({ color: 0x4f9942 })],
       };
     }
+    yield;
     // A LEAF CARD ONCE, AND FAR OFF THE CROWN OF FEWER LEAVES (world/vegetation.js thin, midOf; core/drawpack.js plainForms: a phone
     // sees the suburb's trees from half a kilometre, 192 triangles each at a dozen pixels)
     if (!treeKit.far && VK && VK.thin && CBZ.plainForms && CBZ.deviceClass === "phone") {
-      treeKit.far = {};
+      const farKit = {}, one2 = {};           // (all of it, then it is there: another city's trees may be under way)
       for (const k of ["crownS", "crownL"]) {
+        yield;
         const one = VK.thin(treeKit[k]), half = one && VK.midOf(treeKit[k]), far = half && VK.thin(half); if (!one || !far) continue;
-        treeKit[k] = one; const h = k === "crownL" ? 4.6 : 3.1, r = k === "crownL" ? 2.6 : 1.5;
-        treeKit.far[k] = [0x5f9a4c, 0x6f9e50].map(function (c) { return { err: r * 0.09, reach: 1e6, r: r + 1.2, y: h / 2, parts: [{ geo: far, mat: VK.thinMaterial(), key: "metro-" + k, hex: c, srgb: true }] }; });
+        one2[k] = one; const h = k === "crownL" ? 4.6 : 3.1, r = k === "crownL" ? 2.6 : 1.5;
+        farKit[k] = [0x5f9a4c, 0x6f9e50].map(function (c) { return { err: r * 0.09, reach: 1e6, r: r + 1.2, y: h / 2, parts: [{ geo: far, mat: VK.thinMaterial(), key: "metro-" + k, hex: c, srgb: true }] }; });
       }
+      Object.assign(treeKit, one2); treeKit.far = farKit;
       treeKit.thinM = [VK.thinMaterial(0x5f9a4c), VK.thinMaterial(0x6f9e50)];
     }
     const big = function (k) { return k === "park" || k === "avenue" || k === "hedge"; };
@@ -705,7 +710,9 @@
       return typeof CBZ.floorAt === "function" ? (CBZ.floorAt(x, z) || 0) : 0.16;
     };
     const feet = [];
+    let done = 0;
     for (const t of P.trees) {
+      if ((++done & 127) === 0) yield;
       const L = big(t.k);
       const sc = t.s * (L ? 1.05 : 1);
       const ci = hsh(t.x, t.z, 0x7e2) < 0.5 ? 0 : 1;
@@ -722,13 +729,14 @@
     }
     const out = [];
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3();
-    function pool(name, geo, mat, items, shadow, far) {
+    function* pool(name, geo, mat, items, shadow, far) {
       if (!items.length || !geo) return;
       const im = new THREE.InstancedMesh(geo, mat, items.length);
       for (let i = 0; i < items.length; i++) {
         const it = items[i];
         e.set(0, it[3], 0); q.setFromEuler(e); v.set(it[0], it[1], it[2]); s.set(it[4], it[4], it[4]);
         m4.compose(v, q, s); im.setMatrixAt(i, m4);
+        if ((i & 511) === 511) yield;
       }
       im.instanceMatrix.needsUpdate = true;
       im.name = "metro-" + P.id + "-" + name;
@@ -740,12 +748,13 @@
       if (far) CBZ.plainForms.add(im, far);
     }
     // (the same bark as the kerb's trees, city/props.js: two lengths of it)
-    pool("trunks", treeKit.trunk, treeKit.trunkM, lists.trunk, true, treeKit.far && { err: 0.05, reach: 0.4, r: 1.8, y: 1.6, parts: [{ tube: [0.15, 1.6], at: [0, 0.8, 0], rgb: [0.089, 0.0435, 0.0163] }, { tube: [0.118, 1.7], at: [0, 2.35, 0], rgb: [0.0998, 0.0488, 0.0183] }] });
-    const crown = function (name, k, i, items) { const F = treeKit.far && treeKit.far[k]; pool(name, treeKit[k], F ? treeKit.thinM[i] : treeKit.crownM[i], items, true, F && F[i]); };
-    crown("crowns-s0", "crownS", 0, lists.s0);
-    crown("crowns-s1", "crownS", 1, lists.s1);
-    crown("crowns-l0", "crownL", 0, lists.l0);
-    crown("crowns-l1", "crownL", 1, lists.l1);
+    yield* pool("trunks", treeKit.trunk, treeKit.trunkM, lists.trunk, true, treeKit.far && { err: 0.05, reach: 0.4, r: 1.8, y: 1.6, parts: [{ tube: [0.15, 1.6], at: [0, 0.8, 0], rgb: [0.089, 0.0435, 0.0163] }, { tube: [0.118, 1.7], at: [0, 2.35, 0], rgb: [0.0998, 0.0488, 0.0183] }] });
+    const crown = function (name, k, i, items) { const F = treeKit.far && treeKit.far[k]; return pool(name, treeKit[k], F ? treeKit.thinM[i] : treeKit.crownM[i], items, true, F && F[i]); };
+    yield* crown("crowns-s0", "crownS", 0, lists.s0);
+    yield* crown("crowns-s1", "crownS", 1, lists.s1);
+    yield* crown("crowns-l0", "crownL", 0, lists.l0);
+    yield* crown("crowns-l1", "crownL", 1, lists.l1);
+    yield;
     if (CBZ.treeFoot) for (const m of CBZ.treeFoot.add(root, feet, { name: "metro-" + P.id, fogScale: 0.10 })) { m.userData.metro = P.id; out.push(m); }
     return out;
   }
@@ -853,11 +862,29 @@
     lodLights(M);
     // ---- tiles (no geometry yet: a near and a far mesh each) + trees
     M.fabric = null; M.ground = null; M.tiles = []; M.trees = [];
+    /* A CITY IS SEEN FROM KILOMETRES, AND STANDS THERE. On a phone nothing of it was made before its player stood 290 m from its
+       first house, tiles, trees and streets in one job: Kingsport's towers, which the thin haze over a city shows from far off,
+       were not in the world at all, and then came one tile after the other in front of him. Its buildings are readied
+       (records, no geometry) as soon as they could be seen and their far tiles written, a few milliseconds a frame; its trees
+       are planted before the air lets them be seen; only its streets wait for him (the job). All the far tiles of all seven
+       cities are 15.1 MB on the card, Kingsport 4.8, Karvel 5.6; what is out of sight again is let go (the sweep below). */
+    // (each one run, whoever takes it further: the frames, or the job that needs it whole now)
+    let skinIt = null, plantIt = null;
+    M.skin = function () { return skinIt || (skinIt = skin()); };
+    M.plant = function () { return plantIt || (plantIt = plant()); };
+    const skin = function* () {
+      if (!CBZ.metroFabric || !CBZ.metroFabric.prepareSteps) return;
+      try { const f = yield* CBZ.metroFabric.prepareSteps(P, { root: g, tile: TILE, name: id }); M.fabric = f; M.tiles = mergeTiles(M); }
+      catch (e) { console.error("[metro fabric prepare] " + id, e); }
+    };
+    const plant = function* () {
+      // trees hang from the ARENA root (core/farcull.js deals root-level
+      // scenery pools into cells)
+      try { M.trees = yield* trees(city.root, P, M.solve && M.solve.heightAt); } catch (e) { console.error("[metro trees] " + id, e); M.trees = []; }
+    };
     const heavy = function () {
-      if (M.fabric || M.ground) return;             // once per world
-      if (CBZ.metroFabric && CBZ.metroFabric.prepare) {
-        try { M.fabric = CBZ.metroFabric.prepare(P, { root: g, tile: TILE, name: id }); } catch (e) { console.error("[metro fabric prepare] " + id, e); }
-      }
+      if (M.ground) return;                         // once per world
+      drain(M.skin());
       if (CBZ.metroGround && CBZ.metroGround.prepare) {
         try { M.ground = CBZ.metroGround.prepare(P, { root: g, tile: TILE, name: id }); } catch (e) { console.error("[metro ground prepare] " + id, e); }
       }
@@ -865,9 +892,7 @@
         try { CBZ.riverWalls.build(P, g, id); } catch (e) { console.error("[river walls build] " + id, e); }
       }
       M.tiles = mergeTiles(M);
-      // trees hang from the ARENA root (core/farcull.js deals root-level
-      // scenery pools into cells)
-      try { M.trees = trees(city.root, P, M.solve && M.solve.heightAt); } catch (e) { console.error("[metro trees] " + id, e); M.trees = []; }
+      drain(M.plant());
     };
     /* A CITY PAST THE HORIZON IS PLANNED, NOT DRESSED. Its plan, regions,
        roads, water and ground (the height oracle the continent reads) are
@@ -893,7 +918,7 @@
         if (Math.hypot(mcx - S.x, mcz - S.z) > 1600) pad = 0;
       }
       const job = F ? CBZ.sliceAt({ minX: F.minX - pad, maxX: F.maxX + pad, minZ: F.minZ - pad, maxZ: F.maxZ + pad }, heavy, { name: "metro " + id }) : null;
-      if (job) job.noFree = true;                    // its meshes live under the city's own group, which stays
+      if (job) { job.noFree = true; M.early = CBZ.deviceClass === "phone" && !!CBZ.farStand; }                    // its meshes live under the city's own group, which stays
       else if (!F) heavy();
     } else heavy();
   }
@@ -971,18 +996,21 @@
       try { M.fabric = CBZ.metroFabric.prepare(P, { root: g, tile: TILE, name: M.id }); } catch (e) { console.error("[metro fabric prepare] countryside", e); }
     }
     M.tiles = mergeTiles(M);
-    try { M.trees = trees(city.root, P, null); } catch (e) { console.error("[metro trees] countryside", e); M.trees = []; }
+    try { M.trees = drain(trees(city.root, P, null)); } catch (e) { console.error("[metro trees] countryside", e); M.trees = []; }
   }
 
   // one streaming record per tile key, holding both halves
+  // (called again when a city's streets come after its buildings: a tile that is there keeps what it has)
   function mergeTiles(M) {
     const map = new Map();
+    for (const t of M.tiles || []) if (!t.bw) map.set(t.key, t);
     function add(list, kind) {
       if (!list || !list.tiles) return;
       for (const t of list.tiles) {
         let r = map.get(t.key);
         if (!r) { r = { key: t.key, x0: t.x0, z0: t.z0, x1: t.x1, z1: t.z1, fab: null, gnd: null, built: false, cols: null }; map.set(t.key, r); }
         r.x0 = Math.min(r.x0, t.x0); r.z0 = Math.min(r.z0, t.z0); r.x1 = Math.max(r.x1, t.x1); r.z1 = Math.max(r.z1, t.z1);
+        if (kind === "gnd" && r.gnd !== t) { r.gndBuilt = false; r.built = false; }
         r[kind] = t;
       }
     }
@@ -1028,6 +1056,7 @@
     } else {
       t.farEmpty = !!(r && r.empty);
       _audit.farBuilds++; _audit.farBytes += (r && r.stats && r.stats.bytes) || 0;
+      arrive(t);
     }
     showTile(t, _cx, _cz);
   }
@@ -1083,7 +1112,7 @@
       MF.setMaterial(f.mesh, t.fadeNear); MF.setMaterial(f.far, t.fadeFar);
     } else {
       const m = MF.material();
-      MF.setMaterial(f.mesh, m); MF.setMaterial(f.far, m);
+      MF.setMaterial(f.mesh, m); MF.setMaterial(f.far, t.arrU ? t.arrMat : m);
     }
   }
   function showTile(t, x, z) {
@@ -1094,6 +1123,7 @@
     const farOK = !!(f && f.farBuilt && !t.farEmpty);
     const inView = d < _viewR;
     const both = nearOK && farOK;
+    if (both && t.arrU) t.arrU = null;
     fadeMats(t, both);
     // the near tile's time fade: 0 until it is built (at once), then up
     if (!nearOK && t.readyU && t.readyU.value !== 0) { t.readyU.value = 0; _ramp.delete(t); }
@@ -1109,8 +1139,25 @@
     const gOn = inView && !!t.gndBuilt && d < _showR;
     if (t.gnd && t.gnd.meshes) for (const m of t.gnd.meshes) if (m.visible !== gOn) m.visible = gOn;
   }
+  /* A CITY COMES OUT OF THE HAZE, A TILE AT A TIME, NEVER IN ONE PICTURE: a far tile written while he plays, with nothing of
+     it there before, dissolves in over 1.5 s. */
+  const _arr = new Set(), ARR_SWAP = { value: 1e9 };
+  function arrive(t) {
+    if (t.bw || t.fabBuilt || t.farEmpty || CBZ.cardUp || !CBZ.game || CBZ.game.state !== "playing") return;
+    t.arrU = { value: 1 }; t.arrMat = CBZ.metroFabric.fadeMaterial("far", { ready: t.arrU, swap: ARR_SWAP });
+    _arr.add(t);
+  }
+  function arriveTick(dt) {
+    _arr.forEach(function (t) {
+      if (t.arrU) t.arrU.value = Math.max(0, t.arrU.value - Math.min(0.1, +dt || 0.016) / 1.5);
+      if (t.arrU && t.arrU.value > 0) return;
+      t.arrU = null; _arr.delete(t); showTile(t, _cx, _cz);
+      if (t.arrMat) { t.arrMat.dispose(); t.arrMat = null; }
+    });
+  }
   // every frame: the tiles whose near build is dissolving in
   function rampTiles(dt) {
+    if (_arr.size) arriveTick(dt);
     if (!_ramp.size) return;
     const k = Math.min(0.25, Math.max(0, +dt || 0.016)) / READY_S;
     _ramp.forEach(function (t) {
@@ -1356,6 +1403,12 @@
       const dc = rectDist({ x0: F.minX, z0: F.minZ, x1: F.maxX, z1: F.maxZ }, x, z);
       const on = dc < _viewR;
       if (M.group.visible !== on) M.group.visible = on;
+      if (M.early && !CBZ.cardUp) {
+        if (!M.skinning && dc < _viewR + 400) { M.skinning = true; CBZ.farStand.later(M.skin()); }
+        if (!M.planting && dc < Math.max(SEE, 900) + 250) { M.planting = true; CBZ.farStand.later(M.plant()); }
+        // (what the haze has closed over, and what a city out of reach left on the card)
+        for (const t of M.tiles) if (t.fab && t.fab.farBuilt && !t.fabBuilt && rectDist(t, x, z) > _viewR * 1.15 + 300 && CBZ.metroFabric.disposeFar(t.fab)) { t.farEmpty = false; t.arrU = null; }
+      }
       // Street trees (4 m tall) are sub-pixel past 1.85 km and farCityMap already
       // paints every park/lawn green; test 3D slant distance so flying at 1.75 km
       // doesn't draw 4.5M tris of Karvel/Kingsport/Goldspire street trees.
@@ -1411,7 +1464,7 @@
     const wantClose = [], wantMid = [];
     for (const w of want) (w.d < 900 ? wantClose : wantMid).push(w);
     for (const w of wantClose) {
-      if (!w.t.gndBuilt) _pending.push({ M: w.M, t: w.t, part: "gnd" });
+      if (!w.t.gndBuilt && (w.M.ground || !w.M.early)) _pending.push({ M: w.M, t: w.t, part: "gnd" });
       if (!w.t.fabBuilt) _pending.push({ M: w.M, t: w.t, part: "fab" });
     }
     // ---- facade cells: the close levels go before distant tiles & skyline,
@@ -1460,7 +1513,7 @@
     kitFar.sort(function (a, b) { return a.d - b.d; });
     for (const j of kitNear) _pending.push(j);
     for (const w of wantMid) {
-      if (!w.t.gndBuilt) _pending.push({ M: w.M, t: w.t, part: "gnd" });
+      if (!w.t.gndBuilt && (w.M.ground || !w.M.early)) _pending.push({ M: w.M, t: w.t, part: "gnd" });
       if (!w.t.fabBuilt) _pending.push({ M: w.M, t: w.t, part: "fab" });
     }
     for (const w of wantFar) _pending.push({ M: w.M, t: w.t, part: "far" });
@@ -1529,12 +1582,30 @@
     src: { shells: 0, plans: 0, replay: 0, lots: 0, late: 0 }, tries: 0,
   };
   const BUILT_READY_S = 1.2;
+  /* A PLACE GOES THE WAY IT CAME. What the streamer is about to put away gives its houses back to their far copies first, over
+     the same 1.2 s, and is taken out when the copies stand (core/citystream.js takeOut asks ten times a second; a question
+     that is not asked again for LEAVE_MS was taken back). -> the records under these objects; still(recs): any not yet given up */
+  const LEAVE_MS = 700;
+  CBZ.metroBuiltUnder = function (objs) {
+    const out = [];
+    if (BUILT.M) for (const it of objs || []) if (it && it.o) it.o.traverse(function (c) {
+      const ud = c.userData, tops = ud && ud._batchTops;
+      for (const q of tops && tops.length ? tops : [(ud && ud._batchTop) || c]) { const rec = BUILT.covered.get(q); if (rec && !rec.gone && rec.ready > 0 && out.indexOf(rec) < 0) out.push(rec); }
+    });
+    return out;
+  };
+  CBZ.metroBuiltLeave = function (recs) {
+    let still = false; const now = performance.now();
+    for (const rec of recs) { if (rec.gone || rec.ready <= 0) continue; rec.leave = now; BUILT.ramp.add(rec); still = true; }
+    return still;
+  };
   /* THE SHELL HAS COME: ITS COPY DISSOLVES OFF IT. Every hook below set `ready` to 1 in the same picture, so nothing ever
      ran up in BUILT.ramp and a tower changed its face at once (the East Annex from the quay: 2,710 of 82,000 points in one
      step). The copy wins the tie with the wall behind it (`cover`), so it is taken away point by point and nothing fights. At once
      only where nobody sees it: behind the card and off the game. */
   function builtArrive(rec) {
-    if (rec.ready >= 1) return;
+    if (rec.ready >= 1 && !rec.leave) return;
+    if (rec.leave) { if (performance.now() - rec.leave < LEAVE_MS) return; rec.leave = 0; if (rec.ready >= 1) return; }      // (he turned back: it stays after all)
     const g = CBZ.game;
     if (CBZ.cardUp || !g || g.state !== "playing") { rec.ready = 1; BUILT.ramp.delete(rec); texel(rec); }
     else BUILT.ramp.add(rec);
@@ -2083,6 +2154,7 @@
     if (BUILT.ramp.size) {
       const k = Math.min(0.25, Math.max(0, +dt || 0.016)) / BUILT_READY_S;
       BUILT.ramp.forEach(function (rec) {
+        if (rec.leave) { rec.ready = Math.max(0, rec.ready - k); if (rec.ready <= 0 || performance.now() - rec.leave > LEAVE_MS) BUILT.ramp.delete(rec); texel(rec); return; }
         rec.ready = Math.min(1, rec.ready + k);
         if (rec.ready >= 1) BUILT.ramp.delete(rec);
         texel(rec);

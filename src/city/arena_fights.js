@@ -214,10 +214,11 @@ var STALL_W=2.74, STALL_D=5.49, AISLE_W=7.32;
 var arenaRoot=null, venue=null, pendingArenaBuild=null;
 function ensureArenaBuilt(){
   if(!pendingArenaBuild)return false;
-  var fn=pendingArenaBuild; pendingArenaBuild=null;
-  fn();
+  var it=pendingArenaBuild; pendingArenaBuild=null;
+  runAll(it);
   return true;
 }
+function runAll(it){ while(!it.next().done){} }
 // The bowl owns its own structural graph in arena_venue.js. This file keeps a
 // second ledger for the visible fight surfaces it authors, then arenaSupportAudit
 // combines both owners. Without this ledger a green arena audit only proved the
@@ -481,11 +482,11 @@ CBZ.addLandmass(function(city){
     dark.push({x:(RAMP_X0+CW_X0)/2,y:CW_Y*0.5,z:CZ+8.1,sx:CW_X0-RAMP_X0,sy:0.34,sz:0.6});
   }
 
-  function buildArenaBody(){
+  function* buildArenaBody(){
     if(root!==arenaRoot)return;
   // ---- THE BUILDING (raked bowl, concourse, roof, lights, crowd) ----------
   if(CBZ.arenaVenue&&typeof CBZ.arenaVenue.build==="function"){
-    venue=CBZ.arenaVenue.build({
+    venue=yield* CBZ.arenaVenue.buildSteps({
       root:root, cx:CX, cz:CZ, py:PY,
       focus:{x:CX,z:CZ}, liveSeats:42,
       spotTargets:[
@@ -523,7 +524,8 @@ CBZ.addLandmass(function(city){
   // Apron deck + skirt + branded canvas + 4 posts with turnbuckles + 3 sagging
   // rope rows + corner pads + stools + a walk-up stair that is a REAL ramp.
   var ringRealityMark=realityMark();
-  (function(){
+  yield;
+  yield* (function*(){
     var deckTop=RY, deckBase=PY;
     concrete.push({x:RX,y:(deckBase+deckTop)/2,z:RZ,sx:RING_APRON*2,sy:deckTop-deckBase,sz:RING_APRON*2});
     dark.push({x:RX,y:deckBase+0.28,z:RZ,sx:RING_APRON*2+0.24,sy:0.56,sz:RING_APRON*2+0.24}); // skirt band
@@ -613,7 +615,8 @@ CBZ.addLandmass(function(city){
   // Octagon mat + branded floor disc + 8 posts + chain-link fence (ONE merged
   // alpha-tested quad batch, not solid boxes) + padded top rail + a real gate.
   var cageRealityMark=realityMark();
-  (function(){
+  yield;
+  yield* (function*(){
     var cageBase=new THREE.Mesh(new THREE.CylinderGeometry(CAGE_MAT_R,CAGE_MAT_R+0.3,CGY-PY,8),mat(0x30343c));
     cageBase.rotation.y=Math.PI/8;
     cageBase.position.set(CGX,(PY+CGY)/2,CGZ);
@@ -717,7 +720,8 @@ CBZ.addLandmass(function(city){
   // ============================================================ BEAST PIT ==
   // A walled sand circle the crowd looks down into over a padded rail.
   var pitRealityMark=realityMark();
-  (function(){
+  yield;
+  yield* (function*(){
     var sand=new THREE.Mesh(new THREE.CylinderGeometry(PIT_SAND_R,PIT_SAND_R,0.28,24),mat(0xd8c07a));
     sand.position.set(PX,PITY-0.12,PZ);
     sand.receiveShadow=true; sand.userData.arenaPitSand=true; root.add(sand);
@@ -765,13 +769,15 @@ CBZ.addLandmass(function(city){
   // terrain work is done, and every extent is READ OFF venue.metrics (faceX /
   // faceZ / apron) rather than re-typed, so re-tiering the bowl moves the
   // fence, the gate and the car park with it.
-  (function(){
+  yield;
+  yield* (function*(){
     if(!CFG.ARENA_SITE)return;
     var VS=CBZ.venueSite;
     var M=(venue&&venue.metrics)||null;
     siteInfo={fencePanels:0,gates:0,bays:0,keepouts:0,lots:[],
               faceClear:0,fenceVerts:0,onSiteBays:0,overflowBays:0};
 
+    yield;
     // ---- 0. KEEP-OUTS come first because they are the one part that does not
     //         depend on the building existing. A wandering civilian has no
     //         business standing in the beast pit, in the ring or on the cage
@@ -888,6 +894,7 @@ CBZ.addLandmass(function(city){
     var RING_X=APRON[0][1]-SITE_INSET;      // 103.5 — the west/east faces
     var GATE_X=CX-RING_X, SVC_X=CX+RING_X;
 
+    yield;
     // ---- 1. the perimeter, and the TWO places you cross it -----------------
     // MEASURED, NOT ASSUMED. Every segment is sampled against the building
     // envelope and the worst clearance in the whole loop is published on the
@@ -915,7 +922,7 @@ CBZ.addLandmass(function(city){
     //          as one see-through skin, an oriented collider every 4 panels;
     //          open at the front gate, the service gate and the two walks from
     //          the car parks.
-    (function(){
+    yield; yield* (function*(){
       var BGU=THREE.BufferGeometryUtils;
       if(!BGU||!BGU.mergeBufferGeometries||!sitePath||sitePath.length<3)return;
       var nN=null,nS=null,i,p;
@@ -930,9 +937,10 @@ CBZ.addLandmass(function(city){
       }
       function open(q){ for(var g=0;g<gaps.length;g++)if(Math.hypot(q.x-gaps[g].x,q.z-gaps[g].z)<gaps[g].half)return true; return false; }
       var H=2.6,Y=PY,post=[],rail=[],skin=[],run=[],panels=0;
-      function flush(){
+      function* flush(){
         if(run.length<2){run=[];return;}
         for(var k2=0;k2<run.length;k2++){
+          if((k2&31)===31)yield;
           var q=run[k2];
           post.push(new THREE.CylinderGeometry(0.045,0.05,H,6).translate(q.x,Y+H/2,q.z));
           if(!k2)continue;
@@ -950,14 +958,14 @@ CBZ.addLandmass(function(city){
       }
       // start the walk at a gap so no run wraps round the seam
       var s0=0; for(i=0;i<pts.length;i++)if(open(pts[i])){s0=i;break;}
-      for(i=0;i<pts.length;i++){ p=pts[(s0+i)%pts.length]; if(open(p))flush(); else run.push(p); }
-      flush();
+      for(i=0;i<pts.length;i++){ p=pts[(s0+i)%pts.length]; if(open(p))yield* flush(); else run.push(p); }
+      yield* flush();
       var lm=CBZ.mat||mat;
       function add(geos,m){ if(!geos.length)return; var mesh=new THREE.Mesh(BGU.mergeBufferGeometries(geos),m);
         mesh.matrixAutoUpdate=false; mesh.updateMatrix(); mesh.name="ironjaw-perimeter"; root.add(mesh);
         for(var g=0;g<geos.length;g++)geos[g].dispose(); }
-      add(post,lm(0x9aa0a6)); add(rail,lm(0x9aa0a6));
-      add(skin,new THREE.MeshLambertMaterial({color:0x8a9096,transparent:true,opacity:0.28,side:THREE.DoubleSide,depthWrite:false}));
+      yield; add(post,lm(0x9aa0a6)); add(rail,lm(0x9aa0a6));
+      yield; add(skin,new THREE.MeshLambertMaterial({color:0x8a9096,transparent:true,opacity:0.28,side:THREE.DoubleSide,depthWrite:false}));
       siteInfo.fencePanels=panels; siteInfo.gates=4;
     })();
     // ---- 3b. THE FIRE LANE, which is the reason the rest of this ring is
@@ -1047,7 +1055,7 @@ CBZ.addLandmass(function(city){
     //          apron by a paved walk. A module that meets ground another place
     //          has claimed is not laid. Each lot's stalls go to the shared car
     //          park filler (city/carparks.js) at the end.
-    (function groundLots(){
+    yield; yield* (function* groundLots(){
       var BGU=THREE.BufferGeometryUtils;
       if(!BGU||!BGU.mergeBufferGeometries)return;
       var MOD=2*STALL_D+AISLE_W, STRIP=2.4, LX1=CX+120, Y=0.06, FX0=488, FX1=497;
@@ -1090,6 +1098,7 @@ CBZ.addLandmass(function(city){
         for(var m=0;m<6;m++){
           var a=zEdge+side*m*(MOD+STRIP), b=a+side*MOD;
           if(claimed(LX0-4,LX1,Math.min(a,b),Math.max(a,b)))break;
+          yield;
           var z0=Math.min(a,b), zc=(a+b)/2;
           slab.push(P(LX1-LX0,MOD,(LX0+LX1)/2,zc));
           // the module's aisle butts cleanly between feeder lane FX1 and LX0
@@ -1144,14 +1153,14 @@ CBZ.addLandmass(function(city){
         m.polygonOffset=true; m.polygonOffsetFactor=factor; m.polygonOffsetUnits=units;
         return m;
       }
-      add(slab,lm(0x3c3f44));
-      add(line,decalMat(0xe2e2de,-1,-4),false);
-      add(walk,decalMat(0xa9a7a0,-1,-3),false);
-      add(kerb,lm(0xb6b2a8));
-      add(grass,lm(0x4e6a38));
-      add(pole,lm(0x7d8186),true);
-      add(head,lm(0x55595e),true);
-      add(lens,lm(0xf4f1e2,{emissive:0xf4f1e2,ei:0.35}));
+      yield; add(slab,lm(0x3c3f44));
+      yield; add(line,decalMat(0xe2e2de,-1,-4),false);
+      yield; add(walk,decalMat(0xa9a7a0,-1,-3),false);
+      yield; add(kerb,lm(0xb6b2a8));
+      yield; add(grass,lm(0x4e6a38));
+      yield; add(pole,lm(0x7d8186),true);
+      yield; add(head,lm(0x55595e),true);
+      yield; add(lens,lm(0xf4f1e2,{emissive:0xf4f1e2,ei:0.35}));
       siteInfo.groundBays=made;
       siteInfo.bays+=made;
       // THE CARS: the shared car park filler (city/carparks.js) stands real,
@@ -1163,6 +1172,7 @@ CBZ.addLandmass(function(city){
       siteInfo.lots=lotsOut.map(function(L){return L.box;});
       if(CBZ.carParks)for(var li=0;li<lotsOut.length;li++)CBZ.carParks.register({id:lotsOut[li].id,stalls:lotsOut[li].stalls,door:lotsOut[li].door});
     })();
+    yield;
     // ---- 5. lamps: down the causeway, across the forecourt, over the lot ---
     if(VS&&VS.lampRow){
       var lp=[],i2;
@@ -1189,6 +1199,7 @@ CBZ.addLandmass(function(city){
       }
       VS.lampRow({root:root,pts:lp,y:PY,poleH:6.4,reach:2.1,rise:0.32,poleR:0.12,solid:solid});
     }
+    yield;
     // ---- 6. banner masts on the forecourt (the venue's colours, standing up)
     for(var bm=0;bm<6;bm++){
       var bz=CZ-27+bm*10.8, bx=CX-94;
@@ -1199,6 +1210,7 @@ CBZ.addLandmass(function(city){
         {x:bx+0.55,y:PY+7.0,z:bz,sx:1.05,sy:3.4,sz:0.06});
       solid(bx-0.2,bz-0.2,bx+0.2,bz+0.2,PY,PY+2.2);
     }
+    yield;
     // ---- 7. stalls on the north forecourt, benches, planters --------------
     // A STALL IS A LITTLE BUILDING WITH A HATCH IN IT. These were a dark
     // cube under a red or blue lid with a grey slab and a white slab stuck on
@@ -1360,6 +1372,7 @@ CBZ.addLandmass(function(city){
       }
       solid(px2-1.1,pz2-1.1,px2+1.1,pz2+1.1,PY,PY+0.7);
     }
+    yield;
     // ---- 8. THE BACK OF HOUSE. A venue whose every side looks like the front
     //         has no front. The east ring gets what an arena's east ring has:
     //         skips, stillages, a loading dock and nobody's idea of a plaza. --
@@ -1473,6 +1486,7 @@ CBZ.addLandmass(function(city){
       steel.push({x:DX+0.9,y:PY+5.0,z:CZ+DW/2+0.9,sx:1.1,sy:0.06,sz:0.06});                  // lamp arm
       glowW.push({x:DX+1.4,y:PY+4.94,z:CZ+DW/2+0.9,sx:0.3,sy:0.08,sz:0.3});
     })();
+    yield;
     // ---- 9. queue switchbacks feeding arena_venue.js's ticket booths -------
     // The booths are at CX - MARQ + 2.5 and their rails now run OUTWARD (see
     // arena_venue.js); this adds the cross-runs that turn two straight rails
@@ -1484,6 +1498,7 @@ CBZ.addLandmass(function(city){
       gold.push({x:qx2,y:PY+1.0,z:CZ-4.65,sx:0.07,sy:0.07,sz:3.1});
       gold.push({x:qx2,y:PY+1.0,z:CZ+4.65,sx:0.07,sy:0.07,sz:3.1});
     }
+    yield;
     // ---- 10. the people who work the front door ---------------------------
     if(CBZ.cityStaffVenue&&CBZ.cityStaffPost){
       var posts=[];
@@ -1541,24 +1556,42 @@ CBZ.addLandmass(function(city){
     }]
   };
 
+  yield;
   // ---- flush the shared instanced pools -----------------------------------
   instBoxes(concrete,mat(0x9aa0aa));
+  yield;
   instBoxes(gold,mat(0xd8a020));
+  yield;
   instBoxes(white,mat(0xeeeeee));
+  yield;
   instBoxes(redP,mat(0xaa2233));
+  yield;
   instBoxes(blueP,mat(0x2244aa));
+  yield;
   instBoxes(dark,mat(0x22262c));
+  yield;
   instBoxes(rail,mat(0x992222));
+  yield;
   instBoxes(steel,mat(0x2a2f38));
+  yield;
   instBoxes(sandBits,mat(0xbba46a));
+  yield;
   instBoxes(cream,mat(0xe6dfcc));
+  yield;
   instBoxes(wood,mat(0x7a5432));
+  yield;
   instBoxes(soil,mat(0x3b2c20));
+  yield;
   instBoxes(leaf,mat(0x2c5226),new THREE.IcosahedronGeometry(0.5,1));
+  yield;
   instBoxes(skipY,mat(0xd49a1c));
+  yield;
   instBoxes(card,mat(0xb08a5a));
+  yield;
   instBoxes(glowW,mat(0xfff2d0,{emissive:0xfff2d0,ei:0.6}));
+  yield;
   instBoxes(glassD,mat(0x2c3a44,{emissive:0x9fc4d8,ei:0.25}));
+  yield;
   if(typeof CBZ.markCollidersDirty==="function")CBZ.markCollidersDirty();
 
   // ---- live spectators in REAL seats --------------------------------------
@@ -1596,9 +1629,9 @@ CBZ.addLandmass(function(city){
   if(CBZ.deviceClass==="phone"){
     instBoxes(concrete,mat(0x9aa0aa)); concrete.length=0;
     instBoxes(dark,mat(0x22262c)); dark.length=0;
-    pendingArenaBuild=buildArenaBody;
+    pendingArenaBuild=buildArenaBody();
   } else {
-    buildArenaBody();
+    runAll(buildArenaBody());
   }
 
   // (the ring's fighters, referee, judges and corner men are real people:
@@ -2390,9 +2423,18 @@ CBZ.onUpdate(40,function(dt){
   var pp=CBZ.player.pos;
   var dist=Math.hypot(pp.x-CX,pp.z-CZ);
   if(pendingArenaBuild){
-    if(dist>520)return;
-    if(CBZ.deviceClass==="phone"&&(CBZ.player._aircraft||CBZ.player.driving||pp.y>40||(CBZ.liftPanel&&CBZ.liftPanel.isOpen&&CBZ.liftPanel.isOpen())))return;
-    ensureArenaBuilt();
+    /* THE BOWL STANDS BEFORE THE AIR LETS IT BE SEEN. It was raised in one frame (121 ms) at 520 m, and never for a man at the
+       wheel: he drove up to an island with a road on it and nothing else, and the arena came when he got out. Now it is raised
+       a few milliseconds a frame from beyond the haze, driving or not; from the air a little sooner. */
+    var SG=CBZ.sight?CBZ.sight():null, clear=(SG?(SG.horizonReach||SG.reach):520)+R+60;
+    if(dist>Math.min(1500,Math.max(700,clear)))return;
+    if(CBZ.cardUp){ ensureArenaBuilt(); }
+    else {
+      var t0=performance.now(),q;
+      do q=pendingArenaBuild.next(); while(!q.done&&performance.now()-t0<3);
+      if(!q.done)return;
+      pendingArenaBuild=null;
+    }
   }
   if(!promptsWired)wirePrompts();
   // ---- THE HOUSE: full when a card is on, near-empty when it is dark -------

@@ -465,7 +465,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
 <script src="src/core/lodlights.js?v=dark1222a"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
-<script src="src/core/citystream.js?v=nv1223"></script>
+<script src="src/core/citystream.js?v=perf1226b"></script>
 <script src="src/core/seed.js?v=w09290242x"></script>
 <!-- THE MODE CAPABILITY BUS (CBZ.modeHas / worldActors / blastWorldActors).
      Turns "is this the city?" into "may I vault / may I blow up here?", so the
@@ -506,7 +506,7 @@ document.body.appendChild(b);}}catch(e){}})();
      tree spawner lays beside its own pools (CBZ.treeFoot) -->
 <script src="src/world/treefoot.js?v=sight1011"></script>
 <!-- what stands far off until the real thing is built: a streamed place's trees, the snow country's mountains -->
-<script src="src/world/far_stand.js?v=perf1225b"></script>
+<script src="src/world/far_stand.js?v=nv1223e"></script>
 <script src="src/world/forestlook.js?v=wreal0929"></script>
 <script src="src/core/prio.js?v=arch2"></script>
 <script src="src/core/lightpin.js?v=perf1224c"></script>
@@ -645,10 +645,10 @@ document.body.appendChild(b);}}catch(e){}})();
   <!-- ink in skin: tattoo charts for arms / hands / head, profiles, the FP sync; before character.js (its arm UVs read the chart split) -->
   <script src="src/entities/tattoo.js?v=r45a"></script>
   <!-- shoes by role + the ankle they hang on; before character.js (it fits them at build) -->
-  <script src="src/entities/footwear.js?v=r45a"></script>
-  <script src="src/entities/character.js?v=perf1223x"></script>
+  <script src="src/entities/footwear.js?v=rel69"></script>
+  <script src="src/entities/character.js?v=rel69"></script>
   <script src="src/entities/salute.js?v=phone1222a"></script>
-  <script src="src/entities/headwear.js?v=perf1222zg"></script>
+  <script src="src/entities/headwear.js?v=rel69"></script>
   <!-- real jewelry (PBR metal, brilliants, draped link chains, pendants): before watch.js (its metals) and bling.js -->
   <script src="src/entities/jewelry_kit.js?v=perf1222zl+mem1220b"></script>
   <!-- sunglasses FITTED to the head they are worn on (every pair: bling, the detail kit, the portrait, warlord); after character.js + jewelry_kit.js (its street environment) -->
@@ -1024,7 +1024,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/prisonsnitch.js?v=nopitch1022"></script>
 <script src="src/systems/difficulty.js?v=sharkmode1"></script>
 <script src="src/systems/reactions.js?v=moves1222+floors1209+fix1214"></script>
-<script src="src/systems/facial.js?v=r45a+fix1214"></script>
+<script src="src/systems/facial.js?v=rel69+fix1214"></script>
 <script src="src/systems/ambient.js"></script>
 <script src="src/systems/weather.js?v=dark1222e"></script>
 <script src="src/systems/compass.js"></script>
@@ -1373,9 +1373,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/exec_office.js?v=perf1222ze+city1213"></script>
 <script src="src/city/escalators.js?v=r33a"></script>
 <script src="src/city/roofloot.js?v=r49c+roof1206"></script>
-<script src="src/city/beach.js?v=r49c+l3d1205+grass1206+beach1207+gnd1209+mem1220c"></script>
+<script src="src/city/beach.js?v=nv1223e+l3d1205+grass1206+beach1207+gnd1209+mem1220c"></script>
 <script src="src/city/quayside.js?v=perf1223k+sw3+gnd1209"></script>
-<script src="src/city/expansion.js?v=nv1223c+bld1122a+bld1122f+safe1203+shore1205+l3d2veh+grass1206+annexjob1220+front1221"></script>
+<script src="src/city/expansion.js?v=nv1223e+bld1122a+bld1122f+safe1203+shore1205+l3d2veh+grass1206+annexjob1220+front1221"></script>
 <!-- 4d-2. ARCHIPELAGO — worldmap registry + 3 islands + 4 biomes (worldmap.js
      MUST precede every island/biome; world.js runs them via CBZ.cityWorldGeo) -->
 <script src="src/city/worldmap.js?v=perf1222j+city1213&frontier1220"></script>
@@ -1469,12 +1469,12 @@ document.body.appendChild(b);}}catch(e){}})();
      city/speedway_race.js: you walk in and get into a car with F. -->
 <script src="src/race/race_core.js?v=l3drace1205"></script>
 <script src="src/race/race_track.js?v=l3drace1205+gnd1209"></script>
-<script src="src/race/race_venue.js?v=l3drace1205+gnd1209"></script>
+<script src="src/race/race_venue.js?v=nv1223e+gnd1209"></script>
 <script src="src/race/race_physics.js?v=ric0929"></script>
 <script src="src/race/race_ai.js?v=sn1222"></script>
 <script src="src/race/race_session.js?v=cm1222"></script>
 <script src="src/race/race_car.js?v=r187a"></script>
-<script src="src/city/island_speedway.js?v=cm1222+sites3+gnd1209"></script>
+<script src="src/city/island_speedway.js?v=nv1223e+sites3+gnd1209"></script>
 <script src="src/city/speedway_race.js?v=cm1222"></script>
 <!-- six race days, nine drivers, and whose car it is (city/race_season.js) -->
 <script src="src/city/race_season.js?v=r49c"></script>
@@ -1483,8 +1483,8 @@ document.body.appendChild(b);}}catch(e){}})();
      business jet, light single, helicopter variants), shared per type, with
      their gear/surface/door/light animation and a distance LOD. Before every
      module that parks, flies or boards one. -->
-<script src="src/city/airframe_kit.js?v=iphone1201c"></script>
-<script src="src/city/airframes.js?v=perf1223m+sites3"></script>
+<script src="src/city/airframe_kit.js?v=nv1223e"></script>
+<script src="src/city/airframes.js?v=nv1223e+sites3"></script>
 <script src="src/city/island_airport.js?v=word1223+l3d2veh+sites3+fences1213+mem1220c"></script>
 <!-- THE AIRFIELD KIT: CBZ.buildAirfield draws EVERY airfield from one spec
      (runway + ICAO paint, lights, approach lights, PAPI, taxiways, nose-in
@@ -1493,7 +1493,7 @@ document.body.appendChild(b);}}catch(e){}})();
      dressing through the city streamer. island_airport.js (Halloran) and
      airport_capeharbor.js are specs; both builders run at worldgen, after
      this file has parsed. -->
-<script src="src/city/airport_kit.js?v=r36a+pr4-ph8+fit1+sites3+gnd1209+fences1213+mem1220b+mem1220k"></script>
+<script src="src/city/airport_kit.js?v=nv1223e+pr4-ph8+fit1+sites3+gnd1209+fences1213+mem1220b+mem1220k"></script>
 <!-- THE OUTSKIRTS KIT (city/outskirts_kit.js): the desert motel and diner, the farm barn, the snow cabin, the beach carts, built as the real things. Needs airport_kit above; called at worldgen. -->
 <script src="src/city/outskirts_kit.js?v=r55b+gnd1209"></script>
 <!-- WHAT STANDS AT THE EDGE OF A TOWN (city/townkit.js): the church, the school, the water tower, garden sheds, field gates, a village's gateway and compound fences. Needs outskirts_kit above; called by towngen.js at worldgen. -->
@@ -1519,7 +1519,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/basestores.js?v=word1223"></script>
 <script src="src/city/biome_forest.js?v=word1223+bld1122a+nat1206+mem1220e"></script>
 <script src="src/city/biome_farmland.js?v=perf1225a+bld1122a+l3d1205+l3d2veh+nat3"></script>
-<script src="src/city/biome_snow.js?v=nv1223c+bld1122a-ph5+l3d1205+nat3+farmtn3+gnd1209+front1221"></script>
+<script src="src/city/biome_snow.js?v=nv1223e+bld1122a-ph5+l3d1205+nat3+farmtn3+gnd1209+front1221"></script>
 <script src="src/city/snowboard.js?v=word1223"></script>
 <!-- STRATEGIC LAYER part 1 — hardened bunkers (Fort Brandt command shelter
      w/ the nuclear vault + mountain/desert finds). Landmass order 40: after
@@ -1594,8 +1594,8 @@ document.body.appendChild(b);}}catch(e){}})();
      vomitories, roof truss, light rig, jumbotron, instanced crowd);
      arena_fights.js is the FIGHT SURFACES + sim. Both only run at world build,
      so either order works — keep them adjacent, still landmass order 40. -->
-<script src="src/city/arena_venue.js?v=r55b+gnd1209"></script>
-<script src="src/city/arena_fights.js?v=r49c+sites3+gnd1209+mem1220c+mem1220e"></script>
+<script src="src/city/arena_venue.js?v=nv1223e+gnd1209"></script>
+<script src="src/city/arena_fights.js?v=nv1223e+sites3+gnd1209+mem1220c+mem1220e"></script>
 <!-- street hardware kit: signal/lamp prototypes + the additive road light
      pools. Pure builders, no placement; props.js (next) places them. -->
 <script src="src/city/street_hardware.js?v=perf1225a"></script>
@@ -1615,10 +1615,10 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/wallads.js?v=board1223"></script>
 <script src="src/city/mode.js?v=r55b+l3d3tw+fall1208+airhz1220+mem1220m+front1221+mn2"></script>
 <script src="src/city/economy.js?v=perf1224e"></script>
-<script src="src/city/clothes.js?v=r45a+neck1213+armourhats1213"></script>
-<script src="src/city/outfits.js?v=r45a"></script>
+<script src="src/city/clothes.js?v=rel69+neck1213+armourhats1213"></script>
+<script src="src/city/outfits.js?v=rel69"></script>
 <script src="src/entities/dutykit.js?v=anatomy1122"></script>
-<script src="src/entities/wornkit.js?v=r45a"></script>
+<script src="src/entities/wornkit.js?v=rel69"></script>
 <script src="src/city/hunger.js?v=hour1222"></script>
 <!-- THE CITY'S LAW over CBZ.brain: cop perception/hearing, the authority
      ladder (warn/order/cuff), witness reports -> wanted, and the "city-law"
@@ -2242,9 +2242,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/market_square.js?v=mk2205"></script>
 <!-- PEOPLE ON THE STREETS OF THE COUNTRY'S TOWNS (city/town_pavements.js): each built town hands its footways, crossings and doors to the street crowd (streetlife.js), as the Frontier's towns do. -->
 <script src="src/city/town_pavements.js?v=mk2203"></script>
-<script src="src/city/metro_fabric.js?v=nv1223b+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m+gnd1209+city1213+mem1220c"></script>
+<script src="src/city/metro_fabric.js?v=nv1223e+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m+gnd1209+city1213+mem1220c"></script>
 <script src="src/city/metro_ground.js?v=mk2207+grass1206+gnd1209"></script>
-<script src="src/city/metro.js?v=nv1223b+safe1203+l3d3m+city1213+airhz1220+mem1220f+mem1220i+mem1220j+mem1220l+front1221"></script>
+<script src="src/city/metro.js?v=nv1223e+safe1203+l3d3m+city1213+airhz1220+mem1220f+mem1220i+mem1220j+mem1220l+front1221"></script>
 <!-- THE METRO RIVERS ARE EMBANKED (city/riverwalls.js): the river wall, the riverside walk on it as a deck over the water, its parapet, lamps, benches and ladders, through Kingsport and Karvel; metro.js calls it. -->
 <script src="src/city/riverwalls.js?v=sw3"></script>
 <script src="src/city/metro_structs.js?v=sweep1222c+l3d2veh+l3d3m"></script>
@@ -2911,7 +2911,7 @@ document.body.appendChild(b);}}catch(e){}})();
      staffs itself through power.js's protection layer rather than authoring
      guards. After power.js and the biome/continent builders whose empty land
      it claims. Revert with ?cfg_GOV_COMPLEX=0. -->
-<script src="src/city/govcomplex.js?v=nv1223c+bld1122e+bld1122f+grass1206+city1213+mem1220e+mem1220i&frontier1220-nb27"></script>
+<script src="src/city/govcomplex.js?v=perf1226b+bld1122e+bld1122f+grass1206+city1213+mem1220e+mem1220i&frontier1220-nb27"></script>
 <!-- THE PRISON'S OUTER PERIMETER (world/prisonoutside.js): the field past the
      wire, the staff lot and its drivable cars, the outer wall with the
      Executive Mansion's checkpoint for its gate, the break (out of the wire)
@@ -3071,9 +3071,9 @@ document.body.appendChild(b);}}catch(e){}})();
 
 <!-- 4b. game packages: engine registry first, then each packaged venue game
      (after every city system they facade: interactions, worldmap, economy) -->
-<script src="src/core/packages.js?v=rel65b&frontier1220"></script>
+<script src="src/core/packages.js?v=perf1226b&frontier1220"></script>
 <script src="src/games/casino.js?v=more1223"></script>
-<script src="src/games/ocean.js?v=r49c"></script>
+<script src="src/games/ocean.js?v=perf1226b"></script>
 <!-- games/warband.js DELETED 2026-07-29. OWNER: "the whole war band code — it
      was a dumb idea, but it's really what this whole game's point is: get
      enough people recruited, or get enough money, or enough guns, or somehow

@@ -1122,6 +1122,18 @@
      a way in from the road rather than cars materialising inside the grid. */
   const P_STALL_W = 2.74, P_STALL_D = 5.49, P_AISLE = 7.32;
   const P_MODULE = P_STALL_D * 2 + P_AISLE;             // 18.30 m, double-loaded
+  // the rows of a lot and the trees down its planting islands (the builder's, and the far ones before it is built)
+  function parkingPlan(cx, cz, w, d) {
+    const RIM = Math.min(6, Math.max(0, (d - P_MODULE) / 2));
+    const rows = Math.max(1, Math.floor((d - RIM * 2) / P_MODULE)), nStall = Math.max(1, Math.floor((w - 4) / P_STALL_W));
+    const len = nStall * P_STALL_W, span = len - 6, trees = [];
+    if (len > 1.2) for (let r = 0; r < rows; r++) {
+      const z0 = cz - rows * P_MODULE / 2 + P_MODULE * (r + 0.5);
+      if (span >= 12) { const nt = Math.max(2, Math.round(span / 20) + 1); for (let ti = 0; ti < nt; ti++) trees.push([cx - span / 2 + span * (ti / (nt - 1)), z0]); }
+      else if (len >= 8) trees.push([cx, z0]);
+    }
+    return { rows: rows, nStall: nStall, trees: trees };
+  }
   function parkingSea(root, cx, cz, w, d, hex, opts) {
     opts = opts || {};
     slab(root, cx, cz, w, d, M.asphalt, YG);
@@ -1169,13 +1181,9 @@
     // you can only enter by driving over the painted rows. 6 m off each edge
     // (a one-way lane plus a door's clearance) is taken out of the depth
     // before any module is laid, and the modules are centred in what is left.
-    const RIM = Math.min(6, Math.max(0, (d - P_MODULE) / 2));
-    const usable = d - RIM * 2;
-    const rows = Math.max(1, Math.floor(usable / P_MODULE));
-    const grid = rows * P_MODULE;
-    const nStall = Math.max(1, Math.floor((w - 4) / P_STALL_W));
+    const PL = parkingPlan(cx, cz, w, d), rows = PL.rows, grid = rows * P_MODULE, nStall = PL.nStall;
     const gx0 = cx - (nStall * P_STALL_W) / 2;
-    const stripes = [], slots = [], islandTrees = [];
+    const stripes = [], slots = [], islandTrees = PL.trees;
     const islandLen = nStall * P_STALL_W, islandW = 1.2, ikW = 0.18, ikH = 0.18;
     for (let r = 0; r < rows; r++) {
       const z0 = cz - grid / 2 + P_MODULE * (r + 0.5);    // module centreline
@@ -1200,19 +1208,10 @@
         } else {
           slab(root, cx, z0, turfW, turfD, M.lawn, 0.16);
         }
-        const span = islandLen - 6;
-        if (span >= 12) {
-          const nt = Math.max(2, Math.round(span / 20) + 1);
-          for (let ti = 0; ti < nt; ti++) {
-            islandTrees.push([cx - span / 2 + span * (ti / (nt - 1)), z0]);
-          }
-        } else if (islandLen >= 8) {
-          islandTrees.push([cx, z0]);
-        }
       }
     }
     if (islandTrees.length) {
-      trees({ root: root, p: function (px, pz) { return { x: px, z: pz }; } }, islandTrees, false, { y: 0.14, noFoot: true });
+      trees({ root: root, p: function (px, pz) { return { x: px, z: pz }; } }, islandTrees, false, { y: 0.14, noFoot: true, site: _curSite });
     }
     // Flush, non-shadow-casting Tier 3 stall stripes centered at YG + 0.012
     markings(root, bg(0.16, 0.008, P_STALL_D), hex || M.paint, stripes, function () { return YG + 0.012; });
@@ -2728,6 +2727,19 @@
       return tp;
     },
   };
+  // the car parks of a site: [u, v, w, d, the mouth in its kerb] from its middle
+  const SITE_PARKS = {
+    capitol: [[-108, 64, 42, 90], [108, 64, 42, 90]],                                      // x -129..-87 and +87..+129, z +19..+109
+    agency: [[-53, 68, 184, 108, "n", -24], [88, 68, 78, 108, "n", 80]],                    // x -145..+39 and +49..+127, z +14..+122
+    defence: [[-150, 151, 80, 78, "n", -150], [150, 151, 80, 78, "n", 150],                 // x 110..190 either side, z +112..+190
+      [-156, -170, 68, 40, "e", -170], [156, -170, 68, 40, "w", -170]],                     // x 122..190 either side, z -190..-150
+    cityhall: [[0, 42, 52, 50], [-50, 52, 40, 28], [50, 52, 40, 28]],                       // x -26..+26, z +17..+67; x 30..70 either side, z +38..+66
+  };
+  function siteParks(root, id, cx, cz) {
+    for (const q of SITE_PARKS[id]) parkingSea(root, cx + q[0], cz + q[1], q[2], q[3], null,
+      q[4] ? { mouths: [{ edge: q[4], c: (q[4] === "n" || q[4] === "s" ? cx : cz) + q[5], w: 12 }] } : { noKerb: true });
+  }
+  const COURT = 9.9;                               // the Defence HQ courtyard's four trees, from its middle (its inner radius 18, by 0.55)
   function estateTrees(spec, T, dv0, hv, DW) {
     const tp = [];
     if (T.allee) for (let v = dv0 + 12; v < hv - 16; v += 12) for (const s of [-1, 1]) tp.push([s * (DW / 2 + 8.5), v]);
@@ -2746,10 +2758,15 @@
       const T = Object.assign({}, EST_TIER[spec.tier || 3] || EST_TIER[3], spec.security || {}), v1 = spec.forecourt && spec.forecourt.v1;
       pts = estateTrees(spec, v1 == null ? Object.assign(T, { allee: false }) : T, v1, F.hv, spec.driveW || 11);
     }
-    if (pts && pts.length) CBZ.farStand.trees("gov:" + def.id, city.root, pts.map(function (p) {
-      const q = F.p(p[0], p[1]), sc = siteTreeSize(q.x, q.z);
-      return { x: q.x, y: YP, z: q.z, h: 3.6 * sc, top: 9.2 * sc, r: 2.9 * sc, bole: 0.22 * sc, conifer: true, hex: 0x5a8a45, ry: h01(q.x, q.z, 0x7e6) * 6.283 };
-    }));
+    const far = [], put = function (x, z, y, big) {
+      const sc = siteTreeSize(x, z);
+      far.push({ x: x, y: y, z: z, h: (big ? 3.6 : 2.7) * sc, top: (big ? 9.2 : 6.9) * sc, r: (big ? 2.9 : 2.1) * sc, bole: (big ? 0.22 : 0.2) * sc, conifer: true, hex: 0x5a8a45, ry: h01(x, z, 0x7e6) * 6.283 });
+    };
+    for (const p of pts || []) { const q = F.p(p[0], p[1]); put(q.x, q.z, YP, true); }
+    if (def.id === "defence") for (const sx of [-1, 1]) for (const sz of [-1, 1]) put(c.cx + sx * COURT, c.cz + sz * COURT, YP, false);
+    const parks = def.id === "freeport" ? [[site.rect.maxX - 30 - c.cx, (site.side != null ? site.side : freeportSide(city, c.cx, c.cz)) === 1 ? 32 : -32, 32, 52]] : SITE_PARKS[def.id] || [];
+    for (const k of parks) for (const t of parkingPlan(c.cx + k[0], c.cz + k[1], k[2], k[3]).trees) put(t[0], t[1], 0.14, false);
+    if (far.length) CBZ.farStand.trees("gov:" + def.id, city.root, far);
   }
   // TREES from the shared vegetation kit (leaf-card crowns, painted bark) —
   // the same trees the streets use, instanced, each with a trunk collider.
@@ -5390,8 +5407,7 @@
         bollardLine(root, cx, cz + 30, 21.6, new THREE.CylinderGeometry(0.24, 0.28, 1.0, 8), 0.28, 1.0);
         // VISITOR PARKING, one lot per flank, off the ceremonial axis and 2 m
         // clear of the lawns' outer edges at x +/-87.
-        parkingSea(root, cx - 108, cz + 64, 42, 90, null, { noKerb: true }); // x -129..-87, z +19..+109
-        parkingSea(root, cx + 108, cz + 64, 42, 90, null, { noKerb: true }); // x  +87..+129, z +19..+109
+        siteParks(root, "capitol", cx, cz);
         // kerbs round each lot; the mouth is on the cross drive (and, on the west lot, the service lane's)
         for (const s of [-1, 1]) {
           const u0 = s > 0 ? 87 : -129, u1 = s > 0 ? 129 : -87;
@@ -5581,8 +5597,7 @@
         bollardLine(root, cx + 19, cz - 7.2, 80, new THREE.CylinderGeometry(0.2, 0.24, 0.95, 8), 0.24, 0.95);
         // THE PARKING SEAS, off the drive and clear of it by a verge: the
         // aerial photograph of every real one of these is mostly car park
-        parkingSea(root, cx - 53, cz + 68, 184, 108, null, { mouths: [{ edge: "n", c: cx - 24, w: 12 }] }); // x -145..+39, z +14..+122
-        parkingSea(root, cx + 88, cz + 68, 78, 108, null, { mouths: [{ edge: "n", c: cx + 80, w: 12 }] });  // x  +49..+127, z +14..+122
+        siteParks(root, "agency", cx, cz);
         slab(root, cx - 24, cz + 10, 12, 8, M.asphalt, YG);                // the lots' two mouths (z +6..+14)
         slab(root, cx + 80, cz + 10, 12, 8, M.asphalt, YG);
         // Clipped hedges along the boulevard entrance & plaza flanks, plus campus shade trees
@@ -5713,8 +5728,8 @@
         // four courtyard trees: real trunks and crowns (the estates' own)
         if (ci > 14) {
           const FT = estateFrame(c, 0), tp = [];
-          for (const sx of [-1, 1]) for (const sz of [-1, 1]) tp.push([sx * ci * 0.55, sz * ci * 0.55]);
-          trees(FT, tp, false);
+          for (const sx of [-1, 1]) for (const sz of [-1, 1]) tp.push([sx * COURT, sz * COURT]);
+          trees(FT, tp, false, { site: "defence" });
         }
         // ---- THE ENTRANCE PAVILION on the flat north face (z -170..-146),
         // its back bonded 0.1 m into the ring so no slit shows between them;
@@ -5746,10 +5761,7 @@
         // inner edge x=110 the ring reaches only z=+105, and a lot starting at
         // z=+112 clears it along its whole width. Two more sit in the NORTH
         // strip either side of the forecourt, north of the flat face at cz-150.
-        parkingSea(root, cx - 150, cz + 151, 80, 78, null, { mouths: [{ edge: "n", c: cx - 150, w: 12 }] }); // x -190..-110, z +112..+190
-        parkingSea(root, cx + 150, cz + 151, 80, 78, null, { mouths: [{ edge: "n", c: cx + 150, w: 12 }] }); // x +110..+190, z +112..+190
-        parkingSea(root, cx - 156, cz - 170, 68, 40, null, { mouths: [{ edge: "e", c: cz - 170, w: 12 }] }); // x -190..-122, z -190..-150
-        parkingSea(root, cx + 156, cz - 170, 68, 40, null, { mouths: [{ edge: "w", c: cz - 170, w: 12 }] }); // x +122..+190, z -190..-150
+        siteParks(root, "defence", cx, cz);
         floodMast(root, cx - 193, cz + 110, 10);
         floodMast(root, cx + 193, cz + 110, 10);
         floodMast(root, cx - 120, cz - 188, 10);
@@ -5824,9 +5836,7 @@
         // R.maxZ = cz+68 its south), staying inside the ceremonial lamp
         // columns at x +/-28, and TWO more sit on the strip south of the two
         // lawns, which end at cz+36 and left 28 m of empty pad behind them.
-        parkingSea(root, cx, cz + 42, 52, 50, null, { noKerb: true });      // x -26..+26, z +17..+67
-        parkingSea(root, cx - 50, cz + 52, 40, 28, null, { noKerb: true }); // x -70..-30, z +38..+66
-        parkingSea(root, cx + 50, cz + 52, 40, 28, null, { noKerb: true }); // x +30..+70, z +38..+66
+        siteParks(root, "cityhall", cx, cz);
         // the road's throat into the centre lot, a link from it to each side
         // lot, kerbs round all three with the mouths left open, and a flag
         // walk from each side lot up to the plaza

@@ -468,7 +468,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
 <script src="src/core/lodlights.js?v=dark1222a"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
-<script src="src/core/citystream.js?v=nv1223"></script>
+<script src="src/core/citystream.js?v=perf1226b"></script>
 <script src="src/core/seed.js?v=w09290242x"></script>
 <!-- THE MODE CAPABILITY BUS (CBZ.modeHas / worldActors / blastWorldActors).
      Turns "is this the city?" into "may I vault / may I blow up here?", so the
@@ -507,7 +507,7 @@ document.body.appendChild(b);}}catch(e){}})();
      tree spawner lays beside its own pools (CBZ.treeFoot) -->
 <script src="src/world/treefoot.js?v=sight1011"></script>
 <!-- what stands far off until the real thing is built: a streamed place's trees, the snow country's mountains -->
-<script src="src/world/far_stand.js?v=perf1225b"></script>
+<script src="src/world/far_stand.js?v=nv1223e"></script>
 <script src="src/core/prio.js?v=arch2"></script>
 <script src="src/core/lightpin.js?v=perf1224c"></script>
 <script src="src/core/matrixskip.js?v=r41h"></script>
@@ -632,10 +632,10 @@ document.body.appendChild(b);}}catch(e){}})();
   <!-- ink in skin: tattoo charts for arms / hands / head, profiles, the FP sync; before character.js (its arm UVs read the chart split) -->
   <script src="src/entities/tattoo.js?v=r45a"></script>
   <!-- shoes by role + the ankle they hang on; before character.js (it fits them at build) -->
-  <script src="src/entities/footwear.js?v=r45a"></script>
-  <script src="src/entities/character.js?v=perf1223x"></script>
+  <script src="src/entities/footwear.js?v=rel69"></script>
+  <script src="src/entities/character.js?v=rel69"></script>
   <script src="src/entities/salute.js?v=phone1222a"></script>
-  <script src="src/entities/headwear.js?v=perf1222zg"></script>
+  <script src="src/entities/headwear.js?v=rel69"></script>
   <!-- real jewelry (PBR metal, brilliants, draped link chains, pendants): before watch.js (its metals) and bling.js -->
   <script src="src/entities/jewelry_kit.js?v=perf1222zl+mem1220b"></script>
   <!-- sunglasses FITTED to the head they are worn on (every pair: bling, the detail kit, the portrait, warlord); after character.js + jewelry_kit.js (its street environment) -->
@@ -937,7 +937,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/prisonwarden.js?v=police2c"></script>
 <!-- TELLING: what the player saw or heard becomes something he can tell a guard or the warden; an officer checks it, the world changes, the yard finds out. -->
 <script src="src/systems/prisonsnitch.js?v=nopitch1022"></script>
-<script src="src/systems/facial.js?v=r45a+fix1214"></script>
+<script src="src/systems/facial.js?v=rel69+fix1214"></script>
 <script src="src/systems/weather.js?v=dark1222e"></script>
 <script src="src/systems/compass.js"></script>
 <!-- TRADE: your pockets and his on one table (opened by the Trade verb on a person). -->
@@ -1332,8 +1332,8 @@ document.body.appendChild(b);}}catch(e){}})();
      business jet, light single, helicopter variants), shared per type, with
      their gear/surface/door/light animation and a distance LOD. Before every
      module that parks, flies or boards one. -->
-<script src="src/city/airframe_kit.js?v=iphone1201c"></script>
-<script src="src/city/airframes.js?v=perf1223m+sites3"></script>
+<script src="src/city/airframe_kit.js?v=nv1223e"></script>
+<script src="src/city/airframes.js?v=nv1223e+sites3"></script>
 <!-- THE AIRFIELD KIT: CBZ.buildAirfield draws EVERY airfield from one spec
      (runway + ICAO paint, lights, approach lights, PAPI, taxiways, nose-in
      stands with docking jet bridges, the walkable terminal, tower, hangars,
@@ -1422,9 +1422,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- BED COVER: a sleeper goes under a real cloth duvet (systems/bedcover.js). -->
 <script src="src/systems/bedcover.js?v=night1222e"></script>
 <script src="src/city/economy.js?v=perf1224e"></script>
-<script src="src/city/clothes.js?v=r45a+neck1213+armourhats1213"></script>
+<script src="src/city/clothes.js?v=rel69+neck1213+armourhats1213"></script>
 <script src="src/entities/dutykit.js?v=anatomy1122"></script>
-<script src="src/entities/wornkit.js?v=r45a"></script>
+<script src="src/entities/wornkit.js?v=rel69"></script>
 <!-- THE CITY'S LAW over CBZ.brain: cop perception/hearing, the authority
      ladder (warn/order/cuff), witness reports -> wanted, and the "city-law"
      act executor. Pure logic; wanted.js and police.js bind into it. -->
@@ -1927,9 +1927,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/market_square.js?v=mk2205"></script>
 <!-- PEOPLE ON THE STREETS OF THE COUNTRY'S TOWNS (city/town_pavements.js): each built town hands its footways, crossings and doors to the street crowd (streetlife.js), as the Frontier's towns do. -->
 <script src="src/city/town_pavements.js?v=mk2203"></script>
-<script src="src/city/metro_fabric.js?v=nv1223b+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m+gnd1209+city1213+mem1220c"></script>
+<script src="src/city/metro_fabric.js?v=nv1223e+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m+gnd1209+city1213+mem1220c"></script>
 <script src="src/city/metro_ground.js?v=mk2207+grass1206+gnd1209"></script>
-<script src="src/city/metro.js?v=nv1223b+safe1203+l3d3m+city1213+airhz1220+mem1220f+mem1220i+mem1220j+mem1220l+front1221"></script>
+<script src="src/city/metro.js?v=nv1223e+safe1203+l3d3m+city1213+airhz1220+mem1220f+mem1220i+mem1220j+mem1220l+front1221"></script>
 <!-- THE METRO RIVERS ARE EMBANKED (city/riverwalls.js): the river wall, the riverside walk on it as a deck over the water, its parapet, lamps, benches and ladders, through Kingsport and Karvel; metro.js calls it. -->
 <script src="src/city/riverwalls.js?v=sw3"></script>
 <script src="src/city/metro_structs.js?v=sweep1222c+l3d2veh+l3d3m"></script>
@@ -2647,7 +2647,7 @@ document.body.appendChild(b);}}catch(e){}})();
 
 <!-- 4b. game packages: engine registry first, then each packaged venue game
      (after every city system they facade: interactions, worldmap, economy) -->
-<script src="src/core/packages.js?v=rel65b&frontier1220"></script>
+<script src="src/core/packages.js?v=perf1226b&frontier1220"></script>
 <!-- games/warband.js DELETED 2026-07-29. OWNER: "the whole war band code — it
      was a dumb idea, but it's really what this whole game's point is: get
      enough people recruited, or get enough money, or enough guns, or somehow

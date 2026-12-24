@@ -27,6 +27,8 @@
   if (!CBZ || !THREE) return;
   const GIVE_S = 1.5, STEP_MS = 3, FAR_AWAY = 1e9;
   let played = 0;
+  const LEAVE_MS = 700;
+  const whens = []; let whenT = 0;
   const stands = new Map(), early = new Map(), queue = [];
 
   function open(key) {
@@ -55,7 +57,8 @@
     stands.forEach(function (S) {
       const here = typeof S.obj === "function" ? !!S.obj() : !!(S.obj && hangs(S.obj));
       // parked, the real thing is gone at once, and so its copy is there at once
-      S.k = here ? (S.shown > 0 ? step(S.k, 1, dt) : 1) : 0;        // (nothing stood in for it yet: it is simply there)
+      const goes = S.leave && performance.now() - S.leave < LEAVE_MS;
+      S.k = here ? goes ? step(S.k, 0, dt) : (S.shown > 0 ? step(S.k, 1, dt) : 1) : 0;        // (nothing stood in for it yet: it is simply there)
       S.shown = S.far.length ? step(S.shown, 1, dt) : here ? 1 : 0;
       S.near.value = S.shown < 1 && here && S.far.length ? Math.max(S.k, 1 - S.shown) : S.k;
       S.gone.value = 1 - (1 - S.k) * S.shown;
@@ -74,6 +77,13 @@
     const card = !!CBZ.cardUp && !!CBZ.game && CBZ.game.state === "playing";
     if (!card && !quick) played += dt;
     const share = card ? 24 : quick ? 0 : played < 4 ? (CBZ.frameWorkMs < 14 ? 1 : 0) : STEP_MS;
+    if (whens.length && SG && !CBZ.cardUp && CBZ.game && CBZ.game.state === "playing" && performance.now() > whenT) {
+      whenT = performance.now() + 1000;
+      for (let i = whens.length - 1; i >= 0; i--) {
+        const r = whens[i].r, d = Math.hypot(Math.max(r.minX - SG.x, 0, SG.x - r.maxX), Math.max(r.minZ - SG.z, 0, SG.z - r.maxZ));
+        if (d < (SG.horizonReach || SG.reach) + 400) queue.push(whens.splice(i, 1)[0].gen);
+      }
+    }
     if (queue.length && share > 0) {
       const t0 = performance.now();
       try { do { if (queue[0].next().done) { queue.shift(); break; } } while (performance.now() - t0 < share); }
@@ -138,8 +148,22 @@
     real: function (key, o) { early.set(key, o); const S = stands.get(key); if (S) S.real(o); },
     // (a phone builds its places as it comes to them; elsewhere they stand from the start)
     wanted: function () { return !!(CBZ.slice && CBZ.slice.stream && CBZ.sliceAt); },
+    /* A PLACE GOES THE WAY IT CAME: before the streamer puts it away its stand-ins are back (core/citystream.js takeOut asks,
+       ten times a second; not asked again, it stays). -> the stands whose real thing hangs under these objects */
+    under: function (objs) {
+      const tops = new Set(), out = []; for (const it of objs || []) if (it && it.o) tops.add(it.o);
+      stands.forEach(function (S) { let p = S.far.length && S.obj && typeof S.obj !== "function" ? S.obj : null, n = 0; while (p && n++ < 12) { if (tops.has(p)) { out.push(S); return; } p = p.parent; } });
+      return out;
+    },
+    leave: function (list) {
+      let still = false; const now = performance.now();
+      for (const S of list) if (S.k > 0 && S.shown > 0) { S.leave = now; still = true; }
+      return still;
+    },
     later: function (gen) { queue.push(gen); },
-    tick: tick, stands: stands, queue: queue,
+    // the same, once the eye is so near to a rectangle that what stands in it will soon be seen
+    when: function (rect, gen) { whens.push({ r: rect, gen: gen }); },
+    tick: tick, stands: stands, queue: queue, whens: whens,
   };
   if (CBZ.onAlways) CBZ.onAlways(97.35, tick);
 })();

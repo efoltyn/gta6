@@ -800,6 +800,9 @@
         tIM.castShadow = true; cIM.castShadow = true; tIM.receiveShadow = cIM.receiveShadow = true;
         tIM.name = "beach-palm-trunks"; cIM.name = "beach-palm-crowns";
         tIM.userData.beach = cIM.userData.beach = "palm";
+        // (made with the world, and never put away again: a wood is horizon, core/slice.js isHorizon. Parked with their cell
+        // of the shore they came back in his sight at three hundred metres)
+        tIM.userData.sceneryScale = cIM.userData.sceneryScale = true;
         const tb = TREES2 && CBZ.treeGeoBounds ? CBZ.treeGeoBounds(tg) : null;
         const cb = TREES2 && CBZ.treeGeoBounds ? CBZ.treeGeoBounds(cg) : null;
         mine.forEach(function (p, k) {

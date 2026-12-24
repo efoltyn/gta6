@@ -534,12 +534,15 @@
   // ---------------------------------------------------------------------------
   //  MERGE — ONE indexed geometry from many (position/normal/uv)
   // ---------------------------------------------------------------------------
-  function merge(list) {
+  function merge(list) { const it = mergeSteps(list); let r = it.next(); while (!r.done) r = it.next(); return r.value; }
+  // (a few parts at a time)
+  function* mergeSteps(list) {
     list = list.filter(Boolean);
     if (!list.length) return null;
     let nv = 0, ni = 0;
+    let nm = 0;
+    for (const g of list) if (!g.attributes.normal) { g.computeVertexNormals(); nm += g.attributes.position.count; if (nm > 3000) { nm = 0; yield; } }
     const parts = list.map(function (g) {
-      if (!g.attributes.normal) g.computeVertexNormals();
       const c = g.attributes.position.count;
       const ix = g.index ? g.index.array : null;
       nv += c; ni += ix ? ix.length : c;
@@ -551,8 +554,10 @@
     const U = new Float32Array(nv * 2);
     const I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
     let vo = 0, io = 0;
+    let since = 0;
     for (const q of parts) {
       const g = q.g;
+      if ((since += q.c) > 4000) { since = 0; yield; }
       P.set(g.attributes.position.array.subarray(0, q.c * 3), vo * 3);
       if (mob) {
         const na = g.attributes.normal.array;
@@ -568,12 +573,14 @@
       else { for (let k = 0; k < q.c; k++) I[io + k] = vo + k; io += q.c; }
       vo += q.c;
     }
+    yield;
     for (const q of parts) q.g.dispose();
     const out = new THREE.BufferGeometry();
     out.setAttribute("position", new THREE.BufferAttribute(P, 3));
     out.setAttribute("normal", new THREE.BufferAttribute(N, 3, mob));
     out.setAttribute("uv", new THREE.BufferAttribute(U, 2));
     out.setIndex(new THREE.BufferAttribute(I, 1));
+    yield;
     out.computeBoundingBox(); out.computeBoundingSphere();
     if (mob && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(out, ["normal", "uv"]);
     return out;
@@ -584,6 +591,7 @@
     return {
       put: function (key, g) { if (!g) return g; let a = m.get(key); if (!a) m.set(key, a = []); a.push(g); return g; },
       bake: function () { const out = {}; m.forEach(function (list, k) { out[k] = merge(list); }); m.clear(); return out; },
+      bakeSteps: function* () { const out = {}, all = Array.from(m); m.clear(); for (const q of all) { out[q[0]] = yield* mergeSteps(q[1]); yield; } return out; },
       keys: function () { return Array.from(m.keys()); },
     };
   }

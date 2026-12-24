@@ -1401,7 +1401,8 @@
      over with core/sight.js's crossfade (city/island_speedway.js). */
   const NOISE_MEAN = [0.769, 0.769, 0.769];       // what build()'s "race-venue-noise" averages to (linear); the check paints it
   const FAR = { step: 16, canopy: 12, t1: 5, t2: 6 };   // metres between stations on a straight / along a canopy; rows per coarse step
-  function far(THREE, core, opts) {
+  function far(THREE, core, opts) { const it = farSteps(THREE, core, opts); let r = it.next(); while (!r.done) r = it.next(); return r.value; }
+  function* farSteps(THREE, core, opts) {
     opts = opts || {};
     const hi = opts.quality !== "low";
     const D = core.DIMS, L = D.L, PIT = core.PIT, SP = spec(core), TINT = K.FAR_TINT, FN = K.fenceSpec(core);
@@ -1428,6 +1429,7 @@
       };
     };
 
+    yield;
     // ---- stations round the lap: FAR.step on the straights, closer in the turns, and every place the section changes
     const sam = [];
     {
@@ -1438,6 +1440,7 @@
       sam.push(L + sam[0]);
     }
 
+    yield;
     // ---- the infield grass first: every overlay on it is drawn after it, and wins its ties
     {
       const contour = [];
@@ -1449,11 +1452,13 @@
       }
     }
 
+    yield;
     // ---- the bowl, station to station ---------------------------------------------------------
     const TRD = STAND.TREAD, RS = STAND.RISER;
     // a tread of the far tier is concrete strip + seat, less the stair aisles; its riser is the seat backs where build() draws them
     const seatShare = (TRD - 0.3) / TRD * (1 - 2 * AISLE.hw / AISLE.pitch), backShare = hi ? 0.44 / RS : 0;
     for (let i = 0; i < sam.length - 1; i++) {
+      if (i % 8 === 7) yield;
       const s0 = sam[i], s1 = sam[i + 1], sm = (s0 + s1) / 2;
       standSection(core, s0, secA); standSection(core, s1, secB);
       const iw = inw(sm), ow = nrm(sm);
@@ -1522,6 +1527,7 @@
       st.quad(W3(s, u, secA.wallTop + 0.7), W3(s + len, u, secB.wallTop + 0.7), W3(s + len, u, secB.wallTop + 3.0), W3(s, u, secA.wallTop + 3.0), TINT.sponsors[k % 8], inw(s + len / 2));
     }
 
+    yield;
     // ---- canopies between the towers ------------------------------------------------------------
     for (const [s0, s1] of canopySpans(core, spots)) {
       const n = Math.max(2, Math.ceil((s1 - s0) / FAR.canopy)), uB = STAND.uBack - 0.1, uF = STAND.uTop - CANOPY.reach;
@@ -1536,8 +1542,10 @@
       }
     }
 
+    yield;
     // ---- light towers: the mast, the bank, its lamps and its halo, as build() draws them ---------
     for (const sp of spots) {
+      yield;
       const TP = towerPose(core, sp), HW = LAMP.HW, HH = LAMP.HH, X = TP.X, Y = TP.Y, Z = TP.Z;
       st.beam(TP.p0, TP.p1, 0.42, V(PAINT.mast));
       st.beam(TP.p1, TP.neck, 0.2, V(PAINT.mast), 3);
@@ -1547,6 +1555,7 @@
       halo.quad(BF.halo[0], BF.halo[1], BF.halo[2], BF.halo[3], white, Z, [0, 0, 1, 0, 1, 1, 0, 1]);
     }
 
+    yield;
     // ---- the main gate: the lit recess, its piers and the slab over the plaza -----------------------
     {
       const uO = SP.outerU(0), Wd = GATE.hw * 2, Hd = GATE.h, f = LFs(0, 0), yaw = core.frame(0, F2).yaw;
@@ -1555,6 +1564,7 @@
       const p = f.P(0, uO + 3.2, Hd + 0.3); st.box(p[0], p[1], p[2], 6.4, 0.6, Wd + 5, yaw, V(PAINT.gateSlab));
     }
 
+    yield;
     // ---- the infield -------------------------------------------------------------------------------
     {
       const G = SP.tunnel.garage, GS = garageSpan(core), g0 = GS[0], g1 = GS[1];
@@ -1628,6 +1638,7 @@
         for (const [y0, y1] of [[0.55, 3.45], [4.35, 7.35]]) gl.quad(f.P(-12.8, 4.71, y0), f.P(12.8, 4.71, y0), f.P(12.8, 4.71, y1), f.P(-12.8, 4.71, y1), PAINT.mediaGlass[y0 < 1 ? 0 : 1], f.Z); }
     }
 
+    yield;
     // ---- emit: four meshes --------------------------------------------------------------------------
     const group = new THREE.Group(); group.name = "race_venue_far";
     const T = { halo: haloTex(THREE), link: K.linkTex(THREE) };
@@ -1644,6 +1655,7 @@
     const stats = { draws: 0, tris: 0, verts: 0, towers: spots.length, stations: sam.length - 1, bbox: null };
     const box = new THREE.Box3();
     for (const [key, me] of [["struct", st], ["link", ln], ["glow", gl], ["halo", halo]]) {
+      yield;
       if (!me.nv) continue;
       M[key].name = "race-far-" + key;
       const mesh = new THREE.Mesh(me.geometry(THREE, { noUV: key === "struct" || key === "glow" }), M[key]);
@@ -1663,7 +1675,7 @@
     return { group, materials: [M.struct, M.link, M.glow, M.halo], stats, dispose };
   }
 
-  const api = { build, buildSteps, far, spec, CANOPY, SUITE_H, NOISE_MEAN, FAR };
+  const api = { build, buildSteps, far, farSteps, spec, CANOPY, SUITE_H, NOISE_MEAN, FAR };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (root) {
     const CBZ = root.CBZ = root.CBZ || {};

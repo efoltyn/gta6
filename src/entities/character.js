@@ -2165,7 +2165,7 @@
   }
   // life: 0 none, 1 a day's growth (a man's), 2 hard living, 3 that, in a hood's shadow
   function skullGeometry(F, ni, tier, life) {                // tier: 0 near, 1 far, 2 middle
-    const stub = life >= 1 && F.id === "m", hard = life === 2 || life === 3, hood = life === 3, lined = life === 4, scar = life === 5;
+    const stub = life >= 1 && F.id === "m", hard = life === 2 || life === 3 || life === 6, hood = life === 3, lined = life === 4, scar = life === 5 || life === 6;
     const far = tier === 1, H = far ? HEAD_GRID.far : tier === 2 ? HEAD_GRID.mid : HEAD_GRID.near, R = 0.18, C = 0.12;
     const gx = H.x.slice(1).reverse().map((v) => -v).concat(H.x), gy = (lined && !tier ? H.u.filter((v) => v < 0.40 || v > 0.48).concat([0.409, 0.426, 0.442, 0.458, 0.474]).sort((a, b) => a - b) : H.u).map((v) => v - 0.30), gz = H.z,      // (a forehead with lines has rows to put them in)
       L = [gx, gy, gz];
@@ -2295,8 +2295,8 @@
     const ni = Math.max(0, Math.min(2, nose | 0));
     tier = tier === true ? 1 : tier | 0;
     const far = tier > 0;                                    // (the ears and the neck of a small head are the light ones)
-    const st = shade >= 4 ? (far ? 0 : shade | 0) : shade >= 2 ? shade | 0 : (shade && !far && fk === "m" ? 1 : 0);
-    return shared("head|" + fk + "|" + ni + (tier === 1 ? "|far" : tier === 2 ? "|mid" : "|near") + (st ? ["", "|stubble", "|hard", "|hood", "|lined", "|scar"][st] : ""), function () {
+    const st = shade === 6 && far ? 2 : shade >= 4 ? (far ? 0 : shade | 0) : shade >= 2 ? shade | 0 : (shade && !far && fk === "m" ? 1 : 0);
+    return shared("head|" + fk + "|" + ni + (tier === 1 ? "|far" : tier === 2 ? "|mid" : "|near") + (st ? ["", "|stubble", "|hard", "|hood", "|lined", "|scar", "|hardscar"][st] : ""), function () {
       const F = HEAD_FORMS[fk];
       const parts = [skullGeometry(F, ni, tier, st)];
       // EARS — a real ear each side (see earGeometry), inside HAIR_EAR
@@ -2420,7 +2420,7 @@
   const _eyeMats = Object.create(null);
   // raw: a drinker's eye, the white gone yellow and the veins up
   function eyeMat(hex, raw) {
-    const ek = raw ? hex + "|raw" : hex;
+    const ek = raw ? hex + "|" + (raw === true ? "raw" : raw) : hex;
     let m = _eyeMats[ek];
     if (m) return m;
     let map = null;
@@ -2473,6 +2473,8 @@
           x.beginPath(); x.arc(C, C, rI - 1.3, 0, 6.2832); x.stroke();
           // pupil
           x.fillStyle = "#050404"; x.beginPath(); x.arc(C, C, rP, 0, 6.2832); x.fill();
+          // (a blind one: a skin of milk over all of it)
+          if (raw === "blind") { gr = x.createRadialGradient(C, C, 0, C, C, rI + 2); gr.addColorStop(0, "rgba(222,226,222,0.94)"); gr.addColorStop(0.7, "rgba(204,211,210,0.86)"); gr.addColorStop(1, "rgba(200,196,180,0.55)"); x.fillStyle = gr; x.beginPath(); x.arc(C, C, rI + 2, 0, 6.2832); x.fill(); }
           // catch-light (upper left as you look at the face) + a faint second
           x.fillStyle = "rgba(255,255,255,0.92)"; x.beginPath(); x.arc(C - 4.6, C - 5.2, 2.3, 0, 6.2832); x.fill();
           x.fillStyle = "rgba(255,255,255,0.45)"; x.beginPath(); x.arc(C + 3.8, C + 3.4, 1.1, 0, 6.2832); x.fill();
@@ -2522,7 +2524,7 @@
   function lidGeometry(kind, shape, form, mid, life) {
     const fk = FACE[form] ? form : "m";
     const si = Math.max(0, Math.min(2, shape | 0));
-    const dark = life === 3 ? 0.95 : life === 2 ? 0.30 : 0;       // (the skin round them is: headGeometry's shade)
+    const dark = life === 3 ? 0.95 : life === 2 || life === 6 ? 0.30 : 0;       // (the skin round them is: headGeometry's shade)
     return shared("lid|" + kind + "|" + si + "|" + fk + (mid ? "|mid" : "") + (dark ? "|" + dark : ""), function () {
       const S = lidShape(si, fk), R = eyeR(fk);
       const up = kind === "U";
@@ -12529,7 +12531,10 @@
      the beard's, on a man who had none.
        hair     a HAIR_STYLES id        hairHex, beardHex   colours
        beard    a beard style (men)     teeth  "bad"
-       life     2 hard living, 3 in a hood's shadow (headGeometry's shade)
+       life     2 hard living, 3 in a hood's shadow, 6 hard living and an old scar
+                (headGeometry's shade)
+       blind    -1 / 1 the eye on that side has gone white
+       tic      "mutter" talks to nobody, "twitch", "stare" (systems/facial.js)
        stoop    rad he is bent forward  limp   {side, sev} an old one
        lip      a painted mouth (the stage)
      null puts back what he was built with (a pooled body is somebody else now). */
@@ -12568,8 +12573,10 @@
     if (M && M.teethUp && !!rig._badTeeth !== bad) { rig._badTeeth = bad; M.teethUp.geometry = teethGeometry("U", bad); M.teethLow.geometry = teethGeometry("L", bad); M.teethUp.material = M.teethLow.material = cmat(bad ? TEETH_BAD : TEETH); }
     // the eyes under it, and the lips the cold has split
     const em = F.eyeL && F.eyeL.material; if (was.eye === undefined) { was.eye = em; was.lip = F.mouth.material; }
-    const tired = !!(g && (g.life === 2 || g.life === 3)), ik = tired && was.eye ? Object.keys(_eyeMats).find((k) => _eyeMats[k] === was.eye) : null;
+    const tired = !!(g && (g.life === 2 || g.life === 3 || g.life === 6)), ik = tired && was.eye ? Object.keys(_eyeMats).find((k) => _eyeMats[k] === was.eye) : null;
     F.eyeL.material = F.eyeR.material = ik != null && ik.indexOf("|") < 0 ? eyeMat(+ik, true) : was.eye;
+    if (g && g.blind && was.eye) (g.blind < 0 ? F.eyeL : F.eyeR).material = eyeMat(0xb4c0c4, "blind");
+    R.tic = g && g.tic || undefined;
     F.mouth.material = F.lipLow.material = g && g.lip != null ? cmat(g.lip) : tired ? cmat(mixHex(mixHex(lipTone(rig.skinTone, "m"), rig.skinTone, 0.45), 0x3a2620, R.shade >= 3 ? 0.45 : 0.24)) : was.lip;
     R.heavy = tired ? 0.17 : 0;
     // how he stands and walks

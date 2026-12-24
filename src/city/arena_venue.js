@@ -225,11 +225,14 @@ CBZ.arenaVenue = {
        floorSeatRings  [{x,z,r0,rings}] loose ringside chairs on the floor
      returns a handle: {root, seatSlots, floorSlots, colliders, platforms,
        metrics, board(a,b,c), tick(distToPlayer, dt)}                        */
-  build: function (spec) {
+  build: function (spec) { var it = this.buildSteps(spec), r = it.next(); while (!r.done) r = it.next(); return r.value; },
+  // (a piece at a time: a phone raises the bowl while he drives up to it, city/arena_fights.js)
+  buildSteps: function* (spec) {
     if (!CFG.ARENA_VENUE_V2) return null;
 
     var root = spec.root, CX = spec.cx, CZ = spec.cz, PY = spec.py;
 
+    yield;
     // ---------------------------------------------------------- PLAN GEOMETRY
     // The bowl is the OFFSET of a rectangle: a rounded rectangle whose straight
     // runs are axis-aligned (so every deck row registers as an exact AABB
@@ -297,6 +300,7 @@ CBZ.arenaVenue = {
     // Precomputed plan: DECK_F[r] = front edge of row r's walkable deck,
     // DECK_D[r] = its depth (tread, plus the cross-aisle where one is folded in).
     var DECK_F = [], DECK_D = [], ROW_Y = [], TREAD = [], CVAL = [];
+    yield;
     (function () {
       var d = D0;
       for (var r = 0; r < ROWS; r++) {
@@ -378,6 +382,7 @@ CBZ.arenaVenue = {
     var VOM_D_OUT = D_BACK + 0.5;
     var VOM_D_COVER = rowD(NOTCH_HI + 1);        // 26.7 — tunnel roof starts here
 
+    yield;
     // ------------------------------------------------------------------ ROOT
     var V = new THREE.Group();
     V.name = "ironjaw-arena";
@@ -437,6 +442,7 @@ CBZ.arenaVenue = {
       return m;
     }
 
+    yield;
     // ---------------------------------------------------- instanced box pools
     var UNIT = new THREE.BoxGeometry(1, 1, 1);
     var TINT = tintUnitBox();
@@ -446,7 +452,7 @@ CBZ.arenaVenue = {
     var realityExtras = [];
     function pool(name, color, opts) { pools[name] = { items: [], color: color, opts: opts || {} }; }
     function put(name, it) { pools[name].items.push(it); }
-    function flushPools() {
+    function* flushPools() {
       for (var k in pools) {
         var p = pools[k], items = p.items;
         if (!items.length) continue;
@@ -462,6 +468,7 @@ CBZ.arenaVenue = {
         var M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(),
             v = new THREE.Vector3(), s = new THREE.Vector3(), col = new THREE.Color();
         for (var i = 0; i < items.length; i++) {
+          if ((i & 511) === 511) yield;
           var it = items[i];
           // r128's default Euler order is XYZ, i.e. R = RX·RY·RZ — so an `rx`
           // alongside a yaw is a rotation about the WORLD x axis and a body
@@ -503,6 +510,7 @@ CBZ.arenaVenue = {
     pool("tile", 0xffffff, { tint: true });    // washroom tile, counters, mattresses (tinted per box)
     pool("wood", 0x7a5432);
 
+    yield;
     // ------------------------------------------------ ring-walk primitives
     // Every ring in this venue (decks, risers, walls, roof bands, seats,
     // banners) is walked by these helpers, so nothing can drift out of plan.
@@ -595,6 +603,7 @@ CBZ.arenaVenue = {
       });
     }
 
+    yield;
     // ================================================================== FLOOR
     // One concrete apron disc for the island top plus a coarse AABB stack that
     // makes it a real walkable surface. (The old plaza registered nothing at
@@ -649,6 +658,7 @@ CBZ.arenaVenue = {
       }
       return out;
     })();
+    yield;
     (function () {
       var bands = APRON_BANDS;
       var prev = 0;
@@ -669,6 +679,7 @@ CBZ.arenaVenue = {
     // the skirt as the slope it is drawn as, so the rim is solid from outside
     // and walkable anywhere it is drawn walkable. The staircase stays: the
     // site fence (arena_fights.js) is laid off metrics.apron.
+    yield;
     (function () {
       var ring = frustumPlats(CX, CZ, PY, DECK_R, DECK_RB, DECK_H, DECK_SEGS, PY - DECK_H, DECK_R - 12);
       for (var i = 0; i < ring.length; i++) {
@@ -682,6 +693,7 @@ CBZ.arenaVenue = {
     floorDisc.receiveShadow = true;
     V.add(floorDisc);
 
+    yield;
     // ============================================================ BOWL FRONT
     // 3-unit ringside barrier. FULL-height collider (no y0/y1) so nothing steps
     // over it; row 0's deck begins immediately behind its outer face.
@@ -723,6 +735,7 @@ CBZ.arenaVenue = {
       }
     }
 
+    yield;
     // ============================================================ SEATING BOWL
     var seatRecords = [];       // {x,y,z,yaw,row,tier}
     // ---- SEAT GEOMETRY IS DECLARED, NOT GUESSED -----------------------------
@@ -797,6 +810,7 @@ CBZ.arenaVenue = {
     var SOLID_STAND = CFG.ARENA_STAND_SOLID !== false;
     var standColliders = 0;
     for (var r = 0; r < ROWS; r++) {
+      yield;
       (function (r) {
         var df = deckFront(r), dd = deckDepth(r), dy = rowY(r), cut = notchRow(r);
         var vp = cut ? 1.8 : 7.0;      // fine sampling only where we must cut
@@ -924,6 +938,7 @@ CBZ.arenaVenue = {
       })(r);
     }
 
+    yield;
     // ---------------- handrails: every cross-aisle + the front and the back ---
     // ALL THREE ARE REAL COLLIDERS. They used to be pure decoration — put()
     // only, no solid() — so you walked straight through the barrier at the top
@@ -1014,11 +1029,13 @@ CBZ.arenaVenue = {
       ringSolid(D_TOP + 0.62, 0.6, TOP_Y, TOP_Y + 1.4, { pitch: 5.0, pool: "concrete" });
     })();
 
+    yield;
     // ---------------- aisle step treads (two half-risers per row) ------------
     // Each tread is its own platform at its drawn top: they stand 0.105 and
     // 0.315 above the row deck, and with only the deck registered your feet
     // were inside them. Tread depth comes from treadOf(r), so the steps stay
     // glued to a variable rake instead of a frozen 1.30.
+    yield;
     (function () {
       function aisleSteps(side, key) {
         for (var r2 = 1; r2 < ROWS; r2++) {
@@ -1056,6 +1073,7 @@ CBZ.arenaVenue = {
       for (i = 0; i < AIS_Z.length; i++) { aisleSteps("zp", CX + AIS_Z[i]); aisleSteps("zn", CX + AIS_Z[i]); }
     })();
 
+    yield;
     // ---------------- aisle LINKS (CBZ.stairs) --------------------------------
     // The rows are 0.42 apart, so a body already walks an aisle deck to deck;
     // what nobody could do was PLAN it — navgrid is 2-D, and a steward sent
@@ -1065,6 +1083,7 @@ CBZ.arenaVenue = {
     // landing -> aisle -> cross-aisle -> aisle. An aisle that carries a
     // vomitory is skipped through its notch band (rows XROW+1..XROW+2 are
     // cut there; that stretch is the tunnel mouth, not an aisle).
+    yield;
     (function () {
       if (!CBZ.stairs) return;
       var stops = [0];
@@ -1105,6 +1124,7 @@ CBZ.arenaVenue = {
       }
     })();
 
+    yield;
     // =========================================================== UNDER-STAND
     // Rear skirt wall closing the under-stand volume, with vomitory + main-gate
     // openings. Everything behind the bowl front is sealed except those tunnels.
@@ -1138,7 +1158,9 @@ CBZ.arenaVenue = {
       skip: function (s) { return (isStraight(s.side) && vomGap(s, VOM_HW + 0.2)) || gateGap(s, GATE_HW + 0.2) || roomGap(s); }
     });
 
+    yield;
     // ------------------------------------------------ vomitory ramps + walls
+    yield;
     (function () {
       function vomFlight(a, ya, b, yb) {
         var f = CBZ.stairs && CBZ.stairs.flight({
@@ -1246,10 +1268,12 @@ CBZ.arenaVenue = {
       }
     })();
 
+    yield;
     // ------------------------------------------- grand west entrance tunnel
     // Runs flat at floor level from outside the facade, under the -x stand,
     // through the bowl-front opening and onto the arena floor. The causeway
     // arrives on this axis, so this is the walk-in every player takes.
+    yield;
     (function () {
       var xOuter = CX - A - D_FACE - 6, xInner = CX - A - D0 + 0.5;
       var midX = (xOuter + xInner) / 2, lenX = Math.abs(xInner - xOuter);
@@ -1272,6 +1296,7 @@ CBZ.arenaVenue = {
       }
     })();
 
+    yield;
     // ================================================================ FACADE
     function facadePortal(s) {
       if (gateGap(s, GATE_HW + 1.4)) return true;
@@ -1303,6 +1328,7 @@ CBZ.arenaVenue = {
     // arc walk and the box height come from the same plan values the facade
     // geometry above is built from, so the proxy cannot drift from the wall.
     // ~36 invisible boxes, still nothing next to the losgrid's 17k meshes.
+    yield;
     (function () {
       var df2 = D_OUT + 1;
       var full = CFG.ARENA_LOS_FULL !== false;
@@ -1336,6 +1362,7 @@ CBZ.arenaVenue = {
       // from inside), which is worse than letting a stray round cross the bowl.
     })();
 
+    yield;
     // ---------------------------------------- rear concourse: roof + columns
     walkRing(D_OUT - CONC / 2, 7.0, function (s) {
       put("concrete", { x: s.x, y: CONC_CEIL, z: s.z, sx: s.len + 0.1, sy: 0.35, sz: CONC + 1.0, ry: s.yaw });
@@ -1347,12 +1374,14 @@ CBZ.arenaVenue = {
       solid(s.x - 0.45, s.z - 0.45, s.x + 0.45, s.z + 0.45, PY, CONC_CEIL);
     });
 
+    yield;
     // ------------------------------------- rooms under the stands (ROOMS above)
     // Each room is drawn in its own frame: u = metres in from the skirt
     // wall's inner face (toward the floor), v = the coordinate along the
     // straight, y = metres above the concourse floor. The skirt chords the
     // room replaced are rebuilt here as a front wall with real openings: a
     // door you walk through, a serving hatch over a counter.
+    yield;
     (function () {
       var RD = 6.5, RH = 3.4, OPEN_TOP = 2.5, WALL_TOP = TOP_Y + 0.6 - PY;
       var signs = [];
@@ -1650,10 +1679,12 @@ CBZ.arenaVenue = {
       }
     })();
 
+    yield;
     // ==================================================== ROOF + TRUSS + RIG
     // Cantilevered canopy over the STANDS ONLY: the floor stays open to the
     // sky, so the sun/shadow pass still lights the ring and the bowl doesn't
     // turn into an unlit black box.
+    yield;
     (function () {
       var span = CANOPY_OUT - CANOPY_IN;
       var bands = 4, bw = span / bands;
@@ -1688,6 +1719,7 @@ CBZ.arenaVenue = {
     })();
 
     // ------- lighting gantry: two straight trusses spanning the arena floor
+    yield;
     (function () {
       var span = A + D0 - 3;
       var lines = [CZ - 22, CZ + 22];
@@ -1717,7 +1749,9 @@ CBZ.arenaVenue = {
       }
     })();
 
+    yield;
     // ---------------------------------------------------------- real lights
+    yield;
     (function () {
       if (!CFG.ARENA_LIGHT_RIG) return;
       var q = (CBZ.qualityLevel == null ? 3 : CBZ.qualityLevel);
@@ -1738,6 +1772,7 @@ CBZ.arenaVenue = {
       }
     })();
 
+    yield;
     // ============================================================= JUMBOTRON
     var boardTex = null, boardLines = ["IRONJAW ARENA", "FIGHT NIGHT", "BOXING / MMA / BEAST PIT"];
     function drawBoard(c, w, h, lines) {
@@ -1860,6 +1895,7 @@ CBZ.arenaVenue = {
       }
     }
 
+    yield;
     // ================================================= AISLE-NUMBER SIGNAGE
     var signTex = ctex(512, 512, function (c, w, h) {
       for (var i = 0; i < 16; i++) {
@@ -1905,6 +1941,7 @@ CBZ.arenaVenue = {
       }
     }
 
+    yield;
     // ============================================ FACADE SIGN + WEST MARQUEE
     var nameTex = ctex(1024, 256, function (c, w, h) {
       c.fillStyle = "#0c0f14"; c.fillRect(0, 0, w, h);
@@ -2056,10 +2093,12 @@ CBZ.arenaVenue = {
       }
     })();
 
+    yield;
     // ====================================================== FLOOR-LEVEL SEATS
     // Loose ringside chairs on the arena floor. No platform records — they're
     // props you walk between, not a deck.
     var floorSlots = [];
+    yield;
     (function () {
       var rings = spec.floorSeatRings || [];
       for (var i = 0; i < rings.length; i++) {
@@ -2095,6 +2134,7 @@ CBZ.arenaVenue = {
       }
     })();
 
+    yield;
     // ============================================================ SPECTATORS
     // Live NPCs get the best seats (closest to the fight surfaces). Every other
     // seat is a candidate for the seated crowd — the real human, instanced
@@ -2145,7 +2185,8 @@ CBZ.arenaVenue = {
     // destroyed, and an empty bowl costs the renderer three draw calls of zero
     // instances. Draw-call budget for the WHOLE crowd: 3, at any fill.
     var crowdTotal = 0, crowdCap = 0, seated = [];
-    (function () {
+    yield;
+    yield* (function* () {
       if (!CFG.ARENA_CROWD_PROXY) return;
       // instance budget by quality tier — the ONE knob a weak device turns. The
       // subset is the keenest N, so a low tier is a sparser crowd, never a
@@ -2160,6 +2201,7 @@ CBZ.arenaVenue = {
       var SKINS = [0xe8c39a, 0xd9a97c, 0xb5794c, 0x8a5a34, 0x5f3a20, 0xf0d4b4];
       var order = [], i, s;
       for (i = 0; i < seatRecords.length; i++) {
+        if ((i & 1023) === 1023) yield;
         s = seatRecords[i];
         if (s._live) continue;
         // KEENNESS: low tiers and seats near the fight surfaces fill first, with
@@ -2176,6 +2218,7 @@ CBZ.arenaVenue = {
         // ringside floor seats are the most-wanted in the house
         order.push({ s: s, k: h01(s.x, s.z, 0x60) * 0.22, y: s.y + SEAT_CUSH, lean: 0 });
       }
+      yield;
       order.sort(function (a, b) { return a.k - b.k || a.s.x - b.s.x || a.s.z - b.s.z; });
       if (order.length > crowdCap) order.length = crowdCap;
       // THE REAL PERSON IN EVERY SEAT (entities/crowdgpu.js): the CBZ.human
@@ -2187,6 +2230,7 @@ CBZ.arenaVenue = {
       var HAIRS = [0x2a1d16, 0x3a2a1f, 0x6d4b2b, 0x1a1a1a, 0x9a7a4a, 0xb8b0a0];
       var G = CBZ.crowdGPU;
       for (i = 0; i < order.length; i++) {
+        if ((i & 255) === 255) yield;
         var o = order[i]; s = o.s;
         var skin = hpick(SKINS, s.x, s.z, 0x5e), shirt = hpick(SHIRTS, s.x, s.z, 0x5d);
         seated.push({
@@ -2202,12 +2246,14 @@ CBZ.arenaVenue = {
       crowdTotal = order.length;
     })();
 
+    yield;
     // ------------------------------------------------------------- finalise
-    flushPools();
+    yield* flushPools();
     if (typeof CBZ.markCollidersDirty === "function") CBZ.markCollidersDirty();
     if (typeof CBZ.losGridDirty === "function") CBZ.losGridDirty();
     V.updateMatrixWorld(true);
 
+    yield;
     // ================================================================ HANDLE
     var lightsOn = false, proxyOn = true, seatsOn = true, boardDirty = false, boardCd = 0;
     // occupancy state: `fill` is where the bowl IS, `fillWant` where it is
