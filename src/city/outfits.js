@@ -1098,6 +1098,24 @@
     for (const far of [1, 0]) CBZ.beforePlay(function () { if (CBZ.headwear && CBZ.economyMode && CBZ.economyMode()) CBZ.headwear.geometry(h[0], h[1], h[2] || "", far); });
   });
 
+  /* ..AND EVERY OTHER HAT, a few milliseconds a frame once he is in the street: who it falls to first (a squad
+     that turns out in helmets, a beanie at nightfall) had it cut in that very step. With them the faces of the
+     middle distance. All of it is a few megabytes, made once. (A phone cuts those it meets most.) */
+  const HATS_AHEAD = [["ballistic", "swat"], ["ballistic"], ["beanie"], ["peaked", "police"], ["hood"], ["ballcap"], ["milcap"], ["hardhat"], ["balaclava"], ["peaked", "chauffeur"], ["peaked", "captain"],
+    ["b6b47"], ["pasgt"], ["riot"], ["shemagh"], ["shemagh", "veil"], ["ballcap", "trucker"], ["ballcap", "back"], ["ballcap", "snap"], ["bandana"], ["bandana", "mask"], ["headband"], ["flatcap"], ["beret"],
+    ["beanie", "fisher"], ["beanie", "slip"], ["beanie", "bobble"], ["hood", "mask"], ["trilby"], ["fedora"], ["cowboy", "cattleman"], ["cowboy", "lady"], ["cowboy", "tele"], ["sun"], ["kerchief"], ["bucket"], ["hardhat", "lamp"], ["durag"], ["trapper"], ["tophat"]];
+  let aheadOf = false;
+  const aheadSteps = function* () {
+    const HU = CBZ.human, HW = CBZ.headwear;
+    if (HU && HU.skinAhead) { for (const f of ["m", "f", "t"]) for (const tier of [2, 0]) yield* HU.skinAhead(f, tier); for (const f of ["m", "f"]) for (const n of [0, 1, 2]) { HU.geometry.head(f, n, 2, 0); yield; } }
+    if (HW && HW.ahead) yield* HW.ahead(CBZ.deviceClass === "phone" ? HATS_AHEAD.slice(0, 9) : HATS_AHEAD);
+  };
+  CBZ.cityHatsAhead = aheadSteps;
+  if (CBZ.onUpdate) CBZ.onUpdate(34.86, function () {
+    if (aheadOf || CBZ.cardUp || !CBZ.inPieces || !(CBZ.economyMode && CBZ.economyMode())) return;
+    aheadOf = true; CBZ.inPieces(aheadSteps(), { name: "hats ahead" });
+  });
+
   /* A DRESS REHEARSAL. Bodies, coats, hats and cuts of hair are cut once and then shared,
      and the first eighty people of a city used to pay for nearly all of them: 2.4 s of
      making people cold, 0.5 after sixty others had been dressed (own test, 2026-12-22).
