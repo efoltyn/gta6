@@ -6688,8 +6688,21 @@
   // their blood is spreading, their bruise darkening, their rakes healing.
   // A hole has NO timeout: it goes only with its body (or a cap).
   let tick = 0, sweepT = 0, deadT = 0, skinT = 0;
+  /* THE FIRST ROUND THAT HITS YOU ran code the browser had never run, on limbs
+     whose skin nobody had asked for yet: several times the cost of the tenth.
+     So you are shot a dozen times behind the loading card, and nothing stays. */
+  const REH = [[0, 1.15, 0.12], [0.34, 1.12, 0], [-0.34, 0.95, 0], [0.1, 0.68, 0.06], [-0.1, 0.3, 0.05], [0, 1.6, 0.1]];
+  let rehN = 0;
+  function rehearse() {
+    const a = CBZ.playerWoundActor, P = CBZ.player;
+    if (!a || !P || !P.pos || P.dead || !a.char || !a.group || !a.group.parent || (!rehN && CBZ.woundsCount(a))) return;
+    const q = REH[rehN % REH.length]; a._woundT = null;
+    try { CBZ.bodyWound(a, { x: P.pos.x + q[0], y: (P.pos.y || 0) + q[1], z: P.pos.z + q[2] }, { cal: 1, exact: true, exit: true, dir: { x: 0, y: 0, z: -1 } }); CBZ.woundSoak(a, P.pos.x + q[0], (P.pos.y || 0) + q[1], P.pos.z + q[2], 6, true); } catch (e) { rehN = 99; }
+    if (++rehN >= 12) { rehN = 99; CBZ.woundsForget(a); a._woundT = null; }
+  }
   CBZ.onAlways(9, function (dt) {
     if (CBZ.clearGore && !CBZ.clearGore._wounds) wrapClearGore();
+    if (rehN < 12) { if (CBZ.cardUp) rehearse(); else if (rehN) { rehN = 99; if (CBZ.playerWoundActor) CBZ.woundsForget(CBZ.playerWoundActor); } }
     if (JOBS.length) {
       const t0 = performance.now();
       jobsRun(BITE_BUDGET);
