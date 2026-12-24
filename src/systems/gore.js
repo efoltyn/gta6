@@ -3186,7 +3186,7 @@
       id: ++woundSeq, actor: actor || null, node: o.node || null, local: new THREE.Vector3(), dirL: null,
       at: o.at || null, fixed: o.x != null && !o.node && !o.at, fx: +o.x || 0, fy0: +o.y || 0, fz: +o.z || 0,
       site, zone, kind: o.kind || "", artery: !!o.artery, mouth: !!o.mouth,
-      vb: o.vb || null, mlps: 0, vtLast: -1, cav: 0, extNow: 1,
+      vb: o.vb || null, mlps: 0, flow: 0, vtLast: -1, cav: 0, extNow: 1,
       lps: Math.max(0, Math.min(0.06, +o.lps || 0)), tau: Math.max(1, +o.tau || 30),
       ext: o.vb ? (EXT_FRAC[zone] != null ? EXT_FRAC[zone] : 1) : 1,
       exposed: o.exposed != null ? !!o.exposed : cov.exposed, resCap, res: 0,
@@ -3401,7 +3401,7 @@
       w.cav += (total - outF) * fdt;
       w.internal += (total - outF) * fdt; WOUND_AUDIT.internalMl += (total - outF) * fdt;
       const ml = outF * fdt;
-      w.extNow = ext;
+      w.extNow = ext; w.flow = outF;
       w.out += ml; WOUND_AUDIT.outMl += ml;
       const done = (w.vb ? w.vb.closed : w.lps < 0.00001) &&
         w.pend < DRIP_ML && w.pour < 0.05 && w.jet < 0.05;
@@ -3534,6 +3534,31 @@
     return openWound(opts.actor || null, { x, y, z, lps: opts.lps, tau: opts.tau, site: "fixed", exposed: true });
   };
   CBZ.goreBleedList = function () { return WOUNDS; };
+  /* CBZ.bleedOf(actor, out) — HOW HARD SOMEBODY BLEEDS, AND WHERE. Null when he
+     does not; else out (or one shared record) with
+       mlps   what leaves his skin now, ml/s, all his wounds together
+              (a graze under 1, a round through a leg 5 to 10, a lost leg 25 and falling)
+       x,y,z  the wound that gives the most, where it is this frame
+       wet    that wound is under water
+       n      how many wounds run
+       left   the blood he still has, 1 = all of it
+     The player is any of his actors, or CBZ.player. Nothing is allocated. */
+  const BLEED_OUT = { mlps: 0, x: 0, y: 0, z: 0, wet: false, n: 0, left: 1 };
+  CBZ.bleedOf = function (actor, out) {
+    actor = who(actor);
+    if (!actor) return null;
+    out = out || BLEED_OUT;
+    let sum = 0, top = 0, n = 0;
+    for (let i = 0; i < WOUNDS.length; i++) {
+      const w = WOUNDS[i];
+      if (w.actor !== actor || w.mouth || !w.have || !(w.flow > 0.02)) continue;
+      sum += w.flow; n++;
+      if (w.flow > top) { top = w.flow; out.x = w.x; out.y = w.y; out.z = w.z; out.wet = !!w.wet; }
+    }
+    if (!n) return null;
+    out.mlps = sum; out.n = n; out.left = bloodLeft(actor);
+    return out;
+  };
 
   /* THE BODY AS IT IS DRAWN. A rig's pivots (the hip groups, the neck group,
      the trunk group) are not where its flesh is: a chest-high point is
