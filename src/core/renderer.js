@@ -429,7 +429,7 @@
       "#endif\n";
     THREE.ShaderChunk.fog_pars_fragment = parsF +
       "\n#ifdef USE_FOG\n  varying float cbzFogY;\n  varying float cbzFogRaw;\n" +
-      "  varying float cbzFogUp;\n  uniform float cbzUwAniso;\n  uniform float cbzUwSil;\n  uniform vec4 cbzFarAir;\n#endif\n";
+      "  varying float cbzFogUp;\n  uniform float cbzUwAniso;\n  uniform float cbzUwSil;\n  uniform vec4 cbzUwLit;\n  uniform vec4 cbzFarAir;\n#endif\n";
 
     const H = Math.max(1, +CBZ.CONFIG.RENDER_FOG_HEIGHT || 110);
     const FLOOR = Math.max(0, Math.min(0.95, +CBZ.CONFIG.RENDER_FOG_FLOOR));
@@ -680,6 +680,28 @@
        end is left out (core/farcull.js, core/drawpack.js, the streamer), and a thing left out with an eighth of its colour is seen
        to go. By the fog's own distance: what has its fog scaled down (far houses, src/city/metro_fabric.js) keeps its air. */
     if (CBZ.FRONTIER) body.push("  #ifndef FOG_EXP2", "  cbzFogFactor = max( cbzFogFactor, smoothstep( 0.84 * fogFar, 0.995 * fogFar, cbzFogD ) );", "  #endif");
+    /* THE LIGHT IN THE WATER, ON EVERYTHING IN IT. While the lens is under (cbzUwLit: the surface's height, a clock, how strong,
+       how deep the eye is; z = 0 in every dry picture) the web that the waves throw runs over whatever stands there: a pile, a
+       hull, a fish's back, a man's shoulders. It comes down the sun's slant, so on an upright side it runs in streaks. And what
+       lies deeper than the eye has lost more light on the way down, red first. No pass, no picture, no material of its own: the
+       lit kinds carry their place in the lens already (vViewPosition). The sea's bed has this from water_spec.js (CBZ_CAU). */
+    body.push(
+      "#if ( defined( LAMBERT ) || defined( PHONG ) || defined( STANDARD ) || defined( TOON ) ) && ! defined( CBZ_CAU )",
+      "  if ( cbzUwLit.z > 0.0 ) {",
+      "    vec3 cbzWp = ( -vViewPosition - viewMatrix[3].xyz ) * mat3( viewMatrix );",
+      "    float cbzWd = cbzUwLit.x - cbzWp.y;",
+      "    if ( cbzWd > 0.0 ) {",
+      "      vec3 cbzWn = normalize( cross( dFdx( -vViewPosition ), dFdy( -vViewPosition ) ) ) * mat3( viewMatrix );",
+      "      vec2 cbzWq = ( cbzWp.xz + cbzWp.y * vec2( 0.38, -0.27 ) ) * 1.32; float cbzWt = cbzUwLit.y;",
+      "      float cbzWa = sin( cbzWq.x * 3.0 + cbzWq.y + cbzWt * 0.9 ) + sin( cbzWq.y * 3.0 - cbzWq.x * 2.0 - cbzWt * 1.1 ) + sin( cbzWq.x * 1.7 - cbzWq.y * 4.0 + cbzWt * 0.7 );",
+      "      float cbzWb = sin( cbzWq.y * 2.0 - cbzWq.x * 4.0 + cbzWt * 0.8 ) + sin( cbzWq.x * 2.6 + cbzWq.y * 3.4 - cbzWt ) + sin( cbzWq.x - cbzWq.y * 2.7 + cbzWt * 1.3 );",
+      "      float cbzWc = max( 0.0, 1.0 - sqrt( cbzWa * cbzWa + cbzWb * cbzWb ) * 0.42 ); cbzWc *= cbzWc;",
+      "      float cbzWk = exp( -cbzWd * 0.13 ) * smoothstep( 0.05, 0.5, cbzWd ) * ( 1.0 - smoothstep( 12.0, 40.0, cbzFogRaw ) ) * clamp( 0.55 + 0.6 * cbzWn.y, 0.0, 1.0 );",
+      "      gl_FragColor.rgb *= 1.0 + cbzUwLit.z * cbzWk * ( 1.15 * cbzWc - 0.14 );",
+      "      gl_FragColor.rgb *= exp( -vec3( 0.040, 0.016, 0.009 ) * max( 0.0, cbzWd - cbzUwLit.w ) );",
+      "    }",
+      "  }",
+      "#endif");
     body.push("  vec3 cbzFogCol = fogColor;");
     if (wantGrade) {
       // Put the fog through the SAME output transform the rest of the frame
@@ -829,12 +851,15 @@
   };
   const q = function (v, lo, hi, step) { v = +v; if (!Number.isFinite(v)) v = 0; v = v < lo ? lo : (v > hi ? hi : v); return Math.round(v / step) * step; };
   if (!WEBGL) {
-    CBZ.setFogAniso = CBZ.setFarAir = CBZ.setBlackLevel = CBZ.setWorldLook = CBZ.setGrade = CBZ.setDrain = CBZ.setNightEye = CBZ.setRoomLight = CBZ.setFlameLight = function () {};
+    CBZ.setFogAniso = CBZ.setWaterLight = CBZ.setFarAir = CBZ.setBlackLevel = CBZ.setWorldLook = CBZ.setGrade = CBZ.setDrain = CBZ.setNightEye = CBZ.setRoomLight = CBZ.setFlameLight = function () {};
   } else {
     // 0.65 keeps the look-up multiplier at or above 0.35, which is the clamp
     // Kd/c -> 1 needs; 2.5 is a downward range of 1/3.5 of the level one,
     // past anything the C0 anchors can ask for.
     const aniso = programUniforms({ cbzUwAniso: 1, cbzUwSil: 1 });
+    // CBZ.setWaterLight(surface y, clock, strength, eye depth): world/water_underwater.js, while the lens is under; 0s when it is not
+    const wet = programUniforms({ cbzUwLit: 4 });
+    CBZ.setWaterLight = function (y, t, k, d) { if (k > 0) wet(y, t, k, d); else wet(0, 0, 0, 0); };
     CBZ.setFogAniso = function (a, sil) { aniso(q(a, 0, 0.65, 0.01), q(sil, 0, 2.5, 0.01)); };
 
     /* CBZ.setFarAir(a, L, d0, d1) — the open-sea air (installFog's cbzFarAir).

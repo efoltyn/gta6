@@ -1124,13 +1124,13 @@
      reaches its depth (WATER_EXT), and the water between it and the eye is
      the fog. */
   const TAU_PER_L = 12.65;              // green optical depth through a sphere's middle: per litre, per m^2 of radius^2
-  const CLOUD_SEEN = 2.5;               // what is drawn: the ledger's optical depth, as seen
-  const CLOUD_D_CAP = 1.8;              // seen depth through a puff's middle, at most (its rim stays soft)
-  const CLOUD_OVER = 1.8;               // in-scatter opacity per unit of seen depth
+  const CLOUD_SEEN = 1.3;               // what is drawn: the ledger's optical depth, as seen
+  const CLOUD_D_CAP = 0.85;             // seen depth through a puff's middle, at most (its rim stays soft)
+  const CLOUD_OVER = 1.15;              // in-scatter opacity per unit of seen depth
   const CLOUD_ABS = [0.03, 0.8, 1.0];   // absorption per unit of seen depth: red passes, green and blue go
   const CLOUD_EDGE = 0xa01313;          // display sRGB: a thin cloud's red, lit
   const CLOUD_CORE = 0x5e090a;          // display sRGB: a dense cloud's red
-  const CLOUD_CORE_D = [0.4, 1.8];      // seen depth from which the dense red comes in, to where it has
+  const CLOUD_CORE_D = [0.15, 0.85];      // seen depth from which the dense red comes in, to where it has
   const WATER_EXT = [0.37, 0.065, 0.04];// per metre: the sea's own clear water (cbzWaterShade's ab + 0.02): the daylight down to the blood
   const CLOUD_VEIL = [0.32, 0.15, 0.14];// per metre of sight line: what the water over it takes of a cloud seen from above (the live cloud's own 0.3 a metre down, red first)
   const L_TAU = 140;                    // s: the water taking a cloud's blood below seeing
@@ -1255,16 +1255,21 @@
   const PLUME_VS = [
     "attribute vec4 iPos;",   // xyz centre, w = quad size (m)
     "attribute vec4 iMisc;",  // x seen optical depth through the middle, y the live surface over it, z rotation, w swirl cell 0..3
-    "uniform float uAbove;",
+    "uniform float uAbove; uniform vec2 uCur;",       // (the current round the lens: its way, as long as it is strong, 0..1)
     "varying vec4 vAff; varying float vLitW; varying float vA; varying vec3 vTint; varying float vSee; varying float vBias;",
     "#include <fog_pars_vertex>",
     "void main() {",
-    "  vec2 cuv = vec2(mod(iMisc.w, 2.0), floor(iMisc.w * 0.5 + 0.01)) * 0.5 + (uv * 0.96 + 0.02) * 0.5;",
+    "  float cell = floor(iMisc.w), drawn = fract(iMisc.w) * 1.1;",
+    "  vec2 cuv = vec2(mod(cell, 2.0), floor(cell * 0.5 + 0.01)) * 0.5 + (uv * 0.96 + 0.02) * 0.5;",
     "  vec4 mvPosition = modelViewMatrix * vec4(iPos.xyz, 1.0);",
     "  float vz = -mvPosition.z;",
     "  float c = cos(iMisc.z), s = sin(iMisc.z);",
     "  vec2 q = position.xy * iPos.w;",
     "  vec2 rq = vec2(c * q.x - s * q.y, s * q.x + c * q.y);",
+    // THE WATER DRAWS IT OUT: longer down the current the older it is, narrower across, its top ahead of its foot. A puff that only
+    // grew stayed a ball, and a dozen of them a red bush
+    "  vec2 dr = (viewMatrix * vec4(uCur.x, 0.0, uCur.y, 0.0)).xy; float dl = length(dr);",
+    "  if (dl > 0.001) { vec2 dn = dr / dl; float k = 1.7 * dl * drawn, al = dot(rq, dn); vec2 ac = rq - dn * al; rq = dn * (al * (1.0 + k) + rq.y * 0.55 * k) + ac / (1.0 + 0.38 * k); }",
     "  mvPosition.xy += rq;",
     "  float lit = rq.y / max(iPos.w, 0.001) + 0.5;",        // how far up the puff this corner is, on screen
     // this corner in the world, and how far under the live surface over the
@@ -1300,7 +1305,7 @@
     // UNDER IT: lit by the daylight that reaches this depth (red first); the
     // water between the blood and the eye is the fog. A LENS INSIDE THE
     // CLOUD sees murk, not a red screen.
-    "    vTint = max(exp(-" + glslV3(WATER_EXT) + " * h), vec3(0.3));",
+    "    vTint = max(exp(-" + glslV3(WATER_EXT) + " * h) * exp(-0.05 * h), vec3(0.09));",
     "    vSee = 1.0;",
     "    vBias = 0.0;",
     "    vA *= mix(" + LENS_FLOOR.toFixed(3) + ", 1.0, smoothstep(0.35 * iPos.w, 0.9 * iPos.w + 1.2, vz));",
@@ -1355,7 +1360,7 @@
       const mat = new THREE.ShaderMaterial({
         uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
           map: { value: null },
-          uAbove: { value: 0 },
+          uAbove: { value: 0 }, uCur: { value: new THREE.Vector2() },
         }]),
         vertexShader: PLUME_VS,
         fragmentShader: [
@@ -1436,6 +1441,7 @@
       smat.uniforms.map.value = cloudTexture();
       // one camera state for both passes
       smat.uniforms.uAbove = mat.uniforms.uAbove;
+      smat.uniforms.uCur = mat.uniforms.uCur;
       smat._shared = true;
       scatMesh = new THREE.Mesh(plumeGeo, smat);
       scatMesh.frustumCulled = false;
@@ -1493,6 +1499,7 @@
     puff(x, y, z, vx * 0.08, 0, vz * 0.08, 0.004 + Math.min(0.03, size * 0.05), 0.1, 0.12 + Math.min(0.5, size), 0.005, 8 + Math.random() * 6, 0.2);
   }
 
+  let curT = 0;
   function updatePuffs(dt) {
     const n0 = puffs.length;
     for (let i = n0 - 1; i >= 0; i--) {
@@ -1564,6 +1571,11 @@
     plumeMesh.renderOrder = above ? 2 : 5; scatMesh.renderOrder = above ? 2.5 : 5.5;
     const U = plumeMesh.material.uniforms;
     U.uAbove.value = above ? 1 : 0;
+    if (cp && CBZ.waterField && CBZ.waterField.currentAt && (curT -= dt) <= 0) {
+      curT = 0.5; let x = 0.25, z = 0.12;                         // (there is always some drift)
+      try { const c = CBZ.waterField.currentAt(cp.x, cp.z, undefined, _cur); if (isFinite(c.x) && isFinite(c.z)) { x += c.x * 1.6; z += c.z * 1.6; } } catch (e) {}
+      const l = Math.hypot(x, z), m = Math.max(0.35, Math.min(1, l)) / (l || 1); U.uCur.value.set(x * m, z * m);
+    }
     {
       const nA = CBZ.nightAmount;
       scatMesh.material.uniforms.uLight.value = 1 - 0.7 * (typeof nA === "number" && isFinite(nA) ? Math.max(0, Math.min(1, nA)) : 0);
@@ -1597,7 +1609,7 @@
       ap[o] = P_X[i]; ap[o + 1] = P_Y[i]; ap[o + 2] = P_Z[i]; ap[o + 3] = sc;
       // (the live surface over it: what stands above the water is cut, and
       // from above its depth is the column it is seen through)
-      am[o] = alpha; am[o + 1] = P_SY[i]; am[o + 2] = P_ROT[i]; am[o + 3] = P_SH[i];
+      am[o] = alpha; am[o + 1] = P_SY[i]; am[o + 2] = P_ROT[i]; am[o + 3] = P_SH[i] + 0.9 * (1 - Math.exp(-t / 5));
       LC_W[i] = 0; LC_N[i] = 0;
       if (me) {
         // in front of the lens only, thinned as the shader thins it when the

@@ -457,7 +457,8 @@
   let savedNear = 0, savedFar = 0;
   let submerged = false, shown = 0;
   let muffle = 0;                        // 0..1 eased muffle amount
-  let lastBg = "", lastLine = -99;
+  let lastBg = "";
+  const film = { t: 1, up: false };
   let kDepth = 0;      // 0..1 "how deep is this water" — the one grading number
   let glow = 0;        // 0..1 how much of the bright surface ceiling is in view
 
@@ -635,7 +636,7 @@
   // sphere around the eye.
   const BACKDROP_R = 600;
 
-  let fxRoot = null, ceiling = null, ceilU = null, shafts = null, shaftMat = null, shaftU = null;
+  let fxRoot = null, shafts = null, shaftMat = null, shaftU = null;
   const _ray = new THREE.Vector3(), _sunL = new THREE.Vector3();
   let backdrop = null;
 
@@ -903,90 +904,6 @@
       fxRoot.add(backdrop);
     }
 
-    if (CFG.WATER_CAUSTICS !== false) {
-      // The caustic ceiling: one additive plane 6cm under the waterline,
-      // following the camera. Two texture lookups at different scale, drift
-      // and rotation, MULTIPLIED — the standard trick that turns a tiling
-      // pattern into something that never visibly repeats.
-      const geo = new THREE.PlaneGeometry(190, 190, 1, 1);
-      geo.rotateX(-Math.PI / 2);
-      ceilU = {
-        uTex: { value: causticTexture() },
-        uTime: { value: 0 },
-        uStrength: { value: 0 },
-        uColor: { value: new THREE.Color(0xbdf0ff) },
-      };
-      const mat = new THREE.ShaderMaterial({
-        uniforms: ceilU,
-        transparent: true,
-        depthWrite: false,
-        depthTest: true,
-        blending: THREE.AdditiveBlending,
-        side: THREE.DoubleSide,
-        fog: false,
-        vertexShader: [
-          "varying vec2 vUv;",
-          "void main() {",
-          "  vUv = uv;",
-          "  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);",
-          "}",
-        ].join("\n"),
-        fragmentShader: [
-          "uniform sampler2D uTex;",
-          "uniform float uTime;",
-          "uniform float uStrength;",
-          "uniform vec3 uColor;",
-          "varying vec2 vUv;",
-          "void main() {",
-          "  if (uStrength <= 0.001) discard;",
-          "  vec2 p = vUv * 30.0;",
-          "  float a = texture2D(uTex, p + vec2(uTime * 0.021, uTime * 0.014)).r;",
-          // second lookup: different scale, opposite drift, rotated 37 degrees
-          "  mat2 rot = mat2(0.7986, -0.6018, 0.6018, 0.7986);",
-          "  vec2 q = rot * (vUv * 21.0) + vec2(uTime * -0.013, uTime * 0.019);",
-          "  float b = texture2D(uTex, q).r;",
-          "  float c = pow(a * b, 0.85);",
-          // THE CEILING IS A DISC, NOT A SHEET. The plane follows the camera,
-          // so `r` is horizontal distance from the swimmer: 0.35..0.98 meant
-          // full strength out to 33 m and something out to 93 m, i.e. an
-          // ADDITIVE, FOG-FREE layer over the entire upper half of every
-          // underwater frame. Measured at 3.4 m under the shark island, that
-          // lifted a #327fa5 medium to a (100,182,201) wash — the pale sheet
-          // the whole brief is about, and it was coming from the one effect
-          // nothing could fog. Tightened to a bright patch overhead falling
-          // off by ~28 m, which is both what a diver sees (the light that
-          // dances on the ceiling is the light near you) and inside the
-          // medium's own view distance, so the far water is the water again.
-          "  float r = length(vUv - 0.5) * 2.0;",
-          "  float edge = 1.0 - smoothstep(0.055, 0.30, r);",
-          "  float v = c * edge * uStrength;",
-          // The plane is 190m across but `edge` has already killed everything
-          // past ~35% of the half-width, so most of that area blends pure
-          // zero. Discard it: on a tier-0 machine looking up is otherwise a
-          // full-screen additive pass with two texture fetches per pixel.
-          "  if (v < 0.004) discard;",
-          "  gl_FragColor = vec4(uColor * v, v);",
-          "}",
-        ].join("\n"),
-      });
-      mat.name = "cbz-uw-ceiling";      // NEVER "water"/"ocean"/"sea": the
-      // terrain-water gate asserts exactly one water-surface mesh and matches
-      // on material name.
-      ceiling = new THREE.Mesh(geo, mat);
-      ceiling.name = "cbz-uw-ceiling";
-      ceiling.frustumCulled = false;
-      ceiling.renderOrder = 6;
-      ceiling.userData.uwFx = true;     // non-empty userData = batch/farcull exempt
-      // 190x190 with zero height puts this squarely in tools/test-terrain-
-      // water-browser.mjs's audited surface set (area > 2800 && h < 0.75) any
-      // time the probe happens to run while submerged. `underlay` is the
-      // exemption that audit already honours for surfaces that deliberately
-      // sit under another one — which is literally what this is.
-      ceiling.userData.underlay = true;
-      ceiling.layers.set(FX_LAYER);
-      fxRoot.add(ceiling);
-    }
-
     if (CFG.WATER_GODRAYS !== false) {
       // ONE ribbon per shaft, 2 x 6 vertices (6 rows down the shaft, so the
       // widening and the decay are smooth), all in one geometry. Every vertex
@@ -1005,7 +922,7 @@
         const ox = Math.cos(a) * rr, oz = Math.sin(a) * rr;
         // widths: mostly slim, a few broad, so the set never looks stamped
         const h1 = ((i * 0.7548777) % 1), h2 = ((i * 0.5698403 + 0.3) % 1);
-        const wid = (i % 5) === 2 ? 3.0 + h2 * 2.2 : 0.4 + h1 * h1 * 1.8;
+        const wid = (i % 3) === 2 ? 6.0 + h2 * 5.0 : 2.2 + h1 * 2.6;
         const ph = (i * 0.6180339) % 1 * 6.2832;
         for (let r = 0; r < ROWS; r++) {
           for (let sd = 0; sd < 2; sd++) {
@@ -1055,6 +972,7 @@
           "varying vec2 vC;",
           "varying float vK;",       // this shaft's intensity (flicker x near/edge-on fades)
           "varying float vDepthV;",
+          "varying float vPh;",
           "const float R = " + SHAFT_R.toFixed(1) + ";",
           "const float H = " + SHAFT_H.toFixed(1) + ";",
           "void main() {",
@@ -1080,7 +998,8 @@
           // its own slow beat: two incommensurate sines, never fully dark
           "  float fl = 0.55 + 0.30 * sin(uTime * 0.71 + aSeed.w * 3.1) + 0.15 * sin(uTime * 1.93 + aSeed.w * 7.7);",
           // a broad shaft is the same light spread wider: dimmer per pixel
-          "  vK = near * edge * fl * clamp(1.5 / (0.5 + aSeed.z), 0.3, 1.0);",
+          "  vK = near * edge * fl * clamp(3.0 / (1.0 + aSeed.z), 0.34, 1.0);",
+          "  vPh = aSeed.w;",
           "  vec4 mv = modelViewMatrix * vec4(P, 1.0);",
           "  vDepthV = -mv.z;",
           "  gl_Position = projectionMatrix * mv;",
@@ -1097,13 +1016,17 @@
           "varying vec2 vC;",
           "varying float vK;",
           "varying float vDepthV;",
+          "varying float vPh;",
+          "uniform float uTime;",
           "void main() {",
           "  float side = 1.0 - abs(vC.x);",
           "  float feather = side * side * (3.0 - 2.0 * side);",
-          "  feather *= feather;",
+          // a beam is a bundle of finer ones that come and go as the waves pass over it
+          "  float q = vC.x * (1.0 - 0.25 * vC.y);",
+          "  feather *= 0.42 + 0.34 * sin(q * 5.3 + vPh * 3.0 + uTime * 0.55) * sin(q * 2.1 - vPh - uTime * 0.23) + 0.24 * sin(q * 11.0 + vPh * 5.0 - uTime * 0.8);",
           // the root fades in over the first half metre: no ruler line along
           // the underside of the surface
-          "  float top = smoothstep(0.0, 0.035, vC.y);",
+          "  float top = smoothstep(0.0, 0.10, vC.y);",
           "  float decay = exp(-2.6 * vC.y) * (1.0 - smoothstep(0.7, 1.0, vC.y));",
           // additive light cannot be fogged toward a colour, only extinguished
           "  float ext = 1.0 - smoothstep(fogNear, fogFar * 1.5, vDepthV);",
@@ -1133,48 +1056,15 @@
     if (!fxRoot) return;
     const t = CBZ.waterClock ? CBZ.waterClock() : (performance.now() * 0.001);
     if (backdrop) {
-      // Same 0.9 m gate as the sky takeover: straddling the waterline the top
-      // of the frame is genuinely air, and painting it water is the bug the
-      // meniscus exists to avoid.
-      backdrop.visible = depth >= 0.9;
+      // (the lens is never half in: THE LENS IS IN THE AIR OR IN THE WATER, below)
+      backdrop.visible = submerged;
       if (backdrop.visible) backdrop.position.copy(_eye);
-    }
-    if (ceiling && ceilU) {
-      ceiling.position.set(camX, surfY - 0.06, camZ);
-      ceilU.uTime.value = t;
-      // Caustics come from sunlight refracting THROUGH the surface, so they
-      // die with depth and with the day. Strongest in the first few metres.
-      // 16 m was too short a reach, and for the wrong reason: what depth does
-      // to a caustic pattern is BLUR it, not delete it — and the one view that
-      // wants the ceiling most is looking UP from the deep, where ref 5's whole
-      // subject is a bright rippling surface over a dark column. At 12 m the
-      // old constant left 5% of it, i.e. nothing.
-      const dfade = Math.max(0, 1 - depth / 26);
-      // 0.85 OF A NEAR-WHITE was too much light to hang over the whole upper
-      // hemisphere. This plane is 190 m across and ADDITIVE, so its average
-      // contribution — not its peak — is what the eye reads, and measured at
-      // 2.6 m under it was lifting a #3383a8 medium to (90,155,178): a pale
-      // grey-teal wash exactly like the one the owner rejected. Halved, and
-      // the colour pulled off white toward the medium's own blue, so what is
-      // left is a rippling pattern rather than a sheet of daylight.
-      // TRIED AND REVERTED (2026-08-25): 0.60, to lift the ceiling above the
-      // horizon in the owner's chase framing. It bought 5 luminance points at
-      // the top of that frame and lifted the two DEEP frames by 6 and 11 FLAT,
-      // top to bottom — this plane is additive and fog:false, so what it adds
-      // is a sheet, not a shape, which is the exact pale wash the note above
-      // is about. The angle-shaped half of that experiment (the Snell window
-      // in water_spec.js) kept the gain and cost nothing; this half did not.
-      ceilU.uStrength.value = 0.45 * dfade * dfade * day * (1 - murkK);
-      ceilU.uColor.value.setRGB(
-        Math.min(1, 0.32 + tint.r * 1.0),
-        Math.min(1, 0.54 + tint.g * 0.7),
-        Math.min(1, 0.76 + tint.b * 0.45));
     }
     if (shafts && shaftU) {
       const gfade = Math.max(0, 1 - depth / 30);
       // additive, so the per-pixel sum of several overlapping ribbons is what
       // the eye reads: lower per-shaft gain than the seven quads had
-      const op = 0.30 * gfade * gfade * day * (1 - murkK);
+      const op = 0.17 * gfade * gfade * day * (1 - murkK);
       shaftU.uOpacity.value = op;
       shafts.visible = op > 0.004;
       if (shafts.visible) {
@@ -1609,10 +1499,11 @@
   }
 
   // Sample the reference ramp at 0..1. Allocation-free.
-  function rampAt(k, out) {
-    const t = clamp01(k) * (RAMP.length - 1);
-    const i = Math.min(RAMP.length - 2, Math.floor(t));
-    const f = t - i, a = RAMP[i], b = RAMP[i + 1];
+  function rampAt(k, out, R) {
+    R = R || RAMP;
+    const t = clamp01(k) * (R.length - 1);
+    const i = Math.min(R.length - 2, Math.floor(t));
+    const f = t - i, a = R[i], b = R[i + 1];
     out.r = a.r + (b.r - a.r) * f;
     out.g = a.g + (b.g - a.g) * f;
     out.b = a.b + (b.b - a.b) * f;
@@ -1654,21 +1545,34 @@
      Then: the day factor (a night dive really is black), the inland-lake green
      shift, and a gentle Beer-Lambert trim on the eye depth alone. Writes into
      `out` (r,g,b in 0..1) — allocation-free. */
-  const _tint = { r: 0, g: 0, b: 0 };
+  /* THE DISTANCE HAS A COLOUR OF ITS OWN. RAMP is read off photographs, so its
+     numbers are screen numbers; the veil over the canvas is a screen thing and
+     takes them as they are, but THREE.Fog wants light, and 0.81 of light comes
+     out of the tone curve as white: over a sandbar the far water, the sand and
+     the surface were one pale tone. These are the same waters as light. */
+  const FAR = [
+    { r: 0.085, g: 0.400, b: 0.450 }, { r: 0.050, g: 0.300, b: 0.390 }, { r: 0.040, g: 0.240, b: 0.360 },
+    { r: 0.030, g: 0.165, b: 0.300 }, { r: 0.020, g: 0.095, b: 0.215 }, { r: 0.012, g: 0.050, b: 0.130 },
+  ];
+  const LAKE_FAR = { r: 0.050, g: 0.150, b: 0.110 };
+  const _tint = { r: 0, g: 0, b: 0 }, _far = { r: 0, g: 0, b: 0 };
   function medium(eyeDepth, bedDepth, murk, inland, day, out) {
     const basin = smoothstep(BASIN_LIGHT, BASIN_DARK, bedDepth);
     const dive = clamp01(eyeDepth / DIVE_DARK);
     const k = clamp01(basin * 0.40 + dive * 0.72 - basin * dive * 0.14);
     rampAt(k, out);
+    rampAt(k, _far, FAR);
     // spectral trim — red first, over the metres the eye itself has descended
     const e = Math.max(0, eyeDepth) * murk;
     out.r *= Math.exp(-EXT_R * e) * day;
     out.g *= Math.exp(-EXT_G * e) * day;
     out.b *= Math.exp(-EXT_B * e) * day;
+    _far.r *= Math.exp(-EXT_R * e) * day; _far.g *= Math.exp(-EXT_G * e) * day; _far.b *= Math.exp(-EXT_B * e) * day;
     if (inland > 0) {   // a lake is green water, not blue water
       out.r += (LAKE_LIGHT.r * day - out.r) * inland * 0.55;
       out.g += (LAKE_LIGHT.g * day - out.g) * inland * 0.55;
       out.b += (LAKE_LIGHT.b * day - out.b) * inland * 0.55;
+      _far.r += (LAKE_FAR.r * day - _far.r) * inland * 0.7; _far.g += (LAKE_FAR.g * day - _far.g) * inland * 0.7; _far.b += (LAKE_FAR.b * day - _far.b) * inland * 0.7;
     }
     return k;
   }
@@ -1833,22 +1737,6 @@
       Math.round(Math.max(0, Math.min(1, t.b)) * 255) + "," + a + ")";
   }
 
-  // The screen row (0..100 %) of the real waterline, by PROJECTING a point on
-  // the live surface a few metres ahead through the live camera. Returns <0
-  // when the line is above the viewport (i.e. you are fully under).
-  function waterlineRow(surfY) {
-    const cam = CBZ.camera;
-    if (!cam) return -1;
-    // 5m ahead along the camera's own forward vector, snapped to the surface.
-    const e = cam.matrixWorld.elements;
-    const fx = -e[8], fz = -e[10];
-    const fl = Math.hypot(fx, fz) || 1;
-    _probe.set(_eye.x + (fx / fl) * 5, surfY, _eye.z + (fz / fl) * 5);
-    _probe.project(cam);
-    if (!Number.isFinite(_probe.y)) return -1;
-    return (1 - _probe.y) * 50;      // NDC +1 (top) -> 0%, -1 (bottom) -> 100%
-  }
-
   /* THE LENS GOING THROUGH THE FILM — not a body hitting the sea.
 
      This used to be `CBZ.waterSplashAt(eye, 1.0)`, and waterSplashAt's contract
@@ -1925,14 +1813,26 @@
       enterFog(scene);
       if (fxRoot) fxRoot.visible = true;
       lensBreak();
+      film.t = 0; film.up = true;
+      if (CBZ.waterCausticUniforms) CBZ.waterCausticUniforms.uCauWet.value = 1;
     } else if (!want && submerged) {
       submerged = false;
+      film.t = 0; film.up = false;
+      if (CBZ.setWaterLight) CBZ.setWaterLight(0, 0, 0, 0);
+      if (CBZ.waterCausticUniforms) CBZ.waterCausticUniforms.uCauWet.value = 0;
       exitFog(scene);
       hideFx();
     }
 
     // Fade the tint in/out rather than snapping; ~0.22s each way.
     const target = submerged ? 1 : 0;
+    // the film runs over the glass once at a crossing: up it going in, down it coming out
+    if (film.t < 1 && meniscus) {
+      film.t = Math.min(1, film.t + (dt || 0.016) / 0.16);
+      if (meniscus.parentNode === overlay) document.body.appendChild(meniscus);      // (it outlives the veil when he comes up)
+      meniscus.style.top = (film.up ? 100 - 112 * film.t : -12 + 124 * film.t).toFixed(1) + "%";
+      meniscus.style.opacity = film.t < 1 ? "0.85" : "0"; meniscus.style.display = film.t < 1 ? "block" : "none";
+    }
     const step = Math.min(1, (dt || 0.016) * 5.5);
     shown += (target - shown) * step;
     if (shown < 0.002) shown = 0;
@@ -2008,6 +1908,7 @@
       _tint.r += (MURK_C.r * dl - _tint.r) * murkK;
       _tint.g += (MURK_C.g * dl - _tint.g) * murkK;
       _tint.b += (MURK_C.b * dl - _tint.b) * murkK;
+      _far.r += (MURK_C.r * dl - _far.r) * murkK; _far.g += (MURK_C.g * dl - _far.g) * murkK; _far.b += (MURK_C.b * dl - _far.b) * murkK;
       const r = MURK_R_THIN + (MURK_R_THICK - MURK_R_THIN) * smoothstep(0.3, 0.95, murk);
       _sight.r0 += (r - _sight.r0) * murkK;
       _sight.aniso *= 1 - murkK; _sight.sil *= 1 - murkK;
@@ -2062,7 +1963,7 @@
            reshapes the deep end, where the sheet had reached 96%. */
         // in the mud the veil IS most of the picture: there is nothing past a
         // metre to keep contrast for
-        const veil = Math.min(0.45, 0.30 + kDepth * 0.46);
+        const veil = Math.min(0.40, 0.10 + kDepth * 0.42);      // (over sand next to none: the distance is the fog's)
         overlay.style.opacity = String((veil + (0.80 - veil) * murkK) * shown);
         if (rays) rays.style.opacity = String(Math.max(0, 0.34 - d01 * 0.34) * shown * (1 - murkK));
         paintOverlay(depth, kDepth);
@@ -2075,6 +1976,7 @@
       fxRoot.visible = true;
       const surf = _eye.y + depth;
       driveFx(_eye.x, _eye.z, surf, Math.max(0, depth), day, _tint);
+      if (CBZ.setWaterLight) CBZ.setWaterLight(surf, (CBZ.waterClock ? CBZ.waterClock() : 0) % 628.3185, CFG.WATER_CAUSTICS === false ? 0.001 : Math.max(0.001, 1.25 * day * (1 - murkK) * (1 - inland * 0.5)), Math.max(0, depth));
     }
 
     // Adopt a foreign write (core/quality.js changing tier mid-dive, or
@@ -2100,15 +2002,12 @@
     // a large glow blend does not read as "a bright ceiling up there" — it
     // reads as haze over the entire frame. The ceiling's shape belongs to the
     // DOM gradient below; this is only the light it spills onto geometry.
-    const gm = glow * 0.30;
-    _fogC.setRGB(
-      _tint.r + (SURFACE_GLOW.r * day - _tint.r) * gm,
-      _tint.g + (SURFACE_GLOW.g * day - _tint.g) * gm,
-      _tint.b + (SURFACE_GLOW.b * day - _tint.b) * gm);
+    const gm = 1 + glow * 0.25;
+    _fogC.setRGB(_far.r * gm, _far.g * gm, _far.b * gm);
     myFog.color.copy(_fogC);
     fogCReady = true;              // _fogC is now a real colour for the 98.9 pass
     // ...and an empty pixel falls back to the water rather than to daylight.
-    if (CFG.WATER_UW_SKY_SEAM === false || depth < 0.9) releaseSky(scene);
+    if (CFG.WATER_UW_SKY_SEAM === false) releaseSky(scene);
     else { _bgC.copy(_fogC); holdSky(scene); }
     // Visibility by `k`, not by eye depth: a metre under the surface in a 60 m
     // trench is already dark blue with the far wall gone, and ten metres down
@@ -2196,16 +2095,7 @@
   // something to hand the style engine 60 times a second for no reason.
   const _c1 = { r: 0, g: 0, b: 0 }, _c2 = { r: 0, g: 0, b: 0 }, _c3 = { r: 0, g: 0, b: 0 };
   function paintOverlay(depth, k) {
-    const surfY = _eye.y + depth;
-    // The projected waterline is only trustworthy while the eye is genuinely
-    // AT the surface. Deeper (or looking straight down, where the probe falls
-    // behind the camera and the projection flips) the line is off-screen by
-    // definition, so the tint simply covers everything.
-    let row = 0;
-    if (depth > 0 && depth < 1.2) {
-      const r = waterlineRow(surfY);
-      if (r > 0 && r < 100 && _probe.z < 1) row = r;
-    }
+    const row = 0;                 // (the whole picture: the lens is never half in)
     // THE VERTICAL SHAPE (refs 4 and 5). Every one of the photographs is a
     // gradient, not a flat wash: bright where the surface is, saturating
     // downward into the dark. The eye-level horizon is where that turn
@@ -2284,13 +2174,6 @@
       bright + " " + top + "%, " + bright + " " + mid1 + "%, " +
       mid + " " + hz.toFixed(1) + "%, " + deep + " 100%)";
     if (bg !== lastBg) { lastBg = bg; overlay.style.background = bg; }
-    if (meniscus) {
-      // Only while the eye is genuinely AT the surface — a straddle, not a dive.
-      const near = Math.max(0, 1 - Math.abs(depth) / 0.30);
-      const op = near * shown;
-      if (Math.abs(row - lastLine) > 0.4) { lastLine = row; meniscus.style.top = top + "%"; }
-      meniscus.style.opacity = String(op * 0.9);
-    }
   }
 
   // ---- low-air warning -----------------------------------------------------
@@ -2327,9 +2210,9 @@
     // camera is in its normal mask, so we never break that.
     if (fxRoot && (cam.layers.mask & 1)) cam.layers.enable(FX_LAYER);
 
-    if (CFG.WATER_CAM_UW === false || off()) { camFov = 0; return; }
+    if (off()) { camFov = 0; return; }
     const k = shown;                       // the same 0.22s ease as the tint
-    if (k <= 0.002) { camFov = 0; return; }
+    if (k <= 0.002 || CFG.WATER_CAM_UW === false) { camFov = 0; return; }
 
     // A scoped optic OWNS the lens. Precedence (identical to camera.js's own
     // tail and fpsmode.js's FP block): a fitted gunsmith optic > the lockon
@@ -2380,6 +2263,32 @@
       _wobAfter.copy(cam.quaternion);
       wobApplied = true;
     }
+  });
+
+  /* THE LENS IS IN THE AIR OR IN THE WATER. The near plane stands up to 45 cm
+     before the eye (city/mode.js lensNear). With the eye a hand under the
+     surface it cut the surface open: a slab of water with a ruler's edge, and
+     over it the sky and the pier. So the eye keeps clear of the surface by as
+     much as the near plane reaches up (or down) from it, and a wave's ripple:
+     it waits on its side until the camera means to be well on the other, and
+     then goes over in one picture, with the film running over the glass.
+     After every writer of the lens (50.5 above sways it, 94 sets the near
+     plane), before the picture's own readers (98.9, 99). */
+  let side = 0;                                  // 1 under, -1 over, 0 nowhere near water
+  CBZ.onAlways(97.9, function () {
+    const g = CBZ.game, cam = CBZ.camera;
+    if (!cam || !g || off() || !(CBZ.waterModeOn ? CBZ.waterModeOn() : g.mode === "city")) { side = 0; return; }
+    const d = eyeDepth();
+    if (d === -1 || d < -1.2) { side = 0; return; }
+    if (d > 1.6) { side = 1; return; }
+    const t = Math.tan((cam.fov || 60) * Math.PI / 360) / (cam.zoom || 1), a = t * (cam.aspect || 1), e = cam.matrixWorld.elements;
+    // the highest corner of the near plane over the eye, and the lowest
+    const mid = -e[9], up = Math.abs(e[5]) * t + Math.abs(e[1]) * a, near = cam.near || 0.1;
+    const U = Math.max(0.05, near * (mid + up)) + 0.09, O = Math.max(0.05, near * (up - mid)) + 0.09;
+    if (!side) side = d > 0 ? 1 : -1;
+    else if (side > 0 ? d < -0.10 : d > 0.10) side = -side;
+    const w = side > 0 ? Math.max(d, U) : Math.min(d, -O);
+    if (w !== d) { cam.position.y -= w - d; cam.updateMatrixWorld(true); }
   });
 
   // ============================================================

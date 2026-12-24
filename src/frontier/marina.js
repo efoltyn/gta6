@@ -114,6 +114,7 @@
     for (const k in o) w[k] = o[k];
     w._frontierBoats = true; C.spawnCityTraffic = w; return true;
   }
+  bind();                                                                  // (when this file loads: the first cars are set down before the first frame)
   const mine = f => f.car.player || f.car.dead || f.car.stolen || f.car.owned || f.car._rentEnd;
 
   // ---- who is aboard ------------------------------------------------------------------------------------------------
@@ -207,9 +208,11 @@
     const d = C.marineAutopilot(c, dt, { x: q.x, z: q.z, speed: T.k === 0 || last || F.coast(p.x, p.z) > -45 ? 3.5 : f.S.loa > 10 ? 6.5 : 9, arrive: 5, stop: false });
     if (last) { if (hyp(p.x - q.x, p.z - q.z) < 9) { T.home = true; c.v = 0; } } else if (d < 0 || hyp(p.x - q.x, p.z - q.z) < (F.coast(p.x, p.z) > -45 ? 9 : 18)) T.k++;
   }
-  let slow = 0;
+  let slow = 0, heal = 0;
   C.onUpdate && C.onUpdate(38.2, dt => {                                  // (before the water lifts the hulls: water_buoyancy.js 38.5)
     if (!bound) bound = bind();
+    // (the world may have been set up by a road of its own, or its cars swept away since: then the boats are laid again)
+    if (g.mode === "city" && F.arena && C.city && C.city.arena === F.arena && C.cityCars && (heal += dt) > 2) { heal = 0; if (!FLEET.length || !FLEET.some(f => f.car.player || C.cityCars.includes(f.car))) try { fill(); } catch (e) { console.error("[marina]", e); } }
     if (g.mode !== "city" || !FLEET.length || !C.player || !C.player.pos || !(dt > 0)) return;
     const p = C.player.pos, hour = C.cityHour ? C.cityHour() : 12; slow += dt; const tick = slow > .5; const step = slow; if (tick) slow = 0;
     for (const f of FLEET) {

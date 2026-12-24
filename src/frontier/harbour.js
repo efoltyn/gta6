@@ -131,7 +131,9 @@
       const w=wide||3.2,top=.4,n=Math.round(len/.34),y0=SEA();
       for(let i=0;i<n;i++){const t=(i+.5)*.34,j=H(px+i,pz,0xb1);K.box(j<.7?"plank":"plankB",px+dx*t,top-.03,pz+dz*t,dx?.31:w,.055,dz?.31:w,(j-.5)*.02);}
       for(const s of [-1,1]){K.box("joist",px+dx*len/2+(dz?s*(w/2-.25):0),top-.17,pz+dz*len/2+(dx?s*(w/2-.25):0),dx?len:.2,.22,dz?len:.2);
-        for(let t=1.2;t<len;t+=4.4){const x=px+dx*t+(dz?s*(w/2-.12):0),z=pz+dz*t+(dx?s*(w/2-.12):0),up=H(x,z,0xb2)<.5;K.cyl("pile",x,(up?1.15:.36)/2-2.6,z,.15,.17,(up?1.15:.36)+5.2,9);if(up)K.cyl("rope",x,1.0,z,.19,.19,.14,9);K.solid(x-.17,x+.17,z-.17,z+.17,top,up?1.2:top+.02);}}
+        for(let t=1.2;t<len;t+=4.4){const x=px+dx*t+(dz?s*(w/2-.12):0),z=pz+dz*t+(dx?s*(w/2-.12):0),up=H(x,z,0xb2)<.5;K.cyl("pile",x,(up?1.15:.36)/2-2.6,z,.15,.17,(up?1.15:.36)+5.2,9);if(up)K.cyl("rope",x,1.0,z,.19,.19,.14,9);
+          // what grows on it: weed to the tide's mark, mussels in lumps under it, a dark foot
+          K.cyl("tideweed",x,-.5,z,.165,.2,.5,9);for(let j=0;j<4;j++){const h=H(x*7+j,z*5,0xc1),a=h*19;K.cyl("mussel",x+Math.sin(a)*.07,-.85-j*.32-h*.2,z+Math.cos(a)*.07,.15+.05*h,.17+.04*h,.3,7);}K.solid(x-.17,x+.17,z-.17,z+.17,top,up?1.2:top+.02);}}
       const xa=px+dx*-1,xb=px+dx*len,za=pz+dz*-1,zb=pz+dz*len;K.plat(Math.min(xa,xb)-(dx?0:w/2),Math.max(xa,xb)+(dx?0:w/2),Math.min(za,zb)-(dz?0:w/2),Math.max(za,zb)+(dz?0:w/2),top);
       K.box("joist",px+dx*-.7,.14,pz+dz*-.7,dx?1.1:w,.28,dz?1.1:w);
       for(const t of [len*.35,len*.8]){K.box("fishbox",px+dx*t+(dz?w/2-.5:0),top+.17,pz+dz*t+(dx?w/2-.5:0),.75,.34,.5);}
@@ -148,7 +150,7 @@
       const T=thing(x,z,ry,SEA()+.02),[hw,hl,h]=BOATS[kind](T,k),c=Math.abs(Math.cos(ry)),s=Math.abs(Math.sin(ry)),X=hw*c+hl*s,Z=hw*s+hl*c;K.solid(x-X,x+X,z-Z,z+Z,SEA()-.6,SEA()+h*(kind==="dory"?1:.45));
     }
   };
-  F.harbourPaints=L=>({stone:L.conc(0x9a968b),kerbA:L.paint(0x8d8a81),kerbB:L.paint(0x77756e),stoneB:L.conc(0x6d6a62),iron:L.paint(0x26282b),pile:L.paint(0x4c4034),rope:L.paint(0xa3916c),hullA:L.paint(0x27506a),hullB:L.paint(0x7d2f28),hullC:L.paint(0x2f5a47),deck:L.paint(0x7a6a55),wood:L.paint(0x7a5c3d),netA:L.paint(0x2c5a52),netB:L.paint(0x3c6b7a),float:L.paint(0xc95f22),fishbox:L.paint(0x3f7f93)});
+  F.harbourPaints=L=>({stone:L.conc(0x9a968b),kerbA:L.paint(0x8d8a81),kerbB:L.paint(0x77756e),stoneB:L.conc(0x6d6a62),iron:L.paint(0x26282b),pile:L.paint(0x4c4034),rope:L.paint(0xa3916c),tideweed:L.paint(0x3d4a22),mussel:L.paint(0x23262c),hullA:L.paint(0x27506a),hullB:L.paint(0x7d2f28),hullC:L.paint(0x2f5a47),deck:L.paint(0x7a6a55),wood:L.paint(0x7a5c3d),netA:L.paint(0x2c5a52),netB:L.paint(0x3c6b7a),float:L.paint(0xc95f22),fishbox:L.paint(0x3f7f93)});
   const BEAMS=[];
   F.lighthouse=(A,town,at)=>{
     const O=C.outskirts;if(!O?.Frame)return;

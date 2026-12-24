@@ -332,7 +332,8 @@
     for(const [k,p,n] of [["position",P,3],["color",K,3],["uv",U,2]])g.setAttribute(k,new THREE.Float32BufferAttribute(p,n));
     g.computeVertexNormals();
     const m=new THREE.Mesh(g,mat);m.name="Frontier deep";m.visible=false;m.frustumCulled=false;m.userData.terrain=m.userData.underlay=m.userData.seaFloor=m.userData.dynamic=true;A.root.add(m);
-    C.onAlways?.(99.7,()=>{m.visible=!!(m.parent&&C.cityCameraSubmerged&&C.cityCameraSubmerged());});
+    let n=0,by=false;                                                        // (and from the air by the shore: the sheet lets the bed through near the lens)
+    C.onAlways?.(99.7,()=>{const c=C.camera&&C.camera.position;if(!(n++%20))by=!!c&&c.y<40&&coast(c.x,c.z)<40;m.visible=!!(m.parent&&(by||C.cityCameraSubmerged&&C.cityCameraSubmerged()));});
   }
   // sand, and what grows on it: meadows of weed in patches where light comes down, rubble, silt further out
   function bedPaint(col,x,z,y){

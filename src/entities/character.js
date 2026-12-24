@@ -8575,28 +8575,28 @@
     // ---- UPRIGHT (the tread cycle above, verbatim numbers) -----------------
     const tw = Math.sin(st.tread), t2 = Math.sin(st.tread * 2);
     const up = _swU;
-    /* treading is upright (a slight lean), the legs in the eggbeater: thighs
-       forward and nearly level as if sitting on a chair, knees spread, the
-       shins hanging under the knees and circling out of phase. On this rig a
-       hip's NEGATIVE rotation.x swings the thigh forward (positive is behind
-       the body: the crawl uses that to lie the legs out along a prone
-       torso), and the left hip spreads with negative rotation.z, the right
-       with positive (measured on the built rig). */
-    _swU.bx = 0.20;
-    _swU.by = 0;
-    _swU.laX = -0.35 + t2 * 0.42;
-    _swU.laZ = -0.62;
-    _swU.raX = -0.35 - t2 * 0.42;
-    _swU.raZ = 0.62;
-    _swU.elL = -0.85;
-    _swU.elR = -0.85;
-    const c2 = Math.cos(st.tread * 2);
-    _swU.llX = -1.22 + t2 * 0.14;
-    _swU.rlX = -1.22 - c2 * 0.14;
-    _swU.llZ = -0.32 + c2 * 0.10;
-    _swU.rlZ = 0.32 - t2 * 0.10;
-    _swU.knL = 1.30 + (0.5 + 0.5 * Math.sin(st.tread * 2 + 1.2)) * 0.30;
-    _swU.knR = 1.30 + (0.5 + 0.5 * Math.cos(st.tread * 2 + 1.2)) * 0.30;
+    /* TREADING IS HANGING IN THE WATER, not sitting in it. With both thighs
+       level and the shins straight down he sat on a chair nobody saw. The
+       legs go slowly past each other, long, a little before the hips, the
+       knee giving on the way forward and the shin following it; the arms lie
+       out on the water and press, out and in. (On this rig a hip's NEGATIVE
+       rotation.x swings the thigh forward, the left hip spreads with negative
+       rotation.z and the left arm with positive.) */
+    const sc = Math.sin(st.tread * 1.5), scl = Math.sin(st.tread * 1.5 - 1.15);
+    _swU.bx = 0.16 + 0.03 * t2;
+    _swU.by = 0.07 * sc;
+    _swU.laX = -0.62 + 0.20 * Math.sin(st.tread * 1.8);
+    _swU.laZ = 0.78 + 0.34 * Math.sin(st.tread * 1.8 + 1.2);
+    _swU.raX = -0.62 + 0.20 * Math.sin(st.tread * 1.8 + 0.5);
+    _swU.raZ = -(0.78 + 0.34 * Math.sin(st.tread * 1.8 + 1.7));
+    _swU.elL = -0.50 - 0.22 * Math.sin(st.tread * 1.8);
+    _swU.elR = -0.50 - 0.22 * Math.sin(st.tread * 1.8 + 0.5);
+    _swU.llX = -0.24 + 0.44 * sc;
+    _swU.rlX = -0.24 - 0.44 * sc;
+    _swU.llZ = -0.13;
+    _swU.rlZ = 0.13;
+    _swU.knL = 0.48 - 0.40 * scl;
+    _swU.knR = 0.48 + 0.40 * scl;
     _swU.nX = -0.1;
     _swU.nY = 0;
     _swW.cr = cr; _swW.br = br; _swW.P = P; _swW.U = U;
@@ -8645,8 +8645,8 @@
       if (ch.body) { ch.body.rotation.x += 0.20 * th * gg; ch.body.rotation.z = f * 0.26 * th; }
       const FLAIL = -2.6;
       if (ch.parts) {
-        if (ch.parts.la) { ch.parts.la.rotation.x = Math.max(FLAIL, ch.parts.la.rotation.x + (-1.45 - f * 0.80) * th); ch.parts.la.rotation.z -= 0.50 * th; }
-        if (ch.parts.ra) { ch.parts.ra.rotation.x = Math.max(FLAIL, ch.parts.ra.rotation.x + (-1.45 + f * 0.80) * th); ch.parts.ra.rotation.z += 0.50 * th; }
+        if (ch.parts.la) { ch.parts.la.rotation.x = Math.max(FLAIL, ch.parts.la.rotation.x + (-1.45 - f * 0.80) * th); ch.parts.la.rotation.z -= 0.30 * th; }
+        if (ch.parts.ra) { ch.parts.ra.rotation.x = Math.max(FLAIL, ch.parts.ra.rotation.x + (-1.45 + f * 0.80) * th); ch.parts.ra.rotation.z += 0.30 * th; }
         // the legs kick harder and lower, never up behind: the thigh swings
         // round the tread's seat and a little down from it (+ is behind)
         if (ch.parts.ll) ch.parts.ll.rotation.x += (gg * 0.30 + 0.18) * th;
