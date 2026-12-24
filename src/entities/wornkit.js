@@ -586,7 +586,7 @@
     // two coats, the short one over the long one, both in ribbons
     twocoats: { bent: 0.24, build(M, B) {
       const m = B.m, S = B.S;
-      skirts(M, B, { hex: 0x5a4632, len: 0.74, flare: 0.13, gap: 0.55, shut: 0.24, torn: 2.0, seed: 101, dirt: 1.1, cols: 32, off: 0.8, patches: [[5, 3, 3, 2, 0x37424a]] });
+      skirts(M, B, { hex: 0x5a4632, up: -0.02, len: 0.74, flare: 0.13, gap: 0.55, shut: 0.24, torn: 2.0, seed: 101, dirt: 1.1, cols: 32, off: 0.8, patches: [[5, 3, 3, 2, 0x37424a]] });
       coat(M, B, { hex: 0x23262b, off: 0.030, gap: [0.26, 0.34], skirt: { len: 0.30, flare: 0.13, off: 1.05, gap: 0.62, shut: 0.36, torn: 2.2, seed: 57, dirt: 0.8, cols: 30 }, collar: { up: 0.030, down: 0.075, torn: 1, off: 0.010 }, lapels: { w: 0.095, to: 0.33 } });
       carriers(M, B, [[-1.75, 0xc9c4b4, 1.15], [-2.25, 0x7b8f7a, 0.9]], S.pTop + 0.07 * m);
     } },
@@ -608,7 +608,7 @@
     oldsuit: { bent: 0.16, build(M, B) {
       const m = B.m, S = B.S, H = 0x3c3f49;
       coat(M, B, { hex: H, off: 0.020, gap: [0.24, 0.10], skirt: { len: 0.19, torn: 0.9, dirt: 1.2, seed: 71, gap: 0.40, shut: 0.12 }, collar: { up: 0.030, down: 0.060, torn: 0.6 }, lapels: { w: 0.085, to: 0.33, x1: 0.012, notch: 0.5 } });
-      button(M, B, 0.010 * m, S.shoulderY - 0.345 * m, 0.034 * m, 0x14120f, 0.013); flap(M, B, 0.12 * m, S.pTop + 0.02 * m, 0.13, 0.045, 0.045 * m, H); flap(M, B, -0.12 * m, S.pTop + 0.02 * m, 0.13, 0.045, 0.045 * m, H);
+      button(M, B, 0.010 * m, S.shoulderY - 0.345 * m, 0.034 * m, 0x14120f, 0.013);
       const t = []; for (let i = 0; i <= 6; i++) { const y = S.shoulderY - (0.06 + 0.055 * i) * m, x = 0.022 * m * Math.sin(i * 0.7); t.push([[-1, 1].map((s) => [x + s * lerp(0.014, 0.032, i / 6) * m, y, chest(B, x, y) + 0.030, dim(0x6a2430, s < 0 ? 0.8 : 1), 0, 0])][0]); } M.sheet(t, false);      // (his tie, undone)
       bar(M, [-0.055 * m, S.shoulderY - 0.13 * m, chest(B, -0.1 * m, S.shoulderY - 0.13 * m) + 0.030 * m], [-0.125 * m, S.shoulderY - 0.13 * m, chest(B, -0.12 * m, S.shoulderY - 0.13 * m) + 0.028 * m], 0.020 * m, 0.006 * m, 0x16171b);
     } },
@@ -661,7 +661,9 @@ furhood: { tint: true, build(M, B) {
       M.sheet(R, false); M.cord(fur, (i) => 0.017 * m * (0.8 + 0.4 * hash(i, 9)) * (i === 0 || i === N ? 0.6 : 1), (i, k) => dim(0x6a6a60, 0.8 + 0.5 * hash(i * 5 + k, 3)), 6, false); M.cloth = was;
     } },
     // a judge's robe: black, wide, to the ankle, pleated from the yoke
-    robe: { tint: true, build(M, B) { const m = B.m; vest(M, B, { hex: 0xffffff, off: 0.030, down: -0.02, gap: [0.0, 0.0], cols: 24, rows: 8, zip: 0xffffff }); { const C = clothOf(B), c = C.ok ? C.at(0, 0, 0.004) : [0, B.S.yN, 0.2]; for (const s of [-1, 1]) { const x = s * 0.016 * m, y = c[1] - 0.075 * m; bar(M, [x * 0.6, c[1] + 0.004 * m, c[2] + 0.050], [x, y, C.front(x, y) + 0.056 * m], 0.026 * m, 0.005 * m, 0xffffff); } } skirts(M, B, { hex: 0xffffff, len: 0.88, up: 0.055, flare: 0.17, off: 0.85, wave: 1.7, gap: 0.004, shut: 0.004, torn: 0, seed: 5, dirt: 0, cols: 40 }); standCollar(M, B, 0xffffff, 0.022, 0.03, false); } },
+    robe: { tint: true, build(M, B) { const m = B.m; vest(M, B, { hex: 0xffffff, off: 0.030, down: -0.02, gap: [0.0, 0.0], cols: 24, rows: 8, zip: 0xffffff }); skirts(M, B, { hex: 0xffffff, len: 0.88, up: 0.055, flare: 0.17, off: 0.85, wave: 1.7, gap: 0.004, shut: 0.004, torn: 0, seed: 5, dirt: 0, cols: 40 }); standCollar(M, B, 0xffffff, 0.022, 0.03, false); } },
+    // the two white tabs at a judge's throat
+    jabot: { tint: true, build(M, B) { const m = B.m, C = clothOf(B); if (!C.ok) return; const c = C.at(0, 0, 0.004); for (const s of [-1, 1]) { const x = s * 0.018 * m, y = c[1] - 0.085 * m; bar(M, [x * 0.55, c[1] - 0.004 * m, c[2] + 0.036], [x, y, C.front(x, y) + 0.050 * m], 0.027 * m, 0.004 * m, 0xffffff); } } },
     // fur, to the elbow, over a dress
     furshrug: { tint: true, build(M, B) { const was = GRIME_K; GRIME_K = 0; const rows = shawl(M, B, { hex: 0xffffff, back: 0.27, side: 0.20, front: 0.17, open: 0.36, pinned: 0.35, torn: 0, seed: 4, dirt: 0, rows: 4, cols: 30 }); GRIME_K = was; for (const r of [2, 4, 6, 8]) if (rows[r]) M.cord(rows[r].map((q) => [q[0], q[1], q[2]]), (i) => 0.024 * B.m * (0.7 + 0.6 * hash(i, r)), (i, k) => dim(0xffffff, 0.72 + 0.4 * hash(i * 5 + k, r)), 5); } },
     handbag: { tint: true, build(M, B) { shoulderBag(M, B, 1.62, [0.20, 0.15, 0.08], 0xffffff, 0xd0d0d0, 0); } },

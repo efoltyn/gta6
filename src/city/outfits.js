@@ -861,7 +861,7 @@
     let by = _fixed.get(rec); if (!by) _fixed.set(rec, by = new Map()); let F = by.get(key); if (F) return F;
     const c = rec.colors || {}, cut = c.cut, gang = String(rec.id).indexOf("gang:") === 0, none = rec.id === "homeless" || rec.id === "stage" || rec.id === "militant" || rec.tier === "kid" || rec.tier === "institution" || typeof rec.kit === "string" || rec.composite;
     let neck = none ? null : suit ? (rec.uniform === "exec" || gang ? "peakfront" : "suitfront") : cut ? (gang && cut === "tee" && !c.tr ? null : NECK_OF[cut] || null) : NECK_ID[rec.id] || null;
-    const dress = rec.id === "police" && c.rank === "chief"; if (dress) neck = "peakfront";
+    const dress = rec.id === "police" && c.rank === "chief"; if (dress) neck = "suitfront";
     if (rec.id === "comp") { const P0 = CBZ.cityClothesTex ? (CBZ.cityClothesTex(rec, ch) || {}).parts : null; neck = !P0 ? null : c.blazer >= 0 ? "suitfront" : c.bomber >= 0 ? "standcollar" : P0.neck && (P0.neck.collar || P0.neck.tie != null || P0.neck.bow != null) ? "shirtcollar" : "crewneck"; }
     let own = rec.id === "comp" ? (c.blazer >= 0 ? c.blazer : c.bomber >= 0 ? c.bomber : c.shirt) : suit || rec.id === "tuxedo" ? (key != null ? key : c.torso) : cut === "waist" ? (c.collar != null ? c.collar : 0xf2f0e8) : rec.id === "waiter" ? 0xeceae4 : cut === "frock" || rec.id === "bartender" ? (c.collar != null ? c.collar : c.torso) : cut === "western" ? (c.collar != null ? c.collar : c.torso) : c.torso;
     if (c.open) neck = null;
@@ -2552,7 +2552,7 @@
     const a = /clubgoer|club member|vip patron|club girl|out on the town/i.test(title) ? "nightlife" : spec.archetype || "";
     // the ones beside the President: half of them have a coat over it
     if (/secret service|close protection/i.test(title) && h32(seed, 311) % 2) return dressed("detail:coat", CAT.detail, { worn: "longcoat", wornHex: 0x17181c, colors: { gloves: 0x101114 } });
-    if (/\bjudge\b|magistrate/i.test(title)) return tradeRecord("judge" + (isFem(spec) ? "f" : "m"), { name: "The Robe", tier: "law", who: "the bench", ink: "" }, { cut: "coat", torso: 0x17171a, collar: 0xf0ece0, tie: 1, legs: 0x17171a, foot: isFem(spec) ? "court" : "oxford", worn: "robe", wornHex: 0x1b1b1f, groom: { life: 4 } }, isFem(spec));
+    if (/\bjudge\b|magistrate/i.test(title)) return tradeRecord("judge" + (isFem(spec) ? "f" : "m"), { name: "The Robe", tier: "law", who: "the bench", ink: "" }, { cut: "coat", torso: 0x17171a, collar: 0xf0ece0, tie: 1, legs: 0x17171a, foot: isFem(spec) ? "court" : "oxford", worn: "robe+jabot@f0ece0", wornHex: 0x1b1b1f, groom: { life: 4 } }, isFem(spec));
     // the desks that recruit and the men at the top wear their rank, not a jumper
     if (/desk sergeant/i.test(title)) return dressed("rank:sergeant", CAT.police, LAW_RANK.sergeant);
     if (/police commissioner|police chief/i.test(title)) return dressed("rank:chief", CAT.police, LAW_RANK.chief);

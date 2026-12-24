@@ -732,7 +732,7 @@
       const neck = formalTorso(P.T, P.J, uni, tone(uni, -0.12), { shirt: 0xf1f2ec, tie: 0x10131c, lapelType: "notch", db: true, ctx: P.ctx });
       const J = P.J, A = P.A, L = P.L;
       for (const y of [0.50, 0.62, 0.74]) for (const s of [-1, 1]) J.dot("front", 0.5 + s * 0.11, y, 0.018, GOLD);
-      ["#b3282d", "#e8e4d8", "#2a5ea8", "#d8a93a", "#2f7a4a", "#8a3fa0"].forEach((h, i) => J.rect("front", 0.645 + (i % 3) * 0.055, 0.30 + ((i / 3) | 0) * 0.035, 0.048, 0.026, h));            // the ribbons
+      ["#b3282d", "#e8e4d8", "#2a5ea8", "#d8a93a", "#2f7a4a", "#8a3fa0"].forEach((h, i) => J.rect("front", 0.775 + (i % 3) * 0.055, 0.395 + ((i / 3) | 0) * 0.030, 0.048, 0.026, h));            // the ribbons
       for (const s of [-1, 1]) for (let i = 0; i < 2; i++) J.dot("front", 0.5 + s * (0.235 + i * 0.045), 0.095 + i * 0.018, 0.016, GOLD);                                                       // the stars at the collar
       formalLimbs(A, L, uni, (c && c.legs) || 0x141c33, false, { ctx: P.ctx });
       for (const col of ["front", "back", "side"]) for (const y of [0.80, 0.845, 0.89]) A.rect(col, 0, y, 1, 0.022, GOLD); L.rect("side", 0.44, 0, 0.12, 1, GOLD);
@@ -3636,7 +3636,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     else if (PAINT[kind]) parts = PAINT[kind](P, c);
     if (parts && parts.jacket) coverUnderShell(ctx);
     // (in the armhole the shirt under it shows a finger wide, its stripes drawn out along the seam: there it is plain cloth)
-    if (parts && parts.jacket) { const h = modalHex(ctx, "jacket", "front", 0.02, 0.22, 0.32, 0.6); if (h != null) { P.T.rect("front", 0, 0, 0.19, 0.50, hx(h)); P.T.rect("front", 0.81, 0, 0.19, 0.50, hx(h)); P.T.rect("side", 0, 0, 1, 0.50, hx(h)); P.T.rect("back", 0, 0, 0.08, 0.50, hx(h)); P.T.rect("back", 0.92, 0, 0.08, 0.50, hx(h)); } }
+    if (parts && parts.jacket && (parts.fp || c.cut === "coat")) { const h = modalHex(ctx, "jacket", "front", 0.02, 0.22, 0.32, 0.6); if (h != null) { P.T.rect("front", 0, 0, 0.19, 0.50, hx(h)); P.T.rect("front", 0.81, 0, 0.19, 0.50, hx(h)); P.T.rect("side", 0, 0, 1, 0.50, hx(h)); P.T.rect("back", 0, 0, 0.08, 0.50, hx(h)); P.T.rect("back", 0.92, 0, 0.08, 0.50, hx(h)); } }
     if (parts && P.T.tied) parts.tied = P.T.tied;
     if (parts && parts.legs && !parts.hips && !parts.seat) { hipPanel(ctx, parts, c); parts.panel = 1; }
     return parts;
