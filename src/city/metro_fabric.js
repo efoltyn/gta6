@@ -3703,7 +3703,8 @@
       } else while (J.k < tile.idx.length) {
         const i = tile.idx[J.k++];
         const v0 = nv, i0 = ni, c0 = COLS ? COLS.length : 0;
-        const vb = vbOf(P, i);
+        const vb = vbOf(P, i), own = P.bldgs[i];
+        if (own && own.look) { own.look(); if (vb !== own) { vb.wall = own.wall; vb.style = own.style; } }      // (what its street puts over its paint: metro.js fabricOf)
         BVAR = vb.v ? vb.v.vbits | 0 : 0;
         tY = +vb.y || 0; bId = vb.slot != null ? vb.slot : i; YARD_RUN = null;
         try { emit(P, vb, masks[i]); }

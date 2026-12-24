@@ -1591,10 +1591,49 @@
     if (typeof c === "string" && THREE) { try { return new THREE.Color(c).getHex(); } catch (e) {} }
     return dflt == null ? 0x8a8a86 : dflt;
   }
+  /* A SHELL THAT WEARS A GRAMMAR (city/facade_kit.js) HAS THAT GRAMMAR'S WALLS. More glass than wall used to mean a curtain
+     wall, whatever stood there, and the annex's two deco towers (dark piers, windows 0.6 of the width) had far copies that
+     were one mirror of the white sky. A curtain wall is what is built as one; the rest is a wall with windows in it, as wide
+     and as tall as its own. Glass over width, and metres from window to window, of each kind of window (facade_openings
+     STYLES), where the shell itself has not been measured: */
+  const RHYTHM = { deco: [0.62, 2.7], loft: [0.5, 4.2], sash: [0.34, 2.8], house: [0.29, 3.0], civic: [0.36, 3.0], industrial: [0.5, 3.4],
+    deep: [0.5, 3.0], lancet: [0.25, 3.0], security: [0.2, 3.0] };
+  const WALLS = { brick: "brick", masonry: "brick", stone: "stone", adobe: "stucco", timber: "stucco", concrete: "stucco", steel: "stucco" };
+  function wallsOf(r) {
+    const def = r.style && CBZ.facadeDef ? CBZ.facadeDef(r.style) : null;
+    if (!def) return null;
+    if (def.structure === "glassbox") return { style: "glass", bay: 0, vbits: 0 };
+    const FO = CBZ.facadeOpenings, st = Math.max(1, Math.round(r.storeys || 1));
+    let W = RHYTHM[FO && FO.styleFor ? FO.styleFor(def, st) : "sash"] || [0.6, 3.0], tall = 0.55;
+    let g = 0, b = 0, c = 0, t = 0;
+    for (const q of (r.pattern && r.pattern.faces) || []) if (q && q.n > 0) { g += +q.frac || 0; b += q.n; t += (q.head || 0) - (q.sill || 0); c++; }
+    if (c) { W = [g / c, Math.max(1.2, Math.min(8, (r.w + r.d) * c / 2 / b))]; if (t > 0) tall = t / c / (r.fh > 2.4 && r.fh < 8 ? r.fh : 3.2); }
+    // (metro_fabric's window: bits 0-1 narrow, wide, bits 2-3 tall, squat)
+    return { style: WALLS[def.structure] || "stucco", bay: W[1], vbits: (W[0] < 0.34 ? 1 : W[0] > 0.47 ? 2 : 0) | (tall > 0.62 ? 4 : tall < 0.48 ? 8 : 0) };
+  }
+  function wearWalls(f, r) {
+    const k = wallsOf(r);
+    if (!k) return f;
+    if (f.type === "house") { f.houseMode = f.v.houseMode = k.style === "brick" ? "brick" : f.houseMode; return f; }
+    f.style = k.style; if (k.bay) f.v.bay = k.bay; f.v.vbits = (f.v.vbits & 32) | k.vbits;
+    return f;
+  }
+  /* A PLAN KNOWS THE PAINT ITS CALLER ASKED FOR, NOT WHAT THE STREET PUTS OVER IT: `r.look()` (city/buildings.js cityShellSkin)
+     says so, half a millisecond a building, and is asked when the copy is drawn, not when the world is made. */
+  function fabricOf(r) {
+    const f = wearWalls(fabricPlain(r), r);
+    if (typeof r.look === "function") f.look = function () {
+      f.look = null;
+      let k = null; try { k = r.look(); } catch (e) { k = null; }
+      if (!k) return;
+      f.wall = k.hex; r.style = k.style; wearWalls(f, r);
+    };
+    return f;
+  }
   /* one building as a fabric plan building: the shell's own numbers. The
      window rhythm is the shell's (FO.pattern: openings per storey per face,
      their glazed share), else the street's usual punched bay */
-  function fabricOf(r) {
+  function fabricPlain(r) {
     const fh = r.fh > 2.4 && r.fh < 8 ? r.fh : 3.2;
     const st = Math.max(1, r.storeys > 0 ? Math.round(r.storeys) : Math.round(r.h / fh));
     const h = r.h > 1 ? r.h : st * fh;
@@ -1645,7 +1684,7 @@
     const g = b.group;
     return { x: Number.isFinite(b.ox) ? b.ox : (lot ? +lot.cx : NaN), z: Number.isFinite(b.oz) ? b.oz : (lot ? +lot.cz : NaN),
       y: g && g.position ? g.position.y : 0, w: +b.w, d: +b.d, h: +b.h, storeys: b.storeys, fh: b.FH,
-      color: (b.skin && b.skin.hex != null) ? b.skin.hex : b.wallColor, facade: b.facade, masonry: !!b.masonry, pattern: b.facadePattern, par: b.parapetH, grp: g, lot: lot || null,
+      color: b.skin && b.skin.mean != null ? b.skin.mean : b.skin && b.skin.hex != null ? b.skin.hex : b.wallColor, facade: b.facade, masonry: !!b.masonry, pattern: b.facadePattern, par: b.parapetH, grp: g, lot: lot || null,
       isHouse: !!b.isHouse, lived: livedIn(b, lot), roof: b.roofKind || b.roof || null, style: b.dressStyle || b.style || null };
   }
   // a house or a block of flats: its lot has a home in it. (Not sure: no.)
@@ -1749,7 +1788,7 @@
         if (r.empty) { bare.push(r); continue; }     // (nothing recorded stands there either)
         if (isEvicted(+r.x, +r.z, +r.w || 0, +r.d || 0)) continue;
         builtPut({ x: r.x, z: r.z, y: 0, w: r.w, d: r.d, storeys: r.storeys, fh: r.fh, color: r.color, facade: r.facade, masonry: r.masonry,
-          isHouse: !!r.isHouse, roof: r.roofKind || r.roof || null, style: r.style || null }, "plans");
+          isHouse: !!r.isHouse, roof: r.roofKind || r.roof || null, style: r.style || null, look: r.look }, "plans");
       }
     }
     // the manifest's measured records of skipped builders — skip any stale replay

@@ -2634,6 +2634,18 @@
     all.forEach(function (a, col) { if (a > top) { top = a; hex = col; } });
     return hex == null ? null : { faces, hex };
   }
+  // what a front comes to from far off: everything that clads it, by its area (graded, as it is painted), the bare shell between
+  function skinMean(acc, W, D, H, wallHex) {
+    let r = 0, g = 0, b = 0, A = 0;
+    const put = function (hex, a) { r += ((hex >> 16) & 255) * a; g += ((hex >> 8) & 255) * a; b += (hex & 255) * a; A += a; };
+    for (let f = 0; f < 4; f++) {
+      const area = (f < 2 ? W : D) * H; let clad = 0;
+      acc[f].forEach(function (a, col) { if (FO_glass(col)) return; clad += a; put(gradeHex(col), a); });
+      if (clad < area * 0.6) put(wallHex, area * 0.6 - clad);
+    }
+    return A > 0 ? (Math.round(r / A) << 16) | (Math.round(g / A) << 8) | Math.round(b / A) : wallHex;
+  }
+  function FO_glass(c) { const FO = CBZ.facadeOpenings; return !!(FO && FO.isGlassHex && FO.isGlassHex(c)); }
   const SKIN_OF_STRUCTURE = {
     brick: ["brick", "brick"], masonry: ["brick", "brick"], stone: ["ashlar", "rock"],
     adobe: [null, "dirt"], timber: [null, "wood"],
@@ -5685,6 +5697,34 @@
     return CBZ.facadeAutoDress ? CBZ.facadeAutoDress(ox, oz, storeys,
       opts.garageGround ? "deck" : opts.showroom ? "showroom" : opts.retail ? "shop" : null) : null;
   }
+  /* WHAT A SHELL WILL LOOK LIKE BEFORE IT STANDS, for the copy that is seen from afar (city/metro.js BUILT). A plan said the
+     paint its caller asked for; the shell wears its street's grammar over that paint, and a pale house arrived dark brown
+     (eleven of the annex's thirty-three by more than 100 of 441 in RGB). The grammar is run dry here, as facadeReach runs
+     it: its boxes are counted by the very skinNote / skinPick the shell uses, nothing is built. A grammar repeats itself
+     storey by storey, so a tall one is run at a few storeys less than it may not go under.
+     -> { hex, style } or null for a bare shell. */
+  CBZ.cityShellSkin = function (ox, oz, w, d, storeys, doorSide, color, opts) {
+    opts = opts || {};
+    const dress = shellDress(ox, oz, storeys, opts), def = dress && dress.style && CBZ.facadeDef ? CBZ.facadeDef(dress.style) : null;
+    if (!def || typeof CBZ.dressFacade !== "function") return null;
+    const FH = (opts.fh > 2.4 && opts.fh < 8) ? +opts.fh : FH_STD;
+    const st = Math.min(storeys, Math.max(def.minStoreys || 1, 12)), cw = shellColorway(ox, oz, color, opts), wall = cw.color;
+    const acc = [new Map(), new Map(), new Map(), new Map()];
+    const box = function (x, y, z, bw, bh, bd, col) { skinNote(acc, w, d, x, y, z, bw, bh, bd, col); };
+    const nop = function () { return null; };
+    const ctx = {
+      ox: ox, oz: oz, w: w, d: d, storeys: st, FH: FH, WT: 0.4, rTop: st * FH, pp: 0.8, doorSide: doorSide || 0,
+      slabCx: 0, slabCz: 0, slabW: w - 0.8, slabD: d - 0.8, garageGround: !!opts.garageGround, showroom: !!opts.showroom,
+      civic: null, dress: dress, openRoof: true, keepClear: shellKeepClear(w, d, doorSide || 0, FH, opts),
+      pal: cw.mpal || { wall: wall, stone: shadeHex(wall, 0.72), dirt: 0x2a2420, kind: "brick", id: null },
+      color: wall, TRIM: shadeHex(wall, 0.72), BASE: shadeHex(wall, 0.55), PIL: shadeHex(wall, 0.85), MULL: 0x262b31,
+      hash: function (salt) { return CBZ.hash01 ? CBZ.hash01(ox, oz, salt) : 0.42; }, doorW: 1.6, doorH: 2.6,
+      dbox: box, lbox: box, beam: nop, solid: nop, flag: nop, plat: nop, ball: nop, column: nop, cone: nop, disc: nop, lamp: nop,
+      dome: nop, plaque: nop, seal: nop, frustum: nop, publishOrder: nop,
+    };
+    try { CBZ.dressFacade(ctx); } catch (e) { return null; }
+    return { hex: skinMean(acc, w, d, st * FH, gradeHex(wall)), style: dress.style };
+  };
   /* The volumes a grammar must leave open on this shell (building-local
      {x0,x1,y0,y1,z0,z1}): the caller's own (the mega-tower's executive
      storey) plus THE STOREFRONT BAY. A shop's ground storey on its door face
@@ -6677,7 +6717,8 @@
         const pk = skinPick(skinAcc, w, d, storeys * FH);
         if (pk) {
           const sm = SKIN_OF_STRUCTURE[dressed.structure] || [null, "concrete"];
-          skin = { faces: pk.faces.map(function (c) { return c == null ? null : gradeHex(c); }), hex: gradeHex(pk.hex), pattern: sm[0], kind: sm[1], masonry: null };
+          skin = { faces: pk.faces.map(function (c) { return c == null ? null : gradeHex(c); }), hex: gradeHex(pk.hex), pattern: sm[0], kind: sm[1], masonry: null,
+            mean: skinMean(skinAcc, w, d, storeys * FH, gradeHex(color)) };
         }
       }
       // ROOF CLUTTER on every real building (not just masonry) — flat empty

@@ -1264,7 +1264,8 @@
           return { storeys: storeys, color: CBZ.cityGradeHex ? CBZ.cityGradeHex(rawCol) : rawCol,
             facade: cw ? cw.facade : "office", masonry: !!(cw && cw.masonry), isHouse: !!isHouse,
             roof: isHouse ? (hStyle === "adobe" || hStyle === "desertmod" || hStyle === "techhouse" ? "flat" : (hStyle === "ranch" || hStyle === "manor" || hStyle === "spanish" || hStyle === "plantation" ? "hip" : "gable")) : "flat",
-            style: hStyle || null, fh: (shellOpts && shellOpts.fh > 2.4 && shellOpts.fh < 8) ? +shellOpts.fh : 3.2 };
+            style: hStyle || null, fh: (shellOpts && shellOpts.fh > 2.4 && shellOpts.fh < 8) ? +shellOpts.fh : 3.2,
+            look: CBZ.cityShellSkin ? function () { return CBZ.cityShellSkin(bx, bz, w, d, storeys, typeof sideArg === "number" ? sideArg : lt.doorSide, shellColor, shellOpts); } : null };
         };
         if (PLAN) {
           // a fuel lot raises a filling station, not a shell (buildShell

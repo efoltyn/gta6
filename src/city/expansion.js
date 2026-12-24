@@ -634,15 +634,16 @@
        that did not build the annex has no plan of it. */
     const annexPlan = function () {
       const out = [];
-      const put = function (x, z, w, d, storeys, color, opts) {
+      const put = function (x, z, w, d, storeys, color, opts, side) {
         const cw = CBZ.cityShellColorway ? CBZ.cityShellColorway(x, z, color, opts) : null;
         const raw = cw ? cw.color : color;
         out.push({ x: x, z: z, w: w, d: d, storeys: storeys, color: CBZ.cityGradeHex ? CBZ.cityGradeHex(raw) : raw,
-          facade: cw ? cw.facade : "office", masonry: !!(cw && cw.masonry), fh: (opts && opts.fh) || 3.2 });
+          facade: cw ? cw.facade : "office", masonry: !!(cw && cw.masonry), fh: (opts && opts.fh) || 3.2,
+          look: CBZ.cityShellSkin ? function () { return CBZ.cityShellSkin(x, z, w, d, storeys, side, color, opts); } : null });
       };
-      for (const t of PLAN_TOWERS) put(cx + t.x, cz + t.z, t.w, t.d, t.s, t.c);
-      put(cx + SHOWROOM_AT.x, cz + SHOWROOM_AT.z, SHOWROOM_W, SHOWROOM_D, 1, 0x8c9096, showroomOpts());
-      for (let i = 0; i < PLAN_HOUSES.length; i++) { const h = PLAN_HOUSES[i]; put(cx + h.x, cz + h.z, h.w, h.d, h.s, houseColor(i)); }
+      for (const t of PLAN_TOWERS) put(cx + t.x, cz + t.z, t.w, t.d, t.s, t.c, null, t.side);
+      put(cx + SHOWROOM_AT.x, cz + SHOWROOM_AT.z, SHOWROOM_W, SHOWROOM_D, 1, 0x8c9096, showroomOpts(), SHOWROOM_AT.side);
+      for (let i = 0; i < PLAN_HOUSES.length; i++) { const h = PLAN_HOUSES[i]; put(cx + h.x, cz + h.z, h.w, h.d, h.s, houseColor(i), null, h.side); }
       return out;
     };
 
