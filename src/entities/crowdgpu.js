@@ -927,6 +927,7 @@
        how  0  he stands here
             1  the same, and if he was elsewhere (2) he comes in softly: his own body still stands below, or he walks into
                sight from afar. Whoever takes the body away waits for it: crowdGPU.linger(fn) calls fn after that
+            3  he comes in over his own body, whatever was drawn of him before; it is asked for until that is gone
             2  he is drawn elsewhere now, in his own body, or not at all: what was drawn of him here thins out
      Over a body the form lies a third of a metre nearer to the eye, so it is the one that is seen where both are. */
   const lingering = [];
@@ -1155,11 +1156,11 @@
         }
         let fade = 0;
         if (key >= 0) {
-          if (!known) { kL[key] = f; kO[key] = 0; kT[key] = -9; kV[key] = 0; }        // (he was not in the picture: as he is)
-          else if (f !== was) { kO[key] = was; kL[key] = f; kT[key] = !was && show[i] !== 1 ? -9 : cutT; kV[key] = !f || !was ? 2 : 0; }
+          if (!known) { const over = show[i] === 3; kL[key] = f; kO[key] = 0; kT[key] = over ? cutT : -9; kV[key] = over ? 2 : 0; }        // (he was not in the picture: as he is)
+          else if (f !== was) { kO[key] = was; kL[key] = f; kT[key] = !was && show[i] !== 1 && show[i] !== 3 ? -9 : cutT; kV[key] = !f || !was ? 2 : 0; }
           kC[key] = cutN;
           const t = cutT - kT[key];
-          if (t > -0.01 && t < FADE_T + (kV[key] ? 0.4 : 0.1)) { fade = 10000 * (1 + kV[key]) + kT[key]; if (kO[key]) draw(i, kO[key], up, body, Cl, fade + 10000); }
+          if (t > -0.01 && t < FADE_T + (kV[key] ? 0.4 : 0.1) || show[i] === 3 && kV[key]) { fade = 10000 * (1 + kV[key]) + kT[key]; if (kO[key]) draw(i, kO[key], up, body, Cl, fade + 10000); }
         }
         if (!f) continue;
         draw(i, f, up, body, Cl, fade); if (f < 3) n1++; else if (f === 3) n2++; else n3++; shown[i] = 1;
