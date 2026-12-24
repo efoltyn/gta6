@@ -3473,8 +3473,13 @@
     }
     return Array.from(byKey.values()).sort(function (a, b) { return a.iz - b.iz || a.ix - b.ix; });
   }
+  const KIT_SWAP = { value: 1e9 };
   function kitMesh(cell, k) {
-    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material());
+    /* THE RELIEF COMES OUT OF THE WALL. A cell's window frames, sills and cornices stood there from one picture to the next, on
+       a whole block, 150 to 215 m from a plane (seen by a second camera that stood still, 2026-12-23). Its `ready` runs up when
+       it is built and down before it goes (city/metro.js kitFade); its distance has no say. */
+    if (!cell.readyU) { cell.readyU = { value: 0 }; cell.mat = fadeMaterial("near", { ready: cell.readyU, swap: KIT_SWAP }); }
+    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), cell.mat);
     mesh.name = "metro-facades:" + cell.name + ":" + cell.key + ":" + k;
     mesh.position.set(((cell.ix + 0.5) * KIT_CELL), 0, ((cell.iz + 0.5) * KIT_CELL));
     mesh.updateMatrix();

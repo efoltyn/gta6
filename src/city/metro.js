@@ -1132,8 +1132,18 @@
     if (b >= 0 && b !== L && d >= R[b] - KIT_HYST && (b + 1 >= R.length || d < R[b + 1] + KIT_HYST)) return b;
     return L;
   }
+  const kitFade = new Map();        // cell -> 1 it comes, -1 it goes (metro_fabric.js kitMesh)
+  function kitTick(dt) {
+    const k = Math.min(0.25, Math.max(0, +dt || 0.016)) / 1.5;
+    kitFade.forEach(function (w, c) {
+      const u = c.readyU; if (!u) { kitFade.delete(c); return; }
+      u.value = Math.max(0, Math.min(1, u.value + w * k));
+      if (w > 0 ? u.value >= 1 : u.value <= 0) { kitFade.delete(c); if (w < 0) kitDrop(c); }
+    });
+  }
   function kitDrop(c) {
     if (_cur && _cur.t === c) _cur = null;
+    kitFade.delete(c); if (c.readyU) c.readyU.value = 0;
     if (c.built || c.meshes) { try { CBZ.metroFabric.disposeKit(null, c); } catch (e) {} _audit.kitDrops++; }
   }
   function kitDone(c, r) {
@@ -1141,6 +1151,7 @@
     _audit.kitMsMax = Math.max(_audit.kitMsMax, r.stats.ms);
     c.tris = r.stats.triangles;
     CBZ.metroFabric.showKit(c, !r.empty, c.lodBuilt <= KIT_SHADOW_LOD);
+    if (c.readyU && c.readyU.value < 1) kitFade.set(c, 1);
   }
   function pump(budget) {
     let left = budget > 0 ? budget : BUDGET_MS;
@@ -1426,7 +1437,13 @@
       let live = 0;
       for (const c of cells) {
         const dh = rectDist(c, x, z), d = eyeH > 40 ? Math.hypot(dh, eyeH - 40) : dh;
-        if (far || d > effKitDrop) { if (c.built || (_cur && _cur.t === c)) kitDrop(c); continue; }
+        if (far || d > effKitDrop) {
+          // (it goes back into the wall first, unless it is out of sight anyway)
+          if (!far && c.built && d < effKitDrop + 120 && c.readyU && c.readyU.value > 0) { kitFade.set(c, -1); live++; }
+          else if (c.built || (_cur && _cur.t === c)) kitDrop(c);
+          continue;
+        }
+        if (kitFade.get(c) < 0) kitFade.set(c, 1);
         if (c.built || d < effKitR) live++;
         if (d >= effKitR) continue;
         const lod = kitLevel(c, d);
@@ -1511,7 +1528,17 @@
     evicted: [],
     src: { shells: 0, plans: 0, replay: 0, lots: 0, late: 0 }, tries: 0,
   };
-  const BUILT_READY_S = 0.5;
+  const BUILT_READY_S = 1.2;
+  /* THE SHELL HAS COME: ITS COPY DISSOLVES OFF IT. Every hook below set `ready` to 1 in the same picture, so nothing ever
+     ran up in BUILT.ramp and a tower changed its face at once (the East Annex from the quay: 2,710 of 82,000 points in one
+     step). The copy wins the tie with the wall behind it (`cover`), so it is taken away point by point and nothing fights. At once
+     only where nobody sees it: behind the card and off the game. */
+  function builtArrive(rec) {
+    if (rec.ready >= 1) return;
+    const g = CBZ.game;
+    if (CBZ.cardUp || !g || g.state !== "playing") { rec.ready = 1; BUILT.ramp.delete(rec); texel(rec); }
+    else BUILT.ramp.add(rec);
+  }
   function builtReset(keepEvicted) {
     try { if (BUILT.group && BUILT.group.parent) BUILT.group.parent.remove(BUILT.group); } catch (e) {}
     if (BUILT.tex) { try { BUILT.tex.dispose(); } catch (e) {} }
@@ -1781,7 +1808,7 @@
     builtTexture(BUILT.recs.length);
     // Share terrainFogScale(0.10) + aerialHaze with metro cities & continent ground
     // instead of plain fogScale=1.0 (which turned distant downtown towers chalk-white)
-    BUILT.mat = MF.fadeMaterial("far", { raw: true, readyMap: { map: BUILT.mapU, size: BUILT.sizeU, attr: "aFarId" } });
+    BUILT.mat = MF.fadeMaterial("far", { raw: true, cover: true, readyMap: { map: BUILT.mapU, size: BUILT.sizeU, attr: "aFarId" } });
     if (CBZ.FRONTIER && CBZ.frontier && CBZ.frontier.valleyHaze) CBZ.frontier.valleyHaze(BUILT.mat);      // (a town's tile comes at 1400 m: its houses are haze there, as the ground under them is)
     BUILT.prep = MF.prepare(P, { root: g, tile: TILE, name: "built", noKit: true });
     const M = BUILT.M = { id: "built", name: "Built world", tier: "built", biome: null, plan: P, regions: [], group: g, tiles: [], site: null, lakes: [],
@@ -1834,7 +1861,7 @@
   }
   // Synchronous hook called by core/farcull.js the exact instant it hides or
   // restores a building, batch-wall, or batch-inert tile: snaps ready=0 on
-  // hide and ready=1 atomically on show (zero overlap, zero blink).
+  // hide; on show the copy dissolves off it (builtArrive).
   function syncRec(rec, visible, root) {
     if (!rec || rec.gone) return;
     const want = visible ? 1 : 0;
@@ -1845,11 +1872,7 @@
       texel(rec);
       return;
     }
-    if (root && rec.grp && nearVisible(rec.grp, root)) {
-      rec.ready = 1;
-      BUILT.ramp.delete(rec);
-      texel(rec);
-    }
+    if (root && rec.grp && nearVisible(rec.grp, root)) builtArrive(rec);
   }
   function linkNewShells(root) {
     if (!root || !BUILT.M) return;
@@ -1908,8 +1931,9 @@
     const snap = function (rec) {
       if (!rec || rec.gone) return;
       const want = nearVisible(rec.grp, root) ? 1 : 0;
-      if (rec.ready !== want) {
-        rec.ready = want;
+      if (want) builtArrive(rec);
+      else if (rec.ready !== 0) {
+        rec.ready = 0;
         BUILT.ramp.delete(rec);
         texel(rec);
       }
@@ -2001,8 +2025,9 @@
       const gone = !!rec.gone || !!(rec.grp && rec.grp._cbzCutShell) || !!(rec.lot && (rec.lot.demolished || (rec.lot.building && rec.lot.building.fuelStation)));
       const target = !gone && rec.grp && nearVisible(rec.grp, root) ? 1 : 0;
       rec.gone = gone;
-      if (rec.ready !== target) {
-        rec.ready = target;
+      if (target) builtArrive(rec);
+      else if (rec.ready !== 0) {
+        rec.ready = 0;
         BUILT.ramp.delete(rec);
       }
       texel(rec);
@@ -2012,6 +2037,7 @@
   if (CBZ.atStart) CBZ.atStart(builtSweep);                 // (config.js: from the menu, round where he will stand)
   // every frame: arriving shells dissolve their copies away; the texture goes up
   function builtFrame(dt) {
+    kitTick(dt);
     if (!BUILT.M) return;
     if (BUILT.ramp.size) {
       const k = Math.min(0.25, Math.max(0, +dt || 0.016)) / BUILT_READY_S;
