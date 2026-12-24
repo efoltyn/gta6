@@ -446,13 +446,14 @@
      construction of three-colour DPM and M81 woodland: the black is drawn
      over the boundary between the green and the brown, never floating in
      the middle of the field. Independent layers give confetti. */
-  function blobLayer(cc, N, colour, cov, r, rnd, o) {
+  function* blobLayer(cc, N, colour, cov, r, rnd, o) {
     o = o || {};
     cc.fillStyle = colour;
     const n = blobCount(cov, r * 0.86, N);
     const prev = o.prev || null;
     const out = [];
     for (let i = 0; i < n; i++) {
+      yield 0;
       let x, y;
       if (prev && prev.length && rnd() < (o.bias == null ? 0.7 : o.bias)) {
         const p = prev[Math.floor(rnd() * prev.length) % prev.length];
@@ -478,9 +479,10 @@
      bottom edges are separate noise walks (so the band pinches and swells),
      broken into 1-3 segments with tapered ends. Horizontal-only, because a
      tiger stripe that wanders vertically is a woodland blob. */
-  function bandLayer(cc, N, colour, rows, thick, rnd, salt) {
+  function* bandLayer(cc, N, colour, rows, thick, rnd, salt) {
     cc.fillStyle = colour;
     for (let i = 0; i < rows; i++) {
+      yield 0;
       const y = (i + 0.5) / rows * N + (rnd() - 0.5) * (N / rows) * 0.55;
       const t = thick * (0.45 + rnd() * 1.25);
       const segs = 1 + Math.floor(rnd() * 3);
@@ -522,13 +524,14 @@
      between two colours is a run of single pixels rather than a staircase.
      Two frequencies because the real thing has both: a macro mass you read
      at 30 m and a chip texture you read at 3 m. */
-  function pixelField(cc, N, cols, fracs, px, salt, macro, micro, dither) {
+  function* pixelField(cc, N, cols, fracs, px, salt, macro, micro, dither) {
     const cells = Math.max(4, Math.round(N / px));
     const cut = [];
     let acc = 0;
     for (let i = 0; i < fracs.length; i++) { acc += fracs[i]; cut.push(acc); }
     for (let i = 0; i < cut.length; i++) cut[i] /= acc;
     for (let cy = 0; cy < cells; cy++) {
+      yield 0;
       for (let cx = 0; cx < cells; cx++) {
         const u = cx / cells, v = cy / cells;
         let n = fbm(u, v, macro, 2, salt) * 0.66 + fbm(u, v, micro, 2, salt + 517) * 0.34;
@@ -546,9 +549,10 @@
      CLUMPS of four to eight, sitting inside the pale masses, imitating
      pebbles on a gravel pan. Scattered evenly they read as noise and the
      pattern loses its name. */
-  function spatter(cc, N, colour, clumps, per, r, rnd, hosts) {
+  function* spatter(cc, N, colour, clumps, per, r, rnd, hosts) {
     cc.fillStyle = colour;
     for (let i = 0; i < clumps; i++) {
+      yield 0;
       let cx, cy;
       if (hosts && hosts.length && rnd() < 0.72) {
         const h = hosts[Math.floor(rnd() * hosts.length) % hosts.length];
@@ -571,9 +575,10 @@
      art — flat masses with hard edges and no history. Big soft radial
      gradients at a few percent alpha cost nothing and are the difference
      between "a pattern" and "cloth that has been in a desert". */
-  function wearPass(cc, N, rnd, bleach, dust) {
+  function* wearPass(cc, N, rnd, bleach, dust) {
     cc.save();
     for (let i = 0; i < 26; i++) {
+      yield 0;
       const x = rnd() * N, y = rnd() * N, r = N * (0.08 + rnd() * 0.26);
       const up = rnd() < 0.5;
       const a = (up ? bleach : dust) * (0.4 + rnd() * 0.6);
@@ -621,7 +626,7 @@
   const PATTERNS = [
     { id: "desert3", label: "DESERT DPM", family: "blob", palette: "desert3", metres: 0.90,
       note: "three-colour desert. large soft organic masses, the dark drawn over the boundary.",
-      draw: function (cc, N, P, rnd) {
+      draw: function* (cc, N, P, rnd) {
         /* ELONGATED, NOT ROUND. The first draft ran lobes 5 / elong 1.0 /
            jag 0.45 and photographed on a torso as leopard spots: discrete
            round clumps with sand between all of them. Real three-colour
@@ -637,24 +642,25 @@
            pale sand (conceal 0.82 -> 0.64). Three-colour desert is a LIGHT
            pattern with shapes on it; the light field has to stay the majority
            colour. Shapes unchanged, coverage pulled back. */
-        const mid = blobLayer(cc, N, P(1), 0.42, N * 0.165, rnd, { lobes: 6, elong: 1.65, jag: 0.58 });
-        blobLayer(cc, N, P(2), 0.18, N * 0.112, rnd, { prev: mid, bias: 0.80, lobes: 5, elong: 1.75, jag: 0.66 });
-        wearPass(cc, N, rnd, 0.10, 0.09); weavePass(cc, N, 0.05);
+        const mid = yield* blobLayer(cc, N, P(1), 0.42, N * 0.165, rnd, { lobes: 6, elong: 1.65, jag: 0.58 });
+        yield* blobLayer(cc, N, P(2), 0.18, N * 0.112, rnd, { prev: mid, bias: 0.80, lobes: 5, elong: 1.75, jag: 0.66 });
+        yield* wearPass(cc, N, rnd, 0.10, 0.09); weavePass(cc, N, 0.05);
       } },
 
     { id: "multicam", label: "MULTICAM", family: "blob", palette: "multicam", metres: 0.75,
       note: "layered blotches with a vertical gradient inside each mass, plus a fine chip texture over the lot.",
-      draw: function (cc, N, P, rnd) {
+      draw: function* (cc, N, P, rnd) {
         /* THE GRADIENT IS INSIDE THE BLOTCH, not across the garment. A tiling
            texture cannot hold a garment-scale gradient (it would seam), and
            the real pattern does not have one either — every blotch fades
            light-at-top to dark-at-bottom, which is what makes it read as
            depth rather than as camouflage shapes. */
         cc.fillStyle = P(0); cc.fillRect(0, 0, N, N);
-        function gradBlobs(top, bot, cov, r, prev, bias) {
+        function* gradBlobs(top, bot, cov, r, prev, bias) {
           const out = [];
           const n = blobCount(cov, r * 0.86, N);
           for (let i = 0; i < n; i++) {
+            yield 0;
             let x, y;
             if (prev && prev.length && rnd() < bias) {
               const p = prev[Math.floor(rnd() * prev.length) % prev.length];
@@ -673,49 +679,49 @@
           }
           return out;
         }
-        const a = gradBlobs(P(3), P(1), 0.50, N * 0.22, null, 0);
-        const b = gradBlobs(P(1), P(2), 0.30, N * 0.15, a, 0.7);
-        gradBlobs(P(4), P(5), 0.14, N * 0.085, b, 0.8);
+        const a = yield* gradBlobs(P(3), P(1), 0.50, N * 0.22, null, 0);
+        const b = yield* gradBlobs(P(1), P(2), 0.30, N * 0.15, a, 0.7);
+        yield* gradBlobs(P(4), P(5), 0.14, N * 0.085, b, 0.8);
         /* the fine texture. Multicam's other half is a haze of tiny high
            -frequency shapes that kills the hard blotch edges at 5 m — the
            thing that separates it from a 1980s three-colour. */
         cc.save(); cc.globalAlpha = 0.30;
-        spatter(cc, N, P(4), 40, 5, N * 0.011, rnd, null);
+        yield* spatter(cc, N, P(4), 40, 5, N * 0.011, rnd, null);
         cc.globalAlpha = 0.24;
-        spatter(cc, N, P(3), 34, 5, N * 0.013, rnd, null);
+        yield* spatter(cc, N, P(3), 34, 5, N * 0.013, rnd, null);
         cc.restore();
-        wearPass(cc, N, rnd, 0.08, 0.07); weavePass(cc, N, 0.05);
+        yield* wearPass(cc, N, rnd, 0.08, 0.07); weavePass(cc, N, 0.05);
       } },
 
     { id: "tigerdesert", label: "TIGER STRIPE", family: "band", palette: "tigerdes", metres: 1.10,
       note: "torn horizontal bands that run out and restart. broad mid strokes, thin dark ones over them.",
-      draw: function (cc, N, P, rnd) {
+      draw: function* (cc, N, P, rnd) {
         cc.fillStyle = P(0); cc.fillRect(0, 0, N, N);
-        bandLayer(cc, N, P(1), 11, N * 0.030, rnd, 0x7a11);
-        bandLayer(cc, N, P(2), 15, N * 0.014, rnd, 0x7a12);
-        wearPass(cc, N, rnd, 0.10, 0.08); weavePass(cc, N, 0.05);
+        yield* bandLayer(cc, N, P(1), 11, N * 0.030, rnd, 0x7a11);
+        yield* bandLayer(cc, N, P(2), 15, N * 0.014, rnd, 0x7a12);
+        yield* wearPass(cc, N, rnd, 0.10, 0.08); weavePass(cc, N, 0.05);
       } },
 
     { id: "marpat", label: "DIGITAL DESERT", family: "pixel", palette: "marpatdes", metres: 0.55,
       note: "pixel clusters at two scales with dithered boundaries. dissolves to its mean earlier than anything else here.",
-      draw: function (cc, N, P, rnd) {
-        pixelField(cc, N, [P(0), P(1), P(2), P(3)], [0.40, 0.28, 0.18, 0.14],
+      draw: function* (cc, N, P, rnd) {
+        yield* pixelField(cc, N, [P(0), P(1), P(2), P(3)], [0.40, 0.28, 0.18, 0.14],
                    Math.max(2, Math.round(N / 64)), 0x4d21, 5, 15, 0.30);
-        wearPass(cc, N, rnd, 0.07, 0.07); weavePass(cc, N, 0.04);
+        yield* wearPass(cc, N, rnd, 0.07, 0.07); weavePass(cc, N, 0.04);
       } },
 
     { id: "chip6", label: "CHOCOLATE CHIP", family: "blob", palette: "chip6", metres: 0.95,
       note: "six-colour desert: soft blobs, then clumped black and white rock spatter inside the pale masses.",
-      draw: function (cc, N, P, rnd) {
+      draw: function* (cc, N, P, rnd) {
         cc.fillStyle = P(0); cc.fillRect(0, 0, N, N);
-        const mid = blobLayer(cc, N, P(1), 0.42, N * 0.19, rnd, { lobes: 4, elong: 0.9, jag: 0.4 });
-        const dk = blobLayer(cc, N, P(2), 0.18, N * 0.12, rnd, { prev: mid, bias: 0.7, lobes: 4, elong: 1.0, jag: 0.5 });
-        const pale = blobLayer(cc, N, P(3), 0.22, N * 0.13, rnd, { prev: mid, bias: 0.55, lobes: 4, elong: 0.9, jag: 0.4 });
+        const mid = yield* blobLayer(cc, N, P(1), 0.42, N * 0.19, rnd, { lobes: 4, elong: 0.9, jag: 0.4 });
+        const dk = yield* blobLayer(cc, N, P(2), 0.18, N * 0.12, rnd, { prev: mid, bias: 0.7, lobes: 4, elong: 1.0, jag: 0.5 });
+        const pale = yield* blobLayer(cc, N, P(3), 0.22, N * 0.13, rnd, { prev: mid, bias: 0.55, lobes: 4, elong: 0.9, jag: 0.4 });
         // black chips on the pale masses, white chips on the dark ones — the
         // real pattern's actual rule, and the reason it reads as gravel
-        spatter(cc, N, P(4), 26, 5, N * 0.010, rnd, pale);
-        spatter(cc, N, P(5), 20, 4, N * 0.009, rnd, dk);
-        wearPass(cc, N, rnd, 0.09, 0.10); weavePass(cc, N, 0.05);
+        yield* spatter(cc, N, P(4), 26, 5, N * 0.010, rnd, pale);
+        yield* spatter(cc, N, P(5), 20, 4, N * 0.009, rnd, dk);
+        yield* wearPass(cc, N, rnd, 0.09, 0.10); weavePass(cc, N, 0.05);
       } },
 
     { id: "urbandigi", label: "URBAN GREY", family: "pixel", palette: "urban", metres: 0.55, loud: true,
@@ -727,87 +733,87 @@
          all: saltcrust is. This one is the outpost-and-ruins pattern, and it
          is loud on every square metre of open ground in the game. */
       note: "grey digital. built for concrete, and there is almost no concrete here: loud on sand AND on the pan, which is what makes it a bad choice somebody made.",
-      draw: function (cc, N, P, rnd) {
-        pixelField(cc, N, [P(0), P(1), P(2), P(3)], [0.36, 0.30, 0.20, 0.14],
+      draw: function* (cc, N, P, rnd) {
+        yield* pixelField(cc, N, [P(0), P(1), P(2), P(3)], [0.36, 0.30, 0.20, 0.14],
                    Math.max(2, Math.round(N / 64)), 0x5e31, 5, 15, 0.30);
-        wearPass(cc, N, rnd, 0.06, 0.05); weavePass(cc, N, 0.04);
+        yield* wearPass(cc, N, rnd, 0.06, 0.05); weavePass(cc, N, 0.04);
       } },
 
     { id: "woodland", label: "WOODLAND", family: "blob", palette: "woodland", metres: 1.20, loud: true,
       note: "M81. four large organic masses with the black over the boundaries. superb in the oasis, a green man on orange sand everywhere else.",
-      draw: function (cc, N, P, rnd) {
+      draw: function* (cc, N, P, rnd) {
         cc.fillStyle = P(0); cc.fillRect(0, 0, N, N);
-        const g = blobLayer(cc, N, P(1), 0.44, N * 0.23, rnd, { lobes: 5, elong: 1.1, jag: 0.5 });
-        const br = blobLayer(cc, N, P(2), 0.30, N * 0.17, rnd, { prev: g, bias: 0.6, lobes: 5, elong: 1.0, jag: 0.5 });
-        blobLayer(cc, N, P(3), 0.20, N * 0.11, rnd, { prev: br, bias: 0.82, lobes: 4, elong: 1.3, jag: 0.65 });
-        blobLayer(cc, N, P(4), 0.07, N * 0.055, rnd, { prev: br, bias: 0.85, lobes: 3, elong: 1.4, jag: 0.7 });
-        wearPass(cc, N, rnd, 0.07, 0.09); weavePass(cc, N, 0.05);
+        const g = yield* blobLayer(cc, N, P(1), 0.44, N * 0.23, rnd, { lobes: 5, elong: 1.1, jag: 0.5 });
+        const br = yield* blobLayer(cc, N, P(2), 0.30, N * 0.17, rnd, { prev: g, bias: 0.6, lobes: 5, elong: 1.0, jag: 0.5 });
+        yield* blobLayer(cc, N, P(3), 0.20, N * 0.11, rnd, { prev: br, bias: 0.82, lobes: 4, elong: 1.3, jag: 0.65 });
+        yield* blobLayer(cc, N, P(4), 0.07, N * 0.055, rnd, { prev: br, bias: 0.85, lobes: 3, elong: 1.4, jag: 0.7 });
+        yield* wearPass(cc, N, rnd, 0.07, 0.09); weavePass(cc, N, 0.05);
       } },
 
     { id: "flecktarn", label: "FLECKTARN", family: "dot", palette: "fleck", metres: 0.45,
       note: "the Bundeswehr's five colours: dense clumps of small irregular dots that run into each other, black over brown over two greens.",
-      draw: function (cc, N, P, rnd) {
+      draw: function* (cc, N, P, rnd) {
         cc.fillStyle = P(0); cc.fillRect(0, 0, N, N);
         /* NOT A SCATTER: flecktarn's dots CLUMP and the clumps of each colour
            sit where the colour before them is (the dark green inside the
            olive, the brown beside it, the black last, smallest). spatter() is
            already exactly that grammar; the radii are what make it read as
            dots rather than blobs at 0.45 m a tile. */
-        spatter(cc, N, P(1), 70, 9, N * 0.016, rnd);
+        yield* spatter(cc, N, P(1), 70, 9, N * 0.016, rnd);
         const g2 = [];
         for (let i = 0; i < 40; i++) g2.push({ x: rnd() * N, y: rnd() * N, r: N * 0.08 });
-        spatter(cc, N, P(2), 64, 8, N * 0.014, rnd, g2);
-        spatter(cc, N, P(3), 46, 7, N * 0.013, rnd, g2);
-        spatter(cc, N, P(4), 40, 5, N * 0.010, rnd, g2);
-        wearPass(cc, N, rnd, 0.06, 0.06); weavePass(cc, N, 0.05);
+        yield* spatter(cc, N, P(2), 64, 8, N * 0.014, rnd, g2);
+        yield* spatter(cc, N, P(3), 46, 7, N * 0.013, rnd, g2);
+        yield* spatter(cc, N, P(4), 40, 5, N * 0.010, rnd, g2);
+        yield* wearPass(cc, N, rnd, 0.06, 0.06); weavePass(cc, N, 0.05);
       } },
 
     { id: "emr", label: "EMR DIGITAL", family: "pixel", palette: "emr", metres: 0.60,
       note: "the Russian 'tsifra': small square pixels in four greens and browns, laid in masses.",
-      draw: function (cc, N, P, rnd) {
-        pixelField(cc, N, [P(0), P(1), P(2), P(3)], [0.36, 0.30, 0.20, 0.14],
+      draw: function* (cc, N, P, rnd) {
+        yield* pixelField(cc, N, [P(0), P(1), P(2), P(3)], [0.36, 0.30, 0.20, 0.14],
                    Math.max(2, Math.round(N / 72)), 0x6e41, 6, 18, 0.34);
-        wearPass(cc, N, rnd, 0.05, 0.06); weavePass(cc, N, 0.04);
+        yield* wearPass(cc, N, rnd, 0.05, 0.06); weavePass(cc, N, 0.04);
       } },
 
     { id: "ocp", label: "OCP", family: "blob", palette: "ocp", metres: 0.75,
       note: "the US Army's Scorpion W2: multicam's layered masses without the overhead branches, greener and lighter.",
-      draw: function (cc, N, P, rnd) {
+      draw: function* (cc, N, P, rnd) {
         cc.fillStyle = P(0); cc.fillRect(0, 0, N, N);
-        const a = blobLayer(cc, N, P(1), 0.40, N * 0.15, rnd, { lobes: 6, elong: 1.4, jag: 0.5 });
-        const b = blobLayer(cc, N, P(2), 0.24, N * 0.11, rnd, { prev: a, bias: 0.7, lobes: 5, elong: 1.5, jag: 0.55 });
-        blobLayer(cc, N, P(3), 0.16, N * 0.10, rnd, { lobes: 5, elong: 1.3, jag: 0.5 });
-        spatter(cc, N, P(4), 24, 5, N * 0.012, rnd, b);
-        spatter(cc, N, P(5), 18, 4, N * 0.009, rnd, b);
-        wearPass(cc, N, rnd, 0.07, 0.07); weavePass(cc, N, 0.05);
+        const a = yield* blobLayer(cc, N, P(1), 0.40, N * 0.15, rnd, { lobes: 6, elong: 1.4, jag: 0.5 });
+        const b = yield* blobLayer(cc, N, P(2), 0.24, N * 0.11, rnd, { prev: a, bias: 0.7, lobes: 5, elong: 1.5, jag: 0.55 });
+        yield* blobLayer(cc, N, P(3), 0.16, N * 0.10, rnd, { lobes: 5, elong: 1.3, jag: 0.5 });
+        yield* spatter(cc, N, P(4), 24, 5, N * 0.012, rnd, b);
+        yield* spatter(cc, N, P(5), 18, 4, N * 0.009, rnd, b);
+        yield* wearPass(cc, N, rnd, 0.07, 0.07); weavePass(cc, N, 0.05);
       } },
 
     { id: "khaki", label: "KHAKI DRILL", family: "field", palette: "khaki", metres: 0.70,
       note: "no pattern at all: cotton drill, a sun-bleach mottle and a visible twill. the honest uniform of an army with no textile mill.",
-      draw: function (cc, N, P, rnd) {
+      draw: function* (cc, N, P, rnd) {
         cc.fillStyle = P(0); cc.fillRect(0, 0, N, N);
         // very low-contrast bleach mottle: two blob layers at 8% alpha
         cc.save(); cc.globalAlpha = 0.16;
-        blobLayer(cc, N, P(2), 0.40, N * 0.26, rnd, { lobes: 4, elong: 0.9, jag: 0.3 });
+        yield* blobLayer(cc, N, P(2), 0.40, N * 0.26, rnd, { lobes: 4, elong: 0.9, jag: 0.3 });
         cc.globalAlpha = 0.13;
-        blobLayer(cc, N, P(1), 0.34, N * 0.20, rnd, { lobes: 4, elong: 0.9, jag: 0.3 });
+        yield* blobLayer(cc, N, P(1), 0.34, N * 0.20, rnd, { lobes: 4, elong: 0.9, jag: 0.3 });
         cc.restore();
-        wearPass(cc, N, rnd, 0.09, 0.12); weavePass(cc, N, 0.14);
+        yield* wearPass(cc, N, rnd, 0.09, 0.12); weavePass(cc, N, 0.14);
       } },
 
     { id: "drab", label: "FLAT DRAB", family: "field", palette: "drab", metres: 0.70,
       note: "one colour, dirt and wear. what an irregular actually owns.",
-      draw: function (cc, N, P, rnd) {
+      draw: function* (cc, N, P, rnd) {
         cc.fillStyle = P(0); cc.fillRect(0, 0, N, N);
         cc.save(); cc.globalAlpha = 0.12;
-        blobLayer(cc, N, P(1), 0.42, N * 0.24, rnd, { lobes: 4, elong: 0.9, jag: 0.3 });
+        yield* blobLayer(cc, N, P(1), 0.42, N * 0.24, rnd, { lobes: 4, elong: 0.9, jag: 0.3 });
         cc.restore();
-        wearPass(cc, N, rnd, 0.09, 0.16); weavePass(cc, N, 0.07);
+        yield* wearPass(cc, N, rnd, 0.09, 0.16); weavePass(cc, N, 0.07);
       } },
 
     { id: "saltcrust", label: "SALT CRUST", family: "blob", palette: "saltcrust", metres: 0.80, loud: true,
       note: "invented for this island. pale crust with dark polygon cracks — it vanishes on the pan and it is a lamp on a dune.",
-      draw: function (cc, N, P, rnd) {
+      draw: function* (cc, N, P, rnd) {
         cc.fillStyle = P(0); cc.fillRect(0, 0, N, N);
         /* the cracks are desert.js's own salt-pan trick (desert.js:519-524, a
            high-frequency iso-contour of value noise) done in 2d: draw the
@@ -823,27 +829,29 @@
            the mean, which is the only half a 200 m viewer can see. */
         cc.fillStyle = P(2);
         for (let y = 0; y < N; y++) {
+          if (!(y & 15)) yield 0;
           for (let x = 0; x < N; x++) {
             const v = Math.abs(vnoise(x / N * 11, y / N * 11, 11, 0x5a17) - 0.5);
             if (v < 0.010) cc.fillRect(x, y, 1, 1);
           }
         }
         cc.save(); cc.globalAlpha = 0.35;
-        blobLayer(cc, N, P(1), 0.30, N * 0.16, rnd, { lobes: 4, elong: 0.8, jag: 0.35 });
+        yield* blobLayer(cc, N, P(1), 0.30, N * 0.16, rnd, { lobes: 4, elong: 0.8, jag: 0.35 });
         cc.restore();
-        wearPass(cc, N, rnd, 0.10, 0.04); weavePass(cc, N, 0.05);
+        yield* wearPass(cc, N, rnd, 0.10, 0.04); weavePass(cc, N, 0.05);
       } },
 
     { id: "wadishadow", label: "WADI SHADOW", family: "blob", palette: "wadi", metres: 1.00,
       note: "invented. big angular rock-shadow shards, not soft blobs: it belongs in a wadi or on a mesa and it is a hole in the ground on open sand.",
-      draw: function (cc, N, P, rnd) {
+      draw: function* (cc, N, P, rnd) {
         cc.fillStyle = P(0); cc.fillRect(0, 0, N, N);
         // ANGULAR, because shadow on broken rock has straight edges. Same
         // wrapped-scatter machinery, a polygon instead of an ellipse union.
-        function shard(colour, cov, r) {
+        function* shard(colour, cov, r) {
           cc.fillStyle = colour;
           const n = blobCount(cov, r * 0.8, N);
           for (let i = 0; i < n; i++) {
+            yield 0;
             const x = rnd() * N, y = rnd() * N, rr = r * (0.55 + rnd() * 0.9);
             const k = 4 + Math.floor(rnd() * 3), rot = rnd() * Math.PI * 2;
             const rads = []; for (let j = 0; j < k; j++) rads.push(rr * (0.45 + rnd() * 0.85));
@@ -858,25 +866,25 @@
             });
           }
         }
-        shard(P(1), 0.44, N * 0.20);
-        shard(P(2), 0.22, N * 0.13);
-        wearPass(cc, N, rnd, 0.07, 0.12); weavePass(cc, N, 0.05);
+        yield* shard(P(1), 0.44, N * 0.20);
+        yield* shard(P(2), 0.22, N * 0.13);
+        yield* wearPass(cc, N, rnd, 0.07, 0.12); weavePass(cc, N, 0.05);
       } },
 
     { id: "nightraid", label: "NIGHT RAID", family: "blob", palette: "night", metres: 0.85, loud: true,
       note: "invented. near-black with a cold grey break-up. gone after dusk, a cut-out silhouette at noon.",
-      draw: function (cc, N, P, rnd) {
+      draw: function* (cc, N, P, rnd) {
         cc.fillStyle = P(0); cc.fillRect(0, 0, N, N);
-        blobLayer(cc, N, P(1), 0.44, N * 0.21, rnd, { lobes: 4, elong: 1.0, jag: 0.4 });
+        yield* blobLayer(cc, N, P(1), 0.44, N * 0.21, rnd, { lobes: 4, elong: 1.0, jag: 0.4 });
         cc.save(); cc.globalAlpha = 0.5;
-        blobLayer(cc, N, P(2), 0.16, N * 0.10, rnd, { lobes: 4, elong: 1.1, jag: 0.5 });
+        yield* blobLayer(cc, N, P(2), 0.16, N * 0.10, rnd, { lobes: 4, elong: 1.1, jag: 0.5 });
         cc.restore();
-        wearPass(cc, N, rnd, 0.05, 0.10); weavePass(cc, N, 0.07);
+        yield* wearPass(cc, N, rnd, 0.05, 0.10); weavePass(cc, N, 0.07);
       } },
 
     { id: "ragpatch", label: "FOUND CLOTH", family: "patch", palette: "rag", metres: 1.10,
       note: "invented for the bandits. not camouflage: a garment repaired out of whatever six other garments were lying around, with the seams showing.",
-      draw: function (cc, N, P, rnd) {
+      draw: function* (cc, N, P, rnd) {
         /* PATCHES, NOT BLOBS. A bandit's coat is pieces of cloth stitched
            together, so the shapes are quads with straight seams — and it is
            the seams that sell it. Drawn on an irregular grid so the pieces
@@ -904,12 +912,12 @@
         for (let i = 1; i < cuts.length - 1; i++) { cc.beginPath(); cc.moveTo(cuts[i], 0); cc.lineTo(cuts[i], N); cc.stroke(); }
         for (let j = 1; j < rows.length - 1; j++) { cc.beginPath(); cc.moveTo(0, rows[j]); cc.lineTo(N, rows[j]); cc.stroke(); }
         cc.setLineDash([]);
-        wearPass(cc, N, rnd, 0.08, 0.16); weavePass(cc, N, 0.07);
+        yield* wearPass(cc, N, rnd, 0.08, 0.16); weavePass(cc, N, 0.07);
       } },
 
     { id: "stripedrobe", label: "TRIBAL ROBE", family: "field", palette: "robe", metres: 1.30, loud: true,
       note: "invented, and deliberately NOT camouflage. broad woven vertical stripes on ecru — a militia that has never once thought about being seen.",
-      draw: function (cc, N, P, rnd) {
+      draw: function* (cc, N, P, rnd) {
         cc.fillStyle = P(0); cc.fillRect(0, 0, N, N);
         // vertical stripes wrap for free; the widths are quantised so the
         // last stripe closes exactly on the tile edge and there is no seam
@@ -940,7 +948,7 @@
         // the weft: faint cross-threads, which is what makes it read woven
         cc.fillStyle = "rgba(120,102,74,0.13)";
         for (let y = 0; y < N; y += 6) cc.fillRect(0, y, N, 1);
-        wearPass(cc, N, rnd, 0.10, 0.10); weavePass(cc, N, 0.11);
+        yield* wearPass(cc, N, rnd, 0.10, 0.10); weavePass(cc, N, 0.11);
       } },
   ];
   /* THE REAL ARMIES' PATTERNS: a family's geometry (the record named in
@@ -1004,13 +1012,31 @@
     return PAL_BY_ID[id] || PAL_BY_ID[rec.palette] || PALETTES[0];
   }
 
+  /* A TILE IN PIECES (steps(id): core/loop.js CBZ.inPieces). Twenty milliseconds of brushes, and what they paint is laid down
+     only when somebody reads it: so it is read, one dot, every few strokes. bake() takes the same run to its end. */
+  const UNDER = new Map();
   function bake(id, opts) {
     const rec = PAT_BY_ID[id];
     if (!rec || typeof document === "undefined") return null;
-    const pal = palOf(rec, opts), N = resOf(opts);
-    const key = rec.id + "|" + pal.id + "|" + N;
-    let c = canvasCache.get(key);
-    if (c) return c;
+    const pal = palOf(rec, opts), N = resOf(opts), key = rec.id + "|" + pal.id + "|" + N;
+    if (!canvasCache.get(key)) { const it = UNDER.get(key) || bakeSteps(rec, pal, N, key); while (!it.next().done); }
+    return canvasCache.get(key) || null;
+  }
+  function* steps(id, opts) {
+    const rec = PAT_BY_ID[id];
+    if (!rec || typeof document === "undefined") return;
+    const pal = palOf(rec, opts), N = resOf(opts), key = rec.id + "|" + pal.id + "|" + N;
+    if (!canvasCache.get(key)) {
+      const it = UNDER.get(key) || bakeSteps(rec, pal, N, key); UNDER.set(key, it);
+      let n = 0;
+      try { while (UNDER.get(key) === it && !it.next().done) { if (++n % 6 === 0 && PEN.get(key)) PEN.get(key).getImageData(0, 0, 1, 1); yield 0; } }
+      finally { if (UNDER.get(key) === it) UNDER.delete(key); }
+    }
+    yield 0; meanOf(id, opts);
+  }
+  const PEN = new Map();
+  function* bakeSteps(rec, pal, N, key) {
+    let c;
     c = document.createElement("canvas"); c.width = c.height = N;
     /* willReadFrequently: meanOf reads this tile back (through a 1x1 draw).
        A tile the browser rasterised on the GPU made that read a full GPU
@@ -1026,10 +1052,10 @@
     const cols = pal.colors;
     const P = function (i) { return hx(cols[i % cols.length]); };
     cc.imageSmoothingEnabled = false;
-    rec.draw(cc, N, P, rnd);
-    canvasCache.set(key, c);
+    PEN.set(key, cc);
+    yield* rec.draw(cc, N, P, rnd);
+    canvasCache.set(key, c); PEN.delete(key); UNDER.delete(key);
     meanCache.delete(key);
-    return c;
   }
 
   /* MEAN COLOUR OF A TILE — the only property of a pattern that survives to
@@ -1109,6 +1135,7 @@
     enabled: enabled,
 
     canvas: function (id, opts) { return bake(id, opts); },
+    steps: steps,
     mean: function (id, opts) { return meanOf(id, opts); },
 
     /* THE ATLAS HOOK — the call outfits.js should reach for first.

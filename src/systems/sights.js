@@ -581,6 +581,10 @@
     }
   }
 
+  /* A GUN'S GLASS BEFORE IT IS IN THE HAND: read off the model and hung on it while the model is being made (fpsmode.js
+     ensureWeaponModel), not in the first frame somebody holds it. The same record and the same glass fpApply asks for. */
+  S.prepare = function (model, w) { const rec = model ? S.resolve(model, w) : null; if (rec) ensureFx(model, rec); };
+
   /* THE SCOPE'S SECOND CAMERA. One low-res render target, made on first use,
      rendered only while a scope is actually at the eye, vm hidden, no shadow
      re-render (same discipline as city/cctv.js's feed). */

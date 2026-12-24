@@ -203,7 +203,23 @@
     return Promise.all(want.map(loadOne));
   }
 
+  /* A UNIT'S SHAPES IN PIECES. body = sliced(function* () { ... yield; ... return shapes; }): body() runs it to its end, or
+     whatever is left of it when somebody is at it already; body.steps() is the same run taken a piece at a time
+     (city/unitmodels.js milModels.prepare: whoever parks a machine near him has its shapes and its paint made before). */
+  function sliced(gen) {
+    let it = null, last;
+    const next = function (I) {
+      let r;
+      try { r = I.next(); } catch (e) { if (it === I) it = null; throw e; }
+      if (r.done) { last = r.value; if (it === I) it = null; }
+      return r.done;
+    };
+    const run = function () { const I = it || (it = gen()); while (!next(I)); return last; };
+    run.steps = function* () { const I = it || (it = gen()); while (it === I && !next(I)) yield 0; return last; };
+    return run;
+  }
   CBZ.unitKit = {
+    sliced: sliced,
     register: register, get: get, has: has, ids: ids, kindOf: kindOf, meta: meta,
     label: label, groupNoun: groupNoun, build: build, need: need, fileOf: fileOf, stat: stat,
   };

@@ -31,7 +31,12 @@
   // (the cloth itself is each army's own: town_bases.js C.armyKits, which combatkit.js asks)
   F.soldier=(by,q,o)=>{
     const p=C.cityPostNpc?safe(()=>C.cityPostNpc(q.x,q.z,Object.assign({src:"realm",kind:"civilian",job:"soldier",archetype:"soldier",gender:"m",aggr:.8,wealth:.3,armed:true,weapon:"Rifle",hp:130,behavior:"defensive"},o||{})),null):null;if(!p)return null;
-    p.organization="army:"+Q.id(by);p._land=by;p.ammo=Math.max(p.ammo||0,90);if(p.char&&C.combatKit)safe(()=>C.combatKit.wear(p.char,{loadout:"rifleman",nation:Q.id(by),mark:colour(by),seed:Math.floor(H(q.x,q.z,0x501)*1e6)}));if(C.syncActorWeapon)safe(()=>C.syncActorWeapon(p));if(q.face!=null&&p.group)p.group.rotation.y=q.face;return p;};
+    p.organization="army:"+Q.id(by);p._land=by;p.ammo=Math.max(p.ammo||0,90);
+    // (o.pieces: far off or not out of the door yet, he is dressed a piece at a time: core/loop.js inPieces)
+    const K=C.combatKit,look={loadout:"rifleman",nation:Q.id(by),mark:colour(by),seed:Math.floor(H(q.x,q.z,0x501)*1e6)},gun=()=>{if(C.syncActorWeapon)safe(()=>C.syncActorWeapon(p));};
+    if(p.char&&K&&o&&o.pieces&&K.wearSteps&&C.inPieces)C.inPieces((function*(){yield*K.wearSteps(p.char,look);yield 0;gun();})(),{name:"a soldier's kit",soon:true});
+    else{if(p.char&&K)safe(()=>K.wear(p.char,look));gun();}
+    if(q.face!=null&&p.group)p.group.rotation.y=q.face;return p;};
   const post=(p,q)=>{if(gone(p))return;p.controlled=false;if(C.cityPostStand)safe(()=>C.cityPostStand(p,{x:q.x,z:q.z,face:q.face,kind:"watch",relaxed:true,minStars:9,leash:60,radius:.5,tag:"realm"}));if(p._post){p._post.x=q.x;p._post.z=q.z;}},off=p=>{if(gone(p))return;if(p._post&&C.cityPostRelease)safe(()=>C.cityPostRelease(p,"off"));if(C.cityUnpostNpc)C.cityUnpostNpc(p);};
 
   // ---------------------------------------------------------------- it falls: the names, the news, the chair

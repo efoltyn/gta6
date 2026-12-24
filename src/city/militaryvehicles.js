@@ -1967,8 +1967,8 @@
     const M = CBZ.milModels;
     if (!M) return null;
     if (M.has && M.has(unitId)) {
-      let made = null;
-      try { made = M.build(unitId, { seed: Math.abs(Math.round(x * 7 + z * 13)) || 1, nation: opts.nation }); } catch (e) { made = null; }
+      let made = opts.made || null;       // (put together beforehand, in pieces: frontier/town_bases.js park)
+      if (!made) try { made = M.build(unitId, { seed: Math.abs(Math.round(x * 7 + z * 13)) || 1, nation: opts.nation }); } catch (e) { made = null; }
       return makeUnitRec(made, x, z, heading, opts);
     }
     if (M.load) {

@@ -144,11 +144,25 @@
   const REAL=[{16:["m35_truck",37.5,14,0],17:["hmmwv",42.5,14,0]},{16:["uh60_black_hawk",110,42,0],17:["stryker_apc",64,34,Math.PI],18:["stryker_apc",70,34,Math.PI],19:["technical",76,34,Math.PI],20:["fmtv",82,34,Math.PI]},{16:["f35",178,92,0],17:["f35",206,92,0],18:["f35",290,90,0]}];
   const heading=(b,yaw)=>{const s=Math.sin(yaw),c=Math.cos(yaw);return Math.atan2(b.ux*s+b.vx*c,b.uz*s+b.vz*c);};
   let parkT=0;
+  /* WORK FOR LATER, a few milliseconds a step (core/loop.js). A lorry with its paint was 71 ms in the step it was wanted in, the first
+     man in his country's cloth 35: so the shapes, the paint and the cloth are made from six hundred metres off, and who parks a machine
+     or stands a man there finds them. */
+  const seedAt=q=>Math.abs(Math.round(q.x*7+q.z*13))||1,slow_=(name,f)=>{if(C.inPieces)return C.inPieces(f(),{name});for(const it=f();!it.next().done;);return{done:true};};
+  function ready(b){
+    const id=idOf(over(b.i));if(b.readyId!==id){b.readyId=id;b.readyFor={};b.cloth=C.combatKit&&C.combatKit.prepare?slow_("a country's cloth",function*(){yield*C.combatKit.prepare(id);}):{done:true};}
+    const M=C.milModels;if(b.d>600||!M||!M.load||!M.prepare)return;
+    for(let m=0;m<b.size;m++)for(const k in REAL[m]){const [u,x,z]=REAL[m][k],key=u+":"+m;if(b.readyFor[key])continue;b.readyFor[key]=true;const L=M.load([u]),go=()=>{if(b.readyId===id)slow_(u,function*(){yield*M.prepare(u,{seed:seedAt(b.at(x,z)),nation:id});});};if(L&&L.then)L.then(go,()=>{});return;}
+  }
   function park(b,p,dt){
     if((parkT-=dt)>0||!C.citySpawnMilitaryUnit)return;parkT=.7;
     for(let m=0;m<b.size;m++)for(const k in REAL[m]){const j=+k,[id,x,z,yaw]=REAL[m][k];if(!has(b.here[m],j)||has(b.hurt[m],j)||b.recs.some(r=>r.m===m&&r.j===j))continue;const q=b.at(x,z);if(hyp(q.x-p.x,q.z-p.z)>190)continue;
-      const rec={m,j,r:null,x:q.x,z:q.z};b.recs.push(rec);const got=v=>{if(!v||rec.r)return;rec.r=v;if(b.dead)return;b.here[m]=off(b.here[m],j);dirty=true;},go=()=>{const r=safe(()=>C.citySpawnMilitaryUnit(id,q.x,q.z,heading(b,yaw),{hot:true,nation:idOf(over(b.i)),onReady:got}),null);if(r&&r.pos)got(r);};
-      const L=C.milModels&&C.milModels.load?C.milModels.load([id]):null;if(L&&L.then)L.then(go,()=>{});else go();return;}
+      const rec={m,j,r:null,x:q.x,z:q.z};b.recs.push(rec);const nation=idOf(over(b.i)),M=C.milModels,got=v=>{if(!v||rec.r)return;rec.r=v;if(b.dead)return;b.here[m]=off(b.here[m],j);dirty=true;};
+      // (put together out of the scene, its buffers sent up a few at a time; then it stands there, and the drawn one goes, in one step)
+      const build=function*(){let made=null;if(M&&M.has&&M.has(id)){if(M.prepare)yield*M.prepare(id,{seed:seedAt(q),nation});yield 0;made=safe(()=>M.build(id,{seed:seedAt(q),nation}),null);yield 0;
+          if(made&&made.group){if(C.shaderQueue)safe(()=>C.shaderQueue(made.group,{}));yield 0;if(C.uploadSteps)yield*C.uploadSteps(made.group,{bytes:5e5,shared:true});}}
+        if(!b.recs.includes(rec))return;if(has(b.hurt[m],j)||!has(b.here[m],j)){b.recs.splice(b.recs.indexOf(rec),1);return;}
+        const r=safe(()=>C.citySpawnMilitaryUnit(id,q.x,q.z,heading(b,yaw),{hot:true,nation,made,onReady:got}),null);if(r&&r.pos)got(r);},go=()=>slow_(id,build);
+      const L=M&&M.load?M.load([id]):null;if(L&&L.then)L.then(go,()=>{});else go();return;}
   }
   function clear(b){
     for(const {m,j,r,x,z} of b.recs){if(!r)continue;const mine=r.destroyed||r.taken||r.pos&&hyp(r.pos.x-x,r.pos.z-z)>6;if(mine){b.gone[m]=on(b.gone[m],j);b.goneDay=today();if(C.polwar&&m===2&&mil(b.i))mil(b.i).planes=max(0,(mil(b.i).planes||0)-1);continue;}
@@ -212,8 +226,9 @@
   function watchList(b){const L=SLOT.map(q=>({x:q[0],z:q[1],fx:q[2],fz:q[3],j:null}));let g=0;for(let m=0;m<b.size&&g<2;m++)for(const [j,x,z] of GUNS[m])if(g<2&&has(book(b)[m],j)&&!has(b.hurt[m],j)){g++;L.push({x:x-.2,z:z-1.1,fx:x,fz:z-20,j},{x:x-1.3,z:z-.6,fx:x+9,fz:z-.6,j});}return L.slice(0,max(2,min(6,Math.round(((mil(b.i)||{soldiers:60}).soldiers||0)*.11))));}
   function cover(b){const L=[[13,37.5],[44.5,38.2],[3,45],[55,45],[2.5,3],[8,16.5]];if(b.size>1)L.push([16,61],[16,91],[103,64],[111.6,64],[70,98],[112,95],[60,100],[126,60]);if(b.size>2)L.push([166,50],[196,50],[143,59],[232,78],[262,78],[330,3],[445,80],[300,152],[60,152]);return L.map(([x,z])=>b.at(x,z));}
   function man(b){
+    if(b.cloth&&!b.cloth.done)return;
     if(!b.men){if(b.day===today()||!((mil(b.i)||{}).soldiers>0))return;b.men=[];b.due=watchList(b);if(C.comeOut)C.comeOut.base("town:"+b.i,{minX:b.x-b.plot.hx,maxX:b.x+b.plot.hx,minZ:b.z-b.plot.hz,maxZ:b.z+b.plot.hz,covers:cover(b),who:p=>p._townBase===b.i});}
-    if(b.due&&F.soldier){const q=b.due.shift();if(!b.due.length)b.due=null;if(!q)return;const a=b.at(q.x,q.z),f=b.at(q.fx,q.fz),face=Math.atan2(f.x-a.x,f.z-a.z),p=F.soldier(over(b.i),{x:a.x,z:a.z,face},{src:"town-base"});if(p){p._townBase=b.i;p._stands=true;q.p=p;if(C.cityPostStand)safe(()=>C.cityPostStand(p,{x:a.x,z:a.z,face,kind:"sentry",relaxed:true,job:"soldier",tag:"townbase:"+b.i,radius:.7,leash:70,minStars:9}));b.men.push(q);}}
+    if(b.due&&F.soldier){const q=b.due.shift();if(!b.due.length)b.due=null;if(!q)return;const a=b.at(q.x,q.z),f=b.at(q.fx,q.fz),face=Math.atan2(f.x-a.x,f.z-a.z),p=F.soldier(over(b.i),{x:a.x,z:a.z,face},{src:"town-base",pieces:true});if(p){p._townBase=b.i;p._stands=true;q.p=p;if(C.cityPostStand)safe(()=>C.cityPostStand(p,{x:a.x,z:a.z,face,kind:"sentry",relaxed:true,job:"soldier",tag:"townbase:"+b.i,radius:.7,leash:70,minStars:9}));b.men.push(q);}}
     // (whose gun it is: city/flak.js)
     if(b.fl&&C.flak&&C.flak.crew)b.fl.forEach((g,i)=>C.flak.crew("town:"+b.i,i,b.men.filter(q=>q.j===g.j&&q.p).map(q=>q.p)));
   }
@@ -258,7 +273,8 @@
   function unboard(b){const g=b.board;if(!g)return;if(g.parent)g.parent.remove(g);g.traverse(o=>{if(o.geometry)o.geometry.dispose();});g.children[0].material.dispose();b.boardT.dispose();b.board=null;}
 
   // ---- the flag in the middle of the post ------------------------------------------------------------------------------------------
-  function flag(b){const id=idOf(over(b.i));if(b.flagId===id&&b.flag&&b.flag.parent===ROOT||!C.flags||!C.flags.pole||!ROOT)return;if(b.flag&&b.flag.parent)b.flag.parent.remove(b.flag);const q=b.at(29,40),h=safe(()=>C.flags.pole(ROOT,{x:q.x,y:.55,z:q.z,height:11,finial:"ball",id}),null);b.flagId=id;b.flag=h&&(h.group||h)||null;}
+  const flown=b=>b.flagId===idOf(over(b.i))&&(!b.flag||b.flag.parent===ROOT);
+  function flag(b){const id=idOf(over(b.i));if(!C.flags||!C.flags.pole||!ROOT)return;if(b.flag&&b.flag.parent)b.flag.parent.remove(b.flag);const q=b.at(29,40),h=safe(()=>C.flags.pole(ROOT,{x:q.x,y:.55,z:q.z,height:11,finial:"ball",id}),null);b.flagId=id;b.flag=h&&(h.group||h)||null;}
 
   // ---- the turn of the clock ----------------------------------------------------------------------------------------------------
   let acc=0,slow=0,last=-1,hooked=false,near=null,HUM=null;
@@ -272,8 +288,10 @@
     acc+=dt;if(acc<.25)return;const s=acc;acc=0;if(!C.game||C.game.mode!=="city")return;hook();open_();const p=you();if(!p)return;let b=null,bd=1e9;
     for(const q of B){if(!q)continue;const d=hyp(max(0,abs(p.x-q.x)-q.plot.hx),max(0,abs(p.z-q.z)-q.plot.hz));q.d=d;if(d<bd){bd=d;b=q;}if(q.cols&&d>520)solidOff(q);else if(!q.cols&&d<420&&q.size)solidOn(q);if(q.recs.length&&d>330)clear(q);if(q.gunRoot&&(d>900||!q.size||q.gunRoot.parent!==ROOT))disarm(q);else if(!q.fl&&d<620&&q.size)arm(q);if(q.board&&d>900)unboard(q);else if(d<700&&q.size)board(q);}
     HUM=null;if(b&&b.size&&bd<160){const m=b.size>1?1:0,j=m?14:10;if(!has(b.hurt[m],j))HUM=m?b.at(121,63):b.at(48.9,22.2);}
-    if((slow-=s)<=0){slow=2;for(const q of B)if(q&&(q.size===0||q.d>q.most*160||!F.realm)){lay(q);if(q.size)flag(q);}}
-    closed(s);for(const q of B)if(q&&q.men&&(q.d>780||!q.size))unman(q);if(b&&b.size&&bd<650)man(b);if(b&&bd<900&&C.army&&C.army.load&&!C.army.ready&&!step.asked){step.asked=true;safe(()=>C.army.load());}
+    if((slow-=s)<=0){slow=2;for(const q of B)if(q&&(q.size===0||q.d>q.most*160||!F.realm))lay(q);}
+    // (one flag a step, the nearest first: sixteen countries' cloth painted at once stood a tenth of a second)
+    {let w=null;for(const q of B)if(q&&q.size&&!flown(q)&&(!w||q.d<w.d))w=q;if(w)flag(w);}
+    closed(s);for(const q of B)if(q&&q.men&&(q.d>780||!q.size))unman(q);if(b&&b.size&&bd<900)ready(b);if(b&&b.size&&bd<650)man(b);if(b&&bd<900&&C.army&&C.army.load&&!C.army.ready&&!step.asked){step.asked=true;safe(()=>C.army.load());}
     if(b&&b.size&&bd<480&&(p.y||0)<260)G.stand(b);else if(G.a&&G.a.b.d>560)G.leave();if(b&&b.size&&bd<200){park(b,p,s);}if(b)G.watch(b,p,s);
     const d=today();if(d!==last){last=d;for(const q of B)if(q){if(q.goneDay&&d-q.goneDay>2){q.gone=[0,0,0];q.goneDay=0;}if(q.d>420)mend(q);}}
   }

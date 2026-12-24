@@ -67,16 +67,18 @@
   const RING = { z: -0.30, y: ROOF + 0.04 };
 
   /* ---- THE BODY: built once into shared geometry (one per material) -------- */
-  function body() {
+  function* bodySteps() {
 
     const HK = CBZ.hullKit, G = HK.geo();
     const D = 0.92, P = 1;                     // panel tints
     // --- chassis, belly armour, running gear (unpainted steel underneath)
     G.m("metal").c(0xb8b8b0);
+    yield;
     [-1, 1].forEach(function (s) { G.box(s * 0.42, 0.56, 0, 0.10, 0.16, 4.3); });           // frame rails
     G.m("paint").c([0.8, 0.8, 0.8]);
     G.sect([[-1.05, [[-0.62, 0.43], [0.62, 0.43], [0.70, 0.60], [-0.70, 0.60]]], [1.15, [[-0.62, 0.43], [0.62, 0.43], [0.70, 0.60], [-0.70, 0.60]]]]);  // V-ish belly plate
     G.m("metal").c(0xa0a098);
+    yield;
     [AXF, AXR].forEach(function (z) {
       G.sphere(0, 0.55, z, 0.17, 8, 1.1, 0.9, 1.0);                                          // differential
       [-1, 1].forEach(function (s) {
@@ -95,6 +97,7 @@
     G.m("paint").c(P);
     const hood = function (top, bot, w) { return [[-w, bot], [w, bot], [w, top - 0.06], [w - 0.10, top], [-w + 0.10, top], [-w, top - 0.06]]; };
     G.sect([[0.92, hood(1.235, 0.66, 0.72)], [2.10, hood(1.20, 0.66, 0.72)], [2.31, hood(1.15, 0.66, 0.70)]]);
+    yield;
     [-1, 1].forEach(function (s) {
       const sec = function (top, lo) {
         return [[s * 0.70, lo], [s * 1.09, lo], [s * 1.09, top - 0.06], [s * 1.04, top], [s * 0.70, top + 0.02]];
@@ -111,10 +114,13 @@
     });
     // hood centre bulge + lifting eyes
     G.box(0, 1.245, 1.55, 0.95, 0.03, 1.10);
+    yield;
     [-1, 1].forEach(function (s) { G.cyl(s * 0.40, 1.25, 2.18, 0.03, 0.03, 0.04, "x", 8); });
     // grille: the recess, its slats, the lamps at its ends
     G.save().m("black").c(1).box(0, 0.90, 2.30, 1.10, 0.40, 0.03).restore();
+    yield;
     for (let i = 0; i < 9; i++) G.box(-0.44 + i * 0.11, 0.90, 2.315, 0.035, 0.40, 0.03);
+    yield;
     [-1, 1].forEach(function (s) {
       G.cyl(s * 0.64, 0.92, 2.30, 0.105, 0.11, 0.05, "z", 14);                               // bezel
       G.save().m("lamp").c(1).cyl(s * 0.64, 0.92, 2.33, 0.08, 0.08, 0.02, "z", 14).restore();
@@ -123,12 +129,14 @@
     // passenger-side cowl air intake (the M1151's raised box with slats)
     G.box(-0.62, 1.30, 1.02, 0.34, 0.12, 0.26);
     G.save().m("black").c(1);
+    yield;
     for (let i = 0; i < 4; i++) G.box(-0.62, 1.30, 1.155, 0.30, 0.012, 0.02 + 0 * i).tf(0, 0.025, 0);
     G.restore();
     // --- front bumper, shackles, (no winch on this one)
     G.m("paint").c(0.85);
     G.box(0, 0.60, 2.40, 2.02, 0.20, 0.14);
     G.save().m("dark").c(1);
+    yield;
     [-1, 1].forEach(function (s) {
       G.box(s * 0.55, 0.60, 2.49, 0.10, 0.05, 0.06);
       G.cyl(s * 0.55, 0.60, 2.53, 0.045, 0.045, 0.03, "x", 10, 0, 0, 0, { open: false });
@@ -143,10 +151,12 @@
       [-2.38, [[-1.07, 1.02], [1.07, 1.02], [1.08, 1.22], [0.97, 1.36], [-0.97, 1.36], [-1.08, 1.22]]]]);
     G.box(0, 0.80, -1.72, 1.24, 0.46, 1.30);
     G.save().m("black").c(1);
+    yield;
     [-1, 1].forEach(function (s) { G.box(s * 0.90, 1.00, -1.65, 0.36, 0.02, 1.30); });          // rear wheel-well roof
     G.restore();
     // door seams, hinges, handles, the armour's edge reveal
     G.save().m("black").c(1);
+    yield;
     [-1, 1].forEach(function (s) {
       const x = s * 1.067;
       [0.95, 0.02, -1.04].forEach(function (z) { G.box(x, 0.95, z, 0.012, 0.66, 0.018); });
@@ -157,6 +167,7 @@
     G.restore();
     // armoured door window frames, then the glass
     const rk = Math.atan2(0.08, 0.64);
+    yield;
     [-1, 1].forEach(function (s) {
       [[0.48, 0.66], [-0.52, 0.66]].forEach(function (wz) {
         G.box(s * 1.05, 1.56, wz[0], 0.035, 0.46, wz[1] + 0.08, 0, 0, s * rk);
@@ -167,14 +178,17 @@
     const ws = Math.atan2(0.16, ROOF - 1.26);
     G.box(0, 1.585, 0.905, 2.0, 0.66, 0.05, -ws, 0, 0);
     G.save().m("glass").c(1);
+    yield;
     [-1, 1].forEach(function (s) { G.box(s * 0.47, 1.59, 0.935, 0.84, 0.50, 0.02, -ws, 0, 0); });
     G.restore();
     // wipers
     G.save().m("black").c(1);
+    yield;
     [-1, 1].forEach(function (s) { G.box(s * 0.45, 1.40, 0.955, 0.02, 0.32, 0.02, -ws, 0, s * 0.6); });
     G.restore();
     // mirrors on their arms off the A-pillars
     G.save().m("dark").c(1);
+    yield;
     [-1, 1].forEach(function (s) {
       G.box(s * 1.18, 1.46, 0.86, 0.26, 0.03, 0.03);
       G.box(s * 1.31, 1.50, 0.86, 0.05, 0.30, 0.20);
@@ -185,12 +199,15 @@
     // --- the trunk lid detail, tail end
     G.save().m("black").c(1);
     G.box(0, 1.37, -2.32, 1.60, 0.015, 0.02);
+    yield;
     [-1, 1].forEach(function (s) { G.box(s * 0.80, 1.62, -1.70, 0.015, 0.012, 1.20, -0.34, 0, 0); });
     G.restore();
     // rear bumperettes, pintle, tail lamp clusters, fuel filler
     G.m("paint").c(0.85);
+    yield;
     [-1, 1].forEach(function (s) { G.box(s * 0.80, 0.66, -2.42, 0.40, 0.16, 0.12); });
     G.save().m("dark").c(1).box(0, 0.62, -2.46, 0.16, 0.10, 0.12).cyl(0, 0.62, -2.54, 0.05, 0.05, 0.03, "y", 10).restore();
+    yield;
     [-1, 1].forEach(function (s) {
       G.box(s * 0.92, 1.12, -2.39, 0.18, 0.20, 0.03);
       G.save().m("tail").c(1).box(s * 0.92, 1.17, -2.405, 0.12, 0.06, 0.02).restore();
@@ -199,10 +216,12 @@
     G.save().m("dark").c(1).cyl(-1.075, 1.13, -1.95, 0.06, 0.06, 0.03, "x", 10).restore();
     // tow eyes at the rear corners
     G.save().m("dark").c(1);
+    yield;
     [-1, 1].forEach(function (s) { G.cyl(s * 0.55, 0.52, -2.44, 0.04, 0.04, 0.04, "x", 8); });
     G.restore();
     // --- antennas: whips on their bases at the rear corners, tied forward
     G.save().m("black").c(1);
+    yield;
     [-1, 1].forEach(function (s) {
       G.cyl(s * 0.90, 1.42, -2.15, 0.035, 0.045, 0.12, "y", 8);
       let px = s * 0.90, py = 1.48, pz = -2.15, a = 0;
@@ -224,35 +243,43 @@
     G.restore();
     // CIP-style thermal panel on the left rear
     G.save().m("black").c(1).box(1.085, 1.13, -1.90, 0.01, 0.16, 0.42).restore();
-    const geos = G.build({ uv: 2.6, mud: 0.95 });
+    yield;
+    const geos = yield* G.buildSteps({ uv: 2.6, mud: 0.95 });
 
     /* ---- THE TURRET (O-GPK) + THE M2, in turret space (origin on the ring) */
     const Tg = HK.geo();
     HK.ogpk(Tg, D);                                // the kit's O-GPK (the MaxxPro carries the same one)
+    yield;
     const tGeos = Tg.build({ uv: 2.6, mud: 0 });
 
     // the M2 (gun space: pivot at the cradle trunnion, +Z down the barrel)
     const Gg = HK.geo();
     HK.m2(Gg);
+    yield;
     const gGeos = Gg.build({ uv: 2.6, mud: 0 });
 
     // wheels: the tyre and the run-flat rim (bolt ring + hub with 8 nuts)
     const Wg = HK.geo();
     HK.tyre(Wg, R, TW, RIM, { lug: "ndt", lugs: 20, dep: 0.026 });
+    yield;
     const tyreGeo = Wg.build({ uv: 1, mud: 0 }).rubber;
     const Rg = HK.geo();
     Rg.m("paint").c(0.85);
     Rg.cyl(TW * 0.36, 0, 0, RIM, RIM, 0.05, "x", 20);
     Rg.cyl(TW * 0.40, 0, 0, RIM * 0.62, RIM * 0.70, 0.05, "x", 16);
     Rg.m("dark").c(1);
+    yield;
     for (let i = 0; i < 16; i++) { const a = i * PI / 8; Rg.cyl(TW * 0.395, Math.cos(a) * RIM * 0.86, Math.sin(a) * RIM * 0.86, 0.012, 0.012, 0.02, "x", 6); }
+    yield;
     for (let i = 0; i < 8; i++) { const a = i * PI / 4; Rg.cyl(TW * 0.44, Math.cos(a) * RIM * 0.42, Math.sin(a) * RIM * 0.42, 0.014, 0.014, 0.03, "x", 6); }
     Rg.cyl(TW * 0.46, 0, 0, 0.07, 0.08, 0.06, "x", 12);                                      // geared hub cap
     Rg.m("paint").c(0.7).cyl(-TW * 0.36, 0, 0, RIM, RIM, 0.04, "x", 16);                     // inner face
+    yield;
     const rimGeos = Rg.build({ uv: 1, mud: 0 });
     return { geos: geos, tGeos: tGeos, gGeos: gGeos, tyreGeo: tyreGeo, rimGeos: rimGeos, decals: {} };
   }
 
+  const body = CBZ.unitKit.sliced(bodySteps);
   function build(ctx) {
     const THREE = window.THREE, HK = CBZ.hullKit;
     if (!THREE || !HK) return null;
@@ -305,6 +332,7 @@
   }
 
   CBZ.unitKit.register("hmmwv", {
+    prepare: function (ctx) { return CBZ.hullKit.prepare("hmmwv", body, ctx, [["seated", 0], ["seated", 1], ["seated", 2], ["seated", 3], ["gunner", 4]]); },
     kind: "vehicle",
     domain: "ground",
     drive: "wheeled",

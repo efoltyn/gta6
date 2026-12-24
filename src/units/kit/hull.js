@@ -111,18 +111,31 @@
   };
   // one triangle in LOCAL part space through matrix L; winding follows the normals
   GP.tri = function (L, a, b, c, na, nb, nc) {
-    const M = L ? mul(this.M, L) : this.M;
-    let A = tp(M, a), B = tp(M, b), C = tp(M, c);
-    let NA = norm(tn(M, na)), NB = norm(tn(M, nb || na)), NC = norm(tn(M, nc || na));
-    const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2];
+    // (a box is twelve of these through the same matrix)
+    let M = this.M;
+    if (L) { if (this.lL !== L || this.lM !== M) { this.lR = mul(M, L); this.lL = L; this.lM = M; } M = this.lR; }
+    nb = nb || na; nc = nc || na;
+    const m0 = M[0], m1 = M[1], m2 = M[2], m3 = M[3], m4 = M[4], m5 = M[5], m6 = M[6], m7 = M[7], m8 = M[8], m9 = M[9], m10 = M[10], m11 = M[11];
+    const Ax = m0 * a[0] + m1 * a[1] + m2 * a[2] + m9, Ay = m3 * a[0] + m4 * a[1] + m5 * a[2] + m10, Az = m6 * a[0] + m7 * a[1] + m8 * a[2] + m11;
+    const Bx = m0 * b[0] + m1 * b[1] + m2 * b[2] + m9, By = m3 * b[0] + m4 * b[1] + m5 * b[2] + m10, Bz = m6 * b[0] + m7 * b[1] + m8 * b[2] + m11;
+    const Cx = m0 * c[0] + m1 * c[1] + m2 * c[2] + m9, Cy = m3 * c[0] + m4 * c[1] + m5 * c[2] + m10, Cz = m6 * c[0] + m7 * c[1] + m8 * c[2] + m11;
+    const ux = Bx - Ax, uy = By - Ay, uz = Bz - Az, vx = Cx - Ax, vy = Cy - Ay, vz = Cz - Az;
     const gx = uy * vz - uz * vy, gy = uz * vx - ux * vz, gz = ux * vy - uy * vx;
     if (gx * gx + gy * gy + gz * gz < 1e-14) return;
-    if (gx * (NA[0] + NB[0] + NC[0]) + gy * (NA[1] + NB[1] + NC[1]) + gz * (NA[2] + NB[2] + NC[2]) < 0) {
-      let t = B; B = C; C = t; t = NB; NB = NC; NC = t;
-    }
+    let x = m0 * na[0] + m1 * na[1] + m2 * na[2], y = m3 * na[0] + m4 * na[1] + m5 * na[2], z = m6 * na[0] + m7 * na[1] + m8 * na[2], l = Math.hypot(x, y, z) || 1;
+    const nax = x / l, nay = y / l, naz = z / l;
+    let nbx = nax, nby = nay, nbz = naz, ncx = nax, ncy = nay, ncz = naz;
+    if (nb !== na) { x = m0 * nb[0] + m1 * nb[1] + m2 * nb[2]; y = m3 * nb[0] + m4 * nb[1] + m5 * nb[2]; z = m6 * nb[0] + m7 * nb[1] + m8 * nb[2]; l = Math.hypot(x, y, z) || 1; nbx = x / l; nby = y / l; nbz = z / l; }
+    if (nc === nb) { ncx = nbx; ncy = nby; ncz = nbz; }
+    else if (nc !== na) { x = m0 * nc[0] + m1 * nc[1] + m2 * nc[2]; y = m3 * nc[0] + m4 * nc[1] + m5 * nc[2]; z = m6 * nc[0] + m7 * nc[1] + m8 * nc[2]; l = Math.hypot(x, y, z) || 1; ncx = x / l; ncy = y / l; ncz = z / l; }
     const k = this.bucket(), col = this.col;
-    k.P.push(A[0], A[1], A[2], B[0], B[1], B[2], C[0], C[1], C[2]);
-    k.N.push(NA[0], NA[1], NA[2], NB[0], NB[1], NB[2], NC[0], NC[1], NC[2]);
+    if (gx * (nax + nbx + ncx) + gy * (nay + nby + ncy) + gz * (naz + nbz + ncz) < 0) {
+      k.P.push(Ax, Ay, Az, Cx, Cy, Cz, Bx, By, Bz);
+      k.N.push(nax, nay, naz, ncx, ncy, ncz, nbx, nby, nbz);
+    } else {
+      k.P.push(Ax, Ay, Az, Bx, By, Bz, Cx, Cy, Cz);
+      k.N.push(nax, nay, naz, nbx, nby, nbz, ncx, ncy, ncz);
+    }
     k.C.push(col[0], col[1], col[2], col[0], col[1], col[2], col[0], col[1], col[2]);
   };
   GP.quad = function (L, a, b, c, d, n) { this.tri(L, a, b, c, n); this.tri(L, a, c, d, n); };
@@ -313,19 +326,25 @@
 
   /* THE BUILD. Box-projected UVs at `uv` metres per texture tile, weathering
      in the vertex colour: mud up to `mud` metres, undersides in shadow. */
-  GP.build = function (o) {
+  GP.build = function (o) { const it = this.buildSteps(o); let r; do r = it.next(); while (!r.done); return r.value; };
+  // (the same in pieces: a whole truck is fifty thousand corners)
+  GP.buildSteps = function* (o) {
     const THREE = T();
     o = o || {};
     const uvS = 1 / (o.uv || 2.6), mudTop = o.mud == null ? 0.85 : o.mud;
     const mudC = o.mudCol || [0.70, 0.62, 0.50];
     const out = {};
     const self = this;
-    Object.keys(this.b).forEach(function (key) {
+    for (const key of Object.keys(this.b)) {
       const k = self.b[key], n = k.P.length / 3;
-      if (!n) return;
+      if (!n) continue;
+      yield 0;
       const raw = o.raw && o.raw[key];
-      const P = new Float32Array(k.P), N = new Float32Array(k.N), C = new Float32Array(k.C), U = new Float32Array(n * 2);
+      const P = new Float32Array(k.P); yield 0;
+      const N = new Float32Array(k.N); yield 0;
+      const C = new Float32Array(k.C), U = new Float32Array(n * 2);
       for (let t = 0; t < n; t += 3) {
+        if (t % 6144 === 6141) yield 0;
         const i = t * 3;
         const ux = P[i + 3] - P[i], uy = P[i + 4] - P[i + 1], uz = P[i + 5] - P[i + 2];
         const vx = P[i + 6] - P[i], vy = P[i + 7] - P[i + 1], vz = P[i + 8] - P[i + 2];
@@ -350,9 +369,10 @@
       g.setAttribute("normal", new THREE.BufferAttribute(N, 3));
       g.setAttribute("uv", new THREE.BufferAttribute(U, 2));
       g.setAttribute("color", new THREE.BufferAttribute(C, 3));
+      yield 0;
       g.computeBoundingBox(); g.computeBoundingSphere();
       out[key] = g;
-    });
+    }
     this.b = {};
     return out;
   };
@@ -423,61 +443,72 @@
       g.closePath(); g.fill();
     }
   }
-  // grain: per-pixel noise, a low-frequency mottle, worn speckles, rain streaks
-  function weather(g, S, rnd, amt, streak) {
+  /* grain: per-pixel noise, a low-frequency mottle, worn speckles, rain streaks.
+     In pieces, and on a canvas that lies in main memory (willReadFrequently):
+     read back from the graphics card it stood 15 ms, the noise another 14. */
+  function* weather(g, S, rnd, amt, streak) {
     const img = g.getImageData(0, 0, S, S), d = img.data;
     const G = 8, mot = [];
     for (let i = 0; i < G * G; i++) mot.push((rnd() - 0.5) * 2);
-    const col = [];
-    for (let x = 0; x < S; x++) col.push(streak ? (rnd() < 0.08 ? (rnd() - 0.4) * 10 : 0) : 0);
-    for (let y = 0; y < S; y++) {
-      for (let x = 0; x < S; x++) {
-        const fx = x / S * G, fy = y / S * G, ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy;
-        const m = function (a, b) { return mot[((b % G) * G + (a % G))]; };
-        const mo = (m(ix, iy) * (1 - tx) + m(ix + 1, iy) * tx) * (1 - ty) + (m(ix, iy + 1) * (1 - tx) + m(ix + 1, iy + 1) * tx) * ty;
+    const col = new Float64Array(S), IA = new Uint8Array(S), IB = new Uint8Array(S), TX = new Float64Array(S);
+    for (let x = 0; x < S; x++) {
+      col[x] = streak ? (rnd() < 0.08 ? (rnd() - 0.4) * 10 : 0) : 0;
+      const fx = x / S * G, ix = Math.floor(fx); IA[x] = ix % G; IB[x] = (ix + 1) % G; TX[x] = fx - ix;
+    }
+    for (let y = 0, i = 0; y < S; y++) {
+      if (!(y & 31)) yield 0;
+      const fy = y / S * G, iy = Math.floor(fy), ty = fy - iy, r0 = (iy % G) * G, r1 = ((iy + 1) % G) * G;
+      for (let x = 0; x < S; x++, i += 4) {
+        const a = IA[x], b = IB[x], tx = TX[x];
+        const mo = (mot[r0 + a] * (1 - tx) + mot[r0 + b] * tx) * (1 - ty) + (mot[r1 + a] * (1 - tx) + mot[r1 + b] * tx) * ty;
         const n = (rnd() - 0.5) * amt + mo * amt * 0.9 + col[x];
-        const i = (y * S + x) * 4;
-        d[i] = clamp(d[i] + n, 0, 255); d[i + 1] = clamp(d[i + 1] + n, 0, 255); d[i + 2] = clamp(d[i + 2] + n * 0.9, 0, 255);
+        d[i] += n; d[i + 1] += n; d[i + 2] += n * 0.9;         // (the picture's bytes keep themselves within 0..255)
       }
     }
+    yield 0;
     // chipped paint: small pale and dark flecks
     for (let k = 0; k < S * 3; k++) {
       const x = Math.floor(rnd() * S), y = Math.floor(rnd() * S), i = (y * S + x) * 4, v = rnd() < 0.6 ? 22 : -26;
-      d[i] = clamp(d[i] + v, 0, 255); d[i + 1] = clamp(d[i + 1] + v, 0, 255); d[i + 2] = clamp(d[i + 2] + v, 0, 255);
+      d[i] += v; d[i + 1] += v; d[i + 2] += v;
     }
     g.putImageData(img, 0, 0);
+    yield 0;
   }
-  const TEX = {};
-  function camoTexture(id) {
-    const THREE = T();
-    if (TEX["c:" + id] !== undefined) return TEX["c:" + id];
-    const sc = SCHEMES[id] || SCHEMES.nato3, S = 512, c = canvasEl(S, S);
-    if (!c || !THREE) return (TEX["c:" + id] = null);
-    const g = c.getContext ? c.getContext("2d") : null, rnd = rngOf(id.length * 977 + id.charCodeAt(0) * 31);
-    if (!g || !g.getImageData) return (TEX["c:" + id] = null);
-    g.fillStyle = sc.base; g.fillRect(0, 0, S, S);
-    sc.layers.forEach(function (L) {
-      g.fillStyle = L.col;
-      for (let i = 0; i < L.n; i++) {
-        if (L.shard) shard(g, S, rnd() * S, rnd() * S, rnd);
-        else blob(g, S, rnd() * S, rnd() * S, L.r[0] + rnd() * (L.r[1] - L.r[0]), L.st || 1.5, (rnd() - 0.5) * 0.9, rnd);
-      }
-    });
-    weather(g, S, rnd, id === "winter" ? 9 : 7, true);
-    const t = new THREE.CanvasTexture(c);
+  // a picture of a scheme: made once, by whoever asks first, whole or in pieces
+  const TEX = {}, TEXJ = {};
+  function picture(key, gen) {
+    return TEXJ[key] || (TEXJ[key] = CBZ.unitKit.sliced(function* () { return TEX[key] !== undefined ? TEX[key] : (TEX[key] = yield* gen()); }));
+  }
+  function pen(S) {
+    const c = canvasEl(S, S), g = c && T() && c.getContext ? c.getContext("2d", { willReadFrequently: true }) : null;
+    return g && g.getImageData ? g : null;
+  }
+  function asTexture(c) {
+    const THREE = T(), t = new THREE.CanvasTexture(c);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     if (THREE.SRGBColorSpace != null) t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 4;
-    return (TEX["c:" + id] = t);
+    return t;
   }
+  function camoTexture(id) { return picture("c:" + id, function* () {
+    const sc = SCHEMES[id] || SCHEMES.nato3, S = 512, g = pen(S), rnd = rngOf(id.length * 977 + id.charCodeAt(0) * 31);
+    if (!g) return null;
+    g.fillStyle = sc.base; g.fillRect(0, 0, S, S);
+    for (const L of sc.layers) {
+      for (let i = 0; i < L.n; i++) {
+        g.fillStyle = L.col;
+        if (L.shard) shard(g, S, rnd() * S, rnd() * S, rnd);
+        else blob(g, S, rnd() * S, rnd() * S, L.r[0] + rnd() * (L.r[1] - L.r[0]), L.st || 1.5, (rnd() - 0.5) * 0.9, rnd);
+        yield 0;
+      }
+    }
+    yield* weather(g, S, rnd, id === "winter" ? 9 : 7, true);
+    return asTexture(g.canvas);
+  }); }
   // cotton duck canvas: weave, seams, creases
-  function canvasTexture(id) {
-    const THREE = T();
-    if (TEX["k:" + id] !== undefined) return TEX["k:" + id];
-    const sc = SCHEMES[id] || SCHEMES.nato3, S = 256, c = canvasEl(S, S);
-    if (!c || !THREE) return (TEX["k:" + id] = null);
-    const g = c.getContext ? c.getContext("2d") : null, rnd = rngOf(id.length * 131 + 7);
-    if (!g || !g.getImageData) return (TEX["k:" + id] = null);
+  function canvasTexture(id) { return picture("k:" + id, function* () {
+    const sc = SCHEMES[id] || SCHEMES.nato3, S = 256, g = pen(S), rnd = rngOf(id.length * 131 + 7);
+    if (!g) return null;
     g.fillStyle = sc.canvas; g.fillRect(0, 0, S, S);
     g.globalAlpha = 0.04;
     for (let y = 0; y < S; y += 2) { g.fillStyle = y % 4 ? "#000" : "#fff"; g.fillRect(0, y, S, 1); }
@@ -490,13 +521,9 @@
     }
     g.globalAlpha = 0.16; g.fillRect(0, S / 2 - 1, S, 2);   // a sewn seam
     g.globalAlpha = 1;
-    weather(g, S, rnd, 8, false);
-    const t = new THREE.CanvasTexture(c);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    if (THREE.SRGBColorSpace != null) t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 4;
-    return (TEX["k:" + id] = t);
-  }
+    yield* weather(g, S, rnd, 8, false);
+    return asTexture(g.canvas);
+  }); }
   function colOf(THREE, hex) { const c = new THREE.Color(); const l = lin(hex); c.setRGB(l[0], l[1], l[2]); return c; }
   const MATS = {};
   // armoured glass one looks through, into a cab that is there (cabShell)
@@ -516,7 +543,7 @@
       if (o.em) { m.emissive = colOf(THREE, o.em); m.emissiveIntensity = o.ei || 1; }
       return m;
     };
-    const paintMap = camoTexture(id), canvasMap = canvasTexture(id);
+    const paintMap = camoTexture(id)(), canvasMap = canvasTexture(id)();
     const glass = new THREE.MeshPhongMaterial({ color: colOf(THREE, 0x1b2627), specular: colOf(THREE, 0x8fa2a6), shininess: 90 });
     const M = {
       paint: paintMap ? L(0, { map: paintMap }) : L(parseInt(sc.base.slice(1), 16)),
@@ -528,6 +555,10 @@
       sc: sc,
     };
     return (MATS[id] = M);
+  }
+  function* matsSteps(id) {
+    if (!MATS[id]) { yield* camoTexture(id).steps(); yield* canvasTexture(id).steps(); }
+    return mats(id);
   }
   // the side's flag as a decal (city/flags.js, the game's one flag system)
   const FLAGM = {};
@@ -1200,6 +1231,9 @@
   const FIG = {};
   const SKIN = [0x8d5a3b, 0xc79a78, 0x5e3a26, 0xb98a68];
   function figure(kind, schemeId, skinI) {
+    const it = figureSteps(kind, schemeId, skinI); let r; do r = it.next(); while (!r.done); return r.value;
+  }
+  function* figureSteps(kind, schemeId, skinI) {
     const key = kind + "|" + schemeId + "|" + skinI;
     if (FIG[key]) return FIG[key];
     const sc = SCHEMES[schemeId] || SCHEMES.nato3;
@@ -1218,7 +1252,7 @@
       G.c(0x2a2a26).box(0, y0 + 0.755, 0.10, 0.18, 0.03, 0.04);
     };
     if (kind === "gunner") {
-      torso(0);
+      torso(0); yield 0;
       // arms forward onto the spade grips at chest height (hands at y 0.46, z 0.40)
       G.c(uni);
       [-1, 1].forEach(function (s) {
@@ -1229,7 +1263,7 @@
       // legs below the ring (rarely seen, but the ring is open)
       G.c(uni).box(0.09, -0.35, 0, 0.13, 0.7, 0.15); G.box(-0.09, -0.35, 0, 0.13, 0.7, 0.15);
     } else if (kind === "driver") {            // seen through the glass: hands on the wheel, boots on the floor
-      torso(0);
+      torso(0); yield 0;
       G.c(uni);
       [-1, 1].forEach(function (s) {
         G.tube([s * 0.20, 0.46, 0.0], [s * 0.24, 0.24, 0.20], 0.055, 0.048); G.tube([s * 0.24, 0.24, 0.20], [s * 0.17, 0.34, 0.41], 0.046, 0.038);
@@ -1238,7 +1272,7 @@
         G.c(0x3a2f24).box(s * 0.11, -0.42, 0.46, 0.12, 0.09, 0.26); G.c(uni);
       });
     } else if (kind === "bench") {
-      torso(0);
+      torso(0); yield 0;
       G.c(uni);
       // thighs forward, shins down, boots
       [-1, 1].forEach(function (s) {
@@ -1250,12 +1284,12 @@
       // the rifle, muzzle up between the knees
       G.c(0x23241f).box(0, 0.12, 0.36, 0.05, 0.85, 0.09, -0.12, 0, 0);
     } else {
-      torso(0);
+      torso(0); yield 0;
       G.c(uni);
       [-1, 1].forEach(function (s) { G.cyl(s * 0.21, 0.32, 0.12, 0.05, 0.055, 0.30, "y", 6, -0.9, 0, 0); });
     }
-    const geo = G.build({ mud: 0 }).crew;
-    return (FIG[key] = geo);
+    const geo = (yield* G.buildSteps({ mud: 0 })).crew;
+    return FIG[key] || (FIG[key] = geo);
   }
 
   /* A CAB THAT IS A ROOM: skins, pillars and a roof round an inside with seats, wheel, dials and radio, where a
@@ -1384,9 +1418,19 @@
   // body here, not in its own closure, so a hot-swapped kit rebuilds it
   const CACHE = {};
   function cache(key, fn) { return CACHE[key] || (CACHE[key] = fn()); }
+  /* A VEHICLE BEFORE IT IS NEEDED, in pieces: its shapes, its paint, the men in it. figs: [kind, k] as build() counts them.
+     What build() has left to do after it is to put it together. */
+  function* prepare(key, fn, ctx, figs) {
+    const sc = scheme(ctx.nation, ctx.ground, ctx.side), seed = (ctx.seed | 0) >>> 0;
+    if (!CACHE[key]) { const v = fn.steps ? yield* fn.steps() : fn(); if (!CACHE[key]) CACHE[key] = v; }
+    yield 0;
+    yield* matsSteps(sc);
+    for (const f of figs || []) { yield 0; yield* figureSteps(f[0], sc, (seed + f[1]) % 4); }
+    yield 0; flagMat(ctx.nation);
+  }
 
   CBZ.hullKit = {
-    cache: cache, wheelSet: wheelSet, animate: animate, figMesh: figMesh,
+    cache: cache, prepare: prepare, wheelSet: wheelSet, animate: animate, figMesh: figMesh,
     geo: function () { return new Geo(); },
     lin: lin, rng: rngOf, scheme: scheme, mats: mats, flagMat: flagMat, flagRatio: flagRatio,
     decalGeo: decalGeo, meshes: meshes, tyre: tyre, m2: m2, ogpk: ogpk, figure: figure, WheeledRig: WheeledRig, Fx: Fx,

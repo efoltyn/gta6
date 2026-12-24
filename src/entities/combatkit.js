@@ -519,7 +519,9 @@
   /* ============================================================ THE CARRIER */
   const GEO = Object.create(null), KNEE = Object.create(null);
   (CBZ.wornShelves || (CBZ.wornShelves = [])).push(GEO, KNEE);       // (what nobody wears any more goes: character.js geoForget)
-  function geometry(ch, loadout, kitHex, lod) {
+  function geometry(ch, loadout, kitHex, lod) { const it = geometrySteps(ch, loadout, kitHex, lod); let r; do r = it.next(); while (!r.done); return r.value; }
+  // (the same in pieces: twelve milliseconds for the first man of each build in each country's cloth)
+  function* geometrySteps(ch, loadout, kitHex, lod) {
     const L = LOADOUTS[loadout], S = ch && ch.torsoShape;
     if (!L || !L.carrier || !S || !S.at || !ch.torsoFrontZ || !CBZ.bodySection) return null;
     const far = lod >= 2;
@@ -547,13 +549,16 @@
     const chest = L.carrier === "chest";
     let F0 = null, B0 = null;
     if (!chest) {
+      yield 0;
       // ---- the PLATE BAGS: front and back, 3.4 cm of plate and cordura
       const T = 0.034 * m, bev = 0.06;
       const sf = plateSurface(ch, 1, hw, yB, yT, clr + 0.004 * m, true, NX, NY, m);
       F0 = plateBag(B, sf, T, bev, NX - 1, NY - 1, kit, edge);
+      yield 0;
       const sb = plateSurface(ch, -1, hw * 1.02, yB + 0.01 * m, yT + 0.02 * m, clr + 0.004 * m, false, NX, NY, m);
       B0 = plateBag(B, sb, T * 0.9, bev, NX - 1, NY - 1, kit, edge);
       out.front = F0; out.back = B0;
+      yield 0;
       if (!far) {
         molle(B, F0, 5, 0.08, 0.62, { h: 0.0125 * m, m: m }, web, NX - 1);
         molle(B, B0, 6, 0.08, 0.80, { h: 0.0125 * m, m: m }, web, NX - 1);
@@ -562,6 +567,7 @@
         box(B, fh, 0, 0.012 * m, 0.006 * m, 0.11 * m, 0.03 * m, 0.012 * m, dk);
       }
     }
+    yield 0;
     // ---- THE CUMMERBUND (or a chest rig's waist band) round the real section
     const cy0 = chest ? S.pTop + 0.07 * m : yB + 0.012 * m;
     const cy1 = chest ? cy0 + 0.16 * mp : Math.min(cy0 + 0.13 * mp, yT - 0.07 * m);
@@ -598,6 +604,7 @@
       const th = deg * Math.PI / 180, p = CBZ.bodySection.at(outerRing, th);
       return frame([p[0], (cy0 + cy1) / 2, p[1]], CBZ.bodySection.normal(span, th));
     };
+    yield 0;
     // ---- SHOULDER STRAPS over the trapezius crest
     const sw = 0.05 * mp, sth = 0.012 * m;
     const xs = Math.max(hw * 0.62, S.nRx + 0.016 * m + sw / 2);
@@ -693,6 +700,7 @@
         box(B, Ft, 0, 0, 0.012 * md, 0.03 * mp, 0.1 * mp, 0.024 * md, TQ);
       }
     }
+    yield 0;
     // ---- THE FRONT POUCHES
     const chestFrame = (u, v) => {
       if (!chest) return bagFrame(F0, u, v);
@@ -738,6 +746,7 @@
       const F = chestFrame(0.78, 0.82);
       pouch(B, F, 0, 0, 0.06 * mp, 0.08 * mp, 0.045 * md, kit, dk);
     }
+    yield 0;
     // ---- THE SIDES, behind the arms' swing: IFAK rear left, smoke rear right;
     // the radio rides the back panel's upper left with its antenna up
     if (!chest) {
@@ -753,6 +762,7 @@
         if (!far) tube(B, [at(Fr, -0.02 * mp, 0.07 * mp, 0.03 * md), at(Fr, -0.03 * mp, 0.34 * mp, 0.09 * md)], 0.005 * m, BLACK, 5);
       }
     }
+    yield 0;
     // ---- THE BACK
     if (B0 && L.back === "hydration") {
       const F = bagFrame(B0, 0.4, 0.46);
@@ -787,9 +797,10 @@
         pouch(B, Fh, 0, 0, 0.05 * mp, 0.09 * mp, 0.03 * md, RADIO, null);
       }
     }
+    yield 0;
     const g = B.geometry();
     g.userData.combatKit = { loadout: loadout, yB: yB, yT: yT, cy0: cy0, cy1: cy1, hw: hw };
-    return (GEO[key] = g);
+    return GEO[key] || (GEO[key] = g);
   }
 
   /* ---- KNEE PADS: a cup on the front of each shin's top, a strap round the back */
@@ -952,7 +963,15 @@
     if (K.hands) gloves(ch, null);
     ch._combatKit = null;
   }
-  function wear(ch, spec) {
+  function wear(ch, spec) { const it = wearSteps(ch, spec); let r; do r = it.next(); while (!r.done); return r.value; }
+  /* THE SAME, A PIECE AT A TIME (core/loop.js CBZ.inPieces), for whoever is dressed where nobody can see him yet; and what a
+     whole country's men share, made before the first of them is: prepare(nation). */
+  function* prepare(id) {
+    const N = nation(id);
+    if (N.camo && CBZ.camo && CBZ.camo.steps) { yield* CBZ.camo.steps(N.camo, { repeat: 1 }); yield 0; }
+    if (N.camo) camoMaterial(N.camo);
+  }
+  function* wearSteps(ch, spec) {
     if (!ch || !ch.body || !ch.torsoShape) return null;
     const young = ch.child || (ch.ageYears != null && ch.ageYears < 16);
     const L = spec && LOADOUTS[spec.loadout];
@@ -983,7 +1002,10 @@
     if (spec.loadout === "civilian") return K;
     boots(ch, N.boots || 0x1c1c1a);
     // ---- the carrier
-    const g = geometry(ch, spec.loadout, N.kit, 1);
+    yield 0;
+    const g = yield* geometrySteps(ch, spec.loadout, N.kit, 1);
+    yield 0;
+    if (ch._combatKit !== K) return ch._combatKit;       // (somebody has dressed him otherwise meanwhile)
     if (g) {
       const mesh = new THREE.Mesh(g, material());
       mesh.name = "combat-kit";
@@ -1018,6 +1040,7 @@
         if (a != null && a > base) { K.armBase = base; ch.armOutZ = a; ch.armWear = a - base; }
       }
     }
+    yield 0; if (ch._combatKit !== K) return ch._combatKit;
     // ---- knee pads, bands
     if (L.knees && ch.skinSlots && ch.skinSlots.legsLower) {
       for (const lo of ch.skinSlots.legsLower) {
@@ -1045,11 +1068,16 @@
         up.parent.add(b); K.meshes.push(b);
       }
     }
+    yield 0; if (ch._combatKit !== K) return ch._combatKit;
     // ---- helmet, eye pro, gloves
     // Kit and camo are in linear space (three r128 with sRGBEncoding output),
     // so convert authored sRGB helmet/hat hexes with lin() to match the uniform
     // and Cordura carrier (matching how N.kit is passed to vertex colours).
     const HW = CBZ.headwear;
+    if (HW && HW.steps) {                    // (his hat cut in pieces first)
+      const h = L.helmet && N.helmet ? N.helmet : spec.loadout === "militia" ? ((N.hats || MILITIA_HATS)[seed % (N.hats || MILITIA_HATS).length] || [])[0] : null;
+      if (h) { yield* HW.steps(ch, h, N.helmetVariant && L.helmet ? { variant: N.helmetVariant } : undefined); yield 0; if (ch._combatKit !== K) return ch._combatKit; }
+    }
     if (HW) {
       try {
         if (L.helmet && N.helmet) {
@@ -1062,12 +1090,14 @@
         }
       } catch (e) {}
     }
+    yield 0; if (ch._combatKit !== K) return ch._combatKit;
     if (L.eyepro && CBZ.eyewear && ch.neck) {
       try {
         const ew = CBZ.eyewear.make(ch, "eyepro");
         if (ew) { ch.neck.add(ew); K.eyewear = ew; }
       } catch (e) {}
     }
+    yield 0; if (ch._combatKit !== K) return ch._combatKit;
     if (L.gloves && N.gloves != null) { gloves(ch, N.gloves); K.hands = true; }
     // ---- the armour this kit IS (systems/armour.js)
     // (the mapping is CBZ.armour.kitSpec's: the infantry core issues the same pieces)
@@ -1101,6 +1131,7 @@
     nation: nation, roleFor: roleFor,
     wear: wear, strip: strip, lod: lod,
     geometry: geometry, kneeGeometry: kneeGeometry, bandGeometry: bandGeometry,
+    wearSteps: wearSteps, prepare: prepare,
     material: material, camoMaterial: camoMaterial, crowdLook: crowdLook, lin: lin,
   };
 })();

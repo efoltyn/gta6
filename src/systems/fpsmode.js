@@ -713,6 +713,7 @@
     // city gun mods (city/gunmods.js) dress what exists when the city starts;
     // a gun built after that is dressed as it is born
     if (CBZ.game && CBZ.game.mode === "city" && CBZ.gunModsDress) { try { CBZ.gunModsDress(i); } catch (e) { console.error("[gunmods dress]", e); } }
+    if (CBZ.sights && CBZ.sights.prepare) { try { CBZ.sights.prepare(viewModel, w); } catch (e) { console.error("[sights prepare]", e); } }
     return viewModel;
   }
   // how every part of a viewmodel draws (the gun and the hands on it)

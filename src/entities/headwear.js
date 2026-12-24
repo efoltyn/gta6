@@ -908,12 +908,15 @@
     const w = sm01(t / (blendT || 0.32));
     return Math.max(R + minOff, lerp(r0, rd, w));
   }
-  function crownGrid(H, o) {
+  function crownGrid(H, o) { const it = crownSteps(H, o); let r; do r = it.next(); while (!r.done); return r.value; }
+  // (a row at a time: a soldier's helmet, core/loop.js inPieces)
+  function* crownSteps(H, o) {
     const seg = o.seg, rowsT = o.rowsT;
     const eb = [];
-    for (let i = 0; i < seg; i++) eb.push(H.bandE(i / seg * TAU, o.band(i / seg * TAU)));
+    for (let i = 0; i < seg; i++) { if (i % 12 === 11) yield; eb.push(H.bandE(i / seg * TAU, o.band(i / seg * TAU))); }
     const G = [];
     for (let j = 0; j < rowsT.length; j++) {
+      yield;
       const t = rowsT[j], row = [];
       for (let i = 0; i < seg; i++) {
         const a = i / seg * TAU;
@@ -1987,7 +1990,7 @@
     }
     if (!lod) ellipsoidPart(P("strap"), V.add(cup.p, V.mul(cup.n, 0.008)), cup.n, [1, 0, 0], 0.050, 0.027, 0.011, 8);
   }
-  function buildBallistic(lod, form, v) {
+  function* buildBallistic(lod, form, v) {
     // Ops-Core FAST / ACH / SWAT high-cut ballistic helmet: TRUE rounded ovoid
     // Kevlar dome (eliminates the flat box top), thick beveled rubber edging,
     // sculpted ARC side rails, 3-hole Wilcox NVG shroud, velcro loop panels,
@@ -2001,11 +2004,12 @@
       return { p: [HC[0] + d[0] * r, HC[1] + d[1] * r, HC[2] + d[2] * r], n: d };
     };
     const rowsT = Q(lod, [0, 0.035, 0.07, 0.16, 0.28, 0.42, 0.56, 0.7, 0.84, 1], [0, 0.07, 0.35, 0.7, 1]);
-    const G = crownGrid(H, { seg, rowsT, band: MICH_RIM, radial: shellR });
+    const G = yield* crownSteps(H, { seg, rowsT, band: MICH_RIM, radial: shellR });
     // thick rubber rim edging (first two rows slightly proud)
     const edge = G.slice(0, 3).map((r, j) => r.map((p) => j === 1 ? V.add(p, V.mul(V.norm(V.sub(p, HC)), 0.0045)) : p));
     addGrid(P("trim"), edge, true, HINT_OUT);
     addGrid(P("main"), G.slice(2), true, HINT_OUT);
+    yield;
     lipUnder(P("trim"), H, G, 0.0045);
     if (!lod) {
       // Sculpted ARC side rails: contoured main rail body + raised upper/lower picatinny flange
@@ -2054,6 +2058,7 @@
         boxPart(P("under"), bp.p, bp.n, [0, 1, 0], 0.15, 0.068, 0.006);
       }
     }
+    yield;
     chinstrap(P, H, MICH_RIM, lod);
     return { P, cover: { band: MICH_RIM, room: () => HA + 0.035 } };
   }
@@ -2061,7 +2066,7 @@
      MICH, smooth rounded dome under a cloth cover drawn in by an elastic band
      round the brim, front NVG bracket, rear counterweight pouch. */
   const RATNIK_RIM = band([[0, 0.464], [0.6, 0.456], [1.0, 0.428], [1.3, 0.362], [1.57, 0.328], [1.85, 0.320], [2.2, 0.262], [2.6, 0.226], [PI, 0.214]]);
-  function build6b47(lod, form) {
+  function* build6b47(lod, form) {
     const H = Head(form, { ears: true }), P = parts(), seg = Q(lod, 48, 24);
     H.form = form;
     // Smooth rounded ovoid dome — no flat cube top, no lumpy ear pinch
@@ -2074,8 +2079,9 @@
       const d = H.dirAE(a, e), R = H.hitDir(d), r = shellR(a, t, d, R) + (extra || 0);
       return { p: [HC[0] + d[0] * r, HC[1] + d[1] * r, HC[2] + d[2] * r], n: d };
     };
-    const G = crownGrid(H, { seg, rowsT: Q(lod, [0, 0.04, 0.09, 0.18, 0.3, 0.44, 0.58, 0.72, 0.86, 1], [0, 0.09, 0.4, 0.75, 1]), band: RATNIK_RIM, radial: shellR });
+    const G = yield* crownSteps(H, { seg, rowsT: Q(lod, [0, 0.04, 0.09, 0.18, 0.3, 0.44, 0.58, 0.72, 0.86, 1], [0, 0.09, 0.4, 0.75, 1]), band: RATNIK_RIM, radial: shellR });
     addGrid(P("main"), G, true, HINT_OUT);
+    yield;
     lipUnder(P("under"), H, G, 0.0045);
     // the cover's elastic band round the brim
     const bandRows = [G[1], G[2]].map((r) => r.map((p) => V.add(p, V.mul(V.norm(V.sub(p, HC)), 0.0045))));
@@ -2099,15 +2105,16 @@
       boxPart(P("main"), bp.p, bp.n, [0, 1, 0], 0.14, 0.092, 0.038);
       boxPart(P("accent"), V.add(bp.p, V.mul(bp.n, 0.020)), bp.n, [0, 1, 0], 0.144, 0.024, 0.008);
     }
+    yield;
     chinstrap(P, H, RATNIK_RIM, lod, { frontA: 1.4 });
     return { P, cover: { band: RATNIK_RIM, room: () => HA + 0.03 } };
   }
-  function buildPasgt(lod, form) {
+  function* buildPasgt(lod, form) {
     // Full-cut "K-pot": true rounded dome, low swept ear skirt, distinct forward brow bill
     const H = Head(form, { ears: true }), P = parts(), seg = Q(lod, 48, 24);
     H.form = form;
     const RIM = band([[0, 0.468], [0.55, 0.465], [0.95, 0.432], [1.57, 0.264], [2.3, 0.214], [PI, 0.196]]);
-    const G = crownGrid(H, {
+    const G = yield* crownSteps(H, {
       seg, rowsT: Q(lod, [0, 0.05, 0.12, 0.24, 0.38, 0.52, 0.66, 0.8, 1], [0, 0.12, 0.45, 1]), band: RIM,
       radial(a, t, d, R) {
         const brow = Math.pow(Math.max(0, Math.cos(a)), 2.6);
@@ -2116,12 +2123,14 @@
       },
     });
     addGrid(P("main"), G, true, HINT_OUT);
+    yield;
     lipUnder(P("under"), H, G, 0.0045);
     // Elastic cat-eye helmet band round the shell
     if (!lod) {
       const bandRows = [G[2], G[3]].map((r) => r.map((p) => V.add(p, V.mul(V.norm(V.sub(p, HC)), 0.004))));
       addGrid(P("trim"), bandRows, true, HINT_OUT);
     }
+    yield;
     chinstrap(P, H, RIM, lod, { single: true, frontA: 1.45 });
     return { P, cover: { band: RIM, room: () => HA + 0.02 } };
   }
@@ -2359,7 +2368,8 @@
     if (c) return c;
     yield* bodyMapSteps(f, bg);
     yield;
-    const out = BUILDERS[k](lod ? 1 : 0, f, variant || "");
+    let out = BUILDERS[k](lod ? 1 : 0, f, variant || "");
+    if (typeof out.next === "function") out = yield* out;
     yield;
     // off the REAL head: skull, ears, nose, neck, brows (raised too), lips
     clearHead(out.P, f, CLEAR_M, bg);

@@ -1457,15 +1457,38 @@
     });
     return out;
   }
-  // signed distance to a closed 2D polygon (negative inside)
-  function polySdf(P, x, y) {
+  /* signed distance to a closed 2D polygon (negative inside). A grasp asks this some ten thousand times (41 ms for the first hold of
+     one gun): so an outline's edges and bounds are laid out once, and an outline, or a whole part, whose bounds are further off than
+     what is found already is not gone round. The answer is the same number. */
+  const EDGES = new WeakMap();
+  function edgesOf(P) {
+    let E = EDGES.get(P);
+    if (E) return E;
+    const n = P.length, a = new Float64Array(n * 6);
+    E = { n: n, a: a, x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity };
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const o = i * 6, ax = P[j][0], ay = P[j][1], ex = P[i][0] - ax, ey = P[i][1] - ay;
+      a[o] = ax; a[o + 1] = ay; a[o + 2] = ex; a[o + 3] = ey; a[o + 4] = (ex * ex + ey * ey) || 1e-12; a[o + 5] = P[i][1];
+      if (ax < E.x0) E.x0 = ax; if (ax > E.x1) E.x1 = ax; if (ay < E.y0) E.y0 = ay; if (ay > E.y1) E.y1 = ay;
+    }
+    EDGES.set(P, E);
+    return E;
+  }
+  // no less than this far from it (0: within its bounds, nothing known)
+  function atLeast(E, x, y) {
+    const dx = x < E.x0 ? E.x0 - x : x > E.x1 ? x - E.x1 : 0, dy = y < E.y0 ? E.y0 - y : y > E.y1 ? y - E.y1 : 0;
+    return (dx || dy) ? Math.sqrt(dx * dx + dy * dy) * (1 - 1e-9) : 0;
+  }
+  function polySdf(E, x, y) {
+    const a = E.a, m = E.n * 6;
     let d = Infinity, sg = 1;
-    for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
-      const ax = P[j][0], ay = P[j][1], ex = P[i][0] - ax, ey = P[i][1] - ay, wx = x - ax, wy = y - ay;
-      const t = Math.max(0, Math.min(1, (wx * ex + wy * ey) / ((ex * ex + ey * ey) || 1e-12)));
-      const bx = wx - ex * t, by = wy - ey * t;
-      d = Math.min(d, bx * bx + by * by);
-      if ((P[i][1] > y) !== (ay > y) && x < ax + (y - ay) * ex / ey) sg = -sg;
+    for (let o = 0; o < m; o += 6) {
+      const ax = a[o], ay = a[o + 1], ex = a[o + 2], ey = a[o + 3], wx = x - ax, wy = y - ay;
+      let t = (wx * ex + wy * ey) / a[o + 4];
+      if (!(t > 0)) t = 0; else if (t > 1) t = 1;
+      const bx = wx - ex * t, by = wy - ey * t, q = bx * bx + by * by;
+      if (q < d) d = q;
+      if ((a[o + 5] > y) !== (ay > y) && x < ax + (y - ay) * ex / ey) sg = -sg;
     }
     return sg * Math.sqrt(d);
   }
@@ -1474,8 +1497,14 @@
     const sx = pf.axis === "z" ? -lx : -lz, e = pf.axis === "z" ? lz : lx;
     let d2 = Infinity;
     for (let i = 0; i < pf.list.length; i++) {
-      let d = polySdf(pf.list[i], sx, ly);
-      if (i === 0 && pf.holes) for (let k = 0; k < pf.holes.length; k++) d = Math.max(d, -polySdf(pf.holes[k], sx, ly));
+      const E = edgesOf(pf.list[i]), lb = atLeast(E, sx, ly);
+      if (lb > 0 && lb >= d2) continue;
+      let d = polySdf(E, sx, ly);
+      if (i === 0 && pf.holes) for (let k = 0; k < pf.holes.length; k++) {
+        const Q = edgesOf(pf.holes[k]);
+        if (d >= -atLeast(Q, sx, ly) && atLeast(Q, sx, ly) > 0) continue;
+        d = Math.max(d, -polySdf(Q, sx, ly));
+      }
       d2 = Math.min(d2, d);
     }
     // the extruded walls stand `bevel` proud of the outline (three's
@@ -1484,14 +1513,36 @@
     const de = Math.abs(e) - pf.width / 2;
     return Math.hypot(Math.max(d2, 0), Math.max(de, 0)) + Math.min(Math.max(d2, de), 0);
   }
-  function solidsSdf(list, x, y, z) {
-    let best = Infinity;
-    for (let i = 0; i < list.length; i++) {
+  // a part's bounds in its own space, as six numbers
+  function boundsOf(s) {
+    if (s.kind === 2) {
+      const pf = s.pf, b = pf.bevel || 0, w = pf.width / 2;
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (let i = 0; i < pf.list.length; i++) { const E = edgesOf(pf.list[i]); x0 = Math.min(x0, E.x0); x1 = Math.max(x1, E.x1); y0 = Math.min(y0, E.y0); y1 = Math.max(y1, E.y1); }
+      x0 -= b; x1 += b; y0 -= b; y1 += b;
+      return pf.axis === "z" ? [-x1, -x0, y0, y1, -w, w] : [-w, w, y0, y1, -x1, -x0];
+    }
+    if (s.kind === 3) { const E = s.E, r = Math.max(Math.abs(E.x0), Math.abs(E.x1)); return [-r, r, E.y0, E.y1, -r, r]; }
+    const c = s.c, h = s.kind === 1 ? [s.r, s.r, s.r] : [s.hx, s.hy, s.hz];
+    if (s.kind === 1) h[s.ax] = s.hy;
+    return [c.x - h[0], c.x + h[0], c.y - h[1], c.y + h[1], c.z - h[2], c.z + h[2]];
+  }
+  // (cap: nobody cares for more than this; low: nor how much less than this it is)
+  function solidsSdf(list, x, y, z, cap, low) {
+    let best = cap == null ? Infinity : cap, near = list.near | 0;
+    // (what was nearest to the last point is nearest to this one, mostly: asked first, it rules the others out)
+    const n = list.length, h = list.near < n ? list.near : 0;
+    for (let q = 0; q < n; q++) {
+      const i = q ? (q <= h ? q - 1 : q) : h;
       const s = list[i], e = s.inv;
       const lx = e[0] * x + e[4] * y + e[8] * z + e[12], ly = e[1] * x + e[5] * y + e[9] * z + e[13], lz = e[2] * x + e[6] * y + e[10] * z + e[14];
+      if (s.kind === 3 && !s.E) s.E = edgesOf(s.pts);
+      const b = s.b || (s.b = boundsOf(s));
+      const gx = lx < b[0] ? b[0] - lx : lx > b[1] ? lx - b[1] : 0, gy = ly < b[2] ? b[2] - ly : ly > b[3] ? ly - b[3] : 0, gz = lz < b[4] ? b[4] - lz : lz > b[5] ? lz - b[5] : 0;
+      if ((gx || gy || gz) && Math.sqrt(gx * gx + gy * gy + gz * gz) * s.k * (1 - 1e-9) >= best) continue;
       let d;
       if (s.kind === 2) d = profileSdf(s.pf, lx, ly, lz);
-      else if (s.kind === 3) d = polySdf(s.pts, Math.hypot(lx, lz), ly);
+      else if (s.kind === 3) d = polySdf(s.E, Math.hypot(lx, lz), ly);
       else {
         const px = lx - s.c.x, py = ly - s.c.y, pz = lz - s.c.z;
         if (s.kind === 1) {
@@ -1505,11 +1556,14 @@
         }
       }
       d *= s.k;
-      if (d < best) best = d;
+      if (d < best) { best = d; near = i; if (d <= low) break; }
     }
+    list.near = near;
     return best;
   }
-  function grasp(spec) {
+  /* `only`: "place", where the palm comes to lie and no finger closed; "trigger", the index finger on the blade and no other. The
+     search for a hold asks for one of the two a dozen times before the hand is closed once. */
+  function grasp(spec, only) {
     const side = spec.side < 0 ? -1 : 1, k = spec.k;
     const P = makePrism(spec.prism);
     // basis: Y = n (back of the hand), Z = -heading, X = Y x Z
@@ -1538,6 +1592,7 @@
       const l = _gv.length() || 1;
       return [side * _gv.x / l, _gv.y / l, _gv.z / l];
     };
+    if (only === "place") return { q: q, p: p, toM: toM };
     const sdfH = function (h) { const m = toM(h); return prismSdf(P, m.x, m.y, m.z) / k; };
     // the THUMB feels the whole gun: the held part plus every solid around it
     // (spec.solids, see solidsOf) — the part alone is an endless/idealised
@@ -1552,7 +1607,7 @@
       const c = toM(palm);
       return solidsSdf([s], c.x, c.y, c.z) > -0.002 * k;
     }) : null;
-    const sdfT = SOL ? function (h) { const m = toM(h); return Math.min(prismSdf(P, m.x, m.y, m.z), solidsSdf(SOL, m.x, m.y, m.z)) / k; } : sdfH;
+    const sdfT = SOL ? function (h) { const m = toM(h); return solidsSdf(SOL, m.x, m.y, m.z, prismSdf(P, m.x, m.y, m.z)) / k; } : sdfH;
     /* THE FINGERS CLOSE ON WHAT IS DRAWN (spec.fingersOnSolids, the firing
        hand once its gun is finished): the grip prism is endless, the drawn
        grip is not, so a finger below the end of a short grip (the M24's)
@@ -1562,7 +1617,7 @@
        closes into the palm. Only when the drawn gun is known round the grip
        (the grasp point sits inside a solid). */
     const sdfF = (SOL && spec.fingersOnSolids && solidsSdf(SOL, spec.at.x, spec.at.y, spec.at.z) < 0)
-      ? function (h) { const m = toM(h); return Math.max(prismSdf(P, m.x, m.y, m.z), solidsSdf(SOL, m.x, m.y, m.z)) / k; }
+      ? function (h) { const m = toM(h); const c = prismSdf(P, m.x, m.y, m.z); return Math.max(c, solidsSdf(SOL, m.x, m.y, m.z, undefined, c)) / k; }
       : sdfH;
     // clearance of the segment a->b (radii ra->rb) from the surface; < 0 = inside
     const segGap = function (a, b, ra, rb, from, f) {
@@ -1577,6 +1632,7 @@
     const SOFT_MAX = [1.45, 1.75, 1.15];
     const fingers = [], contacts = { tips: [], trigger: null, thumb: null }, held = [];
     FINGERS.forEach(function (f, i) {
+      if (only && i) return;
       const rs = [f.r * 1.04, f.r * 0.95, f.r * 0.86, f.r * 0.78];
       if (i === 0 && spec.trigger) {
         // the index finger to the trigger: splayed into the trigger's plane, the
@@ -1586,24 +1642,25 @@
         const sp = Math.max(-0.45, Math.min(0.45, Math.atan2(T[0] - M[0], -(T[2] - M[2]))));
         const ds = [Math.sin(sp), -Math.cos(sp)];
         const st = (T[0] - M[0]) * ds[0] + (T[2] - M[2]) * ds[1], yt = T[1];
-        let best = null;
+        let best = null, bestErr = Infinity;
         for (let a = -0.3; a <= 1.4; a += 0.025) {
+          const ca = Math.cos(a), sa = Math.sin(a);
           for (let b = 0; b <= 1.75; b += 0.025) {
             const c = b * 0.55;
             let s = 0, y = 0, ang = 0;
-            ang += a; s += Math.cos(ang) * f.seg[0]; y -= Math.sin(ang) * f.seg[0];
+            ang += a; s += ca * f.seg[0]; y -= sa * f.seg[0];
             ang += b; s += Math.cos(ang) * f.seg[1]; y -= Math.sin(ang) * f.seg[1];
             ang += c;
-            const ms = s + Math.cos(ang) * f.seg[2] * 0.55, my = y - Math.sin(ang) * f.seg[2] * 0.55;
+            const ct = Math.cos(ang), st3 = Math.sin(ang), ms = s + ct * f.seg[2] * 0.55, my = y - st3 * f.seg[2] * 0.55;
             const r = rs[2] * 0.95;
-            const ps = ms - Math.sin(ang) * r, py = my - Math.cos(ang) * r;      // the pad, palm side
+            const ps = ms - st3 * r, py = my - ct * r;      // the pad, palm side
             const err = (ps - st) * (ps - st) + (py - yt) * (py - yt) + 0.00002 * (a * a + b * b);
-            if (!best || err < best.err) best = { err: err, flex: [a, b, c] };
+            if (err < bestErr) { bestErr = err; best = [a, b, c]; }
           }
         }
-        const pts = fingerChain(f, best.flex, sp);
+        const pts = fingerChain(f, best, sp);
         fingers.push(pts);
-        contacts.trigger = Math.sqrt(best.err);
+        contacts.trigger = Math.sqrt(bestErr);
         contacts.tips.push(null);
         return;
       }
@@ -1676,13 +1733,23 @@
         const g0 = Math.min(0, minGap(fingerChain(f, flex, sp))) - 0.0015;      // a pad presses 1.5 mm
         let best = null;
         for (let a0 = -0.2; a0 <= JOINT_MAX[0] + 1e-6; a0 += 0.1) {
-          for (let a1 = 0; a1 <= JOINT_MAX[1] + 1e-6; a1 += 0.1) for (let r2 = 0.3; r2 <= 1.01; r2 += 0.35) {
-            const tf = [a0, a1, Math.min(JOINT_MAX[2], a1 * r2)];
-            const q = fingerChain(f, tf, sp);
-            if (minGap(q) < g0) continue;
-            const tg = sdfF(q[3]) - rs[3];
-            const cost = Math.abs(tg) + 0.0015 * Math.abs(a0 - flex[0]);
-            if (!best || cost < best.cost) best = { cost: cost, tg: tg, tf: tf };
+          // (the first segment is the same for all of these, the second for each three; and where the pad would lie no nearer than
+          //  the best so far, nobody asks whether the finger is clear)
+          let q = fingerChain(f, [a0, 0, 0], sp);
+          if (segGapF(q[0], q[1], rs[0], rs[1]) < g0) continue;
+          const off = 0.0015 * Math.abs(a0 - flex[0]);
+          for (let a1 = 0; a1 <= JOINT_MAX[1] + 1e-6; a1 += 0.1) {
+            let mid = null;
+            for (let r2 = 0.3; r2 <= 1.01; r2 += 0.35) {
+              const tf = [a0, a1, Math.min(JOINT_MAX[2], a1 * r2)];
+              q = fingerChain(f, tf, sp);
+              const tg = sdfF(q[3]) - rs[3], cost = Math.abs(tg) + off;
+              if (best && !(cost < best.cost)) continue;
+              if (mid === null) mid = segGapF(q[1], q[2], rs[1], rs[2]);
+              if (mid < g0) break;
+              if (segGapF(q[2], q[3], rs[2], rs[3]) < g0) continue;
+              best = { cost: cost, tg: tg, tf: tf };
+            }
           }
         }
         if (best && Math.abs(best.tg) <= 0.010) { flex[0] = best.tf[0]; flex[1] = best.tf[1]; flex[2] = best.tf[2]; rested = true; }
@@ -1703,6 +1770,7 @@
       // the palm like a fist: it has no surface to be measured against
       contacts.tips.push(touched || rested || sdfF === sdfH ? sdfF(pts[3]) - rs[3] : null);
     });
+    if (only) return { q: q, p: p, contacts: contacts };
     /* ALL FOUR IN ONE CURL (spec.together: the thumbs-forward cup). Each
        finger closed on its own until it touched, so neighbours stopped at
        different curls and their tips stood 4-7 mm apart: a fan. Here they
@@ -1897,6 +1965,7 @@
       const at0 = s2.at.clone();
       let best = G, bestI = 0, bestC = cost(G, 0);
       for (let i = 1; i <= 10; i++) {
+        if (0.0005 * i >= bestC) break;                      // (coming down this far costs more than the hold there is already)
         s2.at.copy(at0).addScaledVector(down, i);
         const g2 = grasp(s2), c = cost(g2, i);
         if (c < bestC) { best = g2; bestC = c; bestI = i; }
@@ -1957,7 +2026,7 @@
       const rise = (h.heading ? 0 : GRIP_RISE) + tries[t];
       spec = fireGraspAt(h, k, rise);
       if (!h.trigger) break;
-      const c = grasp(spec).contacts.trigger;
+      const c = grasp(spec, "trigger").contacts.trigger;
       if (c != null && (!best || c < best.c)) best = { c: c, spec: spec, rise: rise };
       if (c != null && c <= 0.009) break;
     }
@@ -1971,7 +2040,7 @@
     for (let i = 1; i <= 8; i++) {
       const d = 0.003 * k * i;
       const h2 = Object.assign({}, h, { at: [h.at[0], h.at[1] - d] });
-      const s2 = fireGraspAt(h2, k, rise), c = grasp(s2).contacts.trigger;
+      const s2 = fireGraspAt(h2, k, rise), c = grasp(s2, "trigger").contacts.trigger;
       if (c != null && c < best.c) best = { c: c, spec: s2, rise: rise };
       if (c != null && c <= 0.006) break;
     }
@@ -2015,7 +2084,7 @@
        search is arithmetic. */
     let t = -0.045 * k;
     spec.at.copy(top).addScaledVector(axis, t);
-    const G = grasp(spec);
+    const G = grasp(spec, "place");
     const idx0 = G.toM([FINGERS[0].x, 0, FINGERS[0].z]).clone();
     const hi0 = Math.max(G.toM([-PALM.hw, 0, -0.030]).clone().sub(top).dot(axis),
       G.toM([-PALM.hw * 0.8, 0, -0.090]).clone().sub(top).dot(axis));
