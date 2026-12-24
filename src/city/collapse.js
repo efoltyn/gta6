@@ -4181,7 +4181,13 @@
       if (CBZ.queryCollidersNear) {
         try {
           const L = CBZ.queryCollidersNear(p.x, p.z, B.radius + 1.5, []);
-          for (const c of L) if (!c._cbzS && !c.carCollider) B.cols.push(c);
+          // (what it can reach before the next look: every corner of it asks every box here, three times a frame)
+          const a = B.aabb, m = 1 + v.length() * 0.14 + B.radius * w.length() * 0.12;
+          for (const c of L) {
+            if (c._cbzS || c.carCollider) continue;
+            if (a && (c.maxX < a[0] - m || c.minX > a[1] + m || c.maxZ < a[3] - m || c.minZ > a[4] + m || (c.y1 != null && c.y1 < a[2] - m) || (c.y0 != null && c.y0 > a[5] + m))) continue;
+            B.cols.push(c);
+          }
         } catch (e) {}
       }
       let f = 0;
@@ -5405,6 +5411,11 @@
         if (B.parts.length > 1 && B.mass > 40) pall(S, B.pos.x, B.pos.y + B.lo.y, B.pos.z, Math.min(2.5, 0.8 + B.hard * 0.1), B.radius * 0.6);
         if (multi || B.hard > m.shatterV) { split(B); continue; }
       }
+      /* A STOREY'S WHOLE FRONT RAIL ON ONE PIECE. Outside the storeys that were
+         hit a spandrel is not cut down its piers, so a piece one bay wide can
+         carry thirty metres of it: it came down in one length and stood
+         leaning on the heap. It breaks where it first touches. */
+      if (B.contact && B.t > 0.1 && B.parts.length < 2 && B.chunks.length < 4 && Math.max(B.hi.x - B.lo.x, B.hi.z - B.lo.z) > 9.5) { shatterBody(B); continue; }
       // a toppling mass that has gone over and is touching down comes apart as it lands
       if (B.parts.length > 1 && B.contact && B.tilt > 0.62) { split(B); continue; }
       /* A BLOCK OF STOREYS NEVER COMES TO REST ON ITS RUBBLE. Upright and
