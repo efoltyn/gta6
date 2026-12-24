@@ -2342,8 +2342,8 @@
         pushGeo(HG.lip("U", "n"), faceMat(0, 0.16, 0, 0, 0, 0, lx, ly, 1), lipCol, 0.06);
         pushGeo(HG.lip("L", "n"), faceMat(0, 0.16, 0, 0, 0, 0, lx, ly, 1), lipCol, 0.06);
       }
-      if (prof.br && HG && HG.beard) {
-        const bCol = prof.br === "stubble" ? occMixHex(hairHex, skinHex, 0.56) : hairHex;
+      if (prof.br && prof.br !== "stubble" && HG && HG.beard) {
+        const bCol = hairHex;
         pushGeo(HG.beard(prof.br, form), faceMat(0, 0, 0), bCol, 0.08);
       }
     }
