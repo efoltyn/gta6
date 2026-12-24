@@ -113,7 +113,7 @@
       const n=A.shopLots.length,lay=F.layoutOf?.(i);
       if(lay){
         lay.ground=!!F.townGround;
-        if(F.streetPlan){const st=lay.def.surface?lay.def.surface.street:"dirt";for(const l of lay.lanes)F.streetPlan([l],l.main?st:l.surf||st);}F.laidTown?.(lay);
+        if(F.streetPlan){const st=lay.def.surface?lay.def.surface.street:"dirt";for(const l of lay.lanes)F.streetPlan([l],l.main?st:l.surf||st);}F.streetHeads?.(lay);F.laidTown?.(lay);
         if(lay.def.tall)cfg.skyline={townMax:lay.def.tall};if(lay.def.wealth!=null)cfg.wealth=lay.def.wealth;
         Object.assign(cfg,{layout:lay,palette:lay.def.palette,biome:lay.def.biome,plan:"grid",fringe:false,wants:null});
         town.layout=lay;

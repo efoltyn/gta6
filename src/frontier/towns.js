@@ -477,11 +477,11 @@
       { name: "Ridge Avenue", half: 5.6, main: true, pts: [[104, -110], [104, -152], [108, -230], [104, -306]], fill: [CAPITAL], left: [6], right: [6] },
       { name: "Depot Street", half: 5, pts: [[162, -52], [260, -54], [310, -51], [356, -53]], fill: [CAPITAL], left: [14, [UNDER("DEPOT PHARMACY", "pharmacy", 0xcfc7b6, 5), 20, 18]], right: [14, [UNDER("GROVE STREET BANK", "bank", 0xd2cab8, 5), 24, 20]] },
       { name: "Consort Street", half: 5, pts: [[12, -156], [104, -152], [220, -158], [300, -153], [356, -157]], fill: [CAPITAL], left: [20], right: [70, [UNDER("HATTER & DAUGHTERS", "clothing", 0xb7ab94, 4), 18, 17]] },
-      { name: "Mint Street", half: 4.4, pts: [[106, -240], [200, -236], [262, -240], [318, -238]], fill: [QUIET], left: [14] },
+      { name: "Mint Street", half: 4.4, pts: [[106, -240], [200, -236], [262, -240], [316, -236], [348, -210], [356, -157]], fill: [QUIET], left: [14] },
       { name: "Linden Street", half: 4.4, pts: [[262, -12], [260, -54], [264, -156], [258, -239]], left: [68, [ROW(0x9a5a45), 11, 19], [ROW(0x7f4838), 11, 19], [ROW(0xc9bfa9, "stone"), 11, 19]], right: [68, [ROW(0xa86c53), 11, 19], [ROW(0x8a4c3c), 11, 19]] },
       { name: "Regent Street", half: 4.4, pts: [[356, -12], [356, -53], [360, -110], [356, -157]], left: [68, [FLATS("Regent House", 0xcdc4b0, 5, 160, "stone"), 23, 20]], right: [68, [FLATS("Regent House", 0x9a5f4a, 4, 140, "brick"), 23, 20]] },
-      { name: "Assembly Street", half: 5, pts: [[-252, -104], [-330, -106], [-400, -102], [-452, -104]], fill: [CAPITAL], left: [12, [UNDER("THE QUORUM", "bar", 0x7a4a3a, 4, "brick"), 18, 17]], right: [12, [UNDER("ASSEMBLY BOOKS", "electronics", 0xc9bea6, 4), 18, 17]] },
-      { name: "Chancery Street", half: 4.6, pts: [[-252, -186], [-330, -182], [-400, -186], [-452, -184]], fill: [QUIET], left: [12], right: [12] },
+      { name: "Assembly Street", half: 5, pts: [[-252, -104], [-330, -106], [-400, -102], [-438, -108], [-455, -144], [-440, -178], [-400, -186]], fill: [CAPITAL], left: [12, [UNDER("THE QUORUM", "bar", 0x7a4a3a, 4, "brick"), 18, 17]], right: [12, [UNDER("ASSEMBLY BOOKS", "electronics", 0xc9bea6, 4), 18, 17]] },
+      { name: "Chancery Street", half: 5, pts: [[-252, -186], [-330, -182], [-400, -186]], fill: [QUIET], left: [12], right: [12] },
       { name: "Usher's Row", half: 4.4, pts: [[-352, -12], [-350, -104], [-352, -184]], left: [30, [FLATS("Usher House", 0xc4baa4, 4, 140, "stone"), 22, 20]], right: [30, [FLATS("Usher House", 0x8e5644, 4, 130, "brick"), 22, 20]] },
       { name: "Willow Street", half: 4.6, pts: [[-162, -104], [-200, -106], [-228, -104]] },
     ],
@@ -562,7 +562,7 @@
           const w = nx ? depth : front, dp = nx ? front : depth, set = s.highway ? (T.road && T.road.set) || 7 : 2.6;
           for (let push = 0; push < 9 && !put; push += 0.75) {
             const o = s.half + set + depth / 2 + push, x = p.x - nx * o, z = p.z - nz * o, r = { x0: x - w / 2, x1: x + w / 2, z0: z - dp / 2, z1: z + dp / 2 };
-            if (streets.every((q) => rectGap(q.line, r) >= q.half + (q.highway ? 5 : 1.8)) && F.routes.every(([a, b, u, v]) => r.x1 < Math.min(a, u) - 15 || r.x0 > Math.max(a, u) + 15 || r.z1 < Math.min(b, v) - 15 || r.z0 > Math.max(b, v) + 15) && (!T.bay || [[r.x0, r.z0], [r.x1, r.z0], [r.x0, r.z1], [r.x1, r.z1]].every((q) => F.coast(q[0], q[1]) > 5)) && keep(r)) put = { x, z, w, dp, nx, nz, r, d };
+            if (streets.every((q) => rectGap(q.line, r) >= q.half + (q.highway ? 5 : 1.8)) && F.routes.every(([a, b, u, v]) => r.x1 < Math.min(a, u) - 15 || r.x0 > Math.max(a, u) + 15 || r.z1 < Math.min(b, v) - 15 || r.z0 > Math.max(b, v) + 15) && (!T.bay || [[r.x0, r.z0], [r.x1, r.z0], [r.x0, r.z1], [r.x1, r.z1]].every((q) => F.coast(q[0], q[1]) > 5)) && (i || Object.values(F.government).every((q) => r.x1 < q[0] - 175 || r.x0 > q[0] + 175 || r.z1 < q[1] - 190 || r.z0 > q[1] + 190)) && keep(r)) put = { x, z, w, dp, nx, nz, r, d };
           }
         }
         if (!put) { if (filler) { if (extra > 3) break; continue; } misses.push(what === DEAD ? "dead shop" : what.name); continue; }
