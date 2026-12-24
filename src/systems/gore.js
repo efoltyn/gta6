@@ -5544,7 +5544,7 @@
       for (let k = 0; k < _vHits.length; k++) {
         const h = _vHits[k];
         if (h.distance >= bestD || !h.face) continue;
-        bestD = h.distance; best = h; VH.root = _vRoots[i]; VH.mesh = m;
+        bestD = h.distance; _vRay.far = bestD; best = h; VH.root = _vRoots[i]; VH.mesh = m;
       }
     }
     _vHits.length = 0;
@@ -5828,7 +5828,7 @@
     return rec;
   }
   function vdNext() {
-    vdDone = false;
+    if (vdDone) { vdDone = false; return; }                  // (this frame had its one)
     while (vdWait.length) {
       const w = vdWait.shift();
       if (refShown(w.root) < 0) continue;
@@ -6844,7 +6844,7 @@
     // ---- FLYING PART: a clone of the REAL meshes — same proportions, same
     // clothing/skin materials (shared refs, never disposed) — launched from
     // the part's exact world transform. Never a generic red cube.
-    if (!opts.noFly && bits.length < 500) {
+    if (!opts.noFly && bits.length < (CBZ.deviceClass === "phone" ? 40 : 500)) {
       let fly = realGib && realGib.isObject3D ? realGib : null;
       if (!fly) fly = copyLimb(part);
       if (!fly) return true;

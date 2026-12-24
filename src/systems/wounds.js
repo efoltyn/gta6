@@ -1114,6 +1114,10 @@
     if (wounds.length >= capGlobal()) {
       const vi = victim(actor);
       if (vi >= 0) return dropWound(vi, true);
+      // everybody marked stands in front of you: whoever carries the most gives
+      // up his oldest (a hole among two hundred). It made new ones for ever.
+      let most = null; for (let i = 0; i < wounds.length; i++) { const a = wounds[i].actor; if (a && (!most || (a._woundN | 0) > (most._woundN | 0))) most = a; }
+      for (let i = 0; i < wounds.length; i++) if (wounds[i].actor === most) return dropWound(i, true);
     }
     const m = new THREE.Mesh(G_WOUND, MAT_FRESH);
     m.castShadow = m.receiveShadow = false;
@@ -2378,12 +2382,19 @@
     let a = (y - G.y0) / G.dy; a = a < 0 ? 0 : a > NET - 1.001 ? NET - 1.001 : a;
     let b = th * NET / 6.283185307; b -= Math.floor(b / NET) * NET; if (!(b < NET)) b = 0;
     const i = a | 0, j = b | 0, u = a - i, w = b - j, V = G.v, j1 = (j + 1) % NET;
-    let r = 0, nx = 0, ny = 0, nz = 0, cz = 0;
+    let r = 0, nx = 0, ny = 0, nz = 0, cz = 0, lo = 9, hi = 0;
     for (let k = 0; k < 4; k++) {
       const iy = i + (k >> 1), it = k & 1 ? j1 : j, q = (k >> 1 ? u : 1 - u) * (k & 1 ? w : 1 - w);
       let o = (iy * NET + it) * 5;
       if (V[o] === 0) o = netCast(geo, G, iy, it);
+      if (V[o] < lo) lo = V[o]; if (V[o] > hi) hi = V[o];
       r += V[o] * q; nx += V[o + 1] * q; ny += V[o + 2] * q; nz += V[o + 3] * q; cz += V[o + 4] * q;
+    }
+    if (hi - lo > 0.008 || i < 1 || i > NET - 3) {        // a cuff, a hem, a pocket's edge between the knots, the rounded end: ask there itself
+      const rx = Math.sin(th), rz = Math.cos(th), far = hi * 1.6 + 0.08;
+      const hit = localRay(geo, _ncO.set(rx * far, y, cz + rz * far), _ncD.set(-rx, 0, -rz), far);
+      if (hit && Math.abs(hit.n.y) <= 0.92) return hit;
+      return localNearest(geo, _ncO.set(rx * r, y, cz + rz * r)) || SEAT;
     }
     SEAT.p.set(Math.sin(th) * r, y, cz + Math.cos(th) * r);
     SEAT.n.set(nx, ny, nz); if (SEAT.n.lengthSq() < 1e-8) SEAT.n.set(Math.sin(th), 0, Math.cos(th)); SEAT.n.normalize();
