@@ -519,19 +519,9 @@
     if (lt === "shawl" && opts.satin) fboth(J, [[g0 - 0.02, 0], [g0 + 0.085, 0], [0.33, 0.14], [0.35, 0.26], [0.27, 0.44], [0.02, yb]], tone(jacketHex, 0.05));
     // THE BREAST POCKET: a welt high on the left chest, clear of the lapel
     // (the hip pockets are on the skirt, below the shell's swept hem)
-    J.poly("front", fpts([[0.285, 0.375], [0.43, 0.36], [0.43, 0.382], [0.285, 0.397]]), tone(jacketHex, -0.32));
-    if (opts.square) J.poly("front", fpts([[0.305, 0.377], [0.325, 0.343], [0.35, 0.366], [0.372, 0.346], [0.392, 0.369]]), hx(SHIRT_HEX));
-    // THE LAPEL PIN, on the wearer's left lapel above the breast pocket: the
-    // flag (the President, his cabinet), the detail's enamel pin (the Secret
-    // Service), a small gold one (an executive)
-    if (opts.pin) {
-      const px = fx(0.31), py = 0.215;
-      if (opts.pin === "flag") {
-        J.rect("front", px - 0.018, py - 0.012, 0.036, 0.024, "#e8e6e0");
-        for (let i = 0; i < 3; i++) J.rect("front", px - 0.018, py - 0.012 + i * 0.008, 0.036, 0.004, "#b3212f");
-        J.rect("front", px - 0.018, py - 0.012, 0.016, 0.012, "#2a3d7a");
-      } else J.dot("front", px, py, 0.011, opts.pin === "detail" ? "#c0262e" : "#d4b25a");
-    }
+    J.poly("front", fpts([[0.345, 0.375], [0.47, 0.36], [0.47, 0.382], [0.345, 0.397]]), tone(jacketHex, -0.32));
+    if (opts.square) J.poly("front", fpts([[0.355, 0.377], [0.373, 0.343], [0.397, 0.366], [0.418, 0.346], [0.436, 0.369]]), hx(SHIRT_HEX));
+    // (the lapel pin is on the lapel: entities/wornkit.js flagpin, lapelpin)
     // THE HIP POCKETS, on the skirt of the shell (flap + welt; jetted on a
     // dinner jacket), and the side vents / centre vent run to the hem below
     for (const s of [1, -1]) {
@@ -560,7 +550,7 @@
     if (!db) J.clearPoly("front", fpts([[0, 0.865], [0.085, 1], [-0.085, 1]]));      // (from the waistband down: any higher and the tail of the shirt looked out under the button)
     J.shade();
     // (lap: the V's apex row — character.js models the lapels' roll off it)
-    const cutAt = { fp: 1, lap: yb, gorge: g0, shirt: shirtHex, vest: vhex != null ? 1 : 0 };
+    const cutAt = { fp: 1, lap: yb, gorge: g0, shirt: shirtHex, vest: vhex != null ? 1 : 0, pin: opts.pin };
     return Object.assign(cutAt, opts.bow ? { bow: 0x0b0c10 } : opts.tie != null ? { tie: opts.tie | 0 } : {});
   }
   // formalLimbs: sleeves with a shirt cuff and surgeon's cuff buttons; creased
@@ -1496,7 +1486,7 @@
     T.fill(uc);
     if (look === "suit") {                                            // a dress shirt nobody has washed, three buttons gone
       T.poly("front", [[0.44, 0], [0.56, 0], [0.5, 0.10]], tone(under, -0.35));
-      T.rect("front", 0.488, 0.42, 0.024, 0.36, tone(under, -0.20)); for (let i = 0; i < 3; i++) T.dot("front", 0.5, 0.48 + i * 0.10, 0.011, "#efe9d8"); T.rect("back", 0, 0, 1, 0.78, oc); T.rect("side", 0, 0, 1, 0.78, oc); T.rect("front", 0, 0, 0.37, 0.78, oc); T.rect("front", 0.63, 0, 0.37, 0.78, oc); stain(T, "front", 0.46, 0.55, 0.20); stain(T, "front", 0.57, 0.36, 0.12, true); stain(T, "back", 0.5, 0.4, 0.4);
+      T.rect("front", 0.488, 0.42, 0.024, 0.36, tone(under, -0.20)); for (let i = 0; i < 3; i++) T.dot("front", 0.5, 0.48 + i * 0.10, 0.011, "#efe9d8"); T.rect("back", 0, 0, 1, 0.78, oc); T.rect("side", 0, 0, 1, 0.78, oc); T.rect("front", 0, 0, 0.37, 0.78, oc); T.rect("front", 0.63, 0, 0.37, 0.78, oc); T.rect("front", 0, 0, 0.42, 0.11, oc); T.rect("front", 0.58, 0, 0.42, 0.11, oc); stain(T, "front", 0.46, 0.55, 0.20); stain(T, "front", 0.57, 0.36, 0.12, true); stain(T, "back", 0.5, 0.4, 0.4);
     } else if (look === "bed") {                                      // a vest that was white
       T.poly("front", [[0.30, 0], [0.70, 0], [0.62, 0.20], [0.50, 0.25], [0.38, 0.20]], tone(under, -0.42));
       T.rect("front", 0.488, 0.22, 0.024, 0.24, tone(under, -0.22)); for (let i = 0; i < 3; i++) T.dot("front", 0.5, 0.26 + i * 0.075, 0.013, tone(under, -0.5));

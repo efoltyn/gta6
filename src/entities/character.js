@@ -5486,10 +5486,10 @@
         // the cloth there, a patch with a torn edge on every jacket.
         if (armIn && y > S.shoulderY - 2.6 * S.R && Math.abs(x) < S.AX - 0.25 * S.R) {
           let yy = y, q = null; const fr = p.c >= 0; for (let it = 0; it < 3; it++) { q = S.full(Math.min(yy, S.yN)); yy = y + (q.tw || 0) * (fr ? S.tf : -S.tb) * Math.pow(Math.max(0, 1 - Math.min(1, Math.abs(x) / Math.max(q.a, 1e-3))), 0.8); }
-          const e = Math.abs(x) / Math.max(q.a, 1e-3); if (e < 1 && y < S.yN + 0.02 * S.vs) { const b = (fr ? q.zf : q.zb) * Math.pow(1 - Math.pow(e, q.n), 1 / q.n) + lerpN((fr ? 0.92 : 0.52) * (spec.off || 0.026), 0.009 * S.vs, sm01((y - S.shoulderY - 0.1 * S.R) / Math.max(0.02, S.yN - S.tf * 0.5 - S.shoulderY))), k = (y - S.base) / S.sp, ft = Math.abs(featZ(S, k, x / Math.max(S.at(y).a, 1e-3), fr ? 1 : -1, 0.5)); const w = sm01((y - S.shoulderY + 2.6 * S.R) / (1.2 * S.R)); z = lerpN(z, fr ? Math.max(z, q.zc + b + ft) : Math.min(z, q.zc - b - ft), w); }
+          const e = Math.abs(x) / Math.max(q.a, 1e-3); if (e < 1 && y < S.yN + 0.02 * S.vs) { const b = (fr ? q.zf : q.zb) * Math.pow(1 - Math.pow(e, q.n), 1 / q.n) + lerpN((fr ? 0.92 : lerpN(0.56, 0.40, sm01((Math.abs(x) / S.AX - 0.42) / 0.26))) * (spec.off || 0.026), 0.009 * S.vs, sm01((y - S.shoulderY - 0.1 * S.R) / Math.max(0.02, S.yN - S.tf * 0.5 - S.shoulderY))), k = (y - S.base) / S.sp, ft = Math.abs(featZ(S, k, x / Math.max(S.at(y).a, 1e-3), fr ? 1 : -1, 0.5)); const w = sm01((y - S.shoulderY + 2.6 * S.R) / (1.2 * S.R)); z = lerpN(z, fr ? Math.max(z, q.zc + b + ft) : Math.min(z, q.zc - b - ft), w);  if (!fr && y > S.shoulderY - 0.2 * S.R) z = lerpN(z, Math.max(z, q.zc - b), sm01((Math.abs(x) / S.AX - 0.60) / 0.14)); }      // (at the armhole it lies down on him: its edge stood off behind the shoulder and the sky was in it)
         }
         if (armIn && jacketArmhole(S, x, y, z, _jp)) hole[o] = 1;
-        else if (armIn && jacketPad(S, x, y, z, _jp)) { const z0 = z; x = _jp[0]; y = _jp[1]; z = _jp[2]; if (Math.abs(x) < S.AX - 0.55 * S.R && Math.abs(z) < Math.abs(z0) && z * z0 > 0) z = z0; }
+        else if (armIn && jacketPad(S, x, y, z, _jp)) { const z0 = z; x = _jp[0]; y = _jp[1]; z = _jp[2]; if (Math.abs(x) < S.AX - 0.55 * S.R && Math.abs(z) < Math.abs(z0) && z * z0 > 0) z = z0;  else if (z < 0) { const w = sm01((-z / S.R - 0.35) / 0.35) * sm01((y - S.shoulderY + 0.3 * S.R) / (0.5 * S.R)); z *= 1 - 0.13 * w; y -= 0.05 * S.R * w; } }      // (its hind edge goes in under the sleeve head)
         put(x, y, z, f, u, v);
       }
     }
@@ -5513,10 +5513,13 @@
       }
     }
     const idx = [];
+    const lining = [];                                            // (drawn, but no part of the shape its shading comes from)
     const tri = (a, b, c) => { if (!(hole[a] || hole[b] || hole[c])) idx.push(a, b, c); };   // the armholes stay open
     for (let i = 0; i < rings.length - 1; i++) for (let f = 0; f < 4; f++) for (let k = 0; k < cols[f].length - 1; k++) {
       const c = ringStart[i] + fo[f] + k, b = c + RV;
       tri(b, b + 1, c); tri(b + 1, c + 1, c);
+      // (at the edge of an armhole one looks at the inside of the cloth too: with nothing there the sky was in it)
+      if (part === "jacket" && lod < 2 && Math.abs(Pp[c * 3]) > 0.58 * S.AX && Math.abs(Pp[c * 3 + 1] + oy - S.shoulderY - 0.3 * S.R) < 0.9 * S.R) for (const q of [[b, c, b + 1], [b + 1, c, c + 1]]) if (!(hole[q[0]] || hole[q[1]] || hole[q[2]])) lining.push(q[0], q[1], q[2]);
     }
     // FAN CAPS on duplicated rims (shrunk a hair so the smooth-normal weld
     // leaves the visible rim's normals alone)
@@ -5557,6 +5560,7 @@
     // the armholes' vertices are not part of the garment: compact them away
     // (a vertex no triangle uses still exists for every tool that reads one)
     if (part === "jacket") {
+      for (const q of lining) idx.push(q);
       const used = new Int32Array(nUsed).fill(-1);
       for (let i = 0; i < idx.length; i++) used[idx[i]] = 0;
       let n2 = 0;
@@ -5579,7 +5583,8 @@
       else { U[i * 2] = Fc[i] < 4 ? (Fc[i] + Uq[i]) / 4 : Uq[i]; U[i * 2 + 1] = Vq[i]; }
     }
     g.setAttribute("uv", new THREE.BufferAttribute(U, 2));
-    g.setIndex(new THREE.BufferAttribute(nUsed > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 1));
+    const whole = idx.length - lining.length, ixOf = (a) => new THREE.BufferAttribute(nUsed > 65535 ? new Uint32Array(a) : new Uint16Array(a), 1);
+    g.setIndex(ixOf(lining.length ? idx.slice(0, whole) : idx));
     finishGeo(g);
     if (part === "collar" && spec.bare) {
       // the skin fillet starts as the neck's own side (upright) and turns into
@@ -5636,6 +5641,7 @@
     }
     g.computeBoundingBox(); g.computeBoundingSphere();
     g.parameters = { width: box.w, height: box.h, depth: box.d };   // the box this part replaced
+    if (lining.length) g.setIndex(ixOf(idx));
     g.userData.torso = { part, box, origin: oy, face: Fc.slice(0, nUsed), u: Uq.slice(0, nUsed), v: Vq.slice(0, nUsed), rings: rings.length, nq };
     g.name = "torso~" + part + "~" + lod;
     g._shared = true;
