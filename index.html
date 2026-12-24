@@ -959,7 +959,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/spatialgrid.js?v=pf0930v"></script>
 <script src="src/systems/reality.js?v=support1"></script>
 <script src="src/systems/npcgrid.js?v=scale2"></script>
-<script src="src/systems/camera.js?v=big1225+ceil1210+duck1210+fa1221"></script>
+<script src="src/systems/camera.js?v=sp1224b+ceil1210+duck1210+fa1221"></script>
 <script src="src/systems/physics.js?v=sp1224a+fall1208+arms1208b+reach1209+gnd1209+cage1210+ceil1210+duck1210+drag1212+corpse1213+impact1220+mem1220c+chop1222+jail5"></script>
 <script src="src/systems/doorleaf.js?v=leaf1209+gap1210+box1210"></script>
 <script src="src/systems/meshcollider.js?v=meshcol1+gnd1209"></script>
@@ -1285,7 +1285,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/world.js?v=perf1223p+dts3+gnd1209+city1213+mem1220c&frontier1220"></script>
 <!-- ONE FLAG SYSTEM (city/flags.js): every nation's design, the cloth shader, poles, staffs, banners, the President's flag designer. Before every file that hangs a flag. -->
 <script src="src/city/flags.js?v=spikes3b"></script>
-<script src="src/city/interior_programs.js?v=res1224c"></script>
+<script src="src/city/interior_programs.js?v=sp1224b"></script>
 <!-- office equipment built from its parts (server racks, the drinks machine, ...): interior_programs.js asks for them at build time -->
 <script src="src/city/office_kit.js?v=l3d1205+cash1210"></script>
 <!-- KEYS ARE THINGS PEOPLE CARRY (city/keys.js). A key is an ordinary
@@ -1297,7 +1297,7 @@ document.body.appendChild(b);}}catch(e){}})();
      the shared masonry / portico / roof-clutter geometry. MUST load BEFORE
      city/buildings.js, which reads CBZ.CIVIC_SHOPS and CBZ.CIVIC_ACCT_SEED at
      parse time and the bld* helpers at build time. -->
-<script src="src/city/buildings_civic.js?v=crown1222+civ3+mem1220b"></script>
+<script src="src/city/buildings_civic.js?v=sp1224b+civ3+mem1220b"></script>
 <!-- THE ONE WINDOW AND THE ONE DOOR: every generator's openings, wall-round-
      the-hole rects, the facade scan + cut, the no-shared-plane pass and the
      house numbers. Before buildings.js and world/disaster_arena.js (both build
@@ -1462,7 +1462,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/settlements.js?v=perf1222j+bld1122g+l3d3h+fc1221"></script>
 <!-- THE PLAN OF A SMALL TOWN (city/townplan.js): Main Street, the streets behind it, the lot rows, who goes where, the edge of town. Pure data; towngen.js builds from it. -->
 <script src="src/city/townplan.js?v=l3d2towns+l3d3tp"></script>
-<script src="src/city/towngen.js?v=nv1224b+house1122r2+fixB1+bld1122a+bld1122d+bld1122e+bld1122f+bld1122g+fin1122+bld1123a+safe1203+ms1206+l3d3h+aircol1214+fc1221-same"></script>
+<script src="src/city/towngen.js?v=sp1224b+house1122r2+fixB1+bld1122a+bld1122d+bld1122e+bld1122f+bld1122g+fin1122+bld1123a+safe1203+ms1206+l3d3h+aircol1214+fc1221-same"></script>
 <!-- THE ONE BET SLIP (city/betslip.js): every wager in the city is written on
      it at the venue that takes it (Ironjaw ringside/pit, Southpaw bookmaker,
      APEX bookmaker, the Speedway race book, the racepark windows) and settled
@@ -2179,7 +2179,7 @@ document.body.appendChild(b);}}catch(e){}})();
      rostrum, chandeliers, hall benches, the screening line) and the plans of the chambers and the Governor's house;
      gov_federal.js plans the Bureau's and the Defence HQ's floors (corridors, offices, the core) round the one room
      each federal program builds. interior_programs.js asks for both at build time. -->
-<script src="src/city/gov_rooms.js?v=l3d2"></script>
+<script src="src/city/gov_rooms.js?v=sp1224b"></script>
 <script src="src/city/gov_federal.js?v=l3d2"></script>
 <script src="src/city/fitout_trades.js?v=clock1224+fc1222"></script>
 <script src="src/city/fitout_gang.js?v=tv1223c+hd3b+mem1220b"></script>
@@ -2929,7 +2929,7 @@ document.body.appendChild(b);}}catch(e){}})();
      staffs itself through power.js's protection layer rather than authoring
      guards. After power.js and the biome/continent builders whose empty land
      it claims. Revert with ?cfg_GOV_COMPLEX=0. -->
-<script src="src/city/govcomplex.js?v=nv1223g+bld1122e+bld1122f+grass1206+city1213+mem1220e+mem1220i&frontier1220-nb27"></script>
+<script src="src/city/govcomplex.js?v=sp1224b+bld1122e+bld1122f+grass1206+city1213+mem1220e+mem1220i&frontier1220-nb27"></script>
 <!-- THE PRISON'S OUTER PERIMETER (world/prisonoutside.js): the field past the
      wire, the staff lot and its drivable cars, the outer wall with the
      Executive Mansion's checkpoint for its gate, the break (out of the wire)
