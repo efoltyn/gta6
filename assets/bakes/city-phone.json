@@ -1,7 +1,7 @@
 {
  "v": 1,
  "id": "72cd3f9bb8af",
- "made": "2026-12-24T15:35:12.440Z",
+ "made": "2026-12-24T15:43:30.998Z",
  "device": "phone",
  "seed": 90210,
  "base": "seed:90210|src/world/worldplan.js?v=r42b+l3d3rd|src/world/rockscliffs.js?v=rock2|src/world/terrain.js?v=c1122|src/world/terrain_overhaul.js?v=iphone1201|src/world/mountain_detail.js?v=ph1122+nat3|src/world/alpine_skin.js?v=wreal0929|src/config.js|src/core/seed.js?v=w09290242x|src/world/forestlook.js?v=wreal0929|src/world/textures_surface.js?v=dark1222a+grass1206+mem1220c|src/city/beach.js?v=nv1223e+l3d1205+grass1206+beach1207+gnd1209+mem1220c|src/city/worldmap.js?v=perf1222j+city1213&frontier1220|src/city/waterfield.js?v=plan1122+sw3+mem1220b+mem1220e|src/city/highways.js?v=jail1224|src/city/highwaynet.js?v=r42b+l3d3rd|src/city/settlements.js?v=perf1222j+bld1122g+l3d3h+fc1221|src/city/biome_desert.js?v=r25a+safe1203+l3d1205+nat1206+nat3+gnd1209+front1221|src/city/biome_forest.js?v=word1223+bld1122a+nat1206+mem1220e|src/city/biome_farmland.js?v=perf1225a+bld1122a+l3d1205+l3d2veh+nat3|src/city/biome_snow.js?v=nv1223f+bld1122a-ph5+l3d1205+nat3+farmtn3+gnd1209+front1221|src/city/cityground.js?v=r187a+bld1122f+bld1122g+plan1205+grass1206+mem1220b+mem1220f|src/city/river.js?v=plan1122|src/city/continent.js?v=perf1222zb+nat1206+nat3b+groundro1+carve1220+mem1220b+mem1220f+mem1220k|src/world/water_survival.js?v=isles1023",
