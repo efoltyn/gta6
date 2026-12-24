@@ -2140,7 +2140,7 @@
       // copy from a source that did not know; the forecourt is never a shell)
       // (`out`: another building stands there; the rest is asked anew, a lot built again has its copy again)
       const cut = !!(rec.grp && rec.grp._cbzCutShell);
-      const gone = !!rec.out || !!(rec.lot && (rec.lot.demolished || (rec.lot.building && rec.lot.building.fuelStation)));
+      const gone = !!rec.out || !!(rec.lot && (rec.lot.demolished && !(CBZ.cityDemolition && CBZ.cityDemolition.healed && CBZ.cityDemolition.healed(rec.lot)) || (rec.lot.building && rec.lot.building.fuelStation)));
       const target = !gone && rec.grp && (cut ? !!(CBZ.collapse && CBZ.collapse.shown && CBZ.collapse.shown(rec.grp)) : nearVisible(rec.grp, root)) ? 1 : 0;
       rec.gone = gone;
       if (target) builtArrive(rec);
