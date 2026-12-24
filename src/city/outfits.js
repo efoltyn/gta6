@@ -1018,7 +1018,7 @@
     }
     // (a badge or an office is no place for a number on the throat; a hard life has its own ink)
     if (CBZ.tattoo && CBZ.tattoo.assign && ch !== CBZ.playerChar) {
-      const ink = rec && rec.ink !== undefined ? rec.ink : rec && (rec.cop || rec.tier === "law" || rec.uniform) && rec.id !== "militant" ? "" : undefined;
+      const ink = rec && rec.ink !== undefined ? rec.ink : rec && (rec.cop || rec.tier === "law" || rec.uniform || rec.tier === "work" && !rec.trade) && rec.id !== "militant" ? "" : undefined;
       if (ink !== undefined) { if (ch._inkBy !== ink) { ch._inkBy = ink; CBZ.tattoo.assign(ch, ink); } } else if (ch._inkBy !== undefined) { ch._inkBy = undefined; CBZ.tattoo.assign(ch, null, null, true); }
     }
     // INK (entities/tattoo.js): whatever this fit left bare skin — a tee's
@@ -3038,7 +3038,7 @@
       { cut: "sundr", print: 2, len: 0.45, foot: "court", worn: "handbag", wornHex: 0xf0ece0, cloth: [[0xb3293a, 0xf6efdc, 0xb3293a], [0x24344d, 0xf6efdc, 0x24344d]] },
       { cut: "blouse", skirtc: 0x2a2c33, tights: 1, legs: 0x1c1a1e, len: 0.40, flare: 1.08, foot: "court", cloth: [[0xf0ece0, 0], [0xb9474a, 0], [0x3f7a8a, 0]] },
       { cut: "blouse", print: 1, legs: 0xf0ebe0, leg: "slim", foot: "court", cloth: [[0x2f5a4c, 0xf2c6b0, 0xf0c23a], [0xf0e2d8, 0xa8332b, 0x3f6a4a]] },
-      { cut: "denimj", skirtc: 0xc9707c, legs: 0x2a2326, len: 0.48, flare: 1.6, foot: "sneaker", shoes: 0xf0eee8, cloth: [[0x6f93b8, 0x6f93b8, 0xf0ece0]] },
+      { cut: "denimj", legs: 0xf0ebe0, leg: "skinny", foot: "sneaker", shoes: 0xf0eee8, cloth: [[0x6f93b8, 0x6f93b8, 0xf0ece0]] },
       { cut: "crop", legs: JEANS, denim: 1, leg: "loose", foot: "sneaker", shoes: 0xf0eee8, mark: 10, cloth: [[0xf0c23a, 0x24262b], [0xe2478f, 0xf0ece0]] },
       { cut: "tank", legs: 0x24262b, legg: 2, leg: "legg", foot: "sneaker", shoes: 0xe2478f, cloth: [[0x2fa0a0, 0xe2478f], [0x7a5ab0, 0xf0ece0]], groom: { hair: "pony" } },
       { cut: "hoody", mark: 11, legs: 0x2a2c31, legg: 1, leg: "legg", worn: "hem", foot: "sneaker", shoes: 0xf0eee8, cloth: [[0xc9a0c8, 0xf0ece0], [0x2f4a6e, 0xf0c23a]] },
