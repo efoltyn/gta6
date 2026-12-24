@@ -889,14 +889,16 @@ workfront: { tint: true, build(M, B) {
      the sides it slides down beside them, behind it is under him. (The legs of
      a seated body go out level: character.js coatPosture says when.) */
   function overTheLap(M, B) {
-    const S = B.S, P = B.P, y0 = S.hipY + 0.03, T = P.legUp - 0.05, r = P.legW / 2;
+    const S = B.S, P = B.P, yL = S.hipY + 0.03, T = P.legUp - 0.05, r = P.legW / 2;
     for (let v = 0; v < M.s.length; v++) {
-      const i = v * 3, x = M.p[i], y = M.p[i + 1], z = M.p[i + 2]; if (!M.s[v] || y >= y0) continue;
+      const i = v * 3, x = M.p[i], y = M.p[i + 1], z = M.p[i + 2], up = M.s[v] === 2 ? 0.075 : 0, y0 = yL + up; if (!M.s[v] || y >= y0) continue;      // (a coat's tail bends where it leaves the jacket, higher than a skirt from the belt)
       const L = y0 - y, ax = Math.abs(x), f = sm01((z + 0.10) / 0.16), a = Math.min(L, T);
       const side = sm01((ax - P.hipX - r * 0.35) / (r * 0.75)), mid = 1 - sm01((ax - P.hipX * 0.35) / (r * 0.6));
-      const fy = y0 + (r + 0.004) * sm01(a / 0.10) - (L - a) - side * (r * 1.7) * sm01(a / 0.12) - mid * r * 0.45 * sm01(a / 0.15), fz = Math.min(z, r * 0.8) + a + (L > T ? 0.05 : 0);
+      const fy = y0 + (r + 0.010 - up) * sm01(a / 0.10) - (L - a) - side * (r * 1.7) * sm01(a / 0.12) - mid * r * 0.45 * sm01(a / 0.15), fz = Math.min(z, r * 0.8) + a + (L > T ? 0.05 : 0);
       const by = y0 - 0.05 - 0.05 * cl01(L), bz = z * (1 - 0.30 * cl01(L));
-      M.p[i] = x * (1 - 0.04 * side * f); M.p[i + 1] = lerp(by, fy, f); M.p[i + 2] = lerp(bz, fz, f);
+      M.p[i] = x * (1 + 0.04 * side * f); M.p[i + 1] = lerp(by, fy, f); M.p[i + 2] = lerp(bz, fz, f);
+      // whatever that did, it lies round the thigh and not in it
+      if (f > 0.3 && M.p[i + 2] < T + r) { const c = r * 1.10 + 0.022, dx = Math.abs(M.p[i]) - P.hipX, dy = M.p[i + 1] - S.hipY, d = Math.hypot(dx, dy); if (d < c && (dx > 0 || dy > 0)) { if (dx > 0 && dy < r * 0.8) M.p[i] = Math.sign(x) * (P.hipX + Math.sqrt(Math.max(0, c * c - dy * dy))); else M.p[i + 1] = S.hipY + Math.sqrt(Math.max(0, c * c - dx * dx)); } }
     }
   }
   /* TWO THINGS AT ONCE ("hem+camera"): one mesh still. What takes a colour takes it in
@@ -915,7 +917,7 @@ workfront: { tint: true, build(M, B) {
      every stride of a long coat. Cloth is pushed, as a skirt's is (city/clothes.js
      skirtFollow, the same two rounds): at its height it is at least as far out as what
      is stretched round both the legs. Near bodies only; the rest is drawn as one crowd. */
-  const _hip = [0, 1].map(() => ({ hx: 0, hy: 0, hz: 0, kx: 0, ky: 0, kz: 0, ax: 0, ay: 0, az: 0, flex: 0 })), _v = new THREE.Vector3(), _qi = new THREE.Quaternion(), _ql = new THREE.Quaternion();
+  const _hip = [0, 1].map(() => ({ hx: 0, hy: 0, hz: 0, kx: 0, ky: 0, kz: 0, ax: 0, ay: 0, az: 0, flex: 0, fall: 0 })), _v = new THREE.Vector3(), _qi = new THREE.Quaternion(), _ql = new THREE.Quaternion();
   function stiff(o) { const w = o && o.userData.own; if (!w) return; if (o.geometry === w.g) o.geometry = w.base; w.g.dispose(); o.userData.own = null; o.userData.pedInstSkip = false; }
   function follow(ch, dt) {
     const o = ch && ch._wornKit; if (!o || !o.visible) return;
@@ -926,7 +928,8 @@ workfront: { tint: true, build(M, B) {
       const leg = i ? P.rl : P.ll, lo = i ? L.rl : L.ll, foot = leg.userData.foot, q = _hip[i];
       _v.copy(leg.position).sub(B.position).applyQuaternion(_qi); q.hx = _v.x; q.hy = _v.y; q.hz = _v.z; _ql.copy(_qi).multiply(leg.quaternion);
       _v.set(0, lo.position.y, 0).applyQuaternion(_ql); q.kx = q.hx + _v.x; q.ky = q.hy + _v.y; q.kz = q.hz + _v.z; q.flex = _v.z / Math.max(0.05, Math.abs(lo.position.y));
-      _v.set(0, foot ? foot.position.y : lo.position.y, 0).applyQuaternion(_ql.multiply(lo.quaternion)); q.ax = q.kx + _v.x; q.ay = q.ky + _v.y; q.az = q.kz + _v.z;
+      _v.set(0, foot ? foot.position.y : lo.position.y, 0).applyQuaternion(_ql.multiply(lo.quaternion)); q.ax = q.kx + _v.x; q.ay = q.ky + _v.y; q.az = q.kz + _v.z; q.fall = Math.min(0.7, Math.abs(_v.z) / Math.max(0.05, Math.abs(_v.y)));
+      { const far = 0.7 * Math.max(0.05, -_v.y), l = Math.hypot(_v.x, _v.z); if (l > far) { q.ax = q.kx + _v.x * far / l; q.az = q.kz + _v.z * far / l; } }      // (a heel kicked up behind leaves the tail hanging from the calf: it does not carry the hem out with it)
     }
     // (both legs straight down: it hangs as it was cut)
     const over = ch._skirtMesh && ch._skirtMesh.visible ? 0.036 : 0, still = !over && Math.abs(_hip[0].flex) < 0.05 && Math.abs(_hip[1].flex) < 0.05;      // (over a skirt that the legs push out: outside that)
@@ -940,7 +943,7 @@ workfront: { tint: true, build(M, B) {
       for (let i = 0; i < 2; i++) {
         const q = _hip[i]; let x, z, r, t;
         if (y >= q.ky) { t = cl01((q.hy - y) / Math.max(0.05, q.hy - q.ky)); x = q.hx + (q.kx - q.hx) * t; z = q.hz + (q.kz - q.hz) * t; r = w * (1 - 0.18 * t) * (1 + 0.55 * q.flex * q.flex); }
-        else { t = cl01((q.ky - y) / Math.max(0.05, q.ky - q.ay)); x = q.kx + (q.ax - q.kx) * t; z = q.kz + (q.az - q.kz) * t; r = w * (0.82 - 0.22 * t); }
+        else { t = cl01((q.ky - y) / Math.max(0.05, q.ky - q.ay)); x = q.kx + (q.ax - q.kx) * t; z = q.kz + (q.az - q.kz) * t; r = w * (0.82 - 0.02 * t) * (1 + 0.55 * q.fall * q.fall); }      // (cut level, a slanting shin is longer than it is thick; and there is a boot on it)
         if (i) { bx = x; bz = z; } else { ax = x; az = z; } if (r > rad) rad = r;
       }
       rad += 0.030 + over; let ex = bx - ax, ez = bz - az; const len = Math.sqrt(ex * ex + ez * ez) || 1e-6; ex /= len; ez /= len;
@@ -976,7 +979,7 @@ workfront: { tint: true, build(M, B) {
     }
     const g = M.geometry();
     g.userData.wornKit = kind; g.userData.round = !!M.round;
-    if (!seated) { const low = []; for (let v = 0; v < M.s.length; v++) if (M.s[v] && M.p[v * 3 + 1] < B.S.hipY - 0.03) low.push(v); if (low.length) g.userData.low = low; }      // (what the legs can push: follow, below)
+    if (!seated) { const low = []; for (let v = 0; v < M.s.length; v++) if (M.s[v] && M.p[v * 3 + 1] < B.S.hipY + (M.s[v] === 2 ? 0.09 : -0.03)) low.push(v); if (low.length) g.userData.low = low; }      // (what the legs can push: follow, below)
     // (loose cloth: a neighbour's size is his size to within a couple of centimetres)
     if (CBZ.bodyKin) CBZ.bodyKin(g, "worn " + kind + (jm ? " j" : "") + (seated ? " sat" : ""), sewn ? 0.007 : 0.05);      // (but a collar on a neighbour's neck is a hoop: that one is his own to within half a centimetre)
     return (GEO[key] = g);
