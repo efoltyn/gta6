@@ -139,7 +139,7 @@
   // who is dead stays so: the flat is empty from then on
   const watch = []; let t = 0; CBZ.onUpdate(41.95, function (dt) {
     if ((t += dt || 0) < 1) return; t = 0; if (g.mode !== "city") return;
-    for (const p of watch) if (p.ped.dead) mem(p.id).gone = nightNo() || 1;
+    for (const p of watch) if (p.ped.dead && (!CBZ.residents || !CBZ.residents.byId(p.id) || CBZ.residents.lost(p.id))) mem(p.id).gone = nightNo() || 1;
     watch.length = 0;
     if (CBZ.fitoutTenants) for (const p of CBZ.fitoutTenants()) if (p._home && p._home.id && !p._home.house && !p._home.room) watch.push({ ped: p, id: p._home.id });
     flats.forEach(function (f, lot) { const R = MN() && MN()._rec.get(lot); if (R) for (const p of R.peds) watch.push({ ped: p, id: f.id }); });

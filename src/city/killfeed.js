@@ -253,8 +253,8 @@
         const vicName = (CBZ.cityActorLabel && ped && (!ped.name || ped.kind === "cop" || ped.organization === "military"))
           ? CBZ.cityActorLabel(ped, "feed")
           : (ped.name || crowdName());
-        if (ped._home && ped._home.id && CBZ.residents) CBZ.residents.died(ped._home.id, ped.name);
-        if (g && g.mode === "city" && AREA_CAUSE.test(label)) CBZ.cityRoll({ cause: label, street: !!ped._crowd, x: ped.pos && ped.pos.x, z: ped.pos && ped.pos.z, names: [{ name: ped.name && / /.test(ped.name) ? ped.name : vicName === "Soldier" || vicName === "Police" ? "" : vicName, rank: rankOf(ped) }], byPlayer: byPlayer, by: by });
+        if (CBZ.residents) { if (ped._res) CBZ.residents.gone(ped._res); else if (ped._leased || ped._home && ped._home.id) CBZ.residents.died(ped._leased || ped._home.id, ped.name); }
+        if (g && g.mode === "city" && AREA_CAUSE.test(label)) CBZ.cityRoll({ cause: label, street: !!ped._crowd && !ped._res, x: ped.pos && ped.pos.x, z: ped.pos && ped.pos.z, names: [{ name: ped.name && / /.test(ped.name) ? ped.name : vicName === "Soldier" || vicName === "Police" ? "" : vicName, rank: rankOf(ped) }], byPlayer: byPlayer, by: by });
         else log(vicName, label, { gang: ped.gang || null, by: by });
       }
       return r;

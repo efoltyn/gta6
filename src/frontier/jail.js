@@ -89,9 +89,9 @@
   }
   // OUT, and nobody said he could go
   H.out=how=>{
-    if(!H.on||S.busy)return false;const p=C.player.pos;if(!back(p.x,p.y,p.z))return false;
+    if(!H.on||S.busy)return false;const p=C.player.pos,fit=C.prisonUniform&&C.prisonUniform.on()?"corrections":"inmate";if(!back(p.x,p.y,p.z))return false;
     if(C.arrestCount)C.arrestCount("escapes");if(C.cityEvent)try{C.cityEvent("jail-escape",{respect:4,panic:2},{noWanted:true});}catch(e){}
-    if(C.cityWearOutfit)try{C.cityWearOutfit("inmate",{silent:true});}catch(e){}
+    if(C.cityWearOutfit)try{C.cityWearOutfit(fit,{silent:true});}catch(e){}
     g.escapedConvict=true;g.escapedFromJail=true;const T=(C.CITY&&C.CITY.starHeat)||[0,300,650,1100,3200,12000];g.heat=Math.max(g.heat||0,T[3]+5);g.wanted=Math.max(3,g.wanted|0);
     if(C.cityAddStars)try{C.cityAddStars(0,"Escaped Convict");}catch(e){}
     g.cityCrimeLabel="Escaped Convict";g.cityLastKnown={x:C.player.pos.x,z:C.player.pos.z,t:C.now};if(C.cityHudDirty)C.cityHudDirty();

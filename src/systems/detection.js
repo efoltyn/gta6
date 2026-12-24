@@ -326,6 +326,7 @@
 
   // restricted zones — being seen here is itself a crime
   function zoneOf(p) {
+    if (CBZ.prisonUniform && CBZ.prisonUniform.trusted()) return null;          // (an officer may be anywhere)
     if (p.x > 18.5 && p.x < 29.5 && p.z > -6.5 && p.z < 8.5) return "the armory";
     if (p.x > 18.5 && p.x < 29.5 && p.z > 29.5 && p.z < 44.5) return "the staff lounge";
     // the admin wing behind the staff door — corridor, records, the warden's
@@ -915,6 +916,8 @@
       return;
     }
     const gd = CBZ.witnessGuard();
+    // in a guard's clothes: seen at it, they know; unseen, it was an officer doing his work
+    if (CBZ.prisonUniform && CBZ.prisonUniform.trusted()) { if (!gd) return; CBZ.prisonUniform.blow(gd); }
     // SELF-DEFENCE (systems/combat.js marks it): a man swinging back at the
     // one who came for him. The screw who sees it breaks it up
     // (systems/prisonlaw.js); it is not a case and it is not heat.

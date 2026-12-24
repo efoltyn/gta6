@@ -1,4 +1,4 @@
-/* SIXTEEN COUNTRIES. Every town on the map has a flag, a house its ruler sits in, a treasury, soldiers, friends and
+/* SEVENTEEN COUNTRIES (the last one is an island). Every town on the map has a flag, a house its ruler sits in, a treasury, soldiers, friends and
    somebody it cannot stand.
 
    Nothing here is counted twice. Who sits in the chair, the treasury, the tax: city/polity.js, one record a town (nation.js
@@ -49,10 +49,11 @@
     {n:t=>"The Free Port of "+t,w:.62,arms:.5,house:1,base:1,flag:flag("tricolour-h",[c.teal,c.white,c.teal],"wheel",c.maroon,[.5,.5,.46],[1,2.2,1])},
     {n:t=>"The Orchards",w:.28,arms:.1,house:1,base:1,flag:flag("border",[c.white,c.forest],"apple",c.crimson)},
     {n:t=>"The City of "+t,w:.8,arms:.55,house:2,base:2,flag:flag("tricolour-v",[c.royal,c.white,c.royal],"gate",c.royal)},
-    {n:t=>"The "+t+" Compact",w:.4,arms:.4,house:1,base:1,flag:flag("triband-fimbriated",[c.forest,c.olive,c.forest,c.white],"axes",c.white)}];
+    {n:t=>"The "+t+" Compact",w:.4,arms:.4,house:1,base:1,flag:flag("triband-fimbriated",[c.forest,c.olive,c.forest,c.white],"axes",c.white)},
+    {n:t=>"The Island State of "+t,w:.82,arms:.4,house:2,base:1,flag:flag("bands-h",[c.sky,c.navy,c.navy],"wheel",c.gold,[.5,.62,.5])}];
   /* WHO LIKES WHOM before anybody has done anything, and why (what is said of it) */
   const OLD=[[14,13,45,"They eat each other's bread. Half of Rivergate has an aunt in the orchards."],[9,11,50,"The mine and the smelter. One is nothing without the other."],[7,10,38,"Fuel for wings. It has always been so."],[5,4,34,"The fish comes from there, and so does the money."],
-    [4,12,-52,"Two harbours and one sea."],[8,15,-56,"They hold our men behind that gate, and call it law."],[6,2,-46,"Soldiers on leave, and a valley that has had enough of them."],[0,14,-30,"Each of them thinks it is the capital."],[1,6,-28,"Coldwater wants the crossing. Everybody wants the crossing."],[3,12,28,"The light on the rock is for their ships."]];
+    [4,12,-52,"Two harbours and one sea."],[8,15,-56,"They hold our men behind that gate, and call it law."],[6,2,-46,"Soldiers on leave, and a valley that has had enough of them."],[0,14,-30,"Each of them thinks it is the capital."],[1,6,-28,"Coldwater wants the crossing. Everybody wants the crossing."],[3,12,28,"The light on the rock is for their ships."],[5,16,40,"One bridge and one ferry. Their guests are our guests."],[4,16,-34,"They fish where we have always fished."],[12,16,30,"What the big ships bring us comes over their quay."]];
   const old=B=>B.feel||(B.feel={});
   const same=t=>typeof t==="string"?t:"";
   const N=F.places.length,short=i=>F.name?F.name(i):F.places[i]&&F.places[i][0]||"",id=i=>i===0?"republic":"frontier"+i,index=s=>s==="republic"||s==="libertyville"?0:(/^frontier(\d+)$/.exec(same(s))||[])[1]|0||-1;

@@ -176,6 +176,7 @@
       }
       return { ok: true, msg: "" };
     } },
+    uniform:  { label: "Wear uniform", fn: (a) => ({ ok: !!(CBZ.prisonUniform && CBZ.prisonUniform.wear(a)), msg: "" }) },
     // a boot in him (combat.js punch on a floored man is the ground blow)
     kick:     { label: "Kick",      fn: (a) => (CBZ.punch ? CBZ.punch(a) : { ok: false, msg: "" }) },
     // SHOVE him off you: CBZ.verbs' palms, and hands on a man is a blow
@@ -390,11 +391,14 @@
       const left = E && E.rollDrops ? E.rollDrops(a, { peek: true }) : null;
       const out = [];
       if (!a.looted && (!left || left.cigs > 0 || left.items.length)) out.push("frisk");
+      if (CBZ.prisonUniform && CBZ.prisonUniform.can(a)) { out.push("uniform", "drag"); return out; }
       out.push("pickUp", "drag");
       // (the boot is the red button's, on whoever lies before him; with his hands behind his back it is the forehead)
       if (CBZ.cuffedPlayer && CBZ.cuffedPlayer.on()) out.push("kick");
       return out;
     }
+    // tied: he goes nowhere, and what he wears does him no good
+    if (a.tied && CBZ.prisonUniform && CBZ.prisonUniform.can(a)) return a.looted ? ["uniform"] : ["frisk", "uniform"];
     // HELD AT GUNPOINT: a drawn gun outranks a conversation
     if (a.intimidMode === "scared") return CBZ.game.role === "cop" ? ["detain", "search", "release"] : ["rob", "restrain", "release"];
     // HE JUST ANSWERED YOU, or you called him over: his answer is the set

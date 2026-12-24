@@ -888,7 +888,7 @@
        m  {x,y,z} the mouth   d  {x,y,z} unit, the way it goes
        v  {x,y,z} the tube's back end   k  size (1 = a 227 mm rocket)
        o  { gy, dust:[r,g,b] linear, dustK, quiet } */
-  const lastBurn = { x: 1e9, z: 1e9 };
+  const lastBurn = { x: 1e9, z: 1e9, t: -1e9 };
   function launchBlast(m, d, v, k, o) {
     o = o || {};
     k = k || 1;
@@ -906,15 +906,28 @@
     const t = d.y > 0.05 ? Math.min(9 * k, Math.max(0, v.y - gy) / d.y) : 7 * k;
     const gx = v.x - d.x * t, gz = v.z - d.z * t;
     const c = o.dust || [0.62, 0.58, 0.52], w = o.dustK != null ? o.dustK : 0.6;
-    for (let i = 0; i < 18; i++) {
-      // rolling out along the ground, most of it away behind
-      const a = fxr() * 6.283, s = 4 + fxr() * 9, f = 5 * fxr(), sm = i % 3 ? 0.78 + fxr() * 0.14 : -1;
-      smokePuff(gx + Math.cos(a) * 0.8, gy + 0.5, gz + Math.sin(a) * 0.8, Math.cos(a) * s + bx * f * 1.6, 0.5 + fxr() * 1.2, Math.sin(a) * s + bz * f * 1.6,
-        1.4 * k, (6 + fxr() * 6) * k, 6 + fxr() * 6, sm < 0 ? 0.25 + 0.3 * w : 0.42, sm < 0 ? c[0] * 1.2 : sm, sm < 0 ? c[1] * 1.2 : sm * 0.98, sm < 0 ? c[2] * 1.2 : sm * 0.94, { drag: 1.25, rise: 0.16 });
+    // (the next one of a salvo finds the ground swept: less of it each time)
+    const near = Math.hypot(gx - lastBurn.x, gz - lastBurn.z) < 2.5, now = CBZ.now || 0, thin = near && now - lastBurn.t < 1500 ? 0.5 : 1;
+    lastBurn.t = now;
+    // the sheet: flat along the ground, straight out behind, faster than one can look
+    for (let i = 0; i < 9 * thin; i++) {
+      const a = j() * 1.1, ca = Math.cos(a), sa = Math.sin(a), ux = bx * ca - bz * sa, uz = bx * sa + bz * ca, s = 13 + fxr() * 17, sh = 0.7 + fxr() * 0.16, u = i % 2;
+      smokePuff(gx + ux * fxr() * 1.5, gy + 0.35 * k, gz + uz * fxr() * 1.5, ux * s, 0.3, uz * s, 1.6 * k, (5 + fxr() * 3) * k, 3 + fxr() * 2, 0.72, u ? c[0] * 1.15 : sh, u ? c[1] * 1.15 : sh * 0.98, u ? c[2] * 1.15 : sh * 0.95, { drag: 1.9, rise: 0.12, fadeIn: 0.03 });
     }
-    if (Math.hypot(gx - lastBurn.x, gz - lastBurn.z) > 2.5) {
+    // the wall of dust it pushes out all round, in the ground's own colour, standing up as it slows
+    for (let i = 0; i < 12 * thin; i++) {
+      const a = (i + fxr()) / (12 * thin) * 6.283, s = 5 + fxr() * 5, d1 = 0.92 + fxr() * 0.3;
+      smokePuff(gx + Math.cos(a) * 1.2, gy + 0.5 * k, gz + Math.sin(a) * 1.2, Math.cos(a) * s + bx * 3, 0.9 + fxr() * 1.1, Math.sin(a) * s + bz * 3, 2.2 * k, (7 + fxr() * 4) * k, 6 + fxr() * 4, 0.4 + 0.42 * w, c[0] * d1, c[1] * d1, c[2] * d1, { drag: 1.45, rise: 0.2 });
+    }
+    // what is left hanging: thin, wide, low, going off with the wind
+    for (let i = 0; i < 5 * thin; i++) {
+      const s = 1 + fxr() * 3, r = 2 + fxr() * 6, x = gx + bx * r + j() * 5, z = gz + bz * r + j() * 5;
+      smokePuff(x, gy + 1.1 * k, z, bx * s, 0.15, bz * s, 4 * k, (11 + fxr() * 6) * k, 13 + fxr() * 6, 0.2 + 0.22 * w, c[0] * 1.1, c[1] * 1.1, c[2] * 1.1, { drag: 0.7, rise: 0.05, fadeIn: 1.6 });
+    }
+    // THE GROUND IT BURNT: a tongue, not a coin. Black where the jet struck, drawn out behind and paler
+    if (!near) {
       lastBurn.x = gx; lastBurn.z = gz;
-      if (CBZ.blastScorch) { try { CBZ.blastScorch(gx, gy, gz, 2.6 * k); } catch (e) {} }
+      if (CBZ.blastScorch) { try { for (let i = 0; i < 4; i++) { const r = [0, 1.5, 3.0, 4.3][i] * k; CBZ.blastScorch(gx + bx * r + j() * 0.5, gy, gz + bz * r + j() * 0.5, [1.9, 1.7, 1.35, 0.95][i] * k); } } catch (e) {} }
     }
     if (CBZ.blastFlash) CBZ.blastFlash(m.x, m.y + 1, m.z, 5, 60 * k);
     if (!o.quiet) launchSound(m.x, m.y, m.z);

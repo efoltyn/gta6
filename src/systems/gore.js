@@ -1428,12 +1428,40 @@
      the fresh one refused — the newest blood is the blood the player is
      looking at. */
   function puff(x, y, z, vx, vy, vz, litres, r0, rb, K, life, fadeIn) {
-    // Floating underwater billboard blood clouds removed.
-    return 0;
+    if (!plumeReady() || !(litres > 0)) return 0;
+    PLUME_AUDIT.puffs++; PLUME_AUDIT.litres += litres;
+    let i = puffs.length;
+    const cap = Math.min(PUFF_MAX, puffCap());
+    if (i >= cap) {
+      let best = 0, bf = -1;
+      for (let k = 0; k < puffs.length; k++) { const f = P_T[k] / P_LIFE[k]; if (f > bf) { bf = f; best = k; } }
+      i = best;
+    } else puffs.length++;
+    // CLAMP AT SPAWN against this puff's own column: a plume born half out of
+    // the water is the "mist over the sea" read
+    const surf = seaY(x, z);
+    const lid = surf - LID_GAP - Math.min(r0, 0.5);
+    if (y > lid) y = lid;
+    P_X[i] = x; P_Y[i] = y; P_Z[i] = z;
+    P_VX[i] = vx; P_VY[i] = vy; P_VZ[i] = vz;
+    P_T[i] = 0; P_LIFE[i] = life; P_IN[i] = fadeIn || 0.25;
+    P_R0[i] = r0; P_RB[i] = rb; P_K[i] = K; P_L[i] = litres;
+    P_DRAG[i] = 0.12 + Math.random() * 0.1;          // water kills momentum in a second
+    P_RISE[i] = -0.01 + Math.random() * 0.04;         // blood is a shade denser than the sea: it barely drifts
+    P_PH[i] = Math.random() * 6.28; P_PH2[i] = Math.random() * 6.28;
+    P_FQ[i] = 0.5 + Math.random() * 0.7; P_WOB[i] = 0.04 + Math.random() * 0.06;
+    P_ROT[i] = Math.random() * 6.28; P_SPIN[i] = (Math.random() - 0.5) * 0.25;
+    P_CX[i] = 0; P_CZ[i] = 0; P_CT[i] = 0; P_SY[i] = surf; P_SURF[i] = 0;
+    P_SH[i] = (Math.random() * 4) | 0; P_ID[i] = ++puffSeq;
+    return P_ID[i];
   }
 
+  // a ballistic droplet reborn in the sea: water kills a drop's momentum in
+  // centimetres. Most drops just join the cloud they came from — only about a
+  // third leave a wisp of their own, or a burst of forty drops is forty clouds.
   function puffFromBit(x, y, z, vx, vy, vz, size, mist) {
-    return;
+    if (Math.random() > (mist ? 0.15 : 0.3)) return;
+    puff(x, y, z, vx * 0.08, 0, vz * 0.08, 0.004 + Math.min(0.03, size * 0.05), 0.1, 0.12 + Math.min(0.5, size), 0.005, 8 + Math.random() * 6, 0.2);
   }
 
   function updatePuffs(dt) {
@@ -1608,15 +1636,39 @@
   CBZ.goreBloom = function (x, y, z, opts) {
     if (!waterOn() || !CBZ.scene) return;
     opts = opts || {};
-    const amt = Math.max(0.25, Math.min(3, opts.amount == null ? 1 : opts.amount));
-    const sy = seaY(x, z);
-    const depth = sy - y;
-    // Surface-riding wave-synced dye film (no floating underwater billboards).
-    if (depth < 4.5) {
-      const k = Math.max(0.25, 1 - Math.max(0, depth) / 5.0);
-      filmAdd(x, z, (0.08 + amt * 0.16 + (opts.arterial ? 0.10 : 0)) * k, opts);
-      PLUME_AUDIT.blooms++;
+    const d2 = dist2Cam(x, z);
+    if (CBZ.camera && CBZ.camera.position && d2 > 90 * 90) return;
+    const lod = d2 > 45 * 45 ? 0.5 : 1;
+    let amt = Math.max(0.3, Math.min(3, opts.amount == null ? 1 : opts.amount));
+    {
+      const ex = x - lastBloomX, ey = y - lastBloomY, ez = z - lastBloomZ;
+      if (plumeClock - lastBloomT < 0.3 && ex * ex + ey * ey + ez * ez < 2.5 * 2.5) amt *= 0.35;
+      else { lastBloomX = x; lastBloomY = y; lastBloomZ = z; lastBloomT = plumeClock; }
     }
+    const art = !!opts.arterial;
+    PLUME_AUDIT.blooms++;
+    let dx = 0, dy = 0, dz = 0;
+    if (opts.dir) {
+      dx = +opts.dir.x || 0; dy = +opts.dir.y || 0; dz = +opts.dir.z || 0;
+      const l = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (l > 0.001) { dx /= l; dy /= l; dz /= l; } else { dx = dy = dz = 0; }
+    }
+    const litres = 0.05 + 0.09 * amt + (art ? 0.08 : 0);
+    const big = Math.min(1.7, 0.6 + amt * 0.4);
+    const nb = Math.max(2, Math.round((2.5 + amt * 1.4 + (art ? 1 : 0)) * lod));
+    for (let i = 0; i < nb; i++) {
+      const a = Math.random() * 6.28, r = Math.random() * 0.12 * big;
+      const sp = (art ? 1.0 : 0.6) + Math.random() * 0.6;
+      puff(x + Math.cos(a) * r, y + (Math.random() - 0.5) * 0.15, z + Math.sin(a) * r,
+        dx * sp + Math.cos(a) * sp * 0.35, dy * sp * 0.5, dz * sp + Math.sin(a) * sp * 0.35,
+        litres / nb, 0.16 + Math.random() * 0.1, (0.3 + Math.random() * 0.35) * big,
+        0.005 + Math.random() * 0.004, 24 + Math.random() * 14, 0.18);
+    }
+    /* FROM ABOVE, THE STAIN IS THE BLOOD AS WELL. A wound near the top puts
+       part of what it lets out straight into the top layer (its own budget,
+       not the 0.3 s arrival throttle, which a bite would lose to the trail). */
+    const topD = seaY(x, z) - y;
+    if (topD < 2) filmAdd(x, z, litres * 0.35 * (1 - topD / 2));
   };
 
   /* ---- THE FILM ON TOP: BLOOD AT THE SURFACE IS A LEDGER, NOT A TIMER -----
@@ -2037,14 +2089,49 @@
     if (!waterOn() || !CBZ.scene) return false;
     if (typeof x !== "number" || typeof y !== "number" || typeof z !== "number") return false;
     if (!isFinite(x) || !isFinite(y) || !isFinite(z)) return false;
-    if (!woundInWater(x, y, z)) return false;
-    for (let i = 0; i < 4; i++) {
-      if (plumeClock - KC_T[i] < 2.0 && Math.hypot(x - KC_X[i], z - KC_Z[i]) < 4.0) return false;
+    if (!woundInWater(x, y, z)) return false;         // a land death is not this
+    opts = opts || {};
+    const size = Math.max(0.4, Math.min(3, opts.size == null ? 1 : opts.size));
+    const d2 = dist2Cam(x, z);
+    if (CBZ.camera && CBZ.camera.position && d2 > 110 * 110) return false;
+    for (let k = 0; k < 4; k++) {
+      const ex = x - KC_X[k], ez = z - KC_Z[k];
+      if (plumeClock - KC_T[k] < 2 && ex * ex + ez * ez < 16) return true;   // already bleeding here
     }
+    // KILLS STACK in normal play (thirty eaten in forty seconds): count the
+    // recent ones and thin each new plume, so a frenzy is a murky patch of
+    // water rather than a red wall.
+    let recent = 0;
+    for (let k = 0; k < 4; k++) if (plumeClock - KC_T[k] < 6) recent++;
     KC_X[kcI] = x; KC_Z[kcI] = z; KC_T[kcI] = plumeClock; kcI = (kcI + 1) & 3;
-    const amt = opts && opts.amount != null ? opts.amount : 1.4;
-    filmAdd(x, z, 0.45 + amt * 0.35, opts);
     PLUME_AUDIT.kills++;
+    const lod = (d2 > 55 * 55 ? 0.5 : 1) / (1 + recent * 0.5);
+    // 1 — the bloom at the wound (goreBloom's own merge would cut it if a bite
+    //     burst just fired here, so reset that memory: this one is the kill)
+    lastBloomT = -1;
+    CBZ.goreBloom(x, y, z, { amount: Math.min(2.4, 0.9 + size * 0.7) * (recent ? 0.6 : 1), arterial: true });
+    // 2 — the body of it: a few big lobes round the body holding most of the
+    //     blood a torn body lets out at once (0.6 + 0.9 L a size: a shark's
+    //     kill on a person is ~1.5-2.5 L), opening for a few seconds and
+    //     hanging there for a minute as they spread and thin.
+    const Lk = (0.6 + 0.9 * size) * (recent ? 0.6 : 1);
+    const n = Math.max(2, Math.round((2 + size * 1.5) * lod));
+    const rad = 0.3 + size * 0.35;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * 6.28, r = rad * (0.3 + Math.random() * 0.7);
+      puff(x + Math.cos(a) * r, y + (Math.random() - 0.3) * rad, z + Math.sin(a) * r,
+        Math.cos(a) * 0.25, 0.02, Math.sin(a) * 0.25,
+        Lk * 0.8 / n, 0.25 + size * 0.12, (0.6 + size * 0.4) * (0.7 + Math.random() * 0.3),
+        0.008 + Math.random() * 0.005, 45 + Math.random() * 25, 0.5);
+    }
+    // 3 — the body keeps leaking while it sinks
+    if (opts.trail !== false) {
+      try { CBZ.goreChum(x, y, z, 0.8, 10 + size * 6); } catch (e) {}
+    }
+    // and the stain overhead: from a boat, that dark patch IS the kill (the
+    // litres of it that reach the top layer from this depth)
+    const kd = seaY(x, z) - y;
+    if (kd < 3) filmAdd(x, z, (0.7 + 0.5 * size) * FILM_L_PER_AMOUNT * (recent ? 0.5 : 1) * (1 - kd / 3));
     return true;
   };
 
@@ -3186,7 +3273,7 @@
       id: ++woundSeq, actor: actor || null, node: o.node || null, local: new THREE.Vector3(), dirL: null,
       at: o.at || null, fixed: o.x != null && !o.node && !o.at, fx: +o.x || 0, fy0: +o.y || 0, fz: +o.z || 0,
       site, zone, kind: o.kind || "", artery: !!o.artery, mouth: !!o.mouth,
-      vb: o.vb || null, mlps: 0, vtLast: -1, cav: 0, extNow: 1,
+      vb: o.vb || null, mlps: 0, flow: 0, vtLast: -1, cav: 0, extNow: 1,
       lps: Math.max(0, Math.min(0.06, +o.lps || 0)), tau: Math.max(1, +o.tau || 30),
       ext: o.vb ? (EXT_FRAC[zone] != null ? EXT_FRAC[zone] : 1) : 1,
       exposed: o.exposed != null ? !!o.exposed : cov.exposed, resCap, res: 0,
@@ -3401,7 +3488,7 @@
       w.cav += (total - outF) * fdt;
       w.internal += (total - outF) * fdt; WOUND_AUDIT.internalMl += (total - outF) * fdt;
       const ml = outF * fdt;
-      w.extNow = ext;
+      w.extNow = ext; w.flow = outF;
       w.out += ml; WOUND_AUDIT.outMl += ml;
       const done = (w.vb ? w.vb.closed : w.lps < 0.00001) &&
         w.pend < DRIP_ML && w.pour < 0.05 && w.jet < 0.05;
@@ -3534,6 +3621,31 @@
     return openWound(opts.actor || null, { x, y, z, lps: opts.lps, tau: opts.tau, site: "fixed", exposed: true });
   };
   CBZ.goreBleedList = function () { return WOUNDS; };
+  /* CBZ.bleedOf(actor, out) — HOW HARD SOMEBODY BLEEDS, AND WHERE. Null when he
+     does not; else out (or one shared record) with
+       mlps   what leaves his skin now, ml/s, all his wounds together
+              (a graze under 1, a round through a leg 5 to 10, a lost leg 25 and falling)
+       x,y,z  the wound that gives the most, where it is this frame
+       wet    that wound is under water
+       n      how many wounds run
+       left   the blood he still has, 1 = all of it
+     The player is any of his actors, or CBZ.player. Nothing is allocated. */
+  const BLEED_OUT = { mlps: 0, x: 0, y: 0, z: 0, wet: false, n: 0, left: 1 };
+  CBZ.bleedOf = function (actor, out) {
+    actor = who(actor);
+    if (!actor) return null;
+    out = out || BLEED_OUT;
+    let sum = 0, top = 0, n = 0;
+    for (let i = 0; i < WOUNDS.length; i++) {
+      const w = WOUNDS[i];
+      if (w.actor !== actor || w.mouth || !w.have || !(w.flow > 0.02)) continue;
+      sum += w.flow; n++;
+      if (w.flow > top) { top = w.flow; out.x = w.x; out.y = w.y; out.z = w.z; out.wet = !!w.wet; }
+    }
+    if (!n) return null;
+    out.mlps = sum; out.n = n; out.left = bloodLeft(actor);
+    return out;
+  };
 
   /* THE BODY AS IT IS DRAWN. A rig's pivots (the hip groups, the neck group,
      the trunk group) are not where its flesh is: a chest-high point is
@@ -3831,8 +3943,50 @@
       if (!c.wet) continue;                       // a bleeder on dry land is not chum
       const o = c.out;
       o.x = x; o.y = y; o.z = z;
-      o.strength = c.rate * Math.min(1, c.ttl / 3);   // scent strength for AI predators
+      o.strength = c.rate * Math.min(1, c.ttl / 3);   // the trail thins as it runs out
       chumOut.push(o);
+      /* THE TRAIL IS THE FLOW. A bleeder puts CHUM_LPS x rate^1.2 litres a
+         second into the water (rate 1: an artery opened, 1.5 L/min), falling
+         away as it runs out. While the wound sits inside the puff it is
+         filling, that puff takes the blood and billows (one cloud, not a
+         stack of them); when the body has moved out of it, or it is a few
+         seconds old, a new puff starts where the wound is now. So a still
+         bleeder grows a cloud and a moving one leaves a ribbon behind it that
+         widens and thins, and the line of them IS the trail. They start a
+         fifth of a metre apart and wider than that (round ten: started 0.45 m
+         apart and smaller, they read as a dotted line of rings), each a
+         different size and opening at its own rate, so the ribbon is one
+         streak of uneven density, never a row of beads. */
+      const flow = CHUM_LPS * Math.pow(c.rate, 1.2) * Math.min(1, c.ttl / 3);
+      c.lit = (c.lit || 0) + flow * dt;
+      c.acc += dt;
+      const mx = c.px == null ? 0 : x - c.px, mz = c.pz == null ? 0 : z - c.pz;
+      if (c.acc >= 0.25 || mx * mx + mz * mz > 0.2 * 0.2) {
+        c.acc = 0;
+        if (dist2Cam(x, z) < 90 * 90) {
+          let k = puffIndex(c.pid);
+          if (k >= 0) {
+            const rr = puffR(k, P_T[k]);
+            const ex = x - P_X[k], ey = y - P_Y[k], ez = z - P_Z[k];
+            if (P_T[k] < 6 && ex * ex + ey * ey + ez * ez < rr * rr * 0.25) P_L[k] += c.lit * Math.exp(P_T[k] / L_TAU);
+            else k = -1;
+          }
+          if (k < 0) {
+            // (shed into the body's wake, not thrown as a jet: born small and
+            // slow to open, so the line is dark at the wound and thins behind)
+            c.pid = puff(x + (Math.random() - 0.5) * 0.24, y + (Math.random() - 0.5) * 0.12, z + (Math.random() - 0.5) * 0.24,
+              0, 0, 0, c.lit, (0.15 + c.rate * 0.08) * (0.75 + Math.random() * 0.5), (0.12 + c.rate * 0.14) * (0.6 + Math.random() * 0.8),
+              (0.004 + c.rate * 0.004) * (0.7 + Math.random() * 0.6), 20 + c.rate * 20 + Math.random() * 6, 0.3);
+            c.px = x; c.pz = z;
+          }
+          PLUME_AUDIT.chumPuffs++; PLUME_AUDIT.chumLitres += c.lit;
+        }
+        // a bleeder near the top puts some of what it bleeds into the top
+        // layer (most of it at the surface, none from 1.5 m down)
+        const cd = seaY(x, z) - y;
+        if (cd < 1.5) filmAdd(x, z, c.lit * 0.4 * (1 - Math.max(0, cd) / 1.5));
+        c.lit = 0;
+      }
     }
   }
 

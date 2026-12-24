@@ -3175,10 +3175,10 @@
         let rb = null;
         try {
           rb = CBZ.furnish.bed(fp.bed.x, y, fp.bed.z, fp.bed.yaw,
-            { box: h.b.lbox, ox: h.ox, oz: h.oz, len: fp.bed.len, wide: fp.bed.wide, tone: fp.bed.tone || null });
+            { box: h.b.lbox, ox: h.ox, oz: h.oz, two: pairIn(h, U, fp), len: fp.bed.len, wide: fp.bed.wide, tone: fp.bed.tone || null });
         } catch (e) { rb = null; }
         if (rb && rb.beds) for (let q = 0; q < rb.beds.length; q++) beds.push(rb.beds[q]);
-        if (rb && rb.beds && rb.beds[0]) U.bedRec = rb.beds[0];
+        if (rb && rb.beds && rb.beds[0]) { U.bedRec = rb.beds[0]; U.bedRecs = rb.beds.slice(); }
       }
       if (fp && fp.kitchen) lootReg(h.ox + fp.kitchen.x, y, h.oz + fp.kitchen.z, "kitchen");
       fitUnits.push(U);
@@ -3191,6 +3191,8 @@
   }
   // ONE RANK DOWN THE LONG AXIS: the plan for a plate without resPlan
   const PAL_LIGHT = P.light;      // (in the rank below P is a point: its hall's light had no colour at all)
+  // two people live there: their bed is one for two (city/furniture.js opts.two)
+  function pairIn(h, U, plan) { const RS = CBZ.residents; return !!(RS && plan && plan.tenant !== "vacant" && !U.hotel && !U.home && RS.unit(h.ox || 0, h.oz || 0, U).n > 1); }
   function progResidentialRank(r, h, opts) {
     const w = r.x1 - r.x0, d = r.z1 - r.z0;
     const alongX = w >= d;                        // corridor runs down the LONG axis
@@ -3470,10 +3472,10 @@
             let rb2 = null;
             try {
               rb2 = CBZ.furnish.bed(plan.bed.x, y, plan.bed.z, plan.bed.yaw,
-                { box: h.b.lbox, ox: h.ox, oz: h.oz, len: plan.bed.len, wide: plan.bed.wide, tone: plan.bed.tone || null });
+                { box: h.b.lbox, ox: h.ox, oz: h.oz, two: pairIn(h, U, plan), len: plan.bed.len, wide: plan.bed.wide, tone: plan.bed.tone || null });
             } catch (e) { rb2 = null; }
             if (rb2 && rb2.beds) for (let q = 0; q < rb2.beds.length; q++) beds.push(rb2.beds[q]);
-            if (rb2 && rb2.beds && rb2.beds[0]) U.bedRec = rb2.beds[0];
+            if (rb2 && rb2.beds && rb2.beds[0]) { U.bedRec = rb2.beds[0]; U.bedRecs = rb2.beds.slice(); }
           }
           if (plan && plan.kitchen) lootReg(h.ox + plan.kitchen.x, y, h.oz + plan.kitchen.z, "kitchen");
           fitUnits.push(U);

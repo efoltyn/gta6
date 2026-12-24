@@ -127,6 +127,7 @@ const PRISON_ONLY = [
   'src/systems/prisoncorpse.js',
   'src/systems/prisonshanks.js',
   'src/systems/prisonlaw.js',
+  'src/systems/prisonuniform.js',
   'src/systems/brain_prison.js',
   'src/systems/prisonwarden.js',
   'src/systems/prisonsnitch.js',

@@ -590,7 +590,7 @@
   function towerNotice(dt) {
     curfewT -= dt;
     const g = CBZ.game;
-    if (curfewT > 0 || !isCurfew(live()) || !g || g.state !== "playing" || (g.invuln || 0) > 0 || g.role === "cop") return;
+    if (curfewT > 0 || !isCurfew(live()) || !g || g.state !== "playing" || (g.invuln || 0) > 0 || g.role === "cop" || CBZ.prisonUniform && CBZ.prisonUniform.trusted()) return;
     const p = CBZ.player && CBZ.player.pos;
     if (!p || whereIs(p.x, p.z) !== "compound") return;
     if (!(CBZ.litBySearchlight && CBZ.litBySearchlight(p, CBZ.player.crouch))) return;
@@ -1605,6 +1605,7 @@
          you (systems/prisonnight.js). A bent screw looks the other way.
      ========================================================== */
   function watchOut() {
+    if (CBZ.prisonUniform && CBZ.prisonUniform.trusted()) return;
     if (take || excused() || (CBZ.game.invuln || 0) > 0) return;
     if (!search && !isCurfew(live())) return;
     const p = P();

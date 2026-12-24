@@ -77,6 +77,7 @@
   }
   function guardFit(g) {
     if (g && g.kind === "warden") return "warden";
+    if (g && g._inOrange) return "inmate";             // (his own is on somebody else: systems/prisonuniform.js)
     if (g && g._reinf) return "swat";
     return "corrections";
   }
@@ -96,7 +97,7 @@
   function syncNow() {
     if (!CBZ.game || CBZ.game.mode !== "escape") return false;
     let changed = false;
-    const playerId = CBZ.player && CBZ.player.role === "cop" ? "corrections" : "inmate";
+    const playerId = CBZ.player && CBZ.player.role === "cop" || CBZ.prisonUniform && CBZ.prisonUniform.on() ? "corrections" : "inmate";
     changed = dressChar(CBZ.playerChar, playerId) || changed;
     const guards = CBZ.guards || [];
     for (let i = 0; i < guards.length; i++) {
