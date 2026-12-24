@@ -123,6 +123,10 @@
   function border(dt) {
     if ((borderT -= dt) > 0) return; borderT = 1;
     const at = land(); if (!at) return;
+    // (up in an airliner he crosses nothing: he is over the border where he gets off. Unless it is his: whoever takes one is wanted
+    // wherever it comes down)
+    if (CBZ.hijack && CBZ.hijack.now()) { HOMELAND = (g.wanted | 0) >= 1 ? at : null; return; }
+    if (CBZ.cityCabinAboard && CBZ.cityCabinAboard()) return;
     const S = store();
     if (!((g.wanted | 0) >= 1)) { HOMELAND = null; if (S[at] && day() - S[at].day <= REMEMBER && (g.wanted | 0) < S[at].stars) { const n = S[at].stars; delete S[at]; if (CBZ.cityRaiseStars) safe(function () { CBZ.cityRaiseStars(n, "still wanted here"); }); note("They have not forgotten you here.", 3.4); HOMELAND = at; } else if (S[at] && day() - S[at].day > REMEMBER) delete S[at]; return; }
     if (HOMELAND == null) { HOMELAND = at; return; }                                 // (whose stars these are)

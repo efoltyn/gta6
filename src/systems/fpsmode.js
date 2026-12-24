@@ -381,6 +381,9 @@
     return out;
   }
 
+  // (in the cabin of an aeroplane that climbs or turns, up is the cabin's: city/island_airport.js)
+  function inCabin(v, about) { return CBZ.cabinTilt ? CBZ.cabinTilt(v, about) : v; }
+
   function buildBasis(dir) {
     right.crossVectors(dir, UP);
     if (right.lengthSq() < 0.0001) right.set(1, 0, 0);
@@ -2806,7 +2809,7 @@
       }
       return CBZ.camera.getWorldDirection(out).normalize();
     }
-    return forward(out);
+    return inCabin(forward(out));
   }
 
   // Recoil now moves the visible view, so a bullet never receives an invisible
@@ -3928,7 +3931,7 @@
     aimForward(fwd);
     const p = CBZ.player;
     if (shoulderActive()) eye.copy(CBZ.camera.position);
-    else eye.set(p.pos.x, p.pos.y + (p.prone ? 0.55 : p.crouch ? 1.18 : 1.65), p.pos.z);
+    else inCabin(eye.set(p.pos.x, p.pos.y + (p.prone ? 0.55 : p.crouch ? 1.18 : 1.65), p.pos.z), p.pos);
     const w = armed() ? weapon() : { range: maxRange, bodyRadius: BODY_R, headRadius: 0.32 };
     const wall = wallDistance(eye, fwd, maxRange);
     const lim = wall ? Math.max(0.1, wall.distance - 0.04) : maxRange;
@@ -4357,7 +4360,7 @@
     aimForward(fwd);
     const p = CBZ.player;
     if (shoulderActive()) eye.copy(CBZ.camera.position);
-    else eye.set(p.pos.x, p.pos.y + (p.prone ? 0.55 : p.crouch ? 1.18 : 1.65), p.pos.z);
+    else inCabin(eye.set(p.pos.x, p.pos.y + (p.prone ? 0.55 : p.crouch ? 1.18 : 1.65), p.pos.z), p.pos);
     const far = (shoulderActive() ? eye.distanceTo(p.pos) : 0) + 2.6;
     const wall = wallDistance(eye, fwd, far);
     const hit = findCorpseHit(eye, fwd, wall ? Math.max(0.1, wall.distance - 0.04) : far);
@@ -5901,6 +5904,7 @@
      that seats its own lens (warlord/gunplay.js) asks the same question.
 
        a person in your grip ........................ third
+       in the cabin of an airliner .................. FIRST
        a FIREARM drawn (not holstered, not melee) .... FIRST
        a melee weapon (bat, knife, shank) ............ third
        a lit flashlight, or binoculars up ............ FIRST
@@ -5916,6 +5920,8 @@
   function handsPick() {
     if (CBZ.grapple && CBZ.grapple.holding && CBZ.grapple.holding()) return "tp";
     if (cuffedHands()) return "tp";
+    // (between the rows of a cabin there is no room behind him)
+    if (CBZ.cityCabinAboard && CBZ.cityCabinAboard()) return "fp";
     const g = CBZ.game;
     // the island games have no gunplay (fpsmode's trigger stands down there)
     const guns = !noGunplay(g && g.mode);

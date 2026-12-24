@@ -1495,7 +1495,8 @@
   /* WHO RUNS PAST A THING IS NOT TOLD ABOUT IT: a third of a second of standing, or of a slow walk, before a counter or a
      thing says a word (whoever asks him something may ask him while he runs). */
   const STAND = 0.33, SLOW = 2.4; let still = 0, wasX = NaN, wasZ = NaN;
-  function pace(x, z, took) { const v = wasX === wasX ? Math.hypot(x - wasX, z - wasZ) / (took || 0.08) : 9; wasX = x; wasZ = z; still = v < SLOW ? still + took : 0; }
+  // (aboard, a step is a step in the cabin: at a hundred metres a second nobody ever stood, and no word came)
+  function pace(x, z, took) { const c = CBZ.cityCabinPlace && CBZ.cityCabinAboard && CBZ.cityCabinAboard() ? CBZ.cityCabinPlace() : null; if (c) { x = c.x; z = c.z; } const v = wasX === wasX ? Math.hypot(x - wasX, z - wasZ) / (took || 0.08) : 9; wasX = x; wasZ = z; still = v < SLOW ? still + took : 0; }
   // how a point lies before him: { d, f: 1 before him, -1 behind him }
   function lies(x, z) { const P = CBZ.player && CBZ.player.pos, yaw = CBZ.cam ? CBZ.cam.yaw : 0; if (!P || x == null) return { d: 0, f: 1 }; const dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz); return { d: d, f: d < 0.3 ? 1 : (dx * -Math.sin(yaw) + dz * -Math.cos(yaw)) / d }; }
   const nigh = function (q) { return q.d + (q.d > 0.6 ? (1 - q.f) * 1.2 : 0); };       // (what he faces before what stands behind him)
