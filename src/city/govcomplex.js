@@ -7232,7 +7232,7 @@
   // "room:<program>", which routes to world/roombuild.js's layout planner.
   // Returns the role-tagged anchors (empty for a planner room, which is honest:
   // a bedroom has no guard post in it).
-  function dressFloor(bld, k, name, vault) {
+  function* dressFloor(bld, k, name, vault) {
     const room = CBZ.interiorFloorRoom(bld, k);
     if (!room) return null;
     // §5d reserved a bay off this plate: the room the PROGRAM is handed stops
@@ -7279,7 +7279,7 @@
       });
       return [];
     }
-    const out = CBZ.interiorProgram(name, rect, ctx);
+    const out = yield* CBZ.interiorProgramSteps(name, rect, ctx);
     return (out && out.anchors) ? out.anchors : [];
   }
 
@@ -7315,8 +7315,22 @@
       if (!name || name === "none") return;
       if (CBZ.isBuildingDown && (CBZ.isBuildingDown(null, bld) || (ledgerHost && CBZ.isBuildingDown(null, ledgerHost)))) return;
       if (ledgerHost && ledgerHost._occupyProgrammed && ledgerHost._occupyProgrammed[k]) return;
-      let anchors = null;
-      try { anchors = dressFloor(bld, k, name, vaultOf ? vaultOf() : null); } catch (e) { anchors = null; }
+      /* a big floor stops between its rooms and is taken up again by the next part (City Hall's ground floor was 29 ms in one).
+         While it is half done, bld._dressing finishes it at once, for somebody who needs the floor now (occupy.js) */
+      const it = dressFloor(bld, k, name, vaultOf ? vaultOf() : null);
+      let over = false;
+      const on = function () {
+        if (over) return;
+        let q;
+        try { q = it.next(); } catch (e) { q = { done: true, value: null }; }
+        if (!q.done) return [on];
+        over = true; bld._dressing = null;
+        filed(q.value);
+      };
+      bld._dressing = function () { while (!over) on(); };
+      return on();
+    };
+    function filed(anchors) {
       if (!anchors) return;
       st.got++;
       AUDIT.govFloors++;
