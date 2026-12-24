@@ -96,6 +96,15 @@
   const P = {};
   CBZ.airfieldParts = P;
   P.REAL = REAL;
+  /* A HOUSE IN PIECES. A terminal with all that stands in it, a tower one climbs, a hangar with an aeroplane in it: each was one step of the
+     streamer, 60 to 290 ms in the frame of whoever flew in. They stop after three milliseconds now, wherever they are, and go on in
+     the next frame; the caller who cannot wait (P.x) has the whole of it at once, as ever.
+       parts(gen) -> the plain function, with .steps   rest() in one: a breath, if it is time */
+  const TIRED = CBZ.pacer ? CBZ.pacer(3) : function () { return false; };
+  function* rest() { if (TIRED()) { yield; TIRED(true); } }
+  function drain(it) { let q; while (!(q = it.next()).done); return q.value; }
+  function parts(gen) { const f = function () { return drain(gen.apply(this, arguments)); }; f.steps = function () { return gen.apply(this, arguments); }; return f; }
+  P.parts = parts; P.rest = rest;
 
   function BGU() { return THREE.BufferGeometryUtils; }
   // attribute-normalising merge: every piece gets position/normal/uv and is
@@ -173,6 +182,7 @@
       const a = g.attributes;
       if (!plain(a.position, 3) || !plain(a.normal, 3) || (a.uv && !plain(a.uv, 2)) || (vc && !plain(a.color, 3))) g = norm(g, vc);
       const c = g.index ? g.index.count : g.attributes.position.count; list.push(g); count.push(c); n += c;
+      if (tired && tired()) { yield; tired(true); }
     }
     if (!list.length) return null;
     if (!list.every(function (g) { const a = g.attributes; return plain(a.position, 3) && plain(a.normal, 3) && plain(a.uv || a.normal, a.uv ? 2 : 3) && (!vc || plain(a.color, 3)); })) {
@@ -192,18 +202,20 @@
     m.setAttribute("position", at(pos, 3)); m.setAttribute("normal", at(nor, 3)); if (uv) m.setAttribute("uv", at(uv, 2)); if (col) m.setAttribute("color", at(col, 3));
     return m;
   }
-  function mergeGeos(geos, vc) { return mergeSteps(geos, vc).next().value; }
+  function mergeGeos(geos, vc) { return drain(mergeSteps(geos, vc)); }
   P.mergeSteps = mergeSteps;
-  function addMerged(parent, geos, material, opts) {
+  function addMerged(parent, geos, material, opts) { return drain(merged(parent, geos, material, opts)); }
+  function* merged(parent, geos, material, opts) {
     if (!geos || !geos.length) return null;
     opts = opts || {};
-    const g = mergeGeos(geos, !!(material && material.vertexColors));
+    yield* rest(); const g = yield* mergeSteps(geos, !!(material && material.vertexColors), TIRED); yield* rest();
     if (g) {
       if (CBZ.deviceClass === "phone") {
         const na = g.attributes && g.attributes.normal;
         if (na && na.array instanceof Float32Array && na.itemSize === 3 && !na.normalized) {
           const srcN = na.array, qn = new Int8Array(srcN.length);
           for (let qi = 0; qi < srcN.length; qi++) {
+            if (!(qi & 16383)) yield* rest();
             const q = Math.round(srcN[qi] * 127);
             qn[qi] = q < -127 ? -127 : (q > 127 ? 127 : q);
           }
@@ -225,7 +237,7 @@
     }
     return null;
   }
-  P.addMerged = addMerged;
+  P.addMerged = addMerged; P.merged = merged;
   P.mergeGeos = mergeGeos;
 
   // UVs in metres / tile, so a texture reads at its real size on any box.
@@ -574,6 +586,7 @@
     4: [[.7, 1, .7, 0, 0, .66, 1, .66]], 5: [[1, 0, 0, 0, 0, .46, 1, .46, 1, 1, 0, 1]], 6: [[1, 0, 0, 0, 0, 1, 1, 1, 1, .5, 0, .5]], 7: [[0, 0, 1, 0, .4, 1]], 8: [[0, 0, 1, 0, 1, 1, 0, 1, 0, 0], [0, .5, 1, .5]], 9: [[1, .5, 0, .5, 0, 0, 1, 0, 1, 1, 0, 1]],
     "-": [[.1, .5, .9, .5]], A: [[0, 1, .5, 0, 1, 1], [.2, .66, .8, .66]], C: [[1, 0, 0, 0, 0, 1, 1, 1]], I: [[.5, 0, .5, 1]], L: [[0, 0, 0, 1, 1, 1]], R: [[0, 1, 0, 0, 1, 0, 1, .5, 0, .5, 1, 1]], T: [[0, 0, 1, 0], [.5, 0, .5, 1]], X: [[0, 0, 1, 1], [1, 0, 0, 1]],
   };
+  function bytes(a) { const o = new Uint8Array(a.length); for (let i = 0; i < o.length; i++) o[i] = Math.round(a[i]); return o; }
   P.painter = function () {
     const pos = [], col = [], wide = [], tmp = new THREE.Color();
     function face(pts, color, alpha, w) {                // a fan from its first corner
@@ -604,9 +617,11 @@
         for (let i = 0; i < n; i++) for (const q of STROKES[str[i]] || []) { const L = []; for (let k = 0; k < q.length; k += 2) { const u = -W / 2 + i * (cw + gap) + th / 2 + q[k] * (cw - th), v = -sizeM / 2 + th / 2 + q[k + 1] * (sizeM - th); L.push([x + u * c - v * s, z + u * s + v * c]); }
           for (let k = 1; k < L.length; k++) { const a = L[k - 1], b = L[k], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, e = th / 2 / l; api.line([[a[0] + (a[0] - b[0]) * e, a[1] + (a[1] - b[1]) * e], [b[0] + (b[0] - a[0]) * e, b[1] + (b[1] - a[1]) * e]], th, color); } }
       },
-      geometry: function (g) {
+      geometry: function (g) { return drain(api.laid(g)); },
+      laid: function* (g) {
         g = g || new THREE.BufferGeometry(); const n = pos.length / 3, nor = new Int8Array(n * 3); for (let i = 1; i < nor.length; i += 3) nor[i] = 127;
-        g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.BufferAttribute(nor, 3, true)); g.setAttribute("color", new THREE.BufferAttribute(Uint8Array.from(col, Math.round), 4, true)); g.setAttribute("aWide", new THREE.Float32BufferAttribute(wide, 1)); g.computeBoundingSphere(); g.computeBoundingBox(); return g;
+        yield* rest(); const p = new THREE.Float32BufferAttribute(pos, 3), w = new THREE.Float32BufferAttribute(wide, 1); yield* rest(); const c = new THREE.BufferAttribute(bytes(col), 4, true); yield* rest();
+        g.setAttribute("position", p); g.setAttribute("normal", new THREE.BufferAttribute(nor, 3, true)); g.setAttribute("color", c); g.setAttribute("aWide", w); yield* rest(); g.computeBoundingSphere(); yield* rest(); g.computeBoundingBox(); return g;
       },
     };
     return api;
@@ -712,19 +727,22 @@
   /* paintField(PA, ap, L): the whole movement area. L is the resolved
      layout from buildAirfield (runway, taxiways, connectors, aprons,
      stands). */
-  P.paintField = function (PA, ap, L) {
+  P.paintField = parts(function* (PA, ap, L) {
     const H = L.H, RW = L.RW, TW = L.taxiW, tz = L.taxiZ;
     const plan = P.runwayPlan(ap.runway.len, RW);
     L.plan = plan;
+    yield* rest();
     // ---- graded strip + shoulders + blast pads + runway
     PA.rect(0, 0, 2 * H + 2 * L.blast + 40, RW + L.strip, C.STRIP, 0.7);
     PA.rect(0, 0, 2 * H + 2 * L.blast, RW + 2 * REAL.shoulder, C.SHOULDER);
     PA.rect(0, 0, 2 * H, RW, C.RUNWAY);
+    yield* rest();
     // ---- the parallel taxiway, with its paved shoulders
     PA.rect((L.taxiX0 + L.taxiX1) / 2, tz, L.taxiX1 - L.taxiX0 + 20, TW + 2 * REAL.taxiShoulder, C.SHOULDER);
     PA.rect((L.taxiX0 + L.taxiX1) / 2, tz, L.taxiX1 - L.taxiX0, TW, C.TARMAC);
+    yield* rest();
     // ---- connectors, with 25 m fillets at both pavements
-    for (const cx of L.conns) {
+    for (const cx of L.conns) { yield* rest();
       const z0 = RW / 2, z1 = tz - TW / 2;
       PA.rect(cx, (z0 + z1) / 2, TW + 2 * REAL.taxiShoulder, z1 - z0, C.SHOULDER);
       PA.rect(cx, (z0 + z1) / 2, TW, z1 - z0 + 0.5, C.TARMAC);
@@ -733,6 +751,7 @@
         fillet(PA, cx + s * TW / 2, z1, s, -1, 22, C.TARMAC);
       }
     }
+    yield* rest();
     // ---- aprons (concrete) and any extra paved areas
     for (const a of L.aprons) PA.box(a.x0, a.z0, a.x1, a.z1, a.color || C.CONCRETE);
     for (const a of L.paved || []) PA.box(a.x0, a.z0, a.x1, a.z1, a.color || C.TARMAC);
@@ -744,6 +763,7 @@
       }
     }
 
+    yield* rest();
     // ================= RUNWAY PAINT =================
     const W = C.WHITE, Y = C.YELLOW;
     // side stripes, 0.9 m, the full length
@@ -756,7 +776,7 @@
       let x = (x0 + x1) / 2 - used / 2;
       for (let i = 0; i < n; i++, x += REAL.clStripeL + REAL.clGap) PA.rect(x + REAL.clStripeL / 2, 0, REAL.clStripeL, REAL.clW, W);
     }
-    for (const e of ap.ends) {
+    for (const e of ap.ends) { yield* rest();
       const sg = e.sign;                        // threshold at local x = sg * H
       const at = function (d) { return sg * (H - d); };
       // threshold stripes
@@ -780,10 +800,11 @@
         for (const s of [-1, 1]) PA.line([[x + sg * 12, s * (RW / 2 - 1.5)], [x, 0]], 0.9, Y);
       }
     }
+    yield* rest();
     // ================= TAXIWAY PAINT =================
     const TL = 0.3;                              // yellow line width (enhanced)
     PA.line([[L.taxiX0 + 10, tz], [L.taxiX1 - 10, tz]], TL, Y);
-    for (const cx of L.conns) {
+    for (const cx of L.conns) { yield* rest();
       PA.line([[cx, tz - 30], [cx, 30]], TL, Y);
       leadArcs(PA, cx, tz, -1, 30, TL, Y);      // off the parallel taxiway
       leadArcs(PA, cx, 0, 1, 30, TL, Y);        // onto the runway centreline (lead-on, yellow)
@@ -801,8 +822,9 @@
         PA.text(ap.runwayName.replace("/", "-"), cx + s * 5.5, hz + 6.5, 1.6, 0, W, 5.6);
       }
     }
+    yield* rest();
     // ================= STANDS =================
-    for (let i = 0; i < L.stands.length; i++) {
+    for (let i = 0; i < L.stands.length; i++) { yield* rest();
       const st = L.stands[i];
       const R = 35;
       // lead-in off the taxiway centreline, both directions, then straight to the stop
@@ -832,7 +854,7 @@
       for (const z of [r.z - r.w / 2, r.z + r.w / 2]) PA.line([[r.x0, z], [r.x1, z]], 0.15, W);
       PA.line([[r.x0, r.z], [r.x1, r.z]], 0.12, W, [3, 3]);
     }
-  };
+  });
 
   /* ==============================================================
      AIRFIELD SIGNS — one atlas per field, one mesh for every face.
@@ -845,7 +867,7 @@
     loc: { bg: "#111214", fg: "#f2c400", border: "#f2c400" },
     dir: { bg: "#f2c400", fg: "#111214", border: null },
   };
-  P.signs = function (parent, list, root) {
+  P.signs = parts(function* (parent, list, root) {
     if (!list.length) return null;
     const ROWH = 64, AW = 1024;
     const rows = [];
@@ -855,7 +877,7 @@
     const x = cvs.getContext("2d");
     x.fillStyle = "#000"; x.fillRect(0, 0, cvs.width, cvs.height);
     const faces = [];
-    for (const s of list) {
+    for (const s of list) { yield* rest();
       const panels = s.panels;
       // each panel: [kind, text]
       const pw = panels.map(function (p) { return Math.max(1.0, p[1].length * 0.62 + 0.5); });
@@ -864,7 +886,7 @@
       if (cx + px > AW) { cx = 0; cy += ROWH; }
       if (cy + ROWH > cvs.height) break;
       let ox = cx;
-      for (let k = 0; k < panels.length; k++) {
+      for (let k = 0; k < panels.length; k++) { yield* rest();
         const st = SIGN_STYLE[panels[k][0]] || SIGN_STYLE.loc;
         const w = Math.round(pw[k] * ROWH);
         x.fillStyle = st.bg; x.fillRect(ox, cy, w, ROWH);
@@ -884,19 +906,19 @@
     if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(tex);
     const faceGeos = [], frame = [], legs = [];
     const HGT = 1.1;
-    for (const f of faces) {
+    for (const f of faces) { yield* rest();
       const s = f.s, wM = f.wM;
       // the housing: a slim box on two frangible legs, face 0.35 m above grade
       const y = 0.35 + HGT / 2;
       frame.push(put(boxM(wM + 0.16, HGT + 0.16, 0.22, 1), s.x, y, s.z, s.rot || 0));
-      for (const lx of [-wM / 2 + 0.3, wM / 2 - 0.3]) {
+      for (const lx of [-wM / 2 + 0.3, wM / 2 - 0.3]) { yield* rest();
         const c = Math.cos(s.rot || 0), sn = Math.sin(s.rot || 0);
         legs.push(put(new THREE.CylinderGeometry(0.04, 0.04, 0.35, 6), s.x + lx * c, 0.17, s.z - lx * sn));
       }
-      for (const side of [1, -1]) {
+      for (const side of [1, -1]) { yield* rest();
         const g = new THREE.PlaneGeometry(wM, HGT);
         const uv = g.attributes.uv;
-        for (let i = 0; i < uv.count; i++) {
+        for (let i = 0; i < uv.count; i++) { yield* rest();
           const u = uv.getX(i), v = uv.getY(i);
           uv.setXY(i, f.u0 + u * (f.u1 - f.u0), f.v0 + v * (f.v1 - f.v0));
         }
@@ -912,12 +934,12 @@
     // signs are internally lit: a face that glows faintly by day, bright at night
     const fm = new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.15, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
     P.glow(fm, 0.15, 0.85, root || parent);
-    addMerged(grp, faceGeos, fm, {});
-    addMerged(grp, frame, cmat(0x2a2c30), { cast: true });
-    addMerged(grp, legs, cmat(0xd9b43c), {});
+    yield* merged(grp, faceGeos, fm, {});
+    yield* merged(grp, frame, cmat(0x2a2c30), { cast: true });
+    yield* merged(grp, legs, cmat(0xd9b43c), {});
     parent.add(grp);
     return grp;
-  };
+  });
 
   /* ==============================================================
      AIRFIELD LIGHTING. No light objects anywhere: a lamp is a lens
@@ -952,7 +974,7 @@
 
   /* ELEVATED edge lights: base plate, frangible stem, housing, lens.
      pts: [x, z, kind]. */
-  P.edgeLights = function (parent, pts, root) {
+  P.edgeLights = parts(function* (parent, pts, root) {
     const grp = new THREE.Group();
     grp.name = "airfield-edge-lights";
     if (!pts.length) return grp;
@@ -969,11 +991,11 @@
     for (const k in byKind) grp.add(instanceAt(lensG, lensMat(k, root || parent), byKind[k], 0.06));
     parent.add(grp);
     return grp;
-  };
+  });
 
   /* INSET (flush) lights: a steel ring with a raised lens, 0.3 m across —
      runway centreline, taxiway centreline, stop bars. */
-  P.insetLights = function (parent, pts, root) {
+  P.insetLights = parts(function* (parent, pts, root) {
     const grp = new THREE.Group();
     grp.name = "airfield-inset-lights";
     if (!pts.length) return grp;
@@ -987,7 +1009,7 @@
     for (const k in byKind) grp.add(instanceAt(lensG, lensMat(k, root || parent), byKind[k], 0.035));
     parent.add(grp);
     return grp;
-  };
+  });
 
   /* APPROACH LIGHTING (MALSR pattern). stations: [{ d, x, z, dirx, dirz,
      y0, kind:'bar'|'cross'|'flash' }] already solved by the caller (it knows
@@ -996,12 +1018,12 @@
      1000 ft station adds the crossbar; the flashers beyond fire in sequence
      toward the threshold twice a second (night only, as a real RAIL does in
      the dark). */
-  P.approachLights = function (parent, stations, root) {
+  P.approachLights = parts(function* (parent, stations, root) {
     const grp = new THREE.Group();
     grp.name = "approach-lights";
     const steel = [], dark = [], lamps = [];
     const flashers = [];
-    for (const s of stations) {
+    for (const s of stations) { yield* rest();
       const top = 1.2;                               // lamp plane above the ground datum
       const y0 = s.y0 == null ? 0 : s.y0;
       // mast (frangible, low-impact) from its footing to the arm
@@ -1022,20 +1044,20 @@
       }
       const span = Math.max(...lampsAt.map(Math.abs));
       if (span > 0) steel.push(member(s.x - lx * span, top, s.z - lz * span, s.x + lx * span, top, s.z + lz * span, 0.08, 0.1));
-      for (const o of lampsAt) {
+      for (const o of lampsAt) { yield* rest();
         const px = s.x + lx * o, pz = s.z + lz * o;
         dark.push(put(new THREE.BoxGeometry(0.22, 0.2, 0.22), px, top + 0.14, pz));
         if (s.kind === "flash") flashers.push({ x: px, z: pz, y: top + 0.14, d: s.d, dx: s.dirx, dz: s.dirz });
         else lamps.push([px, pz, "w", top + 0.14, Math.atan2(s.dirx, s.dirz)]);
       }
       // the crossbar lamps' own short masts
-      if (s.kind === "cross") for (const sg of [-1, 1]) {
+      if (s.kind === "cross") for (const sg of [-1, 1]) { yield* rest();
         const e = sg * 12;
         steel.push(put(new THREE.CylinderGeometry(0.05, 0.07, top - Math.max(y0, -0.3), 6), s.x + lx * e, (top + Math.max(y0, -0.3)) / 2, s.z + lz * e));
       }
     }
-    addMerged(grp, steel, cmat(0xd8dadc), { cast: true });
-    addMerged(grp, dark, cmat(0x2b2e32), { cast: true });
+    yield* merged(grp, steel, cmat(0xd8dadc), { cast: true });
+    yield* merged(grp, dark, cmat(0x2b2e32), { cast: true });
     if (lamps.length) {
       const lensG = new THREE.BoxGeometry(0.16, 0.14, 0.05);
       lensG.translate(0, 0, 0.12);
@@ -1047,7 +1069,7 @@
       flashers.sort(function (a, b) { return b.d - a.d; });
       const ms = [];
       const g0 = new THREE.SphereGeometry(0.12, 10, 6);
-      for (let i = 0; i < flashers.length; i++) {
+      for (let i = 0; i < flashers.length; i++) { yield* rest();
         const f = flashers[i];
         const m = mat(0xffffff, { emissive: 0xffffff, ei: 0.0 });
         const mesh = new THREE.Mesh(g0, m);
@@ -1067,7 +1089,7 @@
     }
     parent.add(grp);
     return grp;
-  };
+  });
 
   /* PAPI: four units in a line square to the runway, 9 m apart, the
      innermost 15 m off the edge, at the aiming point. On the glidepath a
@@ -1120,7 +1142,7 @@
     _poolTex.wrapS = _poolTex.wrapT = THREE.ClampToEdgeWrapping;
     return _poolTex;
   }
-  P.apronMasts = function (parent, pts, root, opts) {
+  P.apronMasts = parts(function* (parent, pts, root, opts) {
     opts = opts || {};
     const H = opts.h || 25;
     const grp = new THREE.Group();
@@ -1132,7 +1154,7 @@
       put(new THREE.CylinderGeometry(1.5, 1.5, 0.12, 12), 0, H + 0.2, 0),           // service platform
     ]);
     const head = [];
-    for (let k = 0; k < 6; k++) {
+    for (let k = 0; k < 6; k++) { yield* rest();
       const a = (k / 6) * Math.PI * 2;
       const hx = Math.sin(a) * 1.1, hz = Math.cos(a) * 1.1;
       const g = new THREE.BoxGeometry(0.7, 0.18, 0.55);
@@ -1144,7 +1166,7 @@
     head.push(put(new THREE.TorusGeometry(1.1, 0.05, 4, 16), 0, H + 1.25, 0, 0, Math.PI / 2));
     head.push(put(new THREE.TorusGeometry(1.5, 0.03, 4, 16), 0, H + 1.2, 0, 0, Math.PI / 2));    // guard rail
     const lensG = [];
-    for (let k = 0; k < 6; k++) {
+    for (let k = 0; k < 6; k++) { yield* rest();
       const a = (k / 6) * Math.PI * 2;
       const g = new THREE.BoxGeometry(0.6, 0.02, 0.45);
       g.rotateX(0.6);
@@ -1174,7 +1196,7 @@
     grp.add(pool);
     parent.add(grp);
     return grp;
-  };
+  });
 
   /* ==============================================================
      GEOMETRY HELPERS FOR SHELLS
@@ -1279,7 +1301,7 @@
      o: { H: cab floor, apothem, cabHalf, cabH, drum, plinth, floorHole,
           base: {w, d, h} pavilion at the foot }
      ============================================================== */
-  P.tower = function (parent, x, z, o, root) {
+  P.tower = parts(function* (parent, x, z, o, root) {
     o = o || {};
     const H = o.H || 30, A = o.apothem || 2.2, CH = o.cabH || 3.3;
     const CHF = o.cabHalf || 4.2;
@@ -1290,13 +1312,13 @@
     const R8 = A / Math.cos(Math.PI / 8), side = 2 * A * Math.tan(Math.PI / 8);
     // the shaft: eight flat faces, tapering 6 % to the top. o.door {w, h} cuts
     // a real doorway in the +z face (it used to be a card stuck on the wall).
-    {
+    { yield* rest();
       const pos = [], uv = [], A8 = Math.PI / 8, R0 = R8, R1 = R8 * 0.94;
       const quad = function (a, b, c, d, u0, u1) {      // a,b bottom (left,right), c,d top (right,left)
         pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], a[0], a[1], a[2], c[0], c[1], c[2], d[0], d[1], d[2]);
         uv.push(u0, a[1] / 2, u1, b[1] / 2, u1, c[1] / 2, u0, a[1] / 2, u1, c[1] / 2, u0, d[1] / 2);
       };
-      for (let k = 0; k < 8; k++) {
+      for (let k = 0; k < 8; k++) { yield* rest();
         const a0 = k * 2 * A8 - A8, a1 = a0 + 2 * A8;
         const at = function (ang, y) { const r = R0 + (R1 - R0) * y / H; return [Math.sin(ang) * r, y, Math.cos(ang) * r]; };
         const u0 = k * side / 2, u1 = (k + 1) * side / 2;
@@ -1316,14 +1338,14 @@
       shaft.computeVertexNormals();
       conc.push(shaft);
     }
-    for (let y = 3.5; y < H - 1; y += 3.5) {
+    for (let y = 3.5; y < H - 1; y += 3.5) { yield* rest();
       const r = R8 * (1 - 0.06 * y / H) + 0.02;
       const b = new THREE.CylinderGeometry(r, r, 0.06, 8, 1, true);
       b.rotateY(Math.PI / 8); b.translate(0, y, 0);
       dark.push(b);
     }
     // pilaster fins on the diagonals, running up to the drum
-    for (let k = 0; k < 4; k++) {
+    for (let k = 0; k < 4; k++) { yield* rest();
       const a = Math.PI / 4 + k * Math.PI / 2;
       const fr = R8 * 0.97 + 0.25;
       const fin = boxM(0.35, H - 3.2, 0.5, 1);
@@ -1365,7 +1387,7 @@
         lt.position.set(0, vh - 0.095, vz); g.add(lt);
         steel.push(put(new THREE.BoxGeometry(0.05, 1.2, 0.04), vw / 2 - 0.06, 1.3, vz));          // a handrail
       }
-      for (let k = 0; k < 2; k++) {
+      for (let k = 0; k < 2; k++) { yield* rest();
         const wy = 1.6 + k * 3.4;
         if (wy + 0.65 > b.h - 0.35) continue;          // a band of windows per storey the pavilion has
         if (o.worldPt && CBZ.addBreakableGlass) {
@@ -1385,7 +1407,7 @@
       // the way in: a door set in a frame under a small canopy (it was one dark slab on the wall)
       {
         const zf = b.d / 2;
-        for (const sx of [-1, 1]) {
+        for (const sx of [-1, 1]) { yield* rest();
           dark.push(put(new THREE.BoxGeometry(0.1, 2.3, 0.16), sx * 0.95, 1.15, zf + 0.03));          // jambs
           if (VD) {
             // standing open against the vestibule's walls, swung in on their hinges
@@ -1410,17 +1432,17 @@
     const drum = new THREE.CylinderGeometry(dr, R8 * 0.96, 3.0, 8, 1, true);
     drum.rotateY(Math.PI / 8); uvScale(drum, 22, 3); drum.translate(0, drumTop - 1.5, 0);
     conc.push(drum);
-    for (let k = 0; k < 3; k++) {
+    for (let k = 0; k < 3; k++) { yield* rest();
       const lv = new THREE.CylinderGeometry(dr + 0.02, dr + 0.02, 0.22, 8, 1, true);
       lv.rotateY(Math.PI / 8); lv.translate(0, drumTop - 1.0 - k * 0.45, 0);
       dark.push(lv);
     }
     // cab floor slab (cut round a stair well when one comes up through it:
     // o.floorHole one rect, o.floorHoles several)
-    {
+    { yield* rest();
       const FH = CHF + 0.2, holes = o.floorHoles || (o.floorHole ? [o.floorHole] : []);
       const rects = rectMinus([-FH, FH, -FH, FH], holes);
-      for (const r of rects) {
+      for (const r of rects) { yield* rest();
         if (r[1] - r[0] < 0.02 || r[3] - r[2] < 0.02) continue;
         conc.push(put(boxM(r[1] - r[0], 0.45, r[3] - r[2], 1), (r[0] + r[1]) / 2, H - 0.2, (r[2] + r[3]) / 2));
       }
@@ -1436,9 +1458,9 @@
     // the top of the sill: a ring as wide as the upstand. (It was one cap over
     // the whole cab plan, a lid at desk height: the controller stood buried
     // to the chest in it and the console under it was never seen.)
-    {
+    { yield* rest();
       const inner = offsetPoly(plan, -0.14), pos = [];
-      for (let i = 0; i < plan.length; i++) {
+      for (let i = 0; i < plan.length; i++) { yield* rest();
         const a = plan[i], b = plan[(i + 1) % plan.length], c = inner[(i + 1) % plan.length], d = inner[i];
         pos.push(a[0], sillTop, a[1], c[0], sillTop, c[1], b[0], sillTop, b[1], a[0], sillTop, a[1], d[0], sillTop, d[1], c[0], sillTop, c[1]);
       }
@@ -1458,7 +1480,7 @@
       const chGlass = (H + CH) - sillTop;
       const rakeAng = Math.atan2(lean, chGlass);
       const slantH = Math.hypot(chGlass, lean);
-      for (let i = 0; i < plan.length; i++) {
+      for (let i = 0; i < plan.length; i++) { yield* rest();
         const a = plan[i], a2 = plan[(i + 1) % plan.length];
         const b = top[i], b2 = top[(i + 1) % plan.length];
         const mx = (a[0] + a2[0] + b[0] + b2[0]) * 0.25;
@@ -1481,13 +1503,13 @@
       glassG.push(loft(plan, sillTop, top, H + CH, 1));
     }
     // mullions at every vertex and at the middle of each long face
-    for (let i = 0; i < plan.length; i++) {
+    for (let i = 0; i < plan.length; i++) { yield* rest();
       const a = plan[i], b = top[i];
       dark.push(member(a[0], sillTop, a[1], b[0], H + CH, b[1], 0.12, 0.12));
       const a2 = plan[(i + 1) % plan.length], b2 = top[(i + 1) % plan.length];
       const L = Math.hypot(a2[0] - a[0], a2[1] - a[1]);
       if (L > 3) {
-        for (const f of [1 / 3, 2 / 3]) {
+        for (const f of [1 / 3, 2 / 3]) { yield* rest();
           dark.push(member(a[0] + (a2[0] - a[0]) * f, sillTop, a[1] + (a2[1] - a[1]) * f,
             b[0] + (b2[0] - b[0]) * f, H + CH, b[1] + (b2[1] - b[1]) * f, 0.08, 0.1));
         }
@@ -1495,22 +1517,22 @@
     }
     // catwalk outside the sill: grating ring + railing posts + rail
     const cw0 = offsetPoly(plan, 0.05), cw1 = offsetPoly(plan, 1.0);
-    {
+    { yield* rest();
       const ringTop = [];
       for (let i = 0; i < cw1.length; i++) ringTop.push(cw1[i]);
-      for (let i = 0; i < cw1.length; i++) {
+      for (let i = 0; i < cw1.length; i++) { yield* rest();
         const a = cw1[i], b = cw1[(i + 1) % cw1.length];
         steel.push(member(a[0], H + 1.0, a[1], b[0], H + 1.0, b[1], 0.05));
         steel.push(member(a[0], H + 0.5, a[1], b[0], H + 0.5, b[1], 0.03));
         const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / 1.5));
-        for (let k = 0; k < n; k++) {
+        for (let k = 0; k < n; k++) { yield* rest();
           const px = a[0] + (b[0] - a[0]) * k / n, pz = a[1] + (b[1] - a[1]) * k / n;
           steel.push(put(new THREE.BoxGeometry(0.05, 1.1, 0.05), px, H + 0.45, pz));
         }
       }
       // grating deck itself (a flat ring: loft with the same y reads edge-on,
       // so lay it as a thin cap annulus via two caps is not possible; use slabs)
-      for (let i = 0; i < cw0.length; i++) {
+      for (let i = 0; i < cw0.length; i++) { yield* rest();
         const a = cw0[i], b = cw0[(i + 1) % cw0.length], c = cw1[(i + 1) % cw0.length], d = cw1[i];
         const gq = new THREE.BufferGeometry();
         gq.setAttribute("position", new THREE.Float32BufferAttribute([
@@ -1538,17 +1560,17 @@
     for (let k = 0; k < 3; k++) steel.push(put(new THREE.CylinderGeometry(0.02, 0.02, 1.6, 4), mx, yb + 2.2 + k * 1.2, mz, k * 0.7, 0, Math.PI / 2));
     white.push(put(new THREE.SphereGeometry(0.7, 12, 8), -CHF * 0.35, yb + 0.95, -CHF * 0.4));
     white.push(put(new THREE.CylinderGeometry(0.45, 0.5, 0.5, 10), -CHF * 0.35, yb + 0.24, -CHF * 0.4));      // (its foot on the roof: it hung half a metre over it)
-    addMerged(g, conc, P.concreteMat(o.tint), { cast: true });
-    addMerged(g, dark, cmat(0x2c3238), { cast: true });
-    addMerged(g, steel, P.steelMat(0xc3c8cc), { cast: true });
-    addMerged(g, white, P.steelMat(0xe9ecee), { cast: true });
-    addMerged(g, glassG, P.glassMat(0.34), { cast: false, receive: false });
+    yield* merged(g, conc, P.concreteMat(o.tint), { cast: true });
+    yield* merged(g, dark, cmat(0x2c3238), { cast: true });
+    yield* merged(g, steel, P.steelMat(0xc3c8cc), { cast: true });
+    yield* merged(g, white, P.steelMat(0xe9ecee), { cast: true });
+    yield* merged(g, glassG, P.glassMat(0.34), { cast: false, receive: false });
     const obm = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), lamp(0xff3a2a, 0.25, 1.6, root || parent));
     obm.position.set(mx, yb + 6.15, mz);
     g.add(obm);
     parent.add(g);
     return { group: g, roofY: H + CH + 0.6, glassY0: sillTop, glassY1: H + CH };
-  };
+  });
 
   /* ==============================================================
      A TOWER YOU CAN CLIMB (P.climbTower). P.tower draws the shaft and the
@@ -1622,7 +1644,7 @@
       else { const x = Math.abs(st.x0 - r.x1) < 1e-6 || Math.abs(st.x1 - r.x1) < 1e-6 ? r.x1 : r.x0; rails.push([x, r.z0, x, r.z1]); } }
     return { S: S, LW: LW, N: N, R: R, nF: nF, s0: s0, flights: flights, holes: holes, arrive: arrive.rect, arriveAt: { u: arrive.u, v: arrive.v }, rails: rails, corner: corner };
   };
-  P.climbTower = function (parent, o) {
+  P.climbTower = parts(function* (parent, o) {
     const H = o.H, A = o.apothem, WL = o.wall || 0.3, y0 = o.y0 || 0;
     const PL = o.plan || P.climbTowerPlan(H, A, WL);
     const toW = o.toW, yaw = o.yaw || 0;
@@ -1658,7 +1680,7 @@
     }
     // ---- the shaft's eight walls, the doorway in the +z one ----
     const Am = A - WL / 2, side = 2 * Am * Math.tan(Math.PI / 8) + 0.06, top = H - 0.45;
-    for (let k = 0; k < 8; k++) {
+    for (let k = 0; k < 8; k++) { yield* rest();
       const ang = k * Math.PI / 4, cu = Math.sin(ang) * Am, cv = Math.cos(ang) * Am;
       if (k === 0 && o.door) {
         const dw = o.door.w / 2, dh = o.door.h, pw = (side / 2 - dw);
@@ -1669,7 +1691,7 @@
     // ---- the core, and the stair ----
     col(0, 0, PL.N, PL.N, 0, 0, H);
     const flightRecs = [];
-    for (const F of PL.flights) {
+    for (const F of PL.flights) { yield* rest();
       const a = toW(F.a[0], F.a[1]), b2 = toW(F.b[0], F.b[1]);
       if (CBZ.stairs && CBZ.stairs.flight) {
         flightRecs.push(CBZ.stairs.flight({ bottom: { x: a.x, y: y0 + F.a[2], z: a.z }, top: { x: b2.x, y: y0 + F.b[2], z: b2.z },
@@ -1685,18 +1707,18 @@
     //      banded to the walk, so it holds a body on the stair and lets one a
     //      turn below or above go by. RAIL: the top rail's runs, for the steel.
     const RAIL = [];
-    for (let k = 0; k < PL.nF; k++) {
+    for (let k = 0; k < PL.nF; k++) { yield* rest();
       const F = PL.flights[k], n = TW_SIDE[F.side], off = PL.LW / 2 + 0.03;
       const a = [F.a[0] + n[0] * off, F.a[1] + n[1] * off], b = [F.b[0] + n[0] * off, F.b[1] + n[1] * off];
       const run = Math.hypot(b[0] - a[0], b[1] - a[1]), nS = Math.max(2, Math.ceil(run / 0.5)), hl = run / nS / 2 + 0.01;
-      for (let i = 0; i < nS; i++) {
+      for (let i = 0; i < nS; i++) { yield* rest();
         const s0 = i / nS, s1 = (i + 1) / nS, sm = (s0 + s1) / 2;
         const ya = F.a[2] + (F.b[2] - F.a[2]) * s0, yb = F.a[2] + (F.b[2] - F.a[2]) * s1;
         col(a[0] + (b[0] - a[0]) * sm, a[1] + (b[1] - a[1]) * sm, n[0] ? 0.03 : hl, n[0] ? hl : 0.03, 0, ya + 0.1, yb + 1.05);
       }
       RAIL.push([a[0], a[1], F.a[2], b[0], b[1], F.b[2]]);
     }
-    for (let k = 1; k < PL.nF; k++) {
+    for (let k = 1; k < PL.nF; k++) { yield* rest();
       const r = PL.corner(k).rect, q = TW_CORN[(k + PL.s0) % 4], y = k * PL.R;
       const eu = q[0] > 0 ? r.x1 + 0.03 : r.x0 - 0.03, ev = q[1] > 0 ? r.z1 + 0.03 : r.z0 - 0.03;
       col(eu, (r.z0 + r.z1) / 2, 0.03, (r.z1 - r.z0) / 2 + 0.03, 0, y + 0.1, y + 1.05);
@@ -1712,14 +1734,14 @@
     const CHF = o.cabHalf || 4.2, FY = H + 0.03;
     for (const r of rectMinus([-CHF, CHF, -CHF, CHF], PL.holes)) plat({ x0: r[0], x1: r[1], z0: r[2], z1: r[3] }, FY);
     const cabPlan = chamferSquare(CHF, 1.3);
-    for (let i = 0; i < cabPlan.length; i++) {
+    for (let i = 0; i < cabPlan.length; i++) { yield* rest();
       const p0 = cabPlan[i], p1 = cabPlan[(i + 1) % cabPlan.length];
       const L = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
       if (L < 0.05) continue;
       const nx = (p1[1] - p0[1]) / L, nz = -(p1[0] - p0[0]) / L;
       col((p0[0] + p1[0]) / 2 - nx * 0.07, (p0[1] + p1[1]) / 2 - nz * 0.07, L / 2 + 0.05, 0.07, Math.atan2(p1[0] - p0[0], p1[1] - p0[1]) + Math.PI / 2, H, H + 0.92);
     }
-    for (const r of PL.rails) {
+    for (const r of PL.rails) { yield* rest();
       const L = Math.hypot(r[2] - r[0], r[3] - r[1]);
       col((r[0] + r[2]) / 2, (r[1] + r[3]) / 2, L / 2, 0.04, Math.abs(r[2] - r[0]) > Math.abs(r[3] - r[1]) ? 0 : Math.PI / 2, FY, FY + 1.05);
     }
@@ -1728,29 +1750,29 @@
     core.push(put(boxM(2 * PL.N, H, 2 * PL.N, 1), 0, H / 2, 0));
     { const oct = []; for (let k = 0; k < 8; k++) { const a = (k + 0.5) * Math.PI / 4, r = Ai / Math.cos(Math.PI / 8); oct.push([Math.sin(a) * r, Math.cos(a) * r]); }
       core.push(cap(oct.reverse(), FT)); }                                  // (the plans' own winding, so it faces up)
-    for (const F of PL.flights) {
+    for (const F of PL.flights) { yield* rest();
       const du = F.b[0] - F.a[0], dv = F.b[1] - F.a[1], run = Math.hypot(du, dv), rise = F.b[2] - F.a[2];
       const n = Math.max(3, Math.round(rise / 0.19)), ux = du / run, uz = dv / run;
       const ly = Math.atan2(ux, uz);
-      for (let i = 0; i < n; i++) {
+      for (let i = 0; i < n; i++) { yield* rest();
         const t = (i + 0.5) / n, cu = F.a[0] + du * t, cv = F.a[1] + dv * t, ty = F.a[2] + rise * (i + 1) / n;
         tread.push(put(new THREE.BoxGeometry(PL.LW - 0.06, 0.05, run / n + 0.02), cu, ty - 0.025, cv, ly));
       }
       // two stringers and the handrail on the core side
       const nrm = TW_SIDE[F.side];
-      for (const off of [PL.LW / 2 - 0.04, -(PL.LW / 2 - 0.04)]) {
+      for (const off of [PL.LW / 2 - 0.04, -(PL.LW / 2 - 0.04)]) { yield* rest();
         const ou = nrm[0] * off, ov = nrm[1] * off;
         stl.push(member(F.a[0] + ou, F.a[2] - 0.16, F.a[1] + ov, F.b[0] + ou, F.b[2] - 0.16, F.b[1] + ov, 0.05, 0.22));
       }
       stl.push(member(F.a[0] - nrm[0] * (PL.LW / 2 - 0.06), F.a[2] + 0.9, F.a[1] - nrm[1] * (PL.LW / 2 - 0.06), F.b[0] - nrm[0] * (PL.LW / 2 - 0.06), F.b[2] + 0.9, F.b[1] - nrm[1] * (PL.LW / 2 - 0.06), 0.04));
     }
-    for (let k = 1; k < PL.nF; k++) {
+    for (let k = 1; k < PL.nF; k++) { yield* rest();
       const r = PL.corner(k).rect;
       tread.push(put(new THREE.BoxGeometry(r.x1 - r.x0 - 0.04, 0.06, r.z1 - r.z0 - 0.04), (r.x0 + r.x1) / 2, k * PL.R - 0.03, (r.z0 + r.z1) / 2));
       // a light on the core at every other landing
       if (k % 2 === 0) { const q = TW_CORN[(k + PL.s0) % 4]; lit.push(put(new THREE.BoxGeometry(0.3, 0.06, 0.3), q[0] * (PL.N + 0.02), k * PL.R + 2.3, q[1] * (PL.N + 0.02))); }
     }
-    for (const r of PL.rails) {
+    for (const r of PL.rails) { yield* rest();
       stl.push(member(r[0], H + 1.05, r[1], r[2], H + 1.05, r[3], 0.045));
       stl.push(member(r[0], H + 0.55, r[1], r[2], H + 0.55, r[3], 0.03));
       const L = Math.hypot(r[2] - r[0], r[3] - r[1]), n = Math.max(1, Math.round(L / 1.0));
@@ -1758,7 +1780,7 @@
     }
     // the guard rails on the open side: a top rail and a knee rail following
     // the walk, a post at each end and every 0.8 m
-    for (const r of RAIL) {
+    for (const r of RAIL) { yield* rest();
       stl.push(member(r[0], r[2] + 0.95, r[1], r[3], r[5] + 0.95, r[4], 0.04));
       stl.push(member(r[0], r[2] + 0.5, r[1], r[3], r[5] + 0.5, r[4], 0.025));
       const L = Math.hypot(r[3] - r[0], r[4] - r[1]), n = Math.max(1, Math.round(L / 0.8));
@@ -1770,7 +1792,7 @@
     //      the floor to the cab slab, and the doorway's reveal through the wall
     //      (two jambs and a head). Each face is wound to look at the room. ----
     const inner = [];
-    {
+    { yield* rest();
       const pos = [], uv = [], A8 = Math.PI / 8, RI = Ai / Math.cos(A8);
       const face = function (p, want) {          // p: a quad's corners, want: the normal it must face
         const e1 = [p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]], e2 = [p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]];
@@ -1783,7 +1805,7 @@
         }
       };
       const at = function (ang, y) { return [Math.sin(ang) * RI, y, Math.cos(ang) * RI]; };
-      for (let k = 0; k < 8; k++) {
+      for (let k = 0; k < 8; k++) { yield* rest();
         const a0 = k * 2 * A8 - A8, a1 = a0 + 2 * A8, inw = [-Math.sin(k * 2 * A8), 0, -Math.cos(k * 2 * A8)];
         if (k === 0 && o.door) {
           const dw = o.door.w / 2, dh = o.door.h;
@@ -1803,16 +1825,16 @@
       inner.push(sk);
     }
     const g = new THREE.Group(); g.name = "tower-stair";
-    addMerged(g, tread, P.steelMat(0x5a6066), { cast: false });
-    addMerged(g, stl, P.steelMat(0xd2b21e), { cast: false });
-    addMerged(g, core, P.concreteMat(0x8a8780), { cast: true });
-    addMerged(g, inner, P.concreteMat(0x8a8780), { cast: false });
-    if (lit.length) addMerged(g, lit, lamp(0xfff2d0, 0.5, 1.1, o.root || parent), {});
+    yield* merged(g, tread, P.steelMat(0x5a6066), { cast: false });
+    yield* merged(g, stl, P.steelMat(0xd2b21e), { cast: false });
+    yield* merged(g, core, P.concreteMat(0x8a8780), { cast: true });
+    yield* merged(g, inner, P.concreteMat(0x8a8780), { cast: false });
+    if (lit.length) yield* merged(g, lit, lamp(0xfff2d0, 0.5, 1.1, o.root || parent), {});
     parent.add(g);
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty();
     return { group: g, cols: cols, plats: plats, plan: PL, flights: flightRecs, holes: PL.holes, arriveAt: PL.arriveAt };
-  };
+  });
 
   /* ==============================================================
      JET BRIDGE — apron-drive, DOCKED. It is solved from two points:
@@ -1828,7 +1850,7 @@
           normal), bx, bz, yb (door point on the skin + sill), nx, nz
           (outward normal of the fuselage at the door) }
      ============================================================== */
-  P.jetBridge = function (parent, o, root) {
+  P.jetBridge = parts(function* (parent, o, root) {
     const g = new THREE.Group();
     g.name = "jet-bridge";
     const skin = [], dark = [], rubber = [], glassG = [], conc = [], glassRecs = [], rail = [], lights = [];
@@ -1844,13 +1866,13 @@
     // ---- the rotunda and its fixed link to the facade
     const lk0x = o.ax - o.wnx * (RR + 1.5), lk0z = o.az - o.wnz * (RR + 1.5);
     // its wall, with the two ways through it left open (it was a whole drum, and one walked through steel)
-    {
+    { yield* rest();
       const doors = [Math.atan2(-o.wnx, -o.wnz), Math.atan2(o.bx + o.nx * 3.25 - o.ax, o.bz + o.nz * 3.25 - o.az)], n = 40, st = Math.PI * 2 / n;
       const shut = function (i) { const a = (i + 0.5) * st; return doors.every(function (d) { return Math.abs(Math.atan2(Math.sin(a - d), Math.cos(a - d))) > 0.86; }); };
       let i0 = 0; while (i0 < n && shut(i0)) i0++;
-      for (let k = 0; k < n; k++) {
+      for (let k = 0; k < n; k++) { yield* rest();
         if (!shut((i0 + k) % n)) continue; let m = 1; while (k + m < n && shut((i0 + k + m) % n)) m++;
-        for (const inner of [false, true]) {
+        for (const inner of [false, true]) { yield* rest();
           const w = new THREE.CylinderGeometry(RR - (inner ? 0.07 : 0), RR - (inner ? 0.07 : 0), TH + 0.35, m, 1, true, ((i0 + k) % n) * st, m * st);
           if (inner) { const a = w.index.array, q = w.attributes.normal; for (let j = 0; j < a.length; j += 3) { const t = a[j]; a[j] = a[j + 1]; a[j + 1] = t; } for (let j = 0; j < q.count; j++) q.setXYZ(j, -q.getX(j), q.getY(j), -q.getZ(j)); }
           skin.push(put(w, o.ax, o.ya + TH / 2, o.az));
@@ -1861,7 +1883,7 @@
     dark.push(put(new THREE.CylinderGeometry(RR + 0.06, RR + 0.06, 0.25, 20), o.ax, o.ya + TH + 0.3, o.az));
     dark.push(put(new THREE.CylinderGeometry(RR * 0.95, RR * 0.95, 0.3, 20), o.ax, o.ya - 0.15, o.az));
     conc.push(put(new THREE.CylinderGeometry(0.45, 0.55, o.ya - 0.3, 12), o.ax, (o.ya - 0.3) / 2, o.az));   // the rotunda column
-    {
+    { yield* rest();
       const mx = (lk0x + o.ax) / 2, mz = (lk0z + o.az) / 2, L = Math.hypot(o.ax - lk0x, o.az - lk0z);
       const yaw = Math.atan2(o.wnx, o.wnz);
       skin.push(put(boxM(2.9, 0.25, L, 1), mx, o.ya - 0.12, mz, yaw));
@@ -1871,7 +1893,7 @@
       rubber.push(put(new THREE.BoxGeometry(2.6, 0.02, L), mx, o.ya + 0.014, mz, yaw));
       rubber.push(put(new THREE.CylinderGeometry(RR - 0.12, RR - 0.12, 0.02, 20), o.ax, o.ya + 0.014, o.az));
       lights.push(put(new THREE.BoxGeometry(0.3, 0.03, L - 0.4), mx, o.ya + TH - 0.215, mz, yaw));
-      for (const sg of [-1, 1]) {
+      for (const sg of [-1, 1]) { yield* rest();
         const ox = Math.cos(yaw) * sg * 1.45, oz = -Math.sin(yaw) * sg * 1.45;
         skin.push(put(boxM(0.1, 1.0, L, 1), mx + ox, o.ya + 0.5, mz + oz, yaw));
         if (jbGlass) jbGlass(mx + ox, o.ya + 1.0 + (TH - 1.4) / 2, mz + oz, 0.05, TH - 1.4, L, yaw, 0);
@@ -1891,13 +1913,13 @@
     rail.push(cabPut(new THREE.BoxGeometry(0.46, 0.03, 0.36), cw / 2 - 0.4, o.yb + 0.965, -cd / 2 + 0.45));
     dark.push(cabPut(new THREE.CylinderGeometry(0.015, 0.015, 0.12, 6), cw / 2 - 0.4, o.yb + 1.04, -cd / 2 + 0.45));
     skin.push(cabPut(boxM(cw + 0.1, 0.22, cd, 1), 0, o.yb + ch - 0.1, 0));
-    for (const sg of [-1, 1]) {
+    for (const sg of [-1, 1]) { yield* rest();
       skin.push(cabPut(boxM(0.1, 1.0, cd, 1), sg * cw / 2, o.yb + 0.5, 0));
       if (jbGlass) jbGlass(cx + sg * cw / 2 * Math.cos(cyaw), o.yb + 1.0 + (ch - 1.35) / 2, cz - sg * cw / 2 * Math.sin(cyaw), 0.05, ch - 1.35, cd, cyaw, 0);
       else glassG.push(cabPut(new THREE.BoxGeometry(0.04, ch - 1.35, cd), sg * cw / 2, o.yb + 1.0 + (ch - 1.35) / 2, 0));
     }
     // bellows canopy: concertina hoops from the cab face to the skin
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 4; i++) { yield* rest();
       const lz = -cd / 2 - 0.1 - i * 0.1, grow = 0.07 * i;
       rubber.push(cabPut(new THREE.BoxGeometry(2.9 + grow, 0.16, 0.12), 0, o.yb + ch + 0.02 + grow / 2, lz));
       for (const sg of [-1, 1]) rubber.push(cabPut(new THREE.BoxGeometry(0.16, ch + grow, 0.12), sg * (2.9 + grow) / 2, o.yb + ch / 2, lz));
@@ -1923,7 +1945,7 @@
       return gg;
     }
     const sects = [[0, L * 0.58, 2.7, TH], [L * 0.5, L, 3.0, TH + 0.25]];
-    for (let si = 0; si < sects.length; si++) {
+    for (let si = 0; si < sects.length; si++) { yield* rest();
       const sc = sects[si];
       const s0 = sc[0], s1 = sc[1], w = sc[2], h = sc[3], len = s1 - s0, sm = (s0 + s1) / 2;
       const yStep = si === 0 ? 0.015 : 0;
@@ -1934,11 +1956,11 @@
       rubber.push(tun(new THREE.BoxGeometry(w - 0.3, 0.02, rLen), rMid, 0, 0.012 + yStep));
       for (let s = sR0 + 0.4; s < s1 - 0.2; s += 0.8) rubber.push(tun(new THREE.BoxGeometry(w - 0.34, 0.012, 0.05), s, 0, 0.026 + yStep));
       lights.push(tun(new THREE.BoxGeometry(0.3, 0.03, len - 0.8), sm, 0, h - 0.2));
-      for (const sg of [-1, 1]) {
+      for (const sg of [-1, 1]) { yield* rest();
         rail.push(tun(new THREE.BoxGeometry(0.045, 0.045, len - 0.3), sm, sg * (w / 2 - 0.13), 0.98));
         for (let s = s0 + 0.6; s < s1 - 0.3; s += 1.2) rail.push(tun(new THREE.BoxGeometry(0.1, 0.03, 0.03), s, sg * (w / 2 - 0.08), 0.95));
       }
-      for (const sg of [-1, 1]) {
+      for (const sg of [-1, 1]) { yield* rest();
         skin.push(tun(boxM(0.08, 0.95, len, 1), sm, sg * w / 2, 0.47));
         skin.push(tun(boxM(0.08, 0.5, len, 1), sm, sg * w / 2, h - 0.43));
         if (jbGlass) {
@@ -1957,7 +1979,7 @@
     const fy = o.ya + dy * (sc / L) - 0.25;
     const legH = fy;
     dark.push(put(new THREE.BoxGeometry(2.5, 0.4, 0.7), colx, fy, colz, tyaw));
-    for (const sg of [-1, 1]) {
+    for (const sg of [-1, 1]) { yield* rest();
       const px = colx + lxv * sg * 0.95, pz = colz + lzv * sg * 0.95;
       skin.push(put(boxM(0.34, legH - 0.9, 0.34, 1), px, 0.9 + (legH - 0.9) / 2, pz, tyaw));
       dark.push(put(new THREE.CylinderGeometry(0.08, 0.08, legH - 1.1, 8), colx + lxv * sg * 0.6, 1.0 + (legH - 1.1) / 2, colz + lzv * sg * 0.6));
@@ -1965,26 +1987,26 @@
       dark.push(put(new THREE.CylinderGeometry(0.22, 0.22, 0.4, 10), colx + lxv * sg * 1.15, 0.5, colz + lzv * sg * 1.15, tyaw, 0, Math.PI / 2));
     }
     dark.push(put(new THREE.BoxGeometry(2.9, 0.5, 0.8), colx, 0.85, colz, tyaw));
-    addMerged(g, skin, P.steelMat(0xd5d9dd), { cast: true });
-    addMerged(g, dark, cmat(0x3a4046), { cast: true });
-    addMerged(g, rubber, cmat(0x1b1d20), { cast: true });
-    addMerged(g, rail, P.steelMat(0x8c9298), {});
+    yield* merged(g, skin, P.steelMat(0xd5d9dd), { cast: true });
+    yield* merged(g, dark, cmat(0x3a4046), { cast: true });
+    yield* merged(g, rubber, cmat(0x1b1d20), { cast: true });
+    yield* merged(g, rail, P.steelMat(0x8c9298), {});
     // (one shared fitting material: a bridge is rebuilt every time it docks, and a
     // day/night lamp of its own each time would pile up in the night list)
-    addMerged(g, lights, once("jb|light", function () { return mat(0xfff4dc, { emissive: 0xfff4dc, ei: 0.6 }); }), {});
-    addMerged(g, glassG, P.glassMat(0.5), { cast: false, receive: false });
-    addMerged(g, conc, P.concreteMat(), { cast: true });
+    yield* merged(g, lights, once("jb|light", function () { return mat(0xfff4dc, { emissive: 0xfff4dc, ei: 0.6 }); }), {});
+    yield* merged(g, glassG, P.glassMat(0.5), { cast: false, receive: false });
+    yield* merged(g, conc, P.concreteMat(), { cast: true });
     parent.add(g);
 
     // ---- the walkable deck, in the caller's frame: [cx, cz, w, d, top]
     const deck = [], walls = [];
     // fixed link + rotunda
-    {
+    { yield* rest();
       const L2 = Math.hypot(o.ax - lk0x, o.az - lk0z);
       for (let s = 0; s <= L2; s += 0.9) deck.push([lk0x + o.wnx * s, lk0z + o.wnz * s, 2.4, 2.4, o.ya]);
       deck.push([o.ax, o.az, 3.0, 3.0, o.ya]);
     }
-    for (let s = 0; s <= L + 0.01; s += 0.8) {
+    for (let s = 0; s <= L + 0.01; s += 0.8) { yield* rest();
       const y = o.ya + dy * (s / L);
       deck.push([Ax + ux * s, Az + uz * s, 2.2, 2.2, y]);
       for (const sg of [-1, 1]) walls.push([Ax + ux * s + lxv * sg * 1.45, Az + uz * s + lzv * sg * 1.45, 0.3, 0.3, y, y + 2.4]);
@@ -2003,7 +2025,7 @@
       cab: { x: cx - o.nx * (cd / 2), z: cz - o.nz * (cd / 2), y: o.yb },
       length: L, slope: Math.abs(dy) / Math.max(1, L),
     };
-  };
+  });
 
   /* ==============================================================
      THE BUILDINGS. Each builder authors in its OWN frame (origin at the
@@ -2058,7 +2080,7 @@
      frame with a 6 degree duo-pitch roof, ribbon windows and a door header
      beam. Both: full-width sliding leaves (some open), an epoxy floor,
      high-bay lamps, a work stand. o: { w, d, h, type, open, tint } */
-  P.hangar = function (o) {
+  P.hangar = parts(function* (o) {
     const W = o.w || 44, D = o.d || 40, Hh = o.h || 14, type = o.type || "arch";
     const g = new THREE.Group();
     g.name = "hangar";
@@ -2074,7 +2096,7 @@
       const hs = doorH + 0.6, rise = Hh - hs, R = ((W / 2) * (W / 2) + rise * rise) / (2 * rise), cy = Hh - R;
       const a0 = Math.asin((W / 2) / R);
       profile = [];
-      for (let i = 0; i <= 24; i++) {
+      for (let i = 0; i <= 24; i++) { yield* rest();
         const a = -a0 + (2 * a0) * (i / 24);
         profile.push([R * Math.sin(a), cy + R * Math.cos(a)]);
       }
@@ -2083,7 +2105,7 @@
       profile = [[-W / 2, 0], [-W / 2, eave], [0, Hh], [W / 2, eave], [W / 2, 0]];
     }
     // the roof skin (and upper walls) along the depth, profiled sheet
-    for (let i = 0; i < profile.length - 1; i++) {
+    for (let i = 0; i < profile.length - 1; i++) { yield* rest();
       const a = profile[i], b = profile[i + 1];
       const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
       const q = new THREE.PlaneGeometry(D, L);
@@ -2105,7 +2127,7 @@
     bw.translate(0, 0, zB - 0.3);
     clad.push(uvScale(bw, 1, 1));
     // front: everything in the section above the door head
-    {
+    { yield* rest();
       const fr = profile.filter(function (p) { return p[1] >= doorH; });
       const pts = [[-W / 2, doorH]].concat(fr.filter(function (p) { return p[1] > doorH; })).concat([[W / 2, doorH]]);
       if (type === "arch") {
@@ -2133,7 +2155,7 @@
     for (const c of doors.cols) cols.push(c);
     // side walls: ribbon windows on a portal shed
     if (type !== "arch") {
-      for (const sg of [-1, 1]) {
+      for (const sg of [-1, 1]) { yield* rest();
         const wy = Math.min(profile[1][1] - 1.5, 7);
         if (!addKitGlass(g, o, sg * (W / 2 + 0.04), wy, 0, D * 0.9, 1.2, 0.06, Math.PI / 2, false)) {
           glassG.push(put(new THREE.BoxGeometry(0.05, 1.2, D * 0.9), sg * (W / 2 + 0.03), wy, 0));
@@ -2141,14 +2163,14 @@
       }
     }
     // arch ribs / portal rafters inside, every 6 m
-    for (let z = zB + 3; z < zF - 1; z += 6) {
-      for (let i = 1; i < profile.length - 2; i++) {
+    for (let z = zB + 3; z < zF - 1; z += 6) { yield* rest();
+      for (let i = 1; i < profile.length - 2; i++) { yield* rest();
         const a = profile[i], b = profile[i + 1];
         steel.push(member(a[0] * 0.985, a[1] - 0.35, z, b[0] * 0.985, b[1] - 0.35, z, 0.25, 0.5));
       }
       if (type !== "arch") for (const sg of [-1, 1]) steel.push(put(new THREE.BoxGeometry(0.4, profile[1][1], 0.5), sg * (W / 2 - 0.4), profile[1][1] / 2, z));
       // high-bay lamps hanging from the rafters
-      for (const lx of [-W / 4, 0, W / 4]) {
+      for (const lx of [-W / 4, 0, W / 4]) { yield* rest();
         const top = type === "arch" ? Hh - 1.5 : Hh - 1.2;
         steel.push(put(new THREE.CylinderGeometry(0.01, 0.01, 2.2, 3), lx, top - 1.1, z));
         dark.push(put(new THREE.CylinderGeometry(0.25, 0.42, 0.45, 10, 1, true), lx, top - 2.3, z));
@@ -2166,7 +2188,7 @@
     const acZ = AC ? zF - AC.L / 2 - 6 : 0;
     if (AC) cols.push([0, acZ, AC.body[0] * 2, AC.L * 0.86, 0, AC.body[1], AC.body[2]]);
     // a maintenance work stand (yellow steel, two decks, stair) and tool chests
-    {
+    { yield* rest();
       const sx = AC ? AC.stand[0] : W * 0.22, sz = AC ? acZ + AC.stand[1] : -D * 0.1;
       for (const y of [2.2, 4.4]) yellow.push(put(new THREE.BoxGeometry(3.2, 0.08, 6), sx, y, sz));
       for (const cx of [-1.5, 1.5]) for (const cz of [-2.9, 2.9]) yellow.push(put(new THREE.BoxGeometry(0.12, 5.4, 0.12), sx + cx, 2.7, sz + cz));
@@ -2217,7 +2239,7 @@
       for (let i = 0; i <= nw; i++) pen.box("frame", 0.12, bh - 4.82, 0.22, -bw / 2 + 0.06 + i * ((bw - 0.12) / nw), 4.12 + (bh - 4.82) / 2, bd / 2 - 0.1);
       pen.box("glass", bw - 0.2, bh - 4.82, 0.04, 0, 4.12 + (bh - 4.82) / 2, bd / 2 - 0.1);
       // inside the office, seen through the glass: desks and screens along the window
-      for (let i = 0; i < nw; i++) {
+      for (let i = 0; i < nw; i++) { yield* rest();
         const dxo = -bw / 2 + (i + 0.5) * (bw / nw);
         pen.box("wood", 1.6, 0.04, 0.7, dxo, 3.87, bd / 2 - 0.7);
         pen.box("frame", 0.05, 0.72, 0.6, dxo - 0.7, 3.5, bd / 2 - 0.7);
@@ -2228,7 +2250,7 @@
       // the stair up to the office door at the end of the block, with its landing and rails
       {
         const sx0 = -bw / 2 - 1.3, n = 10, rise = 3.12 / n, going = 0.3;
-        for (let k = 0; k < n; k++) {
+        for (let k = 0; k < n; k++) { yield* rest();
           const y = (k + 1) * rise, z = bd / 2 + 1.6 - k * going;
           pen.box("steel", 1.0, 0.05, going + 0.02, sx0, y - 0.03, z);
           hplats.push([bx + sx0, bz + z, 1.0, going + 0.04, 0.06 + y]);
@@ -2236,7 +2258,7 @@
         const zT = bd / 2 + 1.6 - (n - 1) * going - going / 2 - 0.6;
         pen.box("steel", 1.3, 0.06, 1.2, sx0 + 0.15, 3.1, zT);                        // the landing
         hplats.push([bx + sx0 + 0.15, bz + zT, 1.3, 1.2, 0.06 + 3.13]);
-        for (const e of [-1, 1]) {
+        for (const e of [-1, 1]) { yield* rest();
           pen.add("steel", P.member(sx0 + e * 0.5, 0, bd / 2 + 1.75, sx0 + e * 0.5, 3.0, bd / 2 + 1.6 - (n - 1) * going, 0.05, 0.22));
           pen.add("steel", P.member(sx0 + e * 0.5, 1.0, bd / 2 + 1.75, sx0 + e * 0.5, 4.0, bd / 2 + 1.6 - (n - 1) * going, 0.04, 0.04));
           for (const t of [0, 0.5, 1]) pen.box("steel", 0.04, 1.0, 0.04, sx0 + e * 0.5, 0.5 + 3.0 * t, bd / 2 + 1.75 - (0.15 + (n - 1) * going) * t);
@@ -2263,7 +2285,7 @@
       // (beside the stores, with the bench and the tool cabinets: one working corner, not strung along the wall)
       const rn = W > 60 ? 5 : 3, rx0 = bx - bw / 2 - 3.6 - rn * 2.8;
       for (let b = 0; b <= rn; b++) for (const dz of [0.25, 1.15]) pen.box("steel", 0.08, 4.2, 0.08, rx0 + b * 2.8, 2.1, zB + 0.5 + dz);
-      for (let b = 0; b < rn; b++) for (let lv = 0; lv < 4; lv++) {
+      for (let b = 0; b < rn; b++) for (let lv = 0; lv < 4; lv++) { yield* rest();
         const y = 0.25 + lv * 1.25, cxr = rx0 + b * 2.8 + 1.4;
         for (const dz of [0.25, 1.15]) pen.box("yellow", 2.72, 0.1, 0.05, cxr, y, zB + 0.5 + dz);
         pen.box("wood", 2.7, 0.03, 0.95, cxr, y + 0.06, zB + 1.2);
@@ -2283,7 +2305,7 @@
       pen.pop();
       cols.push([wxb, wzb, 3.0, 0.8, 0, 0, 0.95]);
       // --- roller tool cabinets: red body, drawer fronts with pulls, a top tray, casters
-      for (let k = 0; k < 3; k++) {
+      for (let k = 0; k < 3; k++) { yield* rest();
         pen.push(rx0 - 5.2 - k * 1.3, 0, zB + 0.75);
         for (const sx of [-0.4, 0.4]) for (const sz of [-0.2, 0.2]) pen.cyl("rubber", 0.05, 0.05, 0.04, sx, 0.05, sz, 8, 0, Math.PI / 2);
         pen.box("red", 1.0, 0.95, 0.5, 0, 0.58, 0);
@@ -2294,7 +2316,7 @@
         cols.push([rx0 - 5.2 - k * 1.3, zB + 0.75, 1.0, 0.5, 0, 0, 1.35]);
       }
       // --- tripod jacks, oil drums on a bund, extinguisher points
-      for (const jp of AC ? AC.jacks.map(function (j) { return [j[0], acZ + j[1]]; }) : [[-W * 0.12, -D * 0.22], [W * 0.02, -D * 0.22]]) {
+      for (const jp of AC ? AC.jacks.map(function (j) { return [j[0], acZ + j[1]]; }) : [[-W * 0.12, -D * 0.22], [W * 0.02, -D * 0.22]]) { yield* rest();
         pen.push(jp[0], 0, jp[1]);
         for (let a = 0; a < 3; a++) { const an = a * Math.PI * 2 / 3; pen.add("yellow", P.member(Math.sin(an) * 0.8, 0.05, Math.cos(an) * 0.8, 0, 1.1, 0, 0.07)); pen.cyl("frame", 0.1, 0.1, 0.04, Math.sin(an) * 0.8, 0.02, Math.cos(an) * 0.8, 8); }
         pen.cyl("steel", 0.06, 0.06, 0.9, 0, 1.2, 0, 8); pen.cyl("frame", 0.1, 0.07, 0.08, 0, 1.69, 0, 8);
@@ -2305,7 +2327,7 @@
       for (let k = 0; k < 3; k++) { pen.cyl("door", 0.29, 0.29, 0.88, 0, 0.56, -0.85 + k * 0.85, 12); pen.cyl("frame", 0.3, 0.3, 0.03, 0, 0.42, -0.85 + k * 0.85, 12); pen.cyl("frame", 0.3, 0.3, 0.03, 0, 0.72, -0.85 + k * 0.85, 12); }
       pen.pop();
       cols.push([-W / 2 + 1.6, zB + 6, 1.5, 2.6, 0, 0, 1.0]);
-      for (const sg of [-1, 1]) {
+      for (const sg of [-1, 1]) { yield* rest();
         pen.push(sg * (W / 2 - 0.5), 0, D * 0.1);
         pen.box("red", 0.5, 0.7, 0.03, 0, 1.3, 0, Math.PI / 2);
         pen.cyl("red", 0.09, 0.09, 0.5, -sg * 0.12, 0.95, 0, 10); pen.cyl("frame", 0.03, 0.03, 0.1, -sg * 0.12, 1.25, 0, 6);
@@ -2317,32 +2339,32 @@
       pen.pop();
       const HM = { wall: P.plasterMat(0x848078), steel: P.steelMat(0x8c9298), frame: cmat(0x2b3037), glass: P.glassMat(0.4), wood: P.woodMat(0xa68461),
         door: cmat(0x34506b), shell: cmat(0x4b535b), red: cmat(0x8f1f18), yellow: cmat(0xe0b020), rubber: cmat(0x17191c), screen: mat(0x8fc4e8, { emissive: 0x8fc4e8, ei: 0.5 }), lit: mat(0xfff4dc, { emissive: 0xfff4dc, ei: 0.6 }) };
-      for (const k of Object.keys(B)) addMerged(g, B[k], HM[k] || cmat(0x808080), { cast: k !== "glass" });
+      for (const k of Object.keys(B)) yield* merged(g, B[k], HM[k] || cmat(0x808080), { cast: k !== "glass" });
     }
     // colliders: back wall, side walls, the door pockets
     cols.push([0, zB - 0.15, W, 0.4, 0, 0, Hh]);
-    for (const sg of [-1, 1]) {
+    for (const sg of [-1, 1]) { yield* rest();
       cols.push([sg * (W / 2), 0, 0.5, D, 0, 0, Hh * 0.5]);
       cols.push([sg * (W / 2 + 0.2), zF + 0.5, 0.9, 2.0, 0, 0, doorH]);
     }
     // double-sided: the hangar is seen from inside through its open doors
     // Linear reflectance tints (0xc7ccd1 / 0xaab1b8 blew out bright white in daylight)
-    addMerged(g, clad, P.cladMat2(o.tint || 0x585e64), { cast: true });
-    addMerged(g, roof, P.cladMat2(o.roofTint || 0x464c52), { cast: true });
-    addMerged(g, dark, cmat(0x3b4148), { cast: true });
-    addMerged(g, steel, P.steelMat(0x52585e), { cast: false });
-    addMerged(g, glassG, P.glassMat(0.5), { cast: false, receive: false });
-    addMerged(g, floor, P.concreteMat(0x5a5c5d), {});
-    addMerged(g, yellow, cmat(0xe0b020), { cast: true });
+    yield* merged(g, clad, P.cladMat2(o.tint || 0x585e64), { cast: true });
+    yield* merged(g, roof, P.cladMat2(o.roofTint || 0x464c52), { cast: true });
+    yield* merged(g, dark, cmat(0x3b4148), { cast: true });
+    yield* merged(g, steel, P.steelMat(0x52585e), { cast: false });
+    yield* merged(g, glassG, P.glassMat(0.5), { cast: false, receive: false });
+    yield* merged(g, floor, P.concreteMat(0x5a5c5d), {});
+    yield* merged(g, yellow, cmat(0xe0b020), { cast: true });
     return { group: g, cols: cols, plats: hplats, lamps: lampsG, doorGap: doors.gap, doorH: doorH, aircraft: AC ? { type: o.aircraft, z: acZ } : null };
-  };
+  });
 
   /* SHED: a portal-frame warehouse (cargo, ground-support workshop).
      Profiled walls over a concrete dado, a 6 degree roof, roller shutters
      on the airside (+z) face, truck dock doors with shelters and levellers
      on the landside (-z) face, a canopy over the docks. o: { w, d, h,
      airside: n doors, docks: n, tint } */
-  P.shed = function (o) {
+  P.shed = parts(function* (o) {
     const W = o.w || 60, D = o.d || 30, Hh = o.h || 9;
     const g = new THREE.Group();
     g.name = "shed";
@@ -2374,7 +2396,7 @@
     }
     wallRun(D / 2, airDoors, adW, adH, 1);
     wallRun(-D / 2, dockDoors, ddW, ddH, -1);
-    for (const sg of [-1, 1]) {
+    for (const sg of [-1, 1]) { yield* rest();
       clad.push(put(boxM(0.2, Hh - 1.2, D, 1, true), sg * W / 2, 1.2 + (Hh - 1.2) / 2, 0));
       dado.push(put(boxM(0.25, 1.2, D, 1), sg * W / 2, 0.6, 0));
       // gable triangle
@@ -2389,21 +2411,21 @@
     }
     // roof planes
     const slope = Math.hypot(D / 2, ridge - Hh);
-    for (const sg of [-1, 1]) {
+    for (const sg of [-1, 1]) { yield* rest();
       const q = boxM(W + 0.8, 0.12, slope + 0.5, 1);
       q.rotateX(sg * Math.atan2(ridge - Hh, D / 2));
       q.translate(0, (Hh + ridge) / 2 + 0.06, sg * D / 4);
       roof.push(q);
     }
     // roller shutters: airside half open, dock doors shut
-    for (let i = 0; i < airDoors.length; i++) {
+    for (let i = 0; i < airDoors.length; i++) { yield* rest();
       const up = (i % 2 === 0) ? 0.25 : 1.0;
       const hh = adH * up;
       shutter.push(put(boxM(adW, hh, 0.15, 1, true), airDoors[i], adH - hh / 2, D / 2 + 0.05));
       dark.push(put(new THREE.CylinderGeometry(0.45, 0.45, adW + 0.3, 12), airDoors[i], adH + 0.55, D / 2 + 0.35, 0, 0, Math.PI / 2));
       if (up >= 1) cols.push([airDoors[i], D / 2, adW, 0.4, 0, 0, adH]);
     }
-    for (const x of dockDoors) {
+    for (const x of dockDoors) { yield* rest();
       shutter.push(put(boxM(ddW, ddH, 0.12, 1, true), x, ddH / 2 + 1.2, -D / 2 - 0.05));
       cols.push([x, -D / 2 - 0.05, ddW, 0.3, 0, 1.2, 1.2 + ddH]);           // shut: you cannot walk off the dock through it
       // dock shelter (black foam pads) + leveller lip + bumpers
@@ -2418,16 +2440,16 @@
       roof.push(put(boxM(x1 - x0 + 2, 0.25, 4.5, 1), (x0 + x1) / 2, ddH + 2.6, -D / 2 - 2.25));
       for (let x = x0; x <= x1 + 0.01; x += (x1 - x0) / 3) dark.push(put(new THREE.BoxGeometry(0.2, 0.2, 4.6), x, ddH + 2.3, -D / 2 - 2.3));
     }
-    const plats = P.shedInside ? P.shedInside(g, o, { W: W, D: D, Hh: Hh, ridge: ridge, airDoors: airDoors, dockDoors: dockDoors, adW: adW, ddW: ddW, cols: cols }) : [];
-    addMerged(g, clad, P.cladMat(o.tint || 0xd2d5d8), { cast: true });
-    addMerged(g, dado, P.concreteMat(0xb5b1a8), {});
-    addMerged(g, roof, P.cladMat(0x9aa3aa), { cast: true });
-    addMerged(g, dark, cmat(0x33383e), { cast: true });
-    addMerged(g, shutter, P.cladMat(o.shutterTint || 0x8d949b), { cast: true });
-    addMerged(g, yellow, cmat(0xe0b020), {});
-    addMerged(g, glassG, P.glassMat(0.5), { cast: false, receive: false });
+    const plats = P.shedInside ? (yield* P.shedInside.steps(g, o, { W: W, D: D, Hh: Hh, ridge: ridge, airDoors: airDoors, dockDoors: dockDoors, adW: adW, ddW: ddW, cols: cols })) : [];
+    yield* merged(g, clad, P.cladMat(o.tint || 0xd2d5d8), { cast: true });
+    yield* merged(g, dado, P.concreteMat(0xb5b1a8), {});
+    yield* merged(g, roof, P.cladMat(0x9aa3aa), { cast: true });
+    yield* merged(g, dark, cmat(0x33383e), { cast: true });
+    yield* merged(g, shutter, P.cladMat(o.shutterTint || 0x8d949b), { cast: true });
+    yield* merged(g, yellow, cmat(0xe0b020), {});
+    yield* merged(g, glassG, P.glassMat(0.5), { cast: false, receive: false });
     return { group: g, cols: cols, plats: plats, airDoors: airDoors, dockDoors: dockDoors };
-  };
+  });
 
   /* INSIDE THE CARGO SHED. It was a shell standing on the field's grass with
      nothing in it. A cargo terminal is a slab floor worked in three strips:
@@ -2443,7 +2465,7 @@
      counter hatch and a door), the portal frames that hold the roof, high-bay
      lamps and the painted lanes. Everything on the Pen, one merged mesh per
      material. Returns the platform tops (the dock and its ramp). */
-  P.shedInside = function (g, o, S) {
+  P.shedInside = parts(function* (g, o, S) {
     if (!P.fit || !P.fit.Pen) return [];
     const W = S.W, D = S.D, Hh = S.Hh, cols = S.cols, plats = [];
     const B = {}, pen = P.fit.Pen(B);
@@ -2454,13 +2476,13 @@
     for (const z of [zL + 6.6, zA - 9.6]) pen.box("yellow", W - 1.2, 0.012, 0.12, 0, 0.081, z);
     // the portal frames: a column at each long wall and the rafters to the ridge, every ~7 m
     const nf = Math.max(3, Math.round(W / 7));
-    for (let i = 1; i < nf; i++) {
+    for (let i = 1; i < nf; i++) { yield* rest();
       const x = -W / 2 + i * W / nf;
       for (const s of [-1, 1]) pen.box("frame", 0.3, Hh - 0.1, 0.4, x, (Hh - 0.1) / 2, s * (D / 2 - 0.45));
       for (const s of [-1, 1]) pen.add("frame", P.member(x, Hh - 0.35, s * (D / 2 - 0.45), x, S.ridge - 0.35, 0, 0.3, 0.5));
       for (const s of [-1, 1]) pen.add("frame", P.member(x, Hh - 1.6, s * (D / 2 - 0.5), x, Hh - 0.4, s * (D / 2 - 2.3), 0.16, 0.16));   // the haunch
       // high-bay lamps along each frame
-      for (const lz of [-D / 4, D / 4]) {
+      for (const lz of [-D / 4, D / 4]) { yield* rest();
         const ly = Hh - 0.3 - Math.abs(lz) * 0.1 - 1.6;
         pen.box("frame", 0.02, 1.6, 0.02, x, ly + 0.8, lz);
         pen.cyl("frame", 0.22, 0.38, 0.4, x, ly, lz, 10);
@@ -2473,7 +2495,7 @@
       const DH = 1.2, DZ = 5.0, x0 = dd[0] - 2.4, x1 = dd[dd.length - 1] + 2.4, rampL = 9.6;
       pen.tbox("conc", x1 - x0, DH, DZ, (x0 + x1) / 2, DH / 2, zL + DZ / 2);
       pen.box("yellow", x1 - x0, 0.02, 0.15, (x0 + x1) / 2, DH + 0.025, zL + DZ - 0.1);
-      for (const x of dd) {
+      for (const x of dd) { yield* rest();
         pen.box("steel", S.ddW - 0.1, 0.04, 2.2, x, DH + 0.02, zL + 1.1);           // the leveller plate
         pen.box("rubber", 0.25, 0.3, 0.12, x - S.ddW / 2 - 0.2, DH - 0.4, zL + DZ + 0.06);
         pen.box("rubber", 0.25, 0.3, 0.12, x + S.ddW / 2 + 0.2, DH - 0.4, zL + DZ + 0.06);
@@ -2497,9 +2519,9 @@
         // the kerbs (a banded box a third of the rail at a time)
         plats.push([(xa + xb) / 2, (z0 + z1) / 2, rampL, z1 - z0, DH, 0, { y0: DH, y1: 0.06 }]);
         const xr = xb - 1.2;
-        for (const zz of [z0 - 0.15, z1 + 0.15]) {
+        for (const zz of [z0 - 0.15, z1 + 0.15]) { yield* rest();
           plats.push([(xa + xb) / 2, zz, rampL, 0.3, DH + 0.1, 0, { y0: DH + 0.1, y1: 0 }]);
-          for (let k = 0; k < 3; k++) {
+          for (let k = 0; k < 3; k++) { yield* rest();
             const a = xa + (xr - xa) * k / 3, b = xa + (xr - xa) * (k + 1) / 3;
             cols.push([(a + b) / 2, zz, b - a, 0.1, 0, 0, DH + 1.0 + (0.15 - DH) * k / 3]);
           }
@@ -2511,7 +2533,7 @@
       cols.push([(x0 + x1) / 2, zL + DZ / 2, x1 - x0, DZ - 0.2, 0, 0, DH - 0.25]);
     }
     // ---- THE CARGO OFFICE in the landside corner past the docks
-    {
+    { yield* rest();
       const ow = Math.min(12, W * 0.2), od = 5.2, oh = 3.0, ox = W / 2 - 0.3 - ow / 2, oz = zL + od / 2;
       pen.push(ox, 0, oz);
       pen.tbox("wall", ow, oh, 0.15, 0, oh / 2, -od / 2 + 0.075);
@@ -2532,7 +2554,7 @@
       pen.push(0, 0, fz); P.fit.staffDoor(pen, null, (dA + dB) / 2, 0.96, null, true); pen.pop();
       for (const hx of [hA, hB]) pen.box("frame", 0.1, oh - 1.6, 0.17, hx, 1.0 + (oh - 1.6) / 2, fz);
       pen.box("steel", hB - hA, 0.05, 0.55, (hA + hB) / 2, 1.02, fz + 0.1);           // the counter at the hatch
-      for (let i = 0; i < nw; i++) {
+      for (let i = 0; i < nw; i++) { yield* rest();
         const dx = -ow / 2 + (i + 0.5) * (ow / nw);
         pen.box("wood", 1.4, 0.04, 0.7, dx, 0.75, fz - 0.6);
         P.fit.monitor(pen, dx, 0.77, fz - 0.45, Math.PI, 0.5);
@@ -2544,16 +2566,16 @@
       cols.push([ox + (-ow / 2 + 1.62 + ow / 2) / 2, oz + od / 2 - 0.075, ow - 1.62, 0.2, 0, 0, oh]);
     }
     // ---- THE RACKING: double-sided runs down the middle of the floor
-    {
+    { yield* rest();
       const bay = 2.7, lv = [0.15, 1.75, 3.35], top = 4.6, x0 = -W / 2 + 4, x1 = W / 2 - 16;
       const nb = Math.max(2, Math.floor((x1 - x0) / bay));
-      for (const zc of [-D * 0.075, D * 0.1]) {
+      for (const zc of [-D * 0.075, D * 0.1]) { yield* rest();
         for (let b = 0; b <= nb; b++) for (const dz of [-1.1, -0.1, 0.1, 1.1]) pen.box("rack", 0.08, top, 0.08, x0 + b * bay, top / 2, zc + dz);
         // the beams (one run a face a level: the bays' beams meet at the uprights)
         for (const y of lv) for (const dz of [-1.1, -0.1, 0.1, 1.1]) pen.box("orange", nb * bay, 0.1, 0.05, x0 + nb * bay / 2, y + 0.4, zc + dz);
-        for (let b = 0; b < nb; b++) {
+        for (let b = 0; b < nb; b++) { yield* rest();
           const cx = x0 + (b + 0.5) * bay;
-          for (const y of lv) {
+          for (const y of lv) { yield* rest();
             for (const side of [-0.6, 0.6]) {
               const h = (b * 5 + Math.round(y * 3) + (side > 0 ? 2 : 0)) % 4;
               if (h === 3) continue;                                              // an empty slot
@@ -2568,9 +2590,9 @@
       }
     }
     // ---- AIRSIDE: roller-deck build-up stations at the doors, ULDs and pallets on them
-    {
+    { yield* rest();
       const zs = zA - 4.6;
-      for (let i = 0; i < S.airDoors.length; i++) {
+      for (let i = 0; i < S.airDoors.length; i++) { yield* rest();
         const x = S.airDoors[i];
         pen.push(x, 0, zs);
         pen.box("steel", 3.4, 0.5, 3.4, 0, 0.25, 0);
@@ -2619,7 +2641,7 @@
     };
     fork(-W / 2 + 10, 1.0, Math.PI / 2);
     fork(dd.length ? dd[dd.length - 1] + 12 : W / 4, zL + 8.5, Math.PI);
-    {
+    { yield* rest();
       const tx = S.airDoors.length > 2 ? (S.airDoors[1] + S.airDoors[2]) / 2 : W / 4, tz = zA - 5.0;
       pen.push(tx, 0, tz, Math.PI / 2);
       pen.box("yellow", 1.4, 0.75, 2.6, 0, 0.6, 0);
@@ -2635,13 +2657,13 @@
       drum: cmat(0x2c4f7a), yellow: cmat(0xe0b020), rubber: cmat(0x17191c), roller: P.steelMat(0xb8bec4), net: cmat(0x2a2d30),
       uld: P.cladMat(0xb9bfc5), wall: P.plasterMat(0x9c9a92), glass: P.glassMat(0.4), wood: P.woodMat(0xa68461), dark: cmat(0x2b3037),
       pad: cmat(0x22252a), door: cmat(0x34506b), lit: mat(0xfff4dc, { emissive: 0xfff4dc, ei: 0.6 }), screen: mat(0x8fe0a0, { emissive: 0x8fe0a0, ei: 0.6 }) };
-    for (const k of Object.keys(B)) addMerged(g, B[k], HM[k] || cmat(0x808080), { cast: k !== "glass" && k !== "slab" && k !== "lit" });
+    for (const k of Object.keys(B)) yield* merged(g, B[k], HM[k] || cmat(0x808080), { cast: k !== "glass" && k !== "slab" && k !== "lit" });
     return plats;
-  };
+  });
 
   /* ULD containers (LD3-class, 1.56 x 1.63 m base, 1.53 tall, with the
      contoured shoulder) on their dollies, instanced. pts: [x, z, yaw, stack] */
-  P.ulds = function (parent, pts) {
+  P.ulds = parts(function* (parent, pts) {
     if (!pts.length) return null;
     const grp = new THREE.Group();
     grp.name = "ulds";
@@ -2662,7 +2684,7 @@
     const withBox = [];
     for (const p of pts) if (p[3] !== 0) withBox.push([p[0], p[1], "w", 0.62, p[2] || 0]);
     const tones = [0xb9bfc5, 0xc9ccce, 0xa8aeb4];
-    for (let t = 0; t < tones.length; t++) {
+    for (let t = 0; t < tones.length; t++) { yield* rest();
       const part = withBox.filter(function (_, i) { return i % tones.length === t; });
       if (part.length) grp.add(instanceAt(body, P.cladMat(tones[t]), part, null));
     }
@@ -2670,7 +2692,7 @@
     // solid, and stood on where drawn: the dolly deck (top 0.56) and the
     // container's flat top (2.15; local x -0.4..0.78 of its -1.23..0.78)
     const cols = [], plats = [];
-    for (const p of pts) {
+    for (const p of pts) { yield* rest();
       const yw = p[2] || 0, c = Math.cos(yw), s = Math.sin(yw);
       const at = function (ox) { return [p[0] + ox * c, p[1] - ox * s]; };
       cols.push([p[0], p[1], 2.6, 1.9, yw, 0, 0.56]);
@@ -2681,13 +2703,13 @@
       plats.push([q[0], q[1], 1.18, 1.53, 2.15, yw]);
     }
     return { group: grp, cols: cols, plats: plats };
-  };
+  });
 
   /* FUEL FARM: vertical cone-roof tanks (white, a spiral stair round each,
      a handrail round the roof), a concrete bund wall holding 110 % of the
      largest tank, a pipe rack to a truck fill stand under a canopy, a pump
      house. o: { tanks: [[x, z, r, h]], bund: {x0, z0, x1, z1} } in its frame */
-  P.fuelFarm = function (o) {
+  P.fuelFarm = parts(function* (o) {
     const g = new THREE.Group();
     g.name = "fuel-farm";
     const white = [], steel = [], conc = [], dark = [], pipe = [], red = [];
@@ -2704,7 +2726,7 @@
       const dx = bx - ax, dz = bz - az;
       cols.push([(ax + bx) / 2, (az + bz) / 2, Math.hypot(dx, dz), d, Math.atan2(-dz, dx), y0, y1]);
     };
-    for (const t of o.tanks) {
+    for (const t of o.tanks) { yield* rest();
       const x = t[0], z = t[1], r = t[2], h = t[3];
       white.push(put(new THREE.CylinderGeometry(r, r, h, 36, 1, true), x, h / 2, z));
       white.push(put(new THREE.ConeGeometry(r + 0.15, r * 0.2, 36, 1), x, h + r * 0.1, z));
@@ -2718,14 +2740,14 @@
       // the cone roof, walked on: rings 1/8 of its radius wide, each at the
       // cone's height half way across it (within 0.1 m of the drawn roof)
       const R0 = r + 0.15, HC = r * 0.2, NT = 8;
-      for (let k = 0; k < NT; k++) {
+      for (let k = 0; k < NT; k++) { yield* rest();
         const rho = R0 * (NT - k) / NT, top = h + HC * (1 - (rho - R0 / NT / 2) / R0);
         disc(x, z, rho, function (cx, cz, w, d, yl) { plats.push([cx, cz, w, d, top, yl]); });
       }
       // spiral stair: stringer + treads up one quarter of the shell
       const turns = 0.32, steps = Math.ceil(h / 0.22);
       let prev = null;
-      for (let i = 0; i <= steps; i++) {
+      for (let i = 0; i <= steps; i++) { yield* rest();
         const a = Math.PI * 0.25 + (i / steps) * turns * Math.PI * 2;
         const y = (i / steps) * h;
         const px = x + Math.cos(a) * (r + 0.55), pz = z + Math.sin(a) * (r + 0.55);
@@ -2750,7 +2772,7 @@
       // roof handrail, open where the stair arrives
       const aTop = Math.PI * 0.25 + turns * Math.PI * 2, GAP = 0.085, rr = r - 0.2, arc = Math.PI * 2 - 2 * GAP, NR = 18;
       steel.push(put(new THREE.TorusGeometry(rr, 0.03, 3, 28, arc), x, h + 1.0, z, -(aTop + GAP), Math.PI / 2));
-      for (let k = 0; k <= NR; k++) {
+      for (let k = 0; k <= NR; k++) { yield* rest();
         const a = aTop + GAP + arc * k / NR;
         steel.push(put(new THREE.BoxGeometry(0.04, 1.0, 0.04), x + Math.cos(a) * rr, h + 0.5, z + Math.sin(a) * rr));
         if (k) {
@@ -2765,7 +2787,7 @@
     if (o.bund) {
       const b = o.bund, bh = 1.3;
       const runs = [[b.x0, b.z0, b.x1, b.z0], [b.x1, b.z0, b.x1, b.z1], [b.x1, b.z1, b.x0, b.z1], [b.x0, b.z1, b.x0, b.z0]];
-      for (const r of runs) {
+      for (const r of runs) { yield* rest();
         const L = Math.hypot(r[2] - r[0], r[3] - r[1]);
         const yaw = Math.atan2(r[2] - r[0], r[3] - r[1]);
         conc.push(put(boxM(0.3, bh, L, 1), (r[0] + r[2]) / 2, bh / 2, (r[1] + r[3]) / 2, yaw));
@@ -2777,7 +2799,7 @@
       // outlet: in the middle it came down onto the manifold, a 0.73 m pipe
       const tx0 = Math.min.apply(null, o.tanks.map(function (t) { return t[0]; }));
       const sx = (b.x0 + tx0) / 2;
-      for (const sg of [-1, 1]) for (let k = 0; k < 5; k++) {
+      for (const sg of [-1, 1]) for (let k = 0; k < 5; k++) { yield* rest();
         steel.push(put(new THREE.BoxGeometry(1.0, 0.05, 0.28), sx, 0.3 + k * 0.28, b.z1 + sg * (1.6 - k * 0.3)));
         plats.push(k < 4 ? [sx, b.z1 + sg * (1.6 - k * 0.3), 1.0, 0.3, 0.325 + k * 0.28] : [sx, b.z1 + sg * 0.35, 1.0, 0.4, 0.325 + k * 0.28]);
       }
@@ -2796,7 +2818,7 @@
       plats.push([(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, b.x1 - b.x0 - 0.3, b.z1 - b.z0 - 0.3, 0.1]);
       const px = b.x1, pz0 = (b.z0 + b.z1) / 2;
       const fx = px + 14, mz = b.z1 - 2.2, pyM = 0.55;              // the stand's west edge; the manifold's line and height
-      for (const t of o.tanks) {
+      for (const t of o.tanks) { yield* rest();
         const x = t[0], z = t[1], r = t[2];
         pipe.push(tube(x, pyM, z + r * 0.97, x, pyM, mz, 0.16, 8));
         steel.push(put(new THREE.CylinderGeometry(0.28, 0.28, 0.42, 10), x, pyM, (z + r + mz) / 2, 0, Math.PI / 2));     // the valve body (in line)
@@ -2822,7 +2844,7 @@
       steel.push(put(new THREE.BoxGeometry(0.04, 0.16, 0.06), phx + 0.55, 1.05, phz - PD / 2 - 0.02));
       for (const s of [-1, 1]) for (let k = 0; k < 6; k++) steel.push(put(new THREE.BoxGeometry(0.9, 0.04, 0.12), phx + s * 1.75, 1.5 + k * 0.14, phz - PD / 2 - 0.02, 0, -0.5));   // louvres
       dark.push(put(boxM(PW + 0.7, 0.22, PD + 0.7, 1), phx, PH + 0.11, phz));                    // the roof slab
-      for (let k = 0; k < 2; k++) {                                                              // the pumps, seen through the louvres
+      for (let k = 0; k < 2; k++) { yield* rest();                                                              // the pumps, seen through the louvres
         steel.push(put(new THREE.CylinderGeometry(0.32, 0.32, 1.0, 12), phx - 0.9 + k * 1.8, 0.65, phz + 0.6, 0, 0, Math.PI / 2));
         dark.push(put(new THREE.BoxGeometry(0.6, 0.5, 0.5), phx - 0.9 + k * 1.8, 0.4, phz + 0.6));
       }
@@ -2841,13 +2863,13 @@
       plats.push([fx + 5, pz0 - 4, 18, 34, 0.1]);
       conc.push(put(boxM(1.2, 0.25, 14, 1), fx + 5, 0.175, pz0));                                // the loading island's kerb
       plats.push([fx + 5, pz0, 1.2, 14, 0.3]);
-      for (const cx of [fx + 0.5, fx + 9.5]) for (const cz of [pz0 - 7, pz0 + 7]) {
+      for (const cx of [fx + 0.5, fx + 9.5]) for (const cz of [pz0 - 7, pz0 + 7]) { yield* rest();
         steel.push(put(new THREE.BoxGeometry(0.35, 6, 0.35), cx, 3, cz));
         cols.push([cx, cz, 0.35, 0.35, 0, 0, 6]);
       }
       dark.push(put(boxM(11, 0.5, 17, 1), fx + 5, 6.2, pz0));
       pipe.push(tube(fx + 5, pyM, pz0 + 7, fx + 5, pyM, pz0 - 6, 0.14, 8));                       // the header down the island
-      for (const s of [-1, 1]) {
+      for (const s of [-1, 1]) { yield* rest();
         // a bottom-loading arm each side: riser, swivel, the inner and outer arm, the coupler hanging at the tanker's side
         const zz = pz0 - 1.5 + s * 0.0, xr = fx + 5 + s * 0.45;
         pipe.push(tube(fx + 5, pyM, zz, xr, 1.45, zz, 0.11, 8));
@@ -2865,28 +2887,28 @@
       }
       // the island is a kerb stood on (0.3); what stands on it is solid: the
       // header (above), the risers and swivels, the meter cabinets, the stops
-      for (const s of [-1, 1]) {
+      for (const s of [-1, 1]) { yield* rest();
         cols.push([fx + 5 + s * 0.3, pz0 - 1.5, 0.62, 0.36, 0, 0, 1.6]);
         cols.push([fx + 5 + s * 0.45, pz0 - 5.6, 0.14, 0.14, 0, 0, 1.34]);
       }
       cols.push([fx + 5, pz0 + 3.5, 1.1, 0.45, 0, 0, 1.65]);
       res_stands = [{ x: fx + 2.4, z: pz0 - 1.0, yaw: 0 }, { x: fx + 7.6, z: pz0 - 1.0, yaw: 0 }];
     }
-    addMerged(g, white, P.steelMat(0xeef0f1), { cast: true });
-    addMerged(g, steel, P.steelMat(0xa9b0b6), { cast: true });
-    addMerged(g, conc, P.concreteMat(0xbdb9b0), { cast: true });
-    addMerged(g, dark, cmat(0x5b636b), { cast: true });
-    addMerged(g, pipe, P.steelMat(0xc8b04a), { cast: true });
-    addMerged(g, red, cmat(0xb8322a), {});
+    yield* merged(g, white, P.steelMat(0xeef0f1), { cast: true });
+    yield* merged(g, steel, P.steelMat(0xa9b0b6), { cast: true });
+    yield* merged(g, conc, P.concreteMat(0xbdb9b0), { cast: true });
+    yield* merged(g, dark, cmat(0x5b636b), { cast: true });
+    yield* merged(g, pipe, P.steelMat(0xc8b04a), { cast: true });
+    yield* merged(g, red, cmat(0xb8322a), {});
     return { group: g, cols: cols, plats: plats, stands: res_stands };
-  };
+  });
 
   /* ARFF FIRE STATION: apparatus bays (roller shutters, some up, the
      crash tenders' bays), a watch room on top with raked glass toward the
      runway, a hose-drying tower, the crew block with punched windows.
      Front = local +z (toward the runway). Returns the bay positions so a
      tender can be parked in each. o: { bays, bayW, bayH } */
-  P.fireStation = function (o, root) {
+  P.fireStation = parts(function* (o, root) {
     const nb = o.bays || 4, bw = o.bayW || 6.0, bh = o.bayH || 5.5, D = o.d || 24;
     const W = nb * (bw + 1.2) + 14;
     const g = new THREE.Group();
@@ -2898,7 +2920,7 @@
     // apparatus hall
     const hallW = nb * (bw + 1.2) + 1.2, hx0 = -W / 2;
     const zF = D / 2;
-    for (let i = 0; i < nb; i++) {
+    for (let i = 0; i < nb; i++) { yield* rest();
       const x = hx0 + 1.2 + bw / 2 + i * (bw + 1.2);
       bays.push({ x: x, z: zF - D * 0.28, open: i % 2 === 0 });
       // architectural pier with base plinth and dark steel corner guards
@@ -2953,14 +2975,14 @@
     dark.push(put(boxM(cw + 0.3, 0.28, D + 0.3, 1), cx0 + cw / 2, ch + 0.14, 0));
     cols.push([cx0 + cw / 2, 0, cw, D, 0, 0, ch]);
     const dX = cx0 + cw - 2, DW = 1.12, DHT = 2.16, holes = [{ x0: dX - DW / 2, x1: dX + DW / 2, y0: 0, y1: DHT }];
-    for (const y of [1.85, 5.2]) for (let x = cx0 + 1.6; x < cx0 + cw - 1.1; x += 2.6) {
+    for (const y of [1.85, 5.2]) for (let x = cx0 + 1.6; x < cx0 + cw - 1.1; x += 2.6) { yield* rest();
       const h = { x0: x - 0.74, x1: x + 0.74, y0: y - 0.71, y1: y + 0.71, win: true };
       if (y > 3 || h.x1 < dX - DW / 2 - 0.02 || h.x0 > dX + DW / 2 + 0.02) holes.push(h);
     }
     // the front wall, round its holes: one pier or spandrel a piece
     const xs = [cx0, cx0 + cw]; for (const h of holes) xs.push(h.x0, h.x1);
     xs.sort(function (a, b) { return a - b; });
-    for (let k = 0; k + 1 < xs.length; k++) {
+    for (let k = 0; k + 1 < xs.length; k++) { yield* rest();
       const a = xs[k], b = xs[k + 1], m = (a + b) / 2; if (b - a < 0.01) continue;
       let y = 0; const cut = holes.filter(function (h) { return h.x0 < m && h.x1 > m; }).sort(function (p, q) { return p.y0 - q.y0; });
       for (const h of cut.concat([{ y0: ch, y1: ch }])) { if (h.y0 - y > 0.01) brick.push(put(boxM(b - a, h.y0 - y, RV, 1), m, (y + h.y0) / 2, zF - RV / 2)); y = h.y1; }
@@ -2968,7 +2990,7 @@
     // (the plinth stops at the door)
     dark.push(put(boxM(cw + 0.2, 0.55, D - RV, 1), cx0 + cw / 2, 0.275, -RV / 2 - 0.1));
     for (const e of [[cx0 - 0.1, dX - DW / 2 - 0.1], [dX + DW / 2 + 0.1, cx0 + cw + 0.1]]) dark.push(put(boxM(e[1] - e[0], 0.55, RV + 0.2, 1), (e[0] + e[1]) / 2, 0.275, zF - RV / 2));
-    for (const h of holes) {
+    for (const h of holes) { yield* rest();
       if (!h.win) continue; const x = (h.x0 + h.x1) / 2, y = (h.y0 + h.y1) / 2;
       dark.push(put(boxM(1.48, 1.42, 0.02, 1), x, y, zF - RV + 0.012));                  // the unlit room behind
       if (!addKitGlass(g, o, x, y, zF - 0.16, 1.44, 1.38, 0.04, 0, false)) glassG.push(put(new THREE.BoxGeometry(1.44, 1.38, 0.04), x, y, zF - 0.16));
@@ -2986,7 +3008,7 @@
     dark.push(put(boxM(2.4, 0.14, 1.3, 1), dX, 2.55, zF + 0.65));                          // canopy
     lit.push(put(new THREE.BoxGeometry(0.6, 0.05, 0.16), dX, 2.455, zF + 0.55));
     // watch room: on the crew block roof, glazed on four sides, raked
-    {
+    { yield* rest();
       const wx = cx0 + cw / 2, wz = zF - 4.5, ww = Math.min(cw - 1, 8), wd = 6;
       const plan = [[wx - ww / 2, wz - wd / 2], [wx + ww / 2, wz - wd / 2], [wx + ww / 2, wz + wd / 2], [wx - ww / 2, wz + wd / 2]];
       conc.push(loft(plan, ch, plan, ch + 1.0, 1));
@@ -3003,7 +3025,7 @@
       lit.push(put(new THREE.BoxGeometry(ww - 1, 0.06, 0.3), wx, ch + 2.9, wz));
     }
     // hose-drying tower with corner pilasters, cornice coping, and framed vertical glazing
-    {
+    { yield* rest();
       const tx = hx0 - 2.6, tz = -D / 2 + 3;
       conc.push(put(boxM(3.2, 16, 3.2, 1), tx, 8, tz));
       for (const sx of [-1.52, 1.52]) for (const sz of [-1.52, 1.52]) {
@@ -3011,7 +3033,7 @@
       }
       dark.push(put(boxM(3.7, 0.42, 3.7, 1), tx, 16.21, tz));
       dark.push(put(boxM(3.5, 0.18, 3.5, 1), tx, 15.85, tz));
-      for (let y = 3; y < 15; y += 3) {
+      for (let y = 3; y < 15; y += 3) { yield* rest();
         if (!addKitGlass(g, o, tx, y, tz + 1.63, 0.95, 1.35, 0.06, 0, false)) {
           glassG.push(put(new THREE.BoxGeometry(0.95, 1.35, 0.06), tx, y, tz + 1.62));
         }
@@ -3025,24 +3047,24 @@
     const bm = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.28, 14), lamp(0xff2a1a, 0.2, 1.6, root));
     bm.position.set(hx0 + hallW / 2, H1 + 1.18, zF + 0.1);
     g.add(bm);
-    addMerged(g, brick, P.plasterMat(0xd9d2c5), { cast: true });
-    addMerged(g, conc, P.concreteMat(0xc4c0b6), { cast: true });
-    addMerged(g, dark, P.concreteMat(0x2d3238), { cast: true });
-    addMerged(g, shutter, P.cladMat(0x9a251f), { cast: true });
-    addMerged(g, shutterUp, P.concreteMat(0x52575e), { cast: true });
-    addMerged(g, glassG, P.glassMat(0.42), { cast: false, receive: false });
-    addMerged(g, red, P.cladMat(0x9e231d), { cast: true });
-    addMerged(g, leaf, P.steelMat(0x7a2a24), {});
-    addMerged(g, lit, lamp(0xfff2d8, 0.2, 1.2, root), {});
+    yield* merged(g, brick, P.plasterMat(0xd9d2c5), { cast: true });
+    yield* merged(g, conc, P.concreteMat(0xc4c0b6), { cast: true });
+    yield* merged(g, dark, P.concreteMat(0x2d3238), { cast: true });
+    yield* merged(g, shutter, P.cladMat(0x9a251f), { cast: true });
+    yield* merged(g, shutterUp, P.concreteMat(0x52575e), { cast: true });
+    yield* merged(g, glassG, P.glassMat(0.42), { cast: false, receive: false });
+    yield* merged(g, red, P.cladMat(0x9e231d), { cast: true });
+    yield* merged(g, leaf, P.steelMat(0x7a2a24), {});
+    yield* merged(g, lit, lamp(0xfff2d8, 0.2, 1.2, root), {});
     return { group: g, cols: cols, plats: plats, bays: bays, w: W, d: D };
-  };
+  });
 
   /* MULTI-STOREY CAR PARK: post-tensioned decks at 3.1 m on a 7.8 m
      column grid, spandrel upstands with an open gap to the next slab,
      a stair core at each end with a glazed lift shaft, the ramp between
      split levels, painted bays. Walkable: every deck is a platform and
      the stair cores climb. o: { w, d, levels } (w along local x). */
-  P.carPark = function (o, root) {
+  P.carPark = parts(function* (o, root) {
     const W = o.w || 72, D = o.d || 32, NL = o.levels || 3, FH = 3.1;
     const g = new THREE.Group();
     g.name = "car-park";
@@ -3066,24 +3088,24 @@
       }
     };
     bays(0.04);
-    for (let L = 1; L <= NL; L++) {
+    for (let L = 1; L <= NL; L++) { yield* rest();
       const y = L * FH, r = rampOf(L - 1);                   // this deck's well is over the ramp below
       const hx0 = -RL / 2, hx1 = RL / 2, hz0 = r.z - RWd / 2, hz1 = r.z + RWd / 2;
-      for (const q of [[x0, x1, -D / 2, hz0], [x0, x1, hz1, D / 2], [x0, hx0, hz0, hz1], [hx1, x1, hz0, hz1]]) {
+      for (const q of [[x0, x1, -D / 2, hz0], [x0, x1, hz1, D / 2], [x0, hx0, hz0, hz1], [hx1, x1, hz0, hz1]]) { yield* rest();
         if (q[1] - q[0] < 0.05 || q[3] - q[2] < 0.05) continue;
         conc.push(put(boxM(q[1] - q[0], 0.3, q[3] - q[2], 2), (q[0] + q[1]) / 2, y - 0.15, (q[2] + q[3]) / 2));
         plats.push([(q[0] + q[1]) / 2, (q[2] + q[3]) / 2, q[1] - q[0], q[3] - q[2], y]);
       }
       // an upstand round the well: both long sides and the low end (the high end is where the ramp arrives)
       const lowX = r.dir > 0 ? hx0 : hx1;
-      for (const z of [hz0, hz1]) {
+      for (const z of [hz0, hz1]) { yield* rest();
         conc.push(put(boxM(RL, 1.05, 0.2, 1), 0, y + 0.52, z));
         cols.push([0, z, RL, 0.25, 0, y - 0.3, y + 1.1]);
       }
       conc.push(put(boxM(0.2, 1.05, RWd - 0.2, 1), lowX, y + 0.52, r.z));
       cols.push([lowX, r.z, 0.25, RWd, 0, y - 0.3, y + 1.1]);
       // spandrel upstands (1.1 m) on the long sides, and across the short ends clear of the cores
-      for (const sg of [-1, 1]) {
+      for (const sg of [-1, 1]) { yield* rest();
         conc.push(put(boxM(x1 - x0, 1.05, 0.25, 1), (x0 + x1) / 2, y + 0.52, sg * (D / 2 - 0.12)));
         cols.push([(x0 + x1) / 2, sg * (D / 2 - 0.12), x1 - x0, 0.3, 0, y - 0.3, y + 1.1]);
         const ez0 = -D / 2 + 4.0, ez1 = D / 2 - 0.245;
@@ -3092,23 +3114,23 @@
       }
       bays(y);
       // deck soffit lights for the level below
-      for (let x = x0 + 4; x < x1 - 2; x += 7.8) for (const z of [-D / 4, D / 4]) {
+      for (let x = x0 + 4; x < x1 - 2; x += 7.8) for (const z of [-D / 4, D / 4]) { yield* rest();
         if (Math.abs(x) < RL / 2 && Math.abs(z - r.z) < RWd / 2 + 1) continue;
         lit.push(put(new THREE.BoxGeometry(1.2, 0.05, 0.2), x, y - 0.33, z));
       }
     }
     // the ramps themselves: the slab and a kerb up each edge, each a sloped walk surface
-    for (let L = 0; L < NL; L++) {
+    for (let L = 0; L < NL; L++) { yield* rest();
       const r = rampOf(L), yA = L * FH, ang = Math.atan2(FH, RL) * r.dir, len = Math.hypot(RL, FH);
       const q = boxM(len, 0.3, RWd - 0.4, 1);
       q.rotateZ(ang); q.translate(0, yA + FH / 2 - 0.15, r.z);
       conc.push(q);
-      for (const sg of [-1, 1]) {
+      for (const sg of [-1, 1]) { yield* rest();
         const k = boxM(len, 0.25, 0.2, 1);
         k.rotateZ(ang); k.translate(0, yA + FH / 2 + 0.12, r.z + sg * (RWd / 2 - 0.3));
         conc.push(k);
       }
-      for (let i = 0; i < 6; i++) {                          // the centre line up it
+      for (let i = 0; i < 6; i++) { yield* rest();                          // the centre line up it
         const t = (i + 0.5) / 6, w = put(new THREE.BoxGeometry(1.6, 0.012, 0.12), 0, 0, 0, 0, 0, ang);
         w.translate(r.dir * (-RL / 2 + RL * t), yA + FH * t + 0.021, r.z);
         white.push(w);
@@ -3119,14 +3141,14 @@
       for (const sg of [-1, 1]) plats.push([0, r.z + sg * (RWd / 2 - 0.3), RL, 0.2, yA + FH + 0.245, 0, { y0: lo + 0.245, y1: hi + 0.245 }]);
     }
     // columns on a 7.8 m grid
-    for (let x = x0; x <= x1 + 0.01; x += (x1 - x0) / Math.round((x1 - x0) / 7.8)) {
-      for (const z of [-D / 2 + 0.4, 0, D / 2 - 0.4]) {
+    for (let x = x0; x <= x1 + 0.01; x += (x1 - x0) / Math.round((x1 - x0) / 7.8)) { yield* rest();
+      for (const z of [-D / 2 + 0.4, 0, D / 2 - 0.4]) { yield* rest();
         conc.push(put(boxM(0.5, NL * FH, 0.5, 1), x, NL * FH / 2, z));
         cols.push([x, z, 0.5, 0.5, 0, 0, NL * FH]);
       }
     }
     // roof level lamp posts
-    for (let x = x0 + 6; x < x1; x += 12) for (const sg of [-1, 1]) {
+    for (let x = x0 + 6; x < x1; x += 12) for (const sg of [-1, 1]) { yield* rest();
       dark.push(put(new THREE.CylinderGeometry(0.07, 0.09, 5, 8), x, NL * FH + 2.5, sg * (D / 2 - 0.6)));
       lit.push(put(new THREE.BoxGeometry(0.5, 0.12, 0.3), x, NL * FH + 5.0, sg * (D / 2 - 0.9)));
     }
@@ -3135,7 +3157,7 @@
        dog-leg stair beyond the lobby: two half flights a storey round a half
        landing, so every level is reached. (The stair was one flight a storey
        that ran through a concrete wall and missed the upper deck.) */
-    for (const sg of [-1, 1]) {
+    for (const sg of [-1, 1]) { yield* rest();
       const cx = sg * (W / 2 - coreW / 2), H = NL * FH + 3.0, zc = -D / 2;
       const inner = cx - sg * coreW / 2, outer = cx + sg * coreW / 2;
       // the outer wall, the back wall, the wall beyond the stair, the roof
@@ -3154,9 +3176,9 @@
       cols.push([lx, lz, 2.3, 2.1, 0, 0, H]);
       dark.push(put(new THREE.BoxGeometry(1.8, 2.3, 1.7), lx, 1.2, lz - 0.05));
       for (const e of [-1, 1]) steel.push(put(new THREE.BoxGeometry(0.04, 2.24, 0.04), lx + e * 0.6, H - 1.1, lz));      // up into the shaft's roof
-      for (let L = 0; L <= NL; L++) {
+      for (let L = 0; L <= NL; L++) { yield* rest();
         const y = L * FH, zf = lz + 1.1;
-        for (const e of [-1, 1]) {
+        for (const e of [-1, 1]) { yield* rest();
           dark.push(put(new THREE.BoxGeometry(0.1, 2.16, 0.1), lx + e * 0.6, y + 1.08, zf));
           steel.push(put(new THREE.BoxGeometry(0.54, 2.06, 0.03), lx + e * 0.275, y + 1.04, zf));
         }
@@ -3175,9 +3197,9 @@
       // the stair: slot A climbs away from the lobby to the half landing, slot B climbs back
       const n = 5, rise = FH / (2 * n), going = 0.3, zs = zc + 3.9, zl = zs + n * going;
       const xa = cx - sg * 0.62, xb = cx + sg * 0.62;
-      for (let L = 0; L < NL; L++) {
+      for (let L = 0; L < NL; L++) { yield* rest();
         const yA = L * FH;
-        for (let k = 0; k < n; k++) {
+        for (let k = 0; k < n; k++) { yield* rest();
           const ya = yA + (k + 1) * rise, yb = yA + FH / 2 + (k + 1) * rise;
           const za = zs + (k + 0.5) * going, zb2 = zl - (k + 0.5) * going;
           conc.push(put(boxM(1.14, 0.14, going + 0.03, 1), xa, ya - 0.07, za));
@@ -3188,7 +3210,7 @@
         // the half landing, and the strings and handrails of both flights
         conc.push(put(boxM(2.4, 0.2, 1.2, 1), cx, yA + FH / 2 - 0.1, zl + 0.6));
         plats.push([cx, zl + 0.6, 2.4, 1.2, yA + FH / 2]);
-        for (const fl of [[xa, yA, yA + FH / 2, zs, zl], [xb, yA + FH / 2, yA + FH, zl, zs]]) {
+        for (const fl of [[xa, yA, yA + FH / 2, zs, zl], [xb, yA + FH / 2, yA + FH, zl, zs]]) { yield* rest();
           for (const e of [-1, 1]) {
             steel.push(member(fl[0] + e * 0.59, fl[1] - 0.05, fl[3], fl[0] + e * 0.59, fl[2] - 0.05, fl[4], 0.05, 0.3));
             steel.push(member(fl[0] + e * 0.59, fl[1] + 0.95, fl[3], fl[0] + e * 0.59, fl[2] + 0.95, fl[4], 0.045));
@@ -3196,7 +3218,7 @@
           }
         }
         // a rail across the lobby's open edge either side of the stair, on the upper levels
-        if (L > 0) for (const e of [-1, 1]) {
+        if (L > 0) for (const e of [-1, 1]) { yield* rest();
           const ra = cx + e * 1.25, rb = cx + e * (coreW / 2 - 0.3);
           steel.push(member(ra, yA + 1.0, zs - 0.02, rb, yA + 1.0, zs - 0.02, 0.045));
           steel.push(member(ra, yA + 0.5, zs - 0.02, rb, yA + 0.5, zs - 0.02, 0.03));
@@ -3204,7 +3226,7 @@
         }
       }
       // roof level: the lobby rail, same thing
-      for (const e of [-1, 1]) {
+      for (const e of [-1, 1]) { yield* rest();
         const ra = cx + e * 1.25, rb = cx + e * (coreW / 2 - 0.3), y = NL * FH;
         steel.push(member(ra, y + 1.0, zs - 0.02, rb, y + 1.0, zs - 0.02, 0.045));
         cols.push([(ra + rb) / 2, zs - 0.02, Math.abs(rb - ra), 0.12, 0, y - 0.1, y + 1.05]);
@@ -3230,9 +3252,9 @@
        THE WAY IN, at the -x end on the +z side (where the first ramp starts):
        a height bar on a goalpost, an island with the ticket machine and the
        barrier, the arm down across the lane; the way out beside it, its arm up. */
-    {
+    { yield* rest();
       const ex = x0 - 1.2, ez = slotZ;
-      for (const dz of [-RWd / 2 - 0.2, RWd / 2 + 0.2]) {
+      for (const dz of [-RWd / 2 - 0.2, RWd / 2 + 0.2]) { yield* rest();
         steel.push(put(new THREE.BoxGeometry(0.14, 2.7, 0.14), ex - 2.5, 1.35, ez + dz));
         cols.push([ex - 2.5, ez + dz, 0.2, 0.2, 0, 0, 2.7]);
       }
@@ -3240,7 +3262,7 @@
       yellow.push(put(new THREE.BoxGeometry(0.1, 0.16, RWd - 0.6), ex - 2.5, 2.25, ez));
       for (const dz of [-2.2, 2.2]) steel.push(put(new THREE.CylinderGeometry(0.012, 0.012, 0.38, 4), ex - 2.5, 2.48, ez + dz));
       for (let i = 0; i < 6; i++) dark.push(put(new THREE.BoxGeometry(0.105, 0.165, 0.3), ex - 2.5, 2.25, ez - 2.4 + i * 0.96));
-      for (const lane of [{ z: ez + 1.6, up: false }, { z: ez - 1.6, up: true }]) {
+      for (const lane of [{ z: ez + 1.6, up: false }, { z: ez - 1.6, up: true }]) { yield* rest();
         const iz = lane.z - 1.45;
         conc.push(put(boxM(2.6, 0.16, 0.5, 1), ex, 0.08, iz));
         yellow.push(put(new THREE.BoxGeometry(0.34, 1.15, 0.3), ex - 0.9, 0.74, iz));        // the ticket machine
@@ -3251,34 +3273,34 @@
         const arm = new THREE.BoxGeometry(0.06, 0.1, 2.9), a = lane.up ? -1.35 : 0;
         arm.translate(0, 0, 1.45); arm.rotateX(a); arm.translate(ex + 0.7, 1.0, iz + 0.18);
         white.push(arm);
-        for (let i = 0; i < 4; i++) {
+        for (let i = 0; i < 4; i++) { yield* rest();
           const b = new THREE.BoxGeometry(0.064, 0.104, 0.3);
           b.translate(0, 0, 0.5 + i * 0.7); b.rotateX(a); b.translate(ex + 0.7, 1.0, iz + 0.18);
           red.push(b);
         }
       }
     }
-    addMerged(g, conc, P.concreteMat(0xc4c0b7), { cast: true });
-    addMerged(g, dark, cmat(0x3a3f45), { cast: true });
-    addMerged(g, steel, P.steelMat(0x8c9298), { cast: true });
-    addMerged(g, glassG, P.glassMat(0.4), { cast: false, receive: false });
+    yield* merged(g, conc, P.concreteMat(0xc4c0b7), { cast: true });
+    yield* merged(g, dark, cmat(0x3a3f45), { cast: true });
+    yield* merged(g, steel, P.steelMat(0x8c9298), { cast: true });
+    yield* merged(g, glassG, P.glassMat(0.4), { cast: false, receive: false });
     const cpLineMat = cmat(0xe6e9ec).clone();
     cpLineMat.polygonOffset = true; cpLineMat.polygonOffsetFactor = -1; cpLineMat.polygonOffsetUnits = -4;
-    addMerged(g, white, cpLineMat, { cast: false });
-    addMerged(g, yellow, cmat(0xe0b020), {});
-    addMerged(g, red, cmat(0xb02a20), {});
-    addMerged(g, lit, lamp(0xfff0d8, 0.15, 1.3, root), {});
+    yield* merged(g, white, cpLineMat, { cast: false });
+    yield* merged(g, yellow, cmat(0xe0b020), {});
+    yield* merged(g, red, cmat(0xb02a20), {});
+    yield* merged(g, lit, lamp(0xfff0d8, 0.15, 1.3, root), {});
     return { group: g, cols: cols, plats: plats, w: W, d: D, h: NL * FH };
-  };
+  });
 
   /* RENTAL CAR RETURN: a steel canopy over a row of bays and a kiosk. */
-  P.rentalCanopy = function (o, root) {
+  P.rentalCanopy = parts(function* (o, root) {
     const W = o.w || 40, D = o.d || 14;
     const g = new THREE.Group();
     g.name = "rental";
     const steel = [], roof = [], glassG = [], dark = [], lit = [];
     const cols = [], plats = [];
-    for (let x = -W / 2 + 1; x <= W / 2 - 0.99; x += (W - 2) / 4) {
+    for (let x = -W / 2 + 1; x <= W / 2 - 0.99; x += (W - 2) / 4) { yield* rest();
       steel.push(put(new THREE.CylinderGeometry(0.16, 0.18, 4.4, 10), x, 2.2, -D / 2 + 1));
       cols.push([x, -D / 2 + 1, 0.4, 0.4, 0, 0, 4.4]);
     }
@@ -3291,7 +3313,7 @@
        the desk inside, a door in the side with its frame and handle, a flat
        roof that oversails, the sign on its fascia, a key drop, the air
        conditioner on the roof. Its front (+z) faces the bays. */
-    {
+    { yield* rest();
       const hx = W / 2 - 2.2, hz = -D / 2 + 3.0, HW = 3.4, HD = 2.6, HH = 2.5,   // (clear of the canopy's back row of columns)
        wallG = [], woodG = [], doorG = [];
       const at = function (gg, x, y, z) { gg.translate(hx + x, y, hz + z); return gg; };
@@ -3339,7 +3361,7 @@
         q.translate(hx, HH + 0.47, hz + HD / 2 + 0.455);
         const sm = new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex });
         P.glow(sm, 0.4, 1.0, root);
-        addMerged(g, [q], sm, {});
+        yield* merged(g, [q], sm, {});
       }
       // the key drop on the front wall, with its slot
       steel.push(at(new THREE.BoxGeometry(0.34, 0.44, 0.16), -HW / 2 + 0.3, 1.5, HD / 2 + 0.08));
@@ -3353,9 +3375,9 @@
       steel.push(at(new THREE.BoxGeometry(1.2, 0.7, 0.03), 0.4, 1.6, -HD / 2 + 0.115));
       for (let r = 0; r < 3; r++) for (let k = 0; k < 6; k++) dark.push(at(new THREE.BoxGeometry(0.03, 0.09, 0.012), -0.1 + k * 0.2, 1.42 + r * 0.2, -HD / 2 + 0.136));
       lit.push(at(new THREE.BoxGeometry(0.9, 0.03, 0.14), 0, HH + 0.1, 0));
-      addMerged(g, wallG, P.cladMat(0x8e969d), { cast: true });
-      addMerged(g, woodG, P.woodMat(0xa68461), {});
-      addMerged(g, doorG, cmat(0x4f6274), {});
+      yield* merged(g, wallG, P.cladMat(0x8e969d), { cast: true });
+      yield* merged(g, woodG, P.woodMat(0xa68461), {});
+      yield* merged(g, doorG, cmat(0x4f6274), {});
       // colliders: perimeter walls with the west side doorway [-HD/2 + 0.7, -HD/2 + 1.7] open
       cols.push(
         [hx, hz - HD / 2 + 0.05, HW, 0.2, 0, 0, HH],
@@ -3365,53 +3387,53 @@
         [hx + HW / 2 - 0.05, hz, 0.2, HD, 0, 0, HH]
       );
     }
-    addMerged(g, steel, P.steelMat(0x8e969d), { cast: true });
-    addMerged(g, roof, P.cladMat(0xdfe2e4), { cast: true });
-    addMerged(g, dark, cmat(0x2f353b), { cast: true });
-    addMerged(g, glassG, P.glassMat(0.4), { cast: false, receive: false });
-    addMerged(g, lit, lamp(0xfff0d8, 0.15, 1.2, root), {});
+    yield* merged(g, steel, P.steelMat(0x8e969d), { cast: true });
+    yield* merged(g, roof, P.cladMat(0xdfe2e4), { cast: true });
+    yield* merged(g, dark, cmat(0x2f353b), { cast: true });
+    yield* merged(g, glassG, P.glassMat(0.4), { cast: false, receive: false });
+    yield* merged(g, lit, lamp(0xfff0d8, 0.15, 1.2, root), {});
     return { group: g, cols: cols, plats: plats };
-  };
+  });
 
   /* ASR RADAR: a 20 m square lattice tower with a railed platform and an
      equipment shelter at its foot, carrying the rotating antenna (a curved
      reflector with its feed horn) at 15 rpm. */
-  P.asr = function (o, root) {
+  P.asr = parts(function* (o, root) {
     const Ht = o.h || 20;
     const g = new THREE.Group();
     g.name = "asr-radar";
     const steel = [], dark = [], white = [];
     const b0 = 3.2, b1 = 1.6;
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) steel.push(member(sx * b0, 0, sz * b0, sx * b1, Ht, sz * b1, 0.14));
-    for (let y = 0; y < Ht; y += 3.3) {
+    for (let y = 0; y < Ht; y += 3.3) { yield* rest();
       const t0 = y / Ht, t1 = Math.min(1, (y + 3.3) / Ht);
       const a = b0 + (b1 - b0) * t0, b = b0 + (b1 - b0) * t1;
-      for (let k = 0; k < 4; k++) {
+      for (let k = 0; k < 4; k++) { yield* rest();
         const c = [[1, 1], [1, -1], [-1, -1], [-1, 1]][k], d = [[1, 1], [1, -1], [-1, -1], [-1, 1]][(k + 1) % 4];
         steel.push(member(c[0] * a, y, c[1] * a, d[0] * a, y, d[1] * a, 0.08));
         steel.push(member(c[0] * a, y, c[1] * a, d[0] * b, Math.min(Ht, y + 3.3), d[1] * b, 0.05));
       }
     }
     dark.push(put(boxM(4.4, 0.25, 4.4, 1), 0, Ht, 0));
-    for (let k = 0; k < 4; k++) {
+    for (let k = 0; k < 4; k++) { yield* rest();
       const c = [[1, 1], [1, -1], [-1, -1], [-1, 1]][k], d = [[1, 1], [1, -1], [-1, -1], [-1, 1]][(k + 1) % 4];
       steel.push(member(c[0] * 2.2, Ht + 1.1, c[1] * 2.2, d[0] * 2.2, Ht + 1.1, d[1] * 2.2, 0.05));
       steel.push(put(new THREE.BoxGeometry(0.05, 1.1, 0.05), c[0] * 2.2, Ht + 0.55, c[1] * 2.2));
     }
     white.push(put(boxM(4, 2.8, 3, 1), 4.5, 1.4, 0));
     dark.push(put(new THREE.CylinderGeometry(0.5, 0.6, 1.2, 12), 0, Ht + 0.7, 0));   // the pedestal / rotary joint
-    addMerged(g, steel, P.steelMat(0xc9cdd0), { cast: true });
-    addMerged(g, dark, cmat(0x3a3f45), { cast: true });
-    addMerged(g, white, P.plasterMat(0xe8e6e0), { cast: true });
+    yield* merged(g, steel, P.steelMat(0xc9cdd0), { cast: true });
+    yield* merged(g, dark, cmat(0x3a3f45), { cast: true });
+    yield* merged(g, white, P.plasterMat(0xe8e6e0), { cast: true });
     // the antenna (its own mesh: it turns)
     const ant = new THREE.Group();
     ant.position.set(0, Ht + 1.3, 0);
     const refl = [];
-    {
+    { yield* rest();
       // a doubly curved reflector: 5.8 m wide, 2.2 m tall, a section of a cylinder bent back
       const q = new THREE.PlaneGeometry(5.8, 2.2, 16, 6);
       const p = q.attributes.position;
-      for (let i = 0; i < p.count; i++) {
+      for (let i = 0; i < p.count; i++) { yield* rest();
         const x = p.getX(i), y = p.getY(i);
         p.setZ(i, -(x * x) / 14 - (y * y) / 6);
         p.setY(i, y + 1.1);
@@ -3422,17 +3444,17 @@
       refl.push(put(new THREE.BoxGeometry(0.5, 0.4, 0.4), 0, 1.15, 1.9));
       refl.push(member(-2.5, 0, -0.4, 2.5, 0, -0.4, 0.12));     // back truss
     }
-    addMerged(ant, refl, new THREE.MeshLambertMaterial({ color: 0x80858a, side: THREE.DoubleSide }), { cast: true });
+    yield* merged(ant, refl, new THREE.MeshLambertMaterial({ color: 0x80858a, side: THREE.DoubleSide }), { cast: true });
     ant.children.forEach(function (c) { c.matrixAutoUpdate = true; });
     ant.userData.dynamic = true;
     g.add(ant);
     P.animate(root || g, function (dt) { ant.rotation.y += dt * Math.PI / 2; });   // 15 rpm
     return { group: g, cols: [[0, 0, b0 * 2, b0 * 2, 0, 0, Ht], [4.5, 0, 4, 3, 0, 0, 2.8]] };
-  };
+  });
 
   /* RADOME: a geodesic dome (icosahedral panels, visible seams) on a
      concrete drum tower — a weather radar. */
-  P.radome = function (o, root) {
+  P.radome = parts(function* (o, root) {
     const Ht = o.h || 16, R = o.r || 4.5;
     const g = new THREE.Group();
     g.name = "radome";
@@ -3448,34 +3470,34 @@
     dome.push(put(ico, 0, Ht + 1.0 + R * 0.45, 0));
     for (let y = 3; y < Ht; y += 3) dark.push(put(new THREE.CylinderGeometry(2.62 + 0.4 * (1 - y / Ht), 2.62 + 0.4 * (1 - y / Ht), 0.06, 16, 1, true), 0, y, 0));
     dark.push(put(new THREE.BoxGeometry(0.9, 2.1, 0.1), 0, 1.05, 2.95));
-    addMerged(g, conc, P.concreteMat(0xd0ccc3), { cast: true });
-    addMerged(g, dark, cmat(0x3a3f45), { cast: true });
+    yield* merged(g, conc, P.concreteMat(0xd0ccc3), { cast: true });
+    yield* merged(g, dark, cmat(0x3a3f45), { cast: true });
     // faceted: the panels read because the icosahedron is flat-shaded
     const dm = new THREE.MeshLambertMaterial({ color: 0x8c8d8a });
     if (CBZ.terrainFogScale) CBZ.terrainFogScale(dm, 0.10);
-    addMerged(g, dome, dm, { cast: true });
+    yield* merged(g, dome, dm, { cast: true });
     const ob = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), lamp(0xff3a2a, 0.25, 1.6, root));
     ob.position.set(0, Ht + 1.0 + R * 1.45 + 0.1, 0);
     g.add(ob);
     return { group: g, cols: [[0, 0, 6, 6, 0, 0, Ht + R * 1.9]] };
-  };
+  });
 
   /* ILS LOCALIZER: a row of log-periodic dipole antennas on a ground frame,
      square to the runway, beyond its stop end; an equipment shelter off to
      one side. Local +z = toward the runway. */
-  P.localizer = function (o) {
+  P.localizer = parts(function* (o) {
     const Wd = o.w || 36, n = o.n || 16;
     const g = new THREE.Group();
     g.name = "ils-localizer";
     const steel = [], dark = [], white = [];
     steel.push(put(new THREE.BoxGeometry(Wd, 0.15, 0.15), 0, 2.0, 0));
     steel.push(put(new THREE.BoxGeometry(Wd, 0.1, 0.1), 0, 0.6, 0));
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < n; i++) { yield* rest();
       const x = -Wd / 2 + (i + 0.5) * Wd / n;
       steel.push(put(new THREE.BoxGeometry(0.1, 2.6, 0.1), x, 1.3, 0));
       // the dipole boom and its elements, shortest at the front
       steel.push(put(new THREE.BoxGeometry(0.05, 0.05, 1.8), x, 2.4, 0.9));
-      for (let k = 0; k < 6; k++) {
+      for (let k = 0; k < 6; k++) { yield* rest();
         const L = 1.4 - k * 0.18;
         white.push(put(new THREE.BoxGeometry(0.03, L, 0.03), x, 2.4, 0.2 + k * 0.3));
       }
@@ -3484,37 +3506,37 @@
     // monitor antennas out front and the shelter
     for (const sg of [-1, 1]) steel.push(put(new THREE.CylinderGeometry(0.05, 0.05, 2.5, 6), sg * 4, 1.25, 60));
     white.push(put(boxM(3.2, 2.7, 2.4, 1), Wd / 2 + 9, 1.35, -3));
-    addMerged(g, steel, P.steelMat(0xc3c8cc), { cast: true });
-    addMerged(g, dark, P.concreteMat(0xb9b5ad), {});
-    addMerged(g, white, P.plasterMat(0xeae8e2), { cast: true });
+    yield* merged(g, steel, P.steelMat(0xc3c8cc), { cast: true });
+    yield* merged(g, dark, P.concreteMat(0xb9b5ad), {});
+    yield* merged(g, white, P.plasterMat(0xeae8e2), { cast: true });
     return { group: g, cols: [[Wd / 2 + 9, -3, 3.2, 2.4, 0, 0, 2.7]] };
-  };
+  });
   /* ILS GLIDESLOPE: a 16 m mast with three antennas stacked on its
      runway face, a lattice back, and the equipment shelter. */
-  P.glideslope = function () {
+  P.glideslope = parts(function* () {
     const g = new THREE.Group();
     g.name = "ils-glideslope";
     const steel = [], white = [];
     const Hm = 16;
     for (const sx of [-0.5, 0.5]) for (const sz of [-0.5, 0.5]) steel.push(put(new THREE.BoxGeometry(0.08, Hm, 0.08), sx, Hm / 2, sz));
-    for (let y = 1; y < Hm; y += 1.6) {
+    for (let y = 1; y < Hm; y += 1.6) { yield* rest();
       steel.push(member(-0.5, y, 0.5, 0.5, y + 1.6, 0.5, 0.04));
       steel.push(member(-0.5, y, -0.5, -0.5, y + 1.6, 0.5, 0.04));
     }
     for (const y of [4.5, 9.0, 13.5]) white.push(put(boxM(1.3, 0.9, 0.5, 1), 0, y, 0.9));
     white.push(put(boxM(3.2, 2.7, 2.4, 1), 4, 1.35, 0));
-    addMerged(g, steel, P.steelMat(0xc3c8cc), { cast: true });
-    addMerged(g, white, P.plasterMat(0xeae8e2), { cast: true });
+    yield* merged(g, steel, P.steelMat(0xc3c8cc), { cast: true });
+    yield* merged(g, white, P.plasterMat(0xeae8e2), { cast: true });
     const ob = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), lamp(0xff3a2a, 0.25, 1.6, g));
     ob.position.set(0, Hm + 0.15, 0);
     g.add(ob);
     return { group: g, cols: [[0, 0, 1.2, 1.2, 0, 0, Hm], [4, 0, 3.2, 2.4, 0, 0, 2.7]] };
-  };
+  });
 
   /* WINDSOCK: a lighted, hinged mast; the fabric sock (orange / white
      bands) hangs from a swivel ring and droops in light air. */
   let _sockTex = null;
-  P.windsock = function (parent, x, z, yaw, root) {
+  P.windsock = parts(function* (parent, x, z, yaw, root) {
     const g = new THREE.Group();
     g.position.set(x, 0, z);
     g.rotation.y = yaw || 0;
@@ -3525,13 +3547,13 @@
     steel.push(put(new THREE.TorusGeometry(0.42, 0.025, 5, 16), 0.1, 5.9, 0, Math.PI / 2));
     steel.push(member(0, 5.9, 0, 0.1, 5.9, 0, 0.04));
     // four floodlights on arms at the top, pointing at the sock
-    for (let k = 0; k < 4; k++) {
+    for (let k = 0; k < 4; k++) { yield* rest();
       const a = k * Math.PI / 2;
       steel.push(member(0, 5.3, 0, Math.cos(a) * 0.5, 5.3, Math.sin(a) * 0.5, 0.03));
       lit.push(put(new THREE.BoxGeometry(0.14, 0.1, 0.14), Math.cos(a) * 0.5, 5.36, Math.sin(a) * 0.5));
     }
-    addMerged(g, steel, cmat(0xdcdfe2), { cast: true });
-    addMerged(g, lit, lamp(0xfff1d2, 0.1, 1.6, root || parent), {});
+    yield* merged(g, steel, cmat(0xdcdfe2), { cast: true });
+    yield* merged(g, lit, lamp(0xfff1d2, 0.1, 1.6, root || parent), {});
     if (!_sockTex) {
       const c = document.createElement("canvas");
       c.width = 8; c.height = 64;
@@ -3548,7 +3570,7 @@
     g.add(sock);
     parent.add(g);
     return g;
-  };
+  });
 
   /* CHAIN-LINK FENCE (unified solid + knock-downable perimeter/airside fence).
      Shared by Halloran Field, Cape Harbor Regional, and Fort Brandt Military Base.
@@ -3870,7 +3892,7 @@
     return { total: total, standing: standing, knocked: knocked, withCol: withCol, byId: byId, panels: _fencePanels };
   };
 
-  P.fence = function (parent, runs, opts) {
+  P.fence = parts(function* (parent, runs, opts) {
     opts = opts || {};
     _pruneDetachedFences();
     _ensureFenceHooks();
@@ -3905,13 +3927,13 @@
 
     // Optional road-gap splitting (world space) so no panel or post stands in a carriageway
     const cleanRuns = [];
-    for (let ri = 0; ri < runs.length; ri++) {
+    for (let ri = 0; ri < runs.length; ri++) { yield* rest();
       const r = runs[ri];
       if (!r || r.length < 4) continue;
       if (opts.roadGap && CBZ.roadGapRun) {
         const w0 = toWorld(r[0], r[1]), w1 = toWorld(r[2], r[3]);
         const pieces = CBZ.roadGapRun(w0.x, w0.z, w1.x, w1.z, { id: tagId, thick: 0.4, skip: opts.roadGapSkip });
-        for (let k = 0; k < pieces.length; k++) {
+        for (let k = 0; k < pieces.length; k++) { yield* rest();
           const s = pieces[k];
           const l0 = toLocal(s.x0, s.z0), l1 = toLocal(s.x1, s.z1);
           cleanRuns.push([l0.x, l0.z, l1.x, l1.z]);
@@ -3935,7 +3957,7 @@
       tube(-0.5, 0.08, 0, 0.5, 0.08, 0, 0.013, 4),
     ];
     if (barbed) {
-      for (let s = 1; s <= 3; s++) {
+      for (let s = 1; s <= 3; s++) { yield* rest();
         const o = 0.12 * s, y = H - 0.02 + o * 1.05;
         railParts.push(tube(-0.5, y, o, 0.5, y, o, 0.009, 3));
       }
@@ -3959,7 +3981,7 @@
     const panelRecs = fg.panels;
     let fx0 = 1e9, fx1 = -1e9, fz0 = 1e9, fz1 = -1e9;
 
-    for (let ri = 0; ri < cleanRuns.length; ri++) {
+    for (let ri = 0; ri < cleanRuns.length; ri++) { yield* rest();
       const r = cleanRuns[ri];
       const x0 = r[0], z0 = r[1], x1 = r[2], z1 = r[3];
       const L = Math.hypot(x1 - x0, z1 - z0);
@@ -3977,7 +3999,7 @@
       const n = Math.max(1, Math.round(L / STEP));
       const segL = L / n;
       const runPosts = new Array(n + 1);
-      for (let i = 0; i <= n; i++) {
+      for (let i = 0; i <= n; i++) { yield* rest();
         const px = x0 + (x1 - x0) * i / n, pz = z0 + (z1 - z0) * i / n;
         if (px < fx0) fx0 = px; if (px > fx1) fx1 = px;
         if (pz < fz0) fz0 = pz; if (pz > fz1) fz1 = pz;
@@ -3990,7 +4012,7 @@
         runPosts[i] = pr;
       }
 
-      for (let i = 0; i < n; i++) {
+      for (let i = 0; i < n; i++) { yield* rest();
         const bx0 = x0 + (x1 - x0) * i / n, bz0 = z0 + (z1 - z0) * i / n;
         const bx1 = x0 + (x1 - x0) * (i + 1) / n, bz1 = z0 + (z1 - z0) * (i + 1) / n;
         const lmx = (bx0 + bx1) * 0.5, lmz = (bz0 + bz1) * 0.5;
@@ -4072,7 +4094,7 @@
     }
     grp.userData.fencePanels = panelRecs;
     return grp;
-  };
+  });
 
   /* TRAFFIC CONES + WHEEL CHOCKS: instanced. */
   P.cones = function (parent, pts) {
@@ -4258,7 +4280,7 @@
   /* build the terminal into F. ctx: { F, root, solid(lx,lz,w,d,y0,y1),
      plat(lx,lz,w,d,top), door(lx,lz,w,nx,nz), seat(lx,y,lz,face,cushion),
      post(spec), name } */
-  P.terminal = function (T, ctx) {
+  P.terminal = parts(function* (T, ctx) {
     const pl = P.terminalPlan(T);
     const F = ctx.F, root = ctx.root;
     const x0 = pl.x0, x1 = pl.x1, z0 = pl.z0, z1 = pl.z1, W = pl.W, D = pl.D, cx = (x0 + x1) / 2;
@@ -4281,7 +4303,7 @@
       const slabs = well
         ? [[fx0, fx1, fz0, well.z0], [fx0, fx1, well.z1, fz1], [fx0, well.x0, well.z0, well.z1], [well.x1, fx1, well.z0, well.z1]]
         : [[fx0, fx1, fz0, fz1]];
-      for (const r of slabs) {
+      for (const r of slabs) { yield* rest();
         floorG.push(put(boxM(r[1] - r[0], 0.08, r[3] - r[2], 2), (r[0] + r[1]) / 2, MY + 0.02, (r[2] + r[3]) / 2));
         clad.push(put(boxM(r[1] - r[0], 0.4, r[3] - r[2], 1), (r[0] + r[1]) / 2, MY - 0.24, (r[2] + r[3]) / 2));
         ctx.plat((r[0] + r[1]) / 2, (r[2] + r[3]) / 2, r[1] - r[0], r[3] - r[2], MY + 0.06);
@@ -4296,7 +4318,7 @@
       const railSegs = W >= 80
         ? [[x0 + 0.3, gapA], [gapB, st.x + 7 - 2.8], [st.x + 7 + 2.8, x1 - 0.3]]
         : [[x0 + 0.3, gapA], [gapB, x1 - 0.3]];
-      for (const seg of railSegs) {
+      for (const seg of railSegs) { yield* rest();
         if (seg[1] - seg[0] < 0.2) continue;
         if (ctx.glass) {
           ctx.glass(G, (seg[0] + seg[1]) / 2, MY + 0.55, zm - 0.3, seg[1] - seg[0], 1.05, 0.05, { solid: true, maxBayW: 2.6 });
@@ -4307,18 +4329,18 @@
         steel.push(put(new THREE.BoxGeometry(seg[1] - seg[0], 0.06, 0.08), (seg[0] + seg[1]) / 2, MY + 1.1, zm - 0.3));
       }
       // soffit lights under the gate floor
-      for (let x = x0 + 4; x < x1 - 2; x += 6) for (let z = z0 + 3; z < zm - 1; z += 6) {
+      for (let x = x0 + 4; x < x1 - 2; x += 6) for (let z = z0 + 3; z < zm - 1; z += 6) { yield* rest();
         if (well && x > well.x0 - 0.6 && x < well.x1 + 0.6 && z > well.z0 - 0.6 && z < well.z1 + 0.6) continue;
         lit.push(put(new THREE.PlaneGeometry(1.0, 1.0), x, MY - 0.45, z, 0, Math.PI / 2));
       }
       // columns carrying the gate floor
-      for (let x = x0 + 9; x < x1 - 4; x += 18) for (const z of [z0 + (zm - z0) * 0.5]) {
+      for (let x = x0 + 9; x < x1 - 4; x += 18) for (const z of [z0 + (zm - z0) * 0.5]) { yield* rest();
         steel.push(put(new THREE.CylinderGeometry(0.3, 0.3, MY - 0.44, 14), x, (MY - 0.44) / 2, z));
         ctx.solid(x, z, 0.6, 0.6, 0, MY - 0.4);
       }
     }
     // ---- the roof: a long-span curved deck, landside canopy, airside overhang
-    {
+    { yield* rest();
       const RW = W + 6, rcx = cx;
       function vault(up) {
         const g = new THREE.PlaneGeometry(RW, rz1 - rz0, 1, 30);
@@ -4333,7 +4355,7 @@
       roofTop.push(vault(true));
       soffit.push(vault(false));
       for (const z of [rz0, rz1]) dark.push(put(new THREE.BoxGeometry(RW + 0.2, RT + 0.2, 0.3), rcx, yTop(z) - RT / 2, z));
-      for (const sg of [-1, 1]) {
+      for (const sg of [-1, 1]) { yield* rest();
         const g = new THREE.PlaneGeometry(rz1 - rz0, 1, 30, 1);
         g.rotateY(sg * Math.PI / 2);
         g.translate(rcx + sg * RW / 2, 0, (rz0 + rz1) / 2);
@@ -4343,7 +4365,7 @@
         dark.push(g);
       }
       // downlights on a 4.5 m grid across the whole soffit
-      for (let x = x0 - 1; x < x1 + 2; x += 4.5) for (let z = rz0 + 1.5; z < rz1 - 0.5; z += 4.5) {
+      for (let x = x0 - 1; x < x1 + 2; x += 4.5) for (let z = rz0 + 1.5; z < rz1 - 0.5; z += 4.5) { if (z < rz0 + 2) yield* rest();
         lit.push(put(new THREE.PlaneGeometry(0.42, 0.42), x, ySof(z) - 0.03, z, 0, Math.PI / 2));   // facing down
       }
       // rooflights: a strip of glazing along the crown
@@ -4354,7 +4376,7 @@
       steel.push(put(boxM(7, 1.4, 4, 1), cx + W * 0.24, yTop(crown - 5) + 0.7, crown - 5));
       // TREE COLUMNS: a trunk to 2/3 height, four raking branches to the deck
       const rows = [pl.treeZ];
-      for (let x = x0 + 12; x < x1 - 6; x += 24) for (const z of rows) {
+      for (let x = x0 + 12; x < x1 - 6; x += 24) for (const z of rows) { yield* rest();
         const yt = ySof(z) * 0.6;
         steel.push(put(new THREE.CylinderGeometry(0.34, 0.42, yt, 16), x, yt / 2, z));
         for (const bx of [-1, 1]) for (const bz of [-1, 1]) {
@@ -4364,7 +4386,7 @@
         ctx.solid(x, z, 0.9, 0.9, 0, yt);
       }
       // the canopy's own columns at the kerb edge
-      for (let x = x0 + 6; x < x1 - 2; x += 18) {
+      for (let x = x0 + 6; x < x1 - 2; x += 18) { yield* rest();
         const zc = rz1 - 1.2;
         steel.push(put(new THREE.CylinderGeometry(0.22, 0.26, ySof(zc), 12), x, ySof(zc) / 2, zc));
         ctx.solid(x, zc, 0.5, 0.5, 0, ySof(zc));
@@ -4372,10 +4394,10 @@
     }
     // ---- facades
     const BAY = 1.5;
-    function curtain(z, out, gaps, yTopFn, yBase) {
+    function* curtain(z, out, gaps, yTopFn, yBase) {
       // gaps: [[xa, xb, y0, y1]] openings (door-sets) in this face
       const n = Math.round((W - 1.2) / BAY);
-      for (let i = 0; i <= n; i++) {
+      for (let i = 0; i <= n; i++) { yield* rest();
         const x = x0 + 0.6 + i * ((W - 1.2) / n);
         const yt = yTopFn(z);
         let inGap = false;
@@ -4383,30 +4405,30 @@
         const y0 = inGap ? gaps.find(function (g) { return x > g[0] && x < g[1]; })[3] : yBase;
         frame.push(put(new THREE.BoxGeometry(0.09, yt - y0, 0.22), x, (yt + y0) / 2, z + out * 0.06));
       }
-      for (let y = yBase + 3.3; y < yTopFn(z) - 0.5; y += 3.3) {
+      for (let y = yBase + 3.3; y < yTopFn(z) - 0.5; y += 3.3) { yield* rest();
         // (a rail stops at an opening it would cross)
         const cut = gaps.filter(function (g) { return g[2] < y && y < g[3] - 0.01; }).sort(function (a, b) { return a[0] - b[0]; });
         let xa = x0 + 0.6;
-        for (const g of cut.concat([[x1 - 0.6, x1 - 0.6]])) {
+        for (const g of cut.concat([[x1 - 0.6, x1 - 0.6]])) { yield* rest();
           if (g[0] - xa > 0.1) frame.push(put(new THREE.BoxGeometry(g[0] - xa, 0.1, 0.2), (xa + g[0]) / 2, y, z + out * 0.06));
           xa = Math.max(xa, g[1]);
         }
       }
       // REAL breakable Executive-grade curtain-wall glass panes between door gaps
       // and over door transoms — each pane owns its own breakable collider!
-      const xs = [x0 + 0.6];
+      yield* rest(); const xs = [x0 + 0.6];
       const gs = gaps.filter(function (g) { return g[2] <= yBase + 0.01; }).sort(function (a, b) { return a[0] - b[0]; });
       for (const g of gs) { xs.push(g[0], g[1]); }
       xs.push(x1 - 0.6);
       const yt = yTopFn(z);
-      for (let i = 0; i < xs.length; i += 2) {
+      for (let i = 0; i < xs.length; i += 2) { yield* rest();
         const a = xs[i], b = xs[i + 1];
         if (b - a > 0.1) {
           if (ctx.glass) ctx.glass(G, (a + b) / 2, yBase + (yt - yBase) / 2, z, b - a, yt - yBase - 0.16, 0.06, { solid: true, maxBayW: 2.6, maxBayH: 3.3 });
           else glassG.push(put(new THREE.BoxGeometry(b - a, yt - yBase - 0.2, 0.03), (a + b) / 2, yBase + (yt - yBase) / 2, z));
         }
       }
-      for (const g of gs) {
+      for (const g of gs) { yield* rest();
         // transom glass over a door-set
         if (yt - g[3] > 0.25) {
           if (ctx.glass) ctx.glass(G, (g[0] + g[1]) / 2, g[3] + (yt - g[3]) / 2, z, g[1] - g[0], yt - g[3] - 0.16, 0.06, { solid: true, maxBayW: 2.6, maxBayH: 3.3 });
@@ -4417,7 +4439,7 @@
       {
         // the sill rail, broken at every opening that reaches the floor
         let xa = x0 + 0.6;
-        for (const g of gs.concat([[x1 - 0.6, x1 - 0.6]])) {
+        for (const g of gs.concat([[x1 - 0.6, x1 - 0.6]])) { yield* rest();
           if (g[0] - xa > 0.1) frame.push(put(new THREE.BoxGeometry(g[0] - xa, 0.14, 0.24), (xa + g[0]) / 2, yBase + 0.07, z + out * 0.06));
           xa = Math.max(xa, g[1]);
         }
@@ -4427,7 +4449,7 @@
     const ENT = (T.entrances && T.entrances.length) ? T.entrances : [cx - W * 0.3, cx, cx + W * 0.3];
     const DW = 4.0, DH = 2.7;
     const landGaps = ENT.map(function (x) { return [x - DW / 2, x + DW / 2, 0, DH]; });
-    curtain(z1, 1, landGaps, ySof, 0);
+    yield* curtain(z1, 1, landGaps, ySof, 0);
     // airside: two levels — the ground floor is glazed, the gate floor
     // glazed with the bridge doors; one level — ground doors to the apron
     const GD = (T.gateDoors || []).concat(pl.arr && pl.arr.door != null ? [pl.arr.door] : []);
@@ -4436,19 +4458,19 @@
     const groundAllSolid = two && pl.airSolid && pl.airSolid.length === 1 && pl.airSolid[0][0] <= x0 + 1 && pl.airSolid[0][1] >= x1 - 1;
     const bridgeGaps = (T.bridges || []).map(function (b) { return [b.doorX - 1.2, b.doorX + 1.2, MY + 0.05, MY + 2.5]; });
     if (two) {
-      if (!groundAllSolid) curtain(z0, -1, airGround, function () { return MY - 0.45; }, 0);
-      curtain(z0, -1, bridgeGaps, ySof, MY + 0.05);
+      if (!groundAllSolid) yield* curtain(z0, -1, airGround, function () { return MY - 0.45; }, 0);
+      yield* curtain(z0, -1, bridgeGaps, ySof, MY + 0.05);
       // the gate floor's edge band: its top just under the floor's (it stood
       // 0.19 m proud, a kerb across every bridge door that nothing stood on)
       clad.push(put(boxM(W, 0.69, 0.3, 1), cx, MY - 0.305, z0));
       ctx.plat(cx, z0, W, 0.3, MY + 0.04);
     } else {
-      curtain(z0, -1, airGround, ySof, 0);
+      yield* curtain(z0, -1, airGround, ySof, 0);
     }
     // gables: precast panels with a vertical glazed strip
-    for (const x of [x0, x1]) {
+    for (const x of [x0, x1]) { yield* rest();
       const n = Math.max(2, Math.round(D / 6));
-      for (let i = 0; i < n; i++) {
+      for (let i = 0; i < n; i++) { yield* rest();
         const za = z0 + D * i / n, zb = z0 + D * (i + 1) / n;
         const h = ySof((za + zb) / 2);
         clad.push(put(boxM(0.4, h, zb - za - 0.03, 1), x, h / 2, (za + zb) / 2));
@@ -4495,7 +4517,7 @@
     // ---- THE STAIR to the gate floor (two levels): treads are platforms
     if (two) {
       const st = pl.stair;
-      for (let k = 0; k < st.n; k++) {
+      for (let k = 0; k < st.n; k++) { yield* rest();
         const y = (k + 1) * st.rise;
         const z = st.zTop + (st.n - k - 0.5) * st.going;
         clad.push(put(boxM(st.w, 0.12, st.going + 0.02, 1), st.x, y - 0.06, z));
@@ -4503,10 +4525,10 @@
       }
       // stringers + glass balustrades each side
       const zA = st.zTop + st.n * st.going, zB = st.zTop;
-      for (const sg of [-1, 1]) {
+      for (const sg of [-1, 1]) { yield* rest();
         steel.push(member(st.x + sg * st.w / 2, 0, zA, st.x + sg * st.w / 2, MY, zB, 0.12, 0.35));
         glassG.push(member(st.x + sg * (st.w / 2 + 0.05), 0.55, zA, st.x + sg * (st.w / 2 + 0.05), MY + 0.55, zB, 0.03, 1.0));
-        for (let k = 0; k < st.n; k += 2) {
+        for (let k = 0; k < st.n; k += 2) { yield* rest();
           const z = st.zTop + (st.n - k - 0.5) * st.going, y = (k + 1) * st.rise;
           ctx.solid(st.x + sg * (st.w / 2 + 0.1), z, 0.2, st.going * 2 + 0.05, 0, y + 1.1);
         }
@@ -4527,9 +4549,9 @@
       }, true);
       tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
       const gs = [];
-      for (let i = 0; i < signFaces.length; i++) {
+      for (let i = 0; i < signFaces.length; i++) { yield* rest();
         const f = signFaces[i];
-        for (const side of [1, -1]) {
+        for (const side of [1, -1]) { yield* rest();
           const q = new THREE.PlaneGeometry(1.4, 1.4);
           const uv = q.attributes.uv;
           for (let k = 0; k < uv.count; k++) uv.setX(k, (i + uv.getX(k)) / signFaces.length);
@@ -4542,13 +4564,13 @@
       }
       const sm = new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex });
       P.glow(sm, 0.4, 1.0, root);
-      addMerged(G, gs, sm, {});
+      yield* merged(G, gs, sm, {});
     }
     // ---- EVERYTHING THAT STANDS INSIDE: check-in, the baggage halls, reclaim,
     //      security, the lounges, the cafes, the toilets (city/airport_fitout.js)
     const posts = [];
     if (P.fitTerminal) {
-      const fit = P.fitTerminal({ ap: ctx.ap, pl: pl, ctx: ctx, G: G, root: root, ySof: ySof, gates: gates });
+      const fit = yield* P.fitTerminal.steps({ ap: ctx.ap, pl: pl, ctx: ctx, G: G, root: root, ySof: ySof, gates: gates });
       for (const q of fit.posts) posts.push(q);
     }
     // ---- the building's name on the landside fascia
@@ -4564,20 +4586,20 @@
       q.translate(cx, yTop(rz1) - RT / 2, rz1 + 0.17);
       const m = new THREE.MeshLambertMaterial({ map: tex, transparent: true, alphaTest: 0.2, emissive: 0xffffff, emissiveMap: tex });
       P.glow(m, 0.2, 0.9, root);
-      addMerged(G, [q], m, {});
+      yield* merged(G, [q], m, {});
     }
-    addMerged(G, floorG, P.terrazzoMat(), {});
-    addMerged(G, frame, cmat(0x3a414a), { cast: true });
-    addMerged(G, glassG, P.glassMat(0.36), { cast: false, receive: false });
-    addMerged(G, clad, P.plasterMat(0x625e57), { cast: true });
-    addMerged(G, roofTop, P.steelMat(0x5c6268), { cast: true });
-    addMerged(G, soffit, P.woodMat(0x7c6448), {});
-    addMerged(G, dark, cmat(0x2b3037), { cast: true });
-    addMerged(G, steel, P.steelMat(0x646a70), { cast: true });
-    addMerged(G, white, P.steelMat(0x787c80), { cast: true });
-    addMerged(G, lit, lamp(0xfff4dc, 0.35, 1.25, root), {});
+    yield* merged(G, floorG, P.terrazzoMat(), {});
+    yield* merged(G, frame, cmat(0x3a414a), { cast: true });
+    yield* merged(G, glassG, P.glassMat(0.36), { cast: false, receive: false });
+    yield* merged(G, clad, P.plasterMat(0x625e57), { cast: true });
+    yield* merged(G, roofTop, P.steelMat(0x5c6268), { cast: true });
+    yield* merged(G, soffit, P.woodMat(0x7c6448), {});
+    yield* merged(G, dark, cmat(0x2b3037), { cast: true });
+    yield* merged(G, steel, P.steelMat(0x646a70), { cast: true });
+    yield* merged(G, white, P.steelMat(0x787c80), { cast: true });
+    yield* merged(G, lit, lamp(0xfff4dc, 0.35, 1.25, root), {});
     return { group: G, plan: pl, posts: posts, eave: Ye, yTop: yTop, ySof: ySof };
-  };
+  });
 
   /* ==============================================================
      BUILD AN AIRFIELD. `spec` is the airports.js registration spec plus
@@ -4720,17 +4742,18 @@
     // ================= (1) THE GROUND =================
     // one mesh carries the whole movement area and every marking
     const PA = P.painter();
-    {
+    { yield* rest();
       const own = !(axis && spec.bounds);                // its own (turned) rectangle, which its fence encloses; or the bounds it was given
       const x0 = own ? X.x0 : B.minX - ap.x, x1 = own ? X.x1 : B.maxX - ap.x, z0 = own ? X.z0 : B.minZ - ap.z, z1 = own ? X.z1 : B.maxZ - ap.z;
       // (ground: its lawns, where its land is not one rectangle)
-      for (const [a, b, c, d] of spec.ground || [[x0, z0, x1, z1]]) {
+      for (const [a, b, c, d] of spec.ground || [[x0, z0, x1, z1]]) { yield* rest();
         PA.box(a, b, c, d, spec.grass || C.GRASS);
         if (!spec.grass) for (let z = Math.ceil(b / 28) * 28; z < d - 14; z += 28) PA.box(a, z, c, z + 14, C.GRASS_MOW, 0.07);      // (sand is not mown)
       }
-      P.paintField(PA, ap, L);
+      yield* P.paintField.steps(PA, ap, L); yield* rest();
       if (spec.paint) { try { spec.paint(PA, L, ap); } catch (e) { console.error("[airfield] paint", ap.id, e); } }
-      const m = new THREE.Mesh(PA.geometry(), P.surfaceMaterial({ rwy: [-H0, H0, 0, RW / 2], panel: 5, tdz: P.runwayRules.aimingPoint(H0 * 2).at + 50 }));
+      yield* rest(); const pg = yield* PA.laid(); yield* rest();
+      const m = new THREE.Mesh(pg, P.surfaceMaterial({ rwy: [-H0, H0, 0, RW / 2], panel: 5, tdz: P.runwayRules.aimingPoint(H0 * 2).at + 50 }));
       m.position.set(ap.x, 0.03, ap.z); m.rotation.y = yaw; m.renderOrder = -20;
       // (turned: continent.js must not carve its bounding box out of the country, and no relief comes up through it)
       if (own) { m.userData.nonRectSurface = true; if (CBZ.terrainFlattenUnder) CBZ.terrainFlattenUnder({ name: "airfield " + ap.id, minX: B.minX, maxX: B.maxX, minZ: B.minZ, maxZ: B.maxZ }); }
@@ -4743,11 +4766,11 @@
     }
     /* THE ONE PAINT API: anything that belongs painted on this field (the airside service roads, a kerb line) is painted
        INTO its ground in local metres, never laid on top of it as a ribbon. */
-    ap.paint = function (fn) {
+    ap.paint = parts(function* (fn) {
       if (typeof fn !== "function") return;
       try { fn(PA); } catch (e) { console.error("[airfield] paint", e); }
-      ap.surface.geometry.dispose(); PA.geometry(ap.surface.geometry);
-    };
+      yield* rest(); const old = ap.surface.geometry; ap.surface.geometry = yield* PA.laid(); old.dispose();
+    });
 
     // ================= (2) THE FIELD GROUP =================
     const F = new THREE.Group();
@@ -4840,39 +4863,39 @@
     }
 
     // ================= (3) LIGHTS =================
-    {
+    { yield* rest();
       const edge = [], inset = [];
       // runway edge: white, 60 m max spacing, both ends included
       const n = Math.ceil((2 * H0) / REAL.edgeLightStep);
-      for (let i = 0; i <= n; i++) {
+      for (let i = 0; i <= n; i++) { yield* rest();
         const x = -H0 + (2 * H0) * i / n;
         const fromEnd = Math.min(x + H0, H0 - x);
         const k = (2 * H0 > 1800 && fromEnd < 600) ? "y" : "w";
         edge.push([x, -RW / 2 - 1.5, k], [x, RW / 2 + 1.5, k]);
       }
       // threshold (green, outboard) and runway end (red, inboard), 3 m spacing
-      for (const e of ap.ends) {
+      for (const e of ap.ends) { yield* rest();
         const m = Math.floor(RW / 3);
-        for (let k = 0; k <= m; k++) {
+        for (let k = 0; k <= m; k++) { yield* rest();
           const z = -RW / 2 + RW * k / m;
           edge.push([e.sign * (H0 + 1.2), z, "g"]);
           edge.push([e.sign * (H0 - 1.2), z + RW / (2 * m) * (k < m ? 1 : -1), "r"]);
         }
       }
       // runway centreline, inset every 15 m: white, then alternating, then red
-      for (let x = -H0 + 7.5; x < H0 - 7; x += REAL.clLightStep) {
+      for (let x = -H0 + 7.5; x < H0 - 7; x += REAL.clLightStep) { yield* rest();
         const d = Math.min(x + H0, H0 - x), idx = Math.round((x + H0) / REAL.clLightStep);
         const k = d < 300 ? "r" : d < 900 ? (idx % 2 ? "r" : "w") : "w";
         inset.push([x + 0.6, 0, k]);
       }
       // taxiway: blue edge on the runway side, green inset centreline
-      for (let x = L.taxiX0 + 15; x <= L.taxiX1 - 15; x += 30) {
+      for (let x = L.taxiX0 + 15; x <= L.taxiX1 - 15; x += 30) { yield* rest();
         let clear = true;
         for (const c of L.conns) if (Math.abs(x - c) < TW / 2 + 20) clear = false;
         if (clear) edge.push([x, L.taxiZ - TW / 2 - 1.2, "b"]);
         inset.push([x, L.taxiZ, "g"]);
       }
-      for (const c of L.conns) {
+      for (const c of L.conns) { yield* rest();
         for (const s of [-1, 1]) for (let z = RW / 2 + 25; z < L.taxiZ - TW / 2 - 18; z += 15) edge.push([c + s * (TW / 2 + 1.2), z, "b"]);
         for (let z = RW / 2 + 30; z < L.taxiZ - 25; z += 15) inset.push([c, z, z < holdZ ? (Math.round(z / 15) % 2 ? "y" : "g") : "g"]);
         // the stop bar at the holding position: red, inset, every 3 m across
@@ -4880,8 +4903,8 @@
       }
       // stand lead-in: green inset centreline to the stop
       for (const st of stands) for (let z = L.taxiZ + 40; z < st.stopZ - 2; z += 7.5) inset.push([st.lx, z, "g"]);
-      P.edgeLights(F, edge, root).name = "airfield-lights:" + ap.id;
-      P.insetLights(F, inset, root);
+      (yield* P.edgeLights.steps(F, edge, root)).name = "airfield-lights:" + ap.id;
+      yield* P.insetLights.steps(F, inset, root);
       // the same lamps as the field's LOD lights (core/lodlights.js): the
       // runway reads from the air, kilometres out, the way a real one does
       if (CBZ.lodLights) {
@@ -4892,7 +4915,7 @@
       }
       // PAPI at the aiming point of each end, on the pilot's left
       const plan = P.runwayPlan(H0 * 2, RW);
-      for (const e of ap.ends) {
+      for (const e of ap.ends) { yield* rest();
         const sg = e.sign; if (spec.papi && sg !== spec.papi) continue;      // (a taxiway close by on the one side)
         P.papi(F, { x: sg * (H0 - plan.aim.at - 20), z: sg * (RW / 2), outx: 0, outz: sg, facex: sg, facez: 0 }, root);
       }
@@ -4900,10 +4923,10 @@
 
     yield;
     // ================= (4) SIGNS =================
-    {
+    { yield* rest();
       const list = [];
       const rn = ap.runwayName.replace("/", "-");
-      for (let i = 0; i < L.conns.length; i++) {
+      for (let i = 0; i < L.conns.length; i++) { yield* rest();
         const c = L.conns[i];
         // pilot heading -Z to the runway: the sign stands on his left (-X), facing him
         list.push({ x: c - TW / 2 - 7, z: holdZ + 2, rot: 0, panels: [["mand", rn], ["loc", "A" + (i + 1)]] });
@@ -4911,7 +4934,7 @@
         // leaving the runway: on the pilot's left heading +Z
         list.push({ x: c + TW / 2 + 7, z: RW / 2 + 35, rot: Math.PI, panels: [["loc", "A" + (i + 1)]] });
       }
-      P.signs(F, list, root);
+      yield* P.signs.steps(F, list, root);
     }
 
     yield;
@@ -4993,7 +5016,7 @@
       },
       post: function (p) { staffPosts.push(p); },
     };
-    const term = P.terminal(T, tctx);
+    const term = yield* P.terminal.steps(T, tctx);
     ap.terminal = { plan: term.plan, eave: term.eave, group: term.group, y: term.plan.mezzY };
     for (const p of term.posts) staffPosts.push(p);
 
@@ -5033,7 +5056,7 @@
       return { lx: l.lx, lz: l.lz, y: (grp.position.y || 0) + (cab.floorTop || 3.4) };
     }
     ap.doorOf = doorOf;
-    for (let i = 0; i < ap.gates.length; i++) {
+    for (let i = 0; i < ap.gates.length; i++) { yield* rest();
       const g = ap.gates[i], st = stands[i];
       st.gate = g;
       g.stand = st;
@@ -5075,7 +5098,7 @@
     // when it leaves — rebuilt on the change (a few merges, a few times a
     // flight), with their walkable deck swapped with them
     ap.bridges = [];
-    for (const st of stands) {
+    for (const st of stands) { yield* rest();
       if (!st.bridge) continue;
       const b = {
         st: st, gate: st.gate, group: null, cols: [], plats: [], docked: null,
@@ -5083,7 +5106,17 @@
         // head-of-stand road that runs under the bridges
         ax: st.bridge.doorX, az: T.z0 - 2.4, ya: tplan.mezzY + 0.06,
       };
-      b.build = function (dock, door) {
+      // (the new one is made first, a piece a frame, and then stands where the old one stood)
+      b.build = parts(function* (dock, door) {
+        const dl = door || b.gate.doorL;
+        // retracted: the cab parked 5 m short of where a door would be
+        const pull = dock ? 0.35 : 5.5;
+        const o = {
+          ax: b.ax, az: b.az, ya: b.ya, wnx: 0, wnz: -1,
+          bx: dl.lx + pull, bz: dl.lz, yb: dock ? dl.y : dl.y + 0.3, nx: 1, nz: 0,
+          worldYaw: yaw, worldPt: function (px, pz) { const wp = toW(px, pz); return [wp.x, wp.z]; },
+        };
+        const jb = yield* P.jetBridge.steps(F, o, root);
         if (b.group) { F.remove(b.group); b.group.traverse(function (o) { if (o.geometry) o.geometry.dispose(); }); b.group = null; }
         if (b.glassRecs && b.glassRecs.length && CBZ.cityGlassRecs) {
           const dead = new Set(b.glassRecs);
@@ -5093,15 +5126,6 @@
         for (const c of b.cols) { const k = CBZ.colliders.indexOf(c); if (k >= 0) CBZ.colliders.splice(k, 1); }
         for (const p of b.plats) { const k = CBZ.platforms ? CBZ.platforms.indexOf(p) : -1; if (k >= 0) CBZ.platforms.splice(k, 1); }
         b.cols = []; b.plats = [];
-        const dl = door || b.gate.doorL;
-        // retracted: the cab parked 5 m short of where a door would be
-        const pull = dock ? 0.35 : 5.5;
-        const o = {
-          ax: b.ax, az: b.az, ya: b.ya, wnx: 0, wnz: -1,
-          bx: dl.lx + pull, bz: dl.lz, yb: dock ? dl.y : dl.y + 0.3, nx: 1, nz: 0,
-          worldYaw: yaw, worldPt: function (px, pz) { const wp = toW(px, pz); return [wp.x, wp.z]; },
-        };
-        const jb = P.jetBridge(F, o, root);
         b.group = jb.group;
         b.glassRecs = jb.glassRecs || [];
         for (const d of jb.deck) plat(d[0], d[1], d[2], d[3], d[4], 0, b.plats);
@@ -5111,8 +5135,8 @@
         b.jb = jb;
         b.docked = dock;
         if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
-      };
-      b.build(!!b.gate.occupant, b.gate.parkedGroup ? doorOf(b.gate.parkedGroup) : null);
+      });
+      yield* b.build.steps(!!b.gate.occupant, b.gate.parkedGroup ? doorOf(b.gate.parkedGroup) : null);
       ap.bridges.push(b);
     }
     // the dock watcher: an aeroplane standing still on the stand, nose in
@@ -5121,6 +5145,7 @@
       const watch = function (dt) {
         if (CBZ.game && CBZ.game.mode !== "city") return;
         if (!F.parent) return;
+        for (const b of ap.bridges) if (b.job) { TIRED(true); if (b.job.next().done) b.job = null; break; }
         acc += dt || 0;
         if (acc < 1.0) return;
         acc = 0;
@@ -5134,7 +5159,7 @@
             dh = Math.atan2(Math.sin(dh), Math.cos(dh));
             here = d < 1.5 && Math.abs(dh) < 0.1 && !occ._underway;      // (it draws back before the aeroplane is pushed out)
           }
-          if (here !== !!b.docked) b.build(here, here ? doorOf(grp) : null);
+          if (here !== !!b.docked && !b.job) b.job = b.build.steps(here, here ? doorOf(grp) : null);
           // where a passenger stepping off the aeroplane lands: the bridge cab
           if (grp) grp.userData.bridgeDock = here ? { x: toW(b.jb.cab.x, b.jb.cab.z).x, z: toW(b.jb.cab.x, b.jb.cab.z).z, y: b.jb.cab.y } : null;
         }
@@ -5143,7 +5168,7 @@
     }
     // business jets on the GA ramp
     if (K && K.jet && K.boardable && spec.jets) {
-      for (let i = 0; i < spec.jets.length; i++) {
+      for (let i = 0; i < spec.jets.length; i++) { yield* rest();
         const j = spec.jets[i];
         const w = toW(j.lx, j.lz);
         const hd = yaw + (j.heading == null ? -Math.PI / 2 : j.heading);
@@ -5153,7 +5178,7 @@
             K.boardable(grp, w.x, w.z, hd, 14, 12, "Private Jet");
             ap.parked.push(grp);
           };
-          if (fleetLater()) laterFleet.push({ x: w.x, z: w.z, place: placeJet, type: "bizjet" }); else placeJet();
+          if (fleetLater()) laterFleet.push({ x: w.x, z: w.z, place: placeJet, type: "bizjet" }); else { if (CBZ.airframes && CBZ.airframes.templateSteps) yield* CBZ.airframes.templateSteps("bizjet"); placeJet(); }
         } catch (e) {}
       }
     }
@@ -5201,7 +5226,7 @@
       const t = spec.tower;
       const H = t.H || 24, AP = 3.0, CHF = 4.4, BW = 12, BD = 10, BH = 7, VW = 1.9, VH = 2.5;
       const TP = P.climbTowerPlan(H, AP, 0.3);
-      const tw = P.tower(F, t.lx, t.lz, {
+      const tw = yield* P.tower.steps(F, t.lx, t.lz, {
         H: H, apothem: AP, cabHalf: CHF, cabH: 3.4, base: { w: BW, d: BD, h: BH, door: { w: VW, h: VH } }, slot: true, plinth: false,
         door: { w: 1.2, h: 2.4 }, floorHoles: TP.holes,
         worldYaw: yaw, worldPt: function (lx2, lz2) { const wp = toW(t.lx + lx2, t.lz + lz2); return [wp.x, wp.z]; },
@@ -5211,7 +5236,7 @@
       if (CBZ.baseFitout && CBZ.baseFitout.towerCab && tw && tw.group) CBZ.baseFitout.towerCab(tw.group, function () { return { x: 0, y: 0, z: 0 }; }, 0, H + 0.03, 0, 4.1, TP.holes);
       // the pavilion's walls round its vestibule, the stair, the shaft's walls,
       // the core, the cab floor, its knee wall and the well's rail
-      if (tw && tw.group) P.climbTower(tw.group, { H: H, apothem: AP, wall: 0.3, cabHalf: CHF, door: { w: 1.2, h: 2.4 }, plan: TP,
+      if (tw && tw.group) yield* P.climbTower.steps(tw.group, { H: H, apothem: AP, wall: 0.3, cabHalf: CHF, door: { w: 1.2, h: 2.4 }, plan: TP,
         base: { w: BW, d: BD, h: BH, door: { w: VW, h: VH } }, vestibule: { w: VW, z1: BD / 2 + 0.9 },
         toW: function (u, v) { return toW(t.lx + u, t.lz + v); }, yaw: yaw || 0, y0: 0, owner: "tower:" + ap.id, root: root });
       // the cab roof
@@ -5221,9 +5246,9 @@
     yield;
     // ================= (8) THE FENCE =================
     if (spec.fence && spec.fence.runs) {
-      const buildFieldFence = function () {
+      const buildFieldFence = function* () {
         if (!F.parent) return;
-        P.fence(F, spec.fence.runs, {
+        yield* P.fence.steps(F, spec.fence.runs, {
           height: spec.fence.height || 2.4,
           center: spec.fence.center || { x: 0, z: L.taxiZ },
           id: ap.id + ":fence",
@@ -5232,13 +5257,13 @@
           roadGap: true,
         });
       };
-      if (!(CBZ.roadGapAfterRoads && CBZ.roadGapAfterRoads(buildFieldFence))) buildFieldFence();
+      if (!(CBZ.roadGapAfterRoads && CBZ.roadGapAfterRoads(function () { drain(buildFieldFence()); }))) yield* buildFieldFence();
     }
 
     // ================= (9) STAFF + SEATED TRAVELLERS (deferred) =================
     if (CBZ.cityStaffVenue) { try { CBZ.cityStaffVenue("airport:" + ap.id, { stations: staffPosts.length, note: "check-in and gates" }); } catch (e) {} }
     if (CBZ.cityStaffPost) {
-      for (const p of staffPosts) {
+      for (const p of staffPosts) { yield* rest();
         const w = toW(p.lx, p.lz);
         try {
           CBZ.cityStaffPost({
@@ -5307,7 +5332,7 @@
       const legs = [];
       if (Math.abs(spec.road.z - kerb.z) > 24) legs.push({ vertical: true, x: kerb.x, z0: kerb.z, z1: spec.road.z });
       if (Math.abs(spec.road.x - kerb.x) > 24) legs.push({ vertical: false, z: spec.road.z, x0: kerb.x, x1: spec.road.x });
-      for (let i = 0; i < legs.length; i++) {
+      for (let i = 0; i < legs.length; i++) { yield* rest();
         const Lg = legs[i];
         const midX = Lg.vertical ? Lg.x : (Lg.x0 + Lg.x1) / 2;
         const midZ = Lg.vertical ? (Lg.z0 + Lg.z1) / 2 : Lg.z;
@@ -5339,7 +5364,9 @@
     ap.toWorldL = toW;                   // (before the dressing: its steps place by it)
     if (spec.dressing) {
       const job = { ap: ap, spec: spec, city: city };
-      if (dressedFor === city) dress(job); else pending.push(job);
+      // (that pass is over, or this world has none: it is dressed here and now, as a part of being raised. Asked of the streamer from inside a
+      //  job it was done on the spot, all of it in one frame)
+      if (dressedFor === city) yield* dressParts(ap, spec, city); else pending.push(job);
     }
     return ap;
   });
@@ -5367,16 +5394,14 @@
      radar, ILS, approach lights and apron masts to the streamer as one
      job: built with the world when nothing streams, built before it can be
      seen and parked when the player leaves when it does. */
-  /* IN STEPS (core/citystream.js CBZ.sliceAt with an array): the field
-     group, then one hangar a step (a hangar is ~30 ms of merges), then the
-     small buildings, then the ILS and the approach lights: a 100 ms job on
-     the drive became a handful of frame-sized ones. buildDressing runs them
-     all at once (the whole-world build). */
+  /* IN PIECES (core/citystream.js CBZ.sliceAt, gen): the field group, the
+     hangars, the small buildings, the ILS and the approach lights, each
+     stopping where three milliseconds are up (rest, above). */
   function dressingSteps(ap, spec, city) {
     const d = spec.dressing, root = city.root;
     let D = null;
     const steps = [];
-    steps.push(function () {
+    steps.push(function* () {
       D = new THREE.Group();
       D.position.set(ap.x, 0, ap.z);
       D.rotation.y = ap.yaw;
@@ -5408,15 +5433,16 @@
       });
     }
     // hangars: lamp discs hung under the rafters glow at night
-    for (const h of d.hangars || []) steps.push(function () {
+    for (const h of d.hangars || []) steps.push(function* () {
       const ho = glassOpts(h);
       // (a phone gets the business jet in the big hangar: an airliner's near
       // geometry is the heavier half of an airport's aircraft budget)
       if (ho.aircraft === "narrowbody" && (CBZ.deviceClass === "phone" || CBZ.isMobileDevice)) ho.aircraft = "bizjet";
-      const res = P.hangar(ho);
-      if (res.lamps && res.lamps.length) addMerged(res.group, res.lamps, lamp(0xfff2dc, 0.4, 1.3, D), {});
+      const res = yield* P.hangar.steps(ho);
+      if (res.lamps && res.lamps.length) yield* merged(res.group, res.lamps, lamp(0xfff2dc, 0.4, 1.3, D), {});
       if (res.aircraft && CBZ.airframes && CBZ.airframes.build) {
         try {
+          if (CBZ.airframes.templateSteps) yield* CBZ.airframes.templateSteps(res.aircraft.type);
           const ac = CBZ.airframes.build(res.aircraft.type, { livery: h.livery || null });
           ac.userData.dynamic = true;                    // the batcher must not bake it into the hangar
           ac.userData.inHangar = ap.id;
@@ -5431,10 +5457,10 @@
       }
       put3(res, h.lx, h.lz, h.yaw);
     });
-    steps.push(function () {
-    for (const s of d.sheds || []) put3(P.shed(glassOpts(s)), s.lx, s.lz, s.yaw);
+    steps.push(function* () {
+    for (const s of d.sheds || []) put3(yield* P.shed.steps(glassOpts(s)), s.lx, s.lz, s.yaw);
     if (d.fuel) {
-      const res = put3(P.fuelFarm(d.fuel), d.fuel.lx, d.fuel.lz, d.fuel.yaw);
+      const res = put3(yield* P.fuelFarm.steps(d.fuel), d.fuel.lx, d.fuel.lz, d.fuel.yaw);
       // a tanker loading at the stand: a real vehicle, parked once the city runs
       const st = res.stands && res.stands[0];
       if (st) {
@@ -5444,7 +5470,7 @@
       }
     }
     if (d.fire) {
-      const res = put3(P.fireStation(glassOpts(d.fire), D), d.fire.lx, d.fire.lz, d.fire.yaw);
+      const res = put3(yield* P.fireStation.steps(glassOpts(d.fire), D), d.fire.lx, d.fire.lz, d.fire.yaw);
       const c = Math.cos(d.fire.yaw || 0), s = Math.sin(d.fire.yaw || 0);
       ap.fire = { bays: res.bays.map(function (b) {
         const lx = d.fire.lx + b.x * c + b.z * s, lz = d.fire.lz - b.x * s + b.z * c;
@@ -5452,30 +5478,30 @@
         return { x: w.x, z: w.z, heading: ap.yaw + (d.fire.yaw || 0), open: b.open };
       }) };
     }
-    if (d.carpark) put3(P.carPark(glassOpts(d.carpark), D), d.carpark.lx, d.carpark.lz, d.carpark.yaw);
-    if (d.rental) put3(P.rentalCanopy(glassOpts(d.rental), D), d.rental.lx, d.rental.lz, d.rental.yaw);
-    if (d.asr) put3(P.asr(d.asr, D), d.asr.lx, d.asr.lz, 0);
-    if (d.radome) put3(P.radome(d.radome, D), d.radome.lx, d.radome.lz, 0);
-    if (d.ulds && d.ulds.length) { const u = P.ulds(D, d.ulds); if (u) ap.placeCols(u, 0, 0, 0); }
-    for (const w of d.windsocks || []) P.windsock(D, w[0], w[1], w[2] || 0, D);
-    if (d.masts && d.masts.length) P.apronMasts(D, d.masts, D);
+    if (d.carpark) put3(yield* P.carPark.steps(glassOpts(d.carpark), D), d.carpark.lx, d.carpark.lz, d.carpark.yaw);
+    if (d.rental) put3(yield* P.rentalCanopy.steps(glassOpts(d.rental), D), d.rental.lx, d.rental.lz, d.rental.yaw);
+    if (d.asr) put3(yield* P.asr.steps(d.asr, D), d.asr.lx, d.asr.lz, 0);
+    if (d.radome) put3(yield* P.radome.steps(d.radome, D), d.radome.lx, d.radome.lz, 0);
+    if (d.ulds && d.ulds.length) { const u = yield* P.ulds.steps(D, d.ulds); if (u) ap.placeCols(u, 0, 0, 0); }
+    for (const w of d.windsocks || []) yield* P.windsock.steps(D, w[0], w[1], w[2] || 0, D);
+    if (d.masts && d.masts.length) yield* P.apronMasts.steps(D, d.masts, D);
     });
-    steps.push(function () {
+    steps.push(function* () {
     // ---- ILS: localizer beyond the stop end, glideslope beside the touchdown
     if (d.ils) {
       const e = ap.ends[d.ils.end || 0];               // the landing threshold
       const sg = e.sign;
       const locD = d.ils.locDist || 300, gsOff = d.ils.gsOffset || 120;
-      const loc = P.localizer({ w: Math.min(RW, 36), n: 16 });
+      const loc = yield* P.localizer.steps({ w: Math.min(RW, 36), n: 16 });
       // beyond the OTHER end, facing back down the runway
       put3(loc, -sg * (H0 + locD), 0, sg > 0 ? -Math.PI / 2 : Math.PI / 2);
-      const gs = P.glideslope();
+      const gs = yield* P.glideslope.steps();
       const gside = d.ils.gsSide || -1;
       put3(gs, sg * (H0 - 300), gside * (RW / 2 + gsOff), sg > 0 ? -Math.PI / 2 : Math.PI / 2);
     }
     // ---- approach lighting: MALSR out to 420 m + sequenced flashers, where
     //      the ground and the world let a mast stand
-    for (const a of d.approach || []) {
+    for (const a of d.approach || []) { yield* rest();
       const e = ap.ends[a.end];
       const sg = e.sign;
       const stations = [];
@@ -5504,24 +5530,24 @@
         const W = CBZ.worldPlan;
         return !!(W && W.landAt && W.landAt(w.x, w.z) > 2);
       };
-      for (let dd = REAL.malsrBarStep; dd <= len + 0.1; dd += REAL.malsrBarStep) {
+      for (let dd = REAL.malsrBarStep; dd <= len + 0.1; dd += REAL.malsrBarStep) { yield* rest();
         const lx = sg * (H0 + dd);
-        if (blocked(lx, 0)) continue;
+        yield* rest(); if (blocked(lx, 0)) continue;
         stations.push({ d: dd, x: lx, z: 0, dirx: sg, dirz: 0, y0: inB(lx, 0) ? 0 : -3.5, kind: Math.abs(dd - 300) < 1 ? "cross" : "bar" });
       }
       const nf = a.flashers == null ? REAL.flashers : a.flashers;
-      for (let k = 1; k <= nf; k++) {
+      for (let k = 1; k <= nf; k++) { yield* rest();
         const dd = len + k * REAL.flasherStep, lx = sg * (H0 + dd);
-        if (blocked(lx, 0)) continue;
+        yield* rest(); if (blocked(lx, 0)) continue;
         stations.push({ d: dd, x: lx, z: 0, dirx: sg, dirz: 0, y0: inB(lx, 0) ? 0 : -3.5, kind: "flash" });
       }
-      P.approachLights(D, stations, D);
+      yield* P.approachLights.steps(D, stations, D);
       // the approach lights at distance (core/lodlights.js): the barrettes
       // steady, the flashers a strobe running toward the threshold twice a
       // second (approachLights' own sequence: far one first, 0.35 s run)
       if (CBZ.lodLights) {
         const far = [], fl = stations.filter(function (q) { return q.kind === "flash"; }).sort(function (a2, b2) { return b2.d - a2.d; });
-        for (const q of stations) {
+        for (const q of stations) { yield* rest();
           if (q.kind === "flash") continue;
           const offs = [-1.8, -0.9, 0, 0.9, 1.8];
           if (q.kind === "cross") for (const sgn of [-1, 1]) for (let k = 0; k < 5; k++) offs.push(sgn * (6 + k * 1.5));
@@ -5538,18 +5564,15 @@
     // meshes into vertex-colored merged meshes (~150 -> ~12 calls) while keeping
     // animated lamps/windsocks/radars, glass, and collider refs untouched.
     if (CBZ.mergeStaticSubtree) {
-      CBZ.mergeStaticSubtree(D, "af-merged:" + ap.id);
-      if (ap.group) CBZ.mergeStaticSubtree(ap.group, "af-term:" + ap.id);
+      yield* CBZ.stepped(CBZ.mergeStaticSubtree, CBZ, [D, "af-merged:" + ap.id]);
+      if (ap.group) yield* CBZ.stepped(CBZ.mergeStaticSubtree, CBZ, [ap.group, "af-term:" + ap.id]);
     }
     });
     steps.group = function () { return D; };
     return steps;
   }
-  function buildDressing(ap, spec, city) {
-    const steps = dressingSteps(ap, spec, city);
-    for (const f of steps) f();
-    return steps.group();
-  }
+  // (one part that fails does not take the others with it)
+  function* dressParts(ap, spec, city) { for (const f of dressingSteps(ap, spec, city)) { try { yield* f(); } catch (e) { console.error("[airfield] dressing", ap.id, e); } yield* rest(); } }
 
   function dress(p) {
     const B = p.ap.bounds;
@@ -5557,8 +5580,9 @@
     const rect = { minX: B.minX - pad, maxX: B.maxX + pad, minZ: B.minZ - pad, maxZ: B.maxZ + pad };
     // (a re-run of the freed job starts again at the first step, which
     // makes a new field group: the steps share nothing else)
-    if (CBZ.sliceAt) CBZ.sliceAt(rect, dressingSteps(p.ap, p.spec, p.city), { name: "airfield-dressing:" + p.ap.id, pure: true });
-    else buildDressing(p.ap, p.spec, p.city);
+    const all = function* () { yield* dressParts(p.ap, p.spec, p.city); };
+    if (CBZ.sliceAt) CBZ.sliceAt(rect, function () { drain(all()); }, { name: "airfield-dressing:" + p.ap.id, pure: true, gen: all });
+    else drain(all());
   }
   if (CBZ.addLandmass) {
     CBZ.addLandmass(function (city) {

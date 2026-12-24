@@ -33,7 +33,7 @@
   const THREE = window.THREE;
   const P = CBZ.airfieldParts;
   const cmat = CBZ.cmat || CBZ.mat || function (c) { return new THREE.MeshLambertMaterial({ color: c }); };
-  const CK = P.CHECKIN;
+  const CK = P.CHECKIN, parts = P.parts, rest = P.rest;
   // a phone gets every fixture, without the small loose things on them
   // (read when a terminal is fitted: the device class is not known at parse time)
   let LITE = false;
@@ -315,19 +315,19 @@
      frame: origin = the pier's centreline at the back wall, +z = out into
      the hall. n positions a side at CK.pitch; the collector belt runs down
      the middle and on through the wall behind. */
-  function checkinPier(pen, ctx, signs, n, zone, bagSeed) {
+  function* checkinPier(pen, ctx, signs, n, zone, bagSeed) {
     const L = CK.first + (n - 1) * CK.pitch + CK.head;
     const cb0 = -1.0, cb1 = CK.first + (n - 1) * CK.pitch + 1.75, cbl = cb1 - cb0, cbm = (cb0 + cb1) / 2;
     pen.box("rubber", 0.78, 0.03, cbl, 0, 0.445, cbm);
     pen.box("rubber", 0.74, 0.02, cbl, 0, 0.3, cbm);                          // the return strand
     for (const s of [-1, 1]) pen.box("steel", 0.05, 0.2, cbl, s * 0.42, 0.4, cbm);
-    for (let z = 0.5; z < cb1; z += 1.6) {
+    for (let z = 0.5; z < cb1; z += 1.6) { yield* rest();
       for (const s of [-1, 1]) pen.box("steel", 0.05, 0.32, 0.05, s * 0.42, 0.16, z);
       pen.box("steel", 0.84, 0.04, 0.05, 0, 0.1, z);
     }
     pen.cyl("steel", 0.07, 0.07, 0.8, 0, 0.38, cb1, 10, 0, Math.PI / 2);      // the tail drum
-    for (const s of [-1, 1]) {
-      for (let k = 0; k < n; k++) {
+    for (const s of [-1, 1]) { yield* rest();
+      for (let k = 0; k < n; k++) { yield* rest();
         const z = CK.first + k * CK.pitch;
         // the desk: laminate carcass, a stone shelf to the passenger, the worktop to the agent
         pen.box("lam", 0.03, 0.96, 1.5, s * 2.335, 0.58, z);
@@ -362,7 +362,7 @@
       const g0 = 0.45, g1 = L - 0.28;
       pen.box("frame", 0.26, 0.5, g1 - g0, s * 2.18, 2.72, (g0 + g1) / 2);
       pen.box("lit", 0.1, 0.02, g1 - g0 - 0.6, s * 2.1, 2.46, (g0 + g1) / 2);
-      for (let k = 0; k < n; k++) {
+      for (let k = 0; k < n; k++) { yield* rest();
         pen.box("frame", 0.07, 1.4, 0.07, s * 2.27, 1.78, CK.first + k * CK.pitch - 0.78);
         signs.put(pen, zone + (k + 1 + (s > 0 ? n : 0)), s * 2.315, 2.72, CK.first + k * CK.pitch, 1.3, s > 0 ? Math.PI / 2 : -Math.PI / 2, true, 0.4);
       }
@@ -372,7 +372,7 @@
     }
     for (let k = 0; k < n; k++) pen.box("frame", 4.4, 0.05, 0.05, 0, 2.94, CK.first + k * CK.pitch - 0.78);
     // the head of the pier: a wall across it with the zone letter and the flights
-    pen.tbox("wall", 5.0, 2.98, 0.3, 0, 1.49, L - 0.15);
+    yield* rest(); pen.tbox("wall", 5.0, 2.98, 0.3, 0, 1.49, L - 0.15);
     pen.box("frame", 5.06, 0.1, 0.34, 0, 0.05, L - 0.15);
     signs.put(pen, "CHECK-IN " + zone, 0, 2.52, L + 0.01, 3.4, 0);
     pen.add("fids", new THREE.BoxGeometry(2.6, 1.3, 0.05), 0, 1.5, L + 0.03);
@@ -387,13 +387,13 @@
      the passenger comes from). The X-ray line is on the passenger's left,
      the arch on the right. */
   const LANE = { xr: -1.15, arch: 0.96, bed: 2.9 };
-  function securityLane(pen, ctx, seed) {
+  function* securityLane(pen, ctx, seed) {
     const XR = LANE.xr, BL = LANE.bed, AX = LANE.arch;
-    for (const e of [1, -1]) {
+    for (const e of [1, -1]) { yield* rest();
       const za = e * 1.35, zb = e * (1.35 + BL), zm = (za + zb) / 2;
       for (const s of [-1, 1]) pen.box("steel", 0.04, 0.09, BL, XR + s * 0.36, 0.775, zm);
       for (let z = Math.min(za, zb) + 0.1; z < Math.max(za, zb) - 0.02; z += (LITE ? 0.32 : 0.16)) pen.tube("steel", 0.028, 0.68, XR, 0.79, z, 5, 0, Math.PI / 2);
-      for (const zl of [za + e * 0.3, zb - e * 0.25]) {
+      for (const zl of [za + e * 0.3, zb - e * 0.25]) { yield* rest();
         for (const s of [-1, 1]) {
           pen.box("steel", 0.05, 0.74, 0.05, XR + s * 0.34, 0.37, zl);
           pen.cyl("frame", 0.045, 0.045, 0.02, XR + s * 0.34, 0.01, zl, 8);
@@ -404,14 +404,14 @@
       pen.box("steel", 0.78, 0.1, 0.03, XR, 0.84, zb);                        // the end stop
     }
     // trays: a stack at the start, some on the beds, one with a bag in it
-    for (let i = 0; i < (LITE ? 2 : 6); i++) tray(pen, XR, 0.82 + i * 0.035, 1.35 + BL - 0.4, 0);
+    yield* rest(); for (let i = 0; i < (LITE ? 2 : 6); i++) tray(pen, XR, 0.82 + i * 0.035, 1.35 + BL - 0.4, 0);
     if (!LITE) tray(pen, XR, 0.82, 1.35 + BL - 1.3, 0.04);
     tray(pen, XR, 0.82, 1.35 + BL - 2.05, -0.03);
     tray(pen, XR, 0.82, -(1.35 + BL - 0.9), 0.05);
     pen.box(BAGS[seed % 4], 0.4, 0.22, 0.3, XR, 0.94, 1.35 + BL - 2.05, 0.2);
     pen.box(BAGS[(seed + 2) % 4], 0.36, 0.16, 0.28, XR, 0.91, -(1.35 + BL - 0.9), -0.15);
     // the machine: cabinet on a plinth, the belt through it, the hood with its lead curtains
-    pen.box("frame", 0.94, 0.06, 2.44, XR, 0.03, 0);
+    yield* rest(); pen.box("frame", 0.94, 0.06, 2.44, XR, 0.03, 0);
     pen.box("pale", 1.0, 0.64, 2.5, XR, 0.38, 0);
     pen.box("steel", 0.8, 0.06, 2.9, XR, 0.73, 0);
     pen.box("rubber", 0.7, 0.02, 2.9, XR, 0.77, 0);
@@ -419,7 +419,7 @@
     pen.box("pale", 1.02, 0.14, 2.1, XR, 1.57, 0);
     pen.box("frame", 0.02, 0.44, 1.5, XR + 0.512, 0.38, 0);                   // the service panel
     pen.box("frame", 0.02, 0.44, 1.5, XR - 0.512, 0.38, 0);
-    for (const e of [-1, 1]) {
+    for (const e of [-1, 1]) { yield* rest();
       pen.box("frame", 1.04, 0.08, 0.05, XR, 1.47, e * 1.06);
       for (let i = 0; i < 7; i++) pen.box("rubber", 0.105, 0.66, 0.012, XR - 0.36 + i * 0.12, 1.12, e * 1.0);
       pen.cyl("red", 0.035, 0.035, 0.03, XR + 0.525, 1.0, e * 0.9, 8, 0, Math.PI / 2);   // emergency stop
@@ -428,17 +428,17 @@
     pen.cyl("yellow", 0.045, 0.05, 0.09, XR, 1.685, 0.75, 8);                 // the beacon
     pen.cyl("frame", 0.055, 0.055, 0.02, XR, 1.65, 0.75, 8);
     // the operator, on the far side of the belt: two screens on a post, a shelf, a stool
-    pen.box("frame", 0.05, 1.5, 0.05, XR - 0.72, 0.75, -0.75);
+    yield* rest(); pen.box("frame", 0.05, 1.5, 0.05, XR - 0.72, 0.75, -0.75);
     pen.box("frame", 0.22, 0.02, 0.22, XR - 0.72, 0.01, -0.75);
     pen.box("frame", 0.46, 0.03, 0.7, XR - 0.98, 0.98, -0.75);
     pen.box("frame", 0.14, 0.02, 0.38, XR - 1.02, 1.005, -0.75);
-    for (const dz of [-0.26, 0.26]) {
+    for (const dz of [-0.26, 0.26]) { yield* rest();
       pen.box("frame", 0.04, 0.32, 0.48, XR - 0.76, 1.42, -0.75 + dz);
       pen.box("screen", 0.006, 0.28, 0.44, XR - 0.783, 1.42, -0.75 + dz);
     }
     stool(pen, XR - 1.5, -0.75, 0.72);
     // the walk-through arch: two panels on foot plates, the head unit, zone lights on the far edge
-    for (const s of [-1, 1]) {
+    yield* rest(); for (const s of [-1, 1]) { yield* rest();
       pen.box("pale", 0.13, 2.05, 0.6, AX + s * 0.5, 1.045, 0);
       pen.box("frame", 0.24, 0.03, 0.76, AX + s * 0.5, 0.015, 0);
       pen.box("lit", 0.012, 1.5, 0.03, AX + s * 0.43, 1.15, -0.26);
@@ -447,11 +447,11 @@
     pen.box("frame", 0.3, 0.1, 0.02, AX, 2.17, 0.305);
     pen.box("screen", 0.24, 0.06, 0.006, AX, 2.17, 0.318);
     // nobody squeezes between the machine and the arch
-    pen.box("steel", 0.05, 1.2, 0.05, XR + 0.6, 0.6, 0);
+    yield* rest(); pen.box("steel", 0.05, 1.2, 0.05, XR + 0.6, 0.6, 0);
     pen.box("glass", AX - 0.565 - (XR + 0.63), 1.0, 0.03, (AX - 0.565 + XR + 0.63) / 2, 0.68, 0);
     pen.box("steel", AX - 0.565 - (XR + 0.6), 0.04, 0.05, (AX - 0.565 + XR + 0.6) / 2, 1.2, 0);
     // the search table past the arch, to one side of the way through
-    pen.push(AX + 1.25, 0, -2.3);
+    yield* rest(); pen.push(AX + 1.25, 0, -2.3);
     pen.box("steel", 1.3, 0.04, 0.6, 0, 0.88, 0);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) pen.box("steel", 0.04, 0.86, 0.04, sx * 0.6, 0.43, sz * 0.25);
     pen.box("steel", 1.2, 0.03, 0.5, 0, 0.3, 0);
@@ -569,7 +569,7 @@
     }
     return g;
   }
-  function carousel(pen, ctx, signs, c, dWall, num, seed) {
+  function* carousel(pen, ctx, signs, c, dWall, num, seed) {
     const R = c.w / 2, S = c.l - c.w, TW = 1.05, N = 14;
     const outer = stadium(S, R, N), inner = stadium(S, R - TW, N), lip = stadium(S, R + 0.035, N), kick = stadium(S, R - 0.05, N);
     pen.add("plates", flatRing(outer, inner, 0.44, 0.3));
@@ -580,14 +580,14 @@
     pen.add("steel", P.loft(inner, 0.44, inner, 0.74, 1, true));              // the island's wall
     pen.add("steel", P.cap(inner, 0.74));
     // the feed: an inclined belt from the hatch in the wall down to the island, then a slide to the plates
-    const fx = Math.min(S / 2 - 0.4, 2.2), zA = -dWall, zB = -0.25, yA = 1.42, yB = 1.0;
+    yield* rest(); const fx = Math.min(S / 2 - 0.4, 2.2), zA = -dWall, zB = -0.25, yA = 1.42, yB = 1.0;
     const len = Math.hypot(zB - zA, yA - yB), tilt = Math.atan2(yA - yB, zB - zA);
     pen.push(fx, (yA + yB) / 2, (zA + zB) / 2, 0, tilt, 0);
     pen.box("steel", 0.9, 0.16, len + 0.7, 0, -0.1, -0.35);
     pen.box("rubber", 0.76, 0.02, len + 0.7, 0, -0.01, -0.35);
     for (const s of [-1, 1]) pen.box("steel", 0.04, 0.3, len + 0.7, s * 0.43, 0.06, -0.35);
     pen.pop();
-    for (const z of [zA + 0.9, -R - 0.25]) for (const s of [-1, 1]) {
+    for (const z of [zA + 0.9, -R - 0.25]) for (const s of [-1, 1]) { yield* rest();
       const y = yA + (yB - yA) * (z - zA) / (zB - zA) - 0.18;
       pen.box("steel", 0.06, y, 0.06, fx + s * 0.4, y / 2, z);
     }
@@ -598,8 +598,8 @@
     pen.pop();
     pen.push(fx, 0, zA); hatch(pen, 0.96, 1.08, 1.86); pen.pop();
     // bags riding round
-    const per = 2 * S + 2 * Math.PI * (R - TW / 2), nb = 7;
-    for (let i = 0; i < nb; i++) {
+    yield* rest(); const per = 2 * S + 2 * Math.PI * (R - TW / 2), nb = 7;
+    for (let i = 0; i < nb; i++) { yield* rest();
       let d = ((i * 0.61 + seed * 0.37) % 1) * per, x, z, yaw;
       const rr = R - TW / 2, arc = Math.PI * rr;
       if (d < S) { x = -S / 2 + d; z = rr; yaw = Math.PI / 2; }
@@ -609,7 +609,7 @@
       suitcase(pen, BAGS[(i + seed) % 4], x, 0.45, z, yaw + (i % 2 ? 0.3 : -0.2), true, 0.9 + (i % 3) * 0.08);
     }
     // the belt's number and its flights on a post at the end
-    const tx = -c.l / 2 - 1.1;
+    yield* rest(); const tx = -c.l / 2 - 1.1;
     pen.box("frame", 0.4, 0.03, 0.4, tx, 0.015, 0);
     pen.box("steel", 0.09, 2.5, 0.09, tx, 1.25, 0);
     pen.box("frame", 0.1, 0.62, 1.1, tx, 2.45, 0);
@@ -639,9 +639,9 @@
     pen.box("frame", 0.24, 0.02, 0.46, -0.27, 0.72, 0);
     pen.pop();
   }
-  function trolleyBay(pen, ctx, n) {
+  function* trolleyBay(pen, ctx, n) {
     const L = n * 0.3 + 1.0;
-    for (const s of [-1, 1]) {
+    for (const s of [-1, 1]) { yield* rest();
       pen.cyl("steel", 0.025, 0.025, L, L / 2 - 0.6, 0.5, s * 0.42, 6, 0, Math.PI / 2);
       for (const x of [-0.55, L / 2 - 0.6, L - 0.65]) pen.cyl("steel", 0.025, 0.025, 0.5, x, 0.25, s * 0.42, 6);
     }
@@ -669,11 +669,11 @@
   }
 
   /* ---- CAR HIRE: n counters in a row against a wall. frame: +z = the public ---- */
-  function hireDesks(pen, ctx, signs, n) {
+  function* hireDesks(pen, ctx, signs, n) {
     const W = n * 2.6;
     pen.tbox("wall", W + 0.3, 2.7, 0.12, 0, 1.35, 0.06);                      // the back panel on the wall
     signs.put(pen, "CAR HIRE", 0, 2.42, 0.13, 3.0, 0);
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < n; i++) { yield* rest();
       const x = (i - (n - 1) / 2) * 2.6;
       pen.push(x, 0, 1.55);
       pen.box("frame", 2.2, 0.08, 0.5, 0, 0.04, 0);
@@ -717,10 +717,10 @@
     }
     if (ctx) pen.solid(ctx, x, z, 0.5, 0.5, 0, 0.75);
   }
-  function cafe(pen, ctx, signs, o) {
+  function* cafe(pen, ctx, signs, o) {
     const W = o.w || 9, roomD = o.room == null ? 2.6 : o.room, H = 2.9;
     // the back wall with a real door ONLY when there is a store room behind it
-    if (roomD > 0) {
+    yield* rest(); if (roomD > 0) {
       const liveDoor = ctx && ctx.toW ? { root: o.root || ctx.F, toWorld: ctx.toW, free: true, id: "cafe-staff", label: "Staff Room" } : null;
       wall(pen, ctx, -W / 2, W / 2, H, 0.15, [{ a: W / 2 - 1.5, b: W / 2 - 0.5, y0: 0, y1: 2.16, solid: !liveDoor }]);
       staffDoor(pen, signs, W / 2 - 1.0, 0.95, "STAFF", false, liveDoor);
@@ -733,15 +733,15 @@
       pen.tbox("wall", W, 0.12, roomD + 0.15, 0, H + 0.06, -roomD / 2);       // its lid
     }
     // the back bar: under-counter fridges, a worktop, shelves of cups, the menu overhead
-    const BW = W - 2.4, bx = -1.0;
+    yield* rest(); const BW = W - 2.4, bx = -1.0;
     pen.box("steel", BW, 0.84, 0.62, bx, 0.48, 0.39);
     pen.box("frame", BW - 0.04, 0.06, 0.56, bx, 0.03, 0.38);
     pen.box("stone", BW + 0.04, 0.04, 0.68, bx, 0.92, 0.41);
-    for (let x = -BW / 2 + 0.45; x < BW / 2 - 0.2; x += 0.9) {
+    for (let x = -BW / 2 + 0.45; x < BW / 2 - 0.2; x += 0.9) { yield* rest();
       pen.box("frame", 0.012, 0.76, 0.012, bx + x - 0.45, 0.48, 0.705);       // door joints
       pen.box("steel", 0.03, 0.3, 0.03, bx + x - 0.1, 0.6, 0.725);            // handles
     }
-    for (const y of [1.45, 1.8]) {
+    for (const y of [1.45, 1.8]) { yield* rest();
       pen.box("wood", BW, 0.03, 0.26, bx, y, 0.2);
       if (!LITE) for (let x = -BW / 2 + 0.2; x < BW / 2 - 0.1; x += 0.3) pen.cyl("white", 0.04, 0.03, 0.09, bx + x, y + 0.06, 0.2, 6);
     }
@@ -749,13 +749,13 @@
     pen.box("frame", 0.4, 0.3, 0.012, bx - BW / 2 + 0.5, 1.21, 0.61);
     pen.cyl("steel", 0.14, 0.14, 0.4, bx + BW / 2 - 0.4, 1.14, 0.4, 12);      // the hot water urn
     pen.cyl("frame", 0.015, 0.015, 0.1, bx + BW / 2 - 0.4, 1.02, 0.56, 5, Math.PI / 2);
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 3; i++) { yield* rest();
       const x = bx + (i - 1) * (BW / 3);
       pen.box("frame", BW / 3 - 0.12, 0.62, 0.05, x, 2.42, 0.11);
       pen.add("menu", new THREE.BoxGeometry(BW / 3 - 0.2, 0.54, 0.012), x, 2.42, 0.141);
     }
     // the counter out front, 1.25 m of staff aisle behind it
-    const cz = 2.3, CW = W - 1.6, ccx = -0.8;
+    yield* rest(); const cz = 2.3, CW = W - 1.6, ccx = -0.8;
     pen.box("frame", CW - 0.08, 0.08, 0.6, ccx, 0.04, cz);
     pen.box("wood", CW, 0.92, 0.05, ccx, 0.54, cz + 0.33);
     pen.box("wood", 0.05, 0.92, 0.7, ccx - CW / 2 + 0.025, 0.54, cz);
@@ -763,7 +763,7 @@
     pen.box("stone", CW + 0.1, 0.04, 0.8, ccx, 1.02, cz + 0.02);
     pen.box("steel", CW - 0.1, 0.03, 0.6, ccx, 0.5, cz - 0.04);               // the shelf under it
     // the espresso machine: body on feet, group heads, the cup rail, the steam wand
-    const mx = ccx - CW / 2 + 1.1;
+    yield* rest(); const mx = ccx - CW / 2 + 1.1;
     pen.push(mx, 1.04, cz - 0.08, Math.PI);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) pen.cyl("frame", 0.025, 0.025, 0.05, sx * 0.36, 0.025, sz * 0.2, 6);
     pen.box("steel", 0.84, 0.36, 0.5, 0, 0.23, 0);
@@ -771,7 +771,7 @@
     pen.box("steel", 0.8, 0.02, 0.4, 0, 0.42, -0.04);
     for (const sx of [-1, 1]) pen.box("steel", 0.02, 0.06, 0.4, sx * 0.4, 0.45, -0.04);
     pen.box("steel", 0.8, 0.06, 0.02, 0, 0.45, -0.24);
-    for (const gx of [-0.2, 0.2]) {
+    for (const gx of [-0.2, 0.2]) { yield* rest();
       pen.cyl("steel", 0.045, 0.045, 0.06, gx, 0.24, 0.27, 8);
       pen.cyl("frame", 0.012, 0.012, 0.16, gx, 0.2, 0.35, 5, Math.PI / 2);
       pen.cyl("white", 0.035, 0.028, 0.06, gx, 0.085, 0.27, 7);
@@ -783,31 +783,31 @@
     pen.cyl("steel", 0.07, 0.09, 0.26, mx + 0.75, 1.17, cz - 0.1, 8);         // the grinder
     pen.cyl("glass", 0.08, 0.05, 0.16, mx + 0.75, 1.38, cz - 0.1, 8);
     // the till
-    monitor(pen, ccx + 0.4, 1.04, cz - 0.05, Math.PI, 0.34);
+    yield* rest(); monitor(pen, ccx + 0.4, 1.04, cz - 0.05, Math.PI, 0.34);
     pen.box("frame", 0.4, 0.1, 0.4, ccx + 0.4, 0.99, cz - 0.1);
     pen.box("frame", 0.1, 0.03, 0.16, ccx + 0.75, 1.07, cz + 0.2, 0, 0.3);    // card reader
     // the display case at the far end: glass on a steel frame, two shelves of plates
-    const dx = ccx + CW / 2 - 1.0;
+    yield* rest(); const dx = ccx + CW / 2 - 1.0;
     pen.box("glass", 1.5, 0.5, 0.012, dx, 1.3, cz + 0.36);
     pen.box("glass", 1.5, 0.012, 0.5, dx, 1.55, cz + 0.11);
     for (const s of [-1, 1]) { pen.box("glass", 0.012, 0.5, 0.5, dx + s * 0.75, 1.3, cz + 0.11); pen.box("steel", 0.02, 0.52, 0.02, dx + s * 0.75, 1.3, cz + 0.36); }
     pen.box("steel", 1.5, 0.02, 0.02, dx, 1.555, cz + 0.36);
     pen.box("steel", 1.46, 0.012, 0.42, dx, 1.3, cz + 0.11);
-    for (let i = 0; i < 5; i++) for (const y of [1.045, 1.31]) {
+    for (let i = 0; i < 5; i++) for (const y of [1.045, 1.31]) { yield* rest();
       pen.cyl("white", 0.1, 0.07, 0.012, dx - 0.56 + i * 0.28, y, cz + 0.11, 8);
       pen.cyl("wood", 0.055, 0.05, 0.035 + (i % 2) * 0.02, dx - 0.56 + i * 0.28, y + 0.03, cz + 0.11, 6);
     }
     // the fascia over the counter on its two posts, with the name
-    for (const s of [-1, 1]) pen.box("frame", 0.08, H, 0.08, ccx + s * (CW / 2 + 0.2), H / 2, cz + 0.36);
+    yield* rest(); for (const s of [-1, 1]) pen.box("frame", 0.08, H, 0.08, ccx + s * (CW / 2 + 0.2), H / 2, cz + 0.36);
     pen.box("frame", CW + 0.5, 0.5, 0.1, ccx, H - 0.25, cz + 0.36);
     signs.put(pen, o.name || "CAFE", ccx, H - 0.25, cz + 0.41, 3.2, 0, true);
     pen.box("lit", CW - 0.4, 0.02, 0.1, ccx, H - 0.52, cz + 0.2);
     // the staff way in at the open end, with a half gate
-    pen.box("wood", 0.04, 0.9, 0.7, W / 2 - 0.7, 0.5, cz - 0.5, 0.25);
+    yield* rest(); pen.box("wood", 0.04, 0.9, 0.7, W / 2 - 0.7, 0.5, cz - 0.5, 0.25);
     pen.solid(ctx, bx, 0.39, BW, 0.7, 0, 1.0);
     pen.solid(ctx, ccx, cz, CW, 0.8, 0, 1.1);
     // tables out front
-    const nt = Math.max(2, Math.floor(W / 2.6));
+    yield* rest(); const nt = Math.max(2, Math.floor(W / 2.6));
     for (let i = 0; i < nt; i++) cafeTable(pen, ctx, -W / 2 + 1.4 + i * ((W - 2.8) / Math.max(1, nt - 1)), cz + 2.6 + (i % 2) * 1.5);
   }
 
@@ -815,7 +815,7 @@
      frame: origin = the middle of the front wall line, +z = out to the
      hall, the rooms run back to -D. Two rooms behind one front wall; each
      has a doorway with a baffle, three cubicles and a row of basins. */
-  function toilets(pen, ctx, signs, o) {
+  function* toilets(pen, ctx, signs, o) {
     const W = o.w || 9, D = o.d || 6, H = o.h || 2.8, T = 0.15;
     const doors = [{ a: -W / 4 - 0.55, b: -W / 4 + 0.55, y0: 0, y1: 2.2 }, { a: W / 4 - 0.55, b: W / 4 + 0.55, y0: 0, y1: 2.2 }];
     if (!o.noFront) wall(pen, ctx, -W / 2, W / 2, H, T, doors);
@@ -823,7 +823,7 @@
     for (const x of [-W / 2 + T / 2, 0, W / 2 - T / 2]) { pen.push(x, 0, -D / 2, Math.PI / 2); wall(pen, ctx, -D / 2, D / 2, H, T, null, "tile"); pen.pop(); }
     if (o.lid) pen.tbox("wall", W + 0.1, 0.14, D + 0.2, 0, H + 0.07, -D / 2);
     pen.box("floor", W - 0.2, 0.012, D - 0.1, 0, 0.006, -D / 2);
-    for (let r = 0; r < 2; r++) {
+    for (let r = 0; r < 2; r++) { yield* rest();
       const s = r ? 1 : -1, cx = s * W / 4, hw = W / 4 - T;
       pen.push(cx, 0, 0);
       for (const sx of [-1, 1]) pen.box("frame", 0.07, 2.2, 0.2, sx * 0.565, 1.1, 0);        // (2 cm into the opening, not in its reveal)
@@ -834,7 +834,7 @@
       pen.solid(ctx, -s * 0.25, -1.6, 1.7, 0.2, 0, H - 0.5);
       // cubicles along the back wall: partitions on feet, doors, pans
       const cw = (2 * hw) / 3;
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 3; i++) { yield* rest();
         const x = -hw + cw * (i + 0.5);
         if (i > 0) {
           pen.box("lam", 0.03, 1.85, 1.5, x - cw / 2, 1.08, -D + 0.85);
@@ -856,7 +856,7 @@
       const vx = -s * (hw - 0.3);
       pen.box("stone", 0.56, 0.05, 2.4, vx, 0.86, -2.9);
       pen.box("lam", 0.5, 0.3, 2.36, vx, 0.69, -2.9);
-      for (const bz of [-3.6, -2.9, -2.2]) {
+      for (const bz of [-3.6, -2.9, -2.2]) { yield* rest();
         pen.cyl("white", 0.17, 0.12, 0.1, vx, 0.855, bz, 12);
         pen.cyl("steel", 0.012, 0.012, 0.16, vx - s * 0.2, 0.96, bz, 5);
         pen.cyl("steel", 0.01, 0.01, 0.12, vx - s * 0.15, 1.035, bz, 5, 0, Math.PI / 2);
@@ -905,8 +905,8 @@
   }
 
   /* ---- SELF CHECK-IN: n kiosks a side, back to back. frame: +z / -z = the users ---- */
-  function kioskBank(pen, ctx, signs, n) {
-    for (const f of [1, -1]) for (let i = 0; i < n; i++) {
+  function* kioskBank(pen, ctx, signs, n) {
+    for (const f of [1, -1]) for (let i = 0; i < n; i++) { yield* rest();
       pen.push((i - (n - 1) / 2) * 0.95, 0, f * 0.2, f > 0 ? 0 : Math.PI);
       pen.box("frame", 0.5, 0.03, 0.42, 0, 0.015, 0.02);
       pen.box("pale", 0.42, 1.12, 0.22, 0, 0.59, -0.04);
@@ -969,7 +969,7 @@
           gates: [{ x, num }] }
      returns { posts } : staff posts in terminal-local metres
      ============================================================== */
-  P.fitTerminal = function (o) {
+  P.fitTerminal = parts(function* (o) {
     const pl = o.pl, ctx = o.ctx, G = o.G, root = o.root;
     const x0 = pl.x0, x1 = pl.x1, z0 = pl.z0, zb = pl.zb, two = pl.two, MY = pl.mezzY;
     const core = pl.core, arr = pl.arr, sec = pl.sec, mu = pl.mu, hall = pl.hall;
@@ -984,9 +984,9 @@
 
     /* ---- 1. THE BACK WALL: the public hall in front, staff and bags behind ---- */
     const liveStaff = ctx && ctx.toW ? { root: ctx.F || G, toWorld: ctx.toW, free: true, id: "term-staff", label: "Baggage Hall" } : null;
-    {
+    { yield* rest();
       const ops = [];
-      for (const s of pl.islands) {
+      for (const s of pl.islands) { yield* rest();
         ops.push({ a: s.x - 0.5, b: s.x + 0.5, y0: 0.14, y1: 0.92, solid: true, belt: true });
         for (const sg of [-1, 1]) ops.push({ a: s.x + sg * 1.05 - 0.5, b: s.x + sg * 1.05 + 0.5, y0: 0, y1: 2.16, solid: !liveStaff, door: "STAFF ONLY" });
       }
@@ -1001,7 +1001,7 @@
       }
       ground(0, zb);
       wall(pen, ctx, x0 + 0.2, x1 - 0.2, GH, 0.3, ops);
-      for (const op of ops) {
+      for (const op of ops) { yield* rest();
         const m = (op.a + op.b) / 2;
         if (op.door) staffDoor(pen, signs, m, 0.96, op.door, false, liveStaff);
         else if (op.window) {
@@ -1022,15 +1022,15 @@
 
     /* ---- THE LONG WALLS. Between two piers the next flights, where whoever stands in line looks; and at both ends of the hall the
        country one flies over, painted on the wall. ---- */
-    for (let i = 1; i < pl.islands.length; i++) {
+    for (let i = 1; i < pl.islands.length; i++) { yield* rest();
       ground((pl.islands[i - 1].x + pl.islands[i].x) / 2, zb + 0.17);
       const w = Math.min(4.8, pl.islands[i].x - pl.islands[i - 1].x - 12);
       if (w > 2) { pen.box("frame", w + 0.2, w / 2.56 + 0.2, 0.08, 0, 1.95, 0.02); pen.add("fids", new THREE.BoxGeometry(w, w / 2.56, 0.02), 0, 1.95, 0.075); }
       pen.pop();
     }
-    {
+    { yield* rest();
       const mid = z0 + pl.D * 0.5, za = Math.max(zb + 1, mid + 1.6), zc = pl.z1 - 1.4, w = zc - za;
-      if (w > 5) for (const s of [0, 1]) {
+      if (w > 5) for (const s of [0, 1]) { yield* rest();
         const h = Math.min(5.2, w * 0.36), q = new THREE.PlaneGeometry(w, h), uv = q.attributes.uv; if (s) for (let k = 0; k < uv.count; k++) uv.setX(k, 1 - uv.getX(k));
         pen.push(s ? x1 - 0.27 : x0 + 0.27, 0, (za + zc) / 2, s ? -Math.PI / 2 : Math.PI / 2);
         pen.add("mural", q, 0, 1.3 + h / 2, 0.03);
@@ -1040,25 +1040,25 @@
     }
 
     /* ---- 2. CHECK-IN: piers off the wall, their belts through it; kiosks by the core ---- */
-    for (let i = 0; i < pl.islands.length; i++) {
+    for (let i = 0; i < pl.islands.length; i++) { yield* rest();
       const s = pl.islands[i];
       ground(s.x, s.z0);
-      checkinPier(pen, ctx, signs, s.positions, String.fromCharCode(65 + i), i * 3);
+      yield* checkinPier(pen, ctx, signs, s.positions, String.fromCharCode(65 + i), i * 3);
       pen.pop();
       for (const sg of [-1, 1]) {
         posts.push({ lx: s.x + sg * 1.05, lz: s.z0 + CK.first + (s.positions - 1) * CK.pitch, face: sg > 0 ? Math.PI / 2 : -Math.PI / 2, id: "ck" + i + (sg > 0 ? "e" : "w") });
       }
     }
     ground(hall.kioskX, zb + 5.4);
-    kioskBank(pen, ctx, signs, 4);
+    yield* kioskBank(pen, ctx, signs, 4);
     pen.pop();
 
     /* ---- 3. THE BAGGAGE HALL behind check-in (staff only) ---- */
-    {
+    { yield* rest();
       const zs = zb - 2.6, last = pl.islands[pl.islands.length - 1];
       const xa = pl.islands[0].x - 1.2, xe = Math.min(mu.x1 - 6, last.x + 9);
       // each pier's belt runs on in and tips onto the sorting belt along the wall
-      for (const s of pl.islands) {
+      for (const s of pl.islands) { yield* rest();
         ground(s.x, zb);
         pen.box("rubber", 0.78, 0.03, 2.1, 0, 0.445, -1.2);
         for (const sg of [-1, 1]) pen.box("steel", 0.05, 0.2, 2.1, sg * 0.42, 0.4, -1.2);
@@ -1088,12 +1088,12 @@
       for (const sg of [-1, 1]) pen.box("steel", 0.03, 0.14, 0.7, sg * 0.45, 0.38, -0.3, 0, -0.12);
       pen.pop();
       // bag carts hitched in a train along the apron wall, between the doors
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 3; i++) { yield* rest();
         ground(pl.muDoors[0] + 6 + i * 3.6, mu.z0 + 2.4);
         bagCart(pen, ctx, i * 2);
         pen.pop();
       }
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0; i < 2; i++) { yield* rest();
         ground(pl.muDoors[1] + 6 + i * 3.6, mu.z0 + 2.4);
         bagCart(pen, ctx, i * 2 + 1);
         pen.pop();
@@ -1115,7 +1115,7 @@
       pen.solid(ctx, -1.8, -1.5, 0.2, 3.0, 0, 2.3);
       pen.solid(ctx, 1.8, -1.5, 0.2, 3.0, 0, 2.3);
       pen.pop();
-      if (!LITE) for (let i = 0; i < 6; i++) {
+      if (!LITE) for (let i = 0; i < 6; i++) { yield* rest();
         ground(xa + 2 + i * ((xe - xa - 4) / 5), zs + (i % 2 ? 0.05 : -0.05));
         suitcase(pen, BAGS[(i + 1) % 4], 0, 0.375, 0, Math.PI / 2 + (i % 3) * 0.2, true, 0.95);
         pen.pop();
@@ -1128,7 +1128,7 @@
     }
 
     /* ---- 4. THE APRON FACE of the ground floor where it is not glass ---- */
-    {
+    { yield* rest();
       const rd = function (x) { return { a: x - 2.1, b: x + 2.1, y0: 0, y1: Math.min(3.3, pl.airSolidH - 0.5), roller: true }; };
       ground(0, z0);
       if (two) {
@@ -1142,7 +1142,7 @@
     }
 
     /* ---- 5. RECLAIM ---- */
-    {
+    { yield* rest();
       const zw = arr.zw != null ? arr.zw : z0 + 0.15;   // the wall the bags come through
       if (arr.zw != null) {
         // two levels: the break-down strip behind its own wall, a hatch for each feed, and a
@@ -1157,7 +1157,7 @@
         wall(pen, ctx, arr.x0 - 0.3, x1 - 0.2, GH, 0.3, ops);
         staffDoor(pen, signs, dx, 0.96, "STAFF ONLY", true);
         pen.pop();
-        for (let i = 0; i < pl.carousels.length; i++) {
+        for (let i = 0; i < pl.carousels.length; i++) { yield* rest();
           ground(pl.carousels[i].x - 4.5 + 5.6, z0 + 3.4);
           bagCart(pen, ctx, i * 3 + 1);
           pen.pop();
@@ -1175,16 +1175,16 @@
         wall(pen, ctx, -wl / 2, wl / 2, GH, 0.3);
         pen.pop();
       }
-      for (let i = 0; i < pl.carousels.length; i++) {
+      for (let i = 0; i < pl.carousels.length; i++) { yield* rest();
         const c = pl.carousels[i];
         ground(c.x, c.z);
-        carousel(pen, ctx, signs, c, c.z - zw, i + 1, i * 2 + 1);
+        yield* carousel(pen, ctx, signs, c, c.z - zw, i + 1, i * 2 + 1);
         pen.pop();
       }
       // trolleys by the ways out, benches along the wall between them
-      ground(arr.portals[0][1] + 1.6, zb - 1.0); trolleyBay(pen, ctx, LITE ? 5 : 9); pen.pop();
+      ground(arr.portals[0][1] + 1.6, zb - 1.0); yield* trolleyBay(pen, ctx, LITE ? 5 : 9); pen.pop();
       if (arr.portals[1]) {
-        ground(arr.portals[1][0] - 4.9, zb - 1.0); trolleyBay(pen, ctx, LITE ? 5 : 9); pen.pop();
+        ground(arr.portals[1][0] - 4.9, zb - 1.0); yield* trolleyBay(pen, ctx, LITE ? 5 : 9); pen.pop();
         for (let x = arr.portals[0][1] + 8; x < arr.portals[1][0] - 8; x += 3.2) {
           ground(x, zb - 0.6); slatBench(pen, 0, 0, 0, 2.2); pen.solid(ctx, 0, 0, 2.2, 0.45, 0, 0.5); pen.pop();
         }
@@ -1195,12 +1195,12 @@
     }
 
     /* ---- 6. THE LANDSIDE HALL, arrivals side: car hire, a cafe, somewhere to wait, the boards ---- */
-    {
+    { yield* rest();
       ground(hall.hireX, zb + 0.15);
-      hireDesks(pen, ctx, signs, 3);
+      yield* hireDesks(pen, ctx, signs, 3);
       pen.pop();
       ground(hall.cafeX, zb + 0.15 + 2.75);
-      cafe(pen, ctx, signs, { w: hall.cafeW, room: 2.6, name: "CAFE", root: ctx.F || G });
+      yield* cafe(pen, ctx, signs, { w: hall.cafeW, room: 2.6, name: "CAFE", root: ctx.F || G });
       pen.pop();
       for (const bx of hall.boards) { ground(bx, hall.boardZ); flightBoard(pen, ctx, 4.6, true); pen.pop(); }
       if (two) {
@@ -1220,31 +1220,31 @@
     /* ---- 7. PUBLIC TOILETS ---- */
     if (two) {
       ground(pl.wc.x, zb);
-      toilets(pen, ctx, signs, { w: pl.wc.w, d: pl.wc.d, h: GH, noFront: true });
+      yield* toilets(pen, ctx, signs, { w: pl.wc.w, d: pl.wc.d, h: GH, noFront: true });
       signs.put(pen, "TOILETS", 0, GH - 0.3, 0.17, 2.0, 0);
       pen.pop();
     } else {
       ground(pl.wc.x, zb + 0.15 + pl.wc.d);
-      toilets(pen, ctx, signs, { w: pl.wc.w, d: pl.wc.d, h: 2.8, lid: true });
+      yield* toilets(pen, ctx, signs, { w: pl.wc.w, d: pl.wc.d, h: 2.8, lid: true });
       signs.put(pen, "TOILETS", 0, 2.62, 0.09, 2.0, 0);
       pen.pop();
     }
 
     /* ---- 8. SECURITY: a walled checkpoint, one way through ---- */
-    {
+    { yield* rest();
       const SY = two ? UY : GY, PH = 2.5, lanes = sec.lanes;
       // the side screens, from where you come in to the way out by the apron glass
       // (one level: the west side is the baggage hall's own wall)
-      for (const sx of two ? [sec.x0, sec.x1] : [sec.x1]) {
+      for (const sx of two ? [sec.x0, sec.x1] : [sec.x1]) { yield* rest();
         const za = sec.zOut, ze = two ? sec.zIn : zb;
         pen.push(sx, SY, (za + ze) / 2, Math.PI / 2);
         glassScreen(pen, ctx, G, -(ze - za) / 2, (ze - za) / 2, PH);
         pen.pop();
       }
       // the machine line: the lanes, and glass from lane to lane and out to the sides
-      for (let i = 0; i < lanes.length; i++) {
+      for (let i = 0; i < lanes.length; i++) { yield* rest();
         pen.push(lanes[i], SY, sec.zLine);
-        securityLane(pen, ctx, i);
+        yield* securityLane(pen, ctx, i);
         pen.pop();
         const a = lanes[i] + LANE.arch + 0.58, b = i + 1 < lanes.length ? lanes[i + 1] + LANE.xr - 0.52 : sec.x1;
         pen.push(0, SY, sec.zLine); glassScreen(pen, ctx, G, a, b, PH); pen.pop();
@@ -1256,7 +1256,7 @@
       pen.push(0, SY, 0);
       if (qz1 - qz0 > 1.2) {
         const rows = Math.max(1, Math.floor((qz1 - qz0) / 1.3));
-        for (let r = 0; r <= rows; r++) {
+        for (let r = 0; r <= rows; r++) { yield* rest();
           const z = qz0 + (qz1 - qz0) * r / rows;
           stanchions(pen, [[qa + (r % 2 ? 1.6 : 0), z], [qe - (r % 2 ? 0 : 1.6), z]], 2.4);
         }
@@ -1266,7 +1266,7 @@
       hungSign(pen, signs, "SECURITY  BOARDING PASS READY", 6.4, 3.3, o.ySof(sec.zLine + 1.25) - SY, false);
       pen.pop();
       // benches to put your shoes back on, past the machines
-      for (const sx of two ? [sec.x0 + 0.9, sec.x1 - 0.9] : [sec.x1 - 0.9]) {
+      for (const sx of two ? [sec.x0 + 0.9, sec.x1 - 0.9] : [sec.x1 - 0.9]) { yield* rest();
         pen.push(sx, SY, sec.zLine - 3.2, Math.PI / 2);
         slatBench(pen, 0, 0, 0, 2.4);
         pen.solid(ctx, 0, 0, 2.4, 0.45, 0, 0.5);
@@ -1276,7 +1276,7 @@
 
     /* ---- 9. AIRSIDE: the gates, a coffee bar, the stair down to reclaim, the seating ---- */
     const keep = [[sec.x0 - 1.2, sec.x1 + 1.2, z0, two ? pl.zm : zb]];   // rects the seating stays out of
-    for (const gt of o.gates) {
+    for (const gt of o.gates) { yield* rest();
       upper(gt.x, z0);
       gateDoor(pen, signs, gt.num);
       pen.pop();
@@ -1290,7 +1290,7 @@
     if (pl.airCafe) {
       const ac = pl.airCafe;
       upper(ac.x, ac.z, Math.PI);
-      cafe(pen, ctx, signs, { w: ac.w, room: 0, name: "COFFEE BAR" });
+      yield* cafe(pen, ctx, signs, { w: ac.w, room: 0, name: "COFFEE BAR" });
       pen.pop();
       keep.push([ac.x - ac.w / 2 - 1.5, ac.x + ac.w / 2 + 1.5, ac.z - 7.0, ac.z + 0.5]);
     }
@@ -1298,7 +1298,7 @@
       // (in the building's own heights: it joins two floors)
       const as = arr.stair, n = as.n, rise = (MY + 0.06) / n, zA = as.zTop, zB = zA + n * as.going, half = (n / 2) | 0;
       pen.push(as.x, 0, 0);
-      for (let k = 0; k < n - 1; k++) {
+      for (let k = 0; k < n - 1; k++) { yield* rest();
         const y = MY + 0.06 - (k + 1) * rise, z = zA + (k + 0.5) * as.going;
         // the upper flight is treads on stringers, the lower a solid stepped base
         if (k < half) pen.tbox("wall", as.w, 0.14, as.going + 0.03, 0, y - 0.07, z);
@@ -1306,11 +1306,11 @@
         pen.box("yellow", as.w, 0.012, 0.04, 0, y + 0.003, z - as.going / 2 + 0.03);
         ctx.plat(as.x, z, as.w, as.going + 0.04, y);
       }
-      for (const sg of [-1, 1]) {
+      for (const sg of [-1, 1]) { yield* rest();
         const sx = sg * (as.w / 2 + 0.06);
         pen.add("steel", P.member(sx, MY - 0.12, zA, sx, -0.1, zB - as.going, 0.1, 0.36));
         pen.add("steel", P.member(sx, MY + 0.98, zA, sx, 1.0, zB - as.going, 0.05, 0.05));
-        for (let k = 0; k <= 4; k++) {
+        for (let k = 0; k <= 4; k++) { yield* rest();
           const t = k / 4, z = zA + (zB - as.going - zA) * t, y = MY - 0.12 + (-0.1 - (MY - 0.12)) * t;
           pen.box("steel", 0.04, 1.1, 0.04, sx, y + 0.55, z);
         }
@@ -1327,11 +1327,11 @@
       pen.pop();
       keep.push([hx0 - 1.6, hx1 + 1.6, zA - 3.4, zB + 1.4]);
     }
-    {
+    { yield* rest();
       // which gates are which way, hung where you come out of security
       const lz = z0 + 7.0, g = o.gates;
       const txt = g.length > 1 ? "GATES " + g[0].num + " - " + g[g.length - 1].num : "GATE " + (g[0] ? g[0].num : "");
-      for (const sx of two ? [sec.x0 - 3.5, sec.x1 + 3.5] : [sec.x1 + 3.5]) {
+      for (const sx of two ? [sec.x0 - 3.5, sec.x1 + 3.5] : [sec.x1 + 3.5]) { yield* rest();
         upper(sx, lz, Math.PI / 2);
         hungSign(pen, signs, txt, 3.0, 3.1, o.ySof(lz) - UY, true);
         pen.pop();
@@ -1343,19 +1343,19 @@
     // about 200 a terminal where there were about 150. Nothing measured says that
     // list has a ceiling, but if seated bodies misbehave here, look at the count.
     const units = [];
-    {
+    { yield* rest();
       const lg = pl.lounge, rowZ = [lg.z0 + 5.0, lg.z0 + 9.2].filter(function (z) { return z < lg.z1 - 1.2; });
       const clear = function (x, z) {
         for (const k of keep) if (x + 1.4 > k[0] && x - 1.4 < k[1] && z + 0.9 > k[2] && z - 0.9 < k[3]) return false;
         for (const u of units) if (Math.abs(u[0] - x) < 3.2 && Math.abs(u[1] - z) < 2) return false;
         return true;
       };
-      for (const gt of o.gates) for (const z of rowZ) for (const dx of [-10.2, -6.8, -3.4, 8.4, 11.8, 15.2]) {
+      for (const gt of o.gates) for (const z of rowZ) for (const dx of [-10.2, -6.8, -3.4, 8.4, 11.8, 15.2]) { yield* rest();
         const x = gt.x + dx;
         if (x > lg.x0 + 1.6 && x < lg.x1 - 1.6 && clear(x, z)) units.push([x, z]);
       }
     }
-    for (const p of arr.portals) {
+    for (const p of arr.portals) { yield* rest();
       const m = (p[0] + p[1]) / 2;
       for (const dx of [-5.1, -1.7, 1.7, 5.1]) units.push([m + dx, pl.treeZ - 3.2, GY]);      // (clear of the roof's columns)
     }
@@ -1365,7 +1365,7 @@
       const list = units.map(function (u) { return [u[0], u[1], 0, u[2] == null ? UY : u[2], 0]; });
       const sm = { steel: P.steelMat(0x8c9298), shell: cmat(0x22262b), pad: cmat(0x0e1828) };
       for (const k of Object.keys(geos)) if (geos[k]) G.add(P.instanceAt(geos[k], sm[k], list, null));
-      for (const u of units) {
+      for (const u of units) { yield* rest();
         const uy = u[2] == null ? UY : u[2];
         ctx.solid(u[0], u[1], SEAT.pitch * SEAT.n + 0.1, 0.5, uy, uy + 0.95);
         if (ctx.seat) for (const f of [1, -1]) for (let i = 0; i < SEAT.n; i++) {
@@ -1384,19 +1384,19 @@
       bagA: cmat(0x16181c), bagB: cmat(0x13253b), bagC: cmat(0x3d1616), bagD: cmat(0x262e1f),
       lit: P.lamp(0xfff4dc, 0.35, 1.25, root), screen: P.lamp(0x8fc4e8, 0.55, 1.0, root),
     };
-    for (const k of Object.keys(B)) {
+    for (const k of Object.keys(B)) { yield* rest();
       if (k === "sign" || k === "mural" || k === "fids" || k === "plates" || k === "menu" || !B[k].length) continue;
-      P.addMerged(G, B[k], M[k] || cmat(0x808080), { cast: k !== "glass" && k !== "lit" && k !== "screen", receive: k !== "glass" });
+      yield* P.merged(G, B[k], M[k] || cmat(0x808080), { cast: k !== "glass" && k !== "lit" && k !== "screen", receive: k !== "glass" });
     }
     if (B.sign && B.sign.length) {
       const tex = signs.texture();
       tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
       const m = new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex });
       P.glow(m, 0.45, 1.0, root);
-      P.addMerged(G, B.sign, m, {});
+      yield* P.merged(G, B.sign, m, {});
     }
     if (B.mural && B.mural.length) {
-      P.addMerged(G, B.mural, P.once("fit|mural", function () {
+      yield* P.merged(G, B.mural, P.once("fit|mural", function () {
         const t = P.canvasTex(512, 184, function (c, W, H) {
           // flat colours, back to front: the morning, the range, the woods, the desert and its road, an aeroplane over all of it
           const band = function (col, f) { c.fillStyle = col; c.beginPath(); c.moveTo(0, H); for (let x = 0; x <= W; x += 4) c.lineTo(x, f(x / W)); c.lineTo(W, H); c.closePath(); c.fill(); };
@@ -1418,10 +1418,10 @@
     }
     if (B.fids && B.fids.length) {
       const ft = P.fidsTex(o.ap);
-      P.addMerged(G, B.fids, new THREE.MeshLambertMaterial({ map: ft, emissive: 0xffffff, emissiveMap: ft, emissiveIntensity: 0.9 }), {});
+      yield* P.merged(G, B.fids, new THREE.MeshLambertMaterial({ map: ft, emissive: 0xffffff, emissiveMap: ft, emissiveIntensity: 0.9 }), {});
     }
     if (B.menu && B.menu.length) {
-      P.addMerged(G, B.menu, P.once("fit|menu", function () {
+      yield* P.merged(G, B.menu, P.once("fit|menu", function () {
         const t = P.canvasTex(128, 128, function (c, W, H) {
           c.fillStyle = "#1b1410"; c.fillRect(0, 0, W, H);
           c.fillStyle = "#e9d9b8"; c.fillRect(10, 10, 60, 8);
@@ -1431,7 +1431,7 @@
       }), {});
     }
     if (B.plates && B.plates.length) {
-      P.addMerged(G, B.plates, P.once("fit|plates", function () {
+      yield* P.merged(G, B.plates, P.once("fit|plates", function () {
         const t = P.canvasTex(64, 64, function (c, W, H) {
           c.fillStyle = "#1c1e21"; c.fillRect(0, 0, W, H);
           c.fillStyle = "#2c3035"; c.fillRect(4, 0, W - 10, H);
@@ -1442,7 +1442,7 @@
       }), {});
     }
     return { posts: posts, seats: units.length * SEAT.n * 2 };
-  };
+  });
 
   // the pen and the small parts, for a field's other small buildings (the car hire hut)
   P.fit = { Pen: Pen, Signs: Signs, stanchions: stanchions, stool: stool, monitor: monitor, staffDoor: staffDoor, wall: wall, suitcase: suitcase, slatBench: slatBench };
