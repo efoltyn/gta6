@@ -2001,7 +2001,7 @@
       for (let k = 0; k < BUILT.recs.length; k++) {
         const e = BUILT.recs[k];
         if (e !== rec && !e.grp && !e.gone && !e.held && builtOverlap(e, b.ox, b.oz, bw, bd)) {
-          e.gone = true;
+          e.out = e.gone = true;
           texel(e);
         }
       }
@@ -2014,12 +2014,14 @@
     }
     BUILT.shellsSeen = shells.length;
   }
-  // A fractured shell already has its own replacement at every distance.
+  /* A cut shell (city/collapse.js) draws itself: its copy is away while it does,
+     and stands again where the cut has been given back or put away. It was gone
+     for good from the first shell on: a house with one hole in it, seen from
+     the next street, was an empty lot. */
   CBZ.metroBuiltCut = function (grp) {
     const rec = BUILT.M && BUILT.covered.get(grp);
     if (!rec) return;
-    rec.gone = true;
-    rec.ready = 0;
+    rec.ready = 1;
     BUILT.ramp.delete(rec);
     texel(rec);
   };
@@ -2100,7 +2102,7 @@
     for (let i = 0; i < BUILT.recs.length; i++) {
       const e = BUILT.recs[i];
       if (!e.grp && !e.held && !e.gone && builtOverlap(e, x, z, w, d)) {
-        e.gone = true;
+        e.out = e.gone = true;
         texel(e);
       }
     }
@@ -2136,8 +2138,10 @@
     for (const rec of BUILT.recs) {
       // gone: demolished, evicted, or the lot turned out to be a filling station (a
       // copy from a source that did not know; the forecourt is never a shell)
-      const gone = !!rec.gone || !!(rec.grp && rec.grp._cbzCutShell) || !!(rec.lot && (rec.lot.demolished || (rec.lot.building && rec.lot.building.fuelStation)));
-      const target = !gone && rec.grp && nearVisible(rec.grp, root) ? 1 : 0;
+      // (`out`: another building stands there; the rest is asked anew, a lot built again has its copy again)
+      const cut = !!(rec.grp && rec.grp._cbzCutShell);
+      const gone = !!rec.out || !!(rec.lot && (rec.lot.demolished || (rec.lot.building && rec.lot.building.fuelStation)));
+      const target = !gone && rec.grp && (cut ? !!(CBZ.collapse && CBZ.collapse.shown && CBZ.collapse.shown(rec.grp)) : nearVisible(rec.grp, root)) ? 1 : 0;
       rec.gone = gone;
       if (target) builtArrive(rec);
       else if (rec.ready !== 0) {

@@ -182,7 +182,7 @@
     const G=new THREE.BufferGeometry();G.setAttribute("position",new THREE.BufferAttribute(P,3));G.setAttribute("normal",new THREE.BufferAttribute(N,3,true));G.setAttribute("color",new THREE.BufferAttribute(K,3,true));G.setAttribute("aFarId",new THREE.BufferAttribute(I,1));G.computeBoundingSphere();
     const R=new Uint8Array(L.length*4),tex=new THREE.DataTexture(R,L.length,1,THREE.RGBAFormat,THREE.UnsignedByteType);tex.magFilter=tex.minFilter=THREE.NearestFilter;tex.generateMipmaps=false;tex.needsUpdate=true;
     const m=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,name:"frontier-far-things"});C.sightFade(m,"far",{cover:true,readyMap:{map:{value:tex},size:{value:new THREE.Vector2(L.length,1)},attr:"aFarId"}});
-    if(W){W.m.geometry.dispose();}
+    if(W){W.m.geometry.dispose();}FELL.clear();
     W={m:new THREE.Mesh(G,m),R,tex,t:0,S:L.map(q=>({name:q[0],x:q[1],z:q[2],kind:/^(street|dead shop|town lot|gov site|the Kites)/.exec(q[0])[0],job:null,probe:null,ready:0,gone:false}))};
     W.m.name="what stands in the country";W.m.matrixAutoUpdate=false;W.m.userData.dynamic=true;W.m.raycast=()=>{};root.add(W.m);return W;
   }
@@ -198,10 +198,19 @@
     if(!q.probe||!stands(q.probe,root)){let best=-1,p=null;for(const o of q.job.objs)if(o.o)for(const c of o.o.name==="stream-job"?o.o.children:[o.o]){if(!c.isMesh&&!c.isGroup)continue;const s=c.geometry&&c.geometry.boundingSphere,w=(stands(c,root)?1e4:0)+(c.userData&&c.userData.bld?1e3:0)+(s?Math.min(900,s.radius):1);if(w>best){best=w;p=c;}}q.probe=p;}
     return!!q.probe&&stands(q.probe,root);
   }
-  const fell=q=>{let hit=false;for(const o of q.job&&q.job.objs||[])if(o.o&&!hit)o.o.traverse(c=>{const b=c.userData&&c.userData.bld;if(b&&!hit&&(c._cbzCutShell||b._tornDown||b.fallen||C.isBuildingDown&&C.isBuildingDown(null,b)))hit=true;});return hit;};
+  /* A HOUSE THAT FELL IS NOT THERE FROM AFAR EITHER, the rest of its street is. (One hole in one house took the far form of the
+     whole street away.) What of the picture stands over its lot goes; its heap (city/demolition.js) is seen from anywhere. */
+  const FELL=new Set();
+  function fall(){
+    const S=C.structure,L=S&&S.allLots?S.allLots():[];if(!W)return;
+    for(const l of L){const b=l&&l.building;if(!l||!l.demolished||!b||!(b.w>0))continue;const id=Math.round(b.ox)+","+Math.round(b.oz);if(FELL.has(id))continue;FELL.add(id);
+      const at=W.m.geometry.attributes.position,P=at.array;if(!P)continue;let n=0;const hw=b.w/2+1.2,hd=b.d/2+1.2;
+      for(let i=0;i<P.length;i+=9){const x=(P[i]+P[i+3]+P[i+6])/3-b.ox,z=(P[i+2]+P[i+5]+P[i+8])/3-b.oz;if(x>-hw&&x<hw&&z>-hd&&z<hd){for(let j=3;j<9;j++)P[i+j]=P[i+j%3];n++;}}
+      if(n)at.needsUpdate=true;}
+  }
   function things(root,dt){
-    const w=thingMesh(root);if(!w)return;let dirty=false;const look=(w.t-=dt)<=0;if(look)w.t=.25;
-    for(let k=0;k<w.S.length;k++){const q=w.S[k];const on=look?here(q,root):q.on&&(!q.job||!q.probe||stands(q.probe,root));if(q.on&&!on&&!q.gone&&fell(q))q.gone=true;q.on=on;
+    const w=thingMesh(root);if(!w)return;let dirty=false;const look=(w.t-=dt)<=0;if(look){w.t=.25;fall();}
+    for(let k=0;k<w.S.length;k++){const q=w.S[k];const on=look?here(q,root):q.on&&(!q.job||!q.probe||stands(q.probe,root));q.on=on;
       // (gone from the scene, its far form is whole in the same frame; come, it dissolves off it)
       const r=q.on?Math.min(1,q.ready+dt*2):0;if(q.on&&r<1||r!==q.ready||q.gone!==q.told){q.ready=r;q.told=q.gone;w.R[k*4]=Math.round(r*255);w.R[k*4+1]=q.gone?255:0;dirty=true;}}
     if(dirty)w.tex.needsUpdate=true;

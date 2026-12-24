@@ -1316,8 +1316,34 @@
   // the lamp goes dark: bulb + glow instances zero-scaled, the per-mesh bulb
   // swapped dead, and (via .broken) the pooled
   // real-light driver stops choosing it. Shared by a bullet and a break.
+  /* A STREET WITHOUT POWER (city/structural.js: a building came down on its
+     lines). Every lamp within r goes out, bulb, pool, light and far spot, and
+     they come back together; one that is shot meanwhile stays dark. */
+  const _outM = new THREE.Matrix4();
+  function lampOut(s, off) {
+    if (s.type !== "lamp" || s.broken || !!s.out === off) return false;
+    const put = function (im, i, k) {
+      if (!im || i == null) return;
+      if (off) { im.getMatrixAt(i, _outM); (s.was || (s.was = {}))[k] = _outM.toArray(); im.setMatrixAt(i, _zeroM4); }
+      else if (s.was && s.was[k]) im.setMatrixAt(i, _outM.fromArray(s.was[k]));
+      if (im.instanceMatrix) im.instanceMatrix.needsUpdate = true;
+    };
+    if (s.lampIdx != null) { put(lampPools.bulb, s.lampIdx, "bulb"); put(lampPools.glow, s.lampIdx, "glow"); }
+    if (s.townIdx != null) { put(lampPools.glow, s.poolIdx, "glow"); put(s.head, s.headIdx, "head"); }
+    const LL = CBZ.lodLights;
+    if (LL && LL.dim) { if (s.lampIdx != null) LL.dim("city-lamps", s.lampIdx, off); if (s.townIdx != null) LL.dim("town-lamps", s.townIdx, off); }
+    s.out = off; if (s.src) s.src.out = off;
+    if (!off) s.was = null;
+    return true;
+  }
+  CBZ.cityLampsOut = function (x, z, r, off) {
+    let n = 0;
+    for (const s of shootables) if (s.type === "lamp" && Math.hypot(s.x - x, s.z - z) < r) { try { if (lampOut(s, !!off)) n++; } catch (e) {} }
+    return n;
+  };
   function killLamp(s) {
     if (!s || s.broken) return;
+    if (s.src) s.src.out = true;
     s.broken = true;
     if (s.lampIdx != null && lampPools.bulb) {
       lampPools.bulb.setMatrixAt(s.lampIdx, _zeroM4);
@@ -3269,7 +3295,7 @@
         const cx = t.x + Math.sin(t.ang) * sh, cz = t.z + Math.cos(t.ang) * sh;
         const py = HW.seatY(city, cx, cz, t.ang, al, ac);
         // a town's lamp can be shot out too: its pool, and its light (killLamp)
-        shootables.push({ type: "lamp", x: t.x, z: t.z, y: t.y, r: 0.7, bulb: null, glow: null, lampIdx: null, townIdx: ti++, poolIdx: items.length, head: t.im || null, headIdx: t.i, broken: false });
+        shootables.push({ type: "lamp", x: t.x, z: t.z, y: t.y, r: 0.7, bulb: null, glow: null, lampIdx: null, townIdx: ti++, poolIdx: items.length, head: t.im || null, headIdx: t.i, broken: false, src: t });
         items.push({ x: cx, y: py, z: cz, ry: t.ang, sx: al, sz: ac, color: LAMP_POOL_HEX, k: LAMP_POOL_K,
           nz: -sh, h: Math.max(3, t.y - py) });
       }
@@ -4977,7 +5003,7 @@
           const c = lightCandidates[i];
           // a broken streetlamp or a currently-dark signal phase shouldn't
           // steal a pool slot from something actually lit.
-          if (c.kind === "lamp" && c.ref && c.ref.broken) continue;
+          if (c.kind === "lamp" && c.ref && (c.ref.broken || c.ref.out)) continue;
           if (c.dead) continue;                     // a snapped signal head
           if (c.kind === "signal" && c.head) {
             const hh = c.head;

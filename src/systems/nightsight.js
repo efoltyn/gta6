@@ -325,6 +325,7 @@
   function powered(l) {
     const b = l.building, S = CBZ.structure;
     if (b.abandoned && !b.gang) return false;
+    if (S && S.dark && S.dark(l)) return false;                 // (the block's power is out)
     if (S && S.state) { const q = S.state(l); if (q && (q.stage >= 4 || q.frac >= 0.5)) return false; }
     return true;
   }

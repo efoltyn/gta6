@@ -133,7 +133,7 @@
   // makes the collapse read as a consequence rather than as a cut. The city
   // wants a full beat here; the disaster island passes ~0.3, because its quake
   // has been shaking the world for ten seconds already.
-  const PRESHUDDER = 1.15;
+  const PRESHUDDER = 2.6;
   // The fall itself — its acceleration, its duration, its settle — belongs to
   // city/collapse.js now, along with the grammar that decides its SHAPE. This
   // file kept only the number it actually owns: how long the building spends
@@ -393,15 +393,17 @@
      invisible to every blast, fire and plane strike because this file only
      ever walked A.lots), and the promoted metro lots. One list, rebuilt only
      when one of the three changes length — every walker below reads it. */
-  let _allSig = "", _all = [];
+  let _allSig = "", _all = [], _allE = [];
   function allLots() {
     const A = arena();
     const L0 = (A && A.lots) || [];
     const L1 = (A && A.annex && Array.isArray(A.annex.lots)) ? A.annex.lots : null;
     const XL = S.extraLots;
     const sig = L0.length + ":" + (L1 ? L1.length : 0) + ":" + XL.length + ":" + (A && A.root ? A.root.uuid : "");
-    if (sig !== _allSig) {
-      _allSig = sig;
+    // (a town let go and built again has as many lots as before, and none of them the same)
+    const e0 = L0[0], e1 = L0[L0.length - 1], e2 = XL[XL.length - 1];
+    if (sig !== _allSig || e0 !== _allE[0] || e1 !== _allE[1] || e2 !== _allE[2]) {
+      _allSig = sig; _allE = [e0, e1, e2];
       _all = L0.slice();
       if (L1) for (let i = 0; i < L1.length; i++) _all.push(L1[i]);
       for (let i = 0; i < XL.length; i++) _all.push(XL[i]);
@@ -409,6 +411,15 @@
     return _all;
   }
   S.allLots = allLots;
+  // a point in the frame of a house that stands across the axes (b.frameYaw), about its middle
+  const _t2 = { x: 0, z: 0 };
+  function turned(b, dx, dz) {
+    const a = +b.frameYaw || 0;
+    if (!a) { _t2.x = dx; _t2.z = dz; return _t2; }
+    const c = Math.cos(a), s = Math.sin(a);
+    _t2.x = dx * c - dz * s; _t2.z = dx * s + dz * c;
+    return _t2;
+  }
   function lotAt(x, z, margin) {
     const LL = allLots();
     if (!LL.length) return null;
@@ -423,8 +434,7 @@
          the loop. Excluding such lots outright was worse — MEASURED, it made
          lotAt return null for a tower that has a perfectly good record — so
          the fix is narrow: a non-finite distance simply does not compete. */
-      const dx = Math.max(0, Math.abs(x - b.ox) - b.w / 2);
-      const dz = Math.max(0, Math.abs(z - b.oz) - b.d / 2);
+      const t = turned(b, x - b.ox, z - b.oz), dx = Math.max(0, Math.abs(t.x) - b.w / 2), dz = Math.max(0, Math.abs(t.z) - b.d / 2);
       const d = Math.hypot(dx, dz);
       if (!(d >= 0) || d > margin || d >= bd) continue;
       bd = d; best = lot;
@@ -440,13 +450,14 @@
     const lot = opts.lot || lotAt(x, z, 0.85);
     if (!collapsible(lot)) return null;
     const b = lot.building, gy = b.gy || 0;
-    const dx = Math.abs(x - b.ox) - b.w / 2, dz = Math.abs(z - b.oz) - b.d / 2;
+    const t = turned(b, x - b.ox, z - b.oz), tx = t.x, tz = t.z, dx = Math.abs(tx) - b.w / 2, dz = Math.abs(tz) - b.d / 2;
     const dy = y - gy - (b.h || storeysOf(b) * (b.FH || 3.2));
     if (y < gy - 0.5 || Math.hypot(Math.max(dx,0), Math.max(dy,0), Math.max(dz,0)) > 0.85) return null;
     const normal = dy >= Math.max(dx,dz) ? { x: 0, y: 1, z: 0 } :
-      dx > dz ? { x: Math.sign(x-b.ox), y: 0, z: 0 } : { x: 0, y: 0, z: Math.sign(z-b.oz) };
+      dx > dz ? { x: Math.sign(tx), y: 0, z: 0 } : { x: 0, y: 0, z: Math.sign(tz) };
+    if (b.frameYaw && !normal.y) { const c = Math.cos(b.frameYaw), s = Math.sin(b.frameYaw), nx = normal.x, nz = normal.z; normal.x = nx * c + nz * s; normal.z = -nx * s + nz * c; }
     const radius = Math.min(7, 0.75 + CBZ.blastLaw.frameR(W) * 1.32);
-    const hit = CBZ.collapse.damage(b, { x, y, z }, radius, 4.2 * W, normal, { direct: true, W: W, ke: opts.ke || 0, dirx: opts.dirx, dirz: opts.dirz });
+    const hit = CBZ.collapse.damage(b, { x, y, z }, radius, 4.2 * W, normal, { direct: true, W: W, ke: opts.ke || 0, dirx: opts.dirx, dirz: opts.dirz, door: !!opts.contact });
     if (!hit) return null;
     const color = b.wallColor;
     return { lot, normal, surface: typeof color === "number" ?
@@ -464,10 +475,12 @@
     for (let i = 0; i < LL.length; i++) {
       const b = LL[i].building;
       if (!b || !b.group || LL[i].demolished) continue;
-      const hw = (b.w || 10) / 2, hd = (b.d || 10) / 2, ox = b.ox - x, oz = b.oz - z;
+      const hw = (b.w || 10) / 2, hd = (b.d || 10) / 2;
+      let ox = b.ox - x, oz = b.oz - z, ux = dx, uz = dz;
       if (ox * dx + oz * dz < -hw - hd || Math.abs(ox * dz - oz * dx) > hw + hd) continue;
+      if (b.frameYaw) { let t = turned(b, ox, oz); ox = t.x; oz = t.z; t = turned(b, dx, dz); ux = t.x; uz = t.z; }
       let a = 0, e = bt;
-      for (const q of [[dx, ox - hw, ox + hw], [dz, oz - hd, oz + hd]]) {
+      for (const q of [[ux, ox - hw, ox + hw], [uz, oz - hd, oz + hd]]) {
         if (Math.abs(q[0]) < 1e-6) { if (q[1] > 0 || q[2] < 0) e = -1; continue; }
         const p = q[1] / q[0], r = q[2] / q[0];
         a = Math.max(a, Math.min(p, r)); e = Math.min(e, Math.max(p, r));
@@ -831,8 +844,7 @@
     return out;
   };
   function footDist(b, x, z) {
-    const dx = Math.max(0, Math.abs(x - b.ox) - (b.w || 10) / 2);
-    const dz = Math.max(0, Math.abs(z - b.oz) - (b.d || 10) / 2);
+    const t = turned(b, x - b.ox, z - b.oz), dx = Math.max(0, Math.abs(t.x) - (b.w || 10) / 2), dz = Math.max(0, Math.abs(t.z) - (b.d || 10) / 2);
     const d = Math.hypot(dx, dz);
     return d >= 0 ? d : 1e9;
   }
@@ -1046,6 +1058,7 @@
     if (!rec.yield || rec.yield.floor !== floor) {
       rec.yield = { floor: floor, left: left, t: 0, beat: 0 };
       yielding.add(rec);
+      getOut(rec);
       return;
     }
     // Already counting down on this floor. A SUDDEN new load (another strike
@@ -1053,6 +1066,84 @@
     // may not — that time was set by the initial overload. See the latch note.
     if (sudden && left < rec.yield.left) rec.yield.left = left;
   }
+
+  /* IT IS GOING: whoever is in it or under it makes for the street, and those
+     in the street get away from it. (The unseen at home are residents.js's, at
+     the fall.) */
+  function getOut(rec) {
+    const b = rec.b, L = CBZ.cityPeds;
+    if (!L || !CBZ.cityFleeFrom) return;
+    const w = rec.wound, x = w ? w.x : b.ox, z = w ? w.z : b.oz;
+    let n = CBZ.deviceClass === "phone" ? 8 : 24;
+    for (let i = 0; i < L.length && n > 0; i++) {
+      const p = L[i];
+      if (!p || p.dead || !p.pos || p.companion || p.controlled || p._parked || p.inCar || p.state === "flee") continue;
+      const d = footDist(b, p.pos.x, p.pos.z);
+      if (d > 9) continue;
+      p.alarmed = Math.max(p.alarmed || 0, 10); p.fear = Math.min(10, (p.fear || 0) + 6);
+      try { CBZ.cityFleeFrom(p, d > 0 ? b.ox : x, d > 0 ? b.oz : z); } catch (e) {}
+      n--;
+    }
+  }
+
+  /* WHAT A FALLEN BUILDING LEAVES ROUND IT (finishCollapse). The air of its
+     floors takes the windows of the street; what stood within its reach is
+     knocked about and pocked; it burns in the heap where it burned before, or
+     where it was wood; the block has no power for some minutes; the engines
+     and an ambulance come. */
+  const outages = [], embers = [], todo = [];
+  let sirenAt = -1e9, clock = 0;
+  S.dark = function (lot) { for (let i = 0; i < outages.length; i++) { const o = outages[i]; if (Math.abs(lot.cx - o.x) < o.r && Math.abs(lot.cz - o.z) < o.r && Math.hypot(lot.cx - o.x, lot.cz - o.z) < o.r) return true; } return false; };
+  function outage(x, z, r, secs) {
+    for (const o of outages) if (Math.hypot(o.x - x, o.z - z) < r * 0.5) { o.t = Math.max(o.t, secs); return; }
+    if (outages.length > 11) { const o = outages.shift(); if (CBZ.cityLampsOut) CBZ.cityLampsOut(o.x, o.z, o.r, false); }
+    outages.push({ x: x, z: z, r: r, t: secs });
+    if (CBZ.cityLampsOut) CBZ.cityLampsOut(x, z, r, true);
+  }
+  function wake(rec) {
+    const b = rec.b, st = storeysOf(b), H = b.h > 0 ? +b.h : st * (b.FH || 3.2), R = Math.max(b.w || 10, b.d || 10) / 2, burnt = rec.burnt;
+    const at = CBZ.collapse && CBZ.collapse.profile ? CBZ.collapse.profile({ w: b.w, d: b.d, h: H, storeys: st, FH: b.FH, style: styleOf(b), masonry: b.masonry }).material : "brick";
+    // (a thing a frame: it lands in the frame the floors do)
+    todo.push(function () { if (CBZ.cityShatter) CBZ.cityShatter(b.ox, b.oz, R + 10 + H * 0.35, { power: 1.3, blast: true }); });
+    // the houses beside it
+    const reach = 3 + H * 0.16, LL = allLots();
+    let n = 0;
+    for (let i = 0; i < LL.length && n < 6; i++) {
+      const l = LL[i], q = l.building;
+      if (!q || l === rec.lot || l.demolished || Math.abs(q.ox - b.ox) > R + reach + 40 || Math.abs(q.oz - b.oz) > R + reach + 40) continue;
+      const d = footDist(b, q.ox, q.oz) - Math.min(q.w || 10, q.d || 10) / 2;
+      if (d > reach) continue;
+      n++;
+      const dx = q.ox - b.ox, dz = q.oz - b.oz, L = Math.hypot(dx, dz) || 1, k = 1 - Math.max(0, d) / reach;
+      todo.push(function () { S.hit(q.ox - dx / L * Math.min(q.w || 10, q.d || 10) * 0.45, 2 + H * 0.12, q.oz - dz / L * Math.min(q.w || 10, q.d || 10) * 0.45, Math.min(14, (1.5 + H * 0.16) * (0.3 + 0.7 * k)), { kind: "debris", lot: l, dirx: dx / L, dirz: dz / L, byPlayer: rec.byPlayer, legacy: true }); });
+    }
+    // fire in the heap
+    const fires = burnt ? 3 : at === "timber" ? 2 : Math.random() < 0.4 ? 1 : 0;
+    for (let i = 0; i < fires; i++) {
+      const a = Math.random() * 6.2832, r = Math.random() * R * 0.6, x = b.ox + Math.cos(a) * r, z = b.oz + Math.sin(a) * r, h = CBZ.ruins && CBZ.ruins.get(rec.key), y = (h ? h.y + h.h * 0.55 : b.gy || 0) + 0.2, dur = 60 + Math.random() * 60;
+      embers.push({ x: x, y: y, z: z, t: dur, at: 2 + i * 1.5, w: 0.4 + 0.25 * fires });
+    }
+    if (embers.length > 10) embers.splice(0, embers.length - 10);
+    todo.push(function () { outage(b.ox, b.oz, 38 + R + H * 0.5, 200 + st * 8); });
+    if (clock - sirenAt > 25 && CBZ.cityDispatchEmergencyAt) {
+      sirenAt = clock;
+      embers.push({ x: b.ox, y: 0, z: b.oz, t: 0.1, at: 6, call: true });
+    }
+    todo.push(function () { if (CBZ.cityPanic) CBZ.cityPanic(b.ox, b.oz, 3 + st * 0.4, null, true); });
+  }
+  function stepWake(dt) {
+    clock += dt;
+    if (todo.length) { try { todo.shift()(); } catch (e) {} }
+    for (let i = outages.length - 1; i >= 0; i--) { const o = outages[i]; if ((o.t -= dt) <= 0) { outages.splice(i, 1); if (CBZ.cityLampsOut) CBZ.cityLampsOut(o.x, o.z, o.r, false); } }
+    for (let i = embers.length - 1; i >= 0; i--) {
+      const e = embers[i];
+      if (e.at > 0) { if ((e.at -= dt) > 0) continue;
+        if (e.call) { try { CBZ.cityDispatchEmergencyAt("firetruck", e.x, e.z, {}); CBZ.cityDispatchEmergencyAt("ambulance", e.x, e.z, {}); } catch (er) {} }
+        else if (CBZ.blastFire) CBZ.blastFire(e.x, e.y, e.z, e.t, 1.5); }
+      if ((e.t -= dt) <= 0) embers.splice(i, 1);
+    }
+  }
+  S.wakeState = function () { return { outages: outages.length, embers: embers.filter(function (e) { return !e.call; }).length }; };
 
   // Ticked from the main updater. The building spends this time visibly dying.
   //
@@ -1084,6 +1175,7 @@
       if (y.beat >= every) {
         y.beat = 0;
         const b = rec.b, w = rec.wound;
+        getOut(rec);
         const near = !cam || Math.hypot(b.ox - cam.x, b.oz - cam.z) < cull;
         if (near && tells > 0) {
           tells--;
@@ -1222,6 +1314,8 @@
   function plumeSources() {
     plumeSrc.length = 0;
     const w = plumeWind();
+    // (a heap smokes for a minute or two)
+    for (const e of embers) if (!e.call && e.at <= 0) plumeSrc.push({ x: e.x, y: e.y + 1, z: e.z, w: e.w * Math.min(1, e.t / 15), kind: 2 });
     burningRecs.forEach(function (rec) {
       if (!rec.fires.length || rec.stage >= STAGE.COLLAPSING) return;
       const b = rec.b, FH = b.FH || 3.2;
@@ -1235,7 +1329,7 @@
     });
   }
   function stepPlumes(dt) {
-    if (!plumes && !plumeTried && burningRecs.size && CBZ.smokePlumes && CBZ.scene) {
+    if (!plumes && !plumeTried && (burningRecs.size || embers.length) && CBZ.smokePlumes && CBZ.scene) {
       plumeTried = true;
       try { plumes = CBZ.smokePlumes.create(CBZ.scene); } catch (e) { plumes = null; }
     }
@@ -1379,6 +1473,7 @@
     if (rec.stage >= STAGE.COLLAPSING) return;
     rec.stage = STAGE.COLLAPSING; rec.t = 0;
     const b = rec.b, lot = rec.lot;
+    getOut(rec);
 
     // OVER THE CAP: skip the choreography and QUEUE the teardown.
     //
@@ -1686,6 +1781,7 @@
     // the wound dressing goes with the building it was hung on — demolition.js
     // owns the picture from here (rubble → cleared → scaffold → rebuilt)
     try { if (CBZ.collapse && CBZ.collapse.skinClear) CBZ.collapse.skinClear({ key: rec.key, ox: b.ox, oz: b.oz }); } catch (e) {}
+    rec.burnt = rec.fires.length > 0;
     rec.fires.length = 0;
     rec.yield = null;
     burningRecs.delete(rec);
@@ -1699,6 +1795,8 @@
     try {
       if (CBZ.cityDemolition && CBZ.cityDemolition.destroy) CBZ.cityDemolition.destroy(lot, { quiet: true });
     } catch (e) {}
+
+    if (!snap) { try { wake(rec); } catch (e) {} } else outage(b.ox, b.oz, 45, 200);
 
     // MISSION SEAM — "bomb a city if you join the army" hangs off this.
     if (typeof S.onCollapse === "function") {
@@ -1826,8 +1924,9 @@
 
   if (CBZ.onUpdate) CBZ.onUpdate(34.45, function (dt) {
     if (!inCity()) { if (plumes) plumes.mesh.visible = false; return; }
-    if (!ledger.size && !collapsing.length && !condemned.length && !deferredSweepCount) return;
     const d = dt > 0.25 ? 0.25 : dt;
+    if (outages.length || embers.length || todo.length) stepWake(d); else clock += d;
+    if (!ledger.size && !collapsing.length && !condemned.length && !deferredSweepCount) return;
     if (deferredSweepCount) drainDeferredSweeps();
     if (condemned.length) drainCondemned();
     stepYields(d);
@@ -1939,6 +2038,8 @@
     deferredByWave.clear();
     yielding.clear();
     burningRecs.clear();
+    for (const o of outages) if (CBZ.cityLampsOut) CBZ.cityLampsOut(o.x, o.z, o.r, false);
+    outages.length = embers.length = todo.length = 0;
     ledger.clear();
     fireAcc = 0;
   };

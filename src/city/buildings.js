@@ -4789,7 +4789,11 @@
       }
       out.target = t;
       if (st) { st("bld.target", tS); tS = performance.now(); }
-      if (!t && !opts.noWallCarve && !opts.airburst && CBZ.cityFracture && CBZ.cityFracture.blastAt) {
+      // (a charge on a house's wall: the hole every round makes, city/collapse.js; anything else that stands is carved)
+      if (!t && !opts.noWallCarve && !opts.airburst && W >= 0.3 && (!CBZ.game || CBZ.game.mode === "city") && CBZ.structure && CBZ.structure.impactSurface) {
+        try { out.cut = CBZ.structure.impactSurface(x, y, z, W, opts); } catch (e) { out.cut = null; }
+      }
+      if (!t && !out.cut && !opts.noWallCarve && !opts.airburst && CBZ.cityFracture && CBZ.cityFracture.blastAt) {
         try {
           CBZ.cityFracture.blastAt({ x: x, y: y, z: z }, {
             charge: W, contact: !!opts.contact, shaped: shaped, jetPen: jetPen, byPlayer: !!opts.byPlayer,
@@ -4806,7 +4810,7 @@
     if (!busOwned && !dup && CBZ.structure && CBZ.structure.charge) {
       try {
         CBZ.structure.charge(x, y, z, W, { kind: opts.ordnance || opts.kind || "explosion",
-          byPlayer: !!opts.byPlayer, fire: opts.fire || 0 });
+          byPlayer: !!opts.byPlayer, fire: opts.fire || 0, cutMesh: !!out.cut, lot: out.cut ? out.cut.lot : null });
       } catch (e) {}
       if (st) st("bld.ledger", tS);
     }
