@@ -530,6 +530,18 @@ export function analyze(snap, { prevIds = null, top = 20, abTop = 0, trace = "" 
     if (t === tClosure) return "(closure)"; if (t === tCode) return "(code) " + (s.startsWith("system /") ? s.slice(9, 40) : ""); return "(" + NT[t] + ")"; };
   const hist = new Map();
   for (let po = 0; po < cnt; po++) { const n = post[po]; const k = cls(n); let h = hist.get(k); if (!h) hist.set(k, h = [0, 0]); h[0] += self(n); h[1]++; }
+  /* WHAT KIND OF RECORD: objects by class and the names of their first fields, with the boxed numbers that hang on them (their
+     own, and those in lists that are theirs alone). "Object 755,000" says nothing; "{x,z,conifer,c,sc,grad,role} 7,400" does. */
+  const tNum = NT.indexOf("number"), shapeMemo = new Map();
+  const shapeKey = (n) => { let k = shapeMemo.get(n); if (k !== undefined) return k; const p = [];
+    for (let e = first[n]; e < first[n + 1] && p.length < 8; e += ef) { if (edges[e + eT] !== PROP) continue; const v = S[edges[e + eN]]; if (v === "__proto__" || v === "constructor") continue; p.push(v); }
+    k = cls(n) + " {" + p.join(",").slice(0, 90) + "}"; shapeMemo.set(n, k); return k; };
+  const shapes = new Map(), shapeRec = (k, po) => { let r = shapes.get(k); if (!r) shapes.set(k, r = { n: 0, self: 0, nums: 0, numB: 0, lists: 0, rep: po }); return r; };
+  for (let po = 0; po < cnt; po++) { const n = post[po], t = nodes[n * nf + oT];
+    if (t === tObj) { const r = shapeRec(shapeKey(n), po); r.n++; r.self += self(n); continue; }
+    if (t !== tNum) continue;
+    let a = dom[po], via = 0; while (a >= 0 && a !== root && via < 6 && !(nodes[post[a] * nf + oT] === tObj && nm(post[a]) !== "Array")) { a = dom[a]; via++; }
+    const own = a >= 0 && a !== root && nodes[post[a] * nf + oT] === tObj; const r = shapeRec(own ? shapeKey(post[a]) : a >= 0 ? "(no record) " + cls(post[a]) : "?", a >= 0 ? a : po); r.nums++; r.numB += self(n); if (via > 1) r.lists++; }
   /* named roots: window.__msRoots */
   let holder = -1;
   for (let n = 0; n < N && holder < 0; n++) for (let e = first[n]; e < first[n + 1]; e += ef) { const t = edges[e + eT]; if ((t === PROP) && S[edges[e + eN]] === "__msRoots") { holder = edges[e + eTo] / nf; break; } }
@@ -571,6 +583,7 @@ export function analyze(snap, { prevIds = null, top = 20, abTop = 0, trace = "" 
     classAll: Object.fromEntries([...hist].map(([k, v]) => [k, [v[0], v[1]]])),
     owners: [...byOwner].sort((a, b) => b[1].retained - a[1].retained).map(([k, v]) => ({ owner: k.replace(/^own:/, ""), MB: +MB(v.retained).toFixed(2), bytes: v.retained, roots: v.roots })),
     holders: [...byHolder].sort((a, b) => b[1].retained - a[1].retained).slice(0, 40).map(([k, v]) => ({ holder: k, MB: +MB(v.retained).toFixed(2), bytes: v.retained })),
+    shapes: [...shapes].sort((a, b) => b[1].self + b[1].numB - a[1].self - a[1].numB).slice(0, 80).map(([k, r]) => ({ shape: k, n: r.n, MB: +MB(r.self).toFixed(2), numbers: r.nums, numbersMB: +MB(r.numB).toFixed(2), inLists: r.lists, path: pathTo(post[r.rep]) })),
     unowned: unowned.map((po) => ({ MB: +MB(ret[po]).toFixed(2), cls: cls(post[po]), path: pathTo(post[po]) })),
     namedRoots: named.size, jsonMB: +snap.jsonMB.toFixed(0) };
   /* ArrayBuffer backing stores (outside the V8 heap, inside the tab): by
@@ -892,6 +905,8 @@ function print(R) {
     h.unowned.slice(0, 8).forEach((x) => o.push(`   ${lpad(x.MB.toFixed(1), 7)} MB  ${pad(x.cls, 28)} ${x.path}`));
     o.push("   by class (self size):");
     h.classes.slice(0, 12).forEach((x) => o.push(`   ${pad(x.cls, 52)} ${lpad(x.MB.toFixed(1), 7)} ${lpad(x.n, 8)}`));
+    o.push("   by kind of record (its first fields): MB, how many, boxed numbers on them (of these in lists), one of them hangs on");
+    (h.shapes || []).slice(0, 45).forEach((x) => o.push(`   ${lpad((x.MB + x.numbersMB).toFixed(2), 6)} ${lpad(x.n, 7)} ${lpad(x.numbers, 8)} ${lpad(x.inLists, 8)}  ${x.shape}   ${x.path.slice(-90)}`));
   }
   const a = R.allocs;
   o.push(`\n-- A2. LIVE ALLOCATIONS BY BUILDER (sampling heap profile, script eval + build + ${bt.settleFrames} frames; ${a.totalMB} MB sampled, V8 heap only)`);
@@ -929,8 +944,10 @@ function print(R) {
 }
 
 /* big snapshots need a big node heap: re-exec once with room */
-if (!process.env.MEMSCOPE_LIB && v8.getHeapStatistics().heap_size_limit < 6e9 && !process.env.MEMSCOPE_CHILD) {
+// (only when it is started itself: whoever imports its analysis must not have it open a browser)
+const STARTED = !process.env.MEMSCOPE_LIB && !!process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
+if (STARTED && v8.getHeapStatistics().heap_size_limit < 6e9 && !process.env.MEMSCOPE_CHILD) {
   const r = spawn(process.execPath, ["--max-old-space-size=8000", fileURLToPath(import.meta.url), ...process.argv.slice(2)],
     { stdio: "inherit", env: { ...process.env, MEMSCOPE_CHILD: "1" } });
   r.on("exit", (c) => process.exit(c == null ? 1 : c));
-} else if (!process.env.MEMSCOPE_LIB) main().catch((e) => { console.error("[memscope] " + (e && e.stack || e)); if (/crash/.test(String(e))) console.error("chrome stderr tail:\n" + CHROME_ERR.join("").split("\n").slice(-25).join("\n")); cleanup(); process.exit(1); });
+} else if (STARTED) main().catch((e) => { console.error("[memscope] " + (e && e.stack || e)); if (/crash/.test(String(e))) console.error("chrome stderr tail:\n" + CHROME_ERR.join("").split("\n").slice(-25).join("\n")); cleanup(); process.exit(1); });

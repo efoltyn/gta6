@@ -5551,6 +5551,7 @@
     try { root.updateMatrixWorld(true); } catch (e) { /* as they are */ }
     const owners = new Map();
     let added = 0;
+    const noteW = new THREE.Matrix4();
     const note = function (o) {
       if (added >= cap || !o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || dbSeen.has(o)) return;
       const g = o.geometry, p = g && g.parameters;
@@ -5567,10 +5568,10 @@
       // directly under the root that the piece was built in
       let top = o;
       for (let a = o; a && a !== root; a = a.parent) {
-        if (a.userData && (a.userData.mover || a.userData.dynamic)) return;
+        const ud = CBZ.dataOf ? CBZ.dataOf(a) : a.userData; if (ud && (ud.mover || ud.dynamic)) return;
         top = a;
       }
-      const e = o.matrixWorld.elements, A = P.array, n = P.count;
+      const e = (CBZ.worldOf ? CBZ.worldOf(o, noteW) : o.matrixWorld).elements, A = P.array, n = P.count;
       let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
       for (let v = 0, q = 0; v < n; v++, q += 3) {
         const ax = A[q], ay = A[q + 1], az = A[q + 2];

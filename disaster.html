@@ -512,7 +512,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/lightpin.js?v=perf1224c"></script>
 <script src="src/core/matrixskip.js?v=r41h"></script>
 <!-- A HIDDEN BOX OF A HOUSE IS ITS NUMBERS (core/piece.js): needs three and CBZ.onAlways; before city/buildings.js, which builds of them, and core/heldpack.js, which makes them small. -->
-<script src="src/core/piece.js?v=perf1224i"></script>
+<script src="src/core/piece.js?v=perf1224j"></script>
 <!-- core/interfaces.js is NO LONGER LOADED (2026-07-29). It is 316 lines of
      which ~290 are the contracts index's prose and the rest is a single
      CBZ.INTERFACES list of 16 strings that, measured across src/, index.html,
@@ -531,7 +531,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/renderer.js?v=haze1224+blood1224+fogv"></script>
 <!-- A phone is sent only what its lens holds (after the renderer, whose frame it stands round) -->
 <script src="src/core/drawpack.js?v=perf1224f"></script>
-<script src="src/core/heldpack.js?v=perf1224i"></script>
+<script src="src/core/heldpack.js?v=perf1224j"></script>
 <!-- THE GROUND STOPS BEING DRAWN OVER A HOLE. Must load AFTER core/renderer.js:
      its installFog REPLACES THREE.ShaderChunk.fog_fragment wholesale, so a patch
      installed before it is erased in silence. groundmask.js asserts CBZ.renderer
@@ -1661,7 +1661,7 @@ document.body.appendChild(b);}}catch(e){}})();
      skin on buildings that are still standing. Reverts: ?cfg_COLLAPSE_V2=0
      (callers fall back to their snap) · ?cfg_COLLAPSE_FRAGMENTS=0 (chunks
      turn to dust instead of pieces) · ?cfg_COLLAPSE_SKIN=0 (no wound dressing). -->
-<script src="src/city/collapse.js?v=perf1224g+rubblecol1214+rubblephys1214+fix1214+impact1220+mem1220e+mem1220i+mem1220j+mem1220n+real78656d"></script>
+<script src="src/city/collapse.js?v=perf1224j+rubblecol1214+rubblephys1214+fix1214+impact1220+mem1220e+mem1220i+mem1220j+mem1220n+real78656d"></script>
 <script src="src/systems/strike.js?v=strike1013m"></script>
 <script src="src/city/structural.js?v=haze1224b"></script>
 <!-- CITY TORNADO: Rankine vortex, EF0-EF5, roof-first structural damage,
@@ -2140,7 +2140,7 @@ document.body.appendChild(b);}}catch(e){}})();
      always-updater is in the sort -->
 <!-- projected decals: blood cut out of the struck mesh's own triangles (cars) -->
 <script src="src/systems/surfacedecal.js?v=fc1228"></script>
-<script src="src/systems/gore.js?v=blood7+corpse1213b+fix1214+mem1220e+mem1220l+blood1224b+sea1224f+blood1225a"></script>
+<script src="src/systems/gore.js?v=perf1224j+corpse1213b+fix1214+mem1220e+mem1220l+blood1224b+sea1224f+blood1225a"></script>
 <!-- the attackers' teeth (systems/dentition.js): every family's dental arch
      from real anatomy, or the attacker's own built body; wounds.js strikes
      each tooth against the bitten body. Before wounds.js. -->
@@ -2757,7 +2757,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/settings.js?v=r47a+debug1212"></script>
 <!-- Settings -> Debug: red text over people saying which code branch and which updater is moving each body part -->
 <script src="src/systems/debugview.js?v=debug1212"></script>
-<script src="src/core/batch.js?v=perf1224h+lazyint1220+runs1220b+mem1220d+mem1220e+mem1220g+mem1220k+shell1222+jail4"></script>
+<script src="src/core/batch.js?v=perf1224j+lazyint1220+runs1220b+mem1220d+mem1220e+mem1220g+mem1220k+shell1222+jail4"></script>
 <!-- Render-realism layer: light-writer arbiter, world PBR promotion, env reach,
      exposure, contact AO. MUST load after core/quality.js (reads
      CBZ.onQualityChange) AND after core/batch.js — it wraps CBZ.batchStaticUnder

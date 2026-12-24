@@ -243,7 +243,8 @@
   };
 
   const HAS3 = typeof THREE !== "undefined";
-  const _bb = HAS3 ? new THREE.Box3() : null;
+  const _bb = HAS3 ? new THREE.Box3() : null, _mw = HAS3 ? new THREE.Matrix4() : null;
+  const stoodAt = function (o) { return CBZ.worldOf ? CBZ.worldOf(o, _mw) : o.matrixWorld; }, dataOf = function (o) { return CBZ.dataOf ? CBZ.dataOf(o) : o.userData; };      // (core/piece.js: the walls stay their numbers)
   const _sz = HAS3 ? new THREE.Vector3() : null;
   const _n3 = HAS3 ? new THREE.Matrix3() : null;
   let paneUnit = null;                // a pooled (instanced) pane is read through a unit box
@@ -308,14 +309,15 @@
       if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh) return;
       const geo = o.geometry;
       if (!geo || !geo.attributes || !geo.attributes.position) return;
-      if (o._breached || (o.userData && (o.userData.debrisPiece || o.userData.cbzCollapseShell || o.userData.cbzInterior))) return;   // (an island interior merge spans the footprint: it cannot be seen falling)
+      const ud = dataOf(o), W = stoodAt(o);
+      if (o._breached || (ud && (ud.debrisPiece || ud.cbzCollapseShell || ud.cbzInterior))) return;   // (an island interior merge spans the footprint: it cannot be seen falling)
       if (!solids.has(o) && !visibleIn(o, grp.parent)) return;
       const mats = Array.isArray(o.material) ? o.material : [o.material];
       let any = false;
       for (const m of mats) if (m && m.visible !== false && !(m.transparent && m.opacity < 0.05)) any = true;
       if (!any) return;
       if (!geo.boundingBox) geo.computeBoundingBox();
-      _bb.copy(geo.boundingBox).applyMatrix4(o.matrixWorld);
+      _bb.copy(geo.boundingBox).applyMatrix4(W);
       _bb.getSize(_sz);
       const cx = (_bb.min.x + _bb.max.x) / 2 - ox, cz = (_bb.min.z + _bb.max.z) / 2 - oz;
       const cy = (_bb.min.y + _bb.max.y) / 2 - oy;
@@ -324,7 +326,7 @@
       const IN = 1.2;
       if (!slab && _bb.min.x - ox > -hw + IN && _bb.max.x - ox < hw - IN
           && _bb.min.z - oz > -hd + IN && _bb.max.z - oz < hd - IN) return;   // interior
-      const m = new THREE.Matrix4().makeTranslation(-ox, -oy, -oz).multiply(o.matrixWorld);
+      const m = new THREE.Matrix4().makeTranslation(-ox, -oy, -oz).multiply(W);
       const glass = isGlass(mats[0]);
       let mat = o.material;
       if (skinnable && !slab && !glass && CBZ.cityIsShellMat(bld, mat)) {
@@ -756,7 +758,7 @@
   function* fetchFirst(S) {
     if (!CBZ.batchFetchSteps || atOnce) return;
     const grp = S.D.grp, L = [], R = CBZ.batchRangesOf ? CBZ.batchRangesOf(grp) : null;
-    grp.traverse(function (o) { if (o.isMesh && !o.isSkinnedMesh && o.geometry && !(o.userData && (o.userData.debrisPiece || o.userData.cbzCollapseShell))) L.push(o.geometry); });
+    grp.traverse(function (o) { if (o.isMesh && !o.isSkinnedMesh && o.geometry) { const ud = dataOf(o); if (!(ud && (ud.debrisPiece || ud.cbzCollapseShell))) L.push(o.geometry); } });
     if (R) for (const e of R) if (e && !e.whole && !e._stash && e.mesh && !(e.mesh._cbzRoom && !e.mesh._cbzRoom.built) && !e.mesh._cbzPacked) L.push(e.mesh.geometry);
     for (const q of yield* CBZ.batchFetchSteps(L, function () { return atOnce; })) (S.readback || (S.readback = new Map())).set(q[0], { attrs: q[1], n: 0 });
   }
@@ -776,7 +778,7 @@
     let work = 0;
     for (const o of objs) {
       if ((work += o.isInstancedMesh ? o.count : 1) > GATHER_STEP) { work = 0; yield; }
-      if (o.userData && (o.userData.debrisPiece || o.userData.cbzCollapseShell)) continue;
+      const ud = dataOf(o); if (ud && (ud.debrisPiece || ud.cbzCollapseShell)) continue;
       if (!solids.has(o) && !visibleIn(o, grp.parent)) continue;
       if (o._breached && !solids.has(o) && !o.visible) continue;
       const geo = o.geometry;
@@ -799,7 +801,7 @@
       let mt = o.material;
       if (skinnable && !Array.isArray(mt) && !isGlass(mt) && CBZ.cityIsShellMat(bld, mt)) {
         if (!geo.boundingBox) geo.computeBoundingBox();
-        _bb.copy(geo.boundingBox).applyMatrix4(o.matrixWorld);
+        _bb.copy(geo.boundingBox).applyMatrix4(stoodAt(o));
         const slab = (_bb.max.x - _bb.min.x) > S.w * 0.6 && (_bb.max.z - _bb.min.z) > S.d * 0.6;
         if (!slab) {
           let sk = null;
@@ -808,7 +810,7 @@
         }
       }
       const los = solids.has(o) && !o.visible;
-      const src = { k: los ? "los" : "own", geo: geo, mat: mt, M: new THREE.Matrix4().multiplyMatrices(S.Linv, o.matrixWorld), glass: isGlass(mats[0]), col: null };
+      const src = { k: los ? "los" : "own", geo: geo, mat: mt, M: new THREE.Matrix4().multiplyMatrices(S.Linv, stoodAt(o)), glass: isGlass(mats[0]), col: null };
       // a wall baked into its shell keeps drawing from it, triangle by
       // triangle, where its storey is coarse: its triangles are the shell's
       // run of the index at the wall's place in the bake (see shellRun)

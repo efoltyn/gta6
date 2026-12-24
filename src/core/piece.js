@@ -9,10 +9,15 @@
 
    CBZ.Piece is that box. To everybody it is a THREE.Mesh: instanceof, isMesh, its methods, its fields. But its place, size,
    turn, matrices and layer are made when somebody asks for one of them, and given back when it is hidden and nobody has asked
-   for ten seconds; between times there are its numbers. What it was before is what it is again, to the bit: it is only given
-   back if the matrices it has are those its numbers and its parent make, and nothing of its own hangs on it.
+   for ten seconds; between times there are its numbers. It is born as its numbers. What it was before is what it is again, to
+   the bit: it is only given back if the matrices it has are those its numbers and its parent make, and nothing of its own
+   hangs on it.
      new CBZ.Piece(geometry, material, x, y, z, sx, sy, sz)
-     CBZ.thinPiece(p)     core/heldpack.js, as it walks the scene: true if it is only numbers now
+     CBZ.worldOf(o, M)    where it stands, for whoever only wants to know that: o.matrixWorld of anything, and of a piece that
+                          is numbers the same matrix, worked out into M. WHOEVER WALKS MANY WALLS ASKS THIS WAY (core/losgrid.js
+                          read .matrixWorld of all of them at every rebuild, and all of them were full again)
+     CBZ.dataOf(o)        its userData if it has any (null: none), without making one
+     CBZ.thinPiece(p, now)  core/heldpack.js, as it walks the scene: true if it is only numbers now
      CBZ.pieceStats       { made, thin, again }: how many were made, are numbers now, were asked for again
    (One that is asked for again and again stays as it is: there is nothing to win.)
 ============================================================ */
@@ -20,7 +25,7 @@
   "use strict";
   const CBZ = window.CBZ, THREE = window.THREE;
   if (!CBZ || !THREE || !THREE.Mesh || CBZ.Piece) return;
-  const REST = 600, OFTEN = 5;                     // frames unasked; times made again, and then it stays
+  const REST = 600, OFTEN = 12;                    // frames unasked; times made again, and then it stays
   const S = CBZ.pieceStats = { made: 0, thin: 0, again: 0 };
   let tick = 0; if (CBZ.onAlways) CBZ.onAlways(0.02, function () { tick++; });
   const EMPTY = Object.freeze([]), sample = new THREE.Object3D(), turnQ = sample.rotation._onChangeCallback, turnE = sample.quaternion._onChangeCallback, shared = sample.rotation._q === sample.quaternion;
@@ -30,9 +35,9 @@
     this.parent = null; this.visible = true; this.geometry = geometry; this.material = material;
     this._x = x; this._y = y; this._z = z; this._sx = sx; this._sy = sy; this._sz = sz;
     this._f = null;                                // what a mesh has besides, while somebody wants it
-    this._st = 0;                                  // 0: as it was made; n: it has been numbers n times (and then its matrices stood)
+    this._st = 1;                                  // how many times it has been numbers
     this._ud = null; this._losB = this._losN = this._losJ = undefined;
-    S.made++;
+    S.made++; S.thin++;
   }
   function Full(p) {
     this.t = tick;
@@ -42,12 +47,23 @@
     else { e._onChange(function () { q.setFromEuler(e, false); }); q._onChange(function () { e.setFromQuaternion(q, undefined, false); }); }
     if (p._q) q.set(p._q[0], p._q[1], p._q[2], p._q[3]);
     this.matrix = new THREE.Matrix4(); this.matrixWorld = new THREE.Matrix4(); this.layers = new THREE.Layers();
-    if (p._st) {
-      this.matrix.compose(this.position, q, this.scale);
-      if (p.parent) this.matrixWorld.multiplyMatrices(p.parent.matrixWorld, this.matrix); else this.matrixWorld.copy(this.matrix);
-    }
+    this.matrix.compose(this.position, q, this.scale);
+    if (p.parent) this.matrixWorld.multiplyMatrices(worldOf(p.parent, _pw), this.matrix); else this.matrixWorld.copy(this.matrix);
   }
-  function full(p) { if (p._st) { S.thin--; S.again++; } return (p._f = new Full(p)); }
+  const _pw = new THREE.Matrix4(), _o = new THREE.Vector3(), _s = new THREE.Vector3(), _q = new THREE.Quaternion();
+  function worldOf(o, M) {
+    if (o.isPiece !== true || o._f !== null) return o.matrixWorld;
+    if (o._q) _q.set(o._q[0], o._q[1], o._q[2], o._q[3]); else _q.set(0, 0, 0, 1);
+    M.compose(_o.set(o._x, o._y, o._z), _q, _s.set(o._sx, o._sy, o._sz));
+    return o.parent ? M.multiplyMatrices(o.parent.matrixWorld, M) : M;
+  }
+  CBZ.worldOf = worldOf;
+  CBZ.dataOf = function (o) { return o.isPiece === true ? o._ud : o.userData; };
+  function full(p) {
+    S.thin--; S.again++;
+    if (CBZ.pieceWho) { const k = String(new Error().stack).split("\n").slice(2, 7).map(function (l) { const m = l.match(/([\w.$]*) ?\(?[^ (]*\/([\w-]+\.js)[^:]*:(\d+)/); return m ? m[1] + " " + m[2] + ":" + m[3] : ""; }).filter(function (x) { return x && x.indexOf("piece.js") < 0; }).slice(0, 4).join(" < "); CBZ.pieceWho[k] = (CBZ.pieceWho[k] || 0) + 1; }      // (tools: CBZ.pieceWho = {} says who asks)
+    return (p._f = new Full(p));
+  }
 
   const P = Piece.prototype = Object.create(THREE.Mesh.prototype), O = THREE.Object3D.prototype;
   const say = function (k, v) { Object.defineProperty(P, k, { value: v, writable: true, configurable: true }); };
@@ -70,13 +86,20 @@
   Object.defineProperty(P, "id", { configurable: true, get: function () { const v = ids++; Object.defineProperty(this, "id", { value: v }); return v; } });
   for (const k of ["add", "attach"]) say(k, function () { if (!this._ch) this._ch = []; return O[k].apply(this, arguments); });      // (asked by name: core/matrixskip.js and others hang their own before it)
 
+  /* its matrices follow from its numbers whenever they are asked for: there is nothing to bring up to date */
+  say("updateMatrix", function () { if (this._f !== null) O.updateMatrix.call(this); });
+  say("updateMatrixWorld", function (force) { if (this._f !== null || this._ch && this._ch.length) O.updateMatrixWorld.call(this, force); });
+  say("updateWorldMatrix", function (up, down) {
+    if (this._f !== null || this._ch && this._ch.length) { O.updateWorldMatrix.apply(this, arguments); return; }
+    if (up && this.parent) this.parent.updateWorldMatrix(true, false);
+  });
   const _m = new THREE.Matrix4(), _w = new THREE.Matrix4();
   const same = function (a, b) { a = a.elements; b = b.elements; for (let i = 0; i < 16; i++) if (a[i] !== b[i]) return false; return true; };
   const bare = function (o) { for (const k in o) return false; return true; };
   CBZ.Piece = Piece;
-  CBZ.thinPiece = function (p) {
-    const f = p._f; if (f === null) return p._st > 0;
-    if (tick - f.t < REST || p._st >= OFTEN || !p.parent || p._ch && p._ch.length || p._ud && !bare(p._ud) || f.layers.mask !== 1 || f.rotation.order !== "XYZ") return false;
+  CBZ.thinPiece = function (p, now) {
+    const f = p._f; if (f === null) return true;
+    if (!now && tick - f.t < REST || p._st >= OFTEN || !p.parent || p._ch && p._ch.length || p._ud && !bare(p._ud) || f.layers.mask !== 1 || f.rotation.order !== "XYZ") return false;
     const o = f.position, s = f.scale, q = f.quaternion;
     // (its matrices as its numbers and its parent make them, or somebody has put them there himself)
     if (!same(_m.compose(o, q, s), f.matrix) || !same(_w.multiplyMatrices(p.parent.matrixWorld, f.matrix), f.matrixWorld)) return false;
@@ -85,10 +108,16 @@
     p._ud = null; if (p._ch) p._ch = null; p._f = null; p._st++; S.thin++;
     return true;
   };
+  // its numbers into a row of ten (place, turn, size), if it is only numbers now
+  CBZ.pieceRow = function (p, T, o) {
+    if (p.isPiece !== true || p._f !== null) return false;
+    const q = p._q; T[o] = p._x; T[o + 1] = p._y; T[o + 2] = p._z; T[o + 3] = q ? q[0] : 0; T[o + 4] = q ? q[1] : 0; T[o + 5] = q ? q[2] : 0; T[o + 6] = q ? q[3] : 1;
+    T[o + 7] = p._sx; T[o + 8] = p._sy; T[o + 9] = p._sz; return true;
+  };
   /* one that has been numbers already (city/buildings.js, a far house's boxes coming back): its matrices stand */
   CBZ.pieceBack = function (geometry, material, T, o) {
     const p = new Piece(geometry, material, T[o], T[o + 1], T[o + 2], T[o + 7], T[o + 8], T[o + 9]);
     if (T[o + 3] !== 0 || T[o + 4] !== 0 || T[o + 5] !== 0 || T[o + 6] !== 1) p._q = [T[o + 3], T[o + 4], T[o + 5], T[o + 6]];
-    p._st = 1; S.thin++; return p;
+    return p;
   };
 })();
