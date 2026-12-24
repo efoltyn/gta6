@@ -611,7 +611,7 @@
   //  and when the plane is stolen out from under us. All geometry math is
   //  done in PLANE-LOCAL space so it works at any parked heading.
   // ============================================================
-  const cabinState = { inside: false, rec: null, platform: null, pending: null, zonesReg: false };
+  const cabinState = { inside: false, rec: null, floor: null, l: null, w: null, h: null, pending: null, zonesReg: false };
 
   function cabinLocal(rec, wx, wz) {
     const th = rec.group.rotation.y, c = Math.cos(th), s = Math.sin(th);
@@ -647,13 +647,7 @@
     const l = doorFootLocal(cab, n);
     return cabinWorldG(grp, l.x, l.z);
   }
-  function cabinRemovePlatform() {
-    if (cabinState.platform && CBZ.platforms) {
-      const i = CBZ.platforms.indexOf(cabinState.platform);
-      if (i >= 0) CBZ.platforms.splice(i, 1);
-    }
-    cabinState.platform = null;
-  }
+  function cabinRemovePlatform() { if (cabinState.floor) { cabinState.floor.release(); cabinState.floor = null; } cabinState.l = null; if (cabinState.hid) { cabinState.hid = false; if (CBZ.playerChar && CBZ.playerChar.group) CBZ.playerChar.group.visible = true; } }
   // restoreCollider=true → put the hull AABB back (normal exit). false → the
   // plane was stolen out from under us; the flight system owns the collider
   // lifecycle now (its restorePropCollider reattaches on park).
@@ -708,7 +702,7 @@
     return true;
   };
   // Where in it: metres along (nose +) and across
-  CBZ.cityCabinPlace = function (rec) { const P = CBZ.player, c = rec && rec.group && rec.group.userData.cabin; if (!c || !c.walk) return null; const l = cabinLocal(rec, P.pos.x, P.pos.z); return { x: l.x, z: l.z, deck: l.x > c.walk.wall }; };
+  CBZ.cityCabinPlace = function (rec) { const P = CBZ.player, c = rec && rec.group && rec.group.userData.cabin; if (!c || !c.walk) return null; const l = cabinState.inside && cabinState.rec === rec && cabinState.l || cabinLocal(rec, P.pos.x, P.pos.z); return { x: l.x, z: l.z, deck: l.x > c.walk.wall }; };
   // Where the flight deck is, in world space, for a caller that needs to walk
   // the player to it. Null when this airframe has no reachable flight deck.
   CBZ.cityCabinFlightDeck = function (rec) {
@@ -1062,69 +1056,74 @@
     return { arcs: deplanes.length, walking: walking, queued: queued };
   }
 
-  /* THE STANDABLE DECK, SOLVED FROM THE LIVE POSE.
-     This used to be four lines inlined in cabinCompleteBoard, computed ONCE at
-     the moment you stepped aboard — which was correct for exactly as long as
-     an airliner was a thing that never moved. systems/airline.js flies this
-     same airframe between two airports with you standing in it, so the deck
-     has to be re-solvable every frame from wherever the hull now is. Same
-     oriented-extent AABB as before (the trick playeraircraft.js's collider
-     restore uses); `into` lets the caller update the record already in
-     CBZ.platforms in place rather than churn the array. */
-  function cabinSolvePlatform(rec, into) {
-    const cab = rec.group.userData.cabin;
-    const th = rec.group.rotation.y;
-    const ca = Math.abs(Math.cos(th)), sa = Math.abs(Math.sin(th));
-    // the standable deck runs from the aft galley through the bulkhead doorway
-    // to the flight-deck front (the wall clamp elsewhere shapes the rooms; the
-    // platform just has to underlie them)
-    const W = cab.walk;
-    const hx = (W.front - W.aft) / 2 + 0.3, hz = W.halfW + 0.3;
-    const ctr = cabinWorld(rec, (W.front + W.aft) / 2, 0);
-    const ex = ca * hx + sa * hz, ez = sa * hx + ca * hz;
-    const p = into || {};
-    p.minX = ctr.x - ex; p.maxX = ctr.x + ex;
-    p.minZ = ctr.z - ez; p.maxZ = ctr.z + ez;
-    p.top = rec.group.position.y + cab.floorTop;
-    return p;
+  /* ABOARD, THE ROOM IS THE WORLD. Where you stand is a place in the CABIN (cabinState.l: along, across), and every frame it is
+     put where the hull now is: its turn, its climb and its bank with it. (It was a place in the world that was pushed along by
+     as much as the hull had moved, over a static floor. The floor's box moved under the grid physics files floors in, so from
+     the first metre of the push there was no floor: he fell through the hull and stood on the runway while his seat flew.
+     Eli's first flight, 2026-12-24.) Your own step is what you have moved since we put you there. The floor physics feels is a
+     deck that hangs on the hull (systems/platforms_moving.js); who carries you is this file alone. */
+  const _cq = new THREE.Quaternion(), _cv = new THREE.Vector3();
+  function cabinAt(rec, x, y, z, out) { const g = rec.group; return (out || _cv).set(x, y, z).applyQuaternion(g.quaternion).add(g.position); }
+  function cabinInto(rec, wx, wy, wz, out) { const g = rec.group; return (out || _cv).set(wx, wy, wz).sub(g.position).applyQuaternion(_cq.copy(g.quaternion).invert()); }
+  function cabinFloor(rec) {
+    const c = rec.group.userData.cabin, W = c.walk; if (!CBZ.movingPlatform) return null;
+    const h = CBZ.movingPlatform(rec.group, { id: "airliner-cabin", riders: false, decks: [{ x: (W.front + W.aft) / 2, z: 0, w: W.front - W.aft + 0.6, d: W.halfW * 2 + 0.6, top: c.floorTop }] });
+    return h && !h.inert ? h : null;
   }
-
-  /* CARRY THE PASSENGER (AIRLINE_RIDE). A cabin is a room, and a room that
-     flies has to take the person in it with it. Called by whoever is MOVING
-     the airframe, once per frame, with the world delta it just applied:
-
-       • standing — translate the player by the same delta. The per-frame wall
-         clamp in the 55.2 upkeep then shapes them to the aisle exactly as it
-         does on the ground, so nothing about the room's geometry is special-
-         cased for flight.
-       • seated — propuse.js's order-42 hold re-pins the player to the seat
-         record's own x/y/z/face every frame, and `P._propSeat` IS the record
-         cabinSitSeat handed it. So the ride is: re-solve that record from the
-         live hull pose and let the hold do the work. Fighting the hold by
-         writing P.pos would lose every frame.
-
-     Returns false when this rec is not the one the player is inside, so a
-     mover can call it unconditionally. */
+  // two rooms and a doorway: the cabin's box, the flight deck's, and a bulkhead one passes only through the open leaf
+  // the rows: from here to there one walks in the aisle, not through people's laps (a cabin with one aisle, down the middle)
+  function cabinAisle(c) {
+    if (c._aisle !== undefined) return c._aisle; let a = 1e9, b = -1e9, z = 1e9; for (const s of c.seats) if (!s.cockpit && s.pose !== "stand" && s.kind === "aircraft-seat") { a = Math.min(a, s.x); b = Math.max(b, s.x); z = Math.min(z, Math.abs(s.z)); }
+    return c._aisle = b > a && z > 0.42 && z < 1.2 ? { a: a - 0.55, b: b + 0.45, half: Math.max(0.2, z - 0.4) } : null;
+  }
+  function cabinRoom(c, l, fx) {
+    const R = cabinAisle(c); if (R && l.x > R.a && l.x < R.b && Math.abs(l.z) > R.half) { if (fx <= R.a) l.x = R.a; else if (fx >= R.b) l.x = R.b; else l.z = l.z < 0 ? -R.half : R.half; }
+    const W = c.walk, cock = !!c.cockpitLeaf, w0 = W.wall - W.wallT - 0.1, w1 = W.wall + W.wallT + 0.1;
+    l.x = Math.max(W.aft, Math.min(cock ? W.front : w0, l.x));
+    if (!cock || l.x < w0) l.z = Math.max(-W.halfW, Math.min(W.halfW, l.z));
+    else if (l.x > w1) l.z = Math.max(-W.deckHalfW, Math.min(W.deckHalfW, l.z));
+    else if (!(Math.abs(l.z) <= W.doorHalfW - 0.06 && c.cockpitT > 0.5)) { l.x = fx < W.wall ? w0 : w1; l.z = Math.max(-W.halfW, Math.min(W.halfW, l.z)); }
+  }
+  function cabinHold(rec) {
+    const P = CBZ.player, S = cabinState, c = rec.group.userData.cabin, h = rec.group.rotation.y, seat = P._aircraftCabinSeat;
+    const turn = S.h == null ? 0 : Math.atan2(Math.sin(h - S.h), Math.cos(h - S.h)); let up = 0;
+    if (seat && P._propSeat) {
+      S.l.x = seat.x; S.l.z = seat.z; const w = cabinAt(rec, seat.x, seat.y, seat.z), q = P._propSeat; q.x = w.x; q.y = w.y; q.z = w.z; q.face = h + (seat.heading == null ? Math.PI / 2 : seat.heading); P.pos.copy(w);
+    } else {
+      // his own step since then, in the cabin's directions as they were then (a jolt of the world's is no step)
+      const dx = P.pos.x - S.w.x, dz = P.pos.z - S.w.z, a = S.h == null ? h : S.h, co = Math.cos(a), si = Math.sin(a), fx = S.l.x;
+      if (dx * dx + dz * dz < 9) { S.l.x += dx * co - dz * si; S.l.z += dx * si + dz * co; }
+      cabinRoom(c, S.l, fx);
+      up = P.pos.y - S.w.y; up = P.grounded || up < 0.08 || (P.vy || 0) <= 0 && up < 0.12 ? 0 : Math.min(0.5, up);      // (a hop stays a hop, under the ceiling)
+      const w = cabinAt(rec, S.l.x, c.floorTop, S.l.z); P.pos.set(w.x, w.y + up, w.z); if (!up) { P.vy = 0; P.grounded = true; }
+    }
+    S.w.copy(P.pos); S.w.y -= up; S.h = h;
+    const ch = CBZ.playerChar && CBZ.playerChar.group; if (ch) { ch.position.copy(P.pos); if (turn && !(seat && P._propSeat)) ch.rotation.y += turn; }
+    if (turn && CBZ.cam) CBZ.cam.yaw += turn;                      // (he looks at the same row while it turns)
+  }
+  // whoever moves the hull says so each frame: the shut door of the flight deck was a wall of the world at the gate
   CBZ.cabinCarry = function (rec, dx, dy, dz) {
     if (!cabinState.inside || cabinState.rec !== rec) return false;
-    const P = CBZ.player;
-    if (!P || P.dead || !rec.group || !rec.group.parent) return false;
-    const seat = P._aircraftCabinSeat;
-    if (seat && P._propSeat) {
-      const w = cabinWorld(rec, seat.x, seat.z);
-      const s = P._propSeat;
-      s.x = w.x; s.y = rec.group.position.y + seat.y; s.z = w.z;
-      s.face = rec.group.rotation.y + (seat.heading == null ? Math.PI / 2 : seat.heading);
-    } else if (!P._propSeat) {
-      P.pos.x += dx; P.pos.y += dy; P.pos.z += dz;
-      P.vy = 0; P.grounded = true;
-      if (CBZ.playerChar && CBZ.playerChar.group) CBZ.playerChar.group.position.copy(P.pos);
-    }
-    if (cabinState.platform) cabinSolvePlatform(rec, cabinState.platform);
-    // (the flight deck's shut door was a wall of the world at the gate: under way the room's own clamp below holds it)
     if (dx || dz) { const c = rec.group.userData.cabin; if (c._cockpitCol) { if (c._cockpitColOn) cockpitDoorDetach(c); c._cockpitCol = null; } rec._rolling = CBZ.now || 0; }
     return true;
   };
+  /* THE LENS STAYS IN THE ROOM. The boom behind him goes through a hull nobody has made solid: it stood over the nose. After
+     every camera has had its say it is brought in along its own line to him, to where that line is still inside: under the
+     lockers, over the seat backs, on his side of the bulkhead. */
+  function cabinLens() {
+    const S = cabinState, P = CBZ.player, cam = CBZ.camera; if (!S.inside || !S.l || !cam || !P || P._aircraft || P.driving || P.dead || !S.rec.group.parent) return;
+    const rec = S.rec, c = rec.group.userData.cabin, W = c.walk, sit = !!(P._aircraftCabinSeat && P._propSeat), deck = S.l.x > W.wall, F = c.floorTop;
+    const x0 = deck ? W.wall + W.wallT + 0.12 : W.aft + 0.2, x1 = deck ? W.front - 0.1 : W.wall - W.wallT - 0.12, wide = deck ? Math.max(0.35, W.deckHalfW - 0.15) : Math.min(0.86, W.halfW), y0 = F + (sit ? 1.0 : 1.2), y1 = F + 2.02;
+    const q = cabinInto(rec, cam.position.x, cam.position.y, cam.position.z, _lensC), e = _lensE.set(Math.max(x0, Math.min(x1, S.l.x)), F + (sit ? 1.18 : 1.58), Math.max(-wide, Math.min(wide, S.l.z)));
+    const dx = q.x - e.x, dy = q.y - e.y, dz = q.z - e.z; let k = 1; const cut = function (d, from, lo, hi) { if (d > 1e-6) k = Math.min(k, (hi - from) / d); else if (d < -1e-6) k = Math.min(k, (lo - from) / d); }; cut(dx, e.x, x0, x1); cut(dy, e.y, y0, y1); cut(dz, e.z, -wide, wide);
+    const ch = CBZ.playerChar && CBZ.playerChar.group, d = Math.hypot(dx, dy, dz) * Math.min(1, Math.max(0, k));
+    // (his back to a wall: the lens is in his head, and his head is not in the picture)
+    if (ch) { if (d < 0.5 && ch.visible) { ch.visible = false; S.hid = true; } else if (S.hid && d >= 0.62) { ch.visible = true; S.hid = false; } }
+    if (k >= 1 && Math.abs(S.l.z) <= wide) return; k = Math.max(0, k);
+    const w = cabinAt(rec, e.x + dx * k, e.y + dy * k, e.z + dz * k, _lensC); cam.position.copy(w); cam.updateMatrixWorld(true);
+  }
+  const _lensC = new THREE.Vector3(), _lensE = new THREE.Vector3();
+  if (CBZ.onAlways) CBZ.onAlways(90, cabinLens);
 
   // Is the player standing/sitting in THIS aircraft's cabin? The one honest
   // answer for a caller that must not move an aeroplane out from under them.
@@ -1145,11 +1144,10 @@
       rec._colliderDetached = true; rec._cabinDetached = true;
       if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     }
-    cabinState.platform = cabinSolvePlatform(rec, null);
-    if (CBZ.platforms) CBZ.platforms.push(cabinState.platform);
+    cabinState.floor = cabinFloor(rec);
     // step in at the door row
-    const inPt = cabinWorld(rec, cab.entry.x, cab.entry.z);
-    P.pos.set(inPt.x, cabinState.platform.top, inPt.z);
+    cabinState.l = { x: cab.entry.x, z: cab.entry.z }; cabinState.h = null; cabinState.w = new THREE.Vector3();
+    rec.group.updateMatrixWorld(true); cabinState.w.copy(cabinAt(rec, cab.entry.x, cab.floorTop, cab.entry.z)); P.pos.copy(cabinState.w);
     P.vy = 0; P.grounded = true;
     if (CBZ.playerChar && CBZ.playerChar.group) CBZ.playerChar.group.position.copy(P.pos);
     cabinState.inside = true; cabinState.rec = rec;
@@ -1263,7 +1261,7 @@
     const cab = rec && rec.group && rec.group.userData && rec.group.userData.cabin;
     if (!cab || !cab.seats || !cab.seats.length) return null;
     const P = CBZ.player; if (!P) return null;
-    const l = cabinLocal(rec, P.pos.x, P.pos.z);
+    const l = cabinState.l || cabinLocal(rec, P.pos.x, P.pos.z);
     let best = null, bd = maxD == null ? Infinity : maxD * maxD;
     for (let i = 0; i < cab.seats.length; i++) {
       const s0 = cab.seats[i];
@@ -1789,7 +1787,7 @@
         const insideThis = cabinState.inside && cabinState.rec === rec && P && !P.dead && !P.driving && !P._aircraft;
         let wantCock = false;
         if (insideThis) {
-          const lp = cabinLocal(rec, P.pos.x, P.pos.z);
+          const lp = cabinState.l;
           wantCock = lp.x > cab.walk.wall - 2.0 && lp.x < cab.walk.front + 0.5 && Math.abs(lp.z) < cab.walk.halfW + 0.2;
         }
         const tc = wantCock ? 1 : 0;
@@ -1825,32 +1823,7 @@
         if (P._aircraftCabinSeat.occupant === P) P._aircraftCabinSeat.occupant = null;
         P._aircraftCabinSeat = null;
       }
-      if (!P._propSeat) {
-        const l = cabinLocal(rec, P.pos.x, P.pos.z);
-        // two rooms + a doorway: cabin aisle box, cockpit box, and a bulkhead
-        // band (x 11.9..12.3) you can only cross through the door aperture
-        // (|z| ≤ 0.34) while the leaf is mostly open — the walls are real.
-        const cabU = rec.group.userData.cabin;
-        const W = cabU.walk;
-        const cock = !!cabU.cockpitLeaf;
-        const w0 = W.wall - W.wallT - 0.1, w1 = W.wall + W.wallT + 0.1;   // the bulkhead band
-        let lx = Math.max(W.aft, Math.min(cock ? W.front : w0, l.x));
-        let lz;
-        if (!cock || lx < w0) {
-          lz = Math.max(-W.halfW, Math.min(W.halfW, l.z));                 // cabin aisle box
-        } else if (lx > w1) {
-          lz = Math.max(-W.deckHalfW, Math.min(W.deckHalfW, l.z));         // flight deck (narrower)
-        } else if (Math.abs(l.z) <= W.doorHalfW - 0.06 && cabU.cockpitT > 0.5) {
-          lz = l.z;                                                        // clean pass through the open leaf
-        } else {
-          lx = l.x < W.wall ? w0 : w1;                                     // solid bulkhead / shut leaf
-          lz = Math.max(-W.halfW, Math.min(W.halfW, l.z));
-        }
-        if (lx !== l.x || lz !== l.z) {
-          const w = cabinWorld(rec, lx, lz);
-          P.pos.x = w.x; P.pos.z = w.z;
-        }
-      }
+      cabinHold(rec);
     }
   });
 
