@@ -176,7 +176,7 @@
 
   /* ---- air defence and air to air -------------------------------------- */
   row("pac3mse", { name: "PAC-3 MSE (hit-to-kill)", cls: "sam", cal: 290, mass: 312, fill: 0.073, filler: "pbxn110",
-    ke: 300, fuze: ["hit"], guide: "radar", attack: "direct", v: 1600, range: 60000, killR: 3, look: "patriot", shape: "patriot" });
+    ke: 300, fuze: ["hit"], guide: "radar", attack: "direct", v: 1600, range: 60000, killR: 3, look: "patriot", shape: "pac3" });
   row("pac2gem", { name: "MIM-104 PAC-2 GEM", cls: "sam", cal: 410, mass: 900, fill: 40, filler: "compB",
     he: 20, fuze: ["prox"], guide: "radar", attack: "direct", v: 1200, range: 160000, killR: 20, look: "patriot", shape: "patriot" });
   row("aim120c", { name: "AIM-120C AMRAAM", cls: "aam", cal: 178, mass: 161, fill: 6, filler: "pbxn110",

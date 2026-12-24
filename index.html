@@ -486,7 +486,7 @@ document.body.appendChild(b);}}catch(e){}})();
      5 lb one man / 7 lb two abreast) plus the CONTACT-vs-STANDOFF law, published
      once so the prison door, the bank vault and every wall price themselves in
      the same unit. Must precede any file registering a breach target. -->
-<script src="src/weapons/munitiontable.js?v=strike1013m"></script>
+<script src="src/weapons/munitiontable.js?v=mis1224"></script>
 <script src="src/systems/breach.js?v=strike1013m"></script>
 <!-- THE AIRPORT REGISTRY (CBZ.registerAirport / CBZ.airports / the local
      airfield frame). An airport stops being a rectangle of the map and becomes
@@ -785,8 +785,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/weapons/appearances/c4.js?v=mil0929"></script>
 <!-- MUNITIONS: every round's shape (after bazooka.js: the PG-7V profile), the shared smoke/flare clouds and the rocket plume. Before fpsmode (builds its RPG round on it), island_military (plumes), aircraft + strategic (missiles, bombs). -->
 <!-- systems/smoketrail.js: every rocket's and volcanic bomb's trail as a shaded smoke tube (CBZ.smokeTrail) -->
-<script src="src/systems/smoketrail.js?v=perf1223w"></script>
-<script src="src/weapons/munitions.js?v=fx1029"></script>
+<script src="src/systems/smoketrail.js?v=mis1224"></script>
+<script src="src/weapons/munitions.js?v=mis1224"></script>
 <script src="src/weapons/appearances/ak47.js?v=hold1122"></script>
 <script src="src/weapons/appearances/revolver.js?v=hands1122"></script>
 <script src="src/weapons/appearances/deagle.js?v=hands1122"></script>
@@ -1508,10 +1508,10 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE ONE BASE PLANNER + KIT (world/basekit.js): every military base's layout and its hangars, shelters, tower, fuel farm, HESCO. Before island_military (Fort Brandt is laid out by it). -->
 <script src="src/world/basekit.js?v=fl2303+sites3+step1220+mem1220b"></script>
 <!-- ONE ARMY (city/army.js): the door to NPC War's battle core, sim and unit kit. Only the API + loader ride the page; the unit files and the war engine load when a force or Fort Brandt's motor pool needs them. -->
-<script src="src/city/army.js?v=anim1224+man1222+run1222+cars1222+door1222+sq1222+dog1222+ends1222+walls1222+r35c"></script>
+<script src="src/city/army.js?v=mis1224"></script>
 <!-- ONE UNIT, BUILT FOR THE CITY (city/unitmodels.js): CBZ.milModels, the one path that builds a units/vehicles machine outside the battle (Fort Brandt, the player's F-35, the airbase, The Isles' army). After army.js (its loader), before island_military. -->
-<script src="src/city/unitmodels.js?v=r35c"></script>
-<script src="src/city/island_military.js?v=fl2311+bld1122b+pr3+pr4+sites3+fences1213+impact1220+step1220+mem1220c+mem1220i+mem1220j+mem1220l+front1221"></script>
+<script src="src/city/unitmodels.js?v=mis1224"></script>
+<script src="src/city/island_military.js?v=mis1224"></script>
 <script src="src/city/biome_desert.js?v=r25a+safe1203+l3d1205+nat1206+nat3+gnd1209+front1221"></script>
 <script src="src/city/baseday.js?v=milbase1222l"></script>
 <script src="src/city/baselorry.js?v=lorry1222+milbase1222l"></script>
@@ -1707,7 +1707,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/airfight.js?v=away1222a"></script>
 <script src="src/city/airwound.js?v=bang1222a"></script>
 <script src="src/city/airpilot.js?v=fight1222a"></script>
-<script src="src/city/aircraft.js?v=dog1222+far1222a+nukerocket1213+helicrash1214+impact1220"></script>
+<script src="src/city/aircraft.js?v=mis1224"></script>
 <script src="src/city/traffic.js?v=r41f+civ3+gangvans1208+aptflow1209+bagbody1210+front1221"></script>
 <script src="src/city/roadsense.js?v=r40a"></script>
 <script src="src/city/carparts.js?v=r42a"></script>
@@ -1731,7 +1731,7 @@ document.body.appendChild(b);}}catch(e){}})();
      (CBZ.volNoise) that city/nukefx.js also marches. Before crashfx (its
      blasts and fires draw through it) and nukefx (reads the atlas). -->
 <script src="src/systems/volfx.js?v=warm1220+impact1220b+real78624c"></script>
-<script src="src/city/crashfx.js?v=r27a+blasts1214+fix1214+impact1220b+mem1220j+mem1220k+mem1220n+real785e1d+warm1222"></script>
+<script src="src/city/crashfx.js?v=mis1224"></script>
 <!-- city/enginebay.js: the hood cut out of the body and the engine bay under it.
      Before crashdeform.js, whose crashes open it. -->
 <script src="src/city/enginebay.js?v=r60d+crash1222+warm1222"></script>
@@ -2201,7 +2201,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/turf.js?v=fw31-nb20"></script>
 <script src="src/city/gangops.js?v=r42b"></script>
 <!-- sims-overhaul wave 1: drivable military hardware + smart team combat (self-contained, self-registering via CBZ.interactions) -->
-<script src="src/city/militaryvehicles.js?v=perf1223m+cars1222+dog1222+ft1250+nukerocket1213+fix1214+impact1220"></script>
+<!-- city/ammotruck.js: the truck with the crane that loads a launcher again (city/unitmodels.js builds it) -->
+<script src="src/city/ammotruck.js?v=mis1224"></script>
+<script src="src/city/militaryvehicles.js?v=mis1224"></script>
 <!-- STRATEGIC LAYER part 2 — the B-2 (registers into the militaryvehicles
      seam above), the bunker-buster and the nuke. Conventional blasts use the
      wrapped explosion chain; the nuke uses impactbus's analytic field. -->
@@ -2372,7 +2374,7 @@ document.body.appendChild(b);}}catch(e){}})();
      people running real verbs, Holler is the social feed where a post is the
      act); phone.js draws it in 3D on a canvas screen and routes taps onto
      the glass. Also the city's one text sink (CBZ.cityPhoneNotify). -->
-<script src="src/city/phone_apps.js?v=more1223+vp1222+orders1222+aptflow1209+bagbody1210+assist1212+city1213+front1221"></script>
+<script src="src/city/phone_apps.js?v=mis1224"></script>
 <script src="src/city/hardware.js?v=r49c+hot1222"></script>
 <!-- HOLLER: who says what about what happened, and what comes of what he says (holler.js); drawn on the phone (holler_screen.js) -->
 <script src="src/city/holler.js?v=news1223"></script>
@@ -2472,7 +2474,7 @@ document.body.appendChild(b);}}catch(e){}})();
      for over 1.5 s at a time. The window is 320 m around the player (peds stop
      drawing at 95 m), marked across frames so a rebuild is never a hitch. -->
 <script src="src/city/pednav.js?v=perf1222zj+chop1222"></script>
-<script src="src/systems/fullmap.js?v=r42a+fh1+civ3+aptflow1209+bagbody1210+nukerocket1213+front1221+fc1221"></script>
+<script src="src/systems/fullmap.js?v=mis1224"></script>
 
 <!-- cinematic death gore — shared by both games; loads before loop.js so its
      always-updater is in the sort -->

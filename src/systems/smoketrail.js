@@ -21,7 +21,8 @@
      const h = P.open({ w0, w1, life, a0, col, rise, wind, drag })
                          half-widths at birth and at the end of a point's life
                          (m), its life (s), opacity, linear colour (THREE.Color),
-                         rise (m/s), wind share 0..1, drag on the launch velocity
+                         rise (m/s), wind share 0..1, drag on the launch velocity,
+                         heat (0: a motor lights its own newest smoke, mostly by night)
      P.push(h, x, y, z, vx, vy, vz)   lay a point at the newest end
      P.head(h, x, y, z)               move the newest end (the nozzle) along
      P.close(h)                       the source is gone: the trail ages out
@@ -107,6 +108,16 @@
     const h = CBZ.sunHeight != null ? CBZ.sunHeight : 0.5;
     return Math.max(0, Math.min(1, 0.5 + 2.2 * h));
   }
+  // the world's one wind (systems/weather.js), never quite still
+  function breeze(o) {
+    let w = null;
+    if (CBZ.weatherWind) { try { w = CBZ.weatherWind(); } catch (e) {} }
+    const l = w ? Math.hypot(w.x, w.z) : 0;
+    if (!(l > 1e-4)) { o.x = 0.9; o.z = 0.45; return o; }
+    const v = clamp(1 + (+w.speed || 0) * 0.6, 1, 9);
+    o.x = w.x / l * v; o.z = w.z / l * v;
+    return o;
+  }
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
 
   function pool(parent, NT, NP) {
@@ -145,10 +156,10 @@
       const pts = [];
       for (let k = 0; k < NP; k++) pts.push({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, age: 1e9, u: 0 });
       tr.push({ pts: pts, head: 0, n: 0, live: false, closed: true, gen: 0, born: 0, last: 0, u: 0,
-        w0: 0.3, w1: 2, life: 2, a0: 0.5, r: 0.5, g: 0.5, b: 0.5, rise: 0.25, wind: 1, drag: 1.2 });
+        w0: 0.3, w1: 2, life: 2, a0: 0.5, r: 0.5, g: 0.5, b: 0.5, rise: 0.25, wind: 1, drag: 1.2, heat: 0 });
     }
     let time = 0, live = 0;
-    const WIND_X = 0.9, WIND_Z = 0.45;
+    const W = { x: 0.9, z: 0.45 };
     const P = {
       mesh: mesh, NT: NT, NP: NP,
       open(o) {
@@ -163,7 +174,7 @@
         T.life = o.life > 0 ? +o.life : 2; T.a0 = o.a0 != null ? +o.a0 : 0.5;
         const c = o.col || { r: 0.6, g: 0.6, b: 0.6 };
         T.r = c.r; T.g = c.g; T.b = c.b;
-        T.rise = o.rise != null ? +o.rise : 0.25; T.wind = o.wind != null ? +o.wind : 1; T.drag = o.drag != null ? +o.drag : 1.2;
+        T.rise = o.rise != null ? +o.rise : 0.25; T.wind = o.wind != null ? +o.wind : 1; T.heat = +o.heat || 0; T.drag = o.drag != null ? +o.drag : 1.2;
         return { T: T, gen: T.gen };
       },
       alive(h) { return !!(h && h.T && h.T.gen === h.gen); },
@@ -203,6 +214,8 @@
         U.uTime.value = time;
         U.uSunDir.value.copy(sunDir());
         U.uDay.value = dayNow();
+        breeze(W);
+        const lit = 0.25 + 1.5 * (1 - U.uDay.value);
         live = 0; let wrote = false;
         for (let t = 0; t < NT; t++) {
           const T = tr[t];
@@ -222,8 +235,9 @@
               // the launch velocity dies on drag; the wind and the heat take over
               const dg = Math.exp(-T.drag * dt);
               p.vx *= dg; p.vy *= dg; p.vz *= dg;
-              const wk = T.wind * Math.min(1, p.age * 3);
-              p.x += (p.vx + WIND_X * wk) * dt; p.y += (p.vy + T.rise) * dt; p.z += (p.vz + WIND_Z * wk) * dt;
+              // (it blows harder up there: a tall column leans, then lies down)
+              const wk = T.wind * Math.min(1, p.age * 3) * (1 + clamp(p.y / 160, 0, 1.5));
+              p.x += (p.vx + W.x * wk) * dt; p.y += (p.vy + T.rise) * dt; p.z += (p.vz + W.z * wk) * dt;
             }
             const u = valid ? clamp(p.age / T.life, 0, 1) : 1;
             if (valid) alive = true;
@@ -234,12 +248,15 @@
             const w = valid ? T.w0 + (T.w1 - T.w0) * (1 - (1 - u) * (1 - u)) : 0;
             // the newest points fade in, so the smoke forms behind the nozzle
             const a = valid ? T.a0 * Math.pow(1 - u, 1.5) * clamp((k - kmin) / 2, 0.15, 1) * clamp(p.age / 0.08, 0.25, 1) : 0;
+            // the motor's own light in the smoke right behind it
+            let hot = 0;
+            if (valid && T.heat && !T.closed && time - T.last < 0.12) { const q = Math.max(0, 1 - p.age / 0.45); hot = T.heat * lit * q * q; }
             for (let e = 0; e < 2; e++) {
               const v = o + e;
               pos[v * 3] = p.x; pos[v * 3 + 1] = p.y; pos[v * 3 + 2] = p.z;
               dir[v * 3] = dx; dir[v * 3 + 1] = dy; dir[v * 3 + 2] = dz;
               wid[v] = w; alp[v] = a; uu[v] = p.u; kk[v] = u;
-              colA[v * 3] = T.r; colA[v * 3 + 1] = T.g; colA[v * 3 + 2] = T.b;
+              colA[v * 3] = T.r + 1.6 * hot; colA[v * 3 + 1] = T.g + 0.72 * hot; colA[v * 3 + 2] = T.b + 0.22 * hot;
             }
           }
           // aged out, and its source closed it or stopped feeding it: free
@@ -267,5 +284,5 @@
     return SH;
   }
 
-  CBZ.smokeTrail = { pool: pool, shared: shared };
+  CBZ.smokeTrail = { pool: pool, shared: shared, breeze: breeze };
 })();

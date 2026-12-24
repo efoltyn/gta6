@@ -1126,6 +1126,8 @@
     return l;
   }, 0.26);
   CBZ.blastFlashLightCount = function () { return flashPool.made(); };
+  // a launch, a burning motor (weapons/munitions.js): the same one light, and a blast's own flash goes before it
+  CBZ.blastFlash = function (x, y, z, peak, range) { if (flashPool.level() <= peak * 1.2) flashPool.flash(x, y, z, peak, range); };
 
   // ---- persistent ground crater scorch (instanced, never fades) --------------
   const MARK_CAP = 32;

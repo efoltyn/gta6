@@ -97,9 +97,8 @@
   const HATCH = { x: -0.45, z: 2.30 };
   const RELOAD = 150;
 
-  // elevation and time of flight for a range (battle-scaled GMLRS profile)
+  // elevation for a range (battle-scaled GMLRS profile)
   function elFor(d) { return clamp(0.82 + d / 9000, 0.82, 1.0); }
-  function tofFor(d) { return 4 + d / 160; }
 
   /* ---------------------------------------------------------- the weapon */
   const GMLRS = {
@@ -396,10 +395,13 @@
     [-1, 1].forEach(function (s) { P.box(s * (POD.hw + 0.026), 0.32, -1.2, 0.005, 0.18, 0.60); });
     const podGeos = P.build({ uv: 2.6, mud: 0 });
 
-    // one frangible cap (instanced six times on the mouths)
+    // the rocket in its tube (instanced six times): the nose looks out of the
+    // mouth, its band and shoulder, black round it; an empty tube is a black hole
     const Cp = HK.geo();
-    Cp.m("gear").c(0.95).cyl(0, 0, 0, 0.148, 0.148, 0.03, "z", 18);
-    Cp.m("gear").c(0.7).cyl(0, 0, -0.016, 0.06, 0.06, 0.004, "z", 12);
+    Cp.m("gear").c(0.62).cyl(0, 0, -0.01, 0.148, 0.148, 0.02, "z", 18);
+    Cp.m("gear").c(0.95).cyl(0, 0, -0.045, 0.108, 0.113, 0.07, "z", 16);
+    Cp.c(1.9).cyl(0, 0, -0.09, 0.103, 0.108, 0.02, "z", 16);
+    Cp.c(0.95).cyl(0, 0, -0.15, 0.078, 0.103, 0.10, "z", 16).cyl(0, 0, -0.24, 0.040, 0.078, 0.08, "z", 14).cyl(0, 0, -0.305, 0.004, 0.040, 0.05, "z", 12);
     const capGeo = Cp.build({ uv: 1, mud: 0 }).gear;
 
     // ============================================================ wheels
@@ -446,10 +448,9 @@
     CBZ.hullKit.WheeledRig.call(this, o);
     this.yaw = 0; this.el = 0; this.wantYaw = 0; this.wantEl = 0; this.layT = -99; this.laid = false;
     this.left = TUBES.length; this.reT = 0; this.reTot = RELOAD; this.lastFire = -99; this.hatch = 0; this.u = null;
-    this.flights = []; this.pool = [];
-    for (let i = 0; i < 8; i++) this.pool.push({ r: null, tgt: null, mark: { pos: { x: 0, y: 0, z: 0 }, dead: false }, T: 0, age: 0, upd: 0, st: { on: false, x: 0, y: 0, z: 0 } });
+    this.flights = []; this._aim = { x: 0, y: 0, z: 0 };
     const THREE = W.THREE;
-    this._v = new THREE.Vector3(); this._v2 = new THREE.Vector3(); this._mm = new THREE.Matrix4();
+    this._v = new THREE.Vector3(); this._v2 = new THREE.Vector3(); this._d3 = new THREE.Vector3(); this._mm = new THREE.Matrix4();
     this._cq = new THREE.Quaternion(); this._cp = new THREE.Vector3(); this._cs = new THREE.Vector3(1, 1, 1);
     this.capsFull();
   }
@@ -497,101 +498,53 @@
       this.pod.updateWorldMatrix(true, false);
       return out.set(t[0], t[1], -POD.len - 0.1).applyMatrix4(this.pod.matrixWorld);
     };
-    /* EVERY ROCKET: its cap goes, the motor lights in the tube, and the pod
-       blows a cloud out of both ends that swallows the launcher */
+    /* EVERY ROCKET: it is gone from its tube, and the truck rocks. What it does
+       to the air and the ground is every launcher's (weapons/munitions.js) */
     P.fire = function (shot) {
       if (shot && shot.kind && shot.kind !== "rockets") return;
       const i = clamp(TUBES.length - this.left, 0, TUBES.length - 1);
       if (this.left > 0) { this.left--; this.capSet(i, false); }
       this.lastFire = this.t;
-      const you = !!(this.u && this.u.you);
-      if (this.left <= 0) { this.reT = this.reTot = you ? 8 : ((shot && shot.w && shot.w.reload) || RELOAD); }
-      this.recV -= 0.8;
+      if (this.left <= 0) { this.reT = this.reTot = (shot && shot.w && shot.w.reload) || RELOAD; }
       if (!this.root.parent) return;
-      const t = TUBES[i], m = this.pod.matrixWorld.elements;
-      const dx = -m[8], dy = -m[9], dz = -m[10];                       // the pod's aft axis, world
+      const t = TUBES[i];
+      this.pod.updateWorldMatrix(true, false);
       const mo = this._v.set(t[0], t[1], -POD.len - 0.1).applyMatrix4(this.pod.matrixWorld);
       const ve = this._v2.set(t[0], t[1], 0.1).applyMatrix4(this.pod.matrixWorld);
-      const r = Math.random, MU = CBZ.munitions;
-      const F = this.glow, FX = [1, 0.75, 0.4];
-      for (let k = 0; k < 6; k++) F.emit(mo.x + dx * k * 0.6, mo.y + dy * k * 0.6, mo.z + dz * k * 0.6, dx * 12, dy * 12, dz * 12, 0.18 + k * 0.03, 1.2, 2.6, 1.0, FX, 0, 1);
-      for (let k = 0; k < 4; k++) F.emit(ve.x, ve.y, ve.z, -dx * 8 + (r() - 0.5) * 2, -dy * 8, -dz * 8 + (r() - 0.5) * 2, 0.25, 1.0, 2.2, 0.9, FX, 0, 1);
-      const smoke = MU && MU.smoke ? function (x, y, z, vx, vy, vz, s0, s1, life, a0, sh) { MU.smoke(x, y, z, vx, vy, vz, s0, s1, life, a0, sh, sh * 0.98, sh * 0.94, { drag: 0.9, rise: 0.35 }); }
-        : function (x, y, z, vx, vy, vz, s0, s1, life, a0, sh) { this.smoke.emit(x, y, z, vx, vy, vz, life, s0, s1, a0, [sh, sh * 0.98, sh * 0.94], -0.03, 0.9); }.bind(this);
-      for (let k = 0; k < 10; k++) {
-        const sp = 4 + r() * 16;
-        smoke(mo.x, mo.y, mo.z, dx * sp + (r() - 0.5) * 5, dy * sp + (r() - 0.5) * 3, dz * sp + (r() - 0.5) * 5, 1.2, 6 + r() * 5, 5 + r() * 4, 0.55, 0.80 + r() * 0.1);
-      }
-      for (let k = 0; k < 10; k++) {
-        const sp = 3 + r() * 9;
-        smoke(ve.x, ve.y, ve.z, -dx * sp + (r() - 0.5) * 4, -dy * sp + r() * 1.5, -dz * sp + (r() - 0.5) * 4, 1.4, 7 + r() * 5, 5 + r() * 4, 0.6, 0.74 + r() * 0.12);
-      }
-      // the blast raises the ground's dust under the launcher
-      const a = this._a, dc = this.dustCol;
-      for (let k = 0; k < 12; k++) {
-        const ang = r() * 2 * PI;
-        const w = this.root.matrixWorld.elements;
-        a[0] = w[12] + Math.cos(ang) * 2.5; a[1] = w[13] + 0.3; a[2] = w[14] + Math.sin(ang) * 2.5;
-        smoke(a[0], a[1], a[2], Math.cos(ang) * (5 + r() * 6), 0.6 + r(), Math.sin(ang) * (5 + r() * 6), 1.0, 5 + r() * 3, 3 + r() * 3, 0.35 * (this.dustK || 0.5) + 0.1, dc ? Math.min(1, dc[0] * 1.3) : 0.7);
-      }
+      this.kick(this.yaw - PI, 0.6);
+      if (CBZ.munitions) CBZ.munitions.launchBlast(mo, this.tubeDirWorld(this._d3), ve, 1, { gy: this.root.position.y, dust: this.dustCol, dustK: this.dustK });
     };
+    // the way the tubes look, world, unit
+    P.tubeDirWorld = function (out) { const m = this.pod.matrixWorld.elements; return out.set(-m[8], -m[9], -m[10]).normalize(); };
     // the pod is full again (the battle's reload has finished)
     P.reload = function () { this.left = TUBES.length; this.reT = 0; this.capsFull(); };
 
     /* THE ROUND (src/battle/vehicles.js vehFireHE hands it over): a guided
-       rocket. It leaves along the pod, climbs and comes down on the aim point
-       (fire.js stepRockets: `homing`), the warhead is the M31A1's. */
+       rocket on the lofted path every launcher's round flies (munitions.js
+       path; fire.js stepRockets walks it), the warhead is the M31A1's. */
     P.launched = function (rk, shot, tgt) {
       if (!rk || !rk.pos) return;
       const rnd = typeof lcg === "function" ? lcg : Math.random;     // the battle's own stream when there is one
-      const u = this.u || rk.by;
-      const fl = this.flightOf();
-      const aim = fl.mark.pos;
-      if (tgt && tgt.pos) areaAim(u, tgt, aim); else { aim.x = rk.pos.x + rk.vel.x; aim.z = rk.pos.z + rk.vel.z; }
+      const u = this.u || rk.by, aim = { x: rk.pos.x + rk.vel.x, y: 0, z: rk.pos.z + rk.vel.z }, MU = CBZ.munitions;
+      if (tgt && tgt.pos) areaAim(u, tgt, aim);
       // CEP ~4 m: GPS/INS
-      aim.x += gauss(rnd) * 3.4; aim.z += gauss(rnd) * 3.4;
-      const gy = groundY(u, aim.x, aim.z); aim.y = gy;
-      const dx = aim.x - rk.pos.x, dz = aim.z - rk.pos.z, d = Math.hypot(dx, dz) || 1, dy = gy - rk.pos.y;
-      const T = tofFor(d), el = elFor(d);
-      const vh = d / T;
-      let vy0 = vh * Math.tan(el), g = 2 * (vy0 * T - dy) / (T * T);
-      if (g < 6) { g = 6; vy0 = (dy + g * T * T / 2) / T; }
-      rk.vel.set(dx / d * vh, vy0, dz / d * vh);
-      rk.grav = g;
-      rk.life = T * 1.6 + 4;
-      rk.homing = fl.mark;
+      const ex = gauss(rnd) * 3.4, ez = gauss(rnd) * 3.4;
+      aim.x += ex; aim.z += ez; aim.y = groundY(u, aim.x, aim.z);
+      rk.path = MU.path(rk.pos, this.tubeDirWorld(this._d3), aim, { burn: MU.spec("mlrs").burn });
+      rk.life = 60;
       const he = (shot && shot.w && shot.w.he) || CBZ.munitionTable.arm(GMLRS).he;
       rk.w = { blastRadius: he.blast, blastPower: he.power / 0.55, sfx: null };
-      const MU = CBZ.munitions;
-      if (MU && MU.acquire && CBZ.scene) {
-        try { const m = MU.acquire("mlrs"); if (m) { m.position.copy(rk.pos); CBZ.scene.add(m); rk.mesh = m; } } catch (e) {}
-      }
-      fl.r = rk; fl.tgt = tgt || null; fl.T = T; fl.age = 0; fl.upd = 0; fl.st.on = false; fl.mesh = !!rk.mesh;
-      fl.mark.dead = false;
-      this.flights.push(fl);
+      if (tgt && tgt.pos) this.flights.push({ r: rk, tgt: tgt, ex: ex, ez: ez, upd: 0.25 });
     };
-    P.flightOf = function () {
-      if (this.pool.length) return this.pool.pop();
-      const old = this.flights.shift();               // more than 8 in the air: recycle the oldest record (it keeps flying)
-      if (old && old.r) old.r.homing = null;
-      return old;
-    };
+    // the observer corrects the aim point until the last seconds, then it is a coordinate
     P.stepFlights = function (dt) {
-      // (the flights only steer now: the round draws itself)
       for (let i = this.flights.length - 1; i >= 0; i--) {
-        const fl = this.flights[i], r = fl.r;
-        fl.age += dt;
-        const gone = !r || (fl.mesh && !r.mesh) || fl.age > (r.life || 30) + 0.5 || (fl.age > 1 && r.pos.y <= groundY(this.u, r.pos.x, r.pos.z) + 0.3);
-        if (gone) { fl.r = null; fl.tgt = null; this.flights.splice(i, 1); this.pool.push(fl); continue; }
-        // the observer corrects the aim point until the last seconds, then it is a coordinate
-        fl.upd -= dt;
-        if (fl.upd <= 0 && fl.age < fl.T - 2.5 && fl.tgt && !fl.tgt.dead && fl.tgt.pos) {
-          fl.upd = 0.25;
-          areaAim(this.u || r.by, fl.tgt, fl.mark.pos);
-          fl.mark.pos.y = groundY(this.u, fl.mark.pos.x, fl.mark.pos.z);
-        }
-        // (the motor flare and its smoke ribbon are the round's own flight:
-        // src/battle/fire.js stepRockets flies it through weapons/munitions.js)
+        const fl = this.flights[i], q = fl.r.path, t = fl.tgt;
+        if (!q || t.dead || !t.pos || (q.len - q.s) / Math.max(1, q.v) < 2.5) { this.flights.splice(i, 1); continue; }
+        if ((fl.upd -= dt) > 0) continue;
+        fl.upd = 0.25;
+        const a = areaAim(this.u || fl.r.by, t, this._aim), x = a.x + fl.ex, z = a.z + fl.ez;
+        if (Math.hypot(x - q.p3.x, z - q.p3.z) > 0.5) CBZ.munitions.pathAim(q, x, groundY(this.u, x, z), z);
       }
     };
 
@@ -736,6 +689,7 @@
     // the body is built once per load of THIS file and of the kit (a hot swap of either rebuilds it)
     if (BODY_HK !== HK || !BODY) { BODY = body(); BODY_HK = HK; }
     const B = BODY;
+    if (CBZ.munitions) CBZ.munitions.geometry("mlrs");              // the round's own shape: made with the truck, not at the shot
     const side = ctx.side || ctx.team || null, ground = ctx.ground || ctx.arena;
     const sc = HK.scheme(ctx.nation, ground, side);
     const M = HK.mats(sc);
@@ -752,15 +706,7 @@
     const elev = new THREE.Group(); elev.name = "gun"; elev.position.set(0, HINGE.y, HINGE.z); launcher.add(elev);
     HK.meshes(elev, B.cageGeos, M, "cage");
     const pod = new THREE.Group(); pod.name = "pod"; elev.add(pod);
-    HK.meshes(pod, B.podGeos, M, "pod");
-    const caps = new THREE.InstancedMesh(B.capGeo, M.gear, TUBES.length);
-    caps.name = "caps"; caps.userData.hkKey = "gear"; caps.castShadow = false;
-    if (!B.capGeo._hkBounds) {
-      B.capGeo._hkBounds = true;
-      B.capGeo.boundingBox = new THREE.Box3(new THREE.Vector3(-0.6, -0.1, -POD.len - 0.2), new THREE.Vector3(0.6, 1.0, -POD.len + 0.1));
-      B.capGeo.boundingSphere = new THREE.Sphere(); B.capGeo.boundingBox.getBoundingSphere(B.capGeo.boundingSphere);
-    }
-    pod.add(caps);
+    const caps = fillPod(pod, B, M);
     const hoist = new THREE.Group(); hoist.name = "hoist"; hoist.position.set(0, POD.h + 0.06, -POD.len + 0.08); elev.add(hoist);
     HK.meshes(hoist, B.hoistGeos, M, "hoist");
     const jack = new THREE.Group(); jack.name = "jack"; jack.position.set(JACK.b[0], JACK.b[1], JACK.b[2]); launcher.add(jack);
@@ -800,7 +746,31 @@
     return { group: root, rig: rig, footW: Wd, footL: L, height: H };
   }
 
+  // a pod's box and its six rockets, into `pod` (hinge end at 0, mouths at -POD.len)
+  function fillPod(pod, B, M) {
+    const THREE = W.THREE;
+    CBZ.hullKit.meshes(pod, B.podGeos, M, "pod");
+    const caps = new THREE.InstancedMesh(B.capGeo, M.gear, TUBES.length), m = new THREE.Matrix4();
+    caps.name = "caps"; caps.userData.hkKey = "gear"; caps.castShadow = false;
+    if (!B.capGeo._hkBounds) {
+      B.capGeo._hkBounds = true;
+      B.capGeo.boundingBox = new THREE.Box3(new THREE.Vector3(-0.6, -0.1, -POD.len - 0.4), new THREE.Vector3(0.6, 1.0, -POD.len + 0.1));
+      B.capGeo.boundingSphere = new THREE.Sphere(); B.capGeo.boundingBox.getBoundingSphere(B.capGeo.boundingSphere);
+    }
+    TUBES.forEach(function (t, i) { caps.setMatrixAt(i, m.makeTranslation(t[0], t[1], -POD.len - 0.03)); });
+    pod.add(caps);
+    return caps;
+  }
+  // a full pod by itself, as the ammunition truck carries it (city/ammotruck.js)
+  function spare(M) {
+    const HK = CBZ.hullKit, g = new W.THREE.Group(); g.name = "pod";
+    if (BODY_HK !== HK || !BODY) { BODY = body(); BODY_HK = HK; }
+    fillPod(g, BODY, M);
+    return { group: g, len: POD.len, h: POD.h };
+  }
+
   CBZ.unitKit.register("m270_mlrs", {
+    spare: spare,
     kind: "vehicle",
     domain: "ground",
     drive: "wheeled",

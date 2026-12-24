@@ -1290,13 +1290,15 @@ function vehFireHE(u, w, t, dist) {
   // its homing mark, its body): fire.js stepRockets flies whatever it set
   if (u.rig && u.rig.launched) { try { u.rig.launched(rk, u._firing, t); } catch (e) { console.warn("[war] rig.launched", e); } }
   const dCam = Math.sqrt(camDist2(u.pos));
-  if (dCam < 600) { try { CBZ.sfx("explosion", { dist: dCam, ghost: true, volume: 0.7, pitch: 0.6 }); } catch (e) {} }
+  if (w.kind !== "rockets") { if (dCam < 600) { try { CBZ.sfx("explosion", { dist: dCam, ghost: true, volume: 0.7, pitch: 0.6 }); } catch (e) {} } }
+  else if (!rk.path && CBZ.munitions) CBZ.munitions.launchSound(from.x, from.y, from.z);      // (a launcher truck's launch makes its own)
 }
 // a guided round: flies to the mark (or a point near it) and lands its warhead
 function vehLaunch(u, w, t) {
   const from = V().copy(vehicleMuzzle(u, _muz));
   vehFx(u, from);
   const MU = CBZ.munitions;
+  if (MU && !u.def.launcher) MU.launchSound(from.x, from.y, from.z);
   const shape = (MU && MU.shapeOf && MU.shapeOf(w.mun)) || (w.kind === "sam" ? "aam" : "atgm");
   const row = CBZ.munitionTable && CBZ.munitionTable.get(w.mun);
   const d0 = Math.hypot(t.pos.x - from.x, t.pos.z - from.z);
@@ -1332,7 +1334,8 @@ function stepVehShots(u, sdt) {
     s.t += sdt;
     const tx = t.pos.x, ty = t.pos.y + (t.aimY || 1), tz = t.pos.z;
     const dx = tx - s.pos.x, dy = ty - s.pos.y, dz = tz - s.pos.z, d = Math.hypot(dx, dy, dz) || 1;
-    const step = (w.speed || 300) * sdt;
+    // off the rail at a walk, up to speed on its motor in a second and a bit
+    const step = (w.speed || 300) * Math.min(1, 0.08 + s.t / 1.3) * sdt;
     // THE PATH IS SWEPT: a wall or a roof between the missile and its mark
     // takes it there (it does not fly through the HQ to the man behind it)
     const go = Math.min(step, d);
