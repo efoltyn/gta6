@@ -1272,10 +1272,12 @@
   /* WHOM HE HAS TOUCHED. A tap (or Q, for the car he sits in) only says who the card is about, also when somebody else stands
      nearer; it stays with him until something is done, he walks off, or he taps elsewhere. One word on a thing just happens. */
   let CHOSEN = null;
-  function choose(c) { STEP = null; CHOSEN = c ? { c: c, t: c.t, dead: !!c.t.dead } : null; dirty = true; return !!CHOSEN; }
+  function choose(c) { STEP = null; CHOSEN = c ? { c: c, t: c.t, dead: !!c.t.dead, x: CBZ.player.pos.x, z: CBZ.player.pos.z, d: c.t.pos ? Math.hypot(c.t.pos.x - CBZ.player.pos.x, c.t.pos.z - CBZ.player.pos.z) : 0 } : null; dirty = true; return !!CHOSEN; }
   function chosen() {
     const C = CHOSEN; if (!C) return null; const P = CBZ.player, p = (C.t.pos || C.t.group && C.t.group.position || (C.t.x != null ? C.t : null));
     if (!P || P.dead || CBZ.cityMenuOpen || C.t.dead && !C.dead || C.c.kind === "vehicle:inside" !== !!P.driving || p && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) > REACH * 1.4) { CHOSEN = null; dirty = true; return null; }
+    // he has walked on (not towards the one he touched) and stands before somebody else: that one is meant now
+    if (!P.driving && Math.hypot(P.pos.x - C.x, P.pos.z - C.z) > 1.2) { const b = before(); if (b && b.t !== C.t && p && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) > Math.max(C.d - 0.3, lies(b.t.pos.x, b.t.pos.z).d + 0.5)) { CHOSEN = null; dirty = true; return null; } }
     if (C.c.kind === "vehicle:inside") { if (insideCand) C.c = insideCand; return C.c; }
     for (let i = 0; i < cands.length; i++) if (cands[i].t === C.t) { C.c = cands[i]; break; } return C.c;
   }
@@ -1289,6 +1291,20 @@
     if (L.length === 1 && !isPedCand(cand) && !L[0].bad && !L[0].opt.harm) { choose(null); fireOn(cand, L[0].opt); return true; }
     return choose(cand);
   }
+  /* WHOM HE STANDS BEFORE: the nearest one he faces. Whoever runs by or strolls through a street is not asked about everybody he
+     passes: beyond an arm's length only when he has slowed down, or keeps step with one who walks. Whose card is up keeps it for half a step more. */
+  const TALK = 3.2, ARM = 1.9; let faced = null; const steps = new WeakMap();
+  function inStep(t, d) { const now = nowS(), q = steps.get(t); if (!q) { steps.set(t, { d: d, at: now, ok: false }); return false; } if (now - q.at > 0.25) { q.ok = now - q.at < 0.6 && Math.abs(d - q.d) / (now - q.at) < 1.6; q.d = d; q.at = now; } return q.ok; }
+  function before() {
+    let b = null, bs = 1e9; for (let i = 0; i < cands.length; i++) {
+      const c = cands[i], t = c.t; if (c.gunpoint || !t || !t.pos || c.kind === "pedheld" || !isPedCand(c) || isDownCand(c)) continue;
+      const q = lies(t.pos.x, t.pos.z), was = t === faced; if (q.d > TALK + 0.6) continue; const step = inStep(t, q.d); if (q.d > (still > 0 || was || step ? TALK + (was ? 0.6 : 0) : ARM) || q.f < (was ? 0.45 : 0.6)) continue;
+      const s = nigh(q) - (was ? 0.3 : 0); if (s < bs) { bs = s; b = c; }
+    }
+    faced = b && b.t; return b;
+  }
+  // (his own guards stand about him all day: one of them has his card when he turns to that one and stands before him)
+  const faces = (t) => { const q = t && t.pos ? lies(t.pos.x, t.pos.z) : null; return !!q && q.d < ARM && q.f > 0.9 && still >= STAND; };
   // the special words of a scene (CBZ.dockWords), and whom they are about
   function asking() { const D = CBZ.dockWords, P = CBZ.player; if (!D || !P || P.driving) return null; for (let i = 0; i < D.length; i++) { if (gunUp() && !D[i].armed) continue; const W = D[i](); if (W) return W; } return null; }
   function about(W) { if (W.t) return W.t; const who = CBZ.cityEar && CBZ.cityEar.who(); if (who) return who; let b = null; for (let i = 0; i < cands.length; i++) { const c = cands[i]; if (isPedCand(c) && (!b || c.d < b.d)) b = c; } return b && b.t; }
@@ -1647,15 +1663,16 @@
       // (four pills lay across everybody he came near, from five metres off: owner, 2026-12-23)
       if (r && r.kind === "free" && (P._propSeat || P._propBed)) r = null;      // (from a chair one grabs nobody: the barber stands behind him)
       if (r && r.kind === "free") { const war = (P._fighting || 0) > 0 || P._blocking; if (!war && r.far > 0) r = null; }
-      // (whom the hands cannot take, for a counter's edge or a bag in the arm, one can still speak to)
-      if (!r && !P._propSeat && !P._propBed) { let bd = 1.9; for (let i = 0; i < cands.length; i++) { const c = cands[i]; if (c.gunpoint || !c.t || !c.t.pos || c.kind === "pedheld" || !isPedCand(c) || isDownCand(c)) continue; const q = lies(c.t.pos.x, c.t.pos.z); if (q.d < bd && q.f > 0.6) { bd = q.d; r = { t: c.t, set: [], kind: "free", off: {}, far: 0 }; } } }
+      // WHOEVER HE HAS WALKED UP TO, at the distance one speaks at, whether the hands could take him or not. (It was an arm's
+      // length, 1.9 m: whoever strolled half a step on had no card, and only a tap found him)
+      if ((!r || r.kind === "free" && !((P._fighting || 0) > 0 || P._blocking)) && !P._propSeat && !P._propBed) { const c = before(); r = c ? { t: c.t, set: [], kind: "free", off: {}, far: 0 } : null; }
       // HIS OWN PEOPLE STAND CLOSE TO HIM ALL DAY: the four big buttons lay over
       // the picture the whole time, for tackling the woman who guards him. For
       // them they come with his fists up (a guard, a blow), or when one of them
       // is on the floor and wants picking up. The same for the people of a crowd
       // that is fighting: whoever only watches it is not asked whom to tackle.
       if (r && r.t && r.kind !== "down" && !((P._fighting || 0) > 0 || P._blocking) &&
-        ((CBZ.protection && CBZ.protection.his && CBZ.protection.his(r.t)) || (r.t._mob && CBZ.mob && CBZ.mob.brawl && CBZ.mob.brawl(r.t)))) r = null;
+        ((CBZ.protection && CBZ.protection.his && CBZ.protection.his(r.t) && !faces(r.t)) || (r.t._mob && CBZ.mob && CBZ.mob.brawl && CBZ.mob.brawl(r.t)))) r = null;
     }
     let t = r && r.t, set = r && r.set, card = null;
     if (r && !inHands && r.kind === "free") { let c = null; for (let i = 0; i < cands.length; i++) if (cands[i].t === t && !cands[i].gunpoint) { c = cands[i]; break; } card = cardOf(c); if (card) { set = card.set; r.off = card.off || {}; } else { r = null; t = null; set = null; } }
