@@ -3865,7 +3865,7 @@
     const excess = impactSpeed - FALL_SAFE;
     if (ped.hp != null) ped.hp -= FALL_K * excess * excess;
     if ((impactSpeed > 20 || ped.hp <= 0) && CBZ.cityKillPed) {
-      CBZ.cityKillPed(ped, { fromX: ped.pos.x, fromZ: ped.pos.z, byPlayer: ped._pHitT != null && CBZ.now - ped._pHitT < 6000 }, "fell");
+      CBZ.cityKillPed(ped, { fromX: ped.pos.x, fromZ: ped.pos.z, speed: impactSpeed, byPlayer: ped._pHitT != null && CBZ.now - ped._pHitT < 6000 }, "fell");
       return;
     }
     const ch = ped.char, sev = Math.min(0.95, 0.35 + excess * 0.07);

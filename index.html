@@ -956,8 +956,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/spatialgrid.js?v=pf0930v"></script>
 <script src="src/systems/reality.js?v=support1"></script>
 <script src="src/systems/npcgrid.js?v=scale2"></script>
-<script src="src/systems/camera.js?v=jail1224+jail2"></script>
-<script src="src/systems/physics.js?v=perf1224b+fall1208+arms1208b+reach1209+gnd1209+cage1210+ceil1210+duck1210+drag1212+corpse1213+impact1220+mem1220c+chop1222"></script>
+<script src="src/systems/camera.js?v=more1223+ceil1210+duck1210+fa1221"></script>
+<script src="src/systems/physics.js?v=perf1224b+fall1208+arms1208b+reach1209+gnd1209+cage1210+ceil1210+duck1210+drag1212+corpse1213+impact1220+mem1220c+chop1222+blood1224d"></script>
 <script src="src/systems/doorleaf.js?v=leaf1209+gap1210+box1210"></script>
 <script src="src/systems/meshcollider.js?v=meshcol1+gnd1209"></script>
 <!-- THE ONE MOVER (CBZ.bodyMove) every human body is moved through, and the per-frame net (onUpdate 99.97) that puts back anything that crossed a wall. After physics.js (sweepCircle/collide/walkGroundAt). -->
@@ -1731,7 +1731,7 @@ document.body.appendChild(b);}}catch(e){}})();
      (CBZ.volNoise) that city/nukefx.js also marches. Before crashfx (its
      blasts and fires draw through it) and nukefx (reads the atlas). -->
 <script src="src/systems/volfx.js?v=warm1220+impact1220b+real78624c"></script>
-<script src="src/city/crashfx.js?v=mis1224"></script>
+<script src="src/city/crashfx.js?v=r27a+blasts1214+fix1214+impact1220b+mem1220j+mem1220k+mem1220n+real785e1d+warm1222+blood1224d"></script>
 <!-- city/enginebay.js: the hood cut out of the body and the engine bay under it.
      Before crashdeform.js, whose crashes open it. -->
 <script src="src/city/enginebay.js?v=r60d+crash1222+warm1222"></script>
@@ -2077,7 +2077,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/explosives.js?v=mil0929"></script>
 <script src="src/systems/helditems.js?v=lights1222"></script>
 <script src="src/city/armored.js?v=fw31"></script>
-<script src="src/city/death.js?v=dog1222+r26a+fall1208+corpse1213&frontier1220"></script>
+<script src="src/city/death.js?v=dog1222+r26a+fall1208+corpse1213+blood1224d&frontier1220"></script>
 <script src="src/city/camera.js?v=deathcam1009"></script>
 <script src="src/city/ragdoll.js?v=r41a+corpse1213+mem1220e"></script>
 <script src="src/city/carstrike.js?v=r52d+chop1222"></script>
@@ -2478,12 +2478,12 @@ document.body.appendChild(b);}}catch(e){}})();
      always-updater is in the sort -->
 <!-- projected decals: blood cut out of the struck mesh's own triangles (cars) -->
 <script src="src/systems/surfacedecal.js?v=fc1228"></script>
-<script src="src/systems/gore.js?v=sea1224+corpse1213b+fix1214+mem1220e+mem1220l+blood1224b+sea1224d"></script>
+<script src="src/systems/gore.js?v=perf1223y+corpse1213b+fix1214+mem1220e+mem1220l+blood1224d"></script>
 <!-- the attackers' teeth (systems/dentition.js): every family's dental arch
      from real anatomy, or the attacker's own built body; wounds.js strikes
      each tooth against the bitten body. Before wounds.js. -->
 <script src="src/systems/dentition.js?v=bite1122b"></script>
-<script src="src/systems/wounds.js?v=big1224+corpse1213+limbwrap1213+blood1224"></script>
+<script src="src/systems/wounds.js?v=anim1224+corpse1213+limbwrap1213+blood1224d"></script>
 <!-- BLOOD IS EARNED — the disaster island's trauma ledger + cause table.
      Owner-filmed: gore fired on EVERY survival death (a man who FROZE SOLID
      sprayed arterial red) and never for the violent, physical, player-caused

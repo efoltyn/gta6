@@ -2377,6 +2377,25 @@
     V[o] = r; V[o + 4] = h.cz;
     return o;
   }
+  // where the skin steps: asked there itself, on a net four times as fine, and kept
+  function edgeSkin(geo, G, y, th, cz) {
+    const F = NET * 4, iy = Math.round((y - G.y0) / G.dy * 4), it = ((Math.round(th * F / 6.283185307) % F) + F) % F, key = iy * F + it;
+    let q = (G.fine || (G.fine = new Map())).get(key);
+    if (!q) {
+      const yy = G.y0 + iy * G.dy / 4, t = it * 6.283185307 / F, rx = Math.sin(t), rz = Math.cos(t);
+      let hit = localRay(geo, _ncO.set(rx * 0.6, yy, cz + rz * 0.6), _ncD.set(-rx, 0, -rz), 0.6);
+      if (hit && Math.abs(hit.n.y) > 0.92) hit = null;
+      if (!hit) { const h = CBZ.humanLimbHalfAt(geo, yy); hit = localNearest(geo, _ncO.set(rx * h.hx, yy, h.cz + rz * h.hz)); }
+      q = hit ? new Float32Array([hit.p.x, hit.p.y, hit.p.z, hit.n.x, hit.n.y, hit.n.z, t]) : new Float32Array([rx * 0.05, yy, cz + rz * 0.05, rx, 0, rz, t]);
+      G.fine.set(key, q);
+    }
+    // (slid to the spot that was asked for, on the knot's own flat)
+    SEAT.n.set(q[3], q[4], q[5]);
+    const r = Math.hypot(q[0], q[2] - cz); SEAT.p.set(Math.sin(th) * r - q[0], y - q[1], cz + Math.cos(th) * r - q[2]);
+    if (SEAT.p.lengthSq() > 0.0009) SEAT.p.set(0, 0, 0);
+    SEAT.p.addScaledVector(SEAT.n, -SEAT.p.dot(SEAT.n)); SEAT.p.x += q[0]; SEAT.p.y += q[1]; SEAT.p.z += q[2];
+    return SEAT;
+  }
   // -> SEAT: the skin at height y on the bearing th (0 = +z, towards +x)
   function limbSkin(geo, G, y, th) {
     let a = (y - G.y0) / G.dy; a = a < 0 ? 0 : a > NET - 1.001 ? NET - 1.001 : a;
@@ -2390,12 +2409,7 @@
       if (V[o] < lo) lo = V[o]; if (V[o] > hi) hi = V[o];
       r += V[o] * q; nx += V[o + 1] * q; ny += V[o + 2] * q; nz += V[o + 3] * q; cz += V[o + 4] * q;
     }
-    if (hi - lo > 0.008 || i < 1 || i > NET - 3) {        // a cuff, a hem, a pocket's edge between the knots, the rounded end: ask there itself
-      const rx = Math.sin(th), rz = Math.cos(th), far = hi * 1.6 + 0.08;
-      const hit = localRay(geo, _ncO.set(rx * far, y, cz + rz * far), _ncD.set(-rx, 0, -rz), far);
-      if (hit && Math.abs(hit.n.y) <= 0.92) return hit;
-      return localNearest(geo, _ncO.set(rx * r, y, cz + rz * r)) || SEAT;
-    }
+    if (hi - lo > 0.008 || i < 1 || i > NET - 3) return edgeSkin(geo, G, y, th, cz);      // a cuff, a hem, a pocket's edge between the knots, the rounded end
     SEAT.p.set(Math.sin(th) * r, y, cz + Math.cos(th) * r);
     SEAT.n.set(nx, ny, nz); if (SEAT.n.lengthSq() < 1e-8) SEAT.n.set(Math.sin(th), 0, Math.cos(th)); SEAT.n.normalize();
     return SEAT;
@@ -6690,19 +6704,34 @@
   let tick = 0, sweepT = 0, deadT = 0, skinT = 0;
   /* THE FIRST ROUND THAT HITS YOU ran code the browser had never run, on limbs
      whose skin nobody had asked for yet: several times the cost of the tenth.
-     So you are shot a dozen times behind the loading card, and nothing stays. */
-  const REH = [[0, 1.15, 0.12], [0.34, 1.12, 0], [-0.34, 0.95, 0], [0.1, 0.68, 0.06], [-0.1, 0.3, 0.05], [0, 1.6, 0.1]];
+     So you are shot sixty times behind the loading card, spray and floor and
+     all, and nothing stays. */
+  const REH = [[0, 1.15, 0.12], [0.34, 1.12, 0], [-0.34, 0.95, 0], [0.1, 0.68, 0.06], [-0.1, 0.3, 0.05], [0, 1.6, 0.1]], REH_N = 60;
+  const _rhD = { x: 0, y: 0, z: -1 };
   let rehN = 0;
+  function rehearsed() {
+    rehN = REH_N;
+    const a = CBZ.playerWoundActor;
+    if (a) { CBZ.woundsForget(a); a._woundT = null; }
+    if (CBZ.goreWipe) CBZ.goreWipe();
+  }
   function rehearse() {
     const a = CBZ.playerWoundActor, P = CBZ.player;
     if (!a || !P || !P.pos || P.dead || !a.char || !a.group || !a.group.parent || (!rehN && CBZ.woundsCount(a))) return;
-    const q = REH[rehN % REH.length]; a._woundT = null;
-    try { CBZ.bodyWound(a, { x: P.pos.x + q[0], y: (P.pos.y || 0) + q[1], z: P.pos.z + q[2] }, { cal: 1, exact: true, exit: true, dir: { x: 0, y: 0, z: -1 } }); CBZ.woundSoak(a, P.pos.x + q[0], (P.pos.y || 0) + q[1], P.pos.z + q[2], 6, true); } catch (e) { rehN = 99; }
-    if (++rehN >= 12) { rehN = 99; CBZ.woundsForget(a); a._woundT = null; }
+    for (let k = 0; k < 3; k++) {
+      const q = REH[rehN % REH.length], x = P.pos.x + q[0], y = (P.pos.y || 0) + q[1], z = P.pos.z + q[2], t = Math.random() * 6.28;
+      a._woundT = null; _rhD.x = Math.sin(t); _rhD.z = Math.cos(t);
+      try {
+        CBZ.bodyWound(a, { x: x, y: y, z: z }, { cal: 1, exact: true, exit: true, dir: _rhD });
+        CBZ.woundSoak(a, x, y, z, 6 + rehN, true);
+        if (CBZ.gore && CBZ.gore.spray) CBZ.gore.spray({ x: x, y: y, z: z }, 0.7, _rhD, { exit: true });
+      } catch (e) { rehearsed(); return; }
+      if (++rehN >= REH_N) { rehearsed(); return; }
+    }
   }
   CBZ.onAlways(9, function (dt) {
     if (CBZ.clearGore && !CBZ.clearGore._wounds) wrapClearGore();
-    if (rehN < 12) { if (CBZ.cardUp) rehearse(); else if (rehN) { rehN = 99; if (CBZ.playerWoundActor) CBZ.woundsForget(CBZ.playerWoundActor); } }
+    if (rehN < REH_N) { if (CBZ.cardUp) rehearse(); else if (rehN) rehearsed(); }
     if (JOBS.length) {
       const t0 = performance.now();
       jobsRun(BITE_BUDGET);

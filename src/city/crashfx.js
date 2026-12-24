@@ -596,12 +596,9 @@
         CBZ.gore(x, y != null ? y : 0.6, z, {
           dir: opts.dir || null, amount: player ? 1.5 : (1.2 * scale),
           player: player, actor: opts.actor || (player && CBZ.city ? CBZ.city.playerActor : null),
-          cause: "fall", fall: true, explosion: false,
+          cause: "fall", fall: true, explosion: false, speed: speed, vel: opts.vel || null,
         });
       } catch (e) {}
-    }
-    if (CBZ.gorePour) {
-      try { CBZ.gorePour(x, y, z, Math.round(145 * power)); } catch (e) {}
     }
     if (CBZ.sfx) CBZ.sfx("ko");
     const flyingNow = !!(CBZ.player && CBZ.player._aircraft);
