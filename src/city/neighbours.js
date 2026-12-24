@@ -49,7 +49,7 @@
   const mem = function (id) { const B = book(); return B[id] || (B[id] = { t: 0 }); };
   const trust = function (id) { const m = book()[id]; return m ? m.t || 0 : 0; };
   function nudge(id, d) { if (!id) return 0; const m = mem(id); m.t = Math.max(-3, Math.min(3, Math.round(((m.t || 0) + d) * 100) / 100)); return m.t; }
-  const gone = function (id) { const m = book()[id]; return !!(m && m.gone); };
+  const gone = function (id) { const m = book()[id]; return !!(m && m.gone) || !!(CBZ.residents && CBZ.residents.lost(id)); };
   const MN = function () { return CBZ.cityMotelNight; };
 
   const names = new Map();

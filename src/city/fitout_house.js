@@ -103,7 +103,10 @@
     }
     const after = folk && FP.tenantIn ? function (ped) { FP.tenantIn(ped, folk); } : null;
     const gun = !!folk && H(Math.round(B.ox * 3.1 + B.oz * 7.7), 37, 0x60A) < 0.25;
-    const holder = function () { return gun ? { resident: true, armed: true, weapon: "Pistol" } : { resident: true }; };
+    // (who they are is the house's: city/residents.js. The first of them who lives, and the other one in the second bed)
+    const RS = CBZ.residents, HM = folk && RS ? RS.at(B.ox, B.oz).filter(function (h) { return h.kind === "house"; })[0] : null; if (HM) folk.id = HM.id;
+    const living = []; if (HM) for (let i = 0; i < HM.n; i++) if (RS.alive(HM, i)) living.push(RS.who(HM, i));
+    const holder = function (i) { const w = living[i | 0], o = w && w.name ? { resident: true, name: w.name, gender: w.gender, seed: "tenant:" + w.id + ":" + w.name } : { resident: true }; if (gun && !i) { o.armed = true; o.weapon = "Pistol"; } return o; };
     const nn = F.alongX ? F.nz : F.nx;                    // the d axis's sign on its building-local axis
 
     // ---- boxes in the frame ---------------------------------------------------
@@ -1220,7 +1223,7 @@
         const bd = bedAt(r, head, P, L, wide, ns, idx, pick(FP.LINEN, 30 + idx));
         art(r, head, P.a, fy + 1.55, Math.min(1.1, wide), 0.6, FP.ART[(H(salt + idx, 9, 0xA27) * FP.ART.length) | 0]);
         if (plan.use === "inn" && plan.lot) inBed = bd;
-        else if (r._bedRec && !owned && H(salt, 40 + idx, 0x9E4) < 0.35) B.person({ x: bd.x, z: bd.z, face: bd.yaw, bed: r._bedRec, when: HH ? isAbed : "night", opts: { resident: true }, after: after });
+        else if (r._bedRec && !owned && (HM ? living.length > 1 && (!plan._second || plan._second === r) && (plan._second = r) : H(salt, 40 + idx, 0x9E4) < 0.35)) B.person({ x: bd.x, z: bd.z, face: bd.yaw, bed: r._bedRec, when: HH ? isAbed : "night", opts: holder(1), after: after });
         // the TV on a dresser across from the foot of the bed
         const tv = put(r, OPP[head], P.a, 1.1, 0.42, 0.4) || put(r, O.outer, null, 1.1, 0.42, 0.5);
         if (tv) FP.drawTV(B, tv.x, tv.z, tv.yaw, 1.1);

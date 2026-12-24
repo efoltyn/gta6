@@ -447,25 +447,6 @@
     return G.build({ uv: 1, mud: 0 });
   }
 
-  // PAC-3 MSE: 5.2 m, 0.29 m body, the long ogive with its seeker, the
-  // control fins and the bigger tail fins; along +Z, nose forward
-  function missileBody(HK) {
-    const G = HK.geo();
-    G.save().tf(0, 0, 0, 0, -PI / 2, 0);                  // lathe axis X -> +Z
-    G.m("lamp").c(0xe9e7df);
-    G.lathe([[0.0, 2.62], [0.035, 2.55], [0.075, 2.38], [0.11, 2.15], [0.135, 1.90], [0.145, 1.62], [0.145, -2.40], [0.13, -2.52], [0.11, -2.58]], 14);
-    G.c(0x2b2b28).lathe([[0.11, -2.58], [0.10, -2.62], [0.0, -2.62]], 12);
-    G.restore();
-    G.m("lamp").c(0xd4d2c8);
-    for (let k = 0; k < 4; k++) {
-      const a = k * PI / 2 + PI / 4, c = Math.cos(a), s = Math.sin(a);
-      G.box(c * 0.27, s * 0.27, -2.15, 0.012, 0.26, 0.55, 0, 0, a + PI / 2);    // tail fins
-      G.box(c * 0.20, s * 0.20, 1.20, 0.010, 0.11, 0.26, 0, 0, a + PI / 2);     // forward strakes
-    }
-    G.c(0x2b2b28).cyl(0, 0, 1.55, 0.147, 0.147, 0.06, "z", 14);                 // the seeker band
-    return G.build({ uv: 1, mud: 0 });
-  }
-
   function wheelBody(HK) {
     const Wg = HK.geo();
     HK.tyre(Wg, R, TW, RIM, { lug: "ndt", lugs: 20, dep: 0.03 });
@@ -501,7 +482,7 @@
     const Gg = HK.geo(); HK.m2(Gg);
     return {
       tractor: tr, spare: Sp.build({ uv: 1, mud: 0.3 }), trailer: trailerBody(HK), mount: mountBody(HK), launcher: launcherBody(HK),
-      cover: C.build({ uv: 1, mud: 0 }), ram: ram, jack: jack, mast: mastBody(HK), missile: missileBody(HK),
+      cover: C.build({ uv: 1, mud: 0 }), ram: ram, jack: jack, mast: mastBody(HK),
       tyreGeo: w.tyreGeo, rimGeos: w.rimGeos, ring: Rg.build({ uv: 2.6, mud: 0 }), m2: Gg.build({ uv: 2.6, mud: 0 }), decals: {},
     };
   }
@@ -515,11 +496,10 @@
 
   /* ================================================================ THE RIG */
   // shared non-scheme materials, made once per THREE
-  let MISMAT = null, BURNT = null, MATTHREE = null;
+  let BURNT = null, MATTHREE = null;
   function extraMats(THREE) {
     if (MATTHREE !== THREE) {
       MATTHREE = THREE;
-      MISMAT = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
       BURNT = new THREE.MeshLambertMaterial({ color: 0x2b2826, vertexColors: true });
     }
   }
@@ -546,9 +526,8 @@
       this.stillT = 0; this.stowReq = false; this.slant = 0;
       this.loaded = []; for (let i = 0; i < 12; i++) this.loaded.push(true);
       this.left = 12;
-      this.mis = []; this.cook = 0; this.cookT = 0;
-      this.cloud = new HK.Fx(260, false); this.root.add(this.cloud.points);
-      this._v = new THREE.Vector3(); this._w = new THREE.Vector3(); this._inv = new THREE.Matrix4();
+      this.cook = 0; this.cookT = 0;
+      this._v = new THREE.Vector3(); this._w = new THREE.Vector3(); this._e3 = new THREE.Vector3();
       this._zero = new THREE.Matrix4().makeScale(0, 0, 0);
       this._c = [0, 0, 0]; this._d = [0, 0, 0];
       this.ai = null;
@@ -666,6 +645,7 @@
       const stillWait = this._you ? 0.2 : 1.5;
       let deploy = crewOk && !this.stowReq && this.stillT > stillWait;
       let k = 1;
+      if (this.loading) k = 2.5;
       if (u.you && Math.abs(v) > 0.5) { deploy = false; k = 4; }   // you drove off: the crew rushes the march order
       const mul = this._you ? 5.0 : 1.0;
       if (deploy) {
@@ -718,6 +698,12 @@
       return true;
     };
     P.reload = function () {};
+    // two full cells beside each other (`i` the left one): what the crane pushes in at once
+    P.emptyPair = function () { for (let i = 0; i < 12; i += 2) if (!this.loaded[i] && !this.loaded[i + 1]) return i; return -1; };
+    P.fillPair = function (i) {
+      for (let k = i; k < i + 2; k++) if (!this.loaded[k]) { this.loaded[k] = true; this.left++; this.covers.setMatrixAt(k, this._m.makeTranslation(COLS[k % 4], ROWS[(k / 4) | 0], -5.875)); }
+      this.covers.instanceMatrix.needsUpdate = true;
+    };
     P.nextCell = function () { for (let i = 0; i < 12; i++) if (this.loaded[i]) return i; return -1; };
     P.cellWorld = function (i, out, z) {
       const c = i % 4, r = (i / 4) | 0;
@@ -740,29 +726,15 @@
       if (!this.root.parent) return;
       this.launchFx(i);
     };
-    // the launch: the cover bursts, the motor lights in the cell, a white
-    // cloud rolls off the launcher and along the ground
+    // the launch: the cover bursts, the motor lights in the cell (weapons/munitions.js
+    // does the rest: fire, cloud, what the jet does to the ground)
     P.launchFx = function (i) {
-      const p = this.cellWorld(i, this._v, -5.9), r = Math.random;
-      const e = this.cradle.matrixWorld.elements, dx = -e[8], dy = -e[9], dz = -e[10];
-      const l = Math.hypot(dx, dy, dz) || 1, fx = dx / l, fy = dy / l, fz = dz / l;
-      for (let k = 0; k < 7; k++) this.glow.emit(p.x + fx * k * 0.6, p.y + fy * k * 0.6, p.z + fz * k * 0.6, fx * 20, fy * 20, fz * 20, 0.18 + r() * 0.1, 1.6, 3.6, 1.0, C.flash, 0, 0);
-      for (let k = 0; k < 46; k++) {
-        const s = 2 + r() * 10;
-        this.cloud.emit(p.x + (r() - 0.5) * 0.8, p.y + (r() - 0.5) * 0.8, p.z + (r() - 0.5) * 0.8,
-          fx * s + (r() - 0.5) * 5, fy * s + (r() - 0.5) * 3, fz * s + (r() - 0.5) * 5, 3 + r() * 4, 1.2, 5 + r() * 4, 0.55, r() < 0.7 ? C.white : C.grey, -0.01, 0.9);
-      }
-      // the cover's pieces
-      for (let k = 0; k < 8; k++) this.smoke.emit(p.x, p.y, p.z, fx * 12 + (r() - 0.5) * 6, fy * 12 + 3, fz * 12 + (r() - 0.5) * 6, 1.4, 0.10, 0.10, 1.0, C.grey, 1, 0.1);
-      // the ground cloud under the launcher
-      const g = this._c;
-      this.trailerPoint(0, DECK, HZ - 3.0, g);
-      const gy = this.root.position.y + 0.4;
-      for (let k = 0; k < 26; k++) {
-        const a = r() * 2 * PI, s = 3 + r() * 7;
-        this.cloud.emit(g[0], gy, g[2], Math.cos(a) * s, 0.4 + r() * 0.8, Math.sin(a) * s, 4 + r() * 3, 2, 8 + r() * 4, 0.45, C.white, -0.005, 0.7);
-      }
+      const p = this.cellWorld(i, this._v, -5.9), d = this.tubeDirWorld(this._w), r = Math.random;
+      for (let k = 0; k < 8; k++) this.smoke.emit(p.x, p.y, p.z, d.x * 12 + (r() - 0.5) * 6, d.y * 12 + 3, d.z * 12 + (r() - 0.5) * 6, 1.4, 0.10, 0.10, 1.0, C.grey, 1, 0.1);
+      this.kick(this.phi + this.trav - PI, 0.28);
+      if (CBZ.munitions) CBZ.munitions.launchBlast(p, d, this.cellWorld(i, this._e3, 0), 1.25, { gy: this.root.position.y, dust: this.dustCol, dustK: this.dustK });
     };
+    P.tubeDirWorld = function (out) { const e = this.cradle.matrixWorld.elements; return out.set(-e[8], -e[9], -e[10]).normalize(); };
     // a point in trailer (kingpin) space -> world
     P.trailerPoint = function (x, y, z, out) {
       this.trailer.updateWorldMatrix(true, false);
@@ -772,74 +744,17 @@
       out[2] = e[2] * x + e[6] * y + e[10] * z + e[14];
       return out;
     };
-    /* ---------------------------------------------- the missiles in flight
-       (the runtime flies the round: u.shots carries its position; the rig
-       draws the airframe on it, the motor flame and the first smoke) */
-    P.stepMissiles = function (u, dt) {
-      const shots = u && u.shots;
-      const pool = this.mis;
-      for (let k = 0; k < pool.length; k++) pool[k].seen = false;
-      if (shots && shots.length) {
-        for (let i = 0; i < shots.length; i++) {
-          const s = shots[i];
-          if (!s.w || s.w.kind !== "sam") continue;
-          let m = null;
-          for (let k = 0; k < pool.length; k++) if (pool[k].shot === s) { m = pool[k]; break; }
-          if (!m) {
-            for (let k = 0; k < pool.length; k++) if (!pool[k].shot) { m = pool[k]; break; }
-            if (!m) {
-              const THREE = window.THREE;
-              const mesh = new THREE.Mesh(this.misGeo, MISMAT);
-              mesh.name = "pac3"; mesh.castShadow = true; mesh.matrixAutoUpdate = true;
-              this.root.add(mesh);
-              m = { mesh: mesh, shot: null, seen: false, lx: 0, ly: 0, lz: 0 };
-              pool.push(m);
-            }
-            m.shot = s; m.mesh.visible = true; m.lx = s.pos.x; m.ly = s.pos.y; m.lz = s.pos.z;
-          }
-          m.seen = true;
-          this.drawMissile(m, s, dt);
-        }
-      }
-      for (let k = 0; k < pool.length; k++) {
-        const m = pool[k];
-        if (m.shot && !m.seen) {
-          // the round is gone: the hit-to-kill flash where it ended
-          const r = Math.random;
-          for (let j = 0; j < 6; j++) this.glow.emit(m.lx, m.ly, m.lz, (r() - 0.5) * 30, (r() - 0.5) * 30, (r() - 0.5) * 30, 0.25, 3, 7, 1.0, C.flash, 0, 2);
-          for (let j = 0; j < 10; j++) this.cloud.emit(m.lx, m.ly, m.lz, (r() - 0.5) * 8, (r() - 0.5) * 8, (r() - 0.5) * 8, 3 + r() * 2, 2, 9, 0.5, C.grey, -0.005, 0.8);
-          m.shot = null; m.mesh.visible = false;
-        }
-      }
-    };
-    P.drawMissile = function (m, s, dt) {
-      const r = Math.random, mesh = m.mesh, tgt = s.tgt;
-      const w = this._w.set(s.pos.x, s.pos.y, s.pos.z);
-      this.root.updateWorldMatrix(true, false);
-      this._inv.copy(this.root.matrixWorld).invert();
-      mesh.position.copy(w).applyMatrix4(this._inv);
-      // nose down the line it is flying (to the mark)
-      const ty = tgt && tgt.pos ? tgt.pos.y + (tgt.aimY || 1) : s.pos.y + 1;
-      const v = this._v.set(tgt && tgt.pos ? tgt.pos.x : s.pos.x + (s.pos.x - m.lx), ty, tgt && tgt.pos ? tgt.pos.z : s.pos.z + (s.pos.z - m.lz));
-      mesh.lookAt(v);
-      const dx = v.x - w.x, dy = v.y - w.y, dz = v.z - w.z, l = Math.hypot(dx, dy, dz) || 1;
-      const bx = w.x - dx / l * 2.8, by = w.y - dy / l * 2.8, bz = w.z - dz / l * 2.8;
-      this.glow.emit(bx, by, bz, -dx / l * 30, -dy / l * 30, -dz / l * 30, 0.07, 1.0, 2.2, 1.0, C.fire, 0, 0);
-      if (s.t < 2.5) this.cloud.emit(bx, by, bz, (r() - 0.5) * 2, (r() - 0.5) * 2, (r() - 0.5) * 2, 2.5 + r() * 2, 0.8, 3.5, 0.45, C.white, -0.01, 0.6);
-      m.lx = w.x; m.ly = w.y; m.lz = w.z;
-    };
     /* ---------------------------------------------- the frame */
     P.update = function (dt, v, w, steer, u, ctx) {
       if (!(dt > 0)) return;
       BP.update.call(this, dt, v, w, steer, u, ctx);
       this.stepTrailer(dt, v, w, ctx);
-      if (u) { this.stepLauncher(dt, v, u); this.stepMissiles(u, dt); }
+      if (u) this.stepLauncher(dt, v, u);
       // the generator runs once the launcher is emplaced: a thin exhaust
       if (this.jack > 0.5 && this.root.parent && Math.random() < dt * 3) {
         const a = this.trailerPoint(0.85, 2.15, -0.80, this._c);
         this.smoke.emit(a[0], a[1], a[2], 0, 0.9, 0, 1.6, 0.15, 0.7, 0.12, C.grey, -0.02, 1.2);
       }
-      this.cloud.step(dt);
     };
     P.damage = function (vs, res) {
       BP.damage.call(this, vs, res);
@@ -873,7 +788,6 @@
           });
         }
         this.poseLauncher();
-        for (let k = 0; k < this.mis.length; k++) { this.mis[k].shot = null; this.mis[k].mesh.visible = false; }
       }
       // the missiles left in their cells cook off, one by one
       if (this.cook > 0) {
@@ -889,7 +803,6 @@
         for (let i = 0; i < this.twheels.length; i++) this.twheels[i].sq = 1 - kk * 0.22;
         this.poseTrailer(dt, null);
       }
-      this.cloud.step(dt);
     };
     RIGC = PR; RIGBASE = HK.WheeledRig;
     return PR;
@@ -901,6 +814,7 @@
     if (!THREE || !HK) return null;
     extraMats(THREE);
     const B = bodyFor(HK);
+    if (CBZ.munitions) CBZ.munitions.geometry("pac3");              // the round's own shape: made with the truck, not at the shot
     const side = ctx.side || ctx.team || null, ground = ctx.ground || ctx.arena;
     const sc = HK.scheme(ctx.nation, ground, side);
     const M = HK.mats(sc);
@@ -1002,7 +916,7 @@
     });
     rig.initPatriot({ pat: {
       trailer: trailer, twheels: twheels, tTyre: tTyre, tRims: tRims, launcher: launcher, cradle: cradle, covers: covers,
-      rams: rams, jacks: jacks, mastG: mastG, misGeo: B.missile.lamp, cdr: { seated: cdrSeat, stand: cdrStand, standY: standY },
+      rams: rams, jacks: jacks, mastG: mastG, cdr: { seated: cdrSeat, stand: cdrStand, standY: standY },
     } });
     rig.mark(ctx.nation, ground, side);
     return { group: root, rig: rig, footW: Wd, footL: L, height: H };
@@ -1012,7 +926,7 @@
      A launcher keeps its own site (see TACTICS in the header). Called every
      animate, before the rig's frame; writes only veh.target. */
   function site(veh, dt, rig, c) {
-    if (veh.you || veh.fled || (veh.vs && (veh.vs.firepower))) { rig.stowReq = false; return; }
+    if (veh.you || veh.fled || (veh.vs && (veh.vs.firepower))) { rig.stowReq = !!rig.loading; return; }
     const p = veh.pos;
     let A = rig.ai;
     if (!A) {
@@ -1065,7 +979,27 @@
     veh.slot = A.mode === "site" ? (veh.tgt && veh.sees ? "fire" : "hold") : "push";
   }
 
+  // two canisters side by side, as the ammunition truck carries them (city/ammotruck.js):
+  // hinge end at 0, covers at -5.6, a hair slimmer than the cells they go into
+  let PACK = null, PACKHK = null;
+  function spare(M) {
+    const HK = CBZ.hullKit, THREE = window.THREE, g = new THREE.Group(); g.name = "pack";
+    if (!PACK || PACKHK !== HK) {
+      PACKHK = HK;
+      const G = HK.geo(), w = CW - 0.02, h = CH - 0.03;
+      [-0.29, 0.29].forEach(function (x) {
+        G.m("gear").c(0.96).box(x, h / 2, -2.8, w, h, 5.6).c(0.8);
+        for (let z = -0.35; z > -5.5; z -= 0.72) G.box(x, h / 2, z, w + 0.008, h + 0.008, 0.05);
+        G.c(0.74).cyl(x, h / 2, -5.605, 0.20, 0.20, 0.012, "z", 18).m("black").c(1).box(x, h / 2 + 0.21, -5.605, 0.30, 0.035, 0.006);
+      });
+      PACK = G.build({ uv: 2.6, mud: 0 });
+    }
+    HK.meshes(g, PACK, M, "pack");
+    return { group: g, len: 5.6, h: CH - 0.03 };
+  }
+
   CBZ.unitKit.register("patriot_launcher", {
+    spare: spare,
     kind: "vehicle",
     domain: "ground",
     drive: "wheeled",

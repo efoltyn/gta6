@@ -1126,6 +1126,8 @@
     return l;
   }, 0.26);
   CBZ.blastFlashLightCount = function () { return flashPool.made(); };
+  // a launch, a burning motor (weapons/munitions.js): the same one light, and a blast's own flash goes before it
+  CBZ.blastFlash = function (x, y, z, peak, range) { if (flashPool.level() <= peak * 1.2) flashPool.flash(x, y, z, peak, range); };
 
   // ---- persistent ground crater scorch (instanced, never fades) --------------
   const MARK_CAP = 32;
@@ -2318,6 +2320,8 @@
     // world, so this is safe in every mode.
     let tD = performance.now();
     if (CBZ.crowds) { try { CBZ.crowds.blast(x, z, R, power, { cause: cause, byPlayer: byPlayer }); } catch (e) {} }
+    // (a house nobody is seen in: whoever is home is in it. city/residents.js)
+    if (R >= 8 && CBZ.residents && CBZ.cityRoll && cause !== "nuclear blast" && (!CBZ.game || CBZ.game.mode === "city")) { try { const q = CBZ.residents.fall(x, z, R * 0.55); if (q.dead) CBZ.cityRoll({ cause: cause, x: x, z: z, n: q.dead, names: q.names, byPlayer: byPlayer, place: q.town }); } catch (e) {} }
     tD = stg("dmg.crowds", tD);
     // THE WAR (city/army.js): the battle sim's own blast on its soldiers, hulls and rows
     if (CBZ.army && CBZ.army.ready) { try { CBZ.army.blast(x, z, R, power, { cause: cause, byPlayer: byPlayer }); } catch (e) {} tD = stg("dmg.army", tD); }

@@ -106,7 +106,7 @@
   const v3=c=>"vec3("+c.map(v=>v.toFixed(3)).join(",")+")";
   const GLSL=`
 if(vMesa.x>0.01){
-  vec3 qn=normalize(vLandN), qp=vLandW; float ql=1.0-clamp(qn.y,0.0,1.0), qe=distance(cameraPosition,qp);
+  vec3 qn=normalize(vLandN), qp=vLandW; float ql=1.0-clamp(qn.y,0.0,1.0), qe=distance(cameraPosition-uShift,qp);
   vec2 qa=abs(qn.xz); float qx=smoothstep(0.35,0.65,qa.x/(qa.x+qa.y+1e-4));
   vec4 q1=mix(texture2D(uLandN,vec2(qp.x,qp.y)/29.0),texture2D(uLandN,vec2(qp.z,qp.y)/29.0),qx);
   vec4 q2=mix(texture2D(uLandN,vec2(qp.x,qp.y*0.05)/21.0),texture2D(uLandN,vec2(qp.z,qp.y*0.05)/21.0),qx);

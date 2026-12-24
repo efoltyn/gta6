@@ -712,6 +712,7 @@
       if (g.index) g.index._cbzUploaded = false;
     });
   }
+  CBZ.releaseGPU = releaseGPU;
   function removeFrom(arr, list) {
     if (!arr || !list || !list.length) return;
     const drop = new Set(list);

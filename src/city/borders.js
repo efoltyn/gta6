@@ -63,6 +63,9 @@
   const cache = new Map();
   let geo = null, geoVer = -1;  // grid-derived polygons/borders/labels
 
+  // FRONTIER'S SIXTEEN COUNTRIES have their own survey (src/frontier/lands.js): the map, the radar and the crossing draw
+  // that one. countryAt() stays what the polity says (its towns are one Republic there: the presidency asks it).
+  function LANDS() { const F = CBZ.frontier, L = F && F.on && F.lands; return L && L.grid ? L : null; }
   function P() { return CBZ.polity; }
   function arena() { return CBZ.city && CBZ.city.arena; }
   function countriesList() {
@@ -73,7 +76,8 @@
   // ---------------------------------------------------------- the signature
   function signature() {
     const A = arena();
-    let s = (A && A.regions ? A.regions.length : 0) + "|";
+    const L = LANDS();
+    let s = (A && A.regions ? A.regions.length : 0) + "|" + (L ? L.ver : "") + "|";
     const cs = countriesList();
     for (let i = 0; i < cs.length; i++) {
       const c = cs[i], r = c.rect;
@@ -213,6 +217,7 @@
     return isFinite(n) ? [(n >> 16) & 255, (n >> 8) & 255, n & 255] : null;
   }
   function colorOf(id) {
+    const L = LANDS(); if (L) return L.color(L.index(id));
     // the nation's own flag: its most saturated colour that is not near
     // white or black, so the map and the cloth read as the same country
     let best = null, bs = -1;
@@ -236,6 +241,7 @@
   }
   let birth = null;   // the country this life started in (the fallback home)
   function countryHome() {
+    if (LANDS()) { const Rm = CBZ.frontier.realm; for (let i = 0; i < Rm.N; i++) if (Rm.yours(i)) return Rm.id(Rm.head(i)); return null; }
     try {
       const S = CBZ.presidency && CBZ.presidency.seat ? CBZ.presidency.seat() : null;
       if (S && S.kind === "country" && S.id) return S.id;
@@ -282,7 +288,7 @@
     const byStart = new Map(), indeg = new Map();
     for (const e of edges) {
       let l = byStart.get(e.s); if (!l) byStart.set(e.s, l = []);
-      l.push(e); indeg.set(e.t, (indeg.get(e.t) || 0) + 1);
+      l.push(e); indeg.set(e.t + ":" + e.tag, 1);
     }
     const runs = [];
     const walk = function (e0) {
@@ -297,7 +303,9 @@
       }
       runs.push(run);
     };
-    for (const e of edges) if (!e.used && !indeg.get(e.s)) walk(e);
+    // (a run begins where none of its own kind comes in: where three countries meet another pair's did, the run was begun in its
+    // middle, and a line drawn upwards was lost an edge at a time)
+    for (const e of edges) if (!e.used && !indeg.get(e.s + ":" + e.tag)) walk(e);
     for (const e of edges) if (!e.used) walk(e);
     return runs;
   }
@@ -322,6 +330,14 @@
   // map, opening, finishes whatever is left in one go.
   let job = null;
   function startJob() {
+    const L = LANDS();
+    if (L) {
+      const G = L.grid, cs = [], idx = Object.create(null), names = [], grid = new Uint8Array(G.W * G.H);
+      for (let i = 0; i < L.n; i++) { cs.push({ id: L.id(i), name: L.name(i) }); names.push(L.id(i)); idx[L.id(i)] = i + 1; }
+      for (let k = 0; k < grid.length; k++) grid[k] = G.own[k] === 255 ? 0 : G.own[k] + 1;
+      return { ver: ver, cs: cs, idx: idx, names: names, j: G.H, empty: false, cell: G.CELL, nx: G.W, nz: G.H, grid: grid, land: G.land,
+        B: { minX: G.X0, maxX: G.X0 + G.W * G.CELL, minZ: G.Z0, maxZ: G.Z0 + G.H * G.CELL } };
+    }
     const cs = countriesList(), idx = Object.create(null), names = [];
     for (let i = 0; i < cs.length; i++) { idx[cs[i].id] = i + 1; names.push(cs[i].id); }
     const J = { ver: ver, cs: cs, idx: idx, names: names, j: 0, empty: !claims.length || !cs.length };
@@ -516,18 +532,21 @@
     tickT = 0.5;
     const g = CBZ.game, Pp = CBZ.player;
     if (!g || g.mode !== "city" || !Pp || !Pp.pos || !CBZ.polity) { lastLand = null; return; }
-    const id = countryAt(Pp.pos.x, Pp.pos.z);
+    const L = LANDS(), id = L ? L.id(L.at(Pp.pos.x, Pp.pos.z)) : countryAt(Pp.pos.x, Pp.pos.z);
     if (!id) return;                 // at sea: the next shore decides
     if (lastLand && id !== lastLand) {
       const r = CBZ.polity.get ? CBZ.polity.get(id) : null;
-      crossing = { id: id, name: (r && r.name) || id, from: lastLand, at: performance.now() };
+      crossing = { id: id, name: L ? L.name(L.index(id)) : (r && r.name) || id, from: lastLand, at: performance.now() };
     }
     lastLand = id;
   });
 
   CBZ.countryAt = countryAt;
   CBZ.countryRecAt = countryRecAt;
-  CBZ.countryAtExact = function (x, z, land) { return exact(x, z, land); };
+  CBZ.countryAtExact = function (x, z, land) { const L = LANDS(); return L ? L.id(L.at(x, z)) : exact(x, z, land); };
+  // whose ground he stands on, as the map shows it: a warrant, a crossing and a border post go by this
+  CBZ.landAt = function (x, z) { const L = LANDS(); return L ? L.id(L.at(x, z)) : countryAt(x, z); };
+  CBZ.landName = function (id) { const L = LANDS(); if (L) return L.name(L.index(id)); const r = P() && P().get ? P().get(id) : null; return (r && r.name) || id; };
   // not CBZ.countries: that is NPC War's nation roster (battle/core/countries.js),
   // and the city's war engine runs NPC War's own files, which read it
   CBZ.countryList = countries;

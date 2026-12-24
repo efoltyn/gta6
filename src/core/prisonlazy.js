@@ -119,7 +119,8 @@
      records out of the list would not keep them out. */
   function stampOwn(arr, from, to) {
     if (!arr) return;
-    for (let i = from; i < to; i++) { const c = arr[i]; if (c && typeof c === "object") c._prison = true; }
+    // (built from a city page the list's own push had called it the city's too, and no wall stood in either)
+    for (let i = from; i < to; i++) { const c = arr[i]; if (c && typeof c === "object") { c._prison = true; if (c._city) c._city = false; } }
   }
 
   /* EAGER UNLESS THE PAGE STARTS IN GANG CITY. config.js has already read the
@@ -316,27 +317,39 @@
   };
   CBZ.prisonWanted = function () { return wanted && !built; };
 
-  CBZ.ensurePrison = function () {
-    if (built || building) return built;
+  /* A JAIL THAT STANDS IN A COUNTRY (frontier/jail.js) has that country round it, not the
+     field, the outer wall and the lot a kilometre off: those wait, and are raised if the jail
+     game itself is ever played on this page. */
+  const OUTSIDE = { "world/prisonoutside.js": 1 };
+  const due = function (hosted) { return queue.filter(function (q) { return q.fn && !(hosted && OUTSIDE[q.name]); }); };
+  CBZ.ensurePrison = function (hosted) {
+    if (building) return built;
     if (!CBZ.bootComplete) { wanted = true; return false; }
+    const it = CBZ.prisonSteps(hosted); while (!it.next().done);
+    return built;
+  };
+  // the same, a builder at a time (nothing else may run in between: config.js CBZ.loopHold)
+  CBZ.prisonSteps = function* (hosted) {
+    const todo = due(hosted);
+    if (built && !todo.length || building) return;
     building = true;
     if (CBZ.bootStep) CBZ.bootStep("prison:build");
     const t0 = performance.now();
-    const u0 = CBZ.updaters.length, a0 = CBZ.always.length;
     const winAdd = window.addEventListener;
-    window.addEventListener = function (type, fn, opts) {
-      if (type === "load") { loadQueue.push(fn); return; }
-      return winAdd.call(this, type, fn, opts);
-    };
-    try {
-      for (let i = 0; i < queue.length; i++) {
-        runOne(queue[i]);
-        queue[i].fn = null; queue[i].keys = null;     // the snapshots are done with
-      }
-    } finally { window.addEventListener = winAdd; }
-    // New frame work leaves the lists now (a frame may be iterating them)
-    // and is slotted in by core/loop.js at the top of the next frame.
-    const newU = CBZ.updaters.splice(u0), newA = CBZ.always.splice(a0);
+    const newU = [], newA = [];
+    for (let i = 0; i < todo.length; i++) {
+      const u0 = CBZ.updaters.length, a0 = CBZ.always.length;
+      window.addEventListener = function (type, fn, opts) {
+        if (type === "load") { loadQueue.push(fn); return; }
+        return winAdd.call(this, type, fn, opts);
+      };
+      try { runOne(todo[i]); } finally { window.addEventListener = winAdd; }
+      todo[i].fn = null; todo[i].keys = null;         // the snapshots are done with
+      // New frame work leaves the lists now (a frame may be iterating them)
+      // and is slotted in by core/loop.js at the top of the next frame.
+      appendAll(newU, CBZ.updaters.splice(u0)); appendAll(newA, CBZ.always.splice(a0));
+      yield;
+    }
     if (CBZ.frameListsAdd) CBZ.frameListsAdd(newU, newA);
     else { appendAll(CBZ.updaters, newU); appendAll(CBZ.always, newA); }
     built = true; building = false; wanted = false;
@@ -351,7 +364,6 @@
     report.built = true;
     report.ms = +(performance.now() - t0).toFixed(1);
     if (report.conflicts.length) console.warn("[prison] replay conflicts (later script wins):", report.conflicts.join(", "));
-    return true;
   };
 
   CBZ.prisonBuildReport = function () {
