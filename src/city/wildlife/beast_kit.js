@@ -271,7 +271,7 @@
   /* ---------------------------------------------------------------- the skin
      spec (beast_bodies.js):
        runs   { name: run }            welds  [[nameA, nameB, k metres], ...]
-       hair   [{ on: run name, len, w, at(v) -> 0..1, dir:[x,y,z], n }]   tufts
+       hair   [{ on: run name, len, w, at(v) -> 0..1, dir:[x,y,z], n, p }]   tufts (n to a corner, on a share p of them)
        paint(name, v) -> seen colour (v: x y z ca sa r{t,u,tag})
        fur(name, v) -> [strength, strand width m, sign, down]
        pattern  { name, fn } a 256 x 256 coat painted from the skin itself     */
@@ -311,7 +311,7 @@
       let seed = 11; const rnd = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
       for (let i = 0; i < A.V.length; i++) {
         const v = A.V[i]; if (v.in) continue;
-        const k = H.at(v); if (!(k > 0)) continue;
+        const k = H.at(v); if (!(k > 0) || H.p && rnd() > H.p) continue;
         for (let q = 0; q < (H.n || 1); q++) {
           const nb = A.V[Math.min(A.V.length - 1, i + 1)], f = q ? rnd() * 0.8 + 0.1 : 0;
           const bx = lerp(v.x, nb.x, f), by = lerp(v.y, nb.y, f), bz = lerp(v.z, nb.z, f);

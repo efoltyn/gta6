@@ -384,8 +384,7 @@
     const F = -(D.briskY == null ? D.belly : D.briskY) + .012 * W, H = -(D.belly) + .03 * W;
     const sy = f.J[1] + F, hy = h.J[1] + H;
     // the elbow on the ground behind the shoulder, the forearm along the ground
-    const eb = -PI + Math.asin(clamp((sy - r * 1.6) / f.A.l, -1, 1)), kn = -HALF + .9;
-    void kn;
+    const eb = -PI + Math.asin(clamp((sy - r * 1.6) / f.A.l, -1, 1));
     let front, hind;
     if (cat) front = [eb, atan2(-r * .4, f.Bn.l), 0, 0, .12];
     else {
@@ -431,7 +430,7 @@
     let ly = k.mv > .2 ? st.lookTo * .25 : st.lookTo, lp = st.lookPT || 0;
     if (c.lookYaw != null) { ly = clamp(c.lookYaw, -1.5, 1.5); lp = clamp(c.lookPitch || 0, -.5, .5); }
     if (down) { ly = .22 * sin(st.br * .37 + rig.seed) + clamp(st.turn, -.4, .4); lp = 0; }
-    if (st.sleep > .3) { ly = lerp(ly, D.lie === "cat" ? .3 : 1.7 * (st.side || 1), st.sleep); }
+    if (st.sleep > .3) { ly = lerp(ly, D.lie === "cat" ? .3 : 1.15 * (st.side || 1), st.sleep); }
     st.look = ease(st.look, ly, c.lookYaw != null ? 6 : 2.6, dt); st.lookP = ease(st.lookP, lp, 4, dt);
     // the nod: up as the forehand comes down, against the stride (a rider's rein feels it)
     const nod = (D.nod == null ? .06 : D.nod) * k.walk * k.mv * sin(2 * TAU * k.ph + 1.2) - .1 * k.run * cos(TAU * (k.ph - gather(st.G.mix)));
