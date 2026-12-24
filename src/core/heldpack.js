@@ -295,7 +295,8 @@
     if (J) for (const j of J) if (j.state === "parked" && j.objs) for (const it of j.objs) if (it.o && !it.o.parent) st.push(it.o, true);
     while (st.length) {
       const away = st.pop(), o = st.pop(), g = o.geometry, dark = away || o.visible === false;
-      if (g && g.attributes && !(o.userData && o.userData.dynamic) && (dark || !at || o.isInstancedMesh || farOff(o, g, at.x, at.z))) {
+      if (o.isPiece === true && dark) CBZ.thinPiece(o, true);                     // (core/piece.js: the merge made all of them whole)
+      if (g && g.attributes && !(o.isPiece !== true && o.userData && o.userData.dynamic) && (dark || !at || o.isInstancedMesh || farOff(o, g, at.x, at.z))) {
         const A = g.attributes;
         for (const k in A) { const a = A[k]; if (!plain(a)) continue; if (a._cbzQ) now(a._cbzQ, "q", 3); else now(a, "array", a.itemSize); if (tired()) { yield; tired(true); } }
         if (g.index && plain(g.index)) now(g.index, "array", 1);

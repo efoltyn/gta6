@@ -1596,7 +1596,7 @@
             // v2: remember each wall's slice so carveHole can hide JUST it later
             if (v2) wallSlices.set(m, { mesh, start: off, count: cnt, _stash: null });
             off += cnt;
-            m.visible = false;
+            m.visible = false; if (m.isPiece === true && CBZ.isMobileDevice) CBZ.thinPiece(m, true);      // (core/piece.js: it has been read)
             if (isPrison) m._cbzBatchHidden = true;
             const par = m.parent;
             if (par && !m.children.length) {
@@ -2943,7 +2943,7 @@
             wallSlices.set(m, { mesh, start: off, count: cnt, _stash: null });
             addRange(tops[i], { mesh, start: off, count: cnt });
             off += cnt;
-            m.visible = false;
+            m.visible = false; if (m.isPiece === true && CBZ.isMobileDevice) CBZ.thinPiece(m, true);      // (core/piece.js: it has been read)
             if (isPrison) m._cbzBatchHidden = true;
             const par = m.parent;
             if (par && !m.children.length) {

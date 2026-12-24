@@ -4279,7 +4279,7 @@
      names it out with the band, and, when it blocks sight, a plain box the
      grid files as such. Anything else stays a mesh. */
   let _proxyGeo = null;
-  const _pbb = new THREE.Box3();
+  const _pbb = new THREE.Box3(), _pmw = new THREE.Matrix4();
   function proxyGeo() { return _proxyGeo || (_proxyGeo = new THREE.BoxGeometry(1, 1, 1)); }
   function makeProxy(b, boxes, mat, k) {
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
@@ -4327,10 +4327,11 @@
     const pend = [];
     g.traverse(function (m) {
       if (!m.isMesh || m.isInstancedMesh || m.visible !== false || m._losBoxes) return;
-      if ((m.userData && hasKeys(m.userData)) || slab.has(m) || !CBZ.batchWallSliceOf(m)) return;
+      const ud = CBZ.dataOf ? CBZ.dataOf(m) : m.userData;
+      if ((ud && hasKeys(ud)) || slab.has(m) || !CBZ.batchWallSliceOf(m)) return;
       const e = byRef.get(m), isLos = los.has(m);
       if (e ? !e.ok : !isLos) return;
-      const me = m.matrixWorld.elements;
+      const me = (CBZ.worldOf ? CBZ.worldOf(m, _pmw) : m.matrixWorld).elements;      // (core/piece.js)
       if (Math.abs(me[1]) > 1e-6 || Math.abs(me[2]) > 1e-6 || Math.abs(me[4]) > 1e-6 || Math.abs(me[6]) > 1e-6 ||
           Math.abs(me[8]) > 1e-6 || Math.abs(me[9]) > 1e-6 || !(me[0] > 0 && me[5] > 0 && me[10] > 0)) return;
       const geo = m.geometry;
@@ -4360,20 +4361,23 @@
     let extra = null;
     const los = losAll(E), losP = [], boxes = [], vol = new Map(), gone = new Set(), ents = new Set();
     for (let i = 0; i < n; i++) {
-      const it = P[i0 + i], m = it.m, o = i * 10, p = m.position, q = m.quaternion, s = m.scale;
-      T[o] = p.x; T[o + 1] = p.y; T[o + 2] = p.z; T[o + 3] = q.x; T[o + 4] = q.y; T[o + 5] = q.z; T[o + 6] = q.w;
-      T[o + 7] = s.x; T[o + 8] = s.y; T[o + 9] = s.z;
+      const it = P[i0 + i], m = it.m, o = i * 10, small = !!CBZ.pieceRow && CBZ.pieceRow(m, T, o);
+      if (!small) {
+        const p = m.position, q = m.quaternion, s = m.scale;
+        T[o] = p.x; T[o + 1] = p.y; T[o + 2] = p.z; T[o + 3] = q.x; T[o + 4] = q.y; T[o + 5] = q.z; T[o + 6] = q.w;
+        T[o + 7] = s.x; T[o + 8] = s.y; T[o + 9] = s.z;
+      }
       geo[i] = m.geometry; mat[i] = m.material; par[i] = m.parent; name[i] = m.name;
       fl[i] = (m.castShadow ? 1 : 0) | (m.receiveShadow ? 2 : 0) | (it.los ? 4 : 0) | (m.matrixAutoUpdate ? 8 : 0) |
         (m.frustumCulled ? 16 : 0) | (m.matrixWorldAutoUpdate !== false ? 32 : 0) | (it.own ? 64 : 0);
-      if (m.renderOrder || m.layers.mask !== 1) (extra || (extra = {}))[i] = [m.renderOrder, m.layers.mask];
+      if (m.renderOrder || !small && m.layers.mask !== 1) (extra || (extra = {}))[i] = [m.renderOrder, m.layers.mask];
       slice[i] = CBZ.batchWallSliceOf(m);
       walls[i] = it.walls; cols[i] = it.cols;
       if (it.walls) for (const e of it.walls) ents.add(e);
       gone.add(m);
       if (it.los) {
         losP.push(m);
-        _pbb.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld);
+        _pbb.copy(m.geometry.boundingBox).applyMatrix4(CBZ.worldOf ? CBZ.worldOf(m, _pmw) : m.matrixWorld);
         boxes.push(_pbb.min.x, _pbb.min.y, _pbb.min.z, _pbb.max.x, _pbb.max.y, _pbb.max.z);
         vol.set(m.material, (vol.get(m.material) || 0) + (_pbb.max.x - _pbb.min.x) * (_pbb.max.y - _pbb.min.y) * (_pbb.max.z - _pbb.min.z));
       }

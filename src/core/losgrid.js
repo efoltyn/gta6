@@ -108,9 +108,11 @@
      Cost: `exact` grows by the number of moving LOS blockers in the world,
      which is two in the prison (the armory gate, the yard door) and zero in the
      city. LOS_GRID=false still bypasses this whole file. */
+  // (a hidden box of a house is only its numbers: it is asked where it stands without being made whole, core/piece.js)
+  const _mw = new THREE.Matrix4(), worldOf = CBZ.worldOf || function (o) { return o.matrixWorld; }, dataOf = CBZ.dataOf || function (o) { return o.userData; };
   function isMover(m) {
     for (let o = m, i = 0; o && i < 6; o = o.parent, i++) {
-      if (o.userData && (o.userData.mover || o.userData.dynamic)) return true;
+      const u = dataOf(o); if (u && (u.mover || u.dynamic)) return true;
     }
     return false;
   }
@@ -120,7 +122,7 @@
     const mat = Array.isArray(m.material) ? m.material[0] : m.material;
     const geoOk = m.geometry.parameters && m.geometry.parameters.width != null; // Box(Buffer)Geometry
     const sideOk = !mat || (mat.side || 0) === 0;   // FrontSide only
-    return geoOk && sideOk && isIdentityRot(m.matrixWorld) && !isMover(m);
+    return geoOk && sideOk && isIdentityRot(worldOf(m, _mw)) && !isMover(m);
   }
   // bake one gridded blocker into slot n and file it into its cells
   function fileSlot(j) {
@@ -159,7 +161,7 @@
     if (m._losBoxes) { fileBoxes(m); return; }
     const g = m.geometry;
     if (!g.boundingBox) g.computeBoundingBox();
-    _box.copy(g.boundingBox).applyMatrix4(m.matrixWorld);
+    _box.copy(g.boundingBox).applyMatrix4(worldOf(m, _mw));
     const j = n++;
     objs[j] = m;
     m._losJ = j; m._losN = 1; m._losB = buildId;
@@ -299,7 +301,7 @@
   }
   function exactRefresh(i) {
     const m = exact[i];
-    const e = m.matrixWorld.elements, mo = i * 16;
+    const W = worldOf(m, _mw), e = W.elements, mo = i * 16;
     if (exSeen[i]) {
       let same = true;
       for (let k = 0; k < 16; k++) { if (exMat[mo + k] !== e[k]) { same = false; break; } }
@@ -309,7 +311,7 @@
     if (!g) return false;
     if (!g.boundingBox) { try { g.computeBoundingBox(); } catch (_) { return false; } }
     if (!g.boundingBox) return false;
-    _exBox.copy(g.boundingBox).applyMatrix4(m.matrixWorld);
+    _exBox.copy(g.boundingBox).applyMatrix4(W);
     const ao = i * 6;
     exAabb[ao] = _exBox.min.x; exAabb[ao + 1] = _exBox.min.y; exAabb[ao + 2] = _exBox.min.z;
     exAabb[ao + 3] = _exBox.max.x; exAabb[ao + 4] = _exBox.max.y; exAabb[ao + 5] = _exBox.max.z;
