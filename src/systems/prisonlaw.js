@@ -66,6 +66,7 @@
     if (!inPrison()) return null;
     if (KINDS.indexOf(kind) < 0) kind = "minor";
     opts = opts || {};
+    if (CBZ.prisonUniform && CBZ.prisonUniform.trusted()) { if (!opts.seenBy) return null; CBZ.prisonUniform.blow(opts.seenBy); }
     const sev = opts.severity != null ? +opts.severity : SEVERITY[kind];
     const at = opts.at || (CBZ.player ? { x: CBZ.player.pos.x, z: CBZ.player.pos.z } : null);
     const cur = g.offense && g.offense.t > 0 ? g.offense : null;

@@ -218,6 +218,8 @@
     const k = agencyKey(by);
     if (k === "gang") return { id: "gang", name: "a gang hideout", x: null, z: null };
     const J = CBZ.cityJailAnchors ? safe(CBZ.cityJailAnchors) : null;
+    const RB = CBZ.frontier && CBZ.frontier.jailAt ? CBZ.frontier.jailAt() : null;                 // (Frontier: the prison in Red Bluff, before its south port)
+    if (RB) return { id: "redbluff", name: "Red Bluff State Prison", x: RB.x, z: RB.z + 142, outX: RB.x, outZ: RB.z + 142 };
     if (J && J.desk) return { id: "countyjail", name: "County Jail", x: J.desk.x, z: J.desk.z, outX: J.release ? J.release.x : J.gate.x, outZ: J.release ? J.release.z : J.gate.z };
     const st = CBZ.cityPoliceStation ? safe(CBZ.cityPoliceStation) : null;
     if (st) return { id: "precinct", name: "the precinct", x: st.x, z: st.z, outX: st.x, outZ: st.z };
@@ -1628,6 +1630,7 @@
     for (const k in VISITS) {
       const v = VISITS[k], r = v.rec, f = r.facility || {};
       if (!IN_CUSTODY[r.status]) { delete VISITS[k]; continue; }
+      if (f.id === "redbluff") { if (hyp(P.pos.x, P.pos.z, f.x, f.z) < 25) delete VISITS[k]; continue; }      // (one goes in to him: frontier/jail_visit.js)
       const d = hyp(P.pos.x, P.pos.z, f.x, f.z);
       if (!v.body && d < 25 && CBZ.cityPostNpc) {
         const b = safe(function () { return CBZ.cityPostNpc(f.x + 1.6, f.z + 1.6, { job: r.job || "civilian", src: "custody:visit" }); });

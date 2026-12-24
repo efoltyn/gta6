@@ -1565,7 +1565,17 @@
     if (document.exitPointerLock) { try { document.exitPointerLock(); } catch (e) {} }
     setTimeout(function () { el.textContent = line || ""; }, 700);
     setTimeout(function () {
+      /* THE FIRST PICTURE IS MADE BEHIND THE BLACK, in turns, as behind the loading card (core/loop.js CBZ.cardUp),
+         and the black stays until nothing in it is still with the driver: twelve seconds at the most. */
       const over = function () {
+        if (!CBZ.programsReady || CBZ.CONFIG.RENDER_FRAMES === false || CBZ.cardUp) { lift(); return; }
+        const t0 = performance.now(); let whole = 0; CBZ.cardUp = 1;
+        (function look() {
+          const t = performance.now(); if (!whole && CBZ.cardUp === 2) whole = t;
+          if (whole && t - whole > 200 && CBZ.programsReady(25001 + t - whole) || t - t0 > 12000 || CBZ.game.state !== "playing") { CBZ.cardUp = 0; lift(); } else setTimeout(look, 50);
+        })();
+      };
+      const lift = function () {
         setTimeout(function () {
           el.textContent = "";
           el.style.opacity = "0";

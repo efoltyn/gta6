@@ -718,6 +718,7 @@
     if (ctx.zone) r = Math.max(r, ctx.zone === "the armory" ? 1.5 : 0.9);
     if (wanted) r = Math.max(r, 1.35);
     if (ctx.lock) r = Math.max(r, 1.6);
+    if (CBZ.prisonUniform && CBZ.prisonUniform.trusted()) r = 0;                 // (one of them, until somebody knows: systems/prisonuniform.js)
     ctx.reason = r;
     ctx.moveMul = player.crouch ? 0.6 : ctx.pv > 3.4 ? 1.55 : ctx.pv < 0.4 ? 0.8 : 1;
     let L = 1;

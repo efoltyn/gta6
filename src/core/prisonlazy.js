@@ -336,7 +336,9 @@
     owned.clear(); inserted.clear(); for (const q of queue) if (U.ran.has(q)) { q.fn = U.ran.get(q); q.gained = null; }
     if (CBZ.freeTree) { const dead = new Set(), tex = new Set(); for (const o of bodies.concat(tops)) { CBZ.freeTree(o, JAIL, dead, tex); yield; } }
     else for (const o of tops) if (o.parent) o.parent.remove(o);
-    R.userData._batched = false; building = false; report.builders.length = 0;
+    for (const k in R.userData) delete R.userData[k]; Object.assign(R.userData, U.notes);      // (what was written on it: merged, both passes of it, core/batch.js)
+    if (CBZ.lookTex && CBZ.lookTex.sweep) { try { CBZ.lookTex.sweep(); } catch (e) {} }
+    building = false; report.builders.length = 0;
   };
 
   // One-shot hooks for systems that sized themselves off the prison at load
@@ -390,7 +392,7 @@
     if (built && !todo.length || building) return;
     building = true;
     const hooks = CBZ.streamLists ? CBZ.streamLists().hooks : [], marks = hooks.map(function (h) { try { return h.mark(); } catch (e) { return null; } });
-    if (hosted && !built) UP = { lists: [], keys: new Map(), work: [], listen: [], hooks: [], ran: new Map(), mode: !!(CBZ.modes && CBZ.modes.escape), kids: new Set(CBZ.prisonRoot.children), scene: new Set(CBZ.scene.children) };
+    if (hosted && !built) UP = { lists: [], keys: new Map(), work: [], listen: [], hooks: [], ran: new Map(), mode: !!(CBZ.modes && CBZ.modes.escape), notes: Object.assign({}, CBZ.prisonRoot.userData), kids: new Set(CBZ.prisonRoot.children), scene: new Set(CBZ.scene.children) };
     else UP = null;                                   // (the jail game's own, or both on one page: it stays)
     const books = UP && CBZ.streamLists ? CBZ.streamLists().buses.map(function (a) { return [a, a.length]; }) : [];
     if (CBZ.bootStep) CBZ.bootStep("prison:build");

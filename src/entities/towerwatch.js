@@ -469,7 +469,7 @@
     for (let i = 0; i < OLD.length; i++) { const r = OLD[i]; if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) return true; }
     return false;
   }
-  function outside(x, z) { return !!(CBZ.prisonOutOfBounds && CBZ.prisonOutOfBounds(x, z)); }
+  function outside(x, z) { return !!(!(CBZ.prisonUniform && CBZ.prisonUniform.trusted()) && CBZ.prisonOutOfBounds && CBZ.prisonOutOfBounds(x, z)); }
   function aimBeams(x, z, secs) {
     const list = CBZ.searchlights || [];
     const byD = list.filter(function (sl) { return sl && sl.gx != null; })

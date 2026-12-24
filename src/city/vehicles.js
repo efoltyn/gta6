@@ -3953,7 +3953,7 @@
   function vehicleRoot() {
     // the prison's staff lot (world/prisonoutside.js): its cars live in its
     // own dynamic group under the prison root, shown and hidden with the jail
-    if (g.mode === "escape") return CBZ.prisonCarRoot || null;
+    if (g.mode === "escape") return CBZ.prisonCarRoot || (CBZ.jailHost && CBZ.jailHost.on ? CBZ.scene : null);      // (a jail that stands in a country has no lot: what comes for him goes on with him, frontier/jail_heli.js)
     const A =(g.mode !== "city" && CBZ.surv && CBZ.surv.arena && CBZ.islandModeOn && CBZ.islandModeOn(g.mode))
       ? CBZ.surv.arena : (CBZ.city && CBZ.city.arena);
     return (A && A.root) || null;
