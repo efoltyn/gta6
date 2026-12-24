@@ -137,7 +137,7 @@
     let i=-1,bd=1e9;F.places.forEach((p,k)=>{const L=F.layoutOf(k),R=L?L.rect:{minX:p[1]-160,maxX:p[1]+160,minZ:p[2]-108,maxZ:p[2]+108},d=Math.hypot(Math.max(R.minX-at.x,0,at.x-R.maxX),Math.max(R.minZ-at.z,0,at.z-R.maxZ));if(d<bd){bd=d;i=k;}});
     if(i<0||bd>260)return null;
     let Q=DOORS[i];if(!Q){const L=F.layoutOf(i);if(L)Q=DOORS[i]=L.lots.map(l=>({x:l.door.x,z:l.door.z,nx:l.door.nx,nz:l.door.nz,w:Math.min(18,l.w||10),rich:(l.wealth||0)>=.75}));
-      else{const A=C.city&&C.city.arena;if(!A||!A.lots)return null;Q=[];for(const l of A.lots)if(l.grid&&l.plan&&Math.hypot(l.cx-F.places[i][1],l.cz-F.places[i][2])<240)for(const e of l.fronts||[0,1,2,3]){const nx=[0,0,-1,1][e],nz=[-1,1,0,0][e];Q.push({x:l.cx+nx*(l.w/2-.9),z:l.cz+nz*((l.d||l.w)/2-.9),nx,nz,w:(nx?l.d||l.w:l.w)*.92,rich:false});}DOORS[i]=Q;}}
+      if(!L||!i){const A=C.city&&C.city.arena;if(!A||!A.lots)return null;Q=Q||[];for(const l of A.lots)if(l.grid&&l.plan&&Math.hypot(l.cx-F.places[i][1],l.cz-F.places[i][2])<240)for(const e of l.fronts||[0,1,2,3]){const nx=[0,0,-1,1][e],nz=[-1,1,0,0][e];Q.push({x:l.cx+nx*(l.w/2-.9),z:l.cz+nz*((l.d||l.w)/2-.9),nx,nz,w:(nx?l.d||l.w:l.w)*.92,rich:false});}DOORS[i]=Q;}}
     const L=rich?Q.filter(q=>q.rich):Q;if(!L.length)return null;const q=L[Math.floor(r()*L.length)%L.length],t=(r()-.5)*q.w;
     return{x:q.x+q.nx*1.9-q.nz*t,z:q.z+q.nz*1.9+q.nx*t,nx:q.nx,nz:q.nz};
   };

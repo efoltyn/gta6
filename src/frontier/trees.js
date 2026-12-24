@@ -78,6 +78,12 @@
     for(let i=0;i<12;i++){const a=r()*6.2832,e=-.5+r()*1.2,R=.31,x=Math.cos(a)*Math.cos(e)*R,y=.62+Math.sin(e)*R*.85,z=Math.sin(a)*Math.cos(e)*R,s=.016,k=[.42,.030,.018];T.push([x,y+s,z,...k],[x+s*Math.sin(a),y-s,z-s*Math.cos(a),...k],[x-s*Math.sin(a),y-s,z+s*Math.cos(a),...k]);}
     return build(T);
   }
+  // a lime of a town's street: a straight stem as high as a man can reach, a full crown over it
+  function lime(){
+    const T=[];trunk(T,.026,.018,.36,[.120,.104,.082]);const fine=C.deviceClass!=="phone";
+    for(const [x,y,z,R,n] of [[0,.66,0,.25,1],[.11,.55,.07,.19,0],[-.10,.57,-.09,.19,0],[.02,.84,-.02,.17,0]]){const g=new THREE.IcosahedronGeometry(1,n&&fine?1:0),p=g.attributes.position;for(let i=0;i<p.count;i+=3)T.push(...[0,1,2].map(k=>{const a=p.getX(i+k),b=p.getY(i+k),d=p.getZ(i+k),q=.84+.30*(((Math.sin(a*12.9+b*78.2+d*37.7)*43758.5)%1+1)%1),t=.74+.40*Math.max(0,b)+.12*(q-1);return[x+a*R*q,y+b*R*q,z+d*R*q,.076*t,.140*t,.050*t];}));}
+    return build(T);
+  }
   // a coconut palm: a trunk with a lean to it, a crown of fronds that droop
   function palm(){
     const T=[],r=seeded(19),c=[.180,.142,.098];let p=[0,0,0],w=.030;
@@ -110,9 +116,9 @@
   const appleFar=()=>crownFar(.34,.98,.33,.03,[.10,.16,.055],[.060,.105,.036],5),cypressFar=()=>crownFar(.02,1,.075,0,[.052,.108,.052],[.036,.082,.038],4);
   function palmFar(){const T=[],y=.93,N=7;for(let i=0;i<N;i++){const a=i/N*6.2832,c=Math.cos(a),s=Math.sin(a),L=.37,w=.055;tri(T,[.09,y,.06],[.09+c*L*.6-s*w,y+.03,.06+s*L*.6+c*w],[.09+c*L,y-.13,.06+s*L],[.07,.15,.046],[.098,.185,.058]);tri(T,[.09,y,.06],[.09+c*L,y-.13,.06+s*L],[.09+c*L*.6+s*w,y+.03,.06+s*L*.6-c*w],[.07,.15,.046],[.098,.185,.058]);}
     tri(T,[.09,y,.06],[-.028,0,0],[.028,0,0],[.18,.142,.098]);tri(T,[.09,y,.06],[0,0,-.028],[0,0,.028],[.18,.142,.098]);return build(T);}
-  const FAR={fir:()=>firFar(false),firSnow:()=>firFar(true),apple:appleFar,palm:palmFar,cypress:cypressFar},FGEO={};
+  const FAR={fir:()=>firFar(false),firSnow:()=>firFar(true),apple:appleFar,palm:palmFar,cypress:cypressFar,lime:()=>crownFar(.36,1,.27,.026,[.10,.165,.062],[.062,.110,.042],5)},FGEO={};
   const shape=k=>{const g=GEO[k]||(GEO[k]=KIND[k]());g._shared=true;return g;},farShape=k=>{const g=FGEO[k]||(FGEO[k]=FAR[k]());g._shared=true;return g;};
-  const KIND={cypress,apple,palm,fir:()=>fir(false),firSnow:()=>fir(true),sage,dead,bloom};
+  const KIND={cypress,apple,palm,lime,fir:()=>fir(false),firSnow:()=>fir(true),sage,dead,bloom};
   /* EVERY TREE STANDS FROM THE START. A tree over three metres is drawn twice: whole within SWAP of the eye, and from there on,
      to the end of the air, in sixteen triangles, the same trees in the same places, many hundreds to a draw; they pass into
      each other as the wood on the range does. Before, a wood was drawn whole or not at all: a town's stood once one was near and
@@ -268,12 +274,12 @@
     }
     // an avenue of them, both sides of a street
     if(W.avenue){
-      const s=L.lanes.find(l=>l.name===W.avenue[0]);
-      if(s&&F.along)for(const sg of [-1,1])F.along(s.pts,W.avenue[1],6).forEach(p=>{
+      for(const [street,gap] of Array.isArray(W.avenue[0])?W.avenue:[W.avenue]){const s=L.lanes.find(l=>l.name===street);
+      if(s&&F.along)for(const sg of [-1,1])F.along(s.pts,gap,6).forEach(p=>{
         const o=s.half+3.7,X=p.x-p.uz*sg*o,Z=p.z+p.ux*sg*o;
         if(keep.some(l=>Math.abs(l.cx-X)<l.w/2+.4&&Math.abs(l.cz-Z)<l.d/2+.4||Math.hypot(l.door.x-X,l.door.z-Z)<3.4)||L.lanes.some(q=>q!==s&&q.pts.some(v=>Math.hypot(v[0]-X,v[1]-Z)<q.half+3)))return;
         pts.push({x:X,y:F.height(X,Z),z:Z,h:W.h[0]+(W.h[1]-W.h[0])*H(X,Z,0x5e),tint:.85+.3*H(X,Z,0x5f)});
-      });
+      });}
     }
     for(let gx=-W.reach;gx<=W.reach;gx+=step){yield;for(let gz=-W.reach;gz<=W.reach;gz+=step){
       if(Math.hypot(gx,gz)>W.reach)continue;

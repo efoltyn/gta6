@@ -101,6 +101,9 @@
       streets: [
         { name: "Highway", highway: true, half: 11, pts: [[14, 0], [190, 0]], left: [[shop("ROW GARAGE", "gas", 0x8a5a42), 28, 21]], right: [6, [shop("THE GRANGE STORE", "hardware", 0x9c4a38), 18, 17], 5, [shop("ROW DINER", "food", 0xb9a06a), 17, 16]] },
         { name: "Grange Lane", half: 3.1, main: true, lamps: 0, pts: [[-12, 0], [-48, 5], [-96, -7], [-150, 4], [-206, 0]], left: [62, [home("Orchard House", 0xe6dfcc, { storeys: 2, rent: 110 }), 22, 24]], right: [30, [shop("GRANGE HALL", "bar", 0xd9d2c0), 20, 18], 6, [law("SHERIFF, ORCHARD ROW", 0xb9b09a), 17, 15], 34, [home("Picker's House", 0xc9b48a, { rent: 60 }), 16, 18]] },
+        // the farmhouses, each with its own trees behind it, and the pickers' cottages
+        { name: "Cider Lane", half: 3, lamps: 0, pts: [[13, -58], [60, -62], [120, -56], [176, -64]], left: [8, [home("Farmhouse", 0xe9e2cf, { storeys: 2, rent: 95 }), 21, 23], 8, [home("Farmhouse", 0xb5543c, { rent: 85 }), 20, 22], 10, [home("Farmhouse", 0xd8cfae, { storeys: 2, rent: 95 }), 21, 23], 8, [home("Farmhouse", 0x9fae96, { rent: 85 }), 20, 22]], right: [22, [home("Picker's House", 0xc9b48a, { rent: 60 }), 15, 17], 5, [home("Picker's House", 0xb9a27a, { rent: 60 }), 15, 17], 5, [home("Picker's House", 0xd2c3a0, { rent: 60 }), 15, 17], 5, [home("Picker's House", 0xa88f6a, { rent: 60 }), 15, 17]] },
+        { name: "Windfall Lane", half: 3, lamps: 0, pts: [[-13, -98], [-70, -102], [-140, -94], [-206, -100]], left: [10, [home("Picker's House", 0xc4b08c, { rent: 60 }), 15, 17], 6, [home("Farmhouse", 0xe2d6bc, { rent: 85 }), 20, 22], 10, [home("Farmhouse", 0x8fa39a, { storeys: 2, rent: 95 }), 21, 23], 8, [home("Farmhouse", 0xc8a27e, { rent: 85 }), 20, 22], 8, [home("Picker's House", 0xb7a582, { rent: 60 }), 15, 17]], right: [14, [home("Farmhouse", 0xf0ead8, { storeys: 2, rent: 95 }), 21, 23], 12, [home("Picker's House", 0xcbb792, { rent: 60 }), 15, 17], 6, [home("Picker's House", 0xa99872, { rent: 60 }), 15, 17]] },
       ],
       barn: { x: -128, z: -30, ry: 0 }, mill: { x: -172, z: 26 }, stand: { x: -26, z: 24, ry: 0 }, mayor: { x: 30, z: 22 },
       park: [[-60, 14, 1.2, "Bison Hauler"], [66, 22, 0.2, "Bison Hauler"], [-104, -20, 2.9, "Bison Vista"]],
@@ -400,6 +403,10 @@
         { name: "Smelter Road", half: 3.2, lamps: 0, pts: [[-22, 12], [-26, 40], [-8, 66], [34, 74], [72, 62], [104, 70]],
           left: [30, [home("Trailer", 0xd8d2c0, { rent: 45 }), 20, 9], 6, [home("Trailer", 0xc9c0a8, { rent: 45 }), 20, 9], 10, [home("SHACK", 0x9c7b4e, { rent: 35 }), 13, 14]],
           right: [34, [home("Trailer", 0xd8d2c0, { rent: 45 }), 20, 9], 14, [home("SHACK", 0x8d6f48, { rent: 35 }), 13, 14], 6, [home("Trailer", 0xc4b99c, { rent: 45 }), 20, 9]] },
+        // the company's rows: one house like the next, wall by wall, a third of them still painted
+        { name: "Furnace Row", half: 3.2, lamps: 60, pts: [[-46, -13], [-48, -52], [-20, -78], [40, -82], [112, -76]],
+          left: [64, ...[0x9c5a3c, 0xa8683a, 0x8a4f3a, 0xb07a52, 0x9c5a3c, 0x7d4a36, 0xa8683a].map((c) => [home("Smelter's House", c, { rent: 40 }), 12, 16])],
+          right: [70, ...[0xb07a52, 0x8a4f3a, 0x9c5a3c, 0xa8683a, 0x7d4a36, 0xb07a52].map((c) => [home("Smelter's House", c, { rent: 40 }), 12, 16])] },
       ],
       stack: { x: -62, z: 78 }, mayor: { x: 8, z: 18 },
       camps: [[-56, 40, 4.2, 3.0, 5.8], [12, 47, 4.6, 2.4, 0.2]],
@@ -452,6 +459,35 @@
     park: [[8.4, 150, 0, "Adler Massiv"], [-8.4, 44, 3.14, "Vitesse Millenne"], [8.4, -60, 0, "Bison Vista"], [-60, 285, 1.4, "Bison Hauler"], [110, 290, 1.7, "Bison Rampart"], [-200, 106.4, 1.57, "Kotori Kaze"], [204, 90, 1.57, "Voltra Ion"]],
     life: [["nets", "Harbour Street", 0.30, -1, 0, "nets"], ["pots", "Harbour Street", 0.36, -1, 0.3, "pots"], ["fishboxes", "Harbour Street", 0.33, -1, 0.2], ["gulls", "Harbour Street", 0.42, -1, 0], ["gulls", "Harbour Street", 0.62, -1, 0], ["bench", "Harbour Street", 0.45, -1, 3.14, "bench1"], ["bench", "Harbour Street", 0.55, -1, 3.14, "bench2"], ["luggage", "Harbour Street", 0.52, -1, 0, "queue"], ["icecart", "Harbour Street", 0.58, -1, 0, "ice", 1.2], ["fire", "Harbour Street", 0.14, -1, 0, "quayfire"], ["drums", "Harbour Street", 0.10, -1, 0], ["newsstand", "Dawn Avenue", 0.30, 1, 0], ["board", "Dawn Avenue", 0.12, -1, 0, "board"], ["hydrant", "Consul Street", 0.3, 1, 0], ["hydrant", "Exchange Street", 0.7, -1, 0], ["bench", "Garden Street", 0.4, 1, 0, "bench3"], ["mast", "by:market fuel", 0.2, 0, 0]],
     people: [["nets", -1.2, 1.3, "fisherman"], ["nets", 1.3, 1.2, "fisherman"], ["pots", 0.6, 1.9, "fisherman"], ["queue", 0.8, 1.4, "traveller", { as: "resident" }], ["queue", -0.9, 1.5, "traveller", { as: "resident" }], ["bench1", 0, 0, "traveller", { sit: 0, as: "resident" }], ["bench2", 0, 0, "tourist", { sit: 1, as: "resident" }], ["ice", 0, -1.1, "ice cream man", { face: 0 }], ["quayfire", 1.1, 0.7, "docker"], ["quayfire", -1.0, 0.9, "docker"], ["door:harbour house", 2.8, 2.4, "doorman", { face: 0, as: "professional" }], ["door:hotel meridian", 2.8, 2.4, "doorman", { face: 0, as: "professional" }], ["door:bilge", 2.2, 2.1, "deckhand", { face: 0.4 }], ["door:gangway", -2.2, 2.1, "deckhand", { face: -0.4 }], ["board", 0.4, 1.3, "clerk"], ["bench3", 0, 0, "retired pilot", { sit: 0, as: "resident" }]],
+  };
+
+  /* JUNIPER'S QUARTERS. The old middle of the capital is a table of blocks of its own (world.js F.plan: city/world.js builds it), and
+     round it nobody lived. These are the streets that lead on from it: north-east as far as the White House's meadow, west to the
+     Capitol's lawn. Stone and brick, four to seven floors, a shop under every fourth house, limes along the pavements, row houses
+     where it gets quiet. It is a plan like any other town's; only the crossing is not its own (places.js F.roads: the highway stops
+     at the old middle as it did). */
+  const FLATS = (n, c, st, rent, style) => home(n, c, { storeys: st, rent, opts: { stairs: true, dress: { style } } }), UNDER = (n, k, c, st, style) => shop(n, k, c, st, { opts: { retail: true, stairs: true, dress: { style: style || "stone" } } }), ROW = (c, style) => home("Row House", c, { storeys: 3, rent: 160, opts: { stairs: true, dress: { style: style || "brickhouse" } } });
+  const CAPITAL = [[FLATS("Summit House", 0xcdc4b0, 5, 170, "stone"), 24, 21], [FLATS("Senate Flats", 0x9a5f4a, 4, 140, "brick"), 22, 20], [FLATS("Juniper Buildings", 0xb9ae98, 5, 150, "stone"), 23, 20], [FLATS("Ridge Flats", 0x86523f, 4, 120, "brick"), 21, 20], [FLATS("Clerks' House", 0xa56a50, 5, 130, "brick"), 22, 20], [FLATS("Ministry Flats", 0xd6cebc, 6, 180, "stone"), 25, 21],
+    [UNDER("CAPITAL GROCER", "food", 0x8f5a44, 4, "brick"), 18, 17], [UNDER("LINDEN CAFE", "food", 0xc4b89e, 3), 16, 16], [UNDER("THE CLOAKROOM", "bar", 0x6d4438, 4, "brick"), 17, 17], [UNDER("SILK & COUNSEL", "clothing", 0xbfb5a0, 4), 18, 17], 14, 26, 18, 22, 30, 28, 24];
+  const QUIET = [[ROW(0x9a5a45), 11, 19], [ROW(0x7f4838), 11, 19], [ROW(0xc9bfa9, "stone"), 11, 19], [ROW(0xa86c53), 11, 19], [FLATS("Garden Court", 0xc6baa2, 4, 140, "stone"), 22, 20], [FLATS("Lime Court", 0x8e5644, 4, 130, "brick"), 22, 20], 12, 20, 26];
+  TOWNS[0] = {
+    quarter: true, palette: { ground: 0x6f7a50, verge: 0x66763f, road: 0x4e4f52, wood: 0x7a6a56, accent: 0x2c4a3c, sidewalk: 0xa6a196, edge: 0x8f8b80 }, biome: "city", level: 26, tall: 8, poles: 0, wealth: 0.6, surface: { street: "avenue", yard: "slabs" },
+    woods: { kind: "lime", step: 19, reach: 560, from: 20, inside: 10, top: 60, grade: 0.6, bare: 0.70, h: [7.5, 11], avenue: [["Ridge Avenue", 11], ["Consort Street", 12], ["Depot Street", 12], ["Assembly Street", 12], ["Chancery Street", 12]] },
+    streets: [
+      { name: "Ridge Avenue", half: 5.6, main: true, pts: [[104, -110], [104, -152], [108, -230], [104, -306]], fill: [CAPITAL], left: [6], right: [6] },
+      { name: "Depot Street", half: 5, pts: [[162, -52], [260, -54], [310, -51], [356, -53]], fill: [CAPITAL], left: [14, [UNDER("DEPOT PHARMACY", "pharmacy", 0xcfc7b6, 5), 20, 18]], right: [14, [UNDER("GROVE STREET BANK", "bank", 0xd2cab8, 5), 24, 20]] },
+      { name: "Consort Street", half: 5, pts: [[12, -156], [104, -152], [220, -158], [300, -153], [356, -157]], fill: [CAPITAL], left: [20], right: [70, [UNDER("HATTER & DAUGHTERS", "clothing", 0xb7ab94, 4), 18, 17]] },
+      { name: "Mint Street", half: 4.4, pts: [[106, -240], [200, -236], [262, -240], [318, -238]], fill: [QUIET], left: [14] },
+      { name: "Linden Street", half: 4.4, pts: [[262, -12], [260, -54], [264, -156], [258, -239]], left: [68, [ROW(0x9a5a45), 11, 19], [ROW(0x7f4838), 11, 19], [ROW(0xc9bfa9, "stone"), 11, 19]], right: [68, [ROW(0xa86c53), 11, 19], [ROW(0x8a4c3c), 11, 19]] },
+      { name: "Regent Street", half: 4.4, pts: [[356, -12], [356, -53], [360, -110], [356, -157]], left: [68, [FLATS("Regent House", 0xcdc4b0, 5, 160, "stone"), 23, 20]], right: [68, [FLATS("Regent House", 0x9a5f4a, 4, 140, "brick"), 23, 20]] },
+      { name: "Assembly Street", half: 5, pts: [[-252, -104], [-330, -106], [-400, -102], [-452, -104]], fill: [CAPITAL], left: [12, [UNDER("THE QUORUM", "bar", 0x7a4a3a, 4, "brick"), 18, 17]], right: [12, [UNDER("ASSEMBLY BOOKS", "electronics", 0xc9bea6, 4), 18, 17]] },
+      { name: "Chancery Street", half: 4.6, pts: [[-252, -186], [-330, -182], [-400, -186], [-452, -184]], fill: [QUIET], left: [12], right: [12] },
+      { name: "Usher's Row", half: 4.4, pts: [[-352, -12], [-350, -104], [-352, -184]], left: [30, [FLATS("Usher House", 0xc4baa4, 4, 140, "stone"), 22, 20]], right: [30, [FLATS("Usher House", 0x8e5644, 4, 130, "brick"), 22, 20]] },
+      { name: "Willow Street", half: 4.6, pts: [[-162, -104], [-200, -106], [-228, -104]] },
+    ],
+    park: [[238, -45.9, 1.57, "Bison Vista"], [330, -60.6, -1.57, "Adler Massiv"], [180, -145.6, 1.57, "Voltra Ion"], [-300, -96, 1.57, "Bison Vista"], [-380, -112.6, -1.57, "Kotori Kaze"]],
+    life: [["bench", "Consort Street", 0.4, 1, 0, "bench1"], ["bench", "Depot Street", 0.5, -1, 0, "bench2"], ["newsstand", "Ridge Avenue", 0.25, 1, 0], ["board", "Ridge Avenue", 0.5, -1, 0, "board"], ["hydrant", "Consort Street", 0.7, -1, 0], ["hydrant", "Assembly Street", 0.4, 1, 0], ["bench", "Assembly Street", 0.7, -1, 0, "bench3"], ["bench", "Chancery Street", 0.5, 1, 0]],
+    people: [["bench1", 0, 0, "retired judge", { sit: 0, as: "resident" }], ["bench2", 0, 0, "clerk", { sit: 1, as: "resident" }], ["board", 0.4, 1.3, "clerk"], ["bench3", 0, 0, "usher", { sit: 0, as: "resident" }], ["door:cloakroom", 2.2, 2.2, "aide", { face: 0.4, as: "professional" }], ["door:quorum", -2.2, 2.2, "lobbyist", { face: -0.4, as: "professional" }]],
   };
 
   // ground a town keeps for its own landmarks, and how much of it (metres from the middle)
