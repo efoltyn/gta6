@@ -141,7 +141,7 @@
     g.userData.unitId = id;
     if (rig) g.userData.rig = rig;
     if (truck) { id = "ammo_truck"; g.userData.unitId = id; if (CBZ.ammoTruck) CBZ.ammoTruck.dress(g, rig, CBZ.hullKit.mats(CBZ.hullKit.scheme(nation, ground, sc.side))); }
-    const veh = unitVeh(id, def, g, rig, sc);
+    const veh = unitVeh(id, def, g, rig, sc); if (truck) veh.wpn = [];      // (no gun on it)
     g.userData.unitVeh = veh;
     // whoever FLIES it (playeraircraft.js, aircraft.js) drives its look
     // through CBZ.milAirDrive(group, { thr, agl, speed, vy }, dt)
