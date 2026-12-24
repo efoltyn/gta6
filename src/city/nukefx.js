@@ -262,6 +262,7 @@
     "uniform vec2 uDrift;",     // wind shear: xz offset of the cap relative to the deck
     "uniform vec4 uCollar;",    // condensation collar: height, inner R, outer R, opacity
     "uniform float uSigma; uniform float uSteps; uniform float uHazeL; uniform float uFade; uniform float uDetail;",
+    "uniform vec3 uVeil;",      // how near its dust begins (m), how far he is inside it, the end of the air without it
     "uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uSkyCol; uniform vec3 uGndCol; uniform vec3 uFogCol;",
     "uniform vec3 uSmokeHot; uniform vec3 uSmokeCool; uniform vec3 uDust; uniform float uCool;",
     "varying vec3 vWorld;",
@@ -407,6 +408,12 @@
     "  float t0 = max(max(max(tmn.x, tmn.y), tmn.z), 0.0);",
     "  float t1 = min(min(tmx.x, tmx.y), tmx.z);",
     "  t1 = min(t1, tGround);",
+    /* HE STANDS IN IT. One pixel of this box has one depth, where the dust is first thick: a wall nearer than that is drawn clean
+       over it, a wall farther is gone behind it. With the eye inside the column that depth lay eight or ten metres off, among the
+       fronts he stood before: the clinic was cut out in an arch, in dots at the rim, brown behind (Eli's picture, from the B-2 he
+       had bombed with). So nothing of it is nearer to the eye than uVeil.x, and the dust between is the AIR's: the haze closes
+       there, in the cloud's own colour (veil(), below), which every wall wears by its own distance. */
+    "  t0 = max(t0, uVeil.x);",
     "  if (tBall > 0.0 && ballA > 0.6) t1 = min(t1, tBall);",
     "  if (t1 > t0) {",
     "    float n = max(uSteps, 4.0);",
@@ -451,7 +458,7 @@
     "        if (uDetail > 0.5 && base < 0.38) { vec4 n3 = noise4(c * 7.4 + vec3(0.71, 0.29, 0.13)); det += (n3.g - 0.5) * 0.18 + (n3.b - 0.5) * 0.08; }",
     "        float b2 = base + det * (1.0 - smoothstep(0.18, 0.72, base));",
     "        float soft = 0.055 + 0.095 * uCool;",
-    "        float d = smoothstep(-0.02, soft, b2) * (0.60 + 0.40 * smoothstep(0.06, 0.52, b2)) * uFade;",
+    "        float d = smoothstep(-0.02, soft, b2) * (0.60 + 0.40 * smoothstep(0.06, 0.52, b2)) * uFade * smoothstep(uVeil.x, uVeil.x * 1.9, t);",
     "        if (d > 0.002) {",
     "          float a = 1.0 - exp(-d * uSigma * stepL);",
     // macro self-shadow toward the sun (two envelope taps)
@@ -590,9 +597,10 @@
     "  acc = frontC + (1.0 - frontA) * acc;",
     "  float alpha = 1.0 - T * (1.0 - frontA);",
     "  if (alpha < 0.004) discard;",
-    "  if (tHit < 0.0) tHit = tSkirtF > 0.0 ? tSkirtF : (tFront > 0.0 ? tFront : max(length(ro.xz - uGZ.xz) * 0.85, 1.0));",
+    "  if (tHit < 0.0) tHit = tSkirtF > 0.0 ? tSkirtF : (tFront > 0.0 ? tFront : max(length(ro.xz - uGZ.xz) * 0.85, uVeil.z));",
     // aerial perspective: huge things far away still fade into the air
     "  float hz = (1.0 - exp(-tHit / uHazeL)) * 0.55;",
+    "  hz = mix(hz, 1.0, uVeil.y);",
     "  acc = mix(acc, uFogCol * alpha, hz);",
     "#ifdef HAS_FRAG_DEPTH",
     "  vec4 clip = projectionMatrix * viewMatrix * vec4(ro + rd * tHit, 1.0);",
@@ -632,7 +640,7 @@
         uMisc: { value: new THREE.Vector4(1, 0, 1, 0) },
         uDrift: { value: new THREE.Vector2() },
         uCollar: { value: new THREE.Vector4(1000, 100, 400, 0) },
-        uSigma: { value: 0.048 }, uSteps: { value: 48 }, uHazeL: { value: 9000 }, uFade: { value: 1 }, uDetail: { value: 1 },
+        uSigma: { value: 0.048 }, uSteps: { value: 48 }, uHazeL: { value: 9000 }, uFade: { value: 1 }, uDetail: { value: 1 }, uVeil: { value: new THREE.Vector3(1, 0, 480) },
         uSunDir: { value: new THREE.Vector3(0.4, 0.8, 0.2).normalize() },
         uSunCol: { value: new THREE.Color(1, 1, 1) }, uSkyCol: { value: new THREE.Color(0.5, 0.6, 0.7) },
         uGndCol: { value: new THREE.Color(0.3, 0.28, 0.25) }, uFogCol: { value: new THREE.Color(0.7, 0.75, 0.8) },
@@ -1015,6 +1023,43 @@
   }
 
   const _fogTint = new THREE.Color();
+  /* HOW FAR INSIDE IT THE EYE IS: the shader's own envelopes (headEnv, stemEnv, surgeEnv), in metres to the skin. L.veilD: how near
+     to him its dust is drawn; L.veilK 0..1: how much of the air is its dust. */
+  function veil(L, S) {
+    const c = camPos();
+    const D = L.veilD = clamp(0.5 * Math.max(S.stemR || 0, S.surgeTube || 0), 10, 110);
+    L.veilK = 0; if (!c) return;
+    const y = c.y - L.y, x = c.x - L.x, z = c.z - L.z, k = clamp(y / Math.max(S.cy, 1), 0, 1.25);
+    const rho = Math.hypot(x, z), rs = Math.hypot(x - (S.driftX || 0) * k, z - (S.driftZ || 0) * k);
+    let deep = -1e9;
+    if (S.stemP > 0.01) {
+      const top = Math.max(S.stemTop, 1), u = clamp(y / top, 0, 1);
+      const r = Math.max(1, S.stemR * (0.92 + S.stemFlare * Math.exp(-u * 4.5)) * (1 + 1.35 * sstep(0.62, 1, u)));
+      const cut = sstep(0, 0.55, (1 - S.stemP) * 1.4 - u * 0.65);
+      deep = Math.max(deep, (1.15 - rs / r - sstep(top * 0.94, top * 1.18, y) * 1.6 - cut * 1.4 - (1 - S.stemP) * 0.8) * r);
+    }
+    if (S.surgeP > 0.01) {
+      const T = Math.max(S.surgeTube, 1), tor = 1 - Math.hypot(rho - S.surgeR, y / S.surgeFlat - T * 0.5) / T;
+      const sheet = Math.min(1 - rho / (S.surgeR + T * 0.35), 1 - y / (T * S.surgeFlat * 0.92)) * 1.15;
+      deep = Math.max(deep, (Math.max(tor, sheet) + 0.15 - (1 - S.surgeP) * 1.4) * T);
+    }
+    const hp = S.headP == null ? 1 : S.headP;
+    if (hp > 0.01) {
+      const T = Math.max(S.tube, 1), ty = T * S.flat, dr = Math.max(1, S.ring * 0.74 + T * 0.54);
+      const tor = 1 - Math.hypot(rs - S.ring, (y - S.cy) / Math.max(S.flat, 0.25)) / T, dome = 1 - Math.hypot(rs / dr, (y - S.cy - ty * 0.42) / (ty * 1.02));
+      deep = Math.max(deep, (Math.max(tor, dome) + 0.15 - (1 - hp) * 1.6) * T);
+    }
+    L.veilK = sstep(-1.5 * D, 0.5 * D, deep) * (S.fade == null ? 1 : S.fade);
+  }
+  /* the air in it: closed at veilD in the dust's colour, as light as the day is. After the eye and the day have written it. */
+  function dustAir(act) {
+    let L = null; for (let i = 0; i < act.length; i++) { const q = act[i].live; if (q && q.veilK > 0.003 && (!L || q.veilK > L.veilK)) L = q; }
+    const F = scene.fog; if (!L || !F || !(F.far > 0)) return;
+    const k = L.veilK, c = F.color, light = clamp((c.r * 0.3 + c.g * 0.59 + c.b * 0.11) / 0.62, 0.04, 1.1);
+    c.lerp(_fogTint.setHex(0x8f8170).multiplyScalar(light), k);
+    F.far = Math.exp(Math.log(F.far) * (1 - k) + Math.log(Math.min(F.far, L.veilD)) * k);
+    F.near = F.near * (1 - k) + L.veilD * 0.12 * k; if (F.near > F.far * 0.8) F.near = F.far * 0.8;
+  }
   const _corner = new THREE.Vector3();
   function stepSlot(slot, dt, nActive) {
     const L = slot.live, P = L.style, U = slot.U, mesh = slot.mesh;
@@ -1085,6 +1130,7 @@
     U.uSkirt.value.set(S.frontR || 1, S.skirtH || 30, S.skirtA || 0, S.pallH || 0);
     U.uMisc.value.set(S.headP == null ? 1 : S.headP, S.pall || 0, S.ballGain || 1, 0);
     U.uDrift.value.set(S.driftX || 0, S.driftZ || 0);
+    veil(L, S); U.uVeil.value.set(L.veilD, L.veilK, Math.max(480, CBZ.sight ? CBZ.sight().far : 480));
     U.uCollar.value.set(S.collarY || 600, S.collarIn || 100, S.collarOut || 400, S.collarA || 0);
 
     const dx = S.driftX || 0, dz = S.driftZ || 0;
@@ -1140,7 +1186,7 @@
       U.uGndCol.value.copy(hemi.groundColor || hemi.color).multiplyScalar(Math.min(3, hemi.intensity || 0) * 0.7);
     }
     if (scene.fog && scene.fog.color) {
-      U.uFogCol.value.copy(scene.fog.color);
+      U.uFogCol.value = scene.fog.color;                 // (the very colour the walls wear, whoever changes it after this)
       U.uHazeL.value = Math.max(9000, (scene.fog.far || 1000) * 8);
     }
   }
@@ -1429,6 +1475,7 @@
       if (dk >= bestShade) { bestShade = dk; shadeL = L; }
     }
     if (shadeL) { try { cloudShade(shadeL); } catch (e) {} }
+    try { dustAir(act); } catch (e) {}
     if (!bestL || bestK <= 0.004) return;
     const L = bestL, k = bestK;
     // HARD SHADOWS OFF THE FIREBALL. For the first seconds the brightest

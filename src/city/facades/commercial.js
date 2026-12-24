@@ -210,7 +210,10 @@
       const PIER = F.shade(block, 1.12), PIER_P = 0.2, PIER_W = 0.55;
       const flanks = F.flanks(ctx);
       // a side flank faces a street (a corner lot): it carries the name too
-      const signed = function (f) { return (f.s ^ 1) !== ctx.doorSide && f.span > 10; };
+      // (a flank is lettered where somebody can stand off it to read it, and its board stands before the piers: painted between them
+      //  at the wall's own face, a pier went down through the middle letters)
+      const BP = PIER_P + 0.07;
+      const signed = function (f) { return (f.s ^ 1) !== ctx.doorSide && f.span > 10 && !(ctx.air && ctx.air(f.s) < 8) && !(ctx.room && ctx.room(f.s) < BP + 0.06); };
       for (const f of flanks) {
         const back = (f.s ^ 1) === ctx.doorSide;
         const n = Math.max(2, Math.round((f.span - 1.2) / 5.2));
@@ -270,11 +273,11 @@
         // the end piers, white lined, in the trade's colour
         if (signed(f)) {
           const sw = f.span - 2 * margin - PIER_W - 0.4, sy = rTop + parH * 0.45;
-          F.box(ctx, f, 0, sy, sw, parH * 0.72, SKIN + 0.02, accent);
-          for (const dy of [-1, 1]) F.box(ctx, f, 0, sy + dy * parH * 0.38, sw + 0.1, 0.06, SKIN + 0.04, 0xe8e4da);
+          F.box(ctx, f, 0, sy, sw, parH * 0.72, BP, accent);
+          for (const dy of [-1, 1]) F.box(ctx, f, 0, sy + dy * parH * 0.38, sw + 0.1, 0.06, BP + 0.02, 0xe8e4da);
           // the host paints the trade's name on it (buildings.js signAwning,
           // b.kitFlankSigns): a grammar lays boxes, it cannot letter
-          (ctx.__flankSigns || (ctx.__flankSigns = [])).push({ s: f.s, y: sy, h: parH * 0.6, w: sw - 0.5, proj: SKIN + 0.03 });
+          (ctx.__flankSigns || (ctx.__flankSigns = [])).push({ s: f.s, y: sy, h: parH * 0.6, w: sw - 0.5, proj: BP + 0.01 });
         }
         // the grime line at the foot of the wall
         F.box(ctx, f, 0, 0.35, f.span + 0.1, 0.7, 0.09, DIRT);
