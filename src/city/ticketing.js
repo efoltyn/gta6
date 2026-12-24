@@ -1,39 +1,11 @@
 /* ============================================================
-   city/ticketing.js — BUY A SEAT, WALK OUT TO THE AEROPLANE, FLY.
+   city/ticketing.js — THE TICKET DESK. Eli, 2026-12-24: "buy pass and board".
 
-   OWNER (2026-08-09): "make it so you can buy a ticket and get on the plane."
-
-   THIS FILE IS ONLY THE VERB. It owns no geometry (city/airport_kit.js draws
-   the counter and posts the agent behind it; island_airport.js already had
-   four counters and four gate agents), no money (`CBZ.city.spend` is the one
-   wallet), no aeroplane and no flight (systems/airline.js), and no boarding
-   arc — the walk-up-and-step-in that gets you into an airliner cabin has
-   shipped since the airliner wave and is the SAME verb whether you paid or
-   stole it. What was missing between all of those was one sentence: "a seat
-   on the 14:20 to Cape Harbor, please."
-
-   THE WHOLE LOOP, and every step of it is somebody else's code:
-     [E] at a check-in counter  -> this file, one interaction option
-     the fare leaves your cash  -> CBZ.city.spend (mode.js's wallet)
-     the flight WAITS for you   -> airline.js holds the doors on a ticket
-     you walk out and board     -> island_airport.js's "Board the cabin"
-     you sit down               -> its cabin seat zone
-     the aeroplane flies        -> airline.js, with real pilots in the seats
-     the cabin carries you      -> CBZ.cabinCarry
-     the doors open at the far
-       field and you walk off   -> island_airport.js's door + exit zones
-
-   NO FADE TO BLACK AND NO TELEPORT. A ticket in this game buys a seat on an
-   aeroplane that genuinely taxis, rotates, cruises and lands; if you shoot
-   the pilot on the way it is your problem. That is the whole reason to have
-   built the flight rather than a menu.
-
-   THE COUNTER IS NOT A MENU SCREEN either. One option on [E] books the
-   soonest departure; a second on [I] cycles the destination when the network
-   has more than two fields. A ticket you already hold turns the same option
-   into the flight's status, so the counter is also the departures board.
-
-   Flag: `AIRLINE_TICKETS_V1=false` -> the counters go back to being scenery.
+   At the desk of any airport stand the places one can fly to, each with its price: one press buys a seat in the next
+   aeroplane there that can still be caught (systems/airline.js: a true timetable). Who has a ticket finds what he may do
+   with it: give it back for half, or fly somewhere else instead. Nothing here owns an aeroplane, a door or a gate: the
+   search is city/airport_life.js, the flight systems/airline.js, the seat city/island_airport.js.
+   Flag: AIRLINE_TICKETS_V1=false: the desks are furniture.
 ============================================================ */
 (function () {
   "use strict";
@@ -41,124 +13,51 @@
   if (!CBZ) return;
   const CFG = (CBZ.CONFIG = CBZ.CONFIG || {});
   if (CFG.AIRLINE_TICKETS_V1 == null) CFG.AIRLINE_TICKETS_V1 = true;
-
-  const REACH = 4.2;                 // counter-side, a little past arm's length
-  let pick = 0;                      // which destination the [I] option has cycled to
-  const target = { x: 0, z: 0, ap: null, deps: null };
-
+  const REACH = 4.2, WALK = 50, KEYS = ["e", "i", "j"];         // (WALK: seconds from the desk to the seat, at a run)
+  const target = { x: 0, z: 0, ap: null, to: [] };
   function note(m, s) { if (CBZ.city && CBZ.city.note) { try { CBZ.city.note(m, s || 3); } catch (e) {} } }
-  function money(n) { return "$" + (n | 0).toLocaleString("en-US"); }
-  function mmss(s) {
-    s = Math.max(0, Math.round(s));
-    return s < 60 ? (s + "s") : (Math.floor(s / 60) + "m " + (s % 60) + "s");
+  function money(n) { return "$" + Math.round(n).toLocaleString("en-US"); }
+
+  // the next one to each place, soonest first; three places at most (a fourth is a flight away)
+  function places(ap) {
+    const A = CBZ.airline, T = A && A.now(), out = []; if (!A) return out;
+    for (const d of A.departures(ap)) { if (d.shut < T + WALK || out.some(function (q) { return q.to === d.to; })) continue; out.push(d); if (out.length === 3) break; }
+    return out;
+  }
+  function word(d) { const s = (d.to.city || d.to.name) + " " + money(d.price), V = CBZ.cityVerbWord; return V && V.keep ? V.keep(s) : s; }
+  function buy(d) {
+    const A = CBZ.airline, W = CBZ.city; if (!d || !W || !W.spend) return;
+    if (!W.spend(d.price)) { note("You have not got " + money(d.price) + ".", 2.6); return; }
+    A.book(d); if (CBZ.sfx) CBZ.sfx("coin");
+    note(d.flight + " to " + (d.to.city || d.to.name) + ", gate " + d.gate.stand.num + ". It goes at " + A.clock(d.go) + ".", 5);
   }
 
-  function chosen() {
-    const deps = target.deps;
-    if (!deps || !deps.length) return null;
-    return deps[Math.min(pick, deps.length - 1)];
-  }
-
-  function register() {
-    if (!CBZ.interactions || !CBZ.interactions.registerZone) return false;
+  let done = false;
+  CBZ.onUpdate(42.95, function () {
+    if (done || !CBZ.game || CBZ.game.mode !== "city" || !CBZ.airports || !CBZ.airports.length || !CBZ.interactions || !CBZ.interactions.registerZone) return;
+    done = true;
     CBZ.interactions.registerZone({
       id: "airline_desk", thumb: true, kind: "counter", prio: 4, radius: REACH,
       find: function (px, pz) {
-        if (CFG.AIRLINE_TICKETS_V1 === false || !CBZ.airports) return null;
-        const P = CBZ.player;
-        if (!P || P.dead || P.driving || P._aircraft) return null;
+        if (CFG.AIRLINE_TICKETS_V1 === false) return null;
+        const P = CBZ.player; if (!P || P.dead || P.driving || P._aircraft || CBZ.cityCabinAboard && CBZ.cityCabinAboard()) return null;
         let best = null, bd = REACH * REACH;
-        for (let i = 0; i < CBZ.airports.length; i++) {
-          const ap = CBZ.airports[i];
-          if (!ap.desk) continue;
-          const dx = ap.desk.x - px, dz = ap.desk.z - pz, d2 = dx * dx + dz * dz;
-          if (d2 < bd) { bd = d2; best = ap; }
-        }
+        for (const ap of CBZ.airports) { if (!ap.desk) continue; const dx = ap.desk.x - px, dz = ap.desk.z - pz, d2 = dx * dx + dz * dz; if (d2 < bd) { bd = d2; best = ap; } }
         if (!best) return null;
-        target.ap = best; target.x = best.desk.x; target.z = best.desk.z;
-        target.deps = CBZ.airlineDepartures ? CBZ.airlineDepartures(best) : [];
-        if (pick >= target.deps.length) pick = 0;
-        const dep = chosen(); target.label = CBZ.airlineTicket ? "Tickets" : dep ? "To " + dep.to.name : "Tickets";       // (where the money on the button takes him)
+        target.ap = best; target.x = best.desk.x; target.z = best.desk.z; target.to = places(best); target.label = "Tickets";
         return target;
       },
-      options: [
-        {
-          id: "airline_buy", slot: "e",
-          label: function () {
-            const dep = chosen();
-            return "Buy " + money(dep ? dep.price : 0);
-          },
-          // holding a ticket, or no departures, are states, not buttons
-          canShow: function () { return !CBZ.airlineTicket && !!chosen(); },
-          onSelect: function () {
-            if (CBZ.airlineTicket) {
-              const t = CBZ.airlineTicket;
-              note("You are already booked to " + t.to.name + ".", 2.6);
-              return;
-            }
-            const dep = chosen();
-            if (!dep) return;
-            const W = CBZ.city;
-            if (!W || !W.spend) return;
-            if (!W.spend(dep.price)) { note("You cannot afford " + money(dep.price) + ".", 2.6); return; }
-            const t = CBZ.airlineBook(dep);
-            if (!t) { if (W.addCash) W.addCash(dep.price); note("That flight is no longer available.", 2.6); return; }
-            note("Ticket to " + dep.to.name + ", " + money(dep.price) + ". " +
-              (dep.boarding
-                ? ("Boarding now at stand " + (dep.gate || "?") + " · walk out to the aircraft.")
-                : ("Boards in " + mmss(dep.eta) + (dep.gate ? (" at stand " + dep.gate) : "") + ".")), 5);
-          },
-        },
-        {
-          id: "airline_dest", slot: "i",
-          label: function () {
-            const n = target.deps ? target.deps.length : 0;
-            return "Browse " + (n ? (pick + 1) : 0) + "/" + n;
-          },
-          // Only worth a key when there is genuinely a choice to make.
-          canShow: function () { return !CBZ.airlineTicket && !!(target.deps && target.deps.length > 1); },
-          onSelect: function () {
-            if (!target.deps || !target.deps.length) return;
-            pick = (pick + 1) % target.deps.length;
-            const dep = chosen();
-            if (dep) note(dep.to.name + " — " + money(dep.price) + ", " + mmss(dep.eta) + ".", 2.4);
-          },
-        },
-        {
-          id: "airline_refund", slot: "j", bad: true, thumb: false,       // (it would stand where "Buy" stood a moment ago)
-          label: function () { return "Refund"; },
-          canShow: function () { return !!CBZ.airlineTicket; },
-          onSelect: function () {
-            const t = CBZ.airlineTicket;
-            if (!t) return;
-            // Half back, at the counter, like every airline that ever lived.
-            const back = Math.round(t.price * 0.5);
-            if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(back);
-            CBZ.airlineCancelTicket();
-            note("Ticket refunded · " + money(back) + " of " + money(t.price) + ".", 3);
-          },
-        },
-      ],
+      options: KEYS.map(function (slot, i) {
+        return { id: "airline_to" + i, slot: slot, label: function () { const d = target.to[i]; return d ? word(d) : ""; },
+          canShow: function () { return !CBZ.airlineTicket && !!target.to[i]; }, onSelect: function () { buy(target.to[i]); } };
+      }).concat([{
+        id: "airline_refund", slot: "j", bad: true, thumb: true,
+        label: function () { const t = CBZ.airlineTicket; return "Refund " + money(t ? t.price / 2 : 0); },
+        canShow: function () { const t = CBZ.airlineTicket; return !!t && !(CBZ.now - (t.bought || 0) < 2500); },          // (it would stand where the ticket stood a moment ago)
+        onSelect: function () { const t = CBZ.airlineTicket; if (!t) return; if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(Math.round(t.price / 2)); CBZ.airline.cancel(); note(money(t.price / 2) + " back.", 2.6); },
+      }]),
     });
-    return true;
-  }
-
-  // The registry and the airports both come up during the world build, so the
-  // zone registers on the first tick that has them rather than at load.
-  let done = false;
-  CBZ.onUpdate(42.95, function () {
-    if (done) return;
-    if (!CBZ.game || CBZ.game.mode !== "city") return;
-    if (!CBZ.airports || !CBZ.airports.length) return;
-    done = register();
   });
 
-  CBZ.ticketingAudit = function () {
-    let desks = 0;
-    if (CBZ.airports) for (const a of CBZ.airports) if (a.desk) desks++;
-    return {
-      registered: done, desks: desks,
-      ticket: CBZ.airlineTicket ? (CBZ.airlineTicket.to && CBZ.airlineTicket.to.code) : null,
-    };
-  };
+  CBZ.ticketingAudit = function () { let desks = 0; for (const a of CBZ.airports || []) if (a.desk) desks++; return { registered: done, desks: desks, ticket: CBZ.airlineTicket ? CBZ.airlineTicket.to.code : null }; };
 })();
