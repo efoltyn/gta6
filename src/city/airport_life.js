@@ -8,7 +8,7 @@
    case, stands in a line for a desk or a machine, stands in the line for security, puts the case on the belt, walks
    through the arch, sits down in the lounge; when his gate boards he walks out to the aeroplane, up its stair, and flies.
    Those who came on it get off, wait for a bag and go out to the road. Bodies are ordinary people on the city's own legs
-   (moveOrder), a dozen on a phone, thirty elsewhere, only while one is near; the cases are one draw. A shot, a fight, an
+   (moveOrder), twenty-six on a phone, forty-eight elsewhere, only while one is near; the cases are one draw. A shot, a fight, an
    alarm, and they are nobody's but their own again and run.
 
    YOU. At the arch the machine knows a gun, a knife, a bat. Then: hand it over (it comes back when you leave the closed
@@ -23,7 +23,7 @@
   const CBZ = window.CBZ;
   if (!CBZ || !CBZ.onUpdate) return;
   const g = CBZ.game, hyp = Math.hypot, H = function (a, b, s) { return CBZ.hash01 ? CBZ.hash01(a, b, s) : 0.5; };
-  const MOST = CBZ.deviceClass === "phone" ? 12 : CBZ.isMobileDevice ? 18 : 30, NEAR = 170, OFF = CBZ.deviceClass === "phone" ? 5 : 9;
+  const MOST = CBZ.deviceClass === "phone" ? 26 : CBZ.isMobileDevice ? 36 : 48, NEAR = 170, OFF = CBZ.deviceClass === "phone" ? 5 : 9;
   const say = function (p, t, s) { if (p && !p.dead && CBZ.citySay) { try { return CBZ.citySay(p, t, null, s || 3) !== false; } catch (e) {} } return false; };
   const note = function (m, s) { if (CBZ.city && CBZ.city.note) CBZ.city.note(m, s || 3); };
   const snd = function (n, x, z) { try { if (x != null && CBZ.sfxAt) CBZ.sfxAt(n, x, z, {}); else if (CBZ.sfx) CBZ.sfx(n); } catch (e) {} };
@@ -81,7 +81,7 @@
   }
   function leaveLines(t) { const W = t.ap._ways; if (!W || !W.desks) return; for (const d of W.desks) { const i = d.line.indexOf(t); if (i >= 0) d.line.splice(i, 1); } const i = W.queue.indexOf(t); if (i >= 0) W.queue.splice(i, 1); if (t.lane != null && W.lanes[t.lane] === t) W.lanes[t.lane] = 0; t.lane = null; }
   // which flight he is on: one that has people to come, and time for them
-  function flight(ap, soon) { const now = T(), D = CBZ.airline.departures(ap).filter(function (d) { return d.shut - now > (soon ? 60 : 150) && d.shut - now < 1500 && on(d) < Math.ceil(MOST / 3); }); if (!D.length) return null; return D[0]; }
+  function flight(ap, soon) { const now = T(), D = CBZ.airline.departures(ap).filter(function (d) { return d.state !== "Cancelled" && d.shut - now > (soon ? 60 : 150) && d.shut - now < 1500 && on(d) < Math.ceil(MOST / 3); }); if (!D.length) return null; return D[0]; }
   function on(d) { let n = 0; for (const t of L) if (t.dep && t.dep.line === d.line && t.dep.leg === d.leg) n++; return n; }
 
   // ---- in by the kerb
@@ -89,6 +89,21 @@
     const W = ways(ap), d = flight(ap); if (!d) return null; const k = made + 1, x = W.ent[Math.floor(H(k, 1, 0x71) * W.ent.length)], s = H(k, 2, 0x72) < 0.5 ? -1 : 1, lx = x + s * (9 + H(k, 3, 0x73) * 16), lz = W.p.z1 + 5.5, w = wp(ap, lx, lz);
     if (!unseen(w.x, w.z)) { if (++still > 40) still = 0; else return null; } still = 0;
     const t = body(ap, lx, lz); if (!t) return null; t.dep = d; route(t, [[x + (H(k, 4, 0x74) - 0.5) * 2, W.p.z1 + 2.4], [x + (H(k, 4, 0x74) - 0.5) * 2, W.p.z1 - 3]], "desk"); t.st = "walk"; return t;
+  }
+  /* ---- AND WHO IS NOT FLYING YET: reads the board, drinks something, sits in the hall, waits for somebody. Then he goes to a
+     desk like the others, or home. */
+  function spot(ap, k) {
+    const W = ways(ap), p = W.p, h = p.hall, O = [], put = function (x, z, f) { const c = Math.abs((x - p.x0 - 12) % 24); if (Math.min(c, 24 - c) < 1.1 && Math.abs(z - p.treeZ) < 4.6) return; if (!L.some(function (t) { return t.loaf && Math.abs(t.loaf.x - x) < 0.7 && Math.abs(t.loaf.z - z) < 0.7; })) O.push({ x: x, z: z, f: f }); };
+    for (const b of h.boards) for (const s of [1, -1]) for (let i = 0; i < 4; i++) put(b + (i - 1.5) * 1.05, h.boardZ + s * (2.5 + (i % 2) * 0.9), s > 0 ? Math.PI : 0);
+    for (let i = 0; i < 4; i++) put(h.cafeX - 1.5, p.zb + 6.3 + i * 0.95, Math.PI); for (const s of [-1, 1]) put(h.cafeX + s * 1.6, p.zb + 10.6, s < 0 ? 0.6 : -0.6);
+    for (let i = 0; i < 3; i++) put(h.hireX - 2.4 + i * 2.4, p.zb + 3.4, Math.PI); for (const q of p.arr.portals) for (let i = 0; i < 4; i++) put(q[0] - 1.5 - i * 1.1, p.zb + 7.5 + (i % 2) * 0.8, 2.4);
+    for (const x of W.ent) for (const s of [-1, 1]) put(x + s * 3.4, p.z1 - 2.2, s > 0 ? -2.2 : 2.2);
+    return O.length ? O[Math.floor(H(k, O.length, 0x92) * O.length)] : null;
+  }
+  function loafs(ap, at) {
+    const W = ways(ap), k = made + 1, q = spot(ap, k); if (!q) return null; let lx = q.x, lz = q.z;
+    if (!at) { const x = W.ent[Math.floor(H(k, 1, 0x71) * W.ent.length)], s = H(k, 2, 0x72) < 0.5 ? -1 : 1; lx = x + s * (9 + H(k, 3, 0x73) * 16); lz = W.p.z1 + 5.5; const w = wp(ap, lx, lz); if (!unseen(w.x, w.z)) return null; const t = body(ap, lx, lz); if (!t) return null; t.loaf = q; route(t, [[x, W.p.z1 + 2.4], [x, W.p.z1 - 3], [x, W.p.zb + 18.4], [q.x, W.p.zb + 18.4], [q.x, q.z]], "loaf"); t.st = "walk"; return t; }
+    const w = wp(ap, lx, lz); if (!unseen(w.x, w.z)) return null; const t = body(ap, lx, lz); if (!t) return null; t.loaf = q; t.st = "loaf"; t.w = 8 + H(k, 4, 0x93) * 70; return t;
   }
   // ---- already here when you come: at a desk, in the line, in a chair
   function here(ap) {
@@ -101,14 +116,15 @@
   }
   function chair(ap, k) { const S = ap.waitSeats || [], W = ways(ap), n = S.length; if (!n) return null; for (let i = 0; i < 12; i++) { const q = S[Math.floor(H(k, i, 0x81) * n)]; if (!q || q.occupant || L.some(function (t) { return t.seat === q; })) continue; const l = ap.toLocal(q.x, q.z); if (l.lz < W.p.zb - 1 && l.lx < W.p.lounge.x1) return q; } return null; }
   function toChair(t) {
-    const W = ways(t.ap), q = chair(t.ap, t.k + made), a = t.g ? [t.g[0], W.aisles[0]] : [W.in, W.p.z0 + 3.2]; t.g = null;
-    if (!q) { const x = W.in + 3 + H(t.k, 9, 0x82) * 30; route(t, [a, [W.in, W.aisles[0]], [x, W.aisles[0]]], "stand"); return; }
-    t.seat = q; const l = t.ap.toLocal(q.x, q.z), f = q.face - t.ap.yaw, fz = l.lz + Math.cos(f) * 0.75, ai = Math.abs(W.aisles[0] - fz) < Math.abs(W.aisles[1] - fz) ? W.aisles[0] : W.aisles[1]; route(t, [a, [W.in, ai], [l.lx, ai], [l.lx, fz]], "sit");
+    const W = ways(t.ap), q = chair(t.ap, t.k + made), a = t.g ? [[t.g[0], W.aisles[0]], [W.in, W.aisles[0]]] : [[W.in, W.p.z0 + 3.2]]; t.g = null;
+    if (!q) { const x = W.in + 3 + H(t.k, 9, 0x82) * 30; route(t, a.concat([[W.in, W.aisles[0]], [x, W.aisles[0]]]), "stand"); return; }
+    t.seat = q; const l = t.ap.toLocal(q.x, q.z), f = q.face - t.ap.yaw, fz = l.lz + Math.cos(f) * 0.75, ai = Math.abs(W.aisles[0] - fz) < Math.abs(W.aisles[1] - fz) ? W.aisles[0] : W.aisles[1]; route(t, a.concat([[W.in, ai], [l.lx, ai], [l.lx, fz]]), "sit");
   }
   // ---- what comes next, when he is where he was going
   function next(t) {
     const W = ways(t.ap), n = t.then; t.then = null; t.w = 0;
-    if (n === "desk") { let b = null; for (const d of W.desks) { const c = d.line.length * (d.kiosk ? 1.6 : 1) + H(t.k, d.x, 0x83); if (d.line.length < (d.kiosk ? 1 : 4) && (!b || c < b.c)) b = { d: d, c: c }; } if (!b) { t.st = "hang"; t.w = 6; return; } b.d.line.push(t); t.desk = b.d; const kx = W.p.hall.kioskX + 5.8; route(t, b.d.kiosk ? [[kx, b.d.top + 5], [kx, b.d.top + 0.8]] : [[b.d.x, b.d.top + 2 + b.d.line.length]], "line"); t.st = "walk"; }
+    if (n === "desk") { let b = null; for (const d of W.desks) { const c = d.line.length * (d.kiosk ? 1.6 : 1) + H(t.k, d.x, 0x83); if (d.line.length < (d.kiosk ? 1 : 4) && (!b || c < b.c)) b = { d: d, c: c }; } if (!b) { t.st = "hang"; t.w = 6; return; } b.d.line.push(t); t.desk = b.d; const kx = W.p.hall.kioskX + 5.8; route(t, b.d.kiosk ? [[kx, W.p.zb + 17.5], [kx, b.d.top + 5], [kx, b.d.top + 0.8]] : [[b.d.x, b.d.top + 2 + b.d.line.length]], "line"); t.st = "walk"; }
+    else if (n === "loaf") { t.st = "loaf"; t.w = 25 + H(t.k, 4, 0x93) * 70; }
     else if (n === "line") t.st = "line";
     else if (n === "toqueue") { W.queue.push(t); route(t, [[W.q0 + 0.1, W.qz + 3.4], [W.q0 + 0.1, W.qz]], "queue"); t.st = "walk"; }
     else if (n === "queue") t.st = "queue";
@@ -125,6 +141,10 @@
   function step(t, dt) {
     const p = t.p, W = ways(t.ap), now = T(); t.w -= dt; if (t.bag && t.bag.belt) { t.bag.belt += dt * 0.42; if (t.bag.belt > 1) t.bag.belt = 0; }
     if (t.st === "walk") { if (walk(t, dt)) next(t); return; }
+    if (t.st === "loaf") {
+      turn(t, t.loaf.f); if (t.w > 0) return; const q = t.loaf, up = [[q.x, W.p.zb + 18.4]]; t.loaf = null; const d = H(t.k, 6, 0x94) < 0.7 ? flight(t.ap) : null;
+      if (d) { t.dep = d; route(t, up, "desk"); } else { const x = W.ent[t.k % W.ent.length]; route(t, up.concat([[x, W.p.zb + 18.4], [x, W.p.z1 + 3], [x + (t.k % 2 ? 1 : -1) * 12, W.p.z1 + 5.5]]), "gone"); } t.st = "walk"; return;
+    }
     if (t.st === "hang") { if (t.w < 0) { t.then = "desk"; next(t); } return; }
     if (t.st === "line") {
       // up to the desk as those before him leave it
@@ -132,7 +152,7 @@
       if (Math.abs(l.lz - z) > 0.4 || Math.abs(l.lx - d.x) > 0.5) { if (!t.way || t.way.z !== z) { route(t, [[d.x, z]], null); t.way.z = z; } walk(t, dt); return; }
       if (p.moveOrder) stop(t); if (i) { turn(t, Math.PI); t.w = 0; return; } turn(t, d.kiosk ? Math.PI : d.x < d.out ? -Math.PI / 2 : Math.PI / 2);
       if (!t.served) { t.served = true; t.w = 6 + H(t.k, 8, 0x85) * 9; return; } if (t.w > 0) return;
-      d.line.shift(); t.desk = null; const zz = W.p.zb + 16.2, kx = W.p.hall.kioskX + 5.8; route(t, (d.kiosk ? [[d.out, d.top + 0.8], [kx, d.top + 0.8]] : [[d.out, d.top + 0.6], [d.out + 2, zz], [W.p.core.x0 - 4, zz]]).concat([ [W.q0 - 1 - H(t.k, 4, 0x86) * 2, W.qz + 5]]), "toqueue"); t.st = "walk"; return;
+      d.line.shift(); t.desk = null; const zz = W.p.zb + 16.2, kx = W.p.hall.kioskX + 5.8; route(t, (d.kiosk ? [[d.out, d.top + 0.8], [kx, d.top + 0.8]] : [[d.out, d.top + 0.6], [d.out + 2, zz], [W.p.core.x0 - 6.5, zz]]).concat([ [W.q0 - 1 - H(t.k, 4, 0x86) * 2, W.qz + 5]]), "toqueue"); t.st = "walk"; return;
     }
     if (t.st === "queue") {
       const i = W.queue.indexOf(t), x = Math.max(W.q0, W.q1 - 0.95 * i), z = W.qa, l = t.ap.toLocal(p.pos.x, p.pos.z);
@@ -289,7 +309,10 @@
     // somebody shoots, or is shot at: they are people again
     for (let i = L.length - 1; i >= 0; i--) { const t = L[i], p = t.p; if (p.dead) { drop(t); continue; } if (p.culled || !p.group || !p.group.parent) { drop(t, true); continue; } if (!calm(p)) { drop(t, true); if (p.alarmed > 1 || p.state === "flee") wait = Math.max(wait, 20); continue; } try { step(t, dt); } catch (e) { console.error("[airport life]", t.st, e); drop(t, true); } }
     if ((acc += dt) > 0.35) {
-      acc = 0; if (wait > 0) wait -= 0.35; else { landed(ap); const full = L.filter(function (t) { return t.dep; }).length; if (full < MOST) { if (full < MOST * 0.6 && !(ap._fresh > (CBZ.now || 0) - 240000 && ap._filled)) { if (!here(ap) && full > 3) { ap._filled = true; ap._fresh = CBZ.now || 0; } } else { ap._filled = true; ap._fresh = CBZ.now || 0; comes(ap); } } }
+      acc = 0; if (wait > 0) wait -= 0.35; else { landed(ap); const full = L.filter(function (t) { return t.dep || t.loaf; }).length, idle = L.filter(function (t) { return t.loaf; }).length, hall = ap.toLocal(P.pos.x, P.pos.z).lz > ap.plan.zb;
+        // (where you are there are more of them: in the hall by day, in the lounge behind the arches)
+        if (idle < MOST * (hall ? 0.4 : 0.2) && full < MOST) loafs(ap, !(ap._filled && ap._fresh > (CBZ.now || 0) - 240000)) || loafs(ap, true);
+        if (full < MOST) { if (full < MOST * 0.6 && !(ap._fresh > (CBZ.now || 0) - 240000 && ap._filled)) { if (!here(ap) && full > 3) { ap._filled = true; ap._fresh = CBZ.now || 0; } } else { ap._filled = true; ap._fresh = CBZ.now || 0; comes(ap); } } }
     }
     bags(ap);
   });

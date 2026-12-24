@@ -446,11 +446,56 @@
     const normal = dy >= Math.max(dx,dz) ? { x: 0, y: 1, z: 0 } :
       dx > dz ? { x: Math.sign(x-b.ox), y: 0, z: 0 } : { x: 0, y: 0, z: Math.sign(z-b.oz) };
     const radius = Math.min(7, 0.75 + CBZ.blastLaw.frameR(W) * 1.32);
-    const hit = CBZ.collapse.damage(b, { x, y, z }, radius, 4.2 * W, normal, { direct: true });
+    const hit = CBZ.collapse.damage(b, { x, y, z }, radius, 4.2 * W, normal, { direct: true, W: W, ke: opts.ke || 0, dirx: opts.dirx, dirz: opts.dirz });
     if (!hit) return null;
     const color = b.wallColor;
     return { lot, normal, surface: typeof color === "number" ?
       [(color >> 16 & 255)/255, (color >> 8 & 255)/255, (color & 255)/255] : null };
+  };
+
+  /* WHAT A ROUND IS GOING TO HIT, or a gun is laid on, or a tank rolls at: the
+     first building down the line is cut before anything touches it
+     (collapse.js prepare). A box test on the lots' footprints, no colliders. */
+  S.aimAt = function (x, y, z, dx, dy, dz, reach) {
+    if (!inCity() || !CBZ.collapse || !CBZ.collapse.prepare) return null;
+    const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
+    let best = null, bt = reach || 300;
+    const LL = allLots();
+    for (let i = 0; i < LL.length; i++) {
+      const b = LL[i].building;
+      if (!b || !b.group || LL[i].demolished) continue;
+      const hw = (b.w || 10) / 2, hd = (b.d || 10) / 2, ox = b.ox - x, oz = b.oz - z;
+      if (ox * dx + oz * dz < -hw - hd || Math.abs(ox * dz - oz * dx) > hw + hd) continue;
+      let a = 0, e = bt;
+      for (const q of [[dx, ox - hw, ox + hw], [dz, oz - hd, oz + hd]]) {
+        if (Math.abs(q[0]) < 1e-6) { if (q[1] > 0 || q[2] < 0) e = -1; continue; }
+        const p = q[1] / q[0], r = q[2] / q[0];
+        a = Math.max(a, Math.min(p, r)); e = Math.min(e, Math.max(p, r));
+      }
+      if (e < a || a >= bt) continue;
+      const h = y + dy * a;
+      if (h > (b.gy || 0) + (b.h || 12) + 1 || h < (b.gy || 0) - 2) continue;
+      bt = a; best = LL[i];
+    }
+    if (best && collapsible(best)) CBZ.collapse.prepare(best.building, y + dy * bt, 2);
+    return best;
+  };
+
+  /* A MACHINE AGAINST A HOUSE. (x, z) where its nose is, (dx, dz) the way it
+     goes; o = { mass kg, v m/s, w, h m, byPlayer, push }. The share of its speed
+     it keeps; 0: the wall holds it; -1: it holds it while the house is being cut. */
+  S.ram = function (x, y, z, dx, dz, o) {
+    if (!inCity() || !CBZ.collapse || !CBZ.collapse.ram) return 0;
+    const lot = lotAt(x + dx * 0.4, z + dz * 0.4, 0.9);
+    if (!lot || !collapsible(lot)) return 0;
+    const k = CBZ.collapse.ram(lot.building, { x: x, y: y, z: z }, dx, dz, { w: o.w, h: o.h, mass: o.mass / 1000, v: Math.abs(o.v), push: o.push });
+    if (k == null) return -1;
+    if (!(k > 0) || k === 1) return k;
+    const rec = recFor(lot);
+    rec.cutMesh = true;
+    S.hit(x, y + 1, z, Math.min(9, 0.9 * Math.sqrt(0.0005 * o.mass * o.v * o.v / 100 + 1)), { kind: "ram", lot: lot, dirx: dx, dirz: dz, byPlayer: !!o.byPlayer, cutMesh: true });
+    if (CBZ.cityEvent) { try { CBZ.cityEvent("explosion", { x: x, z: z, panic: 6, damage: 6 }, { silent: true, noWanted: true }); } catch (e) {} }
+    return k;
   };
 
   function recFor(lot) {

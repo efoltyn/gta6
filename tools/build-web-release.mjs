@@ -93,6 +93,16 @@ if(!portal){
 }
 
 /* ---- the shared tree, minified in place ---- */
+/* ONE LETTER DOUBLES A FILE. A browser keeps a script's text for as long as the page lives, one byte a
+   letter if every letter is plain, else two; Safari then keeps what came down the line beside it as well.
+   esbuild writes every odd letter in a string as \uXXXX but leaves those in a pattern (/[–—·•]/) as they
+   are: ten dashes in a bundle of 2.5 MB made it five. A pattern reads \uXXXX as the same letter, so they
+   are written that way here too. String.raw is the one place where it would be another text: it stops the build. */
+function plain(code,file){
+  if(!/[^\x00-\x7f]/.test(code))return code;
+  if(/String\.raw`[^`]*[^\x00-\x7f]/.test(code))throw new Error('an odd letter in String.raw: '+file);
+  return code.replace(/[^\x00-\x7f]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
+}
 async function copyTree(rel){
   const from0=path.join(source,rel); if(!existsSync(from0))return;
   for(const e of readdirSync(from0,{withFileTypes:true})){
@@ -106,7 +116,7 @@ async function copyTree(rel){
     mkdirSync(path.dirname(to),{recursive:true});
     if(/\.(js|css)$/.test(r)&&!r.includes('/vendor/')){
       const result=await transform(readFileSync(from,'utf8'),{loader:r.endsWith('.css')?'css':'js',minifyWhitespace:true,minifySyntax:true,minifyIdentifiers:false,target:'safari15',legalComments:'eof'});
-      writeFileSync(to,result.code);
+      writeFileSync(to,r.endsWith('.css')?result.code:plain(result.code,r));
     }else copyFileSync(from,to);
     files.push(r);
   }

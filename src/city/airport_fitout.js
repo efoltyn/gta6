@@ -996,12 +996,19 @@
         for (const sg of [-1, 1]) ops.push({ a: pl.wc.x + sg * pl.wc.w / 4 - 0.55, b: pl.wc.x + sg * pl.wc.w / 4 + 0.55, y0: 0, y1: 2.2 });
       } else {
         ops.push({ a: sec.x0, b: sec.x1, y0: 0, y1: GH });     // the checkpoint passes through the wall
+        // west of the first pier one looks through it: where the bags go
+        const wa = x0 + 2, wb = pl.islands[0].x - 5; if (wb - wa > 4) ops.push({ a: wa, b: wb, y0: 0.95, y1: 2.6, solid: true, window: true });
       }
       ground(0, zb);
       wall(pen, ctx, x0 + 0.2, x1 - 0.2, GH, 0.3, ops);
       for (const op of ops) {
         const m = (op.a + op.b) / 2;
         if (op.door) staffDoor(pen, signs, m, 0.96, op.door, false, liveStaff);
+        else if (op.window) {
+          pen.box("glass", op.b - op.a, op.y1 - op.y0, 0.03, m, (op.y0 + op.y1) / 2, 0);
+          for (const y of [op.y0, op.y1]) pen.box("frame", op.b - op.a + 0.1, 0.07, 0.38, m, y, 0);
+          const n = Math.max(2, Math.round((op.b - op.a) / 2.2)); for (let i = 0; i <= n; i++) pen.box("frame", 0.06, op.y1 - op.y0, 0.36, op.a + (op.b - op.a) * i / n, (op.y0 + op.y1) / 2, 0);
+        }
         else if (op.belt) { pen.push(m, 0, 0); hatch(pen, op.b - op.a, op.y0, op.y1); pen.pop(); }
         else if (op.portal) {
           for (const s of [-1, 1]) pen.box("steel", 0.12, ph, 0.4, m + s * (op.b - op.a) / 2, ph / 2, 0);
@@ -1011,6 +1018,25 @@
         }
       }
       pen.pop();
+    }
+
+    /* ---- THE LONG WALLS. Between two piers the next flights, where whoever stands in line looks; and at both ends of the hall the
+       country one flies over, painted on the wall. ---- */
+    for (let i = 1; i < pl.islands.length; i++) {
+      ground((pl.islands[i - 1].x + pl.islands[i].x) / 2, zb + 0.17);
+      const w = Math.min(4.8, pl.islands[i].x - pl.islands[i - 1].x - 12);
+      if (w > 2) { pen.box("frame", w + 0.2, w / 2.56 + 0.2, 0.08, 0, 1.95, 0.02); pen.add("fids", new THREE.BoxGeometry(w, w / 2.56, 0.02), 0, 1.95, 0.075); }
+      pen.pop();
+    }
+    {
+      const mid = z0 + pl.D * 0.5, za = Math.max(zb + 1, mid + 1.6), zc = pl.z1 - 1.4, w = zc - za;
+      if (w > 5) for (const s of [0, 1]) {
+        const h = Math.min(5.2, w * 0.36), q = new THREE.PlaneGeometry(w, h), uv = q.attributes.uv; if (s) for (let k = 0; k < uv.count; k++) uv.setX(k, 1 - uv.getX(k));
+        pen.push(s ? x1 - 0.27 : x0 + 0.27, 0, (za + zc) / 2, s ? -Math.PI / 2 : Math.PI / 2);
+        pen.add("mural", q, 0, 1.3 + h / 2, 0.03);
+        for (const y of [1.3, 1.3 + h]) pen.box("frame", w + 0.16, 0.08, 0.07, 0, y, 0.02); for (const e of [-1, 1]) pen.box("frame", 0.08, h, 0.07, e * w / 2, 1.3 + h / 2, 0.02);
+        pen.pop();
+      }
     }
 
     /* ---- 2. CHECK-IN: piers off the wall, their belts through it; kiosks by the core ---- */
@@ -1352,14 +1378,14 @@
     const M = {
       steel: P.steelMat(0x8c9298), pale: cmat(0x8e9498), frame: cmat(0x2b3037), rubber: cmat(0x17191c),
       shell: cmat(0x4b535b), lam: cmat(0x566373), door: cmat(0x4f6274), stone: cmat(0x24272b), wood: P.woodMat(0xa68461),
-      wall: P.plasterMat(0x848078), tile: P.plasterMat(0x8f979a), white: cmat(0xc4c7c8), floor: cmat(0x5b6066),
+      wall: P.plasterMat(0x625e57), tile: P.plasterMat(0x707678), white: cmat(0xc4c7c8), floor: cmat(0x5b6066),
       conc: P.concreteMat(), clad: P.cladMat(0x7d858c), glass: P.glassMat(0.36),
       yellow: cmat(0xc79a1c), red: cmat(0xa02c22),
       bagA: cmat(0x16181c), bagB: cmat(0x13253b), bagC: cmat(0x3d1616), bagD: cmat(0x262e1f),
       lit: P.lamp(0xfff4dc, 0.35, 1.25, root), screen: P.lamp(0x8fc4e8, 0.55, 1.0, root),
     };
     for (const k of Object.keys(B)) {
-      if (k === "sign" || k === "fids" || k === "plates" || k === "menu" || !B[k].length) continue;
+      if (k === "sign" || k === "mural" || k === "fids" || k === "plates" || k === "menu" || !B[k].length) continue;
       P.addMerged(G, B[k], M[k] || cmat(0x808080), { cast: k !== "glass" && k !== "lit" && k !== "screen", receive: k !== "glass" });
     }
     if (B.sign && B.sign.length) {
@@ -1368,6 +1394,27 @@
       const m = new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex });
       P.glow(m, 0.45, 1.0, root);
       P.addMerged(G, B.sign, m, {});
+    }
+    if (B.mural && B.mural.length) {
+      P.addMerged(G, B.mural, P.once("fit|mural", function () {
+        const t = P.canvasTex(512, 184, function (c, W, H) {
+          // flat colours, back to front: the morning, the range, the woods, the desert and its road, an aeroplane over all of it
+          const band = function (col, f) { c.fillStyle = col; c.beginPath(); c.moveTo(0, H); for (let x = 0; x <= W; x += 4) c.lineTo(x, f(x / W)); c.lineTo(W, H); c.closePath(); c.fill(); };
+          ["#2f5a78", "#4d7f94", "#86a89f", "#cdb98c", "#d99a5c"].forEach(function (k, i) { c.fillStyle = k; c.fillRect(0, i * H * 0.13, W, H * 0.14); });
+          c.fillStyle = "#f0d9a0"; c.beginPath(); c.arc(W * 0.71, H * 0.5, 21, 0, 7); c.fill();
+          const saw = function (x, n, s) { const u = x * n + s, i = Math.floor(u), k = u - i, h = function (q) { return hash(q, s); }; return h(i) + (h(i + 1) - h(i)) * k; }, hash = function (a, b) { return CBZ.hash01 ? CBZ.hash01(a * 3.1, b * 7.7, 0x3a) : 0.5; };
+          band("#50707c", function (x) { return H * (0.60 - 0.34 * saw(x, 9, 1) * (1 - x * 0.6)); });
+          band("#e9ebe4", function (x) { const y = 0.60 - 0.34 * saw(x, 9, 1) * (1 - x * 0.6); return H * (y < 0.42 ? y : 2); }); band("#3d5c66", function (x) { return H * (0.66 - 0.30 * saw(x, 9, 1) * (1 - x * 0.6) + 0.04 * saw(x, 40, 2)); });
+          band("#2e4a3c", function (x) { return H * (0.68 - 0.07 * saw(x, 26, 3) + 0.10 * x); });
+          band("#b98a4e", function (x) { return H * (0.86 - 0.16 * Math.max(0, x - 0.25) - 0.02 * saw(x, 12, 4)); });
+          band("#9a6f3c", function (x) { return H * (0.97 - 0.13 * Math.max(0, x - 0.4) - 0.02 * saw(x, 7, 5)); });
+          c.fillStyle = "#4a4640"; c.beginPath(); c.moveTo(W * 0.36, H); c.lineTo(W * 0.47, H); c.lineTo(W * 0.615, H * 0.80); c.lineTo(W * 0.607, H * 0.80); c.closePath(); c.fill();
+          c.save(); c.translate(W * 0.33, H * 0.20); c.rotate(-0.16); c.fillStyle = "#f4f1e8"; c.beginPath(); c.ellipse(0, 0, 46, 4.6, 0, 0, 7); c.fill();
+          for (const q of [[[6, 0], [-16, 27], [-24, 27], [-9, 0]], [[4, -1], [-8, -15], [-13, -15], [-6, -1]], [[-34, -2], [-46, -17], [-52, -17], [-43, -1]]]) { c.beginPath(); q.forEach(function (p, i) { if (i) c.lineTo(p[0], p[1]); else c.moveTo(p[0], p[1]); }); c.closePath(); c.fill(); }
+          c.restore();
+        }, true);
+        return new THREE.MeshLambertMaterial({ map: t, color: 0x9a9a9a });
+      }), {});
     }
     if (B.fids && B.fids.length) {
       const ft = P.fidsTex(o.ap);

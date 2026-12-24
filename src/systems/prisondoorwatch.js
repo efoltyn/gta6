@@ -567,7 +567,7 @@
     const specs = CBZ.prisonDoorList ? CBZ.prisonDoorList() : null;
     if (!specs || !specs.length) return;
     const t = now();
-    const role = G().role === "cop" ? "cop" : "inmate";
+    const role = G().role === "cop" || CBZ.prisonUniform && CBZ.prisonUniform.trusted() ? "cop" : "inmate";
 
     // the morning unlock hands the officer his keys back and wipes the slate
     const S = sched();

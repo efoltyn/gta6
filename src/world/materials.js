@@ -873,6 +873,14 @@
     const own = !!(opts.repeat && opts.repeat.length === 2);
     const tkey = key + "|" + (opts.srgb ? "s" : "l");
     if (!own && groundTexs.has(tkey)) return groundTexs.get(tkey);
+    /* The shared one paints itself when it is first drawn, into a canvas of its own. It lay over the cached
+       canvas, and whoever took a private copy of the same bake and gave its canvas back (core/texfree.js
+       lazyBaked) blanked it: a pad nobody had looked at yet came out black. It can leave the card too, and come back. */
+    if (!own && CBZ.lazyCanvasTexture) {
+      const L = CBZ.lazyCanvasTexture(o.size, o.size, function (ctx) { const c = bakeGround(k, o); ctx.drawImage(c, 0, 0); c.width = c.height = 1; }, { name: "ground-" + k });
+      L.wrapS = L.wrapT = THREE.RepeatWrapping; L.anisotropy = groundAniso(); if (opts.srgb) L.colorSpace = THREE.SRGBColorSpace;
+      L._cbzGround = k; L._shared = true; groundTexs.set(tkey, L); return L;
+    }
     let canvas = groundCanvases.get(key);
     if (!canvas || canvas.width <= 1 || canvas.height <= 1) { canvas = bakeGround(k, o); groundCanvases.set(key, canvas); }
     const t = new THREE.CanvasTexture(canvas);

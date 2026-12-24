@@ -326,7 +326,7 @@
       });
       // (the colour is a multiplier: at full white the lit floor burned out to
       // blank paper and the chips and brass strips vanished)
-      return new THREE.MeshStandardMaterial({ color: 0xa6a6a6, map: tex, roughness: 0.35, metalness: 0.0, envMap: CBZ.ENV || null });
+      return new THREE.MeshStandardMaterial({ color: 0x646464, map: tex, roughness: 0.35, metalness: 0.0, envMap: CBZ.ENV || null });
     });
   };
   // profiled metal cladding panel in a colour (hangars, sheds, gables)
@@ -401,14 +401,14 @@
   }
   P.lamp = lamp;
 
-  /* ---- THE SURFACE SHADER. The canvas carries layout and paint; this adds
-     what the canvas cannot hold at its density, in plane metres: 5 m concrete
+  /* ---- THE SURFACE SHADER. The painter's geometry carries layout and paint; this adds
+     what nobody paints, in the field's metres: 5 m concrete
      slabs with sealed joints and per-slab tone, asphalt aggregate and repair
      patches, rubber in both touchdown zones, worn paint, patchy mown grass.
-     Surface class is read from the canvas colour itself. */
+     Surface class is read from the painted colour itself. */
   const AF_FRAG_PARS = [
     "varying vec3 vAfW;",
-    "uniform vec2 afSize; uniform vec4 afRwy; uniform float afPanel; uniform vec4 afXf; uniform float afTdz;",
+    "varying vec3 vAfL; uniform vec4 afRwy; uniform float afPanel; uniform float afTdz;",
     "float afH( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1030 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y ) * p.x ); }",
     "float afN( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); i = mod( i, 289.0 );",
     "  vec2 i1 = mod( i + 1.0, 289.0 );",
@@ -416,9 +416,7 @@
   ].join("\n");
   const AF_FRAG = [
     "{",
-    "  vec2 afP = vec2( vUv.x * afSize.x, ( 1.0 - vUv.y ) * afSize.y );",
-    "  vec2 afQ = afP - afXf.zw;",
-    "  vec2 afLo = vec2( afXf.x * afQ.x - afXf.y * afQ.y, afXf.y * afQ.x + afXf.x * afQ.y );",
+    "  vec2 afLo = vAfL.xy, afP = afLo + 900.0;",
     "  float afD = length( vAfW + viewMatrix[3].xyz * mat3( viewMatrix ) );",
     "  float afNear = 1.0 - smoothstep( 50.0, 200.0, afD );",
     "  vec3 afC = diffuseColor.rgb;",
@@ -463,129 +461,76 @@
     "  float afRb = afIn * afTz * afTr * smoothstep( 0.30, 0.78, afSk );",
     "  afK *= 1.0 - afRb * 0.6;",
     "  diffuseColor.rgb = afC * afK;",
+    "  diffuseColor.a *= clamp( vAfL.z / ( afD * 0.0014 + 0.0001 ), 0.0, 1.0 );",
     "}",
   ].join("\n");
-  /* surfaceMaterial(tex, W, D, opts): W/D = the plane's size in metres (plane
-     metres run from its -x edge and its canvas-top edge). opts.frame = where
-     the FIELD's local origin sits in plane metres + its bearing relative to
-     the plane; opts.rwy = [x0, x1, zc, halfW] in field-local metres. */
-  P.surfaceMaterial = function (tex, W, D, opts) {
+  /* surfaceMaterial(opts): opts.rwy = [x0, x1, zc, halfW] in field-local metres. The colour is the painter's (corner by corner),
+     and so is how wide the thing is: a line narrower than a point of the picture thins out instead of glittering. */
+  P.surfaceMaterial = function (opts) {
     opts = opts || {};
-    const m = new THREE.MeshLambertMaterial({ color: 0xffffff, map: tex });
+    // (all of it lies in one plane and is drawn in the order it was painted: last of the solid things, tested against them, and
+    //  writing no depth, so nothing flickers. Land, planes and people are in the depth already)
+    const m = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+    m.name = "airfield-ground";
     const r = opts.rwy || [-1, -1, 0, 0];
-    const fr = opts.frame || { ox: 0, oz: 0, yaw: 0 };
-    const U = {
-      afSize: { value: new THREE.Vector2(W, D) },
-      afRwy: { value: new THREE.Vector4(r[0], r[1], r[2], r[3]) },
-      afPanel: { value: opts.panel || 5 },
-      afTdz: { value: opts.tdz || 300 },
-      afXf: { value: new THREE.Vector4(Math.cos(fr.yaw || 0), Math.sin(fr.yaw || 0), fr.ox || 0, fr.oz || 0) },
-    };
+    const U = { afRwy: { value: new THREE.Vector4(r[0], r[1], r[2], r[3]) }, afPanel: { value: opts.panel || 5 }, afTdz: { value: opts.tdz || 300 } };
     m.onBeforeCompile = function (sh) {
-      if (sh.fragmentShader.indexOf("#include <map_fragment>") < 0 || sh.vertexShader.indexOf("#include <project_vertex>") < 0) return;
+      if (sh.fragmentShader.indexOf("#include <color_fragment>") < 0 || sh.vertexShader.indexOf("#include <project_vertex>") < 0) return;
       for (const k in U) sh.uniforms[k] = U[k];
       sh.vertexShader = sh.vertexShader
-        .replace("#include <common>", "#include <common>\nvarying vec3 vAfW;")
-        .replace("#include <project_vertex>", "#include <project_vertex>\nvAfW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;");
+        .replace("#include <common>", "#include <common>\nattribute float aWide;\nvarying vec3 vAfW;\nvarying vec3 vAfL;")
+        .replace("#include <project_vertex>", "#include <project_vertex>\nvAfW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz; vAfL = vec3( transformed.x, transformed.z, aWide );");
       sh.fragmentShader = sh.fragmentShader
         .replace("#include <common>", "#include <common>\n" + AF_FRAG_PARS)
-        .replace("#include <map_fragment>", "#include <map_fragment>\n" + AF_FRAG);
+        .replace("#include <color_fragment>", "#include <color_fragment>\n" + AF_FRAG);
     };
-    m.customProgramCacheKey = function () { return "airfield-surface-v3"; };
+    m.customProgramCacheKey = function () { return "airfield-surface-v4"; };
     m.userData.afUniforms = U;
     return m;
   };
 
-  /* ---- A PAINTER over one canvas. The canvas maps a W x D metre plane;
-     frame(ox, oz, yaw) sets which coordinate system the drawing calls speak
-     (the field's local metres). A line is a line at any bearing. */
-  P.painter = function (W, D, pxW, pxD, reuse) {
-    if (!reuse && CBZ.deviceClass === "phone") {
-      if (pxW > 2048) { pxD = Math.max(256, Math.round(pxD * (2048 / pxW))); pxW = 2048; }
-      if (pxD > 1024) pxD = 1024;
+  /* ---- THE PAINTER. What is painted is geometry, in the field's own metres, each piece over the one before it.
+     It was one canvas over a kilometre of ground: 42 MB on a desktop, and a phone, which keeps no picture larger than
+     256 x 256 points' worth (core/texfree.js), got three metres a point of it: no line, no number, one pale sheet
+     (Eli's airport, 2026-12-24). Now a line is sharp at your feet and the whole field weighs half a megabyte. */
+  const STROKES = {                                      // letters as one paints them on a road: strokes in a box 0..1 across, 0..1 down
+    0: [[0, 0, 1, 0, 1, 1, 0, 1, 0, 0]], 1: [[.25, .15, .55, 0, .55, 1]], 2: [[0, 0, 1, 0, 1, .5, 0, .5, 0, 1, 1, 1]], 3: [[0, 0, 1, 0, 1, 1, 0, 1], [.2, .5, 1, .5]],
+    4: [[.7, 1, .7, 0, 0, .66, 1, .66]], 5: [[1, 0, 0, 0, 0, .46, 1, .46, 1, 1, 0, 1]], 6: [[1, 0, 0, 0, 0, 1, 1, 1, 1, .5, 0, .5]], 7: [[0, 0, 1, 0, .4, 1]], 8: [[0, 0, 1, 0, 1, 1, 0, 1, 0, 0], [0, .5, 1, .5]], 9: [[1, .5, 0, .5, 0, 0, 1, 0, 1, 1, 0, 1]],
+    "-": [[.1, .5, .9, .5]], A: [[0, 1, .5, 0, 1, 1], [.2, .66, .8, .66]], C: [[1, 0, 0, 0, 0, 1, 1, 1]], I: [[.5, 0, .5, 1]], L: [[0, 0, 0, 1, 1, 1]], R: [[0, 1, 0, 0, 1, 0, 1, .5, 0, .5, 1, 1]], T: [[0, 0, 1, 0], [.5, 0, .5, 1]], X: [[0, 0, 1, 1], [1, 0, 0, 1]],
+  };
+  P.painter = function () {
+    const pos = [], col = [], wide = [], tmp = new THREE.Color();
+    function face(pts, color, alpha, w) {                // a fan from its first corner
+      CBZ.groundLinear ? CBZ.groundLinear(color, tmp) : tmp.setHex(color);
+      const c = [tmp.r * 255, tmp.g * 255, tmp.b * 255, (alpha == null ? 1 : alpha) * 255];
+      let area = 0; for (let i = 1; i + 1 < pts.length; i++) area += (pts[i][0] - pts[0][0]) * (pts[i + 1][1] - pts[0][1]) - (pts[i + 1][0] - pts[0][0]) * (pts[i][1] - pts[0][1]);
+      for (let i = 1; i + 1 < pts.length; i++) for (const q of area > 0 ? [pts[0], pts[i + 1], pts[i]] : [pts[0], pts[i], pts[i + 1]]) { pos.push(q[0], 0, q[1]); col.push(c[0], c[1], c[2], c[3]); wide.push(w); }
     }
-    const canvas = (reuse && reuse.canvas) || document.createElement("canvas");
-    if (!reuse || !reuse.canvas) { canvas.width = pxW; canvas.height = pxD; }
-    const ctx = (reuse && reuse.ctx) || canvas.getContext("2d");
-    const sx = pxW / W, sz = pxD / D;
-    let Fo = { ox: 0, oz: 0, c: 1, s: 0 };
-    function css(c) { return "#" + (c >>> 0).toString(16).padStart(6, "0"); }
-    function apply() { ctx.setTransform(sx * Fo.c, -sz * Fo.s, sx * Fo.s, sz * Fo.c, sx * Fo.ox, sz * Fo.oz); }
     const api = {
-      canvas: canvas, ctx: ctx, sx: sx, sz: sz, css: css, W: W, D: D,
-      frame: function (ox, oz, yaw) { Fo = { ox: ox || 0, oz: oz || 0, c: Math.cos(yaw || 0), s: Math.sin(yaw || 0) }; },
-      fill: function (color) {
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.fillStyle = css(color); ctx.fillRect(0, 0, pxW, pxD);
-      },
+      frame: function () {},
       rect: function (x, z, w, d, color, alpha, rot) {
-        apply();
-        if (alpha != null) ctx.globalAlpha = alpha;
-        ctx.fillStyle = css(color);
-        if (rot) { ctx.translate(x, z); ctx.rotate(rot); ctx.fillRect(-w / 2, -d / 2, w, d); }
-        else ctx.fillRect(x - w / 2, z - d / 2, w, d);
-        ctx.globalAlpha = 1;
+        const c = Math.cos(rot || 0), s = Math.sin(rot || 0), at = function (u, v) { return [x + u * c - v * s, z + u * s + v * c]; };
+        face([at(-w / 2, -d / 2), at(w / 2, -d / 2), at(w / 2, d / 2), at(-w / 2, d / 2)], color, alpha, Math.min(w, d));
       },
-      // rect by corners
       box: function (x0, z0, x1, z1, color, alpha) { api.rect((x0 + x1) / 2, (z0 + z1) / 2, Math.abs(x1 - x0), Math.abs(z1 - z0), color, alpha); },
-      poly: function (pts, color, alpha) {
-        apply();
-        if (alpha != null) ctx.globalAlpha = alpha;
-        ctx.fillStyle = css(color);
-        ctx.beginPath();
-        for (let i = 0; i < pts.length; i++) { if (i) ctx.lineTo(pts[i][0], pts[i][1]); else ctx.moveTo(pts[i][0], pts[i][1]); }
-        ctx.closePath(); ctx.fill();
-        ctx.globalAlpha = 1;
-      },
+      poly: function (pts, color, alpha) { face(pts, color, alpha, 10); },
       line: function (pts, width, color, dash, alpha) {
-        apply();
-        if (alpha != null) ctx.globalAlpha = alpha;
-        ctx.strokeStyle = css(color); ctx.lineWidth = width;
-        ctx.lineCap = "butt"; ctx.lineJoin = "round";
-        ctx.setLineDash(dash || []);
-        ctx.beginPath();
-        for (let i = 0; i < pts.length; i++) {
-          if (i === 0) ctx.moveTo(pts[i][0], pts[i][1]); else ctx.lineTo(pts[i][0], pts[i][1]);
+        let left = dash && dash.length ? dash[0] : Infinity, on = true, k = 0;
+        for (let i = 1; i < pts.length; i++) {
+          const a = pts[i - 1], b = pts[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 1e-6) continue; const ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l, h = width / 2, o = pts.length > 2 ? Math.min(h, 0.06) : 0;
+          for (let t = 0; t < l - 1e-6;) { const n = Math.min(l - t, left); if (on) { const s = t - (t ? 0 : o), e = t + n + (t + n >= l - 1e-6 ? o : 0), at = function (q, v) { return [a[0] + ux * q - uz * v, a[1] + uz * q + ux * v]; }; face([at(s, -h), at(e, -h), at(e, h), at(s, h)], color, alpha, width); } t += n; left -= n; if (left < 1e-6) { on = !on; k++; left = dash[k % dash.length]; } }
         }
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.globalAlpha = 1;
       },
-      arc: function (x, z, r, a0, a1, width, color, dash) {
-        apply();
-        ctx.strokeStyle = css(color); ctx.lineWidth = width; ctx.lineCap = "butt";
-        ctx.setLineDash(dash || []);
-        ctx.beginPath(); ctx.arc(x, z, r, a0, a1, a1 < a0); ctx.stroke();
-        ctx.setLineDash([]);
-      },
-      // painted letters, cap height in metres; rot turns them to be read from
-      // a direction; widthM stretches to a width
+      arc: function (x, z, r, a0, a1, width, color, dash) { const n = Math.max(6, Math.ceil(Math.abs(a1 - a0) * r / 1.5)), L = []; for (let i = 0; i <= n; i++) { const t = a0 + (a1 - a0) * i / n; L.push([x + Math.cos(t) * r, z + Math.sin(t) * r]); } api.line(L, width, color, dash); },
+      // painted letters, cap height in metres; rot turns them to be read from a direction; widthM stretches to a width
       text: function (str, x, z, sizeM, rot, color, widthM) {
-        apply();
-        ctx.translate(x, z);
-        ctx.rotate(rot || 0);
-        const K = 32;
-        ctx.scale(1 / K, 1 / K);
-        ctx.fillStyle = css(color); ctx.textAlign = "center"; ctx.textBaseline = "middle";
-        ctx.font = "700 " + (sizeM * K * 1.35).toFixed(1) + "px Arial Narrow, Arial, sans-serif";
-        if (widthM) {
-          const mw = ctx.measureText(str).width;
-          if (mw > 0) ctx.scale((widthM * K) / mw, 1);
-        }
-        ctx.fillText(str, 0, 0);
+        str = String(str); const c = Math.cos(rot || 0), s = Math.sin(rot || 0), n = str.length, cw = widthM ? widthM / (n + (n - 1) * 0.35) : sizeM * 0.55, gap = cw * 0.35, W = n * cw + (n - 1) * gap, th = Math.min(cw * 0.3, sizeM * 0.17);
+        for (let i = 0; i < n; i++) for (const q of STROKES[str[i]] || []) { const L = []; for (let k = 0; k < q.length; k += 2) { const u = -W / 2 + i * (cw + gap) + th / 2 + q[k] * (cw - th), v = -sizeM / 2 + th / 2 + q[k + 1] * (sizeM - th); L.push([x + u * c - v * s, z + u * s + v * c]); }
+          for (let k = 1; k < L.length; k++) { const a = L[k - 1], b = L[k], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, e = th / 2 / l; api.line([[a[0] + (a[0] - b[0]) * e, a[1] + (a[1] - b[1]) * e], [b[0] + (b[0] - a[0]) * e, b[1] + (b[1] - a[1]) * e]], th, color); } }
       },
-      texture: function () {
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        const tex = new THREE.CanvasTexture(canvas);
-        tex.magFilter = THREE.LinearFilter;
-        tex.minFilter = THREE.LinearMipmapLinearFilter;
-        tex.generateMipmaps = true;
-        tex.anisotropy = Math.min(8, CBZ.renderer && CBZ.renderer.capabilities ? CBZ.renderer.capabilities.getMaxAnisotropy() : 1);
-        if (CBZ.groundLinear) CBZ.groundLinear(tex);
-        // painted once, here, in many calls: its 4096-wide canvas goes back
-        // the moment it is on the GPU (core/texfree.js), not 30 s later
-        if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(tex);
-        return tex;
+      geometry: function (g) {
+        g = g || new THREE.BufferGeometry(); const n = pos.length / 3, nor = new Int8Array(n * 3); for (let i = 1; i < nor.length; i += 3) nor[i] = 127;
+        g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.BufferAttribute(nor, 3, true)); g.setAttribute("color", new THREE.BufferAttribute(Uint8Array.from(col, Math.round), 4, true)); g.setAttribute("aWide", new THREE.Float32BufferAttribute(wide, 1)); g.computeBoundingSphere(); g.computeBoundingBox(); return g;
       },
     };
     return api;
@@ -4210,7 +4155,7 @@
       if (key === said) return; said = key;
       const x = tex.image.getContext("2d"); x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = "#07101a"; x.fillRect(0, 0, W, H);
       x.textBaseline = "middle"; x.font = "700 25px Arial, sans-serif"; x.fillStyle = "#f5d24a"; x.fillText("DEPARTURES", 18, 24); x.font = "600 18px Arial, sans-serif"; x.fillText("GATE", 500, 26);
-      rows.forEach(function (r, i) { const y = 64 + i * 34; if (i % 2 === 0) { x.fillStyle = "#0e1c2c"; x.fillRect(0, y - 17, W, 34); } x.font = "600 24px Arial, sans-serif"; x.fillStyle = "#f5d24a"; x.fillText(r[0], 18, y); x.fillStyle = "#b9c6d2"; x.fillText(r[1], 100, y); x.fillStyle = "#f1f4f7"; x.fillText(r[2], 220, y, 270); x.fillText(r[3], 512, y); x.fillStyle = r[4] === "Boarding" ? "#6be38c" : r[4] === "Closed" ? "#ff8b6b" : "#f1f4f7"; x.fillText(r[4], 590, y); });
+      rows.forEach(function (r, i) { const y = 64 + i * 34; if (i % 2 === 0) { x.fillStyle = "#0e1c2c"; x.fillRect(0, y - 17, W, 34); } x.font = "600 24px Arial, sans-serif"; x.fillStyle = "#f5d24a"; x.fillText(r[0], 18, y); x.fillStyle = "#b9c6d2"; x.fillText(r[1], 100, y); x.fillStyle = "#f1f4f7"; x.fillText(r[2], 220, y, 270); x.fillText(r[3], 512, y); x.fillStyle = r[4] === "Boarding" ? "#6be38c" : r[4] === "Closed" || r[4] === "Cancelled" ? "#ff8b6b" : "#f1f4f7"; x.fillText(r[4], 590, y); });
       tex.needsUpdate = true;
     };
     CBZ.onUpdate(41.72, function (dt) { if ((left -= dt) > 0) return; left = 2; const P = CBZ.player; if (!CBZ.game || CBZ.game.mode !== "city" || !P || !P.pos || Math.hypot(P.pos.x - ap.x, P.pos.z - ap.z) > 700) return; try { draw(); } catch (e) {} });
@@ -4531,7 +4476,7 @@
     addMerged(G, floorG, P.terrazzoMat(), {});
     addMerged(G, frame, cmat(0x3a414a), { cast: true });
     addMerged(G, glassG, P.glassMat(0.36), { cast: false, receive: false });
-    addMerged(G, clad, P.plasterMat(0x848078), { cast: true });
+    addMerged(G, clad, P.plasterMat(0x625e57), { cast: true });
     addMerged(G, roofTop, P.steelMat(0x5c6268), { cast: true });
     addMerged(G, soffit, P.woodMat(0x7c6448), {});
     addMerged(G, dark, cmat(0x2b3037), { cast: true });
@@ -4679,78 +4624,19 @@
     ap.layout = L;
 
     // ================= (1) THE GROUND =================
-    // ONE plane with ONE canvas carries the whole movement area and every
-    // marking. An axis-aligned field paints the registered bounds; a crooked
-    // one paints its own extent in its own frame and a grass ring (the
-    // bounds minus that rectangle, a real hole, no overlap) fills the rest.
-    let PAINT = null, groundTex = null;
-    const extraPaints = [];
+    // one mesh carries the whole movement area and every marking
+    const PA = P.painter();
     {
-      const planeAxis = axis && spec.bounds;
-      const PW = planeAxis ? (B.maxX - B.minX) : (X.x1 - X.x0);
-      const PD = planeAxis ? (B.maxZ - B.minZ) : (X.z1 - X.z0);
-      const maxW = CBZ.deviceClass === "phone" ? 2048 : 4096;
-      const maxD = CBZ.deviceClass === "phone" ? 1024 : 2048;
-      const pxW = maxW, pxD = Math.min(maxD, Math.max(512, Math.pow(2, Math.round(Math.log2(pxW * PD / PW)))));
-      // frame: where the field origin sits in plane metres
-      let ox, oz, fy;
-      if (planeAxis) { ox = ap.x - B.minX; oz = ap.z - B.minZ; fy = 0; }
-      else { ox = -X.x0; oz = -X.z0; fy = 0; }
-      const paintInto = function (p) {
-        p.frame(ox, oz, fy);
-        p.fill(spec.grass || C.GRASS);
-        if (!spec.grass) for (let i = -40; i < 60; i++) p.rect(0, i * 28, 4000, 14, C.GRASS_MOW, 0.07);      // (sand is not mown)
-        P.paintField(p, ap, L);
-        if (spec.paint) { try { spec.paint(p, L, ap); } catch (e) { console.error("[airfield] paint", ap.id, e); } }
-        for (let i = 0; i < extraPaints.length; i++) {
-          try { extraPaints[i](p); } catch (e) { try { console.error("[airfield] paint", e); } catch (e2) {} }
-        }
-      };
-      if (CBZ.isMobileDevice && CBZ.lazyCanvasTexture) {
-        groundTex = CBZ.lazyCanvasTexture(pxW, pxD, function (ctx, canvas) {
-          const p = P.painter(PW, PD, pxW, pxD, { canvas: canvas, ctx: ctx });
-          paintInto(p);
-          ctx.setTransform(1, 0, 0, 1, 0, 0);
-        }, { name: "airfield:" + ap.id });
-        groundTex.magFilter = THREE.LinearFilter;
-        groundTex.minFilter = THREE.LinearMipmapLinearFilter;
-        groundTex.generateMipmaps = true;
-        groundTex.anisotropy = Math.min(8, CBZ.renderer && CBZ.renderer.capabilities ? CBZ.renderer.capabilities.getMaxAnisotropy() : 1);
-        if (CBZ.groundLinear) CBZ.groundLinear(groundTex);
-      } else {
-        PAINT = P.painter(PW, PD, pxW, pxD);
-        paintInto(PAINT);
-        groundTex = PAINT.texture();
-      }
-      const sm = P.surfaceMaterial(groundTex, PW, PD, {
-        frame: { ox: ox, oz: oz, yaw: 0 }, rwy: [-H0, H0, 0, RW / 2], panel: 5,
-        tdz: P.runwayRules.aimingPoint(H0 * 2).at + 50,
-      });
-      const g = new THREE.PlaneGeometry(PW, PD);
-      g.rotateX(-Math.PI / 2);
-      let m;
-      if (planeAxis) {
-        g.translate((B.minX + B.maxX) / 2, 0.03, (B.minZ + B.maxZ) / 2);
-        m = new THREE.Mesh(g, sm);
-      } else {
-        g.translate((X.x0 + X.x1) / 2, 0.03, (X.z0 + X.z1) / 2);
-        m = new THREE.Mesh(g, sm);
-        m.position.set(ap.x, 0, ap.z);
-        m.rotation.y = yaw;
-        /* NO GRASS RING. The ring filled the registered bounds round a
-           crooked field with mown airfield grass, so from the air Cape
-           Harbor's runway sat in a big ruled, north-up lawn that matched
-           nothing: not the runway, not the fence, not the town. The field
-           now owns only its own (turned) rectangle, which is what its fence
-           encloses; the country runs up to it. The field plane is declared
-           non-rectangular to continent.js (its bounding box must not be
-           carved out of the country), the ground under the whole bounds is
-           flattened so no relief comes up through it, and the plane is drawn
-           over the country plate. */
-        m.userData.nonRectSurface = true;
-        sm.polygonOffset = true; sm.polygonOffsetFactor = -1; sm.polygonOffsetUnits = -2;
-        if (CBZ.terrainFlattenUnder) CBZ.terrainFlattenUnder({ name: "airfield " + ap.id, minX: B.minX, maxX: B.maxX, minZ: B.minZ, maxZ: B.maxZ });
-      }
+      const own = !(axis && spec.bounds);                // its own (turned) rectangle, which its fence encloses; or the bounds it was given
+      const x0 = own ? X.x0 : B.minX - ap.x, x1 = own ? X.x1 : B.maxX - ap.x, z0 = own ? X.z0 : B.minZ - ap.z, z1 = own ? X.z1 : B.maxZ - ap.z;
+      PA.box(x0, z0, x1, z1, spec.grass || C.GRASS);
+      if (!spec.grass) for (let z = Math.ceil(z0 / 28) * 28; z < z1 - 14; z += 28) PA.box(x0, z, x1, z + 14, C.GRASS_MOW, 0.07);      // (sand is not mown)
+      P.paintField(PA, ap, L);
+      if (spec.paint) { try { spec.paint(PA, L, ap); } catch (e) { console.error("[airfield] paint", ap.id, e); } }
+      const m = new THREE.Mesh(PA.geometry(), P.surfaceMaterial({ rwy: [-H0, H0, 0, RW / 2], panel: 5, tdz: P.runwayRules.aimingPoint(H0 * 2).at + 50 }));
+      m.position.set(ap.x, 0.03, ap.z); m.rotation.y = yaw; m.renderOrder = -20;
+      // (turned: continent.js must not carve its bounding box out of the country, and no relief comes up through it)
+      if (own) { m.userData.nonRectSurface = true; if (CBZ.terrainFlattenUnder) CBZ.terrainFlattenUnder({ name: "airfield " + ap.id, minX: B.minX, maxX: B.maxX, minZ: B.minZ, maxZ: B.maxZ }); }
       m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix();
       m.userData.terrain = true; m.userData.worldSurface = true;
       m.userData.surfaceOwner = "airfield:" + ap.id; m.userData.unifiedSurface = true;
@@ -4758,17 +4644,12 @@
       root.add(m);
       ap.surface = m;
     }
-    /* THE ONE PAINT API: anything that belongs painted on this field (the
-       airside service roads, a kerb line) paints INTO the canvas in local
-       metres — never a ribbon laid on top of the plane. */
+    /* THE ONE PAINT API: anything that belongs painted on this field (the airside service roads, a kerb line) is painted
+       INTO its ground in local metres, never laid on top of it as a ribbon. */
     ap.paint = function (fn) {
       if (typeof fn !== "function") return;
-      if (PAINT) {
-        try { fn(PAINT); } catch (e) { try { console.error("[airfield] paint", e); } catch (e2) {} }
-      } else {
-        extraPaints.push(fn);
-      }
-      if (groundTex) groundTex.needsUpdate = true;
+      try { fn(PA); } catch (e) { console.error("[airfield] paint", e); }
+      ap.surface.geometry.dispose(); PA.geometry(ap.surface.geometry);
     };
 
     // ================= (2) THE FIELD GROUP =================

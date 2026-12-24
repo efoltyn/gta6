@@ -955,7 +955,7 @@
     // "1,200 m" that is 1,200 m ASL over a 900 m mountain is 300 m AGL. Take
     // whichever of the two is higher so the opening shot is always sky.
     const gy = floorY(craft.pos.x, craft.pos.z);
-    const alt = Math.max(opts.alt != null ? opts.alt : 1200, gy + 400);
+    const alt = opts.here ? opts.alt : Math.max(opts.alt != null ? opts.alt : 1200, gy + 400);      // (here: taken over in flight, city/hijack.js)
     const spd = opts.speed != null ? opts.speed
       : (craft.kind === "heli" ? 18 : Math.max(JET_MIN, craft.cruise || 90));
     craft.pos.y = alt;
@@ -1804,6 +1804,8 @@
           const d = Math.hypot(c.pos.x - px, c.pos.z - pz);
           if (d <= 6.5) push(c, d);
         });
+        // (one that was flown here out of another world, and stands: frontier/jail_heli.js)
+        for (const c of worldParked) { if (c._world !== "city" || c.destroyed || c._ferry || !c.group || c === _aircraftFlying()) continue; const d = Math.hypot(c.pos.x - px, c.pos.z - pz); if (d <= 6.5) push(c, d); }
       },
     });
     II.register("owned-aircraft", { id: "aircraft-board", slot: "e", ride: true, prio: 6, campaignSafe: true, label: "Board", onSelect: boardCraft });
@@ -3395,7 +3397,7 @@
   function restOf(c) { return c.groundOffset != null ? c.groundOffset : c.belly + GROUND_PAD; }
   CBZ.airFerry = function (o) {
     o = o || {};
-    if (g.mode !== "city" || !o.to || !arenaRoot()) return null;
+    if (g.mode !== "city" && !(CBZ.jailHost && CBZ.jailHost.on) || !o.to || !arenaRoot()) return null;
     let craft = o.craft || null, rec = null;
     if (!craft && o.rec) {
       rec = o.rec;
