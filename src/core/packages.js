@@ -706,6 +706,7 @@
         if (!city) {
           if (def._siteWait > 0) { def._siteWait--; continue; }
           trySiteMount(def, root);
+          if (def.venue.busy) break;                          // (still looking, a few milliseconds a look: no waits between)
           if (!live.some((L) => L.def === def)) def._siteWait = def._siteBack = Math.min(32, (def._siteBack || 0) * 2 || 1);
           else if (++lateMounts >= 1) break;
         } else trySiteMount(def, root);
@@ -794,6 +795,8 @@
           if (CBZ.CONFIG.GAME_PACKAGES && defs.some((d) => !live.some((L) => L.def === d))) {
             mountRetries++;
             try { claimAndMount(null); } catch (err) { console.error("[gamepkg mount-retry]", err); }
+            // (one of them is in the middle of looking for its place: on with it in the next frames, not in four seconds)
+            if (defs.some((d) => d.venue && d.venue.busy)) { mountRetryT = retryGap - 2; mountRetries--; }
           }
         }
       });

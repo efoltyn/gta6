@@ -754,7 +754,8 @@
         if (owner) {
           drop.add(m);
           const j = jobOfTop.get(owner);
-          if (j) (j.los || (j.los = [])).push(m);
+          // (a parcel that is simply built again keeps nothing for the way back: its old walls came back with the new ones, of a house that was gone)
+          if (j && j.state === "parked") (j.los || (j.los = [])).push(m);
         }
       }
       if (drop.size) {
@@ -1918,6 +1919,21 @@
       }
       return false;
     }
+    /* BUILT IN ONE FRAME, SETTLED IN THE NEXT ONES. A parcel in one piece was built, merged, pooled and frozen in one call: a
+       length of motorway 32 ms and its settling 34 more (looks/r162, 12.6 s), a street 64. Out of sight it settles as a parcel
+       in steps does, held out of the scene till it is whole. */
+    if (!urgent) {
+      if (j._settleStep == null) {
+        runCaptured(j); holdSettle(j); j._settleStep = 0; j.state = "building";
+        const ms = performance.now() - t0; CBZ.streamStats.ms.build += ms; slowNote(j, "build", ms);
+        return false;
+      }
+      const done = settleStep(j), ms = performance.now() - t0;
+      CBZ.streamStats.ms.build += ms; slowNote(j, done ? "settle-end" : "settle", ms);
+      if (!done) return false;
+      noteAdd(j, "build"); CBZ.streamStats.lastJobMs = Math.round(j.ms); CBZ.streamStats.maxJobMs = Math.max(CBZ.streamStats.maxJobMs, Math.round(j.ms));
+      return true;
+    }
     runCaptured(j); settle(j); noteAdd(j, urgent ? "build!" : "build");
     const ms = performance.now() - t0;
     CBZ.streamStats.ms.build += ms; slowNote(j, urgent ? "build!" : "build", ms);
@@ -1928,7 +1944,8 @@
   function takeOut(j) {
     if (held(j)) return;                              // (asked for after the plan listed it)
     const t0 = performance.now();
-    if (j.state === "built" && j.objs && !rectKeeps(j.rect, past(HYST) + (j.spill || 0) + more(j))) { park(j); const ms = performance.now() - t0; CBZ.streamStats.ms.park += ms; slowNote(j, "park", ms); }
+    if (j.state === "built" && j.objs && !rectKeeps(j.rect, past(HYST) + (j.spill || 0) + more(j))) { park(j); const ms = performance.now() - t0; CBZ.streamStats.ms.park += ms; slowNote(j, "park", ms); if (ms > 3 && CBZ.deviceClass === "phone") return;      // (put away in this frame, let go of in a later one: the plan lists it again)
+     ; }
     const t1 = performance.now();
     if (j.state === "parked" && j.fn && !j.noFree && !rectKeeps(j.rect, past(FREE_DIST) + more(j))) { freeJob(j); const ms = performance.now() - t1; CBZ.streamStats.ms.free += ms; slowNote(j, "free", ms); }
   }
