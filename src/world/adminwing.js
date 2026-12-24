@@ -418,11 +418,10 @@
     const mh = addBox(-6.68, 2.45, -53.0, 0.03, 0.06, 0.52, 0x1a1d22, { cast: false });
     hh.userData.mover = true; mh.userData.mover = true; face.userData.mover = true;
     CBZ.onUpdate(21.45, function () {
-      const S = CBZ.prisonSchedule;
-      if (!S || !S.clock || !CBZ.game || CBZ.game.mode !== "escape") return;
-      const t = S.clock();
-      const hAng = ((t.h % 12) + t.m / 60) / 12 * Math.PI * 2;
-      const mAng = (t.m / 60) * Math.PI * 2;
+      if (!CBZ.clock || !CBZ.game || CBZ.game.mode !== "escape") return;
+      const H = CBZ.clock.hands();                     // the one clock (core/daynight.js)
+      const hAng = H.h;
+      const mAng = H.m;
       hh.rotation.x = -hAng; mh.rotation.x = -mAng;
       hh.position.set(-6.68, 2.45 + Math.cos(hAng) * 0.17, -53.0 - Math.sin(hAng) * 0.17);
       mh.position.set(-6.68, 2.45 + Math.cos(mAng) * 0.26, -53.0 - Math.sin(mAng) * 0.26);

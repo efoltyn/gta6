@@ -85,7 +85,7 @@
   const STOP={D:{town:16,x:6060,z:-478,b:D1},D2:{town:16,x:6188,z:-498,b:D2},K:{town:5,x:4800,z:2099,b:K1},C:{town:4,x:292,z:2050,b:C1},S:{town:12,x:-2282,z:2119,b:S1}};
   for(const k in STOP){STOP[k].id=k;Object.defineProperty(STOP[k],"name",{get(){const t=F.towns&&F.towns[this.town];return t&&t.name||F.places[this.town][0];}});}
   const next=(k,t,hours)=>{const L=[];for(const b of BOATS)if(b.kind==="ferry")b.to.forEach((to,i)=>{if(to!==k)return;const j=(i+1)%b.legs.length,arr=b.go[i]+b.legs[i].hours,dep=b.go[j]+(j<=i?b.period:0);let n=Math.ceil((t-b.from-dep)/b.period);for(let m=0;m<6;m++,n++){const a=b.from+n*b.period+arr,d=b.from+n*b.period+dep;if(d>t&&a<t+(hours||24))L.push({at:a,go:d,to:b.to[j],b});}});return L.sort((p,q)=>p.go-q.go);};
-  const hm=t=>{const h=((t+6)%24+24)%24,m=floor((h%1)*12)*5;return floor(h)+"."+(m<10?"0":"")+m;};
+  const hm=t=>C.clock?C.clock.textAt(t+6):"";
   const B=F.boats={list:BOATS,at,now,next,stops:STOP,HOUR,times:(k,n)=>next(k,0,24).filter(q=>q.go<24).sort((a,b)=>(a.go+6)%24-(b.go+6)%24).slice(0,n||12).map(q=>hm(q.go)).join("  ")};
   // on the map: where they leave from, and the hour
   {const was=F.destinations;if(was)F.destinations=()=>{const L=was(),t=now();for(const k in STOP){const s=STOP[k],q=next(k,t)[0];L.push({x:s.x,z:s.z,label:"Ferry",icon:"transit",note:q?hm(q.go)+" to "+STOP[q.to].name:"",kind:"place"});}return L;};}

@@ -1225,8 +1225,8 @@
     (CBZ.prisonRoot || CBZ.scene).add(c);
     const rim = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.018, 6, 20), CBZ.cmat(0x2a2f38));
     rim.position.set(-19.31, 3.45, 16.9); rim.rotation.y = HALF; (CBZ.prisonRoot || CBZ.scene).add(rim);
-    addBox(-19.34, 3.5, 16.9, 0.01, 0.11, 0.02, 0x2a2f38, { cast: false });
-    addBox(-19.34, 3.45, 16.97, 0.01, 0.02, 0.15, 0x2a2f38, { cast: false });
+    // its hands turn with the game's one clock (core/clockface.js): the dial looks out of the wall toward -x
+    if (CBZ.clock && CBZ.clock.hang) CBZ.clock.hang({ group: CBZ.prisonRoot || CBZ.scene, x: -19.3, y: 3.45, z: 16.9, yaw: -HALF, r: 0.2, range: 14, d1: 0.04, d2: 0.044, lh: 0.1, lm: 0.15, wh: 0.022, wm: 0.014, th: 0.008, col: 0x2a2f38 });
   })();
   // a doorway needs a head: roomShell's gap is full height. The head runs
   // to the WALL TOP: it stopped at 4.95 and a blank red board 0.2 m thick

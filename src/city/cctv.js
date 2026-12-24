@@ -1021,13 +1021,7 @@
     }
     return phoneMat;
   }
-  function clockText() {
-    let t = 0.5;
-    try { if (CBZ.dayPhase) t = CBZ.dayPhase(); } catch (e) {}
-    const secs = Math.floor(t * 86400);
-    const p2 = function (v) { return String(v).padStart(2, "0"); };
-    return p2(Math.floor(secs / 3600) % 24) + ":" + p2(Math.floor(secs / 60) % 60) + ":" + p2(secs % 60);
-  }
+  function clockText() { return CBZ.clock ? CBZ.clock.text() : ""; }       // the game's one clock (core/daynight.js)
   function drawCaption(cam) {
     const g = capCtx;
     g.clearRect(0, 0, 512, 40);

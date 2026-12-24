@@ -424,7 +424,7 @@
     curfew: {
       name: "Declare a curfew",
       cost: CURFEW_COST,
-      note: "23:00 to 05:00 for two days. It binds you too.",
+      note: "11:00 PM to 5:00 AM for two days. It binds you too.",
       moves: ["g.heat on the player outdoors at night", "ped.npcHeat/npcWanted via cityNpcOffense", "rec.treasury", "approvalShock", "tyranny"],
       live: function () { return day() < (st().curfewUntil || 0); },
       gate: function (h) {
@@ -441,8 +441,8 @@
         addTyranny(8, "declared a curfew");
         if (CBZ.city && CBZ.city.big) CBZ.city.big("CURFEW · " + String(h.rec.name).toUpperCase());
         news(h.title + " signs a curfew over " + h.rec.name
-          + ": nobody on the street between 23:00 and 05:00 for " + CURFEW_DAYS + " days.");
-        orders("Your office", "The curfew you signed does not exempt you. Be indoors by 23:00.", 1);
+          + ": nobody on the street between 11:00 PM and 5:00 AM for " + CURFEW_DAYS + " days.");
+        orders("Your office", "The curfew you signed does not exempt you. Be indoors by 11:00 PM.", 1);
         return { ok: true, why: "" };
       },
     },

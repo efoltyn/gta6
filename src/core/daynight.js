@@ -107,6 +107,48 @@
   CBZ.dayTime = function () { return dayN + t; };   // continuous sky-days-elapsed clock
 
   /* ============================================================
+     THE ONE CLOCK ON EVERY WALL, WRIST AND SCREEN.
+
+     CBZ.clock reads the sky (dayPhase 0 = 06:00) and nothing else, in every
+     mode (city, jail, island, disaster): a watch, a wall clock, the phone,
+     a departure board and a dossier all ask here, so they can never differ.
+
+       CBZ.clock.hour()        0..24, the minutes as the fraction
+       CBZ.clock.text()        "3:07 PM"  (12 hour, no leading zero)
+       CBZ.clock.textAt(h)     the same for any hour (0..24, wraps)
+       CBZ.clock.textIn(secs)  what the clock will read `secs` real seconds
+                               from now (a timetable that counts in seconds)
+       CBZ.clock.hands(h?)     { h, m, s } angles in radians, clockwise from 12
+       CBZ.clock.minute()      whole game minutes since midnight (changes
+                               once a game minute: repaint on it)
+       CBZ.clock.hang(site)    a wall/tower clock face asks for its hands
+                               (core/clockface.js turns them)
+     ============================================================ */
+  function clockHour() {
+    const p = CBZ.dayPhase ? CBZ.dayPhase() : 0.1667;      // no sky: ten past ten
+    return (((p * 24 + 6) % 24) + 24) % 24;
+  }
+  function clockMinuteAt(h) { return ((Math.floor(h * 60 + 1e-6) % 1440) + 1440) % 1440; }
+  CBZ.clock = {
+    hour: clockHour,
+    minute: function () { return clockMinuteAt(clockHour()); },
+    textAt: function (h) {
+      h = +h; if (!isFinite(h)) h = 12;
+      const mn = clockMinuteAt(h), H = Math.floor(mn / 60), M = mn % 60;
+      return ((H % 12) || 12) + ":" + (M < 10 ? "0" : "") + M + (H < 12 ? " AM" : " PM");
+    },
+    text: function () { return CBZ.clock.textAt(clockHour()); },
+    textIn: function (secs) { return CBZ.clock.textAt(clockHour() + (+secs || 0) / CBZ.hourSeconds()); },
+    hands: function (h) {
+      h = h == null ? clockHour() : +h;
+      const TAU = Math.PI * 2, sec = ((h * 3600) % 60 + 60) % 60, m = (((h * 60) % 60) + 60) % 60 + sec / 60;
+      return { h: (((h % 12) + 12) % 12) / 12 * TAU, m: m / 60 * TAU, s: sec / 60 * TAU };
+    },
+    _q: [],
+    hang: function (site) { if (CBZ.clock._hang) return CBZ.clock._hang(site); CBZ.clock._q.push(site); return null; },
+  };
+
+  /* ============================================================
      THE PACE CLOCK — gameplay rhythm, not the sun.
 
      Hunger, rent, pay cycles, loot faucets, elections, approval, ageing,

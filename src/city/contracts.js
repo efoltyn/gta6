@@ -931,8 +931,8 @@
       // routine is the difference between a hit and a fetch quest — and every
       // number below is READ, not invented: his approval rating is approval.js's
       // live figure and his hours are officials.js's real schedule.
-      brief: o.title + " " + o.name + " · approval " + approval + "%. City hall 09:00-17:00, "
-        + "public appearance 17:00-19:00 on the plaza. He moves with a security detail.",
+      brief: o.title + " " + o.name + " · approval " + approval + "%. City hall 9:00 AM-5:00 PM, "
+        + "public appearance 5:00 PM-7:00 PM on the plaza. He moves with a security detail.",
       reward: { cash: cash, respect: 30, notoriety: 220 },
       color: 0xff4d4d,
       exclusive: true,

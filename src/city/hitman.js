@@ -232,7 +232,7 @@
     subOfficialDeath();
     const f = [
       { k: "OFFICE", v: String(o.title) },
-      { k: "DESK", v: "City Hall, 09:00-17:00" },
+      { k: "DESK", v: "City Hall, 9:00 AM-5:00 PM" },
       { k: "AFTER", v: "a public face" },
       { k: "RING", v: "a real detail" },
     ];

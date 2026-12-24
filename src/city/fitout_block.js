@@ -271,8 +271,8 @@
     const f = at(B, x, z, yaw);
     f.disc(0, y, 0.02, 0.34, 0.04, 0x2a2d31);
     f.disc(0, y, 0.042, 0.3, 0.006, 0xf4f2ea);
-    f(0.03, y + 0.045, 0.047, 0.012, 0.11, 0.002, 0x151515, { yaw: 0 });
-    f(-0.035, y + 0.01, 0.048, 0.09, 0.012, 0.002, 0x151515);
+    const c = f.P(0, 0);
+    if (B.hang) B.hang(c.x, f.fy + y, c.z, f.yaw, { r: 0.15, d1: 0.047, d2: 0.049, lh: 0.075, lm: 0.115, wh: 0.014, wm: 0.01, th: 0.002 });   // hands: core/clockface.js
     f.disc(0, y, 0.05, 0.02, 0.006, 0x8a2020);
   }
   /* ---- A FOUR-DRAWER FILING CABINET: carcass, drawer fronts with a pull

@@ -6571,18 +6571,12 @@
             dm.castShadow = false; dm.receiveShadow = true;
             bgroup.add(dm);
           }
-          // 4. Joined 3D clock hands set cleanly to 10:10 with counterweight tails
-          const mkHand = (len, wid, ang, depthOff) => {
-            const tail = len * 0.20, tip = len * 0.80;
-            const g = new THREE.BoxGeometry(wid, tail + tip, 0.036);
-            g.translate(0, (tip - tail) * 0.5, depthOff);
-            g.rotateZ(ang);
-            if (rotY) g.rotateY(rotY);
-            const m = addMesh(g, handCol, lx, ly, lz);
-            m.castShadow = false;
-          };
-          mkHand(r * 0.64, Math.max(0.065, r * 0.072), 55 * Math.PI / 180, 0.172);   // hour hand (~10:10)
-          mkHand(r * 0.90, Math.max(0.048, r * 0.052), -60 * Math.PI / 180, 0.202);  // minute hand (10 min)
+          // 4. The hands are not in the building: they are two of core/clockface.js's pool, turned to the game's time
+          //    when somebody stands near enough to read it (the hour hand stands 0.172, the minute hand 0.202 off the dial's plane)
+          if (CBZ.clock && CBZ.clock.hang) CBZ.clock.hang({
+            group: bgroup, x: lx, y: ly, z: lz, yaw: rotY, r: r, range: 150, col: handCol,
+            d1: 0.172, d2: 0.202, lh: r * 0.64, lm: r * 0.9, wh: Math.max(0.065, r * 0.072), wm: Math.max(0.048, r * 0.052), th: 0.036,
+          });
           // 5. Antique brass center boss joining both hands
           const hubGeo = new THREE.CylinderGeometry(r * 0.078, r * 0.095, 0.09, 12);
           hubGeo.rotateX(Math.PI / 2);

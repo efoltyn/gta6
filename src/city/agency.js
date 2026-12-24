@@ -68,7 +68,7 @@
   function now() { return CBZ.now || Date.now(); }
   function h01(a, b, c) { return CBZ.hash01 ? CBZ.hash01(a | 0, b | 0, c | 0) : ((Math.sin(a * 12.9898 + b * 78.233 + c) * 43758.5453) % 1 + 1) % 1; }
   function hour() { const h = CBZ.cityHour ? CBZ.cityHour() : 12; return isFinite(h) ? h : 12; }
-  function hhmm(h) { h = ((h % 24) + 24) % 24; const hh = Math.floor(h), mm = Math.floor((h - hh) * 60); return (hh < 10 ? "0" : "") + hh + ":" + (mm < 10 ? "0" : "") + mm; }
+  function hhmm(h) { return CBZ.clock ? CBZ.clock.textAt(h) : ""; }                 // the one clock (core/daynight.js)
   function inWin(h, a, b) { return a <= b ? (h >= a && h < b) : (h >= a || h < b); }
   function clock() { return hhmm(hour()); }
   function today() { return CBZ.dayCount ? (CBZ.dayCount() | 0) : 0; }
@@ -207,9 +207,9 @@
       sched: [{ h: 8, leg: 0 }, { h: 11, leg: 1 }, { h: 13, leg: 2 }, { h: 15, leg: 0 }, { h: 17, leg: 1 }, { h: 19, leg: 0 }],
       public: function (V) {
         return [
-          { k: "Teodor Brandt", v: "The harbor banker is on the steps of " + nm(V.office) + " from 08:00." },
-          { k: "Coffee with Brandt", v: "Walks to " + nm(V.cafe) + " at 11:00 and again at 17:00. Same table." },
-          { k: "The bank run", v: "Carries the day's takings to " + nm(V.bank) + " at 13:00." },
+          { k: "Teodor Brandt", v: "The harbor banker is on the steps of " + nm(V.office) + " from 8:00 AM." },
+          { k: "Coffee with Brandt", v: "Walks to " + nm(V.cafe) + " at 11:00 AM and again at 5:00 PM. Same table." },
+          { k: "The bank run", v: "Carries the day's takings to " + nm(V.bank) + " at 1:00 PM." },
         ];
       },
       paperLegs: [0, 1, 2],
@@ -241,9 +241,9 @@
       sched: [{ h: 9, leg: 0 }, { h: 10, leg: 1 }, { h: 13, leg: 2 }, { h: 17, leg: 0 }, { h: 18, leg: 1 }, { h: 21, leg: 2 }],
       public: function (V) {
         return [
-          { k: "Foreign buyer in town", v: "Casimir Dranov arrives by car at " + nm(V.shop) + " at 09:00 and 17:00." },
+          { k: "Foreign buyer in town", v: "Casimir Dranov arrives by car at " + nm(V.shop) + " at 9:00 AM and 5:00 PM." },
           { k: "The order", v: "Inspects the Guard's rifles inside " + nm(V.shop) + " after each arrival." },
-          { k: "Evenings", v: "Seen celebrating at " + nm(V.club) + " from 13:00 and late." },
+          { k: "Evenings", v: "Seen celebrating at " + nm(V.club) + " from 1:00 PM and late." },
         ];
       },
       paperLegs: [0, 1, 2],
@@ -275,8 +275,8 @@
       sched: [{ h: 7, leg: 0 }, { h: 10, leg: 1 }, { h: 15, leg: 0 }, { h: 18, leg: 2 }, { h: 22, leg: 1 }],
       public: function (V) {
         return [
-          { k: "General Varga inspects", v: "The roadblock by " + nm(V.post) + " at 07:00 and 15:00. Expect delays." },
-          { k: "Guard briefing", v: "Outside " + nm(V.post) + " from 10:00." },
+          { k: "General Varga inspects", v: "The roadblock by " + nm(V.post) + " at 7:00 AM and 3:00 PM. Expect delays." },
+          { k: "Guard briefing", v: "Outside " + nm(V.post) + " from 10:00 AM." },
         ];
       },
       paperLegs: [0, 1],
@@ -308,7 +308,7 @@
     ],
     legs: [
       { at: "residence", label: "The residence", detail: "Inside the Mansion with his detail. Nobody sees him." },
-      { at: "address", label: "The address", detail: "Speaks from the top of the Mansion steps, 13:00 to 17:00. A crowd on the lawn." },
+      { at: "address", label: "The address", detail: "Speaks from the top of the Mansion steps, 1:00 PM to 5:00 PM. A crowd on the lawn." },
       { at: "motorcade", label: "The motorcade", detail: "Out the gate on the published route, police front and back. He rides in the state car." },
     ],
     win: { address: [13, 17], motorcade: [17, 19] },
@@ -2013,7 +2013,7 @@
       });
     }
     return [
-      { k: "Address to the nation", v: "From the Mansion steps, daily, 13:00 to 17:00. The public lawn opens at noon." },
+      { k: "Address to the nation", v: "From the Mansion steps, daily, 1:00 PM to 5:00 PM. The public lawn opens at noon." },
       { k: "Residence", v: "The President receives no visitors." },
     ];
   }
@@ -2455,7 +2455,7 @@
     const routine = FINALE.legs.map(function (L, i) {
       const now_ = (i === 0 && F.phase === "residence") || (i === 1 && F.phase === "address") || (i === 2 && F.phase === "convoy");
       const src = S.legs[String(i)];
-      return { label: L.label, detail: L.detail, dur: i === 1 ? "13:00" : (i === 2 ? "17:00" : ""), seen: !!src || !!a.book, now: now_ && !F.dead };
+      return { label: L.label, detail: L.detail, dur: i === 1 ? "1:00 PM" : (i === 2 ? "5:00 PM" : ""), seen: !!src || !!a.book, now: now_ && !F.dead };
     });
     const nRoof = Object.keys(S.posts || {}).filter(function (k) { return S.posts[k] === "roof"; }).length;
     const nPod = Object.keys(S.posts || {}).filter(function (k) { return S.posts[k] === "podium"; }).length;

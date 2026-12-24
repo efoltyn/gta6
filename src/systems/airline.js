@@ -20,7 +20,7 @@
    come down. CBZ.airlineNet says how high and how fast for this country (Frontier flies low and short).
 
      CBZ.airlineNet = { lines: [{ id, loop: [airport ids], stands: [gate index], phase }], wind: { id: end }, ground(x,z,r), ...N }
-     CBZ.airline.now()                    seconds of the timetable;  .clock(t) "14.20"
+     CBZ.airline.now()                    seconds of the timetable;  .clock(t) "2:20 PM"
      CBZ.airline.departures(ap)           [{ line, leg, flight, to, gate, board, go, price, state }], soonest first
      CBZ.airline.arrivals(ap)             [{ line, flight, from, gate, at, state }]
      CBZ.airline.book(dep) / .cancel()    the seat (CBZ.airlineTicket)
@@ -434,7 +434,7 @@ defs = [0, 1, 2, 3, 4, 5].map(function (i) { return { loop: i % 2 ? [A[1].id, A[
   let T = null, skew = 0;
   function sph() { return (CBZ.dayCycleSeconds ? +CBZ.dayCycleSeconds() || 2880 : 2880) / 24; }
   function world() { const h = CBZ.citySunHour ? CBZ.citySunHour() : CBZ.cityHour ? CBZ.cityHour() : 12, d = CBZ.dayCount ? CBZ.dayCount() | 0 : 0; return (d * 24 + (h + 18) % 24) * sph(); }
-  function clock(t) { const h = mod(t / sph() + 6, 24), m = Math.floor((h % 1) * 60); return Math.floor(h) + "." + (m < 10 ? "0" : "") + m; }
+  function clock(t) { return CBZ.clock ? CBZ.clock.textAt(t / sph() + 6) : ""; }       // the one clock (core/daynight.js): a flight at 3:20 PM goes when the watch says so
   function tickClock(dt, aboard) {
     const w = world(); if (T == null) { T = w; skew = 0; return; }
     T += dt; const d = w + skew - T;

@@ -188,8 +188,7 @@
   function whenText(e) {
     if (e.day !== day()) return "Day " + (e.day + 1);
     if (e.hr == null) return "";
-    const hh = Math.floor(e.hr) % 24, mm = Math.floor((e.hr - Math.floor(e.hr)) * 60);
-    return hh + ":" + (mm < 10 ? "0" : "") + mm;
+    return CBZ.clock ? CBZ.clock.textAt(e.hr) : "";
   }
   CBZ.cityPhoneNotify = function (payload) {
     if (typeof payload === "string") payload = { text: payload };
