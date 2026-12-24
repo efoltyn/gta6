@@ -956,11 +956,23 @@
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); mesh.name = "what stands still"; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.raycast = function () {}; mesh.castShadow = false; mesh.receiveShadow = key.charAt(key.length - 1) === "s"; mesh.userData.packPage = P; mesh.userData.dynamic = true;
     growPage(P, n); L.push(P); PG.all.push(P); CBZ.scene.add(mesh); return [P, 0];
   }
+  /* A SHEET LIES ON THE CARD AND NOWHERE ELSE. Its corners were kept here as well, a megabyte and a half a sheet, only to be written on
+     when something joined and sent; between that they were packed, and in a street that is arriving they were opened and packed
+     again all the while (seven of them open in Frontier, 24 Dec 2026). What joins is written straight into its place; a sheet that
+     has grown too small is copied into a larger one by the card itself. */
   function growPage(P, n) {
-    let cap = Math.max(4096, P.cap); while (cap < n) cap *= 2; cap = Math.min(cap, PAGE_MAX); const g = P.g;
-    const put = (k, T, z, norm) => { const was = g.attributes[k], d = new T(cap * z); if (was) { d.set(was.array); freeGL(was); } g.setAttribute(k, stays(new THREE.BufferAttribute(d, z, norm))); };
-    put("position", Float32Array, 3, false); put("normal", Int8Array, 4, true); put("color", Uint16Array, 4, true); for (const a of P.kind.attrs) put(a[0], Float32Array, a[1], false); P.cap = cap;
+    let cap = Math.max(4096, P.cap); while (cap < n) cap *= 2; cap = Math.min(cap, PAGE_MAX); const g = P.g, K = cardList(), gl = SH.gl, C = self.__cbzCard, cg = C && C.g, co = C && C.o; if (C) { C.g = g; C.o = null; }
+    const put = (k, T, z, norm) => {
+      const was = g.attributes[k], a = stays(new THREE.BufferAttribute(new T(cap * z), z, norm)); K.update(a, gl.ARRAY_BUFFER); a.array = none(T); a._cbzBuf = K.get(a).buffer;
+      if (was && P.cap && K.get(was)) { gl.bindBuffer(gl.COPY_READ_BUFFER, K.get(was).buffer); gl.bindBuffer(gl.COPY_WRITE_BUFFER, a._cbzBuf); gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, 0, 0, P.cap * z * T.BYTES_PER_ELEMENT); gl.bindBuffer(gl.COPY_READ_BUFFER, null); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null); freeGL(was); }
+      g.setAttribute(k, a);
+    };
+    try { put("position", Float32Array, 3, false); put("normal", Int8Array, 4, true); put("color", Uint16Array, 4, true); for (const a of P.kind.attrs) put(a[0], Float32Array, a[1], false); P.cap = cap; } finally { if (C) { C.g = cg; C.o = co; } }
   }
+  // d (n numbers of it) into its place in the sheet, from corner `at` on
+  function writePage(a, at, d, n) { const gl = SH.gl; gl.bindBuffer(gl.COPY_WRITE_BUFFER, a._cbzBuf); gl.bufferSubData(gl.COPY_WRITE_BUFFER, at * a.itemSize * d.BYTES_PER_ELEMENT, d.length === n ? d : d.subarray(0, n)); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null); S.bytes += n * d.BYTES_PER_ELEMENT; }
+  // are its corners where they were put? (nobody takes them, core/heldpack.js _cbzSheet. Should they be gone, all on it draw themselves and join again)
+  function pageThere(P) { const K = cardList(), G = P.g.attributes; for (const k in G) { const d = K && K.get(G[k]); if (!d || d.buffer !== G[k]._cbzBuf) { P.parts.forEach((q) => leave(q, true)); P.cap = P.end = 0; P.holes.length = 0; return false; } } return true; }
   const _n3 = new THREE.Matrix3(), unit = (a, arr) => !a.normalized ? 1 : arr instanceof Int16Array ? 1 / 32767 : arr instanceof Uint16Array ? 1 / 65535 : arr instanceof Int8Array ? 1 / 127 : arr instanceof Uint8Array ? 1 / 255 : 1;
   const RX = []; for (let i = 0; i <= ANY; i++) RX.push([]);
   function take(R) {
@@ -973,17 +985,17 @@
       for (let k = 0; k < 3; k++) { const v = e[k] * x + e[4 + k] * y + e[8 + k] * z + e[12 + k]; P3[i * 3 + k] = v; if (v < box[k]) box[k] = v; if (v > box[3 + k]) box[3 + k] = v; }
     }
     if (!(box[3] >= box[0])) { o._cbzSt = null; return; }
-    const cx = (box[0] + box[3]) / 2, cy = (box[1] + box[4]) / 2, cz = (box[2] + box[5]) / 2, S0 = placeFor(Math.floor(cx / PAGE) + "," + Math.floor(cz / PAGE) + kind.key + (o.receiveShadow ? "s" : ""), n, kind, m), P = S0[0], at = S0[1], G = P.g.attributes; P.took = V.frame; P.wet = true;
-    G.position.array.set(P3, at * 3);
-    _n3.getNormalMatrix(o.matrixWorld); const N = _n3.elements, zn = A.normal.itemSize, dn = G.normal.array, zc = R.c ? A.color.itemSize : 0, uc = R.c ? unit(A.color, R.c) : 1, dc = G.color.array, cr = own ? 1 : m.color.r, cg = own ? 1 : m.color.g, cb = own ? 1 : m.color.b, w16 = (v) => v <= 0 ? 0 : v >= 1 ? 65535 : Math.round(v * 65535);
-    for (let i = 0, t = at * 4; i < n; i++, t += 4) {
+    const cx = (box[0] + box[3]) / 2, cy = (box[1] + box[4]) / 2, cz = (box[2] + box[5]) / 2, S0 = placeFor(Math.floor(cx / PAGE) + "," + Math.floor(cz / PAGE) + kind.key + (o.receiveShadow ? "s" : ""), n, kind, m), P = S0[0], at = S0[1], G = P.g.attributes;
+    writePage(G.position, at, P3, n * 3);
+    _n3.getNormalMatrix(o.matrixWorld); const N = _n3.elements, zn = A.normal.itemSize, dn = pad("pn", Int8Array, n * 4), zc = R.c ? A.color.itemSize : 0, uc = R.c ? unit(A.color, R.c) : 1, dc = pad("pc", Uint16Array, n * 4), cr = own ? 1 : m.color.r, cg = own ? 1 : m.color.g, cb = own ? 1 : m.color.b, w16 = (v) => v <= 0 ? 0 : v >= 1 ? 65535 : Math.round(v * 65535);
+    for (let i = 0, t = 0; i < n; i++, t += 4) {
       const x = R.n[i * zn], y = R.n[i * zn + 1], z = R.n[i * zn + 2], a = N[0] * x + N[3] * y + N[6] * z, b = N[1] * x + N[4] * y + N[7] * z, c = N[2] * x + N[5] * y + N[8] * z, l = 127 / (Math.sqrt(a * a + b * b + c * c) || 1);
-      dn[t] = Math.round(a * l); dn[t + 1] = Math.round(b * l); dn[t + 2] = Math.round(c * l);
+      dn[t] = Math.round(a * l); dn[t + 1] = Math.round(b * l); dn[t + 2] = Math.round(c * l); dn[t + 3] = 0;
       if (R.c) { dc[t] = w16(R.c[i * zc] * uc * cr); dc[t + 1] = w16(R.c[i * zc + 1] * uc * cg); dc[t + 2] = w16(R.c[i * zc + 2] * uc * cb); } else { dc[t] = w16(cr); dc[t + 1] = w16(cg); dc[t + 2] = w16(cb); }
       dc[t + 3] = 65535;
     }
-    for (let k = 0, w = kind.attrs; k < w.length; k++) { const A1 = G[w[k][0]], z = w[k][1], d = A1.array, one = [0, 0, 0, 0]; for (let i = 0; i < n; i++) { kind.put(one, o, R.p[i * zp] * up, R.p[i * zp + 1] * up, R.p[i * zp + 2] * up, k); for (let c = 0; c < z; c++) d[(at + i) * z + c] = one[c]; } A1.addUpdateRange(at * z, n * z); A1.needsUpdate = true; }
-    G.position.addUpdateRange(at * 3, n * 3); G.normal.addUpdateRange(at * 4, n * 4); G.color.addUpdateRange(at * 4, n * 4); G.position.needsUpdate = G.normal.needsUpdate = G.color.needsUpdate = true;
+    for (let k = 0, w = kind.attrs; k < w.length; k++) { const A1 = G[w[k][0]], z = w[k][1], d = pad("pa", Float32Array, n * z), one = [0, 0, 0, 0]; for (let i = 0; i < n; i++) { kind.put(one, o, R.p[i * zp] * up, R.p[i * zp + 1] * up, R.p[i * zp + 2] * up, k); for (let c = 0; c < z; c++) d[i * z + c] = one[c]; } writePage(A1, at, d, n * z); }
+    writePage(G.normal, at, dn, n * 4); writePage(G.color, at, dc, n * 4);
     // its triangles by the way they face; a mirrored one turned the right way round
     const flip = o.matrixWorld.determinant() < 0;
     for (let t = 0; t < nt; t++) { let a = R.x ? R.x[t * 3] : t * 3, b = R.x ? R.x[t * 3 + 1] : t * 3 + 1, c = R.x ? R.x[t * 3 + 2] : t * 3 + 2; if (flip) { const s = b; b = c; c = s; } RX[faces(P3, a * 3, b * 3, c * 3)].push(at + a, at + b, at + c); }
@@ -1006,19 +1018,9 @@
       const o = SOON.shift(); if (!o.parent) continue; const s = shapeOf(o.geometry, o.material, true); if (s === undefined && ((o._cbzLw = (o._cbzLw || 0) + 1) < 60)) SOON.push(o);
     }
   }
-  // a sheet that has been written on goes up before it is drawn, one a step: the first look at a new street sent three megabytes of them
-  function sendSheets() {
-    const K = cardList(), C = self.__cbzCard; if (!K || !SH.gl) return;
-    for (const P of PG.all) {
-      if (!P.wet) continue; const G = P.g.attributes, cg = C && C.g, co = C && C.o; P.wet = false; if (C) { C.g = P.g; C.o = null; }
-      try { for (const k in G) { const a = onCard(P.g, k), d = K.get(a); if (!d || d.version !== a.version) K.update(a, SH.gl.ARRAY_BUFFER); } } finally { if (C) { C.g = cg; C.o = co; } }
-      return;
-    }
-  }
   function takeOn() {
-    if (!CBZ.cardUp) sendSheets();
     if (SOON.length) takeSoon(performance.now() + 1.5);
-    if (!PG.wait.length) return; const t0 = performance.now(), until = t0 + (PG.wait.length > 60 ? 3 : 1.2);
+    if (!PG.wait.length || !cardList()) return; const t0 = performance.now(), until = t0 + (PG.wait.length > 60 ? 3 : 1.2);
     let i = 0; const later = []; while (i < PG.wait.length && performance.now() < until) {
       const R = PG.wait[i++], o = R.o; if (o._cbzSt !== R) continue;
       if (R.W) { if (!sameM(R.W, o.matrixWorld.elements)) { o._cbzSt = null; continue; } if (V.frame < R.calm && o.parent) { later.push(R); continue; } }      // (he may be going to move)
@@ -1077,8 +1079,7 @@
   function tidy() {
     for (let i = PG.all.length - 1; i >= 0; i--) {
       const P = PG.all[i]; P.parts.forEach((q) => { if (V.frame - q.seen > FORGET || !inScene(q.o)) leave(q, true); });
-      // (what is on the card is not kept here whole as well: packed when nothing has joined it for a while, sooner when it is full)
-      if (P.parts.size) { if (CBZ.held && CBZ.held.rest && (P.end > PAGE_MAX - 2000 && !P.holes.length || V.frame - P.took > 900)) for (const k in P.g.attributes) CBZ.held.rest(P.g.attributes[k], P.g.attributes[k].itemSize); continue; }
+      if (P.parts.size) continue;
       for (const k in P.g.attributes) freeGL(P.g.attributes[k]); if (P.i) freeGL(P.i); if (P.s) freeGL(P.s); P.g.dispose(); if (P.mesh.parent) P.mesh.parent.remove(P.mesh); PG.all.splice(i, 1); const L = PG.by.get(P.key); L.splice(L.indexOf(P), 1); if (!L.length) PG.by.delete(P.key);
     }
   }
@@ -1100,7 +1101,7 @@
      (It was off in 61: people who walk stood there paler than they are, a red shirt pink, until a list carried the word of their
      material: oddField, words, above. Looked at again close, by day and night: looks/r113/tone1.jpg.) */
   const LET = 16, LV = LET * 3, LW = 1536, LROWS = 128, LMAX = 8192, SHAPE_MAX = 3000;
-  const LT = { tex: { value: null }, d: null, rows: 0, n: 0, by: new WeakMap(), sets: new Map(), used: [], id: 0, lets: 0, all: [], holes: [], ms: 0, msAt: -1 };
+  const LT = { tex: { value: null }, rows: 0, n: 0, by: new WeakMap(), sets: new Map(), used: [], id: 0, lets: 0, all: [], holes: [], ms: 0, msAt: -1 };
   const LOOK_L = { position: 1, normal: 1, color: 1, uv: 1, bodyFx: 1 };
   const soft = (m) => !!(m && m.defines && m.defines.CBZ_SOFT !== undefined);        // (it dissolves before its distance ends, core/sight.js: on a list the row says where that is)
   // the name of the list it belongs to, or null
@@ -1124,9 +1125,23 @@
      older shape was gone. Ranges are named only once the card has it (onUpdate), and no more after it was taken away.
      What nobody has drawn for half a minute gives its place to the next. */
   const LROOM = 256;      // rows of it from the first (4,096 packets, 6 MB): it grew by doubling, in the middle of play, and each time went up whole
-  function table(d, r) {
-    const T = new THREE.DataTexture(d, LW, r, THREE.RGBAIntegerFormat, THREE.UnsignedIntType); T.magFilter = T.minFilter = THREE.NearestFilter; T.generateMipmaps = false; T.name = "shapes";
-    T.onUpdate = function () { T._cbzUp = true; }; T.addEventListener("dispose", function () { T._cbzUp = false; T.clearUpdateRanges(); }); T.needsUpdate = true; return T;
+  /* THE TABLE LIES ON THE CARD AND NOWHERE ELSE: it was kept here as well, twelve megabytes, only to be sent again when it grew. A new
+     shape is written straight into its rows; a table that is too small is copied into a larger one by the card. */
+  function table(r, old, rows) {
+    const R = CBZ.renderer, gl = SH.gl, T = new THREE.DataTexture(null, LW, r, THREE.RGBAIntegerFormat, THREE.UnsignedIntType); T.magFilter = T.minFilter = THREE.NearestFilter; T.generateMipmaps = false; T.name = "shapes";
+    T.source.dataReady = false; T.onUpdate = function () { T._cbzUp = true; }; T.addEventListener("dispose", function () { T._cbzUp = false; }); T.needsUpdate = true; R.initTexture(T);
+    const h = old && R.properties.get(old).__webglTexture; if (h) {
+      const was = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING), fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, h, 0);
+      R.state.bindTexture(gl.TEXTURE_2D, R.properties.get(T).__webglTexture); gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, LW, rows); R.state.unbindTexture(); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, was); gl.deleteFramebuffer(fb);
+    }
+    return T;
+  }
+  // the numbers of k packets into their rows, from packet `at` on
+  function writeShape(at, k, d) {
+    const R = CBZ.renderer, gl = SH.gl, h = R.properties.get(LT.tex.value).__webglTexture, st = R.state, a0 = at * LV * 2, e = (at + k) * LV * 2; if (!h) return false;
+    st.bindTexture(gl.TEXTURE_2D, h); st.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); st.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); st.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); st.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    for (let a = a0; a < e;) { const x = a % LW, y = Math.floor(a / LW), all = x === 0 && e - a >= LW, w = all ? LW : Math.min(LW - x, e - a), H = all ? Math.floor((e - a) / LW) : 1; gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, w, H, gl.RGBA_INTEGER, gl.UNSIGNED_INT, d.subarray((a - a0) * 4, (a - a0 + w * H) * 4)); a += w * H; }
+    st.unbindTexture(); S.bytes += k * LV * 32; return true;
   }
   /* WHO IS NOT DRAWN ANY MORE GIVES HIS PLACE BACK. The table used to be thrown away whole when it was full, and in the next picture
      every shape in sight was written again and the whole of it sent: 236 ms and 94 (Juniper, 24 Dec 2026). */
@@ -1149,6 +1164,7 @@
     for (let i = 0; i < L.length; i++) { const s = L[i]; if (s.X === X && s.U === U && s.F === F && (s.C === C || s.white && C && /~tint/.test(g.name || ""))) { s.seen = V.frame; return s.no || s.wide && m.map ? null : s.pv === P.version ? s : null; } }
     const s = { X: X, C: C, U: U, F: F, pv: P.version, at: 0, k: 0, white: true, no: false, wide: false }, nt = (X ? X.count : P.count) / 3 | 0;
     if (nt > SHAPE_MAX || nt < 1) { s.no = true; L.push(s); return null; }
+    if (!SH.gl || !cardList() || !CBZ.renderer.initTexture) return undefined;      // (there is no card yet)
     /* THREE MILLISECONDS OF NEW SHAPES A PICTURE. A town that comes into view has hundreds; who waits is drawn as himself. */
     if (LT.msAt !== V.frame) { LT.msAt = V.frame; LT.ms = 0; } if (LT.ms > 3 && !CBZ.cardUp) return undefined;
     if (ahead) { let all = true; for (const a of [P, A.normal, X, C, U, F]) if (!want(a)) all = false; if (!all) return undefined; }
@@ -1160,18 +1176,17 @@
     if (s.at < 0) return null;
     s.seen = V.frame; s.L = L; L.push(s); LT.all.push(s); const need = Math.ceil(LT.n * LV * 2 / LW), T0 = LT.tex.value;
     if (need > LT.rows) {
-      let r = Math.max(LROOM, LT.rows); while (r < need) r *= 2; const d = new Uint32Array(LW * r * 4); if (LT.d) d.set(LT.d); LT.d = d; LT.u = new Float32Array(d.buffer); LT.rows = r;
-      LT.tex.value = table(d, r); if (T0) T0.dispose();
+      let r = Math.max(LROOM, LT.rows); while (r < need) r *= 2; const T1 = table(r, T0, LT.rows); LT.rows = r; LT.tex.value = T1; if (T0) T0.dispose();
     }
-    const d = LT.d, df = LT.u, up = unit(P, p), un = unit(A.normal, n), zp = P.itemSize, zn = A.normal.itemSize, uc = C ? unit(C, c) : 1, zc = C ? C.itemSize : 3, uu = U ? unit(U, u) : 1, zu = U ? U.itemSize : 2, uf = F ? unit(F, f) * 255 : 1, zf = F ? F.itemSize : 4, b8 = (v) => Math.max(0, Math.min(255, Math.round((v + 1) * 127.5))), b16 = (v) => Math.max(0, Math.min(65535, Math.round(v * 65535))), by = (v) => Math.max(0, Math.min(255, Math.round(v * uf))), at = (v) => { if (!(v >= -0.5 && v <= 1.5)) s.wide = true; return b16((v + 0.5) / 2); }; let o = s.at * LV * 8;
+    const d = pad("sh", Uint32Array, s.k * LV * 8), df = new Float32Array(d.buffer), up = unit(P, p), un = unit(A.normal, n), zp = P.itemSize, zn = A.normal.itemSize, uc = C ? unit(C, c) : 1, zc = C ? C.itemSize : 3, uu = U ? unit(U, u) : 1, zu = U ? U.itemSize : 2, uf = F ? unit(F, f) * 255 : 1, zf = F ? F.itemSize : 4, b8 = (v) => Math.max(0, Math.min(255, Math.round((v + 1) * 127.5))), b16 = (v) => Math.max(0, Math.min(65535, Math.round(v * 65535))), by = (v) => Math.max(0, Math.min(255, Math.round(v * uf))), at = (v) => { if (!(v >= -0.5 && v <= 1.5)) s.wide = true; return b16((v + 0.5) / 2); }; let o = 0;
     const o0 = o;
     for (let i = 0; i < nt * 3; i++, o += 8) {
       const v = x ? x[i] : i; df[o] = p[v * zp] * up; df[o + 1] = p[v * zp + 1] * up; df[o + 2] = p[v * zp + 2] * up; d[o + 3] = b8(n[v * zn] * un) | b8(n[v * zn + 1] * un) << 8 | b8(n[v * zn + 2] * un) << 16;
       let r = 1, gg = 1, bb = 1; if (C) { r = c[v * zc] * uc; gg = c[v * zc + 1] * uc; bb = c[v * zc + 2] * uc; if (r < 0.999 || gg < 0.999 || bb < 0.999) s.white = false; }
       d[o + 4] = F && zf > 3 ? by(f[v * zf]) | by(f[v * zf + 1]) << 8 | by(f[v * zf + 2]) << 16 | by(f[v * zf + 3]) << 24 : 255 << 24; d[o + 5] = U ? at(u[v * zu] * uu) | at(u[v * zu + 1] * uu) << 16 : 0; d[o + 6] = b16(r) | b16(gg) << 16; d[o + 7] = b16(bb);
     }
-    for (const e = (s.at + s.k) * LV * 8; o < e; o += 8) { d[o] = d[o0]; d[o + 1] = d[o0 + 1]; d[o + 2] = d[o0 + 2]; d[o + 3] = d[o + 4] = d[o + 5] = d[o + 6] = d[o + 7] = 0; }      // (the rest of the last packet: triangles of no size)
-    const T = LT.tex.value; if (T === T0) { if (T._cbzUp) for (let a = s.at * LV * 8, e = (s.at + s.k) * LV * 8; a < e;) { const end = Math.min(e, (Math.floor(a / (LW * 4)) + 1) * LW * 4); T.addUpdateRange(a, end - a); a = end; } T.needsUpdate = true; }
+    for (const e = s.k * LV * 8; o < e; o += 8) { d[o] = d[o0]; d[o + 1] = d[o0 + 1]; d[o + 2] = d[o0 + 2]; d[o + 3] = d[o + 4] = d[o + 5] = d[o + 6] = d[o + 7] = 0; }      // (the rest of the last packet: triangles of no size)
+    writeShape(s.at, s.k, d);
     LT.ms += performance.now() - t0; return s.wide && m.map ? null : s;
   }
   const LET_PARS = "attribute float aV;\nattribute vec2 aLet;\nuniform highp usampler2D uShapes;\nuniform highp sampler2D uRows;\n";
@@ -1389,7 +1404,7 @@
     if (o.isInstancedMesh) return packPool(o);
     const g = o.geometry, X = g.index, n = X ? X.count : 0;
     const u = o.userData;
-    if (u && u.packPage) { const P = u.packPage, B = P.box, x = (B.min.x + B.max.x) / 2, y = (B.min.y + B.max.y) / 2, z = (B.min.z + B.max.z) / 2; anyway(); if (!P.parts.size || P.want !== V.frame && (ask5(x, y, z, Math.hypot(B.max.x - x, B.max.y - y, B.max.z - z), 1e6), !seen(true, false))) { P.no = V.frame; S.skipped++; return true; } for (const k in P.g.attributes) onCard(P.g, k); P.last = V.frame; P.g.drawRange.count = 0; return false; }
+    if (u && u.packPage) { const P = u.packPage, B = P.box, x = (B.min.x + B.max.x) / 2, y = (B.min.y + B.max.y) / 2, z = (B.min.z + B.max.z) / 2; anyway(); if (!P.parts.size || P.want !== V.frame && (ask5(x, y, z, Math.hypot(B.max.x - x, B.max.y - y, B.max.z - z), 1e6), !seen(true, false))) { P.no = V.frame; S.skipped++; return true; } if (!pageThere(P)) { P.no = V.frame; return true; } P.last = V.frame; P.g.drawRange.count = 0; return false; }
     if (u && u.packLets) { const Z = u.packLets; Z.g.instanceCount = 0; if (Z.used < V.frame - 90) { Z.no = V.frame; return true; } return false; }      // (filled when all have been asked)
     if (o._cbzSt !== null && STAND()) { if (standing(o, g)) return true; if (o._cbzSt && o._cbzSt.wait) return tiny(o, g); }
     if (u && u.packIn && u.packIn.parent === o.parent) { S.skipped++; return true; }      // (one mesh stands for it here)
