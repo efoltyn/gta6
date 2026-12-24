@@ -303,7 +303,7 @@
     for (const c of L) {
       // she has been round with paste and a roll the morning after the first night nobody knew
       if (!c.post && !c.tore && c.st === "open" && c.nights > 0 && h < 0 && hyp(P.pos, c) < 200) { c.post = postFor(c) || { none: 1 }; save(); }
-      const q = c.post, want = q && !q.none && !c.tore && (c.st !== "closed" || n - c.went < 4) && hyp(P.pos, q) < (UP.has(c) ? 95 : 70); if (want && !UP.has(c)) hang(c); else if (!want && UP.has(c)) unhang(c);
+      const q = c.post, want = q && !q.none && !c.tore && (c.st !== "closed" || n - c.went < 4) && hyp(P.pos, q) < (UP.has(c) ? 95 : 70); if (want && !UP.has(c)) { if (photographed(c)) hang(c); } else if (!want && UP.has(c)) unhang(c);
     }
   }
   function takeDown(c) { if (!c || !c.post || c.post.none) return false; unhang(c); c.tore = 1; save(); if (CBZ.sfx) CBZ.sfx("pickup"); return true; }

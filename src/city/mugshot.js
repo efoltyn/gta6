@@ -33,12 +33,18 @@
    would cost another ~1.3s hitch and another of the browser's ~16 GL
    contexts). Only if charpanel never loaded do we build our own. The frame is
    blitted onto a 2D canvas with a backdrop, so the result is a photo card.
-   Both handles are SYNCHRONOUS:
+   NOBODY WAITS FOR IT. A new face is a body, clothes, programs to link and a
+   picture to come back off the card: 732 ms in one step when a contract was
+   bound (looks/tour/gc2, 24 Dec 2026). It is taken a step a frame, whoever asks:
 
-     CBZ.cityMugshotCanvas(spec, opts) -> <canvas>   (drawImage it anywhere:
-                                                      a cork board, a HUD, a
-                                                      canvasTexLive texture)
-     CBZ.cityMugshot(spec, opts)       -> data: URL  (an <img> on the phone)
+     CBZ.cityMugshotOrder(spec, opts)  -> { ask(fn), url, canvas }
+                                          the look is taken down now, the picture
+                                          when somebody asks: fn(url, canvas), once,
+                                          at once if it is there ("" and null: there
+                                          will be none). url: a data: URL, for an
+                                          <img> on the phone; canvas: draw it anywhere
+     CBZ.cityMugshotCanvas(spec, opts) -> the <canvas> if it has been taken, else
+                                          null (and it is being taken)
 
    spec: { ped }                       — the usual call: photograph this body
          { outfit, skin, hair, hairStyle, build, age, cap, shortSleeve }
@@ -237,17 +243,6 @@
     if (!(H > 0.05)) return null;
     return { x: (b.min.x + b.max.x) / 2, z: (b.min.z + b.max.z) / 2, top: b.max.y + H * 0.42, bot: b.min.y - H * 1.12 };
   }
-  function shoot(L, w, h, how, clear) {
-    const B = booth();
-    if (!B) return null;
-    const rig = (B.rig && B.bodySig === bodySigOf(L)) ? B.rig : buildRig(B, L);
-    if (!rig) return null;
-    wear(rig, L); aim(B, rig, w, h, how);
-    B.rend.setSize(w, h, false);
-    B.rend.render(B.scene, B.cam);
-    renders++;
-    return card(B.rend.domElement, w, h, clear);   // same tick — the buffer is still live
-  }
   function aim(B, rig, w, h, how) {
     // a calm standing 3/4 — the fit reads, the face reads, nothing is posed
     rig.group.rotation.y = -0.34;
@@ -302,13 +297,6 @@
     while (cache.length > CACHE_MAX) cache.shift();
     return e;
   }
-  function entry(spec, opts) {
-    if (CFG.CITY_MUGSHOT === false) return null;
-    const O = orderOf(spec, opts), hit = kept(O.sig);
-    if (hit) return hit;
-    const canvas = shoot(O.L, O.w, O.h, O.how, O.clear);
-    return canvas ? keep(O.sig, canvas) : null;
-  }
 
   /* ---------------- one after the other, a step a frame ----------------- */
   const LINE = [], NEVER = new Map(); let turn = null, worst = 0, worstAt = 0;
@@ -336,15 +324,40 @@
     const cv = card(im, O.w, O.h, O.clear); if (im.close) im.close();
     return cv;
   }
-  CBZ.cityMugshotSoon = function (spec, opts) {
+  CBZ.cityMugshotSoon = function (spec, opts) { return CFG.CITY_MUGSHOT === false || broken ? false : soon(orderOf(spec, opts)); };
+  function soon(O) {
     if (CFG.CITY_MUGSHOT === false || broken) return false;
-    const O = orderOf(spec, opts), hit = kept(O.sig); if (hit) return hit.canvas;
+    const hit = kept(O.sig); if (hit) return hit.canvas;
     const no = NEVER.get(O.sig); if (no != null && clock() - no < 60000) return false;
     if (!(turn && turn.O.sig === O.sig) && !LINE.some(function (q) { return q.sig === O.sig; })) { LINE.push(O); if (LINE.length > 12) LINE.shift(); }
     return null;
+  }
+  const FOR = [];                                  // orders somebody waits for: { O, fns, url, canvas, done }
+  CBZ.cityMugshotOrder = function (spec, opts) {
+    const H = { O: null, fns: [], url: "", canvas: null, done: false };
+    try { H.O = CFG.CITY_MUGSHOT === false || broken ? null : orderOf(spec, opts); } catch (e) { H.O = null; }
+    H.ask = function (fn) {
+      if (H.done || !H.O) { if (fn) fn(H.url, H.canvas); return H; }
+      if (fn) H.fns.push(fn); if (FOR.indexOf(H) < 0) FOR.push(H);
+      return H;
+    };
+    return H;
   };
+  function served(H) { H.done = true; for (const f of H.fns.splice(0)) try { f(H.url, H.canvas); } catch (e) { if (window.console) console.warn("[mugshot]", e); } }
+  function serve() {
+    for (let i = FOR.length - 1; i >= 0; i--) {
+      const H = FOR[i], c = soon(H.O); if (c === null) continue;
+      FOR.splice(i, 1); H.canvas = c || null; if (!c) { served(H); continue; }
+      const e = kept(H.O.sig);
+      if (e.url) { H.url = e.url; served(H); continue; }
+      // (its letters are written elsewhere, not in this step: toDataURL was 27 ms)
+      const end = function (u) { e.url = H.url = u || ""; served(H); };
+      if (!c.toBlob || typeof FileReader === "undefined") { end(try_(function () { return c.toDataURL("image/png"); }, "")); continue; }
+      c.toBlob(function (b) { if (!b) { end(""); return; } const r = new FileReader(); r.onload = function () { end(String(r.result)); }; r.onerror = function () { end(""); }; r.readAsDataURL(b); }, "image/png");
+    }
+  }
   // (behind the card there is time: whoever is on a television in sight as it goes has had his picture taken)
-  function step() { const t0 = clock(); do one(); while (CBZ.cardUp && (turn || LINE.length) && clock() - t0 < 12); }
+  function step() { if (FOR.length) serve(); const t0 = clock(); do one(); while (CBZ.cardUp && (turn || LINE.length) && clock() - t0 < 12); }
   function one() {
     if (!turn) { if (!LINE.length) return; const O = LINE.shift(); turn = { O: O, it: sitting(O) }; }
     const t = clock(); let q; try { q = turn.it.next(); } catch (e) { q = { done: true, value: null }; if (window.console) console.warn("[mugshot]", e); }
@@ -361,16 +374,7 @@
     CBZ.cityMugshotSoon({}, { w: 220, h: 260, frame: "bust", clear: true });
   }, true);
 
-  CBZ.cityMugshotCanvas = function (spec, opts) {
-    const e = entry(spec, opts);
-    return e ? e.canvas : null;
-  };
-  CBZ.cityMugshot = function (spec, opts) {
-    const e = entry(spec, opts);
-    if (!e) return null;
-    if (!e.url) e.url = try_(function () { return e.canvas.toDataURL("image/png"); }, "") || "";
-    return e.url || null;
-  };
+  CBZ.cityMugshotCanvas = function (spec, opts) { return CBZ.cityMugshotSoon(spec, opts) || null; };
   // what is this body wearing, in words — the caption under the picture.
   CBZ.cityMugshotWearing = function (spec) {
     const rec = (spec && spec.outfit) || ((spec && spec.ped && CBZ.cityOutfitOf)

@@ -764,12 +764,13 @@
     photograph(op.id, p);
   }
   function photograph(key, p) {
-    if (RT.photos[key] || !p) return RT.photos[key] || "";
-    let ph = "", wr = null;
-    if (CBZ.cityMugshot) { try { ph = CBZ.cityMugshot({ ped: p }) || ""; } catch (e) { ph = ""; } }
+    if (RT.photos[key] || RT.photos[key + ":order"] || !p) return RT.photos[key] || "";
+    let wr = null;
     if (CBZ.cityMugshotWearing) { try { wr = CBZ.cityMugshotWearing({ ped: p }) || null; } catch (e) {} }
-    RT.photos[key] = ph; RT.photos[key + ":wear"] = wr;
-    return ph;
+    RT.photos[key + ":wear"] = wr;
+    // (taken a step a frame, city/mugshot.js; whoever shows it asks photoOf each time. The last who was photographed under this name is the one)
+    if (CBZ.cityMugshotOrder) { const H = RT.photos[key + ":order"] = CBZ.cityMugshotOrder({ ped: p }); H.ask(function (url) { if (RT.photos[key + ":order"] !== H) return; RT.photos[key] = url || ""; delete RT.photos[key + ":order"]; if (url) boardDirty(); }); }
+    return RT.photos[key] || "";
   }
   function photoOf(key) { return RT.photos[key] || ""; }
 
@@ -1216,7 +1217,7 @@
     let con = null;
     try { con = CBZ.hitmanBind(0, { minDist: 70, male: true, salt: (arc().street | 0) + 3 }); } catch (e) { con = null; }
     const S = markOf(con); if (!S) return null;
-    RT.photos.street = con.photo || "";
+    RT.photos.street = ""; if (CBZ.hitmanPhoto) CBZ.hitmanPhoto(con, function () { if (RT.street && RT.street.con === con) { RT.photos.street = con.photo || ""; boardDirty(); } });
     RT.photos["street:wear"] = con.wearing || null;
     RT.street = S;
     return S;
@@ -1224,11 +1225,11 @@
   // somebody off the street with a price on him: his work, his bed, his picture (the opening's, and city/hitman_m_small.js)
   function markOf(con) {
     if (!con || !con.ped) return null;
-    const p = con.ped;
+    const p = con.ped; if (CBZ.hitmanPhoto) CBZ.hitmanPhoto(con);
     p._hitMark = true; p._campaignTarget = true; p._agencyMark = true;
     const work = workLotOf(p);
     let home = null; try { home = CBZ.cityHomeOf ? CBZ.cityHomeOf(p) : null; } catch (e) { home = null; }
-    return { con: con, ped: p, name: con.name || p.name || "him", work: work, home: home && home.cx != null ? home : null, photo: con.photo || "", wear: con.wearing || null, identified: false, idT: 0, kills: { civ: 0, guard: 0 }, dead: false };
+    return { con: con, ped: p, name: con.name || p.name || "him", work: work, home: home && home.cx != null ? home : null, get photo() { return con.photo || ""; }, wear: con.wearing || null, identified: false, idT: 0, kills: { civ: 0, guard: 0 }, dead: false };
   }
   function streetFile(S, o) {
     S = S || RT.street; if (!S) return null; o = o || {};

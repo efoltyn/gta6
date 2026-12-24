@@ -715,6 +715,12 @@
     return next;
   }
 
+  // the photograph of the man on the card has come (city/hitman.js): the same card, no second buzz
+  function setMissionPhoto(id, url) {
+    if (!state.mission || state.mission.id !== textOf(id, "") || !safePhoto(url)) return;
+    state.mission.photo = safePhoto(url); render();
+  }
+
   // ---- V2 banner machine ------------------------------------------------------
   // One banner on screen at a time (real-phone feel), and ONLY inside the
   // raised phone's glass (owner rule: nothing renders beside the stowed
@@ -1699,6 +1705,7 @@
 
   const api = {
     setMission: setMission,
+    setMissionPhoto: setMissionPhoto,
     notify: notify,
     phoneNotify: phoneNotify,
     say: say,
