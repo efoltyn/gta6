@@ -2204,7 +2204,7 @@
           { x: cv.pos.x - ux * half, y: 0.95, z: cv.pos.z - uz * half },
           { x: ux, y: -0.15, z: uz },                    // the metal moves AWAY from the blast
           Math.min(34, 4 + sev * 30),
-          { vel: { x: -ux * 6 * sev, z: -uz * 6 * sev } });
+          { vel: { x: -ux * 6 * sev, z: -uz * 6 * sev }, soon: true });      // (the metal follows a panel at a time: crashdeform.js)
       } catch (e) {}
     }
     // (2) THE GLASS. A pressure wave takes the windows before it takes the

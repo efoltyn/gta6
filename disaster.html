@@ -695,7 +695,7 @@ document.body.appendChild(b);}}catch(e){}})();
      of typed arrays (position, clip, look, affiliation, alive/hurt/dead). It
      draws through crowdgpu.js, takes every blast, round, car and nuke through
      one damage path, and counts the dead for the news. After crowdgpu. -->
-<script src="src/entities/crowdstore.js?v=res1224c"></script>
+<script src="src/entities/crowdstore.js?v=res1224c+blast1224"></script>
 <!-- CBZ.verbs: THE ONE library of what two people do to each other with their
      hands, for every game: grab, carry, throw, shove, tackle, cuff, frisk,
      drag, escort, choke, shield, mug (verbs.js), the bodies both of them wear
@@ -1526,11 +1526,11 @@ document.body.appendChild(b);}}catch(e){}})();
      (CBZ.volNoise) that city/nukefx.js also marches. Before crashfx (its
      blasts and fires draw through it) and nukefx (reads the atlas). -->
 <script src="src/systems/volfx.js?v=warm1220+impact1220b+real78624c"></script>
-<script src="src/city/crashfx.js?v=perf1224v+blasts1214+fix1214+impact1220b+mem1220j+mem1220k+mem1220n+real785e1d+warm1222+blood1224d+brk1224"></script>
+<script src="src/city/crashfx.js?v=perf1224v+blasts1214+fix1214+impact1220b+mem1220j+mem1220k+mem1220n+real785e1d+warm1222+blood1224d+brk1224+blast1224"></script>
 <!-- city/enginebay.js: the hood cut out of the body and the engine bay under it.
      Before crashdeform.js, whose crashes open it. -->
 <script src="src/city/enginebay.js?v=r60d+crash1222+warm1222"></script>
-<script src="src/city/crashdeform.js?v=perf1224w+mem1220b+mem1220j+front1220+engine1222+crash1222"></script>
+<script src="src/city/crashdeform.js?v=perf1224w+mem1220b+mem1220j+front1220+engine1222+crash1222+blast1224"></script>
 <!-- the lamps, mirrors, bumpers, doors and wheels a crash takes off, as you see them. After crashdeform.js. -->
 <script src="src/city/crashparts.js?v=r42a+chop1222"></script>
 <script src="src/city/emergencykit.js?v=r42a+mem1220b"></script>
@@ -1651,7 +1651,7 @@ document.body.appendChild(b);}}catch(e){}})();
      building damage ledger (INTACT→SCARRED→WOUNDED→BURNING→CRITICAL→COLLAPSING→
      RUBBLE). nukefx + aircraftimpact register FX/consumers by name.
      MUST precede strategic.js, which now routes its B-2/nuke through the bus. -->
-<script src="src/systems/impactbus.js?v=big1225"></script>
+<script src="src/systems/impactbus.js?v=big1225+blast1224"></script>
 <!-- HOW BUILDINGS BREAK. The ONE structural model for every building in
      every game: the first hit cuts the building (lazily, in frame slices)
      along its own storey lines and window piers into chunks of its real
@@ -1703,7 +1703,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- the man at the lit window (city/windowman.js) -->
 <script src="src/city/windowman.js?v=res1224c"></script>
 <!-- somebody waits for whoever you killed (city/missed.js) -->
-<script src="src/city/missed.js?v=perf1224h"></script>
+<script src="src/city/missed.js?v=perf1224h+blast1224"></script>
 <!-- who speaks to a new man: the collector, the man with an errand, whoever wants the price on his head (city/firstpeople.js) -->
 <script src="src/city/firstpeople.js?v=chr1222-nb27"></script>
 <!-- the Executive's way back up (city/comeback.js) -->
@@ -2142,7 +2142,7 @@ document.body.appendChild(b);}}catch(e){}})();
      always-updater is in the sort -->
 <!-- projected decals: blood cut out of the struck mesh's own triangles (cars) -->
 <script src="src/systems/surfacedecal.js?v=fc1228"></script>
-<script src="src/systems/gore.js?v=perf1224j+corpse1213b+fix1214+mem1220e+mem1220l+blood1224b+sea1224f+blood1225a"></script>
+<script src="src/systems/gore.js?v=perf1224j+corpse1213b+fix1214+mem1220e+mem1220l+blood1224b+sea1224f+blood1225a+blast1224"></script>
 <!-- the attackers' teeth (systems/dentition.js): every family's dental arch
      from real anatomy, or the attacker's own built body; wounds.js strikes
      each tooth against the bitten body. Before wounds.js. -->

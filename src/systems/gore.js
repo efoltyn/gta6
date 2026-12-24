@@ -5376,7 +5376,8 @@
     try { ref.updateWorldMatrix(true, true); } catch (e) { /* matrices as they are */ }
     for (let i = 0; i < _fMeshes.length; i++) {
       _fHits.length = 0;
-      try { _fMeshes[i].raycast(_fRay, _fHits); } catch (e) { _fMeshes.length = 0; _fHits.length = 0; return -1; }
+      // (asked only where the ray goes, core/losgrid.js: a house front was 80 to 120 ms of triangles for one drop, looks/tour/sh)
+      try { if (CBZ.rayMesh) CBZ.rayMesh(_fMeshes[i], _fRay, _fHits); else _fMeshes[i].raycast(_fRay, _fHits); } catch (e) { _fMeshes.length = 0; _fHits.length = 0; return -1; }
       for (let k = 0; k < _fHits.length; k++) if (_fHits[k].distance < best) { best = _fHits[k].distance; bh = _fHits[k]; }
     }
     _fHits.length = 0; _fMeshes.length = 0;
