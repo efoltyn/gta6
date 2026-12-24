@@ -148,6 +148,7 @@
     return !c || !c._cbzTexRefs || c.isConnected ? null : cappedDims(c.width, c.height, !!c._cbzKeepSize, c._cbzRead);
   }
   self.__cbzTexImage = function (t) {
+    const K = t._cbzPack ? unpacked(t) : null; if (K) { t._cbzUpW = K.width; t._cbzUpH = K.height; return K; }
     const c = t.image, d = t._cbzLazy || t._cbzLive ? null : cardDims(t);
     if (!d) return c;
     t._cbzUpW = d[0]; t._cbzUpH = d[1];
@@ -491,9 +492,10 @@
       configurable: true, enumerable: true,
       get: function () {
         if (!cv) {
+          const t0 = performance.now();
           if (!job) begin();
           if (job.it) { try { while (!job.it.next().done) {} } catch (e) { console.error("[lazy canvas]", t.name || "", e); } }
-          end();
+          end(); t._cbzPaintMs = performance.now() - t0;
         }
         return cv;
       },
@@ -522,6 +524,132 @@
     }
     return t;                                 // (CanvasTexture's constructor flagged it for upload)
   };
+  /* ---- THE CARD'S SHELF -----------------------------------------------------
+     Eli, 2026-12-24: "walk into stores and interact with shit and find what crashes the game". Eleven stores took the
+     pictures on the card from 270 to 440 and not one ever left: a sign, a menu, a poster is uploaded the first time it is
+     drawn and lay there for the rest of the run, wherever its shop is by now. Every place adds to that, in either world.
+     One rule for all of them, whoever painted: A PICTURE NOBODY HAS DRAWN FOR A WHILE LEAVES THE CARD. How long is by how
+     much lies there undrawn: over IDLE_MB the longest undrawn go first (none drawn within SOON_S), and past IDLE_S all do.
+     HOW IT COMES BACK, whole and in the frame that draws it: one that holds what it was made of (bytes, an image, an intact
+     canvas) is uploaded again. All others are read off the card before they go, without waiting for it (a fence), and kept
+     packed: rows of equal pixels, which is what a sign is made of, a tenth or so of what they weighed, and unpacked in
+     under a millisecond. One that does not pack (a photograph, noise) and can be painted again quickly is painted again;
+     one that cannot stays. A picture painted anew forgets its packed copy (its version moved on).
+       CBZ.cardShelf.stats()   what lies there, what is packed, what stays because it cannot go */
+  const ROOM = { phone: [32, 75, 12], tablet: [64, 120, 20], desktop: [192, 240, 40] }[CBZ.deviceClass] || [192, 240, 40];
+  const IDLE_MB = ROOM[0], IDLE_S = ROOM[1], SOON_S = ROOM[2], SHELF_MAX = 1024 * 1024;
+  const shelf = new Set(), ages = [];            // (weak: who is forgotten is three's to delete)
+  const SH = { out: 0, outMB: 0, back: 0, packed: 0, packMB: 0, tooRich: 0 };
+  self.__cbzTexIn = function (t) { if (okWR && !t.isRenderTargetTexture && !t._cbzShelf) { t._cbzShelf = true; shelf.add(new WeakRef(t)); } };
+  // three asks for a picture to upload
+  self.__cbzTexAsk = function (t) { return t._cbzPack && unpacked(t) || t.image; };
+  /* rows as they lie on the card (the lowest first where the picture was turned over on its way up): words of a run or of
+     loose pixels, each behind its count (x 2, + 1 for a run). null: it does not get smaller than two fifths */
+  function pack(px, w, h) {
+    const P = new Uint32Array(px.buffer, px.byteOffset, w * h), N = P.length, max = (N * 0.4) | 0, out = new Uint32Array(max + 4); let o = 0, i = 0;
+    while (i < N) {
+      const c = P[i]; let j = i + 1; while (j < N && P[j] === c) j++;
+      if (j - i > 2 || j === N) { if (o + 2 > max) return null; out[o++] = (j - i) * 2 + 1; out[o++] = c; i = j; continue; }
+      const at = o++; const from = i;
+      while (i < N && !(i + 2 < N && P[i] === P[i + 1] && P[i] === P[i + 2])) { if (o >= max) return null; out[o++] = P[i++]; }
+      out[at] = (i - from) * 2;
+    }
+    return out.slice(0, o);
+  }
+  function unpackTo(K, P) { const Z = K.z; let o = 0; for (let i = 0; i < Z.length;) { const n = Z[i++], k = n >>> 1; if (n & 1) { P.fill(Z[i++], o, o + k); } else { P.set(Z.subarray(i, i + k), o); i += k; } o += k; } }
+  // what goes up again: whole rows, turned back if the way up turns them. (one at a time: three asks for it three times in one upload)
+  let lastT = null, lastK = null;
+  function unpacked(t) {
+    const K = t._cbzPack;
+    if (K.v !== t.version) { drop(t); return null; }
+    if (lastT === t) return lastK;
+    const im = typeof ImageData === "function" ? new ImageData(K.w, K.h) : { width: K.w, height: K.h, data: new Uint8ClampedArray(K.w * K.h * 4) }, P = new Uint32Array(im.data.buffer);
+    unpackTo(K, P);
+    if (t.flipY) { const w = K.w, row = new Uint32Array(w); for (let a = 0, b = (K.h - 1) * w; a < b; a += w, b -= w) { row.set(P.subarray(a, a + w)); P.copyWithin(a, b, b + w); P.set(row, b); } }
+    lastT = t; lastK = im; SH.back++;
+    return im;
+  }
+  function drop(t) { if (t._cbzPack) { SH.packed--; SH.packMB -= t._cbzPack.z.length * 4 / 1048576; t._cbzPack = null; } if (lastT === t) lastT = lastK = null; }
+  CBZ.texUnpacked = function (t) { return t && t._cbzPack ? unpacked(t) : null; };
+  function dimsOf(t, p) {
+    if (p.__cbzW > 0) return [p.__cbzW, p.__cbzH];                // (as three sent it)
+    if (t._cbzUpW) return [t._cbzUpW, t._cbzUpH]; if (t._cbzLazyW) return [t._cbzLazyW, t._cbzLazyH]; if (t._cbzFreed && t._cbzW) return [t._cbzW, t._cbzH];
+    const im = t.image; return im && im.width > 0 && im.height > 0 ? [im.width, im.height] : [0, 0];
+  }
+  const mips = (t) => t.generateMipmaps !== false && t.minFilter !== THREE.LinearFilter && t.minFilter !== THREE.NearestFilter;
+  // does it bring its own picture back? (a self-painter too, but he takes his time: 2)
+  function own(t) { if (t._cbzLive) return 1; if (t._cbzLazy) return 2; return reuploadable(t) ? 1 : 0; }
+  let asking = null, fb = null, turnN = 0, wait = [];
+  function leave(t, q) { THREE.Texture.prototype.dispose.call(t); SH.out++; SH.outMB += q; if (lastT === t) lastT = lastK = null; }
+  const usedOf = (R, t) => { const p = R.properties.get(t); return p && p.__webglInit ? p : null; };
+  // one is read off the card: asked for now, fetched when the card has it
+  function read(R, gl, t, p, d) {
+    if (R.getRenderTarget() || !gl.fenceSync || t.format !== THREE.RGBAFormat || t.type !== THREE.UnsignedByteType || t.premultiplyAlpha) return false;
+    if (!fb) fb = gl.createFramebuffer();
+    R.state.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, p.__webglTexture, 0);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) { R.state.bindFramebuffer(gl.FRAMEBUFFER, null); t._cbzRich = t.version; return false; }
+    const buf = gl.createBuffer(); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf); gl.bufferData(gl.PIXEL_PACK_BUFFER, d[0] * d[1] * 4, gl.STREAM_READ);
+    gl.readPixels(0, 0, d[0], d[1], gl.RGBA, gl.UNSIGNED_BYTE, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
+    R.state.bindFramebuffer(gl.FRAMEBUFFER, null);
+    asking = { t: t, buf: buf, d: d, v: t.version, h: p.__webglTexture, n: 0, f: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) }; gl.flush();
+    return true;
+  }
+  function fetch(R, gl) {
+    const Q = asking; if (++Q.n < 3) return;
+    const s = gl.clientWaitSync(Q.f, 0, 0); if (s === gl.TIMEOUT_EXPIRED && Q.n < 240) return;
+    asking = null; gl.deleteSync(Q.f);
+    const t = Q.t, p = usedOf(R, t), ok = s !== gl.TIMEOUT_EXPIRED && s !== gl.WAIT_FAILED && p && t.version === Q.v && p.__webglTexture === Q.h;
+    if (ok) {
+      const px = new Uint8Array(Q.d[0] * Q.d[1] * 4); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, Q.buf); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, px); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      const z = pack(px, Q.d[0], Q.d[1]);
+      if (z) { drop(t); t._cbzPack = { z: z, w: Q.d[0], h: Q.d[1], v: t.version }; SH.packed++; SH.packMB += z.length * 4 / 1048576; }
+      else { t._cbzRich = t.version; SH.tooRich++; }
+    }
+    gl.deleteBuffer(Q.buf);
+  }
+  // every few frames one picture: read, or gone
+  function put(R, gl) {
+    if (asking) { fetch(R, gl); return; }
+    while (wait.length) {
+      const t = wait.pop().deref(), p = t && usedOf(R, t); if (!p || !(p.__cbzUsed < soonF)) continue;
+      const d = dimsOf(t, p), mb = d[0] * d[1] * 4 * (mips(t) ? 4 / 3 : 1) / 1048576, o = own(t);
+      if (t._cbzPack && t._cbzPack.v === t.version || o === 1) { leave(t, mb); return; }
+      if (t._cbzRich === t.version) { if (o === 2 && !(t._cbzPaintMs > 4)) { leave(t, mb); return; } continue; }
+      if (read(R, gl, t, p, d)) return;
+      if (o === 2 && !(t._cbzPaintMs > 4)) { leave(t, mb); return; }
+    }
+  }
+  // (every two seconds: who has lain there how long. Time in play only: a menu or a sleeping phone draws nothing)
+  let soonF = -1, lastLook = 0;
+  function look(R) {
+    const now = performance.now() / 1000, f = R.info.render.frame; if (now - lastLook > 6) ages.length = 0; lastLook = now;
+    ages.push([now, f]); while (ages.length > 2 && now - ages[1][0] > IDLE_S) ages.shift();
+    const old = now - ages[0][0] >= IDLE_S ? ages[0][1] : -1; soonF = -1; for (let i = 0; i < ages.length; i++) if (now - ages[i][0] >= SOON_S) soonF = ages[i][1];
+    const L = []; let mb = 0, all = 0, n = 0, stuck = 0;
+    for (const w of shelf) {
+      const t = w.deref(); if (!t) { shelf.delete(w); continue; }
+      const p = usedOf(R, t); if (!p) { t._cbzShelf = false; shelf.delete(w); continue; }        // (it left some other way; three says when it is back)
+      if (t.isDataArrayTexture || t.isData3DTexture || t.isCubeTexture || t.isDepthTexture || t.isVideoTexture || t.isCompressedTexture || t.isExternalTexture || t.isFramebufferTexture || t.mipmaps && t.mipmaps.length) continue;
+      if (t._cbzStay || t.isDataTexture && !(t.image && t.image.data)) continue;                 // (a sheet somebody writes into on the card itself: entities/pedinstance.js, or one the card has alone)
+      const d = dimsOf(t, p), px = d[0] * d[1], m = px * 4 * (mips(t) ? 4 / 3 : 1) / 1048576; n++; all += m;
+      if (!px || px > SHELF_MAX || !(p.__cbzUsed < soonF)) continue;
+      if (t._cbzRich === t.version && !(own(t) === 1 || own(t) === 2 && !(t._cbzPaintMs > 4))) { stuck += m; continue; }
+      mb += m; L.push([p.__cbzUsed, m, w]);
+    }
+    SH.n = n; SH.mb = all; SH.idleMB = mb; SH.stuckMB = stuck;
+    L.sort((a, b) => a[0] - b[0]); wait.length = 0;
+    for (let i = 0; i < L.length && (L[i][0] < old || mb > IDLE_MB); i++) { wait.push(L[i][2]); mb -= L[i][1]; }
+    wait.reverse();
+  }
+  if (CBZ.onAlways && okWR) CBZ.onAlways(999.97, function () {
+    if (CFG.TEX_FREE === false || CFG.TEX_SHELF === false) return;
+    const R = CBZ.renderer, g = CBZ.game; if (!R || !R.properties || !R.getContext || !g || g.state !== "playing" || CBZ.cardUp) return;
+    const gl = R.getContext(); if (!gl || gl.isContextLost()) return;
+    if (++turnN % 120 === 0) look(R); else if ((asking || wait.length) && (turnN & 1)) put(R, gl);
+  });
+  CBZ.cardShelf = { stats: function () { return Object.assign({}, SH, { waiting: wait.length + (asking ? 1 : 0) }); }, look: function () { look(CBZ.renderer); }, pack: pack, unpackTo: unpackTo };
   /* CBZ.liveCanvas(w, h): A LIVE BOARD (a tally, a roster, a video wall) whose
      canvas does not exist until somebody draws on it or the board is first
      drawn. The shape every board already used: { canvas, cc, tex, w, h,

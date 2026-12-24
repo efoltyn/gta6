@@ -50,9 +50,9 @@
     return{x:(w||p).x,z:(w||p).z,name:p.name,sheriff:p,full:!w||mine(p,false).length+(RUNS.some(r=>r.p===p&&r.phase==="go")?2:0)>=OUT[Math.max(0,Math.min(5,stars|0))],
       lot:{cx:w?w.x-w.nx:l.cx,cz:w?w.z-w.nz:l.cz,building:{door:{x:p.x,z:p.z,nx:l.door.nx,nz:l.door.nz},h:4.2}}};
   };
-  /* EVERY COUNTRY ITS OWN POLICE: what they are called, the shirt, the trousers (16: Kesh's, on the other side of the fence) */
+  /* EVERY COUNTRY ITS OWN POLICE: what they are called, the shirt, the trousers (the last: Kesh's, on the other side of the fence) */
   const FORCE=[["Federal officer",0x3d5a8c,0x1b2a44],["Salt ranger",0xb9734f,0x4a3a30],["Valley warden",0x4d7a54,0x2d3a2e],["Constable",0x8fb4d4,0x26334a],["Harbour guard",0x23376b,0x16203c],["Gendarme",0x1f8a88,0x20303a],["Military police",0x5d6b75,0x24282c],["Oil police",0xd0a53a,0x1f1f20],
-    ["Territory ranger",0xa03038,0x1d1c1e],["Union marshal",0x7a2f3f,0x33302e],["Wells warden",0xd98a3c,0x27324f],["Bend watchman",0xa06a40,0x2a2522],["Port guard",0xe6e2d6,0x0f5f66],["Orchard warden",0x86a94c,0x4a4030],["City officer",0x6f63a8,0x272545],["Compact ranger",0x55632f,0x2e3222],["Border soldier",0xc2a878,0x8a744c]],UNI=[];
+    ["Territory ranger",0xa03038,0x1d1c1e],["Union marshal",0x7a2f3f,0x33302e],["Wells warden",0xd98a3c,0x27324f],["Bend watchman",0xa06a40,0x2a2522],["Port guard",0xe6e2d6,0x0f5f66],["Orchard warden",0x86a94c,0x4a4030],["City officer",0x6f63a8,0x272545],["Compact ranger",0x55632f,0x2e3222],["Island constable",0xcfd8dc,0x23405c],["Border soldier",0xc2a878,0x8a744c]],UNI=[];
   function uniform(i){if(UNI[i])return UNI[i];const K=C.cityOutfitCatalog&&C.cityOutfitCatalog(),b=K&&K.sheriff,f=FORCE[i];if(!b||!f)return null;const d=f[2];return UNI[i]=Object.assign({},b,{name:f[0]+"'s uniform",capColor:d,colors:Object.assign({},b.colors,{torso:f[1],arms:f[1],collar:d,legs:d})});}
   F.forceName=i=>FORCE[i]?FORCE[i][0]:"Deputy";
   F.deputize=(c,st)=>{const i=(st.sheriff||st).town;c._office=i;c.job="sheriff's deputy";c.name=F.forceName(i);const u=uniform(i);if(u)c._wornOutfit=u;if(C.cityRedressPed){try{C.cityRedressPed(c);}catch(e){}}return c;};

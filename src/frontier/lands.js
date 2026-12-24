@@ -6,7 +6,7 @@
    (CROSS), and the line goes through there. Behind the steel fence at Salt Flats it is Kesh's; round Fort Brandt the Republic's.
 
      F.lands
-       at(x, z)        country 0..15 (realm.js), 16 Kesh's Saltlands, -1 the open sea
+       at(x, z)        country 0..16 (realm.js), 17 Kesh's Saltlands, -1 the open sea
        id(i) name(i)   as the other files know it; color(i): its colour on the map, the conqueror's when it has lost
        cross           [{ x, z, dx, dz, a, b, i }]: the road runs (dx, dz) there, out of a into b
        edge(x, z)      metres to the nearest border, up to 400
@@ -16,9 +16,9 @@
 (function(C){
   "use strict";
   const F=C&&C.frontier;if(!F||!F.places||!F.realm)return;
-  const {abs,min,max,hypot,floor}=Math,CELL=40,X0=-5640,Z0=-4520,W=314,H=204,N=W*H,KESH=16,NONE=255,SEA=520,R=F.realm;
+  const {abs,min,max,hypot,floor}=Math,CELL=40,X0=-5640,Z0=-4520,W=314,H=204,N=W*H,KESH=F.places.length,NONE=255,SEA=520,R=F.realm;
   // near its flag, and never the same as next door
-  const TINT=["#4577c4","#c65a3c","#3f9a62","#86b9e2","#33519b","#17a5a2","#5d6875","#e3b52f","#c93241","#94406a","#f08c2c","#b8743c","#93344f","#93c243","#9478d0","#66842f","#7a4a9e"];
+  const TINT=["#4577c4","#c65a3c","#3f9a62","#86b9e2","#33519b","#17a5a2","#5d6875","#e3b52f","#c93241","#94406a","#f08c2c","#b8743c","#93344f","#93c243","#9478d0","#66842f",...(F.places.length>16?["#e07f9a"]:[]),"#7a4a9e"];
   const S=F.saltlands||{minX:2676,maxX:3690,minZ:-1200,maxZ:250};
   const kesh=(x,z)=>x<3960&&(x>=2663&&z>=S.minZ&&z<=S.maxZ||x>=2908&&z>S.maxZ&&z<=(S.south||1500));
 
@@ -59,7 +59,7 @@
     const raw=own.slice(),still=CROSS.concat([{x:2650,z:-700}]);
     for(let k=0;k<N;k++){if(!cost[k]){own[k]=NONE;continue;}const x=cx(k%W),z=cz(floor(k/W));let a=1;for(const q of still)a=min(a,max(0,hypot(q.x-x,q.z-z)-90)/420);if(abs(x-2650)<60&&abs(z+700)<460)a=0;if(!(k&1023))yield;
       a*=210;const u=x+a*(wave(x+900,z,300)-.5+.6*(wave(x,z+500,130)-.5)),v=z+a*(wave(x,z+7000,300)-.5+.6*(wave(x+3000,z,130)-.5)),o=raw[cell(u,v)];
-      own[k]=x>3960||F.islands.some(q=>q[0]>3900&&hypot((q[0]-x)/(q[2]+130),(q[1]-z)/(q[3]+130))<1)?(z>-1700?5:own[k]):kesh(u,v)?KESH:hypot(u+3160,v+2350)<400?0:o===NONE?own[k]:o;}
+      own[k]=F.places[16]&&x>5000&&z<10?16:x>3960||F.islands.some(q=>q[0]>3900&&hypot((q[0]-x)/(q[2]+130),(q[1]-z)/(q[3]+130))<1)?(z>-1700?5:own[k]):kesh(u,v)?KESH:hypot(u+3160,v+2350)<400?0:o===NONE?own[k]:o;}
     for(const q of CROSS)for(let k=0;k<N;k++){const x=cx(k%W)-q.x,z=cz(floor(k/W))-q.z,u=x*q.dx+z*q.dz;if(cost[k]&&abs(u)<105&&abs(x*q.dz-z*q.dx)<105)own[k]=u<0?q.a:q.b;}
     // no scraps: what is cut off from its own town goes to whoever is round it
     const seen=new Uint8Array(N);for(let k=0;k<N;k++){if(seen[k]||own[k]===NONE)continue;const o=own[k],Q=[k],near={};let shore=0;seen[k]=1;for(let m=0;m<Q.length;m++){const c=Q[m];if(!land[c])shore++;for(const e of [c-1,c+1,c-W,c+W]){if(e<0||e>=N)continue;if(own[e]===o){if(!seen[e]){seen[e]=1;Q.push(e);}}else if(own[e]!==NONE)near[own[e]]=(near[own[e]]||0)+1;}}
@@ -105,10 +105,10 @@
       const d=-s;out[0]=126;out[1]=186;out[2]=192;to(84,152,172,sm(0,34,d));to(52,114,146,sm(24,130,d));to(31,80,114,sm(110,330,d));to(22,62,94,sm(300,620,d));
       if(cell<26)for(let k=0,at=13;k<4;k++,at+=15+k*7)to(206,232,234,(.5-k*.11)*(1-sm(1.2,2.2+cell*.35,abs(d-at)))*(1-sm(9,26,cell)*.6));
       return out;}
-    const n=val(x*.8-z*.6,x*.6+z*.8,260,1)*.6+val(x,z,95,2)*.28+val(z,x,38,3)*.12,east=sm(1000,1900,x+320*(n-.5)),north=sm(1430,2150,-z+420*(n-.5));
+    const n=val(x*.8-z*.6,x*.6+z*.8,260,1)*.6+val(x,z,95,2)*.28+val(z,x,38,3)*.12,east=sm(1000,1900,x+320*(n-.5))*(1-F.greenIsle(x,z)),north=sm(1430,2150,-z+420*(n-.5));
     out[0]=mix(134,150,n);out[1]=mix(158,168,n);out[2]=mix(100,112,n);to(214,190,141,east*(1-north*.8));to(222,228,230,north*(.92-.25*east));
     // the woods: whole ones, with an edge; at street scale the trees in them
-    if(x<3900){let w=sm(.505,.47,n+.10*val(x,z,17,4)-.05)*(1-east*.96)*(1-sm(170,250,h))*sm(20,70,s);if(w>0&&cell<9)w*=.72+.5*val(x,z,9,5);to(mix(88,128,north),mix(124,150,north),mix(80,142,north),w*.62);}
+    if(x<3900||x>5000){let w=sm(.505,.47,n+.10*val(x,z,17,4)-.05)*(1-east*.96)*(1-sm(170,250,h))*sm(20,70,s);if(w>0&&cell<9)w*=.72+.5*val(x,z,9,5);to(mix(88,128,north),mix(124,150,north),mix(80,142,north),w*.62);}
     if(h>26){to(168,150,116,sm(26,150,h)*(.62-.3*north));to(186,176,164,sm(150,290,h)*.8);to(246,248,251,sm(300-130*north,430-120*north,h+60*(n-.5))*.95);}
     if(s<34)to(236,220,178,.85*(1-sm(8,34,s)));return out;};
   // the ground is a survey with a point every twenty metres: a map shades the hill and not the triangles between them

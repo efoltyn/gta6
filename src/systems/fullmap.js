@@ -478,8 +478,6 @@
     try {
       const st = CBZ.cityArmorStatus ? CBZ.cityArmorStatus() : null;
       if (st && st.reason) why = st.reason;
-      else if (st && st.reloading) why = "Reloading pod (" + st.reloadLeft + "s)";
-      else if (st && st.ammo <= 0) why = "Out of missiles";
     } catch (e) {}
     _fcErr = why;
     _fcErrUntil = performance.now() + 3000;
@@ -582,7 +580,7 @@
     z = Math.max(b.minZ, Math.min(b.maxZ, z));
     const launcher = launcherContext();
     const fireControl = !!launcher;
-    const fcLabel = launcher === "mlrs" ? "Rocket target" : "Patriot target";
+    const fcLabel = "Target";
     const exact = !!(opts && opts.exact);
     // Fire control and programmatic GPS pins (Zillow, phone) must preserve
     // their exact door coordinates and label instead of snapping to a neighbor.
@@ -4047,15 +4045,12 @@
     const mapName = which === "archipelago" && CBZ.ARCHIPELAGO_MAP && CBZ.ARCHIPELAGO_MAP.name ? String(CBZ.ARCHIPELAGO_MAP.name).toUpperCase() : null;
     if (titleEl) {
       const t = PICK ? PICK.title
-        : launcher === "mlrs" ? "HIMARS ROCKET FIRE CONTROL"
-        : fireControl ? "PATRIOT FIRE CONTROL"
+        : fireControl ? "TARGET"
         : (mapName || (FR ? "FRONTIER" : MODE_TITLE[which]) || "AREA MAP");
       if (titleEl.textContent !== t) titleEl.textContent = t;
     }
     if (placeHint && fireControl) {
-      placeHint.textContent = CBZ.touchMode
-        ? "Tap the map to pick impact point, then tap Launch"
-        : "Click the map to pick impact point, then click Launch or press Enter";
+      placeHint.textContent = "";
     } else if (placeHint && PICK) {
       placeHint.textContent = PICK.x == null
         ? (CBZ.touchMode ? "Tap anywhere on the map to pick strike target" : "Click anywhere on the map to pick strike target")
@@ -4067,8 +4062,7 @@
       launchBtn.hidden = !fireControl && !PICK;
       launchBtn.disabled = PICK ? PICK.x == null : !activeWaypoint("city");
       launchBtn.textContent = PICK ? PICK.confirm
-        : launcher === "mlrs" ? "LAUNCH ROCKET SALVO"
-        : "LAUNCH PATRIOT";
+        : "Fire";
     }
     if (clearBtn) {
       if (PICK) { if (clearBtn.textContent !== "Cancel") clearBtn.textContent = "Cancel"; }
@@ -4609,7 +4603,7 @@
     {
       const wp0 = activeWaypoint(), P = CBZ.player;
       if (wp0 && !map.active && CBZ.game.state === "playing" && P && P.pos && !P.dead &&
-          wp0.label !== "Patriot target" && !wp0.fireControl && !(CBZ.mission && CBZ.mission.focus && CBZ.mission.focus())) {
+          !wp0.fireControl && !(CBZ.mission && CBZ.mission.focus && CBZ.mission.focus())) {
         const r = P.driving ? 14 : 6;
         // standing on a roof or an upper floor above a street pin is not arriving
         const A = mode() === "city" && CBZ.city && CBZ.city.arena;

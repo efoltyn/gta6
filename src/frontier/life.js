@@ -155,7 +155,7 @@
       }}));
   };
   const mayors=F.mayors=[["Iris Grant","f"],["Raul Vega","m"],["June Park","f"],["Sam Ellis","m"],["Tessa Lin","f"],["Drew Costa","m"],["Ruth Snow","f"],["Leon West","m"],
-    ["Hazel Banks","f"],["Jules Stone","m"],["Anton Hayes","m"],["Lena Cross","f"],["Marie Sol","f"],["Bill Sharp","m"],["Rita Cole","f"],["Cam Bell","m"]];
+    ["Hazel Banks","f"],["Jules Stone","m"],["Anton Hayes","m"],["Lena Cross","f"],["Marie Sol","f"],["Bill Sharp","m"],["Rita Cole","f"],["Cam Bell","m"],["Ines Marchetti","f"]];
   function citizens(){
     const rng=C.seedStream("frontier-mayors");
     for(const t of F.towns){

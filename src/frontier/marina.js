@@ -16,7 +16,7 @@
   const F = C && C.frontier;
   if (!F) return;
   const g = C.game || {}, hyp = Math.hypot, sin = Math.sin, cos = Math.cos, H = (a, b, s) => C.hash01 ? C.hash01(a, b, s) : .5;
-  const ports = () => (F.ports ? F.ports() : []).filter(P => P.piers.length);
+  const ports = () => (F.havens ? F.havens() : []).filter(P => P.piers.length);
   // what lies there: model, length, beam. Bigger ones towards the end of a pier
   const HULLS = [["Reefline 40 Dive", 12, 4], ["Bellamar Corsa 46", 15, 4.2], ["Baymaster 25", 7.5, 2.6], ["Speedboat", 6.2, 2.1], ["Baymaster 25", 7.5, 2.6], ["Calanque Tender 15", 4.5, 2], ["Speedboat", 6.2, 2.1], ["Vareo GT", 3.3, 1.2]];
   const RENT = ["Speedboat", 180];

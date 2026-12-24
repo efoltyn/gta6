@@ -27,6 +27,9 @@
   scene.add(prisonRoot);
 
   CBZ.scene = scene;
+  // how far the country hangs from its own numbers (frontier/jail.js: while he is in the
+  // jail, which has numbers of its own). A shader that paints by world position takes it off.
+  CBZ.worldShift = { value: new THREE.Vector3() };
   CBZ.camera = camera;
   CBZ.prisonRoot = prisonRoot;
 })();

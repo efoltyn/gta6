@@ -32,10 +32,9 @@
 
   CBZ.cityRecentDeaths = CBZ.cityRecentDeaths || []; // [{name, cause, t, you?, gang?, by?, n?, mass?}]
   const CAP = 12;                                    // keep only the freshest dozen
-  // Area weapons kill crowds, not people one at a time: their dead are a
-  // HEADLINE (crowdstore.js -> newsroom.js), never a corner line or a phone
-  // buzz per body.
-  const AREA_CAUSE = /nuclear|airstrike|explosion|terrorist|bomb|blast/;
+  // Area weapons kill crowds, not people one at a time: their dead are one
+  // ROLL (below), never a corner line or a phone buzz per body.
+  const AREA_CAUSE = /nuclear|airstrike|explosion|terrorist|bomb|blast|plane crash|collapse|crushed|buried|radiation|\bfire\b/;
   // what still earns a corner line in the city: one person, by your hand
   const PERSONAL_CAUSE = /murder|gunfire|beaten|car crash|execut|sanction|\bshot\b|hunted|stab|police|maul|eaten|bled out|venom|run down/;
 
@@ -107,6 +106,7 @@
     // (`n` new dead since the last word on it) and the event record `mass`
     // (dead, hurt, place, crowd, who did it) that newsroom.js phrases.
     if (opts.mass) { e.mass = opts.mass; e.n = opts.n | 0; }
+    if (opts.roll) e.roll = opts.roll;
     const a = CBZ.cityRecentDeaths;
     a.push(e);
     if (a.length > CAP) a.splice(0, a.length - CAP);
@@ -116,7 +116,7 @@
     // City deaths only: a survival match is 99 eliminations in ten minutes and
     // routing those to the phone's news app would bury every real notification
     // the player has under a casualty list they are already watching happen.
-    if (!e.you && !e.mass && !AREA_CAUSE.test(e.cause) && g && g.mode === "city" && typeof CBZ.cityPhoneNotify === "function") {
+    if (!e.you && !e.mass && g && g.mode === "city" && typeof CBZ.cityPhoneNotify === "function") {
       CBZ.cityPhoneNotify({
         app: "news",
         from: "City Desk",
@@ -127,14 +127,93 @@
     return e;
   }
 
+  /* ---- THE ROLL. A bomb kills many at once, and they are read out together: by name while they are few
+     ("Ana Kim, Rex Delgado and Pia Sava"), else two of them and how many more ("Ana Kim, Rex Delgado and
+     214 others"). First whoever he knows: his own men, whom he has met, a mayor, a shopkeeper.
+     What dies as a body comes from the wrap below, the crowd's rows as one count (entities/crowdstore.js), who
+     was at home and is nobody's body from city/residents.js. One event, one entry, for the corner, the phone,
+     the television and the radio; it is said again when the number has grown.
+       CBZ.cityRoll({ cause, x, z, n, names: [{name, rank}], byPlayer, by, place, mass })     */
+  const ROLLS = []; let rollSeq = 0;
+  const ALL_UP_TO = 4;
+  const secs = function () { return (CBZ.now || 0) / 1000; };
+  const famOf = function (c) { return /nuclear|radiat/.test(c) ? "nuke" : /plane crash/.test(c) ? "crash" : /collapse|crushed|buried/.test(c) ? "down" : "blast"; };
+  function rollFor(o) {
+    const t = secs(), f = o.mass && !AREA_CAUSE.test(o.cause) ? "mass:" + o.mass.id : famOf(o.cause);
+    for (let i = ROLLS.length - 1; i >= 0; i--) {
+      const r = ROLLS[i]; if (t - r.t1 > 40) continue;
+      if (o.mass && r.crowds[o.mass.id]) return r;
+      // (what a bomb brings down belongs to the bomb, whichever is told first)
+      const late = r.f === "down" && /nuke|blast|crash/.test(f);
+      if (r.f !== f && !late && !(f === "down" && /nuke|blast|crash/.test(r.f)) && !(r.f === "nuke" && f === "blast")) continue;
+      if (/^mass:/.test(f)) continue;
+      if (r.f !== "nuke" && o.x != null && r.x != null && Math.hypot(o.x - r.x, o.z - r.z) > 350) continue;
+      if (late) { r.f = f; r.cause = o.cause; }
+      return r;
+    }
+    const r = { id: "roll" + (++rollSeq), f: f, cause: o.cause, x: null, z: null, t0: t, t1: t, n: 0, street: 0, said: 0, words: 0, names: [], crowds: Object.create(null), place: null, byPlayer: false, by: null };
+    ROLLS.push(r); if (ROLLS.length > 12) ROLLS.shift();
+    return r;
+  }
+  CBZ.cityRoll = function (o) {
+    o.cause = normCause(o.cause, null); const r = rollFor(o);
+    r.t1 = secs(); if (r.x == null && o.x != null) { r.x = o.x; r.z = o.z; }
+    if (o.byPlayer) r.byPlayer = true; if (o.by && o.by !== "You") r.by = o.by; if (o.place && !r.place) r.place = o.place;
+    if (o.mass) { r.crowds[o.mass.id] = o.mass; o.names = o.mass.names; } else if (o.street) r.street++; else r.n += o.n == null ? 1 : o.n;
+    for (const q of o.names || []) if (q && q.name && !(o.mass && r.names.some(function (w) { return w.name === q.name; }))) { r.names.push({ name: q.name, rank: q.rank | 0 }); if (r.names.length > 60) { r.names.sort(function (a, b) { return b.rank - a.rank; }); r.names.length = 40; } }
+    return r;
+  };
+  // (a walker with a body is one of those the crowd store found out in the street: he counts once)
+  function counted(r) { let dead = r.n, hurt = 0, spare = 0, top = null; for (const k in r.crowds) { const M = r.crowds[k]; dead += M.dead | 0; hurt += M.hurt | 0; spare += M.spare | 0; if (!top || (M.dead | 0) > (top.dead | 0)) top = M; } return { dead: dead + Math.max(0, r.street - spare), hurt: hurt, top: top }; }
+  const commas = function (n) { return String(n).replace(/\B(?=(\d{3})+$)/g, ","); };      // (toLocaleString loads a language the first time: a spike in the very frame)
+  function listing(names, total) {
+    const L = names.slice().sort(function (a, b) { return b.rank - a.rank; }).map(function (q) { return q.name; });
+    if (!L.length) return total === 1 ? "1 person" : commas(total) + " people";
+    if (total <= ALL_UP_TO && L.length >= total) { L.length = total; return total === 1 ? L[0] : L.slice(0, -1).join(", ") + " and " + L[total - 1]; }
+    const k = Math.min(2, L.length, total - 1), m = total - k; return L.slice(0, k).join(", ") + " and " + commas(m) + (m === 1 ? " other" : " others");
+  }
+  function speak(r, last) {
+    const c = counted(r), fresh = c.dead - r.said, who = listing(r.names, c.dead); if (!c.dead && !c.hurt) return;
+    r.said = c.dead; r.hurtSaid = c.hurt; r.words++;
+    const by = r.byPlayer ? "You" : r.by || null;
+    if (c.dead === 1 && !c.top && r.names.length) { log(who, r.cause, { by: by }); r.one = true; return; }
+    const N = CBZ.news, M = Object.assign({ family: r.f === "nuke" ? "nuke" : r.f, cause: r.cause, crowd: null, by: null }, c.top || {}, { id: r.id, dead: c.dead, hurt: c.hurt, byPlayer: r.byPlayer, names: r.names.length ? who : "" });
+    if (!M.place) M.place = r.place || (N && N.where && r.x != null ? N.where(r.x, r.z) : null); if (M.x == null) { M.x = r.x; M.z = r.z; }
+    const a = CBZ.cityRecentDeaths; for (let i = a.length - 1; i >= 0; i--) if (a[i].roll === r.id) a.splice(i, 1);
+    log(who, r.cause, { by: by, n: Math.max(0, fresh), mass: M, roll: r.id });
+    // the phone: the first word, and the last if there were more of them in the end
+    if (c.dead && (r.words === 1 || last) && typeof CBZ.cityPhoneNotify === "function") CBZ.cityPhoneNotify({ app: "news", from: "City Desk", tv: false, text: (N && N.massHeadline ? N.massHeadline(M) + ". " : "Killed: ") + who + "." });
+  }
+  CBZ.onAlways(46.9, function () {
+    if (!ROLLS.length) return; if (!g || g.mode !== "city") { ROLLS.length = 0; return; }
+    const t = secs();
+    for (let i = ROLLS.length - 1; i >= 0; i--) {
+      const r = ROLLS[i], idle = t - r.t1, c = counted(r);
+      const more = !r.words || c.dead >= r.said * 1.25 + 1 || c.hurt >= (r.hurtSaid | 0) * 1.5 + 5;
+      if (more && (idle > 1.5 || t - Math.max(r.t0, r.at || 0) > 6)) { r.at = t; speak(r, false); }
+      if (idle > 12 && !r.end) { r.end = true; if (r.words && c.dead !== r.said) speak(r, true); }
+      if (idle > 45) ROLLS.splice(i, 1); else if (idle <= 12) r.end = false;
+    }
+  });
+  // how well he knows him
+  function rankOf(p) {
+    if (p.companion || p.recruited || p.kind === "crew") return 5;
+    if (p.nameKnown) return 4;
+    if (Number.isInteger(p.frontierMayor) || /\b(mayor|governor|president|senator|sheriff)\b/i.test(p.job || "")) return 3;
+    return p.vendor ? 2 : p._home || p.staffPost ? 1 : 0;
+  }
+
   // EXPLICIT logger for any caller that already knows the victim + clean cause.
   // cause is normalised so callers can pass a raw reason string and still read clean.
   CBZ.cityLogDeath = function (name, cause, opts) {
     opts = opts || {};
-    return log(name, normCause(cause, opts), opts);
+    const c = normCause(cause, opts), city = g && g.mode === "city";
+    if (city && opts.mass) return CBZ.cityRoll({ cause: c, mass: opts.mass, x: opts.mass.x, z: opts.mass.z, byPlayer: opts.by === "You", by: opts.by, place: opts.mass.place });
+    if (city && !opts.you && AREA_CAUSE.test(c)) return CBZ.cityRoll({ cause: c, x: opts.x, z: opts.z, names: [{ name: name, rank: 0 }], byPlayer: opts.by === "You", by: opts.by });
+    return log(name, c, opts);
   };
 
-  CBZ.killFeedReset = function () { CBZ.cityRecentDeaths.length = 0; };
+  CBZ.killFeedReset = function () { CBZ.cityRecentDeaths.length = 0; ROLLS.length = 0; };
 
   // DIRECT "X killed Y" one-liner for modules that already know all three
   // parts. wildlife.js's hunting path has called this exact name since before
@@ -148,7 +227,7 @@
     // of a downed ambient aircraft — airtraffic.js) — give them a generated
     // citizen name exactly like the instanced crowd gets, so the feed reads
     // "You killed Dave Smith (plane crash)", never a nameless "Someone".
-    return log(name || crowdName(), normCause(cause, opts), opts);
+    return CBZ.cityLogDeath(name || crowdName(), cause, opts);
   };
 
   // ---------- WRAP: named-ped kills (peds.js cityKillPed(ped, imp, cause)) ----------
@@ -174,7 +253,9 @@
         const vicName = (CBZ.cityActorLabel && ped && (!ped.name || ped.kind === "cop" || ped.organization === "military"))
           ? CBZ.cityActorLabel(ped, "feed")
           : (ped.name || crowdName());
-        log(vicName, label, { gang: ped.gang || null, by: by });
+        if (ped._home && ped._home.id && CBZ.residents) CBZ.residents.died(ped._home.id, ped.name);
+        if (g && g.mode === "city" && AREA_CAUSE.test(label)) CBZ.cityRoll({ cause: label, street: !!ped._crowd, x: ped.pos && ped.pos.x, z: ped.pos && ped.pos.z, names: [{ name: ped.name && / /.test(ped.name) ? ped.name : vicName === "Soldier" || vicName === "Police" ? "" : vicName, rank: rankOf(ped) }], byPlayer: byPlayer, by: by });
+        else log(vicName, label, { gang: ped.gang || null, by: by });
       }
       return r;
     };
@@ -182,6 +263,23 @@
     return true;
   }
 
+
+  // ---------- WRAP: an officer a blast kills is on the roll with the others (shot, the incident tells of him)
+  function hookCopKills() {
+    if (typeof CBZ.cityHurtCop !== "function") return false;
+    if (CBZ.cityHurtCop._kfWrapped) return true;
+    const orig = CBZ.cityHurtCop;
+    CBZ.cityHurtCop = function (cop, dmg, imp) {
+      const was = !cop || cop.dead, r = orig.apply(this, arguments);
+      if (!was && cop.dead && imp && g && g.mode === "city") {
+        const c = imp.kind === "nuke" ? "nuclear blast" : imp.cause ? normCause(imp.cause, imp) : "";
+        if (AREA_CAUSE.test(c)) CBZ.cityRoll({ cause: c, x: cop.pos && cop.pos.x, z: cop.pos && cop.pos.z, names: [{ name: cop.name && / /.test(cop.name) ? cop.name : "", rank: cop.nameKnown ? 4 : 1 }], byPlayer: !!imp.byPlayer });
+      }
+      return r;
+    };
+    CBZ.cityHurtCop._kfWrapped = true;
+    return true;
+  }
 
   // ---------- HOOK: the PLAYER death (death.js cityKillPlayer(reason, imp)) ----------
   // We don't edit death.js — we wrap its public entry and read the cause/killer it
@@ -223,8 +321,8 @@
   // any that miss, so a future script reshuffle degrades to a 250ms-late wrap
   // instead of a silently dead feed (the owner's exact bug class).
   function hookAllKillPaths() {
-    const a = hookPedKills(), c = hookPlayerDeath();   // (crowd rows die through entities/crowdstore.js, which writes its own ledger entry)
-    return a && c;
+    const a = hookPedKills(), b = hookCopKills(), c = hookPlayerDeath();   // (crowd rows die through entities/crowdstore.js, which writes its own ledger entry)
+    return a && b && c;
   }
   if (!hookAllKillPaths()) {
     let tries = 0;
@@ -272,6 +370,7 @@
       "#cityKillFeed .kf{background:rgba(8,11,17,.62);border-right:3px solid rgba(255,90,80,.85);border-radius:4px;" +
       "padding:2px 8px;color:#dfe6f0;text-align:right;letter-spacing:.01em;text-shadow:0 1px 2px rgba(0,0,0,.55);" +
       "animation:kfLife " + SHOW_MS + "ms linear both}" +
+      "#cityKillFeed .kf.roll{max-width:min(420px,76vw)}" +
       "#cityKillFeed .kf.you{border-right-color:#e7bd55;background:rgba(40,30,8,.7)}" +
       "#cityKillFeed .kf.dead{border-right-color:#ff3b3b}" +
       "#cityKillFeed .kf-by{color:#fff;font-weight:800}#cityKillFeed .kf-v{color:#9fb0bf;margin:0 4px}" +
@@ -329,6 +428,7 @@
   function lineHTML(e) {
     const vic = esc(e.you ? "You" : e.name);
     const cause = e.cause || "killed";
+    if (e.roll) return '<span class="kf-t">' + vic + '</span><span class="kf-m">' + esc(cause) + '</span>';      // (who died; "You killed" makes a score of it)
     if (e.by && e.by !== e.name) {
       const verb = cause === "car crash" ? "ran over"
         : cause === "beaten" ? "beat down"
@@ -364,14 +464,13 @@
       // killed. It's very dumb."). A nuke, an airstrike or a bomb is not a
       // duel: "You killed 18,000 people" in the corner turns the worst thing
       // in the game into a high score, and it lands at 0.5 s, before the
-      // shock has even reached anyone. Counted deaths (crowdstore's mass
-      // events) and area weapons go to the NEWS only — newsroom.js phrases
-      // the toll as a headline once there is one. The corner keeps the
-      // personal: the man you shot, the car you hit, your own death.
+      // shock has even reached anyone. So the corner says who DIED (the roll:
+      // names, and how many others), never "You killed"; the rest of it is
+      // the personal: the man you shot, the car you hit, your own death.
       // Whitelist, not blacklist: a tower that falls on a man or the fire
       // that follows the flash logs as "crushed"/"fire"/"killed", and those
       // are the nuke's dead too.
-      if (mine && !a[i].you && (a[i].mass || !PERSONAL_CAUSE.test(a[i].cause || ""))) continue;
+      if (mine && !a[i].you && !a[i].roll && (a[i].mass || !PERSONAL_CAUSE.test(a[i].cause || ""))) continue;
       if (now - (a[i].t || 0) <= SHOW_MS) show.push(a[i]);
     }
     const fp = show.map(function (e) { return (e.by || "") + ">" + e.name + ":" + e.cause + "@" + e.t; }).join("|");
@@ -380,7 +479,7 @@
     const el = ensureFeed(); if (!el) return;
     el.innerHTML = show.map(function (e) {
       const age = Math.max(0, now - (e.t || 0)) | 0;   // resume kfLife mid-fade
-      return '<div class="kf' + (e.you ? " you" : "") + (e.by === "You" ? " dead" : "") +
+      return '<div class="kf' + (e.you ? " you" : "") + (e.roll ? " roll" : "") + (e.by === "You" ? " dead" : "") +
         '" style="animation-delay:-' + age + 'ms">' + lineHTML(e) + "</div>";
     }).join("");
   });
