@@ -235,7 +235,27 @@
   CBZ.piecesStats = function () { return { waiting: piecesQ.map(function (J) { return J.name; }), longest: Math.round(pieceMax * 10) / 10, who: pieceWho }; };
   CBZ.stepLoadStats = function () { return { load: load, ms: Math.round(stepAvg * 10) / 10 }; };
 
+  /* HAS THE CARD ANYTHING IN HAND? CBZ.cardFree(): true from the beginning of a step until its picture is begun, if the card was
+     through with everything it had been told when the step began. Whoever asks it for something back (its corners, a picture's
+     bytes, buffers of another size) has the page stand until it is: that what he asked for was ready, his own fence says, was
+     not enough, the answer still stood in line behind the last picture (getBufferSubData 126 ms, looks/tour/gc2, 24 Dec 2026).
+     So he asks here first, and again in the next step if not. A phone that is behind all the time never is: whoever cannot do
+     without says himself how long he waits. */
+  let cardNo = 0, cardWant = -9, cardFence = null, cardFree = false;
+  CBZ.cardFree = function () { cardWant = cardNo; return cardFree; };
+  const cardGL = function () { const R = CBZ.renderer, gl = R && R.isWebGLRenderer && R.getContext && R.getContext(); return gl && gl.fenceSync && !gl.isContextLost() ? gl : null; };
+  function cardLook() {
+    cardNo++; cardFree = false; if (!cardFence) return;
+    const gl = cardGL(), f = cardFence; cardFence = null; if (!gl) return;
+    try { const s = gl.clientWaitSync(f, 0, 0); cardFree = s === gl.ALREADY_SIGNALED || s === gl.CONDITION_SATISFIED; gl.deleteSync(f); } catch (e) {}
+  }
+  function cardMark() {                        // (behind the picture)
+    if (cardNo - cardWant > 2 || cardFence) return;
+    const gl = cardGL(); if (gl) try { cardFence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); } catch (e) { cardFence = null; }
+  }
+
   function loop(t) {
+    cardLook();
     if (pendingU.length || pendingA.length) settleFrameLists();
     /* LOOP HOLD (tools only — inert in play, undefined by default). While
        CBZ.loopHold is true the loop keeps scheduling itself but runs NOTHING:
@@ -404,6 +424,7 @@
     // A THROWING DRAW MUST NOT STOP THE CLOCK. The updaters above are each
     // wrapped; the draw was not, and schedule() comes after it, so one throw
     // inside render froze the game for good. Logged once per message.
+    cardFree = false;
     if (drawing && !CBZ.drawHeld) {
       try { CBZ.renderer.render(CBZ.scene, CBZ.camera); }
       catch (err) {
@@ -411,6 +432,7 @@
         if (!renderErrSeen[m]) { renderErrSeen[m] = true; console.error("[render] " + m + "\n" + (err && err.stack || "")); }
       }
     }
+    cardMark();
   }
 
   /* ---- WHAT PUMPS THE LOOP, AND WHY IT IS NOT ALWAYS rAF ------------------

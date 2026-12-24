@@ -403,17 +403,13 @@
   const resLog = [];           // the last steps, for CBZ.pixelState()
   /* THE PICTURE CHANGES SIZE WHEN THE CARD HAS NOTHING IN HAND. New buffers are not given out before what was drawn into the
      old ones is done, and the page waits for that: 41 ms in the middle of a walk (looks/tour/f2, 24 Dec 2026), and it was the
-     card that was behind, or it would not have come to this. So a fence goes behind each picture, and the change is made at the
-     beginning of the first step before which it has passed; after twenty pictures in any case. */
+     card that was behind, or it would not have come to this. So the change is made at the beginning of the first step in which
+     the card has nothing left to do (core/loop.js cardFree); after twenty pictures in any case. */
   let resize = null;
-  function resizeSoon(settleMs) { if (resize) resize.ms = settleMs; else resize = { n: 0, f: null, ms: settleMs }; }
+  function resizeSoon(settleMs) { if (resize) resize.ms = settleMs; else resize = { n: 0, ms: settleMs }; }
   function resizeTick() {
-    const gl = renderer.getContext && renderer.getContext(), Q = resize, can = !!(gl && gl.fenceSync && renderer.isWebGLRenderer && !gl.isContextLost());
-    let free = !can;
-    if (Q.f) { try { const s = gl.clientWaitSync(Q.f, 0, 0); free = free || s === gl.ALREADY_SIGNALED || s === gl.CONDITION_SATISFIED; gl.deleteSync(Q.f); } catch (e) { free = true; } Q.f = null; }
-    if (free || ++Q.n > 20) { resize = null; setRenderScale(); const t = performance.now() + Q.ms; if (!(qualitySettlingUntil > t)) qualitySettlingUntil = t; return; }
-    // (behind the picture this step will draw)
-    Promise.resolve().then(function () { if (resize === Q && !Q.f && !gl.isContextLost()) { try { Q.f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); } catch (e) { Q.f = null; } } });
+    const Q = resize; if (CBZ.cardFree && !CBZ.cardFree() && ++Q.n <= 20) return;
+    resize = null; setRenderScale(); const t = performance.now() + Q.ms; if (!(qualitySettlingUntil > t)) qualitySettlingUntil = t;
   }
   function resStep(to, now, settleMs, rate, why) {
     const from = dynRes, r3 = function (v) { return Math.round(v * 1000) / 1000; };
