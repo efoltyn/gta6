@@ -2078,7 +2078,7 @@
       for (let i = 0; i < rp.tails.length; i++) rp.tails[i].rotation.x = craft.rotorSpin * 1.6;
     }
     if (ud.rotorDisc && ud.rotorDisc.material) {
-      const target = Math.max(0, Math.min(1, (rate - 8) / 20)) * 0.34;
+      const target = Math.max(0, Math.min(1, (rate - 8) / 20)) * (CBZ.ROTOR_HAZE || 0.07);
       const m = ud.rotorDisc.material;
       m.opacity += (target - m.opacity) * Math.min(1, dt * 4);
     }

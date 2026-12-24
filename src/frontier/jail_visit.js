@@ -7,7 +7,8 @@
    THE DOOR. The officer before the south port has two or three words for whoever comes up:
      Visit <name>    weapons stay with him; the visiting room, the glass between them. There one can pay his bail.
      Go in           said to a colleague: only to a man in a prison officer's uniform nobody has seen through.
-   And without a word: a charge on a port's outer door, and one walks in with whatever one carries.
+   And without a word: a charge on a port's outer door, or on the wall (prison.js), and one walks in with whatever one
+   carries. The door lies before its frame, the wall stands open on the inside as well (jail.js), till he is far away again.
 
      F.jailHeld()    the records of those held here            (jail.js: C.jailHost.enter({as, at, who}))   */
 (function(C){
@@ -65,12 +66,15 @@
   // a charge on an outer door: it stands open for three minutes, and one walks in
   const open=new Map();let wired=false,hook=false,acc=0;
   function blast(){
-    if(hook||typeof C.cityExplosion!=="function")return;hook=true;const was=C.cityExplosion,now=function(x,z,o){const r=was.apply(this,arguments);try{const q=J();if(q&&g.mode==="city"&&!((o&&o.y||0)>4))for(const X of PORTS)if(Math.hypot(x-q.o.x-X,z-q.o.z-FACE)<Math.min(6,(o&&o.radius||6)*.7)){open.set(X,OPEN_S);if(o&&o.byPlayer&&C.cityCrime)C.cityCrime(700,{x,z,type:"bombing",instant:true});if(C.cityAlarm)C.cityAlarm(x,z,120,1);}}catch(e){console.error("[jail door]",e);}return r;};Object.assign(now,was);C.cityExplosion=now;
+    if(hook||typeof C.cityExplosion!=="function")return;hook=true;const was=C.cityExplosion,now=function(x,z,o){const r=was.apply(this,arguments);try{const q=J();if(q&&g.mode==="city"&&!((o&&o.y||0)>4))for(const X of PORTS)if(Math.hypot(x-q.o.x-X,z-q.o.z-FACE)<Math.min(6,(o&&o.radius||6)*.7)){open.set(X,OPEN_S);F.portDoor(q,PORTS.indexOf(X),true);if(o&&o.byPlayer&&C.cityCrime)C.cityCrime(700,{x,z,type:"bombing",instant:true});if(C.cityAlarm)C.cityAlarm(x,z,120,1);}}catch(e){console.error("[jail door]",e);}return r;};Object.assign(now,was);C.cityExplosion=now;
   }
   C.onUpdate(41.94,dt=>{
     if(g.mode!=="city"||(acc+=dt)<.2)return;const t=acc;acc=0;const q=J(),P=C.player;if(!q||!P||!P.pos)return;blast();
     if(!wired&&F.fixtures&&C.interactions&&C.interactions.registerFixtures){wired=true;F.fixtures(WORDS);}
-    for(const [X,s] of open){if(s<=t){open.delete(X);continue;}open.set(X,s-t);if(!P.driving&&!P.dead&&Math.abs(P.pos.x-q.o.x-X)<1.3&&Math.abs(P.pos.z-q.o.z-FACE)<1.1){open.delete(X);go({as:"intruder",at:{x:X,z:118}});return;}}
+    const lx=P.pos.x-q.x,lz=P.pos.z-q.z,far=Math.max(Math.abs(lx),Math.abs(lz))>330,free=!P.driving&&!P.dead&&P.pos.y<3;
+    for(const [X,s] of open){if(s<=t&&far){open.delete(X);F.portDoor(q,PORTS.indexOf(X),false);continue;}open.set(X,Math.max(0,s-t));if(free&&Math.abs(P.pos.x-q.o.x-X)<1.3&&Math.abs(P.pos.z-q.o.z-FACE)<1.1){go({as:"intruder",at:{x:X,z:118}});return;}}
+    // through the wall where it is down: a step past its line, and he stands where he stands
+    if(free&&q.hole&&Math.abs(lx)<F.prisonPlan.w-.4&&Math.abs(lz)<F.prisonPlan.d-.4)go({as:"intruder",at:{x:Math.max(-122,Math.min(122,P.pos.x-q.o.x)),z:Math.max(-114,Math.min(126,P.pos.z-q.o.z))}});
   });
   F.jailDoor={open,men:()=>men,visited:()=>who};
 })(window.CBZ);

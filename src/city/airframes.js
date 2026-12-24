@@ -103,6 +103,9 @@
     if (!m) { m = vmat(role || "paint", hex, { roughness: 0.4, metalness: 0.25 }); if (m) m._shared = true; _liv.set(k, m); }
     return m;
   }
+  /* A MAIN ROTOR SEEN FROM ABOVE IS NEARLY AIR: a pale breath over what lies under it, never a grey plate. Three hands wrote
+     how thick it is (the props' blur, this, city/playeraircraft.js spinRotors) and the thickest won: one number now. */
+  CBZ.ROTOR_HAZE = 0.07;
   function blurMat() {
     return new THREE.MeshBasicMaterial({ color: 0x1a1d22, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
   }
@@ -2238,7 +2241,7 @@
       else if (n.indexOf("af:fan:") === 0) rig.fans.push(o);
       else if (n.indexOf("af:rotor:") === 0) rig.rotors.push(o);
       else if (n.indexOf("af:trotor:") === 0) rig.trotors.push(o);
-      else if (n === "af:rotorDisc") rig.disc = o;
+      else if (n === "af:rotorDisc") { rig.disc = o; o.material.color.setHex(0xa9b1b8); }
       else if (n === "af:strobe") rig.strobe = o;
       else if (n === "af:beacon") rig.beacon = o;
       else if (n === "af:land") rig.land = o;
@@ -2358,13 +2361,13 @@
       rig.props[i].visible = blurA < 0.36;
     }
     for (const f of rig.fans) f.rotation.z = st.spin * 1.4;
-    for (const b of rig.blur) b.material.opacity += (blurA - b.material.opacity) * Math.min(1, dt * 3);
+    for (const b of rig.blur) if (b !== rig.disc) b.material.opacity += (blurA - b.material.opacity) * Math.min(1, dt * 3);
     if (rig.rotors.length && s.rotor !== false) {
       const rr = s.rotor != null ? s.rotor : (s.running === false ? 0 : 0.6 + power);
       st.rspin = (st.rspin || 0) + dt * rr * 28;
       rig.rotors[0].rotation.y = st.rspin; if (rig.rotors[1]) rig.rotors[1].rotation.y = st.rspin + HP;
       for (let i = 0; i < rig.trotors.length; i++) rig.trotors[i].rotation.x = st.rspin * 1.6 + i * HP;
-      if (rig.disc) rig.disc.material.opacity += (clamp((rr - 0.3) * 0.3, 0, 0.3) - rig.disc.material.opacity) * Math.min(1, dt * 4);
+      if (rig.disc) rig.disc.material.opacity += (clamp((rr - 0.3) * 0.12, 0, CBZ.ROTOR_HAZE) - rig.disc.material.opacity) * Math.min(1, dt * 4);
     }
     // lights: beacon with engines running, strobes airborne, landing lights low
     const L = s.lights || "nav";
