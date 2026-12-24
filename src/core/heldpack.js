@@ -38,7 +38,7 @@
   const MIN = 2048;                    // bytes: under this the paper weighs more than the present
   const CHUNK = 32768;                 // bytes packed in one go
   const REST = 600;                    // frames unread before an unseen array is packed
-  const S = { packed: 0, opened: 0, openMs: 0, packMs: 0, inHand: 0 };
+  const S = { packed: 0, opened: 0, openMs: 0, packMs: 0, inHand: 0, readied: 0 };
 
   /* ---- the packing: bytes seen before are named by how far back they stand --- */
   // (closed in itself, not a name from outside: its own text is what the worker below runs)
@@ -79,22 +79,28 @@
       for (let i = 0; i < m; i++) { const k = i0 + i; T[i] = k >= st ? W[k] - W[k - st] : W[k]; }
       return pack(new Uint8Array(T.buffer, 0, n));
     }
-    return { piece: piece, words: words };
-  }
-  const PACKER = packer(CHUNK), words = PACKER.words;
-  function unpack(z, d, w, n) {          // z into d[w .. w + n]
-    const stop = w + n; let i = 0;
-    for (;;) {
-      const t = z[i++]; let L = t >> 4, b;
-      if (L === 15) do { b = z[i++]; L += b; } while (b === 255);
-      if (L > 32) { d.set(z.subarray(i, i + L), w); w += L; i += L; } else for (let k = 0; k < L; k++) d[w++] = z[i++];
-      if (w >= stop) return;
-      const D = z[i] | z[i + 1] << 8; i += 2;
-      let M = t & 15; if (M === 15) do { b = z[i++]; M += b; } while (b === 255);
-      M += 4; let c = w - D;
-      if (D >= M && M > 48) { d.copyWithin(w, c, c + M); w += M; } else for (let k = 0; k < M; k++) d[w++] = d[c++];
+    function unpack(z, d, w, n) {          // z into d[w .. w + n]
+      const stop = w + n; let i = 0;
+      for (;;) {
+        const t = z[i++]; let L = t >> 4, b;
+        if (L === 15) do { b = z[i++]; L += b; } while (b === 255);
+        if (L > 32) { d.set(z.subarray(i, i + L), w); w += L; i += L; } else for (let k = 0; k < L; k++) d[w++] = z[i++];
+        if (w >= stop) return;
+        const D = z[i] | z[i + 1] << 8; i += 2;
+        let M = t & 15; if (M === 15) do { b = z[i++]; M += b; } while (b === 255);
+        M += 4; let c = w - D;
+        if (D >= M && M > 48) { d.copyWithin(w, c, c + M); w += M; } else for (let k = 0; k < M; k++) d[w++] = d[c++];
+      }
     }
+    // the whole of it: B bytes, numbers of b bytes, st of them a corner
+    function whole(p, B, b, st) {
+      const d = new Uint8Array(B); for (let i = 0, w = 0; w < B; i++, w += CHUNK) unpack(p[i], d, w, Math.min(CHUNK, B - w));
+      if (st) { const W = b === 4 ? new Int32Array(d.buffer) : b === 2 ? new Int16Array(d.buffer) : null; if (W) for (let i = st; i < W.length; i++) W[i] += W[i - st]; }
+      return d.buffer;
+    }
+    return { piece: piece, words: words, whole: whole };
   }
+  const PACKER = packer(CHUNK);
   /* ---- one array at a time, a chunk at a time --------------------------------- */
   let job = null;                      // { h, src, W, st, o, parts, v, seen }
   const queue = [], fresh = [];        // (fresh: the card has them since just now)
@@ -125,12 +131,8 @@
     const Z = h._cbzZ; if (!Z) return null;
     const t0 = performance.now(), had = Z.r.deref(); let a;
     if (had) a = new Z.T(had, Z.o, Z.n);
-    else {
-      a = new Z.T(Z.n);
-      const d = new Uint8Array(a.buffer), B = d.length;
-      for (let i = 0, w = 0; w < B; i++, w += CHUNK) unpack(Z.p[i], d, w, Math.min(CHUNK, B - w));
-      const W = Z.st ? words(a) : null, st = Z.st; if (W) for (let i = st; i < W.length; i++) W[i] += W[i - st];
-    }
+    else if (Z.ready) { a = new Z.T(Z.ready); Z.ready = null; S.readied++; }      // (another thread has opened it: want, below)
+    else a = new Z.T(PACKER.whole(Z.p, Z.n * Z.T.BYTES_PER_ELEMENT, Z.T.BYTES_PER_ELEMENT, Z.st));
     h._cbzZ = null; h._cbzArr = a; h._cbzN = (h._cbzN | 0) + 1;
     h._cbzWas = Z; Z.v = h.version; Z.at = tick(); was.push(h);
     S.opened++; S.openMs += performance.now() - t0;
@@ -303,6 +305,7 @@
     try {
       const url = URL.createObjectURL(new Blob(["(" + String(function (P, CHUNK) {
         self.onmessage = function (e) {
+          const Q = e.data.open; if (Q) { const got = Q.map(function (q) { return P.whole(q.p, q.B, q.b, q.st); }); self.postMessage({ id: e.data.id, got: got }, got); return; }
           const L = e.data.list, st = e.data.st, res = [], give = [];
           for (let i = 0; i < L.length; i++) { const p = []; for (let o = 0; o < L[i].byteLength; o += CHUNK) { const z = P.piece(L[i], st[i], o); p.push(z); give.push(z.buffer); } res.push(p); }
           self.postMessage({ id: e.data.id, res: res }, give);
@@ -310,9 +313,24 @@
       }) + ")((" + String(packer) + ")(" + CHUNK + ")," + CHUNK + ")"], { type: "text/javascript" }));
       hand = new Worker(url);
       hand.onmessage = function (e) { back.push(e.data); };
-      hand.onerror = function () { noHand = true; try { hand.terminate(); } catch (e) {} hand = null; out.forEach(function (Js) { for (const J of Js) letBe(J); }); out.clear(); back.length = 0; flying = 0; };
+      hand.onerror = function () { noHand = true; try { hand.terminate(); } catch (e) {} hand = null; out.forEach(function (Js) { for (const J of Js) letBe(J); }); out.clear(); back.length = 0; flying = 0; asked.forEach(function (L) { for (const Z of L) Z.asked = false; }); asked.clear(); toOpen.length = 0; opening = 0; };
     } catch (e) { noHand = true; hand = null; }
     return hand;
+  }
+  /* AND OPENS. Everything that came into view was opened in the frame that first drew it, 90 ms of a frame at Juniper (24 Dec 2026).
+     Whoever knows that he will want an array soon says so: want(h) is true when it is to be had at once (it is open, or lies
+     ready), and else asks the other thread for it, six megabytes under way at most. What nobody fetches goes again in ten seconds. */
+  const asked = new Map(), toOpen = [], readies = []; let opening = 0; const OPEN = 6 * 1048576;
+  function want(h) {
+    const Z = h._cbzZ; if (!Z || Z.ready || Z.r.deref()) return true;
+    if (Z.asked) return false;
+    if (hire() === null) return true;
+    const B = Z.n * Z.T.BYTES_PER_ELEMENT; if (opening + B > OPEN && opening) return false;
+    Z.asked = true; opening += B; toOpen.push(Z); return false;
+  }
+  function askOpen() {
+    if (!toOpen.length || !hand) return; const L = toOpen.splice(0), id = ++ship; asked.set(id, L);
+    hand.postMessage({ id: id, open: L.map(function (Z) { return { p: Z.p, B: Z.n * Z.T.BYTES_PER_ELEMENT, b: Z.T.BYTES_PER_ELEMENT, st: Z.st }; }) });
   }
   const letBe = (J) => { if (J.f) settled(J.h); else J.h._cbzAsk = false; };
   function nextJob() {
@@ -326,6 +344,7 @@
   }
   function takeBack() {
     for (const m of back) {
+      if (m.got) { const L = asked.get(m.id); if (!L) continue; asked.delete(m.id); for (let i = 0; i < L.length; i++) { const Z = L[i]; Z.asked = false; Z.ready = m.got[i]; Z.rAt = tick(); opening -= m.got[i].byteLength; readies.push(Z); } continue; }
       const Js = out.get(m.id); if (!Js) continue; out.delete(m.id);
       for (let i = 0; i < Js.length; i++) { const J = Js[i]; flying -= J.src.byteLength; letBe(J); if (!moved(J)) { J.parts = m.res[i]; finish(J); } }
     }
@@ -477,32 +496,69 @@
   /* BEFORE HE HAS TURNED ALL THE WAY. What left the card though it stands is sent again when the eye has come within forty degrees
      of its picture's edge, a megabyte and a half in a step, so the turn finds it there. (What a still faster turn meets is sent
      when it is drawn, as everything is: nothing is ever missing.) The index goes with its draw: it belongs to a binding. */
+  /* THE SAME FOR WHAT HAS JUST BEEN PUT INTO THE WORLD: a street is hung in well before it can be seen (core/citystream.js), and
+     nothing of it was sent until the first frame that drew it, all at once. coming(roots): its small things join a sheet and its
+     pools' shapes the list (core/drawpack.js soon), its pictures are painted and sent in pieces (core/fxwarm.js), and the rest goes
+     up nearest first, opened by the other thread. Two megabytes and two milliseconds a step for all of it. */
+  const roots = [];
+  function coming(L) {
+    if (!on() || !CARD || CBZ.cardUp || !L || !L.length) return; let any = false;
+    for (const o of L) if (o && o.isObject3D) { roots.push(o); any = true; }
+    if (any && CBZ.uploadSteps && CBZ.inPieces) CBZ.inPieces(CBZ.uploadSteps(L.filter(function (o) { return o && o.isObject3D; }), { bytes: 5e5, pics: true }), { name: "a street's pictures" });
+  }
+  function unroll(until) {
+    let n = 0;
+    while (roots.length && ++n < 400 && !(n % 32 === 0 && performance.now() > until)) {
+      const o = roots.pop(), g = o.geometry; if (o.visible === false && !o._cbzFarcullHid && !o._cbzScopeHidden) continue;
+      if (g && g.attributes && g.attributes.position && !g._cbzAway && !g._cbzNoDraw && !o.isSkinnedMesh && !(o.userData && o.userData.dynamic) && !g.attributes.position._cbzOn) { g._cbzAway = g._cbzNew = true; g._cbzMetO = new WeakRef(o); behind.push(g); sorted = 0; }
+      for (let i = 0; i < o.children.length; i++) roots.push(o.children[i]);
+    }
+  }
+  let sorted = 0, lookX = 0, lookZ = 1; const next = [];
   const behind = [], _d = CBZ.THREE || window.THREE ? new THREE.Vector3() : null;
-  let bAt = 0;
-  function ahead() {
-    const c = CBZ.camera, r = CBZ.renderer, gl = r && r.getContext && r.getContext(), K = gl && self.__cbzGLAttr && self.__cbzGLAttr.get(gl); if (!K || !c || !behind.length) return;
-    c.getWorldDirection(_d); const f = Math.hypot(_d.x, _d.z) || 1, fx = _d.x / f, fz = _d.z / f, half = Math.min(2.6, Math.atan(Math.tan(c.fov * Math.PI / 360) * c.aspect) + 0.7), px = c.position.x, pz = c.position.z; let sent = 0;
-    for (let n = Math.min(behind.length, 400); n > 0 && behind.length && sent < 1.5e6; n--) {
-      if (bAt >= behind.length) bAt = 0;
-      const g = behind[bAt], o = g._cbzMetO && g._cbzMetO.deref(), s = o && (o.isInstancedMesh ? o.boundingSphere : g.boundingSphere), P = g.attributes.position;
-      if (!s || !P || P._cbzOn || !o.parent || g !== o.geometry) { g._cbzAway = false; behind[bAt] = behind[behind.length - 1]; behind.pop(); continue; }
-      bAt++;
-      const e = o.matrixWorld.elements, q = s.center, x = e[0] * q.x + e[4] * q.y + e[8] * q.z + e[12] - px, z = e[2] * q.x + e[6] * q.y + e[10] * q.z + e[14] - pz, l = Math.hypot(x, z);
-      if (l > s.radius && Math.acos(Math.max(-1, Math.min(1, (x * fx + z * fz) / l))) - Math.asin(Math.min(1, s.radius / l)) > half) continue;
-      let up = true; for (let p = o; p; p = p.parent) if (!p.visible) { up = false; break; }
-      if (!up) continue;
+  // who is next: what stands within forty degrees of the picture's edge, or within sixty metres, nearest first; then what has just come, on any side
+  function order(c) {
+    c.getWorldDirection(_d); const f = Math.hypot(_d.x, _d.z) || 1, fx = _d.x / f, fz = _d.z / f, half = Math.min(2.6, Math.atan(Math.tan(c.fov * Math.PI / 360) * c.aspect) + 0.7), px = c.position.x, pz = c.position.z; let w = 0; next.length = 0;
+    for (let i = 0; i < behind.length; i++) {
+      const g = behind[i], o = g._cbzMetO && g._cbzMetO.deref(), P = g.attributes.position;
+      if (!o || !P || P._cbzOn || g !== o.geometry || !o.parent) { g._cbzAway = false; continue; }
+      behind[w++] = g;
+      const s = o.isInstancedMesh ? o.boundingSphere : g.boundingSphere, e = o.matrixWorld.elements, q = s ? s.center : _0, R = s ? s.radius : 5, x = e[0] * q.x + e[4] * q.y + e[8] * q.z + e[12] - px, z = e[2] * q.x + e[6] * q.y + e[10] * q.z + e[14] - pz, l = Math.hypot(x, z); let d = Math.max(0, l - R);
+      if (d > 60 && Math.acos(Math.max(-1, Math.min(1, (x * fx + z * fz) / l))) - Math.asin(Math.min(1, R / l)) > half) { if (g._cbzNew !== true || d > 400) continue; d += 1000; }      // (new ones all round him, when those are done)
+      let up = true; for (let p = o; p; p = p.parent) if (!p.visible && !p._cbzScopeHidden && !(p._cbzFarcullHid && d < 150)) { up = false; break; }
+      // (sent once and never drawn, a house stands before it: it left again, and is not sent every ten seconds)
+      if (up && !(d > 60 && g._cbzNew !== true && g._cbzSent && tick() - g._cbzSent < 1800)) { g._cbzNear = d; next.push(g); }
+    }
+    behind.length = w; next.sort(function (a, b) { return a._cbzNear - b._cbzNear; }); if (next.length > 200) next.length = 200;
+  }
+  const _0 = { x: 0, y: 0, z: 0 };
+  function ahead(late) {
+    const c = CBZ.camera, r = CBZ.renderer, gl = r && r.getContext && r.getContext(), K = gl && self.__cbzGLAttr && self.__cbzGLAttr.get(gl); if (!K || !c) return;
+    const t0 = performance.now(), until = t0 + (late ? 1 : 2), most = late ? 1e6 : 2e6;
+    if (roots.length) unroll(until);
+    if (!behind.length) return;
+    const m = c.matrixWorld.elements, h = Math.hypot(m[8], m[10]) || 1; if (--sorted <= 0 || (m[8] * lookX + m[10] * lookZ) / h < 0.985) { sorted = 12; lookX = m[8] / h; lookZ = m[10] / h; order(c); }      // (at once when he has turned ten degrees)
+    let sent = 0;
+    for (let i = 0; i < next.length && sent < most && performance.now() < until; i++) {
+      const g = next[i], o = g && g._cbzMetO && g._cbzMetO.deref(); if (!o || g.attributes.position._cbzOn) { next[i] = null; continue; }
+      if (!g._cbzStands && CBZ.drawPack && CBZ.drawPack.soon && CBZ.drawPack.soon(o)) { g._cbzAway = false; const k = behind.indexOf(g); if (k >= 0) { behind[k] = behind[behind.length - 1]; behind.pop(); } next[i] = null; continue; }
+      let here = true; for (const k in g.attributes) { const a = g.attributes[k]; if (a && a._cbzZ && !want(a)) here = false; }
+      if (!here) continue;      // (it is being opened; the next in line meanwhile)
       const G = CARD.g, O = CARD.o; CARD.g = g; CARD.o = null;
       try { for (const k in g.attributes) { const a = g.attributes[k]; if (!a || a.isInstancedBufferAttribute || a.isInterleavedBufferAttribute || a._cbzPack) continue; K.update(a, gl.ARRAY_BUFFER); if (a._cbzOn) sent += a._cbzOn.size; } } finally { CARD.g = G; CARD.o = O; }
-      S.ahead = (S.ahead || 0) + 1;
+      g._cbzSent = tick(); g._cbzNew = false; next[i] = null; S.ahead = (S.ahead || 0) + 1;
     }
+    let w = 0; for (let i = 0; i < next.length; i++) if (next[i]) next[w++] = next[i]; next.length = w;
   }
   let waited = 0;
   function frame(dt) {
     if (!on()) return;
-    if (CARD) { CARD.t = tick(); ahead(); }
+    if (CARD) CARD.t = tick();
     for (let i = 0; i < was.length; i++) was[i]._cbzWas = null; was.length = 0;
     const play = !!CBZ.game && CBZ.game.state === "playing"; if (back.length) takeBack(); if (!play && !fresh.length && !job) return;
     const t0 = performance.now(), late = (dt > 0.045 || (CBZ.stepLoad && CBZ.stepLoad() > 0)) && M.tight < 2 && !CBZ.cardUp;      // (packing can wait for a quieter moment: core/loop.js stepLoad)
+    if (readies.length) { const now = tick(); while (readies.length && now - readies[0].rAt > 600) readies.shift().ready = null; }
+    if (CARD && play) { ahead(late); askOpen(); }
     if (play) { played++; if (M.known && played % 60 === 0) weigh(); }
     const helped = !job && hire() !== null; if (helped) sendOff(CBZ.cardUp ? 4e6 : late ? 6e5 : 1.5e6);
     // (a piece of 32 KB is the least it can do, half a millisecond or more whatever time it is given: in a hard moment it
@@ -518,5 +574,5 @@
     const by = {}; for (const d of list) { if (!d.a) continue; const x = d.o || d.g; if (x && x._cbzMet >= turn - 1) continue; const k = x ? x.name || (d.o ? "pool" : "shape") + " " + (d.g && d.g.type || "") : "?"; const e = by[k] || (by[k] = [0, 0, k]); e[0] += d.size / 1048576; e[1]++; }
     return Object.values(by).sort(function (a, b) { return b[0] - a[0]; }).slice(0, 40);
   }
-  CBZ.held = { stats: S, open: open, after: after, rest: rest, asItWas: asItWas, frame: frame, all: all, card: function () { return { mb: cardB / 1048576, buffers: list.length, waits: freshB / 1048576, queued: queue.length / 2, flying: flying / 1048576, worker: !!hand }; }, strays: strays };
+  CBZ.held = { stats: S, open: open, after: after, rest: rest, want: want, coming: coming, asItWas: asItWas, frame: frame, all: all, card: function () { return { mb: cardB / 1048576, buffers: list.length, waits: freshB / 1048576, queued: queue.length / 2, flying: flying / 1048576, worker: !!hand, coming: behind.length + roots.length }; }, strays: strays };
 })();
