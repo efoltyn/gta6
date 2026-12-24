@@ -435,6 +435,7 @@
       { name: "Garden Street", half: 4.4, pts: [[-216, -112], [-140, -104], [0, -106], [140, -104], [216, -112]], fill: [UPTOWN], left: [12], right: [12] },
       { name: "North Street", half: 4.4, pts: [[-206, -206], [-120, -200], [0, -204], [120, -200], [206, -204]], fill: [UPTOWN], left: [12], right: [12] },
       { name: "Barrack Road", half: 4, lamps: 60, pts: [[206, -204], [300, -200], [420, -206]] },
+      { name: "Airport Road", half: 4.4, lamps: 40, pts: [[-165, -203], [-165, -240], [-165, -272]] },      // (to the kerb of its airport: airports.js)
       { name: "Mercer Street", half: 4.6, pts: [[-150, 312], [-146, 196], [-150, 98], [-146, -2], [-150, -104], [-146, -204]], left: [24], right: [24] },
       { name: "Pilot Street", half: 4.6, pts: [[150, 312], [146, 196], [150, 98], [146, -2], [150, -104], [146, -204]], left: [24], right: [24] },
       { name: "Cape Road", half: 4, yard: "lawn", grand: true, wealth: 0.95, lamps: 36, pts: [[-300, -6], [-372, 10], [-440, 60], [-470, 140], [-440, 230]],

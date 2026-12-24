@@ -619,11 +619,8 @@
     return { x: dx * c - dz * s, z: dx * s + dz * c };
   }
   function cabinWorld(rec, lx, lz) {
-    const th = rec.group.rotation.y, c = Math.cos(th), s = Math.sin(th);
-    return {
-      x: rec.group.position.x + lx * c + lz * s,
-      z: rec.group.position.z - lx * s + lz * c,
-    };
+    // (on its floor, as it lies in the air: a bank of twenty-five degrees is a metre and a half up there)
+    const cab = rec.group.userData.cabin, w = cabinAt(rec, lx, cab && cab.floorTop || 0, lz); return { x: w.x, z: w.z };
   }
   function cabinDoorWorld(rec) {
     const cab = rec.group.userData.cabin;
@@ -1081,7 +1078,11 @@
     const W = c.walk, cock = !!c.cockpitLeaf, w0 = W.wall - W.wallT - 0.1, w1 = W.wall + W.wallT + 0.1;
     l.x = Math.max(W.aft, Math.min(cock ? W.front : w0, l.x));
     if (!cock || l.x < w0) l.z = Math.max(-W.halfW, Math.min(W.halfW, l.z));
-    else if (l.x > w1) l.z = Math.max(-W.deckHalfW, Math.min(W.deckHalfW, l.z));
+    else if (l.x > w1) {
+      // the nose comes down and in: he goes as far as he can stand, stooping
+      const B = c.hull; if (B) while (l.x > w1 + 0.05 && B.halfWidthAt(l.x, c.floorTop + 1.2) < 1.1) l.x -= 0.05;
+      const wide = B ? Math.min(W.deckHalfW, Math.max(0.1, B.halfWidthAt(l.x, c.floorTop + 1.2) - 0.45)) : W.deckHalfW; l.z = Math.max(-wide, Math.min(wide, l.z));
+    }
     else if (!(Math.abs(l.z) <= W.doorHalfW - 0.06 && c.cockpitT > 0.5)) { l.x = fx < W.wall ? w0 : w1; l.z = Math.max(-W.halfW, Math.min(W.halfW, l.z)); }
   }
   function cabinHold(rec) {
@@ -1124,7 +1125,9 @@
     if (!cam.quaternion.equals(_cam1)) _cam0.copy(cam.quaternion); cam.quaternion.copy(_cam0).premultiply(tilt(rec)); _cam1.copy(cam.quaternion);
     if (CBZ.fps && CBZ.fps.active) {                               // (in his head: where his head is)
       const h = rec.group.rotation.y, co = Math.cos(h), si = Math.sin(h), dx = cam.position.x - P.pos.x, dz = cam.position.z - P.pos.z; S.hid = false;
-      cam.position.copy(cabinAt(rec, S.l.x + dx * co - dz * si, F + (sit ? 1.2 : Math.min(2.02, cam.position.y - S.w.y)), S.l.z + dx * si + dz * co, _lensC)); cam.updateMatrixWorld(true); return;
+      const lx = S.l.x + dx * co - dz * si, lz = S.l.z + dx * si + dz * co, B = c.hull; let ly = F + (sit ? 1.2 : Math.min(2.02, cam.position.y - S.w.y));
+      if (B && deck) while (ly > F + 1.1 && B.halfWidthAt(lx, ly) - 0.36 < Math.abs(lz)) ly -= 0.04;      // (under the slope of the nose: his eye was out through the windscreen)
+      cam.position.copy(cabinAt(rec, lx, ly, lz, _lensC)); cam.updateMatrixWorld(true); return;
     }
     const q = cabinInto(rec, cam.position.x, cam.position.y, cam.position.z, _lensC), e = _lensE.set(Math.max(x0, Math.min(x1, S.l.x)), F + (sit ? 1.18 : 1.58), Math.max(-wide, Math.min(wide, S.l.z)));
     const dx = q.x - e.x, dy = q.y - e.y, dz = q.z - e.z; let k = 1; const cut = function (d, from, lo, hi) { if (d > 1e-6) k = Math.min(k, (hi - from) / d); else if (d < -1e-6) k = Math.min(k, (lo - from) / d); }; cut(dx, e.x, x0, x1); cut(dy, e.y, y0, y1); cut(dz, e.z, -wide, wide);
@@ -1944,6 +1947,7 @@
       // the flight deck brought its own room: cockpit.js dresses only the
       // live instruments and hides the airframe's static panel
       flightDeck: true,
+      hull: rig && rig.meta && rig.meta.body || null,      // (its shape, for whoever stands in the nose: along, height -> half width)
       // WHERE THE FLIGHT DECK IS — the standing point between the pilot
       // chairs (aircraft_doors.js walks the player here for the "already
       // aboard" hijack beat)

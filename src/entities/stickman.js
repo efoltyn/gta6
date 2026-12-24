@@ -472,7 +472,10 @@
       return { id: "helmet" };
     }
     if (p.kind === "security") return jobHat(job) || { id: "police", cw: 3 };
-    const jh = jobHat(job) || jobHat(p._role) || jobHat(p.archetype === "tourist" ? "tourist" : "");
+    let jh = jobHat(job) || jobHat(p._role) || jobHat(p.archetype === "tourist" ? "tourist" : "");
+    if (p._aircraftCabin && p.role !== "pilot" && !/pilot|attendant/i.test(job)) return null;      // (in his seat in an aeroplane it is off)
+    // (one tourist in three has the straw hat, and not all the same one: a whole cabin of them wore it)
+    if (jh && jh.id === "sunhat") { const L = p.char && p.char.look, h = hash(L ? L.torso : p.outfit | 0, L ? L.skin : p.skin | 0); jh = h % 3 ? civilianHat(L ? L.skin : p.skin | 0, L ? L.torso : p.outfit | 0) : { id: "sunhat", cw: (h >>> 8) % 5 }; if (!jh) return null; }
     if (jh) return jh;
     if (p.vagrant || p.archetype === "vagrant") return { id: "beanie", cw: 5 };
     if (p.archetype === "dealer" || p._role === "dealer") return { id: (hash(p.tag | 0, 7) & 1) ? "durag" : "ballcap_back", cw: 2 };

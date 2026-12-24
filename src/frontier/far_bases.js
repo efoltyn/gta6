@@ -42,7 +42,7 @@
     let runs=[];
     for(let j=0;j+1<zs.length;j++){
       const z=(zs[j]+zs[j+1])/2,row=[];
-      for(let i=0;i+1<xs.length;i++){const x=(xs[i]+xs[i+1])/2;let k=f.dirt;for(const r of rects)if(x>r.x0&&x<r.x1&&z>r.z0&&z<r.z1)k=G[r.kind]==null?G.concrete:G[r.kind];const e=row[row.length-1];if(e&&e.k===k)e.x1=xs[i+1];else row.push({x0:xs[i],x1:xs[i+1],z0:zs[j],z1:zs[j+1],k});}
+      for(let i=0;i+1<xs.length;i++){const x=(xs[i]+xs[i+1])/2;let k=f.dirt;if(P.within&&!P.within.some(r=>x>r.x0&&x<r.x1&&z>r.z0&&z<r.z1))continue;for(const r of rects)if(x>r.x0&&x<r.x1&&z>r.z0&&z<r.z1)k=G[r.kind]==null?G.concrete:G[r.kind];const e=row[row.length-1];if(e&&e.k===k&&e.x1===xs[i])e.x1=xs[i+1];else row.push({x0:xs[i],x1:xs[i+1],z0:zs[j],z1:zs[j+1],k});}
       // (a field that goes on below in the same width is one)
       for(const r of row){const e=runs.find(q=>q.z1===r.z0&&q.k===r.k&&q.x0===r.x0&&q.x1===r.x1);if(e)e.z1=r.z1;else runs.push(r);}
     }

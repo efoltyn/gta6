@@ -100,6 +100,7 @@
 
   // ================================================================ who may pass
   const war=(a,b)=>{const L=F.lands,p=L.id(L.head(a)),q=L.id(L.head(b));return p!==q&&safe(()=>C.polwar.allWars().some(w=>w&&w.sides&&w.sides.includes(p)&&w.sides.includes(q)),false);};
+  F.atWar=war;
   const likes=(a,b)=>a===F.lands.KESH||b===F.lands.KESH?0:F.realm.likes(F.lands.head(a),F.lands.head(b));
   const local=(P,p)=>[(p.x-P.X)*P.dx+(p.z-P.Z)*P.dz,(p.z-P.Z)*P.dx-(p.x-P.X)*P.dz];
   function rule(P){

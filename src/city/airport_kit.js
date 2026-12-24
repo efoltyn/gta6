@@ -644,7 +644,7 @@
     const plan = P.runwayPlan(ap.runway.len, RW);
     L.plan = plan;
     // ---- graded strip + shoulders + blast pads + runway
-    PA.rect(0, 0, 2 * H + 2 * L.blast + 40, RW + 70, C.STRIP, 0.7);
+    PA.rect(0, 0, 2 * H + 2 * L.blast + 40, RW + L.strip, C.STRIP, 0.7);
     PA.rect(0, 0, 2 * H + 2 * L.blast, RW + 2 * REAL.shoulder, C.SHOULDER);
     PA.rect(0, 0, 2 * H, RW, C.RUNWAY);
     // ---- the parallel taxiway, with its paved shoulders
@@ -4523,12 +4523,13 @@
   P.aircraftEnvelope = DIM;
 
   // where a nose-in stand puts things, from the terminal face (local z)
-  P.standPlan = function (termZ0, taxiZ) {
-    const W = TYPES.widebody, N = TYPES.narrowbody;
+  // (size: the largest that comes here. A short field has no widebodies, and its stands are as deep as what stands on them)
+  P.standPlan = function (termZ0, taxiZ, size) {
+    const W = TYPES[size || "widebody"], N = TYPES.narrowbody;
     const standZ = termZ0 - 11 - W.noseTip;            // a widebody's nose 11 m from the glass
     return {
       standZ: standZ, noseTipZ: standZ + W.noseTip, tailZ: standZ - W.tail,
-      stops: [{ type: "narrowbody", z: standZ + N.noseGear }, { type: "widebody", z: standZ + W.noseGear }],
+      stops: [{ type: "narrowbody", z: standZ + N.noseGear }].concat(W === N ? [] : [{ type: "widebody", z: standZ + W.noseGear }]),
       stopZ: standZ + W.noseGear,
       tailClear: (standZ - W.tail) - (taxiZ + W.span / 2),     // parked tail to a taxiing wingtip
       pitch: W.span + 7.5,                                       // code E stand width
@@ -4543,12 +4544,12 @@
      it is there from the start; buildAirfield raises exactly this one (spec.rec). */
   CBZ.airfieldRecord = function (spec) {
     if (!spec || !CBZ.registerAirport) return null;
-    const E = DIM("widebody"), NB = DIM("narrowbody");
+    const NB = DIM("narrowbody");
     const RW = (spec.runway && spec.runway.w) || REAL.runwayW;
     const H0 = ((spec.runway && spec.runway.len) || 900) / 2;
     const TW = REAL.taxiW;
     const T = spec.terminal;
-    const SP = P.standPlan(T.z0, spec.taxiZ);
+    const SP = P.standPlan(T.z0, spec.taxiZ, spec.size);
     const tplan = P.terminalPlan(T);
     const two = tplan.two;
 
@@ -4605,7 +4606,7 @@
   CBZ.buildAirfield = CBZ.steps(function* (city, spec) {                          // (a build that can stop: config.js)
     if (!city || !spec || !city.root || !CBZ.registerAirport) return null;
     const root = city.root;
-    const E = DIM("widebody"), NB = DIM("narrowbody"), RW = (spec.runway && spec.runway.w) || REAL.runwayW;
+    const E = DIM(spec.size || "widebody"), NB = DIM("narrowbody"), RW = (spec.runway && spec.runway.w) || REAL.runwayW;
     const H0 = ((spec.runway && spec.runway.len) || 900) / 2, TW = REAL.taxiW, T = spec.terminal;
     const R0 = spec.rec || CBZ.airfieldRecord(spec); if (!R0) return null;
     const ap = R0.ap, stands = R0.stands, tplan = R0.tplan, SP = R0.SP, X = R0.X, toW = R0.toW, reg = R0.reg, two = tplan.two;
@@ -4619,7 +4620,7 @@
     const L = {
       H: H0, RW: RW, taxiW: TW, taxiZ: spec.taxiZ,
       taxiX0: spec.taxiX0 != null ? spec.taxiX0 : -H0 + 20, taxiX1: spec.taxiX1 != null ? spec.taxiX1 : H0 - 20,
-      conns: spec.conns, holdZ: holdZ, blast: spec.blast != null ? spec.blast : 60,
+      conns: spec.conns, holdZ: holdZ, blast: spec.blast != null ? spec.blast : 60, strip: spec.strip != null ? spec.strip : 70,
       aprons: spec.aprons || [], paved: spec.paved || [], stands: stands, span: E.span,
       stand: SP, terminal: tplan,
       hsRoad: { x0: T.x0 - 20, x1: T.x1 + 20, z: SP.noseTipZ + 4, w: 6.4 },
@@ -4632,8 +4633,11 @@
     {
       const own = !(axis && spec.bounds);                // its own (turned) rectangle, which its fence encloses; or the bounds it was given
       const x0 = own ? X.x0 : B.minX - ap.x, x1 = own ? X.x1 : B.maxX - ap.x, z0 = own ? X.z0 : B.minZ - ap.z, z1 = own ? X.z1 : B.maxZ - ap.z;
-      PA.box(x0, z0, x1, z1, spec.grass || C.GRASS);
-      if (!spec.grass) for (let z = Math.ceil(z0 / 28) * 28; z < z1 - 14; z += 28) PA.box(x0, z, x1, z + 14, C.GRASS_MOW, 0.07);      // (sand is not mown)
+      // (ground: its lawns, where its land is not one rectangle)
+      for (const [a, b, c, d] of spec.ground || [[x0, z0, x1, z1]]) {
+        PA.box(a, b, c, d, spec.grass || C.GRASS);
+        if (!spec.grass) for (let z = Math.ceil(b / 28) * 28; z < d - 14; z += 28) PA.box(a, z, c, z + 14, C.GRASS_MOW, 0.07);      // (sand is not mown)
+      }
       P.paintField(PA, ap, L);
       if (spec.paint) { try { spec.paint(PA, L, ap); } catch (e) { console.error("[airfield] paint", ap.id, e); } }
       const m = new THREE.Mesh(PA.geometry(), P.surfaceMaterial({ rwy: [-H0, H0, 0, RW / 2], panel: 5, tdz: P.runwayRules.aimingPoint(H0 * 2).at + 50 }));
@@ -4799,7 +4803,7 @@
       // PAPI at the aiming point of each end, on the pilot's left
       const plan = P.runwayPlan(H0 * 2, RW);
       for (const e of ap.ends) {
-        const sg = e.sign;
+        const sg = e.sign; if (spec.papi && sg !== spec.papi) continue;      // (a taxiway close by on the one side)
         P.papi(F, { x: sg * (H0 - plan.aim.at - 20), z: sg * (RW / 2), outx: 0, outz: sg, facex: sg, facez: 0 }, root);
       }
     }
