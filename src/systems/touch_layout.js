@@ -2,18 +2,8 @@
    systems/touch_layout.js — WHERE A FLOATING BUTTON MAY GO.
 
    Pure rectangle math, no DOM and no THREE, so the page and plain node run
-   the same code (tools/verb-cluster-layout-check.mjs proves it on iPad and
-   phone sizes). Two callers:
+   the same code. It says where the words stand (wordPlace) and:
 
-     CBZ.touchLayout.verbColumn(o)   the verbs you get when you tap a person
-                                     (city/verbwheel.js). OWNER 2026-09-29:
-                                     "look how stupid the buttons look when
-                                     you press someone": eight pills on a
-                                     circle overlapped each other and sat on
-                                     the man's face. Now: one tidy column of
-                                     real, measured pills BESIDE him, never
-                                     over his head or body, never off screen,
-                                     never on another control.
      CBZ.touchLayout.exitSlot(o)     the one way out of a seat (systems/
                                      seat_exit.js #tExit). OWNER: "the button
                                      to get out of chairs or to exit cars is
@@ -44,156 +34,6 @@
     let n = 0;
     for (let i = 0; i < avoid.length; i++) if (avoid[i] && overlaps(r, avoid[i], pad)) n++;
     return n;
-  }
-
-  /* ---- THE VERB COLUMN ------------------------------------------------------
-     o.W, o.H        viewport
-     o.sizes         [{w,h}] in reading order: the likely verb first
-     o.body          the person's rect on screen (head to hips); nothing covers it
-     o.anchor        {x,y} the point the column is beside (his chest)
-     o.avoid         [rect] other controls on the glass (stick, buttons, radar)
-     o.gap           px between pills (8)
-     o.margin        screen margins (safe areas included by the caller)
-     o.prefer        "right" | "left": the side it was on last frame (no flip-flop)
-   -> { side, rects:[{x,y,w,h}], cols, score }
-     Pills stack top-down in one column; a column taller than the screen
-     wraps into a second column further out. The column is centred on the
-     anchor's height and slid (never shrunk) to stay on screen and off other
-     controls. Places are tried in order (the preferred side, the other side,
-     under him, over him, each sliding away from its natural spot) and the
-     first that is on screen, clear of his body and clear of every control
-     wins. If none is clean the cheapest does, and the costs are ordered:
-     off screen > on his face > on another control > on his legs. */
-  function verbColumn(o) {
-    // one column; if that cannot be placed clean (a tall list on a small
-    // phone), the same pills in two, then three, shorter columns
-    const n = (o.sizes || []).length;
-    let best = null;
-    const splits = [Infinity, Math.ceil(n / 2), Math.ceil(n / 3)];
-    for (let k = 0; k < splits.length; k++) {
-      if (k && splits[k] >= splits[k - 1]) continue;
-      const r = solveColumn(o, splits[k]);
-      if (r && r.score === 0) return r;
-      if (r && (!best || r.score < best.score)) best = r;
-    }
-    return best;
-  }
-  function solveColumn(o, perCol) {
-    const W = o.W, H = o.H, gap = o.gap != null ? o.gap : 8, m = margins(o.margin);
-    const sizes = o.sizes || [];
-    const avoid = o.avoid || [];
-    const body = o.body || { x: o.anchor.x - 20, y: o.anchor.y - 40, w: 40, h: 80 };
-    const ax = o.anchor ? o.anchor.x : body.x + body.w / 2;
-    const ay = o.anchor ? o.anchor.y : body.y + body.h / 2;
-    const clear = o.clear != null ? o.clear : 14;      // air between his body and the column
-    const availH = H - m.top - m.bottom;
-
-    // split into columns that each fit the screen height (and perCol pills)
-    const cols = [];
-    let cur = [], curH = 0;
-    for (let i = 0; i < sizes.length; i++) {
-      const h = sizes[i].h;
-      const add = cur.length ? gap + h : h;
-      if (cur.length && (curH + add > availH || cur.length >= perCol)) { cols.push(cur); cur = []; curH = 0; }
-      cur.push(i); curH += cur.length > 1 ? gap + h : h;
-    }
-    if (cur.length) cols.push(cur);
-    const colW = cols.map(function (c) { let w = 0; for (const i of c) w = Math.max(w, sizes[i].w); return w; });
-    const colH = cols.map(function (c) { let h = 0; for (let k = 0; k < c.length; k++) h += sizes[c[k]].h + (k ? gap : 0); return h; });
-    const blockW = colW.reduce(function (a, b) { return a + b; }, 0) + gap * (cols.length - 1);
-    const blockH = Math.max.apply(null, colH.concat([0]));
-
-    function build(x0, y0, outward) {
-      // outward: +1 columns grow to the right, -1 to the left
-      const rects = new Array(sizes.length);
-      let cx = outward > 0 ? x0 : x0 + blockW;
-      for (let c = 0; c < cols.length; c++) {
-        const w = colW[c];
-        const left = outward > 0 ? cx : cx - w;
-        let y = y0;
-        for (const i of cols[c]) {
-          const s = sizes[i];
-          // pills hug the person's side: left-aligned on his right, right-aligned on his left
-          const x = outward > 0 ? left : left + w - s.w;
-          rects[i] = { x: x, y: y, w: s.w, h: s.h };
-          y += s.h + gap;
-        }
-        cx = outward > 0 ? cx + w + gap : cx - w - gap;
-      }
-      return rects;
-    }
-    const yLo = m.top, yHi = H - m.bottom - blockH;
-    const xLo = m.left, xHi = W - m.right - blockW;
-    const yMid = clamp(ay - blockH / 2, yLo, yHi);
-    const player = o.player || null;
-    // his face is the top third of his body: nothing ever covers it. The player's
-    // own body is avoided even more strongly so robbery verbs never cover you.
-    const face = { x: body.x, y: body.y, w: body.w, h: Math.max(20, body.h * 0.34) };
-    function score(rects) {
-      let sc = 0;
-      for (const r of rects) {
-        if (!inside(r, W, H, m)) sc += 1000;
-        if (player && overlaps(r, player, 4)) sc += 800;
-        if (overlaps(r, face, 2)) sc += 500;
-        if (overlaps(r, body, 2)) sc += 20;
-        sc += hits(r, avoid, 4) * 40;
-      }
-      return sc;
-    }
-    // y (or x) positions to try: the natural one first, then sliding away from it
-    function slides(v0, lo, hi) {
-      const out = [clamp(v0, lo, hi)];
-      for (let d = 24; d <= Math.max(hi - lo, 0) + 24; d += 24) {
-        if (v0 - d >= lo - 23) out.push(clamp(v0 - d, lo, hi));
-        if (v0 + d <= hi + 23) out.push(clamp(v0 + d, lo, hi));
-      }
-      return out;
-    }
-    const tries = [];
-    const sideRight = function () {
-      const x0 = clamp(body.x + body.w + clear, xLo, xHi);
-      for (const y of slides(yMid, yLo, yHi)) tries.push({ side: "right", rects: build(x0, y, 1) });
-      if (player) {
-        const xp = clamp(Math.max(body.x + body.w, player.x + player.w) + clear, xLo, xHi);
-        if (Math.abs(xp - x0) > 6) for (const y of slides(yMid, yLo, yHi)) tries.push({ side: "right", rects: build(xp, y, 1) });
-      }
-    };
-    const sideLeft = function () {
-      const x0 = clamp(body.x - clear - blockW, xLo, xHi);
-      for (const y of slides(yMid, yLo, yHi)) tries.push({ side: "left", rects: build(x0, y, -1) });
-      if (player) {
-        const xp = clamp(Math.min(body.x, player.x) - clear - blockW, xLo, xHi);
-        if (Math.abs(xp - x0) > 6) for (const y of slides(yMid, yLo, yHi)) tries.push({ side: "left", rects: build(xp, y, -1) });
-      }
-    };
-    const under = function () {
-      const y0 = clamp(body.y + body.h + clear, yLo, yHi);
-      for (const x of slides(ax - blockW / 2, xLo, xHi)) tries.push({ side: "below", rects: build(x, y0, 1) });
-    };
-    const over = function () {
-      const y0 = clamp(body.y - clear - blockH, yLo, yHi);
-      for (const x of slides(ax - blockW / 2, xLo, xHi)) tries.push({ side: "above", rects: build(x, y0, 1) });
-      if (player) {
-        const yp = clamp(Math.min(body.y, player.y) - clear - blockH, yLo, yHi);
-        if (Math.abs(yp - y0) > 6) for (const x of slides(ax - blockW / 2, xLo, xHi)) tries.push({ side: "above", rects: build(x, yp, 1) });
-      }
-    };
-    // across his chest, under the face: the last resort before his face
-    const chest = function () {
-      const y0 = clamp(face.y + face.h + clear, yLo, yHi);
-      for (const x of slides(ax - blockW / 2, xLo, xHi)) tries.push({ side: "chest", rects: build(x, y0, 1) });
-    };
-    if (o.prefer === "left") { sideLeft(); sideRight(); } else { sideRight(); sideLeft(); }
-    under(); over(); chest();
-    let best = null;
-    for (let k = 0; k < tries.length; k++) {
-      const c = tries[k];
-      c.score = score(c.rects);
-      c.cols = cols.length;
-      if (c.score === 0) return c;
-      if (!best || c.score < best.score) best = c;
-    }
-    return best;
   }
 
   /* ---- THE WAY OUT ------------------------------------------------------------
@@ -576,7 +416,7 @@
     if (o.exit && !(up && o.deck) && o.exit.x < x && o.exit.x + o.exit.w > x - 190 && o.exit.y < y && o.exit.y + o.exit.h > y - 3 * wh - 2 * wg) over(o.exit);
     const fit = Math.max(1, Math.floor((y - (up ? 60 : 44) - 22 + wg) / (wh + wg))); return { x: x, y: y, rows: Math.min(3, fit) };
   }
-  const api = { wordPlace: wordPlace, lampsFit: lampsFit, boostFit: boostFit, verbColumn: verbColumn, exitSlot: exitSlot, deck: deck, flightDeck: flightDeck, STORE_CELL: STORE_CELL, overlaps: overlaps, inside: inside };
+  const api = { wordPlace: wordPlace, lampsFit: lampsFit, boostFit: boostFit, exitSlot: exitSlot, deck: deck, flightDeck: flightDeck, STORE_CELL: STORE_CELL, overlaps: overlaps, inside: inside };
   if (typeof module === "object" && module && module.exports) module.exports = api;
   if (root) {
     const CBZ = root.CBZ || (root.CBZ = {});

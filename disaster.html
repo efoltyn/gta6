@@ -38,7 +38,7 @@
 <link rel="stylesheet" href="css/shark_title.css?v=thumb1222b">
 <link rel="stylesheet" href="css/mobile.css?v=answers1224+thumb1222b+front1221">
 <link rel="stylesheet" href="css/inventory.css?v=haskbd1014">
-<link rel="stylesheet" href="css/city.css?v=answers1224">
+<link rel="stylesheet" href="css/city.css?v=one1224">
 <link rel="stylesheet" href="css/campaign.css?v=answers1224">
 <link rel="stylesheet" href="css/interact_touch.css?v=answers1224">
 <link rel="stylesheet" href="css/title_hub.css?v=thumb1222b">
@@ -956,8 +956,8 @@ document.body.appendChild(b);}}catch(e){}})();
      shows the stops it is handed, calls back the chosen one. BEFORE
      interactions.js: its capture-phase keys must run ahead of the pinned
      prompts' bound keys while you stand in a car. -->
-<script src="src/systems/liftpanel.js?v=word1223+aptflow1209+bagbody1210"></script>
-<script src="src/systems/interactions.js?v=jail1224+jail2"></script>
+<script src="src/systems/liftpanel.js?v=one1224+aptflow1209+bagbody1210"></script>
+<script src="src/systems/interactions.js?v=one1224+jail2"></script>
 <!-- A door opened off the clock is noticed (systems/prisondoorwatch.js); after interactions.js (the door registry). -->
 <script src="src/systems/prisondoorwatch.js?v=air1224+jail2"></script>
 <!-- THE LIFT, AS A MACHINE (no THREE, no DOM): call / go / park, the doors'
@@ -1003,17 +1003,17 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/fixedstep.js?v=fixed1"></script>
 <!-- how a prison run ends: the run out past the wall, the fade, one line (after state.js and save.js) -->
 <script src="src/systems/escapeend.js?v=end1"></script>
-<script src="src/systems/touch.js?v=sea1224+sea1224d"></script>
+<script src="src/systems/touch.js?v=one1224+sea1224d"></script>
 <script src="src/systems/touch_vehicle.js?v=answers1224"></script>
 <!-- THE WAY OUT of any seat (car, boat, cockpit, armor, saddle, chair, bed):
      CBZ.seatState/seatExit, the key pinned on the door, the one touch EXIT. -->
 <!-- where a floating touch button may go (the verb column, the way out): pure rect math -->
-<script src="src/systems/touch_layout.js?v=more1223+front1221"></script>
+<script src="src/systems/touch_layout.js?v=one1224+front1221"></script>
 <script src="src/systems/seat_exit.js?v=war1222j+pres1028"></script>
 <!-- Xbox / gamepad support (GTA-style scheme). Loads before loop.js so its
      per-frame poll joins the updater sort; feeds the same CBZ.keys/CBZ.cam
      the keyboard + touch layers use. -->
-<script src="src/systems/gamepad.js?v=pres1028"></script>
+<script src="src/systems/gamepad.js?v=one1224"></script>
 <script src="src/systems/surfacehit.js?v=perf1223y+mem1220b+mem1220j"></script>
 
 <!-- 4c. SURVIVAL — natural-disaster battle royale (a second game mode).
@@ -1136,7 +1136,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/disasters.js?v=tsu1130+real78803b"></script>
 <!-- THE HANDS' VERBS (Grab, and the hold set that swaps in), one copy shared by
      the disaster dock (survival_interact.js) and the prison (interact.js). -->
-<script src="src/systems/handverbs.js?v=more1223"></script>
+<script src="src/systems/handverbs.js?v=one1224"></script>
 <script src="src/systems/survival_interact.js?v=hands1022"></script>
 <script src="src/systems/survivalhud.js?v=pace1015"></script>
 <!-- THE DEAD PLAYER'S CAMERA on the disaster island: death orbit, pull-back,
@@ -1721,12 +1721,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- The word on every button is a verb (city/verbword.js CBZ.cityVerbWord);
      before interactions.js, whose row renderer prints through it. -->
 <script src="src/city/verbword.js?v=r49c"></script>
-<script src="src/city/interactions.js?v=more1223"></script>
-<script src="src/city/peoplewords.js?v=more1223"></script>
-<!-- THE VERB WHEEL (Q / a touch tap): everything you can do to the thing you
-     look at, laid round it; orders about a third person start here. Reads
-     city/interactions.js's wheelOf/fireOn. -->
-<script src="src/city/verbwheel.js?v=answers1224"></script>
+<script src="src/city/interactions.js?v=one1224"></script>
+<script src="src/city/peoplewords.js?v=one1224"></script>
 <!-- FUEL. The world has been generating "Pump & Go Fuel" lots since long
      before this file — they just had nothing to sell, because no vehicle had
      a tank. Player vehicle only (a hundred NPC cars silently running dry is a
@@ -2552,7 +2548,7 @@ document.body.appendChild(b);}}catch(e){}})();
      started, the game file returns at once). president_game.js loads the
      president/*.js world files itself, under ITS OWN ?v= below: bump it when
      any of them changes. -->
-<script src="src/city/president_book.js?v=r34b"></script>
+<script src="src/city/president_book.js?v=one1224"></script>
 <script src="src/city/president_storm.js?v=see1222+r26a"></script>
 <script src="src/city/prestunnel.js?v=thmb1223+war1222zi"></script>
 <script src="src/city/presjunta.js?v=r49c"></script>

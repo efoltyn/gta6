@@ -1095,7 +1095,7 @@
      the ONE verb registry (city/interactions.js), on him or on that spot:
        E        the first answer
        hold E   the second
-       Q / tap  all of them (city/verbwheel.js)
+       tap      the same card (city/interactions.js cardOf)
      so a reply is the same act as every other verb: look at the man who
      asked, answer him. Nothing is drawn along the bottom of the screen.
      A question that changes things, or one with no place in the world at all
