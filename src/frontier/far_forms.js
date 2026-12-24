@@ -199,16 +199,31 @@
   // (a seat of government goes by its main house, the highest: its lawn is seen farther than the house is, and with the lawn there and the
   //  house put away neither drew the Capitol's dome from two hundred metres to six hundred)
   const high=g=>{const b=g.userData.bld;return b&&b.h||0;};
-  // the real one: its job is built, and what is biggest in it is neither parked nor put away by the cull
+  /* ... AND EVERYTHING ELSE BY WHAT STANDS UP IN IT: a church, a canopy, a silo. The biggest thing of a town is its ground, seen from kilometres,
+     and the cull puts the church away long before it: neither drew it. So the tallest eight are asked, and the first of them the cull puts away
+     brings the far form. (Only what the cull says: a sign that is dark by day is not gone.) A house has its own copy (city/metro.js BUILT). */
+  const away=(o,root)=>{let hid=0;for(;o;o=o.parent){if(o===root)return hid;if(o._cbzFarcullHid)hid=1;}return 2;};      // 0 it stands, 1 the cull has it, 2 it hangs in no world
+  const tallOf=(job,root)=>{
+    const L=[],c=new THREE.Vector3();
+    for(const o of job.objs)if(o.o)for(const g of o.o.name==="stream-job"?o.o.children:[o.o]){
+      if(g.userData&&(g.userData.bld||g.userData.terrain||g.userData.worldSurface)||away(g,root)>1)continue;let y=0,n=0;
+      g.traverse(m=>{const s=n<60&&m.isMesh&&!m.isInstancedMesh&&m.geometry&&m.geometry.boundingSphere;if(!s||!(s.radius<160))return;n++;y=Math.max(y,c.copy(s.center).applyMatrix4(m.matrixWorld).y);});
+      if(y>.8)L.push([y,g]);}
+    return L.sort((a,b)=>b[0]-a[0]).slice(0,8).map(q=>q[1]);
+  };
+  const put=(q,root)=>q.tall.some(o=>away(o,root)===1)||q.tall.every(o=>away(o,root)>1);
+  // the real one: its job is built, and what stands in it is neither parked nor put away by the cull
   function here(q,root){
     const J=C.streamJobs||[];
-    if(!q.job||J.indexOf(q.job)<0){q.job=null;q.probe=null;for(let i=0;i<J.length;i++){const j=J[i],r=j.rect;if(j.name&&r&&(q.kind[2]===":"?j.name===q.kind:j.name.startsWith(q.kind))&&q.x>=r.minX-1&&q.x<=r.maxX+1&&q.z>=r.minZ-1&&q.z<=r.maxZ+1){q.job=j;break;}}}
+    if(!q.job||J.indexOf(q.job)<0){q.job=null;q.probe=q.tall=null;for(let i=0;i<J.length;i++){const j=J[i],r=j.rect;if(j.name&&r&&(q.kind[2]===":"?j.name===q.kind:j.name.startsWith(q.kind))&&q.x>=r.minX-1&&q.x<=r.maxX+1&&q.z>=r.minZ-1&&q.z<=r.maxZ+1){q.job=j;break;}}}
     if(!q.job){      // (built with the world, not by the streamer: a seat of government one began beside, or everything, on a desktop)
       const s=q.kind==="gov site"&&(C.govComplexes||[]).find(s=>"gov site "+s.id===q.name),g=s&&s.lot&&s.lot._rawMain&&s.lot._rawMain.group;if(s)return g?stands(g,root):!C.slice||!C.slice.stream;
       // (nothing of the kind is built there any more: a far form of nothing would be a house one drives through)
       if(C.slice&&C.slice.stream&&!q.said){q.said=true;console.warn("[far things] nothing is built any more where "+q.name+" stands from afar: node tools/frontier-far-things.mjs");}return true;}
     if(q.job.state!=="built"||!q.job.objs)return false;
-    if(!q.probe||!q.main&&!stands(q.probe,root)){let best=-1,p=null;for(const o of q.job.objs)if(o.o)for(const c of o.o.name==="stream-job"?o.o.children:[o.o]){if(!c.isMesh&&!c.isGroup)continue;const s=c.geometry&&c.geometry.boundingSphere,w=q.main&&c.userData&&c.userData.bld?1e5+high(c):(stands(c,root)?1e4:0)+(c.userData&&c.userData.bld?1e3:0)+(s?Math.min(900,s.radius):1);if(w>best){best=w;p=c;}}q.probe=p;}
+    if(!q.main){      // (what its far form is a form OF, and nothing that is seen farther than that)
+      if(!q.tall||q.tall.every(o=>away(o,root)>1))q.tall=tallOf(q.job,root);if(q.tall.length)return!put(q,root);}
+    if(!q.probe||(q.main?away(q.probe,root)>1:!stands(q.probe,root))){let best=-1,p=null;for(const o of q.job.objs)if(o.o)for(const c of o.o.name==="stream-job"?o.o.children:[o.o]){if(!c.isMesh&&!c.isGroup)continue;const s=c.geometry&&c.geometry.boundingSphere,w=q.main&&c.userData&&c.userData.bld?1e5+high(c):(stands(c,root)?1e4:0)+(c.userData&&c.userData.bld?1e3:0)+(s?Math.min(900,s.radius):1);if(w>best){best=w;p=c;}}q.probe=p;}
     return!!q.probe&&stands(q.probe,root);
   }
   /* A HOUSE THAT FELL IS NOT THERE FROM AFAR EITHER, the rest of its street is. (One hole in one house took the far form of the
@@ -227,7 +242,7 @@
     const w=thingMesh(root);if(!w)return;let dirty=false;const look=(w.t-=dt)<=0;if(look){w.t=.25;fall();}
     // (of Gang City's ten only those are drawn that the air lets one see)
     if(look&&!F){const V=C.sight(),far=(V.airborne?V.horizon:V.far)+230,G=w.m.geometry;G.clearGroups();for(let k=0;k<w.S.length;k++){const q=w.S[k];if(Math.hypot(q.x-V.x,q.z-V.z)>far)continue;const g=G.groups[G.groups.length-1];if(g&&g.start+g.count===w.at[k])g.count=w.at[k+1]-g.start;else G.addGroup(w.at[k],w.at[k+1]-w.at[k],0);}}
-    for(let k=0;k<w.S.length;k++){const q=w.S[k];const on=look?here(q,root):q.on&&(!q.job||!q.probe||stands(q.probe,root));q.on=on;
+    for(let k=0;k<w.S.length;k++){const q=w.S[k];const on=look?here(q,root):q.on&&(!q.job||(q.tall&&q.tall.length?!put(q,root):!q.probe||stands(q.probe,root)));q.on=on;
       // (gone from the scene, its far form is whole in the same frame; come, it dissolves off it)
       const r=q.on?Math.min(1,q.ready+dt*2):0;if(q.on&&r<1||r!==q.ready||q.gone!==q.told){q.ready=r;q.told=q.gone;w.R[k*4]=Math.round(r*255);w.R[k*4+1]=q.gone?255:0;dirty=true;}}
     if(dirty)w.tex.needsUpdate=true;
