@@ -598,6 +598,35 @@
     if (p.y < lo || p.y > hi) p.y = (lo + hi) * 0.5;
     p.x = Math.max(-hw, Math.min(hw, p.x)); p.z = Math.max(-hd, Math.min(hd, p.z));
   }
+  /* WHERE A ROUND WITH NO LINE OF ITS OWN WENT IN (a roll of the dice hit him):
+     a place on his skin, on the side it came from, in the zone asked for (or
+     rolled). -> the zone, the place in out. The hole, the spray, the stain and
+     the bleed are all given that one place. */
+  let _hpV = null;
+  VT.hitPoint = function (a, zone, dx, dz, out) {
+    a = real(a);
+    const ch = rigOf(a), T = window.THREE, p = posOf(a);
+    zone = zoneOf(a, { zone: zone });
+    out.x = p.x; out.y = (p.y || 0) + 1.15; out.z = p.z;
+    if (!ch || !ch.parts || !T) return zone;
+    const v = _hpV || (_hpV = new T.Vector3()), k = zone.slice(-1) === "L" ? "l" : "r", limb = /^(arm|leg)/.test(zone);
+    let part = zone === "head" ? ch.head : ch.body, side = 0, deep = 0.13;
+    if (limb) {
+      const up = ch.parts[k + (zone.charAt(0) === "a" ? "a" : "l")], lo = up && up.userData && up.userData.low, long = lo ? -lo.position.y : 0.45;
+      if (lo && rng() < 0.4) { part = lo; v.set(0, -(0.1 + 0.55 * rng()) * long, 0); } else { part = up; v.set(0, -(0.3 + 0.55 * rng()) * long, 0); }
+      deep = zone.charAt(0) === "a" ? 0.04 : 0.06;
+    } else if (zone === "head") v.set(0, 0, 0);
+    else if (zone === "neck") { part = ch.neck || ch.body; v.set(0, 0, 0); deep = 0.05; }
+    else {
+      const hip = ch.hipY > 0 ? ch.hipY : 1.24, sh = ch.parts.la ? ch.parts.la.position.y : hip + 0.6, u = zone === "abdomen" ? 0.08 + 0.26 * rng() : 0.4 + 0.45 * rng();
+      v.set(0, hip + (sh - hip) * u, 0); side = (rng() - 0.5) * 0.18;
+    }
+    if (!part || !part.localToWorld) return zone;
+    part.updateWorldMatrix(true, false); part.localToWorld(v);
+    if (!isFinite(v.x + v.y + v.z)) return zone;
+    out.x = v.x - dx * deep - dz * side; out.y = v.y; out.z = v.z - dz * deep + dx * side;
+    return zone;
+  };
   VT.wound = function (a, o) {
     a = real(a);
     o = o || _bo;
