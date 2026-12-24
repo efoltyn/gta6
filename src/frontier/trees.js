@@ -118,7 +118,12 @@
      each other as the wood on the range does. Before, a wood was drawn whole or not at all: a town's stood once one was near and
      slow enough for the streamer (core/citystream.js: from an aircraft never), and the groves came out of clear air at fifteen
      hundred metres. far: false, the far ones are there already (F.farWoodsSteps). */
-  const SWAP={value:C.deviceClass==="phone"?300:430},END={value:680};let NEAR=null,ending=false;
+  /* FROM THE AIR EVERY TREE IS THE FAR ONE. The two pass into each other by the distance over the ground, and right under a
+     plane that is nothing: there the far ones had given way to near ones nobody draws from up there, and a bare patch flew
+     along below ("when flying b2 trees disappear"). So the circle of whole trees draws in as the eye rises: all of it to forty
+     metres over the ground, none from a hundred on. */
+  const REACH=C.deviceClass==="phone"?300:430,SWAP={value:REACH},END={value:680};let NEAR=null,ending=false;
+  C.onAlways?.(94.05,()=>{const e=C.camera&&C.camera.position;if(!e||!C.FRONTIER)return;const up=e.y-Math.max(0,F.height(e.x,e.z)),k=Math.max(0,Math.min(1,(up-40)/60));SWAP.value=REACH-(REACH+20)*k;});
   const stuff=(which,name)=>new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,name:"frontier-trees-"+which});
   function farStuff(ready){
     if(!ending){ending=true;C.onAlways?.(94.06,()=>{const V=C.sight&&C.sight();if(V)END.value=V.horizon;});}
@@ -134,7 +139,7 @@
     if(!points.length)return 0;
     if(FAR[kind]&&C.sightFade){
       if(!NEAR){NEAR=leaf(stuff("near"));C.sightFade(NEAR,"near",{anchor:"instance",swap:SWAP});}
-      for(const m of lay(root,kind,shape(kind),NEAR,points,CELL,"Frontier "+kind)){m.userData.drawDist=Math.hypot(SWAP.value+20,300);if(opt&&opt.near)opt.near.push(m);}
+      for(const m of lay(root,kind,shape(kind),NEAR,points,CELL,"Frontier "+kind)){m.userData.drawDist=Math.hypot(REACH+20,300);if(opt&&opt.near)opt.near.push(m);}
       if(!opt||opt.far!==false)growFar(root,kind,points);
       return points.length;
     }
@@ -180,7 +185,7 @@
     for(const k in pts){
       if(!pts[k].length)continue;yield;
       const g=GEO[k]||(GEO[k]=KIND[k]()),f=firFar(k==="firSnow");g._shared=f._shared=true;
-      for(const m of lay(root,k,g,near,pts[k],240,"Frontier wood"))m.userData.drawDist=Math.hypot(SWAP.value+20,300);      // (the fade goes by the ground, this by the air: a fir three hundred metres up the slope is still near)
+      for(const m of lay(root,k,g,near,pts[k],240,"Frontier wood"))m.userData.drawDist=Math.hypot(REACH+20,300);      // (the fade goes by the ground, this by the air: a fir three hundred metres up the slope is still near)
       yield;for(const m of lay(root,k,f,far,pts[k],1700,"Frontier wood, far")){m.castShadow=false;m.userData.dynamic=true;}
     }
     return pts.fir.length+pts.firSnow.length;
