@@ -1909,7 +1909,7 @@
       modelYawOffset: 0, groundOffset: 0,
       aircraftDims: made.aircraftDims || null,
       footW: made.footW || 3, footL: made.footL || 5,
-      taken: false, destroyed: false, hot: !!opts.hot, reboard: true, owned: !opts.hot,
+      taken: false, destroyed: false, hot: !!opts.hot, reboard: true, owned: !opts.hot, nation: opts.nation || null,
     };
     if (made.unitId === "ah64_apache") rec.attackHeli = true;
     if (made.unitId === "a400m") { rec.cargoLifter = true; rec.airClass = "airliner"; rec.armed = false; }
@@ -1968,14 +1968,14 @@
     if (!M) return null;
     if (M.has && M.has(unitId)) {
       let made = null;
-      try { made = M.build(unitId, { seed: Math.abs(Math.round(x * 7 + z * 13)) || 1 }); } catch (e) { made = null; }
+      try { made = M.build(unitId, { seed: Math.abs(Math.round(x * 7 + z * 13)) || 1, nation: opts.nation }); } catch (e) { made = null; }
       return makeUnitRec(made, x, z, heading, opts);
     }
     if (M.load) {
       M.load([unitId]).then(function () {
         if (!M.has || !M.has(unitId)) return;
         let made = null;
-        try { made = M.build(unitId, { seed: Math.abs(Math.round(x * 7 + z * 13)) || 1 }); } catch (e) { made = null; }
+        try { made = M.build(unitId, { seed: Math.abs(Math.round(x * 7 + z * 13)) || 1, nation: opts.nation }); } catch (e) { made = null; }
         makeUnitRec(made, x, z, heading, opts);
       }).catch(function () {});
     }

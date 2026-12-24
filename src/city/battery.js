@@ -227,7 +227,7 @@
     for (let i = 0; i < TENTS.length; i++) { tent(B, TENTS[i], TZ, i, host).forEach(function (q) { beds.push(q); }); yield "battery:tent"; } B.fuse(base, "fort-battery"); yield "battery:tents";
     const own = R.beds.battery = []; if (CBZ.propRegisterBed) beds.forEach(function (q) { const w = W(q[0], q[1]), r = CBZ.propRegisterBed(w.x, 0.06, w.z, 0, -1, 1.9, 0.52, "bunk", null); if (r) own.push(r); });
     B = new Bt(); const seats = mess(B, host); R.battery = []; if (CBZ.propRegisterSeat) seats.forEach(function (q) { const w = W(q[0], q[1]), r = CBZ.propRegisterSeat(w.x, 0, w.z, q[2], "bench", null, { cushion: 0.47 }); if (r) R.battery.push(r); }); yield "battery:mess"; B.fuse(base, "fort-battery"); yield "battery:mess+";
-    B = new Bt(); yard(B, host, P); yield "battery:yard"; back(B, host); yield "battery:back"; inPits(B, P); yield "battery:pits"; B.fuse(base, "fort-battery"); yield "battery:yard+"; base.add(nets(P)); yield "battery:nets"; base.add(bags(host)); yield "battery:bags";
+    B = new Bt(); yard(B, host, P); yield "battery:yard"; back(B, host); yield "battery:back"; inPits(B, P); yield "battery:pits"; B.fuse(base, "fort-battery"); if (CBZ.drumFire) CBZ.drumFire.at(base, FIRE.x, 0.7, FIRE.z, 0.95); yield "battery:yard+"; base.add(nets(P)); yield "battery:nets"; base.add(bags(host)); yield "battery:bags";
     const F = CBZ.fuelTanks || (CBZ.fuelTanks = []); for (let i = F.length - 1; i >= 0; i--) if (F[i]._battery) F.splice(i, 1);
     for (const id in WHAT) { const w = WHAT[id], p = W(w.at.x, w.at.z), b = new Bt(); SHAPE[id](b); const m = b.fuse(base, "fort-battery-" + id), solids = w.boxes.map(function (q) { return host.solid(w.at.x + q[0], w.at.z + q[1], q[2], q[3], 0, q[4], id); }); const t = { _battery: true, kind: id, x: p.x, y: 0, z: p.z, r: w.r, h: w.h, hp: w.hp, scale: w.scale, leak: !!w.leak, destroyed: false, blow: function (you) { blow(id, you); } }; F.push(t); S.parts[id] = { mesh: m, tank: t, solids: solids, gone: false }; if (book()[id]) dead(id, true); yield "battery:" + id; }
   }
@@ -261,11 +261,13 @@
   if (CBZ.onUpdate) CBZ.onUpdate(38.73, tick);
   (CBZ.warmSets || (CBZ.warmSets = [])).push({ id: "fort-nets", order: 73, upload: false, ready: function () { return !!(CBZ.game && CBZ.game.mode === "city" && window.THREE && CBZ.baseKit); }, make: function () { return [new (T().Mesh)(new (T().PlaneGeometry)(1, 1), netMat())]; } });
 
+  // (the ring on the map is there before the fort is)
+   function ringOf() { const c0 = CBZ.fortPlanBase && CBZ.fortPlanBase.center; if (!c0) return []; const b = book(); let n = 0; for (let i = 0; i < GUNS.length; i++) if (!b["gun" + i]) n++; return [{ id: "fort-brandt", x: c0.x, z: c0.z, r: 760, share: n / GUNS.length }]; }
   // what city/baseday.js asks of a man of the battery
   CBZ.fortBattery = {
     men: MEN, raise: raise, rules: rules,
     phase: function (now, U, alarm) { return phaseOf(CBZ.cityHour ? CBZ.cityHour() : 12, now, U.battery, alarm, !!(CBZ.flak && CBZ.flak.hot("fort-brandt"))); },
-    kit: { Fuse: Fuse, rod: rod, cyl: cyl, k: k, bagGeo: bagGeo }, GUNS: GUNS,
+    ring: ringOf, kit: { Fuse: Fuse, rod: rod, cyl: cyl, k: k, bagGeo: bagGeo }, GUNS: GUNS,
     // the four guns, and what the save knows of them
     flak: function (base, host) { return { id: "fort-brandt", nation: "republic", root: base, host: host, at: GUNS, saved: function (i) { return !!book()["gun" + i]; }, save: function (i, on) { book()["gun" + i] = on ? today() + 1 : 0; } }; },
     place: function (P, phase, U) { return place(P, phase, U, there); },

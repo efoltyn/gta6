@@ -21,10 +21,12 @@
    YOU AT ONE  the mount is city/gunmount.js's, so it is any other gun you take hold of:
    it looks where you look, your trigger is its trigger.
 
-     CBZ.flak = { raise(o) (a generator) o: { id, nation, root, host, at: [[x, z]],
+     if (CBZ.fortBattery && CBZ.fortBattery.ring) ELSEWHERE.push(CBZ.fortBattery.ring);
+  CBZ.flak = { raise(o) (a generator) o: { id, nation, root, host, at: [[x, z]],
                           saved(i), save(i, on) }        guns in local metres
                   crew(id, i, [man, man]), seat(id, i, n) -> { x, z, yaw } local
-                  hot(id), duty(man), zones(), rules, audit() }
+                          crewed(i) (whose men are no persons of the city: is somebody at it?), angry() }
+                  drop(id), hot(id), duty(man), zones(), rules, audit() }
 ============================================================ */
 (function () {
   "use strict";
@@ -60,19 +62,19 @@
 
   // ---- THE PLACES ---------------------------------------------------------------------------------------------
   const ZONES = {}, S = { level: 0, z: null, wait: 1, lx: 0, ly: 0, lz: 0, v: 0, turn: 0, h: null, near: 0, n: 0, bang: 0, craft: null };
-  const LATER = [];                                   // sounds on their way: { t, f }
+  const ELSEWHERE = [], LATER = [];                                   // sounds on their way: { t, f }
   /* o.at: the guns; each gets a ring of bags, a cross of steel to stand on, boxes of
      rounds, and a mount of gunmount.js's on a body that never moves */
   function* raise(o) {
     const K = CBZ.fortBattery && CBZ.fortBattery.kit, GM = CBZ.gunMount; if (!K || !GM || !GM.fit || !o.at.length) return; GM.GUNS.flak = G; const old = ZONES[o.id]; if (old) old.guns.forEach(clear);
-    const mid = o.host.toWorld(o.x || 0, o.z || 0), y0 = o.y || 0, Z = ZONES[o.id] = { id: o.id, nation: o.nation, x: mid.x, z: mid.z, r: o.r || RADIUS, top: o.top || CEILING, y: y0, hot: 0, since: 0, share: 0, busy: false, guns: [], o: o }, B = new K.Fuse(), L = [];
+    const mid = o.host.toWorld(o.x || 0, o.z || 0), y0 = o.y || 0, Z = ZONES[o.id] = { parts: [], id: o.id, nation: o.nation, x: mid.x, z: mid.z, r: o.r || RADIUS, top: o.top || CEILING, y: y0, hot: 0, since: 0, share: 0, busy: false, guns: [], o: o }, B = new K.Fuse(), L = [];
     o.at.forEach(function (p) {
       // (open on the side the men come from: p[2], the angle from +x toward +z)
       const gap = p[2] == null ? 2.3 : p[2]; for (let i = 0; i < 23; i++) { const a = gap + 0.45 + (i + 0.5) / 23 * (Math.PI * 2 - 0.9), x = p[0] + Math.cos(a) * 2.7, z = p[1] + Math.sin(a) * 2.7; for (let h = 0; h < 5; h++) { const b = a + (h & 1 ? 0.11 : 0); L.push([p[0] + Math.cos(b) * 2.7, y0 + 0.1 + h * 0.185, p[1] + Math.sin(b) * 2.7, Math.atan2(-Math.cos(a), -Math.sin(a))]); } if (i % 2 === 0) { const s = o.host.solid(x, z, 0.9, 0.9, 0, 0.9, "sand"); if (s) s.mat = "sand"; } }
       [0, Math.PI / 2].forEach(function (a) { B.box(K.k("steel"), p[0], y0 + 0.08, p[1], 0.22, 0.14, 3.4, a + Math.PI / 4); }); for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + i * Math.PI / 2; B.add(K.cyl(0.22, 0.26, 0.08), K.k("dark"), p[0] + Math.sin(a) * 1.62, y0 + 0.05, p[1] + Math.cos(a) * 1.62); } B.add(K.cyl(0.42, 0.5, 0.36, 18), K.k("oliveD"), p[0], y0 + 0.32, p[1]);
       for (let i = 0; i < 5; i++) { const a = -2.2 + i * 0.36; B.box(K.k(i % 2 ? "olive" : 0x6b6a45), p[0] + Math.cos(a) * 2.1, y0 + 0.16, p[1] + Math.sin(a) * 2.1, 0.6, 0.32, 0.34, -a + Math.PI / 2); } for (let i = 0; i < 9; i++) B.add(K.cyl(0.03, 0.03, 0.26, 7), K.k("yellow"), p[0] + 1.1 + (i * 37 % 10) * 0.07, y0 + 0.03, p[1] + 0.2 + (i * 53 % 10) * 0.09, i * 1.3, Math.PI / 2);
     });
-    yield "flak:ground"; B.fuse(o.root, "flak-ground"); const im = new (T().InstancedMesh)(K.bagGeo(), K.k("sand"), L.length), d = new (T().Object3D)(); L.forEach(function (q, i) { d.position.set(q[0], q[1], q[2]); d.rotation.y = q[3]; d.updateMatrix(); im.setMatrixAt(i, d.matrix); }); im.instanceMatrix.needsUpdate = true; im.name = "flak-bags"; im.castShadow = im.receiveShadow = true; o.root.add(im); yield "flak:bags";
+    yield "flak:ground"; Z.parts.push(B.fuse(o.root, "flak-ground")); const im = new (T().InstancedMesh)(K.bagGeo(), K.k("sand"), L.length), d = new (T().Object3D)(); L.forEach(function (q, i) { d.position.set(q[0], q[1], q[2]); d.rotation.y = q[3]; d.updateMatrix(); im.setMatrixAt(i, d.matrix); }); im.instanceMatrix.needsUpdate = true; im.name = "flak-bags"; im.castShadow = im.receiveShadow = true; o.root.add(im); Z.parts.push(im); yield "flak:bags";
     const F = CBZ.fuelTanks || (CBZ.fuelTanks = []); for (let i = F.length - 1; i >= 0; i--) if (F[i]._flak === o.id) F.splice(i, 1);
     for (let i = 0; i < o.at.length; i++) {
       const p = o.at[i], w = o.host.toWorld(p[0], p[1]), g = new (T().Group)(); g.name = "flak-gun"; g.position.set(p[0], y0, p[1]); g.userData.dynamic = true; o.root.add(g);
@@ -80,6 +82,8 @@
       q.tank = { _flak: o.id, kind: "gun", x: w.x, y: y0, z: w.z, r: 1.0, h: 1.9, hp: 150, scale: 0.45, leak: false, destroyed: false, blow: function () { if (o.save) o.save(i, true); down(q, true); } }; F.push(q.tank); Z.guns.push(q); down(q, !!(o.saved && o.saved(i))); yield "flak:gun";
     }
   }
+  // a base nobody is near: its guns go with everything that is theirs
+  function drop(id) { const Z = ZONES[id]; if (!Z) return; Z.guns.forEach(function (q) { clear(q); if (q.wreck) q.wreck.geometry.dispose(); if (q.car.group.parent) q.car.group.parent.remove(q.car.group); }); Z.parts.forEach(function (m) { if (m.parent) m.parent.remove(m); m.geometry.dispose(); if (m.isInstancedMesh && m.dispose) m.dispose(); }); const F = CBZ.fuelTanks || []; for (let i = F.length - 1; i >= 0; i--) if (F[i]._flak === id) F.splice(i, 1); delete ZONES[id]; }
   function clear(q) { if (q.m && !q.m.dead && CBZ.gunMount) CBZ.gunMount.off(q.m, { why: "gone" }); q.m = null; }
   // it stands, or a black heap of it does
   function down(q, on) {
@@ -99,7 +103,7 @@
   function serve(Z) {                                 // who is at which gun. Returns the share that fires, 0..1
     let n = 0; const Y = CBZ.player && CBZ.player.pos, GM = CBZ.gunMount;
     for (let i = 0; i < Z.guns.length; i++) {
-      const q = Z.guns[i], m = q.m; q.on = false; if (q.dead || !m || m.dead || m.you) continue; let man = m.gunner && well(m.gunner) ? m.gunner : null;
+      const q = Z.guns[i], m = q.m; q.on = false; if (q.dead || !m || m.dead || m.you) continue; if (Z.o.crewed) { if (Z.hot > 0 && Z.since > 5 && Z.o.crewed(i)) { q.on = true; n++; } continue; } let man = m.gunner && well(m.gunner) ? m.gunner : null;
       if (Z.hot <= 0) { if (man) GM.leave(m, { x: q.car.pos.x - Math.sin(m.yaw) * 1.1, z: q.car.pos.z - Math.cos(m.yaw) * 1.1 }); continue; }
       for (let k = 0; k < q.men.length && !man; k++) { const p = q.men[k]; if (!well(p) || p._npcAttached || p.inCar || p._propBed || p._propSeat) continue; if (Math.hypot(p.pos.x - q.car.pos.x, p.pos.z - q.car.pos.z) < 1.7 && GM.man(m, p)) man = p; }
       // (from so far off that nobody can see a man, they are there when they have had the time to run)
@@ -109,9 +113,9 @@
   }
 
   // ---- WHO IS UNWELCOME -----------------------------------------------------------------------------------------
-  function unwelcome(craft, nation) {
+  function unwelcome(craft, nation, o) {
     if (!craft || craft.destroyed) return false; const g = CBZ.game || {}, W = CBZ.warroom; let us = null, foe = null; try { us = W && W.nation ? W.nation() : null; foe = W && W.enemy ? W.enemy() : null; } catch (e) {}
-    if (foe && foe === nation) return true; if (us && us === nation && CBZ.presGame && CBZ.presGame.on) return false; if ((g.wanted | 0) >= 4) return true; return !!(craft.hot && !craft.civilian && craft.sourceRec);
+    if (foe && foe === nation || o && o.angry && o.angry()) return true; if (us && us === nation && CBZ.presGame && CBZ.presGame.on) return false; if ((g.wanted | 0) >= 4) return true; return !!(craft.hot && !craft.civilian && craft.sourceRec && (craft.sourceRec.nation || "republic") === nation);      // (whose machine it is, asks for it back)
   }
 
   // ---- WHAT ONE SEES AND HEARS ----------------------------------------------------------------------------------
@@ -150,7 +154,7 @@
     let Z = null; if (c) {
       const vx = (c.pos.x - S.lx) / dt, vy = (c.pos.y - S.ly) / dt, vz = (c.pos.z - S.lz) / dt, k = Math.min(1, dt * 3), h = Math.atan2(vx, vz); S.lx = c.pos.x; S.ly = c.pos.y; S.lz = c.pos.z; S.v += (Math.hypot(vx, vy, vz) - S.v) * k;
       if (S.h != null && S.v > 4) { let w = h - S.h; while (w > Math.PI) w -= 2 * Math.PI; while (w < -Math.PI) w += 2 * Math.PI; S.turn += (w / dt - S.turn) * k; } else S.turn = 0; S.h = h;
-      if (!c.onGround) for (const id in ZONES) { const q = ZONES[id]; if (Math.hypot(c.pos.x - q.x, c.pos.z - q.z) < q.r && c.pos.y - q.y < q.top && live(q) && unwelcome(c, q.nation)) { Z = q; break; } }
+      if (!c.onGround) for (const id in ZONES) { const q = ZONES[id]; if (Math.hypot(c.pos.x - q.x, c.pos.z - q.z) < q.r && c.pos.y - q.y < q.top && live(q) && unwelcome(c, q.nation, q.o)) { Z = q; break; } }
     }
     for (const id in ZONES) { const q = ZONES[id]; if (q === Z) { q.hot = HOLD; q.since += dt; } else if (q.hot > 0 && (q.hot -= dt) <= 0) q.since = 0; }
     const share = Z ? Z.share : 0, up = c ? c.pos.y - (CBZ.floorAt ? +CBZ.floorAt(c.pos.x, c.pos.z, c.pos.y) || 0 : 0) : 0;
@@ -173,10 +177,12 @@
   }
   if (CBZ.onUpdate) CBZ.onUpdate(38.42, tick);
   (CBZ.warmSets || (CBZ.warmSets = [])).push({ id: "flak-tracers", order: 74, upload: false, ready: function () { return !!(CBZ.game && CBZ.game.mode === "city" && CBZ.scene && T()); }, make: function () { const R = streaks(); return R ? [new (T().InstancedMesh)(R.geometry, R.material, 1)] : []; } });
-  CBZ.flak = { raise: raise, crew: crew, seat: seat, duty: duty, rules: rules, unwelcome: unwelcome, puff: puff,
+  CBZ.flak = { raise: raise, drop: drop, crew: crew, seat: seat, duty: duty, rules: rules, unwelcome: unwelcome, puff: puff,
     hot: function (id) { const Z = ZONES[id]; return !!(Z && Z.hot > 0); },
     // the red rings on the map: where a gun still stands
-    zones: function () { const L = []; for (const id in ZONES) { const Z = ZONES[id], n = Z.guns.filter(function (q) { return !q.dead; }).length; if (n && live(Z)) L.push({ id: id, x: Z.x, z: Z.z, r: Z.r, share: n / Z.guns.length }); } return L; },
+    zones: function () { const L = [], known = {}; for (const id in ZONES) { const Z = ZONES[id], n = Z.guns.filter(function (q) { return !q.dead; }).length; if (live(Z)) { if (n) L.push({ id: id, x: Z.x, z: Z.z, r: Z.r, share: n / Z.guns.length }); known[id] = true; } } ELSEWHERE.forEach(function (f) { let M = null; try { M = f(); } catch (e) {} (M || []).forEach(function (q) { if (!known[q.id] && q.share > 0) L.push(q); }); }); return L; },
+    // whoever has guns that are not standing yet says where they are: a function that gives [{ id, x, z, r, share }]
+    elsewhere: ELSEWHERE, RADIUS: RADIUS,
     mend: function (id, i) { const Z = ZONES[id], q = Z && Z.guns[i]; if (q && q.dead) { if (Z.o.save) Z.o.save(i, false); down(q, false); } },
     audit: function () { const o = {}; for (const id in ZONES) { const Z = ZONES[id]; o[id] = { hot: +Z.hot.toFixed(1), share: Z.share, guns: Z.guns.map(function (q) { return q.dead ? "wreck" : q.m && q.m.you ? "you" : q.m && q.m.gunner ? "manned" : q.on ? "firing" : "empty"; }) }; } return { level: +S.level.toFixed(2), bursts: S.n, near: S.near, zones: o, tracers: TL.length }; } };
 })();
