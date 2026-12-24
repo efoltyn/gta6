@@ -1925,8 +1925,22 @@
     if (urgent) CBZ.streamStats.urgent = (CBZ.streamStats.urgent || 0) + 1;
     return true;
   }
-  function takeOut(j) {
+  /* (what he could see go gives way to its far copies first: the houses' city/metro.js, the trees' and mountains'
+     world/far_stand.js. A second and a half later than it might, and not in one picture) */
+  function leaves(j) {
+    if (!CBZ.farStand || CBZ.cardUp || !CBZ.game || CBZ.game.state !== "playing" || !CBZ.player || !CBZ.player.pos) return false;
+    const SG = CBZ.sight(), d = Math.sqrt(Math.min(jobDist(j, SG.x, SG.z), jobDist(j, CBZ.player.pos.x, CBZ.player.pos.z)));
+    if (d > (SG.horizonReach || SG.reach) + 60) { j._lv = null; return false; }
+    const now = performance.now();
+    if (!j._lv || now - j._lv.t > 700) j._lv = { t: now, t0: now, recs: CBZ.metroBuiltUnder ? CBZ.metroBuiltUnder(j.objs) : [], stands: CBZ.farStand.under(j.objs) };
+    j._lv.t = now;
+    if (now - j._lv.t0 > 4000) return false;          // (whatever holds it: a job is not kept for a fade)
+    const a = CBZ.metroBuiltLeave ? CBZ.metroBuiltLeave(j._lv.recs) : false, b = CBZ.farStand.leave(j._lv.stands);
+    return a || b;
+  }
+  function takeOut(j, now) {
     if (held(j)) return;                              // (asked for after the plan listed it)
+    if (!now && j.state === "built" && j.objs && !rectKeeps(j.rect, past(HYST) + (j.spill || 0) + more(j)) && leaves(j)) return;
     const t0 = performance.now();
     if (j.state === "built" && j.objs && !rectKeeps(j.rect, past(HYST) + (j.spill || 0) + more(j))) { park(j); const ms = performance.now() - t0; CBZ.streamStats.ms.park += ms; slowNote(j, "park", ms); }
     const t1 = performance.now();
@@ -2089,7 +2103,7 @@
     plan.out = out; plan.oi = 0;
     if (force) {
       beginParkBatch();
-      try { for (const j of out) takeOut(j); } finally { flushParkBatch(); }
+      try { for (const j of out) takeOut(j, true); } finally { flushParkBatch(); }
       plan.out = [];
     }
     const pms = performance.now() - t0;

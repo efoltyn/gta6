@@ -2454,7 +2454,7 @@
     // its mesh and its forest are made by the late builder below, once the
     // continent has published its drawn height (streamed: queued then).
     _rangeLate = function () {
-      const steps = function* () { yield* buildGreaterRangeGround(); greaterBelt(); };
+      const steps = function* () { yield* buildGreaterRangeGround(); yield* greaterBelt(); };
       if (_snowStream) {
         const gj = CBZ.sliceAt({ minX: GREAT_MINX - 800, maxX: GREAT_MAXX + 800, minZ: GREAT_MINZ - 800, maxZ: GREAT_MAXZ + 800 }, function () { all(steps()); }, { name: "snow greater-range", gen: function () { return paced(steps()); } });
         if (gj) gj.noFree = true;
@@ -2464,10 +2464,10 @@
     // the range's forest belt waits for both the range (its ground) and the
     // resort's pine kit (its trees), whichever comes second plants it
     let _beltKit = null, _beltWanted = false;
-    function greaterBelt() {
+    function* greaterBelt() {
       if (!_beltKit) { _beltWanted = true; return; }
       const k = _beltKit; _beltKit = null; _beltWanted = false;
-      k();
+      yield* k();
     }
 
     const lift = { chairIM: null, baseX: LIFT_A.bx + DX, baseZ: LIFT_A.bz + DZ, topX: LIFT_A.tx + DX, topZ: LIFT_A.tz + DZ, towerTopY: 16, chairY: 10, n: 8, t: 0 };
@@ -2486,6 +2486,326 @@
       }
       lift.chairIM.instanceMatrix.needsUpdate = true;
     }
+
+    // ---- instanced SNOWY PINES (one draw call: trunk + canopy each) ------
+    // TREES_V2 (config.js): the old pine was PHYSICALLY IMPOSSIBLE at the
+    // margins — trunk geo centred and placed so its base sat at EXACTLY the
+    // centre terrain sample (on alpine slopes up to ~46° the downhill edge
+    // hovered in the air), and the canopy cone's base touched the trunk top
+    // with ZERO overlap. V2: (a) the trunk is SEATED — its base drops below
+    // the LOWEST sample under its footprint; (b) a 3-tier fir canopy (one
+    // merged geo — still one IM) whose base sinks 0.5·sc INTO the trunk top;
+    // (c) the snow cap rides the top tier and still crowns the tip; (d) a
+    // per-tree hash01 vertical stretch (NO new rng draws) so the stand stops
+    // reading as 130 clones. Every planted pine registers with
+    // world/treeaudit.js. Draw calls unchanged: 3 InstancedMeshes.
+    const pineIt = (function* pines() {
+      const COUNT = 130;
+      // SOLID TRUNKS. Every pine on this mountain was pure silhouette — you
+      // rode a snowboard and drove a truck through the whole stand. Only the
+      // TRUNK collides (the canopy is a 1.5-3 m cone of foliage you brush
+      // past), sized from the geometry's OWN base radius times the instance's
+      // OWN scale, and height-gated to the trunk's real top so nothing above
+      // the treeline is walled off. Same flag as the forest: one revert covers
+      // every biome that grew a trunk collider in this pass.
+      const SOLID_TRUNKS = !(CBZ.CONFIG && CBZ.CONFIG.BIOME_SOLID_TRUNKS === false);
+      function pineSolid(x, z, sc, topY) {
+        if (!SOLID_TRUNKS) return;
+        const r = 0.32 * sc + 0.05;             // trunkG base radius 0.32
+        // y0 = 0 / y1 = the trunk's real top: on a mountain the ground is tens
+        // of metres up, so this reads as full-height from the snow but still
+        // lets anything ABOVE the treeline (a helicopter) pass cleanly.
+        pushCol(x - r, x + r, z - r, z + r, 0, topY, null);
+      }
+      const TREES2 = !!(CBZ.CONFIG && CBZ.CONFIG.TREES_V2 !== false && CBZ.treeRegisterTree);
+      if (TREES2 && CBZ.treeAuditResetSite) CBZ.treeAuditResetSite("snow");
+      // ROOTS (world/treeaudit.js §2). OWNER: "each tree needs to have more
+      // roots. It needs to be more connected to the ground." The canopy here
+      // was ALREADY the good tree (a three-whorl cone stack), so the pines
+      // needed nothing from the crown half of the grammar — only the bole,
+      // which met the snow at a bare circle. TRUNK_BASED flips the geo from
+      // CENTRED-1.6 to BASE-AT-0/unit-height, and the two compose() sites
+      // below carry the matching origin; the trunk TOP lands at the same
+      // trunkTop either way, which is what the canopy, the snow cap and the
+      // audit chain are keyed to.
+      const ROOTED = !!(CFGS.TREES_ROOTS !== false && CBZ.treeTrunkGeo);
+      const trunkG = ROOTED
+        ? CBZ.treeTrunkGeo({ rTop: 0.22, rBase: 0.32, h: 1, seg: 5, roots: 4, spread: 2.35, flare: 1.5, site: "snow" })
+        : new THREE.CylinderGeometry(0.22, 0.32, 1.6, 5);
+      const canopyG = (function () {
+        if (!TREES2) return new THREE.ConeGeometry(1.5, 4.2, 6);
+        if (CFGS.SNOW_PINE_V2 !== false) return snowPineCanopy();
+        // 3 stacked cones, base at y=0, total height 4.2 — each tier's base
+        // sinks into the tier below (support-connected by construction).
+        if (CFGS.TREES_ONE_GRAMMAR !== false && CBZ.treeCrownGeo) {
+          // taper 0.745 reproduces the authored ladder (1.55/1.18/0.80 over
+          // 2.0/1.7/1.45) to within a few centimetres — same tree, one fewer
+          // hand-typed layer table in the codebase.
+          return CBZ.treeCrownGeo({ tiers: 3, r: 1.55, h: 4.2, seg: 6, taper: 0.745, site: "snow" });
+        }
+        const merge = THREE.BufferGeometryUtils && THREE.BufferGeometryUtils.mergeBufferGeometries;
+        const layers = [
+          { r: 1.55, h: 2.0, y: 0 },
+          { r: 1.18, h: 1.7, y: 1.5 },
+          { r: 0.80, h: 1.45, y: 2.75 },
+        ];
+        if (merge) {
+          const parts = [];
+          for (const L of layers) {
+            const c = new THREE.ConeGeometry(L.r, L.h, 6);
+            c.translate(0, L.y + L.h / 2, 0);
+            parts.push(c);
+          }
+          const g = merge(parts, false);
+          if (g) return g;
+        }
+        const f = new THREE.ConeGeometry(1.5, 4.2, 6); f.translate(0, 2.1, 0); return f;
+      })();
+      // snow cap: V2 authors it base-at-y=0 so it can hug the TOP TIER of the
+      // stacked canopy (overlapping it — chain-connected) and crown the tip.
+      const PINE2 = TREES2 && CFGS.SNOW_PINE_V2 !== false;
+      const capG = PINE2 ? snowPineSnow() : TREES2 ? new THREE.ConeGeometry(0.88, 1.6, 6)
+        : new THREE.ConeGeometry(0.75, 1.9, 6);      // legacy: snow capping the upper canopy (conformal)
+      if (TREES2 && !PINE2) capG.translate(0, 0.8, 0);
+      const trunkIM = new THREE.InstancedMesh(trunkG, mTrunk, COUNT);
+      const canopyIM = new THREE.InstancedMesh(canopyG, PINE2 ? pineMaterial(COL.pine) : mPine, COUNT);
+      const capIM = new THREE.InstancedMesh(capG, mSnow, COUNT);
+      trunkIM.castShadow = canopyIM.castShadow = true;
+      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3();
+      const region = { kind: "rect", minX: MINX, maxX: MAXX, minZ: MINZ, maxZ: MAXZ };
+      const pts = CBZ.cityScatterInRegion(region, COUNT, rng, 60);
+      let n = 0;
+      const terrainN = new THREE.Vector3();
+      const tbb = TREES2 && CBZ.treeGeoBounds ? CBZ.treeGeoBounds(trunkG) : null;
+      const cbb = TREES2 && CBZ.treeGeoBounds ? CBZ.treeGeoBounds(canopyG) : null;
+      const kbb = TREES2 && CBZ.treeGeoBounds ? CBZ.treeGeoBounds(capG) : null;
+      const pineFeet = CBZ.treeFoot ? [] : null;
+      for (let i = 0; i < COUNT; i++) {
+        if (i & 1) yield;
+        const p = pts[i];
+        // keep pines off the lake + the causeway mouth
+        if (Math.hypot(p.x - (180 + DX), p.z - (-1380 + DZ)) < 100) continue;
+        if (Math.abs(p.x - (470 + DX)) < 26 && p.z > MAXZ - 120) continue;
+        if (inTown(p.x, p.z)) continue;          // T8 — no pines in the resort village
+        if (CFGS.SNOW_TERRAIN_V2 !== false && snowTerrainNormalAt(p.x, p.z, terrainN).y < 0.69) continue;
+        if (!claimNature(p.x, p.z, 2.2)) continue;
+        const sc = 0.8 + rng() * 1.3;
+        const gy = mountainHeightAt(p.x, p.z);
+        const ry = rng() * Math.PI * 2;
+        q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry);
+        if (TREES2) {
+          // per-tree vertical stretch (hash01 — zero extra rng draws)
+          const vst = 0.85 + (CBZ.hash01 ? CBZ.hash01(p.x, p.z, 9101) : 0.5) * 0.4;
+          const trunkTop = gy + 1.6 * sc;
+          const gu = CBZ.treeGroundUnder(mountainHeightAt, p.x, p.z, Math.max(0.32 * sc, 0.6));
+          const seatRef = Math.min(gy, gu.min);
+          const seatY = seatRef - 0.3;                 // SEATED below the downhill surface
+          const span = trunkTop - seatY;
+          if (pineFeet) pineFeet.push(p.x, gy, p.z, 1.6 * sc, 0);
+          // trunk: scale y so it spans [seatY, trunkTop]. ROOTED geo is
+          // base-at-0/unit-height (origin at the seat); the legacy geo is
+          // centred and 1.6 tall (origin at the midpoint).
+          if (ROOTED) { s.set(sc, span, sc); v.set(p.x, seatY, p.z); }
+          else { s.set(sc, span / 1.6, sc); v.set(p.x, (seatY + trunkTop) / 2, p.z); }
+          m4.compose(v, q, s); trunkIM.setMatrixAt(n, m4);
+          const parts = [];
+          if (tbb) CBZ.treeAabbPush(parts, m4, tbb.min.x, tbb.min.y, tbb.min.z, tbb.max.x, tbb.max.y, tbb.max.z);
+          // canopy (base-at-0 geo): base sinks 0.5·sc INTO the trunk top
+          const canopyBase = trunkTop - 0.5 * sc;
+          s.set(sc, sc * vst, sc); v.set(p.x, canopyBase, p.z);
+          m4.compose(v, q, s); canopyIM.setMatrixAt(n, m4);
+          if (cbb) CBZ.treeAabbPush(parts, m4, cbb.min.x, cbb.min.y, cbb.min.z, cbb.max.x, cbb.max.y, cbb.max.z);
+          // snow cap rides the top tier (local base 2.75): overlaps it and
+          // pokes ~0.1 past the tip — a crown of snow, chain-connected.
+          v.set(p.x, canopyBase + 2.7 * sc * vst, p.z);
+          m4.compose(v, q, s); capIM.setMatrixAt(n, m4);
+          if (kbb) CBZ.treeAabbPush(parts, m4, kbb.min.x, kbb.min.y, kbb.min.z, kbb.max.x, kbb.max.y, kbb.max.z);
+          if (tbb && cbb && kbb) CBZ.treeRegisterTree("snow", seatRef, parts);
+          pineSolid(p.x, p.z, sc, trunkTop);
+          n++;
+          continue;
+        }
+        // trunk (ROOTED geo is base-at-0/unit-height, legacy is centred-1.6 —
+        // both span [gy, gy + 1.6*sc]; `s` is restored for the canopy after)
+        if (ROOTED) { s.set(sc, 1.6 * sc, sc); v.set(p.x, gy, p.z); }
+        else { s.set(sc, sc, sc); v.set(p.x, gy + 0.8 * sc, p.z); }
+        m4.compose(v, q, s); trunkIM.setMatrixAt(n, m4);
+        // canopy
+        s.set(sc, sc, sc);
+        v.set(p.x, gy + (1.6 + 2.1) * sc, p.z); m4.compose(v, q, s); canopyIM.setMatrixAt(n, m4);
+        // snow cap — hugs the top ~44% of the canopy, flush with its slope (same q so facets align)
+        v.set(p.x, gy + 4.9 * sc, p.z); m4.compose(v, q, s); capIM.setMatrixAt(n, m4);
+        pineSolid(p.x, p.z, sc, gy + 1.6 * sc);
+        n++;
+      }
+      trunkIM.count = canopyIM.count = capIM.count = n;
+      trunkIM.instanceMatrix.needsUpdate = canopyIM.instanceMatrix.needsUpdate = capIM.instanceMatrix.needsUpdate = true;
+      // Let core/farcull.js + core/instcull.js bound instances from the real
+      // prototype vertex sphere (overriding g.boundingSphere with a region-wide
+      // world sphere caused instcull.js to double-transform bounds to 6 km!).
+      trunkIM.frustumCulled = canopyIM.frustumCulled = capIM.frustumCulled = false;
+      // scenery: never parked by the streamer, dealt into culled cells (core/sight.js)
+      trunkIM.userData.sceneryScale = canopyIM.userData.sceneryScale = capIM.userData.sceneryScale = true;
+      root.add(trunkIM); root.add(canopyIM); root.add(capIM);
+      if (pineFeet && pineFeet.length) CBZ.treeFoot.add(root, pineFeet, { name: "resort-pines", heightAt: mountainHeightAt, fogScale: 0.12 });
+      // ONE TREE AT EVERY DISTANCE (world/treelod.js): the pine itself to
+      // the impostor range, then this pine baked into an octahedral impostor
+      if (CBZ.treeLod) CBZ.treeLod.adopt({ parts: [{ im: trunkIM, slot: -1 }, { im: canopyIM, slot: -1 }, { im: capIM, slot: -1 }],
+        name: "resort-pines", key: "snow-resort-pines", root: root, size: 256 });
+
+      /* ---- THE FOREST BELT: the flanks are wooded up to the treeline ------
+         130 pines in a 55 ha valley is a car park, not a forest. The owner's
+         reference photographs (coastal Alaska) show the lower slopes DENSE
+         with conifers, the green climbing the flank and thinning out into
+         open ground just under the rock. The skin (world/alpine_skin.js)
+         paints that canopy texture at a distance; this stands the actual
+         trees there. Same trunk/crown/cap geometry as the resort pines, three
+         InstancedMeshes per belt, sited on a jittered lattice through
+         CBZ.hash01 — no rng draws, so every scatter after this is byte-
+         identical to what it was. Density follows the same treeline ramp
+         the colour loop uses for vegHold (Mercy 26+62, the range 40+120), and
+         cliffs (normal.y < 0.6), the lake, the village, the piste, the lift
+         line and the causeway stay clear. No colliders: a belt of thousands
+         is scenery you drive through the edge of, not a wall. */
+      yield* (function* forestBelt() {
+        if (typeof CBZ.hash01 !== "function") return;
+        const tN = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+        const FLK = CBZ.CONFIG && CBZ.CONFIG.FOREST_LOOK !== false ? CBZ.forestLook : null;
+        function* belt(o) {
+          const tG = trunkG.clone(), cG = canopyG.clone(), kG = capG.clone();
+          const tIM = new THREE.InstancedMesh(tG, mTrunk, o.count);
+          const cIM = new THREE.InstancedMesh(cG, mPine, o.count);
+          const kIM = new THREE.InstancedMesh(kG, mSnow, o.count);
+          cIM.castShadow = !!o.shadows;
+          tIM.castShadow = false; kIM.castShadow = false;
+          const nx = Math.ceil((o.maxX - o.minX) / o.cell), nz = Math.ceil((o.maxZ - o.minZ) / o.cell);
+          // PASS 1 counts the cells that can hold a tree, so PASS 2 can thin
+          // them to the budget UNIFORMLY. Taking the first `count` cells in
+          // lattice order wooded the north rows and left the south faces bare.
+          // PASS 1 is a pure function of the belt, the terrain and the
+          // config: baked once per version (core/bakecache.js)
+          let sites = [];
+          const BKEY = "snow-belt-" + o.salt;
+          let BSIG = null;
+          // (keyed on what PASS 1 reads: the belt, and the forest look's
+          // groves. It was keyed on the whole of CBZ.CONFIG, which modules
+          // fill in at their own pace, so the key never repeated: a miss on
+          // every boot, ~1 s of a phone's load)
+          try { BSIG = CBZ.bakeSig ? CBZ.bakeSig(BKEY + "|" + CBZ.bakeHash({ b: [o.minX, o.maxX, o.minZ, o.maxZ, o.cell, o.floorY, o.treeline, o.fade, o.density, o.salt, o.count], look: FLK ? 1 : 0, tdm: FLK && FLK.density ? FLK.density("mountain") : null, td: CBZ.CONFIG.TREE_DENSITY || null })) : null; } catch (e) { BSIG = null; }
+          const BB = BSIG && CBZ.bakeGet ? CBZ.bakeGet(BKEY, BSIG) : null;
+          if (BB && BB.s) sites = Array.from(BB.s);
+          else for (let j = 0; j < nz; j++) {
+            for (let i = 0; i < nx; i++) {
+              if (i & 1) yield;
+              const x = o.minX + (i + CBZ.hash01(i, j, o.salt)) * o.cell;
+              const z = o.minZ + (j + CBZ.hash01(i, j, o.salt + 1)) * o.cell;
+              const gy = o.heightAt(x, z);
+              // floor and treeline on the mountain's own height (levelAt: the
+              // range's relief over the plate it stands on)
+              const lv = o.levelAt ? o.levelAt(x, z) : gy;
+              if (!(lv > o.floorY)) continue;
+              const hold = 1 - smooth01((lv - o.treeline) / o.fade);
+              if (hold <= 0.02 || CBZ.hash01(i, j, o.salt + 2) > hold * o.density) continue;
+              o.normalAt(x, z, tN);
+              if (tN.y < 0.60) continue;                       // cliff: bare rock
+              if (o.reject && o.reject(x, z)) continue;
+              // GROVES, NOT A PELT (owner 2026-09-29, "too many trees"): a
+              // belt is stands of spruce with open avalanche paths and
+              // meadows between them, not one tree every 7.5 m to the
+              // treeline. Knob: TREE_DENSITY.mountain (world/forestlook.js).
+              if (FLK && FLK.grove && !FLK.grove("mountain", x, z, 0.5, { cell: 80, salt: o.salt + 9 })) continue;
+              sites.push(i, j, x, z, gy);
+            }
+          }
+          if (!BB && BSIG && CBZ.bakePut) CBZ.bakePut(BKEY, BSIG, { s: Float64Array.from(sites) });
+          // the budget thins with the groves, or a belt that used to be
+          // capped would simply refill its quota from the kept groves
+          const budget = FLK && FLK.density ? Math.min(o.count, Math.round(o.count * 0.5 * FLK.density("mountain"))) : o.count;
+          const keep = Math.min(1, budget / Math.max(1, sites.length / 5));
+          let k = 0;
+          const feet = CBZ.treeFoot ? [] : null;
+          for (let si = 0; si < sites.length && k < budget; si += 5) {
+            if (si % 20 === 15) yield;
+            const i = sites[si], j = sites[si + 1], x = sites[si + 2], z = sites[si + 3], gy = sites[si + 4];
+            {
+              if (keep < 1 && CBZ.hash01(i, j, o.salt + 6) > keep) continue;
+              if (!openNature(x, z, 1.4)) continue;
+              // a treeline STUNTS before it stops: the last trees up a real
+              // slope are half-height krummholz, not full spruce cut off at a
+              // contour. Full size below treeline-fade, ~half at the line.
+              const stunt = 1 - 0.5 * smooth01(((o.levelAt ? o.levelAt(x, z) : gy) - (o.treeline - o.fade)) / (o.fade * 1.6));
+              const sc = (o.scale0 + CBZ.hash01(i, j, o.salt + 3) * o.scale1) * stunt;
+              q.setFromAxisAngle(up, CBZ.hash01(i, j, o.salt + 4) * Math.PI * 2);
+              const trunkTop = gy + 1.6 * sc;
+              // SEATED below the LOWEST ground under the root spread, not the
+              // centre sample: on the 45-53 deg flanks a belt may stand on, the
+              // downhill side of a trunk seated 0.35·sc under its centre hung
+              // up to 0.65·sc in the air (the resort pines already obey this)
+              const gu = CBZ.treeGroundUnder ? CBZ.treeGroundUnder(o.heightAt, x, z, Math.max(0.32 * sc, 0.6)) : null;
+              const seatY = Math.min(gy, gu ? gu.min : gy) - 0.3 - 0.05 * sc;
+              if (feet) feet.push(x, gy, z, 1.6 * sc, 0);
+              const span = trunkTop - seatY;
+              if (ROOTED) { s.set(sc, span, sc); v.set(x, seatY, z); }
+              else { s.set(sc, span / 1.6, sc); v.set(x, (seatY + trunkTop) / 2, z); }
+              m4.compose(v, q, s); tIM.setMatrixAt(k, m4);
+              if (TREES2) {
+                const vst = 0.85 + CBZ.hash01(i, j, o.salt + 5) * 0.4;
+                const canopyBase = trunkTop - 0.5 * sc;
+                s.set(sc, sc * vst, sc); v.set(x, canopyBase, z);
+                m4.compose(v, q, s); cIM.setMatrixAt(k, m4);
+                v.set(x, canopyBase + 2.7 * sc * vst, z);
+                m4.compose(v, q, s); kIM.setMatrixAt(k, m4);
+              } else {
+                s.set(sc, sc, sc);
+                v.set(x, gy + (1.6 + 2.1) * sc, z); m4.compose(v, q, s); cIM.setMatrixAt(k, m4);
+                v.set(x, gy + 4.9 * sc, z); m4.compose(v, q, s); kIM.setMatrixAt(k, m4);
+              }
+              k++;
+            }
+          }
+          tIM.count = cIM.count = kIM.count = k;
+          tIM.instanceMatrix.needsUpdate = cIM.instanceMatrix.needsUpdate = kIM.instanceMatrix.needsUpdate = true;
+          // Keep true prototype vertex bounding spheres so core/farcull.js +
+          // core/instcull.js produce tight cells and cull Mount Mercy out of
+          // downtown's 140 m sun shadow box (3.8 km away!).
+          tIM.frustumCulled = cIM.frustumCulled = kIM.frustumCulled = false;
+          tIM.name = o.name + "-trunks"; cIM.name = o.name + "-crowns"; kIM.name = o.name + "-caps";
+          tIM.userData.forestBelt = cIM.userData.forestBelt = kIM.userData.forestBelt = o.name;
+          root.add(tIM); root.add(cIM); root.add(kIM);
+          if (CBZ.treeLod && k) CBZ.treeLod.adopt({ parts: [{ im: tIM, slot: -1 }, { im: cIM, slot: -1 }, { im: kIM, slot: -1 }],
+            name: o.name, key: "snow-belt-pines", root: root, size: 256 });
+          // tree wells: the snow under a spruce is shaded and shallow
+          if (feet && feet.length) CBZ.treeFoot.add(root, feet, { name: o.name, heightAt: o.heightAt, fogScale: 0.12 });
+          return k;
+        }
+        const lakeX = 180 + DX, lakeZ = -1380 + DZ;
+        const mercyReject = function (x, z) {
+          if (Math.hypot(x - lakeX, z - lakeZ) < 104) return true;
+          if (Math.abs(x - (470 + DX)) < 26 && z > MAXZ - 120) return true;
+          if (inTown(x, z)) return true;
+          if (z > -1735 + DZ && z < -1285 + DZ && Math.abs(x - snowRunXAt(z)) < 30) return true;   // piste
+          return false;
+        };
+        CBZ.snowForestBelt = CBZ.snowForestBelt || {};
+        CBZ.snowForestBelt.mercy = yield* belt({
+            name: "mount-mercy-forest", heightAt: mountainHeightAt, normalAt: snowTerrainNormalAt,
+            minX: MINX, maxX: MAXX, minZ: MINZ, maxZ: MAXZ, cell: 7.5, count: 3200,
+            floorY: 4, treeline: 62, fade: 36, density: 0.92, scale0: 0.8, scale1: 1.2,
+            salt: 0x5f01, shadows: true, reject: mercyReject,
+          });
+        // the range's belt stands on the range (plate + relief: heightAt) and
+        // its floor and treeline are the mountain's own (levelAt: the relief)
+        _beltKit = function* () {
+          CBZ.snowForestBelt.greater = yield* belt({
+            name: "greater-mercy-forest", heightAt: greaterMercyHeightAt, levelAt: greaterMercyReliefAt, normalAt: greaterMercyNormalAt,
+            minX: GREAT_MINX, maxX: GREAT_MAXX, minZ: GREAT_MINZ, maxZ: GREAT_MAXZ, cell: 15, count: 5000,
+            floorY: 6, treeline: 118, fade: 62, density: 0.95, scale0: 1.1, scale1: 1.3,
+            salt: 0x5f11, shadows: false, reject: function (x, z) { return inTown(x, z); },
+          });
+        };
+        if (_beltWanted) yield* greaterBelt();
+      })();
+    })();
 
     function buildSnowResort() {
     // ---- THE RANGE: tall snow-capped PEAKS ringing the valley edges ------
@@ -2800,322 +3120,8 @@
 
     // Frozen-lake colour/crack bands are baked into the single snow terrain.
 
-    // ---- instanced SNOWY PINES (one draw call: trunk + canopy each) ------
-    // TREES_V2 (config.js): the old pine was PHYSICALLY IMPOSSIBLE at the
-    // margins — trunk geo centred and placed so its base sat at EXACTLY the
-    // centre terrain sample (on alpine slopes up to ~46° the downhill edge
-    // hovered in the air), and the canopy cone's base touched the trunk top
-    // with ZERO overlap. V2: (a) the trunk is SEATED — its base drops below
-    // the LOWEST sample under its footprint; (b) a 3-tier fir canopy (one
-    // merged geo — still one IM) whose base sinks 0.5·sc INTO the trunk top;
-    // (c) the snow cap rides the top tier and still crowns the tip; (d) a
-    // per-tree hash01 vertical stretch (NO new rng draws) so the stand stops
-    // reading as 130 clones. Every planted pine registers with
-    // world/treeaudit.js. Draw calls unchanged: 3 InstancedMeshes.
-    (function pines() {
-      const COUNT = 130;
-      // SOLID TRUNKS. Every pine on this mountain was pure silhouette — you
-      // rode a snowboard and drove a truck through the whole stand. Only the
-      // TRUNK collides (the canopy is a 1.5-3 m cone of foliage you brush
-      // past), sized from the geometry's OWN base radius times the instance's
-      // OWN scale, and height-gated to the trunk's real top so nothing above
-      // the treeline is walled off. Same flag as the forest: one revert covers
-      // every biome that grew a trunk collider in this pass.
-      const SOLID_TRUNKS = !(CBZ.CONFIG && CBZ.CONFIG.BIOME_SOLID_TRUNKS === false);
-      function pineSolid(x, z, sc, topY) {
-        if (!SOLID_TRUNKS) return;
-        const r = 0.32 * sc + 0.05;             // trunkG base radius 0.32
-        // y0 = 0 / y1 = the trunk's real top: on a mountain the ground is tens
-        // of metres up, so this reads as full-height from the snow but still
-        // lets anything ABOVE the treeline (a helicopter) pass cleanly.
-        pushCol(x - r, x + r, z - r, z + r, 0, topY, null);
-      }
-      const TREES2 = !!(CBZ.CONFIG && CBZ.CONFIG.TREES_V2 !== false && CBZ.treeRegisterTree);
-      if (TREES2 && CBZ.treeAuditResetSite) CBZ.treeAuditResetSite("snow");
-      // ROOTS (world/treeaudit.js §2). OWNER: "each tree needs to have more
-      // roots. It needs to be more connected to the ground." The canopy here
-      // was ALREADY the good tree (a three-whorl cone stack), so the pines
-      // needed nothing from the crown half of the grammar — only the bole,
-      // which met the snow at a bare circle. TRUNK_BASED flips the geo from
-      // CENTRED-1.6 to BASE-AT-0/unit-height, and the two compose() sites
-      // below carry the matching origin; the trunk TOP lands at the same
-      // trunkTop either way, which is what the canopy, the snow cap and the
-      // audit chain are keyed to.
-      const ROOTED = !!(CFGS.TREES_ROOTS !== false && CBZ.treeTrunkGeo);
-      const trunkG = ROOTED
-        ? CBZ.treeTrunkGeo({ rTop: 0.22, rBase: 0.32, h: 1, seg: 5, roots: 4, spread: 2.35, flare: 1.5, site: "snow" })
-        : new THREE.CylinderGeometry(0.22, 0.32, 1.6, 5);
-      const canopyG = (function () {
-        if (!TREES2) return new THREE.ConeGeometry(1.5, 4.2, 6);
-        if (CFGS.SNOW_PINE_V2 !== false) return snowPineCanopy();
-        // 3 stacked cones, base at y=0, total height 4.2 — each tier's base
-        // sinks into the tier below (support-connected by construction).
-        if (CFGS.TREES_ONE_GRAMMAR !== false && CBZ.treeCrownGeo) {
-          // taper 0.745 reproduces the authored ladder (1.55/1.18/0.80 over
-          // 2.0/1.7/1.45) to within a few centimetres — same tree, one fewer
-          // hand-typed layer table in the codebase.
-          return CBZ.treeCrownGeo({ tiers: 3, r: 1.55, h: 4.2, seg: 6, taper: 0.745, site: "snow" });
-        }
-        const merge = THREE.BufferGeometryUtils && THREE.BufferGeometryUtils.mergeBufferGeometries;
-        const layers = [
-          { r: 1.55, h: 2.0, y: 0 },
-          { r: 1.18, h: 1.7, y: 1.5 },
-          { r: 0.80, h: 1.45, y: 2.75 },
-        ];
-        if (merge) {
-          const parts = [];
-          for (const L of layers) {
-            const c = new THREE.ConeGeometry(L.r, L.h, 6);
-            c.translate(0, L.y + L.h / 2, 0);
-            parts.push(c);
-          }
-          const g = merge(parts, false);
-          if (g) return g;
-        }
-        const f = new THREE.ConeGeometry(1.5, 4.2, 6); f.translate(0, 2.1, 0); return f;
-      })();
-      // snow cap: V2 authors it base-at-y=0 so it can hug the TOP TIER of the
-      // stacked canopy (overlapping it — chain-connected) and crown the tip.
-      const PINE2 = TREES2 && CFGS.SNOW_PINE_V2 !== false;
-      const capG = PINE2 ? snowPineSnow() : TREES2 ? new THREE.ConeGeometry(0.88, 1.6, 6)
-        : new THREE.ConeGeometry(0.75, 1.9, 6);      // legacy: snow capping the upper canopy (conformal)
-      if (TREES2 && !PINE2) capG.translate(0, 0.8, 0);
-      const trunkIM = new THREE.InstancedMesh(trunkG, mTrunk, COUNT);
-      const canopyIM = new THREE.InstancedMesh(canopyG, PINE2 ? pineMaterial(COL.pine) : mPine, COUNT);
-      const capIM = new THREE.InstancedMesh(capG, mSnow, COUNT);
-      trunkIM.castShadow = canopyIM.castShadow = true;
-      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3();
-      const region = { kind: "rect", minX: MINX, maxX: MAXX, minZ: MINZ, maxZ: MAXZ };
-      const pts = CBZ.cityScatterInRegion(region, COUNT, rng, 60);
-      let n = 0;
-      const terrainN = new THREE.Vector3();
-      const tbb = TREES2 && CBZ.treeGeoBounds ? CBZ.treeGeoBounds(trunkG) : null;
-      const cbb = TREES2 && CBZ.treeGeoBounds ? CBZ.treeGeoBounds(canopyG) : null;
-      const kbb = TREES2 && CBZ.treeGeoBounds ? CBZ.treeGeoBounds(capG) : null;
-      const pineFeet = CBZ.treeFoot ? [] : null;
-      for (let i = 0; i < COUNT; i++) {
-        const p = pts[i];
-        // keep pines off the lake + the causeway mouth
-        if (Math.hypot(p.x - (180 + DX), p.z - (-1380 + DZ)) < 100) continue;
-        if (Math.abs(p.x - (470 + DX)) < 26 && p.z > MAXZ - 120) continue;
-        if (inTown(p.x, p.z)) continue;          // T8 — no pines in the resort village
-        if (CFGS.SNOW_TERRAIN_V2 !== false && snowTerrainNormalAt(p.x, p.z, terrainN).y < 0.69) continue;
-        if (!claimNature(p.x, p.z, 2.2)) continue;
-        const sc = 0.8 + rng() * 1.3;
-        const gy = mountainHeightAt(p.x, p.z);
-        const ry = rng() * Math.PI * 2;
-        q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry);
-        if (TREES2) {
-          // per-tree vertical stretch (hash01 — zero extra rng draws)
-          const vst = 0.85 + (CBZ.hash01 ? CBZ.hash01(p.x, p.z, 9101) : 0.5) * 0.4;
-          const trunkTop = gy + 1.6 * sc;
-          const gu = CBZ.treeGroundUnder(mountainHeightAt, p.x, p.z, Math.max(0.32 * sc, 0.6));
-          const seatRef = Math.min(gy, gu.min);
-          const seatY = seatRef - 0.3;                 // SEATED below the downhill surface
-          const span = trunkTop - seatY;
-          if (pineFeet) pineFeet.push(p.x, gy, p.z, 1.6 * sc, 0);
-          // trunk: scale y so it spans [seatY, trunkTop]. ROOTED geo is
-          // base-at-0/unit-height (origin at the seat); the legacy geo is
-          // centred and 1.6 tall (origin at the midpoint).
-          if (ROOTED) { s.set(sc, span, sc); v.set(p.x, seatY, p.z); }
-          else { s.set(sc, span / 1.6, sc); v.set(p.x, (seatY + trunkTop) / 2, p.z); }
-          m4.compose(v, q, s); trunkIM.setMatrixAt(n, m4);
-          const parts = [];
-          if (tbb) CBZ.treeAabbPush(parts, m4, tbb.min.x, tbb.min.y, tbb.min.z, tbb.max.x, tbb.max.y, tbb.max.z);
-          // canopy (base-at-0 geo): base sinks 0.5·sc INTO the trunk top
-          const canopyBase = trunkTop - 0.5 * sc;
-          s.set(sc, sc * vst, sc); v.set(p.x, canopyBase, p.z);
-          m4.compose(v, q, s); canopyIM.setMatrixAt(n, m4);
-          if (cbb) CBZ.treeAabbPush(parts, m4, cbb.min.x, cbb.min.y, cbb.min.z, cbb.max.x, cbb.max.y, cbb.max.z);
-          // snow cap rides the top tier (local base 2.75): overlaps it and
-          // pokes ~0.1 past the tip — a crown of snow, chain-connected.
-          v.set(p.x, canopyBase + 2.7 * sc * vst, p.z);
-          m4.compose(v, q, s); capIM.setMatrixAt(n, m4);
-          if (kbb) CBZ.treeAabbPush(parts, m4, kbb.min.x, kbb.min.y, kbb.min.z, kbb.max.x, kbb.max.y, kbb.max.z);
-          if (tbb && cbb && kbb) CBZ.treeRegisterTree("snow", seatRef, parts);
-          pineSolid(p.x, p.z, sc, trunkTop);
-          n++;
-          continue;
-        }
-        // trunk (ROOTED geo is base-at-0/unit-height, legacy is centred-1.6 —
-        // both span [gy, gy + 1.6*sc]; `s` is restored for the canopy after)
-        if (ROOTED) { s.set(sc, 1.6 * sc, sc); v.set(p.x, gy, p.z); }
-        else { s.set(sc, sc, sc); v.set(p.x, gy + 0.8 * sc, p.z); }
-        m4.compose(v, q, s); trunkIM.setMatrixAt(n, m4);
-        // canopy
-        s.set(sc, sc, sc);
-        v.set(p.x, gy + (1.6 + 2.1) * sc, p.z); m4.compose(v, q, s); canopyIM.setMatrixAt(n, m4);
-        // snow cap — hugs the top ~44% of the canopy, flush with its slope (same q so facets align)
-        v.set(p.x, gy + 4.9 * sc, p.z); m4.compose(v, q, s); capIM.setMatrixAt(n, m4);
-        pineSolid(p.x, p.z, sc, gy + 1.6 * sc);
-        n++;
-      }
-      trunkIM.count = canopyIM.count = capIM.count = n;
-      trunkIM.instanceMatrix.needsUpdate = canopyIM.instanceMatrix.needsUpdate = capIM.instanceMatrix.needsUpdate = true;
-      // Let core/farcull.js + core/instcull.js bound instances from the real
-      // prototype vertex sphere (overriding g.boundingSphere with a region-wide
-      // world sphere caused instcull.js to double-transform bounds to 6 km!).
-      trunkIM.frustumCulled = canopyIM.frustumCulled = capIM.frustumCulled = false;
-      // scenery: never parked by the streamer, dealt into culled cells (core/sight.js)
-      trunkIM.userData.sceneryScale = canopyIM.userData.sceneryScale = capIM.userData.sceneryScale = true;
-      root.add(trunkIM); root.add(canopyIM); root.add(capIM);
-      if (pineFeet && pineFeet.length) CBZ.treeFoot.add(root, pineFeet, { name: "resort-pines", heightAt: mountainHeightAt, fogScale: 0.12 });
-      // ONE TREE AT EVERY DISTANCE (world/treelod.js): the pine itself to
-      // the impostor range, then this pine baked into an octahedral impostor
-      if (CBZ.treeLod) CBZ.treeLod.adopt({ parts: [{ im: trunkIM, slot: -1 }, { im: canopyIM, slot: -1 }, { im: capIM, slot: -1 }],
-        name: "resort-pines", key: "snow-resort-pines", root: root, size: 256 });
-
-      /* ---- THE FOREST BELT: the flanks are wooded up to the treeline ------
-         130 pines in a 55 ha valley is a car park, not a forest. The owner's
-         reference photographs (coastal Alaska) show the lower slopes DENSE
-         with conifers, the green climbing the flank and thinning out into
-         open ground just under the rock. The skin (world/alpine_skin.js)
-         paints that canopy texture at a distance; this stands the actual
-         trees there. Same trunk/crown/cap geometry as the resort pines, three
-         InstancedMeshes per belt, sited on a jittered lattice through
-         CBZ.hash01 — no rng draws, so every scatter after this is byte-
-         identical to what it was. Density follows the same treeline ramp
-         the colour loop uses for vegHold (Mercy 26+62, the range 40+120), and
-         cliffs (normal.y < 0.6), the lake, the village, the piste, the lift
-         line and the causeway stay clear. No colliders: a belt of thousands
-         is scenery you drive through the edge of, not a wall. */
-      (function forestBelt() {
-        if (typeof CBZ.hash01 !== "function") return;
-        const tN = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-        const FLK = CBZ.CONFIG && CBZ.CONFIG.FOREST_LOOK !== false ? CBZ.forestLook : null;
-        function belt(o) {
-          const tG = trunkG.clone(), cG = canopyG.clone(), kG = capG.clone();
-          const tIM = new THREE.InstancedMesh(tG, mTrunk, o.count);
-          const cIM = new THREE.InstancedMesh(cG, mPine, o.count);
-          const kIM = new THREE.InstancedMesh(kG, mSnow, o.count);
-          cIM.castShadow = !!o.shadows;
-          tIM.castShadow = false; kIM.castShadow = false;
-          const nx = Math.ceil((o.maxX - o.minX) / o.cell), nz = Math.ceil((o.maxZ - o.minZ) / o.cell);
-          // PASS 1 counts the cells that can hold a tree, so PASS 2 can thin
-          // them to the budget UNIFORMLY. Taking the first `count` cells in
-          // lattice order wooded the north rows and left the south faces bare.
-          // PASS 1 is a pure function of the belt, the terrain and the
-          // config: baked once per version (core/bakecache.js)
-          let sites = [];
-          const BKEY = "snow-belt-" + o.salt;
-          let BSIG = null;
-          // (keyed on what PASS 1 reads: the belt, and the forest look's
-          // groves. It was keyed on the whole of CBZ.CONFIG, which modules
-          // fill in at their own pace, so the key never repeated: a miss on
-          // every boot, ~1 s of a phone's load)
-          try { BSIG = CBZ.bakeSig ? CBZ.bakeSig(BKEY + "|" + CBZ.bakeHash({ b: [o.minX, o.maxX, o.minZ, o.maxZ, o.cell, o.floorY, o.treeline, o.fade, o.density, o.salt, o.count], look: FLK ? 1 : 0, tdm: FLK && FLK.density ? FLK.density("mountain") : null, td: CBZ.CONFIG.TREE_DENSITY || null })) : null; } catch (e) { BSIG = null; }
-          const BB = BSIG && CBZ.bakeGet ? CBZ.bakeGet(BKEY, BSIG) : null;
-          if (BB && BB.s) sites = Array.from(BB.s);
-          else for (let j = 0; j < nz; j++) {
-            for (let i = 0; i < nx; i++) {
-              const x = o.minX + (i + CBZ.hash01(i, j, o.salt)) * o.cell;
-              const z = o.minZ + (j + CBZ.hash01(i, j, o.salt + 1)) * o.cell;
-              const gy = o.heightAt(x, z);
-              // floor and treeline on the mountain's own height (levelAt: the
-              // range's relief over the plate it stands on)
-              const lv = o.levelAt ? o.levelAt(x, z) : gy;
-              if (!(lv > o.floorY)) continue;
-              const hold = 1 - smooth01((lv - o.treeline) / o.fade);
-              if (hold <= 0.02 || CBZ.hash01(i, j, o.salt + 2) > hold * o.density) continue;
-              o.normalAt(x, z, tN);
-              if (tN.y < 0.60) continue;                       // cliff: bare rock
-              if (o.reject && o.reject(x, z)) continue;
-              // GROVES, NOT A PELT (owner 2026-09-29, "too many trees"): a
-              // belt is stands of spruce with open avalanche paths and
-              // meadows between them, not one tree every 7.5 m to the
-              // treeline. Knob: TREE_DENSITY.mountain (world/forestlook.js).
-              if (FLK && FLK.grove && !FLK.grove("mountain", x, z, 0.5, { cell: 80, salt: o.salt + 9 })) continue;
-              sites.push(i, j, x, z, gy);
-            }
-          }
-          if (!BB && BSIG && CBZ.bakePut) CBZ.bakePut(BKEY, BSIG, { s: Float64Array.from(sites) });
-          // the budget thins with the groves, or a belt that used to be
-          // capped would simply refill its quota from the kept groves
-          const budget = FLK && FLK.density ? Math.min(o.count, Math.round(o.count * 0.5 * FLK.density("mountain"))) : o.count;
-          const keep = Math.min(1, budget / Math.max(1, sites.length / 5));
-          let k = 0;
-          const feet = CBZ.treeFoot ? [] : null;
-          for (let si = 0; si < sites.length && k < budget; si += 5) {
-            const i = sites[si], j = sites[si + 1], x = sites[si + 2], z = sites[si + 3], gy = sites[si + 4];
-            {
-              if (keep < 1 && CBZ.hash01(i, j, o.salt + 6) > keep) continue;
-              if (!openNature(x, z, 1.4)) continue;
-              // a treeline STUNTS before it stops: the last trees up a real
-              // slope are half-height krummholz, not full spruce cut off at a
-              // contour. Full size below treeline-fade, ~half at the line.
-              const stunt = 1 - 0.5 * smooth01(((o.levelAt ? o.levelAt(x, z) : gy) - (o.treeline - o.fade)) / (o.fade * 1.6));
-              const sc = (o.scale0 + CBZ.hash01(i, j, o.salt + 3) * o.scale1) * stunt;
-              q.setFromAxisAngle(up, CBZ.hash01(i, j, o.salt + 4) * Math.PI * 2);
-              const trunkTop = gy + 1.6 * sc;
-              // SEATED below the LOWEST ground under the root spread, not the
-              // centre sample: on the 45-53 deg flanks a belt may stand on, the
-              // downhill side of a trunk seated 0.35·sc under its centre hung
-              // up to 0.65·sc in the air (the resort pines already obey this)
-              const gu = CBZ.treeGroundUnder ? CBZ.treeGroundUnder(o.heightAt, x, z, Math.max(0.32 * sc, 0.6)) : null;
-              const seatY = Math.min(gy, gu ? gu.min : gy) - 0.3 - 0.05 * sc;
-              if (feet) feet.push(x, gy, z, 1.6 * sc, 0);
-              const span = trunkTop - seatY;
-              if (ROOTED) { s.set(sc, span, sc); v.set(x, seatY, z); }
-              else { s.set(sc, span / 1.6, sc); v.set(x, (seatY + trunkTop) / 2, z); }
-              m4.compose(v, q, s); tIM.setMatrixAt(k, m4);
-              if (TREES2) {
-                const vst = 0.85 + CBZ.hash01(i, j, o.salt + 5) * 0.4;
-                const canopyBase = trunkTop - 0.5 * sc;
-                s.set(sc, sc * vst, sc); v.set(x, canopyBase, z);
-                m4.compose(v, q, s); cIM.setMatrixAt(k, m4);
-                v.set(x, canopyBase + 2.7 * sc * vst, z);
-                m4.compose(v, q, s); kIM.setMatrixAt(k, m4);
-              } else {
-                s.set(sc, sc, sc);
-                v.set(x, gy + (1.6 + 2.1) * sc, z); m4.compose(v, q, s); cIM.setMatrixAt(k, m4);
-                v.set(x, gy + 4.9 * sc, z); m4.compose(v, q, s); kIM.setMatrixAt(k, m4);
-              }
-              k++;
-            }
-          }
-          tIM.count = cIM.count = kIM.count = k;
-          tIM.instanceMatrix.needsUpdate = cIM.instanceMatrix.needsUpdate = kIM.instanceMatrix.needsUpdate = true;
-          // Keep true prototype vertex bounding spheres so core/farcull.js +
-          // core/instcull.js produce tight cells and cull Mount Mercy out of
-          // downtown's 140 m sun shadow box (3.8 km away!).
-          tIM.frustumCulled = cIM.frustumCulled = kIM.frustumCulled = false;
-          tIM.name = o.name + "-trunks"; cIM.name = o.name + "-crowns"; kIM.name = o.name + "-caps";
-          tIM.userData.forestBelt = cIM.userData.forestBelt = kIM.userData.forestBelt = o.name;
-          root.add(tIM); root.add(cIM); root.add(kIM);
-          if (CBZ.treeLod && k) CBZ.treeLod.adopt({ parts: [{ im: tIM, slot: -1 }, { im: cIM, slot: -1 }, { im: kIM, slot: -1 }],
-            name: o.name, key: "snow-belt-pines", root: root, size: 256 });
-          // tree wells: the snow under a spruce is shaded and shallow
-          if (feet && feet.length) CBZ.treeFoot.add(root, feet, { name: o.name, heightAt: o.heightAt, fogScale: 0.12 });
-          return k;
-        }
-        const lakeX = 180 + DX, lakeZ = -1380 + DZ;
-        const mercyReject = function (x, z) {
-          if (Math.hypot(x - lakeX, z - lakeZ) < 104) return true;
-          if (Math.abs(x - (470 + DX)) < 26 && z > MAXZ - 120) return true;
-          if (inTown(x, z)) return true;
-          if (z > -1735 + DZ && z < -1285 + DZ && Math.abs(x - snowRunXAt(z)) < 30) return true;   // piste
-          return false;
-        };
-        CBZ.snowForestBelt = CBZ.snowForestBelt || {};
-        CBZ.snowForestBelt.mercy = belt({
-            name: "mount-mercy-forest", heightAt: mountainHeightAt, normalAt: snowTerrainNormalAt,
-            minX: MINX, maxX: MAXX, minZ: MINZ, maxZ: MAXZ, cell: 7.5, count: 3200,
-            floorY: 4, treeline: 62, fade: 36, density: 0.92, scale0: 0.8, scale1: 1.2,
-            salt: 0x5f01, shadows: true, reject: mercyReject,
-          });
-        // the range's belt stands on the range (plate + relief: heightAt) and
-        // its floor and treeline are the mountain's own (levelAt: the relief)
-        _beltKit = function () {
-          CBZ.snowForestBelt.greater = belt({
-            name: "greater-mercy-forest", heightAt: greaterMercyHeightAt, levelAt: greaterMercyReliefAt, normalAt: greaterMercyNormalAt,
-            minX: GREAT_MINX, maxX: GREAT_MAXX, minZ: GREAT_MINZ, maxZ: GREAT_MAXZ, cell: 15, count: 5000,
-            floorY: 6, treeline: 118, fade: 62, density: 0.95, scale0: 1.1, scale1: 1.3,
-            salt: 0x5f11, shadows: false, reject: function (x, z) { return inTown(x, z); },
-          });
-        };
-        if (_beltWanted) greaterBelt();
-      })();
-    })();
+    // (the pines and the forest belts: planted already, or now: the resort's draws come after theirs)
+    all(pineIt);
 
     // ---- instanced ROCKY OUTCROPS + SNOWDRIFTS ---------------------------
     (function rocksAndDrifts() {
@@ -3487,6 +3493,8 @@
     } // end buildSnowResort
     if (_snowStream) {
       const rj = CBZ.sliceAt({ minX: MINX - 100, maxX: MAXX + 100, minZ: MINZ - 100, maxZ: MAXZ + 100 }, buildSnowResort, { name: "snow resort" });
+      // (its woods before it: they are seen from further than the village is built)
+      if (CBZ.farStand) CBZ.farStand.when({ minX: MINX, maxX: MAXX, minZ: MINZ, maxZ: MAXZ }, pineIt);
       if (rj) rj.noFree = true;
     } else buildSnowResort();
 

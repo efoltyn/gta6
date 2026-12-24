@@ -1841,11 +1841,13 @@
   // the near tile, the far tile and the facade kit); tracked so trim() frees
   // it immediately after tile builds go idle (pure & deterministic, lazy rebuild)
   const _varPlans = new Set();
-  function planVariants(P) {
+  function planVariants(P) { if (P.__mfVar) return P.__mfVar; const it = variantSteps(P); let r = it.next(); while (!r.done) r = it.next(); return r.value; }
+  function* variantSteps(P) {
     if (P.__mfVar) return P.__mfVar;
     const B = P.bldgs, out = new Array(B.length);
     let prevV = null, prevB = null;
     for (let i = 0; i < B.length; i++) {
+      if ((i & 127) === 127) yield;
       const b = B[i];
       const near = prevB && prevB.dist === b.dist && prevB.type === b.type && Math.abs(prevB.x - b.x) + Math.abs(prevB.z - b.z) < 70;
       let v = null;
@@ -3452,11 +3454,12 @@
     return true;
   }
   // the cells of a plan: every dressable building, by its centre
-  function kitPrepare(P, masks, root) {
+  function* kitPrepare(P, masks, root) {
     const byKey = new Map();
     const B = P.bldgs;
     for (let i = 0; i < B.length; i++) {
       const b = B[i];
+      if ((i & 255) === 255) yield;
       if (!kitGrammar(P, vbOf(P, i))) continue;
       const ix = Math.floor(b.x / KIT_CELL), iz = Math.floor(b.z / KIT_CELL), key = ix + "," + iz;
       let c = byKey.get(key);
@@ -3554,11 +3557,14 @@
     g.boundingSphere = t.sphere.clone();
     return mesh;
   }
-  function prepare(P, opts) {
+  function prepare(P, opts) { const it = prepareSteps(P, opts); let r = it.next(); while (!r.done) r = it.next(); return r.value; }
+  // (the same a piece at a time: a phone readies a city it has just begun to see, city/metro.js)
+  function* prepareSteps(P, opts) {
     opts = opts || {};
     const T = opts.tile || 800, name = opts.name || P.id;
     const m = material();
-    const masks = streetMasks(P);
+    yield* variantSteps(P); yield;
+    const masks = streetMasks(P); yield;
     const byKey = new Map();
     const tileOf = function (x, z) {
       const ix = Math.floor(x / T), iz = Math.floor(z / T), key = ix + "," + iz;
@@ -3577,6 +3583,7 @@
       if (b.x - r < t.bx0) t.bx0 = b.x - r; if (b.x + r > t.bx1) t.bx1 = b.x + r;
       if (b.z - r < t.bz0) t.bz0 = b.z - r; if (b.z + r > t.bz1) t.bz1 = b.z + r;
       t.by1 = Math.max(t.by1, GY + (+b.y || 0) + roofReach(b));
+      if ((i & 511) === 511) yield;
     }
     for (let i = 0; i < (P.stations || []).length; i++) {
       const s = P.stations[i], t = tileOf(s.x, s.z), r = Math.hypot(s.w, s.d) / 2 + 2;
@@ -3590,10 +3597,11 @@
       t.mesh = tileMesh(P, t, name, false);
       t.far = tileMesh(P, t, name, true);
       if (opts.root) { opts.root.add(t.mesh); opts.root.add(t.far); }
+      yield;
     }
     // the facade cells (no geometry, no mesh until one streams in)
     let kit = [];
-    if (!opts.noKit) { try { kit = kitPrepare(P, masks, opts.root); } catch (e) { if (typeof console !== "undefined") console.warn("[metro_fabric] facade cells", e); } }
+    if (!opts.noKit) { try { kit = yield* kitPrepare(P, masks, opts.root); } catch (e) { if (typeof console !== "undefined") console.warn("[metro_fabric] facade cells", e); } }
     // what city/metro_promote.js needs to find one building's tile and cells
     P.__mfByKey = byKey; P.__mfT = T; P.__mfKit = kit;
     /* a building appended to P.bldgs after prepare (city/metro.js BUILT: a
@@ -4026,6 +4034,17 @@
     setMaterial(tile.mesh, Array.isArray(tile.mesh.material) ? tile.mesh.material[0] : tile.mesh.material);
     tile.mesh.visible = false;
   }
+  // a far tile nobody can see any more: its buffers go, it is written again when he comes back (a phone, city/metro.js)
+  function disposeFar(tile) {
+    if (!tile || !tile.far || !tile.farBuilt || JOB && JOB.tile === tile) return false;
+    clearExtraChunks(tile.far);
+    applyMeshQuant(tile.far, (tile.x0 + tile.x1) / 2, (tile.z0 + tile.z1) / 2, null);
+    const old = tile.far.geometry, g = new THREE.BufferGeometry();
+    if (tile.sphere) g.boundingSphere = tile.sphere.clone();
+    tile.far.geometry = g; if (old) old.dispose();
+    tile.farBuilt = false; tile.farRng = null; tile.farChunkRngs = null; tile.far.visible = false;
+    return true;
+  }
 
   /* ---------------------------------------------------------------------
      ONE BUILDING OUT OF THE MERGED MESH (city/metro_promote.js).
@@ -4223,7 +4242,7 @@
   }
 
   const API = {
-    build: build, prepare: prepare, buildTile: buildTile, buildFarTile: buildFarTile, job: job, runJob: runJob,
+    build: build, prepare: prepare, prepareSteps: prepareSteps, disposeFar: disposeFar, buildTile: buildTile, buildFarTile: buildFarTile, job: job, runJob: runJob,
     disposeTile: disposeTile, trim: trim, material: material, fadeMaterial: fadeMaterial, tick: tick, uniforms: U,
     cutBuilding: cutBuilding, cutAcquire: metroCutAcquire, cutRelease: metroCutRelease, cutOwners: metroCutOwners,
     nearHex: nearHex, applyCut: applyCut, afterCols: afterCols, setMaterial: setMaterial, tileOfBuilding: tileOfBuilding,

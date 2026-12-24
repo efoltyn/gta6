@@ -151,13 +151,15 @@
     }
     return this.b[tier].put(key, g);
   };
-  Ctx.prototype.finish = function () {
+  function drain(it) { let r = it.next(); while (!r.done) r = it.next(); return r.value; }
+  Ctx.prototype.finish = function () { return drain(this.finishSteps()); };
+  Ctx.prototype.finishSteps = function* () {
     const root = new THREE.Group();
     root.name = "af:" + this.id;
     const tiers = _tierMode === "ext" ? ["all", "near", "far"]
       : (_tierMode === "int" ? ["int", "deck"] : ["all", "near", "far", "int", "deck"]);
     for (const t of tiers) {
-      const baked = this.b[t].bake();
+      const baked = yield* this.b[t].bakeSteps();
       let holder = root;
       if (t === "deck") { holder = new THREE.Group(); holder.name = "af:deck"; root.add(holder); }
       for (const k in baked) {
@@ -170,6 +172,7 @@
         holder.add(m);
       }
     }
+    yield;
     if (_tierMode !== "int") {
       for (const mv of this.movers) root.add(mv);
     }
@@ -231,13 +234,16 @@
   // ---------------------------------------------------------------------------
   // region: {z0, z1, t0, t1, hole?, key?, pane?, glassKey?}
   // opts: {zStep, tStep, wall, zone:[zFwd, zAft] (liner inside), noLiner}
-  function skin(C, B, regions, o) {
+  function skin(C, B, regions, o) { drain(skinSteps(C, B, regions, o)); }
+  function* skinSteps(C, B, regions, o) {
     // big panes (windscreens, doors' glass) follow the curve with rings;
     // a cabin window is small enough to be a flat fan
     for (const r of regions) if (r.hole && r.paneRings == null && r.hole.length < 30 && (r.z0 - r.z1) > 0.7) r.paneRings = 3;
     const step = { zStep: o.zStep, tStep: o.tStep, rings: 2 };
     const wall = o.wall || 0.1;
+    let nth = 0;
     for (const r of regions) {
+      if ((++nth & 1) === 0) yield;
       const key = r.key || "paint";
       if (r.hole) {
         C.put("near", key, KT.cell(B, r.z0, r.z1, r.t0, r.t1, r.hole, 0, step));
@@ -251,7 +257,7 @@
         C.put("all", key, KT.solidCell(B, r.z0, r.z1, r.t0, r.t1, 0, step));
       }
       // the inside liner, within the pressurised zone
-      if (o.zone && r.liner !== false) {
+      if (o.zone && r.liner !== false && _tierMode !== "ext") {        // (a phone's outside has no inside: it was made and thrown away)
         const z0 = Math.min(r.z0, o.zone[0]), z1 = Math.max(r.z1, o.zone[1]);
         if (z0 - z1 > 0.05) {
           const inside = r.hole && r.z0 <= o.zone[0] + 1e-6 && r.z1 >= o.zone[1] - 1e-6;
@@ -449,7 +455,8 @@
   }
   // o: {id, x, z, top (pivot y), r, w, n wheels (2 or 4), track (wheel sep),
   //     bogie length, axis ("z" retract sideways / "x" retract fore-aft), up}
-  function gearLeg(C, o) {
+  function gearLeg(C, o) { return drain(gearLegSteps(C, o)); }
+  function* gearLegSteps(C, o) {
     const P = parts();
     const yA = o.r;                                    // axle height (gear down)
     const top = o.top;
@@ -466,11 +473,11 @@
       const bl = o.bogie || 1.6;
       P.put("metal", KT.tube([[ox, yA, bl / 2], [ox, yA, -bl / 2]], 0.09, 2, 8));
       const rows = n === 6 ? [bl / 2, 0, -bl / 2] : [bl / 2, -bl / 2];
-      for (const zz of rows) for (const s of [1, -1]) wheel(P, ox + s * (o.track / 2), yA, zz, wr, ww);
+      for (const zz of rows) for (const s of [1, -1]) { wheel(P, ox + s * (o.track / 2), yA, zz, wr, ww); yield; }
       P.put("metal", KT.tube([[ox - o.track / 2, yA, rows[0]], [ox + o.track / 2, yA, rows[0]]], 0.06, 2, 6));
       P.put("metal", KT.tube([[ox - o.track / 2, yA, rows[rows.length - 1]], [ox + o.track / 2, yA, rows[rows.length - 1]]], 0.06, 2, 6));
     } else if (n === 2) {
-      for (const s of [1, -1]) wheel(P, ox + s * (o.track / 2), yA, 0, wr, ww);
+      for (const s of [1, -1]) { wheel(P, ox + s * (o.track / 2), yA, 0, wr, ww); yield; }
       P.put("metal", KT.tube([[ox - o.track / 2, yA, 0], [ox + o.track / 2, yA, 0]], 0.05, 2, 6));
     } else {
       wheel(P, ox + (o.wheelSide || 0) * (ww / 2 + 0.05), yA, 0, wr, ww);
@@ -493,6 +500,7 @@
       const kk = (k === "bare" || k === "dark") ? "metal" : k;
       lp[kk] = (lp[kk] || []).concat(P.p[k].map(function (g) { return g.translate(0, -top, 0); }));
     }
+    yield;
     const g = moverGroup("af:gear:" + o.id, lp, { axis: o.axis || "z", up: o.up || 0, fixed: !!o.fixed });
     g.position.set(o.x, top, o.z);
     C.movers.push(g);
@@ -855,11 +863,13 @@
   // ---------------------------------------------------------------------------
   //  JETLINERS (narrowbody and widebody share one builder)
   // ---------------------------------------------------------------------------
-  function jetliner(P) {
+  function jetliner(P) { return _steps ? jetlinerSteps(P) : drain(jetlinerSteps(P)); }
+  function* jetlinerSteps(P) {
     const C = new Ctx(P.id);
     const N = P.L / 2, k = P.k;               // nose z; nose/cockpit scale vs the A320
     const zd = function (d) { return N - d; };
     const CY = P.CY, FL = P.floorY;
+    yield;
     // ---- fuselage stations: nose (scaled A320 shape), barrel, tail cone
     const S = [];
     for (const s of P.nose) S.push([zd(s[0] * k), CY + s[1] * k, s[2] * k, s[3] * k, s[4] * k, 2.0]);
@@ -869,20 +879,25 @@
     const B = KT.body(S);
     C.meta.body = B;
     const opts = { zStep: P.zStep || 0.3, tStep: TAU / 72, wall: P.wall || 0.12 };
+    yield;
     // ---- the skin, zone by zone
     const cw0 = zd(2.3 * k), cw1 = zd(4.7 * k);            // cockpit-window zone
     const bandA = cw1, bandB = zd(P.bandEnd);
     const tailZ = zd(P.L);
     const regions = [];
+    yield;
     // the belly colour follows ONE line (just under the door sill) from the
+    yield;
     // nose cap to the tail cone, so the livery never steps between zones
     const tSplit = B.thAtY(zd(P.doors.L1.d), FL) - 0.07;
     const ring = function (z0, z1) {
       regions.push({ z0: z0, z1: z1, t0: tSplit, t1: Math.PI - tSplit });
       regions.push({ z0: z0, z1: z1, t0: Math.PI - tSplit, t1: TAU + tSplit, key: "belly" });
     };
+    yield;
     // nose cap
     ring(N, cw0);
+    yield;
     // flight-deck windows (port polygons; starboard mirrored)
     const W1 = KT.quadHole([[zd(2.46 * k), 1.52], [zd(3.28 * k), 1.52], [zd(3.24 * k), 1.05], [zd(2.66 * k), 1.03]], 0.18);
     const W2 = KT.quadHole([[zd(2.86 * k), 0.56], [zd(3.25 * k), 0.93], [zd(3.98 * k), 0.66], [zd(3.98 * k), 0.37]], 0.16);
@@ -896,6 +911,7 @@
     regions.push({ z0: cw0, z1: cw1, t0: Math.PI - tA0, t1: Math.PI - tSplit });
     regions.push({ z0: cw0, z1: cw1, t0: Math.PI - tSplit, t1: TAU + tSplit, key: "belly" });
     regions.push({ z0: cw0, z1: cw1, t0: TAU + tSplit, t1: TAU + tA0 });
+    yield;
     // cabin band: port and starboard window rows, the L1 door on port
     const L1 = P.doors.L1;
     const zL1 = zd(L1.d);
@@ -922,10 +938,12 @@
     for (const r of bandCells(bandA, bandB, Math.PI - t1, Math.PI - t0, featsS)) regions.push(r);
     regions.push({ z0: bandA, z1: bandB, t0: t1, t1: Math.PI - t1 });
     regions.push({ z0: bandA, z1: bandB, t0: Math.PI - t0, t1: TAU + t0, key: "belly" });
+    yield;
     // tail cone
     ring(bandB, tailZ);
     const zone = [zd(1.9 * k), zd(P.aftBulk)];
-    skin(C, B, regions, Object.assign({ zone: zone }, opts));
+    yield* skinSteps(C, B, regions, Object.assign({ zone: zone }, opts));
+    yield;
     // ---- the L1 door (a plug door on a parallelogram arm), its seams
     {
       const Pd = parts();
@@ -953,6 +971,7 @@
       C.movers.push(arm);
       C.meta.doors.L1 = { kind: "plug", hinge: [px, py, pz], z: zL1, sillY: FL, w: L1.w, h: L1.h, side: 1, skinX: sk[0] };
     }
+    yield;
     // other doors (seams only): service doors, aft doors, cargo doors, exits
     for (const id in P.doors) {
       if (id === "L1") continue;
@@ -976,18 +995,21 @@
       if (sd < 0) h = mirT(h);
       C.put("all", "dark", KT.seam(B, h, 0.004, 0.009));
     }
+    yield;
     // ---- livery: cheatline under the windows, accent on the tail, belly
     for (const sd of [1, -1]) {
       const ta = t0 + 0.03, tb = winT - winDT - 0.05;
       const a0 = sd > 0 ? ta : Math.PI - tb, a1 = sd > 0 ? tb : Math.PI - ta;
       C.put("all", "accent", KT.solidCell(B, zd(5.2 * k), zd(P.bandEnd - 1.5), a0, a1, 0.012, { zStep: 0.6, tStep: 0.05 }));
     }
+    yield;
     // ---- wings
     const Wg = P.wing;
     const wst = Wg.st.map(function (s) { return { le: [s[0], Wg.y + s[0] * Wg.dih, zd(s[1])], c: s[2], t: s[3], cam: 0.35 }; });
     const tip = wst[wst.length - 1];
     const tipExtra = (Wg.tip || []).map(function (s) { return { le: [s[0], tip.le[1] + s[1], zd(s[2])], c: s[3], t: s[4] || 0.1, cut: 1 }; });
     lifting(C, { st: wst, tipExtra: tipExtra, mirror: true, key: "paint", surfaces: Wg.surfaces, M: 24 });
+    yield;
     // wing-root fairing (belly fairing) — the long blister that houses the box
     {
       const f = KT.body([
@@ -1000,6 +1022,7 @@
       ]);
       C.put("all", "belly", KT.patch(f, f.z0, f.z1, Math.PI + 0.35, TAU - 0.35, 0, 26, 14));
     }
+    yield;
     // flap-track fairings (canoes) under the trailing edge
     for (const fx of (Wg.canoes || [])) for (const sd of [1, -1]) {
       const s = stationAt(wst, 0, fx);
@@ -1008,16 +1031,20 @@
       g.scale(1, 1.6, 1); g.translate(sd * fx, s.le[1] - s.c * s.t * 0.4, zte + 0.2 * len);
       C.put("near", "paint", g);
     }
+    yield;
     // ---- engines
-    P.engines.forEach(function (e, i) {
+    for (let i = 0; i < P.engines.length; i++) {
+      const e = P.engines[i];
       for (const sd of [1, -1]) {
+        yield;
         const s = stationAt(wst, 0, e.x);
         turbofan(C, { x: sd * e.x, y: e.y, z: zd(e.lipD), r: e.r, len: e.len, key: "paint",
           pylon: { y: s.le[1] - s.c * s.t * 0.3, z: s.le[2] - 0.2, c: s.c * 0.8 } }, i * 2 + (sd > 0 ? 0 : 1));
         // accent inlet cowl band (the livery on the nacelle)
         C.put("all", "accent", KT.lathe([[e.r * 1.075, -0.55 * e.r], [e.r * 1.08, -0.62 * e.r], [e.r * 1.082, -0.95 * e.r], [e.r * 1.076, -1.02 * e.r]], 32).translate(sd * e.x, e.y, zd(e.lipD)));
       }
-    });
+    }
+    yield;
     // ---- tail: fin with rudder, tailplane with elevators
     const Fn = P.fin;
     const finRootY = B.at(zd(Fn.rootD + Fn.rootC * 0.4), HP, 0)[1] - 0.25;
@@ -1030,6 +1057,7 @@
       ],
       surfaces: [{ s0: finRootY + 0.15, s1: P.H - 0.35, cf: 0.3, id: "rud", kind: "rudder", max: 0.45, key: "accent" }],
     });
+    yield;
     // dorsal fillet in front of the fin
     C.put("all", "paint", KT.wing([
       { le: [0, finRootY - 0.2, zd(Fn.rootD - 3.2 * P.tk)], c: 3.4 * P.tk, t: 0.06 },
@@ -1042,23 +1070,27 @@
       surfaces: [{ s0: P.R * 0.55, s1: Ht.span / 2 - 0.25, cf: 0.3, id: "elev", kind: "elevator", max: 0.4 }] });
     // APU exhaust in the tail cone
     C.put("all", "dark", KT.lathe([[0.001, 0.02], [0.18 * P.tk, 0], [0.2 * P.tk, -0.25]], 14).translate(0, CY + P.tail[P.tail.length - 1][1] * P.tk, tailZ + 0.12));
+    yield;
     // ---- landing gear (down pose authored; pivots at the top)
     const G = P.gear;
     const noseTop = B.at(zd(G.noseD), -HP, 0)[1] + 0.35;
-    gearLeg(C, { id: "N", x: 0, z: zd(G.noseD), top: noseTop, r: G.noseR, w: G.noseR * 0.62, n: 2, track: G.noseR * 0.95,
+    yield* gearLegSteps(C, { id: "N", x: 0, z: zd(G.noseD), top: noseTop, r: G.noseR, w: G.noseR * 0.62, n: 2, track: G.noseR * 0.95,
       axis: "x", up: -1.62, strutR: 0.1 * P.k });
     for (const sd of [1, -1]) {
+      yield;
       const s = stationAt(wst, 0, G.mainX);
-      gearLeg(C, { id: sd > 0 ? "MP" : "MS", x: sd * G.mainX, z: zd(G.mainD), top: s.le[1] - s.c * s.t * 0.2,
+      yield* gearLegSteps(C, { id: sd > 0 ? "MP" : "MS", x: sd * G.mainX, z: zd(G.mainD), top: s.le[1] - s.c * s.t * 0.2,
         r: G.mainR, w: G.mainR * 0.6, n: G.bogie ? 4 : 2, track: G.mainR * 1.28, bogie: G.bogie || 0,
         axis: "z", up: sd * 1.55, strutR: 0.16 * P.k,
         brace: [-sd * 0.7, s.le[1] - 0.8, 0.9], legDoor: { x: sd * 0.3, w: G.mainR * 1.9, h: (s.le[1] - G.mainR) * 0.55, z: 0.3 } });
     }
+    yield;
     // nose-gear doors: two long doors either side of the well
     for (const sd of [1, -1]) {
       const y = B.at(zd(G.noseD), -HP, 0)[1] + 0.02;
       gearDoor(C, "N" + (sd > 0 ? "P" : "S"), [sd * 0.34, y, zd(G.noseD - 0.9)], [sd * 0.34, y, zd(G.noseD + 1.3)], 0.32, sd * 1.35, "belly", sd < 0);
     }
+    yield;
     // ---- lights
     const wt = tip.le, sharkTop = tipExtra.length ? tipExtra[tipExtra.length - 1].le : wt;
     lights(C, {
@@ -1070,28 +1102,34 @@
       land: [[P.R * 0.6, CY - P.Rb * 0.8, zd(Wg.st[0][1] + 0.4)], [-P.R * 0.6, CY - P.Rb * 0.8, zd(Wg.st[0][1] + 0.4)], [0, noseTop - 0.6, zd(G.noseD) + 0.25]],
     });
     void sharkTop;
+    yield;
     // ---- interior
-    jetlinerCabin(C, B, P, zd);
-    const out = C.finish();
+    yield* jetlinerCabinSteps(C, B, P, zd);
+    const out = yield* C.finishSteps();
     out.meta.dims = { family: P.family, length: P.L, span: P.span, height: P.H, fuselage: P.R * 2 };
     return out;
   }
 
-  function jetlinerCabin(C, B, P, zd) {
+  function* jetlinerCabinSteps(C, B, P, zd) {
     const k = P.k, FL = P.floorY;
     const zCockFront = zd(1.95 * k), zCockWall = zd(P.cockpitWall), zAft = zd(P.aftBulk);
+    yield;
     // floor through the whole pressurised length (cockpit included)
     floorStrip(C, B, zCockFront, zAft, FL, "floor", P.wall + 0.02);
+    yield;
     // aisle carpet strips
     for (const ax of P.aisles) {
       const g = new THREE.PlaneGeometry(0.46, zd(P.seats.d0 - 0.3) - zd(P.seats.d1 + 0.5));
       g.rotateX(-HP); g.translate(ax, FL + 0.006, (zd(P.seats.d0 - 0.3) + zd(P.seats.d1 + 0.5)) / 2);
       C.put("int", "fabric", g);
     }
+    yield;
     // bulkheads: cockpit rear wall (with doorway), the forward nose wall under
+    yield;
     // the panel, and the aft pressure bulkhead
     bulkhead(C, B, zCockWall, FL, { w: 0.86, h: 1.98 }, -1, "shell");
     bulkhead(C, B, zAft, FL, null, 1, "liner");
+    yield;
     // ceiling panel over the aisle(s) and the overhead bins
     const ceilY = FL + P.ceil;
     const zS0 = zd(P.cockpitWall + 0.3), zS1 = zd(P.aftBulk - 0.3);
@@ -1109,8 +1147,10 @@
       C.put("int", "clight", KT.xf(new THREE.BoxGeometry(0.03, 0.02, binZ0 - binZ1), sd * (x0 + 0.01), ceilY - 0.06, (binZ0 + binZ1) / 2));
     }
     C.put("int", "liner", KT.xf(new THREE.PlaneGeometry(P.binInner * 2 + 0.04, zS0 - zS1).rotateX(HP), 0, ceilY, (zS0 + zS1) / 2));
+    yield;
     // monuments: galleys and lavatories built from their parts
     for (const m of P.monuments) monument(C, B, m, FL, P.wall, zd);
+    yield;
     // the seats
     const seatRecs = [];
     const blocks = P.seats.blocks.map(function (b) { return { x: b.x, n: b.n, geo: seatBlock(b.n, P.seats.width) }; });
@@ -1130,11 +1170,13 @@
       row++;
     }
     for (const b of blocks) disposeBlock(b.geo);
+    yield;
     // the flight deck
     const dk = { B: B, floorY: FL, zPanel: zd(2.64 * k), zSeat: zd(3.42 * k), halfW: B.halfWidthAt(zd(3.0 * k), FL + 0.9) - 0.12,
       eyeY: FL + 0.52 + 0.8, seatX: 0.52, cushion: 0.52, overheadY: FL + 2.02, overheadW: 0.86,
       controls: P.id === "narrowbody" ? "sidestick" : "yoke" };
     flightDeck(C, dk);
+    yield;
     // the cockpit door (hinged, opens into the flight deck)
     {
       const Pd = parts();
@@ -1144,6 +1186,7 @@
       g.position.set(-0.43, FL, zCockWall + 0.03);
       C.movers.push(g);
     }
+    yield;
     // publish the cabin geometry (Z-nose frame; build() converts)
     C.meta.cabin = {
       floorY: FL, seats: seatRecs, abreast: P.seats.blocks.reduce(function (a, b) { return a + b.n; }, 0), rows: row,
@@ -1261,7 +1304,8 @@
   // ---------------------------------------------------------------------------
   //  BUSINESS JET — rear-mounted engines, T-tail, integrated airstair door
   // ---------------------------------------------------------------------------
-  TYPES.bizjet = function () {
+  TYPES.bizjet = function () { return _steps ? bizjetSteps() : drain(bizjetSteps()); };
+  function* bizjetSteps() {
     const C = new Ctx("bizjet");
     const L = 20.92, N = L / 2, zd = function (d) { return N - d; };
     const R = 1.09, CY = 1.86, FL = 1.30, k = 0.56;
@@ -1288,6 +1332,7 @@
     regions.push({ z0: cw0, z1: zc2, t0: HP, t1: Math.PI - tAB, hole: mirT(W1) }, { z0: zc2, z1: cw1, t0: HP, t1: Math.PI - tAB });
     regions.push({ z0: cw0, z1: cw1, t0: Math.PI - tAB, t1: Math.PI - tA0, hole: mirT(W2) });
     regions.push({ z0: cw0, z1: cw1, t0: Math.PI - tA0, t1: TAU + tA0 });
+    yield;
     // airstair door right behind the flight deck, port
     const dD = 3.55, dW = 0.86, dH = 1.72;
     const zD = zd(dD);
@@ -1307,12 +1352,14 @@
     regions.push({ z0: bandA, z1: bandB, t0: t1, t1: Math.PI - t1 });
     regions.push({ z0: bandA, z1: bandB, t0: Math.PI - t0, t1: TAU + t0, key: "belly" });
     regions.push({ z0: bandB, z1: zd(L), t0: -HP, t1: 3 * HP });
-    skin(C, B, regions, Object.assign({ zone: [zd(1.9 * nk), zd(14.0)] }, opts));
+    yield* skinSteps(C, B, regions, Object.assign({ zone: [zd(1.9 * nk), zd(14.0)] }, opts));
+    yield;
     // livery: a sweeping accent band from the nose along the waist
     for (const sd of [1, -1]) {
       const a0 = sd > 0 ? t0 + 0.03 : Math.PI - (winT - winDT - 0.06), a1 = sd > 0 ? winT - winDT - 0.06 : Math.PI - (t0 + 0.03);
       C.put("all", "accent", KT.solidCell(B, zd(1.2), zd(18.5), a0, a1, 0.01, { zStep: 0.5, tStep: 0.05 }));
     }
+    yield;
     // the airstair door: hinged at its sill, steps on its inner face
     {
       const Pd = parts();
@@ -1338,8 +1385,11 @@
       C.movers.push(leaf);
       C.meta.doors.L1 = { kind: "airstair", z: zD, sillY: hy, skinX: hx, w: dW, h: dH, side: 1, open: -2.3 };
     }
+    yield;
     // wings: low, swept, with winglets. The wing box passes UNDER the cabin
+    yield;
     // floor inside a belly fairing; at CY - 0.62 R its top stood 0.35 m above
+    yield;
     // the floor and the aft cabin had a wing hump running across it.
     const wy = FL - 0.5, dih = Math.tan(3 * Math.PI / 180), sw = Math.tan(27 * Math.PI / 180);
     const wd0 = 8.6;
@@ -1354,7 +1404,9 @@
     ] });
     C.put("all", "accent", KT.wing(tipExtra.slice(1), { M: 16 }));
     C.put("all", "accent", KT.mirrorX(KT.wing(tipExtra.slice(1), { M: 16 })));
+    yield;
     // belly fairing round the wing box (its upper edges end inside the
+    yield;
     // fuselage, below the cabin floor)
     {
       const f = KT.body([
@@ -1363,6 +1415,7 @@
       ]);
       C.put("all", "belly", KT.patch(f, f.z0, f.z1, Math.PI - 0.6, TAU + 0.6, 0, 26, 14));
     }
+    yield;
     // rear engines on stub pylons
     const ex = R + 0.78, ey = CY + 0.42, eL = 3.3, er = 0.56;
     for (const sd of [1, -1]) {
@@ -1382,6 +1435,7 @@
     const htZ = zd(15.8 + (finTopY - finRootY) * 0.72 + 0.05);
     lifting(C, { st: [{ le: [0, 6.1, htZ], c: 1.95, t: 0.1 }, { le: [3.45, 6.1 + 0.08, htZ - 3.45 * 0.38], c: 0.95, t: 0.09 }],
       mirror: true, M: 18, surfaces: [{ s0: 0.25, s1: 3.2, cf: 0.32, id: "elev", kind: "elevator", max: 0.4 }] });
+    yield;
     // gear
     gearLeg(C, { id: "N", x: 0, z: zd(2.4), top: CY - R + 0.2, r: 0.27, w: 0.16, n: 2, track: 0.26, axis: "x", up: -1.62, strutR: 0.06 });
     for (const sd of [1, -1]) {
@@ -1395,6 +1449,7 @@
       beacon: [[0, 6.2, htZ - 1.0], [0, 0.57, zd(10.5)]],
       land: [[0, CY - R + 0.1, zd(2.2)]],
     });
+    yield;
     // interior: flight deck, club four, divan, galley, lav
     floorStrip(C, B, zd(1.9 * nk), zd(14.0), FL, "floor", 0.1);
     bulkhead(C, B, zd(14.0), FL, null, 1, "wood");
@@ -1416,15 +1471,22 @@
     club(hwc, zd(6.4), 0); club(hwc, zd(8.1), Math.PI);
     club(-hwc, zd(6.4), 0); club(-hwc, zd(8.1), Math.PI);
     for (const s of [1, -1]) C.put("int", "wood", KT.xf(KT.rbox(0.36, 0.05, 0.8, 0.02, 1), s * (hwc - 0.05), FL + 0.68, zd(7.25)));
+    yield;
     // three-place divan along the starboard wall
     C.put("int", "leather", KT.xf(KT.rbox(0.55, 0.16, 1.8, 0.06, 2), -hwc, FL + 0.38, zd(10.6)));
     C.put("int", "leather", KT.xf(KT.rbox(0.14, 0.62, 1.8, 0.06, 2), -hwc - 0.26, FL + 0.7, zd(10.6)));
     for (let i = 0; i < 3; i++) seats.push({ x: -hwc + 0.02, y: FL + 0.46, z: zd(10.0 + i * 0.6), face: -HP });
+    yield;
     // galley (port, aft of the door): the cabinet under a stone counter with
+    yield;
     // its sink and coffee machine, a microwave behind a glass door in the
+    yield;
     // cabinet where the top drawers were, a waste flap, a fiddle rail on the
+    yield;
     // counter, and over the counter's aft half a shallow locker hung under
+    yield;
     // the curve of the hull with a light under it. (It was one brown box;
+    yield;
     // then a cabinet of drawers with nothing else.)
     {
       const gx = hwc - 0.05, gz = zd(4.95), fx = gx - 0.28;
@@ -1451,11 +1513,17 @@
       C.put("int", "bare", KT.xf(new THREE.BoxGeometry(0.018, 0.014, 0.12), ux0 - 0.02, uy0 + 0.04, uz));
       C.put("int", "clight", KT.xf(new THREE.BoxGeometry(0.2, 0.008, 0.5), (ux0 + ux1) / 2, uy0 - 0.005, uz));    // the light under it
     }
+    yield;
     // aft lavatory: a partition with a doorway in a trimmed frame and its
+    yield;
     // pocket door half out (a recessed pull, the vacant/occupied sign over
+    yield;
     // it), and in the room a toilet that is a toilet (pedestal, bowl, seat,
+    yield;
     // the lid up against the aft wall, the flush plate), the vanity with its
+    yield;
     // basin and tap, a mirror over it, a towel ring, a stone floor. It was a
+    yield;
     // flat brown slab across the cabin; then a doorway onto a white box.
     {
       const zb = zd(12.6), dw = 0.62, dh = 1.45;
@@ -1488,14 +1556,14 @@
     }
     C.put("int", "clight", KT.xf(new THREE.BoxGeometry(0.03, 0.02, 7.5), 0.52, FL + 1.78, zd(8.5)));
     C.put("int", "clight", KT.xf(new THREE.BoxGeometry(0.03, 0.02, 7.5), -0.52, FL + 1.78, zd(8.5)));
-    const out = C.finish();
+    const out = yield* C.finishSteps();
     out.meta.body = B;
     out.meta.cabin = { floorY: FL, seats: seats, club: true, cockpitWallZ: zd(4.62 * nk), aftZ: zd(12.5), halfW: 0.8,
       pilots: [{ x: dk.seatX, z: dk.zSeat, id: "seat-captain", job: "pilot" }, { x: -dk.seatX, z: dk.zSeat, id: "seat-firstofficer", job: "co-pilot" }],
       cushion: 0.47, pilotCushion: 0.46, bodyY: [CY - R, CY + R] };
     out.meta.dims = { family: "business jet (super-midsize)", length: L, span: 21.0, height: 6.1, fuselage: R * 2 };
     return out;
-  };
+  }
 
   // ---------------------------------------------------------------------------
   //  REGIONAL TURBOPROP — high wing, T-tail, six-blade props, rear airstair
@@ -2041,6 +2109,32 @@
   //  TEMPLATE CACHE, INSTANCES, RIG
   // ---------------------------------------------------------------------------
   const CACHE = new Map();
+  /* AN AIRLINER A PIECE AT A TIME. The first one of its kind was 94 to 157 ms in one frame of a phone's drive past the airfield.
+     -> a generator; when it ends the template is there and an instance of it costs a clone. (The tier it is made for is this
+     file's own switch, so it is set again for every piece: somebody else may build in between.) */
+  let _steps = false;
+  function* templateSteps(id) {
+    if (CACHE.has(id) || !TYPES[id]) return;
+    const lazyInt = CBZ.deviceClass === "phone", t = yield* partSteps(id, lazyInt ? "ext" : "all", function () { return CACHE.has(id); });
+    if (!t || CACHE.has(id)) return;                // (somebody could not wait and made it whole)
+    t.hasInt = !lazyInt;
+    t.template.traverse(function (o) { if (o.geometry) o.geometry._shared = true; });
+    CACHE.set(id, t);
+  }
+  function* partSteps(id, mode, off) {
+    let it = null;
+    for (;;) {
+      const p0 = _tierMode, s0 = _steps; let r;
+      _tierMode = mode;
+      try {
+        if (!it) { _steps = true; const q = TYPES[id](); _steps = s0; if (q && q.next) it = q; else return q; }
+        r = it.next();
+      } finally { _tierMode = p0; _steps = s0; }
+      if (r.done) return r.value;
+      yield;
+      if (off && off()) return null;
+    }
+  }
   // which flight class playeraircraft.js flies each type as
   const FLIGHT_KIND = { narrowbody: "airliner", widebody: "airliner", bizjet: "privatejet", turboprop: "turboprop", single: "prop" };
   function buildTemplate(id, mode) {
@@ -2069,7 +2163,12 @@
     const T = CACHE.get(id);
     if (!T || T.hasInt) return;
     T.hasInt = true;
-    const part = buildTemplate(id, "int");
+    // (its seats and its flight deck a piece a frame, while he walks up to it)
+    if (CBZ.farStand && !CBZ.cardUp && CBZ.game && CBZ.game.state === "playing" && TYPES[id])
+      CBZ.farStand.later((function* () { const part = yield* partSteps(id, "int"); yield; if (part && CACHE.get(id) === T) fitInterior(id, T, part); })());
+    else fitInterior(id, T, buildTemplate(id, "int"));
+  }
+  function fitInterior(id, T, part) {
     const M = mats();
     const added = [];
     while (part.template.children.length) {
@@ -2419,6 +2518,7 @@
   };
   CBZ.CITY_AIRCRAFT_DIMS = Object.freeze(DIMS);
   CBZ.airframes = {
+    templateSteps: templateSteps,
     build: build, rig: rigOf, animate: animate, poseDoor: poseDoor, poseCockpitDoor: poseCockpitDoor,
     poseGear: function (grp, t) { const r = rigOf(grp); if (r) { r.state.gear = t; poseGear(r, t); } },
     hideDeck: function (grp, on) { const r = rigOf(grp); if (r) { r.deckHidden = !!on; if (r.deck) r.deck.visible = !on && !!r.lodInt; } },

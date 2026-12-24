@@ -5067,7 +5067,8 @@
             if (d) g.doorL = d;
           };
           // (a phone parks it on the stand when somebody comes near: AIRFLEET_LATER)
-          if (fleetLater() && shuttleStood) laterFleet.push({ x: g.x, z: g.z, place: place }); else { place(); shuttleStood = true; }
+          if (fleetLater() && shuttleStood) laterFleet.push({ x: g.x, z: g.z, place: place, type: type });
+          else { if (CBZ.airframes && CBZ.airframes.templateSteps) yield* CBZ.airframes.templateSteps(type); place(); shuttleStood = true; }
           // chocks at the nose gear, cones off the wingtips and at the tail, a GPU at the nose
           const gz = SP.standZ + env.noseGear;
           standDress.chocks.push([st.lx, gz + 0.9, 0], [st.lx, gz - 0.9, 0]);
@@ -5161,7 +5162,7 @@
             K.boardable(grp, w.x, w.z, hd, 14, 12, "Private Jet");
             ap.parked.push(grp);
           };
-          if (fleetLater()) laterFleet.push({ x: w.x, z: w.z, place: placeJet }); else placeJet();
+          if (fleetLater()) laterFleet.push({ x: w.x, z: w.z, place: placeJet, type: "bizjet" }); else placeJet();
         } catch (e) {}
       }
     }
@@ -5169,7 +5170,7 @@
     if (laterFleet.length) {
       // (from the eye's `build` ring: on a phone the fog's end, core/sight.js;
       // +100 m covers an airliner's half length and a turn of the head)
-      const NEAR = function () { const S = CBZ.sight ? CBZ.sight() : null; return S && S.build < S.reach ? S.build + 100 : ((S && S.reach) || 400) + 150; };
+      const NEAR = function () { const S = CBZ.sight ? CBZ.sight() : null; return S && S.build < S.reach ? S.build + 200 : ((S && S.reach) || 400) + 250; };
       let acc = 1;
       const come = function (dt) {
         if (CBZ.game && CBZ.game.mode !== "city") return;
@@ -5184,7 +5185,13 @@
           const a = q.x - P.pos.x, b = q.z - P.pos.z, c = cam ? q.x - cam.position.x : a, d = cam ? q.z - cam.position.z : b;
           if (a * a + b * b > R2 && c * c + d * d > R2) continue;
           laterFleet.splice(k, 1);
-          try { q.place(); } catch (e) { try { console.error("[airfield] fleet", ap.id, e); } catch (e2) {} }
+          const put = function () { try { q.place(); } catch (e) { try { console.error("[airfield] fleet", ap.id, e); } catch (e2) {} } };
+          // (the first of its kind is a hundred milliseconds of work: made a piece a frame, two hundred metres before the haze lets
+          // it be seen, and the aeroplane stood on its stand when it is ready)
+          const AF = CBZ.airframes;
+          if (AF && AF.templateSteps && CBZ.farStand && !CBZ.cardUp && CBZ.game && CBZ.game.state === "playing")
+            CBZ.farStand.later((function* () { yield* AF.templateSteps(q.type || "narrowbody"); yield; if (F.parent) put(); })());
+          else put();
         }
       };
       CBZ.onUpdate(41.65, come);
