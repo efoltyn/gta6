@@ -6,15 +6,16 @@
    machine. Whoever boards is flown out, over the wall and into the country (jail.js takes the machine along),
    and set down in open ground beside the highway. After that it is his.
 
-   He starts six hundred metres off, forty up: from the yard that is still behind the south wall, and one hears him
-   from there. He is over the wall in a quarter of a minute.
+   The prison lies under a mountain of four hundred metres. So he comes and goes where the land is low: every way in is
+   looked at along its whole length (F.height), the lowest is taken, and it is flown forty-five metres up. He is over the
+   wall a quarter of a minute after the call and down before half a minute is gone.
 
    The flight is city/playeraircraft.js: airFerry brings it, airFlyTo takes him out.
      F.jailHeli.call()        rings (true: he comes)      .state()   null | "coming" | "waits" | "out" | "leaves" */
 (function(C){
   "use strict";
   const F=C&&C.frontier;if(!F)return;
-  const g=C.game,PRICE=15000,PHONE={x:12.15,z:17.9},WAIT=60,ROOM=6.5,FROM={x:-40,z:600};
+  const g=C.game,PRICE=15000,PHONE={x:12.15,z:17.9},WAIT=60,ROOM=6.5,FAR=600,UP=45;
   let V=null,acc=0,busy=0;const H=()=>C.jailHost,craftOf=()=>C.player&&C.player._aircraft;
   // where in the yard a rotor has room: no wall, bench or mast within six metres, the nearest to the phones
   function spot(){
@@ -24,12 +25,12 @@
   }
   function call(){
     if(V||busy>0||!H()||!H().on||(g.cash||0)<PRICE||!C.airFerry||!C.airParkFlyable)return false;busy=1.5;
-    const to=spot();if(!to)return false;
-    const c=C.airParkFlyable({x:FROM.x,y:0,z:FROM.z,heading:Math.PI,variant:"vip",name:"Helicopter"});if(!c)return false;
+    const to=spot();if(!to)return false;const w=way(to);
+    const c=C.airParkFlyable({x:w.x,y:0,z:w.z,heading:Math.PI,variant:"vip",name:"Helicopter"});if(!c)return false;
     if(C.airEnsurePilot){C.airEnsurePilot(c);const p=c.group.userData.pilot;if(p)p.visible=true;}
-    const f=C.airFerry({craft:c,to,air:{x:FROM.x,z:FROM.z},onLanded:()=>{if(V){V.is="waits";V.t=0;}},onFail:()=>{if(V&&V.is==="coming")over(true);}});
+    const f=C.airFerry({craft:c,to,air:{x:w.x,z:w.z},low:w.up,onLanded:()=>{if(V){V.is="waits";V.t=0;}},onFail:()=>{if(V&&V.is==="coming")over(true);}});
     if(!f){C.airUnpark(c);return false;}
-    g.cash-=PRICE;if(C.cityHudDirty)C.cityHudDirty();V={is:"coming",c,f,to,t:0,rung:false,shot:0};if(C.sfx)C.sfx("key");return true;
+    g.cash-=PRICE;if(C.cityHudDirty)C.cityHudDirty();V={is:"coming",c,f,to,w,t:0,rung:false,shot:0};if(C.sfx)C.sfx("key");return true;
   }
   function over(gone){const v=V;V=null;sound(null);if(v&&gone&&v.c&&craftOf()!==v.c&&!v.c.destroyed)C.airUnpark(v.c);}
   // it is seen from the wall on. The doors shut and the men are driven in; the officers look up, and he is let alone till he is aboard
@@ -41,8 +42,18 @@
     if(C.tracer)try{C.tracer({x:q.x,y:q.y+1.5,z:q.z},{x:p.x,y:p.y+1,z:p.z});}catch(e){}if(C.sfx)try{C.sfx("shoot_carbine",{dist:Math.hypot(q.x-C.player.pos.x,q.z-C.player.pos.z),ghost:true});}catch(e){}
     C.airCraftDamage(V.c,2.2,q.x,q.z);
   }
-  // open ground beside the road west of the prison, in this country's numbers less the jail's own when he is still in it
-  function field(){const J=F.jailAt(),on=H().on,x=J.x-470,z=-2900+70;let bx=x,b=1e9;for(let k=-6;k<=6;k++){const X=x+k*25,h=[0,14,-14].map(q=>F.height(X+q,z)),r=Math.max(...h)-Math.min(...h);if(r<b){b=r;bx=X;}}return{x:bx-(on?J.x:0),z:z-(on?J.z:0)};}
+  // the highest ground on the way from a to b, thirty metres to each side as well (the country's own numbers)
+  function top(a,b){const dx=b.x-a.x,dz=b.z-a.z,L=Math.hypot(dx,dz)||1,n=Math.ceil(L/20);let h=0;for(let i=0;i<=n;i++)for(const s of [-30,0,30])h=Math.max(h,F.height(a.x+dx*i/n-dz/L*s,a.z+dz*i/n+dx/L*s));return h;}
+  const height=h=>Math.max(UP,h+24);
+  // where he comes from: { x, z } and how high he flies, in the jail's numbers
+  function way(to){const J=F.jailAt(),b={x:J.x+to.x,z:J.z+to.z};let best=null;for(let k=0;k<32;k++){const a=k/32*Math.PI*2,q={x:b.x+Math.sin(a)*FAR,z:b.z+Math.cos(a)*FAR},h=top(q,b);if(!best||h<best.h-1)best={x:q.x-J.x,z:q.z-J.z,h};}best.up=height(best.h);return best;}
+  // where he sets him down: level, open, away from streets and houses, and the way there low. In the numbers that hold now
+  function field(){
+    const J=F.jailAt(),on=H().on,p=V?V.to:{x:0,z:22},a={x:J.x+p.x,z:J.z+p.z};let best=null;
+    for(let k=0;k<32;k++)for(let d=420;d<=900;d+=60){const w=k/32*Math.PI*2,x=a.x+Math.sin(w)*d,z=a.z+Math.cos(w)*d;if(F.clearance&&F.clearance(x,z)<34||F.coast&&F.coast(x,z)<60)continue;
+      const h=[[0,0],[9,0],[-9,0],[0,9],[0,-9]].map(q=>F.height(x+q[0],z+q[1])),lo=Math.min(...h),hi=Math.max(...h);if(hi-lo>1.6)continue;const t=top(a,{x,z}),c=t*3+d*.1+(hi-lo)*20;if(!best||c<best.c)best={x,z,y:h[0],c,t};}
+    if(!best)best={x:a.x,z:J.z+240,y:0,t:0};return{x:best.x-(on?J.x:0),z:best.z-(on?J.z:0),y:best.y,up:height(best.t)};
+  }
   /* WHAT ONE HEARS OF IT. Nothing in the game had a rotor's sound: a loop of air chopped eleven times a second (two blades),
      the slap on top of it, quieter and duller the farther it is. */
   let S=null;
@@ -65,8 +76,8 @@
     if(H().on&&near){seen();if(V.is!=="coming"||V.t>1)fire(dt);}
     if(V.is==="waits"){
       c.rotorRate=Math.max(c.rotorRate||0,24);
-      if(me){if((V.in=(V.in||0)+dt)>1){if(C.prisonOffense)C.prisonOffense("escape",{});const to=field();V.is="out";V.fly=C.airFlyTo({to:{x:to.x,y:H().on?0:F.height(to.x,to.z),z:to.z},onLanded:()=>over(false),onFail:()=>over(false)});if(!V.fly)over(false);}}
-      else{V.in=0;if(V.t>WAIT){V.is="leaves";const f=C.airFerry({craft:c,to:{x:FROM.x,y:0,z:FROM.z},onLanded:()=>over(true),onFail:()=>over(true)});if(!f)over(true);}}
+      if(me){if((V.in=(V.in||0)+dt)>1){if(C.prisonOffense)C.prisonOffense("escape",{});const to=field();V.is="out";V.fly=C.airFlyTo({low:to.up,to:{x:to.x,y:to.y,z:to.z},onLanded:()=>over(false),onFail:()=>over(false)});if(!V.fly)over(false);}}
+      else{V.in=0;if(V.t>WAIT){V.is="leaves";const f=C.airFerry({craft:c,low:V.w.up,to:{x:V.w.x,z:V.w.z},onLanded:()=>over(true),onFail:()=>over(true)});if(!f)over(true);}}
     }
   }
   C.jailHeliCall=()=>call();C.jailHeliBoard=()=>!!(V&&V.is==="waits"&&C.airBoard(V.c));
@@ -76,5 +87,5 @@
     if(V&&V.is==="waits"){const c=V.c,d=Math.hypot(c.pos.x-p.x,c.pos.z-p.z);if(d<5)C.prisonPrompt("jail-heli-in","@jailHeliBoard","Board",{at:{x:c.pos.x,y:c.pos.y+.4,z:c.pos.z},key:"f",bind:true,d2:Math.max(.01,(d-2)**2),noReach:true});}
   });
   if(C.onPrisonDown)C.onPrisonDown(()=>{if(V&&craftOf()!==V.c&&V.is!=="out")over(true);});
-  F.jailHeli={call,state:()=>V?V.is:null,spot,field};
+  F.jailHeli={call,state:()=>V?V.is:null,spot,field,way};
 })(window.CBZ);

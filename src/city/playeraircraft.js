@@ -3383,6 +3383,9 @@
          air     start already flying at (x,z), at cruise height (a bird
                  that comes in from out of sight)
        -> handle { craft, phase(), cancel() } or null
+         low     metres (a height, not over the ground): the caller has looked at the
+                 land along the line and says how high he flies. He keeps to that,
+                 flies it briskly and drops the last forty metres in five seconds
      ============================================================ */
   const ferries = [];
   const spinDown = [];
@@ -3421,7 +3424,7 @@
     if (!craft || craft.destroyed || craft._ferry || craft === _aircraftFlying() || craft.kind !== "heli") return null;
     const f = {
       craft: craft, rec: rec, to: { x: o.to.x, y: o.to.y != null ? o.to.y : floorY(o.to.x, o.to.z), z: o.to.z },
-      pilot: o.pilot || null, phase: "spool", t: 0, onLanded: o.onLanded || null, onFail: o.onFail || null,
+      pilot: o.pilot || null, low: o.low > 0 ? o.low : 0, phase: "spool", t: 0, onLanded: o.onLanded || null, onFail: o.onFail || null,
       cruiseY: 0, best: 1e9, stall: 0, downT: 0, hold: craft.heading || 0, dead: false,
     };
     craft._ferry = f;
@@ -3429,15 +3432,15 @@
     if (o.air) {
       // coming in from out of sight: already flying, nose on the pad
       const hd = Math.atan2(f.to.x - o.air.x, f.to.z - o.air.z);
-      f.cruiseY = ferryCruiseY(o.air.x, o.air.z, f.to.x, f.to.z);
-      craft.pos.set(o.air.x, Math.max(f.cruiseY, floorY(o.air.x, o.air.z) + 40), o.air.z);
+      f.cruiseY = f.low || ferryCruiseY(o.air.x, o.air.z, f.to.x, f.to.z);
+      craft.pos.set(o.air.x, f.low || Math.max(f.cruiseY, floorY(o.air.x, o.air.z) + 40), o.air.z);
       craft.heading = hd; craft.pitch = 0; craft.roll = 0;
-      craft.vx = Math.sin(hd) * 28; craft.vz = Math.cos(hd) * 28;
+      const v0 = f.low ? 44 : 28; craft.vx = Math.sin(hd) * v0; craft.vz = Math.cos(hd) * v0;
       craft.onGround = false; craft.rotorRate = 30; f.phase = "cruise";
       craft.group.position.copy(craft.pos);
       setCraftRotation(craft, 0, hd, 0);
     } else {
-      f.cruiseY = ferryCruiseY(craft.pos.x, craft.pos.z, f.to.x, f.to.z);
+      f.cruiseY = f.low || ferryCruiseY(craft.pos.x, craft.pos.z, f.to.x, f.to.z);
     }
     if (f.pilot && CBZ.airSeatActor) { try { if (!CBZ.airSeatActor(craft, f.pilot)) f.pilot = null; } catch (e) { f.pilot = null; } }
     ferries.push(f);
@@ -3470,7 +3473,7 @@
     const padRest = to.y + restOf(c), agl = c.pos.y - (c._roof != null ? Math.max(c._roof, floorY(c.pos.x, c.pos.z)) : floorY(c.pos.x, c.pos.z)) - restOf(c);
     // the corridor ahead: a roof there lifts the cruise
     const AS = CBZ.airspace;
-    if (AS && AS.corridorTop && dist > 40 && f.phase !== "spool") {
+    if (AS && AS.corridorTop && !f.low && dist > 40 && f.phase !== "spool") {
       let ahead = 0;
       try { ahead = +AS.corridorTop(c.pos.x + fx * 70, c.pos.z + fz * 70, 30, fx, fz) || 0; } catch (e) { ahead = 0; }
       if (ahead + 26 > f.cruiseY) f.cruiseY = ahead + 26;
@@ -3486,7 +3489,7 @@
       const want = Math.atan2(dx, dz), err = Math.abs(wrapPi(want - h));
       pedalTo(want);
       const low = c.pos.y < f.cruiseY - 12;
-      let vWant = Math.min(FERRY_TOP, Math.max(0, (dist - 4) * 0.32));
+      let vWant = f.low ? Math.min(47, Math.max(0, (dist - 4) * 0.5)) : Math.min(FERRY_TOP, Math.max(0, (dist - 4) * 0.32));
       if (err > 0.6) vWant = Math.min(vWant, 6);
       if (low) vWant = Math.min(vWant, f.phase === "climb" ? 4 : 12);
       inp.cycF = clamp1(vWant / HELI_TOP);
@@ -3498,7 +3501,7 @@
       pedalTo(want);
       // a glide: the height comes off with the distance, never under the roofs
       const wantY = Math.max(padRest + 10, Math.min(f.cruiseY, padRest + 10 + dist * 0.55));
-      const vWant = Math.min(16, Math.max(0, dist * 0.3));
+      const vWant = f.low ? Math.min(30, Math.max(0, dist * 0.42)) : Math.min(16, Math.max(0, dist * 0.3));
       inp.cycF = clamp1(vWant / HELI_TOP);
       inp.coll = clamp1((wantY - c.pos.y) * 0.2);
       // close in: hold the nose and slide onto the spot (steering for the
@@ -3512,7 +3515,7 @@
       inp.cycF = clamp1(vfW >= 0 ? vfW / HELI_TOP : vfW / 12);
       inp.cycR = clamp1(vrW / 14);
       const slow = Math.hypot(c.vx, c.vz) < 1.6;
-      const sink = (dist > 4 || !slow) ? 0 : (agl > 12 ? 5 : 0.8 + agl * 0.3);
+      const sink = (f.low && agl > 14 ? dist > 7 || Math.hypot(c.vx, c.vz) > 5 : dist > 4 || !slow) ? 0 : (f.low ? Math.min(11, 0.9 + agl * 0.55) : agl > 12 ? 5 : 0.8 + agl * 0.3);
       inp.coll = f.phase === "down" ? -0.15 : clamp1(-sink / 16);
       if (dist > 4 && agl < 4) inp.coll = 0.25;        // drifted off: up and re-centre
       if (c.onGround && f.phase === "descend") { f.phase = "down"; f.downT = 0; }
@@ -3588,8 +3591,8 @@
   CBZ.airFlyTo = function (o) {
     const c = _aircraftFlying();
     if (!c || c.kind !== "heli" || c.destroyed || !o || !o.to) return null;
-    const f = c._auto = { craft: c, rec: null, to: { x: o.to.x, y: o.to.y != null ? o.to.y : floorY(o.to.x, o.to.z), z: o.to.z }, pilot: null, phase: c.onGround ? "spool" : "climb", t: 0,
-      onLanded: o.onLanded || null, onFail: o.onFail || null, cruiseY: ferryCruiseY(c.pos.x, c.pos.z, o.to.x, o.to.z), best: 1e9, stall: 0, downT: 0, hold: c.heading || 0, dead: false };
+    const f = c._auto = { craft: c, rec: null, to: { x: o.to.x, y: o.to.y != null ? o.to.y : floorY(o.to.x, o.to.z), z: o.to.z }, pilot: null, low: o.low > 0 ? o.low : 0, phase: c.onGround ? "spool" : "climb", t: 0,
+      onLanded: o.onLanded || null, onFail: o.onFail || null, cruiseY: o.low > 0 ? o.low : ferryCruiseY(c.pos.x, c.pos.z, o.to.x, o.to.z), best: 1e9, stall: 0, downT: 0, hold: c.heading || 0, dead: false };
     return {
       craft: c, phase: function () { return f.phase; },
       // the place has moved: he turns for it, unless he is already coming down
