@@ -161,6 +161,7 @@
     o = o || {};
     const F = formOf(form);
     const ears = !!o.ears, neck = !!o.neck, nose = !!o.nose;
+    const dist = sdf;
     function sdf(x, y, z) {
       let d = skullSdf(F, x, y, z);
       if (ears) d = smin(d, earSdf(F, x, y, z), 0.03);
@@ -168,8 +169,9 @@
       if (nose) d = smin(d, noseSdf(F, x, y, z), 0.02);
       return d;
     }
+    // (on a skull alone the level's slope is the distance's, and asks a quarter of the questions)
     function normal(p) {
-      const e = 0.0015;
+      const e = 0.0015, sdf = F.lev && !ears && !neck && !nose ? F.lev : dist;
       const nx = sdf(p[0] + e, p[1], p[2]) - sdf(p[0] - e, p[1], p[2]);
       const ny = sdf(p[0], p[1] + e, p[2]) - sdf(p[0], p[1] - e, p[2]);
       const nz = sdf(p[0], p[1], p[2] + e) - sdf(p[0], p[1], p[2] - e);
@@ -181,7 +183,7 @@
        the distance is four of those. What is joined to a skull (ears, a neck, a nose) only
        makes it bigger, so inside the skull is inside. A hat's thousands of casts, thirty
        halvings each, were 22 ms in the step somebody put it on (phone profile, 2026-12-22). */
-    const lev = F.lev, bare = !ears && !neck && !nose;
+    const lev = F.lev, bare = !ears && !neck && !nose, earsOnly = ears && !neck && !nose;
     function cast(o3, d, maxT) {
       let lo = 0, hi = maxT || 0.9;
       /* (six halvings say WHERE it leaves the head, to a centimetre and a half; from there
@@ -196,7 +198,8 @@
         }
         const x = o3[0] + d[0] * m, y = o3[1] + d[1] * m, z = o3[2] + d[2] * m;
         let g = lev ? lev(x, y, z) : sdf(x, y, z);
-        if (lev && !bare) g = g < 0 ? g * 0.3 : sdf(x, y, z);          // (the level climbs some three times as fast as the distance)
+        // (the level climbs some three times as fast as the distance. With no ear within reach, the way out is the skull's alone)
+        if (lev && !bare) g = g < 0 || earsOnly && earSdf(F, x, y, z) > 0.06 + g * 0.5 ? g * 0.3 : sdf(x, y, z);
         if (g < 0) { if (i > near && side < 0) gh *= 0.5; side = -1; lo = m; gl = g; } else { if (i > near && side > 0) gl *= 0.5; side = 1; hi = m; gh = g; }
         if (i > near && (hi - lo < 1e-7 || Math.abs(m - was) < 1e-7)) return m;
         was = m;
@@ -210,11 +213,27 @@
     }
     function hitDir(d) { return cast(HC, d); }
     // elevation (from HC) of the surface point at azimuth a whose height is y
+    /* (HC stands on the axis: the point at that height lies on one level ray from it, and its
+       elevation is the two sides of a triangle. It was felt for by halving the ANGLE, twenty-six
+       casts of fifteen questions each for every point of every rim: two thirds of what a hat cost,
+       the 30 to 45 ms in the step somebody was given one. Asked back once whether it is there.) */
+    const bandOf = new Map();                              // (a helmet's rails ask for one angle six times)
     function bandE(a, y) {
+      const k = a * 1e3 + y; let e = bandOf.get(k); if (e === undefined) bandOf.set(k, e = bandFor(a, y)); return e;
+    }
+    function bandFor(a, y) {
+      let direct = null;
+      if (y < 0.585 && y > 0.02) {
+        const r = cast([0, y, 0], [Math.sin(a), 0, Math.cos(a)], 0.8), e = Math.atan2(y - HC[1], r);
+        if (r > 0.01 && Math.abs(hitAE(a, e)[1] - y) < 2e-6) direct = e;
+      }
+      const w = Math.abs(Math.atan2(Math.sin(a), Math.cos(a))), byEar = ears && w > 1.15 && w < 2.35;       // (round an ear the outline passes a height twice: the halving says which)
+      if (direct != null && !byEar) return direct;
       let lo = -1.45, hi = 1.5;
       for (let i = 0; i < 26; i++) {
         const m = (lo + hi) * 0.5;
         if (hitAE(a, m)[1] < y) lo = m; else hi = m;
+        if (i === 9 && direct != null && direct > lo && direct < hi) return direct;
       }
       return (lo + hi) * 0.5;
     }
@@ -430,7 +449,7 @@
       const bp = BODY_RAW.get(base);
       if (bp) for (let i = 0; i < bp.length; i++) pts.push(bp[i]);
       ras(M, a.pos, a.ix);
-      BODY_RAW.set(M, pts); BODY_PTS.set(M, outerPts(M, pts));
+      yield; BODY_RAW.set(M, pts); BODY_PTS.set(M, yield* outerPts(M, pts));
       return (BODY[bkey] = M);
     }
     const M = new Float32Array(SA * SE);
@@ -439,13 +458,17 @@
       for (const far of [false, true]) for (let n = 0; n < 3; n++) {
         const a = geoArrays(G.head(form, n, far));
         yield;
-        ras(M, a.pos, a.ix, 0, 0.30, 0);
+        // (in slices: a cell keeps the farthest, whatever the order)
+        if (a.ix) { for (let i = 0; i < a.ix.length; i += 1200) { sphRaster(M, a.pos, a.ix.subarray(i, i + 1200), true, 0, 0.30, 0); yield; } for (let i = 0; i < a.pos.length; i += 3) pts.push(a.pos[i], a.pos[i + 1] + 0.30, a.pos[i + 2]); }
+        else ras(M, a.pos, a.ix, 0, 0.30, 0);
         yield;
       }
       if (G.brow) for (const ex of ["n", "a", "f"]) for (const dy of [0, BROW_RAISE]) {
+        yield;
         try { const a = geoArrays(G.brow(form, ex)); ras(M, a.pos, a.ix, 0, BROW_Y + dy, BROW_Z); } catch (e) { /* older body file */ }
       }
       if (G.lip) for (const w of ["U", "L"]) {
+        yield;
         try {
           const g = G.lip(w, "n"), p = g.attributes.position.array, q = new Float32Array(p.length);
           // the fullest lips any face wears (f form x heritage 'lips')
@@ -459,7 +482,7 @@
       const H = Head(form, { ears: true, neck: true, nose: true });
       for (let k = 0; k < SA * SE; k++) M[k] = H.cast(HC, [SDIR[k * 3], SDIR[k * 3 + 1], SDIR[k * 3 + 2]], 0.9);
     }
-    BODY_RAW.set(M, pts); BODY_PTS.set(M, outerPts(M, pts));
+    yield; BODY_RAW.set(M, pts); BODY_PTS.set(M, yield* outerPts(M, pts));
     return (BODY[bkey] = M);
   }
   /* THE EXACT PASS, after the map passes: every real body VERTEX (an ear's
@@ -471,11 +494,12 @@
   /* The body points worth testing: only the OUTERMOST along their direction
      (a far-LOD skull vertex inside the near skull, an eye socket's floor can
      never touch a hat), deduplicated, with their direction and bin. */
-  function outerPts(M, pts) {
+  function* outerPts(M, pts) {
     const seen = new Set(), out = [];
     for (let i = 0; i < pts.length; i += 3) {
+      if (i % 9000 === 8997) yield;
       const x = pts[i], y = pts[i + 1], z = pts[i + 2];
-      const kk = Math.round(x * 5e3) + "," + Math.round(y * 5e3) + "," + Math.round(z * 5e3);
+      const kk = ((Math.round(x * 5e3) + 16384) * 32768 + Math.round(y * 5e3) + 16384) * 32768 + Math.round(z * 5e3) + 16384;
       if (seen.has(kk)) continue;
       seen.add(kk);
       const c = cellOf(x, y, z), r = c[2];
@@ -1393,7 +1417,7 @@
   }
 
   // slip: pulled on by somebody who did not look, half off behind; bobble: a ski hat's; fisher: a sailor's, above the ears
-  function buildBeanie(lod, form, v) {
+  function* buildBeanie(lod, form, v) {
     const slip = v === "slip", bob = v === "bobble", fisher = v === "fisher";
     const H = Head(form, { ears: true }), P = parts();
     const seg = Q(lod, 60, 24), ribs = 34;
@@ -1401,7 +1425,7 @@
     const B = slip ? (a) => B0(a) + 0.052 * Math.max(0, Math.cos(a)) + 0.070 * Math.sin(a) * (0.6 + 0.4 * Math.cos(a)) - 0.040 * Math.max(0, -Math.cos(a)) : B0;
     const tc = 0.28;
     // Rounded knit dome with authentic thick folded-up ribbed cuff + gentle rear slouch
-    const G = crownGrid(H, {
+    const G = yield* crownSteps(H, {
       seg, rowsT: Q(lod, [0, 0.03, 0.10, 0.18, 0.255, tc, tc + 0.015, 0.36, 0.48, 0.60, 0.72, 0.82, 0.91, 1], [0, tc, tc + 0.02, 0.5, 0.75, 1]), band: B,
       radial(a, t, d, R) {
         let r = domeCrown(d, R, t, O_SOFT + 0.004, O_SOFT + 0.004, 0.364, 0.376, 0.378, 0.018, -0.014, 0.30);
@@ -1417,6 +1441,7 @@
       },
     });
     addGrid(P("main"), G, true, HINT_OUT);
+    yield;
     lipUnder(P("under"), H, G, 0.0012);
     if (bob) {                                          // a ball of cut wool
       const top = G[G.length - 1][0], g = new THREE.SphereGeometry(1, lod ? 8 : 14, lod ? 6 : 10), q = g.attributes.position;
@@ -1867,7 +1892,7 @@
   }
 
   // a knitted mask: the whole head and throat in one tube of wool, a slot for the eyes
-  function buildBalaclava(lod, form) {
+  function* buildBalaclava(lod, form) {
     const F = formOf(form), P = parts(), C2 = [0, 0.27, -0.01];
     const sdf = (x, y, z) => { let d = smin(skullSdf(F, x, y, z), earSdf(F, x, y, z), 0.04); d = smin(d, noseSdf(F, x, y, z), 0.05); return smin(d, neckSdf(F, x, y, z), 0.05) - 0.014; };
     const cast = (d) => {
@@ -1879,8 +1904,8 @@
     // the slot: brow to the bridge of the nose, corner to corner of the eyes
     const inOpen = (p) => p[2] > 0 && Math.pow(Math.abs(p[0]) / 0.215, 2.6) + Math.pow(Math.abs(p[1] - 0.312) / 0.058, 2.6) < 1;
     const seg = Q(lod, 48, 24), rows = Q(lod, 16, 8), G = [], th0 = [];
-    for (let i = 0; i < seg; i++) { const ph = i / seg * TAU; let lo = 0.0, hi = PI / 2 + 0.3; for (let k = 0; k < 22; k++) { const m = (lo + hi) / 2; if (inOpen(pt(m, ph))) lo = m; else hi = m; } th0.push(hi); }
-    for (let j = 0; j <= rows; j++) { const row = []; for (let i = 0; i < seg; i++) { const ph = i / seg * TAU, p = pt(lerp(th0[i], PI - 0.002, j / rows), ph), w = j === 0 ? 0.010 : j === 1 ? 0.018 : 0; row.push([C2[0] + (p[0] - C2[0]) * (1 + w), C2[1] + (p[1] - C2[1]) * (1 + w), C2[2] + (p[2] - C2[2]) * (1 + w)]); } G.push(row); }
+    for (let i = 0; i < seg; i++) { if (i % 4 === 0) yield; const ph = i / seg * TAU; let lo = 0.0, hi = PI / 2 + 0.3; for (let k = 0; k < 22; k++) { const m = (lo + hi) / 2; if (inOpen(pt(m, ph))) lo = m; else hi = m; } th0.push(hi); }
+    for (let j = 0; j <= rows; j++) { yield; const row = []; for (let i = 0; i < seg; i++) { const ph = i / seg * TAU, p = pt(lerp(th0[i], PI - 0.002, j / rows), ph), w = j === 0 ? 0.010 : j === 1 ? 0.018 : 0; row.push([C2[0] + (p[0] - C2[0]) * (1 + w), C2[1] + (p[1] - C2[1]) * (1 + w), C2[2] + (p[2] - C2[2]) * (1 + w)]); } G.push(row); }
     addGrid(P("main"), G, true, outFrom(C2));
     const H = Head(form, { ears: true, neck: true }); addGrid(P("inside"), [G[0], G[0].map((p) => H.project(p, 0.002).p)], true, () => [0, 0, 1]);
     return { P, cover: { hide: true, hideBeard: true } };
@@ -1891,7 +1916,7 @@
      shoulders over the crown, its rim standing out in front of the face and
      hanging at the brow, so the face is at the end of a short tunnel. The
      inside is lined back to the skin, dark. Hair is in it; a beard is not. */
-  function buildHood(lod, form, v) {
+  function* buildHood(lod, form, v) {
     const F = formOf(form), P = parts(), C2 = [0, 0.27, -0.03];
     const sdf = (x, y, z) => {
       let d = smin(skullSdf(F, x, y, z), earSdf(F, x, y, z), 0.05) - 0.034;
@@ -1919,12 +1944,14 @@
     const seg = Q(lod, 44, 22), rows = Q(lod, 15, 7), G = [];
     const th0 = [];
     for (let i = 0; i < seg; i++) {
+      if (i % 4 === 0) yield;
       const ph = i / seg * TAU;
       let lo = 0.01, hi = PI / 2 + 0.3;
       for (let k = 0; k < 22; k++) { const m = (lo + hi) / 2; if (inOpen(pt(m, ph))) lo = m; else hi = m; }
       th0.push(hi);
     }
     for (let j = 0; j <= rows; j++) {
+      yield;
       const row = [];
       for (let i = 0; i < seg; i++) {
         const ph = i / seg * TAU, t = j / rows;
@@ -1936,6 +1963,7 @@
       }
       G.push(row);
     }
+    yield;
     addGrid(P("main"), G, true, outFrom(C2));
     // and the yoke it is sewn to, out over the shoulders and hanging in folds:
     // its own sheet, from inside the bag (under the opening in front) down
@@ -2011,9 +2039,11 @@
     addGrid(P("main"), G.slice(2), true, HINT_OUT);
     yield;
     lipUnder(P("trim"), H, G, 0.0045);
+    yield;
     if (!lod) {
       // Sculpted ARC side rails: contoured main rail body + raised upper/lower picatinny flange
       for (const s of [-1, 1]) {
+        yield;
         const pts = [], nr = [], ptsHi = [], ptsLo = [];
         for (let k = 0; k <= 10; k++) {
           const a = s * lerp(0.88, 2.28, k / 10);
@@ -2366,11 +2396,27 @@
     const key = keyOf(k, form, variant, lod, beardGeo);
     let c = CACHE[key];
     if (c) return c;
-    yield* bodyMapSteps(f, bg);
+    /* UNDER A BEARD ONLY THE STRAP LIES ELSEWHERE. The shell, its rails and its rim came out the same to
+       the last bit, cut again for every cut of beard: he has the bare chin's helmet, and a strap of his own. */
+    if (bg) {
+      const bare = yield* geometrySteps(k, form, variant, lod); if (!bare) return null;
+      if (!bare.strap) return (CACHE[key] = bare);
+      yield* bodyMapSteps(f, bg);
+      yield;
+      const Q1 = parts(), st = Q1("strap"); for (const q in bare.strap) st[q] = bare.strap[q].slice();
+      clearHead(Q1, f, CLEAR_M, bg);
+      yield;
+      yield* exactSteps(Q1, f, CLEAR_M * 0.5, bg);
+      if (CACHE[key]) return CACHE[key];
+      const geos = {}; for (const role of ROLE_ORDER) if (role === "strap") geos.strap = toGeometry(st); else if (bare.geos[role]) geos[role] = bare.geos[role];
+      return (CACHE[key] = { kind: k, geos: geos, cover: bare.cover });
+    }
+    coarseOf(yield* bodyMapSteps(f, bg));
     yield;
     let out = BUILDERS[k](lod ? 1 : 0, f, variant || "");
-    if (typeof out.next === "function") out = yield* out;
+    if (typeof out.next === "function") out = yield* out;          // (the big ones pause inside)
     yield;
+    const cut = STRAPPED[k] && out.P.map.strap, strap = cut && cut.p.length ? { p: cut.p.slice(), uv: cut.uv.slice(), ix: cut.ix.slice() } : null;      // (as it was cut, for whoever has a beard)
     // off the REAL head: skull, ears, nose, neck, brows (raised too), lips
     clearHead(out.P, f, CLEAR_M, bg);
     yield;
@@ -2383,7 +2429,7 @@
       const part = P(role);
       if (part.p.length) geos[role] = toGeometry(part);
     }
-    c = CACHE[key] = { kind: k, geos: geos, cover: out.cover };
+    c = CACHE[key] = { kind: k, geos: geos, cover: out.cover, strap: strap };
     // the hair under it is pulled in under THIS geometry (lazily: a prop hat never needs it)
     // (tails: whether hanging tails show, i.e. over short hair; see fitHair)
     out.cover.shell = function (tails) {
@@ -3015,6 +3061,14 @@
       if (typeof kind === "string" && kind.indexOf(":") > 0) { const pk = parseKind(kind); variant = variant || pk.variant; kind = pk.kind; }
       if (!rig || !kind || !canon(kind)) return;
       yield* geometrySteps(canon(kind), rig.headForm || "m", variant != null ? variant : VARIANT_OF[kind] || "", rig._hw ? rig._hw.lod : 0, beardOf(rig));
+    },
+    /* AHEAD OF NEED, with pauses: hats [kind, variant] near and far, for a man's head and a woman's, and the inner
+       surface hair is pressed under. Whoever is then given one is given it whole, in the step he is dressed. */
+    ahead: function* (list) {
+      for (const h of list) for (const f of ["m", "f"]) for (const lod of [1, 0]) {
+        const e = yield* geometrySteps(canon(h[0]), f, h[1] || "", lod); yield;
+        if (e && e.cover && e.cover.shell && !e.cover.hide) { e.cover.shell(false); yield; }
+      }
     },
     setHidden, setLod, lodReady, worn, build, kindFor, parseKind, canon,
     geometry, compressHair, fitHair,

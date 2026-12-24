@@ -3567,7 +3567,27 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
      0.951 v_torso (TAILORING's landmark table — collarbone 0.09 vs 0.065, hip
      joint 0.97 vs 0.99, every body within 0.03). */
   const SHELL_V0 = 0.028, SHELL_VK = 0.951, SHELL_MARGIN = 3;
-  function coverUnderShell(ctx) {
+  /* THE SHEET IS READ ONCE, WHEN IT IS FIRST PAINTED, AND NEVER AGAIN. A look gives its canvas back
+     after the upload and is painted anew when somebody wears it once more; each time it asked its own
+     pixels which colour the trousers were and where the coat is cut, and on a canvas the browser draws
+     on the card that waits for everything the card has to do: a third of a second, in the street
+     (2026-12-24). The answers are the look's own and never change: they are kept with it (`known`:
+     the shell's colour, the trousers' colour, and the shirt's rows as they came out under the shell,
+     packed as runs), and the second painting asks nothing. */
+  function packRuns(px) {
+    const P = new Uint32Array(px.buffer, px.byteOffset, px.length >> 2), out = [];
+    for (let i = 0; i < P.length;) { const c = P[i]; let j = i + 1; while (j < P.length && P[j] === c) j++; out.push(j - i, c); i = j; }
+    return new Uint32Array(out);
+  }
+  function putRuns(ctx, Z, x, y, w, h) {
+    const T = ctx.createImageData ? ctx.createImageData(w, h) : null; if (!T || !T.data) return false;
+    const P = new Uint32Array(T.data.buffer, T.data.byteOffset, w * h);
+    for (let i = 0, o = 0; i < Z.length; i += 2) { P.fill(Z[i + 1], o, o + Z[i]); o += Z[i]; }
+    ctx.putImageData(T, x, y); return true;
+  }
+  function askedOnce(known, name, ask) { if (known && known[name] !== undefined) return known[name]; const h = ask(); if (known) known[name] = h; return h; }
+  function coverUnderShell(ctx, known) {
+    if (known && known.shirt && putRuns(ctx, known.shirt, ROWS.torso[2], ROWS.torso[0], W0 / 2, ROWS.torso[1] - ROWS.torso[0])) return;
     if (!ctx || typeof ctx.getImageData !== "function" || typeof ctx.putImageData !== "function") return;
     // a hi-res repaint (CBZ.cityClothesHiRes) draws through ctx.scale(k, k);
     // this pass works in device pixels, so it scales its own layout by k
@@ -3601,6 +3621,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
       }
     }
     ctx.putImageData(T, ROWS.torso[2] * k, tr[0]);
+    if (known && k === 1) known.shirt = packRuns(td);
   }
 
   let _deadCanvases = 0;
@@ -3613,7 +3634,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     ctx.fillRect(0, 0, W, H);
   }
   // the garment painters for this key over a filled atlas; null = no painter
-  function clothPaint(ctx, key, c) {
+  function clothPaint(ctx, key, c, known) {
     const P = { T: rowPainter(ctx, "torso"), J: rowPainter(ctx, "jacket"), A: rowPainter(ctx, "arm"), L: rowPainter(ctx, "leg"), ctx: ctx };
     const kind = key.split("|")[0];
     let parts = null;
@@ -3630,11 +3651,11 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     else if (SKIN_KEYED[kind]) { const seg = key.split("|"); parts = PAINT[kind](P, Object.assign({}, c, { skin: seg[2] | 0 })); }
     else if (kind === "trade" && c.sheer) parts = PAINT.trade(P, Object.assign({}, c, { skin: key.slice(key.lastIndexOf("|") + 1) | 0 }));
     else if (PAINT[kind]) parts = PAINT[kind](P, c);
-    if (parts && parts.jacket) coverUnderShell(ctx);
+    if (parts && parts.jacket) coverUnderShell(ctx, known);
     // (in the armhole the shirt under it shows a finger wide, its stripes drawn out along the seam: there it is plain cloth)
-    if (parts && parts.jacket && (parts.fp || c.cut === "coat")) { const h = modalHex(ctx, "jacket", "front", 0.02, 0.22, 0.32, 0.6); if (h != null) { P.T.rect("front", 0, 0, 0.19, 0.50, hx(h)); P.T.rect("front", 0.81, 0, 0.19, 0.50, hx(h)); P.T.rect("side", 0, 0, 1, 0.50, hx(h)); P.T.rect("back", 0, 0, 0.26, 0.50, hx(h)); P.T.rect("back", 0.74, 0, 0.26, 0.50, hx(h)); } }
+    if (parts && parts.jacket && (parts.fp || c.cut === "coat")) { const h = askedOnce(known, "shell", () => modalHex(ctx, "jacket", "front", 0.02, 0.22, 0.32, 0.6)); if (h != null) { P.T.rect("front", 0, 0, 0.19, 0.50, hx(h)); P.T.rect("front", 0.81, 0, 0.19, 0.50, hx(h)); P.T.rect("side", 0, 0, 1, 0.50, hx(h)); P.T.rect("back", 0, 0, 0.26, 0.50, hx(h)); P.T.rect("back", 0.74, 0, 0.26, 0.50, hx(h)); } }
     if (parts && P.T.tied) parts.tied = P.T.tied;
-    if (parts && parts.legs && !parts.hips && !parts.seat) { hipPanel(ctx, parts, c); parts.panel = 1; }
+    if (parts && parts.legs && !parts.hips && !parts.seat) { hipPanel(ctx, parts, c, known); parts.panel = 1; }
     return parts;
   }
   /* THE HIPS ARE THE TOP OF THE TROUSERS. They were a flat tint between a painted shirt and
@@ -3643,9 +3664,9 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
      waistband, the fly, the pockets. It lies where this garment has room: the jacket's sheet
      if it has no jacket, else the foot of the shirt's (that is tucked in there). */
   const PANEL_T = [0.0, 0.135];
-  function hipPanel(ctx, parts, c) {
+  function hipPanel(ctx, parts, c, known) {
     const R = rowPainter(ctx, parts.jacket ? "torso" : "jacket"), y0 = parts.jacket ? 1 - PANEL_T[1] : 0, h = parts.jacket ? PANEL_T[1] : 1;
-    let hex = modalHex(ctx, "leg", "front", 0.04, 0.44, 0.03, 0.40); if (hex == null) hex = c.legs != null ? c.legs | 0 : 0x39414f;
+    let hex = askedOnce(known, "leg", () => modalHex(ctx, "leg", "front", 0.04, 0.44, 0.03, 0.40)); if (hex == null) hex = c.legs != null ? c.legs | 0 : 0x39414f;
     const rect = (col, x, y, w, q, css) => R.rect(col, x, y0 + y * h, w, q * h, css), poly = (col, p, css) => R.poly(col, p.map((a) => [a[0], y0 + a[1] * h]), css);
     const seam = tone(hex, -0.20), st = c.denim ? tone2(hex, 0.18) : null, stc = st == null ? tone(hex, -0.10) : hx(st), thin = 0.35 / (h * 100);
     for (const col of ["front", "back", "side", "cap"]) rect(col, 0, 0, 1, 1, hx(hex));
@@ -3679,7 +3700,8 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     // just above cannot read back fully transparent; if it does, refuse: null is this
     // cache's "no painted look", so the body is flat-painted in rec.colors.
     try { if (ctx.getImageData(W >> 1, H >> 1, 1, 1).data[3] === 0) { _deadCanvases++; return null; } } catch (e) {}
-    const parts = clothPaint(ctx, key, c);
+    const known = {};
+    const parts = clothPaint(ctx, key, c, known);
     if (!parts) return null;
     /* ONE CANVAS, ONLY WHILE IT IS READ. The atlas is painted here (its body
        and neck colours are read back below), then handed to three as a lazy
@@ -3691,7 +3713,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
        copied into the ped page. */
     let tex;
     if (CBZ.lazyCanvasTexture) {
-      tex = CBZ.lazyCanvasTexture(W, H, function (c2) { clothFill(c2, key, c); clothPaint(c2, key, c); }, { cpu: true });      // (hipPanel reads it back: the sheet grew past the size that is painted on the CPU unasked, and a read was 20 ms)
+      tex = CBZ.lazyCanvasTexture(W, H, function (c2) { clothFill(c2, key, c); clothPaint(c2, key, c, known); }, { cpu: true });      // (on the processor as the first time, so it is the same picture; and it reads nothing back: `known`)
       tex.image = cv;                               // the canvas just painted serves the first read
     } else tex = new THREE.CanvasTexture(cv);
     tex.magFilter = THREE.LinearFilter;
@@ -3708,7 +3730,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     const m = lookMat(new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5 }));
     m._shared = true;                               // clearCityPeds must never dispose it
     m._cbzClothKey = key;                           // the audit's "this is painted cloth" mark
-    const set = { mat: m, tex, parts, bodyHex: null, neckHex: null, yoke: null, partsY: parts, c: c };
+    const set = { mat: m, tex, parts, bodyHex: null, neckHex: null, yoke: null, partsY: parts, c: c, known: known };
     // ---- READ BACK WHAT WAS ACTUALLY PAINTED (see THE SHOULDER YOKE) --------
     // shoulder patch, well clear of plackets/pockets/the alpha gap, at a row
     // height where shade() contributes nothing — so a suit answers exactly
@@ -3832,7 +3854,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     ctx.scale(k, k);
     const c = set.c || {};
     clothFill(ctx, key, c);
-    clothPaint(ctx, key, c);
+    clothPaint(ctx, key, c, set.known && set.known.shirt ? { shell: set.known.shell, leg: set.known.leg } : set.known);      // (its shirt is cut again at this size, on a canvas kept for reading)
     if (fresh) return { canvas: cv, parts: set.parts, bodyHex: set.bodyHex, k: k };   // a look at it (tools), never uploaded
     const tex = new THREE.CanvasTexture(cv);
     tex.magFilter = THREE.LinearFilter;
