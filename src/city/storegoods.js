@@ -1354,6 +1354,29 @@
     };
     Object.defineProperty(shim.building, "vendor", { get: function () { return lot.building ? lot.building.vendor : null; } });
     lot.building.goodsShim = shim;
+    /* WHAT ITS GLASS SHOWS FROM THE ROAD. Every other store has a painted room in its windows till its goods stand; a
+       station's glass is clear and its shop is lit, an empty white box till 36 m, where the shelves came at once (a hundred
+       and twenty points of a phone's picture, seen at (431,-2355), 2026-12-23). Its cooler and its shelving stand in it as
+       plain blocks from the start, off the same plan, and give way to the goods (world/far_stand.js). */
+    const U = THREE.BufferGeometryUtils, merge = U && (U.mergeBufferGeometries || U.mergeGeometries);
+    if (CBZ.farStand && merge) try {
+      const parts = [], C = new THREE.Color();
+      const block = function (d0, d1, c, half, h, hex) {
+        const g = new THREE.BoxGeometry(d1 - d0, h, half * 2); g.translate(-halfIn + (d0 + d1) / 2, sf.fy + h / 2, c);
+        const n = g.attributes.position.count, col = new Float32Array(n * 3); C.setHex(hex);
+        for (let i = 0; i < n; i++) { col[i * 3] = C.r; col[i * 3 + 1] = C.g; col[i * 3 + 2] = C.b; }
+        g.setAttribute("color", new THREE.BufferAttribute(col, 3)); g.deleteAttribute("uv"); parts.push(g);
+      };
+      block(cooler.d0, cooler.d1, Ti - COOL.deep / 2, COOL.deep / 2 - 0.02, 2.1, 0x74746c);
+      if (coffee) block(coffee.d0, coffee.d1, Ti - 0.3, 0.28, 1.3, 0x8a8378);
+      for (const r of runs) block(r.d0, r.d1, Ti - 0.25, 0.22, 2.0, 0xb4b0a6);
+      for (const l of lanes) block(l.d0, l.d1, l.c, GOND.half - 0.03, 1.45, 0xbdbab1);
+      const S0 = CBZ.farStand.open("shelves@" + Math.round(lot.cx) + "," + Math.round(lot.cz));
+      // (an instanced mesh of one: no batch pass folds it into the station; and it parks with the station, it is no horizon)
+      const im = new THREE.InstancedMesh(merge(parts, false), S0.wear(new THREE.MeshBasicMaterial({ vertexColors: true }), "far"), 1);
+      im.setMatrixAt(0, new THREE.Matrix4()); im.name = "station-shelves-far"; sub.add(S0.add(im)); delete im.userData.farLod; delete im.userData.dynamic;
+      S0.real(function () { const p = BY_LOT.get(shim) || BY_LOT.get(lot); return !!(p && p.built && p.group && p.group.visible); });
+    } catch (e) { console.error("[station shelves]", e); }
     return shim;
   };
 

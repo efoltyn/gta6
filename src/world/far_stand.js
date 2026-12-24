@@ -14,7 +14,8 @@
      S.add(mesh)                          a stand-in, in the city's root
      S.real(obj)                          the real thing: while it hangs in
                                           the scene the stand-in gives way,
-                                          when it is parked it is back
+                                          when it is parked it is back (or a
+                                          function that says if it stands)
      CBZ.farStand.later(gen)              work for a generator, a few
                                           milliseconds a frame, once in play
      CBZ.farStand.trees(key, root, list)  far trees: [{ x, y, z, h (metres),
@@ -35,7 +36,8 @@
       wear: function (mat, which) {
         return CBZ.sightFade ? CBZ.sightFade(mat, which, { anchor: "object", swap: { value: FAR_AWAY }, ready: which === "near" ? S.near : S.gone }) : mat;
       },
-      add: function (m) { m.userData.farLod = "stand"; m.raycast = function () {}; m.castShadow = false; m.visible = false; S.far.push(m); return m; },
+      // (dynamic: what of it is seen is said here, not by the culler of near things, core/farcull.js; and it is no part to merge)
+      add: function (m) { m.userData.farLod = "stand"; m.userData.dynamic = true; m.raycast = function () {}; m.castShadow = false; m.visible = false; S.far.push(m); return m; },
       real: function (o) { S.obj = o; if (!S.far.length) { S.k = 1; S.near.value = 1; } },
     };
     stands.set(key, S);
@@ -49,7 +51,7 @@
     dt = quick ? 1e3 : Math.min(0.1, +dt || 0.016);
     const SG = CBZ.sight ? CBZ.sight() : null;
     stands.forEach(function (S) {
-      const here = !!(S.obj && hangs(S.obj));
+      const here = typeof S.obj === "function" ? !!S.obj() : !!(S.obj && hangs(S.obj));
       // parked, the real thing is gone at once, and so its copy is there at once
       S.k = here ? step(S.k, 1, dt) : 0;
       S.shown = S.far.length ? step(S.shown, 1, dt) : here ? 1 : 0;
