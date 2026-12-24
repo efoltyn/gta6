@@ -493,7 +493,7 @@ document.body.appendChild(b);}}catch(e){}})();
      a RECORD with an origin, a bearing and a runway, so a second field is a
      spec rather than a second copy of island_airport.js's 4,000 lines. Must
      precede every field builder and the airline that flies between them. -->
-<script src="src/systems/airports.js?v=air1"></script>
+<script src="src/systems/airports.js?v=air1+known1"></script>
 <!-- tree connection-law registry + CBZ.treeAudit() — must precede every
      vegetation builder (they register planted parts into it) -->
 <script src="src/world/treeaudit.js?v=allmain1+nat1206"></script>
@@ -1487,7 +1487,7 @@ document.body.appendChild(b);}}catch(e){}})();
      module that parks, flies or boards one. -->
 <script src="src/city/airframe_kit.js?v=nv1223e"></script>
 <script src="src/city/airframes.js?v=rel801224+sites3+wall6"></script>
-<script src="src/city/island_airport.js?v=hall1224+l3d2veh+sites3+fences1213+mem1220c+air24+ride1+ride3+hall2"></script>
+<script src="src/city/island_airport.js?v=hall1224+l3d2veh+sites3+fences1213+mem1220c+air24+ride1+ride3+hall2+known1"></script>
 <!-- THE AIRFIELD KIT: CBZ.buildAirfield draws EVERY airfield from one spec
      (runway + ICAO paint, lights, approach lights, PAPI, taxiways, nose-in
      stands with docking jet bridges, the walkable terminal, tower, hangars,
@@ -1495,7 +1495,7 @@ document.body.appendChild(b);}}catch(e){}})();
      dressing through the city streamer. island_airport.js (Halloran) and
      airport_capeharbor.js are specs; both builders run at worldgen, after
      this file has parsed. -->
-<script src="src/city/airport_kit.js?v=hall1224+pr4-ph8+fit1+sites3+gnd1209+fences1213+mem1220b+mem1220k+air26+dawn1+floor1+hall2"></script>
+<script src="src/city/airport_kit.js?v=hall1224+pr4-ph8+fit1+sites3+gnd1209+fences1213+mem1220b+mem1220k+air26+dawn1+floor1+hall2+known1"></script>
 <!-- THE OUTSKIRTS KIT (city/outskirts_kit.js): the desert motel and diner, the farm barn, the snow cabin, the beach carts, built as the real things. Needs airport_kit above; called at worldgen. -->
 <script src="src/city/outskirts_kit.js?v=r55b+gnd1209"></script>
 <!-- WHAT STANDS AT THE EDGE OF A TOWN (city/townkit.js): the church, the school, the water tower, garden sheds, field gates, a village's gateway and compound fences. Needs outskirts_kit above; called by towngen.js at worldgen. -->
@@ -1504,7 +1504,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/airport_fitout.js?v=haze1224+mem1220b+air26"></script>
 <!-- WHAT IS INSIDE FORT BRANDT'S BUILDINGS (city/base_fitout.js): the headquarters' rooms and armoury, barracks bunks and washrooms, the mess and kitchen, ops, guardhouse, tower cab, hangar kit. Hangs on airport_fitout's pen; island_military calls it. -->
 <script src="src/city/base_fitout.js?v=r41d+sites3"></script>
-<script src="src/city/airport_capeharbor.js?v=air1224+sweep1222c+sites3+air24"></script>
+<script src="src/city/airport_capeharbor.js?v=air1224+sweep1222c+sites3+air24+known1"></script>
 <!-- THE AIRFRAME KIT (loft / wing / merge) the NPC War airframes build on, and milAirDrive / milAirAim / milAirPoint, the calls the city makes on a flying unit. The machines themselves are the unit files Fort Brandt parks (island_military.js). -->
 <script src="src/city/mil_air.js?v=army1013m"></script>
 <!-- THE ONE BASE PLANNER + KIT (world/basekit.js): every military base's layout and its hangars, shelters, tower, fuel farm, HESCO. Before island_military (Fort Brandt is laid out by it). -->
@@ -2021,9 +2021,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE AIRLINE (systems/airline.js): airliners with a timetable, each always somewhere on it; near, the real hull of
      island_airport.js. ticketing.js sells the seats, airport_life.js has the travellers, the search and the gates.
      After the fields that register themselves. -->
-<script src="src/systems/airline.js?v=hall1224+air24+ride2+dawn1+hall2"></script>
+<script src="src/systems/airline.js?v=hall1224+air24+ride2+dawn1+hall2+known1"></script>
 <script src="src/city/ticketing.js?v=rel761225+air24"></script>
-<script src="src/city/airport_life.js?v=hall1224+hall2"></script>
+<script src="src/city/airport_life.js?v=hall1224+hall2+known1"></script>
 <script src="src/city/hijack.js?v=fly1224+ride2"></script>
 <!-- HIGHWAY CHECKPOINTS. Permanent policed shoulders, as opposed to the
      dynamic roadblock police.js already stages across your lane at 3 stars.

@@ -101,6 +101,7 @@
   function leaveLines(t) { const W = t.ap._ways; if (!W || !W.desks) return; for (const d of W.desks) { const i = d.line.indexOf(t); if (i >= 0) d.line.splice(i, 1); } const i = W.queue.indexOf(t); if (i >= 0) W.queue.splice(i, 1); if (t.lane != null && W.lanes[t.lane] === t) W.lanes[t.lane] = 0; t.lane = null; }
   // which flight he is on: one that has people to come, and time for them
   function flight(ap, soon) { const now = T(), D = CBZ.airline.departures(ap).filter(function (d) { return d.state !== "Cancelled" && d.shut - now > (soon ? 60 : 150) && d.shut - now < 1500 && on(d) < Math.ceil(MOST / 3); }); if (!D.length) return null; return D[0]; }
+  function none() { return T() == null || !CBZ.airline.lines().length; }
   function on(d) { let n = 0; for (const t of L) if (t.dep && t.dep.line === d.line && t.dep.leg === d.leg) n++; return n; }
 
   // ---- in by the kerb
@@ -127,7 +128,7 @@
   // ---- already here when you come: at a desk, in the line, in a chair
   function here(ap) {
     const W = ways(ap), k = made + 1, r = H(k, 6, 0x75); let lx, lz, st, y = 0;
-    const seat = r < 0.62 ? chair(ap, k) : null, d = flight(ap, !!seat); if (!d) return null;
+    const seat = r < 0.62 ? chair(ap, k) : null, d = flight(ap, !!seat); if (!d && !(seat && none())) return null;      // (a day without a flight: they sit and wait all the same)
     if (seat) { const l = ap.toLocal(seat.x, seat.z); lx = l.lx; lz = l.lz; y = W.y; st = "seat"; } else if (r < 0.8) { lx = W.q1 - 0.95 * W.queue.length; lz = W.qa; y = W.y; st = "queue"; } else { const q = W.desks[k % W.desks.length]; if (q.line.length) return null; lx = q.x; lz = q.z; st = "desk"; }
     const w = wp(ap, lx, lz); if (!unseen(w.x, w.z)) return null; const t = body(ap, lx, lz, y); if (!t) return null; t.dep = d;
     if (st === "seat") { t.seat = seat; t.st = "sit"; if (CBZ.propSit && !CBZ.propSit(t.p, seat, { instant: true })) t.st = "stand"; } else if (st === "queue") { W.queue.push(t); t.st = "queue"; } else { const q = W.desks[k % W.desks.length]; q.line.push(t); t.desk = q; t.st = "line"; }
@@ -161,7 +162,8 @@
     const p = t.p, W = ways(t.ap), now = T(); t.w -= dt; high(t); if (t.bag && t.bag.belt) { t.bag.belt += dt * 0.42; if (t.bag.belt > 1) t.bag.belt = 0; }
     if (t.st === "walk") { if (walk(t, dt)) next(t); return; }
     if (t.st === "loaf") {
-      turn(t, t.loaf.f); if (t.w > 0) return; const q = t.loaf, up = [[q.x, W.p.zb + 18.4]]; t.loaf = null; const d = H(t.k, 6, 0x94) < 0.7 ? flight(t.ap) : null;
+      turn(t, t.loaf.f); if (t.w > 0) return; const q = t.loaf, up = [[q.x, W.p.zb + 18.4]]; t.loaf = null; const d = H(t.k, 6, 0x94) < 0.7 && L.filter(function (q) { return q.dep; }).length < MOST * 0.7 ? flight(t.ap) : null;      // (not everybody goes and sits by a gate: the hall has its people too)
+     
       if (d) { t.dep = d; route(t, up, "desk"); } else { const x = W.ent[t.k % W.ent.length]; route(t, up.concat([[x, W.p.zb + 18.4], [x, W.p.z1 + 3], [x + (t.k % 2 ? 1 : -1) * 12, W.p.z1 + W.kerb]]), "gone"); } t.st = "walk"; return;
     }
     if (t.st === "hang") { if (t.w < 0) { t.then = "desk"; next(t); } return; }
@@ -323,7 +325,7 @@
   let acc = 0;
   function calm(p) { return !p.dead && !(p.ko > 0) && !p.rage && !p.surrender && !p.restraint && !p.hostage && p.state !== "flee" && !(p.alarmed > 1); }
   CBZ.onUpdate(34.2, function (dt) {                      // (after city/peds.js has moved everybody)
-    if (!g || g.mode !== "city" || g.state !== "playing" || !CBZ.airports || !CBZ.airline || T() == null || !CBZ.city || !CBZ.city.arena) return;
+    if (!g || g.mode !== "city" || g.state !== "playing" || !CBZ.airports || !CBZ.airline || !CBZ.city || !CBZ.city.arena) return;
     const P = CBZ.player; if (!P || !P.pos) return; wire();
     let ap = null, bd = AP ? NEAR + 60 : NEAR; for (const a of CBZ.airports) { if (!a.plan || !a.terminal || !a.group || !a.group.parent) continue; const c = a.toWorld((a.plan.x0 + a.plan.x1) / 2, (a.plan.z0 + a.plan.z1) / 2), d = hyp(c.x - P.pos.x, c.z - P.pos.z); if (d < bd) { bd = d; ap = a; } }
     if (ap !== AP) { for (const t of L.slice()) if (t.ap !== ap) drop(t); AP = ap; S.lz = null; S.alarm = false; S.raised = 0; wait = 0; }
@@ -338,7 +340,7 @@
       acc = 0; if (wait > 0) wait -= 0.35; else { landed(ap); const full = L.filter(function (t) { return t.dep || t.loaf; }).length, idle = L.filter(function (t) { return t.loaf; }).length, hall = ap.toLocal(P.pos.x, P.pos.z).lz > ap.plan.zb;
         // (where you are there are more of them: in the hall by day, in the lounge behind the arches)
         if (idle < MOST * (hall ? 0.4 : 0.2) && full < MOST) loafs(ap, !(ap._filled && ap._fresh > (CBZ.now || 0) - 240000)) || loafs(ap, true);
-        if (full < MOST) { if (full < MOST * 0.6 && !(ap._fresh > (CBZ.now || 0) - 240000 && ap._filled)) { if (!here(ap) && full > 3) { ap._filled = true; ap._fresh = CBZ.now || 0; } } else { ap._filled = true; ap._fresh = CBZ.now || 0; comes(ap); } } }
+        if (full < MOST) { if (full < MOST * 0.6 && !(ap._fresh > (CBZ.now || 0) - 240000 && ap._filled)) { if (!here(ap) && full > 3) { ap._filled = true; ap._fresh = CBZ.now || 0; } } else { ap._filled = true; ap._fresh = CBZ.now || 0; if (full - idle < MOST * 0.7) comes(ap); } } }
     }
     bags(ap);
   });
