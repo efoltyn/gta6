@@ -403,17 +403,33 @@
   const resLog = [];           // the last steps, for CBZ.pixelState()
   /* THE PICTURE CHANGES SIZE WHEN THE CARD HAS NOTHING IN HAND. New buffers are not given out before what was drawn into the
      old ones is done, and the page waits for that: 41 ms in the middle of a walk (looks/tour/f2, 24 Dec 2026), and it was the
-     card that was behind, or it would not have come to this. So the change is made at the beginning of the first step in which
-     the card has nothing left to do (core/loop.js cardFree); after twenty pictures in any case. */
-  let resize = null;
-  function resizeSoon(settleMs) { if (resize) resize.ms = settleMs; else resize = { n: 0, ms: settleMs }; }
+     card that was behind, or it would not have come to this. So the change is made at the beginning of a step in which the card
+     has nothing left to do (core/loop.js cardFree), the page is not behind either, and the step before was no long one: four
+     seconds it waits for such a one, and what is asked for meanwhile is one change with it. Nothing is judged before it is made. */
+  let resize = null, stepWas = 0, stepAt = 0;
+  const RESIZE_WAIT = 4000;
+  function resizeSoon(settleMs) { if (resize) resize.ms = settleMs; else resize = { t: performance.now(), ms: settleMs }; }
   function resizeTick() {
-    const Q = resize; if (CBZ.cardFree && !CBZ.cardFree() && ++Q.n <= 20) return;
+    const Q = resize, now = performance.now(), free = !CBZ.cardFree || CBZ.cardFree();
+    const calm = free && !(CBZ.stepLoad && CBZ.stepLoad() > 0) && stepWas < 34 && !(+CBZ.frameWorkMs > 20);
+    if (!calm && now - Q.t < RESIZE_WAIT) return;
     resize = null; setRenderScale(); const t = performance.now() + Q.ms; if (!(qualitySettlingUntil > t)) qualitySettlingUntil = t;
+  }
+  /* NOT TO AND FRO. Thirty-one changes in a tour of 140 seconds (looks/tour/bl4), each 10 to 36 ms: a crowd came, the pixels
+     went; it passed, they came back. So a change is followed by four seconds of none, and every turn within forty seconds of
+     the last change doubles that, to a minute; a minute and a half of peace and it is four again. A picture well below its
+     rate need wait only a third of it. */
+  const DWELL = 4000; let resDwell = DWELL, resAt = -1e9, resDir = 0;
+  function resMay(now, urgent) { return !resize && now - resAt >= (urgent ? resDwell / 3 : resDwell); }
+  function resTurn(now, from, to) {
+    const dir = to > from ? 1 : to < from ? -1 : 0; if (!dir) return;
+    if (now - resAt > 90000) resDwell = DWELL;
+    else if (resDir && dir !== resDir && now - resAt < Math.max(40000, resDwell * 1.5)) resDwell = Math.min(60000, resDwell * 2);
+    resDir = dir; resAt = now;
   }
   function resStep(to, now, settleMs, rate, why) {
     const from = dynRes, r3 = function (v) { return Math.round(v * 1000) / 1000; };
-    dynRes = to;
+    dynRes = to; resTurn(now, from, to);
     resizeSoon(settleMs);
     qualitySettlingUntil = now + settleMs;
     resLog.push({ t: Math.round(now / 100) / 10, from: r3(from), to: r3(dynRes), pr: renderer.getPixelRatio(), fps: Math.round(rate * 10) / 10, why: why });
@@ -461,7 +477,7 @@
     if (CBZ.refreshCrowdBudget) CBZ.refreshCrowdBudget();
     CBZ.pedLOD = q.ped;
     if (CBZ.refreshPedLOD) CBZ.refreshPedLOD();
-    setRenderScale();
+    if (CBZ.game && CBZ.game.state === "playing" && !CBZ.cardUp) resizeSoon(1500); else setRenderScale();
     // Three r128 setPixelRatio() already reapplies the cached logical size.
     // A second setSize() repeated the drawing-buffer reset/allocation work.
     // Shadow policy: the quality tier sets the baseline (tier 0 kills the sun
@@ -630,6 +646,7 @@
       return;
     }
     const trueDt = trueMs / 1000;
+    if (resize) { resetVWindow(false); return; }   // (the last change is not made yet: what is measured is the old picture)
 
     // Advance warmup with a capped wall delta so a genuinely slow machine can
     // eventually leave warmup, without letting one loading pause consume it.
@@ -750,7 +767,7 @@
     }
     const atFloor = dynRes <= dynMin + (V ? 0.05 : 1e-3);
     const probe30 = V && capped30 && idle;
-    if (!atFloor && !held && below && (!capped30 || probe30)) {
+    if (!atFloor && !held && resMay(now, rate < RES_DOWN * 0.85) && below && (!capped30 || probe30)) {
       let next;
       if (!V) next = Math.max(dynMin, Math.round((dynRes - 0.1) * 100) / 100);
       else if (probe30) next = dynMin;
@@ -764,7 +781,7 @@
       return;
     }
     if (dynRes < 1 && (rate >= RES_UP || (V && (capped30 || pressed))) && !spiky && _vCool === 0 && !(V && now < resNoGive)) {
-      if (++_good >= (V ? 2 : 4)) {
+      if (resMay(now, false) && ++_good >= (V ? 2 : 4)) {
         let next = Math.min(1, Math.round((dynRes + 0.1) * 100) / 100);
         if (V && next > 0.95) next = 1;
         if (V) resPend = { shed: false, from: dynRes, rate: rate, at: now };
@@ -810,7 +827,7 @@
     }
   }
 
-  CBZ.sampleFPS = function (dt) { if (resize) resizeTick(); sampleFPS(dt); };
+  CBZ.sampleFPS = function (dt) { const t = performance.now(); stepWas = t - stepAt; stepAt = t; if (resize) resizeTick(); sampleFPS(dt); };
 
   /* What is being drawn and why, in one read-only call: the real drawing
      buffer and its sample count, the megabytes those come to, this tier's
@@ -827,6 +844,7 @@
       samples: samples, antialias: antialias, bootAA: CBZ.bootAA || null, bufferMB: r1(PLAN.bytes(w * h, samples) / 1048576),
       ceiling: PLAN.ratio(m, qLevel, 1), floor: PLAN.ratio(m, qLevel, floor), scale: Math.round(dynRes * 1000) / 1000, scaleFloor: Math.round(floor * 1000) / 1000,
       governor: {
+        dwellS: Math.round(resDwell / 1000),
         fps: st.fps != null ? r1(st.fps) : null, p95: st.p95 != null ? r1(st.p95) : null,
         spareMs: st.spare >= 0 ? r1(st.spare) : null, busy: st.busy >= 0 ? Math.round(st.busy * 100) / 100 : null,
         judging: resPend ? (resPend.shed ? "a shed" : "a give") : null,

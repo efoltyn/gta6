@@ -284,7 +284,7 @@
     return g;
   }
 
-  function buildYacht(S, art) {
+  const buildYacht = CBZ.steps(function* (S, art) {
     const K = kit();
     const THREE = window.THREE;
     if (!K || !THREE) return new (THREE ? THREE.Group : Object)();
@@ -292,6 +292,7 @@
     const L = S.loa, HB = S.halfBeam, FB = S.freeboard, KEEL = S.keel;
     const M = K.M;
 
+    yield;
     // ---- PALETTE. Warm cream hull AND superstructure in ONE continuous colour
     // (the reference's defining feature), teak decks, near-black glass.
     // roleMat() is water_hulls' own cached-material helper routed through
@@ -310,6 +311,7 @@
     const bTier = Math.max(1, S.tiers - 1);
     const garageBayDepth = S.garage ? clamp(0.060 * L, 3.2, 6.6) : 0;
 
+    yield;
     // ---- 1) HULL. ONE LOFTED SHELL, driven by the SAME solve numbers.
     // It was seven width-stepped prisms: six visible plan jumps down each
     // flank, vertical topsides and a flat bottom. Nothing changes about the
@@ -345,19 +347,21 @@
         sheerProfile: function (t) { return FB + sheerRise(S, 2 * t - 1); },
       });
       if (K.warpBilge) K.warpBilge(st, 4.6, 1.9, 0.24, 0.58);
+      yield;
       // THE BOTTOM IS PAINTED: red antifouling under a black boot top, fouled
       // along the waterline (water_hulls paintedHullMat). A superyacht seen
       // from underneath is a dark red hull, not a cream bathtub.
       if (K.loftHull) K.loftHull(b, st, cream, { rings: 13, transom: "flat", paint: YPAINT });
       out = HL.outline(st);
     }
+    yield;
     const sheerAt = function (z) { return out ? out.sheerYAt(z) : FB; };
     const hbAt = function (z) { return out ? out.halfBeamAt(z) : HB; };
     const keelAt = function (z) { return out ? out.keelYAt(z) : KEEL; };
     // boot stripe at the waterline, ON the skin (the old one was a straight
     // 0.86 L box at the maximum half-beam, so both ends stood off the hull)
     if (HL && st && K.skinRun) {
-      [1, -1].forEach(function (side) {
+      for (const side of [1, -1]) {
         // the aft chine strake — the hard corner the warped bilge makes
         const ch = HL.strip(K.chineRun(st, side, S.beam * 0.006, 0).filter(function (p) { return p[2] < L * 0.10; }),
           Math.max(0.07, S.beam * 0.012), creamP, { segments: 44, radial: 4 });
@@ -367,8 +371,10 @@
         // proud by 1 cm, not sunk into the plating: a panel pushed inward
         // grazes the skin and z-fights, which reads as a black box on the bow
         if (K.hullPanel) K.hullPanel(b, st, side, L * 0.445, FB - S.draft * 0.28, L * 0.030, L * 0.016, dark, { thick: 0.06, outset: 0.010 });
-      });
+        yield;
+      }
     }
+    yield;
     // BULBOUS BOW, seated on the forefoot the loft actually drew rather than
     // at a fixed fraction of the moulded depth.
     const bulbZ = L * 0.455;
@@ -380,11 +386,13 @@
     // RUNNING GEAR. The superyachts had NO screws at all: a 156 m ship with
     // nothing under her counter. Twin shafts on P-brackets and spade rudders,
     // sized off the length, laid on the skin the loft drew.
+    yield;
     if (st && K.inboardGear) {
       const pr = clamp(L * 0.017, 0.55, 2.4);
       K.inboardGear(b, st, { props: [[HB * 0.36, S.sternZ + L * 0.085], [-HB * 0.36, S.sternZ + L * 0.085]], r: pr, shaft: L * 0.13 });
     }
 
+    yield;
     // ---- 2) THE BEACH PLATFORM at the waterline: the ONE boarding point from
     // the sea, and the reference's whole stern read.
     const platW = HB * 2 * beamFrac(-0.985) * 0.74;
@@ -393,14 +401,17 @@
     for (let i = 0; i < 3; i++) {
       K.addBox(b, 1.2, 0.10, 0.34, platW * 0.34, S.platY - 0.42 * (i + 1), S.sternZ - L * 0.012, chrome);
     }
+    yield;
     // TRANSOM STAIRS platform -> main deck. FB is far past physics.js's 0.45 m
     // STEP_UP, so without these the boarding point is a dead end.
     const nStep = Math.max(4, Math.round((FB - S.platY) / 0.34));
-    [1, -1].forEach(function (side) {
+    for (const side of [1, -1]) {
       K.addStairs(b, side * platW * 0.38, Math.min(1.5, platW * 0.20), S.sternZ + L * 0.004, 1,
         S.platY + 0.10, FB + 0.07, nStep, teak);
-    });
+      yield;
+    }
 
+    yield;
     // ---- 3) THE DECKS. Main deck sole aft of the superstructure, side decks
     // both sides full length, then one sole per tier. Rails on every edge.
     K.addBox(b, HB * 1.72, 0.16, Math.abs(S.supZ0[0] - S.sternZ) - L * 0.03, 0,
@@ -423,7 +434,7 @@
     // quarter of it by the forward end of the run, so the outboard edge of
     // each side deck floated outside the ship.
     const sdZ0 = -0.30 * L, sdZ1 = 0.31 * L;
-    [1, -1].forEach(function (side) {
+    for (const side of [1, -1]) {
       if (out && K.sheet) {
         const inner = [], outer = [];
         for (let i = 0; i <= 18; i++) {
@@ -432,15 +443,19 @@
           inner.push([side * Math.max(0.3, hbAt(z) - 0.14 - S.sideW), y, z]);
         }
         K.sheet(b, [inner, outer], teak, { flip: side > 0 });
+        yield;
         K.bulwark(b, out, side, sdZ0, sdZ1, 0.96, 0.16, cream, cream, chrome, L * 0.02);
+        yield;
         K.sheerRail(b, out, side, sdZ0 + L * 0.01, sdZ1 - L * 0.01, 0.96, chrome,
           { spacing: 2.2, inset: 0.30, height: 0.90 });
       } else {
         K.addBox(b, S.sideW, 0.14, L * 0.62, side * (HB - S.sideW * 0.5 - 0.10), FB + 0.09, L * 0.02, teak);
         K.addRail(b, side * (HB - 0.16), sdZ0, sdZ1, FB + 0.16, chrome, 2.2);
       }
-    });
+      yield;
+    }
 
+    yield;
     // ---- 3b) THE FOREDECK, and the way up onto it. The deck edge rises with
     // the sheer, so the bow deck stands ~1.1 m above the side deck on a 156 m
     // hull — well past physics.js's 0.45 m STEP_UP. A real yacht answers that
@@ -461,16 +476,19 @@
     } else {
       K.addBox(b, HB * 2 * beamFrac(0.72) * 0.86, 0.16, L * 0.20, 0, fdTop + 0.08, 0.36 * L, teak);
     }
+    yield;
     // a sunpad on it (kept AFT of the helideck footprint) and the pulpit rail
     K.addBox(b, HB * beamFrac(0.60) * 1.10, 0.20, L * 0.045, 0, sheerAt(0.278 * L) + 0.24, 0.278 * L, pad);
-    [1, -1].forEach(function (side) {
+    for (const side of [1, -1]) {
       K.addStairs(b, side * HB * beamFrac(0.66) * 0.55, 1.1, 0.252 * L, 1, FB + 0.16, fdTop + 0.16, 4, teak);
       // the PULPIT rail follows the deck edge to the stem; a straight run at
       // one x left the forward third of it standing outside the bow
       if (out && K.sheerRail) K.sheerRail(b, out, side, 0.28 * L, 0.462 * L, 0.09, chrome, { spacing: L * 0.035, inset: 0.22, height: 0.95 });
       else K.addRail(b, side * HB * beamFrac(0.80) * 0.92, 0.28 * L, 0.46 * L, fdTop + 0.16, chrome, 2.0);
-    });
+      yield;
+    }
 
+    yield;
     // ---- 4) THE SUPERSTRUCTURE. One block per tier, each narrower and shorter,
     // with a long horizontal band of near-black glass on every face. Soft
     // radiused corners are read as a chamfer prism rather than a box.
@@ -551,6 +569,7 @@
       }
     }
 
+    yield;
     // ---- 4b) THE STAIRS between tiers, on the centreline at each tier's aft
     // face. Drawn from the SAME call arguments the deck spec uses, so the boxes
     // you see and the surfaces you stand on can never disagree. Without them
@@ -564,6 +583,7 @@
       });
     }
 
+    yield;
     // ---- 5) THE BRIDGE. On a hull this size the wheelhouse is NOT at the very
     // top: it takes the forward face of the second-from-top tier, which is what
     // the reference shows and what a real 156 m yacht does.
@@ -593,12 +613,14 @@
     K.addCabinet(b, -bHB * 0.78, bY + 0.10, consoleZ - 1.20, Math.min(0.72, bHB * 0.18), 0.92, 2.2, liner);
     K.addFixtureBox(b, "bridge-light", Math.min(1.8, bHB * 0.40), 0.04, 0.34, 0, bY + S.deckH - 0.34, consoleZ - 0.4, warm);
     // bridge wings — the overhangs a big ship berths from
-    [1, -1].forEach(function (side) {
+    for (const side of [1, -1]) {
       K.addBox(b, (S.halfBeam - bHB) * 0.9, 0.14, 0.045 * L, side * (bHB + (S.halfBeam - bHB) * 0.45),
         bY, bZ - 0.045 * L, teak);
       K.addRail(b, side * (S.halfBeam - 0.2), bZ - 0.068 * L, bZ - 0.022 * L, bY + 0.07, chrome, 1.6);
-    });
+      yield;
+    }
 
+    yield;
     // ---- 7) THE MAST CLUSTER. Dimensions are equipment dimensions, not a raw
     // percentage of hull length: a radar dome does not become a 5 m boulder
     // merely because the ship beneath it is 156 m long.
@@ -606,11 +628,12 @@
     const mastZ = 0.02 * L, mastHB = S.supHB[S.tiers];
     const mastH = clamp(3.2 + L * 0.011, 3.7, 5.0);
     const mastBaseY = topY + 0.10, mastBarY = mastBaseY + mastH * 0.62;
-    [1, -1].forEach(function (side) {
+    for (const side of [1, -1]) {
       K.addTubeBetween(b,
         [side * mastHB * 0.58, mastBaseY, mastZ - 0.55],
         [side * mastHB * 0.38, mastBarY, mastZ], 0.10, grey, 8);
-    });
+      yield;
+    }
     K.addTubeBetween(b, [-mastHB * 0.38, mastBarY, mastZ], [mastHB * 0.38, mastBarY, mastZ], 0.11, grey, 8);
     K.addTubeBetween(b, [0, mastBarY, mastZ], [0, mastBaseY + mastH, mastZ], 0.08, grey, 8);
     // three radomes of DIFFERENT size — one idea, three scales
@@ -622,6 +645,7 @@
       dome.castShadow = false; b.add(dome);
       K.addCyl(b, r * 0.34, r * 0.62, o[0] * mastHB, mastBarY + o[1] - r * 0.31, mastZ - r * 0.6, grey, 8);
     });
+    yield;
     // Four genuinely slim stacks, each landed on a common exhaust plinth.
     const stackR = clamp(0.24 + L * 0.0009, 0.27, 0.38);
     const stackH = clamp(1.65 + L * 0.005, 1.85, 2.45);
@@ -633,6 +657,7 @@
       K.addCyl(b, stackR * 0.84, 0.18, sx, mastBaseY + 0.28 + stackH, mastZ - 1.45 - Math.sin(0.16) * stackH * 0.5, dark, 10);
     }
 
+    yield;
     // ---- 8) THE HELIDECKS.
     const padded = [];
     if (C.YACHT_HELIDECK !== false && S.pads > 0) {
@@ -658,6 +683,7 @@
       }
     }
 
+    yield;
     // ---- 9) SIDE SHELL GARAGES: a door panel in the flank each side, and the
     // tender/car deck behind it. The panel is a separate NAMED mesh so the
     // garage driver can swing it without touching the merged hull.
@@ -736,27 +762,30 @@
       });
     }
 
+    yield;
     // ---- 10) NAV LIGHTS + ground tackle. navLights() carries three separate
     // detector contracts in its exact colours — never re-author them.
     K.addBox(b, 0.030 * L, 0.020 * L, 0.030 * L, 0, sheerAt(0.44 * L) + 0.35, 0.44 * L, chrome); // windlass
     // THE ANCHOR, in its pocket on each flank. It used to be a single box on
     // the CENTRELINE at 0.482 L, where the hull is a few centimetres wide, so
     // it hung off the stem like a slab bolted to the point of the bow.
-    [1, -1].forEach(function (side) {
+    for (const side of [1, -1]) {
       if (st && K.hullPanel) K.hullPanel(b, st, side, L * 0.445, FB - S.draft * 0.28, L * 0.020, L * 0.011, chrome, { thick: 0.05, outset: 0.022 });
       else K.addBox(b, 0.016 * L, 0.026 * L, 0.036 * L, side * HB * 0.2, FB * 0.55, 0.470 * L, chrome);
-    });
+      yield;
+    }
+    yield;
     // the sidelights sit on the DECK EDGE at 0.42 L, where the hull carries
     // about half its beam — HB put both of them out over the water.
     K.navLights(b, hbAt(0.42 * L), sheerAt(0.42 * L) + 0.30, 0.42 * L, S.sternZ + 0.02 * L, S.deckY[S.tiers] + 0.11 * L);
 
-    const root = K.finish(b, {
+    const root = yield* K.finish.steps(b, {
       width: S.beam, length: L, height: S.airDraft, wheelbase: L * 0.6,
     });
     CBZ.cityPools.add(root,"yacht",0,FB+.245,poolZ,poolW,poolL,2.05);
     root.userData.yacht = { solve: S, pads: padded, doors: doors, stowed: stowed };
     return root;
-  }
+  });
 
   // Sheer: the deck edge rises toward the stem. 0 amidships-aft, +0.055L at the
   // stem — the reference's pronounced sheer, and what stops a big hull reading
@@ -984,6 +1013,7 @@
       _solve: S,
     };
     rec.build = function () { return buildYacht(S, spec.art || null); };
+    rec.build.steps = function () { return buildYacht.steps(S, spec.art || null); };      // (a piece at a time: city/playercars.js templateSteps)
     if (C.YACHT_DECKS !== false) rec.deck = yachtDeckSpec(S);
     // Price: the boatyard's own PRICE_BANDS top out at $30M, which is right for
     // an "entry superyacht" and wrong for 156 m. Real large-yacht build cost
@@ -1037,7 +1067,7 @@
      authored hull with the registry's own physics inversion doing the work
      (author LOA/beam/draft/tonnes/knots/accel; every drag coefficient solved).
      ========================================================================== */
-  function smallBuilder(fn) { return function () { const K = kit(); return K ? fn(K, window.THREE) : new window.THREE.Group(); }; }
+  function smallBuilder(fn) { return CBZ.steps(function* () { const K = kit(); return K ? yield* fn(K, window.THREE) : new window.THREE.Group(); }); }
 
   // ---- SKIFF — Coastline Skiff 18. 5.5 m of welded aluminium: a jon-style
   // workboat with a modest V, a flat sheer, a plumb-ish stem and a squared
@@ -1050,7 +1080,7 @@
   // The shell material is DOUBLE-SIDED on purpose. An open boat is seen from
   // inside, and a FrontSide hull is one you can see the sea through from the
   // helm.
-  function buildSkiff(K, THREE) {
+  function* buildSkiff(K, THREE) {
     const b = new THREE.Group(), M = K.M;
     const L = 5.5, W = 1.9, hw = W * 0.5, FB = 0.62;
     const HL = (K.loft && K.loft()) || CBZ.hullLoft || null;
@@ -1087,14 +1117,16 @@
     K.addBox(b, W * 0.76, 0.03, L * 0.62, 0, -0.04, -0.15, plate);
     // RIB RIDGES on the inside of the topsides — the frames that make a metal
     // boat read as METAL rather than as a moulded tub.
-    [1, -1].forEach(function (side) {
+    for (const side of [1, -1]) {
       [-2.0, -1.15, -0.30, 0.55, 1.35].forEach(function (z) {
         const y = (sheerAt(z) + keelAt(z)) * 0.5;
         K.addBox(b, 0.030, sheerAt(z) - keelAt(z) - 0.08, 0.055, side * (hbAt(z) - 0.035), y, z, plate);
       });
       // stringer running fore and aft under the gunwale
       K.addBox(b, 0.035, 0.055, L * 0.78, side * (hbAt(0) - 0.05), sheerAt(0) - 0.14, -0.1, plate);
-    });
+      yield;
+    }
+    yield;
     // RUBBING STRAKE + GUNWALE CAPPING, laid ON the sheer the loft reports
     // instead of at a guessed offset — the whole reason outline() exists.
     if (HL && out) {
@@ -1110,6 +1142,7 @@
         if (cap) { cap.castShadow = false; b.add(cap); }
       });
     }
+    yield;
     // THREE THWARTS — real planks across real gunwales, at the three places a
     // jon boat actually has them: forward, amidships (the rowing station) and
     // aft by the tiller.
@@ -1121,9 +1154,10 @@
       });
       if (i === 1) K.addBox(b, w * 0.9, 0.025, 0.26, 0, y + 0.036, z, pad);   // the rower's cushion
     });
+    yield;
     // OARLOCKS + OARS. The locks are pins in the gunwale; the oars lie along
     // the topsides with their looms through the locks, which is where oars go.
-    [1, -1].forEach(function (side) {
+    for (const side of [1, -1]) {
       const zl = 0.42;
       K.addCyl(b, 0.022, 0.13, side * (hbAt(zl) - 0.03), sheerAt(zl) + 0.06, zl, chrome, 8);
       // THE OAR IS A SPAR, so it is solved between two real endpoints rather
@@ -1145,7 +1179,9 @@
           [side * (hbAt(z) - 0.035), sheerAt(z) + 0.03, z],
           [side * (hbAt(z) - 0.075), sheerAt(z) - 0.22, z - 0.05], 0.026, dark, 8);
       });
-    });
+      yield;
+    }
+    yield;
     // THE WORKING GEAR: a fish box on the sole, a jerry can lashed forward, a
     // bucket for bailing and a cooler to sit on.
     K.addFixtureBox(b, "fish-box", 0.62, 0.34, 0.52, 0, 0.15, -0.62, plate);
@@ -1174,12 +1210,12 @@
     if (props.length) b.add(K.propGroup(0.55, props));
     K.navLights(b, hw, FB - 0.06, L * 0.38, -L * 0.46, null);
     b.userData.marineFixtureCount += 3;                 // sole, gunwale capping, transom
-    return K.finish(b, { width: W, length: L, height: 1.2, wheelbase: L * 0.6 });
+    return yield* K.finish.steps(b, { width: W, length: L, height: 1.2, wheelbase: L * 0.6 });
   }
 
   // ---- TRAWLER — 18 m working stern trawler. Wheelhouse forward, open work
   // deck aft, gantry, net drum, outriggers, deck floods. A real fishing boat.
-  function buildTrawler(K, THREE) {
+  function* buildTrawler(K, THREE) {
     const b = new THREE.Group(), M = K.M;
     const L = 18, W = 5.6, hw = W * 0.5, KEEL = -2.4, SHEER = 2.35;
     const hull = K.roleMat("tr-hull", "paint", 0x2a4c6a), house = K.roleMat("tr-house", "paint", 0xe4e7e6);
@@ -1189,6 +1225,7 @@
     K.declareRoom(b, "captain-workdeck", "Working deck");
     K.declareRoom(b, "captain-wheelhouse", "Wheelhouse");
     K.declareRoom(b, "captain-hold", "Open fish hold");
+    yield;
     // ---- THE HULL: ONE LOFTED DISPLACEMENT SHELL ----------------------------
     // Was four width-stepped prisms with vertical sides. A working stern
     // trawler is a full-bodied displacement hull: round bilge all the way, a
@@ -1249,15 +1286,17 @@
         });
       });
     }
+    yield;
     // BULWARKS as a WALL along the sheer — a plate that follows the deck edge
     // in, out and up, with a capping rail on top. It used to be a 12 m straight
     // box at the maximum half-beam, so it cut through the tumblehome aft and
     // stood off the flare forward.
-    [1, -1].forEach(function (side) {
+    for (const side of [1, -1]) {
       if (out && K.bulwark) {
         // ALL THE WAY TO THE STEM. It converges to a point with the deck edge,
         // so the topsides stay closed forward and the whaleback has something
         // to sit on instead of floating a metre above the sheer.
+        yield;
         K.bulwark(b, out, side, -8.4, 9.5, 1.05, 0.16, hull, hull, rust, 0.7);
         // FREEING PORTS: the slots a boarding sea drains back out through, cut
         // in the bottom of the bulwark where they actually are.
@@ -1267,7 +1306,9 @@
       } else {
         K.addBox(b, 0.16, 0.95, 12.0, side * (hw - 0.08), SHEER + 0.42, -2.2, hull);
       }
-    });
+      yield;
+    }
+    yield;
     // THE WORK DECK, laid to the bulwark line: the old 4.82 m slab ran past
     // the hull's own half-beam at the transom, where she has tucked in to 2.26.
     if (out && K.sheet) {
@@ -1281,6 +1322,7 @@
     } else {
       K.addBox(b, W * 0.86, 0.14, 9.0, 0, SHEER, -4.2, teak);
     }
+    yield;
     // THE WHALEBACK: the curved covered deck over the forecastle that a real
     // trawler carries so green water rolls off instead of filling the bow.
     if (out && K.sheet) {
@@ -1310,6 +1352,7 @@
       K.sheet(b, [base, face], house, {});
       K.addFixtureBox(b, "whaleback-hatch", 0.62, 0.10, 0.62, 0, sheerAt(6.3) + 1.55, 6.3, rust);
     }
+    yield;
     // wheelhouse forward, raised on a whaleback
     K.addCabinShell(b, { width: W * 0.74, z0: 1.25, z1: 4.65, y0: SHEER + 0.08, y1: SHEER + 2.90,
       doorW: 1.08, body: house, liner: liner, glass: glass });
@@ -1332,11 +1375,12 @@
     K.addFixtureBox(b, "wheelhouse-light", 0.88, 0.04, 0.28, 0, SHEER + 2.62, 3.0, warm);
     // GANTRY over the stern ramp + net drum + outriggers. Every spar begins at
     // a deck/roof socket and ends at the cross member or boom tip.
-    [1, -1].forEach(function (side) {
+    for (const side of [1, -1]) {
       K.addTubeBetween(b, [side * (hw - 0.52), SHEER + 0.08, -7.25], [side * (hw - 0.72), SHEER + 4.55, -7.40], 0.13, rust, 8);
       K.addTubeBetween(b, [side * 1.55, SHEER + 2.78, 2.05], [side * 4.15, SHEER + 6.25, -0.85], 0.09, rust, 8);
       K.addTubeBetween(b, [side * 1.55, SHEER + 2.78, 2.05], [side * 1.95, SHEER + 4.55, -0.35], 0.045, chrome, 8);
-    });
+      yield;
+    }
     K.addTubeBetween(b, [-(hw - 0.72), SHEER + 4.55, -7.40], [(hw - 0.72), SHEER + 4.55, -7.40], 0.15, rust, 8);
     // Net drum is stern-mounted and human-scaled, leaving the centre work lane
     // and Captain hold sightline clear.
@@ -1346,6 +1390,7 @@
     [-1.65, 1.65].forEach(function (x) {
       K.addFixtureBox(b, "drum-pedestal", 0.26, 0.74, 0.44, x, SHEER + 0.38, -7.10, rust);
     });
+    yield;
     // deck floods on the gantry, and the masthead
     [0.8, -0.8].forEach(function (s) {
       K.addBox(b, 0.26, 0.20, 0.16, s * W * 0.3, SHEER + 4.35, -7.2, M.navWhite());
@@ -1361,10 +1406,11 @@
     K.addFixtureCyl(b, "warp-coil", 0.46, 0.26, -1.85, SHEER + 0.25, -8.05, dark, 10);
     // ONE big slow screw in the aperture between the bar keel and a hung
     // rudder, on a shaft out of the deadwood (it floated in the sea before).
+    yield;
     if (st && K.inboardGear) K.inboardGear(b, st, { props: [[0, -7.9]], r: 0.62, shaft: 3.2 });
     else b.add(K.propGroup(2.0, [[0, KEEL * 0.72, -8.8]]));
     K.navLights(b, hbAt(7.2), sheerAt(7.2) + 1.15, 7.2, -8.8, SHEER + 5.9);
-    return K.finish(b, { width: W, length: L, height: 8.4, wheelbase: L * 0.6 });
+    return yield* K.finish.steps(b, { width: W, length: L, height: 8.4, wheelbase: L * 0.6 });
   }
   function trawlerDeck() {
     const SHEER = 2.35, decks = [
@@ -1393,7 +1439,7 @@
   }
 
   // ---- SPORTFISHER — 12.5 m convertible. Tuna tower, fighting chair, outriggers.
-  function buildSportfish(K, THREE) {
+  function* buildSportfish(K, THREE) {
     const b = new THREE.Group(), M = K.M;
     const L = 12.5, W = 4.3, hw = W * 0.5, KEEL = -1.15, SHEER = 1.42;
     const hull = K.roleMat("sf-hull", "paint", 0xf2f5f7), navy = K.roleMat("sf-navy", "paint", 0x14314f);
@@ -1406,6 +1452,7 @@
     K.declareRoom(b, "sportfish-saloon", "Convertible saloon");
     K.declareRoom(b, "sportfish-flybridge", "Flybridge");
     K.declareRoom(b, "sportfish-tower", "Tuna tower helm");
+    yield;
     // ---- THE HULL: ONE LOFTED CAROLINA HULL ---------------------------------
     // Was four width-stepped prisms. A 41-foot convertible is a warped-plane
     // deep-V with a HARD CHINE that is the widest point of every section, and
@@ -1469,7 +1516,7 @@
     // saloon + raised helm
     K.addCabinShell(b, { width: W * 0.66, z0: -1.60, z1: 2.60, y0: SHEER, y1: SHEER + 2.05,
       doorW: 1.02, body: hull, liner: liner, glass: glass });
-    [1, -1].forEach(function (side) {
+    for (const side of [1, -1]) {
       // SIDE DECK on the deck edge, up over the flared bow and round to the
       // stem. The 5.6 m box it used to be was 1.99 m outboard at z 4.4, where
       // this hull is 0.9 m wide: the last third of it hung in mid-air.
@@ -1481,12 +1528,15 @@
           inner.push([side * Math.max(0.05, Math.min(1.45, hbAt(z) - 0.68)), y, z]);
         }
         K.sheet(b, [inner, outer], teak, { flip: side > 0 });
+        yield;
         K.sheerRail(b, out, side, -1.3, 5.9, 0.05, chrome, { spacing: 1.5, inset: 0.10, height: 0.72 });
       } else {
         K.addBox(b, 0.62, 0.10, 5.6, side * 1.68, SHEER + 0.14, 1.6, teak);
         K.addRail(b, side * 1.98, -1.4, 5.2, SHEER + 0.18, chrome, 1.7);
       }
-    });
+      yield;
+    }
+    yield;
     // Compact convertible saloon with a clear aft threshold and forward aisle.
     K.addBox(b, 2.68, 0.08, 3.82, 0, SHEER + 0.08, 0.42, wood);
     K.addBox(b, 2.60, 0.05, 3.60, 0, SHEER + 1.85, 0.42, liner);
@@ -1509,14 +1559,15 @@
     [0.55, -0.55].forEach(function (x) { K.addBox(b, 0.48, 0.16, 0.48, x, SHEER + 2.40, -0.4, pad); });
     K.addRail(b, 1.30, -1.0, 2.2, SHEER + 2.26, chrome, 1.4);
     K.addRail(b, -1.30, -1.0, 2.2, SHEER + 2.26, chrome, 1.4);
-    [1, -1].forEach(function (side) {
+    for (const side of [1, -1]) {
       // Four tube ends land on the flybridge and tower platform.
       K.addTubeBetween(b, [side * 1.05, SHEER + 2.26, -0.12], [side * 0.78, SHEER + 4.80, -0.10], 0.055, grey, 8);
       K.addTubeBetween(b, [side * 1.05, SHEER + 2.26, 1.12], [side * 0.78, SHEER + 4.80, 1.10], 0.055, grey, 8);
       // Outriggers sweep outboard and aft from visible roof sockets.
       K.addTubeBetween(b, [side * 1.10, SHEER + 3.12, 0.55], [side * 4.25, SHEER + 6.25, -2.25], 0.045, grey, 8);
       K.addTubeBetween(b, [side * 1.10, SHEER + 3.12, 0.55], [side * 1.62, SHEER + 4.15, -0.25], 0.028, chrome, 8);
-    });
+      yield;
+    }
     K.addBox(b, 1.9, 0.10, 1.7, 0, SHEER + 4.8, 0.5, grey);                          // tower platform
     K.addBox(b, 0.9, 0.55, 0.10, 0, SHEER + 5.12, 1.24, dark);                        // tower helm
     K.addScreen(b, 0, SHEER + 5.18, 1.17, 0.50, 0.24, 0, screen);
@@ -1524,12 +1575,13 @@
     b.userData.marineFixtureCount += 7;                                                  // cockpit + flybridge work fittings
     // twin shafts on P-brackets, rudders and trim tabs — a convertible's
     // bottom is exactly this seen from a marlin's point of view
+    yield;
     if (st && K.inboardGear) {
       K.inboardGear(b, st, { props: [[0.78, -5.35], [-0.78, -5.35]], r: 0.29, shaft: 2.2 });
       if (K.trimTabs) K.trimTabs(b, st, 1.20, 0.60, 0.30);
     } else b.add(K.propGroup(1.4, [[0.75, -0.95, -6.3], [-0.75, -0.95, -6.3]]));
     K.navLights(b, hbAt(5.1), sheerAt(5.1) + 0.10, 5.1, -6.1, SHEER + 5.4);
-    return K.finish(b, { width: W, length: L, height: 6.9, wheelbase: L * 0.6 });
+    return yield* K.finish.steps(b, { width: W, length: L, height: 6.9, wheelbase: L * 0.6 });
   }
   function sportfishDeck() {
     const SHEER = 1.42, decks = [
@@ -1644,7 +1696,7 @@
   // powerboat in the fleet: a displacement sailing hull is one continuous
   // curve from the sheer round the turn of the bilge to the keel, and the
   // draft you see on the spec sheet is nearly all fin.
-  function buildSloop(K, THREE) {
+  function* buildSloop(K, THREE) {
     const b = new THREE.Group(), M = K.M;
     const L = 13.5, W = 4.0, hw = W * 0.5, SHEER = 1.10, CANOE = -0.72;
     const HL = (K.loft && K.loft()) || (window.CBZ && window.CBZ.hullLoft) || null;
@@ -1703,6 +1755,7 @@
       });
     }
 
+    yield;
     // ---- THE BALLAST FIN, THE BULB AND THE SPADE RUDDER ---------------------
     // A sailing yacht's 2.45 m of draft is almost all appendage: the canoe
     // body only draws 0.72. Each is drawn with its real PLANFORM (a swept
@@ -1713,22 +1766,24 @@
     K.addPrism(b, 0.30, [[-0.72, -2.06], [-1.12, -0.58], [1.32, -0.58], [0.56, -2.06]], 0, keelPaint);
     const bulb = K.addCyl(b, 0.17, 2.30, 0, -2.18, 0.05, keelPaint, 10);
     bulb.rotation.x = Math.PI / 2;
-    [1, -1].forEach(function (side) {
+    for (const side of [1, -1]) {
       const nose = new THREE.Mesh(K.cylGeo(0.02, 0.17, 0.42, 10), keelPaint);
       nose.position.set(0, -2.18, 0.05 + side * 1.36);
       nose.rotation.x = side > 0 ? -Math.PI / 2 : Math.PI / 2;
       nose.castShadow = false;
       b.add(nose);
-    });
+      yield;
+    }
     K.addPrism(b, 0.13, [[-4.88, -1.92], [-4.78, -0.34], [-3.98, -0.34], [-4.20, -1.92]], 0, keelPaint);
     K.addCyl(b, 0.045, 1.70, 0, -1.10, -4.52, chrome, 8);                    // rudder stock
 
+    yield;
     // ---- COACHROOF, COCKPIT, COAMINGS ---------------------------------------
     K.addCabinShell(b, { width: W * 0.56, z0: -1.00, z1: 3.45, y0: 0.48, y1: SHEER + 0.82,
       doorW: 0.86, body: hull, liner: liner, glass: glass });
     K.addBox(b, W * 0.52, 0.10, 3.30, 0, SHEER - 0.28, -3.40, teak);          // cockpit sole
     K.addBox(b, W * 0.50, 0.42, 0.14, 0, SHEER - 0.02, -1.12, teak);          // bridgedeck
-    [1, -1].forEach(function (side) {
+    for (const side of [1, -1]) {
       // COAMINGS: the raised lips a cockpit is a well inside of, and the
       // benches you actually sit on to sail her.
       K.addBox(b, 0.10, 0.34, 3.30, side * 1.10, SHEER + 0.14, -3.40, hull);
@@ -1738,7 +1793,9 @@
       K.markFixture(b, K.addCyl(b, 0.085, 0.20, side * 0.86, SHEER + 0.36, -2.05, chrome, 10), "winch");
       // jib sheet car on the side deck
       K.addBox(b, 0.09, 0.06, 0.34, side * 1.30, sheerAt(1.05) + 0.04, 1.05, grey);
-    });
+      yield;
+    }
+    yield;
     // the binnacle: a pedestal, a real wheel, an engine control and a compass
     K.addCyl(b, 0.10, 0.90, 0, SHEER + 0.10, -2.60, chrome, 10);
     const wheel = K.addWheel ? K.addWheel(b, "helm-wheel", 0.44, 0, SHEER + 0.56, -2.60, chrome, 5) : K.markFixture(b, K.addCyl(b, 0.44, 0.06, 0, SHEER + 0.56, -2.60, chrome, 14), "helm-wheel");
@@ -1749,13 +1806,15 @@
     K.addBox(b, W * 0.46, 0.16, 0.60, 0, SHEER - 0.02, -5.05, teak);          // stern seat / sugar scoop
     K.addBox(b, 0.44, 0.06, 0.34, 0, 0.34, -L * 0.5 - 0.62, teak);            // boarding step under the counter
 
+    yield;
     // ---- THE CABIN, entered down the companionway ---------------------------
     K.addBox(b, 2.02, 0.08, 4.25, 0, 0.48, 1.15, wood);
     K.addBox(b, 1.94, 0.05, 3.90, 0, SHEER + 0.62, 1.20, liner);
-    [1, -1].forEach(function (side) {
+    for (const side of [1, -1]) {
       K.addFixtureBox(b, "cabin-settee", 0.54, 0.38, 1.70, side * 0.72, 0.72, 0.65, pad);
       K.addFixtureBox(b, "cabin-settee-back", 0.12, 0.62, 1.70, side * 0.96, 1.02, 0.65, pad);
-    });
+      yield;
+    }
     K.addTable(b, 0, 0.52, 0.65, 0.72, 0.90, wood, chrome);
     K.addFixtureBox(b, "v-berth", 1.55, 0.28, 1.55, 0, 0.72, 2.72, pad);
     K.addCabinet(b, -0.92, 0.52, -0.42, 0.42, 0.72, 0.92, liner);
@@ -1765,6 +1824,7 @@
     for (let i = 0; i < 3; i++) K.addBox(b, 0.82, 0.08, 0.30, 0, 0.56 + i * 0.14, -1.05 - i * 0.30, teak);
     K.addFixtureBox(b, "cabin-light", 0.65, 0.04, 0.22, 0, SHEER + 0.56, 0.75, warm);
 
+    yield;
     // ---- FOREDECK GEAR + a guardrail that FOLLOWS THE SHEER -----------------
     // The old rail was a straight run of stanchions at a fixed x, so forward of
     // amidships it walked off the side of the boat. Laid on the sheer the loft
@@ -1779,11 +1839,13 @@
     }
     K.markFixture(b, K.addBox(b, 0.34, 0.20, 0.30, 0, sheerAt(5.30) + 0.12, 5.30, chrome), "windlass");
     K.addBox(b, 0.20, 0.36, 0.44, 0, sheerAt(5.95) + 0.05, 5.95, chrome);      // anchor on the roller
-    [1, -1].forEach(function (side) {
+    for (const side of [1, -1]) {
       K.addBox(b, 0.16, 0.05, 0.06, side * Math.max(0.12, hbAt(4.40) - 0.22), sheerAt(4.40) + 0.04, 4.40, chrome);
       K.addBox(b, 0.16, 0.05, 0.06, side * (hbAt(-4.60) - 0.22), sheerAt(-4.60) + 0.04, -4.60, chrome);
-    });
+      yield;
+    }
 
+    yield;
     // ---- THE RIG. Spars are SOLVED between real endpoints (addTubeBetween
     // audits both ends); wire rigging is swept as thin strips, because a stay
     // is a cable and a cable is not a cylinder you rotate into place.
@@ -1802,9 +1864,11 @@
     K.addTubeBetween(b, [0, SHEER + 0.38, MZ - 0.04], [boomEnd[0] * 0.290, SHEER + 1.65, MZ - 1.54], 0.032, chrome, 8);  // vang, ON the boom
     // mast collar, halyard winches and a pair of cleats at the foot
     K.addCyl(b, 0.20, 0.16, 0, SHEER + 0.10, MZ, chrome, 12);
-    [1, -1].forEach(function (side) {
+    for (const side of [1, -1]) {
       K.markFixture(b, K.addCyl(b, 0.075, 0.17, side * 0.30, SHEER + 0.32, MZ - 0.26, chrome, 10), "halyard-winch");
-    });
+      yield;
+    }
+    yield;
     // SPREADERS + shrouds: without them the mast is a pole balanced on a deck.
     const sprY = SHEER + 8.65;
     K.addTubeBetween(b, [-1.18, sprY, MZ], [1.18, sprY, MZ], 0.038, grey, 7);
@@ -1825,6 +1889,7 @@
       K.addBox(b, 1.30, 0.07, 0.09, 0, SHEER + 0.24, -1.16, grey);             // traveller track
     }
 
+    yield;
     // ---- THE SAILS. Set, drawing, cambered, double-sided. --------------------
     const PORT = [1, 0, 0];
     addSail(b, THREE, "sail_main",
@@ -1836,7 +1901,7 @@
     b.add(K.propGroup(0.7, [[0, -0.70, -3.58]]));
     K.addCyl(b, 0.05, 0.52, 0, -0.62, -3.26, chrome, 8).rotation.x = Math.PI / 2 - 0.22;  // shaft
     K.navLights(b, hbAt(5.20) + 0.04, sheerAt(5.20) + 0.06, 5.20, -L * 0.47, SHEER + 17.00);
-    return K.finish(b, { width: W, length: L, height: 19.0, wheelbase: L * 0.6 });
+    return yield* K.finish.steps(b, { width: W, length: L, height: 19.0, wheelbase: L * 0.6 });
   }
   function sloopDeck() {
     const SHEER = 1.10, decks = [

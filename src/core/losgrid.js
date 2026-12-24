@@ -30,9 +30,15 @@
    keeps r128 behaviour verbatim (the list is tiny: walls are axis-aligned
    boxes in this game).
 
-   REBUILD: lazy, and re-armed whenever the losBlockers array identity or
-   length changes (demolition splices, mode resets). CBZ.losGridDirty()
-   forces one for anything that mutates a blocker in place.
+   KEPT, NOT REBUILT. The whole grid was made anew whenever a wall came or
+   went by any other door than the narrow one, 307 times in a tour of two
+   minutes, up to 41 ms in the frame of whoever cast the next ray (looks/tour
+   bk3 and bl4, 24 Dec 2026). Now what came is filed and what went is taken
+   out: put in order before a cast (sync), the new ones of a frame at most
+   FILE_MS long, the rest of a street in the frames after. Behind the card and
+   the first time it is all of it at once. A wall that was moved, or became a
+   door, after it was filed is found by a look round (rounds), a dozen walls a
+   step; CBZ.losGridDirty() says that something has changed and hurries it.
 
    HIT OBJECTS ARE POOLED: the returned array + hit objects are reused by
    the NEXT losRaycast call. Every current call site consumes hits before
@@ -124,7 +130,7 @@
     const sideOk = !mat || (mat.side || 0) === 0;   // FrontSide only
     return geoOk && sideOk && isIdentityRot(worldOf(m, _mw)) && !isMover(m);
   }
-  // bake one gridded blocker into slot n and file it into its cells
+  // file the box in slot j into its cells
   function fileSlot(j) {
     const cx0 = Math.floor(minX[j] / CELL), cx1 = Math.floor(maxX[j] / CELL);
     const cz0 = Math.floor(minZ[j] / CELL), cz1 = Math.floor(maxZ[j] / CELL);
@@ -143,31 +149,81 @@
      pieces that left the scene. Each is filed as its own slot whose hit
      object is `m`, so a ray meets the same walls, openings and floors it met
      before the pieces went, and the hit names the one stand-in mesh. The
-     slots are contiguous (_losJ.._losJ+_losN-1) so a removal nulls them in
-     place. Outside the grid (LOS_GRID off) `m` raycasts as its own box. */
-  function boxCount(m) { const B = m && m._losBoxes; return B ? (B.length / 6) | 0 : 1; }
+     slots are _losJ.._losJ+_losN-1, or those in _losSlots where freed ones
+     were used again. Outside the grid (LOS_GRID off) `m` raycasts as its own box. */
+  const free = [];                                                      // slots whose wall is gone
+  function slot() { return free.length ? free.pop() : (ensureCap(n + 1), n++); }
   function fileBoxes(m) {
-    const B = m._losBoxes, k = (B.length / 6) | 0;
-    m._losJ = n; m._losN = k; m._losB = buildId; m._losSlots = null;
+    const B = m._losBoxes, k = (B.length / 6) | 0, S = free.length ? new Int32Array(k) : null;
+    if (!S) ensureCap(n + k);
+    m._losB = buildId; m._losN = k; m._losSlots = S; if (!S) m._losJ = n;
     for (let i = 0; i < k; i++) {
-      const j = n++, o = i * 6;
-      objs[j] = m;
+      const j = S ? (S[i] = slot()) : n++, o = i * 6;
+      objs[j] = m; mark[j] = pass;
       minX[j] = B[o]; minY[j] = B[o + 1]; minZ[j] = B[o + 2];
       maxX[j] = B[o + 3]; maxY[j] = B[o + 4]; maxZ[j] = B[o + 5];
       fileSlot(j);
     }
+    if (S) m._losJ = k ? S[0] : 0;
   }
-  function fileGrid(m) {
-    if (m._losBoxes) { fileBoxes(m); return; }
+  function boxOf(m) {
     const g = m.geometry;
     if (!g.boundingBox) g.computeBoundingBox();
-    _box.copy(g.boundingBox).applyMatrix4(worldOf(m, _mw));
-    const j = n++;
-    objs[j] = m;
-    m._losJ = j; m._losN = 1; m._losB = buildId;
+    return _box.copy(g.boundingBox).applyMatrix4(worldOf(m, _mw));
+  }
+  function fileGrid(m) {
+    boxOf(m);
+    const j = slot();
+    objs[j] = m; mark[j] = pass;
+    m._losJ = j; m._losN = 1; m._losB = buildId; if (m._losSlots) m._losSlots = null;
     minX[j] = _box.min.x; minY[j] = _box.min.y; minZ[j] = _box.min.z;
     maxX[j] = _box.max.x; maxY[j] = _box.max.y; maxZ[j] = _box.max.z;
     fileSlot(j);
+  }
+  // (one that stands in no cell any more, losOpen, is asked nowhere it could be met: its old cells skip it by its box)
+  function clearSlot(j) {
+    const cx0 = Math.floor(minX[j] / CELL), cx1 = Math.floor(maxX[j] / CELL), cz0 = Math.floor(minZ[j] / CELL), cz1 = Math.floor(maxZ[j] / CELL);
+    for (let cx = cx0; cx <= cx1; cx++) for (let cz = cz0; cz <= cz1; cz++) {
+      const k = cx * 100003 + cz, a = cells.get(k); if (!a) continue;
+      const i = a.indexOf(j); if (i < 0) continue;
+      a[i] = a[a.length - 1]; a.length--;
+      if (!a.length) { cells.delete(k); if (_cellPool.length < 16384) _cellPool.push(a); }
+    }
+    objs[j] = null; free.push(j);
+  }
+  /* the odd ones: mesh -> its place in `exact` */
+  const exAt = new Map();
+  let exMark = null, pass = 1, mark = null;
+  function fileExact(m) {
+    const i = exact.length; exact.push(m); exAt.set(m, i); exStamp = -1;
+    if (!exSeen || exSeen.length <= i) {
+      const cap = Math.max(64, (i + 1) * 2), a = new Float64Array(cap * 6), b = new Float64Array(cap * 16), c = new Uint8Array(cap), d = new Uint32Array(cap);
+      if (exSeen) { a.set(exAabb); b.set(exMat); c.set(exSeen); d.set(exMark); }
+      exAabb = a; exMat = b; exSeen = c; exMark = d;
+    }
+    exSeen[i] = 0; exMark[i] = pass;
+  }
+  function dropExact(i) {
+    const m = exact[i], l = exact.length - 1; exAt.delete(m); exStamp = -1;
+    if (i < l) { const q = exact[l]; exact[i] = q; exAt.set(q, i); exSeen[i] = 0; exMark[i] = exMark[l]; }      // (measured again before the next cast)
+    exact.length = l;
+  }
+  function inGrid(m) { return m._losB === buildId && objs[m._losJ] === m; }
+  // out of the grid, wherever it is in it. true: it was
+  function unfile(m) {
+    if (!m) return false;
+    const S = slotsOf(m);
+    if (S) { for (let i = 0; i < S.length; i++) if (objs[S[i]] === m) clearSlot(S[i]); m._losB = -1; if (m._losSlots) m._losSlots = null; return true; }
+    const i = exAt.get(m); if (i === undefined) return false;
+    dropExact(i); return true;
+  }
+  let upOf = null;                                                      // (the parent whose place has been worked out in this go)
+  function fileNew(m) {
+    if (!m || !m.geometry || inGrid(m) || exAt.has(m)) return;
+    if (deadWall(m)) { dead++; return; }
+    if (m._losBoxes) { fileBoxes(m); return; }       // world boxes already: exact by construction
+    m.updateWorldMatrix(m.parent !== upOf, false); upOf = m.parent;
+    if (gridOk(m)) fileGrid(m); else fileExact(m);
   }
   // Slots kept free past the built length, so a carve's remnant flanks or a
   // plywood board can be appended in place (losAdd) instead of re-arming a
@@ -175,8 +231,8 @@
   const SPARE = 1024;
   let capN = 0;
   function ensureCap(need) {
-    if (need <= capN) return;
-    const cap = need + SPARE;
+    if (need <= capN && minX) return;
+    const cap = Math.max(need + SPARE, Math.ceil(need * 1.25));
     const grow = function (src, Ctor) {
       const dst = new Ctor(cap);
       if (src) dst.set(src.subarray(0, n));
@@ -184,7 +240,7 @@
     };
     minX = grow(minX, Float64Array); minY = grow(minY, Float64Array); minZ = grow(minZ, Float64Array);
     maxX = grow(maxX, Float64Array); maxY = grow(maxY, Float64Array); maxZ = grow(maxZ, Float64Array);
-    stamps = grow(stamps, Uint32Array);
+    stamps = grow(stamps, Uint32Array); mark = grow(mark, Uint32Array);
     capN = cap;
   }
   function recycleCells() {
@@ -196,66 +252,84 @@
   /* A WALL THAT WAS LET GO OF (core/citystream.js letGo: its town is freed) is a wall no more, wherever it still
      stands listed: not filed, not asked, but COUNTED. losGridStats.dead is 0 as long as whoever takes a town away
      takes its walls out of CBZ.losBlockers; 6,000 of them were asked by every ray once and nothing said so. */
-  function deadWall(m) { const h = m._losHome || m; return !!(h.userData && h.userData._cbzFreed); }
+  function deadWall(m) { const h = m._losHome || m; const u = dataOf(h); return !!(u && u._cbzFreed); }
   let dead = 0;
-  function stats(blk) { CBZ.losGridStats = { blockers: blk.length, gridded: n, exact: exact.length, cells: cells.size, dead: dead }; }
-  function build(blk) {
-    exStamp = -1;
-    builtFor = blk; builtLen = blk.length; builtTail = builtLen > 0 ? blk[builtLen - 1] : null; dirty = false; buildId++;
-    n = 0; dead = 0; objs.length = 0; exact.length = 0; recycleCells();
-    let need = 0;
-    for (let i = 0; i < blk.length; i++) need += boxCount(blk[i]);
-    if (need > capN || !minX) {
-      const cap = need + SPARE;
-      capN = cap;
-      minX = new Float64Array(cap); minY = new Float64Array(cap); minZ = new Float64Array(cap);
-      maxX = new Float64Array(cap); maxY = new Float64Array(cap); maxZ = new Float64Array(cap);
-      stamps = new Uint32Array(cap);
-    }
+  function stats(blk) { CBZ.losGridStats = { blockers: blk.length, gridded: n - free.length, exact: exact.length, cells: cells.size, dead: dead }; }
+  let builtTail = null, later = false;
+  const FILE_MS = 2.5; let spentAt = -1, spent = 0;                     // ms of filing in this step of play
+  // how long may be filed now: for ever, but in play FILE_MS a step
+  function allowance() {
+    const s = CBZ._matrixOwnStamp || 0, g = CBZ.game;
+    if (!(s > 0) || !builtFor || !g || g.state !== "playing" || CBZ.cardUp) return Infinity;
+    if (s !== spentAt) { spentAt = s; spent = 0; }
+    return FILE_MS - spent;
+  }
+  function standing(blk) { builtLen = blk.length; builtTail = builtLen > 0 ? blk[builtLen - 1] : null; }
+  // is everything up to builtLen as it was left?
+  function sameHead(blk) { return blk === builtFor && !dirty && blk.length >= builtLen && (builtLen === 0 || blk[builtLen - 1] === builtTail); }
+  // the ones behind builtLen, as many as there is time for
+  function fileTail(blk, may) {
+    const t0 = performance.now(); let i = builtLen; upOf = null;
+    for (let k = 1; i < blk.length; i++, k++) { fileNew(blk[i]); if (may !== Infinity && (k & 15) === 0 && performance.now() - t0 > may) { i++; break; } }
+    if (may !== Infinity) spent += performance.now() - t0;
+    builtLen = i; builtTail = i > 0 ? blk[i - 1] : null;
+    stats(blk);
+  }
+  /* The array against the grid: what is filed and stands no longer in the list goes, what stands in it and is not filed is
+     filed. The walk itself is a millisecond for all the walls of a city. */
+  function reconcile(blk, may) {
+    const t0 = performance.now(); pass = pass === 0xffffffff ? 1 : pass + 1; dead = 0; upOf = null; dirty = false; later = false;
+    const news = [];
     for (let i = 0; i < blk.length; i++) {
-      const m = blk[i];
-      if (!m || !m.geometry) continue;
+      const m = blk[i]; if (!m || !m.geometry) continue;
+      const g = m._losB === buildId && objs[m._losJ] === m, x = g ? -1 : exAt.get(m);
+      if (!g && x === undefined) { news.push(m); continue; }
       if (deadWall(m)) { dead++; continue; }
-      if (m._losBoxes) { fileBoxes(m); continue; }       // world boxes already: exact by construction
-      m.updateWorldMatrix(true, false);
-      if (!gridOk(m)) { exact.push(m); continue; }
-      fileGrid(m);
+      if (g) mark[m._losJ] = pass; else exMark[x] = pass;
     }
-    stamp = 0;
-    if (!exAabb || exAabb.length < exact.length * 6) exAabb = new Float64Array(Math.max(exact.length, 64) * 6);
-    if (!exMat || exMat.length < exact.length * 16) exMat = new Float64Array(Math.max(exact.length, 64) * 16);
-    if (!exSeen || exSeen.length < exact.length) exSeen = new Uint8Array(Math.max(exact.length, 64));
-    else exSeen.fill(0, 0, exact.length);
-    stats(blk);
+    for (let j = 0; j < n; j++) { const m = objs[j]; if (m && mark[m._losJ] !== pass) unfile(m); }
+    for (let i = exact.length - 1; i >= 0; i--) if (exMark[i] !== pass) dropExact(i);
+    let i = 0;
+    for (; i < news.length; i++) { fileNew(news[i]); if (may !== Infinity && (i & 15) === 15 && performance.now() - t0 > may) { i++; break; } }
+    if (may !== Infinity) spent += performance.now() - t0;
+    later = i < news.length;
+    standing(blk); stats(blk);
   }
-  let builtTail = null;
-  function appendTail(blk) {
-    let extra = 0;
-    for (let i = builtLen; i < blk.length; i++) extra += boxCount(blk[i]);
-    ensureCap(n + extra);
-    const prevEx = exact.length; exStamp = -1;
-    for (let i = builtLen; i < blk.length; i++) {
-      const m = blk[i];
-      if (!m || !m.geometry) continue;
-      if (deadWall(m)) { dead++; continue; }
-      if (m._losBoxes) { fileBoxes(m); continue; }
-      m.updateWorldMatrix(true, false);
-      if (!gridOk(m)) { exact.push(m); continue; }
-      fileGrid(m);
-    }
-    if (exact.length > prevEx) {
-      if (!exAabb || exAabb.length < exact.length * 6) {
-        const na = new Float64Array(exact.length * 6); if (exAabb) na.set(exAabb.subarray(0, prevEx * 6)); exAabb = na;
-        const nm = new Float64Array(exact.length * 16); if (exMat) nm.set(exMat.subarray(0, prevEx * 16)); exMat = nm;
-        const ns = new Uint8Array(exact.length); if (exSeen) ns.set(exSeen.subarray(0, prevEx)); exSeen = ns;
-      } else {
-        exSeen.fill(0, prevEx, exact.length);
-      }
-    }
-    builtLen = blk.length;
-    builtTail = builtLen > 0 ? blk[builtLen - 1] : null;
-    stats(blk);
+  function wipe() { n = 0; dead = 0; buildId++; objs.length = 0; free.length = 0; exact.length = 0; exAt.clear(); exStamp = -1; recycleCells(); later = false; }
+  function sync(blk) {
+    if (blk !== builtFor) { const may = Infinity; wipe(); builtFor = blk; builtLen = 0; builtTail = null; dirty = false; ensureCap(1); fileTail(blk, may); return; }
+    const head = sameHead(blk);
+    if (head && !later) { if (blk.length !== builtLen) { const may = allowance(); if (may > 0) fileTail(blk, may); } return; }
+    const may = allowance();
+    if (head && may <= 0) return;                                     // (only the rest of a street: the next step goes on)
+    reconcile(blk, may);
   }
+  // behind the card: some of it now, so that the first look finds it done
+  CBZ.losGridAhead = function (ms) {
+    const blk = CBZ.losBlockers; if (!blk || !blk.length || !(CBZ.CONFIG && CBZ.CONFIG.LOS_GRID) || PEND.size) return;
+    if (blk !== builtFor) { wipe(); builtFor = blk; builtLen = 0; builtTail = null; dirty = false; ensureCap(1); }
+    if (sameHead(blk) && blk.length !== builtLen) fileTail(blk, ms);
+  };
+  /* THE LOOK ROUND: is each still where it was filed, and still a wall? A house is put in the list before it is put in its
+     place, a leaf before it is called a door. Every rebuild used to find that out, whenever the next one came. */
+  let roundAt = 0, hurry = 0;
+  function look(j) {
+    const m = objs[j]; if (!m || m._losBoxes || m._losSlots || !m.geometry) return;
+    if (!gridOk(m)) { unfile(m); fileExact(m); return; }
+    boxOf(m); const a = _box.min, b = _box.max;
+    if (a.x === minX[j] && a.y === minY[j] && a.z === minZ[j] && b.x === maxX[j] && b.y === maxY[j] && b.z === maxZ[j]) return;
+    unfile(m); fileGrid(m);
+  }
+  function rounds() {
+    if (!builtFor || builtFor !== CBZ.losBlockers || !n) return;
+    const t0 = performance.now();
+    for (let k = 0; k < n; k++) {
+      if (hurry > 0 ? (k & 15) === 15 && performance.now() - t0 > 1 : k >= 12) return;
+      if (roundAt >= n) roundAt = 0;
+      look(roundAt++); if (hurry > 0) hurry--;
+    }
+  }
+  if (CBZ.onAlways) CBZ.onAlways(1.19, rounds);
 
   /* ---- THE EXACT LIST NEEDS A BROADPHASE TOO -------------------------------
      Treating movers as exact (above) is what makes an opened door stop
@@ -613,11 +687,7 @@
     if (!(CBZ.CONFIG && CBZ.CONFIG.LOS_GRID) || blk !== CBZ.losBlockers) {
       return raycaster.intersectObjects(blk, false);
     }
-    if (dirty || blk !== builtFor) build(blk);
-    else if (blk.length !== builtLen) {
-      if (blk.length > builtLen && (builtLen === 0 || blk[builtLen - 1] === builtTail)) appendTail(blk);
-      else build(blk);
-    }
+    if (dirty || later || blk !== builtFor || blk.length !== builtLen || blk[builtLen - 1] !== builtTail) sync(blk);
     const o = raycaster.ray.origin, d = raycaster.ray.direction;
     const near = raycaster.near || 0;
     const far = (raycaster.far == null || raycaster.far === Infinity) ? 1e6 : raycaster.far;
@@ -709,7 +779,7 @@
     return out;
   };
 
-  CBZ.losGridDirty = function () { dirty = true; };
+  CBZ.losGridDirty = function () { dirty = true; hurry = n; };
   /* LET GO. The grid keeps its own references to every blocker (objs, exact)
      until the next cast rebuilds it, and out at sea between the isles nothing
      casts: a dropped island's walls, and through their parents the whole
@@ -717,39 +787,25 @@
      (memscope --isles --travel --in-jet: ~130 MB). A teardown that took a
      batch of blockers out calls this; the next cast rebuilds, as dirty did. */
   CBZ.losGridRelease = function () {
-    dirty = true; builtFor = null; builtLen = 0; builtTail = null;
-    n = 0; dead = 0; objs.length = 0; exact.length = 0; recycleCells();
+    dirty = true; builtFor = null; builtLen = 0; builtTail = null; wipe();
   };
 
   /* REMOVE IN PLACE. A building teardown (city/structural.js hideReal,
      city/demolition.js) drops its walls from CBZ.losBlockers; the length
      change used to re-derive the whole grid (~17k meshes: a world-matrix walk,
      a Box3 and six fresh Float64Arrays) on the next cast, and a nuke tears a
-     building down every frame for seconds. A gridded blocker is simply retired
-     from its slot (the cell walk skips a null slot), so the grid stays the
-     answer a rebuild would give. An `exact`-list member still forces the lazy
-     rebuild (that list is the movers and odd shapes: walls never are). */
-  /* APPEND IN PLACE: push one blocker onto CBZ.losBlockers and, when the grid
-     is current, file it into a spare slot. Anything the fast path cannot
-     mirror (a mover, a rotated or non-box mesh) or a full spare pool re-arms
-     the lazy rebuild exactly as a plain push did. */
+     building down every frame for seconds. A blocker is simply taken out of
+     its slot (or off the exact list), so the grid stays the answer a rebuild
+     would give. */
+  /* APPEND IN PLACE: push one blocker onto CBZ.losBlockers and file it at
+     once, if the grid is current and there is time left in this step. Else it
+     waits behind builtLen for the next one. */
   CBZ.losAdd = function (m) {
     const blk = CBZ.losBlockers;
     if (!blk || !m) return;
-    const inSync = !dirty && blk === builtFor && blk.length === builtLen;
+    const may = sameHead(blk) && !later && blk.length === builtLen ? allowance() : 0;
     blk.push(m);
-    if (!inSync) return;
-    if (m.geometry) {
-      if (m._losBoxes) {
-        if (n + boxCount(m) > capN) { dirty = true; return; }
-        fileBoxes(m);
-      } else {
-        m.updateWorldMatrix(true, false);
-        if (n >= capN || !gridOk(m)) { dirty = true; return; }
-        fileGrid(m);
-      }
-    }
-    builtLen = blk.length;
+    if (may > 0) fileTail(blk, may);
   };
   // the grid slots a blocker holds in the CURRENT build (null: not gridded)
   function slotsOf(m) {
@@ -759,23 +815,25 @@
     for (let i = 0; i < k; i++) s[i] = m._losJ + i;
     return s;
   }
+  // these leave the list; what stays keeps its order, and the grid knows how much of it is filed
+  function takeOut(blk, drop) {
+    const head = sameHead(blk);
+    let w = 0, b = 0, removed = 0;
+    for (let i = 0; i < blk.length; i++) {
+      const m = blk[i];
+      if (drop.has(m)) { removed++; continue; }
+      blk[w++] = m; if (i < builtLen) b++;
+    }
+    blk.length = w;
+    if (head) { builtLen = b; builtTail = b > 0 ? blk[b - 1] : null; } else dirty = true;
+    return removed;
+  }
   CBZ.losRemoveMany = function (list) {
     const blk = CBZ.losBlockers;
     if (!blk || !list || !(list.length || list.size)) return 0;
     const drop = list instanceof Set ? list : new Set(list);
-    const inSync = !dirty && blk === builtFor && blk.length === builtLen;
-    let w = 0, removed = 0;
-    for (let i = 0; i < blk.length; i++) {
-      const m = blk[i];
-      if (!drop.has(m)) { blk[w++] = m; continue; }
-      removed++;
-      if (!inSync) continue;
-      const S = slotsOf(m);
-      if (S) { for (let s = 0; s < S.length; s++) objs[S[s]] = null; }
-      else dirty = true;                                      // an exact-list member
-    }
-    blk.length = w;
-    if (inSync && !dirty) builtLen = w;
+    const removed = takeOut(blk, drop);
+    if (blk === builtFor) drop.forEach(unfile);
     return removed;
   };
 
@@ -790,39 +848,32 @@
   CBZ.losSwapOut = function (pieces, proxy) {
     const blk = CBZ.losBlockers;
     if (!blk || !proxy) return;
-    const inSync = !dirty && blk === builtFor && blk.length === builtLen;
-    const drop = new Set(pieces);
-    let w = 0;
-    for (let i = 0; i < blk.length; i++) { const m = blk[i]; if (!drop.has(m)) blk[w++] = m; }
-    blk.length = w;
+    takeOut(blk, new Set(pieces));
+    const all = sameHead(blk) && blk.length === builtLen;
     blk.push(proxy);
-    if (!inSync) return;
-    const S = new Int32Array(pieces.length);
-    for (let i = 0; i < pieces.length; i++) {
-      const s = slotsOf(pieces[i]);
-      if (!s || s.length !== 1) { for (const m of pieces) { const q = slotsOf(m); if (q) for (const j of q) objs[j] = null; } dirty = true; return; }
-      S[i] = s[0];
-    }
-    for (let i = 0; i < S.length; i++) objs[S[i]] = proxy;
-    proxy._losSlots = S; proxy._losJ = S.length ? S[0] : 0; proxy._losN = S.length; proxy._losB = buildId;
-    builtLen = blk.length;
+    if (blk !== builtFor) return;
+    let S = new Int32Array(pieces.length);
+    for (let i = 0; i < pieces.length && S; i++) { const s = slotsOf(pieces[i]); if (s && s.length === 1) S[i] = s[0]; else S = null; }
+    if (!S || !S.length) { pieces.forEach(unfile); return; }         // (it is filed by its boxes, before the next cast)
+    unfile(proxy);
+    for (let i = 0; i < S.length; i++) { objs[S[i]] = proxy; pieces[i]._losB = -1; }
+    proxy._losSlots = S; proxy._losJ = S[0]; proxy._losN = S.length; proxy._losB = buildId;
+    if (all) standing(blk);
   };
   CBZ.losSwapIn = function (proxy, pieces) {
     const blk = CBZ.losBlockers;
     if (!blk || !proxy) return;
-    const inSync = !dirty && blk === builtFor && blk.length === builtLen;
-    const S = inSync ? slotsOf(proxy) : null;
-    let w = 0, had = false;
-    for (let i = 0; i < blk.length; i++) { const m = blk[i]; if (m === proxy) { had = true; continue; } blk[w++] = m; }
-    blk.length = w;
+    const had = takeOut(blk, new Set([proxy])) > 0;
+    const all = sameHead(blk) && blk.length === builtLen;
     for (let i = 0; i < pieces.length; i++) blk.push(pieces[i]);
-    if (!inSync) return;
-    if (!had || !S || S.length !== pieces.length) { if (S) for (const j of S) objs[j] = null; dirty = true; return; }
+    if (blk !== builtFor) return;
+    const S = slotsOf(proxy);
+    if (!had || !S || S.length !== pieces.length) { unfile(proxy); return; }
     for (let i = 0; i < S.length; i++) {
       const m = pieces[i], j = S[i];
-      objs[j] = m; m._losJ = j; m._losN = 1; m._losB = buildId; m._losSlots = null;
+      objs[j] = m; m._losJ = j; m._losN = 1; m._losB = buildId; if (m._losSlots) m._losSlots = null;
     }
     proxy._losSlots = null; proxy._losB = -1;
-    builtLen = blk.length;
+    if (all) standing(blk);
   };
 })();

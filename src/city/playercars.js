@@ -3857,7 +3857,7 @@
       // record for "boat" — the physics spec + price for the runabout below —
       // and that record has NO build(), so the existing makeBoat() art stays
       // the one and only authority on the runabout's geometry.
-      else if (CBZ.marineHulls && CBZ.marineHulls.buildable(style)) template = CBZ.marineHulls.build(style);
+      else if (CBZ.marineHulls && CBZ.marineHulls.buildable(style)) template = yield* CBZ.stepped(CBZ.marineHulls.build, null, [style]);
       else if (style === "boat") template = makeBoat();
       else template = yield* roadCarSteps(style);
       // where this body's hood is cut (carbody.js hoodCut), for city/enginebay.js.

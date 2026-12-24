@@ -263,6 +263,9 @@
     }
   }
 
+  // (the city wants it from the first dusk on: made behind the card, not in the frame the dusk falls in, 26 ms)
+  if (CBZ.beforePlay) CBZ.beforePlay(function () { if (mode() === "city" && !R.built) { build(); hideAll(); } });
+
   /* ============================================================
      WHERE A BEAM LANDS — CBZ.torchBeam. One answer for every hand torch in
      the game (yours, and the guards' in systems/prisonnight.js): the first

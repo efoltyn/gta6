@@ -211,6 +211,7 @@
   let heldAt = 0, whole = 0, bookAt = -1;
   CBZ.programsReady = function (ms) {
     if (!LAZY || (CBZ.CONFIG && CBZ.CONFIG.RENDER_FRAMES === false)) return true;
+    if (CBZ.losGridAhead) CBZ.losGridAhead(4);                          // (the walls are filed meanwhile: core/losgrid.js)
     if (whole < 2 || (CBZ.peopleLinked && !CBZ.peopleLinked())) return ms > 90000;
     if (CBZ.farStand && CBZ.farStand.queue.length && ms < 8000) return false;      // (the mountains five kilometres off: world/far_stand.js)
     if (!cardAll && ms < 25000) return false;
