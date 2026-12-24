@@ -4508,6 +4508,17 @@
            depth that decides whether you can see a fin at all has to be right
            on the frames where the body is not being ticked. */
         if (a._swimDepth0 > 0) a.swimDepth = a._swimDepth0 * (1.44 - DRIVE(a).bold * 0.44);
+        /* WITH SOMEBODY IN ITS JAWS IT IS THE BITE THAT MOVES IT (systems/
+           predator.js marineMove). The hunt's own steering went on under it and
+           eased the body back to its hunting depth every frame: it could not
+           take him down and it could not come out of the water. */
+        if (a._seizing && a._mSeize && a._mSeize.on) {
+          const q = grp.position, x = q.x, y = q.y, z = q.z, hd = a.heading, ry = grp.rotation.y;
+          if (CBZ.sharkBrain && (sp.danger || 0) >= 0.5 && !a.tamed) CBZ.sharkBrain(a, dt, P);
+          q.set(x, y, z); a.heading = hd; grp.rotation.y = ry; grp.visible = true; a._poseOwn = true;
+          if (LIVE()) animateSwim(a, dt);
+          continue;
+        }
         // APEX PREDATORS think before the LOD gate: a stalking shark hunts from
         // BEYOND the visible radius (its fin proxy is what you see, not its
         // body — city/wildlife_shark.js), so it must keep running while hidden.

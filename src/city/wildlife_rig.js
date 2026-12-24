@@ -434,7 +434,11 @@
     const swing = moved > 0.002 ? 1 : 0.35;
     rig.k += (swing - rig.k) * ez(4, dt);
     const ampMul = (0.55 + 0.45 * rig.spd01) * (1 + 0.35 * rig.burst) * (1 - 0.85 * rig.glide);
-    const A = rig.amp * ampMul * rig.k * (rig.style ? 0.12 : 1);
+    const mz = a._mSeize && a._mSeize.on ? a._mSeize : null, drive = mz ? mz.drive || 0 : 0;
+    // with something in its jaws it is the tail that does the work: the wave
+    // is as strong as the seize asks, whatever ground the body covers
+    if (drive > 0) rig.ph += dt * 6.283185307 * Math.max(0, w.fMax * 0.62 * drive - f * (1 - 0.75 * rig.glide));
+    const A = Math.max(rig.amp * ampMul * rig.k, rig.amp * 1.15 * drive) * (rig.style ? 0.12 : 1);
     let dh = a.heading - rig.ph0;
     while (dh > Math.PI) dh -= 6.283185307; while (dh < -Math.PI) dh += 6.283185307;
     rig.turn += (dh / dt - rig.turn) * ez(6, dt);
@@ -453,6 +457,11 @@
       if (B[ix.head]) B[ix.head].rotation.y += ms.yaw;
       if (B[ix.neck]) B[ix.neck].rotation.y -= ms.yaw * 0.45;
       if (ix.t1 != null && B[ix.t1]) B[ix.t1].rotation.y -= ms.yaw * 0.30;
+      // the rip runs back through the body and cracks out at the tail, late
+      const lag = ms.lag || 0;
+      if (ix.t2 != null && B[ix.t2]) B[ix.t2].rotation.y -= lag * 0.42;
+      if (ix.t3 != null && B[ix.t3]) B[ix.t3].rotation.y += lag * 0.30;
+      if (ix.t4 != null && B[ix.t4]) B[ix.t4].rotation.y += lag * 0.38;
       applyMarineJaw(rig, ms.jaw >= 0 ? ms.jaw : (rig.jawK < 0 ? 0 : rig.jawK));
     }
     if (rig.style) strokeMarine(a, rig, dt);
