@@ -419,6 +419,10 @@
     _bh.kind = kind === "blade" ? "stab" : kind;
     _bh.head = !!headshot;
     _bh.zone = (hit && hit.zone) || (headshot ? "head" : (() => { const u = Math.random(); return u < 0.3 ? "legs" : u < 0.5 ? "arms" : ""; })());
+    // ONE PLACE for all of it, as anybody else gets (peds.js applyHit): the hole,
+    // the bleed, the spray. Vitals used to roll a zone of its own, the hole was
+    // put by another roll, the spray came out of the middle of you.
+    if (!(_bh.point && _bh.point.x != null)) { _bh.zone = V.hitPoint(P, _bh.zone, dx, dz, _phP); _bh.point = _phP; }
     _bh.cal = hit && hit.cal ? hit.cal : 1;
     _bh.critical = runOut;
     V.wound(P, _bh);
@@ -428,42 +432,27 @@
     else if (!headshot && !V.cuffable(P)) P.stun = Math.max(P.stun || 0, 0.08 + Math.min(0.12, dmg / 400));   // the round rocks you a beat
     const sev = Math.min(1, dmg / ((P.maxHp || 200) * 0.5));
     if (P.pos) {
-      const hdir = fromX != null ? { x: dx, z: dz } : null;
-      if (kind === "bullet" && CBZ.gore && CBZ.gore.spray) {
-        // (spray takes a point, how much and the way it flew: it was handed four numbers, found no point in them, and nobody ever saw
-        //  you bleed; and the question whether THAT was water built the other country's coast, 55 ms in the frame of the hit)
-        CBZ.gore.spray(_bh.point || { x: P.pos.x, y: P.pos.y + 1.15, z: P.pos.z }, 0.45 + sev * 0.55, hdir);
-      } else if (CBZ.goreImpact) {
-        CBZ.goreImpact(P.pos.x, P.pos.y + 1.1, P.pos.z, { dir: hdir, amount: 0.45 + sev * 0.55, player: true, mist: false });
-      }
+      _phD.x = dx; _phD.y = 0; _phD.z = dz;
+      const hdir = dx || dz ? _phD : null, amt = 0.45 + sev * 0.55;
+      if (kind === "bullet" && CBZ.gore && CBZ.gore.spray) CBZ.gore.spray(_bh.point, amt, hdir);
+      else if (CBZ.goreImpact) CBZ.goreImpact(_bh.point.x, _bh.point.y, _bh.point.z, { dir: hdir, amount: amt, player: true, actor: P, blade: kind === "blade", mist: false });
     }
     return true;
   }
   // THE HOLE ON YOUR BODY, on the frame of the hit (systems/wounds.js): the
   // same entry hole, cloth hole and small blood ring every man in the street
   // gets, on your third-person rig, and mirrored onto your first-person arms
-  // when it lands there. The city's hits mostly carry no ray, so the zone
-  // picks the height and the shooter's bearing picks the side.
-  const _phP = { x: 0, y: 0, z: 0 }, _phD = { x: 0, y: 0, z: 0 }, _phO = { head: false, cal: 1, melee: undefined, fromX: undefined, fromZ: undefined, dir: null };
+  // when it lands there.
+  const _phP = { x: 0, y: 0, z: 0 }, _phD = { x: 0, y: 0, z: 0 }, _phO = { exact: true, head: false, cal: 1, melee: undefined, fromX: undefined, fromZ: undefined, dir: null };
   function playerHole(kind, bh, headshot, fromX, fromZ, dx, dz) {
     const P = CBZ.player;
     if (!CBZ.bodyWound || !CBZ.playerWoundActor || !P || !P.pos) return;
-    let wp = bh.point && bh.point.x != null ? bh.point : null;
-    if (!wp) {
-      const z = bh.zone || "";
-      const y = headshot || z === "head" ? 1.95 : /leg/.test(z) ? 0.55 + Math.random() * 0.35
-        : /arm/.test(z) ? 1.2 + Math.random() * 0.25 : 1.05 + Math.random() * 0.4;
-      const side = /arm/.test(z) ? (Math.random() < 0.5 ? -0.42 : 0.42) : (Math.random() - 0.5) * 0.3;
-      // across the shot line (dx,dz points shooter -> you)
-      _phP.x = P.pos.x + (-dz) * side; _phP.y = (P.pos.y || 0) + y; _phP.z = P.pos.z + dx * side;
-      wp = _phP;
-    }
     _phO.head = !!headshot || bh.zone === "head";
     _phO.cal = bh.cal || 1;
     _phO.melee = kind === "blade" ? "blade" : kind === "bite" ? "bite" : undefined;
     _phO.fromX = fromX != null ? fromX : undefined; _phO.fromZ = fromZ != null ? fromZ : undefined;
     if (dx || dz) { _phD.x = dx; _phD.y = 0; _phD.z = dz; _phO.dir = _phD; } else _phO.dir = null;
-    try { CBZ.bodyWound(CBZ.playerWoundActor, wp, _phO); } catch (e) { /* wounds off */ }
+    try { CBZ.bodyWound(CBZ.playerWoundActor, bh.point, _phO); } catch (e) { /* wounds off */ }
   }
   // a full dressing (a medkit, a medic, a night's sleep): every open hole
   // wrapped, some blood made back, and up off the floor if the bleeding was

@@ -1302,11 +1302,14 @@
   }
   CBZ.woundSoak = function (actor, x, y, z, ml, up) {
     if (!actor || !(ml > 0)) return false;
+    // (gore.js keeps your wounds under CBZ.player, your holes hang on capture.js's
+    // actor, and only that one says isPlayer: your shirt never got wetter)
+    const me = actor === CBZ.player || actor.isPlayer;
     let best = null, bd = 0.5 * 0.5;
     for (let i = 0; i < wounds.length; i++) {
       const r = wounds[i];
       if (!ringLive(r)) continue;
-      if (r.actor !== actor && !(actor.isPlayer && r.actor && r.actor.isPlayer)) continue;
+      if (r.actor !== actor && !(me && r.actor && r.actor.isPlayer)) continue;
       r.m.getWorldPosition(_sw);
       const d = (_sw.x - x) * (_sw.x - x) + (_sw.y - y) * (_sw.y - y) + (_sw.z - z) * (_sw.z - z);
       if (d < bd) { bd = d; best = r; }

@@ -3546,7 +3546,7 @@
       if (dead && w.deadT < 0) w.deadT = w.t;
       const fy = woundFloor(w, dt);
       if (dt > 0) touchDown(w, fy, dt);
-      const lying = w.y - fy < LIE_H || (dead && w.y - fy < 0.85) || !!(a && (a.ko > 0 || a.downed) && w.y - fy < 0.75);
+      const lying = w.y - fy < LIE_H || (dead && w.y - fy < 0.85) || !!(a && (a.ko > 0 || a.downed || (a === CBZ.player && a._phys && a._phys.down > 0.2)) && w.y - fy < 0.75);
       w.lying = lying;
       // A CORPSE DRAINS BY GRAVITY: lying, a hole on the down side (low on the
       // body) empties faster than one on top (x1.4 at the floor .. x0.6 at
@@ -3818,7 +3818,7 @@
   // a wound opened at (x,y,z) on this body: on the drawn part nearest it
   const _pl = new THREE.Vector3();
   function woundOn(actor, x, y, z, o) {
-    const ch = rigOf(actor);
+    const ch = actorChar(actor);
     const n = ch ? bodyCaps(ch) : 0;
     let best = -1, bd = Infinity;
     for (let i = 0; i < n; i++) { const d = capDist(i, x, y, z, false); if (d < bd) { bd = d; best = i; } }
@@ -5071,7 +5071,6 @@
      of his outline, plus a centimetre. EDGE <- where (x,z) and which way out
      (nx,nz). False = no drawn body to go round (a crowd row, a severed piece). */
   const EDGE = { x: 0, z: 0, nx: 0, nz: 1 };
-  function rigOf(a) { return a === CBZ.player && CBZ.playerChar ? CBZ.playerChar : actorChar(a); }
   function insideBody(n, x, z) {
     for (let i = 0; i < n; i++) if (capDist(i, x, 0, z, true) < 0) return true;
     return false;
@@ -5105,7 +5104,7 @@
   }
   function bodyEdge(w) {
     const a = w.actor;
-    const ch = a ? rigOf(a) : null;
+    const ch = a ? actorChar(a) : null;
     const n = ch ? footCaps(ch) : 0;
     if (!n) return false;
     // the part the wound is on: its own capsule, else the nearest one
@@ -6913,7 +6912,8 @@
   function zoneArm(k) { return k === "la" || k === "ra" || k === "la_low" || k === "ra_low"; }
   const SEV_LIMBS = ["ll", "rl", "la", "ra"];
   const SEV_ALL = ["head", "la", "ra", "la_low", "ra_low", "ll", "rl", "ll_low", "rl_low"];
-  function actorChar(a) { return a ? (a.char || (a.isPlayer ? CBZ.playerChar : null)) : null; }
+  // (CBZ.player itself carries neither a rig nor the word isPlayer: only his adapters do)
+  function actorChar(a) { return a ? (a.char || (a.isPlayer || a === CBZ.player ? CBZ.playerChar : null)) : null; }
   // "head" = neck group; "la_low"/"ra_low"/"ll_low"/"rl_low" = forearm/shin child groups
   function partOf(ch, key) {
     if (!ch) return null;
