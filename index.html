@@ -788,7 +788,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- MUNITIONS: every round's shape (after bazooka.js: the PG-7V profile), the shared smoke/flare clouds and the rocket plume. Before fpsmode (builds its RPG round on it), island_military (plumes), aircraft + strategic (missiles, bombs). -->
 <!-- systems/smoketrail.js: every rocket's and volcanic bomb's trail as a shaded smoke tube (CBZ.smokeTrail) -->
 <script src="src/systems/smoketrail.js?v=mis1224"></script>
-<script src="src/weapons/munitions.js?v=mis1224c"></script>
+<script src="src/weapons/munitions.js?v=base1224"></script>
 <script src="src/weapons/appearances/ak47.js?v=hold1122"></script>
 <script src="src/weapons/appearances/revolver.js?v=hands1122"></script>
 <script src="src/weapons/appearances/deagle.js?v=hands1122"></script>
@@ -1510,18 +1510,18 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE AIRFRAME KIT (loft / wing / merge) the NPC War airframes build on, and milAirDrive / milAirAim / milAirPoint, the calls the city makes on a flying unit. The machines themselves are the unit files Fort Brandt parks (island_military.js). -->
 <script src="src/city/mil_air.js?v=army1013m"></script>
 <!-- THE ONE BASE PLANNER + KIT (world/basekit.js): every military base's layout and its hangars, shelters, tower, fuel farm, HESCO. Before island_military (Fort Brandt is laid out by it). -->
-<script src="src/world/basekit.js?v=fl2303+sites3+step1220+mem1220b"></script>
+<script src="src/world/basekit.js?v=base1224+sites3+step1220+mem1220b"></script>
 <!-- ONE ARMY (city/army.js): the door to NPC War's battle core, sim and unit kit. Only the API + loader ride the page; the unit files and the war engine load when a force or Fort Brandt's motor pool needs them. -->
-<script src="src/city/army.js?v=big1225"></script>
+<script src="src/city/army.js?v=base1224"></script>
 <!-- ONE UNIT, BUILT FOR THE CITY (city/unitmodels.js): CBZ.milModels, the one path that builds a units/vehicles machine outside the battle (Fort Brandt, the player's F-35, the airbase, The Isles' army). After army.js (its loader), before island_military. -->
-<script src="src/city/unitmodels.js?v=mis1224c"></script>
+<script src="src/city/unitmodels.js?v=base1224"></script>
 <!-- A parked launcher is one buffer a material until something moves it (city/parkpack.js) -->
 <script src="src/city/parkpack.js?v=base1224"></script>
-<script src="src/city/island_military.js?v=mis1224"></script>
+<script src="src/city/island_military.js?v=base1224"></script>
 <script src="src/city/biome_desert.js?v=r25a+safe1203+l3d1205+nat1206+nat3+gnd1209+front1221"></script>
 <!-- THE BATTERY BEHIND FORT BRANDT'S EARTH WALLS (city/battery.js): tents, mess, nets, ammunition, its eight men's day. island_military raises it, baseday walks its men. -->
 <script src="src/city/battery.js?v=base1224"></script>
-<script src="src/city/baseday.js?v=milbase1222l"></script>
+<script src="src/city/baseday.js?v=base1224"></script>
 <script src="src/city/baselorry.js?v=lorry1222+milbase1222l"></script>
 <!-- WHAT FORT BRANDT HAS AND IS WITHOUT (city/basestores.js): three bunkers, the fuel tanks, the load on the lorry -->
 <script src="src/city/basestores.js?v=word1223"></script>
@@ -2204,7 +2204,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- sims-overhaul wave 1: drivable military hardware + smart team combat (self-contained, self-registering via CBZ.interactions) -->
 <!-- city/ammotruck.js: the truck with the crane that loads a launcher again (city/unitmodels.js builds it) -->
 <script src="src/city/ammotruck.js?v=mis1224c"></script>
-<script src="src/city/militaryvehicles.js?v=big1225"></script>
+<script src="src/city/militaryvehicles.js?v=base1224"></script>
 <!-- STRATEGIC LAYER part 2 — the B-2 (registers into the militaryvehicles
      seam above), the bunker-buster and the nuke. Conventional blasts use the
      wrapped explosion chain; the nuke uses impactbus's analytic field. -->
