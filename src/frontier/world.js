@@ -420,6 +420,7 @@
     if(level>=2)reuse(["approach.js","bank.js","fitout.js","fitout_gang.js","giglife.js","storegoods.js","cityground.js"]);
     if(level>=4)reuse(["wildlife_tame.js"]);
     reuse(["roadrules.js#2","waterfield.js#2"]);
+    if(level>=2)add("ferry signs",a=>F.boatSigns&&F.boatSigns(a));
     if(level>=7)add("town landmarks",F.landmarks);
     add("finish",F.finish);
     if(level>=2&&F.farWoodsSteps)add("far woods",C.steps(F.farWoodsSteps));                          // (trees.js: every town's, to the end of the air)
