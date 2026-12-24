@@ -370,7 +370,7 @@
       if (uni) { const rec = uniformRec(J, "militia"); if (rec) { rec.hat = "beret"; rec.cap = true; rec.capColor = 0x6d1f1f; p._wornOutfit = rec; if (CBZ.cityRedressPed) { try { CBZ.cityRedressPed(p); } catch (e) {} } } }
       holdAt(p, site.face);
       J.mark = p;
-      try { J.photo = CBZ.cityMugshot ? (CBZ.cityMugshot({ ped: p }) || "") : ""; } catch (e) { J.photo = ""; }
+      J.photo = ""; if (CBZ.cityMugshotOrder) CBZ.cityMugshotOrder({ ped: p }).ask(function (url) { J.photo = url || ""; J.rev++; });
       J.rev++;
     });
     // the ring and its leader

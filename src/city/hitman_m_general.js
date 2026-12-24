@@ -292,7 +292,7 @@
     p.nameKnown = true;
     J.town = { ped: p, lot: lot, front: front, c1: c1, smoke: smoke, alley: alley, face: Math.atan2(o.x, o.z), phase: "front", t: 8, photo: "" };
     holdAt(p, J.town.face);
-    try { J.town.photo = CBZ.cityMugshot ? (CBZ.cityMugshot({ ped: p }) || "") : ""; } catch (e) { J.town.photo = ""; }
+    if (CBZ.cityMugshotOrder) { const T = J.town; CBZ.cityMugshotOrder({ ped: p }).ask(function (url) { T.photo = url || ""; J.rev++; }); }
     J.rev++;
   }
   /* WHERE HE SMOKES. Not on the verge under the diner's side windows, where
@@ -693,7 +693,7 @@
     if (w) { w._hmWalk = { a: fence.a, b: fence.b, to: "b", t: 0 }; w._bwFree = true; J.out.push(w); J.wire = w; }
     if (CBZ.cityBaseLens) CBZ.cityBaseLens(J.lens);
     G_reset(J);
-    try { J.photo = CBZ.cityMugshot ? (CBZ.cityMugshot({ ped: gen }) || "") : ""; } catch (e) { J.photo = ""; }
+    J.photo = ""; if (CBZ.cityMugshotOrder) CBZ.cityMugshotOrder({ ped: gen }).ask(function (url) { J.photo = url || ""; J.rev++; });
     once(J, "base", "The base. " + (J.roof ? ("A ladder on the " + J.roof.side + " wall of " + roofName(J.roof) + ".") : "No roof with a line that I can see."));
     J.rev++;
   }

@@ -504,6 +504,38 @@
     try { return new THREE.Color(tint || fallback); } catch (e) { return new THREE.Color(fallback); }
   }
 
+  // the three glasses there are
+  function lensGlass(rec, r) {
+    return new THREE.ShaderMaterial({
+      uniforms: {
+        uMap: { value: null }, uCam: { value: new THREE.Vector3() }, uR: { value: r }, uMag: { value: rec.mag },
+        uTan: { value: 0.3 }, uRelief: { value: rec.relief || EYE.scopeRelief * rec.upm }, uPix: { value: pixTan },
+        uThermal: { value: rec.thermal ? 1 : 0 }, uLive: { value: 0 }, uRet: { value: rec.thermal ? new THREE.Vector3(0.9, 0.3, 0.1) : new THREE.Vector3(0.015, 0.02, 0.022) },
+      },
+      vertexShader: VERT, fragmentShader: SCOPE_FRAG, depthTest: true, depthWrite: true, transparent: true,
+    });
+  }
+  function lensShade(r) {
+    return new THREE.ShaderMaterial({
+      uniforms: { uR: { value: r }, uK: { value: 0 } },
+      vertexShader: VERT, fragmentShader: SHADE_FRAG, depthTest: false, depthWrite: false, transparent: true,
+    });
+  }
+  function dotGlass(rec, r) {
+    const c = colorOf(rec.tint, rec.type === "holo" ? "#ff4030" : "#ff2a1a");
+    return new THREE.ShaderMaterial({
+      uniforms: {
+        uCam: { value: new THREE.Vector3() }, uColor: { value: new THREE.Vector3(Math.min(1, c.r * 1.2), c.g, c.b) },
+        uKind: { value: rec.type === "holo" ? 1 : 0 }, uPix: { value: pixTan }, uR: { value: r },
+      },
+      vertexShader: VERT, fragmentShader: DOT_FRAG, depthTest: true, depthWrite: false, transparent: true,
+    });
+  }
+  // one of each, for whoever draws them ahead (systems/fpsmode.js)
+  S.fpKinds = function () {
+    const rec = { type: "reddot", tint: null, mag: 4, relief: 1, upm: 1 }, g = new THREE.CircleGeometry(0.01, 6);
+    return [lensGlass(rec, 0.01), lensShade(0.01), dotGlass(rec, 0.01)].map(function (m, i) { const o = new THREE.Mesh(g, m); o.renderOrder = 1001 + i; return o; });
+  };
   /* Hang the glass on a viewmodel. One group per model (rebuilt when the
      fitted optic changes), in a frame whose -Z is the sight line and whose
      origin is the rear glass. */
@@ -525,36 +557,19 @@
     const r = rec.lens.r;
     const late = function (m, order) { m.renderOrder = order; m.frustumCulled = false; m.castShadow = false; m.receiveShadow = false; return m; };
     if (rec.type === "scope") {
-      const lensMat = new THREE.ShaderMaterial({
-        uniforms: {
-          uMap: { value: null }, uCam: { value: new THREE.Vector3() }, uR: { value: r }, uMag: { value: rec.mag },
-          uTan: { value: 0.3 }, uRelief: { value: rec.relief || EYE.scopeRelief * rec.upm }, uPix: { value: pixTan },
-          uThermal: { value: rec.thermal ? 1 : 0 }, uLive: { value: 0 }, uRet: { value: rec.thermal ? new THREE.Vector3(0.9, 0.3, 0.1) : new THREE.Vector3(0.015, 0.02, 0.022) },
-        },
-        vertexShader: VERT, fragmentShader: SCOPE_FRAG, depthTest: true, depthWrite: true, transparent: true,
-      });
+      const lensMat = lensGlass(rec, r);
       const lens = late(new THREE.Mesh(new THREE.CircleGeometry(r, 40), lensMat), 1003);
       lens.name = "_scopeLens";
       trackCam(lens);
       fx.add(lens);
-      const shadeMat = new THREE.ShaderMaterial({
-        uniforms: { uR: { value: r }, uK: { value: 0 } },
-        vertexShader: VERT, fragmentShader: SHADE_FRAG, depthTest: false, depthWrite: false, transparent: true,
-      });
+      const shadeMat = lensShade(r);
       const shade = late(new THREE.Mesh(new THREE.RingGeometry(r * 1.15, r * 14, 48, 1), shadeMat), 1002);
       shade.name = "_scopeShade";
       shade.position.z = -0.002;
       fx.add(shade);
       fx.userData.lens = lens; fx.userData.shade = shade;
     } else {
-      const c = colorOf(rec.tint, rec.type === "holo" ? "#ff4030" : "#ff2a1a");
-      const mat = new THREE.ShaderMaterial({
-        uniforms: {
-          uCam: { value: new THREE.Vector3() }, uColor: { value: new THREE.Vector3(Math.min(1, c.r * 1.2), c.g, c.b) },
-          uKind: { value: rec.type === "holo" ? 1 : 0 }, uPix: { value: pixTan }, uR: { value: r },
-        },
-        vertexShader: VERT, fragmentShader: DOT_FRAG, depthTest: true, depthWrite: false, transparent: true,
-      });
+      const mat = dotGlass(rec, r);
       const glass = late(new THREE.Mesh(new THREE.CircleGeometry(r, 32), mat), 1003);
       glass.name = "_dotGlass";
       trackCam(glass);

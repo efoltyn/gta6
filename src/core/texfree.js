@@ -608,6 +608,7 @@
   function fetch(R, gl) {
     const Q = asking; if (++Q.n < 3) return;
     const s = gl.clientWaitSync(Q.f, 0, 0); if (s === gl.TIMEOUT_EXPIRED && Q.n < 240) return;
+    if (CBZ.cardFree && !CBZ.cardFree() && Q.n < 120) return;      // (its own fence has passed, but the answer comes after all that was said since: core/loop.js)
     asking = null; gl.deleteSync(Q.f);
     const t = Q.t, p = usedOf(R, t), ok = s !== gl.TIMEOUT_EXPIRED && s !== gl.WAIT_FAILED && p && t.version === Q.v && p.__webglTexture === Q.h;
     if (ok) {

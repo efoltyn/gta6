@@ -785,6 +785,7 @@
     weaponModels.forEach(function (m, i) { if (m && hasWeaponIndex(i) && CBZ.sights && CBZ.sights.fpReady) CBZ.sights.fpReady(m, WEAPONS[i]); });
     const L = [vm, carriedGun], S = CBZ.warmStandIn;
     // (and of the kinds that guns he has not got yet are made of)
+    if (CBZ.sights && CBZ.sights.fpKinds) L.push.apply(L, CBZ.sights.fpKinds());
     if (S) for (const side of [0, 2]) for (const M of [THREE.MeshPhongMaterial, THREE.MeshLambertMaterial]) { const o = S(new M({ color: 0x888888, side: side, transparent: true }), "nu"); o.renderOrder = 1000; L.push(o); }
     return L;
   });

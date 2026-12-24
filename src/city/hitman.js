@@ -256,14 +256,19 @@
   }
   function shootMark(con) {
     const ped = markPed(con);
-    if (!ped || !CBZ.cityMugshot) return con;
+    con.photo = con.photoCanvas = con.wearing = null;
+    if (!ped || !CBZ.cityMugshotOrder) return con;
+    // (how he looks is taken down here; the picture is taken when somebody wants to see it: city/wants.js binds nine names to choose one)
     try {
-      con.photo = CBZ.cityMugshot({ ped: ped }) || null;
-      con.photoCanvas = CBZ.cityMugshotCanvas ? CBZ.cityMugshotCanvas({ ped: ped }) : null;
+      Object.defineProperty(con, "_shot", { value: CBZ.cityMugshotOrder({ ped: ped }), configurable: true });
       con.wearing = CBZ.cityMugshotWearing ? CBZ.cityMugshotWearing({ ped: ped }) : null;
-    } catch (e) { con.photo = null; con.photoCanvas = null; con.wearing = null; }
+    } catch (e) {}
     return con;
   }
+  // his photograph, please: fn() when it is on file (con.photo, con.photoCanvas), at once if it is
+  CBZ.hitmanPhoto = function (con, fn) {
+    if (con && con._shot) con._shot.ask(function (url, canvas) { con.photo = url || null; con.photoCanvas = canvas || null; if (fn) fn(); });
+  };
 
   CBZ.hitmanBind = function (tier, opts) {
     if (CFG.HITMAN_PIPE === false) return null;
@@ -419,8 +424,12 @@
       if (con) break;
     }
     if (!con) { note("No names today.", 2.2); return null; }
-    const m = M.start(buildDef(con));
+    const def = buildDef(con), m = M.start(def);
     if (!m || m.inert) { releaseMark(con); return null; }
+    CBZ.hitmanPhoto(con, function () {
+      def.photo = con.photo || ""; if (m.def) m.def.photo = def.photo;
+      if (def.photo && CBZ.campaignUI && CBZ.campaignUI.setMissionPhoto) CBZ.campaignUI.setMissionPhoto(m.id, def.photo);
+    });
     const R0 = recs();
     if (CBZ.cityEvent) {
       try { CBZ.cityEvent("hitman-contract", { highValue: con.tier === 2, hitman: 1, label: "Contract: " + con.name, message: "Contract accepted: " + con.name + "." }, { silent: true }); } catch (e) {}
@@ -843,8 +852,9 @@
      wearing) and an index card in the hitman's own hand with what is known,
      tied together with red string. Settle or lose him and the board goes
      back to its usual dressing. */
+  let pinned = null;
   function pinMark(con) {
-    const R = CBZ.hmRoom, K = CBZ.hmPaper;
+    const R = CBZ.hmRoom, K = CBZ.hmPaper; if (pinned !== con) { pinned = con; if (con._shot && !con._shot.done) CBZ.hitmanPhoto(con, function () { if (pinned === con) pinMark(con); }); }
     if (!R || !R.board || !R.board.set || !K) return;
     try {
       const redraw = { onRedraw: function () { if (R.board.refresh) R.board.refresh(); } };
@@ -862,7 +872,7 @@
     } catch (e) {}
   }
   function unpinMark() {
-    const R = CBZ.hmRoom;
+    pinned = null; const R = CBZ.hmRoom;
     if (R && R.board && R.board.reset) { try { R.board.reset(); } catch (e) {} }
   }
   function cap(k) { k = String(k || "").toLowerCase(); return k.charAt(0).toUpperCase() + k.slice(1); }

@@ -586,12 +586,8 @@
     mark.job = null; buyer.job = null; mark.nameKnown = false; buyer.nameKnown = false;
     mark.baseSpeed = 3.3;                                       // flee pace = 2.2x: a flat sprint
     buyer._hitMark = false;
-    let photo = "", photoCanvas = null, wearing = null;
-    try {
-      photo = CBZ.cityMugshot ? (CBZ.cityMugshot({ ped: mark }) || "") : "";
-      photoCanvas = CBZ.cityMugshotCanvas ? CBZ.cityMugshotCanvas({ ped: mark }) : null;
-      wearing = CBZ.cityMugshotWearing ? CBZ.cityMugshotWearing({ ped: mark }) : null;
-    } catch (e) { photo = ""; }
+    let wearing = null;
+    try { wearing = CBZ.cityMugshotWearing ? CBZ.cityMugshotWearing({ ped: mark }) : null; } catch (e) { wearing = null; }
     const r = function (k) { return h01(seed, k, 0x77); };
     const M = {
       roofLot: roofLot, meetLot: meetLot, eye: pl0.eye, meet: m, dist: Math.round(pl0.dist / 5) * 5, core: core, stairs: stairs,
@@ -599,8 +595,9 @@
       phase: "meet", t: 0, glass: 0, lookAt: 4.5 + r(1) * 6.5, posT: 0, handAt: 46 + r(2) * 18, hand: 0, handT: 0,
       way: (stairs && r(3) < 0.5) ? "stairs" : "lift", path: null, pi: 0, stride: 0, stuck: 0, lastX: mark.pos.x, lastZ: mark.pos.z,
       ride: null, strikes: 0, strikeT: 0, said: false, shotT: 0, alarmed: false, lostT: 0, caseG: buildCase(), caseWith: null,
-      photo: photo, photoCanvas: photoCanvas, wearing: wearing, cache: {}, notes: [],
+      photo: "", photoCanvas: null, wearing: wearing, cache: {}, notes: [],
     };
+    if (CBZ.cityMugshotOrder) CBZ.cityMugshotOrder({ ped: mark }).ask(function (url, canvas) { M.photo = url || ""; M.photoCanvas = canvas || null; });
     caseTo(M, buyer);
     const job = {
       mark: mark, name: NAME, role: "Ex-army marksman, selling names", pay: PAY_EARLY, weight: "someone", cause: "shot", alarm: false,
@@ -608,7 +605,7 @@
       M: M,
       file: function () { return file(M); },
       board: function () { return board(M); },
-      boardKey: function () { return M.phase === "meet" ? "meet" + M.hand : "hot"; },
+      boardKey: function () { return (M.phase === "meet" ? "meet" + M.hand : "hot") + !!M.photoCanvas; },
       tick: function (dt) { tick(job, M, dt); },
       frame: function (dt) { frame(job, M, dt); },
       pinAt: function () { return M.phase === "meet" ? { x: rb.door.x, z: rb.door.z, label: "the roof", key: "roof" } : null; },
@@ -1162,7 +1159,7 @@
     const redraw = { onRedraw: function () { if (R.board && R.board.refresh) R.board.refresh(); } };
     const rb = M.roofLot.building;
     const items = [];
-    const pol = cached(M, "pol", "p", function () { return K.polaroid({ photo: M.photoCanvas || M.photo || null, caption: NAME }, redraw); });
+    const pol = cached(M, "pol", "p" + !!M.photoCanvas, function () { return K.polaroid({ photo: M.photoCanvas || M.photo || null, caption: NAME }, redraw); });
     if (pol) items.push({ id: "live", canvas: pol, w: 0.24, h: 0.288, x: -0.62, y: 0.05, rot: -0.04, pin: "red", links: ["map"] });
     const map = cached(M, "map", "m", function () { return K.map({ places: [{ x: rb.ox, z: rb.oz, label: "the roof" }, { x: M.meet.x, z: M.meet.z, label: "the meet" }] }, {}); });
     if (map) items.push({ id: "map", canvas: map, w: 0.44, h: 0.44, x: -0.08, y: -0.04, rot: 0.02, pin: "red" });

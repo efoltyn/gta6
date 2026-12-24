@@ -213,7 +213,8 @@
     if (!LAZY || (CBZ.CONFIG && CBZ.CONFIG.RENDER_FRAMES === false)) return true;
     if (whole < 2 || (CBZ.peopleLinked && !CBZ.peopleLinked())) return ms > 90000;
     if (CBZ.farStand && CBZ.farStand.queue.length && ms < 8000) return false;      // (the mountains five kilometres off: world/far_stand.js)
-    return cardAll && aheadDone || ms > 25000;
+    if (!cardAll && ms < 25000) return false;
+    return aheadDone || ms > 32000;
   };
   function countHeld() {
     const d = CBZ.renderer ? CBZ.renderer.cbzDeferred | 0 : 0, n = d - heldAt;
@@ -238,15 +239,17 @@
      his hands within the first minutes is drawn once behind the card: the thing's own shape and material, as large as nothing
      (its matrix is a point), so not a pixel of it.
        CBZ.drawBehindCard.push(function () { return [roots]; })      called once, when the card has all else
-     One of each kind is taken; a thing that places itself as it is drawn is left out. */
+     One of each kind is taken, without what it does as it is drawn (a lens that is placed then, the triangle that clears the depth). It
+     is begun when all that is in view has been asked for, not when the driver is through with everything: in Gang City it never was
+     before the card went, and the first gun there still stood 445 ms (looks/tour/gc2). */
   const HAND_IN = CBZ.drawBehindCard = CBZ.drawBehindCard || [];
   let aheadDone = false, aheadSet = null;
   function aheadKinds() {
-    const out = [], had = new Set(), own = THREE.Object3D.prototype.onBeforeRender;
+    const out = [], had = new Set();
     for (const f of HAND_IN) {
       let L = null; try { L = f(); } catch (e) { console.error("[fxwarm ahead]", e); }
       for (const root of L || []) if (root && root.traverse) root.traverse(function (o) {
-        const m = o.material; if (!m || !m.isMaterial || !(o.isMesh || o.isSprite) || o.isInstancedMesh || o.isSkinnedMesh || o.onBeforeRender !== own || !o.geometry || !o.geometry.attributes.position) return;
+        const m = o.material; if (!m || !m.isMaterial || !(o.isMesh || o.isSprite) || o.isInstancedMesh || o.isSkinnedMesh || !o.geometry || !o.geometry.attributes.position) return;
         const k = progSig(m, variantOf(o)) + "|" + m.depthTest + m.depthWrite + m.colorWrite; if (had.has(k)) return; had.add(k);
         const q = o.isSprite ? new THREE.Sprite(m) : new THREE.Mesh(o.geometry, m);
         q.name = "drawn ahead"; q.frustumCulled = q.matrixAutoUpdate = q.castShadow = false; q.receiveShadow = o.receiveShadow; q.renderOrder = o.renderOrder; q.userData.packAll = true; q.raycast = function () {};
@@ -256,7 +259,7 @@
     return out;
   }
   function drawAhead() {
-    if (aheadDone || !cardAll || !CBZ.scene || !CBZ.camera) return;
+    if (aheadDone || !aheadSet && !cardClean && !cardAll || !CBZ.scene || !CBZ.camera) return;
     if (!aheadSet) {
       const L = aheadKinds(); if (!L.length) { aheadDone = true; return; }
       aheadSet = { L: L, T: L.map(function (q) { return CBZ.programTicket ? CBZ.programTicket(q) : null; }), n: 0 };

@@ -191,6 +191,7 @@
     try {
       for (let i = 0; i < 90 && s === gl.TIMEOUT_EXPIRED; i++) { if (late && late()) return got; yield CBZ.WAIT; s = gl.clientWaitSync(f, 0, 0); }
       if (s !== gl.ALREADY_SIGNALED && s !== gl.CONDITION_SATISFIED || gl.isContextLost()) return got;
+      for (let i = 0; i < 12 && CBZ.cardFree && !CBZ.cardFree(); i++) { if (late && late()) return got; yield CBZ.WAIT; }      // (nor behind the last picture: core/loop.js)
       for (const q of ask) {
         const b = K.get(q.a); if (q.a.version !== q.v || !b || b.buffer !== q.was || !awayNow(q.a)) continue;      // (written again, or fetched by somebody else meanwhile)
         const d = new q.T(q.n); gl.bindBuffer(gl.COPY_READ_BUFFER, q.buf); gl.getBufferSubData(gl.COPY_READ_BUFFER, 0, d); gl.bindBuffer(gl.COPY_READ_BUFFER, null);
@@ -319,7 +320,7 @@
      it (polled, never waited on) is ONE geometry read back per frame, timed.
      A mesh shown again before its turn simply keeps its GPU buffers. */
   const evictQ = [];
-  let fence = null, fenceFlushed = false, fenceAge = 0;
+  let fence = null, fenceFlushed = false, fenceAge = 0, busyAge = 0;
   let _evCamX = NaN, _evCamZ = NaN, _evCooldown = 0;
   const RB = { queued: 0, done: 0, skipped: 0, ms: 0, maxMs: 0, avgMs: 0 };
   CBZ.readbackStats = RB;
@@ -392,6 +393,8 @@
       }
       return;
     }
+    // (and never behind the last picture: core/loop.js cardFree; a second of that at most)
+    if (CBZ.cardFree && !CBZ.cardFree() && ++busyAge < 60) return;
     // Mobile: poll/arm a fresh fenceSync before every chunk
     if (!fence) { fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); fenceFlushed = false; fenceAge = 0; return; }
     const st = gl.clientWaitSync(fence, fenceFlushed ? 0 : gl.SYNC_FLUSH_COMMANDS_BIT, 0);
@@ -416,7 +419,7 @@
     // a chunk of the current item
     const it = cur.it;
     if (!it.g.attributes.position || !it.g.attributes.position._cbzUploaded || (it.hidden && !it.hidden())) { cur = null; skip(it); return; }
-    const t0 = performance.now();
+    const t0 = performance.now(); busyAge = 0;
     let budget = fallback ? FALLBACK_CHUNK : CHUNK;
     try {
       gl.bindBuffer(gl.COPY_READ_BUFFER, null);
