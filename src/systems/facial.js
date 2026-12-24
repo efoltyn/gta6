@@ -249,6 +249,8 @@
       }
       if (best && headPoint(best, st.tgt)) return true;
     }
+    // (he looks at you as you come, and as you pass, and does not look away)
+    if (rig.faceRest && rig.faceRest.tic === "stare" && CBZ.player && CBZ.player.pos && !rig._facePlayer) { const X = CBZ.player.pos, q = (X.x - mx) * (X.x - mx) + (X.z - mz) * (X.z - mz); if (q < 196 && q > 0.01 && headPoint(CBZ.player, st.tgt)) return true; }
     // the player, when he is near and in front (or is the one being talked to)
     const P = CBZ.player && CBZ.player.pos;
     if (P && !rig._facePlayer) {
@@ -366,6 +368,10 @@
         shape = "n";
       }
     }
+    const tic = rig.faceRest.tic; if (tic && !speaking && (mood === "worn" || mood === "hard")) {
+      if (now >= (st.ticT || 0)) { st.ticOn = !st.ticOn; st.ticT = now + (tic === "mutter" ? (st.ticOn ? 2200 + Math.random() * 3800 : 900 + Math.random() * 1800) : st.ticOn ? 260 : 1600 + Math.random() * 4200); st.ticS = Math.random() < 0.5 ? -1 : 1; }
+      if (st.ticOn && tic === "mutter") { st.murmur += dt * 13; open = 0.002 + 0.015 * Math.max(0, Math.sin(st.murmur) * Math.cos(st.murmur * 0.37 + 0.6)); shape = "n"; }      // (to nobody)
+    }
     if (mood === "angry" && (rig.punchT > 0 || rig.kickT > 0)) { shape = "snarl"; open = Math.max(open, 0.006); }
     st.open = damp(st.open, open, speaking ? 45 : 12, dt);
     st.browY = damp(st.browY, M.browY + (speaking ? 0.002 * Math.sin(now * 0.004) + (part && part.kind === "ask" ? 0.008 : 0) : 0), 8, dt);
@@ -410,6 +416,11 @@
         else if (k === "grieve") { st.gx = 0.24 * Math.min(1, u * 2); st.gy = Math.sin(u * 2.6) * 0.09; }
         else if (k === "threaten" || k === "stop") st.gx = 0.10 * env(0, 0.4) - 0.05;
         else st.gx = 0.10 * env(0.05, 0.42) + 0.06 * env(1.0, 0.4);
+        neck.rotation.x += st.gx; neck.rotation.y += st.gy; neck.rotation.z += st.gz;
+      }
+      if (tic && st.ticOn && !part && (mood === "worn" || mood === "hard")) {
+        if (tic === "twitch") { const q = Math.max(0, Math.min(1, (st.ticT - now) / 260)), e = Math.sin(q * Math.PI); st.gy = st.ticS * 0.20 * e; st.gz = -st.ticS * 0.12 * e; }
+        else if (tic === "mutter") { st.gx = 0.10 + 0.045 * Math.sin(st.murmur * 0.31); st.gy = 0.10 * Math.sin(st.murmur * 0.13); }
         neck.rotation.x += st.gx; neck.rotation.y += st.gy; neck.rotation.z += st.gz;
       }
       neck.rotation.x += st.addPitch;
