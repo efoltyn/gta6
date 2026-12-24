@@ -56,7 +56,8 @@
   function Nerve() {
     this._cbBang = this._cbShoveT = this._cbNear = this._cbSig = this._cbThreatT = this._cbThreatAt = this._cbHeardT = this._cbBangAt =
     this._cbAfterX = this._cbAfterZ = this._cbConfrontT = this._leavePath = this._leaveRouted = this._cbW = this._cbWT = this._cbWDone =
-    this._cbWAt = this._cbRing = this._cbGo = this._cbStill = this._cbRad = this._cbFilm = this._cbStay = this._cbLook = this._cbGoT = undefined;
+    this._cbWAt = this._cbRing = this._cbGo = this._cbStill = this._cbRad = this._cbFilm = this._cbStay = this._cbLook = this._cbGoT =
+    this._cbDuck = this._cbFroze = this._cbHelp = this._cbKnee = undefined;
   }
   const nerveOf = function (p) { return p._cbRec || (p._cbRec = new Nerve()); };
   const W = typeof window !== "undefined" ? window : globalThis.window;
@@ -590,7 +591,7 @@
     // bare fists: whoever would have run from it, or cringed, stands and watches
     // (who he is still decides whether he calls it in)
     const fists = kind === "assault" && perp && (isPlayerActor(perp) ? playerWeapon() === "none" : !armedOf(perp));
-    const bang = _crimeOpts.loud >= 48;
+    const lies = RINGS.some(function (F) { return F.down && !F.over && t - F.t0 < 1 && Math.hypot(F.x - x, F.z - z) < 6; }), bang = _crimeOpts.loud >= 48 && !lies;      // (a man fallen, or run down, is no shooting: gather, above)
     if (fists) blow(perp, null, x, z);
     else if (bang) for (const F of RINGS) F.over = true;       // (a gun: nobody stands round that)
     _crimeInfo.x = x; _crimeInfo.z = z; _crimeInfo.perp = perp;
@@ -606,6 +607,7 @@
         w.cancelled = false; w.reportAt = null;
       }
       const wd = Math.hypot(p.pos.x - x, p.pos.z - z);
+      if (lies) { if (w.response !== "intervene" && w.response !== "ignore") w.response = "watch"; if (w.perp) p.mem = w.perp; p.witnessType = kind; p.witnessSev = Math.max(p.witnessSev || 0, am); continue; }
       if (fists && w.response !== "intervene" && w.response !== "ignore" && wd > 0.5) w.response = "watch";      // (callers phone from the ring)
       // a gun going off twenty metres away is nothing to film, or to walk on past
       else if (bang && wd < 22 && (w.response === "film" || w.response === "ignore" || w.response === "cheer" || w.response === "report") && archOf(p) === "pedestrian") w.response = "flee";
@@ -837,9 +839,58 @@
     for (const F of RINGS) if (!F.over && t - F.t < RING_FRESH && t >= F.t && Math.hypot(F.x - x, F.z - z) < 16) return true;
     return false;
   }
+  /* SOMEBODY CAME DOWN OFF A ROOF, OR A CAR HIT HIM. No gun, nobody to run from:
+     the street ran all the same, two seconds late, from a man lying in the road.
+     What people do: duck at the thud, stand a moment, look; whoever is
+     right beside him goes back a step or two; then they come in and stand in an arc three to five
+     metres off. One goes down on a knee beside him, one gets on the phone. They stay a quarter of a minute
+     and go their ways one by one. (The ring of a fight, above, with a man lying in it.) */
+  const AID = [];
+  function gather(x, z, victim, o) {
+    const peds = CBZ.cityPeds || [], t = now(), F = ringOf(x, z, null, victim), near = [];
+    if (F.down && t - F.t0 > 0.5) { F.t = t; return F.n; }
+    F.down = true; F.over = false; F.x = x; F.z = z; F.by = null; F.at = -1;
+    for (let i = 0; i < peds.length; i++) {
+      const p = peds[i]; if (!p || p === victim || p.dead || p.rage || p.ko > 0 || p.surrender || !p.pos || Math.abs((p.pos.y || 0) - ((o && o.y) || 0)) > 3) continue;
+      const d = Math.hypot(p.pos.x - x, p.pos.z - z); if (d > 22 || (d > 13 && hash01(p, 0x6A11 + ((x + z) | 0)) > 0.6)) continue;
+      if (!watch(p, x, z, null, victim)) continue;
+      const q = nerveOf(p), h = hash01(p, 0x6A12);
+      q._cbRad = 2.9 + h * 2.3; q._cbFilm = q._cbFilm && d > 4; q._cbStay = 11 + hash01(p, 0x6A13) * 12;
+      q._cbLook = t + 0.1 + Math.min(0.7, d / 30) + h * 0.35;                    // the thud: a tenth of a second beside him
+      q._cbDuck = d < 7 ? 0.28 + 0.2 * h : 0; q._cbFroze = 0.5 + 1.3 * hash01(p, 0x6A14); q._cbHelp = 0;
+      p._cbUntil = Math.max(p._cbUntil, t + q._cbStay);
+      near.push({ p: p, d: d + (p.gang ? 6 : 0) + (p.aggr || 0) * 5 });
+    }
+    near.sort(function (a, b) { return a.d - b.d; });
+    if (near[0] && near[0].d < 16) { nerveOf(near[0].p)._cbHelp = 1; nerveOf(near[0].p)._cbRad = 2; nerveOf(near[0].p)._cbFilm = false; AID.push({ p: near[0].p, F: F, v: victim, t: 0, at: 0 }); }
+    if (near[1] && !(o && o.quiet)) { nerveOf(near[1].p)._cbHelp = 2; nerveOf(near[1].p)._cbFilm = false; AID.push({ p: near[1].p, F: F, v: victim, t: 0, at: 0 }); }
+    return near.length;
+  }
+  // where he LIES: thrown, his root is where his soles would be, a leg's length from his chest
+  function lyingAt(v, out) {
+    const c = v && v.char, e = c && c.neck && c.neck.matrixWorld && (v._ragActive || v.dead) ? c.neck.matrixWorld.elements : null, h = e && c.parts && c.parts.ll ? c.parts.ll.matrixWorld.elements : null, p = posOf(v);
+    if (h && p && Math.abs(e[12] - p.x) + Math.abs(e[14] - p.z) < 5) { out.x = e[12] * 0.6 + h[12] * 0.4; out.z = e[14] * 0.6 + h[14] * 0.4; } else if (p) { out.x = p.x; out.z = p.z; }
+    return out;
+  }
+  // the one on his knee and the one with the phone, every frame, until they are done or something else has them
+  function tickAid(dt) {
+    for (let i = AID.length - 1; i >= 0; i--) {
+      const A = AID[i], p = A.p, q = nerveOf(p); A.t += dt;
+      const mine = !p.dead && p._cbResp === "watch" && q._cbRing === A.F && !(p.ko > 0) && !p.rage, up = A.v && !A.v.dead && !(A.v.ko > 0) && !A.v._ragActive && !(A.v._bf && A.v._bf.on) && !(A.v._phys && A.v._phys.down > 0);
+      const done = !mine || up || A.t > 40 || (A.at && A.t - A.at > (q._cbHelp === 1 ? 13 : 9));
+      if (q._cbHelp === 1 && !done) { if (A.at && p.char && p.char.kneelB > 0.9 && !p.char.pose) p.char.pose = "tend"; else if (!A.at && q._cbKnee) { A.at = A.t; try { CBZ.moves.kneel(p, { look: { x: A.F.x, z: A.F.z } }); } catch (e) { /* he stands by him */ } } }
+      if (q._cbHelp === 2 && !done && !A.at && A.t > q._cbFroze + 1.4 && p.state === "idle") { A.at = A.t; p._onCall = true; }
+      if (!done) continue;
+      AID.splice(i, 1); p._onCall = q._cbHelp === 2 ? false : p._onCall;
+      if (q._cbHelp === 1 && q._cbKnee) { if (p.char && p.char.pose === "tend") p.char.pose = null; if (!p.dead && CBZ.moves && CBZ.moves.kneel) { try { CBZ.moves.kneel(p, false); } catch (e) { /* he is up */ } } }
+      q._cbHelp = 0; q._cbKnee = false; q._cbStill = now() + 1.4;
+    }
+  }
+  if (CBZ.onUpdate) CBZ.onUpdate(35.91, function (dt) { if (AID.length) tickAid(dt); });
   // where it is now: between the two of them, as long as they are at each other
   function ringPlace(F, t) {
     if (F.at === t) return; F.at = t;
+    if (F.down) { lyingAt(F.victim, F); return; }
     const a = posOf(F.by), b = posOf(F.victim), up = a && !F.by.dead;
     if (up && b && Math.hypot(a.x - b.x, a.z - b.z) < 4.5) { F.x = (a.x + b.x) / 2; F.z = (a.z + b.z) / 2; }
     else if (b) { F.x = b.x; F.z = b.z; }                 // (one of them has walked off: they look at who is lying there)
@@ -870,9 +921,20 @@
   function tickWatch(p, t) {
     const F = nerveOf(p)._cbRing, by = F && F.by;
     // a gun in it is not a fist fight any more: whatever the guns' own rules say
-    if (!F || F.over || (by && armedOf(by) && !by.dead) || (p.fear || 0) > 8.5) { endWatch(p); return false; }
+    if (!F || F.over || (by && armedOf(by) && !by.dead) || (!F.down && (p.fear || 0) > 8.5)) { endWatch(p); return false; }
     if (t < nerveOf(p)._cbLook) return false;                       // (it has not reached him yet: he walks on)
     ringPlace(F, t);
+    const q = nerveOf(p);
+    if (F.down) {
+      if (q._cbDuck > 0) { p.poseCower = Math.max(p.poseCower || 0, q._cbDuck); q._cbDuck = 0; q._cbStill = t + (Math.hypot(p.pos.x - F.x, p.pos.z - F.z) < 2.6 ? 0.22 : q._cbFroze); EXEC.stop(p); }
+      else if (q._cbFroze && !(q._cbStill >= q._cbLook)) q._cbStill = Math.max(q._cbStill, q._cbLook + q._cbFroze);
+      if (q._cbHelp === 1 && t > q._cbLook + q._cbFroze + 0.6) {
+        const dx = p.pos.x - F.x, dz = p.pos.z - F.z, d = Math.hypot(dx, dz) || 0.01;
+        if (q._cbKnee || d < 0.95) { if (!q._cbKnee) { EXEC.stop(p); q._cbKnee = true; } p.speed = 0; p.state = "idle"; p.pause = Math.max(p.pause || 0, 0.6); return true; }
+        p.state = "walk"; p.pause = 0; p.path = null; p.finalGoal = null; order(p, F.x + dx / d * 0.72, F.z + dz / d * 0.72, (p.baseSpeed || 1.5) * 1.5, 0.12);
+        return true;
+      }
+    }
     if (p.chatT > 0) p.chatT = 0;                          // (whoever was talking stops talking: peds.js keeps a talker where he is)
     const dx = p.pos.x - F.x, dz = p.pos.z - F.z, d = Math.hypot(dx, dz) || 0.01, want = nerveOf(p)._cbRad, off = d - want;
     if (!nerveOf(p)._cbGo && (off > 1.2 || off < -0.7) && t > nerveOf(p)._cbStill) { nerveOf(p)._cbGo = true; nerveOf(p)._cbGoT = t; }
@@ -986,7 +1048,7 @@
     }
     // 4) a held reaction plays out; then its follow-up (cower → flee, flee → call)
     if (p._cbResp === "watch") {
-      const F = nerveOf(p)._cbRing; if (F) p._cbUntil = Math.max(p._cbUntil, F.t + nerveOf(p)._cbStay);       // (as long as there are blows, and a while)
+      const F = nerveOf(p)._cbRing; if (F) p._cbUntil = Math.max(p._cbUntil, (F.down ? F.t0 : F.t) + nerveOf(p)._cbStay);       // (as long as there are blows, and a while)
       if (holding(p, t)) return tickWatch(p, t);
       endWatch(p); return false;
     }
@@ -1525,7 +1587,7 @@
   CBZ.cityBrain = {
     adopt: adopt, release: release, reset: reset, update: update,
     exec: EXEC, crime: crime, hearBang: hearBang, think: think, threat: threat, perform: perform, respond: respond,
-    watch: watch, unwatch: endWatch, blow: blow, fistsAt: fistsAt, retaliate: retaliate, harmOf: harmOf, holster: holster, unholster: unholster, gunGate: gunGate, fistsOnly: fistsOnly, quarrel: quarrel, ordinary: ordinary, drawsFor: drawsFor,
+    watch: watch, gather: gather, unwatch: endWatch, blow: blow, fistsAt: fistsAt, retaliate: retaliate, harmOf: harmOf, holster: holster, unholster: unholster, gunGate: gunGate, fistsOnly: fistsOnly, quarrel: quarrel, ordinary: ordinary, drawsFor: drawsFor,
     dismiss: dismiss, homeOf: homeOf,
     grudge: grudge, feud: feud,
     memberDown: memberDown, broken: broken, moraleOf: moraleOf,
