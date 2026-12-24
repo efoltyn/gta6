@@ -1577,6 +1577,38 @@
   }
   CBZ.cityHullShove = shoveCars;
 
+  /* A HOUSE IN THE WAY. The hull against a wall used to stand there with its
+     tracks turning; now its weight and its speed go into the wall
+     (structural.js ram -> collapse.js): it comes through, slower, or the wall
+     holds it. The house ahead, and the one the gun has been lying on for half
+     a second, are cut beforehand so they open at the touch. */
+  function throughWalls(rec, fx, fz, dt, throttle) {
+    const S = CBZ.structure;
+    if (!S || !S.ram) return;
+    const hit = rec._wallHit, sg = rec.v < 0 ? -1 : 1, dx = fx * sg, dz = fz * sg, v = Math.abs(rec.v);
+    rec._ramT = (rec._ramT || 0) - dt;
+    if (hit && hit.count && v > 0.8 && -(hit.nx * dx + hit.nz * dz) > 0.45 && !(hit.col && (hit.col.post || hit.col.pushProp))) {
+      if (rec._ramT <= 0) {
+        rec._ramT = 0.09;
+        const V = unitOf(rec), m = V && V.def && V.def.stats && V.def.stats.mass, kg = m > 0 ? (m < 200 ? m * 1000 : m) : rec.kind === "tank" ? 62000 : 18000;
+        const l = (rec.footL || 7) * 0.5;
+        let k = 0;
+        try { k = S.ram(rec.pos.x + dx * l, rec.pos.y, rec.pos.z + dz * l, dx, dz, { mass: kg, v: v, w: rec.footW || 3, h: (rec.dims && rec.dims.height) || 2.6, byPlayer: true }); } catch (e) { k = 0; }
+        if (k > 0 && k < 1) { rec.v *= k; if (CBZ.shake) CBZ.shake(0.9); }
+        else if (!k) rec.v *= 0.8;                     // it holds: the hull is stopped, the engine leans on it
+      }
+    }
+    rec._cutT = (rec._cutT || 0) - dt;
+    if (rec._cutT > 0) return;
+    rec._cutT = 0.3;
+    if (v > 1.5) { S.aimAt(rec.pos.x, rec.pos.y + 1.2, rec.pos.z, dx, 0, dz, 10 + v * 3); return; }
+    const p = fireMode(weaponOf(rec)) === "cannon" ? armorCrosshairPoint(rec, _aimPt) : null;
+    if (!p) return;
+    const L = S.lotAt ? S.lotAt(p.x, p.z, 1) : null;
+    if (L && L === rec._laid) S.aimAt(rec.pos.x, rec.pos.y + 2.2, rec.pos.z, p.x - rec.pos.x, p.y - rec.pos.y - 2.2, p.z - rec.pos.z, 330);
+    rec._laid = L;
+  }
+
   // ---- the ground-drive integration. Order 11.6 = just past the car sim (11)
   //      and before the aircraft sim (12). Owns rec.group + the player transform
   //      while armor is set. Zero per-frame allocation (scratch is hoisted).
@@ -1643,6 +1675,7 @@
     rec.pos.x += fx * rec.v * dt;
     rec.pos.z += fz * rec.v * dt;
     if (CBZ.cityCollideVehicle) { try { CBZ.cityCollideVehicle(rec); } catch (e) {} }
+    throughWalls(rec, fx, fz, dt, throttle);
     clampToCity(rec.pos, rec.footW * 0.5);
     const gy = floorY(rec.pos.x, rec.pos.z, rec.pos.y);
     rec.pos.y = gy;

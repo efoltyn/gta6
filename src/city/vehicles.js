@@ -7850,6 +7850,7 @@
           continue;
         }
       }
+      if (isArmor && c.debris && !c.fencePanel && c.y1 != null && c.y1 - (span.feet == null ? 0 : span.feet + 0.9) < 2.2) continue;      // a hull goes over the bricks it brought down
       if (Cr && (Cr.a || Cr.p) && c.y1 != null && c.y1 - (span.feet == null ? 0 : span.feet + 0.9) < 0.5) continue;      // going over it: what tripped it is under it now
       if (Cr && Cr.post === c) { post = c; continue; }        // the pole it is wrapped round stands in its own notch
       _vcCand[n++] = c;
@@ -8818,7 +8819,8 @@
     if (own && CBZ.cityRankEvent) CBZ.cityRankEvent("crash", { speed: ebs, hard: hard, catastrophic: ebs >= CP.TOTAL, wall: true, car: car });
     // the wall takes the same blow: by its energy, so a loaded truck goes where a hatchback scuffs
     if (E > 160 && CBZ.cityDamageBuilding) after("car.wall", () => CBZ.cityDamageBuilding(px, (CBZ.floorAt ? CBZ.floorAt(px, pz) : 0) + 1.0, pz, E > 650 ? 1.4 : 0.8, { glass: false }));
-    if (E > 650 && CBZ.cityBreach) after("car.breach", () => CBZ.cityBreach(px, pz, Math.min(2.6, 1.6 + E / 3000)));
+    // (a car goes into a wooden house, a loaded truck through brick: city/collapse.js ram)
+    if (E > 90 && !pole && !trip && CBZ.structure && CBZ.structure.ram) { const d = vehicleDims(car), m = A.m, y0 = car.pos.y || 0; after("car.ram", () => CBZ.structure.ram(px, y0, pz, nx, nz, { mass: m, v: vn, w: +d.width || 1.9, h: +d.height || 1.5, push: 0, byPlayer: own })); }
     return vn;
   }
   // scraping along it: sparks, a screech, a line down the paint

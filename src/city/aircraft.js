@@ -1519,6 +1519,8 @@
     r.add(m.group);
     if (missiles.indexOf(m) < 0) missiles.push(m);
     missileStats.launched++;
+    // (what it is going to hit is cut while it flies: city/collapse.js prepare)
+    if (type !== "aam" && !m.seek && CBZ.structure && CBZ.structure.aimAt) { try { CBZ.structure.aimAt(fx, fy, fz, m.dir.x, m.dir.y, m.dir.z, 420); } catch (e) {} }
     if (CBZ.sfx && !(opts && opts.silent)) {
       if (type === "shell") {
         CBZ.sfx("tank_cannon", byPlayer ? undefined : { dist: CBZ.camera ? Math.hypot(fx - CBZ.camera.position.x, fy - CBZ.camera.position.y, fz - CBZ.camera.position.z) : 40, ghost: true });

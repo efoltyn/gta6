@@ -711,14 +711,22 @@
     if (clipDirty && CBZ.markCollidersDirty) CBZ.markCollidersDirty();
   }
 
-  function markBuildingDown(lot, b) {
+  /* `stands`: the building was CUT by its first hit (city/collapse.js swap): its
+     pieces draw it now, so everything hung on the old shell lets go exactly as
+     for one that fell, but it is standing. Its lot is not demolished and its
+     own boxes are not torn out. (It was marked fallen here: from the first
+     shell on the ledger no longer knew the lot, no second hit counted, it
+     could never be condemned, and a wall one piece of which was gone lost its
+     box along the whole front.) */
+  function markBuildingDown(lot, b, stands) {
     const r = resolveDownPair(lot, b);
     const key = r.realB || r.b || r.lot;
     const already = key ? _downNotified.has(key) : false;
-    if (r.lot) { r.lot.demolished = true; _downLots.add(r.lot); }
-    if (r.b) { r.b._tornDown = true; r.b._down = true; _downBuildings.add(r.b); }
+    if (r.lot) { if (!stands) r.lot.demolished = true; _downLots.add(r.lot); }
+    if (r.b) { if (!stands) r.b._tornDown = r.b._down = true; _downBuildings.add(r.b); }
     if (r.realB && r.realB !== r.b) {
-      r.realB._tornDown = true; r.realB._down = true; _downBuildings.add(r.realB);
+      if (!stands) r.realB._tornDown = r.realB._down = true;
+      _downBuildings.add(r.realB);
     }
     if (r.grp && r.grp.userData) r.grp.userData._cbzDown = true;
     clearBuildingBreaches(r.b, r.realB);

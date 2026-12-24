@@ -264,7 +264,7 @@
     if (TABLE[f.id]) { TABLE[kind] = TABLE[f.id]; return TABLE[f.id]; }
     const vis = Math.max(0.5, f.visPower);
     const row = I.define(f.id, {
-      power: vis, radius: f.R / vis, charge: f.W, shaped: f.shaped, jetPen: f.shaped ? f.jet : 0,
+      power: vis, radius: f.R / vis, struct: 6, charge: f.W, shaped: f.shaped, jetPen: f.shaped ? f.jet : 0,
       pen: f.conc > 0 ? Math.round(f.conc * 3) : f.shaped ? 2 : 1, fire: f.W >= 20 ? 0.3 : 0.1,
       fx: f.W >= 50 ? "heavy" : "blast", quake: f.W >= 80 ? Math.min(4, 0.4 * Math.cbrt(f.W)) : 0,
     });
@@ -792,7 +792,7 @@
       shaped: row.shaped, jetPen: row.jetPen, ordnance: row.id });
 
     let surface = null;
-    if (!opts.noDamage && !opts.airburst && !opts.noWallCarve && W > 0 && row.charge > 0 &&
+    if (!opts.noDamage && !opts.airburst && !opts.noWallCarve && W >= 0.3 && row.charge > 0 &&
         (row.pen > 0 || row.shaped) && row.struct >= 6 && row.id !== "nuke" && CBZ.structure && CBZ.structure.impactSurface) {
       const tS = performance.now();
       // (a tank's round brings its speed as well: a third of it goes into the wall)

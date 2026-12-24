@@ -136,6 +136,7 @@
 
   function isTargetBuildingDown(j) {
     if (!j) return false;
+    if (CBZ.collapse && CBZ.collapse.stands && CBZ.collapse.stands(j.x, j.y, j.z)) return false;      // cut, and standing: its pieces take it
     const r = Math.max(1.2, j.search || 4);
     let best = null, bestD = r * r;
     if (CBZ.queryCollidersNear) {

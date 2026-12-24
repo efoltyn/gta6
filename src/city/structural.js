@@ -481,6 +481,22 @@
     return best;
   };
 
+  /* A MACHINE AGAINST A HOUSE. (x, z) where its nose is, (dx, dz) the way it
+     goes; o = { mass kg, v m/s, w, h m, byPlayer, push }. The share of its speed
+     it keeps, or 0: the wall holds it (or is not ready to go yet). */
+  S.ram = function (x, y, z, dx, dz, o) {
+    if (!inCity() || !CBZ.collapse || !CBZ.collapse.ram) return 0;
+    const lot = lotAt(x + dx * 0.4, z + dz * 0.4, 0.9);
+    if (!lot || !collapsible(lot)) return 0;
+    const k = CBZ.collapse.ram(lot.building, { x: x, y: y, z: z }, dx, dz, { w: o.w, h: o.h, mass: o.mass / 1000, v: Math.abs(o.v), push: o.push });
+    if (!(k > 0) || k === 1) return k || 0;
+    const rec = recFor(lot);
+    rec.cutMesh = true;
+    S.hit(x, y + 1, z, Math.min(9, 0.9 * Math.sqrt(0.0005 * o.mass * o.v * o.v / 100 + 1)), { kind: "ram", lot: lot, dirx: dx, dirz: dz, byPlayer: !!o.byPlayer, cutMesh: true });
+    if (CBZ.cityEvent) { try { CBZ.cityEvent("explosion", { x: x, z: z, panic: 6, damage: 6 }, { silent: true, noWanted: true }); } catch (e) {} }
+    return k;
+  };
+
   function recFor(lot) {
     let rec = ledger.get(lot);
     // A lot demolition.js has REBUILT (its rebuild calendar clears
