@@ -165,11 +165,12 @@
   };
   // (a walker with a body is one of those the crowd store found out in the street: he counts once)
   function counted(r) { let dead = r.n, hurt = 0, spare = 0, top = null; for (const k in r.crowds) { const M = r.crowds[k]; dead += M.dead | 0; hurt += M.hurt | 0; spare += M.spare | 0; if (!top || (M.dead | 0) > (top.dead | 0)) top = M; } return { dead: dead + Math.max(0, r.street - spare), hurt: hurt, top: top }; }
+  const commas = function (n) { return String(n).replace(/\B(?=(\d{3})+$)/g, ","); };      // (toLocaleString loads a language the first time: a spike in the very frame)
   function listing(names, total) {
     const L = names.slice().sort(function (a, b) { return b.rank - a.rank; }).map(function (q) { return q.name; });
-    if (!L.length) return total === 1 ? "1 person" : total.toLocaleString("en-US") + " people";
+    if (!L.length) return total === 1 ? "1 person" : commas(total) + " people";
     if (total <= ALL_UP_TO && L.length >= total) { L.length = total; return total === 1 ? L[0] : L.slice(0, -1).join(", ") + " and " + L[total - 1]; }
-    const k = Math.min(2, L.length, total - 1), m = total - k; return L.slice(0, k).join(", ") + " and " + m.toLocaleString("en-US") + (m === 1 ? " other" : " others");
+    const k = Math.min(2, L.length, total - 1), m = total - k; return L.slice(0, k).join(", ") + " and " + commas(m) + (m === 1 ? " other" : " others");
   }
   function speak(r, last) {
     const c = counted(r), fresh = c.dead - r.said, who = listing(r.names, c.dead); if (!c.dead && !c.hurt) return;

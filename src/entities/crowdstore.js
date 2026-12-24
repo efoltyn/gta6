@@ -471,7 +471,7 @@
   /* HE HAD A NAME. A man in the street is somebody of that town (city/residents.js), and is dead there too.
      (Under a nuclear bomb the homes are asked: the street's dead are among theirs.) */
   function nameOf(E, G, r) {
-    const RS = CBZ.residents; if (!RS || E.names.length >= 40 || E.family === "nuke" && E.est) return;
+    const RS = CBZ.residents; if (!RS || E.names.length >= 40 || E.family === "nuke") return;
     const L = CBZ.crowdGPU && CBZ.crowdGPU.lookOf ? CBZ.crowdGPU.lookOf(S.look[r]) : null, g = L ? (L.build === "f" ? "f" : "m") : null;
     try { const q = RS.passer(S.wx[r], S.wz[r], r + E.id * 7.3, g); if (q && q.name) { q.bury(); E.names.push({ name: q.name, rank: 0 }); } } catch (e) {}
   }
@@ -880,21 +880,18 @@
     return 0;
   }
   function ringOf(d, T) { for (let i = 0; i < RING_NAMES.length; i++) if (d <= T[RING_NAMES[i]]) return i; return 6; }
-  // the people under the rings who are no body and no row just now: by their homes (city/residents.js)
-  function estimate(x, z, fireR, T) {
-    if (!CBZ.residents) return null;
-    const q = CBZ.residents.fall(x, z, T.psi1, { fireR: fireR });
-    return q.population > 0 ? { city: q.town, population: q.population, dead: q.dead, hurt: q.hurt, out: q.out, names: q.names } : null;
-  }
   function nuke(x, z, o) {
     o = o || {};
     const fireR = o.fireR > 0 ? o.fireR : 126;
     const T = rings(fireR);
-    const est = estimate(x, z, fireR, T);
     const E = newEvent("nuclear blast", x, z, null, { byPlayer: !!o.byPlayer, by: o.by || null });
     E.rings = [0, 0, 0, 0, 0, 0];
-    E.est = est; E.city = est && est.city ? est.city : null;
-    if (!E.place) E.place = o.place || E.city || null;
+    // the people who are no body and no row just now, by their homes (city/residents.js): some frames on, and then it is reported
+    if (CBZ.residents) { E.pending = true; CBZ.residents.fall(x, z, T.psi1, { fireR: fireR }, function (q) {
+      E.pending = false; E.t1 = CLOCK - 2; if (!(q.population > 0)) return;
+      E.est = q; E.city = q.town || null; if (!E.place) E.place = E.city;
+    }); }
+    if (!E.place) E.place = o.place || null;
     const ev = { event: E, byPlayer: !!o.byPlayer, by: o.by || null, fromX: x, fromZ: z };
     const salt = SEQ++;
     let dead = 0, hurt = 0;
@@ -912,7 +909,7 @@
     });
     panic(x, z, T.psi1 * 1.6, { secs: 20 });
     E.t1 = CLOCK - 2;                          // report at once
-    return { dead: dead, hurt: hurt, rings: E.rings.slice(), est: est, event: E.id };
+    return { dead: dead, hurt: hurt, rings: E.rings.slice(), event: E.id };
   }
 
   /* a round lands on a row: a head shot or a second hit kills; a body shot
@@ -1498,6 +1495,7 @@
     for (let i = 0; i < EVENTS.length; i++) {
       const E = EVENTS[i];
       if (E.closed) continue;
+      if (E.pending) continue;
       const idle = CLOCK - E.t1;
       const M_dead = deadOf(E);
       // the first word needs two dead or five hurt (one killing is the

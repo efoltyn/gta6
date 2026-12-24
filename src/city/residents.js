@@ -17,7 +17,8 @@
        alive(home, i)        and living
        empty(x, z)           a house whose people are all dead
        lost(id)              the flat or house with that id has nobody left
-       fall(x, z, R, pk, o)  a blast: pk(metres) is what it kills -> { dead, out, population, names, town }
+       fall(x, z, R, o, tell) a charge kills whoever is in within R; o.fireR: a nuclear bomb of that fireball.
+                             -> { dead, hurt, out, population, names, town }, or tell() gets it some frames on
        down(b, o)            a building has come down on whoever was in
        died(id, name)        one of them, by himself
        passer(x, z, k, g)    somebody of this town who is out in the street now
@@ -127,14 +128,19 @@
 
   /* whoever of a home has a body just now is not asked here: the blast finds the body. (home id -> names) */
   function bodies() { const m = new Map(), L = CBZ.fitoutTenants ? CBZ.fitoutTenants() : []; for (const p of L) { const id = p && p._home && p._home.id; if (id) { const a = m.get(id); if (a) a.push(p.name); else m.set(id, [p.name]); } } return m; }
-  function reap(e, L) {
-    const W = book(), B = bodies(), met = CBZ.game.cityNeighbours || {}, top = [], hr = e.h, day = e.d; let dead = 0, hurt = 0, out = 0, population = 0, town = null, td = 1e18; const by = {};
+  /* What it killed is written down at once (e); who that was, how many and their names is read off the homes, and a
+     homes' list of nine thousand is read over some frames (jobs, below). So only what came BEFORE it is asked. */
+  function reap(e, L) { const it = reapSteps(e, L); let q = it.next(); while (!q.done) q = it.next(); return q.value; }
+  function* reapSteps(e, L) {
+    const now = book(), W = { graves: now.graves, fallen: now.fallen.slice() }; let seen = 0; now.fallen.push(e); if (now.fallen.length > 200) now.fallen.shift();
+    const B = bodies(), met = CBZ.game.cityNeighbours || {}, top = [], hr = e.h, day = e.d; let dead = 0, hurt = 0, out = 0, population = 0, town = null, td = 1e18; const by = {};
     const downs = W.fallen.filter(function (o) { return o.k === "b"; }); let away = null;      // (of twenty-four people, how many are out at this hour)
     const note = function (h, i, d) {
       const q = { h: h, i: i, d: d, rank: met[h.id] && met[h.id].met ? 4 : 0 }, z = top[top.length - 1];
       if (top.length < 6 || q.rank > z.rank || q.rank === z.rank && d < z.d) { top.push(q); top.sort(function (a, b) { return b.rank - a.rank || a.d - b.d; }); if (top.length > 6) top.pop(); }
     };
     for (const h of L) {
+      if (++seen % 16 === 0) yield;
       const d = Math.hypot(h.x - e.x, h.z - e.z); if (d < td) { td = d; town = h.town; }
       population += h.n; const has = B.get(h.id); if (e.k === "c" && (has || h.kind === "flat" || h.kind === "metro")) continue;      // (a charge in a hall is not the whole block; and who is seen in there is hit as a body)
       if (h.kind === "metro" && e.k === "n" && !W.graves[h.id] && !downs.some(function (o) { return Math.abs(h.bx - o.x) < 1.5 && Math.abs(h.bz - o.z) < 1.5; })) {
@@ -151,16 +157,26 @@
         note(h, i, d);
       }
     }
-    if (dead) { W.fallen.push(e); if (W.fallen.length > 200) W.fallen.shift(); }
+    if (!dead) { const i = now.fallen.indexOf(e); if (i >= 0) now.fallen.splice(i, 1); }
     let bt = null; for (const k in by) if (!bt || by[k] > by[bt]) bt = k;
     return { dead: dead, hurt: hurt, out: Math.round(out), population: population, town: nowNamed(bt || town), names: top.map(function (q) { return { name: who(q.h, q.i).name, rank: q.rank }; }).filter(function (q) { return q.name; }) };
   }
   // (a town may have been given another name since: frontier/land.js rename)
   function nowNamed(t) { const i = F && F.places ? F.places.findIndex(function (p) { return p[0] === t; }) : -1, q = i >= 0 && F.towns && F.towns[i]; return q && q.name || t; }
   const round = function (n) { return Math.round(n * 10) / 10; };
-  function fall(x, z, R, o) {
+  const under = function (x, z, R) { return HOMES.filter(function (h) { return Math.abs(h.x - x) <= R && Math.abs(h.z - z) <= R; }); };
+  // (tell: a big one. It is called when everybody has been found, some frames from now)
+  const jobs = [];
+  if (CBZ.onAlways) CBZ.onAlways(41.97, function () {
+    const j = jobs[0]; if (!j) return; if (j.W !== book()) { jobs.shift(); return; }
+    if (work) { if (work.next().done) work = null; return; }
+    if (!j.it) { j.it = reapSteps(j.e, under(j.e.x, j.e.z, j.e.r)); return; }
+    const t = performance.now(); let q; do q = j.it.next(); while (!q.done && performance.now() - t < 2); if (q.done) { jobs.shift(); j.tell(q.value); }
+  });
+  function fall(x, z, R, o, tell) {
     o = o || {}; const e = { k: o.fireR > 0 ? "n" : "c", x: round(x), z: round(z), r: round(R), s: (book().fn = (book().fn | 0) + 1), h: round(hour()), d: today() }; if (o.fireR > 0) e.f = o.fireR;
-    return reap(e, build().filter(function (h) { return Math.abs(h.x - x) <= R && Math.abs(h.z - z) <= R; }));
+    if (tell) { start(); jobs.push({ e: e, W: book(), tell: tell }); return null; }
+    build(); return reap(e, under(x, z, R));
   }
   /* a building came down on them */
   function down(b, o) {
@@ -171,9 +187,10 @@
     return r;
   }
   /* SOMEBODY IN THE STREET is somebody of this town. k: any number that is his alone */
-  const taken = new Set();
+  const taken = new Set(); let here = null;
   function passer(x, z, k, gender) {
-    const L = build(); let t = null, bd = 1e18; for (let i = 0; i < L.length; i += 3) { const d = (L[i].x - x) * (L[i].x - x) + (L[i].z - z) * (L[i].z - z); if (d < bd) { bd = d; t = L[i].town; } }
+    const L = build(); let t = null, bd = 1e18; if (here && here.L === L && Math.hypot(here.x - x, here.z - z) < 60) { t = here.t; bd = here.bd; } else for (let i = 0; i < L.length; i += 3) { const d = (L[i].x - x) * (L[i].x - x) + (L[i].z - z) * (L[i].z - z); if (d < bd) { bd = d; t = L[i].town; } }
+    here = { L: L, x: x, z: z, t: t, bd: bd };
     if (bd > 9e6 || !L.length) return null; const W = book(), hr = hour(), day = today(), from = Math.floor(H(k, 11, 0x521) * L.length);
     for (let pass = 0; pass < 2; pass++) for (let q = 0; q < L.length; q++) {
       const h = L[(from + q) % L.length]; if (h.town !== t || h.kind === "metro" && q > 400) continue;
