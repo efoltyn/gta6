@@ -32,8 +32,12 @@
 
   net.isHost = function () { return net.active && net.id === net.hostId; };
   net.guest = function () { return net.active && net.id !== net.hostId; };
+  /* ON THE WAY IN (connect() until the welcome). The world is built meanwhile, not after:
+     "guest" when somebody is in the room already, so whoever builds asks noSim() and gets
+     the right answer before the server has said it. */
+  net.joining = null;                 // null | "guest" | "host"
   // suppress the local NPC/traffic/cop simulation? (guests render puppets instead)
-  net.noSim = function () { return net.guest(); };
+  net.noSim = function () { return net.active ? net.id !== net.hostId : net.joining === "guest"; };
 
   net.on = function (type, fn) { (net._handlers[type] = net._handlers[type] || []).push(fn); };
   net.onEv = function (sub, fn) { (net._evHandlers[sub] = net._evHandlers[sub] || []).push(fn); };
@@ -176,6 +180,7 @@
       net.feat = [];
       net.serverWorld = null;
       net.players.clear();
+      net.joining = null;
       emit(net._handlers, "_offline", {});
       if (was && CBZ.city && CBZ.city.note) CBZ.city.note("Disconnected from server, world is now local", 4);
     };
@@ -184,11 +189,14 @@
        socket (`reason`), and the generic one is the fallback the ws path has
        always had. This is the difference between "Connection failed." and
        "Nobody is holding room QK4T." */
-    sock.onerror = function () { opts.onError && opts.onError(sock.reason || "Connection failed."); };
+    sock.onerror = function () { refused(opts, sock.reason || "Connection failed."); };
   }
+
+  function refused(opts, why) { net.joining = null; if (opts && opts.onError) opts.onError(why); }
 
   net.connect = function (opts) {
     opts = opts || {};
+    net.joining = opts.first ? "host" : "guest";
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
     const url = opts.url || proto + "//" + location.host + "/ws";
     net.name = opts.name || "Stranger";
@@ -200,12 +208,12 @@
           maxPlayers: opts.maxPlayers, roomName: opts.roomName,
         }), opts);
       }).catch(function (e) {
-        opts.onError && opts.onError("Rooms are unavailable: " + e.message);
+        refused(opts, "Rooms are unavailable: " + e.message);
       });
       return;
     }
     let sock;
-    try { sock = new WebSocket(url); } catch (e) { opts.onError && opts.onError("Could not open a connection."); return; }
+    try { sock = new WebSocket(url); } catch (e) { refused(opts, "Could not open a connection."); return; }
     attach(sock, opts);
   };
 
@@ -220,13 +228,15 @@
         net.feat = m.feat || (m.server && m.server.feat) || [];
         net.serverWorld = m.world || (m.server && m.server.world) || null;
         net.active = true;
+        net.joining = null;
+        saidLast = ""; saidLoading = true;
         net.players.clear();
         for (const p of m.players || []) net.players.set(p.id, p);
         emit(net._handlers, "welcome", m);
         if (opts && opts.onWelcome) opts.onWelcome(m);
         break;
       case "deny":
-        if (opts && opts.onError) opts.onError(m.reason || "Join refused.");
+        refused(opts, m.reason || "Join refused.");
         emit(net._handlers, "deny", m);
         break;
       case "join":
@@ -264,48 +274,109 @@
     if (CBZ.city && CBZ.city.note) CBZ.city.note("You are now the world host", 3.5);
   }
 
-  // ---- own avatar state broadcast (12 Hz) ---------------------------------
-  const SEND_HZ = 12;
-  let sendAcc = 0;
+  /* ---- WHERE THE OTHERS ARE NOW ------------------------------------------
+     Everything that moves on somebody else's machine comes as places with the time they were
+     true at (his clock, m.n). It is drawn a little late, so that there is mostly a place on
+     both sides of the moment to go between. HOW late the line itself says: his own rhythm
+     and what all but the slowest messages take longer than the quickest (it was 160 ms for
+     players and 200 for people whatever the line, measured from when a message happened to
+     arrive, so every hiccup of the line was a hiccup of the man).
+       net.clock()         one a sender and a rhythm:  c.heard(m.n);  c.time() -> the moment to draw
+       net.track()         one a body:  k.push(m.n, place);  k.at(time, dt) -> place {x, y, z, h, s, v}
+     When a message is late he goes on as he went, a quarter of a second at the most; when it
+     comes the difference is walked off, never jumped, unless it is more than a few steps. */
+  net.clock = function () {
+    let off = null, iv = 60, late = 15, was = null, lag = null, t0 = 0;
+    return {
+      heard: function (n) {
+        const now = performance.now(), d = now - n;
+        if (off === null || d < off || Math.abs(d - off) > 5000) off = d; else off += (d - off) * 0.001;     // (two clocks drift)
+        const l = d - off; late = Math.max(4, late + (l > late ? 3.4 : -0.6));                                // (settles where six of seven are in time)
+        if (was !== null && n - was < 400) iv += (n - was - iv) * 0.1;
+        was = n;
+      },
+      time: function () {
+        const now = performance.now(), want = iv + Math.min(late, 220) + 6, dt = Math.min(100, now - t0); t0 = now;
+        lag = lag === null ? want : lag + Math.max(-dt * 0.05, Math.min(dt * 0.25, want - lag));              // (the clock he is drawn by runs a little faster or slower, it never leaps)
+        return now - (off || 0) - lag;
+      },
+      late: function () { return lag; },
+    };
+  };
+  const turnTo = function (a, b) { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
+  net.track = function () {
+    const q = [], out = { x: 0, y: 0, z: 0, h: 0, s: 0, v: 0 }; let shown = false, ran = false, ex = 0, ey = 0, ez = 0, eh = 0;
+    return {
+      last: function () { return q.length ? q[q.length - 1] : null; },
+      clear: function () { q.length = 0; shown = false; },
+      push: function (n, p) { p.n = n; q.push(p); if (q.length > 14) q.shift(); },
+      at: function (T, dt) {
+        const m = q.length; if (!m) return null;
+        let i = m - 1; while (i > 0 && q[i].n > T) i--;
+        const a = q[i], b = q[i + 1], ahead = !b && m > 1 && (a.s || a.v) ? Math.min(250, T - a.n) : 0;
+        let x = a.x, y = a.y || 0, z = a.z, h = a.h || 0;
+        if (b && b.n > a.n && T > a.n) {
+          // (one that stood still was not sent: he set off a rhythm before b, not when he stopped)
+          const from = Math.max(a.n, b.n - 260), k = T <= from ? 0 : (T - from) / (b.n - from);
+          x += (b.x - x) * k; y += ((b.y || 0) - y) * k; z += (b.z - z) * k; h += turnTo(h, b.h || 0) * k;
+        } else if (ahead > 0) {
+          const p = q[m - 2], k = ahead / Math.max(30, a.n - p.n);
+          x += (a.x - p.x) * k; y += ((a.y || 0) - (p.y || 0)) * k; z += (a.z - p.z) * k; h += turnTo(p.h || 0, h) * Math.min(1, k);
+        }
+        // the word has come after all, and he is not where he was drawn: the difference is walked off
+        if (shown && ran && ahead <= 0) { ex = out.x - x; ey = out.y - y; ez = out.z - z; eh = turnTo(h, out.h); if (ex * ex + ey * ey + ez * ez > 9) ex = ey = ez = eh = 0; }
+        ran = ahead > 0;
+        if (ran) ex = ey = ez = eh = 0; else { const f = Math.exp(-9 * (dt || 0.016)); ex *= f; ey *= f; ez *= f; eh *= f; }
+        shown = true;
+        out.x = x + ex; out.y = y + ey; out.z = z + ez; out.h = h + eh; out.s = a.s || 0; out.v = a.v || 0;
+        return out;
+      },
+    };
+  };
+
+  // ---- own avatar state broadcast ------------------------------------------
+  // twenty times a second while anything of it changes, else four times
+  const SEND_HZ = 20;
+  let sendAcc = 0, saidLast = "", saidAt = 0, saidLoading = true;
+  const r100 = function (v) { return Math.round(v * 100) / 100; };
   function ownState() {
     const P = CBZ.player;
     const ch = CBZ.playerChar;
     const m = {
       t: "state",
-      p: [Math.round(P.pos.x * 20) / 20, Math.round(P.pos.y * 20) / 20, Math.round(P.pos.z * 20) / 20],
-      h: Math.round(((ch && ch.group ? ch.group.rotation.y : 0)) * 100) / 100,
+      p: [r100(P.pos.x), r100(P.pos.y), r100(P.pos.z)],
+      h: r100(ch && ch.group ? ch.group.rotation.y : 0),
       s: Math.round((P.speed || 0) * 10) / 10,
       hp: Math.round(P.hp || 0),
-      dead: P.dead ? 1 : 0,
-      cr: P.crouch ? 1 : 0,
       w: weaponKey(),
     };
+    if (P.dead) m.dead = 1;
+    if (P.crouch) m.cr = 1;
+    if (CBZ.cardUp) m.ld = 1;           // (behind his loading card: where he will be, not yet there)
     // proximity-voice speaking flag (netvoice.js) — drives the 🔊 pip over heads
     if (net.voiceSpeaking && net.voiceSpeaking()) m.v = 1;
     // holding a gun (host turns this into NPC gunpoint reactions near you)
-    const it = CBZ.cityCurrentWeapon && CBZ.cityCurrentWeapon();
-    if (it && it.gun && !P.dead && !P.driving) m.aim = 1;
+    if (m.w && CBZ.weaponById && !(CBZ.weaponById(m.w) || {}).melee && !P.dead && !P.driving) m.aim = 1;
     if (P.driving && P._vehicle) {
       const c = P._vehicle;
-      m.car = [
-        c.model ? c.model.name : 0,
-        Math.round(c.pos.x * 20) / 20, Math.round(c.pos.z * 20) / 20,
-        Math.round(c.heading * 100) / 100, Math.round((c.v || 0) * 10) / 10,
-      ];
+      m.car = [c.model ? c.model.name : 0, r100(c.pos.x), r100(c.pos.z), r100(c.heading), Math.round((c.v || 0) * 10) / 10];
     }
     return m;
   }
-  function weaponKey() {
-    const f = CBZ.fps;
-    if (f && f.active === false && f.weapon == null) return 0;
-    return (f && f.weapon) || 0;
-  }
+  // what is in his hands, by name (the slot's number was sent once: the pistol is slot 0, and nobody saw it)
+  function weaponKey() { return CBZ.fpsArmed && CBZ.fpsArmed() && CBZ.currentWeaponId || 0; }
   if (CBZ.onAlways) CBZ.onAlways(60, function (dt) {
     if (!net.active || g.mode !== "city") return;
     sendAcc += dt;
-    if (sendAcc < 1 / SEND_HZ) return;
+    const loading = !!CBZ.cardUp, inNow = saidLoading && !loading;       // (the card is gone: everybody hears it with this frame)
+    if (sendAcc < 1 / SEND_HZ - 0.004 && !inNow) return;
     sendAcc = 0;
-    if (g.state === "playing" || g.state === "paused") net.send(ownState());
+    if (g.state !== "playing" && g.state !== "paused") return;
+    const m = ownState(), k = JSON.stringify(m), now = performance.now();
+    if (k === saidLast && now - saidAt < 250) return;
+    saidLast = k; saidAt = now; saidLoading = loading;
+    m.n = Math.round(now);
+    net.send(m);
   });
 
   // ---- damage routing ------------------------------------------------------

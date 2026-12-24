@@ -630,7 +630,16 @@
     // which main.js then stomps back to "title". main.js sets bootComplete
     // as the very first thing it does.
     if (!CBZ.bootComplete) return;
+    /* INTO A ROOM (net/netui.js): the line is laid while the world is built. Only who he is
+       there, host or guest, has to be known before the people are put into it. Refused, and
+       he is back at the title with the world standing. */
+    const room = g.mode === "city" && CBZ.net && CBZ.net.joining;
+    if (room && !MB.it && !(CBZ.city && CBZ.city.built) && CBZ.modes.city.early) MB.it = CBZ.modes.city.early();
     if (MB.it) yield* menuRest(); else menuFree();
+    if (room) {
+      for (const t = performance.now(); CBZ.net.joining && performance.now() - t < 20000;) yield;
+      if (!CBZ.net.active) { MB.state = "built"; setTimeout(menuTurn, 500); return; }
+    }
     // Release title keyart bitmaps BEFORE buildCity/resetGame peak on mobile
     syncTitleArt(false);
     CBZ.initAudio(); yield* resetGame.steps(); setState("playing");
@@ -767,7 +776,10 @@
     CBZ.cardStill = false;
     // what is better made here than in the street (config.js CBZ.beforePlay): 60 ms of it
     // a frame, and no more than three seconds in all
-    let left = CBZ.beforePlayStep ? 1 : 0, spent = 0;
+    // (not into a room: somebody is there already, and may be shooting. The card goes when the
+    // first picture is whole and all in it can be drawn; the rest is made when it is wanted.)
+    const room = CBZ.net && CBZ.net.active;
+    let left = CBZ.beforePlayStep && !room ? 1 : 0, spent = 0;
     let settle = 0, sn = 0;
     (function tick() {
       const t = performance.now(), d = t - prev; prev = t;
@@ -781,7 +793,7 @@
       if (left && spent < 3000) { do left = CBZ.beforePlayStep(); while (left && performance.now() - t < 60); prev = performance.now(); spent += prev - t; if (left && t < deadline) { requestAnimationFrame(tick); return; } }
       // (the people of the town are still coming in: city/peds.js)
       if (t < deadline && CBZ.citySpawnBusy && CBZ.citySpawnBusy()) { cheap = still = last8.length = 0; requestAnimationFrame(tick); return; }
-      if (CBZ.cardStill || settle || (cheap >= 3 && n >= 4) || (V2 && calm && n >= 5) || (info && (V2 ? still >= 4 && n >= 5 : still >= 5 && n >= 6)) || t > deadline) {
+      if (CBZ.cardStill || settle || room && n >= 2 || (cheap >= 3 && n >= 4) || (V2 && calm && n >= 5) || (info && (V2 ? still >= 4 && n >= 5 : still >= 5 && n >= 6)) || t > deadline) {
         if (g.state === "playing" && !(settle > 0) && CBZ.programsReady && !CBZ.programsReady(t - since)) { CBZ.cardStill = true; requestAnimationFrame(tick); return; }
         /* AND ITS FIRST SECOND. While everything stood still for the driver nothing was brought in; with the first steps after
            it the streets, the rooms and the people of a second came at once, five hundred buffers a picture, in eleven pictures
@@ -960,7 +972,10 @@
 
   // The presented start: paint, then build. Same guards as startRun so a tap
   // during boot still can't build a half-registered world.
-  function startRunPresented() {
+  function startRunPresented() { startPresented(g.mode, startRun); }
+  // into a room (net/netui.js), from whatever game stands on this page
+  CBZ.enterRoom = function () { startPresented("city", CBZ.steps(function* () { if (g.mode !== "city") yield* setMode.steps("city"); yield* startRun.steps(); })); };
+  function startPresented(mode, run) {
     if (!CBZ.bootComplete || bootBusy) return;
     // THE PERMISSIONS ARE TAKEN INSIDE THE TAP. Everything below defers the
     // start (two frames for the meter, the save store, a 30 s build), and
@@ -978,17 +993,17 @@
     // An unbuilt city also waits for its shipped terrain bakes (core/
     // bakecache.js, capped), behind the card when there is one: the build is
     // one synchronous task and a file that lands after it starts cannot help.
-    if ((g.mode === "city" || g.mode === "archipelago") && CBZ.cityWorldStoreReady) {
+    if ((mode === "city" || mode === "archipelago") && CBZ.cityWorldStoreReady) {
       bootBusy = true;
-      const bakes = g.mode === "city" ? cityBakesGate() : null;
+      const bakes = mode === "city" ? cityBakesGate() : null;
       Promise.all([CBZ.cityWorldStoreReady(6000), bootMeterOn() ? null : bakes]).then(function () {
         bootBusy = false;
-        if (!bootMeterOn()) startRun(); else present(g.mode, false, startRun, bakes);
+        if (!bootMeterOn()) run(); else present(mode, false, run, bakes);
       });
       return;
     }
-    if (!bootMeterOn()) { startRun(); return; }
-    present(g.mode, false, startRun);
+    if (!bootMeterOn()) { run(); return; }
+    present(mode, false, run);
   }
   CBZ.startRunPresented = startRunPresented;
 

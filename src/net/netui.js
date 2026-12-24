@@ -45,19 +45,20 @@
     try { if (v != null) localStorage.setItem("CBZ_NET_NAME", v); return localStorage.getItem("CBZ_NET_NAME") || ""; } catch (e) { return ""; }
   }
 
+  function count() { return info.players + "/" + info.maxPlayers + " online"; }
   function renderPanel() {
     if (!info) return;
     const roles = info.roles && info.roles.length ? info.roles : [{ id: "civ", label: "Civilian" }];
     panel.innerHTML =
       '<h3>' + esc(info.name) + "</h3>" +
       '<div class="motd">' + esc(info.motd || "") + "</div>" +
-      '<div class="cnt">● ' + info.players + "/" + info.maxPlayers + " online · live RP server</div>" +
+      '<div class="cnt">' + count() + "</div>" +
       "<label>Character name</label>" +
       '<input id="netName" maxlength="20" placeholder="Eli Cross" value="' + esc(namePref(null)) + '">' +
       "<label>Role</label>" +
       '<select id="netRole">' + roles.map(function (r) { return '<option value="' + esc(r.id) + '">' + esc(r.label || r.id) + "</option>"; }).join("") + "</select>" +
       (info.passworded ? "<label>Password</label><input id=\"netPass\" type=\"password\">" : "") +
-      '<button id="netJoinBtn">JOIN SERVER</button>' +
+      '<button id="netJoinBtn">Join</button>' +
       '<div id="netJoinErr"></div>';
     panel.querySelector("#netJoinBtn").addEventListener("click", join);
     panel.querySelector("#netName").addEventListener("keydown", function (e) { e.stopPropagation(); if (e.key === "Enter") join(); });
@@ -72,24 +73,23 @@
     if (!name) { err.textContent = "Pick a character name first."; return; }
     namePref(name);
     err.textContent = "Connecting";
+    panel.style.display = "none";
     net.connect({
-      name,
+      name, first: !info.players,
       role: panel.querySelector("#netRole").value,
       pass: panel.querySelector("#netPass") ? panel.querySelector("#netPass").value : "",
       onWelcome: function (m) {
         err.textContent = "";
-        panel.style.display = "none";
-        // make sure CITY is the selected mode, then launch
-        const btn = document.querySelector('.mode-btn[data-mode="city"]');
-        if (btn) btn.click();
-        if (CBZ.startRun) CBZ.startRun();
         addLine("k-sys", "Connected to " + esc(m.server.name) + " · T to talk · /help for commands");
         if (m.server.motd) addLine("k-sys", esc(m.server.motd));
         online.style.display = "block";
         refreshOnline();
       },
-      onError: function (reason) { err.textContent = reason || "Couldn't join."; },
+      onError: function (reason) { err.textContent = reason || "Couldn't join."; if (g.state === "title") panel.style.display = "block"; },
     });
+    // (the line is laid and the world is built at the same time: systems/state.js)
+    // pressed before the last script is in: as soon as it is
+    (function go() { if (CBZ.bootComplete) CBZ.enterRoom(); else setTimeout(go, 20); })();
   }
 
   // The lobby probe. Two things were wrong with it and both were visible in
@@ -108,26 +108,35 @@
   const _loc = typeof location !== "undefined" ? location : null;
   const _host = (_loc && _loc.hostname) || "";
   const _search = (_loc && _loc.search) || "";
-  const _wantMp = /[?&](mp|room|server|net)=/i.test(_search) || !!window.CBZ_MP_SERVER;
-  const _staticHost = !_loc || _loc.protocol === "file:" ||
+  /* server/server.js writes what it is into every page it serves (window.CBZ_MP_SERVER):
+     the panel stands there with the page, no question asked first, and on the pages of one
+     game too (frontier.html, gang-city.html), which never ask. */
+  const _served = window.CBZ_MP_SERVER || null;
+  const _wantMp = /[?&](mp|room|server|net)=/i.test(_search) || !!_served;
+  const _staticHost = !_served && ( !_loc || _loc.protocol === "file:" ||
     /(?:^|\.)(?:github\.io|gitlab\.io|netlify\.app|vercel\.app|pages\.dev)$/i.test(_host) ||
     !!CBZ.START_MODE ||
-    (!_wantMp && /[?&]mode=/i.test(_search));
+    (!_wantMp && /[?&]mode=/i.test(_search)));
   let probeDead = _staticHost;
+  function show(j) {
+    if (!j || j.game !== "cell-block-z") return;
+    const drawn = !!info; info = j;
+    if (g.state !== "title" || net.active || net.joining) return;
+    // (a name half typed stays: only the head count is new)
+    if (drawn) panel.querySelector(".cnt").textContent = count(); else renderPanel();
+    panel.style.display = "block";
+  }
   function poll() {
     if (probeDead) return;
     fetch("api/info").then(function (r) {
       if (!r.ok) { probeDead = true; return null; }
       return r.json();
-    }).then(function (j) {
-      if (!j || j.game !== "cell-block-z") return;
-      info = j;
-      if (g.state === "title" && !net.active) { renderPanel(); panel.style.display = "block"; }
-    }).catch(function () { probeDead = true; });
+    }).then(show).catch(function () { probeDead = true; });
   }
-  if (!probeDead && g.state === "title") poll();
+  // (his save is asked for while he types: the world is not begun before it is known where he stands in it)
+  if (_served) { show(_served); if (CBZ.cityWorldStoreReady && !CBZ.isMobileDevice) CBZ.cityWorldStoreReady(); } else if (!probeDead && g.state === "title") poll();
   setInterval(function () {
-    if (net.active) { panel.style.display = "none"; return; }
+    if (net.active || net.joining) { panel.style.display = "none"; return; }
     if (g.state === "title") poll(); else panel.style.display = "none";
   }, 4000);
 

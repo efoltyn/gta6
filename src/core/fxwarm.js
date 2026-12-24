@@ -214,6 +214,8 @@
     if (CBZ.losGridAhead) CBZ.losGridAhead(4);                          // (the walls are filed meanwhile: core/losgrid.js)
     if (whole < 2 || (CBZ.peopleLinked && !CBZ.peopleLinked())) return ms > 90000;
     if (CBZ.farStand && CBZ.farStand.queue.length && ms < 8000) return false;      // (the mountains five kilometres off: world/far_stand.js)
+    // (into a room with somebody in it: what is in view is whole, and that is enough. The first look round is linked in play.)
+    if (CBZ.net && CBZ.net.active && CBZ.net.players.size) return true;
     if (!cardAll && ms < 25000) return false;
     if (!aheadDone && ms <= 32000) return false;
     // (all is there; what the first minute will ask for may take two seconds more: core/programbook.js)

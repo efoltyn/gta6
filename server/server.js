@@ -19,6 +19,7 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const zlib = require("zlib");
 const wsmini = require("./wsmini");
 const cbzdb = require("./db");
 const ticks = require("./ticks");
@@ -664,16 +665,45 @@ function serveStatic(req, res) {
   if (file.startsWith(path.join(ROOT, "server") + path.sep) && file.endsWith(".json")) {
     res.writeHead(403); res.end(); return;
   }
-  fs.readFile(file, (err, data) => {
-    if (err) { res.writeHead(404); res.end("not found"); return; }
-    res.writeHead(200, {
-      "Content-Type": MIME[path.extname(file).toLowerCase()] || "application/octet-stream",
-      "Content-Length": data.length,
-      "Cache-Control": "no-store, must-revalidate",
-    });
-    res.end(data);
+  /* THE GAME ITSELF IS MOST OF THE WAIT of whoever comes by a tunnel or over the air: 30 MB
+     of script a page, sent whole every time ("no-store" also forbids the browser to keep
+     what it had compiled). Now packed (a quarter of it), kept by the browser and only asked
+     after: the same file is a line of 304, a changed one is new. A bundle asked for
+     with its fingerprint (bundles/x.js?v=..) is not even asked after. */
+  fs.stat(file, (err, st) => {
+    if (err || !st.isFile()) { res.writeHead(404); res.end("not found"); return; }
+    const page = file.endsWith(".html"), ext = path.extname(file).toLowerCase(), tag = `"${st.size.toString(36)}-${Math.round(st.mtimeMs).toString(36)}"`;
+    const head = { "Content-Type": MIME[ext] || "application/octet-stream", "Cache-Control": page ? "no-store" : /^\/bundles\/[^?]+\?v=[0-9a-f]{12}$/.test(req.url) ? "public, max-age=31536000, immutable" : "no-cache" };
+    if (!page) { head.ETag = tag; if (req.headers["if-none-match"] === tag) { res.writeHead(304, head); res.end(); return; } }
+    const say = (e, data) => {
+      if (e) { res.writeHead(404); res.end("not found"); return; }
+      head["Content-Length"] = data.length; res.writeHead(200, head); res.end(req.method === "HEAD" ? undefined : data);
+    };
+    if (page) {
+      // (a page of the game knows from its first line that there is a room behind it: net/netui.js)
+      fs.readFile(file, "utf8", (e, text) => say(e, e ? null : Buffer.from(text.replace("<head>", () => `<head><script>window.CBZ_MP_SERVER=${JSON.stringify(info()).replace(/</g, "\\u003c")}</script>`))));
+      return;
+    }
+    if (!PACKS.has(ext) || st.size < 1400 || !/\bgzip\b/.test(req.headers["accept-encoding"] || "")) { fs.readFile(file, say); return; }
+    head["Content-Encoding"] = "gzip"; head.Vary = "Accept-Encoding";
+    packed(file, tag, say);
   });
 }
+const PACKS = new Set([".js", ".mjs", ".css", ".json", ".svg", ".wasm", ".glb", ".gltf", ".ttf"]);
+const packs = new Map();              // file -> { tag, wait: Promise<Buffer> }
+function packed(file, tag, say) {
+  let p = packs.get(file);
+  if (!p || p.tag !== tag) {
+    p = { tag, wait: new Promise((ok, no) => fs.readFile(file, (e, d) => e ? no(e) : zlib.gzip(d, { level: 6 }, (e2, z) => e2 ? no(e2) : ok(z)))) };
+    packs.set(file, p); p.wait.catch(() => packs.delete(file));
+  }
+  p.wait.then((z) => say(null, z), say);
+}
+// a release's bundles are packed before anybody asks
+try {
+  const dir = path.join(ROOT, "bundles");
+  for (const f of fs.readdirSync(dir)) if (f.endsWith(".js")) fs.stat(path.join(dir, f), (e, st) => { if (!e) packed(path.join(dir, f), `"${st.size.toString(36)}-${Math.round(st.mtimeMs).toString(36)}"`, () => {}); });
+} catch (e) { /* a checkout has none */ }
 
 // ------------------------------------------------------------------ room ---
 let nextId = 1;
