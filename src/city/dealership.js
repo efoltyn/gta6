@@ -39,12 +39,12 @@
   function now() { return (CBZ.now || 0) / 1000; }
   function priceOf(rec) { return Math.max(500, Math.round((rec.model && rec.model.value) || 1500)); }
 
-  /* WHERE A BODY'S WINDSCREEN IS: written down (CBZ.carGlass, src/frontier/far_car_shapes.js), measured off the real bodies by
+  /* WHERE A BODY'S WINDSCREEN IS: written down (CBZ.carScreens, src/frontier/far_car_shapes.js), measured off the real bodies by
      tools/frontier-far-cars.mjs. It was found here, by building the body and dropping forty-one rays through every triangle of it: a tenth
      of a second for each style, in the frame one drove past a dealer. -> { y, z, pitch } in the car's own frame (nose +Z). */
   const NO_GLASS = { y: 1.05, z: 0.75, pitch: 0.95 }, GLASS = Object.create(null);
   function glassOf(model) {
-    const style = (CBZ.cityInferCarStyle && CBZ.cityInferCarStyle(model)) || "muscle", q = CBZ.carGlass && CBZ.carGlass[style];
+    const style = (CBZ.cityInferCarStyle && CBZ.cityInferCarStyle(model)) || "muscle", q = CBZ.carScreens && CBZ.carScreens[style];
     return q ? GLASS[style] || (GLASS[style] = { y: q[0], z: q[1], pitch: q[2] }) : NO_GLASS;
   }
 

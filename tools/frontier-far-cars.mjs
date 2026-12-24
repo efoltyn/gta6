@@ -122,5 +122,5 @@ for(const m of E.CARS){
       }
     if(out)GLASS[style]=[out.y,out.z,out.pitch].map(q=>+q.toFixed(3));
 }
-fs.writeFileSync(R+"src/frontier/far_car_shapes.js","/* Written by tools/frontier-far-cars.mjs, which says what it is. */\n(function(C){if(C)C.farCarShapes="+JSON.stringify(out)+";if(C)C.carGlass="+JSON.stringify(GLASS)+";})(window.CBZ);\n");
+fs.writeFileSync(R+"src/frontier/far_car_shapes.js","/* Written by tools/frontier-far-cars.mjs, which says what it is. */\n(function(C){if(C)C.farCarShapes="+JSON.stringify(out)+";if(C)C.carScreens="+JSON.stringify(GLASS)+";})(window.CBZ);\n");
 console.log(Object.keys(out).length+" cars, "+seen.size+" shapes, "+fs.statSync(R+"src/frontier/far_car_shapes.js").size+" bytes");
