@@ -156,6 +156,7 @@
   let musterOn = false, musterT = 0;
   const mustered = new Set();        // inmates we are driving
   const sealedCells = new Set();     // cell indices WE locked (never any other)
+  if (CBZ.onPrisonDown) CBZ.onPrisonDown(function () { mustered.clear(); sealedCells.clear(); active = musterOn = false; });          // (the jail is taken down: core/prisonlazy.js)
 
   function beatOn() { return !!(CBZ.CONFIG && CBZ.CONFIG.PRISON_CELL_BEAT); }
   function wing() {

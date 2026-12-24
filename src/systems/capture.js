@@ -1126,6 +1126,7 @@
     if (CBZ.cam) CBZ.cam.yaw = Math.PI / 2;
   }
   let docRef = null;
+  if (CBZ.onPrisonDown) CBZ.onPrisonDown(function () { docRef = towerSrc = down = esc = arrest = seizedBy = haul = helper = helpCalled = heldDoor = null; towerSeq = 0; confineT = 0; intakeDone = false; lastServed = -1; });          // (the jail is taken down: core/prisonlazy.js)
   function doc() {
     if (docRef && !docRef.dead && docRef.group) return docRef;
     docRef = null;

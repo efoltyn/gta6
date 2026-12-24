@@ -485,6 +485,9 @@
     const g = CBZ.game;
     const mode = g && g.mode;
     const supported = mode === "city" || mode === "survival" || mode === "escape";
+    // (the jail that stands in a country, frontier/jail.js: small, and the country it stands in is still on the picture.
+    //  Giving back all that was put away would draw and send to the card a map nobody can see over the wall)
+    if (CBZ.jailHost && CBZ.jailHost.on) return;
     const root = supported ? farcullRootFor(mode) : null;
     if (root !== activeRoot) {
       restoreAllHid();
