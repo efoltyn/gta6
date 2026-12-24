@@ -1217,6 +1217,18 @@
       }
       return true;
     }
+    // four-cornered faces about a point (city/furniture.js form: a tree in a pot): straight into the floor's one paint
+    kitBox.faces = function (list, hex, X, Y, Z) {
+      const bk = bucket("flat");
+      later.push(function () {
+        const c = hexRGB(hex);
+        for (const q of list) {
+          const base = bk.pos.length / 3;
+          for (let k = 0; k < 4; k++) { bk.pos.push(X + q[k * 3], Y + q[k * 3 + 1], Z + q[k * 3 + 2]); bk.nor.push(q[12], q[13], q[14]); bk.col.push(c[0], c[1], c[2]); if (bk.tex) bk.uv.push(0, 0); }
+          bk.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        }
+      });
+    };
     // the loose pieces' surface: the fit-out's own (mottle + the night
     // self-light), on the shared white vertex-colour body the pool draws with
     function looseHost() {
