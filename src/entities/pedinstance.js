@@ -2042,7 +2042,14 @@
       // (his lean as well as his way: a man thrown over a street tumbles about
       // his other two axes, and slid along he was drawn a frame behind himself)
       const lean = g.rotation.x + 7.31 * g.rotation.z;
-      if (a._poseHeld && !r.parked && !isFresh && r._lwX != null && g.rotation.y === r._lwR && lean === r._lwL && r._tierN === tierN) {
+      // (WHO SITS IN SOMETHING THAT MOVES has not moved in his seat, and is somewhere else all the same: a cabin full of people
+      // stayed over the runway when the airliner flew)
+      let rode = false;
+      if (a._npcAttached && g.parent) {
+        const pq = g.parent; if (pq !== _lastParent) { pq.updateWorldMatrix(true, false); _lastParent = pq; }
+        const e = pq.matrixWorld.elements; rode = r._pX !== e[12] || r._pY !== e[13] || r._pZ !== e[14] || r._pA !== e[0] || r._pB !== e[1]; r._pX = e[12]; r._pY = e[13]; r._pZ = e[14]; r._pA = e[0]; r._pB = e[1];
+      }
+      if (!rode && a._poseHeld && !r.parked && !isFresh && r._lwX != null && g.rotation.y === r._lwR && lean === r._lwL && r._tierN === tierN) {
         const mx = g.position.x - r._lwX, my = g.position.y - r._lwY, mz = g.position.z - r._lwZ;
         if (mx * mx + my * my + mz * mz > 1e-10) {
           shiftRig(r, mx, my, mz);
