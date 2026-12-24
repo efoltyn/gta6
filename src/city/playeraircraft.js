@@ -1562,10 +1562,33 @@
     return true;
   }
 
+  /* THE END, SEEN. The view went from behind the machine to five metres off the dead man in one frame, into the middle of
+     the fire. It stays where it was, a little further off and not in the ground, and looks at what happens there; then
+     it goes to him, as after any death (city/camera.js plays the shot, systems/camera.js the rest). */
+  function crashView(x, y, z, heavy) {
+    const D = CBZ.cityCam && CBZ.cityCam.death, C = CBZ.camera && CBZ.camera.position; if (!D || !C) return; let dx = C.x - x, dz = C.z - z; const l = Math.hypot(dx, dz) || 1, r = Math.max(heavy ? 58 : 34, Math.min(80, l)); dx /= l; dz /= l; if (l < 0.5) { dx = 1; dz = 0; }
+    const px = x + dx * r, pz = z + dz * r, g = Math.max(floorY(x, z), seaYAt(x, z)), py = Math.max(floorY(px, pz) + 6, g + r * 0.3, Math.min(C.y, g + r * 0.8));
+    D.ext = { px: px, py: py, pz: pz, lx: x, ly: Math.max(y, g) + 3, lz: z, ox: x, oy: Math.max(y, g) + 6, oz: z, t: 0, dur: 2.6, fov: 54, _bx: C.x, _by: C.y, _bz: C.z }; D.ang0 = Math.atan2(dz, dx);
+  }
+  CBZ.airEjects = function (c) { return !!c && c.kind === "jet" && !c.civilian && c.airClass === "jet"; };
+  // the glass goes, he goes, the seat's own fire under him
+  function offSeat(craft) {
+    const u = craft.group.userData || {}, p = craft.pos; if (u.pilot) u.pilot.visible = false; if (u.canopy) u.canopy.visible = false;
+    if (CBZ.cityCrashSmoke) { try { CBZ.cityCrashSmoke(p.x, p.y + 1.5, p.z, { count: 3, scale: 0.8, shade: 0.7, flame: true }); } catch (e) {} }
+    if (CBZ.sfx) { try { CBZ.sfx("explosion", { volume: 0.45, pitch: 1.7 }); } catch (e) {} } if (CBZ.shake) { try { CBZ.shake(0.6); } catch (e) {} }
+  }
   function exitAircraft() {
     const P = CBZ.player; if (!P) return;
     const craft = P._aircraft;
     if (craft && craft.slide) { if (P.dead) { P.driving = false; P._aircraft = null; } else if (craft.speed < 3) leaveSlide(craft); return; }
+    /* OUT OF HER IN THE AIR. A fighter has a seat with a rocket under it: at any height, whatever she is doing. Out of
+       anything else he jumps, if there is height for it; too low, in a machine that falls, he stays where he is: the
+       parking below would stand her flat on the ground. */
+    if (craft && !craft.onGround && !P.dead && CBZ.cityBailOut) {
+      const seat = CBZ.airEjects(craft), up = craft.pos.y - floorY(craft.pos.x, craft.pos.z);
+      if (seat && CBZ.cityBailOut(craft, true)) { offSeat(craft); P.driving = false; P._aircraft = null; return; }
+      if ((craft.lost || craft.hp <= 0) && up > 2.5 && up < 11) return;
+    }
     // BAILOUT SEAM (city/bailout.js). Everything below this line assumes you
     // are stepping out of a PARKED aircraft: it zeroes the craft's attitude and
     // velocity, forces onGround, drops the gear and sets you on the floor
@@ -1942,7 +1965,7 @@
   const FV = { k: 0, on: false, show: 0, d: 400, at: 400, u: [0, 0, 1], r: [0, 0, 0], who: null, x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: 1, vx: 0, vy: 1, vz: 0, fov: 60 };
   function fightView(craft, dt, off9, eye) {
     const unit = function (a) { const l = Math.hypot(a[0], a[1], a[2]) || 1; a[0] /= l; a[1] /= l; a[2] /= l; return a; }, now = CBZ.now || 0; let W = CBZ.airWatch, f = null, w = null;
-    if (!off9 && fighter(craft) && !craft.onGround && CBZ.camera && CBZ.camera.aspect && dt > 0) {
+    if (!off9 && !craft.lost && fighter(craft) && !craft.onGround && CBZ.camera && CBZ.camera.aspect && dt > 0) {
       /* TWO SECONDS BELONG TO THE WRECK, whoever else is there and wherever it is by now (you fly past it in one). Then
          the next of them who is after you, and you are shown him even if he is behind you; with nobody left, him under
          his parachute. (After the first kill of r45 one looked at green ground.) */
@@ -2792,6 +2815,7 @@
         try { CBZ.cityHurtPlayer(crashDmg, x, z, crashCause, false, null, false); } catch (e) {}
       }
       if (P.dead) {
+        crashView(x, y, z, heavy);
         // Feed real crash velocity into the death ragdoll / fling so the body flies
         // out of the burning aircraft instead of standing on the sidewalk!
         if (CBZ.ragdollVelocity && CBZ.city && CBZ.city.playerActor) {
@@ -2890,7 +2914,7 @@
        bring it down somewhere or you jump. (It flew on for a minute and a half and
        climbed 500 m with no health at all: the film of 2026-12-22.) */
     const dead = craft.maxHp > 0 && craft.hp <= 0 && !craft.onGround;
-    if (dead) { inp.thr = 0; craft.thr = Math.max(0, craft.thr - dt * 0.9); if (inp.pitch > 0) inp.pitch *= 0.5; if (!craft.told) { craft.told = true; if (CBZ.city && CBZ.city.note) CBZ.city.note("The engine is gone. Bring her down or jump.", 5); } } else craft.told = craft.told && craft.hp <= 0;
+    if (dead) { inp.thr = 0; craft.thr = Math.max(0, craft.thr - dt * 0.9); if (inp.pitch > 0) inp.pitch *= 0.5; if (!craft.told) { craft.told = true; if (CBZ.city && CBZ.city.note) CBZ.city.note("The engine is gone. Bring her down or " + (CBZ.airEjects(craft) ? "eject." : "jump."), 5); } } else craft.told = craft.told && craft.hp <= 0;
     const env = _wingEnv;
     const E = CBZ.airBreak ? CBZ.airBreak.effects(craft, dt) : null;
     env.onGround = craft.onGround; env.agl = agl; env.authority = controlAuthority(craft) * (E ? E.auth : 1); env.dead = dead;
@@ -3028,6 +3052,13 @@
 
   // ---- V2 integrator: rooftop-aware ground clamp, wall strikes, touchdown
   // judgement (slam/nose-first = crash), gear + prop-spin animation hooks ----
+  // INTO THE TREETOPS: they break, and so does what flies into them. A light aeroplane does not come out the other side.
+  function treetops(craft, dt) {
+    if (!CBZ.treesStruck || craft.onGround || (craft._treeT = (craft._treeT || 0) - dt) > 0) return; const v = Math.hypot(craft.vx || 0, craft.vy || 0, craft.vz || 0), up = craft.pos.y - floorY(craft.pos.x, craft.pos.z); if (v < 8 || up > 32) { craft._treeT = 0.08; return; }
+    craft._treeT = Math.max(0.03, Math.min(0.1, 4 / v)); const D = airframeDims(craft), l = Math.hypot(craft.vx, craft.vz) || 1, heli = craft.kind === "heli", n = CBZ.treesStruck({ x: craft.pos.x, z: craft.pos.z, r: Math.max(2, D.span * 0.42), low: craft.pos.y - (heli ? 0.4 : 0.2), top: craft.pos.y + D.height, dx: craft.vx / l, dz: craft.vz / l, v: v, most: 5 });
+    if (!n) return; damageCraft(craft, Math.min(150, n * v * v * 0.012 * (craft.airClass === "airliner" ? 0.35 : craft.airClass === "jet" ? 0.8 : 1.3)), craft.pos.x + Math.sin(craft.heading) * 9, craft.pos.z + Math.cos(craft.heading) * 9);
+    const k = Math.max(0.55, 1 - n * (craft.airClass === "airliner" ? 0.02 : 0.09)); craft.vx *= k; craft.vz *= k; if (craft.airspeed) craft.airspeed *= k; craft.roll += (Math.random() - 0.5) * 0.35 * Math.min(2, n);
+  }
   function integrateV2(craft, dt) {
     const wasAir = !craft.onGround;
     const sweepFrom = craft._sweepFrom || (craft._sweepFrom = new THREE.Vector3());
@@ -3037,6 +3068,7 @@
     craft.pos.y += craft.vy * dt;
     craft.pos.z += craft.vz * dt;
     attempted.copy(craft.pos);
+    treetops(craft, dt);
     const airframeHit = sweptAirframeImpact(craft, sweepFrom, attempted);
     if (airframeHit && craft._auto) pilotStops(craft._auto, craft, sweepFrom, airframeHit);
     else if (airframeHit && resolveAirframeImpact(craft, sweepFrom, attempted, airframeHit)) return;

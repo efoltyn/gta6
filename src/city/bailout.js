@@ -498,10 +498,11 @@
   CBZ.cityDressBailoutFirstPerson = dressFirstPersonRig;
 
 
-  function beginFall(fromCraft) {
+  // seat: a rocket under it. It throws him clear of her, up, and the parachute opens by itself
+  function beginFall(fromCraft, seat) {
     const P = CBZ.player; if (!P) return;
     F.active = true; F.phase = "freefall"; F.t = 0; F.shock = 0; F.rearm = false;
-    F.opening = 0; F.flare = 0;
+    F.opening = 0; F.flare = 0; F.auto = seat ? 1.15 : 0;
     F.yaw = fromCraft ? (fromCraft.heading || 0) : 0;
     P.grounded = false;
     P._chuteTouchVy = 0;
@@ -510,6 +511,7 @@
       P.vy = Math.min(0, (fromCraft.vy || 0) * 0.5);
       F.driftX = (fromCraft.vx || 0) * 0.55;
       F.driftZ = (fromCraft.vz || 0) * 0.55;
+      if (seat) { P.pos.y += 2.4; P.vy = Math.max(-24, Math.min(14, (fromCraft.vy || 0) * 0.35)) + 24; F.driftX *= 0.55; F.driftZ *= 0.55; }
     } else { P.vy = 0; F.driftX = F.driftZ = 0; }
     P._fallPeak = Math.max(0, -(P.vy || 0));
     if (CBZ.playerChar && CBZ.playerChar.group) {
@@ -521,7 +523,7 @@
       setHarnessVisible(ch, true);
     }
     ensureFirstPersonRig();
-    if (CBZ.city && CBZ.city.note) {
+    if (!seat && CBZ.city && CBZ.city.note) {
       CBZ.city.note("Freefall. Pull to deploy.", 2.6, { from: "Rig", app: "messages" });
     }
     if (CBZ.sfx) { try { CBZ.sfx("wind"); } catch (e) {} }
@@ -613,7 +615,7 @@
 
   function abandon(craft) {
     if (!craft) return;
-    const recovered = crewAboard(craft);
+    const recovered = !craft.lost && !(craft.hp <= 0) && !(CBZ.airEjects && CBZ.airEjects(craft)) && crewAboard(craft);      // (nobody flies on what has no wing, and a fighter has one seat)
     ghosts.push({
       craft: craft,
       recovered: recovered,
@@ -634,6 +636,11 @@
     G.t += dt;
     const gy = Math.max(terrainFloorAt(c.pos.x, c.pos.z), CBZ.surfaceTopAt ? CBZ.surfaceTopAt(c.pos.x, c.pos.z) : -1e9);
 
+    // a wing or the tail is off: it goes on falling the way it fell with him in it
+    if (c.lost && CBZ.airBreak) {
+      CBZ.airBreak.effects(c, dt); CBZ.airBreak.lostStep(c, dt); c.pos.x += c.vx * dt; c.pos.y += c.vy * dt; c.pos.z += c.vz * dt; G.roll = c.roll; G.pitch = c.pitch; applyPose(c, G);
+      if (c.pos.y - (c.belly || 1.2) <= gy + 0.4) { impact(c, gy); return false; } return G.t < 90;
+    }
     if (G.recovered) {
       // Levels out over a couple of seconds and flies on. It is somebody
       // else's aeroplane now; the ordinary traffic systems can keep it.
@@ -742,14 +749,14 @@
 
   /* PUBLIC: playeraircraft.js hands the machine over here when you step out of
      it in flight. Returns true when this file has taken ownership. */
-  CBZ.cityBailOut = function (craft) {
+  CBZ.cityBailOut = function (craft, seat) {
     if (!on() || !craft || !craft.pos) return false;
     const gy = surfaceAt(craft.pos.x, craft.pos.z, craft.pos.y + 1);
     const agl = craft.pos.y - gy;
-    if (!(agl > CBZ.CONFIG.BAILOUT_MIN_AGL)) return false;   // parked/landing: normal exit
+    if (!(agl > (seat ? 1 : CBZ.CONFIG.BAILOUT_MIN_AGL))) return false;   // parked/landing: normal exit
     if (craft.onGround) return false;
     abandon(craft);
-    beginFall(craft);
+    beginFall(craft, seat);
     return true;
   };
 
@@ -840,6 +847,7 @@
 
     if (F.phase === "freefall") {
       // after a cut-away the pull key must come UP once before it pulls again
+      if (F.auto > 0 && (F.auto -= dt) <= 0) deploy();
       if (F.rearm) { if (!k[" "] && !k["f"]) F.rearm = false; }
       else if (k[" "] || k["f"]) deploy();
       F.opening = 0; F.flare = 0;

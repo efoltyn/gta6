@@ -36,7 +36,7 @@
   const CBZ = window.CBZ, THREE = window.THREE;
   if (!CBZ || !THREE || CBZ.airBreak) return;
   const PHONE = !!CBZ.isMobileDevice || CBZ.deviceClass === "phone";
-  const CAP = { pieces: PHONE ? 26 : 56, sites: PHONE ? 3 : 6, scraps: PHONE ? 22 : 44, holes: 12, ms: PHONE ? 1.6 : 2.4, tris: 900, segs: 280 };
+  const CAP = { pieces: PHONE ? 26 : 56, sites: PHONE ? 3 : 6, scraps: PHONE ? 22 : 44, holes: 12, ms: PHONE ? 1.5 : 2, tris: PHONE ? 260 : 520, segs: 280 };
   const MID = 0, NOSE = 1, TAIL = 2, WL = 3, WR = 4, ROT = 5, TROT = 6, EL = 7, ER = 8, NSEC = 9;
   const NAMES = { wingL: WL, wingR: WR, tail: TAIL, engineL: EL, engineR: ER, rotor: ROT, trotor: TROT, nose: NOSE };
   let seed = 7331; function rnd() { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
@@ -71,7 +71,7 @@
   function sooty(m, k) {                                   // k 0 clean .. 1 burnt out, in quarters
     k = Math.round(clamp(k, 0, 1) * 4); if (!k || !m || !m.clone || m === CUT || m === MARK) return m;
     let row = SOOT.get(m); if (!row) SOOT.set(m, row = []); if (row[k]) return row[k];
-    const c = m.clone(), f = [1, 0.62, 0.36, 0.2, 0.1][k]; c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; c._shared = true;
+    const c = m.clone(), f = [1, 0.62, 0.36, 0.2, 0.1][k]; c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; c._shared = true; c._abSoot = k;
     if (c.color) { const g = 0.05 * (k / 4); c.color.setRGB(c.color.r * f + g, c.color.g * f + g * 0.9, c.color.b * f + g * 0.8); }
     if (c.emissive) c.emissive.multiplyScalar(0); if (c.specular) c.specular.multiplyScalar(f); if (c.roughness != null) c.roughness = Math.max(c.roughness, 0.5 + 0.11 * k); return row[k] = c;
   }
@@ -133,7 +133,7 @@
     const xyz = new Float32Array(nv * 3), on = new Uint8Array(nv), parts = [], e = q.FM.elements, zt = R.zt, xc = R.xc, zn = R.zn, J = R.jag;
     for (let i = 0; i < nv; i++) {
       _v.fromBufferAttribute(A, i); const vx = _v.x, vy = _v.y, vz = _v.z, x = e[0] * vx + e[4] * vy + e[8] * vz + e[12], y = e[1] * vx + e[5] * vy + e[9] * vz + e[13], z = e[2] * vx + e[6] * vy + e[10] * vz + e[14]; xyz[i * 3] = x; xyz[i * 3 + 1] = y; xyz[i * 3 + 2] = z;
-      const a = zt - z, b = x - xc, c = -x - xc, d = z - zn; let k = 0; if (a > J || a > -J && a + jag(R, x, y) > 0) k |= 1; if (b > J || b > -J && b - jag(R, z, y) > 0) k |= 2; if (c > J || c > -J && c - jag(R, z, y) > 0) k |= 4; if (d > J || d > -J && d - jag(R, x, y) > 0) k |= 8; on[i] = k; if (i % 2500 === 2499) yield;
+      const a = zt - z, b = x - xc, c = -x - xc, d = z - zn; let k = 0; if (a > J || a > -J && a + jag(R, x, y) > 0) k |= 1; if (b > J || b > -J && b - jag(R, z, y) > 0) k |= 2; if (c > J || c > -J && c - jag(R, z, y) > 0) k |= 4; if (d > J || d > -J && d - jag(R, x, y) > 0) k |= 8; on[i] = k; if (i % 1200 === 1199) yield;
     }
     yield;
     // points made on the seams: [a, b, t] of older ones, their flight coordinates in EX
@@ -160,13 +160,13 @@
     }
     yield;
     const live = parts.filter(Boolean); if (live.length < 2) { const s = parts.findIndex(Boolean); if (s < 0) return whole(R, q, s0); q.solo = true; q.sec = s; return; }
-    const add = mk.length / 3, Ix = nv + add > 65535 ? Uint32Array : Uint16Array; for (let i = 0; i < parts.length; i++) if (parts[i]) { parts[i] = Ix.from(parts[i]); yield; } q.parts = parts; const lists = parts.filter(Boolean);
+    const add = mk.length / 3, Ix = nv + add > 65535 ? Uint32Array : Uint16Array; for (let i = 0; i < parts.length; i++) if (parts[i]) { const L = parts[i], a = new Ix(L.length); for (let k = 0; k < L.length; k++) { a[k] = L[k]; if (k % 12000 === 11999) yield; } parts[i] = a; yield; } q.parts = parts; const lists = parts.filter(Boolean);
     if (add) {
       // the seam's points join the machine's own; it goes on flying in this geometry (uploaded now, not when it breaks)
       const ext = new THREE.BufferGeometry();
       for (const name in g.attributes) {
-        const a = g.attributes[name], z = a.itemSize, src = a.array, arr = new src.constructor((nv + add) * z); arr.set(src.subarray(0, nv * z)); const whole = !(arr instanceof Float32Array);
-        for (let i = 0; i < add; i++) { const p = mk[i * 3] * z, r = mk[i * 3 + 1] * z, t = mk[i * 3 + 2]; for (let k = 0; k < z; k++) { const v = arr[p + k] + (arr[r + k] - arr[p + k]) * t; arr[(nv + i) * z + k] = whole ? Math.round(v) : v; } }
+        const a = g.attributes[name], z = a.itemSize, src = a.array, arr = new src.constructor((nv + add) * z); arr.set(src.subarray(0, nv * z)); yield; const whole = !(arr instanceof Float32Array);
+        for (let i = 0; i < add; i++) { const p = mk[i * 3] * z, r = mk[i * 3 + 1] * z, t = mk[i * 3 + 2]; for (let k = 0; k < z; k++) { const v = arr[p + k] + (arr[r + k] - arr[p + k]) * t; arr[(nv + i) * z + k] = whole ? Math.round(v) : v; } if (i % 900 === 899) yield; }
         const b = new THREE.BufferAttribute(arr, z, a.normalized); if (a.gpuType) b.gpuType = a.gpuType; ext.setAttribute(name, b); yield;
       }
       let m = 0; for (const P of lists) m += P.length; ext.setIndex(new THREE.BufferAttribute(index(lists, nv + add, m), 1)); ext.boundingBox = g.boundingBox.clone(); if (!g.boundingSphere) g.computeBoundingSphere(); ext.boundingSphere = g.boundingSphere.clone();
@@ -205,12 +205,12 @@
     for (let i = 0; i < S.length; i += 3) for (let j = 0; j < 3; j++) { b0[j] = Math.min(b0[j], S[i + j]); b1[j] = Math.max(b1[j], S[i + j]); } for (let j = 0; j < 3; j++) c[j] = (b0[j] + b1[j]) / 2; const deep = clamp(R.f * 0.4, 0.3, 1.8) * into; c[ax] += deep;
     const tri = function (a, b, d, ca, cb) { pos.push(a[0] - cx, a[1] - cy, a[2] - cz, b[0] - cx, b[1] - cy, b[2] - cz, d[0] - cx, d[1] - cy, d[2] - cz, a[0] - cx, a[1] - cy, a[2] - cz, d[0] - cx, d[1] - cy, d[2] - cz, b[0] - cx, b[1] - cy, b[2] - cz); for (let i = 0; i < 2; i++) { col.push(ca, ca, ca * 1.03); if (i) col.push(cb, cb, cb, ca, ca, ca * 1.03); else col.push(ca, ca, ca * 1.03, cb, cb, cb); } };
     for (let i = 0; i < n; i++) {
-      if (i % 40 === 39) yield;
+      if (i % 16 === 15) yield;
       const o = i * 6, a = [S[o], S[o + 1], S[o + 2]], b = [S[o + 3], S[o + 4], S[o + 5]], m = 0.12 + 0.12 * ((i * 7) % 5) / 5;
       const e = [a[0] + (c[0] - a[0]) * 0.22, a[1] + (c[1] - a[1]) * 0.22, a[2] + (c[2] - a[2]) * 0.22], h = [b[0] + (c[0] - b[0]) * 0.22, b[1] + (c[1] - b[1]) * 0.22, b[2] + (c[2] - b[2]) * 0.22]; tri(a, b, e, m, 0.06); tri(b, h, e, m, 0.05); tri(e, h, c, 0.045, 0.012);
       if (i % 3 === 0) { const t = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], l = clamp(R.f * 0.12, 0.1, 0.55) * (0.4 + ((i * 13) % 7) / 7); t[ax] -= into * l; const j = (ax + 1) % 3, w = (ax + 2) % 3; t[j] += (t[j] - c[j]) * 0.08; t[w] += (t[w] - c[w]) * 0.08; tri(a, b, t, 0.3, 0.42); }
     }
-    yield; mats(); const p = new Float32Array(pos), nr = new Float32Array(pos.length); for (let i = 0; i < p.length; i += 9) { if (i % 5400 === 5391) yield; _v.set(p[i + 3] - p[i], p[i + 4] - p[i + 1], p[i + 5] - p[i + 2]); _u.set(p[i + 6] - p[i], p[i + 7] - p[i + 1], p[i + 8] - p[i + 2]); _v.cross(_u).normalize(); for (let j = 0; j < 9; j += 3) { nr[i + j] = _v.x; nr[i + j + 1] = _v.y; nr[i + j + 2] = _v.z; } }
+    yield; mats(); const p = new Float32Array(pos), nr = new Float32Array(pos.length); for (let i = 0; i < p.length; i += 9) { if (i % 2700 === 2691) yield; _v.set(p[i + 3] - p[i], p[i + 4] - p[i + 1], p[i + 5] - p[i + 2]); _u.set(p[i + 6] - p[i], p[i + 7] - p[i + 1], p[i + 8] - p[i + 2]); _v.cross(_u).normalize(); for (let j = 0; j < 9; j += 3) { nr[i + j] = _v.x; nr[i + j + 1] = _v.y; nr[i + j + 2] = _v.z; } }
     yield; const g = flat(p, nr, new Float32Array(col), 3), M = new THREE.Mesh(g, CUT); M.name = "torn"; M.castShadow = false; return M;
   }
   function union(R, mask) { const b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (let s = 0; s < NSEC; s++) if (mask >> s & 1 && R.box[s]) { const q = R.box[s]; grow(b, q[0], q[1], q[2]); grow(b, q[3], q[4], q[5]); } return b[0] > b[3] ? null : b; }
@@ -241,7 +241,7 @@
   function seen(q, r) { const c = CBZ.camera; if (!c || !c.projectionMatrix) return true; _fr.setFromProjectionMatrix(_m2.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); _sp.center.set(q.x, q.y, q.z); _sp.radius = r; return _fr.intersectsSphere(_sp); }
   function free(p) {
     const i = pieces.indexOf(p); if (i >= 0) pieces.splice(i, 1); if (p.g.parent) p.g.parent.remove(p.g); solid(p, false); if (p.tr) safe(function () { CBZ.airWound.close(p.tr); }); p.own.forEach(drop); p.g.children.forEach(function (m) { if (m.name === "torn" || m.isInstancedMesh && m.geometry && !m.geometry._shared) m.geometry.dispose(); });
-    p.dead = true; stats.freed++; const R = p.R; if (p.site) { const k = p.site.pieces.indexOf(p); if (k >= 0) p.site.pieces.splice(k, 1); } if (R) { R.refs--; release(R); }
+    p.dead = true; stats.freed++; const R = p.R; if (p.site) { const k = p.site.pieces.indexOf(p); if (k >= 0) p.site.pieces.splice(k, 1); } if (R && !p.loose) { R.refs--; release(R); }
   }
   function release(R) { if (R.refs > 0 || !R.over) return; if (R.idx) { R.idx.forEach(drop); R.idx = null; } R.own.forEach(function (g) { g.dispose(); }); R.own = []; for (const q of R.list) { const g = q.g; if (g && !g._shared && !q.ext) g.dispose(); q.parts = null; } if (R.holes) { R.holes.geometry.dispose(); R.holes = null; } }
 
@@ -260,6 +260,12 @@
     const h = safe(function () { return AS.sweep(_a.x, _a.y, _a.z, _b.x, _b.y, _b.z, Math.min(1.6, p.h.x)); }, null); if (!h || h.collider && h.collider.ref && h.collider.ref.name === "aircraft-piece") return false; const l = Math.hypot(p.v.x, p.v.z) || 1, dx = p.v.x / l, dz = p.v.z / l;
     if (CBZ.structure && CBZ.structure.ram && !p.rammed) { p.rammed = true; const m = 260 * p.h.x * p.h.y * p.h.z; safe(function () { CBZ.structure.ram(h.x, Math.max(h.y - 1, 0), h.z, dx, dz, { mass: clamp(m, 300, 60000), v: sp, w: Math.min(6, p.h.x * 2), h: Math.min(5, p.h.y * 2), push: 0 }); }); }
     P.set(x, P.y, z); const n = h.nx || h.nz ? h : { nx: -dx, nz: -dz }, k = p.v.x * n.nx + p.v.z * n.nz; if (k < 0) { p.v.x -= 1.18 * k * n.nx; p.v.z -= 1.18 * k * n.nz; } p.v.x *= 0.35; p.v.z *= 0.35; p.w.multiplyScalar(0.5); noise("crash", P); if (CBZ.cityDustKick) safe(function () { CBZ.cityDustKick(h.x, h.y, h.z, 0.8); }); return true;
+  }
+  // trees and posts in its way go over (the lists are whoever's trees they are: frontier/trees.js, city/props.js)
+  CBZ.treesStruck = function (o) { const L = CBZ.treeBreakers; let n = 0; if (L) for (let i = 0; i < L.length; i++) n += safe(function () { return L[i](o); }, 0); return n; };
+  function trees(p, dt, sp) {
+    if (sp < 5 || p.h.length() < 0.9 || !CBZ.treeBreakers || (p.trT = (p.trT || 0) - dt) > 0) return; const P = p.g.position, l = Math.hypot(p.v.x, p.v.z) || 1; p.trT = clamp(3 / sp, 0.03, 0.12);
+    const n = CBZ.treesStruck({ x: P.x, z: P.z, r: clamp(Math.max(p.h.x, p.h.z) * 0.75, 0.8, 11), low: P.y - p.h.y, top: P.y + p.h.y + 2, dx: p.v.x / l, dz: p.v.z / l, v: sp, most: 4 }); if (n) { const k = Math.max(0.5, 1 - n * 1.1 / (1 + p.h.x * p.h.y * p.h.z)); p.v.x *= k; p.v.z *= k; p.w.y += sr() * n * 0.4; }
   }
   function people(p, dt, sp) {                              // a wing does not go through somebody
     if ((p.manT = (p.manT || 0) - dt) > 0 || sp < 4) return; p.manT = 0.12; const P = p.g.position, r = Math.min(4.5, Math.max(p.h.x, p.h.z)), low = P.y - p.h.y - 1.5; if (P.y - ground(P.x, P.z, P.y) > p.h.y + 3) return;
@@ -280,7 +286,7 @@
     let sp = Math.hypot(p.v.x, p.v.z); if (wall(p, x, y, z, Math.hypot(sp, p.v.y))) sp = Math.hypot(p.v.x, p.v.z);
     const e = lowest(p), g = ground(P.x, P.z, Math.max(y, P.y) - e * 0.5 + 1), W = wet(P.x, P.z) && g <= Math.max(floor(P.x, P.z), sea(P.x, P.z)) + 0.3;
     if (W && P.y - e < Math.max(sea(P.x, P.z), g) + 0.03) { p.sink = 0; if (CBZ.waterHit) safe(function () { CBZ.waterHit(P.x, sea(P.x, P.z), P.z, { kind: "vehicle", mass: 500 * p.h.x * p.h.y * p.h.z, speed: p.v.length(), vx: p.v.x, vz: p.v.z, src: p.g }); }); return; }
-    trail(p, dt); people(p, dt, p.v.length());
+    trail(p, dt); people(p, dt, p.v.length()); trees(p, dt, p.v.length());
     if (P.y - e <= g + 0.02) {
       const hit = -p.v.y; P.y = g + e; if (hit > 3.5) { p.v.y = hit * (thin ? 0.12 : 0.2); p.w.x = p.w.x * 0.5 + sr() * Math.min(2, hit * 0.06); p.w.z = p.w.z * 0.5 + sr() * Math.min(2, hit * 0.06); p.w.y *= 0.6; noise(p.h.length() > 3 ? "crash" : "metal_hit", P); if (CBZ.cityDustKick) safe(function () { CBZ.cityDustKick(P.x, g, P.z, Math.min(1.6, hit * 0.05)); }); sparks(P.x, g + 0.2, P.z, 10); } else p.v.y = 0;
       p.down = true; const mu = p.belly ? 7 : 10, k = Math.max(0, sp - mu * dt) / (sp || 1); p.v.x *= k; p.v.z *= k; const wk = Math.exp(-3.2 * dt); p.w.multiplyScalar(wk);
@@ -469,8 +475,34 @@
     const dx = x - F.x, dz = z - F.z, d = Math.hypot(dx, dz); if (d < F.step || F.n >= FN) return; const nx = -dz / d * w, nz = dx / d * w, y = function (X, Z) { const g = ground(X, Z, gy + 1); return (Math.abs(g - gy) < 2 ? g : gy) + 0.05; }, r = 0.75 + 0.25 * rnd(), c = [[x - nx * r, 0, z - nz * r], [x + nx * r, 0, z + nz * r]]; c[0][1] = y(c[0][0], c[0][2]); c[1][1] = y(c[1][0], c[1][2]);
     const l = F.l || [[F.x - nx, y(F.x - nx, F.z - nz), F.z - nz], [F.x + nx, y(F.x + nx, F.z + nz), F.z + nz]], P = F.m.geometry.attributes.position.array, C = F.m.geometry.attributes.color.array; [l[0], c[1], l[1], l[0], c[0], c[1]].forEach(function (p, i) { const o = F.n * 18 + i * 3, q = F.n * 24 + i * 4; P[o] = p[0]; P[o + 1] = p[1]; P[o + 2] = p[2]; C[q] = 0.075; C[q + 1] = 0.055; C[q + 2] = 0.04; C[q + 3] = 0.82; }); F.l = c; F.x = x; F.z = z; F.n++; if (F.n > 20) F.step = 4.5; F.m.geometry.setDrawRange(0, F.n * 6); F.m.geometry.attributes.position.needsUpdate = true; F.m.geometry.attributes.color.needsUpdate = true;
   }
+  /* WHAT LIES STILL IS A FEW MESHES (as city/parkpack.js does for what stands): all its pieces out of one buffer a
+     material, a spoonful a frame, one material's own meshes going in the very frame its buffer comes. What is burnt
+     black, and what is only a bracket or a rim, has its colour in its corners and is one mesh together; the same corners
+     in the same places, so nothing is seen of it. The pieces keep their boxes to walk into; the machine's own points go. */
+  const PK = PHONE ? 260 : 520;
+  function* pack(S) {
+    const all = [], sum = new Map(), O = new THREE.Vector3(S.x, S.gy || 0, S.z), inv = new THREE.Matrix4().makeTranslation(-O.x, -O.y, -O.z); let far = 1, left = false;
+    for (const p of S.pieces) { p.g.updateMatrixWorld(true); const b = p.g.position; far = Math.max(far, Math.hypot(b.x - O.x, b.y - O.y, b.z - O.z) + p.h.length() * 1.6 + 3); p.g.traverse(function (m) { if (!m.isMesh) return; const a = m.geometry && m.geometry.attributes; if (Array.isArray(m.material) || m.material === MARK || !a || !a.position || !a.position.array || !a.position.array.length || !a.normal) { left = true; return; } const n = (m.geometry.index ? m.geometry.index.count : a.position.count) / 3 * (m.isInstancedMesh ? m.count : 1); all.push(m); sum.set(m.material, (sum.get(m.material) || 0) + n); }); yield; }
+    const sets = new Map(); mats(); for (const m of all) { const t = m.material, flat = t !== CUT && !t.map && !t.transparent && !t.alphaTest && t.color && !(t.emissive && t.emissive.r + t.emissive.g + t.emissive.b > 0.02) && (t._abSoot >= 3 || sum.get(t) < 420), key = flat ? CUT : t; let q = sets.get(key); if (!q) sets.set(key, q = { mat: key, L: [], n: 0, v: 0, cast: false, order: m.renderOrder }); const c = m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count, k = m.isInstancedMesh ? m.count : 1; q.L.push({ m: m, c: c, k: k, col: flat ? t.color : null }); q.n += c * k; q.v += Math.min(c, m.geometry.attributes.position.count) * k; q.cast = q.cast || m.castShadow; }
+    yield; const X = new THREE.Matrix4(), I = new THREE.Matrix4(), N = new THREE.Matrix3(), q = V(), size = far;
+    for (const T of sets.values()) {
+      const P = new Int16Array(T.v * 4), Q = new Int8Array(T.v * 4), hue = T.mat === CUT || T.mat.vertexColors, K = hue ? new Uint16Array(T.v * 4) : null, U = T.mat.map ? new Float32Array(T.v * 2) : null, ix = T.v > 65535 ? new Uint32Array(T.n) : new Uint16Array(T.n), box = new THREE.Box3(); let v = 0, o = 0, since = 0; yield;
+      for (const J of T.L) for (let w = 0; w < J.k; w++) {
+        const g = J.m.geometry, A = g.attributes, src = g.index ? g.index.array : null, map = new Int32Array(A.position.count), p = A.position, r = A.normal, c = A.color, u = A.uv, C = J.col; X.copy(J.m.matrixWorld); if (J.m.isInstancedMesh) { J.m.getMatrixAt(w, I); X.multiply(I); } X.premultiply(inv); const det = X.determinant(); if (Math.abs(det) < 1e-9) continue; N.getNormalMatrix(X); if (A.position.count > 9000) yield;
+        for (let i = 0; i < J.c; i++) {
+          const j = det < 0 ? i - i % 3 + 2 - i % 3 : i, a = src ? src[j] : j; let k = map[a] - 1;
+          if (k < 0) { k = v++; map[a] = v; q.fromBufferAttribute(p, a).applyMatrix4(X); box.expandByPoint(q); P[k * 4] = Math.round(q.x / size * 32767); P[k * 4 + 1] = Math.round(q.y / size * 32767); P[k * 4 + 2] = Math.round(q.z / size * 32767); q.fromBufferAttribute(r, a).applyMatrix3(N).normalize(); Q[k * 4] = Math.round(q.x * 127); Q[k * 4 + 1] = Math.round(q.y * 127); Q[k * 4 + 2] = Math.round(q.z * 127); if (K) { K[k * 4] = Math.min(65535, (C ? C.r : 1) * (c ? c.getX(a) : 1) * 65535); K[k * 4 + 1] = Math.min(65535, (C ? C.g : 1) * (c ? c.getY(a) : 1) * 65535); K[k * 4 + 2] = Math.min(65535, (C ? C.b : 1) * (c ? c.getZ(a) : 1) * 65535); } if (U && u) { U[k * 2] = u.getX(a); U[k * 2 + 1] = u.getY(a); } since += 3; }
+          ix[o++] = k; if (++since >= PK * 4) { since = 0; yield; if (S.freed) return; }
+        }
+      }
+      if (S.freed) return; if (!o) continue; const G = new THREE.BufferGeometry(), cut = function (a, z) { return a.length > v * z * 1.15 ? a.slice(0, v * z) : a.subarray(0, v * z); }; G.setAttribute("position", new THREE.BufferAttribute(cut(P, 4), 4, true)); G.setAttribute("normal", new THREE.BufferAttribute(cut(Q, 4), 4, true)); if (K) G.setAttribute("color", new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(cut(K, 4), 4), 3, 0, true)); if (U) G.setAttribute("uv", new THREE.BufferAttribute(cut(U, 2), 2));
+      G.setIndex(new THREE.BufferAttribute(o < T.n ? ix.slice(0, o) : ix, 1)); box.min.divideScalar(size); box.max.divideScalar(size); G.boundingBox = box; G.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); yield; if (S.freed) { G.dispose(); return; }
+      const M = new THREE.Mesh(G, T.mat); M.name = "aircraft-wreck"; M.position.copy(O); M.scale.setScalar(size); M.castShadow = T.cast && !T.mat.transparent; M.receiveShadow = true; M.renderOrder = T.order; S.group.add(M); for (const J of T.L) { if (J.m.parent) J.m.parent.remove(J.m); if (J.m.name === "torn") J.m.geometry.dispose(); } yield "frame"; if (S.freed) return;
+    }
+    S.packed = sets.size; if (left) return; for (const p of S.pieces) { p.own.forEach(drop); p.own = []; if (!p.loose) { p.loose = true; S.R.refs--; } } release(S.R);
+  }
   function stepSite(S, dt) {
-    S.t += dt; stepScraps(S, dt); const M = S.whole || S.main; if (S.carry && M && !M.dead && !S.still && S.carry.parent) { _m2.multiplyMatrices(at0(M, M.c), S.R.F).decompose(S.carry.position, S.carry.quaternion, S.carry.scale); } S.still = !!(M && (M.rest || M.dead)) || !M; if (!M || S.t > S.smoke + 6) return; const p = M.g.position, wetp = M.sink != null; if (wetp && p.y < sea(p.x, p.z) - 0.8) { S.smoke = 0; return; }
+    S.t += dt; stepScraps(S, dt); const M = S.whole || S.main; if (S.carry && M && !M.dead && !S.still && S.carry.parent) { _m2.multiplyMatrices(at0(M, M.c), S.R.F).decompose(S.carry.position, S.carry.quaternion, S.carry.scale); } S.still = !!(M && (M.rest || M.dead)) || !M; if (!S.packing && S.t > 5 && S.still && (S.kind !== "belly" || S.t > 12) && !work.length && S.pieces.length && S.pieces.every(function (p) { return p.rest; })) { S.packing = true; job(pack(S)); } if (!M || S.t > S.smoke + 6) return; const p = M.g.position, wetp = M.sink != null; if (wetp && p.y < sea(p.x, p.z) - 0.8) { S.smoke = 0; return; }
     if (S.still && !S.fires && S.kind !== "belly" && !wetp) { S.fires = 1; if (CBZ.blastFire) { const g = ground(p.x, p.z, p.y + 1), z = clamp(S.R.L * 0.075, 0.9, 3.2); safe(function () { CBZ.blastFire(p.x, g + 0.4, p.z, S.smoke * 0.75, z); }); if (!PHONE) { const q = S.pieces.find(function (c) { return c !== M && c.rest && c.h.length() > 1.5; }); if (q) safe(function () { CBZ.blastFire(q.g.position.x, q.g.position.y, q.g.position.z, S.smoke * 0.5, z * 0.6); }); } } }
     if ((S.sm -= dt) <= 0 && CBZ.cityCrashSmoke) { const old = clamp((S.t - S.smoke * 0.7) / (S.smoke * 0.3 + 1), 0, 1), big = S.kind !== "belly" && !wetp; S.sm = (S.still ? 0.62 : 0.16) * (1 + old * 1.5); safe(function () { CBZ.cityCrashSmoke(p.x, p.y + M.h.y * 0.4, p.z, { count: big && !PHONE && S.still ? 2 : 1, scale: big ? clamp(1.1 + S.R.L * 0.03, 1.2, 2.2) * (1 - old * 0.4) : 0.9, shade: big ? 0.05 + old * 0.3 : 0.3, column: big && S.still, flame: big && !S.still }); }); }
   }

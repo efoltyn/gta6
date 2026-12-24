@@ -704,7 +704,7 @@
     t.rollRate = t.kind === "plane" ? (Math.random() < 0.5 ? -1 : 1) * (2.0 + Math.random() * 2) : 0;   // wing-loss death roll
     t.yawRate = t.kind === "heli" ? (Math.random() < 0.5 ? -1 : 1) * (3.5 + Math.random() * 3) : 0;     // tail-rotor-loss death spin
     t.rollDir = t.yawRate >= 0 ? 1 : -1;
-    t.spinT = 0; t.fallT = 0; t.smokeCD = 0;
+    t.spinT = 0; t.fallT = 0; t.smokeCD = 0; t.jumpT = !struck && t.kind === "plane" && Math.random() < 0.75 ? 0.5 + Math.random() * 0.6 : 0;
     // what it rolls or spins for: a wing is off, or the tail (city/airbreak.js)
     if (!struck && CBZ.airBreak && t.grp) CBZ.airBreak.shed(t.grp, t.kind === "heli" ? "tail" : t.rollRate > 0 ? "wingR" : "wingL", { x: t.crashDir.x * t.crashSpd, y: t.vy, z: t.crashDir.z * t.crashSpd });
     if (!struck && t.kind === "heli" && CBZ.heliShootDownBurst && t.grp) {
@@ -746,7 +746,7 @@
     // (still generated) victim name with no attribution — nobody did this, and
     // the player must not be credited with a death he had no part in.
     if (CBZ.cityKillFeed) {
-      const n = t.kind === "plane" && Math.random() < 0.4 ? 2 : 1;
+      const n = t.jumpT > 0 ? 0 : t.kind === "plane" && Math.random() < 0.4 ? 2 : 1;
       for (let i = 0; i < n; i++) {
         try { CBZ.cityKillFeed(struck ? null : "You", null, t.kind === "heli" ? "helicopter crash" : "plane crash"); } catch (e) {}
       }
@@ -776,8 +776,14 @@
   // flies fallJet's carried-momentum roll, the heli fallHeli's flat spin).
   // Returns true once the wreck has impacted (caller removes the craft).
   const _fa = { x: 0, y: 0, z: 0 }, _fb = { x: 0, y: 0, z: 0 };
+  // the pilot of a light aeroplane gets out if there is height for it, and hangs under a parachute (city/airwound.js)
+  function pilotOut(t) {
+    const W = CBZ.airWound, q = t.grp.position, up = q.y - (CBZ.floorAt ? +CBZ.floorAt(q.x, q.z) || 0 : 0); t.jumpT = 0; if (!W || !W.jump || !CBZ.cityPostNpc || up < 45) return; let p = null;
+    try { p = CBZ.cityPostNpc(q.x, q.z, { src: "air:pilot", job: "Pilot" }); } catch (e) { p = null; } if (!p) return; const s = t.rollRate > 0 ? -1 : 1, d = t.crashDir;
+    if (p.pos) p.pos.y = q.y; if (W.jump(p, q.x + d.z * s * 2.2, q.y + 0.4, q.z - d.x * s * 2.2, d.x * t.crashSpd + d.z * s * 5, Math.max(-6, t.vy), d.z * t.crashSpd - d.x * s * 5)) { if (t.pilotRig && t.pilotRig.group) t.pilotRig.group.visible = false; }
+  }
   function fallTraffic(t, dt) {
-    t.fallT = (t.fallT || 0) + dt;
+    t.fallT = (t.fallT || 0) + dt; if (t.jumpT > 0 && (t.jumpT -= dt) <= 0) pilotOut(t);
     t.vy = Math.max(-28, t.vy - (t.kind === "heli" ? 13.5 : 17) * dt); // gravity + autorotation drag for helis
     const p = t.grp.position;
     _fa.x = p.x; _fa.y = p.y; _fa.z = p.z;
@@ -867,6 +873,8 @@
       const adopted = CBZ.spawnHeliWreck(t.grp, p.x, surf, p.z, { heading: t.grp.rotation.y });
       if (adopted) t.grp = null;   // ownership handed to persistent wreck LRU; removeTraffic skips dispose
     }
+    // (if no blast has claimed it as a crash already: city/aircraftimpact.js)
+    else if (t.kind === "plane" && CBZ.airBreak && t.grp && !CBZ.airBreak.owns(t.grp)) { try { CBZ.airBreak.crash(t.grp, { x: p.x, y: surf + 0.6, z: p.z, vx: t.crashDir.x * t.crashSpd, vy: t.vy, vz: t.crashDir.z * t.crashSpd }); } catch (e) {} }
     if (CBZ.shake) CBZ.shake(0.55);
     return true;
   }

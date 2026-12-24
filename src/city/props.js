@@ -1511,6 +1511,11 @@
       if (F.w === 0 && F.a >= F.end && F.u <= 0) { falls.splice(i, 1); m.updateMatrixWorld(true); if (CBZ.debris && CBZ.debris.bake) try { CBZ.debris.bake(m, { owner: "street-props", kind: BREAK[F.b.type].kind }); } catch (e) {} }
     }
   }
+  // something that fell or flies has gone into them (CBZ.treesStruck: city/airbreak.js): the trees of the street, and its posts
+  (CBZ.treeBreakers || (CBZ.treeBreakers = [])).push(function (o) {
+    let n = 0; const L = breakablesNear(o.x, o.z, o.r || 1, []); for (const b of L) { if (n >= (o.most || 6)) break; if (b.type !== "tree" && b.type !== "lamp" && b.type !== "signal") continue; const y = b.g ? b.g.position.y : 0; if (o.low > y + (b.type === "tree" ? 5.5 : 7.5) || o.top != null && o.top < y) continue; layDown(b, o.dx, o.dz, Math.min(6, o.v || 5)); n++; }
+    return n;
+  });
   /* BREAK ONE PROP. at = impact point, dir = push (x,z; y lifts), f = the
      effective force at the prop (already over its need). Returns true when it
      actually came apart. */
