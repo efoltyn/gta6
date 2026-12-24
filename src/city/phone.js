@@ -879,7 +879,9 @@
   }
   // Photograph only the parcel's own shell. No world streaming, teleport or
   // scene reparenting. Cache by live group so a rebuilt home gets a new image.
-  const portraits = new Map();
+  const portraits = new Map(), asked = new Map();
+  let againT = 0;
+  function again() { if (!againT) againT = setTimeout(function () { againT = 0; ST.dirty = true; }, 150); }
   function propertyPhoto(item) {
     // A device losing its GL context should still allow access to the deed.
     try { return renderProperty(item); }
@@ -891,6 +893,9 @@
     const renderer=CBZ.renderer, key=b.group || lot;
     if (!renderer || !renderer.readRenderTargetPixels) return null;
     if (portraits.has(key)) return portraits.get(key);
+    // (a house is made of what nothing else is drawn with into a picture: linked in the draw it stood 275 ms, looks/tour/links.txt.
+    // It is asked for, and the deed shows its house when the card has it)
+    const wait=asked.get(key); if (wait && !wait()) { again(); return null; }
     let model=null;
     if (lot.metroHome && CBZ.metroFabric?.housePortrait) {
       const m=(CBZ.metroCities || []).concat(CBZ.metroCountryside || []).find(m=>m.id===lot.metro);
@@ -927,6 +932,8 @@
         cam.updateProjectionMatrix();
       }
       root.visible=true;
+      if (model && !wait && CBZ.shaderAskScene) { asked.set(key,CBZ.shaderAskScene(scene,cam,target)); again(); return null; }
+      asked.delete(key);
       renderer.autoClear=true; renderer.setRenderTarget(target); renderer.render(model ? scene : CBZ.scene,cam);
       const pixels=new Uint8Array(W*H*4);
       renderer.readRenderTargetPixels(target,0,0,W,H,pixels);
