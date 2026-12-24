@@ -521,7 +521,7 @@
       let office = false;
       if (A.officeLot) { try { office = !!A.officeLot(lot); } catch (e) {} }
       addSpot(site, { type: "door", e: q.e, u: clamp(p.u, 0.5, site.elen[q.e] - 0.5), x: d.x + ex * 0.35, z: d.z + ez * 0.35,
-        ex: ex, ez: ez, tx: -ez, tz: ex, kd: kd, shop: sk, office: office, home: !sk && !office, cap: 1 });
+        ex: ex, ez: ez, tx: -ez, tz: ex, kd: kd, shop: sk, office: office, home: !sk && !office || !!b.motelOf, motel: !!b.motelOf, cap: 1 });
     }
     // bus stops and benches on the pavement (props.js streetProps / propuse.js seats)
     for (const p of A.streetProps || []) {
@@ -763,6 +763,11 @@
       if (Math.abs(rx * d.nx + rz * d.nz) < 0.6 || kd > 24) continue;
       addSpot(s, { type: "door", e: q.e, u: clamp(p.u, 0.5, s.elen[q.e] - 0.5), x: d.x + d.nx * 0.35, z: d.z + d.nz * 0.35,
         ex: d.nx, ez: d.nz, tx: -d.nz, tz: d.nx, kd: kd, shop: d.home ? null : d.kind, office: false, home: d.home, cap: 1, name: d.name, hours: d.hours || null, busy: d.busy || null });
+    }
+    // the motel, from the road
+    const FR = CBZ.frontier; for (const m of (FR && FR.motels) || []) if (m.town === T.id) {
+      const x = m.x + m.nx * 16.6, z = m.z + m.nz * 16.6, q = nearestSide(s, x, z, 26); if (!q) continue; const u = clamp(q.u, 0.5, s.elen[q.e] - 0.5);
+      addSpot(s, { type: "door", e: q.e, u: u, x: eX(s, q.e, u, s.ehw[q.e] * 0.9), z: eZ(s, q.e, u, s.ehw[q.e] * 0.9), ex: m.nx, ez: m.nz, tx: -m.nz, tz: m.nx, kd: 1, shop: null, office: false, home: true, motel: true, cap: 3, name: "the motel", hours: null, busy: null });
     }
     // places of its own: people stand about there while it has something on (`busy`), by a gate if there is one
     // (its benches are not the crowd's: the same people sit on them every day, src/frontier/street.js)
@@ -1168,12 +1173,13 @@
   // the door of his house on this pavement, or null
   function doorOf(site, h) {
     const M = site.homes || (site.homes = new Map()); let v = M.get(h.id); if (v !== undefined) return v; let bd = 24 * 24; v = null;
-    for (const s of site.spots) if (s.type === "door" && s.home) { const d = (s.x - h.bx) * (s.x - h.bx) + (s.z - h.bz) * (s.z - h.bz); if (d < bd) { bd = d; v = s; } }
+    const room = h.kind === "room"; if (room) bd = 34 * 34;      // (a motel: where one comes in off the road)
+    for (const s of site.spots) if (s.type === "door" && s.home && !!s.motel === room) { const d = (s.x - h.bx) * (s.x - h.bx) + (s.z - h.bz) * (s.z - h.bz); if (d < bd) { bd = d; v = s; } }
     M.set(h.id, v); return v;
   }
   function behind(s) {
-    const RS = CBZ.residents; if (!RS || !s.home) return null; if (s.homesOf && s.homesAt > CLOCK - 60) return s.homesOf; let bd = 24 * 24, b = null;
-    for (const h of RS.around(s.x, s.z)) { const d = (s.x - h.bx) * (s.x - h.bx) + (s.z - h.bz) * (s.z - h.bz); if (d < bd) { bd = d; b = h; } }
+    const RS = CBZ.residents; if (!RS || !s.home) return null; if (s.homesOf && s.homesAt > CLOCK - 60) return s.homesOf; let bd = s.motel ? 34 * 34 : 24 * 24, b = null;
+    for (const h of RS.around(s.x, s.z)) { if ((h.kind === "room") !== !!s.motel) continue; const d = (s.x - h.bx) * (s.x - h.bx) + (s.z - h.bz) * (s.z - h.bz); if (d < bd) { bd = d; b = h; } }
     s.homesAt = CLOCK; return (s.homesOf = b ? RS.of(b.bx, b.bz) : []);
   }
   /* HE IS DUE AT HOME: he goes there. Friends part; whoever lives with him comes along. */

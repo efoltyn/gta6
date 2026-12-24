@@ -300,6 +300,8 @@
     return !!p._in && SN.shut(p._in);
   }
 
+  // posts that are no more (a shop far behind you): they leave the list, and whoever stands at one goes
+  CBZ.cityStaffUnpost = function (L) { for (const p of L || []) { const i = posts.indexOf(p); if (i < 0) continue; if (p.ped) dropPost(p, "far"); posts.splice(i, 1); } };
   // he has come home on his own feet and sits down here (city/homeward.js): this post is his from now on
   CBZ.cityStaffTake = function (p, ped) {
     if (!p || p.ped || !ped || posts.indexOf(p) < 0) return false;

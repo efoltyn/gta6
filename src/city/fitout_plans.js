@@ -926,12 +926,12 @@
      x, z: this flat, as a place of its own (his seat, his window).
      null: not a tenant's flat (the home for sale or yours, a guest room). */
   CBZ.fitoutTenancy = function (bx, bz, U) {
-    if (!U || U.home || U.hotel || U.playerTenant) return null;
+    if (!U || U.home || U.playerTenant) return null;
     const plan = U.plan || CBZ.fitoutUnitPlan(U, 0); if (!plan) return null;
     const a = bx * 0.731 + (U.n | 0) * 7.1, b = bz * 0.397 + (U.floor | 0) * 3.3, x = bx + (U.x0 + U.x1) / 2 + (U.floor | 0) * 311, z = bz + (U.z0 + U.z1) / 2 + (U.floor | 0) * 173;
     const RS = CBZ.residents, vacant = plan.tenant === "vacant", dead = function () { return !!(CBZ.cityNeighbours && CBZ.cityNeighbours.gone(U.id)); };
     // h: who lives there, and in and up are asked of them, now (city/residents.js)
-    const T = { vacant: vacant, armed: H(a, b + 37, 0x60A) < (GUN_ODDS[plan.tenant] || 0.2), x: x, z: z, h: RS && !vacant ? RS.unit(bx, bz, U) : null }, by = !vacant && H(a, b + 31, 0x40E) < (HOME_ODDS[plan.tenant] || 0.6);
+    const T = { vacant: vacant, armed: H(a, b + 37, 0x60A) < (GUN_ODDS[plan.tenant] || 0.2), x: x, z: z, h: RS && !vacant ? RS.unit(bx, bz, U, U.hotel ? { kind: "room" } : null) : null }, by = !vacant && H(a, b + 31, 0x40E) < (HOME_ODDS[plan.tenant] || 0.6);
     Object.defineProperty(T, "in", { enumerable: true, get: function () { return vacant || dead() ? false : T.h ? RS.homeAt(T.h) : by; } });
     Object.defineProperty(T, "up", { enumerable: true, get: function () { return vacant || dead() ? false : T.h ? RS.upAt(T.h) : by && !(CBZ.household && CBZ.household.abed(x, z)); } });
     return T;
@@ -963,7 +963,7 @@
       id: U.id, x0: B.ox + U.x0, x1: B.ox + U.x1, z0: B.oz + U.z0, z1: B.oz + U.z1, y: B.y0,
       dx: B.ox + U.door.x, dz: B.oz + U.door.z, inX: U.inX, inZ: U.inZ, door: null, warned: false,
     };
-    const P = folkOf(T.h, home, { armed: T.armed, off: function () { return !!(NB && (NB.busy(U.id) || NB.gone(U.id))); } });
+    const P = folkOf(T.h, home, { armed: T.armed, off: function () { return !!(NB && (NB.busy(U.id) || NB.gone(U.id)) || U.hotel && CBZ.cityLodgingBedMine && beds.some(function (q) { return CBZ.cityLodgingBedMine(q); })); } });
     const bed = plan.bed, beds = U.bedRecs || (U.bedRec ? [U.bedRec] : []), S = U._sofaSeats || (U._sofaSeat ? [U._sofaSeat] : []), L = plan.living, stood = [];
     for (let i = 0; i < P.n; i++) {
       if (beds[i] && bed) B.person(P.spec(i, "bed", { x: bed.x, z: bed.z, face: bed.yaw, bed: beds[i] }));
