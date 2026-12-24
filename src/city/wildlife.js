@@ -1276,6 +1276,7 @@
       killAnimal(a, hit, w);
       return { head: !!(hit && hit.head), down: true, dmg: dmg };
     }
+    if (a._seizing && CBZ.predatorStruck) { try { CBZ.predatorStruck(a, dmg / Math.max(1, a.maxHp || 100), !!(hit && hit.head)); } catch (e) {} }   // (it lets go of whom it holds)
     if (a.tamed && !a.ridden && !a.species.aquatic && LIVE() && !a.snake && CBZ.creatureFlinch) CBZ.creatureFlinch(a);
     // WOUNDED — predators charge, prey bolts. (A TAMED animal never turns on
     // its owner: it just takes the hit — shooting your own pet is on you.)
@@ -4959,7 +4960,7 @@
     const sp = (CBZ.WILDLIFE_SPECIES || {})[id];
     const made = [];
     if (!sp || !root || !points || !points.length) return made;
-    const hr = into || (points.length > 1 ? newHerd(sp) : null);
+    const hr = into && into !== true ? into : (into || points.length > 1 ? newHerd(sp) : null);      // (true: a new herd that starts with this one)
     for (let i = 0; i < points.length; i++) {
       const p = points[i];
       if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) continue;
@@ -4969,6 +4970,16 @@
       made.push(a);
     }
     return made;
+  };
+
+  /* ..AND AWAY AGAIN (city/sea_life.js, for what it set down): off every list,
+     its own geometry given back. Nothing that somebody holds, rides or owns. */
+  CBZ.cityWildlifeFree = function (a) {
+    if (!a || !a.group || a.ridden || a.tamed || a._seizing || a._seizedBy || a._jawHeld || a._mpRoll) return false;
+    a.group.traverse(function (o) { const g = o.geometry; if (g && g.dispose && !g._shared && !(g.userData && g.userData._shared)) g.dispose(); });
+    removeCarcass(a);
+    a._despawned = true; a.dead = true;
+    return true;
   };
 
   // ============================================================

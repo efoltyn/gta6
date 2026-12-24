@@ -2056,7 +2056,8 @@
     if (list) {
       for (let i = 0; i < list.length; i++) {
         const a = list[i];
-        if (!a || !a.species || !a.species.aquatic || a.external) continue;
+        // (a land animal bleeds here too, once it is dead and in the water)
+        if (!a || !a.species || (!a.species.aquatic && !a.dead) || a.external) continue;
         const p = a.pos || (a.group && a.group.position);
         if (!p) continue;
         if (P) {
@@ -2118,11 +2119,11 @@
     const P = CBZ.player;
     if (P && !P.dead && pp && (CBZ.citySwimming ? CBZ.citySwimming() : P._swim) &&
         Math.hypot(pp.x - g.x, pp.z - g.z) < R) return true;
-    const bots = CBZ.bots;
+    const bots = CBZ.sharkSwimmers ? CBZ.sharkSwimmers() : null;
     if (bots) {
       for (let i = 0; i < bots.length; i++) {
         const b = bots[i];
-        if (b && !b.dead && b.swim && b.pos && Math.hypot(b.pos.x - g.x, b.pos.z - g.z) < R) return true;
+        if (b && !b.dead && b.pos && Math.hypot(b.pos.x - g.x, b.pos.z - g.z) < R) return true;
       }
     }
     return false;
