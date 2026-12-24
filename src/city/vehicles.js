@@ -10677,6 +10677,12 @@
   };
   let SLEEP_D2 = 150 * 150, WAKE_D2 = 140 * 140;
   const WAKE_SLICE = 24;
+  /* A SHIP IS NOT A CAR. The rings below are a car's: a body at sixty metres, asleep past a hundred and fifteen. A yacht of a
+     hundred and fifty metres is over him at sixty. A hull longer than twenty has three times its length, whatever else stands
+     (there are few), and sleeps forty metres past that; its far form carries it from there to the haze (city/far_boats.js). */
+  function hullRing(c) { const l = CBZ.farBoats ? CBZ.farBoats.loa(c) : 0; return l > 20 ? l * 3 : 0; }
+  function sleepAt2(c) { const r = hullRing(c); return r ? Math.max(SLEEP_D2, (r + 40) * (r + 40)) : SLEEP_D2; }
+  function wakeAt2(c) { const r = hullRing(c); return r ? Math.max(WAKE_D2, r * r) : WAKE_D2; }
   function sleepRing() { SLEEP_D2 = CBZ.carSleepD2(); const w = Math.sqrt(SLEEP_D2) - 10; WAKE_D2 = w * w; }
   const sleepers = [];
   let _wakeCursor = 0;
@@ -11048,7 +11054,7 @@
       const d2 = Math.min(dcx * dcx + dcz * dcz, dpx * dpx + dpz * dpz);
       const dy = Math.abs((c.pos.y || 0) - py);
       // (its look is begun well before the car is due: lookReady)
-      const goes = lead && movingCar(c), ready = d2 < (goes ? ahead2 : LOOK_AHEAD2) && dy < DY ? lookReady(c.model) : false;
+      const ship = hullRing(c), ship2 = ship * ship, goes = lead && movingCar(c), ready = d2 < (goes ? ahead2 : Math.max(LOOK_AHEAD2, ship2 * 1.3)) && dy < DY ? lookReady(c.model) : false;
       if (goes) {
         // the nearest moving car in this slice that is due a body
         if (d2 < lead2 && dy < DY && d2 < bestD2 && (ready || d2 < 28 * 28)) { best = c; bestD2 = d2; }
@@ -11056,7 +11062,7 @@
         continue;
       }
       // (Frontier: ten PARKED ones, whatever drives by. Its far form is good to sixty metres, not to twenty-four)
-      if (d2 < PHONE_DEF_WAKE2 && dy < DY && (ready || d2 < 12 * 12) && ((CBZ.FRONTIER ? active - moving : active) < PHONE_MAX_ACTIVE || (d2 < PHONE_DEF_NEAR2 && dy < 12))) {
+      if (d2 < Math.max(PHONE_DEF_WAKE2, ship2) && dy < DY && (ready || d2 < 12 * 12) && (ship2 > 0 || (CBZ.FRONTIER ? active - moving : active) < PHONE_MAX_ACTIVE || (d2 < PHONE_DEF_NEAR2 && dy < 12))) {
         // (a slow phone built none at all: a parked car beside you stayed a thing you ran into and could not see. One every TRAFFIC_SLOW_GAP, as the moving ones have it)
         if (slow && !builds && (CBZ.FRONTIER || d2 < PHONE_DEF_NEAR2) && performance.now() / 1000 - _trafSlowAt >= TRAFFIC_SLOW_GAP) _trafSlowAt = performance.now() / 1000;
         else if (builds >= maxBuilds) { _phoneDefCursor++; continue; }
@@ -11118,7 +11124,7 @@
       const dy = (c.group && c.group.position ? c.group.position.y : (c.pos.y || 0)) - cy;
       // (a shed body is built again on waking: share frame build cap on phone)
       const near3 = dx * dx + dy * dy + dz * dz;            // (how far a body of his is drawn is asked last: it asks twelve things of him)
-      if (c.dead || !sleepable(c) || (near3 < WAKE_D2 && near3 < bodyD2(c) * 0.8 && !(highIndoorPhone && c._shed && Math.abs((c.pos.y || 0) - P.pos.y) > 25))) {
+      if (c.dead || !sleepable(c) || (near3 < wakeAt2(c) && near3 < bodyD2(c) * 0.8 && !(highIndoorPhone && c._shed && Math.abs((c.pos.y || 0) - P.pos.y) > 25))) {
         if ((c._shed || c._deferred) && !c.dead && c !== (P && P._vehicle)) {
           if (builds >= maxBuilds || (!lookReady(c.model) && dx * dx + dz * dz > 28 * 28)) { _wakeCursor++; continue; }
           builds++;
@@ -11415,7 +11421,7 @@
             const pdx = c.pos.x - camx, pdz = c.pos.z - camz, pd2 = pdx * pdx + pdz * pdz;
             const pdy = c.group.position.y - CBZ.camera.position.y;
             const pd3 = pd2 + pdy * pdy;
-            if ((pd3 > SLEEP_D2 || pd3 > 3600 && pd3 > bodyD2(c)) && sleepable(c)) { sleepCar(c); continue; }      // (nobody's is under 60 m)
+            if ((pd3 > SLEEP_D2 && pd3 > sleepAt2(c) || pd3 > 3600 && pd3 > bodyD2(c)) && sleepable(c)) { sleepCar(c); continue; }      // (nobody's is under 60 m)
             // the proxy band is measured from the EYE (carinstances.js re-checks it in 3D)
             const highIndoorPhone = CBZ.deviceClass === "phone" && Math.abs(pdy) > 35 && !(CBZ.player && CBZ.player._aircraft);
             if (!c._deferred && !highIndoorPhone && pd3 > PROXY_IN2 && sleepable(c) && CBZ.carInstances && CBZ.carInstances.acquire(c)) continue;
