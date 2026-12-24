@@ -832,8 +832,7 @@
   // twelve marks, the hour, minute and red second hands, the boss. f0: the
   // face of the wall it hangs on
   const SR_CLOCK = [[0.172, 0], [0.205, 0], [0.214, 0.012], [0.212, 0.03], [0.203, 0.042], [0.188, 0.047], [0.176, 0.041], [0.172, 0]];
-  const SR_CLOCK_H = [7, 12, 17, 22];          // four time zones
-  function srClock(P, a, yc, f0, hh, mm, ss) {
+  function srClock(P, a, yc, f0) {      // (the hands: core/clockface.js, the one clock of the world)
     const K = CBZ.govRooms._kit, R = Math.PI / 2;
     P.geo(0x1c1f24, K.gLathe("sitroom-clock", SR_CLOCK, 28), a, yc, f0, 1, 1, 1, 0, R);
     P.geo(0xf3f0e7, K.gCyl(28, 1), a, yc, f0 + 0.02, 0.174, 0.006, 0.174, 0, R);
@@ -841,10 +840,6 @@
       const t = k * Math.PI / 6, big = k % 3 === 0, rr = big ? 0.142 : 0.148;
       P.geo(0x1c1f24, K.gBox(), a + Math.sin(t) * rr, yc + Math.cos(t) * rr, f0 + 0.0235, big ? 0.011 : 0.005, big ? 0.04 : 0.026, 0.002, 0, 0, -t);
     }
-    const hand = function (t, len, w, col, df) { P.geo(col, K.gBox(), a + Math.sin(t) * len * 0.38, yc + Math.cos(t) * len * 0.38, f0 + df, w, len, 0.002, 0, 0, -t); };
-    hand(((hh % 12) + mm / 60) * Math.PI / 6, 0.12, 0.011, 0x15171b, 0.026);
-    hand(mm * Math.PI / 30, 0.175, 0.007, 0x15171b, 0.029);
-    hand(ss * Math.PI / 30, 0.19, 0.0025, 0xb3241e, 0.032);
     P.geo(0x15171b, K.gCyl(12, 1), a, yc, f0 + 0.031, 0.009, 0.006, 0.009, 0, R);
   }
   // THE CLEARANCE READER: a brushed steel backplate, the reader with its
@@ -1464,7 +1459,7 @@
       for (const e of [-1, 1]) {
         const lat = e * (bw / 2 + 1.25);
         srDisplay(P, LIT, lat, 1.85, 1.9, 1.15, 0.07, 0.045, 0.028, e < 0 ? "news" : "aerial");
-        for (const k of [-0.5, 0.5]) srClock(P, lat + k, 3.12, 0.03, SR_CLOCK_H[(e + 1) + (k > 0 ? 1 : 0)], 10, 37);
+        for (const k of [-0.5, 0.5]) { srClock(P, lat + k, 3.12, 0.03); if (CBZ.clock && CBZ.clock.hang) CBZ.clock.hang({ x: farF.wx(lat + k, 0.03), y: Y + 3.12, z: farF.wz(lat + k, 0.03), yaw: farF.yaw, r: 0.174, d1: 0.026, d2: 0.029, lh: 0.085, lm: 0.135, wh: 0.011, wm: 0.007, th: 0.002 }); }
       }
       GR.seal(null, { p: function () { return { x: farF.wx(0, 0.03), z: farF.wz(0, 0.03) }; }, y: Y, h: { b: KIT } }, 0, 0, 3.35, 0.42, null, farF.yaw);
       ROOM.stateSymbols++;

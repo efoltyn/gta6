@@ -99,9 +99,9 @@
       if (s.group && !inScene(s.group)) { if (!reach(s.group) && ++s.miss > LOST) sites.splice(i, 1); continue; }
       s.miss = 0;
       if (-dx * s.nx - dz * s.nz <= 0) continue;                 // seen from behind: nothing to read
-      _cand.push(s); s.d2 = d2;
+      _cand.push(s); s.d2c = d2;
     }
-    if (_cand.length > POOL) _cand.sort(function (a, b) { return a.d2 - b.d2; });
+    if (_cand.length > POOL) _cand.sort(function (a, b) { return a.d2c - b.d2c; });
     const n = Math.min(POOL, _cand.length);
     if (n && !slots) makeSlots();
     if (!slots) return;
