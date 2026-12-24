@@ -1050,19 +1050,28 @@
   // PUBLIC: swap the ~15% "someone's home" panes between their day tint and
   // the warm lit pool. Idempotent; self-driven below on view.js's hysteresis
   // thresholds, but exposed so the dusk pass can call it directly too.
-  CBZ.cityGlassNight = function (on) {
+  CBZ.cityGlassNight = function (on, now) {
     on = !!on;
     if (on === glassNightOn) return;
     glassNightOn = on;
     // day → the all-zero lit pools stop being submitted at all (count 0);
     // night → restore capacity BEFORE the matrices flip in.
-    for (let i = 0; i < litPools.length; i++) {
-      litPools[i].count = on ? (litPools[i].userData.litCapacity || 0) : 0;
-    }
-    for (let i = 0; i < cityGlass.length; i++) {
-      const gp = cityGlass[i];
-      if (!gp.lit || !gp.pool || gp.shattered) continue;
-      paneShow(gp, true);
+    // One pool after another, a millisecond and a half a step: every lit pane of the city in one frame was the first dusk's
+    // worst (and each pool is sent to the card anew). They come on over a few steps, as windows do.
+    const by = new Map(); for (const lp of litPools) by.set(lp, []);
+    for (let i = 0; i < cityGlass.length; i++) { const gp = cityGlass[i]; if (gp.lit && gp.pool && gp.litPool && by.has(gp.litPool)) by.get(gp.litPool).push(gp); }
+    flipQ = Array.from(by);
+    if (now || !CBZ.game || CBZ.game.mode !== "city" || CBZ.game.state !== "playing" || CBZ.cardUp) flipSome(1e9);
+  };
+  let flipQ = [];
+  function flipSome(ms) {
+    const t = performance.now();
+    while (flipQ.length) {
+      const lp = flipQ[0][0], L = flipQ.shift()[1];
+      if (glassNightOn) lp.count = lp.userData.litCapacity || 0;
+      for (const gp of L) if (gp.pool && !gp.shattered) paneShow(gp, true);
+      if (!glassNightOn) lp.count = 0;
+      if (performance.now() - t > ms) return;
     }
   };
   // High-resolution (512x512) multi-variant spider-crack fracture decals:
@@ -4859,7 +4868,7 @@
       else if (CBZ.facadeNumbersFlush) CBZ.facadeNumbersFlush();
     } else CBZ.cityFlushPools();
     if (CBZ.game.mode !== "city") {
-      if (glassNightOn) CBZ.cityGlassNight(false);
+      if (glassNightOn) CBZ.cityGlassNight(false, true);
       glassSkylight(0);
       if (burstQ.length) dropBursts();
       return;
@@ -4880,6 +4889,7 @@
     const n = CBZ.nightAmount == null ? 0 : CBZ.nightAmount;
     const lit = CBZ.litAmount == null ? n : CBZ.litAmount;          // (the panes that are lit; how dark the sky in the others is stays the night's)
     CBZ.cityGlassNight(glassNightOn ? lit > 0.45 : lit > 0.6);
+    if (flipQ.length) flipSome(1.5);
     glassSkylight(n);
     doorLamps(lit);
     // PLAYER CLIMBING THROUGH a shot-out window: crossing the wall plane inside
