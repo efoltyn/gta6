@@ -384,6 +384,9 @@
       [-150, -148, 7, SO], [-46, -148, 7, SO], [20, -148, 7, SO], [-95, -186, 7, NO], [-35, -186, 7, NO], [24, -186, 7, NO], [-98, -95, 6, SO], [-122, -95, 6, SO], [-38, -94, 7, NO], [-152, -48, 7, EA], [-68, -48, 7, WE],
       [51, N + 11.5, 7, SO], [69, -200, 7, WE], [104, -208.4, 8, EA], [152, -199, 8, NO], [-85.4, S - 11, 6, SO],
       [-147, 58.6, 12, SO], [-36, 58.6, 12, SO], [4, 58.6, 12, SO], [88, 58.6, 12, SO], [147.5, 28, 10, EA], [147.5, 58, 10, EA], [-166.8, 44, 6, WE]].map(function (q) { return { x: q[0], z: q[1], h: q[2], ang: q[3] }; });
+    // the battery (city/battery.js): over its front, one behind it; the boards at both ends
+    P.poles.push({ x: 108, z: -157.6, h: 9, ang: SO }, { x: 140, z: -157.6, h: 9, ang: SO }, { x: 172, z: -157.6, h: 9, ang: SO }, { x: 146, z: -183, h: 7, ang: NO });
+    P.signs.push({ text: "battery", x: 70.2, z: -156.4, face: 3 }, { text: "battery", x: 212.4, z: -148.2, face: 1 });
     P.poles.push({ x: E - 20, z: -10, h: 5.4, ang: SO, bare: true });          // (the lamps under the roof at the gate: no mast)
 
     /* ---------------- KEEP-OUTS + SITES FOR OTHER PACKAGES ---------------- */
@@ -1375,7 +1378,7 @@
      `face`: 1 toward +x (the road in), 2 toward -z (the north road). */
   const SIGNS = {
     stop: { r: [0, 0, 256, 256], w: 1.5, h: 1.5, y: 2.1 }, area: { r: [256, 0, 256, 256], w: 1.9, h: 1.9, y: 1.9 },
-    bay: { r: [0, 256, 256, 128], w: 2.2, h: 1.1, y: 2.5 }, ammo: { r: [256, 256, 256, 128], w: 2.2, h: 1.1, y: 1.6 }, field: { r: [0, 384, 256, 128], w: 2.2, h: 1.1, y: 1.6 },
+    bay: { r: [0, 256, 256, 128], w: 2.2, h: 1.1, y: 2.5 }, ammo: { r: [256, 256, 256, 128], w: 2.2, h: 1.1, y: 1.6 }, field: { r: [0, 384, 256, 128], w: 2.2, h: 1.1, y: 1.6 }, battery: { r: [256, 384, 256, 128], w: 2.4, h: 1.2, y: 1.7 },
   };
   function signTex() {
     if (MATS._signs) return MATS._signs;
@@ -1390,6 +1393,7 @@
     board(SIGNS.bay.r, "#d4a017", "#1f2220", [["SEARCH BAY", 34, 44], ["Engine off. Step out.", 22, 88]]);
     board(SIGNS.ammo.r, "#c8641e", "#1f2220", [["EXPLOSIVES", 34, 44], ["No smoking. No engines.", 21, 88]]);
     board(SIGNS.field.r, "#e9e6da", "#a3261e", [["AIRFIELD", 36, 44], ["Aircrew and ground crew only", 18, 88]]);
+    board(SIGNS.battery.r, "#c79a1a", "#1f2220", [["LAUNCH AREA", 38, 42], ["Battery B. Report to the guard.", 17, 80], ["Do not stand behind a launcher.", 17, 102]]);
     return (MATS._signs = new (T().CanvasTexture)(c));
   }
   function signBoards(K, host, L) {

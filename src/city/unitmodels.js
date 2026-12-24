@@ -89,6 +89,8 @@
      own height when somebody flies it, else measured. */
   function animateUnit(veh, dt, agl) {
     if (!veh || !(dt > 0)) return;
+    if (veh.group && veh.group.userData.stood && CBZ.parkPack) CBZ.parkPack.wake(veh.group);      // (it moves: its own parts again)
+    veh.stirT = CBZ.now || 0;
     const c = veh.actx;
     c.t += dt; c.dt = dt;
     c.dead = !!veh.dead; c.wreck = !!veh.vs.wreck; c.burning = !!(veh.vs.burning || veh.burnT > 0);
@@ -218,6 +220,10 @@
     });
   });
 
+  // the launchers' glass and stencils (units/kit/hull.js), linked before one of them drives into view
+  (CBZ.warmSets || (CBZ.warmSets = [])).push({ id: "launcher-skins", order: 72, upload: false,
+    ready: function () { return !!(CBZ.game && CBZ.game.mode === "city" && CBZ.hullKit && CBZ.hullKit.stencilMat); },
+    make: function () { const H = CBZ.hullKit, g = H.geo().m("glassT").c(1).box(0, 0, 0, 1, 1, 1).build({ mud: 0 }).glassT, out = [new THREE.Mesh(g, H.glassT())], s = H.stencils(new THREE.Group(), [["NO STEP", 0, 0, 0, 0, 0, 1, 1]]); if (s) out.push(s); return out; } });
   const AMMO = ["fmtv", "m270_mlrs", "patriot_launcher"];      // whose files the ammunition truck needs
   let _milSeed = 0;
   CBZ.milModels = {};

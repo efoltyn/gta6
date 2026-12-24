@@ -937,7 +937,7 @@
     const cam = CBZ.camera;
     if (!CBZ.sfx) return;
     const d = cam ? Math.hypot(cam.position.x - x, cam.position.y - y, cam.position.z - z) : 0;
-    try { CBZ.sfx("missile_launch", { dist: d, delay: Math.min(8, d / 343), ghost: true, force: true }); } catch (e) {}
+    try { CBZ.sfx("missile_launch", { dist: d, delay: Math.min(8, d / 343), ghost: true, force: true }); if (CBZ.heavyVoice) CBZ.heavyVoice.launch(d); } catch (e) {}
   }
 
   /* ---- THE LOFTED PATH ----------------------------------------------------

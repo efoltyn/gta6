@@ -679,6 +679,8 @@
      buys no pixels. Twice a second, a distance test per stand. A machine somebody has taken (the player, the air response) is
      never hidden. */
   let sleepT = 0;
+  const STILL = { m270_mlrs: 1, patriot_launcher: 1 };
+  const stoodGone = function () { if (CBZ.parkPack) { placed.forEach(function (r) { if (r && r.group) CBZ.parkPack.wake(r.group); }); CBZ.parkPack.drop(); } };
   function fleetSleep(dt) {
     if ((sleepT -= dt) > 0) return;
     sleepT = 0.5;
@@ -697,6 +699,11 @@
       const far = d2 > R2;
       if (far && g.visible) { g.visible = false; g.userData.fleetAsleep = true; }
       else if (!far && g.userData.fleetAsleep) { g.visible = true; g.userData.fleetAsleep = false; }
+      // a launcher that nothing stirs is drawn whole (city/parkpack.js); out of sight it is not kept
+      if (CBZ.parkPack && STILL[r.unitId]) {
+        const v = g.userData.unitVeh, rest = !far && !r.destroyed && !r._loading && !(r.fuse > 0) && v && !v.dead && !v.vs.wreck && (CBZ.now || 0) - (v.stirT || 0) > 1500;
+        if (rest) CBZ.parkPack.ask(g); else if (g.userData.stood || g.userData._standAsk) { CBZ.parkPack.wake(g); CBZ.parkPack.drop(); }
+      }
       // Parked M1 Abrams tracks/wheels push ~165k shadow tris into low-alt
       // flyovers; disable castShadow when distant or cruising >140 m high.
       const wantSh = !far && camY < 140 && d2 < shR2;
@@ -883,15 +890,15 @@
       if (!t || (t._milPilot && t._npcAttached)) continue;
       if (CBZ.cityDespawnPed) { try { CBZ.cityDespawnPed(t); } catch (e) {} }
     }
-    garrisonWork.left += T.length;
+    stoodGone(); garrisonWork.left += T.length;
     T.length = 0; GAR.specs = []; GAR.next = -1; GAR.token = null; GAR.base = null;
     fortRooms();
     FORT_INTERIORS.length = 0;
   }
   // the bunks and benches of a base that is gone, or built anew (city/base_fitout.js registers them)
   function fortRooms() {
-    const R = CBZ.fortRooms || (CBZ.fortRooms = { beds: {}, seats: [] }), all = R.seats.slice(); for (const k in R.beds) all.push.apply(all, R.beds[k]);
-    if (all.length && CBZ.propUnregister) { try { CBZ.propUnregister(all); } catch (e) {} } R.beds = {}; R.seats = [];
+    const R = CBZ.fortRooms || (CBZ.fortRooms = { beds: {}, seats: [] }), all = R.seats.concat(R.battery || []); for (const k in R.beds) all.push.apply(all, R.beds[k]);
+    if (all.length && CBZ.propUnregister) { try { CBZ.propUnregister(all); } catch (e) {} } R.beds = {}; R.seats = []; R.battery = [];
   }
   const garrisonWork = { spawned: 0, left: 0, ticks: 0 };
   function garrisonTick(dt) {
@@ -1083,7 +1090,7 @@
     // a city rebuild re-runs this whole builder → fresh prop groups. Clear the
     // boardable capture; the fleet re-parks on the new stands when the player
     // next comes near (the militaryvehicles.js registry prunes the old ones).
-    placed.length = 0;
+    stoodGone(); placed.length = 0;
 
     /* THE PERIMETER IS SOLVED AGAINST THE ROAD NETWORK, SO IT WAITS FOR IT.
        buildFence's gate used to be a pair of typed numbers (CW_CZ ± 13, "widened
@@ -1284,6 +1291,8 @@
       if (PLAN.anchors.northGate) CBZ.baseKit.sandbags({ root: BASE }, host, PLAN.anchors.northGate.x - 14, -PLAN.hz + 10);
     }
     yield "stands";
+    // THE BATTERY behind its earth walls: tents, mess, nets, ammunition (city/battery.js)
+    if (CBZ.fortBattery && PLAN) yield* CBZ.fortBattery.raise(BASE, host, PLAN);
 
     // ---- PARADE GROUND — anchors are filled by real troops below ----
     const parW = PLAN ? W(PLAN.anchors.parade) : { x: CEN_X - 110, z: CEN_Z - 46 };
@@ -1374,6 +1383,10 @@
       pts.forEach(function (pt, k) { if (walks && k < 10) trooper(walks[k].x, walks[k].z, null, null, function (p) { p._squad = { i: 100 + k, beat: k, q: null }; }); else trooper(pt.x, pt.z); });
     }
     for (let i = 2; i < paradeAnchors.length; i++) drill(i);
+    // the eight of the battery, each where he is at this hour (city/battery.js, city/baseday.js)
+    if (CBZ.fortBattery && CBZ.baseDay && PLAN) for (let i = 0; i < CBZ.fortBattery.men; i++) {
+      const q = CBZ.fortBattery.first(PLAN, i); trooper(CEN_X + q.x, CEN_Z + q.z, { aggr: 0.4 }, null, function (p) { p._squad = { i: i, row: i >> 1, column: i & 1, battery: i, phase: null, q: null, rank: { x: CEN_X + q.x, z: CEN_Z + q.z, yaw: q.yaw } }; });
+    }
     yield "roster";
 
     // ========================================================================
