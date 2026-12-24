@@ -299,6 +299,22 @@ function _cbzQuatCb() { this._e.setFromQuaternion( this, undefined, false ); }
   ["build/three.module.js",
     "\t\t\t\t\tmarkUniformsLightsNeedsUpdate( m_uniforms, refreshLights );\n",
     "\t\t\t\t\tif ( refreshLights === true && program.cbzLit === _cbzStamp ) refreshLights = false; // CBZ: it has them\n\t\t\t\t\telse if ( refreshLights === true ) program.cbzLit = _cbzStamp;\n\t\t\t\t\tmarkUniformsLightsNeedsUpdate( m_uniforms, refreshLights );\n", 1, "lamps: once a picture"],
+  // ---- A NUMBER ON ITS WAY TO THE CARD IS NOT PUT IN A BOX --------------------
+  // Chrome's engine keeps a fraction in an object of its own whenever it is handed to somebody or laid in a
+  // list of mixed things: three fractions to uniform3f and three to the setter's memory were six objects, a
+  // tenth of all the garbage of a walk (looks/tour/wg.heapprofile, 24 Dec 2026). The memory of a uniform of
+  // fractions is a table of doubles now (the numbers in it are the same ones, and NaN, which is what it
+  // begins with, is equal to nothing), and they go over in a table of single ones, which is what they become
+  // there anyway.
+  ["build/three.module.js",
+    "\t\tthis.id = id;\n\t\tthis.addr = addr;\n\t\tthis.cache = [];\n\t\tthis.type = activeInfo.type;\n\t\tthis.setValue = getSingularSetter( activeInfo.type );\n",
+    "\t\tthis.id = id;\n\t\tthis.addr = addr;\n\t\tconst _n = _cbzDoubles[ activeInfo.type ]; this.cache = _n === undefined ? [] : new Float64Array( _n ).fill( NaN ); // CBZ: no boxes\n\t\tthis.type = activeInfo.type;\n\t\tthis.setValue = getSingularSetter( activeInfo.type );\n", 1, "uniform: a table of doubles"],
+  ["build/three.module.js", "function setValueV1f( gl, v ) {\n", "const _cbzDoubles = { 0x1406: 1, 0x8b50: 2, 0x8b51: 3, 0x8b52: 4, 0x8b5a: 4, 0x8b5b: 9, 0x8b5c: 16 }, _cbzF1 = new Float32Array( 1 ), _cbzF2 = new Float32Array( 2 ), _cbzF3 = new Float32Array( 3 ), _cbzF4 = new Float32Array( 4 ); // CBZ\n\nfunction setValueV1f( gl, v ) {\n", 1, "uniform: tables"],
+  ["build/three.module.js", "\tgl.uniform1f( this.addr, v );\n\n\tcache[ 0 ] = v;\n", "\t_cbzF1[ 0 ] = v; gl.uniform1fv( this.addr, _cbzF1 );\n\n\tcache[ 0 ] = v;\n", 1, "uniform1f"],
+  ["build/three.module.js", "\t\t\tgl.uniform2f( this.addr, v.x, v.y );\n", "\t\t\t_cbzF2[ 0 ] = v.x; _cbzF2[ 1 ] = v.y; gl.uniform2fv( this.addr, _cbzF2 );\n", 1, "uniform2f"],
+  ["build/three.module.js", "\t\t\tgl.uniform3f( this.addr, v.x, v.y, v.z );\n", "\t\t\t_cbzF3[ 0 ] = v.x; _cbzF3[ 1 ] = v.y; _cbzF3[ 2 ] = v.z; gl.uniform3fv( this.addr, _cbzF3 );\n", 1, "uniform3f"],
+  ["build/three.module.js", "\t\t\tgl.uniform3f( this.addr, v.r, v.g, v.b );\n", "\t\t\t_cbzF3[ 0 ] = v.r; _cbzF3[ 1 ] = v.g; _cbzF3[ 2 ] = v.b; gl.uniform3fv( this.addr, _cbzF3 );\n", 1, "uniform3f, colours"],
+  ["build/three.module.js", "\t\t\tgl.uniform4f( this.addr, v.x, v.y, v.z, v.w );\n", "\t\t\t_cbzF4[ 0 ] = v.x; _cbzF4[ 1 ] = v.y; _cbzF4[ 2 ] = v.z; _cbzF4[ 3 ] = v.w; gl.uniform4fv( this.addr, _cbzF4 );\n", 1, "uniform4f"],
   // ---- onUploadCallback fires on the FIRST upload only (r128) -------------
   // r147 made it fire on every transfer. The game hangs "drop the CPU copy"
   // on it (core/citystream.js, core/batch.js, city/metro_fabric.js): on r187
