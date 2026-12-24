@@ -9,6 +9,7 @@
 // Run it again after changing one of their builders, or a town (the page says so on its console when one has moved):
 //     node tools/frontier-far-things.mjs
 //     node tools/frontier-far-things.mjs city      Gang City's ten seats of government: src/city/far_things.js
+import { farGround } from "./lib/far-ground.mjs";
 import fs from "node:fs";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
@@ -128,7 +129,7 @@ console.log(OUT.length + " things, " + n + " triangles"); if (bad.length) consol
 if (process.argv[2] === "pieces") globalThis.__OUT = OUT;
 else {
   // nine int16 (five centimetres) and a colour of fifteen bits a triangle
-  const rows = OUT.map((o) => { const a = new Int16Array(o.T.length * 10); o.T.forEach((t, i) => { for (let k = 0; k < 9; k++) a[i * 10 + k] = Math.round(t.p[k] * 20); a[i * 10 + 9] = t.c; }); return [o.name, o.x, o.z, Buffer.from(a.buffer).toString("base64")]; });
+  const rows = OUT.map((o) => { const a = new Int16Array(o.T.length * 10); o.T.forEach((t, i) => { for (let k = 0; k < 9; k++) a[i * 10 + k] = Math.round(t.p[k] * 20); a[i * 10 + 9] = t.c; }); if (o.name.startsWith("gov site")) farGround(a); return [o.name, o.x, o.z, Buffer.from(a.buffer).toString("base64")]; });
   const to = GC ? "src/city/far_things.js" : "src/frontier/far_things.js";
   fs.writeFileSync(R + to, "/* Written by tools/frontier-far-things.mjs, which says what it is. */\n(function(C){if(C&&" + (GC ? "!" : "") + "C.FRONTIER)C.farThings=" + JSON.stringify(rows) + ";})(window.CBZ);\n");
   console.log(to + ": " + Math.round(fs.statSync(R + to).size / 1024) + " KB");

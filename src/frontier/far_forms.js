@@ -193,9 +193,12 @@
     const R=new Uint8Array(L.length*4),tex=new THREE.DataTexture(R,L.length,1,THREE.RGBAFormat,THREE.UnsignedByteType);tex.magFilter=tex.minFilter=THREE.NearestFilter;tex.generateMipmaps=false;tex.needsUpdate=true;
     const m=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,name:"frontier-far-things"});C.sightFade(m,"far",{cover:true,readyMap:{map:{value:tex},size:{value:new THREE.Vector2(L.length,1)},attr:"aFarId"}});
     if(W){W.m.geometry.dispose();}FELL.clear();
-    at.push(n*3);W={m:new THREE.Mesh(G,F?m:[m]),at,R,tex,t:0,S:L.map(q=>({name:q[0],x:q[1],z:q[2],kind:/^(street|dead shop|town lot|gov site|the Kites|lm:.*)/.exec(q[0])[0],job:null,probe:null,ready:0,gone:false}))};
+    at.push(n*3);W={m:new THREE.Mesh(G,F?m:[m]),at,R,tex,t:0,S:L.map(q=>({name:q[0],x:q[1],z:q[2],kind:/^(street|dead shop|town lot|gov site|the Kites|lm:.*)/.exec(q[0])[0],job:null,probe:null,main:q[0].startsWith("gov site"),ready:0,gone:false}))};
     W.m.name="what stands in the country";W.m.matrixAutoUpdate=false;W.m.userData.dynamic=true;W.m.raycast=()=>{};root.add(W.m);return W;
   }
+  // (a seat of government goes by its main house, the highest: its lawn is seen farther than the house is, and with the lawn there and the
+  //  house put away neither drew the Capitol's dome from two hundred metres to six hundred)
+  const high=g=>{const b=g.userData.bld;return b&&b.h||0;};
   // the real one: its job is built, and what is biggest in it is neither parked nor put away by the cull
   function here(q,root){
     const J=C.streamJobs||[];
@@ -205,7 +208,7 @@
       // (nothing of the kind is built there any more: a far form of nothing would be a house one drives through)
       if(C.slice&&C.slice.stream&&!q.said){q.said=true;console.warn("[far things] nothing is built any more where "+q.name+" stands from afar: node tools/frontier-far-things.mjs");}return true;}
     if(q.job.state!=="built"||!q.job.objs)return false;
-    if(!q.probe||!stands(q.probe,root)){let best=-1,p=null;for(const o of q.job.objs)if(o.o)for(const c of o.o.name==="stream-job"?o.o.children:[o.o]){if(!c.isMesh&&!c.isGroup)continue;const s=c.geometry&&c.geometry.boundingSphere,w=(stands(c,root)?1e4:0)+(c.userData&&c.userData.bld?1e3:0)+(s?Math.min(900,s.radius):1);if(w>best){best=w;p=c;}}q.probe=p;}
+    if(!q.probe||!q.main&&!stands(q.probe,root)){let best=-1,p=null;for(const o of q.job.objs)if(o.o)for(const c of o.o.name==="stream-job"?o.o.children:[o.o]){if(!c.isMesh&&!c.isGroup)continue;const s=c.geometry&&c.geometry.boundingSphere,w=q.main&&c.userData&&c.userData.bld?1e5+high(c):(stands(c,root)?1e4:0)+(c.userData&&c.userData.bld?1e3:0)+(s?Math.min(900,s.radius):1);if(w>best){best=w;p=c;}}q.probe=p;}
     return!!q.probe&&stands(q.probe,root);
   }
   /* A HOUSE THAT FELL IS NOT THERE FROM AFAR EITHER, the rest of its street is. (One hole in one house took the far form of the
