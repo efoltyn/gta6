@@ -57,9 +57,13 @@
     return false;
   }
   function reach(o) { for (let i = 0; o && i < 16; i++, o = o.parent) if (o.isScene || o === CBZ.scene) return true; return false; }
-  function resolve(s) {
+  /* THE CLOCK HANGS IN THE HOUSE, NOT THE HOUSE ON THE CLOCK. A site knows its room weakly: held, it kept every room that ever had
+     a clock, and through its parents the house, after both had gone (7.5 MB after three rounds of two towns, 24 Dec 2026). A
+     house that is only put away is held by its street and comes back; one that is gone takes its clock off the list. */
+  const NONE = {};
+  function roomOf(s) { return s.ref ? s.ref.deref() || NONE : null; }
+  function resolve(s, g) {
     if (s.ready) return true;
-    const g = s.group;
     if (g) {
       if (!reach(g)) return false;
       g.updateWorldMatrix(true, false);
@@ -92,13 +96,13 @@
     const cx = cam.x, cy = cam.y, cz = cam.z;
     _cand.length = 0;
     for (let i = sites.length - 1; i >= 0; i--) {
-      const s = sites[i];
+      const s = sites[i], g = roomOf(s);
       // (its house has gone with its street: it was only asked about from near by, where nobody ever is again)
-      if (s.group && CBZ.streamFreed && CBZ.streamFreed(s.group)) { sites.splice(i, 1); continue; }
-      if (!resolve(s)) { if (++s.miss > NEVER) sites.splice(i, 1); continue; }
+      if (g === NONE || g && CBZ.streamFreed && CBZ.streamFreed(g)) { sites.splice(i, 1); continue; }
+      if (!resolve(s, g)) { if (++s.miss > NEVER) sites.splice(i, 1); continue; }
       const dx = s.wx - cx, dz = s.wz - cz, dy = s.wy - cy, d2 = dx * dx + dy * dy + dz * dz;
       if (d2 > s.range * s.range) continue;
-      if (s.group && !inScene(s.group)) { if (!reach(s.group) && ++s.miss > LOST) sites.splice(i, 1); continue; }
+      if (g && !inScene(g)) { if (!reach(g) && ++s.miss > LOST) sites.splice(i, 1); continue; }
       s.miss = 0;
       if (-dx * s.nx - dz * s.nz <= 0) continue;                 // seen from behind: nothing to read
       _cand.push(s); s.d2c = d2;
@@ -116,11 +120,12 @@
       put(sl.mn, s, s.d2, s.lm, s.wm, H.m);
     }
   }
+  const weak = (g) => typeof WeakRef === "function" ? new WeakRef(g) : { deref: function () { return g; } };
   C._hang = function (o) {
     if (!o || !isFinite(o.x) || !isFinite(o.y) || !isFinite(o.z)) return null;
     const r = o.r > 0 ? o.r : 0.15;
     const s = {
-      group: o.group || null, x: o.x, y: o.y, z: o.z, yaw: o.yaw || 0, r: r,
+      ref: o.group ? weak(o.group) : null, x: o.x, y: o.y, z: o.z, yaw: o.yaw || 0, r: r,
       d1: o.d1 != null ? o.d1 : 0.05, d2: o.d2 != null ? o.d2 : 0.054,
       range: o.range > 0 ? o.range : 20, col: o.col != null ? o.col : 0x15171b,
       lh: o.lh || r * 0.5, lm: o.lm || r * 0.78,
