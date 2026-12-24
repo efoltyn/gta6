@@ -442,6 +442,7 @@ const SURVIVAL_EXTRA_DROP_CITY = new Set([
   'src/city/street_hardware.js',
   'src/city/aircraftphysics.js',
   'src/city/airfight.js',
+  'src/city/airfire.js',
   'src/city/airbreak.js',
   'src/city/airwound.js',
   'src/city/airpilot.js',
