@@ -19,7 +19,7 @@ for (const m of readFileSync(path.join(ROOT, "index.html"), "utf8").matchAll(/sr
 ["src/systems/airports.js", "src/city/airport_kit.js", "src/systems/airline.js"].forEach(run);
 const C = x.CBZ, A = C.airline, F = C.frontier; F.airportRecords(); C.airline.boot();
 const defs = F.airlineNet().lines, G = F.airports[0].ap.gates.length, combos = [];
-for (let i = 0; i < G ** defs[0].loop.length; i++) combos.push(defs[0].loop.map((_, k) => Math.floor(i / G ** k) % G));
+for (let i = 0; i < G ** defs[0].loop.length; i++) combos.push(defs[0].loop.map((_, k) => Math.floor(i / G ** k) % G));      // (every field has as many stands as the first)
 const sums = defs.map((d) => Math.max(...combos.map((s) => A.lineUp([{ ...d, stands: s }]).period))), P = Math.max(...sums);
 const U = defs.map((d) => combos.map((s) => { const R = A.lineUp([{ ...d, stands: s, phase: 0 }], P); return A.uses(R.lines[0]); })), M = U[0][0].length;
 let best = null, seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, T0 = Date.now();

@@ -1,9 +1,10 @@
-/* Frontier's airports: three fields that airliners fly between all day.
+/* Frontier's airports: four fields that airliners fly between all day, each in a country of its own.
 
-   JUNIPER, between the capital and Rivergate; COPPER BEND, in the southern desert; SOUTHPORT, by the west road. Each is a real
+   JUNIPER, between the capital and Rivergate; COPPER BEND, in the southern desert; SOUTHPORT, by the west road; PORT DAWN, on its
+   island, a short field between the sea and the city. Each is a real
    field off city/airport_kit.js (runway, taxiway, stands, lights, tower, a terminal one walks through), raised from the few
    numbers below when somebody comes near, and there from the start as a record: systems/airline.js flies between the records.
-   Ten airliners, three stands-to-stand legs each and round again; stands and hours are worked out by
+   Airliners in rounds of three, stand to stand and round again; stands and hours are worked out by
    tools/airline-timetable.mjs so that nobody meets anybody (run it again when a field or a line is added here).
 
      F.airports            [{ id, spec, ap, rect }]      F.airportAt(x, z) the one whose ground this is
@@ -20,7 +21,8 @@
     {id:"air-copper",name:"Copper Bend Airport",city:"Copper Bend",code:"CPB",x:1550,z:2445,yaw:Math.PI,link:0,road:1900,grass:0xa8875a,wind:1},
     {id:"air-southport",name:"Southport Airport",city:"Southport",code:"SPT",x:-1870,z:1338,yaw:-Math.PI/2,link:-48,road:-2400,wind:1},
   ];
-  const EX={x0:-535,x1:535,z0:-92,z1:322},LIVERY=[0x2d5fb0,0xb33636,0x1f7a4d,0xc78a1f],L=F.airports=[],COUNT=10;
+  const EX={x0:-535,x1:535,z0:-92,z1:322},LIVERY=[0x2d5fb0,0xb33636,0x1f7a4d,0xc78a1f],L=F.airports=[],COUNT=8;
+  if(F.places[16])Q.push({id:"air-dawn",name:"Port Dawn Airport",city:"Port Dawn",code:"PDN",x:6075,z:-1385,yaw:0,link:-180,wind:0,short:true});
   const W=(q,lx,lz)=>{const c=Math.cos(q.yaw),s=Math.sin(q.yaw);return{x:q.x+lx*c+lz*s,z:q.z-lx*s+lz*c};};
   // ---------------------------------------------------------------- a field, in its own metres: the runway along x, the terminal at +z
   const spec=q=>({
@@ -49,11 +51,44 @@
     b.push({kind:"terminal",x:0,z:230-o,w:186,d:52},{kind:"tower",x:-122,z:232-o,h:24},{kind:"hangarside",x:-258,z:162-o,w:44,d:38,h:15},{kind:"flat",x:-340,z:168-o,w:50,d:28,h:9},{kind:"flat",x:-170,z:150-o,w:26,d:20,h:6});
     return{hx:535,hz:207,taxiway:{z:-207},pave:p,build:b};
   };
+  /* THE SHORT FIELD: seven hundred metres of runway along the north shore, the taxiway close by it, stands no deeper than the
+     aeroplanes that come, and the terminal west of the President's garden, at the end of the town's Airport Road. */
+  const SHORT={x0:-372,x1:372,z0:-32,z1:216},LAWN=[[-372,-32,372,139],[-305,139,-70,216]];
+  const shortSpec=q=>({
+    id:q.id,name:q.name,subtitle:"Airport",code:q.code,city:q.city,biome:"airport",x:q.x,z:q.z,yaw:q.yaw,size:"narrowbody",ground:LAWN,
+    runway:{len:700,w:30},blast:0,strip:30,papi:-1,taxiZ:54,taxiX0:-340,taxiX1:340,conns:[-325,0,325],extent:SHORT,kerbZ:184,kerbRoad:false,
+    terminal:{x0:-270,x1:-90,z0:132,z1:172,levels:1,islands:3,canopy:8,name:q.name,gateDoors:[-160.4,-148.4,-136.4,-124.4]},
+    stands:[-252,-204,-156,-108].map((lx,i)=>({id:q.code+"-"+(i+1),num:String(i+1),lx})),parked:[],
+    jets:[{lx:-5,lz:104,heading:-Math.PI/2+.15},{lx:26,lz:110,heading:-Math.PI/2-.2}],
+    aprons:[{x0:-306,z0:65.5,x1:48,z1:132}],paved:[{x0:66,z0:65.5,x1:120,z1:98,color:0x8f8d87},{x0:150,z0:65.5,x1:186,z1:98,color:0x3c3f44},
+      {x0:-300,z0:178,x1:-72,z1:190,color:0x45484c},{x0:-272,z0:172,x1:-88,z1:178,color:0xa9a7a0},{x0:-300,z0:190,x1:-72,z1:214,color:0x45484c}],
+    tower:{lx:-60,lz:126,H:20},
+    fence:{runs:[[-368,-29,368,-29],[-368,-29,-368,136],[368,-29,368,136],[-368,136,-270.3,136],[-89.7,136,368,136]],center:{x:0,z:50}},
+    noSpawn:(()=>{const a=W(q,-372,-32),b=W(q,372,130);return[{minX:a.x,maxX:b.x,minZ:a.z,maxZ:b.z,label:q.id+"-airside"}];})(),
+    paint(P){const w=0xe6e9ec;for(let x=-297;x<-74;x+=2.6)if(Math.abs(x-q.link)>7)for(const z of [193,211])P.rect(x,z,.12,5,w);P.line([[-298,202],[-74,202]],.12,w,[3,3]);P.line([[-298,178.6],[-74,178.6]],.15,w);for(let k=0;k<3;k++)P.rect(q.link,181+k*.9,4,.45,w);},
+    dressing:{hangars:[{lx:93,lz:117,yaw:Math.PI,w:44,d:36,h:14,type:"arch",open:.5,aircraft:"turboprop"}],sheds:[],fuel:{lx:250,lz:112,yaw:0,tanks:[[-11,-2,7,9],[11,-2,7,9]],bund:{x0:-21,z0:-12,x1:21,z1:10}},
+      fire:{lx:168,lz:110,yaw:Math.PI,bays:3},masts:[[-282,122],[-180,122],[-78,122],[-290,202],[-80,202]],windsocks:[[-200,30,.9],[200,30,.9]]},
+  });
+  const farShort=q=>{
+    const o=92,p=[],b=[],R=(kind,x0,z0,x1,z1)=>p.push({kind,x0,z0:z0-o,x1,z1:z1-o});
+    R("runway",-350,-15,350,15);R("taxi",-340,42.5,340,65.5);for(const c of [-325,0,325])R("taxi",c-11.5,15,c+11.5,42.5);R("apron",-306,65.5,48,132);R("apron",66,65.5,120,98);R("road",150,65.5,186,98);R("concrete",-272,172,-88,178);R("lot",-300,178,-72,214);
+    for(let x=-255;x<240;x+=50)R("mark",x,-.45,x+30,.45);for(const s of [-1,1])for(let i=-3;i<=3;i++)if(i){const a=s*344,c=s*314;R("mark",Math.min(a,c),i*3.8-.9,Math.max(a,c),i*3.8+.9);}
+    b.push({kind:"terminal",x:-180,z:152-o,w:186,d:52},{kind:"tower",x:-60,z:126-o,h:20},{kind:"hangarside",x:93,z:117-o,w:44,d:36,h:14},{kind:"flat",x:168,z:110-o,w:26,d:20,h:6});
+    return{hx:372,hz:124,taxiway:{z:-124},pave:p,build:b,within:LAWN.map(([x0,z0,x1,z1])=>({x0,z0:z0-o,x1,z1:z1-o}))};
+  };
   // which way the lines go round, and where each stands (tools/airline-timetable.mjs: SOLVED)
   const AB=()=>L.map(a=>a.id);
-  const LINES=()=>{const I=AB(),n=I.length,o=[];for(let i=0;i<COUNT;i++){const loop=[];for(let k=0;k<n;k++)loop.push(I[((i%2?-1:1)*k+i+3*n)%n]);o.push({id:"line"+(i+1),livery:LIVERY[i%4],loop,stands:loop.map((_,k)=>(SOLVED&&SOLVED.stands[i]||[])[k]??(i+k)%4),phase:SOLVED?SOLVED.phase[i]:null});}return o;};
-  const SOLVED={"period":1630,"phase":[888,1296,1558,626,480,52,348,202,864,938],"stands":[[0,1,3],[3,3,1],[3,3,3],[0,0,0],[3,3,2],[2,1,0],[0,2,0],[3,1,2],[0,3,1],[3,1,2]]};/*@SOLVED@*/
+  // (the island's rounds are its own: there, and by two of the three back)
+  const ISLE=[[3,0,1],[3,2,0],[3,1,2],[3,0,2]];
+  const LINES=()=>{const I=AB(),n=Math.min(3,I.length),o=[],m=I.length>3?ISLE.length:0;for(let i=0;i<COUNT+m;i++){const loop=i<COUNT?[]:ISLE[i-COUNT].map(k=>I[k]);for(let k=0;k<n&&i<COUNT;k++)loop.push(I[((i%2?-1:1)*k+i+3*n)%n]);o.push({id:"line"+(i+1),livery:LIVERY[i%4],loop,stands:loop.map((_,k)=>(SOLVED&&SOLVED.stands[i]||[])[k]??(i+k)%4),phase:SOLVED?SOLVED.phase[i]:null});}return o;};
+  const SOLVED={"period":1680,"phase":[828,1264,588,308,222,502,1574,922,854,1182,42,338],"stands":[[0,3,3],[1,3,1],[3,0,1],[2,3,0],[3,2,1],[0,3,1],[0,1,1],[2,2,1],[3,3,2],[1,0,3],[0,3,3],[0,2,2]]};/*@SOLVED@*/
   const plan=(q,early)=>{
+    if(q.short){
+      // (two pieces of level ground: the field, and what lies about the terminal. The road in is the town's own)
+      const c=W(q,0,92);for(const [x0,z0,x1,z1] of LAWN){const m=W(q,(x0+x1)/2,(z0+z1)/2),hx=(x1-x0)/2,hz=(z1-z0)/2;F.reserved.push({id:q.id,kind:"airport",name:q.name,x:m.x,z:m.z,r:Math.hypot(hx,hz),hx,hz,flat:1});}
+      L.push({id:q.id,q,spec:shortSpec(q),ap:null,rect:{minX:c.x-372,maxX:c.x+372,minZ:c.z-124,maxZ:c.z+124}});
+      (F.farPlans||(F.farPlans=[])).push({id:q.id,X:c.x,Z:c.z,yaw:q.yaw,ex:372,ez:124,P:farShort(q),dirt:0x5e6b3a});return;
+    }
     const s=spec(q),c=W(q,0,115),turned=Math.abs(Math.sin(q.yaw))>.5,hx=turned?207:535,hz=turned?535:207,k=W(q,q.link,275);
     F.reserved.push({id:q.id,kind:"airport",name:q.name,x:c.x,z:c.z,r:Math.hypot(hx,hz),hx,hz,flat:1});
     F.routes.push(turned?[Math.min(k.x,q.road),k.z,Math.max(k.x,q.road),k.z]:[k.x,Math.min(k.z,q.road),k.x,Math.max(k.z,q.road)]);
@@ -65,7 +100,8 @@
   F.airportAt=(x,z,pad)=>L.find(a=>x>a.rect.minX-(pad||0)&&x<a.rect.maxX+(pad||0)&&z>a.rect.minZ-(pad||0)&&z<a.rect.maxZ+(pad||0))||null;
   // the highest ground within r of there: what a flight has to clear
   const ground=(x,z,r)=>{let h=F.height(x,z);if(r)for(let i=0;i<8;i++){const a=i*Math.PI/4;h=Math.max(h,F.height(x+Math.cos(a)*r*.7,z+Math.sin(a)*r*.7));}return h;};
-  F.airlineNet=()=>({lines:LINES(),wind:Object.fromEntries(L.map(a=>[a.id,a.q.wind||0])),ground,cruise:620,climb:Math.tan(.16),climbMax:Math.tan(.26),gs:Math.tan(.061),gsMax:Math.tan(.1),desc:Math.tan(.09),descMax:Math.tan(.13),fafAlt:170,ifLeg:1700,moc:13,depLeg:1300,cruiseSeg:400,
+  F.airlineNet=()=>({lines:LINES(),wind:Object.fromEntries(L.map(a=>[a.id,a.q.wind||0])),ground,closed:(a,b)=>!!F.atWar&&!!F.lands&&F.atWar(F.lands.at(a.x,a.z),F.lands.at(b.x,b.z)),      // (two countries at war: no flights)
+    cruise:620,climb:Math.tan(.16),climbMax:Math.tan(.26),gs:Math.tan(.061),gsMax:Math.tan(.1),desc:Math.tan(.09),descMax:Math.tan(.13),fafAlt:170,ifLeg:1700,moc:13,depLeg:1300,cruiseSeg:400,
     vClimb:80,vTerm:84,vCruise:96,vFaf:66,vApp:56,bank:28,ahead:7,taxi:12,stand:190,fare:60,farePerM:.05,period:SOLVED&&SOLVED.period});
   const records=()=>{for(const a of L){a.spec.rec=C.airfieldRecord(a.spec);a.ap=a.spec.rec.ap;a.ap.busy=true;}C.airlineNet=F.airlineNet();};
   F.airportRecords=records;
@@ -74,6 +110,7 @@
     for(const a of L){
       const up=function*(){const ap=yield* C.stepped(C.buildAirfield,C,[A,a.spec]);yield;if(!ap)return;if(C.airsideField)C.airsideField(A,ap);(C.fortsWhole||(C.fortsWhole={}))[a.id]=ap.group;};
       if(!C.slice)yield* up();else C.sliceAt({...a.rect},()=>{const it=up();while(!it.next().done);},{name:"airport "+a.id,defer:true,see:false,gen:up});
+      if(a.q.short){yield;continue;}
       const t=W(a.q,a.q.link,275),n=a.q.road,h=!(Math.abs(Math.sin(a.q.yaw))>.5);
       // the board at the turning, for both ways along the highway
       if(F.sign)for(const s of [-1,1])h?F.sign(A,t.x+s*60,n+(s>0?-15:15),s>0?Math.PI/2:-Math.PI/2,()=>"Airport",()=>a.q.city.toUpperCase()):F.sign(A,n+(s>0?15:-15),t.z+s*60,s>0?0:Math.PI,()=>"Airport",()=>a.q.city.toUpperCase());
