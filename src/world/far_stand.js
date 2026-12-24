@@ -54,7 +54,7 @@
     stands.forEach(function (S) {
       const here = typeof S.obj === "function" ? !!S.obj() : !!(S.obj && hangs(S.obj));
       // parked, the real thing is gone at once, and so its copy is there at once
-      S.k = here ? step(S.k, 1, dt) : 0;
+      S.k = here ? (S.shown > 0 ? step(S.k, 1, dt) : 1) : 0;        // (nothing stood in for it yet: it is simply there)
       S.shown = S.far.length ? step(S.shown, 1, dt) : here ? 1 : 0;
       S.near.value = S.shown < 1 && here && S.far.length ? Math.max(S.k, 1 - S.shown) : S.k;
       S.gone.value = 1 - (1 - S.k) * S.shown;
