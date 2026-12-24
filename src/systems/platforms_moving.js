@@ -451,13 +451,13 @@
         if (!a || !a.pos || a._vehicle || a._inCar || a._aboardSeat != null) continue;
         const ax = a.pos.x - p0.x, az = a.pos.z - p0.z;
         if (ax * ax + az * az > r2) continue;
-        const t0 = rigTopAt(rig, p0, a.pos.x, a.pos.z, Infinity);
+        const t0 = rigTopAt(rig, p0, a.pos.x, a.pos.z, a.pos.y + 0.35);
         if (!(t0 > -Infinity) || Math.abs(a.pos.y - t0) > 0.35) continue;
         toLocalXZ(p0, a.pos.x, a.pos.z, _l);
         const lx = _l.x, lz = _l.z;
         const nx = p1.x + lx * p1.c + lz * p1.s;
         const nz = p1.z - lx * p1.s + lz * p1.c;
-        const t1 = rigTopAt(rig, p1, nx, nz, Infinity);
+        const t1 = rigTopAt(rig, p1, nx, nz, t0 + 0.35 + Math.abs(dpy));
         a.pos.x = nx; a.pos.z = nz;
         if (t1 > -Infinity) a.pos.y += (t1 - t0);
         if (a.group && a.group.position !== a.pos) a.group.position.copy(a.pos);
@@ -495,6 +495,7 @@
       const phw = d.phw != null ? d.phw : d.hw, phd = d.phd != null ? d.phd : d.hd;
       if (lx < px - phw || lx > px + phw || lz < pz - phd || lz > pz + phd) continue;
       const a = deckTopLocal(p0, d, lx, lz, true);
+      if (a > P.pos.y + STICK_EPS * 2) continue;            // over his head
       if (a > d0) { d0 = a; d1 = d.off ? a : deckTopLocal(p1, d, lx, lz, false); }
     }
     if (d0 > -Infinity) dTop = d1 - d0;
@@ -594,7 +595,9 @@
       for (let i = 0; i < rigs.length; i++) {
         const rig = rigs[i];
         if (!rig.active || rig.detached || !rig.decks || !rig.riders) continue;
-        const t = rigTopAt(rig, rig.pose, P.pos.x, P.pos.z, Infinity);
+        // (the deck his feet are on, not the one over his head: whoever stood under an upper deck was carried by nobody, and the
+        //  boat sailed out from under him)
+        const t = rigTopAt(rig, rig.pose, P.pos.x, P.pos.z, P.pos.y + STICK_EPS);
         if (t > best) { best = t; bestRig = rig; }
       }
       if (bestRig && Math.abs(P.pos.y - best) <= STICK_EPS) cur = bestRig;
@@ -819,7 +822,7 @@
       // headroom of it. Cheap, and the answer callers actually want.
       contains(x, y, z) {
         if (!rig.active || !rig.decks) return false;
-        const t = rigTopAt(rig, rig.pose, x, z, Infinity);
+        const t = rigTopAt(rig, rig.pose, x, z, y + 0.6);
         return t > -Infinity && y >= t - 0.6 && y <= t + 2.6;
       },
       localOf(x, y, z, out) {

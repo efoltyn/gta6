@@ -4554,6 +4554,14 @@
       // gravity + ground following (terrain, stairs, floors, roofs, colliders, cars)
       let support = groundAt(player.pos.x, player.pos.z, prevY);
       let winCar = null;
+      /* A GAP NARROWER THAN A STEP IS STEPPED OVER: between a pier's last plank and a boat's sill there is a hand's breadth to half a
+         metre of water, and the ground there was the phantom at y 0: he sank to it in one frame, and a deck 0.54 up was too high to
+         step onto from there. A foot reaches a third of a metre to either side; only over the sea, only for somebody who was standing. */
+      if (player.grounded && support < prevY - 0.12 && seaFloor(player.pos.x, player.pos.z)) {
+        const x = player.pos.x, z = player.pos.z, r = 0.34;
+        const b = Math.max(builtOver(x + r, z, prevY, -Infinity), builtOver(x - r, z, prevY, -Infinity), builtOver(x, z + r, prevY, -Infinity), builtOver(x, z - r, prevY, -Infinity));
+        if (b > support) support = b;
+      }
       const stepY = stepTopAt(player.pos.x, player.pos.z, prevY, airTuck, footPad);
       if (stepY > support) support = stepY;
       const carY = carGroundAt(player.pos.x, player.pos.z, prevY, footPad, airTuck, ridingNow);

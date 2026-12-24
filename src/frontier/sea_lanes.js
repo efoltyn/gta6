@@ -155,5 +155,7 @@
   F.boatSigns=A=>{if(!F.board||!C.outskirts||!C.outskirts.Frame)return;for(const k in STOP){const s=STOP[k],n=next(k,0,24)[0],L=C.outskirts.mats(),x=s.x-1.3,z=s.z-3,y=k==="S"?.05:.4,K=new C.outskirts.Frame(A.root,x,y,z,0);
     for(const e of [-1,1])K.cyl("post",0,1.1,e*.95,.05,.05,2.2,8);K.box("post",0,2.3,0,.12,.1,2.1);K.box("post",0,1.86,0,.06,.66,1.9);if(F.finishPaint)F.finishPaint(K,{post:L.paint(0x23405c)});K.solid(-.1,.1,-1,1,0,2.3);
     for(const e of [-1,1]){F.board(A,"FERRY  "+(n?STOP[n.to].name.toUpperCase():""),1.9,.3,x+e*.05,y+2.02,z,e*Math.PI/2,"#1d3a5c","#f2ead2");F.board(A,B.times(k,5),1.9,.24,x+e*.05,y+1.7,z,e*Math.PI/2,"#e9ebe8","#1d3a5c");}
-    if(F.lightAt)F.lightAt(A,x,4.2,z,0);}};
+    if(F.lightAt)F.lightAt(A,x,4.2,z,0);
+    // the plate at the pier's end, out to the sill of whatever lies there
+    {const a=s.z+(k==="S"?1.6:.6),b=s.b.z-4.72,t=k==="S"?.32:.45,P=new C.outskirts.Frame(A.root,s.x,0,0,0);P.box("plate",0,t-.05,(a+b)/2,2.6,.1,b-a);for(const e of [-1,1])P.box("edge",e*1.33,t-.02,(a+b)/2,.08,.16,b-a);P.plat(-1.35,1.35,a,b,t);if(F.finishPaint)F.finishPaint(P,{plate:L.paint(0x6f767a),edge:L.paint(0xd9a531)});}}};
 })(window.CBZ);
