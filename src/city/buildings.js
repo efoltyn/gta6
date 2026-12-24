@@ -5314,6 +5314,7 @@
         }
         const sg = dr.swingSign || 1;
         // pushed open by a hand, a leaf is as far open as he has come (systems/bodydoors.js push)
+        if (dr.sliding) dr._who = null;      // (glass that slides has no leaf for a hand to push)
         if (target === 1 && dr._who && !playerNear) {
           const wp = dr._who.pos, into = wp ? (wp.x - dr.wx) * dr.inx + (wp.z - dr.wz) * dr.inz : 9; if (dr._pw !== dr._who) { dr._pull = into > 0; dr._pArm = null; }
           const s = wp ? (dr._pull ? into : -into) : -9;

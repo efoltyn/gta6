@@ -4315,7 +4315,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     const K = base.userData.skirt, N = K.N, p = new Float32Array(base.attributes.position.array), q = base.attributes.position.array, r = (P.legW || 0.2) * 0.5, T = P.legUp - 0.01, y0 = S.hipY + 0.02, sm = (x) => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
     for (let row = 1; row < K.rows; row++) {
       const y = q[row * N * 3 + 1], l = y0 - y; if (l <= 0) continue;
-      let wx = 0, wf = 0, wb = 0; for (let c = 0; c < N; c++) { const i = (row * N + c) * 3; wx = Math.max(wx, Math.abs(q[i])); wf = Math.max(wf, q[i + 2]); wb = Math.max(wb, -q[i + 2]); }
+      let wx = 1e-5, wf = 1e-5, wb = 1e-5; for (let c = 0; c < N; c++) { const i = (row * N + c) * 3; wx = Math.max(wx, Math.abs(q[i])); wf = Math.max(wf, q[i + 2]); wb = Math.max(wb, -q[i + 2]); }
       // up: how far the front of the cloth has turned to face the ceiling; it turns back to the front over the knee
       const lap = sm(l / 0.13), knee = sm((l - T + 0.05) / 0.13), a = (lap * (1 - knee)) * Math.PI / 2, up = Math.sin(a), fr = Math.cos(a), hem = Math.max(0, l - T);
       const cy = y0 - 0.02 - Math.max(0, l - T - 0.02), cz = Math.min(l, T) * lap, half = P.hipX + r + 0.016 + 0.05 * hem, top = r + 0.014, under = r * (1.38 - 0.63 * knee) + 0.012 * (1 - knee);
