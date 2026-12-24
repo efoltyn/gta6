@@ -86,7 +86,7 @@
   // (x1.5 since WOUND_REAL_V3: a clothed hit is hole + CLOTH hole + stain —
   // three meshes, not two — and the owner asked for MORE holes, not fewer)
   function capBase() { return (CBZ.qScale ? CBZ.qScale(1200, 3600) : 2400) | 0; }
-  function capCity() { return (CBZ.qScale ? CBZ.qScale(1800, 6000) : 3600) | 0; }
+  function capCity() { return CBZ.deviceClass === "phone" ? 960 : (CBZ.qScale ? CBZ.qScale(1800, 6000) : 3600) | 0; }
   // Bullet holes NEVER vanish mid-fight (owner: "they should not go away unless
   // a person goes to hospital or dies, rn on the 4th shot the first holes go
   // away" & "amount of bullet holes should not stop increasing when dead").
@@ -569,7 +569,7 @@
       warmL = [CBZ.pedInstanceStandIn(one(G_WOUND, MAT_FRESH)), CBZ.pedInstanceStandIn(one(G_CLOTH_HOLE, MAT_CLOTH)), one(G_WOUND, MAT_FRESH), one(G_CLOTH_HOLE, MAT_CLOTH)];
       for (const g of [G_ENTRY, G_EXIT, G_SLIT].concat(G_RING)) warmL.push(one(g, MAT_FRESH));
       warmL.push(one(G_CLOTH_TEAR, MAT_CLOTH), one(G_CLOTH_SLIT, MAT_CLOTH));
-      for (const K of KIND) { if (!K.V) setGrow(K, 32); const sm = new THREE.SkinnedMesh(K.geo, K.mat); sm.bind(skeleton(), new THREE.Matrix4()); sm.renderOrder = K.ro; sm.frustumCulled = false; warmL.push(sm); }
+      for (const K of KIND) { if (!K.V) setGrow(K, SET_0); const sm = new THREE.SkinnedMesh(K.geo, K.mat); sm.bind(skeleton(), new THREE.Matrix4()); sm.renderOrder = K.ro; sm.frustumCulled = false; warmL.push(sm); }
       return warmL;
     },
   });
@@ -664,7 +664,8 @@
     { ro: RO_CLOTH, geos: [G_CLOTH_HOLE, G_CLOTH_TEAR, G_CLOTH_SLIT], mat: MAT_CLOTH, name: "wound-cloth" },
     { ro: RO_WOUND, geos: [G_WOUND, G_ENTRY, G_EXIT, G_SLIT], mat: unlit(0xffffff), name: "wound-holes" },
   ];
-  const BONES = 512, SET_MAX = 4096, HID = 1 << (CBZ.PED_INST_LAYER != null ? CBZ.PED_INST_LAYER : 30);
+  const BONES = 512, SET_MAX = 4096, SET_0 = CBZ.deviceClass === "phone" ? 384 : 512,       // (whole from the start: a set that doubled in a fight sent megabytes to the GPU in the frame of a shot)
+    HID = 1 << (CBZ.PED_INST_LAYER != null ? CBZ.PED_INST_LAYER : 30);
   const boneAt = new Map(), boneFree = [], boneN = new Uint16Array(BONES);
   let boneHi = 0, skel = null, nSet = 0;
   function partShown(p) {
@@ -725,7 +726,7 @@
       if (CBZ.CONFIG.WOUND_SETS === false || !part || !CBZ.scene) return;
       const K = m.renderOrder === RO_RING ? KIND[0] : m.renderOrder === RO_CLOTH ? KIND[1] : KIND[2];
       if (m.renderOrder !== K.ro || !m._baseGeo || K.geos.indexOf(m._baseGeo) < 0) return;
-      if (!K.V) setGrow(K, 32);
+      if (!K.V) setGrow(K, SET_0);
       if (!K.free.length && K.hi >= K.cap) { if (K.cap * 2 > SET_MAX) return; setGrow(K, K.cap * 2); }
       const b = boneOf(part); if (b < 0) return;
       r = m._wset = { K: K, s: K.free.length ? K.free.pop() : K.hi++, b: b }; K.n++; nSet++;
@@ -2243,7 +2244,11 @@
     if (pa.itemSize === 3 && !pa.isInterleavedBufferAttribute && !pa.normalized && pa.array && pa.array.length >= pa.count * 3) {
       const A = pa.array, ox = o.x, oy = o.y, oz = o.z, dx = d.x, dy = d.y, dz = d.z;
       let list = null, i = 0, end = nt;
-      if (dy === 0 && nt > 64) { const R = rowsOf(geo, pa, idx, nt), r = Math.floor((oy - R.y0) * R.k); if (r < 0 || r >= R.n) end = 0; else { list = R.list; i = R.head[r]; end = R.head[r + 1]; } }
+      if (nt > 64 && Math.abs(dy) < 0.5) {                 // (flat, or nearly: the rows it runs through, one after the other in the list)
+        const R = rowsOf(geo, pa, idx, nt), ye = oy + dy * far, r0 = Math.floor(((dy < 0 ? ye : oy) - R.y0) * R.k), r1 = Math.floor(((dy < 0 ? oy : ye) - R.y0) * R.k);
+        if (r1 < 0 || r0 >= R.n) end = 0;
+        else { list = R.list; i = R.head[r0 < 0 ? 0 : r0]; end = R.head[(r1 >= R.n ? R.n - 1 : r1) + 1]; if (end - i > nt) { list = null; i = 0; end = nt; } }
+      }
       for (; i < end; i++) {
         const t = list ? list[i] : i, i0 = (idx ? idx[t * 3] : t * 3) * 3, i1 = (idx ? idx[t * 3 + 1] : t * 3 + 1) * 3, i2 = (idx ? idx[t * 3 + 2] : t * 3 + 2) * 3;
         const ax = A[i0], ay = A[i0 + 1], az = A[i0 + 2];
@@ -2299,16 +2304,29 @@
   const _nT = new THREE.Triangle(), _nO = new THREE.Vector3();
   function localNearest(geo, q) {
     const pa = geo.attributes.position;
-    if (!pa) return null;
-    const idx = geo.index ? geo.index.array : null;
+    if (!pa || !pa.array || pa.itemSize !== 3 || pa.isInterleavedBufferAttribute) return null;
+    const A = pa.array, idx = geo.index ? geo.index.array : null, x = q.x, y = q.y, z = q.z;
     const nt = idx ? (idx.length / 3) | 0 : (pa.count / 3) | 0;
     let best = Infinity, bi = -1;
     for (let t = 0; t < nt; t++) {
-      const i0 = idx ? idx[t * 3] : t * 3, i1 = idx ? idx[t * 3 + 1] : t * 3 + 1, i2 = idx ? idx[t * 3 + 2] : t * 3 + 2;
-      _ra.fromBufferAttribute(pa, i0); _rb.fromBufferAttribute(pa, i1); _rc.fromBufferAttribute(pa, i2);
-      _nT.set(_ra, _rb, _rc); _nT.closestPointToPoint(q, _nO);
-      const d = _nO.distanceToSquared(q);
-      if (d < best) { best = d; bi = t; SEAT.p.copy(_nO); }
+      const i0 = (idx ? idx[t * 3] : t * 3) * 3, i1 = (idx ? idx[t * 3 + 1] : t * 3 + 1) * 3, i2 = (idx ? idx[t * 3 + 2] : t * 3 + 2) * 3;
+      // the triangle's box first: nearly every one is out by its height alone
+      const ay = A[i0 + 1], by = A[i1 + 1], cy = A[i2 + 1];
+      let lo = ay < by ? ay : by, hi = ay < by ? by : ay; if (cy < lo) lo = cy; else if (cy > hi) hi = cy;
+      let d = y < lo ? lo - y : y > hi ? y - hi : 0, dd = d * d;
+      if (dd >= best) continue;
+      const ax = A[i0], bx = A[i1], cx = A[i2];
+      lo = ax < bx ? ax : bx; hi = ax < bx ? bx : ax; if (cx < lo) lo = cx; else if (cx > hi) hi = cx;
+      d = x < lo ? lo - x : x > hi ? x - hi : 0; dd += d * d;
+      if (dd >= best) continue;
+      const az = A[i0 + 2], bz = A[i1 + 2], cz = A[i2 + 2];
+      lo = az < bz ? az : bz; hi = az < bz ? bz : az; if (cz < lo) lo = cz; else if (cz > hi) hi = cz;
+      d = z < lo ? lo - z : z > hi ? z - hi : 0; dd += d * d;
+      if (dd >= best) continue;
+      _nT.a.set(ax, ay, az); _nT.b.set(bx, by, bz); _nT.c.set(cx, cy, cz);
+      _nT.closestPointToPoint(q, _nO);
+      const e = _nO.distanceToSquared(q);
+      if (e < best) { best = e; bi = t; SEAT.p.copy(_nO); }
     }
     if (bi < 0) return null;
     const i0 = idx ? idx[bi * 3] : bi * 3, i1 = idx ? idx[bi * 3 + 1] : bi * 3 + 1, i2 = idx ? idx[bi * 3 + 2] : bi * 3 + 2;
@@ -2319,6 +2337,53 @@
     geo.boundingBox.getCenter(_rs);
     if (_rq.subVectors(SEAT.p, _rs).dot(SEAT.n) < 0) SEAT.n.negate();
     SEAT.t = Math.sqrt(best); SEAT.tri = bi;
+    return SEAT;
+  }
+  /* THE SKIN OF A LIMB, REMEMBERED. Every corner of every scrap (a hole, its
+     tear, its wet ring: 60-odd corners each, and the ring again each time it
+     soaked a little further) asked the whole limb where its skin is, and a
+     corner past a cuff asked every triangle for the nearest one: 3 to 10 ms a
+     round in a leg, 1 to 4 ms again every third of a second while it bled. A
+     limb is a round thing about its axis, so its skin is a radius for a height
+     and a bearing: cast for once per spot of a 32 x 32 net, the first time a
+     mark lies there, and read off after that by everybody who wears it. */
+  const NET = 32, NETS = new WeakMap();
+  const _ncO = new THREE.Vector3(), _ncD = new THREE.Vector3();
+  function netOf(geo, lb) {
+    const pa = geo.attributes.position;
+    let G = NETS.get(geo);
+    if (G && G.arr === pa.array && G.ver === pa.version) return G;
+    G = { arr: pa.array, ver: pa.version, y0: lb.min + 0.004, dy: Math.max(1e-4, (lb.max - lb.min - 0.008) / (NET - 1)), v: new Float32Array(NET * NET * 5) };
+    NETS.set(geo, G);
+    return G;
+  }
+  // one knot: [radius (0 = not asked yet), normal, the axis' z at that height]
+  function netCast(geo, G, iy, it) {
+    const o = (iy * NET + it) * 5, V = G.v, y = G.y0 + iy * G.dy, h = CBZ.humanLimbHalfAt(geo, y), th = it * 6.283185307 / NET;
+    const rx = Math.sin(th), rz = Math.cos(th), far = Math.max(h.hx, h.hz) * 2.4 + 0.08;
+    let hit = localRay(geo, _ncO.set(rx * far, y, h.cz + rz * far), _ncD.set(-rx, 0, -rz), far * 1.4);
+    if (hit && Math.abs(hit.n.y) > 0.92) hit = null;
+    if (!hit) hit = localNearest(geo, _ncO.set(rx * h.hx, y, h.cz + rz * h.hz));
+    let r = 0;
+    if (hit) { r = hit.p.x * rx + (hit.p.z - h.cz) * rz; V[o + 1] = hit.n.x; V[o + 2] = hit.n.y; V[o + 3] = hit.n.z; }
+    if (!(r > 0.004)) { r = 1 / Math.sqrt((rx * rx) / (h.hx * h.hx) + (rz * rz) / (h.hz * h.hz)); V[o + 1] = rx; V[o + 2] = 0; V[o + 3] = rz; }
+    V[o] = r; V[o + 4] = h.cz;
+    return o;
+  }
+  // -> SEAT: the skin at height y on the bearing th (0 = +z, towards +x)
+  function limbSkin(geo, G, y, th) {
+    let a = (y - G.y0) / G.dy; a = a < 0 ? 0 : a > NET - 1.001 ? NET - 1.001 : a;
+    let b = th * NET / 6.283185307; b -= Math.floor(b / NET) * NET; if (!(b < NET)) b = 0;
+    const i = a | 0, j = b | 0, u = a - i, w = b - j, V = G.v, j1 = (j + 1) % NET;
+    let r = 0, nx = 0, ny = 0, nz = 0, cz = 0;
+    for (let k = 0; k < 4; k++) {
+      const iy = i + (k >> 1), it = k & 1 ? j1 : j, q = (k >> 1 ? u : 1 - u) * (k & 1 ? w : 1 - w);
+      let o = (iy * NET + it) * 5;
+      if (V[o] === 0) o = netCast(geo, G, iy, it);
+      r += V[o] * q; nx += V[o + 1] * q; ny += V[o + 2] * q; nz += V[o + 3] * q; cz += V[o + 4] * q;
+    }
+    SEAT.p.set(Math.sin(th) * r, y, cz + Math.cos(th) * r);
+    SEAT.n.set(nx, ny, nz); if (SEAT.n.lengthSq() < 1e-8) SEAT.n.set(Math.sin(th), 0, Math.cos(th)); SEAT.n.normalize();
     return SEAT;
   }
   const _so = new THREE.Vector3(), _sd = new THREE.Vector3(), _sc = new THREE.Vector3();
@@ -2348,12 +2413,8 @@
       }
       const dl = Math.hypot(dx, dz) || 1;
       dx /= dl; dz /= dl;
-      const rFar = (h ? Math.max(h.hx, h.hz) : 0.15) * 2.5 + 0.1;
-      _so.set(dx * rFar, y, (h ? h.cz : 0) + dz * rFar);
-      _sd.set(-dx, 0, -dz);
-      let hit = localRay(g, _so, _sd, rFar * 1.4);
-      if (hit && Math.abs(hit.n.y) > 0.72) hit = null;
-      if (hit) {
+      if (h) {
+        const hit = limbSkin(g, netOf(g, lb), y, Math.atan2(dx, dz));
         _hn.set(0, 0, 1).applyQuaternion(m.quaternion);
         _hq.setFromUnitVectors(_hn, hit.n);
         m.quaternion.premultiply(_hq);
@@ -2397,10 +2458,8 @@
     const h0 = CBZ.humanLimbHalfAt(gPart, cy);
     if (!h0) return;
     const cx = m.position.x, cz = m.position.z - h0.cz;
-    const theta0 = Math.atan2(cx / Math.max(1e-4, h0.hx), cz / Math.max(1e-4, h0.hz));
-    let tx = h0.hx * Math.cos(theta0), tz = -h0.hz * Math.sin(theta0);
-    const tl = Math.hypot(tx, tz) || 1;
-    tx /= tl; tz /= tl;
+    const theta0 = Math.atan2(cx, cz), tx = Math.cos(theta0), tz = -Math.sin(theta0);
+    const kArc = 1 / Math.max(0.015, Math.hypot(cx, cz));
     const yMin = lb.min + Math.min(0.014, lb.hy * 0.22);
     const yMax = lb.max - Math.min(0.014, lb.hy * 0.22);
     let wg = m._wrapGeo;
@@ -2422,7 +2481,7 @@
       wg._src = baseGeo;
       m._wrapGeo = wg;
     }
-    const maxWrap = Math.PI * 0.85;
+    const maxWrap = Math.PI * 0.85, net = netOf(gPart, lb);
     // Scale vertical reach uniformly so the feathered alpha=0 rim stays inside
     // [yMin, yMax] instead of hard-clamping solid inner rings onto a flat edge.
     let maxUp = 0, maxDn = 0;
@@ -2442,34 +2501,12 @@
       const vy = vy0 >= 0 ? vy0 * kUp : vy0 * kDn;
       const vz = ux * _wx.z + uy * _wy.z;
       const yv = Math.max(yMin, Math.min(yMax, cy + vy));
-      const h = CBZ.humanLimbHalfAt(gPart, yv) || h0;
       const arc = vx * tx + vz * tz;
-      const rArc = Math.max(0.015, Math.hypot(h.hx * Math.cos(theta0), h.hz * Math.sin(theta0)));
-      const dTh = Math.max(-maxWrap, Math.min(maxWrap, arc / rArc));
+      const dTh = Math.max(-maxWrap, Math.min(maxWrap, arc * kArc));
       const th = theta0 + dTh;
-      const rx = Math.sin(th), rz = Math.cos(th);
-      const rFar = Math.max(h.hx, h.hz) * 2.4 + 0.08;
-      _so.set(rx * rFar, yv, h.cz + rz * rFar);
-      _sd.set(-rx, 0, -rz);
-      let hit = localRay(gPart, _so, _sd, rFar * 1.4);
-      if (hit && Math.abs(hit.n.y) > 0.92) hit = null;
-      if (hit) {
-        _wp.copy(hit.p).addScaledVector(hit.n, proud);
-        _wn.copy(hit.n);
-      } else {
-        const px = rx * h.hx, pz = rz * h.hz;
-        _wp.set(px, yv, h.cz + pz);
-        const nh = localNearest(gPart, _wp);
-        if (nh) {
-          _wp.copy(nh.p).addScaledVector(nh.n, proud);
-          _wn.copy(nh.n);
-        } else {
-          let nx = px / Math.max(1e-5, h.hx * h.hx), nz = pz / Math.max(1e-5, h.hz * h.hz);
-          const nl = Math.hypot(nx, nz) || 1; nx /= nl; nz /= nl;
-          _wp.set(px + nx * proud, yv, h.cz + pz + nz * proud);
-          _wn.set(nx, 0, nz);
-        }
-      }
+      limbSkin(gPart, net, yv, th);
+      _wp.copy(SEAT.p).addScaledVector(SEAT.n, proud);
+      _wn.copy(SEAT.n);
       _wp.applyMatrix4(_wi);
       posArr[i * 3] = _wp.x; posArr[i * 3 + 1] = _wp.y; posArr[i * 3 + 2] = _wp.z;
       // transform normal into decal-local orientation (ignoring non-uniform scale)
@@ -2478,7 +2515,7 @@
     }
     wg.attributes.position.needsUpdate = true;
     wg.attributes.normal.needsUpdate = true;
-    wg.computeBoundingSphere();
+    wg.boundingSphere = null;                               // (three works it out if this one ever draws itself)
     m.geometry = wg;
     m._baseGeo = baseGeo;
   }
