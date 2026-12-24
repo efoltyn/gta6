@@ -2041,7 +2041,17 @@
             _t0 = o.x - P.x; _t1 = o.z - P.z;
             if (_t0 * _t0 + _t1 * _t1 > CHUM_R * CHUM_R) continue;
           }
-          if (o.kind === "corpse") { bleedInWater(o.ref, 0.75); continue; }
+          // (a person's open wounds lay their own trail, at the rate they run: systems/gore.js. A body that has run out still smells)
+          const runs = CBZ.bleedOf ? CBZ.bleedOf(o.ref) : null;
+          if (runs && runs.wet) continue;
+          if (o.kind === "corpse") {
+            const now = CBZ.now || 0;
+            if (o.ref._seaDead == null) o.ref._seaDead = now;
+            if (!CBZ.bleedOf) bleedInWater(o.ref, 0.75);
+            else if (now - o.ref._seaDead < 90000) bleedInWater(o.ref, 0.3);        // (a minute and a half, then the sharks have no more reason to stay)
+            continue;
+          }
+          if (CBZ.bleedOf) continue;
           // alive: only a genuinely hurt one bleeds. Same threshold shape
           // swim.js uses on the player — below BLEED_HP of your health you trail.
           const q = o.ref;
