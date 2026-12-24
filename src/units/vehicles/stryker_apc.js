@@ -96,6 +96,10 @@
   const READY = 400;                      // the RWS ammunition can
 
   CBZ.unitKit.register("stryker_apc", {
+    prepare: function* (ctx) {
+      THREE = W.THREE || null; if (!THREE) return;
+      yield* tplOf("desert").steps(); if (GREEN.test(ctx.ground || "")) yield* tplOf("green").steps();
+    },
     kind: "vehicle",
     domain: "ground",
     drive: "wheeled",
@@ -261,10 +265,12 @@
     const x = sideX(y), a = TUMBLE;
     this.box(slot, s * (x + h / 2 * Math.cos(a)), y + h / 2 * Math.sin(a), z, h, w, d, 0, 0, s * a, tint);
   };
-  Builder.prototype.build = function (opts) {
+  Builder.prototype.build = function (opts) { const it = this.buildSteps(opts); let r; do r = it.next(); while (!r.done); return r.value; };
+  Builder.prototype.buildSteps = function* (opts) {
     opts = opts || {};
     const out = {}, self = this;
-    Object.keys(this.slots).forEach(function (k) {
+    for (const k of Object.keys(this.slots)) {
+      yield 0;
       const s = self.slots[k];
       const P = new Float32Array(s.p), N = new Float32Array(s.n), C = new Float32Array(s.c);
       const g = new THREE.BufferGeometry();
@@ -294,7 +300,7 @@
       }
       g.computeBoundingBox(); g.computeBoundingSphere();
       out[k] = g;
-    });
+    }
     return out;
   };
 
@@ -319,7 +325,7 @@
     desert: { base: [186, 165, 124], gear: 0xa99572, slat: true },
     green: { base: [78, 86, 62], gear: 0x4c5440, slat: false },
   };
-  function paintTexture(name) {
+  function* paintTexture(name) {
     if (typeof document === "undefined" || !document.createElement) return null;
     const N = 256, cv = document.createElement("canvas"); cv.width = cv.height = N;
     const g = cv.getContext && cv.getContext("2d");
@@ -328,6 +334,7 @@
     if (!im || !im.data || !g.putImageData) return null;
     const a = im.data, c = SCHEME[name].base;
     for (let y = 0; y < N; y++) {
+      if (!(y & 7)) yield 0;
       for (let x = 0; x < N; x++) {
         const u = x / N * 4, v = y / N * 4;
         // mottle + vertical rain streaks + fine speckle
@@ -348,8 +355,8 @@
     m._shared = true;
     return m;
   }
-  function materials(scheme) {
-    const sc = SCHEME[scheme], tex = paintTexture(scheme), b = sc.base;
+  function* materials(scheme) {
+    const sc = SCHEME[scheme], tex = yield* paintTexture(scheme), b = sc.base;
     return {
       paint: std(tex ? { color: 0xffffff, map: tex, vertexColors: true, roughness: 0.8, metalness: 0.12 }
         : { color: (b[0] << 16) | (b[1] << 8) | b[2], vertexColors: true }),
@@ -391,7 +398,7 @@
     return out;
   }
   const RAMP = { w: 0.64, y0: 0.86, y1: 1.96 };     // the ramp opening, half width, sill, head
-  function buildHull(B) {
+  function* buildHull(B) {
     const zs = [-H.HL, -3.3, H.rearBevZ, H.lowZ, H.glZ, zAtTop(H.roof - 0.05), zAtTop(H.sponT), zAtTop(H.sponB + 0.03), zAtTop(H.sponB),
       2.95, 3.1, H.noseZ, H.HL].filter(function (z) { return z >= -H.HL && z <= H.HL; }).sort(function (a, b) { return a - b; });
     // the rear face is drawn round the ramp opening below, so no rear cap
@@ -403,15 +410,19 @@
     B.face("paint", clipPoly(clipPoly(clipPoly(rear, 1, 0, RAMP.w), -1, 0, RAMP.w), 0, 1, RAMP.y0), zr, -1);     // the sill
     // the troop bay, seen when the ramp is down: walls, benches, the squad's kit
     B.box("inside", 0, 1.36, -2.0, 1.92, 1.34, 2.9);
-    [-1, 1].forEach(function (s) {
+    yield;
+    for (const s of [-1, 1]) {
+      yield;
       B.box("dark", s * 0.74, 1.02, -1.95, 0.42, 0.06, 2.4);
       B.box("dark", s * 0.92, 1.42, -1.95, 0.06, 0.55, 2.4);
       for (let i = 0; i < 4; i++) B.box("canvas", s * 0.85, 1.75, -0.95 - i * 0.6, 0.14, 0.32, 0.38, 0, 0, 0, 0x5d5b46);
-    });
+    }
     B.box("dark", 0, 0.82, -2.0, 1.2, 0.04, 2.9);
 
     // MEXAS: bolted ceramic tiles on the vertical band and the tumblehome
-    [-1, 1].forEach(function (s) {
+    yield;
+    for (const s of [-1, 1]) {
+      yield;
       for (let z = -3.28; z < 2.75; z += 0.56) {
         const z1 = Math.min(z + 0.54, 2.86);
         B.box("paint", s * (H.spon + 0.016), (H.sponB + H.sponT) / 2 + 0.01, (z + z1) / 2, 0.032, H.sponT - H.sponB - 0.04, z1 - z - 0.02, 0, 0, 0, 0.97);
@@ -429,6 +440,7 @@
         const y1 = Math.min(H.roof - 0.08, topAt(z + 0.4) - 0.06);
         if (y1 > H.sponT + 0.08) B.onSide("paint", s, H.sponT + 0.02 + (y1 - H.sponT) / 2 - 0.04, z + 0.2, y1 - H.sponT - 0.06, 0.03, 0.4, 0.95);
       }
+      yield;
       // mud flaps between the axle pairs and behind the last wheels
       [-0.09, -2.92, 2.78].forEach(function (z) { B.box("dark", s * 1.17, 0.84, z, 0.34, 0.66, 0.02); });
       // side marker lights, a step, the fuel filler on the left
@@ -443,6 +455,7 @@
       [-0.13, 0, 0.13].forEach(function (dx) { B.cyl("metal", hx + dx, hy + 0.02, hz + 0.18, 0.011, 0.011, 0.24, "y", 5); });
       B.cyl("metal", hx, hy + 0.14, hz + 0.18, 0.011, 0.011, 0.30, "x", 5);
       B.cyl("metal", hx, hy + 0.14, hz + 0.09, 0.011, 0.011, 0.18, "z", 5);
+      yield;
       // TOW SHACKLES front and rear
       B.box("paint", s * 0.62, 1.05, H.HL - 0.04, 0.12, 0.16, 0.14, 0, 0, 0, 0.85);
       B.cyl("metal", s * 0.62, 1.05, H.HL + 0.04, 0.05, 0.05, 0.05, "x", 10, 0, 0, 0, null, true);
@@ -457,6 +470,7 @@
       for (let r = 0; r < 2; r++) for (let c = 0; c < 2; c++) {
         B.cyl("dark", mx + s * (c * 0.085 - 0.04), my + 0.08 + r * 0.075, mz + 0.06, 0.033, 0.035, 0.20, "z", 8, -0.65, s * 0.45, 0);
       }
+      yield;
       // the REAR: stowage boxes either side of the ramp, lights on them
       const bx = s * 1.02;
       B.box("paint", bx, 1.42, -H.HL - 0.17, 0.60, 0.80, 0.34, 0, 0, 0, 0.95);
@@ -468,18 +482,22 @@
       // GRAB RAILS along the roof edge
       B.cyl("metal", s * 1.12, H.roof + 0.09, -1.4, 0.013, 0.013, 1.6, "z", 5);
       [-2.15, -0.65].forEach(function (z) { B.cyl("metal", s * 1.12, H.roof + 0.045, z, 0.013, 0.013, 0.09, "y", 5); });
-    });
+    }
     // jerry cans on the right stowage box, a camo net roll on the left
+    yield;
     [-0.88, -1.12].forEach(function (x) { B.box("canvas", x, 1.36, -H.HL - 0.47, 0.17, 0.46, 0.13, 0, 0, 0, 0x55603f); });
     B.box("metal", -1.0, 1.36, -H.HL - 0.40, 0.44, 0.03, 0.03);
     B.cyl("canvas", 1.0, 1.94, -H.HL - 0.17, 0.12, 0.12, 0.58, "x", 10, 0, 0, 0, 0x6c6a4a);
 
     // GLACIS: MEXAS tiles on the left (driver) half, the engine deck on the
     // right: access panel, louvred grilles, the air intake
+    yield;
     for (let z = 2.0; z < 3.2; z += 0.4) for (let x = 0.1; x < 1.0; x += 0.45) B.onGlacis("paint", x + 0.22, z + 0.19, 0.42, 0.03, 0.37, 0.96);
     B.onGlacis("paint", -0.45, 2.55, 0.80, 0.012, 1.15, 0.9);
+    yield;
     for (let i = 0; i < 7; i++) B.onGlacis("dark", -0.45, 2.12 + i * 0.12, 0.66, 0.02, 0.05);
     B.onGlacis("paint", -0.45, 3.08, 0.70, 0.06, 0.12, 0.85);
+    yield;
     for (let x = -1.05; x < -0.0; x += 0.2) B.onGlacis("paint", x, 1.99, 0.04, 0.02, 0.04, 0.75);
     // the nose: front bumper, the winch fairlead, the trim of the lower plate
     B.box("paint", 0, H.lowTipY + 0.05, H.HL + 0.02, 2.2, 0.10, 0.06, 0, 0, 0, 0.82);
@@ -487,12 +505,14 @@
     B.box("metal", 0, H.lowTipY - 0.06, H.HL + 0.01, 0.14, 0.04, 0.03);
     // the EXHAUST on the right flank, under its heat shield
     B.onSide("paint", -1, 1.80, 1.35, 0.30, 0.05, 0.72, 0.85);
+    yield;
     for (let i = 0; i < 5; i++) B.onSide("dark", -1, 1.71 + i * 0.045, 1.35, 0.012, 0.06, 0.6);
     B.cyl("dark", -(sideX(1.62) + 0.09), 1.62, 1.08, 0.055, 0.06, 0.16, "x", 10);
 
     // ROOF: driver's hatch ring + 3 periscopes, RWS base, commander's cupola,
     // the air-guard hatch frames, antenna bases, the GPS dome
     B.cyl("paint", DRV.x, H.roof + 0.03, DRV.z, 0.33, 0.35, 0.06, "y", 18);
+    yield;
     [-0.4, 0, 0.4].forEach(function (a) {
       const px = DRV.x + Math.sin(a) * 0.40, pz = DRV.z + Math.cos(a) * 0.40;
       B.box("paint", px, H.roof + 0.07, pz, 0.16, 0.10, 0.12, 0, a, 0, 0.9);
@@ -500,19 +520,24 @@
     });
     B.cyl("paint", RWS.x, H.roof + 0.04, RWS.z, 0.30, 0.33, 0.08, "y", 20, 0, 0, 0, 0.9);
     B.cyl("paint", CMD.x, H.roof + 0.05, CMD.z, 0.36, 0.38, 0.10, "y", 20);
+    yield;
     for (let i = 0; i < 6; i++) {
       const a = -2.2 + i * 0.88, px = CMD.x + Math.sin(a) * 0.43, pz = CMD.z + Math.cos(a) * 0.43;
       B.box("paint", px, H.roof + 0.10, pz, 0.15, 0.11, 0.10, 0, a, 0, 0.9);
       B.box("glass", px + Math.sin(a) * 0.052, H.roof + 0.105, pz + Math.cos(a) * 0.052, 0.11, 0.06, 0.01, 0, a, 0);
     }
-    [-1, 1].forEach(function (s) {
+    yield;
+    for (const s of [-1, 1]) {
+      yield;
       B.box("paint", s * 0.47, H.roof + 0.02, -2.32, 0.74, 0.04, 1.08, 0, 0, 0, 0.92);
       B.box("dark", s * 0.47, H.roof + 0.042, -2.32, 0.64, 0.006, 0.98);
-    });
+    }
+    yield;
     [[1.0, -3.15], [-1.0, -3.15], [-0.95, 1.45]].forEach(function (p) { B.cyl("dark", p[0], H.roof + 0.08, p[1], 0.05, 0.065, 0.16, "y", 8); });
     B.ball("dark", -0.55, H.roof + 0.04, 0.0, 0.09, 1, 0.45, 1);
     B.box("paint", -0.62, H.roof + 0.03, -0.75, 0.42, 0.06, 0.30, 0, 0, 0, 0.9);        // the fan cover
     // stowage on the roof: rucksacks lashed by the right rail
+    yield;
     [[-0.88, -0.55, 0x6b6142], [-0.92, -1.05, 0x4f5136], [-0.86, -1.5, 0x7a6d4c]].forEach(function (b) { B.box("canvas", b[0], H.roof + 0.17, b[1], 0.34, 0.30, 0.46, 0, 0.1, 0, b[2]); });
     // the underside: driveline and the four differentials between the wheels
     B.box("dark", 0, 0.47, -0.1, 0.34, 0.14, 4.6);
@@ -704,29 +729,39 @@
   }
 
   /* ------------------------------------------------------------ the template */
-  function template(scheme) {
+  function* templateSteps(scheme) {
     if (TPL[scheme]) return TPL[scheme];
     scratch();
-    const MT = materials(scheme), parts = {};
-    let B = new Builder(); buildHull(B);
-    parts.hull = B.build({ grime: { paint: 1 }, vc: VC, uv: { paint: 1 } });
-    B = new Builder(); buildSlat(B); parts.slat = B.build({ grime: { paint: 1 }, vc: VC, uv: { paint: 1 } });
-    B = new Builder(); buildRamp(B); parts.ramp = B.build({ vc: VC, uv: { paint: 1 } });
-    B = new Builder(); buildRampSlat(B); parts.rampSlat = B.build({ vc: VC, uv: { paint: 1 } });
-    B = new Builder(); buildRwsBase(B); parts.rws = B.build({ vc: VC, uv: { paint: 1 } });
-    B = new Builder(); buildRwsCradle(B); parts.cradle = B.build({ vc: VC, uv: { paint: 1 } });
-    B = new Builder(); buildM2(B); parts.m2 = B.build({});
+    const MT = yield* materials(scheme), parts = {};
+    let B = new Builder(); yield* buildHull(B);
+    parts.hull = yield* B.buildSteps({ grime: { paint: 1 }, vc: VC, uv: { paint: 1 } });
+    yield 0;
+    B = new Builder(); buildSlat(B); parts.slat = yield* B.buildSteps({ grime: { paint: 1 }, vc: VC, uv: { paint: 1 } });
+    yield 0;
+    B = new Builder(); buildRamp(B); parts.ramp = yield* B.buildSteps({ vc: VC, uv: { paint: 1 } });
+    yield 0;
+    B = new Builder(); buildRampSlat(B); parts.rampSlat = yield* B.buildSteps({ vc: VC, uv: { paint: 1 } });
+    yield 0;
+    B = new Builder(); buildRwsBase(B); parts.rws = yield* B.buildSteps({ vc: VC, uv: { paint: 1 } });
+    yield 0;
+    B = new Builder(); buildRwsCradle(B); parts.cradle = yield* B.buildSteps({ vc: VC, uv: { paint: 1 } });
+    yield 0;
+    B = new Builder(); buildM2(B); parts.m2 = yield* B.buildSteps({});
     // hatch lids: the driver's, the commander's, the two air-guard hatches
-    B = new Builder(); B.cyl("paint", 0, 0.025, 0.30, 0.30, 0.30, 0.05, "y", 16); B.box("metal", 0, 0.06, 0.30, 0.16, 0.025, 0.025); parts.lidD = B.build({ vc: VC, uv: { paint: 1 } });
-    B = new Builder(); B.cyl("paint", 0, 0.025, 0.33, 0.33, 0.33, 0.05, "y", 18); B.box("metal", 0, 0.06, 0.33, 0.18, 0.025, 0.025); parts.lidC = B.build({ vc: VC, uv: { paint: 1 } });
-    B = new Builder(); B.box("paint", 0.32, 0.025, 0, 0.64, 0.05, 0.98); B.box("metal", 0.5, 0.06, 0, 0.025, 0.025, 0.2); parts.lidA = B.build({ vc: VC, uv: { paint: 1 } });
+    yield 0;
+    B = new Builder(); B.cyl("paint", 0, 0.025, 0.30, 0.30, 0.30, 0.05, "y", 16); B.box("metal", 0, 0.06, 0.30, 0.16, 0.025, 0.025); parts.lidD = yield* B.buildSteps({ vc: VC, uv: { paint: 1 } });
+    yield 0;
+    B = new Builder(); B.cyl("paint", 0, 0.025, 0.33, 0.33, 0.33, 0.05, "y", 18); B.box("metal", 0, 0.06, 0.33, 0.18, 0.025, 0.025); parts.lidC = yield* B.buildSteps({ vc: VC, uv: { paint: 1 } });
+    yield 0;
+    B = new Builder(); B.box("paint", 0.32, 0.025, 0, 0.64, 0.05, 0.98); B.box("metal", 0.5, 0.06, 0, 0.025, 0.025, 0.2); parts.lidA = yield* B.buildSteps({ vc: VC, uv: { paint: 1 } });
     parts.cmd = []; parts.drv = []; parts.guard = [];
-    SKIN.forEach(function (sk) {
+    for (const sk of SKIN) {
+      yield 0;
       let F = new Builder(); buildFigure(F, sk, "cmd"); parts.cmd.push(F.build({ vc: VC }).crew);
-      F = new Builder(); buildFigure(F, sk, "drv"); parts.drv.push(F.build({ vc: VC }).crew);
-      F = new Builder(); buildFigure(F, sk, "guard"); parts.guard.push(F.build({ vc: VC }).crew);
-    });
-    parts.tyre = tyreGeo(); parts.rim = rimGeo(); parts.shaft = shaftGeo();
+      yield 0; F = new Builder(); buildFigure(F, sk, "drv"); parts.drv.push(F.build({ vc: VC }).crew);
+      yield 0; F = new Builder(); buildFigure(F, sk, "guard"); parts.guard.push(F.build({ vc: VC }).crew);
+    }
+    yield 0; parts.tyre = tyreGeo(); yield 0; parts.rim = rimGeo(); parts.shaft = shaftGeo();
     // r128 culls an InstancedMesh by its geometry's sphere: the whole axle set
     const env = new THREE.Sphere(new THREE.Vector3(0, 0.6, 0), 3.8);
     // (and anything that sizes the group by Box3.setFromObject reads the box:
@@ -735,6 +770,9 @@
     ["tyre", "rim", "shaft"].forEach(function (k) { parts[k].boundingSphere = env.clone(); parts[k].boundingBox = box.clone(); });
     return (TPL[scheme] = { MT: MT, parts: parts });
   }
+  const TPLJ = {}, GREEN = /grass|field|forest|wood|jungle|farm|island|snow/;
+  function tplOf(scheme) { return TPLJ[scheme] || (TPLJ[scheme] = CBZ.unitKit.sliced(function () { return templateSteps(scheme); })); }
+  function template(scheme) { return TPL[scheme] || tplOf(scheme)(); }
 
   /* =========================================================== the FX pool */
   const FX = { smoke: null, fire: null, cases: null };
@@ -1176,7 +1214,7 @@
   Rig.prototype.mark = function (nation, ground) {
     const g = String(ground || "");
     this.ground = g;
-    this.setScheme(/grass|field|forest|wood|jungle|farm|island|snow/.test(g) ? "green" : "desert");
+    this.setScheme(GREEN.test(g) ? "green" : "desert");
     if (nation) this.setNation(nation);
   };
   Rig.prototype.setScheme = function (name) {

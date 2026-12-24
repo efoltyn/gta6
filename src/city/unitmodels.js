@@ -184,6 +184,17 @@
     };
   }
 
+  /* BEFORE IT STANDS THERE, in pieces (a generator, core/loop.js CBZ.inPieces): the kind's shapes, this country's paint and
+     the men in it, then one of it put together. unitBuild with the same o only has to pick them up. A kind without a
+     `prepare` is built as it always was. */
+  function* unitPrepare(id, o) {
+    o = o || {};
+    const truck = id === "ammo_truck", K = CBZ.unitKit, def = K && K.get ? K.get(truck ? "fmtv" : id) : null;
+    if (!def || typeof def.prepare !== "function") return;
+    const nation = o.nation || NATION;
+    yield* def.prepare({ seed: o.seed | 0, nation: nation, ground: o.ground || "city", side: o.side || "blue", load: truck });
+  }
+
   // ---- THE PUBLISHED MODELS ---------------------------------------------
   // CBZ.milModels.<kind>() hands any page the unit's model as a record
   // {group, footW, footL, height, aircraftDims, colliderW, colliderL, rig}:
@@ -237,6 +248,7 @@
   } });
   Object.defineProperty(CBZ.milModels, "unitOf", { enumerable: false, value: function (k) { return MODEL_UNIT[k] || null; } });
   Object.defineProperty(CBZ.milModels, "build", { enumerable: false, value: unitBuild });
+  Object.defineProperty(CBZ.milModels, "prepare", { enumerable: false, value: unitPrepare });
   // is this kind's (or unit id's) file on the page yet? (a build would answer)
   Object.defineProperty(CBZ.milModels, "has", { enumerable: false, value: function (k) {
     const K = CBZ.unitKit, id = MODEL_UNIT[k] || k;

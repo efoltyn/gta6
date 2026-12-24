@@ -130,9 +130,10 @@
   //  THE TEMPLATE: every geometry built once per page
   // =====================================================================
   let TPL = null;
-  function template() {
+  function* templateSteps() {
     if (TPL) return TPL;
     const THREE = window.THREE, K = CBZ.milAir && CBZ.milAir.kit;
+    yield;
     if (!THREE || !K || !K.loft || !K.wing || !K.planAt) return null;
     const xf = K.xf, xm = K.xm, mir = K.mir, box = K.box, rod = K.rod, rnd = K.rnd;
 
@@ -320,13 +321,17 @@
     const FZ = [7.85, 7.72, 7.55, 7.35, 7.1, 6.8, 6.5, 6.2, 5.9, 5.6, 5.3, 5.0, 4.8, 4.6];
     const MZ = [4.15, 3.85, 3.5, 3.15, 2.85, BAY.z0, 2.3, 1.95, 1.6, 1.25, 0.9, 0.55, 0.2, -0.15, -0.5, -0.85, -1.2, BAY.z1,
       -1.9, -2.3, -2.7, -3.1, -3.5, -3.9, -4.3, -4.7, -5.1, -5.5, -5.9, -6.25, -6.55, -6.85];
+    yield;
     const FS = FZ.map(function (z) { return sample(FORE, z); }), MS = MZ.map(function (z) { return sample(MID, z); });
     const ALL = FS.concat(MS);
     function stationAt(z) { return z >= 4.6 ? sample(FORE, z) : z <= 4.15 ? sample(MID, z) : null; }
     // the upper skin, nose to tail, in one piece (the intake lip widens it at 4.6 -> 4.15)
+    yield;
     put("body", grid(ALL.map(function (s) { return upperPts(s); })), { paint: 1 });
     // the lower skin: forebody, the intake band, the midbody round the bays
+    yield;
     put("body", grid(FS.map(function (s) { return lowerPts(s, "all"); })), { paint: 1 });
+    yield;
     put("body", grid([lowerPts(FS[FS.length - 1], "rest"), lowerPts(MS[0], "rest")]), { paint: 1 });
     {
       // THE INTAKE MOUTHS: the swept band between the forebody side (the DSI
@@ -370,6 +375,7 @@
       put("body", both(grid([ring, inner], true)), { paint: 0.85 });
     }
     // the panel seams: thin dark bands proud of the skin at the joints
+    yield;
     [5.25, 3.0, 1.45, -0.6, -2.75, -4.5, -6.0].forEach(function (z) {
       const s0 = stationAt(z + 0.012), s1 = stationAt(z - 0.012);
       if (!s0 || !s1) return;
@@ -398,6 +404,7 @@
     // the pilot is his own node so a host can seat or empty the jet (a
     // parked F-35 in the city has nobody in it)
     node("pilot", [0, 0, 0]);
+    yield;
     put("canopy", K.loft(CAN.map(function (c) { return { z: c[0], y: canY(c[0]), w: c[1], t: c[2], b: 0.06, p: 2.25 }; }), { n: 26 }), null, "glass");
     {
       const fr = [];
@@ -433,7 +440,9 @@
     // =================================================================
     //  SENSORS + FITTINGS: EOTS, DAS, the boom receptacle, antennas, gun
     // =================================================================
+    yield;
     put("body", flat(at(cylY(0.17, 0.10, 0.13, 7), 0, 1.36, 6.05)), C.eots);
+    yield;
     [[0, 2.69, 1.10, 0, 0], [0, 1.30, 5.20, PI, 0], [0.57, 1.98, 5.55, 0, -PI / 2 + 0.25], [-0.57, 1.98, 5.55, 0, PI / 2 - 0.25], [0.95, 2.08, -5.6, 0, -PI / 2 + 0.6], [-0.95, 2.08, -5.6, 0, PI / 2 - 0.6]].forEach(function (d) {
       put("body", at(new THREE.CylinderGeometry(0.065, 0.065, 0.014, 6), d[0], d[1], d[2], d[3], 0, d[4]), C.das);
     });
@@ -445,6 +454,7 @@
     }
     put("body", [at(box(0.02, 0.16, 0.24), 0, 2.70, -1.2, 0, 0, 0), at(box(0.02, 0.12, 0.20), 0, 2.48, -3.4), at(box(0.02, 0.14, 0.22), 0, 1.10, 3.5), at(box(0.02, 0.12, 0.18), 0, 1.22, -3.0)], { paint: 0.8 });
     // GAU-22/A: the fairing over the port intake, the muzzle port
+    yield;
     put("body", K.loft([{ z: 2.44, x: GUNP[0], y: 2.25, w: 0.07, t: 0.05, b: 0.03 }, { z: 2.36, x: GUNP[0], y: 2.25, w: 0.12, t: 0.10, b: 0.04 },
       { z: 1.2, x: GUNP[0], y: 2.27, w: 0.13, t: 0.10, b: 0.05 }, { z: -0.2, x: GUNP[0], y: 2.30, w: 0.10, t: 0.07, b: 0.05 }, { z: -0.8, x: GUNP[0], y: 2.31, w: 0.02, t: 0.02, b: 0.02 }], { n: 12 }), { paint: 0.98 });
     put("body", at(new THREE.CircleGeometry(0.05, 10), GUNP[0], GUNP[1], 2.445), C.dark);
@@ -469,6 +479,7 @@
         put("body", at(new THREE.SphereGeometry(0.04, 8, 6), s * 5.34, 2.03, -2.4), s > 0 ? 0xff3b30 : 0x30d070, "lamp");
       });
     }
+    yield;
     [-1, 1].forEach(function (s) {
       const nm = s > 0 ? "stabL" : "stabR";
       node(nm, [s * 1.0, 1.95, -6.0], [s, 0, 0]);
@@ -484,6 +495,7 @@
         new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, s > 0 ? PI / 2 - CANT : PI / 2 + CANT)), new THREE.Vector3(1, 1, 1));
     }
     const FINM = [finM(-1), finM(1)];
+    yield;
     [-1, 1].forEach(function (s) {
       const M = FINM[s > 0 ? 1 : 0], P = function (x, cut) { return K.planAt(FK, x, cut); };
       put("body", xm(K.wing([P(0), P(R0), P(R0, RC), P(R1, RC), P(R1), P(2.35)], { K: 6 }), M), { paint: 1, le: true });
@@ -535,6 +547,7 @@
     }
     const DOOR = { iw: 0.25, z0: BAY.z0 + 0.06, z1: BAY.z1 - 0.06 };
     DOOR.ow = BAY.xo - BAY.xi - DOOR.iw;
+    yield;
     [-1, 1].forEach(function (s) {
       const sfx = s > 0 ? "L" : "R";
       node("dIn" + sfx, [s * BAY.xi, BAY.y, 0]);
@@ -566,6 +579,7 @@
 
     // ---- bake the buckets ----------------------------------------------------------
     const G = Object.create(null);
+    yield;
     for (const k in BK) G[k] = { vc: merge(BK[k].vc), glass: merge(BK[k].glass), lamp: merge(BK[k].lamp), cav: merge(BK[k].cav) };
 
     // =================================================================
@@ -605,6 +619,7 @@
     }
     // the fin flags: a quad on the outer face of each fin (hoist forward)
     G.flag = [];
+    yield;
     [-1, 1].forEach(function (s) {
       const M = FINM[s > 0 ? 1 : 0], y = s > 0 ? -0.052 : 0.052;
       const P = [[0.95, y, -5.0], [0.95, y, -5.85], [1.48, y, -5.85], [1.48, y, -5.0]].map(function (p) { return new THREE.Vector3(p[0], p[1], p[2]).applyMatrix4(M); });
@@ -623,6 +638,7 @@
       glass: new THREE.MeshPhongMaterial({ color: 0x3a3424, specular: 0xd8b860, shininess: 110, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }),
       lamp: new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true }),
     };
+    yield;
     for (const k in M) M[k]._shared = true;
     TPL = { G: G, M: M, NODES: NODES };
     return TPL;
@@ -655,6 +671,7 @@
   // =====================================================================
   //  BUILD: one airframe, sharing every geometry and material
   // =====================================================================
+  const template = CBZ.unitKit.sliced(templateSteps);
   function build(ctx) {
     const T = template();
     if (!T) return null;
@@ -1076,6 +1093,7 @@
   }
 
   CBZ.unitKit.register("f35", {
+    prepare: template.steps,
     kind: "vehicle",
     domain: "air",
     drive: "jet",

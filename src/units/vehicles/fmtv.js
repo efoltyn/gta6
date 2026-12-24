@@ -97,22 +97,26 @@
 
   /* ---- THE BODY: built once into shared geometry (one per material) -------- */
   // `flat`: the ammunition truck's (city/ammotruck.js): no benches, no bows, no canvas
-  function body(flat) {
+  function* bodySteps(flat) {
     const HK = CBZ.hullKit, G = HK.geo();
     // ---------------------------------------------------------- frame + running gear
     G.m("paint").c(0.6);
+    yield;
     [-1, 1].forEach(function (s) {
       G.box(s * 0.46, 1.02, -0.05, 0.09, 0.26, 6.60);                                          // C-channel rails
       G.box(s * 0.42, 1.02, -0.05, 0.01, 0.22, 6.60);
     });
+    yield;
     [3.10, 1.60, 0.30, -0.60, -1.70, -3.20].forEach(function (z) { G.box(0, 1.00, z, 0.84, 0.14, 0.10); });
     G.m("metal").c(0.9);
+    yield;
     [AXF, AXM, AXR].forEach(function (z) {
       G.cyl(0, R, z, 0.08, 0.08, 1.66, "x", 10);                                               // axle housing
       G.sphere(0.12, R, z, 0.24, 9, 1.0, 0.95, 0.9);                                           // the differential
       [-1, 1].forEach(function (s) { G.cyl(s * 0.74, R, z, 0.15, 0.15, 0.18, "x", 12); });     // hubs and drums
     });
     // front parabolic springs (three tapered leaves), shocks
+    yield;
     [-1, 1].forEach(function (s) {
       for (let i = 0; i < 3; i++) G.box(s * 0.46, R + 0.13 + i * 0.03, AXF, 0.08, 0.025, 1.40 - i * 0.26);
       G.box(s * 0.46, R + 0.10, AXF, 0.11, 0.09, 0.18);                                        // U-bolts and pad
@@ -120,6 +124,7 @@
     });
     // the rear tandem: springs on the trunnion, torque rods
     const ZT = (AXM + AXR) / 2;
+    yield;
     [-1, 1].forEach(function (s) {
       G.cyl(s * 0.46, 0.90, ZT, 0.10, 0.10, 0.26, "x", 10);
       for (let i = 0; i < 4; i++) G.box(s * 0.46, 0.84 - i * 0.026, ZT, 0.08, 0.025, 1.50 - i * 0.22);
@@ -138,6 +143,7 @@
     G.box(0, 1.15, 3.46, 2.42, 0.30, 0.18);                                                    // the bumper
     G.box(0, 1.33, 3.40, 2.30, 0.06, 0.10);
     G.m("dark").c(1);
+    yield;
     [-1, 1].forEach(function (s) {
       // tow shackles
       G.box(s * 0.48, 1.06, 3.57, 0.10, 0.06, 0.06);
@@ -150,6 +156,7 @@
       G.tube([s * 0.74, 1.28, 3.58], [s * 1.10, 1.28, 3.58], 0.014, 0.014, 5);
     });
     // black fender flares over the front wheels; mud flaps behind them
+    yield;
     [-1, 1].forEach(function (s) {
       G.save().m("black").c(1);
       G.box(s * 1.05, 1.36, AXF, 0.42, 0.04, 1.22);
@@ -165,29 +172,37 @@
       [CAB.zb + 0.10, CAB.y1], [CAB.zb, CAB.y1 - 0.08]]);
     // the drip rail round the roof, the roof's stiffening ribs
     G.c(0.9);
+    yield;
     [-1, 1].forEach(function (s) { G.box(s * (CAB.w + 0.01), CAB.y1 - 0.06, (CAB.zb + zr) / 2, 0.03, 0.04, zr - CAB.zb); });
+    yield;
     for (let i = 0; i < 3; i++) G.box(0, CAB.y1 + 0.012, CAB.zb + 0.40 + i * 0.45, 2.10, 0.02, 0.05);
     G.c(1);
     // the front face: the black grille under the windscreen, its bars, the badge plate
     G.save().m("black").c(1).box(0, 1.80, CAB.zf + 0.012, 1.70, 0.44, 0.02).restore();
     G.c(0.85);
+    yield;
     for (let i = 0; i < 7; i++) G.box(0, 1.62 + i * 0.06, CAB.zf + 0.03, 1.66, 0.018, 0.025);
     G.c(1);
     G.box(0, 1.50, CAB.zf + 0.02, 2.20, 0.10, 0.03);                                            // the lower valance
     // windscreen: frame, two flat panes, the pillar, top-pivot wipers
     G.save().tf(0, CAB.wsy, CAB.zf + 0.01, -CAB.rake, 0, 0);
     G.box(0, 0.04, 0.01, 2.26, 0.06, 0.04); G.box(0, 0.66, 0.01, 2.26, 0.06, 0.04);
+    yield;
     [-1, 0, 1].forEach(function (s) { G.box(s * 1.07, 0.35, 0.01, s ? 0.10 : 0.07, 0.66, 0.04); });
     G.m("glass").c(1);
+    yield;
     [-1, 1].forEach(function (s) { G.box(s * 0.53, 0.35, 0.015, 0.96, 0.56, 0.02); });
     G.m("black").c(1);
+    yield;
     [-1, 1].forEach(function (s) { G.box(s * 0.53, 0.40, 0.04, 0.02, 0.48, 0.015, 0, 0, s * 0.35); G.cyl(s * 0.60, 0.64, 0.04, 0.02, 0.02, 0.03, "z", 8); });
     G.restore();
     // clearance lamps on the roof's front edge: three in the middle, one at each corner
     G.m("amber").c(1);
+    yield;
     [-0.18, 0, 0.18, -1.05, 1.05].forEach(function (x) { G.box(x, CAB.y1 + 0.03, zr - 0.14, 0.07, 0.05, 0.05); });
     // DOORS: the B-kit armour panel with its bolt rows, the armoured window,
     // seams, the hinges on the front edge, the handle
+    yield;
     [-1, 1].forEach(function (s) {
       const x = s * CAB.w;
       G.m("black").c(1);
@@ -229,10 +244,12 @@
     // THE RING over the commander's hatch: the hatch coaming, three posts, the ring
     G.m("paint").c(0.9);
     G.cyl(RING.x, CAB.y1 + 0.04, RING.z, 0.42, 0.44, 0.08, "y", 20, 0, 0, 0, { open: true });
+    yield;
     [0, 2.1, 4.2].forEach(function (a) {
       const px = RING.x + Math.sin(a) * RING.r * 0.92, pz = RING.z + Math.cos(a) * RING.r * 0.92;
       G.tube([px, CAB.y1, pz], [px, RING.y, pz], 0.035, 0.035, 6);
     });
+    yield;
     for (let i = 0; i < 24; i++) {
       const a0 = i * PI / 12, a1 = (i + 1) * PI / 12;
       G.tube([RING.x + Math.sin(a0) * RING.r, RING.y, RING.z + Math.cos(a0) * RING.r], [RING.x + Math.sin(a1) * RING.r, RING.y, RING.z + Math.cos(a1) * RING.r], 0.035, 0.035, 6);
@@ -244,8 +261,10 @@
     G.box(-1.00, 1.02, 0.65, 0.36, 0.42, 0.80);
     G.box(-1.00, 1.02, -0.05, 0.36, 0.42, 0.50);
     G.m("dark").c(1);
+    yield;
     [0.20, 0.90].forEach(function (z) { G.box(1.185, 1.02, z, 0.01, 0.48, 0.05); });
     G.cyl(1.00, 1.27, 0.85, 0.06, 0.06, 0.04, "y", 10);
+    yield;
     [0.65, -0.05].forEach(function (z) { G.box(-1.185, 1.10, z, 0.01, 0.04, 0.12); });
     // the air intake stack on the right rear corner: the stack, the rain cap
     G.m("paint").c(0.95);
@@ -265,8 +284,11 @@
     G.m("paint").c(1);
     const zc = (BED.z0 + BED.z1) / 2, len = BED.z0 - BED.z1;
     G.box(0, BED.y - 0.04, zc, BED.w * 2, 0.08, len);                                          // floor
+    yield;
     [-1, 1].forEach(function (s) { G.box(s * 0.46, 1.33, zc, 0.12, 0.22, len); });            // long sills
+    yield;
     for (let z = BED.z0 - 0.2; z > BED.z1; z -= 0.50) G.box(0, 1.42, z, 2.36, 0.08, 0.07);     // cross sills
+    yield;
     [-1, 1].forEach(function (s) {
       const x = s * (BED.w - 0.02);
       // the drop side: two panels, pressed ribs, the bottom hinges, latches
@@ -296,9 +318,11 @@
     // the headboard, its slats, the cab protector over it
     G.box(0, (BED.y + 2.60) / 2, BED.z0 - 0.02, BED.w * 2, 2.60 - BED.y, 0.04);
     G.c(0.85);
+    yield;
     for (let i = 0; i < 7; i++) G.box(-1.02 + i * 0.34, (BED.y + 2.60) / 2, BED.z0 + 0.005, 0.05, 2.60 - BED.y, 0.02);
     G.c(1);
     // the rear: bumperettes, tail lamps, the pintle, the troop step
+    yield;
     [-1, 1].forEach(function (s) {
       G.box(s * 0.92, 1.24, BED.z1 - 0.04, 0.40, 0.20, 0.16);
       G.save().m("tail").c(1).box(s * 1.00, 1.36, BED.z1 - 0.12, 0.14, 0.09, 0.03).restore();
@@ -309,20 +333,24 @@
     // the troop step: a stirrup on two hangers under the tail
     G.save().m("dark").c(1);
     G.box(0, 0.62, BED.z1 + 0.08, 0.60, 0.03, 0.18);
+    yield;
     [-1, 1].forEach(function (s) { G.box(s * 0.30, 0.94, BED.z1 + 0.08, 0.03, 0.64, 0.04); });
     G.restore();
     // the bows inside the cover (seen from the open tail; the cover hangs from them)
     G.m("dark").c(1);
+    yield;
     if (!flat) for (let k = 0; k < 5; k++) {
       const z = BED.z0 - 0.06 - k * (len - 0.10) / 4, A = arch(0.985);
       for (let i = 0; i < A.length - 1; i++) G.tube([A[i][0], A[i][1], z], [A[i + 1][0], A[i + 1][1], z], 0.02, 0.02, 5);
     }
     if (!flat) G.tube([0, 3.25, BED.z0 - 0.06], [0, 3.25, BED.z1 + 0.04], 0.018, 0.018, 5);                // the ridge pole
-    const geos = G.build({ uv: 2.6, mud: 1.15 });
+    yield;
+    const geos = yield* G.buildSteps({ uv: 2.6, mud: 1.15 });
 
     // ---------------------------------------------------------- the canvas cover
     const C = HK.geo(); C.m("canvas").c(1);
     const rows = [], A = arch(1.0), nz = 17;
+    yield;
     for (let j = 0; j < nz; j++) {
       const z = BED.z0 - 0.02 - j * (len - 0.04) / (nz - 1);
       const ph = (j % 4) / 4, sag = Math.sin(ph * PI) * 0.035;
@@ -334,25 +362,33 @@
     C.grid(rows, true, [0.62, 0.62, 0.62]);
     // the front end panel, closed (a fan from the bottom centre), both faces
     const zf = BED.z0 - 0.02;
+    yield;
     for (let i = 0; i < A.length - 1; i++) C.tri(null, [0, BED.side, zf], [A[i][0], A[i][1], zf], [A[i + 1][0], A[i + 1][1], zf], [0, 0, 1]);
+    yield;
     for (let i = 0; i < A.length - 1; i++) C.tri(null, [0, BED.side, zf - 0.01], [A[i + 1][0], A[i + 1][1], zf - 0.01], [A[i][0], A[i][1], zf - 0.01], [0, 0, -1]);
     // the tie-down rope along the bottom edge, both sides
     C.m("dark").c(1);
+    yield;
     [-1, 1].forEach(function (s) { C.box(s * 1.23, BED.side + 0.03, zc, 0.015, 0.015, len - 0.05); });
     // the rear curtain rolled up under the crown, its straps
     C.m("canvas").c(0.9).cyl(0, 3.14, BED.z1 + 0.05, 0.10, 0.10, 1.60, "x", 12);
     C.m("black").c(1);
+    yield;
     [-0.55, 0.55].forEach(function (x) { C.box(x, 3.18, BED.z1 + 0.05, 0.04, 0.26, 0.22); });
+    yield;
     const cGeos = C.build({ uv: 1.6, mud: 0 });
 
     // ---------------------------------------------------------- tailgate (hinge at the floor)
     const Tg = HK.geo(); Tg.m("paint").c(1);
     Tg.box(0, 0.28, 0, BED.w * 2 - 0.06, 0.56, 0.04);
     Tg.c(0.9);
+    yield;
     for (let i = 0; i < 6; i++) Tg.box(-0.95 + i * 0.38, 0.28, -0.025, 0.05, 0.50, 0.02);
     Tg.box(0, 0.54, -0.025, BED.w * 2 - 0.10, 0.04, 0.02);
     Tg.m("dark").c(1);
+    yield;
     [-1, 1].forEach(function (s) { Tg.box(s * 1.05, 0.50, -0.03, 0.08, 0.06, 0.05); Tg.cyl(s * 1.12, 0.02, 0, 0.03, 0.03, 0.14, "x", 8); });
+    yield;
     const tgGeos = Tg.build({ uv: 2.6, mud: 0.5 });
 
     // ---------------------------------------------------------- the M2 on the ring
@@ -360,13 +396,17 @@
     Rg.m("dark").c(1);
     Rg.box(0, 0.02, RING.r, 0.24, 0.08, 0.18);                       // the carriage that runs on the ring
     Rg.cyl(0, 0.13, RING.r, 0.035, 0.04, 0.20, "y", 8);              // the pintle
+    yield;
     const rGeos = Rg.build({ uv: 2.6, mud: 0 });
+    yield;
     const Gg = HK.geo(); HK.m2(Gg);
+    yield;
     const gGeos = Gg.build({ uv: 2.6, mud: 0 });
 
     // ---------------------------------------------------------- wheels
     const Wg = HK.geo();
     HK.tyre(Wg, R, TW, RIM, { lug: "xtr", lugs: 20, dep: 0.032 });
+    yield;
     const tyreGeo = Wg.build({ uv: 1, mud: 0 }).rubber;
     // the steel disc: dished, ten studs, the hub and its CTIS rotary seal, the
     // air line round to the valve
@@ -376,14 +416,17 @@
     Dg.cyl(TW * 0.36, 0, 0, RIM * 0.62, RIM * 0.76, 0.06, "x", 20);
     Dg.cyl(TW * 0.42, 0, 0, 0.12, 0.13, 0.08, "x", 14);
     Dg.m("black").c(1);
+    yield;
     for (let i = 0; i < 6; i++) { const a = i * PI / 3 + 0.26; Dg.box(TW * 0.335, Math.cos(a) * RIM * 0.82, Math.sin(a) * RIM * 0.82, 0.02, 0.05, 0.08, a); }
     Dg.m("dark").c(1);
+    yield;
     for (let i = 0; i < 10; i++) { const a = i * PI / 5; Dg.cyl(TW * 0.42, Math.cos(a) * 0.155, Math.sin(a) * 0.155, 0.015, 0.015, 0.05, "x", 6); }
     Dg.cyl(TW * 0.50, 0, 0, 0.05, 0.065, 0.08, "x", 12);                                       // CTIS seal
     Dg.m("black").c(1);
     Dg.tube([TW * 0.53, 0.03, 0.02], [TW * 0.42, RIM * 0.70, 0.10], 0.010, 0.010, 5);           // its air line
     Dg.tube([TW * 0.42, RIM * 0.70, 0.10], [TW * 0.33, RIM * 0.90, 0.12], 0.010, 0.010, 5);
     Dg.m("paint").c(0.7).cyl(-TW * 0.36, 0, 0, RIM, RIM, 0.04, "x", 16);
+    yield;
     const rimGeos = Dg.build({ uv: 1, mud: 0 });
 
     return { geos: geos, cGeos: cGeos, tgGeos: tgGeos, rGeos: rGeos, gGeos: gGeos, tyreGeo: tyreGeo, rimGeos: rimGeos, decals: {} };
@@ -406,10 +449,11 @@
     return out;
   }
 
+  const body = CBZ.unitKit.sliced(function () { return bodySteps(); }), bodyFlat = CBZ.unitKit.sliced(function () { return bodySteps(true); });
   function build(ctx) {
     const THREE = window.THREE, HK = CBZ.hullKit;
     if (!THREE || !HK) return null;
-    const B = ctx.load ? HK.cache("fmtv:flat", function () { return body(true); }) : HK.cache("fmtv", body);
+    const B = ctx.load ? HK.cache("fmtv:flat", bodyFlat) : HK.cache("fmtv", body);
     const side = ctx.side || ctx.team || null, ground = ctx.ground || ctx.arena;
     const sc = HK.scheme(ctx.nation, ground, side);
     const M = HK.mats(sc);
@@ -519,6 +563,7 @@
   }
 
   CBZ.unitKit.register("fmtv", {
+    prepare: function (ctx) { return CBZ.hullKit.prepare(ctx.load ? "fmtv:flat" : "fmtv", ctx.load ? bodyFlat : body, ctx, [["seated", 0], ["seated", 1], ["gunner", 2], ["bench", 0]]); },
     kind: "vehicle",
     domain: "ground",
     drive: "wheeled",

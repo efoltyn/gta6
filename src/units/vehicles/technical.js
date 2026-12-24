@@ -113,17 +113,18 @@
   function canvasEl(n) {
     if (typeof document === "undefined" || !document.createElement) return null;
     const c = document.createElement("canvas"); c.width = n; c.height = n;
-    const g = c.getContext ? c.getContext("2d") : null;
+    const g = c.getContext ? c.getContext("2d", { willReadFrequently: true }) : null;
     return g && g.getImageData ? { c: c, g: g } : null;
   }
   function hex(n) { return "#" + ("000000" + (n >>> 0).toString(16)).slice(-6); }
   // draw fn at the 9 tile offsets so the pattern has no seam
   function wrapDraw(S, fn) { for (let ox = -S; ox <= S; ox += S) for (let oy = -S; oy <= S; oy += S) fn(ox, oy); }
-  function noise(g, S, rnd, amt) {
+  function* noise(g, S, rnd, amt) {
     const img = g.getImageData(0, 0, S, S), d = img.data;
     for (let i = 0; i < d.length; i += 4) {
+      if (!(i & 65535)) yield 0;
       const n = (rnd() - 0.5) * amt;
-      d[i] = Math.max(0, Math.min(255, d[i] + n)); d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + n)); d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n * 0.9));
+      d[i] += n; d[i + 1] += n; d[i + 2] += n * 0.9;
     }
     g.putImageData(img, 0, 0);
   }
@@ -139,7 +140,7 @@
      army's colours (ragged daubs and dry-brush streaks, not a stencil), then
      chipped back to the factory paint and primer, rust spots that run down,
      dust. One texture per (factory colour, scheme). */
-  function paintTex(fi, schemeId) {
+  function* paintTex(fi, schemeId) {
     const cv = canvasEl(512);
     if (!cv) return null;
     const S = 512, g = cv.g, rnd = CBZ.hullKit.rng(97 + fi * 31 + schemeId.length * 7 + schemeId.charCodeAt(0));
@@ -148,6 +149,7 @@
     const cols = [sc.base].concat(sc.layers.map(function (l) { return l.col; }));
     // ragged daubs
     for (let i = 0; i < 26; i++) {
+      yield 0;
       const col = cols[i % 3 === 2 && cols.length > 1 ? 1 + (i % (cols.length - 1)) : 0];
       const cx = rnd() * S, cy = rnd() * S, r = 40 + rnd() * 70, k = 14, pts = [];
       for (let j = 0; j < k; j++) { const a = j * 2 * PI / k, rr = r * (0.45 + rnd() * 0.75); pts.push([Math.cos(a) * rr * 1.5, Math.sin(a) * rr]); }
@@ -161,6 +163,7 @@
     // dry-brush streaks (the brush ran out), mostly one hand's angle
     g.lineCap = "round";
     for (let i = 0; i < 420; i++) {
+      if (!(i & 15)) yield 0;
       const col = cols[Math.floor(rnd() * cols.length)];
       const x = rnd() * S, y = rnd() * S, a = -0.5 + (rnd() - 0.5) * 0.7, l = 18 + rnd() * 60;
       g.strokeStyle = col; g.globalAlpha = 0.18 + rnd() * 0.35; g.lineWidth = 1 + rnd() * 4;
@@ -168,6 +171,7 @@
     }
     // chips back to the factory colour and to grey primer
     for (let i = 0; i < 260; i++) {
+      if (!(i & 15)) yield 0;
       const x = rnd() * S, y = rnd() * S, w = 1 + rnd() * 5, h = 1 + rnd() * 3;
       g.globalAlpha = 0.85; g.fillStyle = rnd() < 0.7 ? hex(FACTORY[fi]) : "#8a8a84";
       g.fillRect(x, y, w, h);
@@ -175,12 +179,14 @@
     // scratches: bare steel
     g.strokeStyle = "#cfcfc8";
     for (let i = 0; i < 40; i++) {
+      yield 0;
       const x = rnd() * S, y = rnd() * S, a = rnd() * PI, l = 10 + rnd() * 40;
       g.globalAlpha = 0.25 + rnd() * 0.3; g.lineWidth = 0.8;
       g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
     }
     // rust: a spot and its run down the panel
     for (let i = 0; i < 26; i++) {
+      yield 0;
       const x = rnd() * S, y = rnd() * S, r = 1.5 + rnd() * 4;
       g.globalAlpha = 0.75; g.fillStyle = rnd() < 0.5 ? "#6e3a1c" : "#8a4f26";
       g.beginPath(); g.arc(x, y, r, 0, 2 * PI); g.fill();
@@ -188,53 +194,57 @@
     }
     // dust settled into it
     g.globalAlpha = 1;
-    noise(g, S, rnd, 12);
+    yield* noise(g, S, rnd, 12);
     return texOf(cv.c);
   }
   // mill-scale steel plate: blue-grey scale, rust blooms, grinder marks
-  function steelTex() {
+  function* steelTex() {
     const cv = canvasEl(256);
     if (!cv) return null;
     const S = 256, g = cv.g, rnd = CBZ.hullKit.rng(4111);
     g.fillStyle = "#4b4a46"; g.fillRect(0, 0, S, S);
     for (let i = 0; i < 40; i++) {
+      yield 0;
       const x = rnd() * S, y = rnd() * S, r = 8 + rnd() * 34;
       g.globalAlpha = 0.18 + rnd() * 0.4; g.fillStyle = rnd() < 0.55 ? "#7a4524" : (rnd() < 0.5 ? "#5c3a22" : "#3b3d40");
       wrapDraw(S, function (ox, oy) { g.beginPath(); g.arc(x + ox, y + oy, r, 0, 2 * PI); g.fill(); });
     }
     g.strokeStyle = "#8e8d86";
     for (let i = 0; i < 30; i++) {
+      yield 0;
       const x = rnd() * S, y = rnd() * S;
       g.globalAlpha = 0.25; g.lineWidth = 1;
       g.beginPath(); g.arc(x, y, 6 + rnd() * 12, rnd() * PI, rnd() * PI + 1.5); g.stroke();
     }
     g.globalAlpha = 1;
-    noise(g, S, rnd, 18);
+    yield* noise(g, S, rnd, 18);
     return texOf(cv.c);
   }
   // burnt out: soot, bare steel gone to rust, grey ash
-  function burntTex() {
+  function* burntTex() {
     const cv = canvasEl(256);
     if (!cv) return null;
     const S = 256, g = cv.g, rnd = CBZ.hullKit.rng(777);
     g.fillStyle = "#2b2825"; g.fillRect(0, 0, S, S);
     for (let i = 0; i < 70; i++) {
+      yield 0;
       const x = rnd() * S, y = rnd() * S, r = 6 + rnd() * 30;
       g.globalAlpha = 0.25 + rnd() * 0.5; g.fillStyle = ["#7a3f1f", "#9a5a30", "#5a2f18", "#77736c", "#151413"][Math.floor(rnd() * 5)];
       wrapDraw(S, function (ox, oy) { g.beginPath(); g.arc(x + ox, y + oy, r, 0, 2 * PI); g.fill(); });
     }
     g.globalAlpha = 1;
-    noise(g, S, rnd, 22);
+    yield* noise(g, S, rnd, 22);
     return texOf(cv.c);
   }
   // the windscreen after the rounds came through it
-  function crackTex() {
+  function* crackTex() {
     const cv = canvasEl(256);
     if (!cv) return null;
     const S = 256, g = cv.g, rnd = CBZ.hullKit.rng(31337);
     g.fillStyle = "#1b2627"; g.fillRect(0, 0, S, S);
     g.strokeStyle = "#d8dcd8";
     for (let h = 0; h < 4; h++) {
+      yield 0;
       const cx = rnd() * S, cy = rnd() * S;
       g.globalAlpha = 0.9; g.fillStyle = "#e6e8e4"; g.beginPath(); g.arc(cx, cy, 2.5, 0, 2 * PI); g.fill();
       for (let k = 0; k < 9; k++) {
@@ -254,16 +264,18 @@
     const m = new THREE.MeshLambertMaterial({ color: map ? 0xffffff : new THREE.Color(l[0], l[1], l[2]), vertexColors: true, map: map || null });
     return m;
   }
+  // (made once, by whoever asks first: whole, or in pieces beforehand)
+  const MADE = {};
   function paintMat(fi, schemeId) {
     const key = fi + ":" + schemeId;
-    if (MAT.paint[key]) return MAT.paint[key];
-    const t = paintTex(fi, schemeId);
-    return (MAT.paint[key] = t ? lam(0, t) : lam(FACTORY[fi]));
+    return MAT.paint[key] || (MAT.paint[key] = CBZ.unitKit.sliced(function* () {
+      return MADE[key] || (MADE[key] = yield* (function* () { const t = yield* paintTex(fi, schemeId); return t ? lam(0, t) : lam(FACTORY[fi]); })());
+    }));
   }
-  function ownMats() {
+  const ownMats = CBZ.unitKit.sliced(function* () {
     if (MAT.own) return MAT.own;
     const THREE = W.THREE;
-    const st = steelTex(), bt = burntTex(), ct = crackTex();
+    const st = yield* steelTex(), bt = yield* burntTex(), ct = yield* crackTex();
     const chrome = new THREE.MeshPhongMaterial({ color: 0xffffff, vertexColors: true, specular: 0x9a9a9a, shininess: 70 });
     chrome.color.setRGB(0.55, 0.56, 0.57);
     const crack = new THREE.MeshPhongMaterial({ color: 0xffffff, map: ct, specular: 0x8fa2a6, shininess: 60 });
@@ -276,7 +288,7 @@
       crack: crack,
     };
     return MAT.own;
-  }
+  });
 
   /* ================================================================ GEOMETRY */
   // a wheel-arch flare: a band of segments round the arch (top half)
@@ -294,15 +306,18 @@
   }
   function tube(G, a, b, r) { G.tube(a, b, r, r, 8); }
 
-  function body() {
+  function* bodySteps() {
     const HK = CBZ.hullKit, G = HK.geo();
     /* ---------------- underneath: frame, running gear (unpainted) -------- */
     G.m("dark").c(1);
+    yield;
     [-1, 1].forEach(function (s) { G.box(s * 0.43, 0.55, -0.35, 0.07, 0.15, 4.75); });           // ladder frame rails
+    yield;
     [2.05, 0.9, -0.4, -1.9, -2.55].forEach(function (z) { G.box(0, 0.55, z, 0.86, 0.10, 0.07); });   // crossmembers
     G.m("metal").c(0.9);
     // front: diff, half-shafts, double wishbones, coil-overs, steering rack
     G.sphere(0.06, R + 0.03, AXF, 0.13, 8, 1.1, 0.85, 1.0);
+    yield;
     [-1, 1].forEach(function (s) {
       G.cyl(s * 0.42, R + 0.01, AXF, 0.028, 0.028, 0.62, "x", 6);
       G.box(s * 0.52, R - 0.08, AXF + 0.05, 0.50, 0.05, 0.12, 0, 0, s * 0.12);
@@ -317,6 +332,7 @@
     // rear: the live axle on leaf springs
     G.cyl(0, R, AXR, 0.048, 0.048, 1.42, "x", 8);
     G.sphere(0.05, R, AXR, 0.15, 9, 0.9, 1.0, 1.1);
+    yield;
     [-1, 1].forEach(function (s) {
       G.cyl(s * 0.70, R, AXR, 0.09, 0.09, 0.08, "x", 10);                                // drum
       G.box(s * 0.46, R + 0.08, AXR, 0.06, 0.022, 1.30);                                  // leaves
@@ -346,6 +362,7 @@
     // intercooler scoop (3.0 D-4D)
     G.sect([[2.02, [[-0.24, 1.11], [0.24, 1.11], [0.23, 1.15], [-0.23, 1.15]]], [1.62, [[-0.27, 1.13], [0.27, 1.13], [0.25, 1.215], [-0.25, 1.215]]]]);
     G.save().m("black").c(1).box(0, 1.17, 1.995, 0.42, 0.05, 0.02, -0.35, 0, 0).restore();
+    yield;
     [-1, 1].forEach(function (s) {
       // the fender over the wheel
       const fs = function (bot, top) { return [[s * 0.70, bot], [s * 0.885, bot], [s * 0.895, top - 0.07], [s * 0.87, top - 0.02], [s * 0.70, top]]; };
@@ -369,14 +386,17 @@
     // grille: the recess, three chrome bars, the badge
     G.save().m("black").c(1).box(0, 0.92, 2.525, 0.88, 0.22, 0.03).restore();
     G.save().m("tk:chrome").c(1);
+    yield;
     [0.99, 0.925, 0.86].forEach(function (y) { G.box(0, y, 2.545, 0.84, 0.028, 0.02); });
     G.cyl(0, 0.925, 2.56, 0.07, 0.07, 0.015, "z", 16, 0, 0, 0);
     G.restore();
     // bumper with the fog lamps and the lower intake
     G.m("tk:paint").c(0.92);
     G.prof(-0.86, 0.86, [[2.47, 0.47], [2.60, 0.50], [2.64, 0.60], [2.62, 0.76], [2.50, 0.80]]);
+    yield;
     [-1, 1].forEach(function (s) { G.box(s * 0.82, 0.63, 2.46, 0.12, 0.30, 0.22, 0, s * 0.5, 0); });
     G.save().m("black").c(1).box(0, 0.56, 2.635, 0.70, 0.08, 0.02).restore();
+    yield;
     [-1, 1].forEach(function (s) {
       G.save().m("black").c(1).cyl(s * 0.62, 0.58, 2.63, 0.05, 0.05, 0.03, "z", 12).restore();
       G.save().m("lamp").c(0.9).cyl(s * 0.62, 0.58, 2.645, 0.038, 0.038, 0.01, "z", 12).restore();
@@ -396,6 +416,7 @@
     G.box(0, 1.80, 0.17, 1.46, 0.03, 0.80);                                                 // roof skin
     G.box(0, 1.79, 0.585, 1.42, 0.03, 0.08, -0.45, 0, 0);                                    // header
     G.box(0, 1.165, 1.27, 1.58, 0.05, 0.10);                                                 // cowl
+    yield;
     [-1, 1].forEach(function (s) {
       tube(G, [s * 0.865, 1.14, 1.22], [s * 0.725, 1.785, 0.63], 0.035);                   // A-pillar
       tube(G, [s * 0.73, 1.79, 0.62], [s * 0.735, 1.79, -0.27], 0.022);                    // drip rail
@@ -424,6 +445,7 @@
     G.box(0, 0.60, 0.50, 1.6, 0.04, 1.55);
     G.box(0, 1.17, 1.02, 1.55, 0.16, 0.34);
     G.box(0, 1.27, 1.08, 1.50, 0.06, 0.24, -0.25, 0, 0);
+    yield;
     [-1, 1].forEach(function (s) {
       G.box(s * 0.40, 0.88, 0.36, 0.50, 0.12, 0.50);
       G.box(s * 0.40, 1.22, 0.05, 0.50, 0.60, 0.10, -0.12, 0, 0);
@@ -432,6 +454,7 @@
     G.restore();
     /* ---------------- THE BED ------------------------------------------- */
     G.m("tk:paint").c(1);
+    yield;
     [-1, 1].forEach(function (s) {
       G.box(s * 0.83, 0.97, -0.62, 0.06, 0.70, 0.44);          // ahead of the arch
       G.box(s * 0.83, 0.97, -2.21, 0.06, 0.70, 0.78);          // behind it
@@ -453,6 +476,7 @@
     });
     G.box(0, 0.97, -0.42, 1.66, 0.70, 0.05);                                                // front wall
     G.box(0, 0.86, -1.50, 1.62, 0.05, 2.20);                                                // floor
+    yield;
     for (let i = 0; i < 7; i++) G.box(-0.60 + i * 0.20, 0.89, -1.50, 0.05, 0.012, 2.15);    // floor ribs
     G.box(0, 0.98, -2.62, 1.56, 0.62, 0.05);                                                // tailgate
     G.save().m("tk:paint").c(0.9).box(0, 1.04, -2.648, 1.20, 0.22, 0.01).restore();          // stamped panel
@@ -465,15 +489,18 @@
     // the pedestal: base plate, gussets, the post
     G.save().m("tk:steel").c(1);
     G.box(0, FLOOR + 0.012, PZ, 0.46, 0.025, 0.46);
+    yield;
     for (let i = 0; i < 4; i++) { const a = i * PI / 2 + PI / 4; G.box(Math.sin(a) * 0.11, FLOOR + 0.13, PZ + Math.cos(a) * 0.11, 0.012, 0.24, 0.16, 0, a, 0); }
     G.restore();
     G.save().m("dark").c(1).cyl(0, (FLOOR + PIV) / 2, PZ, 0.055, 0.06, PIV - FLOOR - 0.04, "y", 10).restore();
     // radiator plate behind a welded pipe bull bar
     G.save().m("tk:steel").c(1).box(0, 0.92, 2.585, 0.98, 0.27, 0.014).restore();
     G.save().m("black").c(1);
+    yield;
     for (let i = 0; i < 5; i++) G.box(-0.32 + i * 0.16, 0.92, 2.594, 0.09, 0.025, 0.006);
     G.restore();
     G.save().m("dark").c(0.85);
+    yield;
     [-1, 1].forEach(function (s) {
       tube(G, [s * 0.38, 0.52, 2.66], [s * 0.38, 1.10, 2.70], 0.03);
       tube(G, [s * 0.38, 0.72, 2.68], [s * 0.80, 0.70, 2.56], 0.025);
@@ -482,6 +509,7 @@
     tube(G, [-0.40, 1.10, 2.70], [0.40, 1.10, 2.70], 0.03);
     tube(G, [-0.40, 0.84, 2.69], [0.40, 0.84, 2.69], 0.025);
     // the roll cage behind the cab
+    yield;
     [-1, 1].forEach(function (s) {
       tube(G, [s * 0.76, 1.34, -0.50], [s * 0.66, 2.00, -0.50], 0.032);
       tube(G, [s * 0.66, 2.00, -0.50], [s * 0.76, 1.34, -1.00], 0.026);
@@ -495,7 +523,9 @@
     G.box(-0.872, 1.07, -2.05, 0.014, 0.50, 0.95, 0.04, 0, 0);
     G.restore();
     G.save().m("dark").c(1);
+    yield;
     for (let i = 0; i < 6; i++) G.cyl(0.882, 0.80 + (i % 2) * 0.46, -2.42 + Math.floor(i / 2) * 0.57, 0.014, 0.014, 0.012, "x", 6);
+    yield;
     for (let i = 0; i < 4; i++) G.cyl(-0.882, 0.86 + (i % 2) * 0.40, -2.45 + Math.floor(i / 2) * 0.80, 0.014, 0.014, 0.012, "x", 6);
     G.restore();
     // sandbags against the cab, ammunition boxes, a jerrycan
@@ -515,18 +545,21 @@
     G.save().m("black").c(1);
     G.cyl(-0.84, 1.13, 1.25, 0.02, 0.025, 0.06, "y", 6);
     let py = 1.16, pz = 1.25, a = 0;
+    yield;
     for (let i = 0; i < 6; i++) {
       a += 0.07; const l = 0.26, dy = Math.cos(a) * l, dz = -Math.sin(a) * l;
       G.cyl(-0.84, py + dy / 2, pz + dz / 2, 0.004, 0.006, l, "y", 4, -a, 0, 0);
       py += dy; pz += dz;
     }
     G.restore();
-    const geos = G.build({ uv: 2.2, mud: 0.85, mudCol: [0.72, 0.62, 0.48] });
+    yield;
+    const geos = yield* G.buildSteps({ uv: 2.2, mud: 0.85, mudCol: [0.72, 0.62, 0.48] });
 
     /* ---------------- THE TURRET (pedestal head + shield), traverse space */
     const Tg = HK.geo();
     Tg.m("dark").c(1);
     Tg.cyl(0, 0.0, 0, 0.07, 0.075, 0.12, "y", 12);                            // swivel
+    yield;
     [-1, 1].forEach(function (s) {
       Tg.box(s * 0.105, GY + 0.01, 0, 0.022, 0.16, 0.12);                     // the yoke's cheeks
       Tg.cyl(s * 0.125, GY, 0, 0.025, 0.025, 0.03, "x", 8);                    // trunnion caps
@@ -538,13 +571,17 @@
     Tg.m("tk:steel").c(1);
     const SZ = 0.33;
     Tg.box(0, 0.02, SZ, 0.70, 0.24, 0.012);
+    yield;
     [-1, 1].forEach(function (s) {
       Tg.box(s * 0.235, 0.29, SZ, 0.23, 0.30, 0.012);
       Tg.box(s * 0.405, 0.15, SZ - 0.09, 0.012, 0.50, 0.22, 0, s * -0.55, 0);
     });
     Tg.m("dark").c(1);
+    yield;
     for (let i = 0; i < 5; i++) Tg.cyl(-0.28 + i * 0.14, -0.06, SZ + 0.008, 0.012, 0.012, 0.01, "z", 6);
+    yield;
     [-1, 1].forEach(function (s) { Tg.box(s * 0.12, 0.29, SZ + 0.008, 0.008, 0.30, 0.008); });      // weld beads
+    yield;
     const tGeos = Tg.build({ uv: 1.6, mud: 0 });
 
     /* ---------------- THE DShKM, gun space: trunnion at the origin -------- */
@@ -555,17 +592,20 @@
     Gg.box(0, 0.085, -0.12, 0.12, 0.03, 0.32);                                 // feed cover
     Gg.cyl(0, 0.10, -0.28, 0.015, 0.015, 0.13, "x", 6);                        // its hinge
     Gg.box(0, 0.0, -0.445, 0.15, 0.13, 0.03);                                   // backplate
+    yield;
     [-1, 1].forEach(function (s) { Gg.cyl(s * 0.065, 0.0, -0.49, 0.018, 0.02, 0.13, "y", 6, 0, 0, s * 0.25); });   // spade grips
     Gg.box(0, 0.0, -0.475, 0.06, 0.025, 0.03);                                  // butterfly trigger
     Gg.box(-0.075, -0.02, -0.24, 0.03, 0.035, 0.09);                            // charging handle
     Gg.box(0, -0.09, -0.10, 0.10, 0.03, 0.40);                                  // cradle
     Gg.cyl(0, 0, 0.15, 0.045, 0.045, 0.06, "z", 12);                            // barrel nut
     Gg.cyl(0, 0, 0.64, 0.021, 0.022, 1.0, "z", 10);                             // barrel
+    yield;
     for (let i = 0; i < 19; i++) Gg.cyl(0, 0, 0.18 + i * 0.031, 0.040, 0.040, 0.010, "z", 12);   // cooling fins
     Gg.cyl(0, -0.058, 0.45, 0.012, 0.012, 0.62, "z", 6);                        // gas cylinder
     Gg.box(0, -0.035, 0.78, 0.03, 0.05, 0.04);                                  // gas block
     Gg.box(0, 0.0, 1.17, 0.08, 0.045, 0.11);                                    // the flat muzzle brake
     Gg.m("black").c(1);
+    yield;
     [-1, 1].forEach(function (s) { Gg.box(s * 0.041, 0, 1.15, 0.004, 0.028, 0.025).box(s * 0.041, 0, 1.19, 0.004, 0.028, 0.025); });
     Gg.m("dark").c(1);
     Gg.box(0, 0.045, 1.05, 0.01, 0.05, 0.02);                                   // front sight
@@ -574,6 +614,7 @@
     Gg.box(0, 0.06, 0.28, 0.02, 0.06, 0.02).box(0, 0.06, 0.40, 0.02, 0.06, 0.02).box(0, 0.095, 0.34, 0.025, 0.02, 0.16);
     // the AA ring sight on its stalk
     Gg.box(0, 0.14, 0.06, 0.012, 0.09, 0.012);
+    yield;
     for (let i = 0; i < 14; i++) {
       const a0 = i * 2 * PI / 14, a1 = (i + 1) * 2 * PI / 14, rr = 0.075, cy = 0.255;
       Gg.tube([Math.cos(a0) * rr, cy + Math.sin(a0) * rr, 0.06], [Math.cos(a1) * rr, cy + Math.sin(a1) * rr, 0.06], 0.004, 0.004, 4);
@@ -581,41 +622,51 @@
     Gg.box(0, 0.255, 0.06, 0.15, 0.004, 0.004).box(0, 0.255, 0.06, 0.004, 0.15, 0.004);
     // the belt from the box into the feed (left)
     Gg.m("tk:vc").c(0xa88a3c);
+    yield;
     for (let i = 0; i < 5; i++) Gg.box(0.085 + i * 0.012, 0.02 - i * 0.022, -0.10, 0.02, 0.012, 0.11, 0, 0, -0.5);
     Gg.restore();
+    yield;
     const gGeos = Gg.build({ uv: 1.6, mud: 0 });
     // the 50-round box hung on the left of the cradle (its own mesh: it comes off at a reload)
     const Bg = HK.geo();
     Bg.m("tk:vc").c(0x4b5232).box(0.17, -0.03, -0.12, 0.10, 0.20, 0.30);
     Bg.c(0x343a22).box(0.17, 0.075, -0.12, 0.105, 0.015, 0.305).box(0.225, -0.03, -0.12, 0.01, 0.06, 0.10);
+    yield;
     const boxGeos = Bg.build({ uv: 1, mud: 0 });
 
     /* ---------------- wheels: AT tyre on a six-stud steel wheel ---------- */
     const Wg = HK.geo();
     HK.tyre(Wg, R, TW, RIM, { lug: "ndt", lugs: 22, dep: 0.022 });
+    yield;
     const tyreGeo = Wg.build({ uv: 1, mud: 0 }).rubber;
     const Rg = HK.geo();
     Rg.m("metal").c(1.1);
     Rg.cyl(TW * 0.33, 0, 0, RIM, RIM, 0.04, "x", 22);
     Rg.cyl(TW * 0.37, 0, 0, RIM * 0.60, RIM * 0.72, 0.05, "x", 18);
     Rg.m("black").c(1);
+    yield;
     for (let i = 0; i < 8; i++) { const a = i * PI / 4 + PI / 8; Rg.box(TW * 0.355, Math.cos(a) * RIM * 0.80, Math.sin(a) * RIM * 0.80, 0.01, 0.045, 0.03, a, 0, 0); }
     Rg.m("dark").c(1);
+    yield;
     for (let i = 0; i < 6; i++) { const a = i * PI / 3; Rg.cyl(TW * 0.40, Math.cos(a) * RIM * 0.42, Math.sin(a) * RIM * 0.42, 0.013, 0.013, 0.03, "x", 6); }
     Rg.cyl(TW * 0.41, 0, 0, 0.045, 0.05, 0.03, "x", 12);
     Rg.m("metal").c(0.7).cyl(-TW * 0.33, 0, 0, RIM, RIM, 0.03, "x", 16);
+    yield;
     const rimGeos = Rg.build({ uv: 1, mud: 0 });
 
     /* ---------------- the steering wheel (its own mesh: it turns) -------- */
     const Sg = HK.geo();
     Sg.m("black").c(1);
+    yield;
     for (let i = 0; i < 16; i++) {
       const a0 = i * 2 * PI / 16, a1 = (i + 1) * 2 * PI / 16;
       Sg.tube([Math.cos(a0) * 0.19, Math.sin(a0) * 0.19, 0], [Math.cos(a1) * 0.19, Math.sin(a1) * 0.19, 0], 0.016, 0.016, 5);
     }
+    yield;
     [0, PI * 0.85, PI * 1.15 + PI].forEach(function (a) { Sg.tube([0, 0, 0], [Math.cos(a - PI / 2) * 0.18, Math.sin(a - PI / 2) * 0.18, 0], 0.012, 0.012, 4); });
     Sg.cyl(0, 0, -0.02, 0.05, 0.05, 0.05, "z", 10);
     Sg.cyl(0, 0, -0.20, 0.025, 0.025, 0.32, "z", 6);
+    yield;
     const steerGeos = Sg.build({ uv: 1, mud: 0 });
 
     return { geos: geos, tGeos: tGeos, gGeos: gGeos, boxGeos: boxGeos, tyreGeo: tyreGeo, rimGeos: rimGeos, steerGeos: steerGeos, decals: {} };
@@ -710,18 +761,18 @@
   }
 
   /* ================================================================ BUILD */
-  let BODY = null;
+  const body = CBZ.unitKit.sliced(bodySteps);
   function build(ctx) {
     const THREE = W.THREE, HK = CBZ.hullKit;
     if (!THREE || !HK) return null;
-    const B = BODY || (BODY = body());
+    const B = HK.cache("technical", body);
     const side = ctx.side || ctx.team || null, ground = ctx.ground || ctx.arena;
     const seed = (ctx.seed | 0) >>> 0;
     const fi = seed % FACTORY.length;
     const sc = HK.scheme(ctx.nation, ground, side);
     const own = ownMats();
     const M = Object.assign({}, HK.mats(sc), own);
-    M["tk:paint"] = paintMat(fi, sc);
+    M["tk:paint"] = paintMat(fi, sc)();
     const root = new THREE.Group(); root.name = "technical";
     const bodyG = new THREE.Group(); bodyG.name = "body"; root.add(bodyG);
     HK.meshes(bodyG, B.geos, M, "hull");
@@ -781,7 +832,7 @@
     rig.mark = function (nation, ground, side) {
       mark0.call(this, nation, ground, side);
       if (this.charred) return;
-      const pm = paintMat(o.fi, this.schemeId || "tan");
+      const pm = paintMat(o.fi, this.schemeId || "tan")();
       this.root.traverse(function (m) { if (m.userData && m.userData.hkKey === "tk:paint") m.material = pm; });
     };
     // every round: the gun kicks, the brake throws its blast out to the sides
@@ -848,6 +899,13 @@
   const TURRET = { rate: 1.8, elevRate: 1.6, elevMin: -0.17, elevMax: 1.15 };
 
   CBZ.unitKit.register("technical", {
+    prepare: function* (ctx) {
+      const seed = (ctx.seed | 0) >>> 0, HK = CBZ.hullKit;
+      yield* HK.prepare("technical", body, ctx);
+      yield* ownMats.steps(); yield* paintMat(seed % FACTORY.length, HK.scheme(ctx.nation, ctx.ground, ctx.side)).steps();
+      const L = ["seat", "seat", "kneel", "rail", "rail", "stand"];
+      for (let k = 0; k < 6; k++) { yield 0; figure(L[k], (seed * 7 + k) % 15); }
+    },
     kind: "vehicle",
     domain: "ground",
     drive: "wheeled",

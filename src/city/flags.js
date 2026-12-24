@@ -1093,7 +1093,8 @@
   }
   function repaintFlag(e) {
     const c = makeCanvas(TEX_W, texH(e.ratio));
-    const g = c && c.getContext("2d");
+    // (in main memory: the dye reads it back, and from the graphics card that is a stand of the whole picture)
+    const g = c && c.getContext("2d", { willReadFrequently: true });
     if (!g) return;
     paint(g, e.design, c.width, c.height, { heading: true });
     if (e.tex) { e.tex.image = c; e.tex._cbzFreed = false; e.tex.needsUpdate = true; }
@@ -1102,7 +1103,7 @@
   function repaintBanner(e, key) {
     const b = e.banners[key];
     const c = makeCanvas(b.w, b.h);
-    const g = c && c.getContext("2d");
+    const g = c && c.getContext("2d", { willReadFrequently: true });
     if (!g) return;
     paint(g, e.design, c.width, c.height, { vertical: true });
     if (b.tex) { b.tex.image = c; b.tex._cbzFreed = false; b.tex.needsUpdate = true; }
