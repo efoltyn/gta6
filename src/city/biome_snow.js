@@ -777,6 +777,45 @@
     return out.set(-dx / (2 * e), 1, -dz / (2 * e)).normalize();
   }
 
+  /* A MOUNTAIN SEEN FROM KILOMETRES AWAY STANDS FROM THE START. On a phone each massif is built when the player comes within
+     a kilometre, and the haze over it is thin enough to see it at five: driving north it stood up in one frame, "a small group
+     of snowy peaks comes at once" (seen at (410,-2248), 2026-12-23). Its far copy (world/far_stand.js) is the same field on a
+     coarse even grid, each height read once, painted by the same lines as the near one; slopes and hollows are read off the
+     grid. A few milliseconds a frame after the start, then the near one takes over through the dither. */
+  function farField(xs, zs, ox, oz, fn) {        // xs, zs: mesh-local lines; -> { h(x, z), n(x, z, out) } in the world's frame
+    const nx = xs.length, nz = zs.length, H = new Float32Array(nx * nz), sx = xs[1] - xs[0], sz = zs[1] - zs[0];
+    const h = function (x, z) {
+      const u = Math.max(0, Math.min(nx - 1.001, (x - ox - xs[0]) / sx)), v = Math.max(0, Math.min(nz - 1.001, (z - oz - zs[0]) / sz));
+      const i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * nx + i;
+      return (H[k] * (1 - a) + H[k + 1] * a) * (1 - b) + (H[k + nx] * (1 - a) + H[k + nx + 1] * a) * b;
+    };
+    return { h: h,
+      n: function (x, z, out) { return out.set((h(x - sx, z) - h(x + sx, z)) / (2 * sx), 1, (h(x, z - sz) - h(x, z + sz)) / (2 * sz)).normalize(); },
+      read: function* () { for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { H[j * nx + i] = fn(xs[i] + ox, zs[j] + oz); if ((i & 7) === 7) yield; } } };
+  }
+  /* THE GRID'S LINES IN PIECES. mtnAdaptiveAxis asks the field some thousands of times before it lays a line, 270 ms in one
+     go for the range: it is asked where it will look, the answers are found a few at a time, then it is asked again. */
+  function* axisLines(seg, a, b, fn, o) {
+    const at = new Map();
+    CBZ.mtnAdaptiveAxis(seg, a, b, function (q) { at.set(q, 0); return 0.5; }, o);
+    for (const q of at.keys()) { at.set(q, fn(q)); yield; }
+    return CBZ.mtnAdaptiveAxis(seg, a, b, function (q) { const v = at.get(q); return v === undefined ? fn(q) : v; }, o);
+  }
+  // geometry.computeVertexNormals() of an indexed grid, some thousand triangles at a time
+  function* smoothNormals(geo) {
+    const P = geo.attributes.position.array, I = geo.index.array, N = new Float32Array(P.length);
+    for (let i = 0; i < I.length; i += 3) {
+      const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3;
+      const ux = P[c] - P[b], uy = P[c + 1] - P[b + 1], uz = P[c + 2] - P[b + 2], vx = P[a] - P[b], vy = P[a + 1] - P[b + 1], vz = P[a + 2] - P[b + 2];
+      const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+      N[a] += x; N[a + 1] += y; N[a + 2] += z; N[b] += x; N[b + 1] += y; N[b + 2] += z; N[c] += x; N[c + 1] += y; N[c + 2] += z;
+      if (i % 24576 === 24573) yield;
+    }
+    for (let i = 0; i < N.length; i += 3) { const l = Math.hypot(N[i], N[i + 1], N[i + 2]) || 1; N[i] /= l; N[i + 1] /= l; N[i + 2] /= l; if (i % 49152 === 49149) yield; }
+    geo.setAttribute("normal", new THREE.BufferAttribute(N, 3));
+  }
+  function evenLines(n, half) { const a = new Float64Array(n + 1); for (let i = 0; i <= n; i++) a[i] = -half + 2 * half * i / n; return a; }
+
   // -----------------------------------------------------------------------
   // GREATER MERCY RANGE — ten deliberately different mountain families,
   // expanded into fifty rounded alpine lobes. These are not cloned cone props: one
@@ -1769,7 +1808,13 @@
     }
 
     // ---- one continuous SNOW / ROCK heightfield --------------------------
-    function buildMercyGround() {
+    // (each a generator: a phone builds them a piece a frame. far: the coarse copy that stands from the start, see farField)
+    const all = function (it) { while (!it.next().done) {} };
+    // (the streamer weighs the whole world's lists before and after a step: a step is 4 ms of work, not one line of it)
+    const paced = function* (it) { for (;;) { const t0 = performance.now(); do { if (it.next().done) return; } while (performance.now() - t0 < 4); yield; } };
+    const farOK = _snowStream && CFGS.SNOW_TERRAIN_V2 !== false && !!CBZ.farStand && !!CBZ.mtnGridGeometry && typeof CBZ.alpineSkin === "function";
+    const mercyStand = farOK ? CBZ.farStand.open("mount-mercy") : null, greatStand = farOK ? CBZ.farStand.open("greater-range") : null;
+    function* buildMercyGround(far) {
       if (CFGS.SNOW_TERRAIN_V2 === false) {
         const legacy = new THREE.Mesh(new THREE.PlaneGeometry(HX * 2 + 40, HZ * 2 + 40),
           new THREE.MeshLambertMaterial({ color: COL.snow }));
@@ -1797,7 +1842,8 @@
       // density profiles: the tallest ground along each axis, plus an explicit
       // floor under the ski-run corridor so the piste never loses resolution.
       let xs = null, zs = null;
-      if (CBZ.mtnAdaptiveAxis && CBZ.mtnGridGeometry) {
+      if (far) { xs = evenLines(72, HX); zs = evenLines(56, HZ); }
+      else if (CBZ.mtnAdaptiveAxis && CBZ.mtnGridGeometry) {
         const PN = 40;
         function colMax(fixedX) {
           let m = 0;
@@ -1823,11 +1869,11 @@
         const AXB = AXSIG && CBZ.bakeGet ? CBZ.bakeGet("mercy-axes", AXSIG) : null;
         if (AXB && AXB.x && AXB.z) { xs = new Float64Array(AXB.x); zs = new Float64Array(AXB.z); }
         else {
-          xs = CBZ.mtnAdaptiveAxis(segX, A_MINX, A_MAXX, function (x) {
+          xs = yield* axisLines(segX, A_MINX, A_MAXX, function (x) {
             const run = (x > 444 && x < 500) ? 0.9 : 0;      // ski-run corridor
             return Math.max(run, Math.pow(Math.min(1, colMax(x) / PEAK), 0.75));
           }, { floor: 0.36 });
-          zs = CBZ.mtnAdaptiveAxis(segZ, A_MINZ, A_MAXZ, function (z) {
+          zs = yield* axisLines(segZ, A_MINZ, A_MAXZ, function (z) {
             const run = (z > -1715 && z < -1265) ? 0.55 : 0;
             return Math.max(run, Math.pow(Math.min(1, rowMax(z) / PEAK), 0.75));
           }, { floor: 0.36 });
@@ -1866,10 +1912,12 @@
       const STRATA = HAS_KIT && CFGS.MOUNT_STRATA_V1 !== false;
       const _mixOut = { v: 0 };
       const n = new THREE.Vector3(), light = new THREE.Vector3(-0.35, 0.82, 0.45).normalize();
-      const mH = vertexMemo(mountainHeightAt);
+      const FF = far ? farField(xs, zs, CX, CZ, mountainHeightAt) : null;
+      if (FF) yield* FF.read();
+      const mH = FF ? FF.h : vertexMemo(mountainHeightAt);
       // BAKED ONCE PER VERSION (core/bakecache.js), like the Greater Range
       let MSIG = null, MBAKE = null;
-      if (CBZ.bakeSig && CBZ.bakeGet) {
+      if (!far && CBZ.bakeSig && CBZ.bakeGet) {
         try {
           const ax = new Float64Array(pa.count * 2);
           for (let i = 0; i < pa.count; i++) { ax[i * 2] = pa.getX(i); ax[i * 2 + 1] = pa.getZ(i); }
@@ -1882,11 +1930,13 @@
         for (let i = 0; i < pa.count; i++) pa.setY(i, MBAKE.y[i]);
         colors.set(MBAKE.c); if (mats) mats.set(MBAKE.m);
       }
+      yield;
       for (let i = MBAKE ? pa.count : 0; i < pa.count; i++) {
+        if ((i & 31) === 31) yield;
         const wx = CX + pa.getX(i), wz = CZ + pa.getZ(i);
         const y = mH(wx, wz);
         pa.setY(i, y);
-        snowTerrainNormalAt(wx, wz, n);
+        if (FF) FF.n(wx, wz, n); else snowTerrainNormalAt(wx, wz, n);
         const slope = 1 - n.y;
         const grain = noiseAt(wx * 0.027 + 9, wz * 0.027 - 4);
         const bedrock = noiseAt(wx * 0.0081 - 37, wz * 0.0081 + 22);
@@ -2010,9 +2060,10 @@
         CBZ.bakePut("mount-mercy", MSIG, { y: Y, c: colors, m: mats || new Float32Array(0) });
       }
       pa.needsUpdate = true;
+      yield;
       geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
       if (mats) geo.setAttribute("aMat", new THREE.BufferAttribute(mats, 4));
-      geo.computeVertexNormals();
+      yield* smoothNormals(geo);
       /* THE MOUNTAIN STANDS ON THE COUNTRY, NOT ON A TILE. This mesh is the
          biome's whole rectangle, and its flat valley floor (meadow, the
          resort's pads, the road bed) was drawn by it in its own green, under
@@ -2034,10 +2085,12 @@
           const a = src[i], b = src[i + 1], d = src[i + 2];
           if (!MKEEP[a] && !MKEEP[b] && !MKEEP[d]) continue;
           kept.push(a, b, d);
+          if (kept.length % 24576 === 0) yield;
         }
+        yield;
         geo.setIndex(pa.count > 65535 ? new THREE.BufferAttribute(new Uint32Array(kept), 1) : new THREE.BufferAttribute(new Uint16Array(kept), 1));
       }
-      geo.computeBoundingSphere();
+      yield; geo.computeBoundingSphere(); yield;
       // Lit, per-pixel skin (world/alpine_skin.js). The unlit Basic material
       // is the fallback for a build without the skin module.
       const groundMat = SKIN
@@ -2057,6 +2110,7 @@
       // the unlit fallback must darken with the day like the Lambert plate it
       // stands on; the lit skin darkens because the sun does
       if (!SKIN && CBZ.terrainDayTint) CBZ.terrainDayTint(groundMat);
+      if (mercyStand) mercyStand.wear(groundMat, far ? "far" : "near");
       const g = new THREE.Mesh(geo, groundMat);
       g.position.set(CX, 0, CZ);
       g.matrixAutoUpdate = false; g.updateMatrix();
@@ -2070,9 +2124,12 @@
       g.name = "mount-mercy-earth-terrain";
       if (!geo.boundingSphere) geo.computeBoundingSphere();
       g.frustumCulled = true;
+      if (far) { g.name += "-far"; g.userData.realGround = g.userData.worldSurface = g.userData.sparseTerrain = false; root.add(mercyStand.add(g)); return; }
       root.add(g);
+      if (mercyStand) mercyStand.real(g);
       // far LOD: every 2nd grid line past 1.5 km (the grid is ~2 m on the
       // summits, 4 m at 1.5 km is well under a pixel); same vertex buffers
+      yield;
       if (CBZ.mtnIndexLod) CBZ.mtnIndexLod(g, { stride: 2, near: 1500, keepY: 0.5, levelOf: MKEEP });
       if (CBZ.registerCityGroundHeight) {
         // the DRAWN triangles where the grid is, the field off it (see
@@ -2105,12 +2162,13 @@
       }
     }
     if (_snowStream) {
-      const mj = CBZ.sliceAt({ minX: MINX - 800, maxX: MAXX + 800, minZ: MINZ - 800, maxZ: MAXZ + 800 }, buildMercyGround, { name: "snow mount-mercy" });
+      const mj = CBZ.sliceAt({ minX: MINX - 800, maxX: MAXX + 800, minZ: MINZ - 800, maxZ: MAXZ + 800 }, function () { all(buildMercyGround()); }, { name: "snow mount-mercy", gen: function () { return paced(buildMercyGround()); } });
       if (mj) mj.noFree = true;
-    } else buildMercyGround();
+      if (mercyStand) CBZ.farStand.later(buildMercyGround(true));
+    } else all(buildMercyGround());
 
     // ---- the GREATER RANGE: 10 scaled families / 50 rounded summits -------
-    function buildGreaterRangeGround() {
+    function* buildGreaterRangeGround(far) {
       if (CFGS.SNOW_TERRAIN_V2 === false) return;
       const gcx = (GREAT_MINX + GREAT_MAXX) * 0.5;
       const gcz = (GREAT_MINZ + GREAT_MAXZ) * 0.5;
@@ -2125,13 +2183,14 @@
       const DENSG = Math.max(0.5, Math.min(2.4, +CFGS.MOUNT_MESH_DENSITY || 1)) * 1.35;
       const segX = Math.round(300 * DENSG), segZ = Math.round(216 * DENSG);
       let gxs = null, gzs = null;
-      if (CBZ.mtnAdaptiveAxis && CBZ.mtnGridGeometry) {
+      if (far) { gxs = evenLines(104, gw / 2); gzs = evenLines(76, gd / 2); }
+      else if (CBZ.mtnAdaptiveAxis && CBZ.mtnGridGeometry) {
         const PN = 44, GPEAK = 360;
         const GAXSIG = CBZ.bakeSig ? CBZ.bakeSig("greater-axes-v4|" + CBZ.bakeHash({ segX: segX, segZ: segZ, A: [GREAT_A_MINX, GREAT_A_MAXX, GREAT_A_MINZ, GREAT_A_MAXZ], cfg: CFGS })) : null;
         const GAXB = GAXSIG && CBZ.bakeGet ? CBZ.bakeGet("greater-axes", GAXSIG) : null;
         if (GAXB && GAXB.x && GAXB.z) { gxs = new Float64Array(GAXB.x); gzs = new Float64Array(GAXB.z); }
         else {
-        gxs = CBZ.mtnAdaptiveAxis(segX, GREAT_A_MINX, GREAT_A_MAXX, function (x) {
+        gxs = yield* axisLines(segX, GREAT_A_MINX, GREAT_A_MAXX, function (x) {
           let m = 0;
           for (let k = 0; k <= PN; k++) {
             const z = GREAT_A_MINZ + (GREAT_A_MAXZ - GREAT_A_MINZ) * (k / PN);
@@ -2139,7 +2198,7 @@
           }
           return Math.pow(Math.min(1, m / GPEAK), 0.7);
         }, { floor: 0.22 });
-        gzs = CBZ.mtnAdaptiveAxis(segZ, GREAT_A_MINZ, GREAT_A_MAXZ, function (z) {
+        gzs = yield* axisLines(segZ, GREAT_A_MINZ, GREAT_A_MAXZ, function (z) {
           let m = 0;
           for (let k = 0; k <= PN; k++) {
             const x = GREAT_A_MINX + (GREAT_A_MAXX - GREAT_A_MINX) * (k / PN);
@@ -2193,13 +2252,15 @@
       // the paint reads the range's own relief (its snowline, treeline and
       // strata are the mountain's, not the plate's under it); the vertex
       // stands on the plate (rangeBaseAt): plate + relief
-      const gH = vertexMemo(greaterMercyReliefAt);
+      const FF = far ? farField(gxs, gzs, gcx, gcz, greaterMercyReliefAt) : null;
+      if (FF) yield* FF.read();
+      const gH = FF ? FF.h : vertexMemo(greaterMercyReliefAt);
       const REL = new Float32Array(pa.count);
       // BAKED ONCE PER VERSION (core/bakecache.js): the range's heights and
       // paint are a pure function of its grid, its placement, the config and
       // the plate under it (itself a pure function of the version)
       let GSIG = null, GBAKE = null;
-      if (CBZ.bakeSig && CBZ.bakeGet) {
+      if (!far && CBZ.bakeSig && CBZ.bakeGet) {
         try {
           const ax = new Float64Array(pa.count * 2);
           for (let i = 0; i < pa.count; i++) { ax[i * 2] = pa.getX(i); ax[i * 2 + 1] = pa.getZ(i); }
@@ -2212,12 +2273,14 @@
         for (let i = 0; i < pa.count; i++) pa.setY(i, GBAKE.y[i]);
         REL.set(GBAKE.r); colors.set(GBAKE.c); if (mats) mats.set(GBAKE.m);
       }
+      yield;
       for (let i = GBAKE ? pa.count : 0; i < pa.count; i++) {
+        if ((i & 31) === 31) yield;
         const wx = gcx + pa.getX(i), wz = gcz + pa.getZ(i);
         const y = gH(wx, wz);
         REL[i] = y;
         pa.setY(i, rangeBaseAt(wx, wz) + y);
-        greaterMercyNormalAt(wx, wz, n);
+        if (FF) FF.n(wx, wz, n); else greaterMercyNormalAt(wx, wz, n);
         const slope = 1 - n.y;
         const grain = noiseAt(wx * 0.011 + 39, wz * 0.011 - 71);
         const bedrock = noiseAt(wx * 0.0048 - 23, wz * 0.0048 + 54);
@@ -2293,6 +2356,7 @@
         for (let i = 0; i < pa.count; i++) Y[i] = pa.getY(i);
         CBZ.bakePut("greater-range", GSIG, { y: Y, r: REL, c: colors, m: mats || new Float32Array(0) });
       }
+      yield;
       pa.needsUpdate = true;
       geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
       if (mats) geo.setAttribute("aMat", new THREE.BufferAttribute(mats, 4));
@@ -2306,11 +2370,13 @@
           const a = src[i], b = src[i + 1], d = src[i + 2];
           if (Math.max(REL[a], REL[b], REL[d]) < 0.8) continue;
           kept.push(a, b, d);
+          if (kept.length % 24576 === 0) yield;
         }
+        yield;
         geo.setIndex(kept);
       }
-      geo.computeVertexNormals();
-      geo.computeBoundingSphere();
+      yield* smoothNormals(geo);
+      yield; geo.computeBoundingSphere(); yield;
       // Crisp alpine skin matching Mount Mercy's rock/snow language and staying
       // alive out to flight viewing distances (2-6 km) instead of blurring at 2.1x scale.
       const rangeMat = SKIN
@@ -2331,6 +2397,7 @@
       // unlit fallback only — darken with the day in step with the lit ground
       // (see terrainDayTint: the luminance seam at the massif's foot was the tell)
       if (!SKIN && CBZ.terrainDayTint) CBZ.terrainDayTint(rangeMat);
+      if (greatStand) greatStand.wear(rangeMat, far ? "far" : "near");
       const mesh = new THREE.Mesh(geo, rangeMat);
       mesh.position.set(gcx, 0, gcz);
       mesh.matrixAutoUpdate = false; mesh.updateMatrix();
@@ -2346,10 +2413,13 @@
       mesh.userData.distantLandmark = true;
       mesh.userData.mountainFamilies = GREAT_MAJOR.length;
       mesh.userData.gaussianLobes = GREAT_LOBES.length;
+      if (far) { mesh.name += "-far"; mesh.userData.realGround = mesh.userData.worldSurface = mesh.userData.sparseTerrain = false; root.add(greatStand.add(mesh)); return; }
       root.add(mesh);
+      if (greatStand) greatStand.real(mesh);
       // far LOD: keep full crisp arête geometry out to 4.8 km so aircraft views
       // at 2-4.5 km never collapse into 16 m stair-step triangles; downtown at
       // 5-6 km still switches to stride-2 where every dropped line is sub-pixel.
+      yield;
       if (CBZ.mtnIndexLod) CBZ.mtnIndexLod(mesh, { stride: 2, near: 4800, keepY: 0.8, levelOf: REL });
       if (CBZ.registerCityGroundHeight) {
         const gDrawn = CBZ.mtnGridSampler ? CBZ.mtnGridSampler(geo, gcx, gcz) : null;
@@ -2384,11 +2454,12 @@
     // its mesh and its forest are made by the late builder below, once the
     // continent has published its drawn height (streamed: queued then).
     _rangeLate = function () {
-      const make = function () { buildGreaterRangeGround(); greaterBelt(); };
+      const steps = function* () { yield* buildGreaterRangeGround(); greaterBelt(); };
       if (_snowStream) {
-        const gj = CBZ.sliceAt({ minX: GREAT_MINX - 800, maxX: GREAT_MAXX + 800, minZ: GREAT_MINZ - 800, maxZ: GREAT_MAXZ + 800 }, make, { name: "snow greater-range" });
+        const gj = CBZ.sliceAt({ minX: GREAT_MINX - 800, maxX: GREAT_MAXX + 800, minZ: GREAT_MINZ - 800, maxZ: GREAT_MAXZ + 800 }, function () { all(steps()); }, { name: "snow greater-range", gen: function () { return paced(steps()); } });
         if (gj) gj.noFree = true;
-      } else make();
+        if (greatStand) CBZ.farStand.later(buildGreaterRangeGround(true));
+      } else all(steps());
     };
     // the range's forest belt waits for both the range (its ground) and the
     // resort's pine kit (its trees), whichever comes second plants it
