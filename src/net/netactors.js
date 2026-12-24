@@ -91,6 +91,7 @@
     R.tagH = R.tagH === null ? want : R.tagH + (want - R.tagH) * Math.min(1, dt * 10);
     const h = 0.052 * Math.max(4, Math.min(30, d)) * (cam.fov < 60 ? cam.fov / 60 : 1), w = h * R.tag.material.userData.wide;       // (a scope does not blow it up)
     R.tag.scale.set(w, h, 1); R.tag.position.set(at.x, at.y + R.tagH, at.z);
+    R.headY = R.tagH + h - 0.24;            // (what he says stands over his name: systems/speech.js)
     // (it falls slower than it rises, or it would flicker between two syllables)
     const l = CBZ.netVoice ? CBZ.netVoice.loud(R.id) : 0; R.loud = l > (R.loud || 0) ? l : Math.max(0, (R.loud || 0) - dt * 2.2);
     R.sign.visible = R.loud > 0.02; R.tag.visible = true;
@@ -168,7 +169,7 @@
       dropRig(R);
       R._deadPosed = false;
     }
-    R.dead = !!m.dead; R.crouch = !!m.cr;
+    R.dead = !!m.dead; R.crouch = !!m.cr; R.quiet = !!m.q;
     const wasDriving = R.driving;
     R.driving = !!m.car;
     if (R.driving) {

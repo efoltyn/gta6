@@ -44,6 +44,7 @@
      same again before they hand it on: server/server.js, rooms.js sanitizeName.) */
   net.cleanName = function (n) { return String(n == null ? "" : n).normalize("NFC").replace(/[^\p{L}\p{M}\p{N} _\-'.]/gu, "").replace(/(\p{M}{2})\p{M}+/gu, "$1").replace(/\s+/g, " ").trim().slice(0, 20) || "Stranger"; };
 
+  net.cannotHear = function () { return !!(CBZ.soundOn && !CBZ.soundOn()); };
   // which world this page is: two who stand in different ones cannot meet
   net.where = function () { return (CBZ.FRONTIER ? "Frontier" : CBZ.STICK_LOOK ? "Stick City" : "Gang City") + (CBZ.WORLD_SEED === 90210 || CBZ.WORLD_SEED == null ? "" : " " + CBZ.WORLD_SEED); };
 
@@ -362,6 +363,7 @@
     };
     if (P.dead) m.dead = 1;
     if (P.crouch) m.cr = 1;
+    if (net.cannotHear()) m.q = 1;      // (his sound is off: who talks near him writes it down for him, networds.js)
     if (CBZ.cardUp) m.ld = 1;           // (behind his loading card: where he will be, not yet there)
     // holding a gun (host turns this into NPC gunpoint reactions near you)
     if (m.w && CBZ.weaponById && !(CBZ.weaponById(m.w) || {}).melee && !P.dead && !P.driving) m.aim = 1;

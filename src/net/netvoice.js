@@ -106,7 +106,9 @@ registerProcessor("cbz-mouth",Mouth);registerProcessor("cbz-ear",Ear);`;
       mouth.port.onmessage = function (e) {
         if (!e.data) { k++; return; }                // (he is silent: a gap in the count, so it is no lost word)
         voice.sent++;
-        net.send({ t: "voice", k: k++, b: btoa(String.fromCharCode.apply(null, e.data)) });
+        const b = btoa(String.fromCharCode.apply(null, e.data));
+        net.send({ t: "voice", k: k++, b: b });
+        if (voice.onframe) voice.onframe(b);
       };
       src.connect(mouth);
       for (const t of mic.getTracks()) t.onended = off;
@@ -118,6 +120,7 @@ registerProcessor("cbz-mouth",Mouth);registerProcessor("cbz-ear",Ear);`;
       say(e && e.name === "NotAllowedError" ? "The microphone is not allowed. You still hear the others" : "No microphone here. You still hear the others");
     }
   }
+  voice.track = function () { return mic ? mic.getAudioTracks()[0] : undefined; };
   voice.toggle = function () { if (voice.on || voice.asking) off(); else talk(); };
   addEventListener("keydown", function (e) {
     if (e.repeat || e.metaKey || e.ctrlKey || e.key.toLowerCase() !== "y" || !net.active || g.state !== "playing") return;
@@ -167,7 +170,7 @@ registerProcessor("cbz-mouth",Mouth);registerProcessor("cbz-ear",Ear);`;
       if (!at || !e.pan) { e.near = false; if (e.gain) e.gain.gain.value = 0; continue; }
       const d = Math.hypot(at.x - P.x, at.y - P.y, at.z - P.z);
       e.near = d < HEAR;
-      e.gain.gain.value = e.near ? (R.driving && !CBZ.player.driving ? 0.7 : 1) : 0;          // (through a car's glass)
+      e.gain.gain.value = e.near && (!CBZ.soundOn || CBZ.soundOn()) ? (R.driving && !CBZ.player.driving ? 0.7 : 1) : 0;          // (through a car's glass)
       if (e.pan.positionX) { set(e.pan.positionX, at.x); set(e.pan.positionY, at.y + 1.6); set(e.pan.positionZ, at.z); } else e.pan.setPosition(at.x, at.y + 1.6, at.z);
     }
   });

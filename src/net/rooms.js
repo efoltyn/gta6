@@ -483,7 +483,9 @@
   const nearBox = function () { try { return G.webkit.messageHandlers.near || null; } catch (e) { return null; } };
   let nearEar = null, nearFind = null;
   const post = function (m) { const b = nearBox(); if (b) b.postMessage(m); };
+  const others = G.CBZNear;             // (net/networds.js listens at the same box)
   G.CBZNear = function (list) {
+    if (others) others(list);
     for (const e of list) {
       if ((e.on === "found" || e.on === "lost") && nearFind) nearFind(e);
       else if (nearEar) nearEar(e);
@@ -509,7 +511,7 @@
       } else if (e.id === him) {
         if (e.on === "open") { live(); const c = wrap(him); sock.send = c.send; sock._up(); }
         else if (e.on === "msg") sock._in(e.s);
-        else if (e.on === "close") { if (up) { done(); sock._down(); } else sock.close("They said no."); }
+        else if (e.on === "close") { if (up) { done(); sock._down(); } else sock.close("There is no place left."); }
       }
     };
     const mine = nearEar;
