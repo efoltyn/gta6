@@ -789,6 +789,7 @@
   document.getElementById("game").appendChild(renderer.domElement);
 
   CBZ.renderer = renderer;
+  if (CBZ.programBook) CBZ.programBook.attach(renderer);      // (core/programbook.js: last visit's programs)
   CBZ.canvas = renderer.domElement;
   // THE RENDER WALK SKIPS HIDDEN SUBTREES (core/matrixskip.js part 2,
   // STATIC_MATRIX_FREEZE). Installed HERE, before anything else wraps

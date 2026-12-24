@@ -208,13 +208,17 @@
      left out, and the people's programs; a minute and a half of that at most. Then
      what else is shown in this world, for the first look round: twenty-five seconds at
      most. (A driver that takes several at once is through long before.) */
-  let heldAt = 0, whole = 0;
+  let heldAt = 0, whole = 0, bookAt = -1;
   CBZ.programsReady = function (ms) {
     if (!LAZY || (CBZ.CONFIG && CBZ.CONFIG.RENDER_FRAMES === false)) return true;
     if (whole < 2 || (CBZ.peopleLinked && !CBZ.peopleLinked())) return ms > 90000;
     if (CBZ.farStand && CBZ.farStand.queue.length && ms < 8000) return false;      // (the mountains five kilometres off: world/far_stand.js)
     if (!cardAll && ms < 25000) return false;
-    return aheadDone || ms > 32000;
+    if (!aheadDone && ms <= 32000) return false;
+    // (all is there; what the first minute will ask for may take two seconds more: core/programbook.js)
+    if (!CBZ.programBook || !CBZ.programBook.busy()) return true;
+    if (!(bookAt >= 0) || bookAt > ms) bookAt = ms;
+    return ms - bookAt > 2000;
   };
   function countHeld() {
     const d = CBZ.renderer ? CBZ.renderer.cbzDeferred | 0 : 0, n = d - heldAt;
