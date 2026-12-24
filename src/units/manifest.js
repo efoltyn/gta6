@@ -28,7 +28,7 @@
   }
   // every dog and wild canid is one family: src/units/kit/canid.js (its body
   // lofts through loft.js's sweep, its feet plant through gait.js)
-  const CANID = ["units/kit/gait.js", "units/kit/loft.js", "units/kit/canid.js"];
+  const CANID = ["units/kit/gait.js", "units/kit/loft.js", "city/wildlife/beast_kit.js", "units/kit/canid.js"];
   // every drone draws on the hull kit's geometry and the drone kit
   const DRONE = ["units/kit/hull.js", "units/kit/drone.js"];
   CBZ.UNIT_MANIFEST = {
