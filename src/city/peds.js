@@ -3858,7 +3858,7 @@
     if (DORM_ON && CBZ.CONFIG.PHONE_RIG_RELEASE !== false && _dorm.length && (!_relWork || _relWork.done)) {
       // (each is a second body made to compare with, and a third when he wakes: the few who have just gone keep theirs)
       let whole = 0; for (let k = 0; k < _dorm.length; k++) if (!_dorm[k]._rigRel) whole++;
-      const now = CBZ.now || performance.now(), away = [], KEEP = CBZ.memory && CBZ.memory.tight ? 0 : 24;
+      const now = CBZ.now || performance.now(), away = [], KEEP = CBZ.memory && CBZ.memory.tight ? (CBZ.memory.tight > 1 ? 0 : 12) : 24;
       for (let k = 0; k < _dorm.length && away.length < Math.min(RIG_REL_PER_BEAT, whole - KEEP); k++) {
         const p = _dorm[k];
         // (a far record keeps his rig longer: most of the ones that wake, a

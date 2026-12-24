@@ -523,7 +523,7 @@
     if (!j.see || !CBZ.slice) return 0;
     const SG = CBZ.sight(), v = SG.airborne ? 0 : CBZ.slice.view();
     // (what is laid in many steps, a town's ground, its woods, begins a little sooner: five seconds of road on a slow phone)
-    return v > 0 ? Math.max(0, SG.far + ((j.gen || j.steps) && !(CBZ.memory && CBZ.memory.tight) ? 142 : 12) - v) : 0;
+    return v > 0 ? Math.max(0, SG.far + ((j.gen || j.steps) && !(CBZ.memory && CBZ.memory.tight > 1) ? 142 : 12) - v) : 0;
   }
   CBZ.streamMore = more;
 
@@ -1862,18 +1862,19 @@
   /* A PHONE NEAR ITS LIMIT LETS GO, FARTHEST FIRST. Safari closes the page between
      1,000 and 1,500 MB, without a word; core/heldpack.js adds up what the world holds
      every few seconds (CBZ.memory.mb) and asks here.
-       tight 1 (from 690 MB)   nothing is kept past the keep circle for the way back,
-                               and what nobody reads is packed at once;
-       tight 2 (from 770 MB)   the haze closes in by up to a quarter (core/sight.js),
+       tight 1 (from 550 MB)   little is kept past the keep circle for the way back,
+                               and what nobody reads is packed at once: nobody can see
+                               the difference, so it begins early;
+       tight 2 (from 740 MB)   the haze closes in by up to a quarter (core/sight.js),
                                a little a second: what stands farthest goes first.
      Each lets go again a good way under where it began, so that it does not swing. */
-  const LIMIT = 700;
-  const past = (d) => (CBZ.memory && CBZ.memory.tight ? Math.min(d, d === HYST ? 8 : 14) : d);
+  const LIMIT = 560, HARD = 740;
+  const past = (d) => { const t = CBZ.memory && CBZ.memory.tight || 0; return t > 1 ? Math.min(d, d === HYST ? 8 : 14) : t ? Math.min(d, d === HYST ? 24 : 40) : d; };      // (at 1 still enough that a street is not parked and set up again by a man who walks to and fro)
   CBZ.memoryView = 1;
   CBZ.memoryWatch = function (M) {
     if (!CBZ.isMobileDevice || CFG.MEMORY_WATCH === false) { M.tight = 0; CBZ.memoryView = 1; return; }
     M.limit = LIMIT;
-    const was = M.tight, up = M.mb > LIMIT + 70 ? 2 : M.mb > LIMIT - 10 ? 1 : 0, down = M.mb < LIMIT - 50 ? 0 : M.mb < LIMIT + 20 ? 1 : 2;
+    const was = M.tight, up = M.mb > HARD ? 2 : M.mb > LIMIT - 10 ? 1 : 0, down = M.mb < LIMIT - 50 ? 0 : M.mb < HARD - 50 ? 1 : 2;
     M.tight = up > was ? up : Math.min(was, down);
     if (M.tight !== was) { const L = CBZ.streamStats.tight || (CBZ.streamStats.tight = []); L.push([Math.round(M.mb), was, M.tight]); if (L.length > 24) L.shift(); }
   };

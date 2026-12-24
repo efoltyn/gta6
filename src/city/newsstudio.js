@@ -860,7 +860,7 @@
     return (S.ready = true);
   }
   function* rehearse() {
-    if (S.failed || !ok() || CBZ.memory && CBZ.memory.tight) return;
+    if (S.failed || !ok() || CBZ.memory && CBZ.memory.tight > 1) return;
     const once = function (f) { let n = 0; return function () { return f() || ++n > 400; }; };
     yield; { const f = once(function () { turns = 2; return prepare(true); }); while (!f()) yield; }
     if (!S.built || S.failed) return;
