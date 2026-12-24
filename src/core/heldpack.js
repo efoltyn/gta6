@@ -514,7 +514,7 @@
       for (let i = 0; i < o.children.length; i++) roots.push(o.children[i]);
     }
   }
-  let sorted = 0; const next = [];
+  let sorted = 0, lookX = 0, lookZ = 1; const next = [];
   const behind = [], _d = CBZ.THREE || window.THREE ? new THREE.Vector3() : null;
   // who is next: what stands within forty degrees of the picture's edge, or within sixty metres, nearest first; then what has just come, on any side
   function order(c) {
@@ -537,7 +537,7 @@
     const t0 = performance.now(), until = t0 + (late ? 1 : 2), most = late ? 1e6 : 2e6;
     if (roots.length) unroll(until);
     if (!behind.length) return;
-    if (--sorted <= 0) { sorted = 12; order(c); }
+    const m = c.matrixWorld.elements, h = Math.hypot(m[8], m[10]) || 1; if (--sorted <= 0 || (m[8] * lookX + m[10] * lookZ) / h < 0.985) { sorted = 12; lookX = m[8] / h; lookZ = m[10] / h; order(c); }      // (at once when he has turned ten degrees)
     let sent = 0;
     for (let i = 0; i < next.length && sent < most && performance.now() < until; i++) {
       const g = next[i], o = g && g._cbzMetO && g._cbzMetO.deref(); if (!o || g.attributes.position._cbzOn) { next[i] = null; continue; }
