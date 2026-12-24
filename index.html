@@ -1099,7 +1099,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- how a prison run ends: the run out past the wall, the fade, one line (after state.js and save.js) -->
 <script src="src/systems/escapeend.js?v=end1"></script>
 <script src="src/systems/runstats.js?v=end1"></script>
-<script src="src/systems/touch.js?v=more1223+sea1224d"></script>
+<script src="src/systems/touch.js?v=sea1224+sea1224d"></script>
 <script src="src/systems/touch_vehicle.js?v=answers1224"></script>
 <!-- THE WAY OUT of any seat (car, boat, cockpit, armor, saddle, chair, bed):
      CBZ.seatState/seatExit, the key pinned on the door, the one touch EXIT. -->
@@ -1264,7 +1264,7 @@ document.body.appendChild(b);}}catch(e){}})();
      camera-centred radial sea geometry, the shared ripple normal map and the
      shared water shading chunks. MUST load before city/world.js (its buildSea
      reads this) and before city/waterfield.js (its surfaceY delegates here). -->
-<script src="src/world/water_spec.js?v=perf1223x+fl2302+nat1206+city1213+airhz1220+real786ff5+sea1224d"></script>
+<script src="src/world/water_spec.js?v=sea1224+fl2302+nat1206+city1213+airhz1220+real786ff5+sea1224d"></script>
 <!-- the tsunami kit shared by the island and the city: the run-up (the flood on the land as a shallow-water flow), the entrained debris, the flood hitting buildings, the drawdown seabed and the aftermath mud -->
 <script src="src/world/tsunami_runup.js?v=tsu1130"></script>
 <!-- where the water is brown: the silt the run-up scoured off the land, carried out to sea by the backwash, spread and settled (the sea shader's turbidity mask), and CBZ.waterTurbidAt, the one turbidity + current query the underwater medium and the swimmer read -->
@@ -1559,13 +1559,13 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/wildlife/snow_ungulates.js?v=attach1"></script>
 <script src="src/city/wildlife/small_game.js?v=attach1"></script>
 <script src="src/city/wildlife/snakes.js?v=wild1"></script>
-<script src="src/city/wildlife/aquatic.js?v=anim1224+sea1224d"></script>
+<script src="src/city/wildlife/aquatic.js?v=sea1224+sea1224d"></script>
 <!-- EVERY ANIMAL IS AN INDIVIDUAL: the per-individual size draw and the
      hunger scalar wildlife.js spends. Must load BEFORE the engine (it
      binds CBZ.wildlifeTraits once, at load); absent, the engine falls
      straight back to the species constant. -->
 <script src="src/city/wildlife_traits.js?v=indiv1"></script>
-<script src="src/city/wildlife.js?v=anim1224+sea1224d&frontier1220+fa1221"></script>
+<script src="src/city/wildlife.js?v=sea1224+sea1224d&frontier1220+fa1221"></script>
 <script src="src/city/wildlife_tame.js?v=more1223+fa1221"></script>
 <!-- an animal is a solid body measured off its mesh, and it can jump -->
 <script src="src/city/animal_body.js?v=anim1224"></script>
@@ -1990,7 +1990,7 @@ document.body.appendChild(b);}}catch(e){}})();
      read for any instrument cluster. After interactions.js — it registers the
      forecourt zone at parse time; after vehicles.js, whose throttle gate calls
      CBZ.fuelStarved(). Revert with ?cfg_VEH_FUEL=0. -->
-<script src="src/city/fuel.js?v=thmb1230+layout2b+front1221+sea1224d"></script>
+<script src="src/city/fuel.js?v=sea1224+layout2b+front1221+sea1224d"></script>
 <!-- ROAD RULES. Answers "what road am I on" off city.roads — the record every
      road builder in the game already pushes — and turns it into a real posted
      speed limit, plus the enforcement that makes the limit mean something
@@ -2175,7 +2175,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/fitout_trades.js?v=said1222+fc1222"></script>
 <script src="src/city/fitout_gang.js?v=tv1223c+hd3b+mem1220b"></script>
 <script src="src/city/family.js?v=ekey2"></script>
-<script src="src/city/swim.js?v=word1223+sw3+gnd1209+city1213+sea1224d"></script>
+<script src="src/city/swim.js?v=sea1224+sw3+gnd1209+city1213+sea1224d"></script>
 <!-- TSUNAMI. The whole event is one number — the sea-level surge in
      world/water_spec.js — because everything that cares about water in this
      game already reads sea level. It authors no water mesh, no flood damage
@@ -2305,8 +2305,8 @@ document.body.appendChild(b);}}catch(e){}})();
      persistence and net worth work with zero new save code. After storage.js
      — CBZ.cityBerth wraps citySpawnOwnedCar so every existing retrieval path
      became water-aware without a caller changing. -->
-<script src="src/city/marina.js?v=fw31+sea1224d"></script>
-<script src="src/city/boatyard.js?v=r49c+sea1224d"></script>
+<script src="src/city/marina.js?v=sea1224+sea1224d"></script>
+<script src="src/city/boatyard.js?v=sea1224+sea1224d"></script>
 <!-- THE APPROACH: how you get IN and OUT of a property. Every block in the
      city was ringed by an UNBROKEN kerb and every home's retrieved car was
      delivered at the pedestrian door on a hard-coded heading of 0 — sideways
@@ -2484,7 +2484,7 @@ document.body.appendChild(b);}}catch(e){}})();
      always-updater is in the sort -->
 <!-- projected decals: blood cut out of the struck mesh's own triangles (cars) -->
 <script src="src/systems/surfacedecal.js?v=fc1228"></script>
-<script src="src/systems/gore.js?v=perf1223y+corpse1213b+fix1214+mem1220e+mem1220l+blood1224b+sea1224d"></script>
+<script src="src/systems/gore.js?v=sea1224+corpse1213b+fix1214+mem1220e+mem1220l+blood1224b+sea1224d"></script>
 <!-- the attackers' teeth (systems/dentition.js): every family's dental arch
      from real anatomy, or the attacker's own built body; wounds.js strikes
      each tooth against the bitten body. Before wounds.js. -->
@@ -2503,7 +2503,7 @@ document.body.appendChild(b);}}catch(e){}})();
      predatorHunt (stalking FSM w/ menace gauge), predatorSeize (the grab),
      predatorDread (tension bus). Medium-agnostic, so a shark and a bear run the
      same brain. After wounds.js (routes through CBZ.bodyBite). -->
-<script src="src/systems/predator.js?v=anim1224+fa1221+sea1224d"></script>
+<script src="src/systems/predator.js?v=sea1224+fa1221+sea1224d"></script>
 <!-- The LAND sibling of the swim rig. Land animals had no jaw articulation and
      no spine bend at all — a bear grabbing you moved nothing. Discovery is
      geometric (no species table), so all 45 species animate from one change.
@@ -2527,7 +2527,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/quadruped_ragdoll.js?v=anim1224"></script>
 <!-- The shark is thin on purpose: numbers, fin/wake proxy, locomotion. After
      predator.js AND wildlife.js so both seams exist. -->
-<script src="src/city/wildlife_shark.js?v=sea1122c+sea1224d"></script>
+<script src="src/city/wildlife_shark.js?v=sea1224+sea1224d"></script>
 <!-- THE ORCA. Re-registers id:"orca" over city/wildlife/aquatic.js's build
      (defineSpecies is last-write-wins) so the markings that actually identify
      the animal exist: the white post-ocular eye patch, the grey saddle, the
@@ -2552,7 +2552,7 @@ document.body.appendChild(b);}}catch(e){}})();
      it declines falls through to the shark's own player hunt), and after
      predator.js + creature_combat.js whose drivers it ticks rather than
      duplicating. Reverts whole with CBZ.CONFIG.MARINE_PREDATION = false. -->
-<script src="src/city/marine_predation.js?v=sea1122b+sea1224d"></script>
+<script src="src/city/marine_predation.js?v=sea1224+sea1224d"></script>
 <!-- WHAT A KILL LOOKS LIKE FROM A MILE AWAY: the bait ball that tightens, is
      driven up against the surface and collapses as it is eaten; the gulls
      working it (the only part of a marine kill visible ABOVE the water, and
@@ -3194,7 +3194,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/profile.js?v=street1009"></script>
 <script src="src/core/fxwarm.js?v=perf1224c+mem1220d+mem1220e+mem1220j"></script>
 <script src="src/city/cctv.js?v=perf1226a+mem1220l"></script>
-<script src="src/core/loop.js?v=perf1225b+hd1220+mem1220i+mem1220j"></script>
+<script src="src/core/loop.js?v=sea1224+hd1220+mem1220i+mem1220j"></script>
 <script src="src/frontier/world.js?v=lands1224+sea1224d&frontier1220+front1221+mtn1221+fc1221-feet+dawn1224"></script>
 <script src="src/frontier/far_roads.js?v=lands1224"></script>
 <script src="src/frontier/land.js?v=lands1224+sea1224d"></script>
