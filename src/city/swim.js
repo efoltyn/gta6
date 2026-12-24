@@ -186,10 +186,16 @@
   // step) is not being in the water, ridden or not: the ride test drops for a
   // frame whenever the deck moves faster than the feet, and that frame used to
   // throw you into a swim from a dry deck.
+  // AND WHOEVER IS IN THE AIR OVER ONE COMES DOWN ON IT: however high he is.
+  // It asked for feet within 0.3 m of the planks, so a jump on a pier (feet at
+  // 0.5, a metre over the sea) was a swim, through the planks; and the claim
+  // on a fall (order 9.9) never asked at all.
   function onBuiltDeck(P, surf) {
+    // (a bridge's roadway and a raised quay are the ground's own height, not a platform)
+    const f = CBZ.floorAt ? CBZ.floorAt(P.pos.x, P.pos.z, P.pos.y) : 0;
+    if (f > 0.05 && f > surf - 0.35 && P.pos.y >= f - 0.3) return true;
     if (!CBZ.builtTopAt) return false;
-    const t = CBZ.builtTopAt(P.pos.x, P.pos.z, P.pos.y + 0.1);
-    return t > surf - 0.35 && P.pos.y - t < 0.3;
+    return CBZ.builtTopAt(P.pos.x, P.pos.z, P.pos.y + 0.1) > surf - 0.35;
   }
 
   function marineHull(car) {
@@ -1026,6 +1032,7 @@
     else if (!waterAt(A, P.pos.x, P.pos.z)) return;
     const surf = pool ? pool.y : surfAt(P.pos.x, P.pos.z);
     if (P.pos.y - surf > FALL_GUARD) return;
+    if (!pool && onBuiltDeck(P, surf)) return;                                // a pier, a quay, a boat's deck: physics lands him
     if (!pool && bedDepthAt(P.pos.x, P.pos.z) < SWIM_DEPTH) return;   // too shallow to break a fall
     const fall = Math.max(-(P.vy || 0), P._fallPeak || 0);
     const step = Math.max(1e-3, (CBZ.feelDt != null ? CBZ.feelDt : 0.016));
@@ -1586,7 +1593,7 @@
   let legacyHintT = 0;
   function legacyStep(A, P, dt) {
     const liveSurf = surfAt(P.pos.x, P.pos.z);
-    const inWater = waterAt(A, P.pos.x, P.pos.z) && P.pos.y <= liveSurf + WADE_ABOVE && !onFloatingDeck();
+    const inWater = waterAt(A, P.pos.x, P.pos.z) && P.pos.y <= liveSurf + WADE_ABOVE && !onFloatingDeck() && !(!swimming && onBuiltDeck(P, liveSurf));
     if (inWater && !swimming) enterWater(P, -(P.vy || 0), P.pos.y);
     if (!swimming) { px = P.pos.x; pz = P.pos.z; publish(P); return; }
     if (!inWater) { exitWater(P, null); publish(P); return; }
