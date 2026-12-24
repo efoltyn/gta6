@@ -40,6 +40,8 @@
   // (city/verbword.js cuts a label to its verb: what is said behind a word stands there whole)
   function keep(s) { const V = CBZ.cityVerbWord; if (V && V.keep && s && !/\d/.test(s)) V.keep(s); return s; }
 
+  // (a President does not get rough: his guards do, owner, 2026-12-25)
+  const ROUGH = () => { const Pz = CBZ.presidency; let s = null; try { s = Pz && Pz.seat && Pz.seat(); } catch (e) { s = null; } return s ? "Security" : "Get rough"; };
   // one option of several that are never there together, or that come one after another: the first that is there
   const any = function () { return { any: [].slice.call(arguments) }; };
   // (behind its group's word it may be said shorter: "Everyone" -> "Come")
@@ -94,9 +96,9 @@
   const STREET = {
     of: ["order-call-off", MONEY, "ped-put-in-work", ORDERS, EVERYONE, JOIN, MATE, DEAL, BRING, BRIBE, ONHIM, ROB, "threaten", "rs-hand-grab"],
     groups: [
-      G("rough", "Get rough", ["rob", "threaten"]),
-      G("rough", "Get rough", ["rough", "rob", "threaten", "onhim"]),
-      G("rough", "Get rough", ["rough", "rob", "threaten", "onhim", "rs-hand-grab"], [G("hands", "Lay hands", ["rob", "rs-hand-grab"])]),
+      G("rough", ROUGH, ["rob", "threaten"]),
+      G("rough", ROUGH, ["rough", "rob", "threaten", "onhim"]),
+      G("rough", ROUGH, ["rough", "rob", "threaten", "onhim", "rs-hand-grab"], [G("hands", "Lay hands", ["rob", "rs-hand-grab"])]),
       // the General (city/presidency.js), the captain at the gate (city/president_public.js), the broker (city/boatyard.js),
       // the council (games/government.js), Mona on the quay (games/ocean.js): people with a whole trade of their own
       G("buy-jets", "Buy", ["pres-buy-jet", "pres-buy-heavy", "pres-buy-b2", "pres-buy-warhead", "pres-buy-mop"], [G("bombers", "Bombers", ["pres-buy-heavy", "pres-buy-b2"]), G("bombs", "Bombs", ["pres-buy-warhead", "pres-buy-mop"])]),
@@ -241,7 +243,7 @@
     const is = (n, k) => n.k === k || n.was === k;
     if (P === STREET && row.length > MAX && row.some((n) => is(n, "orders"))) row = row.filter((n) => !is(n, "all"));
     /* THE POLICE WANT HIM: he gives himself up, he talks, he pays. What he threatens them with comes after he has talked. */
-    let after = null; if (P === STREET && ids["cop-alibi"] && ids["cop-surrender"] && row.length > MAX) { const F = row.filter((n) => is(n, "threaten") || is(n, "onhim") || n.k === "rs-hand-grab"); if (F.length) { row = row.filter((n) => F.indexOf(n) < 0); after = F; if (row.length > MAX) { const b = row.findIndex((n) => is(n, "guard-bribe")); if (b >= 0) after = [{ k: "lean", g: { id: "lean", word: him("Lean on") }, kids: F.length < 3 ? row.splice(b, 1).concat(F) : row.splice(b, 1).concat({ k: "rough", g: { id: "rough", word: "Get rough" }, kids: F }) }]; } } }
+    let after = null; if (P === STREET && ids["cop-alibi"] && ids["cop-surrender"] && row.length > MAX) { const F = row.filter((n) => is(n, "threaten") || is(n, "onhim") || n.k === "rs-hand-grab"); if (F.length) { row = row.filter((n) => F.indexOf(n) < 0); after = F; if (row.length > MAX) { const b = row.findIndex((n) => is(n, "guard-bribe")); if (b >= 0) after = [{ k: "lean", g: { id: "lean", word: him("Lean on") }, kids: F.length < 3 ? row.splice(b, 1).concat(F) : row.splice(b, 1).concat({ k: "rough", g: { id: "rough", word: ROUGH }, kids: F }) }]; } } }
     row = fit(row, P.groups, shop ? Math.max(MAX, mine.length + 1) : MAX);
     if (!shop && row.length > MAX) {
       // more words of his own than there is room for: the first, and what one can ask him
@@ -250,7 +252,7 @@
     row = pack(row, api);
     const at = after ? row.findIndex((n) => n.k === "cop-alibi") : -1; if (after && at < 0) row = row.concat(after);
     if (at >= 0) { const o = row[at].o, wanted = () => ((CBZ.game && CBZ.game.wanted) | 0) > 0;
-      const rest = row.filter((n, i) => i !== at).concat(after.length > 1 ? { k: "rough", g: { id: "rough", word: "Get rough" }, kids: after } : after);
+      const rest = row.filter((n, i) => i !== at).concat(after.length > 1 ? { k: "rough", g: { id: "rough", word: ROUGH }, kids: after } : after);
       row[at] = { k: "cop-alibi", o: like(o, { next: () => wanted() ? rest.map((k) => behind(k, t, api, wanted)) : [] }) }; }
     for (let i = 0; i < row.length; i++) out.push(top(row[i], cand, api, P));
     if (hands) { if (row.length < MAX) out.push(hands); else quiet.push(hands); }
