@@ -457,7 +457,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/config.js?v=spikes3+pop1209+debug1212+hd1220+mem1220j&frontier1220+guard1220+night1222a+sl1"></script>
 <!-- CITY SLICES (?slice=name|x,z,r): one piece of Gang City booted as its own world.
      Parses the URL only; with no slice every helper answers "keep". -->
-<script src="src/core/texfree.js?v=perf1224g+mem1220c+mem1220f+shell1222+keep1222"></script>
+<script src="src/core/texfree.js?v=perf1224h+mem1220c+mem1220f+shell1222+keep1222"></script>
 <script src="src/core/drawcheck.js?v=r29e"></script>
 <script src="src/core/bakecache.js?v=r29e+airhz1220"></script>
 <script src="src/core/rectgrid.js?v=phonefit1"></script>
@@ -1699,7 +1699,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- the man at the lit window (city/windowman.js) -->
 <script src="src/city/windowman.js?v=res1224c"></script>
 <!-- somebody waits for whoever you killed (city/missed.js) -->
-<script src="src/city/missed.js?v=perf1224g"></script>
+<script src="src/city/missed.js?v=perf1224h"></script>
 <!-- who speaks to a new man: the collector, the man with an errand, whoever wants the price on his head (city/firstpeople.js) -->
 <script src="src/city/firstpeople.js?v=chr1222-nb27"></script>
 <!-- the Executive's way back up (city/comeback.js) -->
@@ -2083,13 +2083,13 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/hitman_room.js?v=perf1224c"></script>
 <script src="src/city/dossier.js?v=inworld1"></script>
 <script src="src/city/hitman_fallout.js?v=roofscene1122"></script>
-<script src="src/city/agency.js?v=clock1224+civ3"></script>
+<script src="src/city/agency.js?v=perf1224h+civ3"></script>
 <!-- AUTHORED HITMAN JOBS (one file each, registered with CBZ.hitmanJobs in
      city/hitman.js; delivered by the burner, the envelope and the folder).
      sawyou: the man on the pavement looks up your scope, draws a hand across
      his throat and comes up your building for you. Needs elevators.js's
      CBZ.cityLiftSend / CBZ.cityStairCore (loaded earlier; read at run time). -->
-<script src="src/city/hitman_m_sawyou.js?v=sawyou1122+civ3"></script>
+<script src="src/city/hitman_m_sawyou.js?v=perf1224h+civ3"></script>
 <!-- duel: a rifle on a far roof that is hunting you back. His glass, his
      muzzle flash, the round arriving before its sound, a dummy position, a
      new corner after every shot; and a body to go and find when it goes quiet. -->
@@ -2102,7 +2102,7 @@ document.body.appendChild(b);}}catch(e){}})();
      blind wall to a roof with a line to where he stands; and a base that
      stands to behind the shot (CBZ.cityBaseStandTo). Reads CBZ._militaryBase,
      CBZ.ladderKit, CBZ.motorcade.kit at run time. -->
-<script src="src/city/hitman_m_general.js?v=clock1224+pr3+pr4"></script>
+<script src="src/city/hitman_m_general.js?v=perf1224h+pr3+pr4"></script>
 <!-- army / column: a man who is never alone. Thirty armed men organised as a
      detail (a ring that walks with him on the detail brain, a team at each
      site with door, corner and roof posts, three cars on the road graph), a
@@ -2110,7 +2110,7 @@ document.body.appendChild(b);}}catch(e){}})();
      shot, a body, a watcher or a false colleague. "army" wears the detail's
      black suit; "column" wears a real army's issue from NPC War's table.
      Reads CBZ.protection.guardRing/longShot, CBZ.motorcade.kit at run time. -->
-<script src="src/city/hitman_m_army.js?v=clock1224"></script>
+<script src="src/city/hitman_m_army.js?v=perf1224h"></script>
 <!-- the hours between the files: a small name a day (city/hitman_m_small.js) -->
 <script src="src/city/hitman_m_small.js?v=r49c"></script>
 <!-- Canonical story layer: the diegetic phone mounts first, then the campaign
@@ -2679,7 +2679,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/prison_bridge.js"></script>
 
 <!-- 5. quality + loop + boot -->
-<script src="src/core/quality.js?v=perf1224g+hd1220"></script>
+<script src="src/core/quality.js?v=perf1224h+hd1220"></script>
 
 <!-- REAL BOATS. Four hulls with real numbers replace one mesh wearing three
      name aliases: a 4.5m RIB, the 6.2m runabout (mesh untouched — zero art
@@ -2755,14 +2755,14 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/settings.js?v=r47a+debug1212"></script>
 <!-- Settings -> Debug: red text over people saying which code branch and which updater is moving each body part -->
 <script src="src/systems/debugview.js?v=debug1212"></script>
-<script src="src/core/batch.js?v=perf1224g+lazyint1220+runs1220b+mem1220d+mem1220e+mem1220g+mem1220k+shell1222+jail4"></script>
+<script src="src/core/batch.js?v=perf1224h+lazyint1220+runs1220b+mem1220d+mem1220e+mem1220g+mem1220k+shell1222+jail4"></script>
 <!-- Render-realism layer: light-writer arbiter, world PBR promotion, env reach,
      exposure, contact AO. MUST load after core/quality.js (reads
      CBZ.onQualityChange) AND after core/batch.js — it wraps CBZ.batchStaticUnder
      and registers its own window-load handler SECOND, so the static merge has
      finished before it promotes materials. -->
 <script src="src/core/gfx.js?v=perf1224g"></script>
-<script src="src/core/loop.js?v=sea1224+hd1220+mem1220i+mem1220j"></script>
+<script src="src/core/loop.js?v=perf1224h+hd1220+mem1220i+mem1220j"></script>
 <script src="src/frontier/world.js?v=juniper1224+sea1224d&frontier1220+front1221+mtn1221+fc1221-feet+dawn1224+jun1224"></script>
 <script src="src/frontier/far_roads.js?v=lands1224"></script>
 <script src="src/frontier/land.js?v=spikes3+sea1224d+jail4+ends1224+sl1"></script>

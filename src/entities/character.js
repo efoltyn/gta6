@@ -1856,8 +1856,10 @@
   function headForm(P) { return P.child ? (P.ageYears == null || P.ageYears < 12 ? "c" : "t") : (P.fem ? "f" : "m"); }
   // the skull of form F as a (first-order) signed distance, its face on it
   function skullSdfF(F, x, u, z) {
-    const g = skullG(F, x, u, z, 1), e = 0.004;
-    const gx = skullG(F, x + e, u, z, 1) - g, gy = skullG(F, x, u + e, z, 1) - g, gz = skullG(F, x, u, z + e, 1) - g;
+    // (the face's push at (x, u) is the same for two of the four, and above the brow there is none)
+    const e = 0.004, on = u <= 0.46, d0 = on && z + e > 0.05 ? faceRelief(F, x, u) : 0, at = (Z) => (Z > 0.05 && d0 ? Z - d0 * sm01((Z - 0.05) / 0.14) : Z);
+    const g = skullG(F, x, u, at(z), 0), f = on ? 1 : 0;
+    const gx = skullG(F, x + e, u, z, f) - g, gy = skullG(F, x, u + e, z, f) - g, gz = skullG(F, x, u, at(z + e), 0) - g;
     return g * e / Math.max(e * 1.2, Math.sqrt(gx * gx + gy * gy + gz * gz));
   }
   for (const fk in HEAD_FORMS) { const F = HEAD_FORMS[fk]; F.sdf = (x, u, z) => skullSdfF(F, x, u, z); F.lev = (x, u, z) => skullG(F, x, u, z, 1); }      // (entities/headwear.js fits hats to it)
@@ -2177,14 +2179,23 @@
     return Math.max(jaw, 0.85 * gss(ax, 0.082) * gss(u - T.mouth - 0.034, 0.013));
   }
   // life: 0 none, 1 a day's growth (a man's), 2 hard living, 3 that, in a hood's shadow
-  function skullGeometry(F, ni, tier, life) {                // tier: 0 near, 1 far, 2 middle
+  /* HOW FAR OUT THE SKIN IS along each point's own ray: the bare skull's business alone, the same for
+     every nose and every life, and half of what a head cost (13 to 20 ms, in the step a face was first
+     looked at). Felt out once for a skull and a set of lines. */
+  const SKIN_AT = new Map();
+  function skullGeometry(F, ni, tier, life) { const it = skullSteps(F, ni, tier, life); let r; do r = it.next(); while (!r.done); return r.value; }
+  // (the skin of a head felt out ahead of need, two hundred rays at a time: whoever wants that head finds the long half done)
+  function* skinAhead(form, tier) { const F = HEAD_FORMS[form]; if (F && !SKIN_AT.has(F.id + "|" + tier)) yield* skullSteps(F, 0, tier, 0); }
+  function* skullSteps(F, ni, tier, life) {                // tier: 0 near, 1 far, 2 middle
     const stub = life >= 1 && F.id === "m", hard = life === 2 || life === 3 || life === 6, hood = life === 3, lined = life === 4, scar = life === 5 || life === 6;
     const far = tier === 1, H = far ? HEAD_GRID.far : tier === 2 ? HEAD_GRID.mid : HEAD_GRID.near, R = 0.18, C = 0.12;
     const gx = H.x.slice(1).reverse().map((v) => -v).concat(H.x), gy = (lined && !tier ? H.u.filter((v) => v < 0.40 || v > 0.48).concat([0.409, 0.426, 0.442, 0.458, 0.474]).sort((a, b) => a - b) : H.u).map((v) => v - 0.30), gz = H.z,      // (a forehead with lines has rows to put them in)
       L = [gx, gy, gz];
     const g = new THREE.BoxGeometry(2, 2, 2, gx.length - 1, gy.length - 1, gz.length - 1);
     const pos = g.attributes.position, nrm = g.attributes.normal, uv = g.attributes.uv, A = HEAD_ATLAS, p = [0, 0, 0], q = [0, 0, 0], d = [0, 0, 0];
+    const felt = F.id + "|" + tier + (lined && !tier ? "|l" : ""), known = SKIN_AT.get(felt), skin = known || new Float64Array(pos.count);
     for (let i = 0; i < pos.count; i++) {
+      if (!known && i % 200 === 199) yield;
       const c = [pos.getX(i), pos.getY(i), pos.getZ(i)];
       let l = 0;
       for (let a = 0; a < 3; a++) {
@@ -2201,13 +2212,15 @@
       }
       // from the core out to the skin
       l = Math.sqrt(l); d[0] /= l; d[1] /= l; d[2] /= l;
-      let lo = 0, hi = 0.36;
-      for (let k = 0; k < 16; k++) { const m = (lo + hi) / 2; if (skullIn(F, q[0] + d[0] * m, q[1] + 0.30 + d[1] * m, q[2] + d[2] * m, 1)) lo = m; else hi = m; }
+      let lo = known ? known[i] : 0, hi = 0.36;
+      if (!known) for (let k = 0; k < 16; k++) { const m = (lo + hi) / 2; if (skullIn(F, q[0] + d[0] * m, q[1] + 0.30 + d[1] * m, q[2] + d[2] * m, 1)) lo = m; else hi = m; }
+      skin[i] = lo;
       const x = q[0] + d[0] * lo, u = q[1] + 0.30 + d[1] * lo;
       let z = q[2] + d[2] * lo;
       if (z > 0.10) z = lerpN(z, faceDetail(F.id, ni, x, u, z), sm01((z - 0.10) / 0.06));
       pos.setXYZ(i, x, u - 0.30, z);
     }
+    if (!known) SKIN_AT.set(felt, skin);
     if (!far) {
       // THE BACK OF THE HEAD is a smooth bowl under hair: it draws on every
       // third grid line, not on the ones the face put across it
@@ -5045,6 +5058,13 @@
      about an arm's depth, stays within `gap` of the body without touching it,
      so the per-vertex cap is only a last trim. */
   const _flank = new Float64Array(34);
+  // (how far out a round of roundness n is, at seventeenths of its depth: front and back and every ring ask the same)
+  const ROUNDS = new Map();
+  function roundAt(n) {
+    let T = ROUNDS.get(n);
+    if (!T) { if (ROUNDS.size > 4000) ROUNDS.clear(); T = new Float64Array(17); for (let k = 1; k <= 16; k++) T[k] = Math.pow(1 - Math.pow(k / 17, n), 1 / n); ROUNDS.set(n, T); }
+    return T;
+  }
   function jacketFlankN(S, y, r, gap) {
     const t = S.at(y), p = (y >= S.pBot && y <= S.pTop + 0.03) ? S.pel(Math.min(y, S.pTop)) : null;
     const sx = (a, zz, n, z) => (z >= zz ? 0 : a * Math.pow(1 - Math.pow(z / zz, n), 1 / n));
@@ -5056,10 +5076,11 @@
     let best = r.n, bestBad = Infinity;
     for (let n = r.n; n >= 1.5; n -= 0.05) {
       let bad = 0, ok = true;
+      const out = roundAt(n);
       for (let fr = 0; fr < 2 && ok; fr++) {
         const zz = fr ? r.zf : r.zb;
         for (let k = 1; k <= 16; k++) {
-          const z = zz * k / 17, xs = sx(r.a, zz, n, z), xb = B[fr * 17 + k];
+          const z = zz * k / 17, xs = r.a * out[k], xb = B[fr * 17 + k];
           if (xb > 0 && xs < xb + 0.7 * JACKET_HUG) { ok = false; break; }   // would touch the body: z-fight
           if (z <= zArm) bad = Math.max(bad, xs - xb - gap);
         }
@@ -5356,14 +5377,31 @@
     if (dx > 0 && d > 1e-4) { out[0] = Math.sign(out[0]) * (S.P.hipX + dx * R / d); out[1] *= R / d; } else out[1] = (out[1] < 0 ? -1 : 1) * Math.sqrt(R * R - dx * dx);
   }
   const lapWide = (S) => (ax) => 1 - 0.5 * sm01((ax - 0.55 * S.W) / (0.35 * S.W));
-  function torsoBake(spec, lod, paint) {
+  const torsoKey = (spec, lod, paint) => spec.key + "|" + (lod >= 2 ? 2 : 1) + "|" + (paint ? paint.key : "-");
+  function torsoBake(spec, lod, paint) { const g = TORSO_GEO[torsoKey(spec, lod, paint)]; if (g) return g; const it = torsoSteps(spec, lod, paint); let r; do r = it.next(); while (!r.done); return r.value; }
+  /* CUT A FEW RINGS AT A TIME, for whoever can wait a frame or two: a coat is 12 to 20 ms in one piece.
+     Three milliseconds a frame for everybody together. -> true when it lies ready */
+  const BAKES = new Map();
+  let _cutAt = -1, _cutMs = 0;
+  const cutLeft = () => { const f = CBZ._matrixOwnStamp; if (f !== _cutAt) { _cutAt = f; _cutMs = 0; } return 3 - _cutMs; };
+  function torsoReady(spec, lod, paint) {
+    const key = torsoKey(spec, lod, paint); if (TORSO_GEO[key]) { BAKES.delete(key); return true; }
+    if (cutLeft() <= 0) return false;
+    let it = BAKES.get(key); if (!it) { if (BAKES.size > 24) BAKES.clear(); BAKES.set(key, it = torsoSteps(spec, lod, paint)); }
+    const t = performance.now(); let done = false;
+    do done = it.next().done; while (!done && performance.now() - t < 3 - _cutMs);
+    _cutMs += performance.now() - t; if (done) BAKES.delete(key);
+    return done;
+  }
+  function* torsoSteps(spec, lod, paint) {
     lod = lod >= 2 ? 2 : 1;
-    const key = spec.key + "|" + lod + "|" + (paint ? paint.key : "-");
+    const key = torsoKey(spec, lod, paint);
     let g = TORSO_GEO[key];
     if (g) return g;
     if (ASK) wantFirst(function () { torsoBake(spec, lod, paint); });
     const S = spec.S, part = spec.part;
     const rings = partRings(spec, lod);
+    yield;
     // Even column counts keep a dedicated centerline vertex loop right on u=0.5 (xn=0)
     // so the gluteal cleft, lumbar spine and sternum sculpt cleanly without flat straddle quads.
     const nq = lod >= 2 ? 4 : (part === "pelvis" ? 12 : (part === "jacket" ? 12 : part === "collar" ? 6 : 8));
@@ -5392,6 +5430,7 @@
     const put = function (x, y, z, f, u, v) { Pp[o * 3] = x; Pp[o * 3 + 1] = y - oy; Pp[o * 3 + 2] = z; Fc[o] = f; Uq[o] = u; Vq[o] = v; return o++; };
     const ringStart = [];
     for (let i = 0; i < rings.length; i++) {
+      if (i % 3 === 0) yield;
       const R = rings[i];
       ringStart.push(o);
       const hl = part === "chest" ? armhole(S, R.y) : null;
@@ -5516,6 +5555,7 @@
        off him: in under the breast, in at the waist, out at the belt in a step, in again at the
        small of the back. Cloth hangs from where it touches: down each column it is brought
        toward the straight line between the places that hold it out. (front, back, side: how far) */
+    yield;
     if (part === "jacket" && lod < 2) {
       const n = rings.length, yHi = [S.shoulderY + 0.2 * S.R, S.shoulderY - 1.35 * S.R], K = S.adultF ? [0.80, 0.36, 0.42] : [0.55, 0.36, 0.34];
       const wide = lapWide(S);
@@ -5531,6 +5571,7 @@
         }
       }
     }
+    yield;
     const idx = [];
     const lining = [];                                            // (drawn, but no part of the shape its shading comes from)
     const tri = (a, b, c) => { if (!(hole[a] || hole[b] || hole[c])) idx.push(a, b, c); };   // the armholes stay open
@@ -5621,7 +5662,9 @@
     g.setAttribute("uv", new THREE.BufferAttribute(U, 2));
     const whole = idx.length - lining.length, ixOf = (a) => new THREE.BufferAttribute(nUsed > 65535 ? new Uint32Array(a) : new Uint16Array(a), 1);
     g.setIndex(ixOf(lining.length ? idx.slice(0, whole) : idx));
+    yield;
     finishGeo(g);
+    yield;
     if (part === "collar" && spec.bare) {
       // the skin fillet starts as the neck's own side (upright) and turns into
       // the slope of the shoulders: no ring of light where the two cross
@@ -5682,6 +5725,7 @@
     g.name = "torso~" + part + "~" + lod;
     g._shared = true;
     if (lod >= 2) kin(g, part + (paint ? "|" + paint.key : ""), KIN_TOL * 1.2);
+    if (TORSO_GEO[key]) return TORSO_GEO[key];                     // (somebody could not wait for it)
     return (TORSO_GEO[key] = g);
   }
   /* ---- PELVIS HIP-FOLLOW ARTICULATION (glute/hip skinning via 4 morphs) ----
@@ -5993,12 +6037,11 @@
      profile, downtown, 2026-12-22): walking down a street was a hitch every few people.
      -> true when every piece for that distance lies ready. If not, this frame's three
      milliseconds go to the next piece, whoever's it is, and he keeps what he has on. */
-  let _cutAt = -1, _cutMs = 0;
   function lodReady(rig, lod) {
     lod = lod >= 2 ? 2 : 1;
     const s = rig && rig.skinSlots, f = CBZ._matrixOwnStamp;
     if (!s || f == null) return true;
-    if (f !== _cutAt) { _cutAt = f; _cutMs = 0; }
+    cutLeft();
     const list = torsoParts(rig, s);
     for (let i = 0; i < list.length; i++) {
       const m = list[i], spec = m && m.userData && m.userData.torsoPart;
@@ -6006,9 +6049,8 @@
       const flat = m.userData._cbzFlat, worn = m.geometry && m.geometry.userData && m.geometry.userData.torso;
       bareSpec(m, spec);
       for (const paint of [worn ? m.userData.limbPaint || null : undefined, flat && flat.g && flat.g.userData && flat.g.userData.torso ? null : undefined]) {
-        if (paint === undefined || TORSO_GEO[spec.key + "|" + lod + "|" + (paint ? paint.key : "-")]) continue;
-        if (_cutMs >= 3) return false;
-        const t = performance.now(); torsoBake(spec, lod, paint); _cutMs += performance.now() - t;
+        if (paint === undefined || torsoReady(spec, lod, paint)) continue;
+        return false;
       }
     }
     if (rig._hw && CBZ.headwear && CBZ.headwear.lodReady) { const t = performance.now(), ok = CBZ.headwear.lodReady(rig, lod, 3 - _cutMs); _cutMs += performance.now() - t; if (!ok) return false; }
@@ -9032,14 +9074,20 @@
     if (!sp || sp.part !== "jacket" || !sp.S) return;
     const bx = ch.body ? ch.body.rotation.x : 0;
     const flex = Math.max(bx - ch.parts.ll.rotation.x, bx - ch.parts.rl.rotation.x);
-    const want = sp.seated ? flex > 0.6 : flex > 0.8;
-    if (want === !!sp.seated) return;
+    const want = sp.seated ? flex > 0.6 : flex > 0.8, soon = !want && !sp.seated && flex > 0.6 && !!ch.sitting;      // (on his way down: it is cut meanwhile)
+    if (want === !!sp.seated && !soon) return;
     const alt = jm.userData._jacketAlt;
     let next = alt && alt.key && alt.seated === want && alt.y0 === sp.y0 && alt.S === sp.S ? alt : null;
     if (!next) {
       next = partSpec(sp.S, "jacket", sp.box, sp.origin, { y0: sp.y0, y1: sp.y1, off: sp.off, flat: sp.flat, lapel: sp.lapel, short: sp.short, seated: want });
     }
     next.lod = sp.lod;
+    if (jm.geometry && jm.geometry.userData && jm.geometry.userData.torso && CBZ._matrixOwnStamp != null) {
+      bareSpec(jm, next);
+      const ok = torsoReady(next, next.lod, jm.userData.limbPaint || null);
+      if (soon || !ok && (jm.userData._cutWait = (jm.userData._cutWait | 0) + 1) < 60) { if (next !== alt) jm.userData._jacketAlt = next; return; }
+      jm.userData._cutWait = 0;
+    }
     jm.userData._jacketAlt = sp;
     jm.userData.torsoPart = next;
     if (jm.geometry && jm.geometry.userData && jm.geometry.userData.torso) jm.geometry = partGeometry(jm);
@@ -13277,6 +13325,7 @@
     jawMul: jawMul,
     eyeColours: EYE_COLOURS,
     // shared-geometry builders, for tools and previews (all cached)
+    skinAhead: skinAhead,
     geometry: { head: headGeometry, hair: hairGeometry, brow: browGeometry, beard: beardGeometry, shoe: function (style, lod, side) { return CBZ.footwear ? CBZ.footwear.geometry(style || "sneaker", lod, side).upper : null; },
                 eyeball: eyeballGeometry, lid: lidGeometry, lip: lipGeometry },
     // THE FACE: facePose(rig, pose) is the one writer of eyes/lids/lips/brow;
