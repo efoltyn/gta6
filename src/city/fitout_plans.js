@@ -762,7 +762,7 @@
         const sofa = B.furn("sofa", sp.x, sp.z, F.yaw(0, -sB), { len: len, tone: { cloth: plan.sofa } });
         // SOMEBODY HOME. propuse files a seat once (a rebuild's re-file is
         // deduped to null), so the first build's record is kept on the unit.
-        if (sofa && sofa.seats && sofa.seats[0] && sofa.seats[0].rec) U._sofaSeat = sofa.seats[0];
+        if (sofa && sofa.seats && sofa.seats[0] && sofa.seats[0].rec) { U._sofaSeat = sofa.seats[0]; U._sofaSeats = sofa.seats.slice(); }
         const ctT = sofaT - sB * 1.02;
         const cp = F.P(sofaD, ctT);
         B.furn("coffee", cp.x, cp.z, F.yaw(0, -sB), { len: Math.min(1.1, len - 0.4), deep: 0.55 });
@@ -906,9 +906,9 @@
      some with people in it and if those people have a gun they should
      threaten you when you break in."
 
-     A lived-in flat has its tenant home by a roll of the flat (a family or
-     an old man is in more than a student is): on the sofa by day (on his
-     feet in the living room in a flat with no sofa), in bed at night. Some
+     A lived-in flat has its people home by their own hours (city/residents.js):
+     on the sofa (on his feet in the living room where it has no place for
+     him), at the table, in bed at night, out by day if they work. Some
      tenants keep a pistol (a dealer always does). It rides in his belt.
      When he is up and when he is in bed is his own bedtime (city/household.js).
 
@@ -923,43 +923,57 @@
   const GUN_ODDS = { tidy: 0.25, messy: 0.35, family: 0.25, elder: 0.3, dealer: 1, student: 0.1 };
   /* IS HE IN, asked before the floor is fitted (city/household.js: his windows
      have to know it from across the street). bx, bz: the building in the world.
-     The roll has the building in it: it was the flat's number and storey alone,
-     so 3B was in, or out, in every block there is, and two equal blocks side by
-     side would have lit the same windows. x, z: this flat, for his bedtime.
+     x, z: this flat, as a place of its own (his seat, his window).
      null: not a tenant's flat (the home for sale or yours, a guest room). */
   CBZ.fitoutTenancy = function (bx, bz, U) {
-    if (!U || U.home || U.hotel || U.playerTenant) return null;
+    if (!U || U.home || U.playerTenant) return null;
     const plan = U.plan || CBZ.fitoutUnitPlan(U, 0); if (!plan) return null;
-    const a = bx * 0.731 + (U.n | 0) * 7.1, b = bz * 0.397 + (U.floor | 0) * 3.3;
-    return { vacant: plan.tenant === "vacant", in: plan.tenant !== "vacant" && !(CBZ.cityNeighbours && CBZ.cityNeighbours.gone(U.id)) && H(a, b + 31, 0x40E) < (HOME_ODDS[plan.tenant] || 0.6),
-      armed: H(a, b + 37, 0x60A) < (GUN_ODDS[plan.tenant] || 0.2), x: bx + (U.x0 + U.x1) / 2 + (U.floor | 0) * 311, z: bz + (U.z0 + U.z1) / 2 + (U.floor | 0) * 173 };
+    const a = bx * 0.731 + (U.n | 0) * 7.1, b = bz * 0.397 + (U.floor | 0) * 3.3, x = bx + (U.x0 + U.x1) / 2 + (U.floor | 0) * 311, z = bz + (U.z0 + U.z1) / 2 + (U.floor | 0) * 173;
+    const RS = CBZ.residents, vacant = plan.tenant === "vacant", dead = function () { return !!(CBZ.cityNeighbours && CBZ.cityNeighbours.gone(U.id)); };
+    // h: who lives there, and in and up are asked of them, now (city/residents.js)
+    const T = { vacant: vacant, armed: H(a, b + 37, 0x60A) < (GUN_ODDS[plan.tenant] || 0.2), x: x, z: z, h: RS && !vacant ? RS.unit(bx, bz, U, U.hotel ? { kind: "room" } : null) : null }, by = !vacant && H(a, b + 31, 0x40E) < (HOME_ODDS[plan.tenant] || 0.6);
+    Object.defineProperty(T, "in", { enumerable: true, get: function () { return vacant || dead() ? false : T.h ? RS.homeAt(T.h) : by; } });
+    Object.defineProperty(T, "up", { enumerable: true, get: function () { return vacant || dead() ? false : T.h ? RS.upAt(T.h) : by && !(CBZ.household && CBZ.household.abed(x, z)); } });
+    return T;
+  };
+  /* THE PEOPLE OF A HOME, FOR THE ROOMS THEY ARE IN (city/residents.js). me(i, what): what somebody of them is to B.person,
+     and when(): he is there just now: "up" (on the sofa), "eat" (at the table) or "bed". `home` is the ladder's record of
+     the flat or the house; `seats`: does it have a place at a table for him. A child has no gun and challenges nobody. */
+  const folkOf = function (h, home, o) {
+    const RS = CBZ.residents; o = o || {};
+    return {
+      h: h, n: h ? h.n : 0, kids: h ? RS.kids(h) : 0,
+      spec: function (i, what, at) {
+        const w = RS.who(h, i), k = RS.key(h, i), opts = { resident: true, name: w.name || undefined, gender: w.gender, seed: "tenant:" + h.id + (i ? ":" + i : ""), job: i < 10 ? RS.job(k) || undefined : undefined };
+        if (i >= 10) opts.age = w.age; if (o.armed && !i) { opts.armed = true; opts.weapon = "Pistol"; }
+        return Object.assign({ res: k, opts: opts, after: function (ped) { if (CBZ.homeward) CBZ.homeward.dress(ped, k); tenantIn(ped, home); },
+          when: function (p) {
+            if (o.off && o.off()) return false; const b = RS.body(k), mine = p && p.ped && p.ped === b;
+            if (b && !mine) return false; if (!RS.alive(h, i)) return false; const a = RS.at(h, i); if (!a.in) return false;
+            const now = a.bed ? "bed" : a.eat && o.table && o.table(i) ? "eat" : "up"; return now === what;
+          } }, at);
+      } };
   };
   function homeFolk(B, U, F, plan) {
     const T = CBZ.fitoutTenancy(B.ox, B.oz, U);
-    if (!T || !T.in) return;                                               // out
-    const armed = T.armed, HH = CBZ.household;
-    // who he is stays: the same man in the same flat (city/neighbours.js). On some nights the flat beside yours is city/motelnight.js's
-    const NB = CBZ.cityNeighbours, he = NB ? NB.who(B.ox, B.oz, U) : null; if (NB) NB.room(B, U, F, plan);
-    const here = function () { return !(NB && (NB.busy(U.id) || NB.gone(U.id))); }, night = function () { return (CBZ.nightAmount == null ? 0 : CBZ.nightAmount) > 0.45; };
-    const isUp = function () { return here() && (HH ? !HH.abed(T.x, T.z) : !night()); }, isAbed = function () { return here() && (HH ? HH.abed(T.x, T.z) : night()); };
+    if (!T || T.vacant || !T.h) return;
+    // who he is stays: the same people in the same flat. On some nights the flat beside yours is city/motelnight.js's
+    const NB = CBZ.cityNeighbours; if (NB) NB.room(B, U, F, plan);
     const home = {
       id: U.id, x0: B.ox + U.x0, x1: B.ox + U.x1, z0: B.oz + U.z0, z1: B.oz + U.z1, y: B.y0,
       dx: B.ox + U.door.x, dz: B.oz + U.door.z, inX: U.inX, inZ: U.inZ, door: null, warned: false,
     };
-    const opts = { resident: true, armed: armed, weapon: armed ? "Pistol" : null }; if (he) { opts.gender = he.gender; opts.seed = he.seed; if (he.name) opts.name = he.name; }
-    const after = function (ped) { tenantIn(ped, home); };
-    const bed = plan.bed;
-    if (U.bedRec && bed) B.person({ x: bed.x, z: bed.z, face: bed.yaw, bed: U.bedRec, when: isAbed, opts: opts, after: after });
-    const st = U._sofaSeat;
-    if (st && st.rec) { if (B.person({ x: st.x - B.ox, z: st.z - B.oz, face: st.face, seat: st.rec, when: isUp, opts: opts, after: after }) && HH) HH.seated(T.x, T.z); return; }
-    // no sofa: standing in the middle of the flat, facing the way in
-    const L = plan.living;
-    const dd = L ? (L.d0 + L.d1) / 2 : F.D * 0.55, tt = (F.tLo + F.tHi) / 2;
-    for (const off of [0, 0.6, -0.6]) {
-      const p = F.P(dd + off, tt);
-      if (!B.clear(p.x, p.z, 0.35)) continue;
-      if (B.person({ x: p.x, z: p.z, face: F.yaw(-1, 0), when: isUp, opts: opts, after: after }) && HH) HH.seated(T.x, T.z);
-      return;
+    const P = folkOf(T.h, home, { armed: T.armed, off: function () { return !!(NB && (NB.busy(U.id) || NB.gone(U.id)) || U.hotel && CBZ.cityLodgingBedMine && beds.some(function (q) { return CBZ.cityLodgingBedMine(q); })); } });
+    const bed = plan.bed, beds = U.bedRecs || (U.bedRec ? [U.bedRec] : []), S = U._sofaSeats || (U._sofaSeat ? [U._sofaSeat] : []), L = plan.living, stood = [];
+    for (let i = 0; i < P.n; i++) {
+      if (beds[i] && bed) B.person(P.spec(i, "bed", { x: bed.x, z: bed.z, face: bed.yaw, bed: beds[i] }));
+      const st = S[i]; if (st && st.rec) { B.person(P.spec(i, "up", { x: st.x - B.ox, z: st.z - B.oz, face: st.face, seat: st.rec })); continue; }
+      // no place on the sofa: on his feet in the middle of the flat, facing the way in
+      const dd = L ? (L.d0 + L.d1) / 2 : F.D * 0.55, tt = (F.tLo + F.tHi) / 2;
+      for (const off of [0, 0.6, -0.6, 1.2]) {
+        const p = F.P(dd + off, tt); if (!B.clear(p.x, p.z, 0.35) || stood.some(function (q) { return Math.hypot(q.x - p.x, q.z - p.z) < 0.8; })) continue;
+        stood.push(p); B.person(P.spec(i, "up", { x: p.x, z: p.z, face: F.yaw(-1, 0) })); break;
+      }
     }
   }
 
@@ -1304,7 +1318,7 @@
      (d, t) frame every one of them is authored in. */
   CBZ.fitoutProps = { plant: plant, drawTV: drawTV, drawLaptop: drawLaptop,
     frame: frame, fbox: fbox, skinAt: skinAt, kitchen: drawKitchen, toilet: toilet, vanity: vanity,
-    drawUnit: drawUnit, drawHomeUnit: drawHomeUnit, tenantIn: tenantIn,
+    drawUnit: drawUnit, drawHomeUnit: drawHomeUnit, tenantIn: tenantIn, folk: folkOf,
     nightstand: nightstand, tableLamp: tableLamp, frameArt: frameArt, highChair: highChair,
     coat: coat, garment: garment, shoes: shoes, hookRail: hookRail, peg: function (B, x, y, z, nx, nz, len, col) { peg(B, axes(nx, nz), x, y, z, len, col); },
     PAINT: PAINT, ACCENT: ACCENT, SOFA: SOFA, LINEN: LINEN, RUG: RUG, WOOD: WOOD, ART: ART, COATS: COATS };

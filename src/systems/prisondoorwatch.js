@@ -172,6 +172,7 @@
      ========================================================== */
   const CONTROL_S = { cell: 7, gate: 5, armory: 4, staff: 9 };
   const breaches = [];        // live ones
+  if (CBZ.onPrisonDown) CBZ.onPrisonDown(function () { breaches.length = 0; });          // (the jail is taken down: core/prisonlazy.js)
   let seq = 0;
   const log = { opened: 0, breaches: 0, seen: 0, heard: 0, radioed: 0, challenged: 0, asked: 0,
     complied: 0, shutByStaff: 0, offenses: 0, steppedOut: 0, drifted: 0, runners: 0, onHim: 0, keysPulled: 0,

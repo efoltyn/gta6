@@ -2718,7 +2718,8 @@
       if (hide) continue;
       if (!cover && !ud.hairLods0) continue;                 // never touched, nothing to undo
       // an afro stands through any crown: under a hat the base is the curly cut
-      const base = hairPair(m, cover && ud.hairStyle === "afro" && !cover.slice ? "curly" : null);
+      // (and a high ponytail stands where the crown is: under one it is tied at the nape)
+      const base = hairPair(m, cover && !cover.slice ? { afro: "curly", pony: "ponylow", bun: "ponylow" }[ud.hairStyle] : null);
       // Only the LOD on screen is compressed: character.js's setHairLod always
       // goes through headwear.setLod -> fitHair first, which fills the other
       // slot for real before it is ever shown (the hat's far geometry is not

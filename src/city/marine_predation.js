@@ -2041,7 +2041,17 @@
             _t0 = o.x - P.x; _t1 = o.z - P.z;
             if (_t0 * _t0 + _t1 * _t1 > CHUM_R * CHUM_R) continue;
           }
-          if (o.kind === "corpse") { bleedInWater(o.ref, 0.75); continue; }
+          // (a person's open wounds lay their own trail, at the rate they run: systems/gore.js. A body that has run out still smells)
+          const runs = CBZ.bleedOf ? CBZ.bleedOf(o.ref) : null;
+          if (runs && runs.wet) continue;
+          if (o.kind === "corpse") {
+            const now = CBZ.now || 0;
+            if (o.ref._seaDead == null) o.ref._seaDead = now;
+            if (!CBZ.bleedOf) bleedInWater(o.ref, 0.75);
+            else if (now - o.ref._seaDead < 90000) bleedInWater(o.ref, 0.3);        // (a minute and a half, then the sharks have no more reason to stay)
+            continue;
+          }
+          if (CBZ.bleedOf) continue;
           // alive: only a genuinely hurt one bleeds. Same threshold shape
           // swim.js uses on the player — below BLEED_HP of your health you trail.
           const q = o.ref;
@@ -2056,7 +2066,8 @@
     if (list) {
       for (let i = 0; i < list.length; i++) {
         const a = list[i];
-        if (!a || !a.species || !a.species.aquatic || a.external) continue;
+        // (a land animal bleeds here too, once it is dead and in the water)
+        if (!a || !a.species || (!a.species.aquatic && !a.dead) || a.external) continue;
         const p = a.pos || (a.group && a.group.position);
         if (!p) continue;
         if (P) {
@@ -2118,11 +2129,11 @@
     const P = CBZ.player;
     if (P && !P.dead && pp && (CBZ.citySwimming ? CBZ.citySwimming() : P._swim) &&
         Math.hypot(pp.x - g.x, pp.z - g.z) < R) return true;
-    const bots = CBZ.bots;
+    const bots = CBZ.sharkSwimmers ? CBZ.sharkSwimmers() : null;
     if (bots) {
       for (let i = 0; i < bots.length; i++) {
         const b = bots[i];
-        if (b && !b.dead && b.swim && b.pos && Math.hypot(b.pos.x - g.x, b.pos.z - g.z) < R) return true;
+        if (b && !b.dead && b.pos && Math.hypot(b.pos.x - g.x, b.pos.z - g.z) < R) return true;
       }
     }
     return false;

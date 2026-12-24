@@ -711,7 +711,9 @@
     CBZ.cityStaffVenue("boatyard", { stations: 1, note: "the sales desk" });
     brokerPost = CBZ.cityStaffPost({
       venue: "boatyard", id: "boatyard:broker", job: "yacht broker", archetype: "professional",
-      x: d.x, z: d.z - 1.4, face: 0, pose: "table",
+      x: d.x, z: CBZ.frontier ? d.z : d.z - 1.4, face: 0, pose: CBZ.frontier ? null : "table",
+      // (Frontier has two harbours and one firm: he stands in the hut that is nearer to you, half a map from the other)
+      at: CBZ.frontier ? function () { return deskPoint() || d; } : null,
       adopt: findMarinaBroker,
       opts: { wealth: 0.95, aggr: 0.04 },
     });

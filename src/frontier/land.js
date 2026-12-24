@@ -191,7 +191,7 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
     // (THE LAND IS WHAT EVERYTHING LIES ON: streets six centimetres over it, yards, the painted ground of a base four and a half.
     //  It is pushed back in depth as Gang City's is, city/continent.js, and whatever lies on it wins at any distance)
     const m=new THREE.MeshLambertMaterial(Object.assign({vertexColors:true,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:8},opts));
-    m.name="frontier-land";m.userData.soft=soft;
+    m.name="frontier-land";m.userData.soft=soft;(F.landMats||(F.landMats=[])).push(m);
     m.userData._cbzFogScaled=true;return F.highAir(m,sh=>{
       if(sh.vertexShader.indexOf("#include <project_vertex>")<0||sh.fragmentShader.indexOf("#include <color_fragment>")<0)return;
       sh.uniforms.uLandN={value:F.landNoise()};if(F.farRoadsU)Object.assign(sh.uniforms,F.farRoadsU());{const q=F.cliff;sh.uniforms.uCliff={value:new THREE.Vector3(q?q.x:0,q?q.z:0,q?q.reach:1)};sh.uniforms.uCliffC={value:q?new THREE.Vector3(...q.tint):new THREE.Vector3(1,1,1)};}
@@ -215,7 +215,7 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
       // (outside the belt whatever stands there, a dune or a mesa, is haze at that distance)
       let mid=1e9;for(let i=1;i<a.length;i+=3)mid=Math.min(mid,axis(a[i-1],a[i+1]));
       if(mid>=BELT){low.push(o);continue;}
-      high++;const k=Math.floor((s.center.x+8000)/1600)+","+Math.floor((s.center.z+8000)/1200);B.has(k)?B.get(k).push(o):B.set(k,[o]);
+      high++;const k=Math.floor((s.center.x+8000)/1600)+","+Math.floor((s.center.z+8000)/1200)+m.material.uuid;B.has(k)?B.get(k).push(o):B.set(k,[o]);
     }
     if(!high)return{low,high,blocks:0};
     for(const L of B.values()){
@@ -427,9 +427,12 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
   F.townGroundSteps=function*(root,lay){const {ribbon,patch}=F.layGround;
     const D=lay.def,surf=D.surface||{street:"dirt",yard:"gravel"};
     // side streets first, the main one over their mouths
-    const by={};for(const l of lay.lanes)if(!l.main)(by[l.surf||surf.street]||(by[l.surf||surf.street]=[])).push({pts:l.pts,half:l.half,fade0:.5,fade1:7});
+    // (a lane runs out into the grass over some metres; asphalt between kerbs ends where it ends. Dawn Avenue's last nine metres
+    //  were grass with a yellow line on it)
+    const paved=k=>/^(avenue|slum|setts|tarmac)$/.test(k);
+    const by={};for(const l of lay.lanes)if(!l.main)(by[l.surf||surf.street]||(by[l.surf||surf.street]=[])).push({pts:l.pts,half:l.half,fade0:paved(l.surf||surf.street)?.05:.5,fade1:paved(l.surf||surf.street)?.05:7});
     for(const k in by)yield* ribbon(root,by[k],k,1);
-    yield* ribbon(root,lay.lanes.filter(l=>l.main).map(l=>({pts:l.pts,half:l.half,fade0:2,fade1:9})),surf.street,2);
+    yield* ribbon(root,lay.lanes.filter(l=>l.main).map(l=>({pts:l.pts,half:l.half,fade0:paved(surf.street)?.05:2,fade1:paved(surf.street)?.05:9})),surf.street,2);
     const {yards,list}=yardsOf(lay);
     for(const k in yards)yield* patch(root,yards[k],k);
     yield* patch(root,list,surf.yard);

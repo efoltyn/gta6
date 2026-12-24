@@ -3,7 +3,7 @@
      F.harbour(K, A, town, lay)   called by dress.js inside the town's parcel: the
                                   quay edge along the bay, the piers and what is
                                   tied to them
-     F.ports()                    [{ town, name, x, z, piers: [{ x, z, dx, dz, len, w }], quay, sea }]: where a boat can lie, in the
+     F.havens()                  [{ town, name, x, z, piers: [{ x, z, dx, dz, len, w }], quay, sea }]: where a boat can lie, in the
                                   world's metres; a pier runs from its foot (x, z) out along (dx, dz); sea: open water before it
      F.lighthouse(A, town, at)    stands with the town, seen from far off; its
                                   beam goes round after dark                     */
@@ -12,7 +12,7 @@
   const F=C&&C.frontier;
   if(!F)return;
   let PORTS=null;
-  F.ports=()=>{
+  F.havens=()=>{
     if(PORTS)return PORTS;if(!F.layoutOf)return[];const L=[];
     F.places.forEach(([,X,Z],i)=>{const D=(F.layoutOf(i)||{}).def;if(!D||!D.piers&&!D.port)return;
       const piers=(D.piers||[]).map(([x,z,dx,dz,len,w])=>({x:X+x,z:Z+z,dx,dz,len,w:w||3})),q=D.port&&F.portPlan?{x:X+D.port.x,z:Z+D.port.z+F.portPlan.quay,len:F.portPlan.w*2}:null,o=q||piers[0];

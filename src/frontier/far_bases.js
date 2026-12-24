@@ -1,4 +1,4 @@
-/* THE TWO FORTS FROM AFAR: Fort Brandt and Fort Adar.
+/* THE TWO FORTS FROM AFAR, Fort Brandt and Fort Adar, AND THE AIRPORTS (airports.js F.farPlans: the same few words).
 
    Eli, in a plane: "I never want to see shit spawn in view." A fort is built when one comes near (core/citystream.js) and drawn
    inside the ring of core/farcull.js: on a phone its ground, half a kilometre square, came at 2040 m and its houses at 1770 to
@@ -16,9 +16,9 @@
   const NEAR=320,forts=()=>{const L=[],a=F.adar,b=C.fortPlanBase;
     if(b&&b.plan&&F.reserved)L.push({id:"brandt",X:-3160,Z:-2350,P:b.plan,dirt:0x6b5d44,at:b.center});
     if(a&&a.plan)L.push({id:"adar",X:a.center.x,Z:a.center.z,P:a.plan,dirt:0xb39768,berm:7});
-    for(const f of L)if(f.at){f.X=f.at.x;f.Z=f.at.z;}return L;};
+    for(const f of L)if(f.at){f.X=f.at.x;f.Z=f.at.z;}return L.concat(F.farPlans||[]);};
   // the paint of the real ones, as the lights get it (basekit.js SURF, and what its walls and roofs come to over their whole face)
-  const G={grass:0x5e6b3a,runway:0x383b3e,taxi:0x37393b,road:0x3f4245,apron:0x8d8a82,hardstand:0x868377,lot:0x404346,gravel:0x857c69,track:0x7b705a,concrete:0x9a978e},ORDER=["track","gravel","grass","concrete","lot","hardstand","road","apron","taxi","runway"];
+  const G={grass:0x5e6b3a,runway:0x383b3e,taxi:0x37393b,road:0x3f4245,apron:0x8d8a82,hardstand:0x868377,lot:0x404346,gravel:0x857c69,track:0x7b705a,concrete:0x9a978e,mark:0xc9cac4},ORDER=["track","gravel","grass","concrete","lot","hardstand","road","apron","taxi","runway","mark"];
   const DARK=0x33373a,MOUTH=0x565a5b;                                       // (in the shade of an open front; a hangar's is lit from within)
 
   function shape(f){
@@ -50,6 +50,9 @@
     const flat=pos.length/9;
 
     const K={
+      terminal:b=>{const L=[[-b.d/2,0]];for(let i=0;i<=8;i++){const t=i/8;L.push([-b.d/2+b.d*t,9.3+2.9*Math.sin(Math.PI*t)]);}L.push([b.d/2,0]);body(b.x,b.z,-Math.PI/2,L,b.w,0x5c6268,0x6b7780,0x848078);},
+      hangarside:b=>body(b.x,b.z,Math.PI,vault(b.w-1.4,b.h*.45,b.h*.55,8),b.d-1.6,0x777d84,0x7b8178,MOUTH),
+      flat:b=>box(b.x,b.z,0,b.w-1,b.d-1,0,b.h,0x6c6d6c,0x7d858c),
       hangar:b=>body(b.x,b.z,b.yaw,vault(b.w-1.4,6.6,7.9,8),b.d-1.6,0x777d84,0x7b8178,MOUTH),
       has:b=>body(b.x,b.z,b.yaw,vault((b.inner||b.w-6)+1,9.3,0,8),b.d-1,0x7d7a72,0x807d74,MOUTH),
       tower:b=>{const h=b.h||24;box(b.x,b.z,b.yaw,10.4,8.4,0,4,0x6d706e,0x8b8b83);box(b.x,b.z,b.yaw,5,5,4,h,0x8b8b83,0x8b8b83);box(b.x,b.z,b.yaw,7,7,h-.4,h+3.6,0x6d706e,0x4d5557);},
@@ -74,7 +77,7 @@
   F.farBases=A=>{
     if(!window.THREE)return[];
     if(!MAT){MAT=new THREE.MeshLambertMaterial({vertexColors:true,polygonOffset:true,polygonOffsetFactor:.5,polygonOffsetUnits:4});MAT.name="far-bases";if(F.valleyHaze)F.valleyHaze(MAT);}      // (the land is pushed back by 1 and 8: land.js landSkin)
-    L=forts().map(f=>{const m=new THREE.Mesh(shape(f),MAT);m.name="far base, "+f.id;m.position.set(f.X,0,f.Z);m.receiveShadow=false;m.castShadow=false;m.userData.terrain=true;m.raycast=()=>{};m.matrixAutoUpdate=false;m.updateMatrix();A.root.add(m);return{m,f,A};});
+    L=forts().map(f=>{const m=new THREE.Mesh(shape(f),MAT);m.name="far base, "+f.id;m.position.set(f.X,0,f.Z);m.rotation.y=f.yaw||0;m.receiveShadow=false;m.castShadow=false;m.userData.terrain=true;m.raycast=()=>{};m.matrixAutoUpdate=false;m.updateMatrix();A.root.add(m);return{m,f,A};});
     return L;
   };
   // the real one says itself when it is whole (C.fortsWhole: fort_adar.js, city/island_military.js), and stands if it hangs in this world
@@ -83,7 +86,7 @@
   C.onAlways?.(91.9,()=>{
     if(!L.length||n++%6||!C.camera)return;const e=C.camera.position,V=C.sight?C.sight():null,most=!V||V.airborne?1e9:Math.max(1400,V.horizon+180);
     for(const q of L){
-      const f=q.f,dx=Math.max(0,Math.abs(e.x-f.X)-f.P.hx),dz=Math.max(0,Math.abs(e.z-f.Z)-f.P.hz),flat=Math.hypot(dx,dz),d=Math.hypot(flat,e.y);
+      const f=q.f,dx=Math.max(0,Math.abs(e.x-f.X)-(f.ex||f.P.hx)),dz=Math.max(0,Math.abs(e.z-f.Z)-(f.ez||f.P.hz)),flat=Math.hypot(dx,dz),d=Math.hypot(flat,e.y);
       const on=flat<most&&(d>(q.on===false?NEAR+25:NEAR)||!whole(q));q.on=on;q.m.visible=on;
     }
   });

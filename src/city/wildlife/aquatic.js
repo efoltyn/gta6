@@ -179,9 +179,17 @@
       };
       return c;
     }
-    function splitPass(S, N, fields, k) {
+    /* A BODY IS COOKED IN SLICES. The first animal of a kind costs a tenth of a
+       second of this (the mesh, its colour lines, its paint), and a kind that
+       turns up in the middle of play may not take that out of one frame. The
+       slow parts are generators; run() is them in one go, as every build at
+       boot has always been, and CBZ.marineCook(id) is the same in steps. */
+    let due = 0;
+    const late = () => performance.now() > due, more = () => { due = performance.now() + 1.6; };
+    function run(g) { let q; do q = g.next(); while (!q.done); return q.value; }
+    function* splitPass(S, N, fields, k) {
       const n = S.n, f = new Float64Array(n);
-      for (let i = 0; i < n; i++) f[i] = ctxOf(S, N, i, fields).f(k);
+      for (let i = 0; i < n; i++) { f[i] = ctxOf(S, N, i, fields).f(k); if ((i & 7) === 7 && late()) { yield; more(); } }
       const I = S.ix, out = [], E = new Map();
       function crossing(a, b) {
         const key = a < b ? a * 16777216 + b : b * 16777216 + a;
@@ -208,6 +216,7 @@
         return X;
       }
       for (let t = 0; t < I.length; t += 3) {
+        if (t % 96 === 0 && late()) { yield; more(); }
         const a = I[t], b = I[t + 1], c = I[t + 2];
         const fa = f[a], fb = f[b], fc = f[c];
         if (!(isFinite(fa) && isFinite(fb) && isFinite(fc))) { out.push(a, b, c); continue; }
@@ -246,9 +255,11 @@
 
     /* Normals first (on the welded mesh, so a cut line does not crease the
        shading), then the colour lines, then the paint, then the buffers. */
-    function finalize(S, paint, fields) {
+    function finalize(S, paint, fields) { return run(finalizeG(S, paint, fields)); }
+    function* finalizeG(S, paint, fields) {
       const N = normalsOf(S);
-      for (let k = 0; k < fields.length; k++) splitPass(S, N, fields, k);
+      yield;
+      for (let k = 0; k < fields.length; k++) yield* splitPass(S, N, fields, k);
       const n = S.n;
       const pos = new Float32Array(n * 3), nor = new Int8Array(n * 3), col = new Uint8Array(n * 3);
       const spe = new Float32Array(n * 3), mk = new Float32Array(n * 3), sw = new Float32Array(n * 4);
@@ -259,6 +270,7 @@
       }
       const si = maxBone <= 255 ? new Uint8Array(n * 4) : new Uint16Array(n * 4);
       for (let i = 0; i < n; i++) {
+        if ((i & 15) === 15 && late()) { yield; more(); }
         pos[i * 3] = S.p[i * 3]; pos[i * 3 + 1] = S.p[i * 3 + 1]; pos[i * 3 + 2] = S.p[i * 3 + 2];
         const nx = N[i * 3], ny = N[i * 3 + 1], nz = N[i * 3 + 2];
         nor[i * 3] = Math.round((nx < -1 ? -1 : nx > 1 ? 1 : nx) * 127);
@@ -510,7 +522,8 @@
       return [C.b[r], 1];
     }
 
-    function buildSwimmer(spec, lod) {
+    function buildSwimmer(spec, lod) { return run(swimmerG(spec, lod)); }
+    function* swimmerG(spec, lod) {
       let lv = spec.lod[lod];
       if (CBZ.isMobileDevice && lod === 0) {
         lv = Object.assign({}, lv, {
@@ -610,6 +623,7 @@
       const lipDrop = hasMouth ? (mo.lipDrop || 0.0012) * L : 0;
       const chinIn = hasMouth ? (mo.chinInset || 0.0035) * L : 0;
       for (let i = 0; i < nR; i++) {
+        if (late()) { yield; more(); }
         const Ri = R[i], a = alphaAt(Ri.s);
         const U = new Array(M), D = new Array(M);
         for (let j = 0; j < M; j++) {
@@ -679,8 +693,10 @@
 
       // ---- the mouth: cavity, gums, teeth ----------------------------------
       let mouthInfo = null;
+      yield;
       if (hasMouth) mouthInfo = buildMouth(S, spec, lv, R, up, lo, iF, iC, mL, chain);
       // ---- eyes -------------------------------------------------------------
+      yield;
       if (EY) for (let e = 0; e < 2; e++) buildEye(S, spec, EY[e], spec.eye.fixed ? B.head : (e === 0 ? B.eyeR : B.eyeL), lv);
       // ---- fins -------------------------------------------------------------
       const finInfo = {};
@@ -689,12 +705,13 @@
         if (fins[f].lodMax != null && lod > fins[f].lodMax) continue;     // finlets: near only
         const fi = buildFin(S, spec, PF, fins[f], lv, chain, f + 1);
         if (fi) finInfo[fins[f].name] = fi;
+        yield;
       }
       // ---- species extras (tubercles, baleen, ...) ---------------------------
       if (spec.extras) spec.extras(S, { spec: spec, lv: lv, R: R, PF: PF, chain: chain, sectionAt: function (s) { return sectionAt(spec, PF, s); }, ringPoint: ringPoint, ringNormal: ringNormal, mouth: mouthInfo, TAG: TAG, dome: dome, chainWeights: chainWeights, B: spec.boneIx });
 
       S.lod = lod;
-      const geo = finalize(S, spec.paint, spec.fields || []);
+      const geo = yield* finalizeG(S, spec.paint, spec.fields || []);
       return { geo: geo, mouth: mouthInfo, fins: finInfo, eyes: EY, stations: R.length, M: M };
     }
 
@@ -1175,7 +1192,8 @@
 
     /* ---- A SPECIES TEMPLATE: skeleton, geometry per LOD, the published
        measurements. Built once per species spec and shared by every animal. */
-    function template(spec) {
+    function template(spec) { return spec._tpl || run(templateG(spec)); }
+    function* templateG(spec) {
       if (spec._tpl) return spec._tpl;
       const L = spec.L, PF = makeProfile(spec);
       const sec = function (s) { return sectionAt(spec, PF, s); };
@@ -1230,7 +1248,8 @@
       const geo = [], info = [];
       const lodCount = CBZ.isMobileDevice ? 1 : spec.lod.length;
       for (let l = 0; l < lodCount; l++) {
-        const r = buildSwimmer(spec, l);
+        const r = yield* swimmerG(spec, l);
+        if (spec._tpl) return spec._tpl;             // (somebody needed it whole meanwhile)
         geo.push(r.geo); info.push(r);
       }
       const hi = info[0];
@@ -1373,7 +1392,7 @@
       TAG: TAG, curve: curve, fbm: fbm, vn: vn, worley: worley, hexc: hexc, mixc: mixc, mulc: mulc, mix: mix, sm: sm, cl: cl,
       nrm3: nrm3, crs: crs, sub3: sub3, dt3: dt3, Store: Store, finalize: finalize, material: material,
       buildSwimmer: buildSwimmer, sectionAt: sectionAt, ringPoint: ringPoint, ringNormal: ringNormal,
-      makeProfile: makeProfile, chainWeights: chainWeights, buildFin: buildFin, buildEye: buildEye,
+      makeProfile: makeProfile, chainWeights: chainWeights, templateG: templateG, buildFin: buildFin, buildEye: buildEye,
       eyeCentres: eyeCentres, scaleW: scale, finOrigin: finOrigin, template: template, instance: instance,
       retemplate: retemplate, finGeometry: finGeometry,
     };
@@ -1520,11 +1539,24 @@
   }
 
   /* ---- the species' body, as built for every individual ------------------ */
+  let asked = null;                                  // (marineCook asks a species which body it wears)
   function marineBuild(spec) {
+    if (asked) { asked.push(spec); throw asked; }
     const tpl = MB.template(spec);
     return MB.instance(tpl);
   }
   CBZ.marineBodyKit = MB;
+  /* CBZ.marineCook(id) -> a generator to be stepped some milliseconds a frame,
+     or null when the kind's body is already there (or is not one of these). */
+  CBZ.marineCook = function (id) {
+    const sp = CBZ.WILDLIFE_SPECIES && CBZ.WILDLIFE_SPECIES[id];
+    if (!sp || !sp.build) return null;
+    let L = [];
+    if (id === "orca" && CBZ.marineOrca) L = CBZ.marineOrca.specs();
+    else { asked = L; try { sp.build({}); } catch (e) { if (e !== L) { asked = null; return null; } } asked = null; }
+    L = L.filter(function (q) { return !q._tpl; });
+    return L.length ? (function* () { for (const q of L) yield* MB.templateG(q); })() : null;
+  };
 
   /* ============================================================
      GREAT WHITE SHARK — Carcharodon carcharias.
@@ -2430,6 +2462,7 @@
       };
       return g;
     },
+    specs: function () { return [ORCA_COW, ORCA_BULL]; },
     retemplate: function (g, sex) { return MB.retemplate(g, sex === "bull" ? ORCA_BULL : ORCA_COW); },
     finGeometry: function (sex) {
       return MB.finGeometry(sex === "bull" ? ORCA_BULL : ORCA_COW, "dorsal1", function () { return [1, 1, 1, 0.5]; });

@@ -12,7 +12,7 @@ const load = (f) => { try { vm.runInThisContext(fs.readFileSync(R + f, "utf8"), 
 const cm = (c) => new THREE.MeshLambertMaterial({ color: c }), any = () => ({ add() {}, box() {}, put() {} });
 const C = globalThis.CBZ = { CONFIG: {}, deviceClass: "desktop", cmat: cm, mat: cm, colliders: [], platforms: [], updaters: [], scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), onUpdate() {}, onAlways() {}, addLandmass() {}, game: { mode: "city" }, qScale: () => 1, cityPools: any(), flags: null };
 const page = fs.readFileSync(R + "index.html", "utf8"), listed = [...new Set([...page.matchAll(/<script src="(src\/[^"?]+)/g)].map((m) => m[1]))];
-load("src/config.js"); for (const f of listed) if (/src\/(core\/seed|world\/(hull_loft|water_hulls|water_stability|water_spec)|city\/(economy|yachts))\.js/.test(f)) load(f);
+load("src/config.js"); for (const f of listed) if (/src\/(core\/seed|world\/(hull_loft|water_hulls|water_stability|water_spec)|city\/(economy|yachts|ferry_hull))\.js/.test(f)) load(f);
 const MH = C.marineHulls, out = {}; for (const key of MH.keys()) {
   let g; try { g = MH.build(key); } catch (e) { console.log(key + ": " + e.stack.split("\n").slice(0, 2).join(" ")); continue; } if (!g) continue;
   const loa = MH.get(key).spec.loa, cell = loa * (loa < 9 ? 0.06 : loa < 30 ? 0.042 : 0.026), cut = -0.3, T = []; g.updateMatrixWorld(true);

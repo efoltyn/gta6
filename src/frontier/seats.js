@@ -16,7 +16,7 @@
   "use strict";
   const F=C&&C.frontier;if(!F||!F.places||!F.realm)return;
   const HW=30,HD=26,EDGE=6,FRONT=-1,WHITE=0xf1ece1,hyp=Math.hypot,g=C.game||{};                                 // half its ground; from there to the asphalt; the front wall, the same for all three
-  const AT=[null,[2443,-782,-1,0],[43,-2960,-1,0],[-2357,-760,-1,0],[60,1943,0,-1],[4862,1857,0,1],[-2357,-2822,-1,0],[2443,1840,-1,0],[2262,-2943,0,1],[1260,-2857,0,-1],[2357,540,1,0],[1068,1943,0,-1],[-2357,1840,-1,0],[-2443,662,1,0],[-98,557,0,1],[-1120,-2857,0,-1]];
+  const AT=[null,[2443,-782,-1,0],[43,-2960,-1,0],[-2357,-760,-1,0],[60,1943,0,-1],[4862,1857,0,1],[-2357,-2822,-1,0],[2443,1840,-1,0],[2262,-2943,0,1],[1260,-2857,0,-1],[2357,540,1,0],[1068,1943,0,-1],[-2357,1840,-1,0],[-2443,662,1,0],[-98,557,0,1],[-1120,-2857,0,-1],[6060,-1192,0,1]];
   const SIZE=[null,{w:12,d:11,st:1,fh:3.6,style:"greekrev",pole:8.5},{w:20,d:15,st:2,fh:3.8,style:"greekrev",pole:11},{w:34,d:17,st:2,fh:4.2,style:"plantation",pole:14}];
   const S=F.seats=AT.map((q,i)=>q&&F.places[i]?{i,x:q[0],z:q[1],nx:q[2],nz:q[3],ry:Math.atan2(q[2],q[3]),lot:null,job:null,desk:null}:null);
   for(const s of S)if(s&&F.reserved)F.reserved.push({id:"seat-"+s.i,kind:"seat",name:"The house of "+F.realm.short(s.i),x:s.x,z:s.z,r:42,flat:42});

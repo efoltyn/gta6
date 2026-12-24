@@ -712,7 +712,6 @@
       if (g.index) g.index._cbzUploaded = false;
     });
   }
-  CBZ.releaseGPU = releaseGPU;
   function removeFrom(arr, list) {
     if (!arr || !list || !list.length) return;
     const drop = new Set(list);
@@ -1101,6 +1100,34 @@
   /* FREE a far job: everything it made goes, and it is queued to run again.
      Materials are left alone (they are cached and shared across builds). */
   function childrenOf(job) { const out = []; for (const j of jobs) if (j.parent === job) out.push(j); return out; }
+  function offCard(o, owner, deadObjs, texDone) {
+    o.traverse(function (c) {
+      deadObjs.add(c);
+      const g = c.geometry;
+      // (the merged blocks of a freed district are his own and dead: the card gives them up at once)
+      if (g && g.dispose && !g._shared && !(g.userData && g.userData._shared)) { if (g._evictable && CBZ.geoGone) CBZ.geoGone(g); else g.dispose(); }
+      const mats = c.material ? (Array.isArray(c.material) ? c.material : [c.material]) : null;
+      if (mats) for (const m of mats) {
+        if (!m) continue;
+        const opts = { shared: true, owner: m._shared ? null : owner };
+        for (const k in m) {
+          const t = m[k];
+          if (!t || !t.isTexture || texDone.has(t)) continue;
+          texDone.add(t);
+          if (CBZ.texDisposable && CBZ.texDisposable(t, opts)) CBZ.texDispose(t, { own: !!opts.owner && t._cbzOwner === owner });
+        }
+      }
+    });
+  }
+  /* THE SAME FOR WHAT IS NO JOB OF OURS (core/prisonlazy.js: the jail): whose lists it grew
+     (hooks, buses), and one of its things off the scene, off the card and out of memory. */
+  CBZ.streamLists = function () { return { hooks: busHooks, buses: moduleBuses }; };
+  CBZ.freeTree = function (o, owner, dead, tex) {
+    if (CBZ.farcullForget) { try { CBZ.farcullForget(o); } catch (e) {} }
+    if (CBZ.batchForgetUnder) { try { CBZ.batchForgetUnder(o); } catch (e) {} }
+    if (o.parent) o.parent.remove(o);
+    offCard(o, owner, dead, tex); return letGo(o);
+  };
   function freeJob(job) { return inBatch(freeOne, job); }
   function freeOne(job) {
     job._back = null; job._backDone = false;
@@ -1138,23 +1165,7 @@
       if (CBZ.farcullForget) { try { CBZ.farcullForget(it.o); } catch (e) {} }
       if (CBZ.batchForgetUnder) { try { CBZ.batchForgetUnder(it.o); } catch (e) {} }
       if (it.o.parent) it.o.parent.remove(it.o);
-      it.o.traverse(function (c) {
-        deadObjs.add(c);
-        const g = c.geometry;
-        // (the merged blocks of a freed district are his own and dead: the card gives them up at once)
-        if (g && g.dispose && !g._shared && !(g.userData && g.userData._shared)) { if (g._evictable && CBZ.geoGone) CBZ.geoGone(g); else g.dispose(); }
-        const mats = c.material ? (Array.isArray(c.material) ? c.material : [c.material]) : null;
-        if (mats) for (const m of mats) {
-          if (!m) continue;
-          const opts = { shared: true, owner: m._shared ? null : job };
-          for (const k in m) {
-            const t = m[k];
-            if (!t || !t.isTexture || texDone.has(t)) continue;
-            texDone.add(t);
-            if (CBZ.texDisposable && CBZ.texDisposable(t, opts)) CBZ.texDispose(t, { own: !!opts.owner && t._cbzOwner === job });
-          }
-        }
-      });
+      offCard(it.o, job, deadObjs, texDone);
     }
     if (deadObjs.size) {
       const root = cityRoot();

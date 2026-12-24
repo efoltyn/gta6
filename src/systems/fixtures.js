@@ -97,6 +97,7 @@
   }
 
   const rigs = [];
+  if (CBZ.streamBus) CBZ.streamBus(rigs, "fixtureRigs");
 
   function rig(id, spec) {
     spec = spec || {};

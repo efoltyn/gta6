@@ -109,9 +109,8 @@
         { id: "CHR-2", num: "2", lx: 0 },
         { id: "CHR-3", num: "3", lx: 68 },
       ],
-      // ONE airliner sits on the ramp; the other two stands stay open so the
-      // scheduled flights have somewhere to park when they arrive.
-      parked: ["CHR-1"],
+      // (all three stands are the timetable's: systems/airline.js)
+      parked: [],
       jets: [{ lx: 135, lz: 160, heading: -Math.PI / 2 + 0.15 }, { lx: 163, lz: 172, heading: -Math.PI / 2 - 0.2 }],
       aprons: [{ x0: -125, z0: 106.5, x1: 190, z1: 210 }],
       paved: [
@@ -160,7 +159,7 @@
       road: { x: CH_X, z: CH_Z + CH_HZ },
     }]);
     yield;
-    if (ap) ap.hub = false;
+    if (ap) { ap.hub = false; ap.busy = true; }
     /* THE LAST 35 m INTO TOWN. The field's road ends on the town's rect edge
        (the plug above), but the town's streets end with its grid: its
        southmost street is 35 m inside that edge (centreline CH_Z + 85, read

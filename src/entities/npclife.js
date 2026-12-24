@@ -652,6 +652,12 @@
     return true;
   }
 
+  // somebody has walked aboard by himself (city/island_airport.js cityEmplane): he goes where this cabin goes
+  function cabinTake(c, a) {
+    if (!c || !a) return; const e = cabinEntry(c); if (e.occupants.indexOf(a) >= 0) return;
+    a._aircraftCabin = e; a._aircraftCabinSpawned = true; a._aircraftSeat = -1; e.occupants.push(a);
+  }
+
   function pruneCabins(live) {
     for (let i = assignedCabins.length - 1; i >= 0; i--) {
       const e = assignedCabins[i];
@@ -782,7 +788,7 @@
     definePopulation: definePopulation,
     removePopulation: removePopulation,
     syncAttached: syncAttached,
-    populateAircraftCabins: populateAircraftCabins,
+    populateAircraftCabins: populateAircraftCabins, cabinTake: cabinTake,
     resetCity: resetCity,
     stats: function () {
       let seats = 0;

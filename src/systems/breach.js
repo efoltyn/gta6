@@ -306,6 +306,7 @@
      ====================================================================== */
   const TARGETS = [];
   const TARGET_PAID = new Map();                 // def -> kg paid so far
+  if (CBZ.streamBus) CBZ.streamBus(TARGETS, "breachTargets");
   CBZ.registerBreachTarget = function (def) {
     if (!def || !def.at || typeof def.defeat !== "function") return null;
     def.reach = def.reach > 0 ? def.reach : 2.2;

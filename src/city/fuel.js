@@ -322,8 +322,8 @@
         const P = CBZ.player;
         if (!P || !P.driving || !P._vehicle) return null;   // pull IN to the forecourt
         const car = P._vehicle;
-        if (car._playerCarFeel && car._playerCarFeel.class === "marine") return null;
-        const lot = nearestPump(px, pz);
+        // (a boat fills at a pier: src/frontier/marina.js)
+        const lot = car._playerCarFeel && car._playerCarFeel.class === "marine" ? (CBZ.frontier && CBZ.frontier.marinaPump ? CBZ.frontier.marinaPump(px, pz, 12) : null) : nearestPump(px, pz);
         if (!lot) return null;
         const f = CBZ.vehicleFuel(car);
         if (!f || f.frac >= 0.999) return null;             // already brimmed: no prompt

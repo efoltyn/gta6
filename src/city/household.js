@@ -13,13 +13,13 @@
    A FLAT in a block is the same (CBZ.fitoutTenancy says whether its tenant is
    in): its own windows, its own dark. The corridor, the lobby, the laundry and
    the shop below keep their lights.
-   A roll of the house and the night. They go to bed between nine and half
-   past twelve, one in twelve sits up till past two, one in twenty-five
-   does not sleep at all, and they are up again between half past five and half
-   past seven. No list, no bodies: the fit-out
-   (city/fitout_house.js) puts the person it finds here on the sofa or in the
-   bed when you come near, and systems/nightsight.js asks the same people
-   whether the light is on when you stand in the room.
+   WHO THEY ARE and what hours they keep is city/residents.js: this asks them.
+   Somebody is in if one of them is, and up if one of them is awake; whoever is
+   dead, or is seen somewhere else, is not. No bodies here: the fit-out
+   (city/fitout_house.js) puts the people it finds there on the sofa, at the
+   table or in the bed when you come near, and systems/nightsight.js asks the
+   same people whether the light is on when you stand in the room. A place
+   nobody is written down for has a roll of the house and the night.
 
    WHAT IT MOVES: the painted rooms behind a house's windows
    (city/interiorlight.js cityInteriorGlowLamp) and the light of a fitted
@@ -47,8 +47,10 @@
   function night() { return CBZ.dayCount ? CBZ.dayCount() | 0 : 0; }        // (turns at six in the morning: one night is one number)
   const IN = 0.8, IN_DAY = 0.55;
   function roll(x, z, k) { return h01(Math.round(x), Math.round(z), k + night() * 7.31); }
-  function bedtime(x, z) { const r = roll(x, z, 2); return r < 0.04 ? 40 : r < 0.12 ? 26 + roll(x, z, 3) : 21 + 3.5 * roll(x, z, 3); }      // (40: not tonight)
-  function rises(x, z) { return 5.5 + 2 * h01(Math.round(x), Math.round(z), 4); }
+  // the household in the house that stands there (city/residents.js), or null
+  function folk(x, z) { const R = CBZ.residents; if (!R || painted.has(key(x, z))) return null; const L = R.of(x, z); for (let i = 0; i < L.length; i++) if (L[i].kind === "house" || L[i].kind === "over") return L[i]; return null; }
+  function bedtime(x, z) { const f = folk(x, z); if (f) return CBZ.residents.bedtime(f); const r = roll(x, z, 2); return r < 0.04 ? 40 : r < 0.12 ? 26 + roll(x, z, 3) : 21 + 3.5 * roll(x, z, 3); }      // (40: not tonight)
+  function rises(x, z) { const f = folk(x, z); if (f) return CBZ.residents.rises(f); return 5.5 + 2 * h01(Math.round(x), Math.round(z), 4); }
   function abed(x, z, h) { const t = h < 12 ? h + 24 : h; return t >= bedtime(x, z) && !(h < 12 && h >= rises(x, z)); }
   /* A HOUSE THAT WAS PAINTED A MOMENT AGO (a metro suburb's: city/house_metro.js)
      has the household its painting had: one roll, up while it is under the share
@@ -56,13 +58,13 @@
      house is still lit when you have walked up to it. */
   const painted = new Map();
   function paintedUp(u, h) { return u < share(h) / 0.6 && !(h >= 9 && h < 17 && u >= IN_DAY); }
-  function home(x, z, h) { if (CBZ.residents && CBZ.residents.empty(x, z)) return false; if (h == null) h = hour(); const u = painted.get(key(x, z)); if (u != null) return u < (h >= 9 && h < 17 ? IN_DAY : 0.52 / 0.6); return roll(x, z, 1) < (h >= 9 && h < 17 ? IN_DAY : IN); }
+  function home(x, z, h) { const f = folk(x, z); if (f) return CBZ.residents.homeAt(f, h); if (CBZ.residents && CBZ.residents.empty(x, z)) return false; if (h == null) h = hour(); const u = painted.get(key(x, z)); if (u != null) return u < (h >= 9 && h < 17 ? IN_DAY : 0.52 / 0.6); return roll(x, z, 1) < (h >= 9 && h < 17 ? IN_DAY : IN); }
   // somebody has been woken (glass below him, city/shopnight.js): his light is on for so long
   const woke = new Map();
   function wake(x, z, secs) { woke.set(key(x, z), (CBZ.now || 0) + (secs || 120) * 1000); }
   function awake(x, z) { if (!woke.size) return false; const k = key(x, z), t = woke.get(k); if (t == null) return false; const n = CBZ.now || 0; if (n < t && t - n < 1e7) return true; woke.delete(k); return false; }
-  function up(x, z, h) { if (CBZ.residents && CBZ.residents.empty(x, z)) return false; if (h == null) { h = hour(); if (awake(x, z)) return true; } const u = painted.get(key(x, z)); if (u != null) return paintedUp(u, h); return home(x, z, h) && !abed(x, z, h); }
-  function asleep(x, z, h) { if (h == null) h = hour(); if (painted.has(key(x, z))) return home(x, z, h) && !up(x, z, h); return home(x, z, h) && abed(x, z, h); }
+  function up(x, z, h) { const f = folk(x, z); if (f && h == null && awake(x, z)) return CBZ.residents.homeAt(f); if (f) return CBZ.residents.upAt(f, h); if (CBZ.residents && CBZ.residents.empty(x, z)) return false; if (h == null) { h = hour(); if (awake(x, z)) return true; } const u = painted.get(key(x, z)); if (u != null) return paintedUp(u, h); return home(x, z, h) && !abed(x, z, h); }
+  function asleep(x, z, h) { const f = folk(x, z); if (f) return home(x, z, h) && !up(x, z, h); if (h == null) h = hour(); if (painted.has(key(x, z))) return home(x, z, h) && !up(x, z, h); return home(x, z, h) && abed(x, z, h); }
 
   /* THE FAR CITY'S HOMES are painted (city/metro_fabric.js, and their dots,
      core/lodlights.js) and have no household, only a share of windows lit:
@@ -96,7 +98,7 @@
     if (NS.someoneUp(l)) { const q = seats.get(k); if (q) q.came = true; return true; }
     if (NS.yours(l)) return youIn(l);
     if (b.home && b.home.vacant) return false;                     // (to let: city/landlady.js)
-    if (gone(k, b, null)) return false;
+    if (!folk(c.x, c.z) && gone(k, b, null)) return false;
     return up(c.x, c.z);
   }
   /* A SHOP. Its light is on while somebody stands behind the counter, and goes out when he
@@ -196,7 +198,7 @@
     const mark = function (p, his) { for (const r of rooms) if (inFlat(r, p, 0.1)) { r.at = now; if (his) r.sw = null; } };
     if (mine && P && youIn(l)) mark(P);
     for (const L of [(CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds, CBZ.cityCops]) if (L) for (let i = 0; i < L.length; i++) { const a = L[i]; if (a && a.pos && !a.dead && !(a.ko > 0) && !a._propBed && !a._propLie && !a.inCar && CBZ.nightSight.within(l, a.pos)) mark(a.pos, true); }
-    const roll = !mine && up(c.x, c.z) && !gone(key(c.x, c.z), l.building, null), t = h < 12 ? h + 24 : h;
+    const roll = !mine && up(c.x, c.z) && (folk(c.x, c.z) || !gone(key(c.x, c.z), l.building, null)), t = h < 12 ? h + 24 : h;
     const since = h < 12 && h >= rises(c.x, c.z) ? h - rises(c.x, c.z) : null, left = painted.has(key(c.x, c.z)) ? Math.max(1, bedtime(c.x, c.z) - t) : bedtime(c.x, c.z) - t;
     let any = false, first = null;
     for (const r of rooms) { const w = left_(r, P); r.on = w != null ? w : now - r.at < LINGER && now >= r.at || roll && wants(r, h, left, since); any = any || r.on; if (r.what && (!first || r.what === "live" && first.what !== "live")) first = r; }
@@ -305,8 +307,8 @@
     if (f.t.vacant || CBZ.cityNeighbours && CBZ.cityNeighbours.gone(f.id)) return false;
     const k = key(f.t.x, f.t.z);
     for (const L of [(CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds, CBZ.cityCops]) if (L) for (let i = 0; i < L.length; i++) { const a = L[i]; if (a && a.pos && !a.dead && !(a.ko > 0) && !a._propBed && !a._propLie && !a.inCar && inFlat(f, a.pos, 0)) { const q = seats.get(k); if (q) q.came = true; return true; } }
-    if (gone(k, f.b, f.k)) return false;
-    return f.t.in && !abed(f.t.x, f.t.z, hour());
+    if (!f.t.h && gone(k, f.b, f.k)) return false;
+    return f.t.up;
   }
   function flatWindow(f) { if (f.shop) { f.l._workLit = null; window_(f.l); } else if (CBZ.cityInteriorGlowLamp) CBZ.cityInteriorGlowLamp(f.x0 - 0.6, f.x1 + 0.6, f.y0, f.y1, f.z0 - 0.6, f.z1 + 0.6, flatLit(f) ? SHARE : 0, f.own ? function (x, z) { return f.own(x, z, 0.6); } : null); }
   function city() { return CBZ.game && CBZ.game.mode === "city" && CBZ.city && CBZ.city.arena; }

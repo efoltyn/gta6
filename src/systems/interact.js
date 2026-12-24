@@ -701,6 +701,7 @@
      on every glance: a 40 s hold per man, and again only after you looked away. */
 
   let spokeTo = null;
+  if (CBZ.onPrisonDown) CBZ.onPrisonDown(function () { current = said = spokeTo = shownFor = null; shownVerbs = []; });          // (the jail is taken down: core/prisonlazy.js)
   function speakOnApproach(a) {
     if (a === spokeTo) return;
     spokeTo = a;

@@ -151,6 +151,7 @@
   // systems/prisoncars.js partitions both pools by car (seat._car)
   CBZ.prisonRestSeats = { mess: messSeats, yard: yardSeats };
   let built = false, wardenBed = null;
+  if (CBZ.onPrisonDown) CBZ.onPrisonDown(function () { beds.length = messSeats.length = yardSeats.length = 0; built = false; wardenBed = null; });          // (the jail is taken down: core/prisonlazy.js)
 
   /* ==========================================================
      1. HOUSING INVENTORY.

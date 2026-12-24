@@ -4198,24 +4198,23 @@
     };
   };
 
-  let _fidsTex = null;
-  function fidsTex() {
-    if (_fidsTex) return _fidsTex;
-    _fidsTex = canvasTex(256, 128, function (x, W, H) {
-      x.fillStyle = "#06121f"; x.fillRect(0, 0, W, H);
-      for (let r = 0; r < 12; r++) {
-        const y = 6 + r * 10;
-        x.fillStyle = r % 2 ? "#0b1b2e" : "#081626"; x.fillRect(0, y - 1, W, 10);
-        // time, destination, gate, status as blocks of glyph-width marks
-        const cols = [[4, 22, "#f5d24a"], [32, 90, "#e8eef4"], [132, 18, "#e8eef4"], [160, 60, r % 5 === 2 ? "#6be38c" : "#e8eef4"]];
-        for (const c of cols) {
-          x.fillStyle = c[2];
-          const n = Math.floor(c[1] / 6);
-          for (let k = 0; k < n; k++) if (hash01(r, k + c[0], 881) > 0.18) x.fillRect(c[0] + k * 6, y + 1, 4, 6);
-        }
-      }
-    }, true);
-    return _fidsTex;
+  /* THE BOARD SAYS WHAT FLIES: the airline's own timetable (systems/airline.js), painted again every few seconds while
+     somebody could read it. One picture a field. */
+  function fidsTex(ap) {
+    if (ap && ap._fids) return ap._fids;
+    const W = 768, H = 300, tex = canvasTex(W, H, function (x) { x.fillStyle = "#07101a"; x.fillRect(0, 0, W, H); }, true);
+    if (!ap || !CBZ.onUpdate) return tex;
+    ap._fids = tex; let left = 0, said = "";
+    const draw = function () {
+      const A = CBZ.airline, L = A ? A.departures(ap).slice(0, 7) : [], rows = L.map(function (d) { return [A.clock(d.go), d.flight, d.to.city || d.to.name, d.gate.stand ? d.gate.stand.num : "", d.state]; }), key = rows.join("|");
+      if (key === said) return; said = key;
+      const x = tex.image.getContext("2d"); x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = "#07101a"; x.fillRect(0, 0, W, H);
+      x.textBaseline = "middle"; x.font = "700 25px Arial, sans-serif"; x.fillStyle = "#f5d24a"; x.fillText("DEPARTURES", 18, 24); x.font = "600 18px Arial, sans-serif"; x.fillText("GATE", 500, 26);
+      rows.forEach(function (r, i) { const y = 64 + i * 34; if (i % 2 === 0) { x.fillStyle = "#0e1c2c"; x.fillRect(0, y - 17, W, 34); } x.font = "600 24px Arial, sans-serif"; x.fillStyle = "#f5d24a"; x.fillText(r[0], 18, y); x.fillStyle = "#b9c6d2"; x.fillText(r[1], 100, y); x.fillStyle = "#f1f4f7"; x.fillText(r[2], 220, y, 270); x.fillText(r[3], 512, y); x.fillStyle = r[4] === "Boarding" ? "#6be38c" : r[4] === "Closed" ? "#ff8b6b" : "#f1f4f7"; x.fillText(r[4], 590, y); });
+      tex.needsUpdate = true;
+    };
+    CBZ.onUpdate(41.72, function (dt) { if ((left -= dt) > 0) return; left = 2; const P = CBZ.player; if (!CBZ.game || CBZ.game.mode !== "city" || !P || !P.pos || Math.hypot(P.pos.x - ap.x, P.pos.z - ap.z) > 700) return; try { draw(); } catch (e) {} });
+    return tex;
   }
 
   P.fidsTex = fidsTex;
@@ -4511,7 +4510,7 @@
     //      security, the lounges, the cafes, the toilets (city/airport_fitout.js)
     const posts = [];
     if (P.fitTerminal) {
-      const fit = P.fitTerminal({ pl: pl, ctx: ctx, G: G, root: root, ySof: ySof, gates: gates });
+      const fit = P.fitTerminal({ ap: ctx.ap, pl: pl, ctx: ctx, G: G, root: root, ySof: ySof, gates: gates });
       for (const q of fit.posts) posts.push(q);
     }
     // ---- the building's name on the landside fascia
@@ -4591,9 +4590,11 @@
   const pending = [];              // fields waiting for their dressing pass this world
   let dressedFor = null;           // the world whose dressing pass has run
 
-  CBZ.buildAirfield = CBZ.steps(function* (city, spec) {                          // (a build that can stop: config.js)
-    if (!city || !spec || !city.root || !CBZ.registerAirport) return null;
-    const root = city.root;
+  /* THE FIELD AS NUMBERS, before anything of it stands: the runway, the stands and the gates, the terminal's plan. The
+     timetable is made from it, and in a country where a field is raised when somebody comes near (frontier/airports.js)
+     it is there from the start; buildAirfield raises exactly this one (spec.rec). */
+  CBZ.airfieldRecord = function (spec) {
+    if (!spec || !CBZ.registerAirport) return null;
     const E = DIM("widebody"), NB = DIM("narrowbody");
     const RW = (spec.runway && spec.runway.w) || REAL.runwayW;
     const H0 = ((spec.runway && spec.runway.len) || 900) / 2;
@@ -4645,9 +4646,21 @@
     };
     const ap = CBZ.registerAirport(reg);
     if (!ap) return null;
+    for (let i = 0; i < ap.gates.length; i++) { ap.gates[i].nose = "in"; ap.gates[i].pushZ = spec.taxiZ; ap.gates[i].stand = stands[i]; }
+    ap.plan = tplan; ap.spec = spec;
     ap.builtBy = reg.builtBy;
     ap.subtitle = spec.subtitle || "Airport";
     ap.biome = spec.biome || "airport";
+    return { ap: ap, stands: stands, tplan: tplan, SP: SP, X: X, toW: toW, reg: reg };
+  };
+
+  CBZ.buildAirfield = CBZ.steps(function* (city, spec) {                          // (a build that can stop: config.js)
+    if (!city || !spec || !city.root || !CBZ.registerAirport) return null;
+    const root = city.root;
+    const E = DIM("widebody"), NB = DIM("narrowbody"), RW = (spec.runway && spec.runway.w) || REAL.runwayW;
+    const H0 = ((spec.runway && spec.runway.len) || 900) / 2, TW = REAL.taxiW, T = spec.terminal;
+    const R0 = spec.rec || CBZ.airfieldRecord(spec); if (!R0) return null;
+    const ap = R0.ap, stands = R0.stands, tplan = R0.tplan, SP = R0.SP, X = R0.X, toW = R0.toW, reg = R0.reg, two = tplan.two;
     const B = ap.bounds;
     const yaw = ap.yaw;
     const cY = Math.cos(yaw), sY = Math.sin(yaw);
@@ -4685,8 +4698,8 @@
       else { ox = -X.x0; oz = -X.z0; fy = 0; }
       const paintInto = function (p) {
         p.frame(ox, oz, fy);
-        p.fill(C.GRASS);
-        for (let i = -40; i < 60; i++) p.rect(0, i * 28, 4000, 14, C.GRASS_MOW, 0.07);
+        p.fill(spec.grass || C.GRASS);
+        if (!spec.grass) for (let i = -40; i < 60; i++) p.rect(0, i * 28, 4000, 14, C.GRASS_MOW, 0.07);      // (sand is not mown)
         P.paintField(p, ap, L);
         if (spec.paint) { try { spec.paint(p, L, ap); } catch (e) { console.error("[airfield] paint", ap.id, e); } }
         for (let i = 0; i < extraPaints.length; i++) {
@@ -4929,7 +4942,7 @@
     const gateSeatRecs = [];
     const doors = CBZ.cityDoorsGet ? CBZ.cityDoorsGet() : null;
     const tctx = {
-      F: F, root: root, toW: toW,
+      ap: ap, F: F, root: root, toW: toW,
       solid: function (lx, lz, w, d, y0, y1) { solid(lx, lz, w, d, y0, y1); },
       plat: function (lx, lz, w, d, top) { plat(lx, lz, w, d, top); },
       glass: CBZ.addBreakableGlass ? function (grp, lx, ly, lz, w, h, d, o) {
@@ -5268,6 +5281,8 @@
         if (!CBZ.cityPostNpc || !CBZ.propSit || !CBZ.cityPeds) return;
         done = true;
         let n = 0;
+        ap.waitSeats = gateSeatRecs;                               // (city/airport_life.js seats them, where aeroplanes come and go)
+        if (ap.busy) return;
         for (let i = 0; i < gateSeatRecs.length && n < 12; i++) {
           const rec = gateSeatRecs[i];
           if (!rec || rec.occupant) continue;
@@ -5577,5 +5592,7 @@
       }
     }, 96);
   }
+  // a world without that pass (Frontier): each field is dressed as it is raised
+  CBZ.airfieldDressAsRaised = function (city) { dressedFor = city || null; };
   CBZ.airfieldDressingPending = function () { return pending.length; };
 })();

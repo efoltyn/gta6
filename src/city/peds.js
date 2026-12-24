@@ -1171,7 +1171,7 @@
       if (!isChild && roll >= 0.88) return HAIR[roll < 0.955 ? 3 : 5];   // grey, then white
       const t = isChild ? roll : roll / 0.88;
       const h = HAIR[NATURAL_HAIR[Math.min(3, (t * 4) | 0)]];
-      return CBZ.cityHairColorFor ? CBZ.cityHairColorFor(h, skin) : h;
+      return CBZ.cityHairColorFor ? CBZ.cityHairColorFor(h, skin, (t * 4) % 1) : h;
     };
     // SHORT SLEEVE: the two-segment rig has a real forearm mesh now —
     // makeCharacter paints it skin-colored when shortSleeve is set, which

@@ -20,7 +20,7 @@
 (function(C){
   "use strict";
   const F=C&&C.frontier;if(!F||!F.places)return;
-  const STATES=[["liberty","High Meadow",[0,3,13,14]],["frostback","Frostback",[6,15,2,9,8]],["amber","Amber",[1,10,7,11]],["coast","the South Coast",[12,4,5]]];
+  const STATES=[["liberty","High Meadow",[0,3,13,14]],["frostback","Frostback",[6,15,2,9,8]],["amber","Amber",[1,10,7,11]],["coast","the South Coast",[12,4,5,16]]];
   F.townId=i=>i?"frontier"+i:"libertyville";
   const name=i=>F.name?F.name(i):F.places[i][0];
   // a town's own ground once it is drawn (towns.js), its middle before that

@@ -104,7 +104,7 @@
   const local=(P,p)=>[(p.x-P.X)*P.dx+(p.z-P.Z)*P.dz,(p.z-P.Z)*P.dx-(p.x-P.X)*P.dz];
   function rule(P){
     if((g.wanted||0)>0)return"hot";if(C.now&&C.now<P.paid)return"";
-    if(F.realm.yours(F.lands.head(P.a)%16)||F.realm.yours(F.lands.head(P.b)%16))return"";                         // (his own men, on one side or the other)
+    if(F.realm.yours(F.lands.head(P.a)%F.lands.KESH)||F.realm.yours(F.lands.head(P.b)%F.lands.KESH))return"";                         // (his own men, on one side or the other)
     if(war(P.a,P.b))return"war";return likes(P.a,P.b)<=-40?"toll":"";
   }
   const fee=P=>rule(P)==="war"?600:20*Math.round((40-likes(P.a,P.b))/20);
