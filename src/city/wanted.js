@@ -1554,7 +1554,9 @@
     document.body.appendChild(cutEl);
     return cutEl;
   }
-  function cutToPrison(line) {
+  /* CBZ.blackCut(line, work, wait): black, the line on it, and behind it the work: a function, or one that gives
+     its steps (function*: a turn of the page between them, and the game's own loop stands still till they are done). */
+  function blackCut(line, work, wait) {
     const el = cutCard();
     el.textContent = "";
     el.style.display = "flex";
@@ -1563,18 +1565,42 @@
     if (document.exitPointerLock) { try { document.exitPointerLock(); } catch (e) {} }
     setTimeout(function () { el.textContent = line || ""; }, 700);
     setTimeout(function () {
+      const over = function () {
+        setTimeout(function () {
+          el.textContent = "";
+          el.style.opacity = "0";
+          setTimeout(function () { if (el.style.opacity === "0") el.style.display = "none"; }, 800);
+        }, 900);
+      };
+      let it = null;
+      try { it = work(); } catch (e) { console.error("[black cut]", e); }
+      if (!it || !it.next) { over(); return; }
+      CBZ.loopHold = true;
+      (function turn() {
+        const t0 = performance.now(); let done = false;
+        try { while (!(done = !!it.next().done) && performance.now() - t0 < 40); } catch (e) { console.error("[black cut]", e); done = true; }
+        if (done) { CBZ.loopHold = false; over(); } else setTimeout(turn, 0);
+      })();
+    }, wait || 2600);
+  }
+  CBZ.blackCut = blackCut;
+  function cutToPrison(line) {
+    blackCut(line, function () {
       // the collar ends the manhunt (escaped-convict floor included): you are
       // in custody, and serving the stretch walks you out clean
       if (CBZ.cityWantedReset) { try { CBZ.cityWantedReset(); } catch (e) {} }
       if (CBZ.cityClearConvict) { try { CBZ.cityClearConvict(); } catch (e) {} }
+      if (hostTakes()) return hostSteps();
       g._arrestIntake = true;                     // systems/state.js: no aerial opening
-      try { toJail(); } catch (e) { console.error("[arrest] to prison", e); }
-      setTimeout(function () {
-        el.textContent = "";
-        el.style.opacity = "0";
-        setTimeout(function () { if (el.style.opacity === "0") el.style.display = "none"; }, 800);
-      }, 900);
-    }, 2600);
+      toJail();
+    });
+  }
+  // THE JAIL STANDS IN THIS COUNTRY (frontier/jail.js): he is brought there, and the country stays
+  function hostTakes() { return !!(CBZ.jailHost && CBZ.jailHost.takes()); }
+  function hostSteps() {
+    if (arrestScene) clearArc(arrestScene);
+    arrestScene = null; busting = false; TALLY.sentences++;
+    return CBZ.jailHost.enter();
   }
   CBZ.cityArrestCut = cutToPrison;
   /* ============================================================
@@ -2705,6 +2731,7 @@
   // frame at order 37, AFTER us: the ride writes x/z and heading only.)
 
   function toJail() {
+    if (hostTakes()) { blackCut("", hostSteps, 900); return; }
     if (arrestScene) clearArc(arrestScene);
     arrestScene = null;
     busting = false;
