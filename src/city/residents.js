@@ -56,11 +56,12 @@
     }
   }
   /* A flat that stands (city/fitout_plans.js fitoutTenancy): its own door, its own number. The doors guessed off the plan go */
-  function unit(bx, bz, U) {
-    const k = cell(bx, bz), had = IDS.get(U.id); if (had && had.real) return had;
+  // (o.kind "room": a hotel's, an inn's or a motel's, let by the night)
+  function unit(bx, bz, U, o) {
+    const k = cell(bx, bz), had = IDS.get(U.id); if (had && had.real) { had.U = U; return had; }
     let L = REAL.get(k), town = had ? had.town : null; if (!L) { REAL.set(k, L = []); const a = AT.get(k) || []; if (a[0]) town = a[0].town; const out = new Set(a); HOMES = HOMES.filter(function (h) { return !out.has(h); }); for (const h of a) IDS.delete(h.id); AT.delete(k); NEAR.length = 0; }
     else if (L[0]) town = L[0].town;
-    const h = { id: U.id, kind: "flat", real: true, x: bx, z: bz, bx: bx, bz: bz, n: pair(U.id), floor: U.floor | 0, u: U.n | 0, town: town }; L.push(h); add(h); return h;
+    const h = { id: U.id, kind: o && o.kind || "flat", real: true, U: U, x: bx, z: bz, bx: bx, bz: bz, n: o && o.kind === "room" ? 1 : pair(U.id), floor: U.floor | 0, u: U.n | 0, town: town }; L.push(h); add(h); return h;
   }
   const NEAR = [];
   function over(x, z, town) { const id = "over:" + Math.round(x) + "_" + Math.round(z); add({ id: id, kind: "over", x: x, z: z, bx: x, bz: z, n: pair(id), town: town }); }
@@ -102,7 +103,7 @@
     // (flats that stand in a building that is no block by its record)
     REAL.forEach(function (L, k) { if (cells.has(k)) for (const h of L) if (!IDS.has(h.id)) { h.town = near(h.bx, h.bz); add(h); } });
     // who is passing through has a room at the motel (city/motel.js): some of them, each night other ones
-    if (CBZ.cityMotels) for (const m of CBZ.cityMotels()) { const n = Math.max(4, m.M && m.M.rooms ? m.M.rooms.length : 10); for (let i = 0; i < n; i++) { const c = m.lot; add({ id: "room:" + Math.round(c.cx) + "_" + Math.round(c.cz) + ":" + i, kind: "room", x: c.cx, z: c.cz, bx: c.cx, bz: c.cz, n: 1, u: i, town: near(c.cx, c.cz) }); } }
+    if (CBZ.cityMotels) for (const m of CBZ.cityMotels()) { if (REAL.has(cell(m.lot.cx, m.lot.cz))) continue; const n = 6; for (let i = 0; i < n; i++) { const c = m.lot; add({ id: "room:" + Math.round(c.cx) + "_" + Math.round(c.cz) + ":" + i, kind: "room", x: c.cx, z: c.cz, bx: c.cx, bz: c.cz, n: 1, u: i, town: near(c.cx, c.cz) }); } }
     // the planned cities: one row a building (n: everybody in it)
     for (const c of M) { const P = c && c.plan; if (!P || !P.bldgs) continue; for (let i = 0; i < P.bldgs.length; i++) {
       if (some()) yield; const b = P.bldgs[i];
@@ -135,12 +136,15 @@
     const L = WORKS.get(h.town) || [], q = H(h.s, i, 0x530); if (!L.length || q > 0.62) return { name: null, kind: null, job: HANDS[Math.floor(H(h.s, i, 0x531) * HANDS.length)], x: null, z: null };
     const w = L[Math.floor(q / 0.62 * L.length)]; return { name: w.name, kind: w.kind, job: TRADE[w.kind] || "shop assistant", x: w.x, z: w.z };
   }
+  // does a road go from there to another town (Port Dawn lies on an island)
+  const ROAD = new Map();
+  function byRoad(t) { if (!F || !F.routes || !F.places) return true; let v = ROAD.get(t); if (v != null) return v; const p = F.places.find(function (q) { return q[0] === t; }); v = !p || F.routes.some(function (r) { return p[1] > Math.min(r[0], r[2]) - 60 && p[1] < Math.max(r[0], r[2]) + 60 && p[2] > Math.min(r[1], r[3]) - 60 && p[2] < Math.max(r[1], r[3]) + 60; }); ROAD.set(t, v); return v; }
   function habit(h, i) {
     const P = h.pl || (h.pl = {}); if (P[i]) return P[i];
     const r = function (k) { return H(h.s, i * 3 + 1, k); }, u = r(0x540), kid = i >= 10, o = { wake: 6 + 2.2 * r(0x541), bed: 21.6 + 3 * r(0x542), a: 0, b: 0, job: null, night: false, u: r(0x543) };
     if (kid) { o.wake = 7; o.bed = 20.6 + r(0x542) * 0.8; o.a = 7.8; o.b = 15.1; o.job = "pupil"; }
     else if (u < 0.74) {
-      const w = o.work = workOf(h, i), S = w.kind && CBZ.shopHours ? CBZ.shopHours(w.kind, w.name) : null; o.job = w.job;
+      const w = o.work = workOf(h, i), S = w.kind && CBZ.shopHours ? CBZ.shopHours(w.kind, w.name) : null; o.job = w.job; if (w.x == null && byRoad(h.town)) o.by = H(h.s, i, 0x532) < 0.5 ? "car" : "coach";      // (he works in another town: src/frontier/commuters.js)
       if (S === null && w.kind && u < 0.16) { o.a = 21.7; o.b = 30.2; o.night = true; }                       // (a place that never shuts: somebody has the night)
       else if (S && S[0] >= 11) { o.a = S[0] - 0.2; o.b = Math.min(S[1] < S[0] ? S[1] + 24 : S[1], o.a + 9.5); o.bed = Math.max(o.bed, o.b + 0.8); o.wake = Math.min(11, 8 + 2.5 * r(0x544)); }
       else { o.a = S ? Math.max(6.4, S[0] - 0.3) : 6.6 + 2.6 * r(0x544); o.b = o.a + 8.2 + 1.3 * r(0x545); }
@@ -204,9 +208,15 @@
     if (h.kind === "metro") return i < Math.round(h.n * lethal(e, d));      // (hundreds in one building: a share of them, not a roll each)
     return H(h.s + i * 1.7, e.s, 0x520) < lethal(e, d);
   }
+  // the way in at the door of a motel's room (city/motel.js), as errand.js wayIn says it for a house; street: where one comes in off the road
+  function roomWay(h) {
+    const l = lotOf(h), M = l && l.building && l.building.motelOf, q = M && M.guestRooms && h.U ? M.guestRooms[h.U.n | 0] : null; if (!q || !q.door) return null;
+    return { out: q.walk, door: { x: q.door.x, z: q.door.z }, inside: q.step, counter: null, nx: -q.nx, nz: -q.nz, street: M.mouth || null, key: q.door.id, label: q.label };
+  }
   // the house is his own, or stands empty for whoever takes it: nobody else lives there
   function his(h) { const l = lotOf(h), b = l && l.building, m = b && b.home; if (m && (m.owned || m.vacant)) return true; try { return !!(l && CBZ.cityHomeLives && CBZ.cityHomeLives(l)); } catch (e) { return false; } }
-  function alive(h, i, W) { if (h.kind === "house" && his(h)) return false; W = W || book(); const g = W.graves[h.id], room = h.kind === "room" ? today() - 2 : -1; if (g && g.indexOf(i) >= 0) return false; for (const e of W.fallen) if (e.d >= room && hit(e, h, i)) return false; return true; }
+  function alive(h, i, W) { if (h.kind === "house" && his(h) || h.kind === "room" && H(h.s, Math.floor(today() / 3), 0x55a) > 0.66) return false; W = W || book();      // (one room in three is free)
+    const g = W.graves[h.id], room = h.kind === "room" ? today() - 2 : -1; if (g && g.indexOf(i) >= 0) return false; for (const e of W.fallen) if (e.d >= room && hit(e, h, i)) return false; return true; }
   const left = function (h) { const W = book(); let n = 0; for (let i = 0; i < h.n; i++) if (alive(h, i, W)) n++; return n; };
   const lostAt = new Map(); let lostSig = "", lostOf = null;
   const none = function (h) { const W = book(), sig = (W.fn | 0) + ":" + (W.gn | 0); if (sig === "0:0") return false; if (sig !== lostSig || lostOf !== W) { lostSig = sig; lostOf = W; lostAt.clear(); } let v = lostAt.get(h.id); if (v == null) lostAt.set(h.id, v = left(h) === 0); return v; };
@@ -290,17 +300,19 @@
     const q = { of: HOMES, x: x, z: z, L: L, out: null, at: -1e9 }; NEAR.unshift(q); if (NEAR.length > 6) NEAR.pop(); return q;
   }
   const around = function (x, z) { return round_(x, z).L; };
+  // (on his way to or from another town, and not on foot: src/frontier/commuters.js)
+  const drives = function (h, i, a) { return a.what === "way" && !!(F && F.commuters) && !!habit(h, i).by; };
   // ...and who of them is out, by the clock (looked up every eight seconds; of a big block, a few)
   function outOf(q) {
     const n = CBZ.now || 0; if (q.out && n - q.at < 8000 && n >= q.at) return q.out; const hr = hour(), d = today(), O = q.out = []; q.at = n;
-    for (const h of q.L) for (let k = 0, m = Math.min(h.n, 6); k < m && O.length < 1500; k++) { const i = h.kind === "metro" ? (k * 37 + h.s) % h.n : k, a = at(h, i, hr, d); if (!a.in && a.what !== "work") O.push([h, i]); }
+    for (const h of q.L) for (let k = 0, m = Math.min(h.n, 6); k < m && O.length < 1500; k++) { const i = h.kind === "metro" ? (k * 37 + h.s) % h.n : k, a = at(h, i, hr, d); if (!a.in && a.what !== "work" && !drives(h, i, a)) O.push([h, i]); }
     return O;
   }
   /* o: { gender, mate: the key of whoever he walks with (his own household first), home: only of this home, any: whether he is out by the clock or not } */
   function someone(x, z, o) {
     o = o || {}; const hr = hour(), d = today(), W = book();
     const ok = function (h, i) { if (body(key(h, i)) || LEASE.has(h.id) && !i || !alive(h, i, W)) return null; const w = who(h, i); return !w.name || o.gender && w.gender !== o.gender ? null : { key: key(h, i), h: h, i: i, name: w.name, gender: w.gender }; };
-    const free = function (h, i) { const a = at(h, i, hr, d); return !a.in && a.what !== "work" ? ok(h, i) : null; };
+    const free = function (h, i) { const a = at(h, i, hr, d); return !a.in && a.what !== "work" && !drives(h, i, a) ? ok(h, i) : null; };
     if (o.mate) { const q = parse(o.mate); if (q && q.h.n > 1 && q.h.kind !== "metro") { const m = free(q.h, q.i ^ 1); if (m) return m; } }
     roll = (roll * 16807) % 2147483647;
     if (o.home) { for (let i = 0; i < Math.min(o.home.n, 4); i++) { const m = free(o.home, i); if (m) return m; } return null; }
@@ -344,6 +356,6 @@
   }
 
   CBZ.residents = { homes: build, who: who, at: at, inAt: inAt, alive: alive, left: left, empty: empty, lost: lost, fall: fall, down: down, died: died, gone: gone, passer: passer, someone: someone, around: around,
-    of: function (x, z) { build(); return AT.get(cell(x, z)) || []; }, byId: function (id) { build(); return IDS.get(id) || null; }, unit: unit, lease: lease, key: key, parse: parse, body: body, face: face, met: met, lotOf: lotOf,
+    of: function (x, z) { build(); return AT.get(cell(x, z)) || []; }, byId: function (id) { build(); return IDS.get(id) || null; }, unit: unit, lease: lease, key: key, parse: parse, body: body, face: face, met: met, lotOf: lotOf, roomWay: roomWay,
     here: inNow, homeAt: homeAt, upAt: upAt, bedtime: bedtime, rises: rises, kids: kids, job: function (k) { const q = parse(k); return q ? habit(q.h, q.i).job : null; }, work: workOf, hours: habit };
 })();
