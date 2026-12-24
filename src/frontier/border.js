@@ -15,8 +15,8 @@
   if(!F||!window.THREE)return;
   const THREE=window.THREE,H=(x,z,s)=>C.hash01?C.hash01(x,z,s):.5,POSTS=[],g=C.game||{},hyp=Math.hypot,abs=Math.abs,safe=(f,d)=>{try{const v=f();return v==null?d:v;}catch(e){return d;}};
   function board(text,w,h,bg,fg,px){
-    const W=px||1024,c=document.createElement("canvas");c.width=W;c.height=Math.max(48,Math.round(W*h/w));const x=c.getContext("2d");x.fillStyle=bg;x.fillRect(0,0,c.width,c.height);x.fillStyle=fg;x.textAlign="center";x.textBaseline="middle";x.font="800 "+Math.round(c.height*.58)+"px 'Arial Narrow', Arial, sans-serif";x.fillText(text,W/2,c.height*.53,W*.957);
-    const t=new THREE.CanvasTexture(c);if(THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;return new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshLambertMaterial({map:t,emissive:0xffffff,emissiveMap:t,emissiveIntensity:.35}));
+    const W=px||1024,H0=Math.max(48,Math.round(W*h/w));      // (painted when it is first seen: core/texfree.js)
+    const t=C.lazyCanvasTexture(W,H0,x=>{x.fillStyle=bg;x.fillRect(0,0,W,H0);x.fillStyle=fg;x.textAlign="center";x.textBaseline="middle";x.font="800 "+Math.round(H0*.58)+"px 'Arial Narrow', Arial, sans-serif";x.fillText(text,W/2,H0*.53,W*.957);},{name:"board"});if(THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;return new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshLambertMaterial({map:t,emissive:0xffffff,emissiveMap:t,emissiveIntensity:.35}));
   }
   // a word on a board, hung at a place: F.board(A, text, wide, high, x, y, z, yaw, background, letters)
   F.board=(A,text,w,h,x,y,z,ry,bg,fg)=>{const m=board(text,w,h,bg||"#e4dfd0",fg||"#22262a",512);m.position.set(x,y,z);m.rotation.y=ry||0;m.name="board";m.userData.drawDist=Math.max(90,Math.min(1400,h*560));A.root.add(m);      /* (a line of letters is there while it is a pixel high) */return m;};

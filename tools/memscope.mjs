@@ -292,8 +292,12 @@ var gc0 = HTMLCanvasElement.prototype.getContext;
 HTMLCanvasElement.prototype.getContext = function(type){ var c = gc0.apply(this, arguments); if (c && /webgl/.test(type) && M.gls.indexOf(c) < 0) M.gls.push(c); return c; };
 /* canvases (iOS counts every 2D backing store against the tab) */
 M.canv = []; M.ncanv = 0;
+/* (and who made it: the first three files of the game above the call; core/texfree.js paints for others) */
+function maker(){ var L = String((new Error()).stack || "").split("\n"), o = []; for (var i = 3; i < L.length && o.length < 3; i++) { var m = L[i].match(/\/(?:src|games)\/([^?):]+)[^:]*:(\d+)/); if (m && !/vendor|core\/texfree/.test(m[1])) { var k = m[1] + ":" + m[2]; if (o.indexOf(k) < 0) o.push(k); } } return o.join(" < "); }
+M.canvList = function(){ var by = {}; M.canv.forEach(function(w){ var c = w.deref(); if (!c) return; var k = c.width + "x" + c.height + " " + (w.by || "?"), r = by[k] || (by[k] = [0, 0, k]); r[0] += c.width * c.height * 4 / 1048576; r[1]++; });
+  return Object.keys(by).map(function(k){ var r = by[k]; r[0] = +r[0].toFixed(2); return r; }).sort(function(a, b){ return b[0] - a[0]; }).slice(0, 60); };
 var ce0 = Document.prototype.createElement;
-Document.prototype.createElement = function(tag){ var el = ce0.apply(this, arguments); if (el && el.tagName === "CANVAS") { M.ncanv++; M.canv.push(new WeakRef(el)); if (M.canv.length > 4096) M.canv = M.canv.filter(function(w){ return w.deref(); }); } return el; };
+Document.prototype.createElement = function(tag){ var el = ce0.apply(this, arguments); if (el && el.tagName === "CANVAS") { M.ncanv++; var r = new WeakRef(el); r.by = maker(); M.canv.push(r); if (M.canv.length > 4096) M.canv = M.canv.filter(function(w){ return w.deref(); }); } return el; };
 M.canvRead = function(){ var n = 0, px = 0; M.canv = M.canv.filter(function(w){ var c = w.deref(); if (!c) return false; n++; px += (c.width || 0) * (c.height || 0); return true; }); return { made: M.ncanv, live: n, MB: px * 4 / 1048576 }; };
 M.glRead = function(){ var o = { buf: M.gl.buf, tex: M.gl.tex, rb: M.gl.rb, nbuf: M.gl.nbuf, ntex: M.gl.ntex, nrb: M.gl.nrb, db: 0 };
   M.gls.forEach(function(g){ try { var at = g.getContextAttributes() || {}, px = g.drawingBufferWidth * g.drawingBufferHeight, s = at.antialias ? 4 : 1;
@@ -858,6 +862,8 @@ async function main() {
   /* B. GPU walk */
   log("gpu walk");
   R.gpu = await ev(`__ms.gpuWalk(${FAR})`, 300000);
+  R.canvases = await ev(`__ms.canvList()`, 60000);
+  log("canvases alive (MB, how many, size and who made them):\n" + (R.canvases || []).slice(0, 24).map((q) => `  ${lpad(q[0], 6)} ${lpad(q[1], 4)}  ${q[2]}`).join("\n"));
   /* A. heap snapshot */
   if (DO_HEAP) {
     log("heap snapshot A");

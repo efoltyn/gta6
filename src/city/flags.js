@@ -1084,30 +1084,25 @@
   const A = { textures: 0, repaints: 0, poles: 0, staffs: 0, banners: 0, hands: 0, cars: 0, instanced: 0, buckets: 0, events: 0 };
   function sig(d) { return JSON.stringify([d.layout, d.colors, d.emblem, d.emblems, d.stripes, d.cantonStripes, d.cantonW, d.points, d.bands]); }
   function texH(ratio) { return Math.max(64, Math.round(TEX_W * ratio[0] / ratio[1])); }
-  function newTex(canvas) {
-    const t = new THREE.CanvasTexture(canvas);
+  function newTex(canvas) { return dyed(new THREE.CanvasTexture(canvas)); }
+  /* a design's cloth is painted when it is first drawn (core/texfree.js): each nation's was when its first pole was planned.
+     now(): the design as it is then. (cpu: the dye reads the canvas back) */
+  function lazyTex(w, h, now, how) {
+    return dyed(CBZ.lazyCanvasTexture(w, h, function (g) { paint(g, now(), w, h, how); }, { name: "flag", cpu: true }));
+  }
+  function again(t) { t._cbzRelease(); t.needsUpdate = true; }
+  function dyed(t) {
     if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 4;
     t.name = "flag";
     return t;
   }
   function repaintFlag(e) {
-    const c = makeCanvas(TEX_W, texH(e.ratio));
-    // (in main memory: the dye reads it back, and from the graphics card that is a stand of the whole picture)
-    const g = c && c.getContext("2d", { willReadFrequently: true });
-    if (!g) return;
-    paint(g, e.design, c.width, c.height, { heading: true });
-    if (e.tex) { e.tex.image = c; e.tex._cbzFreed = false; e.tex.needsUpdate = true; }
-    else e.tex = newTex(c);
+    if (e.tex) again(e.tex); else e.tex = lazyTex(TEX_W, texH(e.ratio), function () { return e.design; }, { heading: true });
   }
   function repaintBanner(e, key) {
     const b = e.banners[key];
-    const c = makeCanvas(b.w, b.h);
-    const g = c && c.getContext("2d", { willReadFrequently: true });
-    if (!g) return;
-    paint(g, e.design, c.width, c.height, { vertical: true });
-    if (b.tex) { b.tex.image = c; b.tex._cbzFreed = false; b.tex.needsUpdate = true; }
-    else b.tex = newTex(c);
+    if (b.tex) again(b.tex); else b.tex = lazyTex(b.w, b.h, function () { return e.design; }, { vertical: true });
   }
   function entry(id) {
     id = String(id || "republic");

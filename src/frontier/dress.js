@@ -223,10 +223,9 @@
     // the company's name along a brick wall, forty winters old
     function ghost(q){
       const l=lay.lots.find(l=>l.pick&&(l.pick.shopKind===q.on||l.pick.name===q.on));if(!l||typeof document==="undefined")return;
-      const c=document.createElement("canvas"),W=1024,h=112;c.width=W;c.height=h;const x=c.getContext("2d");x.clearRect(0,0,W,h);
+      const W=1024,h=112,t=C.lazyCanvasTexture(W,h,x=>{x.clearRect(0,0,W,h);
       x.fillStyle="rgba(228,220,198,.86)";x.fillRect(0,0,W,6);x.fillRect(0,h-6,W,6);x.textAlign="center";x.textBaseline="middle";x.font="700 74px Georgia, 'Times New Roman', serif";x.fillText(q.text[0],W/2,h/2+2,W-40);
-      x.globalCompositeOperation="destination-out";for(let i=0;i<900;i++){x.fillStyle="rgba(0,0,0,"+(.15+.6*H(i,3,1)).toFixed(2)+")";x.fillRect(H(i,1,2)*W,H(i,2,3)*h,2+H(i,4,5)*22,1+H(i,5,6)*3);}
-      const t=new THREE.CanvasTexture(c);if(THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;
+      x.globalCompositeOperation="destination-out";for(let i=0;i<900;i++){x.fillStyle="rgba(0,0,0,"+(.15+.6*H(i,3,1)).toFixed(2)+")";x.fillRect(H(i,1,2)*W,H(i,2,3)*h,2+H(i,4,5)*22,1+H(i,5,6)*3);}},{name:"painted wall"});if(THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;
       // on the side the highway sees first
       const tx=-l.door.nz,tz=l.door.nx,far=s=>Math.hypot(l.cx+tx*s*5-x0,l.cz+tz*s*5-z0),
         // (the shell as it stands: a shop in a row is thirty centimetres short of its lot, and its brick stands out from that. The words were
