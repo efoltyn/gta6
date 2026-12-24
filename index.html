@@ -956,8 +956,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/spatialgrid.js?v=pf0930v"></script>
 <script src="src/systems/reality.js?v=support1"></script>
 <script src="src/systems/npcgrid.js?v=scale2"></script>
-<script src="src/systems/camera.js?v=jail1224+ceil1210+duck1210+fa1221+sea1224e"></script>
-<script src="src/systems/physics.js?v=perf1224b+fall1208+arms1208b+reach1209+gnd1209+cage1210+ceil1210+duck1210+drag1212+corpse1213+impact1220+mem1220c+chop1222"></script>
+<script src="src/systems/camera.js?v=card1224+ceil1210+duck1210+fa1221+sea1224e"></script>
+<script src="src/systems/physics.js?v=card1224+fall1208+arms1208b+reach1209+gnd1209+cage1210+ceil1210+duck1210+drag1212+corpse1213+impact1220+mem1220c+chop1222"></script>
 <script src="src/systems/doorleaf.js?v=leaf1209+gap1210+box1210"></script>
 <script src="src/systems/meshcollider.js?v=meshcol1+gnd1209"></script>
 <!-- THE ONE MOVER (CBZ.bodyMove) every human body is moved through, and the per-frame net (onUpdate 99.97) that puts back anything that crossed a wall. After physics.js (sweepCircle/collide/walkGroundAt). -->
@@ -1264,7 +1264,7 @@ document.body.appendChild(b);}}catch(e){}})();
      camera-centred radial sea geometry, the shared ripple normal map and the
      shared water shading chunks. MUST load before city/world.js (its buildSea
      reads this) and before city/waterfield.js (its surfaceY delegates here). -->
-<script src="src/world/water_spec.js?v=perf1223x+fl2302+nat1206+city1213+airhz1220+real786ff5+sea1224e"></script>
+<script src="src/world/water_spec.js?v=card1224+fl2302+nat1206+city1213+airhz1220+real786ff5+sea1224e"></script>
 <!-- the tsunami kit shared by the island and the city: the run-up (the flood on the land as a shallow-water flow), the entrained debris, the flood hitting buildings, the drawdown seabed and the aftermath mud -->
 <script src="src/world/tsunami_runup.js?v=tsu1130"></script>
 <!-- where the water is brown: the silt the run-up scoured off the land, carried out to sea by the backwash, spread and settled (the sea shader's turbidity mask), and CBZ.waterTurbidAt, the one turbidity + current query the underwater medium and the swimmer read -->
@@ -1616,10 +1616,10 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/wallads.js?v=board1223"></script>
 <script src="src/city/mode.js?v=jail1224+jail2"></script>
 <script src="src/city/economy.js?v=perf1224e"></script>
-<script src="src/city/clothes.js?v=cloth1225+neck1213+armourhats1213"></script>
+<script src="src/city/clothes.js?v=card1224+neck1213+armourhats1213"></script>
 <script src="src/city/outfits.js?v=air1224"></script>
 <script src="src/entities/dutykit.js?v=cloth1224"></script>
-<script src="src/entities/wornkit.js?v=cloth1225"></script>
+<script src="src/entities/wornkit.js?v=card1224"></script>
 <script src="src/city/hunger.js?v=hour1222"></script>
 <!-- THE CITY'S LAW over CBZ.brain: cop perception/hearing, the authority
      ladder (warn/order/cuff), witness reports -> wanted, and the "city-law"
@@ -3117,7 +3117,7 @@ document.body.appendChild(b);}}catch(e){}})();
      field, splash/wake FX. After core/quality.js so CBZ.onQualityChange exists
      at parse time; before core/loop.js so their updaters make the boot sort.
      No dependency on each other — any order among these three works. -->
-<script src="src/world/water_underwater.js?v=water1122c+city1213+sea1224e"></script>
+<script src="src/world/water_underwater.js?v=card1224+city1213+sea1224e"></script>
 <script src="src/world/water_buoyancy.js?v=perf1223x"></script>
 <!-- Roll and capsize. A shark can now put a boat on its beam ends and roll it
      over, and a hull that goes over stays over — inverted, keel up, its people
@@ -3186,7 +3186,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/fxwarm.js?v=perf1224c+mem1220d+mem1220e+mem1220j"></script>
 <script src="src/city/cctv.js?v=perf1226a+mem1220l"></script>
 <script src="src/core/loop.js?v=perf1225b+hd1220+mem1220i+mem1220j"></script>
-<script src="src/frontier/world.js?v=lands1224+sea1224e&frontier1220+front1221+mtn1221+fc1221-feet+dawn1224"></script>
+<script src="src/frontier/world.js?v=card1224+sea1224e&frontier1220+front1221+mtn1221+fc1221-feet+dawn1224"></script>
 <script src="src/frontier/far_roads.js?v=lands1224"></script>
 <script src="src/frontier/land.js?v=air1224+boats1224"></script>
 <script src="src/frontier/trees.js?v=trees1225"></script>
@@ -3230,7 +3230,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/nation.js?v=air1224+dawn1224"></script>
 <script src="src/frontier/street.js?v=answers1226"></script>
 <script src="src/frontier/street_hats.js?v=hats1"></script>
-<script src="src/frontier/harbour.js?v=lands1224+dawn1224+sea1224e"></script>
+<script src="src/frontier/harbour.js?v=card1224+dawn1224+sea1224e"></script>
 <script src="src/frontier/marina.js?v=+sea1224e"></script>
 <script src="src/frontier/hulks.js?v=fake1223"></script>
 <script src="src/frontier/border.js?v=air1224+dawn1224"></script>
