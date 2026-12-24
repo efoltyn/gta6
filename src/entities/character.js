@@ -379,7 +379,8 @@
           // (a thigh tapers to the knee and a calf swells from it: lit from above, one was dark and
           // the other light at the very line they meet at. Toward a joint both are shaded upright.)
           const jt = /Up$/.test(kind) ? sm01((p - 0.62) / 0.38) : 1 - sm01(p / 0.34), kj = p >= 0 && p <= 1 ? 1 - jt : 1;
-          { const y2 = ny / l * kj, q2 = Math.sqrt(Math.max(1e-6, 1 - y2 * y2)) / (Math.hypot(nx, nz) / l || 1); N[o * 3] = nx / l * q2; N[o * 3 + 1] = y2; N[o * 3 + 2] = nz / l * q2; }
+          // (and nobody stands on a straight knee: each is shaded half way to where the other one points)
+          { const bend = (/^leg/.test(kind) ? 0.20 : -0.22) / 2 * (1 - kj) * (/Up$/.test(kind) ? 1 : -1), y2 = ny * kj - nz * bend / a, m = Math.hypot(nx, y2, nz) || 1; N[o * 3] = nx / m; N[o * 3 + 1] = y2 / m; N[o * 3 + 2] = nz / m; }
         }
         const uq = k / n;
         U[o * 2] = (f + uq) / 4; U[o * 2 + 1] = vB + vA * Math.min(1, Math.max(0, 1 + q[1]));
@@ -414,19 +415,19 @@
           occ += 0.30 * gss(t - 0.22, 0.16) * side * (P[i * 3] !== 0 ? 0.5 : 0);                          // toward the ribs
           occ = lerpN(occ, 0.05 * sm01(back), gss(t - 1, 0.10));
           red = cloth ? 0 : 0.16 * gss(t - 1, 0.10) * sm01(-back);
-          fold = cloth ? 0.75 * gss(t - 0.95, 0.20) + 0.35 * gss(t - 0.14, 0.14) + 0.03 : 0;
+          fold = cloth ? 0.40 * gss(t - 0.95, 0.20) + 0.35 * gss(t - 0.14, 0.14) + 0.03 : 0;
         } else if (kind === "armLo") {
           occ = lerpN(occ, 0.05 * sm01(back), gss(t, 0.12));
           red = cloth ? 0 : 0.16 * gss(t, 0.12) * sm01(-back) + 0.06 * sm01((t - 0.9) / 0.1);
-          fold = cloth ? 0.85 * gss(t - 0.04, 0.20) + 0.40 * gss(t - 0.92, 0.09) + 0.03 : 0;
+          fold = cloth ? 0.42 * gss(t - 0.04, 0.20) + 0.40 * gss(t - 0.92, 0.09) + 0.03 : 0;
         } else if (kind === "legUp") {
           occ = lerpN(occ + 0.22 * gss(t - 0.06, 0.10), 0.07 * sm01(-back), gss(t - 1, 0.08));
           red = cloth ? 0 : 0.13 * gss(t - 1, 0.09) * sm01(back);
-          fold = cloth ? (/horts/.test(variant) ? 0.25 : 0.70) * gss(t - 0.98, 0.17) + 0.60 * gss(t - 0.02, 0.10) + 0.03 : 0;
+          fold = cloth ? (/horts/.test(variant) ? 0.15 : 0.26) * gss(t - 0.98, 0.17) + 0.22 * gss(t - 0.02, 0.10) + 0.03 : 0;
         } else {
           occ = lerpN(occ, 0.07 * sm01(-back), gss(t, 0.08));
           red = cloth ? 0 : 0.13 * gss(t, 0.09) * sm01(back) + 0.06 * sm01((t - 0.88) / 0.1);
-          fold = cloth ? 0.80 * gss(t - 0.03, 0.17) + 0.95 * gss(t - 0.93, 0.13) + 0.03 : 0;
+          fold = cloth ? 0.26 * gss(t - 0.03, 0.17) + 0.60 * gss(t - 0.93, 0.13) + 0.03 : 0;
         }
         D[i * 4] = by(Math.min(0.7, occ)); D[i * 4 + 1] = by(red); D[i * 4 + 2] = by(fold); D[i * 4 + 3] = 128;
       }
@@ -529,7 +530,7 @@
     // a FLAT upper arm is only the sleeve (spec.cut); the bare arm below it is
     // its own piece wearing the forearm's colour (limb()). Painted, the atlas
     // draws the sleeve hem itself, so the whole segment bakes.
-    const cut = paint ? null : (spec.cut || null);
+    const cut = paint && !paint.short ? null : (spec.cut || null);      // (paint.short: a sleeve of a printed cloth, the arm under it his own)
     // (spec.shape: a table of its own for the same variant — the trained arm)
     // (far, every definition is one shape: one crowd pool per segment)
     // (a painted leg is a trouser's: shorts are a flat colour over a bare shin)
@@ -690,7 +691,7 @@
       get() { if (us.lod !== gLod) { gLod = us.lod; g = limbBake(ps, gLod, null); } return g; }, set() {}, configurable: true,
     });
     Object.defineProperty(bare, "visible", {
-      get() { return shown && upper.visible !== false && !upper.userData.limbPaint && !!(upper.geometry && upper.geometry.userData && upper.geometry.userData.limb); },
+      get() { return shown && upper.visible !== false && (!upper.userData.limbPaint || !!upper.userData.limbPaint.short) && !!(upper.geometry && upper.geometry.userData && upper.geometry.userData.limb); },
       set(v) { shown = v !== false; }, configurable: true,
     });
     upper.parent.add(bare);
@@ -5054,7 +5055,8 @@
   const _jc = [0, 0], _jp = [0, 0, 0];
   // twice the hug under the shoulder flare: the surfaces there slope steeply,
   // so a horizontal gap is a much thinner one along the normal
-  function jacketHug(S, y) { return y > S.shoulderY - 1.3 * S.R ? 2 * JACKET_HUG : JACKET_HUG; }
+  // (at the belt the hips turn under it with every step: a coat 3 mm off them there let the trousers look through at the side)
+  function jacketHug(S, y) { return y > S.shoulderY - 1.3 * S.R ? 2 * JACKET_HUG : JACKET_HUG + 0.013 * S.vs * sm01((S.pTop + 0.09 - y) / 0.07); }
   function jacketFit(S, y, out, armIn) {
     const k = (y - S.base) / S.sp, m = jacketHug(S, y);
     const secs = [S.at(y)];
@@ -5221,7 +5223,7 @@
         const body = r.a, cl = (0.016 + 0.010 * sm01((S.pTop + 0.02 - y) / 0.06)) * S.vs;
         r.a = Math.max(r.a + cl * w, lerpN(a0, hangR.a * hangK, w)); r.zf = Math.max(r.zf + cl * w, lerpN(r.zf, hangR.zf * (S.adultF ? 1.02 : 0.97), w)); r.zb = Math.max(r.zb + cl * w, lerpN(r.zb, hangR.zb * 0.93, w));
         if (y > S.hipY + 0.10 * S.pk) r.a = Math.max(body + 0.006 * S.vs, Math.min(r.a, hangIn(y)));      // (the arm hangs beside it)
-        if (y < S.hipY + 0.10 * S.pk) { r.a = Math.max(r.a, S.thighOut + 0.012 * S.vs); r.zf = Math.max(r.zf, S.thighF + 0.020 * S.vs); r.n = Math.max(r.n, 3.1); }
+        { const v = sm01((S.hipY + 0.24 * S.pk - y) / (0.17 * S.pk)); if (v > 0) { r.a = Math.max(r.a, lerpN(r.a, S.thighOut + 0.012 * S.vs, v)); r.zf = Math.max(r.zf, lerpN(r.zf, S.thighF + 0.020 * S.vs, v)); r.n = Math.max(r.n, lerpN(r.n, 2.8, v)); } }
       }
       if (part === "waist" && !hangs) {                          // tuck only the overlapped top inside the chest
         const m = 1 - (S.adultF ? 0.036 : 0.025) * cl01((y - S.chestBot - 0.002) / 0.03);
@@ -5326,6 +5328,15 @@
   /* Bake a part: rings (top first) x 4 faces x (nq+1) verts (seams duplicated
      so each face owns its atlas column), optional fan caps. `paint` = {key,
      fn(face, u, v) -> [U, V]} from city/clothes.js, or null (flat). */
+  /* OVER THE TOPS OF THE THIGHS. The hips are drawn round each hip joint, fuller there than
+     their outline says; a coat or a loose shirt cut to the outline had a square of the
+     trousers looking through it at the front of either hip. (out: x, z of its point at y) */
+  function overThigh(S, y, out, clr) {
+    const r = S.thighF, up = y - S.hipY, h = up > 0 ? 1 - (up * up) / (0.92 * 0.92 * r * r) : 1; if (h <= 0 || y < S.hipY - 0.30 * S.vs) return;
+    clr += 0.36 * Math.max(0, S.hipY + 0.02 - y);      // (a leg put forward, or out to the side)
+    const R = 0.99 * r * Math.sqrt(h) + clr, ax = Math.abs(out[0]), dx = ax - S.P.hipX, d = Math.hypot(dx, out[1]); if (d >= R) return;
+    if (dx > 0 && d > 1e-4) { out[0] = Math.sign(out[0]) * (S.P.hipX + dx * R / d); out[1] *= R / d; } else out[1] = (out[1] < 0 ? -1 : 1) * Math.sqrt(R * R - dx * dx);
+  }
   function torsoBake(spec, lod, paint) {
     lod = lod >= 2 ? 2 : 1;
     const key = spec.key + "|" + lod + "|" + (paint ? paint.key : "-");
@@ -5467,7 +5478,8 @@
         }
         if (lap && p.c > 0.15) z += lapelRoll(S, lap, p.x, 1 - v) * Math.min(1, (p.c - 0.15) / 0.3);
         if (R.lift) y += R.lift * sm01((p.c + 0.15) / 0.55);   // the jacket's cutaway front (partRings)
-        if (armIn) { _jc[0] = x; _jc[1] = z; jacketFit(S, y, _jc, armIn); x = _jc[0]; z = _jc[1]; }
+        if (armIn) { _jc[0] = x; _jc[1] = z; jacketFit(S, y, _jc, armIn); overThigh(S, y, _jc, 0.012 * S.vs); x = _jc[0]; z = _jc[1]; }
+        else if (spec.hem > 0 && y < S.pTop + 0.02) { _jc[0] = x; _jc[1] = z; overThigh(S, y, _jc, 0.012 * S.vs); x = _jc[0]; z = _jc[1]; }
         // THE SHIRT STAYS UNDER IT. The rings over the shoulder blades and the collar bones are the
         // shoulder pad's, rounder than the man in them: his own chest and back came out through
         // the cloth there, a patch with a torn edge on every jacket.

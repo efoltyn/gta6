@@ -470,7 +470,7 @@
     if (chestBadge && plate) {
       /* (a plate carrier is on: the badge is worn on it, on the left breast, and the camera stays
          at home. It was on the shirt under the carrier, half of it showing at the edge.) */
-      const p = plate.attributes.position, ix = plate.index, xB = 0.085 * m, yB = S.shoulderY - 0.165 * m; let z = -1;
+      const p = plate.attributes.position, ix = plate.index, xB = 0.085 * m, yB = S.shoulderY - 0.105 * m; let z = -1;
       for (let i = 0, n = ix ? ix.count : p.count; i < n; i += 3) { const a = ix ? ix.getX(i) : i, b = ix ? ix.getX(i + 1) : i + 1, c = ix ? ix.getX(i + 2) : i + 2; for (const [dx, dy] of [[0, 0], [-0.022, 0.03], [0.022, 0.03], [0, -0.035]]) { const X = xB + dx * m, Y = yB + dy * m, ax = p.getX(a), ay = p.getY(a), bx = p.getX(b), by = p.getY(b), cx = p.getX(c), cy = p.getY(c), d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy); if (Math.abs(d) < 1e-9) continue; const u = ((by - cy) * (X - cx) + (cx - bx) * (Y - cy)) / d, v = ((cy - ay) * (X - cx) + (ax - cx) * (Y - cy)) / d; if (u < 0 || v < 0 || u + v > 1) continue; z = Math.max(z, u * p.getZ(a) + v * p.getZ(b) + (1 - u - v) * p.getZ(c)); } }
       if (z > 0) badge(B, frame([xB, yB, z + 0.003 * m], [0.12, 0, 1]), chestBadge, m, 0);
     } else if (chestBadge && ch.torsoFrontZ) {
