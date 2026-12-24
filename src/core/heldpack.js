@@ -192,7 +192,8 @@
   }
   // (core/drawpack.js: a sheet's corners are on the card and here, 1.6 MB of them each, and nobody reads them until something
   // joins the sheet. Asked now and then: the first time its door is hung, then it is packed when nobody has come through it)
-  function rest(a, st) { if (on()) look(a, "array", st, true, 120); }
+  // (key: whoever keeps an array of his own under another name, city/crashdeform.js the shape a car had before its dents)
+  function rest(a, st, key) { if (on()) look(a, key || "array", st, true, 120); }
   const STATIC = 35044;
   const plain = (a) => a && !a.isInterleavedBufferAttribute && a.usage === STATIC && !a._cbzKeep && !(a._cbzLazyAttr && !a._cbzLazyDone);
   function lookGeo(g, unseen, rest) {
@@ -258,6 +259,13 @@
     const J = CBZ.streamJobs;
     for (const L of (CBZ.heldShelves || []).concat(CBZ.wornShelves || [])) shelves.push(L);
     if (J) for (const j of J) if (j.state === "parked" && j.objs) for (const it of j.objs) if (it.o && !it.o.parent) stack.push(it.o, 2);
+    /* AND WHAT A SLEEPER HAS ON lies beside his bed (city/peds.js _rigRel: his body went, his hat, his coat and his own cuts stayed), in
+       no scene and on no shelf: opened once for the card and never packed again, four megabytes of them after three rounds. */
+    for (const R of [CBZ.cityDormantPeds, CBZ.cityPeds, CBZ.citySecurity, CBZ.cityCops]) if (R) for (const p of R) {
+      const D = p && p._rigRel; if (!D || D.fresh || D._cbzMet === turn) continue; D._cbzMet = turn;
+      if (D.nodes && D.nodes.length) shelves.push(D.nodes);
+      if (D.extras) for (let i = 1; i < D.extras.length; i += 2) { const e = D.extras[i]; if (e && e.isObject3D && !e.parent) stack.push(e, 2); }
+    }
   }
   // stands, and has not been in the picture yet, and is a good way off: opened when it is
   function farOff(o, g, cx, cz) {
@@ -288,7 +296,7 @@
         for (const k in g.attributes) { const a = g.attributes[k]; if (a && !a.isInterleavedBufferAttribute) count(a); }
         if (g.index) count(g.index);
         if (slim || !(o.userData && o.userData.dynamic)) lookGeo(g, dark || farOff(o, g), rest);
-        if (o.isInstancedMesh) { const m = o.instanceMatrix, c = o.instanceColor; if (m) { count(m); if (plain(m)) look(m, "array", 16, dark, rest); } if (c) { count(c); if (plain(c)) look(c, "array", c.itemSize, dark, rest); } }
+        if (o.isInstancedMesh) { const m = o.instanceMatrix, c = o.instanceColor; if (m) { count(m); if (plain(m) || m._cbzCalm) look(m, "array", 16, dark, rest); } if (c) { count(c); if (plain(c)) look(c, "array", c.itemSize, dark, rest); } }
       }
       const ch = o.children; for (let i = 0; i < ch.length; i++) stack.push(ch[i], unseen0 === 2 ? 2 : unseen);
       if (!(n & 63) && performance.now() > until) return;
@@ -514,16 +522,18 @@
       for (let i = 0; i < o.children.length; i++) roots.push(o.children[i]);
     }
   }
-  let sorted = 0, lookX = 0, lookZ = 1; const next = [];
+  let turn8 = 0, sorted = 0, lookX = 0, lookZ = 1; const next = [];
   const behind = [], _d = CBZ.THREE || window.THREE ? new THREE.Vector3() : null;
   // who is next: what stands within forty degrees of the picture's edge, or within sixty metres, nearest first; then what has just come, on any side
   function order(c) {
-    c.getWorldDirection(_d); const f = Math.hypot(_d.x, _d.z) || 1, fx = _d.x / f, fz = _d.z / f, half = Math.min(2.6, Math.atan(Math.tan(c.fov * Math.PI / 360) * c.aspect) + 0.7), px = c.position.x, pz = c.position.z; let w = 0; next.length = 0;
+    turn8++; c.getWorldDirection(_d); const f = Math.hypot(_d.x, _d.z) || 1, fx = _d.x / f, fz = _d.z / f, half = Math.min(2.6, Math.atan(Math.tan(c.fov * Math.PI / 360) * c.aspect) + 0.7), px = c.position.x, pz = c.position.z; let w = 0; next.length = 0;
     for (let i = 0; i < behind.length; i++) {
       const g = behind[i], o = g._cbzMetO && g._cbzMetO.deref(), P = g.attributes.position;
       if (!o || !P || P._cbzOn || g !== o.geometry || !o.parent) { g._cbzAway = false; continue; }
       behind[w++] = g;
       const s = o.isInstancedMesh ? o.boundingSphere : g.boundingSphere, e = o.matrixWorld.elements, q = s ? s.center : _0, R = s ? s.radius : 5, x = e[0] * q.x + e[4] * q.y + e[8] * q.z + e[12] - px, z = e[2] * q.x + e[6] * q.y + e[10] * q.z + e[14] - pz, l = Math.hypot(x, z); let d = Math.max(0, l - R);
+      // (nobody will send it yet: it lies packed till then. Every street that was hung in waited here with its arrays open)
+      if (d > 400 && (i + turn8) % 8 === 0) lookGeo(g, true, 120);
       if (d > 60 && Math.acos(Math.max(-1, Math.min(1, (x * fx + z * fz) / l))) - Math.asin(Math.min(1, R / l)) > half) { if (g._cbzNew !== true || d > 400) continue; d += 1000; }      // (new ones all round him, when those are done)
       let up = true; for (let p = o; p; p = p.parent) if (!p.visible && !p._cbzScopeHidden && !(p._cbzFarcullHid && d < 150)) { up = false; break; }
       // (sent once and never drawn, a house stands before it: it left again, and is not sent every ten seconds)

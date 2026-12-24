@@ -348,7 +348,7 @@
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), rad);
     if (CBZ.softEdge) CBZ.softEdge(mat);              // (a pane dissolves into its house's far copy: core/sight.js)
     const im = new THREE.InstancedMesh(geo, mat, recs.length);
-    im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.instanceMatrix._cbzCalm = true;      // (written when one breaks: between that it may lie packed, core/heldpack.js)
     im.castShadow = false; im.receiveShadow = false; im.renderOrder = 1;
     // Three r128 defaults InstancedMesh.frustumCulled to false. We built the
     // tight sector sphere above specifically so off-screen glass sectors can

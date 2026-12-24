@@ -1642,7 +1642,7 @@
       if (m && !Array.isArray(m) && isTailMat(m)) { o._tailMat = m; list.push(o); }
     });
     c._tailMeshes = list;
-    c._tailVisual = (grp.userData && grp.userData.carVisual) || null;
+    const v = grp.userData && grp.userData.carVisual; c._tailVisual = v ? v.id : null;      // (which body, not the body: it kept the old one)
     c._brakeOn = false;
   }
   function setBrake(c, on) {
@@ -1650,7 +1650,7 @@
     if (!c._tailMeshes) return;
     // the [C] style-cycler can rebuild the visual under us — re-tag and re-apply
     const vis = (c.group && c.group.userData && c.group.userData.carVisual) || null;
-    if (vis !== c._tailVisual) tagTailMeshes(c);
+    if ((vis ? vis.id : null) !== c._tailVisual) tagTailMeshes(c);
     if (c._brakeOn === on) return;
     c._brakeOn = on;
     for (let i = 0; i < c._tailMeshes.length; i++) {

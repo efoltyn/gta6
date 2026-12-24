@@ -2458,7 +2458,7 @@
 
   // ---- the only per-frame work: flap sway + bumper-drag sparks + fades -----
   // ≤14 entries, numbers only; sparks throttle per car and gate on camera range.
-  let wob = 0;
+  let wob = 0, wobN = 0;
   function nearLeak(car) {
     const c = CBZ.camera && CBZ.camera.position, p = car.pos; if (!c || !p) return false;
     const dx = p.x - c.x, dz = p.z - c.z; return dx * dx + dz * dz < 60 * 60;
@@ -2474,7 +2474,7 @@
     if (!damaged.length) return;
     // (what the people in it cost this frame, vehicles.js wardTick, comes out of the same share)
     const spent = CBZ.crashSpent || 0, t0 = now() - spent; let did = spent > SHARE * 0.5; CBZ.crashSpent = 0;
-    wob += dt;
+    wob += dt; wobN++;
     // drain any fading entries first
     if (fading.length) for (let i = fading.length - 1; i >= 0; i--) {
       const e = fading[i];
@@ -2494,6 +2494,8 @@
         e.behind = left;
       }
       if (e.behind) continue;
+      // (what it was before is read when it is hit again, or mended: far off it lies packed)
+      if (((wobN + i) & 63) === 0 && e.meshes && CBZ.held && CBZ.held.rest && camDist2(e) > 60 * 60) for (const r of e.meshes) if (r._cbzHeld || r.base) CBZ.held.rest(r, 3, "base");
       const free = !did || now() - t0 < SHARE * 0.5;
       if (e.lids) for (const end in e.lids) { const L = e.lids[end]; if (free || (L.H && !L.stale)) stepLid(e, L, dt, sp); }
       // then the glass and the parts, one thing a frame (out of the camera's reach they wait until somebody can see it)

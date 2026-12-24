@@ -48,9 +48,9 @@
   function sign(i){
     const L=F.lands,W=1024,HH=1024,R=56,key=()=>Array.from({length:L.n},(_,k)=>L.name(k)).join("|");
     if(!SIGN){
-      const c=document.createElement("canvas");c.width=W;c.height=HH/2;const t=new THREE.CanvasTexture(c);if(THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;
-      SIGN={c,t,key:"",plates:[],mat:new THREE.MeshLambertMaterial({map:t,emissive:0xffffff,emissiveMap:t,emissiveIntensity:.35}),
-        paint(){const k=key();if(k===this.key)return;this.key=k;const x=c.getContext("2d");x.fillStyle="#20343f";x.fillRect(0,0,W,HH/2);x.fillStyle="#f2ead2";x.textAlign="center";x.textBaseline="middle";for(let n=0;n<L.n;n++){x.font="800 33px 'Arial Narrow', Arial, sans-serif";x.fillText(L.name(n).toUpperCase(),(n%2+.5)*W/2,(Math.floor(n/2)+.5)*R+1,W/2-34);}t.needsUpdate=true;}};
+      const t=C.lazyCanvasTexture(W,HH/2,x=>{x.fillStyle="#20343f";x.fillRect(0,0,W,HH/2);x.fillStyle="#f2ead2";x.textAlign="center";x.textBaseline="middle";for(let n=0;n<L.n;n++){x.font="800 33px 'Arial Narrow', Arial, sans-serif";x.fillText(L.name(n).toUpperCase(),(n%2+.5)*W/2,(Math.floor(n/2)+.5)*R+1,W/2-34);}},{name:"border signs"});if(THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;
+      SIGN={t,key:"",plates:[],mat:new THREE.MeshLambertMaterial({map:t,emissive:0xffffff,emissiveMap:t,emissiveIntensity:.35}),
+        paint(){const k=key();if(k===this.key)return;this.key=k;t._cbzRelease();t.needsUpdate=true;}};
     }
     SIGN.paint();if(SIGN.plates[i])return SIGN.plates[i];
     const g=new THREE.PlaneGeometry(13.6,1.5),u=g.attributes.uv,r=Math.floor(i/2);for(let k=0;k<4;k++)u.setXY(k,(i%2+u.getX(k))/2,1-(r+1-u.getY(k))*R/(HH/2));return SIGN.plates[i]=g;
