@@ -311,13 +311,7 @@
     if (clip && _clipBot < BAR_Y) h = Math.min(h, _clipBot - y);      // (a list over buttons ends where it ends)
     ST.hits.push({ x: x, y: y, w: w, h: h, fn: fn, clip: !!clip, clipTop: ct, word: word || null });
   }
-  function clockText() {
-    let h = 12;
-    try { h = CBZ.citySunHour ? +CBZ.citySunHour() : 12; } catch (e) { h = 12; }
-    if (!isFinite(h)) h = 12;
-    const hh = Math.floor(h) % 24, mm = Math.floor((h - Math.floor(h)) * 60);
-    return hh + ":" + (mm < 10 ? "0" : "") + mm;
-  }
+  function clockText() { return CBZ.clock ? CBZ.clock.text() : ""; }       // the game's one clock (core/daynight.js)
   function statusBar() {
     font(26, "700"); ctx.fillStyle = C.text; ctx.textAlign = "left"; ctx.textBaseline = "middle";
     ctx.fillText(clockText(), 40, 38);

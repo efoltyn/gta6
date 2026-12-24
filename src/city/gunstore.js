@@ -333,7 +333,15 @@
         yield;
       }
       this.parts = {};
+      // a wall clock's hands are not in the bake: core/clockface.js turns them (Kit.hang below)
+      if (this.clocks && CBZ.clock && CBZ.clock.hang) { for (let i = 0; i < this.clocks.length; i++) CBZ.clock.hang(Object.assign({ group: parent }, this.clocks[i])); }
+      this.clocks = null;
       return out;
+    };
+    // a clock face at the frame's origin, `y` up, looking out of the frame's front (+Z); o as CBZ.clock.hang
+    Kit.prototype.hang = function (y, o) {
+      (this.clocks || (this.clocks = [])).push(Object.assign({ x: this.ox, y: this.oy + y, z: this.oz, yaw: this.yaw }, o || {}));
+      return this;
     };
 
     // the yaw whose local +X is the tangent (tx, tz); local +Z is then

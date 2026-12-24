@@ -190,15 +190,8 @@
     if (play) play.textContent = "BEGIN";
   }
 
-  function nowLabel() {
-    // A real-world clock reads naturally on the handset and needs no coupling
-    // to the simulation's optional day/night clock.
-    try {
-      return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    } catch (e) {
-      return "--:--";
-    }
-  }
+  // the handset reads the game's one clock (core/daynight.js), never the device's
+  function nowLabel() { return CBZ.clock ? CBZ.clock.text() : ""; }
 
   function make(tag, cls, text) {
     const node = document.createElement(tag);

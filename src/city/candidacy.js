@@ -1226,7 +1226,7 @@
         return {
           title: "Oppo research", targetName: o.title + " " + o.name, locationName: "City Hall",
           brief: o.title + " " + o.name + " keeps his own paperwork in that building, and he keeps "
-            + "his own hours: 09:00-17:00 inside, 17:00-19:00 on the plaza. Get near enough to read it.",
+            + "his own hours: 9:00 AM-5:00 PM inside, 5:00 PM-7:00 PM on the plaza. Get near enough to read it.",
           reward: { cash: 0, respect: 6 }, color: 0xffd76a, limit: 900,
           stages: [
             { id: "in", goal: "reach", at: o.door, radius: 20, text: "Get to City Hall", label: "CITY HALL" },

@@ -71,7 +71,7 @@
   const runs=t=>{const L=[],d=Math.floor(t/24);for(let l=0;l<3;l++)for(let D=d-1;D<=d+1;D++)LEAVES.forEach((q,k)=>L.push({l,k,d:D,way:wayOf(l,k),t0:D*24+abs(leave(l,k)),id:l+"."+D+"."+k}));return L;};
   F.coachNext=(key,t)=>{const L=[];for(const r of runs(t)){const P=F.coachPlan(r.l,r.way);P.stops.forEach((s,j)=>{if(s.key!==key)return;const at=r.t0+(j===0?0:P.T[j][0]);if(at>t-.02&&at<t+24)L.push({at,run:r,j});});}return L.sort((a,b)=>a.at-b.at);};
   F.coachStops=()=>{for(let l=0;l<3;l++)for(const w of [1,-1])F.coachPlan(l,w);return[...spots.values()];};
-  const hm=t=>{const h=((t+6)%24+24)%24,m=Math.floor((h%1)*12)*5;return Math.floor(h)+"."+(m<10?"0":"")+m;};
+  const hm=t=>C.clock?C.clock.textAt(t+6):"";
   F.coachTimes=(key,n)=>F.coachNext(key,0).filter(q=>q.at<24).sort((a,b)=>(a.at+6)%24-(b.at+6)%24).slice(0,n||4).map(q=>hm(q.at)).join("   ");
   const toward=(q,n)=>{const S=F.coachPlan(q.run.l,q.run.way).stops,o=[];for(let k=1;k<=S.length&&o.length<(n||3);k++){const s=name(S[(q.j+k)%S.length].node);if(!o.includes(s))o.push(s);if((q.j+k)%S.length===0)break;}return o;};
 

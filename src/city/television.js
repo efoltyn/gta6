@@ -95,7 +95,7 @@
   }
   function pill(c, x, y, w, h, r) { c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, r); else { c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); } }
   function words(c, s, x, y, col, al) { c.textAlign = al || "left"; c.textBaseline = "middle"; c.fillStyle = col || "#fff"; c.fillText(s, x, y); }
-  function clock(h) { if (h == null) h = safe(function () { return +CBZ.citySunHour(); }, 12); const a = Math.floor(h) % 24, m = Math.floor((h - Math.floor(h)) * 60); return a + ":" + (m < 10 ? "0" : "") + m; }
+  function clock(h) { return CBZ.clock ? (h == null ? CBZ.clock.text() : CBZ.clock.textAt(h)) : ""; }       // the game's one clock (core/daynight.js)
   // the picture `im` filling a box, cut and not squeezed
   function cover(c, im, x, y, w, h, up) { const iw = im.width || im.naturalWidth, ih = im.height || im.naturalHeight; if (!(iw > 0 && ih > 0)) return false; const k = Math.max(w / iw, h / ih), sw = w / k, sh = h / k; c.drawImage(im, (iw - sw) / 2, (ih - sh) * (up == null ? 0.5 : up), sw, sh, x, y, w, h); return true; }
   // something drawn once and laid down from then on: draw(c, w, h) -> false when there was nothing to draw

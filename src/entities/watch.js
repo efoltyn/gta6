@@ -15,7 +15,7 @@
        at 12, the Royal Oak octagon with its eight screws, or pavé;
      · a DIAL recessed under the bezel with real indices (batons, lume dots,
        a minute track, a tapisserie grid, an LCD window);
-     · HANDS that show THE IN-GAME TIME (CBZ.dayPhase: phase 0 = 06:00), the
+     · HANDS that show THE IN-GAME TIME (CBZ.clock, core/daynight.js: the one clock), the
        seconds hand stepping once a real second on a quartz and sweeping on an
        automatic; a digital shows HH:MM on a seven-segment LCD with a blinking
        colon; lume and LCD glow come up at night;
@@ -731,12 +731,8 @@
   const _clock = { h: 10, m: 10, s: 0, real: 0, frame: -1 };
   let _frame = 0;
   function nowReal() { return (root.performance && root.performance.now ? root.performance.now() : Date.now()) / 1000; }
-  // phase 0 of the day clock is 06:00 (core/daynight.js; every hourNow in the game agrees)
-  function gameHours() {
-    if (typeof CBZ.dayPhase === "function") return ((CBZ.dayPhase() * 24 + 6) % 24 + 24) % 24;
-    if (typeof CBZ.dayTime === "function") return (((CBZ.dayTime() % 1) * 24 + 6) % 24 + 24) % 24;
-    return 10 + 10 / 60;
-  }
+  // THE hour: CBZ.clock (core/daynight.js), the one every wall, screen and board reads
+  function gameHours() { return CBZ.clock ? CBZ.clock.hour() : 10 + 10 / 60; }
   function clockNow() {
     if (_clock.frame === _frame) return _clock;
     const hrs = gameHours();
@@ -747,7 +743,7 @@
     const n = inst.userData.ww.near;
     if (!n) return;
     if (n.lcd) {
-      const h24 = Math.floor(t.h), mm = Math.floor(t.m), h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+      const mnt = CBZ.clock ? CBZ.clock.minute() : Math.floor(t.h) * 60 + Math.floor(t.m), h24 = Math.floor(mnt / 60) % 24, mm = mnt % 60, h12 = h24 % 12 === 0 ? 12 : h24 % 12;
       const txt = (h12 < 10 ? " " + h12 : "" + h12) + (mm < 10 ? "0" + mm : "" + mm);
       setLcd(n.lcd, txt, Math.floor(t.real) % 2 === 0);
       return;

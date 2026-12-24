@@ -161,7 +161,7 @@
 
   const MF_PARS = [
     MF_VARY,
-    "uniform float uMfNight;", "uniform float uMfLate;", "uniform float uMfHome;", "uniform vec3 uMfSky;", "uniform vec3 uMfZen;", "uniform float uMfProj;",
+    "uniform float uMfNight;", "uniform float uMfLate;", "uniform float uMfHome;", "uniform vec3 uMfSky;", "uniform vec3 uMfZen;", "uniform float uMfProj;", "uniform vec4 uMfHands;",
     "float mfH( vec3 p ) {",
     "  p = fract( p * vec3( 0.1031, 0.1030, 0.0973 ) );",
     "  p += dot( p, p.yzx + 33.33 );",
@@ -575,7 +575,7 @@
     "    float aa = max( fwum, fwv );",
     "    float disc = 1.0 - smoothstep( 2.3 - aa, 2.3 + aa, d );",
     "    float rim = disc - ( 1.0 - smoothstep( 2.05 - aa, 2.05 + aa, d ) );",
-    "    vec2 hd = vec2( -0.866, 0.5 ), md = vec2( 0.866, 0.5 );",
+    "    vec2 hd = uMfHands.xy, md = uMfHands.zw;",   // the game's time: hour hand, minute hand (set by tick, once a game minute)
     "    float hh = 1.0 - smoothstep( 0.07, 0.07 + aa, length( cp - hd * clamp( dot( cp, hd ), 0.0, 1.2 ) ) );",
     "    float mh = 1.0 - smoothstep( 0.05, 0.05 + aa, length( cp - md * clamp( dot( cp, md ), 0.0, 1.8 ) ) );",
     "    col = mix( col, vec3( 0.9, 0.87, 0.78 ), disc );",
@@ -665,7 +665,7 @@
   //  MATERIALS
   // ---------------------------------------------------------------------
   const U = {
-    uMfNight: { value: 0 }, uMfLate: { value: 0 }, uMfHome: { value: 0.52 }, uMfProj: { value: 1000 },
+    uMfNight: { value: 0 }, uMfLate: { value: 0 }, uMfHome: { value: 0.52 }, uMfProj: { value: 1000 }, uMfHands: { value: new THREE.Vector4(-0.866, 0.5, 0.866, 0.5) },
     uMfSky: { value: new THREE.Color(0.62, 0.7, 0.8) }, uMfZen: { value: new THREE.Color(0.36, 0.5, 0.7) },
   };
   let mat = null, hooked = false;
@@ -737,10 +737,13 @@
   // per-frame: night, "how late", and the sky the glass reflects (the fog
   // colour IS the horizon every other system matches)
   const _zen = new THREE.Color();
-  let lateT = 0;
+  let lateT = 0, handsAt = -1;
   function tick(dt) {
     const n = CBZ.nightAmount == null ? 0 : Math.max(0, Math.min(1, CBZ.nightAmount));
     U.uMfNight.value = n * (1 - (CBZ.blackoutNow || 0));
+    // the campus tower's dial turns with the game's one clock (core/daynight.js): the shader gets the two hands' directions,
+    // which change once a game minute
+    if (CBZ.clock) { const mn = CBZ.clock.minute(); if (mn !== handsAt) { handsAt = mn; const H = CBZ.clock.hands(); U.uMfHands.value.set(Math.sin(H.h), Math.cos(H.h), Math.sin(H.m), Math.cos(H.m)); } }
     dt = +dt || 0.016;
     const hour = typeof CBZ.hourSeconds === "function" ? Math.max(1, CBZ.hourSeconds()) : 60;
     if (n > 0.85) lateT = Math.min(1, lateT + dt / (hour * 5));

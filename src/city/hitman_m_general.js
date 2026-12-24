@@ -68,7 +68,7 @@
   function d2(ax, az, bx, bz) { return Math.hypot(ax - bx, az - bz); }
   function distP(x, z) { const p = P(); return p && p.pos ? d2(p.pos.x, p.pos.z, x, z) : Infinity; }
   function hour() { const h = CBZ.cityHour ? CBZ.cityHour() : 12; return isFinite(h) ? h : 12; }
-  function hhmm(h) { h = ((h % 24) + 24) % 24; const hh = Math.floor(h), mm = Math.round((h - hh) * 60); return (hh < 10 ? "0" : "") + hh + ":" + (mm < 10 ? "0" : "") + mm; }
+  function hhmm(h) { return CBZ.clock ? CBZ.clock.textAt(h) : ""; }                 // the one clock (core/daynight.js)
   function money(n) { return "$" + Math.round(n).toLocaleString("en-US"); }
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function h01(a, b) { return CBZ.hash01 ? CBZ.hash01(a | 0, b | 0, 0x6e1) : ((Math.sin(a * 12.9898 + b * 78.233) * 43758.5453) % 1 + 1) % 1; }
@@ -1273,9 +1273,9 @@
     const G = J.G, hid = G ? G.leg : "";
     const K = J.S.known || {};
     const routine = [
-      { label: "Parade", dur: "06:30 and 13:00", detail: "Walks the front rank, then takes the salute at the reviewing stand. He stands still there for most of a minute.", seen: true, now: hid === "parade" },
-      { label: "The gate", dur: "10:00 and 16:00", detail: "Driven down to the guardhouse to look at the gate guard. On foot there about a minute. The car waits for him.", seen: true, now: hid === "gate" },
-      { label: "Retreat", dur: "17:30", detail: "At the flagpole in front of headquarters when the flag comes down. He salutes and does not move.", seen: true, now: hid === "retreat" },
+      { label: "Parade", dur: "6:30 AM and 1:00 PM", detail: "Walks the front rank, then takes the salute at the reviewing stand. He stands still there for most of a minute.", seen: true, now: hid === "parade" },
+      { label: "The gate", dur: "10:00 AM and 4:00 PM", detail: "Driven down to the guardhouse to look at the gate guard. On foot there about a minute. The car waits for him.", seen: true, now: hid === "gate" },
+      { label: "Retreat", dur: "5:30 PM", detail: "At the flagpole in front of headquarters when the flag comes down. He salutes and does not move.", seen: true, now: hid === "retreat" },
       { label: "The office", dur: "the rest of the day", detail: "Headquarters, ground floor. He takes the telephone standing at the window beside the door.", seen: true, now: false },
     ];
     const approaches = [
@@ -1381,7 +1381,7 @@
     const pl = cached("plan", "plan" + !!J.B + (J.roof ? J.roof.b.id : ""), function (re) { return sketch(J, re); });
     if (pl) items.push({ id: "plan", canvas: pl, w: 0.46, h: 0.46, x: 0.02, y: 0.2, rot: -0.02, pin: "red" });
     const cards = [
-      ["Parade 06:30, 13:00", "Gate 10:00, 16:00", "Flag 17:30"],
+      ["Parade 6:30 AM, 1:00 PM", "Gate 10:00 AM, 4:00 PM", "Flag 5:30 PM"],
       [uniform() ? "In the fatigues" : "Need a uniform", uniform() ? "Walk. Do not run." : "Marsh smokes alone"],
     ];
     for (let i = 0; i < cards.length; i++) {

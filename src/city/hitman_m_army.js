@@ -92,7 +92,7 @@
   function distP(x, z) { const p = P(); return p && p.pos ? d2(p.pos.x, p.pos.z, x, z) : Infinity; }
   function hour() { const h = CBZ.cityHour ? CBZ.cityHour() : 12; return isFinite(h) ? h : 12; }
   function absHour() { return (CBZ.dayCount ? (CBZ.dayCount() | 0) : 0) * 24 + hour(); }
-  function hhmm(h) { h = ((h % 24) + 24) % 24; const hh = Math.floor(h), mm = Math.round((h - hh) * 60); return (hh < 10 ? "0" : "") + hh + ":" + (mm < 10 ? "0" : "") + mm; }
+  function hhmm(h) { return CBZ.clock ? CBZ.clock.textAt(h) : ""; }                 // the one clock (core/daynight.js)
   function money(n) { return "$" + Math.round(n).toLocaleString("en-US"); }
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function h01(a, b) { return CBZ.hash01 ? CBZ.hash01(a | 0, b | 0, (CBZ.WORLD_SEED | 0) ^ 0x51a) : ((Math.sin(a * 12.9898 + b * 78.233) * 43758.5453) % 1 + 1) % 1; }

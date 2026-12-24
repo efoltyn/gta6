@@ -63,6 +63,12 @@
         return B.box(F.x(cu, cv), B.fy + y, F.z(cu, cv), len, 2 * r, 2 * r, col,
           { shape: "hcyl", yaw: Math.abs(bx) > 0.5 ? 0 : Math.PI / 2, seg: seg || 10 });
       },
+      // a clock's hands (core/clockface.js): the face centre (x, z) at height y over the floor, looking out of the piece's front
+      hang: function (x, y, z, o) {
+        if (!B.hang || F.ax == null) return null;
+        const cu = P.u(x, z), cv = P.v(x, z);
+        return B.hang(F.x(cu, cv), B.fy + y, F.z(cu, cv), Math.atan2(fu * F.ax + fv * F.nx, fu * F.az + fv * F.nz), o);
+      },
       // a collider over the local rect x0..x1, z0..z1, from the floor to h
       solid: function (x0, x1, z0, z1, h) {
         const ua = P.u(x0, z0), ub = P.u(x1, z1), va = P.v(x0, z0), vb = P.v(x1, z1);
@@ -370,7 +376,7 @@
     P.box(0, yb + 0.07, 0.042, w - 0.16, h - 0.14, 0.004, col);                             // the picture: sky, ridge, foreground
     P.box(0, yb + 0.07, 0.046, w - 0.16, (h - 0.14) * (0.3 + 0.2 * h0), 0.004, 0x4c4a40); P.box((h0 - 0.5) * (w - 0.4), yb + 0.07, 0.049, (w - 0.16) * 0.4, (h - 0.14) * 0.62, 0.004, 0x6d6a5c);
   }
-  function clock(P, yb) { P.box(0, yb, 0.03, 0.34, 0.34, 0.04, 0x2a2c30); P.box(0, yb + 0.03, 0.052, 0.28, 0.28, 0.006, 0xf4f1e6); P.box(0, yb + 0.165, 0.058, 0.012, 0.1, 0.004, BLK); P.box(0.035, yb + 0.165, 0.058, 0.075, 0.012, 0.004, BLK); }
+  function clock(P, yb) { P.box(0, yb, 0.03, 0.34, 0.34, 0.04, 0x2a2c30); P.box(0, yb + 0.03, 0.052, 0.28, 0.28, 0.006, 0xf4f1e6); P.hang(0, yb + 0.17, 0.058, { r: 0.14, d1: 0.058, d2: 0.061, lh: 0.07, lm: 0.105, wh: 0.014, wm: 0.01, th: 0.003, col: BLK }); }
   function neonCup(P, yb, col) {                                                          // a cup and its steam, in tube
     const g = { glow: true }; P.box(0, yb - 0.05, 0.025, 0.7, 0.62, 0.02, 0x17181b);
     P.box(-0.17, yb + 0.06, 0.05, 0.022, 0.22, 0.02, col, g); P.box(0.13, yb + 0.06, 0.05, 0.022, 0.22, 0.02, col, g); P.box(-0.02, yb + 0.04, 0.05, 0.32, 0.022, 0.02, col, g); P.box(-0.02, yb + 0.27, 0.05, 0.32, 0.018, 0.02, col, g);

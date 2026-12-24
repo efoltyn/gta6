@@ -1394,6 +1394,13 @@
       return { y: cy, w: T.sw, h: T.sh };
     };
 
+    /* ---- A CLOCK'S HANDS: the face is a plate in the bake, its hands are not. (x, y, z) the face's centre in the
+       floor's own frame (y absolute), yaw the way it looks; core/clockface.js turns the hands of the nearest few. ---- */
+    B.hang = function (x, y, z, yaw, o) {
+      if (!CBZ.clock || !CBZ.clock.hang) return null;
+      return CBZ.clock.hang(Object.assign({ group: FG, x: x, y: y, z: z, yaw: yaw || 0 }, o || {}));
+    };
+
     /* ---- FINISH: corners, light, meshes; in steps ----
        What the plan put on the list is made (`later`), each material's corners are lit and packed, and its mesh stands, without
        being drawn, in the floor's group; then the group goes into the house, with its walls and whoever works there. It

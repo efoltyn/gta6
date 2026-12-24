@@ -161,8 +161,7 @@
       const a = i * Math.PI / 6, big = i % 3 === 0;
       k.box(Math.sin(a) * r * 0.84, y + Math.cos(a) * r * 0.84, 0.067, big ? 0.022 : 0.012, big ? r * 0.2 : r * 0.12, 0.004, DARK, "solid", 0, 0, -a);
     }
-    k.box(Math.sin(1.05) * r * 0.24, y + Math.cos(1.05) * r * 0.24, 0.07, 0.024, r * 0.5, 0.004, DARK, "solid", 0, 0, -1.05);
-    k.box(Math.sin(4.2) * r * 0.36, y + Math.cos(4.2) * r * 0.36, 0.073, 0.014, r * 0.76, 0.004, DARK, "solid", 0, 0, -4.2);
+    if (k.hang) k.hang(y, { r: r, d1: 0.07, d2: 0.073, lh: r * 0.5, lm: r * 0.8, wh: 0.024, wm: 0.014, th: 0.004, col: DARK });   // hands: core/clockface.js
     k.cyl(0, y, 0.076, 0.018, 0.018, 0.008, BRASS, "metal", Math.PI / 2, 0, 0, 10);
   };
 

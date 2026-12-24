@@ -202,7 +202,7 @@
     for (const q of seats) for (const s of [1, -1]) B.bar(C.thread, V(q.x + s * 0.158, q.cushionY + 0.024, q.z + 0.20), V(q.x + s * 0.158, q.cushionY + 0.030, q.z - 0.14), 0.005, 0.005, up);
   }
   let when = -1, hour = 12;
-  function live(pit) { const u = pit.userData; if (!u.hands) u.hands = [pit.getObjectByName("hand_h"), pit.getObjectByName("hand_m")]; const now = CBZ.now || 0; if (now !== when) { when = now; hour = CBZ.cityHour ? CBZ.cityHour() : 12; } if (u.hands[0]) { u.hands[0].rotation.z = -(hour % 12) / 12 * Math.PI * 2; u.hands[1].rotation.z = -(hour % 1) * Math.PI * 2; } }
+  function live(pit) { const u = pit.userData; if (!u.hands) u.hands = [pit.getObjectByName("hand_h"), pit.getObjectByName("hand_m")]; const now = CBZ.now || 0; if (now !== when) { when = now; hour = CBZ.clock ? CBZ.clock.hour() : 12; } if (u.hands[0]) { u.hands[0].rotation.z = -(hour % 12) / 12 * Math.PI * 2; u.hands[1].rotation.z = -(hour % 1) * Math.PI * 2; } }
 
   const HERO = CBZ.carHero;
   HERO.kanzler = { rear: salonRear, handles: true,

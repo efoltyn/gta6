@@ -137,7 +137,7 @@
     B.hang(G); return G;
   }
   let when = -1, hour = 12;
-  function live(pit) { const u = pit.userData; if (!u.hands) u.hands = [pit.getObjectByName("hand_h"), pit.getObjectByName("hand_m")]; const now = CBZ.now || 0; if (now !== when) { when = now; hour = CBZ.cityHour ? CBZ.cityHour() : 12; } if (u.hands[0]) { u.hands[0].rotation.z = -(hour % 12) / 12 * 6.28319; u.hands[1].rotation.z = -(hour % 1) * 6.28319; } }
+  function live(pit) { const u = pit.userData; if (!u.hands) u.hands = [pit.getObjectByName("hand_h"), pit.getObjectByName("hand_m")]; const now = CBZ.now || 0; if (now !== when) { when = now; hour = CBZ.clock ? CBZ.clock.hour() : 12; } if (u.hands[0]) { u.hands[0].rotation.z = -(hour % 12) / 12 * 6.28319; u.hands[1].rotation.z = -(hour % 1) * 6.28319; } }
 
   let set = null, slim = null;
   function mats(trim) {

@@ -275,6 +275,8 @@
       fixture: function (a, v, o) { return B.fixture(F.X(a, v), F.Z(a, v), o || { kind: "panel" }); },
       yaw: function (da, dv) { return Math.atan2(wx(da, dv), wz(da, dv)); },        // repo convention: forward = (sin, cos)
       furn: function (name, a, v, da, dv, o) { return B.furn(name, F.X(a, v), F.Z(a, v), Math.atan2(wx(da, dv), wz(da, dv)), o); },
+      // a clock's hands (the plate is baked, core/clockface.js turns the hands): centre (a, v), height y over the floor, facing (da, dv)
+      hang: function (a, v, da, dv, y, o) { return B.hang ? B.hang(F.X(a, v), fy + y, F.Z(a, v), Math.atan2(wx(da, dv), wz(da, dv)), o) : null; },
       tv: function (a, v, da, dv, o) { return B.tv ? B.tv(F.X(a, v), F.Z(a, v), Math.atan2(wx(da, dv), wz(da, dv)), o) : null; },
       // a partition running ALONG a at depth v. gaps [{c, w, h, leaf:{hinge, side}}] in plan terms.
       wallA: function (v, a0, a1, gaps, o) {
@@ -646,7 +648,7 @@
   // a wall clock: a rim, a face, two hands (flat on the wall whose inner face is at f = 0)
   function wallClock(L, r, y) {
     L.hcylF(r, 0.02, y, 0.04, 0.36, 0x2a2d31, { seg: 16 }); L.hcylF(r, 0.043, y, 0.006, 0.31, 0xf4f2ea, { seg: 16 });
-    L.box(r, 0.048, y - 0.005, 0.014, 0.1, 0.004, 0x1c1d20); L.box(r + 0.045, 0.048, y - 0.007, 0.1, 0.014, 0.004, 0x1c1d20);
+    if (L.P && L.P.hang) L.P.hang(L.a(r, 0), L.v(r, 0), L.fa, L.fv, y, { r: 0.155, d1: 0.052, d2: 0.056, lh: 0.085, lm: 0.125, wh: 0.014, wm: 0.01, th: 0.003, col: 0x1c1d20 });
   }
   // a standing-height writing desk: a top with a raised back, two leg frames, pens on chains, a rack of forms
   function writingDesk(L, len) {

@@ -108,7 +108,7 @@
     const dx = P.pos.x - W.x, dz = P.pos.z - W.z, d2 = dx * dx + dz * dz; if (d2 > 1500 * 1500) return;
     for (let o = W.smoke; o !== CBZ.scene; o = o.parent) if (!o || !o.visible) return;
     dt = dt || 0; W.t += dt;
-    const h = CBZ.citySunHour ? CBZ.citySunHour() : 12, night = Math.max(0, Math.min(1, CBZ.nightAmount || 0));
+    const h = CBZ.clock ? CBZ.clock.hour() : 12, night = Math.max(0, Math.min(1, CBZ.nightAmount || 0));
     breathe(W.smoke, W.t); breathe(W.steam, W.t);
     W.blow = Math.max(0, W.blow - dt); W.steam.material.uniforms.uOn.value = Math.min(1, W.blow); W.steam.visible = W.blow > 0;
     const s = shiftAt(h); if (s !== W.shift) { const first = W.shift < 0; W.shift = s; if (first) { if (W.anchor) W.anchor.role = SHIFT[s]; } else change(s, d2 < 260 * 260); }
