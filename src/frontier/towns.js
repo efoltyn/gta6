@@ -376,7 +376,7 @@
         { name: "Reef Lane", half: 3.6, yard: "lawn", grand: true, wealth: 0.95, lamps: 34, pts: [[-178, 74], [-196, 26], [-236, -34], [-222, -104]],
           left: [12, [home("Reef House", 0xf4f0e6, { storeys: 2, rent: 700, opts: { stairs: true, dress: { style: "intl" } } }), 28, 26], 6, [home("Reef House", 0xf2e2cc, { storeys: 2, rent: 720, opts: { stairs: true, dress: { style: "spanish" } } }), 28, 26]], right: [10, [home("Reef House", 0xe8efe9, { storeys: 2, rent: 690, opts: { stairs: true, dress: { style: "intl" } } }), 28, 26], 8, [home("Reef House", 0xf6e6d8, { storeys: 2, rent: 740, opts: { stairs: true, dress: { style: "romanvilla" } } }), 30, 28]] },
       ],
-      piers: [[0, 112, 0, 1, 150, 8], [0, 262, 0, 1, 36, 34]], wheel: { x: 0, z: 280 }, mayor: { x: 74, z: 80 },
+      piers: [[0, 112, 0, 1, 150, 8], [0, 262, 0, 1, 36, 34], [-200, 138, 0, 1, 64]], wheel: { x: 0, z: 280 }, mayor: { x: 74, z: 80 },
       moor: [[-6.6, 176, 0, "Speedboat"], [6.6, 196, 0, "Speedboat"]],
       camps: [[0, 64, 4.4, -2.4, 0.2]],
       view: { street: [-60, 98, 40, 92], end: [-8, 118, 0, 280], night: [-160, 87, -64, 122], nightsea: [26, 112, -2, 280], row: [-150, 122, -20, 190] },
@@ -423,7 +423,7 @@
     woods: { kind: "palm", step: 24, reach: 330, from: 14, inside: 80, top: 40, grade: 0.6, bare: 0.5, h: [7, 11], avenue: ["Dawn Avenue", 10], shore: 6 },
     bay: [[0, 470, 250, 160], [0, 640, 190, 230]],
     streets: [
-      { name: "Dawn Avenue", half: 6, main: true, pts: [[0, 288], [4, 200], [0, 100], [-4, 0], [0, -120], [0, -252]], fill: [MIDTOWN],
+      { name: "Dawn Avenue", half: 6, main: true, pts: [[0, 288], [4, 200], [0, 100], [-4, 0], [0, -120], [0, -260]], fill: [MIDTOWN],
         left: [[DECO("Harbour House Hotel", 0xcabfa8, 9, 300), 28, 24], [shop("DAWN MERCANTILE BANK", "bank", 0xb5ab97, 12, STONE("gothic")), 28, 26], [shop("AURORA", "jewelry", 0x3b3f4c, 3, STONE()), 17, 17], [shop("NORTHLIGHT", "clothing", 0x9a9184, 8, STONE("artdeco")), 24, 24]],
         right: [[DECO("Hotel Meridian", 0xe0cdb4, 11, 320), 30, 25], [shop("ISLAND TELEGRAPH", "electronics", 0x5a6b78, 6, STONE("artdeco")), 24, 22], [shop("THE ASSEMBLY ROOMS", "casino", 0xb08a45, 3, STONE("artdeco")), 34, 27], [DECO("Beacon Tower", 0xc9d3d6, 13, 340), 28, 26]] },
       { name: "Harbour Street", half: 5.4, pts: [[-330, 470], [-276, 408], [-190, 334], [-96, 296], [0, 288], [96, 296], [190, 334], [276, 408], [330, 470]], fill: [[[DEAD, 24, 20, "warehouse"], [home("Quay Flats", 0x84604c, { storeys: 4, rent: 90 }), 20, 19], 20, [shop("NET LOFT", "hardware", 0x6b5a48, 2), 18, 17], [home("Quay Flats", 0x6f5648, { storeys: 3, rent: 85 }), 20, 18]]],
