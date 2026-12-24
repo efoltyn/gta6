@@ -771,7 +771,7 @@
     for (let i = 0; i < list.length; i++) {
       const m = list[i];
       if (!m || !m.material || !m.material.emissive || !m.material.emissive.setHex) continue;
-      const want = on ? 0x3a3f4c : 0x000000, wi = on ? 0.4 : 1;
+      const want = on ? 0x3a3f4c : 0x000000, wi = on ? 0.10 : 1;
       if (m.material.emissive.getHex() === want && m.material.emissiveIntensity === wi) continue;
       const o = CBZ.ownMaterial(m);
       o.emissive.setHex(want);
@@ -789,6 +789,37 @@
   // apron…) instead of a flat tint; everything it doesn't paint — and the whole
   // rig when clothes.js is absent — falls back to the exact flat-color path.
   // opts.iso isolates the textured material per rig (crowd.js pooled bodies).
+  /* NOBODY IS PAINTED ON. What a cut has that stands off the body: a shirt its collar, a
+     jumper its ribbed neck, a jacket its lapels and pocket flaps, trousers a belt; and
+     where its sleeves end (entities/wornkit.js). Said once here, for every record. */
+  const NECK_OF = { shirt: "shirtcollar", polo: "shirtcollar", check: "shirtcollar", braces: "shirtcollar", waist: "shirtcollar", work: "workfront", wind: "workfront", tee: "crewneck", knit: "crewneck", tunic: "standcollar", porter: "standcollar", boiler: "shirtcollar", suit: "suitfront", coat: "coatfront", western: "shirtcollar", silk: "shirtcollar", frock: "shirtcollar" };
+  const NECK_ID = { police: "shirtcollar", precinct: "shirtcollar", sheriff: "shirtcollar", security: "shirtcollar", corrections: "shirtcollar", ranger: "shirtcollar", driver: "suitfront", pilot: "shirtcollar", mariner: "shirtcollar", mailman: "shirtcollar", busdriver: "shirtcollar", detective: "shirtcollar", office: "shirtcollar", teller: "shirtcollar", farmer: "shirtcollar", coveralls: "shirtcollar", janitor: "shirtcollar", housekeeping: "shirtcollar", ems: "standcollar", chef: "standcollar", chapel: "standcollar", scrubs: null, blouse: "shirtcollar", leather: "workfront", denim_jacket: "workfront", marshal: "shirtcollar", waiter: "suitfront", valet: "shirtcollar", bartender: "shirtcollar" };
+  const SLEEVE_OF = { tee: "short", polo: "short", tunic: "short", frock: "short", braces: "roll", shirt: "short", tank: null, coat: "long", work: "long", check: "long", suit: "long", suit2: "long", knit: "long", cardi: "long", hood: "long", wind: "long", boiler: "long", porter: "long", western: "long", silk: "long", hoodie: "long", puffer: "long", varsity: "long" };
+  const hex6 = (h) => ("00000" + (h >>> 0).toString(16)).slice(-6);
+  const dimHex = (h, k) => (Math.round((h >> 16 & 255) * k) << 16) | (Math.round((h >> 8 & 255) * k) << 8) | Math.round((h & 255) * k);
+  const _fixed = new WeakMap();
+  function fixOf(rec, ch) {
+    if (!rec || !on("CITY_CLOTH_SHAPE")) return null;
+    const suit = rec.formal === "suit" || rec.id === "suit", key = suit && CBZ.cityPaintedBodyHex ? CBZ.cityPaintedBodyHex(rec, ch) : null;      // (a suit's cloth is its style's: asked of what was painted)
+    let by = _fixed.get(rec); if (!by) _fixed.set(rec, by = new Map()); let F = by.get(key); if (F) return F;
+    const c = rec.colors || {}, cut = c.cut, gang = String(rec.id).indexOf("gang:") === 0, none = rec.id === "homeless" || rec.id === "stage" || rec.id === "militant" || rec.tier === "kid" || rec.tier === "institution" || typeof rec.kit === "string" || rec.composite;
+    let neck = none ? null : suit ? (rec.uniform === "exec" || gang ? "peakfront" : "suitfront") : cut ? (gang && cut === "tee" ? null : NECK_OF[cut] || null) : NECK_ID[rec.id] || null;
+    let own = suit ? (key != null ? key : c.torso) : cut === "waist" ? (c.collar != null ? c.collar : 0xf2f0e8) : cut === "frock" || rec.id === "bartender" ? (c.collar != null ? c.collar : c.torso) : cut === "western" ? (c.collar != null ? c.collar : c.torso) : c.torso;
+    if (cut === "suit2") { neck = "suitfront"; own = c.torso; }
+    const worn = rec.worn, list = [];
+    if (/cloak|shawl|blanket|scarf|furcoat|rigshirt|carrier|riotgear|vest\b|whitecoat|labcoat/.test(worn || "") || (worn && worn.indexOf("gilet") >= 0)) neck = null;
+    const hexW = worn && rec.wornHex != null ? rec.wornHex : own;
+    if (neck && own != null) list.push(own === hexW ? neck : neck + "@" + hex6(own));
+    if (suit && neck || cut === "suit" || rec.id === "waiter" || rec.id === "driver") list.unshift("shirtcollar@" + hex6(cut === "suit" && c.collar != null ? c.collar : 0xecebe6));      // (the shirt's own collar, inside the jacket's)
+    // (a shirt that is tucked in shows the belt it is tucked behind; a duty belt is its own)
+    if (!none && !rec.duty && !worn && /^(shirt|check|braces|polo|western)$/.test(cut || "") && !(c.skirt)) list.push("belt");
+    if (worn) list.push(worn);
+    let slv = none ? null : cut ? (cut === "shirt" && c.long ? "long" : cut === "waist" ? (c.rolled ? "roll" : "long") : gang && cut === "tee" ? null : SLEEVE_OF[cut] || null) : suit || /^(police|precinct|sheriff|security|corrections|ranger|driver|pilot|mariner|office|farmer|coveralls|leather|denim_jacket|tactical|waiter|hunter|hiker|ski|ski_patrol|racer|groundcrew|ems|chef|marshal|detective|busdriver|cabincrew|blouse)$/.test(rec.id) ? "long" : null;
+    // (a dress shirt shows a finger's breadth of itself at the wrist)
+    const slvHex = cut === "suit" || suit ? 0xeceae4 : cut === "waist" ? (c.collar != null ? c.collar : 0xf2f0e8) : cut === "frock" ? (c.collar != null ? c.collar : c.torso) : c.arms != null && cut !== "varsity" ? c.arms : c.torso;
+    F = { worn: list.length ? list.join("+") : undefined, hex: list.length === 1 && list[0] === neck ? own : hexW, sleeve: slv, sleeveHex: slvHex != null ? dimHex(slvHex, 0.86) : 0x808080 };
+    by.set(key, F); return F;
+  }
   function recolorRig(ch, c, rec, opts) {
     if (!ch || !ch.skinSlots || !c) return false;
     const s = ch.skinSlots;
@@ -806,7 +837,7 @@
       if (ch._bandana && CBZ.cityAttachBandana) CBZ.cityAttachBandana(ch, null);
       detailKit(ch, null);
       if (CBZ.dutyKit) CBZ.dutyKit.wear(ch, null);
-      if (CBZ.wornKit) CBZ.wornKit.wear(ch, null);
+      if (CBZ.wornKit) { CBZ.wornKit.wear(ch, null); CBZ.wornKit.cuffs(ch, null); }
       if (CBZ.combatKit && ch._combatKit) CBZ.combatKit.strip(ch);
       paintGloves(ch, null);
       if (CBZ.tattoo) CBZ.tattoo.refresh(ch);
@@ -903,7 +934,11 @@
     if (CBZ.dutyKit) CBZ.dutyKit.wear(ch, rec || null);
     // WHAT HANGS OVER IT (entities/wornkit.js): rec.worn names it, a coat's
     // skirts, a blanket, a sack; any other fit takes it off.
-    if (CBZ.wornKit) CBZ.wornKit.wear(ch, rec && rec.worn, rec ? rec.wornHex : undefined);
+    const fix = fixOf(rec, ch);
+    if (CBZ.wornKit) CBZ.wornKit.wear(ch, fix ? fix.worn : rec && rec.worn, fix ? fix.hex : rec ? rec.wornHex : undefined);
+    if (CBZ.wornKit && CBZ.wornKit.cuffs) CBZ.wornKit.cuffs(ch, fix && fix.sleeve, fix && fix.sleeveHex);
+    // (a round neck is a ring of ribbing on the shoulders, not a stand-up collar with a ring on it)
+    if (s.collar) { const crew = !!(fix && fix.worn && fix.worn.indexOf("crewneck") === 0); for (const m of s.collar) if (m && (crew || m.userData._crewHid)) { m.visible = !crew; m.userData._crewHid = crew; } }
     // THE LIFE BEHIND THE CLOTHES: a record that says what it did to the body
     // (rec.groom) is that person, not only his coat. Your own face stays yours,
     // and so does a dead man's who is left in somebody else's clothes: a body
@@ -2390,6 +2425,7 @@
     if (/nurse|scrubs/i.test(job)) return CAT.scrubs;
     if (/doctor|surgeon|physician/i.test(job)) return CAT.doctor;
     if (/firefight/i.test(job)) return CAT.firefighter;
+    if (/^(the )?sheriff( of|$)/i.test(job)) return dressed("sheriff:own", CAT.sheriff, { hat: "cowboy:cattleman", capColor: 0xc9b48a, capAccent: 0x3a2615, footwear: "cowboy", name: "The Sheriff's Own Hat", groom: { life: 4, beard: "moustache" }, colors: {} });
     if (/sheriff|deputy/i.test(job)) return CAT.sheriff;
     if (/chief of the general staff/i.test(job)) { pinDetail(); return CAT.service_dress; }
     if (/soldier|military/i.test(job)) return armyFit(job);
@@ -2523,7 +2559,7 @@
     //      "everyone in the same pink sundress". ~55% wear something
     //      explicitly female; the rest stay plain, which is also true to life. ----
     if (isFem(spec) && on("CITY_FEM_WARDROBE") && CIVVIE_ARCH[a]) {
-      const f = femCivvieFit(spec, seed);
+      const f = spec.look ? null : femCivvieFit(spec, seed);
       if (f) return f;
     }
     return on("CITY_CIV_WARDROBE") ? civFit(spec, seed) : null;      // everybody else: the street's own clothes, above (off: a flat shirt and jeans)
@@ -2631,7 +2667,7 @@
     { cut: "field", torso: 0x8b7a55, collar: 0xb9b19a, legs: 0x3f4248, worn: "carrier", hat: "shemagh:veil", hatHex: 0x8c3b2c, foot: "sneaker" },
   ];
   // the man they listen to: a beret, a long coat, dark glasses, a grey beard
-  const COMMANDER = { cut: "field", torso: 0x4a4c38, collar: SOOT, legs: 0x4a4c38, worn: "longcoat", wornHex: 0x4a4c38, hat: "beret", hatHex: 0x5a1f1f, foot: "combat", shades: 1, beard: 1, beardHex: 0x8d877b, gloves: 0x1c1b19 };
+  const COMMANDER = { cut: "field", torso: 0x4a4c38, collar: SOOT, legs: 0x4a4c38, worn: "longcoat+coatfront", wornHex: 0x4a4c38, hat: "beret", hatHex: 0x5a1f1f, foot: "combat", shades: 1, beard: 1, beardHex: 0x8d877b, gloves: 0x1c1b19 };
   const _mil = Object.create(null);
   function militantFit(spec, seed) {
     const lead = /commander|leader|emir/i.test(spec.job || ""), i = h32(seed, 223) % MILITANTS.length, R = lead ? COMMANDER : MILITANTS[i], man = !isFem(spec), key = (lead ? "c" : i) + (man ? "m" : "f");
@@ -2689,30 +2725,95 @@
       { cut: "tee", torso: 0x26282c, mark: 2, accent: 0xb87a3a, legs: 0x2a3340, denim: 1, wear: 2, foot: "combat", hat: "bandana", hatHex: 0x17181c, worn: "hem", groom: { life: 4, beard: "full" } }], f: [
       { cut: "work", torso: 0x1d1a19, collar: 0x7a2a22, accent: 0x2c2826, legs: 0x23262c, wear: 1, foot: "combat", groom: { hair: "long" } }] },
     { re: /drifter|hitchhiker/, name: "Roadside Layers", who: "whoever is on his way", tier: "street", m: [
-      { cut: "work", torso: 0x5b4a34, collar: 0x8a8474, accent: 0x7a6a4c, legs: 0x4a4a3f, wear: 2, dust: 1, foot: "work", hat: "bucket", hatHex: 0x5a5a48, worn: "rucksack", groom: { life: 2, beard: "full", hair: "long" } }], f: [
+      { cut: "work", torso: 0x5b4a34, collar: 0x8a8474, accent: 0x7a6a4c, legs: 0x4a4a3f, wear: 2, dust: 1, foot: "work", hat: "cowboy:old", hatHex: 0x5f4e38, worn: "bedroll", groom: { life: 2, beard: "full", hair: "long" } }], f: [
       { cut: "hood", torso: 0x5a5f48, collar: 0x9a937e, legs: 0x46515f, denim: 1, wear: 2, dust: 1, foot: "work", worn: "rucksack", groom: { life: 2, hair: "pony" } }] },
+    /* ---- THE COUNTRY (src/frontier, and whoever comes from there). Hats by trade, boots with
+       a heel, cloth the sun has had. */
+    { re: /\bmayor\b/, name: "Mayor's Good Coat", who: "the mayor", tier: "money", ink: "", m: [
+      { cut: "suit", torso: 0x6a5a44, collar: 0xf2ede0, accent: 0x7a2432, legs: 0x4a4034, foot: "cowboy", shoes: 0x3a2416, hat: "cowboy:boss", hatHex: 0xd9d2c0, hatAcc: 0x3a2615, groom: { life: 4, beard: "moustache" } },
+      { cut: "suit", torso: 0x3a4658, collar: 0xe9e6dc, accent: 0xb8923a, legs: 0x3a4658, foot: "cowboy", shoes: 0x2a1a10, hat: "cowboy:cattleman", hatHex: 0x4a4038, hatAcc: 0x1b1a19, groom: { life: 4 } }], f: [
+      { cut: "suit2", torso: 0x7a3b33, collar: 0xf4f0e6, accent: 0xd8b04c, skirt: 1, legs: 0x2a2326, foot: "court", hat: "cowboy:lady", hatHex: 0xe2d8c4, hatAcc: 0x7a3b33, groom: { hair: "bob" } },
+      { cut: "suit2", torso: 0x2f5a4c, collar: 0xf4ecdc, accent: 0xd8b04c, legs: 0x3a3630, foot: "court", groom: { hair: "bun" } }] },
+    { re: /preacher|\bpastor|reverend|\bpriest|chaplain/, name: "Preacher's Black", who: "the pulpit", tier: "work", ink: "", m: [
+      { cut: "coat", torso: 0x1b1b1e, collar: 0xe9e6dc, legs: 0x1b1b1e, foot: "work", shoes: 0x17130f, worn: "longcoat", hat: "cowboy:flat", hatHex: 0x17171a, hatAcc: 0x35353a, groom: { life: 4, beard: "full" } }], f: [
+      { cut: "frock", torso: 0x1f2024, collar: 0xf2f0e8, foot: "court", groom: { hair: "bun", life: 4 } }] },
+    { re: /country doctor|town doctor|\bvet\b|veterinar/, name: "Doctor on the Road", who: "the doctor", tier: "work", ink: "", m: [
+      { cut: "waist", torso: 0x5a4a38, collar: 0xe9e6dc, accent: 0x3a4a5a, tie: 1, rolled: 1, legs: 0x3f3a34, foot: "work", hat: "cowboy:pinch", hatHex: 0x6b5a45, hatAcc: 0x2a1c12, worn: "satchel+steth", groom: { life: 4, beard: "goatee" } }], f: [
+      { cut: "shirt", torso: 0xb9cfe0, long: 1, legs: 0x5a4a38, foot: "work", worn: "satchel+steth", groom: { hair: "pony" } }] },
+    { re: /rancher|ranch hand|cattle|stockman|cowhand|cowboy|wrangler|drover|horse (dealer|breaker)/, name: "Ranch Clothes", who: "the ranch", tier: "work", m: [
+      { cut: "western", torso: 0x8a6a48, collar: 0x5a7a94, legs: DENIM, denim: 1, wear: 2, dust: 1, foot: "cowboy", shoes: 0x5a3820, hat: "cowboy:cattleman", hatHex: 0x8a6a44, hatAcc: 0x3a2615, worn: "buckle", gloves: 0xa9824a, groom: { life: 4, beard: "moustache" } },
+      { cut: "check", torso: 0x5a6f86, collar: 0xd8d2c0, legs: 0x3a4658, denim: 1, wear: 2, dust: 1, foot: "cowboy", shoes: 0x4a2f1c, hat: "straw:cattleman", hatHex: 0xd6bd84, hatAcc: 0x3a2615, worn: "checktails", groom: { life: 4, beard: "stubble" } },
+      { cut: "work", torso: 0x6b5236, collar: 0xa8332b, accent: 0x8a7a58, legs: DENIM, denim: 1, wear: 2, dust: 1, foot: "cowboy", shoes: 0x3a2416, hat: "cowboy:gus", hatHex: 0x5a4632, hatAcc: 0x2a1c12, groom: { life: 4, beard: "full" } },
+      { cut: "shirt", torso: 0xb9a682, long: 1, legs: 0x4a4334, wear: 2, dust: 1, foot: "cowboy", shoes: 0x5a3820, hat: "cowboy:old", hatHex: 0x77603f, worn: "buckle", groom: { life: 4 } }], f: [
+      { cut: "check", torso: 0x8a3b3a, collar: 0xe9e4d4, legs: DENIM, denim: 1, wear: 1, foot: "cowboy", shoes: 0x6a4426, hat: "cowboy:lady", hatHex: 0xc9b08a, hatAcc: 0x7a2f35, worn: "checktails", groom: { hair: "pony" } },
+      { cut: "western", torso: 0x7a5a3c, collar: 0xe2d8c4, legs: 0x3a4658, denim: 1, wear: 1, foot: "cowboy", shoes: 0x4a2f1c, hat: "straw:lady", hatHex: 0xdcc890, hatAcc: 0x2f5a4c, worn: "buckle", groom: { hair: "long" } }] },
+    { re: /\bfarmer\b|farm ?hand|apple picker|orchard|\bpicker\b/, name: "Field Clothes", who: "the fields", tier: "work", m: [
+      { cut: "check", torso: 0x4f6a45, collar: 0xd8d2c0, legs: DENIM, denim: 1, wear: 2, dust: 1, foot: "work", hat: "straw:old", hatHex: 0xc0a468, worn: "checktails", groom: { life: 4, beard: "moustache" } },
+      { cut: "braces", torso: 0xb9a682, accent: 0x7a4a2c, legs: 0x4a4f42, wear: 2, dust: 1, foot: "work", hat: "ballcap:trucker", hatHex: 0x4a6a3a, hatAcc: 0xe9e4d4, groom: { life: 4, beard: "stubble" } },
+      { cut: "shirt", torso: 0x7d95a8, long: 1, legs: 0x5a4c36, wear: 2, dust: 1, foot: "work", hat: "straw:open", hatHex: 0xd6bd84, hatAcc: 0x3a2615, worn: "hem", groom: { life: 4 } }], f: [
+      { cut: "check", torso: 0x8a6a3c, collar: 0xe9e4d4, legs: DENIM, denim: 1, wear: 1, dust: 1, foot: "work", hat: "sun", hatHex: 0xd8bf86, worn: "checktails", groom: { hair: "pony" } },
+      { cut: "shirt", torso: 0xc4a08a, long: 1, legs: 0x4a4f42, wear: 1, foot: "work", hat: "kerchief", hatHex: 0x7a2f35, worn: "hem", groom: { hair: "bun" } }] },
+    { re: /^(?!.*retired).*(\bminer\b|pit hand|blasting|smelter|foundry)/, name: "Pit Canvas", who: "the face", tier: "work", m: [
+      { cut: "braces", torso: 0x6f6a5c, accent: 0x2f2a22, legs: 0x3f3a30, wear: 2, oil: 1, foot: "work", hat: "hardhat:lamp", hatHex: 0xd8a23a, gloves: 0x6b5a34, worn: "toolbelt", groom: { life: 4, beard: "full" } },
+      { cut: "work", torso: 0x5a5346, collar: 0x8a8474, accent: 0x3a342a, legs: 0x3a3d42, wear: 2, oil: 1, foot: "work", hat: "hardhat:lamp", hatHex: 0xc8c2b0, gloves: 0x6b5a34, groom: { life: 4, beard: "stubble" } },
+      { cut: "tank", torso: 0x8f8a7c, legs: 0x3f3a30, wear: 2, oil: 1, foot: "work", hat: "hardhat:lamp", hatHex: 0xa8432a, gloves: 0x6b5a34, worn: "belt", groom: { hair: "buzz", beard: "goatee", life: 5 } }], f: [
+      { cut: "braces", torso: 0x6f7a78, accent: 0x2f2a22, legs: 0x3f3a30, wear: 2, foot: "work", hat: "hardhat:lamp", hatHex: 0xd8a23a, gloves: 0x6b5a34, groom: { hair: "pony" } }] },
+    { re: /trapper|fur buyer|mountain guide|hunter/, name: "Skins and Wool", who: "the forest", tier: "work", m: [
+      { cut: "work", torso: 0x6b4e30, collar: 0x9a3a2c, accent: 0xa89066, legs: 0x4a4a3a, wear: 2, foot: "work", hat: "trapper", hatHex: 0x5a4632, hatAcc: 0x9a8260, worn: "rucksack", gloves: 0x5a4632, groom: { life: 4, beard: "full", hair: "long" } }], f: [
+      { cut: "work", torso: 0x6b4e30, collar: 0x3f5f49, accent: 0xa89066, legs: 0x4a4a3a, wear: 1, foot: "work", hat: "trapper", hatHex: 0x4a4038, hatAcc: 0xa89678, gloves: 0x5a4632, groom: { hair: "pony" } }] },
+    { re: /ski instructor|\bskier\b|snowboard/, name: "Slope Colours", who: "the slopes", tier: "fit", m: [
+      { cut: "wind", torso: 0xb63a34, collar: 0xe8e6e0, accent: 0xe8e6e0, legs: 0x23262b, foot: "combat", hat: "beanie:bobble", hatHex: 0xb63a34, hatAcc: 0xe8e6e0, gloves: 0x17181b, worn: "gilet", wornHex: 0x23262b },
+      { cut: "wind", torso: 0x2f5f9e, collar: 0xe8c84a, accent: 0xe8c84a, legs: 0x3a3f48, foot: "combat", hat: "beanie:bobble", hatHex: 0xe8c84a, hatAcc: 0x2f5f9e, gloves: 0x17181b },
+      { cut: "knit", torso: 0xe2ddd0, accent: 0xb63a34, collar: 0x2f4a6a, mark: 7, legs: 0x23262b, foot: "combat", hat: "headband", hatHex: 0x2f5f9e, gloves: 0x2f4a6a }], f: [
+      { cut: "wind", torso: 0xe9e6e0, collar: 0xc9707c, accent: 0xc9707c, legs: 0x2b2f38, foot: "combat", hat: "beanie:bobble", hatHex: 0xc9707c, hatAcc: 0xf2efe6, gloves: 0x2b2f38, groom: { hair: "long" } },
+      { cut: "knit", torso: 0x2b7a5c, accent: 0xe8e6e0, collar: 0xe8e6e0, mark: 7, legs: 0x23262b, foot: "combat", hat: "headband", hatHex: 0xe8e6e0, gloves: 0x23262b, groom: { hair: "pony" } }] },
+    { re: /lift hand|plough driver|snow|avalanche/, name: "Lift Crew Down", who: "the lift", tier: "work", m: [
+      { cut: "wind", torso: 0xd8821e, collar: 0x23262b, accent: 0x23262b, legs: 0x2b2f38, wear: 1, foot: "work", hat: "trapper", hatHex: 0x2b3a2a, hatAcc: 0x8a7a60, gloves: 0x3a2c1f, groom: { life: 4, beard: "full" } }] },
+    { re: /dock ?worker|\bdocker\b|stevedore|deckhand|\bsailor|fisherman|old captain|lighthouse|trawler/, name: "Harbour Wool", who: "the quay", tier: "work", m: [
+      { cut: "knit", torso: 0x24344d, legs: 0x3a3d44, wear: 2, oil: 1, foot: "work", hat: "beanie:fisher", hatHex: 0x2c3e5c, gloves: 0x6b5a34, worn: "dockbelt", groom: { life: 4, beard: "full" } },
+      { cut: "work", torso: 0x2f3a44, collar: 0xb9b4a2, accent: 0x1b1f26, legs: 0x3a4350, denim: 1, wear: 2, foot: "work", hat: "beanie:fisher", hatHex: 0x7a2f25, worn: "dockbelt", groom: { life: 4, beard: "stubble" } },
+      { cut: "braces", torso: 0xb9b4a2, accent: 0xd0a02c, legs: 0x8a7430, wear: 2, foot: "work", hat: "flatcap", hatHex: 0x3f4550, gloves: 0x6b5a34, groom: { life: 4, beard: "moustache" } }], f: [
+      { cut: "knit", torso: 0x3f5f6a, legs: 0x3a3d44, wear: 1, foot: "work", hat: "beanie:fisher", hatHex: 0x24344d, worn: "dockbelt", groom: { hair: "pony" } }] },
+    { re: /trader|money changer|scrap(per)?\b|salvager|surplus dealer|stallholder|fur trader|\bdealer in\b/, name: "Trader's Waistcoat", who: "who has it, or will", tier: "work", m: [
+      { cut: "waist", torso: 0x5a3f2a, collar: 0xb9a682, accent: 0xa88a4a, rolled: 1, brass: 1, legs: 0x4a4334, wear: 1, foot: "cowboy", shoes: 0x3a2416, hat: "cowboy:tele", hatHex: 0x2a2826, hatAcc: 0x7a2a22, worn: "keyring", groom: { life: 4, beard: "goatee" } },
+      { cut: "work", torso: 0x4a5040, collar: 0x8a6a3c, accent: 0x7a6a4c, legs: 0x3f3a30, wear: 2, foot: "work", hat: "flatcap", hatHex: 0x57513f, worn: "satchel", groom: { life: 4, beard: "full" } }], f: [
+      { cut: "cardi", torso: 0x6a4a5a, collar: 0xe2d8c4, legs: 0x4a4334, wear: 1, foot: "work", hat: "kerchief", hatHex: 0x2f5a6a, worn: "satchel", groom: { hair: "long", life: 4 } }] },
+    { re: /veteran|soldier on leave|off-duty guard|\brecruit\b/, name: "Half a Uniform", who: "who was in it, or will be", tier: "street", m: [
+      { cut: "work", torso: 0x5a6042, collar: 0x23262b, accent: 0x3f4430, legs: DENIM, denim: 1, wear: 1, foot: "combat", hat: "ballcap", hatHex: 0x44503a, groom: { hair: "buzz", life: 5 } },
+      { cut: "tee", torso: 0x6b6f58, legs: 0x5a5a42, cargo: 1, wear: 1, foot: "combat", worn: "hem", groom: { hair: "buzz", beard: "stubble" } }] },
+    { re: /\btough\b|bailiff|bail bondsman|roadhouse/, name: "Leather and a Look", hard: 1, who: "whoever stands in the way", tier: "street", ink: "block", m: [
+      { cut: "coat", torso: 0x3a2618, collar: 0x23262b, legs: 0x2b3340, foot: "cowboy", shoes: 0x1f1510, worn: "longcoat", hat: "cowboy:tele", hatHex: 0x201d1b, hatAcc: 0x4a3218, groom: { life: 5, beard: "goatee" } },
+      { cut: "tee", torso: 0x26282c, legs: 0x2b3340, denim: 1, wear: 1, foot: "cowboy", shoes: 0x2a1a10, worn: "cut", groom: { life: 5, hair: "buzz", beard: "full" } }] },
+    { re: /\bbather\b|swimmer/, name: "Towel and Shirt", who: "the beach", tier: "street", m: [
+      { cut: "shirt", torso: 0x2fb5c4, accent: 0xf2ede0, stripe: 1, legs: 0xe6dcc4, foot: "flipflop", worn: "barcloth" }], f: [
+      { cut: "tank", torso: 0xf07a5e, legs: 0xf2ede0, foot: "flipflop", hat: "sun", hatHex: 0xe2cfa0, worn: "barcloth", groom: { hair: "long" } }] },
+    { re: /jogger|runner/, name: "Running Things", who: "whoever runs", tier: "fit", m: [
+      { cut: "tee", torso: 0x2f5f9e, accent: 0xe8e6e0, mark: 1, legs: 0x1c1f25, foot: "sneaker", shoes: 0xe9e7e0, hat: "headband", hatHex: 0xe8e6e0 },
+      { cut: "tank", torso: 0xc6502a, legs: 0x23262c, foot: "sneaker", shoes: 0xe8e84a, groom: { hair: "buzz" } }], f: [
+      { cut: "tank", torso: 0xc9707c, legs: 0x23262c, foot: "sneaker", shoes: 0xe9e7e0, hat: "headband", hatHex: 0xf2efe6, groom: { hair: "pony" } },
+      { cut: "wind", torso: 0x4fa39a, collar: 0x23262c, accent: 0xe8e6e0, legs: 0x23262c, foot: "sneaker", shoes: 0xe9e7e0, hat: "ballcap", hatHex: 0xf2efe6, groom: { hair: "pony" } }] },
     // ---- the heavy trades
     { re: /roughneck|roustabout|driller|derrick|\boil (worker|hand)|refinery|rig hand|\bfitter\b/, name: "Rig Coveralls", who: "the drill floor", tier: "work", m: [
       { cut: "boiler", torso: 0xa8431f, bands: 0xc9c832, legs: 0xa8431f, wear: 2, oil: 1, foot: "work", hat: "hardhat", hatHex: 0xe8e6dc, gloves: 0x6b5a34, groom: { life: 4, beard: "stubble" } },
       { cut: "boiler", torso: 0x2c4664, bands: 0xc9c832, legs: 0x2c4664, wear: 2, oil: 1, foot: "work", hat: "hardhat", hatHex: 0xc8342f, gloves: 0x6b5a34, groom: WEATHER }] },
     { re: /sawmill|\blumber|\blogger|sawyer|\bmill hand|owner of the mill/, name: "Check Shirt and Braces", who: "the saw", tier: "work", m: [
-      { cut: "check", torso: 0x8f2f26, collar: 0xd8d2c0, legs: DENIM, wear: 2, dust: 1, foot: "work", hat: "beanie", hatHex: 0x4a5a3a, worn: "checktails", gloves: 0xa9824a, groom: WEATHER },
+      { cut: "check", torso: 0x8f2f26, collar: 0xd8d2c0, legs: DENIM, wear: 2, dust: 1, foot: "work", hat: "trapper:one", hatHex: 0x5a3a2a, hatAcc: 0xa08a68, worn: "checktails", gloves: 0xa9824a, groom: WEATHER },
       { cut: "braces", torso: 0x6b7056, accent: 0x7a2a22, legs: 0x5a4c36, wear: 2, dust: 1, foot: "work", hat: "ballcap", hatHex: 0x3f5a3a, groom: { life: 4, beard: "moustache" } }], f: [
       { cut: "check", torso: 0x3f5f49, collar: 0xd8d2c0, legs: DENIM, wear: 1, dust: 1, foot: "work", worn: "checktails", groom: { life: 4, hair: "pony" } }] },
     { re: /lorry|tanker|truck driver|long haul|trucker|hauler/, name: "Cab Jacket and Cap", who: "the long roads", tier: "work", m: [
-      { cut: "check", torso: 0x39557d, collar: 0xd8d2c0, legs: DENIM, wear: 1, foot: "work", hat: "ballcap", hatHex: 0x7a2a22, hatAcc: 0xe9e4d4, worn: "gilet", wornHex: 0x5a4c36, groom: { life: 4, beard: "moustache" } },
-      { cut: "work", torso: 0x5b4a34, collar: 0x8d9095, accent: 0x8a7a58, legs: 0x3a4048, wear: 1, foot: "work", hat: "ballcap", hatHex: 0x2c3e5c, groom: { life: 4, beard: "stubble" } }], f: [
+      { cut: "check", torso: 0x39557d, collar: 0xd8d2c0, legs: DENIM, wear: 1, foot: "work", hat: "ballcap:trucker", hatHex: 0x7a2a22, hatAcc: 0xe9e4d4, worn: "gilet", wornHex: 0x5a4c36, groom: { life: 4, beard: "moustache" } },
+      { cut: "work", torso: 0x5b4a34, collar: 0x8d9095, accent: 0x8a7a58, legs: 0x3a4048, wear: 1, foot: "cowboy", shoes: 0x4a2f1c, hat: "ballcap:trucker", hatHex: 0x2c3e5c, hatAcc: 0xe0b33a, groom: { life: 4, beard: "stubble" } }], f: [
       { cut: "check", torso: 0x7a3b3b, collar: 0xd8d2c0, legs: DENIM, wear: 1, foot: "work", hat: "ballcap", hatHex: 0x2c3e5c, worn: "gilet", wornHex: 0x3a4a3c }] },
     { re: /plumber|electrician|handyman|locksmith|window (man|cleaner)|repair/, name: "Trade Polo", who: "who mends it", tier: "work", m: [
       { cut: "polo", torso: 0x2f5a82, accent: 0xe0b33a, mark: 5, legs: SMOKE, cargo: 1, wear: 2, foot: "work", hat: "ballcap", hatHex: 0x24415e, worn: "toolbelt", groom: { life: 1 } },
       { cut: "polo", torso: 0x4a4d52, accent: 0xc85a2a, mark: 5, legs: 0x2b2f36, cargo: 1, wear: 2, foot: "work", worn: "toolbelt", groom: { life: 4, beard: "moustache" } }] },
-    { re: /\bmover\b|removal|warehouse porter|stevedore/, name: "Moving Crew", who: "who carries your sofa", tier: "work", m: [
+    { re: /\bmover\b|removal|warehouse porter/, name: "Moving Crew", who: "who carries your sofa", tier: "work", m: [
       { cut: "tee", torso: 0xa8481f, accent: 0xf0e9dc, mark: 5, legs: 0x3a4048, cargo: 1, wear: 2, foot: "work", worn: "hem", gloves: 0xb58a4c, groom: { beard: "stubble" } },
       { cut: "tank", torso: 0x3f5a4a, legs: 0x4a4a3f, cargo: 1, wear: 2, foot: "work", hat: "bandana", hatHex: 0xa8481f, gloves: 0xb58a4c }] },
     { re: /courier|delivery driver|parcel|\bdelivery\b/, name: "Parcel Round", who: "who rings twice", tier: "work", m: [
       { cut: "polo", torso: 0x5b3c22, accent: 0xd8a23a, mark: 5, legs: 0x46301c, cargo: 1, wear: 1, foot: "sneaker", shoes: 0x1c1712, hat: "ballcap", hatHex: 0x46301c, hatAcc: 0xd8a23a, worn: "satchel" },
       { cut: "polo", torso: 0x1f4a7a, accent: 0xe9e4d4, mark: 5, legs: SLATE, cargo: 1, wear: 1, foot: "sneaker", shoes: 0x17181b, hat: "ballcap", hatHex: 0x1f4a7a, worn: "satchel" }] },
-    { re: /blasting|\bminer\b|pit hand/, name: "Blaster's Canvas", who: "the quarry face", tier: "work", m: [
+    { re: /quarry blaster/, name: "Blaster's Canvas", who: "the quarry face", tier: "work", m: [
       { cut: "braces", torso: 0x8a7a58, accent: 0x3a2a1c, legs: 0x4a4334, wear: 2, dust: 1, foot: "work", hat: "hardhat", hatHex: 0xd8a23a, gloves: 0x8a5f34, groom: WEATHER }] },
     // ---- behind a counter
     { re: /gunsmith|kind:guns/, name: "Bench Apron", who: "the gunsmith", tier: "work", m: [
@@ -2740,7 +2841,7 @@
     { re: /boxing trainer|\btrainer\b|\bcoach\b|kind:gym/, name: "Grey Sweats", who: "the corner", tier: "work", m: [
       { cut: "tee", torso: 0x8f9398, accent: 0x23262c, mark: 2, legs: 0x23324c, wear: 1, foot: "sneaker", shoes: 0xe9e7e0, worn: "hem+barcloth", groom: { hair: "buzz", life: 5 } }], f: [
       { cut: "tank", torso: 0x23324c, legs: 0x1c1f25, foot: "sneaker", shoes: 0xe9e7e0, worn: "barcloth", groom: { hair: "pony" } }] },
-    { re: /salesman|realtor|promoter|bookie|\bgambler\b|kind:carlot|kind:realtor/, name: "Loud Check Suit", who: "who has just the thing for you", tier: "work", m: [
+    { re: /salesman|car dealer|aircraft broker|realtor|promoter|bookie|\bgambler\b|kind:carlot|kind:realtor/, name: "Loud Check Suit", who: "who has just the thing for you", tier: "work", m: [
       { cut: "suit", torso: 0x5c6f86, collar: 0xf0e6d0, accent: 0xc0562a, legs: 0x5c6f86, foot: "loafer", shoes: 0x5a3018, groom: { beard: "moustache" } },
       { cut: "suit", torso: 0x7a6242, collar: 0xdfe6ea, accent: 0x2f5a4a, legs: 0x7a6242, foot: "loafer", shoes: 0x3a2114 }], f: [
       { cut: "suit2", torso: 0xb5432f, collar: 0xf2f0e8, accent: 0xd8b04c, skirt: 1, legs: 0x2a2326, foot: "court", groom: { hair: "bob" } }] },
@@ -2801,7 +2902,7 @@
       { cut: "shirt", torso: 0x3fa39a, accent: 0xf2c65a, stripe: 1, legs: KHAKI, cargo: 1, foot: "sandal", hat: "bucket", hatHex: 0xe2d8bc, worn: "hem+camera" },
       { cut: "tee", torso: 0xe2674c, accent: 0xf6efdc, mark: 2, legs: 0xb8a070, cargo: 1, foot: "sneaker", shoes: 0xf0eee8, hat: "ballcap", hatHex: 0xf0ead8, worn: "hem+camera" }], f: [
       { cut: "tee", torso: 0xf0e2c4, accent: 0xd8603a, mark: 2, legs: 0x6a8aa8, denim: 1, foot: "sandal", hat: "sun", hatHex: 0xe2cfa0, worn: "camera" }] },
-    { re: /pensioner|retired/, name: "Sunday Cardigan", who: "the bench", tier: "street", m: [
+    { re: /pensioner|retired|old man|old woman/, name: "Sunday Cardigan", who: "the bench", tier: "street", m: [
       { cut: "cardi", torso: 0x7a6a4c, collar: 0xe6e2d4, accent: 0x5a2f33, tie: 1, legs: 0x5a5448, foot: "loafer", hat: "trilby", hatHex: 0x5a4c3a, groom: { life: 4 } },
       { cut: "knit", torso: 0x4a5a72, collar: 0xe6e2d4, accent: 0x8a4a3a, mark: 7, legs: 0x5a5448, foot: "loafer", groom: { life: 4, beard: "moustache" } }], f: [
       { cut: "cardi", torso: 0x8a6a8a, collar: 0xf0ece0, legs: 0x4a4a56, foot: "slipon", groom: { life: 4, hair: "bun" } },
@@ -2866,13 +2967,61 @@
   }
   const _apart = (a, b) => { const d = (n) => (a >> n & 255) - (b >> n & 255), x = d(16), y = d(8), z = d(0); return x * x + y * y + z * z; };
   const CIVT = { name: "Street Clothes", tier: "street", who: "everybody" };
+  // in the country (src/frontier): the same few cuts, worn harder, and most of the men under a hat
+  const CIVC = {
+    m: [
+      { cut: "check", collar: 0xe4e1d8, legs: DENIM, denim: 1, wear: 1, worn: "checktails", foot: "cowboy", shoes: 0x4a2f1c, hat: "cowboy:cattleman", hatHex: 0x6b5236, hatAcc: 0x2a1c12, cloth: [[0x8a3a35], [0x4a5f43], [0x5a6f86]] },
+      { cut: "shirt", long: 1, legs: DENIM, denim: 1, wear: 1, foot: "cowboy", shoes: 0x3a2416, hat: "straw:cattleman", hatHex: 0xd6bd84, hatAcc: 0x3a2615, cloth: [[0xd8cfb4], [0x7d95a8], [0x7a5a3a]] },
+      { cut: "work", accent: 0xc9b48a, legs: 0x4a4334, wear: 1, foot: "work", hat: "ballcap:trucker", hatHex: 0x3f5a3a, hatAcc: 0xe9e4d4, cloth: [[0x5b4a34, 0x8a7a58, 0x7d858d], [0x3a5270, 0xc9b48a, 0xe4e1d8]] },
+      { cut: "tee", mark: 2, legs: DENIM, denim: 1, wear: 1, worn: "hem", foot: "work", hat: "ballcap:trucker", hatHex: 0x2c3e5c, hatAcc: 0xe0b33a, cloth: [[0x7d858d, 0xe6e3da], [0x7a2f35, 0xe6e3da]] },
+      { cut: "braces", accent: 0x4a3322, legs: 0x4a4334, wear: 1, foot: "work", hat: "flatcap", hatHex: 0x57513f, cloth: [[0xb9a682], [0x7d858d]] },
+      { cut: "western", collar: 0xe4e1d8, legs: 0x3a4658, denim: 1, wear: 1, foot: "cowboy", shoes: 0x4a2f1c, worn: "buckle", hat: "cowboy:pinch", hatHex: 0xb9a27c, hatAcc: 0x4a3218, cloth: [[0x8a6a48], [0x5b3c25]] },
+      { cut: "knit", legs: 0x4a4334, wear: 1, foot: "work", cloth: [[0x5a3a2c], [0x4a5a43]] },
+      { cut: "hood", legs: DENIM, denim: 1, wear: 1, foot: "work", cloth: [[0x4d4a45, 0, 0xb9bec4], [0x6a5a44, 0, 0xe4e1d8]] },
+    ],
+    f: [
+      { cut: "check", collar: 0xe4e1d8, legs: DENIM, denim: 1, worn: "checktails", foot: "cowboy", shoes: 0x5a3820, hat: "cowboy:lady", hatHex: 0xc9b08a, hatAcc: 0x7a2f35, cloth: [[0x8a3a35], [0x5a6f86]] },
+      { cut: "shirt", long: 1, legs: DENIM, denim: 1, worn: "hem", foot: "work", cloth: [[0xd8cfb4], [0x7d95a8]] },
+      { cut: "frock", sheer: 1, foot: "cowboy", shoes: 0x5a3820, cloth: [[0x7a2f35, 0, 0xe9e4d4], [0x5a6f86, 0, 0xe9e4d4], [0xb0703a, 0, 0xf0e6d0]] },
+      { cut: "cardi", legs: DENIM, denim: 1, foot: "work", hat: "kerchief", hatHex: 0x2f5a6a, cloth: [[0x8a5a3a, 0, 0xf2efe6]] },
+      { cut: "tee", mark: 2, legs: DENIM, denim: 1, foot: "sneaker", hat: "ballcap:trucker", hatHex: 0xc9707c, hatAcc: 0xf2efe6, cloth: [[0xe4e1d8, 0xc9707c], [0x24262b, 0xd8b04c]] },
+      { cut: "work", accent: 0xc9b48a, legs: 0x3a4658, denim: 1, foot: "cowboy", shoes: 0x4a2f1c, cloth: [[0x46648a, 0xc9b48a, 0xf0ece2], [0x5a4034, 0x8a6a4a, 0xe9e4d4]] },
+    ],
+  };
+  /* HE KEEPS WHAT HE HAD ON FROM AFAR. Whoever walks up out of the painted crowd is dressed in
+     that very shirt, those trousers, those sleeves (look: crowdgpu's record): the cloth gets a
+     cut, a collar and a hem of its own, and no colour of it changes. */
+  const LOOKS_AS = { short: { m: [["tee", "hem"], ["polo", "hem"], ["tee", "hem"], ["shirt", "hem"]], f: [["tee"], ["polo"], ["tee", "hem"]] },
+    long: { m: [["shirt", undefined, 1], ["work"], ["knit"], ["check", "checktails"]], f: [["shirt", "hem", 1], ["work"], ["knit"], ["cardi"]] } };
+  function lookFit(L, fem) {
+    const short = L.sleeve === L.skin, own = LOOKS_AS[short ? "short" : "long"][fem ? "f" : "m"], suit = !fem && !short && L.shirt === L.pants, k = h32((L.shirt | 0) ^ Math.imul(L.skin | 0, 31) ^ (L.hair | 0), 271), V = suit ? ["suit"] : own[k % own.length], dark = (((L.shirt >> 16) & 255) + ((L.shirt >> 8) & 255) + (L.shirt & 255)) < 330;
+    const R = { cut: V[0], worn: V[1], long: V[2], torso: L.shirt, legs: L.pants, collar: suit ? 0xe9e6dc : dark ? 0xd9d5c8 : 0x3a3f48, accent: suit ? 0x7a2432 : dark ? 0xc9b48a : 0x3a3f48, mark: V[0] === "tee" ? (k >> 4) % 3 : undefined, wear: 1, foot: suit ? "oxford" : L.shoes === 0xd8d8d8 ? "sneaker" : (k >> 6) & 1 ? "work" : "loafer", shoes: L.shoes };
+    const H = lookHat(L, fem); if (H) { R.hat = H.kind; R.hatHex = H.color; R.hatAcc = 0x2a1c12; }
+    return tradeRecord("look" + (fem ? "f" : "m") + [L.shirt, L.pants, L.shoes, short ? 1 : 0, k % 97, H ? H.kind + H.color : ""].join("."), CIVT, R, fem);
+  }
+  // the hat of a walker in the country, near and far the same one (src/entities/crowdgpu.js hats)
+  const FELT = [0x6b5236, 0x8a6a44, 0xb9a27c, 0x3a332c, 0xd6bd84];
+  function lookHat(L, fem) {
+    if (!CBZ.frontier || !on("COUNTRY_HATS")) return null; const k = h32((L.shirt | 0) + Math.imul(L.pants | 0, 7) ^ (L.hair | 0), 281) % 100;
+    return k < (fem ? 14 : 44) ? { kind: fem ? "cowboy:lady" : "cowboy:cattleman", color: FELT[h32(L.skin ^ L.shirt, 283) % FELT.length] } : null;
+  }
+  CBZ.cityLookHat = lookHat;
+  // his clothes' shape at once, over the crowd's own paint; the cloth itself is painted when there is time (redressSoon)
+  CBZ.cityLookShape = function (ch, L) {
+    if (!ch || !L || !on("CITY_CLOTH_SHAPE") || !on("CITY_CIV_WARDROBE")) return; ch._lookOn = L;
+    const fem = !!(ch.profile && ch.profile.fem), rec = lookFit(L, fem), F = fixOf(rec, ch);
+    if (F && CBZ.wornKit) { CBZ.wornKit.wear(ch, F.worn, F.hex); CBZ.wornKit.cuffs(ch, F.sleeve, F.sleeveHex); }
+    if (CBZ.footwear) CBZ.footwear.restyle(ch, rec, rec.colors);
+    roleHat(ch, rec); if (ch._groomed && CBZ.charGroom) CBZ.charGroom(ch, null);
+  };
   function civFit(spec, seed) {
-    const fem = isFem(spec), L = CIV[fem ? "f" : "m"], old = spec.age >= 55;
+    if (spec.look) return lookFit(spec.look, isFem(spec));
+    const fem = isFem(spec), land = !!CBZ.frontier && h32(seed, 277) % 100 < 70, L = (land ? CIVC : CIV)[fem ? "f" : "m"], old = !land && spec.age >= 55;
     // (the colour he was dealt says the cloth; which of the cuts that have it near is his own)
     let i = old ? (fem ? 2 : 9) : h32(seed, 241) % L.length, best = 0;
     if (spec.shirt != null) { let bd = 1e9; for (let t = 0; t < 4 && bd > 5200; t++) { const j = old ? i : (h32(seed, 241) + t * 3) % L.length; L[j].cloth.forEach((q, k) => { const d = _apart(q[0], spec.shirt) + t * 900; if (d < bd) { bd = d; i = j; best = k; } }); } }
     else best = h32(seed, 251) % L[i].cloth.length;
-    const V = L[i], q = V.cloth[best]; return tradeRecord("civ" + (fem ? "f" : "m") + i + "." + best, CIVT, Object.assign({}, V, { torso: q[0], accent: q[1] || V.accent, collar: q[2] != null ? q[2] : V.collar }), fem);
+    const V = L[i], q = V.cloth[best]; return tradeRecord("civ" + (land ? "c" : "") + (fem ? "f" : "m") + i + "." + best, CIVT, Object.assign({}, V, { torso: q[0], accent: q[1] || V.accent, collar: q[2] != null ? q[2] : V.collar }), fem);
   }
   function herSuit(kind, seed) {
     const L = HER_SUIT[kind] || HER_SUIT.staff, k = h32(seed, 257) % L.length, q = L[k];
@@ -3011,7 +3160,7 @@
       kind: ped.kind, cop: ped.kind === "cop", swat: ped.swat, rank: ped.copRank || ped.milRank, seed: pedSeed(ped),
       // the age/sex axes ride along on EVERY re-dress too (crowd promotion, the
       // hour recast, a schedule deal-in) — the grey-tycoon bug's age twin.
-      sex: pedSex(ped), age: pedAge(ped), band: pedBand(ped), shirt: ped.outfit,
+      sex: pedSex(ped), age: pedAge(ped), band: pedBand(ped), shirt: ped.outfit, look: ped._streetRow != null && ped.char ? ped.char._lookOn : undefined,
     });
   }
   /* THE STREET CHANGES ITS CLOTHES AT DUSK, one person a second, each out of sight. A coat

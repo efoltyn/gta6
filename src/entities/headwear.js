@@ -1006,6 +1006,7 @@
     const H = Head(form), P = parts();
     const rot = v === "back" ? PI : 0;              // worn backward: every feature turns, the band does not
     const snap = v === "snap" || v === "trucker";                       // a snapback: tall structured front buckram, crisp flat brim
+    const flat = v === "snap";                       // (a trucker's bill is bent like any other)
     const seg = Q(lod, 48, 24);
     const openW = 0.40;                              // the snapback opening, half-width (rad)
     const arch = (ac) => sm01(1 - Math.abs(wrapA(ac - PI)) / openW);
@@ -1030,11 +1031,10 @@
     });
     if (v === "trucker") {                           // a front of foam, a net behind it
       const front = (i) => Math.abs(wrapA((i + 0.5) / seg * TAU)) < 1.02;
-      addGrid(P("main"), G, true, HINT_OUT, (i) => front(i)); addGrid(P("accent"), G, true, HINT_OUT, (i) => !front(i));
-      if (!lod) { const row = G[3], p = row[0], n = V.norm(V.sub(G[4][0], HC)); boxPart(P("main"), V.add(p, V.mul(n, 0.001)), V.norm([0, 0.30, 1]), [0, 1, 0], 0.170, 0.095, 0.012); }
+      addGrid(P("main"), G, true, HINT_OUT, (i) => !front(i)); addGrid(P("accent"), G, true, HINT_OUT, (i) => front(i));
     } else addGrid(P("main"), G, true, HINT_OUT);
     lipUnder(P("under"), H, G, 0.0012);
-    // the bill: wider lateral sweep (compensates HEAD_SX=0.76), natural curved arch or crisp flat snapback visor
+    // the bill: wider lateral sweep (compensates HEAD_SX=0.76), natural curved arch or crisp flat flatback visor
     const cols = Q(lod, 17, 7), inner = [];
     for (let i = 0; i < cols; i++) {
       const u = i / (cols - 1) * 2 - 1, a = u * 1.15 + rot;
@@ -1044,12 +1044,12 @@
     const yC = inner[(cols - 1) >> 1][1];
     brim(P, inner, function (i) {
       const u = i / (cols - 1) * 2 - 1, phi = u * PI / 2 * 0.97;
-      let x = (snap ? 0.43 : 0.40) * Math.sin(phi), z = 0.12 + (snap ? 0.47 : 0.45) * Math.cos(phi);
+      let x = (flat ? 0.43 : 0.40) * Math.sin(phi), z = 0.12 + (flat ? 0.47 : 0.45) * Math.cos(phi);
       if (rot) { x = -x; z = -z; }
       return [x, 0, z];
-    }, Q(lod, 5, 3), false, snap ? 0.015 : 0.013, { top: "main", bottom: "under", edge: "main" }, function (i, vv, pi) {
+    }, Q(lod, 5, 3), false, flat ? 0.015 : 0.013, { top: "main", bottom: "under", edge: "main" }, function (i, vv, pi) {
       const u = i / (cols - 1) * 2 - 1;
-      if (snap) return lerp(pi[1], yC - 0.012 - 0.006 * u * u, vv);
+      if (flat) return lerp(pi[1], yC - 0.012 - 0.006 * u * u, vv);
       const yo = yC - (rot ? -0.016 : 0.036) - (rot ? 0.025 : 0.095) * u * u;
       return lerp(pi[1], yo, vv) - 0.008 * Math.sin(PI * vv) * (1 - u * u);
     });
@@ -1204,7 +1204,7 @@
        boss   ten gallons   flat  the preacher's, dead level     old  sat on, sweated through */
   const COWBOY = {
     cattleman: {},
-    gus:   { hc: 0.352, rake: 0.105, taper: 0.17, side: 0.070, pinch: 0.062, crease: 0.050, reach: 0.245, curl: 0.120 },
+    gus:   { hc: 0.400, rake: 0.185, taper: 0.17, side: 0.070, pinch: 0.062, crease: 0.050, reach: 0.245, curl: 0.120 },
     open:  { hc: 0.310, dome: 1, side: 0, pinch: 0, crease: 0, reach: 0.270, curl: 0.070 },
     tele:  { hc: 0.196, taper: 0.03, side: 0, pinch: 0, crease: 0, rim: 0.034, reach: 0.285, curl: 0.055, ribbon: 0.050 },
     pinch: { hc: 0.276, taper: 0.13, side: 0.018, pinch: 0.088, crease: 0.060, reach: 0.225, curl: 0.205, ribbon: 0.024 },
@@ -1244,8 +1244,10 @@
         } else if (S.montana) {
           // Crisp four-dent Montana peak
           const dent = 0.24 * sm01(s * 1.55) * (1 - Math.cos(4 * a)) / 2;
-          r = lerp(r0 * 1.03, 0.055, Math.pow(s, 1.18)) * (1 - dent);
-          y = p[1] + S.hc * Math.pow(s, 0.88);
+          // (it stands up from the brim, and is pinched at four corners near the top: it ran to a point like a witch's)
+          const k = sm01((s - 0.62) / 0.38);
+          r = r0 * (1.02 - 0.20 * s) * (1 - dent * (1 - 0.5 * k)) * (1 - 0.86 * k * k);
+          y = p[1] + S.hc * (s < 0.62 ? s / 0.62 * 0.80 : 0.80 + 0.20 * Math.sin((s - 0.62) / 0.38 * PI / 2));
         } else {
           r = r0 * (1 - S.taper * s);
           if (S.pinch) r -= S.pinch * Math.exp(-Math.pow((Math.abs(wrapA(a)) - 0.52) / 0.26, 2)) * sm01((s - 0.30) / 0.65);
@@ -1283,7 +1285,7 @@
     lipUnder(P("under"), H, [base], 0.0012);
     if (S.sweat) {                                      // years of sweat, come up through the felt in a tide
       const K = Math.min(rows, Q(lod, 4, 2)), G = [];
-      for (let j = 0; j <= K; j++) G.push(wall[j].map((p, i) => { const r = Math.hypot(p[0], p[2]) + (j === K ? -0.002 : 0.0025), a = i / seg * TAU, y = p[1] + (j === K ? 0.020 * Math.sin(5 * a) + 0.012 * Math.sin(11 * a) : 0); return [Math.sin(a) * r, y, Math.cos(a) * r]; }));
+      for (let j = 0; j <= K; j++) G.push(wall[j].map((p, i) => { const r = Math.hypot(p[0], p[2]) + (j === K ? -0.002 : 0.0025), a = i / seg * TAU, y = p[1] + (j === K ? 0.014 * Math.sin(3 * a) + 0.007 * Math.sin(7 * a) : 0); return [Math.sin(a) * r, y, Math.cos(a) * r]; }));
       addGrid(P("stain"), G, true, (i, j, p) => [p[0], 0, p[2]]);
     }
     // ribbon / hatband on the crown base
@@ -1414,8 +1416,8 @@
     if (bob) {                                          // a ball of cut wool
       const top = G[G.length - 1][0], g = new THREE.SphereGeometry(1, lod ? 8 : 14, lod ? 6 : 10), q = g.attributes.position;
       for (let i = 0; i < q.count; i++) { const k = 0.90 + 0.16 * Math.abs(Math.sin(q.getX(i) * 9 + 1) * Math.sin(q.getY(i) * 11) * Math.sin(q.getZ(i) * 10 + 2)); q.setXYZ(i, q.getX(i) * k, q.getY(i) * k, q.getZ(i) * k); }
-      addGeo(P("accent"), g, frameAt([top[0], top[1] + 0.045, top[2]], [0, 0, 1], [0, 1, 0], 0.078, 0.070, 0.078));
-      addGrid(P("accent"), G.slice(0, Q(lod, 5, 2)).map((r, j) => r.map((p) => V.add(HC, V.mul(V.sub(p, HC), 1.004)))), true, HINT_OUT);
+      addGeo(P("accent"), g, frameAt([top[0], top[1] + 0.045, top[2]], [0, 0, 1], [0, 1, 0], 0.098, 0.074, 0.078));
+      addGrid(P("accent"), G.slice(0, Q(lod, 5, 2)).map((r, j) => r.map((p) => V.add(HC, V.mul(V.sub(p, HC), 1.014)))), true, HINT_OUT);
     }
     return { P, cover: { band: B, room: () => HA_HAIR } };
   }
@@ -1434,7 +1436,7 @@
     // the flaps, and the curtain of it behind
     const m = Q(lod, 8, 5);
     for (const s of [-1, 1]) {
-      const out = v === "one" && s > 0, F = []; for (let j = 0; j <= m; j++) { const t = j / m, row = []; for (let i = 0; i < 7; i++) { const u = i / 6, a = s * lerp(1.12 + 0.20 * t, 2.55 - 0.72 * t, u), y = lerp(B(a) + 0.030, 0.030 + 0.05 * Math.abs(u - 0.5), t), r = H.ring(a, Math.max(0.06, y)) + 0.030 + 0.012 * Math.sin(PI * t) + (out ? 0.34 * t * t : 0) + fuzz(i, j); row.push([Math.sin(a) * r, out ? y + 0.16 * t * t : y, Math.cos(a) * r]); } F.push(row); }
+      const out = v === "one" && s > 0, F = []; for (let j = 0; j <= m; j++) { const t = j / m, row = []; for (let i = 0; i < 7; i++) { const u = i / 6, a = s * lerp(1.12 + 0.20 * t, 2.55 - 0.72 * t, u), y = lerp(B(a) + 0.030, 0.115 + 0.05 * Math.abs(u - 0.5), t), r = Math.min(0.315, H.ring(a, Math.max(0.10, y))) + 0.030 + 0.012 * Math.sin(PI * t) + (out ? 0.34 * t * t : 0) + fuzz(i, j); row.push([Math.sin(a) * r, out ? y + 0.16 * t * t : y, Math.cos(a) * r]); } F.push(row); }
       slab(P, F, false, 0.030, (i, j, p) => [p[0], 0, p[2]], { top: "accent", bottom: "under", edge: "accent" });
       if (!lod && !out) { const q = F[m][3]; tube(P("trim"), [q, [q[0] * 0.98, q[1] - 0.05, q[2] + 0.012], [q[0] * 0.94, q[1] - 0.115, q[2] + 0.02]], [[s, 0, 0], [s, 0, 0], [s, 0, 0]], 0.010, 0.010, false, 5); }
     }
@@ -1444,10 +1446,10 @@
   function buildFlatcap(lod, form) {
     const H = Head(form), P = parts(), seg = Q(lod, 48, 24);
     const B = band([[0, 0.478], [1.57, 0.440], [PI, 0.392]]);
-    const G = crownGrid(H, { seg, rowsT: Q(lod, [0, 0.06, 0.14, 0.24, 0.36, 0.50, 0.66, 0.84, 1], [0, 0.2, 0.5, 1]), band: B, radial(a, t, d, R) { const e = ellipExit(d, 0.372, 0.312, 0.432, 0.010, 0.026), w = sm01(t / 0.20); return Math.max(R + O_SOFT + 0.004, lerp(R + O_SOFT + 0.004, e + (lod ? 0 : 0.004 * Math.sin(4 * a + 5 * t) * (1 - t)), w)); } });
+    const G = crownGrid(H, { seg, rowsT: Q(lod, [0, 0.06, 0.14, 0.24, 0.36, 0.50, 0.66, 0.84, 1], [0, 0.2, 0.5, 1]), band: B, radial(a, t, d, R) { const e = ellipExit(d, 0.386, 0.300, 0.462, 0.000, 0.066), w = sm01(t / 0.20); return Math.max(R + O_SOFT + 0.004, lerp(R + O_SOFT + 0.004, e + (lod ? 0 : 0.004 * Math.sin(4 * a + 5 * t) * (1 - t)), w)); } });
     addGrid(P("main"), G, true, HINT_OUT); lipUnder(P("under"), H, G, 0.0012);
-    const cols = Q(lod, 15, 7), inner = []; for (let i = 0; i < cols; i++) { const a = (i / (cols - 1) * 2 - 1) * 1.02, r = H.ring(a, B(a)) + O_SOFT; inner.push([Math.sin(a) * r, B(a) + 0.012, Math.cos(a) * r]); }
-    brim(P, inner, (i) => { const f = (i / (cols - 1) * 2 - 1) * PI / 2 * 0.95; return [0.345 * Math.sin(f), 0, 0.16 + 0.265 * Math.cos(f)]; }, Q(lod, 4, 3), false, 0.014, { top: "main", bottom: "under", edge: "main" }, (i, vv, pi) => { const u = i / (cols - 1) * 2 - 1; return pi[1] - vv * 0.040 - 0.050 * u * u * vv; });
+    const cols = Q(lod, 15, 7), inner = []; for (let i = 0; i < cols; i++) { const a = (i / (cols - 1) * 2 - 1) * 0.84, r = H.ring(a, B(a)) + O_SOFT; inner.push([Math.sin(a) * r, B(a) + 0.012, Math.cos(a) * r]); }
+    brim(P, inner, (i) => { const f = (i / (cols - 1) * 2 - 1) * PI / 2 * 0.95; return [0.300 * Math.sin(f), 0, 0.19 + 0.225 * Math.cos(f)]; }, Q(lod, 4, 3), false, 0.014, { top: "main", bottom: "under", edge: "main" }, (i, vv, pi) => { const u = i / (cols - 1) * 2 - 1; return pi[1] - vv * 0.040 - 0.050 * u * u * vv; });
     return { P, cover: { band: B, room: () => HA_HAIR } };
   }
   /* A KERCHIEF: a square folded over, tied under the chin, its corner down the neck. */
@@ -2577,7 +2579,7 @@
       case "smoke": return visorMat("smoke");
       case "clear": return clearMat();
       case "tail": return hwMat(main, sf);
-      case "stain": return hwMat(shade(main, 0.62), sf);
+      case "stain": return hwMat(shade(main, 0.76), sf);
       case "lamp": return hwMat(0xf4efd2, { surf: null, rough: 0.12, metal: 0.05, bump: 0, envI: 1.1 });
     }
     return hwMat(main, sf);
@@ -2770,7 +2772,7 @@
      those two. Whatever shines or is seen through (a patent peak, a badge, a
      shell, a visor) stays a part of its own, and a hat on a shelf (build) keeps
      them all. */
-  const DEPTH = { main: 1, stain: Math.pow(0.62, 2.2), under: Math.pow(0.68, 2.2), inside: Math.pow(0.30, 2.2) };
+  const DEPTH = { main: 1, stain: Math.pow(0.76, 2.2), under: Math.pow(0.68, 2.2), inside: Math.pow(0.30, 2.2) };
   const BANDED = { accent: 1, trim: 1, metal: 1, lamp: 1 }, SHINY = { peak: 1, hard: 1, smoke: 1, clear: 1, accent2: 1, strap: 1 };
   const _fc = new THREE.Color();
   function banded(entry) {
