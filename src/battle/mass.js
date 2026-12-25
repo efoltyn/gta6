@@ -1567,6 +1567,27 @@ function massSettlePose(m) {
     for (let i = 0; i < 5; i++) CBZ.animChar(ch, m.speed, 0.2);
   } catch (e) {}
 }
+/* A FEW OF EACH SIDE BEFORE THE LENS, behind the curtain (loop.js curtainStep): a soldier's
+   cloth, kit, face and gun are a dozen shaders, and the browser built them on the frame the
+   first man came near. Each weapon and each side once, eight men at most, drawn a frame or
+   two and put away again. */
+MASS.standIns = function () {
+  const C = STORE.cols, L = [], had = {}, cam = CBZ.camera, d = new THREE.Vector3();
+  if (!cam) return L;
+  cam.updateMatrixWorld(); cam.getWorldDirection(d);
+  for (let r = 0; r < STORE.rows && L.length < 8; r++) {
+    const k = C.side[r] + ":" + C.typ[r];
+    if (had[k] || C.life[r] !== 1 || STORE.ref[r] || C.anc && C.anc[r]) continue;
+    had[k] = 1;
+    let m = MASS.park.get(r);
+    if (!m) { m = massMakeObj(r); if (m) massPark(r, m); }
+    if (!m || !m.group || !MASS.park.has(r)) continue;
+    const n = L.length;
+    m.group.position.set(cam.position.x + d.x * 6 + d.z * (n - 3.5) * 0.7, cam.position.y + d.y * 6 - 1, cam.position.z + d.z * 6 - d.x * (n - 3.5) * 0.7);
+    m.group.visible = true; CBZ.scene.add(m.group); L.push(m);
+  }
+  return L;
+};
 MASS.ahead = function (ms) {
   const Q2 = MASS.sq, C = STORE.cols;
   if (!Q2 || MASS.total > MASS.caps.full || MASS.aheadDone || (AIR && AIR.on)) return;

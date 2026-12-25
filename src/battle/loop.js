@@ -40,15 +40,26 @@ function curtainStill() {
 if (Q.get("auto") === "1" && /^ride/.test(SET.cam || "") && Q.get("curtain") !== "0" && document.body) curtainStill();
 function curtainUp() {
   if (!CURTAIN.on) return;
+  if (CURTAIN.show) for (const m of CURTAIN.show) if (m.group.parent && MASS.park.has(m.row)) m.group.parent.remove(m.group);
+  CURTAIN.show = null;
   CURTAIN.on = false; CURTAIN.ms = Math.round(performance.now() - CURTAIN.t0);
   if (CURTAIN.el) CURTAIN.el.className = "up";
 }
 function curtainStep(wall) {
   CURTAIN.n++;
   const f = wall - CURTAIN.last; CURTAIN.last = wall;
-  const busy = spawnQueue.length || RIDE.skip || (SET.cam && !urlLensDone) || (MASS.on && MASS.pending.length && CURTAIN.n < 60);
+  // what the first seconds of play used to be interrupted for: the men past the first ranks built, the
+  // wounds' own shaders, the coats grown
+  let more = false;
+  if (MASS.on && MASS.ahead && !MASS.pending.length && !MASS.aheadDone && wall - CURTAIN.t0 < 4000) { MASS.ahead(60); more = !MASS.aheadDone && MASS.total <= MASS.caps.full && !(AIR && AIR.on) && MASS.park.size < MASS.caps.full; }
+  if (!more && !spawnQueue.length) {
+    if (!CURTAIN.show && MASS.on && MASS.standIns) { CURTAIN.show = MASS.standIns(); more = CURTAIN.show.length > 0; }   // (drawn once clean, then in what a wound needs)
+    if (!more && CBZ.bodyGore && CBZ.bodyGore.warm) { try { more = CBZ.bodyGore.warm(CURTAIN.show); } catch (e) { if (PROBE) console.error("[gore] warm " + e); } }
+    if (!more && CURTAIN.show && CURTAIN.show.length) { for (const m of CURTAIN.show) if (m.group.parent) m.group.parent.remove(m.group); CURTAIN.show = []; more = true; }
+  }
+  const busy = more || spawnQueue.length || RIDE.skip || (SET.cam && !urlLensDone) || (MASS.on && MASS.pending.length && CURTAIN.n < 60);
   CURTAIN.ok = !busy && f < 70 ? CURTAIN.ok + 1 : 0;
-  if (CURTAIN.ok >= 3 || wall - CURTAIN.t0 > 12000) curtainUp();
+  if (CURTAIN.ok >= 3 || wall - CURTAIN.t0 > (CURTAIN.max || 12000)) curtainUp();
 }
 /* THE BATTLE RUN ON BEHIND A DARK PICTURE: the same steps, nothing drawn and
    nothing heard, until stop() says so, for at most maxSim seconds of battle and
