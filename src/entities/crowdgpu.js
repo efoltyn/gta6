@@ -755,7 +755,7 @@
     palTex.magFilter = palTex.minFilter = THREE.NearestFilter; palTex.generateMipmaps = false; palTex.needsUpdate = true;
     const U = GPU.U = {
       uBones: { value: bt }, uBoneSize: { value: new THREE.Vector4(B.width, B.height, 1 / B.width, 1 / B.height) },
-      uPalette: { value: palTex }, uTime: { value: 0 }, uCast: { value: new THREE.Vector3() },
+      uPalette: { value: palTex }, uTime: { value: 0 }, uCast: { value: new THREE.Vector4(0, 1, 1, 0) },
     };
     // ---- the material of all five bodies, every layer
     const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
@@ -797,20 +797,24 @@
     dep.onBeforeCompile = function (sh) { give(sh); sh.vertexShader = sh.vertexShader.replace("#include <common>", SKIN).replace("#include <begin_vertex>", "cgSkin();\nvec3 transformed = cgP - cgN * 0.018;"); };
     dep.customProgramCacheKey = function () { return "crowdgpu-depth-1"; };
     GPU.depth = dep;
-    /* AND ON THE GROUND: the soft dark under a body that every whole one has (city/blobshadows.js), one draw for a layer. */
-    const soft = CBZ.blobShadowMat ? CBZ.blobShadowMat() : null;
-    if (soft && soft.map) {
-      const bl = new THREE.MeshBasicMaterial({ map: soft.map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -3 });
+    /* AND ON THE GROUND: the dark under his feet, and his shadow away from the sun, as every whole body has them
+       (city/blobshadows.js personShade, blobCast): two quads a person, one draw a layer. */
+    const shadeTex = CBZ.personShade ? CBZ.personShade() : null;
+    if (shadeTex) {
+      const bl = new THREE.MeshBasicMaterial({ map: shadeTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -3 });
       bl._shared = true;
       bl.onBeforeCompile = function (sh) {
         give(sh); sh.uniforms.uCast = U.uCast;
-        sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform float uTime;\nattribute vec4 iPos;\n" + GLSL_TURN + "\n" + GLSL_VEL.slice(0, GLSL_VEL.indexOf("attribute vec2 iFade")) + "attribute vec2 iSize;\nuniform vec3 uCast;")
-          // (uCast: with no shadow map the dark is drawn out away from the sun: city/blobshadows.js blobCast. Whoever lies has his own length: iSize.y)
-          .replace("#include <begin_vertex>", "float up = step(iSize.y, iSize.x * 1.2); vec3 b = vec3(position.x * iSize.x, 0.0, position.z * (iSize.y + up * uCast.z));\n" +
-            "vec3 transformed = cgTurn(b, mix(cgW(), atan(uCast.x, uCast.y), up * step(0.01, uCast.z))) + cgBase() + up * vec3(uCast.x, 0.0, uCast.y) * uCast.z * 0.5; transformed.y += 0.045;");
+        sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform float uTime;\nuniform vec4 uCast;\nattribute vec4 iPos;\nattribute vec2 iSize;\nattribute float aCast;\nvarying float vDark;\n" + GLSL_TURN + "\n" + GLSL_VEL.slice(0, GLSL_VEL.indexOf("attribute vec2 iFade")))
+          // (whoever lies has his own length, iSize.y, and no shadow but that)
+          .replace("#include <begin_vertex>", "bool up = iSize.y < iSize.x * 1.2; vec3 cp;\n" +
+            "if (aCast < 0.5) { cp = cgTurn(vec3(position.x * iSize.x, 0.045, position.z * iSize.y), cgW()); vDark = 1.0; }\n" +
+            "else { float k = iSize.x / 0.86, L = up ? uCast.z * k : 0.0, side = position.x * " + "0.95" + " * k; vec2 to = uCast.xy; cp = vec3(-to.y * side + to.x * (0.5 - position.z) * L, 0.047, to.x * side + to.y * (0.5 - position.z) * L); vDark = uCast.w; }\n" +
+            "vec3 transformed = cp + cgBase();");
+        sh.fragmentShader = "varying float vDark;\n" + sh.fragmentShader.replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.a *= vDark;");
       };
-      bl.customProgramCacheKey = function () { return "crowdgpu-blob-1"; };
-      GPU.blob = bl; GPU.soft = soft;
+      bl.customProgramCacheKey = function () { return "crowdgpu-blob-2"; };
+      GPU.blob = bl;
     }
     // ---- shared base geometry per (body, lod)
     const onCard = function (L) {
@@ -823,8 +827,10 @@
     GPU.geos = B.bodies.map(function (bd) { return bd.lod.map(onCard); });
     // (the last two with what is carried: made for the first layer that asks)
     GPU.kitted = function (b, l) { const K = GPU.kits || (GPU.kits = {}), key = b * NL + l; return K[key] || (K[key] = onCard(withKit(B.bodies[b].lod[l], B.bodies[b].kit))); };
-    const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-    GPU.quad = { position: flat.attributes.position, normal: flat.attributes.normal, uv: flat.attributes.uv, index: flat.index };
+    // (the spot, and the shadow: the same square twice, each with its half of the picture; its far side is up in it)
+    { const p = [], n = [], u = [], a = []; for (let k = 0; k < 2; k++) for (const c of [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]) { p.push(c[0], 0, c[1]); n.push(0, 1, 0); u.push((c[0] + 0.5 + k) * 0.5, 0.5 - c[1]); a.push(k); }
+      const f = function (v, w) { return new THREE.BufferAttribute(new Float32Array(v), w); };
+      GPU.quad = { position: f(p, 3), normal: f(n, 3), uv: f(u, 2), aCast: f(a, 1), index: new THREE.BufferAttribute(new Uint16Array([0, 2, 1, 0, 3, 2, 4, 6, 5, 4, 7, 6]), 1) }; }
     GPU.ok = true;
     return true;
   }
@@ -895,7 +901,7 @@
   }
   // the soft dark under them: where, how wide, how long
   function blobGeo(cap) {
-    const g = new THREE.InstancedBufferGeometry(), Q = GPU.quad, A = {}; g.setIndex(Q.index); for (const k of ["position", "normal", "uv"]) g.setAttribute(k, Q[k]);
+    const g = new THREE.InstancedBufferGeometry(), Q = GPU.quad, A = {}; g.setIndex(Q.index); for (const k of ["position", "normal", "uv", "aCast"]) g.setAttribute(k, Q[k]);
     for (const k of [["iPos", 4], ["iVel", 4], ["iSize", 2]]) { const at = new THREE.InstancedBufferAttribute(new Float32Array(cap * k[1]), k[1]); at.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k[0], at); A[k[0]] = at; }
     g.instanceCount = 0; return { geo: g, A: A, cap: cap, n: 0, base: Q };
   }
@@ -1018,7 +1024,7 @@
       LAYERS.push(L);
       return true;
     }
-    const _v = new THREE.Vector3();
+    const _v = new THREE.Vector3(), _c4 = { x: 0, y: 0, z: 0, w: 0 };
     const _box = new THREE.Box3(), _sph = new THREE.Sphere();
     let lim1 = 0, lim2 = 0;                                          // (how many near and thin ones; those who are just leaving a form stand in the spare places)
     const SPARE = DEVICE === "phone" ? 12 : 40, SHADE_MAX = { phone: 220, tablet: 500 }[DEVICE] || 1400, BLOB_MAX = { phone: 400, tablet: 700 }[DEVICE] || 1600, own1 = BODIES.map(() => 0), own2 = BODIES.map(() => 0);
@@ -1039,7 +1045,7 @@
     function ground(i, Cl) {
       const P = blob.P; if (P.n >= P.cap) return; const k = P.n++, o = k * 4, A = P.A, s = sscale[i], lies = LIES[Cl.id] === 1 || Cl.lies && (srate[i] ? 0 : sph[i] > 0.6);
       A.iPos.array[o] = sx[i]; A.iPos.array[o + 1] = sy[i]; A.iPos.array[o + 2] = sz[i]; A.iPos.array[o + 3] = Math.atan2(Math.sin(syaw[i]), Math.cos(syaw[i])); A.iVel.array[o] = svx[i]; A.iVel.array[o + 1] = svz[i]; A.iVel.array[o + 2] = cutT; A.iVel.array[o + 3] = 0;
-      A.iSize.array[k * 2] = 0.86 * s; A.iSize.array[k * 2 + 1] = (lies ? 1.95 : 0.86) * s;
+      A.iSize.array[k * 2] = (lies ? 0.8 : 0.86) * s; A.iSize.array[k * 2 + 1] = (lies ? 1.95 : 0.86) * s;
     }
     let cutT = 0;
     function send(M) { const P = M.P; M.mesh.visible = P.n > 0; if (P.n) for (const a in P.A) { const at = P.A[a]; at.needsUpdate = true; at.clearUpdateRanges(); at.addUpdateRange(0, P.n * at.itemSize); } }
@@ -1096,7 +1102,8 @@
       const zoomK = (C && C.fov > 0 && C.fov < 50) ? Math.min(3.5, 60 / C.fov) : 1.0;
       const d0Lim = TIER.d0 * zoomK, d1Lim = TIER.d1 * zoomK, tall = 0.866 * (CBZ.renderer && CBZ.renderer.domElement && CBZ.renderer.domElement.height || 1000) / Math.tan((C && C.fov > 0 ? C.fov : 60) * Math.PI / 360), d2Lim = Math.min(TIER.d2 * zoomK, tall / PX_MID), d3Lim = Math.min(TIER.d3 * zoomK, tall / PX_TINY);      // (tall / d: how many points of the screen he is)
       // whose shadow is thrown: as far as a whole body's is (entities/pedinstance.js), about where the sun's own box is
-      const sun = CBZ.sun, inSun = !!(sun && sun.castShadow), aim = inSun && sun.target && sun.target.position, pr = CBZ.pedLOD && typeof CBZ.pedLOD.shadow === "number" ? CBZ.pedLOD.shadow : 40, sR = inSun && pr > 0 ? pr + 14 : 0; let ux = cx, uz = cz; if (aim) { _v.set(aim.x, 0, aim.z); if (par && par !== CBZ.scene) par.worldToLocal(_v); ux = _v.x; uz = _v.z; }
+      const sun = CBZ.sun, inSun = !!(sun && sun.castShadow), aim = inSun && sun.target && sun.target.position, pr = CBZ.pedLOD && typeof CBZ.pedLOD.shadow === "number" ? CBZ.pedLOD.shadow : 40, sR = inSun && pr > 0 && !(CBZ.blobCast && CBZ.blobCast(_c4).w > 0.98) ? pr + 14 : 0;      // (where the map is too coarse for a man he has his soft one)
+      let ux = cx, uz = cz; if (aim) { _v.set(aim.x, 0, aim.z); if (par && par !== CBZ.scene) par.worldToLocal(_v); ux = _v.x; uz = _v.z; }
       let n1 = 0, n2 = 0, n3 = 0; own1.fill(0); own2.fill(0); cutN++;
       // form f of him: 1 near, 2 light, 3 thin (up: its upper half), 4 mid, 5 tiny
       const draw = function (i, f, up, body, fade) { put(f === 3 && up && busts ? busts[body] : meshes[body * NL + f - 1], i, body, fade); };
@@ -1147,7 +1154,7 @@
         P.geo.instanceCount = P.n; send(M);
       }
       for (const M of shade) { M.P.geo.instanceCount = 0; send(M); }
-      if (blob) { blob.P.geo.instanceCount = blob.P.n; send(blob); if (GPU.soft) GPU.blob.opacity = GPU.soft.opacity; if (CBZ.blobCast) CBZ.blobCast(GPU.U.uCast.value); }
+      if (blob) { blob.P.geo.instanceCount = blob.P.n; send(blob); GPU.blob.opacity = 1 - 0.35 * (CBZ.nightAmount || 0); if (CBZ.blobCast) CBZ.blobCast(GPU.U.uCast.value); }
       L.drawn = [0, n1, n2, n3];
       // the extent of the people drawn (plus a body, plus the walk the GPU
       // carries them on between cuts), in the layer's own space

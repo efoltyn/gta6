@@ -59,18 +59,42 @@
     return CBZ._blobShadowMat;
   };
 
-  /* blobCast(out): WHERE THE SUN DRAWS IT. Without a shadow map (the light settings, most phones) a round dark spot stood
-     under everybody at every hour, and a crowd looked pasted on. With one it stays that; without, the dark is drawn out away
-     from the sun: out.x, out.y the way it falls (world x, z), out.z how far (m; 0 = straight down). One rule for the whole
-     bodies here and for the crowd's (entities/crowdgpu.js). */
+  /* A MAN'S SHADOW. The sun's map is a metre to four or eleven points (quality.js), and what is one or two points wide throws
+     nothing in it: houses and trees had shadows, and nobody walking under them. So a person has two soft shapes on the
+     ground, for the whole bodies here and for the crowd's (entities/crowdgpu.js) alike:
+       where he stands   dark under his feet, always
+       the way it falls  legs, trunk and head, away from the sun, the softer the further from his feet; as long as the sun is low.
+                         It goes where the sun's own map is fine enough to draw him (Best, on a desktop).
+     blobCast(out): out.x, out.y the way it falls (world x, z), out.z how long (m), out.w how strong (0: none).
+     personShade(): one texture of both, the spot in its left half, the shadow in the right (feet below, head above). */
+  const CAST_W = 0.95;                    // m: how wide that right half is on the ground
   CBZ.blobCast = function (out) {
-    const s = CBZ.sun, t = s && s.target, k = 1 - (CBZ.nightAmount || 0); out.x = 0; out.y = 1; out.z = 0;
-    if (!s || s.castShadow || !t || !(k > 0.3)) return out;
+    const s = CBZ.sun, t = s && s.target; out.x = 0; out.y = 1; out.z = 1; out.w = 0; if (!s || !t) return out;
     const dx = t.position.x - s.position.x, dy = s.position.y - t.position.y, dz = t.position.z - s.position.z, h = Math.hypot(dx, dz);
     if (!(dy > 1) || h < 1e-3) return out;
-    out.x = dx / h; out.y = dz / h; out.z = Math.min(1.7, 1.25 * h / dy) * (k - 0.3) / 0.7; return out;
+    let fine = 0; if (s.castShadow && s.shadow && s.shadow.camera) { const w = (s.shadow.camera.right - s.shadow.camera.left) / (s.shadow.mapSize.x || 1024); fine = Math.max(0, Math.min(1, (0.11 - w) / 0.05)); }
+    out.x = dx / h; out.y = dz / h; out.z = Math.max(0.5, Math.min(3.4, 1.78 * h / dy)); out.w = (1 - fine) * Math.max(0, Math.min(1, (s.intensity - 0.12) / 0.6)); return out;
   };
-  const _cast = { x: 0, y: 1, z: 0 };
+  let _shade = null;
+  CBZ.personShade = function () {
+    if (_shade || typeof document === "undefined" || !document.createElement || !THREE.CanvasTexture) return _shade;
+    const c = document.createElement("canvas"); c.width = c.height = 128; const x = c.getContext && c.getContext("2d"); if (!x || !x.createImageData) return null;
+    const I = x.createImageData(128, 128), D = I.data, ss = function (a, b, v) { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+    // a part of him: from v0 to v1 of his height, middle at u metres, half as wide as r
+    const part = function (u, v, m, r0, r1, v0, v1, soft) { const k = Math.max(0, Math.min(1, (v - v0) / (v1 - v0))), r = r0 + (r1 - r0) * k, e = Math.max(v0 - v, v - v1, 0) * 1.75, d = Math.hypot(Math.max(0, Math.abs(u - m) - r), e); return 1 - ss(0, soft, d); };
+    for (let j = 0; j < 128; j++) for (let i = 0; i < 128; i++) {
+      let a;
+      if (i < 64) { const u = (i + 0.5) / 32 - 1, v = (j + 0.5) / 64 - 1, d = Math.hypot(u, v); a = 0.62 * (1 - ss(0.05, 0.98, d)); }
+      else {
+        const u = ((i - 64 + 0.5) / 64 - 0.5) * CAST_W, v = 1 - (j + 0.5) / 128, w = v * 1.12 - 0.04, soft = 0.05 + 0.15 * Math.max(0, w);      // (row 0 of a canvas is its top: his head)
+        a = Math.max(part(u, w, -0.1, 0.05, 0.085, 0, 0.48, soft), part(u, w, 0.1, 0.05, 0.085, 0, 0.48, soft), part(u, w, 0, 0.17, 0.2, 0.46, 0.8, soft), part(u, w, 0, 0.27, 0.24, 0.5, 0.78, soft) * 0.85, part(u, w, 0, 0.09, 0.07, 0.84, 0.95, soft * 0.8)) * (0.56 - 0.24 * Math.max(0, Math.min(1, w)));
+        a *= ss(0, 0.05, 0.5 * CAST_W - Math.abs(u)) * ss(0, 0.03, v) * ss(0, 0.04, 1 - v);
+      }
+      D[(j * 128 + i) * 4 + 3] = Math.round(255 * a);
+    }
+    x.putImageData(I, 0, 0); _shade = new THREE.CanvasTexture(c); return _shade;
+  };
+  const _cast = { x: 0, y: 1, z: 1, w: 0 };
 
   const CAP = 120;                       // hard ceiling on pooled blobs (≈ rigs+cars ever inside the gate)
   const GATE2 = 45 * 45;                 // acquire inside 45u — past that a blob is sub-pixel
@@ -82,7 +106,7 @@
      two metres by five of steel a hand above the road: cars stood on the picture. Its own quad: nearly black under
      the floor pan, darkest where the wheels stand, gone a hand's breadth outside the sills. One more draw call for
      every car, wreck and loose wheel there is. */
-  let carMesh = null, carMat = null;
+  let carMesh = null, carMat = null, manMesh = null, castMesh = null, castMat = null;
   function carShade() {
     const c = document.createElement("canvas"); c.width = 64; c.height = 128; const x = c.getContext("2d"), I = x.createImageData(64, 128), D = I.data, ss = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
     for (let j = 0; j < 128; j++) for (let i = 0; i < 64; i++) {
@@ -131,6 +155,14 @@
     // on the SCENE, not the arena root: city teardown nukes the arena, but the
     // pool survives resets (slots just free themselves when owners vanish).
     CBZ.scene.add(mesh);
+    { // the two shapes of a person: his spot, and his shadow away from the sun
+      const tex = CBZ.personShade();
+      if (tex) {
+        const half = function (k) { const g = new THREE.PlaneGeometry(1, 1), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, (uv.getX(i) + k) * 0.5); return g; }, one = function (g, m, name) { const q = new THREE.InstancedMesh(g, m, CAP); q.instanceMatrix.setUsage(THREE.DynamicDrawUsage); q.castShadow = q.receiveShadow = q.frustumCulled = false; q.renderOrder = -6; q.name = name; for (let s = 0; s < CAP; s++) q.setMatrixAt(s, HIDE); q.instanceMatrix.needsUpdate = true; CBZ.scene.add(q); return q; };
+        const mt = function () { return new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -3 }); };
+        CBZ._personSpotMat = mt(); castMat = CBZ._personCastMat = mt(); manMesh = one(half(0), CBZ._personSpotMat, "city-people-spots"); castMesh = one(half(1), castMat, "city-people-shadows");
+      }
+    }
     try { carMat = carShade(); } catch (e) { carMat = null; }
     if (carMat) {
       carMesh = new THREE.InstancedMesh(mesh.geometry, carMat, CAP); carMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); carMesh.castShadow = carMesh.receiveShadow = false; carMesh.frustumCulled = false; carMesh.renderOrder = -6; carMesh.name = "city-car-shadows";
@@ -147,7 +179,7 @@
   function release(s) {
     owner[s] = null;
     if (MOBILE_BLOB) { lastX[s] = NaN; lastZ[s] = NaN; lastY[s] = NaN; }
-    mesh.setMatrixAt(s, HIDE); if (carMesh) { carMesh.setMatrixAt(s, HIDE); carMesh.instanceMatrix.needsUpdate = true; }
+    mesh.setMatrixAt(s, HIDE); for (const M of [carMesh, manMesh, castMesh]) if (M) { M.setMatrixAt(s, HIDE); M.instanceMatrix.needsUpdate = true; }
     free[freeTop++] = s;
   }
   function freeAll() {
@@ -156,10 +188,10 @@
     for (let s = 0; s < CAP; s++) {
       owner[s] = null;
       if (MOBILE_BLOB) { lastX[s] = NaN; lastZ[s] = NaN; lastY[s] = NaN; }
-      mesh.setMatrixAt(s, HIDE); if (carMesh) carMesh.setMatrixAt(s, HIDE); free[freeTop++] = s;
+      mesh.setMatrixAt(s, HIDE); for (const M of [carMesh, manMesh, castMesh]) if (M) M.setMatrixAt(s, HIDE); free[freeTop++] = s;
     }
     loose.length = 0;
-    mesh.instanceMatrix.needsUpdate = true; if (carMesh) carMesh.instanceMatrix.needsUpdate = true;
+    mesh.instanceMatrix.needsUpdate = true; for (const M of [carMesh, manMesh, castMesh]) if (M) M.instanceMatrix.needsUpdate = true;
   }
   // does this record already hold a slot? (stale _blobSlot stamps are fine —
   // the owner[] check is the source of truth)
@@ -293,7 +325,7 @@
       const raisedBed = !!(bed && (bed.top != null ? (bed.top - (bed.y || 0)) > 0.14 : false));
       const bfBed = !!(o._bf && o._bf.on && o._bf.bedTop);
       if (raisedBed || bfBed || o._propSeat || (o.char && o.char.sitting)) {
-        mesh.setMatrixAt(s, HIDE);
+        mesh.setMatrixAt(s, HIDE); if (manMesh) { manMesh.setMatrixAt(s, HIDE); castMesh.setMatrixAt(s, HIDE); }
         continue;
       }
 
@@ -322,7 +354,7 @@
       const overWater = !!(CBZ.cityWaterAt && CBZ.cityWaterAt(x, z) && surfY <= 0.25);
       const lift = Math.max(0, oy - surfY);
       if (overWater || lift > 4.5) {
-        mesh.setMatrixAt(s, HIDE);
+        mesh.setMatrixAt(s, HIDE); if (manMesh) { manMesh.setMatrixAt(s, HIDE); castMesh.setMatrixAt(s, HIDE); }
         continue;
       }
       const airScale = lift > 0.25 ? Math.max(0.25, 1 - (lift - 0.25) / 4.25) : 1;
@@ -338,10 +370,13 @@
         // Standing / walking ped: tight contact shadow directly under the feet
         const ss = (0.82 + Math.min(1, (o.speed || 0) * 0.15) * 0.12) * airScale;
         sx = ss; sy = ss * 0.94;
-        if (_cast.z > 0.01 && lift < 0.25) { sy += _cast.z; yaw = Math.atan2(_cast.x, _cast.y); x += _cast.x * _cast.z * 0.5; z += _cast.y * _cast.z * 0.5; }
       }
       setOrientedBlob(x, surfY + gyOff, z, yaw, sx, sy, oy);
-      mesh.setMatrixAt(s, dum.matrix);
+      const M1 = manMesh && !isPropLie ? manMesh : mesh; M1.setMatrixAt(s, dum.matrix); if (manMesh) (M1 === manMesh ? mesh : manMesh).setMatrixAt(s, HIDE);
+      if (castMesh) {
+        if (isLying || lift > 1.2 || !(_cast.w > 0.02)) castMesh.setMatrixAt(s, HIDE);
+        else { const n = o.child ? 0.7 : 1, L = _cast.z * n; setOrientedBlob(x + _cast.x * L * 0.5, surfY + gyOff + 0.002, z + _cast.y * L * 0.5, Math.atan2(-_cast.x, -_cast.y), CAST_W * n, L, oy); castMesh.setMatrixAt(s, dum.matrix); }
+      }
     }
     for (const q of loose) {
       if (q.slot < 0) { if (!freeTop) continue; q.slot = free[--freeTop]; owner[q.slot] = q; kind[q.slot] = 3; }
@@ -349,7 +384,7 @@
       const gy = q.at ? blobGroundY(q.x, q.z, q.y) : 0, up = q.y - gy; if (!q.at || up > 2.5) { (carMesh || mesh).setMatrixAt(q.slot, HIDE); continue; }
       const k = q.r * 2.3 * Math.max(0.5, 1 - Math.max(0, up - q.r) * 0.3); setOrientedBlob(q.x, gy + 0.045, q.z, 0, k, k, q.y); (carMesh || mesh).setMatrixAt(q.slot, dum.matrix);
     }
-    mesh.instanceMatrix.needsUpdate = true; if (carMesh) carMesh.instanceMatrix.needsUpdate = true;
+    mesh.instanceMatrix.needsUpdate = true; for (const M of [carMesh, manMesh, castMesh]) if (M) M.instanceMatrix.needsUpdate = true;
   }
 
   // after vehicles resolve (37.x/38) and peds move (34): blobs ride THIS
@@ -357,17 +392,17 @@
   CBZ.onUpdate(38.5, function () {
     const g = CBZ.game;
     if (!g || g.mode !== "city") {
-      if (mesh && mesh.visible) { mesh.visible = false; if (carMesh) carMesh.visible = false; freeAll(); }   // city-gated: other modes never see it
+      if (mesh && mesh.visible) { mesh.visible = false; for (const M of [carMesh, manMesh, castMesh]) if (M) M.visible = false; freeAll(); }   // city-gated: other modes never see it
       return;
     }
     if (!built) build();
     if (!mesh) return;
-    mesh.visible = true; if (carMesh) carMesh.visible = true;
+    mesh.visible = true; for (const M of [carMesh, manMesh, castMesh]) if (M) M.visible = true;
     const P = CBZ.player; if (!P || !P.pos) return;
     // soft sun, soft contact: fade the SHARED material with the night clock —
     // one uniform write also tunes the crowd's instanced shadow layer.
     const mat = CBZ._blobShadowMat;
-    if (mat) mat.opacity = 1 - 0.55 * (CBZ.nightAmount || 0); if (carMat) carMat.opacity = 1 - 0.3 * (CBZ.nightAmount || 0);
+    if (mat) mat.opacity = 1 - 0.55 * (CBZ.nightAmount || 0); if (carMat) carMat.opacity = 1 - 0.3 * (CBZ.nightAmount || 0); if (CBZ._personSpotMat) CBZ._personSpotMat.opacity = 1 - 0.35 * (CBZ.nightAmount || 0); if (castMat) castMat.opacity = _cast.w;
     const ppx = P.pos.x, ppz = P.pos.z;
     updateSlots(ppx, ppz);
     pedCur = scan(CBZ.cityPeds, pedCur, PED_SCAN, 1, ppx, ppz);
