@@ -11495,6 +11495,7 @@
     }
     return best;
   }
+  const _dread = { x: 0, z: 0, r: 0, age: 0, kind: "" };
   // cars that have somewhere to be when shooting starts, and cars that do not
   function panicsAtGunfire(c) {
     return !c._patrolCar && !c._emergency && !c._raceCar && !c.pullover && !c.roadRageTarget && !c._routeDrive &&
@@ -11734,6 +11735,18 @@
         }
       }
 
+      // ---- A PLACE NOBODY DRIVES INTO (city/law.js: a bomb fell there, a house came down): he sees it over the bonnet, brakes,
+      //      and turns round in the street. The ones after him too, for minutes.
+      if (!panicStop && !c.reckless && !c._emergency && !c._patrolCar && !c.turning && CBZ.cityDreadAt && (c.turnCD || 0) <= 0 && r.district !== "highway") {
+        const fx = r.vertical ? 0 : c.dirSign, fz = r.vertical ? c.dirSign : 0, look = 16 + (c.v || 0) * 1.6;
+        if (CBZ.cityDreadAt(c.pos.x + fx * look, c.pos.z + fz * look, _dread) && _dread.kind === "blast") {
+          const ex = _dread.x - c.pos.x, ez = _dread.z - c.pos.z;
+          if (ex * fx + ez * fz > 0 && Math.abs(ex * fz - ez * fx) < 24) {                    // (it lies on his way, not a street over)
+            if (ex * ex + ez * ez < 70 * 70) panicStop = true;
+            if ((c.v || 0) < 1.5 && CBZ.road && CBZ.road.canTurn && !r.oneWay && !c._uturn && carShown(c) && CBZ.road.canTurn(c)) { CBZ.road.turn(c); seatCar(c, dt); continue; }
+          }
+        }
+      }
       // ---- desired speed: cruise, modulated by lights, following, stops ----
       const mul = c._mul = CBZ.ground ? CBZ.ground.pace(c) : 1, calm = c.reckless ? 0.6 + 0.4 * mul : 0.42 + 0.58 * mul;      // how fast he dares, here and in this weather
       let target = panicStop ? 0 : (panicking ? c.baseV * 1.6 : c.baseV) * calm;

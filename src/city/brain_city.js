@@ -307,7 +307,7 @@
   // Priority for the dwell rule: a held reaction may only be cut short by a
   // MORE urgent one.
   const PRI = { ignore: 0, cheer: 0, hold: 0, stare: 0, stop: 0, watch: 1, film: 1, report: 1, intervene: 2, fight: 2, "fight-confront": 2,
-    comply: 3, cover: 3, freeze: 3, cower: 3, flee: 4, surrender: 5 };
+    comply: 3, cover: 3, freeze: 3, cower: 3, flee: 4, hide: 4, surrender: 5 };
   function holding(p, t) { return !!(p._cbResp && t < (p._cbUntil || 0)); }
   function hold(p, resp, secs) { p._cbResp = resp; p._cbUntil = now() + secs; p._reactHold = secs; }
 
@@ -902,9 +902,51 @@
     for (const A of [CBZ.cityPeds, CBZ.cityCops]) if (A) for (let i = 0; i < A.length && DEAD.length < 40; i++) { const b = A[i]; if (b && b.dead && b.pos && !b.culled && !b.inCar) DEAD.push(b); }
     return DEAD;
   }
+  /* BEHIND SOMETHING. After the bang one in four does not run down the open street: he gets a car, a kiosk, a wall between himself and
+     it, goes down on his heels there, looks over once or twice, and leaves when it has been quiet for a while. */
+  const _hb = [];
+  function hideSpot(p, x, z) {
+    if (!CBZ.queryCollidersNear) return null;
+    const px = p.pos.x, pz = p.pos.z, d0 = Math.hypot(px - x, pz - z); let best = null, bs = 1e9;
+    const see = function (cx, cz, hw, hd, yaw) {
+      const ax = cx - x, az = cz - z, l = Math.hypot(ax, az) || 1, ux = ax / l, uz = az / l, s = Math.sin(yaw), c = Math.cos(yaw);
+      // how deep the thing is along the line from the bang through its middle
+      const u = Math.abs(ux * c - uz * s), v = Math.abs(ux * s + uz * c), deep = Math.min(u > 1e-3 ? hw / u : 1e9, v > 1e-3 ? hd / v : 1e9), q = deep + 0.55, sx = cx + ux * q, sz = cz + uz * q, d = Math.hypot(sx - px, sz - pz);
+      if (d > 13 || Math.hypot(sx - x, sz - z) < Math.min(12, d0 * 0.7) || (CBZ.cityInRoad && !yaw && CBZ.cityInRoad({ pos: { x: sx, y: p.pos.y, z: sz } }))) return;
+      let taken = 0; for (let i = 0; i < HIDE.length; i++) if (Math.hypot(HIDE[i].x - sx, HIDE[i].z - sz) < 0.9) taken = 1; if (taken) return;
+      const sc = d + (Math.hypot(sx - x, sz - z) < d0 - 3 ? 6 : 0); if (sc < bs) { bs = sc; best = { x: sx, z: sz }; }
+    };
+    const L = CBZ.cityCars || []; for (let i = 0; i < L.length; i++) { const c = L[i]; if (!c || c.dead || !c.pos || Math.abs(c.v || 0) > 0.6 || Math.abs(c.pos.x - px) > 15 || Math.abs(c.pos.z - pz) > 15) continue; see(c.pos.x, c.pos.z, ((c.model && c.model.w) || 1.9) / 2, ((c.model && c.model.l) || 4.4) / 2, c.heading || 0); }
+    const B = CBZ.queryCollidersNear(px, pz, 10, _hb) || _hb, y = p.pos.y || 0;
+    for (let i = 0; i < B.length; i++) { const c = B[i]; if (!c || c.minX == null || c.door || c.car || c.ent || c._street || (c.y0 != null && c.y0 > y + 0.4) || (c.y1 != null && c.y1 < y + 0.8)) continue; const w = c.maxX - c.minX, d = c.maxZ - c.minZ; if (w > 9 || d > 9 || w < 0.5 && d < 0.5) continue; see((c.minX + c.maxX) / 2, (c.minZ + c.maxZ) / 2, w / 2, d / 2, 0); }
+    return best;
+  }
+  const HIDE = [];
+  function hide(p, x, z) {
+    if (!p.pos || p.child || p.gang || p.guard || p.staffPost || p.vendor || p.inCar || (p.char && p.char.sitting) || hash01(p, 0x6A40) > 0.27) return false;
+    const d = Math.hypot(p.pos.x - x, p.pos.z - z); if (d < 9 || d > 75) return false;
+    const s = hideSpot(p, x, z); if (!s) return false;
+    p.rage = null; p.path = null; p.finalGoal = null; p.chatT = 0; p.panic = 0; hold(p, "hide", 9 + 12 * hash01(p, 0x6A41));
+    HIDE.push({ p: p, x: s.x, z: s.z, bx: x, bz: z, t: 0, there: 0 }); return true;
+  }
+  if (CBZ.onUpdate) CBZ.onUpdate(33.95, function (dt) {
+    for (let i = HIDE.length - 1; i >= 0; i--) {
+      const H = HIDE[i], p = H.p, t = now(); H.t += dt;
+      if (p.dead || p.ko > 0 || p.rage || p.surrender || p._cbResp !== "hide" || t >= p._cbUntil || p.culled) {
+        HIDE.splice(i, 1); if (p._cbResp === "hide") p._cbResp = null; if (!p.dead) { dropOrder(p); p.panic = 0; p.alarmed = Math.min(p.alarmed || 0, 1); drop(p); } continue;
+      }
+      p.panic = 0;                                                          // (his fear is spent on staying down, not on running out of it)
+      const d = Math.hypot(H.x - p.pos.x, H.z - p.pos.z);
+      if (!H.there && d > 0.5 && H.t < 6) { p.state = "walk"; p.pause = 0; order(p, H.x, H.z, 3.9, 0.3); p.poseCower = Math.max(p.poseCower || 0, H.t < 0.5 ? 0.2 : 0); continue; }
+      if (!H.there) { H.there = H.t; EXEC.stop(p); }
+      p.speed = 0; p.state = "idle"; p.pause = Math.max(p.pause || 0, 0.4); faceAt(p, H.bx, H.bz, 0.4);
+      const u = (H.t - H.there + hash01(p, 0x6A42) * 2) % 4.6; if (u < 3.5 || H.t - H.there < 2) p.poseCower = Math.max(p.poseCower || 0, 0.25);      // (down; and now and then up, to look)
+    }
+  });
+
   function wary(p, t) {
     const q = nerveOf(p); if (t < (q._cbWary || 0)) return false; q._cbWary = t + 0.5 + 0.3 * hash01(p, 0x6A30);
-    if (!p.group || p.gang || p.guard || p.staffPost || p.vendor || p.companion || p.recruited || p.inCar || p.controlled || p.medic || p.kind === "security" || p.state === "sit" || p.enterT > 0 || !CBZ.cityDreadAt) return false;
+    if (!p.group || p.gang || p.guard || p.staffPost || p.vendor || p.companion || p.recruited || p.inCar || p.controlled || p.medic || p.kind === "security" || p.state === "sit" || p.enterT > 0 || p._aidTo || !CBZ.cityDreadAt) return false;
     const street = p.moveOrder && p.moveOrder._street, tg = p.target;
     if (!street && p.state === "walk" && tg) {
       const dx = tg.x - p.pos.x, dz = tg.z - p.pos.z, d = Math.hypot(dx, dz);
@@ -1071,6 +1113,7 @@
       const hb = nerveOf(p)._cbBang; nerveOf(p)._cbBang = null;
       // the flinch belongs to the moment THIS body registers it
       p.poseCower = Math.max(p.poseCower || 0, 0.5 + 0.8 * clamp01(1 - (hb.d || 0) / 30));
+      if (hb.kind === "explosion" && hide(p, hb.x, hb.z)) return true;
       if (hb.kind === "explosion" && (hb.d || 0) < 12) {
         p.rage = null; p._cbResp = null; p.fear = 10;                 // BLAST SEAT
         return perform(p, "flee", setTh(_wth, hb.x, hb.z, hb.source, true));
@@ -1124,6 +1167,7 @@
         }
         return true;
       }
+      if (p._cbResp === "hide") return true;
       if (p._cbResp === "stop") { const S = nerveOf(p)._cbShun; p.speed = 0; if (S) { EXEC.face(p, S.x, S.z); p.state = hash01(p, 0x6A39) < 0.4 && t - S.t0 > 1.2 ? "film" : "idle"; } return true; }
       if (p._cbResp === "cower" || p._cbResp === "cover") { p.speed = 0; return true; }
       if (p._cbResp === "stare") {
@@ -1654,7 +1698,7 @@
   CBZ.cityBrain = {
     adopt: adopt, release: release, reset: reset, update: update,
     exec: EXEC, crime: crime, hearBang: hearBang, think: think, threat: threat, perform: perform, respond: respond,
-    watch: watch, gather: gather, guardsUp: guardsUp, gasp: gasp, unwatch: endWatch, blow: blow, fistsAt: fistsAt, retaliate: retaliate, harmOf: harmOf, holster: holster, unholster: unholster, gunGate: gunGate, fistsOnly: fistsOnly, quarrel: quarrel, ordinary: ordinary, drawsFor: drawsFor,
+    watch: watch, gather: gather, guardsUp: guardsUp, gasp: gasp, hide: hide, unwatch: endWatch, blow: blow, fistsAt: fistsAt, retaliate: retaliate, harmOf: harmOf, holster: holster, unholster: unholster, gunGate: gunGate, fistsOnly: fistsOnly, quarrel: quarrel, ordinary: ordinary, drawsFor: drawsFor,
     dismiss: dismiss, homeOf: homeOf,
     grudge: grudge, feud: feud,
     memberDown: memberDown, broken: broken, moraleOf: moraleOf,

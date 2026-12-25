@@ -426,6 +426,11 @@
     power = power > 0 ? power : 1;
     const cause = opts.cause || "explosion";
     const m = curMode();
+    // WHO LIVES THROUGH IT HAS HEARD IT, in the prison and on the island too: the place is kept (city/law.js: nobody strolls back into
+    // it for minutes), the screws come, the yard and the crowd run from it
+    if (CBZ.cityHappened) CBZ.cityHappened(x, z, { r: Math.min(45, 12 + R), secs: 180, kind: "blast" });
+    if (m === "escape" && CBZ.guardHear) { try { CBZ.guardHear(x, z, 60 + 2 * R, { type: "explosion", player: !!opts.byPlayer }); } catch (e) {} }
+    if (m === "survival" && CBZ.survivorsHearShot) { try { CBZ.survivorsHearShot(x, z, null); } catch (e) {} }
     // A GAME THAT ALREADY OWNS A RADIUS VERB uses it, for the same reason
     // survival does two lines down: its own falloff, knockback and kill feed
     // beat re-deriving them here. Return a count; anything else falls through
