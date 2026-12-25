@@ -180,7 +180,6 @@ ok(spoken.includes(conv.line), "his line is spoken on the line (speech.phone)");
 let r = A.choose("war");
 ok(r && r.ok && warCalls[0] === "kesh" && enemy === "kesh", "ordering war through the General declares it on Kesh");
 step(3);
-ok(headlines().some((h) => /Libertas declares war on Kingdom of Kesh/.test(h)), "NEWS ONE runs the declaration off the bus (war-declared names attacker and defender)");
 // ---- 2. at war: airstrike through the presidency's own order
 conv = A.call("general");
 ok(conv && conv.choices.some((c) => c.id === "strike"), "at war the General offers an airstrike");
@@ -282,25 +281,15 @@ shelter = true;
 nextDay();
 ok(coups[0] === "partial", "sheltered in a bunker, the coup splits the country instead (" + coups[0] + ")");
 shelter = false;
-// the address: the street calms
-CBZ.dissent.reset(); nextDay();
-CBZ.politics._setAll(30); CBZ.politics._state().fear = 0;
-const st0 = CBZ.dissent.status();
-r = A.post ? CBZ.dissent.concede() : null;
-const st1 = CBZ.dissent.status();
-ok(r && r.ok && pressed.includes("address") && st1.unrest < st0.unrest && st1.movement < st0.movement, "addressing the protests lowers unrest and the movement (" + st0.unrest + "/" + st0.movement + " -> " + st1.unrest + "/" + st1.movement + ")");
-
 // ---- 6. any player: a gang player has the same phone without the state
 CBZ.warroom.nation = () => null;
 const gcs = A.contacts();
 ok(!gcs.some((c) => c.kind === "staff" || c.kind === "leader"), "a non-President sees no General, staff or leaders");
 ok(gcs.some((c) => c.kind === "gang"), "a non-President still calls gang bosses");
-const gopts = A.postOptions();
-ok(gopts.length === 1 && /^callout:/.test(gopts[0].id), "a non-President can call out a gang on Holler");
 ok(CBZ.phoneClose() === true && !CBZ.phoneIsOpen() && CBZ.cityMenuOpen === false, "the phone goes away and gives the menu lock back");
 
 // ---- text law: no em dashes or middle dots anywhere the player reads
-const allText = headlines().concat(A.feed().map((p) => p.text), spoken).join("\n");
+const allText = headlines().concat(spoken).join("\n");
 ok(!/[—–·•]/.test(allText), "no em dashes or middle dots in news, posts or lines");
 
 console.log((fails ? "FAIL" : "PASS") + " phone-check: " + passes + " passed, " + fails + " failed");

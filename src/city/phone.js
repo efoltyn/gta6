@@ -142,7 +142,7 @@
     const grp = new THREE.Group();
     grp.name = "phone_" + kind;
     // (the one before the eye is black whatever the hour: under a noon sky at nine hundred metres it was pale grey)
-    const M = view ? THREE.MeshBasicMaterial : THREE.MeshLambertMaterial, bodyMat = new M({ color: view ? 0x0b0c0f : 0x1d2026, fog: !view }), keyMat = new M({ color: view ? 0x23262c : 0x3a3e46, fog: !view });
+    const M = view ? THREE.MeshBasicMaterial : THREE.MeshLambertMaterial, bodyMat = new M({ color: view ? 0x010102 : 0x1d2026, fog: !view }), keyMat = new M({ color: view ? 0x040507 : 0x3a3e46, fog: !view });
     const glassMat = view ? screenMat.clone() : screenMat;
     const body = new THREE.Mesh(G.body, bodyMat);
     grp.add(body);
@@ -188,11 +188,13 @@
   }
   function setWide(w) { if (w === WIDE) return; WIDE = w; ST.dirty = true; if (cv) ensureCanvas(); if (VIEW) orient(VIEW); }
   let VIEW = null;
+  // (a cockpit is drawn after the world and over it, by a camera of its own: a handset on the world's camera was behind the dash)
+  function lens() { return (CBZ.cockpitLens && CBZ.cockpitLens()) || CBZ.camera; }
   function view() {
-    if (VIEW) return VIEW;
+    if (VIEW) { const c = lens(); if (c && VIEW.parent !== c) c.add(VIEW); return VIEW; }
     VIEW = build("view"); orient(VIEW);
     VIEW.visible = false;
-    if (CBZ.camera) CBZ.camera.add(VIEW);
+    if (lens()) lens().add(VIEW);
     return VIEW;
   }
   function syncCamFeed(cam) {
@@ -237,6 +239,18 @@
   function fpActive() { return !!(CBZ.fps && CBZ.fps.active); }
 
   // ---------------------------------------------------------------- open / close
+  /* AT THE WHEEL OR THE STICK, THE PHONE IS LOOKED AT FROM THE SEAT. It comes up and the eye goes in behind the glass; it goes
+     down and the eye goes back out, if it was out before. (A motorcycle, or a car nobody can sit in: it stays outside.) */
+  let seat = "";
+  function eyeIn() {
+    const P = CBZ.player; seat = "";
+    if (P._aircraft) { if (CBZ.cockpitSetView && !CBZ.cockpitViewActive() && CBZ.cockpitSetView(true)) seat = "air"; else if (CBZ.cockpitSetView && !CBZ.cockpitViewActive()) CBZ.cockpitSetView(false); }
+    else if (P.driving && CBZ.carFpSeat && !CBZ.carFpActive() && CBZ.carFpSeat()) seat = "car";
+  }
+  function eyeOut() {
+    if (seat === "air") CBZ.cockpitSetView(false); else if (seat === "car") CBZ.carFpSetView(false);
+    seat = "";
+  }
   function open(app) {
     if (!playing() || campaignLive()) return false;
     const P = CBZ.player;
@@ -251,6 +265,7 @@
       try { ST.inHand = CBZ.heldItem.current() === "phone" || !!CBZ.heldItem.select("phone"); } catch (e) { ST.inHand = false; }
       if (!ST.inHand) return false;                 // cuffed: nothing comes out of the pocket
     }
+    if (!ST.open) eyeIn();
     ST.open = true; ST.opens++;
     CBZ.cityMenuOpen = true;
     if (document.body && document.body.classList) document.body.classList.add("city-phone-up");
@@ -269,7 +284,7 @@
   }
   function close(relock) {
     if (!ST.open) return false;
-    ST.open = false;
+    ST.open = false; eyeOut();
     CBZ.cityMenuOpen = false;
     if (document.body && document.body.classList) document.body.classList.remove("city-phone-up");
     RECT = null;
@@ -346,8 +361,8 @@
     ctx.fillRect(448, 32, 26, 12); ctx.fillRect(484, 34, 3, 8);
   }
   function header(title, onBack) {
-    font(36, "800"); ctx.fillStyle = C.text; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(title, CW / 2, 86);
+    let z = 36; font(z, "800"); while (z > 22 && ctx.measureText(title).width > CW - 150) font(--z, "800");
+    ctx.fillStyle = C.text; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(title, CW / 2, 86);
     // back chevron
     ctx.strokeStyle = C.blue; ctx.lineWidth = 6; ctx.lineCap = "round";
     ctx.beginPath(); ctx.moveTo(50, 72); ctx.lineTo(34, 86); ctx.lineTo(50, 100); ctx.stroke();
@@ -1216,14 +1231,14 @@
     list("stocks", rows);
   }
   function drawStock(M, q, cash) {
-    header(q.sym, function () { ST.sSel = null; ST.scroll.stocks = 0; ST.dirty = true; });
+    header(q.name, function () { ST.sSel = null; ST.scroll.stocks = 0; ST.dirty = true; });
     const pos = M.position(q.sym), col = q.change < 0 ? DOWN : UP, FEE = 1.005, can = Math.floor(cash / (q.price * FEE)), n = ST.tradeQty === "max" ? 0 : ST.tradeQty, nb = n || can, ns = n ? Math.min(n, pos.qty) : pos.qty;
     const done = function (r, w) { showToast(r.ok ? w : r.reason === "cash" ? "Not enough cash." : "It did not go through.", r.ok); };
     list("stocks", [function (y) {
-      txt(q.name, 28, y + 36, 27, C.dim, "left", "700", CW - 56); txt(usd(q.price, 1), 28, y + 96, 56, C.text, "left", "800"); txt(pct(q.change), CW - 28, y + 92, 30, col, "right", "800");
-      curve(q.history, 28, y + 132, CW - 64, 180, col, true); let h = 366;
+      txt(usd(q.price, 1), 28, y + 66, 56, C.text, "left", "800"); txt(pct(q.change), CW - 28, y + 62, 30, col, "right", "800");
+      curve(q.history, 28, y + 104, CW - 64, 190, col, true); let h = 346;
       if (q.event) { txt(q.event.reason, 28, y + h, 23, C.text, "left", "600", CW - 180); txt(pct(q.event.pct), CW - 28, y + h, 23, q.event.pct < 0 ? DOWN : UP, "right", "700"); h += 34; }
-      if (q.ceo) { txt("Run by", 28, y + h, 22, C.dim, "left", "500"); txt(q.ceo, CW - 28, y + h, 23, C.text, "right", "600", 300); h += 34; }
+      if (q.ceo) { txt("CEO", 28, y + h, 22, C.dim, "left", "500"); txt(q.ceo, CW - 28, y + h, 23, C.text, "right", "600", 300); h += 34; }
       return h - 4;
     }, function (y) {
       let h = 14; h += drawToastBanner(y + h);
@@ -1784,7 +1799,7 @@
   let _ins = null, _insT = 0;                      // (the notch moves when the phone is turned, and not in every frame)
   function insets() { const t = Date.now(); if (t - _insT > 900) { _insT = t; try { _ins = CBZ.touchMode && CBZ.safeInsets ? CBZ.safeInsets() : null; } catch (e) { _ins = null; } } return _ins; }
   function layout() {
-    const cam = CBZ.camera;
+    const cam = lens();
     const fov = (cam && cam.fov) || 62, aspect = (cam && cam.aspect) || 1.6;
     /* (before the near plane, wherever that is. In the air the camera's near plane is at 4 m, systems/camera.js, and a
        handset half a metre off was cut away whole: the phone was out, the HUD had stood down for it, and there was no phone) */
@@ -1934,7 +1949,7 @@
     const r = canvasRect();
     _ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
     VIEW.updateMatrixWorld(true);
-    ray.setFromCamera(_ndc, CBZ.camera);
+    ray.setFromCamera(_ndc, lens());
     const gl = ray.intersectObject(VIEW.userData.glass, false);
     if (gl.length && gl[0].uv) return { u: gl[0].uv.x, v: gl[0].uv.y, px: gl[0].uv.x * (WIDE ? CH : CW), py: (1 - gl[0].uv.y) * (WIDE ? CW : CH) };
     const bd = ray.intersectObject(VIEW.userData.body, false);
