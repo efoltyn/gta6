@@ -149,9 +149,13 @@
 
   /* ---- THE WORLD ---------------------------------------------------------- */
   function around(b) {
-    const g = b.g, F = CBZ.floorAt, R = b.R, ex = R[0] * b.hx, ez = R[6] * b.hx; if (F) { g[1] = +F(b.x, b.z) || 0; g[0] = +F(b.x - ex, b.z - ez) || 0; g[2] = +F(b.x + ex, b.z + ez) || 0; if (CBZ.surfaceTopAt) try { const t = +CBZ.surfaceTopAt(b.x, b.z, b.y + 0.4, 0); if (t > g[1] && t < b.y + 0.4) g[1] = t; } catch (e) {} for (const k of [0, 2]) if (Math.abs(g[k] - g[1]) > 0.7) g[k] = g[1]; }
+    const g = b.g, F = CBZ.floorAt, R = b.R, ex = R[0] * b.hx, ez = R[6] * b.hx; if (F) { g[1] = +F(b.x, b.z) || 0; g[0] = +F(b.x - ex, b.z - ez) || 0; g[2] = +F(b.x + ex, b.z + ez) || 0;  for (const k of [0, 2]) if (Math.abs(g[k] - g[1]) > 0.7) g[k] = g[1]; }
     b.cols.length = 0; if (!CBZ.queryCollidersNear) return; const L = CBZ.queryCollidersNear(b.x, b.z, b.size + Math.hypot(b.vx, b.vz) * 0.05 + 0.2, Q0);
     for (let i = 0; i < L.length && b.cols.length < 12; i++) { const c = L[i]; if (!c || c.minX == null || c.pushProp || c._rb || c._loose || c.y1 != null && c.y1 < b.g[1] + 0.12 || c.y0 != null && c.y0 > b.y + b.size) continue; if (c.ref && c.ref.userData && c.ref.userData.carStyle) continue; b.cols.push(c); }
+    /* A roof, a step, a wall's top that is under it already carries it. (physics.js surfaceTopAt was asked, and counted the barrier's
+       own box: whatever was thrown up stood on itself, higher every frame, and hung there eight metres up for five seconds.) */
+    const low = b.y - Math.abs(R[3]) * b.hx - Math.abs(R[4]) * b.hy - Math.abs(R[5]) * b.hz + 0.15; let top = g[1];
+    for (const c of b.cols) if (c.y1 != null && c.y1 > top && c.y1 < low && !c.yaw && b.x > c.minX && b.x < c.maxX && b.z > c.minZ && b.z < c.maxZ) top = c.y1; if (top > g[1]) g[0] = g[1] = g[2] = top;
   }
   const Q0 = [];
   function onWall(b, c, h, rx, ry, rz) {
@@ -282,6 +286,7 @@
       for (let j = 0; j < AWAKE.length; j++) { const o = AWAKE[j]; if (o !== b && Math.abs(o.x - b.x) + Math.abs(o.z - b.z) < b.size + o.size + 0.4) onBody(b, o, h, rx, ry, rz); }
     }
     const lim = 60, v = Math.hypot(b.vx, b.vy, b.vz); if (v > lim) { b.vx *= lim / v; b.vy *= lim / v; b.vz *= lim / v; } const wl = Math.hypot(b.wx, b.wy, b.wz); if (wl > 22) { b.wx *= 22 / wl; b.wy *= 22 / wl; b.wz *= 22 / wl; }
+    if (ground > 2 && v < 0.7) { const k = 1 - 7 * h; b.vx *= k; b.vz *= k; b.wx *= k; b.wy *= k; b.wz *= k; }      // (steel on a road does not go on trembling)
     const dr = 1 - 0.05 * h, da = 1 - (ground ? 1.2 : 0.12) * h; b.vx *= dr; b.vz *= dr; b.wx *= da; b.wy *= da; b.wz *= da;
     b.x += b.vx * h; b.y += b.vy * h; b.z += b.vz * h; const q = b.q, x = q[0], y = q[1], z = q[2], w = q[3], e = h * 0.5; q[0] += e * (b.wx * w + b.wy * z - b.wz * y); q[1] += e * (b.wy * w + b.wz * x - b.wx * z); q[2] += e * (b.wz * w + b.wx * y - b.wy * x); q[3] -= e * (b.wx * x + b.wy * y + b.wz * z); const l = 1 / Math.hypot(q[0], q[1], q[2], q[3]); q[0] *= l; q[1] *= l; q[2] *= l; q[3] *= l; axes(b);
   }
