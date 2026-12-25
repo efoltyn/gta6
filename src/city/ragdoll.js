@@ -1108,7 +1108,7 @@
     if (s.corpseT > 0) s.corpseT -= dt;
     turn(s.r, TRK, 0, 1, 0);
     const chest = s.x[1] + O[1] * (s.len[0] * 0.8 - s.com0) - s.g0, pel = s.cy - s.g0;
-    s.down = s.wet || s.corpseT > 0 || (chest < 0.34 * s.k && pel < 0.36 * s.k);        // (0.17 flat; an arm or a knee can be under him)
+    s.down = s.wet || s.corpseT > 0 || (chest < 0.34 * s.k && pel < 0.31 * s.k);        // (0.17 flat; an arm or a knee can be under him)
     s.airT = s.onN ? 0 : s.airT + dt;
     if (s.onT) s.floorT += dt;
     // sat against a wall is a rest too, once his seat is on the floor; halfway down it is not
@@ -1152,7 +1152,11 @@
       if (up) { turn(s.r, TRK, s.props & 1 ? (rnd(s) < 0.5 ? -0.8 : 0.8) : 0, 0, -1); const m = Math.hypot(O[0], O[2]) || 1; dx = O[0] / m; dz = O[2] / m; }
       const go = 1.6 + 1.3 * Math.min(4, s.props++), px = s.x[0], pz = s.x[2], py = s.cy;
       turn(s.r, TRK, 0, -s.com0, 0); const hx = px + O[0], hz = pz + O[2];
-      for (let b = 0; b < 6; b++) {
+      /* FACE DOWN WITH HIS SEAT IN THE AIR, folded over his own knees: nobody lies like that, his hips go over to one side
+         and take the knees with them */
+      const fold = chest < 0.42 * s.k && pel > 0.30 * s.k && !up, sd = fold ? (Math.abs(s.pushSd || 0) === 1 ? s.pushSd : (s.pushSd = rnd(s) < 0.5 ? -1 : 1)) : 0;
+      if (fold) for (const b of [0, 6, 7, 8, 9]) { const c = b * 3, h = Math.max(0, s.x[c + 1] - s.g0), q = 4.2 * sd * (1 + 0.25 * s.props); s.v[c] += -dz * q * h; s.v[c + 2] += dx * q * h; s.w[c] += dx * q; s.w[c + 2] += dz * q; }
+      else for (let b = 0; b < 6; b++) {
         const c = b * 3, rx = s.x[c] - hx, ry = s.x[c + 1] - py, rz = s.x[c + 2] - hz, wx = dz * go, wz = -dx * go;
         s.w[c] += wx; s.w[c + 2] += wz; s.v[c] -= wz * ry; s.v[c + 1] += wz * rx - wx * rz; s.v[c + 2] += wx * ry;
       }
@@ -1185,7 +1189,7 @@
       dyt: 0, dyMax: 0, dyLat: 0, dyFold: 1, rs: 1, slump: 0, drop: 0, hitV: 0, hitX: 0, hitZ: 0, v0x: 0, v0z: 0, again: false, second: false, whip: false, wgx: 0, wgz: 0, trunkOn: false,
       k: 1, fwx: 0, fwz: 1, hk: 0.95, noBeat: false,         // his size, the way he faced, his hip height
       pin: null, wet: false, sea: false, seaY: 0, seaDy: 0,
-      down: false, lies: false, lain: false, press: 0, owed: 0, wallT: 0, corpseT: 0, props: 0,     // chest on the floor / wall / resting on another corpse
+      down: false, lies: false, lain: false, press: 0, owed: 0, wallT: 0, corpseT: 0, props: 0, pushSd: 0,     // chest on the floor / wall / resting on another corpse
       live: false,                           // a LIVING body: gets up after (liveHandoff)
       strike: null,                          // the car this body is in contact with (city/carstrike.js)
       lift: 0, liftN: 0,                     // the last of the fit to the ground, eased in (restFit)

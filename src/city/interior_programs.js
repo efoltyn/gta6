@@ -1373,7 +1373,9 @@
         pv.rotation.y = d.t * d.swingTo;
         continue;
       }
-      const BD = CBZ.bodyDoors;
+      const BD = CBZ.bodyDoors, PL = CBZ.player;
+      // you walked into it: your own palm on the leaf while it goes (the street door's, buildings.js doorPalm)
+      if (BD && BD.palm && d.open && d._by === "push" && d.t > 0.02 && d.t < 0.8 && PL && !PL.driving && Math.hypot(PL.moveX || 0, PL.moveZ || 0) > 0.4) BD.palm(PL, CBZ.playerChar, leafOf(pv), d, (PL.pos.y || 0) + 1.05, "citydoor");
       if (BD && BD.swing) BD.swing(d, target, dt, !!(d.open && d._who), d.open && d._kick ? 1.2 + d._kick * 0.9 : 0); else d.t += (target - d.t) * k;
       if (Math.abs(d.t - target) < 0.01 && !(target === 1 && Math.abs(d.tv || 0) > 0.12)) { d.t = target; d._kick = 0; }
       const sh = BD && BD.shake ? BD.shake(d, dt || 0.016) : 0;
