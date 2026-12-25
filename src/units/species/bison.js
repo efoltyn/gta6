@@ -1319,7 +1319,7 @@
     L.fightAt = now();
     const spec = L.spec, R = L.R, st = L.rig.st;
     const dx = tgt.pos.x - m.pos.x, dz = tgt.pos.z - m.pos.z, d = Math.hypot(dx, dz) || 1e-3, ux = dx / d, uz = dz / d;
-    const keep = Math.max((m.rad || 1) + (tgt.rad || 0.45), (m.noseR || 1.5) * 0.86);
+    const keep = CBZ.beastKeep ? CBZ.beastKeep(m, tgt) : Math.max((m.rad || 1) + (tgt.rad || 0.45), (m.noseR || 1.5) * 0.86);
     if (L.kindTgt !== tgt) { L.kindTgt = tgt; L.kind = kindOf(L, tgt); }
     const kind = L.kind;
     const rate = Math.max(0.3, o.rate || 1);

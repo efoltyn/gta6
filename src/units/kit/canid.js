@@ -610,7 +610,9 @@
     return _tf;
   }
   function downed(t) {
-    if (!t || t.beast || t.vehicle || t.animal) return false;
+    if (!t || t.vehicle) return false;
+    if (t.beast) return !!(t._bx && t._bx.fall);          // off its feet (battle/beasts.js)
+    if (t.animal) return false;
     if (t.ko > 0) return true;
     const ch = t.char;
     return !!(ch && (ch.koPose || (ch.fall && ch.fall.on)));
@@ -1086,6 +1088,7 @@
       bs[i].position.set(P[0] - Q[0], P[1] - Q[1], P[2] - Q[2]);
       if (p >= 0) bs[p].add(bs[i]);
     }
+    bs[0]._quadTable = { BN: BN, LEGB: LEGB };       // (the body layer in kit/quadrig.js asks)
     return { bones: bs, bindPos: bs.map(function (b) { return b.position.clone(); }), pts: pts };
   }
 

@@ -1209,6 +1209,7 @@
     RES.dealt += amt;
     return amt;
   }
+  function down(t) { return t.ko > 0 || !!(t._bx && t._bx.fall); }
   function engagedMate(m, tgt, wantMount) {
     for (let i = 0; i < LIVE.length; i++) {
       const u = LIVE[i];
@@ -1235,7 +1236,7 @@
     if (!tgt || tgt.dead) { go(L, "close"); return RES; }
     L.fightAt = now();
     const dx = tgt.pos.x - m.pos.x, dz = tgt.pos.z - m.pos.z, d = Math.hypot(dx, dz) || 1e-3, ux = dx / d, uz = dz / d;
-    const keep = Math.max((m.rad || 0.9) + (tgt.rad || 0.45), (m.noseR || 1.3) * 0.86);
+    const keep = CBZ.beastKeep ? CBZ.beastKeep(m, tgt) : Math.max((m.rad || 0.9) + (tgt.rad || 0.45), (m.noseR || 1.3) * 0.86);
     if (L.kindTgt !== tgt) { L.kindTgt = tgt; L.kind = kindOf(tgt); L.flanked = false; }
     const kind = L.kind;
     const R = L.R, rate = Math.max(0.3, o.rate || 1), dmg = (o.dmg || 60) * R.biteK;
@@ -1261,12 +1262,14 @@
         act.kind = null;
         if (kind === "armour") { go(L, "threat"); break; }
         if (!L.flanked && kind !== "small" && d < keep + 3.4 && engagedMate(m, tgt, false)) { go(L, "circle"); break; }
-        if (kind === "man" && L.cd <= 0 && d > keep + 1.1 && d < keep + 3.8 && !(tgt.ko > 0)) { L.p0 = d; go(L, "pounce"); break; }
-        if (d > keep + 0.35) { move((o.speed || 8) * 0.7 * dt); break; }
+        // a dog or a wolf dancing at the edge of his reach is leapt on like a man is
+        if ((kind === "man" || kind === "small") && L.cd <= 0 && d > keep + (kind === "small" ? 0.5 : 1.1) && d < keep + 3.8 && !(tgt.ko > 0)) { L.p0 = d; go(L, "pounce"); break; }
+        if (d > keep + 0.35) { move((o.speed || 8) * (kind === "small" ? 0.95 : 0.7) * dt); break; }
         if (L.cd > 0) break;
         if (kind === "man") go(L, tgt.ko > 0 ? "hold" : (Math.random() < 0.55 ? "swat" : "bite"));
+        else if (kind === "small" && down(tgt)) go(L, "hold");
         else if (kind === "small") go(L, Math.random() < 0.6 ? "swat" : "bite");
-        else if (kind === "cat") go(L, Math.random() < 0.5 ? "rear" : "bite");
+        else if (kind === "cat") go(L, down(tgt) ? "hold" : m._bx && m._bx.pair && Math.random() < 0.5 ? "rear" : Math.random() < 0.5 ? "swat" : "bite");   // up only against a body that is up against his (beasts.js, the clinch)
         else {
           const fo = faceOf(tgt, _fo);
           const behind = -(fo.x * -ux + fo.z * -uz);   // > 0 when we are at its rear
@@ -1305,6 +1308,7 @@
               try { CBZ.verbs.knockdown(tgt, { dir: { x: ux, z: uz }, power: 1, dur: 2.5 }); } catch (e) {}
               if (!(tgt.ko > 0)) tgt.ko = 2.5;
             }
+            if (kind === "small" && CBZ.beastClash) CBZ.beastClash.fall(tgt, ux, uz, 1.4, m);      // under him
             if (CBZ.creatureBiteBlood) { try { CBZ.creatureBiteBlood(m, tgt, "pounce"); } catch (e) {} }
           } else RES.missed = true;
         }

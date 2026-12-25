@@ -228,15 +228,19 @@ function push2(m, o, k) {
   // shoving it out of the gorilla's fist (or out of its own flight arc) is
   // the pass correcting an "overlap" that is the entire point of the move
   if (o._apeHeld || m._apeHeld || o._apeFlying || m._apeFlying) return;
+  if (m._bx && o._bx && ((m._bx.grip && m._bx.grip.t === o) || (o._bx.grip && o._bx.grip.t === m))) return;   // one is on the other's back
   if (o._tossed || m._tossed) return;      // in a trunk, or in the air (flyStep)
   if (o.puppet || m.puppet) return;       // a rig that shows a row of the infantry core: the row places it
   // clearance is the PAIR's, not the species': a man by a man keeps the old
   // 0.9, a man by a bear keeps more, and the radii are clamped at build so
   // the widest pair (2.2) still fits the FINE cell's completeness bound
-  const clr = (m.rad || 0.45) + (o.rad || 0.45);
+  let clr = (m.rad || 0.45) + (o.rad || 0.45);
   const dx = o.pos.x - m.pos.x, dz = o.pos.z - m.pos.z;
   const d2 = dx * dx + dz * dz;
   if (d2 > clr * clr) return;
+  if (m.beast && o.beast) {                // two animals: the ellipses they are, never wider than the circles
+    clr = Math.min(clr, beastKeep(m, o)); if (d2 > clr * clr) return;
+  }
   let d = Math.sqrt(d2), ux, uz;
   if (d < 1e-4) {
     // exactly co-located: a deterministic bearing off the pair's own ids,
@@ -328,6 +332,7 @@ function pinnedPass() {
 function unpin(m, o) {
   if (o.dead || o === m) return;
   if (m.vehicle || o.vehicle) return;      // pushVehicle already put him outside the hull
+  if (m._bx && o._bx && ((m._bx.grip && m._bx.grip.t === o) || (o._bx.grip && o._bx.grip.t === m))) return;
   if (o._tossed || m._tossed || o._apeHeld || m._apeHeld || o._apeFlying || m._apeFlying || o.puppet || m.puppet) return;
   // the PAIR's clearance and the PAIR's overlap line, exactly as push2 and
   // the probe read them — a lion pinned against a hangar is the same fault
@@ -644,6 +649,7 @@ function physPre(sdt) {
   }
 }
 function physMid(sdt) {
+  if (HAS_BEASTS) CLASH.step(sdt);     // the clinches and the grips (beasts.js)
   if (!PHYS.mixed && !PHYS.knock.length) return;
   const inv = 1 / Math.max(1e-4, sdt);
   for (let i = 0; i < men.length; i++) {
@@ -681,7 +687,7 @@ function contactImpulse(m, o, ux, uz, km, ko) {
   addKnock(m, -ux * dvM, -uz * dvM, o, { hurt: (!m.beast || !o.beast || km < ko) && !(o.impactBilled && heavy === o) });
 }
 
-/* A VELOCITY CHANGE ON A LIVING BODY. o = { hurt, vy, noDown } */
+/* A VELOCITY CHANGE ON A LIVING BODY. o = { hurt, vy, noDown, noFling } */
 function addKnock(b, dvx, dvz, by, o) {
   if (b && b.puppet) return;            // (a rig that shows a man of the core: the core says whether he goes down, mass.js)
   if (!b || b.dead || b.fled || b.vehicle || b.air || b._apeHeld || b._apeFlying) return;
@@ -701,7 +707,7 @@ function addKnock(b, dvx, dvz, by, o) {
   // OFF THE GROUND: hard enough, light enough. A man hit at 7 m/s is thrown;
   // a lion takes the same as a shove it skids out of; an elephant never flies.
   if (b._tossed) { const T = b._tossed; if (T.vx != null && T.lift <= T.age) { T.vx += dvx; T.vz += dvz; T.vy += o.vy || 0; } return; }
-  if ((dv > 5.5 || (o.vy || 0) > 2.5) && kg < 450) {
+  if ((dv > 5.5 || (o.vy || 0) > 2.5) && kg < 450 && !o.noFling) {
     flingBody(b, (b.kvx || 0) + dvx, Math.max(o.vy || 0, dv * 0.3), (b.kvz || 0) + dvz, { by: by });
     b.kvx = 0; b.kvz = 0;
     return;
@@ -752,7 +758,7 @@ function stepKnock(sdt) {
       if (dmg > 0) hurtMan(b, dmg, { cause: "impact", J: sp * bodyKg(b), fromX: ox - kvx, fromZ: oz - kvz });
       continue;
     }
-    const mu = (b.ko > 0 || knockedDown(b)) ? 0.6 : (b.beast ? 1.0 : 0.8);
+    const mu = (b.ko > 0 || knockedDown(b)) ? 0.6 : (b.beast ? (CLASH.busy(b) ? 0.55 : 0.34) : 0.8);   // an animal shoved backs up on its own legs; one that is down drags
     const ns = Math.max(0, sp - mu * PHYS_G * sdt);
     b.kvx = kvx * ns / sp; b.kvz = kvz * ns / sp;
   }
@@ -855,6 +861,8 @@ function stepTossed(t, sdt) {
     t.kvx = T.vx * 0.5; t.kvz = T.vz * 0.5;
     if (!t._knock && Math.hypot(t.kvx, t.kvz) > 0.1) { t._knock = true; PHYS.knock.push(t); }
     T.vx = T.vy = T.vz = 0;
+    // an animal lands on its side and gets up like one (beasts.js)
+    if (t.beast && !t.swim) { t.group.rotation.x = T.rx; t._tossed = null; CLASH.fall(t, t.kvx || 0.01, t.kvz || 0, 0.5 + Math.min(1.2, vImp * 0.09)); if (t._bx.fall) t._bx.fall.t = 0.2; }
   }
 }
 

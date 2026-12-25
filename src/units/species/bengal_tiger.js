@@ -953,7 +953,7 @@
   }
   function downed(t) {
     if (!t) return false;
-    if (t.beast) return (t._flinchT || 0) > 0.15;
+    if (t.beast) return !!(t._bx && t._bx.fall);
     const ch = t.char;
     return (t.ko > 0) || !!(ch && (ch.koT > 0 || ch.koPose || (ch.fall && ch.fall.on)));
   }
@@ -996,7 +996,7 @@
     T.contactT = 1.0;
     const dx = tgt.pos.x - m.pos.x, dz = tgt.pos.z - m.pos.z, d = Math.hypot(dx, dz) || 1e-4;
     const nx = dx / d, nz = dz / d;
-    const keep = (m.rad || 0.9) + (tgt.rad || 0.45), gap = d - keep;
+    const keep = CBZ.beastKeep ? CBZ.beastKeep(m, tgt) : (m.rad || 0.9) + (tgt.rad || 0.45), gap = d - keep;
     const kind = kindOf(T, tgt), want = Math.atan2(dz, dx);
     RES.inRange = gap < 1.2;
     // how fast the mark is getting away (its velocity along the line)
@@ -1036,7 +1036,8 @@
       else if (T.cd <= 0) {
         const hpF = m.hp / (m.maxHp || 1), q = r();
         if (hpF < 0.35 && q < 0.3) { startMove(T, "evade"); T.side = r() < 0.5 ? -1 : 1; }
-        else startMove(T, q < 0.42 ? "rear" : (q < 0.76 ? "swipe" : "bite"));
+        else if (downed(tgt)) startMove(T, "hold", 1.6);
+        else startMove(T, q < 0.42 && m._bx && m._bx.pair ? "rear" : (q < 0.76 ? "swipe" : "bite"));
       }
       return RES;
     }
@@ -1110,6 +1111,7 @@
             if (mv === "pounce") {
               deal(m, T, t, HIT.pounce, opts, false);
               knockDown(t, 2.8);
+              if (t.beast && kind !== "rival" && CBZ.beastClash) CBZ.beastClash.fall(t, nx, nz, 1.6, m);
               T.next = (kind === "man" || kind === "small" || (kind === "prey" && massOf(t) < T.M * 1.6)) ? "hold" : "recover";
             } else { deal(m, T, t, HIT.ride, opts, false); T.next = "ride"; }
           } else { RES.missed = true; T.next = "recover"; T.missT = T.clock; }

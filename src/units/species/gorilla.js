@@ -143,7 +143,7 @@
   const LA = Math.hypot(0, 0.42, 0.02), LB = Math.hypot(0, 0.39, 0.02);
   const LT = Math.hypot(0.13, 0.335, 0.03), LS = Math.hypot(0.12, 0.27, 0.02);
   const TABLE = {
-    NB: NB, PARENT: PARENT, BN: B,
+    NB: NB, PARENT: PARENT, BN: B, LEGB: ARM.concat(LEG),
     bindPoints: function (D) { return BIND.map(function (p) { return [p[0] * D.k, p[1] * D.k, p[2] * D.k]; }); },
   };
 

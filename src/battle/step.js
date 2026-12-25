@@ -6,6 +6,13 @@
    CBZ.npcwar.onBoot(), in file order, once the armoury is in. */
 
 /* ============================================================ SIM STEP */
+/* is there a wall between two bodies this close? Asked five times a second */
+function walledOff(m, t) {
+  if (m._wallAt > simT && m._wallT === t) return m._wall;
+  m._wallAt = simT + 0.2; m._wallT = t;
+  const y = m.pos.y + Math.min(1.1, m.losY || 0.6), y2 = t.pos.y + Math.min(1.1, t.losY || 0.9);
+  return m._wall = HOST.segmentBlocked(m.pos.x, y, m.pos.z, t.pos.x, y2, t.pos.z);
+}
 function stepMan(m, sdt) {
   // a vehicle is its own body, brain and guns (src/battle/vehicles.js)
   if (m.vehicle) { stepVehicle(m, sdt); return; }
@@ -91,10 +98,14 @@ function stepMan(m, sdt) {
       if (m.resT <= 0) { m.resT = 0.25; HOST.resolveCircle(m.pos, m.rad || 0.5, m.pos.y, 1.8); }
       return;
     }
+    if (CLASH.down(m, sdt)) return;          // knocked off its feet (beasts.js)
     const bt = m.tgt;
     if (bt && !bt.dead && !bt.fled && !over) {
       const bd = Math.hypot(bt.pos.x - m.pos.x, bt.pos.z - m.pos.z);
-      if (bd < m.reach + 2.6) {
+      // NOT THROUGH A WALL. Claw range was a plain distance: a lion inside a
+      // hangar and three wolves outside it "fought" for 90 s at 2.8 m, noses
+      // through the sheet metal, because neither was ever a marcher again
+      if (bd < m.reach + 2.6 && !walledOff(m, bt)) {
         beastFight(m, bt, sdt);
         // a striking beast still answers to the walls: the separation pass
         // shoves bodies without asking the world, and this early return

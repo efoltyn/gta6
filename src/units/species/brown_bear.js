@@ -711,7 +711,7 @@
   function chooseAct(m, B, tgt, d) {
     const ratio = massOf(tgt) / B.mass;
     let wS = 0.5, wB = 0.3, wL = 0.2, wH = 0;
-    if (ratio > 0.55 && tgt.beast) { wH = 0.42; wS = 0.33; wB = 0.25; wL = 0; }
+    if (ratio > 0.55 && tgt.beast) { wH = m._bx && m._bx.pair ? 0.42 : 0; wS = 0.33; wB = 0.25; wL = tgt._bx && tgt._bx.fall ? 0.35 : 0; }
     else if (tgt.beast) { wB = 0.45; wS = 0.35; wL = 0.2; }
     if (B.vNow > 6 && B.flurry === 0) wL += 0.3;   // a charge arrives as a pin
     if (B.pred) wB *= 1.7;
@@ -756,7 +756,7 @@
     }
     if (!ym && B.st !== "charge") setState(B, "charge");
     const reachX = (D.shX + (D.fa + D.fb) * 0.9 + D.fc * 0.4) * s;
-    const close = reachX + (tgt.rad || 0.45) * 0.25;
+    const close = tgt.beast && CBZ.beastKeep ? CBZ.beastKeep(m, tgt) + 0.1 : reachX + (tgt.rad || 0.45) * 0.25;
     RES.inRange = d <= close + 0.6;
     if (!B.act) {
       if (d > close + 0.08 && opts && opts.move) {
