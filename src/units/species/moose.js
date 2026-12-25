@@ -220,7 +220,7 @@
       trotBounce: 0.016, gallopRock: 0.08, carpusFold: 1.9,
       chargeNeck: 0.25, chargeHead: 0.25, chargeHeadAt: 15, hackleAggr: 1, aggrEars: 1,
       threatNeck: -0.2, threatHead: 0.0, threatSwing: 0.05, threatEars: 1, threatPaw: false, tailThreat: 0.3,
-      bellowNeck: 0.25, bellowHead: 0.4, grazeNeck: 0.35, grazeHead: 0.3,   // a browser: it reaches UP
+      jawShut: 0.17, bellowNeck: 0.25, bellowHead: 0.4, grazeNeck: 0.35, grazeHead: 0.3,   // a browser: it reaches UP
       rearRise: 0.5, rearPitch: 0.6,
       tailHang: 1.2, tailRunLift: 0.2, tailUpLift: 0.8, tailCurl: 0.2, tailCharge: 0.3, tailFlee: 0.4,
     },

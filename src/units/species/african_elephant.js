@@ -1303,7 +1303,7 @@
     b[BN.tail0].rotation.set(0, swish, -1.1 * E.tail);
     b[BN.tail1].rotation.set(0, swish * 0.8, 0.25 * E.tail + 0.05 * Math.sin(E.t * 1.6 - 0.8));
     b[BN.tail2].rotation.set(0, swish * 0.6, 0.15 * E.tail);
-    b[BN.jaw].rotation.set(0, 0, -E.jaw);
+    b[BN.jaw].rotation.set(0, 0, 0.3 * (1 - Math.min(1, E.jaw / 0.2)) - E.jaw);     // built ajar: 0.3 shuts it
   }
 
   // ------------------------------------------------------------ dead

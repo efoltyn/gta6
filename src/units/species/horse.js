@@ -1123,7 +1123,7 @@
     b[BN.neck2].rotation.set(0, neckY * 0.3, neckP * 0.25);
     b[BN.head].rotation.set(fk > 0 && F.loc === 0 ? 0.2 * F.side * fk : 0, st.lookY * 0.2 * (1 - aw), headP - neckP * 0.3 + st.lookP * 0.25);
     jawA += 0.03 * st.tired * (0.5 + 0.5 * Math.sin(st.t * 3)) + 0.05 * st.graze * (0.5 + 0.5 * Math.sin(st.t * 6));
-    b[BN.jaw].rotation.set(0, 0, -clamp(jawA, 0, 0.55));
+    b[BN.jaw].rotation.set(0, 0, 0.12 * (1 - Math.min(1, jawA / 0.15)) - clamp(jawA, 0, 0.55));
 
     // ---- EARS: pricked at the threat, swivel, flick; pinned flat in anger, airplane when tired
     earBack = clamp(earBack, 0, 1);

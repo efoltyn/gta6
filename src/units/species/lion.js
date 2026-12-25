@@ -938,7 +938,7 @@
     b[BN.head].rotation.set(headRoll, st.lookY * 0.25 * (1 - aw), headP - neckP * 0.35 + st.lookP * 0.3);
     const pant = Math.max(tired, Math.min(1, av / 12) * 0.3) * (0.1 + 0.06 * Math.sin(st.t * 10));
     jawA += pant + yawnE * 0.8;
-    b[BN.jaw].rotation.set(0, 0, -clamp(jawA, 0, 0.85));
+    b[BN.jaw].rotation.set(0, 0, 0.07 * (1 - Math.min(1, jawA / 0.12)) - clamp(jawA, 0, 0.85));
 
     // ---- EARS: forward when alert, swivel, flick, pinned flat in a fight
     earBack = clamp(earBack + st.fear * 0.8, 0, 1);
@@ -1302,7 +1302,7 @@
         // gather, launch, fly, seize
         const T = 0.95, p = L.fT / T;
         act.kind = "pounce"; act.p = Math.min(1, p);
-        if (p > 0.28 && p < 0.62 && !Y) move(((L.p0 - keep + 0.25) / (0.34 * T)) * dt);
+        if (p > 0.28 && p < 0.62 && !Y) move(Math.max(0, Math.min(15, (d - keep + 0.15) / Math.max(dt, (0.62 - p) * T))) * dt);    // he leaps at where it is going, not at where it was
         if (p >= 0.62 && !L.hitDone) {
           L.hitDone = true;
           if (d < keep + 0.7) {

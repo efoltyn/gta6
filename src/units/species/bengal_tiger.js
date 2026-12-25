@@ -720,7 +720,8 @@
     else if (t.beast) {
       const mt = massOf(t), sp = t.species || {};
       const style = CBZ.creatureStyleFor ? CBZ.creatureStyleFor(sp) : "bite";
-      if (mt > T.M * 2.6) k = "giant";
+      const eats = style === "pounce" || style === "maul" || style === "lunge";
+      if (mt > T.M * (eats ? 3.4 : 2.6)) k = "giant";              // a bear is met face to face, a buffalo is not
       else if (mt < T.M * 0.55) k = "small";
       else if (style === "pounce" || style === "maul" || style === "lunge" || (sp.danger || 0) >= 0.6) k = "rival";
       else k = "prey";
@@ -1044,8 +1045,10 @@
     // GIANT: never from the front. Circle to the hindquarters, rear up on them.
     const th = typeof tgt.heading === "number" ? tgt.heading : 0;
     const rel = wrapPi(Math.atan2(m.pos.z - tgt.pos.z, m.pos.x - tgt.pos.x) - th);   // 0 = in its face
-    if (Math.abs(rel) < 0.9 && gap < 4) { startMove(T, "evade"); T.side = rel >= 0 ? 1 : -1; return RES; }
-    if (Math.abs(rel) > 2.1 && gap < 3.5 && T.cd <= 0) { startMove(T, "leapon"); T.leap = Math.max(0, gap - 0.1); return RES; }
+    // a step off the line of the horns, then a claw at the face: it does not dance there for ever
+    if (Math.abs(rel) < 0.9 && gap < 4 && !(T.evAt > T.clock - 2.2)) { T.evAt = T.clock; startMove(T, "evade"); T.side = rel >= 0 ? 1 : -1; return RES; }
+    if (gap < 0.6 && T.cd <= 0) { startMove(T, downed(tgt) ? "hold" : r() < 0.6 ? "swipe" : "bite"); return RES; }
+    if (Math.abs(rel) > 1.3 && gap < 3.5 && T.cd <= 0) { startMove(T, "leapon"); T.leap = Math.max(0, gap - 0.1); return RES; }
     const goA = th + PI + (rel >= 0 ? 0.45 : -0.45);
     const gx = tgt.pos.x + Math.cos(goA) * (keep + 1.0) - m.pos.x, gz = tgt.pos.z + Math.sin(goA) * (keep + 1.0) - m.pos.z;
     const gl = Math.hypot(gx, gz) || 1;

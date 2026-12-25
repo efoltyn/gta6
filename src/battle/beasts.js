@@ -469,15 +469,15 @@ const CLASH = {
     if (B.aimT > 0) B.aimT -= dt;
     const t = m.tgt, near = t && !t.dead && !F && Math.hypot(t.pos.x - m.pos.x, t.pos.z - m.pos.z) < beastKeep(m, t) + 0.6;
     B.aimW = ease(B.aimW, F || m._apeHold ? 0 : P ? 0.85 : near && B.aimT > 0 ? 0.8 : near && t.beast ? 0.45 : 0, P || B.aimT > 0 ? 14 : 5);
-    // the back lies along the slope (the canids, the small cats and the bestiary's bodies do it themselves)
-    const u = m.group.userData; let slope = 0;
-    if (!u.canid && !u.felid && !u.beast && CBZ.floorAt && !HOST.water) {
-      const h = m.heading || 0, q = (m.bodyL || 2) * 0.27, c = Math.cos(h) * q, s = Math.sin(h) * q, yf = CBZ.floorAt(m.pos.x + c, m.pos.z + s), yh = CBZ.floorAt(m.pos.x - c, m.pos.z - s);
-      if (isFinite(yf) && isFinite(yh)) { slope = Math.max(-0.42, Math.min(0.42, Math.atan2(yf - yh, 2 * q))); B.sy = ease(B.sy || 0, ((yf + yh) / 2 - m.pos.y) / (m.group.scale.x || 1), 9); }
+    // the back lies along the slope, hips over the hind feet and shoulders over the fore (the canids, the small cats and the bestiary's bodies do it themselves)
+    const u = m.group.userData; let slope = 0, D = null;
+    if (!u.canid && !u.felid && !u.beast && CBZ.floorAt && !HOST.water && (D = L.def(m.group))) {
+      const h = m.heading || 0, sc = m.group.scale.x * (D.mesh.scale.x || 1) || 1, c = Math.cos(h) * sc, s = Math.sin(h) * sc, yf = CBZ.floorAt(m.pos.x + c * D.shX, m.pos.z + s * D.shX), yh = CBZ.floorAt(m.pos.x + c * D.hipX, m.pos.z + s * D.hipX), w = D.shX - D.hipX;
+      if (isFinite(yf) && isFinite(yh)) { slope = Math.max(-0.42, Math.min(0.42, Math.atan2(yf - yh, w * sc))); B.sy = ease(B.sy || 0, ((yh - yf) * D.shX / w + yf - m.pos.y) / sc, 9); }
     }
     B.slope = ease(B.slope || 0, slope, 7);
     if (Math.abs(B.slope) < 0.03 && Math.abs(B.sy || 0) < 0.03 && B.ride < 0.01 && live < 0.004 && B.rear < 0.01 && B.brace < 0.01 && B.aimW < 0.01 && !F) return;
-    const D = L.def(m.group); if (!D) return;
+    if (!D) D = L.def(m.group); if (!D) return;
     const o = CLASH._o, g = o.legs, K = D.muzX, lim = function (a, b) { return a > b ? b : a < -b ? -b : a; };
     o.pitch = lim(x[0], 0.32); o.roll = lim(x[1], 0.42); o.yaw = lim(x[2], 0.3); o.neckY = lim(x[3], 0.8); o.neckP = lim(x[4], 0.6);
     o.dx = 0; o.dy = lim(x[5], 1.2) * D.hipY * 0.16; o.dz = 0; o.px = 0; o.py = D.hipY * 0.6; o.pz = 0; o.twist = -o.yaw * 0.6; o.lean = o.roll * 0.35;
@@ -532,7 +532,7 @@ const CLASH = {
     // HEADS LOCKED: down on his forehand, hind legs driving, the neck taking it
     if (B.brace > 0.01) {
       const e = B.brace, p = Math.sin(B.t * 6.1) * 0.5 + Math.sin(B.t * 2.3) * 0.5;
-      o.pitch -= 0.07 * e; o.dy -= 0.09 * D.hipY * e; o.dx += (0.07 + 0.03 * p) * K * e; o.neckY += 0.13 * p * e; o.roll += 0.05 * Math.sin(B.t * 2.7) * e; o.py = D.hipY * 0.6; o.px = 0;
+      o.pitch -= 0.07 * e; o.dy -= (CLASH.way(m) === "tusk" ? 0.03 : 0.09) * D.hipY * e; o.dx += (0.07 + 0.03 * p) * K * e; o.neckY += 0.13 * p * e; o.roll += 0.05 * Math.sin(B.t * 2.7) * e; o.py = D.hipY * 0.6; o.px = 0;
     }
     // DOWN: over onto the side it was pushed to, legs going, then up chest first
     if (F) {

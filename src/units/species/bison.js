@@ -918,7 +918,7 @@
     const chewA = (st.chew > 0 ? 0.05 + 0.04 * Math.sin(st.chew) : 0) * (1 - aw);
     const pant = tired * (0.12 + 0.05 * Math.sin(st.t * 8));
     jawA += chewA + pant;
-    b[BN.jaw].rotation.set(0, 0.04 * Math.sin(st.chew) * (1 - aw), -clamp(jawA, 0, 0.6));
+    b[BN.jaw].rotation.set(0, 0.04 * Math.sin(st.chew) * (1 - aw), (S.jawShut || 0) * (1 - Math.min(1, jawA / 0.15)) - clamp(jawA, 0, 0.6));     // jawShut: what closes the mouth the body was built with ajar
 
     // ---- EARS: forward when alert, swivel, flick, pinned back in a fight
     earBack = clamp(earBack + st.fear * 0.5, 0, 1);
@@ -1725,7 +1725,7 @@
       trotBounce: 0.012, gallopRock: 0.09, carpusFold: 1.7,
       chargeNeck: 0.35, chargeHead: 0.4, chargeHeadAt: 22, hackleAggr: 0.3, aggrEars: 0.5,
       threatNeck: -0.25, threatHead: -0.15, threatSwing: 0.3, threatEars: 0.6, threatPaw: true, tailThreat: 0.8,
-      bellowNeck: 0.15, bellowHead: 0.35, grazeNeck: -0.55, grazeHead: -0.2,
+      jawShut: 0.05, bellowNeck: 0.15, bellowHead: 0.35, grazeNeck: -0.55, grazeHead: -0.2,
       rearRise: 0.45, rearPitch: 0.55,
       tailHang: 1.45, tailRunLift: 0.25, tailUpLift: 1.5, tailCurl: 0.5, tailCharge: 1, tailFlee: 0.6,
     },
