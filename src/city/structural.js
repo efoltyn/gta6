@@ -141,8 +141,9 @@
   // Fire: one cell per floor. Far Cry 2 model — finite lifetime, neighbour
   // ignition, wind bias, cumulative structural exposure.
   const FIRE_TICK = 0.25;       // 4 Hz
-  const FIRE_LIFE = 55;         // seconds a floor burns before it is spent
-  const FIRE_SPREAD = 9;        // seconds of burning before a neighbour floor lights
+  const FIRE_LIFE = 260;        // seconds a floor burns before it is spent (its rooms one after another: city/roomfire.js)
+  const FIRE_WAS = 55;          // ... and what its drain on the structure was priced for
+  const FIRE_SPREAD = 42;       // seconds of burning before a neighbour floor lights: the flames have to lick its windows
   const FIRE_STRUCT_DPS = 0.55; // structural damage per second per burning floor
   // Fire alone tops out at 85% of capacity, so the frac route can never be the
   // thing fire condemns a building by. Fire kills through the LOAD PATH or not
@@ -469,30 +470,57 @@
      (collapse.js prepare). A box test on the lots' footprints, no colliders. */
   S.aimAt = function (x, y, z, dx, dy, dz, reach) {
     if (!inCity() || !CBZ.collapse || !CBZ.collapse.prepare) return null;
-    const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
-    let best = null, bt = reach || 300;
-    const LL = allLots();
-    for (let i = 0; i < LL.length; i++) {
-      const b = LL[i].building;
-      if (!b || !b.group || LL[i].demolished) continue;
-      const hw = (b.w || 10) / 2, hd = (b.d || 10) / 2;
-      let ox = b.ox - x, oz = b.oz - z, ux = dx, uz = dz;
-      if (ox * dx + oz * dz < -hw - hd || Math.abs(ox * dz - oz * dx) > hw + hd) continue;
-      if (b.frameYaw) { let t = turned(b, ox, oz); ox = t.x; oz = t.z; t = turned(b, dx, dz); ux = t.x; uz = t.z; }
-      let a = 0, e = bt;
-      for (const q of [[ux, ox - hw, ox + hw], [uz, oz - hd, oz + hd]]) {
-        if (Math.abs(q[0]) < 1e-6) { if (q[1] > 0 || q[2] < 0) e = -1; continue; }
-        const p = q[1] / q[0], r = q[2] / q[0];
-        a = Math.max(a, Math.min(p, r)); e = Math.min(e, Math.max(p, r));
-      }
-      if (e < a || a >= bt) continue;
-      const h = y + dy * a;
-      if (h > (b.gy || 0) + (b.h || 12) + 1 || h < (b.gy || 0) - 2) continue;
-      bt = a; best = LL[i];
-    }
-    if (best && collapsible(best)) CBZ.collapse.prepare(best.building, y + dy * bt, 2);
+    const h = wayTo(x, y, z, dx, dy, dz, reach || 300, 0), best = h && h.lot;
+    if (best && collapsible(best)) CBZ.collapse.prepare(best.building, h.y, 2);
     return best;
   };
+
+  /* AN AEROPLANE COMES (city/aircraftimpact.js): the house on its way is cut in
+     slices before it is there (airAhead, called again and again), and at contact
+     it takes the machine's own shape (airHit; city/collapse.js C.air). */
+  S.airAhead = function (x, y, z, dx, dy, dz, o) {
+    if (!inCity() || !CBZ.collapse || !CBZ.collapse.prepare) return null;
+    const v = Math.max(20, o && o.v || 80), hit = wayTo(x, y, z, dx, dy, dz, v * 3.5, Math.min(6, (o && o.fus || 3) * 0.6));
+    if (!hit || !collapsible(hit.lot)) return null;
+    CBZ.collapse.prepare(hit.lot.building, hit.y, 1.5, 1, true);
+    return { lot: hit.lot, t: hit.d / v };
+  };
+  S.airHit = function (lot, o) {
+    if (!inCity() || !CBZ.collapse || !CBZ.collapse.air || !collapsible(lot)) return null;
+    const b = lot.building, q = Object.assign({}, o), rec = recFor(lot), FH = b.FH || 3.2, fl = Math.max(0, Math.floor((o.y - (b.gy || 0) - 0.2) / FH));
+    const r = CBZ.collapse.air(b, q); if (!r) return null;
+    const big = o.cls !== "small" && o.cls !== "heli", l = Math.hypot(o.dx, o.dz) || 1;
+    rec.cutMesh = true; if (o.byPlayer) rec.byPlayer = true;
+    /* WHETHER IT STANDS. A steel tower that takes an airliner stands, and burns. Whether the fire brings the part above down is
+       settled by the place (every client the same), one in five, and not before the floors have burned for some minutes. */
+    const again = !!rec.air;
+    rec.air = { fl: fl, until: clock + (big ? 150 : 1e9), fall: clock + 170 + 130 * (CBZ.hash01 ? CBZ.hash01(b.oz, b.ox + fl, 0x5a1d) : 0.5), proof: !big || !again && (CBZ.hash01 ? CBZ.hash01(b.ox + fl, b.oz, 0x5a1c) : 0.5) > 0.2 };
+    rec.wound = { x: o.x, y: o.y, z: o.z, nx: o.dx / l, nz: o.dz / l, floor: fl, amount: 1e3, depth: Math.min(20, r.through * 0.6) };
+    const fuel = o.fuel != null ? o.fuel : 0;
+    if (fuel > 20 || big) for (const k of big ? [0, 1, -1] : [0]) { ignite(rec, fl + k, { x: o.x + o.dx / l * 3, z: o.z + o.dz / l * 3, hot: true, exit: big ? r.exit : null }); }
+    // what the wind takes out of an open floor: paper for a minute and more, a sheet of the front now and then
+    if (big) for (let i = 0; i < 26; i++) embers.push({ at: 0.3 + i * (1.2 + i * 0.09), rain: true, x: o.x, y: o.y, z: o.z, nx: -o.dx / l, nz: -o.dz / l, ex: r.through < 60 && i % 2 ? r.exit : null, n: i < 4 ? 40 : 9, t: 0.1 });
+    return { through: r.through, exit: big && r.through < 60 ? r.exit : null, open: r.ready ? 0.12 : 0.9 };
+  };
+  function rain(e) {
+    const q = e.ex, s = q ? -1 : 1, x = q ? q[0] : e.x, y = q ? q[1] : e.y, z = q ? q[2] : e.z, nx = e.nx * s, nz = e.nz * s, a = (Math.random() - 0.5) * 18, X = x + nx * 1.2 - nz * a, Z = z + nz * 1.2 + nx * a;
+    // (the paper is the aircraft's own one mesh of light things, city/airfire.js)
+    if (CBZ.airFire && CBZ.airFire.loose) CBZ.airFire.loose({ x: X, y: y, z: Z, vx: nx * 3, vz: nz * 3, n: CBZ.deviceClass === "phone" ? Math.ceil(e.n / 3) : e.n, spread: 7, what: "office" });
+    if (CBZ.debris && CBZ.debris.chips) { CBZ.debris.chips(X, y, Z, { kind: "glass", count: 6, power: 0.7, dir: { x: nx, y: 0, z: nz }, spread: 5, dust: false }); if (Math.random() < 0.5) CBZ.debris.chips(X, y - 1, Z, { kind: "metal", shape: "plate", color: 0x5a5752, count: 1, size: 0.9, power: 0.6, dir: { x: nx, y: 0, z: nz }, dust: false }); }
+  }
+  // the first house down a line, and how far it is
+  function wayTo(x, y, z, dx, dy, dz, reach, fat) {
+    const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l; let best = null, bt = reach; const LL = allLots();
+    for (let i = 0; i < LL.length; i++) {
+      const b = LL[i].building; if (!b || !b.group || LL[i].demolished) continue;
+      const hw = (b.w || 10) / 2 + fat, hd = (b.d || 10) / 2 + fat; let ox = b.ox - x, oz = b.oz - z, ux = dx, uz = dz;
+      if (ox * dx + oz * dz < -hw - hd || Math.abs(ox * dz - oz * dx) > hw + hd) continue;
+      if (b.frameYaw) { let t = turned(b, ox, oz); ox = t.x; oz = t.z; t = turned(b, dx, dz); ux = t.x; uz = t.z; }
+      let a = 0, e = bt; for (const q of [[ux, ox - hw, ox + hw], [uz, oz - hd, oz + hd]]) { if (Math.abs(q[0]) < 1e-6) { if (q[1] > 0 || q[2] < 0) e = -1; continue; } const p = q[1] / q[0], r = q[2] / q[0]; a = Math.max(a, Math.min(p, r)); e = Math.min(e, Math.max(p, r)); }
+      if (e < a || a >= bt) continue; const h = y + dy * a; if (h > (b.gy || 0) + (b.h || 12) + fat || h < (b.gy || 0) - 2) continue; bt = a; best = LL[i];
+    }
+    return best ? { lot: best, d: bt, y: y + dy * bt } : null;
+  }
 
   /* A MACHINE AGAINST A HOUSE. (x, z) where its nose is, (dx, dz) the way it
      goes; o = { mass kg, v m/s, w, h m, byPlayer, push }. The share of its speed
@@ -1029,7 +1057,7 @@
     // CONDEMNATION. A legacy (wrapped cityDamageBuilding) hit can raise stages
     // but must never be the thing that fells a tower — that would change how
     // the game already plays for callers that never opted in.
-    if (!opts.legacy && rec.stage < STAGE.COLLAPSING && collapsible(rec.lot)) {
+    if (!opts.legacy && rec.stage < STAGE.COLLAPSING && collapsible(rec.lot) && !(rec.air && (rec.air.proof || clock < rec.air.until))) {
       // OUT-DAMAGED OUTRIGHT: capacity is gone, there is nothing to creep. A
       // nuke, a MOAB, the sixth rocket into a corner shop. Immediate.
       if (frac >= 1) { beginCollapse(rec, rec.wound ? rec.wound.floor : 0); return; }
@@ -1123,7 +1151,7 @@
       const a = Math.random() * 6.2832, r = Math.random() * R * 0.6, x = b.ox + Math.cos(a) * r, z = b.oz + Math.sin(a) * r, h = CBZ.ruins && CBZ.ruins.get(rec.key), y = (h ? h.y + h.h * 0.55 : b.gy || 0) + 0.2, dur = 60 + Math.random() * 60;
       embers.push({ x: x, y: y, z: z, t: dur, at: 2 + i * 1.5, w: 0.4 + 0.25 * fires });
     }
-    if (embers.length > 10) embers.splice(0, embers.length - 10);
+    { let n = 0; for (let i = embers.length - 1; i >= 0; i--) if (!embers[i].rain && !embers[i].call && ++n > 10) embers.splice(i, 1); }
     todo.push(function () { outage(b.ox, b.oz, 38 + R + H * 0.5, 200 + st * 8); });
     if (clock - sirenAt > 25 && CBZ.cityDispatchEmergencyAt) {
       sirenAt = clock;
@@ -1138,12 +1166,13 @@
     for (let i = embers.length - 1; i >= 0; i--) {
       const e = embers[i];
       if (e.at > 0) { if ((e.at -= dt) > 0) continue;
-        if (e.call) { try { CBZ.cityDispatchEmergencyAt("firetruck", e.x, e.z, {}); CBZ.cityDispatchEmergencyAt("ambulance", e.x, e.z, {}); } catch (er) {} }
+        if (e.rain) rain(e);
+        else if (e.call) { try { CBZ.cityDispatchEmergencyAt("firetruck", e.x, e.z, {}); CBZ.cityDispatchEmergencyAt("ambulance", e.x, e.z, {}); } catch (er) {} }
         else if (CBZ.blastFire) CBZ.blastFire(e.x, e.y, e.z, e.t, 1.5); }
       if ((e.t -= dt) <= 0) embers.splice(i, 1);
     }
   }
-  S.wakeState = function () { return { outages: outages.length, embers: embers.filter(function (e) { return !e.call; }).length }; };
+  S.wakeState = function () { return { outages: outages.length, embers: embers.filter(function (e) { return !e.call && !e.rain; }).length }; };
 
   // Ticked from the main updater. The building spends this time visibly dying.
   //
@@ -1278,12 +1307,16 @@
      above and below it (fire climbs faster than it falls, which is both true
      and the more dramatic read).
      ============================================================ */
-  function ignite(rec, floor) {
+  // at: { x, z where in the storey, hot: burning fuel, exit }
+  function ignite(rec, floor, at) {
     const nF = rec.floors.length;
     if (floor < 0 || floor >= nF) return;
     for (let i = 0; i < rec.fires.length; i++) if (rec.fires[i].f === floor) return;
     if (rec.fires.length >= 8) return;               // bounded: a tower shows at most 8 burning floors
-    rec.fires.push({ f: floor, t: 0, spread: 0, puff: 0 });
+    if (rec.spent && rec.spent[floor]) return;       // (there is nothing left in it to burn)
+    const w = rec.wound, seat = at || (w && Math.abs(w.floor - floor) < 3 ? { x: w.x, z: w.z } : {});
+    rec.fires.push({ f: floor, t: 0, spread: 0, at: seat, room: CBZ.roomFire ? CBZ.roomFire.floor(rec.b, floor, seat) : null });
+    if (!burningRecs.has(rec)) { getOut(rec); if (clock - sirenAt > 25 && CBZ.cityDispatchEmergencyAt) { sirenAt = clock; embers.push({ x: rec.b.ox, y: 0, z: rec.b.oz, t: 0.1, at: 14, call: true }); } }
     burningRecs.add(rec);
     if (rec.stage < STAGE.BURNING) { rec.stage = STAGE.BURNING; rec.t = 0; if (typeof S.onStage === "function") { try { S.onStage(rec, rec.stage); } catch (e) {} } }
   }
@@ -1311,25 +1344,30 @@
     _pw.x = wx / l; _pw.z = wz / l; _pw.s = sp;
     return _pw;
   }
+  /* ONE VOLUME FOR ALL BLACK SMOKE. Whoever else has something burning (a wreck, city/airfire.js) stands its column in it:
+     o { x, y, z, w (0.4 a car, 1.5 a hull), kind, h: how high it may stand }, null: it is out. */
+  const guests = new Map();
+  S.smoke = function (id, o) { if (o) guests.set(id, o); else guests.delete(id); };
   function plumeSources() {
     plumeSrc.length = 0;
+    guests.forEach(function (g) { if (g.w > 0.01) plumeSrc.push({ x: g.x, y: g.y, z: g.z, w: g.w, kind: g.kind != null ? g.kind : 2, h: g.h }); });
     const w = plumeWind();
     // (a heap smokes for a minute or two)
-    for (const e of embers) if (!e.call && e.at <= 0) plumeSrc.push({ x: e.x, y: e.y + 1, z: e.z, w: e.w * Math.min(1, e.t / 15), kind: 2 });
+    for (const e of embers) if (!e.call && !e.rain && e.at <= 0) plumeSrc.push({ x: e.x, y: e.y + 1, z: e.z, w: e.w * Math.min(1, e.t / 15), kind: 2 });
     burningRecs.forEach(function (rec) {
       if (!rec.fires.length || rec.stage >= STAGE.COLLAPSING) return;
       const b = rec.b, FH = b.FH || 3.2;
-      let top = 0;
-      for (let i = 0; i < rec.fires.length; i++) if (rec.fires[i].f > top) top = rec.fires[i].f;
-      // off the lee face of the top burning storey (a vent there if the blast made one)
-      let x = b.ox + w.x * (b.w || 10) * 0.5, z = b.oz + w.z * (b.d || 10) * 0.5;
-      const vents = rec.vents;
-      if (vents) for (let i = 0; i < vents.length; i++) if (vents[i].f === top) { x = vents[i].x + vents[i].nx * 1.5; z = vents[i].z + vents[i].nz * 1.5; break; }
-      plumeSrc.push({ x: x, y: (top + 0.6) * FH + 1.5, z: z, w: 0.45 + 0.3 * rec.fires.length, kind: 2 });
+      // where the most of it burns, and how many rooms of it: a storey of a tower is a column two hundred metres high
+      let top = 0, burn = 0, y = 0;
+      for (const f of rec.fires) { const h = f.room ? CBZ.roomFire.heat(f.room) * f.room.C.length : 5; burn += h; y += h * f.f; if (h > 2 && f.f > top) top = f.f; }
+      if (burn < 0.6) return;
+      y = Math.max(y / burn, top - 2);
+      const e = (b.w || 10) * 0.5 * Math.abs(w.x) + (b.d || 10) * 0.5 * Math.abs(w.z);
+      plumeSrc.push({ x: b.ox + w.x * e * 0.8, y: (b.gy || 0) + (y + 0.6) * FH + 1.5, z: b.oz + w.z * e * 0.8, w: 0.3 + Math.min(6, burn * 0.075), kind: 2 });
     });
   }
   function stepPlumes(dt) {
-    if (!plumes && !plumeTried && (burningRecs.size || embers.length) && CBZ.smokePlumes && CBZ.scene) {
+    if (!plumes && !plumeTried && (burningRecs.size || embers.length || guests.size) && CBZ.smokePlumes && CBZ.scene) {
       plumeTried = true;
       try { plumes = CBZ.smokePlumes.create(CBZ.scene); } catch (e) { plumes = null; }
     }
@@ -1339,62 +1377,24 @@
     const w = plumeWind();
     plumes.update(dt, plumeSrc, w.x, w.z, w.s, 0.6);
   }
-  function emitFirePlume(b, FH, f, rec) {
-    // with the plume volume up, the receipt here is the flame licks only
-    const n = plumes ? 0 : 2;
-    // a gutted storey burns OUT OF ITS OPENINGS: flame licks and smoke leave
-    // through the bays the blast made, not through an intact wall
-    const vents = rec && rec.vents;
-    if (vents && vents.length) {
-      let v = null;
-      for (let i = 0, k = (Math.random() * vents.length) | 0; i < vents.length; i++) {
-        const c = vents[(k + i) % vents.length];
-        if (c.f === f.f) { v = c; break; }
-      }
-      if (v) {
-        try { CBZ.cityCrashSmoke(v.x + v.nx * 1.1, v.y, v.z + v.nz * 1.1, { flame: true, count: n }); } catch (e) {}
-        return;
-      }
-    }
-    const side = Math.random() < 0.5 ? -1 : 1;
-    const horiz = Math.random() < 0.5;
-    // Start strictly outside the facade. cityCrashSmoke jitters each puff by
-    // up to 0.75 u, so a smaller standoff paints half the plume inside glass.
-    const PLUME_OUT = 1.1;
-    const fnx = horiz ? 0 : side, fnz = horiz ? side : 0;
-    const fx = b.ox + (horiz ? (Math.random() - 0.5) * b.w * 0.8 : side * b.w * 0.5) + fnx * PLUME_OUT;
-    const fz = b.oz + (horiz ? side * b.d * 0.5 : (Math.random() - 0.5) * b.d * 0.8) + fnz * PLUME_OUT;
-    try {
-      // Two smoke puffs plus the existing two flame licks: four pooled sprites
-      // per visible receipt, instead of the old seven.
-      CBZ.cityCrashSmoke(fx, f.f * FH + FH * 0.6, fz, { flame: true, count: n });
-    } catch (e) {}
-  }
   function stepFires(dt) {
     // the plumes run every frame, and on after the last fire so they fade
     stepPlumes(dt);
-    if (!burningRecs.size) { plumeSrc.length = 0; return; }
+    if (!burningRecs.size) { if (guests.size || embers.length) { if ((fireAcc += dt) >= FIRE_TICK) { fireAcc = 0; plumeSources(); } } else plumeSrc.length = 0; return; }
     fireAcc += dt;
     if (fireAcc < FIRE_TICK) return;
     const step = fireAcc; fireAcc = 0;
-    const plumeCandidates = [];
     burningRecs.forEach(function (rec) {
       if (!rec.fires.length || rec.stage >= STAGE.COLLAPSING) {
         burningRecs.delete(rec);
         return;
       }
       const b = rec.b, FH = b.FH || 3.2;
-      let structural = 0, plumeFloor = null;
-      const cam = CBZ.camera;
-      const dx = cam && cam.position ? b.ox - cam.position.x : 0;
-      const dz = cam && cam.position ? b.oz - cam.position.z : 0;
-      const d2 = dx * dx + dz * dz;
-      const cull = CBZ.cityCullRadius || 320;
-      const near = !cam || !cam.position || d2 < cull * cull;
+      let structural = 0;
       for (let i = rec.fires.length - 1; i >= 0; i--) {
         const f = rec.fires[i];
         f.t += step; f.spread += step;
-        if (f.t >= FIRE_LIFE) { rec.fires.splice(i, 1); if (f.alone && !rec.fires.length && rec.stage === STAGE.BURNING) rec.stage = f.was; continue; }
+        if (f.t >= FIRE_LIFE) { rec.fires.splice(i, 1); (rec.spent || (rec.spent = {}))[f.f] = true; if (f.alone && !rec.fires.length && rec.stage === STAGE.BURNING) rec.stage = f.was; continue; }
         // integrity drain on the burning floor — this is the mechanism that
         // eventually trips loadPathFailure() and fells the tower.
         // A floor that burns its FULL life loses 0.55*55/40 = 0.756 integrity.
@@ -1402,7 +1402,7 @@
         // with any impact damage, and just short of it on its own — so fire
         // finishes what a strike started (the plane arc: ~40s from impact to
         // collapse) without a stray fire levelling an untouched block.
-        if (!f.alone) { rec.floors[f.f] = Math.max(0, rec.floors[f.f] - FIRE_STRUCT_DPS * step / 40); structural += FIRE_STRUCT_DPS * step; }
+        if (!f.alone) { rec.floors[f.f] = Math.max(0, rec.floors[f.f] - FIRE_STRUCT_DPS * step * (FIRE_WAS / FIRE_LIFE) / 40); structural += FIRE_STRUCT_DPS * step * (FIRE_WAS / FIRE_LIFE); }
         // spread: up first (heat rises), then sometimes down.
         // DETERMINISM: the ignited floor set feeds loadPathFailure -> collapse
         // -> cityDemolition.destroy, whose ledger is SERIALISED and net-relayed.
@@ -1412,37 +1412,24 @@
         if (f.spread >= FIRE_SPREAD && !f.alone) {
           f.spread = 0;
           f.gen = (f.gen || 0) + 1;
-          ignite(rec, f.f + 1);
+          ignite(rec, f.f + 1, { x: f.at.x, z: f.at.z });
           const roll = CBZ.hash01 ? CBZ.hash01(b.ox + f.f, b.oz + f.gen, 0x1f12e) : 0.5;
-          if (roll < 0.4) ignite(rec, f.f - 1);
+          if (roll < 0.25) ignite(rec, f.f - 1, { x: f.at.x, z: f.at.z });
         }
-        // Logical fire is never budgeted; only its repeated visual receipt is.
-        // Admit at most one due floor per building, then the nearest visible
-        // buildings compete for a small global budget after this simulation
-        // pass. This is the difference between eight fires and eight emitters.
-        f.puff += step;
-        const puffEvery = CBZ.qScale ? CBZ.qScale(1.6, 0.5) : 0.5;
-        if (!plumeFloor && near && f.puff >= puffEvery && CBZ.cityCrashSmoke) plumeFloor = f;
       }
       if (structural > 0 && rec.fireDmg < rec.cap * FIRE_MAX_FRACTION) {
         rec.fireDmg += structural;
         rec.dmg += structural;
         advance(rec, {});
       }
+      // the one in five (airHit): the floors it went through have softened, they give, and what is over them comes down
+      const A = rec.air;
+      if (A && !A.proof && clock > A.fall && !rec.yield && rec.fires.length > 2 && rec.stage < STAGE.COLLAPSING && collapsible(rec.lot)) {
+        rec.floors[A.fl] = Math.min(rec.floors[A.fl] || 0, 0.05); rec.yield = { floor: A.fl, left: 14, t: 0, beat: 0 }; yielding.add(rec); getOut(rec);
+      }
       if (!rec.fires.length) burningRecs.delete(rec);
-      else if (plumeFloor) plumeCandidates.push({ b: b, FH: FH, f: plumeFloor, d2: d2, rec: rec });
     });
-    // At Best this is three receipts per 0.25 s tick: 48 sprite requests/sec,
-    // globally, rather than 112/sec for EACH fully burning building. Nearest
-    // first keeps the detail where the player can read it.
     plumeSources();
-    plumeCandidates.sort(function (a, b) { return a.d2 - b.d2; });
-    const plumeBudget = Math.max(1, Math.round(CBZ.qScale ? CBZ.qScale(1, 3) : 3));
-    for (let i = 0; i < plumeCandidates.length && i < plumeBudget; i++) {
-      const p = plumeCandidates[i];
-      p.f.puff = 0;
-      emitFirePlume(p.b, p.FH, p.f, p.rec);
-    }
   }
 
   /* ============================================================
@@ -1474,6 +1461,7 @@
     rec.stage = STAGE.COLLAPSING; rec.t = 0;
     const b = rec.b, lot = rec.lot;
     getOut(rec);
+    if (CBZ.roomFire) CBZ.roomFire.clear(b);
 
     // OVER THE CAP: skip the choreography and QUEUE the teardown.
     //
@@ -1926,7 +1914,8 @@
     if (!inCity()) { if (plumes) plumes.mesh.visible = false; return; }
     const d = dt > 0.25 ? 0.25 : dt;
     if (outages.length || embers.length || todo.length) stepWake(d); else clock += d;
-    if (!ledger.size && !collapsing.length && !condemned.length && !deferredSweepCount) return;
+    // (a wreck in a field has no house: its smoke stands all the same, and fades when it is out)
+    if (!ledger.size && !collapsing.length && !condemned.length && !deferredSweepCount && !guests.size && !(plumes && plumes.mesh.visible) && !embers.length) return;
     if (deferredSweepCount) drainDeferredSweeps();
     if (condemned.length) drainCondemned();
     stepYields(d);

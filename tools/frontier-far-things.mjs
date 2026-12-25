@@ -27,7 +27,7 @@ const C = globalThis.CBZ = { FRONTIER: !GC, steps, stepped: function* (f, t, a) 
   deviceClass: "desktop", keepTextures: true, scene: new THREE.Scene(), player: { pos: { x: 0, y: 0, z: 0 } }, cityHour: () => 12, addBox: () => null, clamp: (v, a, b) => Math.max(a, Math.min(b, v)), registerCityRegion: (c, o) => o, registerNoSpawnZone: () => null };
 for (const k of ["onUpdate", "onUpdateSorted", "onAlways", "onThird", "onThirdDriving", "onHz", "addCollider", "markCollidersDirty", "registerCityGroundHeight"]) C[k] = () => {};
 C.addLandmass = (fn, at) => LAND.push([file, at, fn]);
-C.pacer = () => () => false;
+C.pacer = () => () => false; C.lazyCanvasTexture = () => Object.assign(new THREE.CanvasTexture(canvas()), { _cbzRelease() {}, _cbzUse() {} });
 C.waterPoolMaterial = () => new THREE.MeshLambertMaterial({ color: 0x1d5f74 });
 C.cmat = C.mat = C.lambert = (c) => new THREE.MeshLambertMaterial({ color: typeof c === "number" ? c : 0xffffff }); C.rng = C.rand = () => 0.5;
 const listed = [...page.matchAll(/<script src="(src\/[^"?]+)/g)].map((m) => m[1]), want = new Set(["src/core/seed.js", "src/world/mountain_detail.js", "src/world/fuel_station.js", "src/systems/meshcollider.js", "src/systems/stairs.js", ...(GC ? ["src/core/rng.js", "src/core/rectgrid.js", "src/world/worldplan.js", "src/systems/airports.js"] : []),

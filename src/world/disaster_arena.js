@@ -3296,7 +3296,7 @@
        bookcase, and its colliders in the building's own list so the quake
        and the reset handle them like the walls. */
     function furnHost(K, ox, oz, gy, cols, floorY, remap, outCols) {
-      return function (x, y, z, w, h, d, color, o) {
+      const host = function (x, y, z, w, h, d, color, o) {
         const col = remap && remap[color] != null ? remap[color] : color;
         const onFloor = y - h / 2 <= floorY + 0.01;
         if (o && o.emissive != null) K.box("glow", x, y, z, w, h, d, col, onFloor ? 63 & ~8 : 63);
@@ -3310,6 +3310,15 @@
         }
         return true;
       };
+      // (a tree in a pot, city/furniture.js form: faces about a point, each seen from the side it is wound to)
+      host.faces = function (list, hex, X, Y, Z) {
+        for (const q of list) {
+          const a = [X + q[0], Y + q[1], Z + q[2]], b = [X + q[3], Y + q[4], Z + q[5]], c = [X + q[6], Y + q[7], Z + q[8]], d = [X + q[9], Y + q[10], Z + q[11]];
+          const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz) || 1;
+          K.quad("flat", a, b, c, d, [nx / l, ny / l, nz / l], hex);
+        }
+      };
+      return host;
     }
     /* One CBZ.furnish call with the city's seat registry closed: an island's
        chairs are not the city's anchors (see systems/quake.js's old note).

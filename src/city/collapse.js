@@ -580,7 +580,7 @@
     // Keep roof trim on the same fracture grid as the walls of small buildings.
     if (hint.direct && ns <= (PHONE ? 2 : 7) && C.liveBytes() < CUT_BUDGET) return { all: true, fine: null };
     const k = Math.floor((hint.y - D.gy + SL) / D.FH);
-    const pad = (C.liveBytes() > CUT_BUDGET ? 1 : REGION_PAD) + Math.ceil(Math.max(0, hint.r || 0) / D.FH);
+    const pad = (C.liveBytes() > CUT_BUDGET ? 1 : hint.pad != null ? hint.pad : REGION_PAD) + Math.ceil(Math.max(0, hint.r || 0) / D.FH);
     const s0 = Math.max(0, k - pad), s1 = Math.min(ns, k + pad);
     if (s0 <= 0 && s1 >= ns) return { all: true, fine: null };
     const fine = new Uint8Array(ns + 1);
@@ -2720,7 +2720,10 @@
      tip    the weight above a storey standing outside the hull of what is
             left under it: everything above goes as one mass.
      ============================================================ */
-  function loads(S, design) {
+  /* (a tower's loads are thousands of pieces: gone through a storey at a time, so a house that stands does it over a few
+     frames; nothing outside reads held or load meanwhile, and what breaks in between is seen by the next round) */
+  function loads(S, design) { const g = loadsG(S, design); while (!g.next().done); }
+  function* loadsG(S, design) {
     const ns = S.ns, m = S.m;
     for (const c of S.chunks) { c.inc = 0; c.load = 0; c.hang = null; c.hd = 0; c.tear = false; c.held = false; c.direct = false; c.over = false; }
     S._ord = S._ord || [];
@@ -2767,8 +2770,10 @@
       }
       if (!ord.length) for (const n of lv) if (n.over && n.standing && !n.held) { n.held = n.direct = true; ord.push(n); }
       S._ord[s] = ord;
+      yield;
     }
     for (let s = ns; s >= 0; s--) {
+      if (s < ns) yield;
       const ord = S._ord[s];
       for (let i = ord.length - 1; i >= 0; i--) {
         const c = ord[i];
@@ -2800,8 +2805,7 @@
     }
   }
 
-  function solve(S) {
-    loads(S, false);
+  function solve(S) {      // (after the loads)
     // crush: the overloaded fail, worst first; at most a few dozen a tick so
     // the failure SPREADS through the building instead of happening at once
     const fails = [];
@@ -3261,7 +3265,9 @@
         m.push([mid - e, q], [mid, q + r * (0.7 + rnd() * 1.5)], [mid + e, q]);
       }
     }
-    const H = { ax: ax, sg: sg, u: u, v: v, w0: w0, w1: w1, a: m.map(function (p) { return p[0]; }), rr: m.map(function (p) { return p[1]; }), r: r, x: null, y: null, max: 0 };
+    return finishH({ ax: ax, sg: sg, u: u, v: v, w0: w0, w1: w1, a: m.map(function (p) { return p[0]; }), rr: m.map(function (p) { return p[1]; }), r: r, x: null, y: null, max: 0 }, u, v);
+  }
+  function finishH(H, u, v) {
     H.x = H.a.map(function (a, i) { return Math.cos(a) * H.rr[i]; }); H.y = H.a.map(function (a, i) { return Math.sin(a) * H.rr[i]; });
     H.u0 = u + Math.min.apply(null, H.x); H.u1 = u + Math.max.apply(null, H.x); H.v0 = v + Math.min.apply(null, H.y); H.v1 = v + Math.max.apply(null, H.y);
     // the circle every chord lies outside of, and the one no point passes
@@ -3518,7 +3524,7 @@
         // (a face is often two skins deep: the wall opened is the star's own share of it)
         const g = c.gb; res.area += Math.min(cutA, 0.85 * Math.max(0, Math.min(g[U * 2 + 1], H.u1) - Math.max(g[U * 2], H.u0)) * Math.max(0, Math.min(g[V * 2 + 1], H.v1) - Math.max(g[V * 2], H.v0)));
         const whole = c.kind === 0 ? Math.max(0.8, c.opA) : Math.max(1, (c.x1 - c.x0) * (c.z1 - c.z0));
-        c.hp *= 1 - Math.min(0.92, cutA / whole * 1.15);
+        c.hp = Math.max(o.keep ? Math.min(c.hp, o.keep) : 0, c.hp * (1 - Math.min(0.92, cutA / whole * 1.15)));
       }
       res.chunks.push(c);
       yield;
@@ -3865,8 +3871,8 @@
   // a small solid standing somewhere: c the middle, h half sizes, q how it is turned; its faces in metres
   const _wq = HAS3 ? new THREE.Quaternion() : null, _we = HAS3 ? new THREE.Euler() : null, _wv = HAS3 ? [0, 1, 2, 3].map(function () { return new THREE.Vector3(); }) : null, _wn = HAS3 ? new THREE.Vector3() : null;
   const FACES6 = [[0, 1, 2, 1], [0, 2, 1, -1], [1, 2, 0, 1], [1, 0, 2, -1], [2, 0, 1, 1], [2, 1, 0, -1]];
-  function lump(B, c, h, rx, ry, rz) {
-    _wq.setFromEuler(_we.set(rx, ry, rz));
+  function lump(B, c, h, rx, ry, rz) { _wq.setFromEuler(_we.set(rx, ry, rz)); lumpQ(B, c, h); }
+  function lumpQ(B, c, h) {
     const u0 = rnd(), v0 = rnd();
     for (const F of FACES6) {
       const n = [0, 0, 0]; n[F[0]] = F[3]; _wn.set(n[0], n[1], n[2]).applyQuaternion(_wq);
@@ -3884,7 +3890,7 @@
     const H2 = star(ax, sg, H.u, H.v + r * 0.08, r * (wood ? 1.3 : 1.5), H.w0, H.w1, { n: 27, wild: 0.13 });
     const b = [0, 0, 0, 0, 0, 0]; b[ax * 2] = H.w0; b[ax * 2 + 1] = H.w1; b[U * 2] = H.u - far; b[U * 2 + 1] = H.u + far; b[V * 2] = H.v - far; b[V * 2 + 1] = H.v + far;
     const spots = [];                                            // places on the face a fragment may have struck
-    for (const c of list) {
+    if (!K.slot) for (const c of list) {
       if (!c.standing || c.hidden || c.kind !== 0) continue;
       const os = OUTN[c.f][ax]; if (!os) continue;
       const B = new Buf();
@@ -3944,7 +3950,7 @@
       if (top && rnd() < 0.5) { w++; hang(wireM(), i, down(at(i, 1.02, 0.1 + rnd() * 0.25), 0.45 + rnd() * r, 5, 1), 0.007); }
       else if (side && rnd() < 0.35) { w++; const p = at(i, 1.04, 0.12 + rnd() * 0.2), q = p.slice(); q[U] -= Math.sign(H.x[i]) * (0.25 + rnd() * r * 0.5); q[V] += tilt(0.3); q[ax] += sg * rnd() * 0.12; hang(conc ? rebarM() : S.slabCapMat || S.coreMat, i, [p, q], conc ? 0.012 : 0.022); }
     }
-    if (!conc && r > 0.6) {                                      // the water pipe in the wall's back, bent and torn
+    if (!conc && !K.slot && r > 0.6) {                                      // the water pipe in the wall's back, bent and torn
       const u = H.u + r * (rnd() - 0.5) * 0.9, i = H.x.reduce(function (m, x, j) { return H.y[j] > 0 && Math.abs(H.u + x - u) < Math.abs(H.u + H.x[m] - u) ? j : m; }, 0), p = at(i, 1.05, 0.36), q = p.slice(), t = p.slice(); q[V] -= r * 0.3; t[V] = q[V] - r * 0.28; t[U] += tilt(0.35); t[ax] += sg * 0.16;
       hang(pipeM(), i, [p, q, t], 0.021);
     }
@@ -3986,7 +3992,7 @@
      bodies; it stays as long as the wound does. */
   const SPILL_MAX = PHONE ? 90 : 320;
   let _spillGeo = null;
-  function spill(S, at, out, h, r, mats) {
+  function spill(S, at, out, h, r, mats, late) {
     const n = Math.min(PHONE ? 40 : 150, Math.round((PHONE ? 28 : 105) * Math.min(2.2, r * r + 0.3)));
     let I = S.spill;
     if (!I) {
@@ -4003,7 +4009,7 @@
       const y1 = g + 0.03 * big + (away ? 0 : hc * Math.max(0, 1 - rho / R) * (0.55 + 0.45 * i / n)), y0 = at.y + (rnd() - 0.5) * r * 1.5, vy = first ? rnd() * 3 - 0.5 : -rnd() * 0.4, H0 = Math.max(0.05, y0 - y1);
       const T = (vy + Math.sqrt(vy * vy + 19.62 * H0)) / 9.81, x0 = at.x + tx * (rnd() - 0.5) * r * 1.3 + out.x * 0.1, z0 = at.z + tz * (rnd() - 0.5) * r * 1.3 + out.z * 0.1;
       _wq.setFromEuler(_we.set((rnd() - 0.5) * 0.7, rnd() * 6.28, (rnd() - 0.5) * 0.7));
-      I.q.push({ im: im, k: k, t: -(first ? rnd() * 0.22 : 0.4 + rnd() * rnd() * 4.2), T: T, x0: x0, y0: y0, z0: z0, vx: (X - x0) / T, vz: (Z - z0) / T, vy: vy, X: X, y1: y1, Z: Z, s: big, q: _wq.clone(), w: (rnd() - 0.5) * 16, ax: new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize() });
+      I.q.push({ im: im, k: k, t: -(first ? rnd() * 0.22 : 0.4 + rnd() * rnd() * (late || 4.2)), T: T, x0: x0, y0: y0, z0: z0, vx: (X - x0) / T, vz: (Z - z0) / T, vy: vy, X: X, y1: y1, Z: Z, s: big, q: _wq.clone(), w: (rnd() - 0.5) * 16, ax: new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize() });
       im.instanceMatrix.array.fill(0, k * 16, k * 16 + 15); im.instanceMatrix.array[k * 16 + 15] = 1;
     }
     for (const im of I.im) im.instanceMatrix.needsUpdate = true;
@@ -4038,7 +4044,7 @@
      heavier than air; along the pavement; and gone with the wind, last of all
      the fine of it. */
   function holeDust(S, at, out, r, h) {
-    const GP = CBZ.gpuParticles; if (!GP) return;
+    const GP = CBZ.gpuParticles; if (!GP || S.dry) return;
     const c = dustCol(S), q = PHONE ? 0.5 : 1, N = function (n) { return Math.max(1, Math.round(n * q)); }, k = Math.min(1.7, 0.6 + r * 0.5);
     let g = S.gy; try { g = CBZ.floorAt ? +CBZ.floorAt(at.x + out.x * 2, at.z + out.z * 2, at.y) : g; } catch (e) {} if (!isFinite(g)) g = S.gy;
     GP.emit("dust", { x: at.x + out.x * 0.5, y: at.y, z: at.z + out.z * 0.5, n: N(16), r: r * 0.6, vx: out.x * 8 * k, vz: out.z * 8 * k, vy: 0.6, vr: 2.7 * k, rUp: 0.7, life: 7, size: 0.7 * k, grow: 4 * k, color: c, op: 0.5, drag: 1.7, buoy: -0.75, turb: 0.8, ground: g });
@@ -4050,6 +4056,120 @@
     fall();
     const land = Math.min(3.5, Math.sqrt(h / 4.9) + 0.25);
     for (let j = 0; j < 3; j++) soon(S, land + j * 0.8, function () { GP.emit("dust", { x: at.x + out.x * 1.6, y: g + 0.4, z: at.z + out.z * 1.6, n: N(8 - j * 2), r: 1 + r, rUp: 0.25, vx: out.x * 1.6, vz: out.z * 1.6, vy: 0.15, vr: 2.4, life: 15, size: 1.1 * k, grow: 5.6 * k, color: c, op: 0.34, drag: 0.7, buoy: 0.015, turb: 0.9, ground: g }); });
+  }
+
+  /* ============================================================
+     AN AEROPLANE GOES IN (city/structural.js airHit). It is not stopped by the
+     front: hull and inner wings go through it in their own outline, tilted as
+     it was banked, one storey high or two; the outer wings and the fin only
+     mark the wall. Behind it the floors in its way are torn, their edges hang;
+     on the floors it came through the glass goes, side by side, in the next
+     half second; and heavy pieces leave by the far side when they have come
+     through (NIST NCSTAR 1-5A; film/refs/air.md 1 to 7).
+     o: { x, y, z (the nose at the face), dx, dz, v, span, fus, tail, roll, cls }
+     ============================================================ */
+  function fromOutline(ax, sg, u, v, r, w0, w1, pts) {
+    const m = []; for (const p of pts) m.push([Math.atan2(p[1], p[0]), Math.hypot(p[0], p[1])]);
+    m.sort(function (a, b) { return a[0] - b[0]; });
+    for (let i = m.length - 1; i > 0; i--) if (m[i][0] - m[i - 1][0] < 0.004) { m[i - 1][1] = Math.max(m[i - 1][1], m[i][1]); m.splice(i, 1); }
+    return finishH({ ax: ax, sg: sg, u: u, v: v, w0: w0, w1: w1, a: m.map(function (p) { return p[0]; }), rr: m.map(function (p) { return p[1]; }), r: r, x: null, y: null, max: 0 }, u, v);
+  }
+  C.air = function (bld, o) {
+    const S = structFor(bld, true, { y: o.y, r: 1.5, pad: 1, direct: false });
+    if (!S || S.failed) return null;
+    S.idle = false; S.hurry = nowT; S.airT = nowT + 6; S.used = nowT;
+    if (!S.region.all) { _v3.set(o.x, o.y, o.z).applyMatrix4(S.Linv); wantRefine(S, _v3.y - 1.5, _v3.y + 1.5); }
+    const A = airLine(S, o), ready = S.ready && !S.wantRefine;
+    S.pending.push({ k: "air", p: { x: o.x, y: o.y, z: o.z }, o: o, A: A, bld: bld });
+    return { through: A.through, exit: A.exit, ready: ready, S: S };
+  };
+  // where it meets the face, how it lies there, where it would leave
+  function airLine(S, o) {
+    const iq = S.q.clone().invert(), lp = new THREE.Vector3(o.x, o.y, o.z).applyMatrix4(S.Linv), d = new THREE.Vector3(o.dx, 0, o.dz).applyQuaternion(iq).normalize();
+    let ax = 0, sg = 1, best = 1e9;
+    for (const q of [[0, 1, S.hw], [0, -1, S.hw], [2, 1, S.hd], [2, -1, S.hd]]) { const dn = d.getComponent(q[0]) * q[1]; if (dn > -0.12) continue; const e = Math.abs(lp.getComponent(q[0]) * q[1] - q[2]) / -dn; if (e < best) { best = e; ax = q[0]; sg = q[1]; } }
+    const wf = sg * (ax === 0 ? S.hw : S.hd), dn = d.getComponent(ax), t0 = (wf - lp.getComponent(ax)) / dn, at = lp.clone().addScaledVector(d, t0);
+    let T = 1e9, ex = 0, es = 1;
+    for (const q of [[0, S.hw], [2, S.hd]]) { const c = d.getComponent(q[0]); if (Math.abs(c) < 1e-3) continue; const t = (Math.sign(c) * q[1] - at.getComponent(q[0])) / c; if (t > 0.5 && t < T) { T = t; ex = q[0]; es = Math.sign(c); } }
+    if (T > 1e8) T = 1;
+    const out = at.clone().addScaledVector(d, T), w = out.clone().applyMatrix4(S.L);
+    return { ax: ax, sg: sg, wf: wf, d: d, at: at, through: T, out: out, ex: ex, es: es, exit: [w.x, w.y, w.z] };
+  }
+  // a floor torn open: its edge hangs down into the storey under it, on its bars
+  function hangSlab(S, x, z, y, r, d) {
+    const n = PHONE ? 2 : 4, a0 = rnd() * 6.28, m = S.slabCapMat || S.coreMat;
+    for (let k = 0; k < n; k++) {
+      const a = a0 + k * 6.2832 / n + (rnd() - 0.5) * 0.7, w = 0.5 + rnd() * 0.8, l = 0.6 + rnd() * r * 0.7, t = 0.7 + rnd() * 0.75, ca = Math.cos(a), sa = Math.sin(a), px = x + ca * r * 1.02, pz = z + sa * r * 1.02;
+      const c = tileAt(S, idxIn(S.xs, px), idxIn(S.zs, pz), levelOf(S, y + 0.4)); if (!c || !c.standing || c.hidden || !c.tris) continue;
+      const B = new Buf(), h = [l / 2, 0.11, w / 2], mx = px - ca * Math.cos(t) * l / 2, mz = pz - sa * Math.cos(t) * l / 2, my = y - 0.14 - Math.sin(t) * l / 2;
+      _wq.setFromEuler(_we.set(0, -a, 0)).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), t));
+      lumpQ(B, [mx, my, mz], h); patchPut(S, c, m, B);
+      const R = new Buf(); for (let i = 0; i < 3; i++) { const e = (i - 1) * w * 0.35, tip = [mx - ca * Math.cos(t) * l / 2 - sa * e, my - Math.sin(t) * l / 2, mz - sa * Math.cos(t) * l / 2 + ca * e], q = [tip[0] - ca * 0.1 + (rnd() - 0.5) * 0.3, tip[1] - 0.25 - rnd() * 0.5, tip[2] - sa * 0.1 + (rnd() - 0.5) * 0.3], s = [q[0] + (rnd() - 0.5) * 0.4, q[1] - 0.1 - rnd() * 0.4, q[2] + (rnd() - 0.5) * 0.4]; bar(R, tip, q, 0.013); bar(R, q, s, 0.012); }
+      patchPut(S, c, rebarM(), R);
+    }
+  }
+  function* airCut(S, o, A) {
+    const ax = A.ax, sg = A.sg, U = HU[ax], fus = o.fus || 4, small = o.cls === "small" || o.cls === "heli", span = o.span || fus * 9;
+    const right = new THREE.Vector3(-A.d.z, 0, A.d.x), dn = A.d.getComponent(ax), cr = Math.cos(o.roll || 0), sr = Math.sin(o.roll || 0);
+    // a point of the machine, a to its right and h over its axis, carried along its way to the front
+    const on = function (a, h) { const f = a * cr + h * sr, t = -right.getComponent(ax) * f / dn; return [right.getComponent(U) * f + A.d.getComponent(U) * t, h * cr - a * sr]; };
+    const wi = o.cls === "heli" ? fus * 0.7 : span * (small ? 0.3 : 0.33), th = small ? 0.28 : Math.max(0.7, fus * 0.3), hr = fus * (small ? 0.6 : 0.68), P = [];
+    const j = function (k) { return 1 + (rnd() - 0.5) * k; };
+    for (const s of [1, -1]) {
+      P.push([wi * j(0.1) * s, th * 0.35], [wi * 0.99 * s, -th * 0.45], [wi * 0.72 * j(0.05) * s, th * 0.8 * j(0.4)], [wi * 0.7 * s, -th * 0.7 * j(0.4)], [hr * 1.55 * s, th * 1.05], [hr * 1.5 * s, -th * 1.25]);
+      if (!small) P.push([wi * 0.5 * s, -fus * 0.42 * j(0.3)]);            // (an engine hangs there)
+      for (const a of [0.35, 0.75, 1.15]) P.push([Math.cos(a) * hr * j(0.24) * s, Math.sin(a) * hr * j(0.24)], [Math.cos(a) * hr * j(0.24) * s, -Math.sin(a) * hr * j(0.24)]);
+    }
+    P.push([0, hr * j(0.25)], [0, -hr * j(0.2)]);
+    const u0 = A.at.getComponent(U), v0 = A.at.y, wf = A.wf, H = fromOutline(ax, sg, u0, v0, hr, Math.min(wf - sg * 1.5, wf + sg * 1.4), Math.max(wf - sg * 1.5, wf + sg * 1.4), P.map(function (p) { return on(p[0], p[1]); }));
+    const K = { H: H, ax: ax, sg: sg, wf: wf, r: hr }, wx = function (p) { const q = p.clone().applyMatrix4(S.L); return { x: q.x, y: q.y, z: q.z }; }, dw = A.d.clone().applyQuaternion(S.q), out = new THREE.Vector3(ax === 0 ? sg : 0, 0, ax === 2 ? sg : 0).applyQuaternion(S.q);
+    // the floors: how much of each piece is left standing is for the load path, and the steel round a slot carries what the slot carried
+    const res = yield* pierceG(S, H, { keep: 0.5 }), gate = wx(A.at);
+    S.capMul = Math.max(S.capMul, small ? 1.3 : 2.6);
+    pall(S, gate.x, gate.y - 1, gate.z, small ? 0.4 : 0.9, small ? 2 : 4.5);
+    for (const q of small ? [[0, hr]] : [[0, hr * 0.9], [wi * 0.55, th * 1.6], [-wi * 0.55, th * 1.6]]) {
+      const p = on(q[0], 0), one = wallSolid(S, ax, sg, u0 + p[0], v0 + p[1], q[1] * (q[0] ? 2 : 1), q[1]); if (!one) continue;
+      const w = A.at.clone(); w.setComponent(U, u0 + p[0]); w.y = v0 + p[1]; const c = wx(w);
+      work.unshift(function () { breakSolids(S, [one], c, { x: dw.x, y: 0.05, z: dw.z }, 2, null, 6, true); });
+    }
+    if (CBZ.cityShatter) { const g = gate; soon(S, 0.12, function () { try { CBZ.cityShatter(g.x, g.z, small ? 7 : Math.max(S.w, S.d) * 0.75 + 4, { power: small ? 0.7 : 1.7, blast: true, y: g.y }); } catch (e) {} }); }
+    yield;
+    // ---- inside: the floor plates in its way
+    const deep = small ? Math.min(4, A.through * 0.4) : Math.min(A.through - 1.5, 26), rows = small ? [[0, 1.4]] : [[0, fus * 0.62], [wi * 0.5, 1.5], [-wi * 0.5, 1.5]];
+    let holes = PHONE ? 4 : 11; const room = [];
+    for (const q of rows) for (let t = 1.6 + rnd(); t < (q[0] ? deep * 0.45 : deep) && holes > 0; t += 2.6 + rnd() * 2.4) {
+      const h = on(q[0], 0), p = A.at.clone().addScaledVector(A.d, t); p.setComponent(U, p.getComponent(U) + h[0]); p.y += h[1];
+      if (Math.abs(p.x) > S.hw - 0.8 || Math.abs(p.z) > S.hd - 0.8) continue;
+      if (!q[0]) room.push(p.clone());
+      for (const s of [levelOf(S, p.y), levelOf(S, p.y) + 1]) {
+        const y = s * S.FH; if (s < 1 || s >= S.ns || Math.abs(y - p.y) > (q[0] ? 1.5 : fus * 0.75) || rnd() > 0.85 - t / deep * 0.35) continue;
+        holes--; const r = q[1] * (1 - t / deep * 0.4) * (0.75 + rnd() * 0.5), F = star(1, 1, p.x, p.z, r, y - SL - 0.14, y + 0.12, { n: PHONE ? 10 : 15, wild: 0.36 });
+        yield* pierceG(S, F, { keep: 0.6, mark: false }); hangSlab(S, p.x, p.z, y, r, A.d); yield;
+      }
+    }
+    for (const p of room) { const ms = yield* smashRoom(S, p, small ? 2 : 3.2); if (ms) { const c = wx(p); work.push(function () { shatterMeshes(S, ms, S.L, c, { x: dw.x, y: 0.2, z: dw.z }, 1.4, null, 3, null, false); }); } }
+    const L = []; for (const q of S.levels[levelOf(S, v0)].concat(S.levels[Math.max(0, levelOf(S, v0) - 1)] || [], S.levels[Math.min(S.ns, levelOf(S, v0) + 1)] || [])) if (q.gb && q.gb[ax * 2 + 1] > H.w0 && q.gb[ax * 2] < H.w1) L.push(q);
+    yield* dressHole(S, Object.assign({ slot: true }, K), Array.from(new Set(L)));
+    // scratches where the outer wings and the fin only touched
+    for (const q of small ? [] : [[wi * 1.22, 0, 1.1], [wi * 1.46, 0, 0.8], [-wi * 1.22, 0, 1.1], [-wi * 1.46, 0, 0.8], [0, (o.tail || fus * 1.6) * 0.75, 1], [0, (o.tail || fus * 1.6), 0.7]]) {
+      const p = on(q[0], q[1]), w = star(ax, sg, u0 + p[0], v0 + p[1], q[2] * 0.5, H.w0, H.w1, { n: 9, wild: 0.4 }); if (Math.abs(u0 + p[0]) > (U === 0 ? S.hw : S.hd) - 0.6) continue;
+      const M = L.concat(S.levels[Math.min(S.ns, levelOf(S, v0 + p[1]))]); yield* sootG(S, w, Array.from(new Set(M)), q[2] * 1.6);
+      if (rnd() < 0.6) yield* pierceG(S, star(ax, sg, u0 + p[0], v0 + p[1], q[2] * 0.33, wf - sg * 0.3 < wf ? wf - 0.3 : wf - 0.9, wf - sg * 0.3 < wf ? wf + 0.9 : wf + 0.3, { n: 9, wild: 0.45 }), { keep: 0.9, mark: false });
+    }
+    yield* sootG(S, H, Array.from(new Set(L)), hr * 2.4);
+    for (const p of room.slice(0, PHONE ? 2 : 4)) yield* burnRoom(S, p, small ? 3 : 5.5);
+  }
+  // it comes out behind: glass first, then the wall, then what was in it
+  function* airOut(S, o, A) {
+    const ax = A.ex, sg = A.es, U = HU[ax], fus = o.fus || 4, wf = sg * (ax === 0 ? S.hw : S.hd), r = Math.min(3.4, fus * 0.62), H = star(ax, sg, A.out.getComponent(U), A.out.y, r, Math.min(wf - sg * 1.2, wf + sg * 1.4), Math.max(wf - sg * 1.2, wf + sg * 1.4), { n: PHONE ? 12 : 20, wild: 0.36 });
+    yield* pierceG(S, H, { keep: 0.5 });
+    const w = A.out.clone().applyMatrix4(S.L), out = new THREE.Vector3(ax === 0 ? sg : 0, 0, ax === 2 ? sg : 0).applyQuaternion(S.q), one = wallSolid(S, ax, sg, H.u, H.v, r * 0.9);
+    if (one) work.unshift(function () { breakSolids(S, [one], { x: w.x, y: w.y, z: w.z }, { x: out.x, y: 0.1, z: out.z }, 2.2, new THREE.Vector3(out.x * 9, 1, out.z * 9), 6, true); });
+    let g = S.gy; try { g = CBZ.floorAt ? +CBZ.floorAt(w.x + out.x * 2, w.z + out.z * 2, w.y) : g; } catch (e) {}
+    spill(S, w, out, Math.max(0, w.y - g), 2.2, [bareM(S), S.coreMat], 22); holeDust(S, w, out, 2.2, Math.max(1, w.y - g));
+    yield;
+    const K = { H: H, ax: ax, sg: sg, wf: wf, r: r, slot: true }, L = []; for (let s = levelOf(S, H.v0); s <= levelOf(S, H.v1); s++) for (const c of S.levels[s]) if (c.gb && c.gb[ax * 2 + 1] > H.w0 && c.gb[ax * 2] < H.w1) L.push(c);
+    yield* dressHole(S, K, L); yield* sootG(S, H, L, r * 2.2);
   }
   function giveWay(S, list) {
     for (const c of list) if (c.standing && c.kind === 0 && c.hp < 0.3 && !c.going) {
@@ -4092,7 +4212,7 @@
      time inside a budget: the hole first, then the glass, the room, the soot. */
   const ACT_MS = PHONE ? 2 : 4;
   function runActs(S) {
-    const A = S.acts, t0 = performance.now(), ms = bud(ACT_MS);
+    const A = S.acts, t0 = performance.now(), ms = bud(S.airT > nowT ? ACT_MS * 1.5 : ACT_MS);
     while (A.length && performance.now() - t0 < ms) {
       let d = true;
       try { d = A[0].next().done; } catch (e) { console.warn("[collapse] strike", e); }
@@ -4163,7 +4283,7 @@
       if (dd > G) continue;
       let had = 0;
       yield* eachTriG(S, c, [-1e9, 1e9, -1e9, 1e9, -1e9, 1e9], function () { had++; return []; }, isGlass);
-      for (const gp of c.panes || []) if (!gp.shattered) { gp.shattered = true; if (gp.col) S.deadCols.push(gp.col); had++; if (CBZ.cityPaneTeeth) { CBZ.cityPaneTeeth(gp, p); if (gp.teethIds) (c.teeth || (c.teeth = [])).push(gp); } }
+      for (const gp of c.panes || []) if (!gp.shattered) { gp.shattered = true; if (gp.col) S.deadCols.push(gp.col); had++; if (CBZ.cityPaneTeeth) { CBZ.cityPaneTeeth(gp, { x: p.x, y: p.y, z: p.z, wave: true }); if (gp.teethIds) (c.teeth || (c.teeth = [])).push(gp); } }
       if (!had || jets-- <= 0) continue;
       const o = OUTN[c.f], fp = facePlane(S, c.f);
       _v3.set(c.f < 2 ? c.cx : fp + o[0] * 0.3, c.s * S.FH + S.FH * 0.45, c.f < 2 ? fp + o[2] * 0.3 : c.cz).applyMatrix4(S.L);
@@ -4239,17 +4359,18 @@
   /* THE CUT AHEAD OF THE HIT: a round in the air, a gun laid on a house, a
      tank rolling at one. The building is cut in the frames before, unseen
      (nothing is swapped); if nothing comes of it the cut is thrown away. */
-  C.prepare = function (bld, y, r) {
+  // (pad: how many storeys either side are cut fine; air: it is wanted within the second)
+  C.prepare = function (bld, y, r, pad, air) {
     if (!CBZ.CONFIG.COLLAPSE_V2) return false;
     let S = structFor(bld, false);
-    if (S) { S.used = nowT; return S.ready; }
+    if (S) { S.used = nowT; if (air) S.airT = nowT + 1; return S.ready; }
     // one cut ahead at a time, and one kept ready besides it at most
     let old = null, n = 0;
     for (const q of structs) if (q.idle && !q.swapped) { if (q.gen && nowT - q.used < 3) return false; n++; if (!old || q.used < old.used) old = q; }
     if (n >= (PHONE ? 1 : 2)) { if (nowT - old.used < 2) return false; dispose(old, true); }
     if (PHONE && structs.length >= 3) return false;
-    S = structFor(bld, true, { y: y, r: r || 2, direct: true });
-    if (S) { S.idle = true; S.used = nowT; }
+    S = structFor(bld, true, { y: y, r: r || 2, direct: !air, pad: pad });
+    if (S) { if (air) { S.airT = nowT + 1; S.hurry = nowT + 1; } S.idle = true; S.used = nowT; }
     return false;
   };
 
@@ -4287,6 +4408,7 @@
   const workHi = [], work = [], workIdle = [];   // (idle: tidying, when nothing else waits)
   const WORK_MS = PHONE ? 1.5 : TABLET ? 4 : 6;
   const BACKLOG = PHONE ? 16 : TABLET ? 28 : 48;
+  let workLate = 0;
   function runWork(budget) {
     const t0 = performance.now();
     let n = 0;
@@ -4874,6 +4996,7 @@
      column boils up over the heap. One ring of it a landing (at most every
      0.45 s a building), sized by what landed. */
   function pall(S, x, y, z, power, R) {
+    if (S.dry) return;
     const dc = dustCol(S), GP = CBZ.gpuParticles;
     if (!GP) return;
     const P = Math.min(2.2, Math.max(0.25, power * S.m.dust)), sP = Math.sqrt(P);
@@ -5926,7 +6049,7 @@
     let L = structs;
     // a building already hit is cut first, on a bigger share of the frame
     const hot = structs.filter(function (S) { return S.gen && (S.pending.length || nowT - (S.hurry || -9) < 0.5); });
-    if (hot.length) { L = hot; if (budgetMs < HURRY_MS) budgetMs = HURRY_MS; }
+    if (hot.length) { L = hot; if (budgetMs < HURRY_MS) budgetMs = HURRY_MS; if (!PHONE && hot.some(function (S) { return S.airT > nowT; })) budgetMs = Math.max(budgetMs, 9); }
     for (const S of L) {
       if (!S.gen) continue;
       // (and its wall smokes till it opens)
@@ -6029,6 +6152,13 @@
     return { key: S.key, removed: removed, weakened: weakened };
   }
   function applyReq(S, q) {
+    if (q.k === "air") {
+      swap(S); S.used = nowT; S.idle = false;
+      S.acts.push(airCut(S, q.o, q.A));
+      if (q.o.cls !== "small" && q.o.cls !== "heli" && q.A.through < 60) soon(S, Math.max(0.3, q.A.through / (0.6 * Math.max(30, q.o.v || 100))), function () { S.acts.push(airOut(S, q.o, q.A)); });
+      if (q.o.open) try { q.o.open(); } catch (e) {}
+      return { key: S.key, removed: 1, weakened: 0 };
+    }
     if (q.k === "dmg") {
       if (!q.o.frac) return applyDamage(S, q.p, q.r, q.e, q.dir, q.o.direct, q.o);
       // the ledger's fraction -> energy against what it reaches
@@ -6607,6 +6737,7 @@
       if (job.phase === 1) {
         // the run-down: after the wound has had its say, drain margin all the way down
         // so unloaded roof edges and isolated corner piers fail cleanly into rubble
+        if (S.capMul > 1) S.capMul = 1;
         if (job.t > 1.2) S.capMul = Math.max(job.t > 3.5 ? 0.004 : 0.08, S.capMul - dt * (S.capMulRate || 0.24));
         S.active = Math.max(S.active, 1);
         const standing = S.standingMass / Math.max(1e-6, S.totalMass);
@@ -6679,6 +6810,8 @@
   C.shown = function (grp) { const S = byGroup.get(grp); return !!(S && S.swapped && !S.disposed && S.root && S.root.parent && S.root.visible); };
   // how much of it still stands, 0..1 (its heap is no bigger than what has come down)
   C.left = function (grp) { const S = byGroup.get(grp); return S && !S.disposed && S.swapped ? Math.max(0, Math.min(1, S.standingMass / Math.max(1e-6, S.totalMass))) : 0; };
+  // is there a wall at this place of it (city/roomfire.js: no soot on air)
+  C.wallStands = function (grp, x, y, z) { const S = byGroup.get(grp); if (!S || !S.swapped || S.disposed) return true; const c = chunkAtWorld(S, x, y, z); return !c || c.void || (c.standing && !c.hidden); };
   C.stands = function (x, y, z) { const S = structs.length ? structAt(x, y, z) : null; return !!(S && !S.condemned && S.standingReal > 0); };
   function wrapCarve() {
     if (C._carveWrapped || typeof CBZ.cityCarveWall !== "function") return;
@@ -6738,11 +6871,17 @@
       if (S.xv && nowT - S.xT > 2) S.xv = null;           // the live sources' read-back arrays (viewOf)
       S.tick += dt;
       // (a phone puts the load path off to the next frame when this one is full, twice at most)
-      if (S.active > 0 && S.tick >= TICK && (!PHONE || S.tick > TICK + 0.07 || performance.now() - frameT0 < 2)) {
-        S.tick = 0;
-        let changed = 0;
-        try { changed = solve(S); } catch (e) { console.warn("[collapse] solve", e); }
-        if (!changed && !S.condemned) S.active -= TICK;
+      // (nor while a hole is still being cut in it: the two together were the worst frames of a tower)
+      if (S.active > 0 && S.tick >= TICK && !(S.acts.length && S.tick < 0.7) && (!PHONE || S.tick > TICK + 0.07 || performance.now() - frameT0 < 2)) {
+        const G = S.loadG || (S.loadG = loadsG(S, false)), t0 = performance.now(), ms = S.condemned || S.job ? 1e9 : PHONE ? 1.5 : 3;
+        let over = true;
+        try { while (!(over = G.next().done) && performance.now() - t0 < ms); } catch (e) { console.warn("[collapse] loads", e); }
+        if (over) {
+          S.loadG = null; S.tick = 0;
+          let changed = 0;
+          try { changed = solve(S); } catch (e) { console.warn("[collapse] solve", e); }
+          if (!changed && !S.condemned) S.active -= TICK;
+        }
       }
       { const tb = performance.now(); prof("solve", tb - ta); ta = tb; }
       runSurgery(S, bud(SURG_MS));
@@ -6758,7 +6897,8 @@
     stepBodies(dt);
     { const tb = performance.now(); prof("bodies", tb - ta); ta = tb; }
     // (what falls has had its share of a phone's frame: the pieces take what is left of it)
-    runWork(bud(WORK_MS));
+    // (and what is left after a hole has been cut in this frame: put off five frames at most)
+    if (workLate < 5 && performance.now() - frameT0 > (PHONE ? 4 : 6)) workLate++; else { workLate = 0; runWork(bud(WORK_MS)); }
     stepBaking();
     { const tb = performance.now(); prof("work", tb - ta); ta = tb; }
     stepDroppers(dt);
@@ -7101,4 +7241,47 @@
     };
   };
   CBZ.collapseAudit = C.audit;
+  /* THE FIRST SHELL OF A GAME, FIRED BEHIND THE LOADING CARD (config.js
+     CBZ.beforePlay). None of this code had run before it hit: the engine read
+     it, compiled it and drew the brickwork's pictures inside the frames of the
+     blast (30 to 40 ms each, one of 250). A shed of three storeys that nobody
+     sees, far outside the world, is cut, struck, broken and thrown away. */
+  function* dryRun() {
+    if (!HAS3 || !CBZ.scene || !CBZ.CONFIG.COLLAPSE_V2 || typeof document === "undefined") return;
+    const X = 88000, Z = 88000, FH = 3.2, W = 14, Dp = 9, n = 3, g = new THREE.Group(), col = 0xb8a58c, m = new THREE.MeshLambertMaterial({ color: col }), trim = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }), ops = [];
+    const add = function (w, h, d, x, y, z, mt) { const q = new THREE.BoxGeometry(w, h, d); if (mt === trim) q.setAttribute("color", new THREE.BufferAttribute(new Float32Array(q.attributes.position.count * 3).fill(0.7), 3)); const k = new THREE.Mesh(q, mt || m); k.position.set(x, y, z); g.add(k); };
+    for (let s = 0; s < n; s++) {
+      add(W, 0.3, Dp, 0, s * FH, 0);
+      for (const f of [0, 1]) for (let i = 0; i < 4; i++) { const x = -W / 2 + W * (i + 0.5) / 4, z = f ? Dp / 2 - 0.2 : -Dp / 2 + 0.2; ops.push({ s: f, t0: x - 0.7, t1: x + 0.7, y0: s * FH + 0.9, y1: s * FH + 2.4 }); add(W / 4, 0.9, 0.4, x, s * FH + 0.45, z); add(W / 4, 0.8, 0.4, x, s * FH + 2.8, z); add(W / 4 - 1.4, 1.5, 0.4, x - W / 8 + (W / 4 - 1.4) / 2, s * FH + 1.65, z); add(1.6, 0.12, 0.2, x, s * FH + 2.45, f ? z + 0.2 : z - 0.2, trim); }
+      for (const q of [-1, 1]) add(0.4, FH, Dp, q * (W / 2 - 0.2), (s + 0.5) * FH, 0);
+      for (let i = 0; i < 5; i++) add(1.2, 0.75, 0.6, -5 + i * 2.4, s * FH + 0.55, 1, trim);
+    }
+    g.position.set(X, 0, Z); CBZ.scene.add(g); g.updateMatrixWorld(true);
+    const x = { group: g, ox: X, oz: Z, w: W, d: Dp, h: n * FH, storeys: n, FH: FH, gy: 0, color: col, material: "brick", openings: ops, key: "dry-run" };
+    let S = null; const f0 = CBZ.floorAt; CBZ.floorAt = function (a, b, c) { return a > 80000 ? 0 : f0 ? f0.call(CBZ, a, b, c) : 0; };
+    try {
+      S = structFor(x, true, { y: 4.6, r: 1, direct: true }); if (!S) return;
+      S.dry = true; S.D.openings = ops;
+      for (let k = 0; S.gen;) { if (S.gen.next().done) S.gen = null; else if (++k % 12 === 0) yield; }
+      yield;
+      swap(S); yield;
+      for (const p of [[-3, 4.6, 1.35], [3.4, 1.7, 1.35], [0.4, 7.6, 9]]) {
+        const it = p[2] > BAY_W ? takeBays(S, { x: X + p[0], y: p[1], z: Z + Dp / 2 }, 3.2, 30, { x: 0, y: 0, z: 1 }, true, { W: p[2], ke: 0.3, dirx: 0, dirz: -1 }) : strikeWall(S, { x: X + p[0], y: p[1], z: Z + Dp / 2 }, { x: 0, y: 0, z: 1 }, { W: p[2], ke: 0.3, dirx: 0, dirz: -1 });
+        let k = 0; while (!it.next().done) if (++k % 8 === 0) yield;
+        for (let i = 0; i < 6; i++) update(1 / 60);
+        yield;
+      }
+      for (let i = 0; i < 30; i++) { update(1 / 30); if (i % 6 === 5) yield; }
+    } catch (e) { console.warn("[collapse] dry run", e); }
+    finally {
+      CBZ.floorAt = f0;
+      for (const L of [work, workHi, workIdle]) L.length = 0;
+      if (S) { try { dispose(S, true); } catch (e) {} owners.delete(S.key); finals.delete(g); }
+      try { if (CBZ.debris && CBZ.debris.clear) CBZ.debris.clear("dry-run"); if (CBZ.ruins) CBZ.ruins.drop("dry-run"); } catch (e) {}
+      hiddenInteriors.delete("dry-run"); CBZ.scene.remove(g); g.traverse(function (o) { if (o.isMesh) o.geometry.dispose(); }); m.dispose(); trim.dispose();
+      C.resetStats && C.resetStats(); stats.cuts = 0;
+    }
+  }
+  C.dryRun = dryRun;
+  if (CBZ.beforePlay) CBZ.beforePlay(function () { return CBZ.game && CBZ.game.mode === "city" ? dryRun() : null; });
 })();

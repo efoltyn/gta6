@@ -412,7 +412,7 @@
           const xc = bx + c * 13 + 6.1, zc = z0 + r * 3.2 + 1.2;
           if (!CT) {
             const h = 1 + ((rnd() * 4) | 0);
-            for (let l = 0; l < h; l++) box(BOXC[(rnd() * BOXC.length) | 0], xc, QUAY_Y + 1.3 + l * 2.6, zc, 12.2, 2.5, 2.4);
+            for (let l = 0; l < h; l++) box(BOXC[(rnd() * BOXC.length) | 0], xc, QUAY_Y + 1.3 + l * 2.6, zc, 12.2, 2.59, 2.4);       // (a box is as high as its place in the stack: each hung ten centimetres over the one below)
             continue;
           }
           const twenty = rnd() < 0.16;

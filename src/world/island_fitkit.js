@@ -252,6 +252,11 @@
       },
       meshes: meshes,
     };
+    // four-cornered faces about a point of the world (city/furniture.js form: a tree in a pot)
+    K.box.faces = function (list, hex, X, Y, Z) {
+      const B = buckets.solid, x = X - ox, y = Y - oy, z = Z - oz; _c.setHex(hex);
+      for (const q of list) face(B, x + q[0], y + q[1], z + q[2], x + q[3], y + q[4], z + q[5], x + q[6], y + q[7], z + q[8], x + q[9], y + q[10], z + q[11], q[12], q[13], q[14], _c.r, _c.g, _c.b);
+    };
     return K;
   }
 

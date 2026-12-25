@@ -89,6 +89,7 @@
     "  return best;",
     "}",
     "void main() {",
+    "  gTone = 0.0; gH = 0.0; gSc = 6.0; gGlow = 0.0; gStr = 0.0;",      // (a ray that starts under every plume asks for these before anybody has set them)
     "  vec3 ro = cameraPosition;",
     "  vec3 rd = normalize(vWorld - ro);",
     "  vec3 inv = 1.0 / (sign(rd) * max(abs(rd), vec3(1e-5)) + vec3(step(abs(rd), vec3(0.0))) * 1e-5);",
@@ -117,7 +118,7 @@
     "    float d = 0.0;",
     "    if (base > -0.08) {",
     "      vec4 A2 = noiseA(c * 3.07 + vec3(0.37, 0.11 - uTime * 0.02, 0.73));",
-    "      float b2 = base + ((A2.r - 0.5) * 0.3 + (A2.g - 0.5) * 0.18) * (1.0 - smoothstep(0.15, 0.7, base));",
+    "      float b2 = base + ((A2.r - 0.5) * 0.3 + (A2.g - 0.5) * 0.18) * (1.0 - smoothstep(0.15, 0.7, base)) * mix(1.0, 0.45, tone);",
     "      d = smoothstep(-0.02, 0.15, b2) * (0.55 + 0.45 * smoothstep(0.08, 0.6, b2));",
     // vegetation smoke thins as it climbs; black smoke stays thick
     "      d *= mix(mix(1.0, 0.3, clamp(hrel, 0.0, 1.0)), mix(1.0, 0.65, clamp(hrel, 0.0, 1.0)), tone) * min(str, 1.0);",
@@ -264,7 +265,7 @@
         const d = float(0.0).toVar();
         If(base.greaterThan(-0.08), () => {
           const A2 = noiseA(c.mul(3.07).add(vec3(0.37, float(0.11).sub(uTime.mul(0.02)), 0.73)));
-          const b2 = base.add(A2.r.sub(0.5).mul(0.3).add(A2.g.sub(0.5).mul(0.18)).mul(float(1.0).sub(smoothstep(0.15, 0.7, base))));
+          const b2 = base.add(A2.r.sub(0.5).mul(0.3).add(A2.g.sub(0.5).mul(0.18)).mul(float(1.0).sub(smoothstep(0.15, 0.7, base))).mul(mix(1.0, 0.45, tone)));
           d.assign(smoothstep(-0.02, 0.15, b2).mul(float(0.55).add(smoothstep(0.08, 0.6, b2).mul(0.45))));
           const hc = clamp(hrel, 0.0, 1.0);
           d.mulAssign(mix(mix(1.0, 0.3, hc), mix(1.0, 0.65, hc), tone).mul(min(str, 1.0)));
@@ -376,7 +377,8 @@
         if (w <= 0.01) continue;
         const key = Math.floor(s.x / CELL) + "," + Math.floor(s.z / CELL);
         let c = map[key];
-        if (!c) { c = map[key] = { w: 0, x: 0, y: 0, z: 0, blk: 0 }; cl.push(c); }
+        if (!c) { c = map[key] = { w: 0, x: 0, y: 0, z: 0, blk: 0, h: 0 }; cl.push(c); }
+        if (s.h > c.h) c.h = +s.h;
         const black = s.kind === 2 || s.kind === 3;
         // a house or a car throws far more smoke than its flames suggest
         const ww = black ? w * 1.8 : w;
@@ -418,7 +420,7 @@
           if (best < 0) continue;
           const s = slots[best];
           s.used = true; s.tx = c.x; s.ty = c.y; s.tz = c.z;
-          s.ts = Math.min(3, c.w * 0.55); s.tt = c.blk;
+          s.ts = Math.min(7, c.w * 0.55); s.tt = c.blk; s.own = c.h;
         }
         const ux = wspd > 0 ? wx : 1, uz = wspd > 0 ? wz : 0;
         let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9, any = false;
@@ -437,8 +439,10 @@
           s.x += (s.tx - s.x) * k; s.y += (s.ty - s.y) * k; s.z += (s.tz - s.z) * k;
           s.tone += (s.tt - s.tone) * Math.min(1, 0.8 * dt);
           const st = Math.sqrt(Math.max(s.s, 0));
-          s.H = (14 + 26 * st) * (0.7 + 0.6 * mg);
-          s.r = 1.4 + 2.6 * st;
+          // (past the fire of a house or two it is a tower's, or an airliner's: 150 to 250 m, eight to ten across at the foot)
+          const over = Math.max(0, s.s - 1.6);
+          s.H = (14 + 26 * st + 38 * over) * (0.7 + 0.6 * mg); if (s.own > 0) s.H = Math.max(s.H * 0.4, s.own * Math.min(1, s.s / Math.max(0.05, s.ts)));
+          s.r = Math.min(10, 1.4 + 2.6 * st + 0.8 * over);
           U.uP.value[i].set(s.x, s.y, s.z, s.s);
           // firelight on the foot of the column: a warm tint by day, a glow by night
           U.uQ.value[i].set(s.tone, s.r, s.H, Math.min(1, s.ts) * (0.28 + 0.6 * night));

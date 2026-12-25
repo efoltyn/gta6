@@ -170,9 +170,10 @@ A corporate/school network may block the tunnel host — try phone tethering.
 
 **Voice doesn't work.**
 Voice needs HTTPS or localhost. The `trycloudflare.com` link is HTTPS, so it
-qualifies; a plain `http://<LAN-ip>:8000` link does NOT (mic blocked). On
-strict NATs add a TURN server to `iceServers` in `server/server.json` (the
-default public STUN covers most homes). `Y` toggles mute.
+qualifies; a plain `http://<LAN-ip>:8000` link does NOT (the browser gives no
+microphone there; you hear the others, they do not hear you). `Y` or the button
+**Talk** opens and closes the microphone. If you see each other, the voice has
+its way too: it goes over the same line.
 
 **"Server is full" / "Wrong password."**
 Raise `maxPlayers` or clear/sync `password` in `server/server.json`, then

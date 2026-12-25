@@ -143,8 +143,8 @@ CBZ.iceServers = [{ urls: "turn:turn.example.com:3478", username: "u", credentia
 
 `rooms.js` reads `CBZ.iceServers` first, then the meta tag, then falls back to
 PeerJS's default. Handing it a list REPLACES the default STUN entirely, which
-is what you want when you are paying for TURN. `server/server.js` already ships
-the same knob for the city's proximity voice (`iceServers` in `server.json`).
+is what you want when you are paying for TURN. Talking needs none of its own: a
+voice goes over the line the game is played on (`src/net/netvoice.js`).
 
 ### Checks
 
@@ -265,13 +265,12 @@ free tier may not cover custom WebSocket tunnels — prefer cloudflared.
 ## Playing
 
 - Open the server link → the join card shows the server name, MOTD, player
-  count → pick a character name + role → **JOIN SERVER**.
-- **Proximity VOICE**: your mic is requested on join (deny = listen-only).
-  Talk and players near you hear you — from your direction, fading with
-  distance, silent past ~50m. A 🔊 pip shows over whoever is speaking.
-  `Y` mutes/unmutes your mic. Voice needs HTTPS or localhost — the
-  cloudflared link qualifies. (NAT-strict networks can add a TURN server via
-  `iceServers` in server.json; the default public STUN covers most homes.)
+  count → type a name, pick a role → **Join**.
+- **Talking**: press **Talk** (or `Y`); only then does the browser ask for the
+  microphone. Players near you hear you from where you stand, fading with
+  distance, silent past 52 m. A loudspeaker stands to the right of the name of
+  whoever is heard. The microphone needs HTTPS or localhost (the cloudflared
+  link qualifies); listening does not.
 - `T` (or Enter) opens chat. RP commands: `/me lights a cigarette`,
   `/do The door is locked`, `/ooc brb`, `/players`, `/help`.
 - Everyone shares ONE living city: the same peds with the same names and

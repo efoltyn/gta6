@@ -110,10 +110,22 @@
       for(const s of [-1,1]){T.box(k,s*.92,.78,0,.06,1.15,1.15);T.box(k,0,.78,s*.545,1.8,1.15,.06);T.box("steel",s*.93,1.335,0,.1,.05,1.2);T.box("steel",0,1.335,s*.555,1.76,.05,.1);}
       T.box("dark",0,.26,0,1.8,.12,1.05);T.box("dark",0,.14,0,1.7,.14,1);const p=T.w(0,0);if(C.dumpsters)C.dumpsters.add({root:T.root,x:o.x0+p.x,y:0,z:o.z0+p.z,ry:o.ry,lift:.06});for(const [a,b,q] of [[1.25,.3,.3],[1.35,-.3,.26],[-1.2,.4,.28]])T.heap("bag",a,b,q,q*1.5,1);T.solid(1,.6,1.35);return 1.6;},
     newsstand(T){T.box("dumpB",0,1.2,-.35,2.4,2.4,1);T.box("dark",0,1.45,.17,2.1,1.1,.04);T.box("plank",0,.86,.42,2.4,.06,.7);T.box("clC",0,2.5,.35,2.7,.05,1.5,0,.16);for(let i=0;i<8;i++)T.box(i%2?"paper":"paperB",-1.0+i*.29,.92,.42,.24,.05,.32);for(let i=0;i<7;i++)T.box(["clA","clC","clB","paper"][i%4],-.9+i*.3,1.5,.2,.22,.3,.02);T.solid(1.2,.8,2.4);return 1.7;},
-    statue(T){T.box("stoneB",0,.2,0,3,.4,3);T.box("stone",0,1.3,0,1.5,1.9,1.5);T.box("stone",0,2.32,0,1.8,.16,1.8);T.cyl("bronze",0,3.0,0,.32,1.25,10,0,0,.24);T.box("bronze",0,3.95,0,.66,.8,.36);T.ball("bronze",0,4.58,0,.2);T.box("bronze",.42,4.2,.12,.16,.75,.16,0,-.4,-.6);T.box("bronze",-.4,3.8,0,.16,.75,.16,0,0,.15);T.solid(1.5,1.5,.42);T.solid(.8,.8,4.6);return 2.1;},
-    fountain(T){T.cyl("stone",0,.28,0,2.6,.56,24);T.cyl("water",0,.50,0,2.3,.1,24);T.cyl("stone",0,.9,0,.3,1.2,12);T.cyl("stone",0,1.5,0,1.0,.14,20,0,0,1.1);T.cyl("stone",0,1.95,0,.16,.8,10);T.ball("water",0,2.45,0,.2);T.solid(2.5,2.5,.6);return 3;},
+    /* the founder: two steps, a die that draws in, a moulded cap, and a man in a long coat with his weight on one leg, a hand out over his town
+       (he was a barrel on a cube) */
+    statue(T){const S=C.civicShapes,U=(k,L,n,x,z)=>T.put(k,S.turned(L,n).translate(x||0,0,z||0));T.box("stoneB",0,.12,0,3,.24,3);T.box("stoneB",0,.34,0,2.4,.2,2.4);
+      if(!S){T.box("stone",0,1.4,0,1.5,2,1.5);}else{T.put("stone",S.hipped(1.9,1.9,1.62,1.62,.44,.72));T.put("stone",S.hipped(1.56,1.56,1.4,1.4,.72,2.2));T.put("stone",S.hipped(1.4,1.4,1.84,1.84,2.2,2.36));T.put("stone",S.hipped(1.84,1.84,1.76,1.76,2.36,2.5));}
+      T.box("bronze",0,1.5,.76,.8,.5,.05);T.box("bronze",0,2.55,0,1.1,.1,.9);
+      if(S){U("bronze",[[.15,2.6],[.13,3.0],[.16,3.45],[0,3.5]],8,-.16,.02);U("bronze",[[.15,2.6],[.13,3.0],[.16,3.45],[0,3.5]],8,.18,.14);T.box("bronze",-.16,2.64,.1,.17,.1,.36);T.box("bronze",.18,2.64,.22,.17,.1,.36);      // legs, shoes
+        U("bronze",[[.44,2.95],[.36,3.4],[.27,3.78],[.33,4.1],[.35,4.34],[.24,4.5],[.1,4.56],[.1,4.66],[.16,4.72],[.18,4.86],[.15,5.0],[.05,5.07]],12);                                                   // the coat, shoulders, neck, head
+        U("bronze",[[.3,5.0],[.3,5.03],[.17,5.05],[.15,5.24],[0,5.25]],12);}                                                                                                                              // his hat
+      T.cyl("bronze",-.4,4.02,.02,.075,.72,8,0,-.12);T.cyl("bronze",-.36,3.55,.12,.065,.42,8,.6);T.cyl("bronze",.46,4.3,.24,.075,.62,8,1.0,.5);T.cyl("bronze",.62,4.3,.72,.06,.5,8,1.45,.15);T.ball("bronze",.65,4.33,1.0,.08);
+      T.solid(1.5,1.5,.42);T.solid(.8,.8,5.2);return 2.1;},
+    fountain(T){const S=C.civicShapes;T.cyl("water",0,.47,0,2.24,.04,24);
+      if(S){T.put("stone",S.turned([[2.7,0],[2.7,.14],[2.52,.2],[2.5,.46],[2.62,.52],[2.62,.6],[2.26,.6],[2.26,.3],[0,.3]],28));
+        T.put("stone",S.turned([[.62,.3],[.62,.5],[.44,.6],[.24,.82],[.2,1.2],[.3,1.38],[.72,1.5],[1.08,1.64],[1.12,1.72],[1.0,1.72],[.8,1.6],[0,1.6]],20));T.put("stone",S.turned([[.2,1.6],[.13,1.8],[.12,2.05],[.2,2.16],[.42,2.26],[.42,2.32],[.3,2.32],[0,2.26]],16));}
+      T.cyl("water",0,1.67,0,.98,.03,20);T.cyl("water",0,2.42,0,.05,.4,8,0,0,.02);T.solid(2.5,2.5,.6);return 3;},
     // the lodge at the bottom of the hill: a striped barrier up, a man in it who writes your name down
-    gatehouse(T){T.box("stone",0,1.3,0,2.2,2.6,2.2);T.box("glass",0,1.7,1.12,1.5,.9,.03);T.box("roofD",0,2.67,0,2.8,.16,2.8);T.box("lampOn",0,2.5,1.15,.5,.1,.12);T.box("steel",1.9,.55,.4,.22,1.1,.22);for(let i=0;i<7;i++)T.box(i%2?"red":"white",1.9,1.2+i*.62,.4,.1,.62,.07);T.solid(1.15,1.15,2.6);return 1.9;},
+    gatehouse(T){T.box("stone",0,1.3,0,2.2,2.6,2.2);T.box("glass",0,1.7,1.12,1.5,.9,.03);T.box("roofD",0,2.66,0,2.7,.12,2.7);if(C.civicShapes)T.put("roofD",C.civicShapes.hipped(2.76,2.76,.3,.3,2.7,3.5));T.box("lampOn",0,2.5,1.15,.5,.1,.12);T.box("steel",1.9,.55,.4,.22,1.1,.22);for(let i=0;i<7;i++)T.box(i%2?"red":"white",1.9,1.2+i*.62,.4,.1,.62,.07);T.solid(1.15,1.15,2.6);return 1.9;},
     // what people live in down here: pallets, a tarp, a mattress
     shanty(T,o){for(const s of [-1,1])T.box(s>0?"plankB":"tin",s*1.25,.85,0,.05,1.7,2.1,s*.03);T.box("plank",0,.85,-1.05,2.5,1.7,.05);T.box("tin",.62,.85,1.05,1.25,1.7,.05);T.box(o.n%2?"tarp":"clC",0,1.82,0,3,.05,2.8,.04,.07,.03);T.box("cloth",-.45,.12,-.2,.95,.2,1.8,.1);for(let i=0;i<4;i++)T.box("dark",-1.1+i*.7,1.92,(i%2-.5)*1.6,.34,.12,.2,i);T.cyl("bucketM",1.7,.2,.9,.17,.36,10);T.solid(1.35,1.15,1.75);return 1.9;},
     // a house that burned: three corners of brick, a stair to nothing, black timbers

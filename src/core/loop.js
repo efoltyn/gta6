@@ -271,10 +271,11 @@
     /* THE LAST WAIT BEHIND THE CARD (systems/state.js): everything stands, only programs
        are still with the driver. The day does not go on unseen meanwhile: the picture is
        drawn again as it is, until nothing in it is left out. */
-    if (CBZ.cardUp === 2 && CBZ.cardStill) { last = t; if (CBZ.programsTick) CBZ.programsTick();
+    if (CBZ.cardUp === 2 && CBZ.cardStill) { last = t; const due = CBZ.programsTick ? CBZ.programsTick() : true;
       // (nor does he: but what is still to be MADE round him is, the rooms and the far country, before he sees it)
       if (piecesQ.length) pieces(); if (CBZ.farStand) CBZ.farStand.tick(0);
-      draw(); schedule(); return; }
+      if (due) draw();
+      schedule(); return; }
     // how long this frame keeps the main thread (CBZ.frameWorkMs, set at the
     // foot). Against the time between frames it tells the pixel governor
     // (core/quality.js) whether the thread or the GPU is what a frame waits for.

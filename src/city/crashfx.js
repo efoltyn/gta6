@@ -2004,7 +2004,8 @@
       pendingMarks.splice(i, 1);
       landMark(m);
     }
-    if (!fires.length) flashPool.hold(0, -500, 0, 0);
+    const room = CBZ.roomFire ? CBZ.roomFire.lamp() : null;       // (a house on fire lights the street before it: the same one light)
+    if (!fires.length) { if (room) flashPool.hold(room.x, room.y, room.z, 2.4 * room.k * (0.3 + 0.7 * (CBZ.nightAmount || 0)), 26); else flashPool.hold(0, -500, 0, 0); }
     if (!columns.length && !fires.length) return;
     const W = windNow(), rate = CBZ.qScale ? CBZ.qScale(0.5, 1) : 1;
     for (let i = columns.length - 1; i >= 0; i--) {
@@ -2060,7 +2061,8 @@
       const life = 1 - lf.t / lf.dur, grow = Math.min(1, lf.t / 0.8), k = Math.min(1, life * 3) * grow;
       const fl = lf.vol ? lf.vol.flicker : 0.85 + 0.15 * Math.sin(lf.t * 13.1) * Math.sin(lf.t * 7.3 + 1);
       flashPool.hold(lf.x, lf.y + 0.5 + 0.6 * lf.size, lf.z, 1.5 * lf.size * k * fl, 7 + 6 * lf.size);
-    } else flashPool.hold(0, -500, 0, 0);
+    } else if (room) flashPool.hold(room.x, room.y, room.z, 2.4 * room.k * (0.3 + 0.7 * (CBZ.nightAmount || 0)), 26);
+    else flashPool.hold(0, -500, 0, 0);
   }
 
   CBZ.blastFxAudit = function () {
@@ -2243,6 +2245,8 @@
      A wall between is a wall. You are one of them. The nearest are thrown as
      bodies (the solver's places are few); a bomb does not lay a district flat. */
   const _lvHit = {}, _lvO = { filter: function (c) { return !c.car && !c.ent && !c._street; } };
+  const WINCE = [];
+  if (CBZ.onUpdate) CBZ.onUpdate(33.2, function (dt) { for (let i = WINCE.length - 1; i >= 0; i--) if ((WINCE[i].t -= dt) <= 0) { const q = WINCE[i]; WINCE.splice(i, 1); try { q.fn(); } catch (e) { console.error(e); } } });
   function blastLiving(x, z, y, R, LR, power, byPlayer, cause) {
     const B = CBZ.body, R1 = Math.min(R, LR + 6), R2 = Math.min(2 * R, LR + 14), phone = CBZ.deviceClass === "phone";
     if (!B || !B.knockdown || !(R1 > 0)) return;
@@ -2253,7 +2257,7 @@
       if (d > R2 || Math.abs((a.pos.y || 0) - y) > 3.5) return;
       // (inside the deadly ring they are dead, or will be: a phone kills them over the next
       // frames, and whoever was thrown here first was thrown again by his own death, twice as far)
-      if (!me && d <= LR) return;
+      if (!me && d <= (a._mob && CBZ.crowds && CBZ.crowds.lethalR ? Math.min(LR, CBZ.crowds.lethalR(R) * 1.25) : LR)) return;
       if (d > 0.6 && CBZ.rayColliders && CBZ.rayColliders(x, y + 1.1, z, dx / d, 0, dz / d, d - 0.35, _lvHit, _lvO)) return;
       L.push({ a, d, ux: d > 0.05 ? dx / d : 1, uz: d > 0.05 ? dz / d : 0, me, cop });
     };
@@ -2267,7 +2271,7 @@
     const one = function (v, i) {
       const a = v.a; if (a.dead || i > (phone ? 14 : 30)) return;
       if (v.d < R1) {
-        const k = 1 - Math.max(0, v.d - LR * 0.6) / Math.max(0.5, R1 - LR * 0.6), j = 0.85 + 0.3 * rng();
+        const k = Math.min(1, 1 - Math.max(0, v.d - LR * 0.6) / Math.max(0.5, R1 - LR * 0.6)), j = a._mob ? 0.45 + 0.7 * rng() : 0.85 + 0.3 * rng();
         if (!v.me) {
           const dmg = Math.round(60 * power * k * k * j) + 4;
           if (v.cop) { if (CBZ.cityHurtCop) CBZ.cityHurtCop(a, dmg, { fromX: x, fromZ: z, force: 2, fling: 0, byPlayer: byPlayer, cause: cause }); }
@@ -2291,6 +2295,16 @@
       if (v.me) { if (CBZ.audioDeafen) CBZ.audioDeafen(1 - 0.75 * v.d / R2); }
       else if (CBZ.cityDeafen) CBZ.cityDeafen(a, 7 + 9 * (1 - v.d / R2) + 3 * rng());
     };
+    /* AND BEYOND THAT NOBODY STANDS AND LOOKS ON. The guards on their posts (the brain that holds them there knows no fright)
+       stood ten metres behind the barrier with their hands at their sides, and somebody smiled. Everybody who sees or hears it:
+       down behind his arms at once, the nearer the longer, his face to it; then he goes on with what he has to do. */
+    const R3 = Math.min(140, R2 + 22 + R * 1.6), wince = function (a) {
+      if (!a || a.dead || !a.pos || a.inCar || a._mob || a.animal || a.ko > 0) return; const dx = a.pos.x - x, dz = a.pos.z - z, d = Math.hypot(dx, dz); if (d <= R2 || d > R3) return;
+      const k = 1 - (d - R2) / (R3 - R2), wait = d / 340 + 0.08 + 0.3 * rng(), long = 0.5 + 2.2 * k * (0.5 + 0.8 * rng());
+      const go = function () { if (a.dead || !a.pos) return; a.poseCower = Math.max(a.poseCower || 0, long); if (a.char && a.group && !a.staffPost) a.group.rotation.y = Math.atan2(-dx, -dz); if (B.hit && k > 0.45) { try { B.hit(a, { dir: { x: dx / d, z: dz / d }, force: 1.2 + 1.6 * k }); } catch (e) {} } };
+      WINCE.push({ t: wait, fn: go });
+    };
+    if (R > 5) { for (const p of CBZ.cityPeds || []) wince(p); for (const c of CBZ.cityCops || []) wince(c); }
     // (a phone takes a few of them a frame, the nearest first)
     const later = phone && CBZ.impact && CBZ.impact.later;
     for (let i = 0; i < L.length; i++) { const v = L[i], n = i; if (!later || i < 2 || CBZ.impact.later("dmg.living", function () { one(v, n); }) === false) one(v, n); }
@@ -2355,16 +2369,20 @@
       // street, at the rim of the deadly ring he is knocked off his legs
       const hitOf = function (v) {
         const d = Math.hypot(v.pos.x - x, v.pos.z - z) / Math.max(0.5, LR);
-        return { fromX: x, fromZ: z, force: force * (1.9 - 1.5 * Math.min(1, d)), fling: fling, byPlayer: byPlayer, cause: cause };
+        // (no two alike: a row of them at one height, like birds, is what one and the same push makes of a front rank)
+        const j = v._mob ? 0.35 + 0.75 * rng() : 1, up = v._mob ? 0.1 + 0.75 * rng() * rng() : 1;
+        return { fromX: x + (v._mob ? (rng() - 0.5) * 5 : 0), fromZ: z + (v._mob ? (rng() - 0.5) * 5 : 0), force: Math.min(v._mob ? 12 : 1e3, force * (1.9 - 1.5 * Math.min(1, d)) * j), fling: fling * up, byPlayer: byPlayer, cause: cause };
       };
-      const reached = function (v) { if (!v || v.dead || !v.pos) return false; const dx = v.pos.x - x, dz = v.pos.z - z; return dx * dx + dz * dz <= LR2; };
+      // (whoever stands in a crowd stands behind others: the crowd's own measure, entities/crowdstore.js lethalR)
+      const crowdR = CBZ.crowds && CBZ.crowds.lethalR ? Math.min(LR, CBZ.crowds.lethalR(R) * 1.25) : LR, LRm2 = crowdR * crowdR;
+      const reached = function (v) { if (!v || v.dead || !v.pos) return false; const dx = v.pos.x - x, dz = v.pos.z - z; return dx * dx + dz * dz <= (v._mob ? LRm2 : LR2); };
       if (!mob) {
         for (const p of (CBZ.cityPeds || []).slice()) if (reached(p) && CBZ.cityKillPed) CBZ.cityKillPed(p, hitOf(p), cause);
         for (const m of (CBZ.cityMedics || [])) if (reached(m) && CBZ.cityKillPed) CBZ.cityKillPed(m, hitOf(m), cause);
         for (const c of (CBZ.cityCops || [])) if (reached(c) && CBZ.cityHurtCop) CBZ.cityHurtCop(c, 9999, hitOf(c));
       } else {
         const vic = [];
-        for (const p of (CBZ.cityPeds || [])) { if (!p || p.dead || !p.pos) continue; const dx = p.pos.x - x, dz = p.pos.z - z; if (dx * dx + dz * dz <= LR2) vic.push([0, p]); }
+        for (const p of (CBZ.cityPeds || [])) if (reached(p)) vic.push([0, p]);
         for (const m of (CBZ.cityMedics || [])) { if (!m || m.dead || !m.pos) continue; const dx = m.pos.x - x, dz = m.pos.z - z; if (dx * dx + dz * dz <= LR2) vic.push([0, m]); }
         for (const c of (CBZ.cityCops || [])) { if (!c || c.dead || !c.pos) continue; const dx = c.pos.x - x, dz = c.pos.z - z; if (dx * dx + dz * dz <= LR2) vic.push([1, c]); }
         // (nearest his eye first: he goes in this frame, the rest one after another behind the fireball)

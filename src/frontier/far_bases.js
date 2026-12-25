@@ -61,7 +61,7 @@
       has:b=>body(b.x,b.z,b.yaw,vault((b.inner||b.w-6)+1,9.3,0,8),b.d-1,0x7d7a72,0x807d74,MOUTH),
       // (city/airport_kit.js P.tower as the field and the fort raise it: the house at its foot, the eight-sided shaft, the drum that widens under the cab, glass that leans out, the roof over it)
       tower:b=>{const h=b.h||24,y=b.yaw,C=0x8b8b83,D=0x4b4f52;box(b.x,b.z,y,11.7,9.7,0,7,D,C);box(b.x,b.z,y,12,10,7,7.3,D,D);
-        turned(b.x,b.z,y,[[3.15,7],[3,h-3.4]],C);turned(b.x,b.z,y,[[3,h-3.4],[3.7,h-.45]],C);box(b.x,b.z,y,8.9,8.9,h-.4,h+.9,C,C);
+        turned(b.x,b.z,y,[[4.5,7.3],[4.4,7.8],[3.2,8.8],[3,h-3.4]],C);turned(b.x,b.z,y,[[3,h-3.4],[3.7,h-.45]],C);box(b.x,b.z,y,8.9,8.9,h-.4,h+.9,C,C);
         cup(b.x,b.z,y,8.6,h+.9,9.8,h+3.4,0x4d5557);box(b.x,b.z,y,11.6,11.6,h+3.4,h+3.95,0x6d706e,D);box(b.x,b.z,y,2.6,2.6,h+3.95,h+5,0x9a9d9c,0x9a9d9c);},
       fuelfarm:b=>{const r=(b.r||6)-.3,h=(b.h||9)-.2;for(const t of b.tanks||[]){box(b.x+t[0],b.z+t[1],0,r*1.94,r*.8,0,h,0xc0c2bb,0xafb2aa);box(b.x+t[0],b.z+t[1],Math.PI/4,r*1.94,r*.8,0,h,0xc0c2bb,0xafb2aa);box(b.x+t[0],b.z+t[1],Math.PI/2,r*1.94,r*.8,0,h,0xc0c2bb,0xafb2aa);box(b.x+t[0],b.z+t[1],-Math.PI/4,r*1.94,r*.8,0,h,0xc0c2bb,0xafb2aa);}},
       building:b=>box(b.x,b.z,b.yaw,b.w-.9,b.d-.9,0,3.1*(b.storeys||1)+.2,0x464746,b.id==="hq"?0x474940:0x4d5046),

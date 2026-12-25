@@ -570,7 +570,8 @@
     }
     const id = how || (thrown ? (back ? "thrownBack" : "thrownFace") : back ? "fallBack" : "fallFace"), T = playOnce(r, id, at);
     S.posT[r] = CLOCK; S.turn[r] = 0;
-    if (thrown) { S.vx[r] = vx; S.vz[r] = vz; S.slideT[r] = at + T * 0.62; }
+    // (each at his own height and pace: how long he is in the air, how far he goes)
+    if (thrown) { const q = 0.72 + 0.7 * h01(r, seed, 25); S.rate[r] *= q; S.vx[r] = vx; S.vz[r] = vz; S.slideT[r] = at + T * 0.6 / q; }
     else if (sp > 1.5) { S.vx[r] = vx * 0.45; S.vz[r] = vz * 0.45; S.slideT[r] = at + T * 0.6; }      // (as a man falls who was running)
     else { S.vx[r] = S.vz[r] = 0; S.slideT[r] = 0; }
   }
@@ -828,6 +829,7 @@
      the owner's "realistic lethality"); past it the dead thin out to the rim
      and the hurt carry on to 1.8 R. Everyone alive out to 5 R (30..260 m)
      runs. o: cause, byPlayer, by, place. */
+  function lethalR(R, charge) { return 1.1 + 2.1 * Math.cbrt(charge > 0 ? charge : Math.pow(R / 9.5, 3)); }
   function blast(x, z, R, power, o) {
     o = o || {};
     if (R > 0 && live > 0 && CBZ.crowdRest && CBZ.crowdRest.wake && !/nuclear/.test(o.cause || "")) CBZ.crowdRest.wake(x, z, Math.min(60, (1.1 + 0.221 * R) * 3.4));      // (those who only stand behind, city/crowd_rest.js: they are people now)
@@ -839,7 +841,7 @@
        charge (o.charge kg, or what a fireball of R comes from), and its splinters stop in the first who stand in their way:
        LR, dead or dying (a grenade 2.4 m, a mortar round 3.5, a 227 kg bomb 11); to twice that dead and hurt, thinning out; to 3.4 LR
        thrown down, and up again. Everybody else runs. */
-    const W = o.charge > 0 ? +o.charge : Math.pow(R / 9.5, 3), LR = 1.1 + 2.1 * Math.cbrt(W), HR = LR * 2.1, KR = LR * 3.4, HR2 = KR * KR, salt = SEQ++;
+    const LR = lethalR(R, o.charge), HR = LR * 2.1, KR = LR * 3.4, HR2 = KR * KR, salt = SEQ++;
     const evAt = { byPlayer: !!o.byPlayer, by: o.by || null, place: o.place || null, fromX: x, fromZ: z, x: x, z: z, delay: 0, thrown: 0 };
     const ev = function (d) { evAt.delay = d / 420; evAt.thrown = d < HR ? (o.thrown || Math.min(11, 4 + LR * 0.55)) * (1 - 0.75 * d / HR) * (0.25 + 1.05 * h01(salt, (d * 977) | 0, 3)) : 0; return evAt; };
     let dead = 0, hurt = 0;
@@ -1659,7 +1661,7 @@
       const fovNow = CBZ.camera && CBZ.camera.fov ? CBZ.camera.fov : 60;
       const fovJump = G.cutFov ? Math.abs(fovNow - G.cutFov) > 4 : false;
       const moving = G.own || G.moving || anyActive(G);
-      const want = G.beat ? !CBZ.crowdGPU.beat || CBZ.crowdGPU.beat() || fovJump : fovJump || G.dirty && age > 0.05 || (moving && age >= G.cutDt - 0.02) || (moved > 2.5 && age > 0.2) || (moved > 0.5 && age > 0.6) || age > 2;
+      const want = moved > 8 ? true : G.beat ? !CBZ.crowdGPU.beat || CBZ.crowdGPU.beat() || fovJump : fovJump || G.dirty && age > 0.05 || (moving && age >= G.cutDt - 0.02) || (moved > 2.5 && age > 0.2) || (moved > 0.5 && age > 0.6) || age > 2;
       if (!want) continue;
       if (G.rows.length > budget && did > 0 && age < 0.6 && !G.beat) continue;
       budget -= G.rows.length; did++;
@@ -1746,7 +1748,7 @@
     footprint: function (c, out) { return c && c.pos ? footprint(c, out || {}) : null; },
     crush: crush, ahead: ahead, near: near,
     // the hand-over: a struck row as a real body (null = the store resolves it)
-    knock: knock, realize: realize, comeBack: comeBack, roundOnPed: roundOnPed, lastShotPed: function () { return shotPed; },
+    lethalR: lethalR, knock: knock, realize: realize, comeBack: comeBack, roundOnPed: roundOnPed, lastShotPed: function () { return shotPed; },
     kill: function (r, cause, o) { return casualty(r, DEAD, cause || "violence", o || {}); },
     hurt: function (r, cause, o) { return casualty(r, HURT, cause || "violence", o || {}); },
     life: function (r) { return S.life[r]; },
