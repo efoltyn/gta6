@@ -499,12 +499,13 @@
         const b = E.hp(.42, -.33), st = []; for (let i = 0; i < 4; i++) { const t = i / 3; st.push({ c: [b[0] - .02 * t * W, b[1] - t * (bull ? .15 : .08) * W, 0], ru: .022 * W * (1 - t * .5), rd: .022 * W * (1 - t * .5), w: .012 * W, wts: [B.jaw, 1], tag: 0x35261b }); }
         E.runs.bell = run("beard", st, { S: 5, n: 1, farS: 4, far: [0, 3], capB: 1 });
         if (bull) for (const s of [-1, 1]) {
-          // the palm: a broad bowl, its edge in points
+          // the palm: a broad bowl, its edge in points; 1.7 m across the two on a grown bull (Walker's: 1.4 to 2)
+          const PALM = [[-.03, .14, .42, .08], [-.06, .19, .62, .18], [-.12, .26, .83, .27], [-.21, .37, 1.03, .29], [-.31, .5, 1.19, .23], [-.39, .62, 1.28, .1]];
           const H = E.hl, p = function (f, u, o) { return E.hp(.05 + f, .02 + u, s * (.1 + o)); }, w = [B.head, 1], col = 0x8a6a48;
-          E.runs["stem" + s] = run("rack", [{ c: p(0, 0, 0), r: .055 * H }, { c: p(-.04, .1, .35), r: .05 * H }, { c: p(-.08, .25, .62), r: .05 * H }].map(function (q) { q.wts = w; q.tag = col; return q; }), { S: 6, farS: 4, far: [0, 2], capA: false, up: [0, 1, 0] });
-          E.runs["palm" + s] = run("rack", [[-.05, .22, .6, .1], [-.1, .3, .85, .27], [-.2, .4, 1.15, .42], [-.34, .54, 1.45, .46], [-.5, .72, 1.7, .36], [-.62, .88, 1.85, .14]].map(function (q, i) { return { c: p(q[0], q[1], q[2]), ru: q[3] * H, rd: q[3] * H, w: .03 * H, wts: w, tag: Math.floor(mix(col, 0xcbb48e, i / 7)) }; }), { S: 8, n: 1, farS: 4, far: [0, 2, 3, 5], capA: .3, capB: .3, face: [1, -.12, 0], flatCap: true });
+          E.runs["stem" + s] = run("rack", [{ c: p(0, 0, 0), r: .055 * H }, { c: p(-.04, .08, .24), r: .05 * H }, { c: p(-.08, .19, .43), r: .048 * H }].map(function (q) { q.wts = w; q.tag = col; return q; }), { S: 6, farS: 4, far: [0, 2], capA: false, up: [0, 1, 0] });
+          E.runs["palm" + s] = run("rack", PALM.map(function (q, i) { return { c: p(q[0], q[1], q[2]), ru: q[3] * H, rd: q[3] * H, w: .03 * H, wts: w, tag: Math.floor(mix(col, 0xcbb48e, i / 7)) }; }), { S: 8, n: 1, farS: 4, far: [0, 2, 3, 5], capA: .3, capB: .3, face: [1, -.12, 0], flatCap: true });
           // points along the front edge and round the end of it
-          const Q = [[-.05, .22, .6, .1], [-.1, .3, .85, .27], [-.2, .4, 1.15, .42], [-.34, .54, 1.45, .46], [-.5, .72, 1.7, .36], [-.62, .88, 1.85, .14]];
+          const Q = PALM;
           [[.6, 1, .3, .1], [1.3, 1, .35, .1], [2.1, 1, .35, .3], [3, .95, .3, .6], [3.9, .85, .25, .9], [4.8, .3, .25, 1.1], [4.4, -.7, .22, .8]].forEach(function (t, i) {
             const k = Math.min(4, Math.floor(t[0])), f = t[0] - k, q = [0, 1, 2, 3].map(function (c) { return lerp(Q[k][c], Q[k + 1][c], f); }), a = p(q[0], q[1], q[2]), L = (t[2] + (i < 2 ? .15 : 0)) * H;
             a[0] += q[3] * t[1] * .86 * H; a[1] -= q[3] * t[1] * .1 * H; const dx = t[1], du = .25 + .45 * t[3], dz = .9 * t[3], l = Math.hypot(dx, du, dz), d = [(E.ax[0] * dx + E.up[0] * du) / l, (E.ax[1] * dx + E.up[1] * du) / l, s * dz / l];

@@ -2042,7 +2042,8 @@
     }
     if (any) return walkK * Av * Math.min(1, comp) - (1 - walkK) * Ac * Math.min(1, comp);
     const ts = tauMin / Math.max(0.3, f), ls = lamMin / Math.max(0.3, f);
-    return 0.5 * G0 * ts * ls / sc;
+    const Tf = (1 - duty) / Math.max(0.3, f), q = Tf > 0.24 ? 0.24 / Tf : 1;       // (no longer in the air than a real one)
+    return 0.5 * G0 * ts * ls * q * q / sc;
   }
   const FRONT = [0, 1], HIND = [2, 3];
   function pose(rig, dt, c) {

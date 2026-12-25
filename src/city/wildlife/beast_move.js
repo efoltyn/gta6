@@ -232,7 +232,8 @@
     const M = G.mix, d = M.duty; let c = 0, any = 0, t1 = 9, t2 = 9;
     for (let k = 0; k < 2; k++) { const p = frac(G.phase + M.off[k ? b : a]); if (p < d) { any = 1; c += sin(PI * p / d); } else { t1 = min(t1, p - d); t2 = min(t2, 1 - p); } }
     if (any) { c = min(1, c); return walk * Av * c - (1 - walk) * Ac * c; }
-    return .5 * G0 * (t1 / max(.3, f)) * (t2 / max(.3, f)) / sc;
+    // (never longer off the ground than a real one, also when it stops out of a gallop and the beat is slow for a moment)
+    const T = (1 - d) / max(.3, f), q = T > .26 ? .26 / T : 1; return .5 * G0 * (t1 / max(.3, f)) * (t2 / max(.3, f)) * q * q / sc;
   }
   const _g = {}; let gFn = null, gS = 1, gY = 0;
   _g.f = function (x, z) { const y = gFn(x * gS, z * gS); return y == null || !isFinite(y) ? null : y / gS; };
@@ -286,7 +287,7 @@
     // lying: the trunk goes down on its breast
     const LY = lyingAt(D); yF = lerp(yF, LY.F + st.gF, lF); yH = lerp(yH, LY.H + st.gH, lH);
     // legs that would not reach pull the trunk down
-    if (lk < .5 && mv + abs(yF - yH) > .01) { const need = reach(rig, st, yF, yH); st.pull = ease(st.pull || 0, need, need > (st.pull || 0) ? 14 : 1.2, dt); yF -= st.pull; yH -= st.pull; } else st.pull = ease(st.pull || 0, 0, 8, dt);
+    if (lk < .5 && (mv + abs(yF - yH) > .01 || st.pull > .002)) { const need = reach(rig, st, yF, yH); st.pull = ease(st.pull || 0, need, need > (st.pull || 0) ? 14 : 1.2, dt); yF -= st.pull; yH -= st.pull; } else { st.pull = ease(st.pull || 0, 0, 8, dt); yF -= st.pull; yH -= st.pull; }
     const pitch = atan2(yF - yH, Lb), rear = st.rear;
     st.lean = ease(st.lean, clamp(Math.atan(v * sc * st.turn / G0), -.42, .42) * mv, 8, dt);
     const roll = st.lean + .03 * sway * shp + .02 * st.shift * (1 - lk) + st.shake * 1 + .1 * st.fl * st.flS, bendY = clamp(-st.turn * .16, -.32, .32) * (1 - lk);
@@ -538,6 +539,7 @@
     const w = ss(0, .42, p), hit = ss(.38, .52, p), off = ss(.6, 1, p), e = w * (1 - off);
     if (style === "gore" || style === "ram") { c.gore = w * (1 - hit * .75) * (1 - off); c.toss = hit * (1 - off) * (style === "ram" ? .3 : 1); }
     else if (style === "stomp") { c.rear = w * (1 - hit); c.paw = 2; c.pawT = hit; c.angry = 1; }
+    else if (style === "maul" && (D.gait === "bear" || D.gait === "ape")) { c.swat = { k: p * .98, s: (st.sws || 1) > 0 ? 1 : -1, low: 0 }; c.rear = .22 * w * (1 - hit); c.gape = .6 * e; c.angry = 1; }      // (a blow with the paw, at a man too)
     else if (style === "maul") { c.rear = .62 * w * (1 - .6 * hit) * (1 - off); c.paw = (st.sws || 1) > 0 ? 1 : -1; c.pawT = ss(.2, .6, p); c.gape = e; }
     else if (style === "pounce") { c.crouch = w * (1 - hit); c.rear = .4 * hit * (1 - off); c.paw = 2; c.pawT = ss(.35, .7, p); c.gape = hit * (1 - off); }
     else if (style && style.slice(0, 3) === "ape") {
@@ -691,7 +693,7 @@
   }
   const _q = new THREE.Quaternion(), _v = new THREE.Vector3();
   // from his side onto his breast, and up from there
-  function rise(rig, g, st) { const r = g.rotation.x, m = rig.mesh.position; rig.up = { t: 0, r: Math.atan2(sin(r), cos(r)), p: g.rotation.z, x: m.x, y: m.y, z: m.z }; rig.fall = null; rig.limp = false; st.px = null; st.lF = st.lH = 1; st.lay = true; }
+  function rise(rig, g, st) { const r = g.rotation.x, m = rig.mesh.position, L = lyingAt(rig.D); rig.up = { t: 0, r: Math.atan2(sin(r), cos(r)), p: g.rotation.z, x: m.x, y: m.y - (L.F + L.H) / 2 * rig.mesh.scale.x, z: m.z }; rig.fall = null; rig.limp = false; st.px = null; st.lF = st.lH = 1; st.lay = true; }
   function stand(rig) { rig.limp = false; rig.mesh.position.set(0, 0, 0); rig.st.px = null; }
   /* THE FALL (systems/quadruped_ragdoll.js hands every beast's death here). The
      legs give way under him, first those nearest the hit; he goes over his feet
