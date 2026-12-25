@@ -97,7 +97,7 @@
     tablet: { d0: 7, d1: 26, d2: 48, d3: 110, cap1: 80, cap2: 220 },
     phone: { d0: 4, d1: 8, d2: 24, d3: 62, cap1: 36, cap2: 110 },
   };
-  const PX_MID = 78, PX_TINY = 34;       // under so many points of the screen from head to foot he is the mid body, the tiny one
+  const PX_MID = 78, PX_TINY = DEVICE === "phone" ? 46 : 34;       // under so many points of the screen from head to foot he is the mid body, the tiny one
   const NL = 5, SHADOW = 3;               // meshes a body: near, light, thin, mid, tiny; the one that casts his shadow
   const TIER = TIERS[DEVICE] || TIERS.desktop;
   const BIN = 1.0, NBIN = 640;            // distance bins for the counting sort (m)
@@ -1121,12 +1121,13 @@
         else {
           // (one allowance for both near ones; he keeps the better form a little farther than he got it)
           // behind the heads before him: the mid body is enough for the bit of him one might see
+          const q = d / Math.max(0.5, sscale[i]);                                    // (somebody drawn three times as large, on the war's map, is seen like one three times as near)
           const behind = veil && d < d2Lim * 1.6 && STANDS[Cl.id] === 1 ? veil(dx, dz, d, sy[i] - cy) : 0, near = was === 1 || was === 2;
           if (behind === 1) f = 4;
-          else if (d * (near ? 0.94 : 1) < d1Lim && own1[body] < lim1) { f = d * (was === 1 ? 0.92 : 1) < d0Lim ? 1 : 2; own1[body]++; }
+          else if (q * (near ? 0.94 : 1) < d1Lim && own1[body] < lim1) { f = q * (was === 1 ? 0.92 : 1) < d0Lim ? 1 : 2; own1[body]++; }
           // (one allowance for the whole thin ones and the upper halves)
-          else if ((d * (near || was === 3 ? 0.95 : 1) < d2Lim || behind === 2 && busts && d < d2Lim * 1.6) && own2[body] < lim2) { f = 3; up = behind === 2; own2[body]++; }
-          else f = d * (was && was < 5 ? 0.95 : 1) < d3Lim ? 4 : 5;
+          else if ((q * (near || was === 3 ? 0.95 : 1) < d2Lim || behind === 2 && busts && q < d2Lim * 1.6) && own2[body] < lim2) { f = 3; up = behind === 2; own2[body]++; }
+          else f = q * (was && was < 5 ? 0.95 : 1) < d3Lim ? 4 : 5;
         }
         let fade = 0;
         if (key >= 0) {

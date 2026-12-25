@@ -2056,6 +2056,7 @@
     const ped = R.ped;
     if (!ped) return;
     ped.moveOrder = null;
+    if (ped._mobPose) { ped._mobPose = null; if (ped.char && CBZ.setCharPose) { try { CBZ.setCharPose(ped.char, "stand"); } catch (e) {} } }
     if (ped._mobCover) { ped._mobCover = false; if (ped.char && CBZ.setCharPose) { try { CBZ.setCharPose(ped.char, "stand"); } catch (e) {} } }
     if (ped.dead) return;            // a body stays where it fell
     if (R.cop) {
@@ -2118,6 +2119,13 @@
       if (cov && (ped._pubProp || ped._mobShield)) dropHeldProp(ped, null);
       ped._mobCover = cov;
       try { CBZ.setCharPose(ped.char, cov ? "coverHead" : "stand"); } catch (e) {}
+    }
+    // ...and what those round him do with their arms he does too: leaning into the backs before him, an arm out at the others
+    // (free hands only; the pose goes when the reason goes)
+    if (ped.char && CBZ.setCharPose && !cov) {
+      const u = h01(i, (m.t / 6 + h01(i, 2, 147) * 6) | 0, 148), free = !busy && aside[i] === 0 && !ped._pubProp && !holds(arole[i]) && arole[i] !== ROLE.leader && aact[i] !== ACT.flee;
+      const want = !free ? null : m.bar && m.press > 0.3 && m.stage === "confront" ? (h01(i, 6, 149) < 0.75 ? "pubPush" : "pubJeer") : m.clash ? (u < 0.4 ? "pubJeer" : u < 0.65 ? "pubFist" : null) : null;
+      if (want !== (ped._mobPose || null)) { ped._mobPose = want; try { CBZ.setCharPose(ped.char, want || "stand"); } catch (e) {} }
     }
     // If the rig's own brain is running/fighting/reacting, yield moveOrder so
     // peds.js + pedNav + contextSteer steer cleanly around walls and crowds.
