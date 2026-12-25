@@ -1266,6 +1266,7 @@
     bikerack: { kind: "metal",   need: 0.6,  pieces: 6 },
     propane:  { kind: "metal",   need: 0.5,  pieces: 10 },
     shelter:  { kind: "metal",   need: 0.55, pieces: 14 },
+    tent:     { kind: "wood",    need: 0.14, pieces: 4, carBreak: true },
   };
   // world/street_furniture.js's instanced batches (CBZ.detailKit). Dumpsters
   // are a tonne of steel and sign posts carry their faces in a separate sheet
@@ -1569,6 +1570,32 @@
     try { D.chips(b.x, y + h, b.z, { kind: "wood", color: 0xc4a274, count: Math.round(16 * H), power: 1.1, dir: { x: dir.x, y: 0.5, z: dir.z }, dust: false, owner: "street-props" }); } catch (e) {}
   }
   let _tornM = null; function tornM() { if (!_tornM) { _tornM = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }); _tornM._shared = true; } return _tornM; }
+  /* A TENT IN A BLAST is cloth on poles: far off it goes down on its side where it stands, near by it is torn off its pegs,
+     goes up in the air turning over, and comes down as a heap of cloth. What was in it lies there in the open. */
+  const cloths = [], TENT_NOTE = 24;
+  function tentDown(b, dir, f) {
+    const D = CBZ.debris, T = b.parts.find((p) => p.role === "main"); if (!T || !T.m.geometry) return;
+    const g = T.m.geometry.clone(), P = g.attributes.position, P0 = P.array.slice(), top = P0.reduce((m, v, i) => i % 3 === 1 ? Math.max(m, v) : m, 0.5);
+    const m = new THREE.Mesh(g, T.m.material); m.name = "tent-down"; m.castShadow = m.receiveShadow = true; b.g.updateWorldMatrix(true, false); b.g.matrixWorld.decompose(m.position, m.quaternion, m.scale); (b.g.parent || CBZ.scene).add(m);
+    const e = new THREE.Vector3(dir.x, 0, dir.z).applyQuaternion(m.quaternion.clone().invert()), off = f > 0.55;
+    cloths.push({ m: m, P0: P0, top: top, ex: e.x, ez: e.z, t: 0, y: m.position.y, vx: off ? dir.x * (2.5 + 5 * f) : 0, vz: off ? dir.z * (2.5 + 5 * f) : 0, vy: off ? 2.5 + 2.4 * Math.min(2, f) : 0, w: off ? (Math.random() - 0.5) * 5 : 0, s: Math.random() * 9, T: off ? 1.5 : 0.8 });
+    const keep = tempOf(b, "keep"), KW = keep && wholeSource(keep); if (KW) try { D.adopt(KW, { owner: "street-props" }); } catch (x) {}
+    if (cloths.length > TENT_NOTE) cloths.shift();
+  }
+  function stepCloths(dt) {
+    for (let i = cloths.length - 1; i >= 0; i--) {
+      const c = cloths[i], m = c.m; if (!m.parent) { cloths.splice(i, 1); continue; }
+      c.t += dt;
+      if (c.vy || m.position.y > c.y) { c.vy -= 9 * dt; const k = Math.exp(-1.1 * dt); c.vx *= k; c.vz *= k; c.vy *= Math.exp(-0.7 * dt); m.position.x += c.vx * dt; m.position.z += c.vz * dt; m.position.y += c.vy * dt; m.rotation.y += c.w * dt; let g = c.y; try { g = CBZ.floorAt ? +CBZ.floorAt(m.position.x, m.position.z, c.y + 1) : g; } catch (e) {} if (!isFinite(g)) g = c.y; if (m.position.y <= g && c.vy < 0) { m.position.y = g; c.vy = 0; c.vx = c.vz = c.w = 0; c.y = g; } else c.y = Math.min(c.y, m.position.y); }
+      const u = Math.min(1, c.t / c.T), k = u * u * (3 - 2 * u), fl = (1 - u) * 0.12, P = m.geometry.attributes.position, A = P.array, B = c.P0;
+      for (let j = 0; j < B.length; j += 3) {
+        const x = B[j], y = B[j + 1], z = B[j + 2], n = Math.sin(x * 5.1 + c.s) * Math.cos(z * 6.3 + c.s * 2), r = Math.sin(x * 9 + z * 7 + c.t * 17) * fl * y;
+        A[j] = x * (1 - 0.18 * k * (0.5 + 0.5 * n)) + c.ex * y * 0.85 * k + r; A[j + 1] = y * (1 - k) + k * (0.03 + 0.13 * Math.max(0, n) + 0.05 * y); A[j + 2] = z * (1 - 0.18 * k) + c.ez * y * 0.85 * k + r;
+      }
+      P.needsUpdate = true;
+      if (u >= 1 && !c.vy) { m.geometry.computeVertexNormals(); m.geometry.computeBoundingSphere(); m.updateMatrixWorld(true); cloths.splice(i, 1); if (CBZ.debris && CBZ.debris.bake) try { CBZ.debris.bake(m, { owner: "street-props", kind: "wood" }); } catch (e) {} }
+    }
+  }
   /* BREAK ONE PROP. at = impact point, dir = push (x,z; y lifts), f = the
      effective force at the prop (already over its need). Returns true when it
      actually came apart. */
@@ -1606,6 +1633,7 @@
     try {
       if (!pieces) { /* nothing to make */ }
       else if (b.type === "tree" && o.blast) blastTree(b, at, push, f);
+      else if (b.type === "tent") tentDown(b, push, f);
       else if (T0.whole) {
         // heavy iron: it shears off its bolts in one piece, thrown along the blast
         const T = tempOf(b, "main"), W = T && wholeSource(T);
@@ -1777,6 +1805,7 @@
   // one always-driver animates tips + geysers; idles to a length check when quiet
   if (CBZ.onAlways) CBZ.onAlways(7.8, function (dt) {
     if (falls.length) stepFalls(Math.min(dt, 0.05));
+    if (cloths.length) stepCloths(Math.min(dt, 0.05));
     if (!knocks.length && !geysers.length && !drops.length) return;
     // knock-overs: eased tip + slide (+ a hop for the cones)
     for (let i = knocks.length - 1; i >= 0; i--) {
@@ -4715,6 +4744,8 @@
           const tm = new THREE.Mesh(KTc.tarp, CBZ.streetHW.hardwareMaterial(false)); tm.castShadow = true; tent.add(tm);
           const gm = new THREE.Mesh(KT.gear, CBZ.streetHW.hardwareMaterial(false)); gm.castShadow = true; tent.add(gm);
           root.add(tent);
+          const col = solidCollider(p.x, p.z, 0.8, tent); breakable(tent, "tent", p.x, p.z, { cols: [col], keep: [gm] });
+          continue;
         } else {
           tent = new THREE.Mesh(tentG, tarpM);
           tent.position.set(p.x, GY, p.z); tent.rotation.y = tyaw;
