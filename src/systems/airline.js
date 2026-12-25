@@ -556,6 +556,7 @@ defs = [0, 1, 2, 3, 4, 5].map(function (i) { return { loop: i % 2 ? [A[1].id, A[
   function fall(s, dt) {
     const P = s.grp.position, bx = P.x, by = P.y, bz = P.z, f = fwd(s.grp.rotation.y); s.t += dt; s.vy -= G * 0.85 * dt; s.spd = Math.max(30, s.spd - 2.5 * dt);
     P.x += f.x * s.spd * dt; P.z += f.z * s.spd * dt; P.y += s.vy * dt; s.pitch = Math.max(-1.1, s.pitch - dt * 0.3); s.bank += s.roll * dt; if (Math.abs(s.roll) > 0.2 && Math.abs(s.roll) < 1.35) s.roll *= 1 + 0.4 * dt; s.grp.rotation.z = s.pitch; s.grp.rotation.x = s.bank;
+    if (CBZ.airFire && CBZ.airFire.ahead) { const d = airDims(s); CBZ.airFire.ahead(s, P, f.x * s.spd, s.vy, f.z * s.spd, d.span, d.fuselage, dt); }
     if ((s.smoke -= dt) <= 0 && CBZ.cityCrashSmoke) { s.smoke = 0.08; try { CBZ.cityCrashSmoke(P.x, P.y + 2, P.z); } catch (e) {} }
     if (CBZ.cabinRider && CBZ.cabinRider(s.rec)) { s.playerAboard = true; CBZ.cabinCarry(s.rec, P.x - bx, P.y - by, P.z - bz); }
     const AS = CBZ.airspace; if (AS && AS.sweepAirframe) { const d = airDims(s), c = d.height * 0.35; _sa.x = bx; _sa.y = by + c; _sa.z = bz; _sb.x = P.x; _sb.y = P.y + c; _sb.z = P.z; let h = null; try { h = AS.sweepAirframe(_sa, _sb, d); } catch (e) { h = null; } if (h) { crash(s, h); return true; } }
