@@ -2300,17 +2300,20 @@
     /* AND BEYOND THAT NOBODY STANDS AND LOOKS ON. The guards on their posts (the brain that holds them there knows no fright)
        stood ten metres behind the barrier with their hands at their sides, and somebody smiled. Everybody who sees or hears it:
        down behind his arms at once, the nearer the longer, his face to it; then he goes on with what he has to do. */
-    const R3 = Math.min(140, R2 + 22 + R * 1.6), wince = function (a) {
-      if (!a || a.dead || !a.pos || a.inCar || a._mob || a.animal || a.ko > 0) return; const dx = a.pos.x - x, dz = a.pos.z - z, d = Math.hypot(dx, dz); if (d <= R2 || d > R3) return;
-      const k = 1 - (d - R2) / (R3 - R2), wait = d / 340 + 0.08 + 0.3 * rng(), long = 0.5 + 2.2 * k * (0.5 + 0.8 * rng());
-      const go = function () { if (a.dead || !a.pos) return; a.poseCower = Math.max(a.poseCower || 0, long); if (a.char && a.group && !a.staffPost) a.group.rotation.y = Math.atan2(-dx, -dz); if (B.hit && k > 0.45) { try { B.hit(a, { dir: { x: dx / d, z: dz / d }, force: 1.2 + 1.6 * k }); } catch (e) {} } };
-      WINCE.push({ t: wait, fn: go });
-    };
-    if (R > 5) { for (const p of CBZ.cityPeds || []) wince(p); for (const c of CBZ.cityCops || []) wince(c); }
+    if (R > 5) CBZ.cityWince(x, z, R2, Math.min(140, R2 + 22 + R * 1.6));
     // (a phone takes a few of them a frame, the nearest first)
     const later = phone && CBZ.impact && CBZ.impact.later;
     for (let i = 0; i < L.length; i++) { const v = L[i], n = i; if (!later || i < 2 || CBZ.impact.later("dmg.living", function () { one(v, n); }) === false) one(v, n); }
   }
+  // everybody between R2 and R3 metres of it ducks when the sound is with him (above). secs: how long at the most (2)
+  CBZ.cityWince = function (x, z, R2, R3, secs) {
+    const B = CBZ.body || {}, m = (secs || 2.2) / 2.2, wince = function (a) {
+      if (!a || a.dead || !a.pos || a.inCar || a._mob || a.animal || a.ko > 0) return; const dx = a.pos.x - x, dz = a.pos.z - z, d = Math.hypot(dx, dz); if (d <= R2 || d > R3) return;
+      const k = 1 - (d - R2) / (R3 - R2), wait = d / 340 + 0.08 + 0.3 * rng(), long = (0.5 + 2.2 * k * (0.5 + 0.8 * rng())) * m;
+      WINCE.push({ t: wait, fn: function () { if (a.dead || !a.pos) return; a.poseCower = Math.max(a.poseCower || 0, long); if (a.char && a.group && !a.staffPost) a.group.rotation.y = Math.atan2(-dx, -dz); if (B.hit && k > 0.45) { try { B.hit(a, { dir: { x: dx / d, z: dz / d }, force: 1.2 + 1.6 * k }); } catch (e) {} } } });
+    };
+    for (const p of CBZ.cityPeds || []) wince(p); for (const c of CBZ.cityCops || []) wince(c);
+  };
   function applyBlastDamage(x, z, R, power, byPlayer, force, fling, cause, y) {
     force = force == null ? 9 : force; fling = fling == null ? 6 : fling;
     cause = cause || "explosion";
