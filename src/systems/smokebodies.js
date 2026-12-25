@@ -92,7 +92,7 @@
     r.hx = r.hz = q.R * (1 + 0.5 * old); r.hy = q.H * (1 + 0.35 * old); r.x = q.x; r.z = q.z; r.y = q.gy + r.hy * 0.08;
     r.k = q.k * sm(0, 1.2, t) * (0.72 * Math.exp(-t / q.T1) + 0.28 * Math.exp(-t / q.T2)) * (1 - sm(q.T2 * 2.4, q.T2 * 3.2, t));
     r.edge = 0.3 + 0.75 * sm(6, q.T1 * 2, t); r.rag = 1.3 - 0.4 * old; r.leak = 0.1 + 0.35 * old;
-    drift(r, dt, W.s * 0.45, 0.4 + 2.2 * Math.exp(-t / q.tau)); open(r, 0.9);
+    drift(r, dt, W.s * 0.45, 0.4 + 2.2 * Math.exp(-t / q.tau)); open(r, 0.95); r.sun = 0.7;
     if (t > q.T2 * 3.2) end(b);
   }
   function fall(o) {
@@ -252,7 +252,7 @@
   // ------------------------------------------------------------------ the clock
   let ms = 0;
   function step(dt) {
-    if (!(dt > 0)) return; dt = Math.min(dt, 0.1); const t0 = performance.now(); wind();
+    if (!(dt > 0)) return; dt = Math.min(dt, 0.1); const t0 = performance.now(); wind(); if (LIVE.length || ROOMS.size) A.light();
     for (let i = LIVE.length - 1; i >= 0; i--) { const b = LIVE[i]; b.t += dt; b.step(b, dt); }
     storeys(dt); ROOMS.forEach((q) => { if (q.burst && q.t > q.spare) { q.toK = 0; q.burst = false; } roomStep(q, dt); });
     reek(dt); woods(dt); ashStep(dt); hold(dt); lamps(); ms += (performance.now() - t0 - ms) * 0.05;

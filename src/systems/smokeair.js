@@ -113,8 +113,8 @@ vec4 cbzSmokeOn( vec3 v ) {
           den *= 0.74 + 0.52 * mix( 0.5, min( 1.0, 0.75 * abs( cbzSg( ( w - O.xyz ) * 1.35 + n * 3.0 ) ) ), 1.0 / ( 1.0 + 0.04 * tm * tm ) );
           float b = dot( q, e ) * ea, way = -b + sqrt( max( b * b - ( r2 - 1.0 ) * ea, 0.0 ) ), od = way * B.w * 0.55;
           float lump = clamp( 0.66 + ( n - ( T > 0.2 ? cbzSb( nq + L * 0.5 ) : 0.5 ) ) * 1.25, 0.2, 1.2 );
-          if ( A.w > 1.5 ) { amb *= 0.8 + 0.4 * n; } else { day *= lump * ( exp( -od ) * ph + lum * lum * 0.8 / ( 1.0 + 0.22 * od ) );
-          float dn = min( max( 0.0, ( 0.7 - q.y ) * B.y ) * 0.5, max( 0.0, 1.0 - sqrt( r2 ) ) * min( B.x, min( B.y * 1.6, B.z ) ) * 1.1 ) * B.w; amb *= ( 0.35 + 0.65 * lump ) * mix( 1.0 / ( 1.0 + dn ), 1.0 / ( 1.0 + 0.16 * dn ), lum ); }
+          if ( A.w > 1.5 ) { amb *= 0.8 + 0.4 * n; } else { day *= lump * ( exp( -od ) * ph + ( lum * lum * 0.5 + lum * 0.24 ) / ( 1.0 + 0.22 * od ) );
+          float dn = min( max( 0.0, ( 0.7 - q.y ) * B.y ) * 0.5, max( 0.0, 1.0 - sqrt( r2 ) ) * min( B.x, min( B.y * 1.6, B.z ) ) * 1.1 ) * B.w; amb *= ( 0.35 + 0.65 * lump ) * mix( 1.0 / ( 1.0 + dn ), 1.0 / ( 1.0 + 0.16 * dn ), sqrt( lum ) ); }
         }
         if ( H1.w > 0.0 ) { vec2 h = w.xz - H0.xy; h = abs( vec2( H1.x * h.x - H1.y * h.y, H1.y * h.x + H1.x * h.y ) ) - H0.zw; if ( max( h.x, h.y ) < 0.0 && w.y < H1.z ) { den *= C.z; day *= 0.15; } }
       }
