@@ -277,6 +277,37 @@
     } catch (e) {}
   }
 
+  /* CHILDREN ARE OUT OF A BLAST'S REACH. The one rule, for every blast there is (city/crashfx.js applyBlastDamage asks for it):
+     a child who is anywhere near RUNS, he does not kneel there in the picture, and whoever he is with runs with him. And
+     where it is dangerous already (a blast in the last minute and a half, or he is wanted) they are led away before the next
+     one: once a second whoever has a child along near there goes, so none is standing about when it comes. */
+  let hotX = 0, hotZ = 0, hotT = -1e9, ledT = 0;
+  function childrenAway(x, z, r, calm) {
+    const L = CBZ.cityPeds; if (!L || !on()) return 0;
+    let n = 0;
+    for (let i = 0; i < L.length; i++) {
+      const p = L[i];
+      if (!p || p.dead || !p.pos || p.inCar || p._parked || p.controlled || Math.abs(p.pos.x - x) > r || Math.abs(p.pos.z - z) > r || !isProtectedActor(p)) continue;
+      if (Math.hypot(p.pos.x - x, p.pos.z - z) > r) continue;
+      n++;
+      for (const q of [p, p.guardian || p._kidGuard]) {
+        if (!q || q.dead || !q.pos || q.isPlayer || q.ko > 0) continue;
+        q.poseCower = 0; q.surrender = false;
+        if (q.state === "flee" && CBZ.now < (q._fleeTill || 0)) continue;
+        q.alarmed = Math.max(q.alarmed || 0, calm ? 3 : 7); if (!calm) q.fear = Math.min(7, (q.fear || 0) + 4);
+        try { if (CBZ.cityFleeFrom) CBZ.cityFleeFrom(q, x, z); } catch (e) {}
+      }
+    }
+    return n;
+  }
+  CBZ.childrenAway = function (x, z, r) { hotX = x; hotZ = z; hotT = CBZ.now || 0; return childrenAway(x, z, Math.max(35, r || 0), false); };
+  if (CBZ.onUpdate) CBZ.onUpdate(34.92, function (dt) {
+    if ((ledT -= dt) > 0) return; ledT = 1;
+    const g = CBZ.game; if (!g || g.mode !== "city" && g.mode !== "frontier") return;
+    if ((CBZ.now || 0) - hotT < 90000) childrenAway(hotX, hotZ, 60, true);
+    const P = CBZ.player; if (P && P.pos && !P.dead && (g.wanted | 0) >= 2) childrenAway(P.pos.x, P.pos.z, 45, true);
+  });
+
   // pull an attacker position out of whatever shape the caller passed
   function srcX(o) { if (!o || typeof o !== "object") return null; if (o.fromX != null) return o.fromX; if (o.x != null && o.z != null) return o.x; return null; }
   function srcZ(o) { if (!o || typeof o !== "object") return null; if (o.fromZ != null) return o.fromZ; if (o.x != null && o.z != null) return o.z; return null; }

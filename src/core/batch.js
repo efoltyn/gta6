@@ -182,8 +182,9 @@
         /* AN INDEX IS READ WHERE IT LIES, when the fence has passed. WebGL keeps index buffers and all others apart: copied into
            a plain buffer it is refused with an error nobody reads, and the noughts of the empty copy came back as the index:
            every triangle of a street's mouldings and rooms was one corner three times over, and a struck house stood there as a
-           bare box. Copied into another INDEX buffer it was worse: the films of 24 Dec 2026 are black from that frame on, the
-           browser had lost the card. So nothing is copied. (A phone keeps its indices here, core/drawpack.js.) */
+           bare box. Copied into another INDEX buffer it was worse: the films of 24 Dec 2026 are black from the first hit on, the
+           browser had lost the card. (The copy alone does no harm, film/events/probe_card.js; done here, in the game, it did, and
+           without it the same film is whole. Why, nobody knows: do not bring it back.) So nothing is copied. (A phone keeps its indices here, core/drawpack.js.) */
         if (a === g.index) { ask.push({ g: g, a: a, was: b.buffer, buf: null, T: T, n: n, v: a.version }); continue; }
         const buf = gl.createBuffer();
         gl.bindBuffer(gl.COPY_WRITE_BUFFER, buf); gl.bufferData(gl.COPY_WRITE_BUFFER, n * T.BYTES_PER_ELEMENT, gl.STREAM_READ);

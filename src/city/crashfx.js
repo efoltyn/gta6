@@ -1576,7 +1576,8 @@
       floorY: gy, kg: heavy ? volKg : 0, heavy: heavy, compact: isTankRound,
       merge: (isTankRound || isFuel || isAircraft) ? false : undefined,
       life: airburst ? 2.4 : (isAircraft ? Math.max(12, 10 * ts) : (isFuel ? Math.max(16, 12 * ts) : undefined)),
-      soot: airburst ? [0.16, 0.16, 0.17] : [K.tone[0], K.tone[1], K.tone[2]],
+      // (off a wall it is the wall that flies, not soot: pale, and brown only in its folds)
+      soot: airburst ? [0.16, 0.16, 0.17] : isWallHit && !isFuel && !isAircraft && !isCar ? [0, 1, 2].map(function (i) { return K.tone[i] * 0.55 + hDust[i] * 0.42; }) : [K.tone[0], K.tone[1], K.tone[2]],
       dust: heavy ? hDust : dustTone, nrm: nrmV,
       dustOn: !airburst && !o.elevated && !isWallHit && K.dust > 0.45 && !isCar && !isFuel,
     }));
@@ -2250,6 +2251,7 @@
     if (!B || !B.knockdown || !(R1 > 0)) return;
     y = y == null ? floorAt(x, z) : y;
     const L = [], see = function (a, me, cop) {
+      if (!me && CBZ.isProtectedActor && CBZ.isProtectedActor(a)) return;      // (systems/childsafe.js childrenAway has him)
       if (!a || a.dead || !a.pos || a.inCar || a._npcAttached || a._parked || a.culled || a.animal) return;
       const dx = a.pos.x - x, dz = a.pos.z - z, d = Math.hypot(dx, dz);
       if (d > R2 || Math.abs((a.pos.y || 0) - y) > 3.5) return;
@@ -2300,6 +2302,7 @@
   function applyBlastDamage(x, z, R, power, byPlayer, force, fling, cause, y) {
     force = force == null ? 9 : force; fling = fling == null ? 6 : fling;
     cause = cause || "explosion";
+    if (CBZ.childrenAway) CBZ.childrenAway(x, z, R * 2.5);
     // ---- THE OTHER ROSTERS (2026-08-06) ---------------------------------
     // Everything below this line names a CITY list. A bullet already knew
     // better — systems/fpsmode.js's target scan reads cityPeds/cityCops in the
