@@ -37,6 +37,7 @@
     if (itemRow && itemRow.c4) return "c4";
     if (itemName === C4_ITEM) return "c4";
     if (itemName === GRENADE_ITEM) return "grenade";
+    if (itemRow && itemRow.smoke) return "smoke";
     return null;
   }
 
@@ -63,6 +64,7 @@
     if (held === "c4" && !((s.c4 | 0) > 0)) return (s.planted | 0) > 0 ? "detonator" : null;
     if (held === "detonator" && !((s.planted | 0) > 0)) return null;
     if (held === "grenade" && !((s.grenades | 0) > 0)) return null;
+    if (held === "smoke" && !((s.smokes | 0) > 0)) return null;
     return held || null;
   }
 

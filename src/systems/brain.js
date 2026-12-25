@@ -580,6 +580,9 @@
       // THE DARK can only shrink the cone (after range and angle)
       if (dist > vd * lightAt(obs, x, z, opts)) return false;
     }
+    // SMOKE hides as a wall does (systems/smokeair.js): past about 3 / its thickness there is nobody
+    const SA = CBZ.smokeAir;
+    if (SA && SA.list.length && dist > 0.9 && SA.clear(ox, oy + 1.5, oz, x, y + 1.1, z) < 0.05) return false;
     if (opts && opts.occlude === false) return true;
     const eye = opts && opts.eyeY != null ? opts.eyeY : 1.5;
     const tgt = opts && opts.targetY != null ? opts.targetY : 1.0;

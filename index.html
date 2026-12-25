@@ -542,6 +542,10 @@ document.body.appendChild(b);}}catch(e){}})();
      installed before it is erased in silence. groundmask.js asserts CBZ.renderer
      exists and appends rather than rewriting. -->
 <script src="src/core/groundmask.js?v=perf1224g+real786610"></script>
+<!-- THE SMOKE ONE STANDS IN: part of the air every surface asks (the same fog chunks: after groundmask.js, before
+     anything reads them), and what makes it, drifts it and thins it. -->
+<script src="src/systems/smokeair.js?v=smoke1"></script>
+<script src="src/systems/smokebodies.js?v=smoke1"></script>
 <!-- THE LIGHT ENGINE (WebGPU only): core/clusterlights.js installs Forward+
      clustered lighting on the WebGPURenderer, so hundreds of fire / lava /
      explosion point lights light their surroundings with no recompiles, and
@@ -2104,6 +2108,7 @@ document.body.appendChild(b);}}catch(e){}})();
      its one live organ, the mode-aware item store, moved to
      CBZ.econ.itemStore in systems/economy.js.) -->
 <script src="src/systems/resources.js?v=ground1001+nat1206+dts3"></script>
+<script src="src/city/throwns.js?v=smoke1"></script>
 <script src="src/city/explosives.js?v=mil0929"></script>
 <script src="src/systems/helditems.js?v=lights1222"></script>
 <script src="src/city/armored.js?v=fw31"></script>

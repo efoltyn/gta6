@@ -805,7 +805,9 @@
   const WEBGL = !!renderer.isWebGLRenderer;
 
   /* programUniforms(names) -> push(v0, v1, ...) for one global look: `names`
-     maps a GLSL uniform to how many of the pushed floats it takes (1 or 4).
+     maps a GLSL uniform to how many of the pushed floats it takes (1, 4, or a
+     list of vec4s: a multiple of 4; push.all(table, upTo) hands a whole table over
+     and sends the lists only as far as they are filled: the smoke, systems/smokeair.js).
      Every uniform here defaults to 0 in GLSL and 0 means "off", so nothing is
      ever written until somebody wants it, and an unchanged value costs a compare.
      A NEW PROGRAM GETS THEM WHEN IT IS FIRST DRAWN WITH, and not before: to write into
@@ -819,7 +821,7 @@
     const gl = renderer.getContext();
     const keys = Object.keys(names);
     let n = 0; for (const k of keys) n += names[k];
-    const sent = new Float32Array(n), v = new Float32Array(n);
+    const sent = new Float32Array(n), v = new Float32Array(n); let upTo = n;
     const send = function (p) {
       let m;
       try { m = p.getUniforms().map; } catch (e) { return false; }
@@ -829,21 +831,15 @@
         const u = m[k], w = names[k];
         if (u) {
           if (!bound) { gl.useProgram(p.program); bound = true; }
-          if (w === 1) gl.uniform1f(u.addr, v[o]); else gl.uniform4f(u.addr, v[o], v[o + 1], v[o + 2], v[o + 3]);
+          if (w === 1) gl.uniform1f(u.addr, v[o]); else if (w === 4) gl.uniform4f(u.addr, v[o], v[o + 1], v[o + 2], v[o + 3]);
+          else gl.uniform4fv(u.addr, v.subarray(o, o + Math.min(w, Math.max(4, upTo - o))));
         }
         o += w;
       }
       return bound;
     };
     looks.push({ send: send, quiet: function () { for (let i = 0; i < n; i++) if (v[i] !== 0) return false; return true; } });
-    return function () {
-      let same = true;
-      for (let i = 0; i < n; i++) {
-        const x = +arguments[i];
-        v[i] = Number.isFinite(x) ? x : 0;
-        if (v[i] !== sent[i]) same = false;
-      }
-      if (same) return;
+    const out = function () {
       const list = renderer.info && renderer.info.programs;
       if (!list) return;
       let touched = false;
@@ -851,7 +847,24 @@
       if (touched) { try { renderer.state.useProgram(null); } catch (e) {} }
       sent.set(v);
     };
+    const push = function () {
+      let same = true;
+      for (let i = 0; i < n; i++) {
+        const x = +arguments[i];
+        v[i] = Number.isFinite(x) ? x : 0;
+        if (v[i] !== sent[i]) same = false;
+      }
+      if (!same) out();
+    };
+    push.all = function (table, to) {
+      let same = true; upTo = to || n;
+      for (let i = 0; i < upTo; i++) { const x = table[i]; v[i] = x === x ? x : 0; if (v[i] !== sent[i]) same = false; }
+      if (!same) out();
+      upTo = n;
+    };
+    return push;
   }
+  if (WEBGL) CBZ.programUniforms = programUniforms;
   if (WEBGL) renderer.cbzFreshProgram = function (p) {
     let touched = false;                                       // (a fresh program is born at 0)
     for (let i = 0; i < looks.length; i++) if (!looks[i].quiet() && looks[i].send(p)) touched = true;

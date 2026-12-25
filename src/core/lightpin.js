@@ -127,6 +127,10 @@
     return o === CBZ.scene;
   }
 
+  // the real lamps that burn now, for the smoke they shine in (systems/smokebodies.js)
+  const _real = [];
+  CBZ.lightPinReal = function () { _real.length = 0; for (const k of ["point", "spot"]) reg[k].forEach(function (l) { if (!l._cbzPinDummy && l.intensity > 0.01 && wantsOn(l)) _real.push(l); }); return _real; };
+
   let pool = null; const dummies = { point: [], spot: [] };
   const _wp = new THREE.Vector3();
   const candidates = [];

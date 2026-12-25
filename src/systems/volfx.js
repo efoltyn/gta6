@@ -1040,7 +1040,17 @@
     place(s, B);
     blastUniforms(s, 1 / 60);            // the detonation frame already shows the flash
     s.mesh.visible = true;
+    leave(x, y, z, cx, cy, cz, R0, gy, o, { x: nx, y: ny, z: nz }, wallHit, B, hx);
     return true;
+  }
+  /* WHAT HANGS IN THE AIR AFTERWARDS is not this file's: the dust that rolls out and stays for minutes, that one walks
+     into and stands in, is a body of the air (systems/smokebodies.js). Shut in by a ceiling and four walls it fills the room. */
+  function shutIn(B, hx) { return B.ceil && B.y1 - B.y0 < 9 && (B.x1 - B.x0) * (B.z1 - B.z0) < 420 && B.x1 - B.x0 < hx * 1.96 && B.z1 - B.z0 < hx * 1.96; }
+  function leave(x, y, z, cx, cy, cz, R0, gy, o, n, wall, B, hx) {
+    const SB = CBZ.smokeBodies; if (!SB || o.silent) return;
+    const room = !wall && B && shutIn(B, hx) ? { x0: B.x0, x1: B.x1, y0: B.y0, y1: B.y1, z0: B.z0, z1: B.z1 } : null;
+    if (!room && cy - gy > R0 * 3.5) return;                 // (up on a front: it comes down as grit, not as a bank in the street)
+    try { SB.blast({ x: cx, y: cy, z: cz, R0: R0, gy: gy, dust: o.dust, soot: o.soot, style: o.style, nrm: wall ? n : null, room: room }); } catch (e) {}
   }
   function blastUniforms(s, t) {
     const U = s.U, R0 = s.R0, life = s.life, st = s.st || STYLES.blast;
@@ -1146,6 +1156,7 @@
     U.uStyle.value.set(st.fireBoost, st.riseStretch, wallHit ? st.jetPush : 0, dustShare);
     heavyUniforms(s, 1 / 60);
     s.mesh.visible = true;
+    { const hx = 12; leave(x, y, z, px, py, pz, R0, gy, o, { x: nx, y: ny, z: nz }, wallHit, indoor ? fitRoom(px, py, pz, hx, 9, gy) : null, hx); }
     return true;
   }
   function heavySteps() {
@@ -1246,7 +1257,7 @@
     // with golden core, NEVER clipped solid white paper cones!
     U.uHeat.value.set(1.85, 0, 1, 0);
     place(s, B);
-    s.handle = { alive: true, flicker: 0, x: x, y: gy, z: z, size: size, level: 0 };
+    s.handle = { alive: true, flicker: 0, x: x, y: gy, z: z, size: size, level: 0, room: shutIn(B, hx) ? { x0: B.x0, x1: B.x1, y0: B.y0, y1: B.y1, z0: B.z0, z1: B.z1 } : null };
     fireUniforms(s, 1 / 60);
     s.mesh.visible = true;
     return s.handle;
@@ -1802,5 +1813,7 @@
       steps: { blast: stepsFor("blast"), fire: stepsFor("fire") },
     };
   }
-  CBZ.volfx = { blast: blast, fire: fire, sparks: sparks, clods: clods, glare: glare, reset: reset, audit: audit };
+  const _fires = [];
+  function fires() { _fires.length = 0; for (let i = 0; i < slots.length; i++) if (slots[i].live && slots[i].handle && slots[i].handle.alive) _fires.push(slots[i].handle); return _fires; }
+  CBZ.volfx = { fires: fires, blast: blast, fire: fire, sparks: sparks, clods: clods, glare: glare, reset: reset, audit: audit };
 })();

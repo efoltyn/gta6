@@ -39,7 +39,7 @@
   if (!CBZ || !THREE || !CBZ.heldItemModel) return;
   const M = CBZ.heldItemModel;
 
-  let held = null;          // "c4" | "detonator" | "grenade" | "bandage" | "phone" | null
+  let held = null;          // "c4" | "detonator" | "grenade" | "smoke" | "bandage" | "phone" | null
   let down = false, downT = 0;
   let pressedT = 0;         // the push-and-return after a brick goes on
   let squeezeT = -1, squeezeFired = false;
@@ -54,11 +54,12 @@
   function planted() { try { return CBZ.cityC4Planted ? CBZ.cityC4Planted() | 0 : 0; } catch (e) { return 0; } }
   function econMode() { return CBZ.economyMode ? CBZ.economyMode() : mode() === "city"; }
   function grenades() { try { return econMode() && CBZ.cityGrenadeCount ? CBZ.cityGrenadeCount() | 0 : 0; } catch (e) { return 0; } }
+  function smokes() { try { return econMode() && CBZ.citySmokeCount ? CBZ.citySmokeCount() | 0 : 0; } catch (e) { return 0; } }
   function rolls() { try { return CBZ.vitals && CBZ.vitals.bandages ? CBZ.vitals.bandages() | 0 : 0; } catch (e) { return 0; } }
   function wrapping() { try { return !!(CBZ.vitals && CBZ.player && CBZ.vitals.bandaging(CBZ.player) >= 0); } catch (e) { return false; } }
   function state() {
     const live = blastLive();
-    return { c4: live ? c4Count() : 0, planted: live ? planted() : 0, grenades: grenades(), bandages: rolls(), wrapping: wrapping(), held: held };
+    return { c4: live ? c4Count() : 0, planted: live ? planted() : 0, grenades: grenades(), smokes: smokes(), bandages: rolls(), wrapping: wrapping(), held: held };
   }
   function gunDrawn() { try { return !!(CBZ.fpsArmed && CBZ.fpsArmed()); } catch (e) { return false; } }
   function holsterGun() {
@@ -78,8 +79,10 @@
     down = false; downT = 0; squeezeT = -1; squeezeFired = false; throwGone = 0; pressedT = 0;
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
   }
-  function select(kind) {
+  function select(kind, item) {
     if (cuffed()) return false;
+    // (cans of several colours are one thing in the hand: picking another colour changes the can, not the hand)
+    if (kind === "smoke" && CBZ.citySmokeItem) { const was = CBZ.citySmokeItem(), now = CBZ.citySmokeItem(item); if (held === "smoke" && item && now !== was) { if (CBZ.cityHudDirty) CBZ.cityHudDirty(); return true; } }
     const s = state();
     const k = M.resolveHeld(kind, s);
     if (!k) return false;
@@ -123,19 +126,34 @@
       }
       return true;
     }
-    if (held === "grenade") {
+    if (thrown()) {
       if (throwGone > 0) return true;
-      if (isDown) { down = true; downT = 0; sfx("switch", { volume: 0.5, pitch: 1.6 }); }   // the pin
-      else if (down) {
-        down = false;
-        const power = M.throwPower(downT);
-        if (CBZ.cityThrowFromInventory) { try { CBZ.cityThrowFromInventory({ power: power }); } catch (e) {} }
-        throwGone = 0.55;
-      }
+      if (isDown) { down = true; downT = 0; pinned = true; }
+      else if (down) { down = false; throwPow = M.throwPower(downT); throwGone = THROW; flown = false; if (pinned) pin(); }
       return true;
     }
     return false;
   }
+
+  /* THE THROW, one movement in both views: the free hand takes the ring and pulls it away (PIN), the arm goes
+     up and back behind the ear as long as the button is held, and on letting go comes over and
+     through: the thing leaves the hand at LEAVE, the arm runs out downward and across. */
+  const PIN = 0.3, THROW = 0.62, LEAVE = 0.13;
+  let pinned = false, throwPow = 1, flown = false;
+  const thrown = function () { return held === "grenade" || held === "smoke"; };
+  function pin() { pinned = false; sfx("switch", { volume: 0.5, pitch: 1.6 }); }
+  function throwTick() {
+    if (!thrown()) return;
+    if (down && pinned && downT >= PIN * 0.62) pin();
+    if (throwGone > 0 && !flown && THROW - throwGone >= LEAVE) { flown = true; if (CBZ.cityThrowFromInventory) { try { CBZ.cityThrowFromInventory({ power: throwPow, item: held === "grenade" ? M.GRENADE_ITEM : CBZ.citySmokeItem ? CBZ.citySmokeItem() : null, held: true }); } catch (e) {} } }
+  }
+  // 0..1 up and back, 0..1 over and through, 0..1 back to rest
+  const s01 = function (a, b, v) { v = Math.max(0, Math.min(1, (v - a) / (b - a))); return v * v * (3 - 2 * v); };
+  function throwPhase(o) {
+    const t = throwGone > 0 ? THROW - throwGone : 0; o.pin = down ? s01(0, PIN * 0.6, downT) * (1 - s01(PIN, PIN + 0.25, downT)) : 0; o.pull = down ? s01(PIN * 0.6, PIN, downT) : 0;
+    o.wind = down ? s01(PIN * 0.8, PIN + 0.32, downT) : throwGone > 0 ? 1 : 0; o.go = throwGone > 0 ? s01(0, 0.2, t) : 0; o.end = throwGone > 0 ? s01(0.3, THROW, t) : 0; return o;
+  }
+  const PH = { pin: 0, pull: 0, wind: 0, go: 0, end: 0 };
 
   // ---- the props ------------------------------------------------------------
   const PROPS = { fp: {}, tp: {} };
@@ -165,21 +183,23 @@
     else if (kind === "detonator" && CBZ.buildC4Detonator) m = CBZ.buildC4Detonator(THREE);
     else if (kind === "bandage") m = buildRoll();
     else if (kind === "phone" && CBZ.phoneBuildProp) m = CBZ.phoneBuildProp();   // city/phone.js's handset
-    else if (kind === "grenade" && CBZ.grenadeMesh) {
-      m = CBZ.grenadeMesh(THREE);
+    else if (kind === "grenade" && CBZ.grenadeMesh || kind.indexOf("smoke") === 0 && CBZ.smokeCanMesh) {
+      m = kind === "grenade" ? CBZ.grenadeMesh(THREE) : CBZ.smokeCanMesh(THREE, kind.slice(6));
       if (m) {
         // held at its real size (9 cm tall), whatever the thrown-read boost is
         const box = new THREE.Box3().setFromObject(m), sz = box.getSize(new THREE.Vector3());
-        if (sz.y > 1e-4) m.scale.multiplyScalar(0.09 / sz.y);
+        if (sz.y > 1e-4) m.scale.multiplyScalar((kind === "grenade" ? 0.09 : 0.15) / sz.y);
       }
     }
     // what it is, for the hold engine (systems/actorweapons.js CBZ.holds.classOf)
-    if (m) m.userData.heldKind = kind;
+    if (m) m.userData.heldKind = kind.indexOf("smoke") === 0 ? "smoke" : kind;
     return m;
   }
   // FP copies ride the viewmodel's late queue (after its depth clear), so they
   // get their own material clones: the world's charges keep the shared set.
+  const look = function (k) { return k === "smoke" ? "smoke:" + (CBZ.citySmokeColour ? CBZ.citySmokeColour() : "white") : k; };      // (a can for each colour)
   function fpProp(kind) {
+    kind = look(kind);
     if (PROPS.fp[kind] !== undefined) return PROPS.fp[kind];
     const m = buildProp(kind);
     if (m) m.traverse(function (o) {
@@ -190,6 +210,7 @@
     return PROPS.fp[kind];
   }
   function tpProp(kind) {
+    kind = look(kind);
     if (PROPS.tp[kind] !== undefined) return PROPS.tp[kind];
     const m = buildProp(kind);
     if (m) m.traverse(function (o) { o.userData.dynamic = true; });
@@ -206,6 +227,7 @@
     // the detonator's body runs along the grip axis, its lever (-Z face) in the fingers
     detonator: { pose: "hold022", basis: [[0, 0, 1], [1, 0, 0], [0, 1, 0]], off: [0, 0, 0] },
     grenade: { pose: "hold034", basis: [[0, 0, 1], [1, 0, 0], [0, 1, 0]], off: [0, 0, 0] },
+    smoke: { pose: "hold034", basis: [[0, 0, 1], [1, 0, 0], [0, 1, 0]], off: [0, 0, 0] },
     // the roll's axle along the grip axis, held in the fingers
     bandage: { pose: "hold034", basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], off: [0, 0, 0] },
     // the handset's long edge up the fingers, its back in the palm, the glass out
@@ -230,7 +252,7 @@
       const k = squeezeT < 0 ? 0 : Math.min(1, squeezeT / 0.1) * (squeezeT > 0.4 ? Math.max(0, 1 - (squeezeT - 0.4) / 0.2) : 1);
       prop.userData.lever.rotation.x = o + (s - o) * k;
     }
-    if (kind === "grenade" && prop.userData.ring) prop.userData.ring.visible = !down;
+    if ((kind === "grenade" || kind === "smoke") && prop.userData.ring) prop.userData.ring.visible = !(down && !pinned) && !(throwGone > 0);
   }
 
   /* FIRST PERSON: fpsmode.js calls this in its viewmodel pass, the same slot
@@ -239,13 +261,9 @@
      arm IK, the hand and the thing in it are one object. */
   const PRESENT = { x: 0.15, y: -0.13, z: 0.02, roll: 0.55, bend: 0.12 };
   function fpHold(vm, fistT, handR) {
-    const kinds = ["c4", "detonator", "grenade", "bandage"];
-    for (let i = 0; i < kinds.length; i++) {
-      const p = PROPS.fp[kinds[i]];
-      if (p && kinds[i] !== held) p.visible = false;
-    }
+    const mine = held ? look(held) : "";
+    for (const k in PROPS.fp) { const p = PROPS.fp[k]; if (p && k !== mine && k !== "phone") p.visible = false; }
     if (!held || !handR || !fistT || !fistT[0]) return false;
-    if (held === "grenade" && throwGone > 0) return false;      // the fists play the throw
     // the phone: city/phone.js holds the handset up at reading distance and
     // poses this wrist under it (one handset for the eye, whatever the view)
     if (held === "phone") return !!(CBZ.phoneFpHold && CBZ.phoneFpHold(vm, fistT[0], handR));
@@ -253,7 +271,7 @@
     if (!prop) return false;
     const FPH = CBZ.fpHands;
     if (prop.parent !== handR) { handR.add(prop); seatInHand(prop, held, FPH); }
-    prop.visible = true;
+    prop.visible = !(thrown() && throwGone > 0 && flown);
     animProp(prop, held);
     const T = fistT[0];
     T.vis = true; T.hook = 0;
@@ -264,9 +282,14 @@
       const k = down ? Math.min(1, downT / M.PLACE_HOLD) : (pressedT > 0 ? pressedT / 0.3 : 0);
       const e = k * k * (3 - 2 * k);
       T.z -= 0.34 * e; T.y += 0.07 * e; T.x -= 0.05 * e; T.bend -= 0.35 * e;
-    } else if (held === "grenade" && down) {
-      const w = Math.min(1, downT / 0.35);
-      T.x += 0.05 * w; T.y += 0.13 * w; T.z += 0.16 * w; T.bend -= 0.45 * w; T.roll += 0.3 * w;
+    } else if (thrown() && (down || throwGone > 0)) {
+      const q = throwPhase(PH), k = 1 - q.end;
+      // up to the chest while the ring is pulled, up and back, then over and out, and down across him
+      T.x += (-0.07 * q.pin + 0.13 * q.wind * (1 - q.go) - 0.10 * q.go) * k; T.y += (0.05 * q.pin + 0.20 * q.wind * (1 - q.go) + 0.07 * q.go - 0.24 * s01(0.12, 0.34, THROW - throwGone) * q.go) * k;
+      T.z += (0.04 * q.pin + 0.24 * q.wind * (1 - q.go) - 0.30 * q.go) * k; T.bend += (-0.75 * q.wind * (1 - q.go) + 0.45 * q.go) * k; T.roll += (0.35 * q.wind * (1 - q.go) - 0.35 * q.go) * k;
+      if (flown && throwGone > 0) T.curl = "relaxed";
+      const L = fistT[1];                                       // the other hand: to the ring, a tug, away with it
+      if (L && q.pin > 0.01) { L.vis = true; L.hook = 0; L.curl = q.pull < 0.9 ? "hold022" : "relaxed"; L.x = -0.02 - 0.17 * q.pull; L.y = -0.10 - 0.07 * q.pull - 0.16 * (1 - q.pin); L.z = 0.03; L.roll = 0.5; L.bend = 0.05; }
     } else if (held === "detonator") {
       T.y += 0.03; T.roll += 0.25;
       if (squeezeT >= 0 && squeezeT < 0.3) T.z += 0.015 * Math.sin(Math.min(1, squeezeT / 0.1) * Math.PI);
@@ -308,9 +331,9 @@
     const fp = !!(CBZ.fps && CBZ.fps.active);
     // On phone displays the full-screen VIEW handset already fills the viewport;
     // skip allocating/attaching the redundant 3P phone prop mesh.
-    const show = held && !fp && sock && !(held === "grenade" && throwGone > 0) &&
-      !(held === "phone" && CBZ.deviceClass === "phone");
-    if (tpKind && (tpKind !== held || !show)) {
+    const show = held && !fp && sock && !(held === "phone" && CBZ.deviceClass === "phone");
+    const mine = held ? look(held) : null;
+    if (tpKind && (tpKind !== mine || !show)) {
       const old = PROPS.tp[tpKind];
       if (old) old.visible = false;
       // the body's phone hold lets go: the hand back on its forearm, chin up
@@ -326,7 +349,7 @@
     // turns with the hand), not on the fixed wrist socket.
     if (held === "phone" && CBZ.human && CBZ.human.phoneHold && ch.parts && ch.parts.ra && ch.parts.ra.userData.cap) {
       if (prop.parent !== ch.parts.ra.userData.cap) CBZ.human.phoneSeat(ch, prop, { arm: "r" });
-      prop.visible = true; tpKind = held;
+      prop.visible = true; tpKind = mine;
       try { CBZ.human.phoneHold(ch, "read", { arm: "r" }); } catch (e) {}
       return;
     }
@@ -336,7 +359,7 @@
       // at the body hand's scale (a body hand is drawn at ~1.1x)
       seatInHand(prop, held, CBZ.fpHands);
     }
-    prop.visible = true; tpKind = held;
+    prop.visible = !(thrown() && throwGone > 0 && flown); tpKind = mine;
     animProp(prop, held);
     const P = CBZ.player;
     if (!ch.group || !P || !P.pos || !CBZ.charArmTo) return;
@@ -345,8 +368,13 @@
     if (held === "c4") {
       const k = down ? Math.min(1, downT / M.PLACE_HOLD) : (pressedT > 0 ? pressedT / 0.3 : 0);
       reach += 0.3 * k; up += 0.12 * k;
-    } else if (held === "grenade" && down) { reach = 0.05; up = 1.6; }
-    _hand.set(P.pos.x + bx * reach - bz * 0.16, P.pos.y + up, P.pos.z + bz * reach + bx * 0.16);
+    }
+    let side = 0.16;
+    if (thrown() && (down || throwGone > 0)) {
+      const q = throwPhase(PH), k = 1 - q.end; reach += (-0.08 * q.pin - 0.62 * q.wind * (1 - q.go) + 0.32 * q.go - 0.12 * s01(0.12, 0.34, THROW - throwGone) * q.go) * k; up += (0.05 * q.pin + 0.62 * q.wind * (1 - q.go) + 0.42 * q.go - 0.75 * s01(0.12, 0.36, THROW - throwGone) * q.go) * k; side += (0.14 * q.wind * (1 - q.go) - 0.22 * q.go) * k;
+      if (q.pin > 0.05) { const r = 0.34, a = 0.02 - 0.3 * q.pull; _hand.set(P.pos.x + bx * r - bz * a, P.pos.y + 1.22, P.pos.z + bz * r + bx * a); try { CBZ.charArmTo(ch, _hand, "l", q.pin); } catch (e) {} }
+    }
+    _hand.set(P.pos.x + bx * reach - bz * side, P.pos.y + up, P.pos.z + bz * reach + bx * side);
     try {
       if (CBZ.charArmTo.rest) CBZ.charArmTo.rest(ch, "r", 0);
       CBZ.charArmTo(ch, _hand, "r", 1);
@@ -453,13 +481,14 @@
       else if (gunDrawn()) setHeld(null);                 // a gun came up: the item went away
       else if (cuffed()) setHeld(null);                   // the cuffs went on: it went back in the pocket
       else {
-        const k = M.resolveHeld(held, state());
+        const k = throwGone > 0 ? held : M.resolveHeld(held, state());        // (the last one gone: the arm still comes through)
         if (k !== held) setHeld(k);                       // last brick on: the detonator is in your hand
       }
     }
     if (pressedT > 0) pressedT = Math.max(0, pressedT - dt);
     if (throwGone > 0) throwGone = Math.max(0, throwGone - dt);
     if (down) downT += dt;
+    throwTick();
     pickTick();
     if (held === "c4" && down && downT >= M.PLACE_HOLD && ghostPl) {
       down = false;
