@@ -20,6 +20,7 @@
    TWO KINDS OF BODY
      cloud   a rounded body in the open: the dust of a fall, a grenade's bank, gas,
              ash. Its rim is torn by the noise; the sun is lost on its way in.
+     air     a cloud so wide that it is the weather: it is as bright as the haze behind it
      room    a box (turned as the house is turned): smoke hangs from the ceiling
              down to a soft underside, thinner air under it. The share of the ray in
              the layer is worked out exactly, not sampled, so it has no steps.
@@ -47,6 +48,7 @@
   const NV = PHONE ? 6 : TABLET ? 7 : 10, NL = PHONE ? 4 : 6, STEPS = PHONE ? 7 : TABLET ? 10 : 18;
   const HEAD = 6, VEC = 6, LV = 3, AT_L = HEAD, AT_V = HEAD + NL * LV, TOTAL = AT_V + NV * VEC;
 
+  const CUTT = PHONE ? "0.03" : "0.015";
   const GLSL = `
 uniform vec4 cbzSmk[ ${TOTAL} ];
 float cbzSg( vec3 p ) { return dot( sin( p ), cos( p.yzx ) ); }
@@ -58,6 +60,11 @@ float cbzSn( vec3 p ) {
   q = q.zxy * 2.13 + b * vec3( 0.4, 0.45, -0.35 );
   return min( 1.0, abs( a ) * 0.38 + abs( b ) * 0.26 + abs( cbzSg( q ) ) * 0.15 );
 }
+// the two broad ones of it: enough to say on which side the light is
+float cbzSb( vec3 p ) {
+  float a = cbzSg( p );
+  return abs( a ) * 0.38 + abs( cbzSg( mat3( 0.36, 0.48, -0.8, -0.8, 0.6, 0.0, 0.48, 0.64, 0.6 ) * p * 2.07 + a * vec3( 0.45, -0.35, 0.4 ) ) ) * 0.26 + 0.1;
+}
 float cbzSf( float y, float w ) { float k = y / w; return k > 12.0 ? y : w * log( 1.0 + exp( max( k, -30.0 ) ) ); }
 // rgb: the colour of the smoke seen on the way, a: what is left of the light from the far end
 vec4 cbzSmokeOn( vec3 v ) {
@@ -68,12 +75,12 @@ vec4 cbzSmokeOn( vec3 v ) {
   int nv = int( cbzSmk[ 0 ].x + 0.5 ), nl = int( cbzSmk[ 0 ].y + 0.5 );
   vec4 H0 = cbzSmk[ 3 ], H1 = cbzSmk[ 4 ];
   for ( int i = 0; i < ${NV}; i ++ ) {
-    if ( i >= nv || T < 0.012 ) break;
+    if ( i >= nv || T < ${CUTT} ) break;
     int k = ${AT_V} + i * ${VEC};
     vec4 A = cbzSmk[ k ], B = cbzSmk[ k + 1 ], C = cbzSmk[ k + 2 ], E = cbzSmk[ k + 3 ], O = cbzSmk[ k + 4 ], F = cbzSmk[ k + 5 ];
     vec3 o = ro - A.xyz, d = rd, l = L; mat2 M = mat2( C.x, C.y, -C.y, C.x );
     o.xz = M * o.xz; d.xz = M * d.xz; l.xz = M * l.xz;
-    float ta, tb; bool room = A.w > 0.5;
+    float ta, tb; bool room = A.w > 0.5 && A.w < 1.5;
     if ( room ) {
       vec3 iv = 1.0 / ( d + vec3( 1e-6 ) * ( step( 0.0, d ) * 2.0 - 1.0 ) ), a = ( -B.xyz - o ) * iv, b = ( B.xyz - o ) * iv, lo = min( a, b ), hi = max( a, b );
       ta = max( lo.x, max( lo.y, lo.z ) ); tb = min( hi.x, min( hi.y, hi.z ) );
@@ -88,9 +95,10 @@ vec4 cbzSmokeOn( vec3 v ) {
     if ( ! room ) tb = min( tb, ta + 9.0 / B.w + 0.7 * min( B.x, min( B.y, B.z ) ) );
     vec3 e = l / B.xyz; float ea = 1.0 / dot( e, e ), len = tb - ta, t = ta, lum = dot( E.rgb, vec3( 0.333 ) );
     for ( int j = 0; j < ${STEPS}; j ++ ) {
-      float u = ( float( j ) + 1.0 ) / N; if ( u > 1.001 || T < 0.012 ) break;
+      float u = ( float( j ) + 1.0 ) / N; if ( u > 1.001 || T < ${CUTT} ) break;
       float t1 = ta + len * u * ( 0.22 + 0.78 * u ), tm = mix( t, t1, 0.2 + 0.6 * jit ); if ( t >= D ) break; if ( t1 > D ) { t1 = D; tm = min( tm, D ); } float g = t1 - t;
-      vec3 p = o + d * tm, w = ro + rd * tm, nq = ( w - O.xyz ) * O.w; float n = mix( 0.5, cbzSn( nq ), 1.0 / ( 1.0 + 0.10 * g * g * O.w * O.w ) ), den,      // (no finer than the steps can carry)
+      vec3 p = o + d * tm, w = ro + rd * tm; if ( ! room ) { vec3 q = p / B.xyz; if ( dot( q, q ) > 1.0 + 0.5 * C.w ) { t = t1; continue; } }
+      vec3 nq = ( w - O.xyz ) * O.w; float n = mix( 0.5, cbzSn( nq ), 1.0 / ( 1.0 + 0.10 * g * g * O.w * O.w ) ), den,      // (no finer than the steps can carry)
             day = F.w; vec3 amb = F.rgb;
       if ( room ) {
         float yl = C.z + ( abs( cbzSg( nq * vec3( 0.55, 0.2, 0.55 ) ) ) - 0.6 ) * C.w * 1.6, ya = o.y + d.y * t - yl, yb = o.y + d.y * t1 - yl, dy = yb - ya;
@@ -104,9 +112,9 @@ vec4 cbzSmokeOn( vec3 v ) {
           // drifting shreds close to the eye, whatever the size of the body
           den *= 0.74 + 0.52 * mix( 0.5, min( 1.0, 0.75 * abs( cbzSg( ( w - O.xyz ) * 1.35 + n * 3.0 ) ) ), 1.0 / ( 1.0 + 0.04 * tm * tm ) );
           float b = dot( q, e ) * ea, way = -b + sqrt( max( b * b - ( r2 - 1.0 ) * ea, 0.0 ) ), od = way * B.w * 0.55;
-          float lump = clamp( 0.66 + ( n - cbzSn( nq + L * 0.5 ) ) * 1.25, 0.2, 1.2 );
-          day *= lump * ( exp( -od ) * ph + lum * lum * 0.8 / ( 1.0 + 0.22 * od ) );
-          float dn = min( max( 0.0, ( 0.7 - q.y ) * B.y ) * 0.5, max( 0.0, 1.0 - sqrt( r2 ) ) * min( B.x, min( B.y * 1.6, B.z ) ) * 1.1 ) * B.w; amb *= ( 0.35 + 0.65 * lump ) * mix( 1.0 / ( 1.0 + dn ), 1.0 / ( 1.0 + 0.16 * dn ), lum );
+          float lump = clamp( 0.66 + ( n - ( T > 0.2 ? cbzSb( nq + L * 0.5 ) : 0.5 ) ) * 1.25, 0.2, 1.2 );
+          if ( A.w > 1.5 ) { amb *= 0.8 + 0.4 * n; } else { day *= lump * ( exp( -od ) * ph + lum * lum * 0.8 / ( 1.0 + 0.22 * od ) );
+          float dn = min( max( 0.0, ( 0.7 - q.y ) * B.y ) * 0.5, max( 0.0, 1.0 - sqrt( r2 ) ) * min( B.x, min( B.y * 1.6, B.z ) ) * 1.1 ) * B.w; amb *= ( 0.35 + 0.65 * lump ) * mix( 1.0 / ( 1.0 + dn ), 1.0 / ( 1.0 + 0.16 * dn ), lum ); }
         }
         if ( H1.w > 0.0 ) { vec2 h = w.xz - H0.xy; h = abs( vec2( H1.x * h.x - H1.y * h.y, H1.y * h.x + H1.x * h.y ) ) - H0.zw; if ( max( h.x, h.y ) < 0.0 && w.y < H1.z ) { den *= C.z; day *= 0.15; } }
       }
@@ -115,8 +123,11 @@ vec4 cbzSmokeOn( vec3 v ) {
         for ( int m = 0; m < ${NL}; m ++ ) {
           if ( m >= nl ) break;
           vec4 P = cbzSmk[ ${AT_L} + m * 3 ], Q = cbzSmk[ ${AT_L + 1} + m * 3 ], W = cbzSmk[ ${AT_L + 2} + m * 3 ];
-          vec3 z = w - P.xyz; float z2 = dot( z, z ), zl = sqrt( z2 );
-          float f = exp( -zl * min( B.w * 0.45, 0.8 ) ) / ( z2 + P.w );
+          // all of this step's share at once (one over the square of the distance has a sum of its own): a lamp is
+          // never stepped over. e: where the ray passes it, H: how near
+          vec3 z = ro - P.xyz; float e1 = -dot( z, rd ), H = sqrt( max( dot( z, z ) - e1 * e1, 0.0 ) + P.w );
+          float f = ( atan( ( t1 - e1 ) / H ) - atan( ( t - e1 ) / H ) ) / ( H * max( g, 1e-3 ) ); z += rd * clamp( e1, t, t1 ); float zl = length( z );
+          f *= exp( -zl * min( B.w * 0.45, 0.8 ) );
           if ( W.w > 0.0 ) f *= smoothstep( W.w, mix( W.w, 1.0, 0.45 ), dot( z, W.xyz ) / max( zl, 0.01 ) );
           li += Q.rgb * f;
         }
@@ -126,7 +137,7 @@ vec4 cbzSmokeOn( vec3 v ) {
     }
   }
   // (the march stops where next to nothing is left: that rest is nothing, or it stands there in rings)
-  return vec4( S / max( 1.0 - T, 1e-4 ), max( 0.0, ( T - 0.012 ) / 0.988 ) );
+  return vec4( S / max( 1.0 - T, 1e-4 ), max( 0.0, ( T - ${CUTT} ) / ( 1.0 - ${CUTT} ) ) );
 }
 // for what is drawn with its own shader and its light already multiplied by its cover: fire, a flash
 void cbzSmokeOver( inout vec4 c, vec3 v ) {
@@ -179,7 +190,8 @@ void cbzSmokeIn( inout vec4 c, vec3 v ) {
   // ------------------------------------------------------------------ the bodies
   const LIST = [], LAMPS = [], pick = [];
   function blank() {
-    return { kind: 0, x: 0, y: 0, z: 0, hx: 1, hy: 1, hz: 1, c: 1, s: 0,
+    return { kind: 0,                 // 0 cloud, 1 room, 2 air
+      x: 0, y: 0, z: 0, hx: 1, hy: 1, hz: 1, c: 1, s: 0,
       k: 0,                       // extinction at its thickest, per metre
       yl: 0, soft: 0.25, low: 0,  // room: the underside over its middle, how soft, the share of the smoke in the air below
       rag: 1.1, edge: 0.5, leak: 1,       // cloud: how torn, how soft its rim, how much of it gets into the house he is in
@@ -232,8 +244,8 @@ void cbzSmokeIn( inout vec4 c, vec3 v ) {
     w4(HOLD.x, HOLD.z, HOLD.hx, HOLD.hz); w4(HOLD.c, HOLD.s, HOLD.top, HOLD.on ? 1 : 0); w4(0, 0, 0, 0);
     for (let i = 0; i < NL; i++) { const q = i < nl ? L[i] : null; if (!q) { o += 12; continue; } w4(q.x, q.y, q.z, q.size || 0.5); w4(q.r * q.k, q.g * q.k, q.b * q.k, 0); w4(q.dx || 0, q.dy || 0, q.dz || 0, q.cone || 0); }
     for (const v of pick) {
-      w4(v.x, v.y, v.z, v.kind); w4(v.hx, v.hy, v.hz, v.k * v.seen); w4(v.c, v.s, v.kind ? v.yl : v.leak, v.kind ? v.soft : v.rag);
-      w4(v.r, v.g, v.b, v.kind ? v.low : v.edge); w4(v.ox, v.oy, v.oz, v.grain); w4(v.ar, v.ag, v.ab, v.sun);
+      w4(v.x, v.y, v.z, v.kind); w4(v.hx, v.hy, v.hz, v.k * v.seen); const rm = v.kind === 1; w4(v.c, v.s, rm ? v.yl : v.leak, rm ? v.soft : v.rag);
+      w4(v.r, v.g, v.b, rm ? v.low : v.edge); w4(v.ox, v.oy, v.oz, v.grain); w4(v.ar, v.ag, v.ab, v.sun);
     }
     push.all(U, o);
   }
@@ -241,7 +253,7 @@ void cbzSmokeIn( inout vec4 c, vec3 v ) {
   // ------------------------------------------------------------------ how far one sees through it
   function density(v, x, y, z) {
     const dx = x - v.x, dy = y - v.y, dz = z - v.z, a = (v.c * dx - v.s * dz) / v.hx, b = (v.s * dx + v.c * dz) / v.hz, h = dy / v.hy;
-    if (v.kind) { if (a > 1 || a < -1 || b > 1 || b < -1 || h > 1 || h < -1) return 0; const u = 1 / (1 + Math.exp(-Math.max(-30, Math.min(30, (dy - v.yl) / v.soft)))); return v.k * (v.low + (1 - v.low) * u); }
+    if (v.kind === 1) { if (a > 1 || a < -1 || b > 1 || b < -1 || h > 1 || h < -1) return 0; const u = 1 / (1 + Math.exp(-Math.max(-30, Math.min(30, (dy - v.yl) / v.soft)))); return v.k * (v.low + (1 - v.low) * u); }
     const e = (1 - a * a - b * b - h * h) / v.edge; if (e <= 0) return 0; const q = e > 1 ? 1 : e; let k = v.k * q * q * (3 - 2 * q);
     if (HOLD.on && v.leak < 1) { const X = x - HOLD.x, Z = z - HOLD.z; if (Math.abs(HOLD.c * X - HOLD.s * Z) < HOLD.hx && Math.abs(HOLD.s * X + HOLD.c * Z) < HOLD.hz && y < HOLD.top) k *= v.leak; }
     return k;

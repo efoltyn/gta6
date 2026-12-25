@@ -514,7 +514,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- what stands far off until the real thing is built: a streamed place's trees, the snow country's mountains -->
 <script src="src/world/far_stand.js?v=nv1223e"></script>
 <script src="src/core/prio.js?v=arch2"></script>
-<script src="src/core/lightpin.js?v=perf1224c"></script>
+<script src="src/core/lightpin.js?v=smoke1224a"></script>
 <script src="src/core/matrixskip.js?v=perf1224k"></script>
 <!-- A HIDDEN BOX OF A HOUSE IS ITS NUMBERS (core/piece.js): needs three and CBZ.onAlways; before city/buildings.js, which builds of them, and core/heldpack.js, which makes them small. -->
 <script src="src/core/piece.js?v=perf1224j"></script>
@@ -542,6 +542,11 @@ document.body.appendChild(b);}}catch(e){}})();
      installed before it is erased in silence. groundmask.js asserts CBZ.renderer
      exists and appends rather than rewriting. -->
 <script src="src/core/groundmask.js?v=perf1224g+real786610"></script>
+<!-- THE SMOKE ONE STANDS IN: part of the air every surface asks (the same fog chunks: after groundmask.js, before
+     anything reads them), and what makes it, drifts it and thins it. -->
+<script src="src/systems/smokeair.js?v=smoke1"></script>
+<script src="src/systems/smokebodies.js?v=smoke1"></script>
+<script src="src/systems/smokelungs.js?v=smoke1"></script>
 <!-- THE LIGHT ENGINE (WebGPU only): core/clusterlights.js installs Forward+
      clustered lighting on the WebGPURenderer, so hundreds of fire / lava /
      explosion point lights light their surroundings with no recompiles, and
@@ -552,7 +557,7 @@ document.body.appendChild(b);}}catch(e){}})();
      TSL compute smoke, dust, fire, sparks, ash and tumbling 3D rocks on a
      baked height field, one draw a look. Every fire/smoke/explosion system
      emits into it under WebGPU; inert (on === false) under WebGL. -->
-<script src="src/systems/gpufx.js?v=fire1102e+real78803b"></script>
+<script src="src/systems/gpufx.js?v=smoke1224a+real78803b"></script>
 <!-- THE GROUND IS A SOLID: base field minus carvings. Owns CBZ.floorAt, so it
      must load before any mode registers its base (city/mode.js, modes/*). -->
 <script src="src/systems/solidground.js?v=r42b"></script>
@@ -749,7 +754,7 @@ document.body.appendChild(b);}}catch(e){}})();
      memory, witnesses, morale, the authority ladder). Pure logic with no
      parse-time dependencies, so it loads before its first consumers
      (entities/security.js, entities/guards.js). -->
-<script src="src/systems/brain.js?v=moves1222"></script>
+<script src="src/systems/brain.js?v=smoke1224a"></script>
 <!-- systems/command.js: CBZ.command, orders obeyed or not (every game). Pure
      logic over CBZ.brain + CBZ.voice; games register their bodies (use). -->
 <script src="src/systems/command.js?v=answers1224"></script>
@@ -988,7 +993,7 @@ document.body.appendChild(b);}}catch(e){}})();
      before every consumer: systems/inventory.js, city/hud.js, charpanel.js,
      city/inventory.js. Only needs CBZ + CBZ.CONFIG. -->
 <script src="src/systems/hotbar_model.js?v=goods1022"></script>
-<script src="src/systems/helditem_model.js?v=mil0929"></script>
+<script src="src/systems/helditem_model.js?v=smoke1224a"></script>
 <!-- LOADING METER: the boot card's percentage, drawn on a worker thread so it
      keeps counting through the 20-30 s synchronous world build (the main
      thread cannot repaint during that). Must load BEFORE state.js, which
@@ -1130,7 +1135,7 @@ document.body.appendChild(b);}}catch(e){}})();
      burning cars, the killing plume, ash and the persistent burn scar. -->
 <!-- systems/smokeplume.js: a fire's smoke as raymarched plumes (CBZ.smokePlumes), read by wildfire.js -->
 <script src="src/systems/smokeplume.js?v=build3"></script>
-<script src="src/systems/wildfire.js?v=news1223+real7863dc"></script>
+<script src="src/systems/wildfire.js?v=smoke1224a+real7863dc"></script>
 <!-- seam:tornado        — systems/tornado.js, tagged with the city systems -->
 <!-- seam:volcano        — world/volcanofx.js, tagged above -->
 <!-- seam:blizzard — systems/blizzard.js owns the windchill clock, the windbreak
@@ -1145,7 +1150,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- seam:sinkhole       — world/groundshaft.js, tagged above -->
 <!-- seam:nuke           — city/nukefx.js, tagged with the city systems -->
 <!-- ==== END PER-DISASTER MODULE SEAM ==================================== -->
-<script src="src/systems/disasters.js?v=tsu1130+real78803b"></script>
+<script src="src/systems/disasters.js?v=smoke1224a+real78803b"></script>
 <!-- THE HANDS' VERBS (Grab, and the hold set that swaps in), one copy shared by
      the disaster dock (survival_interact.js) and the prison (interact.js). -->
 <script src="src/systems/handverbs.js?v=one1224"></script>
@@ -1835,7 +1840,8 @@ document.body.appendChild(b);}}catch(e){}})();
      the cone. (systems/craft.js is DELETED — owner mandate "kill crafting";
      its one live organ, the mode-aware item store, moved to
      CBZ.econ.itemStore in systems/economy.js.) -->
-<script src="src/systems/helditems.js?v=lights1222"></script>
+<script src="src/city/throwns.js?v=smoke1"></script>
+<script src="src/systems/helditems.js?v=smoke1224a"></script>
 <script src="src/city/ragdoll.js?v=people1+corpse1213+mem1220e"></script>
 <script src="src/city/carstrike.js?v=people1+chop1222"></script>
 <!-- why-chain storefronts (walk-in, contextual prompts; loaded after their econ/clothes/zillow deps, before core/loop.js + main.js) -->

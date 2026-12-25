@@ -131,7 +131,7 @@
     if (o.jet !== false) b.jet = A.put(Object.assign(A.blank(), { r: col[0] * 0.96, g: col[1] * 0.96, b: col[2] * 0.96, edge: 0.4, rag: 1.3, grain: 4.2, k: 0, sun: 1 }));
     return b;
   }
-  const COLOURS = { white: [0.88, 0.88, 0.87], red: [0.60, 0.075, 0.055], yellow: [0.80, 0.58, 0.05], green: [0.10, 0.42, 0.12], violet: [0.32, 0.10, 0.48], blue: [0.07, 0.17, 0.52], orange: [0.80, 0.26, 0.03] };
+  const COLOURS = { white: [0.88, 0.88, 0.87], red: [0.56, 0.11, 0.085], yellow: [0.80, 0.58, 0.05], green: [0.10, 0.42, 0.12], violet: [0.32, 0.10, 0.48], blue: [0.07, 0.17, 0.52], orange: [0.80, 0.26, 0.03] };
   const bank = (o) => bankOf(Object.assign({ ttl: 72 }, o), 1.9, o.R || 6.2, 2.7, 4.2, Array.isArray(o.color) ? o.color : COLOURS[o.color] || COLOURS.white, 1.25, "screen");
   const gas = (o) => bankOf(Object.assign({ ttl: 20 }, o), 0.62, (o.r || 6.5) * 1.05, 2.5, 3.6, [0.80, 0.79, 0.71], 1.15, "gas");
 
@@ -214,10 +214,11 @@
   function ash(fallK, dark, wx, wz) { ashTo = clamp(fallK || 0, 0, 1); ashDark = clamp(dark || 0, 0, 1); ashT = 0.6; if (wx != null) { awx = wx; awz = wz; } }
   function ashStep(dt) {
     ashT -= dt; if (ashT <= 0) ashTo = 0;
-    const e = eye(); if (!ASH) { if (ashTo < 0.01) return; ASH = A.put(Object.assign(A.blank(), { r: 0.30, g: 0.285, b: 0.27, edge: 1.1, rag: 0.7, grain: 0.13, leak: 0.12 })); ASH.sunk = 0; }
+    const e = eye(); if (!ASH) { if (ashTo < 0.01) return; ASH = A.put(Object.assign(A.blank(), { kind: 2, r: 0.42, g: 0.42, b: 0.42, edge: 1.1, rag: 0.7, grain: 0.13, leak: 0.12 })); ASH.sunk = 0; }
     const r = ASH; r.x = e.x; r.z = e.z; r.y = e.y + 8; r.hx = r.hz = 170; r.hy = 95; r.k += (0.012 * ashTo + 0.20 * ashTo * ashTo - r.k) * (1 - Math.exp(-dt / 4)); if (ashTo === 0 && r.k < 0.001) { A.drop(r); ASH = null; return; }
     r.ox += awx * 1.1 * dt; r.oz += awz * 1.1 * dt; r.oy -= 1.1 * dt;      // (it comes down)
-    open(r, 0.9 * (1 - 0.75 * ashDark)); r.sun = 1 - ashDark;
+    // (as bright as the haze the game has there already: one air)
+    const f = CBZ.scene && CBZ.scene.fog && CBZ.scene.fog.color; const dim = (1 - 0.6 * ashDark * ashDark) / 0.42; if (f) { r.ar = f.r * dim; r.ag = f.g * dim; r.ab = f.b * dim; } r.sun = 0;
   }
 
   // ------------------------------------------------------------------ the lamps in it
@@ -235,7 +236,7 @@
         const k = Math.min(4, l.intensity) * (l.isSpotLight ? 0.9 : 0.75), q = glow(x, y, z, l.color.r, l.color.g, l.color.b, k, 0.35);
         if (l.isSpotLight && l.target) { const t = l.target.matrixWorld.elements, dx = t[12] - x, dy = t[13] - y, dz = t[14] - z, L = Math.hypot(dx, dy, dz) || 1; q.dx = dx / L; q.dy = dy / L; q.dz = dz / L; q.cone = Math.cos(l.angle || 0.5); }
       }
-      if (n > 0.2) { const C = CBZ.cityCars || CBZ.survCars || []; let c = 0; for (let i = 0; i < C.length && c < (PHONE ? 1 : 3); i++) { const v = C[i]; if (!v || !v._lampsOn || !v.pos) continue; const d = Math.hypot(v.pos.x - e.x, v.pos.z - e.z); if (d > 50) continue; c++; const h = v.heading || 0, dx = Math.sin(h), dz = Math.cos(h), q = glow(v.pos.x + dx * 2.1, (v.pos.y || 0) + 0.7, v.pos.z + dz * 2.1, 1, 0.93, 0.78, 3.4 * n, 0.8); q.dx = dx; q.dy = -0.05; q.dz = dz; q.cone = 0.9; } }
+      if (n > 0.2) { const C = CBZ.cityCars || CBZ.survCars || []; let c = 0; for (let i = 0; i < C.length && c < (PHONE ? 1 : 3); i++) { const v = C[i]; if (!v || !v._lampsOn || !v.pos) continue; const d = Math.hypot(v.pos.x - e.x, v.pos.z - e.z); if (d > 50) continue; c++; const h = v.heading || 0, dx = Math.sin(h), dz = Math.cos(h), q = glow(v.pos.x + dx * 2.1, (v.pos.y || 0) + 0.7, v.pos.z + dz * 2.1, 1, 0.93, 0.78, 24 * n, 0.12); q.dx = dx; q.dy = -0.05; q.dz = dz; q.cone = 0.9; } }
     }
     for (let i = used; i < POOL.length; i++) POOL[i].k = 0;
   }
