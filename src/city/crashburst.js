@@ -160,9 +160,9 @@
   function boil(dt) {
     for (let i = boiling.length - 1; i >= 0; i--) {
       const b = boiling[i], c = b.car; b.t += dt;
-      if (!c.group || !c.group.parent || c._husk || b.t > 34 || (c._parts && !c._parts.cool)) { boiling.splice(i, 1); continue; }
+      if (!c.group || !c.group.parent || c._husk || b.t > 70 || (c._parts && !c._parts.cool)) { boiling.splice(i, 1); continue; }
       if ((b.n -= dt) > 0) continue;
-      const k = b.t < 0.9 ? 1 : b.t < 14 ? 0.52 * (1 - (b.t - 0.9) / 13.1 * 0.6) : 0.21 * (1 - (b.t - 14) / 20), cam = CBZ.camera.position;
+      const k = b.t < 0.9 ? 1 : b.t < 20 ? 0.62 - (b.t - 0.9) / 19.1 * 0.24 : 0.38 * (1 - (b.t - 20) / 50), cam = CBZ.camera.position;
       b.n = (0.032 + (1 - k) * 0.36) * (PHONE ? 1.7 : 1); if (Math.hypot(c.pos.x - cam.x, c.pos.z - cam.z) > 90) continue;
       const h = c.heading || 0, L = nose(c) + pm() * 0.25, w = pm() * 0.5, over = c._crash && c._crash.a, y = c.group.position.y + (over ? 0.5 : 0.78), first = b.t < 0.7;
       emit("smoke", { x: c.pos.x + Math.sin(h) * L + Math.cos(h) * w, y: y, z: c.pos.z + Math.cos(h) * L - Math.sin(h) * w, vx: (c.vx || 0) * 0.6 + pm() * (first ? 1.5 : 0.3), vy: (first ? 2.2 : 0.9) + rnd() * 0.5, vz: (c.vz || 0) * 0.6 + pm() * (first ? 1.5 : 0.3),

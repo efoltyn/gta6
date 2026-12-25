@@ -190,6 +190,7 @@
   function leafOf(root, id) { return CBZ.carDoorGroup ? CBZ.carDoorGroup(root, id) : null; }
   function door(e, id, state) {
     const S = st(e), root = rootOf(e);
+    if (state === 1 && CBZ.carDoorPose && !(S.swing && S.swing[id])) CBZ.carDoorPose(root, id, 0.032);      // (off its frame: a dark line all round)
     if (state === 1 || !CBZ.carDoorPose || !CBZ.carDoorPose(root, id, 0.2)) return;
     const sp = (CBZ.carDoors(root) || []).find((q) => q.id === id) || {};
     S.swing = S.swing || {};
@@ -236,6 +237,7 @@
       for (let i = 0; i < 2; i++) if (P.mirrors & 1 << i && !(S.mirrors & 1 << i)) { S.mirrors |= 1 << i; mirror(e, i, d); if (one) return true; }
       for (const end of ["front", "rear"]) if (P.bump[end] > S.bump[end]) { slow = !!one; let ok = true; try { ok = bumper(e, end, d, P.bump[end]); } finally { slow = false; } if (!ok) return true; S.bump[end] = P.bump[end]; if (one) return true; }
       for (const id in P.doors) if (P.doors[id] > (S.doors[id] || 0)) { door(e, id, P.doors[id]); S.doors[id] = P.doors[id]; if (one) return true; }
+      if (P.gap && !S.gap) { S.gap = 1; const D = CBZ.carDoors ? CBZ.carDoors(rootOf(e)) || [] : []; for (const d of D) if (d.row === 0 && !P.doors[d.id] && CBZ.carDoorPose) CBZ.carDoorPose(rootOf(e), d.id, 0.022); if (one) return true; }
       if (P.hood && !S.hood) { S.hood = 1; if (CBZ.engineBay && !hands && !(e.lids && e.lids.front)) { const l = CBZ.engineBay.take(e.car); if (l) drop(e, l, "metal", 2, 0.6); } }
       return false;
     },

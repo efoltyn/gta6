@@ -109,43 +109,37 @@
     mesh.quaternion.copy(_fhQ).multiply(_fhQ2);
   }
 
-  // one uneven round, its edge run out in tongues; `stops` from the middle to the edge
-  function lobes(g, seed, k, stops) {
-    g.save(); g.translate(128, 128);
-    for (let q = 0; q < 6; q++) {                                    // (a few coats, each a little smaller: the edge thins out)
-      const f = k * (1.06 - q * 0.035); g.beginPath();
-      for (let i = 0; i <= 96; i++) { const a = i / 96 * Math.PI * 2, r = f * (92 + Math.sin(a * 2 + seed) * 9 + Math.sin(a * 3 + 0.5 + seed * 2) * 8 + Math.sin(a * 7 + 2 + seed) * 5 + Math.sin(a * 13 + seed * 3) * 2.6 + Math.sin(a * 23 + seed) * 1.4); if (i) g.lineTo(Math.cos(a) * r, Math.sin(a) * r); else g.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
-      g.closePath(); const gr = g.createRadialGradient(0, 0, 6, 0, 0, 118 * k); for (const s of stops) gr.addColorStop(s[0], s[1]); g.globalAlpha = q === 5 ? 1 : 0.3; g.fillStyle = gr; g.fill();
+  /* WHAT RUNS OUT OF A MACHINE lies as the ground lets it: it has a source, a body that filled the low places, tongues
+     down the fall of the road and drops beyond them, and an edge that breaks round every stone. Drawn a pixel at a time
+     from two sizes of noise (one picture each, made while the game is warmed up). o: seed, rgb of the thick and of the
+     thin, how dark each, run (0 round .. 1 a tongue towards +v), film (the colours oil has where it is thin). */
+  CBZ.wetPatch = function (o) {
+    const S = CBZ.isMobileDevice ? 128 : 192, c = document.createElement("canvas"); c.width = c.height = S; const x = c.getContext("2d"), I = x.createImageData(S, S), D = I.data;
+    const h = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7 + o.seed * 17.3) * 43758.5453; return s - Math.floor(s); }, n = (a, b) => { const i = Math.floor(a), j = Math.floor(b), f = a - i, g = b - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g); return (h(i, j) * (1 - u) + h(i + 1, j) * u) * (1 - v) + (h(i, j + 1) * (1 - u) + h(i + 1, j + 1) * u) * v; }, ss = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+    for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+      const u = (i + 0.5) / S * 2 - 1, v = (j + 0.5) / S * 2 - 1, big = n(u * 2.6 + 5, v * 2.1 + 9), mid = n(u * 7 + 3, v * 5 + 1), fine = n(u * 26, v * 26), run = o.run || 0;
+      // (wide by the source, then in streaks: across it the noise is narrow, along it long)
+      const q = Math.hypot(u * (1 + run * 0.7 * ss(-0.2, 1, v)), (v + run * 0.10) * (1 - run * 0.18)), tongue = run * ss(-0.1, 0.9, v) * (n(u * 9 + 2, v * 1.1) - 0.42) * 0.9;
+      const e = 0.58 + (big - 0.5) * 0.52 + (mid - 0.5) * 0.22 + (fine - 0.5) * 0.10 + tongue, d = e - q, rim = ss(1, 0.90, Math.max(Math.abs(u), Math.abs(v)));
+      let a = ss(0, 0.05, d) * rim, t = ss(0.05, 0.34, d + (mid - 0.5) * 0.12);
+      if (a < 0.02 && d > -0.30) { const dr = n(u * 17 + 40, v * 17 + 8); a = ss(0.80, 0.86, dr) * ss(-0.30, -0.05, d) * 0.8 * rim; t = 0; }
+      const k = (j * S + i) * 4, A = o.thin[3] + (o.thick[3] - o.thin[3]) * t; let r = o.thin[0] + (o.thick[0] - o.thin[0]) * t, g = o.thin[1] + (o.thick[1] - o.thin[1]) * t, b = o.thin[2] + (o.thick[2] - o.thin[2]) * t;
+      if (o.film) { const w = ss(0.015, 0.05, d) * (1 - ss(0.08, 0.17, d)) * ss(0.42, 0.62, big * 0.5 + mid * 0.5) * o.film, p = d * 62 + mid * 4; r += w * (120 + 110 * Math.sin(p)); g += w * (95 + 95 * Math.sin(p + 2.1)); b += w * (120 + 115 * Math.sin(p + 4.2)); }
+      D[k] = Math.max(0, Math.min(255, r)); D[k + 1] = Math.max(0, Math.min(255, g)); D[k + 2] = Math.max(0, Math.min(255, b)); D[k + 3] = Math.round(255 * a * A);
     }
-    g.restore();
-  }
-  // the sheen: a narrow broken band near the edge, straw, magenta, blue outwards
-  function film(g, seed, a) {
-    g.save(); g.translate(128, 128); g.globalCompositeOperation = "source-atop"; g.lineCap = "round";
-    [["200,170,90", 0.80], ["170,80,140", 0.85], ["70,110,190", 0.90], ["80,160,140", 0.945]].forEach((q, n) => { for (let i = 0; i < 4; i++) { const t = seed + n * 0.35 + i * 1.62; g.beginPath(); for (let k = 0; k <= 14; k++) { const b = t + k / 14 * (0.7 + 0.25 * Math.sin(i * 3 + n)), r = 92 * q[1] + Math.sin(b * 5 + seed) * 6; if (k) g.lineTo(Math.cos(b) * r, Math.sin(b) * r); else g.moveTo(Math.cos(b) * r, Math.sin(b) * r); } g.strokeStyle = "rgba(" + q[0] + "," + a + ")"; g.lineWidth = 5; g.stroke(); } });
-    g.restore();
-  }
+    x.putImageData(I, 0, 0); const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; return tx;
+  };
   let _petrolMat = null;
   // PETROL IS NEARLY INVISIBLE: the road under it is wet and darker, and only its edge has a breath of colour
   function petrolMat() {
     if (_petrolMat) return _petrolMat;
-    const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d", { willReadFrequently: true });
-    lobes(g, 1.7, 1.0, [[0.0, "rgba(14, 14, 15, 0.34)"], [0.7, "rgba(16, 16, 17, 0.30)"], [0.9, "rgba(20, 20, 21, 0.18)"], [1.0, "rgba(24, 24, 24, 0.0)"]]); film(g, 1.7, 0.09);
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-    _petrolMat = new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.34, metalness: 0, envMapIntensity: 0.12, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); _petrolMat._shared = true; _petrolMat.name = "petrol-film";
+    _petrolMat = new THREE.MeshLambertMaterial({ map: CBZ.wetPatch({ seed: 7, thick: [15, 15, 16, 0.42], thin: [20, 20, 21, 0.30], run: 0.35, film: 0.16 }), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); _petrolMat._shared = true; _petrolMat.name = "petrol-film";
     return _petrolMat;
   }
   function makeOilTex() {
     if (_oilTex) return _oilTex;
-    const c = document.createElement("canvas"); c.width = 256; c.height = 256;
-    const g = c.getContext("2d", { willReadFrequently: true });
-    g.clearRect(0, 0, 256, 256);
-    // OIL IS BLACK-BROWN AND THICK: an uneven pool with a wet, thinner rim. The colours people paint into it are
-    // a film a thousandth of a millimetre deep, seen only where it runs out to nothing on a wet road.
-    lobes(g, 0, 1.0, [[0.0, "rgba(9, 7, 5, 0.97)"], [0.62, "rgba(12, 9, 7, 0.94)"], [0.84, "rgba(20, 15, 11, 0.72)"], [1.0, "rgba(26, 21, 16, 0.0)"]]);
-    film(g, 0, 0.10);
-    _oilTex = new THREE.CanvasTexture(c);
-    _oilTex.colorSpace = THREE.SRGBColorSpace;
+    // black-brown and thick; only where it thins to nothing has it colours
+    _oilTex = CBZ.wetPatch({ seed: 3, thick: [9, 7, 5, 0.97], thin: [24, 18, 13, 0.74], run: 0.3, film: 0.15 });
     return _oilTex;
   }
 
@@ -253,9 +247,9 @@
       _ringGeo = new THREE.RingGeometry(0.72, 1.0, 36);
       _ringGeo.rotateX(-Math.PI / 2);
 
-      _oilMat = new THREE.MeshStandardMaterial({
-        map: makeOilTex(), transparent: true, opacity: 0.94,
-        roughness: 0.28, metalness: 0, envMapIntensity: 0.25, depthWrite: false,
+      _oilMat = new THREE.MeshPhongMaterial({
+        map: makeOilTex(), transparent: true, opacity: 0.96,
+        specular: 0x2a2a2c, shininess: 70, depthWrite: false,
         polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
       });
       _streamMat = new THREE.MeshStandardMaterial({

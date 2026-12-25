@@ -41,14 +41,14 @@
   function saw(x, z, ebs, car, other) {
     const cam = CBZ.camera && CBZ.camera.position; if (ebs < 2.6 || !CBZ.cityPeds || !cam || Math.hypot(cam.x - x, cam.z - z) > 75) return;
     const t = now(); for (const r of RING) if (Math.hypot(r.x - x, r.z - z) < 7 && t - r.t0 < 25) { r.t1 = Math.max(r.t1, t + 8); return; }
-    near.length = 0; for (const p of CBZ.cityPeds) { if (!p || !p.pos) continue; const d = Math.hypot(p.pos.x - x, p.pos.z - z); if (d < 32 && Math.abs(p.pos.y - (car.pos.y || 0)) < 3 && free(p)) near.push({ p: p, d: d }); }
+    near.length = 0; for (const p of CBZ.cityPeds) { if (!p || !p.pos) continue; const d = Math.hypot(p.pos.x - x, p.pos.z - z); if (d < 44 && Math.abs(p.pos.y - (car.pos.y || 0)) < 3 && free(p)) near.push({ p: p, d: d }); }
     if (!near.length) return; near.sort((a, b) => a.d - b.d);
-    let help = ebs > 5 ? 2 : 0, call = ebs > 4 ? 2 : 0, look = ebs > 5 ? 12 : 5;
+    let help = ebs > 5 ? 3 : 0, call = ebs > 4 ? 2 : 0, look = ebs > 5 ? 14 : 5;
     const r = { x: x, z: z, t0: t, t1: t + 7 + Math.min(12, ebs), who: [] }; RING.push(r);
     for (const q of near) {
       const p = q.p, at = 0.16 + q.d / 60 + h01(p, 0x31) * 0.32;                    // (nobody on the same frame)
       const nerve = p._brain && p._brain.personality ? p._brain.personality.courage : 0.4;
-      if (help > 0 && !p.child && q.d > 3 && q.d < 24 && (nerve == null || nerve > 0.32) && h01(p, 0x32) < 0.75) { help--; take(p, "help", t + at, car, other, x, z); }
+      if (help > 0 && !p.child && q.d > 3 && q.d < 36 && (nerve == null || nerve > 0.32) && h01(p, 0x32) < 0.85) { help--; take(p, "help", t + at, car, other, x, z); }
       else if (call > 0 && !p.child && q.d > 5 && h01(p, 0x33) < 0.45) { call--; take(p, "call", t + at, car, other, x, z); }
       else if (look > 0 && h01(p, 0x34) < 0.8) { look--; r.who.push({ p: p, at: t + at, on: false, d: q.d }); }
       else r.who.push({ p: p, at: t + at, on: false, d: q.d, glance: true });
@@ -71,7 +71,7 @@
         if (!w.on) {
           w.on = true; if (w.d < 13) p.poseCower = Math.max(p.poseCower || 0, 0.35 + (1 - w.d / 13) * 0.4);          // a flinch
           if (w.glance || !B || !B.watch) { if (CBZ.cityPedFaceYaw) CBZ.cityPedFaceYaw(p, Math.atan2(r.x - p.pos.x, r.z - p.pos.z), 0.5); p.pause = Math.max(p.pause || 0, 0.9 + h01(p, 0x35) * 1.6); p.speed = 0; continue; }
-          if (free(p) && B.watch(p, r.x, r.z, null, null) && p._cbRec) p._cbRec._cbRad += 3.1;                       // (round two cars, not two men)
+          if (free(p) && B.watch(p, r.x, r.z, null, null) && p._cbRec) { p._cbRec._cbRad += 3.1; if (!p.child && h01(p, 0x39) < 0.45) p._cbRec._cbFilm = true; }                      // (round two cars, not two men)
           w.next = t + 2.5; continue;
         }
         if (w.next && t > w.next && t < r.t1 && p._cbResp === "watch") { w.next = t + 2.5; B.watch(p, r.x, r.z, null, null); }
