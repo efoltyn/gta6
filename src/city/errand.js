@@ -37,7 +37,7 @@
 
   function wayIn(lot) {
     const b = lot && lot.building, N = CBZ.cityNav;
-    if (!b) return null;
+    if (!b) return null; if (CBZ.getOut && CBZ.getOut.on(lot) && !CBZ.getOut.busy) return null;      // (no one goes into a house on fire)
     let d = null;
     try { d = !b.motelOf && !b.fuelStation && N && N.doorFor ? N.doorFor(lot) : null; } catch (e) { d = null; }
     if (!d || d.nx == null) d = b.door;

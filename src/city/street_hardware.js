@@ -796,7 +796,7 @@
       ].join("\n"),
     });
     m._shared = true;
-    return m;
+    if (CBZ.smokeAir) CBZ.smokeAir.own(m); return m;
   }
   function setPoolColor(set, i, hex, k) {
     const im = set.meshOf ? set.meshOf(i) : null;

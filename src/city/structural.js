@@ -482,7 +482,7 @@
     if (!inCity() || !CBZ.collapse || !CBZ.collapse.prepare) return null;
     const v = Math.max(20, o && o.v || 80), hit = wayTo(x, y, z, dx, dy, dz, v * 3.5, Math.min(6, (o && o.fus || 3) * 0.6));
     if (!hit || !collapsible(hit.lot)) return null;
-    CBZ.collapse.prepare(hit.lot.building, hit.y, 1.5, 1, true);
+    CBZ.collapse.prepare(hit.lot.building, hit.y, (o && o.fus || 0) > 2.6 ? 6 : 1.5, 1, true);
     return { lot: hit.lot, t: hit.d / v };
   };
   S.airHit = function (lot, o) {
@@ -1323,8 +1323,8 @@
   S.ignite = function (lot, floor) { const r = lot && ledger.get(lot); if (r) ignite(r, floor | 0); };
   /* ONE STOREY, SET ALIGHT BY HAND (city/comeback.js): it burns out of its own windows like any other and goes out
      again. It does not climb, and it does not fell the tower. */
-  S.burnFloor = function (lot, floor) {
-    const r = lot && recFor(lot); if (!r) return false; const was = r.stage; ignite(r, floor | 0);
+  S.burnFloor = function (lot, floor, at) {                   // at: { x, z } where in it, or anywhere
+    const r = lot && recFor(lot); if (!r) return false; const was = r.stage; ignite(r, floor | 0, at);
     const f = r.fires.find(function (q) { return q.f === (floor | 0); }); if (!f) return false; f.alone = true; f.was = was; return true;
   };
 

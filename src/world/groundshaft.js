@@ -1126,7 +1126,7 @@
         transparent: true, depthWrite: false,
         fog: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
       });
-      crackMat.color.setRGB(0.12, 0.112, 0.105);
+      crackMat.color.setRGB(0.12, 0.112, 0.105); if (CBZ.smokeAir) CBZ.smokeAir.own(crackMat);
       /* A BREAK, NOT A STRIPE. The ribbon was one flat dark strip with ruled
          edges: black tape laid on the road. aX runs -1..1 across it: the
          opening is a ragged dark thread that wanders, pinches and forks inside

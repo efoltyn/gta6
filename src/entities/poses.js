@@ -521,8 +521,14 @@
     pubCough(ch, dt, speed) {
       ch._pubT = (ch._pubT || 0) + dt;
       const h = Math.max(0, Math.sin(ch._pubT * 7 + (ch._pubPh || 0)));
-      armsTo(ch, dt, 12, -0.35, 0, 0.1, -0.7, -1.5 - 0.05 * h, 0.3, 0.5, -1.95);
+      armsTo(ch, dt, 12, -0.35, 0, 0.1, -0.7, -1.40 - 0.05 * h, 0.60, 0.08, -2.12);
       if (speed > 0.2) crowdLean(ch, dt, 0.22 + 0.08 * h, 0.3 + 0.12 * h); else crowdWeight(ch, dt, -0.03 - 0.02 * h, 0, 0.2 + 0.1 * h, 0, 0.3 + 0.12 * h);
+    },
+    // the crook of the arm over nose and mouth, chin in it, shoulders up: smoke, gas, dust (systems/smokelungs.js; ch._fit 0..1 a cough)
+    sleeve(ch, dt, speed) {
+      const f = ch._fit || 0, h = f > 0 ? Math.abs(Math.sin((ch._fitT = (ch._fitT || 0) + dt) * 10)) * f : 0;
+      armsTo(ch, dt, 11, -2.07 - 0.05 * h, -1.35, 0.10, -1.86, speed > 0.2 ? -0.45 : -0.12, 0, -0.10, speed > 0.2 ? -0.9 : -0.35);
+      if (speed > 0.2) crowdLean(ch, dt, 0.24 + 0.10 * h, 0.30 + 0.14 * h); else crowdWeight(ch, dt, -0.04 - 0.03 * h, 0, 0.20 + 0.16 * h, 0, 0.26 + 0.16 * h);
     },
     pubDrag(ch, dt, speed) {
       crowdArms(ch, dt, -0.95, 0.1, -0.95, -0.1, -0.25, -0.25);
@@ -539,7 +545,7 @@
   POSES.coverHead.crouch = true;         // the legs fold under him (character.js reads it)
   POSES.coverHead.twist = true;          // owns shoulder twist (held level at 0)
   POSES.smoke.twist = true;
-  POSES.pubCough.twist = POSES.pubDuck.twist = true;
+  POSES.pubCough.twist = POSES.pubDuck.twist = POSES.sleeve.twist = true;
   POSES.foldarms.twist = true;           // owns shoulder twist (animChar leaves rotation.y to it)
   POSES.pubPlacard.twist = true;
   POSES.ears.carry = true; POSES.gasp.carry = true;
