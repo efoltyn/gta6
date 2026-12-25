@@ -638,7 +638,8 @@
     const cam = CBZ.camera; if (!cam || !cam.matrixWorld) return;
     const e = cam.matrixWorld.elements, p = a.group.position, d = hypot(e[12] - p.x, e[13] - p.y, e[14] - p.z) * (cam.zoom > 1 ? 1 / cam.zoom : 1) * ((cam.fov || 60) / 60), D = 14 + 17 * Math.pow(rig.D.withers, .8) * (a.group.scale.x || 1) * rig.mesh.scale.x;
     const want = d > D * (rig.lod ? .92 : 1.08) ? 1 : 0;
-    if (want !== rig.lod) { rig.lod = want; rig.mesh.geometry = want ? CBZ.beastKit.far(rig.T) : rig.T.geo[0]; }
+    if (want && !rig.lod && !rig.T.geo[1] && CBZ.inPieces) { const T = rig.T; if (!T.farAsked) { T.farAsked = true; CBZ.inPieces((function* () { CBZ.beastKit.far(T); })(), { name: "a beast's far shell" }); } }      // (the first time: between two steps)
+    else if (want !== rig.lod) { rig.lod = want; rig.mesh.geometry = want ? CBZ.beastKit.far(rig.T) : rig.T.geo[0]; }
     if (rig.u) rig.u.far = d > 120 ? 3 : d > 60 ? 2 : 1;
   }
 
