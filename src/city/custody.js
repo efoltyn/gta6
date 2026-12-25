@@ -1175,7 +1175,7 @@
     if (!j.said.cuff) { j.said.cuff = true; say(L, "Hands behind your back.", 1.8); }
     const V = VB();
     if (V && V.cuff && j.fallT < 4) {
-      const S = safe(function () { return V.cuff(L, t, { far: true }); });
+      const S = safe(function () { return V.cuff(L, t, { far: true, fights: !!(j.tackled || j.fought) }); });
       if (S) { j.cuffS = S; j.cuffT = 0; return; }
     }
     // no hands to animate (or the verb would not start): the cuffs still take their time
