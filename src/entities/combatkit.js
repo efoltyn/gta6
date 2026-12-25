@@ -910,9 +910,18 @@
             "{ vec3 bw = abs(normalize(vCamoN)); bw = bw * bw * bw * bw; bw /= (bw.x + bw.y + bw.z + 1e-5);\n" +
             "  vec3 q = vCamoP * uCamoScale;\n" +
             "  vec3 cc = texture2D(uCamo, q.zy).rgb * bw.x + texture2D(uCamo, q.xz).rgb * bw.y + texture2D(uCamo, q.xy).rgb * bw.z;\n" +
-            "  diffuseColor.rgb = cc * uCamoTint; }");   // the tile is sRGB-tagged (warlord/camo.js): the GPU decodes it
+            // (a man is smaller than the tile: one pale blotch could cover the whole of his seat. The same tile again, finer and turned,
+            // breaks the big ones up; the cloth is not a skin: it hangs in folds across the limb, deeper in some places than in others)
+            "  vec3 r = q.yzx * 2.3 + 0.37;\n" +
+            "  vec3 c2 = texture2D(uCamo, r.zy).rgb * bw.y + texture2D(uCamo, r.xz).rgb * bw.z + texture2D(uCamo, r.xy).rgb * bw.x;\n" +
+            "  cc = mix(cc, c2, smoothstep(0.35, 0.65, 0.5 + 0.5 * sin(vCamoP.x * 13.0 + 1.7 * sin(vCamoP.y * 11.0)) * cos(vCamoP.z * 12.0 + vCamoP.y * 7.0)));\n" +
+            "  cc *= 1.0 - 0.30 * smoothstep(0.30, 0.80, dot(cc, vec3(0.3, 0.6, 0.1)));\n" +          // (cloth is never cream in the sun)
+            "  float ph = vCamoP.y * 62.0 + 2.6 * sin(vCamoP.x * 21.0 + vCamoP.y * 9.0) + 2.2 * sin(vCamoP.z * 26.0 - vCamoP.y * 13.0);\n" +
+            "  float deep = 0.35 + 0.65 * smoothstep(-0.2, 0.9, sin(vCamoP.y * 8.5 + 1.3 * sin(vCamoP.x * 7.0 + vCamoP.z * 9.0)));\n" +
+            "  float f1 = sin(ph), fold = f1 * abs(f1);\n" +
+            "  diffuseColor.rgb = cc * uCamoTint * (0.93 + 0.13 * deep * fold); }");   // the tile is sRGB-tagged (warlord/camo.js): the GPU decodes it
       };
-      mat.customProgramCacheKey = function () { return "cbz-camo"; };
+      mat.customProgramCacheKey = function () { return "cbz-camo2"; };
     }
     mat._shared = true;
     mat.name = "camo-" + pattern;
