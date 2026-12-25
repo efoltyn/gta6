@@ -166,6 +166,7 @@
   }
   // the top of the void — for a tube, the swept radius above its axis
   function voidTop(c, x, z) {
+    if (c.roofFn) return c.roofFn(x, z);          // (a dug passage: its roof goes down with its floor, systems/burrow.js)
     if (c.kind !== "tube") return c.y1;
     const P = c.pts, r2 = c.r * c.r;
     let best = -Infinity;

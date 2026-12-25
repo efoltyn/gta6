@@ -249,6 +249,8 @@
     Scrap:         { value: 4,   tag: "resource" },
     Hatchet:       { value: 40,  tag: "tool", melee: true, sever: true, dmg: 44 },
     Pickaxe:       { value: 45,  tag: "tool", melee: true, dmg: 38 },
+    Shovel:        { value: 30,  tag: "tool", melee: true, dmg: 34 },
+    Ladder:        { value: 90,  tag: "tool" },          // a double one, with hooks: over a wall and down the other side (frontier/breach.js)
   };
 
   // ============================================================
@@ -423,7 +425,7 @@
                   "Batteries", "Painkillers", "Bandage", "First Aid Kit", "Flashlight"],
     drugs:       ["Weed", "Pills"],
     hardware:    ["Deadbolt", "Steel Door", "Crowbar", "Lockpick", "Flashlight", "Batteries", "Duct Tape", "Zip Ties", "Power Drill", "Toolbox", "Hatchet",
-                  "Pickaxe", "Bat", "Gas Can", "Motor Oil", "First Aid Kit", "Medkit", "Bandage", "Water"],
+                  "Pickaxe", "Shovel", "Ladder", "Bat", "Gas Can", "Motor Oil", "First Aid Kit", "Medkit", "Bandage", "Water"],
     electronics: ["Phone", "Laptop", "Burner Phone", "Phone Charger", "Batteries", "Camera", "Game Console", "Speakers",
                   "Boombox", "Flat TV"],
     gym:         ["Water", "Energy Drink", "Banana", "Beef Jerky", "Bandage", "Painkillers", "Medkit"],

@@ -770,6 +770,7 @@
 
   // a swing that finds nobody can still find the world: a harvest node, a window, or car glass
   function swingAtWorld(heavy) {
+    if (CBZ.digSwing && CBZ.digSwing()) return;                           // a spade at the foot of a wall (frontier/breach.js)
     if (CBZ.resourceHarvestSwing && CBZ.resourceHarvestSwing()) return;   // B7: tree/rock/scrap node
     const L2 = lookDir();
     let hitGlass = null;

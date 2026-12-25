@@ -19,6 +19,7 @@
        cover(a, b)       0..1: how much of it stands
        lines()           [{ by, to, done, L: [[x, z, ...], ...] }] for the maps
        strike(x, z, r)   -> pieces taken out
+       near(x, z, r)     the piece one stands at (breach.js: ladders over it, holes under it)
        day()
    Kept in realm.js's book: walls { "by>to": { d, stop, hit } }
    LOAD: after lands.js, border.js; before state.js                                                                         */
@@ -157,6 +158,11 @@
     const W=book();let n=0;if(!W||!GRID)return 0;for(const key in W){const [i,b]=both(key),q=W[key],S=cut(i,b),up=S.length*q.d;for(const s of S){if(s.n>=up||(q.hit||[]).includes(s.n))continue;const l=max(1,hypot(s.u-s.x,s.v-s.z)),t=max(0,min(1,((x-s.x)*(s.u-s.x)+(z-s.z)*(s.v-s.z))/l/l));if(hypot(s.x+(s.u-s.x)*t-x,s.z+(s.v-s.z)*t-z)<r){(q.hit||(q.hit=[])).push(s.n);n++;}}}
     if(n){touch();acc=9;if(C.cityDustKick)safe(()=>C.cityDustKick(x,F.height(x,z)+2,z,1.6));}return n;}
   API._live=LIVE;API._look=look;
+  /* the standing piece nearest to (x, z), as somebody at the foot of it sees it: { s, key, kind, by, to, d, x, z (on its middle line),
+     nx, nz (towards him), t (from the middle to its face at the foot), top (what one has to get over) }, or null */
+  const FACE={concrete:.72,steel:.42,log:.52};
+  API.near=(x,z,r)=>{let b=null,bd=r||3;for(const [id,e] of LIVE){if(!e.cols)continue;for(const s of e.S){if(s.n>=e.up||e.hit.has(s.n))continue;const vx=s.u-s.x,vz=s.v-s.z,l=hypot(vx,vz),t=max(.12,min(.88,((x-s.x)*vx+(z-s.z)*vz)/l/l)),px=s.x+vx*t,pz=s.z+vz*t,d=hypot(px-x,pz-z);if(d>=bd)continue;bd=d;let nx=-vz/l,nz=vx/l;if((x-px)*nx+(z-pz)*nz<0){nx=-nx;nz=-nz;}const [by,to]=both(id.split(":")[0]);b={s,key:id.split(":")[0],kind:e.k,by,to,d,x:px,z:pz,nx,nz,t:FACE[e.k],top:s.hi+KIND[e.k].h+(e.k==="concrete"?.35:0),wire:e.k!=="log"};}}return b;};
+  API.standing=(key,n)=>{const W=book(),q=W&&W[key];if(!q)return false;const [i,b]=both(key);return n<cut(i,b).length*q.d&&!(q.hit||[]).includes(n);};
   let hooked=0;
   if(C.onUpdate)C.onUpdate(41.99,dt=>{
     if(C.game&&C.game.mode!=="city")return;if(!hooked&&C.cityExplosion){hooked=1;const was=C.cityExplosion;C.cityExplosion=function(x,z,o){const v=was.apply(this,arguments),w=o&&o.power||1;if(!(o&&(o.noDamage||o.airburst))&&w>=.8&&(!(o&&o.y>0)||o.y<F.height(x,z)+13))strike(x,z,1.6+2.2*w);return v;};}

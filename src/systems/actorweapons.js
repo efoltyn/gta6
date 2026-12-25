@@ -1678,6 +1678,7 @@
     Katana: "katana", katana: "katana",
     Hatchet: "hatchet", hatchet: "hatchet",
     Pickaxe: "pickaxe", pickaxe: "pickaxe",
+    Shovel: "shovel", shovel: "shovel",
     Crowbar: "crowbar", crowbar: "crowbar",
     Baton: "baton", baton: "baton",
   };

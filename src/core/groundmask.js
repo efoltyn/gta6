@@ -364,6 +364,38 @@
   };
   if (CBZ.onUpdate) CBZ.onUpdate(28.55, function () { if (providers.length) CBZ.groundMaskSync(); });
 
+  /* WHO STANDS IN A HOLE IS NOT GROUND. The band reaches a foot over the lip and
+     six metres under it, and a body's shins, a car's wheels and a spade are in
+     that band whenever they are at the lip or in the pit: whoever climbed into
+     a hole lost his legs. So whoever comes near an open one is spared, once,
+     by the materials he is made of (a #define, as for a liner). */
+  const spared = new WeakSet();
+  function spare(root) {
+    if (!root || !root.traverse) return;
+    root.traverse(function (m) {
+      const M = m.material;
+      if (!M) return;
+      (Array.isArray(M) ? M : [M]).forEach(function (q) { if (!spared.has(q)) { spared.add(q); CBZ.groundMaskExempt(q); } });
+    });
+  }
+  CBZ.groundMaskSpare = spare;
+  let spareT = 0;
+  if (CBZ.onUpdate) CBZ.onUpdate(28.56, function (dt) {
+    if (!state.filled || (spareT -= dt || 0) > 0) return;
+    spareT = 0.4;
+    const near = function (x, z, m) {
+      for (let i = 0; i < SLOTS; i++) { const h = slots[i]; if (h.z > 0 && Math.hypot(x - h.x, z - h.y) < h.z + m) return true; }
+      return false;
+    };
+    const pp = CBZ.player && CBZ.player.pos;
+    if (!pp) return;
+    if (CBZ.playerChar && near(pp.x, pp.z, 6)) spare(CBZ.playerChar.group);
+    for (const L of [CBZ.cityPeds, CBZ.cityCops, CBZ.cityCars]) if (L) for (let i = 0; i < L.length; i++) {
+      const a = L[i], p = a && (a.pos || (a.group && a.group.position));
+      if (p && a.group && a.group.visible && Math.abs(p.x - pp.x) < 80 && Math.abs(p.z - pp.z) < 80 && near(p.x, p.z, 6)) spare(a.group);
+    }
+  });
+
   CBZ.groundMaskSlots = SLOTS;
   /* the profile contract: PROFILE_N bearings from +x toward +z, radii as
      multiples of the entry's r inside [lo, hi], quantised to what the

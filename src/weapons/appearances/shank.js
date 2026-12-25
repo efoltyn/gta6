@@ -258,6 +258,17 @@
     part(g, T, L.gBox(0.022, 0.12, 0.036), L.mat.steel, 0, 0.20, -0.61, -0.22, 0, 0);
     return stampMelee(T, g, -0.69, 0.08);
   };
+  CBZ.weaponAppearance.shovel = function (ctx) {
+    const T = ctx.THREE, L = meleeLocals(T), g = new T.Group();
+    part(g, T, L.gCyl(0.016, 0.018, 0.92, 10), L.mat.wood, 0, 0, -0.24);
+    part(g, T, L.gBox(0.115, 0.026, 0.026), L.mat.wood, 0, 0, 0.235);                    // the grip across its end
+    part(g, T, L.gCyl(0.024, 0.021, 0.16, 10), L.mat.darkSteel, 0, 0, -0.70);
+    part(g, T, L.gBox(0.185, 0.010, 0.20), L.mat.steel, 0, 0.008, -0.86, 0.10, 0, 0);
+    part(g, T, L.gBox(0.115, 0.009, 0.09), L.mat.steel, 0, 0.026, -0.985, 0.18, 0, 0);
+    part(g, T, L.gBox(0.012, 0.030, 0.19), L.mat.darkSteel, -0.092, 0.018, -0.86, 0.10, 0, 0);
+    part(g, T, L.gBox(0.012, 0.030, 0.19), L.mat.darkSteel, 0.092, 0.018, -0.86, 0.10, 0, 0);
+    return stampMelee(T, g, -0.95, 0.08);
+  };
   CBZ.weaponAppearance.crowbar = function (ctx) {
     const T = ctx.THREE, L = meleeLocals(T), g = new T.Group();
     part(g, T, L.gBox(0.020, 0.020, 0.56), L.mat.red, 0, 0, -0.18);
