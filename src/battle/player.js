@@ -190,7 +190,8 @@ function youRelease(u) {
   // ...and a man of the infantry core goes back to it, from where you left him
   if (u._coreMan && !u.dead && !u.fled) MASS.adopt(u);
   if (u.beast && u._atkAnim != null && u._atkAnim >= 0 && CBZ.creatureEndAttack) { try { CBZ.creatureEndAttack(u); } catch (e) {} }
-  YOU.strike = null;
+  YOU.strike = null; YB.t = YB.guardT = 0;
+  if (u.char && u.char.rf && u.char.rf.on) { CBZ.rifleFight.leave(u); u._cqb = false; }
 }
 function leaveYou(down) {
   const m = YOU.m;
@@ -462,20 +463,72 @@ function youSwing(m, t) {
     if (CBZ.shake) CBZ.shake(0.22);
   }
 }
-/* THE RIFLE BUTT, before the melee layer has a weapon strike for us: a short
-   drive of the stock into whoever is on top of you. Heavier than a punch,
-   it shoves him a step back and it is slower than a trigger. */
+const _shq = [];
+/* THE RIFLE ITSELF, IN YOUR HANDS. The point at arm's length, the stock at a man
+   on top of you or on his back, thrown by the same hands as every other rifle on
+   the field (entities/riflefight.js). A blow takes a quarter of a second to
+   arrive and carries you a step in; it lands on whoever is in front of it THEN.
+   The stock knocks a man down, the point goes in. */
+const YB = { t: 0, kind: "thrust", foe: null, guardT: 0 };
+const YB_LAND = 0.27;
+function strikeFoe(m, t) {
+  const a = fineNear(m.pos.x, m.pos.z, 3.6, _shq);
+  let best = null, bs = -9;
+  for (let i = 0; i < a.length; i++) {
+    const o = a[i];
+    if (o === m || o.dead || o.fled || o.team === m.team || o.vehicle || o.inVeh) continue;
+    const ox = o.pos.x - m.pos.x, oz = o.pos.z - m.pos.z, d = Math.hypot(ox, oz) || 1, reach = 2.7 + (o.beast ? (o.rad || 1) - 0.45 : 0);
+    if (d > reach) continue;
+    const along = (ox * Math.sin(YOU.yaw) + oz * Math.cos(YOU.yaw)) / d;
+    if (along < 0.45) continue;
+    const s = along - d / reach * 0.6 + (o === t ? 0.3 : 0);
+    if (s > bs) { bs = s; best = o; }
+  }
+  return best;
+}
 function youButt(m, t) {
-  m.cool = 0.75;
-  const dx = t.pos.x - m.pos.x, dz = t.pos.z - m.pos.z, d = Math.hypot(dx, dz) || 1;
-  m.yaw = Math.atan2(dx, dz); m.group.rotation.y = m.yaw;
-  const mk = CBZ.meleeScale ? CBZ.meleeScale(m, t) : 1;
-  hurtMan(t, Math.max(22, (m.punch || 12) * 1.8) * (0.9 + lcg() * 0.3) * mk, { by: m });
+  const o = strikeFoe(m, t), RF = CBZ.rifleFight, d = o ? Math.hypot(o.pos.x - m.pos.x, o.pos.z - m.pos.z) : 9;
+  const long = m._weaponProp && !/pistol|glock|deagle|revolver/i.test(m.wid || "");
+  // (point, point, stock: a man who only pokes is easily read)
+  YB.kind = !long ? "butt" : d < 1.15 || o && knockedDown(o) || ++YOU.n % 3 === 0 ? "butt" : "thrust";
+  YB.foe = o; YB.t = YB_LAND; YB.guardT = 2.2;
+  m.cool = YB.kind === "butt" ? 0.72 : 0.62; YOU.nAt = simT;
+  if (m.stance !== "stand") setStance(m, "stand");
+  if (o) m.yaw = m.group.rotation.y = Math.atan2(o.pos.x - m.pos.x, o.pos.z - m.pos.z);
+  if (!(long && RF && RF.swing(m, YB.kind, o, YB_LAND)) && m.char) { m.char.punchKind = "butt"; m.char.punchArm = "rear"; m.char.punchDur = m.char.punchT = 0.5; }
+  try { CBZ.sfx("whoosh", { dist: 2, ghost: true, volume: 0.45 }); } catch (e) {}
+}
+// the blow on its way, the guard he keeps up between blows, and the step in with it
+function youBlowStep(m, sdt) {
+  const RF = CBZ.rifleFight;
+  if (YB.t > 0) {
+    const o0 = YB.foe, dd = o0 ? Math.hypot(o0.pos.x - m.pos.x, o0.pos.z - m.pos.z) : 0;
+    if (!o0 || dd > 1.3) { const v = (o0 ? Math.min(3.4, (dd - 1.2) / 0.2) : 1.6) * sdt; m.pos.x += Math.sin(m.yaw) * v; m.pos.z += Math.cos(m.yaw) * v; }
+    if ((YB.t -= sdt) <= 0) youBlowLands(m);
+  }
+  m._cqb = !!(m.char && m.char.rf && m.char.rf.on);
+  if (YB.guardT > 0 && RF && m.char && m.char.rf && m.char.rf.on) {
+    YB.guardT -= sdt;
+    const near = m.mag <= 0 && !(m.youRes > 0) && YOU.tgt && Math.hypot(YOU.tgt.pos.x - m.pos.x, YOU.tgt.pos.z - m.pos.z) < 6;
+    if (near) YB.guardT = Math.max(YB.guardT, 0.5);
+    if (YB.guardT <= 0 || youInput().run || m.mag > 0 && youInput().atk && m.cool <= 0) { YB.guardT = 0; YB.t = 0; RF.leave(m); }
+  }
+}
+function youBlowLands(m) {
+  const t = strikeFoe(m, YB.foe);
+  if (!t) return;
+  const dx = t.pos.x - m.pos.x, dz = t.pos.z - m.pos.z, d = Math.hypot(dx, dz) || 1, butt = YB.kind === "butt";
+  const low = !t.beast && knockedDown(t);
+  hurtMan(t, Math.max(butt ? 24 : 38, (m.punch || 12) * (butt ? 1.8 : 2.8)) * (0.9 + lcg() * 0.3) * (low ? 1.4 : 1) * (CBZ.meleeScale ? CBZ.meleeScale(m, t) : 1), { by: m });
   stats[m.team].shots++; stats[m.team].hits++; m.shotsF++; m.hitsF++;
-  if (!t.dead && !t.vehicle) {
-    const push = t.beast ? 0.25 / Math.max(1, t.rad || 1) : 0.9;
-    t.pos.x += dx / d * push; t.pos.z += dz / d * push;
+  try { CBZ.sfx("punch", { dist: 1.5, ghost: true, volume: 0.9 }); } catch (e) {}
+  if (!t.dead) {
     t.supp = Math.min(SUPP_CAP, (t.supp || 0) + 0.5);
+    if (!t.beast && !low && t.char) {
+      const down = butt && lcg() < 0.6;
+      blowTaken(t, down ? 2 : 1, butt ? "butt" : "bayonet", dx / d, dz / d);
+      if (down && t.puppet && t.row != null && MASS.I && MASS.I.floor) MASS.I.floor(t.row, 2.2);
+    }
   }
   if (CBZ.shake) CBZ.shake(0.3);
 }
@@ -596,7 +649,8 @@ function stepYouMan(m, sdt) {
      C / Z                     kneel / go prone (steadier each time, slower)
      Shift                     sprint (you cannot shoot at a sprint)
      V                         first person / over the shoulder
-     F                         the rifle butt, on whoever is in arm's reach
+     F                         strike with the rifle: bayonet or butt (the
+                               trigger does it too when it is empty)
    The rifle is steadier lower and through the sights, opens up when you
    move and climbs with every round; you bring it back down. Rocket men,
    brawlers, animals and vehicles keep the controls they had. */
@@ -695,21 +749,6 @@ function shooterFire(m, w) {
   SH.bloom = Math.min(0.02, SH.bloom + kick * 0.3);
   if (CBZ.shake) CBZ.shake(0.05 + kick * 4);
 }
-const _shq = [];
-function shooterButt(m) {
-  const a = fineNear(m.pos.x, m.pos.z, 2.4, _shq);
-  let best = null, bs = 0.35;
-  for (let i = 0; i < a.length; i++) {
-    const o = a[i];
-    if (o === m || o.dead || o.fled || o.team === m.team || o.vehicle) continue;
-    const ox = o.pos.x - m.pos.x, oz = o.pos.z - m.pos.z, d = Math.hypot(ox, oz) || 1;
-    if (d > meleeReach(m, o) * 1.3) continue;
-    const along = (ox * Math.sin(YOU.yaw) + oz * Math.cos(YOU.yaw)) / d;
-    if (along > bs) { bs = along; best = o; }
-  }
-  if (best) youButt(m, best);
-  else { m.cool = 0.5; if (m.char) { m.char.punchKind = "butt"; m.char.punchDur = 0.44; m.char.punchT = 0.44; } try { CBZ.sfx("whoosh", { dist: 2, ghost: true, volume: 0.5 }); } catch (e) {} }
-}
 function stepYouShooter(m, sdt) {
   if (m.supp > 0) m.supp = Math.max(0, m.supp - sdt * SUPP_DECAY);
   if (m.reloadT > 0) {
@@ -717,6 +756,8 @@ function stepYouShooter(m, sdt) {
     if (m.reloadT <= 0) { const need = Math.min(m.magSize - m.mag, m.youRes | 0); m.mag += need; m.youRes -= need; }
   }
   m.cool -= sdt;
+  youRetarget(m, sdt);
+  youBlowStep(m, sdt);
   const I = youInput(), IN = CBZ.micro.input;
   const adsWant = SH.adsT || !!(IN && !COARSE && IN.locked && IN.buttons && IN.buttons[2]) || !!(YOU.drive && YOU.drive.ads);
   let ax = I.ax, az = I.az;
@@ -744,8 +785,10 @@ function stepYouShooter(m, sdt) {
   if (SH.sprint || knockedDown(m)) return;
   const w = CBZ.weaponById(m.wid);
   if (m.mag <= 0 && m.reloadT <= 0) {
-    // dry: it reloads itself if there is anything to reload with, else the trigger clicks
-    if (!shooterReload(m, w) && I.edge && !SH.dry) { SH.dry = true; try { CBZ.sfx("click", { dist: 1, ghost: true }); } catch (e) {} }
+    // dry: it reloads itself if there is anything to reload with, else you fight with it, and with nobody near the trigger clicks
+    const loading = shooterReload(m, w);
+    if (!loading && I.atk && YOU.tgt && Math.hypot(YOU.tgt.pos.x - m.pos.x, YOU.tgt.pos.z - m.pos.z) < 4.5) { if (m.cool <= 0) youButt(m); return; }
+    if (!loading && I.edge && !SH.dry) { SH.dry = true; try { CBZ.sfx("click", { dist: 1, ghost: true }); } catch (e) {} }
     if (!I.atk) SH.dry = false;
     return;
   }
@@ -761,7 +804,7 @@ function frameShooter(m, dt) {
     if (IN.pressed("KeyR")) shooterReload(m, CBZ.weaponById(m.wid));
     if (IN.pressed("KeyV")) SH.fp = !SH.fp;
     if (IN.pressed("KeyQ")) SH.adsT = !SH.adsT;
-    if (IN.pressed("KeyF") && m.cool <= 0) shooterButt(m);
+    if (IN.pressed("KeyF") && m.cool <= 0 && !knockedDown(m)) youButt(m);
   }
   SH.on = true;
   SH.ads += ((SH.want ? 1 : 0) - SH.ads) * Math.min(1, dt * 11);
@@ -775,8 +818,10 @@ function frameShooter(m, dt) {
   if (SH.fp) E.set(m.pos.x + Math.sin(yaw) * 0.22, hy, m.pos.z + Math.cos(yaw) * 0.22);
   else {
     // over the right shoulder; it comes in close through the sights
-    let back = m.stance === "prone" ? 2.3 : 2.8;
-    const side = 0.62, lift = 0.3;
+    // (hand to hand it swings out and up: a man at arm's length straight ahead was behind your own back)
+    SH.cq = (SH.cq || 0) + ((m._cqb ? 1 : 0) - (SH.cq || 0)) * Math.min(1, dt * 4);
+    let back = (m.stance === "prone" ? 2.3 : 2.8) + 0.35 * SH.cq;
+    const side = 0.62 + 1.25 * SH.cq, lift = 0.3 + 0.25 * SH.cq;
     const hx = m.pos.x + rx * side, hz = m.pos.z + rz * side, top = hy + lift;
     for (let k = 0; k < 4; k++) {
       E.set(hx - fx * back, top - fy * back, hz - fz * back);
@@ -795,7 +840,7 @@ function frameShooter(m, dt) {
   }
   if (!cam.fpEye) cam.fpEye = V();
   cam.fpEye.copy(E);
-  cam.fpDir = yaw; cam.fpUp = up; cam.fpRoll = 0;
+  cam.fpDir = yaw + (SH.fp ? 0 : 0.4 * (SH.cq || 0) * (1 - SH.ads)); cam.fpUp = up - (SH.fp ? 0 : 0.1 * (SH.cq || 0)); cam.fpRoll = 0;
   cam.wFov = 64 / (1 + SH.ads * (SH.zoom - 1));
   cam.wFocus.set(m.pos.x, m.pos.y, m.pos.z);
   cam.followM = m;

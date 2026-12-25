@@ -970,14 +970,19 @@ function massBlow(thrown, a, b, v) {
     m._cqbT = 1.2;
     return;
   }
-  const seen = o && o.puppet && !o.dead && !o.downed && o.char;
+  const seen = o && (o.puppet || C.ext[b] === 1) && !o.dead && !o.downed && o.char;
   if (v <= 0) {
     sfx("whoosh", 0.4);
     if (seen && RF) RF.parry(o, (a + b) & 1 ? 1 : -1);
     return;
   }
   sfx("punch", v >= 1 ? 0.85 : 0.5);
-  if (!seen) return;
+  if (seen) blowTaken(o, v, k, dx, dz);
+  if (C.ext[b] && o && !o.dead && !o.beast && !o.vehicle && m) hurtMan(o, (k === "bayonet" ? 34 : k === "knife" ? 26 : k === "butt" ? 20 : 11) * (v < 1 ? 0.25 : 0.8 + lcg() * 0.5), { by: m, cause: k });
+  if (o && o.you && CBZ.shake) CBZ.shake(v >= 1 ? 0.5 : 0.25);
+}
+/* What a blow does to the body that takes it (v as above; dx, dz its way). */
+function blowTaken(o, v, k, dx, dz) {
   if (v >= 2 && CBZ.verbs && CBZ.verbs.knockdown) { try { CBZ.verbs.knockdown(o, { variant: "back", dir: { x: dx, z: dz }, ko: false, noKo: true, dur: 0.9 }); } catch (e) {} return; }
   // struck: the head goes with the stock, a man folds round a point
   const ch = o.char, hr = ch.hitReact || (ch.hitReact = { on: false, kind: "snap", t: 0, dur: 0.5, lx: 0, lz: -1, side: "L", amt: 1, blow: "straight" });
@@ -994,7 +999,7 @@ function massClose(m, r, tg) {
   let on = false;
   if (tg >= 0 && !C.anc[r] && C.mag[r] <= 0 && !m.downed && !m.dead && !m._carry && m._weaponProp && m._weaponProp.visible) {
     const dx = C.x[tg] - C.x[r], dz = C.z[tg] - C.z[r], d2 = dx * dx + dz * dz, cls = MASS.I.types[C.typ[r]].g.cls;
-    on = d2 < (m._cqb ? 36 : 20) && !C.ext[tg] && cls !== "pistol" && cls !== "rocket" && cls !== "grenade";
+    on = d2 < (m._cqb ? 36 : 20) && !(C.ext[tg] > 1) && cls !== "pistol" && cls !== "rocket" && cls !== "grenade";
     if (on) {
       const f = m.char.fall;
       if (!(f && f.on)) {                                  // squared up to him

@@ -3977,6 +3977,7 @@
     const wdT = [], wdB = [];             // a blow on its way: seconds until it arrives, the man it is thrown at (+1)
     const flT = [];                       // knocked off his feet: until when (sim time)
     I.floored = function (r) { return (flT[r] || 0) > I.simT; };
+    I.floor = function (r, s) { flT[r] = I.simT + s; wdB[r] = 0; G.supp[r] += 0.5; };      // (put down by somebody outside the core: you)
     const dryA = [];                      // he has been counted as out of ammunition (the ledger)
     I.meleeKind = function (r) { return MELEE_KIND[mkA[r] | 0]; };
     /* what he fights with once it is empty. A rifle is a spear with a club on the
@@ -4015,7 +4016,7 @@
       }
       const tg = G.tgt[r];
       if (tg < 0 || !fighting(tg)) return false;
-      if (!G.anc[tg] && G.ext[tg]) return false;          // the host's own bodies fight by the host's melee
+      if (!G.anc[tg] && G.ext[tg] && G.ext[tg] !== EXT.man) return false;          // (a beast or a hull is not fenced with; a man of the host's is, you among them)
       if (G.mag[r] > 0 && G.reloadT[r] <= 0) return false;
       const dx = G.x[tg] - G.x[r], dz = G.z[tg] - G.z[r], d = Math.sqrt(dx * dx + dz * dz);
       if (d > 2.6) return false;
@@ -4049,7 +4050,7 @@
       const reach = dry ? 30 : 5;
       let e = -1, bd = reach * reach;
       forDiscB(x, z, reach, function (o) {
-        if (G.side[o] === sd || !fighting(o) || (G.ext[o] && !G.anc[o])) return;
+        if (G.side[o] === sd || !fighting(o) || (G.ext[o] && G.ext[o] !== EXT.man && !G.anc[o])) return;
         const ox = G.x[o] - x, oz = G.z[o] - z, d2 = ox * ox + oz * oz;
         if (d2 < bd) { bd = d2; e = o; }
       });
@@ -4197,6 +4198,8 @@
       }
       I.led.blowsIn = (I.led.blowsIn || 0) + 1;
       if (G.down[b]) { woundAt(b, 1, M, a, 1); ev(EV.strike, a, b, 1); return; }
+      // a body of the host's own (you, a man with his fists): how it went is the core's word, what it did to him the host's
+      if (G.ext[b] && !G.anc[b]) { const u = rnd(); ev(EV.strike, a, b, u < 0.2 ? 0.5 : M.blunt && !low && u > 0.68 ? (flT[b] = I.simT + 2, 2) : 1); return; }
       const z = thrustZone();
       if (pointStopped(b, z, M.pen, false)) { G.stress[b] += 0.05; if (M.blunt) G.supp[b] += 0.5; ev(EV.strike, a, b, 0.5); return; }
       woundAt(b, z, M, a, 1);
