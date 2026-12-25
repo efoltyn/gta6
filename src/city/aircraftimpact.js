@@ -918,7 +918,7 @@
     if (strike && CBZ.airFire) {
       try {
         const o = { x: x, y: y, z: z, dx: dx, dz: dz, v: vImp, cls: s.cls, mass: mass, span: s.dims.span, len: s.dims.length, drawn: !!blastOpts, sink: Math.max(0, -(s.vy || 0)) };
-        if (building) { const w = wallNear(x, y, z), m = w && w.ref && w.ref.material, c = m && !Array.isArray(m) && m.color; o.through = ext.through; o.across = ext.across; o.roll = s.obj && s.obj.roll || 0; if (c && c.getHex) o.color = c.getHex(); CBZ.airFire.strike(o); }
+        if (building) { const w = wallNear(x, y, z), m = w && w.ref && w.ref.material, c = m && !Array.isArray(m) && m.color; o.lot = strikeLot(x, z, hit); o.through = ext.through; o.across = ext.across; o.roll = s.obj && s.obj.roll || 0; if (c && c.getHex) o.color = c.getHex(); CBZ.airFire.strike(o); }
         else if (wetHere) CBZ.airFire.water(o);
         else if (high) CBZ.airFire.air({ x: x, y: y, z: z, vx: s.vx, vy: s.vy || 0, vz: s.vz, tank: true, R: CBZ.airFire.cloudR(s.cls, mass), k: s.cls === "small" ? 0.6 : 1.2, small: s.cls === "small" });
         else { o.kind = (s.vy || 0) < 0 && -s.vy > Math.hypot(s.vx, s.vz) * 0.68 && vImp > 38 ? "steep" : "flat"; CBZ.airFire.ground(o); }
@@ -1216,6 +1216,7 @@
     const E = strikeMJ(cls, mass, v);
     const lot = strikeLot(x, z, hit);
     const bld = lot && lot.building;
+    A.last = { lot: !!lot, key: lot && Math.round(lot.cx) + "," + Math.round(lot.cz), group: !!(bld && bld.group), storeys: bld && bld.storeys, rec: hit && hit.rec && hit.rec.src, MJ: Math.round(E), y: Math.round(y) };      // (for whoever asks what a strike met)
     const row = CBZ.impact && CBZ.impact.row ? CBZ.impact.row(ROW[cls] || "crashSmall") : null;
     const pen = row && row.pen > 0 ? row.pen : (cls === "airliner" ? 26 : cls === "jet" ? 12 : 4);
     let depth = LAMBDA * Math.log(1 + pen);
@@ -1232,8 +1233,10 @@
     // drawn inside a merged tile is PROMOTED to one first (city/
     // metro_promote.js: a real shell, cut out of the tile, a lot in the
     // ledger) and takes the same cut a frame or two later.
-    let carved = 0;
-    if (lot) carved = carveAndBurn(lot, s, x, y, z, dx, dz, E, depth);
+    let carved = 0; const S1 = CBZ.structure;
+    // the house's own side of it (city/structural.js airHit): the slot in the aeroplane's outline, the floors, the far side, their fire and glass
+    if (lot && S1 && S1.airHit) { try { A.last.house = S1.airHit(lot, { x: x, y: y, z: z, dx: dx, dz: dz, v: v, mass: mass, span: d.span, fus: d.fuselage, tail: d.height * 0.62, roll: s.obj && s.obj.roll || 0, fuel: mass * (FUEL_FRAC[cls] || 0.2), cls: cls, byPlayer: s.byPlayer }); carved = 1; } catch (e) { A.last.house = String(e); } }
+    else if (lot) carved = carveAndBurn(lot, s, x, y, z, dx, dz, E, depth);
     else if (hit && hit.rec && hit.rec.src === "metro" && CBZ.metroPromote && CBZ.metroPromote.request) {
       CBZ.metroPromote.request(hit.rec, function (plot) { if (plot) { try { carveAndBurn(plot, s, x, y, z, dx, dz, E, depth); } catch (e) {} } });
     }

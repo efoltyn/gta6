@@ -3101,6 +3101,13 @@
     if (!n) return; damageCraft(craft, Math.min(150, n * v * v * 0.012 * (craft.airClass === "airliner" ? 0.35 : craft.airClass === "jet" ? 0.8 : 1.3)), craft.pos.x + Math.sin(craft.heading) * 9, craft.pos.z + Math.cos(craft.heading) * 9);
     const k = Math.max(0.55, 1 - n * (craft.airClass === "airliner" ? 0.02 : 0.09)); craft.vx *= k; craft.vz *= k; if (craft.airspeed) craft.airspeed *= k; craft.roll += (Math.random() - 0.5) * 0.35 * Math.min(2, n);
   }
+  function lookAhead(craft) {
+    const S = CBZ.structure, v = Math.hypot(craft.vx || 0, craft.vy || 0, craft.vz || 0) || 1, d = airframeDims(craft); if (!S) return;
+    try {
+      if (S.airAhead) { S.airAhead(craft.pos.x, craft.pos.y + d.height * 0.3, craft.pos.z, craft.vx / v, (craft.vy || 0) / v, craft.vz / v, { v: v, span: d.span, fus: d.fuselage, roll: craft.roll || 0 }); return; }
+      const A = CBZ.airspace, C = CBZ.collapse; if (!A || !C || !C.prepare || !S.lotAt) return; const k = 3, h = A.sweep(craft.pos.x, craft.pos.y, craft.pos.z, craft.pos.x + craft.vx * k, craft.pos.y + (craft.vy || 0) * k, craft.pos.z + craft.vz * k, 2); if (!h) return; const L = h.lot || h.rec && h.rec.lot || S.lotAt(h.x, h.z, 3); if (L && L.building) C.prepare(L.building, h.y, 6);
+    } catch (e) {}
+  }
   function integrateV2(craft, dt) {
     // (down is what the wheels say, not the last 0.3 m of air: a plane that came down at nineteen metres a second was "on the ground" one frame early and had simply landed)
     const wasAir = craft.kind === "heli" ? !craft.onGround : !craft._down; if (wasAir && (craft.vy || 0) < 0 && !craft.onGround) craft._fallV = craft.vy;
@@ -3155,6 +3162,8 @@
       craft.onGround = true;
     }
     if (craft.onGround && rolling(craft, dt) && bellyOk(craft, 1) && bellyLand(craft, 2)) return;
+    // a house in the way is made ready for it, unseen (city/structural.js airAhead; without it, the cut alone)
+    if (!craft.onGround && craft.speed > 28 && (craft._aheadT = (craft._aheadT || 0) - dt) <= 0 && craft.pos.y - gy < 420) { craft._aheadT = 0.1; lookAhead(craft); }
     // the machine that may be wanted in pieces is cut while it flies, a slice a frame (city/airbreak.js)
     if (!craft.onGround && !craft._cutting && craft.speed > 22 && CBZ.airBreak) { craft._cutting = true; try { CBZ.airBreak.prep(craft.group, craft.modelYawOffset); } catch (e) {} }
     // she flew, and nothing is left to let the wheels down with: however softly he sets her down, it is on her belly
