@@ -182,7 +182,7 @@
     const to = { x: tgt.pos.x, y: (tgt.pos.y || 0) + 1.62, z: tgt.pos.z };
     if (CBZ.tracer) { try { CBZ.tracer(from, to, { muzzleScale: 1.0, hit: true, shooter: att, weapon: att.weapon, targetActor: tgt }); } catch (e) {} }
     const Pp = P();
-    if (CBZ.gunVoice) { try { CBZ.gunVoice(att.weapon || "Pistol", Pp ? d2(from.x, from.z, Pp.pos.x, Pp.pos.z) : 0); } catch (e) {} }
+    if (CBZ.gunVoice) { try { CBZ.gunVoice(att.weapon || "Pistol", Pp ? d2(from.x, from.z, Pp.pos.x, Pp.pos.z) : 0, from.x, from.z); } catch (e) {} }
     if (CBZ.shake) CBZ.shake(0.35);
     if (CBZ.cityKillPed) CBZ.cityKillPed(tgt, { attacker: att, fromX: att.pos.x, fromZ: att.pos.z, point: to, cal: 1, headshot: true }, "headshot");
     return true;

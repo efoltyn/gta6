@@ -272,7 +272,7 @@
                      : { x: Pl.pos.x + (Math.random() - 0.5) * 2.2, y: (Pl.pos.y || 0) + 0.6 + Math.random() * 1.6, z: Pl.pos.z + (Math.random() - 0.5) * 2.2 };
       const wpn = /shotgun/i.test(String(o.armed || "")) ? "shotgun" : "pistol";
       if (CBZ.tracer) { try { CBZ.tracer(from, to, { hit: hit, shooter: b, weapon: wpn, targetActor: Pl, muzzleScale: 1.3 }); } catch (e) {} }
-      if (CBZ.gunVoice) { try { CBZ.gunVoice(wpn, d); } catch (e) {} } else if (CBZ.sfx) CBZ.sfx("report");
+      if (CBZ.gunVoice) { try { CBZ.gunVoice(wpn, d, from.x, from.z); } catch (e) {} } else if (CBZ.sfx) CBZ.sfx("report");
       if (hit) hurtYou(Math.max(12, 42 - d * 2.2), b);
     }
     return C;

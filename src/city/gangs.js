@@ -2055,7 +2055,7 @@
     const hitRoll = rng() < Math.max(0.18, 0.62 - dd * 0.02);
     if (CBZ.tracer) CBZ.tracer(from, { x: v.pos.x, y: ty, z: v.pos.z }, { muzzleScale: 0.9, hit: hitRoll, shooter: shooter || db, weapon: weapon, targetActor: v.isPlayer ? CBZ.player : v });
     // a drive-by two blocks over reads as distant ambience, not in-ear
-    if (CBZ.gunVoice) CBZ.gunVoice(weapon, CBZ.player ? Math.hypot(from.x - CBZ.player.pos.x, from.z - CBZ.player.pos.z) : 0);
+    if (CBZ.gunVoice) CBZ.gunVoice(weapon, CBZ.player ? Math.hypot(from.x - CBZ.player.pos.x, from.z - CBZ.player.pos.z) : 0, from.x, from.z);
     else if (CBZ.sfx) CBZ.sfx("shoot_smg");
     if (shooter && shooter.ammo > 0) shooter.ammo--;          // a magazine is finite; a long pass runs dry
     // a drive-by is shots fired (peds.js shotsFired): the gunman is booked
