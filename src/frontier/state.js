@@ -126,7 +126,7 @@
     return say("Whom do we look at?",short(i),L.map(b=>({id:"st-a"+b,label:short(b),go:()=>over(i,b)})));}
   function over(i,b){
     const R=F.recon,s=R.seen(b),n={};for(const q of s)n[q.k]=(n[q.k]||0)+q.n;const what=Object.keys(n).map(k=>R.NAME[k]).join(", "),war_=F.moves&&F.moves.foe(i)===b;
-    const L=[{id:"st-a-look",label:"Scout",go(){const r=R.scout(i,b);return say(r.line);}}];if(war_&&R.kinds(i,b).length)L.push({id:"st-a-hit",label:"Strike",go:()=>say("At what? Eight of them, $4,000.","Over "+short(b),R.kinds(i,b).slice(0,3).map(k=>({id:"st-a-"+k,label:{missiles:"Missiles",planes:"Aircraft",armour:"Armour",guns:"Guns",ammo:"Ammunition",troops:"Soldiers"}[k],go(){const r=R.strike(i,b,k);return say(r.line);}})))});
+    const L=[{id:"st-a-look",label:"Scout",go(){const r=R.scout(i,b);return say(r.line);}}];if(war_&&R.kinds(i,b).length)L.push({id:"st-a-hit",label:"Strike",go(){const K=R.kinds(i,b).map(k=>({id:"st-a-"+k,label:{missiles:"Missiles",planes:"Aircraft",armour:"Armour",guns:"Guns",ammo:"Ammunition",troops:"Soldiers"}[k],go(){const r=R.strike(i,b,k);return say(r.line);}}));const page=n=>say("At what? Eight of them, $4,000.","Over "+short(b),K.length<=n+3?K.slice(n):K.slice(n,n+2).concat({id:"st-a-more"+n,label:"More",go:()=>page(n+2)}));return page(0);}});
     return say(what?"On your map: "+what+".":"We have seen nothing of theirs yet.","Over "+short(b),L);}
   function rule(i){
     const h=hold(i),L=[],to=(st,label,line)=>({id:"st-h-"+st,label,go(){setHold(i,st);return say(line,short(i),st==="puppet"?forms(i):null);}});

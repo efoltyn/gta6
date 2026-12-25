@@ -1543,6 +1543,7 @@
     ctx.restore();
     ctx.setLineDash([]);
     if (lands()) { drawBorderWalls(p); drawWars(p); drawSightings(p); }
+
   }
   /* THE POLITICAL MAP IS ALIVE (src/frontier/lands.js, walls.js). What a war has taken is striped in the colour of whoever took it, up to
      the front: a red line with teeth, and they point at the one who is losing. An arrow comes out of the winner's town. A country that
@@ -1663,7 +1664,14 @@
         put(top, p.x(top.x), p.z(top.z), 1, F.lands.short(i) + ": " + Array.from(kinds).join(", ") + ", " + R.ago(top.d));
       }
     }
-    for (const q of R.live()) {
+    ctx.restore();
+  }
+  // whatever flies with four propellers and is known to him: his own with a line back to where he stands
+  function drawDrones(p) {
+    const D = CBZ.quad, R = CBZ.frontier && CBZ.frontier.recon, s = PHONE ? 7 : 8; if (!D) return;
+    const L = R ? R.live() : D.all.filter(function (q) { return !(q.wait > 0) && !q.downed; }).map(function (q) { return { x: q.pos.x, z: q.pos.z, yaw: q.yaw, kind: q.kind, me: q === D.on, ours: !!q.mine }; });
+    if (!L.length) return; ctx.save();
+    for (const q of L) {
       const x = p.x(q.x), y = p.z(q.z); if (q.me) { ctx.strokeStyle = "rgba(125,231,255,.5)"; ctx.setLineDash([3, 5]); ctx.lineWidth = 1.4; const P = CBZ.player.pos; ctx.beginPath(); ctx.moveTo(p.x(P.x), p.z(P.z)); ctx.lineTo(x, y); ctx.stroke(); ctx.setLineDash([]); }
       ctx.save(); ctx.translate(x, y); ctx.rotate(Math.PI - q.yaw); ctx.fillStyle = q.ours ? "#7de7ff" : "#ff6a5a"; ctx.strokeStyle = "rgba(8,12,18,.85)"; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(0, -s - 8); ctx.lineTo(4, -s - 2); ctx.lineTo(-4, -s - 2); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
       drawIcon(ctx, x, y, "drone", { size: s - 1, color: q.ours ? "#7de7ff" : "#ff6a5a" }); pickAdd(x, y, s + 2, "drone", q.ours ? q.kind === "scout" ? "Scout drone" : "Strike drone" : "A drone, not ours", "", q.x, q.z);
@@ -4512,7 +4520,7 @@
     if (still) yield;
     drawWords(which, FR, fireControl);
   }
-  function drawLive(p) { drawGunSky(p); drawActiveSorties(p); drawWaypoint(p); drawPlayer(p); }
+  function drawLive(p) { drawGunSky(p); drawActiveSorties(p); if (mode() === "city") drawDrones(p); drawWaypoint(p); drawPlayer(p); }
   // the chips and the key round the chart
   function drawWords(which, FR, fireControl) {
     const wp = activeWaypoint();

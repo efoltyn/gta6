@@ -131,7 +131,7 @@
     const far = hyp(q.pos.x - me.x, q.pos.z - me.z), hill = shade(q, me, dt); q.loss = clamp(0, 1, max((far - K.reach * 0.62) / (K.reach * 0.38), hill * (0.35 + far / K.reach)));
     q.sour = (q.sour || 0) + (q.loss > 0.97 ? dt : -dt * 2); if (q.sour < 0) q.sour = 0;
     if (q.sour > 2.5 || q.t > K.pack) { if (q.kind === "scout") { if (C.city && C.city.note) C.city.note(q.t > K.pack ? "The battery is flat. It came home by itself." : "It lost you, and came home by itself.", 3); recall(); } else fall(q); return; }
-    const f = (k.w ? 1 : 0) - (k.s ? 1 : 0), s = (k.d ? 1 : 0) - (k.a ? 1 : 0), u = (k[" "] ? 1 : 0) - (k.shift || k.control ? 1 : 0);
+    const th = C.touchStickAxis && C.touchStickAxis(), f = th ? th.y : (k.w ? 1 : 0) - (k.s ? 1 : 0), s = th ? th.x : (k.d ? 1 : 0) - (k.a ? 1 : 0), u = (k[" "] ? 1 : 0) - (k.shift || k.control ? 1 : 0);
     // the scout keeps its height and looks where it likes; the other goes where it looks
     const level = q.kind === "scout", fx = level ? -sin(a) : d.x, fy = level ? 0 : d.y, fz = level ? -cos(a) : d.z, rx = cos(a), rz = -sin(a), n = 1 / max(1, hyp(f, s));
     const wx = (fx * f + rx * s * 0.75) * n * K.v, wz = (fz * f + rz * s * 0.75) * n * K.v, wy = fy * f * K.v + u * K.climb, g = min(1, dt * K.grip), ax = (wx - v.x), az = (wz - v.z);

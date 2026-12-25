@@ -134,7 +134,7 @@
   const to=(r,g,b,t)=>{out[0]=mix(out[0],r,t);out[1]=mix(out[1],g,t);out[2]=mix(out[2],b,t);};
   F.lands.ink=(x,z,h,s,cell)=>{
     if(s<0){
-      const d=-s;out[0]=126;out[1]=186;out[2]=192;to(84,152,172,sm(0,34,d));to(52,114,146,sm(24,130,d));to(31,80,114,sm(110,330,d));to(22,62,94,sm(300,620,d));
+      const d=-s;out[0]=126;out[1]=186;out[2]=192;to(84,152,172,sm(0,34,d));to(52,114,146,sm(24,130,d));to(31,80,114,sm(110,330,d));to(22,62,94,sm(300,620,d));to(15,46,74,sm(560,950,d));
       if(cell<26)for(let k=0,at=13;k<4;k++,at+=15+k*7)to(206,232,234,(.5-k*.11)*(1-sm(1.2,2.2+cell*.35,abs(d-at)))*(1-sm(9,26,cell)*.6));
       return out;}
     const n=val(x*.8-z*.6,x*.6+z*.8,260,1)*.6+val(x,z,95,2)*.28+val(z,x,38,3)*.12,cl=F.climate(x,z),east=sm(1000,1900,cl.e+320*(n-.5))*(1-F.greenIsle(x,z)),north=sm(1430,2150,-cl.s+420*(n-.5));
