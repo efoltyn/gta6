@@ -292,7 +292,7 @@ const CLASH = {
     const w = CLASH.way(m), km = bodyKg(m), kt = bodyKg(t);
     // a light blow of a fast row (a dog snapping) carries less than a full one
     const full = Math.min(w === "horn" ? 2.6 : 1.25, Math.max(0.35, dealt / Math.max(1, m.tn.dmg)));
-    let dv = Math.min(7.5, (CLASH.KICK[w] || 0.5) * full * (0.8 + lcg() * 0.5) * Math.pow(km / kt, 0.85));
+    let dv = Math.min(kt > 800 ? 4.6 : 7.5, (CLASH.KICK[w] || 0.5) * full * (0.8 + lcg() * 0.5) * Math.pow(km / kt, 0.85));
     if (m._bx.pair) dv *= 0.45;                         // no room to swing in a clinch
     if (m._bx.grip) dv *= 0.25;                         // it is hanging on him, not standing off and hitting
     const G = t._bx && t._bx.grip;
@@ -306,7 +306,7 @@ const CLASH = {
   },
   // ---- hanging on
   seize: function (m, t, w, km, kt, ux, uz) {
-    const B = m._bx; if (w !== "cat" || B.grip || B.pair || m.you || kt < km * 1.45 || kt > km * 30 || B.clT > simT || t.swim) return;
+    const B = m._bx; if (w !== "cat" || B.grip || B.pair || m.you || kt < km * (t.tn && t.tn.prey ? 1.15 : 2.1) || kt > km * 30 || B.clT > simT || t.swim) return;
     const h = t.heading || 0, c = Math.cos(h), s = Math.sin(h), lx = -(ux * c + uz * s), lz = -(-ux * s + uz * c);     // where it stands, in his frame
     if (lx > 0.75 || lcg() < 0.25) return;              // not from under his horns
     const side = lz >= 0 ? 1 : -1, rump = lx < -0.8, L = -(t.bodyX0 || -1);
@@ -320,6 +320,12 @@ const CLASH = {
   },
   hang: function (sdt) {
     for (let i = 0; i < men.length; i++) { const b = men[i]._bx; if (b) b.load = 0; }
+    // DOGS HANG ON BY THE JAW (kit/canid.js holds them there): every one of them is weight on him, and a pack of them has him down
+    for (let i = 0; i < men.length; i++) {
+      const m = men[i], t = m.tgt; if (m.dead || !m.beast || !m._cf || m._cf.ph !== "hold" || !t || t.dead || !t.beast) continue;
+      const T = CLASH.bx(t), load = bodyKg(m) / bodyKg(t); T.load += load;
+      if (!T.fall && lcg() < sdt * 0.9 * Math.min(1, T.load) * (1.4 - t.hp / t.maxHp)) { const h = t.heading || 0, s = lcg() < 0.5 ? 1 : -1; CLASH.audit.pulled++; CLASH.fall(t, Math.sin(h) * s, -Math.cos(h) * s, 0.8 + lcg()); }
+    }
     for (let i = CLASH.grips.length - 1; i >= 0; i--) {
       const G = CLASH.grips[i], m = G.m, t = G.t, B = m._bx;
       if (m.dead || m.fled || m._tossed || B.fall || t.dead || t.fled || t._tossed || m.tgt !== t || m.state === "flee" || m.you) { CLASH.drop(m); continue; }

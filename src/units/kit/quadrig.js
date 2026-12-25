@@ -323,6 +323,10 @@
         if (aim) {
           R.mesh.updateWorldMatrix(true, false);
           M.g.set(o.aim.x, o.aim.y, o.aim.z).applyMatrix4(M.inv.copy(R.mesh.matrixWorld).invert());
+          // a neck bends about seventy degrees off the chest and no further: past that the mark is brought round to where it can look
+          M.a.setFromMatrixPosition(M.N[chain[0]]);
+          { const gx = M.g.x - M.a.x, gz = M.g.z - M.a.z, r = Math.hypot(gx, gz), y = Math.atan2(gz, gx), Y = clamp(y, -1.2, 1.2), far = Math.max(r, 0.8 * (R.muzX - M.a.x));
+            if (Y !== y || far > r) { M.g.x = M.a.x + Math.cos(Y) * far; M.g.z = M.a.z + Math.sin(Y) * far; } }
           for (let it = 0; it < 2; it++) for (let i = 0; i < J; i++) {
             M.a.setFromMatrixPosition(M.N[chain[i]]);
             M.d0.copy(R.muz).applyMatrix4(M.N[R.head]).sub(M.a).normalize(); M.d1.copy(M.g).sub(M.a);

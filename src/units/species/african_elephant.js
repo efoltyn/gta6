@@ -955,7 +955,7 @@
         if (live && !any) RES.missed = true;
       }
     } else if (A.kind === "shove") {
-      if (live && u > 0.3 && u < 0.7 && opts && opts.move) opts.move(m, c, sn, 0.5 * K * s * dt / (0.4 * A.T));
+      if (live && u > 0.3 && u < 0.7 && opts && opts.move) opts.move(m, c, sn, (t && t.beast ? 1.3 : 0.5) * K * s * dt / (0.4 * A.T));
       if (!A.hit && u >= M.strike) {
         A.hit = true;
         toWorld(m, E, D.faceX + 0.3 * K, 0, _w);
@@ -980,6 +980,8 @@
     } else {
       if (gap <= (D.FJ.x + 1.25 * K) * s && tm < 1500) add("stomp", t.beast ? 0.3 : 0.4);
       if (gap <= tuskGap + 0.35 * s) add("gore", t.beast ? 0.6 : 0.45);
+      // something near its own size is not picked at: forehead down and walked backwards
+      if (t.beast && tm > 700 && gap <= D.faceX * s + 1.1 * s) add("shove", 0.7);
       if (!t.beast && tm < 250 && gap <= (D.faceX + D.trunkLen * 0.85) * s && gap > D.faceX * s * 0.7) add("grab", 0.4);
       if (gap <= (D.faceX + D.trunkLen * 0.7) * s && (Math.abs(dh) > 0.22 || E.crowdNear)) add("swat", 0.25);
     }

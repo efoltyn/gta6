@@ -817,7 +817,7 @@
           const gather = env(ap, 0, 0.2, 0.26, 0.34);
           const fl = ap > 0.28 && ap < 0.78 ? Math.sin(PI * (ap - 0.28) / 0.5) : 0;
           pY -= 0.2 * H * gather * aw; cY -= 0.24 * H * gather * aw;
-          lift = 0.5 * H * fl * aw;
+          lift = 0.24 * H * fl * aw;                 // half a second in the air is a foot of height
           pY += lift; cY += lift + 0.12 * H * fl * aw; cR += 0.22 * fl * aw; pR += 0.15 * fl * aw;
           for (let L = 0; L < 4; L++) {
             const o = OV[L], front = L < 2, z = (L % 2 === 0 ? -1 : 1) * (front ? D.legZf : D.legZh);
