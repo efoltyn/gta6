@@ -1865,7 +1865,7 @@
      CBZ.cityGlassBurstWork counts; the drain's time is stage `glass.drain`. */
   if (CBZ.CONFIG.GLASS_BURST_BUDGET == null) CBZ.CONFIG.GLASS_BURST_BUDGET = true;
   if (CBZ.CONFIG.BLAST_GLASS_PACE == null) CBZ.CONFIG.BLAST_GLASS_PACE = true;
-  const BURST_NOW = 8, BURST_BUDGET_MS = CBZ.isMobileDevice ? 2 : 3;
+  const BURST_NOW = 8, BURST_BUDGET_MS = CBZ.isMobileDevice ? 2 : 5;
   const burstQ = [];
   let burstQi = 0;
   const burstWork = { queued: 0, drained: 0, frames: 0, maxFrameMs: 0, maxPending: 0 };
@@ -1907,7 +1907,9 @@
     for (let i = 0; i < cityGlass.length; i++) {
       const gp = cityGlass[i]; if (gp.shattered || gp._burstQ) continue;
       const dx = gp.x - x, dz = gp.z - z; let dd = dx * dx + dz * dz; if (dd > r2) continue;
-      if (opts.y != null) { const dy = gp.y - opts.y; dd += dy * dy; if (dd > r2) continue; }
+      // (from the pane's nearest edge: a shop's glass is four metres wide, and by its middle it came after every window upstairs)
+      if (wave && gp.hw > 0.9) { const d0 = Math.sqrt(dd), near = Math.max(0, d0 - gp.hw * 0.85); dd = near * near; }
+      if (opts.y != null) { const dy = Math.max(0, Math.abs(gp.y - opts.y) - (wave ? gp.hh || 0 : 0)); dd += dy * dy; if (dd > r2) continue; }
       if (wave && dd > r2 * 0.45 && Math.random() < (Math.sqrt(dd / r2) - 0.67) * 2.2) continue;
       _waveHits.push({ gp: gp, hit: null, cd: dd });
     }
