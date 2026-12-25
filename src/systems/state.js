@@ -634,8 +634,9 @@
        there, host or guest, has to be known before the people are put into it. Refused, and
        he is back at the title with the world standing. */
     const room = g.mode === "city" && CBZ.net && CBZ.net.joining;
-    if (room && !MB.it && !(CBZ.city && CBZ.city.built) && CBZ.modes.city.early) MB.it = CBZ.modes.city.early();
     if (MB.it) yield* menuRest(); else menuFree();
+    // (the world only: the streets round him come once it is known where he stands, and not twice)
+    if (room && !(CBZ.city && CBZ.city.built)) yield* CBZ.stepped(CBZ.modes.city.build, null);
     if (room) {
       for (const t = performance.now(); (CBZ.net.joining || !saveIn) && performance.now() - t < 20000;) yield;
       if (!CBZ.net.active) { MB.state = "built"; setTimeout(menuTurn, 500); return; }
@@ -824,6 +825,7 @@
     if (CBZ.sunForLife) CBZ.sunForLife(!worldOnly);                      // (core/quality.js: does a phone's sun cast in this one)
     if (!worldOnly) syncTitleArt(false);
     CBZ.bootMeter.show(mode, worldOnly);
+    if (CBZ.net && CBZ.net.joining) CBZ.loopHold = true;                 // (the title behind the card is not drawn any more: run() lets go)
     const built = function () {
       waitForCheapFrames(function () {
         CBZ.bootMeter.finish(function () { bootBusy = false; });

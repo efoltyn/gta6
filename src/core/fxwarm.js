@@ -209,13 +209,14 @@
      what else is shown in this world, for the first look round: twenty-five seconds at
      most. (A driver that takes several at once is through long before.) */
   let heldAt = 0, whole = 0, bookAt = -1;
+  function intoRoom() { return !!(CBZ.net && CBZ.net.active && CBZ.net.players.size); }
   CBZ.programsReady = function (ms) {
     if (!LAZY || (CBZ.CONFIG && CBZ.CONFIG.RENDER_FRAMES === false)) return true;
     if (CBZ.losGridAhead) CBZ.losGridAhead(4);                          // (the walls are filed meanwhile: core/losgrid.js)
     if (whole < 2 || (CBZ.peopleLinked && !CBZ.peopleLinked())) return ms > 90000;
     if (CBZ.farStand && CBZ.farStand.queue.length && ms < 8000) return false;      // (the mountains five kilometres off: world/far_stand.js)
     // (into a room with somebody in it: what is in view is whole, and that is enough. The first look round is linked in play.)
-    if (CBZ.net && CBZ.net.active && CBZ.net.players.size) return true;
+    if (intoRoom()) return true;
     if (!cardAll && ms < 25000) return false;
     if (!aheadDone && ms <= 32000) return false;
     // (all is there; what the first minute will ask for may take two seconds more: core/programbook.js)
@@ -245,7 +246,7 @@
     const t = performance.now();
     if (looked) countHeld();                       // (only a picture that was drawn says what is left out of it)
     pollOpen(200, 200, t + 50);
-    if (CBZ.scene) { try { cardPrewarm(CBZ.scene); } catch (e) { console.error("[fxwarm]", e); } drawAhead(); }
+    if (CBZ.scene && !intoRoom()) { try { cardPrewarm(CBZ.scene); } catch (e) { console.error("[fxwarm]", e); } drawAhead(); }
     looked = !OPEN.length || t - stillDrawn > 330;
     if (looked) stillDrawn = t;
     return looked;
@@ -1359,7 +1360,8 @@
     // frames of a run draw complete, as they always have. Behind the card from
     // the first: nobody sees what is missing, and the card stays until nothing is.
     // (CBZ.shaderDeferHold: a tool is about to photograph this frame)
-    if (r) r.cbzDeferUnlinked = cfg.SHADER_DEFER !== false && cfg.RENDER_FRAMES !== false && (playFrames > 2 || !!CBZ.cardUp) && CBZ.shaderDeferHold !== true;
+    // (into a room, on a computer: behind the card a draw waits for its program. One look at everything in view costs less there than ten at what there is so far)
+    if (r) r.cbzDeferUnlinked = !(CBZ.cardUp && !CBZ.isMobileDevice && intoRoom()) && cfg.SHADER_DEFER !== false && cfg.RENDER_FRAMES !== false && (playFrames > 2 || !!CBZ.cardUp) && CBZ.shaderDeferHold !== true;
     // NEW PROGRAMS COME A FEW A FRAME (tools/three/build.mjs, THE OLD PROGRAM STANDS IN): two in play, where the old
     // one stands in meanwhile. Behind the card for all there are: a hundred and twenty taken into use in its first
     // picture were five seconds in which the page answered nobody.
