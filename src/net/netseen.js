@@ -196,6 +196,7 @@
     if (!due.length) return; const now = performance.now();
     for (let i = 0; i < due.length; i++) if (due[i].t <= now) { const d = due[i]; due.splice(i--, 1); if (live()) { hearing++; try { fire(d); } catch (e) { console.error("[net] shot", e); } finally { hearing--; } } }
   });
+  net.isHearing = function () { return hearing > 0; };
   net.shotsHeard = function () { return due.length; };
 
   // ---- what flies: a rocket, a grenade, a can of smoke --------------------------------

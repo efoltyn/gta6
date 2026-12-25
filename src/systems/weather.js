@@ -91,7 +91,12 @@
   let windX = 1, windZ = 0;
   let windTX = 1, windTZ = 0;
 
+  /* THE DAY'S WEATHER IS A LIST, the same on every machine: the n-th stretch of it comes from the
+     world's seed and n alone. Two players in one room need only agree which one it is and how
+     long it still lasts (CBZ.weatherDay; net/netcrowd.js). */
+  let nth = 0;
   function rollWeather() {
+    const rng = CBZ.seedStream ? CBZ.seedStream("weather:" + nth) : Math.random; nth++;
     // ~45% of the time it's dry-ish; otherwise a drizzle→downpour.
     const r = rng();
     if (r < 0.45) target = 0.0 + rng() * 0.08;          // basically clear
@@ -214,6 +219,17 @@
     settleCover = cover / secs; settlePool = Math.max(pool, poolAmb) / secs;
   };
   CBZ.weatherSettling = function () { return settleT > 0; };
+  CBZ.weatherDay = {
+    now: function () { return [nth, phaseT, autoI, autoW, poolAmb, cover, windX, windZ, overcast]; },
+    set: function (a, all) {
+      if (nth !== a[0]) { nth = Math.max(0, a[0] - 1); if (a[0] > 0) rollWeather(); }
+      phaseT = a[1];
+      if (all || Math.abs(autoI - a[2]) > 0.2) { autoI = a[2]; autoW = a[3]; }
+      if (all) { poolAmb = a[4]; cover = a[5]; windX = a[6]; windZ = a[7]; overcast = a[8]; }
+    },
+    strike: function (a) { flash = a[0]; flashT = a[1]; pendingThunder = a[2]; strikeCD = 6; },
+    said: null,                                              // (a bolt fell: [how bright, how long, thunder after])
+  };
   // THE one wind vector. Anything that needs "which way is the wind blowing"
   // reads this — never a private bearing.
   const _windOut = { x: 1, z: 0, speed: 0 };
@@ -583,7 +599,7 @@
     // branch targets 0.7+; 0.6 catches a storm easing in/out too) + a
     // deterministic (LCG, not Math.random) low-frequency roll + cooldown.
     const STORM = drv.lightning > 0.2 ? 0.25 : 0.6;
-    if (night && intensity > STORM && strikeCD <= 0) {
+    if (night && intensity > STORM && strikeCD <= 0 && !(CBZ.net && CBZ.net.noSim && CBZ.net.noSim())) {
       // chance scales with how hard it's pouring
       const p = (intensity - STORM) * 0.7 * dt; // per-frame probability — kept low so strikes stay rare
       if (rng() < p) {
@@ -594,6 +610,7 @@
         pendingThunder = 0.25 + rng() * 1.6;
         // double-flicker on big strikes
         if (rng() < 0.5) flashT += 0.06;
+        if (CBZ.weatherDay.said) CBZ.weatherDay.said([flash, flashT, pendingThunder]);
       }
     }
 

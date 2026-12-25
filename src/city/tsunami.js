@@ -213,8 +213,9 @@
     if (!CBZ.waterSurgeSet || !CBZ.tsuRunup) return no("no-water-module");
     if (ev) return no("already-running");
     if (!CBZ.waterField || !CBZ.waterField.shoreAt) return no("no-coast-yet");
-    CBZ.cityTsunamiWhy = "";
     opts = opts || {};
+    if (!opts.told && CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) return no("the-host-says-when");
+    CBZ.cityTsunamiWhy = "";
     const P = CBZ.player, px = opts.x != null ? opts.x : P && P.pos ? P.pos.x : 0, pz = opts.z != null ? opts.z : P && P.pos ? P.pos.z : 0;
     const L = landfall(px, pz);
     if (!L) return no(CBZ.cityWaterAt && nearCoast(px, pz, 900) ? "only-a-pond" : "no-water-within-900-m");
@@ -222,7 +223,7 @@
     const pk = over(opts.peak, "TSUNAMI_PEAK", 5.4), peak = pk != null ? pk : 0.6 + 11.4 * u * u;
     const dr = over(opts.draw, "TSUNAMI_DRAW", -2.6), draw = dr != null ? dr : -Math.min(5.2, 0.6 + peak * 0.42);
     const waves = opts.waves != null ? Math.max(1, opts.waves | 0) : peak < 3 ? 1 : 2;
-    const r = waves > 1 ? roll() : 0, rel = waves === 1 ? [1] : waves === 2 ? (r < 0.7 ? [0.62 + r * 0.2, 1] : [1, 0.6]) : [0.5, 1, 0.62];
+    const r = waves > 1 ? roll() : 0, rel = opts.rel ? opts.rel : waves === 1 ? [1] : waves === 2 ? (r < 0.7 ? [0.62 + r * 0.2, 1] : [1, 0.6]) : [0.5, 1, 0.62];
     /* THE SQUARE OF LAND THAT IS A FLOW: some way out to sea, the rest inland. */
     const half = PHONE ? 230 : 320, n = PHONE ? 160 : 216, back = Math.min(half - 90, 70 + peak * 22);
     const cx = L.x + (L.river ? L.ax * 60 : L.dx * back), cz = L.z + (L.river ? L.az * 60 : L.dz * back);
@@ -237,7 +238,7 @@
       return s > ev.frontS - 3 ? 0 : ev.river ? 1 : smooth(-210, -70, s + w);
     };
     ev = {
-      t: 0, segT: 0, seg: 0, peak, draw, mag: u, rel, segs: buildArc(peak, draw, rel), cx: L.x, cz: L.z, dx: L.dx, dz: L.dz, ax: L.ax, az: L.az, river: !!L.river, L,
+      t: 0, segT: 0, seg: 0, px, pz, due: opts.at != null ? +opts.at : null, k: 1, peak, draw, mag: u, rel, segs: buildArc(peak, draw, rel), cx: L.x, cz: L.z, dx: L.dx, dz: L.dz, ax: L.ax, az: L.az, river: !!L.river, L,
       frontS: FAR, ahead: 0, level: 0, F, phase: "draw", wave: 0, field: false, wear: null, crashed: 0, debris: null, takeCd: 0, structCd: 0, under: 0, near: 1e9, flowK: 0,
     };
     noted = "";
@@ -322,7 +323,7 @@
     ev.course = ev.river ? course(F, ev.L) : null; const C = ev.course;
     CBZ.tsuRunup.attach(F, {
       // the way out is long and nobody waits for it: twice the clock from the drain on
-      get rate() { return !ev || ev.stage === "drain" || ev.stage === "trough" || ev.stage === "calm" ? 2 : 1; },
+      get rate() { return (ev ? ev.k : 1) * (!ev || ev.stage === "drain" || ev.stage === "trough" || ev.stage === "calm" ? 2 : 1); },
       forcing: C ? (x, z) => { const k = F.cellAt(x, z), t = k < 0 ? 1e9 : C.T[k]; return CBZ.waterSeaY() - (ev && ev.F === F ? ev.ahead * (t > 1e8 ? 1 : smooth(ev.frontS - 9, ev.frontS + 2, t)) : 0); }
         : (x, z) => CBZ.waterSeaY() - (CBZ.waterFrontFormulaDrop ? CBZ.waterFrontFormulaDrop(x, z) : 0),
       live: () => !!(CBZ.game && CBZ.game.mode === "city"),
@@ -337,6 +338,20 @@
     if (CBZ.groundWaterField && CBZ.groundWaterField() === DOOR) CBZ.groundWaterFieldSet(null);
     if (CBZ.tsuWhite) { CBZ.tsuWhite.seaFront(null); if (CBZ.tsuWhite.detach) CBZ.tsuWhite.detach(); }
     undress();
+  }
+
+  /* ONE WAVE FOR A WHOLE ROOM (net/netcrowd.js): its size, the place it was called at and its clock are
+     all there is to it. {.., rel, at: seconds it has been going}: another machine starts the same
+     one; cityTsunamiAt(seconds) keeps the two clocks together, a little faster or slower, never a jump. */
+  CBZ.cityTsunamiSeed = function () { return ev ? { x: ev.px, z: ev.pz, mag: ev.mag, peak: ev.peak, draw: ev.draw, waves: ev.rel.length, rel: ev.rel.slice(), at: Math.round(ev.t * 10) / 10 } : null; };
+  CBZ.cityTsunamiAt = function (t) { if (ev) ev.due = +t; };
+  function pace(dt) {
+    ev.k = 1; if (ev.due == null) return dt;
+    ev.due += dt; const out = () => ev.due - ev.t, still = () => { const g = seg(); return g && (g.n === "draw" || g.n === "lull"); };
+    // (who comes in the middle of it has nothing to see of the sea going out)
+    if (out() > 3 && ev.F.ready && !ev.wave) for (let i = 0; i < 900 && out() > 0.3 && still(); i++) if (!advance(0.1)) break;
+    const l = out(); ev.k = l > 0.25 ? Math.min(5, 1 + l * 0.5) : l < -0.25 ? Math.max(0.4, 1 + l * 0.3) : 1;
+    return dt * ev.k;
   }
 
   CBZ.cityTsunamiState = function () {
@@ -663,7 +678,7 @@
       if (CBZ.tsuRunup.current() !== tail.F) { if (tail.D) tail.D.strandAll(); tail = null; letGo(); closeField(); }
     }
     if (!ev) {
-      if (!CFG.TSUNAMI_AUTO || g.state !== "playing" || !P || tail) return;
+      if (!CFG.TSUNAMI_AUTO || CBZ.net && CBZ.net.noSim && CBZ.net.noSim() || g.state !== "playing" || !P || tail) return;
       if ((autoCD -= dt) > 0) return;
       autoCD = CFG.TSUNAMI_PERIOD;
       if (nearCoast(P.pos.x, P.pos.z, 260)) CBZ.cityTsunami();
@@ -674,7 +689,7 @@
     // its bed is laid while the sea goes out, a few rows a picture
     if (!F.ready) { const t0 = performance.now(); do F.bedSlice(1); while (!F.ready && performance.now() - t0 < (PHONE ? 2 : 3)); } else openField();
     if (ev.t > 1.2) wear();
-    if (!advance(dt)) { end(false); return; }
+    if (!advance(pace(dt))) { end(false); return; }
     CBZ.waterSurgeSet(ev.level);
     const st = ev.stage, up = st === "surge" || st === "hold" || st === "approach", out = st === "drain" || st === "ebb" || st === "draw" || st === "trough";
     ev.flow = st === "approach" ? 5 : st === "surge" ? 4.2 : st === "hold" ? 0.8 : st === "drain" || st === "ebb" ? -5.5 : st === "draw" ? -1.4 : st === "trough" ? -2.5 : 0;

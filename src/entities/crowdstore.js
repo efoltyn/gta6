@@ -243,6 +243,7 @@
       cap: Math.max(1, Math.min(CAP, o.cap | 0 || 4096)), maxDraw: o.maxDraw || 300,
       own: !!o.own, lifeOn: o.life !== false, frame: !!o.frame, aff: aff(o.aff || 0),
       onLife: o.onLife || null, onPanic: o.onPanic || null, beforeCut: o.beforeCut || null, promote: o.promote || null,
+      fate: o.fate || null,            // (row, HURT | DEAD, cause, o) -> false: somebody else says who falls here (a crowd of another player's machine)
       onYield: o.onYield || null,      // (n) -> rows the owner gave back for a crowd nearer the player (make())
       seenT: CLOCK, hid: false,
       knock: !!o.knock,                // its people may be knocked off their feet (the owner leaves a row alone while S.kd says so)
@@ -491,7 +492,7 @@
     const lf = S.life[r];
     if (lf === FREE || lf === DEAD || (to === HURT && lf === HURT)) return false;
     const G = GROUPS[S.grp[r]];
-    if (!G) return false;
+    if (!G || G.fate && !G.fate(r, to, cause, o)) return false;
     mw(G); toWorld(G, r);
     // A CHILD IS NOT A TARGET (systems/childsafe.js): the blast, the round, the
     // car never land; the child runs from wherever it came from

@@ -60,7 +60,7 @@
   }
   function pedMeta(p, isCop) {
     return {
-      l: lookOf(p) || undefined, g: p.weapon || undefined,
+      l: lookOf(p) || undefined, g: p.weapon || undefined, mb: p._mob && CBZ.mobNet ? CBZ.mobNet.tag(p) : undefined,      // (one of a crowd: which, and which one of it)
       i: p.nid, nm: isCop ? (p.swat ? "SWAT" : "Officer") : (p.name || "Citizen"),
       o: p.outfit != null ? p.outfit : 0x555a66, s: p.skin != null ? p.skin : 0xc68642,
       c: isCop ? 1 : 0, sw: p.swat ? 1 : 0,
@@ -481,6 +481,7 @@
     };
     const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
     if (root) root.add(ch.group);
+    if (info.mb && CBZ.mobNet) { P.mb = info.mb; P.mbOn = CBZ.mobNet.body(P.mb, P); }
     pup.peds.set(nid, P);
     return P;
   }
@@ -516,8 +517,10 @@
   }
   CBZ.netPuppetCar = function (nid) { return pup.cars.get(nid) || null; };
 
+  net.crowdBodies = function () { for (const P of pup.peds.values()) if (P.mb && !P.mbOn) P.mbOn = CBZ.mobNet.body(P.mb, P); };      // (their crowd has come after them)
   function dropPedPuppet(nid) {
     const P = pup.peds.get(nid);
+    if (P && P.mb) CBZ.mobNet.unbody(P.mb, P);
     if (P && P.group && P.group.parent) P.group.parent.remove(P.group);
     pup.peds.delete(nid);
   }
