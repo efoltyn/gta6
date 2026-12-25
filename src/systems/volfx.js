@@ -480,11 +480,16 @@
     "  float t = t0 + stepL * jit;",
     "  vec3 acc = vec3(0.0); vec3 accE = vec3(0.0); float T = 1.0; float tHit = -1.0;",
     "  vec3 seed = vec3(uSeed, uSeed * 1.73, uSeed * 0.61);",
+    "  float far = 0.0;",
     "#ifdef HEAVY",
     // the step is the cloud's scale, not the box's (the box also holds the
     // dust skirt, which is wide and low): fine where the cloud is, skipped
     // fast where it is not
     "  stepL = min(stepL, uBall.z * 0.085);",
+    // FAR OFF A BLOCK IS A LUMP: shared out there it stood as a square step in the outline. The wider a pixel is on the cloud
+    // the less is shared, the less the starts differ, and the finest grain (finer than a pixel by then) goes
+    "  far = smoothstep(0.010, 0.028, 0.5 * (t0 + t1) * length(fwidth(rd)) * 0.7 / max(uBall.z, 0.5));",
+    "  jit = mix(jit, 0.5, far);",
     "  t = t0 + stepL * jit;",
     // ---------------- THE HEAVY BLAST (a bomb, a cruise missile's warhead) ---
     // Same field as the light blast, drawn as a cloud that is metres to tens of
@@ -530,9 +535,10 @@
     "          vec4 n2 = noise4(c * 2.85 + vec3(0.37, 0.11 - uT * 0.05 / ts, 0.73));",
     "          float det = (n2.r - 0.5) * 0.42 + (n2.g - 0.5) * 0.24;",
     "          if (uHv.y > 0.5 && base < 0.45) { vec4 n3 = noise4(c * 7.2 + vec3(0.71, 0.29 - uT * 0.07 / ts, 0.13)); det += (n3.g - 0.5) * 0.18 + (n3.b - 0.5) * 0.10; }",
-    "          float b2 = base - erode + det * mix(1.0, 0.55, oil) * (1.0 - smoothstep(0.20, 0.75, base) * 0.60);",
+    "          float b2 = base - erode + det * (1.0 - 0.6 * far) * mix(1.0, 0.55, oil) * (1.0 - smoothstep(0.20, 0.75, base) * 0.60);",
     "          float edgeHi = mix(0.20, mix(0.52, 0.85, oil), ageThin);",
-    "          float dens = smoothstep(-0.03, edgeHi, b2) * (0.55 + 0.45 * smoothstep(0.06, 0.52, b2)) * mix(fadeK, uSmoke.y * uSmoke.y, oil);",
+    "          edgeHi += 0.45 * far;",
+    "          float dens = smoothstep(-0.03 - 0.10 * far, edgeHi, b2) * (0.55 + 0.45 * smoothstep(0.06, 0.52, b2)) * mix(fadeK, uSmoke.y * uSmoke.y, oil);",
     "          if (ev.y > 0.25) dens *= mix(1.0, 0.52 * (0.45 + 0.75 * n2.g), ev.y);",
     "          float a = 1.0 - exp(-dens * uSmoke.x * stepL);",
     "          if (a > 0.002) {",
@@ -768,7 +774,7 @@
     "  }",
     "#endif",
     "  {",
-    "    vec2 qs = (0.5 - qp) * vec2(sign(dFdx(qp.x)), sign(dFdy(qp.y)));",                                             // (a pixel and its neighbour in the block: the middle of the two)
+    "    vec2 qs = (1.0 - far) * (0.5 - qp) * vec2(sign(dFdx(qp.x)), sign(dFdy(qp.y)));",                                             // (a pixel and its neighbour in the block: the middle of the two)
     "    vec4 qa = vec4(acc, T); qa += dFdx(qa) * qs.x; qa += dFdy(qa) * qs.y; acc = max(qa.rgb, 0.0); T = clamp(qa.a, 0.0, 1.0);",
     "    vec3 qe = accE; qe += dFdx(qe) * qs.x; qe += dFdy(qe) * qs.y; accE = max(qe, 0.0);",
     "  }",
@@ -1161,7 +1167,7 @@
     s.seg = s.seg || { x: 0, y: 0, z: 0 }; s.seg.x = s.seg.y = s.seg.z = 0;
     s.fcx = nx * R0 * 0.12; s.fcy = ny * R0 * 0.1; s.fcz = nz * R0 * 0.12;
     s.seatY = py - gy; s.ceilL = indoor ? cu : 1e9;
-    s.vel = o.vel ? { x: o.vel.x, y: o.vel.y, z: o.vel.z } : null; s.velDrag = o.velDrag || 1.5; s.U.uFlow.value.set(s.vel ? 1 : 0, 0, 0);
+    s.vel = o.vel ? { x: o.vel.x, y: o.vel.y, z: o.vel.z } : null; s.velDrag = o.velDrag || 1.5; s.velLead = o.velLead != null ? o.velLead : 0.16; s.velTaper = o.velTaper != null ? o.velTaper : 0.75; s.velFall = o.velFall != null ? o.velFall : 1.1; s.U.uFlow.value.set(s.vel ? 1 : 0, 0, 0);
     s.dustOn = o.dustOn !== false && !s.vel && !wallHit && (py - gy) < R0 * 0.6 && st.dustShare >= 0.12;
     s.windX = 0; s.windZ = 0;
     const U = s.U;
@@ -1193,15 +1199,15 @@
   function heavyUniforms(s, t) {
     const U = s.U, R0 = s.R0, ts = s.ts, life = s.life, st = s.st || STYLES.heavy;
     // it runs on with what it came out of, and the air stops it
-    if (s.vel) { const k = s.velDrag, q = (1 - Math.exp(-k * t)) / k; s.seg.x = s.vel.x * q; s.seg.z = s.vel.z * q; s.seg.y = Math.max(s.vel.y * q - 1.1 * t * t, s.gy + 1 - s.cy); U.uSeg.value.set(s.seg.x, s.seg.y, s.seg.z); s.fcx = s.seg.x; s.fcy = s.seg.y; s.fcz = s.seg.z; U.uFlow.value.set(1, clamp((t - 0.25) / (1.5 * ts), 0, 0.9), 0.75 * Math.exp(-t / (2.2 * ts))); }
+    if (s.vel) { const k = s.velDrag, q = (1 - Math.exp(-k * (t + s.velLead))) / k; s.seg.x = s.vel.x * q; s.seg.z = s.vel.z * q; s.seg.y = Math.max(s.vel.y * q - s.velFall * t * t, s.gy + 1 - s.cy); U.uSeg.value.set(s.seg.x, s.seg.y, s.seg.z); s.fcx = s.seg.x; s.fcy = s.seg.y; s.fcz = s.seg.z; U.uFlow.value.set(1, clamp((t - 0.25) / (1.5 * ts), 0, 0.9), s.velTaper * Math.exp(-t / (2.2 * ts))); }
     U.uT.value = t;
     const tf = s.tF;                                       // the newest fireball's age
-    const rf = R0 * (0.42 + 0.66 * (1 - Math.exp(-tf / (0.045 * ts))));
+    const rf = R0 * (s.vel ? 0.26 + 0.82 * (1 - Math.exp(-tf / (0.22 * ts))) : 0.42 + 0.66 * (1 - Math.exp(-tf / (0.045 * ts))));
     const hold = st.fireHold * ts;
     const tau = st.fireTau * ts;
     const temp = tf < hold ? 1 : Math.exp(-(tf - hold) / tau);
     const growK = s.compact ? 0.54 : 0.66;
-    let rs = Math.max(rf * 1.04, R0 * (0.88 + growK * Math.sqrt(Math.max(0, t / ts - 0.04))));
+    let rs = Math.max(rf * 1.04, R0 * ((s.vel ? 0.34 + 0.54 * (1 - Math.exp(-t / (0.3 * ts))) : 0.88) + growK * Math.sqrt(Math.max(0, t / ts - 0.04))));
     let rise = (s.compact
       ? R0 * (0.72 * (1 - Math.exp(-t / (0.65 * ts))) + 2.0 * (1 - Math.exp(-t / (3.8 * ts))))
       : R0 * (1.05 * (1 - Math.exp(-t / (0.58 * ts))) + 4.4 * (1 - Math.exp(-t / (4.8 * ts))))) * (0.8 + 0.2 * st.riseMul);
@@ -1221,7 +1227,7 @@
     // Scale density gently with sc^0.45 (not 1/sc) so 500 lb bombs & BLEVEs stay
     // bold, dense, opaque cauliflower plumes instead of wispy translucent fog!
     let sig = (s.compact ? 2.65 : 3.15) * st.smokeMul * Math.pow(R0 / rs, 1.32) / Math.pow(s.sc, 0.45) * (s.indoor ? 1.25 : 1);
-    if (s.vel) sig *= 1 / (1 + 0.55 * t / ts + Math.hypot(s.seg.x, s.seg.y, s.seg.z) / (rs * 14));      // (the same soot over a longer and longer way)
+    if (s.vel) sig *= 1 / (1 + (st === STYLES.airfuel ? 0.55 : 0.2) * t / ts + Math.hypot(s.seg.x, s.seg.y, s.seg.z) / (rs * 14));      // (the same soot over a longer and longer way)
     const stalkW = s.wallHit || s.vel ? 0 : (s.compact ? 0.26 * Math.exp(-t / 0.95) : clamp(1 - t / (7.5 * ts), 0, 1));
     U.uBall.value.set(rf, temp, rs, rise);
     U.uSmoke.value.set(sig, fade, squash, s.dustOn ? clamp(1 - t / ((s.compact ? 3.5 : 5.5) * ts), 0, 1) * 0.85 : 0);
@@ -1242,7 +1248,7 @@
     const jetProg = 1 - Math.exp(-t / 0.45);
     const outPush = s.wallHit ? (rf * 0.45 + Math.min(rs * 0.36, rf * 1.05) * jetProg + st.jetPush * rf * 0.55 * jetProg) : rf * 0.32;
     const skirt = U.uSmoke.value.w > 0.01 ? U.uShock.value.z * 1.45 : 0;
-    const hx = Math.max(rs * 1.62, skirt) + drift + outPush + 2.2;
+    const hx = Math.max(rs * 1.95, skirt) + drift + outPush + 2.2;
     const top = Math.max(sy, 0) + rise + rs * (1.42 + st.riseStretch * 0.42) + 2.2;
     const bot = s.dustOn ? (s.gy + 0.01) : Math.max(s.gy + 0.01, s.cy + Math.min(0, sy) + (s.wallHit ? (rise - rs * 1.5 - 1.0) : (Math.min(0, rise - rs * 1.5) - 1.5)));
     const B = _hb;

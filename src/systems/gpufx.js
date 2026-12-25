@@ -198,6 +198,7 @@
      its own WebGL picture and the compute engine's. GP.emit works either way.
      Extra EMIT fields this backend reads (all optional):
        color   authored hex, instead of tone       op    opacity 0..1
+       lie     true: a flame that lies along its velocity (a burning thing that flies)
        ground  the floor under it (else CBZ.floorAt) up   0..1, how flat it lies
      ============================================================ */
   function webgl() {
@@ -254,7 +255,9 @@
           float ln = a3.w > 0.5 ? 1.0 + min( dl * 0.9, 9.0 ) : 1.0;
           vec4 mvPosition = mv0;
           // a tongue of flame stands along its own rise, taller than it is wide
-          if ( a3.w <= 0.5 ) { dir = normalize( dir + vec2( 0.0, 1.2 ) ); ln = 1.55; }
+          if ( a3.w <= 0.1 ) { dir = normalize( dir + vec2( 0.0, 1.2 ) ); ln = 1.55; }
+          // (o.lie: torn off by the wind of its own way, it lies along its flight)
+          else if ( a3.w <= 0.5 ) { ln = 2.3; }
           mvPosition.xy += ( dir * q.y * ln + vec2( dir.y, -dir.x ) * q.x ) * sz;
         #else
           vec4 mvPosition = viewMatrix * vec4( p, 1.0 );
@@ -432,7 +435,7 @@
         const S = HS[h];
         if (gy < S.gy - 1 && size + grow > S.r * 0.35 && (o.x - S.x) * (o.x - S.x) + (o.z - S.z) * (o.z - S.z) < S.r * S.r * 1.3) { gy = S.gy; break; }
       }
-      const flat = o.up != null ? +o.up : 1, spark = look === "spark" ? 1 : 0;
+      const flat = o.up != null ? +o.up : 1, spark = look === "spark" ? 1 : o.lie ? 0.3 : 0;
       if (P.head + n > P.n) { P.wrap = true; }
       const a = P.data;
       if (P.head < P.lo) P.lo = P.head;
