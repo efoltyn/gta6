@@ -51,7 +51,7 @@
      a Voltra Ion are both "tesla-3"; a 901, a Kaze and an Apex "porsche"). */
   const ENGINE = {
     hatch: "i4", vista: "i4", van: "i4", "tesla-3": "ev", "tesla-s": "ev", kanzler: "v8", "tesla-x": "ev", "tesla-y": "ev", cybertruck: "ev",
-    suv: "v6", interceptor: "v6", ambulance: "v6", pickup: "v8", pursuit: "v8", muscle: "v8c", lowrider: "v8c",
+    suv: "v6", interceptor: "v6", ambulance: "v6", towtruck: "v6", pickup: "v8", pursuit: "v8", muscle: "v8c", lowrider: "v8c",
     bearcat: "v8", semi: "i6", armored: "i6", tanker: "i6", firetruck: "midi6",
     porsche: "flat6", ferrari: "mid8", enzo: "mid12", aventador: "mid12", veyron: "mid12",
     saetta: "mid12g", obelisk: "v12", lido: "v12c", massiv: "v8t",

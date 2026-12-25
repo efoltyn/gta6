@@ -103,6 +103,16 @@
      re-hooks the copy. Without that the fleet would silently compile a
      second, un-dimmed program. */
   const ENV_K = { value: 1 };
+  /* A FIRE BESIDE A CAR LIGHTS ITS PAINT. One term, for the one fire that counts most where you look (a new lamp in the
+     scene would be a new program for every surface there is): where it is in the eye's own space, and how strong.
+     Whoever burns says so each frame: CBZ.fireNear(x, y, z, power). */
+  const FIRE = { value: new THREE.Vector4(0, 0, 0, 0) }, fireAt = new THREE.Vector3(); let fireP = 0, fireW = 0, fireT = 0;
+  CBZ.fireNear = function (x, y, z, p) { const c = CBZ.camera && CBZ.camera.position; if (!c || !(p > 0)) return; const w = p / (1 + ((c.x - x) * (c.x - x) + (c.z - z) * (c.z - z)) * 0.004); if (w > fireW) { fireW = w; fireP = p; fireAt.set(x, y, z); } };
+  if (CBZ.onAlways) CBZ.onAlways(95.2, function (dt) {
+    const c = CBZ.camera, v = FIRE.value; fireT += dt || 0; if (!fireW || !c) { v.w = Math.max(0, v.w - (dt || 0.016) * 3); return; }
+    c.updateMatrixWorld(); const q = _fv.copy(fireAt).applyMatrix4(_fm.copy(c.matrixWorld).invert()); v.set(q.x, q.y, q.z, fireP * (0.82 + 0.12 * Math.sin(fireT * 13.1) + 0.10 * Math.sin(fireT * 23.9))); fireW = 0;
+  });
+  const _fv = new THREE.Vector3(), _fm = new THREE.Matrix4();
   const ENV_K_NIGHT = 0.1;
   function envHook(shader) {
     shader.uniforms.cbzEnvK = ENV_K;
@@ -122,6 +132,7 @@
      pixel and turns into shimmer. No uv needed (the loft has none). */
   function paintHook(shader) {
     envHook(shader);
+    shader.uniforms.cbzFire = FIRE;
     shader.uniforms.cbzFlake = this._flakeU || (this._flakeU = { value: 0 });
     // (cbzDent: city/crashdeform.js writes it on folded metal; a body without it reads nought)
     shader.vertexShader = "attribute vec2 cbzDent;\nvarying vec2 vCbzDent;\nvarying vec3 vCbzObj;\n" + shader.vertexShader.replace(
@@ -158,6 +169,11 @@
       "}",
     ].join("\n");
     const flopBlock = [
+      "if ( cbzFire.w > 0.001 ) {",
+      "  vec3 cbzL = cbzFire.xyz + vViewPosition; float cbzL2 = dot( cbzL, cbzL ); cbzL *= inversesqrt( max( cbzL2, 1e-4 ) );",
+      "  float cbzG0 = cbzFire.w / ( 1.0 + cbzL2 * 0.30 ), cbzSh = pow( saturate( dot( reflect( - normalize( vViewPosition ), normal ), cbzL ) ), 22.0 );",
+      "  outgoingLight += vec3( 1.0, 0.40, 0.11 ) * cbzG0 * ( ( diffuseColor.rgb * 0.85 + 0.03 ) * saturate( dot( normal, cbzL ) ) + 0.55 * cbzSh );",
+      "}",
       "if ( cbzFlake > 0.0 ) {",
       "  vec3 cbzV = normalize( vViewPosition );",
       "  float cbzNV = saturate( dot( normal, cbzV ) );",
@@ -175,7 +191,7 @@
     const anchor = shader.fragmentShader.indexOf("#include <opaque_fragment>") >= 0
       ? "#include <opaque_fragment>"
       : "gl_FragColor = vec4( outgoingLight, diffuseColor.a );";
-    shader.fragmentShader = "uniform float cbzFlake;\nvarying vec3 vCbzObj;\nvarying vec2 vCbzDent;\n" +
+    shader.fragmentShader = "uniform float cbzFlake;\nuniform vec4 cbzFire;\nvarying vec3 vCbzObj;\nvarying vec2 vCbzDent;\n" +
       "float cbzHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }\n" +
       "float cbzNoise(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix( mix( mix( cbzHash(i), cbzHash(i + vec3(1.0, 0.0, 0.0)), f.x ), mix( cbzHash(i + vec3(0.0, 1.0, 0.0)), cbzHash(i + vec3(1.0, 1.0, 0.0)), f.x ), f.y ), mix( mix( cbzHash(i + vec3(0.0, 0.0, 1.0)), cbzHash(i + vec3(1.0, 0.0, 1.0)), f.x ), mix( cbzHash(i + vec3(0.0, 1.0, 1.0)), cbzHash(i + vec3(1.0)), f.x ), f.y ), f.z ); }\n" +
       shader.fragmentShader.replace(anchor, flopBlock + "\n" + anchor).replace("#include <color_fragment>", "#include <color_fragment>\n" + crease).replace("#include <clearcoat_normal_fragment_maps>", "#include <clearcoat_normal_fragment_maps>\n" + tip);

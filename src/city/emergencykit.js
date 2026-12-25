@@ -1387,7 +1387,72 @@
     return root;
   }
 
+  /* ============================================================
+     THE TOW TRUCK (city/crashscene.js drives it): the ambulance's cutaway cab on
+     a long frame, and a car carrier's bed on that. The bed is a group of its own
+     (tow_bed): its origin is its tail, it runs along +z, and it slides back on
+     its rails and tips about the frame's end until the tail lies on the road.
+  ============================================================ */
+  const TOW = { L: 8.8, W: 2.02, FO: 0.95, WB: 4.72, R: 0.375, WW: 0.225, gap: 0.07, yB: 0.33, bedW: 2.36, bedL: 6.05, bedY: 0.98, pivotZ: -3.52 };
+  // everything of a loft behind z is pressed flat onto it: the cab ends there, and the frame begins
+  function endAt(geo, z) { const P = geo && geo.attributes.position; if (!P) return geo; for (let i = 0; i < P.count; i++) if (P.getZ(i) < z) P.setZ(i, z); P.needsUpdate = true; geo.boundingBox = null; geo.computeBoundingSphere(); return geo; }
+  function buildTowTruck() {
+    const K = kit(), A = TOW, root = new THREE.Group();
+    const paint = K.paintMat("towtruck", 0xe6b21e, { metalness: 0.2, roughness: 0.45, envMapIntensity: 0.8 }), glass = K.glassMat(), trim = M.dark(), steel = M.steel();
+    const zN = A.L / 2, zT = -A.L / 2, zF = zN - A.FO, zR = zF - A.WB, Ra = A.R + A.gap, zCowl = zF - 0.22, zRoofF = zCowl - 0.72, yRoof = 2.08, roofC = 0.03, cabBack = zN - 2.55, zc = cabBack - 0.10;
+    const S = { L: A.L, W: A.W, axles: [zF, zR], wheelR: A.R, wheelW: A.WW, archGap: A.gap, yB: A.yB, noseLift: 0.10, tailLift: 0.0, zCowl: zCowl, zRoofF: zRoofF, zRoofR: zT - 0.5, zDeck: zT - 1.0,
+      yNose: 1.14, yCowl: 1.33, yDeck: 1.34, yTail: 1.34, yRoof: yRoof, hoodKeys: [[zN - 0.22, 1.22], [(zCowl + zN) / 2, 1.29]], roofKeys: [[zRoofF, yRoof - 0.04], [zRoofF - 0.45, yRoof], [zT, yRoof]], hoodCrown: 0.035, roofCrown: roofC, deckCrown: 0.02,
+      tumble: 0.95, beltIn: 0.015, shoulderIn: 0.015, shoulderDrop: 0.025, rcNose: 0.30, rcTail: 0.02, endTaperN: 0.06, endTaperT: 0, bulge: 0.022, tuck: 0.004, winF: 0.12, winR: 0, sideGlassR: cabBack + 0.06, archTrim: true, valance: 0.3, openTail: true, floorY: 0.64 };
+    const sh0 = CBZ.carBody.makeShape(Object.assign({}, S, { trackHalf: 1 })); S.trackHalf = Math.min(sh0.planHalf(zF), sh0.planHalf(zR)) + S.bulge - 0.02 - A.WW / 2;
+    const lead = Math.min(zCowl + 0.02, zF - Ra - 0.05); S.doors = [];
+    sides(function (s) { S.doors.push({ id: "F" + (s > 0 ? "L" : "R"), side: s, row: 0, z0: cabBack, z1: +lead.toFixed(4) }); });
+    const B = CBZ.carBody.loft(S);
+    [["paint", paint, "body"], ["paintU", paint, "upper"], ["glass", glass], ["trim", trim], ["under", trim]].forEach(function (q) { K.addBody(root, endAt(B.geos[q[0]], zc), q[1], q[2]); });
+    root.userData.loftBody = true;
+    const doors = B.doors.map(function (Dd) { return K.loftDoor(root, Dd, paint, glass, K.cabinMat()); }), mid = B.section((zCowl + cabBack) / 2);
+    K.dressCabin(root, { cabW: mid.xG0 * 2, zR: cabBack + 0.02, zF: zCowl - 0.02, zTR: cabBack + 0.04, zTF: zRoofF, roofW: (mid.xG0 * S.tumble - 0.05) * 2, beltY: mid.yEdge, roofY: yRoof - roofC - 0.03, floorY: S.floorY, rows: 1, seatLayout: "cab2",
+      doorSpans: S.doors.filter((d) => d.side > 0).map((d) => [d.z0, d.z1]), doors: S.doors.map((d) => ({ id: d.id, side: d.side, row: d.row, z0: d.z0, z1: d.z1 })) });
+    K.addMirrors(root, B.section, lead - 0.1, trim, trim, 1.45);
+    // the cab's back wall, its window, the headboard that keeps a load out of it
+    RB(root, paint, -0.95, 0.95, 0.66, 2.02, zc - 0.03, zc + 0.02, 0.04); RB(root, M.tint(), -0.55, 0.55, 1.45, 1.86, zc - 0.038, zc - 0.03, 0.02);
+    sides(function (s) { CYL(root, steel, 0.03, 1.16, s * 0.98, 1.50, zc - 0.14, "y", 8); }); [1.12, 1.6, 2.06].forEach(function (y) { CYL(root, steel, 0.03, 1.96, 0, y, zc - 0.14, "x", 8); });
+    // ---- the frame, tank, boxes, the winch's hoses
+    sides(function (s) {
+      BX(root, steel, s * 0.36, s * 0.45, 0.60, 0.80, zT + 0.72, zc + 0.3);
+      RB(root, paint, s * 0.50, s * 1.12, 0.42, 0.82, zR + 0.62, zR + 1.90, 0.02); hingedPanel(root, s, 1.12, zR + 1.84, zR + 0.68, 0.47, 0.77, paint);
+      RB(root, trim, s * 0.62, s * 1.10, 0.50, 0.56, zR - 0.62, zR - 0.56, 0.01); BX(root, M.rubber(), s * 0.68, s * 1.04, 0.16, 0.52, zR - 0.60, zR - 0.585);
+      put(root, torusGeo(Ra + 0.08, 0.035, Math.PI), trim, s * 0.98, A.R, zR, 0, Math.PI / 2, 0);
+      BX(root, M.tail(), s * 0.72, s * 1.0, 0.70, 0.80, zT + 0.70, zT + 0.72); BX(root, M.amber(), s * 0.52, s * 0.70, 0.70, 0.80, zT + 0.70, zT + 0.72);
+      // the levers the bed is worked with
+      RB(root, trim, s * 1.0, s * 1.11, 0.82, 0.86, zR + 1.5, zR + 1.85, 0.01); for (let i = 0; i < 4; i++) { CYL(root, M.chrome(), 0.008, 0.05, s * 1.075, 0.885, zR + 1.55 + i * 0.075, "y", 6); }
+    });
+    CYL(root, M.alu(), 0.27, 1.1, 0.80, 0.56, zc - 0.9, "z", 16); CYL(root, steel, 0.055, 1.5, 0, 0.72, A.pivotZ + 1.2, "z", 10); BX(root, steel, -0.5, 0.5, 0.80, 0.88, A.pivotZ - 0.06, A.pivotZ + 0.06);
+    BX(root, trim, -1.0, 1.0, 0.44, 0.58, zT + 0.66, zT + 0.72);
+    // ---- the bed
+    const bed = new THREE.Group(); bed.name = "tow_bed"; const bw = A.bedW / 2, bl = A.bedL, plate = M.plate();
+    RB(bed, plate, -bw, bw, -0.05, 0.0, 0.42, bl, 0.008);
+    { const g = boxGeo(A.bedW, 0.05, 0.44), m = put(bed, g, plate, 0, -0.042, 0.215); m.rotation.x = -0.09; }      // the lip, thin where it meets the road
+    sides(function (s) { RB(bed, paint, s * (bw - 0.05), s * (bw + 0.02), -0.11, 0.07, 0.36, bl, 0.012); BX(bed, steel, s * 0.40, s * 0.50, -0.17, -0.05, 0.5, bl - 0.05); for (let i = 0; i < 6; i++) BX(bed, trim, s * (bw - 0.02), s * (bw + 0.024), -0.05, 0.0, 0.9 + i * 0.88, 1.06 + i * 0.88); });
+    for (let i = 0; i < 7; i++) BX(bed, steel, -bw + 0.05, bw - 0.05, -0.12, -0.05, 0.7 + i * 0.82, 0.76 + i * 0.82);
+    sides(function (s) { BX(bed, M.tail(), s * (bw - 0.24), s * (bw - 0.04), -0.10, -0.055, 0.34, 0.36); });
+    CYL(bed, trim, 0.13, 0.42, 0, 0.17, bl - 0.24, "x", 14); CYL(bed, steel, 0.17, 0.03, 0.22, 0.17, bl - 0.24, "x", 14); CYL(bed, steel, 0.17, 0.03, -0.22, 0.17, bl - 0.24, "x", 14); BX(bed, steel, -0.32, 0.32, 0.0, 0.08, bl - 0.44, bl - 0.06); RB(bed, paint, 0.26, 0.52, 0.04, 0.32, bl - 0.36, bl - 0.12, 0.02);
+    root.add(bed); towPose(bed, 0, 0);
+    // ---- the beacons, on the headboard: amber, on the names everybody flashes
+    const bar = new THREE.Group(); bar.name = "police_lightbar"; RB(bar, trim, -0.62, 0.62, 2.10, 2.13, zc - 0.24, zc - 0.04, 0.01);
+    [["lb_red", 1], ["lb_blue", -1]].forEach(function (q) { const g = new THREE.Group(); g.name = q[0]; g.visible = false; RB(g, basic("litA", 0xffa21a), q[1] > 0 ? 0.08 : -0.60, q[1] > 0 ? 0.60 : -0.08, 2.135, 2.215, zc - 0.22, zc - 0.06, 0.02); bar.add(g); });
+    sides(function (s) { RB(bar, M.dimA(), s * 0.09, s * 0.59, 2.13, 2.205, zc - 0.215, zc - 0.065, 0.02); }); root.add(bar);
+    const rim = parts() ? parts().rimStyleFor("ambulance") : "steel"; wheelsAt(root, A.R, A.WW, S.trackHalf, zF, rim, 0.56, 0); wheelsAt(root, A.R, A.WW, S.trackHalf, zR, rim, 0.56, A.WW + 0.02);
+    root.userData.vehicleDims = { width: A.bedW + 0.04, length: A.L, height: 2.2, wheelbase: A.WB };
+    const ctx = K.loftCtx("towtruck", S, B, Object.assign({ W: A.W, L: A.L }, A), paint); ctx.rz = null; ctx.rearZ = zT + 0.68; ctx.tailX = 0.86; ctx.tailW = 0.10; ctx.tailY = 0.62; ctx.tailTopY = 0.68; ctx.rearPlateY = 0.52; ctx.rearFlat = true; root.userData.partCtx = ctx;
+    return root;
+  }
+  /* The bed `s` metres back on its rails and tipped by `a`: it turns on the end of the frame (0, bedY, pivotZ). */
+  function towPose(bed, s, a) { const back = TOW.bedL - (TOW.L / 2 - 2.65 - 0.10 - TOW.pivotZ) + s; bed.position.set(0, TOW.bedY - Math.sin(a) * back, TOW.pivotZ - Math.cos(a) * back); bed.rotation.x = -a; }
+  // how far it must tip for its lip to lie on the road when it is s back
+  const towTip = (s) => Math.asin(Math.min(0.5, (TOW.bedY - 0.045) / (TOW.bedL - (TOW.L / 2 - 2.75 - TOW.pivotZ) + s)));
+
   CBZ.carStyleBuilders = CBZ.carStyleBuilders || {};
+  CBZ.carStyleBuilders.towtruck = buildTowTruck;
   CBZ.carStyleBuilders.ambulance = buildAmbulance;
   CBZ.carStyleBuilders.firetruck = buildFireEngine;
   CBZ.carStyleBuilders.bearcat = buildBearcat;
@@ -1406,6 +1471,7 @@
     }),
     ambulance: { name: "Ambulance", value: 3800, rarity: 0.5, color: 0xf2f4f6, body: "van", detailStyle: "ambulance", s: 1 },
     firetruck: { name: "Fire Engine", value: 6500, rarity: 0.45, color: 0xb3121a, body: "truck", detailStyle: "firetruck", s: 1 },
+    towtruck: { name: "Car Carrier", value: 5200, rarity: 0.4, color: 0xe6b21e, body: "truck", detailStyle: "towtruck", s: 1 },
     bearcat: { name: "SWAT Armored Truck", value: 12000, rarity: 0.55, color: 0x15181b, body: "truck", detailStyle: "bearcat", armor: 0.6, s: 1 },
   };
   let cruiserN = 0;
@@ -1467,6 +1533,7 @@
     cruiserModel: cruiserModel,
     barOf: barOf, flash: flash, dark: dark,
     rearDoors: rearDoors,
+    tow: { dims: TOW, pose: towPose, tip: towTip },
     // exported for audits / future liveries
     skinDecal: skinDecal, decalMat: decalMat, Rig: Rig,
   };
