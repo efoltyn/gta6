@@ -1512,10 +1512,50 @@
     }
   }
   // something that fell or flies has gone into them (CBZ.treesStruck: city/airbreak.js): the trees of the street, and its posts
-  (CBZ.treeBreakers || (CBZ.treeBreakers = [])).push(function (o) {
+  (CBZ.treeBreakers || (CBZ.treeBreakers = [])).push(streetTrees);
+  function streetTrees(o) {
     let n = 0; const L = breakablesNear(o.x, o.z, o.r || 1, []); for (const b of L) { if (n >= (o.most || 6)) break; if (b.type !== "tree" && b.type !== "lamp" && b.type !== "signal") continue; const y = b.g ? b.g.position.y : 0; if (o.low > y + (b.type === "tree" ? 5.5 : 7.5) || o.top != null && o.top < y) continue; layDown(b, o.dx, o.dz, Math.min(6, o.v || 5)); n++; }
     return n;
-  });
+  }
+  /* A TREE IN A BLAST. The leaves go first, then the limbs, the stem last (what
+     was measured of woods in blasts: film/refs/buildings_struck.md 10). It used
+     to be broken like a crate: its leaf cards sailed about as whole cards, a
+     green ball rolled to its foot and the stem stood there like a turned post.
+     Far enough off it only loses leaves. Near by the crown is gone in a shower
+     of them, limbs fly with a tuft on the end, and what stands is a torn stem,
+     white wood at the break. */
+  const _limb = {};
+  function leavesOf(b, m, n, dir, pw) {
+    const D = CBZ.debris; if (!D || !D.chips) return;
+    const c = m && m.color ? m.color.getHex() : 0x5f8a3c, y = b.g.position.y;
+    for (let i = 0; i < 4; i++) try { D.chips(b.x + (Math.random() - 0.5) * 1.3, y + 2.7 + Math.random() * 1.7, b.z + (Math.random() - 0.5) * 1.3, { kind: "foliage", color: c, count: Math.ceil(n / 4), power: pw, dir: { x: dir.x, y: 0.25, z: dir.z }, spread: 3.4, size: 0.075, dust: false, owner: "street-props" }); } catch (e) {}
+  }
+  function blastTree(b, at, dir, f) {
+    const D = CBZ.debris, y = b.g.position.y, trunk = b.parts.find((p) => p.role === "snap"), crown = b.parts.find((p) => p.role === "main"), wood = trunk && trunk.m.material, leaf = crown && crown.m.material, H = CBZ.deviceClass === "phone" ? 0.5 : 1;
+    leavesOf(b, leaf, Math.round(150 * H), dir, 0.9 + Math.min(1, f * 0.4));
+    if (!trunk) return;
+    // the stem, down to where it broke: the wall of it stands up in splinters there
+    const S = trunk.m.scale.x, h = (1.35 + Math.random() * 1.0), g = trunk.m.geometry.index ? trunk.m.geometry.toNonIndexed() : trunk.m.geometry.clone(), P = g.attributes.position, jag = (a) => h - 0.28 + 0.34 * Math.abs(Math.sin(a * 2.5 + b.x) * Math.cos(a * 4 + b.z)) + 0.1 * Math.sin(a * 7);
+    for (let i = 0; i < P.count; i++) if (P.getY(i) > h - 0.3) P.setY(i, Math.min(P.getY(i), jag(Math.atan2(P.getZ(i), P.getX(i)))));
+    g.computeVertexNormals(); g.computeBoundingSphere();
+    const st = new THREE.Group(); st.name = "torn-tree"; st.position.set(b.x, y, b.z); const stem = new THREE.Mesh(g, wood); stem.rotation.y = trunk.m.rotation.y; stem.scale.setScalar(S); stem.castShadow = true; stem.receiveShadow = true; st.add(stem);
+    const raw = new Bake(); for (let k = 0; k < 9; k++) { const a = k * 0.7 + Math.random(), r = 0.03 + Math.random() * 0.045, l = 0.12 + Math.random() * 0.2; raw.put(new THREE.ConeGeometry(0.02 + Math.random() * 0.022, l, 4), Math.random() < 0.6 ? 0xc9a878 : 0x9a7a52, Math.cos(a) * r, h - 0.2 + l / 2, Math.sin(a) * r, (Math.random() - 0.5) * 0.5, a, (Math.random() - 0.5) * 0.5, 1, 1, 1, { clean: true }); }
+    const tip = new THREE.Mesh(raw.geo(), tornM()); tip.scale.setScalar(S); tip.castShadow = true; st.add(tip);
+    (b.g.parent || CBZ.scene).add(st); b.torn = st; for (const c of b.cols) { c.y0 = y; c.y1 = y + h * S; }
+    // its limbs: a stick, two twigs, what leaves are left on the end
+    const n = Math.round(6 * H) + 1;
+    for (let k = 0; k < n && D && D.adopt; k++) {
+      const q = "l" + (k % 3); let L = _limb[q];
+      if (!L) { const B = new Bake(), a = 0.8 + (k % 3) * 0.35, br = 0x6a5038; B.cyl(0.012, 0.034, a, 5, br, 0, 0, 0, 0, 0, 0, { clean: true }); B.cyl(0.006, 0.014, a * 0.5, 4, br, 0.1, a * 0.18, 0, 0, 0, -0.7, { clean: true }); B.cyl(0.006, 0.014, a * 0.42, 4, br, -0.07, a * 0.3, 0.05, 0.4, 0, 0.8, { clean: true }); L = _limb[q] = { g: B.geo(), a: a }; }
+      const T = new THREE.Group(), s = new THREE.Mesh(L.g, tornM()); T.add(s);
+      if (crown && Math.random() < 0.7) { const c = new THREE.Mesh(crown.m.geometry, leaf); c.scale.set(0.2, 0.22, 0.2); c.position.set(0.05, L.a * 0.32, 0); c.rotation.y = Math.random() * 6; T.add(c); }
+      const a = Math.random() * 6.28, r = 0.3 + Math.random() * 0.5; T.position.set(b.x + Math.cos(a) * r, y + (2.4 + Math.random() * 1.5) * S, b.z + Math.sin(a) * r); T.rotation.set(Math.random() * 3, Math.random() * 6, Math.random() * 3);
+      const W = wholeSource(T), v = 0.8 + Math.random() * 4 * Math.min(1.6, f); if (!W) continue;
+      try { D.adopt(W, { owner: "street-props", kind: "wood", velocity: new THREE.Vector3(dir.x * v + Math.cos(a) * 1.4, 1 + Math.random() * 3.2, dir.z * v + Math.sin(a) * 1.4), angular: new THREE.Vector3(Math.random() * 6 - 3, Math.random() * 6 - 3, Math.random() * 6 - 3) }); } catch (e) {}
+    }
+    try { D.chips(b.x, y + h, b.z, { kind: "wood", color: 0xc4a274, count: Math.round(16 * H), power: 1.1, dir: { x: dir.x, y: 0.5, z: dir.z }, dust: false, owner: "street-props" }); } catch (e) {}
+  }
+  let _tornM = null; function tornM() { if (!_tornM) { _tornM = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }); _tornM._shared = true; } return _tornM; }
   /* BREAK ONE PROP. at = impact point, dir = push (x,z; y lifts), f = the
      effective force at the prop (already over its need). Returns true when it
      actually came apart. */
@@ -1552,6 +1592,7 @@
     if (!pieces) propWork.unseen++;
     try {
       if (!pieces) { /* nothing to make */ }
+      else if (b.type === "tree" && o.blast) blastTree(b, at, push, f);
       else if (T0.whole) {
         // heavy iron: it shears off its bolts in one piece, thrown along the blast
         const T = tempOf(b, "main"), W = T && wholeSource(T);
@@ -1572,7 +1613,7 @@
     b.g.userData.cullLocked = true;                    // core/farcull must never re-show it
     // what is left standing is a stump, not the whole height of it in clear air
     if (!T0.keepCol) dropCols(b);
-    else if (T0.post) for (const c of b.cols) { c.y0 = b.g.position.y; c.y1 = b.g.position.y + (b.type === "tree" ? 0.35 : 0.2); c.post = null; }
+    else if (T0.post && !b.torn) for (const c of b.cols) { c.y0 = b.g.position.y; c.y1 = b.g.position.y + (b.type === "tree" ? 0.35 : 0.2); c.post = null; }
     return true;
   }
   // PROPS_WIRED_V1 propane cook-off, shared by the last bullet and a blast
@@ -1655,6 +1696,8 @@
         const px = c.b ? c.b.x : c.dk.item.x, pz = c.b ? c.b.z : c.dk.item.z;
         const dir = { x: px - x, y: 0.35, z: pz - z };
         if (Math.hypot(dir.x, dir.z) < 1e-3) { dir.x = 1; }
+        // (a tree that stands far enough off: its leaves)
+        if (opts.blast && c.b && c.b.type === "tree" && c.f >= T0.need && c.f < 1.35) { const cr = c.b.x * 7 + c.b.z * 3 & 1 ? 0x76a856 : 0x5f9a4c, l = Math.hypot(dir.x, dir.z) || 1; if (CBZ.debris && CBZ.debris.seen && !CBZ.debris.seen(c.b.x, c.b.g.position.y + 3, c.b.z, 0.2)) continue; leavesOf(c.b, { color: new THREE.Color(cr) }, Math.round((CBZ.deviceClass === "phone" ? 24 : 60) * c.f), { x: dir.x / l, z: dir.z / l }, 0.5 + c.f * 0.4); continue; }
         const breaks = c.f >= T0.need && (!T0.whole || c.d <= (T0.maxD || R));
         if (breaks && out.broken < cap) {
           if (c.b && c.b.type === "propane") {
@@ -1680,6 +1723,8 @@
           out.tipped++;
         }
       }
+      // the trees that are nobody's furniture (frontier/trees.js): they go over, away from it
+      if (opts.blast && CBZ.treeBreakers && R >= 7) for (const br of CBZ.treeBreakers) if (br !== streetTrees) { try { out.broken += br({ x: x, z: z, r: R * 0.42, low: y - 3, top: y + 3, dx: 1, dz: 0, radial: true, v: 26, most: 5 }) || 0; } catch (e) {} }
       if (CBZ.cityFenceBlast) {
         const fb = CBZ.cityFenceBlast(x, y, z, R, power, opts);
         if (fb) out.tipped += fb;
