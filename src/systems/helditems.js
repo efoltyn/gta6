@@ -121,7 +121,7 @@
         // released before the press finished: nothing under the look means
         // it was a throw; a surface under the look means you let go early
         if (!ghostPl && downT < M.PLACE_HOLD && CBZ.cityC4Throw) {
-          if (CBZ.cityC4Throw()) { pressedT = 0.3; sfx("whoosh", { volume: 0.4 }); }
+          if (CBZ.cityC4Throw()) { lastPl = null; pressedT = 0.3; sfx("whoosh", { volume: 0.4 }); }
         }
       }
       return true;
@@ -138,6 +138,8 @@
   /* THE THROW, one movement in both views: the free hand takes the ring and pulls it away (PIN), the arm goes
      up and back behind the ear as long as the button is held, and on letting go comes over and
      through: the thing leaves the hand at LEAVE, the arm runs out downward and across. */
+  const PRESS = 0.8, _pv = new THREE.Vector3(); let lastPl = null;      // the hands stay on it that long
+  function pressAt() { return down ? ghostPl : pressedT > 0 ? lastPl : null; }
   const PIN = 0.3, THROW = 0.62, LEAVE = 0.13;
   let pinned = false, throwPow = 1, flown = false;
   const thrown = function () { return held === "grenade" || held === "smoke"; };
@@ -271,7 +273,7 @@
     if (!prop) return false;
     const FPH = CBZ.fpHands;
     if (prop.parent !== handR) { handR.add(prop); seatInHand(prop, held, FPH); }
-    prop.visible = !(thrown() && throwGone > 0 && flown);
+    prop.visible = !(thrown() && throwGone > 0 && flown) && !(held === "c4" && !down && pressedT > 0 && lastPl);
     animProp(prop, held);
     const T = fistT[0];
     T.vis = true; T.hook = 0;
@@ -279,9 +281,15 @@
     T.x = PRESENT.x; T.y = PRESENT.y; T.z = PRESENT.z; T.roll = PRESENT.roll; T.bend = PRESENT.bend;
     if (held === "c4") {
       // the press: the hand drives the brick out toward the surface
-      const k = down ? Math.min(1, downT / M.PLACE_HOLD) : (pressedT > 0 ? pressedT / 0.3 : 0);
-      const e = k * k * (3 - 2 * k);
-      T.z -= 0.34 * e; T.y += 0.07 * e; T.x -= 0.05 * e; T.bend -= 0.35 * e;
+      const k = down ? Math.min(1, downT / M.PLACE_HOLD) : (pressedT > 0 ? Math.min(1, pressedT / 0.3) : 0);
+      const e = k * k * (3 - 2 * k), at = pressAt();
+      if (at && vm) {
+        // the palm goes to the very place, brick and all, and leans on it; the other hand smooths the tape down
+        vm.updateWorldMatrix(true, false); _pv.set(at.pos.x + at.normal.x * 0.03, at.pos.y, at.pos.z + at.normal.z * 0.03); vm.worldToLocal(_pv);
+        const lx = _pv.x + 0.03, ly = _pv.y - 0.03, lz = _pv.z + 0.12, f = Math.min(1, 1.02 / Math.max(0.01, Math.hypot(lx - 0.38, ly + 0.51, lz - 0.21)));
+        T.x += (0.38 + (lx - 0.38) * f - T.x) * e; T.y += (-0.51 + (ly + 0.51) * f - T.y) * e; T.z += (0.21 + (lz - 0.21) * f - T.z) * e; T.bend += (-0.55 - T.bend) * e; T.roll += (0.15 - T.roll) * e;
+        const L = fistT[1], h = down ? 0 : Math.min(1, pressedT / 0.25) * Math.min(1, (PRESS - pressedT) / 0.16); if (L && h > 0.01) { const g = Math.sin((PRESS - pressedT) * 9) * 0.05; L.vis = true; L.hook = 0; L.curl = "relaxed"; L.x = -0.30 + (T.x - 0.17 + 0.30) * h; L.y = -0.42 + (T.y + g + 0.42) * h; L.z = 0.1 + (T.z + 0.01 - 0.1) * h; L.roll = 0.2; L.bend = -0.5 * h; }
+      } else { T.z -= 0.34 * e; T.y += 0.07 * e; T.x -= 0.05 * e; T.bend -= 0.35 * e; }
     } else if (thrown() && (down || throwGone > 0)) {
       const q = throwPhase(PH), k = 1 - q.end;
       // up to the chest while the ring is pulled, up and back, then over and out, and down across him
@@ -359,15 +367,21 @@
       // at the body hand's scale (a body hand is drawn at ~1.1x)
       seatInHand(prop, held, CBZ.fpHands);
     }
-    prop.visible = !(thrown() && throwGone > 0 && flown); tpKind = mine;
+    prop.visible = !(thrown() && throwGone > 0 && flown) && !(held === "c4" && !down && pressedT > 0 && lastPl); tpKind = mine;
     animProp(prop, held);
     const P = CBZ.player;
     if (!ch.group || !P || !P.pos || !CBZ.charArmTo) return;
     const yaw = ch.group.rotation.y, bx = Math.sin(yaw), bz = Math.cos(yaw);
     let reach = 0.36, up = 1.18;
     if (held === "c4") {
-      const k = down ? Math.min(1, downT / M.PLACE_HOLD) : (pressedT > 0 ? pressedT / 0.3 : 0);
-      reach += 0.3 * k; up += 0.12 * k;
+      const k = down ? Math.min(1, downT / M.PLACE_HOLD) : (pressedT > 0 ? Math.min(1, pressedT / 0.3) : 0);
+      reach += 0.3 * k; up += 0.12 * k; const at = pressAt();
+      if (at && k > 0.02) {
+        const e = k * k * (3 - 2 * k), hx = P.pos.x + bx * 0.36 - bz * 0.16, hz = P.pos.z + bz * 0.36 + bx * 0.16, hy = P.pos.y + 1.18, tx = at.pos.x + at.normal.x * 0.09, ty = at.pos.y - 0.03, tz = at.pos.z + at.normal.z * 0.09;
+        _hand.set(hx + (tx - hx) * e, hy + (ty - hy) * e, hz + (tz - hz) * e);
+        try { if (CBZ.charArmTo.rest) CBZ.charArmTo.rest(ch, "r", 0); CBZ.charArmTo(ch, _hand, "r", 1); if (ch.setHandPose) ch.setHandPose("r", down ? "grip" : "relaxed"); if (!down) { _hand.x += -bz * -0.2; _hand.z += bx * -0.2; CBZ.charArmTo(ch, _hand, "l", Math.min(1, pressedT / 0.25)); } } catch (e2) {}
+        return;
+      }
     }
     let side = 0.16;
     if (thrown() && (down || throwGone > 0)) {
@@ -481,7 +495,7 @@
       else if (gunDrawn()) setHeld(null);                 // a gun came up: the item went away
       else if (cuffed()) setHeld(null);                   // the cuffs went on: it went back in the pocket
       else {
-        const k = throwGone > 0 ? held : M.resolveHeld(held, state());        // (the last one gone: the arm still comes through)
+        const k = throwGone > 0 || (held === "c4" && pressedT > 0) ? held : M.resolveHeld(held, state());        // (the last one gone: the arm still comes through)
         if (k !== held) setHeld(k);                       // last brick on: the detonator is in your hand
       }
     }
@@ -493,7 +507,7 @@
     if (held === "c4" && down && downT >= M.PLACE_HOLD && ghostPl) {
       down = false;
       const ok = CBZ.cityC4PlantAt ? CBZ.cityC4PlantAt(ghostPl) : false;
-      if (ok) pressedT = 0.3;
+      if (ok) { pressedT = PRESS; lastPl = { pos: ghostPl.pos, normal: ghostPl.normal }; }
       ghostPl = null;
     }
     if (held === "detonator" && squeezeT >= 0) {

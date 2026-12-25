@@ -115,6 +115,7 @@
     "  #ifdef USE_FOG\n  float fg = smoothstep(fogNear, fogFar, vFogDepth); a *= 1.0 - 0.6 * fg; gl_FragColor.rgb *= 1.0 - 0.6 * fg;\n  #endif",
     "  #include <tonemapping_fragment>", "  #include <colorspace_fragment>",
     "  gl_FragColor.a = a;",
+    (THREE.ShaderChunk.fog_pars_fragment || "").indexOf("cbzSmokeOver") >= 0 ? "  #ifdef USE_FOG\n  cbzSmokeOver(gl_FragColor, cbzFogV);\n  #endif" : "",
     "}"].join("\n");
 
   function noise() {

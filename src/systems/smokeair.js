@@ -90,7 +90,8 @@ vec4 cbzSmokeOn( vec3 v ) {
     for ( int j = 0; j < ${STEPS}; j ++ ) {
       float u = ( float( j ) + 1.0 ) / N; if ( u > 1.001 || T < 0.012 ) break;
       float t1 = ta + len * u * ( 0.22 + 0.78 * u ), tm = mix( t, t1, 0.2 + 0.6 * jit ); if ( t >= D ) break; if ( t1 > D ) { t1 = D; tm = min( tm, D ); } float g = t1 - t;
-      vec3 p = o + d * tm, w = ro + rd * tm, nq = ( w - O.xyz ) * O.w; float n = cbzSn( nq ), den, day = F.w; vec3 amb = F.rgb;
+      vec3 p = o + d * tm, w = ro + rd * tm, nq = ( w - O.xyz ) * O.w; float n = mix( 0.5, cbzSn( nq ), 1.0 / ( 1.0 + 0.10 * g * g * O.w * O.w ) ), den,      // (no finer than the steps can carry)
+            day = F.w; vec3 amb = F.rgb;
       if ( room ) {
         float yl = C.z + ( abs( cbzSg( nq * vec3( 0.55, 0.2, 0.55 ) ) ) - 0.6 ) * C.w * 1.6, ya = o.y + d.y * t - yl, yb = o.y + d.y * t1 - yl, dy = yb - ya;
         float up = abs( dy ) > 0.02 ? ( cbzSf( yb, C.w ) - cbzSf( ya, C.w ) ) / dy : 1.0 / ( 1.0 + exp( -clamp( 0.5 * ( ya + yb ) / C.w, -30.0, 30.0 ) ) );
@@ -127,6 +128,16 @@ vec4 cbzSmokeOn( vec3 v ) {
   // (the march stops where next to nothing is left: that rest is nothing, or it stands there in rings)
   return vec4( S / max( 1.0 - T, 1e-4 ), max( 0.0, ( T - 0.012 ) / 0.988 ) );
 }
+// for what is drawn with its own shader and its light already multiplied by its cover: fire, a flash
+void cbzSmokeOver( inout vec4 c, vec3 v ) {
+  if ( cbzSmk[ 0 ].x < 0.5 ) return;
+  vec4 s = cbzSmokeOn( v ); if ( s.a > 0.9985 ) return; vec3 k = s.rgb;
+  #ifdef TONE_MAPPING
+    k = toneMapping( k );
+  #endif
+  float t = pow( max( s.a, 1e-4 ), 0.5 );      // (it shines: seen further than what is only lit)
+  c.rgb = c.rgb * t + linearToOutputTexel( vec4( k, 1.0 ) ).rgb * ( 1.0 - t ) * c.a;
+}
 void cbzSmokeIn( inout vec4 c, vec3 v ) {
   if ( cbzSmk[ 0 ].x < 0.5 ) return;
   vec4 s = cbzSmokeOn( v ); if ( s.a > 0.9985 ) return;
@@ -144,6 +155,7 @@ void cbzSmokeIn( inout vec4 c, vec3 v ) {
 #endif
 }
 `;
+  CBZ.smokeAirGLSL = "";                       // (systems/volfx.js: a shader of its own takes this in)
   const state = { on: false, why: "" };
   (function install() {
     const SC = THREE.ShaderChunk, SL = THREE.ShaderLib;
@@ -159,7 +171,7 @@ void cbzSmokeIn( inout vec4 c, vec3 v ) {
       const s = SL[k]; if (!s || s.fragmentShader.indexOf("CBZ_SMK") >= 0 || s.vertexShader.indexOf("<fog_vertex>") < 0) continue;
       s.vertexShader = "#define CBZ_SMK 1\n" + s.vertexShader; s.fragmentShader = "#define CBZ_SMK 1\n" + s.fragmentShader;
     }
-    state.on = true;
+    state.on = true; CBZ.smokeAirGLSL = GLSL;
   })();
   const push = state.on ? CBZ.programUniforms({ cbzSmk: TOTAL * 4 }) : null;
   const U = new Float32Array(TOTAL * 4);

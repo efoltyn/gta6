@@ -325,7 +325,7 @@
     "uniform vec3 uKeyDir; uniform vec3 uKeyCol; uniform vec3 uAmb; uniform vec3 uGnd;",
     "uniform vec3 uFogCol; uniform vec3 uFogP; uniform float uTM;",
     "varying vec3 vWorld;",
-    "",
+    CBZ.smokeAirGLSL ? "#define CBZ_SMK 1\n" + CBZ.smokeAirGLSL : "",
     "float h13(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }",
     "float vn(vec3 p) {",
     "  vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);",
@@ -775,6 +775,9 @@
     "  #include <tonemapping_fragment>",
     "  #include <colorspace_fragment>",
     "  gl_FragColor = vec4(gl_FragColor.rgb * aEff, alpha);",
+    "#ifdef CBZ_SMK",
+    "  cbzSmokeOver(gl_FragColor, mat3(viewMatrix) * rd * (tHit > 0.0 ? tHit : t0));",
+    "#endif",
     "}",
   ].join("\n");
 
@@ -970,8 +973,8 @@
     blast:    { fireBoost: 1.05, riseStretch: 0.18, jetPush: 0.25, dustShare: 0.44, fireHold: 0.05, fireTau: 0.11, glowTau: 0.28, riseMul: 1.02, smokeMul: 1.05 },
     rpg:      { fireBoost: 1.25, riseStretch: 0.25, jetPush: 0.48, dustShare: 0.42, fireHold: 0.06, fireTau: 0.13, glowTau: 0.34, riseMul: 1.15, smokeMul: 1.18 },
     tank:     { fireBoost: 1.38, riseStretch: 0.25, jetPush: 0.52, dustShare: 0.44, fireHold: 0.05, fireTau: 0.11, glowTau: 0.3, riseMul: 1.18, smokeMul: 1.15 },
-    grenade:  { fireBoost: 1.15, riseStretch: 0.02, jetPush: 0.15, dustShare: 0.58, fireHold: 0.03, fireTau: 0.07, glowTau: 0.18, riseMul: 0.72, smokeMul: 0.92 },
-    c4:       { fireBoost: 1.38, riseStretch: 0.08, jetPush: 1.35, dustShare: 0.56, fireHold: 0.05, fireTau: 0.1, glowTau: 0.26, riseMul: 0.90, smokeMul: 1.18 },
+    grenade:  { fireBoost: 0.85, riseStretch: 0.02, jetPush: 0.15, dustShare: 0.58, fireHold: 0.012, fireTau: 0.03, glowTau: 0.06, riseMul: 0.72, smokeMul: 0.92 },
+    c4:       { fireBoost: 1.0, riseStretch: 0.08, jetPush: 1.35, dustShare: 0.72, fireHold: 0.018, fireTau: 0.035, glowTau: 0.07, riseMul: 0.90, smokeMul: 1.18 },
     car:      { fireBoost: 1.60, riseStretch: 0.68, jetPush: 0.10, dustShare: 0.06, fireHold: 0.24, fireTau: 0.50, glowTau: 1.45, riseMul: 1.65, smokeMul: 1.32 },
     aircraft: { fireBoost: 1.65, riseStretch: 0.70, jetPush: 0.15, dustShare: 0.10, fireHold: 0.26, fireTau: 0.54, glowTau: 1.65, riseMul: 1.65, smokeMul: 1.38 },
     fuel:     { fireBoost: 1.75, riseStretch: 0.84, jetPush: 0.10, dustShare: 0.04, fireHold: 0.42, fireTau: 1.05, glowTau: 1.90, riseMul: 1.85, smokeMul: 1.46 },
@@ -1018,7 +1021,7 @@
       else if (nz < -0.5) { B.z1 = Math.min(B.z1, z - 0.46); B.z0 = Math.min(B.z0, B.z1 - Math.max(4.5, hx)); }
     }
     s.live = true; s.t = 0; s.born = performance.now(); s.life = life; s.P = P; s.R0 = R0;
-    s.st = st;
+    s.st = st; s.brief = false;
     s.seatY = cy - gy; s.ceilL = B.ceil ? (B.y1 - cy) : 1e9; s.indoor = B.ceil; s.wallHit = wallHit;
     s.rsMax = rsMax;
     const U = s.U;
@@ -1040,17 +1043,18 @@
     place(s, B);
     blastUniforms(s, 1 / 60);            // the detonation frame already shows the flash
     s.mesh.visible = true;
-    leave(x, y, z, cx, cy, cz, R0, gy, o, { x: nx, y: ny, z: nz }, wallHit, B, hx);
+    // a charge's smoke is a body of the air as well: people stand in it and before it. This volume is its flash alone
+    if (leave(x, y, z, cx, cy, cz, R0, gy, o, { x: nx, y: ny, z: nz }, wallHit, B, hx) && /^(grenade|c4|blast|rpg|impact)$/.test(o.style || "blast")) { s.brief = true; s.life = 0.22; }
     return true;
   }
   /* WHAT HANGS IN THE AIR AFTERWARDS is not this file's: the dust that rolls out and stays for minutes, that one walks
      into and stands in, is a body of the air (systems/smokebodies.js). Shut in by a ceiling and four walls it fills the room. */
   function shutIn(B, hx) { return B.ceil && B.y1 - B.y0 < 9 && (B.x1 - B.x0) * (B.z1 - B.z0) < 420 && B.x1 - B.x0 < hx * 1.96 && B.z1 - B.z0 < hx * 1.96; }
   function leave(x, y, z, cx, cy, cz, R0, gy, o, n, wall, B, hx) {
-    const SB = CBZ.smokeBodies; if (!SB || o.silent) return;
+    const SB = CBZ.smokeBodies; if (!SB || o.silent) return null;
     const room = !wall && B && shutIn(B, hx) ? { x0: B.x0, x1: B.x1, y0: B.y0, y1: B.y1, z0: B.z0, z1: B.z1 } : null;
-    if (!room && cy - gy > R0 * 3.5) return;                 // (up on a front: it comes down as grit, not as a bank in the street)
-    try { SB.blast({ x: cx, y: cy, z: cz, R0: R0, gy: gy, dust: o.dust, soot: o.soot, style: o.style, nrm: wall ? n : null, room: room }); } catch (e) {}
+    if (!room && !wall && cy - gy > R0 * 3.5) return null;                // (up on a front: it comes down as grit, not as a bank in the street)
+    try { return SB.blast({ high: cy - gy, x: cx, y: cy, z: cz, R0: R0, gy: gy, dust: o.dust, soot: o.soot, style: o.style, nrm: wall ? n : null, room: room }); } catch (e) { return null; }
   }
   function blastUniforms(s, t) {
     const U = s.U, R0 = s.R0, life = s.life, st = s.st || STYLES.blast;
@@ -1069,7 +1073,7 @@
       }
     }
     const fadeStart = life * 0.30;
-    const fade = t > fadeStart ? clamp(1 - (t - fadeStart) / Math.max(0.2, life - fadeStart), 0, 1) : 1;
+    const fade = s.brief ? clamp(1 - (t - 0.04) / 0.14, 0, 1) : t > fadeStart ? clamp(1 - (t - fadeStart) / Math.max(0.2, life - fadeStart), 0, 1) : 1;
     // bold sculptural optical density that thins naturally as the plume expands
     const sig = 3.1 * st.smokeMul * Math.pow(R0 / rs, 1.38) * (s.indoor ? 1.25 : 1);
     U.uBall.value.set(rf, temp, rs, rise);
@@ -1813,7 +1817,9 @@
       steps: { blast: stepsFor("blast"), fire: stepsFor("fire") },
     };
   }
+  // the room a place is in, or null in the open
+  function room(x, y, z) { const gy = floorAt(x, z, y + 0.3), B = fitRoom(x, y, z, 12, 8, gy); return shutIn(B, 12) ? { x0: B.x0, x1: B.x1, y0: B.y0, y1: B.y1, z0: B.z0, z1: B.z1 } : null; }
   const _fires = [];
   function fires() { _fires.length = 0; for (let i = 0; i < slots.length; i++) if (slots[i].live && slots[i].handle && slots[i].handle.alive) _fires.push(slots[i].handle); return _fires; }
-  CBZ.volfx = { fires: fires, blast: blast, fire: fire, sparks: sparks, clods: clods, glare: glare, reset: reset, audit: audit };
+  CBZ.volfx = { fires: fires, room: room, blast: blast, fire: fire, sparks: sparks, clods: clods, glare: glare, reset: reset, audit: audit };
 })();

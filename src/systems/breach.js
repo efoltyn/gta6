@@ -451,7 +451,7 @@
         boom(x, z, { power: spec.power, radius: spec.radius, byPlayer: !!opts.byPlayer,
                      y: y, cause: opts.cause || "explosion", kind: opts.kind || "c4",
                      normal: opts.normal || null, dir: opts.dir || null,
-                     charge: spec.kg, contact: contact, noWallCarve: !!t });
+                     charge: spec.kg, contact: contact, noWallCarve: !!t || !!opts.door });      // (door: a street door it sat on goes in whole, city/explosives.js)
       } catch (e) {}
     }
     stamp(x, y, z);

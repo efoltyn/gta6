@@ -59,12 +59,23 @@
     drift(r, dt, W.s * 0.5, 0.35 + 1.6 * q.R * 0.12 * Math.exp(-t / q.tau)); open(r, 0.95);
     if (t > q.T2 * 3) end(b);
   }
+  // the smoke of the charge itself: a dark hard ball in the first instant, that rolls up out of the dust, pales and goes with the wind
+  function ballStep(b, dt) {
+    const r = b.r, q = b.q, t = b.t, go = 1 - Math.exp(-t / 0.09), w = Math.sqrt(Math.max(0, t));
+    q.x += (W.x * W.s * 0.6 * sm(0.3, 3, t) + q.nx * 5 * Math.exp(-t * 5)) * dt; q.z += (W.z * W.s * 0.6 * sm(0.3, 3, t) + q.nz * 5 * Math.exp(-t * 5)) * dt; q.y += q.up * Math.exp(-t / 1.6) * dt;
+    r.hx = r.hz = q.R * (0.35 + 0.65 * go) * (1 + 0.42 * w); r.hy = r.hx * (0.92 - 0.12 * sm(0, 4, t)); r.x = q.x; r.y = q.y; r.z = q.z;
+    r.k = q.k * sm(0, 0.03, t) / Math.pow(1 + 0.42 * w, 2.4) * (1 - sm(q.T * 0.35, q.T, t)); r.edge = 0.28 + 0.8 * sm(0.5, q.T * 0.8, t); r.rag = 1.35;
+    drift(r, dt, W.s * 0.5, 0.5 + 3.5 * Math.exp(-t * 2)); open(r, 1); const p = sm(0, q.T * 0.7, t) * 0.5; r.r = q.c[0] + (q.d[0] - q.c[0]) * p; r.g = q.c[1] + (q.d[1] - q.c[1]) * p; r.b = q.c[2] + (q.d[2] - q.c[2]) * p;
+    if (t > q.T) end(b);
+  }
   function merge(x, z, R, kind) { for (const b of LIVE) if (b.kind === kind && b.t < b.q.T1 * 3 && Math.hypot(b.q.x - x, b.q.z - z) < (b.q.R + R) * 0.45) return b; return null; }
   function blast(o) {
     const R0 = o.R0, D = o.dust || [0.42, 0.4, 0.37], S = o.soot || [0.08, 0.07, 0.07], big = R0 > 4;
     if (/airburst|volcano/.test(o.style || "")) return null;
     if (o.room) return fillRoom(o);
     const fuel = /fuel|car|aircraft/.test(o.style || ""), R = R0 * (big ? 3.9 : 4.4), H = R0 * (big ? 1.25 : 1.5), k = fuel ? 0.25 : big ? 0.95 : 1.05;
+    if (!fuel && !big) { const c4 = o.style === "c4", n = o.nrm, b = live("ball", ballStep, { grain: clamp(3.4 / R0, 0.9, 2.6) }); b.q = { x: o.x, y: o.y + R0 * 0.35, z: o.z, nx: n ? n.x : 0, nz: n ? n.z : 0, R: R0 * (c4 ? 1.55 : 1.25), k: c4 ? 2.6 : 3.4, up: R0 * (c4 ? 0.7 : 0.95), T: 7 + 3 * R0, c: c4 ? [0.40, 0.39, 0.375] : [S[0] + 0.09, S[1] + 0.085, S[2] + 0.078], d: D }; }
+    if (o.high > R0 * 3) return true;                            // (up on a wall: there is no ground for the dust to roll over)
     const at = merge(o.x, o.z, R, "dust");
     if (at) { const q = at.q, w = 0.5; q.x += (o.x - q.x) * w * 0.5; q.z += (o.z - q.z) * w * 0.5; q.R = Math.min(q.R * 1.7, Math.max(q.R, R) + Math.hypot(o.x - q.x, o.z - q.z) * 0.6); q.H = Math.max(q.H, H); q.k = Math.min(1.6, q.k * 1.15); at.t = Math.min(at.t, q.tau * 0.8); return at; }
     const mix = fuel ? 0.35 : 0.88, col = (i) => clamp((S[i] * (1 - mix) + D[i] * mix) * 1.12, 0, 0.85);
