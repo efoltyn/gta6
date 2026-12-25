@@ -1522,6 +1522,7 @@
         ch.group.add(ns); ped.tag = ns;
       }
     }
+    ped._made = { look: _look, seed: _faceSeed };          // (what he was built from: net/networld.js builds him again on another player's machine)
     if (_tailorFit) { if (ped._spawnHidden) tailor(ped, _tailorFit); else CBZ.cityRecolorRig(ch, _tailorFit.colors, _tailorFit); }
     if (_rigless) {
       ped._rigRel = { fresh: true, look: _look, fit: _deferredFit, shortSleeve: shortSleeve, plain: _plain, outfit: outfit, jobRecast: jobRecast, noOutfit: !opts.outfit };
@@ -3258,6 +3259,8 @@
   let _rigSeedN = 0;
   const rigStats = { released: 0, rebuilt: 0, kept: 0, mismatched: 0, last: null };
   CBZ.pedRigStats = function () { let rel = 0; for (let i = 0; i < _dorm.length; i++) if (_dorm[i]._rigRel) rel++; return Object.assign({ asleep: _dorm.length, releasedNow: rel }, rigStats); };
+  // (the same rig on another machine: net/networld.js)
+  CBZ.cityRigOf = function (look, seed) { return seed != null ? seededRig(seed, look) : makeCharacter(look); };
   function seededRig(seed, look, trying) {
     const R0 = Math.random;
     let s = (seed >>> 0) || 1;

@@ -1230,7 +1230,7 @@
   // grounded-corpse contract: down=9999 keeps CBZ.body.busy true forever (peds.js
   // skips the body), and the fling is zeroed so grapple never moves it under us.
   function bumpPhys(t) {
-    if (t.isPlayer) return;                      // physics.js owns the player body
+    if (t.isPlayer && t.netKind !== "player") return;      // physics.js owns the player body
     const ph = CBZ.body && CBZ.body.phys ? CBZ.body.phys(t) : t._phys;
     if (!ph) return;
     ph.air = false; ph.vx = ph.vy = ph.vz = 0; ph.kx = ph.kz = 0;
@@ -1474,7 +1474,7 @@
     const wasDown = !!(target._bf && target._bf.on);
     if (wasDown && CBZ.bodyFall) CBZ.bodyFall.clear(target);
     s.noBeat = wasDown;
-    s.used = true; s.ped = target; s.ch = ch; s.isPlayer = !!target.isPlayer;
+    s.used = true; s.ped = target; s.ch = ch; s.isPlayer = !!target.isPlayer && target.netKind !== "player";      // (another player's body is a body like any other: only mine goes with CBZ.player)
     s.live = !target.dead; s.flung = false; s.strike = null; s.anyMode = !!anyMode;
     s.age = ++seq; s.still = 0; s.asleep = false; s.life = 0; s.thud = false;
     s.dyt = 0; s.slump = 0; s.again = s.whip = s.second = false; s.calm = 0; s.airT = 0; s.floorT = 0; s.liftN = 0; s.wallT = 0; s.corpseT = 0; s.props = 0; s.quiet = false; s.nearWall = 0; s.ps.fill(1e9);
@@ -1502,6 +1502,7 @@
       else if (run && (run.x || run.z)) carry(s, run.x || 0, run.z || 0);
     }
     if (!fromNet && !s.live && CBZ.netRagEmit) CBZ.netRagEmit(target, point, dir, imp);
+    if (!fromNet && CBZ.netFell && CBZ.city && target === CBZ.city.playerActor && CBZ.player.dead) CBZ.netFell(point, dir, imp);
     return true;
   }
 

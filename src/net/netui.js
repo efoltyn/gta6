@@ -198,8 +198,8 @@
   net.on("host", function (m) { refreshOnline(); });
   // (the page goes: say so, or the others see him stand there until the line is given up. After net/netpersist.js, which saves in the same breath)
   addEventListener("pagehide", function () { net.disconnect(); });
-  net.on("deny", function (m) { addLine("k-sys", "" + esc(m.reason || "Removed from server")); });
-  net.on("_offline", function () { code = ""; refreshOnline(); addLine("k-sys", "Connection lost"); });
+  net.on("deny", function (m) { if (g.state !== "title") addLine("k-sys", "" + esc(m.reason || "Removed from server")); });
+  net.on("_offline", function (m) { code = ""; refreshOnline(); if (m.was) addLine("k-sys", "Connection lost"); });
 
   let chatOpen = false;
   function openChat() {

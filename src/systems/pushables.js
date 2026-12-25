@@ -390,6 +390,7 @@
     const THREE = window.THREE;
     const m = new THREE.InstancedMesh(P.geo, P.mat, cap);
     if (m.instanceMatrix.setUsage) m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    m.userData.packAll = true;            // (a few dozen boxes: whole, or none; sorted by the way its faces look, the racks near the lens had no fronts)
     if (P.mesh) {
       m.instanceMatrix.array.set(P.mesh.instanceMatrix.array.subarray(0, P.n * 16));
       if (P.mesh.parent) P.mesh.parent.remove(P.mesh);

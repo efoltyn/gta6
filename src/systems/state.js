@@ -853,6 +853,8 @@
       MB.hold = false; CBZ.loopHold = true;              // (the card's now, no longer the menu's)
       turn();
     };
+    // (into a room: the message comes after the picture this frame makes, which has the card in it)
+    if (CBZ.net && CBZ.net.joining && !gate) { requestAnimationFrame(function () { const d = new MessageChannel(); d.port1.onmessage = function () { d.port1.close(); run(); }; d.port2.postMessage(0); }); return; }
     requestAnimationFrame(function () {
       requestAnimationFrame(function () {
         if (!gate) { run(); return; }
