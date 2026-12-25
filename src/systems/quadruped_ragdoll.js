@@ -117,7 +117,7 @@
   var ITER = 3;               // constraint relaxation passes per substep
   var KICK_DT = 1 / 120, VK = 0.52;
   var BUOY_G = -0.35, BUOY_DRAG = 0.86, FLOAT_BAND = 1.2;
-  var RELIGHT_MAX = 5;        // times the roll may be re-armed on an upright corpse
+  var ROLL_W = 3.2;           // rad/s a body that landed square goes over onto its side
   // bodies fall at the tuned gameplay rate; one definition in CBZ.PHYS
   // (systems/debris.js), read at runtime with the same default
   function GRAV() { return (CBZ.PHYS && CBZ.PHYS.G_ACTOR) || (CBZ.TUNE && CBZ.TUNE.gravity) || 22; }
@@ -447,7 +447,7 @@
       // job — a standing animal's torso is barely half a metre off the deck, so
       // the ground clamp eats the angular velocity in ~0.2s and the corpse
       // levels out belly-down (measured: up.y 1.000 -> 0.968 -> back to 1.000).
-      dyt: 0, dyMax: 0, dyPx: 0, dyPz: 0, dyRoll: 0, relight: 0,
+      dyt: 0, dyMax: 0, dyPx: 0, dyPz: 0, dyRoll: 0, over: 0, bad: 0, lain: 0,
       pin: null, wet: false, seaY: 0, seaDy: 0,
     };
   }
@@ -484,7 +484,7 @@
     if (s.act && s.act._quadSlot === s.idx) { s.act._quadSlot = null; s.act._quadRagOn = false; }
     s.used = false; s.act = null; s.rig = null;
     s.asleep = false; s.still = 0; s.life = 0; s.thud = false;
-    s.kicked = false; s.kv.fill(0); s.relight = 0; s.dyt = 0; s.dyMax = 0;
+    s.kicked = false; s.kv.fill(0); s.over = 0; s.bad = 0; s.dyt = 0; s.dyMax = 0;
     s.pin = null; s.wet = false; s.seaY = 0; s.seaDy = 0;
   }
 
@@ -614,6 +614,7 @@
     // The jitter is not decoration: a herd shot from one position must not
     // become a row of identical toys, which is the exact criticism the shared
     // tumble's own rest-pose variance was written to answer.
+    s.over = 0; s.bad = 0;
     s.dyMax = s.dyt = 0.4 + Math.random() * 0.22;
     s.dyPx = px2 * side; s.dyPz = pz2 * side;
     s.dyRoll = (1.5 + m * 0.10) * sc * (0.75 + Math.random() * 0.6);
@@ -678,7 +679,7 @@
     }
     s.used = true; s.act = a; s.age = ++seq;
     s.still = 0; s.asleep = false; s.life = 0; s.thud = false; s.pin = null;
-    s.kv.fill(0); s.kicked = false; s.relight = 0;
+    s.kv.fill(0); s.kicked = false; s.over = 0; s.bad = 0;
     s.cx = grp.position.x; s.cy = grp.position.y + rig.bodyY * sc; s.cz = grp.position.z;
     s.gy = grp.position.y;
     a._quadSlot = s.idx; a._quadRagOn = true;
@@ -836,6 +837,29 @@
     return hit;
   }
 
+  // which way he is already going over: his side axis climbs or falls (`up` turns toward it)
+  function rollSide(s) {
+    var p = s.p, ry = (p[SHR * 3 + 1] - p[SHL * 3 + 1]) + (p[HIPR * 3 + 1] - p[HIPL * 3 + 1]);
+    if (Math.abs(ry) < 0.02 * s.s) return Math.random() < 0.5 ? -1 : 1;
+    return (ry > 0) === (bodyUpY(s) > 0) ? -1 : 1;
+  }
+  // every point turned by `ang` about the line hips to shoulders; where it is and where it was, so it adds no speed
+  function rollOver(s, ang) {
+    var p = s.p, q = s.q, A = SHL * 3, B = SHR * 3, C = HIPL * 3, D = HIPR * 3;
+    var ox = (p[C] + p[D]) * 0.5, oy = (p[C + 1] + p[D + 1]) * 0.5, oz = (p[C + 2] + p[D + 2]) * 0.5;
+    var ax = (p[A] + p[B]) * 0.5 - ox, ay = (p[A + 1] + p[B + 1]) * 0.5 - oy, az = (p[A + 2] + p[B + 2]) * 0.5 - oz;
+    var al = Math.sqrt(ax * ax + ay * ay + az * az); if (al < 1e-5) return; ax /= al; ay /= al; az /= al;
+    var c = Math.cos(ang), sn = Math.sin(ang), R = s.rig.rad, lo0 = 1e9, lo1 = 1e9;
+    for (var i = 0; i < s.n * 3; i += 3) {
+      lo0 = Math.min(lo0, p[i + 1] - R[i / 3] * s.s);
+      var x = p[i] - ox, y = p[i + 1] - oy, z = p[i + 2] - oz, k = (ax * x + ay * y + az * z) * (1 - c);
+      var dx = x * c + (ay * z - az * y) * sn + ax * k - x, dy = y * c + (az * x - ax * z) * sn + ay * k - y, dz = z * c + (ax * y - ay * x) * sn + az * k - z;
+      p[i] += dx; p[i + 1] += dy; p[i + 2] += dz; q[i] += dx; q[i + 1] += dy; q[i + 2] += dz;
+      lo1 = Math.min(lo1, p[i + 1] - R[i / 3] * s.s);
+    }
+    // over his low edge, not through the ground: turned about his middle, the deck pressed him flat again
+    if (lo1 < lo0) for (i = 1; i < s.n * 3; i += 3) { p[i] += lo0 - lo1; q[i] += lo0 - lo1; }
+  }
   function solve(s, dt) {
     if (dt <= 0) return;
     var p0 = s.p0 || (s.p0 = new Float32Array(s.p.length));
@@ -865,7 +889,7 @@
       p[HEAD * 3] += s.dyPx * push * 0.55; p[HEAD * 3 + 2] += s.dyPz * push * 0.55;
       p[TAIL * 3] += s.dyPx * push * 0.55; p[TAIL * 3 + 2] += s.dyPz * push * 0.55;
     }
-    var gh2 = GRAV() * h * h;
+    var gh2 = GRAV() * h * h * (s.over ? 0.25 : 1);      // (being turned: he may not fall back faster than he goes over)
     var wet = s.wet, seaTop = s.seaY;
     var maxd2 = 0, sub, it, c;
     for (sub = 0; sub < 2; sub++) {
@@ -953,31 +977,29 @@
     if (s.dyt <= 0 && Math.sqrt(maxd2) / h < SLEEP_V) s.still += dt; else s.still = 0;
     s.life += dt;
 
-    // ---- THE INVARIANT: A CORPSE MAY NOT COME TO REST ON ITS FEET.
-    // The kick's roll is an initial condition, and initial conditions can be
-    // beaten: a heavy hit throws the body far enough that the beat expires in
-    // mid-air, the legs trail out and it lands square on all fours (measured on
-    // the tuned build — 2 trials in 12, and always the hardest hits). Chasing
-    // that with impulse curves never fully closes it, and "a dead deer standing
-    // up" is the ONE outcome this whole file exists to delete. So the solver
-    // refuses it outright: a body that is settling and still upright re-arms the
-    // beat, harder each time. Bounded, so it can never become a perpetual
-    // motion machine, and it costs nothing on a corpse that fell correctly.
-    // (the life clause matters: a body hurled a long way can still be sliding
-    //  when MAX_LIFE forces it to sleep, so "settling" alone would never fire.)
-    if (s.dyt <= 0 && (s.still > 0.12 || s.life > MAX_LIFE - 1.4) &&
-        s.relight < RELIGHT_MAX && bodyUpY(s) > 0.62) {
-      s.relight++;
-      s.dyMax = s.dyt = 0.42;
-      s.dyRoll = (2.1 + 1.4 * s.relight) * sc;   // each refusal pushes harder
-      var qx = p[SHL * 3] - p[SHR * 3], qz = p[SHL * 3 + 2] - p[SHR * 3 + 2];
-      var qll = Math.sqrt(qx * qx + qz * qz) || 1;
-      var sgn = (Math.random() < 0.5 ? -1 : 1);
-      s.dyPx = (qx / qll) * sgn; s.dyPz = (qz / qll) * sgn;
-      s.still = 0; s.asleep = false;
-      s.life = Math.min(s.life, MAX_LIFE - 0.6);   // give the re-armed roll room to run
+    // ---- THE INVARIANT: A CORPSE LIES ON ITS SIDE, not on its feet and not on
+    // its back with its legs in the air. The kick's roll can be beaten (a hard
+    // hit throws him and he lands square), and shoving a few points sideways
+    // again did not turn him: five shoves, and he fell back each time. So he is
+    // turned, all of him, about his own spine, until he is over.
+    if (s.pin || s.dyt > 0) s.bad = 0;
+    else if (!s.over && Math.abs(bodyUpY(s)) > 0.62) { if ((s.bad += dt) > 0.3) { s.over = rollSide(s); s.lain = 0; } }
+    else if (!s.over) s.bad = 0;
+    if (s.over) {
+      var up = bodyUpY(s); s.bad += dt;
+      if (s.pin) { s.over = 0; s.bad = 0; }
+      else if (s.bad > 4) { s.over = 0; s.bad = -1e9; }      // (wedged against a wall: he stays as he is)
+      else {
+        // over; then held there while his legs and neck come down, and left. Let go at once,
+        // a body with its legs folded under it tips straight back.
+        if (Math.abs(up) < 0.2) s.lain += dt;
+        if (Math.abs(up) >= 0.2) rollOver(s, (s.lain > 0 ? rollSide(s) : s.over) * Math.min(ROLL_W * dt, Math.asin(cl1(Math.abs(up)))));
+        for (i = 0; i < LEG0 * 3; i++) s.q[i] = s.p[i];
+        s.still = 0; s.life = Math.min(s.life, MAX_LIFE - 0.6);
+        if (s.lain > 0.8) { s.over = 0; s.bad = 0; s.asleep = true; }
+      }
     }
-    if (!s.pin && (s.still > SLEEP_T || s.life > MAX_LIFE)) s.asleep = true;
+    if (!s.pin && !(s.bad > 0) && (s.still > SLEEP_T || s.life > MAX_LIFE)) s.asleep = true;
   }
 
   // ==========================================================================
