@@ -245,6 +245,7 @@ function animateBeast(m, dt) {
    still decided by their numbers; this decides where the bodies are.         */
 const CLASH = {
   pairs: [], grips: [],
+  LIE: 1.2,      // rad of a fall that the body itself lies over; the skeleton has the rest, so the killing blow's roll ends on the flank
   audit: { meets: 0, blows: 0, falls: 0, clinches: 0, locks: 0, breaks: 0, throws: 0, grips: 0, pulled: 0, shaken: 0 },
   // how it fights: "cat" "dog" "bear" "ape" (they grapple), "horn" "tusk" (they push), "hoof" (it kicks), else null
   way: function (m) {
@@ -319,7 +320,10 @@ const CLASH = {
     if (B && B.grip) { B.grip = null; B.clT = simT + 0.8 + lcg() * 1.4; }
   },
   hang: function (sdt) {
-    for (let i = 0; i < men.length; i++) { const b = men[i]._bx; if (b) b.load = 0; }
+    for (let i = 0; i < men.length; i++) {
+      const u = men[i], b = u._bx; if (!b) continue; b.load = 0;
+      if (u.dead && !b.grip && !b.pair) { if (CBZ.quadRig && CBZ.quadRig.layer) CBZ.quadRig.layer.begin(u); u._bx = null; }      // a carcass is the corpse solver's
+    }
     // DOGS HANG ON BY THE JAW (kit/canid.js holds them there): every one of them is weight on him, and a pack of them has him down
     for (let i = 0; i < men.length; i++) {
       const m = men[i], t = m.tgt; if (m.dead || !m.beast || !m._cf || m._cf.ph !== "hold" || !t || t.dead || !t.beast) continue;
@@ -379,7 +383,10 @@ const CLASH = {
   down: function (m, sdt) {
     const B = m._bx, F = B && B.fall; if (!F) return false;
     F.t += sdt; m.speed = 0;
-    if (F.t > 0.3 + F.dur + F.up) { B.fall = null; m.thinkAt = simT; return false; }
+    if (F.t > 0.3 + F.dur + F.up) { B.fall = null; m.group.rotation.x = 0; m.thinkAt = simT; return false; }
+    // the BODY is what lies down, so an animal killed on the ground dies lying on it (the corpse solver starts from where the body is)
+    const a = Math.min(1, F.t / 0.3), u = Math.max(0, Math.min(1, (F.t - 0.3 - F.dur) / F.up)), r = Math.min(1, u / 0.45);
+    F.u = u; F.over = a * a * (3 - 2 * a) * (1 - r * r); m.group.rotation.order = "YXZ"; m.group.rotation.x = CLASH.LIE * F.over * F.side;
     m.pos.y = HOST.bodyY(m, m.pos.x, m.pos.z);
     return true;
   },
@@ -536,10 +543,11 @@ const CLASH = {
     }
     // DOWN: over onto the side it was pushed to, legs going, then up chest first
     if (F) {
-      const s = F.side, t0 = 0.3, a = Math.min(1, F.t / t0), u = Math.max(0, Math.min(1, (F.t - t0 - F.dur) / F.up)), over = a * a * (3 - 2 * a) * (1 - Math.min(1, u / 0.45) * Math.min(1, u / 0.45));
+      const s = F.side, u = F.u || 0, over = F.over || 0;
       const low = u <= 0 ? 0 : u < 0.45 ? u / 0.45 : 1 - (u - 0.45) / 0.55, hw = D.hw;
-      o.roll = 1.45 * over * s; o.pz = s * hw * 0.85; o.py = 0; o.px = 0; o.pitch = x[0] * 0.3 + 0.22 * Math.sin(Math.PI * Math.max(0, Math.min(1, (u - 0.4) / 0.5)));
-      o.yaw = x[2] * 0.4; o.dy = -low * D.hipY * 0.5; o.twist = 0.12 * Math.sin(B.t * 5) * over * s; o.lean = 0;
+      o.roll = (1.45 - CLASH.LIE) * over * s; o.pz = 0; o.py = 0; o.px = 0; o.pitch = x[0] * 0.3 + 0.22 * Math.sin(Math.PI * Math.max(0, Math.min(1, (u - 0.4) / 0.5)));
+      o.yaw = x[2] * 0.4; { // over the edge of its own flank, not over its middle
+        const th = CLASH.LIE * over * s, ph = 1.45 * over * s, p = s * hw * 0.85, ty = p * Math.sin(ph) - low * D.hipY * 0.5, tz = p * (1 - Math.cos(ph)); o.dy = Math.cos(th) * ty + Math.sin(th) * tz; o.dz = Math.cos(th) * tz - Math.sin(th) * ty; } o.twist = 0.12 * Math.sin(B.t * 5) * over * s; o.lean = 0;
       o.neckP = -0.18 * over + 0.22 * Math.sin(B.t * 6.5) * over + 0.3 * Math.min(1, u * 3) * over; o.neckY = -0.25 * s * over * Math.min(1, u * 3 + 0.3);
       for (let i = 0; i < 4; i++) { const l = g[i], k = Math.sin(B.t * 11 + i * 2.2 + (i > 1 ? 1 : 0)); l.plant = Math.max(0, 1 - over * 2.2); l.fold = over * (0.42 + 0.34 * k); l.sx = over * 0.16 * K * Math.cos(B.t * 11 + i * 2.2); }
     }
