@@ -463,7 +463,9 @@
      time, and that took the frames in which the two noses had long passed into each other. vehicles.js says when two
      cars are half a second from each other: then it is done ahead, one panel a frame. true: there is more to do. */
   const braced = [];
-  function brace(car, end) {
+  // (most panels are small: as many as two milliseconds hold)
+  function brace(car, end) { const t0 = performance.now(); let more = true; for (let i = 0; i < 12 && more; i++) { more = brace1(car, end); if (performance.now() - t0 > 2) break; } return more; }
+  function brace1(car, end) {
     if (dead || !car || !car.group || !ensureScratch()) return false;
     let e = null; for (const q of damaged) if (q.car === car) e = q;
     if (!e) { if (damaged.length - fading.length >= MAX_CARS()) return false; e = entryFor(car, true); e.braced = true; braced.push(e); }
