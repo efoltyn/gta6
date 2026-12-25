@@ -134,6 +134,8 @@
     if (p && p.status) { try { return p.status() || {}; } catch (e) {} }
     return {};
   }
+  // (he lived here once: the rooms upstairs are the next one's. Who never held the office comes through the gate like any visitor)
+  function notHis() { const Pz = CBZ.presidency; return !!(Pz && Pz.former && Pz.former()); }
   function playerPres() { return current().kind === "player"; }
   function shock(delta) { const id = seatId(); if (id && CBZ.approvalShock && isFinite(delta) && delta) { try { CBZ.approvalShock(id, delta); } catch (e) {} } }
   function news(headline, kind) {
@@ -2894,7 +2896,7 @@
         if (!inCity() || !B.group) return null;
         const P = playerPos();
         if (!P || Math.abs(P.y - B.floorY) > 1.1) return null;
-        const q = B.inside;
+        const q = B.inside; if (notHis()) return null;
         return Math.hypot(q.x - px, q.z - pz) < 2.2 ? { x: q.x, y: q.y, z: q.z, kind: "presbalcony" } : null;
       },
       options: [{ id: "prespub-step-out", slot: "e", label: "Step out",
@@ -2916,7 +2918,7 @@
       id: "prespub-lectern", kind: "preslectern", radius: 1.4, prio: 18, thumb: true,
       find: function (px, pz) {
         const L = APP.live;
-        if (!inCity() || !L || L.who !== "player" || !L.sp || L.sp.started || !L.stage) return null;
+        if (!inCity() || !L || L.who !== "player" || !playerPres() || !L.sp || L.sp.started || !L.stage) return null;
         const P = playerPos();
         if (!P || Math.abs(P.y - L.stage.y) > 1.0) return null;
         return Math.hypot(L.stage.x - px, L.stage.z - pz) < 1.4 ? { x: L.stage.x, y: L.stage.y, z: L.stage.z, kind: "preslectern" } : null;
