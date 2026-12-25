@@ -628,6 +628,7 @@ document.body.appendChild(b);}}catch(e){}})();
      after core/batch.js has run would already be welded into a static buffer.
      Runtime deps (markCollidersDirty, queryCollidersNear, propNearestSeat) are
      all resolved inside the per-frame driver, never at parse. -->
+<script src="src/systems/loosebody.js?v=racks1"></script>
 <script src="src/systems/pushables.js?v=crowds2+arms1208+corpse1213"></script>
 <script src="src/world/carfx.js?v=cars3+mem1220b+crash4"></script>
 <script src="src/world/ground.js?v=jail1224"></script>
@@ -1530,7 +1531,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/unitmodels.js?v=spikes3b"></script>
 <!-- A parked launcher is one buffer a material until something moves it (city/parkpack.js) -->
 <script src="src/city/parkpack.js?v=base1224"></script>
-<script src="src/city/island_military.js?v=towns1224"></script>
+<script src="src/city/island_military.js?v=racks1"></script>
 <script src="src/city/biome_desert.js?v=r25a+safe1203+l3d1205+nat1206+nat3+gnd1209+front1221"></script>
 <!-- Whoever is made at a base while he looks comes out of a tent or from behind a wall (city/comeout.js) -->
 <script src="src/city/comeout.js?v=base1224"></script>
@@ -2071,7 +2072,7 @@ document.body.appendChild(b);}}catch(e){}})();
      authors placement, cones and a barrier, and nothing else. Its radar is
      what roadrules.js asks when deciding whether your speeding was witnessed.
      After police.js and vehicles.js. Revert with ?cfg_HWY_CHECKPOINTS=0. -->
-<script src="src/city/checkpoints.js?v=seawave1"></script>
+<script src="src/city/checkpoints.js?v=racks1"></script>
 <!-- THE INSTRUMENT CLUSTER: speed, the posted limit for the area, and the fuel
      gauge that city/fuel.js finally gave something real to read. Cars only —
      aircraft have diegetic glass in city/cockpit*.js and a second readout

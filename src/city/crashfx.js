@@ -2300,6 +2300,7 @@
     /* AND BEYOND THAT NOBODY STANDS AND LOOKS ON. The guards on their posts (the brain that holds them there knows no fright)
        stood ten metres behind the barrier with their hands at their sides, and somebody smiled. Everybody who sees or hears it:
        down behind his arms at once, the nearer the longer, his face to it; then he goes on with what he has to do. */
+    if (CBZ.looseBody) CBZ.looseBody.blast(x, y, z, R, power);      // (barriers, booms, cones: thrown by their faces)
     if (R > 5) CBZ.cityWince(x, z, R2, Math.min(140, R2 + 22 + R * 1.6));
     // (a phone takes a few of them a frame, the nearest first)
     const later = phone && CBZ.impact && CBZ.impact.later;

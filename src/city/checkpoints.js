@@ -124,6 +124,7 @@
     const ax = site.vertical ? 0 : 1, az = site.vertical ? 1 : 0;
     const nx = site.vertical ? -site.side : 0, nz = site.vertical ? 0 : -site.side;
 
+    const loose = grp.userData.loose = [];
     const coneMat = cmat(0xff6a1a), bandMat = cmat(0xf0f0f0);
     const coneGeo = new THREE.ConeGeometry(0.17, 0.52, 7);
     const bandGeo = new THREE.CylinderGeometry(0.14, 0.16, 0.07, 7);
@@ -138,9 +139,11 @@
       const cx = site.x + ax * along + nx * into;
       const cz = site.z + az * along + nz * into;
       const cone = new THREE.Mesh(coneGeo, coneMat);
-      cone.position.set(cx, 0.32, cz); cone.castShadow = false; grp.add(cone);
+      const one = new THREE.Group(); one.position.set(cx, 0, cz); grp.add(one);
+      cone.position.set(0, 0.26, 0); cone.castShadow = false; one.add(cone);
       const band = new THREE.Mesh(bandGeo, bandMat);
-      band.position.set(cx, 0.34, cz); grp.add(band);
+      band.position.set(0, 0.28, 0); one.add(band);
+      if (CBZ.looseBody) { const b = CBZ.looseBody.take(one, { mass: 3.2, cone: true, stay: true }); if (b) loose.push(b); }      // (a car that takes the taper at speed takes the cones along)
     }
 
     // the barrier board — a striped plank on two feet, on the shoulder, side

@@ -1880,14 +1880,17 @@
   // a pallet splinters, a bin bursts, and the car barely pays for it. Under that
   // speed the old 10 Hz tip below is untouched. (Lamps, signals and trees are
   // not here: they are a crash, vehicles.js crashWall, and fall by layDown.)
+  /* WHAT IS NOT BROKEN BY A CAR BUT KNOCKED FLYING, at any speed: a rubber cone, a board on two legs, a steel box, a plastic
+     barrier. Each goes as itself, off the bumper, over the bonnet, under the wheel (systems/loosebody.js). */
+  const FLIES = { cone: { mass: 3.2, cone: true }, aframe: { mass: 9 }, newsbox: { mass: 34, steel: true }, bin: { mass: 15, steel: true } }, DK_FLIES = { barrier: { mass: 30 } }, DK_FLY = { barrier: true };
   const _carNear = [];
   function carBreakScan(cars, dt) {
-    const DK = CBZ.detailKit;
+    const DK = CBZ.detailKit, LB = CBZ.looseBody;
     for (let j = 0; j < cars.length; j++) {
       const car = cars[j];
       if (!car || car.dead || !car.pos || !isFinite(car.pos.x) || !isFinite(car.pos.z)) continue;
       const vmag = Math.abs(car.v || 0);
-      if (!isFinite(vmag) || vmag <= CAR_BREAK_V) continue;
+      if (!isFinite(vmag) || vmag <= (LB ? 1.2 : CAR_BREAK_V)) continue; const slow = vmag <= CAR_BREAK_V;
       const sg = car.v < 0 ? -1 : 1;
       const fx = Math.sin(car.heading || 0) * sg, fz = Math.cos(car.heading || 0) * sg;
       const reach = 2.6 + vmag * (dt || 0.016) * 2;
@@ -1895,21 +1898,25 @@
       breakablesNear(car.pos.x, car.pos.z, reach + 1.5, _carNear);
       for (let i = 0; i < _carNear.length; i++) {
         const b = _carNear[i], T0 = BREAK[b.type];
-        if (!T0 || !T0.carBreak || b.smashed) continue;
+        if (!T0 || !T0.carBreak || b.smashed || slow && !FLIES[b.type]) continue;
         const dx = b.x - car.pos.x, dz = b.z - car.pos.z;
         const along = dx * fx + dz * fz, lat = Math.abs(dx * fz - dz * fx);
         if (along < -1.5 || along > reach || lat > 1.05 + (b.rec && b.rec.r ? Math.min(0.5, b.rec.r) : 0.3)) continue;
+        if (LB && FLIES[b.type]) { const T = CBZ.cityPropFloatOff(b); if (T) { CBZ.scene.add(T); LB.take(T, FLIES[b.type]); continue; } }
+        if (slow) continue;
         if (smashProp(b, { x: b.x, y: 0.75, z: b.z }, { x: fx, y: 0.25, z: fz }, Math.max(T0.need, f0))) {
           car.v *= b.type === "meter" ? 0.72 : 0.93;
         }
       }
       if (DK && DK.instancesNear) {
-        const inst = DK.instancesNear(car.pos.x, car.pos.z, reach + 1.2, DK_CAR);
+        const inst = DK.instancesNear(car.pos.x, car.pos.z, reach + 1.2, slow ? DK_FLY : DK_CAR);
         for (let i = 0; i < inst.length; i++) {
           const e = inst[i], T0 = DK_BREAK[e.name];
           const dx = e.item.x - car.pos.x, dz = e.item.z - car.pos.z;
           const along = dx * fx + dz * fz, lat = Math.abs(dx * fz - dz * fx);
-          if (along < -1.5 || along > reach || lat > 1.35) continue;
+          if (along < -1.5 || along > reach || lat > (DK_FLIES[e.name] ? 2.1 : 1.35)) continue;
+          if (LB && DK_FLIES[e.name] && DK.instanceMesh) { const m = DK.instanceMesh(e.batch, e.i); if (m) { const T = new THREE.Group(); m.updateWorldMatrix(true, false); m.matrixWorld.decompose(T.position, T.quaternion, T.scale); m.matrixAutoUpdate = true; m.position.set(0, 0, 0); m.quaternion.identity(); m.scale.set(1, 1, 1); T.add(m); CBZ.scene.add(T); DK.hideInstance(e.batch, e.i); LB.take(T, DK_FLIES[e.name]); continue; } }
+          if (slow) continue;
           if (smashInstance(e, { x: e.item.x, y: 0.6, z: e.item.z }, { x: fx, y: 0.25, z: fz }, Math.max(T0.need, f0), T0, null)) car.v *= 0.95;
         }
       }

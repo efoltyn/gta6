@@ -4571,7 +4571,7 @@
       st.position.set(-1.0 - i * 2.0, 0, 0); st.userData.dynamic = true; arm.add(st);
     }
     root.add(arm);
-    const armCol = { minX: cx - 5.8, maxX: divX - 0.3, minZ: armZ - 0.15, maxZ: armZ + 0.15, y0: 0.0, y1: 1.2, ref: null };
+    const armCol = { minX: cx - 5.8, maxX: divX - 0.3, minZ: armZ - 0.15, maxZ: armZ + 0.15, y0: 0.0, y1: 1.2, ref: null, pushProp: true };      // (no wall to a car: the arm itself holds him, or comes off with him, systems/loosebody.js)
 
     // ---- THE BOLLARDS (move): one InstancedMesh, raised by rewriting Y.
     const bolZ = gz - 4.2, BR = 0.17, BH = 1.0;
@@ -4618,7 +4618,7 @@
         if (fast) {
           G.armT = G.armWant;
           arm.rotation.z = -G.armT * 1.45;
-          if (colOn(armCol, G.armT < 0.35) && CBZ.markCollidersDirty) { try { CBZ.markCollidersDirty(); } catch (e) {} }
+          if (colOn(armCol, G.armT < 0.35 && !G.armOff) && CBZ.markCollidersDirty) { try { CBZ.markCollidersDirty(); } catch (e) {} }
         }
       },
       setBollards: function (up, fast) {
@@ -4644,7 +4644,7 @@
         if (G.armT !== G.armWant) {
           G.armT += Math.sign(G.armWant - G.armT) * Math.min(Math.abs(G.armWant - G.armT), dt / 2.2);
           arm.rotation.z = -G.armT * 1.45;
-          dirty = colOn(armCol, G.armT < 0.35) || dirty;
+          dirty = colOn(armCol, G.armT < 0.35 && !G.armOff) || dirty;
         }
         if (G.bolT !== G.bolWant) {
           G.bolT += Math.sign(G.bolWant - G.bolT) * Math.min(Math.abs(G.bolWant - G.bolT), dt / 3.0);
@@ -4658,6 +4658,8 @@
     // closed at build: arm down, bollards up
     placeBollards(1);
     colOn(armCol, true);
+    if (CBZ.looseBody) CBZ.looseBody.boom({ node: arm, len: armL, mass: 34, dir: function () { return [-1, 0]; }, at: function () { return { x: divX - 0.2, y: armY, z: armZ }; }, down: function () { return !G.armOff && G.armT < 0.3 && !!arm.parent; },
+      off: function (car) { G.armOff = true; colOn(armCol, false); if (car && car.player && CBZ.cityEvent) { try { CBZ.cityEvent("crash", { x: cx, z: armZ, damage: 3, byPlayer: true }); } catch (e) {} } }, mended: function () { G.armOff = false; colOn(armCol, G.armT < 0.35); } });
     for (let i = 0; i < bolCols.length; i++) colOn(bolCols[i], true);
 
     // the posts at the gate (x, z, facing out to the road); `lockdown` posts
