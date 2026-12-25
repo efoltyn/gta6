@@ -87,7 +87,7 @@
     const err = $("#netJoinErr"), typed = $("#netName").value.trim();
     if (!typed) { err.textContent = "Your name first."; $("#netName").focus(); return; }
     const name = net.cleanName(typed); namePref(name);
-    if (finding) { finding = false; CBZ.rooms.find(null); }
+    if (finding) { finding = false; if (CBZ.rooms) CBZ.rooms.find(null); }
     err.textContent = "Connecting";
     net.connect({
       name: name, url: o.url, first: o.first,
