@@ -981,7 +981,7 @@
     let broken = null;
     // (on its roof is on the ground, for a wreck)
     const face = building && !(CBZ.surfaceTopAt && !(hit && (hit.nx || hit.nz)) && Math.abs(CBZ.surfaceTopAt(x, z, y + 3, 0) - y) < 2.6);
-    if (grp && CBZ.airBreak) { try { broken = CBZ.airBreak.crash(grp, { x: x, y: y, z: z, vx: dx * Math.hypot(s.vx, s.vz), vy: s.vy, vz: dz * Math.hypot(s.vx, s.vz), kind: face ? "wall" : undefined, tear: s.obj && s.obj._tear, through: ext && ext.through, splashed: wetHere && !!CBZ.airFire, nx: face ? hit && hit.nx || -dx : 0, nz: face ? hit && hit.nz || -dz : 0, byPlayer: s.byPlayer, yaw: s.obj && s.obj.modelYawOffset }); } catch (e) {} }
+    if (grp && CBZ.airBreak) { try { broken = CBZ.airBreak.crash(grp, { x: x, y: y, z: z, vx: dx * Math.hypot(s.vx, s.vz), vy: s.vy, vz: dz * Math.hypot(s.vx, s.vz), kind: face ? "wall" : undefined, tear: s.obj && s.obj._tear, through: s.tell && s.tell.house && s.tell.house.through || ext && ext.through, shut: !!(s.tell && s.tell.house && !s.tell.house.exit), splashed: wetHere && !!CBZ.airFire, nx: face ? hit && hit.nx || -dx : 0, nz: face ? hit && hit.nz || -dz : 0, byPlayer: s.byPlayer, yaw: s.obj && s.obj.modelYawOffset }); } catch (e) {} }
 
     // THE AIRFRAME'S OWN END — city/crashdeform.js, extended from cars to
     // aircraft. Feature-detected: if crashdeform is absent (or headless with a

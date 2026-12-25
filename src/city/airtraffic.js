@@ -808,6 +808,7 @@
       t.grp.rotation.z += (targetBank - t.grp.rotation.z) * Math.min(1, dt * 4.0);
     }
     p.y += t.vy * dt;
+    if (CBZ.airFire && CBZ.airFire.ahead && !t.hitWall) CBZ.airFire.ahead(t, p, t.crashDir.x * t.crashSpd, t.vy, t.crashDir.z * t.crashSpd, hullSpan(t) * 2, 2, dt);
     // A FALLING WRECK HITS WHAT IS IN ITS WAY. The ride-down used to test only
     // the roof under it, so a craft shot down beside a tower fell straight
     // through the tower's side. The step is swept against every building
