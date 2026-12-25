@@ -372,6 +372,11 @@
   function groundAt(x, z, y) { return CBZ.groundAt ? CBZ.groundAt(x, z, y) : 0; }
 
   // a hit while hanging on: how hard it has to be to lose the rungs
+  /* HIS HIPS ARE A HAND HIGHER THAN HIS FEET LINE SAYS once both feet are on rungs: the
+     lower foot stands a hand above it, and he climbed the whole way in a squat. */
+  const LIFT = 0.20;
+  const TOP_S = 0.15, OFF_T = 1.0, TURN_T = 0.4;       // (he steps off with his feet a hand under the landing)
+  function lift(C, L) { return smooth((C.s - 0.05) / 0.45) * 1; }
   function hitCheck(C) {
     const hp = hpOf(C.who);
     const lost = C.hp - hp;
@@ -381,6 +386,93 @@
     return lost >= 10 && Math.random() < lost / 30;
   }
 
+  /* OVER THE TOP OF A FENCE. He used to climb until he stood on the wire, stroll across
+     and float down on his heels. What a man does: he stops with the rail at his belt,
+     presses himself up on straight arms, throws one leg over and sits astride it
+     for a moment, brings the other one after, and is on the far side with his face to the fence;
+     then he lets himself down to the length of his arms, looks down, lets go, and his knees take it.
+       press, astride, across, lower (OVER_T, s), then the drop at g. Heights are his root's, from the rail. */
+  const OVER_T = [0.40, 0.55, 0.60, 0.42], OVER_S = 0.95;        // (OVER_S: how far under the rail his feet stop)
+  const _hp = new THREE.Vector3();
+  function mix(a, b, k) { return a + (b - a) * k; }
+  function setLeg(ch, side, rx, rz, kn) {
+    const leg = ch.parts && ch.parts[side], knee = ch.low && ch.low[side], foot = ch.feet && ch.feet[side];
+    if (!leg || !knee) return;
+    leg.rotation.set(rx, 0, rz); knee.rotation.set(kn, 0, 0); if (foot) foot.rotation.x = 0.25;
+  }
+  /* OFF THE LADDER ONTO THE LANDING, u 0..1: one foot goes across and stands there, he
+     comes over it with his hands still on the rails, and the other foot follows. (He
+     curled his feet up under him and slid across.) Run backwards it is how he gets on at the head. */
+  const _f0 = new THREE.Vector3(), _f1 = new THREE.Vector3();
+  function offStep(C, u, yaw, dt) {
+    const a = C.who, L = C.L, ch = C.ch, T = L.top, s = L.sTop - TOP_S, k = smooth((u - 0.12) / 0.8);
+    place(a, L.cx + (T.x - L.cx) * k, L.y0 + s + LIFT + (L.y1 - L.y0 - s - LIFT) * k + 0.05 * Math.sin(PI * k), L.cz + (T.z - L.cz) * k, yaw); anim(ch, dt);
+    ch.group.updateMatrixWorld(true);
+    const dx = T.x - L.cx, dz = T.z - L.cz, dl = Math.hypot(dx, dz) || 1, ux = dx / dl, uz = dz / dl;
+    pairIdx(s, 0, _pa); pairIdx(s, 0.3, _pb);
+    const foot = function (side, idx, lat, from, to, reach) {
+      rungPt(L, Math.max(-1, Math.round(idx)), lat, _f0); _f0.x += L.nx * 0.10; _f0.z += L.nz * 0.10; _f0.y += 0.085;
+      _f1.set(L.cx + ux * reach + L.px * lat, L.y1 + 0.085, L.cz + uz * reach + L.pz * lat);
+      const q = smooth((u - from) / (to - from)); _f0.lerp(_f1, q); _f0.y += 0.16 * Math.sin(PI * q);
+      legTo(ch, side, _f0, 1 - smooth((u - 0.86) / 0.14));
+    };
+    foot("ll", _pa.i - 1, 0.10 * C.sLL, 0.02, 0.42, Math.min(dl * 0.72, L.stand + 0.34)); foot("rl", _pb.i, 0.10 * C.sRL, 0.48, 0.88, dl);
+    ch.group.updateMatrixWorld(true);
+    const hold = 1 - smooth((u - 0.42) / 0.3), hi = Math.min(L.iMax, Math.round(_pa.i) - 1 + HAND_UP);
+    rungPt(L, hi, 0.17 * C.sRA, _f0); _f0.x += L.nx * 0.05; _f0.z += L.nz * 0.05; _f0.y -= 0.04; armTo(ch, "r", _f0, hold);
+    rungPt(L, Math.max(0, hi - 1), 0.17 * C.sLA, _f0); _f0.x += L.nx * 0.05; _f0.z += L.nz * 0.05; _f0.y -= 0.04; armTo(ch, "l", _f0, hold);
+    if (a.isPlayer) { player.speed = 0; player.vy = 0; player.grounded = true; if (player._airT) player._airT = 0; }
+  }
+  function overTick(C, dt) {
+    const a = C.who, L = C.L, ch = C.ch, O = L.over, st = L.stand, far = Math.max(-1.92, O.y - L.y1);
+    if (!C.op) C.op = 0;
+    if (C.op < 4 && C.t >= OVER_T[C.op]) { C.t -= OVER_T[C.op]; C.op++; C.leg0 = null; if (C.op === 4) { C.dropY = L.y1 + far; clank(C); } }
+    let off, h, lean, yaw = L.yaw, hr, hl, hw = 1; const n = C.op, k = n < 4 ? smooth(C.t / OVER_T[n]) : 1, up = Math.sin(PI * k);
+    if (n === 0) { off = mix(st, 0.34, k); h = mix(-OVER_S + LIFT, -0.60, k); lean = mix(0.10, 0.80, k); hr = -0.19; hl = 0.19; }
+    else if (n === 1) { off = mix(0.34, 0, k); h = mix(-0.60, -0.70, k) + 0.07 * up; lean = mix(0.80, 0.34, k); yaw += PI / 2 * k; hr = mix(-0.19, 0.20, k); hl = mix(0.19, 0.34, k); }
+    else if (n === 2) { off = mix(0, -0.38, k); h = mix(-0.70, -0.98, smooth((C.t / OVER_T[2] - 0.35) / 0.65)) + 0.06 * up; lean = mix(0.34, 0.42, k); yaw += PI / 2 * (1 + k); hr = mix(0.20, 0.19, k); hl = mix(0.34, -0.19, k); }
+    else if (n === 3) { off = -0.38; h = mix(-0.98, far, k); lean = mix(0.42, 0.04, k); yaw += PI; hr = 0.19; hl = -0.19; }
+    if (n < 4) {
+      place(a, L.x + L.nx * off, L.y1 + h, L.z + L.nz * off, yaw); anim(ch, dt);
+      ch.body.rotation.x = lean; if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch);
+      if (ch.neck) ch.neck.rotation.x = n === 3 ? 0.55 * k : n === 2 ? 0.5 * k : 0.1;         // (he looks where he is going to land)
+      ch.group.updateMatrixWorld(true);
+      if (n === 0) {
+        _hp.set(L.x + L.nx * 0.10 - L.px * 0.12, L.y1 - OVER_S + 0.09, L.z + L.nz * 0.10 - L.pz * 0.12); legTo(ch, "ll", _hp, 1);
+        _hp.set(L.x + L.nx * 0.10 + L.px * 0.12, L.y1 - OVER_S + 0.35, L.z + L.nz * 0.10 + L.pz * 0.12); legTo(ch, "rl", _hp, 1);
+        C.leg1 = ["ll", "rl"].map(function (q) { const l = ch.parts[q], m = ch.low[q]; return l && m ? [l.rotation.x, l.rotation.z, m.rotation.x] : [0, 0, 0]; });
+      } else if (n < 4) {
+        // the far leg (his right) goes over first, then the near one; the peak is the knee drawn up and out over the rail
+        const A = [[-0.30, -0.45, 0.55], [-0.30, 0.45, 0.70]], B = [[-0.50, -0.05, 0.85], [-0.75, 0.05, 1.15]], H = [[-0.10, -0.03, 0.22], [-0.28, 0.03, 0.50]], P0 = C.leg1 || A;
+        for (let i = 0; i < 2; i++) {
+          const f = n === 1 ? P0[i] : n === 2 ? A[i] : B[i], g = n === 1 ? A[i] : n === 2 ? B[i] : H[i], over = (n === 1 && i === 0) || (n === 2 && i === 1) ? up : 0, s = i ? 1 : -1;
+          setLeg(ch, i ? "rl" : "ll", mix(f[0], g[0], k) - 0.75 * over, mix(f[1], g[1], k) + s * 0.85 * over, mix(f[2], g[2], k) + 0.75 * over);
+        }
+      }
+      ch.group.updateMatrixWorld(true);
+      // both hands on the rail; the one that moves is lifted off it on the way
+      const mv = n === 1 || n === 2 ? 0.10 * Math.max(0, Math.sin(PI * clamp((k - 0.15) / 0.7, 0, 1))) : 0;
+      _hp.set(L.x + L.px * hr, L.y1 - 0.02 + (n === 1 ? mv : 0), L.z + L.pz * hr); armTo(ch, "r", _hp, hw);
+      _hp.set(L.x + L.px * hl, L.y1 - 0.02 + (n === 2 ? mv : 0), L.z + L.pz * hl); armTo(ch, "l", _hp, hw);
+    } else {
+      const H0 = Math.max(0, C.dropY - O.y), y = C.dropY - 4.9 * C.t * C.t, p = H0 > 0.01 ? clamp((C.dropY - y) / H0, 0, 1) : 1;
+      const x0 = L.x - L.nx * 0.38, z0 = L.z - L.nz * 0.38, away = Math.sqrt(p);
+      yaw += PI;
+      if (p >= 1) {
+        const v = 9.8 * C.t; C.op = 0;
+        place(a, O.x, O.y, O.z, yaw); ch.landPose = { t: 0, dur: 0.42 + Math.min(0.4, v * 0.05), hard: clamp(v / 7, 0.25, 1), roll: false };
+        if (CBZ.sfx) { const c = CBZ.camera && CBZ.camera.position, d = c ? Math.hypot(O.x - c.x, O.z - c.z) : 0; if (d < 40) { try { CBZ.sfx("hit", { dist: d, volume: 0.25 + 0.06 * v }); } catch (e) {} } }
+        anim(ch, dt); finish(C, "over"); return;
+      }
+      place(a, x0 + (O.x - x0) * away, y, z0 + (O.z - z0) * away, yaw); anim(ch, dt);
+      const f = smooth(C.t / 0.25);
+      ch.body.rotation.x = 0.10 * f; if (ch.neck) ch.neck.rotation.x = 0.6;
+      setLeg(ch, "ll", mix(-0.10, -0.42, f), -0.05, mix(0.22, 0.75, f)); setLeg(ch, "rl", mix(-0.28, -0.34, f), 0.05, mix(0.50, 0.62, f));
+      const P = ch.parts, J = ch.low || {};                      // the arms come down off the rail in front of him
+      if (P.la && P.ra) { P.la.rotation.set(mix(-2.7, -0.9, f), 0, mix(0.05, 0.45, f)); P.ra.rotation.set(mix(-2.7, -0.9, f), 0, -mix(0.05, 0.45, f)); if (J.la) J.la.rotation.x = -0.45 * f; if (J.ra) J.ra.rotation.x = -0.45 * f; }
+    }
+    if (a.isPlayer) { player.speed = 0; player.vy = 0; player.grounded = true; if (player._airT) player._airT = 0; }
+  }
   function tick(C, dt) {
     const a = C.who, L = C.L, ch = C.ch;
     // the body can be taken away from the ladder by the game (a new run, a
@@ -401,13 +493,14 @@
       w = k;
       if (C.t >= 0.42) { C.ph = "climb"; C.t = 0; }
     } else if (C.ph === "mountTop") {
-      // turn round at the head and back onto the rungs
-      const k = smooth(C.t / 0.95);
-      x = C.fx + (L.cx - C.fx) * k; z = C.fz + (L.cz - C.fz) * k;
-      y = C.fy + (L.y1 - C.fy) * k;
-      yaw = lerpA(C.fyaw, L.yaw, smooth(C.t / 0.55));
-      w = smooth((C.t - 0.2) / 0.75);
-      if (C.t >= 0.95) { C.ph = "climb"; C.t = 0; }
+      // turn round at the head, and back onto the rungs a foot at a time: the step off, backwards
+      const g = smooth(C.t / TURN_T), T = L.top;
+      if (C.t < TURN_T || L.over) {
+        const k = L.over ? smooth(C.t / 0.95) : g, qx = L.over ? L.cx : T.x, qz = L.over ? L.cz : T.z;
+        x = C.fx + (qx - C.fx) * k; z = C.fz + (qz - C.fz) * k; y = C.fy + (L.y1 - C.fy) * k;
+        yaw = lerpA(C.fyaw, L.yaw, smooth(C.t / (L.over ? 0.55 : TURN_T))); w = L.over ? smooth((C.t - 0.2) / 0.75) : 0;
+        if (L.over && C.t >= 0.95) { C.ph = "climb"; C.t = 0; }
+      } else { C.s = L.sTop - TOP_S; if (C.t >= TURN_T + OFF_T) { C.ph = "climb"; C.t = 0; C.s = L.sTop - TOP_S; } else { offStep(C, 1 - (C.t - TURN_T) / OFF_T, L.yaw, dt); return; } }
     } else if (C.ph === "climb") {
       const want = a.isPlayer ? playerWant(C) : C.dir;
       C.slide = a.isPlayer && want < 0 && !!(CBZ.keys && CBZ.keys["shift"]) && C.s > 1.2;
@@ -434,37 +527,17 @@
         C._jumpLatch = true;
         if (C.s > 0.9) { knockOff(a, L.nx, L.nz, "let go"); return; }
       }
-      if (C.s >= L.sTop - 1e-4 && mv > 0) { C.ph = L.over ? "over" : "offTop"; C.t = 0; C.fyaw = L.yaw; }
+      y += LIFT * lift(C, L);
+      if (L.over && mv > 0 && C.s >= L.sTop - OVER_S) { C.s = L.sTop - OVER_S; C.ph = "over"; C.t = 0; C.op = 0; }
+      else if (C.s >= L.sTop - TOP_S - 1e-4 && mv > 0) { C.s = L.sTop - TOP_S; C.ph = L.over ? "over" : "offTop"; C.t = 0; C.fyaw = L.yaw; }
       else if (C.s <= 1e-4 && mv < 0) { C.ph = "offBottom"; C.t = 0; }
     } else if (C.ph === "offTop") {
-      const T = L.top, k = smooth(C.t / 0.9);
-      x = L.cx + (T.x - L.cx) * k; z = L.cz + (T.z - L.cz) * k;
-      y = L.y1 + Math.sin(PI * clamp(C.t / 0.9, 0, 1)) * 0.12;
-      const dx = T.x - L.cx, dz = T.z - L.cz;
-      if (Math.hypot(dx, dz) > 0.25) yaw = lerpA(L.yaw, Math.atan2(dx, dz), smooth((C.t - 0.3) / 0.6));
-      w = 1 - smooth((C.t - 0.1) / 0.75);
-      C.s = L.sTop;
-      if (C.t >= 0.9) { place(a, T.x, L.y1, T.z, yaw); anim(ch, dt); finish(C, "top"); return; }
-    } else if (C.ph === "over") {
-      // a leg over the top rail and the body after it: from the near column
-      // to the far one, a hand's height over the rail, still facing the way
-      // you were climbing (forward, over it)
-      const T = 0.85, k = smooth(C.t / T);
-      const fx = L.x - L.nx * L.stand, fz = L.z - L.nz * L.stand;
-      x = L.cx + (fx - L.cx) * k; z = L.cz + (fz - L.cz) * k;
-      y = L.y1 + Math.sin(PI * clamp(C.t / T, 0, 1)) * 0.35;
-      w = 1 - smooth((C.t - 0.15) / 0.6);
-      C.s = L.sTop;
-      if (C.t >= T) { C.ph = "drop"; C.t = 0; C.fx = fx; C.fz = fz; }
-    } else if (C.ph === "drop") {
-      // let go on the far side and drop onto the ground there (feet first:
-      // a fall you chose, not one that put you down)
-      const O = L.over, h = Math.max(0, L.y1 - O.y);
-      const Td = clamp(Math.sqrt(2 * h / 9.8), 0.3, 1.1), p = clamp(C.t / Td, 0, 1);
-      x = C.fx + (O.x - C.fx) * p; z = C.fz + (O.z - C.fz) * p;
-      y = L.y1 - h * p * p;
-      w = 0;
-      if (p >= 1) { place(a, O.x, O.y, O.z, yaw); anim(ch, dt); finish(C, "over"); return; }
+      const T = L.top, k = clamp(C.t / OFF_T, 0, 1), dx = T.x - L.cx, dz = T.z - L.cz;
+      C.s = L.sTop - TOP_S;
+      if (Math.hypot(dx, dz) > 0.25) yaw = lerpA(L.yaw, Math.atan2(dx, dz), smooth((k - 0.45) / 0.5));
+      if (C.t >= OFF_T) { place(a, T.x, L.y1, T.z, yaw); anim(ch, dt); finish(C, "top"); return; }
+      offStep(C, k, yaw, dt); return;
+    } else if (C.ph === "over") { return overTick(C, dt);
     } else if (C.ph === "offBottom") {
       const B = L.bottom, k = smooth(C.t / 0.45);
       x = L.cx + (B.x - L.cx) * k; z = L.cz + (B.z - L.cz) * k; y = L.y0;

@@ -670,6 +670,14 @@
     // office) or a door already forced; a locked flat and the Situation
     // Room's secured door still want his [E] (a key, a clearance)
     playerMay: function (d) { return d.free === true || !!d.forced; },
+    // locked: the hand on the knob, and the leaf knocks in its frame (systems/bodydoors.js)
+    rattle: function (d, who) {
+      if (d.open || !CBZ.bodyDoors || !CBZ.bodyDoors.rattle || (who === CBZ.player && unitMayOpen(d))) return;
+      CBZ.bodyDoors.rattle(d, who, function () {
+        const pv = d.kit || d.leaf ? swingPivot(d) : null; if (!pv) return null;
+        dress(d, true); if (d.dressed && DRESSED.indexOf(d) < 0) DRESSED.push(d); if (SWINGING.indexOf(d) < 0) SWINGING.push(d); return leafOf(pv);
+      }, d.x, d.z);
+    },
     // a door the player opened (or shut) is his, not a body's to close
     ownedByBody: function (d) { return !!d._byBody; },
     may: function (d, a) {
