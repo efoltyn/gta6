@@ -48,9 +48,10 @@ function stepMan(m, sdt) {
     if (m.bodyfall) {
       let on = false;
       try { on = CBZ.bodyFall.tick(m, sdt); } catch (e) { on = false; }
-      if (!on || CBZ.bodyFall.asleep(m)) m.bodyfall = false;
+      if (!on || CBZ.bodyFall.asleep(m)) { m.bodyfall = false; try { restDead(m); } catch (e) { if (PROBE) console.error("[rest]", e); } }
       return;
     }
+    if (m._rest) restStep(m, sdt);
     if (m.dieT > 0 && m.dieT < 1) {
       m.dieT = Math.min(1, m.dieT + sdt * 2.4);
       const k = 1 - (1 - m.dieT) * (1 - m.dieT);

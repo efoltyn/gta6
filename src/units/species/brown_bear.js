@@ -317,12 +317,7 @@
       // THE PAW: plantigrade, flat, from the heel / wrist pad to the toes
       const wy = y0 - a - b, pw = front ? D.paw.fw : D.paw.hw, ph = D.pawH;
       const heel = front ? 0.03 * k : 0.05 * k;
-      LK.loft(G, [
-        { x: x - heel, y: wy, z: zi, rt: ph * 0.85, rb: ph * 0.95, w: pw * 0.72, wts: [ids[2], 1], sq: 0.8 },
-        { x: x + c * 0.3, y: wy - ph * 0.05, z: zi, rt: ph * 0.85, rb: ph * 0.95, w: pw * 0.95, wts: [ids[2], 1], sq: 0.75 },
-        { x: x + c * 0.7, y: wy - ph * 0.12, z: zi, rt: ph * 0.7, rb: ph * 0.85, w: pw, wts: [ids[2], 1], sq: 0.75, toe: 1 },
-        { x: x + c * 0.95, y: wy - ph * 0.22, z: zi, rt: ph * 0.45, rb: ph * 0.65, w: pw * 0.86, wts: [ids[2], 1], sq: 0.8, toe: 1 },
-      ], 12, C("paw"), { capLen: 0.55 });
+LK.paw(G, { x: x + c * 0.5 - heel * 0.5, y0: wy - ph * 0.97, z: zi, L: c * 1.12 + heel + ph * 0.6, w: pw * 1.02, h: ph * 1.8, n: 5, wts: [ids[2], 1] }, C("paw"));
       // five claws across the toes, curving down
       const cl = front ? D.claws.f : D.claws.h;
       for (let ci = 0; ci < 5; ci++) {

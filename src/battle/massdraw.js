@@ -143,7 +143,8 @@ CBZ.massDraw = (function () {
     if (K && role && role !== "civilian" && role !== "militia") {
       const cl = K.crowdLook({ loadout: role, nation: nat });
       const lf = (CBZ.npcwar && CBZ.npcwar.camoLift) || 1;          // (the same cloth the rigs wear: men.js liftCamo)
-      U = { torso: shade(K.lin(cl.shirt), lf), arms: shade(K.lin(cl.sleeve), lf), legs: shade(K.lin(cl.pants), lf), shoes: K.lin(cl.shoes) };
+      // (the camouflage tile is drawn as it is written: its mean must not be decoded either, or the army is black from forty metres. 0.8: folds and pouches)
+      U = { torso: shade(cl.shirt, lf * 0.8), arms: shade(cl.sleeve, lf * 0.8), legs: shade(cl.pants, lf * 0.8), shoes: K.lin(cl.shoes) };
     }
     let skin = 0xc9a07a, hair = 0x2a1f18;
     const v = i * 2 + (team === "red" ? 0 : 1);
@@ -228,7 +229,7 @@ CBZ.massDraw = (function () {
     if (!CL.fallBack || flat) { D.fellAs[r] = flat ? 255 : 0; if (dead) D.deadDirty = true; return; }
     const along = Math.cos(C.hda[r] - C.heading[r]);        // 1: hit from behind, -1: from the front
     const run = C.spd ? C.spd[r] > 2 : false;
-    const k = pw === 1 ? CL.fallKneel : (along > 0 || run || !dead) ? CL.fallFace : CL.fallBack;
+    const k = pw === 1 ? CL.fallKneel : ((along > 0 || run || !dead) !== ((r * 0.7549) % 1 < 0.28)) ? CL.fallFace : CL.fallBack;      // (three in ten go over the other way: they turned, they were mid-step)
     D.fellAs[r] = k.index; D.fallT[r] = 0;
     D.falling.push(r);
   };
@@ -332,32 +333,65 @@ CBZ.massDraw = (function () {
       D.counts.far = cf;
     }
     // THE DEAD: when somebody fell, at most four times a second
-    D.deadT -= dt;
+    D.deadT -= dt; if (ST) ST.U.value += dt;
     if (D.deadDirty && D.deadT <= 0) {
       D.deadDirty = false; D.deadT = 0.25;
-      D.dead.begin();
+      D.dead.begin(); stains(Math.min(20000, D.look.length)); if (ST) ST.n = 0;
       let cd = 0;
       for (let r = 0; r < n; r++) {
         if (C.life[r] !== 4 || D.look[r] < 0) continue;
         const own = C.tier[r] === 0; if (own && !D.dead.going(r)) continue;       // (he has his body now: what was drawn of him thins out over it)
         const fk = D.fellAs[r], flat = fk === 255;
         if (fk && !flat && D.fallT[r] < fallLen(fk)) continue;            // still going down: the living layers have him
-        D.inDead[r] = 1;
+        D.inDead[r] = 1; if (!own) stainAt(r, fk);
         D.dead.add(C.x[r], HOST.groundAt(C.x[r], C.z[r]), C.z[r], C.heading[r], D.look[r], flat ? CL.prone.index : fk || CL.down.index, fk && !flat ? 0.999 : 0, 0, 1, 0, 0, D.gear[r] & ~2, 0, r, own ? 2 : 0);
         cd++;
       }
-      D.dead.commit();
+      D.dead.commit(); if (ST) { ST.mesh.count = ST.n; ST.mesh.instanceMatrix.needsUpdate = true; ST.at.needsUpdate = true; }
       D.counts.dead = cd;
     }
     D.counts.near = cn;
     D.ms = performance.now() - t0;
   };
+  /* WHAT RAN OUT OF THEM. The far dead lay on clean ground: a field of a hundred
+     men shot, and no blood on it until the lens came near. One draw for them all:
+     a stain a man, under the chest, spread over his first half minute (in the
+     shader, from the hour he fell), laid on the slope he lies on. A man with a
+     body of his own has his own blood (systems/gore.js). */
+  let ST = null, _sm, _sx, _sy, _sz;
+  function stains(cap) {
+    if (ST || Q.get("blood") === "0") return ST;
+    const V = THREE.Vector3; _sm = new THREE.Matrix4(); _sx = new V(); _sy = new V(); _sz = new V();
+    const c = document.createElement("canvas"), n = c.width = c.height = 128, g = c.getContext("2d"), im = g.createImageData(n, n);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const u = (x + 0.5) / n * 2 - 1, v = (y + 0.5) / n * 2 - 1, a = Math.atan2(v, u), d = Math.hypot(u, v);
+      const e = 0.62 + 0.10 * Math.sin(a * 3 + 1.1) + 0.07 * Math.sin(a * 5 + 4) + 0.045 * Math.sin(a * 11 + 2) + 0.03 * Math.sin(a * 19), k = Math.max(0, Math.min(1, (e - d) / 0.05)), i = (y * n + x) * 4;
+      im.data[i] = im.data[i + 1] = im.data[i + 2] = 255 * (0.72 + 0.28 * Math.min(1, (e - d) / 0.25)); im.data[i + 3] = 255 * k * (0.86 + 0.14 * Math.min(1, d / 0.4));
+    }
+    g.putImageData(im, 0, 0);
+    const t = new THREE.CanvasTexture(c), geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), at = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1), U = { value: 0 };
+    t.anisotropy = 4; geo.setAttribute("born", at);
+    const m = new THREE.MeshLambertMaterial({ map: t, color: 0x260404, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    m.onBeforeCompile = function (sh) { sh.uniforms.uNow = U; sh.vertexShader = "attribute float born;\nuniform float uNow;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n  transformed.xz *= 0.2 + 0.8 * ( 1.0 - exp( - max( 0.0, uNow - born ) / 9.0 ) );"); };
+    m.customProgramCacheKey = function () { return "npcwar-stain"; };
+    const mesh = new THREE.InstancedMesh(geo, m, cap); mesh.frustumCulled = false; mesh.renderOrder = 1; mesh.receiveShadow = true; mesh.name = "npcwar-stains"; mesh.count = 0; CBZ.scene.add(mesh);
+    return (ST = { mesh: mesh, at: at, U: U, born: new Float32Array(cap), cap: cap, n: 0 });
+  }
+  function stainAt(r, fk) {
+    if (!ST || r >= ST.cap || ST.n >= ST.cap) return;
+    const C = STORE.cols, h = C.heading[r], d = CL.fallBack && fk === CL.fallBack.index ? -0.55 : 0.5, q = (r * 0.61803) % 1, x = C.x[r] + Math.sin(h) * d + (q - 0.5) * 0.4, z = C.z[r] + Math.cos(h) * d + ((q * 7) % 1 - 0.5) * 0.4, s = 0.9 + 1.0 * ((q * 13) % 1), a = q * 40, G = HOST.groundAt, y = G(x, z);
+    if (!ST.born[r]) ST.born[r] = Math.max(0.01, ST.U.value);
+    _sx.set(Math.cos(a), 0, Math.sin(a)); _sz.set(-Math.sin(a), 0, Math.cos(a)); _sx.y = (G(x + _sx.x * 0.4, z + _sx.z * 0.4) - y) / 0.4; _sz.y = (G(x + _sz.x * 0.4, z + _sz.z * 0.4) - y) / 0.4; _sy.crossVectors(_sz, _sx).normalize();
+    _sm.makeBasis(_sx.multiplyScalar(s), _sy, _sz.multiplyScalar(s)).setPosition(x, y + 0.02, z);
+    ST.mesh.setMatrixAt(ST.n, _sm); ST.at.array[ST.n++] = ST.born[r];
+  }
   D.reset = function () {
+    if (ST) { ST.mesh.removeFromParent(); ST.mesh.geometry.dispose(); ST.mesh.material.map.dispose(); ST.mesh.material.dispose(); ST.mesh.dispose(); ST = null; }
     ["near", "far", "dead"].forEach(function (k) { if (D[k]) { try { D[k].dispose(); } catch (e) {} D[k] = null; } });
     D.on = false; D.deadDirty = true; D.farN = 0;
   };
   // (a row; none: rows were taken off the field, or freed and given out again)
-  D.died = function (r) { if (r == null && D.on) { D.inDead.fill(0); } D.deadDirty = true; };
+  D.died = function (r) { if (r == null && D.on) { D.inDead.fill(0); if (ST) ST.born.fill(0); } D.deadDirty = true; };
   D.gone = function () {};
   /* THE HAND-OFF. The rig takes the instance's stride (promotion), or the
      instance takes the rig's (demotion), so the legs do not jump. */

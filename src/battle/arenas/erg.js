@@ -503,17 +503,26 @@ function ergSurfaceGLSL(form, surface) {
     "  float kF = 1.0 - smoothstep(40.0, 200.0, dist);\n" +
     "  vec3 turf = vec3(1.0);\n" +
     "  TURF_CALL\n" +
-    "  vec3 col = diffuseColor.rgb * turf;\n" +
+    "  vec3 col = diffuseColor.rgb * mix(vec3(1.0), turf, 0.6);\n" + (CBZ.GRASS_GRAIN_GLSL ? "  col *= mix(vec3(1.0), grassGrainTint(grassGrain(vEW.xz, dist)), 0.62); col = mix(col, vec3(dot(col, vec3(0.4, 0.5, 0.1))) * vec3(1.0, 1.0, 0.8), 0.24);\n" : "") +
     "  if (ty > 0.5 && edge > 2.5) {\n" +
     "    float row = 0.5 + 0.5 * cos(rc / 0.76 * 6.2832);\n" +
     // within a field the ground is never one colour: wet patches, thin soil, headlands
     "    float vary = 0.84 + 0.3 * egN(rel * 0.035 + 2.0) + 0.1 * (egN(rel * 0.17) - 0.5);\n" +
-    "    if (ty < 1.5) { col = vec3(0.5, 0.42, 0.24) * vary * (1.0 - 0.08 * row * kF); }\n" +             // wheat: the dry soil under the crop
+    "    float kN = 1.0 - smoothstep(12.0, 45.0, dist), al = mix(loc.y, loc.x, rowAx);\n" +
+    "    float clod = egN(vEW.xz * 5.3) * 0.6 + egN(vEW.xz * 14.0 + 3.0) * 0.4;\n" +
+    // underfoot the clods have crumbs and dark cracks between them (three finer sizes, each gone before it would shimmer)
+    "    float crumb = 0.5, kC = 1.0 - smoothstep(5.0, 22.0, dist);\n" +
+    "    if (kC > 0.0 && (ty < 1.5 || (ty > 2.5 && ty < 3.5))) { float c1 = egN(vEW.xz * 31.0 + 7.0), c2 = egN(vEW.xz * 73.0 - 4.0), c3 = 1.0 - abs(egN(vEW.xz * 9.0 + clod * 1.7) * 2.0 - 1.0); crumb = mix(0.5, clamp(c1 * 0.5 + c2 * 0.32 * (1.0 - smoothstep(3.0, 10.0, dist)) + 0.18 - 0.42 * smoothstep(0.86, 0.99, c3) + (c1 - 0.5) * 0.5, 0.0, 1.0), kC); }\n" +
+    "    if (ty < 1.5) { col = mix(vec3(0.6, 0.5, 0.29), vec3(0.72, 0.59, 0.35), smoothstep(8.0, 34.0, dist)) * (0.72 + 0.56 * crumb) * vary * (1.0 - 0.1 * row * kF) * (0.8 + 0.4 * mix(0.5, clod, kN)); }\n" +             // wheat: the dry soil under the crop
     "    else if (ty < 2.5) { col = mix(vec3(0.27, 0.21, 0.15), vec3(0.3, 0.36, 0.16), row * 0.6) * vary; }\n" +   // maize: soil between rows
-    "    else if (ty < 3.5) { col = vec3(0.3, 0.23, 0.17) * vary * (0.86 + 0.2 * row);\n" +           // ploughed furrows
+    "    else if (ty < 3.5) { col = vec3(0.3, 0.23, 0.17) * vary * (0.8 + 0.3 * row) * (0.62 + 0.76 * mix(0.5, clod, kN)) * (0.5 + 1.0 * crumb);\n" +           // ploughed furrows, broken into clods
+    "      wN += vec3(egN(vEW.xz * 5.3 + vec2(0.3, 0.0)) - egN(vEW.xz * 5.3 - vec2(0.3, 0.0)), 0.0, egN(vEW.xz * 5.3 + vec2(0.0, 0.3)) - egN(vEW.xz * 5.3 - vec2(0.0, 0.3))) * -0.8 * kN;\n" +
     "      float d = -sin(rc / 0.76 * 6.2832) * 6.2832 / 0.76; vec2 ax = rowAx > 0.5 ? vec2(-ps, pc) : vec2(pc, ps);\n" +
     "      wN -= vec3(ax.x, 0.0, ax.y) * d * 0.035 * kF; }\n" +
-    "    else { col = vec3(0.56, 0.5, 0.32) * vary * (1.0 - 0.1 * step(0.8, fract(rc / 4.5)) * kF); }\n" +  // stubble with windrows
+    "    else { col = vec3(0.56, 0.5, 0.32) * vary * (1.0 - 0.1 * step(0.8, fract(rc / 4.5)) * kF);\n" +
+    // cut straw lying along the drill, the stub rows between
+    "      float straw = egN(vec2(al * 2.2, rc * 34.0)) * 0.6 + egN(vec2(al * 5.0 + rc * 9.0, rc * 21.0)) * 0.4; float stub = 0.5 + 0.5 * cos(rc / 0.17 * 6.2832);\n" +
+    "      col *= mix(1.0, (0.55 + 0.75 * straw) * (0.88 + 0.2 * stub), kN); }\n" +  // stubble with windrows
     "  }\n" +
     // THE BANKS ARE EARTH: a hedge stands on a bank (aD.w carries the earthwork
     // height on the fields), and a bank is dark soil with rank grass, not
@@ -524,7 +533,10 @@ function ergSurfaceGLSL(form, surface) {
     "  float trk = 1.0 - smoothstep(1.4, 2.2, abs(loc.y - 1.0));\n" +
     "  trk *= step(0.5, mod(cell.y, 3.0)) < 0.5 ? 1.0 : 0.0;\n" +
     "  col = mix(col, vec3(0.42, 0.36, 0.27) * (0.9 + 0.15 * egN(vEW.xz * 0.8)), trk * 0.85);\n" +
-    "  diffuseColor.rgb = col;\n" +
+    /* THE LAND IS NOT PASTEL. These colours are written as the eye names
+       them, and the page lights them as if they were already light energy, so
+       every field came out washed to mint and putty. The curve puts them back. */
+    "  diffuseColor.rgb = pow(col, vec3(1.72)) * 1.04;\n" +
     tail;
 }
 let ERG_CANOPY = null;      // the forest's canopy-cover texture (forest.js fills it)
@@ -568,6 +580,7 @@ function ergMaterial(P) {
     sh.vertexShader = "attribute vec4 aD;\nvarying vec4 vED;\nvarying vec3 vEW;\n" +
       sh.vertexShader.replace("#include <project_vertex>",
         "#include <project_vertex>\nvED = aD; vEW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+    if (turfOn && CBZ.grassGrain) sh.uniforms.uGrassGrain = { value: CBZ.grassGrain() };
     let surf = ergSurfaceGLSL(form, surface).replace("TURF_CALL",
       turfOn ? "turf = groundTurf(vEW.xz, dist, 0.35);" : "turf = vec3(0.92 + 0.16 * egN(rel * 0.043) + 0.08 * (egN(vEW.xz * 0.6) - 0.5) * kF);");
     sh.fragmentShader = "varying vec4 vED;\nvarying vec3 vEW;\nuniform vec2 uC;\nuniform vec2 uW;\nuniform vec2 uF;\n" +
@@ -576,7 +589,7 @@ function ergMaterial(P) {
       // grid line (i, j) of the parcels, pushed: the texel's B is the column's push, A the row's
       "vec2 pEdge(vec2 ij) { vec4 t = texture2D(uParcelT, (clamp(ij + 8.0, 0.0, 15.0) + 0.5) / 16.0);\n" +
       "  return ij * uParcel.yz + (vec2(t.b, t.a) - 0.5) * uParcel.w * uParcel.yz; }\n" +
-      (turfOn ? CBZ.GROUND_TURF_GLSL + "\n" : "") +
+      (turfOn ? CBZ.GROUND_TURF_GLSL + "\n" + (CBZ.GRASS_GRAIN_GLSL || "") + "\n" : "") +
       sh.fragmentShader
         .replace("void main() {", "void main() {\n  float vSpark = 0.0; float vShade = 1.0;")
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + surf + (surface === "sand" ?
@@ -593,7 +606,7 @@ function ergMaterial(P) {
           "reflectedLight.directDiffuse *= vShade; reflectedLight.indirectDiffuse *= mix(1.0, vShade, 0.7);")
         .replace("#include <tonemapping_fragment>", "gl_FragColor.rgb += vSpark * vec3(0.9, 0.95, 1.0);\n#include <tonemapping_fragment>");
   };
-  mat.customProgramCacheKey = function () { return "npcwar-erg3-" + form + "-" + surface + (turfOn ? "t" : ""); };
+  mat.customProgramCacheKey = function () { return "npcwar-erg5-" + form + "-" + surface + (turfOn ? "t" : ""); };
   if (CBZ.battleGround) CBZ.battleGround.patchTerrain(mat);
   return mat;
 }

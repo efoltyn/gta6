@@ -149,8 +149,11 @@ function beastAudit() {
     const q = c.group.quaternion;
     _upV.set(0, 1, 0).applyQuaternion(q);            // the body's own UP
     _fwV.set(1, 0, 0).applyQuaternion(q);            // ...and its NOSE (+X authored)
-    if (_fwV.y > o.noseWorst) o.noseWorst = Math.round(_fwV.y * 100) / 100;
-    if (_fwV.y > 0.5) o.noseUp++;
+    // a wolf a lion threw turns nose up in the air and is no fault: only a body that STAYS so for a second is sitting up
+    if (_fwV.y <= 0.5) c._noseAt = null; else if (c._noseAt == null) c._noseAt = simT;
+    const sits = c._noseAt != null && simT - c._noseAt > 1;
+    if ((sits || _fwV.y <= 0.5) && _fwV.y > o.noseWorst) o.noseWorst = Math.round(_fwV.y * 100) / 100;
+    if (sits) o.noseUp++;
     else if (_upV.y > 0.62) o.standing++;
     else if (Math.abs(_upV.y) < 0.62) o.flank++;
   }

@@ -70,7 +70,7 @@
         .replace("#include <skinnormal_vertex>", "#include <skinnormal_vertex>\n  vec3 coT = coat.xyz;\n  #ifdef USE_SKINNING\n  coT = ( skinMatrix * vec4( coT, 0.0 ) ).xyz;\n  #endif\n  vCoT = ( modelViewMatrix * vec4( coT, 0.0 ) ).xyz;");
       sh.fragmentShader = up.replace("attribute vec4 coat;\n", "") + NOISE + BLOOD + sh.fragmentShader
         .replace("#include <color_fragment>", "#include <color_fragment>\n" +
-          "  vec3 coCol = max( diffuseColor.rgb, vec3( 0.0 ) ); { float l = max( 0.004, dot( coCol, vec3( 0.3, 0.55, 0.15 ) ) ); coCol = mix( vec3( l ), coCol, 0.94 ) * pow( l, " + nb(S.dec - 1) + " ) * " + nb(S.gain) + "; }\n" +
+          "  vec3 coCol = max( diffuseColor.rgb, vec3( 0.0 ) ); { float l = max( 0.004, dot( coCol, vec3( 0.3, 0.55, 0.15 ) ) ); coCol = mix( vec3( l ), coCol, 0.94 ) * pow( l, " + nb(S.dec - 1) + " ) * " + nb(S.gain) + "; coCol += vec3( 0.017, 0.0145, 0.0125 ) * ( 1.0 - smoothstep( 0.0, 0.06, l ) ); }\n" +
           "  float coPx = length( fwidth( vCoP ) ), coBig = coN( vCoP * 5.3 ), coSt = 0.5, coLk = 0.5, coGl = 0.0;\n  vec2 coBl = vec2( 0.0 );\n" +
           (S.kind ?
             "  float coFd = 1.0 - smoothstep( " + nb(S.w * 0.35) + ", " + nb(S.w * 1.1) + ", coPx );\n" +
@@ -139,13 +139,14 @@
     for (let i = 0; i < n; i++) {
       const c = part.get(root(i)), R = role[i], x = P[i * 3], nx = N[i * 3], ny = N[i * 3 + 1], nz = N[i * 3 + 2], inMane = manes && i >= manes[0] && i < manes[1];
       let fx = -1, fy = -0.32, k = 1;
-      if (R === "leg" || R === "foot") { fx = -0.22; fy = -1; k = R === "foot" ? (S.hoof ? 0 : S.leg * 0.45) : S.leg; }
+      if (R === "leg" || R === "foot") { fx = -0.22; fy = -1; k = R === "foot" ? S.leg * (S.hoof ? 0.25 : 0.45) : S.leg; }
       else if (R === "head" || R === "jaw") { const t = Math.max(0, Math.min(1, (x - fx0) / (fx1 - fx0))); fy = -0.15; k = S.head * (1.25 - 1.2 * t); if (R === "jaw") k *= 0.8; if (t > 0.9) k *= Math.max(0, (1 - t) * 10); }
       else if (R === "ear") { fx = -0.3; fy = 1; k = 0.28; }
       else if (R === "neck") k = S.ruff;
       else if (R === "tail") { fy = -0.5; k = S.tail; }
       else { k = 1 + (S.ruff - 1) * Math.max(0, Math.min(1, (x + 0.05) / 0.4)) * 0.8; if (ny < -0.5) k *= 1.2; }
-      if (R === "bare" || c.d < all * 0.06 || (c.head && c !== skull && !inMane) || (R === "foot" && c.d < all * 0.09)) k = 0;
+      if (R === "bare" || c.d < all * 0.06 || (c.head && c !== skull && !inMane) || (R === "foot" && !S.hoof && c.d < all * 0.09)) k = 0;
+      if (S.hoof && c.y0 < all * 0.012 && c.hi[1] < all * 0.13) k = 0;      // horn: what stands on the ground and goes no higher
       if (hair && hair[i] < 8) k = hair[i] > 0 ? hair[i] * (R === "head" || R === "jaw" || R === "ear" ? S.head * 1.6 : 1) : hair[i];
       let L = S.kind ? (k > 0 ? 1 : 0) : k < 0 ? k : S.len * k;
       if (inMane) { L = S.mane || S.len; fy = -0.75; }
@@ -158,14 +159,20 @@
   function uniforms() { const V = W.THREE.Vector4, a = [], b = []; for (let i = 0; i < NST; i++) { a.push(new V()); b.push(new V()); } return { uStA: { value: a }, uStB: { value: b }, uStN: { value: 0 }, uLayers: { value: 10 } }; }
   const SHARED = new Map();
   function twin(src, S, shell, U) {              // src: the body's own material before we touched it (a pattern's shader stays in it)
-    const m = src.clone(); m.onBeforeCompile = src.onBeforeCompile; m.customProgramCacheKey = src.customProgramCacheKey; m.userData = src.userData; m._shared = src._shared; m.name = src.name;
+    const m = src.clone(); m.onBeforeCompile = src.onBeforeCompile; m.customProgramCacheKey = src.customProgramCacheKey; m.userData = src.userData; m._shared = src._shared; m.name = src.name; m.side = W.THREE.DoubleSide;      // (an armpit folded in a stride shows its own inside, not the ground behind)
     return patch(m, S, shell, U);
   }
   function pair(src, id) { const k = src.uuid + "|" + id; let p = SHARED.get(k); if (!p) { const U = uniforms(); SHARED.set(k, p = { src: src, U: U, base: twin(src, SPEC[id], false, U), shell: null }); } return p; }
+  // the ears turn about THEIR roots: the bones were set for the old ears, and laid back these swung clear of the skull
+  function seatEars(mesh) {
+    const at = mesh.geometry.userData.earAt, T = mesh.userData.boneTable, D = mesh.userData.dims, K = mesh.skeleton; if (!at || !T || !D || !D.earP || K._ears) return; K._ears = true;
+    const p = T.bindPoints(D);
+    [T.BN.earL, T.BN.earR].forEach(function (i, s) { const d = new W.THREE.Vector3(at[0] - p[i][0], at[1] - p[i][1], (s ? 1 : -1) * at[2] - p[i][2]); K.bones[i].position.add(d); K.boneInverses[i].premultiply(new W.THREE.Matrix4().makeTranslation(-d.x, -d.y, -d.z)); });
+  }
   function dress(mesh, id, roles) {
     const S = SPEC[id]; if (!S || !mesh || !mesh.isSkinnedMesh || CBZ.coat.off) return mesh;
     if (!mesh.geometry.attributes.normal || !mesh.geometry.index) return mesh;
-    grow(mesh.geometry, S, roles, id, mesh);
+    grow(mesh.geometry, S, roles, id, mesh); seatEars(mesh);
     const r = { mesh: mesh, id: id, S: S, roles: roles, P: pair(mesh.material, id), own: null, shell: null, st: [] };
     mesh.material = r.P.base; mesh.userData.coat = r; r.near = mesh.geometry; REC.add(r);
     return mesh;
@@ -189,6 +196,7 @@
   // ---------------------------------------------------------------- blood
   let _v = null, _w = null;
   function bindPoint(mesh, p) {                   // the spot on the body, in the pose it was made in
+    mesh.updateMatrixWorld(true);      // (brings bindMatrixInverse up to date)
     const T = W.THREE, A = mesh.geometry.attributes.position, n = A.count, step = Math.max(1, (n / 700) | 0); _v = _v || new T.Vector3(); _w = _w || new T.Vector3();
     let bi = 0, bd = 1e18; const at = function (i) { _v.fromBufferAttribute(A, i); mesh.applyBoneTransform(i, _v); _v.applyMatrix4(mesh.matrixWorld); const d = _v.distanceToSquared(p); if (d < bd) { bd = d; bi = i; } };
     for (let i = 0; i < n; i += step) at(i);

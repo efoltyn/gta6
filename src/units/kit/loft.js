@@ -105,8 +105,9 @@
       for (let j = 0; j < SV; j++) {
         const a = a0 + TAU * j / S, ca = Math.cos(a), sa = Math.sin(a);
         const pc = Math.sign(ca) * Math.pow(Math.abs(ca), e), ps = Math.sign(sa) * Math.pow(Math.abs(sa), e);
-        const r = ca >= 0 ? R.rt : R.rb;
-        const x = R.x + up[0] * pc * r + sd[0] * ps * R.w;
+        let r = ca >= 0 ? R.rt : R.rb, lobe = 1, fw = 0;
+        if (R.toes) { lobe = Math.pow(Math.abs(Math.sin(Math.PI * (ps + 1) / 2 * R.toes)), 0.55); r *= 1 - R.td * (1 - lobe); fw = R.tf * (lobe - 1) - R.ta * ps * ps; }
+        const x = fw + R.x + up[0] * pc * r + sd[0] * ps * R.w;
         const y = R.y + up[1] * pc * r + sd[1] * ps * R.w;
         const z = (R.z || 0) + up[2] * pc * r + sd[2] * ps * R.w;
         let wts = R.wts;
@@ -116,7 +117,9 @@
           for (let k = 0; k < wts.length; k += 2) ow.push(wts[k], wts[k + 1] * (1 - hw));
           ow.push(hb, hw); wts = ow;
         }
-        G.vert(x, y, z, colour(x, y, z, ca, sa, R, i / (rings.length - 1)), wts);
+        let col = colour(x, y, z, ca, sa, R, i / (rings.length - 1));
+        if (lobe < 1 && col && col.length === 3) { const q = 1 - 0.55 * R.td * (1 - lobe) / 0.5; col = [col[0] * q, col[1] * q, col[2] * q]; }
+        G.vert(x, y, z, col, wts);
         if (UV) G.uv.push(arc * uK, j / S);
       }
     }
@@ -136,6 +139,18 @@
       st.push({ x: cx + t * rx, y: cy, z: cz, rt: ry * k, rb: ry * k, w: rz * k, wts: wts });
     }
     loft(G, st, S, colour, { capLen: 0.55 });
+  }
+
+  /* A PAW, one skin: the wrist, the broad knuckles, and n toes parted by
+     grooves, each with its own rounded end, the middle ones reaching furthest.
+     o: x (middle of its length), y0 (the ground), z, L long, w half as wide,
+     h high, n toes, wts (the paw's bone), wts0 (the heel's, if it shares). */
+  function paw(G, o, colour) {
+    const n = o.n || 4, L = o.L;
+    loft(G, [[-0.42, 0.66, 0.62, 0], [-0.2, 0.98, 0.84, 0], [0.06, 0.94, 1.0, 0.10, 0], [0.26, 0.80, 1.02, 0.28, 0.03], [0.42, 0.62, 0.98, 0.42, 0.09], [0.52, 0.34, 0.90, 0.5, 0.14]].map(function (r, i) {
+      const h = r[1] * o.h / 2;
+      return { x: o.x + r[0] * L, y: o.y0 + h, z: o.z, rt: h, rb: h, w: r[2] * o.w, sq: 0.85, wts: i ? o.wts : o.wts0 || o.wts, toes: r[3] ? n : 0, td: r[3], tf: (r[4] || 0) * L, ta: (r[3] || 0) * 0.26 * L };
+    }), n * 7, colour, { capLen: 0.9, capN: 2 });
   }
 
   function toGeometry(G, o) {
@@ -661,7 +676,7 @@
     return m;
   }
 
-  const API = { geo: function () { return new Geo(); }, Geo: Geo, loft: loft, ellipsoid: ellipsoid,
+  const API = { geo: function () { return new Geo(); }, Geo: Geo, loft: loft, ellipsoid: ellipsoid, paw: paw,
     toGeometry: toGeometry, sharedSkinMaterial: sharedSkinMaterial, norm3: norm3, cross3: cross3,
     sweep: sweep, blob: blob, spike: spike, cone: cone, tufts: tufts, build: build, variant: variant, colourise: colourise,
     furMaterial: furMaterial, resample: resample };

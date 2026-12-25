@@ -558,7 +558,7 @@
         function () { return [u2, 1]; }), 12, C(part), { capLen: 0.6 });
       // the paw: broad and round (a big male's forepaw is 13-15 cm across)
       const pr = front ? 1.0 : 0.88;
-      LK.ellipsoid(GEO, x + 0.03 * A, fy - c + 0.005 * A, z, 0.075 * A * pr, 0.036 * A, 0.066 * G * pr, 14, C("paw"), [u2, 1]);
+      LK.paw(GEO, { x: x + 0.028 * A, y0: fy - c - 0.031 * A, z: z, L: 0.185 * A * pr, w: 0.068 * G * pr, h: 0.078 * A, wts: [u2, 1] }, C("paw"));
     }
 
     const geo = LK.toGeometry(GEO, { boundingSphere: [0.1 * A, 0.7 * A, 0, 2.2 * A] });

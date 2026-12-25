@@ -3013,6 +3013,46 @@
       I.ms.move += now() - t0;
     }
 
+    /* ELBOW ROOM. Nothing kept two men of the core off one another: they ran
+       through each other and threw themselves down on the backs of men already
+       lying there. A man on his feet takes up a pace, a man lying takes up his
+       whole length; whoever is too close gives half of it each, sideways and at
+       a walk (a man lying edges over slower), never into a wall. Five times a
+       second, after the body grid is rebuilt. Not the closed line, not a man and
+       the one he is helping, not a man in a vehicle's care. */
+    const _rm = { d: 0, x: 0, z: 0 };
+    function gapOf(a, b) {                           // the nearest of b's length to the nearest of a's: [distance, away from b]
+      const pa = lies(a), pb = lies(b), ha = G.heading[a], hb = G.heading[b], bx = Math.sin(hb), bz = Math.cos(hb), ax = Math.sin(ha), az = Math.cos(ha);
+      let best = 1e9;
+      for (let i = pa ? -1 : 0; i <= (pa ? 1 : 0); i++) {
+        const px = G.x[a] + ax * 0.75 * i - G.x[b], pz = G.z[a] + az * 0.75 * i - G.z[b], t = pb ? Math.max(-0.75, Math.min(0.75, px * bx + pz * bz)) : 0, dx = px - bx * t, dz = pz - bz * t, d = dx * dx + dz * dz;
+        if (d < best) { best = d; _rm.x = dx; _rm.z = dz; }
+      }
+      return (_rm.d = Math.sqrt(best));
+    }
+    function lies(r) { return G.down[r] || G.post[r] === POST.prone || G.postT[r] > 0 && G.postTo[r] === POST.prone; }
+    function giveRoom() {
+      const n = I.nRows || 0; if (n > 30000) return;
+      const T = 0.2, LF = G.life, EX = G.ext, AC = G.anc;
+      for (let r = 0; r < n; r++) {
+        if (LF[r] !== LIFE.alive || EX[r] || AC[r] || G.vlt[r] > 0) continue;
+        forDiscB(G.x[r], G.z[r], 1.9, function (o) {
+          if (o <= r || LF[o] !== LIFE.alive || EX[o] || AC[o] || G.vlt[o] > 0 || G.side[o] !== G.side[r] || G.aidOn[r] === o || G.aidOn[o] === r) return;
+          const dx = G.x[o] - G.x[r], dz = G.z[o] - G.z[r]; if (dx * dx + dz * dz > 3.6) return;
+          const need = lies(r) || lies(o) ? 0.62 : 0.7, d = gapOf(r, o); if (d >= need) return;
+          let ux = _rm.x, uz = _rm.z; if (d < 0.02) { const h = G.heading[o] + ((r + o) & 1 ? 1.57 : -1.57); ux = Math.sin(h); uz = Math.cos(h); } else { ux /= d; uz /= d; }
+          const k = (need - d) * 0.5; edge(r, ux * k, uz * k, T); edge(o, -ux * k, -uz * k, T);
+        });
+      }
+    }
+    function edge(r, dx, dz, T) {
+      if (G.down[r]) return;
+      const l = Math.hypot(dx, dz), top = (lies(r) ? 0.35 : G.spd[r] > 1 ? 1.3 : 0.8) * T, k = l > top ? top / l : 1, nx = G.x[r] + dx * k, nz = G.z[r] + dz * k;
+      if (cover && barAt(nx + dx / (l || 1) * 0.3, nz + dz / (l || 1) * 0.3) > 0.55) return;
+      G.x[r] = nx; G.z[r] = nz; G.y[r] = hAt(nx, nz);
+      if (G.mv[r] === MOVE.hold) { G.gx[r] += dx * k; G.gz[r] += dz * k; }
+    }
+
     /* ============================================================ THE SQUAD */
     function boundingTeam(sq, r) {
       const s = G.slot[r];
@@ -4338,7 +4378,7 @@
         for (let i = 0; i < I.types.length; i++) CALM_K[i] = Math.exp(-dt / I.types[i].D.calm);
       }
       // the grids: the bodies every 0.2 s, who-can-see-whom every 0.5 s
-      if (gridAt < 0 || I.simT - gridAt >= 0.2) rebuild(gridAt < 0 || I.simT - eyeGridAt >= 0.5);
+      if (gridAt < 0 || I.simT - gridAt >= 0.2) { rebuild(gridAt < 0 || I.simT - eyeGridAt >= 0.5); giveRoom(); }
       /* THE SQUADS, each on its own clock: twice a second, at a phase of its
          own drawn off the battle's seed. Before, one round went up the squad
          list and back down it; the side whose squads were laid first always

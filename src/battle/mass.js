@@ -1549,11 +1549,15 @@ function massRaiseDead() {
   m.dead = true; m.hp = 0; m.armed = false; m.dieT = 0;
   try {
     CBZ.bodyFall.start(m, { dirX: Math.sin(m.yaw) * s, dirZ: Math.cos(m.yaw) * s, force: 1, dead: true, hold: true });
-    for (let i = 0; i < 40 && !CBZ.bodyFall.asleep(m); i++) CBZ.bodyFall.tick(m, 0.1);
+    // (a tick is a twentieth of a second at most: what is left of the settling goes on under stepMan)
+    for (let i = 0; i < 60 && !CBZ.bodyFall.asleep(m); i++) CBZ.bodyFall.tick(m, 0.05);
+    m.bodyfall = !CBZ.bodyFall.asleep(m);
+    if (!m.bodyfall) restDead(m, true);
   } catch (e) {}
   if (m._weaponProp) m._weaponProp.visible = false;
   STORE.ref[r] = m; C.tier[r] = 0; m.group.visible = true;
   men.push(m); corpses.push(m);
+  diedUnseen(m, r);
   D.died(r);
 }
 function massBuild(ms, now) {

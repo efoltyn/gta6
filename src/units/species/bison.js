@@ -379,6 +379,7 @@
       sweep(G, pts, rad, 10, function (x, y, z, ca, sa, t) { return lin(col(sa * s > 0.2 ? "earIn" : "ear", x, y, z, ca, sa, t)); }, [eb, 1], [0, 1, 0]);
     }
 
+    const faceEnd = G.n;
     // ---- TAIL (three bones), hanging
     const TP = D.tailP, TL = D.tailL, TR = D.tailR, tst = [];
     const prof = D.tailProf || [1, 0.85, 0.72, 0.65, 0.6, 0.62, 0.7];
@@ -471,6 +472,7 @@
     if (spec.extras) spec.extras(X);
 
     const geo = LK.toGeometry(G, { boundingSphere: [0, D.withers * 0.6, 0, D.bsR || 3.2 * H] });
+    geo.userData.face = [vH, faceEnd]; geo.userData.shag = G.shag;                       // what the sculpted head replaces (units/kit/sculpt.js)
     // THE MEASURED BODY IS THE HIDE: the box the battle reads (separation
     // circle, hit zones, aim heights) spans the body, never the rack
     let x0 = 1e9, x1 = -1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9;
@@ -1756,6 +1758,7 @@
       }
       const v0 = X.G.n;
       X.loft(mop, 18, "mop", { capLen: 0.6 });
+      X.G.shag = [[v0, X.G.n]];
       X.displace(v0, 18, X.hairFn(0.16, 1.9, function (t, ca) { return ca > -0.2 ? 1 : 0.3; }));
       // the BEARD: hangs from the chin and throat
       const bp = [], br = [];
@@ -1768,6 +1771,7 @@
       }
       const vb = X.G.n;
       X.sweep(bp, br, 12, "beard", [1, 0, 0], [BN.head, 0.6, BN.jaw, 0.4]);
+      X.G.shag.push([vb, X.G.n]);
       X.displace(vb, 12, X.hairFn(0.25, 0.9, null));
       // the HORNS: out sideways from the skull, then up and in; black tips
       const hs = male ? 1 : 0.72, thick = male ? 1 : 0.62, curl = [0, 0.04, -0.03][X.V.horn];

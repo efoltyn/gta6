@@ -603,7 +603,7 @@ function buildMap(id) {
            airfields and the base were islands in a desert. The mainland's side of a
            place that is only the edge of it (the marina's quay) is filled in as earth. */
         const wl = -0.48;
-        seaPlate(wl);
+        seaPlate(wl, H.midX, H.midZ);
         const main = M.main ? { x0: H.box.min.x - 420, x1: H.box.min.x + 3, z0: H.box.min.z - 420, z1: H.box.max.z + 420, y: H.heightAt(H.box.min.x + 4, H.midZ) } : null;
         if (main) apron(main.x0, main.x1, main.z0, main.z1, M.apronColor || 0x7d7a6c, main.y);
         const onMain = function (x, z) { return main && x > main.x0 && x < main.x1 && z > main.z0 && z < main.z1; };
