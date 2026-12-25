@@ -726,6 +726,8 @@ function soldierRig(m) {
   // threw him flat in a quarter of a second and the fall was never seen)
   S.stance = m.downed ? (ch.fall && ch.fall.on ? "stand" : "prone") : m.stance === "rush" ? "rush" : m.stance === "prone" ? "prone" :
     (m.stance === "crouch" || m.slot === "cover" || m.slot === "peek") ? "crouch" : "stand";
+  // he goes forward bent: a jog leans him into it, a rush under fire folds him over his rifle (nothing at a walk)
+  ch.stoop = m.downed || m.flying || S.stance === "prone" ? 0 : Math.max(0, Math.min(1, (m.speed - 1.6) / 2)) * (S.stance === "rush" ? 0.34 : m.tgt || m.sup > 0.1 ? 0.24 : 0.12);
   // the carry: slung on a quiet march, low ready in contact, high in close
   const sq = m.sqd;
   const near = m.tgt && !m.tgt.dead ? Math.hypot(m.tgt.pos.x - m.pos.x, m.tgt.pos.z - m.pos.z) : 1e9;
