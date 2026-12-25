@@ -682,6 +682,8 @@
     damageTraffic(rec, Math.max(1.5, (dmg || 0) * TRAFFIC_BULLET_MULT), true);
   }
 
+  // somebody has flown into it: the part that was met is off (city/playeraircraft.js airMeet)
+  CBZ.cityAirTrafficMeet = function (t, part) { downTraffic(t, { part: part, met: true }); };
   // opts.cause === "building" is the AIR_TRAFFIC_COLLIDE strike; everything
   // else (the default) is the gun/rocket path and is byte-identical to what it
   // always did. ONE die function, because "blow up like other plane" is a
@@ -701,12 +703,12 @@
     // drops where it was hit (fallHeli grammar). Both get the lurch-up beat.
     t.crashSpd = t.kind === "plane" ? t.speed + 6 : t.speed * 0.4;
     t.vy = t.kind === "plane" ? 1.2 : 2.2;
-    t.rollRate = t.kind === "plane" ? (Math.random() < 0.5 ? -1 : 1) * (2.0 + Math.random() * 2) : 0;   // wing-loss death roll
+    t.rollRate = t.kind === "plane" ? (opts.part === "wingR" ? 1 : opts.part === "wingL" ? -1 : Math.random() < 0.5 ? -1 : 1) * (opts.part === "tail" ? 0.6 : 2.0 + Math.random() * 2) : 0;   // wing-loss death roll
     t.yawRate = t.kind === "heli" ? (Math.random() < 0.5 ? -1 : 1) * (3.5 + Math.random() * 3) : 0;     // tail-rotor-loss death spin
     t.rollDir = t.yawRate >= 0 ? 1 : -1;
     t.spinT = 0; t.fallT = 0; t.smokeCD = 0; t.jumpT = !struck && t.kind === "plane" && Math.random() < 0.75 ? 0.5 + Math.random() * 0.6 : 0;
     // what it rolls or spins for: a wing is off, or the tail (city/airbreak.js)
-    if (!struck && CBZ.airBreak && t.grp) CBZ.airBreak.shed(t.grp, t.kind === "heli" ? "tail" : t.rollRate > 0 ? "wingR" : "wingL", { x: t.crashDir.x * t.crashSpd, y: t.vy, z: t.crashDir.z * t.crashSpd });
+    if (!struck && CBZ.airBreak && t.grp) CBZ.airBreak.shed(t.grp, t.kind === "heli" ? "tail" : opts.part || (t.rollRate > 0 ? "wingR" : "wingL"), { x: t.crashDir.x * t.crashSpd, y: t.vy, z: t.crashDir.z * t.crashSpd });
     if (!struck && t.kind === "heli" && CBZ.heliShootDownBurst && t.grp) {
       try { CBZ.heliShootDownBurst(t.grp.position.x, t.grp.position.y, t.grp.position.z, { scale: 0.9 }); } catch (e) {}
     }

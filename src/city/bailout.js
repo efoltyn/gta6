@@ -715,6 +715,7 @@
     const sea = !!(CBZ.cityWaterAt && CBZ.cityWaterAt(c.pos.x, c.pos.z)) &&
       !(CBZ.surfaceTopAt && CBZ.surfaceTopAt(c.pos.x, c.pos.z) > (CBZ.floorAt ? +CBZ.floorAt(c.pos.x, c.pos.z) || 0 : 0) + 0.01);
     const vf = Math.cos(c.pitch || 0) * speed, sink = Math.max(4, c.vy < 0 ? -c.vy : 0, -Math.sin(c.pitch || 0) * speed), fall = { x: c.pos.x, y: c.pos.y, z: c.pos.z, vx: Math.sin(c.heading) * vf, vy: -sink, vz: Math.cos(c.heading) * vf, yaw: c.modelYawOffset, byPlayer: true };
+    if (sea && CBZ.airFire) { try { const d = c.group && c.group.userData.aircraftDims || {}; CBZ.airFire.water({ x: c.pos.x, z: c.pos.z, dx: Math.sin(c.heading), dz: Math.cos(c.heading), v: vf, sink: sink, span: d.span || 11, cls: (d.length || 12) > 24 ? "airliner" : "jet" }); } catch (e) {} }
     if (sea && CBZ.airBreak && c.group && c.group.parent && CBZ.airBreak.crash(c.group, Object.assign({ kind: "water" }, fall))) { c.dead = true; return; }
     if (sea && c.group && c.group.parent && CBZ.waterFloat) {
       const sy = CBZ.citySeaHeightAt ? +CBZ.citySeaHeightAt(c.pos.x, c.pos.z) || 0 : 0;

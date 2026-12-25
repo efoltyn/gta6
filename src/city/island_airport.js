@@ -536,7 +536,8 @@
     if (hook) citySpillCabin(hook, x, z, !!opts.byPlayer);
 
     const heavy = rec.flightKind === "airliner";
-    if (CBZ.cityAirstrikeExplosion) {
+    if (opts.collision && up && CBZ.airFire) { /* two that meet: city/airfire.js air() has shown it */ }
+    else if (CBZ.cityAirstrikeExplosion) {
       try { CBZ.cityAirstrikeExplosion(x, z, { power: heavy ? 2.4 : 1.8, radius: heavy ? 12 : 9, byPlayer: !!opts.byPlayer, y }); } catch (e) {}
     } else if (CBZ.cityExplosion) {
       try { CBZ.cityExplosion(x, z, { power: heavy ? 2.1 : 1.6, radius: heavy ? 11 : 8, byPlayer: !!opts.byPlayer, y }); } catch (e) {}

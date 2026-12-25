@@ -1494,7 +1494,7 @@ document.body.appendChild(b);}}catch(e){}})();
      module that parks, flies or boards one. -->
 <script src="src/city/airframe_kit.js?v=air1224+pieces1"></script>
 <script src="src/city/airframes.js?v=air1224+sites3+wall6+brk1224+pieces1"></script>
-<script src="src/city/island_airport.js?v=crash1224+l3d2veh+sites3+fences1213+mem1220c+air24+ride1+ride3+hall2+known1+brk1224"></script>
+<script src="src/city/island_airport.js?v=crash1224+l3d2veh+sites3+fences1213+mem1220c+air24+ride1+ride3+hall2+known1+brk1224+q1"></script>
 <!-- THE AIRFIELD KIT: CBZ.buildAirfield draws EVERY airfield from one spec
      (runway + ICAO paint, lights, approach lights, PAPI, taxiways, nose-in
      stands with docking jet bridges, the walkable terminal, tower, hangars,
@@ -1726,8 +1726,10 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/airfight.js?v=away1222a"></script>
 <!-- city/airbreak.js: how any aircraft is hurt, cut at its seams into its own pieces, and how the wreck falls and lies.
      Before airwound.js, aircraft.js and playeraircraft.js, which call it when something is hit. -->
-<script src="src/city/airbreak.js?v=brk1224+brk2"></script>
-<script src="src/city/airwound.js?v=crash1224+brk1224+brk2"></script>
+<!-- city/airfire.js: the fuel, dust, paper and standing smoke of an aircraft that ends (before airbreak.js) -->
+<script src="src/city/airfire.js?v=q1"></script>
+<script src="src/city/airbreak.js?v=brk1224+brk2+q1"></script>
+<script src="src/city/airwound.js?v=crash1224+brk1224+brk2+q1"></script>
 <script src="src/city/airpilot.js?v=fight1222a"></script>
 <script src="src/city/aircraft.js?v=crash1224+brk1224"></script>
 <script src="src/city/traffic.js?v=r41f+civ3+gangvans1208+aptflow1209+bagbody1210+front1221"></script>
@@ -1779,7 +1781,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/carinstances.js?v=perf1224r+nat3+front1221"></script>
 <script src="src/city/carparks.js?v=l3d2veh+aptflow1209+bagbody1210"></script>
 <script src="src/city/playerair.js?v=fixes63+fx1029"></script>
-<script src="src/city/playeraircraft.js?v=crash1224+r42a+bang1222a+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i+front1221+fly1221+ditch1221e+jail5+low1+wall6+brk1224+brk2"></script>
+<script src="src/city/playeraircraft.js?v=crash1224+r42a+bang1222a+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i+front1221+fly1221+ditch1221e+jail5+low1+wall6+brk1224+brk2+q1"></script>
 <!-- COCKPIT: diegetic aircraft interiors. Airframes author ZERO lines — the
      spec generator derives ~40 numbers from what already exists, taking the
      eye point from geometry the artists already placed (the modelled captain's
@@ -1805,7 +1807,7 @@ document.body.appendChild(b);}}catch(e){}})();
      is priced through CBZ.detonate so it damages buildings like any other
      impact of that mass and speed. After playeraircraft.js (uses the exported
      setCraftRotation) and after cockpit_view.js. Revert: ?cfg_BAILOUT=0. -->
-<script src="src/city/bailout.js?v=crash1224+ditch1221b+brk1224+brk2"></script>
+<script src="src/city/bailout.js?v=crash1224+ditch1221b+brk1224+brk2+q1"></script>
 <!-- elevator-grammar boarding doors for every flyable aircraft: the door
      visibly opens, you walk in through the opening, it closes, THEN flight
      control hands over (and the reverse on exit). Wired behind the existing
@@ -1889,7 +1891,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- ambient civilian air traffic (GA prop planes + a light heli orbiting the
      city, banking into their turns) — pure atmosphere, deterministic, gated by
      CBZ.CONFIG.AIR_TRAFFIC_AMBIENT -->
-<script src="src/city/airtraffic.js?v=crash1224+helicrash1214+brk1224+brk2"></script>
+<script src="src/city/airtraffic.js?v=crash1224+helicrash1214+brk1224+brk2+q1"></script>
 <!-- ORDNANCE + STRUCTURE. impactbus.js: CBZ.detonate(x,y,z,kind,opts) — new
      ordnance is a TABLE ROW, not a file. structural.js: CBZ.structure, the ONE
      building damage ledger (INTACT→SCARRED→WOUNDED→BURNING→CRITICAL→COLLAPSING→
@@ -1917,7 +1919,7 @@ document.body.appendChild(b);}}catch(e){}})();
      was deleted and migrated onto this file — WITHOUT THIS TAG the survival
      tornado is a silent no-op. Only needs config.js; no other ordering. -->
 <script src="src/systems/tornado.js?v=fx1121+dc1206+real78768a"></script>
-<script src="src/city/aircraftimpact.js?v=crash1224+rubblephys1214+fix1214+impact1220+mem1220e+mem1220i+ditch1221+brk1224"></script>
+<script src="src/city/aircraftimpact.js?v=crash1224+rubblephys1214+fix1214+impact1220+mem1220e+mem1220i+ditch1221+brk1224+q1"></script>
 <script src="src/city/metro_promote.js?v=r24b+bld1122g+l3d3m"></script>
 <script src="src/city/house_metro.js?v=r42a+l3d3m"></script>
 <script src="src/city/metro_walkin.js?v=r41a"></script>
@@ -2041,7 +2043,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE AIRLINE (systems/airline.js): airliners with a timetable, each always somewhere on it; near, the real hull of
      island_airport.js. ticketing.js sells the seats, airport_life.js has the travellers, the search and the gates.
      After the fields that register themselves. -->
-<script src="src/systems/airline.js?v=clock1224+air24+ride2+dawn1+hall2+known1+brk1224"></script>
+<script src="src/systems/airline.js?v=clock1224+air24+ride2+dawn1+hall2+known1+brk1224+q1"></script>
 <script src="src/city/ticketing.js?v=rel761225+air24"></script>
 <script src="src/city/airport_life.js?v=hall1224+hall2+known1"></script>
 <script src="src/city/hijack.js?v=fly1224+ride2"></script>
