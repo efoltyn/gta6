@@ -9152,9 +9152,9 @@
       const a = cars[i]; if (!_rcAct[i] || (a.v || 0) < 6 && !a.player || !a.pos || !nearCam2(a.pos.x, a.pos.z, 45)) continue;
       const va = carVel(a), ax = va.x, az = va.z, v = Math.hypot(ax, az); if (v < 6) continue;
       if (a._foe && a._foeT > foreN && a._foe.group) { if (B(a, a._foeE) || B(a._foe, a._foeF)) work++; continue; }
+      if (a._wallT > foreN) { if (B(a, a._foeE)) work++; continue; }
       if ((foreN + i) % 3) continue; a._foe = null;
       // a wall, a post, a parked lorry's side: something solid where his nose will be in a third of a second
-      if (a._wallT > foreN) { if (B(a, a._foeE)) work++; continue; }
       if (CBZ.collide && v > 8 && ((foreN + i) / 3 | 0) % 2 === 0) {
         const L = (vehicleDims(a).length || 4.6) / 2, ux = ax / v, uz = az / v, r = L + v * 0.33; let hitN = false;
         for (let k = 0; k < 2 && !hitN; k++) { const q = r - k * v * 0.15; _fore.x = a.pos.x + ux * q; _fore.y = a.pos.y || 0; _fore.z = a.pos.z + uz * q; const x0 = _fore.x, z0 = _fore.z; try { CBZ.collide(_fore, 0.7, (a.pos.y || 0) + 0.5, (a.pos.y || 0) + 1.2); } catch (e) {} hitN = Math.abs(_fore.x - x0) + Math.abs(_fore.z - z0) > 0.04; }
