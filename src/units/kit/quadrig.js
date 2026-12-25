@@ -116,7 +116,7 @@
     rig.skeleton = new THREE.Skeleton(rig.bones);
     mesh.bind(rig.skeleton);
     mesh.castShadow = true;
-    rig.mesh = mesh;
+    rig.mesh = mesh; mesh.userData.boneTable = rig.table; mesh.userData.dims = rig.dims;      // who each bone is (units/kit/coat.js)
     return mesh;
   }
 

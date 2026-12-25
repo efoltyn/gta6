@@ -1942,7 +1942,7 @@
     const skeleton = new THREE.Skeleton(sk.bones);
     mesh.bind(skeleton);
     mesh.castShadow = true;
-    mesh.name = R.id + "-body";
+    mesh.name = R.id + "-body"; mesh.userData.boneTable = { BN: BN, LEGB: LEGB };
     // a sphere that holds every pose (a skinned mesh would otherwise measure
     // its bind pose once, vertex by vertex, and cull a lunging head)
     const radius = D.withers * 1.35 + D.tailL * 0.5;

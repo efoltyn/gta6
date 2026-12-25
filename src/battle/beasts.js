@@ -61,7 +61,7 @@ function makeBeast(teamId, i, spIdIn) {
   // the body: the species file's build if it has one, else the bestiary's
   const kit = CBZ.unitKit ? CBZ.unitKit.get(spId) : null;
   try {
-    group = kit && kit.build ? kit.build({ THREE: THREE, mat: CBZ.cmat, rng: lcg, id: spId, seed: i + (teamId === "red" ? 0 : 7919) })
+    group = CBZ.unitKit ? CBZ.unitKit.build(spId, { THREE: THREE, mat: CBZ.cmat, rng: lcg, id: spId, seed: i + (teamId === "red" ? 0 : 7919) })
       : sp.build({ THREE: THREE, mat: CBZ.cmat, rng: lcg });
   } catch (e) { console.warn("[war] species build failed:", spId, e); }
   if (!group) return null;
