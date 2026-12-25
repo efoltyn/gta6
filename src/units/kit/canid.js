@@ -2105,9 +2105,9 @@
     idle(rig, st, dt, still && calm && c.idle !== false && post !== "dead" && post !== "side", post);
     if (st.act === "scratch" && post === "stand") post = "sit";
     st.sit = approach(st.sit, post === "sit" ? 1 : 0, 3.2, dt);
-    st.lie = approach(st.lie, post === "lie" ? 1 : 0, 2.6, dt);
+    st.lie = approach(st.lie, post === "lie" ? 1 : 0, c.quick ? 9 : 2.6, dt);
     st.bow = approach(st.bow, post === "bow" ? 1 : 0, 4, dt);
-    st.side = approach(st.side, post === "side" || post === "dead" ? 1 : 0, post === "dead" ? 6 : 2, dt);
+    st.side = approach(st.side, post === "side" || post === "dead" ? 1 : 0, c.quick ? 10 : post === "dead" ? 6 : 2, dt);
     st.dead = approach(st.dead, post === "dead" ? 1 : 0, 6, dt);
     // ---- deep water: the dog swims (swimSense); nothing sits or lies there
     const SW = swimSense(rig, st, c, gx, gz, gy, sc, dt), wP = SW.k;
@@ -2119,6 +2119,7 @@
     for (let i = 0; i < 4; i++) G.D.feet[i].z = (i < 2 ? (i % 2 ? 1 : -1) * D.zF : (i % 2 ? 1 : -1) * D.zH) * (1 - 0.6 * trotK - 0.4 * galK);
     if (postK < 0.08) {
       if (st.wasPost) { CBZ.quadGait.reset(G, gx / sc, gz / sc, h, ground, gy / sc); st.wasPost = false; }
+      G.vl = st.vl;
       CBZ.quadGait.step(G, dt, st.v, st.turn, gx / sc, gz / sc, h, ground, gy / sc);
     } else st.wasPost = true;
     const moveK = clamp(av / (0.4 * sqrt(K)), 0, 1) * (1 - postK);
@@ -3484,6 +3485,7 @@
       c.rearUp = clamp((ty - mY) / (wH * 0.9), 0, 1);
       c.lowBite = clamp((mY - ty) / (wH * 0.6), 0, 1);
     } else { c.shake = false; c.rearUp = 0; c.lowBite = 0; }
+    c.quick = false; if (a._afp && CBZ.animalFight) CBZ.animalFight.canid(a, c);
     pose(rig, dt, c);
     scratchPose(rig, rig.st);
     // keep the creature seams' mouth on the posed jaw (group units)
@@ -3503,7 +3505,7 @@
 
   Object.assign(API, {
     BN: BN, LEGB: LEGB, NB: NB, PARENT: PARENT, rig: makeRig, pose: function (rig, dt, c) { const s = pose(rig, dt, c); scratchPose(rig, rig.st); return s; },
-    collar: collar, mouthWorld: mouthWorld, jawRadius: jawRadius, biteId: biteId, bite: bite, gripPoint: gripPoint, contactOn: contactOn, jawLocal: jawLocal,
+    collar: collar, mouthWorld: mouthWorld, boneWorld: boneWorld, jawRadius: jawRadius, biteId: biteId, bite: bite, gripPoint: gripPoint, contactOn: contactOn, jawLocal: jawLocal,
     wildBuild: wildBuild, animateActor: animateActor, deathProxy: deathProxy, kitReady: kitReady,
     _shapeOf: shapeOf, _geoOf: geoOf, _coatFn: coatFn, _tailSetup: tailSetup, _legBind: legBind, _postures: postures,
   });

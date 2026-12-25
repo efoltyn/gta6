@@ -202,7 +202,8 @@
   function step(G, dt, v, turn, gx, gz, h, ground, gy) {
     const D = G.D, T = G.T || DOG, M = T.pick ? picked(G, dt, v) : mix(v, D.K, D.legLen, G.mix, T), nf = G.feet.length;
     gy = gy || 0;
-    const moving = Math.abs(v) > T.vMove || Math.abs(turn) > T.turnMove;
+    const side = G.vl || 0, along = Math.abs(v) > T.vMove || Math.abs(side) > T.vMove * 2;       // (G.vl: sideways, + to the right; whoever poses the body sets it)
+    const moving = along || Math.abs(turn) > T.turnMove;
     G.moving = moving;
     for (let i = 0; i < nf; i++) {
       const F = G.feet[i];
@@ -210,7 +211,7 @@
     }
     if (moving) {
       // turning on the spot still steps: a short slow cycle with no stride
-      const f = Math.abs(v) > T.vMove ? M.f : T.turnF / Math.sqrt(D.K);
+      const f = along ? M.f : T.turnF / Math.sqrt(D.K);
       const S = Math.abs(v) > T.vMove ? M.S * (v < 0 ? -1 : 1) : 0;
       G.phase = frac(G.phase + f * dt);
       for (let i = 0; i < nf; i++) {
@@ -224,7 +225,7 @@
         } else {
           const u = (ph - M.duty) / (1 - M.duty);
           if (!F.sw) { F.sw = true; F.sx = F.lx; F.sz = F.lz; F.sy = F.ly; }
-          F.tx = base.x + S * 0.5; F.tz = base.z;
+          F.tx = base.x + S * 0.5; F.tz = base.z + clamp(side * M.duty / f, -0.5 * D.legLen, 0.5 * D.legLen) * 0.5;
           // turning, it lands where the leg will be halfway through its stance
           if (T.pick && S) { const q = turn * 0.5 * M.duty / f; F.tz += F.tx * q; F.tx -= base.z * q; }
           const e = ease(u);

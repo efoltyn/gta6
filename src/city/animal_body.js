@@ -508,6 +508,7 @@
       const A = shapes[i], aa = live[i];
       for (let j = i + 1; j < live.length; j++) {
         const B = shapes[j], bb = live[j];
+        if (aa._afHold === bb || bb._afHold === aa || aa._afHeld === bb || bb._afHeld === aa) continue;      // (teeth in it: it hangs on him)
         const mx = (A.p0x + A.p1x - B.p0x - B.p1x) * 0.5, mz = (A.p0z + A.p1z - B.p0z - B.p1z) * 0.5;
         const reach = A.R + B.R + Math.hypot(A.p1x - A.p0x, A.p1z - A.p0z) * 0.5 + Math.hypot(B.p1x - B.p0x, B.p1z - B.p0z) * 0.5;
         if (mx * mx + mz * mz > reach * reach) continue;
