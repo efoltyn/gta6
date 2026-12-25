@@ -156,6 +156,17 @@
     toneMode = THREE.CustomToneMapping;
   })();
 
+  /* ---------------- 1a. the sun's map ends softly -----------------------
+     Beyond its box nothing is in shadow, and the shadow of a house was cut
+     through along a straight line that walked with you. In the outer eighth of
+     the box it thins to nothing. */
+  (function shadowEdge() {
+    const SC = THREE.ShaderChunk; if (!SC || typeof SC.shadowmap_pars_fragment !== "string") return;
+    const end = "\n\t\t\t}\n\t\t\treturn mix( 1.0, shadow, shadowIntensity );", s = SC.shadowmap_pars_fragment;
+    if (s.indexOf(end) < 0) return;
+    SC.shadowmap_pars_fragment = s.split(end).join("\n\t\t\t\tvec2 cbzRim = abs( shadowCoord.xy - 0.5 );\n\t\t\t\tshadow = mix( shadow, 1.0, smoothstep( 0.44, 0.498, max( cbzRim.x, cbzRim.y ) ) );" + end);
+  })();
+
   /* ---------------- 1b. what the eye can still make out up close --------
      The city's night (core/lights.js) is allowed to be black: starlight on
      grass is under one step of an 8-bit screen. An eye in that dark still
@@ -238,6 +249,7 @@
        what a real one does. By day nothing of this is there. */
     SC.lights_pars_begin = [
       "uniform vec4 cbzEye;", "uniform vec4 cbzEyeR;",
+      "uniform float cbzSkyTwice;",       // 0..1, how much of the baked sky's diffuse half is left out (core/gfx.js envFollowsSky)
       "uniform vec4 cbzRoomA;", "uniform vec4 cbzRoomB;", "uniform vec4 cbzRoomC;",       // middle x z and heading cos sin; half sizes, floor, lid; light, soft edge m
       "uniform vec4 cbzRoomD;", "uniform vec4 cbzRoomE;", "uniform vec4 cbzRoomG;", "uniform vec4 cbzRoomH;",       // two more he looks into from the street (the same light and edge)
       "uniform vec4 cbzFlameA;", "uniform vec4 cbzFlameC;",       // where, and how far it reaches; its light
@@ -859,7 +871,7 @@
   };
   const q = function (v, lo, hi, step) { v = +v; if (!Number.isFinite(v)) v = 0; v = v < lo ? lo : (v > hi ? hi : v); return Math.round(v / step) * step; };
   if (!WEBGL) {
-    CBZ.setFogAniso = CBZ.setWaterLight = CBZ.setFarAir = CBZ.setBlackLevel = CBZ.setWorldLook = CBZ.setGrade = CBZ.setDrain = CBZ.setNightEye = CBZ.setRoomLight = CBZ.setFlameLight = function () {};
+    CBZ.setFogAniso = CBZ.setWaterLight = CBZ.setFarAir = CBZ.setBlackLevel = CBZ.setWorldLook = CBZ.setGrade = CBZ.setDrain = CBZ.setNightEye = CBZ.setRoomLight = CBZ.setFlameLight = CBZ.setSkyTwice = function () {};
   } else {
     // 0.65 keeps the look-up multiplier at or above 0.35, which is the clamp
     // Kd/c -> 1 needs; 2.5 is a downward range of 1/3.5 of the level one,
@@ -905,6 +917,12 @@
        (installNightEye). city/flare.js is its one caller; reach 0 is none. */
     const flame = programUniforms({ cbzFlameA: 4, cbzFlameC: 4 });
     CBZ.setFlameLight = function (x, y, z, w, r, g, b) { flame(q(x, -1e5, 1e5, 0.1), q(y, -1e4, 1e4, 0.1), q(z, -1e5, 1e5, 0.1), q(w, 0, 1e3, 0.5), q(r, 0, 8, 0.08), q(g, 0, 8, 0.04), q(b, 0, 8, 0.02), 0); };
+
+    /* CBZ.setSkyTwice(k) — how much of the baked sky's DIFFUSE light is left out of
+       every Standard surface, 0..1: the hemisphere gives that light already
+       (core/lights.js cityDay, its one caller). 0 at night, in rooms, in other modes. */
+    const twice = programUniforms({ cbzSkyTwice: 1 });
+    CBZ.setSkyTwice = function (k) { twice(q(k, 0, 1, 0.11)); };
 
     /* CBZ.setBlackLevel(k) — the film grade's lifted black (installToneMap's
        LIFT), taken away by k, 0..1. core/gfx.js is its one caller, every
@@ -993,10 +1011,10 @@
     let hz;
     if (CBZ.deviceClass === "phone") hz = moving ? 3 : 1;
     else if (mob) hz = moving ? 6 : 1.5;
-    else if (!lowGpu && q >= 4) hz = moving ? 8 : 2.0;
-    else if (q >= 3) hz = moving ? 7 : 1.8;
+    else if (!lowGpu && q >= 4) hz = moving ? 12 : 3;
+    else if (q >= 3) hz = moving ? 10 : 2.5;
     else hz = moving ? 6 : 1.5;
-    const minGap = CBZ.deviceClass === "phone" ? 10 : (q >= 3 ? 4 : 5);
+    const minGap = CBZ.deviceClass === "phone" ? 10 : (q >= 3 ? 3 : 5);
     const interval = 1000 / hz;
     const now = typeof performance !== "undefined" ? performance.now() : Date.now();
     if (!shadowForce && !breachedNow && !jumped && (now - lastShadowMs < interval || (shadowFrame - lastShadowFrame) < minGap)) return;

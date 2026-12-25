@@ -98,7 +98,7 @@
     phone: { d0: 4, d1: 8, d2: 24, d3: 62, cap1: 36, cap2: 110 },
   };
   const PX_MID = 78, PX_TINY = DEVICE === "phone" ? 46 : 34;       // under so many points of the screen from head to foot he is the mid body, the tiny one
-  const NL = 5, SHADOW = 3;               // meshes a body: near, light, thin, mid, tiny; the one that casts his shadow
+  const NL = 5;                           // meshes a body: near, light, thin, mid, tiny
   const TIER = TIERS[DEVICE] || TIERS.desktop;
   const BIN = 1.0, NBIN = 640;            // distance bins for the counting sort (m)
 
@@ -789,31 +789,21 @@
     // (the look curve, world/materials.js)
     if (CBZ.lookMat) CBZ.lookMat(mat);
     GPU.mat = mat;
-    /* THEY STAND IN THE SUN. A whole body throws a shadow and takes one; those behind it threw none and stood bright in the
-       shade of a house: in the sun that alone drew the line between the two. The mid body throws it, for as far as a whole
-       body throws his (quality.js ped.shadow), a finger inside itself so that nobody is dark from his own. */
-    const dep = new THREE.MeshDepthMaterial();
-    dep._shared = true;
-    dep.onBeforeCompile = function (sh) { give(sh); sh.vertexShader = sh.vertexShader.replace("#include <common>", SKIN).replace("#include <begin_vertex>", "cgSkin();\nvec3 transformed = cgP - cgN * 0.018;"); };
-    dep.customProgramCacheKey = function () { return "crowdgpu-depth-1"; };
-    GPU.depth = dep;
     /* AND ON THE GROUND: the dark under his feet, and his shadow away from the sun, as every whole body has them
-       (city/blobshadows.js personShade, blobCast): two quads a person, one draw a layer. */
+       (city/blobshadows.js personShade, blobCast, groundShade): two quads a person, one draw a layer. Nobody is in the
+       sun's own map: it is made anew a few times a second, and what walks would drag its shadow after it. */
     const shadeTex = CBZ.personShade ? CBZ.personShade() : null;
     if (shadeTex) {
-      const bl = new THREE.MeshBasicMaterial({ map: shadeTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -3 });
-      bl._shared = true;
-      bl.onBeforeCompile = function (sh) {
+      const bl = CBZ.groundShade(shadeTex, function (sh) {
         give(sh); sh.uniforms.uCast = U.uCast;
-        sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform float uTime;\nuniform vec4 uCast;\nattribute vec4 iPos;\nattribute vec2 iSize;\nattribute float aCast;\nvarying float vDark;\n" + GLSL_TURN + "\n" + GLSL_VEL.slice(0, GLSL_VEL.indexOf("attribute vec2 iFade")))
+        sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform float uTime;\nuniform vec4 uCast;\nattribute vec4 iPos;\nattribute vec2 iSize;\nattribute float aCast;\nvarying float vDark;\nvarying float vCast;\n" + GLSL_TURN + "\n" + GLSL_VEL.slice(0, GLSL_VEL.indexOf("attribute vec2 iFade")))
           // (whoever lies has his own length, iSize.y, and no shadow but that)
-          .replace("#include <begin_vertex>", "bool up = iSize.y < iSize.x * 1.2; vec3 cp;\n" +
+          .replace("#include <begin_vertex>", "bool up = iSize.y < iSize.x * 1.2; vec3 cp; vCast = aCast;\n" +
             "if (aCast < 0.5) { cp = cgTurn(vec3(position.x * iSize.x, 0.045, position.z * iSize.y), cgW()); vDark = 1.0; }\n" +
             "else { float k = iSize.x / 0.86, L = up ? uCast.z * k : 0.0, side = position.x * " + "0.95" + " * k; vec2 to = uCast.xy; cp = vec3(-to.y * side + to.x * (0.5 - position.z) * L, 0.047, to.x * side + to.y * (0.5 - position.z) * L); vDark = uCast.w; }\n" +
             "vec3 transformed = cp + cgBase();");
-        sh.fragmentShader = "varying float vDark;\n" + sh.fragmentShader.replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.a *= vDark;");
-      };
-      bl.customProgramCacheKey = function () { return "crowdgpu-blob-2"; };
+      }, "varying float vDark;\nvarying float vCast;\n", "texture2D( cbzMap, vCbzUv ).a * vDark", "vCast", "crowdgpu-blob-3");
+      bl._shared = true;
       GPU.blob = bl;
     }
     // ---- shared base geometry per (body, lod)
@@ -941,7 +931,7 @@
     // inside a tier's cap): a caller hangs a held prop ONLY on a body that is
     // drawn, never a sign in the air where a body is not (crowdstore S.drawn)
     const shown = new Uint8Array(cap);
-    let n = 0, built = false, group = null, meshes = null, dead = false, busts = null, shade = null, blob = null;
+    let n = 0, built = false, group = null, meshes = null, dead = false, busts = null, blob = null;
     const L = {
       name: opts.name || "crowd", cap: cap, drawn: [0, 0, 0, 0], forms: [0, 0, 0, 0, 0, 0], shown: shown,
       maxDraw: opts.maxDraw || 400,
@@ -966,7 +956,7 @@
       // is something of him still drawn here (he may have his own body already)?
       going: function (key) { const t = key < KN && kC[key] === cutN ? clockNow() - kT[key] : 9; return key < KN && kC[key] === cutN && (kL[key] > 0 || t > -0.01 && t < FADE_T + 0.1); },
       commit: commit,
-      clear: function () { cutN += 2; shown.fill(0, 0, Math.max(n, 1)); n = 0; if (meshes) for (let i = 0; i < meshes.length; i++) { meshes[i].P.n = 0; meshes[i].P.geo.instanceCount = 0; meshes[i].mesh.visible = false; } if (shade) for (const M of shade) M.P.n = 0; L.drawn = [0, 0, 0, 0]; },
+      clear: function () { cutN += 2; shown.fill(0, 0, Math.max(n, 1)); n = 0; if (meshes) for (let i = 0; i < meshes.length; i++) { meshes[i].P.n = 0; meshes[i].P.geo.instanceCount = 0; meshes[i].mesh.visible = false; } L.drawn = [0, 0, 0, 0]; },
       dispose: function () {
         dead = true;
         off();
@@ -975,11 +965,11 @@
     };
     L.retier = function () {
       if (!built || !group) return;
-      off(); built = false; group = null; meshes = shade = blob = null;
+      off(); built = false; group = null; meshes = blob = null;
     };
     function off() {
       if (group && group.parent) group.parent.remove(group);
-      for (const M of (meshes || []).concat(shade || [], blob ? [blob] : [])) letGo(M.P.geo, M.P.base);
+      for (const M of (meshes || []).concat(blob ? [blob] : [])) letGo(M.P.geo, M.P.base);
       const k = LAYERS.indexOf(L); if (k >= 0) LAYERS.splice(k, 1);
     }
     function build() {
@@ -1010,24 +1000,18 @@
         const g = GPU.geos[b][2], q = one(instGeo(g, caps[2] + SPARE), b, "crowd-thin-upper-" + B.build); q.P.geo.setDrawRange(0, g.upper); q.mesh.userData.packAll = true; meshes.push(q); return q;
       });
       lim1 = caps[0]; lim2 = caps[2];
-      /* who throws a shadow: in the pass of the sun alone (three draws a caster in both, so in the other there is nobody in it) */
-      shade = BODIES.map(function (B, b) {
-        const q = one(more(GPU.geos[b][SHADOW], 48, Math.min(cap, SHADE_MAX)), b, "crowd-shade-" + B.build), m = q.mesh; m.castShadow = true; m.receiveShadow = false; m.customDepthMaterial = GPU.depth; m.userData.packAll = true;
-        m.onBeforeShadow = function () { q.P.geo.instanceCount = q.P.n; }; m.onAfterShadow = function () { q.P.geo.instanceCount = 0; };
-        return q;
-      });
       blob = null;
-      if (GPU.blob) { const P = blobGeo(Math.min(cap, BLOB_MAX)), m = new THREE.Mesh(P.geo, GPU.blob); m.frustumCulled = m.matrixAutoUpdate = m.visible = false; m.renderOrder = -6; m.userData.dynamic = m.userData.packAll = true; m.name = "crowd-ground"; group.add(m); blob = { mesh: m, P: P }; }
+      if (GPU.blob) { const P = blobGeo(Math.min(cap, BLOB_MAX)), m = new THREE.Mesh(P.geo, GPU.blob); m.frustumCulled = m.matrixAutoUpdate = m.visible = false; m.renderOrder = -6; m.receiveShadow = true; m.userData.dynamic = m.userData.packAll = true; m.name = "crowd-ground"; group.add(m); blob = { mesh: m, P: P }; }
       _box.makeEmpty(); _sph.center.set(0, 0, 0); _sph.radius = -1;
-      setBounds(meshes, _box, _sph); setBounds(shade, _box, _sph); if (blob) setBounds([blob], _box, _sph);
+      setBounds(meshes, _box, _sph); if (blob) setBounds([blob], _box, _sph);
       parent.add(group);
       LAYERS.push(L);
       return true;
     }
-    const _v = new THREE.Vector3(), _c4 = { x: 0, y: 0, z: 0, w: 0 };
+    const _v = new THREE.Vector3();
     const _box = new THREE.Box3(), _sph = new THREE.Sphere();
     let lim1 = 0, lim2 = 0;                                          // (how many near and thin ones; those who are just leaving a form stand in the spare places)
-    const SPARE = DEVICE === "phone" ? 12 : 40, SHADE_MAX = { phone: 220, tablet: 500 }[DEVICE] || 1400, BLOB_MAX = { phone: 400, tablet: 700 }[DEVICE] || 1600, own1 = BODIES.map(() => 0), own2 = BODIES.map(() => 0);
+    const SPARE = DEVICE === "phone" ? 12 : 40, BLOB_MAX = { phone: 400, tablet: 700 }[DEVICE] || 1600, own1 = BODIES.map(() => 0), own2 = BODIES.map(() => 0);
     function put(M, i, body, fade) {
       const P = M.P; if (P.n >= P.cap && !(P.mk && roomier(M))) return;
       const k = P.n++, o = k * 4, A = P.A, Cl = CLIPS[sclip[i]], key = skey[i];
@@ -1095,15 +1079,12 @@
       for (let b = 0; b <= NBIN; b++) { const c = binCount[b]; binCount[b] = acc; acc += c; }
       for (let i = 0; i < n; i++) { const b = sbin[i]; if (b !== 65535) order[binCount[b]++] = i; }
       for (let k = 0; k < meshes.length; k++) meshes[k].P.n = 0;
-      for (const M of shade) M.P.n = 0; if (blob) blob.P.n = 0;
+      if (blob) blob.P.n = 0;
       // Zoom-compensated LOD thresholds: when looking through a sniper scope
       // (FOV < 50 deg), stretch d1/d2 by angular magnification so distant
       // crowd targets keep the better body.
       const zoomK = (C && C.fov > 0 && C.fov < 50) ? Math.min(3.5, 60 / C.fov) : 1.0;
       const d0Lim = TIER.d0 * zoomK, d1Lim = TIER.d1 * zoomK, tall = 0.866 * (CBZ.renderer && CBZ.renderer.domElement && CBZ.renderer.domElement.height || 1000) / Math.tan((C && C.fov > 0 ? C.fov : 60) * Math.PI / 360), d2Lim = Math.min(TIER.d2 * zoomK, tall / PX_MID), d3Lim = Math.min(TIER.d3 * zoomK, tall / PX_TINY);      // (tall / d: how many points of the screen he is)
-      // whose shadow is thrown: as far as a whole body's is (entities/pedinstance.js), about where the sun's own box is
-      const sun = CBZ.sun, inSun = !!(sun && sun.castShadow), aim = inSun && sun.target && sun.target.position, pr = CBZ.pedLOD && typeof CBZ.pedLOD.shadow === "number" ? CBZ.pedLOD.shadow : 40, sR = inSun && pr > 0 && !(CBZ.blobCast && CBZ.blobCast(_c4).w > 0.98) ? pr + 14 : 0;      // (where the map is too coarse for a man he has his soft one)
-      let ux = cx, uz = cz; if (aim) { _v.set(aim.x, 0, aim.z); if (par && par !== CBZ.scene) par.worldToLocal(_v); ux = _v.x; uz = _v.z; }
       let n1 = 0, n2 = 0, n3 = 0; own1.fill(0); own2.fill(0); cutN++;
       // form f of him: 1 near, 2 light, 3 thin (up: its upper half), 4 mid, 5 tiny
       const draw = function (i, f, up, body, fade) { put(f === 3 && up && busts ? busts[body] : meshes[body * NL + f - 1], i, body, fade); };
@@ -1147,14 +1128,12 @@
         if (!f) continue;
         draw(i, f, up, body, fade); forms[f]++; if (f < 3) n1++; else if (f === 3) n2++; else n3++; shown[i] = 1;
         if (blob && d < BLOB_R) ground(i, Cl);
-        if (sR && (sx[i] - ux) * (sx[i] - ux) + (sz[i] - uz) * (sz[i] - uz) < sR * sR) put(shade[body], i, body, 0);
       }
       for (let k = 0; k < meshes.length; k++) {
         const M = meshes[k], P = M.P;
         P.geo.instanceCount = P.n; send(M);
       }
-      for (const M of shade) { M.P.geo.instanceCount = 0; send(M); }
-      if (blob) { blob.P.geo.instanceCount = blob.P.n; send(blob); GPU.blob.opacity = 1 - 0.35 * (CBZ.nightAmount || 0); if (CBZ.blobCast) CBZ.blobCast(GPU.U.uCast.value); }
+      if (blob) { blob.P.geo.instanceCount = blob.P.n; send(blob); GPU.blob.opacity = CBZ.spotDark ? CBZ.spotDark() : 1; if (CBZ.blobCast) CBZ.blobCast(GPU.U.uCast.value); }
       L.drawn = [0, n1, n2, n3];
       // the extent of the people drawn (plus a body, plus the walk the GPU
       // carries them on between cuts), in the layer's own space
@@ -1162,7 +1141,7 @@
         _box.min.set(bx0 - 1.5, by0 - 0.5, bz0 - 1.5); _box.max.set(bx1 + 1.5, by1 + 2.6, bz1 + 1.5);
         _box.getBoundingSphere(_sph);
       } else { _box.makeEmpty(); _sph.center.set(0, 0, 0); _sph.radius = -1; }
-      setBounds(meshes, _box, _sph); setBounds(shade, _box, _sph); if (blob) setBounds([blob], _box, _sph);
+      setBounds(meshes, _box, _sph); if (blob) setBounds([blob], _box, _sph);
       return m;
     }
     return L;
