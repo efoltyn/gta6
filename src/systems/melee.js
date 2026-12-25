@@ -235,6 +235,7 @@
     this.goal = { x: 0, z: 0, on: false };
     this.tpx = null; this.tpz = 0; this.tvx = 0; this.tvz = 0;
     this.weapon = o.weapon || null;
+    this.grapple = o.grapple != null ? o.grapple : a.grapple != null ? a.grapple : 0;             // how readily he takes hold of a man (0: never; the page sets a.grapple)
     this.gnpLeft = null;
     this._o = null; this._land = null; this._whiff = null; this._block = null;
   }
@@ -277,6 +278,11 @@
     A.type = null;
     if (!B || B.dead() || !target) { this.leave(); return null; }
     if (B.down()) { this.state = "guard"; this.combo = null; this.feintT = 0; return null; }
+    if (typeof V.tieOf === "function") {
+      const T = V.tieOf(a);
+      if (T) return this.tieTick(dt, T, target, o);
+      if (a._verbS) return null;                                  // somebody's hands are on him, or his on somebody
+    }
     const Bt = bod(target);
     if (!Bt || !Bt.pos || Bt.dead()) { this.leave(); return null; }
     if (this.target !== target) { leaveRing(this); this.target = target; this.tpx = null; }
@@ -338,6 +344,13 @@
       if (mine || !o.perform || o.groundAndPound === false) return this.footwork(dt, dist, ux, uz, 1.3, o, target, ring, slot);
       if (this.gnpLeft == null) this.gnpLeft = Bt.isPlayer ? (1 + (this.rng() < 0.35 ? 1 : 0)) : (3 + ((this.rng() * (3 + 4 * this.aggr)) | 0));
       if (this.gnpLeft <= 0 || typeof V.groundStrike !== "function") return this.footwork(dt, dist, ux, uz, 1.3, o, target, ring, slot);
+      const hf = Bt.ch && Bt.ch.fall;
+      if (this.grapple > 0 && hf && hf.on && !hf.ko && !Bt.isPlayer && !B.isPlayer && (hf.variant === "kneel" || hf.variant === "liver")) {
+        // on one knee, not on his back: nobody can kneel on him. Bowl him over, or the boot
+        if (dist > 1.32) { this.goal.on = true; this.goal.x = tp.x; this.goal.z = tp.z; return null; }
+        if (this.rng() < dt * 3.5 && V.bowl && V.bowl(a, target)) { A.type = "tackle"; A.kind = "bowl"; this.thrown++; return A; }
+        return null;
+      }
       if (dist > 2.0) { this.goal.on = true; this.goal.x = tp.x; this.goal.z = tp.z; return this.footwork(dt, dist, ux, uz, 1.2, o, target, ring, slot); }
       if (this.rng() > (Bt.isPlayer ? (0.9 + 1.0 * this.aggr) : (1.6 + 2.4 * this.aggr)) * dt) return null;
       // on his feet over him: some men put the boot in before (or instead
@@ -434,6 +447,7 @@
       this.state = "guard";
     }
     if (mine) return null;
+    if (this.grapple > 0 && this.grab(dt, dist, Bt, daze)) { A.type = "tackle"; A.kind = "grab"; return A; }
     // FLANK FIRST: a man whose slot is round the side goes there before he
     // swings (a ring is pointless if everybody throws from where he arrived)
     if (slot > 0 && ring.m.length > 1 && !(this.counterT > 0)) {
@@ -523,6 +537,41 @@
     for (let i = 0; i < list.length; i++) { p -= list[i].w; if (p <= 0) return list[i].k; }
     return list[0].k;
   }
+  /* INSIDE A CLINCH: knees, short ones to the ribs, a forehead; and the thing
+     it is for, which is putting the other man on the ground. The one who is
+     winning goes for the trip; one who is losing and hurt shoves him off. */
+  Fighter.prototype.tieTick = function (dt, T, target, o) {
+    const a = this.a, first = T.a === a, foe = first ? T.b : T.a, B = bod(a), A = this.act;
+    this._o = o; this.state = "guard"; this.combo = null;
+    this.stam = Math.max(0, this.stam - dt * 0.035);
+    if (B && B.ch) { B.ch.winded = clamp01(1 - this.stam * 1.25); B.ch.fightStance = true; }
+    this.goal.on = true; this.goal.x = B.pos.x; this.goal.z = B.pos.z;
+    if (T.phase !== "hold" || T.k < 0.9) return null;
+    const adv = first ? T.adv : -T.adv;
+    if (T.t > 0.8 && this.rng() < dt * (0.18 + 0.25 * T.t + 1.7 * Math.max(0, adv)) * (0.6 + 0.8 * this.aggr)) {
+      if (V.takedown(a, foe, "trip")) { this.stam = Math.max(0, this.stam - 0.12); this.thrown++; A.type = "tackle"; A.kind = "trip"; return A; }
+    }
+    if (adv < -0.35 && T.t > 1 && this.rng() < dt * 0.55) { V.breakTie(a, true); this.stam = Math.max(0, this.stam - 0.08); A.type = "step"; A.kind = "break"; A.d = 0; return null; }
+    if (V.strikeOf(a) || this.rng() > dt * (1.1 + 1.4 * this.aggr) * (0.4 + 0.6 * this.stam)) return null;
+    const r = this.rng(), kind = r < 0.42 ? "knee" : r < 0.66 ? "body" : r < 0.86 ? "upper" : "headbutt";
+    this.stam = Math.max(0, this.stam - (COST[kind] || 0.08)); this.thrown++; STATS.thrown++;
+    const S = V.strike(a, foe, { kind, lunge: false, maxLunge: 0, onLand: this.landFn(o), onWhiff: this._whiff, onBlocked: this._block, rng: this.rng, power: 0.55 + 0.25 * this.skill });
+    if (!S) return null;
+    A.type = "strike"; A.kind = kind;
+    return A;
+  };
+  // GRAB HIM? Close in and tired, hurt or simply that sort of man: he takes hold. From outside he
+  // may go for the legs.
+  Fighter.prototype.grab = function (dt, dist, Bt, daze) {
+    if (typeof V.clinch !== "function" || this.weapon || Bt.isPlayer || !Bt.ch || bod(this.a).isPlayer) return false;
+    const w = this.style === "brawler" ? 1 : this.style === "kicker" ? 0.25 : 0.45, g = this.grapple;
+    if (dist < 1.25) return this.rng() < dt * g * (0.55 * w + 0.9 * daze + 0.35 * (1 - this.stam)) && !!V.clinch(this.a, this.target, { rng: this.rng });
+    if (dist > 1.35 && dist < 2.2 && this.stam > 0.35 && this.rng() < dt * g * 0.38 * w * (0.5 + this.aggr)) {
+      const tf = this.target._vfS, sk = tf ? tf.skill : 0.4;
+      if (V.takedown(this.a, this.target, "shoot", { rng: this.rng, stuffed: this.rng() < 0.18 + 0.35 * sk - 0.2 * this.skill })) { this.stam -= 0.15; this.thrown++; return true; }
+    }
+    return false;
+  };
   // the most imminent blow coming at me: from my man, or anybody else in
   // the ring round me
   const _tel2 = { kind: null, prog: 0, dur: 0, impactIn: 0, n: 0 };
@@ -592,6 +641,7 @@
       const lead = away ? 0.6 : 0;
       gx = tp.x + this.tvx * lead - ux * want; gz = tp.z + this.tvz * lead - uz * want;
     }
+    if (a._gnpOn) { this.goal.on = true; this.goal.x = ap.x; this.goal.z = ap.z; return null; }     // he is ON him: no steps (one a second walked him off his own mount)
     this.goal.on = true; this.goal.x = gx; this.goal.z = gz;
     this.stepCD -= dt;
     if (this.stepCD > 0) return null;
@@ -661,7 +711,7 @@
   };
   M.bout = function (a, tgt, dt, o) {
     o = o || {};
-    const F = V.fighter(a, { skill: o.skill, aggression: o.aggression != null ? o.aggression : a.aggr, seed: o.seed });
+    const F = V.fighter(a, { skill: o.skill, aggression: o.aggression != null ? o.aggression : a.aggr, seed: o.seed, grapple: o.grapple });
     let bo = a._mBoutO;
     if (!bo) {
       bo = a._mBoutO = { perform: true, quit: true, onLand: null, user: null, last: { zone: null, dmgMul: 1, force: 0, power: 0, kind: null, ko: false, blocked: false, n: 0 } };

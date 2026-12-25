@@ -80,6 +80,8 @@ function stepMan(m, sdt) {
   m.cool -= sdt;
   // a man knocked down is not steered: the knockdown owns him (melee.js)
   if (knockedDown(m)) { m.speed = 0; return; }
+  // ...nor one with his arms round another man, or on top of him: the hold has his feet
+  if (m.fists && !m.beast && CBZ.verbs && CBZ.verbs.engaged && CBZ.verbs.engaged(m)) { m.speed = 0; m.pos.y = HOST.bodyY(m, m.pos.x, m.pos.z); if (m.tgt && !m.routed) stepFists(m, m.tgt, Math.hypot(m.tgt.pos.x - m.pos.x, m.tgt.pos.z - m.pos.z), sdt); return; }
 
   // ---- THE STRIKE BUBBLE. Inside claw range creature_combat owns the
   // whole beat — approach, facing, windup, the hit, the recover — through

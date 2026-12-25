@@ -229,6 +229,7 @@ function push2(m, o, k) {
   // the pass correcting an "overlap" that is the entire point of the move
   if (o._apeHeld || m._apeHeld || o._apeFlying || m._apeFlying) return;
   if (m._bx && o._bx && ((m._bx.grip && m._bx.grip.t === o) || (o._bx.grip && o._bx.grip.t === m))) return;   // one is on the other's back
+  if (!m.beast && !o.beast && CBZ.verbs && CBZ.verbs.locked && CBZ.verbs.locked(m, o)) return;                    // men with hold of each other (systems/wrestle.js)
   if (o._tossed || m._tossed) return;      // in a trunk, or in the air (flyStep)
   if (o.puppet || m.puppet) return;       // a rig that shows a row of the infantry core: the row places it
   // clearance is the PAIR's, not the species': a man by a man keeps the old
@@ -333,6 +334,7 @@ function unpin(m, o) {
   if (o.dead || o === m) return;
   if (m.vehicle || o.vehicle) return;      // pushVehicle already put him outside the hull
   if (m._bx && o._bx && ((m._bx.grip && m._bx.grip.t === o) || (o._bx.grip && o._bx.grip.t === m))) return;
+  if (!m.beast && !o.beast && CBZ.verbs && CBZ.verbs.locked && CBZ.verbs.locked(m, o)) return;
   if (o._tossed || m._tossed || o._apeHeld || m._apeHeld || o._apeFlying || m._apeFlying || o.puppet || m.puppet) return;
   // the PAIR's clearance and the PAIR's overlap line, exactly as push2 and
   // the probe read them — a lion pinned against a hangar is the same fault

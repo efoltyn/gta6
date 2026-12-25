@@ -10,8 +10,18 @@
    windup, swing — the same beat structure every brawler in the city fights
    with. It writes m.target for the footwork; "swing" is the one frame a blow
    lands, through the same funnel as a bullet. */
+/* WHAT A SOLDIER BRINGS TO A FIST FIGHT, once per man. He is not boxing: he
+   stands low and wide (ch.fightLow), takes hold of whoever he can reach
+   (grapple), and he is wearing a helmet and is not going to sleep off one jab
+   (chin: a clean hook on a fresh man rocks him, the second or third drops him). */
+function fistMan(m) {
+  m.grapple = m.beast ? 0 : 1;
+  if (m.char) m.char.fightLow = 1;
+  m.chin = 1.5 + 0.5 * lcg();
+}
 function stepFists(m, tgt, dist, sdt) {
   // a man in the ring round an animal is not trading blows with it: only the ones who have gone in are
+  if (m.grapple == null) fistMan(m);
   const mob = m.slot === "mob" ? m._mobSt : null;
   if (m.char) m.char.fightStance = mob === "ring" || mob === "out" ? true : m.char.fightStance;
   if (mob === "hold") { mobHold(m, tgt, sdt); return; }

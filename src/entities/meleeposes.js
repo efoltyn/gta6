@@ -392,7 +392,7 @@
     if (ch._mountK < 0.004 && !ch.mount) ch._mountK = 0;
     const mounted = ch._mountK > 0;
     const act = punching || kicking || ch.blockT > 0 || ch.blockK > 0 || dodging || (fs && fs.on) ||
-      (hr && hr.on) || ch.staggerT > 0 || mounted || !!(ch._mStep && ch._mStep.on);
+      (hr && hr.on) || ch.staggerT > 0 || mounted || !!(ch._mStep && ch._mStep.on) || !!ch.tie;
     let mStepOn = false;
     /* A MAN WHO IS NOT FIGHTING DOES NOT SQUARE UP TO BE HIT. A reaction or
        a step on a body with no guard up (a bystander shot in the street, a
@@ -404,7 +404,7 @@
        A passive body reacts from the pose it was already in: every channel
        below starts at its current value and the reaction adds deltas. */
     // (latched at rest, so a guard that drops still fades out of its stance)
-    const fighting = ch.fightStance || held || punching || kicking || ch.blockT > 0 || ch.blockK > 0 || dodging || mounted;
+    const fighting = ch.fightStance || held || punching || kicking || ch.blockT > 0 || ch.blockK > 0 || dodging || mounted || !!ch.tie;
     if (fighting) ch._mPas = false;
     else if (!(ch._mK > 0.01)) ch._mPas = true;
     const passive = !!ch._mPas;
@@ -492,6 +492,27 @@
     // (the same spots gait.js plants: STANCE there)
     leadF.set(lx * (D.hipX + 0.03), D.footY, 0.30);
     rearF.set(-lx * (D.hipX + 0.10), D.footY + 0.025, -0.30);
+    /* A MAN FIGHTING FOR HIS LIFE IS NOT BOXING (ch.fightLow, 0..1). A ring
+       stance is tall and narrow because there is a rule against everything
+       below the belt and nobody is trying to get hold of anybody. Men who are
+       (combatives films, wrestlers, knife men) get DOWN: hips a hand and a half
+       lower, feet wide, the trunk pitched over the lead knee with the chin
+       behind the shoulder, the hands out in front at chest height to catch,
+       parry and grab. The feet are gait.js's (restSpot reads the same number). */
+    const low = clamp01(ch.fightLow || 0);
+    if (low > 0) {
+      S.dl += (0.15 - 0.05 * gas) * low;
+      S.bx += 0.33 * low; S.nx -= 0.20 * low;
+      S.bz += 0.05 * Math.sin(ch.fightPh * 1.3) * low;
+      S.mX += 0.035 * Math.sin(ch.fightPh * 1.3) * low;          // weight from foot to foot
+      S.mZ += 0.03 * low;
+      const hx = 0.03 * Math.sin(ch.fightPh * 1.9), hy = 0.03 * Math.cos(ch.fightPh * 2.3);
+      leadW.x += lx * 0.09 * low; leadW.y -= (0.20 + hy) * low; leadW.z += (0.20 + hx) * low;
+      rearW.x -= lx * 0.05 * low; rearW.y -= (0.16 - hy) * low; rearW.z += (0.16 - hx) * low;
+      PL.x += 0.35 * low; PR.x -= 0.35 * low;
+      leadF.x += lx * 0.07 * low; leadF.z += 0.08 * low;
+      rearF.x -= lx * 0.09 * low; rearF.z -= 0.10 * low;
+    }
     if (lx > 0) ch._gHeel0 = 0.10; else ch._gHeel1 = 0.10;      // the rear heel is light
     QL.set(0.25, 0.1, 1); QR.set(-0.25, 0.1, 1);                 // knees track over the toes
     }
@@ -626,6 +647,8 @@
       if (u >= 1) { ms.on = false; FT[o] = F.x; FT[o + 1] = F.z; }
     }
     if (mounted) mountPose(ch, D, ch._mountK);
+    const tie = ch.tie, tieK = tie && tie.k > 0 ? tie.k : 0;
+    if (tieK > 0) tiePose(ch, D, tie, tieK);
 
     // ================= PUNCH ===============================================
     let aimSide = null;
@@ -899,8 +922,9 @@
 
     // arms: needs this frame's body matrix (the aim is a world point)
     b.updateWorldMatrix(true, false);
+    if (tieK > 0) tieArms(ch, D, tie, tieK);
     if (S._k) punchArms(ch, D);
-    if (kickK === "knee") {                                       // the collar tie: both hands on his neck, hauling down
+    if (kickK === "knee" && !(tieK > 0.3)) {                                       // the collar tie: both hands on his neck, hauling down
       aimLocal(ch, "head", "L", ch.kickAim || null, _A);
       WL.set(0.22, _A.y - 0.22 - 0.22 * ke, Math.max(D.faceZ + 0.30, _A.z - 0.30) - 0.08 * ke);
       WR.set(-0.22, WL.y, WL.z);
@@ -1193,6 +1217,58 @@
     _t.x = -(kx + 0.04); FR.lerp(_t, m);
     QL.lerp(_t2.set(0.55, -0.1, 1), m); QR.lerp(_t2.set(-0.55, -0.1, 1), m);
     }
+  }
+  /* ---- HOLD OF EACH OTHER (ch.tie, written by systems/wrestle.js) ---------
+     Two men chest to chest: one arm over his shoulder and round the back of
+     his neck, the other under his arm and up his back; heads past each other,
+     each man's on his own left; hips back, feet wide, both leaning the whole of
+     themselves in. tie = { foe (his rig), k (0..1 how far they have closed),
+     adv (-1..1: who is winning; the loser is bent and driven up onto his heels),
+     heave (0..1: a pull or a drive going through him now), hook (0..1: the leg
+     going behind his for the trip), shoot (0..1: down at his thighs instead) }. */
+  function tiePose(ch, D, T, k) {
+    const adv = T.adv || 0, hv = T.heave || 0, sh = T.shoot || 0, u = k * (1 - sh);
+    const sw = Math.sin((ch.fightPh || 0) * 3.1);
+    S.dl = lerp(S.dl, 0.17 + 0.05 * hv - 0.04 * adv, u);
+    S.bx = lerp(S.bx, 0.52 + 0.10 * adv + 0.12 * hv - (adv < 0 ? -0.16 * adv : 0), u);
+    S.by = lerp(S.by, 0.10 * sw + 0.22 * hv, u);
+    S.bz = lerp(S.bz, -0.17 + 0.05 * sw, u);
+    S.nx = lerp(S.nx, 0.10, u); S.ny = lerp(S.ny, 0.30, u);
+    S.mZ = lerp(S.mZ, -0.07 + 0.06 * hv, u);
+    S.mX = lerp(S.mX, 0.03 * sw, u);
+    if (T.hook > 0) {                                            // the leg goes behind his, the hips turn in
+      const h = T.hook;
+      S.by -= 0.45 * h; S.bx += 0.10 * h; S.legK = 1; S.mZ += 0.10 * h;
+      FR.x = lerp(FR.x, 0.16, h); FR.z = lerp(FR.z, 0.62, h); FR.y += 0.10 * Math.sin(Math.PI * h);
+      QR.set(-0.1, 0.3, 1);
+    }
+    if (sh > 0) {                                                 // the level change: head to his hip, trunk nearly flat
+      const s = sh * k;
+      S.dl = lerp(S.dl, 0.42, s); S.bx = lerp(S.bx, 1.02, s); S.by = lerp(S.by, 0, s); S.bz = lerp(S.bz, -0.10, s);
+      S.nx = lerp(S.nx, -0.42, s); S.ny = lerp(S.ny, 0, s); S.mZ = lerp(S.mZ, 0.10, s);
+      S.legK = 1;
+      FL.z = lerp(FL.z, 0.42, s); FR.z = lerp(FR.z, -0.46, s);
+    }
+  }
+  const _tw = new THREE.Vector3();
+  function tieArms(ch, D, T, k) {
+    const foe = T.foe;
+    if (!foe || !foe.body || !foe.parts) return;
+    const E = dims(foe), sh = T.shoot || 0, back = -E.torsoD * 0.5 - 0.02;
+    foe.body.updateWorldMatrix(true, false);
+    // (facing: his left is across from this man's right)
+    const reach = (x, y, z, W) => { _tw.set(x, y, z); foe.body.localToWorld(_tw); ch.body.worldToLocal(_tw); W.lerp(_tw, k); };
+    if (sh > 0.5) {
+      const P = foe.parts;
+      if (P.rl) { _tw.set(0.02, -E.g1 * 0.75, -E.legW * 0.6); P.rl.updateWorldMatrix(true, false); P.rl.localToWorld(_tw); ch.body.worldToLocal(_tw); WR.lerp(_tw, k); }
+      if (P.ll) { _tw.set(-0.02, -E.g1 * 0.75, -E.legW * 0.6); P.ll.updateWorldMatrix(true, false); P.ll.localToWorld(_tw); ch.body.worldToLocal(_tw); WL.lerp(_tw, k); }
+      PL.lerp(_t2.set(0.9, -0.3, 0), k); PR.lerp(_t2.set(-0.9, -0.3, 0), k);
+      return;
+    }
+    const pull = 0.05 * (T.heave || 0);
+    reach(0.02, E.shY + 0.05 - pull, back + 0.02, WR);           // over his left shoulder, on the back of the neck
+    reach(-E.torsoW * 0.30, E.shY - 0.34 + pull, back, WL);      // under his right arm, flat on the shoulder blade
+    PR.lerp(_t2.set(-0.9, 0.25, -0.1), k); PL.lerp(_t2.set(0.9, -0.55, -0.1), k);
   }
   // the other hand on a ground strike: posted on his chest, pinning him
   function postHand(ch, D, side, aim, d) {
@@ -1783,6 +1859,30 @@
       if (L.ra) L.ra.rotation.x = lerp(L.ra.rotation.x, -2.1, cover);
     }
   }
+  /* HIS HANDS ON THE MAN KNEELING ON HIM: the heel of one in his face and
+     jaw, the other hauling at the arm that is hitting him; they come back over
+     his own face for the beat after a blow lands (groundHit's cover). */
+  function underArms(ch, un, falling) {
+    const R = un.foe;
+    if (!R || !R.body || !R.head) return;
+    const g = ch.gHit, cov = g && g.on ? 1 - sstep(0.35, 0.75, g.t) : 0;
+    const k = un.k * (1 - 0.85 * cov), D = dims(ch), b = ch.body;
+    if (k < 0.02) return;
+    b.updateWorldMatrix(true, false); R.head.updateWorldMatrix(true, false);
+    const E = dims(R), wob = 0.05 * Math.sin(un.t * 7.1);
+    if (falling) {                                                // both hands full of the man who is taking him down
+      R.body.updateWorldMatrix(true, false);
+      _t.set(-E.shX * 0.7, E.shY + 0.02, 0.05); R.body.localToWorld(_t); b.worldToLocal(_t); _t2.set(0.8, -0.6, 0); solveArm(ch, "L", _t, _t2, 0, 0.05, k, null);
+      _t.set(E.shX * 0.8, E.shY - 0.16, 0.02); R.body.localToWorld(_t); b.worldToLocal(_t); _t2.set(-0.8, -0.6, 0); solveArm(ch, "R", _t, _t2, 0, 0.05, k, null);
+      return;
+    }
+    _t.set(0.02 + wob, -0.24 * E.hs, 0.34 * E.hs); R.head.localToWorld(_t); b.worldToLocal(_t);
+    _t2.set(0.5, -0.8, 0.2); solveArm(ch, "L", _t, _t2, 0, 0.08, k, null);
+    const low = R.low && (R.punchArm === "l" ? R.low.la : R.low.ra);
+    if (low) { low.updateWorldMatrix(true, false); _t.set(0, -0.12, 0.05); low.localToWorld(_t); b.worldToLocal(_t); }
+    else _t.set(-0.25, D.shY, 0.6);
+    _t2.set(-0.5, -0.8, 0.2); solveArm(ch, "R", _t, _t2, 0, 0.08, k, null);
+  }
   MP.groundHit = function (ch, lx, amt, trunk) {
     let g = ch.gHit;
     if (!g) g = ch.gHit = { on: false, t: 0, lx: 0, amt: 1, trunk: false };
@@ -2178,6 +2278,19 @@
           ch._gFeetNow = true;
         }
       }
+      const un = ch.under;
+      if (un) {                                                   // (a rider on him: systems/wrestle.js)
+        un.t += mdt;
+        un.k = damp(un.k, un.on && f.on && f.phase !== "getup" && !f.ko ? 1 : 0, 9, mdt);
+        un.buck = Math.max(0, un.buck - mdt * 2.6);
+        if (un.k > 0.01 && f.phase === "down") {
+          const b = Math.sin(Math.PI * clamp01(un.buck)), wr = Math.sin(un.t * 5.3) * un.k;
+          OUT[0] -= 0.15 * b; OUT[2] += 0.10 * b;                 // the hips drive up off the floor under the man
+          OUT[3] += 0.12 * wr; OUT[4] += 0.07 * wr;               // squirming
+          OUT[5] += 0.30 * un.k; OUT[6] += 0.25 * wr;
+          for (let o = 8; o < 14; o += 3) { const g = un.k * (0.55 + 0.35 * b + (o === 8 ? 0.2 : -0.2) * Math.sin(un.t * 3.1)); OUT[o] -= 0.75 * g; OUT[o + 2] += 1.5 * g; }   // knees up, heels digging
+        }
+      }
       if (f.on || w > 0) writePose(ch, OUT, f.on ? w : 0);
       if (f.on && f.phase !== "getup") (f.shown || (f.shown = new Float32Array(CH))).set(OUT);     // the pose he has got to (the limp on top fades by itself)
       if (!f.on) { setModel(ch, 0, 0, 0, 0); }
@@ -2185,6 +2298,7 @@
       // top of it is too, and nothing winds up
       if (f.on) limp(ch, f, mdt);
       if (f.on && f.phase === "down") { groundHit(ch, f, mdt); dragPose(ch, f, mdt); }
+      if (f.on && un && un.k > 0.01 && f.phase !== "getup") underArms(ch, un, f.phase === "fall");
     } else if (ch._limp && ch._limp.init) ch._limp.init = false;
 
     // ---- HEAD SNAP: additive, backed out next frame by MP.strike ----

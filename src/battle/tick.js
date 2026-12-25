@@ -248,7 +248,8 @@ function animFrame(dt, realDt) {
     }
     const engaged = m.tgt && !m.tgt.dead && m.sees;
     if (engaged && d2 < 190 * 190) {
-      if (m.fists) {
+      if (m.fists && (knockedDown(m) || (CBZ.verbs && CBZ.verbs.engaged && CBZ.verbs.engaged(m)))) m.yaw = m.group.rotation.y;      // (the hold has him; and a man on the floor lies as he fell)
+      else if (m.fists) {
         // a brawler squares up by turning his whole body — there is no
         // weapon arm for actorAimAt to lay on the line
         const want = Math.atan2(m.tgt.pos.x - m.pos.x, m.tgt.pos.z - m.pos.z);

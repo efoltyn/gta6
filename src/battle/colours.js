@@ -158,6 +158,26 @@ COLOURS.frame = function (dt) {
       g.rotation.set(0, b.downYaw, -e * 1.45);
       continue;
     }
+    /* WHEN IT COMES TO HANDS THE COLOURS GO IN THE GROUND. A man does not
+       wrestle with four metres of pole strapped up his back (it stayed on him
+       through every punch, and stood up out of him where he lay). As he closes
+       he drives it in beside him, a few degrees off plumb, and it flies there
+       until he is out of the fight and walks back for it. */
+    const foe = m && m.fists && m.tgt && !m.tgt.dead && !m.fled ? Math.hypot(m.tgt.pos.x - x, m.tgt.pos.z - z) : 1e9;
+    if (foe < 5 || (b.plant && (foe < 12 || Math.hypot(b.plant.x - x, b.plant.z - z) > 2.2))) {
+      if (!b.plant) {
+        const px = x - Math.sin(h) * 0.7 + Math.cos(h) * 0.45, pz = z - Math.cos(h) * 0.7 - Math.sin(h) * 0.45;
+        b.plant = { x: px, z: pz, y: MAP.groundAt(px, pz) - 0.35, rx: (k % 3 - 1) * 0.06, rz: 0.05 + (k % 2) * 0.05, t: 0 };
+        b.pq = g.quaternion.clone(); b.pp = g.position.clone();
+      }
+      const L = b.plant; L.t = Math.min(1, L.t + dt * 2.8);
+      const e = L.t * L.t * (3 - 2 * L.t);
+      g.rotation.set(L.rx, windYaw, L.rz, "YXZ");
+      if (e < 1) { const q = g.quaternion.clone(); g.quaternion.copy(b.pq).slerp(q, e); }
+      g.position.set(L.x, L.y, L.z).lerp(b.pp, 1 - e);
+      continue;
+    }
+    b.plant = null;
     // strapped up his back: track live body posture (stand, sprint, crouch, prone)
     const fx = Math.sin(h), fz = Math.cos(h);
     const ch = m && m.char;

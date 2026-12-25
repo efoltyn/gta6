@@ -604,8 +604,9 @@
     const st = G.moving ? 0 : (ch._gSt || 0);
     if (st) {
       const lead = SIDE[i] === st;
-      _rs.lat = SIDE[i] * (g.hipX + (lead ? 0.03 : 0.10)) * g.s;
-      _rs.fore = (lead ? 0.30 : -0.30) * g.s;
+      const low = ch.fightLow || 0;                      // (the wide, low base: meleeposes.js stance)
+      _rs.lat = SIDE[i] * (g.hipX + (lead ? 0.03 + 0.07 * low : 0.10 + 0.09 * low)) * g.s;
+      _rs.fore = (lead ? 0.30 + 0.08 * low : -0.30 - 0.10 * low) * g.s;
       _rs.toe = SIDE[i] * (lead ? 0.12 : 0.50);
     } else {
       _rs.lat = SIDE[i] * neutralLat(ch, G, g); _rs.fore = 0; _rs.toe = SIDE[i] * TOE_OUT;
