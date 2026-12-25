@@ -533,7 +533,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- 1. core engine -->
 <script src="src/core/scene.js?v=big1224"></script>
 <script src="src/core/prisonlazy.js?v=rel801224+wall6"></script>
-<script src="src/core/renderer.js?v=book3+blood1224+fogv+book1224b"></script>
+<script src="src/core/renderer.js?v=crowds5+blood1224+fogv+book1224b"></script>
 <!-- A phone is sent only what its lens holds (after the renderer, whose frame it stands round) -->
 <script src="src/core/drawpack.js?v=perf1224z"></script>
 <script src="src/core/heldpack.js?v=perf1224y"></script>
@@ -563,7 +563,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- A ROOM UNDER AN INTACT STREET: a hole with a lid on it. -->
 <!-- A TUNNEL IS A HOLE LYING DOWN: a swept carving with its lid intact. -->
 <!-- GROUND YOU CAN TAKE AWAY A BUCKET AT A TIME (bare ground only). -->
-<script src="src/core/lights.js?v=r28d"></script>
+<script src="src/core/lights.js?v=crowds5"></script>
 <script src="src/core/sky.js?v=dark1222e"></script>
 <script src="src/core/daynight.js?v=clock1224+dark1222a"></script>
 <script src="src/core/clockface.js?v=perf1224w"></script>
@@ -755,7 +755,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/command.js?v=answers1224"></script>
 
 <!-- 4. systems — economy/quests load before actors that reference them -->
-<script src="src/systems/audio.js?v=net1+net1224"></script>
+<script src="src/systems/audio.js?v=crowds5+net1224"></script>
 <script src="src/systems/carsound.js?v=perf1224b"></script>
 <!-- Generator, hydraulics, a truck idling, a launch near and far (systems/heavyvoice.js) -->
 <script src="src/systems/heavyvoice.js?v=base1224"></script>
@@ -994,7 +994,7 @@ document.body.appendChild(b);}}catch(e){}})();
      thread cannot repaint during that). Must load BEFORE state.js, which
      shows it, and before the city modules that call CBZ.bootStep(). -->
 <script src="src/systems/bootprogress.js?v=perf1222x"></script>
-<script src="src/systems/state.js?v=net1+net1224"></script>
+<script src="src/systems/state.js?v=crowds5+net1224"></script>
 <!-- AN APP GETS INTERRUPTED AND A TAB DOES NOT. WKWebView drops the WebGL
      context under memory pressure and hands it back later; three.js rebuilds
      its own GL resources, but nothing told the GAME, so a hundred survivors
@@ -2683,7 +2683,7 @@ document.body.appendChild(b);}}catch(e){}})();
 
 <!-- 4b. game packages: engine registry first, then each packaged venue game
      (after every city system they facade: interactions, worldmap, economy) -->
-<script src="src/core/packages.js?v=net1&frontier1220+net1224"></script>
+<script src="src/core/packages.js?v=crowds5&frontier1220+net1224"></script>
 <!-- games/warband.js DELETED 2026-07-29. OWNER: "the whole war band code — it
      was a dumb idea, but it's really what this whole game's point is: get
      enough people recruited, or get enough money, or enough guns, or somehow
@@ -2697,7 +2697,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/prison_bridge.js"></script>
 
 <!-- 5. quality + loop + boot -->
-<script src="src/core/quality.js?v=slices1+hd1220+slice1224"></script>
+<script src="src/core/quality.js?v=crowds5+hd1220+slice1224"></script>
 
 <!-- REAL BOATS. Four hulls with real numbers replace one mesh wearing three
      name aliases: a 4.5m RIB, the 6.2m runabout (mesh untouched — zero art
@@ -2770,7 +2770,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- whole-building frustum hide before every draw (exact: view frustum + sun shadow frustum); also owns CBZ.subtreeSphere, which city/cctv.js's feed scope reuses -->
 <script src="src/core/viewscope.js?v=perf1224x+regbag1208+mem1220l"></script>
 <script src="src/core/staticfreeze.js?v=r36a+lazyint1220"></script>
-<script src="src/systems/settings.js?v=net1+debug1212+net1224"></script>
+<script src="src/systems/settings.js?v=crowds5+debug1212+net1224"></script>
 <!-- Settings -> Debug: red text over people saying which code branch and which updater is moving each body part -->
 <script src="src/systems/debugview.js?v=debug1212"></script>
 <script src="src/core/batch.js?v=build1+lazyint1220+runs1220b+mem1220d+mem1220e+mem1220g+mem1220k+shell1222+jail4+pieces1"></script>
@@ -2779,8 +2779,8 @@ document.body.appendChild(b);}}catch(e){}})();
      CBZ.onQualityChange) AND after core/batch.js — it wraps CBZ.batchStaticUnder
      and registers its own window-load handler SECOND, so the static merge has
      finished before it promotes materials. -->
-<script src="src/core/gfx.js?v=perf1224g"></script>
-<script src="src/core/loop.js?v=net1+hd1220+mem1220i+mem1220j+net1224"></script>
+<script src="src/core/gfx.js?v=crowds5"></script>
+<script src="src/core/loop.js?v=crowds5+hd1220+mem1220i+mem1220j+net1224"></script>
 <script src="src/frontier/world.js?v=juniper1224+sea1224d&frontier1220+front1221+mtn1221+fc1221-feet+dawn1224+jun1224"></script>
 <script src="src/frontier/far_roads.js?v=lands1224"></script>
 <script src="src/frontier/land.js?v=spikes3+sea1224d+jail4+ends1224+sl1"></script>

@@ -480,17 +480,36 @@
      Asked ten times a second, eased every frame: walking out of a lit town is
      a minute of road, not a switch. */
   const want = { town: 0, room: 0, lit: 0 };
+  /* BY DAY: is the eye under a roof? The open day's sun and shade (core/lights.js cityDay) are not a room's:
+     indoors its light is what it was. Eased as an eye gets used to it, out of the door or in. */
+  const DAY = { t: 0, on: 0, seen: false, you: { x: 0, y: 0, z: 0, x0: 0, x1: 0, z0: 0, z1: 0, lid: 0 } };
+  function byDay(pl, dt) {
+    if (!city()) { pl.inside = 0; DAY.seen = false; return; }
+    const P = CBZ.player && CBZ.player.pos, C = CBZ.camera && CBZ.camera.position; if (!P || !C) return;
+    dt = dt > 0 ? Math.min(dt, 0.25) : 0;
+    if ((DAY.t -= dt) <= 0 || !DAY.seen) {
+      DAY.t = 0.33;
+      // the eye on foot is the body's; a lens off on its own is where the lens is
+      const far = Math.abs(P.x - C.x) + Math.abs(P.z - C.z) > 60, x = far ? C.x : P.x, z = far ? C.z : P.z, y = far ? C.y - 1.5 : P.y;
+      const out = !far && (CBZ.player.driving || CBZ.player._aircraft);
+      DAY.on = houseAt(x, z, y) || !out && !far && enclosed(x, y, z, DAY.you) ? 1 : 0;
+    }
+    pl.inside += (DAY.on - pl.inside) * (DAY.seen ? Math.min(1, dt * 5) : 1); if (Math.abs(DAY.on - pl.inside) < 0.02) pl.inside = DAY.on;
+    DAY.seen = true;
+  }
   let askT = 0, roomT = 0;
   if (rig && rig.place && CBZ.onAlways) CBZ.onAlways(1.9, function (dt) {
     const pl = rig.place;
     if (!city() || !(rig.nightWeight(+CBZ.sunHeight || 0) > 0 || (CBZ.nightAmount || 0) > 0.05)) {
       if (pl.town || pl.room || pl.lit) pl.town = pl.room = pl.lit = 0;
+      byDay(pl, dt);
       askT = 0; pl.roof = 0; pl.peek = pl.peeks = null; YOU.in = false; HERE.r = HERE.f = null; HERE.on = true; NS.unlit = 0;
       return;
     }
     const P = CBZ.player && CBZ.player.pos, C = CBZ.camera && CBZ.camera.position;
     if (!P || !C) return;
     dt = dt > 0 ? Math.min(dt, 0.25) : 0;
+    if (+CBZ.sunHeight > 0) byDay(pl, dt);          // (the last of the sun is still the day's balance)
     const first = askT === 0;
     askT -= dt; roomT -= dt;
     if (roomT <= 0) {
