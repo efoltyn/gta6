@@ -1501,8 +1501,10 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/airfight.js?v=away1222a"></script>
 <!-- city/airbreak.js: how any aircraft is hurt, cut at its seams into its own pieces, and how the wreck falls and lies.
      Before airwound.js, aircraft.js and playeraircraft.js, which call it when something is hit. -->
-<script src="src/city/airbreak.js?v=brk1224+brk2"></script>
-<script src="src/city/airwound.js?v=crash1224+brk1224+brk2"></script>
+<!-- city/airfire.js: the fuel, dust, paper and standing smoke of an aircraft that ends (before airbreak.js) -->
+<script src="src/city/airfire.js?v=q1"></script>
+<script src="src/city/airbreak.js?v=air2+brk2+q1"></script>
+<script src="src/city/airwound.js?v=crash1224+brk1224+brk2+q1"></script>
 <script src="src/city/airpilot.js?v=fight1222a"></script>
 <script src="src/city/roadsense.js?v=r40a"></script>
 <script src="src/city/carparts.js?v=r42a"></script>
@@ -1548,7 +1550,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/carlod.js?v=r55b"></script>
 <script src="src/city/vehicles.js?v=perf1224w+jail4"></script>
 <script src="src/city/carinstances.js?v=perf1224r+nat3+front1221"></script>
-<script src="src/city/playeraircraft.js?v=crash1224+r42a+bang1222a+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i+front1221+fly1221+ditch1221e+jail5+low1+wall6+brk1224+brk2"></script>
+<script src="src/city/playeraircraft.js?v=air2+r42a+bang1222a+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i+front1221+fly1221+ditch1221e+jail5+low1+wall6+brk1224+brk2+q1"></script>
 <!-- COCKPIT: diegetic aircraft interiors. Airframes author ZERO lines — the
      spec generator derives ~40 numbers from what already exists, taking the
      eye point from geometry the artists already placed (the modelled captain's
@@ -1570,7 +1572,7 @@ document.body.appendChild(b);}}catch(e){}})();
      is priced through CBZ.detonate so it damages buildings like any other
      impact of that mass and speed. After playeraircraft.js (uses the exported
      setCraftRotation) and after cockpit_view.js. Revert: ?cfg_BAILOUT=0. -->
-<script src="src/city/bailout.js?v=crash1224+ditch1221b+brk1224+brk2"></script>
+<script src="src/city/bailout.js?v=air2+ditch1221b+brk1224+brk2+q1"></script>
 <!-- elevator-grammar boarding doors for every flyable aircraft: the door
      visibly opens, you walk in through the opening, it closes, THEN flight
      control hands over (and the reverse on exit). Wired behind the existing
@@ -1672,7 +1674,7 @@ document.body.appendChild(b);}}catch(e){}})();
      was deleted and migrated onto this file — WITHOUT THIS TAG the survival
      tornado is a silent no-op. Only needs config.js; no other ordering. -->
 <script src="src/systems/tornado.js?v=fx1121+dc1206+real78768a"></script>
-<script src="src/city/aircraftimpact.js?v=crash1224+rubblephys1214+fix1214+impact1220+mem1220e+mem1220i+ditch1221+brk1224"></script>
+<script src="src/city/aircraftimpact.js?v=air2+rubblephys1214+fix1214+impact1220+mem1220e+mem1220i+ditch1221+brk1224+q1"></script>
 <script src="src/city/metro_promote.js?v=r24b+bld1122g+l3d3m"></script>
 <script src="src/city/house_metro.js?v=r42a+l3d3m"></script>
 <script src="src/city/metro_walkin.js?v=r41a"></script>
