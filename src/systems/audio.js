@@ -1543,7 +1543,7 @@
     try {
       const gain = ctx.createGain();
       gain.gain.value = v / .84;
-      gain.connect(opts.output);
+      gain.connect(loopBus);
       stream = ctx.createMediaElementSource(el);
       stream.connect(gain);
     } catch (_) { el.volume = Math.max(0, Math.min(1, v)); }
