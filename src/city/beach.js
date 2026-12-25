@@ -842,8 +842,21 @@
          hands back a REAL group of the same geometry and material, pivoted
          at the trunk's middle so it tumbles like a tree. */
       const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+      const _lt = new THREE.Matrix4(), _lr = new THREE.Matrix4(), _lb = new THREE.Matrix4(), _la = new THREE.Vector3();
       palmField = {
         list: palms,
+        /* A PALM BENDS: over by a (radians) towards (dx, dz), about its foot, the
+           crown a little farther than the stem. 0 puts it back as it was built. */
+        bend(i, dx, dz, a) {
+          const p = palms[i]; if (!p || p._taken || !pools[p.pool]) return;
+          const pool = pools[p.pool], M = p._stand || (p._stand = palmMatrices(p, pool.tg)), l = Math.hypot(dx, dz) || 1;
+          _la.set(dz / l, 0, -dx / l); _lt.makeTranslation(p.x, p.y, p.z); _lb.makeTranslation(-p.x, -p.y, -p.z); _lr.makeRotationAxis(_la, a); _lt.multiply(_lr).multiply(_lb);
+          pool.t.setMatrixAt(p.slot, _lr.multiplyMatrices(_lt, M.trunk));
+          _lr.multiplyMatrices(_lt, M.crown); const x = _lr.elements[12], y = _lr.elements[13], z = _lr.elements[14];
+          _lb.makeRotationAxis(_la, a * 0.5); _lr.setPosition(0, 0, 0); _lr.premultiply(_lb); _lr.setPosition(x, y, z);
+          pool.c.setMatrixAt(p.slot, _lr);
+          pool.t.instanceMatrix.needsUpdate = pool.c.instanceMatrix.needsUpdate = true;
+        },
         take(i) {
           const p = palms[i];
           if (!p || p._taken || !pools[p.pool]) return null;

@@ -49,7 +49,7 @@ export default async function (t) {
         kinds.push('whitewater');
       }
     }
-    if (CBZ.tsuSheet) { add(CBZ.tsuSheet.material()); add(CBZ.tsuSheet.mudMaterial()); kinds.push('flood', 'flood-mud'); }
+    if (CBZ.tsuSheet) { add(CBZ.tsuSheet.material()); add(CBZ.tsuSheet.mudMaterial()); add(CBZ.tsuSheet.markMaterial()); kinds.push('flood', 'flood-mud'); }
     if (CBZ.waterPoolMaterial) { add(CBZ.waterPoolMaterial()); kinds.push('pool'); }
     if (CBZ.waterCausticMaterial) { add(CBZ.waterCausticMaterial(new THREE.MeshLambertMaterial({ color: 0xc2b280 }))); kinds.push('caustic'); }
     scene.add(extra);
