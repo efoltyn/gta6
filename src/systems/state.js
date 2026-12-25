@@ -637,7 +637,7 @@
     if (room && !MB.it && !(CBZ.city && CBZ.city.built) && CBZ.modes.city.early) MB.it = CBZ.modes.city.early();
     if (MB.it) yield* menuRest(); else menuFree();
     if (room) {
-      for (const t = performance.now(); CBZ.net.joining && performance.now() - t < 20000;) yield;
+      for (const t = performance.now(); (CBZ.net.joining || !saveIn) && performance.now() - t < 20000;) yield;
       if (!CBZ.net.active) { MB.state = "built"; setTimeout(menuTurn, 500); return; }
     }
     // Release title keyart bitmaps BEFORE buildCity/resetGame peak on mobile
@@ -835,6 +835,7 @@
        of a second the browser has its turn (the card moves where no worker draws it, a
        touch is answered); the game's own loop stands still between them (core/loop.js
        loopHold: nothing walks through half a world). */
+    const slice = CBZ.net && CBZ.net.joining && !CBZ.isMobileDevice ? 200 : 66;      // (into a room, on a computer: fewer stops)
     const run = function () {
       if (!work.steps) { try { work(); } finally { built(); } return; }
       const it = work.steps(), door = typeof MessageChannel === "function" ? new MessageChannel() : null;
@@ -842,7 +843,7 @@
       const over = function () { CBZ.loopHold = false; if (door) door.port1.close(); built(); };
       const turn = function () {
         const t0 = performance.now();
-        try { do { if (it.next().done) { over(); return; } } while (performance.now() - t0 < 66); }
+        try { do { if (it.next().done) { over(); return; } } while (performance.now() - t0 < slice); }
         catch (e) { over(); throw e; }
         again();
       };
@@ -974,8 +975,12 @@
   // during boot still can't build a half-registered world.
   function startRunPresented() { startPresented(g.mode, startRun); }
   // into a room (net/netui.js), from whatever game stands on this page
-  CBZ.enterRoom = function () { startPresented("city", CBZ.steps(function* () { if (g.mode !== "city") yield* setMode.steps("city"); yield* startRun.steps(); })); };
-  function startPresented(mode, run) {
+  /* (somebody waits there: neither the shipped ground nor the save is waited for before the
+     building begins. The ground is used if it comes in time, the save is in before he is put
+     into the world: startRun) */
+  let saveIn = true;
+  CBZ.enterRoom = function () { startPresented("city", CBZ.steps(function* () { if (g.mode !== "city") yield* setMode.steps("city"); yield* startRun.steps(); }), true); };
+  function startPresented(mode, run, now) {
     if (!CBZ.bootComplete || bootBusy) return;
     // THE PERMISSIONS ARE TAKEN INSIDE THE TAP. Everything below defers the
     // start (two frames for the meter, the save store, a 30 s build), and
@@ -995,6 +1000,10 @@
     // one synchronous task and a file that lands after it starts cannot help.
     if ((mode === "city" || mode === "archipelago") && CBZ.cityWorldStoreReady) {
       bootBusy = true;
+      if (now && bootMeterOn()) {
+        saveIn = false; const got = function () { saveIn = true; }; CBZ.cityWorldStoreReady(6000).then(got, got);
+        present(mode, false, run); return;
+      }
       const bakes = mode === "city" ? cityBakesGate() : null;
       Promise.all([CBZ.cityWorldStoreReady(6000), bootMeterOn() ? null : bakes]).then(function () {
         bootBusy = false;
