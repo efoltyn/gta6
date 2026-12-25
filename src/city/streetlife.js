@@ -83,7 +83,7 @@
         desktop 1600 / 40 / 240 m,  tablet 700 / 32 / 170 m,  phone 260 / 14 / 120 m
       (CONFIG.STREET_ROWS, STREET_RIGS, STREET_RADIUS, STREET_DENSITY
       override). Instancing only: the whole street is one crowdgpu layer
-      (2 bodies x 2 mesh LODs + 1 impostor = 5 draw calls).
+      (2 bodies x 5 tiers, those that somebody is in).
 
    DAMAGE is the store's: a bomb, a round, a car, a collapse hits a row
    through CBZ.crowds; the dead are counted for the news there. A child row
@@ -994,7 +994,6 @@
     const C = CBZ.crowdGPU; if (C && C.bake && C.bake.steps) yield* C.bake.steps();
     clips();
   });
-  if (CBZ.beforePlay) CBZ.beforePlay(function () { const C = CBZ.crowdGPU; if (CL && C && C.atlas) C.atlas(); });
   // standing clips: 0 idle, 1 talk, 2 phone, 3 smoke, 4 sit
   const STAND_CLIP = ["idle", "talk", "phone", "smoke", "sit"];
   /* ..and whoever is not doing any of that stands his own way (entities/poses.js
@@ -1991,7 +1990,7 @@
     const ms = members(g, _ms);
     // panic: a member the store set running (a shot, a blast, a car) runs the group
     let panicR = -1;
-    for (const r of ms) if (S.panicT[r] > 0 && S.life[r] === ST.ALIVE) { panicR = r; break; }
+    for (const r of ms) if (S.panicT[r] > 0 && S.life[r] === ST.ALIVE && ST.clock() >= S.reactT[r]) { panicR = r; break; }
     if (panicR >= 0 && gMode[g] !== MODE.FLEE) startFlee(g, S.fleeX[panicR], S.fleeZ[panicR]);
     if (gFileT[g] > 0) gFileT[g] -= dt;
     gCur[g] += (gSpd[g] - gCur[g]) * Math.min(1, dt * 1.5);

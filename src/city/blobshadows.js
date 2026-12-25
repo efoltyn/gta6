@@ -59,6 +59,19 @@
     return CBZ._blobShadowMat;
   };
 
+  /* blobCast(out): WHERE THE SUN DRAWS IT. Without a shadow map (the light settings, most phones) a round dark spot stood
+     under everybody at every hour, and a crowd looked pasted on. With one it stays that; without, the dark is drawn out away
+     from the sun: out.x, out.y the way it falls (world x, z), out.z how far (m; 0 = straight down). One rule for the whole
+     bodies here and for the crowd's (entities/crowdgpu.js). */
+  CBZ.blobCast = function (out) {
+    const s = CBZ.sun, t = s && s.target, k = 1 - (CBZ.nightAmount || 0); out.x = 0; out.y = 1; out.z = 0;
+    if (!s || s.castShadow || !t || !(k > 0.3)) return out;
+    const dx = t.position.x - s.position.x, dy = s.position.y - t.position.y, dz = t.position.z - s.position.z, h = Math.hypot(dx, dz);
+    if (!(dy > 1) || h < 1e-3) return out;
+    out.x = dx / h; out.y = dz / h; out.z = Math.min(1.7, 1.25 * h / dy) * (k - 0.3) / 0.7; return out;
+  };
+  const _cast = { x: 0, y: 1, z: 0 };
+
   const CAP = 120;                       // hard ceiling on pooled blobs (≈ rigs+cars ever inside the gate)
   const GATE2 = 45 * 45;                 // acquire inside 45u — past that a blob is sub-pixel
   const DROP2 = 52 * 52;                 // release past 52u (hysteresis: no boundary flicker)
@@ -219,7 +232,7 @@
   // every held slot recomposes its quad each frame (position/yaw/scale only —
   // one Object3D compose per slot, the same cost peds/cars already pay per part).
   function updateSlots(ppx, ppz) {
-    _blobFrame++;
+    _blobFrame++; CBZ.blobCast(_cast);
     for (let s = 0; s < CAP; s++) {
       const o = owner[s]; if (!o) continue;
       if (kind[s] === 2 ? !carAlive(o) : !pedAlive(o)) { release(s); continue; }
@@ -241,7 +254,7 @@
         const airScale = lift > 0.25 ? Math.max(0.25, 1 - (lift - 0.25) / 4.25) : 1;
         const dims = o.dims;
         setOrientedBlob(
-          x, surfY + 0.012, z, o.group.rotation.y || 0,
+          x, surfY + 0.045, z, o.group.rotation.y || 0,
           ((dims && dims.width) || 2.2) * 1.06 * airScale,
           ((dims && dims.length) || 4.5) * 1.02 * airScale,
           oy
@@ -264,7 +277,7 @@
         o.char.fall.variant !== "kneel" && o.char.fall.variant !== "liver");
       const isLying = !!(o.dead || o.ko > 0 || isPropLie || fallDown || (o._bf && o._bf.on));
 
-      let yaw = 0, sx = 0.82, sy = 0.78, gyOff = 0.009;
+      let yaw = 0, sx = 0.82, sy = 0.78, gyOff = 0.045;      // (a road is drawn some centimetres over the floor: at one centimetre nobody on tarmac had any dark under him)
       if (isLying) {
         const ca = lyingCenterAxis(o);
         x = ca.x; z = ca.z; yaw = ca.yaw;
@@ -300,6 +313,7 @@
         // Standing / walking ped: tight contact shadow directly under the feet
         const ss = (0.82 + Math.min(1, (o.speed || 0) * 0.15) * 0.12) * airScale;
         sx = ss; sy = ss * 0.94;
+        if (_cast.z > 0.01 && lift < 0.25) { sy += _cast.z; yaw = Math.atan2(_cast.x, _cast.y); x += _cast.x * _cast.z * 0.5; z += _cast.y * _cast.z * 0.5; }
       }
       setOrientedBlob(x, surfY + gyOff, z, yaw, sx, sy, oy);
       mesh.setMatrixAt(s, dum.matrix);
