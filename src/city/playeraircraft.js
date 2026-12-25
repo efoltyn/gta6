@@ -2777,6 +2777,7 @@
     // a ditching is a splash, not a fireball: no strike, no blast, and the
     // impact tracker is told so (its safety net would price one regardless)
     if (water === "ditch" && AI && AI.spare) { try { AI.spare(craft); } catch (e) {} }
+    if (water === "ditch" && CBZ.airFire && craft.kind !== "heli") { const w = airframeDims(craft), h = Math.hypot(preVx, preVz) || 1; CBZ.airFire.water({ x: x, z: z, dx: preVx / h, dz: preVz / h, v: impactSpeed, sink: -preVy, span: w.span, cls: w.length > 24 ? "airliner" : w.length > 12 ? "jet" : "small", soft: true }); }
     if (water === "ditch" && CBZ.airBreak) { try { CBZ.airBreak.crash(craft.group, { x: x, y: y, z: z, vx: preVx, vy: preVy, vz: preVz, kind: "ditch", yaw: craft.modelYawOffset, byPlayer: true }); } catch (e) {} }
     if (water !== "ditch" && AI && CBZ.cityAircraftStrike) {
       try {
