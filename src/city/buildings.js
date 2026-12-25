@@ -5317,6 +5317,8 @@
       const wasOpen = dr.open;
       const playerNear = playerAtDoor(dr);
       const near = doorOccupied(dr, true);
+      // you walk at a door you have no key to: it is tried, and it is locked
+      if (playerNear && dr.home && !dr.open && dr.t <= 0 && dr.pivot && dr._playerLock && CBZ.bodyDoors && CBZ.bodyDoors.rattle && Math.hypot(CBZ.player.moveX || 0, CBZ.player.moveZ || 0) > 0.4 && dr._playerLock(dr)) CBZ.bodyDoors.rattle(dr, CBZ.player, null, dr.wx, dr.wz);
       /* A HOUSE'S DOOR STAYS WHERE YOU LEAVE IT (the Natural Disaster island's
          rule: nothing closes a door but a person). Walk into it and it is
          shoved open and stays open; E at it shuts it (city/house_plan.js's
@@ -5358,7 +5360,8 @@
           if (lim == null) dr._who = null; else target = Math.max(dr.t, lim);
         }
         const BD = CBZ.bodyDoors;
-        if (BD && BD.swing) BD.swing(dr, target, dt, !!dr._who, dr.open && playerNear ? 1.2 + (CBZ.player.speed || 0) * 0.9 : 0);
+        if (dr.sliding && BD && BD.slide) BD.slide(dr, target, dt);
+        else if (BD && BD.swing) BD.swing(dr, target, dt, !!dr._who, dr.open && playerNear ? 1.2 + (CBZ.player.speed || 0) * 0.9 : 0);
         else dr.t += (target - dr.t) * Math.min(1, dt * 6.5);
         if (Math.abs(dr.t - target) < 0.01 && !(target === 1 && Math.abs(dr.tv || 0) > 0.12)) dr.t = target;
         if (!dr.open && dr.t <= 0) { playPhysicalDoor(dr, false, !!dr.playerSoundCycle); dr.playerSoundCycle = false; }

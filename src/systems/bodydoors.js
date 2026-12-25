@@ -143,6 +143,7 @@
     const rid = (col._bd && col._bd.rec && (col._bd.rec.id || col._bd.rec.label)) || "?";
     if (REFUSED_AT.size < 64 || REFUSED_AT.has(rid)) REFUSED_AT.set(rid, (REFUSED_AT.get(rid) | 0) + 1);
     if (actor) actor._doorDenied = col;
+    if (actor && col._bd && col._bd.p.rattle && walksAt(actor)) { try { col._bd.p.rattle(col._bd.rec, actor); } catch (e) {} }
     /* A BODY THE NAVIGATOR STEERS IS LEFT TO IT (it has a `_nav` record:
        systems/navgrid.js walks him, straight shot or route). The navigator
        already plans with this door shut for him and its sealed wait is the
@@ -192,7 +193,7 @@
         if (isOpen(c)) continue;
         let ok = false;
         try { ok = !!e.p.playerMay(e.rec); } catch (err) { ok = false; }
-        if (!ok) return "deny";
+        if (!ok) { if (e.p.rattle) { try { e.p.rattle(e.rec, P); } catch (err) {} } return "deny"; }
         try { e.p.set(e.rec, true, "push", P); } catch (err) {}
         if (isOpen(c)) {
           nPushed++;
@@ -282,6 +283,24 @@
     d.t = Math.max(0, t); d.tv = v;
     return d.t;
   }
+  /* GLASS THAT SLIDES is driven by a motor: it draws away, runs at one speed and is
+     slowed before its end; it comes back at half that. */
+  function slide(d, target, dt) {
+    const t0 = d.t || 0, go = target > t0 ? 1 : -1, left = Math.abs(target - t0), top = go > 0 ? 1.5 : 0.75, want = go * Math.min(top, 0.10 + left * 4.5);
+    d.tv = (d.tv || 0) + Math.max(-5 * dt, Math.min(5 * dt, want - (d.tv || 0)));
+    d.t = go > 0 ? Math.min(target, Math.max(0, t0 + d.tv * dt)) : Math.max(target, Math.min(1, t0 + d.tv * dt)); if (Math.abs(d.t - target) < 0.004) { d.t = target; d.tv = 0; }
+    return d.t;
+  }
+  /* LOCKED. He tries it: his hand goes to the knob, it does not turn, the leaf
+     knocks once or twice in its frame, and that is that. (You walked into a shut door and nothing at all
+     said that it was locked.) hang(d) hands back the leaf, its real hinge up; null: nothing to see. */
+  function rattle(d, who, hang, x, z) {
+    const now = CBZ.now || 0; if (d._rtl && now - d._rtl < 1600) return; d._rtl = now;
+    d.shakeT = 0.42; d.shakeA = 0.010;
+    const leaf = hang ? hang(d) : null, me = who === CBZ.player, cm = CBZ.camera && CBZ.camera.position, far = cm ? Math.hypot(x - cm.x, z - cm.z) : 0;
+    if (leaf && d.knob && (me ? CBZ.playerChar : who && who.char)) atKnob(d, me ? { pos: CBZ.player.pos, char: CBZ.playerChar, isPlayer: true } : who, leaf, 0.45);
+    if (CBZ.sfx && far < 18) CBZ.sfx("switch", { dist: far, volume: 0.55 });
+  }
   function shake(d, dt) {
     if (!(d.shakeT > 0)) return 0;
     d.shakeT -= dt || 0.016; if (d.shakeT <= 0) { d.shakeT = 0; return 0; }
@@ -337,7 +356,7 @@
   }
   // the hand on the knob of a leaf hung by its edge: rec.knob { x (m from the hinge along the leaf), y (m over the floor) }
   let _kn = null, _ka = null;
-  function atKnob(rec, who, leaf) {
+  function atKnob(rec, who, leaf, once) {
     const V = CBZ.verbs, T3 = CBZ.THREE || (typeof THREE !== "undefined" ? THREE : null), hinge = leaf && leaf.parent, g = leaf && leaf.geometry;
     if (!V || !V.touch || !T3 || !hinge || !g || !hinge.getWorldPosition) return false;
     if (!_pq) _pq = new T3.Vector3(); if (!_pn) _pn = new T3.Vector3(); if (!_kn) { _kn = new T3.Vector3(); _ka = new T3.Vector3(); }
@@ -348,7 +367,7 @@
     _pn.multiplyScalar(sd); _pq.copy(_kn).addScaledVector(_pn, 0.075);
     const yaw = who.char.group.rotation.y, dx = _pq.x - p.x, dz = _pq.z - p.z, f = dx * Math.sin(yaw) + dz * Math.cos(yaw), l = dx * Math.cos(yaw) - dz * Math.sin(yaw);
     if (f < 0.12 || Math.hypot(dx, dz) > 0.95) return false;
-    V.touch(who, { point: _pq, normal: _pn, axis: _ka, kind: "handle", sustain: true, key: "door", step: false, arm: l > 0 ? "l" : "r", look: true });
+    V.touch(who.isPlayer ? CBZ.player : who, { point: _pq, normal: _pn, axis: _ka, kind: "handle", sustain: !once, hold: once || undefined, key: once ? "doortry" : "door", step: false, arm: l > 0 ? "l" : "r", look: true });
     return true;
   }
   /* AND PULLED, WHEN IT COMES TOWARDS HIM (a shop's door from inside). It is ajar as
@@ -547,7 +566,7 @@
   CBZ.bodyDoors = {
     tag: tag, near: near, untag: untag, ahead: ahead, passable: passable, may: may, isOpen: isOpen,
     sync: prisonSync, tick: tick, isOfficer: isOfficer, openerNear: openerNear, prisonMay: prisonMay,
-    playerStep: playerStep, palm: palm, push: push, pull: pull, swing: swing, shake: shake, kick: kick, walksAt: walksAt,
+    playerStep: playerStep, palm: palm, push: push, pull: pull, swing: swing, slide: slide, shake: shake, rattle: rattle, kick: kick, walksAt: walksAt,
     opened: function () { return OPENED.length; },
     stats: function () {
       const top = Array.from(REFUSED_AT.entries()).sort((a, b) => b[1] - a[1]).slice(0, 5);
