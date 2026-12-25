@@ -144,6 +144,12 @@
     // straight out off the rear hip with the whole body behind it.
     bat:          { dur: 0.58, hand: "rear", path: "swing", level: "head", hip: 1.05, wind: 0.50, fwd: 0.10, lean: 0.08, pro: 0.06, roll: 0.20, heel: 1, pivot: 1, ext: -0.30 },
     slash:        { dur: 0.32, hand: "rear", path: "hook", level: "head", hip: 0.55, wind: 0.22, fwd: 0.06, lean: 0.04, pro: 0.06, roll: 0.60, ext: -0.35 },
+    // the body under a rifle used as a weapon (entities/riflefight.js has the gun
+    // and both arms): the long point off the back leg, the butt stroke off the
+    // hips, both ends driven down into a man on the ground
+    rifleThrust:  { dur: 0.66, hand: "rear", path: "straight", level: "body", hip: 0.62, wind: 0.24, fwd: 0.26, lean: 0.20, pro: 0.10, roll: 0, heel: 1 },
+    rifleButt:    { dur: 0.72, hand: "rear", path: "straight", level: "head", hip: 0.95, wind: 0.38, fwd: 0.18, lean: 0.06, pro: 0.08, roll: 0, heel: 1 },
+    rifleDown:    { dur: 0.74, hand: "rear", path: "straight", level: "body", hip: 0.10, wind: 0.05, fwd: 0.12, lean: 0.34, pro: 0.06, roll: 0, dip: 0.14 },
     butt:         { dur: 0.44, hand: "rear", path: "straight", level: "head", hip: 0.62, wind: 0.18, fwd: 0.16, lean: 0.14, pro: 0.14, roll: 0, heel: 1 },
   };
   // legacy spellings other files write into punchKind

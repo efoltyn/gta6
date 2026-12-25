@@ -945,32 +945,72 @@ function massEvents(E, n) {
     } else if (ty === EV.rout) {
       const m = STORE.ref[a];
       if (m && m.puppet) m.routed = true;
-    } else if (ty === EV.strike && !C.anc[a]) {
-      /* A BLOW AT ARM'S LENGTH, SEEN. The core struck (core/infantry.js
-         closeFight: an empty rifle and a man in reach); the rig throws it
-         with entities/meleeposes.js's own strikes: the stock driven out off
-         the rear hip, the knife, a straight right. v: 1 it went in, 0.5 it
-         landed on a helmet or a plate, 0 he missed. */
-      const m = STORE.ref[a], o = b >= 0 ? STORE.ref[b] : null;
-      if (m && m.puppet && !m.dead && m.char) {
-        const k = MASS.I.meleeKind ? MASS.I.meleeKind(a) : "butt";
-        const anim = k === "knife" || k === "bayonet" ? "stab" : k === "fist" ? "cross" : "butt";
-        const K = CBZ.meleePoses && CBZ.meleePoses.KINDS && CBZ.meleePoses.KINDS[anim];
-        const dur = (K && K.dur) || 0.42;
-        m.char.punchKind = anim; m.char.punchArm = "rear"; m.char.punchDur = dur; m.char.punchT = dur;
-        m._cqbT = 1.5;
-        if (b >= 0) { m.yaw = Math.atan2(C.x[b] - C.x[a], C.z[b] - C.z[a]); m.group.rotation.y = m.yaw; }
-        if (camDist2(m.pos) < 90 * 90) { try { CBZ.sfx(v > 0 ? "punch" : "whoosh", { dist: Math.sqrt(camDist2(m.pos)), ghost: true, volume: v > 0 ? 0.8 : 0.4 }); } catch (e) {} }
-      }
-      if (v > 0 && o && o.puppet && !o.dead && o.char && CBZ.soldier && CBZ.soldier.hit) {
-        let dx = C.x[b] - C.x[a], dz = C.z[b] - C.z[a]; const l = Math.hypot(dx, dz) || 1;
-        try { CBZ.soldier.hit(o.char, { sev: v >= 1 ? 0.9 : 0.45, dirX: dx / l, dirZ: dz / l }); } catch (e) {}
-      }
-    }
+    } else if ((ty === EV.swing || ty === EV.strike) && !C.anc[a]) massBlow(ty === EV.swing, a, b, v);
   }
   MASS.stats.ms.events += performance.now() - t0;
 }
 MASS.events = massEvents;
+/* A BLOW AT ARM'S LENGTH, SEEN. The core throws it (EV.swing: it lands v seconds
+   from now) and then says how it went (EV.strike: 0 he missed or it was knocked
+   aside, 0.5 it met a plate or a helmet, 1 it went in, 2 it put the man on his
+   back). A long gun is swung as one (entities/riflefight.js); a knife or a fist
+   is the shared strike layer's. */
+function massBlow(thrown, a, b, v) {
+  const C = STORE.cols, m = STORE.ref[a], o = b >= 0 ? STORE.ref[b] : null;
+  const k = MASS.I.meleeKind ? MASS.I.meleeKind(a) : "butt", RF = CBZ.rifleFight;
+  const near = m && m.pos && camDist2(m.pos) < 90 * 90;
+  const sfx = (n, vol) => { if (near) try { CBZ.sfx(n, { dist: Math.sqrt(camDist2(m.pos)), ghost: true, volume: vol }); } catch (e) {} };
+  let dx = b >= 0 ? C.x[b] - C.x[a] : 0, dz = b >= 0 ? C.z[b] - C.z[a] : 1; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+  if (thrown) {
+    if (!m || !m.puppet || m.dead || !m.char) return;
+    m.yaw = Math.atan2(dx, dz);
+    if ((k === "bayonet" || k === "butt") && RF && m._weaponProp && RF.swing(m, k === "butt" ? "butt" : "thrust", o, v)) { m._cqb = true; m._cqbT = 1.2; return; }
+    const anim = k === "fist" ? "cross" : k === "butt" ? "butt" : "stab", imp = (CBZ.meleePoses && CBZ.meleePoses.impactP) || 0.45;
+    m.char.punchKind = anim; m.char.punchArm = "rear"; m.char.punchDur = m.char.punchT = Math.max(0.36, v / imp);
+    m._cqbT = 1.2;
+    return;
+  }
+  const seen = o && o.puppet && !o.dead && !o.downed && o.char;
+  if (v <= 0) {
+    sfx("whoosh", 0.4);
+    if (seen && RF) RF.parry(o, (a + b) & 1 ? 1 : -1);
+    return;
+  }
+  sfx("punch", v >= 1 ? 0.85 : 0.5);
+  if (!seen) return;
+  if (v >= 2 && CBZ.verbs && CBZ.verbs.knockdown) { try { CBZ.verbs.knockdown(o, { variant: "back", dir: { x: dx, z: dz }, ko: false, noKo: true, dur: 0.9 }); } catch (e) {} return; }
+  // struck: the head goes with the stock, a man folds round a point
+  const ch = o.char, hr = ch.hitReact || (ch.hitReact = { on: false, kind: "snap", t: 0, dur: 0.5, lx: 0, lz: -1, side: "L", amt: 1, blow: "straight" });
+  const c = Math.cos(o.yaw || 0), s = Math.sin(o.yaw || 0);
+  hr.on = true; hr.t = 0; hr.shot = false; hr.tw = 0; hr.amt = v >= 1 ? 0.85 : 0.45; hr.dur = v >= 1 ? 0.7 : 0.42;
+  hr.kind = k === "butt" || k === "fist" ? "snap" : "fold"; hr.blow = k === "butt" ? "upper" : "straight";
+  hr.lx = dx * c - dz * s; hr.lz = dx * s + dz * c;
+}
+/* WHO IS FIGHTING WITH HIS RIFLE: nothing in it, and an enemy a few steps off. He
+   comes on with the point in front of him; he does not aim an empty rifle. */
+function massClose(m, r, tg) {
+  const RF = CBZ.rifleFight, C = STORE.cols;
+  if (!RF) return;
+  let on = false;
+  if (tg >= 0 && !C.anc[r] && C.mag[r] <= 0 && !m.downed && !m.dead && !m._carry && m._weaponProp && m._weaponProp.visible) {
+    const dx = C.x[tg] - C.x[r], dz = C.z[tg] - C.z[r], d2 = dx * dx + dz * dz, cls = MASS.I.types[C.typ[r]].g.cls;
+    on = d2 < (m._cqb ? 36 : 20) && !C.ext[tg] && cls !== "pistol" && cls !== "rocket" && cls !== "grenade";
+    if (on) {
+      const f = m.char.fall;
+      if (!(f && f.on)) {                                  // squared up to him
+        // (his own number: the row's heading is the way he is walking, and he backs off and goes round with his face to him)
+        if (!m._cqb || m._cqY == null) m._cqY = m.group.rotation.y;
+        let dy = Math.atan2(dx, dz) - m._cqY; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI;
+        m._cqY += dy * 0.2;
+      }
+      m.yaw = m.group.rotation.y = m._cqY == null ? m.group.rotation.y : m._cqY;
+      RF.engage(m, STORE.ref[tg] || m.tgt);
+    }
+  }
+  if (!on && m._cqb) { poseFrom(m, 0.35); RF.leave(m); m._cqY = null; }
+  m._cqb = on;
+}
+
 /* THE CORE'S ROUNDS THAT REACHED ONE OF OUR BODIES: flown into him here,
    with fire.js's own anatomy, plates and hull armour (traceBody, armsHit) */
 const _xr = { by: null, team: "red", tgt: null, A: null, c: null, v0: 0, k: 0, ox: 0, oy: 0, oz: 0, dx: 0, dy: 0, dz: 0, hk: 1, sT: 0,
@@ -1393,6 +1433,8 @@ function puppetSync(m, dt) {
   }
   m.slot = m.speed > 0.3 ? "move" : "fire";
   if (m._cqbT > 0) m._cqbT -= dt;
+  massClose(m, r, tg);
+  if (m._cqb) { m.sees = false; m._rel = true; }
   // (not the man the lens is in: his rifle, already up by his face, swung across the whole picture)
   if (C.reloadT[r] > 0 && !m._rel && !m._carry && m.char && CBZ.soldier && CBZ.soldier.reload) {
     m._rel = true;

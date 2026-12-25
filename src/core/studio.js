@@ -315,7 +315,7 @@
       needs: ["people"],
       // melee.js: who throws what (the fighter, the ring, the one control
       // grammar) on top of verbs_strike.js (how a blow lands)
-      files: ["entities/handcuffs.js", "systems/verbs.js", "entities/verbposes.js", "entities/meleeposes.js", "systems/verbs_strike.js", "systems/wrestle.js", "systems/melee.js", "systems/bodyfall.js", "systems/verbs_pickup.js"],
+      files: ["entities/handcuffs.js", "systems/verbs.js", "entities/verbposes.js", "entities/meleeposes.js", "systems/verbs_strike.js", "systems/wrestle.js", "entities/riflefight.js", "systems/melee.js", "systems/bodyfall.js", "systems/verbs_pickup.js"],
       publishes: ["verbs", "verbPoses", "meleePoses", "melee"],
     },
 

@@ -1352,6 +1352,41 @@
       applyReady(ch, prop, C, d > 0 ? getReady(ch, prop, specOf(prop), hr, 0, true) : null, d, true);
       return !!C.hasSupport;
     }
+    /* free(ch, prop, gripW, gunQ): BOTH HANDS ON THE GUN, WHEREVER IT IS. Every
+       other hold keeps the stock in the shoulder; a man fighting with his rifle
+       (entities/riflefight.js) swings it, so the caller says where the grip is
+       and which way the gun lies (world) and the arms are solved to it, afresh
+       every frame. Returns the metres the off hand is short of the handguard. */
+    const _frO = new THREE.Vector3(), _frC = new THREE.Vector3();
+    function free(ch, prop, gripW, gunQ) {
+      if (!readyOk(ch, prop)) return null;
+      const spec = specOf(prop), hr = handOf(ch, 1), low = hr.parent, fit = hr.userData.fit, ra = ch.parts.ra, la = ch.parts.la;
+      const z = sized(spec, fit.s / (prop.scale.x || 1));
+      if (CBZ.charArmTo.rest) { CBZ.charArmTo.rest(ch, "r", 0.03); CBZ.charArmTo.rest(ch, "l", 0.03); }
+      ra.quaternion.identity(); la.quaternion.identity();
+      ra.userData.low.rotation.set(-0.6, 0, 0); la.userData.low.rotation.set(-0.6, 0, 0);
+      ch.body.updateWorldMatrix(true, false);
+      prop.parent.updateWorldMatrix(true, false);
+      _s.setFromMatrixScale(prop.parent.matrixWorld);
+      const ps = (prop.scale.x || 1) * _s.x;
+      _frC.copy(gripW);
+      _frO.copy(z.fc).multiplyScalar(ps).applyQuaternion(gunQ); _frO.subVectors(_frC, _frO);
+      fireCentre(z, _gc);
+      if (ch.setHandPose) ch.setHandPose("r", z.fPose);
+      for (let i = 0; i < 3; i++) {
+        _gq.copy(gunQ);
+        frameFire(spec, low);
+        low.updateWorldMatrix(true, false);
+        _s.setFromMatrixScale(low.matrixWorld);
+        _w.copy(_gc).multiplyScalar(fit.s * _s.x).applyQuaternion(_hq);
+        _w.subVectors(_frC, _w);
+        _s.copy(z.fL).applyQuaternion(_hq);
+        CBZ.charArmTo.wrist(ch, _w, "r", _s, 1);
+      }
+      seatProp(prop, _frO, gunQ);
+      fire(ch, prop, true, 0);
+      return supportLand(ch, prop, 1, 0.04, 3, null);
+    }
     // is this a long gun (a stock to shoulder), in the body's own units
     function isLong(prop) { return stockZ(prop) * (prop.scale.x || 1) > 0.26; }
     // rawBlend: blend the two neighbouring levels as they are (the player's
@@ -1596,7 +1631,7 @@
     }
     return {
       prepare, prepared: function () { dummy = null; },
-      fire, ready, pitchNpc, lowReady, carry, isLong, gunInBody, readyDecay, support, supportLand, supportOrient, supportPoint, specOf, stockZ, last,
+      fire, ready, pitchNpc, lowReady, carry, free, isLong, gunInBody, readyDecay, support, supportLand, supportOrient, supportPoint, specOf, stockZ, last,
       BEND_MAX, TILT, ROLL, BLADE, BLADE_NECK,
       math: { solveFrame, clampBend, sized, gripCentreOf, fireCentre, supCentre },
     };

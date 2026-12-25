@@ -731,7 +731,7 @@ function soldierRig(m) {
   // the carry: slung on a quiet march, low ready in contact, high in close
   const sq = m.sqd;
   const near = m.tgt && !m.tgt.dead ? Math.hypot(m.tgt.pos.x - m.pos.x, m.tgt.pos.z - m.pos.z) : 1e9;
-  S.carry = m.flying ? "fpv" : m.downed || m.fists || !m.armed ? null :
+  S.carry = m.flying ? "fpv" : m.downed || m.fists || m._cqb || !m.armed ? null :
     // (_carry: a lens that wants his rifle where he can see it, camera/ride.js; it changes nothing he does)
     m._carry || (near < 18 ? "high" : (sq && sq.task === "march" && !m.tgt) ? "patrol" : "low");
   // cover: behind a wall, up over it / out round it, or blind

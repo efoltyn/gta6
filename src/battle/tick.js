@@ -270,6 +270,7 @@ function animFrame(dt, realDt) {
   }
   if (CBZ.coat) CBZ.coat.step(CBZ.camera, dt);      // whose fur stands (units/kit/coat.js)
   if (MASS.on) MASS.frame(realDt);      // promotion, demotion, ghosts, the crowd draw
+  if (CBZ.rifleFight && CBZ.rifleFight.live.length) CBZ.rifleFight.update(dt);      // empty rifles, point first (after everybody who puts a gun in a shoulder)
   // after the puppets were put where their rows are (MASS.frame writes their height)
   for (let i = 0; i < men.length; i++) {
     const m = men[i];
