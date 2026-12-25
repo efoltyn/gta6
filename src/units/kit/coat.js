@@ -238,7 +238,8 @@
   }
 
   // ---------------------------------------------------------------- shells
-  function shellMat(r) { const P = r.own || r.P; if (!P.shell) { P.shell = twin(P.src, r.S, true, P.U); P.shell.name += "-fur"; P.shell.side = W.THREE.FrontSide; } return P.shell; }
+  // (every coat can be torn from the first: made so at the first bite, it was a new shader in the middle of the fight)
+  function shellMat(r) { const P = r.own || r.P; if (!P.shell) { P.shell = twin(P.src, r.S, true, P.U); P.shell.name += "-fur"; P.shell.side = W.THREE.FrontSide; if (CBZ.bodyGore && CBZ.bodyGore.shear) CBZ.bodyGore.shear(P.shell); } return P.shell; }
   function shellGeo(g) {
     let s = g.userData.coatShell; if (s) return s;
     s = new W.THREE.InstancedBufferGeometry(); for (const k in g.attributes) s.setAttribute(k, g.attributes[k]);

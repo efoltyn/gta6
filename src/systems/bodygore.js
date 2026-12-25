@@ -654,8 +654,7 @@ void bgFur(){
       const a = A[i];
       if (!a || a._bg || a.vehicle || a.dead || !a.group || !a.group.visible || a._bgWarm === a.group) continue;
       const c0 = coatOf(a);
-      if (c0 && !c0._bgFur) { c0._bgFur = true; if (CBZ.coat.ready && CBZ.coat.ready(c0)) { if (c0.P.shell) shear(c0.P.shell, WHOLE); return; } }
-      if (c0 && c0.P.shell) shear(c0.P.shell, WHOLE);
+      if (c0 && !c0._bgFur) { c0._bgFur = true; if (CBZ.coat.ready && CBZ.coat.ready(c0)) { return; } }
       const L = meshesOf(a);
       for (let j = 0; j < L.length; j++) {
         const m = L[j].material, k = m.uuid + (L[j].isSkinnedMesh ? "s" : "");
@@ -677,7 +676,7 @@ void bgFur(){
     for (let i = 0; i < BODY.length; i++) if (BODY[i]._coat) shearBody(BODY[i]);
     if (undo || warmT <= 0) { warm(); if (!undo) warmT = 0.05; }
   });
-  CBZ.bodyGore = { strike: strike, mark: mark, bite: bite, shot: shot, clear: clear, actors: null, bodies: BODY,
+  CBZ.bodyGore = { shear: (mat) => shear(mat, WHOLE), strike: strike, mark: mark, bite: bite, shot: shot, clear: clear, actors: null, bodies: BODY,
     reset: function () { while (BODY.length) clear(BODY[0]); },
     audit: function () { return Object.assign({ bodies: BODY.length, wounds: BODY.reduce((n, a) => n + (a._bg ? a._bg.list.reduce((k, w) => k + w.n, 0) : 0), 0) }, AUD); } };
 })();
