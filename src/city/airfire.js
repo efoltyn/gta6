@@ -86,7 +86,7 @@
     later(tout * 0.8 + 0.16, function () { gush(qx - sx * side * 4, o.y + 1, qz - sz * side * 4, sx * side + dx * 0.35, sz * side + dz * 0.35, R * (open ? 0.48 : 0.6), 46, gy); });
     // and it goes on burning, on the struck floors, for as long as there are floors: flames at the holes, black smoke out of each
     burn(o, [{ x: o.x - dx * 1.2, z: o.z - dz * 1.2, nx: -dx, nz: -dz, w: 1.7, at: tin + 0.7 }].concat(open ? [{ x: bx, z: bz, nx: dx, nz: dz, w: 1.7, at: tout + 0.9 }] : [], [{ x: qx, z: qz, nx: sx * side, nz: sz * side, w: 1.1, at: tout + 0.6 }]), PHONE ? 200 : 420);
-    vent(o, [{ x: o.x, z: o.z, nx: -dx, nz: -dz, half: Math.min(half * 0.62, acr * 0.42), at: tin + 0.3 }].concat(open ? [{ x: bx, z: bz, nx: dx, nz: dz, half: Math.min(9, acr * 0.35), at: tout + 0.4, back: true }] : [], [{ x: qx, z: qz, nx: sx * side, nz: sz * side, half: 6, k: 0.7, at: tout + 0.3 }]), 25);
+    vent(o, [{ x: o.x, z: o.z, nx: -dx, nz: -dz, half: Math.min(half * 0.62, acr * 0.42), at: tin + 0.3 }].concat(open ? [{ x: bx, z: bz, nx: dx, nz: dz, half: Math.min(4.6, acr * 0.35), at: tout + 0.4, back: true }] : [], [{ x: qx, z: qz, nx: sx * side, nz: sz * side, half: 6, k: 0.7, at: tout + 0.3 }]), 25);
     later(0.25, function () { loose({ x: o.x - dx * 3, y: o.y, z: o.z - dz * 3, vx: -dx * 6, vz: -dz * 6, n: 60, spread: 9, what: "office", tell: o.tell }); }); if (open) back(tout + 0.1, function () { loose({ x: bx + dx * 3, y: o.y, z: bz + dz * 3, vx: dx * 16, vz: dz * 16, n: 140, spread: 9, what: "office", tell: o.tell }); });
   }
   /* AND THEN IT SMOKES OUT OF THE HOLES, from the first second, black, and climbs up the front: between the burst and the time the
