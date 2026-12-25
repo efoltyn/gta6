@@ -330,14 +330,44 @@ function sunRig(dir) {
   }, { order: 50 });
   const dome = CBZ.micro.skyDome;
   if (dir && dome && dome.material && dome.material.uniforms) {
-    dome.material.uniforms.sunDir = { value: v.clone() };
+    /* THE SKY IS AS FAR AS ANYTHING CAN BE. The dome was a ball 9 km out around the world's
+       origin, and wherever it passed the far plane the lens cut it: a pale faceted hill standing over
+       the trees. It rides with the lens now, at the far plane exactly, drawn after the ground
+       (so its clouds are only paid for where there is sky to see).
+       THE CLOUDS: a low sheet of fair weather cumulus and a high thin cirrus combed along the
+       wind, seen in perspective on two planes overhead: bright on the sun's side, grey below,
+       lost in the haze before they reach the horizon. How much of each is the place's own. */
+    const CL = { dunes: [0.0, 0.5], snow: [0.3, 0.75], grass: [0.56, 0.35], forest: [0.5, 0.3], water: [0.6, 0.4], island: [0.55, 0.35] }[SET.map] || [0.45, 0.4];
+    const U = dome.material.uniforms;
+    U.sunDir = { value: v.clone() }; U.cloud = { value: new THREE.Vector3(CL[0], CL[1], 0) };
+    dome.renderOrder = 900;
+    dome.onBeforeRender = function () { U.cloud.value.z = (CBZ.now ? CBZ.now : performance.now() * 0.001) % 36000; };
+    dome.material.vertexShader =
+      "varying vec3 vW;void main(){vW=position;vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.0);gl_Position=vec4(p.xy,p.w*0.999999,p.w);}";
     dome.material.fragmentShader =
-      "uniform vec3 topColor;uniform vec3 bottomColor;uniform float offset;uniform float exponent;uniform vec3 sunDir;" +
-      "varying vec3 vW;void main(){float h=normalize(vW+vec3(0.0,offset,0.0)).y;" +
+      "uniform vec3 topColor;uniform vec3 bottomColor;uniform float offset;uniform float exponent;uniform vec3 sunDir;uniform vec3 cloud;" +
+      "varying vec3 vW;" +
+      "float sH(vec2 p){vec3 q=fract(vec3(p.xyx)*0.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}" +
+      "float sN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*f*(f*(f*6.0-15.0)+10.0);return mix(mix(sH(i),sH(i+vec2(1,0)),f.x),mix(sH(i+vec2(0,1)),sH(i+vec2(1,1)),f.x),f.y);}" +
+      "const mat2 sR=mat2(0.8,0.6,-0.6,0.8);" +
+      "float sF(vec2 p){float a=0.5,s=0.0;for(int k=0;k<6;k++){s+=a*sN(p);p=sR*p*2.07+vec2(13.1,7.7);a*=0.5;}return s;}" +
+      "float cum(vec2 p){float b=sN(p*0.55+4.0)*0.5+sN(p*1.3)*0.5;float d=sF(p*2.2+vec2(3.0,9.0));return b*0.62+d*0.5-0.02;}" +
+      "void main(){vec3 dir=normalize(vW);float h=normalize(dir*9000.0+vec3(0.0,offset,0.0)).y;" +
       "vec3 col=mix(bottomColor,topColor,pow(max(h,0.0),exponent));" +
-      "vec3 dir=normalize(vW-cameraPosition);float s=max(dot(dir,sunDir),0.0);" +
-      "col+=vec3(1.0,0.66,0.36)*(pow(s,6.0)*0.32+pow(s,48.0)*0.5)*(1.0-max(h,0.0)*0.6);" +
-      "col=mix(col,vec3(1.0,0.95,0.84)*2.2,smoothstep(0.9993,0.9997,s));" +
+      "float s=max(dot(dir,sunDir),0.0);vec3 glow=vec3(1.0,0.66,0.36)*(pow(s,6.0)*0.32+pow(s,48.0)*0.5)*(1.0-max(h,0.0)*0.6);" +
+      "float disc=smoothstep(0.9993,0.9997,s);float veil=0.0;" +
+      "if(dir.y>0.012){float far=smoothstep(0.02,0.2,dir.y);float t=cloud.z;" +
+      // cirrus: long combed fibres, curling
+      "vec2 q=dir.xz/(dir.y+0.09)*0.62+vec2(t*0.0007,0.0);q+=0.35*vec2(sN(q*0.9),sN(q*0.9+7.0));" +
+      "float ci=sF(vec2(q.x*0.75+q.y*0.3,q.y*3.4-q.x*0.8))*sF(q*0.8+21.0)*2.4;ci=smoothstep(0.52,1.05,ci)*cloud.y*far;" +
+      "col=mix(col,mix(bottomColor*1.1,vec3(1.0),0.55),ci*0.75);veil=ci*0.5;" +
+      // cumulus
+      "if(cloud.x>0.01){vec2 p=dir.xz/(dir.y+0.05)*0.9+vec2(t*0.0022,t*0.0009);float c=cum(p),th=0.86-cloud.x*0.5;" +
+      "float d=smoothstep(th,th+0.13,c);if(d>0.002){float up=cum(p+sunDir.xz*0.11+vec2(0.02));" +
+      "float lit=clamp(0.62+(c-up)*3.4,0.0,1.0);float thick=smoothstep(th+0.02,th+0.3,c);" +
+      "vec3 cc=mix(mix(topColor,vec3(0.62,0.65,0.7),0.72),vec3(1.0,0.985,0.96),lit*(1.0-thick*0.42));cc+=vec3(1.0,0.8,0.55)*pow(s,14.0)*(1.0-thick)*0.5;" +
+      "cc=mix(bottomColor*1.04,cc,smoothstep(0.03,0.3,dir.y));col=mix(col,cc,d*far*0.96);veil=max(veil,d*far*0.92);}}}" +
+      "col+=glow*(1.0-veil*0.75);col=mix(col,vec3(1.0,0.95,0.84)*2.2,disc*(1.0-veil));" +
       "gl_FragColor=vec4(col,1.0);}";
     dome.material.needsUpdate = true;
   }

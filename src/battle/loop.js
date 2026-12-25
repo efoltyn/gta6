@@ -203,6 +203,7 @@ function frame(dt) {
   stepKill(realDt);                     // ...on WALL time: see THE KILL CAM
   stepCamera(dt);
   const wc = performance.now();
+  if (CBZ.battleWoods) CBZ.battleWoods.lod(dt);
   if (MASS.on) MASS.lensMoved();        // a cut: the men in the new frame have their bodies before it is drawn
   WORK.cut += performance.now() - wc; WORK.body += MASS.lastBuild || 0; MASS.lastBuild = 0;
   if (SEA.on) seaUnderwater();          // after the camera moved, before the draw
