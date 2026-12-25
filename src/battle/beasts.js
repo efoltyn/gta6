@@ -394,7 +394,7 @@ const CLASH = {
     const wa = CLASH.way(m), wb = CLASH.way(t), up = CLASH.GRAPPLE[wa] && CLASH.GRAPPLE[wb], lock = CLASH.PUSH[wa] && CLASH.PUSH[wb];
     if (!up && !lock) return;
     const ka = bodyKg(m), kb = bodyKg(t), q = ka > kb ? ka / kb : kb / ka;
-    if (q > (lock ? 4.5 : 2.6)) return;
+    if (q > (lock ? 2.2 : 2.6)) return;
     // both have to be coming at it: facing each other
     const ax = Math.atan2(t.pos.z - m.pos.z, t.pos.x - m.pos.x);
     if (Math.cos((m.heading || 0) - ax) < 0.6 || Math.cos((t.heading || 0) - ax) > -0.5) return;
@@ -548,6 +548,12 @@ const CLASH = {
 };
 CBZ.beastClash = CLASH;
 CBZ.beastKeep = beastKeep;
+// how far his hide is from his middle on the side `m` stands: his head is two metres nearer than his flank
+CBZ.beastEdge = function (t, m) {
+  if (!t.beast || t.swim || !t.noseR) return t.rad || 0.45;
+  const dx = m.pos.x - t.pos.x, dz = m.pos.z - t.pos.z, d = Math.hypot(dx, dz) || 1;
+  return Math.max((t.rad || 0.45) * 0.85, beastSpan(t, dx / d, dz / d));
+};
 /* HOW FAR APART TWO ANIMALS STAND WITH THEIR BODIES TOUCHING. An animal is
    three times as long as it is wide, so it is an ellipse, nose to rump and
    flank to flank, and the distance is how far each reaches along the line

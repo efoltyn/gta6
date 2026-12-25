@@ -1058,7 +1058,7 @@
     const h = m.heading || 0, fx = Math.cos(h), fz = Math.sin(h);
     const ahead = dx * fx + dz * fz, lat = -dx * fz + dz * fx;
     const ang = Math.atan2(lat, ahead);
-    const tr = tgt.rad || 0.45, reach = o.reach || 3.4;
+    const tr = CBZ.beastEdge ? CBZ.beastEdge(tgt, m) : tgt.rad || 0.45, reach = o.reach || 3.4;       // to the near side of him
     const hornR = D.hornTip.x * sc, browR = D.noseX * sc;
     const want = Math.atan2(dz, dx);
     const base = o.dmg != null ? o.dmg : STATS.dmg;
@@ -1124,12 +1124,12 @@
     if (F.back > 0) {
       F.back -= dt;
       faceToward(m, want, REAL.pivot, dt);
-      moveFree(m, o, -fx, -fz, 1.4 * dt);
+      moveFree(m, o, -fx, -fz, 2.2 * dt);       // room for a run-up
       if (F.back <= 0) { F.mode = "charge"; F.v = 0.6; F.passed = false; F.hit = false; }
       return RES;
     }
     faceToward(m, want, REAL.pivot, dt);
-    const down = !tgt.beast && !tgt.vehicle && (tgt.ko > 0 || (tgt.char && tgt.char.fall && tgt.char.fall.on));
+    const down = tgt.beast ? !!(tgt._bx && tgt._bx.fall) : !tgt.vehicle && (tgt.ko > 0 || (tgt.char && tgt.char.fall && tgt.char.fall.on));
     if (dist > Math.max(reach * 0.95, hornR + tr)) {
       // short of the mark: if it is in front and there is room, CHARGE it
       if (Math.abs(ang) < 0.5 && dist > hornR + tr + 1.2) { F.mode = "charge"; F.v = Math.max(F.v, 0.8); return RES; }
@@ -1140,7 +1140,7 @@
     if (down && dist < browR * 0.85 + tr && Math.abs(ang) < 0.7) { startAtk(F, "trample", 0.8, lat >= 0 ? 1 : -1); return RES; }
     if (Math.abs(ang) < 0.75) {
       // two or three hooks, then step back and re-charge (a short run gives the horn its speed)
-      if (F.hooks >= 2 + ((m.i || 0) % 2) && !down && Math.random() < 0.6) { F.back = 0.9; F.hooks = 0; return RES; }
+      if (F.hooks >= 2 + ((m.i || 0) % 2) && !down && Math.random() < 0.6) { F.back = 1.5; F.hooks = 0; return RES; }
       F.hooks++;
       startAtk(F, "hook", 0.85, Math.random() < 0.5 ? 1 : -1);
       return RES;
