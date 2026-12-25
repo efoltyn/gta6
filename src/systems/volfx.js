@@ -369,12 +369,18 @@
     // Singularity-free Cartesian Hill-vortex advection: core rises, crown rolls
     // outward, outer rim curls down. Zero division by radial distance rho ->
     // completely eliminates vertical axis seams, feather-brush stalks and rings.
+    // (It is turned about the cloud's own ring, a turn that dies out away from it. It used to
+    // be pushed by the square of the distance: past the first second the noise was drawn out into
+    // a fan of streaks from the seat, and folded over itself above it in ripples like a washboard.)
     "vec3 smokeCoord(vec3 d, vec3 along, float rs, float rollAmt, float eddyScale, vec3 windScroll, vec3 seed) {",
-    "  float invR = 1.0 / max(rs, 0.5);",
-    "  vec3 dn = d * invR;",
-    "  float r2 = dot(dn.xz, dn.xz);",
-    "  vec3 adv = vec3(dn.x * dn.y * 0.72, -(0.58 - 0.66 * clamp(r2, 0.0, 1.6)), dn.z * dn.y * 0.72) * rs * rollAmt;",
-    "  return (d - adv + along + windScroll) / eddyScale + seed;",
+    "  float R = max(rs, 0.5);",
+    "  float rho = length(d.xz);",
+    "  vec2 m = vec2(rho - R * 0.52, d.y - R * 0.06);",
+    "  float a = 0.85 * rollAmt * exp(-dot(m, m) / (R * R * 0.20)) * smoothstep(0.0, R * 0.34, rho);",
+    "  float ca = cos(a), sa = sin(a);",
+    "  vec2 n = vec2(m.x * ca - m.y * sa, m.x * sa + m.y * ca) + vec2(R * 0.52, R * 0.06);",
+    "  vec3 q = vec3(d.xz * (n.x / max(rho, 1e-3)), n.y).xzy;",
+    "  return (q - vec3(0.0, 0.34 * R * rollAmt, 0.0) + along + windScroll) / eddyScale + seed;",
     "}",
     // Multi-lobe asymmetric explosive envelope (~1 at core, 0 at skin, <0 outside; .y = dust surge share)
     "vec2 envBlast(vec3 q) {",
@@ -952,17 +958,20 @@
     return { x: wx / l * s, z: wz / l * s };
   }
 
+  /* (AN EXPLOSIVE IS NOT FUEL. A high explosive's fire is over in a tenth of a second and what
+     is left is black; a shell on a wall glowed orange for a second and a half, like petrol. Cars,
+     aircraft and fuel keep their long fire.) */
   // Explosion archetype style presets -> [fireBoost, riseStretch, jetPush, dustShare, fireHold, fireTau, glowTau, riseMul, smokeMul]
   const STYLES = {
-    blast:    { fireBoost: 1.05, riseStretch: 0.18, jetPush: 0.25, dustShare: 0.44, fireHold: 0.09, fireTau: 0.20, glowTau: 0.50, riseMul: 1.02, smokeMul: 1.05 },
-    rpg:      { fireBoost: 1.25, riseStretch: 0.25, jetPush: 0.48, dustShare: 0.42, fireHold: 0.12, fireTau: 0.25, glowTau: 0.65, riseMul: 1.15, smokeMul: 1.18 },
-    tank:     { fireBoost: 1.38, riseStretch: 0.25, jetPush: 0.52, dustShare: 0.44, fireHold: 0.14, fireTau: 0.34, glowTau: 0.85, riseMul: 1.18, smokeMul: 1.15 },
-    grenade:  { fireBoost: 1.15, riseStretch: 0.02, jetPush: 0.15, dustShare: 0.58, fireHold: 0.08, fireTau: 0.15, glowTau: 0.36, riseMul: 0.72, smokeMul: 0.92 },
-    c4:       { fireBoost: 1.38, riseStretch: 0.08, jetPush: 1.35, dustShare: 0.56, fireHold: 0.12, fireTau: 0.24, glowTau: 0.52, riseMul: 0.90, smokeMul: 1.18 },
+    blast:    { fireBoost: 1.05, riseStretch: 0.18, jetPush: 0.25, dustShare: 0.44, fireHold: 0.05, fireTau: 0.11, glowTau: 0.28, riseMul: 1.02, smokeMul: 1.05 },
+    rpg:      { fireBoost: 1.25, riseStretch: 0.25, jetPush: 0.48, dustShare: 0.42, fireHold: 0.06, fireTau: 0.13, glowTau: 0.34, riseMul: 1.15, smokeMul: 1.18 },
+    tank:     { fireBoost: 1.38, riseStretch: 0.25, jetPush: 0.52, dustShare: 0.44, fireHold: 0.05, fireTau: 0.11, glowTau: 0.3, riseMul: 1.18, smokeMul: 1.15 },
+    grenade:  { fireBoost: 1.15, riseStretch: 0.02, jetPush: 0.15, dustShare: 0.58, fireHold: 0.03, fireTau: 0.07, glowTau: 0.18, riseMul: 0.72, smokeMul: 0.92 },
+    c4:       { fireBoost: 1.38, riseStretch: 0.08, jetPush: 1.35, dustShare: 0.56, fireHold: 0.05, fireTau: 0.1, glowTau: 0.26, riseMul: 0.90, smokeMul: 1.18 },
     car:      { fireBoost: 1.60, riseStretch: 0.68, jetPush: 0.10, dustShare: 0.06, fireHold: 0.24, fireTau: 0.50, glowTau: 1.45, riseMul: 1.65, smokeMul: 1.32 },
     aircraft: { fireBoost: 1.65, riseStretch: 0.70, jetPush: 0.15, dustShare: 0.10, fireHold: 0.26, fireTau: 0.54, glowTau: 1.65, riseMul: 1.65, smokeMul: 1.38 },
     fuel:     { fireBoost: 1.75, riseStretch: 0.84, jetPush: 0.10, dustShare: 0.04, fireHold: 0.34, fireTau: 0.68, glowTau: 2.00, riseMul: 1.85, smokeMul: 1.46 },
-    heavy:    { fireBoost: 1.38, riseStretch: 0.34, jetPush: 0.25, dustShare: 0.40, fireHold: 0.18, fireTau: 0.38, glowTau: 1.22, riseMul: 1.28, smokeMul: 1.30 },
+    heavy:    { fireBoost: 1.38, riseStretch: 0.34, jetPush: 0.25, dustShare: 0.40, fireHold: 0.07, fireTau: 0.16, glowTau: 0.45, riseMul: 1.28, smokeMul: 1.30 },
     volcano:  { fireBoost: 1.18, riseStretch: 0.26, jetPush: 0.10, dustShare: 0.56, fireHold: 0.14, fireTau: 0.30, glowTau: 0.85, riseMul: 1.05, smokeMul: 1.18 },
     impact:   { fireBoost: 0.75, riseStretch: 0.05, jetPush: 0.15, dustShare: 0.76, fireHold: 0.06, fireTau: 0.12, glowTau: 0.28, riseMul: 0.75, smokeMul: 0.88 },
     airburst: { fireBoost: 1.22, riseStretch: 0.08, jetPush: 0.10, dustShare: 0.10, fireHold: 0.10, fireTau: 0.20, glowTau: 0.46, riseMul: 0.55, smokeMul: 0.92 },

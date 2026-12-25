@@ -1580,8 +1580,10 @@
       dustOn: !airburst && !o.elevated && !isWallHit && K.dust > 0.45 && !isCar && !isFuel,
     }));
     if (K.light > 0) {
-      if (heavy) flashPool.flash(x, cy + 0.8 + sc * 0.8, z, 3.6 * K.light * Math.min(2.2, P) * Math.min(2.6, ts), (26 + 12 * Math.min(3, P)) * Math.min(4.2, Math.pow(sc, 0.68)));
-      else flashPool.flash(x, cy + 0.65, z, 3.6 * K.light * Math.min(2.2, P), 24 + 12 * Math.min(3, P));
+      // (at noon it is one light more: a street that went orange and shone as if wet for a frame. By night it is all the light there is)
+      const day = 0.32 + 0.68 * Math.max(0, Math.min(1, CBZ.nightAmount || 0));
+      if (heavy) flashPool.flash(x, cy + 0.8 + sc * 0.8, z, 3.6 * day * K.light * Math.min(2.2, P) * Math.min(2.6, ts), (26 + 12 * Math.min(3, P)) * Math.min(4.2, Math.pow(sc, 0.68)));
+      else flashPool.flash(x, cy + 0.65, z, 3.6 * day * K.light * Math.min(2.2, P), 24 + 12 * Math.min(3, P));
     }
     if (V && o.vol) {
       const R0 = heavy ? (isTankRound ? 1.78 : 2.05) * sc * (K.fireSize || 1) : (0.78 + 0.78 * clampVis(pVol, 0.3, 2.6)) * (K.fireSize || 1);
