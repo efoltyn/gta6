@@ -195,6 +195,7 @@ const CITY_VEHICLE_KIT = [
   'src/city/crashburst.js',
   'src/city/crashcabin.js',
   'src/city/crashwitness.js',
+  'src/city/crashscene.js',
   'src/city/crashparts.js',
   'src/city/carfluids.js',
   'src/city/emergencykit.js',

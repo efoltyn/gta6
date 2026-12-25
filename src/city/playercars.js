@@ -123,6 +123,7 @@
     ambulance: "Ambulance",
     firetruck: "Fire Engine",
     bearcat: "SWAT Armored Truck",
+    towtruck: "Car Carrier",
     // city/armored.js: the cash-in-transit truck (a registered builder; same rule as `semi`)
     armored: "Armored Cash Truck",
     // city/fueltanker.js: 3-axle cylindrical fuel tanker truck
@@ -184,6 +185,7 @@
     pursuit:     { class: "muscle", accel: 1.16, top: 1.12, turn: 1.00, grip: 1.04, brake: 1.08, drift: 1.10, roll: 0.55 },
     ambulance:   { class: "van",    accel: 0.80, top: 0.86, turn: 0.72, grip: 0.80, brake: 0.82, drift: 1.10, roll: 1.35 },
     firetruck:   { class: "van",    accel: 0.62, top: 0.80, turn: 0.58, grip: 0.74, brake: 0.66, drift: 1.20, roll: 1.45 },
+    towtruck:    { class: "van",    accel: 0.62, top: 0.78, turn: 0.58, grip: 0.76, brake: 0.70, drift: 1.10, roll: 1.35 },
     bearcat:     { class: "van",    accel: 0.70, top: 0.84, turn: 0.66, grip: 0.82, brake: 0.72, drift: 1.10, roll: 1.25 },
     // the CIT truck drove on the van silhouette before it had a body: same numbers
     armored:     { class: "van",    accel: 0.86, top: 0.88, turn: 0.78, grip: 0.82, brake: 0.86, drift: 1.1, roll: 1.3 },

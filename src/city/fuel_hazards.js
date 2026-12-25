@@ -1095,6 +1095,7 @@
       p.nextSpreadT -= dt;
 
       // Spawn roaring orange oil flames + dark black soot smoke
+      if (CBZ.fireNear) CBZ.fireNear(p.x, p.y + 0.55, p.z, Math.min(1, p.fireT * 2) * Math.min(1, Math.max(0, p.burnLife) * 0.5) * (0.9 + p.r * 0.8) * (0.45 + 0.75 * (CBZ.nightAmount || 0)));
       if (!p.glow) p.glow = groundGlow(p); if (p.glow) { const f = 0.75 + 0.16 * Math.sin(p.fireT * 13.1 + p.x) + 0.12 * Math.sin(p.fireT * 23.7 + p.z), k = Math.min(1, p.fireT * 3) * Math.min(1, Math.max(0, p.burnLife) * 0.6); p.glow.material.opacity = (0.16 + 0.42 * (CBZ.nightAmount || 0)) * f * k; }
       if (p.nextFlameT <= 0 && tongues()) {
         p.nextFlameT = 0.05; burnTongues(p, 0.05);
