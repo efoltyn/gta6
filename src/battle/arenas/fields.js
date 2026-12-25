@@ -289,7 +289,7 @@ CBZ.battleFields = (function () {
       pool("thicket", thick, K.material("thicket"), function (it, M) {
         e.set(0, it.yaw, 0); q.setFromEuler(e);
         return M.compose(p.set(it.x, it.y - 0.15, it.z), q, sc.set(it.s, it.s * 0.75, it.s));
-      }, "hedge-", function (it) { const j = h01(it.x * 3, it.z * 3, 619); return [0.13 + j * 0.06, 0.25 + j * 0.08, 0.08]; });
+      }, "hedge-", function (it) { const j = h01(it.x * 3, it.z * 3, 619); return [0.26 + j * 0.1, 0.27 + j * 0.07, 0.14]; });
       if (oaks.length) {
         const trunks = new THREE.InstancedMesh(K.geometry("mature-wood"), K.material("mature-wood"), oaks.length);
         oaks.forEach(function (o, i) {
@@ -304,7 +304,7 @@ CBZ.battleFields = (function () {
         pool("mature-crown", oaks, K.material("mature-crown"), function (o, M) {
           e.set(0, h01(o.x, o.z, 623) * 6.28, 0); q.setFromEuler(e);
           return M.compose(p.set(o.x, o.y + 5.2 * o.s, o.z), q, sc.set(o.s * 1.2, o.s * 0.98, o.s * 1.2));
-        }, "hedge-oak-crown-", function () { return [0.2, 0.33, 0.12]; });
+        }, "hedge-oak-crown-", function (o) { const j = h01(o.x * 3, o.z * 3, 621); return [0.3 + j * 0.12, 0.285 + j * 0.07, 0.17]; });
       }
     }
     /* 3. the crops and the bales, parcel by parcel */

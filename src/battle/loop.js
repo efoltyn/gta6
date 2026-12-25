@@ -38,10 +38,14 @@ function curtainStill() {
   document.body.appendChild(e);
 }
 if (Q.get("auto") === "1" && /^ride/.test(SET.cam || "") && Q.get("curtain") !== "0" && document.body) curtainStill();
+/* The stand-ins leave the stage. Any that is not by now a man on the field goes, whether it is
+   still parked or was thrown away meanwhile (a man thrown away stayed, 60 m up in the sky). */
+function standOff() {
+  if (CURTAIN.show) for (const m of CURTAIN.show) if (m.group.parent && men.indexOf(m) < 0) m.group.parent.remove(m.group);
+}
 function curtainUp() {
   if (!CURTAIN.on) return;
-  if (CURTAIN.show) for (const m of CURTAIN.show) if (m.group.parent && MASS.park.has(m.row)) m.group.parent.remove(m.group);
-  CURTAIN.show = null;
+  standOff(); CURTAIN.show = null;
   CURTAIN.on = false; CURTAIN.ms = Math.round(performance.now() - CURTAIN.t0);
   if (CURTAIN.el) CURTAIN.el.className = "up";
 }
@@ -55,7 +59,7 @@ function curtainStep(wall) {
   if (!more && !spawnQueue.length) {
     if (!CURTAIN.show && MASS.on && MASS.standIns) { CURTAIN.show = MASS.standIns(); more = CURTAIN.show.length > 0; }   // (drawn once clean, then in what a wound needs)
     if (!more && CBZ.bodyGore && CBZ.bodyGore.warm) { try { more = CBZ.bodyGore.warm(CURTAIN.show); } catch (e) { if (PROBE) console.error("[gore] warm " + e); } }
-    if (!more && CURTAIN.show && CURTAIN.show.length) { for (const m of CURTAIN.show) if (m.group.parent) m.group.parent.remove(m.group); CURTAIN.show = []; more = true; }
+    if (!more && CURTAIN.show && CURTAIN.show.length) { standOff(); CURTAIN.show = []; more = true; }
   }
   const busy = more || spawnQueue.length || RIDE.skip || (SET.cam && !urlLensDone) || (MASS.on && MASS.pending.length && CURTAIN.n < 60);
   CURTAIN.ok = !busy && f < 70 ? CURTAIN.ok + 1 : 0;

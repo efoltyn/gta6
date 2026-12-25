@@ -44,12 +44,16 @@ function seaBuildSwell() {
   }
 }
 function swellAt(x, z) {
-  let y = SEA.y0;
+  // the swell lies down over the last 110 m of the live sheet: it ended a metre and a half above the flat far
+  // sea, and the sky showed through the step as white slivers under the horizon
+  const e = SEA.span ? Math.max(Math.abs(x - SEA.cx), Math.abs(z - SEA.cz)) - (SEA.span / 2 - 116) : 0;
+  const k = e <= 0 ? 1 : e >= 110 ? 0 : 0.5 + 0.5 * Math.cos(e / 110 * Math.PI);
+  let y = 0;
   for (let i = 0; i < SEA.trains.length; i++) {
     const s = SEA.trains[i];
     y += s.a * Math.sin(x * s.kx + z * s.kz + SEA.t * s.w + s.p);
   }
-  return y;
+  return SEA.y0 + y * k;
 }
 /* THE SURFACE, IN TWO PIECES. A live grid over the fight (the only part
    anybody is close enough to see move) and one flat quad out to the fog so
@@ -155,7 +159,7 @@ function seaReef(cx, cz) {
       return [(c[0] + (0.44 - c[0]) * silt) * v, (c[1] + (0.43 - c[1]) * silt) * v, (c[2] + (0.36 - c[2]) * silt) * v];
     };
   };
-  const rockMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const rockMat = SEA.rock = new THREE.MeshLambertMaterial({ vertexColors: true });
   const masses = [[23, 9, 20, 0, 7, 0, 0.3], [15, 10, 13, 3, 19, -3, -0.2], [9, 8, 8, -2, 31, 2, 0.6], [5.5, 4, 4.8, 1, 40.5, -1, 0.15]];
   masses.forEach(function (r, i) {
     const m = new THREE.Mesh(lumpRock(3, 11 + i * 7, 0.78, reefPaint(i * 3)), rockMat);
@@ -407,8 +411,17 @@ function seaUnderwater() {
   if (!SEA.on || SWIM_OLD || !CBZ.scene.fog) return;
   const c = CBZ.camera.position;
   const under = c.y < swellAt(c.x, c.z) - 0.2;
+  // (every frame: the page's lights put the air's fog colour back at the top of each one, and the deep was pale blue)
+  if (under) CBZ.scene.fog.color.setHex(0x0d3245);
   if (under === SEA.under) return;
   SEA.under = under;
+  /* FROM ABOVE, FORTY-SIX METRES OF WATER HAVE NO BOTTOM. The sand down there was lit as if by the
+     open sky and turned the whole sea pale and milky, with the reef a hard dark cut-out on it.
+     And only the lit side of the sheet is painted: past a crest the lens saw the far wave's
+     underside, a mirror of white sky, as slivers under the horizon. */
+  if (SEA.bed) SEA.bed.material.color.setHex(under ? 0x7a7458 : 0x0a2c38);
+  if (SEA.rock) SEA.rock.color.setHex(under ? 0xffffff : 0x3c5a62);
+  if (SEA.surf) SEA.surf.material.side = under ? THREE.DoubleSide : THREE.FrontSide;
   const fog = CBZ.scene.fog;
   if (under) {
     if (!SEA.fogSurface) SEA.fogSurface = { hex: fog.color.getHex(), near: fog.near, far: fog.far };

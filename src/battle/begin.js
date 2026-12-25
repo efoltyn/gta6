@@ -329,7 +329,7 @@ function sunRig(dir) {
     }
   }, { order: 50 });
   const dome = CBZ.micro.skyDome;
-  if (dir && dome && dome.material && dome.material.uniforms) {
+  if (SET.map !== "arena" && dome && dome.material && dome.material.uniforms) {
     /* THE SKY IS AS FAR AS ANYTHING CAN BE. The dome was a ball 9 km out around the world's
        origin, and wherever it passed the far plane the lens cut it: a pale faceted hill standing over
        the trees. It rides with the lens now, at the far plane exactly, drawn after the ground
@@ -340,12 +340,13 @@ function sunRig(dir) {
     const CL = { dunes: [0.0, 0.5], snow: [0.3, 0.75], grass: [0.56, 0.35], forest: [0.5, 0.3], water: [0.6, 0.4], island: [0.55, 0.35] }[SET.map] || [0.45, 0.4];
     const U = dome.material.uniforms;
     U.sunDir = { value: v.clone() }; U.cloud = { value: new THREE.Vector3(CL[0], CL[1], 0) };
+    U.deep = { value: SET.map === "water" ? 1 : 0 };
     dome.renderOrder = 900;
     dome.onBeforeRender = function () { U.cloud.value.z = (CBZ.now ? CBZ.now : performance.now() * 0.001) % 36000; };
     dome.material.vertexShader =
       "varying vec3 vW;void main(){vW=position;vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.0);gl_Position=vec4(p.xy,p.w*0.999999,p.w);}";
     dome.material.fragmentShader =
-      "uniform vec3 topColor;uniform vec3 bottomColor;uniform float offset;uniform float exponent;uniform vec3 sunDir;uniform vec3 cloud;" +
+      "uniform vec3 topColor;uniform vec3 bottomColor;uniform float offset;uniform float exponent;uniform vec3 sunDir;uniform vec3 cloud;uniform float deep;" +
       "varying vec3 vW;" +
       "float sH(vec2 p){vec3 q=fract(vec3(p.xyx)*0.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}" +
       "float sN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*f*(f*(f*6.0-15.0)+10.0);return mix(mix(sH(i),sH(i+vec2(1,0)),f.x),mix(sH(i+vec2(0,1)),sH(i+vec2(1,1)),f.x),f.y);}" +
@@ -368,6 +369,8 @@ function sunRig(dir) {
       "vec3 cc=mix(mix(topColor,vec3(0.62,0.65,0.7),0.72),vec3(1.0,0.985,0.96),lit*(1.0-thick*0.42));cc+=vec3(1.0,0.8,0.55)*pow(s,14.0)*(1.0-thick)*0.5;" +
       "cc=mix(bottomColor*1.04,cc,smoothstep(0.03,0.3,dir.y));col=mix(col,cc,d*far*0.96);veil=max(veil,d*far*0.92);}}}" +
       "col+=glow*(1.0-veil*0.75);col=mix(col,vec3(1.0,0.95,0.84)*2.2,disc*(1.0-veil));" +
+      // over the sea there is no sky below the horizon: there is the deep, and the water is painted over it
+      "if(deep>0.5)col=mix(col,vec3(0.03,0.115,0.16),smoothstep(0.0,-0.02,dir.y));" +
       "gl_FragColor=vec4(col,1.0);}";
     dome.material.needsUpdate = true;
   }
