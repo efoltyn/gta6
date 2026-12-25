@@ -445,12 +445,55 @@
     } catch (e) {}
     return (c.bufferSize || 0) * 600;
   }
-  function wrapConn(c) {
-    return {
-      send: function (str) { try { c.send(str); } catch (e) {} },
-      close: function () { try { c.close(); } catch (e) {} },
-      buffered: function () { return connBytes(c); },
+  /* ============================================================ TWO LINES
+     One line that loses nothing and keeps the order (firm) holds everything back
+     behind a lost packet until it has been sent again: a third of a second on
+     which nobody moves and no shot arrives. So there is a second beside it that
+     loses what is lost and waits for nothing (quick).
+       places, voice     by the quick one alone: the next is there at once
+       shots and blows   by both, whichever comes first counts ("!number|" before it)
+       all the rest      by the firm one
+     The quick one is used from the moment the other end has been heard on it: an
+     older game never answers, and everything goes the old way. Both ends of every
+     kind of room have one of these; nothing above knows of it.
+       pair(firm, quick, take) -> {send(str), firm(str), quick(str), stop()}      */
+  const loose = function (s) { return /^\{"t":"(state|voice|world)"/.test(s); };
+  const urgent = function (s) { return s.length < 900 && /"t":"ev"/.test(s) && /"e":"(pvp|hit|shot|blast)"/.test(s); };
+  function pair(firm, quick, take) {
+    let heard = false, n = 0, tries = 0; const got = new Set(), order = [];
+    const hello = function () { if (tries++ < 40) quick(heard ? "ok" : "hi"); if (heard || tries >= 40) { clearInterval(timer); } };
+    const timer = setInterval(hello, 250); hello();
+    const once = function (s) {
+      if (s.charCodeAt(0) !== 33) return take(s);                       // "!"
+      const i = s.indexOf("|"), k = s.slice(1, i); if (got.has(k)) return;
+      got.add(k); order.push(k); if (order.length > 400) got.delete(order.shift());
+      take(s.slice(i + 1));
     };
+    return {
+      send: function (s) {
+        if (!heard || (G.CBZ && G.CBZ.netQuick === false)) return firm(s);
+        if (loose(s)) { if (!quick(s)) firm(s); return; }
+        if (urgent(s)) { s = "!" + (++n) + "|" + s; quick(s); const again = s; if (!(G.CBZ && G.CBZ.netTwice === false)) setTimeout(function () { quick(again); }, 25); }      // (twice: two lost in a row is one in a thousand)
+        firm(s);
+      },
+      firm: once,
+      quick: function (s) { if (!heard) { heard = true; quick("ok"); } if (s === "hi") quick("ok"); else if (s !== "ok") once(s); },
+      stop: function () { clearInterval(timer); },
+      two: function () { return heard; },
+    };
+  }
+  /* A PeerJS connection with its second channel. "negotiated": both ends make it under one
+     number, so PeerJS, which takes every announced channel for a connection, never sees it. */
+  function twoLines(c, take) {
+    let q = null; try { q = c.peerConnection.createDataChannel("quick", { negotiated: true, id: 77, ordered: false, maxRetransmits: 0 }); } catch (e) {}
+    const P = pair(function (s) { try { c.send(s); } catch (e) {} }, function (s) {
+      if (!q || q.readyState !== "open" || q.bufferedAmount > 65536 || s.length > 60000) return false;
+      try { q.send(s); return true; } catch (e) { return false; }
+    }, take);
+    if (q) q.onmessage = function (e) { if (typeof e.data === "string") P.quick(e.data); };
+    P.buffered = function () { return connBytes(c); };
+    P.close = function () { P.stop(); try { c.close(); } catch (e) {} };
+    return P;
   }
 
   /* THE OWNER IS PLAYER #1 THROUGH A LOOPBACK. Not a special case in
@@ -492,12 +535,14 @@
     }
   };
   function find(cb, name) { nearFind = cb; post({ do: cb ? "find" : "stop", name: name || "" }); }
-  // places and words may be lost on the way (the next is there at once), everything else may not
-  const loose = function (s) { return /^\{"t":"(state|voice)"/.test(s) ? 1 : 0; };
   function openNear(url, opts) {
     const sock = makeSocket(), asHost = /^near:host$/i.test(url), him = url.slice(5), conns = new Map();
-    let own = null, up = false;
-    const wrap = function (id) { return { send: function (s) { post({ do: "send", to: id, s: s, loose: loose(s) }); }, close: function () { post({ do: "drop", to: id }); }, buffered: function () { return 0; } }; };
+    let own = null, up = false, mineOut = null;
+    const wrap = function (id, take) {
+      const go = function (k) { return function (s) { post({ do: "send", to: id, s: (k ? "~" : "") + s, loose: k }); return true; }; };      // ("~": it came by the quick line)
+      const P = pair(go(0), go(1), take); P.close = function () { P.stop(); post({ do: "drop", to: id }); }; P.buffered = function () { return 0; };
+      P.got = function (s) { if (s.charCodeAt(0) === 126) P.quick(s.slice(1)); else P.firm(s); }; return P;
+    };
     const timer = setTimeout(function () { if (!up) sock.close(asHost ? "Bluetooth and Wi-Fi are off." : "They did not answer."); }, 25000);
     const live = function () { up = true; clearTimeout(timer); };
     nearFind = null;
@@ -505,17 +550,17 @@
       if (e.on === "fail") { if (!up) sock.close(e.why || "Bluetooth and Wi-Fi are off."); return; }
       if (asHost) {
         if (e.on === "ready" && !own) { live(); own = serve(sock, opts.name || "Nearby", opts); }
-        else if (e.on === "open" && own) conns.set(e.id, own.relay.join(wrap(e.id)));
-        else if (e.on === "msg" && conns.has(e.id)) conns.get(e.id).message(e.s);
+        else if (e.on === "open" && own) { let h = null; const w = wrap(e.id, function (s) { if (h) h.message(s); }); h = own.relay.join(w); conns.set(e.id, { w: w, gone: function () { w.stop(); h.gone(); } }); }
+        else if (e.on === "msg" && conns.has(e.id)) conns.get(e.id).w.got(e.s);
         else if (e.on === "close" && conns.has(e.id)) { conns.get(e.id).gone(); conns.delete(e.id); }
       } else if (e.id === him) {
-        if (e.on === "open") { live(); const c = wrap(him); sock.send = c.send; sock._up(); }
-        else if (e.on === "msg") sock._in(e.s);
+        if (e.on === "open") { live(); mineOut = sock._lines = wrap(him, function (s) { sock._in(s); }); sock.send = mineOut.send; sock._up(); }
+        else if (e.on === "msg") { if (mineOut) mineOut.got(e.s); }
         else if (e.on === "close") { if (up) { done(); sock._down(); } else sock.close("There is no place left."); }
       }
     };
     const mine = nearEar;
-    function done() { clearTimeout(timer); if (nearEar === mine) nearEar = null; post({ do: "stop" }); }
+    function done() { clearTimeout(timer); if (mineOut) mineOut.stop(); conns.forEach(function (c) { c.w.stop(); }); if (nearEar === mine) nearEar = null; post({ do: "stop" }); }
     sock.close = function (why) {
       if (sock.readyState === 3) return;
       if (own) { const o = own; own = null; o.relay.closeAll("The room is closed."); }
@@ -572,15 +617,11 @@
         relay = own.relay; handle = own.handle;
       });
       peer.on("connection", function (c) {
-        const w = wrapConn(c);
-        let h = null;
-        c.on("open", function () { if (relay) h = relay.join(w); });
-        c.on("data", function (d) {
-          if (!h) return;
-          h.message(typeof d === "string" ? d : JSON.stringify(d));
-        });
-        c.on("close", function () { if (h) h.gone(); h = null; });
-        c.on("error", function () { if (h) h.gone(); h = null; });
+        let h = null, w = null;
+        c.on("open", function () { if (!relay || w) return; w = twoLines(c, function (s) { if (h) h.message(s); }); h = relay.join(w); });
+        c.on("data", function (d) { if (w) w.firm(typeof d === "string" ? d : JSON.stringify(d)); });
+        const gone = function () { if (w) w.stop(); if (h) h.gone(); h = null; };
+        c.on("close", gone); c.on("error", gone);
       });
       peer.on("error", function (err) {
         const t = err && err.type;
@@ -607,15 +648,17 @@
       peer = new Peer(undefined, peerOpts());
       peer.on("open", function () {
         const c = peer.connect("cbz-" + code, { reliable: true, metadata: { code: code } });
+        let w = null;
         c.on("open", function () {
           done();
-          sock.send = function (str) { try { c.send(str); } catch (e) {} };
+          w = sock._lines = twoLines(c, function (s) { sock._in(s); });
+          sock.send = w.send;
           Object.defineProperty(sock, "bufferedAmount", { get: function () { return connBytes(c); }, configurable: true });
-          sock.close = function () { try { c.close(); } catch (e) {} sock._down(); };
+          sock.close = function () { w.close(); sock._down(); };
           sock._up();
         });
-        c.on("data", function (d) { sock._in(d); });
-        c.on("close", function () { sock._down(); });
+        c.on("data", function (d) { if (w) w.firm(typeof d === "string" ? d : JSON.stringify(d)); });
+        c.on("close", function () { if (w) w.stop(); sock._down(); });
         c.on("error", function () { if (!opened) sock._fail("The room refused the connection."); });
       });
       peer.on("error", function (err) {
@@ -654,6 +697,7 @@
     isRoomUrl: function (u) { return /^room:/i.test(String(u || "")); },
     newCode: newCode,
     cleanCode: cleanCode,
+    pair: pair,                         // (the two lines, for tools/test-two-lines.mjs)
     makeRelay: makeRelay,               // pure, for tools/test-rooms.mjs
     iceServers: iceServers,
     FEAT: FEAT,

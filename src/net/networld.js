@@ -156,7 +156,8 @@
     const out = [];
     for (const r of rows) {
       const nid = r[0], k = rowKey(r), s = sm.get(nid);
-      if (!s || s.k !== k || now - s.t > HEAL_MS) { out.push(r); sm.set(nid, { k, t: now }); }
+      // (what has changed is said for a quarter of a second longer: by the quick line one of them may be lost, and it was the last)
+      if (!s || s.k !== k) { out.push(r); sm.set(nid, { k, t: now, c: now }); } else if (now - s.t > HEAL_MS || now - s.c < 260) { out.push(r); s.t = now; }
     }
     return out;
   }
@@ -224,7 +225,7 @@
   if (CBZ.onAlways) CBZ.onAlways(61, function (dt) {
     if (!net.isHost() || g.mode !== "city" || g.state === "title") return;
     snapAcc += dt;
-    if (snapAcc < 1 / SNAP_HZ) return;
+    if (snapAcc < 1 / (net.tune ? net.tune.world : SNAP_HZ)) return;
     snapAcc = 0;
     hookFracture();
     hookDemolition();
@@ -644,7 +645,7 @@
   net.on("world", function (m) {
     if (!net.guest() || g.mode !== "city") return;
     const now = performance.now();
-    if (!worldClock || worldOf !== net.hostId) { worldClock = net.clock(); worldOf = net.hostId; }      // (another host, another clock)
+    if (!worldClock || worldOf !== net.hostId) { worldClock = net.clock(0.6); worldOf = net.hostId; }      // (another host, another clock)
     worldClock.heard(m.n);
     const seen = new Set();
     const eat = function (rows) {

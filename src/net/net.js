@@ -230,6 +230,7 @@
 
   net.disconnect = function () { if (net.ws) try { net.ws.close(); } catch (e) {} };
 
+  const lastN = new Map();
   function handle(m, opts) {
     switch (m.t) {
       case "welcome":
@@ -266,8 +267,11 @@
         if (!wasHost && net.isHost()) becomeHost();
         break;
       }
-      case "state": emit(net._handlers, "state", m); break;
-      case "world": emit(net._handlers, "world", m); break;
+      // (by the quick line an older place may come after a newer one: it says nothing any more)
+      case "state": case "world": {
+        const k = m.t + (m.id || 0), l = lastN.get(k); if (l !== undefined && m.n <= l && m.n > l - 5000) break;
+        lastN.set(k, m.n); emit(net._handlers, m.t, m); break;
+      }
       case "chat": emit(net._handlers, "chat", m); break;
       case "sys": emit(net._handlers, "sys", m); break;
       case "ev": emit(net._evHandlers, m.e, m); break;
@@ -297,18 +301,21 @@
        net.track()         one a body:  k.push(m.n, place);  k.at(time, dt) -> place {x, y, z, h, s, v}
      When a message is late he goes on as he went, a quarter of a second at the most; when it
      comes the difference is walked off, never jumped, unless it is more than a few steps. */
-  net.clock = function () {
+  let frameAt = 0, frameMs = 20;
+  if (CBZ.onAlways) CBZ.onAlways(0.02, function () { const n = performance.now(), d = n - frameAt; frameAt = n; if (d < 400) frameMs += (d - frameMs) * 0.05; });
+  net.clock = function (behind) {      // (behind: how much of the sender's rhythm to stay back; the world's people come ten times a second and are kept further back)
     let off = null, iv = 60, late = 15, was = null, lag = null, t0 = 0;
     return {
       heard: function (n) {
         const now = performance.now(), d = now - n;
         if (off === null || d < off || Math.abs(d - off) > 5000) off = d; else off += (d - off) * 0.001;     // (two clocks drift)
-        const l = d - off; late = Math.max(4, late + (l > late ? 3.4 : -0.6));                                // (settles where six of seven are in time)
+        // (settles where six of seven are in time. What came while my own machine stood still was in time: the line is not to blame, and he would be kept behind for seconds)
+        const l = d - off; if (net.tune.calm === false || now - frameAt < Math.max(70, frameMs * 2.2)) late = Math.max(4, late + (l > late ? 3.4 : -0.6));
         if (was !== null && n - was < 400) iv += (n - was - iv) * 0.1;
         was = n;
       },
       time: function () {
-        const now = performance.now(), want = iv + Math.min(late, 220) + 6, dt = Math.min(100, now - t0); t0 = now;
+        const now = performance.now(), want = iv * (behind || TUNE.behind) + Math.min(late, 220) + TUNE.spare, dt = Math.min(100, now - t0); t0 = now;
         lag = lag === null ? want : lag + Math.max(-dt * 0.05, Math.min(dt * 0.25, want - lag));              // (the clock he is drawn by runs a little faster or slower, it never leaps)
         return now - (off || 0) - lag;
       },
@@ -349,7 +356,9 @@
 
   // ---- own avatar state broadcast ------------------------------------------
   // twenty times a second while anything of it changes, else four times
-  const SEND_HZ = 20;
+  // how often he says where he is, and how much of that rhythm the others stay behind (tuned: looks/net/driver/bench)
+  const TUNE = net.tune = { hz: 0, behind: 0.25, spare: 6, world: 10 };       // hz 0: by how many are here (what the host passes on grows with the square of it)
+  const rhythm = function () { const n = net.players.size; return TUNE.hz || (n <= 3 ? 40 : n <= 5 ? 30 : 20); };
   let sendAcc = 0, saidLast = "", saidAt = 0, saidLoading = true;
   const r100 = function (v) { return Math.round(v * 100) / 100; };
   function ownState() {
@@ -386,7 +395,7 @@
     if (!net.active || g.mode !== "city") return;
     sendAcc += dt;
     const loading = !!CBZ.cardUp, inNow = saidLoading && !loading;       // (the card is gone: everybody hears it with this frame)
-    if (sendAcc < 1 / SEND_HZ - 0.004 && !inNow) return;
+    if (sendAcc < 1 / rhythm() - 0.004 && !inNow) return;
     sendAcc = 0;
     if (g.state !== "playing" && g.state !== "paused") return;
     const m = ownState(), k = JSON.stringify(m), now = performance.now();
