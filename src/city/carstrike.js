@@ -657,6 +657,7 @@
     car._csTable = S;
     return S;
   }
+  CS.quickShape = quickShape;
   const _hit = {};
   CS.hit = function (car, actor, vmag) {
     if (!car || !actor || !actor.pos) return null;

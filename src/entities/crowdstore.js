@@ -1324,6 +1324,14 @@
     return best;
   }
 
+  /* knockNear(x, z, r, o): something heavy flies in among them (systems/loosebody.js): whoever stands there is off his feet. */
+  function knockNear(x, z, r, o) {
+    if (live <= 0) return 0; ensureHash(); const q = ++qid, cx = Math.floor(x / CELL), cz = Math.floor(z / CELL), n = Math.ceil(r / CELL); let hit = 0;
+    for (let i = -n; i <= n; i++) for (let k = -n; k <= n; k++) for (let a = head[cellKey(cx + i, cz + k)]; a >= 0; a = nxt[a]) {
+      if (stamp[a] === q) continue; stamp[a] = q; if (S.life[a] !== ALIVE || S.kd[a] || S.hide[a] || (S.wx[a] - x) * (S.wx[a] - x) + (S.wz[a] - z) * (S.wz[a] - z) > r * r || o && o.y != null && o.y > (S.wy[a] || 0) + 1.7) continue; if (knock(a, o)) hit++;
+    }
+    return hit;
+  }
   /* near(x, z, R, out): who of the crowd is within R m of a place, in the shape a walker's motor goes round
      (CBZ.moves: {pos, _mv}). The records are used again at the next call. A resident walked straight through
      whoever was not a body of his own kind. */
@@ -1754,7 +1762,7 @@
     footprint: function (c, out) { return c && c.pos ? footprint(c, out || {}) : null; },
     crush: crush, ahead: ahead, near: near,
     // the hand-over: a struck row as a real body (null = the store resolves it)
-    lethalR: lethalR, knock: knock, realize: realize, comeBack: comeBack, roundOnPed: roundOnPed, lastShotPed: function () { return shotPed; },
+    lethalR: lethalR, knock: knock, knockNear: knockNear, realize: realize, comeBack: comeBack, roundOnPed: roundOnPed, lastShotPed: function () { return shotPed; },
     kill: function (r, cause, o) { return casualty(r, DEAD, cause || "violence", o || {}); },
     hurt: function (r, cause, o) { return casualty(r, HURT, cause || "violence", o || {}); },
     life: function (r) { return S.life[r]; },

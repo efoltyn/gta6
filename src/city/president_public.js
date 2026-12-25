@@ -2209,10 +2209,16 @@
       box(s * L / 2, 0.1 + (H - 0.1) / 2, 0, t * 1.3, H - 0.1, t * 1.3, RACK_HEX);
       box(s * (L / 2 - 0.1), 0.015, 0, 0.07, 0.03, 0.62, RACK_HEX);       // the foot
     }
-    box(0, H, 0, L, t * 1.3, t * 1.3, RACK_HEX);
-    box(0, 0.2, 0, L, t, t, RACK_HEX);
+    for (let k = 0; k < 6; k++) { const x = -L / 2 + (k + 0.5) * L / 6; box(x, H, 0, L / 6, t * 1.3, t * 1.3, RACK_HEX); box(x, 0.2, 0, L / 6, t, t, RACK_HEX); }      // (in lengths, so that a struck one can be bent)
     for (let k = 1; k <= 11; k++) box(-L / 2 + k * (L / 12), 0.2 + (H - 0.2) / 2, 0, 0.032, H - 0.2, 0.032, RACK_HEX);
   }
+  /* WHERE IT TOUCHES THE WORLD (systems/loosebody.js), from its middle: along both rails, the ends, the tips of the four feet;
+     and how it looks after something has met it: folded about the bumper, folded and twisted, ironed out by a track. */
+  const RACK_BODY = (function () {
+    const p = [], h = 0.55; for (let k = 0; k <= 6; k++) p.push([-1.15 + k * 2.3 / 6, 1.1 - h, 0]); for (let k = 0; k <= 4; k++) p.push([-1.15 + k * 0.575, 0.2 - h, 0]); for (const u of [-0.77, -0.38, 0, 0.38, 0.77]) p.push([u, 0.62 - h, 0]); for (const s of [-1, 1]) { p.push([s * 1.17, 0.62 - h, 0]); for (const f of [-1, 1]) p.push([s * 1.05, 0.035 - h, f * 0.29]); }
+    const fold = function (a, at, lean, twist) { const c = Math.cos(a), s = Math.sin(a), m = 0.55 * s; return function (q) { const u = q[0] - at, d = Math.abs(u), y = q[1] / 1.1, x = q[0], z = q[2]; q[0] = at + u * c + z * s * Math.sign(u) * -1; q[2] = z * c + d * s - m + (y - 0.5) * lean * (1 - d) + twist * x * (y - 0.5); q[1] += -0.06 * y * Math.max(0, 1 - d * 1.6) * (lean ? 1 : 0); }; };
+    return { points: p, steel: true, forms: { v: fold(0.24, 0.18, 0.16, 0), w: fold(0.55, -0.12, 0.3, 0.22), flat: function (q) { const x = q[0]; q[2] = q[2] * 0.12 + 0.035 * Math.sin(x * 5.1 + q[1] * 3); q[0] = x * 1.02 + 0.05 * Math.sin(q[1] * 6 + x * 2); } } };
+  })();
   function penUse(who, on) {
     const P = CBZ.perimeter;
     if (!P) return null;
@@ -2233,18 +2239,29 @@
     root.add(grp); PEN.group = grp;
     // the pieces live in the pen group (world-aligned under the arena root)
     root.updateMatrixWorld(true);
-    const R = plan.barricades;
+    PEN.recs = racksAt(plan.barricades, grp, "mansion-pen");
+  }
+  /* Barriers on the road, [{x, z, yaw}] (a rack runs along (sin yaw, cos yaw)), each hooked to the next. Whoever wants some asks
+     here: CBZ.crowdBarriers(list, group, owner); CBZ.pushables.removeOwner(owner) takes them away. */
+  function racksAt(R, grp, owner) {
+    const PU = CBZ.pushables, T = [], LB = CBZ.looseBody; if (!PU || !PU.piece) return T;
     for (let i = 0; i < R.length; i++) {
       const b = R[i], y = CBZ.floorAt ? CBZ.floorAt(b.x, b.z) : 0;
       let rec = null;
       try {
         rec = PU.piece({ key: "pen-rack", build: rackBuild, parent: grp, ox: 0, oz: 0, oy: 0,
           lx: b.x, lz: b.z, y: isFinite(y) ? y : 0, yaw: b.yaw - Math.PI / 2,
-          mass: 15, tip: true, owner: "mansion-pen", leash: 30, mode: "city", kind: "barrier" });
+          mass: 15, tip: true, body: RACK_BODY, owner: owner, leash: 30, mode: "city", kind: "barrier" });
       } catch (e) { rec = null; }
-      if (rec) PEN.recs.push(rec);
+      if (rec) T.push(rec);
     }
+    // hooked to one another, end to end, high and low
+    if (LB) for (let i = 0; i < T.length; i++) for (let k = i + 1; k < T.length; k++) { if (!T[i].b || !T[k].b || Math.hypot(T[i].ux - T[k].ux, T[i].uz - T[k].uz) > 2.9) continue;
+      let best = null; for (const s of [-1, 1]) for (const e of [-1, 1]) { const ax = T[i].ux + Math.cos(T[i].yaw) * s * 1.17, az = T[i].uz - Math.sin(T[i].yaw) * s * 1.17, d = Math.hypot(T[k].ux + Math.cos(T[k].yaw) * e * 1.17 - ax, T[k].uz - Math.sin(T[k].yaw) * e * 1.17 - az); if (!best || d < best.d) best = { d: d, s: s, e: e }; }
+      if (best.d < 0.45) for (const y of [0.35, -0.3]) LB.link(T[i].b, T[k].b, [best.s * 1.17, y, 0], [best.e * 1.17, y, 0]); }
+    return T;
   }
+  CBZ.crowdBarriers = racksAt;
   function dropPen() {
     if (PEN.recs.length && CBZ.pushables && CBZ.pushables.removeOwner) { try { CBZ.pushables.removeOwner("mansion-pen"); } catch (e) {} }
     PEN.recs = [];

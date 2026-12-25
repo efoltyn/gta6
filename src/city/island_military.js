@@ -389,7 +389,7 @@
   function gateSolid(a, on) {
     if (on === !!a.solid) return;
     if (!on) { if (CBZ.colliderRemove) CBZ.colliderRemove(a.solid); else { const k = CBZ.colliders.indexOf(a.solid); if (k >= 0) CBZ.colliders.splice(k, 1); } a.solid = null; return; }
-    const x1 = a.x + a.dx * a.len, z1 = a.z + a.dz * a.len, c = { minX: Math.min(a.x, x1) - 0.12, maxX: Math.max(a.x, x1) + 0.12, minZ: Math.min(a.z, z1) - 0.12, maxZ: Math.max(a.z, z1) + 0.12, y0: 0.8, y1: 1.12, ref: a.group, noBreach: true };
+    const x1 = a.x + a.dx * a.len, z1 = a.z + a.dz * a.len, c = { minX: Math.min(a.x, x1) - 0.12, maxX: Math.max(a.x, x1) + 0.12, minZ: Math.min(a.z, z1) - 0.12, maxZ: Math.max(a.z, z1) + 0.12, y0: 0.8, y1: 1.12, ref: a.group, noBreach: true, pushProp: !!CBZ.looseBody };
     if (CBZ.colliderAdd) CBZ.colliderAdd(c); else CBZ.colliders.push(c); a.solid = c;
   }
   function gateTick(dt) {
@@ -397,8 +397,8 @@
     if (!G[0].group.parent) { for (let i = 0; i < G.length; i++) gateSolid(G[i], false); return; }       // (the base was freed: its arms take their solids with them)
     if (GATE.hold > 0) GATE.hold -= dt;
     const car = P.driving && !P._aircraft ? P._vehicle : null, v = car ? Math.abs(+car.v || 0) : 0;
-    // drive at it and it comes off its post
-    for (let i = 0; car && v > 6.5 && i < G.length; i++) {
+    // drive at it and it comes off its post (systems/loosebody.js boom, below: this only where that is not there)
+    for (let i = 0; !CBZ.looseBody && car && v > 6.5 && i < G.length; i++) {
       const a = G[i]; if (a.broken || a.up > 0.45) continue;
       const along = (P.pos.x - a.x) * a.dx + (P.pos.z - a.z) * a.dz, off = Math.abs((P.pos.x - a.x) * a.dz) + Math.abs((P.pos.z - a.z) * a.dx);
       if (along > -1 && along < a.len + 1 && off < 3.2 + v * 0.06) {
@@ -422,7 +422,7 @@
     for (let i = 0; i < G.length; i++) {
       const a = G[i];
       if (a.broken) {                                      // it hangs off its post, pushed aside; mended when nobody is there to see
-        a.broken += dt; const k = Math.min(1, a.broken / 0.45); a.node.rotation.set(0.1 * k, a.side * 1.25 * k, 0);
+        if (a.gone) continue; a.broken += dt; const k = Math.min(1, a.broken / 0.45); a.node.rotation.set(0.1 * k, a.side * 1.25 * k, 0);
         if (a.broken > 240 && Math.hypot(P.pos.x - a.x, P.pos.z - a.z) > 160) { a.broken = 0; a.up = 0; a.node.rotation.set(0, 0, 0); }
         continue;
       }
@@ -516,6 +516,11 @@
       g.position.set(px, 0, pz); g.rotation.y = Math.atan2(q.dx, q.dz); g.userData.dynamic = true;
       root.add(g); col(px, pz, 0.5, 0.5, 0, 1.4);
       GATE.arms.push({ gate: q.gate, lane: q.lane, x: px, z: pz, dx: q.dx, dz: q.dz, nx: q.nx == null ? -1 : q.nx, nz: q.nz || 0, len: q.len || 9.5, node: g.userData.arm, up: 0, open: false, solid: null, broken: 0, look: 0, group: g });
+      const a = GATE.arms[GATE.arms.length - 1]; if (CBZ.looseBody) CBZ.looseBody.boom({ node: a.node, len: a.len, mass: 26, dir: function () { return [a.dx, a.dz]; }, at: function () { return { x: a.x + a.dx * 0.27, y: 0.95, z: a.z + a.dz * 0.27 }; }, down: function () { return !a.broken && a.up < 0.12 && !!a.group.parent; },
+        off: function (c) {
+          a.broken = 1; a.gone = true; gateSolid(a, false); if (!c || !c.player) return;
+          if (CBZ.shake) { try { CBZ.shake(0.25); } catch (e) {} } if (CBZ.cityBaseBlow) { try { CBZ.cityBaseBlow(null, "He's through the barrier!", 4); } catch (e) {} } if (CBZ.fortAlert) { try { CBZ.fortAlert(a.x, a.z, { level: 2, by: CBZ.city && CBZ.city.playerActor }); } catch (e) {} }
+        }, mended: function () { a.broken = 0; a.gone = false; a.up = 0; a.node.rotation.set(0, 0, 0); } });
     });
     return { gx: gx };
   }
