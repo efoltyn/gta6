@@ -510,9 +510,12 @@ function ergSurfaceGLSL(form, surface) {
     "    float vary = 0.84 + 0.3 * egN(rel * 0.035 + 2.0) + 0.1 * (egN(rel * 0.17) - 0.5);\n" +
     "    float kN = 1.0 - smoothstep(12.0, 45.0, dist), al = mix(loc.y, loc.x, rowAx);\n" +
     "    float clod = egN(vEW.xz * 5.3) * 0.6 + egN(vEW.xz * 14.0 + 3.0) * 0.4;\n" +
-    "    if (ty < 1.5) { col = vec3(0.6, 0.5, 0.29) * vary * (1.0 - 0.1 * row * kF) * (0.8 + 0.4 * mix(0.5, clod, kN)); }\n" +             // wheat: the dry soil under the crop
+    // underfoot the clods have crumbs and dark cracks between them (three finer sizes, each gone before it would shimmer)
+    "    float crumb = 0.5, kC = 1.0 - smoothstep(5.0, 22.0, dist);\n" +
+    "    if (kC > 0.0 && (ty < 1.5 || (ty > 2.5 && ty < 3.5))) { float c1 = egN(vEW.xz * 31.0 + 7.0), c2 = egN(vEW.xz * 73.0 - 4.0), c3 = 1.0 - abs(egN(vEW.xz * 9.0 + clod * 1.7) * 2.0 - 1.0); crumb = mix(0.5, clamp(c1 * 0.5 + c2 * 0.32 * (1.0 - smoothstep(3.0, 10.0, dist)) + 0.18 - 0.42 * smoothstep(0.86, 0.99, c3) + (c1 - 0.5) * 0.5, 0.0, 1.0), kC); }\n" +
+    "    if (ty < 1.5) { col = mix(vec3(0.6, 0.5, 0.29), vec3(0.72, 0.59, 0.35), smoothstep(8.0, 34.0, dist)) * (0.72 + 0.56 * crumb) * vary * (1.0 - 0.1 * row * kF) * (0.8 + 0.4 * mix(0.5, clod, kN)); }\n" +             // wheat: the dry soil under the crop
     "    else if (ty < 2.5) { col = mix(vec3(0.27, 0.21, 0.15), vec3(0.3, 0.36, 0.16), row * 0.6) * vary; }\n" +   // maize: soil between rows
-    "    else if (ty < 3.5) { col = vec3(0.3, 0.23, 0.17) * vary * (0.8 + 0.3 * row) * (0.62 + 0.76 * mix(0.5, clod, kN));\n" +           // ploughed furrows, broken into clods
+    "    else if (ty < 3.5) { col = vec3(0.3, 0.23, 0.17) * vary * (0.8 + 0.3 * row) * (0.62 + 0.76 * mix(0.5, clod, kN)) * (0.5 + 1.0 * crumb);\n" +           // ploughed furrows, broken into clods
     "      wN += vec3(egN(vEW.xz * 5.3 + vec2(0.3, 0.0)) - egN(vEW.xz * 5.3 - vec2(0.3, 0.0)), 0.0, egN(vEW.xz * 5.3 + vec2(0.0, 0.3)) - egN(vEW.xz * 5.3 - vec2(0.0, 0.3))) * -0.8 * kN;\n" +
     "      float d = -sin(rc / 0.76 * 6.2832) * 6.2832 / 0.76; vec2 ax = rowAx > 0.5 ? vec2(-ps, pc) : vec2(pc, ps);\n" +
     "      wN -= vec3(ax.x, 0.0, ax.y) * d * 0.035 * kF; }\n" +
@@ -603,7 +606,7 @@ function ergMaterial(P) {
           "reflectedLight.directDiffuse *= vShade; reflectedLight.indirectDiffuse *= mix(1.0, vShade, 0.7);")
         .replace("#include <tonemapping_fragment>", "gl_FragColor.rgb += vSpark * vec3(0.9, 0.95, 1.0);\n#include <tonemapping_fragment>");
   };
-  mat.customProgramCacheKey = function () { return "npcwar-erg4-" + form + "-" + surface + (turfOn ? "t" : ""); };
+  mat.customProgramCacheKey = function () { return "npcwar-erg5-" + form + "-" + surface + (turfOn ? "t" : ""); };
   if (CBZ.battleGround) CBZ.battleGround.patchTerrain(mat);
   return mat;
 }
