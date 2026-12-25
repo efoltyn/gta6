@@ -170,6 +170,7 @@
     // A CROWD IN TROUBLE (poses.js pubPush ...): leaning into those before him; out of the gas with an arm over his mouth;
     // a hurt man pulled along by his arms (the rate runs backwards: he walks backwards); running bent, hands over his head
     { id: "push", gait: false, pose: "pubPush", period: 1.7, n: 12 },
+    { id: "jeer", gait: false, pose: "pubJeer", period: 1.4, n: 12 },
     { id: "coughWalk", gait: true, speed: 1.9, overlay: "pubCough", n: 20 },
     { id: "dragWalk", gait: true, speed: 0.9, overlay: "pubDrag", n: 20 },
     { id: "duckRun", gait: true, speed: 3.4, overlay: "pubDuck", n: 20 },
@@ -1206,6 +1207,20 @@
     { id: "hit", v: "face", n: 14, T: 0.7, awake: true }, { id: "kneel", v: "kneel", n: 10, T: 0.7, awake: true },
     { id: "riseBack", v: "back", n: 20, T: 1.7, rise: true }, { id: "riseFace", v: "face", n: 20, T: 1.5, rise: true },
   ];
+  /* THEY FIGHT AND THROW: the rig's own guard and blows (meleeposes.js), a loop of a jab and a cross, one of a shove; a thing
+     thrown overarm; a raised arm at the others with the whole body in it. */
+  const blows = function (list, T, stance) {
+    return function (ch, t) {
+      const n0 = 1 / 60;
+      if (t <= 0) { ch.fightStance = stance; ch._at = 0; for (let i = 0; i < 50; i++) CBZ.animChar(ch, 0, n0); for (const b of list) b.on = false; }
+      const to = t * T; let at = ch._at || 0;
+      while (at < to - 1e-6) { const h = Math.min(n0, to - at); at += h; for (const b of list) if (!b.on && at >= b.at) { b.on = true; ch.punchKind = b.kind; ch.punchArm = b.arm; ch.punchDur = ch.punchT = b.dur; } CBZ.animChar(ch, 0, h); }
+      ch._at = at; if (t > 0.94) { ch.fightStance = false; ch.punchT = 0; ch._mHold = 0; }
+    };
+  };
+  addClip({ id: "brawl", n: 24, period: 1.5, pose: blows([{ at: 0.12, kind: "jab", arm: "l", dur: 0.3 }, { at: 0.5, kind: "cross", arm: "r", dur: 0.36 }, { at: 1.0, kind: "hook", arm: "l", dur: 0.36 }], 1.5, true) });
+  addClip({ id: "shove", n: 18, period: 1.2, pose: blows([{ at: 0.2, kind: "shove", arm: "r", dur: 0.55 }], 1.2, true) });
+  addClip({ id: "throw", n: 16, period: 0.8, once: true, pose: function (ch, t) { const f = CBZ.charPoses && CBZ.charPoses.pubThrow; CBZ.animChar(ch, 0, 1 / 60); if (f) { ch._pubThrow = t; f(ch, 10, 0); } } });
   FALLS.forEach(function (F) {
     addClip({ id: F.id, n: F.n, period: F.T, once: true, pose: function (ch, t) {
       const M = CBZ.meleePoses; if (!M || !M.startFall) { ch.group.rotation.x = (F.v === "face" ? 1 : -1) * Math.PI / 2 * (F.rise ? 1 - t : t); ch.group.position.y = 0.13; return; }

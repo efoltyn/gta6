@@ -196,7 +196,7 @@
   // animChar uses: ch.parts.{la,ra} (upper-arm pivots) + ch.low.{la,ra}
   // (elbow joints). Rates sit at/above animChar's arm rate (~14) so the pose
   // dominates the frame it owns.
-  const TAU_PUSH = Math.PI * 2 / 1.7, TAU_COVER = (Math.PI * 2) / 4.0;  // one breath per crowdgpu bake loop (4 s)
+  const TAU_PUSH = Math.PI * 2 / 1.7, TAU_JEER = Math.PI * 2 / 1.4, TAU_COVER = (Math.PI * 2) / 4.0;  // one breath per crowdgpu bake loop (4 s)
   const DANCE_P = 0.9375;                 // 2 beats at 128 BPM so left/right sway wraps cleanly
   const TAU_DANCE = (Math.PI * 2) / DANCE_P;
   const POSES = {
@@ -489,6 +489,19 @@
       const w = Math.sin(ch._pubT * TAU_PUSH + (ch._pubPh || 0)), k = 0.5 + 0.5 * w;
       crowdArms(ch, dt, -1.42 - 0.1 * k, 0.16, -1.36 - 0.12 * k, -0.18, -0.75 + 0.42 * k, -0.62 + 0.36 * k);
       crowdWeight(ch, dt, -0.035 - 0.02 * k, 0.03 * w, 0.2 + 0.1 * k, 0.09 * w, 0.12);
+    },
+    // at the others: the arm out at them again and again, the body behind it
+    pubJeer(ch, dt) {
+      ch._pubT = (ch._pubT || 0) + dt;
+      const w = Math.max(0, Math.sin(ch._pubT * TAU_JEER + (ch._pubPh || 0))), k = w * w;
+      crowdArms(ch, dt, -0.3 - 0.3 * k, 0.32, -1.15 - 0.62 * k, -0.12, -0.7, -1.0 + 0.85 * k);
+      crowdWeight(ch, dt, -0.03 * k, 0.02, 0.05 + 0.15 * k, 0.16 * k, -0.04);
+    },
+    // overarm: back behind the ear, and over (ch._pubThrow 0..1)
+    pubThrow(ch, dt) {
+      const t = ch._pubThrow || 0, S = function (a, b) { const u = Math.max(0, Math.min(1, (t - a) / (b - a))); return u * u * (3 - 2 * u); }, up = S(0, 0.42), go = S(0.46, 0.66), end = S(0.72, 1), k = 1 - end;
+      crowdArms(ch, dt, -0.15 - 1.15 * up * (1 - go) * k, 0.25 * up * k + 0.08, (-2.75 * up + 1.5 * go) * k - 0.1 * end, (-0.5 * up + 0.35 * go) * k - 0.08, -0.3, (-1.75 * up + 1.45 * go) * k - 0.2 * end);
+      crowdWeight(ch, dt, -0.05 * go * k, 0, (-0.16 * up + 0.46 * go) * k, (0.55 * up - 0.95 * go) * k, 0);
     },
     pubCough(ch, dt, speed) {
       ch._pubT = (ch._pubT || 0) + dt;

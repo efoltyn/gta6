@@ -3435,7 +3435,7 @@
     // the opening they would come in by: the 12 m vehicle lane, whose boom and bollards stop a car and nobody else
     const s = site(), G = s && s.security ? s.security.gate : null, V = G && G.vehicle;
     const mid = V ? { x: (V.minX + V.maxX) / 2, z: gp.z } : gp, half = V ? (V.maxX - V.minX) / 2 : 6;
-    return { men: function () { return gateMen().on; }, guards: function () { return gateMen().men; }, width: 24, depth: 5.6, iron: 3, gap: { x: mid.x, z: mid.z, out: o, half: half } };
+    return { men: function () { return gateMen().on; }, guards: function () { return gateMen().men; }, width: 24, depth: 5.6, iron: 3, gap: { x: mid.x, z: mid.z, out: o, half: half }, rock: rackRock };
   }
   /* o.here: they were standing there before the picture came up (a term that
      opens on a crowd). Otherwise they come: a few dozen first, the rest over
@@ -3819,6 +3819,16 @@
     if (h > 0.1 && (PROT.bled = (PROT.bled || 0) + dt) > 60) { PROT.bled = 0; shock(h > 0.5 ? -0.8 : -0.5); }
     if ((ms.mood === "angry" || ms.mood === "furious") && !hasLiveLine() && (PROT.angryT = (PROT.angryT || 0) + dt) > 9) gateAsks("gas", "They're throwing bottles at my men, sir. Do I use gas?", "Use gas", "Hold the line", function (yes) { if (yes) gateOrder("gas"); else if (ensureShieldLine(8)) { PROT.told.shields = true; gateSays("bringing", "I'm bringing up the shields I have."); } });
   }
+  /* THEY LEAN ON THEM: with the front rows pressed against it a rack rocks on its feet, toward the gate and back, with the
+     weight that comes and goes behind it (city/mob.js tells it so: press 0..1, t its clock), the middle ones most. */
+  function rackRock(press, t) {
+    const PU = CBZ.pushables, pen = PROT.pen; if (!PU || !PU.lean || !pen) return; const gp = gatePoint();
+    for (let i = 0; i < PEN.recs.length; i++) {
+      const r = PEN.recs[i]; if (!r || r._over) continue; const u = (r.x - gp.x) * pen.along.x + (r.z - gp.z) * pen.along.z, mid = Math.max(0.25, 1 - Math.abs(u) / 18);
+      const w = Math.sin(t * 1.9 + u * 0.35) * 0.5 + Math.sin(t * 3.7 + i * 2.1) * 0.3 + Math.sin(t * 9.1 + i * 1.3) * 0.12, a = press < 0.05 ? 0 : Math.max(0, press * mid * (0.13 + 0.17 * w));
+      if (Math.abs(a - (r._rock || 0)) > 0.004) { r._rock = a; PU.lean(r, a, -pen.out.x, -pen.out.z); }
+    }
+  }
   // THE RACKS GO OVER as the ground behind them is lost, from the middle out
   function racksGo(lost) {
     const PU = CBZ.pushables, pen = PROT.pen;
@@ -3827,7 +3837,7 @@
     for (let i = 0; i < PEN.recs.length; i++) {
       const r = PEN.recs[i];
       if (!r || r._over || Math.abs((r.x - gp.x) * pen.along.x + (r.z - gp.z) * pen.along.z) > reach) continue;
-      r._over = true; PROT.racks++;
+      r._over = true; r.flat = true; PROT.racks++;
       try { PU.tip(r, -pen.out.x, -pen.out.z); } catch (e) {}
       if (CBZ.sfxAt) { try { CBZ.sfxAt("metal_hit", r.x, r.z, { volume: 0.6 }); } catch (e) {} }
       return;                                             // one at a time: you see each of them go

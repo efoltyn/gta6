@@ -562,7 +562,9 @@
     const l = Math.hypot(dx, dz);
     if (l < 1e-4) return false;
     dx /= l; dz /= l;
-    r.tipS = 1; r.tipT = 0; r.tipA = 0;
+    // (leaning that way already: it goes on from there)
+    const on = r.tipA > 0 && r.tdx * dx + r.tdz * dz > 0.7 ? Math.sqrt(r.tipA / (Math.PI / 2)) : 0;
+    r.tipS = 1; r.tipT = on * TIP_DUR; r.tipA = on * on * Math.PI / 2;
     r.tdx = dx; r.tdz = dz;
     r.tax = dz; r.taz = -dx;                 // (dz,0,-dx) x up = (dx,0,dz): the top goes toward +dir
     const ext = Math.abs(dx) * r.ext0x + Math.abs(dz) * r.ext0z;
@@ -576,6 +578,13 @@
     MOVING.add(r);
     return true;
   }
+  /* LEANED ON, not over yet: `a` radians toward (dx, dz) about its foot; 0 = it stands. (A barrier with a crowd against it
+     rocks: city/president_public.js) */
+  function lean(r, a, dx, dz) {
+    if (!r.tipOK || r.tipS || !r.pool) return false; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+    r.tdx = dx; r.tdz = dz; r.tax = dz; r.taz = -dx; const ext = Math.abs(dx) * r.ext0x + Math.abs(dz) * r.ext0z; r.pdx = dx * ext; r.pdz = dz * ext; r.ext = ext;
+    r.tipA = Math.max(0, a); poolWrite(r); return true;
+  }
   function landTip(r) {
     r.tipS = 2; r.tipA = Math.PI / 2;
     const dx = r.tdx, dz = r.tdz, h = Math.max(0.3, r.h);
@@ -584,7 +593,7 @@
     const xMajor = Math.abs(dx) >= Math.abs(dz);
     const nhx = xMajor ? h / 2 : r.ext0x, nhz = xMajor ? r.ext0z : h / 2;
     r.x = cx; r.z = cz; r.hx = nhx; r.hz = nhz;
-    r.y1 = r.y0 + Math.max(0.5, Math.min(0.75, 2 * r.ext));
+    r.y1 = r.y0 + (r.flat ? 0.1 : Math.max(0.5, Math.min(0.75, 2 * r.ext)));      // (flat: people walk over it)
     const c = r.col;
     if (c) { c.y1 = r.y1; colTo(c, cx - nhx, cx + nhx, cz - nhz, cz + nhz); }
     gridMove(r);
@@ -1125,7 +1134,7 @@
   CBZ.pushables = {
     add: add,
     piece: piece,
-    tip: tip,
+    tip: tip, lean: lean,
     remove: remove,
     removeOwner: removeOwner,
     props: props,

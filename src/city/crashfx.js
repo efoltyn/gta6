@@ -835,6 +835,8 @@
     // opts.column is a FIRE'S column: fewer, longer-lived, denser puffs that
     // climb as one body of smoke instead of a stack of fading blobs
     const col = !!opts.column;
+    // opts.low: smoke that is colder than the air (a gas canister's): it comes out hard, lies on the ground and goes off along it with the wind
+    const low = !!opts.low;
     let wx = 1.5, wz = 0.75;
     if (CBZ.weatherWind) {
       try { const w = CBZ.weatherWind(); if (w && Number.isFinite(w.x + w.z)) { const l = Math.hypot(w.x, w.z) || 1, sp = Math.max(0.8, Math.min(3, (+w.speed || 0) * 0.3)); wx = w.x / l * sp; wz = w.z / l * sp; } } catch (e) {}
@@ -842,6 +844,13 @@
     blastTexReady();
     for (let i = 0; i < count; i++) {
       const a = rng() * 6.2832, drift = 0.25 + rng() * 0.5;
+      if (low) {
+        const sp = 0.9 + rng() * 1.5;
+        spawnPuff(x + (rng() - 0.5) * 0.3, cy + 0.15 + rng() * 0.25, z + (rng() - 0.5) * 0.3, { additive: false, smoke: true, tex: smokeB[i % 3] || null, base: 0.35 * scale, pop: (2.4 + rng() * 1.8) * scale,
+          life: 6.5 + rng() * 4, maxOp: 0.5, wx: wx * 0.75, wz: wz * 0.75, noHeat: true, fin: 0.05, buoy: 0.035, drag: 0.9, tone: opts.tone || [0.86, 0.86, 0.79], spin: (rng() - 0.5) * 0.6,
+          vx: Math.cos(a) * sp, vy: 0.25 + rng() * 0.45, vz: Math.sin(a) * sp, delay: i * 0.06 });
+        continue;
+      }
       spawnPuff(x + (rng() - 0.5) * 1.5 * scale,
         cy + 0.3 + rng() * 0.8 * scale,
         z + (rng() - 0.5) * 1.5 * scale, {
