@@ -631,7 +631,7 @@
     const ws = {};
     return function (x, z, out) {
       const r = cur === field ? field.sample(x, z, out) : null;
-      if (r && r.in > 0 && r.forced < 0.5) return out;
+      if (r && r.in > 0 && (r.forced < 0.5 || field.river)) return out;
       out.depth = seaY(x, z) - groundY(x, z);
       const e = CBZ.waterEventSample ? CBZ.waterEventSample(x, z, null, ws) : null;
       out.u = e && e.active ? e.currentX || 0 : 0;

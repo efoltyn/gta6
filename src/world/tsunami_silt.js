@@ -167,7 +167,7 @@
        backwash jet leave the coast at all (a still sea cell back-traces onto
        itself and would never learn the jet is coming) and fan out as it goes. */
     const kd = Math.min(0.2, D_EDDY * dt / (cell * cell));
-    const fSea = Math.exp(-dt / TAU_SEA), fDry = Math.exp(-dt / TAU_DRY);
+    const fSea = Math.exp(-dt / (F && F.settle || TAU_SEA)), fDry = Math.exp(-dt / TAU_DRY);
     let mx = 0;
     for (let j = 0; j < N; j++) {
       const jm = j > 0 ? -N : 0, jp = j < N - 1 ? N : 0;
