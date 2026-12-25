@@ -58,7 +58,7 @@
   // and the security trade's front office: a firm that sells its kit, a
   // sheriff's office with its cells, an authority's office (city/shopplans.js)
   const PLANNED_TRADES = { guns: 1, pawn: 1, clothing: 1, jewelry: 1, security: 1 };
-  function secVariant(name) { const n = String(name || ""); return /sheriff|marshal/i.test(n) ? "sheriff" : /security/i.test(n) ? "firm" : "office"; }
+  function secVariant(name) { const n = String(name || ""); return /sheriff|marshal|police|constable/i.test(n) ? "sheriff" : /security/i.test(n) ? "firm" : "office"; }
   const CBZ = window.CBZ;
   if (!CBZ || !window.THREE) return;
   const THREE = window.THREE;

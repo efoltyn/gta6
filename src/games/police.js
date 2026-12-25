@@ -376,12 +376,22 @@
     }
     B(0, WALL_H - 0.6, 10, 4.4, 1.4, T, PAL.wall);          // lintel over the door
     // the entrance: sidelights, a transom, two glazed leaves standing open inward
+    /* THE LEAVES HANG ON THEIR HINGES (city/interior_programs.js cityUnitDoors: a hand on the push bar, systems/bodydoors.js) and
+       fall shut behind whoever came through (streetDoors below). They stood swung in for good, drawn into the wall's own mesh. */
+    const DR = CBZ.cityUnitDoors, doorsHang = !!(DR && DR.add); if (V_front) for (const d of V_front) if (DR && DR.remove) DR.remove(d); V_front = null;
+    if (doorsHang) {
+      const alu = new THREE.MeshLambertMaterial({ color: ALU }), bar = new THREE.MeshLambertMaterial({ color: 0xb9bec4 }), pane = new THREE.MeshPhongMaterial({ color: 0x9fb4bd, specular: 0xffffff, transparent: true, opacity: 0.24, shininess: 120, depthWrite: false });
+      const leaf = (Lw, Hh) => { const q = new THREE.Group(), p = (w, h, d, x, y, z, m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); q.add(o); return o; }; for (const x of [0.045, Lw - 0.045]) p(0.09, Hh, 0.045, x, Hh / 2, 0, alu); p(Lw - 0.18, 0.22, 0.045, Lw / 2, 0.11, 0, alu); p(Lw - 0.18, 0.09, 0.045, Lw / 2, Hh - 0.045, 0, alu); p(Lw - 0.18, Hh - 0.31, 0.014, Lw / 2, 0.22 + (Hh - 0.31) / 2, 0, pane).renderOrder = 1; for (const s of [-1, 1]) { p(Lw - 0.24, 0.035, 0.03, Lw / 2, 0.93, s * 0.075, bar); for (const x of [0.16, Lw - 0.16]) p(0.03, 0.03, 0.06, x, 0.93, s * 0.045, bar); } return q; };
+      const O = venue.origin; V_front = [];
+      for (const e of [-1, 1]) { const col = ctx.solid(Math.min(e * 0.01, e * 1.09), 9.97, Math.max(e * 0.01, e * 1.09), 10.03, 0, 2.38); if (!col) continue; col.door = true; const d = DR.add({ id: "precinct:" + Math.round(O.x) + ":" + Math.round(O.z) + ":" + e, label: "Police", x: O.x + e * 0.529, z: O.z + 10, floorY: (g.position.y || 0) + 0.12, col, runX: true, w: 1.122, h: 2.26, hex: ALU, hinge: e, side: -1, root: g, free: true, leaf }); if (d) V_front.push(d); }
+    }
     for (const e of [-1, 1]) {
       W(e * 1.56, 1.3, 10, 0.86, 2.1, 0.02, 0, "glass");                                   // sidelight
       W(e * 1.56, 0.125, 10, 0.9, 0.25, 0.1, ALU, "metal");                                // its kick rail
       W(e * 1.13, 1.2, 10, 0.07, 2.4, 0.12, ALU, "metal"); W(e * 1.97, 1.2, 10, 0.07, 2.4, 0.12, ALU, "metal");
       ctx.solid(e * 1.1, 9.85, e * 2.0, 10.15);
       // the leaf, swung in against the sidelight: stiles, rails, glass, a push bar
+      if (doorsHang) continue;
       const lx = e * 1.07, lz = 9.38;
       for (const zz of [8.87, 9.89]) W(lx, 1.2, zz, 0.045, 2.3, 0.09, ALU, "metal");
       for (const yy of [0.14, 1.05, 2.3]) W(lx, yy, lz, 0.045, yy < 0.2 ? 0.2 : 0.09, 1.02, ALU, "metal");
@@ -888,6 +898,8 @@
     // ---- THE PUBLIC FLOOR: benches for whoever is waiting, the flags behind the desk
     if (k) {
       slatBench(k, 12.4, -3.6, 0, 2.4); slatBench(k, 10.4, -1.2, Math.PI / 2, 2.4); slatBench(k, -12.2, 3.8, 0, 2.4);
+      // (whoever waits sits on them: city/stationlife.js)
+      if (CBZ.propRegisterSeat) { const o = venue.origin, y0 = g.position.y || 0; for (const [x, z, a] of [[11.75, -3.6, 0], [13.0, -3.6, 0], [10.4, -0.6, Math.PI / 2], [10.4, -1.8, Math.PI / 2], [-12.8, 3.8, 0], [-11.6, 3.8, 0]]) { let r = null; try { r = CBZ.propRegisterSeat(o.x + x, y0 + 0.12, o.z + z, a, "bench", null, { cushion: 0.34 }); } catch (e) {} if (r) r._precinct = true; } }
     }
     // the flags behind the desk are the game's own (city/flags.js: the stand, the pole, the cloth in its folds)
     if (CBZ.flags && CBZ.flags.staff) {
@@ -2287,9 +2299,20 @@
       kerb: kerb, step: step, inside: inside, desk: desk,
       out: { x: step.x, z: step.z + 1.4, nx: 0, nz: 1 },
       path: [step, inside, desk],
+      // who stands at a counter, and where the public waits (city/stationlife.js)
+      counters: ["KOWALCZYK", "DASILVA"].map(function (n) { return V.staff[n] && V.staff[n].ped; }).filter(Boolean),
+      room: { minX: o.x - 15.6, maxX: o.x + 15.6, minZ: o.z - 4, maxZ: o.z + 10 }, set: w(-4.4, 3.2),
     };
   };
 
+  /* A closer on each leaf: it shuts when nobody has been in the doorway for a moment, whoever opened it. And whoever is led or
+     carried through on somebody else's feet (city/custody.js) has it opened for him. */
+  let V_front = null, frontT = 0;
+  function streetDoors(dt) {
+    const U = CBZ.cityUnitDoors; if (!V_front || !U || (frontT += dt) < 0.12) return; const t = frontT; frontT = 0; const o = V.origin, P = CBZ.player;
+    let wide = Math.hypot(P.pos.x - o.x, P.pos.z - o.z - 10) < 1.7 && !P.driving, who = null; for (const L of [CBZ.cityPeds, CBZ.cityCops]) if (L) for (let i = 0; i < L.length; i++) { const p = L[i]; if (!p || p.culled || !p.pos || p.inCar) continue; const x = p.pos.x - o.x, z = p.pos.z - o.z - 10; if (x > -1.3 && x < 1.3 && z > -1.7 && z < 1.7) { wide = true; if (!p.dead && Math.abs(z) < 1.25) who = p; } }
+    for (const d of V_front) { if (d.open) { d._idle = wide ? 0 : (d._idle || 0) + t; if (d._idle > 0.7) { d._idle = 0; U.setOpen(d, false, "body"); } } else if (who && !d.pendingShut) { d._idle = 0; U.setOpen(d, true, "body", who); } }
+  }
   function update(ctx, dt) {
     if (!V || (V._venue && ctx.venue !== V._venue)) return;
     if (V_clearT && V_clearT.length) {
@@ -2306,6 +2329,7 @@
     if (!near) { if (S) walkedOff(); return; }   // across the map: nothing ticks
 
     V.now += dt;
+    streetDoors(dt);
     giveCastVerbs();
     sayDue();
     // the cage gate swings on its hinge (open: the lock gave, or the clerk is
