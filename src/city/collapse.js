@@ -2720,7 +2720,10 @@
      tip    the weight above a storey standing outside the hull of what is
             left under it: everything above goes as one mass.
      ============================================================ */
-  function loads(S, design) {
+  /* (a tower's loads are thousands of pieces: gone through a storey at a time, so a house that stands does it over a few
+     frames; nothing outside reads held or load meanwhile, and what breaks in between is seen by the next round) */
+  function loads(S, design) { const g = loadsG(S, design); while (!g.next().done); }
+  function* loadsG(S, design) {
     const ns = S.ns, m = S.m;
     for (const c of S.chunks) { c.inc = 0; c.load = 0; c.hang = null; c.hd = 0; c.tear = false; c.held = false; c.direct = false; c.over = false; }
     S._ord = S._ord || [];
@@ -2767,8 +2770,10 @@
       }
       if (!ord.length) for (const n of lv) if (n.over && n.standing && !n.held) { n.held = n.direct = true; ord.push(n); }
       S._ord[s] = ord;
+      yield;
     }
     for (let s = ns; s >= 0; s--) {
+      if (s < ns) yield;
       const ord = S._ord[s];
       for (let i = ord.length - 1; i >= 0; i--) {
         const c = ord[i];
@@ -2800,8 +2805,7 @@
     }
   }
 
-  function solve(S) {
-    loads(S, false);
+  function solve(S) {      // (after the loads)
     // crush: the overloaded fail, worst first; at most a few dozen a tick so
     // the failure SPREADS through the building instead of happening at once
     const fails = [];
@@ -4208,7 +4212,7 @@
      time inside a budget: the hole first, then the glass, the room, the soot. */
   const ACT_MS = PHONE ? 2 : 4;
   function runActs(S) {
-    const A = S.acts, t0 = performance.now(), ms = bud(S.airT > nowT ? ACT_MS * 2.5 : ACT_MS);
+    const A = S.acts, t0 = performance.now(), ms = bud(S.airT > nowT ? ACT_MS * 1.5 : ACT_MS);
     while (A.length && performance.now() - t0 < ms) {
       let d = true;
       try { d = A[0].next().done; } catch (e) { console.warn("[collapse] strike", e); }
@@ -4404,6 +4408,7 @@
   const workHi = [], work = [], workIdle = [];   // (idle: tidying, when nothing else waits)
   const WORK_MS = PHONE ? 1.5 : TABLET ? 4 : 6;
   const BACKLOG = PHONE ? 16 : TABLET ? 28 : 48;
+  let workLate = 0;
   function runWork(budget) {
     const t0 = performance.now();
     let n = 0;
@@ -6868,10 +6873,15 @@
       // (a phone puts the load path off to the next frame when this one is full, twice at most)
       // (nor while a hole is still being cut in it: the two together were the worst frames of a tower)
       if (S.active > 0 && S.tick >= TICK && !(S.acts.length && S.tick < 0.7) && (!PHONE || S.tick > TICK + 0.07 || performance.now() - frameT0 < 2)) {
-        S.tick = 0;
-        let changed = 0;
-        try { changed = solve(S); } catch (e) { console.warn("[collapse] solve", e); }
-        if (!changed && !S.condemned) S.active -= TICK;
+        const G = S.loadG || (S.loadG = loadsG(S, false)), t0 = performance.now(), ms = S.condemned || S.job ? 1e9 : PHONE ? 1.5 : 3;
+        let over = true;
+        try { while (!(over = G.next().done) && performance.now() - t0 < ms); } catch (e) { console.warn("[collapse] loads", e); }
+        if (over) {
+          S.loadG = null; S.tick = 0;
+          let changed = 0;
+          try { changed = solve(S); } catch (e) { console.warn("[collapse] solve", e); }
+          if (!changed && !S.condemned) S.active -= TICK;
+        }
       }
       { const tb = performance.now(); prof("solve", tb - ta); ta = tb; }
       runSurgery(S, bud(SURG_MS));
@@ -6887,7 +6897,8 @@
     stepBodies(dt);
     { const tb = performance.now(); prof("bodies", tb - ta); ta = tb; }
     // (what falls has had its share of a phone's frame: the pieces take what is left of it)
-    runWork(bud(WORK_MS));
+    // (and what is left after a hole has been cut in this frame: put off five frames at most)
+    if (workLate < 5 && performance.now() - frameT0 > (PHONE ? 4 : 6)) workLate++; else { workLate = 0; runWork(bud(WORK_MS)); }
     stepBaking();
     { const tb = performance.now(); prof("work", tb - ta); ta = tb; }
     stepDroppers(dt);
