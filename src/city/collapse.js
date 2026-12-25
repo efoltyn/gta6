@@ -780,7 +780,7 @@
     const grp = S.D.grp, L = [], R = CBZ.batchRangesOf ? CBZ.batchRangesOf(grp) : null;
     grp.traverse(function (o) { if (o.isMesh && !o.isSkinnedMesh && o.geometry) { const ud = dataOf(o); if (!(ud && (ud.debrisPiece || ud.cbzCollapseShell))) L.push(o.geometry); } });
     if (R) for (const e of R) if (e && !e.whole && !e._stash && e.mesh && !(e.mesh._cbzRoom && !e.mesh._cbzRoom.built) && !e.mesh._cbzPacked) L.push(e.mesh.geometry);
-    for (const q of yield* CBZ.batchFetchSteps(L, function () { return atOnce; })) borrow(S, q[0], q[1]);
+    for (const q of yield* CBZ.batchFetchSteps(L, function () { return atOnce; }, function () { return S.pending.length > 0; })) borrow(S, q[0], q[1]);
   }
   function* gatherSources(S) {
     const D = S.D, grp = D.grp, out = [];
