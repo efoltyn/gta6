@@ -530,6 +530,10 @@
       if (dead) { cur.ko = true; cur.hold = true; }
       return "kept";
     }
+    // A SINK STILL ON THE MODEL (prone, a chair, a crouch: character.js _seatSunk) is the fall's from here. Its refund went on
+    // letting it out under the fall, which adds its own height to what it finds: a man hit as he lay prone ended eighty
+    // centimetres in the air, flat, over the others
+    if (ch._seatSunk && ch.model) { ch._mMy = ch.model.position.y; ch._mMz = ch.model.position.z; ch._seatSunk = 0; }
     M.startFall(ch, { variant: P.variant, side: P.side, ko: dead || o.ko !== false, hold: dead || o.hold !== false,
       dur: o.dur, style: rd.style, rate: rd.rate, seed });
     return "new";

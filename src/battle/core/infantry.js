@@ -4042,6 +4042,13 @@
            is not a rifleman, and before this he lay in the open aiming it
            for the rest of the war
        Returns true when it has decided his move for this think. */
+    const cqE = [], cqT = [];             // who each man is going for hand to hand, and since when he said so
+    // how many of side sd have somebody in hand already (not counting r)
+    function takenBy(o, r, sd) {
+      let n = 0;
+      forDiscB(G.x[o], G.z[o], 4, function (q) { if (q !== r && G.side[q] === sd && cqE[q] === o && I.simT - cqT[q] < 1 && fighting(q)) n++; });
+      return n;
+    }
     function cqb(r, D, t) {
       if (!t.armed || G.aidOn[r] >= 0) return false;
       if (flT[r] > I.simT) { G.mv[r] = MOVE.hold; G.gx[r] = G.x[r]; G.gz[r] = G.z[r]; return true; }
@@ -4049,11 +4056,14 @@
       if (!dry && G.mag[r] > 0 && G.reloadT[r] <= 0) return false;
       const x = G.x[r], z = G.z[r], sd = G.side[r];
       const reach = dry ? 30 : 5;
-      let e = -1, bd = reach * reach;
+      let e = -1, bd = reach * reach, bc = 1e9;
       forDiscB(x, z, reach, function (o) {
         if (G.side[o] === sd || !fighting(o) || (G.ext[o] && G.ext[o] !== EXT.man && !G.anc[o])) return;
         const ox = G.x[o] - x, oz = G.z[o] - z, d2 = ox * ox + oz * oz;
-        if (d2 < bd) { bd = d2; e = o; }
+        if (d2 >= reach * reach) return;
+        // (a man each: one that two mates are on already is five metres further off than he looks)
+        const c = Math.sqrt(d2) + (d2 < 400 ? Math.min(3, takenBy(o, r, sd)) * 2.6 : 0) - (cqE[r] === o ? 0.8 : 0);
+        if (c < bc) { bc = c; bd = d2; e = o; }
       });
       if (dry) {
         // a magazine from a mate (the wounded give theirs up first)
@@ -4097,6 +4107,7 @@
         return true;
       }
       // he goes for him
+      cqE[r] = e; cqT[r] = I.simT;
       const d = Math.sqrt(bd);
       G.tgt[r] = e; G.expo[r] = LOOK_ALL[G.post[e]]; G.seenT[r] = I.simT; G.lkx[r] = G.x[e]; G.lkz[r] = G.z[e]; G.lkT[r] = I.simT; G.contactT[r] = I.simT;
       G.face[r] = Math.atan2(G.x[e] - x, G.z[e] - z);
@@ -4106,7 +4117,20 @@
         if (G.post[r] !== POST.stand && G.postT[r] <= 0) setPost(r, POST.stand);
         // to arm's length of him, not into him (two men who both ran in used to end up in one spot)
         const k = (d - inS) / d;
-        G.gx[r] = x + (G.x[e] - x) * k; G.gz[r] = z + (G.z[e] - z) * k; G.mv[r] = d > 4.5 || wdB[r] > 0 ? MOVE.rush : MOVE.walk; G.rushT[r] = 0;
+        G.gx[r] = x + (G.x[e] - x) * k; G.gz[r] = z + (G.z[e] - z) * k;
+        // and the second man on him comes in from the side, not through his mate's back
+        if (d < 7) {
+          const a = Math.atan2(x - G.x[e], z - G.z[e]); let m = -1, md = 0.95, mda = 0;
+          forDiscB(G.x[e], G.z[e], 3.2, function (q) {
+            if (q === r || G.side[q] !== sd || !alive(q) || G.down[q]) return;
+            const dq = (G.x[q] - G.x[e]) * (G.x[q] - G.x[e]) + (G.z[q] - G.z[e]) * (G.z[q] - G.z[e]);
+            if (dq > bd) return;
+            let da = a - Math.atan2(G.x[q] - G.x[e], G.z[q] - G.z[e]); while (da > Math.PI) da -= 6.2832; while (da < -Math.PI) da += 6.2832;
+            if (Math.abs(da) < md) { md = Math.abs(da); m = q; mda = da; }
+          });
+          if (m >= 0) { const s = mda === 0 ? (r & 1 ? 1 : -1) : Math.sign(mda), b = a + s * 0.9; G.gx[r] = G.x[e] + Math.sin(b) * inS; G.gz[r] = G.z[e] + Math.cos(b) * inS; }
+        }
+        G.mv[r] = d > 4.5 || wdB[r] > 0 ? MOVE.rush : MOVE.walk; G.rushT[r] = 0;
       } else if (d < inS - 0.3) {
         // on top of him: a step back to where a blow can be thrown
         const ux = d > 0.01 ? (x - G.x[e]) / d : Math.sin(G.face[r]), uz = d > 0.01 ? (z - G.z[e]) / d : Math.cos(G.face[r]);

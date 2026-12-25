@@ -1500,11 +1500,12 @@ function puppetFalls(m, dead, by) {
   if (!dead) {
     // (his rifle falls beside him: held on to, it lay half a metre into the sand under his hand)
     dropRifle(m, null); m.armed = false;
+    const lay = m.stance === "prone" && (m._lieK || 0) > 0.5;      // (flat on his front already: he goes slack there, he is not stood up to fall)
     m.downed = true; setStance(m, "prone");
     if (m.char && CBZ.bodyFall && CBZ.bodyFall.floorOnly && camDist2(m.pos) < 200 * 200) {
       // (a man who will drag himself off goes down onto his front)
-      const fwd = C.cap[r] > 0.12;
-      try { CBZ.bodyFall.floorOnly(m.char, { dirX: fwd ? Math.sin(m.yaw) : dx, dirZ: fwd ? Math.cos(m.yaw) : dz, zone: zone, dead: false, ko: false, hold: true }); } catch (e) {}
+      const fwd = lay || C.cap[r] > 0.12;
+      try { CBZ.bodyFall.floorOnly(m.char, { dirX: fwd ? Math.sin(m.yaw) : dx, dirZ: fwd ? Math.cos(m.yaw) : dz, zone: zone, dead: false, ko: false, hold: true, landed: lay }); } catch (e) {}
       m._woundSet = true;            // (he is on the floor: no second pose for the wound)
     }
     return;
