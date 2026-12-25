@@ -450,7 +450,9 @@ scenario(12, "wheels: a Humvee and a loaded M35 v 30 riflemen", async () => {
   // where the truck stands, not after it has driven them into the enemy
   const onFoot = W.sb.__battle.soldiers("red").filter((m) => !m.dead && !m.inVeh).length;     // (rows of the infantry core included)
   const crewN = [hm, tr].reduce((s, v) => s + v.seats.filter((x) => x.crew && x.man).length, 0);
-  check(crewN === 5 && onFoot === 18 && tr.dismounted, "5 crew aboard; the 16 riflemen and the Humvee's 2 got out at once (" + crewN + " crew, " + onFoot + " on foot, enemy " + Math.round(d0) + " m)");
+  const riding = () => tr.seats.filter((x) => !x.crew && x.man).length, rode = riding();
+  // (a truck carries its men up through the dead ground, until somebody sees it, hits it, or it is close: vehicles.js)
+  check(crewN === 5 && onFoot === 2 && rode === 16, "5 crew aboard; the Humvee's 2 are out, the truck's 16 still ride (" + crewN + " crew, " + onFoot + " on foot, " + rode + " riding, enemy " + Math.round(d0) + " m)");
   run(W, 2);
   const blue = W.sb.__battle.man("blue");
   const sx = blue.pos.x, sz = blue.pos.z;
@@ -468,6 +470,7 @@ scenario(12, "wheels: a Humvee and a loaded M35 v 30 riflemen", async () => {
     for (const v of [hm, tr]) if (!v.dead) maxLat = Math.max(maxLat, Math.abs(v.ds.v * v.ds.w));
     return true;
   });
+  check(tr.dismounted && riding() === 0, "and the truck put all sixteen out before the end (" + riding() + " left aboard)");
   check(hm.shotsF + tr.shotsF > 0, "the .50s fired (" + hm.shotsF + " + " + tr.shotsF + " rounds, " + (hm.kills + tr.kills) + " kills)");
   check(maxLat <= 0.75 * 9.8, "no wheeled hull cornered harder than its grip (max " + (maxLat / 9.8).toFixed(2) + " g)");
   check(a.over, "the war ended (" + a.simT + " s, winner " + a.winner + ")");
