@@ -211,8 +211,12 @@
     knife:   { reach: 0.6,  now: [0.3, 0.7],  bleed: 0.05, pen: 0.2, thrust: true },
     butt:    { reach: 0.8,  now: [0.12, 0.42], bleed: 0.004, pen: 0, blunt: true },
     fist:    { reach: 0.55, now: [0.04, 0.16], bleed: 0, pen: 0, blunt: true },
+    // a dry pistol across the temple: it splits the scalp, and he goes down more often than not
+    whip:    { reach: 0.6,  now: [0.10, 0.36], bleed: 0.008, pen: 0, blunt: true, split: true },
+    // the same knife drawn across him: hands, face, forearms; it opens more and kills less
+    slash:   { reach: 0.66, now: [0.14, 0.42], bleed: 0.06, pen: 0.05, slash: true },
   };
-  const MELEE_KIND = ["butt", "knife", "bayonet", "fist"];
+  const MELEE_KIND = ["butt", "knife", "bayonet", "fist", "whip", "slash"];
   /* THE SHIELDS. A scutum (Fayum find): 1.28 x 0.63 m, curved, three layers
      of birch strips (~6-10 mm) under calf hide, an iron boss: 7-10 kg. It turns
      a blade, a stone and most arrows; it stops a throwing spear's head, which
@@ -3986,11 +3990,26 @@
        man uses both ends of it. A pistol or a tube is no weapon at arm's length:
        his knife, or his hands. */
     function longGun(t) { const c = t.g && t.g.cls; return c !== "pistol" && c !== "rocket" && c !== "grenade"; }
+    /* THE TOOL HE KEEPS TO: a man does not change hands between two blows. With a pistol: the pistol
+       itself, or the knife, a militiaman as often his fists. With a rifle: the rifle, but one man in
+       five (one in three of the trained) lets it hang and goes in under it with the knife. */
+    const pump = [];                      // the man (+1) his last thrust went into
+    function toolOf(r, D) {
+      const u = trait(r, 0x5C1), long = longGun(T_(r)), hot = D.press >= 0.5;
+      if (long) return u < (hot ? 0.34 : 0.18) ? 1 : 0;
+      const g = T_(r).g, gun = g && g.cls === "pistol";
+      return u < (hot ? 0.5 : 0.28) ? 1 : gun && u < 0.92 ? 4 : 3;
+    }
+    // what he has in his hand up close, for the rig: "knife", "whip", or null (the rifle, his fists)
+    I.closeTool = function (r) { const k = toolOf(r, T_(r).D); return k === 1 ? "knife" : k === 4 ? "whip" : null; };
     function meleeOf(r, tg, D) {
       const long = longGun(T_(r));
       if (G.anc[tg]) return long ? 2 : 1;                       // a sword in his face: the bayonet
-      const u = trait(r, 0xC9B + ((I.simT * 0.7) | 0));
-      if (!long) return u < (D.press >= 0.5 ? 0.75 : 0.35) ? 1 : 3;
+      const u = trait(r, 0xC9B + ((I.simT * 0.7) | 0)), T = toolOf(r, D);
+      // one that went in is followed by the next: he has hold of him
+      if (T === 1) return pump[r] === tg + 1 || flT[tg] > I.simT || u < 0.6 ? 1 : 5;
+      if (T === 4) return u < 0.8 ? 4 : 3;
+      if (!long) return 3;
       if (flT[tg] > I.simT) return u < 0.6 ? 2 : 0;             // he is on his back: the point, or the butt
       return u < (D.press >= 0.5 ? 0.45 : 0.7) ? 0 : 2;         // a militiaman swings it like a club
     }
@@ -3998,7 +4017,7 @@
        if he is still there (EV.strike), and a man hit in that time, or knocked
        down, never lands his. It used to be settled in the instant he decided on
        it, so men died of blows nobody had seen thrown. */
-    const WINDUP = [0.36, 0.26, 0.34, 0.2], LAND = [1.12, 0.95, 1.45, 0.9];      // seconds; and how far apart they are when it lands
+    const WINDUP = [0.36, 0.26, 0.34, 0.2, 0.34, 0.28], LAND = [1.12, 0.95, 1.45, 0.9, 1.0, 1.05];      // seconds; and how far apart they are when it lands
     function closeFight(r, t, D, dt) {
       if (G.swT[r] > 0) G.swT[r] -= dt;
       if (flT[r] > I.simT) { wdB[r] = 0; return true; }     // on his back: no trigger and no blow
@@ -4010,9 +4029,12 @@
         if (!alive(b)) return true;
         const ex = G.x[b] - G.x[r], ez = G.z[b] - G.z[r];
         if (ex * ex + ez * ez > (M.reach + 0.9) * (M.reach + 0.9)) { ev(EV.strike, r, b, 0); return true; }
-        const sw = G.swT[r];
+        const sw = G.swT[r], in0 = I.led.blowsIn | 0;
         blow(r, b, M, 0.25 + 0.45 * D.press, sw);
         G.swT[r] = sw;
+        // (the knife goes in and out and in: the next one half a second behind)
+        pump[r] = 0;
+        if (M === MELEE.knife && (I.led.blowsIn | 0) > in0 && alive(b)) { pump[r] = b + 1; G.swT[r] = Math.min(sw, 0.2 + 0.18 * rnd()); }
         return true;
       }
       const tg = G.tgt[r];
@@ -4112,7 +4134,7 @@
       G.tgt[r] = e; G.expo[r] = LOOK_ALL[G.post[e]]; G.seenT[r] = I.simT; G.lkx[r] = G.x[e]; G.lkz[r] = G.z[e]; G.lkT[r] = I.simT; G.contactT[r] = I.simT;
       G.face[r] = Math.atan2(G.x[e] - x, G.z[e] - z);
       // he fights at the length of the other man's rifle, and goes inside it only behind his own
-      const inS = wdB[r] > 0 ? LAND[mkA[r]] : longGun(t) ? 1.75 : 1.2;
+      const inS = wdB[r] > 0 ? LAND[mkA[r]] : longGun(t) && toolOf(r, D) !== 1 ? 1.75 : pump[r] === e + 1 ? 0.92 : 1.15;
       if (d > inS + 0.22) {
         if (G.post[r] !== POST.stand && G.postT[r] <= 0) setPost(r, POST.stand);
         // to arm's length of him, not into him (two men who both ran in used to end up in one spot)
@@ -4189,18 +4211,19 @@
       return false;
     }
     // where a thrust lands on a standing man (over the shield or under it, or round it)
-    function thrustZone() { const u = rnd(); return u < 0.1 ? 0 : u < 0.6 ? 1 : u < 0.8 ? 2 : 3; }
+    function thrustZone(M) { const u = rnd(); if (M && M.split) return u < 0.75 ? 0 : 1; if (M && M.slash) return u < 0.22 ? 0 : u < 0.5 ? 1 : 3; return u < 0.1 ? 0 : u < 0.6 ? 1 : u < 0.8 ? 2 : 3; }
     function woundAt(b, zone, M, by, spearK) {
       const k = spearK || 1;
       let now_ = 0, bleed = 0;
-      if (zone === 0) { now_ = rnd() < 0.35 ? 2 : 0.7 + rnd() * 0.5; bleed = 0.02; }
+      if (zone === 0 && (M.split || M.slash)) { now_ = M.now[0] + rnd() * (M.now[1] - M.now[0]); bleed = M.bleed; }
+      else if (zone === 0) { now_ = rnd() < 0.35 ? 2 : 0.7 + rnd() * 0.5; bleed = 0.02; }
       else if (zone === 1) { now_ = (M.now[0] + rnd() * (M.now[1] - M.now[0])) * k; bleed = M.bleed * 1.2; }
       else if (zone === 2) { now_ = (M.now[0] * 0.8 + rnd() * (M.now[1] - M.now[0]) * 0.7) * k; bleed = M.bleed * 1.4; }
       else { now_ = (0.18 + rnd() * 0.22) * k; bleed = M.bleed * 0.4; }
       // (where it went in and which way it was going, for the body that shows it: 1 a blade, 2 a blunt thing)
       G.hz[b] = zone === 0 ? 1 : zone === 1 ? 2 : zone === 2 ? 3 : 6;
       if (by >= 0) G.hda[b] = Math.atan2(G.x[b] - G.x[by], G.z[b] - G.z[by]);
-      I.cut[b] = M.blunt ? 2 : 1; I.cutT[b] = I.simT;
+      I.cut[b] = M.blunt ? (M.split && zone === 0 ? 4 : 2) : M.slash ? 3 : 1; I.cutT[b] = I.simT;
       hurt(b, Math.min(2, now_), bleed, by, false);
     }
     /* THE BLOW. a strikes b with M at skill sk: the shield, the iron, the wound */
@@ -4229,12 +4252,12 @@
       if (G.down[b]) { woundAt(b, 1, M, a, 1); ev(EV.strike, a, b, 1); return; }
       // a body of the host's own (you, a man with his fists): how it went is the core's word, what it did to him the host's
       if (G.ext[b] && !G.anc[b]) { const u = rnd(); ev(EV.strike, a, b, u < 0.2 ? 0.5 : M.blunt && !low && u > 0.68 ? (flT[b] = I.simT + 2, 2) : 1); return; }
-      const z = thrustZone();
+      const z = thrustZone(M);
       if (pointStopped(b, z, M.pen, false)) { G.stress[b] += 0.05; if (M.blunt) G.supp[b] += 0.5; ev(EV.strike, a, b, 0.5); return; }
       woundAt(b, z, M, a, 1);
       wdB[b] = 0;                                            // (whatever he was throwing is not coming now)
       // the stock in the face puts a man on his back, and there he is for a couple of seconds
-      if (M.blunt && !low && fighting(b) && !G.ext[b] && !G.anc[b] && z < 2 && rnd() < (z === 0 ? 0.8 : 0.4) * (M === MELEE.fist ? 0.4 : 1)) {
+      if (M.blunt && !low && fighting(b) && !G.ext[b] && !G.anc[b] && z < 2 && rnd() < (z === 0 ? 0.8 : 0.4) * (M === MELEE.fist ? 0.4 : M.split ? 0.7 : 1)) {
         flT[b] = I.simT + 1.9 + rnd() * 0.9; G.supp[b] += 0.5;
         I.led.floored = (I.led.floored || 0) + 1;
         ev(EV.strike, a, b, 2);

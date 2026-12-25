@@ -265,11 +265,12 @@ function animFrame(dt, realDt) {
     }
     if (m._weaponProp) {
       const showGun = d2 < 130 * 130 && !m.flying && !(m.puppet && m.downed);    // a drone pilot's rifle is slung while he flies
-      if (m._weaponProp.visible !== showGun) m._weaponProp.visible = showGun;
+      if (m._weaponProp.visible !== showGun && !(m.char && m.char.bf && m.char.bf.on && !m.char.bf.long)) m._weaponProp.visible = showGun;
     }
   }
   if (CBZ.coat) CBZ.coat.step(CBZ.camera, dt);      // whose fur stands (units/kit/coat.js)
   if (MASS.on) MASS.frame(realDt);      // promotion, demotion, ghosts, the crowd draw
+  if (CBZ.bladeFight && CBZ.bladeFight.live.length) CBZ.bladeFight.update(dt);      // the knife, the pistol by the barrel's end
   if (CBZ.rifleFight && CBZ.rifleFight.live.length) CBZ.rifleFight.update(dt);      // empty rifles, point first (after everybody who puts a gun in a shoulder)
   // after the puppets were put where their rows are (MASS.frame writes their height)
   for (let i = 0; i < men.length; i++) {

@@ -490,12 +490,23 @@ function youButt(m, t) {
   const o = strikeFoe(m, t), RF = CBZ.rifleFight, d = o ? Math.hypot(o.pos.x - m.pos.x, o.pos.z - m.pos.z) : 9;
   const long = m._weaponProp && !/pistol|glock|deagle|revolver/i.test(m.wid || "");
   // (point, point, stock: a man who only pokes is easily read)
-  YB.kind = !long ? "butt" : d < 1.15 || o && knockedDown(o) || ++YOU.n % 3 === 0 ? "butt" : "thrust";
+  // a pistol is brought across his temple; close in under a rifle (or behind him, or over him) the knife comes out:
+  // stock, knife, a cut across him, and again
+  const BF = CBZ.bladeFight, blade = m.char && m.char.bf && m.char.bf.on && m.char.bf.tool === "knife", n = ++YOU.n;
+  const dy = o ? Math.atan2(o.pos.x - m.pos.x, o.pos.z - m.pos.z) - (o.group ? o.group.rotation.y : 0) : 9, behind = o && !o.beast && !o.vehicle && d < 1.9 && Math.cos(dy) > 0.45;
+  YB.back = !!(behind && BF);
+  if (behind && BF) YB.kind = "knife";
+  else if (!long) YB.kind = BF && m._weaponProp ? "whip" : "butt";
+  else if (BF && o && !o.beast && (d < 1.3 && (blade || n % 3 !== 0) || blade && d < 1.8)) YB.kind = n % 4 === 1 ? "slash" : "knife";
+  else YB.kind = d < 1.15 || o && knockedDown(o) || n % 3 === 0 ? "butt" : "thrust";
   YB.foe = o; YB.t = YB_LAND; YB.guardT = 2.2;
-  m.cool = YB.kind === "butt" ? 0.72 : 0.62; YOU.nAt = simT;
+  m.cool = YB.kind === "butt" || YB.kind === "whip" ? 0.72 : YB.kind === "knife" ? 0.46 : 0.62; YOU.nAt = simT;
   if (m.stance !== "stand") setStance(m, "stand");
   if (o) m.yaw = m.group.rotation.y = Math.atan2(o.pos.x - m.pos.x, o.pos.z - m.pos.z);
-  if (!(long && RF && RF.swing(m, YB.kind, o, YB_LAND)) && m.char) { m.char.punchKind = "butt"; m.char.punchArm = "rear"; m.char.punchDur = m.char.punchT = 0.5; }
+  const cut = YB.kind === "knife" || YB.kind === "slash" || YB.kind === "whip";
+  if (!cut && BF) BF.leave(m);
+  if (cut && BF.swing(m, YB.kind, o, YB_LAND)) { /* (his arms are bladefight.js's) */ }
+  else if (!(long && RF && RF.swing(m, YB.kind, o, YB_LAND)) && m.char) { m.char.punchKind = "butt"; m.char.punchArm = "rear"; m.char.punchDur = m.char.punchT = 0.5; }
   try { CBZ.sfx("whoosh", { dist: 2, ghost: true, volume: 0.45 }); } catch (e) {}
 }
 // the blow on its way, the guard he keeps up between blows, and the step in with it
@@ -506,7 +517,9 @@ function youBlowStep(m, sdt) {
     if (!o0 || dd > 1.3) { const v = (o0 ? Math.min(3.4, (dd - 1.2) / 0.2) : 1.6) * sdt; m.pos.x += Math.sin(m.yaw) * v; m.pos.z += Math.cos(m.yaw) * v; }
     if ((YB.t -= sdt) <= 0) youBlowLands(m);
   }
-  m._cqb = !!(m.char && m.char.rf && m.char.rf.on);
+  const BF = CBZ.bladeFight, bl = !!(m.char && m.char.bf && m.char.bf.on);
+  m._cqb = bl || !!(m.char && m.char.rf && m.char.rf.on);
+  if (bl) { YB.guardT -= sdt; if (YB.guardT <= 0 && YB.t <= 0 || youInput().run || m.mag > 0 && youInput().atk && m.cool <= 0) { YB.guardT = 0; YB.t = 0; BF.leave(m); } }
   if (YB.guardT > 0 && RF && m.char && m.char.rf && m.char.rf.on) {
     YB.guardT -= sdt;
     const near = m.mag <= 0 && !(m.youRes > 0) && YOU.tgt && Math.hypot(YOU.tgt.pos.x - m.pos.x, YOU.tgt.pos.z - m.pos.z) < 6;
@@ -517,16 +530,25 @@ function youBlowStep(m, sdt) {
 function youBlowLands(m) {
   const t = strikeFoe(m, YB.foe);
   if (!t) return;
-  const dx = t.pos.x - m.pos.x, dz = t.pos.z - m.pos.z, d = Math.hypot(dx, dz) || 1, butt = YB.kind === "butt";
+  const dx = t.pos.x - m.pos.x, dz = t.pos.z - m.pos.z, d = Math.hypot(dx, dz) || 1, butt = YB.kind === "butt" || YB.kind === "whip", knife = YB.kind === "knife", K = CBZ.bladeFight;
   const low = !t.beast && knockedDown(t);
-  hurtMan(t, Math.max(butt ? 24 : 38, (m.punch || 12) * (butt ? 1.8 : 2.8)) * (0.9 + lcg() * 0.3) * (low ? 1.4 : 1) * (CBZ.meleeScale ? CBZ.meleeScale(m, t) : 1), { by: m });
+  hurtMan(t, Math.max(butt ? 24 : knife ? (YB.back ? 95 : 42) : YB.kind === "slash" ? 28 : 38, (m.punch || 12) * (butt ? 1.8 : 2.8)) * (0.9 + lcg() * 0.3) * (low ? 1.4 : 1) * (CBZ.meleeScale ? CBZ.meleeScale(m, t) : 1), { by: m });
+  if (K && m.char && m.char.bf && m.char.bf.on) {
+    K.landed(m);
+    if (t.char && t.group && (YB.kind === "knife" || YB.kind === "slash")) try {
+      const y = (t.pos.y || 0) + (YB.kind === "slash" ? 1.35 : 1.08);
+      _evW.set(t.pos.x - dx / d * 0.16, y, t.pos.z - dz / d * 0.16);
+      if (CBZ.bodyWound) CBZ.bodyWound(t, _evW, { cal: 0.9, melee: YB.kind === "slash" ? "blade" : "stab", dir: { x: dx / d, y: 0, z: dz / d }, fromX: m.pos.x, fromZ: m.pos.z });
+      if (CBZ.goreImpact) CBZ.goreImpact(_evW.x, y, _evW.z, { dir: { x: -dx / d * 0.4, y: 0.1, z: -dz / d * 0.4 }, amount: YB.back ? 1.3 : 0.75, sfx: false });
+    } catch (e) {}
+  }
   stats[m.team].shots++; stats[m.team].hits++; m.shotsF++; m.hitsF++;
   try { CBZ.sfx("punch", { dist: 1.5, ghost: true, volume: 0.9 }); } catch (e) {}
   if (!t.dead) {
     t.supp = Math.min(SUPP_CAP, (t.supp || 0) + 0.5);
     if (!t.beast && !low && t.char) {
       const down = butt && lcg() < 0.6;
-      blowTaken(t, down ? 2 : 1, butt ? "butt" : "bayonet", dx / d, dz / d);
+      blowTaken(t, down ? 2 : 1, YB.kind === "thrust" ? "bayonet" : YB.kind, dx / d, dz / d);
       if (down && t.puppet && t.row != null && MASS.I && MASS.I.floor) MASS.I.floor(t.row, 2.2);
     }
   }

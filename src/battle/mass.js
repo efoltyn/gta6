@@ -958,13 +958,14 @@ MASS.events = massEvents;
    is the shared strike layer's. */
 function massBlow(thrown, a, b, v) {
   const C = STORE.cols, m = STORE.ref[a], o = b >= 0 ? STORE.ref[b] : null;
-  const k = MASS.I.meleeKind ? MASS.I.meleeKind(a) : "butt", RF = CBZ.rifleFight;
+  const k = MASS.I.meleeKind ? MASS.I.meleeKind(a) : "butt", RF = CBZ.rifleFight, BF = CBZ.bladeFight;
   const near = m && m.pos && camDist2(m.pos) < 90 * 90;
   const sfx = (n, vol) => { if (near) try { CBZ.sfx(n, { dist: Math.sqrt(camDist2(m.pos)), ghost: true, volume: vol }); } catch (e) {} };
   let dx = b >= 0 ? C.x[b] - C.x[a] : 0, dz = b >= 0 ? C.z[b] - C.z[a] : 1; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
   if (thrown) {
     if (!m || !m.puppet || m.dead || !m.char) return;
     m.yaw = Math.atan2(dx, dz);
+    if ((k === "knife" || k === "slash" || k === "whip") && BF && camDist2(m.pos) < 90 * 90 && BF.swing(m, k, o, v)) { m._cqb = true; m._cqbT = 1.2; return; }
     if ((k === "bayonet" || k === "butt") && RF && m._weaponProp && RF.swing(m, k === "butt" ? "butt" : "thrust", o, v)) { m._cqb = true; m._cqbT = 1.2; return; }
     const anim = k === "fist" ? "cross" : k === "butt" ? "butt" : "stab", imp = (CBZ.meleePoses && CBZ.meleePoses.impactP) || 0.45;
     m.char.punchKind = anim; m.char.punchArm = "rear"; m.char.punchDur = m.char.punchT = Math.max(0.36, v / imp);
@@ -974,12 +975,13 @@ function massBlow(thrown, a, b, v) {
   const seen = o && (o.puppet || C.ext[b] === 1) && !o.dead && !o.downed && o.char;
   if (v <= 0) {
     sfx("whoosh", 0.4);
-    if (seen && RF) RF.parry(o, (a + b) & 1 ? 1 : -1);
+    if (seen && RF) { if (!RF.parry(o, (a + b) & 1 ? 1 : -1) && BF) BF.parry(o); }
     return;
   }
   sfx("punch", v >= 1 ? 0.85 : 0.5);
+  if (v >= 1 && m && BF && (k === "knife" || k === "slash" || k === "whip")) BF.landed(m);
   if (seen) blowTaken(o, v, k, dx, dz);
-  if (C.ext[b] && o && !o.dead && !o.beast && !o.vehicle && m) hurtMan(o, (k === "bayonet" ? 34 : k === "knife" ? 26 : k === "butt" ? 20 : 11) * (v < 1 ? 0.25 : 0.8 + lcg() * 0.5), { by: m, cause: k });
+  if (C.ext[b] && o && !o.dead && !o.beast && !o.vehicle && m) hurtMan(o, (k === "bayonet" ? 34 : k === "knife" ? 26 : k === "slash" ? 17 : k === "butt" ? 20 : k === "whip" ? 18 : 11) * (v < 1 ? 0.25 : 0.8 + lcg() * 0.5), { by: m, cause: k });
   if (o && o.you && CBZ.shake) CBZ.shake(v >= 1 ? 0.5 : 0.25);
 }
 /* HE BLEEDS. A round of the core's stopped in a man and nothing showed it: no hole,
@@ -1005,9 +1007,9 @@ function puppetBleeds(m, r, by, v) {
   _pbP.x = P.x - _pbD.x * deep; _pbP.y = P.y; _pbP.z = P.z - _pbD.z * deep;
   const from = by >= 0 ? by : -1, amt = Math.min(1.7, 0.45 + v);
   try {
-    if (cut !== 2 && CBZ.bodyWound) CBZ.bodyWound(m, _evW.set(_pbP.x, _pbP.y, _pbP.z), { head: zone === "head", cal: 0.85, mm: 5.6, melee: cut === 1 ? "stab" : undefined, dir: _pbD, fromX: from >= 0 ? C.x[from] : m.pos.x - _pbD.x * 50, fromZ: from >= 0 ? C.z[from] : m.pos.z - _pbD.z * 50 });
+    if (cut !== 2 && CBZ.bodyWound) CBZ.bodyWound(m, _evW.set(_pbP.x, _pbP.y, _pbP.z), { head: zone === "head", cal: 0.85, mm: 5.6, melee: cut === 1 ? "stab" : cut === 3 || cut === 4 ? "blade" : undefined, dir: _pbD, fromX: from >= 0 ? C.x[from] : m.pos.x - _pbD.x * 50, fromZ: from >= 0 ? C.z[from] : m.pos.z - _pbD.z * 50 });
     if (CBZ.goreImpact) {
-      if (cut) { CBZ.goreImpact(_pbP.x, _pbP.y, _pbP.z, { dir: { x: -_pbD.x * 0.4, y: 0.1, z: -_pbD.z * 0.4 }, amount: (cut === 1 ? 0.6 : 0.3) * amt, sfx: false }); }
+      if (cut) { CBZ.goreImpact(_pbP.x, _pbP.y, _pbP.z, { dir: { x: -_pbD.x * 0.4, y: 0.1, z: -_pbD.z * 0.4 }, amount: (cut === 1 ? 0.6 : cut === 3 ? 0.75 : 0.3) * amt, sfx: false }); }
       else {
         CBZ.goreImpact(_pbP.x, _pbP.y, _pbP.z, { dir: _pbD, amount: amt * 0.6, sfx: false });
         if (v > 0.25) CBZ.goreImpact(P.x + _pbD.x * deep, P.y, P.z + _pbD.z * deep, { dir: _pbD, amount: amt, sfx: false });
@@ -1027,18 +1029,18 @@ function blowTaken(o, v, k, dx, dz) {
   const ch = o.char, hr = ch.hitReact || (ch.hitReact = { on: false, kind: "snap", t: 0, dur: 0.5, lx: 0, lz: -1, side: "L", amt: 1, blow: "straight" });
   const c = Math.cos(o.yaw || 0), s = Math.sin(o.yaw || 0);
   hr.on = true; hr.t = 0; hr.shot = false; hr.tw = 0; hr.amt = v >= 1 ? 0.85 : 0.45; hr.dur = v >= 1 ? 0.7 : 0.42;
-  hr.kind = k === "butt" || k === "fist" ? "snap" : "fold"; hr.blow = k === "butt" ? "upper" : "straight";
+  hr.kind = k === "butt" || k === "fist" || k === "whip" || k === "slash" ? "snap" : "fold"; hr.blow = k === "butt" ? "upper" : k === "whip" ? "hook" : "straight";
   hr.lx = dx * c - dz * s; hr.lz = dx * s + dz * c;
 }
 /* WHO IS FIGHTING WITH HIS RIFLE: nothing in it, and an enemy a few steps off. He
    comes on with the point in front of him; he does not aim an empty rifle. */
 function massClose(m, r, tg) {
-  const RF = CBZ.rifleFight, C = STORE.cols;
+  const RF = CBZ.rifleFight, BF = CBZ.bladeFight, C = STORE.cols;
   if (!RF) return;
   let on = false;
-  if (tg >= 0 && !C.anc[r] && C.mag[r] <= 0 && !m.downed && !m.dead && !m._carry && m._weaponProp && m._weaponProp.visible) {
-    const dx = C.x[tg] - C.x[r], dz = C.z[tg] - C.z[r], d2 = dx * dx + dz * dz, cls = MASS.I.types[C.typ[r]].g.cls;
-    on = d2 < (m._cqb ? 36 : 20) && !(C.ext[tg] > 1) && cls !== "pistol" && cls !== "rocket" && cls !== "grenade";
+  if (tg >= 0 && !C.anc[r] && C.mag[r] <= 0 && !m.downed && !m.dead && !m._carry && m._weaponProp && (m._weaponProp.visible || m.char.bf && m.char.bf.on)) {
+    const dx = C.x[tg] - C.x[r], dz = C.z[tg] - C.z[r], d2 = dx * dx + dz * dz, cls = MASS.I.types[C.typ[r]].g.cls, tool = BF && MASS.I.closeTool ? MASS.I.closeTool(r) : null;
+    on = d2 < (m._cqb ? 36 : 20) && !(C.ext[tg] > 1) && (tool || cls !== "pistol" && cls !== "rocket" && cls !== "grenade");
     if (on) {
       const f = m.char.fall;
       if (!(f && f.on)) {                                  // squared up to him
@@ -1048,10 +1050,10 @@ function massClose(m, r, tg) {
         m._cqY += dy * 0.2;
       }
       m.yaw = m.group.rotation.y = m._cqY == null ? m.group.rotation.y : m._cqY;
-      RF.engage(m, STORE.ref[tg] || m.tgt);
+      if (tool) { if (d2 < 16 || m.char.bf && m.char.bf.on) BF.engage(m, STORE.ref[tg] || m.tgt, tool); } else RF.engage(m, STORE.ref[tg] || m.tgt);
     }
   }
-  if (!on && m._cqb) { poseFrom(m, 0.35); RF.leave(m); m._cqY = null; }
+  if (!on && m._cqb) { poseFrom(m, 0.35); RF.leave(m); if (BF) BF.leave(m); m._cqY = null; }
   m._cqb = on;
 }
 
