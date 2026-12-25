@@ -3902,6 +3902,7 @@
       CBZ.cityKillPed(ped, { fromX: ped.pos.x, fromZ: ped.pos.z, speed: impactSpeed, byPlayer: ped._pHitT != null && CBZ.now - ped._pHitT < 6000 }, "fell");
       return;
     }
+    if (CBZ.cityBrain && CBZ.cityBrain.gather) CBZ.cityBrain.gather(ped.pos.x, ped.pos.z, ped, { y: ped.pos.y || 0, quiet: excess < 5 });
     const ch = ped.char, sev = Math.min(0.95, 0.35 + excess * 0.07);
     if (ch && !(ch.legHurt && ch.legHurt.sev >= sev)) ch.legHurt = { side: ped.pos.x * 7.3 % 2 < 1 ? 1 : -1, sev: sev, t: 90 };
   };

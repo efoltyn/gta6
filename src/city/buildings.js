@@ -5327,9 +5327,8 @@
       else if (dr.stay) { /* left open */ }
       else if (dr.hold > 0) { dr.hold -= dt; if (dr.hold <= 0) dr.open = false; }
       if (dr.open !== wasOpen) {
-        if (dr.open) dr.playerSoundCycle = playerNear;
-        playPhysicalDoor(dr, dr.open, playerNear || !!dr.playerSoundCycle);
-        if (!dr.open) dr.playerSoundCycle = false;
+        // (it is heard to open when it comes off its frame, and to shut when it is in it again: below)
+        if (dr.open) { dr.playerSoundCycle = playerNear; playPhysicalDoor(dr, true, playerNear); }
       }
 
       // ease the swing toward target (open=1 / closed=0)
@@ -5358,12 +5357,16 @@
           const lim = sg > 0 && CBZ.bodyDoors ? CBZ.bodyDoors[dr._pull ? "pull" : "push"](dr, dr._who, s, dr._plf, dr.maxAng, dt) : null;
           if (lim == null) dr._who = null; else target = Math.max(dr.t, lim);
         }
-        const rate = (dr._who ? 9.5 : 0) + 6.5 + (dr.open && playerNear ? (CBZ.player.speed || 0) * 2.2 : 0);
-        dr.t += (target - dr.t) * Math.min(1, dt * rate);
-        if (Math.abs(dr.t - target) < 0.01) dr.t = target;
+        const BD = CBZ.bodyDoors;
+        if (BD && BD.swing) BD.swing(dr, target, dt, !!dr._who, dr.open && playerNear ? 1.2 + (CBZ.player.speed || 0) * 0.9 : 0);
+        else dr.t += (target - dr.t) * Math.min(1, dt * 6.5);
+        if (Math.abs(dr.t - target) < 0.01 && !(target === 1 && Math.abs(dr.tv || 0) > 0.12)) dr.t = target;
+        if (!dr.open && dr.t <= 0) { playPhysicalDoor(dr, false, !!dr.playerSoundCycle); dr.playerSoundCycle = false; }
         dr.pivot.rotation.y = dr.t * dr.maxAng * sg;
         if (dr.pivot2) dr.pivot2.rotation.y = dr.t * dr.maxAng2 * sg;
       }
+
+      if (dr.shakeT > 0 && dr.pivot && CBZ.bodyDoors) dr.pivot.rotation.y = dr.t * dr.maxAng * (dr.swingSign || 1) + CBZ.bodyDoors.shake(dr, dt);      // (a boot to it: it rattles in its frame)
 
       // Collider sync is evaluated EVERY frame (not only mid-swing) so the
       // doorway is reliably passable while open and reliably solid once shut.

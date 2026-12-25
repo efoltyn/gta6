@@ -1295,8 +1295,8 @@
     dur(S, ph) {
       if (S.verb === "uncuff") return ph === "align" ? 0.45 : ph === "contact" ? 0.32 : ph === "drive" ? 0.6 : ph === "outcome" ? 0.12 : ph === "release" ? 0.35 : 0;
       // (2026-11: ~25% longer than it was; a pair of cuffs is not a snap of the fingers)
-      if (S.ground) return ph === "align" ? 0.75 : ph === "contact" ? 0.75 : ph === "drive" ? 2.0 : ph === "outcome" ? 0.1 : ph === "release" ? (lifting(S) ? liftDur(S) : 0.5) : 0;
-      return ph === "align" ? 0.55 : ph === "contact" ? 0.6 : ph === "drive" ? 1.8 : ph === "outcome" ? 0.12 : ph === "release" ? 0.35 : 0;
+      if (S.ground) return ph === "align" ? 0.75 : ph === "contact" ? (S.opts.fights ? 1.9 : 0.75) : ph === "drive" ? (S.opts.fights ? 2.5 : 2.0) : ph === "outcome" ? 0.1 : ph === "release" ? (lifting(S) ? liftDur(S) : 0.5) : 0;
+      return ph === "align" ? 0.8 : ph === "contact" ? 0.6 : ph === "drive" ? 2.0 : ph === "outcome" ? 0.12 : ph === "release" ? 0.35 : 0;
     },
     poseA: (S) => S.ground ? "a.kneelCuff" : S.phase === "approach" || S.phase === "align" ? "a.reach" : "a.cuff",
     // on the floor his body is STRIKE's own face-down lie (meleeposes.js
@@ -1317,8 +1317,7 @@
       if (S.verb !== "cuff" || S.ground) return false;
       const ph = S.phase, k = S.k;
       const first = ph === "approach" ? 0 : ph === "align" ? 0.55 * smooth(k) : ph === "contact" ? 0.55 + 0.45 * smooth(k) : 1;
-      const second = ph === "approach" ? 0 : ph === "align" ? 0.2 * smooth(k) : ph === "contact" ? 0.2
-        : ph === "drive" ? 0.2 + 0.8 * smooth((k - 0.36) / 0.5) : 1;
+      const second = ph === "approach" || ph === "align" || ph === "contact" ? 0 : ph === "drive" ? smooth((k - 0.40) / 0.48) : 1;      // (till then on the back of his head: verbposes t.cuffed)
       vp.cuffArms(S.T.ch, second, first);           // (left, right): the right goes first
       S.T.ch._vcufF = cuffFrame;
       return true;
@@ -1363,8 +1362,8 @@
   };
   DEF.uncuff = Object.assign({}, DEF.cuff, { allowDown: false });
 
-  const FRISK_L = ["shoulderTopL", "ribsL", "waistL", "pocketL", "thighL"];
-  const FRISK_R = ["shoulderTopR", "ribsR", "waistR", "pocketR", "thighR"];
+  const FRISK_L = ["ribsL", "ribsL", "waistL", "pocketL", "thighL"];
+  const FRISK_R = ["ribsR", "ribsR", "waistR", "pocketR", "thighR"];
   DEF.frisk = { onExplicit: 3,
     face: "same", hold: false, speed: 2.4, close: 1.0,
     work: (S) => S.A.depth + S.T.depth + 0.24 * S.A.arm,
@@ -1745,11 +1744,27 @@
     }
   }
   // his own arms, one then the other (the first by contact, the second by drive)
+  /* HE DOES NOT WANT TO (opts.fights: he ran, or swung, and is on his face now). He
+     keeps his arms under him, gives one up and pulls it back, twists, kicks; it goes out of him with the
+     first cuff. 0..1, and nothing of it from a man who is out cold. */
+  function fightK(S) {
+    if (!S.opts.fights || outCold(S)) return 0;
+    return S.phase === "align" ? smooth((S.k - 0.6) / 0.4) : S.phase === "contact" ? 1 - 0.3 * S.k : S.phase === "drive" ? 0.7 * (1 - smooth(S.k / 0.4)) : 0;
+  }
+  function groundFight(S) {
+    const k = fightK(S), ch = S.T.ch, g = ch.group; if (!(k > 0.01) || !g || S.opts.noMove) return;
+    const t = (S._ft = (S._ft || 0) + S._fdt), P = ch.parts, L = ch.low || {};
+    const heave = Math.sin(t * 7.3) * (0.6 + 0.4 * Math.sin(t * 2.1));
+    g.rotation.y += 0.07 * k * heave;                                             // the hips thrown over, and back
+    const leg = function (up, lo, ph) { const c = Math.max(0, Math.sin(t * 6.1 + ph)); if (lo) lo.rotation.x += 0.95 * k * c; if (up) up.rotation.x += 0.10 * k * c; };
+    leg(P.ll, L.ll, 0); leg(P.rl, L.rl, 2.6);
+    if (ch.neck) { ch.neck.rotation.y += 0.35 * k * Math.sin(t * 4.4); ch.neck.rotation.x -= 0.18 * k * (0.5 + 0.5 * Math.sin(t * 3.1)); }
+  }
   function groundArms(S, vp) {
     const T = S.T;
     if (T.ch.cuffed) { vp.cuffArms(T.ch, 1); T.ch._vcufF = cuffFrame; return; }
     const ph = S.phase;
-    const k1 = ph === "contact" ? smooth(S.k) : ph === "approach" || ph === "align" ? 0 : 1;
+    const fk = fightK(S), k1 = ph === "contact" ? (fk > 0 ? clamp01(smooth(S.k * 1.05) * (1 - 0.55 * fk * Math.max(0, Math.sin(S.k * 15)))) : smooth(S.k)) : ph === "approach" || ph === "align" ? 0 : 1;
     const k2 = ph === "drive" ? smooth((S.k - 0.3) / 0.55) : ph === "outcome" || ph === "release" ? 1 : 0;
     if (k1 <= 0 && k2 <= 0) return;
     const f = S.first || 1;
@@ -2538,6 +2553,7 @@
       groundTarget(S);
       if (S.ownT && CBZ.animChar && !T.isPlayer) CBZ.animChar(T.ch, 0, dt);
       groundTuck(S);
+      S._fdt = dt; groundFight(S);
       if (vp) groundArms(S, vp);
     } else if (!S.tFree) {
       if (S.ownT && CBZ.animChar && !T.isPlayer) CBZ.animChar(T.ch, S.tSpeed, dt);

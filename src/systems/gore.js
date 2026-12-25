@@ -7570,6 +7570,13 @@
     const cause = ctx ? ("" + (ctx.cause || "")).toLowerCase() : "";
     const boom = !!opts.explosion || cause === "explosion";
     const fallCause = !!opts.fall || cause === "fall" || cause === "fell";
+    // (thrown down, he is not over the spot his feet are: at a slant his root is a leg's length from him, and the
+    // blood burst out of the road a metre beside him. It comes from under his chest.)
+    const fallen = fallCause && ctx && ctx.ped ? actorChar(ctx.ped) : null;
+    if (fallen && fallen.neck && fallen.parts && fallen.parts.ll && fallen.neck.matrixWorld) {
+      const a = fallen.neck.matrixWorld.elements, b = fallen.parts.ll.matrixWorld.elements;
+      if (Math.abs(a[12] - x) + Math.abs(a[14] - z) < 6) { x = a[12] * 0.65 + b[12] * 0.35; y = a[13] * 0.65 + b[13] * 0.35; z = a[14] * 0.65 + b[14] * 0.35; }
+    }
     const head = !boom && !fallCause && (!!opts.head || cause === "headshot" || (amt >= 1.3 && !opts.melee));
     const big = head || boom;
     // melee kills read by their weapon: blunt knocks teeth loose then bleeds
@@ -7841,7 +7848,8 @@
       const how = boom ? "blast" : blade ? "blade" : blunt ? "blunt" : bitten ? "bite" : head ? "head" : (!hasDir ? "fall" : "shot");
       // at the hole the body now carries (the same point bodyWound marked above)
       // (a beating bleeds from the face: with no contact point, the head)
-      if (!bledOut) killWound(victim, wp ? wp.x : x, wp ? wp.y : y + (head || blunt ? 0.5 : 0), wp ? wp.z : z, how);
+      if (fallen && fallen.neck && !wp) { const e = fallen.neck.matrixWorld.elements; killWound(victim, e[12] + e[4] * 0.14, e[13] + e[5] * 0.14, e[14] + e[6] * 0.14, "fall"); }      // (off a height it is his head that bleeds)
+      else if (!bledOut) killWound(victim, wp ? wp.x : x, wp ? wp.y : y + (head || blunt ? 0.5 : 0), wp ? wp.z : z, how);
     } else if (!victim && !bledOut) {
       // positional: the body lying nearest this point, if there is one
       const b = bodyNear(x, y, z, 0.7, true);

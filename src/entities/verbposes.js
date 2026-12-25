@@ -538,6 +538,13 @@
       stance(ch, T, 0.03 * k + 0.04 * bf, 0.04, 0.16, -0.04, 0.16);
       torso(T, bend * k + 0.30 * bf - 0.50 * bs, 0, 0);
       head(T, 0.30 * k + 0.30 * bf - 1.05 * bs);
+      // THE HAND THAT IS NOT IN YET is where he was told to put it, on the back of his own head,
+      // until the first cuff has clicked (it hung out in front of him, palm up, for two seconds)
+      if (p.verb === "cuff" && (p.phase === "align" || p.phase === "contact" || (p.phase === "drive" && p.k < 0.40))) {
+        const up = p.phase === "align" ? smooth(p.k) : 1;
+        arm(T, 1, -2.35 * up, 0.62 * up, -2.25 * up);
+        return G_BODY | G_LEGS | G_ARML;
+      }
       return p.moving ? G_BODY : (G_BODY | G_LEGS);
     },
     // FRISKED: hands up by the head, legs spread
