@@ -198,7 +198,7 @@
   function blast(x, y, z, R, power) {
     const r = R * 2.2; near(x, z, r, function (b) {
       if (!b.used) stand(b); const dx = b.x - x, dy = b.y + 0.5 - y, dz = b.z - z, d = Math.max(0.6, Math.hypot(dx, dy, dz)), k = Math.max(0, 1 - d / r); if (k <= 0) return;
-      const face = Math.abs((b.R[2] * dx + b.R[8] * dz) / d), v = Math.min(26, 15 * Math.sqrt(power || 1) * k * k * (0.45 + 0.75 * face) * Math.sqrt(18 / b.m)); if (v < 0.7) return;
+      const face = Math.abs((b.R[2] * dx + b.R[8] * dz) / d), v = Math.min(16, 10 * Math.sqrt(power || 1) * k * k * (0.45 + 0.75 * face) * Math.sqrt(18 / b.m)); if (v < 0.7) return;
       if (wake(b, { vx: dx / d * v, vy: Math.min(9, v * 0.4 + 0.8), vz: dz / d * v }, "blast")) { const s = (rnd() - 0.5) * 2 * b.hx, u = (rnd() - 0.3) * b.hy; push(b, b.R[0] * s + b.R[1] * u, b.R[3] * s + b.R[4] * u, b.R[6] * s + b.R[7] * u, dx / d * v * b.m * 0.5, 0, dz / d * v * b.m * 0.5); b.wx += dz / d * v * (rnd() - 0.25) * 0.8; b.wz -= dx / d * v * (rnd() - 0.25) * 0.8; if (v > 8 && b.o.bend) b.o.bend(b, v, false); }
     });
   }
@@ -302,6 +302,15 @@
   function scrape(b, x, y, z, v) { if (b.spark > 0) return; b.spark = PHONE ? 0.12 : 0.05; if (CBZ.crashBurst && CBZ.crashBurst.scrape) try { CBZ.crashBurst.scrape(x, z, y + 0.03, v, b.vx * 0.6, b.vz * 0.6); } catch (e) {} }
 
   if (CBZ.onUpdate) CBZ.onUpdate(38.2, step);
+  /* A SHOT THAT MEETS ONE rings and gives it a push where it struck. (All the marks a bullet leaves go through one call.) */
+  let wired = 0;
+  if (CBZ.onUpdate) CBZ.onUpdate(0.33, function () {
+    if (wired || !CBZ.bulletImpact) return; wired = 1; const f = CBZ.bulletImpact;
+    CBZ.bulletImpact = function (p, n) { const r = f.apply(this, arguments); if (p && ALL.size && isFinite(p.x)) near(p.x, p.z, 0.4, function (b) {
+      if (b.flat) return; if (!b.used) stand(b); const R = b.R, dx = p.x - b.x, dy = p.y - b.y, dz = p.z - b.z; if (Math.abs(R[0] * dx + R[3] * dy + R[6] * dz) > b.hx + 0.1 || Math.abs(R[1] * dx + R[4] * dy + R[7] * dz) > b.hy + 0.1 || Math.abs(R[2] * dx + R[5] * dy + R[8] * dz) > b.hz + 0.15) return;
+      sound(b, 2.5); if (n && isFinite(n.x) && b.m < 40 && wake(b, null, "shot")) push(b, dx, dy, dz, -n.x * 3.2, 0, -n.z * 3.2); }); return r; };
+    for (const k in f) CBZ.bulletImpact[k] = f[k];
+  });
   // its owner has shifted it (somebody walks it along): where it is now
   function moved(b, dx, dz) { if (b.used) { b.x += dx; b.z += dz; } else stand(b); file(b); }
   CBZ.looseBody = { add: add, moved: moved, turned: axes, take: take_, letGo: letGo, boom: boom, remove: remove, reset: reset, link: link, unlink: unlink, wake: wake, blast: blast, near: near, step: step, awake: AWAKE,
