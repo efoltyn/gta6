@@ -746,15 +746,19 @@
       H.onFresh = function () { adoptLid(e, H); };
       if (H.hitN == null) H.hitN = e.hitN || 0;
       adoptLid(e, H);
-      if (!F.box) buckle(H, F, L.st >= 2 ? 0.055 : 0.04);
+      // the nose comes back at it and its hinges hold: a sheet that has lost d of its length stands up in a ridge
+      const d = L.end === "front" ? noseIn(e) : 0, len = Math.abs(F.z1 - F.z0) || 1, k = Math.min(0.6 * len, d);
+      L.ridge = d > 0.12 ? Math.min(0.24, 0.52 * Math.sqrt(Math.max(0, len * len - (len - k) * (len - k))) / 2) : 0;
+      if (!F.box) buckle(H, F, Math.max(L.ridge, L.st >= 2 ? 0.055 : 0.04));
       if (had && had.hold) EB.angle(had, F.open * had.hold);
     }
     H.crash = LID_NAME[L.st];
-    L.tgt = L.st >= 2 ? F.open * (0.90 + 0.10 * L.lean) : F.latch;
+    L.tgt = L.st >= 2 ? F.open * (L.ridge ? 0.10 + 0.16 * L.lean : 0.90 + 0.10 * L.lean) : F.latch;            // (folded up, it is wedged there; whole, it flies open)
     L.stale = L.st === 3 && !H.gone && H.stage < 0;          // the bay first: nobody is to see an empty hole
     if (L.stale) return;
     if (L.st === 3 && !H.gone) { const f = L.fly || { x: 0, y: 1, z: 0 }; EB.lose(H, f.x, f.y, f.z, L.quiet ? false : f.w); prune(e); }         // (quiet: it was gone when the car was put away)
   }
+  function noseIn(e) { let d = 0; if (e.hits) for (const h of e.hits) if (h.fold && !h.fold.side && h.fold.n.z < 0) d += h.fold.depth || 0; return d; }
   // does any of this mesh lie between these two stations of the car?
   function zSpan(e, r, z0, z1) {
     const S = (r.mesh.geometry._carLodSrc || r.mesh.geometry).boundingSphere; if (!S) return true;
@@ -1093,7 +1097,7 @@
   }
   // the wheels are bolted to what has just moved
   function foldWheels(e, root, h) {
-    const list = (root.userData && root.userData.playerWheels) || [];
+    let list = root.userData && root.userData.playerWheels; if (!list) { list = []; root.traverse(function (o) { if (o.userData && o.userData.playerWheel) list.push(o); }); }     // (most bodies carry no list, and their wheels stood out of the folded nose)
     for (let i = 0; i < list.length; i++) {
       const w = list[i]; if (w.parent !== root) continue;
       foldAt(h, w.position.x, 0.6, w.position.z, _fd); if (!_fd.d) continue;
