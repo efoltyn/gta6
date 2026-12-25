@@ -1176,13 +1176,13 @@ document.body.appendChild(b);}}catch(e){}})();
      reads this) and before city/waterfield.js (its surfaceY delegates here). -->
 <script src="src/world/water_spec.js?v=sea1+fl2302+nat1206+city1213+airhz1220+real786ff5+sea1224e+tsn1"></script>
 <!-- the tsunami kit shared by the island and the city: the run-up (the flood on the land as a shallow-water flow), the entrained debris, the flood hitting buildings, the drawdown seabed and the aftermath mud -->
-<script src="src/world/tsunami_runup.js?v=sea1+tsn1"></script>
+<script src="src/world/tsunami_runup.js?v=sea1+tsn4"></script>
 <!-- where the water is brown: the silt the run-up scoured off the land, carried out to sea by the backwash, spread and settled (the sea shader's turbidity mask), and CBZ.waterTurbidAt, the one turbidity + current query the underwater medium and the swimmer read -->
 <script src="src/world/tsunami_silt.js?v=sea1+tsn2"></script>
 <!-- the bore on the land and its white water: wall pieces on the run-up's own fronts, steps and cascades, and lit foam / mist volume off them (two particle pools, depth-sorted) -->
-<script src="src/world/tsunami_sheet.js?v=tsu1224c"></script>
+<script src="src/world/tsunami_sheet.js?v=tsu1224d"></script>
 <script src="src/world/tsunami_spray.js?v=tsu1224"></script>
-<script src="src/world/tsunami_debris.js?v=sea1+dc1206b+tsn2"></script>
+<script src="src/world/tsunami_debris.js?v=sea1+dc1206b+tsn4"></script>
 <script src="src/world/tsunami_scene.js?v=sea1+tsn1"></script>
 <!-- the grid street layer (road, kerbs, footways, markings) world.js builds -->
 <script src="src/city/streetkit.js?v=fl2301+dts3+hd1220"></script>
@@ -1270,7 +1270,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- Shared signed shoreline/depth/current oracle. Loaded immediately after
      the landmass registry so rendering, swimmers, boats and aquatic wildlife
      all consult the same coast instead of inventing separate radius tests. -->
-<script src="src/city/waterfield.js?v=sea1+sw3+mem1220b+mem1220e+sl1+tsn1"></script>
+<script src="src/city/waterfield.js?v=sea1+sw3+mem1220b+mem1220e+sl1+tsn4"></script>
 <!-- WHERE A NETWORK ROUTE CROSSES WATER: the bridge (approach fill, abutments,
      girders on pile bents, railings) and the lift highways.js gives the deck. -->
 <!-- THE HIGHWAY NETWORK AS DATA: the named-route table +

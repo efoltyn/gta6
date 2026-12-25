@@ -587,7 +587,9 @@
   const _run = {};
   function runAt(x, z) {
     const F = CBZ.tsuRunup && CBZ.tsuRunup.current ? CBZ.tsuRunup.current() : null;
-    return F && F.sample(x, z, _run).in > 0.99 ? _run : null;
+    if (!F || !(F.sample(x, z, _run).in > 0.99)) return null;
+    _run.river = !!F.river;
+    return _run;
   }
   function floodReach(x, z) {
     const F = runAt(x, z);
@@ -699,7 +701,7 @@
   // three historical swells so a stripped page still floats swimmers.
   function surfaceY(x, z, t) {
     const R = runAt(x, z);
-    if (R && R.forced < 0.5) return R.depth > 0.05 ? R.bed + R.depth + Math.sin(x * 0.34 + z * 0.21 + (Number.isFinite(t) ? t : clockSeconds()) * 2.1) * Math.min(0.08, R.depth * 0.06) : R.bed - 0.3;
+    if (R && (R.forced < 0.5 || R.river)) return R.depth > 0.05 ? R.bed + R.depth + Math.sin(x * 0.34 + z * 0.21 + (Number.isFinite(t) ? t : clockSeconds()) * 2.1) * Math.min(0.08, R.depth * 0.06) : R.bed - 0.3;
     // STANDING RAINWATER SITS ON TOP OF THE WORLD, NOT ON TOP OF THE SEA.
     // Where a street is flooded the honest surface is the local pond, and
     // returning it here is what makes the swimmer's waterline, the underwater

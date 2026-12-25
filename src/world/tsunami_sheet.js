@@ -169,7 +169,7 @@
         "uniform sampler2D uPat; uniform float uRest; uniform float uDry; uniform float uStay; uniform float uBare; uniform vec4 uField; varying vec3 vW; varying vec3 vN; varying vec2 vM;",
         "#include <fog_pars_fragment>",
         "void main() {",
-        "  vec2 p = vW.xz; vec4 A = texture2D(uPat, p * 0.09), B = texture2D(uPat, p * 0.43 + 0.2), C = texture2D(uPat, p * 0.021 + 0.6), D = texture2D(uPat, p * 1.7);",
+        "  vec2 p = vW.xz; vec4 A = texture2D(uPat, p * 0.09), B = texture2D(uPat, p * 0.43 + 0.2), C = mix(texture2D(uPat, p * 0.021 + 0.6), texture2D(uPat, mat2(0.80, 0.60, -0.60, 0.80) * p * 0.0061), 0.5), D = texture2D(uPat, p * 1.7);",
         "  vec2 fe = min(p - uField.xy, uField.xy + uField.z - p); float rim = smoothstep(2.0, 30.0, min(fe.x, fe.y));",
         "  float hm = vM.x + (A.r - 0.5) * 0.22 + (B.r - 0.5) * 0.08, m = smoothstep(0.03, 0.16, hm);",
         "  float bare = uBare * smoothstep(0.35, -0.25, vW.y - uRest + (A.r - 0.5) * 0.4);",
@@ -192,6 +192,52 @@
         "}"].join("\n"),
     });
   }
+
+  /* HOW HIGH IT STOOD, ON THE WALLS. Not a card before the house: the house's own
+     mesh is drawn once more with this over it, so a deep doorway, a sill, a column
+     each take the mark where they are. A dark line at the height, scum under it,
+     mud below (world/water_spec.js cbzWaterline). Only big standing meshes near the
+     eye, and never higher than the water has been. */
+  let markMat = null; const MARKS = new Map(), MOST = PHONE ? 12 : 48, REACH = PHONE ? 70 : 130;
+  function markMaterial(M) {
+    const U = Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), THREE.UniformsUtils.clone(THREE.UniformsLib.lights), CBZ.waterLightUniforms ? CBZ.waterLightUniforms() : {}, { uGround: M.uGround, uField: M.uField, uDry: M.uDry, uStay: M.uStay });
+    return new THREE.ShaderMaterial({
+      name: "flood mark", uniforms: U, transparent: true, depthWrite: false, fog: true, lights: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+      vertexShader: [SHADE_V, "varying vec3 vW;", "#include <fog_pars_vertex>", "void main() {", "  vec4 worldPosition = modelMatrix * vec4(position, 1.0); vW = worldPosition.xyz; vec3 transformedNormal = vec3(0.0);",
+        "  vec4 mvPosition = viewMatrix * worldPosition; gl_Position = projectionMatrix * mvPosition;", "  #include <shadowmap_vertex>", "  #include <fog_vertex>", "}"].join("\n"),
+      fragmentShader: [SHADE_F, CBZ.floodResidueGLSL ? CBZ.floodResidueGLSL() : "", "uniform sampler2D uGround; uniform vec4 uField; uniform float uDry; uniform float uStay; uniform vec3 uKeyDir; uniform vec3 uKeyRad; uniform vec3 uSkyAmb; varying vec3 vW;", "#include <fog_pars_fragment>",
+        "void main() {",
+        "  vec3 N = normalize(cross(dFdx(vW), dFdy(vW))); if (dot(N, cameraPosition - vW) < 0.0) N = -N;",
+        "  vec2 q = (vW.xz - uField.xy) / uField.z; if (q.x < 0.01 || q.y < 0.01 || q.x > 0.99 || q.y > 0.99) discard;",
+        // the water that stood before this wall: a square and more out from it
+        "  vec2 o = N.xz * 1.3 / uField.w; vec4 g = texture2D(uGround, q + o), h = texture2D(uGround, q + o * 2.0);",
+        "  float lv = max(g.b > 0.08 ? g.r + g.b : -99.0, h.b > 0.08 ? h.r + h.b : -99.0), b = lv - vW.y; if (b < 0.0 || N.y > 0.7 && vW.y - g.r < 0.35) discard;",
+        "  vec4 m = cbzWaterline(b, dot(vW.xz, vec2(-N.z, N.x) + 0.001), vW.y, 1.0 - uDry); if (N.y > 0.7) m.a *= 0.8;",
+        "  float a = m.a * uStay; if (a < 0.01) discard;",
+        "  vec3 col = m.rgb * (uKeyRad * getShadowMask() * max(dot(N, uKeyDir), 0.0) + uSkyAmb * (0.62 + 0.38 * N.y));",
+        "  gl_FragColor = vec4(col, a);", "  #include <tonemapping_fragment>", "  #include <colorspace_fragment>", "  #include <fog_fragment>", "}"].join("\n"),
+    });
+  }
+  const _sph = new THREE.Sphere();
+  function markWalk() {
+    const c = CBZ.camera && CBZ.camera.position, R = mud && mud.parent; if (!c || !R || !S.b) return;
+    if (!markMat) { markMat = markMaterial(mud.material.uniforms); if (CBZ.aerialHaze) CBZ.aerialHaze(markMat); }
+    const F = mud.material.uniforms.uField.value, L = [];
+    R.traverseVisible((o) => {
+      if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.isBatchedMesh || o._floodMark || MARKS.has(o)) return;
+      const u = o.userData || {}, m = Array.isArray(o.material) ? o.material[0] : o.material, g = o.geometry;
+      if (!g || !g.attributes || !g.attributes.position || !m || m.transparent || m.isShaderMaterial || u.dynamic || u.noCoat || u.terrain || u.waterSurface || u.transient) return;
+      if (!g.boundingSphere) return;                       // (never drawn yet)
+      const w = _sph.copy(g.boundingSphere).applyMatrix4(o.matrixWorld); if (!(w.radius > 4.5) || w.center.y - w.radius > 14) return;
+      if (w.center.x + w.radius < F.x || w.center.z + w.radius < F.y || w.center.x - w.radius > F.x + F.z || w.center.z - w.radius > F.y + F.z) return;
+      const d = Math.hypot(w.center.x - c.x, w.center.z - c.z) - w.radius; if (d < REACH) L.push([d, o]);
+    });
+    MARKS.forEach((k, o) => { let up = false; for (let p = o; p; p = p.parent) if (p === R) { up = true; break; } if (!up) unmark(o); });
+    L.sort((a, b) => a[0] - b[0]);
+    for (const [, o] of L) { if (MARKS.size >= MOST) break; const k = new THREE.Mesh(o.geometry, markMat); k._floodMark = true; k.name = "flood mark"; k.raycast = () => {}; k.matrixAutoUpdate = false; k.renderOrder = -0.97; k.castShadow = false; k.receiveShadow = true; k.frustumCulled = o.frustumCulled; k.userData = { transient: true, noCoat: true, packAll: true, dynamic: true }; o.add(k); k.matrixWorld.copy(o.matrixWorld); k.updateMatrixWorld(true); MARKS.set(o, k); }
+  }
+  function unmark(o) { const k = MARKS.get(o); if (k && k.parent) k.parent.remove(k); MARKS.delete(o); }
+  function unmarkAll() { MARKS.forEach((k, o) => unmark(o)); }
 
   function material() {
     const L = CBZ.waterLightUniforms ? CBZ.waterLightUniforms() : {};
@@ -261,7 +307,7 @@
       "  vec2 q0 = p - cur * (f0 - 0.5) * T + vec2(0.37, 0.71) * c0 * 3.1, q1 = p - cur * (f1 - 0.5) * T + vec2(0.61, 0.29) * c1 * 3.7 + 11.0;",
       "  vec2 al = sp > 0.05 ? cur / sp : vec2(1.0, 0.0);",
       "  float run = smoothstep(0.4, 4.0, sp), far = smoothstep(30.0, 160.0, vG.w);",
-      "  vec4 A = mix(texture2D(uPat, q0 * 0.115), texture2D(uPat, q1 * 0.115), w), B = mix(texture2D(uPat, q0 * 0.41 + 0.3), texture2D(uPat, q1 * 0.41 + 0.3), w), C = texture2D(uPat, p * 0.013 + vec2(uT * 0.002, 0.0));",
+      "  vec4 A = mix(texture2D(uPat, q0 * 0.115), texture2D(uPat, q1 * 0.115), w), B = mix(texture2D(uPat, q0 * 0.41 + 0.3), texture2D(uPat, q1 * 0.41 + 0.3), w), C = mix(texture2D(uPat, p * 0.013 + vec2(uT * 0.002, 0.0)), texture2D(uPat, mat2(0.80, 0.60, -0.60, 0.80) * p * 0.0047 + 0.31), 0.55);\n  C.r = (C.r - 0.5) * 1.35 + 0.5;",
       "  vec2 sl = (A.gb - 0.5) * (0.30 + 0.75 * run) + (B.gb - 0.5) * (0.35 + 0.55 * run) * (1.0 - far);",
       "  sl = mix(sl, sl * 1.5, nose);",
       "  vec3 N = normalize(vN + vec3(-sl.x, 0.0, -sl.y)), V = normalize(cameraPosition - vW);",
@@ -304,7 +350,7 @@
     return m;
   }
 
-  let mesh = null, mud = null, since = 0;
+  let mesh = null, mud = null, since = 0, walk = 2;
   const STAY = 420, FADE = 150;                 // s the mud lies, and s it takes to go under the traffic and the hoses
   function fan() {
     const q = CBZ.qualityLevel != null ? CBZ.qualityLevel : 2, A = PHONE ? (q >= 2 ? 88 : 64) : 150, R = PHONE ? (q >= 2 ? 118 : 90) : 210, P = new Float32Array((A + 1) * (R + 1) * 3), I = new (P.length / 3 > 65535 ? Uint32Array : Uint16Array)(A * R * 6);
@@ -337,10 +383,13 @@
     if (CBZ.programTicket) { CBZ.programTicket(mesh); CBZ.programTicket(mud); }
     return mesh;
   }
-  function drop() { if (S.a) { S.a.dispose(); S.b.dispose(); } S.F = S.a = S.b = S.da = S.db = S.E = S.D = S.U = S.V = S.k = null; }
+  function drop() { unmarkAll(); if (S.a) { S.a.dispose(); S.b.dispose(); } S.F = S.a = S.b = S.da = S.db = S.E = S.D = S.U = S.V = S.k = null; }
   // after the water: the mud dries and at last is gone; nothing of the flow is kept but its picture
   if (CBZ.onUpdate) CBZ.onUpdate(48.6, function (dt) {
-    if (!mud || !S.a || CBZ.tsuRunup && CBZ.tsuRunup.current()) return;
+    if (!mud || !S.a) return;
+    // the walls near by are looked for every two seconds, once there has been water in the streets
+    if (mud.visible && (walk -= dt) <= 0) { const F0 = CBZ.tsuRunup && CBZ.tsuRunup.current(); if (!F0 || F0.peakLandVol > 200) { walk = 2; markWalk(); } }
+    if (CBZ.tsuRunup && CBZ.tsuRunup.current()) return;
     if (S.F) S.F = S.E = S.D = S.U = S.V = S.k = null;
     since += dt; const U = mud.material.uniforms; U.uDry.value = Math.min(1, since / 240); U.uStay.value = 1 - Math.max(0, Math.min(1, (since - STAY) / FADE)); U.uBare.value = 0;
     mesh.visible = false; U.uT.value = 0; reach(U);
@@ -365,6 +414,7 @@
       return m;
     },
     wipe() { if (mesh) mesh.visible = mud.visible = false; drop(); },          // a new round: clean ground
-    mesh: () => mesh, material, mudMaterial: () => mudMaterial(material().uniforms),
+    marks: () => MARKS.size,
+    mesh: () => mesh, material, markMaterial: () => markMaterial(mudMaterial(material().uniforms).uniforms), mudMaterial: () => mudMaterial(material().uniforms),
   };
 })();
