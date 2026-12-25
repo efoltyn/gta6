@@ -5562,6 +5562,8 @@
   //  systems/capture.js's wound rig, the same one bullets use.
   // ============================================================
   CBZ.bodyBite = function (actor, wp, opts) {
+    // (a page with systems/bodygore.js opens the skin itself: no bite geometry)
+    if (CBZ.bodyGore && actor && wp && isFinite(wp.x + wp.y + wp.z)) return CBZ.bodyGore.bite(actor, wp, opts);
     opts = opts || {};
     if (!(CBZ.CONFIG && CBZ.CONFIG.WOUNDS_BITE)) {          // flag off → the old read
       // _fromBite stops the melee:"bite" router below bouncing straight back here.
@@ -6068,6 +6070,7 @@
   const _cbv = new THREE.Vector3();
   CBZ.creatureBiteChunk = function (actor, wp, opts) {
     opts = opts || {};
+    if (CBZ.bodyGore && actor && wp && isFinite(wp.x + wp.y + wp.z) && !(actor.species && actor.species.aquatic)) return CBZ.bodyGore.bite(actor, wp, opts);
     LEDGER.biteCalls++;
     if (!chunkOn()) { refuse("chunk:off"); return false; }
     if (!actor || !wp || !actor.group) { refuse("chunk:no-actor"); return false; }
