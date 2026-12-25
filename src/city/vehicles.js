@@ -3340,11 +3340,11 @@
      they are out of the door and running, and it stands there with the dead man
      in it. Whoever is too stiff with fright to get out drives after all. */
   const SHOCK = [], HORNS = [];
-  CBZ.carDriverShock = function (car, who, from) {
+  CBZ.carDriverShock = function (car, who, from, quiet) {
     if (!car || car.dead || car.player || !car.pos || SHOCK.some((q) => q.car === car)) return false;
     const d = car.npcDriver && !car.npcDriver.dead ? car.npcDriver : null;
     if (d === who || !(d || car.ai)) return false;
-    if (d && CBZ.voice && CBZ.voice.say) CBZ.voice.say(d, "besideMe");
+    if (d && !quiet && CBZ.voice && CBZ.voice.say) CBZ.voice.say(d, "besideMe");
     if (d) { d.fear = 10; d.alarmed = Math.max(d.alarmed || 0, 8); }
     if (!car.ai || (d && d._cbzDriving)) return true;                         // (a friend at the wheel: he goes where he was told)
     const hard = d ? (d.armed || d.gang ? 0.2 : 0) + (d.aggr || 0) > 0.55 : carHash(car.pos.x, car.pos.z, 0x5ec) < 0.3;

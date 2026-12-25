@@ -1312,6 +1312,7 @@
     return out;
   }
   const _near = [];
+  CBZ.cityBreakablesNear = breakablesNear;      // (read only: what stands round here, for the water that runs round it, world/tsunami_sheet.js)
 
   // the lamp goes dark: bulb + glow instances zero-scaled, the per-mesh bulb
   // swapped dead, and (via .broken) the pooled
@@ -1475,6 +1476,18 @@
     b.g.visible = false; b.g.userData.cullLocked = true;
     if (CBZ.sfx) try { CBZ.sfx("rumble", { volume: 0.5, pitch: 0.8 }); } catch (e) {}
   }
+  /* CARRIED OFF BY WATER: a loose thing of the street (a board, a chair, a crate, a
+     shrub in its tub) as a group of its own, where it stood; the street has it no
+     more. Null when it is no such thing or is gone already. */
+  const AFLOAT = { aframe: 1, patio: 1, shrub: 1, pallets: 1, crate: 1, barrier: 1, "trash-bags": 1, bike: 1, newsbox: 1, bin: 1, cone: 1 };
+  CBZ.cityPropFloatOff = function (b) {
+    if (!b || b.smashed || !b.g || !AFLOAT[b.type]) return null;
+    const T = new THREE.Group(); let n = 0; for (const r of ["main", "snap", "keep"]) { const t = tempOf(b, r); if (t) { T.add(t); n++; } } if (!n) return null;
+    b.smashed = true; if (b.rec) { b.rec.smashed = true; b.rec.over = true; } if (b.onSmash) try { b.onSmash(b); } catch (e) {} dropCols(b);
+    if (CBZ.batchHideGroup) try { CBZ.batchHideGroup(b.g); } catch (e) {} b.g.visible = false; b.g.userData.cullLocked = true;
+    const O = new THREE.Group(), p = T.children[0].position; O.position.copy(p); for (const c of T.children.slice()) { c.position.sub(p); O.add(c); }
+    return O;
+  };
   /* THE FALL: a rod going over its own foot (3g/2L sin), the foot sliding on a little.
      It lies where its lowest point meets the ground, rocks once, and is rubble like
      any other (systems/debris.js bake). The debris solver is for pieces: eight metres
