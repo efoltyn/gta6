@@ -263,8 +263,8 @@
   function bite(a, f, S, P, name, side, tol) { spot(f, name, side, S.at || (S.at = { x: 0, y: 0, z: 0 })); P.mouthTo = S.at; const m = mouth(a); return hypot(m.x - S.at.x, m.y - S.at.y, m.z - S.at.z) < tol; }
   // what the teeth have goes where the mouth goes, or the mouth where it goes: the lighter gives
   function hang(a, f, S, dt, name, side) {
-    spot(f, name, side, S.at); const m = mouth(a), A = info(a), F = info(f), dx = S.at.x - m.x, dz = S.at.z - m.z, d = hypot(dx, dz), q = F.kg / (F.kg + A.kg), k = min(1, 18 * dt);
-    if (d > 1.1 * A.W + .3) return false; a.pos.x += dx * q * k; a.pos.z += dz * q * k; if (f._afHeld === a) { f.pos.x -= dx * (1 - q) * k; f.pos.z -= dz * (1 - q) * k; } return true;
+    spot(f, name, side, S.at); const m = mouth(a), A = info(a), F = info(f), dx = S.at.x - m.x, dz = S.at.z - m.z, d = hypot(dx, dz), q = F.kg / (F.kg + A.kg); let k = min(1, 18 * dt);
+    if (d > 1.1 * A.W + .3) return false; k = min(k, 9 * dt / max(d, 1e-3)); a.pos.x += dx * q * k; a.pos.z += dz * q * k; if (f._afHeld === a) { f.pos.x -= dx * (1 - q) * k; f.pos.z -= dz * (1 - q) * k; } return true;
   }
   function wound(a, f, sev, at) { // teeth: a mark, a little blood
     const A = info(a); if (CBZ.gore && CBZ.gore.spray && at) try { CBZ.gore.spray({ x: at.x, y: at.y, z: at.z }, .16 + .3 * sev, null); } catch (e) {} void A; void f;
@@ -322,7 +322,7 @@
         still(a, S, to, dt, { turn: .4 }); P.swat = { k: S.t / S.T, s: S.s, low: 1 }; P.angry = 1; P.gape = .3 * ss(.3, .5, S.t / S.T) * (1 - ss(.7, 1, S.t / S.T)); if (!S.hit && S.t > .5 * S.T) { S.hit = true; kick(p.x + cos(h) * (A.fore + .4 * A.W), p.z + sin(h) * (A.fore + .4 * A.W), clamp(A.kg / 260, .4, 1.3), cos(h), sin(h)); say("blow", a); } if (S.t > S.T) act(S, "watch"); break;
       }
       case "paws": {                                                                     // a hoof that tears the ground
-        still(a, S, to, dt, { turn: .4 }); const u = S.t / S.T * 2 % 1; P.swat = { k: .15 + .5 * u, s: S.s, low: 1 }; P.low = .5; P.angry = 1; if (u > .5 !== !!S.hit) { S.hit = u > .5; if (S.hit) kick(p.x + cos(h) * A.fore * .8, p.z + sin(h) * A.fore * .8, .6, -cos(h), -sin(h)); } if (S.t > S.T) act(S, "watch"); break;
+        still(a, S, to, dt, { turn: .4 }); const x = S.t / S.T, u = x * 2 % 1; P.swat = { k: ss(0, .12, x) * (1 - ss(.86, 1, x)) * (.12 + .42 * (.5 - .5 * cos(u * TAU))), s: S.s, low: 1 }; P.low = .5; P.angry = 1; if (u > .5 !== !!S.hit) { S.hit = u > .5; if (S.hit) kick(p.x + cos(h) * A.fore * .8, p.z + sin(h) * A.fore * .8, .6, -cos(h), -sin(h)); } if (S.t > S.T) act(S, "watch"); break;
       }
       case "swat": {
         const k = S.t / S.T, lunge = k > .22 && k < .52 ? 3.4 : 0; go(a, S, cos(h) * lunge, sin(h) * lunge, k < .45 ? to : h, dt, { turn: clock - S.bitT < 1.6 ? 1.7 : .8, acc: S.moving ? .7 : 1 }); P.swat = { k: k, s: S.s, low: F.W < .5 * A.W ? .45 : .1 }; P.angry = 1; P.gape = .55 * ss(.2, .45, k) * (1 - ss(.6, .9, k));

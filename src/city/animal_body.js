@@ -508,7 +508,7 @@
       const A = shapes[i], aa = live[i];
       for (let j = i + 1; j < live.length; j++) {
         const B = shapes[j], bb = live[j];
-        if (aa._afHold === bb || bb._afHold === aa || aa._afHeld === bb || bb._afHeld === aa) continue;      // (teeth in it: it hangs on him)
+        if (aa._afHold === bb || bb._afHold === aa || aa._afHeld === bb || bb._afHeld === aa || aa._af && aa._af.act === "down" || bb._af && bb._af.act === "down") continue;      // (teeth in it: it hangs on him)
         const mx = (A.p0x + A.p1x - B.p0x - B.p1x) * 0.5, mz = (A.p0z + A.p1z - B.p0z - B.p1z) * 0.5;
         const reach = A.R + B.R + Math.hypot(A.p1x - A.p0x, A.p1z - A.p0z) * 0.5 + Math.hypot(B.p1x - B.p0x, B.p1z - B.p0z) * 0.5;
         if (mx * mx + mz * mz > reach * reach) continue;
@@ -518,7 +518,8 @@
         const min = A.R + B.R;
         if (d >= min) continue;
         if (d < 1e-5) { dx = -A.az; dz = A.ax; d = 1; }
-        const pen = min - d, nx = dx / d, nz = dz / d;
+        // (two that are deep in each other come apart over some frames, not in one)
+        const pen0 = min - d, pen = Math.min(pen0, 0.05 + pen0 * 0.22), nx = dx / d, nz = dz / d;
         const sA = B.kg / (A.kg + B.kg), sB = 1 - sA;
         const ga = pen * sA, gb = pen * sB;
         aa.group.position.x -= nx * ga; aa.group.position.z -= nz * ga;
