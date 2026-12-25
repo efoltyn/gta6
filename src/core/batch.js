@@ -202,7 +202,7 @@
       for (let i = 0; i < 12 && CBZ.cardFree && !CBZ.cardFree(); i++) { if (late && late()) return got; yield CBZ.WAIT; }      // (nor behind the last picture: core/loop.js)
       for (const q of ask) {
         const b = K.get(q.a); if (q.a.version !== q.v || !b || b.buffer !== q.was || !awayNow(q.a)) continue;      // (written again, or fetched by somebody else meanwhile)
-        if (!q.buf) yield;                          // (one a step: it may have to wait for the last picture)
+        if (!q.buf) { yield; for (let i = 0; i < 12 && CBZ.cardFree && !CBZ.cardFree(); i++) { if (late && late()) return got; yield CBZ.WAIT; } if (q.a.version !== q.v || K.get(q.a) !== b || b.buffer !== q.was || !awayNow(q.a)) continue; }      // (one a step, and never behind the last picture: 173 ms, a tower's first cut)
         const d = new q.T(q.n); gl.bindBuffer(gl.COPY_READ_BUFFER, q.buf || b.buffer); gl.getBufferSubData(gl.COPY_READ_BUFFER, 0, d); gl.bindBuffer(gl.COPY_READ_BUFFER, null);
         // (what came back is looked at: an index or a shape of nothing but noughts did not come, and is asked for as ever)
         if ((q.a === q.g.index || q.a === q.g.attributes.position) && d.length > 9) { let z = 0; while (z < d.length && !d[z]) z++; if (z >= d.length) continue; }

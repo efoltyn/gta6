@@ -1816,7 +1816,7 @@
     if (ds === "firetruck" || m.livery === "fire") return "fire";
     if (c._emergency || ds === "ambulance" || m.livery === "ambulance") return "ambulance";
     if (c.armoredTruck || ds === "armored" || m.designStyle === "armored") return "armored";
-    if (c._driveby || c._motorcade || c._military || c._cineLocked || c._raceCar || c._custodyUnit) return "crew";
+    if (c._driveby || c._motorcade || c._military || c._cineLocked || c._raceCar || c._custodyUnit || c._towTruck) return "crew";
     return null;
   }
   CBZ.carServiceRole = occServiceRole;   // police.js: is this car a police unit
@@ -3600,7 +3600,7 @@
     const out = [];
     (M.interceptor || []).forEach(function (m) { out.push(m); });
     (M.pursuit || []).forEach(function (m) { out.push(m); });
-    ["ambulance", "firetruck", "bearcat"].forEach(function (k) { if (M[k]) out.push(M[k]); });
+    ["ambulance", "firetruck", "towtruck", "bearcat"].forEach(function (k) { if (M[k]) out.push(M[k]); });
     return out;
   }
   function warmNow(list) {
@@ -6716,6 +6716,7 @@
       if (!car._crashFire) car.engineHp -= 7 * dt;
       if (visible) {
         car._fireT = (car._fireT || 0) + dt;
+        if (CBZ.fireNear) { const E = engineAt(car, 0.35); CBZ.fireNear(E.x, E.y, E.z, 1.6 * (0.45 + 0.75 * (CBZ.nightAmount || 0))); }
         if (car._fireT > 0.06) {
           car._fireT = 0;
           const E = engineAt(car, 0.1);
@@ -8822,6 +8823,7 @@
     if (!own && !nearCam2(x, z, 80)) return;
     crashBurst(x, z, v, hard, cat, dir, ebs, a, b, wide);
     if (a && ebs > 2.6 && CBZ.crashWitness) { const f = () => CBZ.crashWitness.saw(x, z, ebs, a, b); if (!(CBZ.impact && CBZ.impact.later && CBZ.impact.later("car.seen", f))) f(); }
+    if (a && CBZ.crashScene) CBZ.crashScene.report(a, b, x, z, ebs);
     // felt through the car: shake and sound, never by slowing the world or taking your view
     if (CBZ.shake) CBZ.shake(own ? (cat ? 2.0 : hard ? 1.1 : Math.min(0.45, 0.08 + ebs * 0.05)) : Math.min(0.7, 0.08 + ebs * 0.04));
     if (CBZ.carAudio && CBZ.carAudio.crash) { const q = !own && CBZ.player && CBZ.player.pos; CBZ.carAudio.crash(ebs, q ? { dist: Math.hypot(x - q.x, z - q.z) } : null); }        // (it was the sound of a fist, as loud across the road as in your own car)

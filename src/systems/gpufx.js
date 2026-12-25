@@ -198,6 +198,7 @@
      its own WebGL picture and the compute engine's. GP.emit works either way.
      Extra EMIT fields this backend reads (all optional):
        color   authored hex, instead of tone       op    opacity 0..1
+       lie     true: a flame that lies along its velocity (a burning thing that flies)
        ground  the floor under it (else CBZ.floorAt) up   0..1, how flat it lies
      ============================================================ */
   function webgl() {
@@ -254,7 +255,9 @@
           float ln = a3.w > 0.5 ? 1.0 + min( dl * 0.9, 9.0 ) : 1.0;
           vec4 mvPosition = mv0;
           // a tongue of flame stands along its own rise, taller than it is wide
-          if ( a3.w <= 0.5 ) { dir = normalize( dir + vec2( 0.0, 1.2 ) ); ln = 1.55; }
+          if ( a3.w <= 0.1 ) { dir = normalize( dir + vec2( 0.0, 1.2 ) ); ln = 1.55; }
+          // (o.lie: torn off by the wind of its own way, it lies along its flight)
+          else if ( a3.w <= 0.5 ) { ln = 2.3; }
           mvPosition.xy += ( dir * q.y * ln + vec2( dir.y, -dir.x ) * q.x ) * sz;
         #else
           vec4 mvPosition = viewMatrix * vec4( p, 1.0 );
@@ -325,19 +328,24 @@
           // (looked at along each axis as far as the eye does: along one alone the lumps were streaks)
           vec3 vd = abs( normalize( vWp.xyz - cameraPosition ) ); vd = max( vd - 0.3, 0.0 ) + 1e-3; vd /= vd.x + vd.y + vd.z;
           float nA = 0.0;
+          #ifdef ONE_LOOK
+            // (a phone: along the nearest axis alone)
+            nA = texture2D( uNz, vd.z >= vd.x && vd.z >= vd.y ? wq.xy : vd.x >= vd.y ? wq.zy + vec2( 0.37, 0.0 ) : wq.xz + vec2( 0.0, 0.61 ) ).r;
+          #else
           if ( vd.z > 0.03 ) nA += vd.z * texture2D( uNz, wq.xy ).r;
           if ( vd.x > 0.03 ) nA += vd.x * texture2D( uNz, wq.zy + vec2( 0.37, 0.0 ) ).r;
           if ( vd.y > 0.03 ) nA += vd.y * texture2D( uNz, wq.xz + vec2( 0.0, 0.61 ) ).r;
+          #endif
           vec2 sl = vec2( dFdx( nA ), dFdy( nA ) ) / max( vec2( length( dFdx( wq ) ), length( dFdy( wq ) ) ), vec2( 1e-5 ) );
-          float er = vK.x * vK.x * 0.55, lump = nA * 0.66 + t.g * 0.34;
+          float er = vK.x * 0.16 + vK.x * vK.x * 0.62, lump = nA * 0.66 + t.g * 0.34;
           float d = smoothstep( er, er + 0.85, max( 0.0, 1.0 - rr ) * max( 0.0, 1.0 - rr ) * ( 0.12 + 1.9 * lump ) );
-          float a = d * vC.a * ( 1.0 - smoothstep( 0.55, 1.0, vK.x ) ) * smoothstep( -0.15, 0.75, vK.z );
+          float a = d * vC.a * ( 1.0 - smoothstep( 0.38, 1.0, vK.x ) ) * smoothstep( -0.15, 0.75, vK.z );
           if ( a < 0.006 ) discard;
           vec2 n2 = ( t.ba * 2.0 - 1.0 ) * 0.30;
           n2 = vec2( n2.x * vRot.x - n2.y * vRot.y, n2.x * vRot.y + n2.y * vRot.x );
-          vec3 N = normalize( vec3( n2 - clamp( sl * 0.34, -1.3, 1.3 ), 0.8 ) );
+          vec3 N = normalize( vec3( n2 - clamp( sl * 0.08, -0.5, 0.5 ), 0.8 ) );
           vec3 L = normalize( ( viewMatrix * vec4( uSun, 0.0 ) ).xyz );
-          float df = dot( N, L ) * 0.5 + 0.5; df = df * df * 0.72 + 0.12 + ( nA - 0.5 ) * 0.55;
+          float df = dot( N, L ) * 0.5 + 0.5; df = df * df * 0.72 + 0.12 + ( nA - 0.5 ) * 0.8;
           // light also comes THROUGH a thin puff that stands against the sun
           float thru = pow( max( 0.0, -L.z ), 3.0 ) * ( 1.0 - d ) * 0.8;
           float up = dot( N, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ) * 0.5 + 0.5;
@@ -381,7 +389,7 @@
       g.instanceCount = 0;
       const mat = new THREE.ShaderMaterial({
         uniforms: Object.assign({}, THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uni),
-        vertexShader: VERT, fragmentShader: FRAG, defines: glow ? { STREAK: "" } : {},
+        vertexShader: VERT, fragmentShader: FRAG, defines: glow ? { STREAK: "" } : PHONE ? { ONE_LOOK: "" } : {},
         transparent: true, depthWrite: false, fog: true,
         // fire adds its own light AND hides some of what is behind it
         blending: glow ? THREE.CustomBlending : THREE.NormalBlending,
@@ -432,7 +440,7 @@
         const S = HS[h];
         if (gy < S.gy - 1 && size + grow > S.r * 0.35 && (o.x - S.x) * (o.x - S.x) + (o.z - S.z) * (o.z - S.z) < S.r * S.r * 1.3) { gy = S.gy; break; }
       }
-      const flat = o.up != null ? +o.up : 1, spark = look === "spark" ? 1 : 0;
+      const flat = o.up != null ? +o.up : 1, spark = look === "spark" ? 1 : o.lie ? 0.3 : 0;
       if (P.head + n > P.n) { P.wrap = true; }
       const a = P.data;
       if (P.head < P.lo) P.lo = P.head;

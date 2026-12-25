@@ -153,7 +153,7 @@
     saetta: "falcone", lido: "falcone", obelisk: "albion", massiv: "adler",
     muscle: "bison", lowrider: "bison", suv: "bison", van: "bison", pickup: "bison",
     hatch: "kotori",
-    interceptor: "bison", pursuit: "bison", ambulance: "bison",
+    interceptor: "bison", pursuit: "bison", ambulance: "bison", towtruck: "bison",
   };
 
   // ---- legacy bumper masses: ONLY for a body that does not carry its own
@@ -831,7 +831,7 @@
     suv: "suv", pickup: "truck", van: "van", semi: "semi", cybertruck: "cyber",
     porsche: "sports", ferrari: "super", enzo: "super", aventador: "super", veyron: "super",
     muscle: "muscle", lowrider: "classic",
-    interceptor: "suv", pursuit: "muscle", ambulance: "van",
+    interceptor: "suv", pursuit: "muscle", ambulance: "van", towtruck: "van",
   };
   function klass(ctx) { return CLASS[ctx.style] || (ctx.sport ? "super" : "sedan"); }
   const TALL = { suv: 1, truck: 1, van: 1, semi: 1, cyber: 1 };
@@ -1416,7 +1416,7 @@
       // (carwheels.js styles): the lowrider on laced wire, a work van on
       // steelies, the muscle car on a five-spoke, the German coupe on a mesh
       const own = { lowrider: "wire", van: "steel", muscle: "sport5", porsche: "mesh", aventador: "wye", saetta: "blade", obelisk: "plate", lido: "wire48", massiv: "mono", kanzler: "fine", vista: "cover",
-        interceptor: "steel", pursuit: "steel", ambulance: "steel", firetruck: "sixlug", bearcat: "steel" }[styleOrBrand];
+        interceptor: "steel", pursuit: "steel", ambulance: "steel", towtruck: "steel", firetruck: "sixlug", bearcat: "steel" }[styleOrBrand];
       if (own) return own;
       const b = BRANDS[styleOrBrand] || BRANDS[STYLE_BRAND[styleOrBrand]];
       return (b && b.rim) || "sport5";

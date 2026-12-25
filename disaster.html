@@ -557,7 +557,7 @@ document.body.appendChild(b);}}catch(e){}})();
      TSL compute smoke, dust, fire, sparks, ash and tumbling 3D rocks on a
      baked height field, one draw a look. Every fire/smoke/explosion system
      emits into it under WebGPU; inert (on === false) under WebGL. -->
-<script src="src/systems/gpufx.js?v=smoke1224a+real78803b"></script>
+<script src="src/systems/gpufx.js?v=smoke1224a+real78803b+q5"></script>
 <!-- THE GROUND IS A SOLID: base field minus carvings. Owns CBZ.floorAt, so it
      must load before any mode registers its base (city/mode.js, modes/*). -->
 <script src="src/systems/solidground.js?v=r42b"></script>
@@ -607,7 +607,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/newsroom.js?v=res1224b"></script>
 <script src="src/city/aerial.js?v=tv1223d"></script>
 <script src="src/city/newsstudio.js?v=perf1224m+gov3"></script>
-<script src="src/city/television.js?v=clock1224"></script>
+<script src="src/city/television.js?v=air8"></script>
 <script src="src/city/channels.js?v=news1223"></script>
 <script src="src/city/programmes.js?v=news1223"></script>
 <!-- FURNITURE MOVES WHEN YOU WALK INTO IT (owner: "physics, not another
@@ -623,7 +623,7 @@ document.body.appendChild(b);}}catch(e){}})();
      after core/batch.js has run would already be welded into a static buffer.
      Runtime deps (markCollidersDirty, queryCollidersNear, propNearestSeat) are
      all resolved inside the per-frame driver, never at parse. -->
-<script src="src/world/carfx.js?v=cars3+mem1220b+crash3"></script>
+<script src="src/world/carfx.js?v=cars3+mem1220b+crash4"></script>
 <script src="src/world/cellblock.js?v=crowd1222"></script>
 <!-- crates.js/props.js moved below systems/pieces.js (F7): both now call
      CBZ.spawnPiece at parse time, so they must load after chunks.js/
@@ -1512,12 +1512,14 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- city/airbreak.js: how any aircraft is hurt, cut at its seams into its own pieces, and how the wreck falls and lies.
      Before airwound.js, aircraft.js and playeraircraft.js, which call it when something is hit. -->
 <!-- city/airfire.js: the fuel, dust, paper and standing smoke of an aircraft that ends (before airbreak.js) -->
-<script src="src/city/airfire.js?v=q1+q2+q3+q4"></script>
-<script src="src/city/airbreak.js?v=air2+brk2+q1+q2+q3"></script>
-<script src="src/city/airwound.js?v=crowds6+brk1224+brk2+q1+q4"></script>
+<script src="src/city/airfire.js?v=q1+q2+q3+q4+q5+q6"></script>
+<script src="src/city/airbreak.js?v=air2+brk2+q1+q2+q3+q5"></script>
+<!-- city/boxyard.js: the containers of a yard, when an aircraft comes down among them -->
+<script src="src/city/boxyard.js?v=q5"></script>
+<script src="src/city/airwound.js?v=crowds6+brk1224+brk2+q1+q4+q5"></script>
 <script src="src/city/airpilot.js?v=fight1222a"></script>
 <script src="src/city/roadsense.js?v=r40a"></script>
-<script src="src/city/carparts.js?v=r42a-cab1"></script>
+<script src="src/city/carparts.js?v=r42a-cab1+crash4"></script>
 <script src="src/city/carbody.js?v=sp1224a+glass1213+engine1222"></script>
 <script src="src/city/carbench.js?v=sp1224a"></script>
 <script src="src/city/carfuria.js?v=kanzler1222"></script>
@@ -1531,26 +1533,27 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- city/carseats.js: the ONE seat model (layouts per body, doors, the
      per-car occupancy map). Before playercars.js (dressCabin upholsters its
      seats) and vehicles.js / boarding.js / passengerseat.js (all read it). -->
-<script src="src/city/carseats.js?v=r42a+slump1209"></script>
-<script src="src/city/playercars.js?v=slices1+slice1224"></script>
+<script src="src/city/carseats.js?v=cars5+slump1209+crash4"></script>
+<script src="src/city/playercars.js?v=cars5+slice1224+crash4"></script>
 <!-- systems/volfx.js: the volumetric fireball / smoke / fire (raymarched boxes
      fitted to the room) + spark streaks, and THE shared 3D noise atlas
      (CBZ.volNoise) that city/nukefx.js also marches. Before crashfx (its
      blasts and fires draw through it) and nukefx (reads the atlas). -->
-<script src="src/systems/volfx.js?v=build1+impact1220b+real78624c+q2+q4"></script>
+<script src="src/systems/volfx.js?v=build1+impact1220b+real78624c+q2+q4+q5"></script>
 <script src="src/city/crashfx.js?v=blast1+blasts1214+fix1214+impact1220b+mem1220j+mem1220k+mem1220n+real785e1d+warm1222+blood1224d+brk1224+blast1224+crash1"></script>
 <!-- city/enginebay.js: the hood cut out of the body and the engine bay under it.
      Before crashdeform.js, whose crashes open it. -->
-<script src="src/city/enginebay.js?v=cars2222+warm1222+crash3"></script>
+<script src="src/city/enginebay.js?v=cars2222+warm1222+crash4"></script>
 <script src="src/city/crashdeform.js?v=blast1+mem1220b+mem1220j+front1220+engine1222222+blast1224+crash3"></script>
 <!-- the lamps, mirrors, bumpers, doors and wheels a crash takes off, as you see them. After crashdeform.js. -->
 <script src="src/city/crashburst.js?v=3"></script>
 <script src="src/city/crashcabin.js?v=2"></script>
-<script src="src/city/crashwitness.js?v=3"></script>
+<script src="src/city/crashwitness.js?v=4"></script>
+<script src="src/city/crashscene.js?v=1"></script>
 <script src="src/city/crashparts.js?v=cars2+chop1222+crash3"></script>
-<script src="src/city/emergencykit.js?v=r42a+mem1220b"></script>
+<script src="src/city/emergencykit.js?v=cars5+mem1220b+crash4"></script>
 <script src="src/city/fueltanker.js"></script>
-<script src="src/city/fuel_hazards.js?v=cars2+warm1222+crash3"></script>
+<script src="src/city/fuel_hazards.js?v=cars2+warm1222+crash4"></script>
 <!-- what runs out of a crashed car: a cooking engine, a slick others slide on, a fire with a cause -->
 <script src="src/city/carfluids.js?v=cars2+crash1"></script>
 <script src="src/city/groundgrip.js?v=drive1222"></script>
@@ -1561,7 +1564,7 @@ document.body.appendChild(b);}}catch(e){}})();
      geometry, switched in pixel space). Before vehicles.js (buildCar queues
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
 <script src="src/city/carlod.js?v=r55b"></script>
-<script src="src/city/vehicles.js?v=cars2+jail4+tsn5-cab1+crash3"></script>
+<script src="src/city/vehicles.js?v=cars2+jail4+tsn5-cab1+crash4"></script>
 <script src="src/city/carinstances.js?v=perf1224r+nat3+front1221"></script>
 <script src="src/city/playeraircraft.js?v=air2+r42a+bang1222a+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i+front1221+fly1221+ditch1221e+jail5+low1+wall6+brk1224+brk2+q1+q2"></script>
 <!-- COCKPIT: diegetic aircraft interiors. Airframes author ZERO lines — the
@@ -1688,7 +1691,7 @@ document.body.appendChild(b);}}catch(e){}})();
      was deleted and migrated onto this file — WITHOUT THIS TAG the survival
      tornado is a silent no-op. Only needs config.js; no other ordering. -->
 <script src="src/systems/tornado.js?v=fx1121+dc1206+real78768a"></script>
-<script src="src/city/aircraftimpact.js?v=air2+rubblephys1214+fix1214+impact1220+mem1220e+mem1220i+ditch1221+brk1224+q1+q2+q3"></script>
+<script src="src/city/aircraftimpact.js?v=air2+rubblephys1214+fix1214+impact1220+mem1220e+mem1220i+ditch1221+brk1224+q1+q2+q3+q5"></script>
 <script src="src/city/metro_promote.js?v=r24b+bld1122g+l3d3m"></script>
 <script src="src/city/house_metro.js?v=r42a+l3d3m"></script>
 <script src="src/city/metro_walkin.js?v=r41a"></script>

@@ -48,18 +48,20 @@
   // one burning cloud that ends R metres in radius. nrm: the front it came out of
   function ball(x, y, z, R, o) {
     o = o || {}; const V = CBZ.volfx, R0 = clamp(R / 1.85, 1.6, 19), fs = 1.3, kg = 0.9 * Math.pow(R0 / (2.05 * fs), 3), ts = Math.sqrt(Math.cbrt(kg / 0.9)); let ok = false;
-    if (V && V.blast) ok = safe(function () { return V.blast(x, y, z, { heavy: true, kg: kg, P: 2, style: o.style || "fuel", fireSize: fs, merge: false, floorY: o.floorY, life: o.life || clamp(8 + 4.8 * ts, 9, 21), soot: BLACK, dust: o.dust || SKIN, dustOn: !!o.dustOn, dustShare: o.dustShare, nrm: o.nrm || null, vel: o.vel, velDrag: o.velDrag }); }, false);
+    if (V && V.blast) ok = safe(function () { return V.blast(x, y, z, { heavy: true, kg: kg, P: 2, style: o.style || "fuel", fireSize: fs, merge: false, floorY: o.floorY, life: o.life || clamp(8 + 4.8 * ts, 9, 21), soot: BLACK, dust: o.dust || SKIN, dustOn: !!o.dustOn, dustShare: o.dustShare, nrm: o.nrm || null, vel: o.vel, velDrag: o.velDrag, velTaper: o.velTaper, velFall: o.velFall }); }, false);
     if (!ok && CBZ.cityCrashSmoke) for (let i = 0; i < 3; i++) safe(function () { CBZ.cityCrashSmoke(x + sr() * R * 0.4, y + rnd() * R * 0.4, z + sr() * R * 0.4, { count: 6, scale: 2.2, flame: true }); });
     if (V && V.glare) safe(function () { V.glare(x, y + R0 * 0.3, z, { r: R0 * 3.4, peak: 0.55, hold: 0.05 * ts, tau: 0.22 * ts, col: [1, 0.74, 0.42] }); }); if (CBZ.blastFlash) safe(function () { CBZ.blastFlash(x, y + R0 * 0.4, z, clamp(1.5 + R0 * 0.35, 1.5, 7), clamp(R * 4.2, 24, 170)); });
     if (V && V.sparks) safe(function () { V.sparks(x, y, z, PHONE ? 6 : 14, { ember: true, floorY: o.floorY, speed: 10 + R0 }); }); return ok;
   }
+  // fuel that bursts out of a hole at speed: it hangs together with the hole, widens outward and turns up
+  function gush(x, y, z, nx, nz, R, v, gy) { const l = Math.hypot(nx, nz) || 1; return ball(x, y, z, R, { style: "fuel", floorY: gy, vel: { x: nx / l * v, y: 3, z: nz / l * v }, velDrag: 2.3, velTaper: -0.3, velFall: -0.3 }); }
   const GP = function (look, o) { const G = CBZ.gpuParticles; if (G && G.emit) safe(function () { G.emit(look, o); }); };
   // what comes out of a house is plaster and concrete, whatever its front is painted: a dark steel tower smoked black balls
-  const PALE = 0xbdb6ab;
+  const PALE = 0x918a80;
   // the wall's own dust: it jumps out, then hangs and sinks down the front in the wind
   function wallDust(x, y, z, nx, nz, col, k, fast) {
-    GP("dust", { x: x, y: y, z: z, n: Math.round((PHONE ? 4 : 8) * k), r: 3 * k, rUp: 0.7, vx: nx * fast, vy: 0.4, vz: nz * fast, vr: 5.5, life: 7, lifeR: 0.45, size: 2.4, grow: 11 * Math.sqrt(k), color: PALE, op: 0.3, over: 0.25, drag: 1.3, buoy: -0.6 });
-    GP("dust", { x: x, y: y - 2 * k, z: z, n: Math.round((PHONE ? 2 : 5) * k), r: 3 * k, vx: nx * fast * 0.25, vy: -4, vz: nz * fast * 0.25, vr: 3, life: 13, lifeR: 0.4, size: 3, grow: 13 * Math.sqrt(k), color: PALE, op: 0.2, over: 0.9, drag: 0.8, buoy: -1.2 });
+    GP("dust", { x: x, y: y, z: z, n: Math.round((PHONE ? 3 : 6) * k), r: 3 * k, rUp: 0.7, vx: nx * fast, vy: 0.4, vz: nz * fast, vr: 5.5, life: 4.2, lifeR: 0.45, size: 2.2, grow: 9 * Math.sqrt(k), color: PALE, op: 0.26, over: 0.25, drag: 1.3, buoy: -0.6 });
+    GP("dust", { x: x, y: y - 2 * k, z: z, n: Math.round((PHONE ? 1 : 3) * k), r: 3 * k, vx: nx * fast * 0.25, vy: -6, vz: nz * fast * 0.25, vr: 3, life: 8, lifeR: 0.4, size: 2.4, grow: 11 * Math.sqrt(k), color: PALE, op: 0.15, over: 0.9, drag: 0.6, buoy: -2 });
   }
   function bangFar(x, y, z, vol) { const e = eye(), d = Math.hypot(e.x - x, e.y - y, e.z - z); if (CBZ.sfx) safe(function () { CBZ.sfx("explosion", { dist: d, delay: Math.min(6, d / 343), volume: vol, pitch: 0.8, ghost: true }); }); }
 
@@ -71,7 +73,7 @@
     // the wings mark the front from the root out as they come to it (they are swept)
     const n = PHONE ? 2 : big ? 4 : 2; for (let s = -1; s <= 1; s += 2) for (let i = 0; i < n; i++) { const a = (i + 0.6) / n * half * s, t = tin * (0.35 + 0.3 * (i + 1) / n); later(t, function () { wallDust(o.x + sx * a * cr - dx * 0.8, o.y - a * srl, o.z + sz * a * cr - dz * 0.8, -dx, -dz, col, big ? 1 : 0.55, 5 + v * 0.06); if (V && V.sparks) safe(function () { V.sparks(o.x + sx * a, o.y - a * srl, o.z + sz * a, PHONE ? 4 : 9, { speed: 17, nrm: { x: -dx, y: 0, z: -dz }, floorY: gy, life: 0.6 }); }); }); }
     wallDust(o.x - dx, o.y, o.z - dz, -dx, -dz, col, big ? 1.5 : 0.8, 6 + v * 0.05);
-    if (!big) { later(0.12, function () { ball(o.x - dx * R * 0.35, o.y + 0.5, o.z - dz * R * 0.35, R * 0.8, { nrm: { x: -dx, y: 0, z: -dz }, floorY: gy }); }); burn(o, [{ x: o.x - dx, z: o.z - dz, nx: -dx, nz: -dz, w: 0.45, at: 0.6 }], 90); loose({ x: o.x - dx * 2, y: o.y, z: o.z - dz * 2, vx: -dx * 4, vz: -dz * 4, n: 40, spread: 5, what: "office", tell: o.tell }); return; }
+    if (!big) { later(0.12, function () { ball(o.x - dx * R * 0.35, o.y + 0.5, o.z - dz * R * 0.35, R * 0.8, { nrm: { x: -dx, y: 0, z: -dz }, floorY: gy }); }); burn(o, [{ x: o.x - dx, z: o.z - dz, nx: -dx, nz: -dz, w: 0.45, at: 0.6 }], 90); vent(o, [{ x: o.x, z: o.z, nx: -dx, nz: -dz, half: 2.2, k: 0.6, at: 0.4 }], 40); loose({ x: o.x - dx * 2, y: o.y, z: o.z - dz * 2, vx: -dx * 4, vz: -dz * 4, n: 40, spread: 5, what: "office", tell: o.tell }); return; }
     for (let i = 1; i < 5; i++) later(i * 0.2, function () { const q = o.tell && o.tell.house; if (q && q.open > i * 0.2) wallDust(o.x + sx * sr() * half * 0.6 - dx, o.y + sr() * 2, o.z + sz * sr() * half * 0.6 - dz, -dx, -dz, 0, 1.4, 6); });
     // inside in tin; out again where the fuel finds a way: the back, one side, and a little out of the hole
     const thr = o.through > 4 ? o.through : 30, acr = o.across > 4 ? o.across : 30, tout = clamp(thr / (v * 0.62), 0.18, 0.75), side = rnd() < 0.5 ? 1 : -1, open = thr < 72, qx = o.x + dx * thr * 0.55 + sx * side * (acr * 0.5 + 1.5), qz = o.z + dz * thr * 0.55 + sz * side * (acr * 0.5 + 1.5);
@@ -79,12 +81,24 @@
     let bx = o.x + dx * (thr + 1.5), bz = o.z + dz * (thr + 1.5); const back = function (t, f) { later(t, function () { const q = o.tell && o.tell.house; if (q && !q.exit) return; if (q) { bx = q.exit[0] + dx * 1.5; bz = q.exit[2] + dz * 1.5; } f(); }); };
     if (open) { for (let i = -1; i <= 1; i++) back(tout * 0.75 + rnd() * 0.12, function () { wallDust(bx + sx * i * o.span * 0.2, o.y + sr() * 2, bz + sz * i * o.span * 0.2, dx, dz, col, 1.4, 17); }); back(tout, function () { if (CBZ.cityShatter) safe(function () { CBZ.cityShatter(bx, bz, 16); }); }); }
     later(tout * 0.55, function () { wallDust(qx, o.y, qz, sx * side, sz * side, col, 1.3, 13); if (CBZ.cityShatter) safe(function () { CBZ.cityShatter(qx, qz, 13); }); });
-    if (!o.drawn) later(tin + 0.18, function () { ball(o.x - dx * R * 0.2, o.y + 1, o.z - dz * R * 0.2, R * 0.42, { nrm: { x: -dx, y: 0, z: -dz }, floorY: gy }); });
-    if (open) { back(tout + 0.12, function () { ball(bx + dx * R * 0.22, o.y + 1.5, bz + dz * R * 0.22, R * 0.6, { nrm: { x: dx, y: 0, z: dz }, floorY: gy }); bangFar(bx, o.y, bz, 1); }); if (!PHONE) back(tout + 0.42, function () { ball(bx + dx * R * 0.5 + sx * side * o.span * 0.24, o.y - 1, bz + dz * R * 0.5 + sz * side * o.span * 0.24, R * 0.46, { floorY: gy }); }); }
-    later(tout * 0.8 + 0.16, function () { ball(qx + sx * side * R * 0.2, o.y + 1, qz + sz * side * R * 0.2, R * (open ? 0.5 : 0.62), { nrm: { x: sx * side, y: 0, z: sz * side }, floorY: gy }); });
+    if (!o.drawn) later(tin + 0.18, function () { gush(o.x + dx * 2, o.y + 1, o.z + dz * 2, -dx, -dz, R * 0.44, 34, gy); });
+    if (open) { back(tout + 0.12, function () { gush(bx - dx * 4, o.y + 1.5, bz - dz * 4, dx, dz, R * 0.6, 62, gy); bangFar(bx, o.y, bz, 1); }); if (!PHONE) back(tout + 0.42, function () { gush(bx - dx * 3 + sx * side * o.span * 0.2, o.y - 1, bz - dz * 3 + sz * side * o.span * 0.2, dx * 0.9 + sx * side * 0.4, dz * 0.9 + sz * side * 0.4, R * 0.42, 40, gy); }); }
+    later(tout * 0.8 + 0.16, function () { gush(qx - sx * side * 4, o.y + 1, qz - sz * side * 4, sx * side + dx * 0.35, sz * side + dz * 0.35, R * (open ? 0.48 : 0.6), 46, gy); });
     // and it goes on burning, on the struck floors, for as long as there are floors: flames at the holes, black smoke out of each
     burn(o, [{ x: o.x - dx * 1.2, z: o.z - dz * 1.2, nx: -dx, nz: -dz, w: 1.7, at: tin + 0.7 }].concat(open ? [{ x: bx, z: bz, nx: dx, nz: dz, w: 1.7, at: tout + 0.9 }] : [], [{ x: qx, z: qz, nx: sx * side, nz: sz * side, w: 1.1, at: tout + 0.6 }]), PHONE ? 200 : 420);
+    vent(o, [{ x: o.x, z: o.z, nx: -dx, nz: -dz, half: Math.min(half * 0.62, acr * 0.42), at: tin + 0.3 }].concat(open ? [{ x: bx, z: bz, nx: dx, nz: dz, half: Math.min(4.6, acr * 0.35), at: tout + 0.4, back: true }] : [], [{ x: qx, z: qz, nx: sx * side, nz: sz * side, half: 6, k: 0.7, at: tout + 0.3 }]), 25);
     later(0.25, function () { loose({ x: o.x - dx * 3, y: o.y, z: o.z - dz * 3, vx: -dx * 6, vz: -dz * 6, n: 60, spread: 9, what: "office", tell: o.tell }); }); if (open) back(tout + 0.1, function () { loose({ x: bx + dx * 3, y: o.y, z: bz + dz * 3, vx: dx * 16, vz: dz * 16, n: 140, spread: 9, what: "office", tell: o.tell }); });
+  }
+  /* AND THEN IT SMOKES OUT OF THE HOLES, from the first second, black, and climbs up the front: between the burst and the time the
+     floors themselves burn (city/roomfire.js, structural.js) there was nothing, and the clouds hung in the air by themselves. */
+  const VENT = []; function vent(o, holes, secs) { for (const h of holes) VENT.push({ x: h.x, y: o.y, z: h.z, nx: h.nx, nz: h.nz, half: h.half, k: h.k || 1, t: -h.at, secs: secs, s: 0, f: 0, lot: o.lot, tell: h.back ? o.tell : null }); if (VENT.length > 9) VENT.splice(0, VENT.length - 9); }
+  function stepVents(dt) {
+    for (let i = VENT.length - 1; i >= 0; i--) {
+      const h = VENT[i]; if ((h.t += dt) < 0) continue; const q = h.tell && h.tell.house; if (h.t > h.secs || h.lot && h.lot.demolished || q && !q.exit) { VENT.splice(i, 1); continue; } const e = eye(), d = Math.hypot(e.x - h.x, e.z - h.z), k = h.k * clamp(h.t * 3 + 0.3, 0, 1) * clamp((h.secs - h.t) / (h.secs * 0.5), 0, 1); if (d > 2600) continue;
+      const at = function () { const a = sr() * h.half; return [h.x - h.nz * a + h.nx * 0.8, h.y + sr() * 2.4, h.z + h.nx * a + h.nz * 0.8]; };
+      h.s += dt * (PHONE ? 3.5 : 9) * k; while (h.s >= 1) { h.s--; const p = at(); GP("smoke", { x: p[0], y: p[1], z: p[2], n: 1, r: 0.8, vx: h.nx * (2 + rnd() * 3), vy: 3 + rnd() * 2, vz: h.nz * (2 + rnd() * 3), vr: 1.4, life: PHONE ? 7 : 11, lifeR: 0.3, size: 1.9, grow: 13, tone: 0.96, op: 0.8, temp: 0.5, buoy: 3.6, drag: 0.55, turb: 1.7, ground: -1e4 }); }
+      if (d < 1400) { h.f += dt * (PHONE ? 7 : 20) * k; while (h.f >= 1) { h.f--; const p = at(); GP("fire", { x: p[0], y: p[1], z: p[2], n: 1, r: 0.5, vx: h.nx * (2 + rnd() * 3), vy: 2.5, vz: h.nz * (2 + rnd() * 3), vr: 1, life: 0.9, lifeR: 0.4, size: 1.5, grow: 2.6, op: 0.85, drag: 1.2, buoy: 6, turb: 0.5, ground: -1e4 }); } }
+    }
   }
   const WOUND = [];
   function burn(o, holes, secs) { for (const h of holes) WOUND.push({ x: h.x, y: o.y, z: h.z, nx: h.nx, nz: h.nz, w: h.w, t: -h.at, secs: secs * (0.8 + rnd() * 0.4), lick: 0, fire: false, lot: o.lot, span: o.span, tell: o.tell }); if (WOUND.length > 12) WOUND.splice(0, WOUND.length - 12).forEach(function (h) { column(h, 0, 0, 0, 0); }); }
@@ -101,12 +115,14 @@
   function groundFire(o) {
     const V = CBZ.volfx, R = cloudR(o.cls, o.mass), dx = o.dx, dz = o.dz, gy = ground(o.x, o.z, (o.y || 0) + 2), soil = o.color != null ? o.color : 0x6f5b41, c = [(soil >> 16 & 255) / 255 * 0.8, (soil >> 8 & 255) / 255 * 0.8, (soil & 255) / 255 * 0.8];
     const earth = function (x, z, k, fwd, up) { if (V && V.clods) safe(function () { V.clods(x, gy + 0.2, z, Math.round((PHONE ? 22 : 60) * k), { speed: up, size: 0.3 + 0.25 * k, col: c, floorY: gy, cone: 0.7, hot: 0.12, nrm: { x: dx * 0.55, y: 0.8, z: dz * 0.55 } }); }); GP("dust", { x: x, y: gy + 0.8, z: z, n: Math.round((PHONE ? 6 : 16) * k), r: 2.5 * k, rUp: 0.4, vx: dx * fwd, vy: up * 0.3, vz: dz * fwd, vr: 5, life: 9, lifeR: 0.35, size: 1.6, grow: 8.5 * Math.sqrt(k), color: soil, op: 0.5, drag: 0.9, buoy: -0.7 }); };
+    // ONE FIRE, ALONG HER WAY: the tanks open where she touches and empty as she goes on. (Three clouds beside one another were three bombs.)
+    const run = function (r, v, dusty) { ball(o.x - dx * 2, gy + r * 0.2, o.z - dz * 2, r, { floorY: gy, dust: dusty ? c : undefined, dustShare: 0.16, vel: { x: dx * v, y: 0, z: dz * v }, velDrag: 1.15, velTaper: -0.15, velFall: 0 }); if (o.cls !== "small" && !PHONE) later(0.5, function () { const s = v * 0.42; ball(o.x + dx * s - dz * r * 0.5, gy + r * 0.15, o.z + dz * s + dx * r * 0.5, r * 0.5, { floorY: gy, vel: { x: dx * v * 0.5 - dz * 6, y: 0, z: dz * v * 0.5 + dx * 6 }, velDrag: 1.6, velTaper: -0.2, velFall: 0 }); }); };
     if (o.kind === "steep") {
-      earth(o.x, o.z, 1.5, o.v * 0.12, clamp(16 + o.v * 0.12, 18, 44)); later(0.05, function () { if (!o.drawn) ball(o.x + dx * 3, gy + R * 0.12, o.z + dz * 3, R * 0.78, { floorY: gy, dustOn: true, dust: c, dustShare: 0.3 }); }); later(0.22, function () { earth(o.x + dx * 7, o.z + dz * 7, 1, o.v * 0.2, 20); if (o.cls === "airliner" && !PHONE) ball(o.x + dx * R * 0.55, gy + R * 0.1, o.z + dz * R * 0.55, R * 0.55, { floorY: gy }); });
+      earth(o.x, o.z, 1.5, o.v * 0.12, clamp(16 + o.v * 0.12, 18, 44)); later(0.05, function () { if (!o.drawn) run(R * 0.78, clamp(o.v * 0.36, 18, 46), true); }); later(0.22, function () { earth(o.x + dx * 7, o.z + dz * 7, 1, o.v * 0.2, 20); });
       loose({ x: o.x, y: gy + 4, z: o.z, vx: dx * 14, vy: 15, vz: dz * 14, n: 60, spread: 6, what: "cabin" }); return;
     }
     // it slides, and the flame runs with it
-    const go = Math.min(o.v * 0.62, 70), n = o.cls === "small" ? 1 : PHONE ? 2 : 3; let s = 0; for (let i = 0; i < n; i++) { const t = [0.1, 0.55, 1.15][i]; s = go * t * (1 - 0.12 * t); const x = o.x + dx * s - dz * sr() * o.span * 0.18, z = o.z + dz * s + dx * sr() * o.span * 0.18, k = [0.62, 0.72, 0.5][i] * (o.cls === "small" ? 1.1 : 1); if (i === 0 && o.drawn) continue; later(t, function () { ball(x, ground(x, z, gy + 4) + R * 0.1, z, R * k, { floorY: gy, dustOn: i === 0, dust: c, dustShare: 0.22 }); }); }
+    const go = Math.min(o.v * 0.62, 70); if (!o.drawn) later(0.08, function () { run(R * 0.74, go, true); });
     earth(o.x, o.z, clamp(o.v / 90, 0.5, 1.2), o.v * 0.3, clamp(8 + (o.sink || 6) * 0.6, 8, 22)); for (let i = 1; i < 4; i++) later(i * 0.2, function () { const d = go * i * 0.2; earth(o.x + dx * d, o.z + dz * d, 0.55, o.v * 0.25, 9); });
     loose({ x: o.x + dx * 8, y: gy + 3, z: o.z + dz * 8, vx: dx * o.v * 0.3, vy: 9, vz: dz * o.v * 0.3, n: o.cls === "small" ? 22 : 80, spread: 8, what: "cabin" });
   }
@@ -178,8 +194,8 @@
     if (!plume) { if (!COL.size || tried) return; tried = true; if (CBZ.smokePlumes && CBZ.scene) plume = safe(function () { return CBZ.smokePlumes.create(CBZ.scene); }, null); if (!plume) return; } if (CBZ.scene && plume.mesh.parent !== CBZ.scene) CBZ.scene.add(plume.mesh);
     if (!COL.size && !plume.mesh.visible) return; const L = []; COL.forEach(function (c, k) { if ((c.t += dt) > 1) COL.delete(k); else L.push(c); }); const w = wind(), l = Math.hypot(w.x, w.z) || 1; plume.update(dt, L, w.x / l, w.z / l, w.l, 0.85);
   }
-  function step(dt) { dt = Math.min(dt || 0, 0.05); for (let i = LATER.length - 1; i >= 0; i--) if ((LATER[i].t -= dt) <= 0) { const f = LATER[i].f; LATER.splice(i, 1); safe(f); } stepLoose(dt); stepWounds(dt); stepColumn(dt); }
-  function reset() { WOUND.forEach(function (h) { column(h, 0, 0, 0, 0); }); WOUND.length = 0; LATER.length = 0; COL.clear(); if (P) { for (let i = 0; i < PAPER; i++) P.L[i] = null; P.live = 0; P.m.geometry.attributes.position.array.fill(0); P.m.geometry.attributes.position.needsUpdate = true; P.m.visible = false; if (P.m.parent) P.m.parent.remove(P.m); } if (plume) { plume.dispose(); plume = null; } tried = false; }
+  function step(dt) { dt = Math.min(dt || 0, 0.05); for (let i = LATER.length - 1; i >= 0; i--) if ((LATER[i].t -= dt) <= 0) { const f = LATER[i].f; LATER.splice(i, 1); safe(f); } stepLoose(dt); stepWounds(dt); stepVents(dt); stepColumn(dt); }
+  function reset() { WOUND.forEach(function (h) { column(h, 0, 0, 0, 0); }); WOUND.length = VENT.length = 0; LATER.length = 0; COL.clear(); if (P) { for (let i = 0; i < PAPER; i++) P.L[i] = null; P.live = 0; P.m.geometry.attributes.position.array.fill(0); P.m.geometry.attributes.position.needsUpdate = true; P.m.visible = false; if (P.m.parent) P.m.parent.remove(P.m); } if (plume) { plume.dispose(); plume = null; } tried = false; }
   if (CBZ.onUpdate) CBZ.onUpdate(33.72, step);
   CBZ.airFire = { strike: strike, ground: groundFire, water: water, air: air, loose: loose, column: column, ahead: ahead, ball: ball, cloudR: cloudR, step: step, reset: reset, stats: function () { return { later: LATER.length, loose: P ? P.live : 0, columns: COL.size, burning: WOUND.length, plume: !!plume }; } };
 })();

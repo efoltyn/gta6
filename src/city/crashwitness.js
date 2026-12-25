@@ -94,7 +94,7 @@
       }
       if (a.role === "call") {
         if (a.ph === 0) { a.ph = 1; p.poseCower = Math.max(p.poseCower || 0, 0.35); }
-        stand(p, a.x, a.z); if (u > 1.2) pose(p, "phone"); if (u > 12 + h01(p, 0x36) * 9) { let_(p); A.splice(i, 1); } continue;
+        stand(p, a.x, a.z); if (u > 1.2) pose(p, "phone"); if (u > 7 && !a.rang) { a.rang = true; if (CBZ.crashScene) CBZ.crashScene.phoned(a.x, a.z); } if (u > 12 + h01(p, 0x36) * 9) { let_(p); A.splice(i, 1); } continue;
       }
       // he looks, he understands, he runs; by the door he bends down to whoever is in there
       if (a.ph === 0) { stand(p, a.x, a.z); if (u > 0.7 + h01(p, 0x37) * 0.7) { a.ph = 1; a.t0 = t; } continue; }

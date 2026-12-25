@@ -184,7 +184,7 @@
     for (const c of C) {
       let d = Math.hypot(c.x - x, c.z - z); if (o.exit) d = Math.min(d, Math.hypot(c.x - o.exit[0], c.z - o.exit[2]) + 2);
       // fuel runs through a storey; a fire goes from room to room
-      c.at = hot ? 0.6 + d * 0.16 + rnd() * 2.5 : d * 2.6 + rnd() * 9; c.grow = hot ? 1.5 + rnd() * 2 : GROW * (0.7 + rnd() * 0.6); c.burn = BURN + rnd() * MORE + (hot ? 40 : 0); c.die = DIE * (0.7 + rnd() * 0.6);
+      c.at = hot ? 0.15 + d * 0.11 + rnd() * 1.6 : d * 2.6 + rnd() * 9; c.grow = hot ? 0.7 + rnd() * 1.2 : GROW * (0.7 + rnd() * 0.6); c.burn = BURN + rnd() * MORE + (hot ? 40 : 0); c.die = DIE * (0.7 + rnd() * 0.6);
       c.sd = rnd(); c.heat = 0; c.soot = 0; c.broke = false; c.puff = rnd() * 0.6; c.gone = 0;
       // (not a comb: a room with much in it burns like a torch, the one beside it hardly. By place, a few metres long)
       const u = (c.lx * 0.23 + c.lz * 0.31) + f * 2.7, v = 0.5 + 0.5 * Math.sin(u * 2.1 + 1.3 * Math.sin(u * 0.9 + b.ox)); c.big = 0.42 + 0.95 * v * v + rnd() * 0.28;
@@ -224,7 +224,7 @@
         c.heat = t < g ? 0.3 * sm(0, g, t) : t < e ? 0.3 + (0.62 + 0.12 * Math.sin(T * 0.7 + c.sd * 40)) * sm(g, g + 2.2, t) * c.big : (0.3 + 0.62 * c.big) * (1 - sm(e, e + c.die * 0.55, t)) * 0.94 + 0.06 * (1 - sm(e, e + c.die, t));
         c.soot = Math.max(c.soot, 0.35 * sm(g * 0.4, g, t) + 0.65 * sm(g, g + 32, t)); sum += Math.min(1, c.heat);
         if (!c.broke && t > g && work > 0 && q.d < SEEN) { work--; crack(q, c); }
-        if (((turn + (c.sd * 64 | 0)) & 63) === 0 && CL && CL.wallStands) c.gone = CL.wallStands(q.b.group, c.x - c.nx * 0.2, c.y + c.h * 0.5, c.z - c.nz * 0.2) ? 0 : 1;
+        if (((turn + (c.sd * 64 | 0)) & 31) === 0 && CL && CL.wallStands) c.gone = CL.wallStands(q.b.group, c.x - c.nx * 0.2, c.y + c.h * 0.5, c.z - c.nz * 0.2) ? 0 : 1;
       }
       q.heat = q.C.length ? sum / q.C.length : 0; if (q.t > q.end) { q.out = true; q.heat = 0; }
       if (q.d > SEEN * 2.4) continue;
@@ -235,9 +235,12 @@
       for (const c of q.C) {
         if (c.heat <= 0 && c.soot <= 0.02) continue;
         if (!c.gone) put(c, 0, c.x, c.y, c.z, c.w, c.h, c.heat, c.soot, -0.27);
+        else put(c, 0, c.x, c.y, c.z, c.w * 1.25, c.h, c.heat * 0.55, Math.max(0.7, c.soot), -5.5);      // (the back of the storey, black)
         if (c.heat > 0.34) {
-          put(c, 1, c.x, c.y + c.h * (c.gone ? 0.05 : 0.3), c.z, c.w * (0.8 + 0.75 * c.big), c.h * (0.7 + 2.0 * c.big), Math.min(1, (c.heat - 0.3) * 1.5), 0, c.gone ? -0.4 : 0.02);
-          if (q.d < SEEN) put(c, 3, c.x, c.y - c.h * 0.9, c.z, c.w * 3.2, c.h * 3.9, Math.min(1, c.heat), 0, 0.12);
+          // (where the front is gone one looks into a black storey, with the fire low on its floor behind the edge and more of it farther in)
+          if (c.gone) { if (c.sd < 0.75) put(c, 1, c.x, c.y - 0.05, c.z, c.w * (0.6 + 0.5 * c.big), c.h * (0.25 + 0.55 * c.big), Math.min(1, (c.heat - 0.3) * 1.3), 0, -1.2 - 3.5 * c.sd); }
+          else put(c, 1, c.x, c.y + c.h * 0.3, c.z, c.w * (0.8 + 0.75 * c.big), c.h * (0.7 + 2.0 * c.big), Math.min(1, (c.heat - 0.3) * 1.5), 0, 0.02);
+          if (q.d < SEEN && !c.gone) put(c, 3, c.x, c.y - c.h * 0.9, c.z, c.w * 3.2, c.h * 3.9, Math.min(1, c.heat), 0, 0.12);
         }
         if (cam) { const d = Math.hypot(c.x - cam.x, c.y - cam.y, c.z - cam.z), k = Math.min(1, c.heat) * (1 - d / 55); if (k > bk) { bk = k; bl = c; } }
         if (!GP || q.d > SEEN || c.heat < 0.08) continue;
