@@ -3693,7 +3693,7 @@
         else {
           const ddx = w.x - w.sx, ddz = w.z - w.sz, d = Math.sqrt(ddx * ddx + ddz * ddz);
           if (d > 0.7) {
-            if ((outF > 1 || (w.entry && w.entry.on && w.entry.v > 20)) && spawnStreak(w.sx, w.sz, ddx / d, ddz / d, Math.min(4, d * 1.35), 0.17 + Math.random() * 0.1)) WOUND_AUDIT.smears++;
+            if ((outF > 1 || (w.entry && w.entry.on && w.entry.v > 20)) && smearOn(w, ddx / d, ddz / d, d)) WOUND_AUDIT.smears++;
             w.sx = w.x; w.sz = w.z; w.entry = null;
           }
         }
@@ -3705,6 +3705,15 @@
         dripOut(w, outF * (1 - jetShare), dt);
       }
     }
+  }
+  /* a body sliding wipes itself dry: broad where it came down, narrower the further it goes,
+     lifting off the ground here and there, never in a ruled line; it wets again as it lies */
+  function smearOn(w, dx, dz, d) {
+    const now = w.t; w.wiped = Math.max(0, (w.wiped || 0) - (now - (w.wipeT || now)) * 0.4) + d; w.wipeT = now;
+    const left = Math.exp(-w.wiped / 2.6);
+    if (left < 0.12 || Math.random() > 0.35 + left) return false;
+    const off = (Math.random() - 0.5) * 0.22, tw = (Math.random() - 0.5) * 0.24;
+    return spawnStreak(w.sx - dz * off, w.sz + dx * off, dx - dz * tw, dz + dx * tw, Math.min(4, d * (1.5 + Math.random())), (0.2 + Math.random() * 0.4) * (0.35 + 0.65 * left));
   }
   /* CBZ.goreWound(actor, o) — a wound whose flow someone else keeps (vitals).
      Returns the record; the owner writes w.mlps (ml/s, all of it) each

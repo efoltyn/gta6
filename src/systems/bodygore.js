@@ -169,8 +169,7 @@ if (bgWet > .003) {
     const ud = mat.userData; mat.userData = {};
     let c; try { c = mat.clone(); } finally { mat.userData = ud; }
     c.userData = ud;
-    const U = { uBgN: { value: 0 }, uBgT: T, uBgS: { value: 1 } };
-    for (const k of "ABCDE") U["uBg" + k] = { value: Array.from({ length: N }, () => new THREE.Vector4(0, 0, 0, 0)) };
+    const U = blank();
     const own = mat.onBeforeCompile, key = mat.customProgramCacheKey ? mat.customProgramCacheKey() : "";
     c.onBeforeCompile = function (s, r) {
       if (own) own.call(mat, s, r);
@@ -184,6 +183,52 @@ if (bgWet > .003) {
     c.customProgramCacheKey = function () { return "bg|" + key; };
     c._bg = { U: U, from: mat };
     return c;
+  }
+  /* FUR (units/kit/coat.js): the strands stand on shells of their own, over the skin. Over
+     a torn place there is no hair, and round it what is left is short. Tested where the
+     strand IS, not where it grows, or the coat uphill of a claw mark lies down across it. */
+  const FUR = `
+void bgFur(){
+  if (uBgN < 1) return;
+  vec3 P = vBgP * uBgS;
+  for (int i = 0; i < BG_N; i++) {
+    if (i >= uBgN) break;
+    vec4 A = uBgA[i], B = uBgB[i], D = uBgD[i], E = uBgE[i];
+    if (E.w <= 0.) continue;
+    vec3 d = P - A.xyz; vec2 uv = vec2(dot(d, B.xyz), dot(d, cross(E.xyz, B.xyz))) / A.w;
+    if (dot(uv, uv) > 3.4 || dot(d, E.xyz) < -A.w * 1.2) continue;
+    if (bgShape(uv * .9, B.w, D.z, D.w) > .10) discard;
+    if (vCoH > .4 && bgShape(uv * .72, B.w, D.z, D.w) > .10) discard;
+  }
+}
+`;
+  function blank() {
+    const U = { uBgN: { value: 0 }, uBgT: T, uBgS: { value: 1 } };
+    for (const k of "ABCDE") U["uBg" + k] = { value: Array.from({ length: N }, () => new THREE.Vector4(0, 0, 0, 0)) };
+    return U;
+  }
+  const WHOLE = blank();
+  function shear(mat, U) {
+    if (!mat || mat._bgFur === U) return;
+    const had = mat._bgFur; mat._bgFur = U;
+    if (!had) {
+      const own = mat.onBeforeCompile, key = mat.customProgramCacheKey();
+      mat.onBeforeCompile = function (s, r) {
+        own.call(mat, s, r); Object.assign(s.uniforms, mat._bgFur);
+        s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\n" + V_DECL)
+          .replace("#include <skinning_vertex>", "vBgP = transformed; vBgV = vec3(0.);\n#include <skinning_vertex>");
+        s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\n" + DECL + FUR)
+          .replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\nbgFur();");
+      };
+      mat.customProgramCacheKey = function () { return "bgf|" + key; };
+    }
+    mat.needsUpdate = true;
+  }
+  const coatOf = (a) => (CBZ.coat && a && a.beast !== undefined && a.group ? CBZ.coat.rec(a) : null);
+  // its shells wear what its skin wears
+  function shearBody(a) {
+    const c = a._coat; if (!c || !c.own || !c.own.shell || !a._bg) return;
+    for (const W of a._bg.list) if (W.o === c.mesh) shear(c.own.shell, W.mat._bg.U);
   }
   const LIT = { MeshLambertMaterial: 1, MeshPhongMaterial: 1, MeshStandardMaterial: 1, MeshPhysicalMaterial: 1 };
   function takes(mat) { return mat && !Array.isArray(mat) && LIT[mat.type] && !mat.transparent && mat.normalMap == null; }
@@ -203,13 +248,18 @@ if (bgWet > .003) {
   const _m = new THREE.Matrix4(), _pre = new THREE.Matrix4(), _v = new THREE.Vector3(), _s = new THREE.Sphere();
   const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _q = new THREE.Vector3(), _tri = new THREE.Triangle(), _w = new THREE.Vector3();
   let WP = new Float32Array(0);
+  // each vertex's strongest bone, read once a geometry
+  const BONES = new WeakMap();
+  function boneOf(g) {
+    let B = BONES.get(g); if (B) return B;
+    const W = g.attributes.skinWeight, I = g.attributes.skinIndex, n = W.count; B = new Uint16Array(n);
+    for (let i = 0; i < n; i++) { let w = -1; for (let j = 0; j < 4; j++) { const x = W.getComponent(i, j); if (x > w) { w = x; B[i] = I.getComponent(i, j); } } }
+    BONES.set(g, B); return B;
+  }
   // rest -> world of one vertex's strongest bone (the whole mesh's, when it has none)
   function restMatrix(o, vi, out) {
     if (!o.isSkinnedMesh) return out.copy(o.matrixWorld);
-    const g = o.geometry, W = g.attributes.skinWeight, I = g.attributes.skinIndex;
-    let k = 0, w = -1;
-    for (let j = 0; j < 4; j++) { const x = W.getComponent(vi, j); if (x > w) { w = x; k = I.getComponent(vi, j); } }
-    return boneMatrix(o, k, out);
+    return boneMatrix(o, boneOf(o.geometry)[vi], out);
   }
   function boneMatrix(o, k, out) {
     const S = o.skeleton;
@@ -224,11 +274,9 @@ if (bgWet > .003) {
     if (WP.length < n * 3) WP = new Float32Array(n * 3 + 3000);
     const M = [];
     if (o.isSkinnedMesh) {
-      const W = g.attributes.skinWeight, I = g.attributes.skinIndex;
+      const BO = boneOf(g);
       for (let i = 0; i < n; i++) {
-        let k = 0, w = -1;
-        for (let j = 0; j < 4; j++) { const x = W.getComponent(i, j); if (x > w) { w = x; k = I.getComponent(i, j); } }
-        const e = (M[k] || (M[k] = boneMatrix(o, k, new THREE.Matrix4()))).elements, x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+        const k = BO[i], e = (M[k] || (M[k] = boneMatrix(o, k, new THREE.Matrix4()))).elements, x = P.getX(i), y = P.getY(i), z = P.getZ(i);
         WP[i * 3] = e[0] * x + e[4] * y + e[8] * z + e[12]; WP[i * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; WP[i * 3 + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
       }
     } else {
@@ -357,7 +405,15 @@ if (bgWet > .003) {
     _K.soak = o.soak != null ? o.soak : _K.r * 1.6; _K.run = o.run != null ? o.run : _K.r * 3;
     const sev = clamp(o.sev != null ? o.sev : 0.8, 0.15, 1);
     const al = o.along ? _al.set(o.along.x, o.along.y, o.along.z) : from ? _al.copy(from) : _al.set(0, -1, 0);
+    // an animal's blood is its coat's to hold (soaked, matted, run down the hair); the tear is ours
+    const fur = coatOf(a), wet = fur && fur.mesh === h.o && _K.k !== KIND.stain;
+    if (wet) {
+      h.o.updateMatrixWorld(true);        // (brings bindMatrixInverse up to date: coat.js finds its spot through it)
+      CBZ.coat.stain(a, h.p, { r: _K.r * 0.7 + _K.soak * 0.5, amt: _K.k === KIND.blunt ? 0.4 * sev : 0.45 + 0.35 * sev, run: clamp(_K.run / (_K.r + _K.soak), 0.3, 4) });
+      _K.soak = Math.min(_K.soak, _K.r * 0.4); _K.run = 0;
+    }
     put(a, h.o, h.M, h.rest, h.n, al, _K, sev);
+    if (wet) shearBody(a);
     // a man is many pieces: his vest, his sleeve and his trousers each take their share of it
     if (L.length > 1) {
       const reach = _K.r + _K.soak + _K.run * 0.6, hit = h.o;
@@ -373,13 +429,13 @@ if (bgWet > .003) {
     }
     AUD.marks++; const ms = performance.now() - t0; AUD.ms += ms; AUD.msMax = Math.max(AUD.msMax, ms);
     const inv = _m.copy(h.o.matrixWorld).invert();
-    return { x: h.p.x, y: h.p.y, z: h.p.z, nx: h.n.x, ny: h.n.y, nz: h.n.z, o: h.o, vi: h.vi, rest: h.rest.clone(), loc: h.p.clone().applyMatrix4(inv) };
+    return { x: h.p.x, y: h.p.y, z: h.p.z, nx: h.n.x, ny: h.n.y, nz: h.n.z, o: h.o, bone: h.o.isSkinnedMesh ? boneOf(h.o.geometry)[h.vi] : -1, rest: h.rest.clone(), loc: h.p.clone().applyMatrix4(inv) };
   }
   // where a mark is NOW (a bleeding wound follows its skin)
   function follow(h) {
     return function (out) {
       if (!h.o.parent) return false;
-      restMatrix(h.o, h.vi, _pre); _v.copy(h.rest).applyMatrix4(_pre);
+      (h.bone < 0 ? _pre.copy(h.o.matrixWorld) : boneMatrix(h.o, h.bone, _pre)); _v.copy(h.rest).applyMatrix4(_pre);
       out.x = _v.x; out.y = _v.y; out.z = _v.z; return true;
     };
   }
@@ -426,7 +482,7 @@ if (bgWet > .003) {
     if (!near(t.pos)) { AUD.far++; return null; }
     const now = T.value, held = now - (t._bgHitT || -9) < 0.25 && t._bgHitBy === att;
     if (held && !force) return null;                 // a hold bills its damage many times a second
-    t._bgHitT = now; t._bgHitBy = att;
+    if (force !== "slam") { t._bgHitT = now; t._bgHitBy = att; }      // (the bite that follows a slam is a blow of its own)
     AUD.strikes++;
     const w = force || weaponOf(att), man = !t.beast, L = att.bodyL || (att.rad || 0.6) * 2.4;
     const hx = Math.cos(att.heading || 0), hz = Math.sin(att.heading || 0);
@@ -480,7 +536,7 @@ if (bgWet > .003) {
     const soft = o.kind === "blunt";
     if (!soft || frac > 0.5) t._bgLast = h;
     // the paw or the mouth that did it wears it
-    if (!soft || frac > 0.3) bloody(att, w, S, sev);
+    if (w !== "slam" && (!soft || frac > 0.3)) bloody(att, w, S, sev);
     // ...the spray, out of the wound along the tear
     if (CBZ.goreImpact) {
       const f = r() < 0.5 ? -1 : 1;
@@ -501,17 +557,21 @@ if (bgWet > .003) {
      the wrist. The place is read off the body once: every animal is built nose along +x,
      so its front end is its foremost skin, and its paws the foremost low skin each side. */
   const FRONT = new WeakMap();
-  function frontOf(g) {
+  function frontOf(o) {
+    const g = o.geometry;
     let F = FRONT.get(g);
     if (F) return F;
     const P = g.attributes.position; g.computeBoundingBox();
-    const b = g.boundingBox, h = b.max.y - b.min.y, low = b.min.y + h * 0.10, up = b.min.y + h * 0.35;
+    const b = g.boundingBox, h = b.max.y - b.min.y, low = b.min.y + h * 0.20, up = b.min.y + h * 0.35;
     F = { tip: 0, L: 0, R: 0 }; let t = -1e9, l = -1e9, r = -1e9;
     for (let i = 0; i < P.count; i++) {
       const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
       if (y > up && x > t) { t = x; F.tip = i; }
       if (y < low) { if (z >= 0) { if (x > r) { r = x; F.R = i; } } else if (x > l) { l = x; F.L = i; } }
     }
+    // (a body that names its hands is taken at its word: a gorilla's hang higher than its feet)
+    const T = o.userData.boneTable, H = T && T.BN && T.BN.hdL != null ? [T.BN.hdL, T.BN.hdR] : null;
+    if (H) { const B = boneOf(g); l = r = 1e9; for (let i = 0; i < P.count; i++) { const y = P.getY(i); if (B[i] === H[0] && y < l) { l = y; F.L = i; } else if (B[i] === H[1] && y < r) { r = y; F.R = i; } } }
     FRONT.set(g, F);
     return F;
   }
@@ -522,9 +582,16 @@ if (bgWet > .003) {
     const L = meshesOf(att);
     for (let i = 0; i < L.length; i++) if (L[i].isSkinnedMesh && (!o || L[i].geometry.attributes.position.count > o.geometry.attributes.position.count)) o = L[i];
     if (!o) return;
-    const F = frontOf(o.geometry), paw = w === "paw" || w === "fist", vi = paw ? (Math.random() < 0.5 ? F.L : F.R) : F.tip;
+    const F = frontOf(o), paw = w === "paw" || w === "fist", vi = paw ? (Math.random() < 0.5 ? F.L : F.R) : F.tip;
     restMatrix(o, vi, _pre); _v.fromBufferAttribute(o.geometry.attributes.position, vi);
     const e = _pre.elements, s = Math.hypot(e[0], e[1], e[2]) || 1;
+    if (coatOf(att) && (paw || w === "jaw")) {
+      o.updateMatrixWorld(true);
+      if (paw) CBZ.coat.stain(att, _v.applyMatrix4(_pre), { r: 0.09 * S * (0.7 + 0.5 * sev), amt: 0.5 + 0.4 * sev, run: 0 });
+      // (the lips and chin, wetted again as it dries; every bite spreading it painted the whole head)
+      else if (T.value - (att._bgMouthT || -99) > 25) { att._bgMouthT = T.value; CBZ.coat.stainMouth(att, 0.4 + 0.3 * sev); }
+      return;
+    }
     // the blood goes back from the tip: over the lips and the chin, not up to the ears
     if (!paw) { _v.x -= 0.05 * S / s; if (w === "jaw") _v.y -= 0.02 * S / s; }
     _K.k = KIND.stain; _K.depth = 0; _K.r = (paw ? 0.06 : 0.05) * S; _K.soak = (paw ? 0.075 : 0.12) * S * (0.6 + 0.5 * sev); _K.run = paw ? 0 : 0.05 * S;
@@ -586,6 +653,7 @@ if (bgWet > .003) {
     for (let i = 0; i < A.length; i++) {
       const a = A[i];
       if (!a || a._bg || a.vehicle || a.dead || !a.group || !a.group.visible || a._bgWarm === a.group) continue;
+      const c0 = coatOf(a); if (c0 && c0.P.shell) shear(c0.P.shell, WHOLE);
       const L = meshesOf(a);
       for (let j = 0; j < L.length; j++) {
         const m = L[j].material, k = m.uuid + (L[j].isSkinnedMesh ? "s" : "");
@@ -594,6 +662,7 @@ if (bgWet > .003) {
         undo = { o: L[j], m: m, c: c }; L[j].material = c;
         return;
       }
+      for (let j = 0; j < L.length; j++) if (L[j].isSkinnedMesh) { boneOf(L[j].geometry); frontOf(L[j]); }
       a._bgWarm = a.group;
     }
   }
@@ -603,6 +672,7 @@ if (bgWet > .003) {
     // (asked of the bodies, not told by the kill: a man of the infantry core falls without killMan)
     for (let i = 0; i < BODY.length; i++) if (BODY[i].dead && !BODY[i]._bgDied) died(BODY[i]);
     for (let i = DOWNED.length - 1; i >= 0; i--) if (T.value > DOWNED[i].t) drain(DOWNED.splice(i, 1)[0].a);
+    for (let i = 0; i < BODY.length; i++) if (BODY[i]._coat) shearBody(BODY[i]);
     if (undo || warmT <= 0) { warm(); if (!undo) warmT = 0.05; }
   });
   CBZ.bodyGore = { strike: strike, mark: mark, bite: bite, shot: shot, clear: clear, actors: null, bodies: BODY,

@@ -71,8 +71,10 @@ function beastMark(m, dmg, imp) {
   const by = imp && imp.by;
   if (m && m.beast && imp && imp.bullet && CBZ.bodyGore) { CBZ.bodyGore.shot(m, by, imp.headshot); return; }
   if (!by || !by.beast || !m || m.ghost || m.vehicle || m.dead || !CBZ.bodyGore) return;
-  if (imp.cause || (by.group && by.group.userData.canidRig)) return;
-  try { CBZ.bodyGore.strike(by, m, dmg); } catch (e) { if (PROBE) console.error("[gore]", e); }
+  // (its whole weight run into them: a split and a graze where it struck, and it bleeds)
+  const slam = imp.cause === "impact" && dmg > 8;
+  if (!slam && (imp.cause || (by.group && by.group.userData.canidRig))) return;
+  try { CBZ.bodyGore.strike(by, m, dmg, slam ? "slam" : null); } catch (e) { if (PROBE) console.error("[gore]", e); }
 }
 CBZ.npcwar.onBoot(function () { if (CBZ.bodyGore) CBZ.bodyGore.actors = function () { return men; }; });
 function hurtMan(m, dmg, imp) {
