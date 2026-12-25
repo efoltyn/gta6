@@ -665,6 +665,8 @@
     const byGroup = new Map();
     for (const k in pools) pools[k].build(root, livePools, byGroup);
     liveGroups = byGroup;
+    // (a house that fell before this ran, a save's ruins for one: its roof does not hang over it)
+    for (const l of (A.lots || []).concat((A.annex && A.annex.lots) || [])) { const g = l && l.demolished && l.building && byGroup.get(l.building.group); if (g) for (const e of g) { e.im.setMatrixAt(e.i, _zero); e.im.instanceMatrix.needsUpdate = true; } }
     count.colliders = collidersAdded;
     if (collidersAdded && CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     count.pools = livePools.length;
