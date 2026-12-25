@@ -184,6 +184,7 @@
       handle(m, opts);
     };
     sock.onclose = function () {
+      if (net.ws !== sock) return;                 // (an old line: I am on another one)
       const was = net.active;
       net.active = false;
       net.feat = [];
