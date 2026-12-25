@@ -901,7 +901,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE ONE MOVER (CBZ.bodyMove) every human body is moved through, and the per-frame net (onUpdate 99.97) that puts back anything that crossed a wall. After physics.js (sweepCircle/collide/walkGroundAt). -->
 <script src="src/systems/bodymove.js?v=perf1222s+fix1214"></script>
 <!-- LADDERS (systems/climb.js): the one climb for every body; physics.js hands it the player while on one. -->
-<script src="src/systems/climb.js?v=r37a"></script>
+<script src="src/systems/climb.js?v=people2"></script>
 <!-- The tower post officers (entities/towerwatch.js): after guards.js, prisonkit.js (CBZ.prisonTowers) and climb.js. -->
 <script src="src/entities/towerwatch.js?v=big1225+jail4"></script>
 <!-- THE MOVING-PLATFORM PRIMITIVE. Nothing in this engine could carry a
@@ -966,7 +966,7 @@ document.body.appendChild(b);}}catch(e){}})();
      interactions.js: its capture-phase keys must run ahead of the pinned
      prompts' bound keys while you stand in a car. -->
 <script src="src/systems/liftpanel.js?v=big1225+aptflow1209+bagbody1210"></script>
-<script src="src/systems/interactions.js?v=big1225+trunkped1214+fix1214"></script>
+<script src="src/systems/interactions.js?v=people2+trunkped1214+fix1214"></script>
 <!-- A door opened off the clock is noticed (systems/prisondoorwatch.js); after interactions.js (the door registry). -->
 <script src="src/systems/prisondoorwatch.js?v=big1225+jail4"></script>
 <!-- THE LIFT, AS A MACHINE (no THREE, no DOM): call / go / park, the doors'
@@ -1030,7 +1030,7 @@ document.body.appendChild(b);}}catch(e){}})();
      its world lazily, so the prison game above is untouched. Must load
      BEFORE loop.js so its frame-work is included in the sort. -->
 <script src="src/systems/fx.js?v=fire1102e"></script>
-<script src="src/systems/debris.js?v=deck1224+impact1220b+mem1220c+mem1220e+real785e1d"></script>
+<script src="src/systems/debris.js?v=build1+impact1220b+mem1220c+mem1220e+real785e1d"></script>
 <!-- REAL LIGHTNING. Registers a `lightning` row + FX composer on the impact
      bus, so a cloud-to-ground strike draws a forked channel with return
      strokes, ground flashover, steam and a burn scar instead of falling
@@ -1358,7 +1358,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/mil_air.js?v=army1013m"></script>
 <!-- THE ONE BASE PLANNER + KIT (world/basekit.js): every military base's layout and its hangars, shelters, tower, fuel farm, HESCO. Before island_military (Fort Brandt is laid out by it). -->
 <!-- ONE ARMY (city/army.js): the door to NPC War's battle core, sim and unit kit. Only the API + loader ride the page; the unit files and the war engine load when a force or Fort Brandt's motor pool needs them. -->
-<script src="src/city/army.js?v=anim1225"></script>
+<script src="src/city/army.js?v=crowds4"></script>
 <!-- ONE UNIT, BUILT FOR THE CITY (city/unitmodels.js): CBZ.milModels, the one path that builds a units/vehicles machine outside the battle (Fort Brandt, the player's F-35, the airbase, The Isles' army). After army.js (its loader), before island_military. -->
 <script src="src/city/unitmodels.js?v=spikes3b"></script>
 <!-- A parked launcher is one buffer a material until something moves it (city/parkpack.js) -->
@@ -1529,7 +1529,7 @@ document.body.appendChild(b);}}catch(e){}})();
      fitted to the room) + spark streaks, and THE shared 3D noise atlas
      (CBZ.volNoise) that city/nukefx.js also marches. Before crashfx (its
      blasts and fires draw through it) and nukefx (reads the atlas). -->
-<script src="src/systems/volfx.js?v=warm1220+impact1220b+real78624c"></script>
+<script src="src/systems/volfx.js?v=build1+impact1220b+real78624c"></script>
 <script src="src/city/crashfx.js?v=blast1+blasts1214+fix1214+impact1220b+mem1220j+mem1220k+mem1220n+real785e1d+warm1222+blood1224d+brk1224+blast1224+crash1"></script>
 <!-- city/enginebay.js: the hood cut out of the body and the engine bay under it.
      Before crashdeform.js, whose crashes open it. -->
@@ -1670,7 +1670,7 @@ document.body.appendChild(b);}}catch(e){}})();
      skin on buildings that are still standing. Reverts: ?cfg_COLLAPSE_V2=0
      (callers fall back to their snap) · ?cfg_COLLAPSE_FRAGMENTS=0 (chunks
      turn to dust instead of pieces) · ?cfg_COLLAPSE_SKIN=0 (no wound dressing). -->
-<script src="src/city/collapse.js?v=perf1224j+rubblecol1214+rubblephys1214+fix1214+impact1220+mem1220e+mem1220i+mem1220j+mem1220n+real78656d"></script>
+<script src="src/city/collapse.js?v=build1+rubblecol1214+rubblephys1214+fix1214+impact1220+mem1220e+mem1220i+mem1220j+mem1220n+real78656d"></script>
 <script src="src/systems/strike.js?v=strike1013m"></script>
 <script src="src/city/structural.js?v=haze1224b"></script>
 <!-- CITY TORNADO: Rankine vortex, EF0-EF5, roof-first structural damage,
@@ -1921,6 +1921,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- STRATEGIC LAYER part 2 — the B-2 (registers into the militaryvehicles
      seam above), the bunker-buster and the nuke. Conventional blasts use the
      wrapped explosion chain; the nuke uses impactbus's analytic field. -->
+<!-- the cluster and the fire bomb: rows of the ordnance table with a picture of their own (needs the bus, volfx, fuel_hazards) -->
+<script src="src/city/firebombs.js?v=crowds3"></script>
 <!-- sims-overhaul wave 2: living economy + universal housing + place/scene spawning + mini-cities + racing + destruction (additive, feature-detected, self-flagged) -->
 <script src="src/city/railstock.js?v=l3d2veh+sites3"></script>
 <!-- REAL CITIES AT REAL SCALE (owner: "realistically large ... not just one mass of tall buildings"):
@@ -2608,8 +2610,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/hiding.js?v=fl2312"></script>
 <!-- a street lamp lights the wall behind it: one mesh for all of them (city/lampwall.js) -->
 <script src="src/city/lampwall.js?v=ruin1224"></script>
-<script src="src/city/perimeter.js?v=see1222"></script>
-<script src="src/city/president_public.js?v=office2"></script>
+<script src="src/city/perimeter.js?v=crowds2"></script>
+<script src="src/city/president_public.js?v=crowds2"></script>
 <script src="src/city/president_show.js?v=r49c"></script>
 <!-- THE COUNTRY TURNS ON ITS PRESIDENT, AND YOU SEE IT COMING (city/dissent.js):
      unrest, an organised movement with a leader, generals meeting, troops
@@ -2766,7 +2768,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/settings.js?v=r47a+debug1212"></script>
 <!-- Settings -> Debug: red text over people saying which code branch and which updater is moving each body part -->
 <script src="src/systems/debugview.js?v=debug1212"></script>
-<script src="src/core/batch.js?v=perf1224x+lazyint1220+runs1220b+mem1220d+mem1220e+mem1220g+mem1220k+shell1222+jail4+pieces1"></script>
+<script src="src/core/batch.js?v=build1+lazyint1220+runs1220b+mem1220d+mem1220e+mem1220g+mem1220k+shell1222+jail4+pieces1"></script>
 <!-- Render-realism layer: light-writer arbiter, world PBR promotion, env reach,
      exposure, contact AO. MUST load after core/quality.js (reads
      CBZ.onQualityChange) AND after core/batch.js — it wraps CBZ.batchStaticUnder
@@ -2777,7 +2779,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/world.js?v=juniper1224+sea1224d&frontier1220+front1221+mtn1221+fc1221-feet+dawn1224+jun1224"></script>
 <script src="src/frontier/far_roads.js?v=lands1224"></script>
 <script src="src/frontier/land.js?v=spikes3+sea1224d+jail4+ends1224+sl1"></script>
-<script src="src/frontier/trees.js?v=juniper1224+brk2+jun1224"></script>
+<script src="src/frontier/trees.js?v=build1+brk2+jun1224"></script>
 <script src="src/frontier/towns.js?v=juniper1224+dawn1224+dawn1+jun1224+ends1224"></script>
 <script src="src/frontier/far_walls.js?v=juniper1224+dawn1224+jun1224+ends1224"></script>
 <script src="src/frontier/far_car_shapes.js?v=sp1224a"></script>

@@ -717,8 +717,28 @@
      building: core/batch.js batchReadbackGeo) and dropped again when the
      cut is done (releaseReadback). A geometry that cannot be read back is
      left out of the cut rather than failing it. */
+  /* ONE FETCHED COPY, AS MANY READERS AS THERE ARE CUTS. The merged deco of a
+     street is one geometry for all its houses, and a shell cuts more than one
+     of them at once: the first to finish gave the arrays up while the next
+     was still to read them, and that house came out of its cut without a
+     cornice, a pilaster, a window head or a stick of furniture. */
+  const lent = new Map();                 // geometry -> { attrs, by: Set of S }
+  function borrow(S, g, attrs) {
+    let r = lent.get(g);
+    if (!r) lent.set(g, r = { attrs: [], by: new Set() });
+    for (const a of attrs) if (r.attrs.indexOf(a) < 0) r.attrs.push(a);
+    r.by.add(S);
+    if (!S.readback) S.readback = new Map();
+    if (!S.readback.has(g)) S.readback.set(g, { n: 0 });
+  }
+  function giveUp(S, g) {
+    const r = lent.get(g);
+    if (!r || !r.by.delete(S) || r.by.size) return;
+    lent.delete(g); letGo(r.attrs);
+  }
   function readable(S, g) {
     const pos = g.attributes.position;
+    if (lent.has(g)) borrow(S, g, []);
     let need = !pos.array || (g.index && !g.index.array);
     if (!need) for (const k in g.attributes) { const a = g.attributes[k]; if (a && !a.array && !a.isInterleavedBufferAttribute) { need = true; break; } }
     if (!need) return true;
@@ -728,7 +748,7 @@
     for (const k in g.attributes) { const a = g.attributes[k]; if (a && !a.array) gone.push(a); }
     if (g.index && !g.index.array) gone.push(g.index);
     if (!CBZ.batchReadbackGeo || !CBZ.batchReadbackGeo(g)) return false;
-    (S.readback || (S.readback = new Map())).set(g, { attrs: gone, n: 0 });
+    borrow(S, g, gone);
     return !!(pos.array && (!g.index || g.index.array));
   }
   // every source that reads a read-back geometry holds it; the last one to
@@ -743,12 +763,12 @@
   function doneReadback(S, g) {
     const r = S.readback && S.readback.get(g);
     if (!r || --r.n > 0) return;
-    letGo(r.attrs);
     S.readback.delete(g);
+    giveUp(S, g);
   }
   function releaseReadback(S) {
     if (!S.readback) return;
-    S.readback.forEach(function (r) { letGo(r.attrs); });
+    S.readback.forEach(function (r, g) { giveUp(S, g); });
     S.readback = null;
   }
   /* What the card alone has of him is asked for before anything is read (core/batch.js batchFetchSteps), and is there two or
@@ -760,7 +780,7 @@
     const grp = S.D.grp, L = [], R = CBZ.batchRangesOf ? CBZ.batchRangesOf(grp) : null;
     grp.traverse(function (o) { if (o.isMesh && !o.isSkinnedMesh && o.geometry) { const ud = dataOf(o); if (!(ud && (ud.debrisPiece || ud.cbzCollapseShell))) L.push(o.geometry); } });
     if (R) for (const e of R) if (e && !e.whole && !e._stash && e.mesh && !(e.mesh._cbzRoom && !e.mesh._cbzRoom.built) && !e.mesh._cbzPacked) L.push(e.mesh.geometry);
-    for (const q of yield* CBZ.batchFetchSteps(L, function () { return atOnce; })) (S.readback || (S.readback = new Map())).set(q[0], { attrs: q[1], n: 0 });
+    for (const q of yield* CBZ.batchFetchSteps(L, function () { return atOnce; })) borrow(S, q[0], q[1]);
   }
   function* gatherSources(S) {
     const D = S.D, grp = D.grp, out = [];
@@ -836,6 +856,27 @@
       out.push({ k: e.mesh._cbzRoom ? "room" : "batch", geo: g, mat: e.mesh.material, M: new THREE.Matrix4().multiplyMatrices(S.Linv, e.mesh.matrixWorld), glass: false, col: null,
         start: tr[0], count: tr[1] - tr[0], entry: e, mesh: e.mesh, live: !!(g.index && CBZ.batchTriHide && !Array.isArray(e.mesh.material)) });
     }
+    /* THE REPEATED PIECES (city/localinst.js): counters, chairs, sills, one
+       pool for a district and hidden with the building at the swap: a struck
+       bank was an empty hall. What is on a wall is cut with the wall; what
+       stands in a room goes on being drawn by its pool until its floor goes. */
+    const LI = CBZ.localInstOf ? CBZ.localInstOf(grp) : null;
+    if (LI) for (const e of LI) {
+      if ((++work & 255) === 0) yield;
+      if (e._hidden) continue;
+      const g = e.im.geometry, me = e.mat4.elements;
+      if (!g || !g.attributes.position) continue;
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      _v3.copy(g.boundingSphere.center).applyMatrix4(e.mat4);
+      const wx = _v3.x, wy = _v3.y, wz = _v3.z;
+      _v3.applyMatrix4(S.Linv);
+      const c = chunkAt(S, _v3.x, _v3.y, _v3.z), nt = (g.index ? g.index.count : g.attributes.position.count) / 3;
+      if (!c) continue;
+      if (c.kind === 0 && fineLevel(S, c.s) && nt < 400 && readable(S, g))
+        out.push({ k: "inst", geo: g, mat: e.im.material, M: new THREE.Matrix4().multiplyMatrices(S.Linv, e.mat4), glass: isGlass(e.im.material), col: null });
+      else S.liveInst.push({ im: e.im, i: e.idx, m: Float32Array.from(me), x: wx, y: wy, z: wz, mat: e.im.material, col: null, e: e });
+    }
+    yield;
     /* THE PANES (instanced pools, world records), cut from what the pool
        DRAWS: the pool's own geometry (its front and back faces and two edge
        slivers; a whole unit box adds a top and bottom layer of glass that
@@ -1447,7 +1488,7 @@
     S.spanMode = !S.region.all;
     for (const src of srcs) {
       const geo = src.geo || src.ig;
-      if (!geo) continue;
+      if (!geo || !readable(S, geo)) continue;
       const pos = geo.attributes.position, nrm = geo.attributes.normal, uv = geo.attributes.uv, col = geo.attributes.color;
       const idx = geo.index;
       if (!pos.array || (idx && !idx.array) || (nrm && !nrm.array) || (uv && !uv.array) || (col && !col.array)) continue;
@@ -2319,7 +2360,7 @@
       for (const gp of D.panes) {
         if (!gp || gp.mesh) continue;
         gp._cutFacade = true;
-        if (gp.shattered && CBZ.cityPaneHoleDrop) CBZ.cityPaneHoleDrop(gp);
+        if (gp.shattered) { if (CBZ.cityPaneRoomDrop) CBZ.cityPaneRoomDrop(gp); else if (CBZ.cityPaneHoleDrop) CBZ.cityPaneHoleDrop(gp); (S.toothed || (S.toothed = [])).push(gp); }
       }
       if (CBZ.cityInteriorGlowHideBox && !hiddenInteriors.has(S.key)) {
         CBZ.cityInteriorGlowHideBox(...box, true);
@@ -2340,6 +2381,7 @@
     for (const L of S.liveSrc) keep.add(L.entry);
     try { if (CBZ.batchHideGroup) CBZ.batchHideGroup(grp, keep.size ? keep : undefined); } catch (e) {}
     grp._cbzCutShell = true;
+    for (const it of S.liveInst) if (it.e && !it.gone) { it.im.instanceMatrix.array.set(it.m, it.i * 16); it.im.instanceMatrix.needsUpdate = true; it.e._hidden = false; }
     if (CBZ.metroBuiltCut) CBZ.metroBuiltCut(grp);
     grp.visible = false;
     try {
@@ -2347,8 +2389,9 @@
       keep.forEach(function (e) { if (e.whole) for (const w of e.walls) if (!S.liveWalls.has(w)) wallHide(S, w); });
     } catch (e) { console.warn("[collapse] live", e); }
     evictReplaced(S);
+    for (const gp of S.toothed || []) { const c = chunkAtWorld(S, gp.x, gp.y, gp.z); if (c) (c.teeth || (c.teeth = [])).push(gp); }
     for (const gp of S.panes || []) {
-      if (gp.shattered) continue;
+      if (gp.shattered) { C.paneGone(gp, S); continue; }      // (it broke while the cut was being made: its glass is not in the frame again)
       gp._cbzWasWhole = true;
       try { if (gp.mesh) gp.mesh.visible = false; else if (CBZ._paneShow) CBZ._paneShow(gp, false); } catch (e) {}
       const c = chunkAtWorld(S, gp.x, gp.y, gp.z);
@@ -2580,6 +2623,7 @@
   function hideChunk(S, c) {
     if (c.hidden || S.disposed) return;
     c.hidden = true;                           // (a span it is in goes dark for it when it is cut)
+    if (c.teeth) { if (CBZ.cityPaneHoleDrop) for (const gp of c.teeth) CBZ.cityPaneHoleDrop(gp); c.teeth = null; }
     if (c.lr) hideLive(S, c);
     if (c.livePanes) for (const gp of c.livePanes) hidePane(gp);
     if (c.liveInst) {
@@ -2589,7 +2633,8 @@
         it.im.instanceMatrix.array.fill(0, it.i * 16, it.i * 16 + 15);
         it.im.instanceMatrix.array[it.i * 16 + 15] = 1;               // the swap's own zero-scale matrix
         it.im.instanceMatrix.needsUpdate = true;
-        S.instHide.push({ im: it.im, i: it.i, m: it.m });          // a rebuild puts it back (dispose / forget)
+        if (it.e) it.e._hidden = true;                                // (its own pool puts it back, with the group)
+        else S.instHide.push({ im: it.im, i: it.i, m: it.m });          // a rebuild puts it back (dispose / forget)
       }
     }
     const rg = c.rg;
@@ -3157,7 +3202,7 @@
       else if (CBZ.debris && CBZ.debris.dust) CBZ.debris.dust(w.x, w.y, w.z, { color: dustCol(S), power: power, radius: 1.5 });
     } catch (e) {}
   }
-  function dustCol(S) { return mix(S.D.wall, 0xbdb7ac, 0.78); }        // (whatever the wall was painted, its inside is lime, sand and cement)
+  function dustCol(S) { return mix(S.D.wall, 0xa79d8f, 0.82); }        // (whatever the wall was painted, its inside is lime, sand and cement)
 
   /* ============================================================
      4b. THE HOLE — what a small charge, or a machine, does to one wall.
@@ -3181,14 +3226,26 @@
            w0, w1     how deep, building-local, along the axis }
      ============================================================ */
   const HU = [2, 0, 0], HV = [1, 2, 1];
-  const HOLE_MAT = { timber: 1.35, adobe: 1.25, brick: 1.05, masonry: 1.05, stone: 0.85, concrete: 0.85, steel: 0.95, glassbox: 1.05 };
+  const HOLE_MAT = { timber: 1.45, adobe: 1.3, brick: 1.25, masonry: 1.25, stone: 1.15, concrete: 0.95, steel: 1.05, glassbox: 1.15 };
+  // what a wall comes apart in: how high a course, how long a stone (none: it breaks anyhow)
+  const COURSE = { timber: [0.17, 0.42], brick: [0.15, 0.23], masonry: [0.15, 0.23], stone: [0.2, 0.34] };
   function star(ax, sg, u, v, r, w0, w1, o) {
     o = o || {};
     const n = o.n || Math.max(8, Math.min(13, Math.round(8 + r * 3)));
     const A = [], R = [], a0 = rnd() * 6.2832;
+    /* A WALL OF COURSES BREAKS ALONG THEM: the outline goes in steps, a course
+       up, half a brick or a brick in, never a circle's chord. (Each row ends
+       no farther out than the one nearer the middle: every ray crosses once.) */
+    if (o.course) {
+      const h = o.course[0], w = o.course[1], P = [], rows = Math.max(3, Math.round(r / h)), side = function (sx, up) {
+        const L = []; let last = 1e9; for (let i = 0; i < rows; i++) { const y = (i + 0.5) * h / (r * 1.04), x = Math.min(last, Math.max(w * 0.5, Math.round(r * Math.sqrt(Math.max(0.02, 1 - y * y)) * (0.8 + rnd() * 0.38) / w * 2) * w / 2 + (rnd() - 0.5) * w * 0.22)); L.push([sx * x, up * i * h, up * (i + 1) * h]); last = x; } return L; };
+      const Q = [side(1, 1), side(-1, 1), side(-1, -1), side(1, -1)], o0 = (rnd() - 0.5) * h * 0.4;
+      for (let q = 0; q < 4; q++) { const L = Q[q], out = []; for (const e of L) out.push([e[0], e[1]], [e[0], e[2]]); if (q & 1) out.reverse(); for (const p of out) P.push(p); }
+      let pa = -1e9; for (const p of P) { let a = Math.atan2(p[1] + o0 * 0, p[0]); while (a < pa - 1e-6) a += 6.283185; if (a > pa + 1e-4 && (!A.length || a < A[0] + 6.283)) { A.push(a); R.push(Math.hypot(p[0], p[1])); pa = a; } }
+    } else
     for (let i = 0; i < n; i++) {
       const a = a0 + (i + (rnd() - 0.5) * 0.55) / n * 6.2832;
-      let q = r * (0.74 + rnd() * 0.42);
+      let q = r * (o.wild ? 1 - o.wild + rnd() * o.wild * 1.6 : 0.74 + rnd() * 0.42);
       if (o.rect) {                                       // the hull's outline, broken
         const c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
         q = Math.min(c > 1e-3 ? o.rect[0] / c : 1e9, s > 1e-3 ? o.rect[1] / s : 1e9) * (1 + rnd() * 0.16);
@@ -3197,7 +3254,7 @@
     }
     // cracks: a few hair-thin points of the star, running on into the wall
     const m = [];
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < A.length; i++) {
       m.push([A[i], R[i]]);
       if (o.cracks && rnd() < o.cracks / n) {
         const b = i + 1 < n ? A[i + 1] : A[0] + 6.2832, mid = A[i] + (b - A[i]) * (0.35 + rnd() * 0.3), q = Math.min(R[i], R[(i + 1) % n]) * 0.98, e = Math.min(0.12, 0.035 / q);
@@ -3251,8 +3308,15 @@
       Q = c[1];
     }
     const n = H.a.length, outs = [];
-    let hit = false;
+    let hit = false, g0 = -1e9, g1 = 1e9;
+    // (which way it lies, seen from the middle: a moulding's face is asked of the two or three rays it is on)
+    if (n > 13 && !(u0 < 0 && u1 > 0 && v0 < 0 && v1 > 0)) {
+      const m = Math.atan2((v0 + v1) / 2, (u0 + u1) / 2); g0 = 1e9; g1 = -1e9;
+      for (const q of [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]) { let d = Math.atan2(q[1], q[0]) - m; if (d > Math.PI) d -= 6.283185; else if (d < -Math.PI) d += 6.283185; if (d < g0) g0 = d; if (d > g1) g1 = d; }
+      g0 += m - 1e-3; g1 += m + 1e-3;
+    }
     for (let i = 0; i < n; i++) {
+      if (g0 > -1e8) { const a = H.a[i], b = i + 1 < n ? H.a[i + 1] : H.a[0] + 6.283185, w = Math.round(((g0 + g1) / 2 - (a + b) / 2) / 6.283185) * 6.283185; if (b + w < g0 || a + w > g1) continue; }
       const j = i + 1 < n ? i + 1 : 0, x0 = H.x[i], y0 = H.y[i], x1 = H.x[j], y1 = H.y[j];
       let W = cutPoly(Q, U, V, -y0, x0, y0 * hu - x0 * hv)[1];
       if (!W) continue;
@@ -3319,10 +3383,23 @@
   // becomes its own, so it can be cut
   function ownTris(S, c) {
     if (c.sp) { queueSpans(S, c); flushSpans(S); }
+    if (c.liveInst) ownInst(S, c);
     if (!c.lr) return;
     const M = new Map();
     liveTris(S, c, M); hideLive(S, c); c.lr = null; c.ltris = 0;
     M.forEach(function (B, mt) { patchPut(S, c, mt, B); });
+  }
+  function ownInst(S, c) {
+    const L = [], rest = [];
+    for (const it of c.liveInst) (it.e && !it.gone ? L : rest).push(it);
+    if (!L.length) return;
+    c.liveInst = rest.length ? rest : null;
+    for (const ms of liveMeshes(S, L.map(function (it) { return { geo: it.im.geometry, mat: it.mat, M: new THREE.Matrix4().fromArray(it.m), col: null }; }), { x: 0, y: 0, z: 0 })) {
+      const A = ms.geometry.attributes, n = A.position.count, B = new Buf(); B.need(n * ST);
+      for (let i = 0; i < n; i++) { const o = B.n, a = B.a; a[o] = A.position.getX(i); a[o + 1] = A.position.getY(i); a[o + 2] = A.position.getZ(i); a[o + 3] = A.normal.getX(i); a[o + 4] = A.normal.getY(i); a[o + 5] = A.normal.getZ(i); a[o + 6] = A.uv.getX(i); a[o + 7] = A.uv.getY(i); a[o + 8] = A.color ? A.color.getX(i) : 1; a[o + 9] = A.color ? A.color.getY(i) : 1; a[o + 10] = A.color ? A.color.getZ(i) : 1; B.n += ST; }
+      patchPut(S, c, ms.material, B); ms.geometry.dispose();
+    }
+    for (const it of L) { it.gone = true; it.e._hidden = true; it.im.instanceMatrix.array.fill(0, it.i * 16, it.i * 16 + 15); it.im.instanceMatrix.needsUpdate = true; }
   }
   /* Every triangle of a piece that `box` [x0,x1,y0,y1,z0,z1] touches, handed
      to fn(P, mesh material) -> null (leave it) or the polygons that replace it. */
@@ -3375,6 +3452,8 @@
     make: function () {
       const W = CBZ.warmStandIn, L = [W(sootM(), "nu"), W(rebarM(), "nu"), W(cardM(), "n")];
       for (const id of ["brick", "concrete", "timber", "stone", "adobe"]) L.push(W(capMat(id, 0x8d8a84, false), "nu"));
+      for (const q of [["brick", 0], ["timber", 0]]) L.push(W(bareM({ material: q[0], m: { ductile: 0 } }), "nu"), W(bareM({ material: q[0], m: { ductile: 0 } }), "nu", "i"));
+      L.push(W(filmM(), "nu"), W(wireM(), "nu"), W(pipeM(), "nu"));
       return L;
     } });
   function rebarM() { return _rebar || (_rebar = mat(0x4c3428)); }
@@ -3449,11 +3528,11 @@
     S.active = Math.max(S.active, 3);
     return res;
   }
-  function bar(B, a, b) {
+  function bar(B, a, b, R0) {
     const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
     const p = new THREE.Vector3(0, 1, 0); if (Math.abs(d.y) > 0.8) p.set(1, 0, 0);
     const q = p.clone().cross(d).normalize(); p.copy(d).cross(q);
-    const R = 0.014, ring = function (o, k) { const t = k * 2.0944, c = Math.cos(t) * R, s = Math.sin(t) * R; return [o[0] + p.x * c + q.x * s, o[1] + p.y * c + q.y * s, o[2] + p.z * c + q.z * s]; };
+    const R = R0 || 0.014, ring = function (o, k) { const t = k * 2.0944, c = Math.cos(t) * R, s = Math.sin(t) * R; return [o[0] + p.x * c + q.x * s, o[1] + p.y * c + q.y * s, o[2] + p.z * c + q.z * s]; };
     for (let k = 0; k < 3; k++) { const t = (k + 0.5) * 2.0944, n = [p.x * Math.cos(t) + q.x * Math.sin(t), p.y * Math.cos(t) + q.y * Math.sin(t), p.z * Math.cos(t) + q.z * Math.sin(t)]; quad(B, ring(a, k), ring(a, k + 1), ring(b, k + 1), ring(b, k), n, [0, 0, 1, 0, 1, 1, 0, 1]); }
   }
   /* THE WORLD'S BOXES ROUND THE HOLE. The pieces' shares of the walls and
@@ -3612,7 +3691,7 @@
       if (!os) continue;
       yield* eachTriG(S, c, b, function (P, mt) {
         if (mt === m || mt === S.coreMat || isGlass(mt) || P[0][3 + H.ax] * os < 0.7 || (P[0][H.ax] - wf) * os < -0.12) return null;
-        const Q = P.map(function (v) { const o = v.slice(); o[H.ax] += os * 0.006; o[6] = (v[U] - H.u) / R * 0.5 + 0.5; o[7] = (v[V] - H.v - R * 0.15) / R * 0.5 + 0.5; return o; });
+        const Q = P.map(function (v) { const o = v.slice(); o[H.ax] += os * 0.016; o[6] = (v[U] - H.u) / R * 0.5 + 0.5; o[7] = (v[V] - H.v - R * 0.15) / R * 0.5 + 0.5; return o; });
         putTri(B, Q[0], Q[1], Q[2]);
         return null;
       });
@@ -3645,10 +3724,11 @@
   }
   /* THE GLASS OF A CUT BUILDING is geometry of its pieces: a pane the glass
      system breaks (a shot, a wave) goes dark here too (it went on being drawn). */
-  C.paneGone = function (gp) {
-    const S = gp && gp._cutFacade ? structAt(gp.x, gp.y, gp.z) : null;
+  C.paneGone = function (gp, S) {
+    S = S || (gp && gp._cutFacade ? structAt(gp.x, gp.y, gp.z) : null);
     if (!S) return;
     const c0 = chunkAtWorld(S, gp.x, gp.y, gp.z);
+    if (c0 && !c0.hidden && gp.teethIds && (c0.teeth || (c0.teeth = [])).indexOf(gp) < 0) c0.teeth.push(gp);
     if (!c0 || c0.hidden || !c0.rg) return;
     _v3.set(gp.x, gp.y, gp.z).applyMatrix4(S.Linv);
     const e = Math.max(gp.hw, gp.hd || 0) + 0.05, thin = Math.min(gp.hw, gp.hd || 0) + 0.08, X = c0.f < 2;
@@ -3726,6 +3806,251 @@
     for (let i = L.length - 1; i >= 0; i--) if (nowT >= L[i][0]) { const f = L[i][1]; L.splice(i, 1); try { f(); } catch (e) { console.warn("[collapse] soon", e); } }
   }
   // a wall that lost most of itself does not go in the blast's own frame
+
+  /* ============================================================
+     WHAT A ROUND LEAVES IN A WALL. The star took a clean shape out of the
+     house. Round it now: the render or the ashlar is off as far again as the
+     hole is wide and the brick behind it bare; bricks stand out of the broken
+     edge at all angles; pits where its fragments struck; laths, a pipe, wires
+     or bars hanging in it; the room behind burnt; and on the pavement, under
+     it, what came out, lying in a heap that people walk round.
+     ============================================================ */
+  let _bareMats = new Map();
+  // the wall under its skin, seen from the front: courses in lime, broken faces, some bricks gone to the core
+  function bareM(S) {
+    const kind = S.material === "timber" ? "lath" : S.material === "adobe" ? "adobe" : S.m.ductile >= 0.4 ? "concrete" : "brick";
+    let m = _bareMats.get(kind);
+    if (m) return m;
+    if (kind === "concrete" || kind === "adobe") m = capMat(kind, kind === "adobe" ? 0xa8896a : 0x9b968d, false);
+    else {
+      const W = 128, H = 128, cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+      const g = cv.getContext("2d"), r = capRng(4021), rgb = function (a, b, c) { return "rgb(" + (a | 0) + "," + (b | 0) + "," + (c | 0) + ")"; };
+      if (kind === "brick") {
+        g.fillStyle = rgb(158, 150, 138); g.fillRect(0, 0, W, H);
+        const ch = H / 12, bw = W / 4;                              // (a metre of wall: twelve courses, four bricks)
+        for (let c = 0; c < 12; c++) for (let i = -1; i < 5; i++) {
+          const x = i * bw + (c % 2) * bw / 2, v = 0.66 + r() * 0.4, d = r();
+          g.fillStyle = d < 0.07 ? rgb(88, 74, 66) : d < 0.4 ? rgb(166 * v, 150 * v, 134 * v) : rgb(158 * v, 122 * v, 102 * v);
+          g.fillRect(x + 1, c * ch + 1, bw - 2, ch - 2);
+          for (let k = 0; k < 4; k++) { g.fillStyle = "rgba(" + (r() < 0.5 ? "60,44,38" : "196,180,160") + ",0.4)"; g.fillRect(x + 1 + r() * (bw - 5), c * ch + 1 + r() * (ch - 4), 2 + r() * 6, 1 + r() * 3); }
+        }
+      } else {
+        g.fillStyle = rgb(58, 46, 36); g.fillRect(0, 0, W, H);      // (the dark between the laths)
+        for (let c = 0; c < 20; c++) { const v = 0.7 + r() * 0.4, y = c * H / 20; g.fillStyle = rgb(178 * v, 146 * v, 104 * v); g.fillRect(0, y, W, H / 20 - 2.2); g.fillStyle = "rgba(210,202,188,0.55)"; for (let k = 0; k < 3; k++) if (r() < 0.6) g.fillRect(r() * W, y, 6 + r() * 26, H / 20 - 1); }
+      }
+      const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 2;
+      if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
+      m = new THREE.MeshLambertMaterial({ color: 0xffffff, map: t }); m.name = "collapseBare-" + kind; m._shared = true;
+      m.userData.debrisKind = kind === "brick" ? "brick" : "wood"; m.userData.tile = { u: 1, v: 1 };
+    }
+    _bareMats.set(kind, m);
+    return m;
+  }
+  let _filmMat = null;
+  function filmM() {
+    if (_filmMat) return _filmMat;
+    const N = 64, cv = document.createElement("canvas"); cv.width = cv.height = N;
+    const g = cv.getContext("2d"), img = g.createImageData(N, N), r = capRng(909), W = []; for (let i = 0; i < 18; i++) W.push(0.62 + r() * 0.5);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const dx = (x + 0.5) / N * 2 - 1, dy = (y + 0.5) / N * 2 - 1, a = (Math.atan2(dy, dx) / 6.2832 + 1) % 1 * 18, i = Math.floor(a), f = a - i, q = Math.hypot(dx, dy) / Math.min(0.98, W[i % 18] * (1 - f) + W[(i + 1) % 18] * f), k = (y * N + x) * 4;
+      img.data[k] = 196; img.data[k + 1] = 189; img.data[k + 2] = 176;
+      img.data[k + 3] = Math.max(0, 205 * Math.pow(Math.max(0, 1 - q), 0.7) * (0.8 + 0.2 * r()));
+    }
+    g.putImageData(img, 0, 0);
+    const t = new THREE.CanvasTexture(cv);
+    _filmMat = new THREE.MeshLambertMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+    _filmMat.name = "collapseFilm"; _filmMat._shared = true;
+    return _filmMat;
+  }
+  // a small solid standing somewhere: c the middle, h half sizes, q how it is turned; its faces in metres
+  const _wq = HAS3 ? new THREE.Quaternion() : null, _we = HAS3 ? new THREE.Euler() : null, _wv = HAS3 ? [0, 1, 2, 3].map(function () { return new THREE.Vector3(); }) : null, _wn = HAS3 ? new THREE.Vector3() : null;
+  const FACES6 = [[0, 1, 2, 1], [0, 2, 1, -1], [1, 2, 0, 1], [1, 0, 2, -1], [2, 0, 1, 1], [2, 1, 0, -1]];
+  function lump(B, c, h, rx, ry, rz) {
+    _wq.setFromEuler(_we.set(rx, ry, rz));
+    const u0 = rnd(), v0 = rnd();
+    for (const F of FACES6) {
+      const n = [0, 0, 0]; n[F[0]] = F[3]; _wn.set(n[0], n[1], n[2]).applyQuaternion(_wq);
+      for (let k = 0; k < 4; k++) { const p = [0, 0, 0]; p[F[0]] = F[3] * h[F[0]]; p[F[1]] = (k === 1 || k === 2 ? 1 : -1) * h[F[1]]; p[F[2]] = (k > 1 ? 1 : -1) * h[F[2]]; _wv[k].set(p[0], p[1], p[2]).applyQuaternion(_wq); }
+      const at = function (k) { return [c[0] + _wv[k].x, c[1] + _wv[k].y, c[2] + _wv[k].z]; }, w = h[F[1]] * 2, l = h[F[2]] * 2;
+      quad(B, at(0), at(1), at(2), at(3), [_wn.x, _wn.y, _wn.z], [u0, v0, u0 + w, v0, u0 + w, v0 + l, u0, v0 + l]);
+    }
+  }
+  /* The face round the hole: the skin off it (bare), the pits, then the edge's
+     own bricks and what hangs. `list`: the pieces the hole reaches. */
+  function* dressHole(S, K, list) {
+    const H = K.H, ax = K.ax, sg = K.sg, wf = K.wf, r = K.r;
+    if (ax === 1 || typeof document === "undefined") return;
+    const U = HU[ax], V = HV[ax], R = r * 1.62, far = r * 3.6, bm = bareM(S), wood = S.material === "timber", conc = S.m.ductile >= 0.4 && !wood;
+    const H2 = star(ax, sg, H.u, H.v + r * 0.08, r * (wood ? 1.3 : 1.5), H.w0, H.w1, { n: 27, wild: 0.13 });
+    const b = [0, 0, 0, 0, 0, 0]; b[ax * 2] = H.w0; b[ax * 2 + 1] = H.w1; b[U * 2] = H.u - far; b[U * 2 + 1] = H.u + far; b[V * 2] = H.v - far; b[V * 2 + 1] = H.v + far;
+    const spots = [];                                            // places on the face a fragment may have struck
+    for (const c of list) {
+      if (!c.standing || c.hidden || c.kind !== 0) continue;
+      const os = OUTN[c.f][ax]; if (!os) continue;
+      const B = new Buf();
+      yield* eachTriG(S, c, b, function (P, mt) {
+        if (mt === _sootMat || mt === S.coreMat || mt === bm || mt === rebarM() || isGlass(mt) || P[0][3 + ax] * os < 0.7 || (P[0][ax] - wf) * os < -0.12) return null;
+        const A = Math.abs((P[1][U] - P[0][U]) * (P[2][V] - P[0][V]) - (P[2][U] - P[0][U]) * (P[1][V] - P[0][V])) / 2;
+        for (let k = Math.min(40, A * 7 + rnd()) | 0; k > 0; k--) {
+          let s = rnd(), t = rnd(); if (s + t > 1) { s = 1 - s; t = 1 - t; }
+          const q = [0, 0, 0]; for (let j = 0; j < 3; j++) q[j] = P[0][j] + (P[1][j] - P[0][j]) * s + (P[2][j] - P[0][j]) * t;
+          const d = Math.hypot(q[U] - H.u, q[V] - H.v); if (d > r * 1.15 && d < far && rnd() < Math.pow(1 - (d - r) / (far - r), 1.6)) spots.push([c, q, os]);
+        }
+        const keep = [], gone = []; starCut(H2, P, keep, gone, null);
+        for (const Q of gone) putPoly(B, Q.map(function (v) { const o = v.slice(); o[ax] += os * 0.009; o[6] = v[U]; o[7] = v[V]; o[8] = o[9] = o[10] = 1; return o; }));
+        return null;
+      });
+      patchPut(S, c, bm, B);
+      yield;
+    }
+    // the pits: a palm across at most, five-sided, the core showing
+    const by = new Map(); let n = PHONE ? 14 : 44;
+    for (let i = spots.length - 1; i > 0; i--) { const j = (rnd() * (i + 1)) | 0, t = spots[i]; spots[i] = spots[j]; spots[j] = t; }
+    for (const q of spots) {
+      if (n-- <= 0) break;
+      let B = by.get(q[0]); if (!B) by.set(q[0], B = new Buf());
+      const s = 0.018 + 0.07 * rnd() * rnd(), a0 = rnd() * 6.28, c = q[1], pt = function (k) { const a = a0 + k * 1.2566, l = s * (0.6 + 0.5 * Math.abs(Math.sin(k * 7 + a0 * 3))), p = new Float32Array(ST); for (let j = 0; j < 3; j++) p[j] = c[j]; p[U] += Math.cos(a) * l; p[V] += Math.sin(a) * l; p[ax] += q[2] * 0.013; p[3 + ax] = q[2]; p[6] = p[U]; p[7] = p[V]; p[8] = p[9] = p[10] = 1; return p; };
+      const L = [0, 1, 2, 3, 4].map(pt); putPoly(B, sg * (ax === 0 ? -1 : 1) * (L[0][U] * (L[1][V] - L[2][V]) + L[1][U] * (L[2][V] - L[0][V]) + L[2][U] * (L[0][V] - L[1][V])) > 0 === (ax === 2) ? L : L.reverse());
+    }
+    by.forEach(function (B, c) { patchPut(S, c, bm, B); });
+    yield;
+    // the edge: bricks half out of it, turned as they came to rest
+    const edge = new Map(), at = function (i, k, d) { const p = [0, 0, 0]; p[ax] = wf - sg * d; p[U] = H.u + H.x[i] * k; p[V] = H.v + H.y[i] * k; return p; };
+    const put = function (p, m) {
+      const q = p.slice(); q[ax] = wf - sg * 0.05;
+      const c = chunkAt(S, q[0], q[1], q[2]); if (!c || !c.standing || c.hidden || c.kind !== 0 || c.f !== (ax === 2 ? (sg < 0 ? 0 : 1) : (sg < 0 ? 2 : 3))) return null;
+      // (not in a window: there is no wall there to stand out of)
+      const u = p[U], w = p[V]; for (const o of S.D.openings || []) if (o && o.s === c.f && u > o.t0 - 0.05 && u < o.t1 + 0.05 && w > o.y0 - 0.05 && w < o.y1 + 0.05) return null;
+      let e = edge.get(c); if (!e) edge.set(c, e = new Map()); let B = e.get(m); if (!B) e.set(m, B = new Buf()); return B;
+    };
+    const big = S.material === "stone", tilt = function (k) { return (rnd() - 0.5) * k; };
+    for (let k = PHONE ? 9 : 26; k-- > 0;) {
+      const i = (rnd() * H.x.length) | 0, p = at(i, 0.93 + rnd() * 0.13, 0.03 + rnd() * 0.3), l = H.y[i] > r * 0.5 ? 0.6 : 1;
+      if (wood) {                                                // boards, split along the grain
+        const B = put(p, S.coreMat); if (!B) continue; const h = [0, 0, 0], L = 0.12 + rnd() * 0.22; h[U] = L; h[V] = 0.012 + rnd() * 0.03; h[ax] = 0.012;
+        p[U] -= Math.sign(H.x[i]) * L * 0.6; lump(B, p, h, tilt(0.3), tilt(0.5), tilt(0.5));
+      } else if (conc) {
+        const B = put(p, S.coreMat); if (!B) continue; const s = 0.03 + rnd() * 0.07; lump(B, p, [s, s * (0.6 + rnd() * 0.5), s], rnd() * 3, rnd() * 3, rnd() * 3);
+      } else {
+        const st = big && rnd() < 0.4, B = put(p, st ? S.coreMat : bm); if (!B) continue; const h = [0, 0, 0], z = st ? 1.7 : 1; h[U] = 0.105 * z * (0.5 + rnd() * 0.5); h[V] = 0.034 * z; h[ax] = 0.05 * z;
+        lump(B, p, h, tilt(0.7 * l), tilt(0.9 * l), tilt(0.5 * l));
+      }
+    }
+    // laths and a joist's end, a pipe, wires; bars in concrete
+    const hang = function (m, i, pts, R0) { const B = put(at(i, 1.03, 0.2), m); if (!B) return; for (let k = 0; k + 1 < pts.length; k++) bar(B, pts[k], pts[k + 1], R0); };
+    const down = function (p, L, k, drop) { const o = [p]; let q = p; const du = (H.u - p[U]) * 0.35 / k + tilt(0.1), dd = -sg * tilt(0.25); for (let j = 1; j <= k; j++) { q = q.slice(); q[U] += du * (1 - j / k * 0.7); q[ax] += dd; q[V] -= L / k * drop * (0.35 + j / k); o.push(q); } return o; };
+    for (let i = 0, w = 0; i < H.x.length && w < (PHONE ? 2 : 4); i++) {
+      const top = H.y[i] > r * 0.45, side = Math.abs(H.x[i]) > r * 0.55;
+      if (top && rnd() < 0.5) { w++; hang(wireM(), i, down(at(i, 1.02, 0.1 + rnd() * 0.25), 0.45 + rnd() * r, 5, 1), 0.007); }
+      else if (side && rnd() < 0.35) { w++; const p = at(i, 1.04, 0.12 + rnd() * 0.2), q = p.slice(); q[U] -= Math.sign(H.x[i]) * (0.25 + rnd() * r * 0.5); q[V] += tilt(0.3); q[ax] += sg * rnd() * 0.12; hang(conc ? rebarM() : S.slabCapMat || S.coreMat, i, [p, q], conc ? 0.012 : 0.022); }
+    }
+    if (!conc && r > 0.6) {                                      // the water pipe in the wall's back, bent and torn
+      const u = H.u + r * (rnd() - 0.5) * 0.9, i = H.x.reduce(function (m, x, j) { return H.y[j] > 0 && Math.abs(H.u + x - u) < Math.abs(H.u + H.x[m] - u) ? j : m; }, 0), p = at(i, 1.05, 0.36), q = p.slice(), t = p.slice(); q[V] -= r * 0.3; t[V] = q[V] - r * 0.28; t[U] += tilt(0.35); t[ax] += sg * 0.16;
+      hang(pipeM(), i, [p, q, t], 0.021);
+    }
+    edge.forEach(function (e, c) { e.forEach(function (B, m) { patchPut(S, c, m, B); }); });
+    // what clung in a frame the hole has taken goes with it
+    for (const c of list) if (c.teeth) for (let k = c.teeth.length - 1; k >= 0; k--) { const gp = c.teeth[k]; _v3.set(gp.x, gp.y, gp.z).applyMatrix4(S.Linv); if (Math.hypot(_v3.getComponent(U) - H.u, _v3.y - H.v) < r * 0.75 + Math.min(gp.hh, Math.max(gp.hw, gp.hd)) * 0.6) { if (CBZ.cityPaneHoleDrop) CBZ.cityPaneHoleDrop(gp); c.teeth.splice(k, 1); } }
+  }
+  let _wireM = null, _pipeM = null;
+  function wireM() { return _wireM || (_wireM = mat(0x1b1a19)); }
+  function pipeM() { return _pipeM || (_pipeM = mat(0x6e6a62)); }
+  /* THE ROOM BEHIND, BURNT: a film of soot on every face the flash saw, thick
+     near where it burst, on the floor, the ceiling and what stands there. */
+  function* burnRoom(S, p, R) {
+    if (typeof document === "undefined") return;
+    const m = sootM();
+    for (let s = levelOf(S, p.y - R), e = levelOf(S, p.y + R); s <= e; s++) for (const c of S.levels[s]) {
+      if (!c.standing || c.hidden || !c.tris || !fineLevel(S, c.s)) continue;
+      if (Math.hypot(Math.max(c.x0 - p.x, 0, p.x - c.x1), Math.max(c.z0 - p.z, 0, p.z - c.z1)) > R) continue;
+      const B = new Buf(); let n = 0;
+      yield* eachTriG(S, c, [p.x - R, p.x + R, p.y - R, p.y + R, p.z - R, p.z + R], function (P, mt) {
+        if (mt === m || isGlass(mt) || ++n > (PHONE ? 260 : 900)) return null;
+        const nx = P[0][3], ny = P[0][4], nz = P[0][5], d = (p.x - P[0][0]) * nx + (p.y - P[0][1]) * ny + (p.z - P[0][2]) * nz;
+        if (d < 0.02 || d > R * 0.96) return null;                 // (it looks away from the flash)
+        const Q = Math.sqrt(R * R - d * d), ax = Math.abs(ny) > 0.7 ? 1 : Math.abs(nx) > Math.abs(nz) ? 0 : 2, U = HU[ax], V = HV[ax], o = [p.x, p.y, p.z];
+        for (let k = 0; k < 2; k++) {                              // (twice over where it is close: black, not grey)
+          if (k && d > R * 0.55) break;
+          const q = k ? Q * 0.6 : Q;
+          putPoly(B, P.map(function (v) { const w = v.slice(); w[0] += nx * (0.006 + k * 0.004); w[1] += ny * (0.006 + k * 0.004); w[2] += nz * (0.006 + k * 0.004); w[6] = (v[U] - o[U]) / q * 0.5 + 0.5; w[7] = (v[V] - o[V]) / q * 0.5 + 0.5; return w; }));
+        }
+        return null;
+      });
+      patchPut(S, c, m, B);
+      yield;
+    }
+  }
+  /* WHAT COMES OUT AND LIES THERE. Each brick knows from the start where in
+     the heap it will lie and when it leaves the wall: thrown first, then
+     dropping out of the edge for some seconds. One draw a building, no
+     bodies; it stays as long as the wound does. */
+  const SPILL_MAX = PHONE ? 90 : 320;
+  let _spillGeo = null;
+  function spill(S, at, out, h, r, mats) {
+    const n = Math.min(PHONE ? 40 : 150, Math.round((PHONE ? 28 : 105) * Math.min(2.2, r * r + 0.3)));
+    let I = S.spill;
+    if (!I) {
+      if (!_spillGeo) { const G = new THREE.BoxGeometry(0.21, 0.07, 0.1), P = G.attributes.position, r0 = capRng(31); for (let i = 0; i < P.count; i++) { const k = Math.sin(P.getX(i) * 91 + P.getY(i) * 57 + P.getZ(i) * 133) * 0.5; P.setXYZ(i, P.getX(i) * (1 + k * 0.22), P.getY(i) * (1 - k * 0.2), P.getZ(i) * (1 + k * 0.16)); } G.computeVertexNormals(); _spillGeo = G; G._shared = true; r0(); }
+      I = S.spill = { im: [], q: [], n: 0 };
+      for (const m of mats) { const im = new THREE.InstancedMesh(_spillGeo, m, SPILL_MAX >> 1); im.count = 0; im.castShadow = !PHONE; im.receiveShadow = true; im.frustumCulled = false; im.name = "collapseSpill"; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); (S.D.root || CBZ.scene).add(im); I.im.push(im); }
+    }
+    const R = 0.75 + r * 0.95 + Math.min(1.2, h * 0.05), hc = 0.2 + r * 0.34, tx = -out.z, tz = out.x;
+    for (let i = 0; i < n; i++) {
+      const im = I.im[i % 3 ? 0 : 1], k = im.count; if (k >= SPILL_MAX >> 1) break; im.count++;
+      const away = rnd() < 0.22, rho = away ? R * (1 + rnd() * rnd() * 2.6) : R * Math.pow(rnd(), 0.62), a = rnd() * 3.1416, z = Math.sin(a) * rho * 0.9 + 0.14, x = Math.cos(a) * rho * (away ? 1 : 1.15);
+      const X = at.x + tx * x + out.x * z, Z = at.z + tz * x + out.z * z; let g = S.gy; try { g = CBZ.floorAt ? +CBZ.floorAt(X, Z, at.y) : g; } catch (e) {} if (!isFinite(g)) g = S.gy;
+      const first = i < n * 0.55, big = rnd() < 0.2 ? 1.5 + rnd() * 1.4 : 0.5 + rnd() * 0.8;
+      const y1 = g + 0.03 * big + (away ? 0 : hc * Math.max(0, 1 - rho / R) * (0.55 + 0.45 * i / n)), y0 = at.y + (rnd() - 0.5) * r * 1.5, vy = first ? rnd() * 3 - 0.5 : -rnd() * 0.4, H0 = Math.max(0.05, y0 - y1);
+      const T = (vy + Math.sqrt(vy * vy + 19.62 * H0)) / 9.81, x0 = at.x + tx * (rnd() - 0.5) * r * 1.3 + out.x * 0.1, z0 = at.z + tz * (rnd() - 0.5) * r * 1.3 + out.z * 0.1;
+      _wq.setFromEuler(_we.set((rnd() - 0.5) * 0.7, rnd() * 6.28, (rnd() - 0.5) * 0.7));
+      I.q.push({ im: im, k: k, t: -(first ? rnd() * 0.22 : 0.4 + rnd() * rnd() * 4.2), T: T, x0: x0, y0: y0, z0: z0, vx: (X - x0) / T, vz: (Z - z0) / T, vy: vy, X: X, y1: y1, Z: Z, s: big, q: _wq.clone(), w: (rnd() - 0.5) * 16, ax: new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize() });
+      im.instanceMatrix.array.fill(0, k * 16, k * 16 + 15); im.instanceMatrix.array[k * 16 + 15] = 1;
+    }
+    for (const im of I.im) im.instanceMatrix.needsUpdate = true;
+    // and the dust it leaves on the ground
+    if (typeof document !== "undefined" && (S.films = S.films || []).length < 5) {
+      const X = at.x + out.x * R * 0.7, Z = at.z + out.z * R * 0.7; let g = S.gy; try { g = CBZ.floorAt ? +CBZ.floorAt(X, Z, at.y) : g; } catch (e) {}
+      const f = new THREE.Mesh(filmGeo(), filmM()); f.position.set(X, g + 0.02, Z); f.rotation.y = rnd() * 6.28; f.scale.setScalar(0.01); f.renderOrder = 1; f.receiveShadow = true; f.name = "collapseFilm"; (S.D.root || CBZ.scene).add(f);
+      S.films.push({ m: f, t: 0, R: R * 2.6 + 0.8 });
+    }
+  }
+  let _filmGeo = null;
+  function filmGeo() { if (!_filmGeo) { _filmGeo = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2); _filmGeo._shared = true; } return _filmGeo; }
+  const _sm = HAS3 ? new THREE.Matrix4() : null, _sp3 = HAS3 ? new THREE.Vector3() : null, _ss = HAS3 ? new THREE.Vector3() : null, _sq2 = HAS3 ? new THREE.Quaternion() : null;
+  function stepSpill(S, dt) {
+    if (S.films) for (const f of S.films) if (f.t < 6) { f.t += dt; const k = 1 - Math.pow(1 - Math.min(1, f.t / 6), 2); f.m.scale.set(f.R * k, 1, f.R * k); }
+    const I = S.spill; if (!I || !I.q.length) return;
+    for (let i = I.q.length - 1; i >= 0; i--) {
+      const b = I.q[i]; b.t += dt; if (b.t < 0) continue;
+      const done = b.t >= b.T, t = done ? b.T : b.t;
+      _sp3.set(b.x0 + b.vx * t, b.y0 + b.vy * t - 4.905 * t * t, b.z0 + b.vz * t); if (done) _sp3.set(b.X, b.y1, b.Z);
+      _sq2.setFromAxisAngle(b.ax, b.w * (b.T - t)).premultiply(b.q);
+      _sm.compose(_sp3, _sq2, _ss.setScalar(b.s)).toArray(b.im.instanceMatrix.array, b.k * 16); b.im.instanceMatrix.needsUpdate = true;
+      if (done) { if (b.s > 1.3 && CBZ.cityDustKick && rnd() < 0.3) { const GP = CBZ.gpuParticles; if (GP) GP.emit("dust", { x: b.X, y: b.y1 + 0.05, z: b.Z, n: 1, r: 0.1, vr: 0.5, vy: 0.2, life: 2.2, size: 0.25, grow: 1.1, color: dustCol(S), op: 0.3, buoy: -0.02 }); } I.q[i] = I.q[I.q.length - 1]; I.q.pop(); }
+    }
+  }
+  function dropSpill(S) {
+    if (S.spill) { for (const im of S.spill.im) { if (im.parent) im.parent.remove(im); im.dispose(); } S.spill = null; }
+    if (S.films) { for (const f of S.films) if (f.m.parent) f.m.parent.remove(f.m); S.films = null; }
+  }
+  /* THE DUST OF IT, in the order it happens: out of the hole with the blast
+     and stopped by the air a few metres off; then down the front, for it is
+     heavier than air; along the pavement; and gone with the wind, last of all
+     the fine of it. */
+  function holeDust(S, at, out, r, h) {
+    const GP = CBZ.gpuParticles; if (!GP) return;
+    const c = dustCol(S), q = PHONE ? 0.5 : 1, N = function (n) { return Math.max(1, Math.round(n * q)); }, k = Math.min(1.7, 0.6 + r * 0.5);
+    let g = S.gy; try { g = CBZ.floorAt ? +CBZ.floorAt(at.x + out.x * 2, at.z + out.z * 2, at.y) : g; } catch (e) {} if (!isFinite(g)) g = S.gy;
+    GP.emit("dust", { x: at.x + out.x * 0.5, y: at.y, z: at.z + out.z * 0.5, n: N(16), r: r * 0.6, vx: out.x * 8 * k, vz: out.z * 8 * k, vy: 0.6, vr: 2.7 * k, rUp: 0.7, life: 7, size: 0.7 * k, grow: 4 * k, color: c, op: 0.5, drag: 1.7, buoy: -0.75, turb: 0.8, ground: g });
+    let i = 0; const fall = function () {
+      if (S.disposed || i++ > (PHONE ? 5 : 9)) return;
+      GP.emit("dust", { x: at.x + out.x * 0.7, y: at.y - r * 0.4, z: at.z + out.z * 0.7, n: N(3), r: r * 0.9, rUp: 0.7, vx: out.x * 0.9, vz: out.z * 0.9, vy: -1.2, vr: 0.7, life: 6.5 + Math.min(5, h * 0.4), size: 0.6 * k, grow: 3 * k, color: c, op: 0.42 * (1 - i / 12), drag: 0.8, buoy: -0.55, turb: 0.6, ground: g });
+      soon(S, 0.22 + 0.05 * i, fall);
+    };
+    fall();
+    const land = Math.min(3.5, Math.sqrt(h / 4.9) + 0.25);
+    for (let j = 0; j < 3; j++) soon(S, land + j * 0.8, function () { GP.emit("dust", { x: at.x + out.x * 1.6, y: g + 0.4, z: at.z + out.z * 1.6, n: N(8 - j * 2), r: 1 + r, rUp: 0.25, vx: out.x * 1.6, vz: out.z * 1.6, vy: 0.15, vr: 2.4, life: 15, size: 1.1 * k, grow: 5.6 * k, color: c, op: 0.34, drag: 0.7, buoy: 0.015, turb: 0.9, ground: g }); });
+  }
   function giveWay(S, list) {
     for (const c of list) if (c.standing && c.kind === 0 && c.hp < 0.3 && !c.going) {
       c.going = true;
@@ -3786,7 +4111,7 @@
     if (ax !== 1) v = Math.max(v, r * 0.55 + 0.05);                // (it cannot be cut into the pavement)
     // (a charge somebody set by hand, chest high on a street wall, is there to walk through)
     if (fx.door && ax !== 1 && r > 0.75 && v - r < 0.7) v = Math.min(v, r * 0.86);
-    return { H: star(ax, sg, lp.getComponent(U), v, r, Math.min(deep, far), Math.max(deep, far), { cracks: 5 }), lp: lp, r: r, ax: ax, sg: sg, wf: wf, W: W };
+    return { H: star(ax, sg, lp.getComponent(U), v, r, Math.min(deep, far), Math.max(deep, far), ax !== 1 && r > 0.42 && COURSE[S.material] ? { course: PHONE ? [Math.max(0.26, COURSE[S.material][0]), COURSE[S.material][1]] : COURSE[S.material] } : { n: PHONE ? 12 : 18, wild: 0.3 }), lp: lp, r: r, ax: ax, sg: sg, wf: wf, W: W };
   }
   /* THE HOLE BEFORE THE HOLE. A house nobody aimed at (a stray round, a bomb
      beside it) is not cut yet when it is hit, and on a phone that takes a
@@ -3820,7 +4145,10 @@
     yield;
     const at = new THREE.Vector3(p.x, p.y, p.z), dw = d.clone().applyQuaternion(S.q);
     const m = Math.max(0.5, res.area * WT * S.m.rho), pw = Math.min(2.2, 0.8 + Math.cbrt(W) * 0.6), inM = res.meshes;
+    // (its back leaf goes into the room, its face out into the street)
     if (one && res.area > 0.1) work.unshift(function () { breakSolids(S, [one], at, { x: dw.x, y: 0.1, z: dw.z }, pw, null, m, true); });
+    const wide = fx.took ? Math.min(2.6, r + 0.45 * Math.sqrt(fx.took)) : r;       // (whole bays went with it)
+    if (ax !== 1 && (res.area > 0.1 || fx.took)) { const o = new THREE.Vector3(ax === 0 ? sg : 0, 0, ax === 2 ? sg : 0).applyQuaternion(S.q), q = { x: at.x, y: S.gy + H.v, z: at.z }; let g = S.gy; try { g = CBZ.floorAt ? +CBZ.floorAt(q.x + o.x * 1.2, q.z + o.z * 1.2, q.y) : g; } catch (e) {} spill(S, q, o, Math.max(0, q.y - g), wide, [bareM(S), S.coreMat]); holeDust(S, q, o, wide, Math.max(0.5, q.y - g)); }
     else if (inM) work.unshift(function () { shatterMeshes(S, inM, S.L, at, { x: dw.x, y: 0.1, z: dw.z }, pw, null, m, null, true); });
     // what the blast throws back at whoever fired it
     if (res.area > 0.1 && CBZ.debris) { try { CBZ.debris.chips(p.x, p.y, p.z, { material: S.coreMat, count: PHONE ? 10 : 26, power: 1 + Math.cbrt(W) * 0.4, dir: { x: -dw.x, y: 0.35, z: -dw.z } }); } catch (e) {} }
@@ -3835,7 +4163,7 @@
       if (dd > G) continue;
       let had = 0;
       yield* eachTriG(S, c, [-1e9, 1e9, -1e9, 1e9, -1e9, 1e9], function () { had++; return []; }, isGlass);
-      for (const gp of c.panes || []) if (!gp.shattered) { gp.shattered = true; if (gp.col) S.deadCols.push(gp.col); had++; }
+      for (const gp of c.panes || []) if (!gp.shattered) { gp.shattered = true; if (gp.col) S.deadCols.push(gp.col); had++; if (CBZ.cityPaneTeeth) { CBZ.cityPaneTeeth(gp, p); if (gp.teethIds) (c.teeth || (c.teeth = [])).push(gp); } }
       if (!had || jets-- <= 0) continue;
       const o = OUTN[c.f], fp = facePlane(S, c.f);
       _v3.set(c.f < 2 ? c.cx : fp + o[0] * 0.3, c.s * S.FH + S.FH * 0.45, c.f < 2 ? fp + o[2] * 0.3 : c.cz).applyMatrix4(S.L);
@@ -3856,9 +4184,11 @@
       }
     }
     if (ax !== 1) {
-      const lv = new Set([levelOf(S, H.v), levelOf(S, H.v + r * 2), levelOf(S, H.v - r * 2)]), L = [];
-      lv.forEach(function (k) { for (const c of S.levels[k]) if (c.gb && c.gb[U * 2 + 1] > H.u - r * 2.1 && c.gb[U * 2] < H.u + r * 2.1 && c.gb[ax * 2 + 1] > H.w0 && c.gb[ax * 2] < H.w1) L.push(c); });
-      yield* sootG(S, H, L, r * 2.1);
+      const lv = new Set([levelOf(S, H.v), levelOf(S, H.v + r * 3.4), levelOf(S, H.v - r * 3.4)]), L = [];
+      lv.forEach(function (k) { for (const c of S.levels[k]) if (c.gb && c.gb[U * 2 + 1] > H.u - r * 3.6 && c.gb[U * 2] < H.u + r * 3.6 && c.gb[ax * 2 + 1] > H.w0 && c.gb[ax * 2] < H.w1) L.push(c); });
+      yield* dressHole(S, K, L);
+      yield* sootG(S, H, L, r * 1.9);
+      yield* burnRoom(S, room, 2.1 + r * 1.5 + (wide - r) * 1.6);
     }
   }
 
@@ -3887,7 +4217,7 @@
     const ax = Math.abs(d.x) > Math.abs(d.z) ? 0 : 2, sg = d.getComponent(ax) > 0 ? -1 : 1, U = HU[ax];
     const w = lp.getComponent(ax), top = o.h + 0.25, slant = Math.abs(d.getComponent(ax === 0 ? 2 : 0)) * 1.2;
     const a = w + sg * 1.6, b = w - sg * 1.25;
-    const H = star(ax, sg, lp.getComponent(U), lp.y + top / 2 - 0.35, wide, Math.min(a, b), Math.max(a, b), { n: 15, rect: [wide + slant, top / 2 + 0.4], cracks: 3 });
+    const H = star(ax, sg, lp.getComponent(U), lp.y + top / 2 - 0.35, wide, Math.min(a, b), Math.max(a, b), { n: 15, rect: [wide + slant, top / 2 + 0.4] });
     H.rect = [wide + slant, top / 2 + 0.4];
     const face = Math.abs(w - (ax === 0 ? -sg * -S.hw : -sg * -S.hd)) < 1.2, one = face ? wallSolid(S, ax, sg, lp.getComponent(U), H.v, wide * 0.9, top * 0.42) : null;
     const res = pierce(S, H, { flesh: !one });
@@ -5695,7 +6025,7 @@
     }
     S.active = Math.max(S.active, 4);
     if (removed) pall(S, p.x, Math.max(S.gy, p.y - 1), p.z, Math.min(1.0, 0.3 + removed * 0.08), Math.min(R, 4.5));
-    if (o) yield* strikeWall(S, p, dir, o);
+    if (o) { o.took = removed; yield* strikeWall(S, p, dir, o); }
     return { key: S.key, removed: removed, weakened: weakened };
   }
   function applyReq(S, q) {
@@ -5881,6 +6211,7 @@
     for (const b of baking) if (b.S === S) buildAll(b);
     S.disposed = true;
     while (S.cards && S.cards.length) uncard(S, S.cards[0]);
+    dropSpill(S);
     const i = structs.indexOf(S); if (i >= 0) structs.splice(i, 1);
     if (byGroup.get(S.grp) === S) byGroup.delete(S.grp);
     for (let k = bodies.length - 1; k >= 0; k--) if (bodies[k].S === S) removeBody(bodies[k], false);
@@ -5919,7 +6250,7 @@
           const arr = it.im.instanceMatrix.array, o = it.i * 16;
           if (arr[o] !== 0 || arr[o + 5] !== 0 || arr[o + 10] !== 0) {
             arr.set(Z, o); touched.add(it.im);
-            S.instHide.push({ im: it.im, i: it.i, m: it.m });
+            if (it.e) it.e._hidden = true; else S.instHide.push({ im: it.im, i: it.i, m: it.m });
           }
         }
         touched.forEach(function (im) { im.instanceMatrix.needsUpdate = true; });
@@ -6400,6 +6731,7 @@
       if (S.promo.length && S.job) flushSpans(S, null, bud(PHONE ? 1.2 : 3));
       if (!S.swapped) { if (S.idle && nowT - S.used > (PHONE ? 8 : 25)) dispose(S, true); continue; }
       stepSoon(S);
+      if (S.spill || S.films) stepSpill(S, dt);
       if (S.acts.length) runActs(S);
       if (S.ragQ.length || S.ragG) ragEdges(S, bud(PHONE ? 1 : 2));
       if (S.promo.length && !S.job) flushSpans(S, null, bud(PHONE ? 1.2 : 3));

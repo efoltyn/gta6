@@ -704,6 +704,7 @@
             r.cowerLean = damp(r.cowerLean, wantLean, 8, dt);
             bodyOff += r.cowerLean;
             if (neck && r.cowerLean > 0.002) r.nkOff -= r.cowerLean * 0.65;
+            const lb = lookBack(a.pos ? a.pos.x * 0.013 + a.pos.z * 0.007 : 0, r); if (lb && neck) { r.hyOff += 1.05 * lb; r.byOff += 0.28 * lb; }
             setFearFace(a, 1);
           } else {
             if (a._pubProp && CBZ.dropHeldProp) {
@@ -1304,4 +1305,26 @@
   // LATE (89): after animChar (20/22) and facial.js (88) have posed the
   // rig this frame, so our additive offsets sit on a fresh base.
   CBZ.onUpdate(89, update);
+
+  /* HE LOOKS BACK. Whoever runs from somebody throws his head round over a shoulder every
+     few seconds, half a second, and runs on; one side, then the other. -1..1 */
+  function lookBack(seed, r) {
+    if (r.lbS == null) r.lbS = Math.abs(Math.sin(seed * 91.7 + 1.3)) * 3;
+    const T = 3.1 + (r.lbS % 1) * 1.4, u = ((CBZ.now || 0) / 1000 + r.lbS) / T, f = (u - Math.floor(u)) * T;
+    if (f > 0.85) return 0;
+    const k = f < 0.22 ? f / 0.22 : f < 0.5 ? 1 : 1 - (f - 0.5) / 0.35;
+    return k * k * (3 - 2 * k) * (Math.floor(u) & 1 ? 1 : -1);
+  }
+  // you too, with the lights or the law on you and your legs going (third person; the lens is yours in first)
+  const ME = { h: 0, b: 0, nk: null, lbS: null, k: 0 };
+  CBZ.onUpdate(6.01, function () { if (ME.nk) { ME.nk.rotation.y -= ME.h; ME.bd.rotation.y -= ME.b; ME.h = ME.b = 0; ME.nk = null; } });
+  CBZ.onUpdate(89.1, function (dt) {
+    const ch = CBZ.playerChar, P = CBZ.player, g = CBZ.game, nk = ch && ch.neck, bd = ch && ch.body;
+    if (!nk || !bd || !P || !g) return;
+    const after = g.mode === "escape" ? !!(g.alarm || (g.heat || 0) > 45) : (g.wanted || 0) > 0;
+    const runs = after && (P.speed || 0) > 4 && P.grounded !== false && !P.driving && !P.dead && !P.crouch && !P.prone && !ch.sitting && !ch.traversePose && !ch.airPose && !ch.landPose && !ch.cuffed && !ch.riding && !(CBZ.playerArmed && CBZ.playerArmed()) && !(CBZ.fpsActive && CBZ.fpsActive());
+    ME.k = Math.max(0, Math.min(1, ME.k + (runs ? dt * 3 : -dt * 6))); if (!(ME.k > 0)) return;
+    const l = lookBack(0.4, ME) * ME.k; if (!l) return;
+    ME.nk = nk; ME.bd = bd; ME.h = 1.05 * l; ME.b = 0.26 * l; nk.rotation.y += ME.h; bd.rotation.y += ME.b;
+  });
 })();

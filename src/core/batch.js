@@ -179,6 +179,12 @@
       for (const a of L) {
         const b = K.get(a), T = b && b.buffer && ({ 5126: Float32Array, 5125: Uint32Array, 5123: Uint16Array, 5131: Uint16Array, 5121: Uint8Array, 5120: Int8Array, 5122: Int16Array })[b.type]; if (!T) continue;
         const n = a.count * a.itemSize, buf = gl.createBuffer();
+        /* AN INDEX IS ONLY COPIED INTO AN INDEX. WebGL keeps the two kinds of buffer apart: what a buffer is bound to first is
+           what it is for good, and copyBufferSubData from an index buffer into any other is refused with an error nobody
+           reads. The noughts of the empty copy came back as the index: every triangle of a street's mouldings, cornices and
+           rooms was one corner three times over, and a struck house stood there as a bare box (a desktop; a phone keeps its
+           indices here, core/drawpack.js). With no vertex array bound, or it would become somebody's. */
+        if (a === g.index) { const vao = gl.getParameter(gl.VERTEX_ARRAY_BINDING); gl.bindVertexArray(null); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buf); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null); gl.bindVertexArray(vao); }
         gl.bindBuffer(gl.COPY_WRITE_BUFFER, buf); gl.bufferData(gl.COPY_WRITE_BUFFER, n * T.BYTES_PER_ELEMENT, gl.STREAM_READ);
         gl.bindBuffer(gl.COPY_READ_BUFFER, b.buffer); gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, 0, 0, n * T.BYTES_PER_ELEMENT);
         ask.push({ g: g, a: a, was: b.buffer, buf: buf, T: T, n: n, v: a.version });
@@ -195,6 +201,8 @@
       for (const q of ask) {
         const b = K.get(q.a); if (q.a.version !== q.v || !b || b.buffer !== q.was || !awayNow(q.a)) continue;      // (written again, or fetched by somebody else meanwhile)
         const d = new q.T(q.n); gl.bindBuffer(gl.COPY_READ_BUFFER, q.buf); gl.getBufferSubData(gl.COPY_READ_BUFFER, 0, d); gl.bindBuffer(gl.COPY_READ_BUFFER, null);
+        // (what came back is looked at: an index or a shape of nothing but noughts did not come, and is asked for as ever)
+        if ((q.a === q.g.index || q.a === q.g.attributes.position) && d.length > 9) { let z = 0; while (z < d.length && !d[z]) z++; if (z >= d.length) continue; }
         q.a.array = d; if (q.a === q.g.attributes.position) wideAgain(q.a);
         let e = got.find(function (x) { return x[0] === q.g; }); if (!e) got.push(e = [q.g, []]); e[1].push(q.a);
         if ((bytes += d.byteLength) > 1e6) { bytes = 0; yield; }
