@@ -32,7 +32,7 @@
    SIZE. A magnitude is rolled per event off the run's seed: from 0.6 m over
    the promenade to 12 m; opts.peak (m), opts.mag (0..1), opts.waves pin it.
 
-     CBZ.cityTsunami(opts)     start one (false: one is running)
+     CBZ.cityTsunami(opts)     start one (false: CBZ.cityTsunamiWhy says why not)
      CBZ.cityTsunamiState()    phase, level, front, field, debris
      CBZ.cityTsunamiStop()     the sea is back at once
      CBZ.tsunamiAudit()
@@ -110,28 +110,29 @@
     if (open(80) < -8 && open(160) < -8 && open(240) < -8) return { x, z, dx: gx / l, dz: gz / l, ax: gx / l, az: gz / l };
     return upriver(W, x - gx / l * 6, z - gz / l * 6, gx / l, gz / l);
   }
-  /* A RIVER, A HARBOUR, A CANAL: no sea before him, but the way to it is water.
-     It comes up that way as a bore between the banks and over both of them.
-     The way is looked for over the water in squares of forty metres. */
+  /* A RIVER, A HARBOUR, A CANAL: no sea before him, but water that goes on. It
+     comes up that way as a bore between the banks and over both of them. The
+     water is followed in squares of sixteen metres (the city's harbour cut is
+     34 m wide, and squares of forty never found the way through it) to the open
+     sea, or, where it has none to be found, to its own far end. */
   function upriver(W, x0, z0, ax, az) {
-    const Q = 40, R = 90, N = 2 * R + 1, seen = new Int32Array(N * N).fill(-1), at = (i, j) => (j + R) * N + i + R; let q = [], found = -1;
-    // (the first square: water within two of them of the bank)
-    for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (W.shoreAt(x0 + i * Q, z0 + j * Q) < -3) { q.push(at(i, j)); seen[at(i, j)] = at(i, j); }
+    const Q = 16, OPEN = -190, MOST = 14000, seen = new Map(), key = (i, j) => (i + 4096) * 8192 + j + 4096, all = [];
+    const wet = (i, j) => { const s = W.shoreAt(x0 + i * Q, z0 + j * Q); return s < -2 ? s : 0; };
+    let q = [], found = -1;
+    const push = (i, j, from, to) => { const k = key(i, j); if (seen.has(k)) return; const s = wet(i, j); seen.set(k, s ? all.length : -1); if (s) { to.push(all.length); all.push([i, j, from, s]); } };
+    for (let r = 0; r <= 4 && !q.length; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) push(i, j, -1, q);
     if (!q.length) return null;
-    for (let step = 0; step < 220 && q.length && found < 0; step++) {
+    while (q.length && found < 0 && all.length < MOST) {
       const next = [];
-      for (const k of q) {
-        const i = k % N - R, j = ((k / N) | 0) - R;
-        if (W.shoreAt(x0 + i * Q, z0 + j * Q) < -190) { found = k; break; }
-        for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const u = i + a, v = j + b; if (Math.abs(u) > R || Math.abs(v) > R || seen[at(u, v)] !== -1) continue; if (W.shoreAt(x0 + u * Q, z0 + v * Q) > -3) { seen[at(u, v)] = -2; continue; } seen[at(u, v)] = k; next.push(at(u, v)); }
-      }
+      for (const k of q) { const c = all[k]; if (c[3] < OPEN) { found = k; break; } push(c[0] + 1, c[1], k, next); push(c[0] - 1, c[1], k, next); push(c[0], c[1] + 1, k, next); push(c[0], c[1] - 1, k, next); }
       q = next;
     }
-    if (found < 0) return null;
-    const way = []; for (let k = found; ; k = seen[k]) { way.push(k); if (seen[k] === k) break; }
+    const way = []; for (let k = found < 0 ? all.length - 1 : found; k >= 0; k = all[k][2]) way.push(all[k]);
     way.reverse();                                      // from him to the sea
-    const p = (k) => ({ x: x0 + (k % N - R) * Q, z: z0 + (((k / N) | 0) - R) * Q }), a = p(way[0]), b = p(way[Math.min(way.length - 1, 7)]), l = Math.hypot(a.x - b.x, a.z - b.z) || 1;
-    return { x: a.x, z: a.z, dx: (a.x - b.x) / l, dz: (a.z - b.z) / l, ax, az, river: true };
+    if (way.length * Q < 200) return null;               // (a pond)
+    const p = (c) => ({ x: x0 + c[0] * Q, z: z0 + c[1] * Q }), mid = (c) => { const m = p(c); for (let n = 0, h = 12; n < 14; n++) { const g = [W.shoreAt(m.x + h, m.z) - W.shoreAt(m.x - h, m.z), W.shoreAt(m.x, m.z + h) - W.shoreAt(m.x, m.z - h)], e = Math.hypot(g[0], g[1]); if (e < 4) break; m.x -= g[0] / e * 5; m.z -= g[1] / e * 5; } return m; },      // (the middle of it, not its bank)
+      a = mid(way[0]), b = mid(way[Math.min(way.length - 1, 18)]), l = Math.hypot(a.x - b.x, a.z - b.z) || 1;
+    return { x: a.x, z: a.z, dx: (a.x - b.x) / l, dz: (a.z - b.z) / l, ax, az, river: true, sea: found >= 0, way: way.length * Q };
   }
 
   // ---- THE SEA AT THE COAST, second by second ------------------------------------
@@ -166,12 +167,18 @@
 
   let ev = null, autoCD = CFG.TSUNAMI_PERIOD, panicCD = 0, noted = "";
 
+  // why it did not start: a word, for whoever asked (CBZ.cityTsunamiWhy)
+  function no(why) { CBZ.cityTsunamiWhy = why; if (typeof console !== "undefined") console.warn("[tsunami] not started: " + why); return false; }
   CBZ.cityTsunami = function (opts) {
-    if (!on() || ev) return false;
+    if (CFG.TSUNAMI === false) return no("switched-off");
+    if (!CBZ.waterSurgeSet || !CBZ.tsuRunup) return no("no-water-module");
+    if (ev) return no("already-running");
+    if (!CBZ.waterField || !CBZ.waterField.shoreAt) return no("no-coast-yet");
+    CBZ.cityTsunamiWhy = "";
     opts = opts || {};
     const P = CBZ.player, px = opts.x != null ? opts.x : P && P.pos ? P.pos.x : 0, pz = opts.z != null ? opts.z : P && P.pos ? P.pos.z : 0;
     const L = landfall(px, pz);
-    if (!L) return false;
+    if (!L) return no(CBZ.cityWaterAt && nearCoast(px, pz, 900) ? "only-a-pond" : "no-water-within-900-m");
     const u = opts.mag != null ? clamp(+opts.mag, 0, 1) : roll(), over = (v, k, d) => (v != null ? +v : CFG[k] !== d ? +CFG[k] : null);
     const pk = over(opts.peak, "TSUNAMI_PEAK", 5.4), peak = pk != null ? pk : 0.6 + 11.4 * u * u;
     const dr = over(opts.draw, "TSUNAMI_DRAW", -2.6), draw = dr != null ? dr : -Math.min(5.2, 0.6 + peak * 0.42);
@@ -186,7 +193,8 @@
     F.brown = (x, z) => {
       if (!ev || ev.F !== F || !ev.wave || ev.stage === "trough" || ev.stage === "calm") return 0;
       const s = (x - ev.cx) * ev.dx + (z - ev.cz) * ev.dz;
-      return s > ev.frontS - 3 ? 0 : ev.river ? 1 : smooth(-190, -60, s);
+      const l = (z - ev.cz) * ev.dx - (x - ev.cx) * ev.dz, w = 34 * Math.sin(l * 0.017 + 0.6) + 21 * Math.sin(l * 0.041 + 2.1) + 11 * Math.sin(l * 0.093);      // (its seaward edge is no ruled line)
+      return s > ev.frontS - 3 ? 0 : ev.river ? 1 : smooth(-210, -70, s + w);
     };
     ev = {
       t: 0, segT: 0, seg: 0, peak, draw, mag: u, rel, segs: buildArc(peak, draw, rel), cx: L.x, cz: L.z, dx: L.dx, dz: L.dz, ax: L.ax, az: L.az, river: !!L.river,
@@ -272,10 +280,11 @@
     ev.field = true;
     F.reset(); F._endT = null;
     CBZ.tsuRunup.attach(F, {
-      rate: 1,
+      // the way out is long and nobody waits for it: twice the clock from the drain on
+      get rate() { return !ev || ev.stage === "drain" || ev.stage === "trough" || ev.stage === "calm" ? 2 : 1; },
       forcing: (x, z) => CBZ.waterSeaY() - (CBZ.waterFrontFormulaDrop ? CBZ.waterFrontFormulaDrop(x, z) : 0),
       live: () => !!(CBZ.game && CBZ.game.mode === "city"),
-      until: (f) => { const e = CBZ.waterEventGet(); if (e && e.owner !== "city-tsunami") return true; return !e && f._endT != null && f.landVol < Math.max(4, f.peakLandVol * 0.002); },
+      until: (f) => { const e = CBZ.waterEventGet(); if (e && e.owner !== "city-tsunami") return true; return !e && f._endT != null && f.landVol < Math.max(4, f.peakLandVol * 0.002) && (f.t - f._endT > 560 || !CBZ.tsuSilt || !(CBZ.tsuSilt.max > 0.06)); },      // (and the sea clear again: its brown is this sheet's)
     });
     if (CBZ.groundWaterFieldSet) CBZ.groundWaterFieldSet(DOOR);
     if (CBZ.tsuWhite) CBZ.tsuWhite.attach(root());
@@ -304,7 +313,7 @@
     CBZ.waterSurgeSet(0);
     if (CBZ.waterEventClear) CBZ.waterEventClear("city-tsunami");
     if (now || !field) { if (D) { D.strandAll(); D.dispose(); } CBZ.tsuRunup.detach(F); letGo(); closeField(); return; }
-    F._endT = F.t; tail = { F, D, t: 0 };
+    F.settle = 0; F._endT = F.t; tail = { F, D, t: 0 };
   }
   CBZ.cityTsunamiStop = function () { end(true); if (tail) { if (tail.D) { tail.D.strandAll(); tail.D.dispose(); } CBZ.tsuRunup.detach(tail.F); tail = null; letGo(); closeField(); } if (CBZ.tsuSheet) CBZ.tsuSheet.wipe(); };
 
@@ -472,7 +481,7 @@
     if (!g || g.mode !== "city") { if (ev || tail) CBZ.cityTsunamiStop(); return; }
     if (tail) {
       // the land drains by itself; the ground takes the last of it
-      tail.t += dt; tail.F.seep = Math.min(0.05, 0.0012 * tail.t);
+      tail.t += dt; if (tail.t > 20) tail.F.settle = 70; tail.F.seep = Math.min(0.05, 0.0012 * tail.t);
       if (tail.D) tail.D.step(dt, { dx: 0, dz: 1, flow: 0, sediment: 0.6 });
       if (CBZ.tsuRunup.current() !== tail.F) { if (tail.D) tail.D.strandAll(); tail = null; letGo(); closeField(); }
     }

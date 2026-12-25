@@ -696,7 +696,10 @@
           if (it.body) { if (it.hitCd > 0) it.hitCd -= dt; bodyStep(it, i); continue; }
           if (it.churn) {
             const F = env.front;
-            if (F && !(Number.isFinite(F.land) && F.land >= it.churn.rel) && !(it.churn.posed && blockedAt && blockedAt(it.x + F.dx * 3, it.z + F.dz * 3))) {
+            // it rides on water: over dry ground the front has not come to (a river's bank) it moves in to the middle, and where there is none it is let go
+            let dryUp = false;
+            if (F && flowAt) for (let q = 0; q < 5; q++) { churnPose(F, it.churn, _pose); const w = flowAt(_pose.x, _pose.z, _fl); dryUp = !(w && w.depth > 0.25); if (!dryUp) break; it.churn.l *= 0.6; }
+            if (F && !dryUp && !(Number.isFinite(F.land) && F.land >= it.churn.rel) && !(it.churn.posed && blockedAt && blockedAt(it.x + F.dx * 3, it.z + F.dz * 3))) {
               // RIDING THE TOE: pinned to the foot, surging, rolling hard
               churnPose(F, it.churn, _pose);
               it.x = _pose.x; it.z = _pose.z; it.churn.posed = true;
