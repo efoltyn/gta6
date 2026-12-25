@@ -148,7 +148,7 @@ function makeWorld(opts) {
     CONFIG: {}, CITY: { traf: { lanesPerDir: 2, laneW: 3.6, cruise: [11, 17] }, road: 18, traffic: 28 },
     deviceClass: opts.device || "phone", isMobileDevice: (opts.device || "phone") !== "desktop", qualityLevel: opts.q != null ? opts.q : 0,
     cityFogFar: opts.fog || 480, colliders: [], cityCars: [], cityCops: [], cityPeds: [],
-    onUpdate: (o, fn) => ups.push({ o, fn }), onAlways() {}, addLandmass() {}, sfx() {}, now: 0,
+    onUpdate: (o, fn) => ups.push({ o, fn }), onThird: (o, fn) => ups.push({ o, fn }), onThirdDriving: (o, fn) => ups.push({ o, fn }), onAlways() {}, steps: (g) => g, addLandmass() {}, sfx() {}, now: 0,
     game: { mode: "city", state: "playing", wanted: 0 },
   };
   ctx.CBZ = CBZ;

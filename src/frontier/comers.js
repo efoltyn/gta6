@@ -30,15 +30,24 @@
   const onto=(p)=>{let b=null,bd=1e9;for(const r of nodes().R){const x=r.v?r.c:Math.max(r.lo,Math.min(r.hi,p.x)),z=r.v?Math.max(r.lo,Math.min(r.hi,p.z)):r.c,d=hyp(x-p.x,z-p.z);if(d<bd){bd=d;b={x,z,r,d};}}return b;};
   F.byHighway=(a,b)=>{
     const {N}=nodes(),A=onto(a),B=onto(b);if(!A||!B)return null;const same=(p,r)=>Math.abs((r.v?p.x:p.z)-r.c)<1&&(r.v?p.z>=r.lo-1&&p.z<=r.hi+1:p.x>=r.lo-1&&p.x<=r.hi+1);
-    if(A.r===B.r||same(A,B.r)||same(B,A.r))return[{x:A.x,z:A.z},{x:B.x,z:B.z}];
+    if(A.r===B.r||same(A,B.r)||same(B,A.r))return bent([{x:A.x,z:A.z},{x:B.x,z:B.z}]);
     const D=N.map(n=>same(n,A.r)?hyp(n.x-A.x,n.z-A.z):1e9),P=N.map(()=>-1),done=N.map(()=>false);let best=-1,bd=1e9;
     for(;;){let k=-1,kd=1e9;for(let i=0;i<N.length;i++)if(!done[i]&&D[i]<kd){kd=D[i];k=i;}if(k<0||kd>=bd)break;done[k]=true;if(same(N[k],B.r)){const d=kd+hyp(N[k].x-B.x,N[k].z-B.z);if(d<bd){bd=d;best=k;}}for(const j of N[k].to){const d=kd+hyp(N[j].x-N[k].x,N[j].z-N[k].z);if(d<D[j]){D[j]=d;P[j]=k;}}}
     if(best<0)return null;const W=[];for(let k=best;k>=0;k=P[k])W.unshift({x:N[k].x,z:N[k].z});const L=[{x:A.x,z:A.z},...W,{x:B.x,z:B.z}].filter((p,i,q)=>!i||hyp(p.x-q[i-1].x,p.z-q[i-1].z)>2);
     // (straight on is no corner)
-    return L.filter((p,i)=>!i||i===L.length-1||Math.abs((L[i+1].x-p.x)*(p.z-L[i-1].z)-(L[i+1].z-p.z)*(p.x-L[i-1].x))>1);
+    return bent(L.filter((p,i)=>!i||i===L.length-1||Math.abs((L[i+1].x-p.x)*(p.z-L[i-1].z)-(L[i+1].z-p.z)*(p.x-L[i-1].x))>1));
   };
+  // and the road between two corners is not a ruler: its own curves, between them (world.js F.way)
+  function bent(L){
+    if(!F.way)return L;const O=[L[0]];
+    for(let i=1;i<L.length;i++){
+      const a=L[i-1],b=L[i],up=Math.abs(a.x-b.x)<1,n=F.routes.findIndex(([x,z,u,v])=>up?x===u&&Math.abs(x-a.x)<1&&Math.min(a.z,b.z)>=Math.min(z,v)-1&&Math.max(a.z,b.z)<=Math.max(z,v)+1:z===v&&Math.abs(z-a.z)<1&&Math.min(a.x,b.x)>=Math.min(x,u)-1&&Math.max(a.x,b.x)<=Math.max(x,u)+1);
+      if(n>=0){const s=up?a.z:a.x,e=up?b.z:b.x,lo=Math.min(s,e),hi=Math.max(s,e),P=F.wayLine(n,24).filter(p=>{const t=up?p.z:p.x;return t>lo+2&&t<hi-2;});if(e<s)P.reverse();for(const p of P)O.push({x:p.x,z:p.z});const q=F.wayPoint(n,e);O.push({x:q.x,z:q.z});}else O.push(b);
+    }
+    const f=F.onWay(L[0].x,L[0].z);O[0]={x:f.x,z:f.z};return O;
+  }
   F.laneOf=(W,side)=>{const o=side||LANE,U=[];for(let i=1;i<W.length;i++){const d=hyp(W[i].x-W[i-1].x,W[i].z-W[i-1].z)||1;U.push([(W[i].x-W[i-1].x)/d,(W[i].z-W[i-1].z)/d]);}const r=u=>[-u[1],u[0]];
-    return W.map((p,i)=>{const a=U[Math.max(0,i-1)],b=U[Math.min(U.length-1,i)],ra=r(a),rb=r(b);return i===0||i===W.length-1?{x:p.x+(i?ra:rb)[0]*o,z:p.z+(i?ra:rb)[1]*o}:{x:p.x+(ra[0]+rb[0])*o,z:p.z+(ra[1]+rb[1])*o};});};
+    return W.map((p,i)=>{const a=U[Math.max(0,i-1)],b=U[Math.min(U.length-1,i)],ra=r(a),rb=r(b);const q=o/Math.max(.3,1+ra[0]*rb[0]+ra[1]*rb[1]);return i===0||i===W.length-1?{x:p.x+(i?ra:rb)[0]*o,z:p.z+(i?ra:rb)[1]*o}:{x:p.x+(ra[0]+rb[0])*q,z:p.z+(ra[1]+rb[1])*q};});};
   const length=W=>W.reduce((s,p,i)=>i?s+hyp(p.x-W[i-1].x,p.z-W[i-1].z):0,0);
 
   // ---------------------------------------------------------------- who, and for which house

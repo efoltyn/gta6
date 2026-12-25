@@ -65,7 +65,7 @@
       if(!(++n&15))yield;
     }
     for(const [pts,half,kind] of LINES){for(let i=1;i<pts.length;i++)seg(pts[i-1][0],pts[i-1][1],pts[i][0],pts[i][1],thick(half),kind);yield;}
-    for(const r of A.roads||[]){if(!r||!(r.len>0)||own.has(r.district))continue;const h=r.len/2,w=thick((r.w||12)/2);r.vertical?seg(r.x,r.z-h,r.x,r.z+h,w,0):seg(r.x-h,r.z,r.x+h,r.z,w,0);yield;}
+    for(const r of A.roads||[]){if(!r||!(r.len>0)||own.has(r.district))continue;const h=r.len/2,w=thick((r.w||12)/2);r.chord?seg(r.ax,r.az,r.bx,r.bz,w-1.5,0):r.vertical?seg(r.x,r.z-h,r.x,r.z+h,w,0):seg(r.x-h,r.z,r.x+h,r.z,w,0);yield;}
     return d;
   }
   /* A HIGHWAY OVER WATER HAS NO GROUND TO BE PAINTED ON: the crossing to Lantern Key. Its bank of armour stone (highways.js
@@ -121,8 +121,18 @@
   vec4 rT=texture2D(uRoadM,rUv); float rD=rT.r*${(255*STEP).toFixed(2)}-${LOW}.0;
   if(rD<${REACH-8}.0){
     vec2 rN=rT.ba*2.0-1.0; rN/=max(length(rN),0.02); rN=vec2(sqrt(max(0.0,0.5+0.5*rN.x)),sqrt(max(0.0,0.5-0.5*rN.x))*(rN.y<0.0?-1.0:1.0));
-    float rP=max(0.05,abs(dot(rX,rN))+abs(dot(rY,rN)));
     int rK=int(texelFetch(uRoadM,ivec2(rUv*vec2(textureSize(uRoadM,0))),0).g*8.0);
+    /* BESIDE THE ASPHALT. The deck ended and the country began, along one line. A road has thrown its gravel there, a grader has
+       been down the ditch, and in winter the plough has left a dirty bank. (Six metres: under a pixel by half a mile.) */
+    if(rK==0&&rD>-2.0&&rD<11.0){
+      vec4 vn=texture2D(uLandN,vLandW.xz/2.3+0.2), vm=texture2D(uLandN,vLandW.xz/17.0);
+      float vw=smoothstep(0.70,0.86,min(diffuseColor.r,min(diffuseColor.g,diffuseColor.b))/max(diffuseColor.r,0.001))*smoothstep(0.10,0.22,diffuseColor.r), vd=rD+(vm.r-0.5)*2.6+(vn.r-0.5)*0.9;
+      vec3 grit=vec3(0.235,0.215,0.185)*(0.62+0.76*vn.b), dirt=mix(diffuseColor.rgb,vec3(0.205,0.165,0.115)*(0.8+0.4*vn.r),0.62);
+      vec3 dry=mix(grit,dirt,smoothstep(1.3,2.7,vd)); dry*=1.0-0.30*smoothstep(3.0,4.6,vd)*(1.0-smoothstep(4.8,7.0,vd));
+      vec3 wet=mix(vec3(0.27,0.255,0.235)*(0.7+0.6*vn.b),vec3(0.74,0.77,0.80)*(0.80+0.34*vn.r),smoothstep(0.7,2.3,vd)); wet*=1.0-0.16*smoothstep(3.0,4.4,vd)*(1.0-smoothstep(4.4,6.5,vd));
+      diffuseColor.rgb=mix(diffuseColor.rgb,mix(dry,wet,vw),1.0-smoothstep(4.6,8.6,vd));
+    }
+    float rP=max(0.05,abs(dot(rX,rN))+abs(dot(rY,rN)));
     float rLine=rK<3||rK==5?1.0:0.0;
     float rA=clamp((max(0.0,0.8*rP-5.0)*rLine-rD)/rP+0.5,0.0,1.0)*(rK==0?1.0:smoothstep(45.0,110.0,distance(cameraPosition-uShift,vLandW)));
     vec3 rC=uRoadC[rK];

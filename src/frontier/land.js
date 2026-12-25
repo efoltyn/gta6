@@ -73,6 +73,33 @@
   float bare=smoothstep(0.52,0.74,m1.r*0.62+m2.r*0.38), wash=smoothstep(0.70,0.98,m2.g)*smoothstep(0.42,0.66,m1.r);
   vec3 wide=mix(vec3(0.86,0.94,0.90),vec3(1.14,1.05,0.92),m2.r)*(1.0+(m1.b-0.5)*0.12+bare*0.24-wash*0.13);
   diffuseColor.rgb*=mix(wide,vec3(1.0)+(vec3(m1.r)-0.5)*0.07,white);
+  /* WHAT GROWS ON IT. (The card's own: soft() below, for the tools' pictures, has the ground without it. brush.js stands a bush on every near dot.) Open country is not one colour with clouds in it: it is
+     tufts with earth between them, a man's step apart, and brush, dark dots by the thousand that stand thick in a hollow and
+     thin on a rise, and from a plane are all one sees. Snow is packed by the wind in long low ridges, and the brush comes through. */
+  {
+    float sand=smoothstep(1.12,1.42,diffuseColor.r/max(diffuseColor.g,0.001))*(1.0-white), grass=(1.0-sand)*(1.0-white);
+    vec4 t1=texture2D(uLandN,lp.xz/3.1+0.61), t2=texture2D(uLandN,vec2(lp.x*0.8+lp.z*0.6,lp.z*0.8-lp.x*0.6)/11.0);
+    float close=1.0-smoothstep(18.0,75.0,eye), mid=1.0-smoothstep(60.0,240.0,eye);
+    vec4 t0=texture2D(uLandN,lp.xz/0.83+0.17); float feet=1.0-smoothstep(6.0,26.0,eye);
+    diffuseColor.rgb*=1.0+((t0.b-0.5)*0.50+(t0.r-0.5)*0.34)*feet*(1.0-0.75*white);
+    float tuft=smoothstep(0.46,0.66,t1.r*0.55+t1.b*0.45+(t2.r-0.5)*0.5), gap=smoothstep(0.60,0.42,t2.r*0.7+t1.r*0.3);
+    vec3 soil=vec3(0.215,0.165,0.105)*(0.8+0.4*t1.b);
+    diffuseColor.rgb=mix(diffuseColor.rgb,soil,grass*gap*(0.42*close+0.16*mid)*(0.5+bare));
+    diffuseColor.rgb*=mix(vec3(1.0),mix(vec3(1.20,1.12,0.86),vec3(0.66,0.76,0.62),tuft),grass*(0.75*close+0.12*mid));
+    // brush: metre-wide near, then the stands of it. Thick where the big patches are dark
+    float thick=smoothstep(0.62,0.30,m2.r*0.6+m1.r*0.4)*(1.0-0.55*sand);
+    // (two grains laid over each other at an angle: where both are high there is a bush, by itself, and not a net of them)
+    vec2 q1=vec2(lp.x*0.6-lp.z*0.8,lp.z*0.6+lp.x*0.8), q2=vec2(lp.x*0.92+lp.z*0.39,lp.z*0.92-lp.x*0.39); float th=0.66-0.13*thick;
+    float b1=texture2D(uLandN,q1/143.0).b*0.5+texture2D(uLandN,q2/107.0+0.3).b*0.5, b2=texture2D(uLandN,q1/520.0+0.27).b*0.5+texture2D(uLandN,q2/390.0+0.6).b*0.5, b3=texture2D(uLandN,q2/1410.0+0.4).b*0.5+texture2D(uLandN,q1/1090.0+0.1).b*0.5;
+    float k1=smoothstep(th-0.02,th+0.03,b1)*(1.0-smoothstep(170.0,460.0,eye))*mix(0.42,1.0,smoothstep(${PHONE()?"45.0,78.0":"70.0,118.0"},eye)), k2=smoothstep(th-0.02,th+0.05,b2)*smoothstep(110.0,380.0,eye)*(1.0-smoothstep(700.0,1700.0,eye)), k3=smoothstep(th-0.03,th+0.07,b3)*smoothstep(600.0,1500.0,eye);
+    float brush=clamp(k1+k2*0.8+k3*0.55,0.0,0.92);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(0.36,0.52,0.12)))*vec3(1.16,1.02,0.58),grass*0.45);     // (rough pasture, not a lawn)
+    diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(0.050,0.062,0.028),vec3(0.105,0.100,0.056),sand)*(0.75+0.6*t1.b),brush*(1.0-0.40*white));
+    // snow: ridges along the wind, a blue hollow behind each
+    vec2 wd=vec2(lp.x*0.94+lp.z*0.34,lp.z*0.94-lp.x*0.34); float r1=texture2D(uLandN,wd/vec2(26.0,5.2)).r, r2=texture2D(uLandN,(wd+vec2(0.0,0.42))/vec2(26.0,5.2)).r, r3=texture2D(uLandN,wd/vec2(210.0,58.0)).r;
+    float ridge=clamp((r2-r1)*5.0,-1.0,1.0)*(1.0-smoothstep(50.0,190.0,eye));
+    diffuseColor.rgb*=mix(vec3(1.0),(1.0+vec3(0.085,0.075,0.055)*ridge)*mix(vec3(0.86,0.90,0.96),vec3(1.03),smoothstep(0.30,0.62,r3)),white);
+  }
   if(ly>2.0){
     vec3 ln=normalize(vLandN); float sl=1.0-clamp(ln.y,0.0,1.0);
     vec2 an=abs(ln.xz); float wx=smoothstep(0.35,0.65,an.x/(an.x+an.y+1e-4));   // (blend what is SEEN from each side, never the two coordinates: they are kilometres apart)
@@ -199,7 +226,7 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
         .replace("#include <project_vertex>","#include <project_vertex>\nvLandW=(modelMatrix*vec4(transformed,1.0)).xyz-uShift;\nvLandN=mat3(modelMatrix)*objectNormal;");
       sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\n"+(F.farRoadsDecl||"")+"uniform vec3 uShift;\nuniform sampler2D uLandN;\nuniform vec3 uCliff;\nuniform vec3 uCliffC;\nuniform vec3 uCbzHazeSun;\nvarying vec3 vLandW;\nvarying vec3 vLandN;")
         .replace("#include <color_fragment>","#include <color_fragment>"+LAND_GLSL);
-    },"frontier-land-7"+(seen?"s":""),seen,true);
+    },"frontier-land-9"+(seen?"s":""),seen,true);
   };
 
   /* THE MOUNTAIN STANDS TO ITS TOP. On the ground the camera drew 1400 m and no further, so from a town one saw where that

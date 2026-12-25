@@ -150,7 +150,7 @@
   // ---- THE ROADS -----------------------------------------------------------------
   function roads() {
     if (S.road) return S.road;
-    const F = CBZ.frontier && CBZ.frontier.routes, L = F ? F.map(function (r) { return [{ x: r[0], z: r[1] }, { x: r[2], z: r[3] }]; }) : CBZ.desertRoads ? CBZ.desertRoads() : [];
+    const F = CBZ.frontier, L = F && F.routes ? F.routes.map(function (r, n) { return F.wayLine(n, 40); }) : CBZ.desertRoads ? CBZ.desertRoads() : [];
     // a point every 40 m: two roads meet anywhere along each other, not only at a corner
     return (S.road = L.map(function (l) { const o = [l[0]]; for (let i = 0; i + 1 < l.length; i++) { const a = l[i], b = l[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 40)); for (let k = 1; k <= n; k++) o.push({ x: a.x + (b.x - a.x) * k / n, z: a.z + (b.z - a.z) * k / n }); } return o; }));
   }

@@ -63,12 +63,29 @@
       const a=axis?z:x,b=axis?v:u,c=axis?x:z;
       let start=Math.min(a,b),end=Math.max(a,b);
       const pos=t=>axis?{x:c,z:t}:{x:t,z:c};
+      const W=F.way(ri);let part=0;
       const run=(s,e)=>{
         if(e<=s)return;
-        C.buildHighway(A.root,{path:[pos(s),pos(e)],cityRoads:A.roads,owner:"frontier",through:true,                       /* (the southern one ended, for whoever asks the way, at the edge of the desert: Lantern Key and half of Mesa Verde hung on nothing) */
-         
-          lanesPerDir:2,width:22,median:false,laneW:3.6,markings:true,theme:"asphalt",
-          elevated:!axis&&z===1900&&s>2400,guardrail:!axis&&z===1900&&s>2400,rng});
+        const o={lanesPerDir:2,width:22,laneW:3.6},deck={owner:"frontier",cityRoads:A.roads,through:true,                       /* (the southern one ended, for whoever asks the way, at the edge of the desert: Lantern Key and half of Mesa Verde hung on nothing) */
+          ...o,median:false,markings:true,theme:"asphalt",elevated:!axis&&z===1900&&s>2400,guardrail:!axis&&z===1900&&s>2400,rng};
+        const B=W.bends.filter(b=>b[0]>=s-1&&b[1]<=e+1);
+        if(!B.length){C.buildHighway(A.root,{path:[pos(s),pos(e)],...deck});return;}
+        /* one deck from end to end, on the road's own line (world.js F.way). A car keeps to a lane of a straight piece; over a
+           curve it is led along the middle of it (city/highwaynet.js highwayBendFor), and the piece a road map, a columns' way
+           or a lorry's picture of the far roads sees there is a chain of short chords, each lying on the asphalt */
+        const id="frontier-"+ri+"-"+part++,path=[pos(s)],recs=[],curve=(a,b)=>{const L=[],n=2*Math.ceil((b-a)/14);for(let i=0;i<=n;i++){const p=F.wayPoint(ri,a+(b-a)*i/n);L.push({x:p.x,z:p.z});}return L;};
+        const add=r=>{Object.assign(r,{district:"highway",w:22,lanesPerDir:2,laneW:3.6,route:id});A.roads.push(r);recs.push(r);return r;};
+        const straight=(a,b)=>{const p=F.wayPoint(ri,(a+b)/2);return add({x:p.x,z:p.z,vertical:axis,len:b-a});};
+        let at=s,last=B[0][0]-s>20?straight(s,B[0][0]):null;
+        B.forEach(([a,b],k)=>{
+          const P=curve(a,b),to=k+1<B.length?B[k+1][0]:e,next=to-b>20?straight(b,to):null;path.push(...P);
+          for(let i=0;i+1<P.length;i+=4){const p=P[i],q=P[Math.min(P.length-1,i+4)];add({x:(p.x+q.x)/2,z:(p.z+q.z)/2,vertical:axis,len:Math.abs(axis?q.z-p.z:q.x-p.x),ax:p.x,az:p.z,bx:q.x,bz:q.z,noTraffic:true,chord:true});}
+          if(last&&next&&C.highwayAddBend)C.highwayAddBend(last,next,P,Math.sqrt(3.2*200));
+          last=next;at=b;
+        });
+        path.push(pos(e));
+        const hw=C.buildHighway(A.root,{path,...deck,registerRoads:false,route:id});if(hw)hw.roads=recs;
+        if(C.highwayNetAdd)C.highwayNetAdd({id,pts:path,fillet:1,width:22,name:""});
       };
       const cuts=[];
       F.places.forEach(([,cx,cz],i)=>{

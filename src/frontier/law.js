@@ -64,7 +64,7 @@
     if(NETS[i])return NETS[i];const L=F.layoutOf(i),[,cx,cz]=F.places[i],N=[],J=[],E=[],LN=[];
     const line=(pts,id)=>{const a=N.length;let last=null;pts.forEach((q,k)=>{if(last&&k<pts.length-1&&Math.hypot(q[0]-last[0],q[1]-last[1])<7)return;N.push([q[0],q[1],id]);J.push([]);last=q;});E.push(a,N.length-1);LN.push({id,at:Array.from({length:N.length-a},(_,k)=>[k,a+k])});};
     L.lanes.forEach((l,k)=>line(l.pts,k));
-    F.routes.forEach(([a,b,u,v],k)=>{const x0=Math.max(Math.min(a,u),cx-1000),x1=Math.min(Math.max(a,u),cx+1000),z0=Math.max(Math.min(b,v),cz-1000),z1=Math.min(Math.max(b,v),cz+1000);if(x1<x0||z1<z0)return;const n=Math.max(1,Math.round(Math.hypot(x1-x0,z1-z0)/18));line(Array.from({length:n+1},(_,q)=>[x0+(x1-x0)*q/n,z0+(z1-z0)*q/n]),1000+k);});
+    F.routes.forEach(([a,b,u,v],k)=>{const x0=Math.max(Math.min(a,u),cx-1000),x1=Math.min(Math.max(a,u),cx+1000),z0=Math.max(Math.min(b,v),cz-1000),z1=Math.min(Math.max(b,v),cz+1000);if(x1<x0||z1<z0)return;const n=Math.max(1,Math.round(Math.hypot(x1-x0,z1-z0)/18));line(Array.from({length:n+1},(_,q)=>{const p=F.wayPoint(k,a===u?z0+(z1-z0)*q/n:x0+(x1-x0)*q/n);return[p.x,p.z];}),1000+k);});
     const join=(a,b)=>{if(!J[a].includes(b)){J[a].push(b);J[b].push(a);}};
     // a street that ends at another runs in straight across from where it ends (every road that meets there, not the nearest
     // only). It went to the other road's nearest point, as far as nine metres along: over the grass at every corner

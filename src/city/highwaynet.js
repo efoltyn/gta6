@@ -459,6 +459,16 @@
     const l = _bends.get(r);
     return l ? (dir > 0 ? l.pos : l.neg) : null;
   };
+  // a curve somebody else's road takes (frontier/places.js): from the end of record a to the start of record b, both lying the
+  // same way, along the points of P; and back
+  CBZ.highwayAddBend = function (a, b, P, v) {
+    const S = P[0], E = P[P.length - 1], back = P.slice().reverse(), al = function (r, p) { return r.vertical ? p.z : p.x; };
+    const put = function (rec, dir, e) { let l = _bends.get(rec); if (!l) _bends.set(rec, l = { pos: null, neg: null }); if (dir > 0) l.pos = e; else l.neg = e; };
+    const d = al(a, E) > al(a, S) ? 1 : -1;
+    put(a, d, { along: al(a, S), pts: P, exit: b, exitDir: d, exitAlong: al(b, E), v: v });
+    put(b, -d, { along: al(b, E), pts: back, exit: a, exitDir: -d, exitAlong: al(a, S), v: v });
+  };
+  CBZ.highwayNetAdd = function (route) { (_routes || (_routes = [])).push(route); };          // (the map draws a road along its own line)
   function bendEntries(route, legRec, sp) {
     const pts = route.pts;
     const nearest = function (p) { let bi = 0, bd = 1e18; for (let k = 0; k < sp.length; k++) { const d = (sp[k].x - p.x) * (sp[k].x - p.x) + (sp[k].z - p.z) * (sp[k].z - p.z); if (d < bd) { bd = d; bi = k; } } return bi; };
