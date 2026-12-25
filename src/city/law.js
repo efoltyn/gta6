@@ -378,8 +378,47 @@
   }
   function loudBy(x, z) { const t = CBZ.now || 0; let best = null, bd = 1e9; for (let i = 0; i < LOUD.length; i++) { const b = LOUD[i]; if (t < b.t || t - b.t > QUIET_MS) continue; const d = Math.hypot(b.x - x, b.z - z); if (d < b.r && d < bd) { bd = d; best = b; } } return best; }
   CBZ.cityQuiet = function (x, z) { if (!LOUD.length) return true; if (x == null) { const P = CBZ.player && CBZ.player.pos; if (!P) return true; x = P.x; z = P.z; } return !loudBy(x, z); };
-  CBZ.cityLoudFrom = function (x, z, out) { const b = LOUD.length ? loudBy(x, z) : null; if (!b) return false; if (out) { out.x = b.x; out.z = b.z; } return true; };
-  CBZ.cityLoudReset = function () { LOUD.length = 0; };
+  /* WHERE SOMETHING TERRIBLE HAPPENED STAYS A PLACE NOBODY WALKS INTO, for minutes: a shell, a bomb, a house come down, a wreck.
+     Two women strolled over the road to a house that had been hit ten seconds before, past the dead: they had come round the corner
+     after the bang, and the bang was all there was (and a shell told nobody at all, only the people it killed did). The place is
+     kept, it shrinks and is forgotten; the residents (brain_city.js wary), the pavement (streetlife.js) and every errand
+     (peds.js pickRoutineGoal) ask for it.
+       CBZ.cityHappened(x, z, { r: how far off they keep, secs: how long, kind }) */
+  const PLACES = [];
+  CBZ.cityHappened = function (x, z, o) {
+    if (!isFinite(x) || !isFinite(z)) return; o = o || {};
+    const t = CBZ.now || 0, r = o.r || 40, ms = (o.secs || 180) * 1000;
+    for (let i = PLACES.length - 1; i >= 0; i--) if (t < PLACES[i].t || t - PLACES[i].t > PLACES[i].ms) PLACES.splice(i, 1);
+    for (const q of PLACES) if (Math.hypot(q.x - x, q.z - z) < 12) { q.t = t; q.r = Math.max(q.r, r); q.ms = Math.max(q.ms, ms); return; }
+    if (PLACES.length > 23) PLACES.shift();
+    PLACES.push({ x: x, z: z, t: t, r: r, ms: ms, kind: o.kind || "" });
+  };
+  // the place (x, z) is in, or false; out gets its middle, r as it is now, and how long ago
+  CBZ.cityDreadAt = function (x, z, out) {
+    const t = CBZ.now || 0; let best = null, bd = 1e9, br = 0;
+    for (let i = 0; i < PLACES.length; i++) { const q = PLACES[i], u = (t - q.t) / q.ms; if (!(u >= 0 && u < 1)) continue; const r = q.r * (1 - 0.6 * u), d = Math.hypot(q.x - x, q.z - z); if (d < r && d < bd) { bd = d; best = q; br = r; } }
+    if (!best) return false; if (out) { out.x = best.x; out.z = best.z; out.r = br; out.age = (t - best.t) / 1000; out.kind = best.kind; } return true;
+  };
+  CBZ.cityLoudFrom = function (x, z, out) { const b = LOUD.length ? loudBy(x, z) : null; if (!b) return CBZ.cityDreadAt(x, z, out); if (out) { out.x = b.x; out.z = b.z; } return true; };
+  CBZ.cityLoudReset = function () { LOUD.length = 0; PLACES.length = 0; };
+  /* EVERY BLAST AND EVERY WRECK, whoever made it, is written down by one call (CBZ.cityEvent): that is where they are heard.
+     Heads turn, those near duck and run, the police draw and go and look (the noise), and the place is kept. */
+  let boomX = 1e9, boomZ = 1e9, boomT = -1e9, heard = false;
+  function told(type, d) {
+    const g = CBZ.game; if (!d || !g || g.mode !== "city" || !isFinite(d.x) || !isFinite(d.z)) return; const t = CBZ.now || 0;
+    if (type === "explosion" && !d.nuke) {
+      const n = Math.max(2, +d.panic || 6), keep = Math.min(80, 20 + 4.5 * Math.sqrt(n)), run = Math.min(150, 34 + 9 * Math.sqrt(n));
+      CBZ.cityHappened(d.x, d.z, { r: keep, secs: d.collapse ? 420 : 240, kind: "blast" });
+      if (t - boomT < 700 && t >= boomT && Math.hypot(d.x - boomX, d.z - boomZ) < 25) return; boomX = d.x; boomZ = d.z; boomT = t;      // (a stick of bombs is one fright)
+      if (CBZ.cityPostEvent) CBZ.cityPostEvent({ type: "explosion", pos: { x: d.x, z: d.z }, radius: run, intensity: 1.9 });
+      CBZ.cityGunshot(d.x, d.z, null, run * 1.1, "explosion");
+      if (CBZ.cityBrain && CBZ.cityBrain.guardsUp) CBZ.cityBrain.guardsUp(d.x, d.z, run);
+    } else if (type === "crash") {
+      const bad = (+d.damage || 0) >= 5; if (bad) CBZ.cityHappened(d.x, d.z, { r: 9, secs: 90, kind: "wreck" });
+      if (CBZ.cityBrain && CBZ.cityBrain.gather) CBZ.cityBrain.gather(d.x, d.z, null, { crash: true, look: !bad, quiet: !bad, y: null });
+    }
+  }
+  if (CBZ.onUpdate) CBZ.onUpdate(0.31, function () { if (!heard && CBZ.onCityEvent) { heard = true; CBZ.onCityEvent(told); } });
   let lastX = 1e9, lastZ = 1e9, lastT = 0;
   CBZ.cityHearRound = function (from, opts) {
     const g = CBZ.game, P = CBZ.player && CBZ.player.pos; if (!g || g.mode !== "city" || !P || opts.byPlayer || opts.shooter && (opts.shooter === CBZ.player || opts.shooter.isPlayer)) return;      // (his own comes by "shots-fired", and a silenced one does not)

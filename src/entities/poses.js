@@ -199,6 +199,7 @@
   const TAU_PUSH = Math.PI * 2 / 1.7, TAU_JEER = Math.PI * 2 / 1.4, TAU_COVER = (Math.PI * 2) / 4.0;  // one breath per crowdgpu bake loop (4 s)
   const DANCE_P = 0.9375;                 // 2 beats at 128 BPM so left/right sway wraps cleanly
   const TAU_DANCE = (Math.PI * 2) / DANCE_P;
+  const _gp = new window.THREE.Vector3();
   const POSES = {
     // hands low and forward over the felt (table height, not the chest) —
     // dealing / croupier; the right hand works the cards a little
@@ -419,6 +420,15 @@
       if (J.la) J.la.rotation.x += (-2.26 - J.la.rotation.x) * u; if (J.ra) J.ra.rotation.x += (-2.26 - J.ra.rotation.x) * u;
       if (ch.neck && dt < 1) ch.neck.rotation.x = damp(ch.neck.rotation.x, 0.3, 8, dt);
     },
+    // the hand over the mouth: what he sees there (city/brain_city.js gasp). The other one hangs
+    gasp(ch, dt) {
+      const ra = ch.parts && ch.parts.ra, J = ch.low || {}; if (!ra) return;
+      if (!(CBZ.now - ch._earAt < 200)) ch._earK = 0;
+      ch._earAt = CBZ.now; const k = ch._earK = dt >= 1 ? 1 : Math.min(1, (ch._earK || 0) + dt * 3.2), u = k * k * (3 - 2 * k), to = (r, x, y, z) => r.set(r.x + (x - r.x) * u, r.y + (y - r.y) * u, r.z + (z - r.z) * u);
+      to(ra.rotation, -0.95, 0, 0.16);
+      if (J.ra) J.ra.rotation.x += (-2.25 - J.ra.rotation.x) * u;
+      const N = ch.neck, w = N && ch.group && CBZ.charArmTo; if (w) { ch.group.updateMatrixWorld(true); const hs = (ch.profile && ch.profile.headSize) || 0.6; _gp.set(-0.02, hs * 0.13, hs * 0.52).applyMatrix4(N.matrixWorld); try { CBZ.charArmTo(ch, _gp, "r", u); } catch (e) { /* the arm as it is */ } }
+    },
     // a cigarette: the hand comes up to the mouth for a draw every few
     // seconds, rests at the waist between
     smoke(ch, dt) {
@@ -532,7 +542,7 @@
   POSES.pubCough.twist = POSES.pubDuck.twist = true;
   POSES.foldarms.twist = true;           // owns shoulder twist (animChar leaves rotation.y to it)
   POSES.pubPlacard.twist = true;
-  POSES.ears.carry = true;
+  POSES.ears.carry = true; POSES.gasp.carry = true;
   POSES.pubPlacard.carry = true;
   POSES.pubFlag.twist = true;
   POSES.pubFlag.carry = true;
@@ -734,7 +744,7 @@
     tell:     { hand: "open", a: K(0.27, 0.29, 0.13, [0.35, 0.05, -0.93], [0.75, -0.62, 0.05, -0.1, 0.12, 1]), b: K(0.23, 0.39, 0.22, [0.38, -0.20, -0.9], [0.75, -0.62, 0.05, -0.1, 0.18, 1]), beat: (u) => 0.15 + 0.85 * Math.max(pulse(u % 0.95, 0.05, 0.38), 0.6 * pulse(u % 0.95, 0.50, 0.30)) },
   };
   // which arm: not the one that is full, in a pocket or in plaster; else the right
-  const ARM_HAS = { phone: -1, smoke: -1, film: -1, showPicture: -1, pubBullhorn: -1, tend: 2, deal: 2, table: 0, ears: 2, coverHead: 2, carryBox: 2, carryPart: 2, pubPlacard: 2, pubFlag: -1, pubFlagCarry: -1 };
+  const ARM_HAS = { phone: -1, smoke: -1, film: -1, showPicture: -1, pubBullhorn: -1, tend: 2, deal: 2, table: 0, ears: 2, gasp: -1, coverHead: 2, carryBox: 2, carryPart: 2, pubPlacard: 2, pubFlag: -1, pubFlagCarry: -1 };
   function speakArm(ch) {
     const p = ch.pose && ARM_HAS[ch.pose], one = ch._stHk > 0 && ch._stA && !(ch._stA.la && ch._stA.ra) ? (ch._stA.la ? 1 : -1) : 0;
     if (p === 2) return 0;
