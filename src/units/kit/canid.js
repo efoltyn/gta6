@@ -1878,12 +1878,13 @@
     return geo;
   }
   const _shapes = new Map(), _geos = new Map();
-  function shapeOf(D, lod) {
-    const key = D.row.id + "|" + (D.row.shapeSeed != null ? D.row.shapeSeed : "") + "|" + D.sex + "|" + lod;
+  function shapeKey(D, lod) { return D.row.id + "|" + (D.row.shapeSeed != null ? D.row.shapeSeed : "") + "|" + D.sex + "|" + lod; }
+  function* shapeSteps(D, lod) {
+    const key = shapeKey(D, lod);
     let s = _shapes.get(key);
     if (!s) {
-      const out = buildShape(D, lod);
-      const b = CBZ.loftKit.build(out.G, { colour: function () { return 0x808080; }, boundingSphere: out.bs });
+      const out = buildShape(D, lod); yield;
+      const b = CBZ.loftKit.build(out.G, { colour: function () { return 0x808080; }, boundingSphere: out.bs }); yield;
       packCanidBaseGeo(b.geo);
       if (b.shape && b.shape.base && b.shape.base !== b.geo) packCanidBaseGeo(b.shape.base);
       packCanidColor(b.geo);
@@ -1891,6 +1892,13 @@
       _shapes.set(key, s);
     }
     return s;
+  }
+  function shapeOf(D, lod) { const it = shapeSteps(D, lod); let r = it.next(); while (!r.done) r = it.next(); return r.value; }
+  // the other shell the first time it is wanted: made in pieces, put on when it is there
+  function otherShell(rig, lod) {
+    if (!CBZ.inPieces || _geos.has(shapeKey(rig.D, lod) + "|" + rig.coat + "|" + (rig.collarHex == null ? "-" : rig.collarHex))) { rig.lod = lod; rig.mesh.geometry = geoOf(rig.D, lod, rig.coat, rig.collarHex); return; }
+    if (rig._shell) return; rig._shell = true;
+    CBZ.inPieces((function* () { yield* shapeSteps(rig.D, lod); yield; geoOf(rig.D, lod, rig.coat, rig.collarHex); rig._shell = false; })(), { name: "a dog's far shell" });
   }
   function geoOf(D, lod, coat, collarHex) {
     const sh = shapeOf(D, lod);
@@ -2042,7 +2050,8 @@
     }
     if (any) return walkK * Av * Math.min(1, comp) - (1 - walkK) * Ac * Math.min(1, comp);
     const ts = tauMin / Math.max(0.3, f), ls = lamMin / Math.max(0.3, f);
-    return 0.5 * G0 * ts * ls / sc;
+    const Tf = (1 - duty) / Math.max(0.3, f), q = Tf > 0.24 ? 0.24 / Tf : 1;       // (no longer in the air than a real one)
+    return 0.5 * G0 * ts * ls * q * q / sc;
   }
   const FRONT = [0, 1], HIND = [2, 3];
   function pose(rig, dt, c) {
@@ -2105,9 +2114,9 @@
     idle(rig, st, dt, still && calm && c.idle !== false && post !== "dead" && post !== "side", post);
     if (st.act === "scratch" && post === "stand") post = "sit";
     st.sit = approach(st.sit, post === "sit" ? 1 : 0, 3.2, dt);
-    st.lie = approach(st.lie, post === "lie" ? 1 : 0, 2.6, dt);
+    st.lie = approach(st.lie, post === "lie" ? 1 : 0, c.quick ? 9 : 2.6, dt);
     st.bow = approach(st.bow, post === "bow" ? 1 : 0, 4, dt);
-    st.side = approach(st.side, post === "side" || post === "dead" ? 1 : 0, post === "dead" ? 6 : 2, dt);
+    st.side = approach(st.side, post === "side" || post === "dead" ? 1 : 0, c.quick ? 10 : post === "dead" ? 6 : 2, dt);
     st.dead = approach(st.dead, post === "dead" ? 1 : 0, 6, dt);
     // ---- deep water: the dog swims (swimSense); nothing sits or lies there
     const SW = swimSense(rig, st, c, gx, gz, gy, sc, dt), wP = SW.k;
@@ -2119,6 +2128,7 @@
     for (let i = 0; i < 4; i++) G.D.feet[i].z = (i < 2 ? (i % 2 ? 1 : -1) * D.zF : (i % 2 ? 1 : -1) * D.zH) * (1 - 0.6 * trotK - 0.4 * galK);
     if (postK < 0.08) {
       if (st.wasPost) { CBZ.quadGait.reset(G, gx / sc, gz / sc, h, ground, gy / sc); st.wasPost = false; }
+      G.vl = st.vl;
       CBZ.quadGait.step(G, dt, st.v, st.turn, gx / sc, gz / sc, h, ground, gy / sc);
     } else st.wasPost = true;
     const moveK = clamp(av / (0.4 * sqrt(K)), 0, 1) * (1 - postK);
@@ -3007,7 +3017,7 @@
     if (e[12] !== 0 || e[13] !== 0 || e[14] !== 0) { x = e[12]; y = e[13]; z = e[14]; }
     const d = hypot(cam.position.x - x, cam.position.y - y, cam.position.z - z) / Math.max(0.5, rig.D.K);
     const want = d > LOD_FAR * 1.08 ? 1 : (d < LOD_FAR * 0.92 ? 0 : rig.lod);
-    if (want !== rig.lod) { rig.lod = want; rig.mesh.geometry = geoOf(rig.D, want, rig.coat, rig.collarHex); }
+    if (want !== rig.lod) otherShell(rig, want);
   }
 
   // ==========================================================================
@@ -3484,6 +3494,7 @@
       c.rearUp = clamp((ty - mY) / (wH * 0.9), 0, 1);
       c.lowBite = clamp((mY - ty) / (wH * 0.6), 0, 1);
     } else { c.shake = false; c.rearUp = 0; c.lowBite = 0; }
+    c.quick = false; if (a._afp && CBZ.animalFight) CBZ.animalFight.canid(a, c);
     pose(rig, dt, c);
     scratchPose(rig, rig.st);
     // keep the creature seams' mouth on the posed jaw (group units)
@@ -3503,7 +3514,7 @@
 
   Object.assign(API, {
     BN: BN, LEGB: LEGB, NB: NB, PARENT: PARENT, rig: makeRig, pose: function (rig, dt, c) { const s = pose(rig, dt, c); scratchPose(rig, rig.st); return s; },
-    collar: collar, mouthWorld: mouthWorld, jawRadius: jawRadius, biteId: biteId, bite: bite, gripPoint: gripPoint, contactOn: contactOn, jawLocal: jawLocal,
+    collar: collar, mouthWorld: mouthWorld, boneWorld: boneWorld, jawRadius: jawRadius, biteId: biteId, bite: bite, gripPoint: gripPoint, contactOn: contactOn, jawLocal: jawLocal,
     wildBuild: wildBuild, animateActor: animateActor, deathProxy: deathProxy, kitReady: kitReady,
     _shapeOf: shapeOf, _geoOf: geoOf, _coatFn: coatFn, _tailSetup: tailSetup, _legBind: legBind, _postures: postures,
   });

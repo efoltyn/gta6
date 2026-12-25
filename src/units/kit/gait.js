@@ -202,7 +202,8 @@
   function step(G, dt, v, turn, gx, gz, h, ground, gy) {
     const D = G.D, T = G.T || DOG, M = T.pick ? picked(G, dt, v) : mix(v, D.K, D.legLen, G.mix, T), nf = G.feet.length;
     gy = gy || 0;
-    const moving = Math.abs(v) > T.vMove || Math.abs(turn) > T.turnMove;
+    const side = G.vl || 0, along = Math.abs(v) > T.vMove || Math.abs(side) > T.vMove * 2;       // (G.vl: sideways, + to the right; whoever poses the body sets it)
+    const moving = along || Math.abs(turn) > T.turnMove;
     G.moving = moving;
     for (let i = 0; i < nf; i++) {
       const F = G.feet[i];
@@ -210,23 +211,27 @@
     }
     if (moving) {
       // turning on the spot still steps: a short slow cycle with no stride
-      const f = Math.abs(v) > T.vMove ? M.f : T.turnF / Math.sqrt(D.K);
-      const S = Math.abs(v) > T.vMove ? M.S * (v < 0 ? -1 : 1) : 0;
+      // (coming to a stop in a turn it steps at least as quickly as one that turns on the spot)
+      const f0 = T.turnF / Math.sqrt(D.K), f = along ? (Math.abs(turn) > T.turnMove ? Math.max(M.f, f0) : M.f) : f0;
+      const S = Math.abs(v) > T.vMove ? M.S * (M.f / f) * (v < 0 ? -1 : 1) : 0;
       G.phase = frac(G.phase + f * dt);
       for (let i = 0; i < nf; i++) {
         const F = G.feet[i], base = D.feet[i];
         const ph = frac(G.phase + M.off[i]);
-        const stance = ph < M.duty;
+        // a swing begins at its beginning and is carried through, however the beat jumps
+        // under it (a change of gait, a sudden stop): no foot is anywhere else in one frame
+        const stance = ph < M.duty && !(F.sw && F.u < 0.97);
         if (stance) {
           if (F.sw) { F.sw = false; F.u = 0; plantAt(F, F.lx, F.lz, gx, gz, h, ground, gy); F.stanceT = 0; }
           toLocal(F.cx, F.cz, gx, gz, h, _l);
           F.lx = _l.x; F.lz = _l.z; F.ly = clamp(F.wy - gy, -0.25, 0.25); F.stanceT += dt;
         } else {
-          const u = (ph - M.duty) / (1 - M.duty);
-          if (!F.sw) { F.sw = true; F.sx = F.lx; F.sz = F.lz; F.sy = F.ly; }
-          F.tx = base.x + S * 0.5; F.tz = base.z;
+          const u1 = ph < M.duty ? 1 : (ph - M.duty) / (1 - M.duty);
+          if (!F.sw) { F.sw = true; F.sx = F.lx; F.sz = F.lz; F.sy = F.ly; F.u = 0; }
+          const u = Math.max(F.u, Math.min(u1, F.u + Math.max(dt / 0.09, f * dt / (1 - M.duty) * 1.6)));
+          F.tx = base.x + S * 0.5; F.tz = base.z + clamp(side * M.duty / f, -0.5 * D.legLen, 0.5 * D.legLen) * 0.5;
           // turning, it lands where the leg will be halfway through its stance
-          if (T.pick && S) { const q = turn * 0.5 * M.duty / f; F.tz += F.tx * q; F.tx -= base.z * q; }
+          if (T.pick && S) { const q = clamp(turn * 0.5 * M.duty / f, -0.7, 0.7); F.tz += F.tx * q; F.tx -= base.z * q; }
           const e = ease(u);
           F.u = u;
           F.lx = lerp(F.sx, F.tx, e); F.lz = lerp(F.sz, F.tz, e);

@@ -622,7 +622,7 @@
     for (let i = 0; i < 3; i++) { const t = i * 2.094 + 0.9; K.quad("D", 0x15171a, [Math.cos(t - 0.12) * r * 0.2, fy + Math.sin(t - 0.12) * r * 0.2, zs - d * 0.022], [Math.cos(t + 0.12) * r * 0.2, fy + Math.sin(t + 0.12) * r * 0.2, zs - d * 0.022], [Math.cos(t + 0.03) * r, fy + Math.sin(t + 0.03) * r, zs - d * 0.022], [Math.cos(t - 0.03) * r, fy + Math.sin(t - 0.03) * r, zs - d * 0.022], [0, 0, -d]); }
     if (st >= 1) {
       // the crack down the header tank and the coolant that ran out of it
-      const G = 0x2f9a1c;
+      const G = 0x4f6038;
       K.quad("D", 0x050505, [-0.05, y1 + 0.002, zc(0)], [-0.035, y1 + 0.002, zc(0)], [0.012, y1 + 0.002, zb(0)], [0.0, y1 + 0.002, zb(0)], [0, 1, 0]);
       K.quad("D", G, [-0.07, y1 - 0.002, zb(0) - d * 0.008], [0.09, y1 - 0.002, zb(0) - d * 0.008], [0.05, y0 + 0.05, zb(0) - d * 0.012], [-0.03, y0 + 0.02, zb(0) - d * 0.012], [0, 0, -d]);
       K.quad("D", G, [-0.16, F.floor(zR) + 0.006, zR - d * 0.10], [0.2, F.floor(zR) + 0.006, zR - d * 0.08], [0.13, F.floor(zR) + 0.006, zR - d * 0.36], [-0.09, F.floor(zR) + 0.006, zR - d * 0.30], [0, 1, 0]);
@@ -634,7 +634,7 @@
      radiator (from stage 1), oil thrown out of the split cover up the firewall
      and both wings (from 2). On painted metal, where it shows. */
   function drawMess(K, F, st, eng) {
-    const d = F.dir, GREEN = 0x44962f, OIL = 0x15100b;
+    const d = F.dir, GREEN = 0x4c5a38, OIL = 0x15100b;
     K.stain = true;
     // an uneven blot on the plane u, v facing n, and the drops round it
     const blot = function (col, at, u, v, n, r, seed) {
@@ -699,7 +699,7 @@
     // the see-through bottle: green to its mark, dry once the radiator is split
     const bottle = (name, x, z, cap, fluid) => stand(name, x, z, 0.062, 0.075, 0.17, function (y0, y1) {
       const m = lerp(y0, y1, st >= 1 && fluid ? 0.08 : 0.55), t = y1 - 0.028;
-      if (fluid) K.box("D", 0x3c9c2c, x - 0.06, x + 0.06, y0, m, z - 0.073, z + 0.073);
+      if (fluid) K.box("D", 0x6f7a45, x - 0.06, x + 0.06, y0, m, z - 0.073, z + 0.073);
       K.box("D", fluid ? 0xb9bbb0 : 0x17191b, x - 0.062, x + 0.062, fluid ? m : y0, t, z - 0.075, z + 0.075, 0.02);
       K.cyl("D", cap, [x, t, z], [x, y1, z], 0.027, 0.025, 8, 2);
     });
@@ -815,7 +815,7 @@
         // a tractor: header bottle on the cab wall, the air pipe across from the stack-side cleaner, batteries are on the frame
         const zq = F.zw + d * 0.09;
         K.box("D", 0xb9bbb0, -0.36, -0.06, 1.62, 1.80, zq - 0.06, zq + 0.06, 0.03); K.cyl("D", 0x14161a, [-0.21, 1.79, zq], [-0.21, 1.83, zq], 0.035, 0.03, 9, 2);
-        if (st < 1) K.box("D", 0x3c9c2c, -0.362, -0.058, 1.625, 1.72, zq - 0.062, zq + 0.062);
+        if (st < 1) K.box("D", 0x6f7a45, -0.362, -0.058, 1.625, 1.72, zq - 0.062, zq + 0.062);
         K.box("D", 0x17191b, -0.36, -0.06, 1.0, 1.62, F.zw - d * 0.02, F.zw + d * 0.02);
         note("coolant bottle", -0.21, 1.83, zq, 0.15, 1.62, 0.06);
         K.box("M", 0x26282b, -0.40, 0.40, 0.70, 0.80, zE - 0.03, zE + 0.05, 0.01);
@@ -1391,7 +1391,7 @@
   }
   // slower and slower as it spreads thin; downhill it goes on longest
   function grow(p, dt) {
-    p.r = Math.min(p.max, p.r + dt * 0.011 * (1.15 - p.r / p.max));
+    p.r = Math.min(p.max, p.r + dt * 0.011 * (p.rate || 1) * (1.15 - p.r / p.max));
     const len = p.r * p.run, far = len - p.r;
     p.mesh.scale.set(p.r, 1, len); p.mesh.position.set(p.x + p.dx * far, p.y - p.sl * far, p.z + p.dz * far);
   }
@@ -1406,11 +1406,11 @@
     L.t = 0.34 + 0.2 * hash(car.pos.x, L.water, car.pos.z); if (W && P && P.cool) L.water = W.water / 7; else L.water -= 0.0032;   // a holed one is counted by city/carfluids.js, which cooks the engine when it is gone; else about two minutes
     _at.set((hash(L.water, 1, 2) - 0.5) * 0.5, F.top(0, F.z1) - 0.02, F.z1 - F.dir * 0.10);
     root.updateWorldMatrix(true, false); root.localToWorld(_at);
-    if (CBZ.cityCrashSmoke) CBZ.cityCrashSmoke(_at.x, _at.y - 0.45, _at.z, { count: 1, scale: 0.5, shade: 0.82 });
+    if (CBZ.cityCrashSmoke && !(CBZ.crashBurst && CBZ.crashBurst.boils(car))) CBZ.cityCrashSmoke(_at.x, _at.y - 0.45, _at.z, { count: 1, scale: 0.5, shade: 0.82 });
     if (!slow) { L.pool = null; return; }
     // the drip: under the crack, always the same one while the car stands
     _at.set(0.05, 0, F.z1 - F.dir * 0.14); root.localToWorld(_at);
-    if (!L.pool || Math.hypot(L.pool.x - _at.x, L.pool.z - _at.z) > 0.6) L.pool = newPool(_at.x, _at.z, car.pos.y);
+    if (!L.pool || Math.hypot(L.pool.x - _at.x, L.pool.z - _at.z) > 0.6) { L.pool = newPool(_at.x, _at.z, car.pos.y); if (L.pool && P && P.cool > 0.3) { L.pool.max = (0.62 + 0.5 * hash(_at.x, 5, _at.z)) * (0.5 + 0.5 * P.cool); L.pool.rate = 9; } }     // (a nose folded in is not a drip: seven litres in half a minute)
     if (hp <= 60 && k !== "ev" && CBZ.carFluids && CBZ.crashPhys && L.oil < 1) { L.oil = 1; const Q = CBZ.crashPhys.partsOf(car); Q.oil = Math.max(Q.oil, 0.25); CBZ.carFluids.add(car); }     // a block as torn as that loses its oil
   }
   function groundY(x, z, ref) {

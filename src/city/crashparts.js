@@ -199,7 +199,8 @@
     for (const w of wheels(root)) {
       const so = w.userData._so || { x: 0, z: 0 }; if ((w.position.x - so.x) * s <= 0 || (w.position.z - so.z) * z <= 0) continue;
       let q = S.wheels.find((k) => k.w === w); if (!q) S.wheels.push(q = { w: w, lean: 0, drop: 0, toe: 0, i: i });
-      const lean = s * Math.min(0.55, P.cam[i]), dr = Math.min(0.09, P.cam[i] * 0.12), toe = P.toe[i];
+      const lean = s * Math.min(0.3, P.cam[i] * 0.55), dr = Math.min(0.09, P.cam[i] * 0.12), toe = P.toe[i];
+      if (P.rub[i] >= 0.95) w.rotation.x = 0;                 // (jammed: it leans the way it was pushed, whatever spoke was up)
       w.rotation.z += lean - q.lean; w.position.y -= dr - q.drop; w.userData.toe = toe; q.lean = lean; q.drop = dr;
       if (z < 0) { w.rotation.order = "YXZ"; w.rotation.y += toe - q.toe; } q.toe = toe;
       if (P.gone & 1 << i && !w._off) {

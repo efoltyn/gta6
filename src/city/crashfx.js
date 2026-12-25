@@ -887,6 +887,8 @@
     // FX budget rides the perf/quality slider — tier0 sheds ~65% of burst
     // particles, Best (tier 4) is byte-identical. Sampled ONCE per burst.
     const fxq = CBZ.qScale ? CBZ.qScale(0.35, 1) : 1;
+    // (opts.bare: city/crashburst.js throws the glass, the plastic and the dust of the two cars themselves)
+    if (opts.bare) { const a0 = catastrophic ? PURE.shakeAtten(camDist(x, floorAt(x, z) + 0.7, z), 24) : 0; if (CBZ.shake && a0 > 0.03) CBZ.shake(1.6 * a0); return; }
     // hot orange impact sparks (additive) that shoot out fast and die quick
     pointBurst(x, z, Math.max(1, Math.round((catastrophic ? 58 : (hard ? 38 : 12)) * fxq)), 0xff9a38, catastrophic ? 0.19 : 0.13, 2 + speed * 0.2, catastrophic ? 0.7 : 0.48, false);
     // a tight WHITE-hot spark spray at the contact point (metal grinding)
@@ -907,17 +909,7 @@
       if (catastrophic) {
         const cAtt = PURE.shakeAtten(camDist(x, floorAt(x, z) + 0.7, z), 24);
         if (CBZ.shake && cAtt > 0.03) CBZ.shake(1.6 * cAtt);
-        // a clutch of small lingering flames + a thin smoke wisp so a wrecked car
-        // looks like it's actually cooking, not just sparking for a frame.
-        // LIFETIME STRETCHED (was 1.1-2.0s): the flame core lingers a couple of
-        // seconds now, same fix as the bigger explosion fireballs above.
-        for (let i = 0; i < 5; i++) {
-          const a = rng() * 6.2832, rr = rng() * 1.1;
-          spawnPuff(x + Math.cos(a) * rr, 0.45, z + Math.sin(a) * rr,
-            { additive: true, base: 0.4, pop: 1.6 + rng() * 0.9, life: 2.2 + rng() * 1.4,
-              maxOp: 0.85, spin: (rng() - 0.5) * 2, vy: 0.5 + rng() * 0.7,
-              delay: rng() * 0.2 });
-        }
+        // (no flames: a wreck burns when its petrol has found a spark, city/carfluids.js, and then it is a real fire)
         for (let i = 0; i < 4; i++) {
           const a = rng() * 6.2832, dr = 0.3 + rng() * 0.5;
           spawnPuff(x + (rng() - 0.5) * 1.2, 0.9 + rng() * 0.5, z + (rng() - 0.5) * 1.2,

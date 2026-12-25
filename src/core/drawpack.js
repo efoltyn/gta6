@@ -953,7 +953,8 @@
       if (P.end + n <= PAGE_MAX) { const at = P.end; if (P.end + n > P.cap) growPage(P, P.end + n); P.end += n; return [P, at]; }
     }
     const g = new THREE.BufferGeometry(), m = kind.mat(m0), mesh = new THREE.Mesh(g, m), P = { key: key, kind: kind, mesh: mesh, g: g, cap: 0, end: n, holes: [], parts: new Set(), i: null, k: 0, epoch: -1, dirty: false, fat: 0, box: new THREE.Box3(), last: V.frame };
-    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); mesh.name = "what stands still"; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.raycast = function () {}; mesh.castShadow = false; mesh.receiveShadow = key.charAt(key.length - 1) === "s"; mesh.userData.packPage = P; mesh.userData.dynamic = true;
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); g.boundingBox = P.box; mesh.name = "what stands still";      // (its box is kept as things join: whoever goes through the scene must not measure corners that are on the card alone)
+    mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.raycast = function () {}; mesh.castShadow = false; mesh.receiveShadow = key.charAt(key.length - 1) === "s"; mesh.userData.packPage = P; mesh.userData.dynamic = true;
     growPage(P, n); L.push(P); PG.all.push(P); CBZ.scene.add(mesh); return [P, 0];
   }
   /* A SHEET LIES ON THE CARD AND NOWHERE ELSE. Its corners were kept here as well, a megabyte and a half a sheet, only to be written on

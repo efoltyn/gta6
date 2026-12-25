@@ -232,7 +232,8 @@
     const M = G.mix, d = M.duty; let c = 0, any = 0, t1 = 9, t2 = 9;
     for (let k = 0; k < 2; k++) { const p = frac(G.phase + M.off[k ? b : a]); if (p < d) { any = 1; c += sin(PI * p / d); } else { t1 = min(t1, p - d); t2 = min(t2, 1 - p); } }
     if (any) { c = min(1, c); return walk * Av * c - (1 - walk) * Ac * c; }
-    return .5 * G0 * (t1 / max(.3, f)) * (t2 / max(.3, f)) / sc;
+    // (never longer off the ground than a real one, also when it stops out of a gallop and the beat is slow for a moment)
+    const T = (1 - d) / max(.3, f), q = T > .26 ? .26 / T : 1; return .5 * G0 * (t1 / max(.3, f)) * (t2 / max(.3, f)) * q * q / sc;
   }
   const _g = {}; let gFn = null, gS = 1, gY = 0;
   _g.f = function (x, z) { const y = gFn(x * gS, z * gS); return y == null || !isFinite(y) ? null : y / gS; };
@@ -243,9 +244,9 @@
     dt = clamp(dt, 1e-4, .1);
     const gx = c.x / sc, gz = c.z / sc, W = D.withers;
     if (st.px == null || hypot(gx - st.px, gz - st.pz) > 3 * W + 14 * dt / sc) { st.px = gx; st.pz = gz; st.ph = h; st.v = 0; st.turn = 0; gFn = c.ground; gS = sc; gY = c.y; CBZ.quadGait.reset(G, gx, gz, h, c.ground ? _g.f : null, c.y / sc); }
-    const dx = gx - st.px, dz = gz - st.pz, dh = wrap(h - st.ph), hm = st.ph + dh / 2, vm = (dx * cos(hm) + dz * sin(hm)) / dt;
+    const dx = gx - st.px, dz = gz - st.pz, dh = wrap(h - st.ph), hm = st.ph + dh / 2, vm = (dx * cos(hm) + dz * sin(hm)) / dt, vs = (dz * cos(hm) - dx * sin(hm)) / dt;
     st.px = gx; st.pz = gz; st.ph = h;
-    st.v = ease(st.v, vm, 14, dt); st.turn = ease(st.turn, dh / dt, 10, dt);
+    st.v = ease(st.v, vm, 14, dt); G.vl = ease(G.vl || 0, vs, 12, dt); st.turn = ease(st.turn, dh / dt, 10, dt);
     const v = abs(st.v) < 1e-3 ? 0 : st.v, av = abs(v);
 
     // ---- lying: what is asked for, and in which order his kind goes down and comes up
@@ -262,7 +263,7 @@
       CBZ.quadGait.step(G, dt, vm * .5 + v * .5, st.turn, gx, gz, h, c.ground ? _g.f : null, c.y / sc);
     } else st.lay = true;
     const M = G.mix, f = M.f || 1, ph = G.phase, walk = M.w[0], fast = G.gait != null ? 1 - walk : 0;
-    const mv = st.mv = ease(st.mv || 0, av > G.T.vMove ? 1 : 0, 7, dt), run = M.w[M.w.length - 1] * mv * (GAITS[D.gait].length > 1 && D.gait !== "elephant" ? 1 : 0);
+    const mv = st.mv = ease(st.mv || 0, av > G.T.vMove || abs(G.vl) > G.T.vMove * 2 ? 1 : 0, 7, dt), run = M.w[M.w.length - 1] * mv * (GAITS[D.gait].length > 1 && D.gait !== "elephant" ? 1 : 0);
 
     // ---- the trunk over them
     const hL = D.legLen, Av = .022 * hL * mv * (D.gait === "elephant" ? .5 : 1), Ac = .03 * hL * mv;
@@ -281,11 +282,12 @@
     // a head down to the ground draws the forehand after it when the neck is short of it
     const gr = st.gr, dk = c.drink ? D.drink : D.graze, drop = dk.drop * gr;
     const Lb = D.j[B.n0][0] - D.j[B.pelvis][0], cr = st.crouch * .16 * W;
-    let yF = uF + st.gF - drop - cr - .03 * W * run, yH = uH + st.gH - cr * .8 - .02 * W * run;
+    let yF = uF + st.gF - drop - cr - .03 * W * run - .2 * W * (st.bow = ease(st.bow || 0, c.bow || 0, 10, dt)), yH = uH + st.gH - cr * .8 - .02 * W * run;
+    if (c.kick) yH += .13 * W * sin(PI * clamp(c.kick, 0, 1));                    // (the croup goes up with the heels)
     // lying: the trunk goes down on its breast
     const LY = lyingAt(D); yF = lerp(yF, LY.F + st.gF, lF); yH = lerp(yH, LY.H + st.gH, lH);
     // legs that would not reach pull the trunk down
-    if (lk < .5 && mv + abs(yF - yH) > .01) { const need = reach(rig, st, yF, yH); st.pull = ease(st.pull || 0, need, need > (st.pull || 0) ? 14 : 1.2, dt); yF -= st.pull; yH -= st.pull; } else st.pull = ease(st.pull || 0, 0, 8, dt);
+    if (lk < .5 && (mv + abs(yF - yH) > .01 || st.pull > .002)) { const need = reach(rig, st, yF, yH); st.pull = ease(st.pull || 0, need, need > (st.pull || 0) ? 14 : 1.2, dt); yF -= st.pull; yH -= st.pull; } else { st.pull = ease(st.pull || 0, 0, 8, dt); yF -= st.pull; yH -= st.pull; }
     const pitch = atan2(yF - yH, Lb), rear = st.rear;
     st.lean = ease(st.lean, clamp(Math.atan(v * sc * st.turn / G0), -.42, .42) * mv, 8, dt);
     const roll = st.lean + .03 * sway * shp + .02 * st.shift * (1 - lk) + st.shake * 1 + .1 * st.fl * st.flS, bendY = clamp(-st.turn * .16, -.32, .32) * (1 - lk);
@@ -295,9 +297,11 @@
     let px = J[B.pelvis][0] + .05 * W * flex, py = J[B.pelvis][1] + yH, pr = pitch + flex * .85 + ra;
     if (ra > .001) { const ox = J[B.pelvis][0] - hipX, oy = J[B.pelvis][1] - hipY; px = hipX - .16 * W * rear + ox * cos(ra) - oy * sin(ra); py = hipY + yH - .1 * W * rear + ox * sin(ra) + oy * cos(ra); }
     const br = breathe(st, D, dt, av, c);
+    const SW = c.swat, wA = SW ? ss(0, .3, SW.k) * (1 - ss(.36, .5, SW.k)) : 0, wB = SW ? ss(.36, .52, SW.k) * (1 - ss(.62, 1, SW.k)) : 0, tw = SW ? SW.s * (.26 * wB - .17 * wA) : 0, tr = SW ? SW.s * (.1 * wB - .16 * wA) : 0;
+    if (SW) { px += (.07 * wB - .06 * wA) * W; py -= .035 * W * wA; pr += .1 * wA - .03 * wB; }
     rot(M0, yawP - bendY * .5, pr, roll * .85); put(rig.bones[B.pelvis], M0, px, py, pz);
-    bend(rig, B.loin, B.pelvis, bendY * .55 - yawP, -flex * .75, roll * .05);
-    bend(rig, B.chest, B.loin, bendY * .45 - yawP * .8, -flex * .75, roll * .1 - .025 * sway * shp);
+    bend(rig, B.loin, B.pelvis, bendY * .55 - yawP + tw * .4, -flex * .75, roll * .05 + tr * .4);
+    bend(rig, B.chest, B.loin, bendY * .45 - yawP * .8 + tw * .6, -flex * .75, roll * .1 - .025 * sway * shp + tr * .6);
     // the ribs with each breath (the chest bone's sides and depth), and what the belly holds
     { const e = rig.bones[B.chest].matrixWorld.elements, l = rig.bones[B.loin].matrixWorld.elements, k = 1 + br * .022, bl = (rig.belly || 1) * (1 + br * .012); for (let i = 8; i < 11; i++) { e[i] *= k; l[i] *= bl; } }
 
@@ -344,6 +348,7 @@
       if (foot < 0 && !F.sw) ty += sin(-foot) * D.toe;
       // the forehand off the ground (rearing): the fore feet hang
       if (fr && k.rear > .02) { const w = ss(0, .35, k.rear), P = c.paw && (c.paw === q.s || c.paw === 2) ? 1 : 0, wx = q.J[0] + (.18 + .3 * P * sin((c.pawT || 0) * PI)) * D.W, wy = (.42 + .3 * k.rear + .15 * P) * D.W + (P ? -.35 * D.W * ss(.5, 1, c.pawT || 0) : 0) + (i ? .05 : 0) * D.W; tx = lerp(tx, wx, w); ty = lerp(ty, wy, w); u = lerp(u, .5, w); foot = lerp(foot, -.9, w); }
+      if (c.swat && fr && q.s === c.swat.s) { const K = c.swat.k, w = ss(0, .16, K) * (1 - ss(.66, .96, K)), g1 = ss(.34, .52, K), lo = c.swat.low || 0, ax = q.J[0] + lerp(-.02, .5, g1) * D.W, ay = lerp(.42, lerp(.4, .03, lo), g1) * D.W, az = q.s * lerp(.46, -.2 + .25 * lo, g1) * D.W; tx = lerp(tx, ax, w); ty = lerp(ty, ay, w); tz = lerp(tz, az, w); u = lerp(u, .45 * (1 - .6 * g1), w); foot = lerp(foot, lerp(-1.1, -.2, g1), w); }
       if (c.kick && !fr) { const w = sin(PI * clamp(c.kick, 0, 1)), wd = ss(0, .35, c.kick); tx = lerp(tx, q.J[0] - q.max * (.35 + .55 * wd), w); ty = lerp(ty, .55 * D.legLen, w); foot = lerp(foot, -1.1, w); }
       let jx, jy, jz, leanA = 0;
       if (fr) {
@@ -442,9 +447,11 @@
     if (c.toss) { n0 += .5 * c.toss; }
     if (c.reachDown) n0 -= c.reachDown;
     const y = st.look, W0 = .34, W1 = .26, W2 = .2;
-    bend(rig, B.n0, B.chest, y * W0 - k.roll * 0, n0, -k.roll * .5);
-    bend(rig, B.n1, B.n0, y * W1, n1, 0);
-    bend(rig, B.n2, B.n1, y * W2, n2, 0);
+    const mt = c.mouthTo, mK = st.mK = ease(st.mK || 0, mt ? 1 : 0, 14, dt); if (!mt) { st.mP = ease(st.mP || 0, 0, 5, dt); st.mY = ease(st.mY || 0, 0, 5, dt); }
+    const aP = mK * (st.mP || 0), aY = mK * (st.mY || 0) + (c.shakeY || 0);
+    bend(rig, B.n0, B.chest, y * W0 + aY * .4, n0 + aP * .45, -k.roll * .5);
+    bend(rig, B.n1, B.n0, y * W1 + aY * .3, n1 + aP * .3, 0);
+    bend(rig, B.n2, B.n1, y * W2 + aY * .3, n2 + aP * .25, 0);
     // the head: level with the world whatever the neck does, down to the grass, the poll tips when he tucks
     const sum = n0 + n1 + n2 + k.pitch;
     let hp = -sum * (1 - gr) * .82 - gr * (P.head + sum) + st.lookP * (1 - gr) + .1 * st.up - .7 * st.gore * (D.goreHead == null ? 1 : D.goreHead) + (c.toss || 0) * .6 - nod * .4 - (c.headP || 0);
@@ -452,6 +459,10 @@
     if (gr > .9 && !c.drink) { st.bite += dt * 7; hp += .05 * sin(st.bite) * (sin(st.bite * .23) > -.2 ? 1 : .15); }
     const shk = st.shakeH || 0;
     bend(rig, B.head, B.n2, y * .2 + shk * .2 + (c.headYaw || 0), hp, shk + .25 * y * st.sleep);
+    if (mt) {                                                                     // (seen from the root of the neck: how far the teeth are off it, taken back a part a frame)
+      const b0 = rig.bones[B.n0].matrixWorld.elements, ch = cos(k.h), sh = sin(k.h), dx = (mt.x - c.x) / k.sc, dz = (mt.z - c.z) / k.sc, tx = ch * dx + sh * dz - b0[12], tz = ch * dz - sh * dx - b0[14], ty = (mt.y - c.y) / k.sc - b0[13]; carry(rig, B.head, D.head.mouth, P3); const mx = P3[0] - b0[12], my = P3[1] - b0[13], mz = P3[2] - b0[14], q = 1 - Math.exp(-22 * dt);
+      st.mP = clamp((st.mP || 0) + (atan2(ty, hypot(tx, tz)) - atan2(my, hypot(mx, mz))) * q, -1.9, 1.1); st.mY = clamp((st.mY || 0) - wrap(atan2(tz, tx) - atan2(mz, mx)) * q, -1.5, 1.5);
+    }
     if (rig.headK > 1) { const e = rig.bones[B.head].matrixWorld.elements; for (let i = 0; i < 11; i++) if ((i & 3) !== 3) e[i] *= rig.headK; }
     // the jaw: chewing goes round (sideways), a cud for minutes; a gape
     const chewing = (gr > .9 && !c.drink) || (D.cud && (st.lF > .9 || (st.stood > 3 && k.mv < .1 && st.cud))) || (c.graze && st.gUp);
@@ -528,6 +539,7 @@
     const w = ss(0, .42, p), hit = ss(.38, .52, p), off = ss(.6, 1, p), e = w * (1 - off);
     if (style === "gore" || style === "ram") { c.gore = w * (1 - hit * .75) * (1 - off); c.toss = hit * (1 - off) * (style === "ram" ? .3 : 1); }
     else if (style === "stomp") { c.rear = w * (1 - hit); c.paw = 2; c.pawT = hit; c.angry = 1; }
+    else if (style === "maul" && (D.gait === "bear" || D.gait === "ape")) { c.swat = { k: p * .98, s: (st.sws || 1) > 0 ? 1 : -1, low: 0 }; c.rear = .22 * w * (1 - hit); c.gape = .6 * e; c.angry = 1; }      // (a blow with the paw, at a man too)
     else if (style === "maul") { c.rear = .62 * w * (1 - .6 * hit) * (1 - off); c.paw = (st.sws || 1) > 0 ? 1 : -1; c.pawT = ss(.2, .6, p); c.gape = e; }
     else if (style === "pounce") { c.crouch = w * (1 - hit); c.rear = .4 * hit * (1 - off); c.paw = 2; c.pawT = ss(.35, .7, p); c.gape = hit * (1 - off); }
     else if (style && style.slice(0, 3) === "ape") {
@@ -547,9 +559,10 @@
       rig.mesh.scale.y = rig.mesh.scale.z = k;
     }
     level(rig, a, dt);
-    if (a.dead) { if (!rig.fall) corpse(a, rig, dt); return true; }
-    if (rig.fall) { rig.fall = null; g.rotation.order = "XYZ"; }
-    if (rig.limp) stand(rig);
+    if (a.dead) { rig.up = null; if (!rig.fall) corpse(a, rig, dt); return true; }
+    if (a._down > 0) { if (!rig.fall) die(a, a._downO || null); return true; }            // (knocked over: the fall below has him)
+    if (rig.fall) rise(rig, g, st);
+    else if (rig.limp) stand(rig);
     const LG = a._landGrip; if (LG && LG.on && !LG.now) return true;                      // (the seize moves him first, then asks)
     if (g.visible === false) { st.px = null; return true; }
     // a way off he is posed every second or third step
@@ -577,6 +590,8 @@
     c.lie = a._rest && s === "idle" ? 1 : a.tamed && (a._sitK || 0) > .5 ? D.lie === "cat" ? 2 : 0 : 0; c.hurry = scared || hot;
     st.sleep = ease(st.sleep, a._rest && a._rest > 1 && st.lF > .97 && c.alert < .3 ? 1 : 0, c.alert > .5 ? 5 : .7, dt);
     if (st.sleep > .4 || c.lie) c.graze = false;
+    const UP = rig.up; if (UP) { UP.t += dt / .62; const e = 1 - ss(0, .8, UP.t); g.rotation.x = UP.r * e; g.rotation.z = UP.p * e; rig.mesh.position.set(UP.x * e, UP.y * e, UP.z * e); c.lie = UP.t < .55 ? 1 : 0; c.hurry = true; if (UP.t >= 1.3) { rig.up = null; g.rotation.x = g.rotation.z = 0; g.rotation.order = "XYZ"; rig.mesh.position.set(0, 0, 0); } }
+    c.swat = null; c.mouthTo = null; c.shakeY = 0; c.bow = 0; if (a._afp && CBZ.animalFight) CBZ.animalFight.beast(a, c, st);      // (two animals at each other: city/animal_fight.js)
     // ---- a blow, a hold
     const k = a._atkAnim; if (k != null && k >= 0 && k <= 1) strike(c, st, a._atkStyle, k, D);
     const HP = a._posed; if (HP && HP.k > 0) {
@@ -623,7 +638,8 @@
     const cam = CBZ.camera; if (!cam || !cam.matrixWorld) return;
     const e = cam.matrixWorld.elements, p = a.group.position, d = hypot(e[12] - p.x, e[13] - p.y, e[14] - p.z) * (cam.zoom > 1 ? 1 / cam.zoom : 1) * ((cam.fov || 60) / 60), D = 14 + 17 * Math.pow(rig.D.withers, .8) * (a.group.scale.x || 1) * rig.mesh.scale.x;
     const want = d > D * (rig.lod ? .92 : 1.08) ? 1 : 0;
-    if (want !== rig.lod) { rig.lod = want; rig.mesh.geometry = want ? CBZ.beastKit.far(rig.T) : rig.T.geo[0]; }
+    if (want && !rig.lod && !rig.T.geo[1] && CBZ.inPieces) { const T = rig.T; if (!T.farAsked) { T.farAsked = true; CBZ.inPieces((function* () { CBZ.beastKit.far(T); })(), { name: "a beast's far shell" }); } }      // (the first time: between two steps)
+    else if (want !== rig.lod) { rig.lod = want; rig.mesh.geometry = want ? CBZ.beastKit.far(rig.T) : rig.T.geo[0]; }
     if (rig.u) rig.u.far = d > 120 ? 3 : d > 60 ? 2 : 1;
   }
 
@@ -666,7 +682,7 @@
     const g = a.group, m = rig.mesh, F = CBZ.floorAt, L = touch(rig.T); g.updateMatrixWorld(true); const e = m.matrixWorld.elements; let lo = 1e9;
     for (let i = 0; i < L.length; i++) { carry(rig, L[i][0], L[i][1], P3); const x = e[0] * P3[0] + e[4] * P3[1] + e[8] * P3[2] + e[12], y = e[1] * P3[0] + e[5] * P3[1] + e[9] * P3[2] + e[13], z = e[2] * P3[0] + e[6] * P3[1] + e[10] * P3[2] + e[14], f = F ? F(x, z) : 0, h = y - (isFinite(f) ? f : 0); if (h < lo) lo = h; }
     // nothing holds him any more: legs and head sink to the ground on the side he lies on
-    if (!a._deathPhys && (!rig.fall || rig.fall.rest) && !(rig.fall && rig.fall.pin) && e[5] < .8 * m.matrixWorld.getMaxScaleOnAxis()) {
+    if (a.dead && !a._deathPhys && (!rig.fall || rig.fall.rest) && !(rig.fall && rig.fall.pin) && e[5] < .8 * m.matrixWorld.getMaxScaleOnAxis()) {
       const D = rig.D, k = m.matrixWorld.getMaxScaleOnAxis(), dx = -e[1] / k, dy = -e[5] / k, dz = -e[9] / k, W = D.W * k; let any = false;
       const over = function () { const x = e[0] * P3[0] + e[4] * P3[1] + e[8] * P3[2] + e[12], y = e[1] * P3[0] + e[5] * P3[1] + e[9] * P3[2] + e[13], z = e[2] * P3[0] + e[6] * P3[1] + e[10] * P3[2] + e[14], f = F ? F(x, z) : 0; return y - (isFinite(f) ? f : 0); };
       for (let i = 0; i < 4; i++) { const q = rig.pts[i]; carry(rig, D.legs[i].ids[D.legs[i].ids.length - 1], [D.legs[i].px, .02 * D.W, D.legs[i].z], P3); const h = over(); if (h > (D.feet === "hoof" || D.feet === "cloven" ? .065 : .14) * W && (rig.sunk[i] || 0) < .55 * D.W) { const n = min(h / k, .025 * D.W); rig.sunk[i] = (rig.sunk[i] || 0) + n; legTo(rig, i, q[0] + dx * n, q[1] + dy * n, q[2] + dz * n); any = true; } }
@@ -677,6 +693,8 @@
     if (abs(d) > .004) { _q.copy(g.quaternion).invert(); _v.set(0, d / (g.scale.x || 1), 0).applyQuaternion(_q); m.position.add(_v); rig.settle = 0; } else rig.settle = (rig.settle || 0) + .03;
   }
   const _q = new THREE.Quaternion(), _v = new THREE.Vector3();
+  // from his side onto his breast, and up from there
+  function rise(rig, g, st) { const r = g.rotation.x, m = rig.mesh.position, L = lyingAt(rig.D); rig.up = { t: 0, r: Math.atan2(sin(r), cos(r)), p: g.rotation.z, x: m.x, y: m.y - (L.F + L.H) / 2 * rig.mesh.scale.x, z: m.z }; rig.fall = null; rig.limp = false; st.px = null; st.lF = st.lH = 1; st.lay = true; }
   function stand(rig) { rig.limp = false; rig.mesh.position.set(0, 0, 0); rig.st.px = null; }
   /* THE FALL (systems/quadruped_ragdoll.js hands every beast's death here). The
      legs give way under him, first those nearest the hit; he goes over his feet
@@ -686,6 +704,7 @@
   const FALLING = [];
   function die(a, o) {
     const g = a.group, rig = g && g.userData.beast; if (!rig || !g.parent) return false;
+    if (rig.fall && rig.limp && abs(rig.fall.r) > .9) { rig.settle = 0; if (FALLING.indexOf(rig) < 0) FALLING.push(rig); return true; }      // (killed where he lies)
     const st = rig.st || state(rig), D = rig.D, k = g.scale.x * rig.mesh.scale.x, h = a.faceH == null ? (a.heading || 0) : a.faceH, d = o && o.dir, W = D.W * k;
     let dx = d ? +d.x || 0 : 0, dz = d ? +d.z || 0 : 0; const dl = hypot(dx, dz), imp = clamp(o && o.imp || 6, 1, 30), m = Math.pow(max(.4, k * k * k * D.kg / 60), .4); if (dl > .01) { dx /= dl; dz /= dl; }
     const ch = cos(h), sh = sin(h), lat = -sh * dx + ch * dz, P = o && o.point; let side = lat > .12 ? 1 : lat < -.12 ? -1 : 0;
@@ -723,11 +742,13 @@
     const yF = -.3 * D.legLen * dF * out, yH = -.26 * D.legLen * dH * out, pt = atan2(yF - yH, J[B.n0][0] - J[B.pelvis][0]);
     rot(M0, 0, pt, 0); put(rig.bones[B.pelvis], M0, J[B.pelvis][0], J[B.pelvis][1] + yH, 0); bend(rig, B.loin, B.pelvis, .05 * F.side, 0, 0); bend(rig, B.chest, B.loin, .05 * F.side, 0, 0);
     // the head goes last: it trails the shoulders and meets the ground
-    F.neck = ease(F.neck, -F.side * (.15 + .75 * u), 5, dt); const np = lerp(-.3 * dF, -.25, u); neckTo(rig, np, F.neck);
+    // (alive he kicks, in bursts, and has his head up)
+    const A = F.a.dead ? 0 : u, kp = A ? A * (.55 + .7 * max(0, sin(t * 2.3 + F.h))) : 0, kf = t * TAU * 2.1;
+    F.neck = ease(F.neck, -F.side * (.15 + .75 * u) * (1 - .9 * A) + A * F.side * .5, 7, dt); const np = lerp(-.3 * dF, -.25, u) + A * (.12 + .1 * sin(kf * .5)); neckTo(rig, np, F.neck);
     for (let i = 0; i < 4; i++) bend(rig, B.t0 + i, i ? B.t0 + i - 1 : B.pelvis, .08 * F.side, .1, 0);
     for (let i = 0; i < 4; i++) {
       const L = D.legs[i], fr = i < 2, sp = (fr ? .16 : -.12) * W * (i % 2 ? 1.25 : .7), under = L.s === F.side ? 0 : 1;
-      legTo(rig, i, lerp(L.px + (F.side * L.s) * .04 * W * dF, L.px + sp, u), lerp(0, (.05 + .07 * under) * W, u), L.z * lerp(1.15, .9, u));
+      legTo(rig, i, lerp(L.px + (F.side * L.s) * .04 * W * dF, L.px + sp, u) + kp * .3 * W * sin(kf + (fr ? 0 : 1.9) + (i % 2) * 2.6), lerp(0, (.05 + .07 * under) * W, u) + kp * .16 * W * (.5 + .5 * sin(kf + 1.4 + (fr ? 0 : 1.9) + (i % 2) * 2.6)), L.z * lerp(1.15, .9, u));
     }
   }
   const _w = new THREE.Vector3();
@@ -735,8 +756,9 @@
   function deadStep(dt) {
     for (let i = FALLING.length - 1; i >= 0; i--) {
       const r = FALLING[i], F = r.fall, a = F && F.a;
-      if (!F || !a.dead || !a.group || !a.group.parent || a.group.userData.beast !== r) { if (F && a && !a.dead) { r.fall = null; stand(r); } FALLING.splice(i, 1); continue; }
+      if (!F || !(a.dead || a._down > 0) || !a.group || !a.group.parent || a.group.userData.beast !== r) { FALLING.splice(i, 1); continue; }      // (alive again: actor() gets him up)
       if (!F.rest || F.pin) { fallStep(r, min(.05, dt)); r.touchT = 0; r.settle = 0; }
+      if (!a.dead) { if (F.rest) { F.t += dt; body(r, F, 1, dt); } r.touchT = 0; r.settle = 0; }
       corpse(a, r, dt); if (F.rest && !F.pin && r.settle > 1.5) FALLING.splice(i, 1);
     }
   }

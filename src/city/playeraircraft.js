@@ -135,7 +135,7 @@
   // and otherwise damage the airframe so a rough arrival still has consequence.
   function touchdownRisk(sink, pitch) {
     sink = Math.max(0, sink || 0); pitch = pitch || 0;
-    const sinkSeverity = Math.max(0, Math.min(1, (sink - 6) / 16));
+    const sinkSeverity = Math.max(0, Math.min(1, (sink - 6) / 10));
     const noseSeverity = Math.max(0, Math.min(1, (-pitch - 0.30) / 0.70));
     const severity = Math.max(sinkSeverity, noseSeverity);
     return {
@@ -2357,11 +2357,13 @@
     return best;
   }
 
+  function trafficRec(t) { const r = t._airRec || (t._airRec = { kind: t.kind === "heli" ? "heli" : "plane", traffic: t, modelYawOffset: 0, taken: false }); r.group = t.grp; r.pos = t.grp && t.grp.position; r.destroyed = !!t.downed || !t.grp || !t.grp.visible; r.aircraftDims = t.grp && t.grp.userData.aircraftDims || null; return r; }
   function sweepAircraft(craft, from, to, dims, best) {
-    const list = CBZ.cityMilitaryVehicles || [];
+    // (the light aeroplanes and helicopters of the traffic are as solid as the rest: one flew through them)
+    const fleet = CBZ.cityAirTrafficList ? CBZ.cityAirTrafficList() : [], base = CBZ.cityMilitaryVehicles || [], list = fleet.length ? base.concat(fleet.map(trafficRec)) : base;
     for (let i = 0; i < list.length; i++) {
       const rec = list[i];
-      if (!rec || rec === craft.sourceRec || rec.destroyed || !rec.group || !rec.group.parent ||
+      if (!rec || rec === craft._met || rec === craft.sourceRec || rec.destroyed || !rec.group || !rec.group.parent ||
           (rec.kind !== "plane" && rec.kind !== "heli") || (rec.taken && !rec._aiActive)) continue;
       const od = recordAirframeDims(rec), op = rec.pos || rec.group.position;
       const opx = rec._airSweepX == null ? op.x : rec._airSweepX;
@@ -2447,6 +2449,44 @@
       part: h.part, building: !!h.collider, aircraft: !!h.otherRec, otherRec: h.otherRec || null, collider: h.collider || null } : null;
   };
 
+  /* TWO IN THE AIR. A tenth of a second, and each goes on with what it has left and its own speed (Gol 1907: the smaller one
+     landed, the other had lost half a wing). What touched is what comes off. The light one that meets a heavy one nose first is
+     gone; one that is only clipped flies on, hurt. No fireball unless a tank is torn (city/airfire.js air). */
+  function airMeet(craft, impact, speed) {
+    const O = impact.otherRec, B = CBZ.airBreak, dm = airframeDims(craft), od = recordAirframeDims(O), wgt = function (d, heli) { return d.length * d.span * d.height * (heli ? 0.4 : 1) * (d.length > 24 ? 4.8 : d.length > 12 ? 14 : 4.5); }, m = wgt(dm, craft.kind === "heli"), mo = wgt(od, O.kind === "heli"), k = mo / (m + mo), at = { x: impact.x, y: impact.y, z: impact.z };
+    craft._met = O; const other = B.sectionAt ? B.sectionAt(O.group, at, O.modelYawOffset) : "wingL", hard = speed * Math.sqrt(m / (m + mo)) > 11;
+    const v0 = { x: craft.vx || 0, y: craft.vy || 0, z: craft.vz || 0 };
+    if (CBZ.airFire) CBZ.airFire.air({ x: at.x, y: at.y, z: at.z, vx: v0.x * 0.5, vy: v0.y * 0.5, vz: v0.z * 0.5, tank: /wing/.test(other) && mo > 8000 && hard, R: Math.min(20, 5 + Math.cbrt(mo) * 0.35), k: Math.min(1.5, 0.45 + Math.cbrt(Math.min(m, mo)) / 40), small: Math.max(m, mo) < 6000 });
+    // the other one
+    if (hard) {
+      if (O.traffic && CBZ.cityAirTrafficMeet) CBZ.cityAirTrafficMeet(O.traffic, other);
+      else if (O.civilian && CBZ.cityDamageCivilAircraft) { O._struck = other; try { CBZ.cityDamageCivilAircraft(O, 9999, at, { byPlayer: true, collision: true }); } catch (e) {} }
+      else if (CBZ.cityAircraftCollisionImpact) { try { CBZ.cityAircraftCollisionImpact(O, 9999, at); } catch (e) {} }
+    } else B.hit(O.group, { frac: 0.25, x: at.x, y: at.y, z: at.z, yaw: O.modelYawOffset });
+    // yours: slowed by what it met, turned by where it was met
+    const part = impact.part || "nose", wing = part === "left-wing" ? "wingR" : part === "right-wing" ? "wingL" : null, s = wing === "wingL" ? -1 : 1, slow = 1 - 0.45 * k; craft.vx *= slow; craft.vz *= slow; craft.vy = (craft.vy || 0) * slow; craft.airspeed = (craft.airspeed || speed) * slow;
+    if (CBZ.shake) CBZ.shake(1.3); if (CBZ.sfx) { try { CBZ.sfx("crash", { volume: 1.2 }); } catch (e) {} }
+    if (hard && k > 0.7 && !wing && part !== "tail") { crashCraft(craft, at); return true; }          // nose first into something five times its weight
+    if (hard && k > 0.22) {
+      craft.hp = Math.min(craft.hp, craft.maxHp * 0.12); B.wound(craft, 0.4, at.x, at.z);
+      if (!craft.lost) { if (craft.kind === "heli") { B.shed(craft.group, "tail", v0, craft.modelYawOffset); craft.lost = { kind: "boom", s: 1, t: 0 }; } else if (part === "tail") { B.shed(craft.group, "tail", v0, craft.modelYawOffset); craft.lost = { kind: "tail", s: s, t: 0 }; } else { const w = wing || (Math.random() < 0.5 ? "wingL" : "wingR"); B.shed(craft.group, w, v0, craft.modelYawOffset); craft.lost = { kind: "wing", s: w === "wingL" ? -1 : 1, t: 0 }; } }
+    } else { damageCraft(craft, craft.maxHp * 0.4, at.x, at.z); craft.roll = (craft.roll || 0) + s * 0.5; }
+    return false;
+  }
+  /* WHERE THE WHEELS CAN ROLL. The runway and its field, a road, the streets. Past that it is earth: a light aeroplane lands
+     on it, a jet or an airliner sinks to its axles, slows hard, and at any speed its legs fold. */
+  function paved(x, z) {
+    for (const A of CBZ.airports || []) { const dx = x - A.x, dz = z - A.z; if (dx * dx + dz * dz > 6e6) continue; const c = Math.cos(A.yaw || 0), s = Math.sin(A.yaw || 0), lx = dx * c - dz * s, lz = dx * s + dz * c, L = A.runway.len / 2; if (Math.abs(lx) < L + 60 && Math.abs(lz) < (Math.abs(lx) > L - 40 ? 32 : 330)) return true; }
+    const F = CBZ.FRONTIER && CBZ.frontier; if (F && F.routes) { for (const r of F.routes) { const a = r[2] - r[0], b = r[3] - r[1], q = a * a + b * b || 1, t = Math.max(0, Math.min(1, ((x - r[0]) * a + (z - r[1]) * b) / q)); if (Math.hypot(x - r[0] - a * t, z - r[1] - b * t) < 11) return true; } return !!(F.townReach && F.places && F.places.some(function (p, i) { return Math.hypot(p[1] - x, p[2] - z) < 600 && F.townReach(i, x, z) < 4; })); }
+    const A = CBZ.city && CBZ.city.arena; if (A && A.roads) for (const r of A.roads) { const u = r.vertical ? x - r.x : z - r.z, w = r.vertical ? z - r.z : x - r.x; if (Math.abs(u) < (r.w || 12) / 2 + 3 && Math.abs(w) < (r.len || 0) / 2 + 6) return true; } return !!(CBZ._militaryBase && CBZ._militaryBase.center && Math.hypot(x - CBZ._militaryBase.center.x, z - CBZ._militaryBase.center.z) < 500);
+  }
+  function rolling(craft, dt) {                                             // true: her legs have gone
+    if (craft.kind === "heli" || airframeDims(craft).length < 12 || craft.slide || (craft.airspeed || 0) < 9) { craft._soft = 0; return false; } if ((craft._paveT = (craft._paveT || 0) - dt) <= 0) { craft._paveT = 0.15; craft._paved = craft._roof != null || paved(craft.pos.x, craft.pos.z); } if (craft._paved) { craft._soft = 0; return false; }
+    craft._soft = (craft._soft || 0) + dt; craft.airspeed = Math.max(0, craft.airspeed - 5.5 * dt); craft.roll = Math.sin(craft._soft * 19) * 0.02; if (CBZ.shake && (craft._softS = (craft._softS || 0) - dt) <= 0) { craft._softS = 0.12; CBZ.shake(0.28); if (CBZ.cityDustKick) { try { CBZ.cityDustKick(craft.pos.x, craft.pos.y - (craft.groundOffset || 0) + 0.2, craft.pos.z, 1.1); } catch (e) {} } }
+    return craft._soft > 0.7 && craft.airspeed > 24;
+  }
+  // a wing that comes down before the wheels do
+  function tipLow(craft) { if (craft.kind === "heli") return 0; const d = airframeDims(craft); return Math.max(0, Math.sin(Math.abs(craft.roll || 0)) * d.span * 0.48 - d.height * (d.length < 10 ? 0.75 : 0.37)); }
   function resolveAirframeImpact(craft, from, attempted, impact) {
     if (!impact) return false;
     const speed = Math.max(craft.speed || 0, Math.hypot(craft.vx || 0, craft.vy || 0, craft.vz || 0));
@@ -2456,6 +2496,7 @@
       from.z + (attempted.z - from.z) * rootT);
 
     const catastrophic = speed >= (craft.kind === "heli" ? 15 : (craft.airClass === "airliner" ? 17 : 20));
+    if (impact.otherRec && CBZ.airBreak && craft.pos.y - floorY(craft.pos.x, craft.pos.z) > 22) return airMeet(craft, impact, speed);
     if (impact.otherRec) {
       const damage = catastrophic ? 9999 : Math.max(18, speed * 3.2);
       if (impact.otherRec.civilian && CBZ.cityDamageCivilAircraft) {
@@ -2736,6 +2777,7 @@
     // a ditching is a splash, not a fireball: no strike, no blast, and the
     // impact tracker is told so (its safety net would price one regardless)
     if (water === "ditch" && AI && AI.spare) { try { AI.spare(craft); } catch (e) {} }
+    if (water === "ditch" && CBZ.airFire && craft.kind !== "heli") { const w = airframeDims(craft), h = Math.hypot(preVx, preVz) || 1; CBZ.airFire.water({ x: x, z: z, dx: preVx / h, dz: preVz / h, v: impactSpeed, sink: -preVy, span: w.span, cls: w.length > 24 ? "airliner" : w.length > 12 ? "jet" : "small", soft: true }); }
     if (water === "ditch" && CBZ.airBreak) { try { CBZ.airBreak.crash(craft.group, { x: x, y: y, z: z, vx: preVx, vy: preVy, vz: preVz, kind: "ditch", yaw: craft.modelYawOffset, byPlayer: true }); } catch (e) {} }
     if (water !== "ditch" && AI && CBZ.cityAircraftStrike) {
       try {
@@ -3060,7 +3102,8 @@
     const k = Math.max(0.55, 1 - n * (craft.airClass === "airliner" ? 0.02 : 0.09)); craft.vx *= k; craft.vz *= k; if (craft.airspeed) craft.airspeed *= k; craft.roll += (Math.random() - 0.5) * 0.35 * Math.min(2, n);
   }
   function integrateV2(craft, dt) {
-    const wasAir = !craft.onGround;
+    // (down is what the wheels say, not the last 0.3 m of air: a plane that came down at nineteen metres a second was "on the ground" one frame early and had simply landed)
+    const wasAir = craft.kind === "heli" ? !craft.onGround : !craft._down; if (wasAir && (craft.vy || 0) < 0 && !craft.onGround) craft._fallV = craft.vy;
     const sweepFrom = craft._sweepFrom || (craft._sweepFrom = new THREE.Vector3());
     const attempted = craft._sweepAttempt || (craft._sweepAttempt = new THREE.Vector3());
     sweepFrom.copy(craft.pos);
@@ -3084,8 +3127,9 @@
       ditchCraft(craft, -(craft.vy || 0));
       return;
     }
-    if (craft.pos.y < minY) {
-      const sink = -(craft.vy || 0);
+    if (craft.kind !== "heli" && craft.pos.y > minY + 1.2) craft._down = false;
+    if (craft.pos.y < minY || wasAir && craft.kind !== "heli" && craft.pos.y < minY + 0.3) {
+      const sink = Math.max(-(craft.vy || 0), wasAir && craft.kind !== "heli" ? -(craft._fallV || 0) : 0); craft._down = true; craft._fallV = 0;
       if (craft.kind === "heli") {
         // hard landing: flaring the collective near the deck is a real skill
         if (craft.lost || sink > 7.6) {      // (the skids fold)
@@ -3093,7 +3137,12 @@
         if (sink > FLARE_SINK * 1.6) damageCraft(craft, Math.min(60, (sink - FLARE_SINK) * 4));
       } else if (wasAir) {
         if (craft.lost) { crashCraft(craft); return; }
-        const td = touchdownRisk(sink, craft.pitch || 0);
+        // (transport gear is built for three metres a second and folds from six; a wing low at speed digs in and throws her round)
+        const lenG = craft.kind === "heli" ? 0 : airframeDims(craft).length, td = touchdownRisk(sink * (lenG > 24 ? 1.45 : lenG > 17 ? 1.25 : 1), craft.pitch || 0), tip = tipLow(craft);
+        if (tip > 0.05 && craft.speed > 22) {
+          const s = (craft.roll || 0) > 0 ? -1 : 1; if (CBZ.airBreak) CBZ.airBreak.wound(craft, 0.12, craft.pos.x, craft.pos.z);      // (roll + = the right wing, which is -X)
+          if (tip > 0.9 || sink > 7) { craft._tear = s; craft.pos.y = minY; crashCraft(craft); return; } craft.heading += s * 0.12; if (CBZ.shake) CBZ.shake(0.8); damageCraft(craft, 24 + tip * 60);
+        }
         craft.lastTouchdown = { sink, pitch: craft.pitch || 0, severity: td.severity, crashChance: td.chance };
         // (nothing left to let the wheels down with: she comes in on her belly whatever he does)
         if (craft.hp <= 0 || td.chance > 0 && touchdownRoll() < td.chance) { craft.pos.y = minY; if (!bellyOk(craft, sink) || !bellyLand(craft, sink)) crashCraft(craft); return; }
@@ -3105,6 +3154,9 @@
       if (craft.vy < 0) craft.vy = 0;
       craft.onGround = true;
     }
+    if (craft.onGround && rolling(craft, dt) && bellyOk(craft, 1) && bellyLand(craft, 2)) return;
+    // the machine that may be wanted in pieces is cut while it flies, a slice a frame (city/airbreak.js)
+    if (!craft.onGround && !craft._cutting && craft.speed > 22 && CBZ.airBreak) { craft._cutting = true; try { CBZ.airBreak.prep(craft.group, craft.modelYawOffset); } catch (e) {} }
     // she flew, and nothing is left to let the wheels down with: however softly he sets her down, it is on her belly
     if (craft.kind !== "heli") { if (craft.pos.y > minY + 4) craft._flew = true; else if (craft.pos.y < minY + 0.3 && craft._flew) { craft._flew = false; if (craft.hp <= 0 && craft.speed > 12 && bellyOk(craft, 0)) { craft.pos.y = minY; if (bellyLand(craft, Math.max(1, -(craft.vy || 0)))) return; } } }
     animateAirframe(craft, craft.pos.y - surfY, dt); if (craft.wnd && CBZ.airBreak) CBZ.airBreak.stopped(craft, dt);

@@ -4582,10 +4582,13 @@
     const att = (imp && imp.attacker && imp.attacker.pos) ? imp.attacker : null;
     const byPlayer = imp ? imp.byPlayer !== false : true;
     const offender = att && att !== CBZ.city.playerActor ? att : (byPlayer ? CBZ.city.playerActor : null);
-    CBZ.cityAlarm(ped.pos.x, ped.pos.z, 22, 1.4, offender);
+    // (off a roof, or under a car: there is nobody to run from, they stand still, look, and come to him: brain_city.js gather)
+    const mishap = (cause === "fell" || cause === "run over") && !!(CBZ.cityBrain && CBZ.cityBrain.gather);
+    if (mishap) CBZ.cityBrain.gather(ped.pos.x, ped.pos.z, ped, { y: ped.pos.y || 0 });
+    else CBZ.cityAlarm(ped.pos.x, ped.pos.z, 22, 1.4, offender);
     // a body drops → the street scatters. If this death was an EXPLOSION, flag it
     // so cityPanic clears the blast seat (even violent peds won't charge a bazooka).
-    if (CBZ.cityPanic) CBZ.cityPanic(ped.pos.x, ped.pos.z, cause === "explosion" ? 1.6 : 1.3, offender, cause === "explosion");
+    if (CBZ.cityPanic && !mishap) CBZ.cityPanic(ped.pos.x, ped.pos.z, cause === "explosion" ? 1.6 : 1.3, offender, cause === "explosion");
     // (the set's provoke for a member killed is gangs.js cityGangMemberDown's,
     // below, and only if one of them saw it)
     if (att && att !== CBZ.city.playerActor) {
@@ -10001,7 +10004,7 @@
       // a body that was on the phone and is not calling any more lets go
       // (whatever took the arms: a gun, a fall, a cuff, the end of the call)
       if (p.char && p.char._phoneHold && CBZ.human && CBZ.human.phoneHold &&
-          !(vis && p.enterT <= 0 && !p.dead && p.ko <= 0 && !p.armed && (p.reportState === "phone" || p.state === "film"))) {
+          !(vis && p.enterT <= 0 && !p.dead && p.ko <= 0 && !p.armed && (p.reportState === "phone" || p._onCall === true || p.state === "film"))) {
         CBZ.human.phoneHold.release(p.char, "r"); CBZ.human.phoneHold.release(p.char, "l");
       }
       if (vis && p.enterT <= 0 && !p.dead && p.ko <= 0 && !p._traversal &&
