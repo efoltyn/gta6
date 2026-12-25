@@ -1305,11 +1305,13 @@
     for (let i = 1; i < 4; i++) k.box(fx - (CW - 0.05) / 2 + (CW - 0.05) * i / 4, trayY + 0.03, fz, 0.003, 0.05, CD - 0.05, 0xa47e4a);
     k.box(fx, trayY + 0.03, fz, CW - 0.05, 0.05, 0.003, 0xa47e4a);
     if (CBZ.itemAsset) for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) {
-      const gm = CBZ.itemAsset("Grenade", null, { kind: "grenade" });
-      if (gm) k.absorb(gm, fx - (CW - 0.05) * 3 / 8 + i * (CW - 0.05) / 4, trayY + 0.005, fz + (j ? 1 : -1) * (CD - 0.05) / 4, 0, R0() * 6.28, 0);
+      // the front row is smoke cans, a colour each
+      const gm = j && CBZ.smokeCanMesh ? CBZ.smokeCanMesh(THREE, ["white", "red", "green", "violet"][i]) : CBZ.itemAsset("Grenade", null, { kind: "grenade" });
+      if (gm) k.absorb(gm, fx - (CW - 0.05) * 3 / 8 + i * (CW - 0.05) / 4, trayY + (j && CBZ.smokeCanMesh ? 0.075 : 0.005), fz + (j ? 1 : -1) * (CD - 0.05) / 4, 0, R0() * 6.28, 0);
     }
-    const gp = k.world(fx, fz + 0.05);
-    S.slots.push({ name: "Grenade", boom: true, store: S, sold: false, x: gp.x, y: fy + CH, z: gp.z, ay: fy + CH, ar: 0.12, reach: CASE_REACH, dot: CASE_DOT });
+    const gb = k.world(fx, fz - 0.08), sp = k.world(fx, fz + 0.14);
+    S.slots.push({ name: "Grenade", boom: true, store: S, sold: false, x: gb.x, y: fy + CH, z: gb.z, ay: fy + CH, ar: 0.12, reach: CASE_REACH, dot: CASE_DOT });
+    if (econ().ITEMS["Smoke Grenade"]) S.slots.push({ name: "Smoke Grenade", boom: true, store: S, sold: false, x: sp.x, y: fy + CH, z: sp.z, ay: fy + CH, ar: 0.12, reach: CASE_REACH, dot: CASE_DOT });
   }
 
   /* ---- A ONE-ROOM SHOP'S + END: ammo gondola + grenade crate ---------------

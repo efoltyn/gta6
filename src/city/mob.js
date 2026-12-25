@@ -260,11 +260,18 @@
   const TR_BRAVE = 1, TR_MOVER = 2, TR_EDGE = 4, TR_FILM = 8;
   const ROLE = { plain: 0, leader: 1, flag: 2, sign: 3, fist: 4, thrower: 5, climber: 6, fighter: 7, officer: 8, torch: 9 };
   // a thing in his hand that he drops, never puts away
+  /* WHAT FLAG. Half of those who carry one have the nation's in one hand; the others a big one in their own colour on a pole:
+     that is what two crowds are told apart by from the other end of the street. "#rrggbb": such a one. */
+  function flagOf(i, m) {
+    if (!m || h01(i, m.seed, 157) < 0.5) return m ? m.flag : null;
+    if (m.cloth === undefined) { const G = m.groups && m.groups[0], h = hexOf(G && G.color, hexOf(m.color, 0x6e2b33)); m.cloth = "#" + washed(h, 0.06, 0.95).toString(16).padStart(6, "0"); }
+    return m.cloth;
+  }
   const holds = function (r) { return r === ROLE.sign || r === ROLE.flag || r === ROLE.torch; };
   // wait: startled, about to run (a shot heard, the run reaching them);
   // cover: down low where they are (the brave at the first shots); ring:
   // round a fight, watching / filming / shouting; leave: walking off the fringe
-  const ACT = { none: 0, throw: 1, climb: 2, fight: 3, flee: 4, down: 5, inside: 6, cheer: 7, push: 8, wait: 9, cover: 10, ring: 11, leave: 12, help: 13 };
+  const ACT = { none: 0, throw: 1, climb: 2, fight: 3, flee: 4, down: 5, inside: 6, cheer: 7, push: 8, wait: 9, cover: 10, ring: 11, leave: 12, help: 13, pin: 14, pull: 15 };
   let agentsN = 0;                                                      // live agents across every mob
   function room() { return Math.max(0, Math.min(BUD.agents - agentsN, ST.room())); }
   // a new person in mob m: a row of the mob's store group
@@ -370,7 +377,8 @@
     // the group's colour is worn, never dyed into the hair: a cap-share roll
     // that missed the shirt puts the colour on the shirt instead
     // (and a hat: his group's colour or any; the same one on his whole body when he has one, makeRig)
-    const hr = h01(k, mob.seed, 35), hc = h01(k, mob.seed, 36); let hat = hr < 0.17 ? 1 : hr < 0.23 ? 2 : 0, hatHex = hc < (grp.cap != null ? grp.cap : 0.3) ? own : CAPS[(h01(k, mob.seed, 37) * CAPS.length) | 0];
+    const hr = h01(k, mob.seed, 35), hc = h01(k, mob.seed, 36); // (his own come in his caps: that is what tells them from the others across a street)
+    let hat = hr < (mob.support ? 0.42 : 0.17) ? 1 : hr < (mob.support ? 0.46 : 0.23) ? 2 : 0, hatHex = hc < (grp.cap != null ? grp.cap : mob.support ? 0.85 : 0.3) ? own : CAPS[(h01(k, mob.seed, 37) * CAPS.length) | 0];
     // those of the others who came for a fight wear black, and it is seen from a long way off
     if (!mob.support && (arole[i] === ROLE.thrower || arole[i] === ROLE.fighter || arole[i] === ROLE.climber)) { ashirt[i] = 0x15161a; apants[i] = 0x1b1c21; if (hr < 0.5) { hat = 2; hatHex = 0x121316; } }
     abody[i] = h01(k, mob.seed, 33) < 0.38 ? 1 : 0;
@@ -597,7 +605,7 @@
     const rl = h01(k, m.seed, 7);
     let role = ROLE.plain;
     if (k < m.nLead) role = ROLE.leader;
-    else if (rl < 0.07) role = ROLE.flag;
+    else if (rl < (m.support ? 0.12 : 0.07)) role = ROLE.flag;
     else if (rl < 0.21) role = ROLE.sign;
     else if (rl < 0.62) role = ROLE.fist;
     else if (rl < 0.62 + 0.10 * m.violent) role = ROLE.thrower;
@@ -945,7 +953,7 @@
     return s;
   }
   function gas(x, z, r) {
-    const c = { x: x, z: z, r: r || 6, t: 0, ttl: 20, puffT: 0 };
+    const c = { x: x, z: z, r: r || 6, t: 0, ttl: 20, puffT: 0, air: CBZ.smokeBodies ? CBZ.smokeBodies.gas({ x: x, y: floorAt(x, z), z: z, r: r || 6, ttl: 20 }) : null };      // (air: a body of smoke one walks into)
     GAS.push(c);
     if (GAS.length > 8) GAS.shift();
     // every rig inside runs out of it, through the shared brain
@@ -982,7 +990,7 @@
       const c = GAS[k];
       c.t += dt; c.puffT -= dt;
       if (c.t > c.ttl) { GAS.splice(k, 1); continue; }
-      if (c.puffT <= 0 && CBZ.cityCrashSmoke) {
+      if (!c.air && c.puffT <= 0 && CBZ.cityCrashSmoke) {
         c.puffT = (DEVICE === "phone" ? 0.55 : 0.28) * (c.t > c.ttl - 5 ? 2.2 : 1);
         const P = player();
         if (!P || Math.hypot(P.x - c.x, P.z - c.z) < 220) {
@@ -1199,9 +1207,10 @@
     // (of a crowd that has a gate to stand at, only the near side has come for them)
     const all = L.length, foe = m === c.a ? c.b : c.a; L.sort(function (p, q) { return acu[q] - acu[p]; });
     const n = m.bar ? Math.min(all, Math.max(per * 4, Math.min(all * 0.5, foe.agents.length * 1.6))) : all;
-    for (let r = 0; r * per < n; r++) {
-      const row = L.slice(r * per, Math.min(n, (r + 1) * per)); row.sort(function (p, q) { return (ax[p] * nz - az[p] * nx) - (ax[q] * nz - az[q] * nx); });
-      for (let k = 0; k < row.length; k++) { acu[row[k]] = (k - (row.length - 1) / 2) * RANK + (h01(row[k], 3, 98) - 0.5) * 0.3; acb[row[k]] = r * 0.82 + h01(row[k], 4, 98) * 0.25; }
+    // (only the first rows are close to a line: behind them it is a crowd again, looser and narrower the further back, with a ragged edge)
+    for (let r = 0, at = 0; at < n; r++) {
+      const w = Math.max(4, Math.round(per * Math.max(0.35, (r < 3 ? 1 : 1.04 - 0.028 * r) + (h01(r, m.seed, 99) - 0.5) * 0.22))), loose = Math.min(1, r / 9), row = L.slice(at, Math.min(n, at + w)); at += w; row.sort(function (p, q) { return (ax[p] * nz - az[p] * nx) - (ax[q] * nz - az[q] * nx); });
+      for (let k = 0; k < row.length; k++) { acu[row[k]] = (k - (row.length - 1) / 2) * RANK + (h01(row[k], 3, 98) - 0.5) * (0.3 + 1.5 * loose); acb[row[k]] = r * (0.82 + 0.1 * loose) + h01(row[k], 4, 98) * (0.25 + 1.6 * loose); }
     }
   }
   // six men with shields, standing within reach of the middle
@@ -1233,9 +1242,38 @@
     const c = m.clash, s = c.a === m ? 1 : -1, d = ((c.x - ax[i]) * c.nx + (c.z - az[i]) * c.nz) * s;
     if (d > 1.9 || d < -2.6 || Math.abs((ax[i] - c.x) * c.nz - (az[i] - c.z) * c.nx) > c.half + 3) return;
     m.foeN++; if (m.foeL.length < 80) m.foeL.push(i);
-    if (arig[i] < 0 && h01(i, stepN, 133) < 0.0016 && ST.knock) { ST.knock(i, { fromX: ax[i] + c.nx * s, fromZ: az[i] + c.nz * s, lie: 0.3 + 2 * h01(i, stepN, 134) }); return; }      // (one goes down, and gets up again)
+    if (arig[i] < 0 && h01(i, stepN, 133) < 0.0016 && ST.knock) { if (ST.knock(i, { fromX: ax[i] + c.nx * s, fromZ: az[i] + c.nz * s, lie: 0.3 + 2 * h01(i, stepN, 134) }) && h01(i, stepN, 150) < 0.8) onto(m, i); return; }      // (one goes down, and gets up again)
     if (aact[i] === 0 || aact[i] === ACT.push) { if (h01(i, stepN, 91) < 0.12) { aact[i] = ACT.fight; atim[i] = 0.9 + h01(i, stepN, 92) * 0.8; } }
     ahd[i] = Math.atan2(c.nx * s, c.nz * s);
+  }
+  /* ON THE GROUND. As often as not one of the others is on top of him: on his knees over him with both fists, till somebody of
+     his own has him off (or he has had enough of it). Three people, each a row of the store: pin (the one on top), who lies
+     there, and pull (his friend). */
+  function onto(m, v) {
+    const o = foeOf(m), T = ST.clock(); if (!o) return; const near = function (q, x, z, r, no) { let b = -1, bd = r * r; for (let k = 0; k < q.foeL.length; k++) { const i = q.foeL[k]; if (i === no || amob[i] !== q.slot || arig[i] >= 0 || S.kd[i] || (aact[i] !== 0 && aact[i] !== ACT.fight)) continue; const d = (ax[i] - x) * (ax[i] - x) + (az[i] - z) * (az[i] - z); if (d < bd) { bd = d; b = i; } } return b; };
+    const a = near(o, ax[v], az[v], 3, -1); if (a < 0) return;
+    aact[a] = ACT.pin; awho[a] = v; atim[a] = 3 + 4 * h01(v, stepN, 151); ahs[a] = 0; S.nextT[v] = T + atim[a] + 1.5;
+    const h = h01(v, stepN, 152) < 0.8 ? near(m, ax[v], az[v], 6, v) : -1; if (h >= 0) { aact[h] = ACT.pull; awho[h] = a; atim[h] = 2 + 2.5 * h01(h, stepN, 153); ahs[h] = 0; }
+  }
+  // the pace he has in it (0: he is on the spot; -1: it is over)
+  function grapple(i, dt) {
+    const v = awho[i], T = ST.clock(), over = function () { aact[i] = 0; awho[i] = -1; ahs[i] = 0; return -1; };
+    if (v < 0 || S.life[v] !== ST.ALIVE || arig[i] >= 0) return over();
+    if (aact[i] === ACT.pin) {
+      if (!S.kd[v] || S.kd[v] === 2 || atim[i] <= 0) { if (S.kd[v] === 1) S.nextT[v] = Math.min(S.nextT[v], T + 0.8); return over(); }
+      // over his hips: he lies with his head the way he fell
+      const back = S.clip[v] === CL.fallBack ? -1 : 1, hx = Math.sin(S.yaw[v]) * back, hz = Math.cos(S.yaw[v]) * back, px = S.x[v] + hx * 0.55, pz = S.z[v] + hz * 0.55, d = Math.hypot(px - ax[i], pz - az[i]);
+      atx[i] = px; atz[i] = pz; if (d > 0.35 && !ahs[i]) return 3.2;
+      if (!ahs[i]) { ahs[i] = 1; aonce[i] = T; } atx[i] = ax[i]; atz[i] = az[i]; ahd[i] = Math.atan2(hx, hz); return 0;
+    }
+    // the friend: both hands on the one who kneels there, and he goes over sideways
+    if (aact[v] !== ACT.pin || !ahs[v]) { if (aact[v] !== ACT.pin || atim[i] < -4) return over(); }
+    const dx = ax[v] - ax[i], dz = az[v] - az[i], d = Math.hypot(dx, dz) || 1; ahd[i] = Math.atan2(dx, dz);
+    if (d > 0.85) { atx[i] = ax[v] - dx / d * 0.7; atz[i] = az[v] - dz / d * 0.7; return 3.6; }
+    atx[i] = ax[i]; atz[i] = az[i];
+    if (!ahs[i]) { ahs[i] = 1; atim[i] = 0.7 + h01(i, stepN, 154); }
+    if (atim[i] <= 0) { const w = awho[v]; aact[v] = 0; awho[v] = -1; ahs[v] = 0; ST.knock(v, { fromX: ax[i], fromZ: az[i], lie: 0.2 + h01(v, stepN, 155) }); if (w >= 0 && S.kd[w] === 1) S.nextT[w] = Math.min(S.nextT[w], T + 0.6); return over(); }
+    return 0;
   }
   function felled(m, c) {
     m.heart -= 0.9 / Math.max(30, Math.min(m.men0, 420)); c.down++; m.felled = (m.felled | 0) + 1;
@@ -1430,8 +1468,10 @@
       if (amob[o] !== m.slot) continue;
       const shooter = arig[o] >= 0 ? rigPed(o) : null;
       if (shooter && (shooter.dead || lying(shooter))) continue;
+      // the gun is up and on somebody for all the time they fire, not for the moment of each shot
+      if (shooter && shooter._lineMark && CBZ.actorAimAt) { try { CBZ.actorAimAt(shooter, shooter._lineMark, dt); } catch (e) {} }
       acd[o] -= dt;
-      if (acd[o] > 0) continue;
+      if (acd[o] > 0 || L.aimT > 0) { if (shooter && !shooter._lineMark && m.agents.length) { const j = m.agents[(h01(o, 3, 160) * Math.min(m.agents.length, 200)) | 0]; shooter._lineMark = { pos: { x: ax[j], y: ay[j], z: az[j] } }; } continue; }
       acd[o] = 0.18 + h01(o, stepN, 41) * 0.5;
       // a real man in front of him first; else someone on the crowd's side
       let tgt = -1;
@@ -1449,7 +1489,7 @@
       let dx = tx - ox + (h01(o, stepN, 43) - 0.5) * 1.2, dz = tz - oz + (h01(o, stepN, 44) - 0.5) * 1.2;
       let dy = ty - oy;
       const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
-      if (shooter && tped && CBZ.actorAimAt) { try { CBZ.actorAimAt(shooter, tped); } catch (e) {} }
+      if (shooter) { const q = shooter._lineMark || (shooter._lineMark = { pos: { x: 0, y: 0, z: 0 } }); q.pos.x = tx; q.pos.y = ty - 1.2; q.pos.z = tz; if (CBZ.actorAimAt) { try { CBZ.actorAimAt(shooter, q, dt); } catch (e) {} } }
       // whoever is in the way takes it (an instanced body is made real by the store)
       const h = ST.ray(ox + dx * 0.8, oy + dy * 0.8, oz + dz * 0.8, dx, dy, dz, tped ? Math.max(0.5, l - 1.0) : 70);
       let hitAt = null;
@@ -1508,7 +1548,7 @@
         m.anger = clamp(m.anger - dt * 0.012 * (L.kind === "army" ? 2 : 1), 0, 1);
         if (m.stage !== "disperse" && (m.anger < 0.12 || L.t > 70)) disperse(m.id, true);
       }
-      if (L.fireT > 0) { L.fireT -= dt; lineFire(L, m, dt); }
+      if (L.fireT > 0) { L.fireT -= dt; if (L.aimT > 0) L.aimT -= dt; lineFire(L, m, dt); if (L.fireT <= 0) for (const o of L.officers) { const p = arig[o] >= 0 ? rigPed(o) : null; if (p) p._lineMark = null; } }
       if (L.hostile && L.gas > 0 && m.stage !== "disperse") {
         L.gasCD -= dt;
         const hot = (m.bar ? m.give > 1.5 : m.pressure > L.breakAt * 0.45) || L.advance > 0 || m.stage === "breach";
@@ -1648,6 +1688,7 @@
         }
       } else if (aside[i] === 0 && GAS.length && inGas(ax[i], az[i])) { aact[i] = ACT.flee; atim[i] = 3 + h01(i, stepN, 3) * 3; }
       if (aact[i] === ACT.help) { const v = arig[i] >= 0 ? (letBe(i), 0) : helping(i, m, ddt); if (v < 0) continue; if (v > 0) vmax = v; }
+      if (aact[i] === ACT.pin || aact[i] === ACT.pull) { const v = grapple(i, ddt); if (v >= 0) vmax = v || 0.01; }
       if (aact[i] === ACT.throw && atim[i] <= 0) aact[i] = 0;
       if (aact[i] === ACT.fight && atim[i] <= 0) aact[i] = 0;
       if (aact[i] === ACT.cheer && atim[i] <= 0) aact[i] = 0;
@@ -2034,7 +2075,7 @@
       if (props) {
         try {
           if (arole[i] === ROLE.sign) props.sign(ped, m.slogans[asign[i] % m.slogans.length], m.support);
-          else if (arole[i] === ROLE.flag) props.flag(ped, m.flag);
+          else if (arole[i] === ROLE.flag) props.flag(ped, flagOf(i, m));
           else if (arole[i] === ROLE.torch && props.torch) props.torch(ped);
           else if (arole[i] === ROLE.leader && props.bullhorn) props.bullhorn(ped);
         } catch (e) {}
@@ -2843,14 +2884,14 @@
           if (g && fake._pubProp) fake._pubProp.position.set(g.x, g.y, g.z);
         }
         else if (r === ROLE.torch) props.torch(fake);
-        else props.flag(fake, m ? m.flag : null);
+        else props.flag(fake, flagOf(i, m));
       } catch (e) {}
       const ok = dropHeldProp(fake, fx != null ? { fromX: fx, fromZ: fz } : null);
       if (holder.parent) holder.parent.remove(holder);
       if (ok) return true;
     }
     FALLEN.push({ k: r === ROLE.officer ? "shield" : r === ROLE.sign ? "sign" : r === ROLE.leader ? "horn" : r === ROLE.torch ? "torch" : "flag", x: x + vx * 0.4, y: y, z: z + vz * 0.4, h: h,
-      text: m ? m.slogans[asign[i] % m.slogans.length] : "HEAR US", support: m ? m.support : false, flag: m ? m.flag : null, t: CLOCK });
+      text: m ? m.slogans[asign[i] % m.slogans.length] : "HEAR US", support: m ? m.support : false, flag: flagOf(i, m), t: CLOCK });
     if (FALLEN.length > FALLEN_CAP) FALLEN.shift();
     DROPS.flat++;
     return true;
@@ -3189,7 +3230,8 @@
   function flagMesh(set, id) {
     const key = String(id || "home");
     if (set.flags[key]) return set.flags[key];
-    const X = shared();
+    const X = shared(), big = key.charAt(0) === "#" && PP() && PP().bigFlag ? PP().bigFlag(key) : null;
+    if (big) { const m = instanced(big.geo, big.mat, PROP_CAP); set.root.add(m); set.flags[key] = m; return m; }
     let mats = X.flagMats[key];
     if (!mats) {
       let tex = null;
@@ -3284,8 +3326,15 @@
     const r = arole[i], act = aact[i], sp = asp[i];
     if (act === ACT.throw) { _clip = "throw"; _now = 2; return; }
     if (act === ACT.help && ahs[i]) { if (ahs[i] === 2) { _clip = "dragWalk"; _phase = -aph[i] / TAU; _rate = -0.75 * GAIT.walk / TAU; _now = 1; } else { _clip = "kneel"; _now = 2; } return; }
+    if (act === ACT.pin && ahs[i]) { _clip = "pummel"; _phase = h01(i, 3, 9); _rate = 1.05; _now = 0; return; }
+    if (act === ACT.pull && ahs[i]) { _clip = "shove"; _phase = 0; _rate = 0.8; _now = 0; return; }
     if (act === ACT.down) { _clip = "down"; _phase = 0; _rate = 0; return; }
     if (act === ACT.cover) { _clip = CL.coverHead != null ? "coverHead" : "sit"; _phase = h01(i, 3, 9); _rate = 0.25; _now = 0; return; }
+    // at the front of a fight nobody strolls: whoever is being shoved a step this way or that has his fists up while he takes it
+    if (m.clash && m.clash.on && acb[i] >= 0 && acb[i] < 4 && sp < 1.5 && !holds(r) && act !== ACT.flee && act !== ACT.leave) {
+      const c = m.clash, d = Math.abs((c.x - ax[i]) * c.nx + (c.z - az[i]) * c.nz), u = h01(i, (m.t / 3 + h01(i, 2, 147) * 3) | 0, 158);
+      if (d < 5.5) { _clip = acb[i] < 1.7 ? (act === ACT.fight || u < 0.6 ? (h01(i, 8, 146) < 0.7 ? "brawl" : "shove") : u < 0.85 ? "shove" : "jeer") : u < 0.5 ? "push" : u < 0.85 ? "jeer" : "fist"; _rate = POSE_RATE[_clip] || 0.7; _phase = h01(i, 3, 9); _now = 0; return; }
+    }
     // (walking or standing, not one and the other at every breath)
     if (sp > (S.clip[i] === CL.idle || S.pnow[i] === 0 ? 0.42 : 0.24) || act === ACT.flee) {
       const run = (sp > RUN_AT && act !== ACT.wait) || act === ACT.flee;
@@ -3307,7 +3356,9 @@
     else if (act === ACT.cheer || act === ACT.climb) _clip = "cheer";
     else if (m.breached && !holds(r) && r !== ROLE.officer && r !== ROLE.leader) { const u = h01(i, (m.t / 4 + h01(i, 2, 147) * 4) | 0, 155); _clip = u < 0.3 ? "fist" : u < 0.5 ? "cheer" : u < 0.7 ? "jeer" : u < 0.78 ? "film" : "idle"; }
     else if (act === ACT.fight) _clip = h01(i, 8, 146) < 0.7 ? "brawl" : "shove";
-    else if (m.clash && r !== ROLE.sign && r !== ROLE.flag) { const u = h01(i, (m.t / 5 + h01(i, 2, 147) * 5) | 0, 148), on = m.clash.on; _clip = on && acb[i] >= 0 && acb[i] < 2.4 ? (u < 0.45 ? "brawl" : u < 0.65 ? "shove" : u < 0.85 ? "push" : "jeer") : on && acb[i] >= 0 && acb[i] < 7 ? (u < 0.4 ? "push" : u < 0.7 ? "jeer" : "fist") : u < 0.36 ? "jeer" : u < 0.6 ? "fist" : u < 0.7 ? "cheer" : u < 0.76 ? "film" : "idle"; }
+    else if (m.clash && r !== ROLE.sign && r !== ROLE.flag) { const u = h01(i, (m.t / 5 + h01(i, 2, 147) * 5) | 0, 148), on = m.clash.on; _clip = on && acb[i] >= 0 && acb[i] < 2.4 ? (u < 0.45 ? "brawl" : u < 0.65 ? "shove" : u < 0.85 ? "push" : "jeer") : on && acb[i] >= 0 && acb[i] < 7 ? (u < 0.4 ? "push" : u < 0.7 ? "jeer" : "fist") : u < 0.36 ? "jeer" : u < 0.6 ? "fist" : u < 0.7 ? "cheer" : u < 0.76 ? "film" : "idle";
+      // (from the middle of them back they hold up what they film it with, or crane, and do not shake a fist at a back)
+      const s = m.clash.a === m ? 1 : -1; if (_clip !== "idle" && !(on && acb[i] >= 0 && acb[i] < 7) && (ax[i] - m.centroid.x) * m.clash.nx * s + (az[i] - m.centroid.z) * m.clash.nz * s < -m.knotR * 0.1) { const f = h01(i, 9, 156); if (f < 0.34) _clip = "film"; else if (f < 0.7) _clip = "idle"; } }
     else if (m.bar && m.press > 0.3 && m.stage === "confront" && r !== ROLE.leader && arx[i] * Math.sin(m.face) + arz[i] * Math.cos(m.face) > -7 - 5 * h01(i, 6, 116)) _clip = h01(i, 6, 149) < 0.75 ? "push" : "jeer";
     else if (act === ACT.push) _clip = "push";
     else if (r === ROLE.leader && (m.stage === "rally" || m.hold || m.stage === "confront")) _clip = "bullhorn";
@@ -3395,12 +3446,13 @@
         if (cl !== CL.flag && cl !== CL.flagWalk) continue;
         const g = gripOf(cl === CL.flagWalk ? "flagWalk" : "flag", abody[i]);
         const gx = g ? g.x : -0.22, gy = g ? g.y : 1.72, gz = g ? g.z : 0.30;
-        if (P.stick.count < STICK_CAP) { putBox(P.stick, P.stick.count++, x, y, z, gx, gy + 0.2, gz, 0, 0, 0.034, 0.9, 0.034); }
-        const fm = flagMesh(H, m.flag);
+        const fid = flagOf(i, m), big = !!fid && String(fid).charAt(0) === "#", BIG = big ? PP() && PP().BIG || { y: 0.2, pole: 0.9, top: 0.645 } : null;
+        if (P.stick.count < STICK_CAP) { putBox(P.stick, P.stick.count++, x, y, z, gx, gy + (big ? BIG.y : 0.2), gz, 0, 0, 0.034, big ? BIG.pole : 0.9, 0.034); }
+        const fm = flagMesh(H, fid);
         if (fm.count < fm.instanceMatrix.count) {
           const wv = Math.sin(t * 2.2 + i * 0.7) * 0.14;
           const ch = Math.cos(ahd[i]), sh = Math.sin(ahd[i]);
-          const wx = x + ch * gx + sh * gz, wy = y + gy + 0.645, wz = z - sh * gx + ch * gz;
+          const wx = x + ch * gx + sh * gz, wy = y + gy + (big ? BIG.top : 0.645), wz = z - sh * gx + ch * gz;
           base(ahd[i] + wv, 0);
           putBox(fm, fm.count++, wx, wy, wz, 0, 0, 0, 0, 0, 1, 1, 1);
         }
@@ -3749,7 +3801,7 @@
     openFire: function (id, secs) {
       const m = mobById(id); if (!m) return false;
       let n = 0;
-      for (let k = 0; k < LINES.length; k++) { const L = LINES[k]; if (L.mob === m.id && !L.broken && L.hostile) { L.fireT = Math.max(L.fireT, +secs || 8); n++; } }
+      for (let k = 0; k < LINES.length; k++) { const L = LINES[k]; if (L.mob === m.id && !L.broken && L.hostile) { if (!(L.fireT > 0)) L.aimT = 0.6; L.fireT = Math.max(L.fireT, 0.6 + (+secs || 8)); n++; /* (they bring them up first) */ } }
       return n > 0;
     },
     group: function (id) { const m = mobById(id); return m ? m.G : null; },

@@ -365,7 +365,7 @@
     TALLY.ridesStarted++; TALLY.npcRides++;
     if (CBZ.playerChar && CBZ.playerChar.group) CBZ.playerChar.group.visible = true;
     const keys = CBZ.touchMode ? "" : "  [G] seat";   // the way out is pinned on the door (systems/seat_exit.js)
-    if (opts && opts.quiet) {} else if (gunOut()) {
+    if ((opts && opts.quiet) || (car.model && car.model.livery === "taxi")) {} else if (gunOut()) {      // (a cab driver speaks for himself: city/taxi.js)
       // a gun in the back of the car: the driver does what he is told, fast
       car.reckless = true;
       car.baseV = Math.max(car.baseV || 0, (((CBZ.CITY && CBZ.CITY.traf && CBZ.CITY.traf.cruise) || [7, 12])[1]) * 1.5);

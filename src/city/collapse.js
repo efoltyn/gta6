@@ -4998,6 +4998,8 @@
   function pall(S, x, y, z, power, R) {
     if (S.dry) return;
     const dc = dustCol(S), GP = CBZ.gpuParticles;
+    // (the air of the street, for minutes: what one stands in is not a puff)
+    if (CBZ.smokeBodies && power * S.m.dust > 0.3) CBZ.smokeBodies.fall({ x: x, y: y, z: z, R: R, power: power * S.m.dust, color: dc });
     if (!GP) return;
     const P = Math.min(2.2, Math.max(0.25, power * S.m.dust)), sP = Math.sqrt(P);
     if (nowT - (S._lastPallT || -99) < 0.45) {

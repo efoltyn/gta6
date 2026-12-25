@@ -82,7 +82,7 @@
     });
     return { todo: todo, m: m, G: G, K0: K0, K1: K1, N: N, k: 0, n: 0, sa: sa, fx: fx, fz: fz, id: m.id, ax: m.at.x, az: m.at.z,
       x: new Float32Array(N), z: new Float32Array(N), y: new Float32Array(N), s: new Float32Array(N), len: new Float32Array(N), ord: new Float32Array(N), h: new Float32Array(N), dep: new Float32Array(N),
-      way: new Uint16Array(N * NODES), go: new Int8Array(N).fill(-1), nw: new Uint8Array(N), look: new Int32Array(N), gear: new Float32Array(N), out: new Uint8Array(N), held: new Float32Array(320), PS: null, offT: 0, here: !m.arrS || m.size >= m.total && m.arrT <= 0, adv: 0, heat: -1, drawT: 0, dirty: true, moving: 0, live: 0, cam: { x: 1e9, y: 0, z: 1e9, fx: 0, fz: 0 }, layer: null, gone: false };
+      way: new Uint16Array(N * NODES), go: new Int8Array(N).fill(-1), nw: new Uint8Array(N), look: new Int32Array(N), gear: new Float32Array(N), out: new Uint8Array(N), ux: new Float32Array(N), uz: new Float32Array(N), mv: new Uint8Array(N), held: new Float32Array(320), PS: null, offT: 0, here: !m.arrS || m.size >= m.total && m.arrT <= 0, adv: 0, heat: -1, drawT: 0, dirty: true, moving: 0, live: 0, cam: { x: 1e9, y: 0, z: 1e9, fx: 0, fz: 0 }, layer: null, gone: false };
   }
   function cellOf(G, x, z) { const a = Math.floor((x - G.x0) / CELL), b = Math.floor((z - G.z0) / CELL); return a < 0 || b < 0 || a >= G.nx || b >= G.nz ? -1 : b * G.nx + a; }
   function flood(G, from) {
@@ -137,7 +137,10 @@
     _p.x = px; _p.z = pz; _p.dx = _p.dz = 0; return _p;
   }
 
-  // the other crowd's side of the street is theirs: a line across it, a little our side of the middle
+  /* The other crowd's side of the street is theirs: a line across it, a little our side of the middle. Who stands beyond it when
+     they come does not go home and walk out between the two for it (the whole ground between them was people walking the same
+     way, and nobody could tell there were two crowds): two of three draw back over the line among their own, as far behind it
+     as they were before it and closer together, and look across (ux, uz: how far he has moved from his place). */
   function border(e) {
     const m = e.m, F = m.gone ? [] : H.rivalsOf(m); if (!F.length) return null;
     const o = F[0], ax = m.at.x + m.kc.x, az = m.at.z + m.kc.z, dx = o.at.x + o.kc.x - ax, dz = o.at.z + o.kc.z - az, d = Math.hypot(dx, dz) || 1;
@@ -151,9 +154,16 @@
     e.adv += Math.max(-1.6 * dt, Math.min(1.3 * dt, (in_ ? 26 : 0) - e.adv));
     // (it goes through them: whoever is far from it stands and looks a good while longer; and of a scare the far ones only talk)
     const F = m.fleeFrom, run = off && (m.flee || shy); e.offT = off ? e.offT + dt : 0; e.run = run; const v = (run ? RUN : WALK) * dt; let mv = 0, live = 0;
+    const go0 = off; e.B = B;
     for (let i = 0; i < e.n; i++) {
-      if (e.out[i]) continue; let go = off; if (off) { const d = F ? Math.hypot(e.x[i] - F.x, e.z[i] - F.z) : 60 * H.h01(i, 2, 407); go = e.offT > d / (run ? 14 : 6) + H.h01(i, 1, 407) * (run ? 2.2 : 14) && !(shy && d > 130); }
-      const want = !go && e.ord[i] < m.size && e.ord[i] >= m.cap * 0.94 && !(B && (e.x[i] - B.x) * B.ux + (e.z[i] - B.z) * B.uz > B.at), g = want ? 0 : e.len[i];
+      if (e.out[i]) continue;
+      { let tx = 0, tz = 0; const q = B && !go0 ? (e.x[i] - B.x) * B.ux + (e.z[i] - B.z) * B.uz - B.at : -1;
+        if (q > 0) { if (!e.mv[i]) { const f = -(q * (1.35 + 0.5 * H.h01(i, 11, 415)) + 1.5), c = H.h01(i, 10, 415) < 0.66 ? cellOf(e.G, e.x[i] + B.ux * f, e.z[i] + B.uz * f) : -1; e.mv[i] = c >= 0 && !e.G.occ[c] && e.G.out && e.G.out[c] >= 0 ? 1 : 2; }
+          if (e.mv[i] === 1) { const f = -(q * (1.35 + 0.5 * H.h01(i, 11, 415)) + 1.5); tx = B.ux * f; tz = B.uz * f; } } else if (!B) e.mv[i] = 0;
+        const wx = tx - e.ux[i], wz = tz - e.uz[i], d = Math.hypot(wx, wz);
+        if (d > 0.01) { const st = near && e.s[i] < e.len[i] ? Math.min(1, WALK * (0.85 + H.h01(i, 3, 407) * 0.5) * dt / d) : 1; e.ux[i] += wx * st; e.uz[i] += wz * st; mv++; } }
+      let go = off; if (off) { const d = F ? Math.hypot(e.x[i] - F.x, e.z[i] - F.z) : 60 * H.h01(i, 2, 407); go = e.offT > d / (run ? 14 : 6) + H.h01(i, 1, 407) * (run ? 2.2 : 14) && !(shy && d > 130); }
+      const want = !go && e.ord[i] < m.size && e.ord[i] >= m.cap * 0.94 && !(B && e.mv[i] !== 1 && (e.x[i] - B.x) * B.ux + (e.z[i] - B.z) * B.uz > B.at), g = want ? 0 : e.len[i];
       if (e.s[i] === g) { if (want) live++; continue; }
       // (nobody near enough to see anybody walk: they are there, or they are not)
       if (!near) { e.s[i] = g; if (want) live++; continue; }
@@ -174,10 +184,17 @@
       const s = e.s[i]; if (e.out[i] || s >= e.len[i] - 0.01 && e.len[i] > 0) continue;
       const r = H.h01(i, 5, 408), k = 0.85 + H.h01(i, 6, 409) * 0.3; let x, z, yaw = e.h[i], c = cl.idle, rate = k / c.period, vx = 0, vz = 0;
       if (s > 0) {
-        const q = along(e, i, s), to = e.go[i], sp = (e.run ? RUN : WALK) * k; x = q.x; z = q.z; vx = q.dx * to * sp; vz = q.dz * to * sp; yaw = Math.atan2(vx, vz);
+        const q = along(e, i, s), to = e.go[i], sp = (e.run ? RUN : WALK) * k; x = q.x + e.ux[i]; z = q.z + e.uz[i]; vx = q.dx * to * sp; vz = q.dz * to * sp; yaw = Math.atan2(vx, vz);
         c = sp > 2.6 ? cl.run : cl.walk; rate = c.radPerM ? sp * c.radPerM / 6.2832 : 1 / c.period;
       } else {
-        const d = Math.min(e.adv, e.dep[i]) - back; x = e.x[i] + e.fx * d; z = e.z[i] + e.fz * d;
+        const d = Math.min(e.adv, e.dep[i]) - back; x = e.x[i] + e.fx * d + e.ux[i]; z = e.z[i] + e.fz * d + e.uz[i];
+        let far = 0;
+        if (e.B) {
+          const B = e.B, q = e.mv[i] === 1 ? (e.x[i] - B.x) * B.ux + (e.z[i] - B.z) * B.uz - B.at : 0, f = q > 0 ? -(q * (1.35 + 0.5 * H.h01(i, 11, 415)) + 1.5) : 0; far = Math.hypot(B.ux * f - e.ux[i], B.uz * f - e.uz[i]);
+          if (far <= 0.05 && (x - B.x) * B.ux + (z - B.z) * B.uz > B.at - 22) yaw = Math.atan2(B.ux, B.uz) + (H.h01(i, 12, 415) - 0.5) * 0.5;      // (those near the line look across it)
+          else if (far > 0.05) { const sp = WALK * (0.85 + H.h01(i, 3, 407) * 0.5); vx = -B.ux * sp; vz = -B.uz * sp; }
+        } else if (Math.hypot(e.ux[i], e.uz[i]) > 0.05) { far = Math.hypot(e.ux[i], e.uz[i]); const sp = WALK * (0.85 + H.h01(i, 3, 407) * 0.5); vx = -e.ux[i] / far * sp; vz = -e.uz[i] / far * sp; }
+        if (far > 0.05) { yaw = Math.atan2(vx, vz); c = cl.walk; rate = Math.hypot(vx, vz) * c.radPerM / 6.2832; } else
         if (r > 0.45 && r < 0.59 && m.slogans) { c = cl.sign; rate = k / c.period; } else if (r < e.heat * 0.72 * 0.45 || r > 0.59 && r < 0.59 + e.heat * 0.3) { c = cl.fist; rate = k / c.period; } else if (r > 1 - e.heat * 0.18) { c = cl.cheer; rate = k / c.period; } else { c = cl.stand[(H.h01(i, 7, 413) * cl.stand.length) | 0]; rate = k / c.period; }
       }
       // room for a man who walks into them
@@ -218,7 +235,7 @@
     for (const e of L_) {
       const m = e.m; if (!m.G || m.gone || Math.hypot(e.ax - x, e.az - z) > R + 260) continue;
       for (let i = 0; i < e.n && n < most; i++) {
-        if (e.out[i] || e.s[i] > 0) continue; const f = Math.min(e.adv, e.dep[i]) - (m.back || 0), px = e.x[i] + e.fx * f, pz = e.z[i] + e.fz * f; if ((px - x) * (px - x) + (pz - z) * (pz - z) > R * R) continue;
+        if (e.out[i] || e.s[i] > 0) continue; const f = Math.min(e.adv, e.dep[i]) - (m.back || 0), px = e.x[i] + e.fx * f + e.ux[i], pz = e.z[i] + e.fz * f + e.uz[i]; if ((px - x) * (px - x) + (pz - z) * (pz - z) > R * R) continue;
         const r = m.G.add(px, e.y[i], pz, e.h[i], e.look[i], "waitEasy", H.h01(i, 4, 412), 0.25, { scale: 0.955 + 0.09 * H.h01(i, 8, 414) }); if (r < 0) return n;
         S.own[r] = 0; S.gear[r] = e.gear[i]; S.girth[r] = 0.95 + 0.16 * H.h01(i, 9, 414); e.out[i] = 1; e.dirty = true; n++;
       }

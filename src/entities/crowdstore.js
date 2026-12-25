@@ -564,14 +564,18 @@
     if (o.fromX != null) {
       const dx = S.wx[r] - o.fromX, dz = S.wz[r] - o.fromZ, d = Math.hypot(dx, dz) || 1, l = dirLocal(G, dx / d, dz / d, _fd2), away = Math.atan2(l[0], l[1]);
       const off = Math.atan2(Math.sin(away - S.yaw[r]), Math.cos(away - S.yaw[r])); back = Math.abs(off) > Math.PI / 2;      // (he looks toward it: over backward)
+      // (a bullet does not throw anybody: his legs go from under him, and which way he goes over is his own affair)
+      const slack = !thrown && sp < 1 && h01(r, seed, 26) < 0.55; if (slack) back = h01(r, seed, 21) < 0.5;
       if (!thrown && sp > 2) back = false;
-      const want = back ? off - Math.sign(off) * Math.PI : off; S.yaw[r] += Math.max(-0.8, Math.min(0.8, want)) * (thrown ? 1 : 0.6) + (h01(r, seed, 22) - 0.5) * 0.5;
+      const want = back ? off - Math.sign(off) * Math.PI : off; S.yaw[r] += slack ? (h01(r, seed, 22) - 0.5) * 2.4 : Math.max(-0.8, Math.min(0.8, want)) * (thrown ? 1 : 0.6) + (h01(r, seed, 22) - 0.5) * 0.7;
       if (thrown) { vx = l[0] * thrown; vz = l[1] * thrown; }
     }
     const id = how || (thrown ? (back ? "thrownBack" : "thrownFace") : back ? "fallBack" : "fallFace"), T = playOnce(r, id, at);
     S.posT[r] = CLOCK; S.turn[r] = 0;
     // (each at his own height and pace: how long he is in the air, how far he goes)
     if (thrown) { const q = 0.72 + 0.7 * h01(r, seed, 25); S.rate[r] *= q; S.vx[r] = vx; S.vz[r] = vz; S.slideT[r] = at + T * 0.6 / q; }
+    else S.rate[r] *= 0.72 + 0.6 * h01(r, seed, 27);
+    if (thrown) { /* (his flight is set) */ }
     else if (sp > 1.5) { S.vx[r] = vx * 0.45; S.vz[r] = vz * 0.45; S.slideT[r] = at + T * 0.6; }      // (as a man falls who was running)
     else { S.vx[r] = S.vz[r] = 0; S.slideT[r] = 0; }
   }
