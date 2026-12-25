@@ -187,6 +187,13 @@
   const SWEEP_R = 750;
   const S_R = 3200, S_AMP = 230, S_RAMP = 1150, S_HOLD_MIN = 700, S_HOLD_MAX = 2600;
   const S_END = 1100, S_JUNC = 700, S_MIN_LEG = 4200, S_CLEAR = 260;
+  /* TWO SIZES OF BEND. The one above is a motorway's, and it needs four kilometres of clear leg: only two or three legs in the
+     country had that, and everything between two junctions closer than that was laid with a ruler. The small one is an old
+     road's: a hundred metres of drift in half a kilometre, at a radius nobody has to brake for (100 km/h at 1.5 km: 0.05 g). */
+  const TIER = [
+    { R: S_R, amp: S_AMP, ramp: S_RAMP, hold0: S_HOLD_MIN, hold1: S_HOLD_MAX, end: S_END, junc: S_JUNC, clear: S_CLEAR },
+    { R: 1500, amp: 95, ramp: 520, hold0: 150, hold1: 700, end: 380, junc: 300, clear: 110 },
+  ];
   function isAxis(a, b) { return Math.abs(a.x - b.x) < 0.5 || Math.abs(a.z - b.z) < 0.5; }
   function legLen(a, b) { return Math.hypot(b.x - a.x, b.z - a.z); }
   // the tangent length the smooth path will give the corner at pts[i]
@@ -251,34 +258,41 @@
     let nS = 0;
     for (let i = 0; i + 1 < route.pts.length; i++) {
       const a = route.pts[i], b = route.pts[i + 1], L = legLen(a, b);
-      if (isAxis(a, b) && L >= S_MIN_LEG) {
+      for (let ti = L >= S_MIN_LEG ? 0 : 1; ti < 2 && isAxis(a, b) && L >= 1700; ti++) {
+        const T = TIER[ti], add = [];
         const vert = Math.abs(a.x - b.x) < 0.5, ux = vert ? 0 : Math.sign(b.x - a.x), uz = vert ? Math.sign(b.z - a.z) : 0;
         // forbidden stretches: the ends, and every junction on the leg
-        const bad = [[-1e9, S_END], [L - S_END, 1e9]];
-        for (const q of J) { const s = alongLeg(q, a, b, HALF + 30); if (s != null) bad.push([s - S_JUNC, s + S_JUNC]); }
+        const bad = [[-1e9, T.end], [L - T.end, 1e9]];
+        for (const q of J) { const s = alongLeg(q, a, b, HALF + 30); if (s != null) bad.push([s - T.junc, s + T.junc]); }
         bad.sort(function (p, q) { return p[0] - q[0]; });
         const free = []; let s0 = 0;
         for (const f of bad) { if (f[0] > s0) free.push([s0, Math.min(f[0], L)]); s0 = Math.max(s0, f[1]); }
+        const P = function (s, lat) { return { x: a.x + ux * s + (vert ? lat : 0), z: a.z + uz * s + (vert ? 0 : lat) }; };
         for (const sp of free) {
-          const len = sp[1] - sp[0];
-          if (len < 2 * S_RAMP + S_HOLD_MIN) continue;
-          const hold = Math.min(S_HOLD_MAX, len - 2 * S_RAMP), st = sp[0] + (len - 2 * S_RAMP - hold) / 2;
-          const P = function (s, lat) { return { x: a.x + ux * s + (vert ? lat : 0), z: a.z + uz * s + (vert ? 0 : lat) }; };
-          const pref = ((i + nS) % 2) ? 1 : -1;
-          let side = 0;
-          for (const sg of [pref, -pref]) {
-            // the room the drift needs: clear ground on the side it drifts to
-            // (the road already runs where it runs on the other)
-            const p0 = P(st - S_CLEAR, -sg * (HALF + 20)), p1 = P(st + 2 * S_RAMP + hold + S_CLEAR, sg * (S_AMP + HALF + S_CLEAR));
-            const R = { minX: Math.min(p0.x, p1.x), maxX: Math.max(p0.x, p1.x), minZ: Math.min(p0.z, p1.z), maxZ: Math.max(p0.z, p1.z) };
-            if (!K.some(function (k) { return rectsOverlap(R, k.minX, k.maxX, k.minZ, k.maxZ); }) && onLand(R)) { side = sg; break; }
+          const len = sp[1] - sp[0], one = 2 * T.ramp + T.hold0;
+          if (len < one) continue;
+          // as many as the stretch takes, one to each side in turn, none the length of the last
+          const n = ti ? Math.min(4, Math.max(1, Math.floor(len / (2 * T.ramp + 520)))) : 1, room = len / n;
+          for (let k = 0; k < n; k++) {
+            const h = CBZ.hash01 ? CBZ.hash01(Math.round(a.x + sp[0]), Math.round(a.z + k * 97), 611) : 0.5;
+            const hold = Math.min(T.hold1, room - 2 * T.ramp) * (ti ? 0.55 + 0.45 * h : 1), st = sp[0] + k * room + (room - 2 * T.ramp - hold) * (ti ? h : 0.5);
+            const amp = T.amp * (ti ? 0.7 + 0.3 * h : 1), pref = ((i + nS) % 2) ? 1 : -1;
+            let side = 0;
+            for (const sg of [pref, -pref]) {
+              // the room the drift needs: clear ground on the side it drifts to
+              // (the road already runs where it runs on the other)
+              const p0 = P(st - T.clear, -sg * (HALF + 20)), p1 = P(st + 2 * T.ramp + hold + T.clear, sg * (T.amp + HALF + T.clear));
+              const R = { minX: Math.min(p0.x, p1.x), maxX: Math.max(p0.x, p1.x), minZ: Math.min(p0.z, p1.z), maxZ: Math.max(p0.z, p1.z) };
+              if (!K.some(function (k) { return rectsOverlap(R, k.minX, k.maxX, k.minZ, k.maxZ); }) && onLand(R)) { side = sg; break; }
+            }
+            if (!side) continue;
+            const q0 = P(st, 0), q1 = P(st + T.ramp, side * amp), q2 = P(st + T.ramp + hold, side * amp), q3 = P(st + 2 * T.ramp + hold, 0);
+            q0.r = q1.r = q2.r = q3.r = T.R;
+            add.push(q0, q1, q2, q3);
+            nS++;
           }
-          if (!side) continue;
-          const q0 = P(st, 0), q1 = P(st + S_RAMP, side * S_AMP), q2 = P(st + S_RAMP + hold, side * S_AMP), q3 = P(st + 2 * S_RAMP + hold, 0);
-          q0.r = q1.r = q2.r = q3.r = S_R;
-          out.push(q0, q1, q2, q3);
-          nS++;
         }
+        if (add.length) { for (const q of add) out.push(q); break; }           // (the motorway's bend did not fit: the old road's)
       }
       out.push(b);
     }
@@ -307,9 +321,9 @@
   function shapeRoutes(routes) {
     const J = junctions(routes), K = keepOuts(routes);
     for (const r of routes) {
-      if (!r.sweep) continue;
+      if (r.rural) continue;                    // (drawn by hand, bends and all)
       meander(r, J, K);
-      sweep(r, J);
+      if (r.sweep) sweep(r, J);
     }
     // every corner says how much of its two legs the curve takes (`t`, the
     // tangent length): a 90 degree corner takes its radius, a 25 degree bend
