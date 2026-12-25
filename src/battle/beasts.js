@@ -473,7 +473,7 @@ const CLASH = {
     const u = m.group.userData; let slope = 0, D = null;
     if (!u.canid && !u.felid && !u.beast && CBZ.floorAt && !HOST.water && (D = L.def(m.group))) {
       const h = m.heading || 0, sc = m.group.scale.x * (D.mesh.scale.x || 1) || 1, c = Math.cos(h) * sc, s = Math.sin(h) * sc, yf = CBZ.floorAt(m.pos.x + c * D.shX, m.pos.z + s * D.shX), yh = CBZ.floorAt(m.pos.x + c * D.hipX, m.pos.z + s * D.hipX), w = D.shX - D.hipX;
-      if (isFinite(yf) && isFinite(yh)) { slope = Math.max(-0.42, Math.min(0.42, Math.atan2(yf - yh, w * sc))); B.sy = ease(B.sy || 0, ((yh - yf) * D.shX / w + yf - m.pos.y) / sc, 9); }
+      if (isFinite(yf) && isFinite(yh)) { slope = Math.max(-0.42, Math.min(0.42, Math.atan2(yf - yh, w * sc))); B.sy = ease(B.sy || 0, ((yh - yf) * D.shX / w + yf - m.pos.y) / sc, 9); B.fy0 = ease(B.fy0 || 0, Math.min(0, yf - m.pos.y) / sc, 9); B.fy2 = ease(B.fy2 || 0, Math.min(0, yh - m.pos.y) / sc, 9); }
     }
     B.slope = ease(B.slope || 0, slope, 7);
     if (Math.abs(B.slope) < 0.03 && Math.abs(B.sy || 0) < 0.03 && B.ride < 0.01 && live < 0.004 && B.rear < 0.01 && B.brace < 0.01 && B.aimW < 0.01 && !F) return;
@@ -483,7 +483,7 @@ const CLASH = {
     o.dx = 0; o.dy = lim(x[5], 1.2) * D.hipY * 0.16; o.dz = 0; o.px = 0; o.py = D.hipY * 0.6; o.pz = 0; o.twist = -o.yaw * 0.6; o.lean = o.roll * 0.35;
     if (o.dy > 0) o.dy *= 0.4;
     o.pitch += B.slope; o.dy += B.sy || 0;
-    for (let i = 0; i < 4; i++) { const l = g[i]; l.plant = 1; l.w = 0; l.fold = 0; l.sx = l.sy = l.sz = 0; l.world = false; }
+    for (let i = 0; i < 4; i++) { const l = g[i]; l.plant = 1; l.w = 0; l.fold = 0; l.sx = l.sz = 0; l.sy = 0.88 * ((i < 2 ? B.fy0 : B.fy2) || 0); l.world = false; }      // a leg off a level body cannot reach a foot down the slope: now the body has come down to it, it can
     // THE NECK GOES TO WHAT IT IS BITING: his nearest side, at a height the mouth can get to
     o.aimW = B.aimW; o.aim.x = B.ax; o.aim.y = B.ay; o.aim.z = B.az;
     if (t && !t.dead && B.aimW > 0.01) {
