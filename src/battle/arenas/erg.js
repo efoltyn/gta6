@@ -79,28 +79,36 @@
   float kF = 1.0 - smoothstep(40.0, 200.0, dist);
   vec3 turf = vec3(1.0);
   TURF_CALL
-  vec3 col = diffuseColor.rgb * turf;
-  if (ty > 0.5 && edge > 2.5) {
+  vec3 col = diffuseColor.rgb * mix(vec3(1.0), turf, 0.6);
+`+(CBZ.GRASS_GRAIN_GLSL?`  col *= mix(vec3(1.0), grassGrainTint(grassGrain(vEW.xz, dist)), 0.62); col = mix(col, vec3(dot(col, vec3(0.4, 0.5, 0.1))) * vec3(1.0, 1.0, 0.8), 0.24);
+`:"")+`  if (ty > 0.5 && edge > 2.5) {
     float row = 0.5 + 0.5 * cos(rc / 0.76 * 6.2832);
     float vary = 0.84 + 0.3 * egN(rel * 0.035 + 2.0) + 0.1 * (egN(rel * 0.17) - 0.5);
-    if (ty < 1.5) { col = vec3(0.5, 0.42, 0.24) * vary * (1.0 - 0.08 * row * kF); }
+    float kN = 1.0 - smoothstep(12.0, 45.0, dist), al = mix(loc.y, loc.x, rowAx);
+    float clod = egN(vEW.xz * 5.3) * 0.6 + egN(vEW.xz * 14.0 + 3.0) * 0.4;
+    float crumb = 0.5, kC = 1.0 - smoothstep(5.0, 22.0, dist);
+    if (kC > 0.0 && (ty < 1.5 || (ty > 2.5 && ty < 3.5))) { float c1 = egN(vEW.xz * 31.0 + 7.0), c2 = egN(vEW.xz * 73.0 - 4.0), c3 = 1.0 - abs(egN(vEW.xz * 9.0 + clod * 1.7) * 2.0 - 1.0); crumb = mix(0.5, clamp(c1 * 0.5 + c2 * 0.32 * (1.0 - smoothstep(3.0, 10.0, dist)) + 0.18 - 0.42 * smoothstep(0.86, 0.99, c3) + (c1 - 0.5) * 0.5, 0.0, 1.0), kC); }
+    if (ty < 1.5) { col = mix(vec3(0.6, 0.5, 0.29), vec3(0.72, 0.59, 0.35), smoothstep(8.0, 34.0, dist)) * (0.72 + 0.56 * crumb) * vary * (1.0 - 0.1 * row * kF) * (0.8 + 0.4 * mix(0.5, clod, kN)); }
     else if (ty < 2.5) { col = mix(vec3(0.27, 0.21, 0.15), vec3(0.3, 0.36, 0.16), row * 0.6) * vary; }
-    else if (ty < 3.5) { col = vec3(0.3, 0.23, 0.17) * vary * (0.86 + 0.2 * row);
+    else if (ty < 3.5) { col = vec3(0.3, 0.23, 0.17) * vary * (0.8 + 0.3 * row) * (0.62 + 0.76 * mix(0.5, clod, kN)) * (0.5 + 1.0 * crumb);
+      wN += vec3(egN(vEW.xz * 5.3 + vec2(0.3, 0.0)) - egN(vEW.xz * 5.3 - vec2(0.3, 0.0)), 0.0, egN(vEW.xz * 5.3 + vec2(0.0, 0.3)) - egN(vEW.xz * 5.3 - vec2(0.0, 0.3))) * -0.8 * kN;
       float d = -sin(rc / 0.76 * 6.2832) * 6.2832 / 0.76; vec2 ax = rowAx > 0.5 ? vec2(-ps, pc) : vec2(pc, ps);
       wN -= vec3(ax.x, 0.0, ax.y) * d * 0.035 * kF; }
-    else { col = vec3(0.56, 0.5, 0.32) * vary * (1.0 - 0.1 * step(0.8, fract(rc / 4.5)) * kF); }
+    else { col = vec3(0.56, 0.5, 0.32) * vary * (1.0 - 0.1 * step(0.8, fract(rc / 4.5)) * kF);
+      float straw = egN(vec2(al * 2.2, rc * 34.0)) * 0.6 + egN(vec2(al * 5.0 + rc * 9.0, rc * 21.0)) * 0.4; float stub = 0.5 + 0.5 * cos(rc / 0.17 * 6.2832);
+      col *= mix(1.0, (0.55 + 0.75 * straw) * (0.88 + 0.2 * stub), kN); }
   }
   float bank = smoothstep(0.1, 0.5, frac);
   col = mix(col, vec3(0.22, 0.2, 0.12) * (0.85 + 0.3 * egN(vEW.xz * 0.9)), bank * 0.85);
   float trk = 1.0 - smoothstep(1.4, 2.2, abs(loc.y - 1.0));
   trk *= step(0.5, mod(cell.y, 3.0)) < 0.5 ? 1.0 : 0.0;
   col = mix(col, vec3(0.42, 0.36, 0.27) * (0.9 + 0.15 * egN(vEW.xz * 0.8)), trk * 0.85);
-  diffuseColor.rgb = col;
+  diffuseColor.rgb = pow(col, vec3(1.72)) * 1.04;
 `+tail}let ERG_CANOPY=null;function ergMaterial(P){const mat=new THREE.MeshPhongMaterial({vertexColors:!0,specular:P.surface==="snow"?1842978:526344,shininess:P.surface==="snow"?18:6}),form=P.form,surface=P.surface;if(!ERG_CANOPY){const d=new Uint8Array(4);d[0]=0,ERG_CANOPY={tex:new THREE.DataTexture(d,1,1,THREE.RGBAFormat),rect:new THREE.Vector4(0,0,1,1)},ERG_CANOPY.tex.needsUpdate=!0}let parcelTex=null;if(surface==="grass"){const T=parcelTypes(),n=PARCEL.n,d=new Uint8Array(n*n*4);for(let j=0;j<n;j++)for(let i=0;i<n;i++){const k=(j*n+i)*4;d[k]=T[j*n+i],d[k+1]=hash2(i-n/2,j-n/2,223)<.5?0:255,d[k+2]=Math.round(parcelJit(i-n/2,0)*255),d[k+3]=Math.round(parcelJit(j-n/2,1)*255)}parcelTex=new THREE.DataTexture(d,n,n,THREE.RGBAFormat),parcelTex.magFilter=THREE.NearestFilter,parcelTex.minFilter=THREE.NearestFilter,parcelTex.needsUpdate=!0,PARCEL.tex=parcelTex}const turfOn=surface==="grass"&&!!CBZ.GROUND_TURF_GLSL;return mat.userData.land=!0,mat.onBeforeCompile=function(sh){sh.uniforms.uC={value:new THREE.Vector2(DUNE.cx,DUNE.cz)},sh.uniforms.uW={value:new THREE.Vector2(DUNE.wx,DUNE.wz)},sh.uniforms.uF={value:new THREE.Vector2(FOLD.ground?1:0,FOLD.src)},sh.uniforms.uCanopy={value:ERG_CANOPY.tex},sh.uniforms.uCanopyR={value:ERG_CANOPY.rect},sh.uniforms.uParcel={value:new THREE.Vector4(PARCEL.ang,PARCEL.w,PARCEL.d,PARCEL.jit)},sh.uniforms.uParcelT={value:parcelTex||ERG_CANOPY.tex},sh.vertexShader=`attribute vec4 aD;
 varying vec4 vED;
 varying vec3 vEW;
 `+sh.vertexShader.replace("#include <project_vertex>",`#include <project_vertex>
-vED = aD; vEW = (modelMatrix * vec4(transformed, 1.0)).xyz;`);let surf=ergSurfaceGLSL(form,surface).replace("TURF_CALL",turfOn?"turf = groundTurf(vEW.xz, dist, 0.35);":"turf = vec3(0.92 + 0.16 * egN(rel * 0.043) + 0.08 * (egN(vEW.xz * 0.6) - 0.5) * kF);");sh.fragmentShader=`varying vec4 vED;
+vED = aD; vEW = (modelMatrix * vec4(transformed, 1.0)).xyz;`),turfOn&&CBZ.grassGrain&&(sh.uniforms.uGrassGrain={value:CBZ.grassGrain()});let surf=ergSurfaceGLSL(form,surface).replace("TURF_CALL",turfOn?"turf = groundTurf(vEW.xz, dist, 0.35);":"turf = vec3(0.92 + 0.16 * egN(rel * 0.043) + 0.08 * (egN(vEW.xz * 0.6) - 0.5) * kF);");sh.fragmentShader=`varying vec4 vED;
 varying vec3 vEW;
 uniform vec2 uC;
 uniform vec2 uW;
@@ -113,13 +121,14 @@ uniform sampler2D uParcelT;
 `+(surface==="sand"?ergPaintGLSL():"")+`vec2 pEdge(vec2 ij) { vec4 t = texture2D(uParcelT, (clamp(ij + 8.0, 0.0, 15.0) + 0.5) / 16.0);
   return ij * uParcel.yz + (vec2(t.b, t.a) - 0.5) * uParcel.w * uParcel.yz; }
 `+(turfOn?CBZ.GROUND_TURF_GLSL+`
+`+(CBZ.GRASS_GRAIN_GLSL||"")+`
 `:"")+sh.fragmentShader.replace("void main() {",`void main() {
   float vSpark = 0.0; float vShade = 1.0;`).replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>
 `+surf+(surface==="sand"?`
 { vec2 d = vEW.xz - uC; vec2 q = vec2(dot(d, uW), dot(d, vec2(-uW.y, uW.x))); float e = smoothstep(`+(DUNE.R0*.45).toFixed(1)+", "+(DUNE.R1-40).toFixed(1)+", length(d)); vec3 rel = clamp(diffuseColor.rgb / "+function(){const c=new THREE.Color((DUNE.pal||ERG_PAL.sand).sand);return"vec3("+c.r.toFixed(4)+","+c.g.toFixed(4)+","+c.b.toFixed(4)+")"}()+", 0.6, 1.4); diffuseColor.rgb = ergPaint("+ergSandBase(DUNE.pal||ERG_PAL.sand)+`, vEW.xz) * mix(mix(vec3(1.0), rel * 1.06, 0.5), vec3(1.0), e); }
 `:"")).replace("#include <aomap_fragment>",`#include <aomap_fragment>
 reflectedLight.directDiffuse *= vShade; reflectedLight.indirectDiffuse *= mix(1.0, vShade, 0.7);`).replace("#include <tonemapping_fragment>",`gl_FragColor.rgb += vSpark * vec3(0.9, 0.95, 1.0);
-#include <tonemapping_fragment>`)},mat.customProgramCacheKey=function(){return"npcwar-erg3-"+form+"-"+surface+(turfOn?"t":"")},CBZ.battleGround&&CBZ.battleGround.patchTerrain(mat),mat}function ergPaintGLSL(){return`float ergH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+#include <tonemapping_fragment>`)},mat.customProgramCacheKey=function(){return"npcwar-erg5-"+form+"-"+surface+(turfOn?"t":"")},CBZ.battleGround&&CBZ.battleGround.patchTerrain(mat),mat}function ergPaintGLSL(){return`float ergH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float ergN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(ergH(i), ergH(i + vec2(1.0, 0.0)), f.x), mix(ergH(i + vec2(0.0, 1.0)), ergH(i + vec2(1.0, 1.0)), f.x), f.y); }
 float ergF(vec2 p) { float a = 0.5, s = 0.0; for (int k = 0; k < 4; k++) { s += a * ergN(p); p = p * 2.03 + vec2(17.0, 9.0); a *= 0.5; } return s / 0.9375; }
 vec3 ergPaint(vec3 sc, vec2 w) { vec2 wp = w + 260.0 * (vec2(ergF(w * 0.0014), ergF(w * 0.0014 + 31.0)) - 0.5); float big = ergF(wp * 0.0008 + 5.0); float pav = smoothstep(0.42, 0.66, big); float dn = 1.0 - smoothstep(0.36, 0.5, big); float saw = fract((wp.x * 0.83 + wp.y * 0.55) / 90.0 + 3.0 * ergF(w * 0.0026)); float duneL = mix(0.96, 1.05, smoothstep(0.0, 0.7, saw)) - 0.07 * smoothstep(0.7, 0.8, saw) * (1.0 - smoothstep(0.9, 1.0, saw)); float wash = 1.0 - smoothstep(0.0, 0.035, abs(ergF(wp * 0.0022 + 9.0) * 2.0 - 1.0)); float trk = 0.0; for (int k = 0; k < 3; k++) { float a = 0.5 + float(k) * 1.13; vec2 d = vec2(cos(a), sin(a));   float c = dot(w, vec2(-d.y, d.x)) + 55.0 * ergN(vec2(dot(w, d) * 0.0018, float(k) * 7.0)) + float(k) * 211.0;   float per = 1300.0 + float(k) * 470.0; float q = abs(fract(c / per) - 0.5) * per;   trk = max(trk, (1.0 - smoothstep(1.5, 4.5, abs(q - 6.0))) * step(0.35, ergN(vec2(floor(c / per) * 3.1, dot(w, d) * 0.0006)))); } sc *= mix(1.0, duneL, dn); sc = mix(sc, sc * vec3(0.8, 0.78, 0.76), pav * (0.5 + 0.5 * ergF(w * 0.017))); sc = mix(sc, sc * vec3(1.08, 1.07, 1.05), wash * 0.6); sc = mix(sc, sc * vec3(1.14, 1.13, 1.1), trk); sc *= 0.95 + 0.1 * ergF(w * 0.06); return sc; }
