@@ -56,6 +56,7 @@ const ARMOURY = [
   "systems/combat_iq.js",      // HOW WELL A PERSON FIGHTS — the whole point
   "systems/brain.js",          // CBZ.brain: the ONE morale (brain.morale) every army shares
   "systems/wounds.js",         // bodies remember hits (optional, self-capping)
+  "systems/bodygore.js",       // teeth, claws, horns and weight: torn, soaked and wet in the skin itself
   "world/hull_loft.js",        // the game's own lofted boat hulls (OPEN WATER's fleet)
   "city/flags.js",             // the one flag system: an army fights under its nation's flag
   "world/textures_surface.js", // groundTurf: the one grass shader (OPEN FIELDS' pasture)

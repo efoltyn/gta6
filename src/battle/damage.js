@@ -62,7 +62,23 @@ function armourHit(m, res, imp) {
     try { S.wound(m.char, res.wound, Math.min(1, res.dmg / (m.maxHp * 0.5))); } catch (e) {}
   }
 }
+/* AN ANIMAL'S BLOW LEAVES ITS INJURY, once, wherever it was billed from (its own
+   fight, a splash, a hold, a hold's tick, you in its body): systems/bodygore.js opens the
+   skin, soaks it and bleeds it. The dogs and wolves find their own teeth
+   (units/kit/canid.js bite) and hand them to the same file. Before the core's
+   early returns: a man drawn for the core is torn like any other. */
+function beastMark(m, dmg, imp) {
+  const by = imp && imp.by;
+  if (m && m.beast && imp && imp.bullet && CBZ.bodyGore) { CBZ.bodyGore.shot(m, by, imp.headshot); return; }
+  if (!by || !by.beast || !m || m.ghost || m.vehicle || m.dead || !CBZ.bodyGore) return;
+  // (its whole weight run into them: a split and a graze where it struck, and it bleeds)
+  const slam = imp.cause === "impact" && dmg > 8;
+  if (!slam && (imp.cause || (by.group && by.group.userData.canidRig))) return;
+  try { CBZ.bodyGore.strike(by, m, dmg, slam ? "slam" : null); } catch (e) { if (PROBE) console.error("[gore]", e); }
+}
+CBZ.npcwar.onBoot(function () { if (CBZ.bodyGore) CBZ.bodyGore.actors = function () { return men; }; });
 function hurtMan(m, dmg, imp) {
+  if (dmg > 0 && !over) beastMark(m, dmg, imp);
   // a host's actor (HOST.targets: Gang City's player) takes it through the host
   if (m && m.hostActor) { if (dmg > 0 && m.hurt) m.hurt(dmg, imp || {}); return null; }
   // a ghost is a row in the tier sim (src/battle/mass.js): the round lands there

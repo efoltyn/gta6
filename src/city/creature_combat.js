@@ -1071,6 +1071,7 @@
   var LEDGER_DECAY = 0.09;      // units/s — a worrying counts, last minute's bite does not
   var LEDGER_MAX = 1.8;
   function biteBlood(attacker, target, style) {
+    if (CBZ.bodyGore) return;        // the hurt funnel marks and bleeds every landed blow there (battle/damage.js)
     if (!BLOOD_ON() || typeof CBZ.goreImpact !== 'function') return;
     var J = jawWorld(attacker);
     if (!J) return;
@@ -1304,6 +1305,7 @@
      own world position clamped onto the body, which is still the mouth's real
      height and beats the navel by the whole length of a person. */
   function biteWound(attacker, target, style, at, o) {
+    if (CBZ.bodyGore) return;        // (the same: one blow, one injury)
     if (typeof CBZ.bodyBite !== 'function') return;
     if (!target || !target.char || !target.pos) return;
     var g = attacker.group; if (!g) return;
