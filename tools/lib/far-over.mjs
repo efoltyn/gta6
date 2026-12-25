@@ -42,7 +42,7 @@ export function solid(s) {
 }
 const box = (s) => s[1] - s[0] > 1e-3;
 // everything it is made of: its connected pieces
-function pieces(THREE, b, skip) {
+export function pieces(THREE, b, skip) {
   const out = [], v = new THREE.Vector3(), M = new THREE.Matrix4(), q = new THREE.Color(), oy = b.group.position ? b.group.position.y : 0; b.group.updateMatrixWorld(true);
   b.group.traverse((o) => { if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return; for (let p = o; p; p = p.parent) if (p.visible === false) return; if (skip && skip(o)) return;
     const g = o.geometry, p = g.attributes.position, ix = g.index, m = Array.isArray(o.material) ? o.material[0] : o.material, n = ix ? ix.count : p.count, N = o.isInstancedMesh ? o.count : 1, vc = m && m.vertexColors && g.attributes.color;
