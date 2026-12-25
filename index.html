@@ -1494,7 +1494,7 @@ document.body.appendChild(b);}}catch(e){}})();
      module that parks, flies or boards one. -->
 <script src="src/city/airframe_kit.js?v=air1224+pieces1"></script>
 <script src="src/city/airframes.js?v=air1224+sites3+wall6+brk1224+pieces1"></script>
-<script src="src/city/island_airport.js?v=air2+l3d2veh+sites3+fences1213+mem1220c+air24+ride1+ride3+hall2+known1+brk1224+q1"></script>
+<script src="src/city/island_airport.js?v=air2+l3d2veh+sites3+fences1213+mem1220c+air24+ride1+ride3+hall2+known1+brk1224+q1-board1"></script>
 <!-- THE AIRFIELD KIT: CBZ.buildAirfield draws EVERY airfield from one spec
      (runway + ICAO paint, lights, approach lights, PAPI, taxiways, nose-in
      stands with docking jet bridges, the walkable terminal, tower, hangars,
@@ -1736,7 +1736,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/aircraft.js?v=crash1224+brk1224"></script>
 <script src="src/city/traffic.js?v=r41f+civ3+gangvans1208+aptflow1209+bagbody1210+front1221"></script>
 <script src="src/city/roadsense.js?v=r40a"></script>
-<script src="src/city/carparts.js?v=r42a"></script>
+<script src="src/city/carparts.js?v=r42a-cab1"></script>
 <script src="src/city/carbody.js?v=sp1224a+glass1213+engine1222"></script>
 <script src="src/city/carbench.js?v=sp1224a"></script>
 <script src="src/city/carfuria.js?v=kanzler1222"></script>
@@ -1782,7 +1782,7 @@ document.body.appendChild(b);}}catch(e){}})();
      geometry, switched in pixel space). Before vehicles.js (buildCar queues
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
 <script src="src/city/carlod.js?v=r55b"></script>
-<script src="src/city/vehicles.js?v=cars2+jail4+crash2"></script>
+<script src="src/city/vehicles.js?v=cars2+jail4+crash2-cab1"></script>
 <script src="src/city/carinstances.js?v=perf1224r+nat3+front1221"></script>
 <script src="src/city/carparks.js?v=l3d2veh+aptflow1209+bagbody1210"></script>
 <script src="src/city/playerair.js?v=fixes63+fx1029"></script>
@@ -1886,7 +1886,7 @@ document.body.appendChild(b);}}catch(e){}})();
      ?cfg_PAX_CHAUFFEUR=0 (riding while a companion drives). PAX_AIRCRAFT is
      declared and OFF: a passenger deck in a machine the player is flying is
      playeraircraft.js/bailout.js's wave, and the button says so. -->
-<script src="src/city/passengerseat.js?v=fw35"></script>
+<script src="src/city/passengerseat.js?v=fw35-cab1"></script>
 <!-- AIRSPACE: every building in the world (metro plan records + the built
      world's far records, near colliders on top) as one index an aircraft can
      hit and a flight can be planned over: CBZ.airspace.topNear / ringTop /
@@ -2400,7 +2400,7 @@ document.body.appendChild(b);}}catch(e){}})();
      people running real verbs, Holler is the social feed where a post is the
      act); phone.js draws it in 3D on a canvas screen and routes taps onto
      the glass. Also the city's one text sink (CBZ.cityPhoneNotify). -->
-<script src="src/city/phone_apps.js?v=clock1224"></script>
+<script src="src/city/phone_apps.js?v=clock1224-cab1"></script>
 <script src="src/city/hardware.js?v=r49c+hot1222"></script>
 <!-- HOLLER: who says what about what happened, and what comes of what he says (holler.js); drawn on the phone (holler_screen.js) -->
 <script src="src/city/holler.js?v=news1223"></script>
@@ -2413,6 +2413,8 @@ document.body.appendChild(b);}}catch(e){}})();
      same way. After phone_apps.js (contacts/script call into it), vehicles.js,
      playeraircraft.js, storage.js, realestate.js, boarding.js. -->
 <script src="src/city/assistant.js?v=r49c+assist1212d"></script>
+<!-- A CAB (city/taxi.js): hail it, get in behind, say where to, pay, get out on the pavement; both worlds. -->
+<script src="src/city/taxi.js?v=cab1"></script>
 <script src="src/city/killfeed.js?v=res1224c"></script>
 <!-- THE MORGUE (DEATH_DROPS_V2 / CORPSE_PERSIST / EMS_RESPONSE): what a death
      leaves behind and who comes for it. Wraps cityKillPed + cityHurtCop the
@@ -2500,7 +2502,7 @@ document.body.appendChild(b);}}catch(e){}})();
      for over 1.5 s at a time. The window is 320 m around the player (peds stop
      drawing at 95 m), marked across frames so a rebuild is never a hitch. -->
 <script src="src/city/pednav.js?v=perf1222zj+chop1222"></script>
-<script src="src/systems/fullmap.js?v=slices1+sl1+slice1224+map1224"></script>
+<script src="src/systems/fullmap.js?v=slices1+sl1+slice1224+map1224-cab1"></script>
 
 <!-- cinematic death gore — shared by both games; loads before loop.js so its
      always-updater is in the sort -->

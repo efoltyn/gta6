@@ -231,7 +231,7 @@
     if (mode() !== "city") return false;
     if (PICK) { const old = PICK; PICK = null; if (old.onCancel) { try { old.onCancel(); } catch (e) {} } }
     PICK = {
-      title: o.title || "TARGET", confirm: o.confirm || "Launch", rings: (o.rings || []).slice(),
+      title: o.title || "TARGET", confirm: o.confirm || "Launch", ask: o.ask || "", rings: (o.rings || []).slice(),
       tone: o.tone || "nuke", labelAt: o.labelAt || null, onPick: o.onPick || null, onCancel: o.onCancel || null,
       x: null, z: null, label: "",
     };
@@ -808,6 +808,7 @@
   // the weapon's reach, at true scale: filled core, rings outward, a crosshair
   const PICK_TONE = {
     nuke:   { core: "rgba(255,236,170,.55)", mid: "rgba(255,120,40,.22)", outer: "rgba(255,70,40,.08)", line: "#ffb04a", cross: "#fff3d6" },
+    go:     { core: "rgba(120,190,255,.5)", mid: "rgba(90,160,255,.2)", outer: "rgba(90,160,255,.08)", line: "#8ec5ff", cross: "#ffffff" },      // (a place to be driven to)
     strike: { core: "rgba(255,150,60,.45)", mid: "rgba(255,120,40,.16)", outer: "rgba(255,90,40,.08)", line: "#ff9b3d", cross: "#fff3d6" },
   };
   function drawPickRings(x, z, p, rings, T, alphaMul) {
@@ -4287,7 +4288,7 @@
     if (placeHint && fireControl) {
       placeHint.textContent = "";
     } else if (placeHint && PICK) {
-      placeHint.textContent = PICK.x == null
+      placeHint.textContent = PICK.ask ? "" : PICK.x == null
         ? (CBZ.touchMode ? "Tap anywhere on the map to pick strike target" : "Click anywhere on the map to pick strike target")
         : (CBZ.touchMode ? "Tap to move target · tap Launch to confirm" : "Click to move target · Enter or Launch to confirm");
     }
@@ -4359,7 +4360,7 @@
     if (PICK) {
       const pp = CBZ.player && CBZ.player.pos;
       const d = PICK.x != null && pp ? Math.hypot(PICK.x - pp.x, PICK.z - pp.z) : 0;
-      if (readout) { readout.hidden = false; readout.textContent = PICK.x == null ? "Select a target on the map" : (PICK.label ? PICK.label + " - " : "") + (d >= 1000 ? (d / 1000).toFixed(1) + " km" : Math.round(d) + " m"); }
+      if (readout) { readout.hidden = false; readout.textContent = PICK.x == null ? PICK.ask || "Select a target on the map" : (PICK.label ? PICK.label + " - " : "") + (d >= 1000 ? (d / 1000).toFixed(1) + " km" : Math.round(d) + " m"); }
       if (legend && map._legendHTML !== "") { map._legendHTML = ""; legend.innerHTML = ""; }
       chromeCheck();
       return;
