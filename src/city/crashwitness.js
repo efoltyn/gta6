@@ -24,7 +24,7 @@
     let o = p.moveOrder; if (!o || !o._cw) o = p.moveOrder = { _cw: true, x: 0, z: 0, speed: 0, stop: 0.3, face: null, strafe: false, vffX: 0, vffZ: 0, leg: false, t: 0 };
     o.x = x; o.z = z; o.speed = speed; o.stop = stop; o.t = CBZ.now || 0; o.face = fx == null ? null : Math.atan2(fx - p.pos.x, fz - p.pos.z); p.path = null; p.finalGoal = null; p.pause = Math.max(p.pause || 0, 0.3); if (p.chatT > 0) p.chatT = 0;
   }
-  function stand(p, fx, fz) { go(p, p.pos.x, p.pos.z, 0, 0.5, fx, fz); if (p.state === "walk" || p.state === "wander" || p.state === "chat") p.state = "idle"; }
+  function stand(p, fx, fz) { go(p, p.pos.x, p.pos.z, 0, 0.5, fx, fz); if (CBZ.cityPedFaceYaw && Math.hypot(fx - p.pos.x, fz - p.pos.z) > 0.3) CBZ.cityPedFaceYaw(p, Math.atan2(fx - p.pos.x, fz - p.pos.z), 0.12); if (p.state === "walk" || p.state === "wander" || p.state === "chat") p.state = "idle"; }
   function let_(p) { if (p.moveOrder && p.moveOrder._cw) p.moveOrder = null; pose(p, null); if (p._cwCrouch && p.char) p.char.crouch = false; p._cwCrouch = p._cwOn = false; if (p.state === "idle") { p.state = "walk"; p.pause = 0; } }
   // a place beside the car, on the side `from` is on, that no other car stands on
   function beside(car, from, out) {
@@ -79,11 +79,12 @@
     }
     for (let i = A.length - 1; i >= 0; i--) {
       const a = A[i], p = a.p, c = a.car;
-      if (p.dead || p.inCar || p.rage || p.reportState || p.surrender || p.ko > 0 || p.state === "flee" || p.state === "fight" || p.isPlayer || !c || !c.pos || c.dead && !c._husk || c._onFire && a.role !== "call") { let_(p); A.splice(i, 1); if (c && c._onFire && !p.dead && CBZ.cityFleeFrom && !p.isPlayer && !(p.ko > 0)) CBZ.cityFleeFrom(p, c.pos.x, c.pos.z); continue; }
+      if (p.dead || p.inCar || p.rage || p.reportState || p.surrender || p.ko > 0 || (p.state === "flee" && (a.role !== "out" || a.calm)) || p.state === "fight" || p.isPlayer || !c || !c.pos || c.dead && !c._husk || c._onFire && a.role !== "call") { let_(p); A.splice(i, 1); if (c && c._onFire && !p.dead && CBZ.cityFleeFrom && !p.isPlayer && !(p.ko > 0)) CBZ.cityFleeFrom(p, c.pos.x, c.pos.z); continue; }
       if (t < a.at) continue; const u = t - a.t0;
       if (a.role === "out") {
         if (CBZ.moves && CBZ.moves.busy && CBZ.moves.busy(p) && t - a.at < 9) continue;
-        if (p.controlled) { let_(p); A.splice(i, 1); continue; }
+        if (p.controlled) { if (t - a.at > 12) { let_(p); A.splice(i, 1); } continue; }
+        if (!a.calm) { a.calm = true; p.fear = 0; p.alarmed = 0; p.panic = 0; p.path = null; p.finalGoal = null; p.poseCower = 0; if (p.state !== "idle") p.state = "walk"; }      // (he is not running from anything: it has happened)
         if (a.ph === 0) { a.ph = 1; a.t0 = t; const h = c.heading || 0, sd = (p.pos.x - c.pos.x) * Math.cos(h) - (p.pos.z - c.pos.z) * Math.sin(h) >= 0 ? 1 : -1; a.ex = c.pos.x + Math.cos(h) * sd * 4.1 + Math.sin(h) * (a.s - 0.5) * 3; a.ez = c.pos.z - Math.sin(h) * sd * 4.1 + Math.cos(h) * (a.s - 0.5) * 3; continue; }
         if (a.ph === 1) { stand(p, c.pos.x + Math.sin(c.heading || 0) * 2, c.pos.z + Math.cos(c.heading || 0) * 2); pose(p, "crashHead"); if (u > 1.8 + a.s * 2.6) { a.ph = 2; a.t0 = t; } continue; }
         if (a.ph === 2) { p.state = "walk"; go(p, a.ex, a.ez, 0.62 + 0.2 * a.s, 0.4); if (Math.hypot(p.pos.x - a.ex, p.pos.z - a.ez) < 0.6 || u > 7) { a.ph = 3; a.t0 = t; } continue; }

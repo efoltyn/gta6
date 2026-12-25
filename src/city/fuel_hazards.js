@@ -132,7 +132,7 @@
     const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d", { willReadFrequently: true });
     lobes(g, 1.7, 1.0, [[0.0, "rgba(14, 14, 15, 0.34)"], [0.7, "rgba(16, 16, 17, 0.30)"], [0.9, "rgba(20, 20, 21, 0.18)"], [1.0, "rgba(24, 24, 24, 0.0)"]]); film(g, 1.7, 0.09);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-    _petrolMat = new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.16, metalness: 0, envMapIntensity: 0.35, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); _petrolMat._shared = true; _petrolMat.name = "petrol-film";
+    _petrolMat = new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.34, metalness: 0, envMapIntensity: 0.12, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); _petrolMat._shared = true; _petrolMat.name = "petrol-film";
     return _petrolMat;
   }
   function makeOilTex() {
@@ -255,7 +255,7 @@
 
       _oilMat = new THREE.MeshStandardMaterial({
         map: makeOilTex(), transparent: true, opacity: 0.94,
-        roughness: 0.2, metalness: 0, envMapIntensity: 0.55, depthWrite: false,
+        roughness: 0.28, metalness: 0, envMapIntensity: 0.25, depthWrite: false,
         polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
       });
       _streamMat = new THREE.MeshStandardMaterial({
@@ -309,7 +309,7 @@
       }
     }
     if (puddles.length >= MAX_PUDDLES) {
-      const old = puddles.shift();
+      const old = puddles.shift(); if (old) dropGlow(old);
       if (old && old.mesh && old.mesh.parent) old.mesh.parent.remove(old.mesh);
     }
     const mesh = new THREE.Mesh(_puddleGeo, _oilMat);
@@ -423,6 +423,31 @@
      */
   const mix = (a, b, k) => a + (b - a) * k;
   const depth = (p) => Math.max(0, Math.min(1, (p.r - 0.65) / 1.15));
+  /* WHAT BURNS OFF A PUDDLE, from the one particle engine (systems/gpufx.js), with the flames it draws for every other
+     fire: tongues that stand on the wet and taper, a third of a metre over a film, a metre and a half over a pool, and
+     soot that starts at their tips. (Round blurred balls over one another were no flame.) */
+  const tongues = () => { const g = CBZ.gpuParticles; return g && (g.on || g.gl) ? g : null; };
+  let _fs = 90187; const fr = () => ((_fs = (_fs * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+  function dropGlow(p) { if (p.glow) { if (p.glow.parent) p.glow.parent.remove(p.glow); p.glow.material.dispose(); p.glow = null; } }
+  function burnTongues(p, dt) {
+    const GP = tongues(), D = depth(p), cam = CBZ.camera && CBZ.camera.position; if (!GP || !cam) return; const d = Math.hypot(cam.x - p.x, cam.z - p.z); if (d > 160) return;
+    const end = Math.min(1, Math.max(0.15, p.burnLife * 0.5)), H = mix(0.34, 1.35, D) * end, q = (CBZ.qScale ? CBZ.qScale(0.45, 1) : 1) * (CBZ.isMobileDevice ? 0.6 : 1) * (d > 60 ? 0.5 : 1);
+    let want = mix(26, 60, D) * Math.min(1.6, p.r * 0.7) * q * dt; let n = Math.floor(want); if (fr() < want - n) n++;
+    for (let i = 0; i < n; i++) {
+      const a = fr() * 6.283, u = Math.sqrt(fr()), x = p.x + Math.cos(a) * u * p.r * 0.86, z = p.z + Math.sin(a) * u * p.r * 0.86, h = H * (1.15 - 0.6 * u) * (0.7 + fr() * 0.6);
+      GP.emit("fire", { x: x, y: p.y + h * 0.16, z: z, vx: (p.x - x) * 0.35 + (fr() - 0.5) * 0.4, vy: 0.45 + h * 1.0, vz: (p.z - z) * 0.35 + (fr() - 0.5) * 0.4, buoy: 1.2 + h * 1.2, drag: 1.6, life: 0.3 + h * 0.22 + fr() * 0.14, size: h * 0.44, grow: h * 0.5, temp: 0.72 + 0.2 * D, ground: p.y });
+      if (fr() < mix(0.05, 0.16, D)) GP.emit("smoke", { x: x * 0.5 + p.x * 0.5, y: p.y + h * 1.25, z: z * 0.5 + p.z * 0.5, vy: 1.5 + h, vr: 0.35, life: 2.6 + h * 1.6, size: 0.3 + h * 0.3, grow: 1.6 + h * 1.9, tone: 0.95, op: mix(0.3, 0.62, D), buoy: 3.2, drag: 0.7 });
+    }
+  }
+  // the road round it is lit: nobody's lamp is added for it (a new light is a new program for all there is)
+  let _glowMat = null, _glowTex = null;
+  function groundGlow(p) {
+    const parent = fxParent(); if (!parent) return null;
+    if (!_glowTex) { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"), G = g.createRadialGradient(32, 32, 2, 32, 32, 32); G.addColorStop(0, "rgba(255,150,60,1)"); G.addColorStop(0.35, "rgba(255,112,34,0.5)"); G.addColorStop(1, "rgba(255,80,10,0)"); g.fillStyle = G; g.fillRect(0, 0, 64, 64); _glowTex = new THREE.CanvasTexture(c); _glowTex.colorSpace = THREE.SRGBColorSpace; }
+    if (!_glowMat) _glowMat = new THREE.MeshBasicMaterial({ map: _glowTex, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -4 });
+    const m = new THREE.Mesh(_puddleGeo, _glowMat.clone()); m.position.set(p.x, p.y + 0.02, p.z); m.quaternion.copy(p.mesh.quaternion); const s = p.targetR * 1.5 + 1.6; m.scale.set(s, 1, s); m.renderOrder = 3; m.raycast = _fhNoop; m.userData.fuelFx = m.userData.decal = m.userData.noHit = m.userData.goreDecal = true; parent.add(m);
+    return m;
+  }
   function ignitePuddle(p, byPlayer) {
     if (!p || p.lit) return false;
     p.lit = true;
@@ -433,8 +458,8 @@
     p.nextFlameT = 0;
     if (byPlayer) p.byPlayer = true;
     // Ignition flash burst + whoosh
-    spawnPuff(p.x, p.y + 0.7 - 0.4 * thin, p.z, { s0: p.r * 1.4, s1: p.r * (2.8 - 0.9 * thin), vy: 4.5 - 3.6 * thin, maxLife: 0.45 });
-    if (thin < 0.5) spawnPuff(p.x, p.y + 1.2, p.z, { smoke: true, s0: p.r * 1.1, s1: p.r * 3.0, vy: 3.6, maxLife: 2.2, opacity: 0.72 });
+    if (tongues()) { for (let i = 0; i < 4; i++) burnTongues(p, 0.12); } else spawnPuff(p.x, p.y + 0.7 - 0.4 * thin, p.z, { s0: p.r * 1.4, s1: p.r * (2.8 - 0.9 * thin), vy: 4.5 - 3.6 * thin, maxLife: 0.45 });
+    if (thin < 0.5 && !tongues()) spawnPuff(p.x, p.y + 1.2, p.z, { smoke: true, s0: p.r * 1.1, s1: p.r * 3.0, vy: 3.6, maxLife: 2.2, opacity: 0.72 });
     if (CBZ.sfx) { try { CBZ.sfx("fire"); } catch (e) {} }
     return true;
   }
@@ -1063,7 +1088,7 @@
     // Oil puddles: expand, burn, propagate fire trails, and detonate tankers / stations when flames arrive!
     for (let i = puddles.length - 1; i >= 0; i--) {
       const p = puddles[i];
-      if (!p.mesh || !p.mesh.parent) { puddles.splice(i, 1); continue; }
+      if (!p.mesh || !p.mesh.parent) { dropGlow(p); puddles.splice(i, 1); continue; }
       if (p.r < p.targetR) {
         p.r = Math.min(p.targetR, p.r + dt * 0.72);
         p.mesh.scale.set(p.r, 1, p.r);
@@ -1076,7 +1101,10 @@
       p.nextSpreadT -= dt;
 
       // Spawn roaring orange oil flames + dark black soot smoke
-      if (p.nextFlameT <= 0) {
+      if (!p.glow) p.glow = groundGlow(p); if (p.glow) { const f = 0.75 + 0.16 * Math.sin(p.fireT * 13.1 + p.x) + 0.12 * Math.sin(p.fireT * 23.7 + p.z), k = Math.min(1, p.fireT * 3) * Math.min(1, Math.max(0, p.burnLife) * 0.6); p.glow.material.opacity = (0.16 + 0.42 * (CBZ.nightAmount || 0)) * f * k; }
+      if (p.nextFlameT <= 0 && tongues()) {
+        p.nextFlameT = 0.05; burnTongues(p, 0.05);
+      } else if (p.nextFlameT <= 0) {
         const D = depth(p), R = Math.random;
         p.nextFlameT = mix(0.15, 0.06, D) + Math.random() * mix(0.06, 0.03, D);
         let fx = p.x, fz = p.z;
@@ -1146,7 +1174,7 @@
       if (p.burnLife <= 0) {
         addScorchDecal(p.x, p.z, p.r * 1.15);
         if (p.mesh.parent) p.mesh.parent.remove(p.mesh);
-        puddles.splice(i, 1);
+        dropGlow(p); puddles.splice(i, 1);
       }
     }
 
@@ -1292,7 +1320,7 @@
     timers.length = 0;
     persistentFires.length = 0;
     for (const p of puddles) if (p.mesh && p.mesh.parent) p.mesh.parent.remove(p.mesh);
-    puddles.length = 0;
+    puddles.forEach(dropGlow); puddles.length = 0;
     for (const l of leakStreams) { if (l.mesh && l.mesh.parent) l.mesh.parent.remove(l.mesh); if (l.car && l.car._tankLeaks) l.car._tankLeaks.length = 0; }
     leakStreams.length = 0;
     for (const pl of pumpLeaks) if (pl.mesh && pl.mesh.parent) pl.mesh.parent.remove(pl.mesh);

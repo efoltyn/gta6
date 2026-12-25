@@ -129,7 +129,7 @@
       "if ( cbzFlake > 0.0 ) {",
       "  vec3 cbzV = normalize( vViewPosition );",
       "  float cbzNV = saturate( dot( normal, cbzV ) );",
-      "  outgoingLight *= mix( 1.0, mix( 0.5, 1.2, pow( max( cbzNV, 1e-5 ), 0.65 ) ), cbzFlake );",
+      "  outgoingLight *= mix( 1.0, mix( 0.72, 1.16, pow( max( cbzNV, 1e-5 ), 0.65 ) ), cbzFlake );",
       "  float cbzD = length( vViewPosition );",
       "  if ( cbzD < 3.5 ) {",
       "    vec3 cbzC = floor( vCbzObj * 330.0 );",
@@ -293,8 +293,8 @@
     let s = 7;
     function rnd() { s = (s * 16807) % 2147483647; return s / 2147483647; }
     for (let x = 0; x < 512;) {
-      const bw = 8 + Math.floor(rnd() * 24), bh = 4 + Math.floor(rnd() * 22);
-      const tone = 60 + Math.floor(rnd() * 50);
+      const bw = 8 + Math.floor(rnd() * 24), bh = 3 + Math.floor(rnd() * 13);              // (a hood seen from a man's height mirrors the horizon: a wall of dark houses 18 degrees high made every hood and roof black)
+      const tone = 98 + Math.floor(rnd() * 52);
       g.fillStyle = "rgb(" + tone + "," + (tone + 6) + "," + (tone + 16) + ")";
       g.fillRect(x * S, hz - bh * S, bw * S, bh * S);
       x += bw + (rnd() < 0.3 ? 4 + Math.floor(rnd() * 16) : 0);

@@ -171,20 +171,12 @@
     if (PU && Array.isArray(PU.props)) {
       const p = pen(id), gp = p ? p.gate : null, o = p ? p.out : { x: 0, z: 1 }, al = p ? p.along : { x: 1, z: 0 }, half = p ? p.half : 17;
       const ownerKey = id === "execmansion" ? "mansion-pen" : (id + "-pen");
-      const toRemove = [], toTip = [];
+      // (the middle ones were gone from one picture to the next: they all go over, inward, and are walked on)
       for (let i = 0; i < PU.props.length; i++) {
         const r = PU.props[i];
         if (!r || (r.owner !== ownerKey && r.owner !== "mansion-pen")) continue;
-        const along = gp ? (r.x - gp.x) * al.x + (r.z - gp.z) * al.z : 0;
-        if (Math.abs(along) < half * 0.45) toRemove.push(r);
-        else toTip.push({ r: r, sgn: along >= 0 ? 1 : -1 });
-      }
-      for (let i = 0; i < toTip.length; i++) {
-        const t = toTip[i];
-        if (PU.tip) { try { PU.tip(t.r, -o.x + al.x * t.sgn * 0.55, -o.z + al.z * t.sgn * 0.55); } catch (e) {} }
-      }
-      for (let i = 0; i < toRemove.length; i++) {
-        if (PU.remove) { try { PU.remove(toRemove[i]); } catch (e) {} }
+        const along = gp ? (r.x - gp.x) * al.x + (r.z - gp.z) * al.z : 0, k = Math.abs(along) < half * 0.45 ? 0.12 : 0.55; r.flat = true;
+        if (PU.tip) { try { PU.tip(r, -o.x + al.x * (along >= 0 ? k : -k), -o.z + al.z * (along >= 0 ? k : -k)); } catch (e) {} }
       }
     }
     return true;

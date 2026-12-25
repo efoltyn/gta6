@@ -113,6 +113,7 @@
     savePrefs(prefs);
   });
   applyStartupPrefs();
+  if (prefs.sound === false && CBZ.setSound) CBZ.setSound(false);
 
   // ---- quality tier labels ----------------------------------------------
   // Match core/quality.js's QUALITY_LABELS. The title owns three approachable
@@ -161,6 +162,11 @@
       "<div class='stg-head'>" +
         "<div class='stg-title'>SETTINGS</div>" +
         "<div class='stg-hint' id='stgCloseHint'>Close <b>[Esc]</b></div>" +
+      "</div>" +
+      "<div class='stg-section'>" +
+        "<h4>SOUND</h4>" +
+        checkRow("stgSound", "Sound") +
+        checkRow("stgWords", "Show my words to players with the sound off") +
       "</div>" +
       "<div class='stg-section'>" +
         "<h4>DRIVING AND FLYING</h4>" +
@@ -281,7 +287,11 @@
     });
     panel.querySelector("#stgCloseBtn").addEventListener("click", close);
 
-    panel._refresh = function () { refreshSeatUI(); refreshQualityUI(); refreshDebugUI(); };
+    const elSnd = panel.querySelector("#stgSound"), elWords = panel.querySelector("#stgWords"), W = CBZ.netWords;
+    function refreshSoundUI() { elSnd.checked = prefs.sound !== false; elWords.closest(".stg-row").style.display = W && W.possible() ? "" : "none"; elWords.checked = !!W && W.allowed() === "yes"; }
+    elSnd.addEventListener("change", function () { prefs.sound = elSnd.checked; savePrefs(prefs); if (CBZ.setSound) CBZ.setSound(prefs.sound); });
+    elWords.addEventListener("change", function () { W.allowed(elWords.checked); });
+    panel._refresh = function () { refreshSoundUI(); refreshSeatUI(); refreshQualityUI(); refreshDebugUI(); };
     return panel;
   }
 

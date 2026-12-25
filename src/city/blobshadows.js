@@ -78,6 +78,23 @@
   const PED_SCAN = 22, CAR_SCAN = 12, COP_SCAN = 8;   // per-frame acquisition time-slice budgets
   const GY = 0.008;                      // sits below gore land decals (0.015) so shadows never smear over blood pools
 
+  /* UNDER A CAR IT IS DARK, AND ITS EDGE IS THE CAR'S. A round soft spot at a third of black read as nothing under
+     two metres by five of steel a hand above the road: cars stood on the picture. Its own quad: nearly black under
+     the floor pan, darkest where the wheels stand, gone a hand's breadth outside the sills. One more draw call for
+     every car, wreck and loose wheel there is. */
+  let carMesh = null, carMat = null;
+  function carShade() {
+    const c = document.createElement("canvas"); c.width = 64; c.height = 128; const x = c.getContext("2d"), I = x.createImageData(64, 128), D = I.data, ss = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+    for (let j = 0; j < 128; j++) for (let i = 0; i < 64; i++) {
+      const u = Math.abs((i + 0.5) / 32 - 1), v = Math.abs((j + 0.5) / 64 - 1), k = (1 - ss(0.62, 1, u)) * (1 - ss(0.78, 1, v)), w = Math.max(0, 1 - Math.hypot((u - 0.62) * 3.2, (v - 0.56) * 5));
+      D[(j * 64 + i) * 4 + 3] = Math.round(255 * Math.min(0.9, k * (0.66 + 0.24 * w)));
+    }
+    x.putImageData(I, 0, 0); const t = new THREE.CanvasTexture(c);
+    return new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -3 });
+  }
+  // what has come off a car and lies about (a wheel): where it is while it flies, and where it came to rest
+  const loose = [];
+  CBZ.blobLoose = function (obj, r) { if (obj) { loose.push({ obj: obj, r: r || 0.36, x: 0, y: 0, z: 0, at: false, slot: -1 }); if (loose.length > 6) { const o = loose.shift(); if (o.slot >= 0 && mesh) { release(o.slot); mesh.instanceMatrix.needsUpdate = true; } } } };
   let mesh = null, built = false;
   const owner = new Array(CAP).fill(null);   // slot → ped/cop/car record (or null)
   const kind = new Uint8Array(CAP);          // 1 = ped-like rig, 2 = car
@@ -114,6 +131,11 @@
     // on the SCENE, not the arena root: city teardown nukes the arena, but the
     // pool survives resets (slots just free themselves when owners vanish).
     CBZ.scene.add(mesh);
+    try { carMat = carShade(); } catch (e) { carMat = null; }
+    if (carMat) {
+      carMesh = new THREE.InstancedMesh(mesh.geometry, carMat, CAP); carMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); carMesh.castShadow = carMesh.receiveShadow = false; carMesh.frustumCulled = false; carMesh.renderOrder = -6; carMesh.name = "city-car-shadows";
+      for (let s = 0; s < CAP; s++) carMesh.setMatrixAt(s, HIDE); carMesh.instanceMatrix.needsUpdate = true; CBZ.scene.add(carMesh);
+    }
   }
 
   const MOBILE_BLOB = CBZ.deviceClass === "phone";
@@ -125,7 +147,7 @@
   function release(s) {
     owner[s] = null;
     if (MOBILE_BLOB) { lastX[s] = NaN; lastZ[s] = NaN; lastY[s] = NaN; }
-    mesh.setMatrixAt(s, HIDE);
+    mesh.setMatrixAt(s, HIDE); if (carMesh) { carMesh.setMatrixAt(s, HIDE); carMesh.instanceMatrix.needsUpdate = true; }
     free[freeTop++] = s;
   }
   function freeAll() {
@@ -134,9 +156,10 @@
     for (let s = 0; s < CAP; s++) {
       owner[s] = null;
       if (MOBILE_BLOB) { lastX[s] = NaN; lastZ[s] = NaN; lastY[s] = NaN; }
-      mesh.setMatrixAt(s, HIDE); free[freeTop++] = s;
+      mesh.setMatrixAt(s, HIDE); if (carMesh) carMesh.setMatrixAt(s, HIDE); free[freeTop++] = s;
     }
-    mesh.instanceMatrix.needsUpdate = true;
+    loose.length = 0;
+    mesh.instanceMatrix.needsUpdate = true; if (carMesh) carMesh.instanceMatrix.needsUpdate = true;
   }
   // does this record already hold a slot? (stale _blobSlot stamps are fine —
   // the owner[] check is the source of truth)
@@ -234,7 +257,7 @@
   function updateSlots(ppx, ppz) {
     _blobFrame++; CBZ.blobCast(_cast);
     for (let s = 0; s < CAP; s++) {
-      const o = owner[s]; if (!o) continue;
+      const o = owner[s]; if (!o || kind[s] === 3) continue;
       if (kind[s] === 2 ? !carAlive(o) : !pedAlive(o)) { release(s); continue; }
       let x = o.pos.x, z = o.pos.z, oy = o.pos.y || 0;
       const dx = x - ppx, dz = z - ppz;
@@ -242,7 +265,7 @@
       if (d2 > DROP2) { release(s); continue; }   // recycle by distance
       if (MOBILE_BLOB) {
         if (d2 > 30 * 30 && ((_blobFrame ^ s) & 1) === 1) continue;
-        if (Math.abs(x - lastX[s]) < 0.05 && Math.abs(z - lastZ[s]) < 0.05 && lastY[s] === lastY[s]) continue;
+        if (Math.abs(x - lastX[s]) < 0.05 && Math.abs(z - lastZ[s]) < 0.05 && lastY[s] === lastY[s] && !(o._crash && (o._crash.on || o._crash.T > 0))) continue;
         lastX[s] = x; lastZ[s] = z; lastY[s] = oy;
       }
 
@@ -252,14 +275,16 @@
         const lift = Math.max(0, oy - surfY);
         if (overWater || lift > 4.5) { mesh.setMatrixAt(s, HIDE); continue; }
         const airScale = lift > 0.25 ? Math.max(0.25, 1 - (lift - 0.25) / 4.25) : 1;
-        const dims = o.dims;
-        setOrientedBlob(
-          x, surfY + 0.045, z, o.group.rotation.y || 0,
-          ((dims && dims.width) || 2.2) * 1.06 * airScale,
-          ((dims && dims.length) || 4.5) * 1.02 * airScale,
-          oy
-        );
-        mesh.setMatrixAt(s, dum.matrix);
+        const dims = o.dims, C = o._crash, h = o.heading != null ? o.heading : o.group.rotation.y || 0;
+        let W = (dims && dims.width) || 2.2, L = (dims && dims.length) || 4.5;
+        // (a car folded at one end is that much shorter; on its side it stands on less, and beside where it stood)
+        if (C) {
+          L = Math.max(W * 0.8, L - (C.front || 0) - (C.rear || 0)); const al = ((C.rear || 0) - (C.front || 0)) / 2, sa = Math.sin(C.a || 0), H = (dims && dims.height) || 1.5, u = -H * 0.5 * sa; W = W * Math.abs(Math.cos(C.a || 0)) + H * Math.abs(sa);
+          x += Math.sin(h) * al + Math.cos(h) * u; z += Math.cos(h) * al - Math.sin(h) * u;
+        }
+        const M = carMesh || mesh, big = carMesh ? 1.16 : 1.06;
+        setOrientedBlob(x, surfY + 0.045, z, h, W * big * airScale, L * (carMesh ? 1.05 : 1.02) * airScale, oy);
+        M.setMatrixAt(s, dum.matrix); if (carMesh) mesh.setMatrixAt(s, HIDE);
         continue;
       }
 
@@ -318,7 +343,13 @@
       setOrientedBlob(x, surfY + gyOff, z, yaw, sx, sy, oy);
       mesh.setMatrixAt(s, dum.matrix);
     }
-    mesh.instanceMatrix.needsUpdate = true;
+    for (const q of loose) {
+      if (q.slot < 0) { if (!freeTop) continue; q.slot = free[--freeTop]; owner[q.slot] = q; kind[q.slot] = 3; }
+      if (q.obj && q.obj.parent) { q.x = q.obj.position.x; q.y = q.obj.position.y; q.z = q.obj.position.z; q.at = true; } else q.obj = null;
+      const gy = q.at ? blobGroundY(q.x, q.z, q.y) : 0, up = q.y - gy; if (!q.at || up > 2.5) { (carMesh || mesh).setMatrixAt(q.slot, HIDE); continue; }
+      const k = q.r * 2.3 * Math.max(0.5, 1 - Math.max(0, up - q.r) * 0.3); setOrientedBlob(q.x, gy + 0.045, q.z, 0, k, k, q.y); (carMesh || mesh).setMatrixAt(q.slot, dum.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true; if (carMesh) carMesh.instanceMatrix.needsUpdate = true;
   }
 
   // after vehicles resolve (37.x/38) and peds move (34): blobs ride THIS
@@ -326,17 +357,17 @@
   CBZ.onUpdate(38.5, function () {
     const g = CBZ.game;
     if (!g || g.mode !== "city") {
-      if (mesh && mesh.visible) { mesh.visible = false; freeAll(); }   // city-gated: other modes never see it
+      if (mesh && mesh.visible) { mesh.visible = false; if (carMesh) carMesh.visible = false; freeAll(); }   // city-gated: other modes never see it
       return;
     }
     if (!built) build();
     if (!mesh) return;
-    mesh.visible = true;
+    mesh.visible = true; if (carMesh) carMesh.visible = true;
     const P = CBZ.player; if (!P || !P.pos) return;
     // soft sun, soft contact: fade the SHARED material with the night clock —
     // one uniform write also tunes the crowd's instanced shadow layer.
     const mat = CBZ._blobShadowMat;
-    if (mat) mat.opacity = 1 - 0.55 * (CBZ.nightAmount || 0);
+    if (mat) mat.opacity = 1 - 0.55 * (CBZ.nightAmount || 0); if (carMat) carMat.opacity = 1 - 0.3 * (CBZ.nightAmount || 0);
     const ppx = P.pos.x, ppz = P.pos.z;
     updateSlots(ppx, ppz);
     pedCur = scan(CBZ.cityPeds, pedCur, PED_SCAN, 1, ppx, ppz);

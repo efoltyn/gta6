@@ -404,6 +404,8 @@
     // the gallery on its brackets, the lantern and its cap
     const MX = -HW - 1.6, MZ = Z0 + 1.2, MH = 14;
     F.box("adobe", MX, 1.6, MZ, 2.4, 3.2, 2.4);
+    F.box("adobeDk", MX, 3.26, MZ, 2.56, 0.14, 2.56);
+    if (CBZ.civicShapes) F.put("adobe", CBZ.civicShapes.hipped(2.4, 2.4, 1.56, 1.56, 3.32, 4.4).translate(MX, 0, MZ));      // (the square draws in to the round by a slope, not a step)
     F.cyl("adobe", MX, 3.2 + (MH - 3.2) / 2, MZ, 0.85, 1.1, MH - 3.2, 14);
     F.cyl("adobeDk", MX, MH + 0.1, MZ, 1.6, 1.15, 0.3, 14);
     for (let i = 0; i < 12; i++) { const a = (Math.PI * 2 * i) / 12; F.box("wood", MX + Math.cos(a) * 1.5, MH + 0.75, MZ + Math.sin(a) * 1.5, 0.07, 1.0, 0.07); }

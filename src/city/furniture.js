@@ -448,6 +448,21 @@
         if (m && m.isObject3D) p.parts.push(m);
         return cy + h / 2;
       },
+      /* A FORM OF ITS OWN (a tree): lists of four-cornered faces about (lat, up, fwd). A host that merges says how it takes faces
+         (box.faces(list, hex, x, y, z)); one that hands its mesh back draws a small post there, and the post's geometry is changed for
+         the form, so the mesh stays on that host's own books. false: neither, the caller draws it in boxes. */
+      form: function (lat, up, fwd, post, F2, color) {
+        const X = p.wx(lat, fwd), Z = p.wz(lat, fwd);
+        if (typeof draw.faces === "function") { draw.faces(F2.faces, color, X, y + up, Z); return true; }
+        if (!window.THREE || !p.parts.length) return false;                     // (nothing of it was handed back so far: this host does not)
+        const H = 0.1, m = draw(X, y + up + H / 2, Z, post, H, post, color, { cast: false }), g0 = m && m.isMesh && !m.isInstancedMesh && m.geometry;
+        if (!g0 || !g0.attributes || !g0.attributes.position || g0.attributes.position.count > 24) return false;
+        if (!g0.boundingBox) g0.computeBoundingBox(); const b = g0.boundingBox;
+        if (Math.abs((b.max.y - b.min.y) * m.scale.y - H) > 0.004 || Math.abs((b.max.y + b.min.y) / 2) > 1e-3 || m.rotation.x || m.rotation.y || m.rotation.z) return false;
+        const key = "sunk", g = F2[key] || (F2[key] = (function () { const q = F2.geo().clone(); q.translate(0, -H / 2, 0); q.computeBoundingBox(); q.computeBoundingSphere(); q._shared = true; q._furnShape = "form"; return q; })());
+        m.geometry = g; m.scale.set(1, 1, 1); if (!g0._shared && g0.dispose) { try { g0.dispose(); } catch (e) {} }
+        p.parts.push(m); return true;
+      },
       // register a SEAT. `cushion` is the declared height above the floor;
       // `drawnTop` is what put() returned for the cushion box — the two must
       // agree or the audit counts a mismatch.
@@ -634,7 +649,7 @@
     p.put(0, 0.54, -0.27, 0.46, 0.42, 0.06, pad, { solid: true, band: [0, 0.96], round: D ? 0.028 : null });   // back 0.54..0.96
     if (D) p.put(0, 0.58, -0.306, 0.4, 0.34, 0.012, frame, { round: 0.005 });  // its shell, ON the back (it sat 1 mm inside it: two backs fighting)
     if (D) for (let a = -1; a <= 1; a += 2) {
-      p.put(a * 0.27, 0.40, -0.02, 0.03, 0.2, 0.03, frame, { round: 0.01 });  // arm post
+      p.put(a * 0.258, 0.40, -0.02, 0.044, 0.2, 0.034, frame, { round: 0.01 });  // arm post, out of the seat's edge (it stood 5 mm off it)
       p.put(a * 0.27, 0.60, 0.0, 0.06, 0.03, 0.26, frame, { round: 0.013 });   // arm pad → 0.63
     }
     p.seat(0, 0, yaw, "chair", 0.45, top);
@@ -815,7 +830,7 @@
       // (the lying solve reads the mattress, 0.55, which is untouched).
       const duv = p.col("duvet"), dFoot = -L / 2 + 0.06, dHead = L * 0.09;
       p.put(0, 0.38, (dFoot + dHead) / 2, W - 0.08, 0.23, dHead - dFoot, duv, { round: 0.05 });   // duvet → 0.61, soft
-      p.put(0, 0.56, L * 0.17, W - 0.07, 0.10, 0.16, linen, { round: 0.045 });       // TURNED-DOWN fold → 0.66
+      p.put(0, 0.54, L * 0.17, W - 0.07, 0.12, 0.16, linen, { round: 0.045 });       // TURNED-DOWN fold → 0.66
     } else {
       p.put(0, 0.55, -L * 0.16, W - 0.04, 0.05, L * 0.55, P.blanket);             // folded blanket
     }
@@ -925,7 +940,7 @@
       p.put(a * 0.27, 0.34, -0.30, 0.05, 0.62, 0.05, frame);    // back frame, staggered aft
     }
     const top = p.put(0, 0.32, 0.02, 0.58, 0.06, 0.56, canvas, { solid: true, band: seatBand(0.38) });  // seat → 0.38
-    p.put(0, 0.38, -0.22, 0.54, 0.24, 0.06, canvas);            // back, lower panel
+    p.put(0, 0.37, -0.24, 0.54, 0.25, 0.10, canvas);            // back, lower panel: it joins the seat to the frame behind it
     p.put(0, 0.60, -0.30, 0.54, 0.24, 0.06, canvas, { solid: true, band: [0, 0.84] });   // back, upper panel
     p.seat(0, 0.02, yaw, "deck", 0.38, top);
     return p.done(0.60, 0.68, 0.96, top);
@@ -1093,7 +1108,7 @@
     }
     const top = p.put(0, 0.86, 0, L + 0.08, 0.06, D + 0.10, P.worktop, DT ? { round: 0.012 } : null);      // worktop → 0.92
     p.put(0, 0.60, D / 2 + 0.06, L, 0.06, 0.04, P.worktop, DT ? { round: 0.018 } : null);                  // customer-side rail
-    if (DT) for (let a = -1; a <= 1; a += 2) p.put(a * (L / 2 - 0.15), 0.6, D / 2 + 0.03, 0.03, 0.03, 0.04, P.shelf, { round: 0.01 });   // its stand-offs
+    if (DT) for (let a = -1; a <= 1; a += 2) p.put(a * (L / 2 - 0.15), 0.6, D / 2 + 0.025, 0.03, 0.03, 0.06, P.shelf, { round: 0.01 });   // its stand-offs, from the body to the rail
     p.put(L / 2 - 0.42, 0.92, -0.05, 0.34, 0.22, 0.28, P.bezel, DT ? { round: 0.02 } : null);             // till
     p.put(L / 2 - 0.42, 0.96, -0.19 - SCREEN_GAP - 0.01, 0.26, 0.14, 0.02, P.screen,
       { emissive: P.screen, ei: 0.35 });                                  // staff-facing glass
@@ -1220,6 +1235,46 @@
     return p.done(L + 0.02, D + 0.01, H, top);
   };
 
+  /* A FIG IN A POT, stem and leaves apart (two paints), four of them, in lists of four-cornered faces about the foot of the stem: [12 numbers of
+     the corners, 3 of the way it faces]. A leaf is folded along its rib and has two sides; it faces out of the crown, so the crown is lit as
+     one round thing. Every leaf begins on its limb and every limb on the stem. */
+  const FICUS = new Map();
+  function ficus(v, s) {
+    const key = v + "|" + Math.round(s * 100); let T = FICUS.get(key); if (T) return T;
+    const wood = [], leaf = [], rnd = function (i) { const q = Math.sin(i * 127.1 + v * 311.7) * 43758.5453; return q - Math.floor(q); };
+    const norm = function (a) { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, lerp = function (a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; };
+    const cross = function (a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; };
+    const put = function (L, a, b, c, d, n) { L.push([a[0] * s, a[1] * s, a[2] * s, b[0] * s, b[1] * s, b[2] * s, c[0] * s, c[1] * s, c[2] * s, d[0] * s, d[1] * s, d[2] * s, n[0], n[1], n[2]]); };
+    const bar = function (a, b, r0, r1, k) {                    // a round-ish stick of k sides
+      const u = norm([b[0] - a[0], b[1] - a[1], b[2] - a[2]]), e = norm(cross(u, Math.abs(u[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), f = cross(u, e);
+      const at = function (o, r, w) { return [o[0] + (e[0] * Math.cos(w) + f[0] * Math.sin(w)) * r, o[1] + (e[1] * Math.cos(w) + f[1] * Math.sin(w)) * r, o[2] + (e[2] * Math.cos(w) + f[2] * Math.sin(w)) * r]; };
+      for (let i = 0; i < k; i++) { const w = i / k * 6.2832, x = (i + 1) / k * 6.2832, m = (w + x) / 2; put(wood, at(a, r0, w), at(a, r0, x), at(b, r1, x), at(b, r1, w), norm([e[0] * Math.cos(m) + f[0] * Math.sin(m), e[1] * Math.cos(m) + f[1] * Math.sin(m), e[2] * Math.cos(m) + f[2] * Math.sin(m)])); }
+    };
+    const heart = [0, 1.12, 0];
+    const leafAt = function (o, dir, L) {
+      dir = norm(dir); let side = cross(dir, [0, 1, 0]); side = Math.hypot(side[0], side[1], side[2]) < 0.05 ? [1, 0, 0] : norm(side); const up = cross(side, dir), W = L * 0.34;
+      const pt = function (t, w, h) { return [o[0] + dir[0] * t * L + side[0] * w + up[0] * h, o[1] + dir[1] * t * L + side[1] * w + up[1] * h - 0.5 * L * t * t, o[2] + dir[2] * t * L + side[2] * w + up[2] * h]; };
+      const mid = pt(0.55, 0, -0.02), tip = pt(1, 0, 0), l = pt(0.58, -W, 0.02), r = pt(0.58, W, 0.02), n = norm([mid[0] - heart[0], (mid[1] - heart[1]) * 0.8 + 0.3, mid[2] - heart[2]]);
+      put(leaf, o, l, tip, mid, n); put(leaf, o, mid, tip, r, n); put(leaf, o, mid, tip, l, n); put(leaf, o, r, tip, mid, n);
+    };
+    const S = [[0, 0, 0], [0.02 * (rnd(1) - 0.5), 0.5, 0.03 * (rnd(2) - 0.5)], [0.09 * (rnd(3) - 0.5), 1.0, 0.09 * (rnd(4) - 0.5)], [0.1 * (rnd(5) - 0.5), 1.46, 0.1 * (rnd(6) - 0.5)]], R = [0.021, 0.017, 0.012, 0.006];
+    for (let i = 0; i < 3; i++) bar(S[i], S[i + 1], R[i], R[i + 1], 5);
+    const stem = function (y) { const i = y < 0.5 ? 0 : y < 1.0 ? 1 : 2; return lerp(S[i], S[i + 1], (y - S[i][1]) / (S[i + 1][1] - S[i][1])); };
+    const nl = det() ? 6 : 4;
+    for (let k = 0; k < 12; k++) {
+      const y = 0.46 + k * 0.085, a = k * 2.39996 + rnd(20 + k) * 0.5, len = 0.1 + 0.2 * Math.sin(Math.PI * Math.min(1, (y - 0.25) / 1.4)) + 0.05 * rnd(30 + k), o = stem(y);
+      const e = [o[0] + Math.cos(a) * len, y + 0.12 + 0.12 * rnd(40 + k), o[2] + Math.sin(a) * len]; bar(o, e, 0.008, 0.004, 3);
+      for (let q = 0; q < nl; q++) { const t = 0.3 + 0.7 * q / (nl - 1), b = a + (q === nl - 1 ? 0 : (q & 1 ? 1 : -1) * (0.55 + 0.9 * rnd(k * 9 + q))); leafAt(lerp(o, e, t), [Math.cos(b), -0.55 + 1.3 * rnd(60 + k * 7 + q), Math.sin(b)], 0.24 + 0.06 * rnd(90 + k * 5 + q)); }
+    }
+    for (let q = 0; q < 7; q++) { const b = q * 2.4 + v, t = 0.7 + 0.05 * q; leafAt(lerp(S[2], S[3], Math.min(1, t)), [Math.cos(b), 0.15 + 0.2 * q, Math.sin(b)], 0.24); }
+    const geo = function (L) {
+      const T3 = window.THREE; if (!T3) return null; const n = L.length, P2 = new Float32Array(n * 12), N = new Float32Array(n * 12), I = new Uint16Array(n * 6);
+      for (let i = 0; i < n; i++) { for (let k = 0; k < 12; k++) { P2[i * 12 + k] = L[i][k]; N[i * 12 + k] = L[i][12 + k % 3]; } const b = i * 4; I.set([b, b + 1, b + 2, b, b + 2, b + 3], i * 6); }
+      const g = new T3.BufferGeometry(); g.setAttribute("position", new T3.BufferAttribute(P2, 3)); g.setAttribute("normal", new T3.BufferAttribute(N, 3)); g.setIndex(new T3.BufferAttribute(I, 1)); g._shared = true; g._furnShape = "ficus" + key; return g;
+    };
+    T = { wood: { faces: wood }, leaf: { faces: leaf } }; for (const k of ["wood", "leaf"]) T[k].geo = function () { return T[k].g || (T[k].g = geo(T[k].faces)); };
+    FICUS.set(key, T); return T;
+  }
   // PLANTER — a potted plant, drawn as a plant and not as green cubes stacked
   // on a brown cube. opts.kind:
   //   "snake"  sansevieria: stiff upright blades, which is the one plant whose
@@ -1273,26 +1328,17 @@
       return p.done(pw + 0.03, pw + 0.03, y0 + 0.95 * s, y + ph);
     }
     const TH = 1.7 * s;
-    p.put(0, y0, 0, 0.035, TH * 0.78, 0.035, P.trunk, RP ? { cyl: 0.6 } : null);      // trunk
-    p.put(0, y0 + TH * 0.78, 0, 0.018, TH * 0.19, 0.018, P.trunk, RP ? { cyl: 0.7 } : null);   // ... and its leader, up to the top leaves (they hung in the air over a trunk that had stopped)
-    // ONE TREE, ONE GREEN. Thin leaf boxes laid at any height and offset come
-    // to rest a few mm apart in one plane; in three greens (and with two limbs
-    // through the canopy) those pairs flickered for depth. A tree's leaves are
-    // its species' one green (the next tree is the next green), so two leaves
-    // in one plane are the same leaf colour. (The limbs are gone: the canopy
-    // hid them and they sat in the leaves' planes.)
-    const green = greens[Math.floor(h(0, 9) * 3) % 3];
-    const n = 30;
-    for (let i = 0; i < n; i++) {
-      const t = i / (n - 1);
-      const a = i * 2.39996 + h(i, 3) * 0.6;
-      const r = (0.08 + 0.2 * Math.sin(Math.PI * Math.min(1, t * 1.15)) + 0.05 * h(i, 4)) * s;
-      const ly = y0 + TH * (0.32 + 0.66 * t) + (h(i, 5) - 0.5) * 0.06;
-      const lat = Math.cos(a) * r, fwd = Math.sin(a) * r;
-      const L = (0.15 + 0.07 * h(i, 6)) * s, W = L * 0.68;
-      const flat = h(i, 7) < 0.55;
-      if (flat) p.put(lat, ly, fwd, (i & 1) ? L : W, 0.012, (i & 1) ? W : L, green);
-      else p.put(lat, ly - L * 0.3, fwd, (i & 1) ? L * 0.8 : 0.012, L * 0.7, (i & 1) ? 0.012 : L * 0.8, green);
+    /* THE TREE IS ONE THING: a stem, limbs that leave it, twigs of leaves that hang on the limbs (ficus(), above). It was a stick with
+       flat green squares standing free in the air round it (the Oval Office, either side of the fireplace). ONE GREEN a tree. */
+    const green = greens[Math.floor(h(0, 9) * 3) % 3], v = Math.floor(h(1, 9) * 4), T = ficus(v, s);
+    if (!(p.form(0, y0 - 0.02, 0, 0.03, T.wood, P.trunk) && p.form(0, y0 - 0.02, 0, 0.034, T.leaf, green))) {
+      // (a host that only knows boxes: the same tree out of them, every leaf laid across its limb)
+      p.put(0, y0, 0, 0.035, TH * 0.9, 0.035, P.trunk);
+      for (let i = 0; i < 9; i++) {
+        const ly = y0 + TH * (0.38 + 0.065 * i), L = (0.5 - Math.abs(i - 3) * 0.05) * s, a = i & 1;
+        p.put(0, ly, 0, a ? L : 0.014, 0.014, a ? 0.014 : L, P.trunk);
+        for (const e of [-1, 0, 1]) p.put(a ? e * L * 0.42 : 0, ly - 0.05 * s, a ? 0 : e * L * 0.42, a ? 0.2 * s : 0.24 * s, 0.1 * s, a ? 0.24 * s : 0.2 * s, green);
+      }
     }
     return p.done(0.6 * s, 0.6 * s, y0 + TH, y + ph);
   };
@@ -1331,7 +1377,7 @@
     const surf = p.col("wood"), cloth = p.col("cloth");
     const DT = det();
     for (let a = -1; a <= 1; a += 2) {
-      p.put(a * (L / 2 - 0.32), 0.02, 0, 0.56, 0.64, D - 0.16, P.darkwood, DT ? { round: 0.01 } : null);
+      p.put(a * (L / 2 - 0.32), 0, 0, 0.56, 0.66, D - 0.16, P.darkwood, DT ? { round: 0.01 } : null);
       if (DT) for (let i = 0; i < 3; i++) {
         // drawer fronts on the sitter's side, each with a brass pull
         p.put(a * (L / 2 - 0.32), 0.07 + i * 0.2, -(D - 0.16) / 2 - 0.008, 0.5, 0.18, 0.02, P.darkwood, { round: 0.005 });
