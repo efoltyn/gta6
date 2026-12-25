@@ -120,6 +120,14 @@
     const vote=()=>{const o=ask(i,"bunker",.52);return o.ok?(start(),say(o.line+" They dig tonight.",name)):Object.assign(deep(i),{line:o.line});},v=asked(i,"bunker");
     if(v&&!v.ok)return say("They said no, "+v.no+" to "+v.yes+".",name,[Q.money(i)>=BRIBE(i)?{id:"st-d-lob",label:"Lobby "+$(BRIBE(i)),go(){lobby(i,"bunker");return vote();}}:null,{id:"st-d-alone",label:"Order it anyway",go:()=>start("alone")}].filter(Boolean));
     return say(plan+(i?"The council":"Congress")+" has to vote on it.",name,[{id:"st-d-vote",label:"Call the vote",go:vote}]);}
+  /* THE DRONES (recon.js): a look, and once something has been seen, eight that do not come back. Whom: his enemy first */
+  function drones(i){
+    const R=F.recon,L=[];const e=F.moves?F.moves.foe(i):-1;if(e>=0)L.push(e);for(const k of F.moves?F.moves.matters(i):[])if(!L.includes(k)&&L.length<3)L.push(k);
+    return say("Whom do we look at?",short(i),L.map(b=>({id:"st-a"+b,label:short(b),go:()=>over(i,b)})));}
+  function over(i,b){
+    const R=F.recon,s=R.seen(b),n={};for(const q of s)n[q.k]=(n[q.k]||0)+q.n;const what=Object.keys(n).map(k=>R.NAME[k]).join(", "),war_=F.moves&&F.moves.foe(i)===b;
+    const L=[{id:"st-a-look",label:"Scout",go(){const r=R.scout(i,b);return say(r.line);}}];if(war_&&R.kinds(i,b).length)L.push({id:"st-a-hit",label:"Strike",go:()=>say("At what? Eight of them, $4,000.","Over "+short(b),R.kinds(i,b).slice(0,3).map(k=>({id:"st-a-"+k,label:{missiles:"Missiles",planes:"Aircraft",armour:"Armour",guns:"Guns",ammo:"Ammunition",troops:"Soldiers"}[k],go(){const r=R.strike(i,b,k);return say(r.line);}})))});
+    return say(what?"On your map: "+what+".":"We have seen nothing of theirs yet.","Over "+short(b),L);}
   function rule(i){
     const h=hold(i),L=[],to=(st,label,line)=>({id:"st-h-"+st,label,go(){setHold(i,st);return say(line,short(i),st==="puppet"?forms(i):null);}});
     if(h.st!=="puppet")L.push(to("puppet","Make puppet","They keep their flag. Now choose who rules them."));else L.push({id:"st-gov",label:"Government",go:()=>say("It is "+FORMS[form(i)].name(short(i))+" now.",short(i),forms(i))});
@@ -128,6 +136,7 @@
     if(!mine(i))return rule(i);const L=[];if(F.walls)L.push({id:"st-walls",label:"Borders",go:()=>say("",short(i),walls(i))});
     if(i)L.push({id:"st-form",label:"Government",go:()=>say(FORMS[form(i)].name(short(i))+". "+mood(liked(i)),short(i),forms(i))});
     if(F.under&&F.bases[i])L.push({id:"st-deep",label:"Bunker",go:()=>deep(i)});
+    if(F.recon&&F.bases[i])L.push({id:"st-air",label:"Drones",go:()=>drones(i)});
     const h=Q.holds(i);if(h.length)L.push({id:"st-held",label:"Conquests",go:()=>say("",short(i),h.slice(0,3).map(k=>({id:"st-k"+k,label:short(k),go:()=>say(hold(k).st==="puppet"?"A puppet. "+$(Q.income(k)*hold(k).share)+" a day.":hold(k).st==="annexed"?"A province. "+$(Q.income(k)*hold(k).share)+" a day.":"Occupied. "+$(Q.income(k)*hold(k).share)+" a day.",short(k),rule(k))})))});return L;}
 
   // his chief of staff has it all by telephone

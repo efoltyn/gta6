@@ -39,12 +39,12 @@
     // the others, when they are afraid: at war, or beside somebody who has the bomb
     const i=1+floor(H(day(),7,0x8a2)*(N-1));if(!B[i]&&Q.of(i).over==null&&!Q.yours(i)&&Q.money(i)>cost(i)*.25&&(war(i)||H(day(),8,0x8a3)<.12)&&(!F.state||F.state.decree(i)||F.state.ask(i,"bunker",.62).ok)){order(i);wire(Q.short(i)+" is digging on the army's ground. Nobody will say what for.");}
     // whoever has the black aeroplane and an enemy underground
-    if(C.polwar&&C.polwar.allWars)for(const w of C.polwar.allWars()){const a=Q.index(w.sides[0]),b=Q.index(w.sides[1]);if(a<0||b<0)continue;for(const [x,y] of [[a,b],[b,a]]){const m=mil(x);if(!Q.yours(x)&&m&&m.b2>0&&ready(y)&&H(x*31+y,day(),0x8a4)<.1){wire("Two bombs from "+Q.short(x)+" have gone into the same hole.");hit(y,"bomb");}}}
+    if(C.polwar&&C.polwar.allWars)for(const w of C.polwar.allWars()){const a=Q.index(w.sides[0]),b=Q.index(w.sides[1]);if(a<0||b<0)continue;for(const [x,y] of [[a,b],[b,a]]){const m=mil(x);if(!Q.yours(x)&&m&&m.b2>0&&ready(y)&&(!F.recon||F.recon.knows(x,y,"bunker"))&&H(x*31+y,day(),0x8a4)<.1){wire("Two bombs from "+Q.short(x)+" have gone into the same hole.");hit(y,"bomb");}}}
     if(ch)save_();}
   // the ramp: half as wide as this, so high, so steep; the hall: how deep, how long; where on the army's ground (town_bases.js at)
   const RW=3.7,RH=5,SL=.28,DROP=12,RL=DROP/SL,HL=50,HW=15,HH=7,CUT=RH/SL+.8,CMD=39,G0=.02;      // CMD: how far into the hall the glass is
   const SITE=b=>b.most>2?[212,32]:[58,11];
-  const API=F.under={of,ready,stock,order,stop,cost,keep,save,sheltered,day:daily,live:null,near(i,x,z){const b=F.bases[i];if(!b||!b.size)return 1e9;const s=SITE(b),q=b.at(s[0]+RL+HL/2,s[1]);return hypot(q.x-x,q.z-z);},desk:()=>null,hit};
+  const API=F.under={site:i=>{const b=F.bases[i],s=SITE(b);return b.at(s[0],s[1]);},of,ready,stock,order,stop,cost,keep,save,sheltered,day:daily,live:null,near(i,x,z){const b=F.bases[i];if(!b||!b.size)return 1e9;const s=SITE(b),q=b.at(s[0]+RL+HL/2,s[1]);return hypot(q.x-x,q.z-z);},desk:()=>null,hit};
   // the roof is open: what a bomb for bunkers does down there
   function hit(i,why){
     const B=book(),q=B[i];if(!q||q.d<1||q.open)return;const there=sheltered(i);q.open=1;q.mend=0;const m=mil(i),s=stock(i),you=API.live&&API.live.i===i&&API.live.below(C.player.pos);q.lost=min(5,(q.lost||0)+ceil(s.tanks*.6));if(m){m.missiles=floor((m.missiles||0)*.4);if(why!=="nuke"&&m.warheads)m.warheads=0;m.soldiers=round(m.soldiers*.93);}if(Q.worn)safe(()=>Q.worn(i,"base",.4));save_();
@@ -52,9 +52,13 @@
   /* TO THE WAR ROOM IT IS A BUNKER LIKE ANY OTHER (city/bunkers.js, which digs none out here): a strike on a bunker finds it, a round
      is measured against its roof, the bomb spares who is in it. One record a country, whether the hall is built just now or not. */
   const REC={};
+  // his own country goes to war: his chief of staff tells him where the table stands, once a war
+  let TOLD=null;
+  function called(){const M=F.moves&&F.moves.mine?F.moves.mine():-1,w=M>=0&&war(M);if(!w){if(TOLD===M||M<0)TOLD=null;return;}if(TOLD===M)return;TOLD=M;const s=stock(M);
+    if(C.phoneNotify)safe(()=>C.phoneNotify({app:"messages",from:"Chief of staff",text:ready(M)?"The table is set under the base. "+(s.tanks?s.tanks+" tanks stand down there, and y":"Y")+"ou would be safer beside them.":of(M)?"The bunker is not finished. Stay out of the house at night.":"We have no bunker. They know where you sleep."}));}
   function register(){const A=C.strategicBunkers;if(!A||!F.places||!F.height)return;for(let i=0;i<F.bases.length;i++){const b=F.bases[i],on=!!b&&b.size>0&&!!book()[i]&&book()[i].d>=1;let r=REC[i];
       if(on&&!r){const s=SITE(b),a=b.at(s[0]+RL,s[1]-HW),e=b.at(s[0]+RL+HL,s[1]+HW),g=b.at(s[0],s[1]),y=F.height(g.x,g.z),q={minX:min(a.x,e.x),maxX:max(a.x,e.x),minZ:min(a.z,e.z),maxZ:max(a.z,e.z)};
-        r=REC[i]={id:"deep_"+Q.id(i),owner:Q.id(i),name:"the "+Q.short(i)+" bunker",tier:"leader",roofCE:16,doors:[],moundTop:y,shell:Object.assign({},q),interior:Object.assign({cx:(q.minX+q.maxX)/2,cz:(q.minZ+q.maxZ)/2,floorY:y-DROP,ceilY:y-DROP+HH},q),root:null};
+        r=REC[i]={id:"deep_"+Q.id(i),owner:Q.id(i),name:"the "+Q.short(i)+" bunker",tier:"leader",roofCE:16,doors:[],moundTop:y,shell:Object.assign({},q),hidden:us=>!!F.recon&&!!us&&!F.recon.knows(Q.index(us),i,"bunker"),interior:Object.assign({cx:(q.minX+q.maxX)/2,cz:(q.minZ+q.maxZ)/2,floorY:y-DROP,ceilY:y-DROP+HH},q),root:null};
         Object.defineProperty(r,"breached",{get:()=>!!(book()[i]&&book()[i].open),set:v=>{if(v)hit(i,"bomb");}});}
       const k=r?A.indexOf(r):-1;if(on&&k<0)A.push(r);else if(!on&&k>=0)A.splice(k,1);}}
   if(!THREE||!C.addCarving||!C.orientedCollider)return;
@@ -64,6 +68,10 @@
   const deep=s=>s<=0?0:s>=RL?-DROP:-SL*s;
   let MAT=null;
   function canvas(w,h,f){const c=document.createElement("canvas");c.width=w;c.height=h;f(c.getContext("2d"));const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;return t;}
+  // two ruts, what was thrown up between them and beside them, and nothing at the edges
+  let LANE=null;
+  function lane(){if(LANE)return LANE;const S=256,r=C.seedStream?C.seedStream("bunker lane"):Math.random,t=canvas(S,512,x=>{x.clearRect(0,0,S,512);const D=x.createImageData(S,512),B=D.data;for(let y=0;y<512;y++)for(let u=0;u<S;u++){const w=Math.sin(y/512*PI*2)*5+Math.sin(y/512*PI*6+1)*2.5,e=(u+w)/S,rut=Math.exp(-Math.pow((abs(e-.5)-.155)/.066,2)),mid=Math.exp(-Math.pow((e-.5)/.17,4)),n=H(u>>2,y>>2,7)*.5+H(u>>4,y>>4,9)*.5,tread=.5+.5*Math.sin(y/512*PI*2*46+(e<.5?0:1)),k=(y*S+u)*4,v=56+n*34-rut*(20+tread*12);B[k]=v*1.04;B[k+1]=v*.98;B[k+2]=v*.88;B[k+3]=255*min(1,max(0,rut*.86+mid*(.18+n*.42)-.12*(1-n)));}x.putImageData(D,0,0);});
+    return LANE=new THREE.MeshLambertMaterial({map:t,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,name:"bunker lane"});}
   function mats(){
     if(MAT)return MAT;const S=512,r=C.seedStream?C.seedStream("bunker"):Math.random,speck=(x,n,a,b)=>{for(let k=0;k<n;k++){const v=r();x.fillStyle="rgba("+(v<.55?"20,20,18":"230,226,214")+","+(a+r()*b)+")";x.fillRect(r()*S,r()*S,1+r()*4,1+r()*3);}};
     const conc=paint=>canvas(S,S,x=>{x.fillStyle="#a9a79f";x.fillRect(0,0,S,S);speck(x,5000,.02,.06);for(let k=0;k<30;k++){const u=r()*S,l=60+r()*300,g=x.createLinearGradient(0,0,0,l);g.addColorStop(0,"rgba(60,54,44,"+(.05+r()*.13)+")");g.addColorStop(1,"rgba(60,54,44,0)");x.fillStyle=g;x.fillRect(u,0,2+r()*9,l);}
@@ -137,18 +145,26 @@
 
     // ---- outside: the gate, its wings, the earth over it
     const day_=[.72,.71,.67];for(const d of [-1,1]){box("conc",-.6,-.6,d>0?RW:-6.4,1.1,6.3,d>0?6.4:-RW,day_,1);box("conc",-1.7,-.4,d>0?6.4:-7.2,.3,5.6,d>0?7.2:-6.4,day_,1);}box("conc",-1.3,RH,-6.4,1.1,6.7,6.4,day_,1);box("conc",-1.6,6.7,-6.9,1.2,7.05,6.9,[.62,.61,.58],1);face("conc",[-9,.05,-5.2],[9.2,0,0],[0,0,10.4],[0,1,0],[.6,.59,.56],null,4,1);
-    const EV=(s,d)=>{const e=1-max(0,(s-9)/20),k=max(0,min(1,e)),r=abs(d),w=6+7.5*k;const h=6.5*k*k*(3-2*k)*max(0,min(1,(13.4-r)/7.4));return h+(H(round(s*3.1)+A,round(d*2.7),0x8c1)-.5)*.34*(h>.3?1:0);},cell=(s,d)=>[s,d];
-    // (it wears what lies on the ground there: snow, sand, or grass; where it is steep one sees the earth)
-    const LOOK=(()=>{const c=F.climate?F.climate(q0.x,q0.z):{e:0,s:0};return c.s<-2000?[1.62,1.76,1.95,.95,.92,.9]:c.e>1650?[1.3,1.14,.86,1.02,.86,.62]:[.62,.78,.42,.8,.72,.55];})();
-    const NS=16,ND=22,R=[];for(let a=0;a<=NS;a++){const L=[];for(let c=0;c<=ND;c++){const s=.7+a/NS*28.6,d=-13.8+c/ND*27.6,h=EV(s,d),q=at(s,d);L.push([q.x,y0+h-(h<.05?.12:0),q.z,s,d,h]);}R.push(L);}
-    for(let a=0;a<NS;a++)for(let c=0;c<ND;c++){const q=[R[a][c],R[a+1][c],R[a+1][c+1],R[a][c+1]],p=q.map(v=>[v[0],v[1],v[2]]),cr=(p[1][2]-p[0][2])*(p[3][0]-p[0][0])-(p[1][0]-p[0][0])*(p[3][2]-p[0][2]),ord=cr>0?[0,1,2,0,2,3]:[0,2,1,0,3,2];for(const k of ord){const v=q[k],grass=.5+.5*H(floor(v[3]*1.3),floor(v[4]*1.3)+A,0x8c2),w=LOOK;X.earth.P.push(...p[k]);X.earth.U.push(v[3]/2.6,v[4]/2.6+v[5]/2.6);{const st=min(1,max(0,(abs(q[0][1]-q[2][1])+abs(q[1][1]-q[3][1])-1.1)/1.5))*.75;for(let e=0;e<3;e++)X.earth.K.push((w[e]*(1-st)+w[3+e]*st)*(1.12-.24*grass));};X.earth.N.push(0,1,0);}}
+    const EV=(s,d)=>{const e=1-max(0,(s-9)/20),k=max(0,min(1,e)),r=abs(d),w=6+7.5*k;const u=max(0,min(1,(16.4-r)/10)),h=6.5*k*k*(3-2*k)*u*u*(3-2*u)*(.94+.1*H(round(s/5),round(d/5)+A,0x8c4));return h+(H(round(s*3.1)+A,round(d*2.7),0x8c1)-.5)*.34*(h>.3?1:0);},cell=(s,d)=>[s,d];
+    // it is the ground itself, heaped up: the same stuff, painted the same, so that from the air it is a swelling in a field and no box on it
+    let LAND=null;root.traverse(m=>{if(!LAND&&m.name==="Frontier land"&&!m.material.transparent)LAND=m.material;});const own=!!LAND&&!!F.colorAt,col=new THREE.Color();
+    const NS=20,ND=30,R=[];for(let a=0;a<=NS;a++){const L=[];for(let c=0;c<=ND;c++){const s=.7+a/NS*31,d=-17+c/ND*34,h=EV(s,d),q=at(s,d),y=h<.05?F.height(q.x,q.z)-.12:y0+h;L.push([q.x,y,q.z,s,d,h]);}R.push(L);}
+    const tone=v=>{const c=F.colorAt(v[0],v[2]),k=.97+.05*H(floor(v[3]*1.3),floor(v[4]*1.3)+A,0x8c2);col.setRGB(c.r*k,c.g*k,c.b*k);if(C.groundLinear)C.groundLinear(col,col);return[col.r,col.g,col.b];};
+    for(let a=0;a<NS;a++)for(let c=0;c<ND;c++){const q=[R[a][c],R[a+1][c],R[a+1][c+1],R[a][c+1]];if(!q.some(v=>v[5]>.04))continue;for(const t of [[0,1,2],[0,2,3]]){const p=t.map(k=>q[k]),up=(p[1][2]-p[0][2])*(p[2][0]-p[0][0])-(p[1][0]-p[0][0])*(p[2][2]-p[0][2]);if(up<0)p.reverse();for(const v of p){X.earth.P.push(v[0],v[1],v[2]);X.earth.U.push(own?v[0]/12:v[3]/2.6,own?v[2]/12:v[4]/2.6+v[5]/2.6);X.earth.K.push(...(own?tone(v):[1,1,1]));X.earth.N.push(0,1,0);}}}
+    // the lane that lorries and tanks have made, from its gate out to the road: that is what gives it away
+    if(b.most>2){
+      const W=[[210.6,32],[199,32],[187,27.5],[178,15],[173.5,-1],[172,-16],[171.5,-27]].map(q=>b.at(q[0],q[1])),P=[],cr=(a,b_,c,d,t)=>.5*(2*b_+(c-a)*t+(2*a-5*b_+4*c-d)*t*t+(3*b_-a-3*c+d)*t*t*t);
+      for(let k=0;k<W.length-1;k++)for(let t=0;t<1;t+=.125){const a=W[max(0,k-1)],e=W[min(W.length-1,k+2)];P.push([cr(a.x,W[k].x,W[k+1].x,e.x,t),cr(a.z,W[k].z,W[k+1].z,e.z,t)]);}P.push([W[W.length-1].x,W[W.length-1].z]);
+      const V=[],U=[],I=[];let run=0;P.forEach(([x,z],k)=>{const a=P[max(0,k-1)],e=P[min(P.length-1,k+1)],l=hypot(e[0]-a[0],e[1]-a[1])||1,nx=-(e[1]-a[1])/l,nz=(e[0]-a[0])/l;if(k)run+=hypot(x-P[k-1][0],z-P[k-1][1]);for(let c=0;c<=4;c++){const o=(c/4-.5)*7.4,X_=x+nx*o,Z_=z+nz*o;V.push(X_,F.height(X_,Z_)+.035,Z_);U.push(c/4,run/9);}if(k)for(let c=0;c<4;c++){const m=(k-1)*5+c;I.push(m,m+1,m+5,m+1,m+6,m+5);}});
+      const ge=new THREE.BufferGeometry();ge.setAttribute("position",new THREE.Float32BufferAttribute(V,3));ge.setAttribute("uv",new THREE.Float32BufferAttribute(U,2));ge.setIndex(I);ge.computeVertexNormals();if(ge.attributes.normal.getY(0)<0){for(let k=0;k<I.length;k+=3){const t=I[k];I[k]=I[k+1];I[k+1]=t;}ge.setIndex(I);ge.computeVertexNormals();}
+      const m=new THREE.Mesh(ge,lane());m.name="bunker lane";m.receiveShadow=true;m.renderOrder=-1;m.userData.drawDist=1500;g.add(m);}
     // a wing of concrete on either side holds it, and falls with it
     for(let c=0;c<ND;c++){const a=R[0][c],e=R[0][c+1];if(abs(a[4]+e[4])/2<6)continue;const ha=a[5]+.38,he_=e[5]+.38,da=a[4],de=e[4],k=[.66,.65,.62];if(max(a[5],e[5])<.02)continue;
       for(const [s0,n] of [[.35,-1],[.95,1]])face("conc",[s0,-1.7,da],[0,ha+1.7,0],[0,(he_-ha),de-da],[n,0,0],k,[0,da/6,(ha+1.7)/6,(de-da)/6],9,1);face("conc",[.35,ha,da],[.6,0,0],[0,he_-ha,de-da],[0,1,0],[.8,.79,.75],[0,da/6,.1,(de-da)/6],9,1);}
     // vents on its back
     for(const [s,d] of [[13,-3],[15,3.4]]){const h=EV(s,d);box("conc",s-.5,h-.4,d-.5,s+.5,h+1.1,d+.5,[.6,.6,.57],1);box("conc",s-.7,h+1.1,d-.7,s+.7,h+1.28,d+.7,[.45,.45,.43],1);}
 
-    for(const k in X){const T=X[k];if(!T.P.length)continue;const ge=new THREE.BufferGeometry();ge.setAttribute("position",new THREE.Float32BufferAttribute(T.P,3));ge.setAttribute("uv",new THREE.Float32BufferAttribute(T.U,2));ge.setAttribute("color",new THREE.Float32BufferAttribute(T.K,3));ge.setAttribute("normal",new THREE.Float32BufferAttribute(T.N,3));if(k==="earth"){ge.computeVertexNormals();smooth(ge);}const m=new THREE.Mesh(ge,M[k]);m.name="bunker "+k;m.receiveShadow=k==="earth"||k==="conc";m.castShadow=m.receiveShadow;if(k==="earth"||k==="conc")m.userData.drawDist=1500;g.add(m);}
+    for(const k in X){const T=X[k];if(!T.P.length)continue;const ge=new THREE.BufferGeometry();ge.setAttribute("position",new THREE.Float32BufferAttribute(T.P,3));ge.setAttribute("uv",new THREE.Float32BufferAttribute(T.U,2));ge.setAttribute("color",new THREE.Float32BufferAttribute(T.K,3));ge.setAttribute("normal",new THREE.Float32BufferAttribute(T.N,3));if(k==="earth"){ge.computeVertexNormals();smooth(ge);}const m=new THREE.Mesh(ge,k==="earth"&&own?LAND:M[k]);m.name="bunker "+k;if(k==="earth")m.userData.terrain=true;m.receiveShadow=k==="earth"||k==="conc";m.castShadow=m.receiveShadow;if(k==="earth"||k==="conc")m.userData.drawDist=1500;g.add(m);}
     // ---- the two leaves
     const leaf=[-1,1].map(e=>{const w=RW+.35,m=new THREE.Mesh(new THREE.BoxGeometry(...(abs(b.ux)>.5?[.45,RH+.1,w]:[w,RH+.1,.45])),M.steel);m.castShadow=m.receiveShadow=true;m.name="blast door";m.userData.dynamic=true;g.add(m);return{m,e,w};});
     const L={i,b,g,cols,leaf,open:0,at,y0,fy,recs:[],things:[],ped:[],ground:0,table:null,done:book()[i]?book()[i].d:1,sig:""};
@@ -235,11 +251,11 @@
   let acc=0,last=-1,ROOT=null;
   C.onUpdate&&C.onUpdate(41.997,dt=>{
     if(C.game&&(C.game.mode!=="city"||C.game.state&&C.game.state!=="playing"))return;const p=C.player&&C.player.pos;if(!p)return;const d=day();if(d!==last){if(last>=0)daily();last=d;}
-    const L=API.live;if(L){const v=L.where(p),nearGate=v[0]>-16&&v[0]<14&&abs(v[1])<9,mine=Q.yours(L.i)||Q.likes(0,L.i)>-60&&!war(L.i),want=nearGate&&(mine||v[0]>.8)?1:0;if(L.open!==want){const k=want?min(1,L.open+dt/2.6):max(0,L.open-dt/2.6);if(L.open===0||L.open===1)if(C.sfx)safe(()=>C.sfx("clank",{volume:.7}));swing(L,k);}
+    const L=API.live;if(L){const eye=C.quad&&C.quad.eye(),v=L.where(eye&&hypot(eye.x-L.at(0,0).x,eye.z-L.at(0,0).z)<40?eye:p),nearGate=v[0]>-16&&v[0]<14&&abs(v[1])<9,mine=Q.yours(L.i)||Q.likes(0,L.i)>-60&&!war(L.i),want=nearGate&&(mine||v[0]>.8)?1:0;if(L.open!==want){const k=want?min(1,L.open+dt/2.6):max(0,L.open-dt/2.6);if(L.open===0||L.open===1)if(C.sfx)safe(()=>C.sfx("clank",{volume:.7}));swing(L,k);}
       if(L.cell.breached&&!L.told){L.told=true;hit(L.i,"bomb");openRoof(L);for(const m of L.ped)if(m&&!m.dead&&m!==L.ruler&&C.cityKillPed&&hypot(m.pos.x-L.cell.breaches[0].x,m.pos.z-L.cell.breaches[0].z)<14)safe(()=>C.cityKillPed(m,{byPlayer:false,explosive:true},"bunker"));if(L.ruler&&!L.ruler.dead&&C.cityKillPed){L.shot=true;safe(()=>C.cityKillPed(L.ruler,{byPlayer:false,explosive:true},"bunker"));}}
       if(L.ruler&&L.ruler.dead&&!L.shot){L.shot=true;if(F.rulerDead)safe(()=>F.rulerDead.fall(L.i,"in the bunker",L.ruler));}}
-    if((acc+=dt||0)<1)return;acc=0;register();const A=C.city&&C.city.arena;if(!A)return;if(A!==ROOT){ROOT=A;if(API.live)drop(API.live);}
-    let best=-1,bd=330;for(let i=0;i<F.bases.length;i++){const b=F.bases[i],q=book()[i];if(!b||!b.size||!q||q.d<.35)continue;const s=SITE(b),e=b.at(s[0]+20,s[1]),k=hypot(e.x-p.x,e.z-p.z)-(API.live&&API.live.i===i?90:0);if(k<bd){bd=k;best=i;}}
+    if((acc+=dt||0)<1)return;acc=0;register();called();const A=C.city&&C.city.arena;if(!A)return;if(A!==ROOT){ROOT=A;if(API.live)drop(API.live);}
+    const eye=C.quad&&C.quad.eye();let best=-1,bd=330;for(let i=0;i<F.bases.length;i++){const b=F.bases[i],q=book()[i];if(!b||!b.size||!q||q.d<.35)continue;const s=SITE(b),e=b.at(s[0]+20,s[1]),k=min(hypot(e.x-p.x,e.z-p.z),eye?hypot(e.x-eye.x,e.z-eye.z)+110:1e9)-(API.live&&API.live.i===i?90:0);if(k<bd){bd=k;best=i;}}
     if(API.live&&API.live.i!==best)drop(API.live);if(best>=0&&!API.live){API.live=build(best);if(book()[best].open&&C.breachBunker){C.breachBunker(API.live.cell,API.live.cell.cx,API.live.cell.cz,5);API.live.told=true;openRoof(API.live);}}if(API.live){const L=API.live;people(L);}
   });
 })(window.CBZ);

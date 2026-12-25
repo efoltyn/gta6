@@ -560,6 +560,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- A ROOM UNDER AN INTACT STREET: a hole with a lid on it. -->
 <!-- A TUNNEL IS A HOLE LYING DOWN: a swept carving with its lid intact. -->
 <!-- GROUND YOU CAN TAKE AWAY A BUCKET AT A TIME (bare ground only). -->
+<!-- a tunnel somebody has dug (src/systems/burrow.js) -->
+<script src="src/systems/burrow.js?v=war1225f"></script>
 <script src="src/core/lights.js?v=r28d"></script>
 <script src="src/core/sky.js?v=dark1222e"></script>
 <script src="src/core/daynight.js?v=clock1224+dark1222a"></script>
@@ -719,6 +721,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/entities/verbposes.js?v=r41a"></script>
 <script src="src/entities/meleeposes.js?v=r27b"></script>
 <script src="src/systems/verbs_strike.js?v=perf1223y+beach1207+fall1208+mem1220e"></script>
+<script src="src/systems/wrestle.js?v=h2h1225"></script>
+<script src="src/entities/riflefight.js?v=h2h1225"></script>
+<script src="src/entities/bladefight.js?v=war1225f"></script>
 <script src="src/systems/melee.js?v=anim1125+fall1208"></script>
 <script src="src/systems/bodyfall.js?v=perf1223y+beach1207+fall1208+reach1212+corpse1213"></script>
 <!-- CBZ.leave: PEOPLE WALK OUT, NOBODY VANISHES. Every game's "his part is over"
@@ -1260,6 +1265,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- the floor plan of a block of flats (halls, lift, stair door, flats): read
      by interior_programs.js, elevators.js and fitout_block.js -->
 <script src="src/city/res_plan.js?v=sweep1222e"></script>
+<script src="src/city/ruin.js?v=war1225f"></script>
 <!-- the Spire's residents' lobby round its ground lift landing (elevators.js calls it) -->
 <!-- 4d-2. ARCHIPELAGO — worldmap registry + 3 islands + 4 biomes (worldmap.js
      MUST precede every island/biome; world.js runs them via CBZ.cityWorldGeo) -->
@@ -2770,7 +2776,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/world.js?v=juniper1224+sea1224d&frontier1220+front1221+mtn1221+fc1221-feet+dawn1224+jun1224"></script>
 <script src="src/frontier/far_roads.js?v=lands1224"></script>
 <script src="src/frontier/land.js?v=spikes3+sea1224d+jail4+ends1224+sl1"></script>
+<script src="src/frontier/flora.js?v=war1225f"></script>
 <script src="src/frontier/trees.js?v=juniper1224+brk2+jun1224"></script>
+<script src="src/frontier/brush.js?v=war1225f"></script>
 <script src="src/frontier/towns.js?v=juniper1224+dawn1224+dawn1+jun1224+ends1224"></script>
 <script src="src/frontier/far_walls.js?v=juniper1224+dawn1224+jun1224+ends1224"></script>
 <script src="src/frontier/far_car_shapes.js?v=sp1224a"></script>
@@ -2863,6 +2871,12 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/ruler_dead.js?v=nb27"></script>
 <script src="src/frontier/fort_adar.js?v=r48c"></script>
 <!-- a country has fallen: its ruler led out, shot or running, soldiers of the other flag at the gate -->
+<script src="src/frontier/walls.js?v=war1225f"></script>
+<script src="src/frontier/state.js?v=war1225f"></script>
+<!-- a ladder over a border wall, a tunnel under it (src/frontier/breach.js) -->
+<script src="src/frontier/breach.js?v=war1225f"></script>
+<!-- what a country keeps under the ground: tanks, missiles, the room the war is led from (src/frontier/under.js) -->
+<script src="src/frontier/under.js?v=war1225f"></script>
 <script src="src/frontier/town_wars.js?v=own1223+war1223"></script>
 <!-- what countries do to each other: trade, a pact, a threat, war, peace; from his desk, by telephone, and by themselves -->
 <script src="src/frontier/town_arms.js?v=arms1223"></script>

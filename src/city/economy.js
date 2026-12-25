@@ -250,6 +250,8 @@
     Hatchet:       { value: 40,  tag: "tool", melee: true, sever: true, dmg: 44 },
     Pickaxe:       { value: 45,  tag: "tool", melee: true, dmg: 38 },
     Shovel:        { value: 30,  tag: "tool", melee: true, dmg: 34 },
+    "Scout Drone": { value: 900, tag: "tool", fly: 1 },   // flown by its own camera (systems/quadcopter.js)
+    "FPV Drone":   { value: 400, tag: "tool", fly: 1 },   // the same with a warhead under it: it does not come back
     Ladder:        { value: 90,  tag: "tool" },          // a double one, with hooks: over a wall and down the other side (frontier/breach.js)
   };
 
@@ -425,8 +427,8 @@
                   "Batteries", "Painkillers", "Bandage", "First Aid Kit", "Flashlight"],
     drugs:       ["Weed", "Pills"],
     hardware:    ["Deadbolt", "Steel Door", "Crowbar", "Lockpick", "Flashlight", "Batteries", "Duct Tape", "Zip Ties", "Power Drill", "Toolbox", "Hatchet",
-                  "Pickaxe", "Shovel", "Ladder", "Bat", "Gas Can", "Motor Oil", "First Aid Kit", "Medkit", "Bandage", "Water"],
-    electronics: ["Phone", "Laptop", "Burner Phone", "Phone Charger", "Batteries", "Camera", "Game Console", "Speakers",
+                  "Pickaxe", "Shovel", "Ladder", "FPV Drone", "Bat", "Gas Can", "Motor Oil", "First Aid Kit", "Medkit", "Bandage", "Water"],
+    electronics: ["Phone", "Laptop", "Burner Phone", "Phone Charger", "Batteries", "Camera", "Scout Drone", "Game Console", "Speakers",
                   "Boombox", "Flat TV"],
     gym:         ["Water", "Energy Drink", "Banana", "Beef Jerky", "Bandage", "Painkillers", "Medkit"],
     // the chemist's: the medicine first (the dispensary), first aid, then the

@@ -907,6 +907,7 @@ function blastBodies(x, y, z, R, power, opts) {
      like any other, parked or in the air: the burst's 3D distance decides. */
   const MT = CBZ.munitionTable;
   const W = opts.W > 0 ? opts.W : Math.pow(0.55 * R / 4.2, 3);
+  // (a man is thrown by what the charge has in it: half a kilo knocks him over and a few metres off, only a bomb sends him over a roof)
   const hullReach = MT ? Math.max(R, 12 * Math.cbrt(W)) : R;
   const near = fineNear(x, z, hullReach + 6);
   _blastL.length = 0;
@@ -947,7 +948,7 @@ function blastBodies(x, y, z, R, power, opts) {
     const Z = Math.max(0.12, d / R);
     const taper = Z <= 0.55 ? 1 : (1 - Z) / 0.45;
     const kg = bodyKg(b);
-    const dv = Math.min(30, BLAST_DV * power * Math.pow(0.55 / Z, 1.5) * taper * Math.cbrt(MAN_KG / kg));
+    const dv = Math.min(30, 3 + 4.6 * Math.cbrt(W), BLAST_DV * power * Math.pow(0.55 / Z, 1.5) * taper * Math.cbrt(MAN_KG / kg));
     const dh = Math.hypot(dx, dz);
     let ux, uz;
     if (dh > 1e-3) { ux = dx / dh; uz = dz / dh; }

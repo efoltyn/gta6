@@ -886,9 +886,15 @@
       mapLabel(isNuke ? "BOMBER · NUKE" : "BOMBER", bx, bz - 15, { size: 10, fill: col, haloC: "rgba(0,0,0,.85)", force: true });
     }
   }
+  /* In Frontier every town has guns, and sixteen red rings over a country are a table cloth: they are drawn for whoever flies, and of a
+     country whose guns he has seen (src/frontier/recon.js). */
+  function gunsUnseen(q) {
+    const F = CBZ.frontier, R = F && F.recon, m = /^town:(\d+)$/.exec(q.id || ""); if (!R || !m) return false; const P = CBZ.player;
+    return !(P && P._aircraft) && !R.seen(+m[1]).some(function (e) { return e.k === "guns"; });
+  }
   // the sky the guns of a base reach (city/flak.js): a red ring, paler with every gun that is gone
   function drawGunSky(p) {
-    if (mode() !== "city" || !CBZ.flak) return; const L = CBZ.flak.zones(); for (let i = 0; i < L.length; i++) { const q = L[i], x = p.x(q.x), z = p.z(q.z), r = q.r * p.sc; ctx.save(); ctx.beginPath(); ctx.arc(x, z, r, 0, Math.PI * 2); ctx.fillStyle = "rgba(226,58,44," + (0.09 * q.share).toFixed(3) + ")"; ctx.fill(); ctx.strokeStyle = "rgba(240,66,50," + (0.35 + 0.55 * q.share).toFixed(2) + ")"; ctx.lineWidth = 2.2; ctx.setLineDash([9, 6]); ctx.stroke(); ctx.restore(); }
+    if (mode() !== "city" || !CBZ.flak) return; const L = CBZ.flak.zones(); for (let i = 0; i < L.length; i++) { const q = L[i], x = p.x(q.x), z = p.z(q.z), r = q.r * p.sc; if (gunsUnseen(q)) continue; ctx.save(); ctx.beginPath(); ctx.arc(x, z, r, 0, Math.PI * 2); ctx.fillStyle = "rgba(226,58,44," + (0.09 * q.share).toFixed(3) + ")"; ctx.fill(); ctx.strokeStyle = "rgba(240,66,50," + (0.35 + 0.55 * q.share).toFixed(2) + ")"; ctx.lineWidth = 2.2; ctx.setLineDash([9, 6]); ctx.stroke(); ctx.restore(); }
   }
   function drawWaypoint(p) {
     if (PICK) { drawPick(p); return; }
@@ -1536,7 +1542,7 @@
     }
     ctx.restore();
     ctx.setLineDash([]);
-    if (lands()) { drawBorderWalls(p); drawWars(p); }
+    if (lands()) { drawBorderWalls(p); drawWars(p); drawSightings(p); }
   }
   /* THE POLITICAL MAP IS ALIVE (src/frontier/lands.js, walls.js). What a war has taken is striped in the colour of whoever took it, up to
      the front: a red line with teeth, and they point at the one who is losing. An arrow comes out of the winner's town. A country that
@@ -1571,13 +1577,13 @@
     for (const h of heldPaths.l) {
       ctx.save();
       if (h.st === "occupied") { ctx.globalAlpha = 0.5; ctx.fillStyle = hatch(h.col, sc); ctx.fill(h.path, "evenodd"); }
-      else { ctx.clip(h.path, "evenodd"); ctx.lineCap = "round"; ctx.setLineDash([0.1 / sc, 9 / sc]); ctx.strokeStyle = "rgba(20,24,30,.55)"; ctx.lineWidth = 13 / sc; ctx.stroke(h.path); ctx.strokeStyle = h.col; ctx.lineWidth = 10 / sc; ctx.stroke(h.path); }
+      else { ctx.clip(h.path, "evenodd"); ctx.lineCap = "round"; ctx.strokeStyle = h.col; ctx.globalAlpha = 0.45; ctx.lineWidth = 15 / sc; ctx.stroke(h.path); ctx.globalAlpha = 1; ctx.setLineDash([0.1 / sc, 8 / sc]); ctx.strokeStyle = "rgba(20,24,30,.5)"; ctx.lineWidth = 7.4 / sc; ctx.stroke(h.path); ctx.strokeStyle = h.col; ctx.lineWidth = 5.4 / sc; ctx.stroke(h.path); }      // (a wash of his colour inside the line, and beads of it on the line)
       ctx.restore();
     }
   }
   function drawBorderWalls(p) {
     const Wl = CBZ.frontier.walls; if (!Wl) return;
-    const near = p.sc > 0.12, w = near ? 4.4 : 3;
+    const near = p.sc > 0.12, w = near ? 4.4 : 3.4, Lw = lands();      // (battlements, on the side of the one it was built against: with bars across it was a railway)
     for (const q of Wl.lines()) {
       if (!q.L.length) continue;
       const path = new Path2D(), teeth = new Path2D(); let last = null, run = 0;
@@ -1585,10 +1591,10 @@
         path.moveTo(p.x(s[0]), p.z(s[1])); path.lineTo(p.x(s[2]), p.z(s[3]));
       }
       const every = Math.max(1, Math.round(9 / (8 * p.sc)));
-      for (let k = 0; k < q.L.length; k += every) { const s = q.L[k], x = p.x(s[0]), y = p.z(s[1]), l = Math.hypot(s[2] - s[0], s[3] - s[1]) || 1, ux = (s[2] - s[0]) / l, uy = (s[3] - s[1]) / l; teeth.moveTo(x + uy * 4.6, y - ux * 4.6); teeth.lineTo(x - uy * 4.6, y + ux * 4.6); }
+      for (let k = 0; k < q.L.length; k += every) { const s = q.L[k], x = p.x(s[0]), y = p.z(s[1]), l = Math.hypot(s[2] - s[0], s[3] - s[1]) || 1, ux = (s[2] - s[0]) / l, uy = (s[3] - s[1]) / l; const m = Lw && Lw.at(s[0] + uy * 40, s[1] - ux * 40) === q.to ? 1 : -1, ex = uy * m * 2.9, ey = -ux * m * 2.9, h2 = 2.2; teeth.moveTo(x + ex - ux * h2, y + ey - uy * h2); teeth.lineTo(x + ex + ux * h2, y + ey + uy * h2); }
       ctx.save(); ctx.lineCap = "butt";
-      ctx.strokeStyle = "rgba(18,18,20,.85)"; ctx.lineWidth = w + 2; ctx.stroke(path); ctx.lineWidth = 4.4; ctx.stroke(teeth);
-      ctx.strokeStyle = "#d9d2c0"; ctx.lineWidth = w - 1; ctx.stroke(path); ctx.lineWidth = 2.4; ctx.stroke(teeth);
+      ctx.strokeStyle = "rgba(18,18,20,.85)"; ctx.lineWidth = w + 2; ctx.stroke(path); ctx.lineWidth = 5.4; ctx.stroke(teeth);
+      ctx.strokeStyle = "#d9d2c0"; ctx.lineWidth = w - 1; ctx.stroke(path); ctx.lineWidth = 3.4; ctx.stroke(teeth);
       ctx.restore();
     }
   }
@@ -1632,6 +1638,38 @@
       ctx.restore();
     }
   }
+  /* WHAT HAS BEEN SEEN over there, and what is up there now (src/frontier/recon.js). From far off one sign a country: its bunker, else the
+     worst of it, with how many more. Closer each where it stands. Old news is pale. */
+  function drawSightings(p) {
+    const F = CBZ.frontier, R = F && F.recon; if (!R) return;
+    const close = p.sc > 0.16, s = PHONE ? 7 : 8, now = CBZ.dayCount ? CBZ.dayCount() | 0 : 0;
+    ctx.save();
+    for (let i = 0; i < F.places.length; i++) {
+      const L = R.seen(i); if (!L.length) continue;
+      const say = function (q) { return q.k === "troops" ? "About " + Math.max(5, Math.round(q.n / 5) * 5) + " soldiers" : q.k === "missiles" ? q.n + (q.n === 1 ? " missile" : " missiles") : iconSpec("r_" + q.k).n; };
+      const put = function (q, x, y, n, sub) { ctx.globalAlpha = Math.max(0.5, 1 - (now - q.d) * 0.14); drawIcon(ctx, x, y, "r_" + q.k, { size: s, count: n }); ctx.globalAlpha = 1; labelBoxes.push({ x0: x - s - 2, y0: y - s - 2, x1: x + s + 2, y1: y + s + 2 }); pickAdd(x, y, s + 3, "r_" + q.k, say(q), sub, q.x, q.z); };
+      if (close) {
+        const at = [];
+        if (p.sc < 0.5 && F.bases[i]) {
+          // half way: the kinds of it in a neat block over its ground, how many of each
+          const by = {}; for (const q of L) { const o = by[q.k]; if (o) o.n++; else by[q.k] = { q: q, n: 1 }; }
+          const K = Object.keys(R.NAME).filter(function (k) { return by[k]; }), per = K.length > 4 ? Math.ceil(K.length / 2) : K.length, rows = Math.ceil(K.length / per), cx = p.x(F.bases[i].x), cy = p.z(F.bases[i].z), g = s * 2.3;
+          K.forEach(function (k, n) { const r = Math.floor(n / per), m = r === rows - 1 ? K.length - per * r : per; by[k].x = cx + (n % per - (m - 1) / 2) * g; by[k].y = cy + (r - (rows - 1) / 2) * g; at.push(by[k]); });
+        } else for (const q of L) {      // (two that would lie on each other: one of them, twice)
+          const x = p.x(q.x), y = p.z(q.z), o = at.find(function (e) { return Math.hypot(e.x - x, e.y - y) < s * 1.9; }); if (!o) at.push({ x: x, y: y, q: q, n: 1 }); else if (o.q.k === q.k) o.n++; else { const a = Math.atan2(y - o.y || 1, x - o.x || 1); at.push({ x: o.x + Math.cos(a) * s * 2.1, y: o.y + Math.sin(a) * s * 2.1, q: q, n: 1 }); } }
+        for (const o of at) put(o.q, o.x, o.y, o.n, F.lands.short(i) + ", " + R.ago(o.q.d));
+      } else {
+        const top = L.find(function (q) { return q.k === "bunker"; }) || L.find(function (q) { return q.k === "missiles"; }) || L[0], kinds = new Set(L.map(function (q) { return R.NAME[q.k]; }));
+        put(top, p.x(top.x), p.z(top.z), 1, F.lands.short(i) + ": " + Array.from(kinds).join(", ") + ", " + R.ago(top.d));
+      }
+    }
+    for (const q of R.live()) {
+      const x = p.x(q.x), y = p.z(q.z); if (q.me) { ctx.strokeStyle = "rgba(125,231,255,.5)"; ctx.setLineDash([3, 5]); ctx.lineWidth = 1.4; const P = CBZ.player.pos; ctx.beginPath(); ctx.moveTo(p.x(P.x), p.z(P.z)); ctx.lineTo(x, y); ctx.stroke(); ctx.setLineDash([]); }
+      ctx.save(); ctx.translate(x, y); ctx.rotate(Math.PI - q.yaw); ctx.fillStyle = q.ours ? "#7de7ff" : "#ff6a5a"; ctx.strokeStyle = "rgba(8,12,18,.85)"; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(0, -s - 8); ctx.lineTo(4, -s - 2); ctx.lineTo(-4, -s - 2); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+      drawIcon(ctx, x, y, "drone", { size: s - 1, color: q.ours ? "#7de7ff" : "#ff6a5a" }); pickAdd(x, y, s + 2, "drone", q.ours ? q.kind === "scout" ? "Scout drone" : "Strike drone" : "A drone, not ours", "", q.x, q.z);
+    }
+    ctx.restore();
+  }
   // a country's flag, small, painted once (city/flags.js)
   const chips = new Map();
   function flagChip(id) {
@@ -1660,21 +1698,29 @@
       const wide = forms.map(function (f) { return Math.max.apply(null, f.map(function (t) { return ctx.measureText(t).width + t.length * 1.6; })); });
       const fit = function (q, k) { return Math.min(PHONE ? 15 : 22, 10 * q[2] * 1.7 * sc / wide[k], q[3] * 1.7 * sc / (forms[k].length * 1.2)); };
       const box = function (q, k, s) { const hw = wide[k] * s / 20 + 3, hh = forms[k].length * s * 0.6 + 2, x = p.x(q[0]), y = p.z(q[1]); return [x - hw, y - hh, x + hw, y + hh]; };
+      const sub = i < L.KESH && /puppet|occupied/.test(L.held(i));      // (and the line under it needs its room as well)
       const free = function (b) { return inChart(b[0], b[1], 0) && inChart(b[2], b[3], 0) && !boxHit(labelBoxes, b[0], b[1], b[2], b[3]) && !chromeHit(b[0], b[1], b[2], b[3]); };
       let best = nameAt.at[i];
       if (best && (best.sc !== sc || !free(box(best.q, best.k, best.s)))) best = null;
       if (!best) for (const q of nameAt.spots[i]) for (let k = 0; k < forms.length; k++) {
         const s0 = fit(q, k); if (s0 < 9.5 || best && s0 <= best.s * 1.04) continue;
-        if (free(box(q, k, s0))) best = { q: q, k: k, s: s0, sc: sc };
+        const bx = box(q, k, s0); if (sub) bx[3] += Math.max(9, s0 * 0.56) * 1.4; if (free(bx)) best = { q: q, k: k, s: s0, sc: sc };
       }
-      nameAt.at[i] = best; if (!best) continue;
+      nameAt.at[i] = best;
+      if (!best) {
+        // (no room for its name, which its town says; whose it is has to be said all the same)
+        const st = i < L.KESH ? L.held(i) : ""; if (st !== "puppet" && st !== "occupied") continue;
+        const t = (st === "puppet" ? "puppet of " : "held by ") + L.short(L.head(i)); ctx.font = "700 10px Fredoka, sans-serif"; const hw = ctx.measureText(t).width / 2 + 3;
+        for (const q of nameAt.spots[i]) { const x = p.x(q[0]), y = p.z(q[1]); if (!free([x - hw, y - 8, x + hw, y + 8])) continue; ctx.globalAlpha = prevA * fade; mapLabel(t, x, y + 3, { size: 10, weight: 700, fill: "rgba(255,240,214,.95)", haloC: "rgba(28,34,44,.6)", halo: 3, boxes: [], force: true }); labelBoxes.push({ x0: x - hw, y0: y - 8, x1: x + hw, y1: y + 8 }); break; }
+        continue;
+      }
       const f = forms[best.k], s0 = best.s, x = p.x(best.q[0]), y = p.z(best.q[1]);
       ctx.globalAlpha = prevA * fade;
       if ("letterSpacing" in ctx) ctx.letterSpacing = (s0 * 0.16).toFixed(1) + "px";
       for (let n = 0; n < f.length; n++) mapLabel(f[n], x, y + (n - (f.length - 1) / 2) * s0 * 1.2 + s0 * 0.36, { size: s0, weight: 800, fill: "rgba(255,252,242,.96)", haloC: "rgba(28,34,44,.55)", haloW: 3, boxes: [], force: true });
       if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
       const b = box(best.q, best.k, s0), st = i < L.KESH ? L.held(i) : "";
-      if (st === "puppet" || st === "occupied") { const s1 = Math.max(9, s0 * 0.56); mapLabel((st === "puppet" ? "puppet of " : "held by ") + L.short(L.head(i)), x, b[3] + s1 * 0.8, { size: s1, weight: 700, fill: "rgba(255,240,214,.95)", haloC: "rgba(28,34,44,.6)", halo: 3 }); b[3] += s1 * 1.3; }
+      if (st === "puppet" || st === "occupied") { const s1 = Math.max(9, s0 * 0.56); mapLabel((st === "puppet" ? "puppet of " : "held by ") + L.short(L.head(i)), x, b[3] + s1 * 0.8, { size: s1, weight: 700, fill: "rgba(255,240,214,.95)", haloC: "rgba(28,34,44,.6)", halo: 3, boxes: [], force: true }); b[3] += s1 * 1.3; }
       labelBoxes.push({ x0: b[0], y0: b[1], x1: b[2], y1: b[3] });
     }
     ctx.globalAlpha = prevA;
@@ -1809,6 +1855,14 @@
     civic: function (g) { g.beginPath(); g.arc(0, -1.4, 4.4, Math.PI, 0); g.closePath(); g.fill(); strokes(g, [[0, -5.8, 0, -9.4]]); poly(g, [0, -9.4, 4.6, -7.8, 0, -6.2]); bars(g, [[-8, 5.4, 16, 2.6], [-6.4, -1.4, 2, 6.4], [-1, -1.4, 2, 6.4], [4.4, -1.4, 2, 6.4]]); },
     plane: function (g) { poly(g, [0, -9, 1.7, -2.8, 8.4, 1.4, 8.4, 3.4, 1.7, 1.8, 1.7, 5.4, 4.2, 7.6, 4.2, 8.6, 0, 7.4, -4.2, 8.6, -4.2, 7.6, -1.7, 5.4, -1.7, 1.8, -8.4, 3.4, -8.4, 1.4, -1.7, -2.8]); },
     lift: function (g) { poly(g, [0, -6.4, 6, 1.4, -6, 1.4]); bars(g, [[-6, 3.6, 12, 2.6]]); },
+    // what a drone has found (src/frontier/recon.js), and the drone
+    earth: function (g) { g.beginPath(); g.moveTo(-9, 6.4); g.quadraticCurveTo(-5.6, -6.6, 0, -6.6); g.quadraticCurveTo(5.6, -6.6, 9, 6.4); g.closePath(); g.fill(); g.fillStyle = "rgba(255,255,255,.88)"; bars(g, [[-2.9, -0.6, 5.8, 7]]); },
+    rocket: function (g) { g.save(); g.rotate(0.7); poly(g, [0, -9.4, 2.4, -5, 2.4, 4.4, 5, 8, -5, 8, -2.4, 4.4, -2.4, -5]); g.restore(); },
+    tank: function (g) { rrect(g, -8.6, 0.6, 17.2, 6.4, 3); g.fill(); bars(g, [[-4.2, -4.4, 8, 4.4], [2, -3.4, 7.4, 1.8]]); },
+    crate: function (g) { bars(g, [[-7, -5, 14, 11]]); g.strokeStyle = "rgba(255,255,255,.8)"; strokes(g, [[-7, 0.4, 7, 0.4], [0, -5, 0, 6]]); },
+    dish: function (g) { g.beginPath(); g.arc(0.6, -2.4, 6.6, 0.4, 2.75); g.closePath(); g.fill(); strokes(g, [[0.6, -2.4, 4.6, -7], [-1, 3, -1, 8], [-5, 8, 3, 8]]); },
+    men: function (g) { for (const x of [-5.2, 0, 5.2]) { disc(g, x, x ? -3 : -4.6, 2.3); poly(g, [x - 2.6, 6.6, x - 2.2, x ? 0.2 : -1.4, x + 2.2, x ? 0.2 : -1.4, x + 2.6, 6.6]); } },
+    quad: function (g) { g.lineWidth = 2.2; strokes(g, [[-5.6, -5.6, 5.6, 5.6], [-5.6, 5.6, 5.6, -5.6]]); for (const x of [-5.6, 5.6]) for (const y of [-5.6, 5.6]) { g.lineWidth = 1.7; disc(g, x, y, 3, false); } bars(g, [[-2.2, -3, 4.4, 6]]); },
     ladder: function (g) { g.lineWidth = 2.8; strokes(g, [[-5, -8, -5, 8], [5, -8, 5, 8], [-5, -4, 5, -4], [-5, 1, 5, 1], [-5, 6, 5, 6]]); },
     coin: function (g) { disc(g, 0, 0, 7); g.strokeStyle = "rgba(255,255,255,.85)"; g.lineWidth = 2; g.beginPath(); g.moveTo(3.2, -3.4); g.arc(0, -2.2, 3.2, -0.35, Math.PI * 1.05); g.arc(0, 2.2, 3.2, Math.PI * 1.9, Math.PI * 0.68, true); g.stroke(); strokes(g, [[0, -6.4, 0, 6.4]]); },
     eye: function (g) { g.beginPath(); g.moveTo(-8, 0); g.quadraticCurveTo(0, -7.4, 8, 0); g.quadraticCurveTo(0, 7.4, -8, 0); g.closePath(); g.fill(); g.fillStyle = "rgba(255,255,255,.9)"; disc(g, 0, 0, 3); g.fillStyle = ICON_INK; disc(g, 0, 0, 1.4); },
@@ -1835,6 +1889,15 @@
     // --- live world state ---
     chopper:   { c: "#ff5040", r: 95,  n: "Police helicopter", g: GLYPH.rotor },
     sealed:    { c: "#ff5a4c", r: 93,  n: "Bridge",            g: GLYPH.barrier },
+    r_bunker:  { c: "#ff7a5c", r: 60,  n: "Bunker",            g: GLYPH.earth },
+    r_missiles:{ c: "#ff7a5c", r: 60,  n: "Missiles",          g: GLYPH.rocket },
+    r_planes:  { c: "#ff7a5c", r: 60,  n: "Aircraft",          g: GLYPH.plane },
+    r_armour:  { c: "#ff7a5c", r: 60,  n: "Armour",            g: GLYPH.tank },
+    r_ammo:    { c: "#ff7a5c", r: 60,  n: "Ammunition",        g: GLYPH.crate },
+    r_guns:    { c: "#ff7a5c", r: 60,  n: "Anti-aircraft gun", g: GLYPH.gun },
+    r_radar:   { c: "#ff7a5c", r: 60,  n: "Radar",             g: GLYPH.dish },
+    r_troops:  { c: "#ff7a5c", r: 60,  n: "Soldiers",          g: GLYPH.men },
+    drone:     { c: "#7de7ff", r: 96,  n: "Drone",             g: GLYPH.quad },
     seen:      { c: "#ff6a5a", r: 91,  n: "Last known position", g: GLYPH.eye },
     town:      { c: "#e6c069", r: 88,  n: "Settlement",        g: GLYPH.town },
     lot:       { c: "#f0b44c", r: 86,  n: "Land for sale",     g: GLYPH.sign },

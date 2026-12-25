@@ -41,7 +41,7 @@
   // ---------------------------------------------------------------- used
   const AIR=[];
   function target(j,salt){
-    const b=F.bases[j],p=you();if(b&&b.size&&hash(j,salt,2)<.55){const L=[];for(let m=0;m<b.size;m++)for(const q of C.baseShapes[["post","camp","field"][m]].parts)if(has(b.here[m],q.id)&&!has(b.hurt[m],q.id)&&q.hp<200&&!/wall|flag/.test(q.name))L.push(q);if(L.length){const q=L[Math.floor(hash(j,salt,3)*L.length)%L.length],w=b.at(q.x,q.z);return{x:w.x,z:w.z,what:"the base"};}}
+    const b=F.bases[j],p=you(),his_=F.moves?F.moves.foe(j):-1,E=F.recon&&his_>=0?F.recon.known(his_,j).filter(q=>/missiles|planes|ammo|armour/.test(q.k)):[];if(E.length&&hash(j,salt,5)<.8){const q=E[Math.floor(hash(j,salt,6)*E.length)%E.length];return{x:q.x,z:q.z,what:"the base"};}if(b&&b.size&&hash(j,salt,2)<.55){const L=[];for(let m=0;m<b.size;m++)for(const q of C.baseShapes[["post","camp","field"][m]].parts)if(has(b.here[m],q.id)&&!has(b.hurt[m],q.id)&&q.hp<200&&!/wall|flag/.test(q.name))L.push(q);if(L.length){const q=L[Math.floor(hash(j,salt,3)*L.length)%L.length],w=b.at(q.x,q.z);return{x:w.x,z:w.z,what:"the base"};}}
     const [,x,z]=F.places[j],his=l=>!!(C.cityOwnsLot&&C.cityOwnsLot(l)||C.cityHome&&C.cityHome.hasKey&&C.cityHome.hasKey(l)),L=(C.city&&C.city.arena&&C.city.arena.lots||[]).filter(l=>l&&l.building&&!l.demolished&&Math.abs(l.cx-x)<300&&Math.abs(l.cz-z)<300&&!/hospital|school|cityhall/.test(l.kind||"")&&!his(l)&&!(p&&hyp(l.cx-p.x,l.cz-p.z)<45));
     if(!L.length)return{x:x+30*(hash(j,salt,4)-.5),z:z+90,what:"the town"};const l=L[Math.floor(hash(j,salt,5)*L.length)%L.length];return{x:l.cx,z:l.cz,what:l.building.name||"the town"};
   }

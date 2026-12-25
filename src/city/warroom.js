@@ -1035,8 +1035,9 @@
     }
     return any;
   }
-  function known(b) {
+  function known(b, us) {
     if (!b || !b.owner) return false;
+    if (b.hidden && b.hidden(us || nation())) return false;     // nobody has seen where it is (frontier/recon.js)
     if (b.owner !== "cell") return true;                   // a head of state's bunker is no secret
     const st = CBZ.presidency && CBZ.presidency.status ? CBZ.presidency.status() : null;
     return !!(st && st.threat && st.threat.intel);
@@ -1048,7 +1049,7 @@
     buildPending(null);                   // a strike order sees every bunker
     const us = opts.nation || nation();
     const L = CBZ.strategicBunkers || [];
-    const ok = function (b) { return b && !b.breached && b.owner && b.owner !== us && known(b); };
+    const ok = function (b) { return b && !b.breached && b.owner && b.owner !== us && known(b, us); };
     const wp = waypoint();
     if (wp) {
       let best = null, bd = 400;
