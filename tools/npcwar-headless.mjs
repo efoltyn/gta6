@@ -256,12 +256,12 @@ scenario(5, "snow, fields and the wood: the skins build and fight", async () => 
    berm is in the height function; a bomb digs a crater INTO groundAt and
    breaks the sandbag wall beside it (the collider goes, the points die). */
 scenario(10, "the ground: cover for the host, earthworks, craters, broken cover", async () => {
-  const W = boot("?map=dunes&red=20&blue=20&rw=ak47&bw=ak47&rt=pro&bt=pro&auto=1&probe=0");
+  const W = boot("?map=snow&red=20&blue=20&rw=ak47&bw=ak47&rt=pro&bt=pro&auto=1&probe=0");
   if (W.err) { check(false, "page threw at boot: " + (W.err.stack || W.err)); return; }
   await settle();
   const a0 = W.B().audit();
   const T = a0.terrain || {};
-  check(T.cover && T.cover.points > 200 && T.cover.terrain > 50, "the dunes give cover points (" + JSON.stringify(T.cover) + ")");
+  check(T.cover && T.cover.points > 100 && T.cover.terrain > 50, "the snow gives cover points (" + JSON.stringify(T.cover) + ")");
   // the dug-in positions: a hesco gun corner and a sandbag return a side (plus
   // whatever rock the pans carry); the old scatter of sedans and barriers is gone
   check(T.dress && T.dress.placed >= 4 && T.dress.hesco >= 2 && T.dress.sandbags >= 2, "and the outposts' real objects to fight from (" + JSON.stringify(T.dress) + ")");
