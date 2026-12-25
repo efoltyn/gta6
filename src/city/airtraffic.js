@@ -495,6 +495,7 @@
         dir: h01(i, 76) < 0.5 ? 1 : -1,
         speed: (isHeli ? 18 : 27) + h01(i, 74) * (isHeli ? 8 : 16),
         phase: h01(i, 75) * Math.PI * 2,
+        no: i,
       };
       // measure the circuit before the craft is ever drawn, so it is ARMED
       // (and, under the alternate clearance mode, already at its level) from
@@ -684,6 +685,13 @@
 
   // somebody has flown into it: the part that was met is off (city/playeraircraft.js airMeet)
   CBZ.cityAirTrafficMeet = function (t, part) { downTraffic(t, { part: part, met: true }); };
+  /* THE SAME AIRCRAFT IN EVERY GAME OF A ROOM (net/netseen.js). Where each is follows from the
+     clock and nothing else, so the clock is all the host has to tell; and which came down. */
+  CBZ.airTrafficNet = {
+    onDown: null,
+    clock: function (v) { if (v != null && isFinite(v)) { const d = v - clock; clock = Math.abs(d) > 1.5 ? +v : clock + d * 0.15; } return clock; },
+    down: function (no, o) { for (const t of fleet || []) if (t.no === no) { downTraffic(t, { part: o.part, cause: o.cause, impact: o.at ? { x: +o.at[0], y: +o.at[1], z: +o.at[2] } : undefined, net: o }); return; } },
+  };
   // opts.cause === "building" is the AIR_TRAFFIC_COLLIDE strike; everything
   // else (the default) is the gun/rocket path and is byte-identical to what it
   // always did. ONE die function, because "blow up like other plane" is a
@@ -733,6 +741,9 @@
     }
     if (CBZ.sfx) CBZ.sfx("explosion");
     if (CBZ.shake) CBZ.shake(struck ? 0.35 : 0.3);
+    const N = opts.net;                              // (it was brought down on another player's machine: it falls here as it falls there)
+    if (N) { t.rollRate = +N.rr || 0; t.yawRate = +N.yr || 0; t.jumpT = +N.jt || 0; t.rollDir = t.yawRate >= 0 ? 1 : -1; return; }
+    if (CBZ.airTrafficNet.onDown) CBZ.airTrafficNet.onDown(t.no, { part: opts.part, cause: opts.cause, at: opts.impact ? [opts.impact.x, opts.impact.y, opts.impact.z] : undefined, rr: t.rollRate, yr: t.yawRate, jt: t.jumpT });
     if (CBZ.cityFlavor) CBZ.cityFlavor(
       struck
         ? (t.kind === "heli" ? "A civilian helicopter has flown into a building!"
@@ -900,8 +911,7 @@
       if (fleet) teardown();
       return;
     }
-    if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) { if (fleet) teardown(); return; }
-    const root = arenaRoot();
+    const root = arenaRoot();                       // (a guest has them too: the same craft on the same circuits, by the host's clock, CBZ.airTrafficNet)
     if (!root) { if (fleet) teardown(); return; }
     if (fleet && fleetRoot !== root) teardown();     // city rebuilt → fresh fleet
     if (!fleet) { fleet = buildFleet(root); fleetRoot = root; clearNext = 0; clearWho = 0; crashes = 0; }

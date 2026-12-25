@@ -4198,12 +4198,12 @@
   CBZ.cityVehicleBodyKind = modelBodyKind;
   // multiplayer: net code spawns real local cars (ownership transfer on enter/exit)
   CBZ.cityMakeCar = makeCar;
-  CBZ.cityBuildAmbientCarVisual = function (modelName) {
+  CBZ.cityBuildAmbientCarVisual = function (modelName, paint) {
     // a catalog NAME, or a model record itself (the police cruiser and other
     // off-catalog fleets live in their own files, not in the econ catalog)
     const model = (modelName && typeof modelName === "object") ? modelName
       : (CBZ.cityEcon && CBZ.cityEcon.carByName ? CBZ.cityEcon.carByName(modelName) : null);
-    return buildCar(model);
+    return buildCar(model, paint);
   };
   // A drive-by / hit car used to be a crude placeholder box (gangs.js buildDbCar)
   // — the user's "fake-as-fuck car comes when a hit is sent". This builds the SAME
