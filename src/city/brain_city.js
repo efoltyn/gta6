@@ -57,7 +57,8 @@
     this._cbBang = this._cbShoveT = this._cbNear = this._cbSig = this._cbThreatT = this._cbThreatAt = this._cbHeardT = this._cbBangAt =
     this._cbAfterX = this._cbAfterZ = this._cbConfrontT = this._leavePath = this._leaveRouted = this._cbW = this._cbWT = this._cbWDone =
     this._cbWAt = this._cbRing = this._cbGo = this._cbStill = this._cbRad = this._cbFilm = this._cbStay = this._cbLook = this._cbGoT =
-    this._cbDuck = this._cbFroze = this._cbHelp = this._cbKnee = undefined;
+    this._cbDuck = this._cbFroze = this._cbHelp = this._cbKnee =
+    this._cbWary = this._cbShun = this._cbShunT = this._cbSaw = this._cbMine = this._cbTurn = undefined;
   }
   const nerveOf = function (p) { return p._cbRec || (p._cbRec = new Nerve()); };
   const W = typeof window !== "undefined" ? window : globalThis.window;
@@ -305,7 +306,7 @@
 
   // Priority for the dwell rule: a held reaction may only be cut short by a
   // MORE urgent one.
-  const PRI = { ignore: 0, cheer: 0, hold: 0, stare: 0, watch: 1, film: 1, report: 1, intervene: 2, fight: 2, "fight-confront": 2,
+  const PRI = { ignore: 0, cheer: 0, hold: 0, stare: 0, stop: 0, watch: 1, film: 1, report: 1, intervene: 2, fight: 2, "fight-confront": 2,
     comply: 3, cover: 3, freeze: 3, cower: 3, flee: 4, surrender: 5 };
   function holding(p, t) { return !!(p._cbResp && t < (p._cbUntil || 0)); }
   function hold(p, resp, secs) { p._cbResp = resp; p._cbUntil = now() + secs; p._reactHold = secs; }
@@ -851,21 +852,82 @@
     if (F.down && t - F.t0 > 0.5) { F.t = t; return F.n; }
     F.down = true; F.over = false; F.x = x; F.z = z; F.by = null; F.at = -1;
     for (let i = 0; i < peds.length; i++) {
-      const p = peds[i]; if (!p || p === victim || p.dead || p.rage || p.ko > 0 || p.surrender || !p.pos || Math.abs((p.pos.y || 0) - ((o && o.y) || 0)) > 3) continue;
+      const p = peds[i]; if (!p || p === victim || p.dead || p.rage || p.ko > 0 || p.surrender || !p.pos || (!(o && o.y === null) && Math.abs((p.pos.y || 0) - ((o && o.y) || 0)) > 3)) continue;
       const d = Math.hypot(p.pos.x - x, p.pos.z - z); if (d > 22 || (d > 13 && hash01(p, 0x6A11 + ((x + z) | 0)) > 0.6)) continue;
       if (!watch(p, x, z, null, victim)) continue;
       const q = nerveOf(p), h = hash01(p, 0x6A12);
       q._cbRad = 2.9 + h * 2.3; q._cbFilm = q._cbFilm && d > 4; q._cbStay = 11 + hash01(p, 0x6A13) * 12;
       q._cbLook = t + 0.1 + Math.min(0.7, d / 30) + h * 0.35;                    // the thud: a tenth of a second beside him
+      if (o && o.crash) { q._cbRad = Math.max(4.6, Math.min(9, d)) + h; if (o.look) q._cbStay = 2.5 + 3 * h; }      // (round a wreck they stand further off; at a dented wing they only look)
       q._cbDuck = d < 7 ? 0.28 + 0.2 * h : 0; q._cbFroze = 0.5 + 1.3 * hash01(p, 0x6A14); q._cbHelp = 0;
       p._cbUntil = Math.max(p._cbUntil, t + q._cbStay);
       near.push({ p: p, d: d + (p.gang ? 6 : 0) + (p.aggr || 0) * 5 });
     }
     near.sort(function (a, b) { return a.d - b.d; });
-    if (near[0] && near[0].d < 16) { nerveOf(near[0].p)._cbHelp = 1; nerveOf(near[0].p)._cbRad = 2; nerveOf(near[0].p)._cbFilm = false; AID.push({ p: near[0].p, F: F, v: victim, t: 0, at: 0 }); }
+    if (near[0] && near[0].d < 16 && !(o && o.crash)) { nerveOf(near[0].p)._cbHelp = 1; nerveOf(near[0].p)._cbRad = 2; nerveOf(near[0].p)._cbFilm = false; AID.push({ p: near[0].p, F: F, v: victim, t: 0, at: 0 }); }
     if (near[1] && !(o && o.quiet)) { nerveOf(near[1].p)._cbHelp = 2; nerveOf(near[1].p)._cbFilm = false; AID.push({ p: near[1].p, F: F, v: victim, t: 0, at: 0 }); }
     return near.length;
   }
+  /* THE ONES WHOSE JOB IT IS do not look on either (three policemen and a man in a suit stood beside a bomb crater for a quarter of a
+     minute, unmoved): the gun is out, the face to it; those who are free to go, go towards it, one after another. */
+  function guardsUp(x, z, r) {
+    const GD = CBZ.gunDiscipline, see = function (p, cop) {
+      if (!p || p.dead || !p.pos || p.ko > 0 || p.inCar || p._custodyJob || (p._verbS && !p._verbS.done)) return; const d = Math.hypot(p.pos.x - x, p.pos.z - z); if (d > r) return;
+      if (GD && GD.trigger && (p.armed || cop)) GD.trigger(p, "shots-near");
+      if (!p.staffPost && !p._npcAttached && p.group) nerveOf(p)._cbTurn = { x: x, z: z, t: now() + 0.15 + 0.5 * hash01(p, 0x6A21), until: now() + 5 + 6 * hash01(p, 0x6A22) };
+      if (TURN.indexOf(p) < 0) TURN.push(p);
+    };
+    for (const c of CBZ.cityCops || []) see(c, true);
+    for (const p of CBZ.cityPeds || []) if (p && (p.kind === "security" || p.guard || p.milRank || p.staffPost || p._detailBrain || p._protUnit)) see(p, false);
+  }
+  const TURN = [];
+  if (CBZ.onUpdate) CBZ.onUpdate(35.92, function () {
+    for (let i = TURN.length - 1; i >= 0; i--) {
+      const p = TURN[i], q = nerveOf(p)._cbTurn, t = now();
+      if (!q || p.dead || t > q.until || p.ko > 0 || p.curTarget || p.npcTarget || p.rage) { nerveOf(p)._cbTurn = null; TURN.splice(i, 1); continue; }
+      if (t < q.t || (p.speed || 0) > 0.4) continue; faceAt(p, q.x, q.z, 0.4);
+    }
+  });
+  // hand to the mouth: at the sight of a dead man, or of a street with a hole in it
+  const GASP = [];
+  function gasp(p, secs) { const ch = p.char; if (!ch || ch.pose || p.armed || !CBZ.charPoses || !CBZ.charPoses.gasp) return; ch.pose = "gasp"; GASP.push({ p: p, t: secs }); }
+  if (CBZ.onUpdate) CBZ.onUpdate(35.93, function (dt) { for (let i = GASP.length - 1; i >= 0; i--) { const G = GASP[i], ch = G.p.char; G.t -= dt; if (G.t > 0 && !G.p.dead && ch && ch.pose === "gasp" && G.p.state !== "flee" && !G.p.rage) continue; if (ch && ch.pose === "gasp") ch.pose = null; GASP.splice(i, 1); } });
+
+  /* WHOSE WAY LEADS THERE. He was not here when it happened. Sixty metres off he sees it: he
+     slows, stands and stares, films it perhaps, and takes another way. A dead man on the
+     pavement he sees at ten: the hand goes to the mouth, he stops, and goes round. */
+  const _dr = { x: 0, z: 0, r: 0, age: 0, kind: "" }, DEAD = []; let deadT = -1e9;
+  function theDead(t) {
+    if (t - deadT < 1 && t >= deadT) return DEAD; deadT = t; DEAD.length = 0;
+    for (const A of [CBZ.cityPeds, CBZ.cityCops]) if (A) for (let i = 0; i < A.length && DEAD.length < 40; i++) { const b = A[i]; if (b && b.dead && b.pos && !b.culled && !b.inCar) DEAD.push(b); }
+    return DEAD;
+  }
+  function wary(p, t) {
+    const q = nerveOf(p); if (t < (q._cbWary || 0)) return false; q._cbWary = t + 0.5 + 0.3 * hash01(p, 0x6A30);
+    if (!p.group || p.gang || p.guard || p.staffPost || p.vendor || p.companion || p.recruited || p.inCar || p.controlled || p.medic || p.kind === "security" || p.state === "sit" || p.enterT > 0 || !CBZ.cityDreadAt) return false;
+    const street = p.moveOrder && p.moveOrder._street, tg = p.target;
+    if (!street && p.state === "walk" && tg) {
+      const dx = tg.x - p.pos.x, dz = tg.z - p.pos.z, d = Math.hypot(dx, dz);
+      if (d > 1.5 && !CBZ.cityDreadAt(p.pos.x, p.pos.z, null)) {
+        let hit = false; for (let k = 1; k <= 4 && !hit; k++) { const s = Math.min(d, k * 9); hit = CBZ.cityDreadAt(p.pos.x + dx / d * s, p.pos.z + dz / d * s, _dr); }
+        if (hit) { if (t < (q._cbShunT || 0)) { drop(p); return false; } q._cbShunT = t + 14; q._cbShun = { x: _dr.x, z: _dr.z, t0: t }; EXEC.stop(p); p.chatT = 0; if (hash01(p, 0x6A31) < 0.35) gasp(p, 2.5); hold(p, "stop", 2.4 + 5 * hash01(p, 0x6A32 + ((t / 30) | 0))); return true; }
+      }
+    }
+    const L = theDead(t); if (!L.length || (p._cbResp && holding(p, t))) return false;
+    for (let i = L.length - 1, n = 0; i >= 0 && n < 40; i--, n++) {
+      const b = L[i], bp = b && b.dead && !b.animal && !b.culled ? posOf(b) : null; if (!bp || q._cbSaw === b || Math.abs((bp.y || 0) - (p.pos.y || 0)) > 2) continue;
+      const d = Math.hypot(bp.x - p.pos.x, bp.z - p.pos.z), yw = p.group.rotation.y; if (d > 10 || d < 0.3 || (d > 4 && (bp.x - p.pos.x) * Math.sin(yw) + (bp.z - p.pos.z) * Math.cos(yw) < d * 0.35)) continue;
+      q._cbSaw = b; if (hash01(p, 0x6A33) < 0.12) return false;                       // (there is always one who looks the other way)
+      if (!watch(p, bp.x, bp.z, null, b)) return false;
+      const F = q._cbRing; if (F) { F.down = true; F.over = false; if (!(F.t0 < t - 1)) F.t0 = t; }
+      q._cbRad = 2.6 + 2.6 * hash01(p, 0x6A34); q._cbStay = 5 + 8 * hash01(p, 0x6A35); q._cbLook = t; q._cbDuck = 0; q._cbFroze = 0.9 + hash01(p, 0x6A36); q._cbStill = t + q._cbFroze; q._cbHelp = 0; q._cbMine = t;
+      p._cbUntil = t + q._cbStay; if (hash01(p, 0x6A37) < 0.55) { q._cbFilm = false; gasp(p, 3 + 2 * hash01(p, 0x6A38)); }
+      return tickWatch(p, t);
+    }
+    return false;
+  }
+  // the errand is off: another one (peds.js pickRoutineGoal takes none that lies there)
+  function drop(p) { p.path = null; p.finalGoal = null; if (p.target && p.target.set) p.target.set(p.pos.x, 0, p.pos.z); p.state = "walk"; p.pause = 0; }
   // where he LIES: thrown, his root is where his soles would be, a leg's length from his chest
   function lyingAt(v, out) {
     const c = v && v.char, e = c && c.neck && c.neck.matrixWorld && (v._ragActive || v.dead) ? c.neck.matrixWorld.elements : null, h = e && c.parts && c.parts.ll ? c.parts.ll.matrixWorld.elements : null, p = posOf(v);
@@ -913,6 +975,7 @@
     return true;
   }
   function endWatch(p) {
+    nerveOf(p)._cbMine = 0;
     if (nerveOf(p)._cbRing) { nerveOf(p)._cbRing.n = Math.max(0, nerveOf(p)._cbRing.n - 1); nerveOf(p)._cbRing = null; }
     if (p._cbResp === "watch") p._cbResp = null;
     dropOrder(p);
@@ -1048,7 +1111,7 @@
     }
     // 4) a held reaction plays out; then its follow-up (cower → flee, flee → call)
     if (p._cbResp === "watch") {
-      const F = nerveOf(p)._cbRing; if (F) p._cbUntil = Math.max(p._cbUntil, (F.down ? F.t0 : F.t) + nerveOf(p)._cbStay);       // (as long as there are blows, and a while)
+      const F = nerveOf(p)._cbRing; if (F) p._cbUntil = Math.max(p._cbUntil, (F.down ? nerveOf(p)._cbMine || F.t0 : F.t) + nerveOf(p)._cbStay);       // (as long as there are blows, and a while)
       if (holding(p, t)) return tickWatch(p, t);
       endWatch(p); return false;
     }
@@ -1061,6 +1124,7 @@
         }
         return true;
       }
+      if (p._cbResp === "stop") { const S = nerveOf(p)._cbShun; p.speed = 0; if (S) { EXEC.face(p, S.x, S.z); p.state = hash01(p, 0x6A39) < 0.4 && t - S.t0 > 1.2 ? "film" : "idle"; } return true; }
       if (p._cbResp === "cower" || p._cbResp === "cover") { p.speed = 0; return true; }
       if (p._cbResp === "stare") {
         const P = CBZ.player;
@@ -1076,11 +1140,14 @@
     if (p._cbResp) {
       const after = p._cbAfter, prev = p._cbResp;
       p._cbAfter = null; p._cbResp = null;
+      if (prev === "stop") { drop(p); return false; }
       if (after === "flee" && (prev === "cower" || prev === "cover")) return perform(p, "flee", setTh(_wth, nerveOf(p)._cbAfterX, nerveOf(p)._cbAfterZ, null, true));
       if (after === "report" && callLive(witnessOf(p)) && !p.reportState) { beginReport(p); hold(p, "report", 1); return true; }
     }
     // 5) nothing else on: a cuffed man going by is worth a look
     if (cuffs && cuffedStare(p, t)) return true;
+    // 6) nor does he walk into where a bomb fell, or past a dead man as if he were a bin
+    if (wary(p, t)) return true;
     return false;
   }
 
@@ -1587,7 +1654,7 @@
   CBZ.cityBrain = {
     adopt: adopt, release: release, reset: reset, update: update,
     exec: EXEC, crime: crime, hearBang: hearBang, think: think, threat: threat, perform: perform, respond: respond,
-    watch: watch, gather: gather, unwatch: endWatch, blow: blow, fistsAt: fistsAt, retaliate: retaliate, harmOf: harmOf, holster: holster, unholster: unholster, gunGate: gunGate, fistsOnly: fistsOnly, quarrel: quarrel, ordinary: ordinary, drawsFor: drawsFor,
+    watch: watch, gather: gather, guardsUp: guardsUp, gasp: gasp, unwatch: endWatch, blow: blow, fistsAt: fistsAt, retaliate: retaliate, harmOf: harmOf, holster: holster, unholster: unholster, gunGate: gunGate, fistsOnly: fistsOnly, quarrel: quarrel, ordinary: ordinary, drawsFor: drawsFor,
     dismiss: dismiss, homeOf: homeOf,
     grudge: grudge, feud: feud,
     memberDown: memberDown, broken: broken, moraleOf: moraleOf,
