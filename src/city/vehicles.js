@@ -11978,8 +11978,12 @@
       // bridges a freeway). Then there is nothing to turn off for — the car
       // drives across the seam onto the next record, same lane index.
       const cont = (lim - along < 26 && CBZ.roadContinuation) ? CBZ.roadContinuation(r, c.dirSign) : null;
-      if (lim - along < 26 && !cont) c._mustTurn = true;
-      if (along > lim && cont) {
+      // (nor where it bends: the curve begins two metres on, and is taken above)
+      const bends = !cont && r.district === "highway" && CBZ.highwayBendFor ? CBZ.highwayBendFor(r, c.dirSign) : null;
+      const curve = !!bends && (bends.along - (moveAxisZ ? c.pos.z : c.pos.x)) * c.dirSign > -30;
+      if (lim - along < 26 && !cont && !curve) c._mustTurn = true;
+      if (curve && along > lim) c._mustTurn = false;
+      else if (along > lim && cont) {
         c.road = cont;
         c.lane = laneOffset(cont, c.dirSign, c.laneIdx != null ? c.laneIdx : 0);
         c._mustTurn = false; c._intActive = false;
