@@ -621,7 +621,7 @@ document.body.appendChild(b);}}catch(e){}})();
      Runtime deps (markCollidersDirty, queryCollidersNear, propNearestSeat) are
      all resolved inside the per-frame driver, never at parse. -->
 <script src="src/systems/pushables.js?v=crowds2+arms1208+corpse1213"></script>
-<script src="src/world/carfx.js?v=r26c+mem1220b"></script>
+<script src="src/world/carfx.js?v=r26c+mem1220b+crash2"></script>
 <script src="src/world/ground.js?v=jail1224"></script>
 <script src="src/world/cellblock.js?v=crowd1222"></script>
 <script src="src/world/yard.js?v=tow929"></script>
@@ -1705,7 +1705,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/far_people.js?v=crowds1"></script>
 <!-- A LONG GUN THAT IS NOT IN THE HANDS IS ON THE BACK (city/slung.js, Frontier): near what far_people.js shows far. -->
 <script src="src/city/slung.js?v=perf1224q"></script>
-<script src="src/city/blobshadows.js?v=crowds1+beach1207+mem1220e"></script>
+<script src="src/city/blobshadows.js?v=crowds1+beach1207+mem1220e+crash2"></script>
 <!-- headlight pools + tail glow on the road at night (instanced ground decals,
      no dynamic lights); pushes the shared lamp emissives up after dark.
      After blobshadows.js (same pool shape) and before vehicles.js: it only
@@ -1760,16 +1760,16 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/crashfx.js?v=blast1+blasts1214+fix1214+impact1220b+mem1220j+mem1220k+mem1220n+real785e1d+warm1222+blood1224d+brk1224+blast1224+crash1"></script>
 <!-- city/enginebay.js: the hood cut out of the body and the engine bay under it.
      Before crashdeform.js, whose crashes open it. -->
-<script src="src/city/enginebay.js?v=cars2+crash1222+warm1222+crash1"></script>
-<script src="src/city/crashdeform.js?v=blast1+mem1220b+mem1220j+front1220+engine1222+crash1222+blast1224+crash1"></script>
+<script src="src/city/enginebay.js?v=cars2222+warm1222+crash2"></script>
+<script src="src/city/crashdeform.js?v=blast1+mem1220b+mem1220j+front1220+engine1222222+blast1224+crash2"></script>
 <!-- the lamps, mirrors, bumpers, doors and wheels a crash takes off, as you see them. After crashdeform.js. -->
-<script src="src/city/crashburst.js?v=1"></script>
-<script src="src/city/crashcabin.js?v=1"></script>
-<script src="src/city/crashwitness.js?v=1"></script>
-<script src="src/city/crashparts.js?v=cars2+chop1222+crash1"></script>
+<script src="src/city/crashburst.js?v=2"></script>
+<script src="src/city/crashcabin.js?v=2"></script>
+<script src="src/city/crashwitness.js?v=2"></script>
+<script src="src/city/crashparts.js?v=cars2+chop1222+crash2"></script>
 <script src="src/city/emergencykit.js?v=r42a+mem1220b"></script>
 <script src="src/city/fueltanker.js"></script>
-<script src="src/city/fuel_hazards.js?v=cars2+warm1222+crash1"></script>
+<script src="src/city/fuel_hazards.js?v=cars2+warm1222+crash2"></script>
 <!-- what runs out of a crashed car: a cooking engine, a slick others slide on, a fire with a cause -->
 <script src="src/city/carfluids.js?v=cars2+crash1"></script>
 <script src="src/systems/skidmarks.js?v=skid1"></script>
@@ -1782,7 +1782,7 @@ document.body.appendChild(b);}}catch(e){}})();
      geometry, switched in pixel space). Before vehicles.js (buildCar queues
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
 <script src="src/city/carlod.js?v=r55b"></script>
-<script src="src/city/vehicles.js?v=cars2+jail4+crash1"></script>
+<script src="src/city/vehicles.js?v=cars2+jail4+crash2"></script>
 <script src="src/city/carinstances.js?v=perf1224r+nat3+front1221"></script>
 <script src="src/city/carparks.js?v=l3d2veh+aptflow1209+bagbody1210"></script>
 <script src="src/city/playerair.js?v=fixes63+fx1029"></script>

@@ -86,9 +86,9 @@
       const A = mesh.geometry.attributes; for (const nme of ["position", "normal", "color"]) { const a = A[nme]; if (a.clearUpdateRanges) { a.clearUpdateRanges(); a.addUpdateRange(from * 9, (to - from + 1) * 9); } a.needsUpdate = true; }
       mesh.geometry.setDrawRange(0, used * 3); mesh.visible = used > 0; from = 1e9; to = -1;
     }
-    boil(dt);
+    if (spk.length) fly(dt); boil(dt);
   }
-  function clear() { live.length = 0; boiling.length = 0; ring = used = 0; if (mesh) { for (let i = 0; i < N; i++) if (S[i]) S[i].on = false; mesh.visible = false; mesh.geometry.setDrawRange(0, 0); } from = 1e9; to = -1; }
+  function clear() { live.length = 0; boiling.length = 0; spk.length = 0; ring = used = 0; if (mesh) { for (let i = 0; i < N; i++) if (S[i]) S[i].on = false; mesh.visible = false; mesh.geometry.setDrawRange(0, 0); } from = 1e9; to = -1; }
 
   const paint = (c) => { if (!c) return null; const u = c.group && c.group.userData, h = u && u.paintHex != null ? u.paintHex : c.color; return typeof h === "number" ? h : null; };
   function hit(o) {
@@ -111,9 +111,23 @@
     // dust shaken off everything, low, thrown outwards from under both of them
     const nd = Math.round((2 + 9 * n) * (PHONE ? 0.6 : 1));
     if (e > 1.6) for (let i = 0; i < nd; i++) { const s = pm(), f = (0.8 + 2.6 * n) * (0.4 + rnd()); emit("dust", { x: o.x + tx * s * wide * 0.6 + nx * pm() * 0.8, y: y0 + 0.15 + rnd() * 0.35, z: o.z + tz * s * wide * 0.6 + nz * pm() * 0.8, vx: tx * Math.sign(s) * f + (va.x + vb.x) * 0.12, vy: 0.25 + rnd() * 0.5, vz: tz * Math.sign(s) * f + (va.z + vb.z) * 0.12, vr: 0.3, life: 1.1 + rnd() * 1.1, size: 0.3, grow: 1.5 + n * 1.1, color: 0x9a8f80, op: 0.16 + 0.16 * n, ground: y0 }); }
-    if (e > 3) sparks(o.x, y0 + 0.35, o.z, 3 + 9 * n, va.x * 0.4 + vb.x * 0.4, va.z * 0.4 + vb.z * 0.4, 2 + side * 0.7, y0);
+    if (e > 3) sparks(o.x, y0 + 0.3, o.z, 3 + 11 * n, (va.x + vb.x) * 0.35 + tx * pm() * side, (va.z + vb.z) * 0.35 + tz * pm() * side, 2 + side * 0.7, y0);
   }
-  function sparks(x, y, z, n, vx, vz, vr, gy) { emit("spark", { x: x, y: y, z: z, r: 0.25, n: Math.max(1, Math.round(n * (PHONE ? 0.6 : 1))), vx: vx, vy: 1.1, vz: vz, vr: vr, life: 0.32, lifeR: 0.16, size: 0.022, grow: 0.006, temp: 0.8, ground: gy }); }
+  /* STEEL ON ASPHALT: short orange lines, low, each its own way and its own moment; most of them hit the road and
+     hop once. (They were born in one point in one frame and stood there as a white star.) */
+  const spk = [];
+  function sparks(x, y, z, n, vx, vz, vr, gy) {
+    n = Math.round(n * (PHONE ? 0.6 : 1)); const l = Math.hypot(vx, vz) || 1;
+    for (let i = 0; i < n; i++) spk.push({ t: rnd() * 0.13, x: x + pm() * 0.55, y: gy + 0.05 + rnd() * Math.max(0.05, y - gy), z: z + pm() * 0.55, vx: vx * (0.3 + rnd()) + pm() * vr * 0.6, vy: 0.3 + rnd() * rnd() * 2.6, vz: vz * (0.3 + rnd()) + pm() * vr * 0.6, g: gy, hop: rnd() < 0.55 });
+  }
+  function fly(dt) {
+    for (let i = spk.length - 1; i >= 0; i--) {
+      const s = spk[i]; if ((s.t -= dt) > 0) continue; spk[i] = spk[spk.length - 1]; spk.pop();
+      const h = Math.max(0.01, s.y - s.g), T = (s.vy + Math.sqrt(s.vy * s.vy + 2 * 7 * h)) / 7, life = Math.min(0.42, T);
+      emit("spark", { x: s.x, y: s.y, z: s.z, vx: s.vx, vy: s.vy, vz: s.vz, life: life, size: 0.013, grow: 0.007, temp: 0.52, ground: s.g });
+      if (s.hop && T < 0.42) spk.push({ t: T, x: s.x + s.vx * T * 0.9, y: s.g + 0.02, z: s.z + s.vz * T * 0.9, vx: s.vx * 0.5 + pm(), vy: 0.6 + rnd() * 0.7, vz: s.vz * 0.5 + pm(), g: s.g, hop: false });
+    }
+  }
   function scrape(x, z, y, v, vx, vz) {
     build(); const gy = floor(x, z, y); sparks(x, gy + 0.5, z, 2 + v * 0.18, vx * 0.7, vz * 0.7, 1 + v * 0.05, gy);
     if (rnd() < 0.5 * q()) bit("paint", 0x2a2c30, x, gy + 0.6, z, vx * 0.5 + pm(), 0.8, vz * 0.5 + pm(), 0);
@@ -122,6 +136,13 @@
     build(); const y = floor(x, z), n = Math.min(1, v / 1.2);
     for (let i = 0; i < 4; i++) emit("dust", { x: x + pm() * 0.9, y: y + 0.12, z: z + pm() * 0.9, vx: pm() * 1.4, vy: 0.25, vz: pm() * 1.4, life: 0.9 + rnd() * 0.5, size: 0.2, grow: 1.1, color: 0x9a8f80, op: 0.13 * n, ground: y });
     for (let i = 0; i < 14 * n * q(); i++) bit("dirt", 0x4d4338, x + pm() * 0.8, y + 0.3, z + pm() * 0.8, pm() * 0.8, 0.1, pm() * 0.8, rnd() * 0.05);
+  }
+
+  /* A SIDE WINDOW is crumbs the size of a pea the moment it goes: most of them fall straight down where the pane was,
+     half of those into the car, the rest are flung out, and all of it lies in a line under the door afterwards. */
+  function pane(x, y, z, nx, nz, w, h, vx, vz) {
+    build(); const n = Math.round(Math.min(90, 26 + 90 * w * h) * q()), ux = -nz, uz = nx;
+    for (let i = 0; i < n; i++) { const u = pm() * w * 0.5, out = rnd() * rnd() * 2.6 - 0.35; bit("glass", 0xc3d6d0, x + ux * u, y + pm() * h * 0.45, z + uz * u, vx * 0.8 + nx * out + ux * pm() * 0.5, 0.2 + rnd() * 0.7, vz * 0.8 + nz * out + uz * pm() * 0.5, rnd() * 0.03); }
   }
 
   /* ---- A SPLIT RADIATOR. Two bar of water at a hundred and five degrees: it
@@ -155,6 +176,6 @@
 
   // (its one program, before the first crash: core/fxwarm.js)
   (CBZ.warmSets || (CBZ.warmSets = [])).push({ id: "crash-bits", order: 43, ready: function () { return !!(CBZ.game && CBZ.game.mode === "city"); }, make: function () { build(); return [mesh]; } });
-  if (CBZ.onAlways) CBZ.onAlways(9.7, function (dt) { if (mesh && CBZ.game && CBZ.game.mode !== "city" && mesh.visible) mesh.visible = false; if (dt > 0 && (live.length || boiling.length || to >= from)) step(Math.min(dt, 0.05)); });
-  CBZ.crashBurst = { hit: hit, scrape: scrape, thud: thud, steam: steam, boils: boils, powder: powder, clear: clear, stats: function () { return { live: live.length, used: used, cap: N, boiling: boiling.length }; }, _step: step };
+  if (CBZ.onAlways) CBZ.onAlways(9.7, function (dt) { if (mesh && CBZ.game && CBZ.game.mode !== "city" && mesh.visible) mesh.visible = false; if (dt > 0 && (live.length || boiling.length || spk.length || to >= from)) step(Math.min(dt, 0.05)); });
+  CBZ.crashBurst = { hit: hit, scrape: scrape, thud: thud, pane: pane, steam: steam, boils: boils, powder: powder, clear: clear, stats: function () { return { live: live.length, used: used, cap: N, boiling: boiling.length }; }, _step: step };
 })();
