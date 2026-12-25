@@ -222,6 +222,9 @@
       attribute vec4 a0; attribute vec4 a1; attribute vec4 a2; attribute vec4 a3; attribute vec4 a4; attribute vec4 a5;
       uniform float uT; uniform vec3 uWind;
       varying vec2 vUv; varying vec4 vC; varying vec4 vK; varying vec2 vRot;
+      #ifndef STREAK
+        varying vec4 vWp;
+      #endif
       #include <common>
       #include <fog_pars_vertex>
       void main() {
@@ -255,7 +258,11 @@
           mvPosition.xy += ( dir * q.y * ln + vec2( dir.y, -dir.x ) * q.x ) * sz;
         #else
           vec4 mvPosition = viewMatrix * vec4( p, 1.0 );
-          mvPosition.xy += vec2( q.x * vRot.x - q.y * vRot.y, ( q.x * vRot.y + q.y * vRot.x ) * a5.z ) * sz;
+          vec2 off = vec2( q.x * vRot.x - q.y * vRot.y, ( q.x * vRot.y + q.y * vRot.x ) * a5.z ) * sz;
+          mvPosition.xy += off;
+          float wf = 0.42 * exp2( - floor( log2( max( sz, 0.1 ) ) + 0.5 ) );
+          // (each a little out of step, mostly up and down: the same lumps behind one another along a level look ran together into flat streaks)
+          vWp = vec4( p + vec3( off, 0.0 ) * mat3( viewMatrix ) + ( fract( sd * vec3( 17.0, 31.0, 47.0 ) ) - 0.5 ) * vec3( 0.4, 0.7, 0.4 ) / wf, wf );
         #endif
         vUv = ( position.xy * 0.5 + 0.5 ) * 0.5 + 0.5 * vec2( floor( fract( sd * 7.3 ) * 2.0 ), floor( fract( sd * 13.7 ) * 2.0 ) );
         float fin = smoothstep( 0.0, min( 0.25, 0.35 / life ), u );
@@ -272,6 +279,9 @@
     const FRAG = `
       uniform sampler2D uTex, uNz; uniform float uT; uniform vec3 uSun, uSunC, uSky, uGnd;
       varying vec2 vUv; varying vec4 vC; varying vec4 vK; varying vec2 vRot;
+      #ifndef STREAK
+        varying vec4 vWp;
+      #endif
       #include <common>
       #include <fog_pars_fragment>
       vec3 bb( float t ) {
@@ -306,15 +316,28 @@
             fA = vec2( a, a * 0.90 ); gl_FragColor = vec4( bb( T ) * vC.rgb * 0.86, 1.0 );
           }
         #else
-          float er = vK.x * vK.x * 0.62;
-          float d = smoothstep( er, er + 0.62, t.r * ( 0.35 + 1.15 * t.g ) );
+          /* MANY PUFFS, ONE CLOUD. Each was a ball of its own: its lumps, its outline and its light were painted on the card,
+             so a storey's dust hung round a tower as popcorn. The lumps are the AIR's now, read at the place in the world the
+             pixel is (neighbours share them, and they run on from one puff into the next), the edge is soft, and the light
+             falls on those lumps: brighter where the cloud thins toward the sun. A card keeps only a hint of its own body. */
+          vec2 lq = fract( vUv * 2.0 ) * 2.0 - 1.0; float rr = dot( lq, lq );
+          vec3 wq = vWp.xyz * vWp.w - vec3( 0.0, uT * 0.035, 0.0 );
+          // (looked at along each axis as far as the eye does: along one alone the lumps were streaks)
+          vec3 vd = abs( normalize( vWp.xyz - cameraPosition ) ); vd = max( vd - 0.3, 0.0 ) + 1e-3; vd /= vd.x + vd.y + vd.z;
+          float nA = 0.0;
+          if ( vd.z > 0.03 ) nA += vd.z * texture2D( uNz, wq.xy ).r;
+          if ( vd.x > 0.03 ) nA += vd.x * texture2D( uNz, wq.zy + vec2( 0.37, 0.0 ) ).r;
+          if ( vd.y > 0.03 ) nA += vd.y * texture2D( uNz, wq.xz + vec2( 0.0, 0.61 ) ).r;
+          vec2 sl = vec2( dFdx( nA ), dFdy( nA ) ) / max( vec2( length( dFdx( wq ) ), length( dFdy( wq ) ) ), vec2( 1e-5 ) );
+          float er = vK.x * vK.x * 0.55, lump = nA * 0.66 + t.g * 0.34;
+          float d = smoothstep( er, er + 0.85, max( 0.0, 1.0 - rr ) * max( 0.0, 1.0 - rr ) * ( 0.12 + 1.9 * lump ) );
           float a = d * vC.a * ( 1.0 - smoothstep( 0.55, 1.0, vK.x ) ) * smoothstep( -0.15, 0.75, vK.z );
           if ( a < 0.006 ) discard;
-          vec2 n2 = t.ba * 2.0 - 1.0;
+          vec2 n2 = ( t.ba * 2.0 - 1.0 ) * 0.30;
           n2 = vec2( n2.x * vRot.x - n2.y * vRot.y, n2.x * vRot.y + n2.y * vRot.x );
-          vec3 N = normalize( vec3( n2, sqrt( max( 0.06, 1.0 - dot( n2, n2 ) ) ) ) );
+          vec3 N = normalize( vec3( n2 - clamp( sl * 0.34, -1.3, 1.3 ), 0.8 ) );
           vec3 L = normalize( ( viewMatrix * vec4( uSun, 0.0 ) ).xyz );
-          float df = dot( N, L ) * 0.5 + 0.5; df *= df;
+          float df = dot( N, L ) * 0.5 + 0.5; df = df * df * 0.72 + 0.12 + ( nA - 0.5 ) * 0.55;
           // light also comes THROUGH a thin puff that stands against the sun
           float thru = pow( max( 0.0, -L.z ), 3.0 ) * ( 1.0 - d ) * 0.8;
           float up = dot( N, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ) * 0.5 + 0.5;
