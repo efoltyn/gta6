@@ -549,7 +549,7 @@
   };
 
   let ctx = null;
-  let master = null;
+  let master = null, mouthpiece = null, soundIs = true;
   let sfxBus = null;
   let loopBus = null;
   let pressureFilter = null;
@@ -686,7 +686,8 @@
     master.ratio.value = 5;
     master.attack.value = 0.003;
     master.release.value = 0.28;
-    master.connect(ctx.destination);
+    mouthpiece = ctx.createGain(); mouthpiece.gain.value = soundIs ? 1 : 0;
+    master.connect(mouthpiece); mouthpiece.connect(ctx.destination);
     // Shared hearing/pressure stage. Normally transparent; a nearby nuclear
     // shock briefly ducks and low-passes the whole world, which communicates
     // overload without asking the speakers to reproduce dangerous SPL.
@@ -1524,6 +1525,11 @@
   }
 
   CBZ.initAudio = initAudio;
+  /* SOUND ON OR OFF (systems/settings.js keeps it). Off is everything this page plays,
+     the voices of real players too (net/netvoice.js), who are then read (net/networds.js).
+     deviceSilent: the app says the phone itself is turned down to nothing. */
+  CBZ.setSound = function (on) { soundIs = !!on; if (mouthpiece) mouthpiece.gain.value = soundIs ? 1 : 0; };
+  CBZ.soundOn = function () { return soundIs && !CBZ.deviceSilent; };
   CBZ.sfx = sfx;
   CBZ.hornHold = hornHold;
   CBZ.crowdVoice = crowdVoice;

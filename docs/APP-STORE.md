@@ -133,11 +133,26 @@ the two have to agree.
 
 **Encryption: already answered** by the plist key. Nothing to click.
 
-**Multiplayer:** `server/server.js` and `src/net/` are a LAN/tunnel relay you
-host yourself (see `GO-LIVE.md`). The shipped app has no server to connect to,
-so the JOIN card simply never appears. Nothing to declare. If you ever do ship
-a hosted relay, that changes the privacy answers and you should revisit this
-file.
+**Multiplayer:** the app plays with phones near it (`ios/App/App/Nearby.swift`:
+Apple's MultipeerConnectivity, Bluetooth and direct Wi-Fi, no router, no
+internet). The title has **Play Together**: one phone presses **Host**, the
+others **Join** and its name. One phone is the room; nothing goes to a server,
+so "Data Not Collected" stays true. Four texts in `Info.plist` belong to it:
+local network, its Bonjour service, the microphone (asked at the first **Talk**)
+and speech recognition (asked when somebody near him has the sound off; done on
+the phone itself, `requiresOnDeviceRecognition`). In a browser the same button
+makes a room by code over WebRTC, and `server/server.js` is a room of your own
+(`GO-LIVE.md`); the app offers neither. If it ever does, the privacy answers
+change.
+
+Only real phones can prove the nearby play. Two iPhones with the app:
+
+1. Both: Wi-Fi and Bluetooth on, flight mode or no known network. Same game.
+2. Phone A: Play Together, a name, Host. Allow the local network.
+3. Phone B: Play Together, a name, wait for "Join A", press it. Each sees the
+   other's name over his head; shoot, drive, go 30 m apart and back.
+4. Press Talk on one (allow the microphone); the other hears him from his side.
+   Turn Sound off in Settings on the other: the words stand over his head.
 
 **Screenshots:** required at 6.9" iPhone and 13" iPad. `tools/visual-compare.mjs`
 and the presets in `tools/visual-presets/` already render the game at arbitrary

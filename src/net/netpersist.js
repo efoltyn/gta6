@@ -17,16 +17,25 @@
   const CBZ = window.CBZ;
   const g = CBZ.game;
 
-  // ---- stable player identity (exported early; net.js sends it in hello) ----
+  /* ---- stable player identity (exported early; net.js sends it in hello) ----
+     One a TAB, not one a browser: the server drops the old session of an identity that
+     comes again (a reload over a dead line), so a second tab of the same browser threw the
+     first one out of the room. The first tab is the browser's own identity and says so in
+     localStorage while it is open; another one that finds that said lately adds its own
+     number, which it keeps when it is reloaded. */
   let pid = null;
+  const HELD = "cbz_pid_tab", hex = function (n) { let s = ""; for (let i = 0; i < n; i++) s += ((Math.random() * 16) | 0).toString(16); return s; };
+  const store = function (S, k, make) { let v = null; try { v = window[S].getItem(k); } catch (e) {} if (!v) { v = make(); try { window[S].setItem(k, v); } catch (e) {} } return v; };
   CBZ.netPid = function () {
     if (pid) return pid;
-    try { pid = localStorage.getItem("cbz_pid") || null; } catch (e) {}
-    if (!pid) {
-      pid = "";
-      for (let i = 0; i < 16; i++) pid += ((Math.random() * 16) | 0).toString(16);
-      try { localStorage.setItem("cbz_pid", pid); } catch (e) {}
-    }
+    pid = store("localStorage", "cbz_pid", function () { return hex(16); });
+    const tab = store("sessionStorage", "cbz_tab", function () { return hex(6); });
+    const held = function () { try { return JSON.parse(localStorage.getItem(HELD)) || {}; } catch (e) { return {}; } };
+    const hold = function () { try { localStorage.setItem(HELD, JSON.stringify({ tab: tab, t: Date.now() })); } catch (e) {} };
+    const h = held();
+    if (h.tab && h.tab !== tab && Date.now() - h.t < 90000) { pid += "-" + tab; return pid; }      // (a tab out of sight is only woken once a minute)
+    hold(); setInterval(hold, 20000);
+    addEventListener("pagehide", function () { if (held().tab === tab) try { localStorage.removeItem(HELD); } catch (e) {} });
     return pid;
   };
 

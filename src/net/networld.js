@@ -25,7 +25,6 @@
   const g = CBZ.game;
 
   const SNAP_HZ = 10;
-  const INTERP_MS = 200;
 
   // ============================ HOST SIDE ==================================
   let nextNid = 1;
@@ -157,9 +156,9 @@
       const R = CBZ.netRemoteActor ? CBZ.netRemoteActor(gid) : null;
       if (!R) continue; // no state from them yet (loading/title) — nothing to scope around
       let gx, gz;
-      if (R.driving && R.carBuf && R.carBuf.length) { const c = R.carBuf[R.carBuf.length - 1]; gx = c.x; gz = c.z; }
-      else if (R.buf && R.buf.length) { const b = R.buf[R.buf.length - 1]; gx = b.x; gz = b.z; }
-      else continue;
+      const at = R.driving && R.carWay.last() || R.way.last();
+      if (!at) continue;
+      gx = at.x; gz = at.z;
       let ents = scope.get(gid);
       if (!ents) { ents = new Map(); scope.set(gid, ents); }
       // cops actively hunting THIS guest stay in their world at any distance
@@ -183,7 +182,7 @@
       const pdD = deltaRows(pd, sm, now), cpD = deltaRows(cp, sm, now), crD = deltaRows(cr, sm, now);
       // meta first so a fresh puppet spawns dressed, then the (delta'd) rows
       if (mp.length || mc.length || gone.length) net.sendTo(gid, { t: "ev", e: "meta", peds: mp, cars: mc, gone });
-      net.sendTo(gid, { t: "world", pd: pdD, cp: cpD, cr: crD, w: g.wanted | 0 });
+      net.sendTo(gid, { t: "world", n: Math.round(now), pd: pdD, cp: cpD, cr: crD, w: g.wanted | 0 });
     }
   }
 
@@ -219,7 +218,7 @@
           gone: knownGone.splice(0),
         });
       }
-      net.send({ t: "world", pd: vals(_rowsPed), cp: vals(_rowsCop), cr: vals(_rowsCar), w: g.wanted | 0 });
+      net.send({ t: "world", n: Math.round(performance.now()), pd: vals(_rowsPed), cp: vals(_rowsCop), cr: vals(_rowsCar), w: g.wanted | 0 });
     }
 
     hostRemoteInteractions();
@@ -236,8 +235,8 @@
     for (const R of remotes) {
       if (R.dead) continue;
       // ---- mow-down ----
-      if (R.driving && R.carBuf && R.carBuf.length) {
-        const c = R.carBuf[R.carBuf.length - 1];
+      if (R.driving && R.carWay.last()) {
+        const c = R.carWay.last();
         const v = Math.abs(c.v || 0);
         if (v > 7) {
           const dirx = -Math.sin(c.h), dirz = -Math.cos(c.h);
@@ -415,6 +414,12 @@
   }
 
   // ============================ GUEST SIDE =================================
+  /* A GUEST CASTS NOBODY. The host's people stand on every street of the room, near each
+     guest too (city/peds.js keeps them awake round him), and are drawn here from his word.
+     The city's later casts (mayors, families, the police at their desks, the Secret
+     Service) did not know of that: each made its own hundred people here, in the
+     seconds of the join, and every one of them stood in the room twice. */
+  if (CBZ.cityMakePed) { const make = CBZ.cityMakePed; CBZ.cityMakePed = function () { return net.noSim() ? null : make.apply(this, arguments); }; }
   const pup = { peds: new Map(), cars: new Map() }; // nid -> puppet
   const pedInfo = new Map(); // nid -> meta {nm,o,s,c,sw}
   const carInfo = new Map(); // nid -> model name
@@ -428,13 +433,8 @@
     const P = {
       nid, netKind: cop ? "cop" : "ped", kind: cop ? "cop" : "civilian", swat: !!(cop && info.sw),
       name: info.nm, char: ch, ch, group: ch.group, pos: ch.group.position,
-      hp: 100, dead: false, ko: 0, buf: [], _deadPosed: false,
+      hp: 100, dead: false, ko: 0, way: net.track(), _deadPosed: false,
     };
-    if (CBZ.makeLabelSprite) {
-      P.tag = CBZ.makeLabelSprite(info.nm, { color: cop ? "#9fc3ff" : "#e7ecf6" });
-      P.tag.position.y = CBZ.charHeadY ? CBZ.charHeadY(ch) : 1.97; P.tag.scale.set(2.6, 0.65, 1); P.tag.visible = false;
-      ch.group.add(P.tag);
-    }
     const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
     if (root) root.add(ch.group);
     pup.peds.set(nid, P);
@@ -447,7 +447,7 @@
     if (!vis) return null;
     const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
     if (root) root.add(vis);
-    const C = { nid, group: vis, buf: [], lastSeen: performance.now() };
+    const C = { nid, group: vis, way: net.track(), lastSeen: performance.now() };
     pup.cars.set(nid, C);
     return C;
   }
@@ -524,9 +524,12 @@
     try { CBZ.cityDemolition.rebuildAt({ x: m.x, z: m.z }); } catch (e) {}
   });
 
+  let worldClock = null, worldOf = 0;
   net.on("world", function (m) {
     if (!net.guest() || g.mode !== "city") return;
     const now = performance.now();
+    if (!worldClock || worldOf !== net.hostId) { worldClock = net.clock(); worldOf = net.hostId; }      // (another host, another clock)
+    worldClock.heard(m.n);
     const seen = new Set();
     const eat = function (rows) {
       for (const r of rows || []) {
@@ -539,8 +542,7 @@
           P.group.position.set(r[1], 0, r[2]); // born in place — no one-frame pop at origin
           P.group.rotation.y = r[3] || 0;
         }
-        P.buf.push({ t: now, x: r[1], z: r[2], h: r[3], s: r[4] });
-        if (P.buf.length > 8) P.buf.splice(0, P.buf.length - 8);
+        P.way.push(m.n, { x: r[1], z: r[2], h: r[3], s: r[4] });
         const fl = r[5] | 0;
         P.hp = r[6];
         P.ko = (fl & 4) ? 1 : 0;
@@ -548,7 +550,6 @@
         if (!P.dead && (fl & 1)) {
           P.dead = true;
           if (!P._deadPosed && CBZ.deathPose) { CBZ.deathPose(P.ch, nid); P._deadPosed = true; }
-          if (P.tag) P.tag.visible = false;
         }
       }
     };
@@ -564,8 +565,7 @@
         C.group.rotation.y = r[3] || 0;
       }
       C.lastSeen = now;
-      C.buf.push({ t: now, x: r[1], z: r[2], h: r[3], v: r[4] });
-      if (C.buf.length > 8) C.buf.splice(0, C.buf.length - 8);
+      C.way.push(m.n, { x: r[1], z: r[2], h: r[3], v: r[4] });
     }
     // anything the host stopped reporting for a while is gone (despawn/grant)
     for (const [nid, P] of pup.peds) if (!seen.has(nid) && now - (P._lastSeen || (P._lastSeen = now)) > 4000) dropPedPuppet(nid);
@@ -575,55 +575,22 @@
     g.wanted = m.w | 0;
   });
 
-  // puppet interpolation/animation (+ capped extrapolation past the newest
-  // sample so a late snapshot reads as motion, not a stutter-freeze)
-  function sample(buf, t) {
-    if (!buf.length) return null;
-    if (buf.length === 1 || t <= buf[0].t) return buf[0];
-    const last = buf[buf.length - 1];
-    if (t > last.t) {
-      const prev = buf[buf.length - 2];
-      const span = Math.max(1, last.t - prev.t);
-      const k = Math.min(250, t - last.t) / span;
-      let dh = (last.h - prev.h) % (Math.PI * 2);
-      if (dh > Math.PI) dh -= Math.PI * 2;
-      if (dh < -Math.PI) dh += Math.PI * 2;
-      return { x: last.x + (last.x - prev.x) * k, z: last.z + (last.z - prev.z) * k, h: last.h + dh * Math.min(1, k), s: last.s, v: last.v };
-    }
-    for (let i = buf.length - 1; i >= 0; i--) {
-      if (buf[i].t <= t) {
-        const a = buf[i], b = buf[i + 1];
-        if (!b) return a;
-        const k = Math.min(1, (t - a.t) / Math.max(1, b.t - a.t));
-        let dh = (b.h - a.h) % (Math.PI * 2);
-        if (dh > Math.PI) dh -= Math.PI * 2;
-        if (dh < -Math.PI) dh += Math.PI * 2;
-        return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, h: a.h + dh * k, s: a.s, v: a.v };
-      }
-    }
-    return buf[buf.length - 1];
-  }
-
+  // where the host's people and cars are drawn (net.js clock and track)
   if (CBZ.onAlways) CBZ.onAlways(46.3, function (dt) {
-    if (!net.guest() || g.mode !== "city") return;
-    const t = performance.now() - INTERP_MS;
-    const P0 = CBZ.player;
+    if (!net.guest() || g.mode !== "city" || !worldClock) return;
+    const t = worldClock.time();
     for (const P of pup.peds.values()) {
       if (P.netRag) continue; // ragdoll physics owns this body now
-      const s = sample(P.buf, t);
+      const s = P.way.at(t, dt);
       if (!s) continue;
       P.group.position.set(s.x, 0, s.z);
       if (!P.dead) {
         P.group.rotation.y = s.h;
         if (CBZ.animChar) CBZ.animChar(P.ch, s.s || 0, dt);
-        if (P.tag) {
-          const d = Math.hypot(s.x - P0.pos.x, s.z - P0.pos.z);
-          P.tag.visible = d < 18;
-        }
       }
     }
     for (const C of pup.cars.values()) {
-      const s = sample(C.buf, t);
+      const s = C.way.at(t, dt);
       if (!s) continue;
       C.group.position.set(s.x, 0, s.z);
       C.group.rotation.y = s.h;
@@ -772,7 +739,7 @@
       for (const R of CBZ.netRemoteList([])) {
         if (!R.driving || !R.carVis) continue;
         const dims = R.carVis.userData && R.carVis.userData.vehicleDims;
-        const last = R.carBuf && R.carBuf.length ? R.carBuf[R.carBuf.length - 1] : null;
+        const last = R.carWay.last();
         pushOutOfCar(P, R.carVis.position.x, R.carVis.position.z, R.carVis.rotation.y, dims, last ? last.v : 0);
       }
     }
@@ -780,7 +747,7 @@
     if (net.guest()) {
       for (const C of pup.cars.values()) {
         const dims = C.group.userData && C.group.userData.vehicleDims;
-        const last = C.buf.length ? C.buf[C.buf.length - 1] : null;
+        const last = C.way.last();
         pushOutOfCar(P, C.group.position.x, C.group.position.z, C.group.rotation.y, dims, last ? last.v : 0);
       }
     }
