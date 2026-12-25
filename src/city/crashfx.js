@@ -1995,7 +1995,8 @@
       pendingMarks.splice(i, 1);
       landMark(m);
     }
-    if (!fires.length) flashPool.hold(0, -500, 0, 0);
+    const room = CBZ.roomFire ? CBZ.roomFire.lamp() : null;       // (a house on fire lights the street before it: the same one light)
+    if (!fires.length) { if (room) flashPool.hold(room.x, room.y, room.z, 2.4 * room.k * (0.3 + 0.7 * (CBZ.nightAmount || 0)), 26); else flashPool.hold(0, -500, 0, 0); }
     if (!columns.length && !fires.length) return;
     const W = windNow(), rate = CBZ.qScale ? CBZ.qScale(0.5, 1) : 1;
     for (let i = columns.length - 1; i >= 0; i--) {
@@ -2051,7 +2052,8 @@
       const life = 1 - lf.t / lf.dur, grow = Math.min(1, lf.t / 0.8), k = Math.min(1, life * 3) * grow;
       const fl = lf.vol ? lf.vol.flicker : 0.85 + 0.15 * Math.sin(lf.t * 13.1) * Math.sin(lf.t * 7.3 + 1);
       flashPool.hold(lf.x, lf.y + 0.5 + 0.6 * lf.size, lf.z, 1.5 * lf.size * k * fl, 7 + 6 * lf.size);
-    } else flashPool.hold(0, -500, 0, 0);
+    } else if (room) flashPool.hold(room.x, room.y, room.z, 2.4 * room.k * (0.3 + 0.7 * (CBZ.nightAmount || 0)), 26);
+    else flashPool.hold(0, -500, 0, 0);
   }
 
   CBZ.blastFxAudit = function () {
