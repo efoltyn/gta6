@@ -2204,20 +2204,20 @@
   // a 2.4 m galvanised crowd barrier in the piece's frame: end tubes, top and
   // bottom rails, eleven pickets, two splayed flat feet; local x along the run
   function rackBuild(box) {
-    const L = 2.3, H = 1.08, t = 0.034;
+    const L = 2.3, H = 1.08, t = 0.04;
     for (const s of [-1, 1]) {
       box(s * L / 2, 0.1 + (H - 0.1) / 2, 0, t * 1.3, H - 0.1, t * 1.3, RACK_HEX);
       box(s * (L / 2 - 0.1), 0.015, 0, 0.07, 0.03, 0.62, RACK_HEX);       // the foot
     }
     for (let k = 0; k < 6; k++) { const x = -L / 2 + (k + 0.5) * L / 6; box(x, H, 0, L / 6, t * 1.3, t * 1.3, RACK_HEX); box(x, 0.2, 0, L / 6, t, t, RACK_HEX); }      // (in lengths, so that a struck one can be bent)
-    for (let k = 1; k <= 11; k++) box(-L / 2 + k * (L / 12), 0.2 + (H - 0.2) / 2, 0, 0.032, H - 0.2, 0.032, RACK_HEX);
+    for (let k = 1; k <= 11; k++) box(-L / 2 + k * (L / 12), 0.2 + (H - 0.2) / 2, 0, 0.036, H - 0.2, 0.036, RACK_HEX);
   }
   /* WHERE IT TOUCHES THE WORLD (systems/loosebody.js), from its middle: along both rails, the ends, the tips of the four feet;
      and how it looks after something has met it: folded about the bumper, folded and twisted, ironed out by a track. */
   const RACK_BODY = (function () {
     const p = [], h = 0.55; for (let k = 0; k <= 6; k++) p.push([-1.15 + k * 2.3 / 6, 1.1 - h, 0]); for (let k = 0; k <= 4; k++) p.push([-1.15 + k * 0.575, 0.2 - h, 0]); for (const u of [-0.77, -0.38, 0, 0.38, 0.77]) p.push([u, 0.62 - h, 0]); for (const s of [-1, 1]) { p.push([s * 1.17, 0.62 - h, 0]); for (const f of [-1, 1]) p.push([s * 1.05, 0.035 - h, f * 0.29]); }
     const fold = function (a, at, lean, twist) { const c = Math.cos(a), s = Math.sin(a), m = 0.55 * s; return function (q) { const u = q[0] - at, d = Math.abs(u), y = q[1] / 1.1, x = q[0], z = q[2]; q[0] = at + u * c + z * s * Math.sign(u) * -1; q[2] = z * c + d * s - m + (y - 0.5) * lean * (1 - d) + twist * x * (y - 0.5); q[1] += -0.06 * y * Math.max(0, 1 - d * 1.6) * (lean ? 1 : 0); }; };
-    return { points: p, steel: true, forms: { v: fold(0.24, 0.18, 0.16, 0), w: fold(0.55, -0.12, 0.3, 0.22), flat: function (q) { const x = q[0]; q[2] = q[2] * 0.12 + 0.035 * Math.sin(x * 5.1 + q[1] * 3); q[0] = x * 1.02 + 0.05 * Math.sin(q[1] * 6 + x * 2); } } };
+    return { points: p, steel: true, forms: { v: fold(0.24, 0.18, 0.16, 0), w: fold(0.55, -0.12, 0.3, 0.22), flat: function (q) { const x = q[0], z = q[2]; q[2] = (Math.abs(z) < 0.05 ? z : Math.sign(z) * (0.03 + Math.abs(z) * 0.1)) + 0.035 * Math.sin(x * 5.1 + q[1] * 3); q[0] = x * 1.02 + 0.05 * Math.sin(q[1] * 6 + x * 2); } } };
   })();
   function penUse(who, on) {
     const P = CBZ.perimeter;
