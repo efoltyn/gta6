@@ -835,7 +835,7 @@
   // ================================================================ groups
   const KIND = { SOLO: 0, COUPLE: 1, FRIENDS: 2, FAMILY: 3, WORK: 4, YOUNG: 5, CHAT: 6, QUEUE: 7, SMOKE: 8, BUS: 9, BENCH: 10, BROWSE: 11 };
   const KIND_NAMES = ["solo", "couple", "friends", "family", "coworkers", "young", "chat", "queue", "smokers", "busstop", "bench", "browse"];
-  const MODE = { WALK: 0, WAIT: 1, CROSS: 2, STAND: 3, DOOR_IN: 4, DOOR_OUT: 5, FLEE: 6, HELP: 7 };
+  const MODE = { WALK: 0, WAIT: 1, CROSS: 2, STAND: 3, DOOR_IN: 4, DOOR_OUT: 5, FLEE: 6, HELP: 7, GAZE: 8 };
   const GM = 6;
   const GMAX = BUD.rows + 64;
   const gUsed = new Uint8Array(GMAX), gKind = new Uint8Array(GMAX), gMode = new Uint8Array(GMAX), gN = new Uint8Array(GMAX), gKind0 = new Int8Array(GMAX).fill(-1);
@@ -1082,11 +1082,13 @@
     target = Math.round(Math.min(BUD.rows, tot + on) * alive);
   }
   const _seen = new Set();
-  function sampleEdge() {
+  function sampleEdge(again) {
     if (!act.n) return -1;
     const x = rnd() * act.total;
     let lo = 0, hi = act.n - 1;
     while (lo < hi) { const mid = (lo + hi) >> 1; if (act.cum[mid] < x) lo = mid + 1; else hi = mid; }
+    // (not a pavement where a bomb fell or a house came down: nobody sets out for it, nobody comes out of a door there)
+    if (CBZ.cityDreadAt && !(again > 5)) { const s = SITES[act.s[lo]], e = act.e[lo]; if (s && CBZ.cityDreadAt(eX(s, e, s.elen[e] / 2, 0), eZ(s, e, s.elen[e] / 2, 0), null)) return sampleEdge((again || 0) + 1); }
     return lo;
   }
   // may a body appear (or go home) at (x,z) without anyone seeing it? The
@@ -1578,8 +1580,8 @@
       if (fleeing) sc = -Math.hypot(site.nx[o] - gPX[g], site.nz[o] - gPZ[g]) + rnd() * 4;
       else {
         const f = F ? F.get(o) : undefined;
-        if (f !== undefined) { sc = f + site.elen[e] + (site.ek[e] === 1 ? 8 : 0) + rnd() * 3; viaField = true; }
-        else sc = 1e6 + Math.hypot(site.nx[o] - gGX[g], site.nz[o] - gGZ[g]) + (site.ek[e] === 1 ? 9 : 0) + rnd() * 5;
+        if (f !== undefined) { sc = f + site.elen[e] + (site.ek[e] === 1 ? 8 : 0) + rnd() * 3 + (dread(site.nx[o], site.nz[o]) ? 700 : 0); viaField = true; }
+        else sc = 1e6 + (dread(site.nx[o], site.nz[o]) ? 700 : 0) + Math.hypot(site.nx[o] - gGX[g], site.nz[o] - gGZ[g]) + (site.ek[e] === 1 ? 9 : 0) + rnd() * 5;
       }
       if (sc < bs) { bs = sc; best = e; }
     }
@@ -1994,8 +1996,11 @@
     if (panicR >= 0 && gMode[g] !== MODE.FLEE) startFlee(g, S.fleeX[panicR], S.fleeZ[panicR]);
     if (gFileT[g] > 0) gFileT[g] -= dt;
     gCur[g] += (gSpd[g] - gCur[g]) * Math.min(1, dt * 1.5);
+    if (gMode[g] === MODE.WALK && gE[g] >= 0 && site.ek[gE[g]] === 0) aheadOf(g, dt);
     const mode = gMode[g];
-    if (mode === MODE.WALK || mode === MODE.CROSS || mode === MODE.FLEE) {
+    if (mode === MODE.GAZE) {
+      gT[g] += dt; gCur[g] = 0; formation(g); if (gT[g] > gT2[g]) turnBack(g);
+    } else if (mode === MODE.WALK || mode === MODE.CROSS || mode === MODE.FLEE) {
       if (mode === MODE.FLEE) {
         let any = false;
         for (const r of ms) if (S.panicT[r] > 0) { any = true; break; }
@@ -2176,6 +2181,29 @@
     for (const r of ms) mStand[r] = 0;
   }
 
+  /* THEIR WAY LEADS WHERE SOMETHING HAPPENED (city/law.js cityDreadAt). They had not been there for the bang, and strolled past the
+     dead to the hole in the house. Now they stop when they see it, look at it for a while, one with his telephone out, and turn back. */
+  const _dv = { x: 0, z: 0, r: 0, age: 0, kind: "" };
+  const gLook = new Float32Array(GMAX);
+  function dread(x, z) { return !!CBZ.cityDreadAt && CBZ.cityDreadAt(x, z, _dv); }
+  function aheadOf(g, dt) {
+    if ((gLook[g] -= dt) > 0 || !CBZ.cityDreadAt) return false; gLook[g] = 0.6;
+    if (dread(gX[g], gZ[g])) {                                                          // in it already: out of it, and not slowly
+      if ((_dv.x - gX[g]) * gTX[g] + (_dv.z - gZ[g]) * gTZ[g] > 0 && gE[g] >= 0) turnBack(g);
+      gSpd[g] = Math.max(gSpd[g], hasKid(g) ? 1.7 : 2.0); gLook[g] = 2.5; return false;
+    }
+    if (gSpd[g] > 1.65 && gSpd[g] < 2.05 && !SHELTER) gSpd[g] = 1.4;                       // (out of it: an ordinary walk again)
+    let hit = false; for (let k = 1; k <= 3 && !hit; k++) hit = dread(gX[g] + gTX[g] * k * 6, gZ[g] + gTZ[g] * k * 6);
+    if (!hit) return false;
+    gMode[g] = MODE.GAZE; gT[g] = 0; gT2[g] = 2.5 + rnd() * 6; const dx = _dv.x - gX[g], dz = _dv.z - gZ[g], l = Math.hypot(dx, dz) || 1;
+    gTX[g] = dx / l; gTZ[g] = dz / l; asTheyStand(g);
+    return true;
+  }
+  function turnBack(g) {
+    const site = SITES[gSite[g]], e = gE[g]; if (e < 0) return; gPreE[g] = -1;
+    gMode[g] = MODE.WALK; gDir[g] = -gDir[g]; gS[g] = Math.max(0, site.elen[e] - gS[g]); anchorOnEdge(g); asTheyStand(g); pickGoal(g);
+  }
+
   // the formation turns a corner over a moment (2.4 rad/s), not in a frame:
   // the outside of a row of four swings round instead of jumping
   function turnFormation(g, dt) {
@@ -2220,7 +2248,7 @@
   function moveMembers(g, ms, dt) {
     const C = clips(), mode = gMode[g];
     turnFormation(g, dt);
-    const standing = mode === MODE.STAND || mode === MODE.HELP || mode === MODE.WAIT;
+    const standing = mode === MODE.STAND || mode === MODE.HELP || mode === MODE.WAIT || mode === MODE.GAZE;
     const flee = mode === MODE.FLEE;
     const tnow = stamp(), Y = playerPos(), near = !!Y && Math.abs(gX[g] - Y.x) < 60 && Math.abs(gZ[g] - Y.z) < 60;
     // the talker in a walking group changes every few seconds
@@ -2228,7 +2256,7 @@
     for (let i = 0; i < ms.length; i++) {
       const r = ms[i];
       if (S.life[r] !== ST.ALIVE) continue;
-      if (mode === MODE.WAIT) { slotTarget(g, r); mFace[r] = Math.atan2(gFX[g], gFZ[g]); }      // (nobody changes his place at the kerb)
+      if (mode === MODE.WAIT || mode === MODE.GAZE) { slotTarget(g, r); mFace[r] = Math.atan2(gFX[g], gFZ[g]); }      // (nobody changes his place at the kerb)
       else if (!(mode === MODE.STAND || mode === MODE.HELP)) {
         // formation slots ease (a file opening out after a lamp post)
         const k = (flee ? 3.6 : Math.abs(mLat[r]) > curHw(g) ? 1.4 : mode === MODE.CROSS ? 0.5 : 0.8) * dt;      // (over the road they close up as they go)
@@ -2292,7 +2320,7 @@
         S.rate[r] = rate; S.phase[r] = (S.phase[r] % 1 + 1) % 1;
       } else {
         let clip = standClip(C, r);
-        if (mode === MODE.WAIT && mPhone[r]) clip = C.phone;
+        if ((mode === MODE.WAIT && mPhone[r]) || (mode === MODE.GAZE && gT[g] > 1.2 && (gSer[g] + i) % 3 === 0)) clip = C.phone;
         const per = C.period[clip] || 4;
         S.clip[r] = clip; S.rate[r] = 1 / per; S.phase[r] = (S.phase[r] % 1 + 1) % 1;
       }
@@ -2485,7 +2513,7 @@
     S.x[r] = ped.pos.x; S.z[r] = ped.pos.z; S.y[r] = ped.pos.y || S.y[r];
     S.yaw[r] = ped.group.rotation.y; S.turn[r] = 0; S.vx[r] = 0; S.vz[r] = 0; S.posT[r] = stamp();
     if (busy(ped)) { detach(r); return; }
-    const standing = gMode[g] === MODE.STAND || gMode[g] === MODE.HELP || gMode[g] === MODE.WAIT;
+    const standing = gMode[g] === MODE.STAND || gMode[g] === MODE.HELP || gMode[g] === MODE.WAIT || gMode[g] === MODE.GAZE;
     const dx = mTX[r] - ped.pos.x, dz = mTZ[r] - ped.pos.z, d = Math.hypot(dx, dz);
     let ox = mTX[r], oz = mTZ[r], speed = 0, vx = 0, vz = 0;
     if (standing) {

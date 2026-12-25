@@ -1185,9 +1185,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- where the water is brown: the silt the run-up scoured off the land, carried out to sea by the backwash, spread and settled (the sea shader's turbidity mask), and CBZ.waterTurbidAt, the one turbidity + current query the underwater medium and the swimmer read -->
 <script src="src/world/tsunami_silt.js?v=sea1+tsn2"></script>
 <!-- the bore on the land and its white water: wall pieces on the run-up's own fronts, steps and cascades, and lit foam / mist volume off them (two particle pools, depth-sorted) -->
-<script src="src/world/tsunami_sheet.js?v=tsu1224g"></script>
-<script src="src/world/tsunami_spray.js?v=tsu1224g"></script>
-<script src="src/world/tsunami_debris.js?v=sea1+dc1206b+tsn5"></script>
+<script src="src/world/tsunami_sheet.js?v=tsu1224i"></script>
+<script src="src/world/tsunami_spray.js?v=tsu1224i"></script>
+<script src="src/world/tsunami_debris.js?v=sea1+dc1206b+tsn6"></script>
 <script src="src/world/tsunami_scene.js?v=sea1+tsn1"></script>
 <!-- the grid street layer (road, kerbs, footways, markings) world.js builds -->
 <script src="src/city/streetkit.js?v=fl2301+dts3+hd1220"></script>
@@ -1798,7 +1798,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE AIRLINE (systems/airline.js): airliners with a timetable, each always somewhere on it; near, the real hull of
      island_airport.js. ticketing.js sells the seats, airport_life.js has the travellers, the search and the gates.
      After the fields that register themselves. -->
-<script src="src/city/airport_life.js?v=hall1224+hall2+known1"></script>
+<script src="src/city/airport_life.js?v=hall1224+hall2+known1-arr2"></script>
 <script src="src/city/hijack.js?v=fly1224+ride2"></script>
 <!-- HIGHWAY CHECKPOINTS. Permanent policed shoulders, as opposed to the
      dynamic roadblock police.js already stages across your lane at 3 stars.
@@ -2079,9 +2079,9 @@ document.body.appendChild(b);}}catch(e){}})();
      playeraircraft.js, storage.js, realestate.js, boarding.js. -->
 <script src="src/city/assistant.js?v=r49c+assist1212d"></script>
 <!-- A CAB (city/taxi.js): hail it, get in behind, say where to, pay, get out on the pavement; both worlds. -->
-<script src="src/city/taxi.js?v=cab1"></script>
+<script src="src/city/taxi.js?v=cab1-arr2"></script>
 <!-- A POLICE STATION THAT IS OPEN: who sits and waits, the eyes at the counter, the radio (city/stationlife.js) -->
-<script src="src/city/stationlife.js?v=st1"></script>
+<script src="src/city/stationlife.js?v=st1-arr2"></script>
 <script src="src/city/killfeed.js?v=res1224c"></script>
 <!-- THE MORGUE (DEATH_DROPS_V2 / CORPSE_PERSIST / EMS_RESPONSE): what a death
      leaves behind and who comes for it. Wraps cityKillPed + cityHurtCop the
@@ -2732,7 +2732,7 @@ document.body.appendChild(b);}}catch(e){}})();
      field, splash/wake FX. After core/quality.js so CBZ.onQualityChange exists
      at parse time; before core/loop.js so their updaters make the boot sort.
      No dependency on each other — any order among these three works. -->
-<script src="src/world/water_underwater.js?v=sea1+city1213+sea1224e+tsn1"></script>
+<script src="src/world/water_underwater.js?v=sea1+city1213+sea1224e+tsn6"></script>
 <script src="src/world/water_buoyancy.js?v=perf1223x"></script>
 <!-- Roll and capsize. A shark can now put a boat on its beam ends and roll it
      over, and a hull that goes over stays over — inverted, keel up, its people

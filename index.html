@@ -1287,9 +1287,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- where the water is brown: the silt the run-up scoured off the land, carried out to sea by the backwash, spread and settled (the sea shader's turbidity mask), and CBZ.waterTurbidAt, the one turbidity + current query the underwater medium and the swimmer read -->
 <script src="src/world/tsunami_silt.js?v=sea1+tsn2"></script>
 <!-- the bore on the land and its white water: wall pieces on the run-up's own fronts, steps and cascades, and lit foam / mist volume off them (two particle pools, depth-sorted) -->
-<script src="src/world/tsunami_sheet.js?v=tsu1224g"></script>
-<script src="src/world/tsunami_spray.js?v=tsu1224g"></script>
-<script src="src/world/tsunami_debris.js?v=sea1+dc1206b+tsn5"></script>
+<script src="src/world/tsunami_sheet.js?v=tsu1224i"></script>
+<script src="src/world/tsunami_spray.js?v=tsu1224i"></script>
+<script src="src/world/tsunami_debris.js?v=sea1+dc1206b+tsn6"></script>
 <script src="src/world/tsunami_scene.js?v=sea1+tsn1"></script>
 <!-- the grid street layer (road, kerbs, footways, markings) world.js builds -->
 <script src="src/city/streetkit.js?v=fl2301+dts3+hd1220"></script>
@@ -1630,7 +1630,7 @@ document.body.appendChild(b);}}catch(e){}})();
      pools. Pure builders, no placement; props.js (next) places them. -->
 <script src="src/city/street_hardware.js?v=perf1224x"></script>
 <script src="src/city/trolley.js?v=trolley1222q"></script>
-<script src="src/city/props.js?v=build1+brk2+tsn5"></script>
+<script src="src/city/props.js?v=build1+brk2+tsn6"></script>
 <script src="src/city/streetprops_kit.js?v=l3d1205+l3d3h"></script>
 <!-- props-with-purpose: seat/bed anchor registry + sit/sleep poses + the
      wanted-poster interact hook. Revert: CBZ.CONFIG.PROPS_PURPOSE = false. -->
@@ -1653,7 +1653,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE CITY'S LAW over CBZ.brain: cop perception/hearing, the authority
      ladder (warn/order/cuff), witness reports -> wanted, and the "city-law"
      act executor. Pure logic; wanted.js and police.js bind into it. -->
-<script src="src/city/law.js?v=r45a+copcar1209+fc1221-nb11"></script>
+<script src="src/city/law.js?v=notice1+copcar1209+fc1221-nb11"></script>
 <script src="src/city/wanted.js?v=blast1+r41d+copcar1209+floors1209-nb18+jail4+blast1224"></script>
 <script src="src/city/identity.js?v=perm1+pr4"></script>
 <script src="src/city/worldstate.js?v=r44b+pr4+mem1220h+mem1220m&frontier1220-nb10"></script>
@@ -1669,7 +1669,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/casttraits.js?v=brainmoves1"></script>
 <!-- who is one of his own (city/ownhouse.js): before the street's brain -->
 <script src="src/city/ownhouse.js?v=oh1222"></script>
-<script src="src/city/peds.js?v=blast1+ride3+blast1224"></script>
+<script src="src/city/peds.js?v=blast1+ride3+blast1224-arr2"></script>
 <!-- THE STREET AS A CONFIGURATION OF CBZ.brain: bystanders become witnesses
      (social.crime), react on their own delay through threat.respond, gangs
      retaliate proportionally and rout on brain morale, gang standing is
@@ -1948,7 +1948,7 @@ document.body.appendChild(b);}}catch(e){}})();
      sales floor and the rooms behind it). After gunstore.js (the store
      fixture kit); before the city is built. -->
 <script src="src/city/realtor_office.js?v=sp1224e"></script>
-<script src="src/city/shopplans.js?v=taxi1+ts3-st1"></script>
+<script src="src/city/shopplans.js?v=taxi1+ts3-st1-arr2"></script>
 <!-- city/lodging.js: a town boarding house's rooms to let (the landlady's
      "A room for the night", the bed that is yours tonight). After shops.js. -->
 <script src="src/city/lodging.js?v=rel65+wk1222"></script>
@@ -2059,7 +2059,7 @@ document.body.appendChild(b);}}catch(e){}})();
      After the fields that register themselves. -->
 <script src="src/systems/airline.js?v=air2+air24+ride2+dawn1+hall2+known1+brk1224+q1+q2+q3+q4"></script>
 <script src="src/city/ticketing.js?v=rel761225+air24"></script>
-<script src="src/city/airport_life.js?v=hall1224+hall2+known1"></script>
+<script src="src/city/airport_life.js?v=hall1224+hall2+known1-arr2"></script>
 <script src="src/city/hijack.js?v=fly1224+ride2"></script>
 <!-- HIGHWAY CHECKPOINTS. Permanent policed shoulders, as opposed to the
      dynamic roadblock police.js already stages across your lane at 3 stars.
@@ -2213,7 +2213,7 @@ document.body.appendChild(b);}}catch(e){}})();
      mask, crowd.js's flee and the predator dread bus do all of it. Fires only
      on CBZ.cityTsunami() unless ?cfg_TSUNAMI_AUTO=1. After swim.js and
      waterfield.js. Revert with ?cfg_TSUNAMI=0. -->
-<script src="src/city/tsunami.js?v=sea1+tsn5"></script>
+<script src="src/city/tsunami.js?v=sea1+tsn6"></script>
 <script src="src/city/empire.js?v=r49c+chop1222"></script>
 <script src="src/city/construction.js?v=news0930+mem1220c"></script>
 <script src="src/city/companies.js?v=fallstay1-ph7+city1213+mem1220n"></script>
@@ -2227,7 +2227,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/schedule.js?v=w09290219"></script>
 <script src="src/city/aigoals.js?v=perf1223y"></script>
 <script src="src/city/officejobs.js?v=mk2203"></script>
-<script src="src/city/cityevents.js?v=moves1222"></script>
+<script src="src/city/cityevents.js?v=notice1"></script>
 <script src="src/city/story.js?v=night1"></script>
 <script src="src/city/wealth.js?v=r49c"></script>
 <script src="src/city/turf.js?v=fw31-nb20"></script>
@@ -2424,9 +2424,9 @@ document.body.appendChild(b);}}catch(e){}})();
      playeraircraft.js, storage.js, realestate.js, boarding.js. -->
 <script src="src/city/assistant.js?v=r49c+assist1212d"></script>
 <!-- A CAB (city/taxi.js): hail it, get in behind, say where to, pay, get out on the pavement; both worlds. -->
-<script src="src/city/taxi.js?v=cab1"></script>
+<script src="src/city/taxi.js?v=cab1-arr2"></script>
 <!-- A POLICE STATION THAT IS OPEN: who sits and waits, the eyes at the counter, the radio (city/stationlife.js) -->
-<script src="src/city/stationlife.js?v=st1"></script>
+<script src="src/city/stationlife.js?v=st1-arr2"></script>
 <script src="src/city/killfeed.js?v=res1224c"></script>
 <!-- THE MORGUE (DEATH_DROPS_V2 / CORPSE_PERSIST / EMS_RESPONSE): what a death
      leaves behind and who comes for it. Wraps cityKillPed + cityHurtCop the
@@ -3134,7 +3134,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/games/airport.js?v=r49c"></script>
 <script src="src/games/military.js?v=r49c"></script>
 <script src="src/games/government.js?v=answers1224+civ3b+gnd1209+city1213-kerb2"></script>
-<script src="src/games/police.js?v=taxi1+gnd1209-st1"></script>
+<script src="src/games/police.js?v=taxi1+gnd1209-st1-arr2"></script>
 <script src="src/city/prison_bridge.js"></script>
 <script src="src/systems/newlife.js?v=answers1224&frontier1220"></script>
 
@@ -3164,7 +3164,7 @@ document.body.appendChild(b);}}catch(e){}})();
      field, splash/wake FX. After core/quality.js so CBZ.onQualityChange exists
      at parse time; before core/loop.js so their updaters make the boot sort.
      No dependency on each other — any order among these three works. -->
-<script src="src/world/water_underwater.js?v=sea1+city1213+sea1224e+tsn1"></script>
+<script src="src/world/water_underwater.js?v=sea1+city1213+sea1224e+tsn6"></script>
 <script src="src/world/water_buoyancy.js?v=perf1223x"></script>
 <!-- Roll and capsize. A shark can now put a boat on its beam ends and roll it
      over, and a hull that goes over stays over — inverted, keel up, its people

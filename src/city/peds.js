@@ -6081,6 +6081,8 @@
       else if (lot && lot.cx != null) goal = { x: lot.cx + (rng() - 0.5) * (lot.w || 6), z: lot.cz + (rng() - 0.5) * (lot.d || lot.w || 6) };
       else goal = stroll(ped, A, 200);
     }
+    // (not where a bomb fell or a house came down: law.js cityDreadAt)
+    for (let i = 0; i < 4 && goal && CBZ.cityDreadAt && !ped.gang && CBZ.cityDreadAt(goal.x, goal.z, null); i++) goal = stroll(ped, A, 220) || goal;
     ped.finalGoal = goal;
     // 2-hop route: cross at the nearest intersection first if the goal is far
     // (the junctions are the downtown grid's alone: a resident of any other town walks straight to it, aigoals.js routeTo)
@@ -6300,6 +6302,9 @@
     ped._phoneProp = grp;
     return grp;
   }
+
+  // (whoever poses the arm himself, an airport's traveller reading his: held there for this frame)
+  CBZ.cityPhoneInHand = function (ped) { const ph = ped && ped.char ? phoneOf(ped) : null; if (ph) { ph.visible = true; ped._phoneFrame = frame; } return ph; };
 
   // HEAD YAW IS A SHARED CHANNEL. systems/reactions.js (hyOff) and
   // systems/facial.js (addYaw) both ADD their offset and subtract the same
