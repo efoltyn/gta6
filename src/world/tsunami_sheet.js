@@ -234,7 +234,9 @@
       "  float y = skin(p, o, cur), e = max(0.35, r * 0.012);",
       "  float yx = skin(p + vec2(e, 0.0), t, c2), yz = skin(p + vec2(0.0, e), t, c2);",
       "  vN = normalize(vec3(y - yx, e, y - yz)); vW = vec3(p.x, y, p.y); vF = vec4(o.xyz, length(cur)); vG = vec4(cur, o.w, r);",
-      "  vec4 mvPosition = viewMatrix * vec4(vW, 1.0);",
+      // (over deep water it lies on the sea's own waves: a step nearer the eye, so that no crest of theirs comes through)
+      "  float deep = 1.0 - smoothstep(uRest - 1.1, uRest - 0.35, y - o.x);",
+      "  vec4 mvPosition = viewMatrix * vec4(vW, 1.0); float l = length(mvPosition.xyz); mvPosition.xyz *= 1.0 - deep * min(2.2, l * 0.12) / l;",
       "  gl_Position = projectionMatrix * mvPosition;",
       "  vec4 worldPosition = vec4(vW, 1.0); vec3 transformedNormal = normalize((viewMatrix * vec4(vN, 0.0)).xyz);",
       "  #include <shadowmap_vertex>",
@@ -289,7 +291,7 @@
       "  vec3 fo = mix(vec3(0.30, 0.255, 0.195), vec3(0.56, 0.52, 0.44), clamp(pat * 1.1, 0.0, 1.0)) * (KEY * max(nl, 0.12) + uSkyAmb);",
       "  col = mix(col, fo, k * 0.86);",
       // over the sea's own sheet only as far as it is brown; a film over the ground lets it through
-      "  float al2 = max(land, smoothstep(0.10 - 0.09 * uRiver, 0.55 - 0.40 * uRiver, silt + (A.r - 0.5) * 0.35 * (1.0 - uRiver))) * rim;",
+      "  float al2 = max(land, smoothstep(0.02, 0.72 - 0.50 * uRiver, silt + (A.r + C.r - 1.0) * 0.16 * (1.0 - uRiver) * smoothstep(0.0, 0.15, silt))) * rim;",
       "  al2 *= smoothstep(0.015, 0.10, d) * 0.97 + 0.03;",
       "  if (al2 < 0.01) discard;",
       "  gl_FragColor = vec4(col, al2);",
