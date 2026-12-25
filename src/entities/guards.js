@@ -1563,7 +1563,7 @@
     list.sort((a, b) => a.d - b.d);
     // a gunshot is not a dropped tray: three go, not two, and nobody in
     // earshot just turns his head and carries on with his round
-    const shot = opts.type === "gunfire" || opts.type === "gunshot";
+    const boom = opts.type === "explosion", shot = boom || opts.type === "gunfire" || opts.type === "gunshot";
     const send = opts.ambient ? 1 : (shot ? 3 : 2);
     let sent = 0;
     for (const it of list) {
@@ -1575,6 +1575,7 @@
       if (opts.ambient && (g._earCD || 0) > 0) continue;
       g.susX = x; g.susZ = z;
       g.susHold = Math.max(g.susHold || 0, 2.0);
+      if (boom) { g.alert = Math.max(g.alert || 0, 6); if (CBZ.gunDiscipline && CBZ.gunDiscipline.trigger) CBZ.gunDiscipline.trigger(g, "shots-near"); }      // (a blast: every one of them has his gun out)
       const busy = g.investigate && g.investigate.t > 0;
       if (sent < send && (!busy || opts.player)) {
         if (busy && g.investigate.type === "search") recentre(g.investigate, x, z, 0, 0);

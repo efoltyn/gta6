@@ -41,14 +41,43 @@
     }
   }
 
+  /* WHO HE IS TO LOOK AT: what his rig was built from and the clothes he has on now
+     (city/peds.js _made, outfits.js), so that he is the same person on both machines.
+     A shirt and a skin were all that went over, and everybody was a man in jeans. */
+  function lookOf(p) {
+    const L = p._made; if (!L) return null;
+    const o = {}; for (const k in L.look) { const v = L.look[k]; if (v != null && v !== false && typeof v !== "object") o[k] = v; }
+    // the clothes: by their name in the wardrobe, or, cut for him alone, as they are
+    const ch = p.char, W = ch && ch._wears, all = CBZ.cityOutfitCatalog ? CBZ.cityOutfitCatalog() : {};
+    if (ch) p._netDress = ch._dressN;
+    return { l: o, s: L.seed, f: W ? W.id && all[W.id] === W ? W.id : bare(W, 0) : 0, c: !W && ch && ch._wearsIn ? bare(ch._wearsIn, 0) : undefined };
+  }
+  // the plain values of a record, three deep
+  function bare(r, d) {
+    if (Array.isArray(r)) return d > 2 ? undefined : r.slice(0, 24).map(function (v) { return v && typeof v === "object" ? bare(v, d + 1) : typeof v === "function" ? undefined : v; });
+    const o = {}; for (const k in r) { const v = r[k], t = typeof v; if (v == null || t === "function" || k.charAt(0) === "_") continue; if (t !== "object") o[k] = v; else if (d < 3 && (Array.isArray(v) || Object.getPrototypeOf(v) === Object.prototype)) o[k] = bare(v, d + 1); }
+    return o;
+  }
   function pedMeta(p, isCop) {
     return {
+      l: lookOf(p) || undefined, g: p.weapon || undefined,
       i: p.nid, nm: isCop ? (p.swat ? "SWAT" : "Officer") : (p.name || "Citizen"),
       o: p.outfit != null ? p.outfit : 0x555a66, s: p.skin != null ? p.skin : 0xc68642,
       c: isCop ? 1 : 0, sw: p.swat ? 1 : 0,
     };
   }
-  function carMeta(c) { return { i: c.nid, m: c.model ? c.model.name : 0 }; }
+  /* WHICH CAR: its name in the catalogue, and its paint. One that is in no catalogue (a
+     cruiser, an ambulance) comes with its whole record; by its name alone it was some
+     sedan or other. And how it has been knocked about, for whoever comes later. */
+  net.carModel = function (model) {
+    if (!model) return 0;
+    if (CBZ.cityEcon && CBZ.cityEcon.carByName && CBZ.cityEcon.carByName(model.name) === model) return model.name;
+    const o = {}; for (const k in model) { const v = model[k], t = typeof v; if (t === "number" || t === "string" || t === "boolean") o[k] = v; }
+    return o;
+  };
+  // (its colour as it goes: the body may have been painted again since it was built, city/vehicles.js streetPaint)
+  net.carPaint = function (c) { return c.color; };
+  function carMeta(c) { const m = { i: c.nid, m: net.carModel(c.model), p: net.carPaint(c) }; if (c._dents) m.d = c._dents; return m; }
 
   function fullMeta() {
     const m = { e: "meta", peds: [], cars: [], gone: [] };
@@ -70,6 +99,7 @@
       if (p.dead) fl |= 1;
       if (p.char && p.char.handsUp) fl |= 2;
       if (p.ko > 0) fl |= 4;
+      if (p.armed && !p._holstered && !p.dead) fl |= 8;
       rows.set(p.nid, [
         p.nid,
         Math.round(p.pos.x * 10) / 10, Math.round(p.pos.z * 10) / 10,
@@ -77,9 +107,12 @@
         Math.round((p.speed || 0) * 10) / 10,
         fl, Math.round(p.hp || 0),
       ]);
+      const y = p.group.position.y || 0; if (Math.abs(y) > 0.04) rows.get(p.nid).push(Math.round(y * 20) / 20);      // (a hill, a roof, a stair)
       _ents.set(p.nid, p);
+      if (p.char && p._netDress !== undefined && p.char._dressN !== p._netDress) { p._netDress = p.char._dressN; changed.push(p); }
     }
   }
+  const changed = [];                       // who wears something else than when he was last told of
 
   function packCarsInto(rows) {
     for (const c of CBZ.cityCars || []) {
@@ -90,6 +123,7 @@
         Math.round(c.pos.x * 10) / 10, Math.round(c.pos.z * 10) / 10,
         Math.round((c.heading || 0) * 100) / 100, Math.round((c.v || 0) * 10) / 10,
       ]);
+      const y = c.group ? c.group.position.y || 0 : 0; if (Math.abs(y) > 0.04) rows.get(c.nid).push(Math.round(y * 20) / 20);
       _ents.set(c.nid, c);
     }
   }
@@ -169,6 +203,7 @@
       }
       const mp = [], mc = [], gone = [];
       const pd = [], cp = [], cr = [];
+      for (const p of changed) if (ents.has(p.nid)) mp.push(pedMeta(p, p.kind === "cop"));
       scopePass(_rowsPed, ents, gx, gz, now, pd, mp, metaCiv, gone, null);
       scopePass(_rowsCop, ents, gx, gz, now, cp, mp, metaCop, gone, _forced);
       scopePass(_rowsCar, ents, gx, gz, now, cr, mc, carMeta, gone, _forced); // pinned cruisers ride with their cops
@@ -182,7 +217,7 @@
       const pdD = deltaRows(pd, sm, now), cpD = deltaRows(cp, sm, now), crD = deltaRows(cr, sm, now);
       // meta first so a fresh puppet spawns dressed, then the (delta'd) rows
       if (mp.length || mc.length || gone.length) net.sendTo(gid, { t: "ev", e: "meta", peds: mp, cars: mc, gone });
-      net.sendTo(gid, { t: "world", n: Math.round(now), pd: pdD, cp: cpD, cr: crD, w: g.wanted | 0 });
+      net.sendTo(gid, Object.assign({ t: "world", n: Math.round(now), pd: pdD, cp: cpD, cr: crD, w: g.wanted | 0 }, net.sky ? net.sky() : null));
     }
   }
 
@@ -199,6 +234,7 @@
     tagNew(CBZ.cityCops || [], true, freshPeds, null);
     for (const c of CBZ.cityCars || []) if (!c.nid) { c.nid = nextNid++; freshCars.push(c); }
 
+    changed.length = 0;
     _ents.clear(); _rowsPed.clear(); _rowsCop.clear(); _rowsCar.clear();
     packInto(CBZ.cityPeds, _rowsPed);
     packInto(CBZ.cityCops, _rowsCop);
@@ -275,6 +311,11 @@
   // scoped pass hands them meta entity-by-entity as things enter their world)
   net.on("join", function (m) {
     if (!net.isHost()) return;
+    // the town as it has become: its holes, and what has fallen down (city/fracture.js, demolition.js: what a save keeps)
+    const T = { e: "town", to: m.id, p: CBZ.paceTime ? CBZ.paceTime() : undefined };
+    try { T.f = CBZ.cityFracture && CBZ.cityFracture.serialize ? CBZ.cityFracture.serialize() : null; } catch (e) {}
+    try { T.d = CBZ.cityDemolition && CBZ.cityDemolition.serialize ? CBZ.cityDemolition.serialize() : null; } catch (e) {}
+    if (T.f || T.d) net.sendEv(T);
     if (net.hasFeat("to")) return;
     const full = fullMeta();
     full.to = m.id;
@@ -330,14 +371,6 @@
     if (CBZ.cityAlarm && R && !m.melee) CBZ.cityAlarm(a.pos.x, a.pos.z, 16, 1, R);
   });
 
-  // a guest's explosive detonation: the host is the only HP authority, so it
-  // re-runs the blast against its own ledger (netBlast — HP-only, no FX: the
-  // guest already showed the fireball locally, this just feeds the counter)
-  net.onEv("blast", function (m) {
-    if (!net.isHost() || !CBZ.cityDemolition || !CBZ.cityDemolition.netBlast) return;
-    CBZ.cityDemolition.netBlast(m.x, m.z, { power: m.power, radius: m.radius, y: m.y, _fromHost: true });
-  });
-
   // car ownership requests
   net.onEv("carReq", function (m) {
     if (!net.isHost()) return;
@@ -348,9 +381,9 @@
       net.sendEv({ e: "carDeny", to: m.id, nid: m.nid });
       return;
     }
-    net.sendEv({
+    if (!m.have) net.sendEv({
       e: "carGrant", to: m.id, nid: car.nid,
-      m: car.model ? car.model.name : 0,
+      m: net.carModel(car.model), p: net.carPaint(car),
       x: car.pos.x, z: car.pos.z, h: car.heading || 0,
     });
     knownGone.push(car.nid);
@@ -359,11 +392,11 @@
     if (car.group && car.group.parent) car.group.parent.remove(car.group);
   });
 
+  function modelOf(m) { return m && typeof m === "object" ? m : m && CBZ.cityEcon && CBZ.cityEcon.carByName ? CBZ.cityEcon.carByName(m) : null; }
   net.onEv("carRel", function (m) {
     if (!net.isHost() || !CBZ.cityMakeCar) return;
-    const model = (m.m && CBZ.cityEcon && CBZ.cityEcon.carByName) ? CBZ.cityEcon.carByName(m.m) : null;
     try {
-      const car = CBZ.cityMakeCar(m.x, m.z, m.h || 0, false, model, 0.3);
+      const car = CBZ.cityMakeCar(m.x, m.z, m.h || 0, false, modelOf(m.m), 0.3, m.p);
       car.ai = false; car.v = 0; car.vx = car.vz = 0; car.stolen = true;
     } catch (e) { console.error("[net] carRel", e); }
   });
@@ -422,18 +455,25 @@
   if (CBZ.cityMakePed) { const make = CBZ.cityMakePed; CBZ.cityMakePed = function () { return net.noSim() ? null : make.apply(this, arguments); }; }
   const pup = { peds: new Map(), cars: new Map() }; // nid -> puppet
   const pedInfo = new Map(); // nid -> meta {nm,o,s,c,sw}
-  const carInfo = new Map(); // nid -> model name
+  const carInfo = new Map(); // nid -> {m: model, p: paint, d: dents}
 
+  function dress(ch, look) {
+    if (!look || !CBZ.cityRecolorRig) return;
+    const fit = !look.f ? null : typeof look.f === "object" ? look.f : CBZ.cityOutfitCatalog ? CBZ.cityOutfitCatalog()[look.f] : null, c = fit && fit.colors || look.c;
+    if (c) try { CBZ.cityRecolorRig(ch, c, fit); } catch (e) { console.error("[net] clothes", e); }
+  }
   function makePedPuppet(nid) {
     const info = pedInfo.get(nid) || { nm: "Someone", o: 0x555a66, s: 0xc68642, c: 0 };
-    const cop = !!info.c;
+    const cop = !!info.c, look = info.l;
     const torso = cop ? (info.sw ? 0x18181f : 0x1d2e55) : info.o;
     const legs = cop ? 0x16213d : 0x2a2e38;
-    const ch = CBZ.makeCharacter({ legs, torso, collar: torso, arms: torso, skin: info.s, hair: 0x222222, shoes: 0x2b2b2b });
+    const plain = { legs, torso, collar: torso, arms: torso, skin: info.s, hair: 0x222222, shoes: 0x2b2b2b };
+    const ch = look && look.l && CBZ.cityRigOf ? CBZ.cityRigOf(look.l, look.s) : CBZ.makeCharacter(plain);
+    dress(ch, look);
     const P = {
       nid, netKind: cop ? "cop" : "ped", kind: cop ? "cop" : "civilian", swat: !!(cop && info.sw),
       name: info.nm, char: ch, ch, group: ch.group, pos: ch.group.position,
-      hp: 100, dead: false, ko: 0, way: net.track(), _deadPosed: false,
+      hp: 100, dead: false, ko: 0, way: net.track(), _deadPosed: false, weapon: info.g || null, armed: false,
     };
     const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
     if (root) root.add(ch.group);
@@ -443,7 +483,8 @@
 
   function makeCarPuppet(nid) {
     let vis = null;
-    try { vis = CBZ.cityBuildAmbientCarVisual ? CBZ.cityBuildAmbientCarVisual(carInfo.get(nid) || undefined) : null; } catch (e) {}
+    const I = carInfo.get(nid) || {};
+    try { vis = CBZ.cityBuildAmbientCarVisual ? CBZ.cityBuildAmbientCarVisual(I.m || undefined, I.p) : null; } catch (e) {}
     if (!vis) return null;
     const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
     if (root) root.add(vis);
@@ -452,6 +493,25 @@
     return C;
   }
 
+  /* A PARKED CAR IS PARKED ON BOTH MACHINES. The town puts the same cars at the same kerbs
+     everywhere, and the host tells of his as well: each stood twice in one place, a hundred
+     and twenty of them round a guest. The guest's own is the host's from now on. Who gets
+     into it takes it out of the host's street (carReq, have), and gives it back as any other. */
+  function adoptCar(nid, r) {
+    const I = carInfo.get(nid) || {}, name = I.m && I.m.name || I.m || 0;
+    for (const c of CBZ.cityCars || []) {
+      if (c._netNid || c.player || c.dead || !c.group || c._netOwned) continue;
+      const dx = c.pos.x - r[1], dz = c.pos.z - r[2];
+      if (dx * dx + dz * dz > 2.2 || name && c.model && c.model.name !== name) continue;
+      c._netNid = nid;
+      const C = { nid, group: c.group, car: c, way: net.track(), lastSeen: performance.now() };
+      pup.cars.set(nid, C);
+      return C;
+    }
+    return null;
+  }
+  CBZ.netPuppetCar = function (nid) { return pup.cars.get(nid) || null; };
+
   function dropPedPuppet(nid) {
     const P = pup.peds.get(nid);
     if (P && P.group && P.group.parent) P.group.parent.remove(P.group);
@@ -459,22 +519,31 @@
   }
   function dropCarPuppet(nid) {
     const C = pup.cars.get(nid);
-    if (C && C.group && C.group.parent) C.group.parent.remove(C.group);
     pup.cars.delete(nid);
+    if (C && C.car) {
+      C.car._netNid = 0;
+      if (C.car.player || C.car._netOwned) return;             // (I sit in it)
+      const i = (CBZ.cityCars || []).indexOf(C.car); if (i >= 0) CBZ.cityCars.splice(i, 1);
+    }
+    if (C && C.group && C.group.parent) C.group.parent.remove(C.group);
   }
   function clearAllPuppets() {
     for (const nid of [...pup.peds.keys()]) dropPedPuppet(nid);
     for (const nid of [...pup.cars.keys()]) dropCarPuppet(nid);
-    pedInfo.clear(); carInfo.clear();
+    pedInfo.clear(); carInfo.clear(); waiting.clear();
   }
   net.on("_clearPuppets", clearAllPuppets);
   net.on("_offline", clearAllPuppets);
 
   net.onEv("meta", function (m) {
     if (!net.guest()) return;
-    for (const p of m.peds || []) pedInfo.set(p.i, p);
-    for (const c of m.cars || []) carInfo.set(c.i, c.m);
-    for (const nid of m.gone || []) { dropPedPuppet(nid); dropCarPuppet(nid); }
+    for (const p of m.peds || []) {
+      pedInfo.set(p.i, p);
+      const P = pup.peds.get(p.i);
+      if (P) { if (!P.dead) dress(P.ch, p.l); P.weapon = p.g || null; }        // (he has changed his clothes)
+    }
+    for (const c of m.cars || []) carInfo.set(c.i, c);
+    for (const nid of m.gone || []) { waiting.delete(nid); dropPedPuppet(nid); dropCarPuppet(nid); }
   });
 
   // hitscan targets for the guest's gun (shootable puppets)
@@ -507,6 +576,17 @@
     if (!ok) P.netRag = false; // no ragdoll took the body — interp + deathPose keep it
   });
 
+  // (it comes while my own town is still being built)
+  let town = null;
+  net.onEv("town", function (m) { town = m; });
+  if (CBZ.onAlways) CBZ.onAlways(46.31, function () {
+    if (!town || !net.guest() || g.mode !== "city" || g.state !== "playing") return;
+    const T = town; town = null;
+    if (T.p != null && CBZ.paceTime) CBZ.paceTime(T.p);          // (what has fallen is rebuilt by this clock)
+    try { if (T.f && CBZ.cityFracture.apply) CBZ.cityFracture.apply(T.f); } catch (e) { console.error("[net] town", e); }
+    try { if (T.d && CBZ.cityDemolition.apply) CBZ.cityDemolition.apply(T.d); } catch (e) { console.error("[net] town", e); }
+  });
+
   // host blew a hole in a wall: stamp the same hole here
   net.onEv("frx", function (m) {
     if (!net.guest() || !m.hole) return;
@@ -524,6 +604,34 @@
     try { CBZ.cityDemolition.rebuildAt({ x: m.x, z: m.z }); } catch (e) {}
   });
 
+  // what a row says of him
+  function tell(P, r, n) {
+    P.way.push(n, { x: r[1], y: r[7] || 0, z: r[2], h: r[3], s: r[4] });
+    const fl = r[5] | 0;
+    P.hp = r[6];
+    P.ko = (fl & 4) ? 1 : 0;
+    if (P.armed !== !!(fl & 8)) { P.armed = !!(fl & 8); if (CBZ.syncActorWeapon) try { CBZ.syncActorWeapon(P); } catch (e) {} }      // (the gun in his hand)
+    if (P.ch) P.ch.handsUp = !!(fl & 2);
+    // (how he fell comes in its own word, net/netseen.js "down" and "rag"; who was dead before I came lies there)
+    if (fl & 1) { P.dead = true; if (!P.deadAt) P.deadAt = performance.now() - (P.way.length() > 1 ? 0 : 1e4); }
+    else if (P.lies && !P.ko && !P.dead) { P.lies = false; if (CBZ.bodyFall) CBZ.bodyFall.getUp(P); P.rises = true; }
+  }
+  /* A BODY IS SOME MILLISECONDS OF WORK, and a street of them comes in one word. Behind the
+     loading card they are made as fast as it goes, in play one a picture, the nearest first. */
+  const waiting = new Map();                  // nid -> his latest row
+  function bringPeople() {
+    if (!waiting.size || !CBZ.makeCharacter) return;
+    const P0 = CBZ.player.pos, t0 = performance.now();
+    do {
+      let near = null, nd = 1e18;
+      for (const r of waiting.values()) { const d = (r[1] - P0.x) * (r[1] - P0.x) + (r[2] - P0.z) * (r[2] - P0.z); if (d < nd) { nd = d; near = r; } }
+      waiting.delete(near[0]);
+      const P = makePedPuppet(near[0]);
+      P.group.position.set(near[1], near[7] || 0, near[2]); P.group.rotation.y = near[3] || 0; P._lastSeen = t0;
+      tell(P, near, near.n);
+    } while (waiting.size && CBZ.cardUp && performance.now() - t0 < 1500);
+  }
+
   let worldClock = null, worldOf = 0;
   net.on("world", function (m) {
     if (!net.guest() || g.mode !== "city") return;
@@ -535,22 +643,9 @@
       for (const r of rows || []) {
         const nid = r[0];
         seen.add(nid);
-        let P = pup.peds.get(nid);
-        if (!P) {
-          if (!CBZ.makeCharacter) continue;
-          P = makePedPuppet(nid);
-          P.group.position.set(r[1], 0, r[2]); // born in place — no one-frame pop at origin
-          P.group.rotation.y = r[3] || 0;
-        }
-        P.way.push(m.n, { x: r[1], z: r[2], h: r[3], s: r[4] });
-        const fl = r[5] | 0;
-        P.hp = r[6];
-        P.ko = (fl & 4) ? 1 : 0;
-        if (P.ch) P.ch.handsUp = !!(fl & 2);
-        if (!P.dead && (fl & 1)) {
-          P.dead = true;
-          if (!P._deadPosed && CBZ.deathPose) { CBZ.deathPose(P.ch, nid); P._deadPosed = true; }
-        }
+        const P = pup.peds.get(nid);
+        if (!P) { r.n = m.n; waiting.set(nid, r); continue; }           // (made in the next pictures, the nearest first)
+        tell(P, r, m.n);
       }
     };
     eat(m.pd); eat(m.cp);
@@ -559,13 +654,13 @@
       seen.add(nid);
       let C = pup.cars.get(nid);
       if (!C) {
-        C = makeCarPuppet(nid);
+        C = adoptCar(nid, r) || makeCarPuppet(nid);
         if (!C) continue;
-        C.group.position.set(r[1], 0, r[2]);
-        C.group.rotation.y = r[3] || 0;
+        if (!C.car) { C.group.position.set(r[1], r[5] || 0, r[2]); C.group.rotation.y = r[3] || 0; }
+        if (net.dentsOf) net.dentsOf(C, (carInfo.get(nid) || {}).d);
       }
       C.lastSeen = now;
-      C.way.push(m.n, { x: r[1], z: r[2], h: r[3], v: r[4] });
+      C.way.push(m.n, { x: r[1], y: r[5] || 0, z: r[2], h: r[3], v: r[4] });
     }
     // anything the host stopped reporting for a while is gone (despawn/grant)
     for (const [nid, P] of pup.peds) if (!seen.has(nid) && now - (P._lastSeen || (P._lastSeen = now)) > 4000) dropPedPuppet(nid);
@@ -579,11 +674,14 @@
   if (CBZ.onAlways) CBZ.onAlways(46.3, function (dt) {
     if (!net.guest() || g.mode !== "city" || !worldClock) return;
     const t = worldClock.time();
+    bringPeople();
     for (const P of pup.peds.values()) {
       if (P.netRag) continue; // ragdoll physics owns this body now
+      if (P.dead && !P.lies && CBZ.bodyFall && performance.now() - P.deadAt > 350) { const q = P.way.last(); P.group.position.set(q.x, q.y || 0, q.z); P.lies = !!CBZ.bodyFall.start(P, { dead: true, hold: true, force: 0, alreadyLying: performance.now() - P.deadAt > 5000 }); }
+      if ((P.lies || P.rises) && CBZ.bodyFall) { if (CBZ.bodyFall.active(P)) { CBZ.bodyFall.tick(P, dt); continue; } P.rises = false; if (P.dead) continue; }
       const s = P.way.at(t, dt);
       if (!s) continue;
-      P.group.position.set(s.x, 0, s.z);
+      P.group.position.set(s.x, s.y, s.z);
       if (!P.dead) {
         P.group.rotation.y = s.h;
         if (CBZ.animChar) CBZ.animChar(P.ch, s.s || 0, dt);
@@ -592,7 +690,11 @@
     for (const C of pup.cars.values()) {
       const s = C.way.at(t, dt);
       if (!s) continue;
-      C.group.position.set(s.x, 0, s.z);
+      if (C.car) {                       // (it stands here as it stands there: only when somebody drives it off does it move)
+        if (C.car.player || Math.hypot(s.x - C.car.pos.x, s.z - C.car.pos.z) < 0.35) continue;
+        C.car.pos.x = s.x; C.car.pos.z = s.z; C.car.heading = s.h;
+      }
+      C.group.position.set(s.x, s.y, s.z);
       C.group.rotation.y = s.h;
     }
   });
@@ -602,6 +704,7 @@
   function nearestPuppetCar(x, z, maxd) {
     let best = null, bd = maxd * maxd;
     for (const C of pup.cars.values()) {
+      if (C.car) continue;                                      // (a car of mine as well: the city's own hand on its door)
       const dx = C.group.position.x - x, dz = C.group.position.z - z;
       const dd = dx * dx + dz * dz;
       if (dd < bd) { bd = dd; best = C; }
@@ -623,9 +726,8 @@
     pendingCar = 0;
     if (!net.guest() || !CBZ.cityMakeCar) return;
     dropCarPuppet(m.nid);
-    const model = (m.m && CBZ.cityEcon && CBZ.cityEcon.carByName) ? CBZ.cityEcon.carByName(m.m) : null;
     try {
-      const car = CBZ.cityMakeCar(m.x, m.z, m.h || 0, false, model, 0);
+      const car = CBZ.cityMakeCar(m.x, m.z, m.h || 0, false, modelOf(m.m), 0, m.p);
       car.ai = false; car._netOwned = true; car.stolen = true;
       if (CBZ.cityEnterVehicle) CBZ.cityEnterVehicle(car);
     } catch (e) { console.error("[net] carGrant", e); }
@@ -633,6 +735,14 @@
   net.onEv("carDeny", function () {
     pendingCar = 0;
     if (CBZ.city && CBZ.city.note) CBZ.city.note("Someone beat you to that car", 1.4);
+  });
+
+  // I have got into one that stands in both streets: it is out of the host's now
+  if (CBZ.onAlways) CBZ.onAlways(46.32, function () {
+    const c = net.guest() && CBZ.player.driving ? CBZ.player._vehicle : null;
+    if (!c || !c._netNid) return;
+    net.sendEv({ e: "carReq", to: net.hostId, nid: c._netNid, have: 1 });
+    pup.cars.delete(c._netNid); c._netNid = 0; c._netOwned = true; c.stolen = true;
   });
 
   // returning the car to the host sim on exit. The car you step out of stays
@@ -646,7 +756,7 @@
       const car = CBZ.player._vehicle;
       orig();
       if (net.guest() && car && car._netOwned) {
-        net.sendEv({ e: "carRel", to: net.hostId, m: car.model ? car.model.name : 0, x: car.pos.x, z: car.pos.z, h: car.heading || 0 });
+        net.sendEv({ e: "carRel", to: net.hostId, m: net.carModel(car.model), p: net.carPaint(car), x: car.pos.x, z: car.pos.z, h: car.heading || 0 });
         const idx = (CBZ.cityCars || []).indexOf(car);
         if (idx >= 0) CBZ.cityCars.splice(idx, 1);
         if (car.group) {
@@ -746,6 +856,7 @@
     // puppet traffic is solid (guests; the host's real cars already collide)
     if (net.guest()) {
       for (const C of pup.cars.values()) {
+        if (C.car) continue;
         const dims = C.group.userData && C.group.userData.vehicleDims;
         const last = C.way.last();
         pushOutOfCar(P, C.group.position.x, C.group.position.z, C.group.rotation.y, dims, last ? last.v : 0);

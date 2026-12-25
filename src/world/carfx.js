@@ -123,8 +123,40 @@
   function paintHook(shader) {
     envHook(shader);
     shader.uniforms.cbzFlake = this._flakeU || (this._flakeU = { value: 0 });
-    shader.vertexShader = "varying vec3 vCbzObj;\n" + shader.vertexShader.replace(
-      "#include <begin_vertex>", "#include <begin_vertex>\n\tvCbzObj = position;");
+    // (cbzDent: city/crashdeform.js writes it on folded metal; a body without it reads nought)
+    shader.vertexShader = "attribute vec2 cbzDent;\nvarying vec2 vCbzDent;\nvarying vec3 vCbzObj;\n" + shader.vertexShader.replace(
+      "#include <begin_vertex>", "#include <begin_vertex>\n\tvCbzObj = position; vCbzDent = cbzDent;");
+    /* FOLDED METAL. Between two corners of the mesh a crushed wing was as flat as the day it was pressed, and shone as one
+       plane. A crease is a ridge in a noise of the panel's own place, two sizes of it, tipped into the normal by its slope
+       on the screen; where the other car rubbed along it the paint is gone in streaks, down to primer and steel, and
+       what sat under the arches is on it. Only pixels of folded metal pay for it. */
+    const crease = [
+      "float cbzCr = 0.0, cbzNo = 0.0;",
+      "if ( vCbzDent.x > 0.01 && length( vViewPosition ) < 34.0 ) {",
+      "  cbzNo = cbzNoise( vCbzObj * 13.0 );",
+      "  cbzCr = ( 0.62 * abs( 2.0 * cbzNoise( vCbzObj * vec3( 5.0, 6.5, 5.0 ) ) - 1.0 ) + 0.30 * abs( 2.0 * cbzNo - 1.0 ) + 0.08 * cbzNoise( vCbzObj * 34.0 ) ) * min( vCbzDent.x, 1.0 );",
+      "  float cbzS = cbzNoise( vCbzObj * vec3( 7.0, 52.0, 7.0 ) + 9.0 ) * 0.62 + cbzNo * 0.38;",
+      "  float cbzOff = smoothstep( 0.66 - 0.42 * vCbzDent.y, 0.72 - 0.38 * vCbzDent.y, cbzS ) * step( 0.02, vCbzDent.y );",
+      "  float cbzEdge = smoothstep( 0.60 - 0.42 * vCbzDent.y, 0.66 - 0.42 * vCbzDent.y, cbzS ) * step( 0.02, vCbzDent.y );",
+      "  diffuseColor.rgb *= 1.0 - 0.34 * min( vCbzDent.x, 1.0 ) * smoothstep( 0.42, 0.75, cbzNoise( vCbzObj * 4.0 + 3.0 ) );",
+      "  diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.20, 0.20, 0.19 ), cbzEdge * 0.75 );",
+      "  diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.40, 0.41, 0.42 ), cbzOff );",
+      "}",
+    ].join("\n");
+    const tip = [
+      "{",
+      "  vec3 cbzSx = dFdx( - vViewPosition ), cbzSy = dFdy( - vViewPosition );",
+      "  vec3 cbzR1 = cross( cbzSy, normal ), cbzR2 = cross( normal, cbzSx );",
+      "  float cbzDet = dot( cbzSx, cbzR1 ) * faceDirection, cbzHx = dFdx( cbzCr ), cbzHy = dFdy( cbzCr );",
+      "  if ( vCbzDent.x > 0.01 && abs( cbzDet ) > 1e-12 ) {",
+      "    vec3 cbzGr = sign( cbzDet ) * ( cbzHx * cbzR1 + cbzHy * cbzR2 ) * 0.020;",
+      "    normal = normalize( abs( cbzDet ) * normal - cbzGr );",
+      "    #ifdef USE_CLEARCOAT",
+      "    clearcoatNormal = normal;",
+      "    #endif",
+      "  }",
+      "}",
+    ].join("\n");
     const flopBlock = [
       "if ( cbzFlake > 0.0 ) {",
       "  vec3 cbzV = normalize( vViewPosition );",
@@ -143,9 +175,10 @@
     const anchor = shader.fragmentShader.indexOf("#include <opaque_fragment>") >= 0
       ? "#include <opaque_fragment>"
       : "gl_FragColor = vec4( outgoingLight, diffuseColor.a );";
-    shader.fragmentShader = "uniform float cbzFlake;\nvarying vec3 vCbzObj;\n" +
+    shader.fragmentShader = "uniform float cbzFlake;\nvarying vec3 vCbzObj;\nvarying vec2 vCbzDent;\n" +
       "float cbzHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }\n" +
-      shader.fragmentShader.replace(anchor, flopBlock + "\n" + anchor);
+      "float cbzNoise(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix( mix( mix( cbzHash(i), cbzHash(i + vec3(1.0, 0.0, 0.0)), f.x ), mix( cbzHash(i + vec3(0.0, 1.0, 0.0)), cbzHash(i + vec3(1.0, 1.0, 0.0)), f.x ), f.y ), mix( mix( cbzHash(i + vec3(0.0, 0.0, 1.0)), cbzHash(i + vec3(1.0, 0.0, 1.0)), f.x ), mix( cbzHash(i + vec3(0.0, 1.0, 1.0)), cbzHash(i + vec3(1.0)), f.x ), f.y ), f.z ); }\n" +
+      shader.fragmentShader.replace(anchor, flopBlock + "\n" + anchor).replace("#include <color_fragment>", "#include <color_fragment>\n" + crease).replace("#include <clearcoat_normal_fragment_maps>", "#include <clearcoat_normal_fragment_maps>\n" + tip);
   }
   function hookedClone() {
     const c = new this.constructor().copy(this);
