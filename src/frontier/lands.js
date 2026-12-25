@@ -87,12 +87,44 @@
     if(!EDGE)return 400;const fx=max(0,min(W-1.01,(x-X0)/CELL-.5)),fz=max(0,min(H-1.01,(z-Z0)/CELL-.5)),i=floor(fx),j=floor(fz),u=fx-i,v=fz-j,k=j*W+i;
     return(EDGE[k]*(1-u)+EDGE[k+1]*u)*(1-v)+(EDGE[k+W]*(1-u)+EDGE[k+W+1]*u)*v;
   }
+  /* WHAT BECAME OF THE ONES WHO LOST is seen in their colour: a province has its master's; a puppet its own, gone half over to his; an
+     occupied one still its own, and his in stripes across it (fullmap.js). */
+  const RGB=TINT.map(c=>[1,3,5].map(k=>parseInt(c.slice(k,k+2),16))),hex=c=>"#"+c.map(v=>("0"+Math.round(v).toString(16)).slice(-2)).join("");
+  const held=i=>{if(i===KESH||R.head(i)===i)return"";const h=F.state&&F.state.hold(i);return h?h.st:"annexed";};
+  const tint=i=>{const s=held(i),c=RGB[i]||RGB[0];if(!s||s==="occupied")return c;const m=RGB[R.head(i)];return s==="puppet"?c.map((v,k)=>v*.5+m[k]*.5):m;};
+  /* the steps between cells as lines: segs [[i, j, m, n]] in corners of the grid -> [{ pts: [x, z, ...], loop, tags }] smoothed */
+  function trace(segs,n){
+    const w=W+1,at=new Map(),used=new Set(),put=(a,b,t)=>{let l=at.get(a);if(!l)at.set(a,l=[]);l.push([b,t]);},key=(a,b)=>a<b?a*1e6+b:b*1e6+a;
+    for(const [i,j,m,q,t] of segs){const a=j*w+i,b=q*w+m;put(a,b,t);put(b,a,t);}const out=[];
+    const run=s=>{const L=[s],T=[];for(;;){const h=L[L.length-1],e=at.get(h).find(q=>!used.has(key(h,q[0])));if(!e)break;used.add(key(h,e[0]));L.push(e[0]);T.push(e[1]);}if(L.length<4)return;
+      const loop=L[0]===L[L.length-1];if(loop)L.pop();let P=L.map(k=>[X0+(k%w)*CELL,Z0+floor(k/w)*CELL]);const c=P.length;
+      for(let k=0;k<(n||8);k++)P=P.map((q,i)=>!loop&&(!i||i===c-1)?q:[0,1].map(d=>(P[(i+c-1)%c][d]+q[d]*2+P[(i+1)%c][d])/4));out.push({pts:P,loop,tags:T});};
+    for(const [s,l] of at)if(l.length!==2)for(let k=0;k<l.length;k++)run(s);for(const s of at.keys())run(s);return out;}
+  /* EVERY WAR AS IT STANDS: who is driving whom, how deep, and where the line runs. The front (polwar.js: 0..1 between the two gates) is
+     one point on a road; on either side of it an army holds the fields as well, less the further from the road, and never quite in a
+     straight line. -> [{ a: who is winning, b, p: .5..1, x, z, zone: [{ pts, loop, tags: 1 at the front }] }] */
+  let WK="",WL=[];
+  function wars(){
+    const PW=C.polwar,FL=C.frontline,L=PW&&PW.allWars&&OWN?PW.allWars():[],key=ver+L.map(w=>w.sides.join()+(w.fronts&&w.fronts[0]?Math.round(w.fronts[0].position*50):25)).join(";");if(key===WK)return WL;WK=key;WL=[];
+    for(const w of L){
+      let a=R.index(w.sides[0]),b=R.index(w.sides[1]);if(a<0||b<0||a===b)continue;let p=w.fronts&&w.fronts[0]?w.fronts[0].position:.5,q=null;try{q=FL&&FL.frontAt?FL.frontAt(w.sides[0],w.sides[1],p):null;}catch(e){}
+      if(p<.5){const t=a;a=b;b=t;p=1-p;}const o={a,b,p,x:q?q.x:NaN,z:q?q.z:NaN,zone:[]};WL.push(o);if(!q){WK="";continue;}
+      const mine=k=>own_(k)===a,D=new Float32Array(N).fill(1e9),Q=[];for(let k=W;k<N-W;k++)if(own_(k)===b&&(mine(k-1)||mine(k+1)||mine(k-W)||mine(k+W))){D[k]=CELL*.5;Q.push(k);}
+      for(let m=0;m<Q.length;m++){const k=Q[m];for(const e of [k-1,k+1,k-W,k+W])if(D[e]>D[k]+CELL&&own_(e)===b){D[e]=D[k]+CELL;Q.push(e);}}
+      const fk=floor((q.z-Z0)/CELL)*W+floor((q.x-X0)/CELL);let deep=own_(fk)===b?D[fk]:0;
+      // (two who do not touch: he has landed, and holds what is round the front)
+      const far=!Q.length,reach=far?500*(p-.4)*2:deep;if(reach<50)continue;
+      const occ=k=>{if(own_(k)!==b)return false;const x=cx(k%W),z=cz(floor(k/W)),r=hypot(x-q.x,z-q.z),n=.72+.56*val(x,z,210,9);if(far)return r<reach*n;return D[k]<reach*n*(.22+.78*Math.exp(-r*r/(2*820*820)))||r<130;};
+      const O=new Uint8Array(N);for(let k=W;k<N-W;k++)if(occ(k))O[k]=1;const S=[];for(let k=W;k<N-W;k++)if(O[k]){const i=k%W,j=floor(k/W),s=(e,seg)=>{if(!O[e]){seg.push(own_(e)===b?1:0);S.push(seg);}};s(k-1,[i,j,i,j+1]);s(k+1,[i+1,j,i+1,j+1]);s(k-W,[i,j,i+1,j]);s(k+W,[i,j+1,i+1,j+1]);}
+      o.zone=trace(S,6).filter(t=>t.loop&&t.pts.length>7);}
+    return WL;}
+  const own_=k=>LAND[k]?OWN[k]:NONE;
   const kid=()=>C.polity&&C.polity.get?C.polity.get("kesh"):null;
   F.lands={at,edge,steps,cross:CROSS,KESH,n:KESH+1,
     id:i=>i===KESH?"kesh":i>=0?R.id(i):null,index:id=>id==="kesh"?KESH:R.index(id),
     name:i=>i===KESH?(kid()||{}).name||"The Kingdom of Kesh":i>=0?R.name(i):"",short:i=>i===KESH?"Kesh":R.short(i),
-    head:i=>i===KESH?i:R.head(i),color:i=>TINT[i===KESH?i:R.head(i)]||TINT[0],
-    get ver(){let s=ver+"";for(let i=1;i<KESH;i++){const h=R.head(i);if(h!==i)s+=";"+i+">"+h;}return s;},
+    head:i=>i===KESH?i:R.head(i),color:i=>hex(tint(i)),trace,wars,held,
+    get ver(){let s=ver+"";for(let i=1;i<KESH;i++){const h=R.head(i);if(h!==i)s+=";"+i+">"+h+held(i);}return s;},
     get grid(){return OWN?{own:OWN,land:LAND,X0,Z0,W,H,CELL}:null;}};
   /* THE GROUND AS A MAP PRINTS IT (systems/fullmap.js asks once a sample): green low down, sand in the east, winter in the
      north, brown where it climbs and white on the tops; the woods as clumps; the sea by its depth with the lines a chart draws
@@ -119,8 +151,8 @@
     for(let j=2;j<H-2;j+=2){yield;for(let i=2;i<W-2;i+=2){const k=j*W+i,o=own(k);if(o===NONE)continue;let a=30,b=30,c=1,d=1;for(const r of [k-2*W,k,k+2*W]){let e=0,f=0;while(e<a&&own(r-e)===o)e++;while(f<b&&own(r+f)===o)f++;a=e;b=f;}while(c<16&&j-c>=0&&own(k-c*W)===o)c++;while(d<16&&j+d<H&&own(k+d*W)===o)d++;const w=min(a,b),h=min(c,d);if(w>4&&h>2)S[o].push([cx(i),cz(j),w*CELL,h*CELL]);}}
     return S;};
   /* its colours: soft over the land, stronger along the border, as an atlas does it */
-  const RGB=TINT.map(c=>[1,3,5].map(k=>parseInt(c.slice(k,k+2),16))),wash=[0,0,0,0];
-  F.lands.wash=(x,z)=>{const i=at(x,z);if(i<0)return null;const c=RGB[i===KESH?i:R.head(i)];wash[0]=c[0];wash[1]=c[1];wash[2]=c[2];wash[3]=.15+.36*Math.exp(-edge(x,z)/105);return wash;};
+  const wash=[0,0,0,0];
+  F.lands.wash=(x,z)=>{const i=at(x,z);if(i<0)return null;const c=tint(i);wash[0]=c[0];wash[1]=c[1];wash[2]=c[2];wash[3]=.15+.36*Math.exp(-edge(x,z)/105);return wash;};
   // realm.js answered for six hundred metres round a town: now for all of it
   R.at=(x,z)=>{const i=at(x,z);return i===KESH?-1:i;};
 })(window.CBZ);

@@ -33,9 +33,9 @@
   const men=id=>max(0,Math.floor((PW().militaryOf(id)||{}).soldiers||0)),seed=id=>max(1,(PW().militaryOf(id)||{}).seedSoldiers||1);
   /* How strong n of them are. A trained man counts for one and a half; an aeroplane over the field for a tenth of all of them, eight at
      most; an ally sends some. Who holds has had time to dig. */
-  function force(id,n,holds){const m=PW().militaryOf(id)||{};let help=0;const r=R(),i=idx(id);if(r&&i>=0&&r.allied)for(let k=0;k<F.places.length;k++)if(k!==i&&r.allied(i,k))help+=.06;return n*(.5+(m.readiness||.5))*(1+.1*min(8,m.planes||0))*(1+min(.3,help))*(holds?1.3:1);}
+  function force(id,n,holds,foe){const m=PW().militaryOf(id)||{};let help=0;const r=R(),i=idx(id);if(r&&i>=0&&r.allied)for(let k=0;k<F.places.length;k++)if(k!==i&&r.allied(i,k))help+=.06;return n*(.5+(m.readiness||.5))*(1+.1*min(8,m.planes||0))*(1+min(.3,help))*(holds?1.3:1)*(F.walls&&foe&&idx(foe)>=0?(q=>q&&q.by===idx(id)?1+.35*F.walls.cover(q.by,q.to):1)(F.walls.of(idx(id),idx(foe))):1);}      // (behind his own wall: walls.js)
   function fight(w,d){
-    const L=FL(),q=safe(()=>L.specFor(w,d,{red:w.sides[0]}),null);if(!q)return null;const a=force(q.red.id,q.red.n,q.hold==="red"),b=force(q.blue.id,q.blue.n,q.hold==="blue"),x=log((a+1)/(b+1))*1.5+(hash(w,d,1)+hash(w,d,2)-1)*1.5,won=x>0?"red":"blue",lost=x>0?"blue":"red",k=min(1,Math.abs(x)/1.6);
+    const L=FL(),q=safe(()=>L.specFor(w,d,{red:w.sides[0]}),null);if(!q)return null;const a=force(q.red.id,q.red.n,q.hold==="red",q.blue.id),b=force(q.blue.id,q.blue.n,q.hold==="blue",q.red.id),x=log((a+1)/(b+1))*1.5+(hash(w,d,1)+hash(w,d,2)-1)*1.5,won=x>0?"red":"blue",lost=x>0?"blue":"red",k=min(1,Math.abs(x)/1.6);
     const share=t=>t===lost?.24+.2*k+.08*hash(w,d,3):.16-.08*k+.06*hash(w,d,4),dead={},fled={};for(const t of ["red","blue"]){dead[t]=min(q[t].n,Math.round(q[t].n*share(t)));fled[t]=t===lost?Math.round((q[t].n-dead[t])*.2*k):0;}
     w.counted=(w.counted||0)+1;L.apply(w,q,{nth:min(5,w.counted),winner:won,dead,fled,watched:false});return won;
   }

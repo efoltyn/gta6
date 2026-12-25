@@ -1528,6 +1528,7 @@
       ctx.setLineDash([dash[0] / sc, dash[1] / sc]);
       ctx.strokeStyle = col; ctx.lineWidth = w / sc; ctx.stroke(path);
     };
+    if (lands()) drawConquests(p);
     pass(BP.peace, 3.6, 1.7, "rgba(246,238,220,.9)", [9, 5]);
     // a border at war: red, heavier, longer dashes (a front line)
     if (BP.hasWar) {
@@ -1535,6 +1536,101 @@
     }
     ctx.restore();
     ctx.setLineDash([]);
+    if (lands()) { drawBorderWalls(p); drawWars(p); }
+  }
+  /* THE POLITICAL MAP IS ALIVE (src/frontier/lands.js, walls.js). What a war has taken is striped in the colour of whoever took it, up to
+     the front: a red line with teeth, and they point at the one who is losing. An arrow comes out of the winner's town. A country that
+     lies under another flag is striped all over; a puppet has a dotted line of its master's colour just inside its border. */
+  const hatches = new Map();
+  function hatch(col, sc) {
+    let h = hatches.get(col);
+    if (!h) {
+      const c = document.createElement("canvas"); c.width = c.height = 12; const x = c.getContext("2d");
+      x.strokeStyle = col; x.lineWidth = 4.2; x.beginPath(); for (const k of [-12, 0, 12]) { x.moveTo(k - 2, 14); x.lineTo(k + 14, -2); } x.stroke();
+      h = ctx.createPattern(c, "repeat"); hatches.set(col, h);
+    }
+    h.setTransform(new DOMMatrix().scale(1 / sc)); return h;
+  }
+  let heldPaths = null;
+  function drawConquests(p) {             // in world metres, inside drawCountryBorders' transform
+    const L = lands(), sc = p.sc;
+    if (!heldPaths || heldPaths.key !== L.ver) {
+      const G = L.grid, own = function (k) { return G.land[k] ? G.own[k] : 255; }; heldPaths = { key: L.ver, l: [] };
+      for (let i = 0; i < L.KESH; i++) {
+        const st = L.held(i); if (st !== "occupied" && st !== "puppet") continue;
+        const segs = [], P2 = new Path2D();
+        for (let k = G.W; k < G.W * (G.H - 1); k++) if (own(k) === i) {
+          const a = k % G.W, b = Math.floor(k / G.W);
+          if (own(k - 1) !== i) segs.push([a, b, a, b + 1]); if (own(k + 1) !== i) segs.push([a + 1, b, a + 1, b + 1]);
+          if (own(k - G.W) !== i) segs.push([a, b, a + 1, b]); if (own(k + G.W) !== i) segs.push([a, b + 1, a + 1, b + 1]);
+        }
+        for (const t of L.trace(segs, 4)) { t.pts.forEach(function (q, n) { if (n) P2.lineTo(q[0], q[1]); else P2.moveTo(q[0], q[1]); }); if (t.loop) P2.closePath(); }
+        heldPaths.l.push({ st: st, path: P2, col: L.color(L.head(i)) });
+      }
+    }
+    for (const h of heldPaths.l) {
+      ctx.save();
+      if (h.st === "occupied") { ctx.globalAlpha = 0.5; ctx.fillStyle = hatch(h.col, sc); ctx.fill(h.path, "evenodd"); }
+      else { ctx.clip(h.path, "evenodd"); ctx.lineCap = "round"; ctx.setLineDash([0.1 / sc, 9 / sc]); ctx.strokeStyle = "rgba(20,24,30,.55)"; ctx.lineWidth = 13 / sc; ctx.stroke(h.path); ctx.strokeStyle = h.col; ctx.lineWidth = 10 / sc; ctx.stroke(h.path); }
+      ctx.restore();
+    }
+  }
+  function drawBorderWalls(p) {
+    const Wl = CBZ.frontier.walls; if (!Wl) return;
+    const near = p.sc > 0.12, w = near ? 4.4 : 3;
+    for (const q of Wl.lines()) {
+      if (!q.L.length) continue;
+      const path = new Path2D(), teeth = new Path2D(); let last = null, run = 0;
+      for (const s of q.L.slice().sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; })) {
+        path.moveTo(p.x(s[0]), p.z(s[1])); path.lineTo(p.x(s[2]), p.z(s[3]));
+      }
+      const every = Math.max(1, Math.round(9 / (8 * p.sc)));
+      for (let k = 0; k < q.L.length; k += every) { const s = q.L[k], x = p.x(s[0]), y = p.z(s[1]), l = Math.hypot(s[2] - s[0], s[3] - s[1]) || 1, ux = (s[2] - s[0]) / l, uy = (s[3] - s[1]) / l; teeth.moveTo(x + uy * 4.6, y - ux * 4.6); teeth.lineTo(x - uy * 4.6, y + ux * 4.6); }
+      ctx.save(); ctx.lineCap = "butt";
+      ctx.strokeStyle = "rgba(18,18,20,.85)"; ctx.lineWidth = w + 2; ctx.stroke(path); ctx.lineWidth = 4.4; ctx.stroke(teeth);
+      ctx.strokeStyle = "#d9d2c0"; ctx.lineWidth = w - 1; ctx.stroke(path); ctx.lineWidth = 2.4; ctx.stroke(teeth);
+      ctx.restore();
+    }
+  }
+  function drawWars(p) {
+    const L = lands(), F = CBZ.frontier;
+    for (const w of L.wars()) {
+      const col = L.color(L.head(w.a)), red = "#ff4a3a", fx = p.x(w.x), fy = p.z(w.z);
+      ctx.save(); ctx.lineJoin = "round"; ctx.lineCap = "round";
+      for (const z of w.zone) {
+        const P2 = new Path2D(), n = z.pts.length;
+        z.pts.forEach(function (q, k) { if (k) P2.lineTo(p.x(q[0]), p.z(q[1])); else P2.moveTo(p.x(q[0]), p.z(q[1])); }); P2.closePath();
+        ctx.globalAlpha = 0.3; ctx.fillStyle = col; ctx.fill(P2); ctx.globalAlpha = 0.8; ctx.fillStyle = hatch(col, 1); ctx.fill(P2); ctx.globalAlpha = 1;
+        // the front, and its teeth: outward, whichever way round the loop goes
+        let area = 0; for (let k = 0; k < n; k++) { const a = z.pts[k], b = z.pts[(k + 1) % n]; area += a[0] * b[1] - b[0] * a[1]; }
+        const s = area > 0 ? 1 : -1, line = new Path2D(), T = new Path2D(); let d = 6;
+        for (let k = 0; k < n; k++) {
+          if (!z.tags[k]) continue;
+          const a = z.pts[k], b = z.pts[(k + 1) % n], x = p.x(a[0]), y = p.z(a[1]), u = p.x(b[0]), v = p.z(b[1]), l = Math.hypot(u - x, v - y); if (!l) continue;
+          line.moveTo(x, y); line.lineTo(u, v); const tx = (u - x) / l, ty = (v - y) / l;
+          for (; d < l; d += 15) { const X = x + tx * d, Y = y + ty * d; T.moveTo(X - tx * 4.5, Y - ty * 4.5); T.lineTo(X + ty * s * 7.5, Y - tx * s * 7.5); T.lineTo(X + tx * 4.5, Y + ty * 4.5); T.closePath(); }
+          d -= l;
+        }
+        ctx.strokeStyle = "rgba(24,8,6,.7)"; ctx.lineWidth = 6; ctx.stroke(line); ctx.lineWidth = 2.5; ctx.stroke(T);
+        ctx.strokeStyle = red; ctx.lineWidth = 3.2; ctx.stroke(line); ctx.fillStyle = red; ctx.fill(T);
+      }
+      if (isFinite(w.x)) {
+        // out of the winner's town, along to the front
+        const q = F.places[w.a], x0 = p.x(q[1]), y0 = p.z(q[2]), dx = fx - x0, dy = fy - y0, l = Math.hypot(dx, dy);
+        if (l > 46) {
+          const ux = dx / l, uy = dy / l, bend = Math.min(26, l * 0.12), a0 = Math.min(26, l * 0.22), N2 = 16, at = function (t) { const m = a0 + (l - 14 - a0) * t, o = Math.sin(t * Math.PI) * bend; return [x0 + ux * m - uy * o, y0 + uy * m + ux * o]; };
+          const A = [], B = []; for (let k = 0; k <= N2; k++) { const t = k / N2 * 0.86, c = at(t), e = at(t + 0.02), m = Math.hypot(e[0] - c[0], e[1] - c[1]) || 1, nx = -(e[1] - c[1]) / m, ny = (e[0] - c[0]) / m, h = 2 + 5 * t; A.push([c[0] + nx * h, c[1] + ny * h]); B.unshift([c[0] - nx * h, c[1] - ny * h]); if (k === N2) { A.push([c[0] + nx * 13, c[1] + ny * 13], at(1)); B.unshift([c[0] - nx * 13, c[1] - ny * 13]); } }
+          ctx.beginPath(); A.concat(B).forEach(function (c, k) { if (k) ctx.lineTo(c[0], c[1]); else ctx.moveTo(c[0], c[1]); }); ctx.closePath();
+          ctx.globalAlpha = 0.86; ctx.fillStyle = col; ctx.fill(); ctx.globalAlpha = 1; ctx.strokeStyle = "rgba(255,250,240,.9)"; ctx.lineWidth = 1.6; ctx.stroke();
+        }
+        // two swords where they are fighting now
+        ctx.fillStyle = "#2a1210"; ctx.strokeStyle = red; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(fx, fy, 10, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = "#fff1e6"; ctx.lineWidth = 1.8; ctx.beginPath(); for (const k of [-1, 1]) { ctx.moveTo(fx - 5 * k, fy + 5); ctx.lineTo(fx + 5 * k, fy - 5); ctx.moveTo(fx - 5.4 * k, fy + 1.6); ctx.lineTo(fx - 1.8 * k, fy + 5.2); } ctx.stroke();
+        labelBoxes.push({ x0: fx - 12, y0: fy - 12, x1: fx + 12, y1: fy + 12 });
+        pickAdd(fx, fy, 12, "hq", L.short(w.a) + " against " + L.short(w.b), w.p > 0.53 ? L.short(w.a) + " is winning" : "Nobody gives way", w.x, w.z);
+      }
+      ctx.restore();
+    }
   }
   // a country's flag, small, painted once (city/flags.js)
   const chips = new Map();
@@ -1577,7 +1673,9 @@
       if ("letterSpacing" in ctx) ctx.letterSpacing = (s0 * 0.16).toFixed(1) + "px";
       for (let n = 0; n < f.length; n++) mapLabel(f[n], x, y + (n - (f.length - 1) / 2) * s0 * 1.2 + s0 * 0.36, { size: s0, weight: 800, fill: "rgba(255,252,242,.96)", haloC: "rgba(28,34,44,.55)", haloW: 3, boxes: [], force: true });
       if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
-      const b = box(best.q, best.k, s0); labelBoxes.push({ x0: b[0], y0: b[1], x1: b[2], y1: b[3] });
+      const b = box(best.q, best.k, s0), st = i < L.KESH ? L.held(i) : "";
+      if (st === "puppet" || st === "occupied") { const s1 = Math.max(9, s0 * 0.56); mapLabel((st === "puppet" ? "puppet of " : "held by ") + L.short(L.head(i)), x, b[3] + s1 * 0.8, { size: s1, weight: 700, fill: "rgba(255,240,214,.95)", haloC: "rgba(28,34,44,.6)", halo: 3 }); b[3] += s1 * 1.3; }
+      labelBoxes.push({ x0: b[0], y0: b[1], x1: b[2], y1: b[3] });
     }
     ctx.globalAlpha = prevA;
   }

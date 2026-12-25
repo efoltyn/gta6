@@ -77,6 +77,7 @@
       const shore=F.coast(x,z);if(shore<18)continue;
       if(shore<150&&z>1300&&cold<0&&desert<.5&&q<.6){kind="palm";h=7+4*r;}else if(shore<50)continue;
       const wide=kind==="oak"||kind==="oakGold"?6:0;if(F.roadGap(x,z)<17+wide||F.clearance(x,z)<34)continue;
+      if(F.lands&&F.lands.edge(x,z)<25)continue;                                                // (a border is kept clear, wall or none)
       const y=F.height(x,z);if(y>240||F.reservedAt?.(x,z,6+wide)||(F.cuts||[]).some(f=>f(x,z)))continue;                     // (nor on a road cut into the hill: estate_south.js F.cutRoad)
       // (a cliff grows no trees: they stood out of rock faces on their sides)
       if(Math.max(Math.abs(F.height(x+7,z)-F.height(x-7,z)),Math.abs(F.height(x,z+7)-F.height(x,z-7)))>15)continue;

@@ -25,7 +25,7 @@
   // who trades with whom when it begins: neighbours who can stand each other, three at the most
   const begin=()=>{const T=[],n={},L=[],P=F.places;for(let a=0;a<N;a++)for(let b=a+1;b<N;b++){const d=hyp(P[a][1]-P[b][1],P[a][2]-P[b][2]),v=Q.likes(a,b);if(v>=4&&d<2700)L.push([v*2-d/80,a,b]);}for(const [,a,b] of L.sort((p,q)=>q[0]-p[0]))if((n[a]||0)<3&&(n[b]||0)<3){n[a]=(n[a]||0)+1;n[b]=(n[b]||0)+1;T.push(pair(a,b));}return T;},partners=i=>book().trade.filter(q=>q.split("|").map(Number).includes(i)).length;
   const PW=()=>C.polwar,war=i=>PW()&&PW().activeWarFor?PW().activeWarFor(id(i)):null,foe=i=>{const w=war(i);return w?Q.index(w.sides[0]===id(i)?w.sides[1]:w.sides[0]):-1;},own=i=>Q.of(i).over==null,trades=(a,b)=>book().trade.includes(pair(a,b));
-  const alone=i=>{const m=PW()&&PW().militaryOf?PW().militaryOf(id(i)):null;return m?Math.max(1,((m.soldiers||0)+(m.planes||0)*15+(m.missiles||0)*8+(m.warheads||0)*400)*(.6+.4*(m.readiness==null?.5:m.readiness))):100;};
+  const alone=i=>{const m=PW()&&PW().militaryOf?PW().militaryOf(id(i)):null;return m?Math.max(1,((m.soldiers||0)+(m.planes||0)*15+(m.missiles||0)*8+(m.warheads||0)*400)*(.6+.4*(m.readiness==null?.5:m.readiness))*(F.state?.7+.3*F.state.FORMS[F.state.form(i)].arms:1)):100;};
   const power=i=>{let p=alone(i);for(let k=0;k<N;k++)if(k!==i&&(Q.allied(i,k)||Q.of(k).over===i))p+=alone(k)*.5;return p;};
   const feel=(a,b)=>Q.likes(a,b)+(Q.yours(a)&&F.regard?safe(()=>F.regard(b).points,0)*.35:0);
   const goods=(a,b)=>{const G=F.GOODS||{};let n=0;for(const k in G)if(G[k].from===a||G[k].from===b)n++;return n;},worth=(a,b)=>900+450*goods(a,b);

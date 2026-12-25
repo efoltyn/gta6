@@ -80,8 +80,8 @@
   /* WHO SITS THERE FOR THE ONE WHO TOOK IT: how much of what comes in goes to him, and what the town feels about it a day. When it
      has had enough (calm, 0..100) it rises, and he is out. */
   const GOV={old:{share:.45,mood:.5,n:"the old mayor"},soldier:{share:.6,mood:-1.2,n:"a soldier"},trader:{share:.8,mood:-2.6,n:"a trader"},doctor:{share:.35,mood:1.4,n:"the doctor"}};
-  const R=F.realm={STEPS,LAND,GOV,onSize:[],calm:i=>{const q=row(i);return q.calm==null?55:q.calm;},stir(i,n){const q=row(i);q.calm=clamp(0,100,(q.calm==null?55:q.calm)+n);return q.calm;},governor:i=>GOV[row(i).gk]?row(i).gk:"soldier",id,index,short,N,
-    name:i=>LAND[i]?LAND[i].n(short(i)):"",
+  const R=F.realm={STEPS,LAND,GOV,book,row,onSize:[],calm:i=>{const q=row(i);return q.calm==null?55:q.calm;},stir(i,n){const q=row(i);q.calm=clamp(0,100,(q.calm==null?55:q.calm)+n);return q.calm;},governor:i=>GOV[row(i).gk]?row(i).gk:"soldier",id,index,short,N,
+    name:i=>LAND[i]?F.state&&F.state.name(i)||LAND[i].n(short(i)):"",      // (state.js: another government, another name)
     // whose ground: the nearest town's, as far as its base lies out (Juniper's reaches to the White House and the Capitol)
     at(x,z){let b=-1,bd=1e9;for(let i=0;i<N;i++){const p=F.places[i],d=hyp(p[1]-x,p[2]-z)-(i?0:280);if(d<bd){bd=d;b=i;}}if(hyp(x+3160,z+2350)<420)return 0;return bd<640?b:-1;},
     // what polity.js begins a record with
@@ -112,32 +112,35 @@
     // it has lost. (Whoever it had taken itself is free again: nobody holds a country for somebody else.)
     conquer(by,i){
       by=R.head(by);if(by===i||!LAND[by]||!LAND[i]||!i)return false;const q=row(i),P=book().pact;for(const k of R.holds(i))R.free(k);for(let k=P.length-1;k>=0;k--)if(P[k].split("|").map(Number).includes(i))P.splice(k,1);
-      const m=Math.round(R.money(i)*.6);if(m>0&&R.pay(i,m))R.earn(by,m);q.over=by;q.calm=55;q.gk="soldier";R.worn(i,"base",.6);R.worn(i,"house",.25);flags();save();tell("taken",{by,i});return true;
+      const m=Math.round(R.money(i)*.6);if(m>0&&R.pay(i,m))R.earn(by,m);q.over=by;q.calm=55;q.gk="soldier";delete q.st;q.stDay=sun();R.worn(i,"base",.6);R.worn(i,"house",.25);flags();save();tell("taken",{by,i});return true;
     },
-    free(i,why){const q=row(i);if(q.over==null)return false;const by=q.over;q.over=null;delete q.calm;delete q.gk;flags();save();tell("freed",{by,i,why:why||rose===i&&"rose"||""});return true;},
+    free(i,why){const q=row(i);if(q.over==null)return false;const by=q.over;q.over=null;delete q.calm;delete q.gk;delete q.st;flags();save();tell("freed",{by,i,why:why||rose===i&&"rose"||""});return true;},
     on:[]};
   let rose=-1;const tell=(what,o)=>{for(const f of R.on)try{f(what,o);}catch(e){console.error("[realm]",e);}};
 
   // ---------------------------------------------------------------- one day
-  const income=R.income=i=>{const r=rec(i);if(!r)return 0;return 100*Math.round((3e3+26e3*LAND[i].w)/100*clamp(0,3,num(r.taxRate)/.1)*(.55+clamp(0,100,num(r.approval))/120));},keep=R.keep=i=>Math.round(KEEP*((i?row(i).h[0]:0)+(i?row(i).b[0]:0)));
+  const income=R.income=i=>{const r=rec(i);if(!r)return 0;return 100*Math.round((3e3+26e3*LAND[i].w)/100*clamp(0,3,num(r.taxRate)/.1)*(F.state?F.state.FORMS[F.state.form(i)].tax:1)*(.55+clamp(0,100,num(r.approval))/120));},keep=R.keep=i=>Math.round(KEEP*((i?row(i).h[0]:0)+(i?row(i).b[0]:0)));
   const want=(what,p)=>{let s=0;for(const n of STEPS[what])if(p>=n)s++;return s;};
   function grow(i,what){const q=row(i)[KEY[what]],up=want(what,q[0]),s=q[1],to=up>s?s+1:up<s&&q[0]<STEPS[what][s-1]*HOLD?s-1:s;if(to!==s){q[1]=to;for(const f of R.onSize)try{f(i,what,s,to);}catch(e){console.error("[realm]",e);}}}
   R.day=()=>{
     {const f=old(book());for(const k in f){f[k]=Math.round((f[k]-Math.sign(f[k])*Math.min(1.5,Math.abs(f[k])))*10)/10;if(!f[k])delete f[k];}}      // (time heals, slowly)
     const up=[];
     for(let i=1;i<N;i++){
-      const q=row(i),n=income(i);if(q.over!=null){const v=GOV[R.governor(i)];R.earn(i,n*(1-v.share));R.earn(q.over,n*v.share);if(R.stir(i,v.mood)<18&&H(i,sun(),0x9a7)<.45)up.push(i);}else R.earn(i,n);if(q.took)q.took=Math.max(0,q.took-.25);
+      const q=row(i),n=income(i);if(q.over!=null){const v=F.state?F.state.hold(i):GOV[R.governor(i)];R.earn(i,n*(1-v.share));R.earn(q.over,n*v.share);if(R.stir(i,v.mood)<18&&H(i,sun(),0x9a7)<.45)up.push(i);}else R.earn(i,n);if(q.took)q.took=Math.max(0,q.took-.25);
       const k=keep(i);if(k&&!R.pay(i,k)){R.worn(i,"house",KEEP);R.worn(i,"base",KEEP);}
       // whoever rules here puts what is left into the walls. (Where he rules himself he does that, or does not.)
       if(!R.yours(i)){const left=R.money(i)-n*3;if(left>0){const x=Math.round(left*.4/500)*500,b=q.over!=null?0:LAND[i].arms;R.put(i,"base",Math.round(x*b));R.put(i,"house",Math.round(x*(1-b)*(q.over!=null?.3:1)));}}
       grow(i,"house");grow(i,"base");
     }
+    if(F.walls)F.walls.day();if(F.state)F.state.day();
     // (the soldiers in its base are the army's to count: town_wars.js)
     for(const i of up){rose=i;if(!(C.smallWar&&C.smallWar.free&&C.smallWar.free(i))&&row(i).over!=null)R.free(i,"rose");rose=-1;}
   };
 
   // ---------------------------------------------------------------- the cloth
-  function flags(){const B=C.flags;if(!B||!B.setOver)return;for(let i=1;i<N;i++){const o=row(i).over;B.setOver(id(i),o==null?null:id(o));}}
+  // (a puppet flies its own; another government another one)
+  function flags(){const B=C.flags;if(!B||!B.setOver)return;for(let i=1;i<N;i++){const q=row(i),o=q.over;B.setOver(id(i),o==null||q.st==="puppet"?null:id(o));if(F.state&&B.setRegime)B.setRegime(id(i),F.state.regime(i),true);if(B.NATIONS&&B.NATIONS[id(i)])B.NATIONS[id(i)].name=R.name(i);}}
+  R.flags=flags;
   (function(){const B=C.flags;if(!B||!B.NATIONS)return;for(let i=1;i<N;i++)B.NATIONS[id(i)]=Object.assign({name:R.name(i)},LAND[i].flag);if(B.NATIONS.republic)B.NATIONS.republic.name=R.name(0);
     /* the signs the other flags had no use for. s: how large, from edge to edge */
     const P=(q,L,f)=>{q.beginPath();L.forEach((p,k)=>k?q.lineTo(p[0],p[1]):q.moveTo(p[0],p[1]));q.closePath();if(f){q.fillStyle=f;q.fill();}},disc=(q,x,y,r,f)=>{q.beginPath();q.arc(x,y,r,0,Math.PI*2);q.fillStyle=f;q.fill();},turn=(L,x,y,a,k)=>L.map(([u,v])=>[x+(u*Math.cos(a)-v*Math.sin(a))*k,y+(u*Math.sin(a)+v*Math.cos(a))*k]),bar=(q,x0,y0,x1,y1,w,f)=>{const d=hyp(x1-x0,y1-y0)||1,u=-(y1-y0)/d*w/2,v=(x1-x0)/d*w/2;P(q,[[x0+u,y0+v],[x1+u,y1+v],[x1-u,y1-v],[x0-u,y0-v]],f);},ring=(q,x,y,r,w,f,a,b)=>{const n=40,A=a==null?0:a,B=b==null?Math.PI*2:b;for(let i=0;i<n;i++){const t0=A+(B-A)*i/n,t1=A+(B-A)*(i+1.15)/n;P(q,[[x+Math.cos(t0)*(r+w/2),y+Math.sin(t0)*(r+w/2)],[x+Math.cos(t1)*(r+w/2),y+Math.sin(t1)*(r+w/2)],[x+Math.cos(t1)*(r-w/2),y+Math.sin(t1)*(r-w/2)],[x+Math.cos(t0)*(r-w/2),y+Math.sin(t0)*(r-w/2)]],f);}};
