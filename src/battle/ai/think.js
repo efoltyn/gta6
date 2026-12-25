@@ -113,7 +113,7 @@ function beastEscaped(m, dt) {
   if (m.state !== "flee") { m.fleeT = 0; return false; }
   m.fleeT = (m.fleeT || 0) + dt;
   const com = teamCOM[m.team === "red" ? "blue" : "red"];
-  const far = Math.hypot(m.pos.x - com.x, m.pos.z - com.z) > FLEE_GAPS * (HOST.gap || 150);
+  const cd = Math.hypot(m.pos.x - com.x, m.pos.z - com.z), far = cd > FLEE_GAPS * (HOST.gap || 150) || (cd > 110 && m.fleeT > 9);
   if (far || m.fleeT > 45) { m.fled = true; return true; }
   return false;
 }
@@ -180,7 +180,10 @@ function thinkBeast(m, tgt, thinkDt) {
      Measured: a tiger 11 m from two riflemen who were shooting it lost the
      sight line over a crest, took the flow field (which leads to the enemy's
      START line) and ran away from them for five seconds. */
-  const near = Math.hypot(tgt.pos.x - m.pos.x, tgt.pos.z - m.pos.z) < 25;
+  /* (out to 80 m with nothing but a rise of the ground between: an elephant and two
+     rhinos stood 34 m apart either side of a dune crest for three minutes, each sent
+     back by the flow field whenever it had been out of sight for two seconds.) */
+  const nd = Math.hypot(tgt.pos.x - m.pos.x, tgt.pos.z - m.pos.z), near = nd < 25 || (nd < 80 && !sees && !walledOff(m, tgt));
   // ...but a wall is a facade however near he is: round it, not at it
   if (near && !sees && walledOff(m, tgt)) {
     if (!navStep(m, m.target)) m.target.set(tgt.pos.x, 0, tgt.pos.z);

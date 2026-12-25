@@ -75,8 +75,8 @@ function herdThink(m, dt) {
   if (hn) { const cx = hx / hn - m.pos.x, cz = hz / hn - m.pos.z, cl = Math.hypot(cx, cz) || 1, k = cl > 7 ? 0.45 : 0.1; ax += cx / cl * k + sx * 0.8; az += cz / cl * k + sz * 0.8; const vl = Math.hypot(vx, vz); if (vl > 0.1) { ax += vx / vl * 0.7; az += vz / vl * 0.7; } }
   ax += Math.cos(hh) * 0.7; az += Math.sin(hh) * 0.7;
   // it bends round rather than running off the field: they go in a great curve
-  const cr = Math.hypot(m.pos.x, m.pos.z), far = Math.max(70, (HOST.gap || 150) * 0.7);
-  if (cr > far) { const o = Math.min(1.6, (cr - far) / 30), ux = m.pos.x / cr, uz = m.pos.z / cr, s = (-uz * ax + ux * az) >= 0 ? 1 : -1; ax += (-uz * s - ux * 0.6) * o; az += (ux * s - uz * 0.6) * o; }
+  const cr = Math.hypot(m.pos.x - HOST.cx, m.pos.z - HOST.cz), far = Math.max(70, (HOST.gap || 150) * 0.7);
+  if (cr > far) { const o = Math.min(1.6, (cr - far) / 30), ux = (m.pos.x - HOST.cx) / cr, uz = (m.pos.z - HOST.cz) / cr, s = (-uz * ax + ux * az) >= 0 ? 1 : -1; ax += (-uz * s - ux * 0.6) * o; az += (ux * s - uz * 0.6) * o; }
   // teeth at its heels: it breaks to the side, hard, and that is what saves it
   H.jk -= dt;
   if (ed < 5.5 && H.jk <= 0 && load < 0.05) { H.jk = 0.9 + lcg() * 0.9; H.jd = e && ((m.pos.x - e.pos.x) * -Math.sin(hh) + (m.pos.z - e.pos.z) * Math.cos(hh)) > 0 ? 1 : -1; if (lcg() < 0.3) H.jd = -H.jd; HERD.audit.jinks++; }
