@@ -1,20 +1,32 @@
-/* ============================================================
-   systems/ambient.js — footsteps synced to the player's stride.
-============================================================ */
+/* Footfalls follow actual ground travel so pushing a wall stays quiet. */
 (function () {
   "use strict";
-  const CBZ = window.CBZ;
-  const player = CBZ.player;
+  const C = window.CBZ, P = C.player;
+  let x, z, travel = 0, side = 1;
 
-  let strideAccum = 0;     // distance since last footstep
-
-  CBZ.onUpdate(80, function (dt) {
-    // footsteps: a step every ~1.6 units travelled while grounded
-    if (player.grounded && player.speed > 0.5 && player.stun <= 0) {
-      strideAccum += player.speed * dt;
-      const stride = player.crouch ? 1.1 : 1.7;
-      if (strideAccum >= stride) { strideAccum = 0; CBZ.sfx("step"); }
-    } else strideAccum = 0;
-
+  C.onUpdate(80, function (dt) {
+    const p = P.pos, distance = Math.hypot(p.x - x, p.z - z);
+    x = p.x; z = p.z;
+    if (!P.grounded || P.dead || P.driving || P._mountedAnimal || P.prone ||
+        C.playerChar?.swimming || P.stun > 0 || !(P.speed > .5) ||
+        !(distance > .001 && distance < Math.max(.7, dt * 18))) {
+      travel = 0;
+      return;
+    }
+    const effort = Math.min(1, P.speed / 7);
+    const stride = P.crouch ? .87 : .88 + .86 * effort;
+    travel += distance;
+    if (travel < stride) return;
+    travel %= stride;
+    side *= -1;
+    const W = C.weather || {}, ground = C.game.mode === "city" && C.ground;
+    const water = Math.max(W.wetness || 0, (W.groundWater || 0) * 40,
+      (W.intensity || 0) * (1 - (W.snow || 0)));
+    const surface = ground && ground.hold(ground.at(x,z), P.speed, water, W.snowCover);
+    C.sfx("step", {
+      sole: surface?.kind || "asphalt", wet: surface?.wet || 0,
+      pan: side * .105, volume: P.crouch ? .38 : .64 + effort * .54,
+      pitch: .88 + effort * .18 + side * .014 + Math.random() * .05
+    });
   });
 })();

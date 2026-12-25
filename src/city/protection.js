@@ -1798,7 +1798,7 @@
     if (isP && P && P._protSpeed > 3.5) pHit -= 0.2;               // a running man is a hard shot
     const hitRoll = !(Math.random() > Math.max(0.2, pHit));
     if (CBZ.tracer) { try { CBZ.tracer(_from, _to, { muzzleScale: 1.2, hit: hitRoll, shooter: q, weapon: "sniper", targetActor: isP ? P : t }); } catch (e) {} }
-    if (CBZ.gunVoice) { try { CBZ.gunVoice("Sniper", P ? hyp(_from.x, _from.z, P.pos.x, P.pos.z) : 0); } catch (e) {} }
+    if (CBZ.gunVoice) { try { CBZ.gunVoice("Sniper", P ? hyp(_from.x, _from.z, P.pos.x, P.pos.z) : 0, _from.x, _from.z); } catch (e) {} }
     if (!hitRoll) return true;                                      // runtime feel: a miss
     if (isP) {
       if (CBZ.cityHurtPlayer) { try { CBZ.cityHurtPlayer(72, q.pos.x, q.pos.z, "shot by a counter-sniper", false, q); } catch (e) {} }

@@ -346,7 +346,11 @@
     // This cue is source-gated in city/buildings.js: only a pane directly
     // broken by the player may request it. Ambient damage, NPC fire, crashes,
     // explosions and UI/state changes remain silent.
-    glass: fx([O + "sfx100v2_glass_03.m4a", O + "sfx100v2_glass_05.m4a", K + "impactGlass_heavy_000.m4a", K + "impactGlass_heavy_001.m4a"], 0.17, 0.08), // 95 dB
+    glass: layers([
+      part([O + "sfx100v2_glass_03.m4a", O + "sfx100v2_glass_05.m4a", K + "impactGlass_heavy_000.m4a", K + "impactGlass_heavy_001.m4a"], .16),
+      part([K + "impactGlass_medium_000.m4a", K + "impactGlass_medium_001.m4a"], .046, 1.28, 1.55, .113, {hp:1550}),
+      part([K + "impactGlass_medium_001.m4a"], .021, 1.7, 1.95, .26, {hp:2300, decay:.13}),
+    ], .08), // 95 dB
 
     // POLICE SIREN, not an air-raid alarm (owner: "I hate the wanted sound —
     // there is no sound for being wanted in real life, only the siren of a real
@@ -379,6 +383,8 @@
     // and correct the moment an .ogg twin exists.
     lockdown: fx([W + "lockdown_brief.m4a"], 0.35, 1.0),  // 125 dB, ESTIMATED
 
+    wet_sole: fx([O + "sfx100v2_footstep_wet_01.m4a", O + "sfx100v2_footstep_wet_02.m4a",
+      O + "sfx100v2_footstep_wet_03.m4a"], .061, .045),
     step: fx([
       K + "footstep_concrete_000.m4a", K + "footstep_concrete_001.m4a",
       K + "footstep_concrete_002.m4a", K + "footstep_concrete_003.m4a",
@@ -428,7 +434,15 @@
       part([K + "metalLatch.m4a", K + "metalClick.m4a"], 0.099, 0.92, 1.06),  // 75 dB
       part([K + "clothBelt.m4a", K + "beltHandle1.m4a"], 0.047, 0.94, 1.06, 0.08),
     ], 0.26),
-    rack: fx([K + "metalLatch.m4a", O + "sfx100v2_metal_04.m4a", O + "sfx100v2_switch_02.m4a"], 0.11, 0.15), // 80 dB
+    rack: layers([
+      part([K + "metalLatch.m4a"], .087, .89, 1.01, 0, {decay:.09}),
+      part([K + "metalClick.m4a"], .065, 1.05, 1.18, .103),
+    ], .15),
+    casing: layers([
+      part([K + "impactMetal_light_000.m4a", K + "impactMetal_light_001.m4a"], .059, 1.27, 1.45, 0, {hp:1100}),
+      part([K + "impactMetal_light_001.m4a"], .023, 1.38, 1.6, .108, {hp:1600, decay:.084}),
+      part([K + "impactMetal_light_000.m4a"], .011, 1.56, 1.75, .17, {hp:2000, decay:.053}),
+    ], .07),
     // the bang in a crash (systems/carsound.js crash lays the rest round it): a wing, a door, a bumper bar. 110 dB
     car_metal: layers([
       part([K + "impactMetal_heavy_000.m4a", K + "impactMetal_heavy_001.m4a", O + "sfx100v2_metal_hit_01.m4a", O + "sfx100v2_metal_hit_02.m4a"], 0.40, 0.92, 1.08),
@@ -569,7 +583,16 @@
   }
   function layers(parts, cooldown) { return { parts, cooldown: cooldown || 0 }; }
   function fx(files, volume, cooldown) { return layers([part(files, volume)], cooldown); }
-  function choose(a) { return a[(Math.random() * a.length) | 0]; }
+  // Keep alternates from retriggering the same recording on consecutive hits.
+  const previousTake = new WeakMap();
+  function choose(a) {
+    if (a.length < 2) return a[0];
+    const prev = previousTake.get(a);
+    let i = Math.floor(Math.random() * (a.length - (prev == null ? 0 : 1)));
+    if (prev != null && i >= prev) i++;
+    previousTake.set(a, i);
+    return a[i];
+  }
 
   function decode(arrayBuffer) {
     return new Promise(function (resolve, reject) {
@@ -686,7 +709,17 @@
     master.ratio.value = 5;
     master.attack.value = 0.003;
     master.release.value = 0.28;
-    master.connect(ctx.destination);
+    // A compressor can still pass the first edge of a close shot. Keep
+    // quiet detail linear, rounding only peaks above -2.85 dBFS.
+    const trim = ctx.createGain(), limit = ctx.createWaveShaper();
+    trim.gain.value = .5;
+    const curve = new Float32Array(4097);
+    for (let i = 0; i < curve.length; i++) {
+      const x = i / 1024 - 2;
+      curve[i] = Math.abs(x) <= .72 ? x : Math.sign(x) * (.72 + .24 * Math.tanh((Math.abs(x) - .72) / .24));
+    }
+    limit.curve = curve;
+    master.connect(trim); trim.connect(limit); limit.connect(ctx.destination);
     // Shared hearing/pressure stage. Normally transparent; a nearby nuclear
     // shock briefly ducks and low-passes the whole world, which communicates
     // overload without asking the speakers to reproduce dangerous SPL.
@@ -701,10 +734,77 @@
     pressureFilter.connect(pressureGain); pressureGain.connect(uwFilter); uwFilter.connect(master);
     sfxBus = ctx.createGain(); sfxBus.gain.value = 0.84; sfxBus.connect(pressureFilter);
     loopBus = ctx.createGain(); loopBus.gain.value = 0.72; loopBus.connect(pressureFilter);
+    buildReflections();
     warmAudioCache();
     loadSamples();
     if (CBZ.carAudio && CBZ.carAudio.ready) setTimeout(CBZ.carAudio.ready, 0);
     updateWorldLoops();
+  }
+
+  // A small shared early-reflection field, before underwater and shock
+  // processing. Two short paths for walls, one softer outdoor return.
+  // No convolution buffers or per-voice reverb tails on phones.
+  let room = false, nextRoom = -1, reflectionTaps = [];
+  function buildReflections() {
+    const send = ctx.createBiquadFilter();
+    send.type = "lowpass"; send.frequency.value = 4800; send.Q.value = 0.45;
+    sfxBus.connect(send);
+    const bed = ctx.createGain(); bed.gain.value = 0.35;
+    loopBus.connect(bed); bed.connect(send);
+    for (const [time, side, air, enclosed] of [[0.014,-0.6,0.012,0.15],[0.027,0.58,0.009,0.11],[0.078,0,0.04,0.038]]) {
+      const delay = ctx.createDelay(0.1), wet = ctx.createGain();
+      delay.delayTime.value = time; wet.gain.value = air;
+      send.connect(delay); delay.connect(wet);
+      wet.connect(panned(pressureFilter, side));
+      reflectionTaps.push({wet, air, enclosed});
+    }
+  }
+  function senseRoom() {
+    if (ctx.currentTime < nextRoom) return;
+    nextRoom = ctx.currentTime + 0.16;
+    const P = CBZ.player, p = P && P.pos;
+    const roof = p && !P.driving && CBZ.ceilingOver ? CBZ.ceilingOver(p.x,p.z,p.y,p.y+1.2)-p.y : Infinity;
+    const inside = roof > 0 && roof < 9;
+    if (inside === room) return;
+    room = inside;
+    for (const tap of reflectionTaps) tap.wet.gain.setTargetAtTime(room ? tap.enclosed : tap.air, ctx.currentTime, 0.09);
+    CBZ.setGunIndoor(room);
+  }
+  function panned(out, pan) {
+    if (!ctx.createStereoPanner || !pan) return out;
+    const node = ctx.createStereoPanner();
+    node.pan.value = Math.max(-1, Math.min(1, pan)); node.connect(out);
+    return node;
+  }
+  // Resolve direction from the camera's right axis, even in third person.
+  // Do one obstruction query per event, never per sample layer.
+  function positionSound(o, x, z) {
+    const p = CBZ.player?.pos;
+    if (!p || !Number.isFinite(x) || !Number.isFinite(z)) return o;
+    const dx = x-p.x, dz = z-p.z, d = Math.hypot(dx,dz);
+    const m = CBZ.camera?.matrixWorld?.elements;
+    if (m) o.pan = 0.86 * (dx*m[0] + dz*m[2]) / Math.max(1.8,d);
+    if (d > 2 && d < 48 && CBZ.wallBetween?.(p.x,p.z,x,z,(p.y || 0)+1.3)) o.blocked = true;
+    return o;
+  }
+  function acousticPath(o, out) {
+    const d = Math.max(0, o.dist || 0);
+    let input = panned(out, o.pan);
+    // Air absorbs the edge before the body. A solid wall costs another
+    // 9 dB and removes the direct high-frequency arrival.
+    if (d > 9 || o.blocked || o.lowpass) {
+      const lp = ctx.createBiquadFilter();
+      lp.type = "lowpass"; lp.Q.value = 0.55;
+      lp.frequency.value = Math.min(o.lowpass || 20000, o.blocked ? 1150 : 20000/(1+d/42));
+      lp.connect(input); input = lp;
+    }
+    if (o.blocked) {
+      const g = ctx.createGain(); g.gain.value = 0.35; g.connect(input); input = g;
+    }
+    return input;
+  }
+  function arrival(o) {
+    return o.delay != null ? o.delay : Math.min(0.7, Math.max(0,(o.dist || 0)-3)/343);
   }
 
   // far-field gunfire bus, built ONCE (5 nodes shared by every distant shot):
@@ -742,6 +842,28 @@
     s.start(t0, Math.random() * 1.2);
     s.stop(t0 + dur);
     return s;
+  }
+  // [recorded heel level, cutoff, toe scuff centre, duration, level].
+  // A yielding surface buries the heel transient and extends the toe drag.
+  const soles = {
+    asphalt: [1, 16500, 2900, .043, .009], setts: [.93, 12500, 3700, .064, .018],
+    dirt: [.56, 3200, 2200, .11, .042], grass: [.38, 1700, 4200, .14, .029],
+    sand: [.29, 1050, 1450, .19, .049], packed: [.65, 3800, 3200, .09, .039],
+    snow: [.32, 1650, 2650, .18, .051]
+  };
+  function soleNoise(o) {
+    const [, , hz, length, level] = soles[o.sole] || soles.asphalt;
+    const start = ctx.currentTime + o.delay;
+    for (const [offset, freq, dur, amp] of [[0, 155, .079, .063], [.037/o.pitch, hz, length, level]]) {
+      const t = start + offset, f = ctx.createBiquadFilter(), g = ctx.createGain();
+      f.type = "bandpass"; f.Q.value = .88;
+      f.frequency.setValueAtTime(freq * o.pitch, t);
+      f.frequency.exponentialRampToValueAtTime(freq * .59, t + dur);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(amp * o.volume, t + .006);
+      g.gain.exponentialRampToValueAtTime(.00001, t + dur);
+      nsrc(t, dur).connect(f); f.connect(g); g.connect(o.output);
+    }
   }
   // generic one-shot sample player (guns, ignition, horn, skid-stop)
   function playSample(buffer, out, vol, rate, t0) {
@@ -969,13 +1091,13 @@
   }
   function playGun(name, g, opts, debugCaller) {
     ensureGunBus();
-    const t0 = ctx.currentTime + (opts.delay || 0);
+    const t0 = ctx.currentTime + arrival(opts);
     const vol = g.vol * (opts.volume == null ? 1 : opts.volume);
     // opts.pitch keeps the old weapon-data sfxPitch contract; jit is per-shot
     const j = (opts.pitch || 1) * (1 + (Math.random() * 2 - 1) * g.jit);
-    if (g.ballistic) return playBallisticFx(name, g, t0, gunIn, vol, j, debugCaller);
     const far = !!(opts.far && farIn);
-    const out = far ? farIn : gunIn;
+    const out = acousticPath(opts, far ? farIn : gunIn);
+    if (g.ballistic) return playBallisticFx(name, g, t0, out, vol, j, debugCaller);
     if (far) {
       // far fire prefers the dedicated distant-gunfire recording through the
       // muffle+echo bus; missing file = the synth voice takes the same path
@@ -1002,9 +1124,9 @@
 
   // ---- HORN: car/horn.m4a, else the two-note synth (real horns are 2 notes)
   function playHorn(opts, debugCaller) {
-    const t0 = ctx.currentTime + (opts.delay || 0);
+    const t0 = ctx.currentTime + arrival(opts);
     const vol = opts.volume == null ? 1 : opts.volume; // dist attenuation already applied by sfx()
-    const out = opts.far && farIn ? farIn : sfxBus;
+    const out = acousticPath(opts, opts.far && farIn ? farIn : sfxBus);
     const hb = S("car.horn");
     if (hb) {
       const src = playSample(hb, out, 0.55 * vol, 0.94 + Math.random() * 0.12, t0);
@@ -1063,7 +1185,7 @@
     const v = p.volume * (isFinite(opts.volume) && opts.volume != null ? opts.volume : 1);      // (a loudness that is no number threw here, and the sound was lost)
     gain.gain.value = v;
     head.connect(gain);
-    gain.connect(opts.far && farIn ? farIn : sfxBus);
+    gain.connect(opts.output);
     const t0 = ctx.currentTime + (opts.delay || 0) + p.delay;
     if (tone && tone.decay) {
       // clipped decay: ramp to silence and stop the source — a crack, not a wash
@@ -1081,7 +1203,14 @@
     try { el.playbackRate = rate; } catch (e) {}
     try { if ("preservesPitch" in el) el.preservesPitch = false; } catch (e) {}
     const v = p.volume * (opts.volume == null ? 1 : opts.volume) * 0.84;
-    el.volume = Math.max(0, Math.min(1, v));
+    let stream;
+    try {
+      const gain = ctx.createGain();
+      gain.gain.value = v / .84;
+      gain.connect(opts.output);
+      stream = ctx.createMediaElementSource(el);
+      stream.connect(gain);
+    } catch (_) { el.volume = Math.max(0, Math.min(1, v)); }
     let stopped = false, timer = 0;
     const handle = {
       _streamed: true,
@@ -1089,11 +1218,12 @@
       stop: function () {
         if (stopped) return;
         stopped = true;
+        if (stream) stream.disconnect();
         if (timer) { clearTimeout(timer); timer = 0; }
         try { el.pause(); el.currentTime = 0; el.src = ""; } catch (e) {}
       },
     };
-    el.addEventListener("ended", function () { try { el.src = ""; } catch (e) {} }, { once: true });
+    el.addEventListener("ended", handle.stop, { once: true });
     const startPlay = function () {
       if (stopped) return;
       try {
@@ -1158,7 +1288,7 @@
     const horn = name === "horn";
     const entry = gun || horn ? null : BANK[name];
     if (!gun && !horn && !entry) { console.warn("[audio] unmapped sfx:", name); return null; }
-    opts = opts || {};
+    opts = { ...opts };
     if (opts.volume == null && opts.vol != null) opts.volume = opts.vol;      // (27 calls say `vol`; they were played at full)
     const row = auditRow(name);
     row.req++;
@@ -1177,6 +1307,10 @@
         ? sirenK * sirenK
         : (d <= 16 ? 1 : Math.max(0.12, 1 - (d - 16) / 150));
       if (name === "siren" && att <= 0.001) return null;
+      if (d > 148 && !gun && !/thunder|explosion|shock|cannon|siren|rumble/.test(name)) {
+        if (d >= 220) return null;
+        opts.volume = (opts.volume ?? 1) * (220 - d) / 72;
+      }
       opts.volume = (opts.volume == null ? 1 : opts.volume) * att;
       if (d > FAR_DIST) { ensureFarBus(); opts.far = true; }
     }
@@ -1200,9 +1334,24 @@
     if (gun) return playGun(name, gun, opts, caller);
     if (horn) return playHorn(opts, caller);
 
-    // Keep the ordinary (debugger-off) hot path allocation-equivalent to the
-    // old playback path: pick and launch each part directly. The extra asset list and
-    // callback only exist during an explicit sound-review session.
+    // Snapshot even when decoding asynchronously. NPC and world callers
+    // reuse their options records. A delayed sample belongs to its first event.
+    opts.delay = arrival(opts);
+    opts.output = acousticPath(opts, opts.far && farIn ? farIn : sfxBus);
+    if (opts.sole) {
+      if (room) { opts.sole = "asphalt"; opts.wet = 0; }
+      const [heel, lowpass] = soles[opts.sole] || soles.asphalt;
+      opts.pitch ||= 1;
+      opts.volume ??= 1;
+      soleNoise(opts);
+      if (opts.wet > .04) {
+        const wet = BANK.wet_sole.parts[0];
+        playPart(wet, {...opts, volume: opts.volume * opts.wet}, choose(wet.files), null);
+      }
+      opts.volume *= heel;
+      opts.output = acousticPath({lowpass}, opts.output);
+    }
+    // Debug and normal playback share the same take selection.
     if (!soundDebugEnabled) {
       let first = null;
       entry.parts.forEach(function (p) {
@@ -1315,8 +1464,8 @@
     return "report"; // unknown/empty hands-with-a-gun: the generic incoming crack
   }
   const npcLast = new Map();
-  const npcOpts = { force: true, ghost: true, volume: 1, dist: null, far: false }; // reused: no per-shot allocation
-  function gunVoice(weapon, dist) {
+  const npcOpts = { force: true, ghost: true, volume: 1, dist: null, far: false }; // copied before adding source direction
+  function gunVoice(weapon, dist, x, z) {
     if (!ctx || !sfxBus) return null;
     const name = voiceFor(weapon);
     const gun = GUNS[name];
@@ -1329,7 +1478,7 @@
     npcOpts.volume = 0.72;
     npcOpts.dist = dist == null ? null : dist;
     npcOpts.far = false;
-    return sfx(name, npcOpts);
+    return sfx(name, positionSound({...npcOpts}, x, z));
   }
 
   function slot(name) {
@@ -1387,7 +1536,14 @@
       el.loop = true;
       el.preload = "auto";
       const v = (volume == null ? cfg.volume : volume) * 0.72;
-      el.volume = Math.max(0, Math.min(1, v));
+      let stream;
+    try {
+      const gain = ctx.createGain();
+      gain.gain.value = v / .84;
+      gain.connect(opts.output);
+      stream = ctx.createMediaElementSource(el);
+      stream.connect(gain);
+    } catch (_) { el.volume = Math.max(0, Math.min(1, v)); }
       try { el.playbackRate = rate || 1; } catch (e) {}
       try { if ("preservesPitch" in el) el.preservesPitch = false; } catch (e) {}
       const handle = {
@@ -1422,6 +1578,7 @@
       stopAudioLoop("wanted");
       return;
     }
+    senseRoom();
     // NO background bed/music — only diegetic, real loops tied to game state.
   }
 
@@ -1462,7 +1619,8 @@
     if (cheer + boo < 0.02 || vol <= 0.01) { row.gated++; return false; }
     row.sent++;
     const n = Math.max(3, Math.min(14, Math.round((opts.size || 20) / 3)));
-    const t0 = ctx.currentTime + 0.03;
+    const t0 = ctx.currentTime + 0.03 + arrival(opts);
+    out = acousticPath(opts, out);
     const bus = ctx.createGain(); bus.gain.value = 0.3 * vol; bus.connect(out);
     const R = Math.random;
 
@@ -1532,7 +1690,7 @@
     const o = Object.assign({}, opts || {});
     if (p && isFinite(x) && isFinite(z)) o.dist = Math.hypot(x - p.x, (o.y == null ? p.y || 0 : o.y) - (p.y || 0), z - p.z);
     delete o.y;
-    return crowdVoice(o);
+    return crowdVoice(positionSound(o, x, z));
   };
   CBZ.nuclearShock = nuclearShock;
 
@@ -1607,9 +1765,10 @@
     _dogLast[kind] = nowS;
     const k = Math.max(0.6, Math.min(1.4, +size || 1));
     const att = (dist <= 12 ? 1 : Math.max(0.1, 1 - (dist - 12) / 110)) * 0.5;
-    const t = ctx.currentTime + 0.005;
+    const source = positionSound({dist}, x, z);
+    const t = ctx.currentTime + 0.005 + arrival(source);
     try {
-      const out = ctx.createGain(); out.gain.value = att; out.connect(sfxBus);
+      const out = ctx.createGain(); out.gain.value = att; out.connect(acousticPath(source, sfxBus));
       if (kind === "bark") {
         const f0 = (430 + Math.random() * 90) / k;
         const o = ctx.createOscillator(); o.type = "sawtooth";
@@ -1770,7 +1929,7 @@
     const y = o.y == null ? p.y : o.y;
     delete o.y;
     o.dist = Math.hypot(x - p.x, y - (p.y || 0), z - p.z);
-    return sfx(name, o);
+    return sfx(name, positionSound(o, x, z));
   };
   /* ---- SOMEBODY ELSE'S SOUND — CBZ.worldSfx(name, x, z, opts) -------------
      WHY THIS EXISTS. `CBZ.sfx("punch")` inside an NPC-vs-NPC brawl is a sound
@@ -1835,7 +1994,7 @@
     // is background, and your own must always read louder than the yard's.
     worldOpts.volume = (opts.volume == null ? 0.5 : opts.volume) * near;
     worldOpts.dist = d;
-    return sfx(name, worldOpts);
+    return sfx(name, positionSound({...worldOpts, pitch:opts.pitch}, x, z));
   };
   /* The census itself. `global` is the ratchet: sounds requested with no place
      in the world. Reset it to time a window (the probe does this after boot, so
@@ -1867,7 +2026,7 @@
   CBZ.audioManifest = { effects: BANK, loops: LOOPS, guns: GUNS, samples: SAMPLES };
   CBZ.audioStatus = function () {
     return {
-      loaded: buffers.size, loading: loading.size, failed: Array.from(failed),
+      room, loaded: buffers.size, loading: loading.size, failed: Array.from(failed),
       total: allFiles().length, loops: loopSlots.size,
       samples: samples.size, samplesTotal: Object.keys(SAMPLES).length,
       engine: CBZ.carAudio && CBZ.carAudio.state ? CBZ.carAudio.state() : null,

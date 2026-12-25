@@ -2356,7 +2356,7 @@
     const hitRoll = rng() < hitP;
     if (CBZ.tracer) CBZ.tracer(from, hitRoll ? { x: P.pos.x, y: py, z: P.pos.z } : { x: P.pos.x + ox, y: py, z: P.pos.z + oz },
       { muzzleScale: 1.2, hit: hitRoll, shooter: chopper, weapon: "carbine", targetActor: P });
-    if (CBZ.gunVoice) CBZ.gunVoice("carbine", Math.hypot(from.x - P.pos.x, from.z - P.pos.z));
+    if (CBZ.gunVoice) CBZ.gunVoice("carbine", Math.hypot(from.x - P.pos.x, from.z - P.pos.z), from.x, from.z);
     else if (CBZ.sfx) CBZ.sfx("report");
     CBZ.cityGunshot(chopper.pos.x, chopper.pos.z, chopper, 70);
     if (hitRoll && CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(8 + rng() * 6, chopper.pos.x, chopper.pos.z, "shot from a police chopper", rng() < 0.02, "a police helicopter");
@@ -5165,7 +5165,7 @@
     const cw = c.weapon || (c.swat ? "smg" : "sidearm");
     if (CBZ.tracer) CBZ.tracer(from, { x: tgt.pos.x, y: ty, z: tgt.pos.z }, { muzzleScale: c.swat ? 1.15 : 0.95, hit: hitRoll, shooter: c, weapon: cw, targetActor: tgt.isPlayer ? CBZ.player : tgt });
     // distance to the LISTENER (the player), not to the cop's target
-    if (CBZ.gunVoice) CBZ.gunVoice(cw, CBZ.player ? Math.hypot(c.pos.x - CBZ.player.pos.x, c.pos.z - CBZ.player.pos.z) : 0);
+    if (CBZ.gunVoice) CBZ.gunVoice(cw, CBZ.player ? Math.hypot(c.pos.x - CBZ.player.pos.x, c.pos.z - CBZ.player.pos.z) : 0, c.pos.x, c.pos.z);
     else if (CBZ.sfx) CBZ.sfx("report");
     CBZ.cityGunshot(c.pos.x, c.pos.z, c, 48);
     // the burst rhythm is the shooter's, not this call site's
