@@ -291,6 +291,7 @@
         } else if (r.base && mesh.geometry && mesh.geometry.attributes && mesh.geometry.attributes.position) {
           const attr = mesh.geometry.attributes.position;
           if (attr.array && attr.array.length !== r.base.length) continue;   // it is no longer the geometry we dented (a hood opened by hand, shut again)
+          if (mesh.geometry.attributes.cbzDent) mesh.geometry.deleteAttribute("cbzDent");
           if (attr.array) {
             attr.array.set(r.base);                       // memcpy back to rest
             attr.needsUpdate = true;
@@ -447,7 +448,7 @@
     const geo = r.mesh.geometry._carLodSrc || r.mesh.geometry; if (!geo.boundingSphere && geo.computeBoundingSphere) geo.computeBoundingSphere();
     const S = geo.boundingSphere; if (!S) return true;
     _rv.copy(S.center).applyMatrix4(r.mesh.matrixWorld).applyMatrix4(_gInv); const rad = S.radius * 1.1 + 0.05, x = _rv.x - h.p.x, z = _rv.z - h.p.z;
-    if (h.fold) { const f = h.fold, a = x * f.n.x + z * f.n.z, b = Math.abs(x * f.n.z - z * f.n.x); if (a - rad < f.reach && b - rad < f.half + 0.30 + f.depth * 0.55) return true; if (!h.both) return false; }
+    if (h.fold) { const f = h.fold, a = x * f.n.x + z * f.n.z, b = Math.abs(x * f.n.z - z * f.n.x); if (a - rad < f.reach && b - rad < f.half + CBZ.crashPhys.spread(f)) return true; if (!h.both) return false; }
     const y = _rv.y - h.p.y; return Math.sqrt(x * x + y * y + z * z) < h.R * h.st + rad;
   }
   // give a mesh every hit it has not had
@@ -462,7 +463,9 @@
      time, and that took the frames in which the two noses had long passed into each other. vehicles.js says when two
      cars are half a second from each other: then it is done ahead, one panel a frame. true: there is more to do. */
   const braced = [];
-  function brace(car, end) {
+  // (most panels are small: as many as two milliseconds hold)
+  function brace(car, end) { const t0 = performance.now(); let more = true; for (let i = 0; i < 12 && more; i++) { more = brace1(car, end); if (performance.now() - t0 > 2) break; } return more; }
+  function brace1(car, end) {
     if (dead || !car || !car.group || !ensureScratch()) return false;
     let e = null; for (const q of damaged) if (q.car === car) e = q;
     if (!e) { if (damaged.length - fading.length >= MAX_CARS()) return false; e = entryFor(car, true); e.braced = true; braced.push(e); }
@@ -476,14 +479,16 @@
       if (geo._shared && !r.fine && (mesh.material._bodyPaint || mesh.material._playerCarOwned)) { refine(r.copy); r.fine = true; return true; }
       ready(e, r); return true;
     }
+    // the hood last: cut out along its gap and still shut (seventeen milliseconds that used to fall into the bang)
+    const EB = CBZ.engineBay; if (end > 0 && EB && !e.cutAhead && !(car._parts && car._parts.hood) && EB.has(car, "front") && !EB.isRear(EB.kindOf(car))) { e.cutAhead = 1; if (!EB.get(car, "front")) { try { settle(e); const H = EB.open(car, "front", { recs: e.meshes, own: panelCopy, later: true }); if (H) { e.cutAhead = 2; H.crash = "shut"; if (H.hitN == null) H.hitN = 0; H.onFresh = function () { adoptLid(e, H); }; adoptLid(e, H); EB.angle(H, 0); } } catch (err) { e.cutAhead = 1; } } return true; }
     return false;
   }
-  function braceTick(dt) { for (let i = braced.length - 1; i >= 0; i--) { const e = braced[i]; if (e.hitN || damaged.indexOf(e) < 0) { e.braced = false; braced.splice(i, 1); continue; } if ((e.braceT -= dt) > 0) continue; braced.splice(i, 1); const C = e.car._crash, P = e.car._parts, keep = C && [C.front, C.rear, C.left, C.right, C.jam]; release(e, false); if (C) { C.front = keep[0]; C.rear = keep[1]; C.left = keep[2]; C.right = keep[3]; C.jam = keep[4]; } e.car._parts = P; } }
+  function braceTick(dt) { for (let i = braced.length - 1; i >= 0; i--) { const e = braced[i]; if (e.hitN || damaged.indexOf(e) < 0) { e.braced = false; braced.splice(i, 1); continue; } if ((e.braceT -= dt) > 0) continue; braced.splice(i, 1); if (e.cutAhead === 2 && CBZ.engineBay) { const H = CBZ.engineBay.get(e.car, "front"); if (H && !H.gone) { H.crash = null; H.hold = null; try { CBZ.engineBay.close(e.car, "front"); CBZ.carDents.closed(e.car, H); } catch (err) {} } } const C = e.car._crash, P = e.car._parts, keep = C && [C.front, C.rear, C.left, C.right, C.jam]; release(e, false); if (C) { C.front = keep[0]; C.rear = keep[1]; C.left = keep[2]; C.right = keep[3]; C.jam = keep[4]; } e.car._parts = P; } }
   // the panels that are ready take the fold in the frame of the blow, the largest first, as many as a few milliseconds hold
   let foldAtNow = -1, foldSpent = 0;
   function foldNow(e) {
     if (foldAtNow !== (CBZ.now || 0)) { foldAtNow = CBZ.now || 0; foldSpent = 0; }                    // (one share for all the cars of this frame)
-    const t0 = performance.now() - foldSpent, L = e.meshes.filter(function (r) { return r.base && r.n < e.hitN; }).sort(function (a, b) { return b.base.length - a.base.length; });
+    const t0 = performance.now() - foldSpent, L = e.meshes.filter(function (r) { return r.base && r.n < e.hitN; }).sort(function (a, b) { return (b.skin ? 1e7 : 0) + b.base.length - (a.skin ? 1e7 : 0) - a.base.length; });      // (the hood is what everybody looks at)
     for (const r of L) { catchUp(e, r); if (performance.now() - t0 > SHARE * 0.8) break; }
     foldSpent = performance.now() - t0;
   }
@@ -782,7 +787,7 @@
       if (had && had.hold) EB.angle(had, F.open * had.hold);
     }
     H.crash = LID_NAME[L.st];
-    L.tgt = L.st >= 2 ? F.open * (L.ridge ? 0.10 + 0.16 * L.lean : 0.90 + 0.10 * L.lean) : F.latch;            // (folded up, it is wedged there; whole, it flies open)
+    L.tgt = L.st >= 2 ? F.open * (L.ridge ? 0.04 + 0.07 * L.lean : 0.90 + 0.10 * L.lean) : F.latch;            // (folded up, it is wedged there; whole, it flies open)
     L.stale = L.st === 3 && !H.gone && H.stage < 0;          // the bay first: nobody is to see an empty hole
     if (L.stale) return;
     if (L.st === 3 && !H.gone) { const f = L.fly || { x: 0, y: 1, z: 0 }; EB.lose(H, f.x, f.y, f.z, L.quiet ? false : f.w); prune(e); }         // (quiet: it was gone when the car was put away)
@@ -814,11 +819,11 @@
     if (!e.meshes) return;
     prune(e);
     const fresh = [];
-    for (let i = 0; i < H.recs.length; i++) { const r = H.recs[i]; if (e.meshes.indexOf(r) < 0) e.meshes.push(r); if (r.fresh) { r.fresh = false; fresh.push(r); } }
+    for (let i = 0; i < H.recs.length; i++) { const r = H.recs[i]; if (e.meshes.indexOf(r) < 0) e.meshes.push(r); if (r.fresh) { r.fresh = false; fresh.push(r); } if (r.n == null && !(e.hitN > 0)) r.n = 0; }
     if (!fresh.length || !e.hits || !e.hits.length || !ensureScratch()) return;
     const keep = H.lid ? H.ang : 0;
     if (H.lid && keep) CBZ.engineBay.angle(H, 0);
-    replay(e, fresh, 0); for (let i = 0; i < H.recs.length; i++) H.recs[i].n = e.hitN || 0;
+    replay(e, fresh, 0); for (const r of fresh) r.n = e.hitN || 0; for (const r of H.recs) if (r.n == null) r.n = e.hitN || 0;                 // (the others take what they have not had in their turn: a bay built anew told the lid it was folded)
     if (H.lid && keep) CBZ.engineBay.angle(H, keep);
   }
   // give these meshes every hit the car has taken since hit number `since`
@@ -1097,6 +1102,11 @@
   }
   const _fd = { d: 0, x: 0, y: 0, z: 0 };
   let _mg = null, _gm = null;
+  /* WHERE IT IS CRUMPLED, for the paint (world/carfx.js cbzDent): x how much the sheet is folded there (small creases
+     between the large ones), y how much of its paint the other car has taken with it. Two numbers a corner. */
+  function dentOf(geo, n) {
+    let a = geo.attributes.cbzDent; if (!a || a.count !== n || !a.array) { a = new THREE.BufferAttribute(new Float32Array(n * 2), 2); geo.setAttribute("cbzDent", a); } return a;
+  }
   function foldMeshes(recs, gInv, h) {
     if (!_mg) { _mg = new THREE.Matrix4(); _gm = new THREE.Matrix4(); }
     for (let m = 0; m < recs.length; m++) {
@@ -1108,22 +1118,24 @@
       if (rec.shared && geo === rec.shared) { geo = mesh.geometry = geo.clone(); geo._shared = false; }
       _gm.copy(_mg).invert();
       const M = _mg.elements, I = _gm.elements, attr = geo.attributes.position, pos = attr.array, base = rec.base; let moved = false;
+      const DA = mesh.material && mesh.material._cbzPaint ? dentOf(geo, attr.count) : null, dn = DA && DA.array, scr = Math.min(1, h.depth / 0.07);
       // (most of a car is out of reach: that is asked in the mesh's own numbers, first)
       const nx = h.n.x, nz = h.n.z, a0 = M[0] * nx + M[2] * nz, a1 = M[4] * nx + M[6] * nz, a2 = M[8] * nx + M[10] * nz, a3 = (M[12] - h.p.x) * nx + (M[14] - h.p.z) * nz - h.reach;
-      const b0 = M[0] * nz - M[2] * nx, b1 = M[4] * nz - M[6] * nx, b2 = M[8] * nz - M[10] * nx, b3 = (M[12] - h.p.x) * nz - (M[14] - h.p.z) * nx, wide = h.half + 0.30 + h.depth * 0.55;
+      const b0 = M[0] * nz - M[2] * nx, b1 = M[4] * nz - M[6] * nx, b2 = M[8] * nz - M[10] * nx, b3 = (M[12] - h.p.x) * nz - (M[14] - h.p.z) * nx, wide = h.half + CBZ.crashPhys.spread(h);
       for (let o = 0, N = attr.count * 3; o < N; o += 3) {
         const px = pos[o], py = pos[o + 1], pz = pos[o + 2];
         if (a0 * px + a1 * py + a2 * pz + a3 >= 0) continue;
         const b = b0 * px + b1 * py + b2 * pz + b3; if (b > wide || b < -wide) continue;
         const x = M[0] * px + M[4] * py + M[8] * pz + M[12], y = M[1] * px + M[5] * py + M[9] * pz + M[13], z = M[2] * px + M[6] * py + M[10] * pz + M[14];
         if (!foldAt(h, x, y, z, _fd).d) continue;
+        if (dn) { const k = o / 3 * 2, a = (x - h.p.x) * h.n.x + (z - h.p.z) * h.n.z, f = Math.min(1, _fd.d / (h.side ? 0.10 : 0.16)), s = scr * Math.max(0, 1 - Math.max(0, a) / (h.side ? 0.10 : 0.34)) * Math.min(1, _fd.d / 0.05); if (f > dn[k]) dn[k] = f; if (s > dn[k + 1]) dn[k + 1] = s; }
         let ox = px - base[o] + I[0] * _fd.x + I[4] * _fd.y + I[8] * _fd.z, oy = py - base[o + 1] + I[1] * _fd.x + I[5] * _fd.y + I[9] * _fd.z, oz = pz - base[o + 2] + I[2] * _fd.x + I[6] * _fd.y + I[10] * _fd.z;
         // the cage round the people gives a little, never like a wing
         const lim = Math.abs(z) < h.cz && y > h.cy ? (h.side ? 0.30 : CABIN_BUDGET) : FOLD_MAX, l = Math.sqrt(ox * ox + oy * oy + oz * oz);
         if (l > lim) { const k = lim / l; ox *= k; oy *= k; oz *= k; }
         pos[o] = base[o] + ox; pos[o + 1] = base[o + 1] + oy; pos[o + 2] = base[o + 2] + oz; moved = true;
       }
-      if (moved) { attr.needsUpdate = true; if (!rec.keepN) panelNormals(geo, pos, base); }
+      if (moved) { attr.needsUpdate = true; if (DA) DA.needsUpdate = true; if (!rec.keepN) panelNormals(geo, pos, base); }
     }
   }
   // the wheels are bolted to what has just moved
@@ -1595,11 +1607,11 @@
       const S = 512, cv = document.createElement("canvas"); cv.width = cv.height = S;
       const x = cv.getContext("2d");
       // (a sheet full of cracks is WHITE: each of them throws the light back. It was a third of a pale blue, and nobody saw it was broken)
-      x.fillStyle = "rgba(206,218,220,0.40)"; x.fillRect(0, 0, S, S);
+      x.fillStyle = "rgba(214,224,225,0.60)"; x.fillRect(0, 0, S, S);
       let rs = 44719;
       const r = () => { rs = (rs * 1103515245 + 12345) & 0x7fffffff; return rs / 0x7fffffff; };
       // Fine laminated stress network connecting spiderweb centres
-      for (let i = 0; i < 620; i++) { const px = r() * S, py = r() * S, a = r() * 6.283, l = 5 + r() * 15; x.strokeStyle = r() < 0.75 ? "rgba(246,251,251,0.55)" : "rgba(40,54,58,0.34)"; x.lineWidth = 0.8 + r() * 0.8; x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(a) * l, py + Math.sin(a) * l); x.lineTo(px + Math.cos(a + 1.3) * l, py + Math.sin(a + 1.3) * l); x.stroke(); }
+      for (let i = 0; i < 1300; i++) { const px = r() * S, py = r() * S, a = r() * 6.283, l = 5 + r() * 15; x.strokeStyle = r() < 0.75 ? "rgba(246,251,251,0.55)" : "rgba(40,54,58,0.34)"; x.lineWidth = 0.8 + r() * 0.8; x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(a) * l, py + Math.sin(a) * l); x.lineTo(px + Math.cos(a + 1.3) * l, py + Math.sin(a + 1.3) * l); x.stroke(); }
       for (let i = 0; i < 180; i++) {
         const px = r() * S, py = r() * S, a = r() * 6.283, l = 24 + r() * 68;
         x.strokeStyle = r() < 0.65 ? "rgba(244,252,255,0.62)" : "rgba(16,32,42,0.38)";
@@ -2540,7 +2552,7 @@
     if (!damaged.length) return;
     if (braced.length) braceTick(dt);
     // (what the people in it cost this frame, vehicles.js wardTick, comes out of the same share)
-    const spent = CBZ.crashSpent || 0, t0 = now() - spent; let did = spent > SHARE * 0.5; CBZ.crashSpent = 0;
+    const spent = (CBZ.crashSpent || 0) + (foldAtNow === (CBZ.now || 0) ? foldSpent : 0), t0 = now() - spent; let did = spent > SHARE * 0.5; CBZ.crashSpent = 0;
     wob += dt; wobN++;
     // drain any fading entries first
     if (fading.length) for (let i = fading.length - 1; i >= 0; i--) {
