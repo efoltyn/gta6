@@ -341,7 +341,7 @@
   // a subject with standing panic decides: flee, gawk, or just stew.
   function resolve(p, dt) {
     // already committed to a flee/fight? let that play out — don't re-trigger.
-    if (p.state === "flee" || p.rage || p.state === "fight") return;
+    if (p.state === "flee" || p.rage || p.state === "fight" || p._cbResp === "hide") return;
     const bravery = braveryOf(p);
     // bravery RAISES the break point: a meek ped (bravery~0.12) breaks at ~0.49,
     // a hardened one (bravery~0.95) needs ~1.07 (i.e. effectively never on its

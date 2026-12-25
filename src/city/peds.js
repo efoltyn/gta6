@@ -4365,14 +4365,15 @@
       if (!(R.critical || R.collapsed)) continue;
       if (!(V.bleedRate(pt) > 0.0006)) continue;
       if (pt._aidBy && !pt._aidBy.dead && pt._aidBy._aidTo === pt) continue;
-      let best = null, bd = 16 * 16;
+      // (a blast empties the street round him: they come back for him from further off, sooner)
+      const boom = !!(R.bad && R.bad.kind === "blast"); let best = null, bd = boom ? 48 * 48 : 16 * 16;
       for (let j = 0; j < peds.length; j++) {
         const h = peds[j];
         if (!h || h === pt || h.dead || h._parked || h.inCar || h.vendor || h.staffPost || h.controlled || h.restraint || h._aidTo) continue;
         // his own people; or one passer-by in three, who cannot walk past it
         if (!((pt.gang && h.gang === pt.gang) || h.partner === pt || pt.partner === h) &&
-            (h.kind !== "civilian" || h.child || h.vagrant || h.companion || h.moveOrder || (h.aggr || 0) > 0.6 || roleHash(h, 0x1EAB) > 0.34)) continue;
-        if (h.rage || h.ko > 0 || h.alarmed > 3 || h.state === "flee" || h.state === "fight" || V.state(h) !== "ok") continue;
+            (h.kind !== "civilian" || h.child || h.vagrant || h.companion || (h.moveOrder && !boom) || h._cbResp === "hide" || (h.aggr || 0) > 0.6 || roleHash(h, 0x1EAB) > 0.34)) continue;
+        if (h.rage || h.ko > 0 || h.alarmed > (boom ? 6 : 3) || h.state === "flee" || h.state === "fight" || V.state(h) !== "ok") continue;
         const dx = h.pos.x - pt.pos.x, dz = h.pos.z - pt.pos.z, dd = dx * dx + dz * dz;
         if (dd < bd) { bd = dd; best = h; }
       }

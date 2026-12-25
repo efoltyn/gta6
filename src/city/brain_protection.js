@@ -859,6 +859,10 @@
     if (!M || !M.formation) return D;                       // no locomotion layer: nothing to walk them with
     if (!D.F) D.F = M.formation({ lead: TUNE.FRAME_LEAD });
     env.principal = principal;
+    /* A BLAST IS AN ATTACK until somebody knows better: four seconds of it down over him, and then away, whoever set it off
+       and whatever the caller's posture says (they stood round their man and looked at the crater). */
+    const boom = CBZ.cityBoom ? CBZ.cityBoom(6500) : null;
+    if (boom && (env.posture || "normal") !== "evac" && hyp(boom.x, boom.z, pp.x, pp.z) < 110) { env.posture = "evac"; env.gun = true; if (!env.threat) env.threatAt = { x: boom.x, z: boom.z }; }
     D.gunEnv = !!env.gun;                      // the caller's posture is about a gun (shots, a weapon)
     track(D, pp, principal, dt);
     syncRoster(D, members, env);
