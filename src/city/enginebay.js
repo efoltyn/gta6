@@ -883,7 +883,7 @@
   }
 
   /* THE LID'S UNDERSIDE: a pressed frame round the edge and two ribs with a
-     cross rib, the panels between them covered by the black pad. Measured down
+     cross rib, the panels between them bare: the paint inside a hood is thin and dull. Measured down
      from the skin, so it follows its crown. A truck's hood is a deep shell: its
      inside is the shell itself turned over (cutLid makes that one). */
   function buildUnder(F) {
@@ -896,7 +896,7 @@
     for (let j = 0; j + 1 < V.length; j++) for (let i = 0; i + 1 < U.length; i++) {
       const u = (U[i] + U[i + 1]) / 2, v = (V[j] + V[j + 1]) / 2, pad = !rib(u, v) && Math.abs(u) < 0.86 && v > 0.115 && v < 0.87 && !(Math.abs(u) > 0.11 && Math.abs(u) < 0.33);
       const flat = Math.abs(depth(U[i], V[j]) - depth(U[i + 1], V[j + 1])) < 0.001;
-      K.quad("T", pad ? 0x26272a : flat ? 0xb4b4b4 : 0x7c7c7c, P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1), [0, -1, 0]);
+      K.quad("T", pad ? 0x8e8f90 : flat ? 0xe2e2e2 : 0xa8a8a8, P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1), [0, -1, 0]);
     }
     // the hinge arms at one end, the striker at the other
     const z0 = F.z0, d = F.dir;
@@ -1131,6 +1131,12 @@
     try { return makeOpen(car, end, opts || {}, undo); }
     catch (err) { for (const c of undo) { c.mesh.geometry = c.was; if (c.rec) c.rec.base = c.wasBase; } throw err; }
   }
+  // (three's own asks every corner through a vector and six comparisons: four fifths of what a cut cost)
+  function bounds(g) {
+    const P = g.attributes.position, A = P.array; if (P.isInterleavedBufferAttribute || P.normalized || !A || P.itemSize !== 3) { g.computeBoundingBox(); return; }
+    let a = Infinity, b = Infinity, c = Infinity, d = -Infinity, e = -Infinity, f = -Infinity; for (let i = 0, n = P.count * 3; i < n; i += 3) { const x = A[i], y = A[i + 1], z = A[i + 2]; if (x < a) a = x; if (x > d) d = x; if (y < b) b = y; if (y > e) e = y; if (z < c) c = z; if (z > f) f = z; }
+    g.boundingBox = new THREE.Box3(new THREE.Vector3(a, b, c), new THREE.Vector3(d, e, f));
+  }
   function makeOpen(car, end, opts, undo) {
     let H = null;
     if (car && car._proxy && CBZ.cityWakeCar) CBZ.cityWakeCar(car);
@@ -1159,7 +1165,7 @@
       _rel.multiplyMatrices(_inv, m.matrixWorld);
       // (a bullet hole or a splash is laid on the panel's triangles: its place is its shape's middle, not its origin)
       if (ud.goreDecal || ud.decal) { const S = src.boundingSphere || (src.computeBoundingSphere(), src.boundingSphere); _v.copy(S.center).applyMatrix4(m.matrixWorld).applyMatrix4(_inv); if (inOutline(F, _v)) riders.push(m); continue; }
-      if (!src.boundingBox) src.computeBoundingBox();
+      if (!src.boundingBox) bounds(src);
       _box.copy(src.boundingBox).applyMatrix4(_rel);
       if (_box.max.z < F.zMin || _box.min.z > F.zMax || _box.max.y < F.q.rim(F.z1) - 0.1) continue;
       let geo = src, tmp = false;
@@ -1357,16 +1363,12 @@
     if (poolDead) return null;
     if (!poolMat) {
       try {
-        // water on tarmac: you see the road through it, darker, a breath of green, and a wet edge that thins to nothing
-        const S = 256, cv = document.createElement("canvas"); cv.width = cv.height = S; const x = cv.getContext("2d", { willReadFrequently: true });
-        const edge = (k, seed) => { x.beginPath(); for (let i = 0; i <= 90; i++) { const a = i / 90 * Math.PI * 2, r = (92 + Math.sin(a * 2 + seed) * 10 + Math.sin(a * 5 + seed * 2.1) * 9 + Math.sin(a * 11 + seed * 3.7) * 5 + Math.sin(a * 23 + seed) * 2.5) * k; const X = S / 2 + Math.cos(a) * r, Y = S / 2 + Math.sin(a) * r; if (i) x.lineTo(X, Y); else x.moveTo(X, Y); } x.closePath(); };
-        for (let i = 0; i < 9; i++) { edge(1.16 - i * 0.035, 1.3); x.fillStyle = "rgba(16,46,14,0.052)"; x.fill(); }                    // many thin coats: the edge feathers
-        edge(0.80, 1.3); x.strokeStyle = "rgba(60,120,44,0.10)"; x.lineWidth = 5; x.stroke();
-        [[0.86, 0.3, 9], [0.92, 2.2, 6], [0.98, 4.4, 7], [1.04, 5.3, 4]].forEach((q) => { x.beginPath(); x.arc(S / 2 + Math.cos(q[1]) * 104 * q[0], S / 2 + Math.sin(q[1]) * 104 * q[0], q[2], 0, 6.3); x.fillStyle = "rgba(16,46,14,0.30)"; x.fill(); });
-        const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
+        // water with its dye on tarmac: the road is darker for it, a breath of green where it stands thick, and it runs (fuel_hazards.js wetPatch)
+        if (!CBZ.wetPatch) { poolDead = true; return null; }
+        const t = CBZ.wetPatch({ seed: 11, thick: [17, 25, 18, 0.60], thin: [20, 22, 21, 0.40], run: 1 }); if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
         poolGeo = new THREE.PlaneGeometry(2, 2); poolGeo.rotateX(-Math.PI / 2); poolGeo._shared = true;
-        poolMat = new THREE.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, roughness: 0.3, metalness: 0, envMap: CBZ.ENV || null, envMapIntensity: 0.16, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
-        poolMat.name = "coolant-film"; poolMat._shared = true; if (!poolMat.envMap && CBZ.pbrTwins) CBZ.pbrTwins.push(poolMat);
+poolMat = new THREE.MeshPhongMaterial({ map: t, transparent: true, depthWrite: false, specular: 0x161817, shininess: 60, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+        poolMat.name = "coolant-film"; poolMat._shared = true;
       } catch (e) { poolDead = true; return null; }
     }
     const m = new THREE.Mesh(poolGeo, poolMat);
@@ -1380,9 +1382,11 @@
     // the way the ground falls: it runs that way, further the steeper it is
     const E = 0.5, gx = ((groundY(x + E, z, ref) || y) - (groundY(x - E, z, ref) || y)) / (2 * E), gz = ((groundY(x, z + E, ref) || y) - (groundY(x, z - E, ref) || y)) / (2 * E);
     const ok = Math.abs(gx) < 0.45 && Math.abs(gz) < 0.45, sl = ok ? Math.hypot(gx, gz) : 0;
-    const p = { mesh: m, x: x, z: z, y: y + 0.014, r: 0.03, max: 0.27 + 0.20 * hash(x, 3, z), run: 1 + Math.min(2.2, sl * 14), dx: sl > 0.004 ? -gx / sl : 0, dz: sl > 0.004 ? -gz / sl : 0, sl: sl };
+    // on a level street it goes to the side, as the road is made: the crown is in the middle and the kerb stands a hand higher
+    let kx = 0, kz = 0; if (sl <= 0.004) for (let q = 0, best = 9; q < 8; q++) { const a = q * Math.PI / 4, cx = Math.cos(a), cz = Math.sin(a); for (let d = 1.5; d < best; d += 1) { const g = groundY(x + cx * d, z + cz * d, (ref || 0)); if (g != null && g - y > 0.05 && g - y < 0.4) { best = d; kx = cx; kz = cz; break; } } }
+    const p = { mesh: m, x: x, z: z, y: y + 0.014, r: 0.03, max: 0.27 + 0.20 * hash(x, 3, z), run: kx || kz ? 1.9 : 1.25 + Math.min(2.2, sl * 14), dx: sl > 0.004 ? -gx / sl : kx, dz: sl > 0.004 ? -gz / sl : kz, sl: sl };
     _gn.set(ok ? -gx : 0, 1, ok ? -gz : 0).normalize(); _q1.setFromUnitVectors(_up, _gn);
-    _q2.setFromAxisAngle(_up, sl > 0.004 ? Math.atan2(p.dx, p.dz) : hash(z, 1, x) * 6.28);
+    _q2.setFromAxisAngle(_up, p.dx || p.dz ? Math.atan2(p.dx, p.dz) : hash(z, 1, x) * 6.28);
     m.quaternion.copy(_q1).multiply(_q2);
     ((CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene).add(m);
     pools.push(p); while (pools.length > POOLS) { const o = pools.shift(); if (o.mesh.parent) o.mesh.parent.remove(o.mesh); }
@@ -1426,7 +1430,8 @@
     for (let i = live.length - 1; i >= 0; i--) {
       const H = live[i], car = H.car, g = car.group;
       if (!g || !g.parent || rootOf(car) !== H.root) { open[H.end].delete(car); live.splice(i, 1); dropBay(H); continue; }
-      const st = stageOf(car); if (st !== H.stage) setStage(H, st);
+      // (what the blow did to the motor is drawn when the car has ridden it down: not in the frame that folds the metal)
+      const st = stageOf(car); if (st !== H.stage && !(H.stage >= 0 && car._crash && car._crash.T > 0)) setStage(H, st);
       const P = H.paintOf && H.paintOf.material;            // resprayed with its hood up
       if (P && P.color && P.color.getHex() !== H.hex) { H.hex = P.color.getHex(); H.paint = P; const T = matT(P); for (const r of H.recs) if (/^(bay_T|hood_under)$/.test(r.mesh.name)) r.mesh.material = T; }
       if (H.end === "front") leak(car, dt, !near || near(car));

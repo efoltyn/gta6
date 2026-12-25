@@ -165,16 +165,26 @@
     R.clock.heard(m.n);
     R.way.push(m.n, { x: m.p[0], y: m.p[1], z: m.p[2], h: m.h || 0, s: m.s || 0 });
     R.hp = m.hp;
+    if (!R.dead && m.dead) R.deadAt = performance.now();
     if (R.dead && !m.dead) { // respawned: rebuild the rig (death pose mangled it)
+      if (R.netRag && CBZ.ragdollDrop) try { CBZ.ragdollDrop(R); } catch (e) {}
+      if (R.lies && CBZ.bodyFall) CBZ.bodyFall.clear(R);
+      R.netRag = R.lies = false; R.fell = null; R.way.clear();
       dropRig(R);
       R._deadPosed = false;
     }
     R.dead = !!m.dead; R.crouch = !!m.cr; R.quiet = !!m.q;
     const wasDriving = R.driving;
-    R.driving = !!m.car;
-    if (R.driving) {
-      R.carWay.push(m.n, { x: m.car[1], z: m.car[2], h: m.car[3], v: m.car[4] || 0 });
-      if (R.carModel !== m.car[0]) { dropCar(R); R.carModel = m.car[0]; }
+    R.driving = !!(m.car || m.fly);
+    if (!m.fly && R.fly) { R.fly = null; dropCar(R); R.carWay.clear(); }
+    if (m.fly) {
+      if (!R.fly || R.fly.type !== m.fly[0]) { dropCar(R); R.carModel = undefined; }
+      R.fly = { type: String(m.fly[0]), q: m.fly.slice(4, 8), up: performance.now() };
+      R.carWay.push(m.n, { x: m.fly[1], y: m.fly[2], z: m.fly[3], h: 0, v: m.fly[8] || 1 });
+    } else if (R.driving) {
+      R.carWay.push(m.n, { x: m.car[1], y: m.car[5] || 0, z: m.car[2], h: m.car[3], v: m.car[4] || 0 });
+      const look = m.car[0] + "|" + m.cp;
+      if (R.carModel !== look) { dropCar(R); R.carModel = look; R.carLook = { m: m.cm, p: m.cp }; }
     } else if (wasDriving) { dropCar(R); R.carWay.clear(); }
     const wkey = m.w || null;
     R.weapon = wkey && wkey !== "fists" ? wkey : null;
@@ -192,6 +202,21 @@
   });
 
   // ---- where he is drawn, and how he moves ----------------------------------
+  // in the air: the airframe he flies, where and how it lies
+  const _q = new THREE.Quaternion();
+  function flies(R, t, dt) {
+    const c = R.carWay.at(t, dt), F = CBZ.airframes; if (!c) return;
+    if (!R.carVis && F) {
+      const heli = /^heli-(\w+)/.exec(R.fly.type);
+      try { R.carVis = heli ? F.build("heli", { variant: heli[1] }) : F.build(F.types.indexOf(R.fly.type) >= 0 ? R.fly.type : "single", {}); } catch (e) { R.carVis = null; }
+      if (R.carVis) R.carVis.quaternion.fromArray(R.fly.q);
+    }
+    if (!R.carVis) return;
+    attach(R.carVis); R.carVis.position.set(c.x, c.y, c.z); R.at = R.carVis.position;
+    R.carVis.quaternion.slerp(_q.fromArray(R.fly.q), 1 - Math.exp(-12 * dt));
+    if (F.animate) try { F.animate(R.carVis, R.afs || (R.afs = { gear: 0, power: 0.75, running: true, lights: "on", landing: false }), dt); } catch (e) {}
+  }
+
   if (CBZ.onAlways) CBZ.onAlways(46.2, function (dt) {
     if (!net.active || g.mode !== "city" || remotes.size === 0) return;
     for (const R of remotes.values()) {
@@ -203,11 +228,15 @@
         if (!R.group) buildRig(R);                          // (made while he still loads: it is ready when he is)
         attach(R.group);
         R.group.visible = !R.loading;
+        if (R.netRag) { R.at = R.group.position; continue; }          // (his body is falling: city/ragdoll.js has it)
+        if (R.lies && CBZ.bodyFall.active(R)) { CBZ.bodyFall.tick(R, dt); R.at = R.group.position; continue; }
         R.group.position.set(s.x, s.y || 0, s.z);
         R.at = R.group.position;
         R.group.rotation.y = s.h;
         if (R.dead) {
-          if (!R._deadPosed && CBZ.deathPose) { CBZ.deathPose(R.ch, R.id + 7); R._deadPosed = true; }
+          // he falls as he fell on his own machine (netseen.js "fall"); without a word of it, laid down
+          if (!R._deadPosed && R.fell && performance.now() - R.fell.t < 1500 && CBZ.cityRagdollNet) { try { R.netRag = !!CBZ.cityRagdollNet(R, R.fell.p, R.fell.d, R.fell.f); } catch (e) {} R._deadPosed = R.netRag; }
+          if (!R._deadPosed && performance.now() - R.deadAt > 220 && CBZ.bodyFall) { R.lies = !!CBZ.bodyFall.start(R, { dead: true, hold: true, force: 0 }); R._deadPosed = true; }
         } else if (CBZ.animChar) {
           CBZ.animChar(R.ch, s.s || 0, dt);
         }
@@ -215,12 +244,13 @@
         try { if (R.aim && !R.dead && CBZ.actorReadyPose) CBZ.actorReadyPose(R, dt); else if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(R); } catch (e) {}
         continue;
       }
-      // --- driving: hide rig, show their car ---
       if (R.group) R.group.visible = false;
+      if (R.fly) { flies(R, t, dt); continue; }
+      // --- driving: hide rig, show their car ---
       const c = R.carWay.at(t, dt);
       if (!c) continue;
       if (!R.carVis) {
-        try { R.carVis = CBZ.cityBuildAmbientCarVisual ? CBZ.cityBuildAmbientCarVisual(R.carModel || undefined) : null; } catch (e) { R.carVis = null; }
+        try { R.carVis = CBZ.cityBuildAmbientCarVisual ? CBZ.cityBuildAmbientCarVisual(R.carLook && R.carLook.m || undefined, R.carLook && R.carLook.p) : null; } catch (e) { R.carVis = null; }
         if (R.carVis) {
           const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
           if (root) root.add(R.carVis);
@@ -228,7 +258,7 @@
       }
       if (R.carVis) {
         attach(R.carVis);
-        R.carVis.position.set(c.x, 0, c.z);
+        R.carVis.position.set(c.x, c.y, c.z);
         R.carVis.rotation.y = c.h;
         R.at = R.carVis.position;
       }

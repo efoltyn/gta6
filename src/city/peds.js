@@ -1522,6 +1522,7 @@
         ch.group.add(ns); ped.tag = ns;
       }
     }
+    ped._made = { look: _look, seed: _faceSeed };          // (what he was built from: net/networld.js builds him again on another player's machine)
     if (_tailorFit) { if (ped._spawnHidden) tailor(ped, _tailorFit); else CBZ.cityRecolorRig(ch, _tailorFit.colors, _tailorFit); }
     if (_rigless) {
       ped._rigRel = { fresh: true, look: _look, fit: _deferredFit, shortSleeve: shortSleeve, plain: _plain, outfit: outfit, jobRecast: jobRecast, noOutfit: !opts.outfit };
@@ -3258,6 +3259,8 @@
   let _rigSeedN = 0;
   const rigStats = { released: 0, rebuilt: 0, kept: 0, mismatched: 0, last: null };
   CBZ.pedRigStats = function () { let rel = 0; for (let i = 0; i < _dorm.length; i++) if (_dorm[i]._rigRel) rel++; return Object.assign({ asleep: _dorm.length, releasedNow: rel }, rigStats); };
+  // (the same rig on another machine: net/networld.js)
+  CBZ.cityRigOf = function (look, seed) { return seed != null ? seededRig(seed, look) : makeCharacter(look); };
   function seededRig(seed, look, trying) {
     const R0 = Math.random;
     let s = (seed >>> 0) || 1;
@@ -4365,14 +4368,15 @@
       if (!(R.critical || R.collapsed)) continue;
       if (!(V.bleedRate(pt) > 0.0006)) continue;
       if (pt._aidBy && !pt._aidBy.dead && pt._aidBy._aidTo === pt) continue;
-      let best = null, bd = 16 * 16;
+      // (a blast empties the street round him: they come back for him from further off, sooner)
+      const boom = !!(R.bad && R.bad.kind === "blast"); let best = null, bd = boom ? 48 * 48 : 16 * 16;
       for (let j = 0; j < peds.length; j++) {
         const h = peds[j];
         if (!h || h === pt || h.dead || h._parked || h.inCar || h.vendor || h.staffPost || h.controlled || h.restraint || h._aidTo) continue;
         // his own people; or one passer-by in three, who cannot walk past it
         if (!((pt.gang && h.gang === pt.gang) || h.partner === pt || pt.partner === h) &&
-            (h.kind !== "civilian" || h.child || h.vagrant || h.companion || h.moveOrder || (h.aggr || 0) > 0.6 || roleHash(h, 0x1EAB) > 0.34)) continue;
-        if (h.rage || h.ko > 0 || h.alarmed > 3 || h.state === "flee" || h.state === "fight" || V.state(h) !== "ok") continue;
+            (h.kind !== "civilian" || h.child || h.vagrant || h.companion || (h.moveOrder && !boom) || h._cbResp === "hide" || (h.aggr || 0) > 0.6 || roleHash(h, 0x1EAB) > 0.34)) continue;
+        if (h.rage || h.ko > 0 || h.alarmed > (boom ? 6 : 3) || h.state === "flee" || h.state === "fight" || V.state(h) !== "ok") continue;
         const dx = h.pos.x - pt.pos.x, dz = h.pos.z - pt.pos.z, dd = dx * dx + dz * dz;
         if (dd < bd) { bd = dd; best = h; }
       }
@@ -6081,6 +6085,8 @@
       else if (lot && lot.cx != null) goal = { x: lot.cx + (rng() - 0.5) * (lot.w || 6), z: lot.cz + (rng() - 0.5) * (lot.d || lot.w || 6) };
       else goal = stroll(ped, A, 200);
     }
+    // (not where a bomb fell or a house came down: law.js cityDreadAt)
+    for (let i = 0; i < 4 && goal && CBZ.cityDreadAt && !ped.gang && CBZ.cityDreadAt(goal.x, goal.z, null); i++) goal = stroll(ped, A, 220) || goal;
     ped.finalGoal = goal;
     // 2-hop route: cross at the nearest intersection first if the goal is far
     // (the junctions are the downtown grid's alone: a resident of any other town walks straight to it, aigoals.js routeTo)
@@ -6300,6 +6306,9 @@
     ped._phoneProp = grp;
     return grp;
   }
+
+  // (whoever poses the arm himself, an airport's traveller reading his: held there for this frame)
+  CBZ.cityPhoneInHand = function (ped) { const ph = ped && ped.char ? phoneOf(ped) : null; if (ph) { ph.visible = true; ped._phoneFrame = frame; } return ph; };
 
   // HEAD YAW IS A SHARED CHANNEL. systems/reactions.js (hyOff) and
   // systems/facial.js (addYaw) both ADD their offset and subtract the same

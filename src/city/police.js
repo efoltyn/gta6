@@ -912,14 +912,14 @@
     // fatigues — distinct from police navy at a glance, and consistent with
     // clothes.js PAINT.swat + the outfits.js catalog (the redress sweep paints
     // the same two-tone over these flat colors within a beat).
-    const ch = makeCharacter(swat && swatRedesign() ? {
+    const look = swat && swatRedesign() ? {
       legs: 0x2e332b, torso: 0x3a4034, collar: 0x22261f, arms: 0x33382e,
       skin: 0xe8b58c, hair: 0x121315, shoes: 0x101216,
     } : {
       legs: swat ? 0x23262c : 0x1b2a44, torso: swat ? 0x2b2f36 : 0x24407a,
       collar: swat ? 0x14161a : 0x16264a, arms: swat ? 0x2b2f36 : 0x24407a,
       skin: 0xe8b58c, hair: 0x121315, shoes: 0x101216,
-    });
+    }, ch = makeCharacter(look);
     ch.group.position.set(x, 0, z);
     // Uniforms identify officers. The dossier carries exact identity/level;
     // there is never a world-space board hovering over a person's head.
@@ -937,6 +937,7 @@
       shootCD: 0.6 + rng() * 0.6, arrestT: 0, slice: (rng() * 6) | 0, tag, isPlayer: false,
       npcTarget: null, patrolGoal: null, retarget: 0, armed: true, weapon: isSwatSniper ? "Sniper" : (swat ? "SMG" : "Pistol"),
     });
+    cop._made = { look: look, seed: null };          // (the same officer on another player's machine: net/networld.js)
     // THE STRIPES. One line, off the roster slot — see §THE DEPARTMENT IS AN
     // ORG WITH RUNGS. A SWAT operator gets a rung too (a tactical team has
     // NCOs); his TITLE still reads "SWAT", because that is the louder read on

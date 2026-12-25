@@ -819,7 +819,8 @@
     //      screen of bars with both ends open.) The boy starts in the first;
     //      its door is shut on him and slides back when he is walked out.
     V.cell = cellFront(ctx, g, k, W, 12, -8, -4, -5.1);
-    cellFront(ctx, g, k, W, 12, -11, -8, -9.2, true);     // the second stands open, empty
+    V.cell2 = cellFront(ctx, g, k, W, 12, -11, -8, -9.2, true);     // the second stands open till somebody is put in it (city/stationlife.js)
+    V.cell2.col = ctx.solid(11.8, -9.72, 12.1, -8.68); colliderOn(V.cell2.col, false);
     if (k) {
       k.frame(15.42, 0, -6, -Math.PI / 2);                // the bench the boy waits on, against the east wall
       k.box(0, 0.45, 0, 2.6, 0.06, 0.44, 0x5a5e66, "metal");
@@ -1673,6 +1674,7 @@
   // bars the moment he is walked out (to the box, or released), and left open
   // on the empty cell.
   function cellDoorTick(dt) {
+    const d = V.cell2; if (d && d.group) { const want = !!d.want; if (want !== d.shut) { d.shut = want; colliderOn(d.col, want); if (CBZ.sfxAt) CBZ.sfxAt("cell_door", V.origin.x + 12, V.origin.z - 9.2, {}); } const y = (want ? d.zShut : d.zOpen) - d.group.position.z; if (Math.abs(y) > 0.002) d.group.position.z += y * Math.min(1, dt * 5); }
     const c = V.cell; if (!c || !c.group) return;
     const shut = !S || (S.deckerLoc === "holding" && !S.dwalk && !S.released && !S.following);
     if (shut !== c.shut) { c.shut = shut; colliderOn(c.col, shut); }
@@ -2301,6 +2303,10 @@
       path: [step, inside, desk],
       // who stands at a counter, and where the public waits (city/stationlife.js)
       counters: ["KOWALCZYK", "DASILVA"].map(function (n) { return V.staff[n] && V.staff[n].ped; }).filter(Boolean),
+      // who works at a desk, and the way in for somebody they bring: past the arch, to the sergeant, through the gate, along the booking
+      // room to the second cell; its door, and the bench in it
+      desks: ["REYES", "VOSS", "MERCER"].map(function (n) { return V._there[n] !== false && V.staff[n] && V.staff[n].ped; }).filter(Boolean),
+      brings: { from: kerb, way: [w(0.53, 11.6), w(0.4, 7.2), w(-3.2, 5.0), w(1.2, 4.7), w(2.4, 4.3), w(2.4, 2.2), w(1.4, -2.2), w(8.3, -9.4), w(11.0, -9.25), w(12.9, -9.2)], stop: 2, seat: { x: o.x + 15.34, y: 0.12, z: o.z - 9.5, face: -Math.PI / 2, cushion: 0.36 }, door: function (shut) { if (V && V.cell2) V.cell2.want = shut; }, uniform: "precinct" },
       room: { minX: o.x - 15.6, maxX: o.x + 15.6, minZ: o.z - 4, maxZ: o.z + 10 }, set: w(-4.4, 3.2),
     };
   };

@@ -1421,6 +1421,8 @@
     T.traverse(function (m) {
       if (!m.isMesh || !m.geometry || !m.geometry.attributes.position) return;
       const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+      // (numbers kept small, as sixteenths of a unit box, are made metres again before they are turned)
+      for (const k of ["position", "normal"]) { const a = g.attributes[k]; if (a && !(a.array instanceof Float32Array)) { const f = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) { f[i * 3] = a.getX(i); f[i * 3 + 1] = a.getY(i); f[i * 3 + 2] = a.getZ(i); } g.setAttribute(k, new THREE.BufferAttribute(f, 3)); } }
       g.applyMatrix4(m.matrixWorld);
       const pa = g.attributes.position.array, na = g.attributes.normal ? g.attributes.normal.array : null;
       const n = g.attributes.position.count, ca = g.attributes.color, ua = g.attributes.uv;
@@ -1465,6 +1467,8 @@
      top falls back where the car came from; slow, and it is bent over and falls ahead. */
   function layDown(b, dx, dz, v) {
     if (b.smashed || !b.g) return; b.smashed = true;
+    // (which way, and not how hard: the axis it turns about is made of these two, and one of seven metres a second turned a lamp post into one of sixty metres)
+    { const l = Math.hypot(dx, dz); if (l > 1e-4) { dx /= l; dz /= l; } else { dx = 1; dz = 0; } }
     if (b.rec) { b.rec.smashed = true; b.rec.over = true; }
     if (b.type === "lamp" && b.rec) killLamp(b.rec); if (b.type === "signal") killSignal(b);
     if (b.onSmash) try { b.onSmash(b); } catch (e) { /* never into the crash */ }
