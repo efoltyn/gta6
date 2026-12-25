@@ -266,10 +266,17 @@
     // On-foot/mode cards stay reachable on [?] and never auto-pop (except
     // survival's "island" card, which pops once and fades on first key).
     if (now === "foot" || now === "pax" || now === "escape" || now === "gungame" || now === "sharksim") { seen[now] = true; return; }
-    // A CAR ON A PHONE NEEDS NO CARD: GAS, BRAKE, LEFT, RIGHT, HORN stand on the buttons themselves, and the
-    // card stood over the road, the radar and half of them, in the Racer's first lap too (page, r67/race).
-    if (now === "drive" && isTouch()) { seen[now] = true; return; }
-    C.show(now);
+    // ON A PHONE NOTHING NEEDS ONE: the buttons say what they are, and the card stood over the road, over the sky of
+    // whoever had just taken off, and over the telephone he took out up there.
+    if (isTouch()) { seen[now] = true; return; }
+    C.show(now); goes = 9;
+  });
+  /* IT GOES BY ITSELF: nine seconds, or the moment anything else comes up. ([?] brings it back and then it stays.) */
+  let goes = 0;
+  CBZ.onAlways(96.1, function (dt) {
+    if (!openId) { goes = 0; return; }
+    if (CBZ.cityMenuOpen) { C.hide(); return; }
+    if (goes > 0 && (goes -= dt) <= 0) C.hide();
   });
 
   /* ---- [?] REOPENS ANYTHING ---------------------------------------------- */

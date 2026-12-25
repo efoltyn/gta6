@@ -49,22 +49,29 @@
   const A = function () { return CBZ.phoneApps || null; };
 
   // ---------------------------------------------------------------- the device
-  const BODY = { w: 0.072, h: 0.150, d: 0.0085 };
-  const GLASS = { w: 0.0655, h: 0.131 };          // 1:2, the canvas's aspect
+  const BODY = { w: 0.072, h: 0.1435, d: 0.0085, r: 0.0095 };
+  const GLASS = { w: 0.068, h: 0.136 };           // 1:2, the canvas's aspect; two millimetres of frame at the sides
   const CW = 512, CH = 1024;
+  /* ON ITS SIDE (a telephone held flat has 390 px of height). The handset stood upright there, 125 px wide with letters of
+     six pixels, and then "closer", with a third of it below the glass. It is TURNED now, whole, over the hotbar: 1024 by
+     512, two columns. Every page keeps its own coordinates, 512 wide: what stood at the top is the left column, moved up
+     by the status line it has no room for, and its list runs down both (listIn), or a page puts its second half on the
+     right itself (right). WT, WB: where a column of rows starts and ends, in the page's own coordinates. */
+  let WIDE = false, _ox = 0;
+  const SHIFT = 62, WT = SHIFT + 6, WB = SHIFT + 484;
   // Live 3D CCTV feed viewport inside the Cams app (canvas pixels -> glass local)
   const CAM_VP = { x: 24, y: 214, w: 464, h: 274 };
-  function phoneBackingScale() { return CBZ.deviceClass === "phone" ? 0.75 : 1; }
+  function phoneBackingScale() { return WIDE ? 1.25 : CBZ.deviceClass === "phone" ? 0.75 : 1; }
 
   let cv = null, ctx = null, tex = null, screenMat = null, cvScale = 1, lastClock = "";
   function ensureCanvas() {
     const sc = phoneBackingScale();
-    const pw = Math.round(CW * sc), ph = Math.round(CH * sc);
+    const pw = Math.round((WIDE ? CH : CW) * sc), ph = Math.round((WIDE ? CW : CH) * sc);
     if (cv && ctx && tex) {
       if (cv.width !== pw || cv.height !== ph) {
         cv.width = pw; cv.height = ph;
         cvScale = sc;
-        tex.needsUpdate = true;
+        tex.dispose(); tex.needsUpdate = true;        // (the driver's texture has the size it was made with)
       }
       if (screenMat && screenMat.map !== tex) { screenMat.map = tex; screenMat.needsUpdate = true; }
       if (VIEW && VIEW.userData && VIEW.userData.glass && VIEW.userData.glass.material && VIEW.userData.glass.material.map !== tex) {
@@ -116,8 +123,13 @@
   const GEO = {};
   function geos() {
     if (GEO.body) return GEO;
-    GEO.body = new THREE.BoxGeometry(BODY.w, BODY.h, BODY.d);
+    // (round at its corners)
+    const q = new THREE.Shape(), x = BODY.w / 2, y = BODY.h / 2, r = BODY.r, P = Math.PI;
+    q.moveTo(x, -y + r); q.lineTo(x, y - r); q.absarc(x - r, y - r, r, 0, P / 2); q.lineTo(-x + r, y); q.absarc(-x + r, y - r, r, P / 2, P); q.lineTo(-x, -y + r); q.absarc(-x + r, -y + r, r, P, P * 1.5); q.lineTo(x - r, -y); q.absarc(x - r, -y + r, r, P * 1.5, P * 2);
+    GEO.body = new THREE.ExtrudeGeometry(q, { depth: BODY.d, bevelEnabled: false, curveSegments: 6 }); GEO.body.translate(0, 0, -BODY.d / 2);
+    GEO.body.parameters = { width: BODY.w, height: BODY.h, depth: BODY.d };
     GEO.glass = new THREE.PlaneGeometry(GLASS.w, GLASS.h);
+    GEO.wide = new THREE.PlaneGeometry(GLASS.h, GLASS.w);
     GEO.key = new THREE.BoxGeometry(0.0016, 0.018, 0.003);
     GEO.lens = new THREE.BoxGeometry(0.026, 0.026, 0.0016);
     for (const k in GEO) GEO[k]._shared = true;
@@ -129,19 +141,19 @@
     const view = kind === "view";
     const grp = new THREE.Group();
     grp.name = "phone_" + kind;
-    const bodyMat = new THREE.MeshLambertMaterial({ color: 0x1d2026, fog: !view });
-    const keyMat = new THREE.MeshLambertMaterial({ color: 0x3a3e46, fog: !view });
+    // (the one before the eye is black whatever the hour: under a noon sky at nine hundred metres it was pale grey)
+    const M = view ? THREE.MeshBasicMaterial : THREE.MeshLambertMaterial, bodyMat = new M({ color: view ? 0x0b0c0f : 0x1d2026, fog: !view }), keyMat = new M({ color: view ? 0x23262c : 0x3a3e46, fog: !view });
     const glassMat = view ? screenMat.clone() : screenMat;
     const body = new THREE.Mesh(G.body, bodyMat);
     grp.add(body);
     const glass = new THREE.Mesh(G.glass, glassMat);
-    glass.position.set(0, 0.0015, BODY.d / 2 + 0.0002);
+    glass.position.set(0, 0, BODY.d / 2 + 0.0002);
     grp.add(glass);
     let camFeed = null;
     if (view) {
       const pw = (CAM_VP.w / CW) * GLASS.w, ph = (CAM_VP.h / CH) * GLASS.h;
       const cx = ((CAM_VP.x + CAM_VP.w / 2) / CW - 0.5) * GLASS.w;
-      const cy = 0.0015 + (0.5 - (CAM_VP.y + CAM_VP.h / 2) / CH) * GLASS.h;
+      const cy = (0.5 - (CAM_VP.y + CAM_VP.h / 2) / CH) * GLASS.h;
       const fm = new THREE.MeshBasicMaterial({ color: 0x0b1016, fog: false, toneMapped: false, transparent: true, depthWrite: false });
       camFeed = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), fm);
       camFeed.position.set(cx, cy, BODY.d / 2 + 0.00055);
@@ -151,7 +163,7 @@
     const k1 = new THREE.Mesh(G.key, keyMat); k1.position.set(BODY.w / 2 + 0.0006, 0.03, 0); grp.add(k1);
     const k2 = new THREE.Mesh(G.key, keyMat); k2.position.set(-BODY.w / 2 - 0.0006, 0.035, 0); grp.add(k2);
     const lens = new THREE.Mesh(G.lens, keyMat); lens.position.set(-0.016, 0.052, -BODY.d / 2 - 0.0007); grp.add(lens);
-    grp.userData.glass = glass; grp.userData.body = body; grp.userData.camFeed = camFeed;
+    grp.userData.glass = glass; grp.userData.body = body; grp.userData.camFeed = camFeed; grp.userData.keys = [k1, k2];
     grp.traverse(function (o) {
       o.castShadow = false; o.receiveShadow = false;
       if (view) {
@@ -164,10 +176,21 @@
     });
     return grp;
   }
+  // the glass and the live picture on it, for the way the handset is held (it is turned to the left: its foot is on the right)
+  function orient(v) {
+    const gl = v.userData.glass, cf = v.userData.camFeed; gl.geometry = WIDE ? GEO.wide : GEO.glass; gl.rotation.z = WIDE ? -Math.PI / 2 : 0;
+    for (const k of v.userData.keys) k.visible = !WIDE;
+    if (cf) {
+      const x = CAM_VP.x + CAM_VP.w / 2, y = CAM_VP.y + CAM_VP.h / 2; cf.rotation.z = gl.rotation.z;
+      if (WIDE) cf.position.set((0.5 - (y - SHIFT) / CW) * GLASS.w, -(x / CH - 0.5) * GLASS.h, cf.position.z);
+      else cf.position.set((x / CW - 0.5) * GLASS.w, (0.5 - y / CH) * GLASS.h, cf.position.z);
+    }
+  }
+  function setWide(w) { if (w === WIDE) return; WIDE = w; ST.dirty = true; if (cv) ensureCanvas(); if (VIEW) orient(VIEW); }
   let VIEW = null;
   function view() {
     if (VIEW) return VIEW;
-    VIEW = build("view");
+    VIEW = build("view"); orient(VIEW);
     VIEW.visible = false;
     if (CBZ.camera) CBZ.camera.add(VIEW);
     return VIEW;
@@ -200,11 +223,11 @@
   CBZ.phoneBuildProp = function () { return build("tp"); };
 
   // ---------------------------------------------------------------- state
-  const ST = { open: false, app: "home", tradeQty: 1,
+  const ST = { open: false, app: "home", tradeQty: 1, sSel: null,
     callList: "", scroll: { call: 0, news: 0, calls: 0, social: 0, stocks: 0, zillow: 0, carvana: 0, cams: 0, rounds: 0 },
     maxScroll: { news: 0, calls: 0, social: 0, stocks: 0, zillow: 0, carvana: 0, cams: 0, rounds: 0 },
     zTab: "all", zSort: "asc", zSel: null, cTab: "cars", cSort: "asc", cSel: null,
-    camTab: "owned", camId: null, pan: 0, shows: null,
+    camTab: "owned", camId: null,
     hits: [], dirty: true, paintT: 0, toast: null, toastOk: false, toastUntil: 0, fpFrame: -9, frame: 0, buzzUntil: 0, ringT: 0, opens: 0, taps: 0 };
 
   function playing() { return g.mode === "city" && g.state === "playing"; }
@@ -220,7 +243,7 @@
     if (!P || P.dead) return false;
     if (CBZ.fullMap && CBZ.fullMap.active && CBZ.fullMap.close) { try { CBZ.fullMap.close(false); } catch (e) {} }
     if (CBZ.cityMenuOpen && !ST.open) return false;
-    if (!ensureCanvas()) return false;
+    layout(); if (!ensureCanvas()) return false;
     // into the hand: the held-item rule puts a drawn gun away. Behind the wheel
     // the hands stay on it and the handset is just raised to the eye.
     ST.inHand = false;
@@ -239,6 +262,7 @@
     if (app) ST.app = app;
     if (ST.app !== "home" && Ap && Ap.markRead) Ap.markRead(ST.app);
     ST.dirty = true;
+    readBar(); layout();                            // (which way it is held, before anything is drawn on it)
     paint();
     if (CBZ.sfx) { try { CBZ.sfx("switch", { volume: 0.25, pitch: 1.4 }); } catch (e) {} }
     return true;
@@ -309,10 +333,11 @@
     const ct = typeof clip === "number" ? clip : (clip ? _clipTop : 0);
     if (clip && (y + h < ct || y > _clipBot)) return;
     if (clip && _clipBot < BAR_Y) h = Math.min(h, _clipBot - y);      // (a list over buttons ends where it ends)
-    ST.hits.push({ x: x, y: y, w: w, h: h, fn: fn, clip: !!clip, clipTop: ct, word: word || null });
+    ST.hits.push({ x: x + _ox, y: y, w: w, h: h, fn: fn, clip: !!clip, clipTop: ct, clipBot: _clipBot, word: word || null });
   }
   function clockText() { return CBZ.clock ? CBZ.clock.text() : ""; }       // the game's one clock (core/daynight.js)
   function statusBar() {
+    if (WIDE) return;
     font(26, "700"); ctx.fillStyle = C.text; ctx.textAlign = "left"; ctx.textBaseline = "middle";
     ctx.fillText(clockText(), 40, 38);
     // signal + battery, drawn, no glyph fonts
@@ -328,15 +353,21 @@
     ctx.beginPath(); ctx.moveTo(50, 72); ctx.lineTo(34, 86); ctx.lineTo(50, 100); ctx.stroke();
     hit(0, 56, 120, 64, onBack || function () { goHome(); });
   }
+  // the right-hand column, for what is no list
+  function right(fn) { if (!WIDE) { fn(); return; } ctx.save(); ctx.translate(CW, 0); _ox = CW; try { fn(); } finally { ctx.restore(); _ox = 0; } }
   function homeBar() {
+    if (WIDE) {
+      ctx.fillStyle = "rgba(255,255,255,.75)"; rr(CW - 60, SHIFT + 498, 120, 7, 4); ctx.fill();
+      hit(CW - 66, SHIFT + 488, 132, 24, function () { if (ST.app === "home") close(); else goHome(); }); return;
+    }
     ctx.fillStyle = "rgba(255,255,255,.75)";
     rr(CW / 2 - 80, 990, 160, 9, 5); ctx.fill();
     hit(CW / 2 - 150, 970, 300, 54, function () { if (ST.app === "home") close(); else goHome(); });
   }
-  function goHome() { ST.app = "home"; ST.zSel = null; ST.cSel = null; ST.dirty = true; }
+  function goHome() { ST.app = "home"; ST.zSel = null; ST.cSel = null; ST.sSel = null; ST.dirty = true; }
   function setApp(a) {
     if (a === "social" && CBZ.hollerScreen) CBZ.hollerScreen.open(CBZ.holler && CBZ.holler.live().on ? "live" : "home");
-    ST.toast = null; ST.app = a; ST.scroll[a] = 0; ST.zSel = null; ST.cSel = null; ST.dirty = true;
+    ST.toast = null; ST.app = a; ST.scroll[a] = 0; ST.zSel = null; ST.cSel = null; ST.sSel = null; ST.dirty = true;
     const Ap = A(); if (Ap && Ap.markRead) Ap.markRead(a);
   }
   function showToast(msg, ok) {
@@ -508,6 +539,7 @@
     const Ap = A();
     const un = Ap ? Ap.unread() : { news: 0, calls: 0, social: 0 };
     const ownCams = Ap && Ap.camsOwnedCount ? Ap.camsOwnedCount() : 0;
+    ctx.save(); if (WIDE) ctx.translate(0, 110);
     font(94, "300"); ctx.fillStyle = C.text; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText(clockText(), CW / 2, 168);
     let d = 0; try { d = CBZ.worldDay ? CBZ.worldDay() | 0 : 0; } catch (e) {}
@@ -517,6 +549,7 @@
       font(21, "700"); ctx.fillStyle = "#7fe0a5";
       ctx.fillText("Cash " + Ap.fmtMoney(w.cash) + "  ·  Bank " + Ap.fmtMoney(w.bank), CW / 2, 274);
     }
+    ctx.restore();
     const tiles = [
       { id: "news", label: "News", col: "#b3261e", icon: iconNews, n: un.news },
       { id: "calls", label: "Calls", col: C.green, icon: iconCalls, n: un.calls },
@@ -527,13 +560,13 @@
       { id: "cams", label: "Cams", col: "#172636", icon: iconCams, n: ownCams },
       { id: "stocks", label: "Stocks", col: "#15333b", icon: function (x,y,s) {
         ctx.strokeStyle = "#65efba"; ctx.lineWidth = 8; ctx.beginPath();
-        ctx.moveTo(x+18,y+85); ctx.lineTo(x+46,y+55); ctx.lineTo(x+65,y+67); ctx.lineTo(x+s-18,y+28); ctx.stroke();
+        ctx.lineCap = ctx.lineJoin = "round"; ctx.moveTo(x+s*.16,y+s*.72); ctx.lineTo(x+s*.39,y+s*.47); ctx.lineTo(x+s*.55,y+s*.58); ctx.lineTo(x+s*.84,y+s*.25); ctx.stroke();
       }, n: 0 },
       { id: "rounds", label: "Rounds", col: "#6b4a14", icon: iconRounds, n: rounds().trouble },
     ];
-    const COLS = 3, S = 118, GAP = 34, x0 = (CW - S * COLS - GAP * (COLS - 1)) / 2, y0 = 320;
-    tiles.forEach(function (t, i) {
-      const x = x0 + (i % COLS) * (S + GAP), y = y0 + Math.floor(i / COLS) * (S + 58);
+    const COLS = 3, S = WIDE ? 108 : 118, GAP = 34, x0 = (CW - S * COLS - GAP * (COLS - 1)) / 2, y0 = WIDE ? SHIFT + 18 : 320, LINE = S + (WIDE ? 50 : 58);
+    right(function () { tiles.forEach(function (t, i) {
+      const x = x0 + (i % COLS) * (S + GAP), y = y0 + Math.floor(i / COLS) * LINE;
       ctx.fillStyle = t.col; rr(x, y, S, S, 28); ctx.fill();
       t.icon(x, y, S);
       font(24, "600"); ctx.fillStyle = C.text; ctx.textAlign = "center"; ctx.textBaseline = "top";
@@ -543,13 +576,28 @@
         if (t.id === "map") { if (CBZ.fullMap && CBZ.fullMap.open) { close(false); try { CBZ.fullMap.open(); } catch (e) {} } return; }
         setApp(t.id);
       });
-    });
+    }); });
   }
 
   // a scrolled list: rows draw themselves at y and return their height
   let _clipBot = BAR_Y;
+  // (on its side: the first row on the left, each of the others where there is more room; a row may say which: fn.col)
+  function listWide(app, topY, rows, bottomY) {
+    const top = [topY, WT], end = [Math.min(bottomY || WB, WB), WB], y = [topY + 8, WT + 8], at = [[], []], s = ST.scroll[app];
+    _clipTop = 0; _clipBot = 0;
+    rows.forEach(function (r, i) { const c = r.col != null ? r.col : !i || y[0] <= y[1] ? 0 : 1; at[c].push([r, y[c]]); y[c] += r(-1e5); });       // (its height, measured where nobody sees it)
+    for (const c of [0, 1]) {
+      _clipTop = top[c]; _clipBot = end[c]; _ox = c * CW;
+      ctx.save(); ctx.translate(_ox, 0); ctx.beginPath(); ctx.rect(0, top[c], CW, end[c] - top[c]); ctx.clip();
+      for (const q of at[c]) q[0](q[1] - s);
+      ctx.restore();
+    }
+    _ox = 0;
+    ST.maxScroll[app] = Math.max(0, y[0] - end[0] + 12, y[1] - end[1] + 12);
+  }
   function listIn(app, topY, rows, bottomY) {
     const prevClip = _clipTop, end = bottomY || BAR_Y;
+    if (WIDE) { listWide(app, topY, rows, bottomY); _clipTop = prevClip; _clipBot = BAR_Y; if (ST.scroll[app] > ST.maxScroll[app]) ST.scroll[app] = ST.maxScroll[app]; return; }
     _clipTop = topY; _clipBot = end;
     ctx.save();
     ctx.beginPath(); ctx.rect(0, topY, CW, end - topY); ctx.clip();
@@ -638,6 +686,7 @@
         });
       });
     }
+    const nLog = rows.length;
     rows.push(sectionTitle("Contacts"));
     if (!cs.length) rows.push(emptyRow("No one yet."));
     cs.forEach(function (c) {
@@ -653,6 +702,7 @@
         return h;
       });
     });
+    if (nLog) rows.forEach(function (r, i) { r.col = i < nLog ? 0 : 1; });
     list("calls", rows);
   }
 
@@ -660,7 +710,9 @@
      telephone, its canvas, its letters, its touch and its live picture. */
   const UI = {
     get ctx() { return ctx; }, font: font, rr: rr, lines: lines, hit: hit, VP: CAM_VP,
-    list: function (top, rows) { listIn("social", top, rows); }, scrollY: function () { return ST.scroll.social; }, scrollTo: function (y) { ST.scroll.social = y; ST.dirty = true; },
+    get wide() { return WIDE; }, right: right, T: WT, B: WB,
+    // cols(i): which column a row of a page on its side stands in
+    list: function (top, rows, cols) { if (cols) rows.forEach(function (r, i) { r.col = cols(i); }); listIn("social", top, rows, WIDE ? WB - 72 : 0); }, scrollY: function () { return ST.scroll.social; }, scrollTo: function (y) { ST.scroll.social = y; ST.dirty = true; },
     clock: function () { return ST.clock || 0; }, home: function () { goHome(); }, status: function () { statusBar(); }, feed: function (cam) { syncCamFeed(cam); },
   };
   /* ON A CALL, laid out like a real phone: who (name, title) and the timer
@@ -670,9 +722,10 @@
      the hang-up (and the hang-up's hit box, pushed last, won the tap). Now
      the answer band is a fixed window that ends well above the hang-up and
      the rows shrink to fit it. */
-  const CALL = { top: 400, bottom: 800, hang: 900, hangR: 46 };
+  const TALL = { top: 400, bottom: 800, hang: 900, hangR: 46 }, SIDE = { top: WT + 14, bottom: WB - 10, hang: SHIFT + 424, hangR: 46 };
   function drawCall(c) {
-    const Ap = A();
+    const Ap = A(), CALL = WIDE ? SIDE : TALL;
+    ctx.save(); if (WIDE) ctx.translate(0, -26);
     avatar(CW / 2, 196, 70, c.name, c.incoming ? C.green : "#2d6cdf");
     font(38, "800"); ctx.fillStyle = C.text; ctx.textAlign = "center"; ctx.textBaseline = "top";
     ctx.fillText(lines(c.name, CW - 60, 1)[0] || "", CW / 2, 284);
@@ -680,14 +733,15 @@
     if (c.role) ctx.fillText(lines(c.role, CW - 60, 1)[0] || "", CW / 2, 330);
     const s = Math.floor(c.since || 0);
     ctx.fillText(c.state === "done" ? "Call ended" : (Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60)), CW / 2, 364);
+    ctx.restore();
     const ch = c.choices || [];
     // MORE THAN FIVE ARE A LIST (names to choose from): it scrolls between the clock and the hang-up. It used to be three
     // names a page and a button "More names"
     const key = ch.length > 5 ? c.id + "|" + ch.length + "|" + ch[0].id : ""; if (key !== ST.callList) { ST.callList = key; ST.scroll.call = 0; }
-    if (key) listIn("call", CALL.top, ch.map(function (o) { return function (y) {
+    if (key) listIn("call", CALL.top, ch.map(function (o) { const row = function (y) {
       font(28, "700"); ctx.fillStyle = C.text; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(lines(o.label, CW - 110, 1)[0] || "", 56, y + 38);
-      ctx.fillStyle = C.line; ctx.fillRect(56, y + 75, CW - 112, 2); hit(40, y, CW - 80, 76, function () { Ap.choose(o.id); ST.dirty = true; }, true); return 76; }; }), CALL.bottom);
-    else if (ch.length) {
+      ctx.fillStyle = C.line; ctx.fillRect(56, y + 75, CW - 112, 2); hit(40, y, CW - 80, 76, function () { Ap.choose(o.id); ST.dirty = true; }, true); return 76; }; row.col = 1; return row; }), CALL.bottom);
+    else if (ch.length) right(function () {
       const GAP = 16, band = CALL.bottom - CALL.top;
       const bh = Math.min(80, Math.floor((band - GAP * (ch.length - 1)) / ch.length));
       let y = CALL.top + Math.max(0, Math.floor((band - (bh * ch.length + GAP * (ch.length - 1))) / 2));
@@ -699,7 +753,7 @@
         hit(48, yy, CW - 96, bh, function () { Ap.choose(o.id); ST.dirty = true; });
         y += bh + GAP;
       });
-    }
+    });
     // hang up, alone at the bottom
     ctx.fillStyle = C.red; ctx.beginPath(); ctx.arc(CW / 2, CALL.hang, CALL.hangR, 0, Math.PI * 2); ctx.fill();
     ctx.save(); ctx.translate(CW / 2, CALL.hang); ctx.rotate(Math.PI * 0.75);
@@ -709,6 +763,7 @@
   }
   function drawIncoming(r) {
     const Ap = A();
+    ctx.save(); if (WIDE) ctx.translate(0, -56);
     const pulse = 0.5 + 0.5 * Math.sin((ST.clock || 0) * 6);
     ctx.fillStyle = "rgba(51,196,107," + (0.15 + 0.2 * pulse).toFixed(3) + ")";
     ctx.beginPath(); ctx.arc(CW / 2, 300, 120 + 10 * pulse, 0, Math.PI * 2); ctx.fill();
@@ -717,16 +772,20 @@
     lines(r.name, CW - 60, 2).forEach(function (l, i) { ctx.fillText(l, CW / 2, 430 + i * 46); });
     font(26, "500"); ctx.fillStyle = C.dim;
     if (r.role) ctx.fillText(lines(r.role, CW - 60, 1)[0] || "", CW / 2, 530);
+    ctx.restore();
     // decline (left), answer (right)
+    const by = WIDE ? SHIFT + 256 : 860;
     const btn = function (x, col, ang, fn) {
-      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, 860, 52, 0, Math.PI * 2); ctx.fill();
-      ctx.save(); ctx.translate(x, 860); ctx.rotate(ang);
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, by, 52, 0, Math.PI * 2); ctx.fill();
+      ctx.save(); ctx.translate(x, by); ctx.rotate(ang);
       ctx.fillStyle = "#fff"; rr(-28, -6, 56, 12, 5); ctx.fill(); rr(-30, -6, 13, 19, 5); ctx.fill(); rr(17, -6, 13, 19, 5); ctx.fill();
       ctx.restore();
-      hit(x - 70, 790, 140, 140, fn);
+      hit(x - 70, by - 70, 140, 140, fn);
     };
-    btn(140, C.red, Math.PI * 0.75, function () { Ap.decline(); ST.dirty = true; });
-    btn(CW - 140, C.green, -0.6, function () { Ap.answer(); ST.dirty = true; });
+    right(function () {
+      btn(140, C.red, Math.PI * 0.75, function () { Ap.decline(); ST.dirty = true; });
+      btn(CW - 140, C.green, -0.6, function () { Ap.answer(); ST.dirty = true; });
+    });
   }
 
   // ---- ZILLOW & CARVANA SHARED UI HELPERS ----
@@ -1109,66 +1168,76 @@
     { id: "all", label: "All" }, { id: "land", label: "Land" }, { id: "hangars", label: "Hangars" },
     { id: "homes", label: "Homes" }, { id: "biz", label: "Biz" }, { id: "owned", label: "Mine" },
   ];
-  function drawStocks() {
-    header("Stocks");
-    const market = CBZ.stocks, rows = [];
-    const tape = market && market.tape ? market.tape() : [];
-    // Keep row positions stable during taps. Show the local CEOs first.
-    tape.sort((a,b)=>Number(/^CO[0-9]+$/.test(b.sym))-Number(/^CO[0-9]+$/.test(a.sym)));
-    function label(str,x,y,size,color,width) {
-      ctx.textAlign = "left"; ctx.textBaseline = "middle"; font(size,"600");
-      ctx.fillStyle = color; ctx.fillText(str,x,y,width);
+  /* STOCKS. What you have and how it went; what the market did, a line each; one company with its day as a curve, what
+     you hold of it, and Buy and Sell with the money on the button. (It was a wall of cards of 248 px, eight numbers each,
+     and a Buy and a Sell on every one of them.) */
+  const UP = "#35d07f", DOWN = "#ff5d57", COIN = ["#3d6bff", "#e0662f", "#8a56e2", "#1f9a87", "#c93a6a", "#b8892a", "#3f8fc4", "#5b7a36"];
+  const usd = function (n, c) { return "$" + (Math.abs(n) < (c ? 1000 : 100) ? n.toFixed(2) : Math.round(n).toLocaleString("en-US")); };
+  const pct = function (v) { return (v > 0 ? "+" : v < 0 ? "\u2212" : "") + Math.abs(v).toFixed(2) + "%"; };
+  function txt(str, x, y, size, color, al, w, max) { ctx.textAlign = al || "left"; ctx.textBaseline = "alphabetic"; font(size, w || "600"); ctx.fillStyle = color; if (max) { let q = String(str); if (ctx.measureText(q).width > max) { while (q.length > 2 && ctx.measureText(q + "\u2026").width > max) q = q.slice(0, -1); q = q.trimEnd() + "\u2026"; } str = q; } ctx.fillText(str, x, y); }
+  // a day's line: `deep` with its ground under it and where it opened
+  function curve(a, x, y, w, h, col, deep) {
+    const lo = Math.min.apply(null, a), hi = Math.max.apply(null, a), span = hi - lo, n = a.length, X = function (i) { return n > 1 ? x + w * i / (n - 1) : x; }, Y = function (v) { return span > 1e-9 ? y + h - h * (v - lo) / span : y + h / 2; };
+    const path = function () { ctx.beginPath(); if (n < 2) { ctx.moveTo(x, Y(a[0])); ctx.lineTo(x + w, Y(a[0])); } else for (let i = 0; i < n; i++) ctx.lineTo(X(i), Y(a[i])); };
+    if (deep) {
+      path(); ctx.lineTo(x + w, y + h + 26); ctx.lineTo(x, y + h + 26); ctx.closePath(); const gr = ctx.createLinearGradient(0, y, 0, y + h + 26); gr.addColorStop(0, col + "55"); gr.addColorStop(1, col + "00"); ctx.fillStyle = gr; ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,.22)"; ctx.lineWidth = 2; if (ctx.setLineDash) ctx.setLineDash([2, 9]); ctx.beginPath(); ctx.moveTo(x, Y(a[0])); ctx.lineTo(x + w, Y(a[0])); ctx.stroke(); if (ctx.setLineDash) ctx.setLineDash([]);
     }
-    const green = "#65efba", red = "#ff8085", muted = "#a7b7c4";
-    label("Portfolio  $" + Math.round(market ? market.portfolioValue() : 0).toLocaleString(),24,138,24,green,245);
-    label("Cash  $"+Math.floor(g.cash || 0).toLocaleString(),292,138,19,muted,200);
-    const qty=ST.tradeQty;
-    [1,10,100].forEach(function(count,i) {
-      const x=20+86*i;
-      ctx.fillStyle=qty===count ? "#146955" : "#243446";
-      rr(x,166,78,40,10); ctx.fill();
-      label("×"+count,x+15,186,20,C.text,60);
-      hit(x,166,78,40,function(){ ST.tradeQty=count; ST.dirty=true; });
-    });
-    label("0.5% fee per trade",292,186,19,muted,200);
-    if (ST.toast && ST.clock < ST.toastUntil)
-      label(ST.toast,24,231,18,ST.toastOk ? green : red,464);
-    else label("Change over chart period",24,231,18,muted,464);
-    if (!tape.length) rows.push(emptyRow("Waiting for opening quotes"));
-    for (const q of tape) rows.push(function(y) {
-      const h = 248;
-      if (y+h < 248 || y > BAR_Y) return h;
-      const pos = market.position(q.sym), col = q.change < 0 ? red : green;
-      ctx.fillStyle = "#182532"; rr(16,y,CW-32,h-12,18); ctx.fill();
-      label(q.sym+"   $"+q.price.toFixed(2),32,y+32,27,C.text,280);
-      label((q.change > 0 ? "+" : "")+q.change.toFixed(2)+"%",336,y+32,23,col,140);
-      label(q.name,32,y+69,20,C.text,272);
-      label(q.ceo ? "CEO  "+q.ceo : "Public company",32,y+97,18,muted,272);
-      label(pos.qty.toLocaleString()+" shares  ·  P/L $"+Math.round(pos.pnl).toLocaleString(),32,y+126,18,muted,430);
-      if (q.event) label(q.event.reason+"  "+(q.event.pct>0?"+":"")+q.event.pct+"%",32,y+151,18,q.event.pct<0?red:green,440);
-      const a=q.history, lo=Math.min(...a), span=Math.max(...a)-lo;
-      ctx.beginPath(); ctx.strokeStyle=col; ctx.lineWidth=3;
-      for (let i=0;i<Math.max(2,a.length);i++) {
-        const v=span ? (a[i]-lo)/span : 0.5;
-        ctx.lineTo(318+150*i/Math.max(1,a.length-1),y+104-v*44);
-      }
-      ctx.stroke();
-      ["buy","sell"].forEach(function(side,i) {
-        const x=32+i*224, disabled=i && pos.qty<qty;
-        ctx.fillStyle=disabled ? "#263443" : i ? "#733944" : "#13664f";
-        rr(x,y+174,210,48,12); ctx.fill();
-        label((i ? "Sell " : "Buy ")+qty,x+64,y+198,21,disabled ? muted : C.text,140);
-        if (!disabled) hit(x,y+174,210,48,function() {
-          const r=market[side](q.sym,qty);
-          showToast(r.ok ? (i ? "Sold " : "Bought ")+qty+" "+q.sym+" at $"+r.price.toFixed(2) : r.reason==="cash" ? "Not enough cash" : "Trade failed · "+r.reason,r.ok);
-        },true);
-      });
-      return h;
-    });
-    listIn("stocks",248,rows);
+    ctx.strokeStyle = col; ctx.lineWidth = deep ? 4.5 : 3; ctx.lineJoin = ctx.lineCap = "round"; path(); ctx.stroke();
+    if (deep) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x + w, Y(a[n - 1]), 7, 0, Math.PI * 2); ctx.fill(); }
+  }
+  function coin(q, x, y, r) { let k = 0; for (let i = 0; i < q.sym.length; i++) k = (k * 31 + q.sym.charCodeAt(i)) >>> 0; ctx.fillStyle = COIN[k % COIN.length]; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); txt(String(q.name || q.sym).replace(/^the\s+/i, "").charAt(0).toUpperCase(), x, y + r * 0.36, r, "#fff", "center", "800"); }
+  function quoteRow(q, pos) {
+    return function (y) {
+      const h = 88, col = q.change < 0 ? DOWN : UP; if (y + h < _clipTop - 12 || y > _clipBot + 14) return h;
+      coin(q, 52, y + h / 2, 25); txt(q.name, 92, y + 40, 25, C.text, "left", "700", 206); txt(pos.qty ? pos.qty.toLocaleString("en-US") + (pos.qty === 1 ? " share" : " shares") : q.ceo || q.sym, 92, y + 67, 20, C.dim, "left", "500", 206);
+      curve(q.history, 312, y + 32, 64, 24, col); txt(usd(q.price, 1), CW - 28, y + 40, 25, C.text, "right", "700"); txt(pct(q.change), CW - 28, y + 67, 21, col, "right", "700");
+      ctx.fillStyle = C.line; ctx.fillRect(92, y + h - 1, CW - 120, 2);
+      hit(0, y, CW, h, function () { ST.sSel = q.sym; ST.scroll.stocks = 0; ST.dirty = true; }, true, q.name); return h;
+    };
+  }
+  function drawStocks() {
+    const M = CBZ.stocks, tape = M && M.tape ? M.tape() : [], one = ST.sSel ? tape.filter(function (q) { return q.sym === ST.sSel; })[0] : null, cash = g.cash || 0;
+    tape.sort(function (a, b) { return Number(/^CO[0-9]+$/.test(b.sym)) - Number(/^CO[0-9]+$/.test(a.sym)); });      // (the firms of this town first; the order holds under the finger)
+    if (one) { drawStock(M, one, cash); return; } ST.sSel = null;
+    header("Stocks"); if (!tape.length) { list("stocks", [emptyRow("The market is closed.")]); return; }
+    const P = {}; tape.forEach(function (q) { P[q.sym] = M.position(q.sym); }); const mine = tape.filter(function (q) { return P[q.sym].qty > 0; }), rest = tape.filter(function (q) { return !P[q.sym].qty; });
+    // what he has, hour by hour; without a share, the market itself, a hundred at the open
+    const n = Math.max.apply(null, (mine.length ? mine : tape).map(function (q) { return q.history.length; })), sum = [];
+    for (let i = 0; i < n; i++) { let v = 0; (mine.length ? mine : tape).forEach(function (q) { const a = q.history, p = a[Math.max(0, a.length - n + i)]; v += mine.length ? p * P[q.sym].qty : 100 * p / a[0] / tape.length; }); sum.push(v); }
+    const now = sum[n - 1], ch = 100 * (now / sum[0] - 1), col = ch < 0 ? DOWN : UP, rows = [function (y) {
+      txt(mine.length ? usd(now) : "Market", 28, y + 52, mine.length ? 52 : 40, C.text, "left", "800"); txt(pct(ch), CW - 28, y + 50, 28, col, "right", "800");
+      txt(mine.length ? "in shares" : "all companies", 28, y + 84, 21, C.dim, "left", "500"); txt(usd(cash) + " cash", CW - 28, y + 84, 21, C.dim, "right", "600");
+      curve(sum, 28, y + 116, CW - 64, WIDE ? 150 : 130, col, true); return WIDE ? 312 : 292;
+    }];
+    const add = function (r, c) { r.col = c; rows.push(r); };
+    if (mine.length) { add(sectionTitle("Yours"), 0); mine.forEach(function (q) { add(quoteRow(q, P[q.sym]), 0); }); }
+    if (rest.length) { add(sectionTitle("Market"), 1); rest.forEach(function (q) { add(quoteRow(q, P[q.sym]), 1); }); } else rows.forEach(function (r) { r.col = undefined; });
+    list("stocks", rows);
+  }
+  function drawStock(M, q, cash) {
+    header(q.sym, function () { ST.sSel = null; ST.scroll.stocks = 0; ST.dirty = true; });
+    const pos = M.position(q.sym), col = q.change < 0 ? DOWN : UP, FEE = 1.005, can = Math.floor(cash / (q.price * FEE)), n = ST.tradeQty === "max" ? 0 : ST.tradeQty, nb = n || can, ns = n ? Math.min(n, pos.qty) : pos.qty;
+    const done = function (r, w) { showToast(r.ok ? w : r.reason === "cash" ? "Not enough cash." : "It did not go through.", r.ok); };
+    list("stocks", [function (y) {
+      txt(q.name, 28, y + 36, 27, C.dim, "left", "700", CW - 56); txt(usd(q.price, 1), 28, y + 96, 56, C.text, "left", "800"); txt(pct(q.change), CW - 28, y + 92, 30, col, "right", "800");
+      curve(q.history, 28, y + 132, CW - 64, 180, col, true); let h = 366;
+      if (q.event) { txt(q.event.reason, 28, y + h, 23, C.text, "left", "600", CW - 180); txt(pct(q.event.pct), CW - 28, y + h, 23, q.event.pct < 0 ? DOWN : UP, "right", "700"); h += 34; }
+      if (q.ceo) { txt("Run by", 28, y + h, 22, C.dim, "left", "500"); txt(q.ceo, CW - 28, y + h, 23, C.text, "right", "600", 300); h += 34; }
+      return h - 4;
+    }, function (y) {
+      let h = 14; h += drawToastBanner(y + h);
+      const line = function (a, b, c) { txt(a, 28, y + h + 26, 23, C.dim, "left", "500"); txt(b, CW - 28, y + h + 26, 25, c || C.text, "right", "700"); h += 42; };
+      line("Your shares", pos.qty.toLocaleString("en-US")); if (pos.qty) { line("Worth", usd(pos.value)); line("Profit", (pos.pnl < 0 ? "\u2212" : "+") + usd(Math.abs(pos.pnl)), pos.pnl < 0 ? DOWN : UP); } line("Cash", usd(cash)); h += 10;
+      const Q = [1, 10, 100, "max"], w = (CW - 48 - 30) / 4;
+      Q.forEach(function (k, i) { const x = 24 + i * (w + 10), on = ST.tradeQty === k; ctx.fillStyle = on ? "#eef2f7" : "rgba(255,255,255,.09)"; rr(x, y + h, w, 52, 26); ctx.fill(); txt(k === "max" ? "Max" : k, x + w / 2, y + h + 35, 24, on ? "#10151d" : C.text, "center", "700"); hit(x, y + h, w, 52, function () { ST.tradeQty = k; ST.dirty = true; }, true, String(k)); }); h += 70;
+      const bw = (CW - 60) / 2, go = function (x, word, m, c, on, fn) { ctx.fillStyle = on ? c : "rgba(255,255,255,.06)"; rr(x, y + h, bw, 84, 22); ctx.fill(); txt(word + (m ? " " + m.toLocaleString("en-US") : ""), x + bw / 2, y + h + 37, 27, on ? "#fff" : C.dim, "center", "800"); txt(m ? usd(m * q.price * (word === "Buy" ? FEE : 2 - FEE)) : word === "Buy" ? "No cash" : "None held", x + bw / 2, y + h + 66, 20, on ? "rgba(255,255,255,.82)" : C.dim, "center", "600"); if (on) hit(x, y + h, bw, 84, fn, true, word); };
+      go(24, "Buy", nb, "#1f9d55", nb > 0 && nb <= can, function () { done(M.buy(q.sym, nb), "Bought " + nb.toLocaleString("en-US") + " for " + usd(nb * q.price * FEE) + "."); });
+      go(36 + bw, "Sell", ns, "#d0423c", ns > 0, function () { done(M.sell(q.sym, ns), "Sold " + ns.toLocaleString("en-US") + " for " + usd(ns * q.price * (2 - FEE)) + "."); });
+      return h + 104;
+    }]);
   }
 
-  let nearestX, nearestZ;
   function drawZillow() {
     const Ap = A();
     const fmt = (Ap && Ap.fmtMoney) || function (n) { return "$" + Math.round(n || 0); };
@@ -1190,7 +1259,7 @@
         h += drawToastBanner(y + h);
         // Hero listing photo with crisp rounded corners & overlaid status pills
         const heroY = y + h, heroH = 256;
-        if (heroY + heroH >= 150 && heroY <= BAR_Y + 20) {
+        if (heroY + heroH >= _clipTop && heroY <= _clipBot + 20) {
           drawThumbBox(24, heroY, CW - 48, heroH, 18, propertyPhoto(item), item.photoFallback, item.badge, true);
         }
         let px = 38;
@@ -1208,7 +1277,10 @@
         ctx.fillText(item.owned ? "Owned · Value " + fmt(item.price) : fmt(item.price), 24, y + h); h += 46;
         font(22, "500"); ctx.fillStyle = "#cfd8e6";
         lines(item.blurb, CW - 48, 4).forEach(function (l) { ctx.fillText(l, 24, y + h); h += 30; });
-        h += 14;
+        return h;
+      });
+      rows.push(function (y) {
+        let h = 14;
         if (!item.owned && item.canBuy) {
           h += drawActionBtn(y + h, "Buy Cash  " + fmt(item.price), "#1f9d55", "#fff", function () {
             const r = Ap.zillowBuy(item.id);
@@ -1300,7 +1372,7 @@
       rows.push(function (y) {
         const h = 124;
         // Skip offscreen rows so we never churn the 10-slot LRU thumbnail cache
-        if (y + h < 244 || y > BAR_Y + 14) return h;
+        if (y + h < _clipTop - 12 || y > _clipBot + 14) return h;
         ctx.fillStyle = "rgba(255,255,255,.055)"; rr(18, y + 6, CW - 36, h - 12, 16); ctx.fill();
         ctx.strokeStyle = it.owned ? "rgba(43,182,115,.45)" : "rgba(255,255,255,.08)";
         ctx.lineWidth = 2; rr(18, y + 6, CW - 36, h - 12, 16); ctx.stroke();
@@ -1361,7 +1433,7 @@
         h += drawToastBanner(y + h);
         // Hero studio vehicle photo with crisp rounded corners & overlaid pills
         const heroY = y + h, heroH = 256;
-        if (heroY + heroH >= 150 && heroY <= BAR_Y + 20) {
+        if (heroY + heroH >= _clipTop && heroY <= _clipBot + 20) {
           drawThumbBox(24, heroY, CW - 48, heroH, 18, item.photo, item.photoFallback, item.badge, true);
         }
         const bw = drawPill(38, heroY + heroH - 40, item.badge, badgeColor(item.badge));
@@ -1384,8 +1456,10 @@
           ? "Fly or park in ANY owned Hangar — it saves and stays permanently."
           : "Driven to the street near you or to your drive. Park it in a Garage or on your drive to keep it.";
         lines(tip, CW - 76, 2).forEach(function (l, i) { ctx.fillText(l, 38, y + h + 14 + i * 24); });
-        h += 88;
-
+        return h + 88;
+      });
+      rows.push(function (y) {
+        let h = 0;
         if (item.kind === "boat") {
           h += drawActionBtn(y + h, (item.owned ? "Locate At Berth" : "Buy & Berth at Marina  " + fmt(item.price)), "#00a8c6", "#fff", function () {
             const r = Ap.carvanaBuy(item.id, "here");
@@ -1437,7 +1511,7 @@
       rows.push(function (y) {
         const h = 120;
         // Skip offscreen rows so we never churn the 10-slot LRU thumbnail cache
-        if (y + h < 244 || y > BAR_Y + 14) return h;
+        if (y + h < _clipTop - 12 || y > _clipBot + 14) return h;
         ctx.fillStyle = "rgba(255,255,255,.055)"; rr(18, y + 6, CW - 36, h - 12, 16); ctx.fill();
         ctx.strokeStyle = it.owned ? "rgba(0,168,198,.45)" : "rgba(255,255,255,.08)";
         ctx.lineWidth = 2; rr(18, y + 6, CW - 36, h - 12, 16); ctx.stroke();
@@ -1600,7 +1674,7 @@
       }
     });
 
-    if (ST.toast) {
+    if (ST.toast && !WIDE) {
       ctx.fillStyle = ST.toastOk ? "#15472d" : "#5c1c1c";
       rr(24, 558, CW - 48, 34, 10); ctx.fill();
       font(18, "700"); ctx.fillStyle = "#ffffff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
@@ -1653,6 +1727,7 @@
         return h;
       };
     });
+    if (WIDE) { if (ST.toast) rows.unshift(function (y) { return drawToastBanner(y + 4) + 4; }); rows.forEach(function (r) { r.col = 1; }); }
     listIn("cams", listTop, rows);
   }
 
@@ -1664,12 +1739,12 @@
     lastClock = clockText();
     const gr = ctx.createLinearGradient(0, 0, 0, CH);
     gr.addColorStop(0, C.bg1); gr.addColorStop(1, C.bg0);
-    ctx.fillStyle = gr; ctx.fillRect(0, 0, CW, CH);
+    ctx.fillStyle = gr; ctx.fillRect(0, 0, CH, CH);
+    if (WIDE) ctx.translate(0, -SHIFT);
     statusBar();
     const Ap = A();
     const conv = Ap ? Ap.conv() : null;
     const ring = Ap ? Ap.ringing() : null;
-    const on = conv ? "call" : ring ? "ring" : ST.app; if (ST.shows !== on) { ST.shows = on; ST.pan = conv || ring ? 1 : 0; }      // (a new page from its top, a call from its answers)
     if (!conv) ST.callList = "";
     if (conv) { syncCamFeed(null); drawCall(conv); }
     else if (ring) { syncCamFeed(null); drawIncoming(ring); }
@@ -1683,6 +1758,10 @@
     else if (ST.app === "cams") drawCams();
     else { syncCamFeed(null); drawHome(); }
     homeBar();
+    // the corners of the glass are round like the case's
+    if (ctx.setTransform) ctx.setTransform(cvScale, 0, 0, cvScale, 0, 0);
+    const gw = WIDE ? CH : CW, gh = WIDE ? CW : CH, R = 46; ctx.fillStyle = "#0b0c0f";
+    for (const c of [[0, 0, 1, 1], [gw, 0, -1, 1], [0, gh, 1, -1], [gw, gh, -1, -1]]) { ctx.beginPath(); ctx.moveTo(c[0], c[1]); ctx.lineTo(c[0] + c[2] * R, c[1]); ctx.quadraticCurveTo(c[0] + c[2] * R * 0.2, c[1] + c[3] * R * 0.2, c[0], c[1] + c[3] * R); ctx.closePath(); ctx.fill(); }
     tex.needsUpdate = true;
     ST.dirty = false; ST.paintT = 0;
   }
@@ -1707,7 +1786,9 @@
   function layout() {
     const cam = CBZ.camera;
     const fov = (cam && cam.fov) || 62, aspect = (cam && cam.aspect) || 1.6;
-    const d = 0.5;
+    /* (before the near plane, wherever that is. In the air the camera's near plane is at 4 m, systems/camera.js, and a
+       handset half a metre off was cut away whole: the phone was out, the HUD had stood down for it, and there was no phone) */
+    const d = Math.max(0.5, ((cam && cam.near) || 0) * 1.25);
     const halfH = d * Math.tan(fov * Math.PI / 360), halfW = halfH * aspect;
     // vertical window, as fractions of the view from the top: a margin under
     // the top edge, and the bottom a little clear of the hotbar
@@ -1715,25 +1796,18 @@
     const up = aspect < 0.75, sf = insets(), ih = (typeof innerHeight === "number" && innerHeight) || 720;
     const topMin = Math.max(0.04, sf && sf.top ? (sf.top + 6) / ih : 0), botMax = Math.min(0.97, barTop - 0.015);
     let hf = Math.min(up ? 0.90 : 0.80, botMax - topMin);
-    /* A PHONE HELD ON ITS SIDE has 330 px of height, and a whole handset in it was 125 px wide: letters of six pixels. Nobody
-       reads that. It is held closer there, as one holds a letter: its glass 232 px wide and more than a screen high, and a
-       finger pushes it up and down (move). A call opens on its answers. */
-    const flat = !!CBZ.touchMode && aspect > 1.15 && ih < 480;
-    if (flat) hf = Math.max(hf, 232 * BODY.h / GLASS.w / ih);
+    setWide(!!CBZ.touchMode && aspect > 1.15 && ih < 500);
+    if (WIDE) {                                      // turned: BODY.w is its height
+      const top = Math.max(0.03, topMin - 0.01); hf = Math.min(botMax - top, 1.8 * halfW * BODY.w / BODY.h / (2 * halfH));
+      const s = 2 * halfH * hf / BODY.w / (1 + halfH * hf * BODY.d / BODY.w / d); return { x: 0, y: halfH * (1 - 2 * (top + (botMax - top) / 2)), z: -d, s: s, w: s * BODY.w, h: s * BODY.h, halfW: halfW, halfH: halfH };
+    }
     let H = 2 * halfH * hf;
     const Wd = H * BODY.w / BODY.h;
     if (Wd > 2 * halfW * 0.86) { H = 2 * halfW * 0.86 * BODY.h / BODY.w; hf = H / (2 * halfH); }
     const w = H * BODY.w / BODY.h;
     const x = aspect > 1.15 ? Math.min(halfW * 0.42, halfW - w * 0.62) : 0;
-    const cf = flat ? (topMin + hf / 2) * (1 - ST.pan) + (0.985 - hf / 2) * ST.pan : Math.max(topMin + hf / 2, Math.min(0.515, botMax - hf / 2));          // centre, fraction from the top
-    return { x: x, y: halfH * (1 - 2 * cf), z: -d, s: H / BODY.h, w: w, h: H, halfW: halfW, halfH: halfH, over: flat ? Math.max(1, (hf - 0.985 + topMin) * ih) : 0, px: flat ? 232 / CW : 0 };
-  }
-  // the finger's way on a handset higher than the screen: up, the handset goes first and then what is on it; down, the other way round
-  function push(dy) {
-    const L = layout(); if (!(L.over > 0)) return false; let up = -dy; const a = ST.callList ? "call" : ST.app, has = a in ST.scroll;
-    if (up > 0) { const k = Math.min(up, (1 - ST.pan) * L.over); ST.pan += k / L.over; up -= k; if (up > 0) scrollBy(up / L.px); }
-    else if (up < 0) { const s0 = has ? ST.scroll[a] * L.px : 0, k = Math.min(-up, s0); if (k > 0) scrollBy(-k / L.px); ST.pan = Math.max(0, ST.pan - (-up - k) / L.over); }
-    return true;
+    const cf = Math.max(topMin + hf / 2, Math.min(0.515, botMax - hf / 2));          // centre, fraction from the top
+    return { x: x, y: halfH * (1 - 2 * cf), z: -d, s: H / BODY.h, w: w, h: H, halfW: halfW, halfH: halfH };
   }
   /* WHERE THE HANDSET IS ON SCREEN, in client pixels (the whole body, not just
      the glass). speech.js puts the voice on the line beside it, and the frame
@@ -1744,7 +1818,8 @@
     const L = layout(), cr = canvasRect();
     const fx = function (x) { return cr.left + (0.5 + x / (2 * L.halfW)) * cr.width; };
     const fy = function (y) { return cr.top + (0.5 - y / (2 * L.halfH)) * cr.height; };
-    return { left: fx(L.x - L.w / 2), right: fx(L.x + L.w / 2), top: fy(L.y + L.h / 2), bottom: fy(L.y - L.h / 2) };
+    const w = WIDE ? L.h : L.w, h = WIDE ? L.w : L.h;
+    return { left: fx(L.x - w / 2), right: fx(L.x + w / 2), top: fy(L.y + h / 2), bottom: fy(L.y - h / 2) };
   }
   CBZ.phoneScreenRect = function () { return ST.open ? RECT : null; };
 
@@ -1760,7 +1835,7 @@
      moment it is put away. Taps then reach the glass first (this file's
      capture listeners), and only off the glass the world. */
   // (and the lines of words: who shot whom, what you picked up, the way arrow, the cargo bar were drawn across the call)
-  const HUD_SEL = "#tbtns > *, #tveh > *, #tstick, #interact, #survVerbs, #hotbar, .tpill, #cRadar, #minimap, #hudPauseBtn, #cTopRight, #cObj, #cityKillFeed, #pickupFeed, #waypointGuide, #cityGigBar, #cityLauncherHud, #citySwimPrompt, #snowboard-hud, #cCluster, #liftPanel, .dz-btn, .hm-verb";
+  const HUD_SEL = "#tbtns > *, #tveh > canvas, #tveh .tvbtn, #tstick, #interact, #survVerbs, #hotbar, .tpill, #cRadar, #minimap, #hudPauseBtn, #cTopRight, #cObj, #cityKillFeed, #pickupFeed, #waypointGuide, #cityGigBar, #cityLauncherHud, #citySwimPrompt, #cityFlightHud, #snowboard-hud, #cCluster, #liftPanel, .dz-btn, .hm-verb";
   let covered = [], coverT = 0, styled = false;
   function coverStyle() {
     if (styled || !document.head || !document.createElement) return;
@@ -1795,7 +1870,7 @@
   function seatView() {
     const v = view(), L = layout();
     v.position.set(L.x, L.y, L.z);
-    v.rotation.set(-0.05, L.x > 0 ? -0.07 : 0, 0);
+    v.rotation.set(WIDE ? -0.012 : -0.05, L.x > 0 ? -0.07 : 0, WIDE ? Math.PI / 2 : 0);
     v.scale.setScalar(L.s);
     return L;
   }
@@ -1861,7 +1936,7 @@
     VIEW.updateMatrixWorld(true);
     ray.setFromCamera(_ndc, CBZ.camera);
     const gl = ray.intersectObject(VIEW.userData.glass, false);
-    if (gl.length && gl[0].uv) return { u: gl[0].uv.x, v: gl[0].uv.y, px: gl[0].uv.x * CW, py: (1 - gl[0].uv.y) * CH };
+    if (gl.length && gl[0].uv) return { u: gl[0].uv.x, v: gl[0].uv.y, px: gl[0].uv.x * (WIDE ? CH : CW), py: (1 - gl[0].uv.y) * (WIDE ? CW : CH) };
     const bd = ray.intersectObject(VIEW.userData.body, false);
     return bd.length ? { body: true } : null;
   }
@@ -1870,11 +1945,11 @@
      out where the finger came down): the nearest button within that means it. */
   const FINGER = 13;                               // CSS pixels
   function tapAt(px, py, near) {
-    ST.taps++;
+    ST.taps++; if (WIDE) py += SHIFT;               // (the page's own coordinates)
     let q = null, qd = near > 0 ? near : -1;
     for (let i = ST.hits.length - 1; i >= 0; i--) {
       const h = ST.hits[i];
-      if (h.clip && (py < (h.clipTop || HEAD_Y) || py > BAR_Y)) continue;
+      if (h.clip && (py < (h.clipTop || HEAD_Y) || py > h.clipBot)) continue;
       const d = Math.hypot(Math.max(h.x - px, 0, px - h.x - h.w), Math.max(h.y - py, 0, py - h.y - h.h));
       if (d === 0) { q = h; break; }
       if (d < qd) { qd = d; q = h; }
@@ -1907,8 +1982,6 @@
     const D = ST.drag;
     if (!D || D.id !== id) return false;
     D.moved = Math.max(D.moved, Math.hypot(cx - D.x, cy - D.y));
-    const dy = cy - (D.cy == null ? D.y : D.cy); D.cy = cy;
-    if (push(dy)) return true;
     const p = pick(cx, cy);
     if (p && p.py != null && D.last != null) { scrollBy(D.last - p.py); D.last = p.py; }
     return true;
@@ -1919,7 +1992,7 @@
     ST.drag = null;
     if (D.moved < 12 && D.py != null) {
       const p = pick(cx, cy);
-      if (p && p.px != null) { const r = CBZ.touchMode ? RECT || screenRect() : null; tapAt(p.px, p.py, r && r.right > r.left ? FINGER * CW / ((r.right - r.left) * GLASS.w / BODY.w) : 0); }
+      if (p && p.px != null) { const r = CBZ.touchMode ? RECT || screenRect() : null; tapAt(p.px, p.py, r && r.right > r.left ? FINGER * CW / ((WIDE ? r.bottom - r.top : r.right - r.left) * GLASS.w / BODY.w) : 0); }
     }
     return true;
   }
@@ -1983,6 +2056,7 @@
         else if (Ap && Ap.conv() && Ap.conv().state === "talk") { Ap.hangup(); paint(); }
         else if (ST.app === "zillow" && ST.zSel) { ST.zSel = null; paint(); }
         else if (ST.app === "carvana" && ST.cSel) { ST.cSel = null; paint(); }
+        else if (ST.app === "stocks" && ST.sSel) { ST.sSel = null; paint(); }
         else if (ST.app === "social" && CBZ.hollerScreen && CBZ.hollerScreen.back()) paint();
         else if (ST.app !== "home") { goHome(); paint(); }
         else close();
@@ -2069,14 +2143,14 @@
   CBZ.phoneAudit = function () {
     return {
       open: ST.open, app: ST.app, hits: ST.hits.length, opens: ST.opens, taps: ST.taps,
-      view: !!(VIEW && VIEW.visible), rect: RECT, covered: covered.length, fp: ST.fpFrame >= ST.frame - 2, canvas: cv ? CW + "x" + CH : null,
+      view: !!(VIEW && VIEW.visible), rect: RECT, covered: covered.length, fp: ST.fpFrame >= ST.frame - 2, wide: WIDE, canvas: cv ? (WIDE ? CH + "x" + CW : CW + "x" + CH) : null,
       thumbs: thumbCache.size, thumbMax: THUMB_MAX,
       chip: CBZ.cityPhoneChip(), apps: A() ? A().audit() : null,
     };
   };
   // tests: tap a canvas pixel directly, read the hit list, set tab/sort
   CBZ._phoneTap = function (px, py) { if (ST.open) { paint(); return tapAt(px, py); } return false; };
-  CBZ._phoneHits = function () { return ST.hits.map(function (h) { return { x: h.x, y: h.y, w: h.w, h: h.h, word: h.word }; }); };
+  CBZ._phoneHits = function () { return ST.hits.map(function (h) { return { x: h.x, y: h.y - (WIDE ? SHIFT : 0), w: h.w, h: h.h, word: h.word }; }); };
   CBZ._phoneState = function () { return { app: ST.app, zTab: ST.zTab, zSort: ST.zSort, zSel: ST.zSel, cTab: ST.cTab, cSort: ST.cSort, cSel: ST.cSel, camTab: ST.camTab, camId: ST.camId }; };
   CBZ._phoneView = function (opts) {
     opts = opts || {};

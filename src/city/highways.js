@@ -1807,7 +1807,21 @@
     A.byKey[key] = uv;
     return uv;
   }
+  /* LIMITS: a row of R2-1 plates in one slot, 4:5 each, black on white. */
+  const LIMITS = [35, 45, 55, 60, 65];
+  function paintLimits(g, sx, sy) {
+    const w = SLOT_W / LIMITS.length;
+    LIMITS.forEach(function (n, k) {
+      const x = sx + k * w, c = x + w / 2;
+      g.fillStyle = "#f4f4ef"; g.fillRect(x, sy, w, 128);
+      g.strokeStyle = "#17191c"; g.lineWidth = 3; g.strokeRect(x + 5, sy + 5, w - 10, 118);
+      g.fillStyle = "#17191c"; g.textAlign = "center"; g.textBaseline = "middle";
+      g.font = "bold 20px Arial, Helvetica, sans-serif"; g.fillText("SPEED", c, sy + 24, w - 22); g.fillText("LIMIT", c, sy + 46, w - 22);
+      g.font = "bold 60px Arial, Helvetica, sans-serif"; g.fillText(String(CBZ.speedLimitRead ? CBZ.speedLimitRead(n) : n), c, sy + 89, w - 20);
+    });
+  }
   function paintPanel(g, i, spec) {
+    if (spec.limits) { const c = Math.max(1, Math.floor(ATLAS_W / SLOT_W)); paintLimits(g, (i % c) * SLOT_W, Math.floor(i / c) * SLOT_H); return; }
     const cols = Math.max(1, Math.floor(ATLAS_W / SLOT_W));
     const sx = (i % cols) * SLOT_W, sy = Math.floor(i / cols) * SLOT_H;
     if (spec.chevron) {
@@ -1958,6 +1972,44 @@
             : { minX: x - 0.08, maxX: x + 0.08, minZ: z - 0.08, maxZ: z + 0.08, y0: y0 - 0.5, y1: y0 + 2.4 });
           n++;
         }
+      }
+    }
+    return n;
+  }
+
+  /* THE LIMIT STANDS BESIDE THE ROAD. No highway had a single limit sign: the number was a badge on the
+     screen. A plate on two posts on the driver's right, each way: just after a highway begins and every
+     1.3 km from there, never in the mouth of a road that joins. (roadrules.js posts the number.) */
+  function limitSigns(city) {
+    if (!CBZ.roadLimitOf) return 0;
+    const uv = drawPanel({ limits: 1 }); if (!uv) return 0;
+    const POST = col(0x8d949b), BACK = col(0x9aa0a2), roads = (city && city.roads) || [], du = (uv.u1 - uv.u0) / LIMITS.length;
+    const mouth = function (x, z, v) {
+      for (const r of roads) { if (!r || r.bendLink || !!r.vertical === v) continue; const a = r.vertical ? z - r.z : x - r.x, b = r.vertical ? x - r.x : z - r.z; if (Math.abs(a) < r.len / 2 + 25 && Math.abs(b) < (r.w || 12) / 2 + 16) return true; }
+      return false;
+    };
+    let n = 0;
+    for (const rec of _highways) {
+      const S = rec.spec, st = rec.stations;
+      if (!S || S.isDirt || !st || st.length < 2 || !rec.at) continue;
+      const L = st[st.length - 1].s;
+      if (L < 240) continue;
+      for (const way of [1, -1]) for (let t = 90; t < L - 120; t += 1300) {
+        let p = null;
+        for (let k = 0; k < 8 && !p; k++) { const s = way > 0 ? t + k * 22 : L - t - k * 22; if (s < 20 || s > L - 20) break; const q = rec.at(s); if (!mouth(q.x, q.z, Math.abs(q.tz) > Math.abs(q.tx))) p = q; }
+        if (!p) continue;
+        let on = null;
+        for (const r of roads) if (r && !r.bendLink && Math.abs(p.x - r.x) <= (r.vertical ? (r.w || 12) / 2 + 3 : r.len / 2) && Math.abs(p.z - r.z) <= (r.vertical ? r.len / 2 : (r.w || 12) / 2 + 3)) { on = r; break; }
+        const at = on ? LIMITS.indexOf(CBZ.roadLimitOf(on)) : -1;
+        if (at < 0) continue;
+        const tx = p.tx * way, tz = p.tz * way, rx = -tz, rz = tx, lat = S.half + 1.9, x = p.x + rx * lat, z = p.z + rz * lat, y0 = S.heightAt ? S.heightAt(x, z) : 0;
+        if (!isFinite(y0)) continue;
+        const A = gantryAcc(), W2 = 0.6, H2 = 0.75, cy = y0 + 2.1 + H2;
+        for (const s of [-1, 1]) A.box(x + rx * s * 0.36, y0 + 1.7, z + rz * s * 0.36, tx, tz, 0.035, 1.7, 0.035, POST);
+        A.box(x - tx * 0.055, cy, z - tz * 0.055, rx, rz, W2, H2, 0.012, BACK);
+        signQuad({ u0: uv.u0 + du * at, u1: uv.u0 + du * (at + 1), v0: uv.v1 - 128 / ATLAS_H, v1: uv.v1 }, x - tx * 0.075, cy, z - tz * 0.075, -tx, -tz, W2 * 2, H2 * 2);
+        if (CBZ.colliders) CBZ.colliders.push(CBZ.orientedCollider ? CBZ.orientedCollider(x, z, 0.4, 0.06, Math.atan2(rx, rz) - Math.PI / 2, y0 - 0.5, y0 + 3.6) : { minX: x - 0.4, maxX: x + 0.4, minZ: z - 0.4, maxZ: z + 0.4, y0: y0 - 0.5, y1: y0 + 3.6 });
+        n++;
       }
     }
     return n;
@@ -2119,6 +2171,7 @@
       yield;
       try { causewayMouthGantries(city); } catch (e) { console.error("[highways] gantries", e); }
       try { CBZ.highwayBendSigns = bendChevrons(); } catch (e) { console.error("[highways] bend signs", e); }
+      try { CBZ.highwayLimitSigns = limitSigns(city); } catch (e) { console.error("[highways] limit signs", e); }
       try { dressLandmarkBridge(city); } catch (e) { console.error("[highways] bridge", e); }
       // the world's gantry steel + sign faces: two draws
       const root = city && city.root;

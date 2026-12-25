@@ -485,7 +485,7 @@ const FEED = (n) => `<div id="cityKillFeed">${`<div class="kf"><span class="kf-b
 const PICK = (n) => `<div id="pickupFeed">${["9mm ammo", "Bolt cutters", "Gold watch"].slice(0, n).map((t) => `<div class="pnRow in"><span class="pnName">${t}</span><span class="pnX">x3</span></div>`).join("")}</div>`;
 const WAY = `<div id="waypointGuide" class="panel show"><span id="waypointArrow">*</span><span id="waypointDist">1.2 km</span></div>`;
 const CARGO = () => inl("src/city/gigs.js", "cityGigBar", `<div style="display:flex;justify-content:space-between;margin-bottom:3px"><div style="font-size:11px">CARGO 86%</div><div style="font-size:11px">x3</div></div><div style="height:10px"></div>`);
-const LIMIT = `<div class="row"><div id="cLimit" style="display:flex"><span id="cLimitN">30</span></div></div><div id="cFuelRow"><span id="cFuelTag">FUEL</span></div><div id="cFuel"><div id="cFuelF"></div></div>`;
+const LIMIT = `<div id="cFuelRow"><span id="cFuelTag">FUEL</span></div><div id="cFuel"><div id="cFuelF"></div></div>`;
 const pill = (id, t, c) => `<button type="button" id="${id}" class="tvbtn ${c}">${t}</button>`;
 const AVOID = ["#tstick", "#hotbar", "#hudPauseBtn", "#cRadar", "#cTopRight"];
 const rects = (T, L) => L.flatMap((s) => q(T, s)).filter((e) => seen(e) && e.r.r > e.r.l).map((e) => ({ x: Math.round(e.r.l), y: Math.round(e.r.t), w: Math.round(e.r.r - e.r.l), h: Math.round(e.r.b - e.r.t) }));

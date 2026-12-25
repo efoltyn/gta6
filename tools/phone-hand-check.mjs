@@ -44,6 +44,7 @@ const vma = new T.Group(), hand = new T.Mesh(new T.BufferGeometry(), new T.MeshL
 let worstTouch = 0, worstFront = 1, shots = [];
 for (const [scr, fov, aspect] of SCREENS) for (const k of HANDS) for (const [how, pos, rot] of VMS) {
   const tag = scr + ", hand " + k + ", " + how;
+  const wide = /its side/.test(scr); CBZ.touchMode = wide; ctx.innerHeight = wide ? 390 : 844; if (ctx.window) ctx.window.innerHeight = ctx.innerHeight;
   CBZ.camera.fov = fov; CBZ.camera.aspect = aspect; CBZ.camera.updateProjectionMatrix();
   vma.position.set(...pos); vma.rotation.set(...rot); hand.scale.setScalar(HAND_K * k);
   const F = { x: 0, y: 0, z: 0 }; if (!CBZ.phoneFpHold(vma, F, hand)) { ok(false, tag + ": held"); continue; }
@@ -52,11 +53,12 @@ for (const [scr, fov, aspect] of SCREENS) for (const k of HANDS) for (const [how
   for (const f of ticks) { try { f(1 / 60); } catch (e) { /* a part of the page that is not here */ } }
   let view = null; CBZ.camera.traverse((o) => { if (o.name === "phone_view") view = o; });
   CBZ.scene.updateMatrixWorld(true);
-  const glass = view.userData.glass, G = glass.geometry.parameters, B = view.userData.body.geometry.parameters, to = new T.Matrix4().copy(view.matrixWorld).invert().multiply(hand.matrixWorld);
+  const glass = view.userData.glass, g0 = glass.geometry.parameters, G = wide ? { width: g0.height, height: g0.width } : g0, B = view.userData.body.geometry.parameters, to = new T.Matrix4().copy(view.matrixWorld).invert().multiply(hand.matrixWorld);
   const eye = new T.Vector3().applyMatrix4(new T.Matrix4().copy(view.matrixWorld).invert());                        // (the camera is at the origin)
   const p = hand.geometry.attributes.position, V = []; for (let i = 0; i < p.count; i++) V.push(new T.Vector3().fromBufferAttribute(p, i).applyMatrix4(to));
   const zG = glass.position.z, x0 = -G.width / 2, x1 = G.width / 2, y0 = glass.position.y - G.height / 2, y1 = glass.position.y + G.height / 2, zB = -B.depth / 2;
   const snap = () => { const h = hand.clone(); hand.getWorldPosition(h.position); hand.getWorldQuaternion(h.quaternion); hand.getWorldScale(h.scale); shots.push([scr, k, view.clone(), h, fov, aspect]); };
+  if (k === 1 && how === "at rest") ok(CBZ.phoneAudit().wide === wide, tag + ": it is turned when the phone is");
   let over = 0, seen = 0, front = -1, tipX = 9;
   const test = (q) => {
     if (q.z > zG && q.x > x0 && q.x < x1 && q.y > y0 && q.y < y1) over++;
@@ -65,7 +67,8 @@ for (const [scr, fov, aspect] of SCREENS) for (const k of HANDS) for (const [how
   for (let t = 0; t + 2 < V.length; t += 3) for (const [a, b] of [[t, t + 1], [t + 1, t + 2], [t + 2, t]]) for (const f of [0, 0.34, 0.67]) test(new T.Vector3().lerpVectors(V[a], V[b], f));
   for (const q of V) { front = Math.max(front, q.z); if (q.z > zG) tipX = Math.min(tipX, q.x); }
   ok(over === 0, tag + ": in front of the screen, " + over + " points"); ok(seen === 0, tag + ": across the screen from the eye, " + seen + " points");
-  ok(front > zG && tipX > x1 && tipX < B.width / 2 + 0.004, tag + ": the thumb holds the rim (" + (tipX * 1000).toFixed(1) + " mm, screen to " + (x1 * 1000).toFixed(1) + ", case to " + (B.width * 500).toFixed(1) + ")");
+  // (a phone on its side stands nearer: the smallest hands hold it from behind, the thumb does not come round)
+  ok(wide && k < 0.9 && tipX === 9 || front > zG && tipX > x1 && tipX < B.width / 2 + 0.004, tag + ": the thumb holds the rim (" + (tipX * 1000).toFixed(1) + " mm, screen to " + (x1 * 1000).toFixed(1) + ", case to " + (B.width * 500).toFixed(1) + ")");
   // the fingers and the palm: behind, and on it
   const J = typeof F.curl === "string" ? null : F.curl.joints.fingers, r = [0.0094, 0.0098, 0.0091, 0.0080]; let near = -9, thru = 0;
   if (!J) { ok(false, tag + ": a table pose, not laid on this phone"); if (PNG && how === "at rest" && k === 1 && /upright|laptop/.test(scr)) snap(); continue; }
