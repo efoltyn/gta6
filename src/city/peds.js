@@ -6303,6 +6303,9 @@
     return grp;
   }
 
+  // (whoever poses the arm himself, an airport's traveller reading his: held there for this frame)
+  CBZ.cityPhoneInHand = function (ped) { const ph = ped && ped.char ? phoneOf(ped) : null; if (ph) { ph.visible = true; ped._phoneFrame = frame; } return ph; };
+
   // HEAD YAW IS A SHARED CHANNEL. systems/reactions.js (hyOff) and
   // systems/facial.js (addYaw) both ADD their offset and subtract the same
   // number back; anybody who assigns it absolutely bakes a permanent crick into
