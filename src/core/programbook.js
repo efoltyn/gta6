@@ -163,6 +163,9 @@
   }
   function feed(ms) {
     if (!gl || !KHR || at >= rows.length || (gl.isContextLost && gl.isContextLost())) return;
+    // Let the scripts that enable Join finish before desktop pre-linking
+    // competes with them. The fetch and the local cache can start earlier.
+    if (!PHONE && !CBZ.bootComplete && (WORLD === "city_-_desktop" || WORLD === "city_frontier_desktop")) return;
     const t0 = now(); let any = false;
     if (OUT.length >= flight()) poll();
     while (at < rows.length && OUT.length < flight() && now() - t0 < ms) {
