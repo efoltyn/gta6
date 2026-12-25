@@ -329,8 +329,11 @@
           const px = alongX ? mx : mx + sg * (MW / 2 - 0.03), pz = alongX ? mz + sg * (MW / 2 - 0.03) : mz;
           ctx.dbox(px, y0 + 0.4 + MH * 0.5, pz, alongX ? ML : 0.07, 0.05, alongX ? 0.07 : ML, STEEL);   // the transom
         }
-        ctx.dbox(mx, y0 + 0.4 + MH + 0.08, mz, lx + 0.5, 0.16, lz + 0.5, 0x4a4e53);                // the cap
-        ctx.dbox(mx, y0 + 0.4 + MH + 0.2, mz, lx + 0.1, 0.08, lz + 0.1, 0x5a5e63);
+        // its own little roof, pitched both ways off a ridge (a flat lid on it made a crate of it)
+        const top = y0 + 0.4 + MH, SH = ctx.part && window.CBZ.civicShapes;
+        ctx.dbox(mx, top + 0.05, mz, lx + 0.5, 0.1, lz + 0.5, 0x4a4e53);
+        if (SH) ctx.part(SH.hipped(lx + 0.46, lz + 0.46, alongX ? lx + 0.3 : 0.16, alongX ? 0.16 : lz + 0.3, top + 0.09, top + 0.85), 0x5a5e63, mx, 0, mz);
+        else ctx.dbox(mx, top + 0.2, mz, lx + 0.1, 0.2, lz + 0.1, 0x5a5e63);
         // the fan and the stack, off the monitor's ends
         const ex = alongX ? mx + ML / 2 + 1.8 : mx + MW / 2 + 1.6, ez = alongX ? mz + MW / 2 + 1.2 : mz + ML / 2 + 1.8;
         ctx.dbox(ex, y0 + 0.25, ez, 1.3, 0.5, 1.3, 0x5a5e63);                                          // fan curb

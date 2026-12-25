@@ -6573,6 +6573,8 @@
           if (ramp) p.ramp = ramp;
           CBZ.platforms.push(p); plats.push(p);
         },
+        // a piece of a shape of its own, whole in one geometry (city/buildings_civic.js: a drum, a dome, a gable)
+        part: function (geo, col, lx, ly, lz) { return addMesh(geo, col, lx, ly, lz); },
         ball: function (lx, ly, lz, r, col) { addMesh(new THREE.SphereGeometry(r, 10, 7), col, lx, ly, lz); },
         // a flagpole and the nation's flag (city/flags.js), building-local
         flag: function (lx, ly, lz, h, o) {
@@ -6646,13 +6648,13 @@
         // ---- the ONLY textured (canvas `map`) meshes a building emits, and
         // only on civic anchors: core/batch.js spares anything with a map, so
         // this is 2 extra draw calls on ~4-6 buildings city-wide. Deliberate.
-        plaque: function (f, cy, pw, ph, text, stoneHex) {
+        plaque: function (f, cy, pw, ph, text, stoneHex, out) {      // (out: how far off the wall what it is cut into stands)
           if (!CBZ.civicPlaqueTex || pw < 1.2) return;
           const halfN = (f.horiz ? d : w) / 2;
           const m = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph),
             new THREE.MeshBasicMaterial({ map: CBZ.civicPlaqueTex(text, stoneHex) }));
-          if (f.horiz) { m.position.set(0, cy, f.out * (halfN + 0.38)); m.rotation.y = f.out > 0 ? 0 : Math.PI; }
-          else { m.position.set(f.out * (halfN + 0.38), cy, 0); m.rotation.y = f.out > 0 ? Math.PI / 2 : -Math.PI / 2; }
+          if (f.horiz) { m.position.set(0, cy, f.out * (halfN + (out != null ? out + 0.012 : 0.38))); m.rotation.y = f.out > 0 ? 0 : Math.PI; }
+          else { m.position.set(f.out * (halfN + (out != null ? out + 0.012 : 0.38)), cy, 0); m.rotation.y = f.out > 0 ? Math.PI / 2 : -Math.PI / 2; }
           m.renderOrder = 2; bgroup.add(m);
         },
         // a painted panel on a wall: centre (t along the face, y), n off it, a
@@ -6665,19 +6667,19 @@
           else { m.position.set(o, y, t); m.rotation.y = f.out > 0 ? Math.PI / 2 : -Math.PI / 2; }
           m.receiveShadow = true; m.name = "wall-ad"; bgroup.add(m);
         },
-        seal: function (f, cy, r, kind) {
+        seal: function (f, cy, r, kind, out) {
           if (!CBZ.civicSealTex || r < 0.4) return;
           const halfN = (f.horiz ? d : w) / 2;
           const m = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2),
             new THREE.MeshBasicMaterial({ map: CBZ.civicSealTex(kind), transparent: true }));
-          if (f.horiz) { m.position.set(0, cy, f.out * (halfN + 0.62)); m.rotation.y = f.out > 0 ? 0 : Math.PI; }
-          else { m.position.set(f.out * (halfN + 0.62), cy, 0); m.rotation.y = f.out > 0 ? Math.PI / 2 : -Math.PI / 2; }
+          if (f.horiz) { m.position.set(0, cy, f.out * (halfN + (out != null ? out + 0.2 : 0.62))); m.rotation.y = f.out > 0 ? 0 : Math.PI; }
+          else { m.position.set(f.out * (halfN + (out != null ? out + 0.2 : 0.62)), cy, 0); m.rotation.y = f.out > 0 ? Math.PI / 2 : -Math.PI / 2; }
           m.renderOrder = 3; bgroup.add(m);
           // the stone boss it is set in, from the wall out to its face: the
           // seal was a sheet of paper hung 34 to 62 cm off the wall
-          const boss = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.06, r * 1.14, 0.63, 28), CBZ.cmat ? CBZ.cmat(TRIM) : new THREE.MeshLambertMaterial({ color: TRIM }));
-          if (f.horiz) { boss.position.set(0, cy, f.out * (halfN + 0.295)); boss.rotation.x = f.out * Math.PI / 2; }
-          else { boss.position.set(f.out * (halfN + 0.295), cy, 0); boss.rotation.z = -f.out * Math.PI / 2; }
+          const boss = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.06, r * 1.14, out != null ? 0.28 : 0.63, 28), CBZ.cmat ? CBZ.cmat(TRIM) : new THREE.MeshLambertMaterial({ color: TRIM }));
+          if (f.horiz) { boss.position.set(0, cy, f.out * (halfN + (out != null ? out + 0.05 : 0.295))); boss.rotation.x = f.out * Math.PI / 2; }
+          else { boss.position.set(f.out * (halfN + (out != null ? out + 0.05 : 0.295)), cy, 0); boss.rotation.z = -f.out * Math.PI / 2; }
           boss.castShadow = false; boss.receiveShadow = true; bgroup.add(boss);
         },
       };
@@ -6813,7 +6815,7 @@
       const RM = 1.6, crownInField = crownBoxes.some(function (q) {
         return q[1] > -w / 2 + RM && q[0] < w / 2 - RM && q[5] > -d / 2 + RM && q[4] < d / 2 - RM && q[3] > rTop + pp + 0.4;
       });
-      roofCrowned = !!((civicF && civicSpec && civicSpec.crown !== "none") || (dressed && dressed.crownsRoof && crownInField));
+      roofCrowned = !!((civicF && civicSpec && civicSpec.crown !== "none" && civicSpec.crown !== "flat") || (dressed && dressed.crownsRoof && crownInField));
       /* THE CROWN IS SOLID. Every piece a grammar stood on the roof was
          merged trim with no collider: a body on the roof walked straight into
          the plant storeys, the setback stages, the bulkheads and the masts,
@@ -9810,8 +9812,7 @@
     }
 
     // a POTTED PLANT in a corner + a floor LAMP (emissive shade) by the couch
-    decor(W / 2 - 1.2, 0.25, -D / 2 + 1.2, 0.5, 0.5, 0.5, 0x6b4a2a, 0.8);
-    decor(W / 2 - 1.2, 0.9, -D / 2 + 1.2, 0.6, 0.7, 0.6, 0x3f9a4f, 0.8);
+    kitH("planter", W / 2 - 1.2, -D / 2 + 1.2, 0, { kind: "tree", s: 1 }, 0.8);        // (it was a green cube on a brown one)
     decor(W / 2 - 2.6, 0.7, -D / 2 + 1.4, 0.12, 1.4, 0.12, 0x2a2f37, 0.7);           // lamp pole
     glowAt(W / 2 - 2.6, 1.5, -D / 2 + 1.4, 0.45, 0.35, 0.45, 0xffe6b0, 0.7, 0.7);    // lamp shade
 
@@ -9824,7 +9825,7 @@
         for (let i = -1; i <= 1; i++) for (const s of [-1, 1]) if (decor(0 + s * 0.95, 0.45, cz - 0.4 + i * 0.9, 0.45, 0.9, 0.45, 0x49505b, 1.1))  // chairs
           seatH(s * 0.95, cz - 0.4 + i * 0.9, Math.atan2(-s * 0.95, -i * 0.9), "chair");   // face the table
       }
-      decor(-W / 2 + 2.0, 0.4, D / 2 - 2.2, 0.8, 0.8, 0.8, 0x3f9a4f, 0.9);            // second planter
+      kitH("planter", -W / 2 + 2.0, D / 2 - 2.2, 0, { kind: "tree", s: 1.1 }, 0.9);            // second planter
       glowAt(-W / 2 + 0.22, 2.0, 0, 0.05, 1.2, 2.0, 0xc792ea, 0.18, 0.4);            // side-wall art column
     }
 

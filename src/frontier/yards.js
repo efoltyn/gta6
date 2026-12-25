@@ -60,7 +60,7 @@
       cyl("rust",bx,.44,bz,.3,.88,16);for(const y of [.03,.3,.6,.86])cyl("rustDk",bx,y,bz,.312,.035,16);cyl("ember",bx,.83,bz,.25,.04,12);
       for(let j=0;j<8;j++){const q=j*Math.PI/4;R.box("ember",X(bx)+Math.cos(q)*.297,.2+(j%2)*.24,bz+Math.sin(q)*.297,.05,.07,.05);}
       solid(bx-.3,bx+.3,bz-.3,bz+.3,.95);
-      const crate=(x,z,a,y)=>{const y0=y||0;for(const s of [-1,1])for(let j=0;j<3;j++){box("plankB",x,y0+.08+j*.15,z+s*.21,.5,.11,.02,0);box("plank",x+s*.24,y0+.08+j*.15,z,.02,.11,.42,0);}box("plank",x,y0+.44,z,.52,.025,.46);if(!y)solid(x-.26,x+.26,z-.23,z+.23,.45);};
+      const crate=(x,z,a,y)=>{const y0=y||0;for(const s of [-1,1])for(let j=0;j<3;j++){box("plankB",x,y0+.08+j*.15,z+s*.21,.5,.11,.02,0);box("plank",x+s*.24,y0+.08+j*.15,z,.02,.11,.42,0);}for(const s of [-1,1])for(const q of [-1,1])box("timber",x+s*.215,y0+.225,z+q*.185,.035,.43,.035,0);box("plank",x,y0+.44,z,.52,.025,.46);if(!y)solid(x-.26,x+.26,z-.23,z+.23,.45);};
       crate(-8.4,4.4);crate(-6.9,7.2);cyl("bucket",-4.9,.19,4.3,.17,.38,12,0,0,.14);
       for(const [x,z] of [[-8.2,5.3],[-6.6,6.6],[-5.2,4.7],[-3.9,1.9],[-3.6,2.1]]){cyl("bottle",x,.09,z,.032,.18,8);cyl("bottle",x,.21,z,.014,.08,6);}
       // ---- the sofa under the boarded window, a table of crates in front

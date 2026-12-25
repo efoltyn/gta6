@@ -383,6 +383,45 @@
   // Sized off classical practice scaled to this game's 3.2m floor: a column
   // roughly 1 storey + entablature per two storeys, six to eight columns
   // across a monumental front, a pediment whose rise is ~1/5 its span.
+  // triangles given as [along a face, up, out from its plane] in a building's own metres (seen from outside, counter-clockwise)
+  function faceTris(f, halfN, list) {
+    const P = new Float32Array(list.length * 9), N = new Float32Array(list.length * 9), U = new Float32Array(list.length * 6), v = [];
+    for (let i = 0; i < list.length; i++) {
+      for (let k = 0; k < 3; k++) { const q = list[i][k], n = f.out * (halfN + q[2]); v[k] = f.horiz ? [q[0], q[1], n] : [n, q[1], q[0]]; }
+      if (f.horiz ? f.out < 0 : f.out > 0) { const t = v[1]; v[1] = v[2]; v[2] = t; }              // (these two faces are mirrored)
+      put(P, N, i * 9, v); for (let k = 0; k < 3; k++) { U[i * 6 + k * 2] = list[i][k][0]; U[i * 6 + k * 2 + 1] = list[i][k][1]; }
+    }
+    return geoOf(P, N, U);
+  }
+  function put(P, N, o, v) {
+    const a = v[0], b = v[1], c = v[2], ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], wx = c[0] - a[0], wy = c[1] - a[1], wz = c[2] - a[2];
+    const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx, l = Math.hypot(nx, ny, nz) || 1;
+    for (let k = 0; k < 3; k++) { P[o + k * 3] = v[k][0]; P[o + k * 3 + 1] = v[k][1]; P[o + k * 3 + 2] = v[k][2]; N[o + k * 3] = nx / l; N[o + k * 3 + 1] = ny / l; N[o + k * 3 + 2] = nz / l; }
+  }
+  function geoOf(P, N, U) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3)); g.setAttribute("uv", new THREE.BufferAttribute(U, 2)); return g; }
+  /* A TURNED PIECE from its outline [radius, height] upward: every step of it a band with its own edge (LatheGeometry rounds a
+     cornice off into a dish), round along the band; `seg` 8 or fewer: flat sides. */
+  function turned(line, seg, turn) {
+    const T = [], flat = seg <= 8, a0 = turn || 0;
+    for (let i = 0; i + 1 < line.length; i++) {
+      const r0 = line[i][0], y0 = line[i][1], r1 = line[i + 1][0], y1 = line[i + 1][1], L = Math.hypot(r1 - r0, y1 - y0) || 1, nr = (y1 - y0) / L, ny = (r0 - r1) / L;
+      for (let k = 0; k < seg; k++) {
+        const a = a0 + k / seg * Math.PI * 2, b = a0 + (k + 1) / seg * Math.PI * 2, m = (a + b) / 2, q = function (r, y, w) { const s = flat ? m : w; return [Math.sin(w) * r, y, Math.cos(w) * r, Math.sin(s) * nr, ny, Math.cos(s) * nr]; };
+        if (r0 > 1e-3) T.push(q(r0, y0, a), q(r0, y0, b), q(r1, y1, b)); if (r1 > 1e-3) T.push(q(r0, y0, a), q(r1, y1, b), q(r1, y1, a));
+      }
+    }
+    const P = new Float32Array(T.length * 3), N = new Float32Array(T.length * 3), U = new Float32Array(T.length * 2);
+    T.forEach(function (v, i) { P[i * 3] = v[0]; P[i * 3 + 1] = v[1]; P[i * 3 + 2] = v[2]; N[i * 3] = v[3]; N[i * 3 + 1] = v[4]; N[i * 3 + 2] = v[5]; U[i * 2] = v[0]; U[i * 2 + 1] = v[1]; });
+    return geoOf(P, N, U);
+  }
+  // a block whose top is another rectangle than its foot: a hipped roof, a weathered plinth
+  function hipped(w0, d0, w1, d1, y0, y1) {
+    const a = [[-w0, -d0], [w0, -d0], [w0, d0], [-w0, d0]].map(function (q) { return [q[0] / 2, y0, q[1] / 2]; }), b = [[-w1, -d1], [w1, -d1], [w1, d1], [-w1, d1]].map(function (q) { return [q[0] / 2, y1, q[1] / 2]; }), L = [];
+    for (let k = 0; k < 4; k++) { const m = (k + 1) % 4; L.push([a[m], a[k], b[k]], [a[m], b[k], b[m]]); } L.push([b[0], b[3], b[2]], [b[0], b[2], b[1]]);
+    const P = new Float32Array(L.length * 9), N = new Float32Array(L.length * 9); L.forEach(function (v, i) { put(P, N, i * 9, v); }); return geoOf(P, N, new Float32Array(L.length * 6));
+  }
+  function place(g, x, y, z, yaw) { if (yaw) g.rotateY(yaw); g.translate(x, y, z); return g; }
+  CBZ.civicShapes = { turned: turned, hipped: hipped, place: place };
   CBZ.bldCivicOrder = function (ctx) {
     const spec = ctx.civic || {};
     // `monumental` is a landmark opt-in, not a back door for citywide brick.
@@ -484,7 +523,13 @@
     // bldMasonryDress puts at rTop-0.62 — otherwise a tall order would drive
     // its cornice straight through the roofline trim. Solve backwards from
     // that clearance instead of from the storey count.
-    const orderH = Math.max(FH * 1.1, ctx.rTop - colBase - 1.9);
+    /* THE COLUMNS CARRY THE ROOF. The beam over them lay flat on the wall two metres under the roofline, across the top
+       storey's windows, behind the shafts it is there to rest on, and ran out past both corners of the house into the air.
+       It lies on the capitals now, over the window heads (0.85 m under the roof), as deep as the columns stand out, from
+       the first of them to the last; the parapet goes round it. A host that brings its own portico (externalPerron)
+       keeps the height it was built to. */
+    const porch = !externalPerron;
+    const orderH = porch ? Math.max(FH * 1.1, ctx.rTop - 0.60 - colBase) : Math.max(FH * 1.1, ctx.rTop - colBase - 1.9);
     const round = spec.order === "doric" || spec.order === "ionic";
     /* THE COLUMNS STAND ON THE PIERS. The order used to run its own pitch
        ((span-1.6)/10 = 5.44 m on the Mansion) against the facade's 3.97 m
@@ -546,40 +591,61 @@
         corniceTop: entY + 1.06, doorGap: doorGap, doorHead: DOOR_HEAD,
       });
     }
-    faceBox(ctx, f, 0, entY + 0.18, f.span + 0.5, 0.26, 0.34, shade(STONE, 1.00));   // architrave
-    faceBox(ctx, f, 0, entY + 0.56, f.span + 0.5, 0.46, 0.30, shade(STONE, 0.94));   // frieze
-    faceBox(ctx, f, 0, entY + 0.94, f.span + 0.9, 0.24, 0.52, shade(STONE, 1.08));   // cornice
+    // how far it stands out, and from where to where it runs
+    const deep = porch ? 2 * R + 0.14 : 0.34, endT = Math.max.apply(null, colTs.map(Math.abs).concat([0])) + R * 1.45 + 0.06;
+    const eLen = porch ? Math.min(f.span, 2 * endT) : f.span;
+    if (porch) {
+      faceBox(ctx, f, 0, entY + 0.18, eLen, 0.26, deep, shade(STONE, 1.00));                      // architrave
+      faceBox(ctx, f, 0, entY + 0.56, eLen - 0.08, 0.50, deep - 0.05, shade(STONE, 0.94));        // frieze
+      faceBox(ctx, f, 0, entY + 0.88, eLen + 0.20, 0.14, deep + 0.12, shade(STONE, 1.02));        // bed mould
+      faceBox(ctx, f, 0, entY + 1.01, eLen + 0.44, 0.13, deep + 0.26, shade(STONE, 1.08));        // cornice
+      // the parapet goes round the porch, at the parapet's own height
+      const pTop = ctx.rTop + ctx.pp;
+      if (pTop > entY + 1.12) {
+        faceBox(ctx, f, 0, (entY + 1.07 + pTop) / 2, eLen - 0.16, pTop - entY - 1.07, deep - 0.16, shade(STONE, 0.97));
+        faceBox(ctx, f, 0, pTop + 0.05, eLen, 0.14, deep - 0.04, shade(STONE, 1.06));
+      }
+    } else {
+      // on a wall whose porch its host builds: a string course round all four sides, so it ends nowhere
+      for (let q = 0; q < 4; q++) {
+        const g = faceOf(ctx, q), o = g.horiz ? 1 : 0;                                            // (two sides take the corners, two stop at them)
+        faceBox(ctx, g, 0, entY + 0.18, g.span + o * 0.68, 0.26, 0.34, shade(STONE, 1.00));
+        faceBox(ctx, g, 0, entY + 0.56, g.span + o * 0.60, 0.50, 0.30, shade(STONE, 0.94));
+        faceBox(ctx, g, 0, entY + 0.94, g.span + o * 1.04, 0.24, 0.52, shade(STONE, 1.08));
+      }
+    }
     // triglyph blocks on a doric frieze (the giveaway detail of the order)
     if (spec.order === "doric") {
-      const tn = Math.max(8, Math.round(f.span / 2.7));
-      const tstep = (f.span - 1.0) / tn;
-      for (let i = 0; i <= tn; i++)
-        faceBox(ctx, f, -(f.span - 1.0) / 2 + i * tstep, entY + 0.56, 0.24, 0.46, 0.36, shade(STONE, 1.10));
+      const run = eLen - 0.7, tn = Math.max(8, Math.round(run / 2.4)), tstep = run / tn;
+      for (let i = 0; i <= tn; i++) faceBox(ctx, f, -run / 2 + i * tstep, entY + 0.56, 0.24, 0.46, 0.05, shade(STONE, 1.10), porch ? deep - 0.05 : 0.30);
     }
 
     // ---------- PEDIMENT ----------
-    // A stepped triangle (five courses) is the honest way to build a gable out
-    // of axis-aligned merged boxes — it silhouettes as a pediment at any
-    // gameplay distance and costs nothing extra.
+    // over the middle of the porch: a gable of one piece, its field set back, its raking cornices meeting over it
+    // (it was five boxes in steps on a flat wall)
     const pedimented = (spec.crown === "pediment" || spec.crown === "dome");
-    // A CENTRAL PAVILION pediment, not a full-width gable: at ~46% of the face
-    // it breaks the parapet by a metre or two (the correct monumental read)
-    // instead of towering a storey and a half over its own roofline.
-    const pw = Math.min(f.span * 0.46, 12.0);
-    const pRise = pw * 0.19;
-    if (pedimented && pw > 3.0) {
-      const pStep = 5;
-      for (let i = 0; i < pStep; i++) {
-        const frac = i / pStep;
-        const lw = pw * (1 - frac * 0.92);
-        faceBox(ctx, f, 0, entY + 1.18 + (i + 0.5) * (pRise / pStep), lw, pRise / pStep + 0.02, 0.44,
-          shade(STONE, 1.02 - i * 0.02));
+    const pw = Math.min(f.span * 0.46, 12.0), pRise = pw * 0.2;
+    const pY = porch ? Math.max(ctx.rTop + ctx.pp + 0.12, entY + 1.07) : entY + 1.06, pOut = halfN + (porch ? deep - 0.1 : 0.5);
+    if (pedimented && pw > 3.0 && ctx.part) {
+      // [along the wall, up, how far out from the wall's own plane]
+      const flat = function (list) { return faceTris(f, halfN, list); };
+      const inn = porch ? -1.4 : 0, o0 = pOut - halfN, gable = function (hw, rise, y, a, b) {
+        const A = [-hw, y], B = [hw, y], C = [0, y + rise], T = [];
+        T.push([A, B, C].map(function (q) { return [q[0], q[1], b]; }), [B, A, C].map(function (q) { return [q[0], q[1], a]; }));
+        for (const e of [[A, C], [C, B], [B, A]]) { const p = e[0], q = e[1]; T.push([[p[0], p[1], b], [q[0], q[1], b], [q[0], q[1], a]], [[p[0], p[1], b], [q[0], q[1], a], [p[0], p[1], a]]); }
+        return T;
+      };
+      ctx.part(flat(gable(pw / 2 - 0.2, pRise - 0.08, pY, inn, o0 - 0.16)), shade(STONE, 0.93), 0, 0, 0);
+      // the raking cornices and the sill they stand on
+      const t = 0.24, s = Math.hypot(pw / 2, pRise), up = t * s / (pw / 2), R2 = [];
+      for (const sg of [-1, 1]) {
+        const P = [[sg * (pw / 2 + 0.24), pY], [0, pY + pRise + 0.05], [0, pY + pRise + 0.05 + up], [sg * (pw / 2 + 0.24), pY + up * 0.9]];
+        if (sg > 0) P.reverse();
+        const a = inn, b = o0 + 0.14, q = function (k, n) { return [P[k][0], P[k][1], n]; };
+        R2.push([q(0, b), q(1, b), q(2, b)], [q(0, b), q(2, b), q(3, b)], [q(1, a), q(0, a), q(2, a)], [q(2, a), q(0, a), q(3, a)]);
+        for (let k = 0; k < 4; k++) { const m = (k + 1) % 4; R2.push([q(m, b), q(k, b), q(k, a)], [q(m, b), q(k, a), q(m, a)]); }
       }
-      // raking cornice lip + a tympanum field a shade darker
-      faceBox(ctx, f, 0, entY + 1.10, pw + 0.4, 0.16, 0.56, shade(STONE, 1.10));
-      faceBox(ctx, f, 0, entY + 1.18 + pRise * 0.32, pw * 0.62, pRise * 0.5, 0.30, shade(STONE, 0.86));
-      // acroterion finial at the apex
-      ctx.ball(f.horiz ? 0 : f.out * (halfN + 0.5), entY + 1.30 + pRise, f.horiz ? f.out * (halfN + 0.5) : 0, 0.26, CAP);
+      ctx.part(flat(R2), shade(STONE, 1.08), 0, 0, 0);
     }
 
     // ---------- LETTERING + SEAL over the entrance ----------
@@ -589,14 +655,15 @@
     // The motto is carved on the FRIEZE; the seal goes in the tympanum when
     // there is a pediment to hold it, and otherwise sits on the wall over the
     // door (never on top of the lettering).
-    if (spec.motto) ctx.plaque(f, entY + 0.56, Math.min(f.span - 2.0, 8.4), 0.62, spec.motto, STONE);
+    if (spec.motto) ctx.plaque(f, entY + 0.56, Math.min(f.span - 2.0, porch ? 6.8 : 8.4), porch ? 0.48 : 0.62, spec.motto, STONE, porch ? deep - 0.03 : null);
     // a host that builds its own portico carries the seal in ITS tympanum
     // (`seal:false`); a wall seal with no pediment over it would otherwise
     // hang across the upper windows of the door bay
     if (spec.seal !== false) {
-      const sealR = pedimented && pw > 3.0 ? Math.min(1.25, pRise * 0.44) : Math.min(1.35, f.span * 0.09);
-      const sealY = pedimented && pw > 3.0 ? (entY + 1.18 + pRise * 0.40) : Math.max(DOOR_HEAD, entY - 1.5);
-      ctx.seal(f, sealY, sealR, spec.kind || "civic");
+      const inGable = pedimented && pw > 3.0, sealR = inGable ? pRise * 0.33 : Math.min(1.15, f.span * 0.09);
+      // (no gable: on the wall of the storey over the door, under the beam, between the two middle columns)
+      const sealY = inGable ? pY + pRise * 0.40 : Math.max(DOOR_HEAD, entY - 1.5);
+      ctx.seal(f, sealY, sealR, spec.kind || "civic", inGable ? pOut - halfN - 0.15 : null);
     }
 
     // ---------- FLAGPOLES ----------
@@ -604,7 +671,7 @@
       const t = sg * (Math.min(f.span / 2 - 0.9, terrW / 2 - 0.9));
       // IN FRONT of the corner column, never inside it: the pole used to
       // stand at the column's own station, through its shaft
-      const poleN = halfN + Math.max(terrD * 0.55, 2 * R + 0.5);
+      const poleN = halfN + Math.max(terrD * 0.55, 2 * R + (porch ? 0.72 : 0.5));
       const px = f.horiz ? t : f.out * poleN;
       const pz = f.horiz ? f.out * poleN : t;
       ctx.dbox(px, colBase + 0.16, pz, 0.42, 0.32, 0.42, shade(STONE, 0.88));    // pole base
@@ -628,11 +695,12 @@
   //  4. CIVIC CROWN — dome / clock tower / lantern
   // ============================================================
   CBZ.bldCivicCrown = function (ctx) {
+    const merge = CBZ.joinGeos;                       // (section 7)
     const spec = ctx.civic || {};
     if ((!flag("BLD_MASONRY_V1") && spec.monumental !== true) || !flag("BLD_CIVIC_PODIUM")) return;
     const pal = ctx.pal;
     const STONE = pal.stone, CAP = shade(pal.stone, 1.08);
-    const cx = ctx.slabCx, cz = ctx.slabCz, top = ctx.rTop + ctx.pp;
+    let cx = ctx.slabCx, cz = ctx.slabCz; const top = ctx.rTop + ctx.pp;
     const base = Math.min(ctx.slabW, ctx.slabD);
     // "none": the host roofs the building itself (govcomplex.js's estate
     // houses lay a hipped slate roof and chimneys over the plate)
@@ -643,29 +711,45 @@
        clock tower and flagstaff base hung over its own building. The lowest
        block of each runs down to the slab. */
     const deck = ctx.rTop - 0.04;
-    const footing = (w, y1, col) => ctx.dbox(cx, (deck + y1) / 2, cz, w, y1 - deck, w, col);
 
     if (spec.crown === "dome") {
-      // DRUM (a ring of engaged colonnettes) → DOME → LANTERN → finial.
-      const R = Math.min(base * 0.30, 4.4);
-      footing(R * 2.5, top + 0.60, shade(STONE, 0.94));                              // podium block
-      ctx.column(cx, top + 0.60, cz, R, 2.4, STONE, 24);                             // drum
-      const nCol = 12;
-      for (let i = 0; i < nCol; i++) {
-        const a = (i / nCol) * Math.PI * 2;
-        ctx.column(cx + Math.cos(a) * (R + 0.14), top + 0.80, cz + Math.sin(a) * (R + 0.14), 0.14, 2.0, CAP, 8);
+      /* A DOME AS ONE IS BUILT: an eight-sided step on the roof, round steps, the drum with a window between every two
+         columns, a round cornice, an attic course, and the dome springing from it, ribbed; a lantern with windows on top.
+         (It stood on a square box, under a square slab whose corners stuck out into the air.) A piece a colour. */
+      const R = Math.min(base * 0.27, 4.3), COPPER = 0x6f9a86, GOLD = 0xd8c98a, n = 16;
+      const y0 = deck, w0 = y0 + 1.62, w1 = w0 + 2.7, sp = w1 + 1.12;                       // the drum's foot, its cornice, where the dome springs
+      const stone = [turned([[R * 1.62, y0], [R * 1.62, y0 + 0.62], [R * 1.5, y0 + 0.78], [0, y0 + 0.78]], 8, Math.PI / 8),
+        turned([[R * 1.36, y0 + 0.7], [R * 1.36, y0 + 1.16], [R * 1.28, y0 + 1.24], [R * 1.22, y0 + 1.24], [R * 1.22, w0 - 0.06], [R * 1.17, w0], [R, w0], [R, w1]], 40),
+        turned([[R * 1.1, w1], [R * 1.1, w1 + 0.2], [R * 1.2, w1 + 0.34], [R * 1.2, w1 + 0.5], [R * 1.04, w1 + 0.56], [R * 1.02, w1 + 0.56], [R * 1.02, sp - 0.1], [R * 0.985, sp]], 40)], dark = [], pale = [];
+      for (let i = 0; i < n; i++) {
+        const a = (i + 0.5) / n * Math.PI * 2, b = i / n * Math.PI * 2;
+        pale.push(place(turned([[0.23, w0], [0.23, w0 + 0.16], [0.17, w0 + 0.2], [0.15, w1 - 0.2], [0.22, w1 - 0.12], [0.22, w1 + 0.02]], 8), Math.sin(a) * (R + 0.13), 0, Math.cos(a) * (R + 0.13)));
+        const hw = R * Math.PI / n * 0.5;
+        dark.push(place(new THREE.BoxGeometry(hw * 2, 1.5, 0.06), 0, 0, R + 0.01).translate(0, w0 + 1.2, 0).rotateY(b));
+        pale.push(new THREE.BoxGeometry(hw * 2 + 0.26, 0.13, 0.16).translate(0, w0 + 0.38, R + 0.03).rotateY(b), new THREE.BoxGeometry(hw * 2 + 0.26, 0.16, 0.14).translate(0, w0 + 2.05, R + 0.03).rotateY(b));
       }
-      ctx.dbox(cx, top + 3.15, cz, R * 2.3, 0.30, R * 2.3, CAP);                     // drum cornice
-      // dome → lantern → lantern cap → mast → finial, each seated on the last.
-      const domeY = top + 3.30;                       // dome springing line
-      const domeTop = domeY + R * 1.02;               // its apex
-      ctx.dome(cx, domeY, cz, R * 1.02, 0x6f9a86);                                   // verdigris copper dome
-      const lanH = 1.5, lanTop = domeTop + lanH;
-      ctx.column(cx, domeTop, cz, 0.52, lanH, CAP, 12);                              // lantern drum
-      ctx.dome(cx, lanTop, cz, 0.56, 0x6f9a86);                                      // lantern cap
-      const mastY = lanTop + 0.56, mastH = 1.6;
-      ctx.column(cx, mastY, cz, 0.07, mastH, 0xd8c98a, 6);                           // mast
-      ctx.ball(cx, mastY + mastH + 0.14, cz, 0.16, 0xd8c98a);                        // gilded finial
+      const rise = R * 1.04, dome = [], rib = [], K = 12;
+      for (let k = 0; k <= K; k++) { const t = k / K * Math.PI / 2 * 0.93; dome.push([R * 0.985 * Math.cos(t), sp + rise * Math.sin(t)]); }
+      const top2 = dome[K][1], rTopD = dome[K][0], g = new THREE.LatheGeometry(dome.map(function (q) { return new THREE.Vector2(q[0], q[1]); }), 40);
+      for (let i = 0; i < n; i++) {
+        const v = [];
+        for (let k = 0; k < K; k++) {
+          const A = dome[k], B = dome[k + 1], e = 0.07, w = function (q) { return 0.05 + 0.07 * q[0] / R; }, P = function (q, sg, h) { return [sg * w(q), q[1] + h * (q[1] - sp) / rise, q[0] + h * (1 - (q[1] - sp) / rise * 0.5)]; };
+          v.push([P(A, -1, e), P(A, 1, e), P(B, 1, e)], [P(A, -1, e), P(B, 1, e), P(B, -1, e)]);
+          for (const sg of [-1, 1]) { const q = [P(A, sg, e), P(A, sg, -0.05), P(B, sg, -0.05), P(B, sg, e)]; if (sg < 0) q.reverse(); v.push([q[0], q[1], q[2]], [q[0], q[2], q[3]]); }
+        }
+        const P = new Float32Array(v.length * 9), N = new Float32Array(v.length * 9); v.forEach(function (t, q) { put(P, N, q * 9, t); });
+        rib.push(geoOf(P, N, new Float32Array(v.length * 6)).rotateY((i + 0.5) / n * Math.PI * 2));
+      }
+      // the lantern
+      const l0 = top2 - 0.1, r = Math.max(0.62, rTopD * 1.15), lh = 1.7;
+      stone.push(turned([[r * 1.35, l0], [r * 1.35, l0 + 0.26], [r * 1.1, l0 + 0.36], [r, l0 + 0.4], [r, l0 + lh], [r * 1.3, l0 + lh + 0.12], [r * 1.3, l0 + lh + 0.26], [r, l0 + lh + 0.32]], 16));
+      for (let i = 0; i < 8; i++) dark.push(new THREE.BoxGeometry(r * 0.42, 0.95, 0.05).translate(0, l0 + 1.05, r * 0.985).rotateY(i / 8 * Math.PI * 2));
+      const cap = l0 + lh + 0.3, small = []; for (let k = 0; k <= 5; k++) { const t = k / 5 * Math.PI / 2; small.push(new THREE.Vector2(Math.max(0.001, r * 1.05 * Math.cos(t)), cap + r * 1.1 * Math.sin(t))); }
+      const sm = new THREE.LatheGeometry(small, 16), f0 = cap + r * 1.1;
+      ctx.part(merge(stone), STONE, cx, 0, cz); ctx.part(merge(pale), CAP, cx, 0, cz); ctx.part(merge(dark), 0x2a3037, cx, 0, cz);
+      ctx.part(merge([g, sm]), COPPER, cx, 0, cz); ctx.part(merge(rib), shade(COPPER, 0.84), cx, 0, cz);
+      ctx.part(turned([[0.2, f0 - 0.06], [0.11, f0 + 0.12], [0.07, f0 + 0.3], [0.2, f0 + 0.5], [0.2, f0 + 0.62], [0.06, f0 + 0.8], [0.02, f0 + 1.9]], 8), GOLD, cx, 0, cz);
       return;
     }
 
@@ -701,17 +785,21 @@
         else ctx.dbox(cx + sg * n, cy, cz + tOff, proj, h, len, col);
       };
 
-      // ---- STAGE 1: STEPPED RUSTICATED PEDESTAL ----------------------------
-      const pedBaseH = 0.90, pedDadoH = 1.04, pedCapH = 0.34;
-      footing(tw + 1.80, top - 0.12 + pedBaseH, STONE_D);
-      const dadoY0 = top - 0.12 + pedBaseH;
-      ctx.dbox(cx, dadoY0 + pedDadoH / 2, cz, tw + 1.12, pedDadoH, tw + 1.12, WALL);
-      for (const sx of [-1, 1]) for (const sz of [-1, 1])
-        ctx.dbox(cx + sx * (tw / 2 + 0.42), dadoY0 + pedDadoH / 2, cz + sz * (tw / 2 + 0.42), 0.46, pedDadoH, 0.46, STONE);
-      for (let s = 0; s < 4; s++)
-        tFace(tw + 1.12, s, 0, dadoY0 + pedDadoH / 2, tw * 0.62, pedDadoH * 0.56, 0.06, STONE_D);
-      const y1 = dadoY0 + pedDadoH + pedCapH;
-      ctx.dbox(cx, dadoY0 + pedDadoH + pedCapH / 2, cz, tw + 1.48, pedCapH, tw + 1.48, STONE_L);
+      /* ---- STAGE 1: IT RISES OUT OF THE FRONT WALL. It was put down in the middle of the roof on two bare square blocks,
+         as if delivered. A town hall's tower stands over its door: its foot is the front wall itself, carried up; the
+         parapet and its coping go round it at their own height, and over them a weathered slope in the roof's copper takes
+         it in to the shaft. */
+      {
+        const f = faceOf(ctx, ctx.doorSide), off = (f.horiz ? ctx.d : ctx.w) / 2 - (tw + 1.0) / 2 - 0.02;
+        if (f.horiz) { cx = 0; cz = f.out * off; } else { cz = 0; cx = f.out * off; }
+      }
+      ctx.dbox(cx, (deck + top) / 2, cz, tw + 1.0, top - deck, tw + 1.0, WALL);
+      ctx.dbox(cx, top + 0.07, cz, tw + 1.26, 0.16, tw + 1.26, STONE_L);                     // the parapet's coping, round it
+      const y1 = top + 0.95;
+      if (ctx.part) ctx.part(hipped(tw + 1.02, tw + 1.02, tw + 0.1, tw + 0.1, top + 0.14, y1 + 0.02), COPPER, cx, 0, cz);
+      else ctx.dbox(cx, (top + y1) / 2, cz, tw + 0.6, y1 - top, tw + 0.6, STONE);
+      // the corner piers of the shaft come down through the slope onto the coping
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) ctx.dbox(cx + sx * (tw / 2 - 0.04), (top + 0.14 + y1) / 2, cz + sz * (tw / 2 - 0.04), 0.72, y1 - top - 0.1, 0.72, STONE);
 
       // ---- STAGE 2: PANELLED CLASSICAL SHAFT -------------------------------
       const shaftH = Math.max(6.2, Math.min(8.8, ctx.FH * (isClock ? 2.15 : 2.0) + ctx.hash(0x3c10) * 0.8));
@@ -912,11 +1000,18 @@
       return;
     }
 
-    // "flat" crown: a plain stone attic block + a flagstaff, so even the
-    // humblest civic office still terminates deliberately.
-    footing(base * 0.5, top + 0.70, shade(STONE, 0.94));
-    ctx.dbox(cx, top + 0.80, cz, base * 0.42, 0.24, base * 0.42, CAP);
-    ctx.column(cx, top + 0.92, cz, 0.07, 4.0, 0xb9bec6, 6);
+    /* A TEMPLE FRONT HAS ITS HALL BEHIND IT, and a hall is lit from above: a low hipped roof of the same copper behind the
+       parapet, a run of windows along its ridge under a little roof of its own. (There lay a square block with a pole on it,
+       and nothing on the block.) A plain office ("flat") has a plain roof: its plant and nothing else. */
+    if (spec.crown !== "pediment" || !ctx.part) return;
+    const f = faceOf(ctx, ctx.doorSide), A = (f.horiz ? ctx.slabD : ctx.slabW) * 0.6, B = (f.horiz ? ctx.slabW : ctx.slabD) * 0.42;       // it runs back from the front
+    const w = f.horiz ? B : A, d = f.horiz ? A : B, k = f.horiz ? [0.34, 0.62] : [0.62, 0.34], COPPER = 0x6f9a86, e = ctx.rTop + 0.45;
+    const lw = w * k[0], ld = d * k[1], y1 = e + 1.15, y2 = y1 + 0.95;
+    ctx.dbox(cx, (deck + e) / 2, cz, w, e - deck, d, shade(STONE, 0.96));
+    const roof = [hipped(w + 0.5, d + 0.5, w + 0.5, d + 0.5, e, e + 0.12), hipped(w + 0.4, d + 0.4, lw, ld, e + 0.1, y1), hipped(lw + 0.7, ld + 0.7, lw * 0.12, ld * 0.6, y2 + 0.12, y2 + 0.75), hipped(lw + 0.7, ld + 0.7, lw + 0.7, ld + 0.7, y2, y2 + 0.13)];
+    const pane = new THREE.BoxGeometry(lw - 0.06, y2 - y1 + 0.1, ld - 0.06).translate(0, (y1 + y2) / 2, 0), post = [];
+    for (const [L, o, x] of [[lw, ld / 2, 0], [ld, lw / 2, 1]]) { const n = Math.max(2, Math.round(L / 1.3)); for (const sg of [-1, 1]) for (let i = 0; i <= n; i++) { const t = -L / 2 + i / n * L; post.push(new THREE.BoxGeometry(0.12, y2 - y1 + 0.04, 0.12).translate(x ? sg * o : t, (y1 + y2) / 2, x ? t : sg * o)); } }
+    ctx.part(merge(roof), COPPER, cx, 0, cz); ctx.part(pane, 0x8fa9b4, cx, 0, cz); ctx.part(merge(post), CAP, cx, 0, cz);
   };
 
   // ============================================================

@@ -862,6 +862,12 @@
       }
       return null;
     };
+    if (k) kbox.faces = function (list, hex, X, Y, Z) {
+      const n = list.length, P = new Float32Array(n * 12), N = new Float32Array(n * 12), I = [];
+      list.forEach(function (q, i) { for (let e = 0; e < 12; e++) { P[i * 12 + e] = q[e]; N[i * 12 + e] = q[12 + e % 3]; } const b = i * 4; I.push(b, b + 1, b + 2, b, b + 2, b + 3); });
+      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3)); g.setIndex(I);
+      _t.makeTranslation(X, Y, Z); k.put(g, _t, hex, "solid", true);
+    };
     const FK = CBZ.furnish;
     const piece = function (name, u, v, du, dv, o) {
       if (!FK || typeof FK[name] !== "function") return null;
