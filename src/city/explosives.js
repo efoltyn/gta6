@@ -198,10 +198,45 @@
       // a wall or a door is a CONTACT charge (breach.js opens what it is stuck
       // to); a brick on the floor is not
       if (pl.stick === "wall") ch.wall = { x: _nn.x, y: _nn.y, z: _nn.z };
+      if (pl.stick === "wall") ch.door = streetDoor(pl.ref, _v.x, _v.y, _v.z);
       if (CBZ.scene) CBZ.scene.add(ch.mesh);
     }
+    if (pl.stick !== "ground") tape(ch.mesh, pl.stick === "body" ? 0.10 : 0.19);
     finishPlant(ch, null);
     return planted.indexOf(ch) >= 0;
+  }
+  /* TWO STRIPS OF TAPE over it, their ends pressed flat on whatever it hangs on. */
+  let tapeMat = null; const tapes = {};
+  function tape(m, wing) {
+    let G = tapes[wing];
+    if (!G) {
+      const T = (m.userData.thick || 0.076) / 2 + 0.002, w = 0.055, P = [], I = [];
+      for (const x of [-0.085, 0.078]) {
+        const run = [[-T - wing * 0.9, -T + 0.003], [-0.062, -T + 0.003], [-0.053, -T + 0.02], [-0.053, T], [0.053, T], [0.053, -T + 0.02], [0.062, -T + 0.003], [T + wing, -T + 0.003]], b = P.length / 3, lean = x < 0 ? 0.012 : -0.016;
+        for (const q of run) P.push(x - w / 2 + lean * q[0] * 6, q[1], q[0], x + w / 2 + lean * q[0] * 6, q[1], q[0]); for (let i = 0; i < run.length - 1; i++) { const k = b + i * 2; I.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); }
+      }
+      G = tapes[wing] = new THREE.BufferGeometry(); G.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); G.setIndex(I); G.computeVertexNormals(); G._shared = true;
+    }
+    if (!tapeMat) { tapeMat = new THREE.MeshPhongMaterial({ color: 0x8e9396, shininess: 26, specular: 0x33373a, side: THREE.DoubleSide }); tapeMat._shared = true; }
+    const t = new THREE.Mesh(G, tapeMat); t.castShadow = false; t.receiveShadow = true; m.add(t);
+  }
+  // the hinged street door it is stuck to, if it is one
+  function streetDoor(ref, x, y, z) {
+    if (ref && ref._street && !ref._street.demolished) return ref._street; const L = CBZ.cityDoorsGet ? CBZ.cityDoorsGet() : null; if (!L) return null;
+    for (const d of L) if (d && !d.demolished && !d.sliding && d.pivot && d.pivot.isObject3D && Math.abs(d.wx - x) + Math.abs(d.wz - z) < 4 && Math.hypot(d.wx - x, d.wz - z) < (d.w || 1.2) / 2 + 0.12 && Math.abs((d.doorY || y) - y) < 2) return d;
+    return null;
+  }
+  /* A DOOR GOES IN AS A DOOR: off its hinges, flat, turning, into the room, bent where the charge sat; what is left of
+     the frame is splinters. It lies where it lands (systems/debris.js). */
+  function blowDoor(d, p) {
+    if (!d || d.demolished) return; const D = CBZ.debris; d.demolished = true; d.blown = true; d.open = false;
+    if (d.colIn && CBZ.colliderRemove) { CBZ.colliderRemove(d.col); d.colIn = false; } if (CBZ.doorLeaf) CBZ.doorLeaf.set(d, null, false); if (CBZ.losRemoveMany) CBZ.losRemoveMany([d.leaf, d.leaf2].filter(Boolean));
+    [d.pivot, d.pivot2].forEach(function (v, i) {
+      if (!v) return; const off = i ? -1 : 1;
+      if (D && D.adopt) try { D.adopt(v, { whole: "all", kind: d.home ? "wood" : "metal", owner: "street-door", velocity: new THREE.Vector3(d.inx * (8 + rng() * 2) + off * d.inz * 0.8, 1.6 + rng(), d.inz * (8 + rng() * 2) - off * d.inx * 0.8), angular: new THREE.Vector3(d.inz * -3.4 + (rng() - 0.5) * 2, off * (2 + rng() * 2.5), d.inx * 3.4 + (rng() - 0.5) * 2) }); } catch (e) {}
+      v.visible = false;
+    });
+    if (D && D.chips) for (const s of [-1, 1]) try { D.chips(d.wx - d.inz * s * (d.w || 1) * 0.5, p.y, d.wz + d.inx * s * (d.w || 1) * 0.5, { kind: "wood", count: 12, power: 1.3, dir: { x: d.inx, y: 0.15, z: d.inz }, dust: false }); } catch (e) {}
   }
   CBZ.cityC4PlantAt = plantAt;
   CBZ.cityC4MaxPlanted = function () { return C4.maxPlanted; };
@@ -328,9 +363,21 @@
     return true;
   }
 
+  // what the charge does to the very thing it sat on, and the dust that stands behind it afterwards
+  function cut(ch, p, door) {
+    const n = ch.wall; if (door) blowDoor(door, p);
+    if (n && CBZ.volfx && CBZ.volfx.room && CBZ.smokeBodies) try { const x = p.x - n.x * 2.2, z = p.z - n.z * 2.2, B = CBZ.volfx.room(x, p.y, z); if (B) CBZ.smokeBodies.blast({ x: x, y: p.y, z: z, R0: 1.5, gy: B.y0, dust: [0.44, 0.42, 0.39], style: "c4", room: B }); } catch (e) {}
+    if (ch.car && !ch.car.dead && CBZ.cityCarImpact) {              // its side stove in, the door off, a second bite lower down
+      const c = ch.car, cx = c.pos.x - p.x, cz = c.pos.z - p.z, l = Math.hypot(cx, cz) || 1, dir = new THREE.Vector3(cx / l, -0.12, cz / l), at = new THREE.Vector3(p.x, p.y, p.z), still = { r: 1.05, vel: { x: cx / l * 14, z: cz / l * 14 } };
+      try { CBZ.cityCarImpact(c, at, dir, 40, still); at.y -= 0.25; CBZ.cityCarImpact(c, at, dir, 34, { r: 0.7, vel: still.vel }); } catch (e) {}
+      const h = c.heading || 0, lx = -(Math.cos(h) * cx - Math.sin(h) * cz), lz = -(Math.sin(h) * cx + Math.cos(h) * cz), D = CBZ.debris;
+      if (Math.abs(lx) > 0.5 && CBZ.carDents && CBZ.carDents.take) try { const d = CBZ.carDents.take(c, "door:" + (lz > -0.35 ? "F" : "R") + (lx > 0 ? "L" : "R")); if (d && D && D.adopt) D.adopt(d, { whole: "all", kind: "metal", owner: "wreck", velocity: new THREE.Vector3(-cx / l * 4, 6.5, -cz / l * 4), angular: new THREE.Vector3(rng() * 8 - 4, rng() * 8 - 4, 5) }); } catch (e) {}
+    }
+  }
+
   function boom(ch) {
     const p = chargeWorldPos(ch, _v);
-    const stuck = !!(ch.wall || ch.car || ch.body);
+    const stuck = !!(ch.wall || ch.car || ch.body), door = ch.door && !ch.door.demolished ? ch.door : null;
     removeCharge(ch);
     if (!c4Live()) return;
     // a satellite consumed by a det-cord cluster already went off inside the
@@ -349,8 +396,9 @@
     if (CBZ.contactBreach) {
       const res = CBZ.contactBreach(p.x, p.y, p.z, {
         lb: ch.lb || C4.lb, contact: stuck, byPlayer: true,
-        normal: ch.wall || null, cause: "explosion", kind: "c4", dir: ch.wall || null,
+        normal: ch.wall || null, cause: "explosion", kind: "c4", dir: ch.wall || null, door: !!door,
       });
+      cut(ch, p, door);
       if (res && res.kind === "undercharged") {
         note("The door held, that needs " + (res.needLb || 0) + " lb on it.", 2);
       }

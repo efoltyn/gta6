@@ -3706,6 +3706,7 @@
       fog: 0.1, fogColor: 0x3c322c, deck: Math.min(0.96, 0.2 + 0.4 * M + 0.7 * env.cover),
       ash: E.wedge(), ashfall: env.fall,
     });
+    if (CBZ.smokeBodies) CBZ.smokeBodies.ash(env.fall, dark * dk + 1 - dk, E.windX, E.windZ);      // the air itself, thick with it
     if (rnd() < dt * (0.8 + 1.6 * M)) sound("rumble");
     /* THE GROUND NEVER STOPS TALKING: a continuous tremor scaled by the size
        of the event, breathing slowly — the body's channel, not the eyes'. */

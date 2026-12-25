@@ -28,7 +28,7 @@
   const GRENADE_ITEM = "Grenade";
   // the brick as modelled (weapons/appearances/c4.js): thin axis is local +Y
   const BRICK = { len: 0.279, thick: 0.076, wide: 0.102 };   // four M112 blocks, two by two
-  const REACH = 2.6;          // metres from the eye a charge can be pressed on
+  const REACH = 1.7;          // metres an arm and half a step carry the hand: it is really there
   const PLACE_HOLD = 0.5;     // seconds the use input is held to press it on
   const MAX_OUT = 5;          // the receiver tracks five charges
 
@@ -37,6 +37,7 @@
     if (itemRow && itemRow.c4) return "c4";
     if (itemName === C4_ITEM) return "c4";
     if (itemName === GRENADE_ITEM) return "grenade";
+    if (itemRow && itemRow.smoke) return "smoke";
     return null;
   }
 
@@ -63,6 +64,7 @@
     if (held === "c4" && !((s.c4 | 0) > 0)) return (s.planted | 0) > 0 ? "detonator" : null;
     if (held === "detonator" && !((s.planted | 0) > 0)) return null;
     if (held === "grenade" && !((s.grenades | 0) > 0)) return null;
+    if (held === "smoke" && !((s.smokes | 0) > 0)) return null;
     return held || null;
   }
 

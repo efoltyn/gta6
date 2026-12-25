@@ -953,7 +953,7 @@
     return s;
   }
   function gas(x, z, r) {
-    const c = { x: x, z: z, r: r || 6, t: 0, ttl: 20, puffT: 0 };
+    const c = { x: x, z: z, r: r || 6, t: 0, ttl: 20, puffT: 0, air: CBZ.smokeBodies ? CBZ.smokeBodies.gas({ x: x, y: floorAt(x, z), z: z, r: r || 6, ttl: 20 }) : null };      // (air: a body of smoke one walks into)
     GAS.push(c);
     if (GAS.length > 8) GAS.shift();
     // every rig inside runs out of it, through the shared brain
@@ -990,7 +990,7 @@
       const c = GAS[k];
       c.t += dt; c.puffT -= dt;
       if (c.t > c.ttl) { GAS.splice(k, 1); continue; }
-      if (c.puffT <= 0 && CBZ.cityCrashSmoke) {
+      if (!c.air && c.puffT <= 0 && CBZ.cityCrashSmoke) {
         c.puffT = (DEVICE === "phone" ? 0.55 : 0.28) * (c.t > c.ttl - 5 ? 2.2 : 1);
         const P = player();
         if (!P || Math.hypot(P.x - c.x, P.z - c.z) < 220) {

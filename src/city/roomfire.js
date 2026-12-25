@@ -29,6 +29,7 @@
      heat(h)          how much of it burns now, 0..1 of its openings (weight)
      over(h)          it has burnt itself out
      clear(b)         the house is down, or new
+     floors()         every storey that burns or has burnt (systems/smokebodies.js: the smoke inside)
      lamp(cam)        the strongest fire near the lens { x, y, z, k } or null
      stats() }
    ============================================================ */
@@ -114,6 +115,7 @@
     "  #ifdef USE_FOG\n  float fg = smoothstep(fogNear, fogFar, vFogDepth); a *= 1.0 - 0.6 * fg; gl_FragColor.rgb *= 1.0 - 0.6 * fg;\n  #endif",
     "  #include <tonemapping_fragment>", "  #include <colorspace_fragment>",
     "  gl_FragColor.a = a;",
+    (THREE.ShaderChunk.fog_pars_fragment || "").indexOf("cbzSmokeOver") >= 0 ? "  #ifdef USE_FOG\n  cbzSmokeOver(gl_FragColor, cbzFogV);\n  #endif" : "",
     "}"].join("\n");
 
   function noise() {
@@ -257,6 +259,6 @@
   }
   const _l = { x: 0, y: 0, z: 0, k: 0 };
   function lamp() { if (!lampAt) return null; _l.x = lampAt.x + lampAt.nx * 1.6; _l.y = lampAt.y + 1.4; _l.z = lampAt.z + lampAt.nz * 1.6; _l.k = lampK * (0.82 + 0.18 * Math.sin(T * 11) * Math.sin(T * 6.1 + 1)); return _l; }
-  CBZ.roomFire = { floor: floor, heat: heat, over: over, clear: clear, lamp: lamp, step: step, stats: function () { return { floors: FLOORS.length, burning: FLOORS.filter(function (q) { return !q.out; }).length, drawn: M ? M.g.instanceCount : 0 }; } };
+  CBZ.roomFire = { floors: function () { return FLOORS; }, floor: floor, heat: heat, over: over, clear: clear, lamp: lamp, step: step, stats: function () { return { floors: FLOORS.length, burning: FLOORS.filter(function (q) { return !q.out; }).length, drawn: M ? M.g.instanceCount : 0 }; } };
   if (CBZ.onUpdate) CBZ.onUpdate(34.48, function (dt) { if (dt > 0) step(Math.min(dt, 0.1)); });
 })();
