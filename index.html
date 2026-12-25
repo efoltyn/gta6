@@ -466,7 +466,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/slice.js?v=perf1222x+bld1122g+bld1123a+lo1123+front1221+shell1222"></script>
 <!-- WHAT THE CAMERA CAN SEE: the one fog/horizon + full-detail rule every spawner,
      the streamer, farcull and the scatter hand-overs read (CBZ.sight()). -->
-<script src="src/core/sight.js?v=perf1226a+airhz1220"></script>
+<script src="src/core/sight.js?v=perf1226a+airhz1220+q4"></script>
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
 <script src="src/core/lodlights.js?v=slices1+book1224+slice1224"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
@@ -1732,9 +1732,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- city/airbreak.js: how any aircraft is hurt, cut at its seams into its own pieces, and how the wreck falls and lies.
      Before airwound.js, aircraft.js and playeraircraft.js, which call it when something is hit. -->
 <!-- city/airfire.js: the fuel, dust, paper and standing smoke of an aircraft that ends (before airbreak.js) -->
-<script src="src/city/airfire.js?v=q1+q2+q3"></script>
+<script src="src/city/airfire.js?v=q1+q2+q3+q4"></script>
 <script src="src/city/airbreak.js?v=air2+brk2+q1+q2+q3"></script>
-<script src="src/city/airwound.js?v=crash1224+brk1224+brk2+q1"></script>
+<script src="src/city/airwound.js?v=crash1224+brk1224+brk2+q1+q4"></script>
 <script src="src/city/airpilot.js?v=fight1222a"></script>
 <script src="src/city/aircraft.js?v=crash1224+brk1224"></script>
 <script src="src/city/traffic.js?v=r41f+civ3+gangvans1208+aptflow1209+bagbody1210+front1221"></script>
@@ -1759,7 +1759,7 @@ document.body.appendChild(b);}}catch(e){}})();
      fitted to the room) + spark streaks, and THE shared 3D noise atlas
      (CBZ.volNoise) that city/nukefx.js also marches. Before crashfx (its
      blasts and fires draw through it) and nukefx (reads the atlas). -->
-<script src="src/systems/volfx.js?v=build1+impact1220b+real78624c+q2"></script>
+<script src="src/systems/volfx.js?v=build1+impact1220b+real78624c+q2+q4"></script>
 <script src="src/city/crashfx.js?v=blast1+blasts1214+fix1214+impact1220b+mem1220j+mem1220k+mem1220n+real785e1d+warm1222+blood1224d+brk1224+blast1224+crash1"></script>
 <!-- city/enginebay.js: the hood cut out of the body and the engine bay under it.
      Before crashdeform.js, whose crashes open it. -->
@@ -1899,7 +1899,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- ambient civilian air traffic (GA prop planes + a light heli orbiting the
      city, banking into their turns) — pure atmosphere, deterministic, gated by
      CBZ.CONFIG.AIR_TRAFFIC_AMBIENT -->
-<script src="src/city/airtraffic.js?v=air2+helicrash1214+brk1224+brk2+q1+q3"></script>
+<script src="src/city/airtraffic.js?v=air2+helicrash1214+brk1224+brk2+q1+q3+q4"></script>
 <!-- ORDNANCE + STRUCTURE. impactbus.js: CBZ.detonate(x,y,z,kind,opts) — new
      ordnance is a TABLE ROW, not a file. structural.js: CBZ.structure, the ONE
      building damage ledger (INTACT→SCARRED→WOUNDED→BURNING→CRITICAL→COLLAPSING→
@@ -2052,7 +2052,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE AIRLINE (systems/airline.js): airliners with a timetable, each always somewhere on it; near, the real hull of
      island_airport.js. ticketing.js sells the seats, airport_life.js has the travellers, the search and the gates.
      After the fields that register themselves. -->
-<script src="src/systems/airline.js?v=air2+air24+ride2+dawn1+hall2+known1+brk1224+q1+q2+q3"></script>
+<script src="src/systems/airline.js?v=air2+air24+ride2+dawn1+hall2+known1+brk1224+q1+q2+q3+q4"></script>
 <script src="src/city/ticketing.js?v=rel761225+air24"></script>
 <script src="src/city/airport_life.js?v=hall1224+hall2+known1"></script>
 <script src="src/city/hijack.js?v=fly1224+ride2"></script>

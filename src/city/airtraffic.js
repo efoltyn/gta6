@@ -829,13 +829,14 @@
         return true;
       }
     }
+    if (t.kind === "plane" && CBZ.airWound && CBZ.airWound.trail) { try { CBZ.airWound.trail(t.wd || (t.wd = {}), p.x, p.y + 0.3, p.z, 0.7, dt); } catch (e) {} }
     // engine dead — everything windmills, the lights stay on
     t.afs.power = 0.12; t.afs.rotor = 0.45;
     CBZ.airframes.animate(t.grp, t.afs, dt);
     t.smokeCD -= dt;
     if (t.smokeCD <= 0) {
       t.smokeCD = 0.055;
-      if (t.kind === "heli" && CBZ.heliFallTrail) {
+      if (t.kind === "plane" && CBZ.airWound && CBZ.airWound.trail) t.smokeCD = 0; else if (t.kind === "heli" && CBZ.heliFallTrail) {
         try {
           CBZ.heliFallTrail(p.x, p.y, p.z, t.crashDir.x * t.crashSpd, t.vy, t.crashDir.z * t.crashSpd, { scale: 0.9 });
         } catch (e) {}
