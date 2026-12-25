@@ -2864,7 +2864,9 @@
     const px = ped.pos ? ped.pos.x : 0, pz = ped.pos ? ped.pos.z : 0;
     if (imp && imp.fromX != null) { const dx = px - imp.fromX, dz = pz - imp.fromZ, l = Math.hypot(dx, dz) || 1; vx = dx / l * 1.4; vz = dz / l * 1.4; }
     else { const h = ped.group ? ped.group.rotation.y : 0; vx = Math.sin(h) * 0.8; vz = Math.cos(h) * 0.8; }
-    if (pr) loosen(pr, vx, vz);
+    // (a big flag on its pole goes over like a pole, and lies: as one stiff body it came to rest on the cloth, standing up)
+    const fl = pr && pr.userData.bigFlag; if (fl) { const p = ped.group ? ped.group.position : ped.pos; if (pr.parent) pr.parent.remove(pr); FALLEN.push({ k: "flag", x: p.x, y: floorAt(p.x, p.z), z: p.z, h: Math.atan2(vx, vz), flag: fl, t: CLOCK }); if (FALLEN.length > FALLEN_CAP) FALLEN.shift(); DROPS.flat++; }
+    else if (pr) loosen(pr, vx, vz);
     if (sh) loosen(sh, vx * 0.6, vz * 0.6);
     return true;
   }
@@ -3507,6 +3509,12 @@
       if (f.k === "torch") {                                   // it burns on where it lies, a quarter of a minute
         const M = torchMesh(R_), left = 15 - (CLOCK - f.t);
         if (M && M[0].count < M[0].instanceMatrix.count) { putBox(M[0], M[0].count++, f.x, f.y + 0.04, f.z, 0, 0, 0, 0, 0, 1, 1, 1); if (left > 0) { base(f.h + t, 0); const s = Math.min(1, left / 4), q = 0.5; putBox(M[1], M[1].count++, f.x + Math.sin(f.h) * -q, f.y + 0.03, f.z + Math.cos(f.h) * -q, 0, 0, 0, 0, 0, s, s * (0.85 + 0.2 * Math.sin(t * 9 + k)), s); } }
+        continue;
+      }
+      if (f.k === "flag" && String(f.flag || "").charAt(0) === "#" && PP() && PP().BIG) {
+        const B = PP().BIG, u = Math.min(1, (CLOCK - f.t) / 0.6), q = u * u, y = f.y + 1.72 * (1 - q) + 0.05, fm = flagMesh(R_, f.flag); base(f.h, Math.PI / 2 * q * (h01(f.t * 60 | 0, f.x | 0, 162) < 0.5 ? 1 : -1));
+        if (P.stick.count < STICK_CAP) putBox(P.stick, P.stick.count++, f.x, y, f.z, 0, B.y, 0, 0, 0, 0.034, B.pole, 0.034);
+        if (fm && fm.count < fm.instanceMatrix.count) putBox(fm, fm.count++, f.x, y, f.z, 0, B.top, 0, 0, 0, 1, 1, 1 - 0.8 * q);
         continue;
       }
       if (P.stick.count < STICK_CAP) { putBox(P.stick, P.stick.count++, f.x, f.y + 0.02, f.z, 0, 0.2, 0, 0, 0, 0.034, 0.9, 0.034); }

@@ -1110,7 +1110,7 @@
     pr.position.set(-0.22, 1.72, 0.3);              // the right hand, raised
     const st = new THREE.Mesh(stickGeo(), cm(0x3a3a3a));
     const own = flagId && String(flagId).charAt(0) === "#"; st.scale.y = own ? BIG.pole : 0.9; st.position.y = own ? BIG.y : 0.2; pr.add(st);
-    if (own) { const B = bigFlag(flagId), c = new THREE.Mesh(B.geo, B.mat); c.position.y = BIG.top; pr.add(c); }
+    if (own) { const B = bigFlag(flagId), c = new THREE.Mesh(B.geo, B.mat); c.position.y = BIG.top; c.receiveShadow = c.castShadow = false; pr.add(c); pr.userData.bigFlag = String(flagId); }
     // the cloth hoisted at the stick's top, the fly out toward -x
     if (!own && CBZ.flags) CBZ.flags.hand(pr, { x: 0, top: 0.645, z: 0, yaw: Math.PI, fly: 0.44, id: flagId || nation() });
     ped.group.add(pr);

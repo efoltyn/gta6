@@ -444,6 +444,7 @@
   };
   // a fresh, unhandled loud noise this officer heard (after his reaction delay)
   L.heard = function (c) {
+    if (c && c._mob) return null;                      // (he stands in a line before a crowd, city/mob.js: he does not walk off into it after a noise)
     const b = B();
     if (!b || !b.memory || !b.memory.heard) return null;
     let h = null;
