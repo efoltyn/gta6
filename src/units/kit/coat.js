@@ -260,6 +260,15 @@
     const Q = r.own || r.P; if (Q.at !== tick) { Q.at = tick; Q.U.uLayers.value = layers; }      // (nearest first: every body in one material wears as many)
     r.shell.visible = true;
   }
+  /* AHEAD OF THE FIGHT (systems/bodygore.js warm): his fur is grown, the far body's too, and
+     drawn once wherever the lens looks; it used to be done as he first came near, 200 ms of it
+     in the middle of a charge. */
+  function ready(r) {
+    if (!r || r.S.kind || !r.S.len || !r.mesh.parent) return null;
+    const li = r.near.userData.lite; if (li) grow(li, r.S, r.roles);
+    const g = r.mesh.geometry; if (g !== r.near) { if (!r.near.attributes.coat) grow(r.near, r.S, r.roles); shellGeo(r.near); }
+    wear(r, 4); r.show = 2; return r.shell;
+  }
   const q = []; let sweep = 0, tick = 0;
   function step(cam, dt) {
     if (!cam || !CBZ.scene) return;
@@ -268,7 +277,7 @@
     const drop = sweep > 1; if (drop) sweep = 0;
     REC.forEach(function (r) {
       if (r.live && r.own) put(r, dt);
-      if (r.shell) r.shell.visible = false;
+      if (r.shell) r.shell.visible = r.show > 0 && r.show-- > 0;
       let o = r.mesh, seen = true; while (o && o !== CBZ.scene) { if (!o.visible) seen = false; o = o.parent; }
       if (!o) { if (drop && r.was && r.shell) { CBZ.scene.remove(r.shell); r.shell = null; if (!r.mesh.parent) REC.delete(r); } r.was = true; return; }
       r.was = false; if (!seen) return;
@@ -282,7 +291,7 @@
     for (let i = 0; i < q.length && i < cap; i++) wear(q[i].r, Math.max(4, Math.min(i < 3 ? API.layers : API.layers >> 1, Math.round(3 + q[i].px * 1.1))));
   }
   const phone = !!CBZ.isMobileDevice;
-  const API = CBZ.coat = { SPEC: SPEC, dress: dress, dressGroup: dressGroup, stain: stain, stainMouth: stainMouth, step: step, rec: rec, grow: grow, near: phone ? 14 : 30, lite: phone ? 6 : 17, cap: phone ? 3 : 9, layers: phone ? 8 : 16, off: false, ms: [],
+  const API = CBZ.coat = { SPEC: SPEC, dress: dress, dressGroup: dressGroup, stain: stain, stainMouth: stainMouth, step: step, rec: rec, ready: ready, grow: grow, near: phone ? 14 : 30, lite: phone ? 6 : 17, cap: phone ? 3 : 9, layers: phone ? 8 : 16, off: false, ms: [],
     count: function () { let s = 0; REC.forEach(function (r) { if (r.shell && r.shell.visible) s++; }); return { dressed: REC.size, shells: s }; } };
   // who a quadRig bone is
   function quadRoles(T) {

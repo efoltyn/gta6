@@ -647,19 +647,21 @@ void bgFur(){
      body that can bleed near the lens is drawn once in it, unhurt, and put back. */
   const WARM = new Map(); let warmT = 0, undo = null;
   function warm() {
-    if (undo) { undo.o.material === undo.c && (undo.o.material = undo.m); undo = null; return; }
+    if (undo) { undo.o.material === undo.c && (undo.o.material = undo.m); undo.o.frustumCulled = undo.f; undo = null; return; }
     const A = CBZ.bodyGore.actors ? CBZ.bodyGore.actors() : null;
     if (!A) return;
     for (let i = 0; i < A.length; i++) {
       const a = A[i];
       if (!a || a._bg || a.vehicle || a.dead || !a.group || !a.group.visible || a._bgWarm === a.group) continue;
-      const c0 = coatOf(a); if (c0 && c0.P.shell) shear(c0.P.shell, WHOLE);
+      const c0 = coatOf(a);
+      if (c0 && !c0._bgFur) { c0._bgFur = true; if (CBZ.coat.ready && CBZ.coat.ready(c0)) { if (c0.P.shell) shear(c0.P.shell, WHOLE); return; } }
+      if (c0 && c0.P.shell) shear(c0.P.shell, WHOLE);
       const L = meshesOf(a);
       for (let j = 0; j < L.length; j++) {
         const m = L[j].material, k = m.uuid + (L[j].isSkinnedMesh ? "s" : "");
         if (WARM.has(k)) continue;
         const c = dress(m); WARM.set(k, c); AUD.warmed++;
-        undo = { o: L[j], m: m, c: c }; L[j].material = c;
+        undo = { o: L[j], m: m, c: c, f: L[j].frustumCulled }; L[j].material = c; L[j].frustumCulled = false;     // (drawn wherever the lens looks: culled, it was never built)
         return;
       }
       for (let j = 0; j < L.length; j++) if (L[j].isSkinnedMesh) { boneOf(L[j].geometry); frontOf(L[j]); }
