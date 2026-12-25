@@ -78,6 +78,7 @@
     if (CBZ.netBackpressure !== false && ws.bufferedAmount > BP_LIMIT && bpShedable(obj)) {
       net._bpDropped++; return;        // shed a stale snapshot rather than deepen the stall
     }
+    if (ws.links) ws.links.send(obj);
     ws.send(JSON.stringify(obj));
   };
   net.sendEv = function (obj) { obj.t = "ev"; net.send(obj); };
@@ -100,7 +101,7 @@
   function localAnswer(verb) {
     // plain text: netui's sys handler runs every line through esc(), so a
     // pre-escaped entity here would render as its own literal source.
-    if (verb === "help") return "/me action · /do scene · /ooc aside · /players · /help";
+    if (verb === "help") return "/me action · /do scene · /ooc aside · /players · /help" + (net.direct ? " · /direct" : "");
     const names = [];
     try { net.players.forEach(function (p) { if (p && p.name) names.push(p.name); }); } catch (e) {}
     if (!names.length) return "You're the only one here.";
@@ -113,6 +114,15 @@
     if (m) {
       const verb = m[1].toLowerCase();
       if (CHAT_KINDS[verb]) { kind = verb; s = m[2]; }
+      else if (verb === "direct") {
+        let text = "Direct links require a compatible browser room and two guests.";
+        if (net.direct && net.ws && net.ws.links) {
+          const option = m[2].trim().toLowerCase();
+          if (option === "on" || option === "off") net.ws.links.set(option === "on", net.id);
+          text = "Direct links " + net.ws.links.status() + ". Other opted-in guests may see your IP address. /direct on or /direct off for this room.";
+        }
+        emit(net._handlers, "sys", { text }); return;
+      }
       else if (verb === "players" || verb === "help") { emit(net._handlers, "sys", { text: localAnswer(verb) }); return; }
       // any other slash word is left alone and sent verbatim — swallowing an
       // unknown command silently is how a player loses a message.
@@ -178,15 +188,19 @@
       net.send(m);
     };
     sock.onmessage = function (e) {
+      if (net.ws !== sock) return;
       let m;
       try { m = JSON.parse(e.data); } catch (err) { return; }
       if (!m || !m.t) return;
+      if (sock.links && m.t === "ev" && m.race != null && !net.players.has(m.id)) return;
+      if (sock.links && !sock.links.receive(m)) return;
       handle(m, opts);
     };
     sock.onclose = function () {
       if (net.ws !== sock) return;                 // (an old line: I am on another one)
       const was = net.active;
       net.active = false;
+      net.direct = false;
       net.feat = [];
       net.serverWorld = null;
       net.players.clear();
@@ -234,6 +248,7 @@
   function handle(m, opts) {
     switch (m.t) {
       case "welcome":
+        net.direct = !!(m.direct && net.ws && net.ws.links);
         net.id = m.id;
         net.hostId = m.hostId;
         net.server = m.server;
@@ -338,6 +353,20 @@
       push: function (n, p) { if (q.length && n <= q[q.length - 1].n) { if (n > q[q.length - 1].n - 5000) return; q.length = 0; } p.n = n; q.push(p); if (q.length > 14) q.shift(); },
       at: function (T, dt) {
         const m = q.length; if (!m) return null;
+        // Advance the playback clock on steady strides. Apply it on both
+        // sides of the newest sample so early arrivals cannot undo the lead.
+        if (foot && TUNE.predict && TUNE.lead > 0 && m >= 3 && T >= q[m - 2].n) {
+          const end = q[m - 1], p = q[m - 2], prev = q[m - 3];
+          const span = end.n - p.n, ms = p.n - prev.n;
+          if (!end.stop && !p.stop && !prev.stop && span >= 10 && span <= 125 && ms >= 10 && ms <= 125) {
+            const dx = end.x - p.x, dz = end.z - p.z, u = p.x - prev.x, v = p.z - prev.z;
+            const dist = Math.hypot(dx, dz), length = Math.hypot(u, v);
+            if (dist <= span * 0.014 && dx * u + dz * v > 0.96 * dist * length &&
+                Math.abs(dist / span - length / ms) < 0.003) {
+              T += Math.min(TUNE.lead, 0.18 * span / dist);
+            }
+          }
+        }
         let i = m - 1; while (i > 0 && q[i].n > T) i--;
         const a = q[i], b = q[i + 1], ahead = !b && m > 1 && (a.s || a.v) ? Math.min(250, T - a.n) : 0;
         let x = a.x, y = a.y || 0, z = a.z, h = a.h || 0;
@@ -385,7 +414,7 @@
   // ---- own avatar state broadcast ------------------------------------------
   // 20–40 times a second in motion, four while idle
   // how often he says where he is, and how much of that rhythm the others stay behind (tuned: looks/net/driver/bench)
-  const TUNE = net.tune = { hz: 0, behind: 0.25, spare: 6, world: 10, predict: true };       // hz 0: by how many are here (what the host passes on grows with the square of it)
+  const TUNE = net.tune = { hz: 0, behind: 0.25, spare: 6, world: 10, predict: true, lead: 24, instantShots: true };       // hz 0: by how many are here (what the host passes on grows with the square of it)
   const rhythm = function () { const n = net.players.size; return TUNE.hz || (n <= 3 ? 40 : n <= 5 ? 30 : 20); };
   let sendAcc = 0, lastPos = null, confirmStop = false, saidLast = "", saidAt = 0, saidLoading = true;
   const r100 = function (v) { return Math.round(v * 100) / 100; };
@@ -446,7 +475,7 @@
     const dmg = Math.max(1, Math.round(w.damage * (hit.head ? w.headMult : 1) * fall));
     // where on him, in his own terms, and which round: the hole is where it went in, on every machine
     const cal = w.key === "shotgun" ? 1.6 : Math.max(0.6, Math.min(2, (w.damage || 30) / 34)), round = { c: Math.round(cal * 100) / 100, k: w.key };
-    if (hit.point && a.group) { round.p = net.onBody(a, hit.point); if (!w.nonlethal && CBZ.bodyWound) try { net.wounding = true; CBZ.bodyWound(a, hit.point, { cal: cal, head: !!hit.head, wkey: w.key, fromX: CBZ.player.pos.x, fromZ: CBZ.player.pos.z, exact: true }); } catch (e) {} finally { net.wounding = false; } }
+    if (hit.point && a.group) round.p = net.onBody(a, hit.point);
     if (a.netKind === "player") {
       // PvP: tell the victim's client; their own death system applies it.
       net.sendEv(Object.assign({ e: "pvp", to: a.netId, dmg, head: hit.head ? 1 : 0, nl: w.nonlethal ? 1 : 0 }, round));
@@ -454,6 +483,11 @@
       // puppet NPC: the sim host owns its HP — route the hit there.
       net.sendEv(Object.assign({ e: "hit", to: net.hostId, k: a.netKind, nid: a.nid, dmg, head: hit.head ? 1 : 0, nl: w.nonlethal ? 1 : 0 }, round));
     }
+    // Dispatch damage before local wound geometry can hold up the packet.
+    if (round.p && !w.nonlethal && CBZ.bodyWound) try {
+      net.wounding = true;
+      CBZ.bodyWound(a, hit.point, { cal: cal, head: !!hit.head, wkey: w.key, fromX: CBZ.player.pos.x, fromZ: CBZ.player.pos.z, exact: true });
+    } catch (e) {} finally { net.wounding = false; }
     // local juice so the shot lands NOW (authority follows ~100ms later)
     if (CBZ.body && CBZ.body.flash) try { CBZ.body.flash(a); } catch (e) {}
     if (CBZ.doHitstop) CBZ.doHitstop(hit.head ? 0.085 : 0.05);

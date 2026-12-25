@@ -97,7 +97,7 @@
 
   // ---- gunfire --------------------------------------------------------------------
   /* A GUNFIGHT IS THE SAME FIGHT FOR EVERYBODY IN EARSHOT. Every shot this game draws for a
-     gun goes through one call (systems/gunfx.js CBZ.tracer); my own goes by net.onShot. They
+     gun goes through one call (systems/gunfx.js CBZ.tracer); my own goes by net.onShot. Player rounds leave immediately. NPC rounds
      are gathered for a twentieth of a second, each with its moment in it, and go to those
      who can see or hear them. There they are fired again by the same call, out of the gun in
      that man's hand, with the same end: into the target, or past him and into the wall.
@@ -111,7 +111,10 @@
     if (!live() || !net.players.size || w.explosive || w.melee) return;
     // into a man: there. Into a wall: a hand short of it, and let fly, so that it finds the wall itself
     const a = sight && sight.actor, dx = at.x - o.x, dy = at.y - o.y, dz = at.z - o.z, l = Math.hypot(dx, dy, dz) || 1, k = a ? 1 : Math.max(0.2, (l - 0.4) / l);
-    sayShot([0, w.key || "pistol", r2(o.x), r2(o.y), r2(o.z), r2(o.x + dx * k), r2(o.y + dy * k), r2(o.z + dz * k), a ? 1 : 0, a ? a.netKind === "player" ? -a.netId : a.nid || 0 : 0, 10]);
+    const round = [0, w.key || "pistol", r2(o.x), r2(o.y), r2(o.z), r2(o.x + dx * k), r2(o.y + dy * k), r2(o.z + dz * k), a ? 1 : 0, a ? a.netKind === "player" ? -a.netId : a.nid || 0 : 0, 10];
+    if (net.tune && net.tune.instantShots === false) { sayShot(round); return; }
+    round.push(0);
+    sendShots([round], [], 1);
   };
   function saysTracer() {
     const f = CBZ.tracer; if (typeof f !== "function" || f._seen) return;
@@ -144,16 +147,18 @@
   if (CBZ.onAlways) CBZ.onAlways(60.4, function () {
     if (!shots.length && !wounds.length || performance.now() - since < 45) return;
     const S = shots, W = wounds; shots = []; wounds = [];
-    if (!live()) return;
-    if (!net.isHost() || !net.hasFeat("to")) { net.sendEv({ e: "shots", l: S, h: W }); return; }
+    if (live()) sendShots(S, W);
+  });
+  function sendShots(S, W, flash) {
+    if (!net.isHost() || !net.hasFeat("to")) { net.sendEv({ e: "shots", flash: flash, l: S, h: W }); return; }
     for (const id of net.players.keys()) {
       const R = CBZ.netRemoteActor(id), at = R && !R.loading && R.at; if (!at) continue;
       const near = function (x, z, d) { return (x - at.x) * (x - at.x) + (z - at.z) * (z - at.z) < d * d; };
       let l = S.filter(function (s) { return near(s[2], s[4], EARSHOT) || near(s[5], s[7], EARSHOT); });
       if (l.length > 40) l = l.sort(function (a, b) { return Math.hypot(a[2] - at.x, a[4] - at.z) - Math.hypot(b[2] - at.x, b[4] - at.z); }).slice(0, 40);
-      if (l.length || W.length) net.sendTo(id, { t: "ev", e: "shots", l: l, h: W });
+      if (l.length || W.length) net.sendTo(id, { t: "ev", e: "shots", flash: flash, l: l, h: W });
     }
-  });
+  }
   const due = [];                        // they are fired here with the same time between them
   net.onEv("shots", function (m) {
     if (!live()) return; const now = performance.now();

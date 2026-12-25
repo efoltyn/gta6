@@ -161,6 +161,35 @@ it should still be able to tell whether the room logic is right.
 
 ---
 
+# Playing with friends in Gang City and Frontier
+
+In browser rooms, player gunfire leaves immediately. The game sends damage
+before drawing local wounds. Fast copies of the same event are counted once.
+The host keeps simulating the world.
+
+## Optional direct links for guests
+
+The host and a guest already have a peer connection. With three or more
+players, two guests can also send one another movement, player gunfire and
+player hits directly. This can save the trip through the host, especially
+when the host is far away. The game keeps the original path active, so
+this uses additional upload bandwidth for each connected guest.
+
+**Use this with people you trust.** A direct WebRTC connection may reveal
+your IP address to other guests who opt in. The setting starts off each
+time you enter a room. It applies to all opted-in guests in that room,
+including people who opt in later.
+
+1. Press T or Enter and type `/direct` to check the current status.
+2. Each participating guest types `/direct on`. Use `/direct` again after
+   a few seconds to check the number connected.
+3. Type `/direct off` to close the extra connections. If a direct path
+   cannot be established, play continues through the host.
+
+No setting is needed for the host. Dedicated WebSocket servers, nearby
+native sessions, and older room hosts use their existing routes. Chat,
+voice and world snapshots continue through the host.
+
 # A relay: host your own RP server
 
 This is the other transport, and it is the one the CITY (`index.html`) uses.

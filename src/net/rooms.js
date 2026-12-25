@@ -256,7 +256,7 @@
           const others = [];
           players.forEach(function (q) { if (q.id !== p.id) others.push({ id: q.id, name: q.name, role: q.role }); });
           send(p, {
-            t: "welcome", id: p.id, hostId: hostId, feat: FEAT,
+            t: "welcome", id: p.id, hostId: hostId, feat: FEAT, direct: !!opts.direct,
             server: {
               name: info.name, motd: info.motd, tags: info.tags,
               maxPlayers: maxPlayers, feat: FEAT,
@@ -270,6 +270,22 @@
         if (!p) return;
 
         switch (m.t) {
+          case "link": {
+            if (!opts.direct || p.id === hostId) break;
+            if (typeof m.on === "boolean") {
+              if (!!p.direct === m.on) break;
+              p.direct = m.on;
+              players.forEach(function (q) {
+                if (q === p || !q.direct) return;
+                send(q, { t: "link", id: p.id, start: m.on, stop: !m.on });
+                if (m.on) send(p, { t: "link", id: q.id, start: true });
+              });
+            } else if (p.direct && m.body && str.length <= 16384) {
+              const q = players.get(m.to);
+              if (q && q !== p && q.direct) send(q, { t: "link", id: p.id, body: m.body });
+            }
+            break;
+          }
           /* A WORD goes to those within earshot (net/netvoice.js), and to nobody whose line is behind. */
           case "voice":
             if (typeof m.b !== "string" || m.b.length > 600) break;
@@ -427,6 +443,7 @@
     };
     sock._down = function () {
       if (sock.readyState === 3) return;
+      if (sock.links) sock.links.clear();
       sock.readyState = 3;
       if (sock.onclose) try { sock.onclose(); } catch (e) {}
     };
@@ -458,27 +475,63 @@
      kind of room have one of these; nothing above knows of it.
        pair(firm, quick, take) -> {send(str), firm(str), quick(str), stop()}      */
   const loose = function (s) { return /^\{"t":"(state|voice|world)"/.test(s); };
-  const urgent = function (s) { return s.length < 900 && /"t":"ev"/.test(s) && /"e":"(pvp|hit|shot|blast)"/.test(s); };
+  // The single player tracer can overtake other reliable messages. Keep
+  // the delayed extra copy for damage. NPC volleys stay on the ordered line.
+  function priority(s) {
+    if (s.length >= 900 || !/"t":"ev"/.test(s)) return 0;
+    if (/"e":"(pvp|hit|shot|blast)"/.test(s)) return 2;
+    return /"e":"shots"/.test(s) && /"flash":1\b/.test(s) ? 1 : 0;
+  }
   function pair(firm, quick, take) {
     let heard = false, n = 0, tries = 0; const got = new Set(), order = [];
     const hello = function () { if (tries++ < 40) quick(heard ? "ok" : "hi"); if (heard || tries >= 40) { clearInterval(timer); } };
     const timer = setInterval(hello, 250); hello();
-    const once = function (s) {
+    // Old games treat the prefix as an opaque ID. Only pack after seeing
+    // the peer advertise support in one of its own event IDs.
+    let packs = false, pending = null;
+    const one = function (s) {
       if (s.charCodeAt(0) !== 33) return take(s);                       // "!"
       const i = s.indexOf("|"), k = s.slice(1, i); if (got.has(k)) return;
+      if (k[0] === "p") packs = true;
       got.add(k); order.push(k); if (order.length > 400) got.delete(order.shift());
       take(s.slice(i + 1));
+    };
+    const once = function (s) {
+      // A literal newline cannot occur inside JSON.stringify output.
+      const split = s[0] === "!" ? s.indexOf("\n!") : -1;
+      if (split < 0) return one(s);
+      one(s.slice(0, split));
+      one(s.slice(split + 1));
+    };
+    const flush = function () {
+      if (!pending) return;
+      const s = pending; pending = null;
+      quick(s); firm(s);
     };
     return {
       send: function (s) {
         if (!heard || (G.CBZ && G.CBZ.netQuick === false)) return firm(s);
         if (loose(s)) { if (!quick(s)) firm(s); return; }
-        if (urgent(s)) { s = "!" + (++n) + "|" + s; quick(s); const again = s; if (!(G.CBZ && G.CBZ.netTwice === false)) setTimeout(function () { quick(again); }, 25); }      // (twice: two lost in a row is one in a thousand)
+        const copies = priority(s);
+        if (copies) {
+          s = "!p" + (++n) + "|" + s;
+          if (copies === 1 && packs && !(G.CBZ && G.CBZ.net && G.CBZ.net.tune && G.CBZ.net.tune.pack === false)) {
+            // The ray resolves synchronously after its tracer. A miss waits
+            // only for this stack to unwind. Never hold the damage itself.
+            flush(); pending = s; Promise.resolve().then(flush); return;
+          }
+          const hit = s;
+          if (pending && s.length + pending.length < 900 && /"e":"(pvp|hit)"/.test(s)) {
+            s += "\n" + pending; pending = null;
+          }
+          quick(s);
+          if (copies === 2 && !(G.CBZ && G.CBZ.netTwice === false)) setTimeout(function () { quick(hit); }, 25);
+        }
         firm(s);
       },
       firm: once,
       quick: function (s) { if (!heard) { heard = true; quick("ok"); } if (s === "hi") quick("ok"); else if (s !== "ok") once(s); },
-      stop: function () { clearInterval(timer); },
+      stop: function () { pending = null; clearInterval(timer); },
       two: function () { return heard; },
     };
   }
@@ -496,13 +549,136 @@
     return P;
   }
 
+  // Optional guest-to-guest shortcut. Only the room owner introduces a pair.
+  // The owner's ordered channel carries signaling, never the public broker.
+  // A direct copy races the normal route, which stays up even during ICE failure.
+  function shortcuts(sock, config) {
+    const links = new Map(), recent = new Map();
+    let enabled = false, seq = 0, me = 0;
+    function signal(id, body) {
+      if (sock.readyState === 1) sock.send(JSON.stringify({ t: "link", to: id, body: body }));
+    }
+    function drop(id) {
+      const q = links.get(id);
+      if (!q) return;
+      links.delete(id);
+      clearTimeout(q.timer);
+      q.pc.close();
+    }
+    function clear() { enabled = false; for (const id of links.keys()) drop(id); }
+    function eligible(m, destination) {
+      if (m.t === "state") return Array.isArray(m.p) && Number.isFinite(m.n);
+      if (m.t !== "ev") return false;
+      if (m.e === "pvp") return m.to === destination && Number.isFinite(m.dmg);
+      return m.e === "shots" && m.to == null && Array.isArray(m.l) && m.l.length === 1 &&
+        Array.isArray(m.l[0]) && m.l[0][0] === 0 && Array.isArray(m.h) && !m.h.length;
+    }
+    function start(id, offer) {
+      drop(id);
+      const pc = new G.RTCPeerConnection(config);
+      const q = { pc, chain: Promise.resolve(), channel: null, pending: [] };
+      links.set(id, q);
+      const current = () => links.get(id) === q;
+      const fail = () => { if (current()) drop(id); };
+      q.timer = setTimeout(fail, 15000);
+      pc.onconnectionstatechange = () => { if (pc.connectionState === "failed") fail(); };
+      pc.onicecandidate = e => { if (current() && e.candidate) signal(id, { ice: e.candidate }); };
+      function attach(ch) {
+        if (!current() || q.channel || ch.label !== "play") { ch.close(); return; }
+        q.channel = ch;
+        ch.onopen = () => clearTimeout(q.timer);
+        ch.onclose = fail;
+        ch.onmessage = function (e) {
+          if (!current() || typeof e.data !== "string" || e.data.length > 900) return;
+          let m; try { m = JSON.parse(e.data); } catch (_) { return; }
+          if (!m || !eligible(m, me) || (m.t === "ev" && !Number.isSafeInteger(m.race))) return;
+          m.id = id; // identity comes from the host introduction, never from the payload
+          sock._in(m);
+        };
+      }
+      pc.ondatachannel = e => attach(e.channel);
+      async function describe() {
+        await pc.setLocalDescription();
+        if (current()) signal(id, { desc: pc.localDescription });
+      }
+      // Ordered signaling can still arrive while setRemoteDescription is pending.
+      q.receive = function (body) {
+        q.chain = q.chain.then(async function () {
+          if (!current()) return;
+          if (body.ice) {
+            if (pc.remoteDescription) await pc.addIceCandidate(body.ice);
+            else if (q.pending.length < 64) q.pending.push(body.ice);
+          } else if (body.desc && body.desc.type === (offer ? "answer" : "offer") && !pc.remoteDescription) {
+            await pc.setRemoteDescription(body.desc);
+            for (const ice of q.pending) await pc.addIceCandidate(ice);
+            q.pending.length = 0;
+            if (!offer && current()) await describe();
+          }
+        }).catch(fail);
+      };
+      if (offer) {
+        attach(pc.createDataChannel("play", { ordered: false, maxRetransmits: 0 }));
+        q.chain = describe().catch(fail);
+      }
+    }
+    return {
+      clear,
+      set: function (on, id) {
+        me = id;
+        if (!on) clear();
+        enabled = on;
+        sock.send(JSON.stringify({ t: "link", on }));
+      },
+      status: function () {
+        let count = 0;
+        for (const q of links.values()) if (q.channel && q.channel.readyState === "open") count++;
+        return enabled ? "on, " + count + " connected" : "off";
+      },
+      receive: function (m) {
+        if (m.t === "leave") { drop(m.id); recent.delete(m.id); }
+        if (m.t === "link") {
+          if (!enabled) return false;
+          if (m.start) {
+            try { start(m.id, me < m.id); } catch (_) { drop(m.id); }
+          } else if (m.stop) drop(m.id);
+          else if (m.body && links.has(m.id)) links.get(m.id).receive(m.body);
+          return false;
+        }
+        // Keep deduplication after /direct off for late copies on the normal line.
+        if (m.t === "ev" && Number.isSafeInteger(m.race) && (m.e === "pvp" || m.e === "shots")) {
+          let r = recent.get(m.id);
+          if (!r) recent.set(m.id, r = { high: 0, ids: new Set() });
+          if (r.ids.has(m.race) || m.race <= r.high - 512) return false;
+          r.ids.add(m.race);
+          r.high = Math.max(r.high, m.race);
+          if (r.ids.size > 512) for (const n of r.ids) if (n <= r.high - 512) r.ids.delete(n);
+        }
+        return true;
+      },
+      send: function (m) {
+        if (!links.size || (m.t !== "state" && m.t !== "ev")) return;
+        let data;
+        for (const [id, q] of links) {
+          const ch = q.channel;
+          if (!ch || ch.readyState !== "open" || ch.bufferedAmount > 4096 || !eligible(m, id)) continue;
+          if (!data) {
+            if (m.t === "ev") m.race = ++seq;
+            data = JSON.stringify(m);
+            if (data.length > 900) return;
+          }
+          try { ch.send(data); } catch (_) { /* owner still delivers */ }
+        }
+      },
+    };
+  }
+
   /* THE OWNER IS PLAYER #1 THROUGH A LOOPBACK. Not a special case in
      the relay — a connection object whose send() lands in this same
      tab. It is deferred by a microtask so a welcome can never arrive
      inside the caller's own send() frame, which is the one difference
      between a loopback and a wire that a protocol can notice. */
   function serve(sock, name, opts) {
-    const relay = sock._relay = makeRelay({ name: name, onRoster: opts.onRoster, maxPlayers: opts.maxPlayers });
+    const relay = sock._relay = makeRelay({ name: name, direct: !!opts.direct, onRoster: opts.onRoster, maxPlayers: opts.maxPlayers });
     const handle = relay.join({
       send: function (str) { Promise.resolve().then(function () { sock._in(str); }); },
       close: function () { sock._down(); },
@@ -613,7 +789,7 @@
         done();
         sock.code = code;
         if (opts.onCode) try { opts.onCode(code); } catch (e) {}
-        const own = serve(sock, opts.roomName || ("ROOM " + code), opts);
+        const own = serve(sock, opts.roomName || ("ROOM " + code), Object.assign({}, opts, { direct: true }));
         relay = own.relay; handle = own.handle;
       });
       peer.on("connection", function (c) {
@@ -656,6 +832,10 @@
           done();
           w = sock._lines = twoLines(c, function (s) { sock._in(s); });
           sock.send = w.send;
+          if (G.RTCPeerConnection && c.peerConnection && c.peerConnection.getConfiguration) try {
+            const cfg = c.peerConnection.getConfiguration();
+            sock.links = shortcuts(sock, { iceServers: cfg.iceServers, iceTransportPolicy: cfg.iceTransportPolicy });
+          } catch (_) { /* A browser without readable ICE settings stays on the host route. */ }
           Object.defineProperty(sock, "bufferedAmount", { get: function () { return connBytes(c); }, configurable: true });
           sock.close = function () { w.close(); sock._down(); };
           sock._up();
