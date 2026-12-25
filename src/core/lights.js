@@ -349,8 +349,8 @@
     // the city's night goes in HERE, at the first write of the frame, so the
     // sea, the rain and the smoke (which read these lights long before
     // cityFrame runs) are lit by the same night the street is
-    if (CBZ.game && CBZ.game.mode === "city" && CBZ.CONFIG.CITY_STREET_REALISM_V1 !== false) cityNight();
-    else place.night = 0;
+    if (CBZ.game && CBZ.game.mode === "city" && CBZ.CONFIG.CITY_STREET_REALISM_V1 !== false) { cityNight(); cityDay(); }
+    else { place.night = place.day = 0; if (CBZ.setSkyTwice) CBZ.setSkyTwice(0); }
     return sc;
   }
 
@@ -413,6 +413,8 @@
     moon: 0,          // 0..1 moonlight reaching the ground now
     cloud: 0,         // 0..1 how much of the sky is closed
     night: 0,         // 0..1 how much of the night grade is in
+    inside: 0,        // 0..1 by day: the eye is under a roof (systems/nightsight.js, eased there)
+    day: 0,           // 0..1 how much of the open day's balance is in (cityDay)
   };
   // irradiance, in the rig's own units (colour x intensity)
   const NIGHT = {
@@ -433,6 +435,53 @@
   // half), height, cloud
   function moonLight(up, cloud) {
     return Math.pow(_illum, 1.6) * smooth(MOON.from, MOON.full, -up) * (1 - 0.9 * cloud);
+  }
+  /* ---------------- THE CITY'S DAY: SUN AND SHADE --------------------------
+     Owner: every picture of ours looks flat. In numbers, at three in the
+     afternoon (sun 1.07 at a cosine of 0.65, sky 0.69): a painted wall or a
+     road got 1.2 in the sun and 0.56 in the shade, two to one. And whatever
+     is a Standard surface (all paving, concrete and paint on High and Best)
+     had the sky TWICE: once as this hemisphere and once more as the diffuse
+     half of the baked sky (core/gfx.js envFollowsSky, about 1.4 at full
+     strength), so its shade had 70% of its sunlight, and white came out of the
+     film curve as 217 beside 239. A shadow that takes a tenth off is no shadow.
+     On a clear afternoon the shade of a street has a quarter to a third of
+     what the sun gives. So with the sun up and no roof over the eye:
+       sun     x SUN_K          sky   x SKY_K
+       the baked sky's diffuse half goes (its reflections stay): `skyTwice`
+     which leaves lit ground where it was and takes the shade down to a third.
+     CLOUD does what it does: it takes the sun away and gives a part of it back
+     from everywhere. Until now an overcast sky changed nothing on the ground.
+     Twilight and night have none of it (the ramp ends at six degrees), nor
+     has a room: under a roof by day the numbers are the old ones, eased as an
+     eye does it. No other mode is touched. */
+  const DAY = { from: 0.10, full: 0.42, sun: 1.5, sky: 0.70, twice: 0.88, cloudSun: 0.90, cloudSky: 0.62, grey: [0.80, 0.82, 0.86] };
+  function cityDay() {
+    const up = signedUp(CBZ.dayness != null ? CBZ.dayness : 1), open = 1 - place.inside;
+    const D = place.day = smooth(DAY.from, DAY.full, up) * open;
+    const oc = place.cloud, light = smooth(-0.02, 0.2, up) * open;      // (cloud counts for as long as there is a sun to take away)
+    const k0 = sun.intensity;
+    let ks = 1 + (DAY.sun - 1) * D, kh = 1 - (1 - DAY.sky) * D;
+    if (oc > 0 && light > 0) {
+      const c = oc * light; ks *= 1 - DAY.cloudSun * c; kh += DAY.cloudSky * c;
+      _nSky.setRGB(DAY.grey[0], DAY.grey[1], DAY.grey[2]).multiplyScalar(Math.max(hemi.color.r, hemi.color.g, hemi.color.b) / DAY.grey[2]);
+      hemi.color.lerp(_nSky, 0.55 * c);
+    }
+    if (ks !== 1) sun.intensity = k0 * ks;
+    if (kh !== 1) hemi.intensity *= kh;
+    // the ground gives back what falls on it, of the sun and of a cloud's light
+    if (ks !== 1) bounce.intensity *= Math.max(ks, 0.45);
+    if (CBZ.setSkyTwice) CBZ.setSkyTwice(D * DAY.twice);
+  }
+  /* what a shadow on open ground takes away on the SCREEN, 0..1: the sun's part of
+     the light there, through the film curve (0.68 fits it within a few points from
+     3% to 80% grey). The soft shapes under people and cars are as dark as this. */
+  const WY = function (c) { return c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722; };
+  function sunShare(rise) {                       // rise: the sine of how high the key stands
+    if (!(sun.intensity > 0)) return 0;
+    const s = sun.intensity * rise * WY(sun.color), h = Math.max(1e-4, hemi.intensity * WY(hemi.color));
+    const a = 1 - Math.pow(1 + s / h, -0.68);
+    return keyIsMoon() ? Math.min(0.28, a) : a;       // (by night the lamps have more to say than the moon)
   }
   function cityNight() {
     const up = signedUp(CBZ.dayness != null ? CBZ.dayness : 1);
@@ -491,6 +540,13 @@
     return 1 - N * (1 - (0.20 + 0.42 * place.moon + 0.10 * place.town));
   }
 
+  // cityKey(out): towards the city's key light, length 1 (whoever draws a shadow of his own asks here:
+  // before cityFrame has run, core/daynight.js's sun stands elsewhere)
+  function cityKey(out) {
+    keyDir(Number.isFinite(CBZ.sunAngle) ? CBZ.sunAngle : 1.1, 0.27, out);
+    out.z = -0.42; return out.normalize();
+  }
+
   /* cityFrame(focus) — the ENTIRE per-frame city light override in one call:
      re-aim the sun onto the player, ride the shared day keyframes (the city's
      night is in them), and use the tier-owned shadow frustum.               */
@@ -509,11 +565,8 @@
     // day, and after sunset the moon (the opposite point) takes the key.
     // Elevation is floored at ~15 degrees so a building's shadow stays inside
     // the tier's shadow box instead of streaking off to the horizon.
-    const ang = Number.isFinite(CBZ.sunAngle) ? CBZ.sunAngle : 1.1;
-    keyDir(ang, 0.27, _sunDir);                  // sun by day, the moon once twilight is over
-    const sx = _sunDir.x, sy = _sunDir.y, sz = -0.42;
-    const sl = 170 / Math.hypot(sx, sy, sz);
-    aimSun(focus.x, 4, focus.z, sx * sl, sy * sl, sz * sl);
+    cityKey(_sunDir);                            // sun by day, the moon once twilight is over
+    aimSun(focus.x, 4, focus.z, _sunDir.x * 170, _sunDir.y * 170, _sunDir.z * 170);
     setShadowFrustum(tier().shadowHalf || 190, (tier().shadowHalf || 190) * 2.6 + 40);
     aimBounce(focus.x, 6, focus.z);
   }
@@ -530,6 +583,8 @@
     place: place,                 // the city's night, by where the eye is (systems/nightsight.js writes town/room/lit)
     nightWeight: nightWeight,
     moonLight: moonLight,
+    sunShare: sunShare,
+    cityKey: cityKey,
     aimSun: aimSun,
     aimBounce: aimBounce,
     cityFrame: cityFrame,

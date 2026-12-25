@@ -355,6 +355,7 @@
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
           gl_FragColor = vec4( gl_FragColor.rgb * fA.x, fA.y );
+          ${ String(THREE.ShaderChunk.fog_pars_fragment).indexOf("cbzSmokeOver") >= 0 ? "#ifdef USE_FOG\n cbzSmokeOver( gl_FragColor, cbzFogV );\n#endif" : "" }
         #else
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

@@ -5436,6 +5436,7 @@
     for (const dr of cityDoors) {
       dr.open = false; dr.hold = 0; dr.t = 0; dr.playerSoundCycle = false; dr.pivot.rotation.y = 0; dr.stay = false; dr.noAuto = false; dr.swingSign = 1;
       if (dr.pivot2) dr.pivot2.rotation.y = 0;
+      if (dr.blown) { dr.blown = dr.demolished = false; dr.pivot.visible = true; if (dr.pivot2) dr.pivot2.visible = true; for (const l of [dr.leaf, dr.leaf2]) if (l && CBZ.losAdd) CBZ.losAdd(l); }      // (a charge took it: hung again)
       if (dr.demolished) continue;                 // demolition owns this door's collider until rebuilt
       if (!dr.colIn) { if (CBZ.colliders.indexOf(dr.col) === -1) CBZ.colliders.push(dr.col); dr.colIn = true; }
     }

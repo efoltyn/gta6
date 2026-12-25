@@ -6741,6 +6741,7 @@
     // (systems/helditems.js), unless a pickup has the hand this beat
     fistT[0].handW = 0; fistT[1].handW = 0;          // a holder sets its hand frame every frame it holds
     if (CBZ.heldItem) CBZ.heldItem.fpHold(pick ? null : vm, fistT, pick ? null : handR, handL);
+    if (CBZ.smokeLungs) CBZ.smokeLungs.fpArm(fistT);              // a sleeve over the mouth
     // a vault / mantle puts the bare hands on the obstacle (after the fists' own pose)
     if (!pick && !armed()) fpPlants(); else { fistT[0].plantW = 0; fistT[1].plantW = 0; }
     gun.visible = (armed() || fpStowingGun) && !(pick && pick.hands);

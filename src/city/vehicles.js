@@ -2594,6 +2594,7 @@
       let want;
       if (S.isDriver) want = true;                                // somebody is driving it
       else if (c.model && c.model.seatFill != null) want = h < c.model.seatFill;      // (a coach: so many of its chairs are taken)
+      else if (c.model && c.model.livery === "taxi") want = S.row === 1 && S.side < 0 && h < 0.36;                     // (whoever pays sits behind; one cab in three is taken)
       else if (S.row === 0) want = h < (S.side ? pFront : pFront * 0.25);
       else if (S.row === 1) want = h < (S.side < 0 ? pRear : S.side > 0 ? pRear * 0.34 : pRear * 0.15);
       else want = h < pRear * 0.2;                                 // a third row is family day out

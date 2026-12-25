@@ -4403,7 +4403,7 @@
     const cuffedMove = CPm ? CPm.on() : !!playerChar.cuffed;
     const cuffScale = CPm ? CPm.moveScale(cuffedMove, player.sprint) : (cuffedMove ? 0.7 : 1);
     const woundScale = (player._moveScale != null ? player._moveScale : 1) * (player._rideScale || 1) * cuffScale * loadScale *
-      (CBZ.vitals ? CBZ.vitals.speedMul(player) : 1);            // groggy, bled, a shot leg, wrapping a wound (systems/vitals.js)
+      (CBZ.vitals ? CBZ.vitals.speedMul(player) : 1) * (player._smoke > 0.1 ? 1 - 0.38 * Math.min(1, player._smoke) : 1);            // groggy, bled, a shot leg, wrapping a wound (systems/vitals.js)
     const moveSpeed = (player.prone ? T.walkSpeed * PRONE_SPEED
       : player.crouch ? T.crouchSpeed
       : (player.sprint ? sprintSpeed : cruiseSpeed())) * woundScale * hitSlow;

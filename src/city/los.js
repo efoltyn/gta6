@@ -157,6 +157,8 @@
   // false = a wall/building is in the way → don't fire, reposition instead
   CBZ.clearLineOfFire = function (ax, ay, az, bx, by, bz) {
     if (ARMORED.length && cabinBlocks(ax, ay, az, bx, by, bz)) return false;
+    // he does not shoot at what he cannot see: a bank of smoke, a street full of dust (systems/smokeair.js)
+    const SA = CBZ.smokeAir; if (SA && SA.list.length && Math.hypot(bx - ax, bz - az) > 1.2 && SA.clear(ax, ay, az, bx, by, bz) < 0.05) return false;
     const blk = CBZ.losBlockers;
     if (!blk || !blk.length) return true;
     o.set(ax, ay, az);

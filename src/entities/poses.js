@@ -503,6 +503,11 @@
       crowdArms(ch, dt, -0.15 - 1.15 * up * (1 - go) * k, 0.25 * up * k + 0.08, (-2.75 * up + 1.5 * go) * k - 0.1 * end, (-0.5 * up + 0.35 * go) * k - 0.08, -0.3, (-1.75 * up + 1.45 * go) * k - 0.2 * end);
       crowdWeight(ch, dt, -0.05 * go * k, 0, (-0.16 * up + 0.46 * go) * k, (0.55 * up - 0.95 * go) * k, 0);
     },
+    // over somebody who lies there, on one's knees: one fist and the other (ch._pubThrow 0..1 round)
+    pubPummel(ch, dt) {
+      const t = ch._pubThrow || 0, hit = function (o) { const u = (t + o) % 1; return u < 0.28 ? Math.sin(u / 0.28 * Math.PI * 0.5) : u < 0.4 ? 1 - (u - 0.28) / 0.12 * 1.7 : Math.min(0, -0.7 + (u - 0.4) / 0.35 * 0.7); }, a = hit(0), b = hit(0.5);      // (1 drawn back, -0.7 landed)
+      crowdArms(ch, dt, -0.75 - 0.95 * a, 0.12, -0.75 - 0.95 * b, -0.12, -0.55 - 1.15 * Math.max(0, a), -0.55 - 1.15 * Math.max(0, b));
+    },
     pubCough(ch, dt, speed) {
       ch._pubT = (ch._pubT || 0) + dt;
       const h = Math.max(0, Math.sin(ch._pubT * 7 + (ch._pubPh || 0)));

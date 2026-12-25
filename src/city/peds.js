@@ -8654,6 +8654,7 @@
     if (spd > 0 && (st === "walk" || st === "wander") && ped._role === "jogger") spd *= 1.5;
     // a shot leg, blood gone, still groggy from a knockout (systems/vitals.js)
     if (spd > 0 && ped._vt && CBZ.vitals) spd *= CBZ.vitals.speedMul(ped);
+    if (spd > 0 && CBZ.smokeLungs && CBZ.smokeLungs.n > 0) spd *= CBZ.smokeLungs.slow(ped);      // blind and coughing (systems/smokelungs.js)
     // SOMEBODY CALLED YOU AND YOU ARE ACROSS THE STREET. city/boarding.js sets
     // this while a body is walking to a vehicle door (or to a dropped bag) far
     // enough away that a stroll would be absurd. It is a MULTIPLIER on the

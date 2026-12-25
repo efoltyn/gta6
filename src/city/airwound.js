@@ -30,20 +30,28 @@
   function safe(f, d) { try { const v = f(); return v == null ? d : v; } catch (e) { return d; } }
   function root() { return CBZ.city && CBZ.city.arena && CBZ.city.arena.root || null; }
   function groundAt(x, z) { return Math.max(CBZ.floorAt ? +CBZ.floorAt(x, z) || 0 : 0, CBZ.surfaceTopAt ? Math.max(0, safe(function () { return CBZ.surfaceTopAt(x, z, 1e6, 1); }, 0)) : 0); }
-  function close(o) { if (o.tube && CBZ.smokeTrail) safe(function () { CBZ.smokeTrail.shared().close(o.tube); }); o.tube = null; }
+  function close(o) { if (CBZ.smokeTrail) safe(function () { const P = CBZ.smokeTrail.shared(); if (o.tube) P.close(o.tube); if (o.fl) P.close(o.fl); }); o.tube = o.fl = null; }
   // a ribbon behind something that moves: k 0 thin and grey .. 1 thick and black (a point every so many metres: six
   // hundred to nine hundred metres of it hang in the air, one sees it from a kilometre off and follows it down)
   function trail(o, x, y, z, k, dt) {
     const S = CBZ.smokeTrail, T = window.THREE; if (!S || !S.shared || !T) return; const P = S.shared();
     const step = k > 0.75 ? 2 : k > 0.35 ? 1 : 0; if (o.tube && (o.tubeK !== step || (P.alive && !P.alive(o.tube)))) close(o);
-    if (!o.tube) { const c = [0.62, 0.34, 0.09][step]; o.tube = safe(function () { return P.open({ w0: [0.6, 1.1, 1.8][step], w1: [4.2, 8, 12][step], life: [3.6, 5, 7.5][step], a0: [0.45, 0.7, 0.92][step], col: new T.Color(c, c, c), rise: 0.5, wind: 0.6, drag: 1.2 }); }, null); o.tubeK = step; o.tx = 1e9; if (!o.tube) return; }
+    if (!o.tube) { const c = [0.62, 0.34, 0.09][step]; o.tube = safe(function () { return P.open({ w0: [0.6, 1.1, 1.8][step], w1: [4.2, 8, 12][step], life: [3.6, 5, 7.5][step], a0: [0.45, 0.7, 0.92][step], col: new T.Color(c, c, c), rise: 0.5, wind: 0.6, drag: 1.2 }); }, null); o.tubeK = step; o.tx = 1e9; o.ty = o.tz = 0; if (!o.tube) return; }
     if (Math.hypot(x - o.tx, y - o.ty, z - o.tz) > [16, 22, 26][step]) { P.push(o.tube, x, y, z, 0, 0, 0); o.tx = x; o.ty = y; o.tz = z; } else P.head(o.tube, x, y, z);
+    // the flame: drawn out behind it as long as it moves (separate puffs, twelve metres apart, were a row of light bulbs)
+    const go = o.px == null || !(dt > 0) ? 0 : Math.hypot(x - o.px, y - o.py, z - o.pz) / dt; o.px = x; o.py = y; o.pz = z; o.go = (o.go || 0) + (go - (o.go || 0)) * Math.min(1, dt * 12);
+    if (k > 0.75 && o.go > 14) { flame(o, x, y, z, P, T); return; } if (o.fl) { P.close(o.fl); o.fl = null; }
     if (k > 0.75 && CBZ.cityCrashSmoke && (o.fireT = (o.fireT || 0) - dt) <= 0) { o.fireT = 0.12; safe(function () { CBZ.cityCrashSmoke(x, y - 0.5, z, { count: 0, flame: true, scale: 1.3 }); }); }
+  }
+  function flame(o, x, y, z, P, T) {
+    if (o.fl && P.alive && !P.alive(o.fl)) o.fl = null;
+    if (!o.fl) { o.fl = safe(function () { return P.open({ w0: 0.55, w1: 1.5, life: 0.42, a0: 0.95, col: new T.Color(2.6, 1.05, 0.24), rise: 0, wind: 0.2, drag: 1 }); }, null); o.fx = 1e9; o.fy = o.fz = 0; if (!o.fl) return; }
+    if (Math.hypot(x - o.fx, y - o.fy, z - o.fz) > Math.max(2, o.go * 0.05)) { P.push(o.fl, x, y, z, 0, 0, 0); o.fx = x; o.fy = y; o.fz = z; } else P.head(o.fl, x, y, z);
   }
   // what runs out of a wing: a thin white thread, a second and a half long
   function fuel(o, x, y, z) {
     const S = CBZ.smokeTrail, T = window.THREE; if (!S || !S.shared || !T) return; const P = S.shared(); if (o.tube && P.alive && !P.alive(o.tube)) close(o);
-    if (!o.tube) { o.tube = safe(function () { return P.open({ w0: 0.12, w1: 1.1, life: 1.7, a0: 0.42, col: new T.Color(0.86, 0.87, 0.88), rise: -0.6, wind: 0.5, drag: 1.4 }); }, null); o.tx = 1e9; if (!o.tube) return; }
+    if (!o.tube) { o.tube = safe(function () { return P.open({ w0: 0.12, w1: 1.1, life: 1.7, a0: 0.42, col: new T.Color(0.86, 0.87, 0.88), rise: -0.6, wind: 0.5, drag: 1.4 }); }, null); o.tx = 1e9; o.ty = o.tz = 0; if (!o.tube) return; }
     if (Math.hypot(x - o.tx, y - o.ty, z - o.tz) > 11) { P.push(o.tube, x, y, z, 0, 0, 0); o.tx = x; o.ty = y; o.tz = z; } else P.head(o.tube, x, y, z);
   }
   function smoke(j, dt) {
@@ -62,9 +70,9 @@
     if (d > 2600) return;
     if (V) {
       if (V.glare) safe(function () { V.glare(x, y, z, { r: Math.max(26, Math.min(95, d * 0.22)) * big, peak: 1, hold: 0.06, tau: 0.17, col: [1, 0.93, 0.8], track: function (g) { g.x = j.pos.x; g.y = j.pos.y; g.z = j.pos.z; if (g.sp) g.sp.position.set(g.x, g.y, g.z); return null; } }); });
-      const ball = function (a, b, c, s, life) { if (V.blast) safe(function () { V.blast(a, b, c, { P: 2.6, fireSize: s, style: "aircraft", dustOn: false, floorY: gy, life: life, soot: [0.05, 0.046, 0.043] }); }); };
-      ball(x + dir.x * sp * 0.05, y + dir.y * sp * 0.05, z + dir.z * sp * 0.05, 2.9 * big, 3.4);
-      LATER.push({ t: 0.16, f: function () { ball(j.pos.x, j.pos.y, j.pos.z, 1.9 * big, 2.6); } });
+      const ball = function (a, b, c, s, life) { if (V.blast) safe(function () { V.blast(a, b, c, { P: 2.6, fireSize: s, heavy: true, merge: false, style: "airfuel", vel: { x: dir.x * sp * 0.6, y: dir.y * sp * 0.6, z: dir.z * sp * 0.6 }, dustOn: false, floorY: gy, life: life, soot: [0.05, 0.046, 0.043] }); }); };
+      ball(x + dir.x * sp * 0.05, y + dir.y * sp * 0.05, z + dir.z * sp * 0.05, 2.7 * big, 6.5);
+      LATER.push({ t: 0.16, f: function () { ball(j.pos.x, j.pos.y, j.pos.z, 1.8 * big, 5); } });
       if (V.sparks) safe(function () { V.sparks(x, y, z, small ? 24 : 44, { speed: 55, life: 1.2, floorY: gy }); });
     }
     for (let i = 0; i < (small ? 4 : 6); i++) CHIPS.push({ x: x, y: y, z: z, vx: dir.x * sp * 0.55 + (rnd() - 0.5) * 95, vy: dir.y * sp * 0.4 + 6 + (rnd() - 0.4) * 55, vz: dir.z * sp * 0.55 + (rnd() - 0.5) * 95, t: 0, life: 2.2 + rnd() * 1.8, ft: rnd() * 0.1, tube: null });
@@ -77,9 +85,8 @@
     for (let i = CHIPS.length - 1; i >= 0; i--) {
       const q = CHIPS[i]; q.t += dt; const k = Math.exp(-0.7 * dt); q.vx *= k; q.vz *= k; q.vy = q.vy * k - 9.8 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt;
       if (q.t > q.life || q.y < groundAt(q.x, q.z)) { close(q); CHIPS.splice(i, 1); continue; }
-      if (Q && !q.tube) { q.tube = safe(function () { return Q.open({ w0: 0.35, w1: 2.4, life: 2.6, a0: 0.75, col: new T.Color(0.1, 0.095, 0.09), rise: 0.4, wind: 0.5, drag: 1 }); }, null); q.tx = 1e9; }
+      if (Q && !q.tube) { q.tube = safe(function () { return Q.open({ w0: 0.35, w1: 2.4, life: 2.6, a0: 0.75, col: new T.Color(0.1, 0.095, 0.09), rise: 0.4, wind: 0.5, drag: 1, heat: 5 }); }, null); q.tx = 1e9; q.ty = q.tz = 0; }
       if (Q && q.tube) { if (Math.hypot(q.x - q.tx, q.y - q.ty, q.z - q.tz) > 5) { Q.push(q.tube, q.x, q.y, q.z, 0, 0, 0); q.tx = q.x; q.ty = q.y; q.tz = q.z; } else Q.head(q.tube, q.x, q.y, q.z); }
-      if (CBZ.cityCrashSmoke && (q.ft -= dt) <= 0) { q.ft = 0.13; safe(function () { CBZ.cityCrashSmoke(q.x, q.y - 0.4, q.z, { count: 0, flame: true, scale: 1.2 }); }); }
     }
   }
   function down(j, how, dir) {

@@ -1091,15 +1091,28 @@
     // mob.js watches every held prop: it leaves the hands on a fall or a run
     if (CBZ.heldPropWatch) { try { CBZ.heldPropWatch(ped); } catch (e) {} }
   }
+  /* A BIG FLAG IN A CROWD'S OWN COLOUR, on a pole above the heads (no nation's, no party's sign on it: its colour is what it
+     says). The cloth hangs a little and has the wind in it. id "#rrggbb". city/mob.js draws the same one for the rest of them. */
+  const BIG = { pole: 2.3, y: 0.75, top: 1.86 }, _big = Object.create(null); let _cloth = null;
+  function bigFlag(id) {
+    if (!_cloth) {
+      _cloth = new THREE.PlaneGeometry(1.5, 0.95, 10, 4); const P = _cloth.attributes.position;
+      for (let i = 0; i < P.count; i++) { const u = 0.5 - P.getX(i) / 1.5, v = 0.5 - P.getY(i) / 0.95; P.setXYZ(i, -u * 1.42, -v * 0.95 - u * u * 0.16, Math.sin(u * 8.2 + v * 1.1) * 0.1 * Math.min(1, u * 2.2)); }
+      _cloth.computeVertexNormals(); _cloth._shared = true;
+    }
+    let m = _big[id]; if (!m) { m = _big[id] = new THREE.MeshLambertMaterial({ color: parseInt(String(id).slice(1), 16) || 0x6e2b33, side: THREE.DoubleSide }); m._shared = true; }
+    return { geo: _cloth, mat: m };
+  }
   function giveFlag(ped, flagId) {
     if (!ped || !ped.group) return;
     const pr = new THREE.Group();
     pr.name = "flag";
     pr.position.set(-0.22, 1.72, 0.3);              // the right hand, raised
     const st = new THREE.Mesh(stickGeo(), cm(0x3a3a3a));
-    st.scale.y = 0.9; st.position.y = 0.2; pr.add(st);
+    const own = flagId && String(flagId).charAt(0) === "#"; st.scale.y = own ? BIG.pole : 0.9; st.position.y = own ? BIG.y : 0.2; pr.add(st);
+    if (own) { const B = bigFlag(flagId), c = new THREE.Mesh(B.geo, B.mat); c.position.y = BIG.top; pr.add(c); }
     // the cloth hoisted at the stick's top, the fly out toward -x
-    if (CBZ.flags) CBZ.flags.hand(pr, { x: 0, top: 0.645, z: 0, yaw: Math.PI, fly: 0.44, id: flagId || nation() });
+    if (!own && CBZ.flags) CBZ.flags.hand(pr, { x: 0, top: 0.645, z: 0, yaw: Math.PI, fly: 0.44, id: flagId || nation() });
     ped.group.add(pr);
     ped._pubProp = pr;
     if (ped.char) { ped.char._pubProp = pr; ped.char._pubPropKind = "flag"; ped.char._pubPh = Math.random() * 6; }
@@ -2198,7 +2211,7 @@
     }
     box(0, H, 0, L, t * 1.3, t * 1.3, RACK_HEX);
     box(0, 0.2, 0, L, t, t, RACK_HEX);
-    for (let k = 1; k <= 11; k++) box(-L / 2 + k * (L / 12), 0.2 + (H - 0.2) / 2, 0, 0.02, H - 0.2, 0.02, RACK_HEX);
+    for (let k = 1; k <= 11; k++) box(-L / 2 + k * (L / 12), 0.2 + (H - 0.2) / 2, 0, 0.032, H - 0.2, 0.032, RACK_HEX);
   }
   function penUse(who, on) {
     const P = CBZ.perimeter;
@@ -4369,7 +4382,7 @@
     // THE PROPS AND THE ROAR ARE SHARED (city/mob.js, city/address.js): a
     // marcher's sign, a supporter's flag, the placard and cheer poses, the
     // card the sign is lettered on, and the speech crowd's answer.
-    props: { sign: giveSign, flag: giveFlag, torch: giveTorch, torchParts: torchParts, bullhorn: giveBullhorn, lower: lowerProp, hype: hype, pose: setPose, signMats: signMats, signTex: signTex, placard: PLACARD, placardGeo: placardGeo },
+    props: { sign: giveSign, flag: giveFlag, bigFlag: bigFlag, BIG: BIG, torch: giveTorch, torchParts: torchParts, bullhorn: giveBullhorn, lower: lowerProp, hype: hype, pose: setPose, signMats: signMats, signTex: signTex, placard: PLACARD, placardGeo: placardGeo },
     react: function (kind) { if (CROWD.members.length) react(kind === "boo" ? "boo" : "cheer", false); return CROWD.members.length; },
     _setCrisis: function (id) { _crisisOverride = id || null; return crisis(); },
     _startGateSpeech: beginGateSpeech,

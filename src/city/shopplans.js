@@ -378,7 +378,7 @@
       // what the building is (city/towngen.js b.secVariant): a firm that sells
       // its kit, a sheriff's office with its cells, or an authority's front office
       const vt = b.secVariant || "firm";
-      if (vt === "sheriff") { cells(b, P, L); noticeBoard(b, P, L); gunCabinet(b, P, L); }
+      if (vt === "sheriff") { cells(b, P, L); noticeBoard(b, P, L); gunCabinet(b, P, L); frontDesk(b, P, L); }
       else { out.monitors = monitorWall(b, P, L); cage(b, P, L); if (vt === "firm") displayCase(b, P, L); }
       // the firm's stores: racking down the hall beside the office and across the back
       if (A) out.racks += rackRows(b, P, A, L, C, { cap: 8 });
@@ -627,6 +627,17 @@
     ubox(b, P, um, v - 0.232, 1.1, 0.012, y + 0.12, y + 1.8, 0x2a3036, { cast: false });
     for (let i = 0; i < 4; i++) ubox(b, P, um - 0.39 + i * 0.26, v - 0.215, 0.06, 0.02, y + 0.3, y + 1.6, 0x24201c, { cast: false });   // the stocks behind the mesh
     ubox(b, P, um + 0.5, v - 0.245, 0.03, 0.02, y + 0.95, y + 1.15, 0xb4b8bd, { cast: false });                              // the handle
+  }
+  // the desk itself: he sits behind glass, with a hatch to speak and hand things through; the radio set stands by his hand, the
+  // night's papers before him, and beside the gun cabinet the drawers with everybody's name in them
+  function frontDesk(b, P, L) {
+    const y = 1.2, u0 = P.cu0 + 0.04, u1 = P.cu1 - 0.04, um = (u0 + u1) / 2, v = P.cv - P.CD / 2 + 0.1, back = P.cv + P.CD / 2 - 0.2, AL = 0x3b4048, G = { mat: caseGlass(), cast: false }, h = Math.min(0.32, (u1 - u0) / 5);
+    for (const [a, c] of [[u0, um - h], [um + h, u1]]) { if (c - a < 0.2) continue; ubox(b, P, (a + c) / 2, v, c - a - 0.03, 0.012, y + 0.03, y + 0.88, 0, G); for (const u of [a, c]) ubox(b, P, u, v, 0.035, 0.05, y, y + 0.92, AL, { cast: false }); ubox(b, P, (a + c) / 2, v, c - a, 0.05, y + 0.88, y + 0.92, AL, { cast: false }); ubox(b, P, (a + c) / 2, v, c - a, 0.05, y, y + 0.03, AL, { cast: false }); }
+    ubox(b, P, um, v, 2 * h, 0.012, y + 0.36, y + 0.88, 0, G); ubox(b, P, um, v, 2 * h, 0.05, y + 0.88, y + 0.92, AL, { cast: false }); ubox(b, P, um, v + 0.02, 2 * h - 0.06, 0.3, y, y + 0.012, 0x9aa0a6, { cast: false });       // the hatch and its tray
+    const r = um + (u1 - um) * 0.55; ubox(b, P, r, back, 0.42, 0.24, y, y + 0.17, 0x24272c, { cast: false }); ubox(b, P, r - 0.09, back + 0.122, 0.16, 0.006, y + 0.05, y + 0.12, 0x12161a, { cast: false }); ubox(b, P, r + 0.13, back + 0.125, 0.018, 0.006, y + 0.11, y + 0.128, 0x3ad06a, { emissive: 0x3ad06a, ei: 0.8, cast: false });
+    for (const k of [0.04, 0.09, 0.14, 0.19]) ubox(b, P, r + k - 0.02, back + 0.13, 0.024, 0.02, y + 0.04, y + 0.065, 0x8a9096, { cast: false }); ubox(b, P, r + 0.34, back, 0.1, 0.1, y, y + 0.03, 0x1c1e22, { cast: false }); ubox(b, P, r + 0.34, back, 0.018, 0.018, y + 0.03, y + 0.24, 0x5a5e66, { cast: false }); ubox(b, P, r + 0.34, back + 0.02, 0.045, 0.06, y + 0.22, y + 0.27, 0x1c1e22, { cast: false });
+    const q = um - (um - u0) * 0.5; for (let i = 0; i < 3; i++) ubox(b, P, q + i * 0.012, back - 0.04 + i * 0.008, 0.3, 0.22, y + i * 0.012, y + 0.011 + i * 0.012, [0xd8b870, 0xf2eedc, 0xe8e2cc][i], { cast: false }); ubox(b, P, q + 0.3, back - 0.02, 0.09, 0.09, y, y + 0.1, 0xb4432f, { cast: false });
+    const c = um - 1.2, fv = P.SD - 0.27; if (c > P.ua + 0.4 && Math.abs(c - P.gateU) > P.gateW / 2 + 0.7) { ubox(b, P, c, fv, 0.9, 0.5, L.y0, L.y0 + 1.32, 0x7b828a, { cast: false, solid: true }); pushKeepClear(b, P, c - 0.45, c + 0.45, fv - 0.25, fv + 0.25, 0.22); for (let i = 0; i < 4; i++) { ubox(b, P, c, fv - 0.254, 0.86, 0.01, L.y0 + 0.05 + i * 0.315, L.y0 + 0.34 + i * 0.315, 0x8b9299, { cast: false }); ubox(b, P, c, fv - 0.27, 0.3, 0.02, L.y0 + 0.24 + i * 0.315, L.y0 + 0.26 + i * 0.315, 0xb9bec4, { cast: false }); ubox(b, P, c - 0.3, fv - 0.262, 0.1, 0.006, L.y0 + 0.22 + i * 0.315, L.y0 + 0.27 + i * 0.315, 0xf2eedc, { cast: false }); } }
   }
   // the walk-in half: the floors, the waiting chairs (a bench in a sheriff's
   // office), the bench in the cage, a lamp behind the steel door

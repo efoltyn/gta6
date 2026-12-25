@@ -515,6 +515,7 @@
         return ok ? { ok: true, line: "It's yours. Pickup's marked." } : { ok: false, why: "Somebody took it." };
       }; };
       return { line: "Dispatch.", choices: [
+        { id: "cab", label: "Call taxi", run: function () { const T = CBZ.taxi; return T && T.call && T.call() ? { ok: true, line: "On its way to you." } : { ok: false, why: "No taxi comes out there." }; } },
         { id: "taxi", label: "Drive taxi", run: job("taxi") },
         { id: "smuggle", label: "Smuggle", run: job("smuggle") },
       ] };
