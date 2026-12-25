@@ -2351,8 +2351,11 @@
     return best;
   }
 
+  // (the same round flies on every machine of a room: net/netseen.js. What it does where it lands comes from him who fired it)
+  CBZ.rocketFly = function (from, to, dur, sag, opts) { launchRocket(new THREE.Vector3(from.x, from.y, from.z), new THREE.Vector3(to.x, to.y, to.z), dur, sag, null, Object.assign({ net: true }, opts)); };
   function launchRocket(from, to, dur, sag, onArrive, opts) {
     opts = opts || {};
+    if (!opts.net && CBZ.rocketSaid) CBZ.rocketSaid(from, to, dur, sag, opts);
     // prefer a FREE slot; only steal an active one when all six are flying
     let r = null;
     for (let i = 0; i < rockets.length; i++) {
@@ -5211,7 +5214,7 @@
     if (sight && sight.point) sightPoint.copy(sight.point);
     else sightPoint.copy(CBZ.camera.position).addScaledVector(fwd, w.range);
     fwd.copy(sightPoint).sub(origin).normalize();
-    if (CBZ.net && CBZ.net.active && CBZ.net.onShot) CBZ.net.onShot(origin, fwd, w);
+    if (CBZ.net && CBZ.net.active && CBZ.net.onShot) CBZ.net.onShot(origin, sightPoint, w, sight);
 
     // EXPLOSIVE (RPG/bazooka) — REAL PROJECTILE FLIGHT (b): the impact POINT is
     // still resolved synchronously at the moment of firing (so it always lands

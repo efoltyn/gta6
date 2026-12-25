@@ -266,19 +266,4 @@
   });
 
   if (CBZ.onAlways) CBZ.onAlways(46.35, function (dt) { if (net.active && g.mode === "city") for (const R of remotes.values()) tagTick(R, dt); });
-
-  // ---- remote gunfire fx ----------------------------------------------------
-  net.onEv("shot", function (m) {
-    if (g.mode !== "city" || !m.o || !m.d) return;
-    const from = { x: m.o[0], y: m.o[1], z: m.o[2] };
-    if (CBZ.tracer) try { CBZ.tracer(from, { x: m.d[0], y: m.d[1], z: m.d[2] }, { muzzleScale: 1 }); } catch (e) {}
-    if (CBZ.sfx) {
-      const P = CBZ.player;
-      const d = Math.hypot(from.x - P.pos.x, from.z - P.pos.z);
-      const vol = Math.max(0.12, Math.min(1, 1.15 - d / 90));
-      // gunVoice owns attenuation + the far-field echo bus; m.w (shooter's weapon
-      // key, when the net event carries it) makes remote fire ear-readable too.
-      try { CBZ.gunVoice ? CBZ.gunVoice(m.w, d) : CBZ.sfx("report", { volume: vol }); } catch (e) { try { CBZ.sfx("report"); } catch (e2) {} }
-    }
-  });
 })();

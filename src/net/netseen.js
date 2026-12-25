@@ -9,6 +9,9 @@
             at the same place opens the same wall, breaks the same glass and
             hurts whoever stands there: each his own player and his own street.
             (The host's people die on his word: networld.js "rag" and rows.)
+     shots  every round fired by anybody: a flash, a tracer, a crack, dust where it lands
+     wound  a round or a blade that went into somebody: the hole, the blood
+     rocket, thrown   a rocket or a grenade on its way, a can of smoke
      dent   metal that was hit: where on the car, which way, how hard
      fall   a player who goes down dead: his body falls here as it fell there
      down   one of the host's people who collapses (systems/bodyfall.js), with the
@@ -26,7 +29,7 @@
   let hearing = 0;                       // (inside somebody else's word: nothing of it is said again)
 
   // ---- detonations -------------------------------------------------------------
-  const SAID = [], KEEP = ["power", "radius", "scale", "charge", "dirx", "dirz", "mass", "speed", "energy", "frontal", "kind", "airburst", "cause"];
+  const SAID = [], KEEP = ["power", "radius", "scale", "charge", "dirx", "dirz", "mass", "speed", "energy", "frontal", "kind", "airburst", "cause", "lb", "contact", "door"];
   // the same thing twice (a tank that both machines let go up): within a breath and a few steps it is one
   function known(k, x, y, z) {
     const now = performance.now();
@@ -44,6 +47,7 @@
         const y = a.y == null ? -999 : a.y;
         if (!known(a.k, a.x, y, a.z)) {
           const q = {}; for (const k of KEEP) if (typeof o[k] === "number" ? isFinite(o[k]) : typeof o[k] === "string" || o[k] === true) q[k] = typeof o[k] === "number" ? Math.round(o[k] * 1000) / 1000 : o[k];
+          for (const k of ["normal", "dir"]) if (o[k] && isFinite(o[k].x)) q[k] = [r2(o[k].x), r2(o[k].y), r2(o[k].z)];
           if (o.vel && o.speed == null) q.speed = r2(Math.hypot(o.vel.x || 0, o.vel.y || 0, o.vel.z || 0));
           net.sendEv({ e: "boom", k: a.k, p: [r2(a.x), a.y == null ? null : r2(a.y), r2(a.z)], o: q });
         }
@@ -57,9 +61,159 @@
     const x = +m.p[0], y = m.p[1], z = +m.p[2], o = {}; if (!isFinite(x) || !isFinite(z)) return;
     if (known(m.k, x, y == null ? -999 : y, z)) return;
     for (const k of KEEP) if (m.o && m.o[k] != null) o[k] = m.o[k];
+    for (const k of ["normal", "dir"]) if (m.o && Array.isArray(m.o[k])) o[k] = { x: +m.o[k][0], y: +m.o[k][1], z: +m.o[k][2] };
     if (o.power > 60) o.power = 60;
     const R = CBZ.netRemoteActor(m.id); if (R) o.by = R;
-    hearing++; try { if (m.k && CBZ.detonate) CBZ.detonate(x, y, z, String(m.k), o); else if (CBZ.cityExplosion) { if (y != null) o.y = y; CBZ.cityExplosion(x, z, o); } } finally { hearing--; }
+    hearing++; try { if (m.k === "stuck") { if (CBZ.contactBreach) CBZ.contactBreach(x, y, z, o); } else if (m.k && CBZ.detonate) CBZ.detonate(x, y, z, String(m.k), o); else if (CBZ.cityExplosion) { if (y != null) o.y = y; CBZ.cityExplosion(x, z, o); } } finally { hearing--; }
+  });
+
+  /* WHAT THE HOUSES HAVE TAKEN, blow by blow (city/collapse.js damage: the one that cuts them),
+     kept from the first shot of the day, whether anybody is here yet or not. Whoever comes
+     later has his own houses take the same blows and finds the same holes. */
+  const BLOWS = [];
+  let atHouses = false;
+  function keepBlows() {
+    const K = CBZ.collapse, f = K && K.damage; if (!f || f._seen) return; atHouses = true;
+    K.damage = function (b, p, r, e, d, o) {
+      const q = f.apply(this, arguments);
+      if (q && b && b.ox != null && p) {
+        const s = {}; for (const k in o || {}) { const v = o[k], t = typeof v; if (t === "number" ? isFinite(v) : t === "boolean" || t === "string") s[k] = t === "number" ? Math.round(v * 1000) / 1000 : v; }
+        BLOWS.push([r2(b.ox), r2(b.oz), r2(p.x), r2(p.y), r2(p.z), r2(r), r2(e), d ? [r2(d.x), r2(d.y), r2(d.z)] : 0, s]); if (BLOWS.length > 260) BLOWS.shift();
+      }
+      return q;
+    };
+    K.damage._seen = true;
+  }
+  if (CBZ.onAlways) CBZ.onAlways(0.4, function () { if (!atHouses) keepBlows(); });
+  const houses = function () { const A = CBZ.city && CBZ.city.arena; return A ? [].concat(A.lots || [], A.annex && A.annex.lots || []) : []; };
+  net.houseBlows = function () { return BLOWS; };
+  net.houseStrike = function (list) {
+    const L = houses(); let n = 0; hearing++;
+    try {
+      for (const w of list || []) { const l = Array.isArray(w) && L.find(function (l) { const b = l.building; return b && Math.abs(b.ox - w[0]) < 0.6 && Math.abs(b.oz - w[1]) < 0.6; }); if (!l || l.demolished) continue;
+        try { if (CBZ.collapse.damage(l.building, { x: w[2], y: w[3], z: w[4] }, w[5], w[6], w[7] ? { x: w[7][0], y: w[7][1], z: w[7][2] } : null, Object.assign({}, w[8]))) n++; } catch (e) { console.error("[net] house", e); } }
+    } finally { hearing--; } return n;
+  };
+
+  // ---- gunfire --------------------------------------------------------------------
+  /* A GUNFIGHT IS THE SAME FIGHT FOR EVERYBODY IN EARSHOT. Every shot this game draws for a
+     gun goes through one call (systems/gunfx.js CBZ.tracer); my own goes by net.onShot. They
+     are gathered for a twentieth of a second, each with its moment in it, and go to those
+     who can see or hear them. There they are fired again by the same call, out of the gun in
+     that man's hand, with the same end: into the target, or past him and into the wall.
+       a shot: [who, weapon, from x y z, to x y z, end, target, flash, ms]
+       who     nid of the host's man, 0 the sender himself, -1 nobody one knows
+       end     1 it hit, 0 it went past, 2 it stopped at `to` */
+  const EARSHOT = 420, R1 = function (v) { return Math.round(v * 10) / 10; };
+  let shots = [], wounds = [], since = 0;
+  function sayShot(s) { if (!shots.length && !wounds.length) since = performance.now(); if (shots.length < 90) { s.push(Math.round(performance.now() - since)); shots.push(s); } }
+  net.saysShot = function (o, at, w, sight) {
+    if (!live() || !net.players.size || w.explosive || w.melee) return;
+    // into a man: there. Into a wall: a hand short of it, and let fly, so that it finds the wall itself
+    const a = sight && sight.actor, dx = at.x - o.x, dy = at.y - o.y, dz = at.z - o.z, l = Math.hypot(dx, dy, dz) || 1, k = a ? 1 : Math.max(0.2, (l - 0.4) / l);
+    sayShot([0, w.key || "pistol", r2(o.x), r2(o.y), r2(o.z), r2(o.x + dx * k), r2(o.y + dy * k), r2(o.z + dz * k), a ? 1 : 0, a ? a.netKind === "player" ? -a.netId : a.nid || 0 : 0, 10]);
+  };
+  function saysTracer() {
+    const f = CBZ.tracer; if (typeof f !== "function" || f._seen) return;
+    const w = function (from, to, o) {
+      const r = f.apply(this, arguments);
+      if (!r || hearing || !live() || !net.isHost() || !net.players.size || o && (o.byPlayer || o.shooter === CBZ.player)) return r;
+      const S = o && o.shooter, T = o && o.targetActor, L = r.len || 0;
+      sayShot([S && S.nid || -1, String(o && o.weapon || S && S.weapon || "").slice(0, 16), r2(from.x), r2(from.y), r2(from.z), r2(r.ox + r.dx * L), r2(r.oy + r.dy * L), r2(r.oz + r.dz * L),
+        o && o.hit === true ? 1 : o && o.hit === false ? 0 : 2, !T ? 0 : T === CBZ.player || T.isPlayer && !T.netKind ? -net.id : T.netKind === "player" ? -T.netId : T.nid || 0, o && o.muzzle === false ? 0 : Math.round((o && o.muzzleScale != null ? o.muzzleScale : 0.9) * 10)]);
+      return r;
+    };
+    w._seen = true; CBZ.tracer = w;
+  }
+  const _n = {};
+  function saysWound() {
+    const f = CBZ.bodyWound; if (typeof f !== "function" || f._seen) return;
+    const w = function (a, p, o) {
+      if (!hearing && !net.wounding && live() && net.players.size && a && p && isFinite(p.x)) {
+        const me = a.isPlayer && !a.netKind, G = me ? CBZ.playerChar && CBZ.playerChar.group : a.group;
+        if (G && (me || net.isHost() && a.nid) && wounds.length < 60) {
+          _n.group = G; const q = net.onBody(_n, p); o = o || {};
+          if (!shots.length && !wounds.length) since = performance.now();
+          wounds.push([me ? 0 : a.nid, q[0], q[1], q[2], r2(o.cal || o.caliber || 1), (o.head ? 1 : 0) | (o.melee === "blade" ? 2 : o.melee ? 4 : 0) | (o.exact ? 8 : 0), o.wkey || 0, o.fromX != null ? R1(o.fromX) : o.dir ? R1(p.x - o.dir.x * 5) : null, o.fromZ != null ? R1(o.fromZ) : o.dir ? R1(p.z - o.dir.z * 5) : null, net.woundFrom || 0]);
+        }
+      }
+      return f.apply(this, arguments);
+    };
+    w._seen = true; CBZ.bodyWound = w;
+  }
+  if (CBZ.onAlways) CBZ.onAlways(60.4, function () {
+    if (!shots.length && !wounds.length || performance.now() - since < 45) return;
+    const S = shots, W = wounds; shots = []; wounds = [];
+    if (!live()) return;
+    if (!net.isHost() || !net.hasFeat("to")) { net.sendEv({ e: "shots", l: S, h: W }); return; }
+    for (const id of net.players.keys()) {
+      const R = CBZ.netRemoteActor(id), at = R && !R.loading && R.at; if (!at) continue;
+      const near = function (x, z, d) { return (x - at.x) * (x - at.x) + (z - at.z) * (z - at.z) < d * d; };
+      let l = S.filter(function (s) { return near(s[2], s[4], EARSHOT) || near(s[5], s[7], EARSHOT); });
+      if (l.length > 40) l = l.sort(function (a, b) { return Math.hypot(a[2] - at.x, a[4] - at.z) - Math.hypot(b[2] - at.x, b[4] - at.z); }).slice(0, 40);
+      if (l.length || W.length) net.sendTo(id, { t: "ev", e: "shots", l: l, h: W });
+    }
+  });
+  const due = [];                        // they are fired here with the same time between them
+  net.onEv("shots", function (m) {
+    if (!live()) return; const now = performance.now();
+    if (Array.isArray(m.l)) for (const s of m.l.slice(0, 90)) if (Array.isArray(s) && s.length > 11 && due.length < 300) due.push({ t: now + Math.min(120, +s[11] || 0), s: s, by: m.id });
+    if (Array.isArray(m.h)) for (const w of m.h.slice(0, 60)) if (Array.isArray(w) && w[9] !== net.id) wound(w, m.id);
+  });
+  const manOf = function (n, by) { return n > 0 ? CBZ.netPuppetByNid(n) || net.isHost() && (CBZ.cityPeds || []).concat(CBZ.cityCops || []).find(function (p) { return p.nid === n; }) || null : n === 0 ? CBZ.netRemoteActor(by) : null; };
+  const _f = { x: 0, y: 0, z: 0 }, _t = { x: 0, y: 0, z: 0 }, _mz = new THREE.Vector3();
+  function fire(d) {
+    const s = d.s, S = manOf(s[0], d.by), P = CBZ.player.pos, T = s[9] === -net.id ? CBZ.player : s[9] < 0 ? CBZ.netRemoteActor(-s[9]) : s[9] > 0 ? manOf(s[9], d.by) : null;
+    _f.x = +s[2]; _f.y = +s[3]; _f.z = +s[4]; _t.x = +s[5]; _t.y = +s[6]; _t.z = +s[7];
+    if (!isFinite(_f.x + _f.y + _f.z + _t.x + _t.y + _t.z)) return;
+    if (S && S.group) {
+      const has = CBZ.weaponIdFromName ? CBZ.weaponIdFromName(s[1]) : s[1]; if (s[0] > 0 && s[1] && (CBZ.weaponIdFromName ? CBZ.weaponIdFromName(S.weapon) : S.weapon) !== has) { S.weapon = s[1]; S.armed = true; if (CBZ.syncActorWeapon) try { CBZ.syncActorWeapon(S); } catch (e) {} }
+      S.firedAt = performance.now();                        // (his gun is up while he shoots, and a moment after: networld.js, netactors.js)
+      // out of the gun in his hand, if that is about where it was fired from
+      if (CBZ.actorMuzzle && S.group.visible && S.weapon) try { const q = CBZ.actorMuzzle(S, _mz); if (q && Math.hypot(q.x - _f.x, q.y - _f.y, q.z - _f.z) < 2.2) { _f.x = q.x; _f.y = q.y; _f.z = q.z; } } catch (e) {}
+    }
+    const far = Math.hypot(_f.x - P.x, _f.z - P.z), hit = s[8] === 1 ? true : s[8] === 0 ? false : undefined, weapon = String(s[1] || "");
+    const o = { shooter: S || undefined, weapon: weapon, targetActor: hit === true ? T || undefined : undefined, hit: hit, muzzleScale: s[10] / 10 || 0.9 };
+    if (!(s[10] > 0)) { o.muzzle = false; o.brass = false; }
+    if (CBZ.tracer) {
+      CBZ.tracer(_f, _t, o);
+      // a charge of shot: the rest of it round the one that was sent
+      if (/shotgun/i.test(weapon)) { const L = Math.hypot(_t.x - _f.x, _t.y - _f.y, _t.z - _f.z); for (let i = 0; i < 6; i++) { const a = i * 1.047, k = L * 0.035; CBZ.tracer(_f, { x: _t.x + Math.cos(a) * k, y: _t.y + Math.sin(a) * k, z: _t.z + Math.sin(a) * k * 0.6 }, { shooter: S || undefined, weapon: weapon, hit: false, muzzle: false, brass: false }); } }
+    }
+    if (CBZ.gunVoice) CBZ.gunVoice(weapon, far); else if (CBZ.sfx) CBZ.sfx("report");
+  }
+  const _w = { x: 0, y: 0, z: 0 };
+  function wound(w, by) {
+    const A = manOf(w[0], by); if (!A || !A.group || !CBZ.bodyWound) return;
+    const p = net.offBody(A, [+w[1], +w[2], +w[3]]), fl = w[5] | 0, dx = w[7] != null ? p.x - w[7] : 0, dz = w[8] != null ? p.z - w[8] : 0, l = Math.hypot(dx, dz) || 1;
+    hearing++;
+    try {
+      CBZ.bodyWound(A, p, { cal: +w[4] || 1, head: !!(fl & 1), melee: fl & 2 ? "blade" : fl & 4 ? "blunt" : undefined, exact: !!(fl & 8), wkey: w[6] || undefined, fromX: w[7] != null ? w[7] : undefined, fromZ: w[8] != null ? w[8] : undefined });
+      if (!(fl & 6) && CBZ.gore && CBZ.gore.spray) { _w.x = dx / l; _w.z = dz / l; CBZ.gore.spray(p, 0.6, _w); }
+    } finally { hearing--; }
+  }
+  if (CBZ.onAlways) CBZ.onAlways(46.36, function () {
+    if (!due.length) return; const now = performance.now();
+    for (let i = 0; i < due.length; i++) if (due[i].t <= now) { const d = due[i]; due.splice(i--, 1); if (live()) { hearing++; try { fire(d); } catch (e) { console.error("[net] shot", e); } finally { hearing--; } } }
+  });
+  net.shotsHeard = function () { return due.length; };
+
+  // ---- what flies: a rocket, a grenade, a can of smoke --------------------------------
+  const v3 = function (p) { return [r2(p.x), r2(p.y), r2(p.z)]; }, un = function (a) { return { x: +a[0], y: +a[1], z: +a[2] }; };
+  CBZ.rocketSaid = function (from, to, dur, sag, o) {
+    if (hearing || !live() || !net.players.size) return;
+    const end = o.homing && o.seek ? (function () { try { return o.seek() || to; } catch (e) { return to; } })() : to;
+    net.sendEv({ e: "rocket", f: v3(from), p: v3(end), d: r2(dur), s: r2(sag || 0), plain: o.plain ? 1 : 0 });
+  };
+  net.onEv("rocket", function (m) { if (!live() || !CBZ.rocketFly || !Array.isArray(m.f) || !Array.isArray(m.p)) return; hearing++; try { CBZ.rocketFly(un(m.f), un(m.p), Math.max(0.05, Math.min(20, +m.d || 1)), +m.s || 0, { plain: !!m.plain }); } finally { hearing--; } });
+  CBZ.thrownSaid = function (b) {
+    if (hearing || !live() || !net.players.size || !net.isHost() && b.mine === false) return;
+    net.sendEv({ e: "thrown", p: v3(b), v: [r2(b.vx), r2(b.vy), r2(b.vz)], f: r2(b.fuse), c: b.kind === "can" ? b.color : null, k: b.dice });
+  };
+  net.onEv("thrown", function (m) {
+    if (!live() || !CBZ.cityLobExplosive || !Array.isArray(m.p) || !Array.isArray(m.v)) return;
+    const l = Math.hypot(m.v[0], m.v[1], m.v[2]) || 1;
+    CBZ.cityLobExplosive(+m.p[0], +m.p[1], +m.p[2], m.v[0] / l, m.v[1] / l, m.v[2] / l, { speed: Math.min(60, l), up: 0, smoke: m.c != null ? String(m.c) : undefined, fuse: Math.max(0.2, Math.min(12, +m.f || 3)), dice: m.k | 0, mine: false, net: true });
   });
 
   // ---- metal ---------------------------------------------------------------------
@@ -97,8 +251,14 @@
     dent(m, group, R || C, C, false);
   });
   net.dentsOf = function (C, list) { for (const m of list || []) if (Array.isArray(m.p) && Array.isArray(m.d) && Array.isArray(m.v) && CBZ.cityCarImpact) dent(m, C.group, C, C, true); };
+  // a car as the crash code knows one (city/vehicles.js carRecord): what it is, where it stands, how it lies; the bonnet, the glass and the bumper are found by that
+  function bodyOf(own, group, look) {
+    if (own._body && own._body.group === group) return own._body;
+    const u = group.userData || {}, m = look && look.m;
+    return (own._body = { group: group, get pos() { return group.position; }, get heading() { return group.rotation.y; }, v: 0, vx: 0, vz: 0, model: net.carModelOf ? net.carModelOf(m) : null, color: look && look.p, dims: u.vehicleDims, _bk: u.bodyKind, engineHp: 100, ai: false });
+  }
   function dent(m, group, own, C, old) {
-    const car = C && C.car || (own._body && own._body.group === group ? own._body : (own._body = { group: group, v: 0, vx: 0, vz: 0 }));
+    const car = C && C.car || bodyOf(own, group, C ? net.carLook(C.nid) : own.carLook);
     if (m.q && m.q.p && CBZ.crashPhys) { car._parts = Object.assign(CBZ.crashPhys.newParts(), m.q.p); car.engineHp = m.q.h; car._flats = m.q.f | 0; car.dims = car.dims || group.userData.vehicleDims; }
     group.updateWorldMatrix(true, false); _m.copy(group.matrixWorld);
     _p.fromArray(m.p).applyMatrix4(_m); _d.fromArray(m.d).transformDirection(_m); _v.set(+m.v[0] || 0, 0, +m.v[1] || 0); const s = _v.length(); if (s > 0.01) _v.transformDirection(_m).multiplyScalar(s);
@@ -177,7 +337,8 @@
   net.on("welcome", function () {
     saysBoom("detonate", function (a) { return { x: +a[0], y: a[1], z: +a[2], k: a[3] || "", o: a[4] }; });
     saysBoom("cityExplosion", function (a) { return { x: +a[0], y: a[2] && a[2].y, z: +a[1], k: "", o: a[2] }; });
-    saysDent(); saysBurst(); saysDown();
+    saysBoom("contactBreach", function (a) { return { x: +a[0], y: a[1], z: +a[2], k: "stuck", o: a[3] }; });
+    saysTracer(); saysWound(); saysDent(); saysBurst(); saysDown();
     if (sky()) sky().onDown = function (no, o) { if (!hearing && live() && net.players.size) net.sendEv({ e: "plane", no: no, o: o }); };
   });
 })();

@@ -402,12 +402,15 @@
     const fall = hit.dist <= w.dropStart ? 1
       : Math.max(w.minDamage, 1 - ((hit.dist - w.dropStart) / Math.max(1, w.range - w.dropStart)) * (1 - w.minDamage));
     const dmg = Math.max(1, Math.round(w.damage * (hit.head ? w.headMult : 1) * fall));
+    // where on him, in his own terms, and which round: the hole is where it went in, on every machine
+    const cal = w.key === "shotgun" ? 1.6 : Math.max(0.6, Math.min(2, (w.damage || 30) / 34)), round = { c: Math.round(cal * 100) / 100, k: w.key };
+    if (hit.point && a.group) { round.p = net.onBody(a, hit.point); if (!w.nonlethal && CBZ.bodyWound) try { net.wounding = true; CBZ.bodyWound(a, hit.point, { cal: cal, head: !!hit.head, wkey: w.key, fromX: CBZ.player.pos.x, fromZ: CBZ.player.pos.z, exact: true }); } catch (e) {} finally { net.wounding = false; } }
     if (a.netKind === "player") {
       // PvP: tell the victim's client; their own death system applies it.
-      net.sendEv({ e: "pvp", to: a.netId, dmg, head: hit.head ? 1 : 0, nl: w.nonlethal ? 1 : 0 });
+      net.sendEv(Object.assign({ e: "pvp", to: a.netId, dmg, head: hit.head ? 1 : 0, nl: w.nonlethal ? 1 : 0 }, round));
     } else {
       // puppet NPC: the sim host owns its HP — route the hit there.
-      net.sendEv({ e: "hit", to: net.hostId, k: a.netKind, nid: a.nid, dmg, head: hit.head ? 1 : 0, nl: w.nonlethal ? 1 : 0 });
+      net.sendEv(Object.assign({ e: "hit", to: net.hostId, k: a.netKind, nid: a.nid, dmg, head: hit.head ? 1 : 0, nl: w.nonlethal ? 1 : 0 }, round));
     }
     // local juice so the shot lands NOW (authority follows ~100ms later)
     if (CBZ.body && CBZ.body.flash) try { CBZ.body.flash(a); } catch (e) {}
@@ -415,13 +418,21 @@
     return { head: hit.head, down: false, dmg };
   };
 
+  // a place on a body: across, up and along, from his feet the way he faces
+  net.onBody = function (a, p) { const o = a.group.position, h = a.group.rotation.y || 0, x = p.x - o.x, z = p.z - o.z, s = Math.sin(h), c = Math.cos(h), r = function (v) { return Math.round(v * 100) / 100; }; return [r(x * c - z * s), r(p.y - (o.y || 0)), r(x * s + z * c)]; };
+  net.offBody = function (a, q) { const o = a.group.position, h = a.group.rotation.y || 0, s = Math.sin(h), c = Math.cos(h); return { x: o.x + q[0] * c + q[2] * s, y: (o.y || 0) + q[1], z: o.z - q[0] * s + q[2] * c }; };
+
   // incoming PvP damage (someone shot/struck ME)
   net.onEv("pvp", function (m) {
     const from = net.players.get(m.id);
     const who = from ? from.name : "another player";
     const A = CBZ.netRemoteActor ? CBZ.netRemoteActor(m.id) : null;
     const fx = A ? A.pos.x : CBZ.player.pos.x + 1, fz = A ? A.pos.z : CBZ.player.pos.z;
-    if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(m.dmg, fx, fz, (m.melee ? "beaten down by " : "shot by ") + who, !!m.head, A, !!m.nl);
+net.woundFrom = m.id;                 // (he has drawn this hole already)
+    try {
+      if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(m.dmg, fx, fz, (m.melee ? "beaten down by " : "shot by ") + who, !!m.head, A, !!m.nl,
+        m.melee ? undefined : { kind: "bullet", wkey: m.k, cal: m.c, zone: m.head ? "head" : null, dist: Math.hypot(fx - CBZ.player.pos.x, fz - CBZ.player.pos.z), point: Array.isArray(m.p) && CBZ.playerChar ? net.offBody(CBZ.playerChar, m.p) : undefined });
+    } finally { net.woundFrom = 0; }
     if (m.melee) {
       // show their swing (CBZ.verbs.strike on their puppet's rig) and, on its
       // impact beat, the blow on your body. The damage above is the sender's
@@ -466,20 +477,8 @@
     if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(m.dmg, m.fx, m.fz, m.reason || "gunned down", false, null, !!m.nl);
   });
 
-  // ---- shot broadcast (tracer + bang on everyone else's screen) ------------
-  let shotCD = 0;
-  if (CBZ.onAlways) CBZ.onAlways(60.1, function (dt) { shotCD -= dt; });
-  net.onShot = function (origin, fwd, w) {
-    if (!net.active || shotCD > 0) return;
-    shotCD = 0.09; // cap the firehose for autos; a 11Hz stream of bangs reads fine
-    const L = Math.min(w.range || 40, 70);
-    net.sendEv({
-      e: "shot",
-      o: [Math.round(origin.x * 10) / 10, Math.round(origin.y * 10) / 10, Math.round(origin.z * 10) / 10],
-      d: [Math.round((origin.x + fwd.x * L) * 10) / 10, Math.round((origin.y + fwd.y * L) * 10) / 10, Math.round((origin.z + fwd.z * L) * 10) / 10],
-      w: w.key || "pistol",
-    });
-  };
+  // ---- my own shots: seen and heard by the others (net/netseen.js "shots") ----
+  net.onShot = function (origin, at, w, sight) { if (net.saysShot) net.saysShot(origin, at, w, sight); };
 
   // ---- hitscan target list (consumed by fpsmode.findActorHit) --------------
   net.targetList = function () {
