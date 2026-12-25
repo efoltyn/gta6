@@ -96,7 +96,7 @@
   const CATUP = function (o) {
     const m = o.muz || 1, w = o.wide || 1, ex = o.eye;
     return [
-      E([0.22, 0.05, 0], [0.32, 0.25, 0.25 * w]), E([0.47, 0.12, 0], [0.24, 0.14, 0.195 * w], { k: 0.08 }), E([0.17, -0.13, 0], [0.24, 0.18, 0.20 * w], { k: 0.1 }),
+      E([0.22, 0.05, 0], [0.32, 0.25, 0.25 * w]), E([-0.06, -0.02, 0], [0.40, 0.235, 0.215 * w], { k: 0.14, p: 0.35 }), E([0.47, 0.12, 0], [0.24, 0.14, 0.195 * w], { k: 0.08 }), E([0.17, -0.13, 0], [0.24, 0.18, 0.20 * w], { k: 0.1 }),
       E([0.45, -0.065, 0.165 * w], [0.23, 0.165, 0.12], { k: 0.09, t: 0.18 }),                              // cheekbone and the jaw muscle over it
       C([0.55, 0.105, 0], [0.90, 0.03, 0], 0.10, 0.085, { w: 1.22, k: 0.08 }),                              // the long broad bridge
       E([0.865, -0.065, 0.082 * m], [0.135, 0.112, 0.108 * m], { k: 0.04 }),                                // the lip pads
@@ -107,6 +107,7 @@
       E([0.975, 0.022, 0], [0.042, 0.042, 0.078], { k: 0.022 }), E([1.002, 0.004, 0.048], [0.022, 0.013, 0.024], { k: 0.012, cut: 1 }),
       E([1.005, -0.085, 0], [0.05, 0.085, 0.006], { k: 0.022, cut: 1 }),                                    // the split under the nose
       E([0.70, -0.425, 0], [0.46, 0.25, 0.42], { k: 0.02, cut: 1 }),                                        // the roof of the mouth
+      E([0.40, -0.17, 0.150 * w], [0.275, 0.135, 0.092], { k: 0.035, t: 0.10 }),                            // the cheek, hung over the back of the jaw: the mouth ends under the eye, not at the ear
     ];
   };
   const CATJAW = function (o) { const m = o.muz || 1; return [
@@ -114,24 +115,24 @@
     E([0.66, 0.02, 0], [0.5, 0.205, 0.42], { k: 0.015, cut: 1 }),
   ]; };
   const EAR = function (r, thin) { return [E([0, 0.42 * r, 0], [thin * r, 0.62 * r, 0.52 * r], { k: 0.02 }), E([0.32 * r, 0.52 * r, 0], [0.34 * r, 0.52 * r, 0.40 * r], { k: 0.03, cut: 1 }), E([0, -0.5 * r, 0], [0.4 * r, 0.4 * r, 0.5 * r], { k: 0.12 * r + 0.01 })]; };
-  const cat = function (o) { return Object.assign({ up: CATUP(Object.assign(o, { er0: (o.er || 0.047) * 1.02 })), jaw: CATJAW(o), er: 0.047, gaze: [0.82, 0.08, 0.56], teeth: { x: 0.905, y: -0.15, z: 0.07, h: 0.12, r: 0.021 }, low: { x: 0.865, y: -0.18, z: 0.05, h: 0.085, r: 0.017 }, lip: -0.175 }, o); };
+  const cat = function (o) { return Object.assign({ up: CATUP(Object.assign(o, { er0: (o.er || 0.047) * 1.02 })), jaw: CATJAW(o), er: 0.047, gaze: [0.82, 0.08, 0.56], teeth: { x: 0.905, y: -0.15, z: 0.07, h: 0.12, r: 0.021 }, low: { x: 0.865, y: -0.18, z: 0.05, h: 0.085, r: 0.017 }, lip: -0.175, mc: 0.64 }, o); };
   const bearUp = function (o) {
     const n = o.nar || 1, ex = o.eye, d = o.dish;
     return [
-      E([0.19, 0.055, 0], [0.31, 0.25, 0.255 * n]), E([0.40, 0.105 + d, 0], [0.22, 0.14, 0.18 * n], { k: 0.09 }), E([0.17, -0.12, 0], [0.25, 0.2, 0.215 * n], { k: 0.1 }),
+      E([0.19, 0.055, 0], [0.31, 0.25, 0.255 * n]), E([-0.08, -0.02, 0], [0.42, 0.25, 0.23 * n], { k: 0.14, p: 0.35 }), E([0.40, 0.105 + d, 0], [0.22, 0.14, 0.18 * n], { k: 0.09 }), E([0.17, -0.12, 0], [0.25, 0.2, 0.215 * n], { k: 0.1 }),
       E([0.38, -0.04, 0.155 * n], [0.24, 0.17, 0.11], { k: 0.1, t: 0.25 }),
       C([0.52, 0.03, 0], [0.90, -0.022, 0], 0.118 * n, 0.082, { k: 0.08 }), E([0.80, -0.07, 0.045], [0.17, 0.075, 0.07], { k: 0.06 }), E([0.60, -0.085, 0.07 * n], [0.17, 0.09, 0.09 * n], { k: 0.09 }),
       E([ex[0] - 0.03, ex[1] + 0.04, ex[2] - 0.02], [0.08, 0.03, 0.05], { k: 0.05 }), E([ex[0] + 0.06, ex[1], ex[2]], [0.07, 0.045, 0.035], { k: 0.05, cut: 1, t: -0.4 }),
       E(ex, [0.027, 0.027, 0.027], { k: 0.015, cut: 1 }),
       E([0.955, -0.004, 0], [0.055, 0.052, 0.066], { k: 0.022 }), E([1.0, -0.008, 0.032], [0.028, 0.018, 0.015], { k: 0.012, cut: 1 }),
-      E([0.68, -0.405, 0], [0.5, 0.265, 0.4], { k: 0.02, cut: 1 }),
+      E([0.68, -0.405, 0], [0.5, 0.265, 0.4], { k: 0.02, cut: 1 }), E([0.37, -0.14, 0.135 * n], [0.26, 0.135, 0.095], { k: 0.035, t: 0.14 }),
     ];
   };
   const bearJaw = function (o) { const n = o.nar || 1; return [
     C([0.34, -0.17, 0.09 * n], [0.80, -0.185, 0.025], 0.08, 0.05, { k: 0.08 }), E([0.84, -0.18, 0], [0.09, 0.055, 0.06], { k: 0.05 }), E([0.38, -0.19, 0], [0.2, 0.08, 0.13 * n], { k: 0.08 }),
     E([0.62, 0.03, 0], [0.5, 0.178, 0.4], { k: 0.015, cut: 1 }),
   ]; };
-  const bear = function (o) { return Object.assign({ up: bearUp(o), jaw: bearJaw(o), er: 0.026, gaze: [0.8, 0.1, 0.6], teeth: { x: 0.84, y: -0.115, z: 0.05, h: 0.09, r: 0.018 }, low: { x: 0.81, y: -0.15, z: 0.036, h: 0.07, r: 0.015 }, lip: -0.137 }, o); };
+  const bear = function (o) { return Object.assign({ up: bearUp(o), jaw: bearJaw(o), er: 0.026, gaze: [0.8, 0.1, 0.6], teeth: { x: 0.84, y: -0.115, z: 0.05, h: 0.09, r: 0.018 }, low: { x: 0.81, y: -0.15, z: 0.036, h: 0.07, r: 0.015 }, lip: -0.137, mc: 0.60 }, o); };
 
   /* ---- paint. Colours are screen colours. q: x y z(abs) of the spot, n: its normal, B: the crown's own tint.
      Answers [colour, hair]: hair is a share of the coat's length, 0 bare, below 0 bare and wet. */
@@ -144,11 +145,11 @@
     if (part === "up") {
       if (h > 0) h *= 0.12 + 0.88 * ss(1.1, H.er < 0.03 ? 6 : 3.2, ey);                                          // short round the eye, or the brow falls over it
       if (ey < 1.9) { const t = (1 - ss(1.1, H.mb ? 1.3 : 1.5, ey + w * 0.12)) * (H.mb ? 0.5 : 0.75); c = mix(c, hx(P.rim), t); h *= 1 - t; }
-      if (n[1] < -0.55 && y < H.lip + 0.03 && x > (H.mb || 0.3) && x < 0.97) return [hx(0x6d2f30), -0.5];
-      const lip = ss(H.lip + 0.032, H.lip + 0.008, y) * (H.mb ? 0.8 * ss(H.mb, H.mb + 0.08, x) : ss(0.36, 0.48, x)); if (lip > 0) { c = mix(c, hx(P.lip), lip); h *= 1 - lip; }
+      if (n[1] < -0.55 && y < H.lip + 0.03 && x > (H.mb || 0.3) && x < 0.97 && z < (H.mz || 9) && (H.mb || x > H.mc + 0.03 || y > H.lip - 0.015)) return [hx(0x6d2f30), -0.5];
+      const lip = ss(H.lip + 0.032, H.lip + 0.008, y) * (H.mb ? 0.8 * ss(H.mb, H.mb + 0.08, x) : ss(H.mc - 0.03, H.mc + 0.03, x) * ss(H.lip - 0.045, H.lip - 0.02, y)); if (lip > 0) { c = mix(c, hx(P.lip), lip); h *= 1 - lip; }
       const nose = 1 - ss(0.0, 0.012, H.noseD(x, y, z) + w * 0.002); if (nose > 0) { c = mix(c, hx(P.nose), nose); h = nose > 0.4 ? -0.7 : h; if (!H.mb && z > 0.028 && z < 0.06 && x > 0.985 && y < 0.02 && y > -0.02) c = hx(0x0c0706); }
     } else if (part === "jaw") {
-      if (n[1] > 0.5 && x > (H.mb || 0.3)) return [H.mb ? mix(hx(0x4a2324), hx(0x5c2f2e), z * 8) : mix(hx(0x7a3636), hx(0x8f4a48), z * 8), -0.5];
+      if (n[1] > 0.5 && x > (H.mb || 0.3) && z < (H.mz || 9)) return [H.mb ? mix(hx(0x4a2324), hx(0x5c2f2e), z * 8) : mix(hx(0x7a3636), hx(0x8f4a48), z * 8), -0.5];
       const lip = ss(H.lip - 0.035, H.lip - 0.012, y) * ss(0.4, 0.5, x); if (lip > 0) { c = mix(c, hx(P.lip), lip); h *= 1 - lip; }
     }
     return [c, h];
@@ -198,10 +199,10 @@
       E([0.135, -0.048, 0], [0.06, 0.055, 0.074], { k: 0.035 }), E([0.160, -0.066, 0], [0.036, 0.030, 0.062], { k: 0.02 }),
       E([0.135, 0.012, 0], [0.034, 0.035, 0.020], { k: 0.02 }), E([0.163, -0.012, 0.026], [0.025, 0.022, 0.023], { k: 0.012 }), E([0.187, -0.014, 0.022], [0.016, 0.011, 0.012], { k: 0.006, cut: 1 }), E([0.19, 0.004, 0], [0.012, 0.02, 0.005], { k: 0.01, cut: 1 }),
       E([0.084, 0.043, 0.045], [0.0158, 0.0158, 0.0158], { k: 0.004, cut: 1 }),
-      E([0.12, -0.225, 0], [0.20, 0.135, 0.2], { k: 0.006, cut: 1 }),
+      E([0.12, -0.225, 0], [0.20, 0.135, 0.2], { k: 0.006, cut: 1 }), E([0.045, -0.085, 0.066], [0.062, 0.052, 0.034], { k: 0.012, t: 0.25 }),
     ]),
     jaw: G([E([0.10, -0.112, 0], [0.082, 0.040, 0.068]), E([0.145, -0.105, 0], [0.038, 0.034, 0.052], { k: 0.02 }), C([0.0, -0.05, 0.08], [0.10, -0.11, 0.05], 0.036, 0.03, { k: 0.03 }), E([0.10, 0.055, 0], [0.26, 0.146, 0.22], { k: 0.005, cut: 1 })]),
-    eye: [0.612, 0.143, 0.150], er: 0.052, gaze: [0.93, -0.02, 0.36], teeth: { x: 0.875, y: -0.275, z: 0.12, h: 0.13, r: 0.028 }, low: { x: 0.85, y: -0.30, z: 0.10, h: 0.10, r: 0.024 }, lip: -0.29, ear: [0.26, 0.05, 0.37, 0.085], lay: 1.1,
+    eye: [0.612, 0.143, 0.150], er: 0.052, gaze: [0.93, -0.02, 0.36], teeth: { x: 0.875, y: -0.275, z: 0.12, h: 0.13, r: 0.028 }, low: { x: 0.85, y: -0.30, z: 0.10, h: 0.10, r: 0.024 }, lip: -0.29, mc: 0.66, mz: 0.15, ear: [0.26, 0.05, 0.37, 0.085], lay: 1.1,
     noseD: function () { return 1; },
     paint: { nose: 0x1d1a19, lip: 0x0f0c0c, rim: 0x0c0a0a, earBack: 0x1c1918, earIn: 0x221e1d, iris: 0x4a2611, own: 1,
       hair: function (x, y, z, part) { const bare = ss(0.36, 0.56, x + 0.18 * (0.2 - z) - 0.35 * max(0, abs(y - 0.05) - 0.24) + wob(x, y, z) * 0.015) * ss(0.40, 0.31, y + wob(x, y, z) * 0.012); return part === "jaw" ? 1 - ss(0.45, 0.6, x) : (1 - bare) * (1 - 0.72 * ss(0.40, 0.52, x)); },
@@ -291,7 +292,7 @@
   function carve(id) {
     if (CUT.has(id)) return CUT.get(id);
     const H = HEADS[id], out = [], phone = !!CBZ.isMobileDevice, cl = (phone ? 0.034 : 0.024) * (H.mb ? 0.8 : 1), e = H.eye, g = H.gaze, gl = hyp(g[0], g[1], g[2]);
-    out.push(Object.assign(skin(field(H.up), H.lo || [-0.16, -0.36, -0.36], H.hi || [1.06, 0.36, 0.36], cl), { part: "up", bone: "head" }));
+    out.push(Object.assign(skin(field(H.up), H.lo || [-0.52, -0.44, -0.36], H.hi || [1.06, 0.36, 0.36], cl), { part: "up", bone: "head" }));
     out.push(Object.assign(skin(field(H.jaw), H.jawLo || H.lo || [0.12, -0.36, -0.24], H.jawHi || (H.hi ? [H.hi[0], -0.02, H.hi[2]] : [0.98, -0.08, 0.24]), cl), { part: "jaw", bone: "jaw" }));
     for (let s = -1; s <= 1; s += 2) {
       // the eye: rings round the way it looks, so the pupil and the iris are true circles

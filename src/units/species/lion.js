@@ -320,7 +320,7 @@
           if (inner > 0.35) c = cmix(c, P.belly, 0.5);
           return grain(c, x, y, z, 0.05);
         }
-        case "paw": return ca < -0.55 ? F.pad : grain(cmix(P.leg, P.pale, 0.3), x, y, z, 0.04);
+        case "paw": return ca < -0.55 ? F.pad : grain(P.leg, x, y, z, 0.04);
         case "claw": return F.claw;
         case "mane": {
           // t: 0 at the shoulders -> 1 at the face. Blond at the face, dark behind
@@ -500,12 +500,7 @@
       ], 10, "leg", { capLen: 0.6 });
       // the paw: flat, broad, on its pads
       const my = y0 - a - b - c, pk = (front ? 1 : 0.88) * H;
-      loft([
-        [-0.035, 0.008, 0.035, 0.045, 0.05], [0.015, -0.0, 0.042, 0.05, 0.062],
-        [0.06, -0.006, 0.036, 0.046, 0.062], [0.092, -0.012, 0.024, 0.034, 0.05],
-      ].map(function (r, i) {
-        return { x: x + r[0] * pk, y: my + r[1] * pk, z: z, rt: r[2] * pk, rb: r[3] * pk, w: r[4] * pk, sq: 0.85, wts: i === 0 ? [ids[2], 0.4, PAW[Lg], 0.6] : [PAW[Lg], 1] };
-      }), 12, "paw", { capLen: 0.6 });
+      LK.paw(G, { x: x + 0.03 * pk, y0: my - 0.05 * pk, z: z, L: 0.185 * pk, w: 0.066 * pk, h: 0.088 * pk, wts: [PAW[Lg], 1], wts0: [ids[2], 0.4, PAW[Lg], 0.6] }, C("paw"));
     }
 
     let maneV = null;                      // the vertices that carry the long hair (units/kit/coat.js)

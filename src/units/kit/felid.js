@@ -496,7 +496,7 @@
       }, { capLen: 0.6 });
       // the paw: an ellipsoid forward of the pastern's end, toes rounded
       const pw = D.paw, py = fy - c;
-      LK.ellipsoid(G, x + pw[0] * 0.45, py, z, pw[0], pw[1], pw[2], 14, C("paw"), [ids[2], 1]);
+      LK.paw(G, { x: x + pw[0] * 0.32, y0: py - pw[1], z: z, L: pw[0] * 2.25, w: pw[2] * 1.05, h: pw[1] * 2, wts: [ids[2], 1] }, C("paw"));
       // four toes' claws (a cheetah's never fully sheathe; a leopard's barely show)
       const cl = S.coat.claw;
       for (let i = 0; i < 4; i++) {
