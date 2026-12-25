@@ -668,7 +668,7 @@ scenario(17, "the convoy: an Abrams and two loaded FMTVs v 40 riflemen; the squa
    GMLRS (rig.launched sets the homing mark): the rockets land on the group
    and kill (the old 220 m/s lob flew 45 s and killed nothing). */
 scenario(15, "rocket artillery: a HIMARS fire mission on 40 riflemen", async () => {
-  const W = boot("?a=m270_mlrs*1&b=men&n=1v40&arena=dunes&bw=ak47&auto=1&probe=0");
+  const W = boot("?a=m270_mlrs*1&b=men&n=1v40&arena=dunes&bw=ak47&auto=1&probe=0", { packs: ["caps"], files: ["weapons/munitions.js"] });
   if (W.err) { check(false, "page threw at boot: " + (W.err.stack || W.err)); return; }
   realBoom(W);
   await settle();
