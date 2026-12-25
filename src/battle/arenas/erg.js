@@ -503,7 +503,7 @@ function ergSurfaceGLSL(form, surface) {
     "  float kF = 1.0 - smoothstep(40.0, 200.0, dist);\n" +
     "  vec3 turf = vec3(1.0);\n" +
     "  TURF_CALL\n" +
-    "  vec3 col = diffuseColor.rgb * mix(vec3(1.0), turf, 0.6);\n" + (CBZ.GRASS_GRAIN_GLSL ? "  col *= mix(vec3(1.0), grassGrainTint(grassGrain(vEW.xz, dist)), 0.62);\n" : "") +
+    "  vec3 col = diffuseColor.rgb * mix(vec3(1.0), turf, 0.6);\n" + (CBZ.GRASS_GRAIN_GLSL ? "  col *= mix(vec3(1.0), grassGrainTint(grassGrain(vEW.xz, dist)), 0.62); col = mix(col, vec3(dot(col, vec3(0.4, 0.5, 0.1))) * vec3(1.0, 1.0, 0.8), 0.24);\n" : "") +
     "  if (ty > 0.5 && edge > 2.5) {\n" +
     "    float row = 0.5 + 0.5 * cos(rc / 0.76 * 6.2832);\n" +
     // within a field the ground is never one colour: wet patches, thin soil, headlands

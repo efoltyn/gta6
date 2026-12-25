@@ -115,11 +115,11 @@ CBZ.battleFields = (function () {
     const m = new THREE.MeshLambertMaterial({ map: cropTex(kind), alphaTest: 0.4, side: THREE.DoubleSide });
     m.onBeforeCompile = function (sh) {
       sh.uniforms.uT = CROP_T; sh.uniforms.uTr = TR.u; sh.uniforms.uTrR = TR.r;
-      sh.vertexShader = "uniform float uT; uniform sampler2D uTr; uniform vec4 uTrR; varying vec3 vCr;\n" + sh.vertexShader.replace("#include <begin_vertex>",
+      sh.vertexShader = "uniform float uT; uniform sampler2D uTr; uniform vec4 uTrR; varying vec3 vCr; varying vec2 vCw;\n" + sh.vertexShader.replace("#include <begin_vertex>",
         "#include <begin_vertex>\n{ vec4 w = instanceMatrix * vec4(transformed, 1.0);\n" +
         // a breeze: the tops lean together in waves, and the wave shows as a sheen running over the field
         "  float gust = sin(uT * 1.3 + w.x * 0.11 + w.z * 0.07) * 0.5 + sin(uT * 2.1 + w.x * 0.31 - w.z * 0.13) * 0.25;\n" +
-        "  float down = texture2D(uTr, (w.xz - uTrR.xy) * uTrR.z + 0.5).r, h = uv.y;\n" +
+        "  float down = texture2D(uTr, (w.xz - uTrR.xy) * uTrR.z + 0.5).r, h = uv.y; vCw = w.xz; down = smoothstep(0.72, 0.95, down);\n" +
         // walked down: the stalk lies over, away from the row, and stays there
         "  float a = fract(sin(dot(floor(w.xz * 0.7), vec2(12.9898, 78.233))) * 43758.5453) * 6.2832, L = transformed.y;\n" +
         "  transformed.y = L * (1.0 - 0.9 * down) + 0.02 * down;\n" +
@@ -127,8 +127,11 @@ CBZ.battleFields = (function () {
         "  transformed.x += gust * 0.1 * L * h * (1.0 - down);\n" +
         "  vCr = vec3(h, down, gust * h); }");
       // a card has two backs and no front: both sides are lit as the crop's top is
-      sh.fragmentShader = "varying vec3 vCr;\n" + sh.fragmentShader.replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nnormal = normalize(vNormal);").replace("#include <map_fragment>",
+      sh.fragmentShader = "varying vec3 vCr; varying vec2 vCw; uniform sampler2D uTr; uniform vec4 uTrR;\n" + sh.fragmentShader.replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nnormal = normalize(vNormal);").replace("#include <map_fragment>",
         "#include <map_fragment>\n" +
+        // at the edge of a trail each stalk stands or is broken, one by one, at its own height
+        "{ float dn = texture2D(uTr, (vCw - uTrR.xy) * uTrR.z + 0.5).r; float st = fract(sin(floor(vMapUv.x * 46.0) * 91.7) * 4375.85);\n" +
+        "  if (vCr.y < 0.5 && vCr.x > 1.08 - 0.95 * smoothstep(0.12 + 0.3 * st, 0.5 + 0.3 * st, dn)) discard; }\n" +
         // a card a pixel wide per stalk vanishes in the distance unless its cover is kept as it shrinks
         "{ vec2 tx = vMapUv * vec2(512.0, " + (kind === "maize" ? "512.0" : "256.0") + "); float lod = max(0.0, 0.5 * log2(max(dot(dFdx(tx), dFdx(tx)), dot(dFdy(tx), dFdy(tx)))));\n" +
         "  diffuseColor.a *= 1.0 + lod * " + (kind === "maize" ? "0.28" : "0.42") + ";\n" +
