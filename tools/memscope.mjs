@@ -281,7 +281,7 @@ function hookGL(P){ if (!P || P.__ms) return; P.__ms = 1;
   W("texStorage2D", function(a){ var t = bound(this, a[0]); setB(t, "tex", "s", a[3] * a[4] * bpp(a[2], 0) * (a[1] > 1 ? 4 / 3 : 1) * (a[0] === 34067 ? 6 : 1)); });
   W("texStorage3D", function(a){ var t = bound(this, a[0]); setB(t, "tex", "s", a[3] * a[4] * a[5] * bpp(a[2], 0) * (a[1] > 1 ? 4 / 3 : 1)); });
   W("compressedTexImage2D", function(a){ var t = bound(this, a[0]); var d = a[6]; markSrc(d); setB(t, "tex", a[0] + ":" + a[1], d ? d.byteLength : 0); });
-  W("generateMipmap", function(a){ var t = bound(this, a[0]); var r = t && OBJ.get(t); if (!r) return; var l0 = 0; for (var k in r.parts) if (/:0$|^s$/.test(k)) l0 += r.parts[k]; setB(t, "tex", "mip", l0 / 3); });
+  W("generateMipmap", function(a){ var t = bound(this, a[0]); var r = t && OBJ.get(t); if (!r || r.parts.s) return; var l0 = 0;      /* (storage made with its levels has them counted) */ for (var k in r.parts) if (/:0$|^s$/.test(k)) l0 += r.parts[k]; setB(t, "tex", "mip", l0 / 3); });
   W("bindRenderbuffer", function(a){ this.__msRB = a[1]; });
   W("renderbufferStorage", function(a){ setB(this.__msRB, "rb", "s", a[2] * a[3] * bpp(a[1], 0)); });
   W("renderbufferStorageMultisample", function(a){ setB(this.__msRB, "rb", "s", a[3] * a[4] * bpp(a[2], 0) * Math.max(1, a[1])); });

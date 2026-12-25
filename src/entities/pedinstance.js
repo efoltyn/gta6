@@ -966,19 +966,36 @@
   }
   // a slot nobody wears: an orphan (its source was disposed) first, then —
   // only when every page is full — the one worn least recently
-  function reuseSlot(C, orphansOnly) {
+  // (idle: only one nobody has worn for that many pictures)
+  function reuseSlot(C, orphansOnly, idle) {
     let best = null;
     for (let i = 0; i < C.pages.length; i++) {
       const sl = C.pages[i].slots;
       for (let j = 0; j < sl.length; j++) {
         const c = sl[j];
-        if (c.refs > 0 || (orphansOnly && c.tex)) continue;
+        if (c.refs > 0 || (orphansOnly && c.tex) || (idle && c.tex && stamp - c.last < idle)) continue;
         if (!best || (!c.tex && best.tex) || ((!c.tex) === (!best.tex) && c.last < best.last)) best = c;
       }
     }
     if (best && best.tex) freeSlotOf(best.tex);
     return best;
   }
+  // a page none of whose coats was worn for half a minute, and which no set draws from, goes (one a look, never the first of its kind)
+  const IDLE_COAT = 600, IDLE_PAGE = 1800;
+  function dropPages() {
+    let done = false;
+    pageClasses.forEach(function (C) {
+      if (done || !C || C.pages.length < 2) return;
+      for (let i = C.pages.length - 1; i > 0; i--) {
+        const P = C.pages[i]; let worn = false; for (const c of P.slots) if (c.refs > 0 || stamp - c.last < IDLE_PAGE) { worn = true; break; }
+        if (!worn) pools.forEach(function (p) { if (p.page === P) worn = true; });
+        if (worn) continue;
+        for (const c of P.slots) if (c.tex) freeSlotOf(c.tex);
+        C.pages.splice(i, 1); P.tex.dispose(); done = true; pagesDropped++; return;
+      }
+    });
+  }
+  let pagesDropped = 0;
   const DEFER = { deferred: true };
   const PAGE_MS = CBZ.isMobileDevice ? 2 : 4;
   let _pageNew = 0, _pageMs = 0, pageDeferred = 0, pageGpuCopies = 0;
@@ -987,7 +1004,7 @@
     if (s && s.tex === t) {
       const im = srcDims(t), C = s.page.cls;
       if (im.w !== C.srcW || im.h !== C.srcH) freeSlotOf(t);   // resized: re-slot below
-      else { if (s.ver !== t.version) paintSlot(s); return s; }
+      else { if (s.ver !== t.version) paintSlot(s); s.last = stamp; return s; }
     }
     const C = pageClass(t);
     if (!C) return null;
@@ -1005,14 +1022,16 @@
     const gpu = gpuSource(t, C);
     const px = gpu ? null : sourcePixels(t, C);
     if (!gpu && !px) { _pageNew++; _pageMs += performance.now() - pt0; pageRefused++; return null; }   // unreadable or blank: its own exact-map pool draws it as-is
-    s = takeCell(C) || reuseSlot(C, true);
+    /* A COAT NOBODY WEARS GIVES ITS PLACE TO THE NEXT. It kept it until there were as many pages as there may be: every town he had been
+       in lay on the card in pages of 42 coats, eighteen megabytes, and none of them on anybody (Frontier, 24 Dec 2026). */
+    s = takeCell(C) || reuseSlot(C, true) || reuseSlot(C, false, IDLE_COAT);
     // grow before opening a new page: every page is a pool per shape
     for (let i = 0; !s && i < C.pages.length; i++) if (growPage(C.pages[i])) s = takeCell(C);
     if (!s && C.pages.length < (C.near ? 1 : PAGES_PER_CLASS) && newPage(C)) s = takeCell(C);
     if (!s) s = reuseSlot(C, false);
     if (!s && C.near) { t._cbzNearAt = undefined; return slotFor(t); }      // (no room beside you: the street's size)
     if (!s) { _pageNew++; _pageMs += performance.now() - pt0; return null; }
-    s.tex = t; s.moved = false;
+    s.tex = t; s.moved = false; s.last = stamp;
     s.uv = slotUv(s);
     slotOf.set(t.uuid, s);
     if (!t._cbzPageHooked) { t._cbzPageHooked = true; t.addEventListener("dispose", onSourceDispose); }
@@ -2469,6 +2488,7 @@
     // to fill with the dead keys of every re-dress and never empty, which is
     // what left every body spawned later half-pooled).
     pools.forEach(uploadOrRetire);
+    if ((stamp & 255) === 97) dropPages();
     flushPageMipmaps();
     // Evict standalone GPU copies of lazy textures (e.g. ink:* sheets) that
     // uploaded during earlier PAGE_MS-deferred fallback frames and are now
@@ -2878,7 +2898,7 @@
       boxPools: boxPools,               // active pools drawing the shared unit cube
       unitPools: unitPools,             // active pools drawing a canonical limb loft (character.js LIMBS)
       pagedPools: pagedPools,           // active pools sampling a texture PAGE (one pool per shape, not per outfit)
-      pages: pages, pageSlots: pageSlots, // page textures and the source textures copied into them
+      pages: pages, pagesDropped: pagesDropped, pageSlots: pageSlots, // page textures and the source textures copied into them
       pageMB: Math.round(pageTexels * 4 / 1e5) / 10, // level-0 RGBA bytes of every page (mips add a third)
       pageList: pageList,               // per page: source size, slots used / capacity, height
       pageCopies: pageCopies, pageFullUploads: pageFullUploads,

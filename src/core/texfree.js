@@ -558,6 +558,10 @@
   const ROOM = { phone: [32, 75, 12], tablet: [64, 120, 20], desktop: [192, 240, 40] }[CBZ.deviceClass] || [192, 240, 40];
   const IDLE_MB = ROOM[0], IDLE_S = ROOM[1], SOON_S = ROOM[2], SHELF_MAX = 1024 * 1024;
   const shelf = new Set(), ages = [];            // (weak: who is forgotten is three's to delete)
+  /* AND WHERE HE WAS WHEN IT WAS LAST DRAWN. What he last saw more than ELSEWHERE metres from here is not behind him, it is in another
+     street or another town: it goes as soon as it has not been drawn for SOON_S, however little lies there. */
+  const ELSEWHERE = 150, WAY = []; let lastF = 0;
+  function whereAt(f) { let q = WAY[0]; for (let i = 0; i < WAY.length; i++) if (WAY[i][0] <= f) q = WAY[i]; return q; }      // (WAY: the eye every ten pictures of the last five seconds)
   const SH = { out: 0, outMB: 0, back: 0, packed: 0, packMB: 0, tooRich: 0 };
   self.__cbzTexIn = function (t) { if (okWR && !t.isRenderTargetTexture && !t._cbzShelf) { t._cbzShelf = true; shelf.add(new WeakRef(t)); } };
   // three asks for a picture to upload
@@ -647,26 +651,29 @@
     const now = performance.now() / 1000, f = R.info.render.frame; if (now - lastLook > 6) ages.length = 0; lastLook = now;
     ages.push([now, f]); while (ages.length > 2 && now - ages[1][0] > IDLE_S) ages.shift();
     const old = now - ages[0][0] >= IDLE_S ? ages[0][1] : -1; soonF = -1; for (let i = 0; i < ages.length; i++) if (now - ages[i][0] >= SOON_S) soonF = ages[i][1];
-    const L = []; let mb = 0, all = 0, n = 0, stuck = 0;
+    const L = []; let mb = 0, all = 0, n = 0, stuck = 0, away = 0; const cam = CBZ.camera && CBZ.camera.position, cx = cam ? cam.x : 0, cz = cam ? cam.z : 0, since = lastF; lastF = f;
     for (const w of shelf) {
       const t = w.deref(); if (!t) { shelf.delete(w); continue; }
       const p = usedOf(R, t); if (!p) { t._cbzShelf = false; shelf.delete(w); continue; }        // (it left some other way; three says when it is back)
       if (t.isDataArrayTexture || t.isData3DTexture || t.isCubeTexture || t.isDepthTexture || t.isVideoTexture || t.isCompressedTexture || t.isExternalTexture || t.isFramebufferTexture || t.mipmaps && t.mipmaps.length) continue;
       if (t._cbzStay || t.isDataTexture && !(t.image && t.image.data)) continue;                 // (a sheet somebody writes into on the card itself: entities/pedinstance.js, or one the card has alone)
+      if (p.__cbzUsed >= since || t._cbzSawX === undefined) { const q = whereAt(p.__cbzUsed); t._cbzSawX = q ? q[1] : cx; t._cbzSawZ = q ? q[2] : cz; }
       const d = dimsOf(t, p), px = d[0] * d[1], m = px * 4 * (mips(t) ? 4 / 3 : 1) / 1048576; n++; all += m;
       if (!px || px > SHELF_MAX || !(p.__cbzUsed < soonF)) continue;
       if (t._cbzRich === t.version && !(own(t) === 1 || own(t) === 2 && !(t._cbzPaintMs > 4))) { stuck += m; continue; }
-      mb += m; L.push([p.__cbzUsed, m, w]);
+      const far = Math.hypot(t._cbzSawX - cx, t._cbzSawZ - cz) > ELSEWHERE; if (far) away += m;
+      mb += m; L.push([far ? -1 : p.__cbzUsed, m, w]);
     }
-    SH.n = n; SH.mb = all; SH.idleMB = mb; SH.stuckMB = stuck;
+    SH.n = n; SH.mb = all; SH.idleMB = mb; SH.awayMB = away; SH.stuckMB = stuck;
     L.sort((a, b) => a[0] - b[0]); wait.length = 0;
-    for (let i = 0; i < L.length && (L[i][0] < old || mb > IDLE_MB); i++) { wait.push(L[i][2]); mb -= L[i][1]; }
+    for (let i = 0; i < L.length && (L[i][0] === -1 || L[i][0] < old || mb > IDLE_MB); i++) { wait.push(L[i][2]); mb -= L[i][1]; }
     wait.reverse();
   }
   if (CBZ.onAlways && okWR) CBZ.onAlways(999.97, function () {
     if (CFG.TEX_FREE === false || CFG.TEX_SHELF === false) return;
     const R = CBZ.renderer, g = CBZ.game; if (!R || !R.properties || !R.getContext || !g || g.state !== "playing" || CBZ.cardUp) return;
     const gl = R.getContext(); if (!gl || gl.isContextLost()) return;
+    if (turnN % 10 === 0 && CBZ.camera) { WAY.push([R.info.render.frame, CBZ.camera.position.x, CBZ.camera.position.z]); if (WAY.length > 30) WAY.shift(); }
     if (++turnN % 120 === 0) look(R); else if ((asking || wait.length) && (turnN & 1)) put(R, gl);
   });
   CBZ.cardShelf = { stats: function () { return Object.assign({}, SH, { waiting: wait.length + (asking ? 1 : 0) }); }, look: function () { look(CBZ.renderer); }, pack: pack, unpackTo: unpackTo };
