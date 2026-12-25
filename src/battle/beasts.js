@@ -383,6 +383,8 @@ const CLASH = {
   down: function (m, sdt) {
     const B = m._bx, F = B && B.fall; if (!F) return false;
     F.t += sdt; m.speed = 0;
+    // KEPT DOWN: with jaws and claws still in it, it does not get up
+    if (B.load > 0.12 && F.t > 0.3 + F.dur - 0.1 && F.t < 0.3 + F.dur && (F.kept || 0) < 7) { F.dur += sdt; F.kept = (F.kept || 0) + sdt; }
     if (F.t > 0.3 + F.dur + F.up) { B.fall = null; m.group.rotation.x = 0; m.thinkAt = simT; return false; }
     // the BODY is what lies down, so an animal killed on the ground dies lying on it (the corpse solver starts from where the body is)
     const a = Math.min(1, F.t / 0.3), u = Math.max(0, Math.min(1, (F.t - 0.3 - F.dur) / F.up)), r = Math.min(1, u / 0.45);

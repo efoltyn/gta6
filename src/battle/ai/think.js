@@ -171,6 +171,7 @@ function thinkBeast(m, tgt, thinkDt) {
     m.slot = "fallback"; m.state = "flee"; m.tgt = null;
     return;
   }
+  const q0 = herdQuarry(m, tgt); if (q0 !== tgt) { m.tgt = tgt = q0; m.losBadT = 0; }
   m.state = "charge";                        // the gait's flee-bound reads this
   const sees = eyeLos(m, tgt);
   m.sees = sees;
@@ -196,7 +197,8 @@ function thinkBeast(m, tgt, thinkDt) {
     }
   } else m.losBadT = 0;
   const d = Math.hypot(tgt.pos.x - m.pos.x, tgt.pos.z - m.pos.z);
-  if (d < 14) {
+  if (herdGoal(m, tgt, d)) steerAroundWalls(m);
+  else if (d < 14) {
     /* THE SURROUND: a pack does not queue single file behind the prey.
        Each pack index takes a bearing around the mark — the same slot idea
        the gunmen's fire arcs use, at claw range.
@@ -261,6 +263,7 @@ function thinkMan(m, now) {
   // a convoy's rider on his way to his seat, or out of it on a cordon
   // (src/battle/convoyhost.js): he walks the task and nothing else
   if (m.cvTask && convoyManThink(m)) return;
+  if (m.beast && herdThink(m, thinkDt)) return;       // (ai/herd.js)
   if (m.beast && beastEscaped(m, thinkDt)) return;
   // a man stepping off his own man's firing line finishes the step. Half a
   // second of not re-deciding is the whole point: re-deciding is what put
@@ -306,7 +309,7 @@ function thinkMan(m, now) {
   // with no squad left, a brawler, or ?tac=old.
   if (TAC.on && !m.beast && squadThink(m, thinkDt)) return;
   const tgt = m.tgt;
-  if (!tgt) { marchGoal(m); return; }
+  if (!tgt) { marchGoal(m); if (m.beast) m.paceV = HERD.hunter(m) && !m.swim ? Math.min(HERD.top(m) * 0.6, 8.5) : 0; return; }
   if (m.beast) { thinkBeast(m, tgt, thinkDt); return; }
   const sees = seesStanding(m, tgt);
   m.sees = sees;

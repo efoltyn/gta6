@@ -672,7 +672,8 @@ function physMid(sdt) {
    closing speed and is just a shove (mass-split above). */
 const RESTITUTION = 0.2;
 function contactImpulse(m, o, ux, uz, km, ko) {
-  const vrel = ((m._vx || 0) - (o._vx || 0)) * ux + ((m._vz || 0) - (o._vz || 0)) * uz;
+  let vrel = ((m._vx || 0) - (o._vx || 0)) * ux + ((m._vz || 0) - (o._vz || 0)) * uz;
+  if (m.beast && o.beast && (HERD.row(m) || HERD.row(o))) vrel *= 0.35;      // galloping flank to flank is a brush, not a trampling
   if (vrel < 1.5) return;
   const light = km < ko ? m : o, heavy = light === m ? o : m;
   if (light._impBy === heavy && light._impT > simT) return;
