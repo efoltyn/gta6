@@ -1113,8 +1113,8 @@
     K.lod = l;
     const g = geometry(ch, K.loadout, K.kitHex, l);
     if (g) K.carrier.geometry = g;
-    for (const o of K.meshes) if (o !== K.carrier) o.visible = l < 2;
-    if (K.eyewear) K.eyewear.visible = l < 2;
+    // (his side's tape and his glasses stay on: a man forty metres off had no side, and put his glasses on as he came nearer)
+    for (const o of K.meshes) if (o.name === "knee-pad") o.visible = l < 2;
   }
 
   // the colours a far (crowdgpu) soldier wears, so a promoted man keeps them

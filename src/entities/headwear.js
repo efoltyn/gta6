@@ -2036,7 +2036,9 @@
     // thick rubber rim edging (first two rows slightly proud)
     const edge = G.slice(0, 3).map((r, j) => r.map((p) => j === 1 ? V.add(p, V.mul(V.norm(V.sub(p, HC)), 0.0045)) : p));
     addGrid(P("trim"), edge, true, HINT_OUT);
-    addGrid(P("main"), G.slice(2), true, HINT_OUT);
+    // (far off the edging is not drawn, headwear FINE: the shell goes down to the rim itself. It began at the third row, which
+    // far off is a third of the way up: every American past ten metres was a bald man with a strip of helmet on his crown)
+    addGrid(P("main"), G.slice(lod ? 0 : 2), true, HINT_OUT);
     yield;
     lipUnder(P("trim"), H, G, 0.0045);
     yield;

@@ -1561,7 +1561,16 @@ MASS.lensMoved = function () {
   massSchedule(0);
   massBuild(MASS.caps.promote >= 3 ? 24 : MASS.caps.promote === 2 ? 12 : 8, true);      // (desktop, tablet, phone)
   for (let i = 0; i < men.length; i++) { const m = men[i]; if (m.puppet) puppetSync(m, 1); }
-  if (CBZ.massDraw) CBZ.massDraw.frame(0);
+  // and in the clothes for this distance: they used to change into them a few frames after the cut
+  CBZ.camera.updateMatrixWorld();
+  for (let i = 0; i < men.length; i++) {
+    const m = men[i], ch = m.char;
+    if (!ch || !ch._autoLod || !m.group.parent || camDist2(m.pos) > 45 * 45) continue;
+    m.group.updateMatrixWorld(true); ch._tierWait = 90;
+    try { ch._autoLod(true); } catch (e) {}
+  }
+  // (and nobody changes form over a cut: the last shot's men have nothing to thin out over)
+  if (CBZ.massDraw) { const D = CBZ.massDraw; if (D.near && D.near.clear) D.near.clear(); if (D.far && D.far.clear) D.far.clear(); D.frame(0); }
   const K = MASS.cost;
   if (K.cuts.length < 200) K.cuts.push({ t: Math.round(simT * 10) / 10, ms: Math.round((performance.now() - c0) * 10) / 10, built: K.built - b0, back: K.parkedBack - k0, waiting: MASS.pending.length });
 };
