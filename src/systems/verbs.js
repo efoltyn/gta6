@@ -1296,7 +1296,7 @@
       if (S.verb === "uncuff") return ph === "align" ? 0.45 : ph === "contact" ? 0.32 : ph === "drive" ? 0.6 : ph === "outcome" ? 0.12 : ph === "release" ? 0.35 : 0;
       // (2026-11: ~25% longer than it was; a pair of cuffs is not a snap of the fingers)
       if (S.ground) return ph === "align" ? 0.75 : ph === "contact" ? 0.75 : ph === "drive" ? 2.0 : ph === "outcome" ? 0.1 : ph === "release" ? (lifting(S) ? liftDur(S) : 0.5) : 0;
-      return ph === "align" ? 0.55 : ph === "contact" ? 0.6 : ph === "drive" ? 1.8 : ph === "outcome" ? 0.12 : ph === "release" ? 0.35 : 0;
+      return ph === "align" ? 0.8 : ph === "contact" ? 0.6 : ph === "drive" ? 2.0 : ph === "outcome" ? 0.12 : ph === "release" ? 0.35 : 0;
     },
     poseA: (S) => S.ground ? "a.kneelCuff" : S.phase === "approach" || S.phase === "align" ? "a.reach" : "a.cuff",
     // on the floor his body is STRIKE's own face-down lie (meleeposes.js
@@ -1317,8 +1317,7 @@
       if (S.verb !== "cuff" || S.ground) return false;
       const ph = S.phase, k = S.k;
       const first = ph === "approach" ? 0 : ph === "align" ? 0.55 * smooth(k) : ph === "contact" ? 0.55 + 0.45 * smooth(k) : 1;
-      const second = ph === "approach" ? 0 : ph === "align" ? 0.2 * smooth(k) : ph === "contact" ? 0.2
-        : ph === "drive" ? 0.2 + 0.8 * smooth((k - 0.36) / 0.5) : 1;
+      const second = ph === "approach" || ph === "align" || ph === "contact" ? 0 : ph === "drive" ? smooth((k - 0.40) / 0.48) : 1;      // (till then on the back of his head: verbposes t.cuffed)
       vp.cuffArms(S.T.ch, second, first);           // (left, right): the right goes first
       S.T.ch._vcufF = cuffFrame;
       return true;
@@ -1363,8 +1362,8 @@
   };
   DEF.uncuff = Object.assign({}, DEF.cuff, { allowDown: false });
 
-  const FRISK_L = ["shoulderTopL", "ribsL", "waistL", "pocketL", "thighL"];
-  const FRISK_R = ["shoulderTopR", "ribsR", "waistR", "pocketR", "thighR"];
+  const FRISK_L = ["ribsL", "ribsL", "waistL", "pocketL", "thighL"];
+  const FRISK_R = ["ribsR", "ribsR", "waistR", "pocketR", "thighR"];
   DEF.frisk = { onExplicit: 3,
     face: "same", hold: false, speed: 2.4, close: 1.0,
     work: (S) => S.A.depth + S.T.depth + 0.24 * S.A.arm,

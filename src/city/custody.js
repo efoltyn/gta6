@@ -1254,6 +1254,7 @@
     if (!car || car.dead) { j.phase = "escort"; j.pt = 0; j.car = null; j.unit = null; return; }
     if (!j.said.head && L) { j.said.head = true; say(L, "Watch your head.", 1.6); }
     const Rs = R();
+    if (CBZ.boarding && CBZ.boarding.helpWith) CBZ.boarding.helpWith(t, L || null);      // (his hands open the door for him, and one is on his head)
     const ok = !!(Rs && Rs.seat && safe(function () { return Rs.seat(t, car); }));
     if (ok) { j.phase = "load"; j.pt = 0; return; }
     /* NO SEAT FOR HIM (a full car, a door that will not take him, no door
@@ -1269,8 +1270,8 @@
   }
   function stepLoad(j, dt) {
     const t = j.t, car = j.car, L = lead(j);
-    if (L) stand(L, car, dt);
-    const s = rstate(t);
+    const s = rstate(t), H = L && s === "boarding" && CBZ.boarding && CBZ.boarding.helpSpot ? CBZ.boarding.helpSpot(t) : null;
+    if (H) { if (goTo(L, H.x, H.z, WALK, dt, 0.12) < 0.35) faceTo(L, H.fx, H.fz); } else if (L) stand(L, car, dt);
     if (s === "in_vehicle") {
       if (!j.seated) {
         j.seated = true; STATS.seated++; j.pt = 0;
