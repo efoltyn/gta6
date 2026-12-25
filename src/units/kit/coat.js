@@ -70,7 +70,7 @@
         .replace("#include <skinnormal_vertex>", "#include <skinnormal_vertex>\n  vec3 coT = coat.xyz;\n  #ifdef USE_SKINNING\n  coT = ( skinMatrix * vec4( coT, 0.0 ) ).xyz;\n  #endif\n  vCoT = ( modelViewMatrix * vec4( coT, 0.0 ) ).xyz;");
       sh.fragmentShader = up.replace("attribute vec4 coat;\n", "") + NOISE + BLOOD + sh.fragmentShader
         .replace("#include <color_fragment>", "#include <color_fragment>\n" +
-          "  vec3 coCol = max( diffuseColor.rgb, vec3( 0.0 ) ); { float l = max( 0.004, dot( coCol, vec3( 0.3, 0.55, 0.15 ) ) ); coCol = mix( vec3( l ), coCol, 0.94 ) * pow( l, " + nb(S.dec - 1) + " ) * " + nb(S.gain) + "; }\n" +
+          "  vec3 coCol = max( diffuseColor.rgb, vec3( 0.0 ) ); { float l = max( 0.004, dot( coCol, vec3( 0.3, 0.55, 0.15 ) ) ); coCol = mix( vec3( l ), coCol, 0.94 ) * pow( l, " + nb(S.dec - 1) + " ) * " + nb(S.gain) + "; coCol += vec3( 0.017, 0.0145, 0.0125 ) * ( 1.0 - smoothstep( 0.0, 0.06, l ) ); }\n" +
           "  float coPx = length( fwidth( vCoP ) ), coBig = coN( vCoP * 5.3 ), coSt = 0.5, coLk = 0.5, coGl = 0.0;\n  vec2 coBl = vec2( 0.0 );\n" +
           (S.kind ?
             "  float coFd = 1.0 - smoothstep( " + nb(S.w * 0.35) + ", " + nb(S.w * 1.1) + ", coPx );\n" +
