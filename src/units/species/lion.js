@@ -508,6 +508,7 @@
       }), 12, "paw", { capLen: 0.6 });
     }
 
+    let maneV = null;                      // the vertices that carry the long hair (units/kit/coat.js)
     // ---- THE MANE: layered, shaggy, blond at the face and dark behind
     if (MN) {
       const ms = MN.size;
@@ -533,17 +534,19 @@
         st(D.hp(-0.06, 0.01), [0.11, 0.12, 0.12], [0.27, 0.33, 0.27], [N1, 0.4, HD, 0.6]),
         st(D.hp(0.04, 0.0), [0.13, 0.122, 0.142], [0.16, 0.18, 0.18], [HD, 1]),
       ], 40, "mane", { capB: false, capLen: 0.9 }, shag(0.13));
-      void vMain;
       // the forelock / crown between the ears
       loft([
         st(D.hp(-0.05, 0.03), [0.08, 0.06, 0.09], [0.14, 0.06, 0.15], [HD, 1]),
         st(D.hp(0.02, 0.03), [0.11, 0.06, 0.12], [0.145, 0.06, 0.155], [HD, 1]),
         st(D.hp(0.08, 0.02), [0.1, 0.05, 0.13], [0.115, 0.05, 0.14], [HD, 1]),
       ], 40, "mane", { capLen: 0.7 }, shag(0.08));
+      maneV = [vMain, G.n];
     }
 
     const LK2 = CBZ.loftKit;
-    return LK2.toGeometry(G, { boundingSphere: [0, 0.75 * H, 0, 1.9 * H] });
+    const out = LK2.toGeometry(G, { boundingSphere: [0, 0.75 * H, 0, 1.9 * H] });
+    if (maneV) out.userData.mane = maneV;
+    return out;
   }
 
   // =========================================================================

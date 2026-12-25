@@ -267,6 +267,7 @@ function animFrame(dt, realDt) {
       if (m._weaponProp.visible !== showGun) m._weaponProp.visible = showGun;
     }
   }
+  if (CBZ.coat) CBZ.coat.step(CBZ.camera, dt);      // whose fur stands (units/kit/coat.js)
   if (MASS.on) MASS.frame(realDt);      // promotion, demotion, ghosts, the crowd draw
   // after the puppets were put where their rows are (MASS.frame writes their height)
   for (let i = 0; i < men.length; i++) {
