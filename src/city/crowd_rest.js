@@ -15,8 +15,10 @@
    there). He comes in along it when the crowd grows and goes out along it when
    it breaks up: one number a person, how far from his place he still is.
 
-   Who these are NOT: they are not hit, not spoken to, not sold to. They stand
-   behind a thousand who are, and they give way to whoever walks into them.
+   Who these are NOT: they are not spoken to, not sold to. They stand behind a
+   thousand who are, and they give way to whoever walks into them. When something
+   falls among them (wake) the ones round it are people of the store from then on
+   (entities/crowdstore.js), who are thrown, hurt, and run.
 
      CBZ.crowdRest.tick(mobs, dt, H)   city/mob.js calls it once a frame; H is
                                        what of mob.js it needs (hooks below)
@@ -80,7 +82,7 @@
     });
     return { todo: todo, m: m, G: G, K0: K0, K1: K1, N: N, k: 0, n: 0, sa: sa, fx: fx, fz: fz, id: m.id, ax: m.at.x, az: m.at.z,
       x: new Float32Array(N), z: new Float32Array(N), y: new Float32Array(N), s: new Float32Array(N), len: new Float32Array(N), ord: new Float32Array(N), h: new Float32Array(N), dep: new Float32Array(N),
-      way: new Uint16Array(N * NODES), go: new Int8Array(N).fill(-1), nw: new Uint8Array(N), look: new Int32Array(N), here: !m.arrS || m.size >= m.total && m.arrT <= 0, adv: 0, heat: -1, drawT: 0, dirty: true, moving: 0, live: 0, cam: { x: 1e9, y: 0, z: 1e9, fx: 0, fz: 0 }, layer: null, gone: false };
+      way: new Uint16Array(N * NODES), go: new Int8Array(N).fill(-1), nw: new Uint8Array(N), look: new Int32Array(N), gear: new Float32Array(N), out: new Uint8Array(N), held: new Float32Array(320), PS: null, offT: 0, here: !m.arrS || m.size >= m.total && m.arrT <= 0, adv: 0, heat: -1, drawT: 0, dirty: true, moving: 0, live: 0, cam: { x: 1e9, y: 0, z: 1e9, fx: 0, fz: 0 }, layer: null, gone: false };
   }
   function cellOf(G, x, z) { const a = Math.floor((x - G.x0) / CELL), b = Math.floor((z - G.z0) / CELL); return a < 0 || b < 0 || a >= G.nx || b >= G.nz ? -1 : b * G.nx + a; }
   function flood(G, from) {
@@ -114,7 +116,7 @@
         }
         if (!w) { if (t < 3) continue; else break; }
         e.x[i] = x; e.z[i] = z; e.y[i] = H.floorAt(x, z); e.nw[i] = w; e.len[i] = len; e.ord[i] = k; e.dep[i] = Math.max(0, -lz - 0.8); e.h[i] = m.face + (H.h01(j, m.seed, 405) - 0.5) * 0.7;
-        const A = m.agents, r = A.length ? A[(H.h01(j, m.seed, 406) * A.length) | 0] : -1; e.look[i] = r >= 0 && H.S.look[r] >= 0 ? H.S.look[r] : 0;
+        const A = m.agents, r = A.length ? A[(H.h01(j, m.seed, 406) * A.length) | 0] : -1; e.look[i] = r >= 0 && H.S.look[r] >= 0 ? H.S.look[r] : 0; e.gear[i] = r >= 0 ? H.S.gear[r] : 0;
         e.s[i] = e.here && k < m.size ? 0 : len; e.n++; e.dirty = true;
         break;
       }
@@ -143,13 +145,15 @@
   }
   const CUT = 0.2;
   function step(e, dt) {
-    const m = e.m, B = border(e), off = m.gone || m.stage === "disperse", in_ = m.stage === "breach" || m.stage === "inside", P = H.player();
+    const m = e.m, B = border(e), over = m.gone || m.stage === "disperse", shy = !over && m.scareT > 0, off = over || shy, in_ = m.stage === "breach" || m.stage === "inside", P = H.player();
     const near = P && Math.hypot(P.x - e.ax, P.z - e.az) < SEEN + 120;
     // they close up behind those who have gone in, and step back with those in front when they are told to
     e.adv += Math.max(-1.6 * dt, Math.min(1.3 * dt, (in_ ? 26 : 0) - e.adv));
-    const v = (off && m.flee ? RUN : WALK) * dt; let mv = 0, live = 0;
+    // (it goes through them: whoever is far from it stands and looks a good while longer; and of a scare the far ones only talk)
+    const F = m.fleeFrom, run = off && (m.flee || shy); e.offT = off ? e.offT + dt : 0; e.run = run; const v = (run ? RUN : WALK) * dt; let mv = 0, live = 0;
     for (let i = 0; i < e.n; i++) {
-      const want = !off && e.ord[i] < m.size && e.ord[i] >= m.cap * 0.94 && !(B && (e.x[i] - B.x) * B.ux + (e.z[i] - B.z) * B.uz > B.at), g = want ? 0 : e.len[i];
+      if (e.out[i]) continue; let go = off; if (off) { const d = F ? Math.hypot(e.x[i] - F.x, e.z[i] - F.z) : 60 * H.h01(i, 2, 407); go = e.offT > d / (run ? 14 : 6) + H.h01(i, 1, 407) * (run ? 2.2 : 14) && !(shy && d > 130); }
+      const want = !go && e.ord[i] < m.size && e.ord[i] >= m.cap * 0.94 && !(B && (e.x[i] - B.x) * B.ux + (e.z[i] - B.z) * B.uz > B.at), g = want ? 0 : e.len[i];
       if (e.s[i] === g) { if (want) live++; continue; }
       // (nobody near enough to see anybody walk: they are there, or they are not)
       if (!near) { e.s[i] = g; if (want) live++; continue; }
@@ -164,26 +168,29 @@
     if (!e.layer) e.layer = GP.layer({ name: "rest:" + e.id, cap: e.N, maxDraw: SEEN, near: 1, mid: CBZ.deviceClass === "phone" ? 12 : 160 });      // (a whole body is seventeen thousand triangles, and a thousand of them stand in front of these: page, r74, four and a half million at the microphone)
     const Q = e.layer, P = H.player(), C = CBZ.camera && CBZ.camera.position, cam = e.cam, cl = clips();
     cam.x = C ? C.x : P ? P.x : 0; cam.y = C ? C.y : 1.6; cam.z = C ? C.z : P ? P.z : 0;
-    const back = m.gone ? 0 : m.back || 0, off = m.gone || m.stage === "disperse";      // (each one's phase is his own; the card moves it on)
-    Q.begin();
+    const back = m.gone ? 0 : m.back || 0;      // (each one's phase is his own; the card moves it on)
+    Q.begin(); let nb = 0;
     for (let i = 0; i < e.n; i++) {
-      const s = e.s[i]; if (s >= e.len[i] - 0.01 && e.len[i] > 0) continue;
+      const s = e.s[i]; if (e.out[i] || s >= e.len[i] - 0.01 && e.len[i] > 0) continue;
       const r = H.h01(i, 5, 408), k = 0.85 + H.h01(i, 6, 409) * 0.3; let x, z, yaw = e.h[i], c = cl.idle, rate = k / c.period, vx = 0, vz = 0;
       if (s > 0) {
-        const q = along(e, i, s), to = e.go[i], sp = (off && m.flee ? RUN : WALK) * k; x = q.x; z = q.z; vx = q.dx * to * sp; vz = q.dz * to * sp; yaw = Math.atan2(vx, vz);
+        const q = along(e, i, s), to = e.go[i], sp = (e.run ? RUN : WALK) * k; x = q.x; z = q.z; vx = q.dx * to * sp; vz = q.dz * to * sp; yaw = Math.atan2(vx, vz);
         c = sp > 2.6 ? cl.run : cl.walk; rate = c.radPerM ? sp * c.radPerM / 6.2832 : 1 / c.period;
       } else {
         const d = Math.min(e.adv, e.dep[i]) - back; x = e.x[i] + e.fx * d; z = e.z[i] + e.fz * d;
-        if (r < e.heat * 0.72) { c = cl.fist; rate = k / c.period; } else if (r > 1 - e.heat * 0.18) { c = cl.cheer; rate = k / c.period; }
+        if (r > 0.45 && r < 0.59 && m.slogans) { c = cl.sign; rate = k / c.period; } else if (r < e.heat * 0.72 * 0.45 || r > 0.59 && r < 0.59 + e.heat * 0.3) { c = cl.fist; rate = k / c.period; } else if (r > 1 - e.heat * 0.18) { c = cl.cheer; rate = k / c.period; } else { c = cl.stand[(H.h01(i, 7, 413) * cl.stand.length) | 0]; rate = k / c.period; }
       }
       // room for a man who walks into them
       if (P) { const dx = x - P.x, dz = z - P.z, d2 = dx * dx + dz * dz; if (d2 < ROOM * ROOM) { const d = Math.sqrt(d2) || 1, f = ROOM + (H.h01(i, 9, 410) * 2.4); x = P.x + dx / d * f; z = P.z + dz / d * f; } }
-      Q.add(x, e.y[i], z, yaw, e.look[i], c.index, H.h01(i, 4, 412), rate, 1, vx, vz, 0, 0, i);
+      const li = Q.add(x, e.y[i], z, yaw, e.look[i], c.index, H.h01(i, 4, 412), rate, 0.955 + 0.09 * H.h01(i, 8, 414), vx, vz, e.gear[i], 0, i, 0, 0.95 + 0.16 * H.h01(i, 9, 414));
+      if (c === cl.sign && li >= 0) { const o = nb++ * 5; if (o + 5 > e.held.length) { const b = new Float32Array(Math.max(320, e.held.length * 2)); b.set(e.held); e.held = b; } e.held[o] = i; e.held[o + 1] = x; e.held[o + 2] = z; e.held[o + 3] = yaw; e.held[o + 4] = li; }
     }
-    Q.commit(cam); e.dirty = false; e.dx = cam.x; e.dz = cam.z;
+    Q.commit(cam);
+    if (H.boards && H.boards.begin(e)) { for (let k = 0; k < nb; k++) { const o = k * 5, i = e.held[o] | 0; if (Q.shown[e.held[o + 4] | 0]) H.boards.at(i, e.held[o + 1], e.y[i], e.held[o + 2], e.held[o + 3], (GP.lookOf(e.look[i]) || {}).build === "f" ? 1 : 0); } H.boards.end(); }
+    e.dirty = false; e.dx = cam.x; e.dz = cam.z;
   }
   let CLP = null;
-  function clips() { return CLP || (CLP = { idle: CBZ.crowdGPU.clip("idle"), fist: CBZ.crowdGPU.clip("fist"), cheer: CBZ.crowdGPU.clip("cheer"), walk: CBZ.crowdGPU.clip("walk"), run: CBZ.crowdGPU.clip("run") }); }
+  function clips() { return CLP || (CLP = { idle: CBZ.crowdGPU.clip("idle"), fist: CBZ.crowdGPU.clip("fist"), cheer: CBZ.crowdGPU.clip("cheer"), sign: CBZ.crowdGPU.clip("sign"), stand: ["idle", "waitEasy", "waitPockets", "waitFolded", "waitEasy", "talk"].map(function (q) { return CBZ.crowdGPU.clip(q); }), walk: CBZ.crowdGPU.clip("walk"), run: CBZ.crowdGPU.clip("run") }); }
   function drop(e) { if (e.layer) e.layer.dispose(); e.layer = null; }
 
   function tick(mobs, dt, hooks) {
@@ -204,8 +211,23 @@
     }
   }
 
+  /* wake(x, z, R): something falls there. Whoever of them stands within R becomes a row of his crowd's own group in the store,
+     where he stands, as he stands, and the store does with him what it does with everybody. How many (as many as there is room for) */
+  function wake(x, z, R) {
+    const ST = CBZ.crowds; let n = 0; if (!ST || !H) return 0; const S = ST.S, most = CBZ.deviceClass === "phone" ? 260 : 1600;
+    for (const e of L_) {
+      const m = e.m; if (!m.G || m.gone || Math.hypot(e.ax - x, e.az - z) > R + 260) continue;
+      for (let i = 0; i < e.n && n < most; i++) {
+        if (e.out[i] || e.s[i] > 0) continue; const f = Math.min(e.adv, e.dep[i]) - (m.back || 0), px = e.x[i] + e.fx * f, pz = e.z[i] + e.fz * f; if ((px - x) * (px - x) + (pz - z) * (pz - z) > R * R) continue;
+        const r = m.G.add(px, e.y[i], pz, e.h[i], e.look[i], "waitEasy", H.h01(i, 4, 412), 0.25, { scale: 0.955 + 0.09 * H.h01(i, 8, 414) }); if (r < 0) return n;
+        S.own[r] = 0; S.gear[r] = e.gear[i]; S.girth[r] = 0.95 + 0.16 * H.h01(i, 9, 414); e.out[i] = 1; e.dirty = true; n++;
+      }
+    }
+    return n;
+  }
+
   CBZ.crowdRest = {
-    tick: tick,
+    tick: tick, wake: wake,
     count: function (id) { for (let i = 0; i < L_.length; i++) if (L_[i].id === id) return L_[i].live; return 0; },
     clear: function () { for (let i = 0; i < L_.length; i++) { drop(L_[i]); L_[i].m._rest = null; } L_.length = 0; },
     audit: function () { return L_.map(function (e) { return { id: e.id, places: e.n, looked: e.k, of: e.N, live: e.live, moving: e.moving, heat: +e.heat.toFixed(2), adv: +e.adv.toFixed(1), grid: e.G.nx + "x" + e.G.nz, drawn: e.layer ? e.layer.drawn.slice(1) : null }; }); },

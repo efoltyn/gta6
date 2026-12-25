@@ -13,9 +13,7 @@
      animation into a TEXTURE once, draw every member as one instance of the
      real mesh, and let the vertex shader look its pose up by (clip, frame).
      Variation is per-instance data (clip, time offset, speed, palette
-     indices), never a different model. Far away the same character is drawn
-     as a multi-angle IMPOSTOR rendered FROM that mesh at bake time (Assassin's
-     Creed Unity's bulk LODs, Total War's sprite tier). So:
+     indices), never a different model.
 
    THE BODY. Our rig (entities/character.js) is RIGID-SEGMENTED: ~33 meshes,
    each parented to a joint. That is the cheapest case of GPU skinning —
@@ -34,35 +32,27 @@
    so a person keeps their clothes at every distance and when promoted to a
    full rig (dressRig paints the rig with the same colours).
 
-   THE LOD CHAIN (one character at every distance)
-     LOD0  full rigs with the brain — owned by the caller (mob.js's near ring)
-     LOD1  the rig's own mid tier: limbs/torso/hair/hands at rig lod 1, the
-           rig's far face (light skull + eye line) — VAT instanced
-     LOD2  the rig's far tier (setHandLod(2): 8-sided limbs, low hands, far
-           hair) minus sub-pixel face features — VAT instanced
-     LOD3  impostor: the LOD2 mesh rendered at bake time from 8 angles x every
-           clip's key frames into a slot+shade atlas, recoloured per instance
-           from the same palette; only where a person is a few pixels tall
-   Distances and per-LOD instance caps are per device; the nearest people win
-   the expensive tiers (counting sort by distance, no per-frame sort).
+   ONE PERSON AT EVERY DISTANCE (TIERS): his own body with the brain near by
+     (the caller's: mob.js), then five bodies from the same bake, near, light,
+     thin, mid, tiny. All in the round, in the same light and shade, in the
+     same step, each throwing the shadow and standing in the soft dark a whole
+     body does; the exchange of one for the next, and of one thing he does for
+     the next, takes a moment on the card. Distances and allowances are per
+     device; the nearest people win the expensive ones (counting sort by
+     distance, no per-frame sort).
 
    iOS / WEBGL LIMITS. Needs vertex texture fetch with float textures
    (capabilities.floatVertexTextures); without it ok() is false and callers
    draw nothing past their rigs (never a box). Bone texture: width = bones*3
-   (~105), height = bodies*frames (~430) — RGBA32F, NEAREST, ~0.7 MB. Atlas:
-   16 cells x 24 px wide, frames x 48 px tall (< 4096 on every axis, a GPU
-   render target, not a canvas, so the iOS canvas cap never sees it).
-   Uniforms added: 6. Two shared materials for everything (mesh + impostor).
+   (~105), height = bodies*frames (~1050) — RGBA32F, NEAREST, ~1.6 MB.
+   Uniforms added: 4. One material for every body, one for the shadow pass,
+   one for the dark on the ground.
 
-   PUBLIC  CBZ.crowdImpostorDist = function (cam) {
-    const C = cam && cam.isCamera ? cam : CBZ.camera;
-    const zoomK = (C && C.fov > 0 && C.fov < 50) ? Math.min(3.5, 60 / C.fov) : 1.0;
-    return TIER.d2 * zoomK;
-  };
+   PUBLIC
   CBZ.crowdGPU = {
      ok(), bake(), clip(id) -> {id, index, n, period, radPerM, phase0},
      look({build, skin, shirt, pants, hair, shoes, sleeve}) -> look id,
-     layer({name, cap, parent}) -> L: L.begin(); L.add(x,y,z,yaw,look,clip,
+     layer({name, cap, parent, maxDraw, near, mid, kit}) -> L: L.begin(); L.add(x,y,z,yaw,look,clip,
        phase,rate); L.commit(); L.clear(); L.dispose(),
      dressRig(ch, look), rigOpts(look), now(), audit(), layout() }
    Soldier clips (NPC War's armies): rifleIdle, rifleWalk, patrolWalk,
@@ -71,7 +61,7 @@
    the velocity the GPU carries the body along between cuts; gear is
    gearCode({helmet: hex, rifle: true}) for kit a host baked in with gear(fn)
    (0 = none: the bake and the look are what they always were).
-   setTier({d1, d2, cap1, cap2}) moves the LOD bands live (layers rebuild).
+   setTier({d0, d1, d2, d3, cap1, cap2}) moves the LOD bands live (layers rebuild).
    Clip phase is in CYCLES (0..1). rate = cycles/second animated on the GPU
    (0 = the caller drives phase every frame).
 ============================================================ */
@@ -92,31 +82,23 @@
 
   const TAU = Math.PI * 2;
   const DEVICE = CBZ.deviceClass || "desktop";
-  // LOD bands (m) and instance caps per tier. The nearest people get the
-  // expensive tiers; overflow falls to the next tier, never to nothing.
-  // BIG CROWDS (entities/crowdstore.js holds thousands): what still scales
-  // with the head count is vertex + fragment work, so the mesh tiers are kept
-  // for the nearest few hundred and everyone past d2 is an impostor (two
-  // triangles from the same body). The impostor tier has no cap of its own:
-  // it takes the whole layer. d2 sits where a person is ~atlas-cell tall on
-  // that screen (48 px), so the swap is not a visible drop.
-  // TIER-3 VAT MEGA-CROWDS: raise full-3D GPU-animated bone-texture mesh tiers
-  // (desktop: up to 1,420 simultaneous full-3D animated people in ~4 draw calls
-  // at 0.0 ms CPU bone math; impostor tier scales seamlessly past d2 with 3.5x
-  // sniper-scope zoom magnification).
-  // d0: past this a near body is the light one (80 triangles to a limb, its
-  // surface within a centimetre: under a pixel out there) with the same face.
-  // The whole band to d1 wore the full body, 17,000 triangles a person.
-  // d1 is where the FACE goes: past it a head is the blank one with two dark
-  // marks for eyes, and it is under eight pixels tall there on that screen
-  // (it was eleven on a phone, and he was seen to have no face).
+  /* WHO IS DRAWN HOW. Five bodies, all of them the same person in the round, in the same light, in the same step:
+       near   the whole body, to d0          light  the same with light limbs, to d1        (cap1 of the two together, a body kind)
+       thin   thinned(): a fifth of it, his face still on, to d2 (cap2)
+       mid    hulls(): a tube round every limb, four hundred triangles, the dark of his eyes; to d3, as many as there are
+       tiny   hulls(): a hundred and seventy triangles; as many as there are
+     (d2 and d3 are the farthest; on a coarser screen they come nearer: PX_MID, PX_TINY)
+     There was a flat picture in the place of the last two (eight angles, eight steps to a stride, a cell of 24 by 48), and on a
+     phone it began behind the hundred and fortieth man: at fifteen metres, a hundred points tall, a row of people in front of
+     cards. From above, from a balcony, in a turn, in a run, everybody saw it. Three hundred triangles are nothing to a card of
+     a phone, a thousand times over; and from above, from behind, in a fall they are still a man. */
   const TIERS = {
-    desktop: { d0: 16, d1: 48, d2: 112, cap1: 220, cap2: 1200 },
-    tablet: { d0: 12, d1: 42, d2: 68, cap1: 110, cap2: 360 },
-    // (the thin man of a phone has his face, `thinned` below: he may stand eight metres off)
-    phone: { d0: 5.5, d1: 7.5, d2: 44, cap1: 40, cap2: 140 },
+    desktop: { d0: 9, d1: 40, d2: 76, d3: 150, cap1: 180, cap2: 420 },
+    tablet: { d0: 7, d1: 26, d2: 48, d3: 110, cap1: 80, cap2: 220 },
+    phone: { d0: 4, d1: 8, d2: 24, d3: 62, cap1: 36, cap2: 110 },
   };
-  const NL = 3;                          // meshes a body: near, near on a light body, far
+  const PX_MID = 78, PX_TINY = 34;       // under so many points of the screen from head to foot he is the mid body, the tiny one
+  const NL = 5, SHADOW = 3;               // meshes a body: near, light, thin, mid, tiny; the one that casts his shadow
   const TIER = TIERS[DEVICE] || TIERS.desktop;
   const BIN = 1.0, NBIN = 640;            // distance bins for the counting sort (m)
 
@@ -126,100 +108,94 @@
   // registry pose `pose` running through one `period`.
   const CHEER_P = TAU / 8, FIST_P = TAU / 5, SIGN_P = TAU / 1.4, FLAG_P = TAU / 2.2;
   const CLIPS = [
-    { id: "idle", gait: false, period: 4.0, n: 12, imp: 2 },
-    { id: "walk", gait: true, speed: 1.3, n: 24, imp: 8 },
-    { id: "run", gait: true, speed: 3.6, n: 20, imp: 8 },
-    { id: "cheer", gait: false, pose: "pubCheer", period: CHEER_P, n: 12, imp: 4 },
-    { id: "fist", gait: false, pose: "pubFist", period: FIST_P, n: 12, imp: 4 },
-    { id: "sign", gait: false, pose: "pubPlacard", period: SIGN_P, n: 12, imp: 2, grip: "l" },
-    { id: "signWalk", gait: true, speed: 1.15, overlay: "pubPlacard", n: 24, imp: 8, grip: "l" },
-    { id: "flag", gait: false, pose: "pubFlag", period: FLAG_P, n: 12, imp: 4, grip: "r" },
-    { id: "flagWalk", gait: true, speed: 1.15, overlay: "pubFlag", n: 24, imp: 8, grip: "r" },
-    { id: "sit", gait: false, sit: true, period: 4.0, n: 8, imp: 2 },
-    { id: "sitCheer", gait: false, sit: true, pose: "pubCheer", period: CHEER_P, n: 12, imp: 4 },
-    { id: "down", gait: false, down: true, period: 4.0, n: 4, imp: 1 },
+    { id: "idle", gait: false, period: 4.0, n: 12 },
+    { id: "walk", gait: true, speed: 1.3, n: 24 },
+    { id: "run", gait: true, speed: 3.6, n: 20 },
+    { id: "cheer", gait: false, pose: "pubCheer", period: CHEER_P, n: 12 },
+    { id: "fist", gait: false, pose: "pubFist", period: FIST_P, n: 12 },
+    { id: "sign", gait: false, pose: "pubPlacard", period: SIGN_P, n: 12, grip: "l" },
+    { id: "signWalk", gait: true, speed: 1.15, overlay: "pubPlacard", n: 24, grip: "l" },
+    { id: "flag", gait: false, pose: "pubFlag", period: FLAG_P, n: 12, grip: "r" },
+    { id: "flagWalk", gait: true, speed: 1.15, overlay: "pubFlag", n: 24, grip: "r" },
+    { id: "sit", gait: false, sit: true, period: 4.0, n: 8 },
+    { id: "sitCheer", gait: false, sit: true, pose: "pubCheer", period: CHEER_P, n: 12 },
+    { id: "down", gait: false, down: true, period: 4.0, n: 4 },
     // the hurt: a slow shuffling walk, and a prone crawl (the gait laid face
     // down, head first along the heading)
-    { id: "limp", gait: true, speed: 0.7, n: 24, imp: 8 },
-    { id: "crawl", gait: true, speed: 0.8, prone: true, n: 20, imp: 8 },
+    { id: "limp", gait: true, speed: 0.7, n: 24 },
+    { id: "crawl", gait: true, speed: 0.8, prone: true, n: 20 },
     // THE STREET (city/streetlife.js): talking with the hands, on the phone,
     // a smoke outside the office, standing and walking. Appended (indices of
-    // the clips above never move). `impOf`: at impostor range a gesture is
-    // under a pixel, so these share the impostor frames of the clip named
-    // (the atlas stays inside 4096 px on every GPU).
-    { id: "talk", gait: false, pose: "talk", period: 5.6, n: 16, impOf: "idle" },
-    { id: "talkWalk", gait: true, speed: 1.3, overlay: "talkWalk", n: 24, impOf: "walk" },
-    { id: "phone", gait: false, pose: "phone", period: 4.0, n: 6, impOf: "idle" },
-    { id: "phoneWalk", gait: true, speed: 1.3, overlay: "phoneWalk", n: 24, impOf: "walk" },
-    { id: "smoke", gait: false, pose: "smoke", period: 5.2, n: 16, impOf: "idle" },
+    // the clips above never move).
+    { id: "talk", gait: false, pose: "talk", period: 5.6, n: 16 },
+    { id: "talkWalk", gait: true, speed: 1.3, overlay: "talkWalk", n: 24 },
+    { id: "phone", gait: false, pose: "phone", period: 4.0, n: 6 },
+    { id: "phoneWalk", gait: true, speed: 1.3, overlay: "phoneWalk", n: 24 },
+    { id: "smoke", gait: false, pose: "smoke", period: 5.2, n: 16 },
     // SOLDIERS (entities/soldier.js + gait.js): the same rig with a rifle
     // carry (`soldier` is copied onto the bake rig as its ch.soldier), the
     // planted-foot gait, a bound's low run and the prone leopard crawl laid
     // on the ground by the rig itself (not the standing walk turned over).
-    // Bodies past the mesh tiers share the plain clips' impostor frames.
-    { id: "rifleIdle", gait: false, period: 4.0, n: 12, impOf: "idle", soldier: { carry: "low" } },
-    { id: "rifleWalk", gait: true, speed: 1.4, n: 24, impOf: "walk", soldier: { carry: "low" } },
-    { id: "patrolWalk", gait: true, speed: 1.3, n: 24, impOf: "walk", soldier: { carry: "patrol" } },
-    { id: "rifleRun", gait: true, speed: 4.2, n: 20, impOf: "run", soldier: { carry: "low" } },
-    { id: "crouchRun", gait: true, speed: 2.6, n: 20, impOf: "run", soldier: { carry: "low", stance: "rush" } },
-    { id: "proneCrawl", gait: true, speed: 0.5, n: 20, impOf: "crawl", soldier: { carry: "low", stance: "prone" } },
+    { id: "rifleIdle", gait: false, period: 4.0, n: 12, soldier: { carry: "low" } },
+    { id: "rifleWalk", gait: true, speed: 1.4, n: 24, soldier: { carry: "low" } },
+    { id: "patrolWalk", gait: true, speed: 1.3, n: 24, soldier: { carry: "patrol" } },
+    { id: "rifleRun", gait: true, speed: 4.2, n: 20, soldier: { carry: "low" } },
+    { id: "crouchRun", gait: true, speed: 2.6, n: 20, soldier: { carry: "low", stance: "rush" } },
+    { id: "proneCrawl", gait: true, speed: 0.5, n: 20, soldier: { carry: "low", stance: "prone" } },
     // THE PROTEST (city/mob.js): a leader on a bullhorn, and someone filming.
     // `grip`: the bake measures where that fist is (per body), so the
     // instanced horn / phone is drawn IN the hand that holds it.
-    { id: "bullhorn", gait: false, pose: "pubBullhorn", period: FIST_P, n: 12, impOf: "fist", grip: "r" },
-    { id: "film", gait: false, pose: "film", period: 4.0, n: 6, impOf: "idle", grip: "r" },
+    { id: "bullhorn", gait: false, pose: "pubBullhorn", period: FIST_P, n: 12, grip: "r" },
+    { id: "film", gait: false, pose: "film", period: 4.0, n: 6, grip: "r" },
     // TAKING COVER: crouched on the heels, hands over the head (poses.js
-    // coverHead folds the legs itself); its own impostor frames, it is a
-    // different shape from anyone standing or sitting
-    { id: "coverHead", gait: false, pose: "coverHead", period: 4.0, n: 8, imp: 2 },
+    // coverHead folds the legs itself)
+    { id: "coverHead", gait: false, pose: "coverHead", period: 4.0, n: 8 },
     // A SOLDIER IN A FIGHT IS NOT STANDING (NPC War's infantry core: every row
-    // has a posture). Kneeling on the mark, and flat on it behind the rifle;
-    // their impostors are the crouched and the crawling shapes.
-    { id: "rifleKneel", gait: false, period: 4.0, n: 6, impOf: "coverHead", soldier: { carry: "high", stance: "crouch" } },
-    { id: "rifleProne", gait: false, period: 4.0, n: 6, impOf: "crawl", soldier: { carry: "low", stance: "prone" } },
+    // has a posture). Kneeling on the mark, and flat on it behind the rifle.
+    { id: "rifleKneel", gait: false, period: 4.0, n: 6, soldier: { carry: "high", stance: "crouch" } },
+    { id: "rifleProne", gait: false, period: 4.0, n: 6, soldier: { carry: "low", stance: "prone" } },
     // THE VELVET CLUB (city/club.js): two 128 BPM dance loops (2 beats = 0.9375 s
     // so left/right sway wraps cleanly across the loop boundary).
-    { id: "dance", gait: false, pose: "dance", period: 0.9375, n: 16, impOf: "cheer" },
-    { id: "danceB", gait: false, pose: "danceB", period: 0.9375, n: 16, impOf: "idle" },
+    { id: "dance", gait: false, pose: "dance", period: 0.9375, n: 16 },
+    { id: "danceB", gait: false, pose: "danceB", period: 0.9375, n: 16 },
     // PEOPLE WHO WAIT (poses.js STANDS): the weight on one leg and each his own way
     // with his hands; `idle` is somebody standing to attention.
-    { id: "waitEasy", gait: false, stand: "easy", period: 4.0, n: 4, impOf: "idle" },
-    { id: "waitPocket", gait: false, stand: "pocket", pose: "pocket", period: 4.0, n: 4, impOf: "idle" },
-    { id: "waitPockets", gait: false, stand: "pockets", pose: "pockets", period: 4.0, n: 4, impOf: "idle" },
-    { id: "waitFolded", gait: false, stand: "folded", pose: "foldarms", period: 4.0, n: 4, impOf: "idle" },
-    { id: "waitHip", gait: false, stand: "hip", pose: "handHip", period: 4.0, n: 4, impOf: "idle" },
-    { id: "waitFront", gait: false, stand: "front", pose: "handsFront", period: 4.0, n: 4, impOf: "idle" },
-    { id: "waitBack", gait: false, stand: "back", pose: "handsBack", period: 4.0, n: 4, impOf: "idle" },
+    { id: "waitEasy", gait: false, stand: "easy", period: 4.0, n: 4 },
+    { id: "waitPocket", gait: false, stand: "pocket", pose: "pocket", period: 4.0, n: 4 },
+    { id: "waitPockets", gait: false, stand: "pockets", pose: "pockets", period: 4.0, n: 4 },
+    { id: "waitFolded", gait: false, stand: "folded", pose: "foldarms", period: 4.0, n: 4 },
+    { id: "waitHip", gait: false, stand: "hip", pose: "handHip", period: 4.0, n: 4 },
+    { id: "waitFront", gait: false, stand: "front", pose: "handsFront", period: 4.0, n: 4 },
+    { id: "waitBack", gait: false, stand: "back", pose: "handsBack", period: 4.0, n: 4 },
+    // A CROWD IN TROUBLE (poses.js pubPush ...): leaning into those before him; out of the gas with an arm over his mouth;
+    // a hurt man pulled along by his arms (the rate runs backwards: he walks backwards); running bent, hands over his head
+    { id: "push", gait: false, pose: "pubPush", period: 1.7, n: 12 },
+    { id: "coughWalk", gait: true, speed: 1.9, overlay: "pubCough", n: 20 },
+    { id: "dragWalk", gait: true, speed: 0.9, overlay: "pubDrag", n: 20 },
+    { id: "duckRun", gait: true, speed: 3.4, overlay: "pubDuck", n: 20 },
   ];
   const CLIP_IX = Object.create(null);
-  let ROWS = 0, IMP_ROWS = 0;
+  let ROWS = 0;
   for (let i = 0; i < CLIPS.length; i++) {
     const c = CLIPS[i];
     c.index = i; c.row0 = ROWS; ROWS += c.n;
-    if (c.impOf) { const o = CLIP_IX[c.impOf]; c.imp0 = o.imp0; c.imp = o.imp; }
-    else { c.imp0 = IMP_ROWS; IMP_ROWS += c.imp; }
     c.radPerM = 0; c.phase0 = 0;
     CLIP_IX[c.id] = c;
   }
-  /* A GAME'S OWN CLIP. addClip({ id, n, period, once, impOf, imp, pose(ch, t) }):
+  /* A GAME'S OWN CLIP. addClip({ id, n, period, once, pose(ch, t) }):
      n frames over `period` seconds, each the rig as pose() leaves it, t running
      0..1 in order. `once`: it plays through and STAYS on its last frame (a man
      who has fallen lies there), so its first and last are never blended; the
      phase handed to layer.add is then how far through he is, 0..1, and a rate
-     carries him on from there. imp: frames of its own in the impostor atlas,
-     impOf: whose it borrows where it has none, or where the atlas would pass
-     4096 pixels. Before the first bake or ok(); false after. (The same id
-     again is the clip that is there.) */
+     carries him on from there. Before the first bake or ok(); false after.
+     (The same id again is the clip that is there.) */
   function addClip(o) {
     if (!o || !o.id || typeof o.pose !== "function") return false;
     if (CLIP_IX[o.id]) return CLIP_IX[o.id].make ? true : false;
     if (BAKE || GPU.ok) return false;
-    const n = Math.max(2, o.n | 0), own = Math.max(0, o.imp | 0), from = CLIP_IX[o.impOf];
-    if ((ROWS + n) * BODIES.length > 4096 || CLIPS.length > 254 || (!from && !own)) return false;
+    const n = Math.max(2, o.n | 0);
+    if ((ROWS + n) * BODIES.length > 4096 || CLIPS.length > 254) return false;
     const c = { id: o.id, gait: false, n: n, period: o.period > 0 ? +o.period : 1, once: !!o.once, make: o.pose, index: CLIPS.length, row0: ROWS, radPerM: 0, phase0: 0 };
-    if (own && (IMP_ROWS + own) * CH <= 4096) { c.imp = own; c.imp0 = IMP_ROWS; IMP_ROWS += own; }
-    else if (from) { c.impOf = o.impOf; c.imp = from.imp; c.imp0 = from.imp0; }
-    else return false;
     ROWS += n; CLIPS.push(c); CLIP_IX[c.id] = c;
     return true;
   }
@@ -230,8 +206,6 @@
   const SEAT = { cushion: 0.45, floorBelow: 0.45 };   // the seated clips' chair (arena seats read the same kit number)
   // palette slots (aPart.y)
   const S_SKIN = 0, S_SHIRT = 1, S_PANTS = 2, S_HAIR = 3, S_SHOES = 4, S_SLEEVE = 5, S_FIXED = 6, S_LIPS = 7;
-  // impostor atlas cells
-  const ANG = 8, CW = DEVICE === "phone" ? 16 : 24, CH = DEVICE === "phone" ? 32 : 48, FRAME_W = 1.3, FRAME_H = 2.6;
 
   // ---------------------------------------------------------------- palette
   const PAL_N = 256;
@@ -374,7 +348,7 @@
   function thinned(M, bones, regionOf) {
     const cellOf = function (m) {
       const n = m.name || "", r = regionOf.get(m) || "";
-      if (m.userData && m.userData.cgGear) return 0.018;                       // (a rifle, a helmet: thin things)
+      if (m.userData && m.userData.cgGear) return m.userData.cgGear > 8 ? 0.05 : 0.018;                       // (a cap; a rifle, a helmet: thin things)
       if (n === "lashes") return 0; if (n === "eye") return 0.007; if (n === "lidUpper" || n === "lidLower") return 0.01; if (n === "lipUpper" || n === "lipLower") return 0.012;
       return r === "face" ? 0.016 : r === "head" ? 0.03 : r === "hair" ? 0.05 : r === "hands" ? 0.045 : r === "waist" ? 0.055 : r === "torso" || r === "pelvis" ? 0.085 : r === "shoes" || n === "shoe_sole" ? 0.08 : 0.055;
     };
@@ -396,13 +370,72 @@
     const upper = idx.length; for (let i = 0; i < under.length; i++) idx.push(under[i]);
     return { position: new Float32Array(pos), normal: new Float32Array(nrm), color: new Float32Array(col), part: new Float32Array(part), index: new Uint16Array(idx), verts: num.length, tris: idx.length / 3, upper: upper };
   }
-  /* WHAT CHANGES A MAN'S OUTLINE FROM AFAR: a cap, a brimmed hat, a rifle on his back, a rifle in his hands. The picture of
-     the far crowd has a channel nobody used: these five shapes are drawn into it at the bake, a bit each, beside the body
-     that is always there, and each instance says which it wears (gearCode cap / brim / slung / held). No second draw, no
-     larger picture. One convex piece a bit (it is added up), none thinner than the picture's own point of eight centimetres.
-     In the space of the bone it hangs on, so it nods and leans with him. -> { position, part (bone, bit) } a corner each */
-  const OUT_MIN = 0.088;
-  function outline(ch, bones, reg, far) {
+  /* A TUBE ROUND EVERY LIMB. hulls(M): what the light body M (mergeRig) looks like from thirty metres (tiny: from sixty and
+     more), as one closed tube a piece: cut across at a few heights, and at each cut a ring of as few corners as will do, set out
+     so that it is on the average as wide as the limb there is (three corners on the limb's own radius would be a thin man), with
+     the normals of a round thing. In the piece's own space, so it moves with the bone the body has.
+     Kinds: [length: x y z, corners round, cuts along it, corners in front | square] */
+  const HULL = {
+    mid: { torso: ["y", 8, 4], waist: ["y", 7, 2], pelvis: ["y", 6, 3], armsUpper: ["y", 5, 3], armsLower: ["y", 5, 2], hands: ["z", 4, 2], legsUpper: ["y", 5, 3], legsLower: ["y", 5, 3], shoes: ["z", 4, 3], head: ["y", 7, 4], hair: ["y", 8, 4], gear: ["", 5, 3] },
+    tiny: { torso: ["y", 5, 3], waist: ["y", 4, 2], pelvis: ["y", 4, 2], armsUpper: ["y", 3, 2], armsLower: ["y", 3, 2], legsUpper: ["y", 4, 2], legsLower: ["y", 4, 2], shoes: ["z", 3, 2], head: ["y", 4, 3], hair: ["y", 6, 3], gear: ["", 4, 2] },
+  };
+  function hulls(M, bones, regionOf, tiny) {
+    const K = tiny ? HULL.tiny : HULL.mid, pos = [], nrm = [], col = [], part = [], idx = [], at = bones.map(function () { return []; }), q = new THREE.Quaternion(), t = new THREE.Vector3(), AX = { x: 0, y: 1, z: 2 };
+    for (let i = 0; i < M.index.length; i += 3) at[M.part[M.index[i] * 2]].push(M.index[i], M.index[i + 1], M.index[i + 2]);
+    const seen = {}; let small = 0;
+    for (let b = 0; b < bones.length; b++) {
+      const T = at[b], m = bones[b]; if (!T.length) continue;
+      const slot = M.part[T[0] * 2 + 1], cls = Math.floor(slot / 16 + 0.001), bare = m.name === "armBare", r = m.name === "shoe_sole" ? "sole" : m.name === "farEyes" ? "eyes" : cls && cls !== 3 ? "gear" : bare ? "armsLower" : regionOf.get(m) || "";
+      const S = new THREE.Vector3(); m.matrixWorld.decompose(t, q, S); const sc = [S.x || 1, S.y || 1, S.z || 1], P = function (v, k) { return M.position[v * 3 + k] * sc[k]; };
+      const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < T.length; i++) for (let k = 0; k < 3; k++) { const x = P(T[i], k); if (x < lo[k]) lo[k] = x; if (x > hi[k]) hi[k] = x; }
+      const c0 = [0, 0, 0]; for (let i = 0; i < T.length; i++) for (let k = 0; k < 3; k++) c0[k] += M.color[T[i] * 3 + k] / T.length;
+      const put = function (x, y, z, nx, ny, nz) { pos.push(x / sc[0], y / sc[1], z / sc[2]); nrm.push(nx / sc[0], ny / sc[1], nz / sc[2]); col.push(c0[0], c0[1], c0[2]); part.push(b, slot); return pos.length / 3 - 1; };
+      if (r === "eyes") {                                               // two dark marks, a hair before the skull
+        if (tiny) continue; const y0 = lo[1], y1 = hi[1], z = hi[2] + 0.006, w = (hi[0] - lo[0]) * 0.34;
+        for (const x of [lo[0], hi[0] - w]) { const a = put(x, y0, z, 0, 0, 1); put(x + w, y0, z, 0, 0, 1); put(x + w, y1, z, 0, 0, 1); put(x, y1, z, 0, 0, 1); idx.push(a, a + 1, a + 2, a, a + 2, a + 3); }
+        continue;
+      }
+      const size = [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]], big = Math.max(size[0], size[1], size[2]);
+      if (r === "gear" && (big < (tiny ? 0.24 : 0.14) || ++small > (tiny ? 10 : 24))) continue;      // (a pouch, a buckle)
+      const k = K[r]; if (!k) continue;
+      const nth = seen[r] = (seen[r] || 0) + 1, neck = r === "torso" && nth > 1;                      // (the second piece of the trunk is the collar)
+      const a = k[0] ? AX[k[0]] : size.indexOf(big), u = (a + 1) % 3, v = (a + 2) % 3, N = neck ? (tiny ? 3 : 5) : k[1], R = neck ? 2 : k[2], F = Math.PI / (N * Math.sin(Math.PI / N));
+      const ring = [], limb = /^(arms|legs)/.test(r);
+      for (let j = 0; j < R; j++) {
+        const f = r === "torso" && !neck ? (R === 4 ? [0, 0.4, 0.82, 1] : [0, 0.76, 1])[j] : r === "head" ? j / (R - 1) * 0.86 : j / (R - 1), h = lo[a] + (0.035 + 0.93 * f) * size[a], pt = [];
+        for (let i = 0; i < T.length; i += 3) for (let e = 0; e < 3; e++) {
+          const A = T[i + e], B = T[i + (e + 1) % 3], ha = P(A, a) - h, hb = P(B, a) - h; if (ha > 0 === hb > 0) continue;
+          const g = ha / (ha - hb); pt.push(P(A, u) + (P(B, u) - P(A, u)) * g, P(A, v) + (P(B, v) - P(A, v)) * g);
+        }
+        if (pt.length < 6) continue;
+        let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9; for (let i = 0; i < pt.length; i += 2) { u0 = Math.min(u0, pt[i]); u1 = Math.max(u1, pt[i]); v0 = Math.min(v0, pt[i + 1]); v1 = Math.max(v1, pt[i + 1]); }
+        const cu = (u0 + u1) / 2, cv = (v0 + v1) / 2, L = [];
+        // (a corner straight behind for five and seven: the flat side is the face's and the chest's)
+        for (let i = 0; i < N; i++) { const w = (i + 0.5) / N * TAU + (a === 1 ? -Math.PI / 2 : 0), du = Math.cos(w), dv = Math.sin(w); let far = 0;
+          // (hair is open before the face: where there is none in this direction the tube goes inside the skull)
+          if (r === "hair") { const wide = Math.cos(Math.PI / N * 1.05); for (let n = 0; n < pt.length; n += 2) { const x = pt[n] - cu, y = pt[n + 1] - cv, l = Math.hypot(x, y); if (x * du + y * dv > l * wide) far = Math.max(far, l); } far = far ? far * (tiny ? 1.1 : 1.04) : (u1 - u0) * 0.2; }
+          else { for (let n = 0; n < pt.length; n += 2) far = Math.max(far, (pt[n] - cu) * du + (pt[n + 1] - cv) * dv); far *= F * (limb && (j === 0 || j === R - 1) ? 0.95 : 1); if (N === 4 && a === 2) far *= 1.1; if (r === "head") far *= 0.94; else if (r === "legsUpper" || r === "legsLower") far *= tiny ? 1.16 : 1.06; else if (cls > 8) far *= tiny ? 1.2 : 1.12; } L.push(cu + du * far, cv + dv * far, du, dv, far); }
+        ring.push({ h: h + (limb ? 0 : j === 0 ? -0.03 : j === R - 1 ? 0.03 : 0) * size[a], L: L, r: (u1 - u0 + v1 - v0) / 4 });
+      }
+      if (ring.length < 2) continue;
+      // the face stays the face: the hair's front, where the light body has none of it, is not closed over it
+      const base = pos.length / 3, n3 = [0, 0, 0], p3 = [0, 0, 0];
+      for (let j = 0; j < ring.length; j++) {
+        const g = ring[j], A = ring[Math.max(0, j - 1)], B = ring[Math.min(ring.length - 1, j + 1)]; let sl = -(B.r - A.r) / Math.max(1e-4, B.h - A.h); if (j === 0) sl = Math.min(sl, -0.5); if (j === ring.length - 1) sl = Math.max(sl, r === "head" || r === "hair" ? 1.2 : 0.5);
+        for (let i = 0; i < N; i++) { p3[a] = g.h; p3[u] = g.L[i * 5]; p3[v] = g.L[i * 5 + 1]; const l = Math.hypot(1, sl); n3[a] = sl / l; n3[u] = g.L[i * 5 + 2] / l; n3[v] = g.L[i * 5 + 3] / l; put(p3[0], p3[1], p3[2], n3[0], n3[1], n3[2]); }
+      }
+      for (let j = 0; j + 1 < ring.length; j++) for (let i = 0; i < N; i++) { const p = base + j * N + i, o = base + j * N + (i + 1) % N; idx.push(p, o, o + N, p, o + N, p + N); }
+      const low = r === "pelvis" || r === "head" || r === "gear" || r === "shoes" || r === "hands", top = base + (ring.length - 1) * N;       // (the ends nobody sees are left open)
+      if (!limb && r !== "waist") for (let i = 1; i + 1 < N; i++) idx.push(top, top + i, top + i + 1);
+      if (low) for (let i = 1; i + 1 < N; i++) idx.push(base, base + i + 1, base + i);
+    }
+    return { position: new Float32Array(pos), normal: new Float32Array(nrm), color: new Float32Array(col), part: new Float32Array(part), index: new Uint16Array(idx), verts: pos.length / 3, tris: idx.length / 3 };
+  }
+  /* WHAT IS CARRIED, FROM AFAR: a cap, a brimmed hat, a rifle on his back, a rifle in his hands, on the last two bodies, for the
+     layers that ask for it (layer({kit: true})); gearCode cap / brim / slung / held says who has which. In the space of the
+     bone it hangs on, so it nods and leans with him. */
+  const KIT = 101, OUT_MIN = 0.075;
+  function carried(ch, bones, reg, far) {
     const head = (reg.head || []).find(function (m) { return bones.indexOf(m) >= 0; }), chest = (reg.torso || []).find(function (m) { return bones.indexOf(m) >= 0; });
     if (!head || !chest) return null;
     ch.group.updateMatrixWorld(true);
@@ -413,21 +446,42 @@
     for (let k = 0; k < pts.length; k += 3) if (pts[k + 1] > top - 0.12) { x0 = Math.min(x0, pts[k]); x1 = Math.max(x1, pts[k]); z0 = Math.min(z0, pts[k + 2]); z1 = Math.max(z1, pts[k + 2]); }
     if (!(x1 > x0)) return null;
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, r = Math.max(0.09, Math.min(0.13, ((x1 - x0) + (z1 - z0)) / 4));
-    const pos = [], part = [], I = new THREE.Matrix4();
-    const add = function (geo, bone, bit) {
-      const g = geo.index ? geo.toNonIndexed() : geo, P = g.attributes.position, b = bones.indexOf(bone); I.copy(bone.matrixWorld).invert();
-      for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(I); pos.push(v.x, v.y, v.z); part.push(b, bit); }
+    const pos = [], nrm = [], col = [], part = [], I = new THREE.Matrix4(), n = new THREE.Vector3();
+    const add = function (geo, bone, cls, slot) {
+      const g = geo.index ? geo.toNonIndexed() : geo, P = g.attributes.position, N = g.attributes.normal, b = bones.indexOf(bone), s = new THREE.Vector3(); I.copy(bone.matrixWorld).invert(); bone.matrixWorld.decompose(new THREE.Vector3(), new THREE.Quaternion(), s);
+      for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(I); n.fromBufferAttribute(N, i).transformDirection(I); pos.push(v.x, v.y, v.z); nrm.push(n.x, n.y, n.z); col.push(0.03, 0.031, 0.034); part.push(b, slot + 16 * cls); }
     };
-    add(new THREE.CylinderGeometry(r * 0.9, r + 0.015, 0.12, 10).translate(cx, top - 0.035, cz), head, 1);
-    add(new THREE.CylinderGeometry(r * 0.78, r + 0.01, 0.19, 10).translate(cx, top + 0.015, cz), head, 2);
-    add(new THREE.CylinderGeometry(r + 0.13, r + 0.13, OUT_MIN, 12).translate(cx, top - 0.075, cz), head, 4);
+    const cyl = function (a, b, h, y) { return new THREE.CylinderGeometry(a, b, h, 6, 1, false).translate(cx, y, cz); };
+    add(cyl(r * 0.92, r + 0.02, 0.12, top - 0.035), head, KIT, S_GEAR);
+    add(cyl(r * 0.8, r + 0.015, 0.19, top + 0.015), head, KIT + 1, S_GEAR); add(cyl(r + 0.14, r + 0.14, 0.03, top - 0.075), head, KIT + 1, S_GEAR);
     const rod = function (a, b) { const d = b.clone().sub(a), L = d.length(), m = new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.divideScalar(L))); return new THREE.BoxGeometry(OUT_MIN, L, OUT_MIN).applyMatrix4(m).translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); };
     // (as city/slung.js hangs it on the same body: thirty degrees off upright, the muzzle past his right shoulder)
     const on = ch.body || ch.group, f = ch.look && ch.look.build === "f", A = on.localToWorld(new THREE.Vector3(0.32, f ? 1.08 : 1.15, -0.21)), B = on.localToWorld(new THREE.Vector3(-0.28, f ? 2.11 : 2.18, -0.21));
-    add(rod(A, B), chest, 8);
-    const sh = top - 0.47;
-    add(rod(new THREE.Vector3(-0.17, sh, 0.17), new THREE.Vector3(0.12, sh - 0.52, 0.72)), chest, 16);
-    return { position: new Float32Array(pos), part: new Float32Array(part) };
+    add(rod(A, B), chest, KIT + 2, S_FIXED);
+    const sh = top - 0.47; add(rod(new THREE.Vector3(-0.17, sh, 0.17), new THREE.Vector3(0.12, sh - 0.52, 0.72)), chest, KIT + 3, S_FIXED);
+    return { position: new Float32Array(pos), normal: new Float32Array(nrm), color: new Float32Array(col), part: new Float32Array(part) };
+  }
+  // a body with what is carried on it, for the card
+  function withKit(L, K) {
+    if (!K) return L; const j = function (a, b) { const o = new Float32Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; }, n = L.verts, m = K.position.length / 3, idx = new Uint16Array(L.index.length + m); idx.set(L.index); for (let i = 0; i < m; i++) idx[L.index.length + i] = n + i;
+    return { position: j(L.position, K.position), normal: j(L.normal, K.normal), color: j(L.color, K.color), part: j(L.part, K.part), index: idx, verts: n + m, tris: idx.length / 3 };
+  }
+  /* WHAT THEY HAVE ON THEIR HEADS. Whole bodies wear caps, and those behind them were all bareheaded: one saw where the one
+     ended and the other began. Two real hats (entities/headwear.js) hang on the baked body, and gearCode({hatKind, hat: colour})
+     says who wears which. (The hair is not pressed under them: whoever has none on has his hair as it is.) */
+  const HATS = CBZ.stickLook ? [] : ["ballcap", "beanie"];
+  function hang(ch) {
+    const HW = CBZ.headwear; if (!HW || !ch.neck) return;
+    for (let k = 0; k < HATS.length; k++) {
+      try {
+        if (HW.setLod) HW.setLod(ch, 2);
+        const g = HW.wear(ch, HATS[k], { owner: "outfit", color: 0x808080 }); if (!g) continue;
+        HW.wear(ch, null, { owner: "outfit" }); ch.neck.add(g); g.visible = true;
+        g.traverse(function (o) { if (o.isMesh) { o.visible = true; o.userData.cgGear = 9 + k; o.userData.cgSlot = S_GEAR; } });
+        g.scale.multiplyScalar(1.03);
+      } catch (e) { BAKE_WHY = "hat: " + (e && e.message); }
+    }
+    if (HW.setLod) HW.setLod(ch, 1);
   }
   /* (a body or a clip at a time for whoever has time, `bake.steps`: config.js CBZ.steps) */
   const bake = (CBZ.steps || drained)(function* () {
@@ -445,6 +499,7 @@
       // GEAR: a host page's own kit (NPC War's helmet and rifle) hung on the
       // bake rig, tagged with the class that shows it per instance
       for (let gi = 0; gi < GEAR.length; gi++) { try { GEAR[gi](ch, B); } catch (e) { BAKE_WHY = "gear: " + (e && e.message); } }
+      hang(ch);
       // visit both tiers first so every mesh either tier draws exists, then list the bones
       if (ch.setHandLod) { ch.setHandLod(2); ch.setHandLod(1); }
       /* THE NEAR MESH HAS A FACE. It was cut with the far head, the skull of a
@@ -464,15 +519,14 @@
       if (ch.setHandLod) ch.setHandLod(2);
       const lodM = mergeRig(ch, bones, regionOf, false);
       if (mid) H.faceLod(ch, false);
-      // (on a phone the third tier is the thin man with his face; a desktop's stands forty-eight metres off)
-      const lod2 = DEVICE === "phone" && mid ? thinned(lodM, bones, regionOf) : mergeRig(ch, bones, regionOf, true);
       if (ch.setHandLod) ch.setHandLod(1);
       maxBones = Math.max(maxBones, bones.length);
       // (every piece of every tier is recorded, and a hidden branch keeps the
       // matrices it had: core/matrixskip.js. One head's eyes stood in the air
       // where he had been built, while the head walked off)
       for (let k = 0; k < bones.length; k++) for (let o = bones[k]; o && o !== ch.group; o = o.parent) if (o.visible === false) o.visible = true;
-      rigs.push({ ch: ch, bones: bones, lod: [lod1, lodM, lod2], out: outline(ch, bones, reg, lod2) });
+      const far = mergeRig(ch, bones, regionOf, true), kit = carried(ch, bones, reg, far);
+      rigs.push({ ch: ch, bones: bones, lod: [lod1, lodM, mid ? thinned(lodM, bones, regionOf) : far, hulls(far, bones, regionOf, false), hulls(far, bones, regionOf, true)], kit: kit });
     }
     const W = maxBones * 3, H = ROWS * BODIES.length;
     const data = new Float32Array(W * H * 4);
@@ -521,7 +575,7 @@
           ch.pose = null; ch.sitting = false; ch.seatRef = null; ch.soldier = null; ch.crouch = false; ch.pronePose = false; ch.phase = 0;
           if (CBZ.gait && CBZ.gait.reset) CBZ.gait.reset(ch);
           for (let w = 0; w < 60; w++) CBZ.animChar(ch, 0, 1 / 60);
-          try { for (let k = 0; k < C.n; k++) { C.make(ch, k / (C.n - 1)); record(R, row0 + k, null); } }
+          try { for (let k = 0; k < C.n; k++) { C.make(ch, C.once ? k / (C.n - 1) : k / C.n); record(R, row0 + k, null); } }
           catch (e) { BAKE_WHY = "clip " + C.id + ": " + (e && e.message); }
           ch.fall = null; ch.soldier = null; ch.pose = null; ch.crouch = false; ch.pronePose = false;
           ch.group.position.set(0, 0, 0); ch.group.rotation.set(0, 0, 0);
@@ -586,7 +640,7 @@
     const t1 = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
     BAKE = {
       width: W, height: H, data: data, bones: maxBones, rowsPerBody: ROWS,
-      bodies: rigs.map(function (R, b) { return { build: BODIES[b].build, bones: R.bones.length, lod: R.lod, out: R.out }; }),
+      bodies: rigs.map(function (R, b) { return { build: BODIES[b].build, bones: R.bones.length, lod: R.lod, kit: R.kit }; }),
       ms: +(t1 - t0).toFixed(1),
     };
     for (let b = 0; b < rigs.length; b++) rigs[b].ch = null;   // the bake rigs are garbage now
@@ -596,14 +650,16 @@
   function layout() {
     return {
       vat: { width: (BAKE ? BAKE.width : 0), height: ROWS * BODIES.length, rowsPerBody: ROWS, clips: CLIPS.length, format: "RGBA32F" },
-      atlas: { width: ANG * BODIES.length * CW, height: IMP_ROWS * CH, cell: [CW, CH], angles: ANG, frames: IMP_ROWS, format: "RGBA8" },
       palette: { width: PAL_N, height: 1 },
     };
   }
 
   // ---------------------------------------------------------------- GPU side
+  const BLOB_R = { phone: 34, tablet: 45 }[DEVICE] || 62;      // (m: how far off the dark under a body is drawn)
   const FADE_T = 0.4;                     // (seconds of an exchange: NOBODY CHANGES FORM AT ONCE, below)
-  const GPU = { tried: false, ok: false, why: "", boneTex: null, mat: null, impMat: null, geos: null, quad: null, atlas: null, atlasTried: false, U: null, maxTex: 0 };
+  const BLEND_T = 0.24;                   // (seconds from one thing he does to the next: NOBODY JUMPS FROM ONE POSE INTO ANOTHER, below)
+  const GPU = { tried: false, ok: false, why: "", boneTex: null, mat: null, depth: null, blob: null, geos: null, U: null, maxTex: 0 };
+  const GLSL_TURN = "vec3 cgTurn(vec3 p, float w) { float c = cos(w), s = sin(w); return vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z); }";
   const GLSL_SKIN = [
     "uniform highp sampler2D uBones;",
     "uniform vec4 uBoneSize;",            // w, h, 1/w, 1/h
@@ -611,49 +667,59 @@
     "uniform float uTime;",
     "attribute vec4 iPos;",               // x y z yaw
     "attribute vec4 iAnim;",              // row0, frames, phase (cycles), rate (cycles/s)
+    "attribute vec4 iPrev;",              // the same of what he did before: he goes over from it in BLEND_T
     "attribute vec4 iLook;",              // palette: skin shirt pants hair
-    "attribute vec4 iLook2;",             // palette: shoes sleeve, body, scale
+    "attribute vec4 iLook2;",             // palette: shoes sleeve, how broad he is, scale
     "vec4 cgT(float c, float r) { return texture2D(uBones, vec2((c + 0.5) * uBoneSize.z, (r + 0.5) * uBoneSize.w)); }",
     "vec3 cgPal(float i) { return texture2D(uPalette, vec2((i + 0.5) / 256.0, 0.5)).rgb; }",
-    "float cgFrame(out float r1, out float a) {",
-    "  float n = max(abs(iAnim.y), 1.0);",
+    "float cgFrame(vec4 an, out float r1, out float a) {",
+    "  float n = max(abs(an.y), 1.0);",
     // (frames written negative: a clip that plays once and stays on its last)
-    "  if (iAnim.y < 0.0) {",
-    "    float g = clamp(iAnim.z + uTime * iAnim.w, 0.0, 1.0) * (n - 1.0);",
+    "  if (an.y < 0.0) {",
+    "    float g = clamp(an.z + uTime * an.w, 0.0, 1.0) * (n - 1.0);",
     "    float g0 = floor(g); a = g - g0;",
-    "    r1 = iAnim.x + min(g0 + 1.0, n - 1.0);",
-    "    return iAnim.x + g0;",
+    "    r1 = an.x + min(g0 + 1.0, n - 1.0);",
+    "    return an.x + g0;",
     "  }",
-    "  float f = fract(iAnim.z + uTime * iAnim.w) * n;",
+    "  float f = fract(an.z + uTime * an.w) * n;",
     "  float f0 = floor(f); a = f - f0;",
-    "  r1 = iAnim.x + mod(f0 + 1.0, n);",
-    "  return iAnim.x + f0;",
+    "  r1 = an.x + mod(f0 + 1.0, n);",
+    "  return an.x + f0;",
     "}",
-    "vec3 cgTurn(vec3 p, float w) { float c = cos(w), s = sin(w); return vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z); }",
-    "vec3 cgYaw(vec3 p) { return cgTurn(p, iPos.w); }",
+    // the bone c as it stands now, half way from what he did before if he has just begun
+    "void cgBone(float c, float since, out vec4 m0, out vec4 m1, out vec4 m2) {",
+    "  float r1, a; float r0 = cgFrame(iAnim, r1, a);",
+    "  m0 = mix(cgT(c, r0), cgT(c, r1), a); m1 = mix(cgT(c + 1.0, r0), cgT(c + 1.0, r1), a); m2 = mix(cgT(c + 2.0, r0), cgT(c + 2.0, r1), a);",
+    "  float k = since < -1.0 ? 1.0 : clamp(since / " + BLEND_T.toFixed(2) + ", 0.0, 1.0);",
+    "  if (k < 0.999) {",
+    "    k = k * k * (3.0 - 2.0 * k); r0 = cgFrame(iPrev, r1, a);",
+    "    m0 = mix(mix(cgT(c, r0), cgT(c, r1), a), m0, k); m1 = mix(mix(cgT(c + 1.0, r0), cgT(c + 1.0, r1), a), m1, k); m2 = mix(mix(cgT(c + 2.0, r0), cgT(c + 2.0, r1), a), m2, k);",
+    "  }",
+    "}",
+    GLSL_TURN,
   ].join("\n");
   // THE GPU CARRIES A MOVING PERSON BETWEEN RE-CUTS: iVel = (vx, vz, t0) is
   // the velocity at the cut and the GPU clock then. A crowd of thousands is
   // re-cut a few times a second, not every frame; between cuts each body
   // walks on along its own velocity (capped at 0.6 s), its legs on its own
-  // rate-driven gait. Not in GLSL_SKIN: the atlas bake has no instances.
+  // rate-driven gait.
   const GLSL_VEL = "attribute vec4 iVel;\nvec3 cgBase() { return iPos.xyz + vec3(iVel.x, 0.0, iVel.y) * clamp(uTime - iVel.z, 0.0, 0.6); }\n" +
     // iPos.w = the heading at the cut (-pi..pi) + 16 x how fast he turns, in tenths of a radian a second
     "float cgW() { float k = floor((iPos.w + 8.0) / 16.0); return iPos.w - 16.0 * k + 0.1 * k * clamp(uTime - iVel.z, 0.0, 0.15); }\n" +
-    // iFade = when he began to change form (GPU clock) + 10000 x how: 1 coming, 2 going, 3 and 4 the same over (or off) his own body
-    "attribute float iFade;\nvarying float vFade;\nvoid cgFade() { float m = floor(iFade / 10000.0), t = uTime - (iFade - m * 10000.0); if (t < -1.0) t = 9.0;\n" +
+    // iFade.y = when he began what he does now; .x = when he began to change form (GPU clock) + 10000 x how: 1 coming, 2 going, 3 and 4 the same over (or off) his own body
+    "attribute vec2 iFade;\nvarying float vFade;\nvoid cgFade() { float m = floor(iFade.x / 10000.0), t = uTime - (iFade.x - m * 10000.0); if (t < -1.0) t = 9.0;\n" +
     "  float a = clamp(t / " + FADE_T.toFixed(2) + ", 0.0, 1.0); vFade = m < 0.5 ? 1.0 : mod(m, 2.0) > 0.5 ? a : 2.0 + a; }\n";
   const GLSL_FADE_POS = "#include <project_vertex>\ncgFade();\nif (vFade > 2.999) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n" +
-    "else if (iFade > 29999.0) { vec4 cq = projectionMatrix * vec4(mvPosition.xy, min(mvPosition.z + 0.35, -0.2), 1.0); gl_Position.z = cq.z / cq.w * gl_Position.w; }";
+    "else if (iFade.x > 29999.0) { vec4 cq = projectionMatrix * vec4(mvPosition.xy, min(mvPosition.z + 0.35, -0.2), 1.0); gl_Position.z = cq.z / cq.w * gl_Position.w; }";
   const GLSL_FADE_CUT = "#include <clipping_planes_fragment>\nif (vFade < 0.999) { if (cbzDither(gl_FragCoord.xy) >= vFade) discard; } else if (vFade > 1.5 && cbzDither(gl_FragCoord.xy) < vFade - 2.0) discard;";
   // WHAT THIS PERSON WEARS: iVel.w = gear code (bit 0 helmet, bit 1 rifle, bit 2 kit,
   // bit 3 the rifle is the second one, bits 4..7 a cap, a brimmed hat, a long gun slung, one held
-  // (on the far picture only: outline()), bits 8..15 the helmet's or hat's palette index);
+  // (on the far bodies of a layer with `kit`: carried()), bits 8..15 the helmet's or hat's palette index);
   // a part's class is aPart.y / 16
-  // HATS (Stick City, entities/stickman.js): class 8 + k is hat k, worn when
-  // the instance's hat selector (iVel.w bits 16+) is k; only compiled in then
-  const GLSL_HAT = CBZ.stickLook ? "  if (g > 7.5) return abs(g - 8.0 - floor(iVel.w / 65536.0)) < 0.5;\n" : "";
-  const GLSL_GEAR = "bool cgWorn() {\n  float g = floor(aPart.y / 16.0 + 0.001);\n  if (g < 0.5) return true;\n" + GLSL_HAT +
+  // HATS (HATS above; Stick City's own, entities/stickman.js): class 8 + k is hat k, worn when
+  // the instance's hat selector (iVel.w bits 16+) is k
+  const GLSL_HAT = "  if (g > 7.5) return abs(g - 8.0 - floor(iVel.w / 65536.0)) < 0.5;\n";
+  const GLSL_GEAR = "bool cgWorn() {\n  float g = floor(aPart.y / 16.0 + 0.001);\n  if (g < 0.5) return true;\n  if (g > 100.5) return mod(floor(iVel.w / exp2(g - 97.0) + 0.001), 2.0) > 0.5;\n" + GLSL_HAT +
     "  bool helm = mod(iVel.w, 2.0) > 0.5, gun = mod(floor(iVel.w / 2.0), 2.0) > 0.5, gun2 = mod(floor(iVel.w / 8.0), 2.0) > 0.5;\n" +
     "  if (g < 1.5) return helm;\n  if (g < 2.5) return gun && !gun2;\n  if (g < 3.5) return !helm;\n" +
     "  if (g < 4.5) return mod(floor(iVel.w / 4.0), 2.0) > 0.5;\n  return gun && gun2;\n}\n";
@@ -688,23 +754,26 @@
     palTex.magFilter = palTex.minFilter = THREE.NearestFilter; palTex.generateMipmaps = false; palTex.needsUpdate = true;
     const U = GPU.U = {
       uBones: { value: bt }, uBoneSize: { value: new THREE.Vector4(B.width, B.height, 1 / B.width, 1 / B.height) },
-      uPalette: { value: palTex }, uTime: { value: 0 }, uAtlas: { value: null },
-      uAtlasCell: { value: new THREE.Vector4(1 / (ANG * BODIES.length), 1 / IMP_ROWS, FRAME_W, FRAME_H) },
+      uPalette: { value: palTex }, uTime: { value: 0 }, uCast: { value: new THREE.Vector3() },
     };
-    // ---- the mesh material (both LOD1s + LOD2, every body, every layer)
+    // ---- the material of all five bodies, every layer
     const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
     mat._shared = true;
+    const give = function (sh) { sh.uniforms.uBones = U.uBones; sh.uniforms.uBoneSize = U.uBoneSize; sh.uniforms.uPalette = U.uPalette; sh.uniforms.uTime = U.uTime; };
+    const SKIN = "#include <common>\n" + GLSL_SKIN + "\n" + GLSL_VEL + "\nattribute vec2 aPart;\nvec3 cgP; vec3 cgN;\n" + GLSL_GEAR +
+      "void cgSkin() {\n" +
+      "  if (!cgWorn()) { cgP = cgBase(); cgN = vec3(0.0, 1.0, 0.0); return; }\n" +
+      "  vec4 m0, m1, m2; cgBone(aPart.x * 3.0, uTime - iFade.y, m0, m1, m2);\n" +
+      "  vec4 p = vec4(position, 1.0);\n" +
+      "  float w = cgW(); vec3 q = vec3(dot(m0, p), dot(m1, p), dot(m2, p)); q.x *= iLook2.z;\n" +
+      // (nobody stands like a post: his weight goes from one foot to the other, his own time and way; none of it at the feet)
+      "  float sw = uTime * (0.7 + 0.5 * fract(iPos.x * 1.37)) + iPos.x * 5.3 + iPos.z * 3.1; q.x += 0.011 * q.y * q.y * sin(sw); q.z += 0.007 * q.y * q.y * sin(sw * 0.63 + 1.3);\n" +
+      "  cgP = cgTurn(q, w) * iLook2.w + cgBase();\n" +
+      "  cgN = normalize(cgTurn(vec3(dot(m0.xyz, normal), dot(m1.xyz, normal), dot(m2.xyz, normal)), w));\n}\n";
     mat.onBeforeCompile = function (sh) {
-      sh.uniforms.uBones = U.uBones; sh.uniforms.uBoneSize = U.uBoneSize; sh.uniforms.uPalette = U.uPalette; sh.uniforms.uTime = U.uTime;
+      give(sh);
       sh.vertexShader = sh.vertexShader
-        .replace("#include <common>", "#include <common>\n" + GLSL_SKIN + "\n" + GLSL_VEL + "\nattribute vec2 aPart;\nvec3 cgP; vec3 cgN;\n" + GLSL_GEAR +
-          "void cgSkin() {\n" +
-          "  if (!cgWorn()) { cgP = cgBase(); cgN = vec3(0.0, 1.0, 0.0); return; }\n" +
-          "  float r1, a; float r0 = cgFrame(r1, a); float c = aPart.x * 3.0;\n" +
-          "  vec4 m0 = mix(cgT(c, r0), cgT(c, r1), a), m1 = mix(cgT(c + 1.0, r0), cgT(c + 1.0, r1), a), m2 = mix(cgT(c + 2.0, r0), cgT(c + 2.0, r1), a);\n" +
-          "  vec4 p = vec4(position, 1.0);\n" +
-          "  float w = cgW();\n  cgP = cgTurn(vec3(dot(m0, p), dot(m1, p), dot(m2, p)), w) * iLook2.w + cgBase();\n" +
-          "  cgN = normalize(cgTurn(vec3(dot(m0.xyz, normal), dot(m1.xyz, normal), dot(m2.xyz, normal)), w));\n}\n" +
+        .replace("#include <common>", SKIN +
           "vec3 cgColor() {\n  float s = mod(aPart.y, 16.0);\n" +
           "  if (s < 0.5) return cgPal(iLook.x);\n  if (s < 1.5) return cgPal(iLook.y);\n  if (s < 2.5) return cgPal(iLook.z);\n" +
           "  if (s < 3.5) return cgPal(iLook.w);\n  if (s < 4.5) return cgPal(iLook2.x);\n  if (s < 5.5) return cgPal(iLook2.y);\n" +
@@ -714,198 +783,48 @@
         .replace("#include <begin_vertex>", "vec3 transformed = cgP;").replace("#include <project_vertex>", GLSL_FADE_POS);
       sh.fragmentShader = "varying float vFade;\n" + ditherGLSL() + sh.fragmentShader.replace("#include <clipping_planes_fragment>", GLSL_FADE_CUT);
     };
-    mat.customProgramCacheKey = function () { return "crowdgpu-mesh-5"; };
+    mat.customProgramCacheKey = function () { return "crowdgpu-mesh-6"; };
     // the far crowd shows the same skin and cloth colours as the near bodies
     // (the look curve, world/materials.js)
     if (CBZ.lookMat) CBZ.lookMat(mat);
     GPU.mat = mat;
-    // ---- the impostor material (LOD3)
-    const imp = new THREE.MeshLambertMaterial({ color: 0xffffff });
-    imp._shared = true;
-    imp.onBeforeCompile = function (sh) {
-      sh.uniforms.uBones = U.uBones; sh.uniforms.uBoneSize = U.uBoneSize; sh.uniforms.uPalette = U.uPalette; sh.uniforms.uTime = U.uTime;
-      sh.uniforms.uAtlas = U.uAtlas; sh.uniforms.uAtlasCell = U.uAtlasCell;
-      sh.vertexShader = sh.vertexShader
-        .replace("#include <common>", "#include <common>\n" + GLSL_SKIN + "\n" + GLSL_VEL + "\nuniform vec4 uAtlasCell;\nvarying vec2 vImUv; varying vec4 vLookA; varying vec2 vLookB; varying float vGear;\nvec3 cgP; vec3 cgN;\n" +
-          "void cgBill() {\n" +
-          // the camera in this layer's space (modelView is rigid): -R^T t
-          "  vec3 t = modelViewMatrix[3].xyz;\n" +
-          "  vec3 cam = -vec3(dot(modelViewMatrix[0].xyz, t), dot(modelViewMatrix[1].xyz, t), dot(modelViewMatrix[2].xyz, t));\n" +
-          "  vec3 base = cgBase();\n" +
-          "  vec3 d = cam - base; d.y = 0.0; float L = length(d); d = L > 1e-4 ? d / L : vec3(0.0, 0.0, 1.0);\n" +
-          "  vec3 right = vec3(d.z, 0.0, -d.x);\n" +
-          "  cgP = base + (right * (position.x * uAtlasCell.z) + vec3(0.0, position.y * uAtlasCell.w, 0.0)) * iLook2.w;\n" +
-          "  cgN = normalize(d + vec3(0.0, 0.35, 0.0));\n" +
-          "  float rel = atan(d.x, d.z) - cgW();\n" +
-          "  float col = mod(floor(rel / 6.2831853 * 8.0 + 0.5), 8.0) + iLook2.z * 8.0;\n" +
-          "  float n = max(abs(iAnim.y), 1.0), ph = iAnim.z + uTime * iAnim.w;\n" +
-          "  float row = iAnim.x + (iAnim.y < 0.0 ? floor(clamp(ph, 0.0, 1.0) * (n - 1.0) + 0.5) : floor(fract(ph) * n));\n" +
-          "  vImUv = vec2((col + position.x + 0.5) * uAtlasCell.x, (row + position.y) * uAtlasCell.y);\n" +
-          "  vLookA = iLook; vLookB = iLook2.xy; vGear = iVel.w;\n}")
-        .replace("#include <beginnormal_vertex>", "cgBill();\nvec3 objectNormal = cgN;")
-        .replace("#include <begin_vertex>", "vec3 transformed = cgP;").replace("#include <project_vertex>", GLSL_FADE_POS);
-      sh.fragmentShader = "varying float vFade;\n" + ditherGLSL() + sh.fragmentShader
-        .replace("#include <clipping_planes_fragment>", GLSL_FADE_CUT)
-        .replace("#include <common>", "#include <common>\nuniform sampler2D uAtlas; uniform sampler2D uPalette;\nvarying vec2 vImUv; varying vec4 vLookA; varying vec2 vLookB; varying float vGear;\n" +
-          "vec3 cgPalF(float i) { return texture2D(uPalette, vec2((i + 0.5) / 256.0, 0.5)).rgb; }")
-        .replace("#include <color_fragment>",
-          "vec4 im = texture2D(uAtlas, vImUv);\n" +
-          // the outline: what is drawn in the third channel, of that what he wears (bits 4..7 of his gear)
-          "int oi = int(im.b * 255.0 + 0.5), ow = int(mod(floor(vGear / 16.0 + 0.01), 16.0));\n" +
-          "bool oHat = (ow & 1) != 0 && (oi & 1) != 0 || (ow & 2) != 0 && (oi & 6) != 0, oGun = (ow & 4) != 0 && (oi & 8) != 0 || (ow & 8) != 0 && (oi & 16) != 0;\n" +
-          "if (im.a < 0.5 && !oHat && !oGun) discard;\n" +
-          "float sl = floor(im.r * 7.0 + 0.5);\nvec3 pc = vec3(1.0);\n" +
-          "if (sl < 0.5) pc = cgPalF(vLookA.x); else if (sl < 1.5) pc = cgPalF(vLookA.y); else if (sl < 2.5) pc = cgPalF(vLookA.z);\n" +
-          "else if (sl < 3.5) pc = mod(vGear, 2.0) > 0.5 ? cgPalF(floor(vGear / 256.0)) : cgPalF(vLookA.w);\n" +
-          "else if (sl < 4.5) pc = cgPalF(vLookB.x); else if (sl < 5.5) pc = cgPalF(vLookB.y);\n" +
-          "else if (sl > 6.5) pc = cgPalF(vLookA.x) * vec3(0.80, 0.60, 0.58);\n" +
-          "float osh = im.g * 1.6;\nif (oGun) { pc = vec3(0.030, 0.031, 0.034); osh = 1.0; }\nif (oHat) { pc = cgPalF(mod(floor(vGear / 256.0 + 0.001), 256.0)); osh = (oi & 4) != 0 && (oi & 2) == 0 ? 0.78 : 1.0; }\n" +
-          "#ifdef CBZ_LOOK\npc = cbzLook( pc );\n#endif\n" +
-          "diffuseColor.rgb *= pc * osh;");
-    };
-    imp.customProgramCacheKey = function () { return "crowdgpu-imp-6"; };
-    if (CBZ.lookMat) CBZ.lookMat(imp);
-    GPU.impMat = imp;
+    /* THEY STAND IN THE SUN. A whole body throws a shadow and takes one; those behind it threw none and stood bright in the
+       shade of a house: in the sun that alone drew the line between the two. The mid body throws it, for as far as a whole
+       body throws his (quality.js ped.shadow), a finger inside itself so that nobody is dark from his own. */
+    const dep = new THREE.MeshDepthMaterial();
+    dep._shared = true;
+    dep.onBeforeCompile = function (sh) { give(sh); sh.vertexShader = sh.vertexShader.replace("#include <common>", SKIN).replace("#include <begin_vertex>", "cgSkin();\nvec3 transformed = cgP - cgN * 0.018;"); };
+    dep.customProgramCacheKey = function () { return "crowdgpu-depth-1"; };
+    GPU.depth = dep;
+    /* AND ON THE GROUND: the soft dark under a body that every whole one has (city/blobshadows.js), one draw for a layer. */
+    const soft = CBZ.blobShadowMat ? CBZ.blobShadowMat() : null;
+    if (soft && soft.map) {
+      const bl = new THREE.MeshBasicMaterial({ map: soft.map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -3 });
+      bl._shared = true;
+      bl.onBeforeCompile = function (sh) {
+        give(sh); sh.uniforms.uCast = U.uCast;
+        sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform float uTime;\nattribute vec4 iPos;\n" + GLSL_TURN + "\n" + GLSL_VEL.slice(0, GLSL_VEL.indexOf("attribute vec2 iFade")) + "attribute vec2 iSize;\nuniform vec3 uCast;")
+          // (uCast: with no shadow map the dark is drawn out away from the sun: city/blobshadows.js blobCast. Whoever lies has his own length: iSize.y)
+          .replace("#include <begin_vertex>", "float up = step(iSize.y, iSize.x * 1.2); vec3 b = vec3(position.x * iSize.x, 0.0, position.z * (iSize.y + up * uCast.z));\n" +
+            "vec3 transformed = cgTurn(b, mix(cgW(), atan(uCast.x, uCast.y), up * step(0.01, uCast.z))) + cgBase() + up * vec3(uCast.x, 0.0, uCast.y) * uCast.z * 0.5; transformed.y += 0.045;");
+      };
+      bl.customProgramCacheKey = function () { return "crowdgpu-blob-1"; };
+      GPU.blob = bl; GPU.soft = soft;
+    }
     // ---- shared base geometry per (body, lod)
-    GPU.geos = B.bodies.map(function (bd) {
-      return bd.lod.map(function (L) {
-        return {
-          position: new THREE.BufferAttribute(L.position, 3), normal: new THREE.BufferAttribute(L.normal, 3),
-          color: new THREE.BufferAttribute(L.color, 3), aPart: new THREE.BufferAttribute(L.part, 2),
-          index: new THREE.BufferAttribute(L.index, 1), verts: L.verts, tris: L.tris, upper: L.upper || 0,
-        };
-      });
-    });
-    // impostor quad: x -0.5..0.5, y 0..1
-    GPU.quad = {
-      position: new THREE.BufferAttribute(new Float32Array([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0]), 3),
-      normal: new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]), 3),
-      index: new THREE.BufferAttribute(new Uint16Array([0, 1, 2, 0, 2, 3]), 1),
+    const onCard = function (L) {
+      return {
+        position: new THREE.BufferAttribute(L.position, 3), normal: new THREE.BufferAttribute(L.normal, 3),
+        color: new THREE.BufferAttribute(L.color, 3), aPart: new THREE.BufferAttribute(L.part, 2),
+        index: new THREE.BufferAttribute(L.index, 1), verts: L.verts, tris: L.tris, upper: L.upper || 0,
+      };
     };
+    GPU.geos = B.bodies.map(function (bd) { return bd.lod.map(onCard); });
+    // (the last two with what is carried: made for the first layer that asks)
+    GPU.kitted = function (b, l) { const K = GPU.kits || (GPU.kits = {}), key = b * NL + l; return K[key] || (K[key] = onCard(withKit(B.bodies[b].lod[l], B.bodies[b].kit))); };
+    const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    GPU.quad = { position: flat.attributes.position, normal: flat.attributes.normal, uv: flat.attributes.uv, index: flat.index };
     GPU.ok = true;
-    return true;
-  }
-
-  // ---- LOD3: render the impostor atlas FROM the LOD2 mesh (once, lazily)
-  function bakeAtlas() {
-    if (GPU.atlasTried) return !!GPU.atlas;
-    GPU.atlasTried = true;
-    const R = CBZ.renderer;
-    if (!R || !GPU.ok || !THREE.WebGLRenderTarget || !THREE.OrthographicCamera) return false;
-    const AW = ANG * BODIES.length * CW, AH = IMP_ROWS * CH;
-    if (AW > Math.min(GPU.maxTex, 4096) || AH > Math.min(GPU.maxTex, 4096)) return false;
-    const rt = new THREE.WebGLRenderTarget(AW, AH, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, format: THREE.RGBAFormat, depthBuffer: true, stencilBuffer: false });
-    rt.texture.generateMipmaps = false;
-    const U = GPU.U;
-    const bm = new THREE.ShaderMaterial({
-      uniforms: { uBones: U.uBones, uBoneSize: U.uBoneSize, uPalette: U.uPalette, uTime: { value: 0 } },
-      vertexShader: GLSL_SKIN + "\nattribute vec2 aPart;\nvarying float vSlot; varying vec3 vN; varying float vLum;\n" +
-        "void main() {\n  float r1, a; float r0 = cgFrame(r1, a); float c = aPart.x * 3.0;\n" +
-        "  vec4 m0 = cgT(c, r0), m1 = cgT(c + 1.0, r0), m2 = cgT(c + 2.0, r0);\n  vec4 p = vec4(position, 1.0);\n" +
-        "  vec3 wp = vec3(dot(m0, p), dot(m1, p), dot(m2, p));\n" +
-        "  float gc = floor(aPart.y / 16.0 + 0.001); if ((gc > 0.5 && gc < 2.5) || gc > 4.5) wp = vec3(0.0);\n" +
-        "  vN = normalize(normalMatrix * vec3(dot(m0.xyz, normal), dot(m1.xyz, normal), dot(m2.xyz, normal)));\n" +
-        "  vSlot = mod(aPart.y, 16.0); vLum = dot(color, vec3(0.3, 0.59, 0.11));\n" +
-        "  gl_Position = projectionMatrix * modelViewMatrix * vec4(wp, 1.0);\n}",
-      fragmentShader: "varying float vSlot; varying vec3 vN; varying float vLum;\n" +
-        "void main() {\n  vec3 L = normalize(vec3(0.25, 0.75, 0.6));\n" +
-        "  float sh = 0.42 + 0.58 * max(0.0, dot(normalize(vN), L));\n" +
-        "  if (vSlot > 5.5 && vSlot < 6.5) sh *= vLum;\n" +
-        "  gl_FragColor = vec4(floor(vSlot + 0.5) / 7.0, clamp(sh / 1.6, 0.0, 1.0), 0.0, 1.0);\n}",
-      vertexColors: true,
-    });
-    // the outline pieces: a hat is over everything, a rifle behind him is behind him
-    const om = [false, true].map(function (deep) {
-      return new THREE.ShaderMaterial({
-        uniforms: bm.uniforms, transparent: true, depthWrite: false, depthTest: deep, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
-        blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
-        vertexShader: GLSL_SKIN + "\nattribute vec2 aPart;\nvarying float vBit;\n" +
-          "void main() {\n  float r1, a; float r0 = cgFrame(r1, a); float c = aPart.x * 3.0;\n" +
-          "  vec4 m0 = cgT(c, r0), m1 = cgT(c + 1.0, r0), m2 = cgT(c + 2.0, r0);\n  vec4 p = vec4(position, 1.0);\n" +
-          "  vec3 wp = vec3(dot(m0, p), dot(m1, p), dot(m2, p));\n  vBit = aPart.y;\n" +
-          (deep ? "  if (vBit < 7.5) wp = vec3(0.0);\n" : "  if (vBit > 7.5) wp = vec3(0.0);\n") +
-          "  gl_Position = projectionMatrix * modelViewMatrix * vec4(wp, 1.0);\n}",
-        fragmentShader: "varying float vBit;\nvoid main() { gl_FragColor = vec4(0.0, 0.0, floor(vBit + 0.5) / 255.0, 0.0); }",
-      });
-    });
-    const scene = new THREE.Scene();
-    const cam = new THREE.OrthographicCamera(-FRAME_W / 2, FRAME_W / 2, FRAME_H, 0, 0.1, 20);
-    const prevRT = R.getRenderTarget ? R.getRenderTarget() : null;
-    const prevClear = new THREE.Color(); R.getClearColor(prevClear);
-    const prevAlpha = R.getClearAlpha(), prevAuto = R.autoClear;
-    const prevShadow = R.shadowMap ? R.shadowMap.autoUpdate : false;
-    try {
-      R.setClearColor(0x000000, 0);
-      R.autoClear = true;
-      if (R.shadowMap) R.shadowMap.autoUpdate = false;
-      for (let b = 0; b < BODIES.length; b++) {
-        const G = GPU.geos[b][NL - 1];
-        const geo = new THREE.InstancedBufferGeometry();
-        geo.setIndex(G.index); geo.setAttribute("position", G.position); geo.setAttribute("normal", G.normal);
-        geo.setAttribute("color", G.color); geo.setAttribute("aPart", G.aPart);
-        const iPos = new THREE.InstancedBufferAttribute(new Float32Array(4), 4), iAnim = new THREE.InstancedBufferAttribute(new Float32Array(4), 4);
-        geo.setAttribute("iPos", iPos); geo.setAttribute("iAnim", iAnim);
-        geo.setAttribute("iLook", new THREE.InstancedBufferAttribute(new Float32Array(4), 4));
-        geo.setAttribute("iLook2", new THREE.InstancedBufferAttribute(new Float32Array(4), 4));
-        geo.instanceCount = 1;
-        const mesh = new THREE.Mesh(geo, bm); mesh.frustumCulled = false;
-        scene.add(mesh);
-        const O = BAKE.bodies[b].out, kit = [];
-        if (O) {
-          const og = new THREE.InstancedBufferGeometry();
-          og.setAttribute("position", new THREE.BufferAttribute(O.position, 3)); og.setAttribute("aPart", new THREE.BufferAttribute(O.part, 2));
-          for (const k of ["iPos", "iAnim", "iLook", "iLook2"]) og.setAttribute(k, geo.attributes[k]);
-          og.instanceCount = 1;
-          for (const m of om) { const q = new THREE.Mesh(og, m); q.frustumCulled = false; q.renderOrder = 1; scene.add(q); kit.push(q); }
-        }
-        for (let c = 0; c < CLIPS.length; c++) {
-          const C = CLIPS[c];
-          if (C.impOf) continue;              // shares another clip's frames
-          for (let f = 0; f < C.imp; f++) {
-            const row = C.imp0 + f;
-            // the impostor's frame f samples the VAT clip evenly
-            iAnim.array[0] = b * ROWS + C.row0 + (C.once ? Math.round(f * (C.n - 1) / Math.max(1, C.imp - 1)) : Math.floor(f * C.n / C.imp)); iAnim.array[1] = 1; iAnim.array[2] = 0; iAnim.array[3] = 0;
-            iAnim.needsUpdate = true;
-            for (let a = 0; a < ANG; a++) {
-              const th = a * TAU / ANG;
-              cam.position.set(Math.sin(th) * 6, 0, Math.cos(th) * 6); cam.up.set(0, 1, 0); cam.lookAt(0, 0, 0);
-              cam.updateMatrixWorld(true);
-              const x = (b * ANG + a) * CW, y = row * CH;
-              rt.viewport.set(x, y, CW, CH); rt.scissor.set(x, y, CW, CH); rt.scissorTest = true;
-              R.setRenderTarget(rt);
-              R.render(scene, cam);
-            }
-          }
-        }
-        scene.remove(mesh); geo.dispose(); for (const q of kit) { scene.remove(q); q.geometry.dispose(); }
-      }
-    } catch (e) {
-      GPU.why = "atlas: " + (e && e.message);
-      try { R.setRenderTarget(prevRT); } catch (e2) {}
-      rt.dispose(); bm.dispose(); for (const m of om) m.dispose();
-      return false;
-    } finally {
-      R.setRenderTarget(prevRT);
-      R.setClearColor(prevClear, prevAlpha); R.autoClear = prevAuto;
-      if (R.shadowMap) R.shadowMap.autoUpdate = prevShadow;
-    }
-    bm.dispose(); for (const m of om) m.dispose();
-    if (DEVICE === "phone" && typeof R.readRenderTargetPixels === "function") {
-      try {
-        const px = new Uint8Array(AW * AH * 4);
-        R.readRenderTargetPixels(rt, 0, 0, AW, AH, px);
-        const tex = new THREE.DataTexture(px, AW, AH, THREE.RGBAFormat);
-        tex.minFilter = THREE.NearestFilter; tex.magFilter = THREE.NearestFilter;
-        tex.generateMipmaps = false; tex.needsUpdate = true;
-        if (CBZ.freeDataAfterUpload) CBZ.freeDataAfterUpload(tex);
-        rt.dispose();
-        GPU.atlas = { texture: tex, width: AW, height: AH, dispose: function () { tex.dispose(); } };
-        U.uAtlas.value = tex;
-        return true;
-      } catch (e2) {}
-    }
-    GPU.atlas = rt;
-    U.uAtlas.value = rt.texture;
     return true;
   }
 
@@ -913,7 +832,7 @@
      people fourteen to twenty metres off forty-eight had a head that showed (counted from the microphone at the Mansion's
      gate). They come nearest first (the counting sort); a ring of angles keeps, for every tenth of a degree or two, how high
      the heads and shoulders before it reach. Whose own head stays under that along four fifths of its width is behind them.
-     Of whom only the upper half shows only that is drawn (thinned puts it first).
+     Of whom only the upper half shows only that is drawn (thinned puts it first); who is behind the heads is the mid body.
      From a balcony nobody is: the farther head stands higher in the picture. Standing people only, and only as cover for
      one another; who is a whole rig is not in here and hides nobody. */
   const STANDS = { idle: 1, walk: 1, cheer: 1, fist: 1, sign: 1, signWalk: 1, flag: 1, flagWalk: 1, film: 1, bullhorn: 1, talk: 1, talkWalk: 1, phone: 1, phoneWalk: 1, smoke: 1, waitEasy: 1, waitPocket: 1, waitPockets: 1, waitFolded: 1, waitHip: 1, waitFront: 1, waitBack: 1, rifleIdle: 1, rifleWalk: 1, patrolWalk: 1 };
@@ -930,7 +849,7 @@
     };
   }
 
-  /* NOBODY CHANGES FORM AT ONCE. The four forms (near, near on a light body, thin, picture) and his own body stand for one
+  /* NOBODY CHANGES FORM AT ONCE. The five forms (near, light, thin, mid, tiny) and his own body stand for one
      another by his distance, and each exchange was done in one frame, a man of forty-four to three hundred pixels. Whoever
      feeds a layer says who each one is (add's last two: key, a small whole number that stays his, and how): then the form he
      leaves is drawn FADE_T longer and the new one comes in through it, pixel for pixel in the game's one dither, and the card
@@ -954,14 +873,30 @@
     if (base.color) g.setAttribute("color", base.color);
     if (base.aPart) g.setAttribute("aPart", base.aPart);
     const A = {};
-    for (const k of ["iPos", "iAnim", "iLook", "iLook2", "iVel"]) {
+    for (const k of KEEP) {
       const at = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
       at.setUsage(THREE.DynamicDrawUsage);
       g.setAttribute(k, at); A[k] = at;
     }
-    { const at = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1); at.setUsage(THREE.DynamicDrawUsage); g.setAttribute("iFade", at); A.iFade = at; }
+    { const at = new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2); at.setUsage(THREE.DynamicDrawUsage); g.setAttribute("iFade", at); A.iFade = at; }
     g.instanceCount = 0;
-    return { geo: g, A: A, cap: cap, n: 0 };
+    return { geo: g, A: A, cap: cap, n: 0, max: cap, base: base };
+  }
+  const KEEP = ["iPos", "iAnim", "iPrev", "iLook", "iLook2", "iVel"];
+  /* ROOM FOR AS MANY AS THERE ARE, and no more: the last two bodies take everybody who is left over, a hundred or sixteen
+     thousand. Twice the room when it is full (what is in the old one goes over), never past max. */
+  function letGo(g, base) { for (const k in base) if (g.attributes[k]) g.deleteAttribute(k); g.setIndex(null); g.dispose(); }      // (the corners are everybody's: only his own go)
+  function roomier(M) {
+    const P = M.P; if (P.cap >= P.max) return false;
+    const N = P.mk(Math.min(P.max, P.cap * 2)); for (const k in P.A) N.A[k].array.set(P.A[k].array);
+    N.geo.boundingBox = P.geo.boundingBox; N.geo.boundingSphere = P.geo.boundingSphere; N.geo.drawRange = P.geo.drawRange;
+    letGo(P.geo, P.base); M.mesh.geometry = P.geo = N.geo; P.A = N.A; P.cap = N.cap; return true;
+  }
+  // the soft dark under them: where, how wide, how long
+  function blobGeo(cap) {
+    const g = new THREE.InstancedBufferGeometry(), Q = GPU.quad, A = {}; g.setIndex(Q.index); for (const k of ["position", "normal", "uv"]) g.setAttribute(k, Q[k]);
+    for (const k of [["iPos", 4], ["iVel", 4], ["iSize", 2]]) { const at = new THREE.InstancedBufferAttribute(new Float32Array(cap * k[1]), k[1]); at.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k[0], at); A[k[0]] = at; }
+    g.instanceCount = 0; return { geo: g, A: A, cap: cap, n: 0, base: Q };
   }
   /* WHERE A LAYER REALLY IS. Every body is placed by the vertex shader, so the
      geometry's own bounds are ONE prototype body at the layer's origin. Any
@@ -981,32 +916,38 @@
     const cap = Math.max(1, opts.cap | 0 || 256);
     const sx = new Float32Array(cap), sy = new Float32Array(cap), sz = new Float32Array(cap), syaw = new Float32Array(cap);
     const slook = new Int32Array(cap), sclip = new Uint8Array(cap), sph = new Float32Array(cap), srate = new Float32Array(cap), sscale = new Float32Array(cap);
-    const svx = new Float32Array(cap), svz = new Float32Array(cap), sturn = new Float32Array(cap), sgear = new Float32Array(cap);
+    const svx = new Float32Array(cap), svz = new Float32Array(cap), sturn = new Float32Array(cap), sgear = new Float32Array(cap), sgirth = new Float32Array(cap);
     const skey = new Int32Array(cap), show = new Uint8Array(cap);
+    /* NOBODY JUMPS FROM ONE POSE INTO ANOTHER. What he does (a clip, where he is in it, how fast) is told anew at every cut, and
+       a new clip was a new pose in one frame: feet together to a stride, arms down to arms up, upright to lying. By his key
+       it is known what he did till now, and the card goes over from the one to the other in a quarter of a second. */
+    let pClip = null, pPh = null, pRt = null, qClip = null, qPh = null, qRt = null, qT = null;
     // by key: the form he is drawn in, the one he leaves, since when, in which cut he was last here, over his body or not
     let KN = 0, kL = null, kO = null, kT = null, kC = null, kV = null, cutN = 1;
     function room(k) {
       const N = Math.max(256, KN * 2, k + 64), g = function (A, a) { if (a) A.set(a); return A; };
-      kL = g(new Uint8Array(N), kL); kO = g(new Uint8Array(N), kO); kT = g(new Float32Array(N), kT); kC = g(new Uint32Array(N), kC); kV = g(new Uint8Array(N), kV); KN = N;
+      kL = g(new Uint8Array(N), kL); kO = g(new Uint8Array(N), kO); kT = g(new Float32Array(N), kT); kC = g(new Uint32Array(N), kC); kV = g(new Uint8Array(N), kV);
+      pClip = g(new Uint8Array(N), pClip); qClip = g(new Uint8Array(N), qClip); pPh = g(new Float32Array(N), pPh); qPh = g(new Float32Array(N), qPh); pRt = g(new Float32Array(N), pRt); qRt = g(new Float32Array(N), qRt); qT = g(new Float32Array(N).fill(-1e4, KN), qT); KN = N;
     }
     const sbin = new Uint16Array(cap), order = new Int32Array(cap), binCount = new Int32Array(NBIN + 1);
     // shown[i] = 1 when the last commit drew instance i (in range, in front,
     // inside a tier's cap): a caller hangs a held prop ONLY on a body that is
     // drawn, never a sign in the air where a body is not (crowdstore S.drawn)
     const shown = new Uint8Array(cap);
-    let n = 0, built = false, group = null, meshes = null, dead = false, busts = null;
+    let n = 0, built = false, group = null, meshes = null, dead = false, busts = null, shade = null, blob = null;
     const L = {
-      name: opts.name || "crowd", cap: cap, drawn: [0, 0, 0, 0], shown: shown,
+      name: opts.name || "crowd", cap: cap, drawn: [0, 0, 0, 0], forms: [0, 0, 0, 0, 0, 0], shown: shown,
       maxDraw: opts.maxDraw || 400,
       begin: function () { n = 0; },
       // scale: optional uniform size (1 = the real body); warlord's map zoom reads it
       // vx, vz: optional velocity (m/s) the GPU carries the body along until the next cut
+      // girth: how broad he is (1 = the baked body)
       // turn: optional rate (rad/s) it turns him at meanwhile; key, how: who he is, and is he here (NOBODY CHANGES FORM AT ONCE)
-      add: function (x, y, z, yaw, lk, clip, phase, rate, scale, vx, vz, gear, turn, key, how) {
+      add: function (x, y, z, yaw, lk, clip, phase, rate, scale, vx, vz, gear, turn, key, how, girth) {
         if (key >= KN) room(key);
         if (how === 2 && kC[key] !== cutN) { kL[key] = kO[key] = 0; kT[key] = -9; kC[key] = cutN + 1; return -1; }      // (nothing of him was drawn: it is noted that he is elsewhere)
         if (n >= cap) return -1;
-        skey[n] = key >= 0 ? key : -1; show[n] = how | 0;
+        skey[n] = key >= 0 ? key : -1; show[n] = how | 0; sgirth[n] = girth > 0 ? girth : 1;
         sgear[n] = gear || (HAT ? hatCode(lk | 0) : 0);
         sx[n] = x; sy[n] = y; sz[n] = z; syaw[n] = yaw; slook[n] = lk | 0;
         const C = typeof clip === "number" ? CLIPS[clip] : CLIP_IX[clip];
@@ -1018,22 +959,22 @@
       // is something of him still drawn here (he may have his own body already)?
       going: function (key) { const t = key < KN && kC[key] === cutN ? clockNow() - kT[key] : 9; return key < KN && kC[key] === cutN && (kL[key] > 0 || t > -0.01 && t < FADE_T + 0.1); },
       commit: commit,
-      clear: function () { cutN += 2; shown.fill(0, 0, Math.max(n, 1)); n = 0; if (meshes) for (let i = 0; i < meshes.length; i++) { meshes[i].P.n = 0; meshes[i].P.geo.instanceCount = 0; meshes[i].mesh.visible = false; } L.drawn = [0, 0, 0, 0]; },
+      clear: function () { cutN += 2; shown.fill(0, 0, Math.max(n, 1)); n = 0; if (meshes) for (let i = 0; i < meshes.length; i++) { meshes[i].P.n = 0; meshes[i].P.geo.instanceCount = 0; meshes[i].mesh.visible = false; } if (shade) for (const M of shade) M.P.n = 0; L.drawn = [0, 0, 0, 0]; },
       dispose: function () {
         dead = true;
-        if (group && group.parent) group.parent.remove(group);
-        if (meshes) for (let i = 0; i < meshes.length; i++) meshes[i].P.geo.dispose();
-        const k = LAYERS.indexOf(L); if (k >= 0) LAYERS.splice(k, 1);
+        off();
       },
       get root() { return group; },
     };
     L.retier = function () {
       if (!built || !group) return;
-      if (group.parent) group.parent.remove(group);
-      if (meshes) for (let i = 0; i < meshes.length; i++) meshes[i].P.geo.dispose();
-      const k = LAYERS.indexOf(L); if (k >= 0) LAYERS.splice(k, 1);
-      built = false; group = null; meshes = null;
+      off(); built = false; group = null; meshes = shade = blob = null;
     };
+    function off() {
+      if (group && group.parent) group.parent.remove(group);
+      for (const M of (meshes || []).concat(shade || [], blob ? [blob] : [])) letGo(M.P.geo, M.P.base);
+      const k = LAYERS.indexOf(L); if (k >= 0) LAYERS.splice(k, 1);
+    }
     function build() {
       if (built) return !!group;
       if (!initGPU()) return false;
@@ -1045,26 +986,33 @@
       meshes = [];
       // (a layer may ask for fewer of the dear ones: the thousands behind a crowd, city/crowd_rest.js)
       const c1 = Math.max(1, opts.near != null ? Math.min(TIER.cap1, opts.near) : TIER.cap1), c2 = Math.max(1, opts.mid != null ? Math.min(TIER.cap2, opts.mid) : TIER.cap2), caps = [Math.min(cap, c1), Math.min(cap, c1), Math.min(cap, c2)];
-      for (let b = 0; b < BODIES.length; b++) for (let l = 0; l < NL; l++) {
-        const P = instGeo(GPU.geos[b][l], caps[l] + SPARE);
+      const one = function (P, body, name) {
         const m = new THREE.Mesh(P.geo, GPU.mat);
-        m.frustumCulled = false; m.castShadow = false; m.receiveShadow = false; m.visible = false;
-        m.matrixAutoUpdate = false; m.userData.dynamic = true; m.name = "crowd-lod" + ["1", "1m", "2"][l] + "-" + BODIES[b].build;
-        group.add(m); meshes.push({ mesh: m, P: P, body: b, lod: l === 2 ? 2 : 1 });
+        m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true; m.visible = false;
+        m.matrixAutoUpdate = false; m.userData.dynamic = true; m.name = name;
+        group.add(m); return { mesh: m, P: P, body: body };
+      };
+      const more = function (base, first, max) { const mk = function (n) { return instGeo(base, n); }, P = mk(Math.min(first, max)); P.mk = mk; P.max = max; return P; };
+      for (let b = 0; b < BODIES.length; b++) for (let l = 0; l < NL; l++) {
+        const base = l > 2 && opts.kit ? GPU.kitted(b, l) : GPU.geos[b][l];
+        meshes.push(one(l > 2 ? more(base, 96, cap + 2 * SPARE) : instGeo(base, caps[l] + SPARE), b, "crowd-" + ["near", "light", "thin", "mid", "tiny"][l] + "-" + BODIES[b].build));
       }
       // the upper half of the thin man, from the same corners: the first part of his index
       busts = null;
-      if (GPU.geos.every(function (g) { return g[NL - 1].upper > 0; })) busts = BODIES.map(function (B, b) {
-        const g = GPU.geos[b][NL - 1], P = instGeo(g, caps[2] + SPARE), m = new THREE.Mesh(P.geo, GPU.mat); P.geo.setDrawRange(0, g.upper);
-        m.frustumCulled = false; m.castShadow = m.receiveShadow = false; m.visible = false; m.matrixAutoUpdate = false; m.userData.dynamic = true; m.userData.packAll = true; m.name = "crowd-lod2-upper-" + B.build; group.add(m);
-        const q = { mesh: m, P: P, body: b, lod: 2 }; meshes.push(q); return q;
+      if (GPU.geos.every(function (g) { return g[2].upper > 0; })) busts = BODIES.map(function (B, b) {
+        const g = GPU.geos[b][2], q = one(instGeo(g, caps[2] + SPARE), b, "crowd-thin-upper-" + B.build); q.P.geo.setDrawRange(0, g.upper); q.mesh.userData.packAll = true; meshes.push(q); return q;
       });
-      const PI = instGeo(GPU.quad, cap + 4 * SPARE); lim1 = caps[0]; lim2 = caps[2];
-      const mi = new THREE.Mesh(PI.geo, GPU.impMat);
-      mi.frustumCulled = false; mi.castShadow = false; mi.visible = false; mi.matrixAutoUpdate = false; mi.name = "crowd-lod3";
-      group.add(mi); meshes.push({ mesh: mi, P: PI, body: -1, lod: 3 });
+      lim1 = caps[0]; lim2 = caps[2];
+      /* who throws a shadow: in the pass of the sun alone (three draws a caster in both, so in the other there is nobody in it) */
+      shade = BODIES.map(function (B, b) {
+        const q = one(more(GPU.geos[b][SHADOW], 48, Math.min(cap, SHADE_MAX)), b, "crowd-shade-" + B.build), m = q.mesh; m.castShadow = true; m.receiveShadow = false; m.customDepthMaterial = GPU.depth; m.userData.packAll = true;
+        m.onBeforeShadow = function () { q.P.geo.instanceCount = q.P.n; }; m.onAfterShadow = function () { q.P.geo.instanceCount = 0; };
+        return q;
+      });
+      blob = null;
+      if (GPU.blob) { const P = blobGeo(Math.min(cap, BLOB_MAX)), m = new THREE.Mesh(P.geo, GPU.blob); m.frustumCulled = m.matrixAutoUpdate = m.visible = false; m.renderOrder = -6; m.userData.dynamic = m.userData.packAll = true; m.name = "crowd-ground"; group.add(m); blob = { mesh: m, P: P }; }
       _box.makeEmpty(); _sph.center.set(0, 0, 0); _sph.radius = -1;
-      setBounds(meshes, _box, _sph);
+      setBounds(meshes, _box, _sph); setBounds(shade, _box, _sph); if (blob) setBounds([blob], _box, _sph);
       parent.add(group);
       LAYERS.push(L);
       return true;
@@ -1072,18 +1020,28 @@
     const _v = new THREE.Vector3();
     const _box = new THREE.Box3(), _sph = new THREE.Sphere();
     let lim1 = 0, lim2 = 0;                                          // (how many near and thin ones; those who are just leaving a form stand in the spare places)
-    const SPARE = DEVICE === "phone" ? 12 : 40, own1 = BODIES.map(() => 0), own2 = BODIES.map(() => 0);
-    function put(P, i, row0, frames, body, fade) {
-      const k = P.n++, o = k * 4, A = P.A;
+    const SPARE = DEVICE === "phone" ? 12 : 40, SHADE_MAX = { phone: 220, tablet: 500 }[DEVICE] || 1400, BLOB_MAX = { phone: 400, tablet: 700 }[DEVICE] || 1600, own1 = BODIES.map(() => 0), own2 = BODIES.map(() => 0);
+    function put(M, i, body, fade) {
+      const P = M.P; if (P.n >= P.cap && !(P.mk && roomier(M))) return;
+      const k = P.n++, o = k * 4, A = P.A, Cl = CLIPS[sclip[i]], key = skey[i];
       const lk = LOOKS[slook[i]] || LOOKS[0];
       A.iPos.array[o] = sx[i]; A.iPos.array[o + 1] = sy[i]; A.iPos.array[o + 2] = sz[i]; A.iPos.array[o + 3] = Math.atan2(Math.sin(syaw[i]), Math.cos(syaw[i])) + (sturn[i] ? 16 * Math.round(sturn[i] * 10) : 0);
-      A.iAnim.array[o] = row0; A.iAnim.array[o + 1] = frames; A.iAnim.array[o + 2] = sph[i]; A.iAnim.array[o + 3] = srate[i];
+      A.iAnim.array[o] = body * ROWS + Cl.row0; A.iAnim.array[o + 1] = Cl.once ? -Cl.n : Cl.n; A.iAnim.array[o + 2] = sph[i]; A.iAnim.array[o + 3] = srate[i];
+      let since = -1e4;
+      if (key >= 0 && cutT - qT[key] < BLEND_T + 0.15 && cutT >= qT[key]) { const Q = CLIPS[qClip[key]]; since = qT[key]; A.iPrev.array[o] = body * ROWS + Q.row0; A.iPrev.array[o + 1] = Q.once ? -Q.n : Q.n; A.iPrev.array[o + 2] = qPh[key]; A.iPrev.array[o + 3] = qRt[key]; }
       const ix = lk.ix;
       A.iLook.array[o] = ix[0]; A.iLook.array[o + 1] = ix[1]; A.iLook.array[o + 2] = ix[2]; A.iLook.array[o + 3] = ix[3];
-      A.iLook2.array[o] = ix[4]; A.iLook2.array[o + 1] = ix[5]; A.iLook2.array[o + 2] = body; A.iLook2.array[o + 3] = sscale[i];
-      A.iVel.array[o] = svx[i]; A.iVel.array[o + 1] = svz[i]; A.iVel.array[o + 2] = cutT; A.iVel.array[o + 3] = sgear[i]; A.iFade.array[k] = fade;
+      A.iLook2.array[o] = ix[4]; A.iLook2.array[o + 1] = ix[5]; A.iLook2.array[o + 2] = sgirth[i]; A.iLook2.array[o + 3] = sscale[i];
+      A.iVel.array[o] = svx[i]; A.iVel.array[o + 1] = svz[i]; A.iVel.array[o + 2] = cutT; A.iVel.array[o + 3] = sgear[i]; A.iFade.array[k * 2] = fade; A.iFade.array[k * 2 + 1] = since;
+    }
+    const LIES = { down: 1, crawl: 1, proneCrawl: 1, rifleProne: 1 };
+    function ground(i, Cl) {
+      const P = blob.P; if (P.n >= P.cap) return; const k = P.n++, o = k * 4, A = P.A, s = sscale[i], lies = LIES[Cl.id] === 1 || Cl.lies && (srate[i] ? 0 : sph[i] > 0.6);
+      A.iPos.array[o] = sx[i]; A.iPos.array[o + 1] = sy[i]; A.iPos.array[o + 2] = sz[i]; A.iPos.array[o + 3] = Math.atan2(Math.sin(syaw[i]), Math.cos(syaw[i])); A.iVel.array[o] = svx[i]; A.iVel.array[o + 1] = svz[i]; A.iVel.array[o + 2] = cutT; A.iVel.array[o + 3] = 0;
+      A.iSize.array[k * 2] = 0.86 * s; A.iSize.array[k * 2 + 1] = (lies ? 1.95 : 0.86) * s;
     }
     let cutT = 0;
+    function send(M) { const P = M.P; M.mesh.visible = P.n > 0; if (P.n) for (const a in P.A) { const at = P.A[a]; at.needsUpdate = true; at.clearUpdateRanges(); at.addUpdateRange(0, P.n * at.itemSize); } }
     // cam: optional THREE camera or {x,y,z, fx,fz} in WORLD space; defaults to CBZ.camera
     function commit(cam) {
       shown.fill(0, 0, n);
@@ -1130,18 +1088,18 @@
       for (let b = 0; b <= NBIN; b++) { const c = binCount[b]; binCount[b] = acc; acc += c; }
       for (let i = 0; i < n; i++) { const b = sbin[i]; if (b !== 65535) order[binCount[b]++] = i; }
       for (let k = 0; k < meshes.length; k++) meshes[k].P.n = 0;
-      const imp = bakeAtlas() ? meshes[meshes.length - 1].P : null;
+      for (const M of shade) M.P.n = 0; if (blob) blob.P.n = 0;
       // Zoom-compensated LOD thresholds: when looking through a sniper scope
       // (FOV < 50 deg), stretch d1/d2 by angular magnification so distant
-      // crowd targets stay full animated 3D meshes instead of impostor cards.
+      // crowd targets keep the better body.
       const zoomK = (C && C.fov > 0 && C.fov < 50) ? Math.min(3.5, 60 / C.fov) : 1.0;
-      const d0Lim = TIER.d0 * zoomK, d1Lim = TIER.d1 * zoomK, d2Lim = TIER.d2 * zoomK;
+      const d0Lim = TIER.d0 * zoomK, d1Lim = TIER.d1 * zoomK, tall = 0.866 * (CBZ.renderer && CBZ.renderer.domElement && CBZ.renderer.domElement.height || 1000) / Math.tan((C && C.fov > 0 ? C.fov : 60) * Math.PI / 360), d2Lim = Math.min(TIER.d2 * zoomK, tall / PX_MID), d3Lim = Math.min(TIER.d3 * zoomK, tall / PX_TINY);      // (tall / d: how many points of the screen he is)
+      // whose shadow is thrown: as far as a whole body's is (entities/pedinstance.js), about where the sun's own box is
+      const sun = CBZ.sun, inSun = !!(sun && sun.castShadow), aim = inSun && sun.target && sun.target.position, pr = CBZ.pedLOD && typeof CBZ.pedLOD.shadow === "number" ? CBZ.pedLOD.shadow : 40, sR = inSun && pr > 0 ? pr + 14 : 0; let ux = cx, uz = cz; if (aim) { _v.set(aim.x, 0, aim.z); if (par && par !== CBZ.scene) par.worldToLocal(_v); ux = _v.x; uz = _v.z; }
       let n1 = 0, n2 = 0, n3 = 0; own1.fill(0); own2.fill(0); cutN++;
-      // form f of him: 1 near, 2 near on a light body, 3 thin (up: its upper half), 4 the picture
-      const draw = function (i, f, up, body, Cl, fade) {
-        const P = f === 1 ? meshes[body * NL].P : f === 2 ? meshes[body * NL + 1].P : f === 3 ? (up && busts ? busts[body].P : meshes[body * NL + 2].P) : imp; if (!P || P.n >= P.cap) return;
-        if (f === 4) put(P, i, Cl.imp0, Cl.imp * (Cl.once && !Cl.impOf ? -1 : 1), body, fade); else put(P, i, body * ROWS + Cl.row0, Cl.n * (Cl.once ? -1 : 1), body, fade);
-      };
+      // form f of him: 1 near, 2 light, 3 thin (up: its upper half), 4 mid, 5 tiny
+      const draw = function (i, f, up, body, fade) { put(f === 3 && up && busts ? busts[body] : meshes[body * NL + f - 1], i, body, fade); };
+      const forms = L.forms; forms.fill(0);
       const veil = DEVICE !== "desktop" ? veilFor(cx, cy, cz) : null;
       let bx0 = Infinity, by0 = Infinity, bz0 = Infinity, bx1 = -Infinity, by1 = -Infinity, bz1 = -Infinity;
       for (let k = 0; k < m; k++) {
@@ -1153,17 +1111,21 @@
         const Cl = CLIPS[sclip[i]];
         const dx = sx[i] - cx, dz = sz[i] - cz, d = Math.sqrt(dx * dx + dz * dz);
         const key = skey[i], known = key >= 0 && kC[key] === cutN - 1, was = known ? kL[key] : 0;
+        if (key >= 0) {
+          if (known && pClip[key] !== Cl.index) { qClip[key] = pClip[key]; qPh[key] = pPh[key]; qRt[key] = pRt[key]; qT[key] = cutT; } else if (!known) qT[key] = -1e4;
+          pClip[key] = Cl.index; pPh[key] = sph[i]; pRt[key] = srate[i];
+        }
         let f = 0, up = false;
         if (show[i] === 2) f = 0;                                                    // (his own body is drawn)
         else {
           // (one allowance for both near ones; he keeps the better form a little farther than he got it)
-          // behind the heads before him: two triangles are enough for the bit of him one might see
-          const behind = veil && d < d2Lim && STANDS[Cl.id] === 1 ? veil(dx, dz, d, sy[i] - cy) : 0, near = was === 1 || was === 2;
-          if (behind === 1 && imp) f = 4;
+          // behind the heads before him: the mid body is enough for the bit of him one might see
+          const behind = veil && d < d2Lim * 1.6 && STANDS[Cl.id] === 1 ? veil(dx, dz, d, sy[i] - cy) : 0, near = was === 1 || was === 2;
+          if (behind === 1) f = 4;
           else if (d * (near ? 0.94 : 1) < d1Lim && own1[body] < lim1) { f = d * (was === 1 ? 0.92 : 1) < d0Lim ? 1 : 2; own1[body]++; }
           // (one allowance for the whole thin ones and the upper halves)
-          else if ((d * (near || was === 3 ? 0.95 : 1) < d2Lim || !imp || behind === 2 && busts) && own2[body] < lim2) { f = 3; up = behind === 2; own2[body]++; }
-          else if (imp) f = 4;
+          else if ((d * (near || was === 3 ? 0.95 : 1) < d2Lim || behind === 2 && busts && d < d2Lim * 1.6) && own2[body] < lim2) { f = 3; up = behind === 2; own2[body]++; }
+          else f = d * (was && was < 5 ? 0.95 : 1) < d3Lim ? 4 : 5;
         }
         let fade = 0;
         if (key >= 0) {
@@ -1171,17 +1133,19 @@
           else if (f !== was) { kO[key] = was; kL[key] = f; kT[key] = !was && show[i] !== 1 && show[i] !== 3 ? -9 : cutT; kV[key] = !f || !was ? 2 : 0; }
           kC[key] = cutN;
           const t = cutT - kT[key];
-          if (t > -0.01 && t < FADE_T + (kV[key] ? 0.4 : 0.1) || show[i] === 3 && kV[key]) { fade = 10000 * (1 + kV[key]) + kT[key]; if (kO[key]) draw(i, kO[key], up, body, Cl, fade + 10000); }
+          if (t > -0.01 && t < FADE_T + (kV[key] ? 0.4 : 0.1) || show[i] === 3 && kV[key]) { fade = 10000 * (1 + kV[key]) + kT[key]; if (kO[key]) draw(i, kO[key], up, body, fade + 10000); }
         }
         if (!f) continue;
-        draw(i, f, up, body, Cl, fade); if (f < 3) n1++; else if (f === 3) n2++; else n3++; shown[i] = 1;
+        draw(i, f, up, body, fade); forms[f]++; if (f < 3) n1++; else if (f === 3) n2++; else n3++; shown[i] = 1;
+        if (blob && d < BLOB_R) ground(i, Cl);
+        if (sR && (sx[i] - ux) * (sx[i] - ux) + (sz[i] - uz) * (sz[i] - uz) < sR * sR) put(shade[body], i, body, 0);
       }
       for (let k = 0; k < meshes.length; k++) {
         const M = meshes[k], P = M.P;
-        P.geo.instanceCount = P.n;
-        M.mesh.visible = P.n > 0;
-        if (P.n) for (const a in P.A) { const at = P.A[a]; at.needsUpdate = true; at.clearUpdateRanges(); at.addUpdateRange(0, P.n * at.itemSize); }
+        P.geo.instanceCount = P.n; send(M);
       }
+      for (const M of shade) { M.P.geo.instanceCount = 0; send(M); }
+      if (blob) { blob.P.geo.instanceCount = blob.P.n; send(blob); if (GPU.soft) GPU.blob.opacity = GPU.soft.opacity; if (CBZ.blobCast) CBZ.blobCast(GPU.U.uCast.value); }
       L.drawn = [0, n1, n2, n3];
       // the extent of the people drawn (plus a body, plus the walk the GPU
       // carries them on between cuts), in the layer's own space
@@ -1189,7 +1153,7 @@
         _box.min.set(bx0 - 1.5, by0 - 0.5, bz0 - 1.5); _box.max.set(bx1 + 1.5, by1 + 2.6, bz1 + 1.5);
         _box.getBoundingSphere(_sph);
       } else { _box.makeEmpty(); _sph.center.set(0, 0, 0); _sph.radius = -1; }
-      setBounds(meshes, _box, _sph);
+      setBounds(meshes, _box, _sph); setBounds(shade, _box, _sph); if (blob) setBounds([blob], _box, _sph);
       return m;
     }
     return L;
@@ -1231,14 +1195,36 @@
     return true;
   }
 
-  CBZ.crowdImpostorDist = function (cam) {
-    const C = cam && cam.isCamera ? cam : CBZ.camera;
-    const zoomK = (C && C.fov > 0 && C.fov < 50) ? Math.min(3.5, 60 / C.fov) : 1.0;
-    return TIER.d2 * zoomK;
-  };
+  /* THEY FALL, LIE DOWN AND GET UP AGAIN. Whoever was struck was upright in one picture and lay flat in the next, and a bomb
+     laid a street of people down at once like a carpet. These are the rig's own falls and get-ups (entities/meleeposes.js), each
+     a clip that is played once and stays on its last picture: who lies there lies as he fell. `thrown`: off his feet, metres up
+     (u: how high), and down on his back or face; where he goes is his velocity's business. `hit`: he throws himself down, arms
+     before him, and is up again with rise*. kneel: down on his knees (hurt, or by somebody who is), and stays there. */
+  const FALLS = [
+    { id: "fallBack", v: "back", n: 18, T: 1.0 }, { id: "fallFace", v: "face", n: 18, T: 1.05 },
+    { id: "thrownBack", v: "back", n: 22, T: 1.35, up: 1.0 }, { id: "thrownFace", v: "face", n: 22, T: 1.3, up: 0.75 },
+    { id: "hit", v: "face", n: 14, T: 0.7, awake: true }, { id: "kneel", v: "kneel", n: 10, T: 0.7, awake: true },
+    { id: "riseBack", v: "back", n: 20, T: 1.7, rise: true }, { id: "riseFace", v: "face", n: 20, T: 1.5, rise: true },
+  ];
+  FALLS.forEach(function (F) {
+    addClip({ id: F.id, n: F.n, period: F.T, once: true, pose: function (ch, t) {
+      const M = CBZ.meleePoses; if (!M || !M.startFall) { ch.group.rotation.x = (F.v === "face" ? 1 : -1) * Math.PI / 2 * (F.rise ? 1 - t : t); ch.group.position.y = 0.13; return; }
+      const L = M.fallTimes(F.v, "", 1), len = (F.rise ? L.getup : L.fall) * 1.02;
+      if (t <= 0) {
+        M.startFall(ch, { variant: F.v, side: 1, ko: !F.awake && !F.rise, hold: true, seed: 2.1 });
+        if (F.rise) { for (let i = 0; i < 90; i++) CBZ.animChar(ch, 0, L.fall * 1.1 / 90); M.getUp(ch); }
+        CBZ.animChar(ch, 0, 1e-4); return;
+      }
+      // (thrown: he is in the shape of one who lies by the time he comes down, and then there is only the floor)
+      const u = Math.min(1, t / 0.6), g = F.up ? Math.pow(u, 0.6) : t, was = F._at || 0, h = Math.max(0, g - was) * len; F._at = t >= 1 ? 0 : g;
+      for (let i = 0; i < 4 && h > 0; i++) CBZ.animChar(ch, 0, h / 4);
+      if (F.up) ch.group.rotation.x = (F.v === "back" ? -0.75 : 0.6) * Math.sin(Math.PI * u) * (1 - u * 0.5);
+      ch.group.position.y = F.up ? F.up * 4 * u * (1 - u) + (t > 0.6 ? 0.09 * Math.sin(Math.min(1, (t - 0.6) / 0.16) * Math.PI) : 0) : F.v === "back" && !F.rise ? 0.035 * Math.sin(Math.PI * t) : 0;
+      if (t >= 1) ch.fall = null;
+    } });
+  });
   CBZ.crowdGPU = {
     ok: function () { return initGPU(); },
-    atlas: function () { return initGPU() && bakeAtlas(); },       // (the far crowd's picture: once, for who has time)
     bake: bake,
     addClip: addClip,
     layout: layout,
@@ -1259,20 +1245,21 @@
     // its meshes at the new caps on its next commit
     setTier: function (o) {
       let ch = false;
-      for (const k of ["d0", "d1", "d2", "cap1", "cap2"]) if (o && o[k] != null && TIER[k] !== +o[k]) { TIER[k] = +o[k]; ch = true; }
+      for (const k of ["d0", "d1", "d2", "d3", "cap1", "cap2"]) if (o && o[k] != null && TIER[k] !== +o[k]) { TIER[k] = +o[k]; ch = true; }
       if (ch) LAYERS.slice().forEach(function (L) { if (L.retier) L.retier(); });
       return Object.assign({}, TIER);
     },
-    linger: linger,
+    linger: linger, _pal: function () { return palHex.slice(); },
     gear: function (fn) { if (typeof fn === "function" && GEAR.indexOf(fn) < 0) GEAR.push(fn); return !BAKE; },
     // Stick City: fn(lookRecord) -> {k, color} picks each look's baked hat class
     hats: function (fn) { HAT = typeof fn === "function" ? fn : null; for (let i = 0; i < LOOKS.length; i++) LOOKS[i]._hat = null; },
     // what one person wears, for layer.add's last argument
     gearCode: function (o) {
       if (!o) return 0;
-      // (cap, brim: a hat of the colour `hat`; slung, held: a long gun. Seen on the far picture only)
+      // (hatKind: 1 a cap, 2 a knitted one, of the colour `hat`, on every body)
+      // (cap, brim: a hat of the colour `hat`; slung, held: a long gun. Seen on the last two bodies of a layer with `kit`)
       return (o.helmet != null ? 1 : 0) + (o.rifle ? 2 : 0) + (o.kit ? 4 : 0) + (o.rifle && o.rifle2 ? 8 : 0) +
-        (o.cap ? 16 : 0) + (o.brim ? 32 : 0) + (o.slung ? 64 : 0) + (o.held ? 128 : 0) +
+        (o.hatKind ? 65536 * o.hatKind : 0) + (o.cap ? 16 : 0) + (o.brim ? 32 : 0) + (o.slung ? 64 : 0) + (o.held ? 128 : 0) +
         (o.helmet != null ? 256 * palIndex(o.helmet) : o.hat != null ? 256 * palIndex(o.hat) : 0);
     },
     // the GPU clock (s) the shaders animate on: a caller that hands a moving
@@ -1283,8 +1270,8 @@
       for (let i = 0; i < LAYERS.length; i++) for (let k = 1; k < 4; k++) drawn[k] += LAYERS[i].drawn[k];
       return {
         ok: GPU.ok, why: GPU.why || BAKE_WHY, layers: LAYERS.length, looks: LOOKS.length, palette: palHex.length, gear: GEAR.length,
-        bakeMs: BAKE ? BAKE.ms : null, atlas: !!GPU.atlas, layout: layout(),
-        verts: BAKE ? BAKE.bodies.map(function (b) { return [b.lod[0].verts, b.lod[NL - 1].verts, b.lod[1].verts]; }) : null,
+        bakeMs: BAKE ? BAKE.ms : null, forms: LAYERS.reduce(function (a, L) { return a.map(function (n, k) { return n + (L.forms[k + 1] || 0); }); }, [0, 0, 0, 0, 0]), layout: layout(),
+        verts: BAKE ? BAKE.bodies.map(function (b) { return b.lod.map(function (l) { return l.verts; }); }) : null,
         lod1: drawn[1], lod2: drawn[2], lod3: drawn[3],
       };
     },

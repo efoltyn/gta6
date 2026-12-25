@@ -118,6 +118,12 @@
     ch._ikPose = ch.pose || ch._ikPose || "grip";
     return r != null;
   }
+  // bent forward over legs that go on walking (crowdWeight is for who stands)
+  function crowdLean(ch, dt, lean, nod) {
+    if (!ch || !ch.body) return;
+    ch.lean = damp(ch.lean || 0, lean, 12, dt); ch.body.rotation.x = ch.lean; if (ch.neck) ch.neck.rotation.x = damp(ch.neck.rotation.x || 0, nod, 14, dt);
+    if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch);
+  }
   // shoulder x / y (twist) / z and the elbow, both arms mirrored, damped
   function armsTo(ch, dt, r, lx, ly, lz, le, rx, ry, rz, re) {
     const J = ch.low || {};
@@ -190,7 +196,7 @@
   // animChar uses: ch.parts.{la,ra} (upper-arm pivots) + ch.low.{la,ra}
   // (elbow joints). Rates sit at/above animChar's arm rate (~14) so the pose
   // dominates the frame it owns.
-  const TAU_COVER = (Math.PI * 2) / 4.0;  // one breath per crowdgpu bake loop (4 s)
+  const TAU_PUSH = Math.PI * 2 / 1.7, TAU_COVER = (Math.PI * 2) / 4.0;  // one breath per crowdgpu bake loop (4 s)
   const DANCE_P = 0.9375;                 // 2 beats at 128 BPM so left/right sway wraps cleanly
   const TAU_DANCE = (Math.PI * 2) / DANCE_P;
   const POSES = {
@@ -476,6 +482,28 @@
         -0.62 + sw * 0.08, -1.02 + beat * 0.42);
       crowdWeight(ch, dt, -0.042 * beat, sw * 0.075, 0.06 + beat * 0.035, sw * 0.11, 0.07 + beat * 0.08);
     },
+    /* IN A CROWD (city/mob.js; baked into entities/crowdgpu.js): leaning into the backs before him, both hands on them, the
+       weight coming and going; the forearm over nose and mouth in the gas, the head down; two hands under somebody's arms. */
+    pubPush(ch, dt) {
+      ch._pubT = (ch._pubT || 0) + dt;
+      const w = Math.sin(ch._pubT * TAU_PUSH + (ch._pubPh || 0)), k = 0.5 + 0.5 * w;
+      crowdArms(ch, dt, -1.42 - 0.1 * k, 0.16, -1.36 - 0.12 * k, -0.18, -0.75 + 0.42 * k, -0.62 + 0.36 * k);
+      crowdWeight(ch, dt, -0.035 - 0.02 * k, 0.03 * w, 0.2 + 0.1 * k, 0.09 * w, 0.12);
+    },
+    pubCough(ch, dt, speed) {
+      ch._pubT = (ch._pubT || 0) + dt;
+      const h = Math.max(0, Math.sin(ch._pubT * 7 + (ch._pubPh || 0)));
+      armsTo(ch, dt, 12, -0.35, 0, 0.1, -0.7, -1.5 - 0.05 * h, 0.3, 0.5, -1.95);
+      if (speed > 0.2) crowdLean(ch, dt, 0.22 + 0.08 * h, 0.3 + 0.12 * h); else crowdWeight(ch, dt, -0.03 - 0.02 * h, 0, 0.2 + 0.1 * h, 0, 0.3 + 0.12 * h);
+    },
+    pubDrag(ch, dt, speed) {
+      crowdArms(ch, dt, -0.95, 0.1, -0.95, -0.1, -0.25, -0.25);
+      if (speed > 0.2) crowdLean(ch, dt, 0.7, -0.2); else crowdWeight(ch, dt, -0.12, 0, 0.62, 0, -0.1);
+    },
+    pubDuck(ch, dt, speed) {
+      armsTo(ch, dt, 14, -2.3, 0.2, -0.8, -1.3, -2.3, -0.2, 0.8, -1.3);
+      if (speed > 0.2) crowdLean(ch, dt, 0.5, 0.15); else crowdWeight(ch, dt, -0.08, 0, 0.46, 0, 0.2);
+    },
     // explicit neutral (defensive no-op; setCharPose maps "stand" -> null so the
     // idle gait owns the arms instead of freezing them here).
     stand(ch, dt) {},
@@ -483,6 +511,7 @@
   POSES.coverHead.crouch = true;         // the legs fold under him (character.js reads it)
   POSES.coverHead.twist = true;          // owns shoulder twist (held level at 0)
   POSES.smoke.twist = true;
+  POSES.pubCough.twist = POSES.pubDuck.twist = true;
   POSES.foldarms.twist = true;           // owns shoulder twist (animChar leaves rotation.y to it)
   POSES.pubPlacard.twist = true;
   POSES.ears.carry = true;

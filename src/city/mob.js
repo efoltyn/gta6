@@ -84,8 +84,8 @@
                cityBrain.perform. Everyone past the rig ring is THE SAME HUMAN,
                drawn by entities/crowdgpu.js: the CBZ.human mesh GPU-instanced
                with its walk / run / chant / cheer / placard / flag baked into
-               a bone texture (LOD1 the rig's mid tier, LOD2 its far tier,
-               LOD3 impostors rendered from it), in the colours its full rig is
+               a bone texture (five bodies, finer to coarser, all in the
+               round), in the colours and the hat its full rig is
                painted with on promotion and in step with its gait phase. Only
                the props (shields, boards, sticks, flags) are boxes, as boxes.
      STORE     every agent is a ROW of entities/crowdstore.js (CBZ.crowds):
@@ -100,7 +100,7 @@
                200 m, every 8th past it) and a body standing at its slot
                past 30 m sleeps on the slowest band. The store re-cuts the
                drawing ten times a second and the GPU walks everyone between
-               cuts. 5 crowd draw calls (2 bodies x 2 mesh LODs + 1 impostor)
+               cuts. Up to 13 crowd draw calls (2 bodies x 5 tiers, shadows, ground)
                plus the props, for the whole crowd. A mob over 300 m from the
                player keeps moving (the march still reaches the Capitol) but
                skips the contact solve.
@@ -142,7 +142,7 @@
   // near = the plain ring round the player. Everyone else is the instanced
   // copy of the same person (crowdgpu).
   // (owner 2026-10-22: "it could be a much, much, much bigger crowd": a held
-  // knot past 30 m sleeps on the slowest band and is drawn as impostors, so
+  // knot past 30 m sleeps on the slowest band and is drawn by its coarse bodies, so
   // the head count is mostly typed-array rows the step barely touches)
   const BUDGETS = {
     desktop: { agents: 16000, rigs: 72, cops: 14, draw: 340, near: 32, per: 8 },
@@ -169,7 +169,7 @@
   const COOL = 0.0025, JOLT_FADE = 0.0016;     // anger lost a second when there is less to be angry about; a provocation forgotten a second
   // gait phase per metre (rad/m), replaced by the real rig's measured stride
   // once the crowd is baked (crowdgpu clip radPerM)
-  const GAIT = { walk: 4.4, run: 2.3, read: false };
+  const GAIT = { walk: 4.4, run: 2.3, cough: 3.6, read: false };
 
   // ---------------------------------------------------------------- helpers
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
@@ -255,6 +255,7 @@
   const atrait = new Uint8Array(CAP);
   const acu = new Float32Array(CAP), acb = new Float32Array(CAP).fill(-1);      // in a fight of two crowds: how far along the front he is, how far behind it (-1: not in it)
   const agone = new Uint8Array(CAP);                                  // he has had enough and is on his way home (scare)
+  const ahat = new Uint8Array(CAP), ahatc = new Int32Array(CAP);      // what is on his head (0 nothing, 1 a cap, 2 a knitted one), its colour
   const TR_BRAVE = 1, TR_MOVER = 2, TR_EDGE = 4, TR_FILM = 8;
   const ROLE = { plain: 0, leader: 1, flag: 2, sign: 3, fist: 4, thrower: 5, climber: 6, fighter: 7, officer: 8, torch: 9 };
   // a thing in his hand that he drops, never puts away
@@ -330,7 +331,15 @@
   // ---------------------------------------------------------------- dress
   const SKINS = [0xf1c9a5, 0xe0a878, 0xc68642, 0x8d5524, 0xeec09a, 0xa66a3c, 0x6b4226];
   const HAIRS = [0x2a1d16, 0x3a2a1f, 0x5c4430, 0x86694a, 0x1a1a1a, 0xa8a196, 0x6b3f28];
-  const PANTS = [0x2a3446, 0x3b3f47, 0x1f2226, 0x4a4036, 0x5a6270, 0x2d3a52];
+  const PANTS = [0x2a3446, 0x3b3f47, 0x1f2226, 0x4a4036, 0x5a6270, 0x2d3a52, 0x334463, 0x6d6654, 0x23262c, 0x3a4a63, 0x514a42, 0x1b1d22];
+  /* WHAT PEOPLE REALLY HAVE ON IN THE STREET: dark and washed out, grey, navy, black, olive, brown, now and then something
+     light, seldom a colour. Eight plain ones with a pure red, a blue and a mustard among them made a crowd of toys. */
+  const TOPS = [0x23272e, 0x2c3340, 0x1a1c20, 0x3a4048, 0x4a4f57, 0x2f3b52, 0x263043, 0x43505e, 0x5b6068, 0x737a80, 0x8b8f90, 0x3d4436, 0x4c5140, 0x5a4a3c, 0x6b5b49, 0x3b2f2a, 0x55332f, 0x4b2430, 0x2a3d39, 0x34505a, 0x6f7f8c, 0x9a978d, 0xb9b4a6, 0xd6d2c6, 0xe4e2da, 0x5d6b7a, 0x47394b, 0x7a4a3a, 0x8a6f3d, 0x2b4a6b, 0x7d8a72, 0xa58d74];
+  const CAPS = [0x1c2130, 0x15171a, 0x2f3440, 0x5a1f22, 0x4a5038, 0x6b6456, 0xc9c5b8, 0x23384f];
+  function washed(hex, k, dark) {                       // a colour that has been worn: toward its own grey by k, and darker
+    let r = hex >> 16 & 255, g = hex >> 8 & 255, b = hex & 255; const y = r * 0.3 + g * 0.59 + b * 0.11;
+    r = (r + (y - r) * k) * dark; g = (g + (y - g) * k) * dark; b = (b + (y - b) * k) * dark; return (r & 255) << 16 | (g & 255) << 8 | b & 255;
+  }
   const PARTY = { red: 0xb3262c, blue: 0x1f4fa8, gold: 0xd4a531, green: 0x2e7d4f, black: 0x1a1a1a, white: 0xe8e6e0 };
   function hexOf(c, fb) {
     if (typeof c === "number" && isFinite(c)) return c | 0;
@@ -354,16 +363,20 @@
     ahair[i] = HAIRS[(h01(k, mob.seed, 13) * HAIRS.length) | 0];
     apants[i] = PANTS[(h01(k, mob.seed, 14) * PANTS.length) | 0];
     const w = h01(k, mob.seed, 15);
-    const plain = [0x2c3e5c, 0x444a52, 0x8a939c, 0xe8e6e0, 0x33573b, 0x6e2b33, 0x23262b, 0xc9a23a];
-    ashirt[i] = w < (grp.shirt != null ? grp.shirt : 0.35) ? col : plain[(h01(k, mob.seed, 16) * plain.length) | 0];
+    // (their colour in three washes: nobody bought them all in one shop)
+    const v3 = (h01(k, mob.seed, 34) * 3) | 0, own = washed(col, [0.12, 0.3, 0.42][v3], [0.82, 0.62, 0.95][v3]);
+    ashirt[i] = w < (grp.shirt != null ? grp.shirt : 0.35) * 0.62 ? own : TOPS[(h01(k, mob.seed, 16) * TOPS.length) | 0];
     // the group's colour is worn, never dyed into the hair: a cap-share roll
     // that missed the shirt puts the colour on the shirt instead
-    if (ashirt[i] !== col && h01(k, mob.seed, 17) < (grp.cap != null ? grp.cap : 0.4) * 0.5) ashirt[i] = col;
+    // (and a hat: his group's colour or any; the same one on his whole body when he has one, makeRig)
+    const hr = h01(k, mob.seed, 35), hc = h01(k, mob.seed, 36); let hat = hr < 0.17 ? 1 : hr < 0.23 ? 2 : 0, hatHex = hc < (grp.cap != null ? grp.cap : 0.3) ? own : CAPS[(h01(k, mob.seed, 37) * CAPS.length) | 0];
     // those of the others who came for a fight wear black, and it is seen from a long way off
-    if (!mob.support && (arole[i] === ROLE.thrower || arole[i] === ROLE.fighter || arole[i] === ROLE.climber)) { ashirt[i] = 0x15161a; apants[i] = 0x1b1c21; }
+    if (!mob.support && (arole[i] === ROLE.thrower || arole[i] === ROLE.fighter || arole[i] === ROLE.climber)) { ashirt[i] = 0x15161a; apants[i] = 0x1b1c21; if (hr < 0.5) { hat = 2; hatHex = 0x121316; } }
     abody[i] = h01(k, mob.seed, 33) < 0.38 ? 1 : 0;
     ashoes[i] = h01(k, mob.seed, 18) < 0.3 ? 0xd8d8d8 : 0x2b2b2b;
     asleeve[i] = h01(k, mob.seed, 19) < 0.4 ? askin[i] : ashirt[i];
+    ahat[i] = hat; ahatc[i] = hatHex; const G2 = CBZ.crowdGPU; S.gear[i] = hat && G2 ? G2.gearCode({ hatKind: hat, hat: hatHex }) : 0;
+    S.scale[i] = (abody[i] ? 0.945 : 0.955) + 0.1 * h01(k, mob.seed, 38); S.girth[i] = 0.95 + 0.17 * Math.pow(h01(k, mob.seed, 39), 1.6);
     lookOf(i);
     S.aff[i] = mob.affIx && mob.affIx[gi] != null ? mob.affIx[gi] : 0;
     mob.groupCount[gi] = (mob.groupCount[gi] | 0) + 1;
@@ -373,7 +386,7 @@
     askin[i] = SKINS[(h01(i, 7, 21) * SKINS.length) | 0];
     if (kind === "army" || kind === "guard") { ashirt[i] = 0x4b5236; apants[i] = 0x434a31; ahair[i] = 0x3b4229; }
     else { ashirt[i] = 0x1b2436; apants[i] = 0x161c28; ahair[i] = 0x10141c; }
-    abody[i] = 0; ashoes[i] = 0x141414; asleeve[i] = ashirt[i];
+    ahat[i] = 0; S.gear[i] = 0; S.scale[i] = 0.97 + 0.06 * h01(i, 7, 38); S.girth[i] = 1.04; abody[i] = 0; ashoes[i] = 0x141414; asleeve[i] = ashirt[i];
     lookOf(i);
     S.aff[i] = ST.aff(kind === "police" ? { id: "police", name: "police officers", inst: "police" } : { id: "army", name: "soldiers", inst: "army" });
   }
@@ -485,6 +498,7 @@
       name: m.id, kind: m.kind, place: m.place, who: m.support ? "supporters" : "protesters", side: m.side,
       parent: arenaRoot(), mode: "city", cap: BUD.agents, maxDraw: m.rest ? Math.max(330, BUD.draw) : BUD.draw, own: true, cutDt: 0.1,
       onLife: onLife, promote: function (r, why) { return realize(r, why); }, onPanic: function (x, z, r) { if (!m.gone) alarmAt(m, x, z, r); },
+      knock: true,
       dodge: true,                       // a car coming: this file walks them out of its lane (S.dodgeT)
       beforeCut: function () { cutClips(m); },
       // a crowd forming nearer the player asks for rows (crowdstore make):
@@ -582,8 +596,8 @@
     const rl = h01(k, m.seed, 7);
     let role = ROLE.plain;
     if (k < m.nLead) role = ROLE.leader;
-    else if (rl < 0.17) role = ROLE.flag;
-    else if (rl < 0.40) role = ROLE.sign;
+    else if (rl < 0.07) role = ROLE.flag;
+    else if (rl < 0.21) role = ROLE.sign;
     else if (rl < 0.62) role = ROLE.fist;
     else if (rl < 0.62 + 0.10 * m.violent) role = ROLE.thrower;
     else if (rl < 0.62 + 0.16 * m.violent) role = ROLE.climber;
@@ -1501,6 +1515,8 @@
       }
     }
   }
+  // how fast he runs: not everybody is twenty
+  function runs(i) { return 3.2 + 2.1 * h01(i, 1, 114); }
   function stepAgents(m, dt) {
     const A = m.agents, n = A.length;
     const P = player();
@@ -1524,6 +1540,7 @@
     const L = m.line && !m.line.broken ? m.line : null;
     for (let k = 0; k < n; k++) {
       const i = A[k]; if (amob[i] !== m.slot) continue;
+      if (S.kd[i]) { if (arig[i] < 0) { aact[i] = 0; avx[i] = S.vx[i]; avz[i] = S.vz[i]; asp[i] = 0; aclimb[i] = 0; continue; } S.kd[i] = 0; }      // (off his feet: crowdstore.js has him till he stands)
       // THE STEP IS BANDED BY DISTANCE (every step inside 60 m, every 2nd to
       // 120, every 4th to 200, every 8th past it); a body standing at its slot
       // past 30 m sleeps on the slowest band. The GPU walks everyone between.
@@ -1540,7 +1557,12 @@
       atim[i] -= ddt; if (acd[i] > 0) acd[i] -= ddt;
       let vmax = desired(m, i);
       // a blast, a burst of fire, a car into them (crowdstore.js): RUN
-      if (S.panicT[i] > 0 && aact[i] !== ACT.flee) { aact[i] = ACT.flee; atim[i] = S.panicT[i]; }
+      // ...when he has understood it (crowdstore reactT): till then he stands and looks, or is down on his heels
+      if (S.panicT[i] > 0 && aact[i] !== ACT.flee) {
+        const left = S.reactT[i] - ST.clock();
+        if (left <= 0 && aact[i] !== ACT.cover) { aact[i] = ACT.flee; atim[i] = S.panicT[i]; }
+        else if (left > 0.12 && aact[i] !== ACT.wait && aact[i] !== ACT.cover) { const c = h01(i, stepN, 112) < 0.4; aact[i] = c ? ACT.cover : ACT.wait; atim[i] = left + (c ? h01(i, stepN, 113) * 2.2 : 0); }
+      }
       // actions with their own clocks
       if (aact[i] === ACT.flee) {
         if (atim[i] <= 0) aact[i] = 0;
@@ -1548,7 +1570,7 @@
           const pan = S.panicT[i] > 0;
           const c = pan ? null : inGas(ax[i], az[i]);
           const fx = pan ? ax[i] - S.fleeX[i] : c ? ax[i] - c.x : ax[i] - m.centroid.x, fz = pan ? az[i] - S.fleeZ[i] : c ? az[i] - c.z : az[i] - m.centroid.z, fd = Math.hypot(fx, fz) || 1;
-          atx[i] = ax[i] + fx / fd * 12; atz[i] = az[i] + fz / fd * 12; vmax = SPD.flee;
+          atx[i] = ax[i] + fx / fd * 12; atz[i] = az[i] + fz / fd * 12; vmax = pan ? runs(i) : c || GAS.length ? 1.7 + 0.9 * h01(i, 2, 114) : runs(i);
         }
       } else if (aside[i] === 0 && GAS.length && inGas(ax[i], az[i])) { aact[i] = ACT.flee; atim[i] = 3 + h01(i, stepN, 3) * 3; }
       if (aact[i] === ACT.throw && atim[i] <= 0) aact[i] = 0;
@@ -1558,12 +1580,12 @@
       // STARTLED: the shot heard, the run reaching them; then they go
       if (aact[i] === ACT.wait || aact[i] === ACT.cover) {
         if (atim[i] <= 0) {
-          const f = m.fleeFrom || { x: m.alarmX, z: m.alarmZ };
+          const f = S.panicT[i] > 0 ? { x: S.fleeX[i], z: S.fleeZ[i] } : m.fleeFrom || { x: m.alarmX, z: m.alarmZ };
           aact[i] = 0;
           ST.flee(i, f.x, f.z, (8 + h01(i, stepN, 53) * 7) * (m.scareT > 0 ? SCARE[m.mood].run : 1));
           aact[i] = ACT.flee; atim[i] = S.panicT[i];
           const fx = ax[i] - f.x, fz = az[i] - f.z, fd = Math.hypot(fx, fz) || 1;
-          atx[i] = ax[i] + fx / fd * 12; atz[i] = az[i] + fz / fd * 12; vmax = SPD.flee;
+          atx[i] = ax[i] + fx / fd * 12; atz[i] = az[i] + fz / fd * 12; vmax = runs(i);
         } else { atx[i] = ax[i]; atz[i] = az[i]; vmax = 0.5; }
       }
       const holdish = aside[i] === 0 && (m.stage === "rally" || m.hold || (m.bar && m.stage === "confront")) && m.stage !== "breach" && m.stage !== "disperse";
@@ -1678,10 +1700,10 @@
       asp[i] = sp;
       if (sp > 0.15) ahd[i] = Math.atan2(avx[i], avz[i]);
       else if (aact[i] === ACT.ring && m.fight) ahd[i] = Math.atan2(m.fight.x - ax[i], m.fight.z - az[i]);
-      else if ((aact[i] === ACT.wait || aact[i] === ACT.cover) && (m.fleeFrom || m.alarm > 0)) { const f = m.fleeFrom || { x: m.alarmX, z: m.alarmZ }; ahd[i] = Math.atan2(f.x - ax[i], f.z - az[i]); }
+      else if ((aact[i] === ACT.wait || aact[i] === ACT.cover) && (S.panicT[i] > 0 || m.fleeFrom || m.alarm > 0)) { const f = S.panicT[i] > 0 ? { x: S.fleeX[i], z: S.fleeZ[i] } : m.fleeFrom || { x: m.alarmX, z: m.alarmZ }; ahd[i] += (((Math.atan2(f.x - ax[i], f.z - az[i]) - ahd[i] + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, ddt * (3 + 3 * h01(i, 9, 118))); }
       else if (m.stage === "rally" || m.hold || (m.bar && m.stage === "confront")) { const want = faceOf(i, m); ahd[i] += (((want - ahd[i] + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, ddt * 2); }
       else if (L && aside[i] === 0) ahd[i] = Math.atan2(-L.nx, -L.nz);
-      aph[i] += ddt * (sp > 0.15 ? sp * (sp > RUN_AT ? GAIT.run : GAIT.walk) : 0);     // the baked stride: feet do not skate
+      aph[i] += ddt * (sp > 0.15 ? sp * (sp > RUN_AT ? GAIT.run : aact[i] === ACT.flee && GAS.length && S.panicT[i] <= 0 ? GAIT.cough : GAIT.walk) : 0);     // the baked stride: feet do not skate
       S.posT[i] = ST.clock();
       if (aclimb[i] > 0 && (arole[i] !== ROLE.climber || !L || (m.bar && m.give > 0.15) || (m.clash && m.clash.on))) aclimb[i] = Math.max(0, aclimb[i] - ddt * 1.2);
       if (aact[i] === ACT.climb && !(aclimb[i] > 0)) aact[i] = 0;
@@ -1701,7 +1723,9 @@
   }
   // which way a person in a standing crowd looks: at what they came for; a
   // leader on the bullhorn at the people he leads
-  function faceOf(i, m) { const c = m.clash; if (c && !c.on) { const s = c.a === m ? 1 : -1; if ((ax[i] - m.centroid.x) * c.nx * s + (az[i] - m.centroid.z) * c.nz * s > -m.knotR * 0.35) return Math.atan2(c.nx * s, c.nz * s); } return arole[i] === ROLE.leader ? m.face + Math.PI : m.face; }
+  function faceOf(i, m) { const c = m.clash; if (c && !c.on) { const s = c.a === m ? 1 : -1; if ((ax[i] - m.centroid.x) * c.nx * s + (az[i] - m.centroid.z) * c.nz * s > -m.knotR * 0.35) return Math.atan2(c.nx * s, c.nz * s); } return arole[i] === ROLE.leader ? m.face + Math.PI : m.face + turned(i, m); }
+  // nobody stands squared to it like a soldier; calm, one in eight has turned to whoever he came with
+  function turned(i, m) { const u = h01(i, 5, 111); return m.mood < 2 && u > 0.88 && !holds(arole[i]) ? (u > 0.94 ? 1.5 : -1.5) : (u - 0.44) * 0.75; }
   // at the back or the sides of it (never the front: that is the barrier)
   function atEdge(i, m) {
     const fx = Math.sin(m.face), fz = Math.cos(m.face), sa = Math.sqrt(m.aspect);
@@ -1907,10 +1931,13 @@
           // was solid: the front rows and the ring round the player were an
           // invisible wall a few metres in front of the visible crowd.
           allowVisibleSpawn: true,
+          beard: null, stature: S.scale[i], physique: S.girth[i] < 0.975 ? "slim" : S.girth[i] < 1.03 ? "average" : S.girth[i] < 1.07 ? "athletic" : "stocky",
         }, lo));
         if (ped && small) { ped._mobLod = true; if (ped.char) ped.char.inCrowd = true; }
         if (ped && ped.char && G && alook[i] >= 0) {
           G.dressRig(ped.char, alook[i]);
+          // (on his head what was on it: whole bodies wore hats by the dice and those behind them none, and that alone drew the line)
+          if (CBZ.headwear) CBZ.headwear.wear(ped.char, ahat[i] ? [null, "ballcap", "beanie"][ahat[i]] : null, { owner: "outfit", color: ahatc[i] });
           // and in step: the stride carries on from the crowd's gait phase
           const wc = G.clip("walk");
           if (wc) ped.char.phase = wc.phase0 + aph[i];
@@ -2103,8 +2130,8 @@
   const MASSACRE = 10;
   function comesBack(m) {
     if (!m.bar || m.mood < 1) return false;
-    if (m.slainT == null || m.t - m.slainT > 60) { m.slainT = m.t; m.slain0 = m.slain | 0; }
-    return (m.slain | 0) - m.slain0 < MASSACRE;
+    if (m.slainT == null || m.t - m.slainT > 60) { m.slainT = m.t; m.slain0 = Math.max(m.slain | 0, m.dead | 0); }
+    return Math.max(m.slain | 0, m.dead | 0) - m.slain0 < MASSACRE;
   }
   function scare(m, x, z) {
     const K = SCARE[m.mood], A = m.agents, B = CBZ.cityBrain, first = !(m.t - (m.thinT != null ? m.thinT : -1e9) < 30);
@@ -2892,8 +2919,8 @@
   // EVERY BODY IS THE REAL HUMAN. Past the rig ring the crowd is drawn by the
   // store (entities/crowdstore.js -> crowdgpu.js): the CBZ.human mesh,
   // GPU-instanced, animated from its own baked walk / run / chant / cheer /
-  // placard / flag clips, LOD'd down to the rig's far tier and then to
-  // impostors rendered from it, dressed in the colours its full rig wears when
+  // placard / flag clips, down to a body of a hundred and seventy triangles
+  // sixty metres off, dressed in the colours its full rig wears when
   // promoted. This file only says which clip each person is playing (cutClips,
   // when the store re-cuts). What stays instanced boxes here is what IS a box:
   // shields, sign boards, sticks, flags, bottles.
@@ -2961,7 +2988,7 @@
     // the global set: what lies on the ground, and what is in the air
     const set = propSet(root, "mob-fallen", false);
     R_.root = set.root; R_.parts = set.parts; R_.signs = set.signs; R_.flags = set.flags; R_.horn = set.horn;
-    R_.shots = instanced(new THREE.BoxGeometry(0.09, 0.22, 0.09), new THREE.MeshLambertMaterial({ color: 0x5a7a4a }), 32);
+    R_.shots = instanced(new THREE.LatheGeometry([[0, -0.12], [0.034, -0.12], [0.036, 0.02], [0.031, 0.05], [0.013, 0.085], [0.013, 0.125], [0, 0.125]].map(function (p) { return new THREE.Vector2(p[0], p[1]); }), 7), new THREE.MeshLambertMaterial({ color: 0x3d5a3a }), 32);      // (a bottle: it was a green box as large as a brick)
     R_.root.add(R_.shots);
     readGait();
     return true;
@@ -3045,6 +3072,7 @@
     const w = CBZ.crowdGPU.clip("walk"), r = CBZ.crowdGPU.clip("run");
     if (w && w.radPerM > 0) GAIT.walk = w.radPerM;
     if (r && r.radPerM > 0) GAIT.run = r.radPerM;
+    { const c = CBZ.crowdGPU.clip("coughWalk"); GAIT.cough = c && c.radPerM > 0 ? c.radPerM : GAIT.walk; }
     GAIT.read = true;
   }
   // THE SAME PLACARD THE RIGS HOLD (president_public.js placardGeo: stick +
@@ -3119,9 +3147,35 @@
     e[o + 14] = z + _B[2] * px + _B[5] * py + _B[8] * pz + c1z * oy;
     e[o + 15] = 1;
   }
+  /* A BOARD IN A HAND, none like the other: a little larger or smaller, leaned to one side so that the stick is not before his
+     own face, tipped back or forward. About the fist (gx, gy, gz in his own frame, he stands at x, y, z looking h). */
+  function putSign(mesh, i, x, y, z, h, gx, gy, gz) {
+    if (!mesh || mesh.count >= mesh.instanceMatrix.count) return;
+    const e = mesh.instanceMatrix.array, o = mesh.count++ * 16, u = h01(i, 1, 121), side = h01(i, 2, 121) < 0.5 ? -1 : 1, roll = side * (0.07 + 0.2 * u), tip = (h01(i, 3, 121) - 0.4) * 0.3, k = 0.82 + 0.36 * h01(i, 4, 121);
+    const c = Math.cos(h), s = Math.sin(h), cr = Math.cos(roll), sr = Math.sin(roll), ct = Math.cos(tip), st = Math.sin(tip);
+    // Ry(h) * Rz(roll) * Rx(tip) * k
+    const m00 = cr, m10 = sr, m01 = -sr * ct, m11 = cr * ct, m21 = st, m02 = sr * st, m12 = -cr * st, m22 = ct;
+    e[o] = (c * m00) * k; e[o + 1] = m10 * k; e[o + 2] = (-s * m00) * k; e[o + 3] = 0;
+    e[o + 4] = (c * m01 + s * m21) * k; e[o + 5] = m11 * k; e[o + 6] = (-s * m01 + c * m21) * k; e[o + 7] = 0;
+    e[o + 8] = (c * m02 + s * m22) * k; e[o + 9] = m12 * k; e[o + 10] = (-s * m02 + c * m22) * k; e[o + 11] = 0;
+    e[o + 12] = x + c * gx + s * gz; e[o + 13] = y + gy + 0.12 * h01(i, 5, 121) * k; e[o + 14] = z - s * gx + c * gz; e[o + 15] = 1;
+  }
+  /* THE BOARDS OF THOSE WHO ONLY STAND BEHIND (city/crowd_rest.js): the first seven thousand carried them and the twenty
+     thousand behind them none, and from the roof that was a tan carpet with an edge. begin(layer, m), at(i, ...) for whoever
+     is drawn, end(). */
+  const RS = { set: null, m: null, begin: function (e) {
+    const lr = e.layer && e.layer.root; RS.set = null; if (!lr) return false;
+    if (!e.PS || e.PS.root.parent !== lr) { const g = new THREE.Group(); g.name = "rest-held:" + e.id; g.userData.dynamic = true; lr.add(g); e.PS = { root: g, parts: {}, signs: Object.create(null), flags: Object.create(null) }; }
+    RS.set = e.PS; RS.m = e.m; blankSet(e.PS); return true;
+  }, at: function (i, x, y, z, h, body) {
+    const g = gripOf("sign", body), L = placard(), m = RS.m; putSign(signMesh(RS.set, m.slogans[i % m.slogans.length], m.support), i, x, y, z, h, g ? g.x : 0, g ? g.y : L.gripY, g ? g.z : L.gripZ);
+  }, end: function () { if (RS.set) flushSet(RS.set); } };
   // which baked clip a crowd member is playing, from what they are doing
   const TAU = Math.PI * 2;
-  const POSE_RATE = { idle: 0.25, cheer: 8 / TAU, fist: 5 / TAU, sign: 1.4 / TAU, flag: 2.2 / TAU, bullhorn: 5 / TAU, film: 0.25, sit: 0.25 };
+  const POSE_RATE = { idle: 0.25, cheer: 8 / TAU, fist: 5 / TAU, sign: 1.4 / TAU, flag: 2.2 / TAU, bullhorn: 5 / TAU, film: 0.25, sit: 0.25, push: 1 / 1.7, talk: 1 / 5.6 };
+  // how people stand who only stand there: each his own way with his hands and his weight; talking, looking at the telephone
+  const STANDS = [["waitEasy", "waitPocket", "waitPockets", "waitFolded", "waitBack", "waitHip", "idle", "talk", "waitPockets", "phone", "waitEasy", "film"],
+    ["waitEasy", "waitFront", "waitFolded", "waitHip", "waitEasy", "waitFront", "waitFolded", "talk", "waitPocket", "phone", "idle", "film"]];
   let _clip = "idle", _phase = 0, _rate = 0, _now = 0;
   // the store is about to re-cut this mob: each person's clip, from what they are doing
   function cutClips(m) {
@@ -3129,7 +3183,7 @@
     const A = m.agents;
     for (let k = 0; k < A.length; k++) {
       const i = A[k];
-      if (amob[i] !== m.slot || arig[i] >= 0) continue;
+      if (amob[i] !== m.slot || arig[i] >= 0 || S.kd[i]) continue;
       clipFor(i, m);
       m.G.anim(i, _clip, _phase, _rate, _now);
     }
@@ -3138,12 +3192,15 @@
     const r = arole[i], act = aact[i], sp = asp[i];
     if (act === ACT.down) { _clip = "down"; _phase = 0; _rate = 0; return; }
     if (act === ACT.cover) { _clip = CL.coverHead != null ? "coverHead" : "sit"; _phase = h01(i, 3, 9); _rate = 0.25; _now = 0; return; }
-    if (sp > 0.3 || act === ACT.flee) {
+    // (walking or standing, not one and the other at every breath)
+    if (sp > (S.clip[i] === CL.idle || S.pnow[i] === 0 ? 0.42 : 0.24) || act === ACT.flee) {
       const run = (sp > RUN_AT && act !== ACT.wait) || act === ACT.flee;
-      _clip = run ? "run" : (r === ROLE.sign ? "signWalk" : r === ROLE.flag || r === ROLE.torch ? "flagWalk" : "walk");
+      // (out of the gas with an arm over his mouth; from shots bent double, for as long as he thinks they are meant for him)
+      const gas = act === ACT.flee && S.panicT[i] <= 0 && GAS.length > 0, bent = run && !gas && S.panicT[i] > 5 && h01(i, 4, 115) < 0.3;
+      _clip = gas ? "coughWalk" : bent ? "duckRun" : run ? "run" : (r === ROLE.sign ? "signWalk" : r === ROLE.flag || r === ROLE.torch ? "flagWalk" : "walk");
       // the agent's own gait phase, as of now, and its stride rate: the GPU
       // keeps the legs going between the store's cuts
-      _phase = aph[i] / TAU; _rate = Math.max(0.3, sp) * (run ? GAIT.run : GAIT.walk) / TAU; _now = 1;
+      _phase = aph[i] / TAU; _rate = Math.max(0.3, sp) * (gas ? GAIT.cough : run ? GAIT.run : GAIT.walk) / TAU; _now = 1;
       return;
     }
     _now = 0;
@@ -3155,9 +3212,11 @@
     else if (act === ACT.wait) _clip = (r === ROLE.sign ? "sign" : r === ROLE.flag || r === ROLE.torch ? "flag" : "idle");
     else if (act === ACT.cheer || act === ACT.climb) _clip = "cheer";
     else if (act === ACT.fight || act === ACT.throw) _clip = "fist";
+    else if (m.bar && m.press > 0.3 && m.stage === "confront" && r !== ROLE.leader && arx[i] * Math.sin(m.face) + arz[i] * Math.cos(m.face) > -7 - 5 * h01(i, 6, 116)) _clip = "push";
+    else if (act === ACT.push) _clip = "push";
     else if (r === ROLE.leader && (m.stage === "rally" || m.hold || m.stage === "confront")) _clip = "bullhorn";
     else if ((pulse || (m.top != null && atmp[i] > 1.35 - m.anger)) && (r === ROLE.fist || r === ROLE.plain)) _clip = "fist";
-    else _clip = "idle";
+    else _clip = STANDS[abody[i]][(h01(i, m.seed, 117) * 12) | 0];
     _rate = POSE_RATE[_clip] || 0.25;
     if (_clip === "bullhorn") ahorn[i] = 1;            // it is in his hand now: it drops, it never vanishes
     // THE CHANT IS ONE RHYTHM: everyone pumping on it is on the same beat
@@ -3168,15 +3227,14 @@
   }
   function gpuNow() { const G = CBZ.crowdGPU; return G && G.now ? G.now() : 0; }
   let propT = 0;
+  const PROP_R = { phone: 80, tablet: 110 }[DEVICE] || 130;
   function draw(t) {
     if (!R_.built) build();
     if (!R_.root) return;
     const t0 = (typeof performance !== "undefined" && performance.now) ? performance.now() : 0;
     const pp = player(), cam = CBZ.camera;
     const cx = cam && cam.position ? cam.position.x : (pp ? pp.x : 0), cz = cam && cam.position ? cam.position.z : (pp ? pp.z : 0);
-    const rawImp = CBZ.crowdImpostorDist ? Number(CBZ.crowdImpostorDist()) : 0;
-    const imp2 = rawImp > 0 ? (rawImp > 500 ? rawImp : rawImp * rawImp) : 130 * 130;
-    const NEAR2 = Math.min(130 * 130, imp2);    // clamp prop draw distance inside impostor range
+    const NEAR2 = PROP_R * PROP_R;              // (what is held is drawn as far as the hand that holds it is a hand)
     propT++;
     const stClock = ST.clock ? ST.clock() : 0;
     let bodies = 0;
@@ -3200,7 +3258,7 @@
       if (amob[i] !== mi || arig[i] >= 0) continue;
       // a runner lets go of the sign as they break (it drops, it never vanishes
       // in the air); so does somebody getting down low
-      if ((aact[i] === ACT.flee || aact[i] === ACT.cover) && (holds(arole[i]) || (arole[i] === ROLE.leader && ahorn[i]))) {
+      if ((aact[i] === ACT.flee || aact[i] === ACT.cover || S.kd[i]) && (holds(arole[i]) || (arole[i] === ROLE.leader && ahorn[i]))) {
         _runnerDrop = true;
         dropAgentProp(i, S.panicT[i] > 0 ? S.fleeX[i] : m.centroid.x, S.panicT[i] > 0 ? S.fleeZ[i] : m.centroid.z);
         _runnerDrop = false;
@@ -3231,7 +3289,7 @@
         const gx = g ? g.x : 0;
         const gy = (g ? g.y : L.gripY) + (cl === CL.signWalk ? 0 : Math.sin(t * 1.4 + i) * 0.017);
         const gz = g ? g.z : L.gripZ;
-        if (sm && sm.count < sm.instanceMatrix.count) { putBox(sm, sm.count, x, y, z, gx, gy, gz, 0, 0, 1, 1, 1); sm.count++; }
+        putSign(sm, i, x, y, z, ahd[i], gx, gy, gz);
       } else if (r === ROLE.torch) {
         if (cl !== CL.flag && cl !== CL.flagWalk) continue;
         const g = gripOf(cl === CL.flagWalk ? "flagWalk" : "flag", abody[i]);
@@ -3319,7 +3377,7 @@
 
   // ---------------------------------------------------------------- the frame
   let acc = 0, CLOCK = 0, gunT = 0;
-  const HOOKS = { PER: PER, S: S, h01: h01, bow: bowOf, keepOut: keepOut, rivalsOf: rivalsOf, floorAt: floorAt, player: player };
+  const HOOKS = { PER: PER, S: S, h01: h01, bow: bowOf, keepOut: keepOut, rivalsOf: rivalsOf, floorAt: floorAt, player: player, boards: RS };
   function frame(dt) {
     dt = Math.min(0.25, Math.max(0, dt || 0));
     CLOCK += dt;
