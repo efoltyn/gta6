@@ -271,10 +271,15 @@
   CBZ.streamBusHook = function (h) { if (h && busHooks.indexOf(h) < 0) busHooks.push(h); };
   // (which of the three thousand names on CBZ are lists: asked anew for every capture but a quiet one's, which comes
   // fifty times in a second and would pay more for the asking than for its piece of the lift)
-  let listNames = null, listNamesAt = -1e9;
+  /* (ASKED ONCE A CAPTURE, NOT TWICE. CBZ has over five thousand names, and to list them is a third of a millisecond: at
+     the start and at the end of twenty-five hundred captures in one loading that was two seconds. The end of a capture
+     has seen every name there is; the next one begins with that, if it begins in the same breath: `whole` is taken back
+     as soon as anybody else has had a turn.) */
+  let listNames = null, listNamesAt = -1e9, whole = false;
+  const breath = function () { whole = false; };
   function busList(quiet) {
     const out = [], now = performance.now();
-    if (!quiet || !listNames || now - listNamesAt > 1000) {
+    if (!whole && (!quiet || !listNames || now - listNamesAt > 1000)) {
       listNames = []; listNamesAt = now;
       for (const k of Object.keys(CBZ)) if (Array.isArray(CBZ[k]) && !OWN_BUSES[k]) listNames.push(k);
     }
@@ -313,12 +318,13 @@
     // it replaces) shifted the count by one, and the first thing it had made, the
     // building itself, slipped under it: in no job, so never merged (277 draws for
     // one shop), and never freed with its parcel.
-    const had = root ? new Set(root.children) : null, hadS = scene ? new Set(scene.children) : null;
+    // (a copy of the list, and compared place by place: they are the same up to where something was added or taken out)
+    const had = root ? root.children.slice() : null, hadS = scene ? scene.children.slice() : null;
     const C = CBZ.colliders || [], F = CBZ.platforms || [], c0 = C.length, p0 = F.length;
     const cEnd = C.slice(-64), pEnd = F.slice(-64);
     // the broadphase grid was current before the job: index only what it appends
     const gridWas = !!(CBZ.colliderGridInSync && CBZ.colliderGridInSync()), lastCol = c0 ? CBZ.colliders[c0 - 1] : null;
-    const buses = busList(opt && opt.quiet);
+    const buses = busList(opt && opt.quiet), was = listNames;
     const marks = busHooks.map(function (h) { try { return h.mark(); } catch (e) { return null; } });
     const t0 = performance.now();
     // (core/texfree.js stamps every canvas / data texture born meanwhile as this job's)
@@ -330,22 +336,25 @@
     const R = { ms: performance.now() - t0, bus: [], data: [], hooks: [], objs: [], cols: null, plats: null };
     busHooks.forEach(function (h, i) { if (marks[i] == null) return; try { const items = h.since(marks[i]); if (items && items.length) R.hooks.push({ h: h, items: items }); } catch (e) {} });
     // (a list that was made by this very job is not among them: a country's first filling station made CBZ.fuelStations, and stayed on it)
-    if (!(opt && opt.quiet)) { const known = new Set(buses.map(function (b) { return b.arr; })); for (const k of Object.keys(CBZ)) { const v = CBZ[k]; if (Array.isArray(v) && v.length && !OWN_BUSES[k] && listNames.indexOf(k) < 0 && !known.has(v) && Object.isExtensible(v)) buses.push({ arr: v, name: k, n: 0 }); } }
+    if (!(opt && opt.quiet)) { const known = new Set(buses.map(function (b) { return b.arr; })); const names = [], old = new Set(was); for (const k of Object.keys(CBZ)) { const v = CBZ[k]; if (!Array.isArray(v) || OWN_BUSES[k]) continue; names.push(k); if (v.length && !old.has(k) && !known.has(v) && Object.isExtensible(v)) buses.push({ arr: v, name: k, n: 0 }); }
+      listNames = names; listNamesAt = performance.now(); if (!whole) { whole = true; queueMicrotask(breath); } }
     for (const b of buses) {
       if (b.arr.length <= b.n) continue;
       const items = b.arr.slice(b.n);
       (DATA_BUSES[b.name] || DATA_BUSES[b.name.replace(/^arena\./, "")] ? R.data : R.bus).push({ arr: b.arr, items: items });
     }
-    if (root) for (let i = 0; i < root.children.length; i++) {
-      const o = root.children[i];
-      if (had.has(o) || CBZ.sliceCityPool(o)) continue;
-      R.objs.push({ o: o, parent: root });
-    }
-    if (scene) for (let i = 0; i < scene.children.length; i++) { const o = scene.children[i]; if (o !== root && !hadS.has(o)) R.objs.push({ o: o, parent: scene }); }
+    if (root) for (const o of newOnes(root.children, had)) if (!CBZ.sliceCityPool(o)) R.objs.push({ o: o, parent: root });
+    if (scene) for (const o of newOnes(scene.children, hadS)) if (o !== root) R.objs.push({ o: o, parent: scene });
     R.cols = since(CBZ.colliders || [], c0, cEnd);
     R.plats = since(CBZ.platforms || [], p0, pEnd);
     if (gridWas && R.cols.length && CBZ.colliderIndexAppended && (c0 === 0 || CBZ.colliders[c0 - 1] === lastCol)) CBZ.colliderIndexAppended(c0);
     return R;
+  }
+  // which of `now` were not in `was`, in their order
+  function newOnes(now, was) {
+    let p = 0; const n = Math.min(now.length, was.length); while (p < n && now[p] === was[p]) p++;
+    if (p === was.length) return now.slice(p);
+    const old = new Set(was.slice(p)); return now.slice(p).filter(function (o) { return !old.has(o); });
   }
   // what a list has got since it was n long and ended in `end`: a builder that takes an old wall out (a stair that
   // opens the roof) moves the count, and as many of the walls it put up were nobody's

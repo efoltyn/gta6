@@ -1266,13 +1266,6 @@
     rebuild(rec, { silent: true });
     return true;
   };
-  D.netBlast = function (x, z, opts) {
-    opts = opts || {};
-    const L = CBZ.blastLaw;
-    if (!L || !CBZ.structure || !CBZ.structure.charge) return;
-    const W = opts.charge > 0 ? +opts.charge : L.chargeOfPower(opts.power || 1);
-    try { CBZ.structure.charge(x, opts.y != null ? opts.y : 1.4, z, W, { kind: "explosion", byPlayer: false }); } catch (e) {}
-  };
   // full restore for a new run (called from cityGlassReset)
   D.reset = function () {
     killAllTweens();

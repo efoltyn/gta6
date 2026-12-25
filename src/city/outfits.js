@@ -904,6 +904,7 @@
   function recolorRig(ch, c, rec, opts) {
     if (!ch || !ch.skinSlots || !c) return false;
     if (rec && ch.profile && ch.profile.child && grownOnly(rec)) { rec = CAT.kidhoodie || CAT.hoodie || null; if (rec) c = rec.colors; }
+    ch._wears = rec || null; ch._wearsIn = c;                 // (what he has on: net/networld.js dresses him the same on another player's machine)
     ch._dressN = (ch._dressN | 0) + 1;                      // (whoever is dressing him by pieces sees that somebody else has: peds.js THE TAILOR)
     const s = ch.skinSlots;
     // THE RIGHT SHOES FOR THE JOB (entities/footwear.js): boots on officers,
