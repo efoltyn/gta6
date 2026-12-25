@@ -2810,7 +2810,7 @@
       const tx0 = Math.min.apply(null, o.tanks.map(function (t) { return t[0]; }));
       const sx = (b.x0 + tx0) / 2;
       // (its treads lie on two strings a side: they hung in the air)
-      for (const sg of [-1, 1]) for (const e of [-1, 1]) steel.push(put(new THREE.BoxGeometry(0.05, 0.2, 2.05), sx + e * 0.51, 0.72, b.z1 + sg * 1.05, sg * 0.751));
+      for (const sg of [-1, 1]) for (const e of [-1, 1]) steel.push(put(new THREE.BoxGeometry(0.05, 0.2, 2.05), sx + e * 0.51, 0.72, b.z1 + sg * 1.05, 0, sg * 0.751));
       for (const sg of [-1, 1]) for (let k = 0; k < 5; k++) { yield* rest();
         steel.push(put(new THREE.BoxGeometry(1.0, 0.05, 0.28), sx, 0.3 + k * 0.28, b.z1 + sg * (1.6 - k * 0.3)));
         plats.push(k < 4 ? [sx, b.z1 + sg * (1.6 - k * 0.3), 1.0, 0.3, 0.325 + k * 0.28] : [sx, b.z1 + sg * 0.35, 1.0, 0.4, 0.325 + k * 0.28]);
