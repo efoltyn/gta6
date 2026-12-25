@@ -1,4 +1,4 @@
-/* WHAT COUNTRIES DO TO EACH OTHER: trade, a pact, a threat, war, peace. One table for the player and for the other fifteen.
+/* WHAT COUNTRIES DO TO EACH OTHER: trade, a pact, a threat, war, peace; and what they do about a war that is not theirs. One table for the player and for the other fifteen.
 
    Whoever is asked decides by what he feels (realm.js likes; and if the player asks, by what that town thinks of him, regard.js)
    and by who is stronger. The others move by themselves as well: something happens between two of them nearly every day of the
@@ -9,12 +9,19 @@
        may(k, a, b)       can a do that to b today: "" or why not
        agrees(k, a, b)    would b say yes
        act(k, a, b)       done -> { ok, line }   k: trade | untrade | ally | unally | threaten | war | peace
+                          and:  call    a is at war and asks b to come            join   a goes into b's war, on b's side
+                                leave   a takes its people out of b's war again   arms   a sends rifles to b, who is at war
+                                broker  a brings b and whoever b fights to one table
+       helpers(i)         [{ k, n }] who stands beside i in its war, with how many men. in_(k) -> whose war k is in, -1
        power(i)           soldiers and machines, half of what its friends have added
        mine()             the country the player speaks for on the telephone, -1: none
        lands(i, then)     what follows "Countries" on the desk of town i (seats.js): the three that matter today; then one of them, then
                           what to say to it. words(i, b) the same as names; matters(i) [b, ...]
        day()              one day of the others
-   Kept in realm.js's book: trade ["a|b"], log [[day, k, a, b, result]]. The others go to war only when F.warsRun says that a war
+   WHO JOINS sends a quarter of his men, and they are in the other's army (polwar.js militaryOf) as long as it lasts: they are in the
+   counted fights, in the real ones, in the numbers on the wall. What is left of them goes home when the war is over, or he is called
+   back. A pact is worth what it is worth on that day: they are asked, they may say no, and it is remembered.
+   Kept in realm.js's book: trade ["a|b"], log [[day, k, a, b, result]], with [{ w: war, a: whose side, k, n, of }]. The others go to war only when F.warsRun says that a war
    between two of them comes to an end by itself (town_bases.js / polwar.js).
    LOAD: after realm.js, seats.js, regard.js                                                                                  */
 (function(C){
@@ -30,8 +37,27 @@
   const feel=(a,b)=>Q.likes(a,b)+(Q.yours(a)&&F.regard?safe(()=>F.regard(b).points,0)*.35:0);
   const goods=(a,b)=>{const G=F.GOODS||{};let n=0;for(const k in G)if(G[k].from===a||G[k].from===b)n++;return n;},worth=(a,b)=>900+450*goods(a,b);
 
+  // ---------------------------------------------------------------- beside somebody else
+  const beside=()=>{const B=book();return B.with||(B.with=[]);},live=q=>{const w=war(q.a);return!!w&&w.id===q.w;},helpers=i=>beside().filter(q=>q.a===i&&live(q)),in_=k=>{const q=beside().find(q=>q.k===k&&live(q));return q?q.a:-1;},troops=i=>{const m=PW()&&PW().militaryOf?PW().militaryOf(id(i)):null;return m||null;};
+  function send(k,a){const w=war(a),m=troops(k),to=troops(a);if(!w||!m||!to)return 0;const n=Math.floor((m.soldiers||0)*.25);if(n<4)return 0;m.soldiers-=n;to.soldiers=(to.soldiers||0)+n;to.readiness=Math.min(1,(to.readiness==null?.5:to.readiness)+.06);beside().push({w:w.id,a,k,n,of:to.soldiers});return n;}
+  // what is left of them goes home: as many of the hundred as are left of the army they were in
+  function home(q){const m=troops(q.k),from=troops(q.a),L=beside(),i=L.indexOf(q);if(i>=0)L.splice(i,1);if(!m||!from)return 0;const n=Math.min(Math.floor(from.soldiers||0),Math.round(q.n*Math.max(0,Math.min(1,(from.soldiers||0)/Math.max(1,q.of)))));from.soldiers-=n;m.soldiers=(m.soldiers||0)+n;return n;}
+  function over_(){for(const q of beside().slice())if(!live(q)){const n=home(q);if(Q.yours(q.k)&&C.phoneNotify)safe(()=>C.phoneNotify({app:"news",from:"City Desk",text:n+" of the "+q.n+" who went to "+short(q.a)+" are home."}));if(!Q.yours(q.k)&&Q.likes(q.a,q.k)<70)Q.sour(q.a,q.k,8);save();}}
+  // go in on somebody's side: his enemy is ours, and those who stand by that enemy do not like it either
+  const side_=(k,a)=>{const e=foe(a),n=send(k,a);if(!n)return 0;Q.sour(k,a,22);if(e>=0){Q.sour(e,k,-34);const T=book().trade,t=T.indexOf(pair(k,e));if(t>=0)T.splice(t,1);for(let i=0;i<N;i++)if(i!==k&&i!==e&&i!==a&&Q.allied(i,e))Q.sour(i,k,-9);}return n;};
+  const can=(k,a)=>!war(a)?short(a)+" is not at war.":in_(k)===a?"They are there already.":in_(k)>=0?"They stand beside "+short(in_(k))+" already.":war(k)?short(k)+" has a war of its own.":foe(a)===k?"We are at war.":foe(a)>=0&&Q.allied(k,foe(a))?short(k)+" has a pact with "+short(foe(a))+".":!((troops(k)||{}).soldiers>=16)?short(k)+" has nobody to send.":"";
+  // are they ready to stop, both of them: how tired, how long, how even, and whether they listen to who asks
+  const tired=(a,b)=>{const w=war(b),c=foe(b);if(!w||c<0)return 0;const t=w.fatigue||{},f=w.fronts&&w.fronts[0]?w.fronts[0].position:.5,long=Math.max(0,(C.worldDay?C.worldDay():day())-w.startedDay);return Math.min(1,(long+1)/9)*(.1+((t[id(b)]||0)+(t[id(c)]||0))/260+Math.min(.25,long/90)+(Math.abs(f-.5)<.14?.14:-.12)+(feel(a,b)+feel(a,c))/260+Math.min(.12,power(a)/(power(b)+power(c)+1)*.12));};
+  const RIFLES=12e3;
+
   // ---------------------------------------------------------------- the table
   const K={
+    call:{may:(a,b)=>!war(a)?"We are at peace.":can(b,a),agrees:(a,b)=>feel(a,b)+(Q.allied(a,b)?18:-22)+(power(a)>power(foe(a))?6:-8)+H(b*5+a,day(),0x711)*24>=38,yes:(a,b)=>side_(b,a),no(a,b){Q.sour(a,b,Q.allied(a,b)?-12:-2);}},
+    join:{may:(a,b)=>can(a,b),agrees:(a,b)=>Q.likes(a,b)>-35,yes:(a,b)=>side_(a,b)},
+    leave:{may:(a,b)=>in_(a)===b?"":"We are not in it.",yes(a,b){const q=beside().find(q=>q.k===a&&q.a===b&&live(q));Q.sour(b,a,-24);return q?home(q):0;}},
+    arms:{may:(a,b)=>!war(b)?short(b)+" is not at war.":foe(a)===b?"We are at war.":Q.money(a)<RIFLES?"There is no money for that.":"",yes(a,b){const m=troops(b);if(!m||!Q.pay(a,RIFLES))return null;m.soldiers=(m.soldiers||0)+Math.max(8,Math.round((m.soldiers||0)*.08));m.readiness=Math.min(1,(m.readiness==null?.5:m.readiness)+.1);Q.sour(a,b,13);const e=foe(b);if(e>=0)Q.sour(e,a,-15);return RIFLES;}},
+    broker:{may:(a,b)=>!war(b)?short(b)+" is not at war.":foe(a)===b?"We are at war.":in_(a)>=0&&(in_(a)===b||in_(a)===foe(b))?"We are in it ourselves.":book().log.some(q=>q[1]==="broker"&&q[0]===day()&&q[2]===a&&(q[3]===b||q[3]===foe(b)))?"They have said no today. Tomorrow.":"",agrees:(a,b)=>tired(a,b)>H(a*7+Math.min(b,foe(b)),day(),0x712)*.95,
+      yes(a,b){const c=foe(b);PW().makePeace(id(b));Q.sour(a,b,16);Q.sour(a,c,16);Q.sour(b,c,14);const o=C.polity&&C.polity.get?C.polity.get(id(a)):null;if(o&&isFinite(o.approval))o.approval=Math.min(100,o.approval+8);return c+1;},no(){}},
     trade:{may:(a,b)=>trades(a,b)?"We do already.":foe(a)===b?"We are at war.":"",agrees:(a,b)=>feel(a,b)>=-8+H(a*3+b,day(),0x701)*10,yes(a,b){book().trade.push(pair(a,b));Q.sour(a,b,6);return worth(a,b);},no(a,b){Q.sour(a,b,-2);}},
     untrade:{may:(a,b)=>trades(a,b)?"":"We do not trade.",yes(a,b){const T=book().trade,k=T.indexOf(pair(a,b));if(k>=0)T.splice(k,1);Q.sour(a,b,-10);}},
     ally:{may:(a,b)=>Q.allied(a,b)?"We have a pact.":foe(a)===b?"We are at war.":"",agrees:(a,b)=>feel(a,b)>=26&&!(foe(a)>=0&&Q.likes(b,foe(a))>10),yes(a,b){Q.ally(a,b);Q.sour(a,b,10);for(let k=0;k<N;k++)if(k!==a&&k!==b){if(Q.likes(k,b)<=-30)Q.sour(k,a,-7);if(Q.likes(k,a)<=-30)Q.sour(k,b,-7);}},no(a,b){Q.sour(a,b,-3);}},
@@ -42,31 +68,37 @@
     peace:{may:(a,b)=>foe(a)===b?"":"We are not at war.",agrees(a,b){const w=war(a);if(!w)return false;const f=w.fronts&&w.fronts[0],p=f?f.position:.5,mine=w.sides[0]===id(a)?p:1-p,t=w.fatigue&&w.fatigue[id(b)]||0;return mine>=.5||t>45||H(b,day(),0x703)<.3;},yes(a){PW().makePeace(id(a));},no(){}}};
   /* what b says to it, on the line */
   const SAYS={trade:{yes:["Good. The first lorry comes on Monday.","Why not. We have too much of it anyway."],no:["From you? No.","We buy from people we like."]},ally:{yes:["Then we stand together. I'll put it on paper.","If they come for you, they come for me."],no:["That is a big word. Not yet.","And who protects me from you?"]},
+    call:{yes:["We signed it. We are coming.","My people are on the road by tonight. Hold on until then."],no:["I have mothers here as well. No.","You should have asked me before you began it."]},join:{yes:["You? For us? I will not forget it as long as I live.","Then there are two of us. God bless you."],no:["Not from you. I would rather lose."]},leave:{yes:["So that is what it was worth. Go, then."]},
+    arms:{yes:["They come in the right moment. All of them will be used."]},broker:{yes:["If they come, I come. Set the table.","Enough. I will sit in one room with them, if you are in it too."],no:["Not while they stand on our road.","Tell them to go home first. Then we talk."]},
     threaten:{yes:["All right! It is on its way. This once.","Take it. And don't call here again."],no:["Come and get it.","I will hang up now, and you will regret this call."]},peace:{yes:["It's enough. For all of us.","Good. Take your people home, and I take mine."],no:["Now? When we are winning?","You began it."]},untrade:{yes:["As you like. There are others."]},unally:{yes:["I always knew what your word is worth."]},war:{yes:["Then God help you."]}};
   const one=(L,a,b)=>L[Math.floor(H(a*17+b,day(),0x704)*L.length)%L.length];
   const may=(k,a,b)=>!K[k]||a===b||a<0||b<0?"No.":!own(a)?"We do what "+short(Q.of(a).over)+" says.":!own(b)?short(b)+" does what "+short(Q.of(b).over)+" says. Talk to them.":K[k].may(a,b),agrees=(k,a,b)=>!K[k].agrees||!!K[k].agrees(a,b);
 
   // ---------------------------------------------------------------- done: to them, in the news, in both towns
-  const WIRE={trade:(a,b)=>a+" and "+b+" trade from today.",ally:(a,b)=>a+" and "+b+" have signed a pact.",unally:(a,b)=>a+" ends its pact with "+b+".",untrade:(a,b)=>a+" stops its trade with "+b+".",threaten:(a,b,n)=>n?b+" pays "+a+" "+$(n)+" to be left alone.":a+" threatens "+b+". "+b+" does not pay.",peace:(a,b)=>a+" and "+b+" make peace."};
-  const HERE={trade:(o)=>"Lorries from "+o+" on the road, twice a day. It is cheaper already.",ally:o=>"We are friends with "+o+" now. On paper.",unally:o=>"The pact with "+o+" is off. I took the little flag down myself.",untrade:o=>"Nothing comes from "+o+" any more.",peace:o=>"It is over with "+o+". My nephew is home."},
+  const WIRE={call:(a,b,n)=>b+" sends "+n+" soldiers to "+a+".",join:(a,b,n)=>a+" goes to war beside "+b+" with "+n+" soldiers.",leave:(a,b)=>a+" calls its soldiers home from "+b+".",arms:(a,b)=>a+" sends rifles to "+b+".",broker:(a,b,c)=>b+" and "+short(c-1)+" stop the war. "+a+" had brought them to one table.",trade:(a,b)=>a+" and "+b+" trade from today.",ally:(a,b)=>a+" and "+b+" have signed a pact.",unally:(a,b)=>a+" ends its pact with "+b+".",untrade:(a,b)=>a+" stops its trade with "+b+".",threaten:(a,b,n)=>n?b+" pays "+a+" "+$(n)+" to be left alone.":a+" threatens "+b+". "+b+" does not pay.",peace:(a,b)=>a+" and "+b+" make peace."};
+  const HERE={call:o=>"There are soldiers from "+o+" on the road, and it is not a war between us.",join:o=>"We and "+o+" are in it together now.",leave:o=>"It is over with "+o+", as far as the war goes.",arms:o=>"Boxes, long ones, between us and "+o+". Nobody says what is in them.",broker:o=>"The war stops. It has something to do with "+o+".",trade:(o)=>"Lorries from "+o+" on the road, twice a day. It is cheaper already.",ally:o=>"We are friends with "+o+" now. On paper.",unally:o=>"The pact with "+o+" is off. I took the little flag down myself.",untrade:o=>"Nothing comes from "+o+" any more.",peace:o=>"It is over with "+o+". My nephew is home."},
     PAID=o=>"We paid "+o+". So they come again next month, you will see.",PROUD=o=>o+" wanted money. We told them where the road is.",GOT=o=>"There is money from "+o+". Nobody says what for.",WANT=o=>"We asked "+o+" nicely. The next time we don't ask.";
   let TOLD=[];
   function news(){
     const L=F.localNews;if(!L)return;for(const q of TOLD){const k=L.indexOf(q);if(k>=0)L.splice(k,1);}TOLD=[];
-    for(const [d,k,a,b,r] of book().log.slice(-8)){const on=()=>day()<=d+5,put=(i,s)=>TOLD.push(["mv"+d+k+a+"_"+b+"_"+i,i,on,s]);if(k==="threaten"){put(b,r?PAID(short(a)):PROUD(short(a)));put(a,r?GOT(short(b)):WANT(short(b)));}else if(HERE[k]){put(a,HERE[k](short(b)));put(b,HERE[k](short(a)));}}L.push(...TOLD);
+    for(const [d,k,a,b,r] of book().log.slice(-8)){const on=()=>day()<=d+5,put=(i,s)=>TOLD.push(["mv"+d+k+a+"_"+b+"_"+i,i,on,s]);if(k==="threaten"){put(b,r?PAID(short(a)):PROUD(short(a)));put(a,r?GOT(short(b)):WANT(short(b)));}else if(HERE[k]&&!(k==="broker"&&!r)){put(a,HERE[k](short(b)));put(b,HERE[k](short(a)));}}L.push(...TOLD);
   }
   function note(k,a,b,r){const B=book();B.log.push([day(),k,a,b,r||0]);if(B.log.length>14)B.log.shift();if(WIRE[k]&&C.phoneNotify)safe(()=>C.phoneNotify({app:"news",from:"City Desk",text:WIRE[k](short(a),short(b),r)}));news();save();}
   function act(k,a,b,force){
     const why=may(k,a,b);if(why)return{ok:false,line:why};const yes=force==null?agrees(k,a,b):!!force,S=SAYS[k]||{},L=yes?S.yes:S.no||S.yes;
-    const r=yes?K[k].yes(a,b):K[k].no&&K[k].no(a,b);if(k==="war"&&r==null)return{ok:false,line:"The army says no."};if(yes||k==="threaten")note(k,a,b,yes?r:0);return{ok:yes,line:L?one(L,a,b):"",n:yes?r||0:0};
+    const r=yes?K[k].yes(a,b):K[k].no&&K[k].no(a,b);if(k==="war"&&r==null)return{ok:false,line:"The army says no."};if(yes||k==="threaten")note(k,a,b,yes?r:0);else if(k==="broker"){book().log.push([day(),k,a,b,0]);save();}return{ok:yes,line:L?one(L,a,b):"",n:yes?r||0:0};
   }
 
   // ================================================================ the others
   const ruler=i=>Q.ruler(i),mine=()=>{let b=-1,bp=-1;for(let i=0;i<N;i++)if(own(i)&&Q.yours(i)){const p=alone(i);if(p>bp){bp=p;b=i;}}return b;};
   // it is about his: the other one rings. Accept, or Reject
   function ask(k,a,b){
-    const A=C.phoneApps;if(!A||!A.ring)return false;const n=ruler(a),sum=k==="threaten"?K.threaten.sum(b):0,line={trade:"We make things, and you need them. Shall we trade?",ally:"I would rather have you beside me than across from me. A pact?",threaten:$(sum)+". By tonight. Or my soldiers fetch it.",peace:"Enough. Shall we stop this?"}[k];if(!line)return false;
-    const said=yes=>()=>{const r=act(k,a,b,yes);if(!r.ok&&yes)return{ok:false,why:r.line};if(!yes&&k!=="threaten")K[k].no&&K[k].no(a,b);return{ok:true,line:k==="threaten"?yes?"That was wise.":"Then you will hear from us.":yes?one(SAYS[k].yes,a,b):"A pity."};};
+    const A=C.phoneApps;if(!A||!A.ring)return false;const n=ruler(a),sum=k==="threaten"?K.threaten.sum(b):0,line={trade:"We make things, and you need them. Shall we trade?",ally:"I would rather have you beside me than across from me. A pact?",threaten:$(sum)+". By tonight. Or my soldiers fetch it.",peace:"Enough. Shall we stop this?",join:"They have crossed my border. You signed a paper, and so did I. Are you coming?",table:"I have "+short(foe(b)<0?b:foe(b))+" on the other line. They stop if you stop."}[k];if(!line)return false;
+    const said=yes=>()=>{
+      // (he is asked to come: then it is he who joins. Or somebody has talked to the other side)
+      if(k==="join"){if(!yes){const keep=Q.likes(a,b)-26;Q.sour(a,b,-26);if(keep<4&&Q.allied(a,b))act("unally",a,b,true);return{ok:true,line:"I understand. I will remember it as well."};}const r=act("join",b,a,true);return r.ok?{ok:true,line:r.line}:{ok:false,why:r.line};}
+      if(k==="table"){if(!yes)return{ok:true,line:"Then I have tried."};const r=act("broker",a,b,true);return r.ok?{ok:true,line:"Good. Tomorrow at ten, at my house."}:{ok:false,why:r.line};}
+      const r=act(k,a,b,yes);if(!r.ok&&yes)return{ok:false,why:r.line};if(!yes&&k!=="threaten")K[k].no&&K[k].no(a,b);return{ok:true,line:k==="threaten"?yes?"That was wise.":"Then you will hear from us.":yes?one(SAYS[k].yes,a,b):"A pity."};};
     ASKED[a]=day();A.ring({key:"land:"+k+":"+a+":"+b+":"+day(),id:"land:"+a,name:n.name,role:Q.name(a),line,voicemail:"Call me back.",choices:[{id:"yes",label:"Accept",run:said(true)},{id:"no",label:"Reject",run:said(false)}]});return true;
   }
   /* one day: of everything that could happen between two of them, the likely things weigh more. (The same day comes out the same.) */
@@ -77,6 +109,13 @@
       if(F.warsRun&&v<=-62&&Q.LAND[a].arms>=.35&&d-lastWar>=5&&power(a)>power(b)*1.15)put("war",9*Q.LAND[a].arms);}}
     let k=H(d,1,0x705)<.82?1:0;if(k&&H(d,2,0x706)<.25)k=2;
     for(let i=0;i<k&&L.length;i++){const sum=L.reduce((s,q)=>s+q[3],0);let r=H(d*3+i,7,0x707)*sum,n=0;while(n<L.length-1&&(r-=L[n][3])>0)n++;const [m,a,b]=L.splice(n,1)[0];if(may(m,a,b))continue;if(Q.yours(b)&&/trade|ally|threaten|peace/.test(m)&&!/^un/.test(m)){if(ask(m,a,b))continue;}act(m,a,b,m==="threaten"?null:true);}
+    // A WAR IS NOT ONLY THE TWO OF THEM. Whoever has signed something is asked, on both sides; he comes, or he does not. Somebody who can
+    // stand them both tries to stop it. If it is the player who has signed, his telephone rings
+    const wars=[];for(let i=0;i<N;i++)if(foe(i)>i)wars.push([i,foe(i)]);
+    for(const [x,y] of wars){let sent=0;for(const [i,e] of [[x,y],[y,x]])for(let q=0;q<N&&!sent;q++){if(q===i||q===e||!Q.allied(q,i)||can(q,i))continue;const w=war(i),since=(C.worldDay?C.worldDay():d)-w.startedDay;
+        if(Q.yours(q)){if(since<=6&&ASKED["j"+w.id]==null&&ask("join",i,q)){ASKED["j"+w.id]=d;sent=1;}continue;}if(Q.yours(i))continue;                       // (the player calls them himself)
+        if(H(q*19+i,d,0x713)<.16+Math.max(0,Q.likes(q,i))/260&&helpers(i).length<2){act("call",i,q,true);sent=1;}}
+      if(!sent&&H(x*23+y,d,0x714)<.12){let best=-1,v=12;for(let q=0;q<N;q++){if(q===x||q===y||!own(q)||Q.yours(q)||in_(q)>=0)continue;const s=Math.min(Q.likes(q,x),Q.likes(q,y));if(s>v){v=s;best=q;}}if(best>=0){const his=Q.yours(x)?x:Q.yours(y)?y:-1;if(!may("broker",best,x)){if(his>=0){if(tired(best,his)>.42)ask("table",best,his);}else if(agrees("broker",best,x))act("broker",best,x,true);}}}}
     // what trade brings, to both
     for(const q of B.trade){const [a,b]=q.split("|").map(Number);if(foe(a)===b||!own(a)||!own(b))continue;const n=worth(a,b);Q.earn(a,n);Q.earn(b,n);}
     // they get used to each other: a pact warms, a threat is forgotten slowly (relations.js drifts to nothing by itself)
@@ -88,18 +127,21 @@
   const mood=v=>v>=40?"friends":v>=12?"friendly":v>-12?"neutral":v>-45?"hostile":"enemies",apart=(a,b)=>{const P=F.places;return hyp(P[a][1]-P[b][1],P[a][2]-P[b][2]);},order=i=>{const L=[];for(let k=0;k<N;k++)if(k!==i&&own(k))L.push(k);return L.sort((a,b)=>(foe(i)===b)-(foe(i)===a)||Math.abs(Q.likes(i,b))-apart(i,b)/90-(Math.abs(Q.likes(i,a))-apart(i,a)/90));};
   /* WHO MATTERS TODAY, three at the most: whoever he fights, whoever has just asked him or threatened him, those he has a pact or a
      quarrel with, and else the neighbours. Everybody else is in the telephone, where all of them stand in one list. */
-  const matters=i=>{const d=day(),v=k=>(foe(i)===k?900:0)+(book().log.some(q=>q[3]===i&&q[2]===k&&d-q[0]<=2)||ASKED[k]===d?400:0)+(Q.allied(i,k)?120:0)+(Q.likes(i,k)<=-30?90:0)+(trades(i,k)?25:0)+Math.abs(Q.likes(i,k))*.6-apart(i,k)/40;return order(i).sort((a,b)=>v(b)-v(a)).slice(0,3);};
-  const WORD={peace:"Make peace",ally:"Ally",trade:"Trade",threaten:"Threaten",war:"Declare war",untrade:"End trade",unally:"End pact"};
+  const matters=i=>{const d=day(),v=k=>(foe(i)===k?900:0)+(war(k)&&foe(i)!==k?70:0)+(war(i)&&Q.allied(i,k)?200:0)+(book().log.some(q=>q[3]===i&&q[2]===k&&d-q[0]<=2)||ASKED[k]===d?400:0)+(Q.allied(i,k)?120:0)+(Q.likes(i,k)<=-30?90:0)+(trades(i,k)?25:0)+Math.abs(Q.likes(i,k))*.6-apart(i,k)/40;return order(i).sort((a,b)=>v(b)-v(a)).slice(0,3);};
+  const WORD={call:"Call to war",join:"Join war",leave:"Leave war",arms:"Send rifles",broker:"Broker peace",peace:"Make peace",ally:"Ally",trade:"Trade",threaten:"Threaten",war:"Declare war",untrade:"End trade",unally:"End pact"};
   /* WHAT ONE SAYS TO THEM. What we have we can end, what we have not we can ask for: a pact and trade are one word each. An enemy is
      threatened first. War is what comes after a threat, the same day or the two after it. */
   const said=(i,b)=>book().log.some(q=>q[1]==="threaten"&&q[2]===i&&q[3]===b&&day()-q[0]<=2);
-  const words=(i,b)=>{if(foe(i)===b)return["peace"];const pact=Q.allied(i,b),kin=[pact?"unally":"ally",trades(i,b)?"untrade":"trade"],hard=pact?[]:[said(i,b)?"war":"threaten"];return Q.likes(i,b)>-12?kin.sort((p,q)=>/^un/.test(p)-/^un/.test(q)).concat(hard):hard.concat(kin.reverse());};      // (what one asks for before what one ends)
+  const words=(i,b)=>{if(foe(i)===b)return["peace"];const about=war(b)?in_(i)===b?["leave","arms"]:["join","broker","arms"].filter(k=>!may(k,i,b)):war(i)&&!may("call",i,b)?["call"]:[];return about.concat(plain(i,b));};
+  const plain=(i,b)=>{const pact=Q.allied(i,b),kin=[pact?"unally":"ally",trades(i,b)?"untrade":"trade"],hard=pact?[]:[said(i,b)?"war":"threaten"];return Q.likes(i,b)>-12?kin.sort((p,q)=>/^un/.test(p)-/^un/.test(q)).concat(hard):hard.concat(kin.reverse());};      // (what one asks for before what one ends)
   // on his desk: the three of them, then one, then what follows. `then(set, name)` hangs the next words on the desk (seats.js)
   function lands(i,then){return matters(i).map(b=>({id:"mv-to"+b,label:short(b),fn:()=>{then(at(i,b,then),short(b)+", "+mood(Q.likes(i,b)));}}));}
   const sure=(i,b,then)=>then([{id:"mv-no",label:"Reject",fn(){}},{id:"mv-yes",label:"Accept",fn(){const r=act("war",i,b);if(r.ok)speak(b,r.line);else note_(r.line);}}],"War with "+short(b)),declare=(i,b,then)=>({id:"mv-war",label:WORD.war,fn(){const no=may("war",i,b);if(no)note_(no);else sure(i,b,then);}});
-  const at=(i,b,then)=>words(i,b).map(k=>k==="war"?declare(i,b,then):({id:"mv-"+k,label:WORD[k],fn(){const no=may(k,i,b),r=act(k,i,b);if(no){note_(r.line);return;}speak(b,r.line);if(k==="threaten"&&foe(i)!==b)then([declare(i,b,then)],short(b)+", "+mood(Q.likes(i,b)));}}));
+  // three words on a desk: what is more than three stands behind the third
+  const at=(i,b,then)=>{const L=at_(i,b,then),page=k=>L.length-k<=3?L.slice(k):[...L.slice(k,k+2),{id:"mv-more",label:"More",fn(){then(page(k+2),short(b)+", "+mood(Q.likes(i,b)));}}];return page(0);};
+  const at_=(i,b,then)=>words(i,b).map(k=>k==="war"?declare(i,b,then):({id:"mv-"+k,label:WORD[k],fn(){const no=may(k,i,b),r=act(k,i,b);if(no){note_(r.line);return;}speak(b,r.line);if(k==="threaten"&&foe(i)!==b)then([declare(i,b,then)],short(b)+", "+mood(Q.likes(i,b)));}}));
   const ASKED={};
-  const M=F.moves={may,agrees,act,power,mine,trades,foe,ask,lands,matters,words,day:day_};
+  const M=F.moves={may,agrees,act,power,mine,trades,foe,ask,lands,matters,words,helpers,in_,tired,day:day_};
   // the same words down the line, the same way: a threat, then war, then once more
   const line_=(m,b)=>{const done=r=>r.ok?{ok:true,line:r.line||"Done."}:{ok:false,why:r.line},war={id:"mv-war",label:WORD.war,run:()=>{const no=may("war",m,b);return no?{ok:false,why:no}:{ok:false,pending:true,why:"War? Say that again.",choices:[{id:"mv-no",label:"Reject",run:()=>({ok:true,line:"I thought so."})},{id:"mv-yes",label:"Accept",run:()=>done(act("war",m,b))}]};}};
     return words(m,b).map(k=>k==="war"?war:({id:"mv-"+k,label:WORD[k],run:()=>{const no=may(k,m,b),r=act(k,m,b);return k==="threaten"&&!no?{ok:false,pending:true,why:r.line,choices:[war]}:done(r);}}));};
@@ -110,6 +152,6 @@
   let WAS=null,acc=0;
   if(C.onUpdate)C.onUpdate(48.34,dt=>{
     if(g.mode&&g.mode!=="city")return;const w=g.cityWorld||null;if(w!==WAS){WAS=w;for(const k in ASKED)delete ASKED[k];news();}if((acc+=dt||0)<2.5)return;acc=0;if(!C.polity||g.state&&g.state!=="playing")return;
-    const B=book(),d=day();if(B.moved==null||B.moved>d){B.moved=d;return;}if(B.moved<d){const h=C.cityHour?C.cityHour():12;if(d-B.moved>1||h>=9){B.moved=d-1<B.moved?d:B.moved+1;day_();save();}}
+    over_();const B=book(),d=day();if(B.moved==null||B.moved>d){B.moved=d;return;}if(B.moved<d){const h=C.cityHour?C.cityHour():12;if(d-B.moved>1||h>=9){B.moved=d-1<B.moved?d:B.moved+1;day_();save();}}
   });
 })(window.CBZ);

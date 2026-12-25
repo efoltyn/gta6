@@ -98,16 +98,16 @@
     const first=mine(i)&&now!=="crown"?["crown",...L.filter(f=>f!=="crown")]:L;
     return[pick(first[0]),pick(first[1]),{id:"st-more",label:"More",go:()=>say("",FORMS[now].name(short(i)),first.slice(2).map(pick))}];}
   function walls(i){
-    const W=F.walls;if(!W)return[];const L=W.mine(i).slice(0,2).map(q=>({id:"st-w"+q.b,label:short(q.b),go:()=>wall(i,q.b)}));return L.length?L:[];}
+    const W=F.walls;if(!W)return[];const L=W.mine(i).map(q=>({id:"st-w"+q.b,label:short(q.b),go:()=>wall(i,q.b)})),page=k=>L.length-k<=3?L.slice(k):[...L.slice(k,k+2),{id:"st-w-more",label:"More",go:()=>say("",short(i),page(k+2))}];return page(0);}
   function wall(i,b){
     const W=F.walls,q=W.of(i,b),key="wall:"+b,name="Border with "+short(b);
-    if(q&&q.by===i){const p=Math.round(q.done*100);return say(p>=100?W.km(i,b)+" of it, and it stands. "+$(W.keep(q))+" a day.":p+" of a hundred is up."+(q.stop?" Nobody is working on it.":""),name,[p<100?{id:"st-w-go",label:q.stop?"Go on building":"Stop building",go(){W.stop(i,b,!q.stop);return say(q.stop?"They have packed up.":"They begin again in the morning.");}}:null,{id:"st-w-off",label:"Tear it down",go(){W.raze(i,b);Q.sour(i,b,14);return say("The first piece is down. There are people sitting on it.");}}].filter(Boolean));}
+    if(q&&q.by===i){const p=Math.round(q.done*100);return say(p>=100?W.km(i,b)+" of it, and it stands. "+$(W.keep(q))+" a day.":p+" of a hundred is up."+(q.stop?" Nobody is working on it.":""),name,[p<100?{id:"st-w-go",label:q.stop?"Go on building":"Stop building",go(){const on=!q.stop;W.stop(i,b,on);return say(on?"They have packed up.":"They begin again in the morning.");}}:null,{id:"st-w-off",label:"Tear it down",go(){W.raze(i,b);Q.sour(i,b,14);return say("The first piece is down. There are people sitting on it.");}}].filter(Boolean));}
     if(q)return say("They have built one against us already. "+Math.round(q.done*100)+" of a hundred.",name);
     const cost=W.cost(i,b),start=why=>{W.order(i,b);move(i,why==="alone"?-14:Q.likes(i,b)<-20?3:-3);Q.sour(b,i,-16);wire(short(i)+" builds a wall against "+short(b)+".");return say("They begin at the road in the morning. "+W.km(i,b)+", "+$(cost)+" in all.");};
     const plan=W.km(i,b)+", "+$(cost)+". ";
     if(decree(i))return say(plan+"A word from you is enough.",name,[{id:"st-w-yes",label:"Build wall",go:()=>start()}]);
-    const v=asked(i,key);if(v&&!v.ok)return say("They said no, "+v.no+" to "+v.yes+".",name,[Q.money(i)>=BRIBE(i)?{id:"st-w-lob",label:"Lobby "+$(BRIBE(i)),go(){lobby(i,key);return vote();}}:null,{id:"st-w-alone",label:"Order it anyway",go:()=>start("alone")}].filter(Boolean));
     const vote=()=>{const o=ask(i,key,.46-Q.likes(i,b)/170-Math.min(.16,cost/Math.max(2e4,Q.money(i))*.04));return o.ok?(start(),say(o.line+" They begin at the road in the morning.",name)):Object.assign(wall(i,b),{line:o.line});};
+    const v=asked(i,key);if(v&&!v.ok)return say("They said no, "+v.no+" to "+v.yes+".",name,[Q.money(i)>=BRIBE(i)?{id:"st-w-lob",label:"Lobby "+$(BRIBE(i)),go(){lobby(i,key);return vote();}}:null,{id:"st-w-alone",label:"Order it anyway",go:()=>start("alone")}].filter(Boolean));
     return say(plan+(i?"The council":"Congress")+" has to vote on it.",name,[{id:"st-w-vote",label:"Call the vote",go:vote}]);}
   function rule(i){
     const h=hold(i),L=[],to=(st,label,line)=>({id:"st-h-"+st,label,go(){setHold(i,st);return say(line,short(i),st==="puppet"?forms(i):null);}});
