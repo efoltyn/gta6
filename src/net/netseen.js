@@ -80,6 +80,8 @@
           // a crash folds the end it hit (city/crashphys.js foldOf: in the car's own terms already)
           if (o && o.depth != null) word.k = r2(o.depth);
           if (o && o.fold) { const F = o.fold; word.o = [r2(F.p.x), r2(F.p.z), r2(F.n.x), r2(F.n.z), r2(F.half), r2(F.depth), F.side ? 1 : 0, r2(F.reach)]; }
+          // what it has broken so far (crashphys.js breakParts): lamps, wheels, the bonnet, the glass
+          if (car._parts) word.q = { p: car._parts, h: car.engineHp == null ? 100 : Math.round(car.engineHp), f: car._flats | 0 };
           if (id.nid && energy > 4) { const L = car._dents || (car._dents = []); L.push(word); if (L.length > 8) L.shift(); }      // (for whoever sees this car later)
           net.sendEv(Object.assign({ e: "dent" }, id, word));
         }
@@ -97,12 +99,14 @@
   net.dentsOf = function (C, list) { for (const m of list || []) if (Array.isArray(m.p) && Array.isArray(m.d) && Array.isArray(m.v) && CBZ.cityCarImpact) dent(m, C.group, C, C, true); };
   function dent(m, group, own, C, old) {
     const car = C && C.car || (own._body && own._body.group === group ? own._body : (own._body = { group: group, v: 0, vx: 0, vz: 0 }));
+    if (m.q && m.q.p && CBZ.crashPhys) { car._parts = Object.assign(CBZ.crashPhys.newParts(), m.q.p); car.engineHp = m.q.h; car._flats = m.q.f | 0; car.dims = car.dims || group.userData.vehicleDims; }
     group.updateWorldMatrix(true, false); _m.copy(group.matrixWorld);
     _p.fromArray(m.p).applyMatrix4(_m); _d.fromArray(m.d).transformDirection(_m); _v.set(+m.v[0] || 0, 0, +m.v[1] || 0); const s = _v.length(); if (s > 0.01) _v.transformDirection(_m).multiplyScalar(s);
     hearing++;
     try {
       CBZ.cityCarImpact(car, { x: _p.x, y: _p.y, z: _p.z }, { x: _d.x, y: _d.y, z: _d.z }, Math.min(40, +m.f || 0), { r: m.r || undefined, vel: { x: _v.x, z: _v.z }, depth: m.k,
         fold: Array.isArray(m.o) ? { p: { x: +m.o[0], y: 0, z: +m.o[1] }, n: { x: +m.o[2], y: 0, z: +m.o[3] }, half: +m.o[4], depth: +m.o[5], side: !!m.o[6], reach: +m.o[7] } : undefined });
+      if (m.q && CBZ.carDents && CBZ.carDents.show) CBZ.carDents.show(car);
       if (old) return;
       if (m.f > 3 && CBZ.sfx) CBZ.sfx("crash", { dist: Math.hypot(_p.x - CBZ.player.pos.x, _p.z - CBZ.player.pos.z), volume: Math.min(1, m.f / 14) });
     } finally { hearing--; }

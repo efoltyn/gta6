@@ -190,7 +190,7 @@
       net.serverWorld = null;
       net.players.clear();
       net.joining = null;
-      emit(net._handlers, "_offline", {});
+      emit(net._handlers, "_offline", { was: was });
       if (was && CBZ.city && CBZ.city.note) CBZ.city.note("Disconnected from server, world is now local", 4);
     };
     /* A ROOM KNOWS WHY IT FAILED and a WebSocket does not — the spec hands an
