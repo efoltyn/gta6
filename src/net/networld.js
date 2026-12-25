@@ -60,7 +60,7 @@
   }
   function pedMeta(p, isCop) {
     return {
-      l: lookOf(p) || undefined, g: p.weapon || undefined,
+      l: lookOf(p) || undefined, g: p.weapon || undefined, mb: p._mob && CBZ.mobNet ? CBZ.mobNet.tag(p) : undefined,      // (one of a crowd: which, and which one of it)
       i: p.nid, nm: isCop ? (p.swat ? "SWAT" : "Officer") : (p.name || "Citizen"),
       o: p.outfit != null ? p.outfit : 0x555a66, s: p.skin != null ? p.skin : 0xc68642,
       c: isCop ? 1 : 0, sw: p.swat ? 1 : 0,
@@ -315,7 +315,9 @@
     const T = { e: "town", to: m.id, p: CBZ.paceTime ? CBZ.paceTime() : undefined };
     try { T.f = CBZ.cityFracture && CBZ.cityFracture.serialize ? CBZ.cityFracture.serialize() : null; } catch (e) {}
     try { T.d = CBZ.cityDemolition && CBZ.cityDemolition.serialize ? CBZ.cityDemolition.serialize() : null; } catch (e) {}
-    if (T.f || T.d) net.sendEv(T);
+    try { T.s = CBZ.structure && CBZ.structure.serialize ? CBZ.structure.serialize() : null; } catch (e) {}
+    T.b = net.houseBlows ? net.houseBlows() : null;
+    net.sendEv(T);
     if (net.hasFeat("to")) return;
     const full = fullMeta();
     full.to = m.id;
@@ -339,6 +341,7 @@
     let a = null;
     for (const e of list || []) if (e.nid === m.nid) { a = e; break; }
     if (!a || a.dead) return;
+    if (!m.melee && !m.nl && Array.isArray(m.p) && a.group && CBZ.bodyWound) try { net.woundFrom = m.id; CBZ.bodyWound(a, net.offBody(a, m.p), { cal: m.c, head: !!m.head, wkey: m.k, fromX: fx, fromZ: fz, exact: true }); } catch (e) {} finally { net.woundFrom = 0; }
     if (m.k === "cop") {
       if (CBZ.cityHurtCop) CBZ.cityHurtCop(a, m.dmg, { fromX: fx, fromZ: fz });
     } else if (m.nl) {
@@ -392,6 +395,7 @@
     if (car.group && car.group.parent) car.group.parent.remove(car.group);
   });
 
+  net.carModelOf = modelOf; net.carLook = function (nid) { return carInfo.get(nid) || null; };
   function modelOf(m) { return m && typeof m === "object" ? m : m && CBZ.cityEcon && CBZ.cityEcon.carByName ? CBZ.cityEcon.carByName(m) : null; }
   net.onEv("carRel", function (m) {
     if (!net.isHost() || !CBZ.cityMakeCar) return;
@@ -477,6 +481,7 @@
     };
     const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
     if (root) root.add(ch.group);
+    if (info.mb && CBZ.mobNet) { P.mb = info.mb; P.mbOn = CBZ.mobNet.body(P.mb, P); }
     pup.peds.set(nid, P);
     return P;
   }
@@ -512,8 +517,10 @@
   }
   CBZ.netPuppetCar = function (nid) { return pup.cars.get(nid) || null; };
 
+  net.crowdBodies = function () { for (const P of pup.peds.values()) if (P.mb && !P.mbOn) P.mbOn = CBZ.mobNet.body(P.mb, P); };      // (their crowd has come after them)
   function dropPedPuppet(nid) {
     const P = pup.peds.get(nid);
+    if (P && P.mb) CBZ.mobNet.unbody(P.mb, P);
     if (P && P.group && P.group.parent) P.group.parent.remove(P.group);
     pup.peds.delete(nid);
   }
@@ -584,6 +591,7 @@
     const T = town; town = null;
     if (T.p != null && CBZ.paceTime) CBZ.paceTime(T.p);          // (what has fallen is rebuilt by this clock)
     try { if (T.f && CBZ.cityFracture.apply) CBZ.cityFracture.apply(T.f); } catch (e) { console.error("[net] town", e); }
+    try { if (T.b && T.b.length) net.houseStrike(T.b); if (T.s && CBZ.structure.apply) CBZ.structure.apply(T.s); } catch (e) { console.error("[net] town", e); }
     try { if (T.d && CBZ.cityDemolition.apply) CBZ.cityDemolition.apply(T.d); } catch (e) { console.error("[net] town", e); }
   });
 
@@ -685,6 +693,7 @@
       if (!P.dead) {
         P.group.rotation.y = s.h;
         if (CBZ.animChar) CBZ.animChar(P.ch, s.s || 0, dt);
+        if (P.armed && P.firedAt && performance.now() - P.firedAt < 1600 && CBZ.actorReadyPose) CBZ.actorReadyPose(P, dt);      // (he is shooting)
       }
     }
     for (const C of pup.cars.values()) {
@@ -695,7 +704,7 @@
         C.car.pos.x = s.x; C.car.pos.z = s.z; C.car.heading = s.h;
       }
       C.group.position.set(s.x, s.y, s.z);
-      C.group.rotation.y = s.h;
+      C.group.rotation.y = s.h; if (C._body) C._body.v = s.v || 0;
     }
   });
 

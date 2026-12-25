@@ -2223,6 +2223,7 @@
     const P = CBZ.perimeter;
     if (!P) return null;
     if (on) PEN.users[who] = true; else delete PEN.users[who];
+    if (CBZ.mobNet) { CBZ.mobNet.pens = PEN.users; if (CBZ.mobNet.say) CBZ.mobNet.say(["pen", who, !!on]); }
     const any = Object.keys(PEN.users).length > 0;
     if (on) P.openPen("execmansion", who); else P.closePen("execmansion", who);
     if (any && !PEN.group) buildPen();
@@ -3863,13 +3864,13 @@
   }
   // THE RACKS GO OVER as the ground behind them is lost, from the middle out
   function racksGo(lost) {
-    const PU = CBZ.pushables, pen = PROT.pen;
+    const PU = CBZ.pushables, pen = PROT.pen || PEN.plan;
     if (!PU || !PU.tip || !pen || !PEN.recs.length) return;
     const gp = gatePoint(), reach = lost * 7;
     for (let i = 0; i < PEN.recs.length; i++) {
       const r = PEN.recs[i];
       if (!r || r._over || Math.abs((r.x - gp.x) * pen.along.x + (r.z - gp.z) * pen.along.z) > reach) continue;
-      r._over = true; r.flat = true; PROT.racks++;
+      r._over = true; r.flat = true; PROT.racks++; if (CBZ.mobNet && CBZ.mobNet.say) CBZ.mobNet.say(["racks", lost]);
       try { PU.tip(r, -pen.out.x, -pen.out.z); } catch (e) {}
       if (CBZ.sfxAt) { try { CBZ.sfxAt("metal_hit", r.x, r.z, { volume: 0.6 }); } catch (e) {} }
       return;                                             // one at a time: you see each of them go
@@ -4380,6 +4381,7 @@
   }
 
   CBZ.presidentPublic = {
+    pen: penUse, racks: racksGo,             // (another player's crowd at the gate: net/netcrowd.js)
     schedule: schedule,
     now: nowAppearance,
     crowd: crowdRead,

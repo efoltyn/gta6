@@ -63,7 +63,8 @@
     turn(b, dt); if (b.kind === "frag") return;
     _v.set(0, 1, 0).applyQuaternion(m.quaternion); _ax.set(b.ux, 0, b.uz); if (_ax.lengthSq() < 0.1) _ax.set(1, 0, 0); if (_v.dot(_ax) < 0) _ax.negate(); _q.setFromUnitVectors(_v, _ax.normalize()); const k = new THREE.Quaternion().slerp(_q, 1 - Math.exp(-dt * 12)); m.quaternion.premultiply(k);
   }
-  function move(b, dt) {
+  function move(b, dt) { if (b.dice == null) return go(b, dt); const s = seed; seed = b.dice; try { go(b, dt); } finally { b.dice = seed; seed = s; } }
+  function go(b, dt) {
     const n = Math.max(1, Math.ceil(dt * Math.max(4, Math.hypot(b.vx, b.vy, b.vz)) / 0.09)), h = dt / n;
     for (let i = 0; i < n; i++) {
       if (!b.down) b.vy -= G9 * h;
@@ -109,6 +110,9 @@
     const l = Math.hypot(dx, dy, dz) || 1, v = o.speed || 13.5, m = can ? (CBZ.smokeCanMesh ? CBZ.smokeCanMesh(THREE, o.smoke) : null) : CBZ.grenadeMesh ? CBZ.grenadeMesh(THREE) : null;
     const b = { kind: can ? "can" : "frag", color: o.smoke, x: x, y: y, z: z, vx: dx / l * v + (o.vx || 0), vy: dy / l * v + (o.up != null ? o.up : 2.6), vz: dz / l * v + (o.vz || 0), r: can ? R.can : R.frag, drag: can ? 1.6 : 1.2, t: 0, fuse: o.fuse || (can ? FUSE.can : FUSE.frag), mesh: m, down: false, w: 13, ux: 0, uy: 0, uz: 0, by: o.by || null, mine: o.mine !== false };
     b.ux = b.vz / v; b.uz = -b.vx / v; if (m) { if (m.userData.ring) m.userData.ring.visible = false; if (m.userData.lever) m.userData.lever.visible = false; m.position.set(x, y, z); if (CBZ.scene) CBZ.scene.add(m); }
+    // (his own dice for the way it hops, so that it hops the same on every machine of a room: net/netseen.js)
+    b.dice = o.dice != null ? o.dice : (seed ^ (live.length + 1) * 7919) & 0x7fffffff; b.net = !!o.net;
+    if (!b.net && CBZ.thrownSaid) CBZ.thrownSaid(b);
     live.push(b); lever(b); return true;
   }
   CBZ.cityLobExplosive = lob;
@@ -185,7 +189,7 @@
     for (let i = bits.length - 1; i >= 0; i--) { const b = bits[i]; b.t += dt; if (b.t < 4) move(b, dt); else if (b.t > 25) { if (b.mesh.parent) b.mesh.parent.remove(b.mesh); bits.splice(i, 1); } }
     for (let i = live.length - 1; i >= 0; i--) {
       const b = live[i]; b.t += dt; if (!b.down || Math.abs(b.vx) + Math.abs(b.vz) > 0.02) move(b, dt); if (b.t < b.fuse) continue;
-      if (b.kind === "frag") { live.splice(i, 1); off(b); bang(b); continue; }
+      if (b.kind === "frag") { live.splice(i, 1); off(b); if (b.net) strikes(b.x, b.y, b.z); else bang(b); continue; }      // (another player's: he says when and where it went off)
       smoulder(b, dt); if (b.t > 200) { live.splice(i, 1); off(b); }
     }
     for (let n = spurts.length ? (PHONE ? 6 : 14) : 0; n > 0 && spurts.length; n--) spurt(spurts.pop());
