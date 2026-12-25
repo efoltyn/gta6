@@ -660,7 +660,7 @@
       // under every other transparent layer (mist, glass, the sea), so what is
       // drawn over a stain is drawn over the stained floor
       ldMesh.renderOrder = -4;
-      ldMesh.name = "gore-land-decals";
+      if (CBZ.smokeAir) CBZ.smokeAir.own(ldMat); ldMesh.name = "gore-land-decals";
       for (let i = 0; i < LD_CAP; i++) { ldMesh.setMatrixAt(i, _ldZero); ldFree.push(LD_CAP - 1 - i); }
       ldMesh.instanceMatrix.needsUpdate = true;
     }
@@ -1395,7 +1395,7 @@
         blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
       });
       mat.uniforms.map.value = cloudTexture();
-      mat._shared = true;
+      mat._shared = true; if (CBZ.smokeAir) CBZ.smokeAir.own(mat);
       plumeMesh = new THREE.Mesh(plumeGeo, mat);
       plumeMesh.frustumCulled = false;   // instances span the sea; the quad's own bounds are meaningless
       plumeMesh.renderOrder = 5;
@@ -1444,7 +1444,7 @@
       // one camera state for both passes
       smat.uniforms.uAbove = mat.uniforms.uAbove;
       smat.uniforms.uCur = mat.uniforms.uCur;
-      smat._shared = true;
+      smat._shared = true; if (CBZ.smokeAir) CBZ.smokeAir.own(smat);
       scatMesh = new THREE.Mesh(plumeGeo, smat);
       scatMesh.frustumCulled = false;
       scatMesh.renderOrder = 5.5;
@@ -1846,6 +1846,7 @@
     if (defines) m.defines = Object.assign({}, defines);
     // rm() never disposes a _shared material; these two live as long as their sea
     m._shared = true;
+    if (CBZ.smokeAir) CBZ.smokeAir.own(m);
     return m;
   }
   // the CPU-seated grid: its points carry their own heights (filmSeat)
@@ -5986,7 +5987,7 @@
       o.blendSrc = THREE.OneFactor; o.blendDst = THREE.OneMinusSrcAlphaFactor;
       o.blendSrcAlpha = THREE.ZeroFactor; o.blendDstAlpha = THREE.OneFactor;
     }
-    const m = new THREE.ShaderMaterial(o);
+    const m = new THREE.ShaderMaterial(o); if (CBZ.smokeAir) CBZ.smokeAir.own(m);
     m._shared = true;                 // a car being scrapped must not dispose a pooled piece's material
     return m;
   }

@@ -1378,6 +1378,7 @@
         transparent: true, depthWrite: false, depthTest: true,
         blending: THREE.AdditiveBlending,
       });
+      if (CBZ.smokeAir) CBZ.smokeAir.own(mat);
       sparkMesh = new THREE.Mesh(sparkGeo, mat);
       sparkMesh.name = "volfxSparks";
       sparkMesh.frustumCulled = false;
@@ -1554,6 +1555,7 @@
         transparent: true, depthWrite: false, depthTest: true,
         blending: THREE.NormalBlending, toneMapped: true,
       });
+      if (CBZ.smokeAir) CBZ.smokeAir.own(mat);
       clodMesh = new THREE.Mesh(clodGeo, mat);
       clodMesh.name = "volfxClods";
       clodMesh.frustumCulled = false;

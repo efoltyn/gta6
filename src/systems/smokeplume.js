@@ -51,6 +51,7 @@
     "uniform vec3 uVegLit; uniform vec3 uVegShade; uniform vec3 uBlkLit; uniform vec3 uBlkShade; uniform vec3 uGlowCol;",
     "uniform vec4 uFog; uniform vec3 uFogCol;",
     "varying vec3 vWorld;",
+    CBZ.smokeAirGLSL ? "#define CBZ_SMK 1\n" + CBZ.smokeAirGLSL : "",
     "vec4 noiseA(vec3 p) {",
     "  if (uHasAtlas > 0.5) {",
     "    p = fract(p);",
@@ -160,6 +161,10 @@
     "  #include <tonemapping_fragment>",
     "  #include <colorspace_fragment>",
     "  gl_FragColor = vec4(clamp(gl_FragColor.rgb, 0.0, 1.0) * alpha, alpha);",
+    // (it may stand in the dust of a street, or behind it: one air)
+    "#ifdef CBZ_SMK",
+    "  cbzSmokeVeil(gl_FragColor, mat3(viewMatrix) * rd * tHit);",
+    "#endif",
     "}",
   ].join("\n");
 

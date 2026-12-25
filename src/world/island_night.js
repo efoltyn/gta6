@@ -325,7 +325,7 @@
       vertexShader: GLOW_VS, fragmentShader: GLOW_FS,
       transparent: true, depthWrite: false, depthTest: true, fog: false, blending: THREE.AdditiveBlending,
     });
-    m.name = "island-lamp-glow";
+    m.name = "island-lamp-glow"; if (CBZ.smokeAir) CBZ.smokeAir.own(m);
     return m;
   }
   function poolMat() {
@@ -338,7 +338,7 @@
       blending: THREE.CustomBlending, blendSrc: THREE.OneMinusDstColorFactor, blendDst: THREE.OneFactor,
       polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
     });
-    m.name = "island-lamp-pool";
+    m.name = "island-lamp-pool"; if (CBZ.smokeAir) CBZ.smokeAir.own(m);
     return m;
   }
   CBZ.islandLampGlow = function (root, heads, o) {

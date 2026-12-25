@@ -3296,6 +3296,7 @@
       ].join("\n"),
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     });
+    if (CBZ.smokeAir) CBZ.smokeAir.own(mat);
     const pts = new THREE.Points(g, mat);
     pts.frustumCulled = false; pts.renderOrder = 3; pts.userData.debrisDust = true; pts.name = "debris-glass-glints";
     pts.visible = false;             // (shown by its first glint: see famPool)

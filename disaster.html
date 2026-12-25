@@ -471,7 +471,7 @@ document.body.appendChild(b);}}catch(e){}})();
      the streamer, farcull and the scatter hand-overs read (CBZ.sight()). -->
 <script src="src/core/sight.js?v=crowds6+airhz1220+q4"></script>
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
-<script src="src/core/lodlights.js?v=slices1+book1224+slice1224"></script>
+<script src="src/core/lodlights.js?v=smoke1224c+book1224+slice1224"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
 <script src="src/core/citystream.js?v=crowds8+jail4"></script>
 <script src="src/core/seed.js?v=w09290242x"></script>
@@ -544,9 +544,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/groundmask.js?v=perf1224g+real786610"></script>
 <!-- THE SMOKE ONE STANDS IN: part of the air every surface asks (the same fog chunks: after groundmask.js, before
      anything reads them), and what makes it, drifts it and thins it. -->
-<script src="src/systems/smokeair.js?v=smoke1"></script>
-<script src="src/systems/smokebodies.js?v=smoke1"></script>
-<script src="src/systems/smokelungs.js?v=smoke1"></script>
+<script src="src/systems/smokeair.js?v=smoke3"></script>
+<script src="src/systems/smokebodies.js?v=smoke3"></script>
+<script src="src/systems/smokelungs.js?v=smoke3"></script>
 <!-- THE LIGHT ENGINE (WebGPU only): core/clusterlights.js installs Forward+
      clustered lighting on the WebGPURenderer, so hundreds of fire / lava /
      explosion point lights light their surroundings with no recompiles, and
@@ -1063,7 +1063,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/world/island_dressing.js?v=door1122+house1122r2+l3d3ven2"></script>
 <!-- what each island building is for, made real: the venue seam (lot.use -> fit-outs) -->
 <script src="src/world/island_venue.js?v=misleopstutte"></script>
-<script src="src/world/island_night.js?v=lampglow1022+real786e76"></script>
+<script src="src/world/island_night.js?v=smoke1224c+real786e76"></script>
 <script src="src/systems/grapple.js?v=more1223+fall1208+drag1212+fix1214+mem1220e"></script>
 <script src="src/entities/survivorbot.js?v=notice2+dc1206+real787db5"></script>
 <script src="src/modes/survival.js?v=crowd1222+fall1208+real7878d8"></script>
@@ -1080,7 +1080,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE SHAFT IS SHARED: world/groundshaft.js owns every hole in the ground
      (survival sinkholes today, CITY_SINKHOLES tomorrow). Must precede
      systems/disasters.js so the roster finds CBZ.groundShaft at load. -->
-<script src="src/world/groundshaft.js?v=diet1222b+grass1206+impact1220b+real78768a"></script>
+<script src="src/world/groundshaft.js?v=smoke1224c+grass1206+impact1220b+real78768a"></script>
 <!-- THE SINKHOLE EVENT (warning, cover collapse, calving, what goes in) reads
      the shaft through CBZ.groundShaftKit, so it loads right after it. -->
 <script src="src/world/sinkhole.js?v=perf1222zf+real78656d"></script>
@@ -1190,7 +1190,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/world/tsunami_debris.js?v=sea1+dc1206b+tsn6"></script>
 <script src="src/world/tsunami_scene.js?v=sea1+tsn1"></script>
 <!-- the grid street layer (road, kerbs, footways, markings) world.js builds -->
-<script src="src/city/streetkit.js?v=fl2301+dts3+hd1220"></script>
+<script src="src/city/streetkit.js?v=smoke1224c+dts3+hd1220"></script>
 <!-- ONE FLAG SYSTEM (city/flags.js): every nation's design, the cloth shader, poles, staffs, banners, the President's flag designer. Before every file that hangs a flag. -->
 <script src="src/city/flags.js?v=perf1224v"></script>
 <!-- office equipment built from its parts (server racks, the drinks machine, ...): interior_programs.js asks for them at build time -->
@@ -1442,7 +1442,7 @@ document.body.appendChild(b);}}catch(e){}})();
      so either order works — keep them adjacent, still landmass order 40. -->
 <!-- street hardware kit: signal/lamp prototypes + the additive road light
      pools. Pure builders, no placement; props.js (next) places them. -->
-<script src="src/city/street_hardware.js?v=perf1224x"></script>
+<script src="src/city/street_hardware.js?v=smoke1224c"></script>
 <!-- props-with-purpose: seat/bed anchor registry + sit/sleep poses + the
      wanted-poster interact hook. Revert: CBZ.CONFIG.PROPS_PURPOSE = false. -->
 <!-- CBZ.moves POSTURE: the one sit / lie / stand / kneel / crouch / top-bunk
@@ -1844,6 +1844,7 @@ document.body.appendChild(b);}}catch(e){}})();
      its one live organ, the mode-aware item store, moved to
      CBZ.econ.itemStore in systems/economy.js.) -->
 <script src="src/city/throwns.js?v=smoke1"></script>
+<script src="src/city/getout.js?v=smoke1"></script>
 <script src="src/systems/helditems.js?v=smoke1224a"></script>
 <script src="src/city/ragdoll.js?v=people1+corpse1213+mem1220e"></script>
 <script src="src/city/carstrike.js?v=people1+chop1222"></script>
@@ -1989,7 +1990,7 @@ document.body.appendChild(b);}}catch(e){}})();
      crews and feeds zone control). Flag: RACKET_V1. -->
 <script src="src/city/racket.js?v=rel65"></script>
 <!-- one errand walker, the people who buy, and the one who robs (needs shops.js's ledger and racket.js's book) -->
-<script src="src/city/errand.js?v=r41a-nb25"></script>
+<script src="src/city/errand.js?v=smoke1224c"></script>
 <!-- in at his own door and out of it, on his own feet (city/homeward.js) -->
 <script src="src/city/homeward.js?v=census1224"></script>
 <script src="src/city/customers.js?v=r37a-nb3"></script>
@@ -2002,7 +2003,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/carfittings.js?v=r49c"></script>
 <script src="src/city/carplates.js?v=r49c"></script>
 <script src="src/city/cargun.js?v=r49c"></script>
-<script src="src/city/carflame.js?v=chop1222"></script>
+<script src="src/city/carflame.js?v=smoke1224c"></script>
 <script src="src/city/carrocket.js?v=r49c"></script>
 <script src="src/city/crewdriver.js?v=r49c"></script>
 <script src="src/city/stuntjumps.js?v=r43a+bld1122g+gnd1209"></script>
@@ -2628,7 +2629,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- into the wardrobe, under the bed, when they come (city/hiding.js) -->
 <script src="src/city/hiding.js?v=fl2312"></script>
 <!-- a street lamp lights the wall behind it: one mesh for all of them (city/lampwall.js) -->
-<script src="src/city/lampwall.js?v=ruin1224"></script>
+<script src="src/city/lampwall.js?v=smoke1224c"></script>
 <script src="src/city/perimeter.js?v=crowds2"></script>
 <script src="src/city/president_public.js?v=crowds2"></script>
 <script src="src/city/president_show.js?v=r49c"></script>
