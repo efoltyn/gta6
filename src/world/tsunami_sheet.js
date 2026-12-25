@@ -338,6 +338,8 @@
       "  col = mix(col, fo, k * 0.86);",
       // over the sea's own sheet only as far as it is brown; a film over the ground lets it through
       "  float al2 = max(land, smoothstep(0.02, 0.72 - 0.50 * uRiver, silt + (A.r + C.r - 1.0) * 0.16 * (1.0 - uRiver) * smoothstep(0.0, 0.15, silt))) * rim;",
+      // (up a river: where it runs, it is this water, to the very foot of the bore)
+      "  al2 = max(al2, uRiver * smoothstep(0.6, 2.6, sp + (A.r - 0.5) * 1.2) * rim);",
       "  al2 *= smoothstep(0.015, 0.10, d) * 0.97 + 0.03;",
       "  if (al2 < 0.01) discard;",
       "  gl_FragColor = vec4(col, al2);",

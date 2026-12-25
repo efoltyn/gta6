@@ -323,7 +323,7 @@
     CBZ.tsuRunup.attach(F, {
       // the way out is long and nobody waits for it: twice the clock from the drain on
       get rate() { return !ev || ev.stage === "drain" || ev.stage === "trough" || ev.stage === "calm" ? 2 : 1; },
-      forcing: C ? (x, z) => { const k = F.cellAt(x, z), t = k < 0 ? 1e9 : C.T[k]; return CBZ.waterSeaY() - (ev && ev.F === F ? ev.ahead * (t > 1e8 ? 1 : smooth(ev.frontS - 15, ev.frontS + 1, t)) : 0); }
+      forcing: C ? (x, z) => { const k = F.cellAt(x, z), t = k < 0 ? 1e9 : C.T[k]; return CBZ.waterSeaY() - (ev && ev.F === F ? ev.ahead * (t > 1e8 ? 1 : smooth(ev.frontS - 9, ev.frontS + 2, t)) : 0); }
         : (x, z) => CBZ.waterSeaY() - (CBZ.waterFrontFormulaDrop ? CBZ.waterFrontFormulaDrop(x, z) : 0),
       live: () => !!(CBZ.game && CBZ.game.mode === "city"),
       until: (f) => { const e = CBZ.waterEventGet(); if (e && e.owner !== "city-tsunami") return true; return !e && f._endT != null && f.landVol < Math.max(4, f.peakLandVol * 0.002) && (f.t - f._endT > 560 || !CBZ.tsuSilt || !(CBZ.tsuSilt.max > 0.06)); },      // (and the sea clear again: its brown is this sheet's)
@@ -435,7 +435,7 @@
   }
   const _toe = {};
   function toe() {
-    const s = ev.frontS, f = _toe; if (ev.course) onCourse(ev.course, s, f); else { f.x = ev.cx + ev.dx * s; f.z = ev.cz + ev.dz * s; f.dx = ev.dx; f.dz = ev.dz; } f.H = Math.max(2, ev.ahead); f.seaY = CBZ.waterSeaY() - ev.ahead * 0.55; f.turbid = 0.8; f.t = ev.t; f.v = 7;
+    const s = ev.frontS, f = _toe; if (ev.course) onCourse(ev.course, s - 9, f); else { f.x = ev.cx + ev.dx * s; f.z = ev.cz + ev.dz * s; f.dx = ev.dx; f.dz = ev.dz; } f.H = Math.max(2, ev.ahead); f.seaY = CBZ.waterSeaY() - ev.ahead * 0.55; f.turbid = 0.8; f.t = ev.t; f.v = 7;
     f.narrow = ev.river;
     f.land = ev.river ? clamp((s + 260) / 520, 0, 1) : clamp((s + 30) / 50, 0, 1);
     return f;
