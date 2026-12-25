@@ -1399,14 +1399,14 @@ document.body.appendChild(b);}}catch(e){}})();
      companion system (both self-register as high-order landmasses). -->
 <script src="src/city/wildlife_rig.js?v=shark1225+fa1221+sea1224f"></script>
 <script src="src/city/wildlife_species.js?v=attach1"></script>
-<script src="src/city/wildlife/beast_kit.js?v=anim1224"></script>
-<script src="src/city/wildlife/beast_move.js?v=anim1225"></script>
+<script src="src/city/wildlife/beast_kit.js?v=anim1224+jaw1225"></script>
+<script src="src/city/wildlife/beast_move.js?v=anim1225+jaw1225"></script>
 <!-- THE DOG FAMILY (units/kit/canid.js): every dog and wild canid in every
      mode is this one body, a breed or a species being a row of real
      measurements. Before the bestiary rows that build it; it reads
      units/kit/loft.js and gait.js (below) only when a body is built. -->
-<script src="src/units/kit/canid.js?v=main1225+fa1221"></script>
-<script src="src/city/wildlife/beast_bodies.js?v=main1225"></script>
+<script src="src/units/kit/canid.js?v=main1225+fa1221+jaw1225"></script>
+<script src="src/city/wildlife/beast_bodies.js?v=main1225+jaw1225"></script>
 <script src="src/city/wildlife/aquatic.js?v=sea1224+sea1224d"></script>
 <!-- EVERY ANIMAL IS AN INDIVIDUAL: the per-individual size draw and the
      hunger scalar wildlife.js spends. Must load BEFORE the engine (it
@@ -1416,7 +1416,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- an animal is a solid body measured off its mesh, and it can jump -->
 <script src="src/city/animal_body.js?v=anim1225"></script>
 <!-- TWO ANIMALS MEET (CBZ.animalFight): what a bear does about a dog and the dog about the bear. wildlife.js and dogs.js ask its step() first. -->
-<script src="src/city/animal_fight.js?v=anim1225"></script>
+<script src="src/city/animal_fight.js?v=anim1225+jaw1225"></script>
 <!-- THE ONE DOG: city/dogmodel.js is the dog API (CBZ.dogModel) over the dog
      family's body (units/kit/canid.js, above); city/dogbrain.js is the loyal
      dog's protector rulebook (pure); dogs.js is the actor (pet / stray /
@@ -2189,7 +2189,7 @@ document.body.appendChild(b);}}catch(e){}})();
      predatorHunt (stalking FSM w/ menace gauge), predatorSeize (the grab),
      predatorDread (tension bus). Medium-agnostic, so a shark and a bear run the
      same brain. After wounds.js (routes through CBZ.bodyBite). -->
-<script src="src/systems/predator.js?v=fa1221+sea1224f"></script>
+<script src="src/systems/predator.js?v=fa1221+sea1224f+jaw1225"></script>
 <!-- The LAND sibling of the swim rig. Land animals had no jaw articulation and
      no spine bend at all — a bear grabbing you moved nothing. Discovery is
      geometric (no species table), so all 45 species animate from one change.

@@ -105,6 +105,25 @@
     runs.head = run("head", hs(H.sts, [B.head, 1]), { S: o.headS || 12, n: H.n || 1, far: H.far, farS: 6, capA: .5, capB: H.capB == null ? .45 : H.capB });
     if (H.jaw) runs.jaw = run("jaw", hs(H.jaw, function (q) { return q[0] < .3 ? [B.head, .5, B.jaw, .5] : [B.jaw, 1]; }), { S: 8, n: 1, farS: 5, far: [0, H.jaw.length - 1], capA: .4, capB: .5 });
     welds.push(["trunk", "head", (H.weld || .16) * hl * W]);
+    // Keep the mouth inside the existing skinned mesh, with no extra draw
+    // calls. Only the close model needs individual teeth and soft tissue.
+    const gait = o.move && o.move.gait;
+    const arch = o.dentalArch || gait;
+    const hasTeeth = !!H.jaw && ["cat","bear","ape","raccoon"].includes(arch);
+    if (hasTeeth) {
+      J[K.NB] = hp(.60,H.mouth[1]+.095);
+      J[K.NB+1] = hp(.58,H.mouth[1]-.045);
+      let id = 0;
+      K.dentition(arch, 1, (part, rings, sides) => {
+        const name = "oral_" + part + id++;
+        runs[name] = run(name, rings.map(q => ({
+          c: hp(q.u,q.v,q.z), ru:q.h*hl*W, rd:q.h*hl*W, w:q.w*hl*W,
+          wts:q.j===1 ? [K.NB+1,1] : q.j===0 ? [K.NB,1] : [K.NB,1-q.j,K.NB+1,q.j],
+          tag:K.oralColors[q.color]
+        })), { S:sides, n:1, capA:.25, capB:.35, lod:0 });
+      });
+    }
+
     // eyes: a wet dark ball, its light, the lid over it
     const E = Object.assign({ r: .05, t: .3, u: -.1, s: .8 }, H.eye || {}), er = E.r * hl * W;
     for (const s of [-1, 1]) {
@@ -183,6 +202,9 @@
     S.paint = function (n, v) {
       const tag = v.r && v.r.tag;
       if (typeof tag === "number") return tag;
+      if (hasTeeth && n === "jaw" && v.ca > .42) return mix(0x25171a,0x592531,smooth(.52,.84,v.ca));
+      if (hasTeeth && n === "head" && v.r.t > .43 && v.ca < -.72)
+        return mix(0x311e20,0x51212b,smooth(-.8,-.97,v.ca));
       const h = v.y / W; let c;
       if (n === "trunk") { c = hide(v); if (v.r.t > .7) c = mix(c, C.face, smooth(.75, 1, v.r.t) * .7); }
       else if (n === "head") { c = mix(C.face, C.muzzle, smooth(H.muz || .62, (H.muz || .62) + .2, v.r.t)); if (C.chin && v.ca < -.4) c = mix(c, C.chin, smooth(-.4, -.8, v.ca)); if (v.r.t > .985 && H.nose !== false) c = C.nose; }
@@ -207,7 +229,7 @@
     // ---- what the mover needs (metres, the standing animal)
     const F = o.fore, Hh = o.hind, len = (T[nk][2] - T[0][0]) * W;
     S.D = Object.assign({
-      j: J, W: W, withers: W * (o.high || 1), length: len, kg: o.kg || 100, trunk: !!o.trunkBones,
+      j: J, dentition: hasTeeth, W: W, withers: W * (o.high || 1), length: len, kg: o.kg || 100, trunk: !!o.trunkBones,
       legF: B.FL, legH: B.HL, head: { L: hl * W, poll: m(poll), tip: hp(1, -.15), mouth: hp(H.mouth ? H.mouth[0] : .9, H.mouth ? H.mouth[1] : -.25), ang: ha }, eye: { r: er, z: E.s * hl * W, p: hp(E.t, E.u, E.s) },
       footF: [F.foot * W, 0, (o.legF.z) * W], footH: [Hh.foot * W, 0, (o.legH.z) * W],
       saddle: { x: (o.saddle || .1) * W, y: topAt(o.saddle || .1) * W, width: 2 * W * Math.max.apply(null, T.slice(0, nk).map(function (q) { return q[4]; })) },
@@ -789,7 +811,7 @@
   function raccoon() {
     const c = { body: 0x77706a, back: 0x4e4844, belly: 0x9c948a, leg: 0x4a433f, face: 0xb8b0a6, muzzle: 0xe6e1d8, nose: 0x141111, tail: 0x8a8279, earIn: 0xd8d2c8, earBack: 0xcfc8be, chin: 0xe6e1d8, pad: 0x2a2523, claw: 0x2a2420, eye: 0x100c0b }, W = .3;
     return quad({
-      W: W, kg: 7.5, trunk: [[-.82, .76, -.81, .5, .08], [-.75, .95, -.74, .38, .2], [-.55, 1.08, -.55, .3, .28], [-.28, 1.1, -.28, .28, .3], [0, 1.04, 0, .27, .29], [.24, .98, .24, .29, .25, .05], [.42, .96, .44, .33, .21, .1], [.54, .96, .6, .4, .175], [.63, .98, .7, .5, .155], [.7, 1.0, .77, .58, .145], [.76, 1.02, .81, .64, .14]], nk: 8, trunkFar: [0, 1, 3, 5, 7, 10], backJ: .82, saddle: 0,
+      W: W, kg: 7.5, dentalArch: "raccoon", trunk: [[-.82, .76, -.81, .5, .08], [-.75, .95, -.74, .38, .2], [-.55, 1.08, -.55, .3, .28], [-.28, 1.1, -.28, .28, .3], [0, 1.04, 0, .27, .29], [.24, .98, .24, .29, .25, .05], [.42, .96, .44, .33, .21, .1], [.54, .96, .6, .4, .175], [.63, .98, .7, .5, .155], [.7, 1.0, .77, .58, .145], [.76, 1.02, .81, .64, .14]], nk: 8, trunkFar: [0, 1, 3, 5, 7, 10], backJ: .82, saddle: 0,
       fore: { blade: [.3, .88], S: [.5, .58], E: [.33, .46], C: [.39, .16], F: [.42, .05], foot: .46 }, hind: { hip: [-.5, .76], K: [-.3, .48], A: [-.62, .13], F: [-.45, .05], foot: -.4 },
       feet: "bear", pawF: [[.0, .12, -.09, .1, .055], [.03, .085, -.08, .015, .062], [.07, .07, .0, 0, .066], [.11, .045, .08, .004, .058]], pawH: [[-.07, .1, -.14, .03, .05], [.0, .08, -.08, 0, .06], [.06, .065, .02, 0, .066], [.1, .04, .08, .004, .058]], legF: { z: .15, zt: .13, up: 1.05, lo: 1.65 }, legH: { z: .16, zt: .14, up: 1.2, lo: 1.5 }, weldF: .11, weldH: .13, toes: { r: .027, gap: .033, xF: .1, xH: .1, arc: .014 },
       head: { L: .5, ang: 26, hinge: [.2, -.3], muz: .62, sts: [[-.08, -.04, -.44, .24], [.08, .06, -.46, .35], [.25, .09, -.45, .39], [.42, .03, -.4, .33], [.55, -.07, -.35, .21], [.7, -.13, -.32, .14], [.87, -.17, -.3, .1], [.97, -.2, -.28, .07]], capB: .6, nose: false, pad: [1.0, -.215, .04, .036], jaw: [[.25, -.33, -.49, .2], [.5, -.31, -.43, .13], [.75, -.29, -.38, .08], [.9, -.28, -.35, .05]], eye: { t: .5, u: -.08, r: .045, s: .2 }, mouth: [.9, -.29] },

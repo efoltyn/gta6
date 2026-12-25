@@ -34,7 +34,10 @@ const subjects = [
 function stageWildlife(input) {
   const T = window.THREE;
   const CBZ = window.CBZ;
-  const sp = CBZ && CBZ.WILDLIFE_SPECIES && CBZ.WILDLIFE_SPECIES[input.subject.id];
+  const {animal,breed,phase} = input.subject;
+  let dog;
+  const sp = breed ? {id:breed,name:breed,build:()=>{dog=CBZ.dogModel.build(breed,17);return dog.group;}}
+    : CBZ && CBZ.WILDLIFE_SPECIES && CBZ.WILDLIFE_SPECIES[animal || input.subject.id];
   if (!T || !CBZ || !sp || typeof sp.build !== "function") {
     return { ok: false, missing: input.subject.id };
   }
@@ -75,6 +78,25 @@ function stageWildlife(input) {
   };
   const model = sp.build({ THREE: T, mat: material, rng: () => 0.25 });
   model.scale.setScalar(Number(sp.scale) || 1);
+  let jawFocus,headLength;
+  if (animal) {
+    CBZ.beastKit.painted();
+    const rig=dog || model.userData.beast;
+    const actor={group:model,heading:0,state:"idle",pos:model.position,hp:100,maxHp:100,species:sp,
+      _atkStyle:animal==="gorilla"?"ape_bite":animal.includes("bear")?"maul":"pounce"};
+    rig.seed=17; rig.lodT=10;
+    const stop=Math.round(phase*(dog?20:36));
+    for(let i=-12;i<=stop;i++){
+      if(dog) CBZ.dogModel.animate(rig,1/60,{x:0,y:0,z:0,heading:0,bite:i===1,aggr:i>0?1:0,pant:0,idle:false});
+      else {actor._atkAnim=i<=0?-1:i/36;CBZ.beastMove.actor(actor,1/60);}
+    }
+    model.updateMatrixWorld(true);
+    jawFocus=new T.Vector3();
+    if(dog)CBZ.canid.mouthWorld(rig,jawFocus);
+    else CBZ.beastMove.mouth(rig,jawFocus);
+    headLength=(dog?rig.D.hl:rig.D.head.L)*rig.mesh.scale.x*model.scale.x;
+    jawFocus.x-=headLength*.21;
+  }
   model.updateMatrixWorld(true);
 
   const box = new T.Box3().setFromObject(model);
@@ -92,7 +114,7 @@ function stageWildlife(input) {
   rim.position.set(center.x - 8, center.y + 4, center.z - 7);
   scene.add(rim);
 
-  model.position.y -= box.min.y;
+  if (!animal) model.position.y -= box.min.y;
   scene.add(model);
   model.updateMatrixWorld(true);
   box.setFromObject(model);
@@ -106,17 +128,18 @@ function stageWildlife(input) {
   );
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.015;
-  scene.add(ground);
+  if (!animal) scene.add(ground);
   const grid = new T.GridHelper(floorSize, 32, sp.aquatic ? 0x4c8da7 : 0x58705d, sp.aquatic ? 0x244f61 : 0x34473a);
   grid.position.y = -0.008;
-  scene.add(grid);
+  if (!animal) scene.add(grid);
 
+  if (jawFocus) center.copy(jawFocus);
   const aspect = input.width / input.height;
   const view = input.subject.view || "profile";
   const referenceCamera = input.referenceStage && input.referenceStage.camera;
   const framedHeight = referenceCamera
     ? referenceCamera.framedHeight
-    : view === "top"
+    : animal ? headLength*1.31 : view === "top"
       ? Math.max(size.z * 1.38, (size.x * 1.34) / aspect, 1.25)
       : view === "three-quarter"
         ? Math.max(size.y * 1.45, ((size.x + size.z * 0.45) * 1.36) / aspect, 1.25)
@@ -133,6 +156,9 @@ function stageWildlife(input) {
   if (referenceCamera) {
     cameraPosition = referenceCamera.position;
     cameraUp = referenceCamera.up;
+  } else if (animal) {
+    cameraUp=[0,1,0];
+    cameraPosition=[center.x+5, center.y-.9, center.z+7];
   } else if (view === "top") {
     cameraUp = [0, 0, -1];
     cameraPosition = [center.x, center.y + Math.max(10, size.y * 8), center.z];
