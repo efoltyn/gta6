@@ -1518,6 +1518,14 @@
     M.folders = keep;
     layoutFolders();
   }
+  /* NO LONGER HIS DESK. The pile is taken away and nothing rings for him: it is not "left unsigned" (closeFolderDay), nobody
+     asks him any more. Whoever holds the office again finds the day's pile there (issueFolders). */
+  function clearDesk() {
+    if (READ.f) endReading(true);
+    for (let i = 0; i < M.folders.length; i++) dropFolder(M.folders[i]);
+    M.folders = []; M.folderDay = null; layoutFolders();
+    M.phoneQ.length = 0; M.aideQ.length = 0; M.ringing = null; if (M.missed) M.missed.length = 0;
+  }
   function dropFolder(f) {
     if (f.mesh) { disposeMesh(f.mesh); f.mesh = null; }
     for (const k of ["coverTex", "slipTex", "memoTex"]) if (f[k]) { try { f[k].dispose(); } catch (e) {} }
@@ -2874,7 +2882,7 @@
     if (CBZ.interactions && CBZ.interactions.registerFor) {
       // what is waiting for you, in one line, as you come up to her desk
       CBZ.interactions.registerFor(ped, { id: "pv-sec-talk", speak: true, prio: 30, campaignSafe: true, forceYes: true,
-        label: "Listen", canShow: function () { return !ped.dead; },
+        label: "Listen", canShow: function () { return !ped.dead && seated(); },
         onSelect: function () { SEC.lastLine = CLOCK; if (CBZ.citySay) { try { CBZ.citySay(ped, secLine(), "#e8e2cf", 3.0); } catch (e) {} } } });
       // a call you missed: she puts the caller back on your line
       CBZ.interactions.registerFor(ped, { id: "pv-sec-call-back", hold: true, prio: 28, campaignSafe: true, forceYes: true,
@@ -3425,7 +3433,7 @@
     });
     on("lockdown", function (e) { if (e && e.active) news("The capital is in lockdown", { kind: "breaking", cat: "SECURITY", sub: e.reason ? clean(e.reason) : "" }); });
     // whoever is on his way to you, or sits there: he gets up and goes
-    on("ousted", function () { if (GUEST.v) turnBack("ousted", null, "the President was thrown out of office"); });
+    on("ousted", function () { if (GUEST.v) turnBack("ousted", null, "the President was thrown out of office"); clearDesk(); });
     on("succession", function (e) {
       const n = e && e.successor && e.successor.name ? e.successor.name : null;
       news(n ? n + " takes the oath of office" : "A new head of state takes the oath", { kind: "breaking", cat: "NATION" });
@@ -3610,7 +3618,7 @@
     CBZ.interactions.registerZone({
       id: "presoffice-phone", kind: "presphone", radius: 2.3, prio: 15,
       find: function (px, pz) {
-        if (!ROOM.phone || !ROOM.rec || M.onCall || READ.f) return null;
+        if (!ROOM.phone || !ROOM.rec || M.onCall || READ.f || !seated()) return null;
         const w = phoneWorld();
         if (!w || !yGate(ROOM.rec.floorY)) return null;
         const dx = w.x - px, dz = w.z - pz;
@@ -3647,7 +3655,7 @@
       reach: function () { return 2.4; },
       dot: function (t) { return t.f === READ.f ? -1 : 0.3; },
       list: function () {
-        if (!ROOM.desk || !ROOM.rec || READ.closing || !yGate(ROOM.rec.floorY)) return null;
+        if (!ROOM.desk || !ROOM.rec || READ.closing || !yGate(ROOM.rec.floorY) || !seated()) return null;
         FOLDER_TGTS.length = 0;
         for (let i = 0; i < M.folders.length; i++) {
           const f = M.folders[i];
@@ -3813,7 +3821,7 @@
   function deskVerbs() {
     const out = [];
     const rec = ROOM.rec, Pp = player();
-    if (!rec || !ROOM.desk || !Pp || !Pp.pos || Pp.dead || !inOffice(rec)) return out;
+    if (!rec || !ROOM.desk || !Pp || !Pp.pos || Pp.dead || !inOffice(rec) || !seated()) return out;
     const f = READ.f;
     if (f) {
       if (f.state !== "open" || READ.closing) return out;

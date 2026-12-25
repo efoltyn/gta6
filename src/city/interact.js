@@ -932,6 +932,7 @@
     id: "zone-bed", islands: true, kind: "bed", prio: 6, driving: false, thumb: true, near: 1.9,
     find: function (px, pz, ctx) {
       if (CBZ.propArcActive && CBZ.propArcActive(CBZ.player)) return null;
+      const Pz = CBZ.presidency; if (Pz && Pz.former && Pz.former() && Pz.inHouse && Pz.inHouse(px, pz)) return null;        // (the bed in the Mansion is the next President's)
       return CBZ.propNearestBed ? CBZ.propNearestBed(px, pz, REACH, ctx.pos.y) : null;
     },
     options: [{

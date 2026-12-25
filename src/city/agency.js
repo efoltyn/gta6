@@ -77,7 +77,7 @@
   function campaignOwns() { return !!(CBZ.cityCampaignOwnsMission && CBZ.cityCampaignOwnsMission()); }
   function hitmanOrigin() { return g.cityOrigin === "contract" || g.cityOrigin === "hitman"; }
   function isPresident() {
-    if (g.cityOrigin === "president") return true;
+    if (g.cityOrigin === "president" && !(CBZ.presidency && CBZ.presidency.former && CBZ.presidency.former())) return true;
     try {
       const held = CBZ.regimes && CBZ.regimes.heldByPlayer ? CBZ.regimes.heldByPlayer() : null;
       return !!(held && held.length && held.some(function (r) { return r && (r.kind === "country" || r.id === "republic"); }));
