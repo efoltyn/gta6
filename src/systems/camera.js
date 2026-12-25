@@ -2098,7 +2098,10 @@
     // deep the swimmer went (see the note beside waterCamFloor). Ask the
     // bathymetry there instead; on land this is the same expression it was.
     const _wFloor = waterCamFloor(player.pos.x, player.pos.z, player.pos.y);
-    const camFloorY = _wFloor != null
+    // UNDER THE GROUND (systems/solidground.js: a ramp, a bunker, a shaft) the
+    // pavement is over his head: the lens keeps to the floor he walks on.
+    const _hole = _wFloor == null && player.pos.y < 0.3 && CBZ.carvingAt ? CBZ.carvingAt(player.pos.x, player.pos.z, player.pos.y + 0.9) : null;
+    const camFloorY = _hole ? player.pos.y + CAM_FLOOR_CLEAR : _wFloor != null
       ? Math.max(player.pos.y + CAM_FLOOR_CLEAR, _wFloor)
       : Math.max(player.pos.y + CAM_FLOOR_CLEAR, 0.6);
     const orbitDist = (CBZ.CONFIG.CAM_RDR2_ORBIT !== false && sp < -1e-4)
@@ -2195,6 +2198,11 @@
     // floors), and never push back above an overhead ceiling cap.
     dy = Math.max(dy, camFloorY);
     if (pivCap < 1e8) dy = Math.min(dy, pivCap + 0.12);
+    if (_hole && CBZ.floorAt && CBZ.ceilAt) {
+      // (a ramp climbs behind him, and so do its floor and its roof)
+      const fy = CBZ.floorAt(dx, dz, player.pos.y + 2.4), top = CBZ.ceilAt(dx, dz, fy + 0.5);
+      dy = Math.min(Math.max(dy, fy + CAM_FLOOR_CLEAR), Math.max(fy + 0.6, top - 0.3));
+    }
 
     // look target leads the player in the direction of travel. In survival we
     // ease the forward lead (a long lead drops the player low in frame when

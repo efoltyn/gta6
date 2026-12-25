@@ -21,8 +21,14 @@
     for(let n=0;n<60;n++)dot(q(n,1)*S,q(n,2)*S,10+q(n,3)*30,8+q(n,4)*20,q(n,5)<.55?"rgba(60,42,26,.13)":"rgba(214,196,164,.10)");for(let n=0;n<2600;n++){const v=q(n,6);dot(q(n,7)*S,q(n,8)*S,.7+q(n,9)*2.6,.6+q(n,10)*1.9,v<.6?"rgba(52,36,22,"+(.16+.3*q(n,11))+")":"rgba(226,208,176,"+(.10+.24*q(n,11))+")");}
     for(let n=0;n<46;n++){const u=q(n,12)*S,v=q(n,13)*S,a=2+q(n,14)*4.5;dot(u+1,v+1.6,a*1.05,a*.8,"rgba(34,24,16,.55)");dot(u,v,a,a*.72,"rgb("+[150,142,130].map(t=>t*(.8+.45*q(n,15))|0)+")");}
     const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=4;t.name="dug earth";return t;}
-  const mats=()=>{if(EARTH)return;EARTH=new THREE.MeshLambertMaterial({map:soil(),vertexColors:true,side:THREE.DoubleSide,name:"dug earth"});WOOD=new THREE.MeshLambertMaterial({color:0x6d5236,name:"pit props"});if(C.groundMaskExempt){C.groundMaskExempt(EARTH);C.groundMaskExempt(WOOD);}};
+  // a sawn board: long lines that bend round two knots, the saw's marks across
+  function grain(){const S=256,c=document.createElement("canvas");c.width=c.height=S;const x=c.getContext("2d");x.fillStyle="#97774f";x.fillRect(0,0,S,S);const K=[[70,90],[190,180]];
+    for(let l=0;l<54;l++){const y0=l*S/54+H(l,1,0xa1)*4;x.strokeStyle="rgba("+(H(l,2,0xa1)<.65?"52,34,18,":"214,182,132,")+(.12+H(l,3,0xa1)*.3)+")";x.lineWidth=.6+H(l,4,0xa1)*1.8;x.beginPath();for(let u=0;u<=S;u+=8){let y=y0+sin(u*.025+l*.3)*2;for(const k of K){const d=hypot(u-k[0],(y0-k[1])*1.6);y+=(y0<k[1]?-1:1)*13*Math.exp(-d*d/700);}u?x.lineTo(u,y):x.moveTo(u,y);}x.stroke();}
+    for(const k of K){x.fillStyle="rgba(44,27,14,.75)";x.beginPath();x.ellipse(k[0],k[1],8,4.5,0,0,7);x.fill();}for(let l=0;l<30;l++){x.fillStyle="rgba(30,20,10,.07)";x.fillRect(l*8.6,0,2,S);}
+    const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=4;return t;}
+  const mats=()=>{if(EARTH)return;EARTH=new THREE.MeshLambertMaterial({map:soil(),vertexColors:true,side:THREE.DoubleSide,name:"dug earth"});WOOD=new THREE.MeshLambertMaterial({map:grain(),color:0xb9a184,name:"pit props"});if(C.groundMaskExempt){C.groundMaskExempt(EARTH);C.groundMaskExempt(WOOD);}};
   C.burrowSoil=soil;
+  C.inBurrow=()=>{const p=C.player&&C.player.pos,B=C.burrows;if(!p||!B)return false;for(const b of B)if(b.inside&&b.inside(p.x,p.y+1.1,p.z))return true;return false;};
   C.burrow=function(o){
     if(!C.addCarving)return null;mats();
     const G=o.ground||C.groundBaseAt,L=hypot(o.bx-o.ax,o.bz-o.az),dx=(o.bx-o.ax)/L,dz=(o.bz-o.az)/L,w=o.w||.95,h=o.h||2.0,ga=G(o.ax,o.az),gb=G(o.bx,o.bz),low=min(ga,gb,o.low==null?1e9:o.low)-(o.deep||3.5),mid=o.under==null?3:o.under,ra=(L-mid)/2,R=w;
