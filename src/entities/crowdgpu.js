@@ -1225,6 +1225,12 @@
       if (t >= 1) ch.fall = null;
     } });
   });
+  // on his knees over the other one, one fist after the other
+  addClip({ id: "pummel", n: 16, period: 0.95, pose: function (ch, t) {
+    const M = CBZ.meleePoses, f = CBZ.charPoses && CBZ.charPoses.pubPummel;
+    if (t <= 0 && M && M.startFall) { M.startFall(ch, { variant: "kneel", side: 1, hold: true, seed: 2.1 }); for (let i = 0; i < 60; i++) CBZ.animChar(ch, 0, 1 / 60); }
+    CBZ.animChar(ch, 0, 1e-4); if (f) { ch._pubThrow = t % 1; f(ch, 10); } if (t >= 1) ch.fall = null;
+  } });
   CBZ.crowdGPU = {
     ok: function () { return initGPU(); },
     bake: bake,
