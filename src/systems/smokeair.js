@@ -49,8 +49,9 @@
   const HEAD = 6, VEC = 6, LV = 3, AT_L = HEAD, AT_V = HEAD + NL * LV, TOTAL = AT_V + NV * VEC;
 
   const CUTT = PHONE ? "0.03" : "0.015";
-  const GLSL = `
+  let GLSL = `
 uniform vec4 cbzSmk[ ${TOTAL} ];
+float cbzPow = 1.0;                             // the lamps of the room the far end is in: 1 they burn, 0 the current is gone
 float cbzSg( vec3 p ) { return dot( sin( p ), cos( p.yzx ) ); }
 // lumps with round backs and sharp folds, about 0..1, middle 0.5
 float cbzSn( vec3 p ) {
@@ -89,6 +90,7 @@ vec4 cbzSmokeOn( vec3 v ) {
       if ( h <= 0.0 ) continue;
       h = sqrt( h ); ta = ( -b - h ) / a; tb = ( -b + h ) / a;
     }
+    if ( room && ta < D && tb > D - 0.4 ) cbzPow = min( cbzPow, F.w );
     ta = max( ta, 0.0 ); if ( min( tb, D ) <= ta ) continue;
     // (no further than one sees in it: the steps are spent where they show. And they are laid by the body, not by what
     // stands in it: laid by the ground they ran over it in ripples)
@@ -103,8 +105,10 @@ vec4 cbzSmokeOn( vec3 v ) {
       if ( room ) {
         float yl = C.z + ( abs( cbzSg( nq * vec3( 0.55, 0.2, 0.55 ) ) ) - 0.6 ) * C.w * 1.6, ya = o.y + d.y * t - yl, yb = o.y + d.y * t1 - yl, dy = yb - ya;
         float up = abs( dy ) > 0.02 ? ( cbzSf( yb, C.w ) - cbzSf( ya, C.w ) ) / dy : 1.0 / ( 1.0 + exp( -clamp( 0.5 * ( ya + yb ) / C.w, -30.0, 30.0 ) ) );
-        den = mix( E.w, 1.0, clamp( up, 0.0, 1.0 ) ) * ( 0.62 + 0.76 * n );
-        amb *= mix( 1.0, 0.45, clamp( up * ( p.y - yl ) * B.w * 0.6, 0.0, 1.0 ) );
+        // streaks that pass close by; and it is darkest under the ceiling, the floor gives light back
+        float s1 = min( 1.0, 0.72 * abs( cbzSg( nq * 2.3 + n * 2.0 + vec3( 0.0, tm * 0.2, 0.0 ) ) ) );
+        den = mix( E.w, 1.0, clamp( up, 0.0, 1.0 ) ) * ( 0.35 + 0.65 * n + 0.65 * s1 );
+        amb *= mix( 1.45, 0.62, clamp( 0.5 + 0.5 * p.y / B.y, 0.0, 1.0 ) ) * ( 0.55 + 0.5 * n + 0.42 * s1 ); day = 0.0;
       } else {
         vec3 q = p / B.xyz; float r2 = dot( q, q ), rim = 1.0 - r2 + ( n - 0.5 ) * C.w;
         den = smoothstep( 0.0, E.w, rim );
@@ -139,27 +143,35 @@ vec4 cbzSmokeOn( vec3 v ) {
   // (the march stops where next to nothing is left: that rest is nothing, or it stands there in rings)
   return vec4( S / max( 1.0 - T, 1e-4 ), max( 0.0, ( T - ${CUTT} ) / ( 1.0 - ${CUTT} ) ) );
 }
+// a screen, a lit sign (toneMapped: false): its own colour goes to the glass as it is, the smoke before it does not. Where the
+// picture itself is not toned either (a mirror, a camera's feed) nothing is
+vec3 cbzSmokeTone( vec3 k ) {
+  #ifdef TONE_MAPPING
+    k = toneMapping( k );
+  #else
+    if ( linearToOutputTexel( vec4( 0.5 ) ).r > 0.6 ) k = CustomToneMapping( k );
+  #endif
+  return linearToOutputTexel( vec4( k, 1.0 ) ).rgb;
+}
 // for what is drawn with its own shader and its light already multiplied by its cover: fire, a flash
 void cbzSmokeOver( inout vec4 c, vec3 v ) {
   if ( cbzSmk[ 0 ].x < 0.5 ) return;
-  vec4 s = cbzSmokeOn( v ); if ( s.a > 0.9985 ) return; vec3 k = s.rgb;
-  #ifdef TONE_MAPPING
-    k = toneMapping( k );
-  #endif
-  float t = pow( max( s.a, 1e-4 ), 0.5 );      // (it shines: seen further than what is only lit)
-  c.rgb = c.rgb * t + linearToOutputTexel( vec4( k, 1.0 ) ).rgb * ( 1.0 - t ) * c.a;
-}
-void cbzSmokeIn( inout vec4 c, vec3 v ) {
-  if ( cbzSmk[ 0 ].x < 0.5 ) return;
   vec4 s = cbzSmokeOn( v ); if ( s.a > 0.9985 ) return;
+  float t = pow( max( s.a, 1e-4 ), 0.5 );      // (it shines: seen further than what is only lit)
+  c.rgb = c.rgb * t + cbzSmokeTone( s.rgb ) * ( 1.0 - t ) * c.a;
+}
+// em: what the thing gives off itself (a lamp's glass, a screen), 0..1
+void cbzSmokeIn( inout vec4 c, vec3 v, float em ) {
+  if ( cbzSmk[ 0 ].x < 0.5 ) return;
+  vec4 s = cbzSmokeOn( v );
 #if defined( USE_FOG ) || defined( OPAQUE )
-  vec3 k = s.rgb;
-  #ifdef TONE_MAPPING
-    k = toneMapping( k );
-  #endif
-  k = linearToOutputTexel( vec4( k, 1.0 ) ).rgb;
+  if ( cbzPow < 0.99 ) c.rgb *= mix( mix( 0.55, 0.06, em ), 1.0, cbzPow );
+#endif
+  if ( s.a > 0.9985 ) return;
+#if defined( USE_FOG ) || defined( OPAQUE )
+  vec3 k = cbzSmokeTone( s.rgb );
   // what shines is seen further than what is only lit: about 8 / K against 3 / K
-  float hot = smoothstep( 0.86, 1.0, max( c.r, max( c.g, c.b ) ) ) * cbzSmk[ 2 ].w;
+  float hot = em * cbzPow;
   c.rgb = mix( k, c.rgb, pow( max( s.a, 1e-4 ), 1.0 - 0.55 * hot ) );
 #else
   c.a *= s.a;                                  // (light drawn on top of the picture: there is only less of it)
@@ -175,8 +187,11 @@ void cbzSmokeIn( inout vec4 c, vec3 v ) {
     const G = "#if defined( CBZ_SMK ) && ! defined( USE_FOG )\n";
     SC.fog_pars_vertex += "\n" + G + "  varying vec3 cbzFogV;\n#endif\n";
     SC.fog_vertex += "\n" + G + "  cbzFogV = mvPosition.xyz;\n#endif\n";
+    const TM = String(SC.tonemapping_pars_fragment), mine = TM.indexOf("RRTAndODTFit") >= 0 && TM.indexOf("CustomToneMapping") >= 0;
+    if (!mine) { state.why = "no curve"; return; }
+    GLSL = "#ifndef TONE_MAPPING\n" + TM + "\n#endif\n" + GLSL;
     SC.fog_pars_fragment += "\n" + G + "  varying vec3 cbzFogV;\n#endif\n#if defined( USE_FOG ) || defined( CBZ_SMK )\n" + GLSL + "#endif\n";
-    SC.fog_fragment += "\n#if defined( USE_FOG ) || defined( CBZ_SMK )\n  cbzSmokeIn( gl_FragColor, cbzFogV );\n#endif\n";
+    SC.fog_fragment += "\n#if defined( USE_FOG ) || defined( CBZ_SMK )\n  #if defined( LAMBERT ) || defined( PHONG ) || defined( STANDARD ) || defined( TOON )\n  cbzSmokeIn( gl_FragColor, cbzFogV, smoothstep( 0.2, 1.0, max( totalEmissiveRadiance.r, max( totalEmissiveRadiance.g, totalEmissiveRadiance.b ) ) ) );\n  #else\n  cbzSmokeIn( gl_FragColor, cbzFogV, smoothstep( 0.45, 0.95, max( gl_FragColor.r, max( gl_FragColor.g, gl_FragColor.b ) ) ) );\n  #endif\n#endif\n";
     // (three's own kinds have their place in the lens at hand, fog or none: the sky's dome, a glow, a sign)
     for (const k of ["basic", "lambert", "phong", "standard", "physical", "toon", "matcap", "points", "dashed", "sprite", "shadow"]) {
       const s = SL[k]; if (!s || s.fragmentShader.indexOf("CBZ_SMK") >= 0 || s.vertexShader.indexOf("<fog_vertex>") < 0) continue;
@@ -271,7 +286,7 @@ void cbzSmokeIn( inout vec4 c, vec3 v ) {
     return Math.exp(-od);
   }
   CBZ.smokeAir = { state: state, blank: blank, put: put, drop: drop, lamp: lamp, dropLamp: dropLamp, hold: HOLD, sun: SUN, sky: SKY, list: LIST, lamps: LAMPS, draw: draw, light: light, thick: thick, clear: clear,
-    glsl: GLSL, NV: NV,
+    NV: NV,
     stats: function () { return { bodies: LIST.length, drawn: U[0], lamps: U[1], eye: CBZ.camera ? +thick(CBZ.camera.position.x, CBZ.camera.position.y, CBZ.camera.position.z).toFixed(3) : 0 }; } };
   if (CBZ.onAlways) CBZ.onAlways(94.8, function (dt) { draw(dt > 0 ? Math.min(dt, 0.1) : 0); });
 })();

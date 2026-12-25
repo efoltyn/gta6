@@ -230,7 +230,7 @@
     return st;
   }
   function keep(st) { MEM.delete(st.key); MEM.set(st.key, { ch: st.ch, on: st.on, mute: st.mute, mine: !!st.mine }); if (MEM.size > 60) MEM.delete(MEM.keys().next().value); }
-  function dress(o, st) { const m = !st.on ? offMat() : matFor(LIVE.spec ? LIVE : BY[st.ch]); if (o.material !== m) o.material = m; }
+  function dress(o, st) { const m = !st.on || (CBZ.smokeBodies && CBZ.smokeBodies.powerlessAt(o.matrixWorld.elements[12], o.matrixWorld.elements[13], o.matrixWorld.elements[14])) ? offMat() : matFor(LIVE.spec ? LIVE : BY[st.ch]); if (o.material !== m) o.material = m; }
   function tune(o, id) { const st = stateOf(o); if (!st || !BY[id]) return false; if (st.ch !== id || !st.on) st.cutAt = CLOCK; st.ch = id; st.on = true; st.mine = true; keep(st); dress(o, st); BY[id].at = -9; return true; }
   function power(o, on) { const st = stateOf(o); if (!st) return false; st.on = on !== false; keep(st); dress(o, st); return st.on; }
   function sound(o, on) { const st = stateOf(o); if (!st) return false; st.mute = on === false; keep(st); return !st.mute; }

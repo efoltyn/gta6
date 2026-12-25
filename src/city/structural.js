@@ -1323,8 +1323,8 @@
   S.ignite = function (lot, floor) { const r = lot && ledger.get(lot); if (r) ignite(r, floor | 0); };
   /* ONE STOREY, SET ALIGHT BY HAND (city/comeback.js): it burns out of its own windows like any other and goes out
      again. It does not climb, and it does not fell the tower. */
-  S.burnFloor = function (lot, floor) {
-    const r = lot && recFor(lot); if (!r) return false; const was = r.stage; ignite(r, floor | 0);
+  S.burnFloor = function (lot, floor, at) {                   // at: { x, z } where in it, or anywhere
+    const r = lot && recFor(lot); if (!r) return false; const was = r.stage; ignite(r, floor | 0, at);
     const f = r.fires.find(function (q) { return q.f === (floor | 0); }); if (!f) return false; f.alone = true; f.was = was; return true;
   };
 
