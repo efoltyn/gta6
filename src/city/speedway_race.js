@@ -89,7 +89,7 @@
       o.type = "sine"; o.frequency.value = go ? 1320 : 880;
       gn.gain.setValueAtTime(0.0001, t); gn.gain.exponentialRampToValueAtTime(0.18, t + 0.01);
       gn.gain.exponentialRampToValueAtTime(0.0001, t + (go ? 0.6 : 0.25));
-      o.connect(gn); gn.connect(ac.destination); o.start(t); o.stop(t + 0.7);
+      o.connect(gn); gn.connect(CBZ.audioSfxBus()); o.start(t); o.stop(t + 0.7);
     } catch (e) {}
   }
 

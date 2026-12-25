@@ -2019,7 +2019,13 @@
   // sfxBus -> hush/pressure stage -> master. Anything that builds its own nodes
   // on getAudioCtx() connects HERE, never to ctx.destination (which bypasses
   // the master and every duck).
-  CBZ.audioSfxBus = function () { return sfxBus; };
+  // Local synthesized effects can also supply their world origin. The caller
+  // owns its distance gain and timing, the mixer owns direction and filtering.
+  CBZ.audioSfxBus = function (x, z) {
+    const p = CBZ.player?.pos;
+    if (!sfxBus || !p || !Number.isFinite(x) || !Number.isFinite(z)) return sfxBus;
+    return acousticPath(positionSound({dist: Math.hypot(x-p.x, z-p.z)}, x, z), sfxBus);
+  };
   CBZ.audioLoopBus = function () { return loopBus; };       // ...and for what goes on and on (an engine, the road)
   CBZ.setAudioLoop = setAudioLoop;
   CBZ.stopAudioLoop = stopAudioLoop;

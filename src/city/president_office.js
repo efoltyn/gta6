@@ -1413,7 +1413,7 @@
     const vol = 0.085 * Math.max(0, 1 - d / 34);
     if (vol < 0.004) return;
     try {
-      const t = ctx.currentTime + 0.02;
+      const t = ctx.currentTime + 0.02 + d / 343;
       const osc = ctx.createOscillator(), gn = ctx.createGain(), lp = ctx.createBiquadFilter();
       osc.type = "square";
       lp.type = "lowpass"; lp.frequency.value = 3200;
@@ -1422,7 +1422,7 @@
       gn.gain.exponentialRampToValueAtTime(vol, t + 0.02);
       gn.gain.setValueAtTime(vol, t + 0.96);
       gn.gain.exponentialRampToValueAtTime(0.0001, t + 1.02);
-      osc.connect(lp); lp.connect(gn); gn.connect(ctx.destination);
+      osc.connect(lp); lp.connect(gn); gn.connect(CBZ.audioSfxBus(w.x, w.z));
       osc.start(t); osc.stop(t + 1.05);
     } catch (e) {}
   }
