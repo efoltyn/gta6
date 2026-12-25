@@ -1089,7 +1089,7 @@
       const wood = new THREE.Mesh(G.wood, leafMaterial(d));
       const brass = new THREE.Mesh(G.brass, CBZ.cmat ? CBZ.cmat(0xc9a45a) : wood.material);
       for (const m of [wood, brass]) { m.rotation.y = mYaw; m.castShadow = true; m.receiveShadow = true; pivot.add(m); }
-      d.leafParts = G.parts;
+      d.leafParts = G.parts; d.knob = { x: L - 0.068, y: Math.min(1.0, H * 0.47) };
       attachDoorPlaque(d, pivot, L, H, hf, mYaw);
     } else {
       if (!swingGeo) swingGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -1263,10 +1263,25 @@
     }
     if (pv && SWINGING.indexOf(d) < 0) SWINGING.push(d);
     if (d.pair && !!d.pair.open !== d.open) unitSetOpen(d.pair, d.open, by, who);
-    // the player's own door in his ear; a door somebody else moves, where it is
-    if (by === "body") { if (CBZ.worldSfx) { try { CBZ.worldSfx(d.open ? "door_open" : "door_close", d.x, d.z, { ref: 8 }); } catch (e) {} } }
-    else if (CBZ.sfx && (d.free || by === "push")) { try { CBZ.sfx(d.open ? "door_open" : "door_close", { volume: 0.7 }); } catch (e) {} }
+    if (d.open || !pv) { d._by = by; doorNoise(d, d.open); }        // (shutting is heard when it is shut: swingTick)
+    else if (by) d._by = by;
     return true;
+  }
+  // the player's own door in his ear; a door somebody else moves, where it is
+  function doorNoise(d, open) {
+    if (d._by === "body") { if (CBZ.worldSfx) { try { CBZ.worldSfx(open ? "door_open" : "door_close", d.x, d.z, { ref: 8 }); } catch (e) {} } }
+    else if (CBZ.sfx && (d.free || d._by === "push")) { try { CBZ.sfx(open ? "door_open" : "door_close", { volume: 0.7 }); } catch (e) {} }
+  }
+  /* A BOOT TO IT (systems/bodydoors.js kick): who kicks, whether this one breaks it, what happens at the blow.
+     It opens at the blow, not when the button is pressed. */
+  function unitKick(d, who, gives, then) {
+    const BD = CBZ.bodyDoors; if (!d || d.open || isDoorHostDown(d)) return false;
+    const pv = swingPivot(d), done = function () { if (gives) { d.forced = true; unitSetOpen(d, true, "kick", who); d._who = null; d.tv = 8; } if (then) then(!!gives); };
+    if (!BD || !BD.kick || !pv) { done(); return false; }
+    dress(d, true); if (DRESSED.indexOf(d) < 0 && d.dressed) DRESSED.push(d);
+    const hasDir = d.dirX != null && d.dirZ != null, ux = hasDir ? d.dirX : (d.runX ? 1 : 0), uz = hasDir ? d.dirZ : (d.runX ? 0 : 1), hs = d.hinge || -1, p = who && (who.pos || (who.group && who.group.position));
+    return BD.kick(who, d, { x: d.x, z: d.z, y: d.floorY, w: d.w, nx: -uz, nz: ux, hinge: { x: d.x + ux * hs * d.w / 2, z: d.z + uz * hs * d.w / 2 }, gives: gives, from: p ? { x: p.x, z: p.z } : null,
+      then: function () { if (SWINGING.indexOf(d) < 0) SWINGING.push(d); done(); } });
   }
   function shutNow(d) {
     if (isDoorHostDown(d)) { dropDownDoor(d); return; }
@@ -1358,11 +1373,13 @@
         pv.rotation.y = d.t * d.swingTo;
         continue;
       }
-      d.t += (target - d.t) * (d.open && d._who ? Math.min(1, k * 2.4) : d.open && d._kick ? Math.min(1, k * (1 + d._kick * 0.3)) : k);
-      if (Math.abs(d.t - target) < 0.01) { d.t = target; d._kick = 0; }
-      pv.rotation.y = d.t * d.swingTo;
-      if (!d.open && d.pendingShut && d.t < 0.15 && !bodyInDoorway(d)) shutNow(d);
-      if (d.t === target && !d.pendingShut && !(d.open && d.t < 1)) SWINGING.splice(i, 1);
+      const BD = CBZ.bodyDoors;
+      if (BD && BD.swing) BD.swing(d, target, dt, !!(d.open && d._who), d.open && d._kick ? 1.2 + d._kick * 0.9 : 0); else d.t += (target - d.t) * k;
+      if (Math.abs(d.t - target) < 0.01 && !(target === 1 && Math.abs(d.tv || 0) > 0.12)) { d.t = target; d._kick = 0; }
+      const sh = BD && BD.shake ? BD.shake(d, dt || 0.016) : 0;
+      pv.rotation.y = d.t * d.swingTo + sh * (Math.sign(d.swingTo) || 1);
+      if (!d.open && d.pendingShut && d.t < 0.04 && !bodyInDoorway(d)) { doorNoise(d, false); shutNow(d); }
+      if (d.t === target && !d.pendingShut && !(d.open && d.t < 1) && !(d.shakeT > 0)) SWINGING.splice(i, 1);
     }
   });
 
@@ -1514,6 +1531,7 @@
       return rec;
     },
     remove: unitDrop,
+    kick: function (d, who, gives, then) { return unitKick(d, who, gives, then); },
     // hang (or take down) a door's real leaf now, as walking up to it does
     dress: function (d, on) { dress(d, on !== false); return !!d.dressed; },
     openCount: function () { let n = 0; for (let i = 0; i < UNIT_DOORS.length; i++) if (UNIT_DOORS[i].open) n++; return n; },
@@ -1675,12 +1693,9 @@
           }
           d.kicks = (d.kicks | 0) + 1;
           d._loudT = (CBZ.now || 0) / 1000;           // whoever is home heard that
-          if (CBZ.sfx) { try { CBZ.sfx("punch"); } catch (e) {} }
           // (a hollow door gives at once; a chain and a bolt are twice the work, or once the lock is picked only the chain)
-          if (d.kicks < (d.thin ? 1 : chained(d) ? (d.unlocked ? 2 : 6) : 3)) { loud(d.kicks === 1 ? 30 : 45, 0.9); note(d.kicks === 1 ? "The door shudders in its frame." : "The frame cracks.", 1.4); return; }
-          d.forced = true; unitSetOpen(d, true);
-          loud(70, 1.2);
-          note("The door bangs open against the wall.", 1.8);
+          if (d.kicks < (d.thin ? 1 : chained(d) ? (d.unlocked ? 2 : 6) : 3)) { const n = d.kicks; unitKick(d, CBZ.player, false, function () { loud(n === 1 ? 30 : 45, 0.9); }); return; }
+          unitKick(d, CBZ.player, true, function () { loud(70, 1.2); });
         },
       }],
     });

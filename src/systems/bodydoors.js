@@ -247,7 +247,7 @@
     // in front of the chest, within an arm: else the hand lets go
     const yaw = ch.group.rotation.y, dx = _pq.x - p.x, dz = _pq.z - p.z;
     if (dx * Math.sin(yaw) + dz * Math.cos(yaw) < 0.14 || Math.hypot(dx, dz) > (hinge ? 0.95 : 0.72)) { K._palmL = null; return false; }
-    V.touch(actor, { point: _pq, normal: _pn, kind: "palm", sustain: true, key: key, step: false, arm: K._palmArm || undefined });
+    V.touch(actor, { point: _pq, normal: _pn, kind: "palm", sustain: true, key: key, step: false, arm: K._palmArm || undefined, look: true, lean: hinge ? 0.11 : 0 });
     return true;
   }
   function walksAt(a) {
@@ -256,19 +256,100 @@
     if (Math.hypot(m.vx || 0, m.vz || 0) > 2.2) return false;
     const dx = p.x - P.x, dz = p.z - P.z; return dx * dx + dz * dz < HAND2;
   }
+  /* ---- HOW A LEAF MOVES ------------------------------------------------------
+     Every door eased to where it was going: full speed on its first frame and
+     slower and slower after, a drawer on a spring. A leaf is twenty to forty kilos on
+     a hinge. It takes a moment to come off its frame, it swings, it meets the
+     stop and comes back a hand; let go of, it is drawn shut at one even pace,
+     slows, and the latch takes the last of it with a click. Kicked, it is at the
+     wall in a sixth of a second and comes back off it.
+       swing(rec, target, dt, hand, least) -> rec.t, 0 shut .. 1 open, moved on; rec.tv its speed.
+           hand: a palm has it, it is where the palm is; least: no slower than this (1/s: a man running into it)
+       shake(rec, dt) -> rad to add to the hinge: struck and still shut, it rattles in its frame */
+  function swing(d, target, dt, hand, least) {
+    dt = Math.min(0.05, dt || 0.016); const t0 = d.t || 0; let v = d.tv || 0, t = t0;
+    if (hand) { t += (target - t) * Math.min(1, dt * 16); v = (t - t0) / dt; }
+    else if (target > t || (target >= 1 && v !== 0)) {
+      if (least > 0 && v < least && t < 0.8) v = Math.min(least, v + 30 * dt);
+      v += (30 * (target - t) - 7.5 * v) * dt; t += v * dt;
+      if (t >= 1) { t = 1; v = v > 0.7 ? -v * 0.28 : 0; }                    // the stop, or the wall
+      else if (target >= 1 && t > 0.985 && Math.abs(v) < 0.12) { t = 1; v = 0; }
+    } else {
+      const want = t > 0.2 ? -0.62 : -0.26;                                   // (the closer's check over the last eighteen degrees)
+      v += (want - v) * Math.min(1, dt * (v > 0 ? 9 : 5)); t = Math.max(target, t + v * dt);
+      if (t - target < 0.035) { t = target; v = 0; }
+    }
+    d.t = Math.max(0, t); d.tv = v;
+    return d.t;
+  }
+  function shake(d, dt) {
+    if (!(d.shakeT > 0)) return 0;
+    d.shakeT -= dt || 0.016; if (d.shakeT <= 0) { d.shakeT = 0; return 0; }
+    const k = d.shakeT / 0.5; return (d.shakeA || 0.02) * k * k * Math.sin((0.5 - d.shakeT) * 62);
+  }
+  /* A BOOT TO THE LOCK. Doors were kicked in by a sound every second and a half
+     and a man standing in front of them. He steps up, plants, and the sole goes
+     to the leaf by the lock; it is then, when the sole is on it, that the door shudders, dust jumps off the
+     frame, or it gives: the strike plate tears out in splinters and the leaf goes to the wall.
+       kick(who, door, spec) -> true, he is kicking. spec: leaf (mesh), x, z (the doorway), nx, nz (out of it, any side), y (floor), w,
+           gives (this one breaks it), then(gives) called at the blow */
+  function kick(who, d, q) {
+    const V = CBZ.verbs, me = who === CBZ.player || who === CBZ.playerChar || (who && who.isPlayer), p = me ? CBZ.player.pos : posOf(who), ch = me ? CBZ.playerChar : who && who.char;
+    const blow = function () { struck(d, q); if (q.then) q.then(!!q.gives); };
+    if (!V || !V.kick || !p || !ch || !ch.parts) { blow(); return false; }
+    const s = (p.x - q.x) * q.nx + (p.z - q.z) * q.nz < 0 ? -1 : 1, nx = q.nx * s, nz = q.nz * s, k = bodyK(ch), w = q.w || 0.9;
+    // by the lock, not the middle: the free edge's side of it
+    let hx = 0, hz = 0; if (q.hinge) { const lx = q.x - q.hinge.x, lz = q.z - q.hinge.z, l = Math.hypot(lx, lz) || 1; hx = lx / l * w * 0.24; hz = lz / l * w * 0.24; }
+    const at = { x: q.x + hx + nx * 0.05, y: q.y + 0.88 * k, z: q.z + hz + nz * 0.05 }, stand = { x: at.x + nx * 0.86 * k, z: at.z + nz * 0.86 * k };
+    const S = Math.hypot(p.x - stand.x, p.z - stand.z) < 1.6 ? V.kick(who, null, { kind: "kick", at: at, standAt: stand, faceYaw: Math.atan2(-nx, -nz), heavy: true, onBeat: blow }) : null;
+    if (!S) blow();
+    return !!S;
+  }
+  function struck(d, q) {
+    d.shakeT = 0.5; d.shakeA = q.gives ? 0 : 0.032;
+    const cm = CBZ.camera && CBZ.camera.position, far = cm ? Math.hypot(q.x - cm.x, q.z - cm.z) : 0;
+    if (CBZ.sfx && far < 70) { CBZ.sfx("punch", { dist: far, volume: 1, force: true }); if (q.gives) CBZ.sfx("door_close", { dist: far, volume: 1, force: true }); }
+    if (far > 45) return;
+    const D = CBZ.debris, hx = q.hinge ? q.x + (q.x - q.hinge.x) * 0.92 : q.x, hz = q.hinge ? q.z + (q.z - q.hinge.z) * 0.92 : q.z, r = function (i) { const v = Math.sin((q.x * 12.9 + q.z * 78.2 + (d.kickN = (d.kickN || 0) + 1) * 3.7 + i) * 43758.5); return v - Math.floor(v); };
+    const p = q.from, s = p ? ((p.x - q.x) * q.nx + (p.z - q.z) * q.nz < 0 ? 1 : -1) : 1;
+    if (D && D.bit && q.gives) for (let i = 0; i < 9; i++) D.bit(hx + (r(i) - 0.5) * 0.1, q.y + 0.75 + r(i + 20) * 0.6, hz + (r(i + 40) - 0.5) * 0.1, { shape: i % 3 ? "flake" : "plank", kind: "wood", color: q.steel ? 0x9a9a98 : 0xc9a676, size: 0.05 + 0.12 * r(i + 60), vel: { x: q.nx * s * (1.4 + 3 * r(i + 80)) + (r(i + 90) - 0.5) * 1.6, y: 0.5 + 1.8 * r(i + 100), z: q.nz * s * (1.4 + 3 * r(i + 80)) + (r(i + 110) - 0.5) * 1.6 } });
+    const GP = CBZ.gpuParticles; if (GP && GP.emit) GP.emit("dust", { x: hx, y: q.y + 1.1, z: hz, n: q.gives ? 5 : 2, r: 0.25, rUp: 0.7, vx: q.nx * s * 0.5, vy: -0.05, vz: q.nz * s * 0.5, vr: 0.25, life: q.gives ? 1.3 : 0.8, size: 0.1, grow: 0.45, color: 0xb9b0a2, op: q.gives ? 0.2 : 0.12, drag: 2.5, buoy: 0 });
+  }
   const ARM = 0.50;                       // metres in front of him a pushing palm is
   function push(rec, who, s, leaf, ang, dt) {
-    if (rec._pw !== who) { rec._pw = who; rec._pt = 0; rec._ps = s; rec._palmL = null; }
+    if (rec._pw !== who) { rec._pw = who; rec._pt = 0; rec._ps = s; rec._palmL = null; rec._kt = 0; }
     rec._pt += dt || 0.016;
     if (!walksAt(who) || s < -0.12 || s > 1.9 || rec._pt > 4) { rec._palmL = null; return null; }
     if (s < rec._ps - 0.02) { rec._ps = s; rec._pt = 0; }                     // he is coming: the four seconds are for one who has stopped
     who._mv.doorSlow = 0.12;
     const k = bodyK(who.char), arm = ARM * k;
+    // a latched one has a knob to turn first: his hand is on it, and the door does not move, for a quarter of a second
+    if (rec.knob && !(rec._kt > 0.26) && s < arm + 0.42 && s > 0.2) {
+      rec._kt += dt || 0.016;
+      if (atKnob(rec, who, leaf)) { nHands++; rec._palmL = null; return 0; }
+      rec._kt = 1;
+    }
     if (s < arm + 0.3 && palm(who, who.char, leaf, rec, (who.pos.y || 0) + 1.2 * k, "door", leaf.parent)) nHands++;
     // the palm is r out from the hinge: it is an arm's length ahead of him when the leaf stands at this angle
     const r = rec._palmL ? Math.max(0.35, Math.hypot(rec._palmL.x + leaf.position.x, rec._palmL.z + leaf.position.z)) : 0.6;
     // (past seventy degrees it is out of his arm's way: he lets go, and it swings the rest itself)
     return Math.min(0.72, Math.asin(Math.max(0, Math.min(1, (arm - s) / r))) / Math.max(0.5, Math.abs(ang || 1.6)));
+  }
+  // the hand on the knob of a leaf hung by its edge: rec.knob { x (m from the hinge along the leaf), y (m over the floor) }
+  let _kn = null, _ka = null;
+  function atKnob(rec, who, leaf) {
+    const V = CBZ.verbs, T3 = CBZ.THREE || (typeof THREE !== "undefined" ? THREE : null), hinge = leaf && leaf.parent, g = leaf && leaf.geometry;
+    if (!V || !V.touch || !T3 || !hinge || !g || !hinge.getWorldPosition) return false;
+    if (!_pq) _pq = new T3.Vector3(); if (!_pn) _pn = new T3.Vector3(); if (!_kn) { _kn = new T3.Vector3(); _ka = new T3.Vector3(); }
+    if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox, z = (b.min.z + b.max.z) / 2, far = Math.abs(b.max.x) > Math.abs(b.min.x) ? 1 : -1;
+    leaf.updateWorldMatrix(true, false);
+    _pn.set(0, 0, 1).transformDirection(leaf.matrixWorld); _ka.set(1, 0, 0).transformDirection(leaf.matrixWorld);
+    _kn.set(far * rec.knob.x, rec.knob.y, z); leaf.localToWorld(_kn); const p = who.pos, sd = (p.x - _kn.x) * _pn.x + (p.z - _kn.z) * _pn.z < 0 ? -1 : 1;
+    _pn.multiplyScalar(sd); _pq.copy(_kn).addScaledVector(_pn, 0.075);
+    const yaw = who.char.group.rotation.y, dx = _pq.x - p.x, dz = _pq.z - p.z, f = dx * Math.sin(yaw) + dz * Math.cos(yaw), l = dx * Math.cos(yaw) - dz * Math.sin(yaw);
+    if (f < 0.12 || Math.hypot(dx, dz) > 0.95) return false;
+    V.touch(who, { point: _pq, normal: _pn, axis: _ka, kind: "handle", sustain: true, key: "door", step: false, arm: l > 0 ? "l" : "r", look: true });
+    return true;
   }
   /* AND PULLED, WHEN IT COMES TOWARDS HIM (a shop's door from inside). It is ajar as
      he puts his hand out, he takes it by its edge a step and a half before the
@@ -303,7 +384,7 @@
       const yaw = who.char.group.rotation.y, dx = _pq.x - who.pos.x, dz = _pq.z - who.pos.z, lat = dx * Math.cos(yaw) - dz * Math.sin(yaw);
       if (dx * Math.sin(yaw) + dz * Math.cos(yaw) > 0.02 && Math.hypot(dx, dz) < 0.86) {
         if (!rec._pArm) { const P = who.char.parts || {}, d2 = function (o) { o.getWorldPosition(_pe); return (_pe.x - _pq.x) * (_pe.x - _pq.x) + (_pe.z - _pq.z) * (_pe.z - _pq.z); }; hinge.getWorldPosition(_pq); rec._pArm = P.la && P.ra && d2(P.la) < d2(P.ra) ? "l" : "r"; _pq.set(E.x, ly, E.z); hinge.localToWorld(_pq); }
-        _pe.set(0, 1, 0); V.touch(who, { point: _pq, normal: _pn, axis: _pe, kind: "handle", sustain: true, key: "door", step: false, arm: rec._pArm }); nHands++; rec._palmL = rec._pe;
+        _pe.set(0, 1, 0); V.touch(who, { point: _pq, normal: _pn, axis: _pe, kind: "handle", sustain: true, key: "door", step: false, arm: rec._pArm, look: true }); nHands++; rec._palmL = rec._pe;
       } else rec._palmL = null;
     }
     const a = s >= s0 ? A0 * Math.max(0, Math.min(1, (s0 + 0.35 - s) / 0.35)) : A0 + (full - A0) * Math.max(0, Math.min(1, (s0 - s) / Math.max(0.1, s0 - s1)));
@@ -466,7 +547,7 @@
   CBZ.bodyDoors = {
     tag: tag, near: near, untag: untag, ahead: ahead, passable: passable, may: may, isOpen: isOpen,
     sync: prisonSync, tick: tick, isOfficer: isOfficer, openerNear: openerNear, prisonMay: prisonMay,
-    playerStep: playerStep, palm: palm, push: push, pull: pull, walksAt: walksAt,
+    playerStep: playerStep, palm: palm, push: push, pull: pull, swing: swing, shake: shake, kick: kick, walksAt: walksAt,
     opened: function () { return OPENED.length; },
     stats: function () {
       const top = Array.from(REFUSED_AT.entries()).sort((a, b) => b[1] - a[1]).slice(0, 5);
