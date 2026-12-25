@@ -630,6 +630,10 @@
     d.look = tp;
     const dist = hyp(tp.x, tp.z, d.pos.x, d.pos.z);
     const reach = 0.85 + 0.35 * d.dims.K + (t.kind === "dog" ? 0.25 : 0.3);
+    // Show the teeth on approach. A successful grip already owns the
+    // mouth at impact, so it should not start a second open-close cycle.
+    if (dist > reach && dist < reach + 1.25 * d.dims.K && d.biteCD <= .12)
+      d._jawWind = Math.max(.2, 1 - (dist-reach)/(1.25*d.dims.K));
     if (dist > reach || (d._closeBite && dist > 0.7 * d.dims.K)) {
       d._impactSpeed = d.speed;
       d.heading = Math.atan2(tp.z - d.pos.z, tp.x - d.pos.x);
@@ -1121,6 +1125,8 @@
     C.hold = C.mouthTo ? 1 : 0;
     d.bark = false; d.bite = false;
     C.threat = C.lunge = C.gape = C.rearUp = C.lowBite = C.flinch = 0; C.yelp = C.quick = false; C.idle = true;
+    if (d._jawWind && post !== "dead" && !C.hold) C.gape = d._jawWind;
+    d._jawWind = 0;
     if (d._afp && CBZ.animalFight && post !== "dead") CBZ.animalFight.canid(d, C);
     DM.animate(d.rig, dt, C);
     // the creature seams read the posed jaw, in the group's units

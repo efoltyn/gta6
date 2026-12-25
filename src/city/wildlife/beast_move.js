@@ -467,9 +467,10 @@
     // the jaw: chewing goes round (sideways), a cud for minutes; a gape
     const chewing = (gr > .9 && !c.drink) || (D.cud && (st.lF > .9 || (st.stood > 3 && k.mv < .1 && st.cud))) || (c.graze && st.gUp);
     st.chew = ease(st.chew, chewing && st.sleep < .5 ? 1 : 0, 4, dt); st.cT = (st.cT || 0) + dt * TAU * (D.kg > 200 ? 1.05 : 1.6);
-    const op = max(c.gape || 0, .16 * st.chew * (.5 + .5 * sin(st.cT)), st.yawn || 0, st.puff > .6 && D.pants ? .3 : 0);
-    st.jaw = ease(st.jaw, op, 26, dt);
+    const op = c.biting ? c.gape : max(c.gape || 0, .16 * st.chew * (.5 + .5 * sin(st.cT)), st.yawn || 0, st.puff > .6 && D.pants ? .3 : 0);
+    st.jaw = ease(st.jaw, op, c.biting ? (op < st.jaw ? 62 : 36) : 26, dt);
     bend(rig, B.jaw, B.head, .07 * st.chew * cos(st.cT), -st.jaw * (D.gapeA || .55), 0);
+    CBZ.beastKit.poseMouth(rig,st.jaw * (D.gapeA || .55));
     // blink; asleep the lids are down
     st.blinkT -= dt; if (st.blinkT <= 0) { st.blinkT = 1.5 + st.rnd() * 5; st.blink = 1; } st.blink = max(0, st.blink - dt * 6);
     const lid = max(st.sleep, sin(PI * st.blink), st.fl * .8, c.dead ? .45 : 0, .3 * k.br * 0) * D.eye.r * .42;
@@ -536,6 +537,9 @@
   const busyLying = function (a) { const r = a.group && a.group.userData.beast, s = r && r.st; return !!s && (s.lF > .3 || s.lH > .3); };
   // a strike of creature_combat.js (0..1, it lands at .45): what the body does
   function strike(c, st, style, p, D) {
+    // Damage lands at .45. Cock the head, expose the arch, close fast
+    // through contact, then ease the bite pressure before withdrawing.
+    const bite = D.gait === "cat" || D.gait === "bear" || style === "ape_bite";
     const w = ss(0, .42, p), hit = ss(.38, .52, p), off = ss(.6, 1, p), e = w * (1 - off);
     if (style === "gore" || style === "ram") { c.gore = w * (1 - hit * .75) * (1 - off); c.toss = hit * (1 - off) * (style === "ram" ? .3 : 1); }
     else if (style === "stomp") { c.rear = w * (1 - hit); c.paw = 2; c.pawT = hit; c.angry = 1; }
@@ -549,6 +553,13 @@
       else if (style === "ape_bite") { c.gape = e; c.reachDown = .5 * e; }
       else c.gape = .4 * e;
     } else { c.gape = p < .3 ? .9 * ss(0, .3, p) : .9 * (1 - ss(.42, .5, p)); c.reachDown = .35 * e; c.angry = 1; }
+    if (bite && style !== "stomp" && style !== "ram" && style !== "gore") {
+      const open = ss(.025,.265,p) * (1 - ss(.34,.465,p));
+      const release = ss(.54,.66,p) * (1 - ss(.66,.94,p));
+      c.biting = true;
+      c.gape = open + .09 * e + .22 * release;
+      c.headP = -.14 * open + .13 * ss(.35,.46,p) * (1 - ss(.51,.77,p));
+    }
   }
   function actor(a, dt) {
     const g = a.group, rig = g && g.userData.beast; if (!rig) return false;
@@ -574,6 +585,7 @@
     c.flinch = false;
     if (u.hp - a.hp > .25) { hurt(a, rig, st, c, (u.hp - a.hp) / (a.maxHp || 50)); } u.hp = a.hp;
     for (let i = 0; i < 4; i++) if (st.hurt[i] > 0) st.hurt[i] = max(0, st.hurt[i] - dt / 70);
+    c.biting = false; c.headP = 0;
     c.gore = 0; c.toss = 0; c.rear = 0; c.gape = 0; c.paw = 0; c.reachDown = 0; c.headYaw = 0; c.crouch = s === "stalk" ? 1 : 0; c.angry = hot ? 1 : 0; c.kick = 0; c.low = s === "stalk" ? .2 : 0;
     // ---- what he minds: whoever hunts him or he hunts, a shot, somebody coming near
     let tx = null, tz = 0, ty = 0, al = 0; const prey = a._prey || (hot || s === "stalk" ? CBZ.player : null), tp = prey && (prey.pos || (prey.group && prey.group.position)), P = CBZ.player && !CBZ.player.dead && CBZ.player.pos;
@@ -604,6 +616,7 @@
     }
     if (LG && LG.on) {
       mouth(rig, _m); const W = D.withers * rig.mesh.scale.x * g.scale.x, e = _m.y - LG.to.y;
+      c.biting = true; c.headP = 0;
       st.aim = clamp((st.aim || 0) + e / W * 7 * dt, -.7, 1.7); c.reachDown = st.aim; c.gape = LG.gape || 0; c.graze = false; c.lie = 0; c.alert = 1; c.angry = 1; c.lookYaw = null;
       c.rear = LG.to.y - p.y > W * 1.05 ? .5 * ss(1.05, 1.5, (LG.to.y - p.y) / W) : 0; c.headYaw = LG.shake ? .42 * sin(st.br * 0 + (u.shk = (u.shk || 0) + dt) * TAU * 2.6) : 0;
     } else st.aim = 0;
@@ -663,7 +676,7 @@
     for (let i = 0; i < 4; i++) legTo(rig, i, D.legs[i].px + (i < 2 ? .1 : -.06) * D.W * (1 + st.rnd()), .1 * D.W * st.rnd(), D.legs[i].z);
   }
   function neckTo(rig, pitch, yaw) { rig.nk = [pitch, yaw]; bend(rig, B.n0, B.chest, yaw * .4, pitch * .5, 0); bend(rig, B.n1, B.n0, yaw * .3, pitch * .3, 0); bend(rig, B.n2, B.n1, yaw * .3, pitch * .2, 0); bend(rig, B.head, B.n2, 0, -pitch * .3, 0);
-    bend(rig, B.jaw, B.head, 0, -.22, 0); bend(rig, B.earL, B.head, .5, .3, 0); bend(rig, B.earR, B.head, -.5, .3, 0); const D = rig.D, e = rig.bones[B.head].matrixWorld.elements, l = D.eye.r * .3, a = D.head.ang; read(rig, B.head, M2); put(rig.bones[B.lid], M2, e[12] - (M2[0] * sin(a) + M2[1] * cos(a)) * l, e[13] - (M2[3] * sin(a) + M2[4] * cos(a)) * l, e[14]);
+    bend(rig, B.jaw, B.head, 0, -.22, 0); CBZ.beastKit.poseMouth(rig,.22); bend(rig, B.earL, B.head, .5, .3, 0); bend(rig, B.earR, B.head, -.5, .3, 0); const D = rig.D, e = rig.bones[B.head].matrixWorld.elements, l = D.eye.r * .3, a = D.head.ang; read(rig, B.head, M2); put(rig.bones[B.lid], M2, e[12] - (M2[0] * sin(a) + M2[1] * cos(a)) * l, e[13] - (M2[3] * sin(a) + M2[4] * cos(a)) * l, e[14]);
     if (D.trunk) for (let i = 0; i < 4; i++) bend(rig, B.k0 + i, i ? B.k0 + i - 1 : B.head, 0, .12, 0); }
   // a slack leg whose sole is at a place in the mesh's space
   function legTo(rig, i, x, y, z) {

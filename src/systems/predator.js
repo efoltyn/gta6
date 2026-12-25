@@ -2329,7 +2329,9 @@
     G.on = true; G.shake = shake;
     // the gape opens through the lunge; the drive of the chest eases out
     // through the strike rather than snapping back (the paws stay planted)
-    G.gape = h.phase === "wind" ? clamp(h.t / (S_WIND * 0.6), 0, 1) : 0;
+    G.gape = h.phase === "wind" ? smooth(clamp(h.t / (S_WIND * .72), 0, 1))
+      : h.phase === "strike" ? .14 + .86 * (1 - smooth(clamp(h.t / (S_STRIKE * .68), 0, 1)))
+      : .12 + (shake ? .035 * Math.sin(h.t * 29) : 0);
     G.lunge = h.phase === "wind" ? 0.3 * G.gape : (G.lunge || 0) * Math.exp(-8 * dt);
     if (h.phase === "wind") {
       landPartWorld(h, _lB);

@@ -996,9 +996,11 @@
     tail0: 14, tail1: 15, tail2: 16, tail3: 17, tail4: 18 };
   BN.neck0 = BN.neck;
   const LEGB = [[19, 20, 21, 22, 23], [24, 25, 26, 27, 28], [29, 30, 31, 32], [33, 34, 35, 36]];
-  const NB = 37;
+  BN.upperTeeth = 37; BN.lowerTeeth = 38;
+  const NB = 39;
   const PARENT = new Array(NB).fill(0);
   PARENT[0] = -1; PARENT[BN.pelvis] = 0; PARENT[BN.loin] = 0; PARENT[BN.chest] = 0; PARENT[BN.ribs] = BN.chest; PARENT[BN.hackle] = BN.chest;
+  PARENT[BN.upperTeeth] = BN.head; PARENT[BN.lowerTeeth] = BN.jaw;
   PARENT[BN.neck] = BN.chest; PARENT[BN.neck1] = BN.neck; PARENT[BN.head] = BN.neck1; PARENT[BN.jaw] = BN.head; PARENT[BN.tongue] = BN.jaw;
   PARENT[BN.earL] = BN.head; PARENT[BN.earR] = BN.head; PARENT[BN.collar] = BN.neck1;
   PARENT[BN.tail0] = BN.pelvis; for (let i = 1; i < 5; i++) PARENT[BN.tail0 + i] = BN.tail0 + i - 1;
@@ -1021,6 +1023,9 @@
     P[BN.head] = [D.headP.x, D.headP.y, 0];
     P[BN.jaw] = [D.jawP.x, D.jawP.y, 0];
     const tg = D.hs(0.5 * D.hl, -0.09 * D.hl);
+    const upper = D.hs(.68*D.hl,0), lower = D.hs(.64*D.hl,-.10*D.hl);
+    P[BN.upperTeeth] = [upper.x,upper.y,0];
+    P[BN.lowerTeeth] = [lower.x,lower.y,0];
     P[BN.tongue] = [tg.x, tg.y, 0];
     P[BN.earL] = [D.earPm.x, D.earPm.y, -D.earPm.z];
     P[BN.earR] = [D.earPm.x, D.earPm.y, D.earPm.z];
@@ -1105,8 +1110,10 @@
     const r = mkRng((seed | 0) ^ 0xC4D1);
     const off = [r() * 50, r() * 50, r() * 50];
     const NOSE = C.nose != null ? C.nose : lin(0x1b1817), LIP = C.lip != null ? C.lip : lin(0x1e1a18), MOUTH = lin(0x7a3a3e), GUM = lin(0x3a2426),
-      TONGUE = lin(0xc4707a), TOOTH = lin(0xeee8d8), PAD = lin(0x2a2422), CLAW = lin(0x2c2622), LID = lin(0x1a1412), PUPIL = lin(0x070605),
+      TONGUE = lin(0xb45361), TOOTH = lin(0xeee8d8), PAD = lin(0x2a2422), CLAW = lin(0x2c2622), LID = lin(0x1a1412), PUPIL = lin(0x070605),
       COLLAR = collarHex != null ? lin(collarHex) : lin(0x2a2622);
+    const oral = {};
+    for (const tag in CBZ.beastKit.oralColors) oral["oral_"+tag] = lin(CBZ.beastKit.oralColors[tag]);
     const pat = C.pattern || "solid";
     const base = C.base, under = C.under != null ? C.under : base, back = C.back != null ? C.back : base;
     const grz = C.grizzle || 0;
@@ -1134,6 +1141,7 @@
     const xBack = D.xB, xWith = D.xWith, xSh = D.shj.x;
     return function (part, x, y, z, ca, sa, tag, t, aux) {
       // fixed tissues first
+      if (part === "oral") return oral[tag];
       switch (tag) {
         case "nose": return NOSE; case "nostril": return lin(0x060505); case "tooth": return TOOTH; case "tongue": return TONGUE;
         case "pad": return PAD; case "claw": return CLAW; case "lid": return LID; case "pupil": return PUPIL;
@@ -1559,31 +1567,19 @@
     // the tongue on the floor of the mouth, on its own bone (it comes out to pant)
     const TK = [];
     for (let i = 0; i < 4; i++) {
-      const t = i / 3, u = lerp(0.46, 0.93, t) * hl, v = -0.083 * hl, p = D.hs(u, v);
-      TK.push({ x: p.x, y: p.y, rt: 0.014 * hl, rb: 0.012 * hl, w: lerp(0.075, 0.065, t) * hl * (R.muzW / 0.12), sq: 0.8, wts: [BN.tongue, 1], tag: "tongue" });
+      const t = i / 3, u = lerp(0.46, 0.93, t) * hl, v = (-.062 + .011 * sin(t * PI)) * hl, p = D.hs(u, v);
+      TK.push({ x: p.x, y: p.y, rt: 0.014 * hl, rb: 0.012 * hl, w: lerp(0.058, 0.045, t) * hl * (R.muzW / 0.12), sq: 0.8, wts: [BN.tongue, 1], tag: "tongue" });
     }
     LK.sweep(G, TK, { S: 8, n: 1, part: "tongue", tag: "tongue", capLen: 0.9, capRings: 1 });
-    // teeth: canines, the carnassial row, the incisors (seen when it opens)
-    const tw = R.muzW * hl;
-    const tooth = function (u, v, z, du, dv, r, bone, S) {
-      const a = D.hs(u, v), b = D.hs(u + du, v + dv);
-      LK.cone(G, [a.x, a.y, z], [b.x, b.y, z], r, { wts: [bone, 1], part: "tooth", tag: "tooth", S: S || 5 });
-    };
-    const cl = 0.09 * hl * (R.kind === "wild" ? 1.1 : 1);
-    for (let s = -1; s <= 1; s += 2) {
-      tooth(0.9 * hl, -0.06 * hl, s * tw * 0.72, 0.004 * hl, -cl, 0.015 * hl, HD, 6);              // upper canine
-      tooth(0.885 * hl, -0.086 * hl, s * tw * 0.6, 0.008 * hl, cl * 0.8, 0.012 * hl, JW, 6);         // lower canine
-      for (let k = 0; k < 3; k++) {                                                                  // premolars + carnassial
-        const u = lerp(0.55, 0.8, k / 2) * hl;
-        tooth(u, -0.064 * hl, s * tw * lerp(0.92, 0.78, k / 2), 0, -cl * (k === 0 ? 0.55 : 0.38), 0.012 * hl, HD, 4);
-        if (k < 2) tooth(u + 0.02 * hl, -0.084 * hl, s * tw * lerp(0.8, 0.68, k), 0, cl * 0.33, 0.01 * hl, JW, 4);
-      }
-      for (let k = 0; k < 3; k++) {                                                                  // incisors
-        const z = s * tw * (0.12 + 0.17 * k);
-        tooth(0.975 * hl - k * 0.004 * hl, -0.06 * hl, z, 0.003 * hl, -cl * 0.35, 0.007 * hl, HD, 4);
-        tooth(0.96 * hl - k * 0.004 * hl, -0.087 * hl, z * 0.92, 0.003 * hl, cl * 0.3, 0.006 * hl, JW, 4);
-      }
-    }
+    CBZ.beastKit.dentition("canid", R.muzW / .12, (part, rings, sides) => {
+      const keys = rings.map(q => {
+        const p = D.hs(q.u*hl,q.v*hl);
+        return {x:p.x, y:p.y, z:q.z*hl, rt:q.h*hl, rb:q.h*hl, w:q.w*hl,
+          wts:q.j===1 ? [BN.lowerTeeth,1] : q.j===0 ? [BN.upperTeeth,1] : [BN.upperTeeth,1-q.j,BN.lowerTeeth,q.j],
+          tag:"oral_"+q.color};
+      });
+      LK.sweep(G,keys,{S:sides,n:1,part:"oral",capLen:.3});
+    });
   }
 
   // ---- eyes: an eyeball in the socket, the iris and pupil (a slit on the
@@ -1971,6 +1967,8 @@
       legA: [new Float64Array(6), new Float64Array(6), new Float64Array(6), new Float64Array(6)],
     };
     rig.bones[BN.collar].scale.setScalar(1e-4);
+    rig.bones[BN.upperTeeth].scale.setScalar(.02);
+    rig.bones[BN.lowerTeeth].scale.setScalar(.02);
     group.userData.canidRig = rig;
     return rig;
   }
@@ -2105,7 +2103,8 @@
     if (c.flinch > st.flinch) { st.flinch = c.flinch; st.flinchS = c.flinchS || 1; }
     st.flinch = Math.max(0, st.flinch - dt * 3.2);
     if (c.bark && st.barkT <= 0) st.barkT = 0.24;
-    if (c.bite && st.biteT <= 0) st.biteT = 0.34;
+    if (c.bite && st.biteT <= 0) st.biteT = st.prepared ? .19 : .34;
+    st.prepared = (c.gape || 0) > .25;
     if (c.yelp && st.yelpT <= 0) st.yelpT = 0.32;
     if (st.barkT > 0) st.barkT = Math.max(0, st.barkT - dt);
     if (st.biteT > 0) st.biteT = Math.max(0, st.biteT - dt);
@@ -2621,6 +2620,7 @@
     for (let i = 0; i < NB; i++) { b[i].position.copy(bp[i]); b[i].rotation.set(0, 0, 0); b[i].scale.set(1, 1, 1); }
     b[BN.collar].scale.setScalar(rig.collarHex == null ? 1e-4 : 1);
     b[BN.jaw].rotation.set(0, 0, -0.22);
+    b[BN.upperTeeth].scale.setScalar(.88); b[BN.lowerTeeth].scale.setScalar(.88);
     b[BN.tail0].rotation.set(0, 0.2, 0.35); b[BN.tail1].rotation.set(0, 0.15, 0.12);
     b[BN.earL].rotation.set(-0.3, 0, 0.6); b[BN.earR].rotation.set(0.3, 0, 0.6);
     b[BN.neck].rotation.set(0, 0, -0.35); b[BN.neck1].rotation.set(0, 0, -0.2);
@@ -2800,7 +2800,8 @@
   function headNeck(rig, st, c, dt, k) {
     const D = rig.D, R = D.row, K = D.K, b = rig.bones, bp = rig.bindPos;
     const barkE = st.barkT > 0 ? sin(PI * (1 - st.barkT / 0.24)) : 0;
-    const biteE = st.biteT > 0 ? sin(PI * (1 - st.biteT / 0.34)) : 0;
+    const strike = 1 - st.biteT / .34;
+    const biteE = sstep(.23,.46,strike) * (1 - sstep(.54,.92,strike));
     const yelpE = st.yelpT > 0 ? sin(PI * st.yelpT / 0.32) : 0;
     // look: the host's yaw / pitch, or a world point, or the idle glance
     let lookY = c.lookYaw || 0, lookP = c.lookPitch || 0;
@@ -2854,18 +2855,24 @@
       st.lookY * 0.25, st.lookP * 0.3 - st.sniff * 0.3 + sniffWig + st.howl * 0.35 + 0.15 * lunH - 0.08 * st.threat - st.dead * 0.3);
     // ---- the mouth: pant, bark, the gape before the snap, the howl, a yelp,
     //      the snarl, a yawn; clamped shut on a grip
-    let biteOpen = 0;
-    if (st.biteT > 0) { const el = 0.34 - st.biteT; biteOpen = el < 0.14 ? 0.75 * el / 0.14 : Math.max(0, 0.75 * (1 - (el - 0.14) / 0.05)); }
-    if (c.lunge > 0.05) biteOpen = Math.max(biteOpen, clamp(c.gape || 0, 0, 1) * 0.8);
+    // A one-shot command and a continuously posed lunge can coincide.
+    // The grip overrides both, so the mouth cannot reopen through its target.
+    const flare = sstep(0,.28,strike) * (1 - sstep(.36,.52,strike));
+    const release = sstep(.59,.72,strike) * (1 - sstep(.72,.98,strike));
+    const biteOpen = st.biteT > 0 ? .84 * flare + .14 * release : clamp(c.gape || 0, 0, 1) * .84;
     const yawnE = st.act === "yawn" ? sin(PI * clamp(st.actT / st.actDur, 0, 1)) : 0;
     const pantB = st.pant * (0.17 + 0.04 * sin(st.breathPh * 2));
     let jaw = pantB * (1 - st.aggr) * (1 - st.hold) + barkE * 0.5 + st.aggr * 0.08 + st.threat * 0.22 + biteOpen + st.howl * 0.3 + yelpE * 0.42 + yawnE * 0.8 + st.dead * 0.15;
-    if (st.hold > 0.3) jaw = Math.min(jaw, 0.08);
+    if (st.biteT > 0 || biteOpen > 0) jaw = biteOpen + .04 * st.aggr;
+    if (c.hold || (st.hold > .3 && !biteOpen)) jaw = .105 + .015 * sin(st.t * 31);
     // (at rest the lips meet: the jaw was built a little open round its teeth)
-    rz(b[BN.jaw], -clamp(jaw, 0, 0.85) + 0.1 * Math.max(0, 1 - jaw * 5));
+    rz(b[BN.jaw], -clamp(jaw, 0, 0.90) + 0.035 * Math.max(0, 1 - jaw * 6));
+    const reveal = .02 + .98*sstep(.05,.23,jaw);
+    b[BN.upperTeeth].scale.setScalar(reveal);
+    b[BN.lowerTeeth].scale.setScalar(reveal);
     // the tongue comes out over the lower incisors when panting
     const tg = b[BN.tongue], tb = bp[BN.tongue];
-    const out = clamp(st.pant * 1.3 - 0.25, 0, 1) * (1 - st.hold) * (1 - st.aggr * 0.8);
+    const out = (st.biteT > 0 || biteOpen > 0 ? 0 : 1) * clamp(st.pant * 1.3 - 0.25, 0, 1) * (1 - st.hold) * (1 - st.aggr * 0.8);
     tg.position.set(tb.x + out * 0.07 * D.hl, tb.y - out * 0.01 * D.hl, 0);
     rz(tg, -out * (0.5 + 0.1 * sin(st.breathPh * 2)));
     // ---- ears by type and mood, on damped springs
@@ -3460,8 +3467,8 @@
     let lungeE = 0, gape = 0;
     if (a._atkAnim != null && a._atkAnim >= 0) {
       const k = a._atkAnim;
-      lungeE = k < 0.3 ? -0.35 * (k / 0.3) : k < 0.62 ? -0.35 + 1.35 * ((k - 0.3) / 0.32) : 1 - (k - 0.62) / 0.38;
-      gape = k < 0.28 ? 0.2 : k < 0.6 ? 0.2 + 0.8 * ((k - 0.28) / 0.32) : Math.max(0, 1 - (k - 0.6) / 0.06);
+      lungeE = -.24 * sstep(0,.18,k) + 1.24 * sstep(.18,.45,k) - sstep(.52,1,k);
+      gape = sstep(.02,.27,k)*(1-sstep(.34,.47,k)) + .18*sstep(.52,.65,k)*(1-sstep(.65,.91,k));
     }
     c.lunge = lungeE; c.gape = gape;
     c.sniff = s === "graze" ? 1 : 0;
@@ -3491,7 +3498,7 @@
       // low one, and the head worries it in bursts (LG.shake)
       const wsc = rig.mesh.scale.x * (grp.scale.x || 1), mY = D.mouth.y * wsc, wH = D.withers * wsc;
       const ty = LG.to.y - grp.position.y;
-      c.mouthTo = LG.to; c.look = null; c.hold = LG.gape > 0.05 ? 0 : 1; c.shake = !!LG.shake;
+      c.mouthTo = LG.to; c.look = null; c.hold = LG.gape > .18 ? 0 : 1; c.shake = !!LG.shake;
       c.aggr = 1; c.alert = 1; c.fear = 0; c.threat = 0; c.sniff = 0; c.howl = 0; c.idle = false; c.posture = "stand";
       c.lunge = LG.lunge || 0; c.gape = LG.gape || 0;
       c.rearUp = clamp((ty - mY) / (wH * 0.9), 0, 1);

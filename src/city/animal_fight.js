@@ -518,6 +518,8 @@
   const LK = { yaw: 0, pitch: 0 };
   function beast(a, c, st) {
     const P = a._afp; if (!P) return; c.alert = P.alert || 0; c.angry = P.angry || 0; c.crouch = P.crouch || 0; c.low = P.low || 0; c.gape = P.gape || 0; c.rear = P.rear || 0; c.paw = P.paw || 0; c.pawT = P.pawT || 0; c.gore = P.gore || 0; c.toss = P.toss || 0; c.kick = P.kick || 0; c.bow = P.bow || 0; c.swat = P.swat; c.mouthTo = P.mouthTo; c.shakeY = P.shakeY || (P.shake ? .4 * sin(clock * TAU * 3) : 0); c.graze = c.drink = false; if (!(a.group.userData.beast.up)) c.lie = 0; c.flag = P.fear ? 1 : 0;
+    // The same contact event that wounds the target closes the jaw.
+    if (P.snap || P.hold) { c.biting = true; c.gape = P.snap ? .08 : .15; }
     if (P.fl > .85) { c.flinch = true; c.flinchS = P.flS || 1; P.fl = .84; }
     if (P.look && P.look.group && !P.mouthTo) { lookAt(a, P.look, LK); c.lookYaw = abs(LK.yaw) > 2.4 ? null : clamp(LK.yaw, -1.35, 1.35); c.lookPitch = clamp(LK.pitch, -.4, .4); } else c.lookYaw = null; void st;
   }
