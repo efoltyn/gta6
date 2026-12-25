@@ -524,7 +524,7 @@ defs = [0, 1, 2, 3, 4, 5].map(function (i) { return { loop: i % 2 ? [A[1].id, A[
     if (CBZ.airframes && CBZ.airframes.rig(g)) {
       const a = L.afs || (L.afs = { gear: 1, running: false, power: 0, lights: "nav", flap: 0 }), air = p.ph === PH.air, up = p.p > 0.01, on = air || p.ph === PH.roll || p.ph === PH.lineup || p.ph === PH.rollout;
       a.running = p.ph !== PH.stand && p.ph < PH.park; a.power = p.ph === PH.roll ? 1 : air ? (up ? 0.9 : 0.45) : a.running ? 0.12 : 0;
-      a.gear = !air ? 1 : alt < 45 || !up && f.on - p.t < 45 ? 1 : 0; a.flap = p.ph === PH.roll || p.ph === PH.lineup || p.ph === PH.rollout || air && alt < 200 ? 0.6 : 0;
+      a.gear = !air ? 1 : alt < 45 || !up && f.on - p.t < 45 ? 1 : 0; a.flap = p.ph === PH.roll || p.ph === PH.lineup || p.ph === PH.rollout || air && !up && alt < 260 ? 0.6 : air && up && alt < 110 ? 0.35 : 0;
       a.lights = on ? "on" : "nav"; a.landing = on && alt < 300; a.ail = Math.max(-1, Math.min(1, p.b * 1.5));
       CBZ.airframes.animate(g, a, dt);
     }
