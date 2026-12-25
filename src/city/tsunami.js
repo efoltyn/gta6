@@ -515,7 +515,7 @@
       if (k < 0 || asked.has(k) || F.forced[k] || F.h[k] < 1.7) continue;
       const u = F.u[k], v = F.v[k], sp = Math.hypot(u, v); if (F.h[k] * sp * sp < 19) continue;
       asked.add(k); n++; if ((Math.imul(k, 2654435761) >>> 0) / 4294967296 > 0.65) continue;
-      try { CBZ.treesStruck({ x: F.x0 + (k % F.n + 0.5) * F.cell, z: F.z0 + (((k / F.n) | 0) + 0.5) * F.cell, r: F.cell * 0.8, low: F.zb[k], top: F.zb[k] + F.h[k], dx: u, dz: v, v: sp * 2, most: 1 }); } catch (e) {}
+      try { CBZ.treesStruck({ x: F.x0 + (k % F.n + 0.5) * F.cell, z: F.z0 + (((k / F.n) | 0) + 0.5) * F.cell, r: F.cell * 0.8, low: F.zb[k], top: F.zb[k] + F.h[k], dx: u / sp, dz: v / sp, v: sp * 2, most: 1 }); } catch (e) {}
     }
   }
   function treesRest(back) { asked.clear(); if (!back) return; const PB = CBZ.cityBeachPalms ? CBZ.cityBeachPalms() : null; if (PB && PB.bend) LEAN.forEach((L, i) => PB.bend(i, L.x, L.z, 0)); LEAN.clear(); }
