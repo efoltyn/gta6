@@ -569,6 +569,8 @@
     const f = (c.vx || 0) * Math.sin(c.heading) + (c.vz || 0) * Math.cos(c.heading), a = wheelTurn(vis, list, f * dt);
     for (let i = 0; i < list.length; i++) { const w = list[i], o = w.userData._so, x = w.position.x - (o ? o.x : 0), z = w.position.z - (o ? o.z : 0); if (!(lock >> ((x > 0 ? 0 : 1) + (z > 0 ? 0 : 2)) & 1)) w.rotation.x -= a; }
     const ax = c._suspV == null ? 0 : Math.max(-_slK.a, Math.min(_slK.a, (f - c._suspV) / dt));
+    // what drags under a folded nose: a few sparks and grit as long as it still goes
+    if (c._crash && c._crash.front > 0.3 && !c._crash.b && Math.abs(f) + Math.abs(c.vx || 0) > 1.6 && (c._grT = (c._grT || 0) - dt) <= 0 && CBZ.crashBurst) { c._grT = 0.07; const L = (vehicleDims(c).length || 4.6) / 2 - c._crash.front - 0.1, w = carHash(c.pos.x * 9, c.pos.z * 9, 71) - 0.5; CBZ.crashBurst.scrape(c.pos.x + Math.sin(c.heading) * L + Math.cos(c.heading) * w, c.pos.z + Math.cos(c.heading) * L - Math.sin(c.heading) * w, c.group.position.y - 0.42, 6, (c.vx || 0) * 0.6, (c.vz || 0) * 0.6); }
     slideMarks(c, lock, f, (c.vx || 0) * Math.cos(c.heading) - (c.vz || 0) * Math.sin(c.heading));
     c._suspV = f; c._suspH = c.heading;
     const P = c._suspP || (c._suspP = CD.params(carDynamics(c), bodyKind(c), {})), sp = c._susp || (c._susp = CD.newSusp());
@@ -4199,12 +4201,12 @@
   CBZ.cityVehicleBodyKind = modelBodyKind;
   // multiplayer: net code spawns real local cars (ownership transfer on enter/exit)
   CBZ.cityMakeCar = makeCar;
-  CBZ.cityBuildAmbientCarVisual = function (modelName) {
+  CBZ.cityBuildAmbientCarVisual = function (modelName, paint) {
     // a catalog NAME, or a model record itself (the police cruiser and other
     // off-catalog fleets live in their own files, not in the econ catalog)
     const model = (modelName && typeof modelName === "object") ? modelName
       : (CBZ.cityEcon && CBZ.cityEcon.carByName ? CBZ.cityEcon.carByName(modelName) : null);
-    return buildCar(model);
+    return buildCar(model, paint);
   };
   // A drive-by / hit car used to be a crude placeholder box (gangs.js buildDbCar)
   // — the user's "fake-as-fuck car comes when a hit is sent". This builds the SAME
@@ -8650,7 +8652,7 @@
     // a knock its driver drives on from; a real one he does not drive out of until it is over
     if (car._runaway && (b.dv > 5 || (!car.abandoned && (car.ai || (car.npcDriver && !car.npcDriver.dead))))) car._runaway = false;       // he has a foot for the brake now; or the motor has died in gear
     C.on = true; C.still = false;
-    C.daze = Math.max(C.daze, b.dv < 1.5 ? 0.25 : b.dv < 6.4 ? 0.3 + b.dv * 0.17 : Math.min(8, 1 + b.dv * 0.36));      // (a hard one: he sits there and finds out what has happened)
+    C.daze = Math.max(C.daze, b.dv < 1.5 ? 0.25 : b.dv < 6.4 ? 0.3 + b.dv * 0.17 : Math.min(4.6, 1 + b.dv * 0.2));      // (a hard one: he sits there and finds out what has happened)
     C.hard = Math.max(C.hard || 0, b.dv);
     car.wreckT = Math.max(car.wreckT || 0, C.daze);
     car.pullover = 0; car.turning = false;                                                 // whatever it was doing
@@ -9003,12 +9005,13 @@
     // a driver stands on the brake; a parked car has its handbrake on; a runaway rolls, in gear; bare rims do not turn
     // (hit hard, his foot is not on anything: it goes where the blow sends it, on tyres that turn and one that does not, in gear with a dead motor)
     const stunned = (C.hard || 0) > 6 && !c._husk && !C.a;
-    const lock = c._husk ? 15 : c._runaway || light || stunned ? 0 : someone ? 15 : c.ai || c.stolen ? 0 : 12;
+    // (a nose folded a hand and a half deep stands on its own wheels: it does not roll away, it grinds to a stop)
+    const lock = c._husk ? 15 : c._runaway || light ? 0 : stunned ? (C.front > 0.3 ? 3 : 0) | (C.rear > 0.35 ? 12 : 0) : someone ? 15 : c.ai || c.stolen ? 0 : 12;
     setBrake(c, someone && lock === 15);
     if (!C.on || C.T <= 0) c.wreckT = (c.wreckT || 0) - dt;
     if (c.vx == null) { c.vx = Math.sin(c.heading) * (c.v || 0); c.vz = Math.cos(c.heading) * (c.v || 0); }
     S.h = c.heading || 0; S.vx = c.vx || 0; S.vz = c.vz || 0; S.w = c.spin || 0;
-    const rest = thrownStep(c, C, S, lock, c._runaway ? 1.7 : stunned ? 2.6 : light && (nowhere || c.engineHp <= 8) ? 2.6 : 0.6, 0, dt);     // (its driver brakes a car that has died on him, or that has no road to go back to)
+    const rest = thrownStep(c, C, S, lock, c._runaway ? 1.7 : stunned ? 3.4 : light && (nowhere || c.engineHp <= 8) ? 2.6 : 0.6, 0, dt);     // (its driver brakes a car that has died on him, or that has no road to go back to)
     c.heading = wrapPi(S.h); c.vx = S.vx; c.vz = S.vz; c.spin = S.w; c.v = Math.hypot(S.vx, S.vz);
     c.pos.x += c.vx * dt; c.pos.z += c.vz * dt;
     if (collideVehicle(c) > 0.0005 && c._wallHit && c._wallHit.count) crashWall(c, c._wallHit, dt);
@@ -9142,14 +9145,21 @@
   }
   /* HALF A SECOND BEFORE: whoever is fast, near the eye and on his way into another car. His metal is opened and
      copied now, a panel a frame (crashdeform.js brace), so that it folds in the frame it is touched. */
-  let foreN = 0;
+  let foreN = 0; const _fore = new THREE.Vector3();
   function foresee(cars, n) {
     const B = CBZ.carDents && CBZ.carDents.brace; if (!B) return; foreN++; let work = 0;
     for (let i = 0; i < n && work < 2; i++) {
       const a = cars[i]; if (!_rcAct[i] || (a.v || 0) < 6 && !a.player || !a.pos || !nearCam2(a.pos.x, a.pos.z, 45)) continue;
       const va = carVel(a), ax = va.x, az = va.z, v = Math.hypot(ax, az); if (v < 6) continue;
       if (a._foe && a._foeT > foreN && a._foe.group) { if (B(a, a._foeE) || B(a._foe, a._foeF)) work++; continue; }
+      if (a._wallT > foreN) { if (B(a, a._foeE)) work++; continue; }
       if ((foreN + i) % 3) continue; a._foe = null;
+      // a wall, a post, a parked lorry's side: something solid where his nose will be in a third of a second
+      if (CBZ.collide && v > 8 && ((foreN + i) / 3 | 0) % 2 === 0) {
+        const L = (vehicleDims(a).length || 4.6) / 2, ux = ax / v, uz = az / v, r = L + v * 0.33; let hitN = false;
+        for (let k = 0; k < 2 && !hitN; k++) { const q = r - k * v * 0.15; _fore.x = a.pos.x + ux * q; _fore.y = a.pos.y || 0; _fore.z = a.pos.z + uz * q; const x0 = _fore.x, z0 = _fore.z; try { CBZ.collide(_fore, 0.7, (a.pos.y || 0) + 0.5, (a.pos.y || 0) + 1.2); } catch (e) {} hitN = Math.abs(_fore.x - x0) + Math.abs(_fore.z - z0) > 0.04; }
+        if (hitN) { a._wallT = foreN + 40; a._foeE = ux * Math.sin(a.heading || 0) + uz * Math.cos(a.heading || 0) >= 0 ? 1 : -1; continue; }
+      }
       for (let j = 0; j < n; j++) {
         const b = cars[j]; if (b === a || !b || !b.pos || !b.group) continue; const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = Math.hypot(dx, dz); if (d > 26 || d < 0.1 || Math.abs((b.pos.y || 0) - (a.pos.y || 0)) > 2.5) continue;
         const vb = carVel(b), rx = ax - vb.x, rz = az - vb.z, r2 = rx * rx + rz * rz, tt = (dx * rx + dz * rz) / Math.max(1e-6, r2); if (r2 < 30 || tt <= 0 || tt - 4 / Math.sqrt(r2) > 0.6) continue;
@@ -11495,6 +11505,7 @@
     }
     return best;
   }
+  const _dread = { x: 0, z: 0, r: 0, age: 0, kind: "" };
   // cars that have somewhere to be when shooting starts, and cars that do not
   function panicsAtGunfire(c) {
     return !c._patrolCar && !c._emergency && !c._raceCar && !c.pullover && !c.roadRageTarget && !c._routeDrive &&
@@ -11734,6 +11745,18 @@
         }
       }
 
+      // ---- A PLACE NOBODY DRIVES INTO (city/law.js: a bomb fell there, a house came down): he sees it over the bonnet, brakes,
+      //      and turns round in the street. The ones after him too, for minutes.
+      if (!panicStop && !c.reckless && !c._emergency && !c._patrolCar && !c.turning && CBZ.cityDreadAt && (c.turnCD || 0) <= 0 && r.district !== "highway") {
+        const fx = r.vertical ? 0 : c.dirSign, fz = r.vertical ? c.dirSign : 0, look = 16 + (c.v || 0) * 1.6;
+        if (CBZ.cityDreadAt(c.pos.x + fx * look, c.pos.z + fz * look, _dread) && _dread.kind === "blast") {
+          const ex = _dread.x - c.pos.x, ez = _dread.z - c.pos.z;
+          if (ex * fx + ez * fz > 0 && Math.abs(ex * fz - ez * fx) < 24) {                    // (it lies on his way, not a street over)
+            if (ex * ex + ez * ez < 70 * 70) panicStop = true;
+            if ((c.v || 0) < 1.5 && CBZ.road && CBZ.road.canTurn && !r.oneWay && !c._uturn && carShown(c) && CBZ.road.canTurn(c)) { CBZ.road.turn(c); seatCar(c, dt); continue; }
+          }
+        }
+      }
       // ---- desired speed: cruise, modulated by lights, following, stops ----
       const mul = c._mul = CBZ.ground ? CBZ.ground.pace(c) : 1, calm = c.reckless ? 0.6 + 0.4 * mul : 0.42 + 0.58 * mul;      // how fast he dares, here and in this weather
       let target = panicStop ? 0 : (panicking ? c.baseV * 1.6 : c.baseV) * calm;

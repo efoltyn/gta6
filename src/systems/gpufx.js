@@ -328,19 +328,24 @@
           // (looked at along each axis as far as the eye does: along one alone the lumps were streaks)
           vec3 vd = abs( normalize( vWp.xyz - cameraPosition ) ); vd = max( vd - 0.3, 0.0 ) + 1e-3; vd /= vd.x + vd.y + vd.z;
           float nA = 0.0;
+          #ifdef ONE_LOOK
+            // (a phone: along the nearest axis alone)
+            nA = texture2D( uNz, vd.z >= vd.x && vd.z >= vd.y ? wq.xy : vd.x >= vd.y ? wq.zy + vec2( 0.37, 0.0 ) : wq.xz + vec2( 0.0, 0.61 ) ).r;
+          #else
           if ( vd.z > 0.03 ) nA += vd.z * texture2D( uNz, wq.xy ).r;
           if ( vd.x > 0.03 ) nA += vd.x * texture2D( uNz, wq.zy + vec2( 0.37, 0.0 ) ).r;
           if ( vd.y > 0.03 ) nA += vd.y * texture2D( uNz, wq.xz + vec2( 0.0, 0.61 ) ).r;
+          #endif
           vec2 sl = vec2( dFdx( nA ), dFdy( nA ) ) / max( vec2( length( dFdx( wq ) ), length( dFdy( wq ) ) ), vec2( 1e-5 ) );
-          float er = vK.x * vK.x * 0.55, lump = nA * 0.66 + t.g * 0.34;
+          float er = vK.x * 0.16 + vK.x * vK.x * 0.62, lump = nA * 0.66 + t.g * 0.34;
           float d = smoothstep( er, er + 0.85, max( 0.0, 1.0 - rr ) * max( 0.0, 1.0 - rr ) * ( 0.12 + 1.9 * lump ) );
-          float a = d * vC.a * ( 1.0 - smoothstep( 0.55, 1.0, vK.x ) ) * smoothstep( -0.15, 0.75, vK.z );
+          float a = d * vC.a * ( 1.0 - smoothstep( 0.38, 1.0, vK.x ) ) * smoothstep( -0.15, 0.75, vK.z );
           if ( a < 0.006 ) discard;
           vec2 n2 = ( t.ba * 2.0 - 1.0 ) * 0.30;
           n2 = vec2( n2.x * vRot.x - n2.y * vRot.y, n2.x * vRot.y + n2.y * vRot.x );
-          vec3 N = normalize( vec3( n2 - clamp( sl * 0.34, -1.3, 1.3 ), 0.8 ) );
+          vec3 N = normalize( vec3( n2 - clamp( sl * 0.08, -0.5, 0.5 ), 0.8 ) );
           vec3 L = normalize( ( viewMatrix * vec4( uSun, 0.0 ) ).xyz );
-          float df = dot( N, L ) * 0.5 + 0.5; df = df * df * 0.72 + 0.12 + ( nA - 0.5 ) * 0.55;
+          float df = dot( N, L ) * 0.5 + 0.5; df = df * df * 0.72 + 0.12 + ( nA - 0.5 ) * 0.8;
           // light also comes THROUGH a thin puff that stands against the sun
           float thru = pow( max( 0.0, -L.z ), 3.0 ) * ( 1.0 - d ) * 0.8;
           float up = dot( N, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ) * 0.5 + 0.5;
@@ -384,7 +389,7 @@
       g.instanceCount = 0;
       const mat = new THREE.ShaderMaterial({
         uniforms: Object.assign({}, THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uni),
-        vertexShader: VERT, fragmentShader: FRAG, defines: glow ? { STREAK: "" } : {},
+        vertexShader: VERT, fragmentShader: FRAG, defines: glow ? { STREAK: "" } : PHONE ? { ONE_LOOK: "" } : {},
         transparent: true, depthWrite: false, fog: true,
         // fire adds its own light AND hides some of what is behind it
         blending: glow ? THREE.CustomBlending : THREE.NormalBlending,

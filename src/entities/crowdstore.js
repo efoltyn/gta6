@@ -1283,6 +1283,8 @@
     const R2 = r * r, pk = o.pk == null ? 1 : o.pk, salt = SEQ++, cause = o.cause || "crushed";
     const ev = { byPlayer: !!o.byPlayer, by: o.by || null, fromX: x, fromZ: z, x: x, z: z };
     let dead = 0;
+    // (those who only stand behind a great crowd too: a street of them stood shoulder to shoulder in the fire)
+    if (CBZ.crowdRest && CBZ.crowdRest.wake) CBZ.crowdRest.wake(x, z, Math.min(45, Math.max(r + 8, r * 2.6)));
     liveRows(function (rr) {
       const dx = S.wx[rr] - x, dz = S.wz[rr] - z;
       if (dx * dx + dz * dz > R2) return;

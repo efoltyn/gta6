@@ -473,14 +473,14 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
 <script src="src/core/lodlights.js?v=slices1+book1224+slice1224"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
-<script src="src/core/citystream.js?v=perf1224s+jail4"></script>
+<script src="src/core/citystream.js?v=crowds8+jail4"></script>
 <script src="src/core/seed.js?v=w09290242x"></script>
 <!-- THE MODE CAPABILITY BUS (CBZ.modeHas / worldActors / blastWorldActors).
      Turns "is this the city?" into "may I vault / may I blow up here?", so the
      prison, gun game and the disaster island reuse Gang City's engine instead
      of being refused by a mode enum. Loads before every consumer; flag
      MODE_CAPS_V1=false restores the old city-only answers everywhere at once. -->
-<script src="src/systems/modecaps.js?v=rpgblast1013"></script>
+<script src="src/systems/modecaps.js?v=notice2"></script>
 <!-- SPEECH OVER THE SPEAKER'S HEAD: the one mouth of every game (CBZ.speech).
      A spoken line is a few words pinned above the speaker in world space; there
      is no subtitle band. Loads before every caller (social.js, interact.js,
@@ -623,7 +623,7 @@ document.body.appendChild(b);}}catch(e){}})();
      after core/batch.js has run would already be welded into a static buffer.
      Runtime deps (markCollidersDirty, queryCollidersNear, propNearestSeat) are
      all resolved inside the per-frame driver, never at parse. -->
-<script src="src/world/carfx.js?v=cars3+mem1220b+crash2"></script>
+<script src="src/world/carfx.js?v=cars3+mem1220b+crash3"></script>
 <script src="src/world/cellblock.js?v=crowd1222"></script>
 <!-- crates.js/props.js moved below systems/pieces.js (F7): both now call
      CBZ.spawnPiece at parse time, so they must load after chunks.js/
@@ -1065,7 +1065,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/world/island_venue.js?v=misleopstutte"></script>
 <script src="src/world/island_night.js?v=lampglow1022+real786e76"></script>
 <script src="src/systems/grapple.js?v=more1223+fall1208+drag1212+fix1214+mem1220e"></script>
-<script src="src/entities/survivorbot.js?v=hair1224+dc1206+real787db5"></script>
+<script src="src/entities/survivorbot.js?v=notice2+dc1206+real787db5"></script>
 <script src="src/modes/survival.js?v=crowd1222+fall1208+real7878d8"></script>
 <!-- THE ONE WAY A DISASTER HURTS THE PLAYER (CBZ.disasterHurt): warning before an
      instant death, i-frames, no chip, physical shelter, regen. survival.js's
@@ -1541,27 +1541,27 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/crashfx.js?v=blast1+blasts1214+fix1214+impact1220b+mem1220j+mem1220k+mem1220n+real785e1d+warm1222+blood1224d+brk1224+blast1224+crash1"></script>
 <!-- city/enginebay.js: the hood cut out of the body and the engine bay under it.
      Before crashdeform.js, whose crashes open it. -->
-<script src="src/city/enginebay.js?v=cars2222+warm1222+crash2"></script>
-<script src="src/city/crashdeform.js?v=blast1+mem1220b+mem1220j+front1220+engine1222222+blast1224+crash2"></script>
+<script src="src/city/enginebay.js?v=cars2222+warm1222+crash3"></script>
+<script src="src/city/crashdeform.js?v=blast1+mem1220b+mem1220j+front1220+engine1222222+blast1224+crash3"></script>
 <!-- the lamps, mirrors, bumpers, doors and wheels a crash takes off, as you see them. After crashdeform.js. -->
-<script src="src/city/crashburst.js?v=2"></script>
+<script src="src/city/crashburst.js?v=3"></script>
 <script src="src/city/crashcabin.js?v=2"></script>
-<script src="src/city/crashwitness.js?v=2"></script>
-<script src="src/city/crashparts.js?v=cars2+chop1222+crash2"></script>
+<script src="src/city/crashwitness.js?v=3"></script>
+<script src="src/city/crashparts.js?v=cars2+chop1222+crash3"></script>
 <script src="src/city/emergencykit.js?v=r42a+mem1220b"></script>
 <script src="src/city/fueltanker.js"></script>
-<script src="src/city/fuel_hazards.js?v=cars2+warm1222+crash2"></script>
+<script src="src/city/fuel_hazards.js?v=cars2+warm1222+crash3"></script>
 <!-- what runs out of a crashed car: a cooking engine, a slick others slide on, a fire with a cause -->
 <script src="src/city/carfluids.js?v=cars2+crash1"></script>
 <script src="src/city/groundgrip.js?v=drive1222"></script>
 <script src="src/city/cardyn.js?v=r44a"></script>
 <!-- what a crash does: who goes where, how deep the metal folds, what falls over. Pure, read by vehicles.js. -->
-<script src="src/city/crashphys.js?v=cars2+chop1222+crash1"></script>
+<script src="src/city/crashphys.js?v=cars2+chop1222+crash3"></script>
 <!-- city/carlod.js: the far-car LOD (one simplified twin per shared car
      geometry, switched in pixel space). Before vehicles.js (buildCar queues
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
 <script src="src/city/carlod.js?v=r55b"></script>
-<script src="src/city/vehicles.js?v=cars2+jail4+crash2+tsn5+crash2-cab1"></script>
+<script src="src/city/vehicles.js?v=cars2+jail4+tsn5-cab1+crash3"></script>
 <script src="src/city/carinstances.js?v=perf1224r+nat3+front1221"></script>
 <script src="src/city/playeraircraft.js?v=air2+r42a+bang1222a+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i+front1221+fly1221+ditch1221e+jail5+low1+wall6+brk1224+brk2+q1+q2"></script>
 <!-- COCKPIT: diegetic aircraft interiors. Airframes author ZERO lines — the
@@ -1798,7 +1798,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE AIRLINE (systems/airline.js): airliners with a timetable, each always somewhere on it; near, the real hull of
      island_airport.js. ticketing.js sells the seats, airport_life.js has the travellers, the search and the gates.
      After the fields that register themselves. -->
-<script src="src/city/airport_life.js?v=hall1224+hall2+known1"></script>
+<script src="src/city/airport_life.js?v=air6+hall2+known1-arr2"></script>
 <script src="src/city/hijack.js?v=fly1224+ride2"></script>
 <!-- HIGHWAY CHECKPOINTS. Permanent policed shoulders, as opposed to the
      dynamic roadblock police.js already stages across your lane at 3 stars.
@@ -2079,9 +2079,9 @@ document.body.appendChild(b);}}catch(e){}})();
      playeraircraft.js, storage.js, realestate.js, boarding.js. -->
 <script src="src/city/assistant.js?v=r49c+assist1212d"></script>
 <!-- A CAB (city/taxi.js): hail it, get in behind, say where to, pay, get out on the pavement; both worlds. -->
-<script src="src/city/taxi.js?v=cab1"></script>
+<script src="src/city/taxi.js?v=cab1-arr2"></script>
 <!-- A POLICE STATION THAT IS OPEN: who sits and waits, the eyes at the counter, the radio (city/stationlife.js) -->
-<script src="src/city/stationlife.js?v=st1"></script>
+<script src="src/city/stationlife.js?v=st1-arr2"></script>
 <script src="src/city/killfeed.js?v=res1224c"></script>
 <!-- THE MORGUE (DEATH_DROPS_V2 / CORPSE_PERSIST / EMS_RESPONSE): what a death
      leaves behind and who comes for it. Wraps cityKillPed + cityHurtCop the
@@ -2170,7 +2170,7 @@ document.body.appendChild(b);}}catch(e){}})();
      from real anatomy, or the attacker's own built body; wounds.js strikes
      each tooth against the bitten body. Before wounds.js. -->
 <script src="src/systems/dentition.js?v=bite1122b"></script>
-<script src="src/systems/wounds.js?v=blood7+corpse1213+limbwrap1213+blood1225a"></script>
+<script src="src/systems/wounds.js?v=crowds7+corpse1213+limbwrap1213+blood1225a"></script>
 <!-- BLOOD IS EARNED — the disaster island's trauma ledger + cause table.
      Owner-filmed: gore fired on EVERY survival death (a man who FROZE SOLID
      sprayed arterial red) and never for the violent, physical, player-caused
@@ -2249,6 +2249,7 @@ document.body.appendChild(b);}}catch(e){}})();
 
 <!-- multiplayer (host-your-own RP servers) — inert when offline/solo; loads
      after the whole city block so every CBZ hook it wraps already exists -->
+<script src="src/net/netseen.js?v=seen1224"></script>
 <script src="src/net/networds.js?v=words1224"></script>
 
 <!-- W-wave: women & families -->

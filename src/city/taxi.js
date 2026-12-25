@@ -41,7 +41,7 @@
   };
   const driven = function (c) { return !!(C.carNpcDriven && C.carNpcDriven(c)); };
   function free(c) {
-    if (!fine(c) || !driven(c) || c.stolen || c.owned || c.abandoned || c.reckless || c.pullover || c.wreckT > 0 || c.roadRageTarget || (c._crash && c._crash.on) || (S && S.car === c && S.lit === false)) return false;
+    if (!fine(c) || !driven(c) || c._cabNo > clock || c.stolen || c.owned || c.abandoned || c.reckless || c.pullover || c.wreckT > 0 || c.roadRageTarget || (c._crash && c._crash.on) || (S && S.car === c && S.lit === false)) return false;
     const O = C.carSeats && C.carSeats.of && C.carSeats.of(c) ? C.carSeats.list(c) : null;
     if (O) for (let i = 0; i < O.length; i++) { const id = O[i].seatId || O[i].id; if (id && id !== "driver" && (O[i].occ || O[i].occupant || O[i].kind)) return false; }
     if (c.occ && c.occ.seats) for (let i = 0; i < c.occ.seats.length; i++) { const s = c.occ.seats[i]; if (s.slot !== "driver" && !s.gone) return false; }
@@ -281,7 +281,7 @@
 
   // ---------------------------------------------------------------- he gets out and has not paid
   function owed() {
-    const c = S.car, d = driverOf(c); S.phase = "owe"; S.t = 0; S.lit = false; S.man = d; stand(c); if (!d) { letGo(); return; }
+    const c = S.car, d = driverOf(c); S.phase = "owe"; S.t = 0; S.lit = false; S.man = d; stand(c); c._cabNo = clock + 400;      /* (this one does not take him again today) */ if (!d) { letGo(); return; }
     if (gun()) { say("Keep it! Keep it!", 2); S.kind = "flee"; return; }
     say("Hey! That is $" + S.price + "!", 3); if (C.sfxAt) C.sfxAt("horn", c.pos.x, c.pos.z, {}); const r = H(Math.round(c.pos.x), Math.round(c.pos.z), 0x5e1); S.kind = r < 0.45 ? "comes" : r < 0.8 ? "police" : "curses";
   }
@@ -291,7 +291,7 @@
     if (S.kind === "flee") { if (S.t > 0.4) { c.reckless = true; letGo(); } return; }
     if (S.kind === "paid") { back(dt); return; }
     if (S.t > 1.1 && !S.down && S.kind !== "curses") { S.down = true; if (C.carOccupantStepOut) safe(function () { C.carOccupantStepOut(c, d, { state: "idle", stumble: false }); }); c.ai = true; d._occReturn = c; }
-    if (S.kind === "comes" && S.down && S.t > 2.6 && !S.hit) { d.controlled = false; const L = hyp(p.x - d.pos.x, p.z - d.pos.z); if (L > 45 || S.t > 22) { S.kind = "paid"; S.t = 0; if (L < 60) say("I will know you again!", 2.6); return; } if (S.t > 6.5 && L < 12) { S.hit = true; d.mem = C.city && C.city.playerActor || P(); d.rage = d.mem; d.state = "fight"; d.alarmed = 8; if (C.city) say("Then I will have it out of your hide.", 2.6); } else d.moveOrder = { x: p.x, z: p.z, speed: 3.4, stop: 1.4 }; if (S.t > 4 && !S.again) { S.again = true; say("My money!", 2); } }
+    if (S.kind === "comes" && S.down && S.t > 2.6 && !S.hit) { d.controlled = true; const L = hyp(p.x - d.pos.x, p.z - d.pos.z); if (L > 45 || S.t > 22) { S.kind = "paid"; S.t = 0; if (L < 60) say("I will know you again!", 2.6); return; } if (S.t > 6.5 && L < 12) { S.hit = true; d.moveOrder = null; d.controlled = false; d.mem = C.city && C.city.playerActor || P(); d.rage = d.mem; d.state = "fight"; d.alarmed = 8; if (C.city) say("Then I will have it out of your hide.", 2.6); } else d.moveOrder = { x: p.x, z: p.z, speed: 3.4, stop: 1.4 }; if (S.t > 4 && !S.again) { S.again = true; say("My money!", 2); } }
     if (S.kind === "comes" && S.hit && (S.t > 40 || hyp(p.x - d.pos.x, p.z - d.pos.z) > 50)) { calm(); return; }
     if (S.kind === "police" && S.t > 3.4 && !S.told) { S.told = true; say("Police! He has not paid me!", 3); if (C.cityCrime) C.cityCrime(14, { type: "theft", x: d.pos.x, z: d.pos.z, victim: d }); }
     if (S.kind === "police" && S.t > 9) { S.kind = "paid"; S.t = 0; } if (S.kind === "curses" && S.t > 4.5) letGo();
@@ -299,7 +299,7 @@
   // he goes back to his cab, gets in and drives off
   function back(dt) {
     const c = S.car, d = S.man; if (!S.down) { if (S.t > 1.2) letGo(); return; } if (S.t > 40 || !fine(c)) { letGo(); return; }
-    if (d._cbzSeat && d._cbzSeat.veh === c || d._occCar === c && d.inCar === c) { c.npcDriver = d; d.inCar = c; if (S.sat == null) S.sat = S.t; if (S.t - S.sat > 0.8) letGo(); return; } if (S.going) return; const h = c.heading || 0, x = c.pos.x + Math.cos(h) * 1.9 + Math.sin(h) * 0.3, z = c.pos.z - Math.sin(h) * 1.9 + Math.cos(h) * 0.3; d.moveOrder = { x: x, z: z, speed: 1.7, stop: 0.5 };
+    if (d._cbzSeat && d._cbzSeat.veh === c || d._occCar === c && d.inCar === c) { c.npcDriver = d; d.inCar = c; if (S.sat == null) S.sat = S.t; if (S.t - S.sat > 0.8) letGo(); return; } if (S.going) return; d.controlled = true; const h = c.heading || 0, x = c.pos.x + Math.cos(h) * 1.9 + Math.sin(h) * 0.3, z = c.pos.z - Math.sin(h) * 1.9 + Math.cos(h) * 0.3; d.moveOrder = { x: x, z: z, speed: 1.7, stop: 0.5 };
     if (hyp(d.pos.x - x, d.pos.z - z) < 1.6) { S.going = true; d.moveOrder = null; const sit = function () { if (S && S.man === d && C.carOccupancySeat) safe(function () { C.carOccupancySeat(c, "driver", d, {}); }); }; if (!(C.boardingBoard && C.boardingBoard(d, c, "driver", sit))) sit(); }
   }
 
@@ -358,9 +358,28 @@
     if ("y" in c.pos) c.pos.y = C.cityGroundHeightAt ? safe(function () { return C.cityGroundHeightAt(x, z); }, 0) || 0 : 0; c.heading = h; if (c.group) { c.group.position.set(x, c.pos.y, z); c.group.rotation.y = h; } c.v = 0; c.baseV = 10; c.reckless = false; c._persist = true; if (c.occ) c.occ.seats.forEach(function (s) { if (s.slot !== "driver") { s.gone = true; if (s.blob) s.blob.visible = false; if (C.carSeats) C.carSeats.release(c, s.slot); } }); return c;
   }
   const drop = function (o) { const i = OWN.indexOf(o); if (i >= 0) OWN.splice(i, 1); if (fine(o.car) && !(S && S.car === o.car) && !(P()._vehicle === o.car)) { if (C.carOccupancyClear) safe(function () { C.carOccupancyClear(o.car); }); if (C.cityScrapCar) C.cityScrapCar(o.car); } };
+  /* ---- SOMEBODY ELSE'S CAB: it brings a traveller to the airport he is at, stops at the kerb, he pays and gets out by the
+     pavement's door, and the cab waits in the rank or drives on. One at a time, and only one that he does not see begin. */
+  let B = null, bringAt = 14;
+  function bring(dt) {
+    const A = C.airportLife && C.airportLife.at && C.airportLife.at(), p = P().pos; if (!B) {
+      if (!A || (bringAt -= dt) > 0 || !C.cityPostNpc || !C.carOccupancySeat || (g.wanted | 0) > 1) return; bringAt = 6; const f = F(); let from = null, spot = null;
+      if (f) { const a = (f.airports || []).find(function (q) { return q.id === A.id; }), D = a && field(f, a.rect.minX / 2 + a.rect.maxX / 2, a.rect.minZ / 2 + a.rect.maxZ / 2), k = D && D.W(D.mid, D.k); if (!D || hyp(k.x - p.x, k.z - p.z) > 130) return; spot = streetKerb(f, k.x, k.z, null); for (const far of [110, 160, 220]) { const q = D.W(D.link + 3.4, D.gate + far), o = onto(f, q.x, q.z, 8); if (o && unseen(q.x, q.z) && !standing(q.x, q.z)) { const e = D.W(D.link + 3.4, D.gate); from = { x: q.x, z: q.z, h: Math.atan2(e.x - q.x, e.z - q.z) }; break; } } }
+      else { const k = A.toWorld(0, A.kerbZ); if (hyp(k.x - p.x, k.z - p.z) > 130 || !C.cityKerbSpot || !C.roadPick) return; const q = safe(function () { return C.roadPick({ near: { x: k.x, z: k.z }, minDist: 110, maxDist: 280, unseen: true, spacing: 9, tries: 24 }); }, null); if (q && q.road.district !== "highway") from = { x: q.x, z: q.z, h: q.heading }; spot = safe(function () { return C.cityKerbSpot(k.x, k.z, { reach: 45 }); }, null); if (spot && hyp(spot.x - k.x, spot.z - k.z) > 70) spot = null; }
+      if (!from || !spot) return; const c = make(from.x, from.z, from.h); if (!c) return; B = { car: c, ap: A, spot: spot, t: 0, ph: "seat" }; bringAt = 30 + H(Math.round(clock), 3, 0x3c9) * 35; return;
+    }
+    const c = B.car; B.t += dt; if (!fine(c) || !driven(c) && B.t > 3) { if (fine(c)) c._persist = false; B = null; return; }
+    if (B.ph === "seat") { if (!c._occFrame && B.t < 6) return; if (c._occFrame) { const m = C.cityPostNpc(c.pos.x, c.pos.z, { src: "airport", kind: "civilian", archetype: H(Math.round(c.pos.x), 1, 0x3ca) < 0.4 ? "professional" : "tourist", aggr: 0.06, wealth: 0.6, controlled: true, allowVisibleSpawn: true }); if (m && C.carOccupancySeat(c, "rearR", m, { armed: false })) B.man = m; else if (m && C.cityUnpostNpc) C.cityUnpostNpc(m); } if (!send(B, B.spot)) { drop({ car: c }); B = null; return; } B.moved = 40; B.ph = "comes"; B.t = 0; return; }
+    if (B.ph === "comes") { const v = Math.abs(c.v || 0); blink(c, signal(B)); if (there(B, dt)) { stand(c); B.ph = "pays"; B.t = 0; } else if (B.t > 110 || v < 0.3 && B.still > 30) { onward(c); B = null; } return; }
+    if (B.ph === "pays") { if (B.t < 2.6) return; if (B.man && !B.man.dead && C.carOccupantStepOut) safe(function () { C.carOccupantStepOut(c, B.man, { state: "idle", stumble: false }); }); B.ph = "out"; B.t = 0; return; }
+    if (B.ph === "out") { const m = B.man; if (m && !m.dead && (m._cbzArc || m.inCar === c || m._npcAttached) && B.t < 6) return; if (m && !m.dead && !m.rage && m.state !== "flee" && !(C.airportLife.adopt && C.airportLife.adopt(B.ap, m)) && C.leave && C.leave.go) C.leave.go(m, { tag: "airport" }); if (B.t < 2) { B.man = null; B.ph = "goes"; return; } onward(c); B = null; return; }
+    if (B.ph === "goes" && B.t > 3.5) { onward(c); B = null; }
+  }
+  // it stays as the next one to be taken, or, with enough of them there, drives off
+  function onward(c) { if (OWN.filter(function (o) { return o.rank; }).length < (phone ? 1 : 2) && hyp(c.pos.x - (B ? B.spot.x : 1e9), c.pos.z - (B ? B.spot.z : 1e9)) < 5) { stand(c); OWN.push({ car: c, rank: true, n: 0, still: 0 }); return; } awake(c); if (F()) cruise(c); else { c._persist = false; if (C.cityClearRouteDrive) safe(function () { C.cityClearRouteDrive(c, true); }); } }
   let world = null;
   function fleet(dt) {
-    const A = C.city && C.city.arena, p = P() && P().pos; if (!A || !p || !C.cityCars) return; if (A !== world) { if (world) { OWN.length = 0; S = null; } world = A; PL = null; }
+    const A = C.city && C.city.arena, p = P() && P().pos; if (!A || !p || !C.cityCars) return; if (A !== world) { if (world) { OWN.length = 0; S = null; B = null; } world = A; PL = null; }
     for (let i = OWN.length - 1; i >= 0; i--) { const o = OWN[i], c = o.car; if (!fine(c) || c.stolen || c.owned || P()._vehicle === c && !(S && S.car === c)) { OWN.splice(i, 1); continue; } if (S && S.car === c) { o.rank = false; continue; } if (!driven(c)) { if (o.t0 == null) o.t0 = clock; if (clock - o.t0 > 6) { c._persist = false; OWN.splice(i, 1); } continue; } o.t0 = null;
       const d = hyp(c.pos.x - p.x, c.pos.z - p.z); if (d > 430 && unseen(c.pos.x, c.pos.z)) { drop(o); continue; } if (o.rank) continue; if (Math.abs(c.v || 0) < 0.3) o.still += dt; else o.still = 0; if (!c._routeDrive || c._routeDrive.arrived || o.still > 12) { if (F()) cruise(c); else { OWN.splice(i, 1); c._persist = false; if (C.cityClearRouteDrive) C.cityClearRouteDrive(c, true); } } }
     // two (one on a phone) wait at the airport he comes to; one or two drive about the town he is in
@@ -376,7 +395,7 @@
     dt = Math.min(dt || 0, 0.1); clock += dt; if (g.mode !== "city" || !P() || g.state !== "playing") return;
     // he has got into one that stood there (at the lights, in the rank): it is his
     if (!S && P().driving && P()._vehicle && isCab(P()._vehicle) && C.cityPaxNpcRide && C.cityPaxNpcRide(P()._vehicle)) { const c = P()._vehicle; S = { car: c, phase: "wait", t: 0, moved: 0, out: true, lit: false, aboard: false, price: 0, paid: false, run: 0, at: { x: 0, z: 0 }, was: { persist: c._persist, baseV: c.baseV } }; c._persist = true; c._cab = S; c.onStopAsked = stopAsked; }
-    if (S) step(dt); if ((acc += dt) > 1.1) { fleet(acc); acc = 0; }
+    if (S) step(dt); try { bring(dt); } catch (e) { if (!bring.e) { bring.e = true; console.error("[taxi] bring", e); } B = null; } if ((acc += dt) > 1.1) { fleet(acc); acc = 0; }
     if ((lampAcc += dt) > 0.4) { lampAcc = 0; const L = C.cityCars || [], q = C.camera && C.camera.position; for (let i = 0; i < L.length; i++) { const c = L[i]; if (!isCab(c) || c.dead || c._deferred || !q || hyp(c.pos.x - q.x, c.pos.z - q.z) > 130) continue; lamp(c, free(c)); if (!S || S.car !== c) { if (c._cabTick) blink(c, 0); } meterFace(c); } }
   });
 

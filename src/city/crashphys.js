@@ -47,7 +47,7 @@
     sedan:  { kg: 1550, h: 0.55, t: 1.58, K: 1.0, b: 0.5 },
     muscle: { kg: 1750, h: 0.53, t: 1.62, K: 1.05, b: 0.5 },
     suv:    { kg: 2300, h: 0.74, t: 1.68, K: 1.3, b: 0.62 },
-    pickup: { kg: 2350, h: 0.76, t: 1.70, K: 1.35, b: 0.62 },
+    pickup: { kg: 2350, h: 0.76, t: 1.70, K: 1.08, b: 0.62 },
     van:    { kg: 2500, h: 0.92, t: 1.72, K: 1.2, b: 0.58 },
     truck:  { kg: 12500, h: 1.35, t: 2.02, K: 7, b: 0.8 },
     semi:   { kg: 27000, h: 1.80, t: 2.05, K: 9, b: 0.75 },
@@ -282,10 +282,13 @@
     return { p: { x: x, y: 0, z: z }, n: { x: nx, y: 0, z: nz }, half: Math.max(0.08, (width || 1) / 2), depth: depth, side: side,
       reach: Math.max(depth * 1.32, side ? W * 0.46 : L * (face === "rear" ? 0.25 : 0.31)) };
   }
+  /* How far to either side of what it hit the metal follows. A flank or a post: a hand and a half. A whole end is one
+     beam from wing to wing, on two rails: struck over half its width it takes the other half back with it. */
+  const spread = (h) => 0.30 + h.depth * 0.55 + (h.side ? 0 : clamp((h.half - 0.35) / 0.4, 0, 1) * (0.28 + h.depth * 0.5));
   // how far a thing at (x,z) is pushed in
   function intrusion(h, x, z) {
     const dx = x - h.p.x, dz = z - h.p.z, a = Math.max(0, dx * h.n.x + dz * h.n.z); if (a >= h.reach) return 0;
-    const b = Math.abs(dx * h.n.z - dz * h.n.x) - h.half, fall = 0.30 + h.depth * 0.55; if (b >= fall) return 0;
+    const b = Math.abs(dx * h.n.z - dz * h.n.x) - h.half, fall = h.fall > 0 ? h.fall : (h.fall = spread(h)); if (b >= fall) return 0;
     const w = b <= 0 ? 1 : 1 - b / fall;
     return h.depth * (1 - a / h.reach) * w * w * (3 - 2 * w);
   }
@@ -300,7 +303,7 @@
                       it stands until about 0.5)
        frame frameX   0..1, how far the car itself is bent, and to which side it runs
        hood motor     1: it is not there (torn off, or taken out: a chop shop) */
-  function newParts() { return { lamps: 0, mirrors: 0, gone: 0, toe: [0, 0, 0, 0], cam: [0, 0, 0, 0], rub: [0, 0, 0, 0], doors: {}, bump: { front: 0, rear: 0 }, bumpX: { front: 1, rear: 1 }, cool: 0, fuel: 0, oil: 0, roof: 0, flats: 0, hood: 0, motor: 0, frame: 0, frameX: 0 }; }
+  function newParts() { return { lamps: 0, mirrors: 0, gone: 0, toe: [0, 0, 0, 0], cam: [0, 0, 0, 0], rub: [0, 0, 0, 0], doors: {}, bump: { front: 0, rear: 0 }, bumpX: { front: 1, rear: 1 }, cool: 0, fuel: 0, oil: 0, roof: 0, flats: 0, hood: 0, gap: 0, motor: 0, frame: 0, frameX: 0 }; }
   const partsOf = (car) => car._parts || (car._parts = newParts());
   /* c: { W, L, wb, t, rear (its engine is behind the seats), doors: [{ id, side,
      z0, z1 }] }. Marks P; says what broke this time in `say` (kind, which). */
@@ -332,6 +335,8 @@
       }
     } else {
       const end = f ? "front" : "rear", st = h.depth > 0.33 ? 2 : h.depth > 0.10 ? 1 : 0;
+      // the rails push the posts back: the front doors stand off their frames, and the one on the struck side is wedged
+      if (f && h.depth > 0.40) { P.gap = 3; for (const d of c.doors || []) if (h.depth > 0.5 && d.row === 0 && d.side === (h.p.x >= 0 ? 1 : -1) && !P.doors[d.id]) { P.doors[d.id] = 1; say("door", d.id); } }
       if (st > P.bump[end]) { P.bump[end] = st; P.bumpX[end] = h.p.x >= 0 ? 1 : -1; say("bumper", end); }
     }
     // what it holds: water in the nose, fuel at the other end from the motor, oil under it
@@ -498,7 +503,7 @@
   }
   const BELT = { front: 0.88, rear: 0.68, police: 0.92, crook: 0.25 };                    // who wears one
 
-  const API = { G, BODY, body, kg, yawI, bounce, contact, FACE, faceOf, depthFor, crush, barrier, HARD, TOTAL, engineLoss, width, rideTime, slide, digs, rideHeight, tips, kick, scoop, low, POST, give, rolling, lying, foldOf, intrusion, newParts, partsOf, breakParts, PER, STEEL, plateHit, plated, ROCKET, push, power, drive, lampsLeft, newFluids, fluids, SLICK, FULL, inside, fall, DROP, BELT };
+  const API = { G, BODY, body, kg, yawI, bounce, contact, FACE, faceOf, depthFor, crush, barrier, HARD, TOTAL, engineLoss, width, rideTime, slide, digs, rideHeight, tips, kick, scoop, low, POST, give, rolling, lying, foldOf, spread, intrusion, newParts, partsOf, breakParts, PER, STEEL, plateHit, plated, ROCKET, push, power, drive, lampsLeft, newFluids, fluids, SLICK, FULL, inside, fall, DROP, BELT };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   if (root && root.CBZ) root.CBZ.crashPhys = API;
 })(typeof window !== "undefined" ? window : null);

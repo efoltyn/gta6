@@ -387,20 +387,22 @@
   const PLACES = [];
   CBZ.cityHappened = function (x, z, o) {
     if (!isFinite(x) || !isFinite(z)) return; o = o || {};
-    const t = CBZ.now || 0, r = o.r || 40, ms = (o.secs || 180) * 1000;
+    const t = CBZ.now || 0, r = o.r || 40, ms = (o.secs || 180) * 1000, m = CBZ.game && CBZ.game.mode;      // (the prison and the island lie on the same numbers as the city: a place is one world's)
     for (let i = PLACES.length - 1; i >= 0; i--) if (t < PLACES[i].t || t - PLACES[i].t > PLACES[i].ms) PLACES.splice(i, 1);
-    for (const q of PLACES) if (Math.hypot(q.x - x, q.z - z) < 12) { q.t = t; q.r = Math.max(q.r, r); q.ms = Math.max(q.ms, ms); return; }
+    for (const q of PLACES) if (q.m === m && Math.hypot(q.x - x, q.z - z) < 12) { q.t = t; q.r = Math.max(q.r, r); q.ms = Math.max(q.ms, ms); return; }
     if (PLACES.length > 23) PLACES.shift();
-    PLACES.push({ x: x, z: z, t: t, r: r, ms: ms, kind: o.kind || "" });
+    PLACES.push({ x: x, z: z, t: t, r: r, ms: ms, m: m, kind: o.kind || "" });
   };
   // the place (x, z) is in, or false; out gets its middle, r as it is now, and how long ago
   CBZ.cityDreadAt = function (x, z, out) {
-    const t = CBZ.now || 0; let best = null, bd = 1e9, br = 0;
-    for (let i = 0; i < PLACES.length; i++) { const q = PLACES[i], u = (t - q.t) / q.ms; if (!(u >= 0 && u < 1)) continue; const r = q.r * (1 - 0.6 * u), d = Math.hypot(q.x - x, q.z - z); if (d < r && d < bd) { bd = d; best = q; br = r; } }
+    if (!PLACES.length) return false; const t = CBZ.now || 0, m = CBZ.game && CBZ.game.mode; let best = null, bd = 1e9, br = 0;
+    for (let i = 0; i < PLACES.length; i++) { const q = PLACES[i]; if (q.m !== m) continue; const u = (t - q.t) / q.ms; if (!(u >= 0 && u < 1)) continue; const r = q.r * (1 - 0.6 * u), d = Math.hypot(q.x - x, q.z - z); if (d < r && d < bd) { bd = d; best = q; br = r; } }
     if (!best) return false; if (out) { out.x = best.x; out.z = best.z; out.r = br; out.age = (t - best.t) / 1000; out.kind = best.kind; } return true;
   };
   CBZ.cityLoudFrom = function (x, z, out) { const b = LOUD.length ? loudBy(x, z) : null; if (!b) return CBZ.cityDreadAt(x, z, out); if (out) { out.x = b.x; out.z = b.z; } return true; };
-  CBZ.cityLoudReset = function () { LOUD.length = 0; PLACES.length = 0; };
+  // the last blast, while it is news: { x, z, t (ms ago) }, or null
+  CBZ.cityBoom = function (ms) { const d = (CBZ.now || 0) - boomT; return d >= 0 && d < (ms || 4000) ? { x: boomX, z: boomZ, t: d } : null; };
+  CBZ.cityLoudReset = function () { boomT = -1e9; LOUD.length = 0; PLACES.length = 0; };
   /* EVERY BLAST AND EVERY WRECK, whoever made it, is written down by one call (CBZ.cityEvent): that is where they are heard.
      Heads turn, those near duck and run, the police draw and go and look (the noise), and the place is kept. */
   let boomX = 1e9, boomZ = 1e9, boomT = -1e9, heard = false;
@@ -444,6 +446,7 @@
   };
   // a fresh, unhandled loud noise this officer heard (after his reaction delay)
   L.heard = function (c) {
+    if (c && c._mob) return null;                      // (he stands in a line before a crowd, city/mob.js: he does not walk off into it after a noise)
     const b = B();
     if (!b || !b.memory || !b.memory.heard) return null;
     let h = null;

@@ -485,7 +485,7 @@
     // the step is the cloud's scale, not the box's (the box also holds the
     // dust skirt, which is wide and low): fine where the cloud is, skipped
     // fast where it is not
-    "  stepL = min(stepL, uBall.z * 0.085);",
+    "  stepL = min(stepL, uBall.z * 0.11);",          // (no finer than it ever was: the block of four does the rest)
     // FAR OFF A BLOCK IS A LUMP: shared out there it stood as a square step in the outline. The wider a pixel is on the cloud
     // the less is shared, the less the starts differ, and the finest grain (finer than a pixel by then) goes
     "  far = smoothstep(0.010, 0.028, 0.5 * (t0 + t1) * length(fwidth(rd)) * 0.7 / max(uBall.z, 0.5));",
@@ -517,7 +517,7 @@
     "    float fadeK = smoothstep(0.0, 0.16, uSmoke.y) * (0.28 + 0.72 * uSmoke.y);",
     "    float tW = 0.0; float wSum = 0.0;",
     "    for (int i = 0; i < 120; i++) {",
-    "      if (float(i) >= n * 2.6 || T < 0.018) break;",
+    "      if (float(i) >= n * 2.0 || T < 0.018) break;",
     "      vec3 q = ro + rd * t - uC;",
     "      vec2 ev = envBlast(q);",
     "      if (ev.x > -0.42) {",
@@ -528,7 +528,7 @@
     "        vec4 n1 = noise4(c);",
     "        float base = ev.x + (n1.r - 0.5) * lumpA + (n1.g - 0.5) * lumpB;",
     // A CHARGE IN A WALL THROWS THE WALL OUT: rays of dust from the hole, long where there was much and gaps between
-    "        if (uJet > 0.01) { float jl = length(q); vec3 jd = q / max(jl, 0.05); float jn = noise4(jd * 0.33 + seed).g; base += uJet * ((jn - 0.52) * 3.4 * smoothstep(0.15, 0.9, jl / rs) + 0.30 * dot(jd, uNrm) - 0.10); }",
+    "        if (uJet > 0.06 && ev.x < 0.5) { float jl = length(q); vec3 jd = q / max(jl, 0.05); float jn = noise4(jd * 0.33 + seed).g; base += uJet * ((jn - 0.52) * 3.4 * smoothstep(0.15, 0.9, jl / rs) + 0.30 * dot(jd, uNrm) - 0.10); }",
     // Break up the ground dust surge aggressively into churning wisps, never a flat disc
     "        if (ev.y > 0.15) base -= ev.y * ((0.55 - n1.g) * 0.72 + 0.18);",
     "        if (base - erode > -0.14) {",
@@ -624,7 +624,7 @@
     "    vec3 sc = smokeCentre();",
     "    vec3 fc = mix(uNrm * uBall.x * 0.24, sc, vec3(0.88, 0.52, 0.88));",
     "    float rs = uBall.z;",
-    "    stepL = min(stepL, rs * 0.105);",
+    "    stepL = min(stepL, rs * 0.13);",
     "    t = t0 + stepL * jit;",
     "    float rollAmt = 1.12 * (1.0 - exp(-uT / 1.65));",
     "    float eddyScale = mix(uBall.x * 1.75, rs * 1.60, 0.48) + 0.38;",
@@ -636,7 +636,7 @@
     "    float cosT = dot(rd, Lk);",
     "    float ph = 0.60 + 0.95 * pow(max(cosT, 0.0), 6.0) + 0.22 * max(-cosT, 0.0);",
     "    for (int i = 0; i < 90; i++) {",
-    "      if (float(i) >= n * 2.4 || T < 0.02) break;",
+    "      if (float(i) >= n * 2.0 || T < 0.02) break;",
     "      vec3 q = ro + rd * t - uC;",
     "      vec2 ev = envBlast(q);",
     "      if (ev.x > -0.38) {",
@@ -644,7 +644,7 @@
     "        vec3 c = smokeCoord(d, vec3(0.0), rs, rollAmt, eddyScale, windScroll, seed);",
     "        vec4 n1 = noise4(c);",
     "        float base = ev.x + (n1.r - 0.5) * 1.05 + (n1.g - 0.5) * 0.38;",
-    "        if (uJet > 0.01) { float jl = length(q); vec3 jd = q / max(jl, 0.05); base += uJet * ((noise4(jd * 0.33 + seed).g - 0.52) * 3.4 * smoothstep(0.15, 0.9, jl / rs) + 0.30 * dot(jd, uNrm) - 0.10); }",
+    "        if (uJet > 0.06 && ev.x < 0.5) { float jl = length(q); vec3 jd = q / max(jl, 0.05); base += uJet * ((noise4(jd * 0.33 + seed).g - 0.52) * 3.4 * smoothstep(0.15, 0.9, jl / rs) + 0.30 * dot(jd, uNrm) - 0.10); }",
     "        if (ev.y > 0.15) base -= ev.y * ((0.55 - n1.g) * 0.72 + 0.18);",
     "        if (base - erode > -0.10) {",
     "          vec4 n2 = noise4(c * 2.85 + vec3(0.37, 0.11 - uT * 0.05, 0.73));",

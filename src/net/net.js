@@ -190,7 +190,7 @@
       net.serverWorld = null;
       net.players.clear();
       net.joining = null;
-      emit(net._handlers, "_offline", {});
+      emit(net._handlers, "_offline", { was: was });
       if (was && CBZ.city && CBZ.city.note) CBZ.city.note("Disconnected from server, world is now local", 4);
     };
     /* A ROOM KNOWS WHY IT FAILED and a WebSocket does not — the spec hands an
@@ -319,6 +319,7 @@
     const q = [], out = { x: 0, y: 0, z: 0, h: 0, s: 0, v: 0 }; let shown = false, ran = false, ex = 0, ey = 0, ez = 0, eh = 0;
     return {
       last: function () { return q.length ? q[q.length - 1] : null; },
+      length: function () { return q.length; },
       clear: function () { q.length = 0; shown = false; },
       push: function (n, p) { if (q.length && n <= q[q.length - 1].n) { if (n > q[q.length - 1].n - 5000) return; q.length = 0; } p.n = n; q.push(p); if (q.length > 14) q.shift(); },
       at: function (T, dt) {
@@ -369,7 +370,12 @@
     if (m.w && CBZ.weaponById && !(CBZ.weaponById(m.w) || {}).melee && !P.dead && !P.driving) m.aim = 1;
     if (P.driving && P._vehicle) {
       const c = P._vehicle;
+      m.cm = net.carModel(c.model); m.cp = net.carPaint(c);
       m.car = [c.model ? c.model.name : 0, r100(c.pos.x), r100(c.pos.z), r100(c.heading), Math.round((c.v || 0) * 10) / 10];
+      const y = c.group ? c.group.position.y || 0 : 0; if (Math.abs(y) > 0.04) m.car.push(r100(y));
+    } else if (P._aircraft && P._aircraft.group) {
+      const c = P._aircraft, q = c.group.quaternion, F = CBZ.airframes, rig = F && F.rig(c.group), r3 = function (v) { return Math.round(v * 1000) / 1000; };
+      m.fly = [rig ? rig.id : c.kind === "heli" ? "heli-civil" : c.airClass || "single", r100(c.pos.x), r100(c.pos.y), r100(c.pos.z), r3(q.x), r3(q.y), r3(q.z), r3(q.w), Math.round(c.speed || 0)];
     }
     return m;
   }

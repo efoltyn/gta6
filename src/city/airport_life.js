@@ -158,6 +158,8 @@
     else if (n === "bags") { t.st = "bags"; t.w = 3 + H(t.k, 2, 0x84) * 12; }
     else if (n === "gone") t.st = "gone";
   }
+  // A LINE MOVES UP ONE AFTER ANOTHER: whoever stands behind sees the one before him go, and then goes himself
+  function lag(t, i, dt) { if (t.idx !== i) { if (t.idx != null && i < t.idx) t.lag = 0.35 + 0.28 * Math.min(i, 9) + H(t.k, i, 0xa1) * 0.7; t.idx = i; } if (t.lag > 0) { t.lag -= dt; return true; } return false; }
   function step(t, dt) {
     const p = t.p, W = ways(t.ap), now = T(); t.w -= dt; high(t); if (t.bag && t.bag.belt) { t.bag.belt += dt * 0.42; if (t.bag.belt > 1) t.bag.belt = 0; }
     if (t.st === "walk") { if (walk(t, dt)) next(t); return; }
@@ -170,14 +172,14 @@
     if (t.st === "line") {
       // up to the desk as those before him leave it
       const d = t.desk, i = d.line.indexOf(t), z = i ? d.top + 0.2 + i * 0.95 : d.z, l = t.ap.toLocal(p.pos.x, p.pos.z);
-      if (Math.abs(l.lz - z) > 0.4 || Math.abs(l.lx - d.x) > 0.5) { if (!t.way || t.way.z !== z) { route(t, [[d.x, z]], null); t.way.z = z; } walk(t, dt); return; }
+      if (Math.abs(l.lz - z) > 0.4 || Math.abs(l.lx - d.x) > 0.5) { if (lag(t, i, dt)) return; if (!t.way || t.way.z !== z) { route(t, [[d.x, z]], null); t.way.z = z; } walk(t, dt); return; }
       if (p.moveOrder) stop(t); if (i) { turn(t, Math.PI); t.w = 0; return; } turn(t, d.kiosk ? Math.PI : d.x < d.out ? -Math.PI / 2 : Math.PI / 2);
-      if (!t.served) { t.served = true; t.w = 6 + H(t.k, 8, 0x85) * 9; return; } if (t.w > 0) return;
+      if (!t.served) { t.served = true; t.w = t.w0 = 6 + H(t.k, 8, 0x85) * 9; return; } if (t.w > 0) return;
       d.line.shift(); t.desk = null; const zz = W.p.zb + 16.2, kx = W.p.hall.kioskX + 5.8; route(t, (d.kiosk ? [[d.out, d.top + 0.8], [kx, d.top + 0.8]] : [[d.out, d.top + 0.6], [d.out + 2, zz], [W.p.core.x0 - 6.5, zz]]).concat(W.up ? (d.kiosk ? [] : [[W.up[0][0], zz]]).concat([[W.up[0][0], W.up[0][1] + 3.6]]) : [ [W.q0 - 1 - H(t.k, 4, 0x86) * 2, W.qz + 5]]), "toqueue"); t.st = "walk"; return;
     }
     if (t.st === "queue") {
       const i = W.queue.indexOf(t), x = Math.max(W.q0, W.q1 - 0.95 * i), z = W.qa, l = t.ap.toLocal(p.pos.x, p.pos.z);
-      if (i < 0) { W.queue.push(t); return; } if (Math.abs(l.lx - x) > 0.45 || Math.abs(l.lz - z) > 0.6) { if (!t.way || t.way.z !== x) { route(t, [[x, z]], null); t.way.z = x; } walk(t, dt); return; }
+      if (i < 0) { W.queue.push(t); return; } if (Math.abs(l.lx - x) > 0.45 || Math.abs(l.lz - z) > 0.6) { if (lag(t, i, dt)) return; if (!t.way || t.way.z !== x) { route(t, [[x, z]], null); t.way.z = x; } walk(t, dt); return; }
       if (p.moveOrder) stop(t); turn(t, i ? Math.PI / 2 : Math.PI); if (i || t.w > 0 || S.alarm && S.ap === t.ap && S.push) return;
       // the lane you stand in is left to you
       let k = -1; const y = CBZ.player.pos, q = t.ap.toLocal(y.x, y.z); for (let j = 0; j < W.lanes.length; j++) if (!W.lanes[j] && !(q.lz < W.qa && q.lz > W.line - 3 && Math.abs(q.lx - W.arch[j]) < 1.6)) { k = j; break; } if (k < 0) return;
@@ -205,6 +207,49 @@
     if (t.st === "bags") { turn(t, Math.PI); if (t.w > 0) return; if (!t.bag) t.bag = { c: t.k % 6, at: 0 }; const x = W.ent[W.ent.length - 1], z = W.p.z1; route(t, [[W.exit, W.bag.z + 1.2], [W.exit, W.p.zb + 2.6], [W.exit - 7.8, W.p.zb + 4.5], [W.exit - 7.8, W.p.zb + 14], [x + 7, z - 7], [x, z - 2.5], [x, z + 3], [x + (t.k % 2 ? 1 : -1) * (8 + t.k % 9), z + W.kerb]], "gone"); t.st = "walk"; return; }
     if (t.st === "gone") { if (unseen(p.pos.x, p.pos.z)) drop(t); else if (CBZ.leave && CBZ.leave.go) { const i = L.indexOf(t); if (i >= 0) L.splice(i, 1); p.moveOrder = null; if (E()) E().free(p); CBZ.leave.go(p, { tag: "airport" }); } }
   }
+  /* ---- WHAT THEY DO WITH THEIR HANDS AND EYES while they stand and sit. By turns, everybody in his own time: one reads his phone,
+     one rings somebody, one looks up at the board, one folds his arms, one sleeps in his chair. At a desk the passport goes over
+     and the pass comes back; the clerk types between. At the arch the guard waves the next one on. Only near the eye. */
+  const limbs = function (p) { const P = p.char && p.char.parts; return P && P.ra && P.la ? P : null; };
+  const toward = function (o, k, x, z) { if (x != null) o.rotation.x += (x - o.rotation.x) * k; if (z != null) o.rotation.z += (z - o.rotation.z) * k; };
+  function reach(p, k, up, el, left) { const P = limbs(p), A = P && (left ? P.la : P.ra); if (!A || k < 0.01) return; toward(A, k, up, left ? 0.08 : -0.08); const e = A.userData && A.userData.lower; if (e) toward(e, k, el); }
+  function head(t, dt, x, y) { const N = t.p.char && t.p.char.neck; if (!N) return; const k = Math.min(1, dt * 4); t.nx = (t.nx || 0) + (x - (t.nx || 0)) * k; t.ny = (t.ny || 0) + (y - (t.ny || 0)) * k; N.rotation.x = t.nx; N.rotation.y = t.ny; }
+  function pose(t, v) { if (t.pose === v) return; if (CBZ.setCharPose && t.p.char && !t.p.char.sitting && (v || t.pose)) CBZ.setCharPose(t.p.char, v || "stand"); t.pose = v; }
+  const pulse = function (a, b, x) { return x <= a || x >= b ? 0 : Math.min(1, (x - a) / 0.35, (b - x) / 0.35); };
+  let clock = 0;
+  function manners(dt) {
+    const cam = CBZ.camera && CBZ.camera.position; if (!AP || !cam || !L.length) return; clock += dt; const W = ways(AP), far = CBZ.deviceClass === "phone" ? 26 : 45; let waved = false;
+    for (const t of L) {
+      const p = t.p; if (!p.char || p.dead || !p.group || !p.group.visible || hyp(p.pos.x - cam.x, p.pos.z - cam.z) > far) { if (t.pose) pose(t, null); continue; } const st = t.st, sits = !!p._propSeat;
+      if (p.moveOrder || !/^(loaf|line|queue|stand|sit|bags|gate|arch)$/.test(st) || CBZ.moves && CBZ.moves.busy && CBZ.moves.busy(p)) { pose(t, null); t.nx = t.ny = 0; t.hold = 0; continue; }
+      if (st === "line" && t.desk && t.desk.line[0] === t && t.served) {
+        const D = t.desk, on = (t.w0 || 8) - t.w, give = pulse(0.3, 2.1, on), take = pulse((t.w0 || 8) - 1.9, (t.w0 || 8) - 0.1, on), q = D.kiosk ? null : (D.man && !D.man.dead && D.manT > clock ? D.man : (D.manT = clock + 3, D.man = agent(t.ap, D.x < D.out ? D.x - 1.6 : D.x + 1.6, D.z))); pose(t, null);
+        if (D.kiosk) { reach(p, 0.9, -1.05 + 0.1 * Math.sin(clock * 5 + t.k), -0.5); head(t, dt, 0.3, 0); continue; }
+        reach(p, Math.max(give, take), -1.15, -0.3); head(t, dt, give || take ? 0.2 : 0.02, 0);
+        if (q && q.char && !q.rage && !q._propSeat) { const g2 = pulse(1.1, 2.9, on), t2 = pulse((t.w0 || 8) - 2.4, (t.w0 || 8) - 0.5, on), w = Math.max(g2, t2); if (w > 0) reach(q, w, -1.15, -0.3); else { const s = Math.sin(clock * 11 + t.k) * 0.05; reach(q, 0.9, -0.62 + s, -0.95 - s); reach(q, 0.9, -0.62 - s, -0.95 + s, true); } const N = q.char.neck; if (N) { D.nk = (D.nk || 0) + ((w > 0 ? 0 : 0.32) - (D.nk || 0)) * Math.min(1, dt * 5); N.rotation.x = D.nk; } }
+        continue;
+      }
+      if (st === "arch") {
+        pose(t, null); reach(p, pulse(0, 1, 1.1 - t.w), -0.95, -0.4); head(t, dt, 0.2, 0); if (!waved && t.w < 0.8) { const q = guardNear(p.pos.x, p.pos.z, 6); if (q && q.char && !q.rage) { waved = true; reach(q, 0.9, -1.3, -0.7 - 0.55 * Math.max(0, Math.sin(clock * 6))); } } continue;
+      }
+      if (st === "gate") { pose(t, null); reach(p, 0.8, -0.7, -1.1); head(t, dt, 0.25, 0); continue; }
+      const len = 8 + t.k % 6, turnNo = Math.floor(clock / len + t.k * 0.37), r = H(t.k, turnNo, 0xa2), at = (clock / len + t.k * 0.37) % 1; let x = 0, y = 0.35 * (H(t.k, Math.floor(clock * 0.45 + t.k), 0xa3) - 0.5), v = null, hold = 0;
+      if (sits && t.k % 5 === 0) { x = 0.52; y = t.k % 2 ? 0.22 : -0.22; }                             // (he sleeps: a head on its own chest, till his gate is called)
+      else if (r < 0.4) { hold = 1; x = 0.42; y = 0; }
+      else if (r < 0.52 && !sits) { v = "phone"; y *= 0.5; }
+      else if (r < 0.66 && !sits) v = "foldarms";
+      else if (r < 0.86 && st !== "sit") { x = -0.24; y = 0.25 * Math.sin(at * 6.3); }
+      pose(t, v); t.hold = (t.hold || 0) + (hold - (t.hold || 0)) * Math.min(1, dt * 4); if (t.hold > 0.03) { reach(p, t.hold, sits ? -0.72 : -0.66, -1.45); if (t.hold > 0.55 && CBZ.cityPhoneInHand) CBZ.cityPhoneInHand(p); } else if (v === "phone" && CBZ.cityPhoneInHand) CBZ.cityPhoneInHand(p);
+      if (v !== "phone") head(t, dt, x, y);
+    }
+  }
+  CBZ.onUpdate(49.3, function (dt) { if (!g || g.mode !== "city" || g.state !== "playing") return; try { manners(Math.min(dt || 0, 0.1)); } catch (e) { if (!manners.e) { manners.e = true; console.error("[airport life] manners", e); } } });
+  // somebody a cab has put down at the kerb (city/taxi.js): from there he is a traveller like the others
+  function adopt(ap, p) {
+    if (!ap || ap !== AP || !p || p.dead || L.length >= MOST + 16) return false; const W = ways(ap), l = ap.toLocal(p.pos.x, p.pos.z), k = ++made; let x = W.ent[0]; for (const e of W.ent) if (Math.abs(e - l.lx) < Math.abs(x - l.lx)) x = e;
+    p.job = "traveller"; p._airportPlaced = 1; p._navOk = true; p.controlled = true; const t = { p: p, ap: ap, k: k, v: 1.15 + H(k, 3, 0x63) * 0.4, bag: { c: Math.floor(H(k, 7, 0x65) * 6), at: 0 }, st: "walk", w: 0, own: true, y: 0, dep: flight(ap) }; L.push(t); route(t, [[l.lx, W.p.z1 + 3.4], [x, W.p.z1 + 2.4], [x, W.p.z1 - 3]], "desk"); return true;
+  }
+
   // ---- those who came on it: let off by the door (city/island_airport.js), and from the last step on they are ours
   function landed(ap) {
     for (const s of CBZ.airline.standing(ap)) {
@@ -345,6 +390,6 @@
     bags(ap);
   });
 
-  CBZ.airportLife = { raise: raise, held: box, giveBack: back, state: S,
+  CBZ.airportLife = { raise: raise, adopt: adopt, at: function () { return AP; }, held: box, giveBack: back, state: S,
     stats: function () { const by = {}; for (const t of L) by[t.st === "walk" ? "to " + t.then : t.st] = (by[t.st === "walk" ? "to " + t.then : t.st] || 0) + 1; return { at: AP ? AP.id : null, people: L.length, doing: by, guards: AP && AP._guards ? AP._guards.filter(function (q) { return q && q.ped; }).length : 0, alarm: S.alarm, raised: S.raised > 0, held: box() }; } };
 })();

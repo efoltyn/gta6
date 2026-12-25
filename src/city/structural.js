@@ -482,7 +482,7 @@
     if (!inCity() || !CBZ.collapse || !CBZ.collapse.prepare) return null;
     const v = Math.max(20, o && o.v || 80), hit = wayTo(x, y, z, dx, dy, dz, v * 3.5, Math.min(6, (o && o.fus || 3) * 0.6));
     if (!hit || !collapsible(hit.lot)) return null;
-    CBZ.collapse.prepare(hit.lot.building, hit.y, 1.5, 1, true);
+    CBZ.collapse.prepare(hit.lot.building, hit.y, (o && o.fus || 0) > 2.6 ? 6 : 1.5, 1, true);
     return { lot: hit.lot, t: hit.d / v };
   };
   S.airHit = function (lot, o) {
