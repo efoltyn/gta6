@@ -492,8 +492,9 @@
      multiplied by murkK, which is 0 there.
      ============================================================ */
   const MURK_C = { r: 0.20, g: 0.175, b: 0.115 };   // LINEAR: lit flood water a hand under
-  const MURK_R_THIN = 2.2, MURK_R_THICK = 0.5;      // m of sight: a plume, the full load
+  const MURK_R_THIN = 3.0, MURK_R_THICK = 1.3;      // m of sight: a plume, the full load
   const MURK_BOX = 7;                               // m: the grit cloud's wrap box
+  let airT = 0;
   let murk = 0, murkK = 0, flowU = 0, flowV = 0, flowSpd = 0, torrent = 0;
   const _turbQ = {};
   function readMurk(depth, dt) {
@@ -792,7 +793,7 @@
     let lit = (0.30 + 0.70 * Math.exp(-depth / 18)) * (1 - 0.45 * kDepth);
     // in the mud the grit is lit by what little light gets in, but there is
     // a LOT of it: dense, close, and never sparse
-    lit += ((0.22 + 0.78 * Math.exp(-depth / 1.5)) - lit) * mk;
+    lit += ((0.36 + 0.64 * Math.exp(-depth / 2.6)) - lit) * mk;
     const op = (SNOW_ALPHA * lit + (0.85 - SNOW_ALPHA * lit) * mk * (0.4 + 0.6 * lit)) * day * shown;
     snowU.uOpacity.value = op;
     snow.visible = op > 0.004;
@@ -1398,12 +1399,12 @@
     // (what the scattered light keeps of a shadow side) most of the way to black
     const mk = murkK;
     const d = Math.max(0, depth) + 0.6 * mk;
-    const lf = LIGHT_FLOOR * (1 - 0.6 * mk), af = AMB_FLOOR * (1 - 0.5 * mk);
-    const lit = lf + (1 - lf) * Math.exp(-d / (LIGHT_SCALE / (1 + 5 * mk)));
+    const lf = LIGHT_FLOOR * (1 - 0.1 * mk), af = AMB_FLOOR + 0.08 * mk;
+    const lit = lf + (1 - lf) * Math.exp(-d / (LIGHT_SCALE / (1 + 1.9 * mk)));
     // The scattered half arrives over every longer slant there is, so it is
     // the one the water eats first. Its floor is what keeps a shadow side
     // dark-blue rather than black.
-    const litA = af + (1 - af) * Math.exp(-d / (AMB_SCALE / (1 + 5 * mk)));
+    const litA = af + (1 - af) * Math.exp(-d / (AMB_SCALE / (1 + 1.4 * mk)));
     const f = 1 - amount * (1 - lit);
     sun.intensity = baseSun * f; litSun = sun.intensity;
     if (hemi) { hemi.intensity = baseHemi * (1 - amount * (1 - litA)); litHemi = hemi.intensity; }
@@ -1848,6 +1849,9 @@
     if (CBZ.audioUnderwater) CBZ.audioUnderwater(hearing ? muffle : 0, murkK);
     if (CBZ.torrentVoice) CBZ.torrentVoice(hearing ? Math.max(torrent, CBZ.waterRoar || 0) : 0, hearing ? Math.max(torrent * (0.35 + 0.65 * murkK), CBZ.waterGrind || 0) : 0);      // (and the flood heard from dry ground: city/tsunami.js)
 
+    // fast brown water is full of air: strings of it are dragged down past him
+    if (submerged && murkK > 0.4 && flowSpd > 0.8 && CBZ.waterBubbles && (airT -= dt || 0.016) <= 0) { airT = 0.1 + 0.25 * Math.random(); const a = Math.random() * 6.283, r = 0.5 + 0.9 * Math.random(); CBZ.waterBubbles(_eye.x + Math.cos(a) * r, _eye.y - 0.4 - 0.5 * Math.random(), _eye.z + Math.sin(a) * r, 4 + ((flowSpd * 2) | 0), 0.004 + 0.006 * Math.random()); }
+
     // THE GROUND MUST TAKE THE WATER'S COLOUR. world/terrain_overhaul.js dials
     // fog down to 12% on the backdrop/shelf tiles so distant ranges recede
     // properly in air; underwater that left the seabed shaded as if it were a
@@ -1904,7 +1908,8 @@
        and the grade all go to the mud by the same murkK, after the clear-water
        solve, so a plume's edge eases between the two. */
     if (murkK > 0) {
-      const dl = day * (0.10 + 0.90 * Math.exp(-Math.max(0, depth) / 1.3));
+      // (brown and light a hand under, brown and dim a man's height down, dark at four metres and never black: five metres of a flood were a switched-off screen)
+      const dl = day * (0.24 + 0.76 * Math.exp(-Math.max(0, depth) / 2.4));
       _tint.r += (MURK_C.r * dl - _tint.r) * murkK;
       _tint.g += (MURK_C.g * dl - _tint.g) * murkK;
       _tint.b += (MURK_C.b * dl - _tint.b) * murkK;

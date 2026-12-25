@@ -210,9 +210,15 @@
         "  vec3 N = normalize(cross(dFdx(vW), dFdy(vW))); if (dot(N, cameraPosition - vW) < 0.0) N = -N;",
         "  vec2 q = (vW.xz - uField.xy) / uField.z; if (q.x < 0.01 || q.y < 0.01 || q.x > 0.99 || q.y > 0.99) discard;",
         // the water that stood before this wall: a square and more out from it
-        "  vec2 o = N.xz * 1.3 / uField.w; vec4 g = texture2D(uGround, q + o), h = texture2D(uGround, q + o * 2.0);",
-        "  float lv = max(g.b > 0.08 ? g.r + g.b : -99.0, h.b > 0.08 ? h.r + h.b : -99.0), b = lv - vW.y; if (b < 0.0 || N.y > 0.7 && vW.y - g.r < 0.35) discard;",
-        "  vec4 m = cbzWaterline(b, dot(vW.xz, vec2(-N.z, N.x) + 0.001), vW.y, 1.0 - uDry); if (N.y > 0.7) m.a *= 0.8;",
+        // (seven looks along eighteen metres of it, so that the line is as level as water was)
+        "  vec2 o = N.xz * 1.6 / uField.w, tg = vec2(-N.z, N.x) / max(length(N.xz), 0.05) / uField.w; float lv = 0.0, lw = 0.0, gr = texture2D(uGround, q + o).r;",
+        "  for (int i = -3; i <= 3; i++) { vec4 h = texture2D(uGround, q + o + tg * float(i)); float k = (h.b > 0.08 ? 1.0 : 0.0) * (4.0 - abs(float(i))); lv += (h.r + h.b) * k; lw += k; }",
+        "  if (lw < 0.5) discard; lv /= lw; float b = lv - vW.y; if (b < -0.12 || N.y > 0.7 && vW.y - gr < 0.35) discard;",
+        "  float al = dot(vW.xz, vec2(-N.z, N.x) + 0.001); vec4 m = b < 0.0 ? vec4(0.0) : cbzWaterline(b + 0.05, al * 0.22, vW.y, 1.0 - uDry); if (N.y > 0.7) m.a *= 0.8;",
+        // the line itself, a hand high and black, and what hung on it: straw, twigs, scraps, in clumps
+        "  float cl = smoothstep(0.42, 0.70, cbzRsN(vec2(al * 0.9, 7.0))), st = cbzRsN(vec2(al * 9.0 + vW.y * 5.0, vW.y * 38.0)), s2 = cbzRsN(vec2(al * 31.0, vW.y * 17.0 + al * 3.0));",
+        "  m = mix(m, vec4(0.020, 0.016, 0.012, 0.95), smoothstep(-0.005, 0.010, b) * (1.0 - smoothstep(0.045, 0.065, b)));",
+        "  float hang = cl * smoothstep(-0.10, -0.02, b - 0.05 * s2) * (1.0 - smoothstep(0.10, 0.34, b)) * smoothstep(0.52, 0.60, max(st, s2 * 0.96)); m = mix(m, vec4(mix(vec3(0.060, 0.044, 0.026), vec3(0.22, 0.18, 0.11), s2 * st * 1.6), 0.96), hang);",
         "  float a = m.a * uStay; if (a < 0.01) discard;",
         "  vec3 col = m.rgb * (uKeyRad * getShadowMask() * max(dot(N, uKeyDir), 0.0) + uSkyAmb * (0.62 + 0.38 * N.y));",
         "  gl_FragColor = vec4(col, a);", "  #include <tonemapping_fragment>", "  #include <colorspace_fragment>", "  #include <fog_fragment>", "}"].join("\n"),
@@ -263,7 +269,7 @@
       // past the square that is reckoned it goes on as it was at its edge, a hand lower every ten metres, till the ground has it
       "  vec2 p = clamp(p0, uField.xy + 2.0, uField.xy + uField.z - 2.0); float out_ = length(p0 - p);",
       "  vec4 q = fCub(uFlow, p), g = fCub(uGround, p); q.xy -= out_ * 0.010 * step(uRest - 0.4, g.x); p = p0;",
-      "  cur = q.zw; float sp = length(cur), H = max(q.x - g.x, 0.0);",
+      "  cur = q.zw; float sp = length(cur), H = max(q.x - g.x, clamp(q.y, 0.0, 0.35));      // (over a bank the river's level and the street's are two: what falls between them is thin, and there)",
       "  float n1 = textureLod(uPat, p * 0.043 + vec2(uT * 0.013, -uT * 0.017), 2.0).r, n2 = textureLod(uPat, p * 0.17 - cur * 0.02 * sin(uT * 0.9), 1.0).r;",
       // tongues: only where it is an edge, and the more the higher it stands
       "  float edge = 1.0 - smoothstep(0.25, 0.95, q.y / max(H, 0.12));",
@@ -365,8 +371,8 @@
       "  if (run > 0.02) { l0 = (l0 + texture2D(uPat, (q0 + st) * 0.21).a + texture2D(uPat, (q0 - st) * 0.21).a) / 3.0; l1 = (l1 + texture2D(uPat, (q1 + st) * 0.21).a + texture2D(uPat, (q1 - st) * 0.21).a) / 3.0; }",
       "  float lace = mix(l0, l1, w), fine = B.a;",
       "  float steep = smoothstep(0.16, 0.6, 1.0 - vN.y * vN.y), wall = smoothstep(0.02, 0.35, vG.z) * smoothstep(0.3, 2.5, sp), fr = sp / sqrt(9.81 * max(d, 0.1));",
-      "  float cov = 0.10 * run * smoothstep(0.35, 0.75, C.r + 0.2) + 0.50 * nose * smoothstep(0.5, 2.5, sp) * smoothstep(0.30, 0.62, C.g * 0.5 + A.r * 0.6) + 0.30 * steep * run + 0.26 * wall + 0.22 * smoothstep(0.8, 1.5, fr) * run;",
-      "  cov += 0.25 * (1.0 - smoothstep(0.03, 0.16, d)) * smoothstep(0.3, 1.5, sp);",
+      "  float cov = 0.10 * run * smoothstep(0.35, 0.75, C.r + 0.2) + 0.50 * nose * smoothstep(0.5, 2.5, sp) * smoothstep(0.30, 0.62, C.g * 0.5 + A.r * 0.6) + 0.30 * steep * run * smoothstep(0.42, 0.66, A.r * 0.6 + boil * 0.4) + 0.26 * wall + 0.22 * smoothstep(0.8, 1.5, fr) * run;",
+      "  cov += 0.25 * (1.0 - smoothstep(0.03, 0.16, d)) * smoothstep(0.3, 1.5, sp) * (1.0 - smoothstep(4.0, 12.0, vX.z));",
       "  float lip = (1.0 - smoothstep(0.4, 2.6, vX.z)) * smoothstep(1.0, 3.0, sp); cov += 0.62 * lip * smoothstep(0.34, 0.58, A.r * 0.5 + B.r * 0.5) + 0.20 * run * smoothstep(0.70, 0.95, sk) + 0.12 * rimB + young * 0.24 * smoothstep(0.50, 0.80, A.r + (vN.y - 0.9) * 0.6) + 0.16 * nose * smoothstep(1.0, 3.5, sp);",
       "#ifdef WAKE\n  cov += vX.y * 0.50;\n#endif",
       "  cov = clamp(cov, 0.0, 0.58);",

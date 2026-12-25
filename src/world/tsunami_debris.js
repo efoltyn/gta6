@@ -188,7 +188,7 @@
        coloured each its own way. */
     const tangle = function (seed, wood) {
       let s = seed; const r = function () { s = (s * 16807) % 2147483647; return s / 2147483647; }, P = [];
-      const put = function (g, hex, y, flat) { g = g.toNonIndexed ? g.toNonIndexed() : g; g.rotateX((r() - 0.5) * flat); g.rotateZ((r() - 0.5) * flat); g.rotateY(r() * 6.28); const a = r() * 6.28, d = Math.sqrt(r()) * 1.25; g.translate(Math.cos(a) * d, y + (r() - 0.5) * 0.18, Math.sin(a) * d); const c = lin(hex), n = g.attributes.position.count, q = new Float32Array(n * 3); for (let i = 0; i < n; i++) { q[i * 3] = c.r; q[i * 3 + 1] = c.g; q[i * 3 + 2] = c.b; } g.setAttribute("color", new THREE.BufferAttribute(q, 3)); g.deleteAttribute("uv"); P.push(g); };
+      const put = function (g, hex, y, flat) { g = g.toNonIndexed ? g.toNonIndexed() : g; g.rotateX((r() - 0.5) * flat); g.rotateZ((r() - 0.5) * flat); g.rotateY((r() - 0.5) * 1.3 + (r() < 0.22 ? 1.57 : 0)); const a = r() * 6.28, d = Math.sqrt(r()) * 1.25; g.translate(Math.cos(a) * d, y + (r() - 0.5) * 0.18, Math.sin(a) * d); const c = lin(hex), n = g.attributes.position.count, q = new Float32Array(n * 3); for (let i = 0; i < n; i++) { q[i * 3] = c.r; q[i * 3 + 1] = c.g; q[i * 3 + 2] = c.b; } g.setAttribute("color", new THREE.BufferAttribute(q, 3)); g.deleteAttribute("uv"); P.push(g); };
       const W = [0x8d7452, 0xa58a62, 0x6a553c, 0x7c7468, 0xb7a786, 0x574a3a];
       for (let i = 0; i < (wood ? 13 : 6); i++) put(new THREE.BoxGeometry(0.07 + r() * 0.13, 0.035, 1.1 + r() * 2.1), W[(r() * W.length) | 0], 0.02 + i * 0.022, 0.42);
       for (let i = 0; i < (wood ? 5 : 11); i++) put(new THREE.CylinderGeometry(0.012, 0.035, 1.2 + r() * 1.7, 5).rotateX(Math.PI / 2), 0x4a3a2a, 0.1 + r() * 0.2, 0.7);
