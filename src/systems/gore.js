@@ -574,7 +574,9 @@
     // teeth on any (a noise much bigger than the pool would only move it)
     "  float wander = n1 * 0.46 * smoothstep(0.18, 0.7, hq) + n2 * 0.24 * smoothstep(0.04, 0.16, hq) * min(1.0, 0.4 / hq) + n3 * 0.16 * smoothstep(0.01, 0.05, hq) * min(1.0, 0.1 / hq);",
     "  f += (pool > 0.5 ? wander : (n2 * 0.5 + n3 * 0.35) * min(1.0, soak * 2.0)) * smoothstep(0.02, 0.2, t.r) - soak * (grit - 0.35) * 0.22;",
-    "  float cov = smoothstep(thr, thr + 0.018, f) * mix(1.0, smoothstep(0.24, 0.62, grit), soak * 0.7);",
+    // a long smear over loose ground is dragged grit: it skips, frays and gives out, never a ribbon
+    "  f += (1.0 - pool) * soak * smoothstep(0.25, 0.7, hq) * smoothstep(0.02, 0.3, t.r) * (n1 * 1.1 + n2 * 1.0 + n3 * 0.55 - 0.16);",
+    "  float cov = smoothstep(thr, thr + 0.018, f) * mix(1.0, smoothstep(0.24, 0.62, grit), soak * mix(0.7, 0.10, pool));",
     "  float c = cov * vS.z;",
     // no surface under this texel (past a jamb, corner, window, or kerb drop): nothing
     "  if (vF.x < vC.x || vF.x > vC.y || vF.y < vC.z || vF.y > vC.w) c = 0.0;",
@@ -597,6 +599,8 @@
     "  vec3 fresh = mix(vec3(0.44, 0.02, 0.016), vec3(0.32, 0.009, 0.008), body);",
     "  vec3 dried = mix(vec3(0.24, 0.044, 0.024), vec3(0.15, 0.024, 0.014), body);",
     "  vec3 col = mix(fresh, dried, dry) * uLight;",
+    // (blood the ground drank is darker and duller than blood lying on it)
+    "  col *= mix(vec3(1.0), vec3(0.62, 0.95, 0.95), clamp(soak, 0.0, 1.0));",
     // coffee ring: a dried edge is darker than just inside it
     "  col *= 1.0 - dry * (1.0 - clamp(depth / 0.25, 0.0, 1.0)) * 0.28;",
     "  float a = clamp(pow(c, 0.55) * mix(0.80, 0.97, body) * mix(1.0, 0.88, dry), 0.0, 0.97);",
@@ -4577,8 +4581,9 @@
     let k = soilMemo.get(key);
     if (k != null) return k;
     k = 0;
-    const g = floorAt(x, z);
-    if (!(y > g + 0.35)) {                                 // (a storey, a deck, a crate: none of them drinks)
+    const g = floorAt(x, z), field = CBZ.battleGround && CBZ.battleGround.surface ? CBZ.battleGround.surface() : null;
+    if (field) k = y > g + 0.35 ? 0 : field === "sand" ? 1 : /concrete|asphalt|street|deck|rock|ice|stone/.test(field) ? 0 : 0.85;     // (NPC War knows its own ground)
+    else if (!(y > g + 0.35)) {                                 // (a storey, a deck, a crate: none of them drinks)
       let w = null, h = null;
       try { w = CBZ.cityGround && CBZ.cityGround.surfaceAt ? CBZ.cityGround.surfaceAt(x, z) : null; } catch (e) { w = null; }
       try { h = CBZ.surfaceHit && CBZ.surfaceHitKind ? CBZ.surfaceHit(x, y + 0.35, z, 0, -1, 0, 0.8, true) : null; } catch (e) { h = null; }
@@ -4643,7 +4648,7 @@
   function glPut(e) { const i = e.i; GLX[i] = e.cx; GLZ[i] = e.cz; GLR[i] = e.on ? e.r * e.k : -1; if (e.on && i >= glHi) glHi = i + 1; }
   function glOff(e) { e.on = false; e.rec = null; GLR[e.i] = -1; glDetach(e); }
   // (earth takes in most of what it is given: the same blood reaches half as far)
-  function rDrunk(e) { return rOfMl(e.v) * (1 - 0.32 * ((e.rec && e.rec.soak) || 0)); }
+  function rDrunk(e) { return rOfMl(e.v) * (1 - (e.corpsePool ? 0.12 : 0.32) * ((e.rec && e.rec.soak) || 0)); }
   function rOfMl(ml) { return Math.sqrt(Math.max(0, ml) * M2_PER_ML / Math.PI); }
   function glLive(e) { return e.on && e.rec && e.rec.slot >= 0; }
   function glWet(e) { return plumeClock - e.tf < (e.pool ? 150 : 30) * (e.rec && e.rec.soak > 0.4 ? 0.3 : 1); }
@@ -4782,7 +4787,8 @@
     e.r = R; e.cx = cx; e.cz = cz; e.k = k; glPut(e);
     GROUND_AUDIT.resized++;
     // past STEEP the slope does not hold it: what it will not hold runs on down
-    if (s && s.grade > STEEP && e.v - e.run > 150) {
+    // (ground that drinks takes it in where it lies: only a hard slope sheds a run)
+    if (s && s.grade > STEEP && e.v - e.run > 150 && !(rec.soak > 0.4)) {
       spawnStreak(cx, cz, fx, fz, Math.min(5.5, (e.v - e.run) / 150));
       e.run = e.v; GROUND_AUDIT.runs++;
     }

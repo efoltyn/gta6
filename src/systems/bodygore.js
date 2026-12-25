@@ -28,7 +28,7 @@
   const KIND = { bite: 0, claw: 1, hole: 2, blunt: 3, stain: 4, slash: 5 };
   const T = { value: 0 };
   const BODY = [];                                   // actors wearing blood, oldest first
-  const AUD = { strikes: 0, marks: 0, merged: 0, far: 0, missed: 0, msMax: 0, warmed: 0 };
+  const AUD = { strikes: 0, marks: 0, merged: 0, far: 0, missed: 0, ms: 0, msMax: 0, warmed: 0 };
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
   /* ------------------------------------------------------------ the shader */
@@ -75,7 +75,7 @@ void bgBody(inout vec3 col, inout vec3 nrm, vec3 vp){
   if (uBgN < 1) return;
   vec3 P = vBgP * uBgS, V = normalize(vBgV);
   float H = 0., bruise = 0., dry = 1., deep = 0., rim = 0., thick = 0.;
-  float px = length(fwidth(P)), fine = clamp(1.35 - px * 46., 0., 1.);     // (detail smaller than a pixel is not drawn)
+  float px = length(fwidth(P)), fine = clamp(1.35 - px * 46., 0., 1.), fine2 = clamp(1.5 - px * 40., 0., 1.), fine3 = clamp(1.5 - px * 20., 0., 1.);     // (detail smaller than a pixel is not drawn)
   float fi = mix(.5, bgNoise(P * 46.), fine), md = bgNoise(P * 13.), str = 0.;
   for (int i = 0; i < BG_N; i++) {
     if (i >= uBgN) break;
@@ -88,14 +88,16 @@ void bgBody(inout vec3 col, inout vec3 nrm, vec3 vp){
     // soaked in: long down the coat, short up it, its edge drawn out in clumps
     float sr = (r * .55 + D.x * (.25 + .75 * g)) * (.72 + .56 * md);
     float q = length(vec2(hl, al * (al > 0. ? .55 : 1.15)));
-    float comb = bgNoise(vec3(h * 60. + C.xyz * al * 9.) + D.w);
+    float comb = mix(.5, bgNoise(vec3(h * 60. + C.xyz * al * 9.) + D.w), fine2);
     float s = smoothstep(sr * 1.05, sr * .55, q + (comb - .5) * sr * .75);
     // and it runs: a few lanes, each its own length
-    float ln = bgNoise(h * 34. + D.w), rl = D.y * g * (.25 + 1.1 * bgNoise(h * 15. + D.w * 3.));
+    float ln = mix(.5, bgNoise(h * 34. + D.w), fine3), rl = D.y * g * (.25 + 1.1 * bgNoise(h * 15. + D.w * 3.));
     float rn = smoothstep(.54, .66, ln) * step(0., al) * smoothstep(rl, rl * .88 - .002, al) * smoothstep(sr + r * .5, sr * .5, hl);
     s = max(s, rn);
-    if (B.w > 3.5 && B.w < 4.5) s *= smoothstep(.22, .5, md * .7 + fi * .4 + .22);
-    bgSoak = max(bgSoak, s); thick = max(thick, max(rn, smoothstep(sr * .75, sr * .2, q)) * D.z);
+    float tk = max(rn, smoothstep(sr * .75, sr * .2, q)) * D.z;
+    // (what rubbed off on the one that did it: a wet film, thickest where it went in)
+    if (B.w > 3.5 && B.w < 4.5) { s *= smoothstep(.95, .25, q / (sr * 1.1)) * smoothstep(.30, .72, bgNoise(P * 26. + D.w) * .8 + fi * .35) * .62; tk *= .3; }
+    bgSoak = max(bgSoak, s); thick = max(thick, tk);
     if (s > .05) dry = min(dry, 1. - dn);
     // the opening itself
     vec3 nn = E.xyz, tt = B.xyz, bb = cross(nn, tt);
@@ -124,18 +126,19 @@ void bgBody(inout vec3 col, inout vec3 nrm, vec3 vp){
   vec3 dyed = col * mix(vec3(.40, .055, .05), vec3(.32, .13, .10), dry) + blood * .25;
   col = mix(col, mix(dyed, blood, smoothstep(.35, .95, bgSoak * (.55 + .6 * thick) + (fi - .5) * .35)), smoothstep(.02, .5, bgSoak));
   if (bgCav > .003) {
-    vec3 muscle = mix(vec3(.27, .030, .028), vec3(.13, .008, .010), str * .8 + .2 * fi);
-    vec3 fat = mix(vec3(.46, .23, .17), vec3(.27, .04, .035), smoothstep(.25, .7, md));
-    vec3 fl = mix(vec3(.030, .002, .003), muscle, smoothstep(.1, .85, deep));
+    vec3 muscle = mix(vec3(.17, .013, .013), vec3(.075, .004, .006), str * .8 + .2 * fi);
+    vec3 fat = mix(vec3(.17, .016, .015), mix(vec3(.30, .12, .085), vec3(.17, .02, .018), smoothstep(.2, .6, md)), fine3);
+    vec3 fl = mix(vec3(.018, .001, .002), muscle, smoothstep(.1, .85, deep));
     fl = mix(fat, fl, smoothstep(.25, .62, rim + (fi - .5) * .25));
     col = mix(col, fl, smoothstep(.04, .3, bgCav));
   }
   H += bgSoak * (comb_(P) - .5) * .003 * fine;
+  H *= fine3;
   vec3 sx = dFdx(vp), sy = dFdy(vp), R1 = cross(sy, nrm), R2 = cross(nrm, sx);
   float det = dot(sx, R1); vec3 gr = sign(det) * (dFdx(H) * R1 + dFdy(H) * R2);
   vec3 nb = abs(det) * nrm - gr; float nl = length(nb);
   if (nl > 1e-12) nrm = normalize(mix(nrm, nb / nl, .7));
-  bgWet = max(bgCav * .6, smoothstep(.25, .9, bgSoak) * (.30 + .7 * thick) * wet);
+  bgWet = max(bgCav * .6, smoothstep(.25, .9, bgSoak) * (.30 + .7 * thick) * wet) * (.35 + .65 * fine3);
 }
 `.replace("void bgBody", "float comb_(vec3 p){ return bgNoise(p * vec3(70., 26., 70.)); }\nvoid bgBody");
   const V_DECL = "varying vec3 vBgP; varying vec3 vBgV;\n";
@@ -157,7 +160,7 @@ if (bgWet > .003) {
   vec3 bgHv = normalize(directionalLights[0].direction + bgE);
   float bgLit = clamp(dot(reflectedLight.directDiffuse, vec3(1.)) / (dot(diffuseColor.rgb, vec3(1.)) + .04) * 2.2, 0., 1.);
   float bgNh = max(0., dot(normal, bgHv));
-  outgoingLight += bgWet * bgLit * (pow(bgNh, 70.) * .42 + pow(bgNh, 14.) * .10) * vec3(1., .93, .88);
+  outgoingLight += bgWet * bgLit * (pow(bgNh, 70.) * .24 + pow(bgNh, 14.) * .10) * vec3(1., .93, .88);
 #endif
 }
 `;
@@ -309,8 +312,9 @@ if (bgWet > .003) {
       if (same && d < (A[i].w + K.r) * 0.42 && d < bd) { bd = d; k = i; }
     }
     if (k >= 0) {
-      A[k].w = Math.min(A[k].w * 1.10, K.r * 1.7);
-      D[k].x = Math.min(D[k].x + K.soak * 0.3, K.soak * 2.4); D[k].y = Math.min(D[k].y + K.run * 0.25, K.run * 2);
+      A[k].w = Math.min(A[k].w * 1.08, K.r * (K.k === 4 ? 1.1 : 1.45));
+      const cap = K.k === 4 ? 1.25 : 1.8;
+      D[k].x = Math.min(D[k].x + K.soak * 0.2, K.soak * cap); D[k].y = Math.min(D[k].y + K.run * 0.2, K.run * cap);
       D[k].z = Math.min(1, D[k].z + 0.15 * sev); E[k].w = Math.min(E[k].w * 1.12, K.depth * 1.8);
       C[k].w = Math.max(C[k].w, T.value - 12);        // it runs again, from where it had spread to
       AUD.merged++;
@@ -367,7 +371,7 @@ if (bgWet > .003) {
         put(a, q, q.matrixWorld, _v, h.n, al, _K, sev);
       }
     }
-    AUD.marks++; AUD.msMax = Math.max(AUD.msMax, performance.now() - t0);
+    AUD.marks++; const ms = performance.now() - t0; AUD.ms += ms; AUD.msMax = Math.max(AUD.msMax, ms);
     const inv = _m.copy(h.o.matrixWorld).invert();
     return { x: h.p.x, y: h.p.y, z: h.p.z, nx: h.n.x, ny: h.n.y, nz: h.n.z, o: h.o, vi: h.vi, rest: h.rest.clone(), loc: h.p.clone().applyMatrix4(inv) };
   }
@@ -382,7 +386,7 @@ if (bgWet > .003) {
   function clear(a) {
     const i = BODY.indexOf(a); if (i >= 0) BODY.splice(i, 1);
     const R = a && a._bg; if (!R) return;
-    a._bg = null;
+    a._bg = null; a._bgLast = null; a._bgDied = false;
     for (const W of R.list) { if (W.o.material === W.mat) W.o.material = W.was; W.mat.dispose(); }
   }
 
@@ -409,6 +413,14 @@ if (bgWet > .003) {
   }
   const _j = new THREE.Vector3(), _dir = { x: 0, y: 0, z: 0 }, _alo = { x: 0, y: 0, z: 0 };
   const _gi = { dir: _dir, amount: 1, mist: false, pool: false, player: false, sfx: false };
+  const _trunk = new THREE.Vector3();
+  function trunk(a) {
+    const S = a.char && a.char.skinSlots, o = S && S.torso && S.torso[0] || meshesOf(a)[0];
+    if (!o || !o.geometry) return null;
+    if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+    o.updateWorldMatrix(true, false);
+    return _trunk.copy(o.geometry.boundingSphere.center).applyMatrix4(o.matrixWorld);
+  }
   function strike(att, t, dmg, force) {
     if (!att || !t || !t.group || t.vehicle || !(dmg > 0)) return null;
     if (!near(t.pos)) { AUD.far++; return null; }
@@ -445,7 +457,7 @@ if (bgWet > .003) {
       Object.assign(o, { kind: "claw", r: clamp(0.19 * S, 0.07, 0.36) * (0.8 + sev * 0.4), depth: 0.022 * S, soak: 0.085 * S * (0.6 + sev), run: 0.5 * S, along: _alo });
     } else if (w === "horn" || w === "tusk") {
       yy = tp.y + tall * (0.4 + r() * 0.3);
-      Object.assign(o, { kind: "hole", r: w === "tusk" ? 0.13 : 0.10, depth: 0.12, soak: 0.24 * (0.6 + sev), run: 0.9 });
+      Object.assign(o, { kind: "hole", r: w === "tusk" ? 0.13 : 0.10, depth: 0.12, soak: 0.13 * (0.6 + sev), run: 0.8 });
     } else if (w === "tuskcut") {
       yy = tp.y + Math.min(0.75, tall * 0.6); _alo.x = 0; _alo.y = 1; _alo.z = 0;
       Object.assign(o, { kind: "slash", r: 0.10 + 0.05 * r(), depth: 0.035, soak: 0.12, run: 0.5, along: _alo });
@@ -453,12 +465,20 @@ if (bgWet > .003) {
       yy = tp.y + tall * (w === "fist" ? 0.62 + r() * 0.3 : 0.4 + r() * 0.35);
       Object.assign(o, { kind: "blunt", r: clamp(0.13 * S, 0.08, 0.3), depth: 0.018, soak: 0.10 * sev * S, run: 0.35 * sev });
     }
+    // no injury is bigger than what it is in
+    if (t.beast) { const g = t.bodyW || 0.5; o.r = Math.min(o.r, g * 0.32); o.soak = Math.min(o.soak, g * 0.26); o.run = Math.min(o.run, g * 1.3); o.depth = Math.min(o.depth, g * 0.12); }
     o.max = Math.max(1.0, (t.rad || 0.5) * 2);
     _j.set(tp.x - dx * (t.rad || 0.35) * 0.8 - dz * side, yy, tp.z - dz * (t.rad || 0.35) * 0.8 + dx * side);
     if (lying) { _j.x = tp.x - dz * side * 3; _j.z = tp.z + dx * side * 3; _dir.x *= 0.3; _dir.z *= 0.3; _dir.y = -1; }
-    const h = mark(t, _j, o);
+    let h = mark(t, _j, o);
+    // a body thrown, held or fallen is not where its group stands: go by the trunk itself
+    if (!h) {
+      const c = trunk(t);
+      if (c) { _j.set(c.x - dx * 0.2, c.y + 0.1, c.z - dz * 0.2); o.max = 1.6; h = mark(t, _j, o); }
+    }
     if (!h) return null;
     const soft = o.kind === "blunt";
+    if (!soft || frac > 0.5) t._bgLast = h;
     // the paw or the mouth that did it wears it
     if (!soft || frac > 0.3) bloody(att, w, S, sev);
     // ...the spray, out of the wound along the tear
@@ -477,30 +497,65 @@ if (bgWet > .003) {
     }
     return h;
   }
-  // blood on the one that did it: the muzzle to the eyes, the paw to the wrist
-  const _bp = { x: 0, y: 0, z: 0 };
+  /* blood on the one that did it: the muzzle, the horn or the tusk to its tip, the paw to
+     the wrist. The place is read off the body once: every animal is built nose along +x,
+     so its front end is its foremost skin, and its paws the foremost low skin each side. */
+  const FRONT = new WeakMap();
+  function frontOf(g) {
+    let F = FRONT.get(g);
+    if (F) return F;
+    const P = g.attributes.position; g.computeBoundingBox();
+    const b = g.boundingBox, h = b.max.y - b.min.y, low = b.min.y + h * 0.10, up = b.min.y + h * 0.35;
+    F = { tip: 0, L: 0, R: 0 }; let t = -1e9, l = -1e9, r = -1e9;
+    for (let i = 0; i < P.count; i++) {
+      const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+      if (y > up && x > t) { t = x; F.tip = i; }
+      if (y < low) { if (z >= 0) { if (x > r) { r = x; F.R = i; } } else if (x > l) { l = x; F.L = i; } }
+    }
+    FRONT.set(g, F);
+    return F;
+  }
   function bloody(att, w, S, sev) {
-    if (!att.group || T.value - (att._bgWetT || -9) < 0.7) return;
+    if (!att.group || T.value - (att._bgWetT || -9) < 0.6 || w === "hoof" || w === "peck") return;
     att._bgWetT = T.value;
-    const ap = att.group.position, hx = Math.cos(att.heading || 0), hz = Math.sin(att.heading || 0), L = att.bodyL || 1.8, H = att.eyeH || 1;
-    const o = { kind: "stain", sev: sev, depth: 0, dir: null, max: 1.5 };
-    if (w === "paw") {
-      const s = Math.random() < 0.5 ? 1 : -1, wd = (att.bodyW || 0.5) * 0.35 * s;
-      _bp.x = ap.x + hx * L * 0.42 - hz * wd; _bp.y = ap.y + 0.06; _bp.z = ap.z + hz * L * 0.42 + hx * wd;
-      o.r = 0.10 * S; o.soak = 0.13 * S * (0.6 + sev); o.run = 0;
-    } else if (w === "jaw") {
-      let J = null;
-      try { J = { x: 0, y: 0, z: 0 }; if (!(CBZ.goreMouthAt && !att._tg && !att._lion && CBZ.goreMouthAt(att, J))) J = null; } catch (e) { J = null; }
-      _bp.x = J ? J.x : ap.x + hx * L * 0.62; _bp.y = J ? J.y : ap.y + H * 0.8; _bp.z = J ? J.z : ap.z + hz * L * 0.62;
-      o.r = 0.07 * S; o.soak = 0.13 * S * (0.6 + sev); o.run = 0.10 * S;
-    } else if (w === "horn" || w === "tusk" || w === "tuskcut") {
-      _bp.x = ap.x + hx * L * 0.62; _bp.y = ap.y + H * 0.75; _bp.z = ap.z + hz * L * 0.62;
-      o.r = 0.08 * S; o.soak = 0.13 * S; o.run = 0.16;
-    } else if (w === "fist") {
-      _bp.x = ap.x + hx * L * 0.4; _bp.y = ap.y + 0.15; _bp.z = ap.z + hz * L * 0.4;
-      o.r = 0.07; o.soak = 0.10; o.run = 0;
-    } else return;
-    mark(att, _bp, o);
+    let o = null;
+    const L = meshesOf(att);
+    for (let i = 0; i < L.length; i++) if (L[i].isSkinnedMesh && (!o || L[i].geometry.attributes.position.count > o.geometry.attributes.position.count)) o = L[i];
+    if (!o) return;
+    const F = frontOf(o.geometry), paw = w === "paw" || w === "fist", vi = paw ? (Math.random() < 0.5 ? F.L : F.R) : F.tip;
+    restMatrix(o, vi, _pre); _v.fromBufferAttribute(o.geometry.attributes.position, vi);
+    const e = _pre.elements, s = Math.hypot(e[0], e[1], e[2]) || 1;
+    // the blood goes back from the tip: over the lips and the chin, not up to the ears
+    if (!paw) { _v.x -= 0.05 * S / s; if (w === "jaw") _v.y -= 0.02 * S / s; }
+    _K.k = KIND.stain; _K.depth = 0; _K.r = (paw ? 0.06 : 0.05) * S; _K.soak = (paw ? 0.075 : 0.12) * S * (0.6 + 0.5 * sev); _K.run = paw ? 0 : 0.05 * S;
+    _al.set(0, -1, 0); _c.set(0, 1, 0);
+    put(att, o, _pre, _v, _c, _al, _K, 0.4 + 0.4 * sev);
+  }
+  /* it is dead of it: what still holds in it comes out of the last place that was opened,
+     fast at first and then not (a man has five litres, an animal seven in a hundred of its
+     weight, and about a third of that reaches the ground) */
+  const DOWNED = [];
+  function died(a) { if (a && a._bgLast && !a._bgDied && CBZ.goreBleed) { a._bgDied = true; DOWNED.push({ a: a, t: T.value + 1.1 }); } }
+  // (once it has hit the ground: opened in the fall, the pool lay where the body no longer was)
+  function drain(a) {
+    const h = a._bgLast; if (!h || !a.group || !a.group.parent || !near(a.group.position)) return;
+    const kg = a._mass > 0 ? a._mass : 80;
+    try { CBZ.goreBleed(a, { at: follow(h), lps: clamp(0.055 * Math.cbrt(kg / 80), 0.012, 0.06), tau: 26 * clamp(Math.cbrt(kg / 80), 0.6, 2.2), dir: { x: h.nx, y: 0.2, z: h.nz }, vessel: "neck" }); } catch (e) {}
+  }
+
+  /* a round into an animal: a hole the size of a coin at most, on the side it came from, that
+     mats the coat and runs. (A man's holes are wounds.js's, on his own rig.) */
+  function shot(a, by, head) {
+    const g = a && a.group, now = T.value;
+    if (!g || now - (a._bgShotT || -9) < 0.12 || !near(g.position)) return;
+    a._bgShotT = now;
+    const p = g.position, q = by && by.group ? by.group.position : by && by.pos;
+    let dx = q ? p.x - q.x : 1, dz = q ? p.z - q.z : 0; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+    const hx = Math.cos(a.heading || 0), hz = Math.sin(a.heading || 0), L = a.bodyL || 1.5, along = head ? L * 0.48 : (Math.random() * 0.6 - 0.22) * L, R = Math.max(0.3, (a.bodyW || 0.6));
+    _dir.x = dx; _dir.y = 0; _dir.z = dz;
+    const h = mark(a, { x: p.x + hx * along - dx * R, y: p.y + (a.eyeH || 1) * (head ? 0.95 : 0.55 + Math.random() * 0.25), z: p.z + hz * along - dz * R },
+      { kind: "hole", r: 0.028, depth: 0.03, soak: 0.07, run: 0.35, sev: 0.8, dir: _dir, max: Math.max(1.2, R * 2) });
+    if (h && !(a._bgLast && a.dead)) a._bgLast = h;
   }
 
   /* what a caller that found its own teeth hands over (units/kit/canid.js, creature_combat):
@@ -513,6 +568,7 @@ if (bgWet > .003) {
     const jaw = clamp(o.jaw || 0.08, 0.03, 0.22), sev = clamp(o.sev || 0.6, 0.3, 1);
     const h = mark(a, wp, { kind: "bite", r: jaw * (1.0 + sev * 0.5), depth: jaw * 0.42, soak: jaw * (1.6 + 1.6 * sev), run: jaw * 6, sev: sev, dir: o.dir || null, max: 1.2 });
     if (!h) return false;
+    a._bgLast = h;
     if (CBZ.goreImpact) { _dir.x = h.nx; _dir.y = 0.3; _dir.z = h.nz; _gi.amount = 0.4 + sev * 0.8; _gi.mist = false; _gi.pool = sev > 0.4; _gi.actor = a; try { CBZ.goreImpact(h.x, h.y, h.z, _gi); } catch (e) {} }
     if (CBZ.goreBleed) try { CBZ.goreBleed(a, { at: follow(h), lps: clamp(jaw * sev * 0.09, 0.002, 0.03), tau: 45, dir: { x: h.nx, y: 0.3, z: h.nz }, vessel: /throat|neck/.test(o.part || "") && sev > 0.6 ? "neck" : null }); } catch (e) {}
     if (o.byActor) bloody(o.byActor, "jaw", clamp(jaw / 0.09, 0.5, 2), sev);
@@ -544,9 +600,12 @@ if (bgWet > .003) {
   if (CBZ.onAlways) CBZ.onAlways(9.5, function (dt) {
     if (!(dt > 0)) return;
     T.value += dt; warmT -= dt;
+    // (asked of the bodies, not told by the kill: a man of the infantry core falls without killMan)
+    for (let i = 0; i < BODY.length; i++) if (BODY[i].dead && !BODY[i]._bgDied) died(BODY[i]);
+    for (let i = DOWNED.length - 1; i >= 0; i--) if (T.value > DOWNED[i].t) drain(DOWNED.splice(i, 1)[0].a);
     if (undo || warmT <= 0) { warm(); if (!undo) warmT = 0.05; }
   });
-  CBZ.bodyGore = { strike: strike, mark: mark, bite: bite, clear: clear, actors: null, bodies: BODY,
+  CBZ.bodyGore = { strike: strike, mark: mark, bite: bite, shot: shot, clear: clear, actors: null, bodies: BODY,
     reset: function () { while (BODY.length) clear(BODY[0]); },
     audit: function () { return Object.assign({ bodies: BODY.length, wounds: BODY.reduce((n, a) => n + (a._bg ? a._bg.list.reduce((k, w) => k + w.n, 0) : 0), 0) }, AUD); } };
 })();

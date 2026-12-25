@@ -69,6 +69,7 @@ function armourHit(m, res, imp) {
    early returns: a man drawn for the core is torn like any other. */
 function beastMark(m, dmg, imp) {
   const by = imp && imp.by;
+  if (m && m.beast && imp && imp.bullet && CBZ.bodyGore) { CBZ.bodyGore.shot(m, by, imp.headshot); return; }
   if (!by || !by.beast || !m || m.ghost || m.vehicle || m.dead || !CBZ.bodyGore) return;
   if (imp.cause || (by.group && by.group.userData.canidRig)) return;
   try { CBZ.bodyGore.strike(by, m, dmg); } catch (e) { if (PROBE) console.error("[gore]", e); }

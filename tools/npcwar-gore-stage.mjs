@@ -23,7 +23,7 @@ try {
     // the near flank, as the lens sees it
     window.hit = (y, along) => { const h = u.beast ? u.heading : 0, a = along || 0, r = u.beast ? (u.bodyW || .6) / 2 : 0.18; const g = u.group.position; return { x: g.x + Math.cos(h) * a + Math.cos(LY) * r, y: g.y + y, z: g.z + Math.sin(h) * a + Math.sin(LY) * r }; };
     window.LY = (u.beast ? u.heading : 0) + 1.57;
-    window.look = () => { const p = u.group.position; setCamMode("free"); cam.wFocus.set(p.x, MAP.groundAt(p.x, p.z) + ${arg("look", 0.9)} - 0.9, p.z); cam.wDist = ${arg("dist", 2.4)}; cam.wPitch = ${arg("pitch", 0.15)}; cam.wYaw = Math.PI / 2 - LY + ${arg("yaw", 0)}; cam.snap = true; __battle.advance(0.001, 1/60); }; look(); })()`, false);
+    window.look = () => { const S = u.char && u.char.skinSlots, p = S && S.torso ? new THREE.Box3().setFromObject(S.torso[0]).getCenter(new THREE.Vector3()) : u.group.position; setCamMode("free"); cam.wFocus.set(p.x, (u.dead ? -0.7 : 0) + MAP.groundAt(p.x, p.z) + ${arg("look", 0.9)} - 0.9, p.z); cam.wDist = ${arg("dist", 2.4)}; cam.wPitch = ${arg("pitch", 0.15)}; cam.wYaw = Math.PI / 2 - LY + ${arg("yaw", 0)}; cam.snap = true; __battle.advance(0.001, 1/60); }; look(); })()`, false);
   // nobody moves: this is a study of a wound
   await rig.evl(`men.forEach(m => { m.tgt = null; }); window._ps = men.map(m => [m, m.pos.x, m.pos.z]); window.hold = () => _ps.forEach(([m, x, z]) => { if (!m.dead) { m.pos.x = x; m.pos.z = z; } }); 0`, false);
   console.log("lens", await rig.evl("[cam.wYaw, CBZ.camera.position.x-u.pos.x, CBZ.camera.position.z-u.pos.z, Math.cos(LY), Math.sin(LY)].map(v=>+v.toFixed(2)).join()", false));
