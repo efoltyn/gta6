@@ -120,11 +120,10 @@
     return m.group || null;
   }
   function build(id, ctx) {
-    const d = REG[id];
-    if (d && typeof d.build === "function") return d.build(ctx);
-    const sp = bestiary()[id];
-    if (sp && typeof sp.build === "function") return sp.build(ctx);
-    return null;
+    const d = REG[id], sp = bestiary()[id];
+    const g = d && typeof d.build === "function" ? d.build(ctx) : sp && typeof sp.build === "function" ? sp.build(ctx) : null;
+    if (g && CBZ.coat && kindOf(id) === "species") CBZ.coat.dressGroup(g, id);      // its fur or its hide (units/kit/coat.js)
+    return g;
   }
 
   /* LAZY LOAD. A roster names the units it needs; their files load at START,
@@ -165,7 +164,7 @@
     const rel = fileOf(id);
     if (!rel || typeof document === "undefined") return Promise.resolve();
     const root = (CBZ.studio && CBZ.studio.root) || SELF_ROOT || "../src/";
-    const extra = (manifest()[id] && manifest()[id].needs) || [];
+    const extra = ((manifest()[id] && manifest()[id].needs) || []).concat(kindOf(id) === "species" ? ["units/kit/sculpt.js", "units/kit/coat.js"] : []);
     // already registered (a tool swapped the file in): its engine files still
     // have to be there before anything builds it
     if (REG[id]) return (loading[id] = Promise.all(extra.map(loadScript)));
