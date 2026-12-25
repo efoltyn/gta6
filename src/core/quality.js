@@ -41,6 +41,13 @@
   //   exposure   multiplies renderer.toneMappingExposure.
   //   bounce     0..1 scale on the ground-bounce fill (0 = light held at zero).
   //   shadowHalf ortho shadow-frustum HALF-size in world units for city play.
+  //              WHAT IT IS SIZED BY (Dec 2026): a post, a bollard, a man, the
+  //              trunk of a tree are 0.15 to 0.5 m wide. At 300 m of box on 1024
+  //              points (0.29 m each, and as much normal bias) none of them was in
+  //              the map, and on 2048 a blur of 2.2 points spread what was over half
+  //              a metre: only houses threw a shadow. So a point is 9 to 14 cm in
+  //              every tier now and the blur about as wide; the box is smaller, holds
+  //              fewer casters, and thins out at its edge (core/renderer.js).
   //              Smaller = far more shadow texels per metre. The old hard-coded
   //              190 gave 0.186 u/texel at 2048; 110 gives 0.107 — 1.7x sharper
   //              contact shadows for free (the map size never changes).
@@ -72,10 +79,10 @@
 
   const GFX = [
     { lightGain: 1.00, exposure: 1.00, bounce: 0.00, shadowHalf: 190, shadowRadius: 0,   env: false, normals: false, pbr: false, aniso: 1  }, // 0 — no shadow pass at all
-    { lightGain: 1.00, exposure: 0.98, bounce: 0.55, shadowHalf: 170, shadowRadius: 1.2, env: false, normals: true,  pbr: false, aniso: 2  }, // 1
-    { lightGain: 1.00, exposure: 1.00, bounce: 0.85, shadowHalf: 150, shadowRadius: 1.6, env: true,  normals: true,  pbr: false, aniso: 4  }, // 2
-    { lightGain: 1.00, exposure: 1.02, bounce: 1.00, shadowHalf: 125, shadowRadius: 2.2, env: true,  normals: true,  pbr: true,  aniso: 8  }, // 3
-    { lightGain: 1.00, exposure: 1.04, bounce: 1.00, shadowHalf: 95,  shadowRadius: 2.6, env: true,  normals: true,  pbr: true,  aniso: 16 }, // 4
+    { lightGain: 1.00, exposure: 0.98, bounce: 0.55, shadowHalf: 95,  shadowRadius: 1.0, env: false, normals: true,  pbr: false, aniso: 2  }, // 1
+    { lightGain: 1.00, exposure: 1.00, bounce: 0.85, shadowHalf: 105, shadowRadius: 1.3, env: true,  normals: true,  pbr: false, aniso: 4  }, // 2
+    { lightGain: 1.00, exposure: 1.02, bounce: 1.00, shadowHalf: 100, shadowRadius: 1.4, env: true,  normals: true,  pbr: true,  aniso: 8  }, // 3
+    { lightGain: 1.00, exposure: 1.04, bounce: 1.00, shadowHalf: 110, shadowRadius: 2.0, env: true,  normals: true,  pbr: true,  aniso: 16 }, // 4
   ];
 
   const TIER4_SHADOW = (!MOBILE && !LOW_GPU) ? Math.min(4096, MAX_TEX) : 2048;
@@ -86,8 +93,8 @@
     // and trims render distance/actors while keeping a sane resolution floor.
     // (a tier's pixel ratio is not in this table: config.js pixelPlan has it, per kind of machine)
     { shadow: 512,  crowd: 180,  ped: { vis: 52,  shadow: 0  }, sunShadow: false, fog: 480,  cull: 260 },  // 0 — Fast preset: crisp, clean horizon
-    { shadow: 1024, crowd: 360,  ped: { vis: 66,  shadow: 28 }, fog: 680,  cull: 340 },  // 1
-    { shadow: 1024, crowd: 520,  ped: { vis: 82,  shadow: 38 }, fog: 920,  cull: 420 },  // 2
+    { shadow: DEVICE === "phone" ? 1024 : 1536, crowd: 360,  ped: { vis: 66,  shadow: 28 }, fog: 680,  cull: 340 },  // 1
+    { shadow: DEVICE === "desktop" ? 2048 : 1536, crowd: 520,  ped: { vis: 82,  shadow: 38 }, fog: 920,  cull: 420 },  // 2
     // The actor visibility leak used to spend ~2.3k calls before the scenery
     // was considered. With that fixed, High/Best can show the real skyline and
     // landforms while farcull still rejects geometry only after it is fogged.

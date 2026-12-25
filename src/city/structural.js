@@ -498,8 +498,16 @@
     rec.wound = { x: o.x, y: o.y, z: o.z, nx: o.dx / l, nz: o.dz / l, floor: fl, amount: 1e3, depth: Math.min(20, r.through * 0.6) };
     const fuel = o.fuel != null ? o.fuel : 0;
     if (fuel > 20 || big) for (const k of big ? [0, 1, -1] : [0]) { ignite(rec, fl + k, { x: o.x + o.dx / l * 3, z: o.z + o.dz / l * 3, hot: true, exit: big ? r.exit : null }); }
+    // what the wind takes out of an open floor: paper for a minute and more, a sheet of the front now and then
+    if (big) for (let i = 0; i < 26; i++) embers.push({ at: 0.3 + i * (1.2 + i * 0.09), rain: true, x: o.x, y: o.y, z: o.z, nx: -o.dx / l, nz: -o.dz / l, ex: r.through < 60 && i % 2 ? r.exit : null, n: i < 4 ? 40 : 9, t: 0.1 });
     return { through: r.through, exit: big && r.through < 60 ? r.exit : null, open: r.ready ? 0.12 : 0.9 };
   };
+  function rain(e) {
+    const q = e.ex, s = q ? -1 : 1, x = q ? q[0] : e.x, y = q ? q[1] : e.y, z = q ? q[2] : e.z, nx = e.nx * s, nz = e.nz * s, a = (Math.random() - 0.5) * 18, X = x + nx * 1.2 - nz * a, Z = z + nz * 1.2 + nx * a;
+    // (the paper is the aircraft's own one mesh of light things, city/airfire.js)
+    if (CBZ.airFire && CBZ.airFire.loose) CBZ.airFire.loose({ x: X, y: y, z: Z, vx: nx * 3, vz: nz * 3, n: CBZ.deviceClass === "phone" ? Math.ceil(e.n / 3) : e.n, spread: 7, what: "office" });
+    if (CBZ.debris && CBZ.debris.chips) { CBZ.debris.chips(X, y, Z, { kind: "glass", count: 6, power: 0.7, dir: { x: nx, y: 0, z: nz }, spread: 5, dust: false }); if (Math.random() < 0.5) CBZ.debris.chips(X, y - 1, Z, { kind: "metal", shape: "plate", color: 0x5a5752, count: 1, size: 0.9, power: 0.6, dir: { x: nx, y: 0, z: nz }, dust: false }); }
+  }
   // the first house down a line, and how far it is
   function wayTo(x, y, z, dx, dy, dz, reach, fat) {
     const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l; let best = null, bt = reach; const LL = allLots();
@@ -1143,7 +1151,7 @@
       const a = Math.random() * 6.2832, r = Math.random() * R * 0.6, x = b.ox + Math.cos(a) * r, z = b.oz + Math.sin(a) * r, h = CBZ.ruins && CBZ.ruins.get(rec.key), y = (h ? h.y + h.h * 0.55 : b.gy || 0) + 0.2, dur = 60 + Math.random() * 60;
       embers.push({ x: x, y: y, z: z, t: dur, at: 2 + i * 1.5, w: 0.4 + 0.25 * fires });
     }
-    if (embers.length > 10) embers.splice(0, embers.length - 10);
+    { let n = 0; for (let i = embers.length - 1; i >= 0; i--) if (!embers[i].rain && !embers[i].call && ++n > 10) embers.splice(i, 1); }
     todo.push(function () { outage(b.ox, b.oz, 38 + R + H * 0.5, 200 + st * 8); });
     if (clock - sirenAt > 25 && CBZ.cityDispatchEmergencyAt) {
       sirenAt = clock;
@@ -1158,12 +1166,13 @@
     for (let i = embers.length - 1; i >= 0; i--) {
       const e = embers[i];
       if (e.at > 0) { if ((e.at -= dt) > 0) continue;
-        if (e.call) { try { CBZ.cityDispatchEmergencyAt("firetruck", e.x, e.z, {}); CBZ.cityDispatchEmergencyAt("ambulance", e.x, e.z, {}); } catch (er) {} }
+        if (e.rain) rain(e);
+        else if (e.call) { try { CBZ.cityDispatchEmergencyAt("firetruck", e.x, e.z, {}); CBZ.cityDispatchEmergencyAt("ambulance", e.x, e.z, {}); } catch (er) {} }
         else if (CBZ.blastFire) CBZ.blastFire(e.x, e.y, e.z, e.t, 1.5); }
       if ((e.t -= dt) <= 0) embers.splice(i, 1);
     }
   }
-  S.wakeState = function () { return { outages: outages.length, embers: embers.filter(function (e) { return !e.call; }).length }; };
+  S.wakeState = function () { return { outages: outages.length, embers: embers.filter(function (e) { return !e.call && !e.rain; }).length }; };
 
   // Ticked from the main updater. The building spends this time visibly dying.
   //
@@ -1344,7 +1353,7 @@
     guests.forEach(function (g) { if (g.w > 0.01) plumeSrc.push({ x: g.x, y: g.y, z: g.z, w: g.w, kind: g.kind != null ? g.kind : 2, h: g.h }); });
     const w = plumeWind();
     // (a heap smokes for a minute or two)
-    for (const e of embers) if (!e.call && e.at <= 0) plumeSrc.push({ x: e.x, y: e.y + 1, z: e.z, w: e.w * Math.min(1, e.t / 15), kind: 2 });
+    for (const e of embers) if (!e.call && !e.rain && e.at <= 0) plumeSrc.push({ x: e.x, y: e.y + 1, z: e.z, w: e.w * Math.min(1, e.t / 15), kind: 2 });
     burningRecs.forEach(function (rec) {
       if (!rec.fires.length || rec.stage >= STAGE.COLLAPSING) return;
       const b = rec.b, FH = b.FH || 3.2;
@@ -1905,7 +1914,8 @@
     if (!inCity()) { if (plumes) plumes.mesh.visible = false; return; }
     const d = dt > 0.25 ? 0.25 : dt;
     if (outages.length || embers.length || todo.length) stepWake(d); else clock += d;
-    if (!ledger.size && !collapsing.length && !condemned.length && !deferredSweepCount) return;
+    // (a wreck in a field has no house: its smoke stands all the same, and fades when it is out)
+    if (!ledger.size && !collapsing.length && !condemned.length && !deferredSweepCount && !guests.size && !(plumes && plumes.mesh.visible) && !embers.length) return;
     if (deferredSweepCount) drainDeferredSweeps();
     if (condemned.length) drainCondemned();
     stepYields(d);

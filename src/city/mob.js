@@ -1102,13 +1102,16 @@
   function yardHit(Y, x, z) { const a = Math.floor(x - Y.x0), b = Math.floor(z - Y.z0); return a >= 0 && b >= 0 && a < Y.nx && b < Y.nz && Y.occ[b * Y.nx + a] === 1; }
   function yardSpot(m, i) {
     const Y = m.yard, n = Math.max(1, m.agents.length), D = Y.doors[Y.doors.length > 1 && h01(i, 3, 7) < (Y.doors[1].w != null ? Y.doors[1].w : 0.4) ? 1 : 0], R = 7 + Math.sqrt(n) * 0.62;
-    for (let t = 0; t < 4; t++) {
+    /* THEY DO NOT COME TO A STOP IN A ROW: each has a place he makes for, and a few seconds after he is there another (some look
+       for a way in, some have only run along), and they stream past and round whoever stands in the way */
+    const go = Math.floor((m.stageT + h01(i, 2, 152) * 30) / (5 + 9 * h01(i, 3, 152))) * 17;
+    for (let t = go; t < go + 4; t++) {
       const a = (h01(i, 4 + t, 7) - 0.5) * 2.5, r = 3.4 + Math.sqrt(h01(i, 9 + t, 7)) * R, c = Math.cos(a), s = Math.sin(a);
       atx[i] = D.x + (D.ox * c - D.oz * s) * r; atz[i] = D.z + (D.oz * c + D.ox * s) * r;
       if (!yardHit(Y, atx[i], atz[i])) break;
     }
     const wx = atx[i] - ax[i], wz = atz[i] - az[i];
-    return wx * wx + wz * wz > 36 ? 2.6 + h01(i, 5, 7) * 1.5 : SPD.walk;
+    return wx * wx + wz * wz > 20 ? runs(i) * (m.stageT < 25 ? 0.95 : 0.6) : SPD.walk;
   }
   /* TWO CROWDS THAT WANT THE OPPOSITE (owner, 2026-12-22: "rival crowds can
      massively fight"). They see each other down the street and turn to it, shout
@@ -1573,6 +1576,19 @@
     if (atim[i] <= 0) { ahs[i] = 3; aonce[i] = T; atim[i] = 9 + 8 * h01(i, v, 145); avx[i] = avz[i] = 0; S.vx[v] = S.vz[v] = 0; }
     return -1;                                                                      // (he has been moved)
   }
+  /* WHERE HE RUNS: away from it, and where a fence is in the way along the fence. Whoever stood between a bomb and the gate ran
+     against the racks and stood there in a row till it was over. */
+  function along(m, i, fx, fz) {
+    if (walled(m)) {
+      const x = ax[i] + fx * 5, z = az[i] + fz * 5, q = keepOut(m, x, z);
+      if (q.moved) {
+        let nx = q.x - x, nz = q.z - z; const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l; const into = fx * nx + fz * nz; let tx = fx - nx * into, tz = fz - nz * into; const k = Math.hypot(tx, tz);
+        if (k < 0.3) { const s = h01(i, 4, 151) < 0.5 ? 1 : -1; tx = -nz * s; tz = nx * s; } else { tx /= k; tz /= k; }
+        fx = tx * 0.96 + nx * 0.28; fz = tz * 0.96 + nz * 0.28;
+      }
+    }
+    atx[i] = ax[i] + fx * 12; atz[i] = az[i] + fz * 12;
+  }
   // how fast he runs: not everybody is twenty
   function runs(i) { return 3.2 + 2.1 * h01(i, 1, 114); }
   function stepAgents(m, dt) {
@@ -1628,7 +1644,7 @@
           const pan = S.panicT[i] > 0;
           const c = pan ? null : inGas(ax[i], az[i]);
           const fx = pan ? ax[i] - S.fleeX[i] : c ? ax[i] - c.x : ax[i] - m.centroid.x, fz = pan ? az[i] - S.fleeZ[i] : c ? az[i] - c.z : az[i] - m.centroid.z, fd = Math.hypot(fx, fz) || 1;
-          atx[i] = ax[i] + fx / fd * 12; atz[i] = az[i] + fz / fd * 12; vmax = pan ? runs(i) : c || GAS.length ? 1.7 + 0.9 * h01(i, 2, 114) : runs(i);
+          along(m, i, fx / fd, fz / fd); vmax = pan ? runs(i) : c || GAS.length ? 1.7 + 0.9 * h01(i, 2, 114) : runs(i);
         }
       } else if (aside[i] === 0 && GAS.length && inGas(ax[i], az[i])) { aact[i] = ACT.flee; atim[i] = 3 + h01(i, stepN, 3) * 3; }
       if (aact[i] === ACT.help) { const v = arig[i] >= 0 ? (letBe(i), 0) : helping(i, m, ddt); if (v < 0) continue; if (v > 0) vmax = v; }
@@ -1740,6 +1756,10 @@
         const q = CBZ.perimeter.clampOut(nx, nz, _KO);
         if (q.moved) { nx = q.x; nz = q.z; avx[i] *= 0.3; avz[i] *= 0.3; }
       }
+      // (running over racks, kerbs and one another: now and then one goes down and is up again)
+      if (m.breached && aside[i] === 0 && asp[i] > 2.4 && m.stage !== "disperse" && h01(i, stepN, 153) < 0.0011 * (ddt / dt)) { ax[i] = nx; az[i] = nz; ST.knock(i, { lie: 0.2 + 1.2 * h01(i, stepN, 154) }); continue; }
+      // (they part round him who stands in their way)
+      if (P && aside[i] === 0) { const px = nx - P.x, pz = nz - P.z, d2 = px * px + pz * pz; if (d2 < 1.7 && d2 > 1e-4 && Math.abs(ay[i] - (P.y || 0)) < 1.6) { const d1 = Math.sqrt(d2), o = (1.3 - d1) * 0.5, s1 = avx[i] * pz - avz[i] * px > 0 ? 1 : -1; nx += (px / d1 * 0.6 + pz / d1 * s1 * 0.8) * o; nz += (pz / d1 * 0.6 - px / d1 * s1 * 0.8) * o; } }
       if (m.breached && aside[i] === 0 && m.bar && m.bar.gap) {
         // nobody walks through the wall beside it
         const G = m.bar.gap, s0 = (ox0 - G.x) * G.out.x + (oz0 - G.z) * G.out.z, s1 = (nx - G.x) * G.out.x + (nz - G.z) * G.out.z;
@@ -2107,6 +2127,8 @@
       const qg = CBZ.perimeter.clampOut(atx[i], atz[i], _KO);
       if (qg.moved) { atx[i] = qg.x; atz[i] = qg.z; }
     }
+    // (on the ground, not on a gate's frame, a car's roof or whatever he was carried onto in the press)
+    if (!ped._stormIn && !(ped.ko > 0) && !ped.ragdoll && aclimb[i] <= 0 && ped.pos.y > floorAt(ped.pos.x, ped.pos.z) + 1.1) { ped.pos.y = floorAt(ped.pos.x, ped.pos.z); if (ped.group) ped.group.position.y = ped.pos.y; }
     ax[i] = ped.pos.x; az[i] = ped.pos.z; ay[i] = ped.pos.y || 0;
     if (m.clash && m.clash.on && aside[i] === 0) inClash(m, i);
     // TAKING COVER: down on his heels, hands over his head (poses.js
@@ -3283,6 +3305,7 @@
     else if (act === ACT.ring) _clip = (atrait[i] & TR_FILM) ? "film" : atmp[i] > 0.6 ? "fist" : "idle";
     else if (act === ACT.wait) _clip = (r === ROLE.sign ? "sign" : r === ROLE.flag || r === ROLE.torch ? "flag" : "idle");
     else if (act === ACT.cheer || act === ACT.climb) _clip = "cheer";
+    else if (m.breached && !holds(r) && r !== ROLE.officer && r !== ROLE.leader) { const u = h01(i, (m.t / 4 + h01(i, 2, 147) * 4) | 0, 155); _clip = u < 0.3 ? "fist" : u < 0.5 ? "cheer" : u < 0.7 ? "jeer" : u < 0.78 ? "film" : "idle"; }
     else if (act === ACT.fight) _clip = h01(i, 8, 146) < 0.7 ? "brawl" : "shove";
     else if (m.clash && r !== ROLE.sign && r !== ROLE.flag) { const u = h01(i, (m.t / 5 + h01(i, 2, 147) * 5) | 0, 148), on = m.clash.on; _clip = on && acb[i] >= 0 && acb[i] < 2.4 ? (u < 0.45 ? "brawl" : u < 0.65 ? "shove" : u < 0.85 ? "push" : "jeer") : on && acb[i] >= 0 && acb[i] < 7 ? (u < 0.4 ? "push" : u < 0.7 ? "jeer" : "fist") : u < 0.36 ? "jeer" : u < 0.6 ? "fist" : u < 0.7 ? "cheer" : u < 0.76 ? "film" : "idle"; }
     else if (m.bar && m.press > 0.3 && m.stage === "confront" && r !== ROLE.leader && arx[i] * Math.sin(m.face) + arz[i] * Math.cos(m.face) > -7 - 5 * h01(i, 6, 116)) _clip = h01(i, 6, 149) < 0.75 ? "push" : "jeer";

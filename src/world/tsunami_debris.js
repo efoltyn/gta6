@@ -260,7 +260,7 @@
     const seaY = cfg.seaY || function () { return 0; };
     const groundY = cfg.groundY || function () { return 0; };
     const items = [];
-    let entrained = 0, strikes = 0, kills = 0, checkPhase = 0;
+    let entrained = 0, strikes = 0, kills = 0, checkPhase = 0, frame = 0;
 
     /* MASS IS THE WHOLE POINT. A plank rides on top and stings; a car is two
        tonnes moving at the speed of the water and it kills whatever it meets.
@@ -486,6 +486,18 @@
           it.vx += ((w.u || 0) * 0.35 - it.vx) * k; it.vz += ((w.v || 0) * 0.35 - it.vz) * k;
         } else { it.vx -= it.vx * k; it.vz -= it.vz * k; }
       }
+      /* THINGS ARE IN EACH OTHER'S WAY. They used to lie in one another, five
+         boards in a car. Two that touch move apart, and one that meets another
+         held at a corner is held too: that is how a jam grows. */
+      if (floats && ((i + frame) & 1)) for (let k = 0; k < items.length; k++) {
+        const o = items[k]; if (o === it || !o.obj || o.churn || o.body) continue;
+        const ex = it.x - o.x, ez = it.z - o.z, r = (c.size + o.cls.size) * 0.46, d2 = ex * ex + ez * ez;
+        if (d2 > r * r || d2 < 1e-4) continue;
+        const d = Math.sqrt(d2), w = o.cls.size / (c.size + o.cls.size), push = Math.min(0.06, (r - d) * 0.25) * w * 2;
+        const px = it.x + ex / d * push, pz = it.z + ez / d * push;
+        if (!blockedAt || !blockedAt(px, pz)) { it.x = px; it.z = pz; }
+        if (o.piled && o.vx * o.vx + o.vz * o.vz < 0.6) { it.vx *= 1 - Math.min(0.7, dt * 6); it.vz *= 1 - Math.min(0.7, dt * 6); if (!it.piled && it.vx * it.vx + it.vz * it.vz < 0.5) { it.piled = true; piled++; } }
+      }
       let sp = Math.hypot(it.vx, it.vz);
       // a piece goes with the water, never faster than a bore runs inland
       if (sp > MAX_SP) { it.vx *= MAX_SP / sp; it.vz *= MAX_SP / sp; sp = MAX_SP; }
@@ -497,8 +509,8 @@
           const lead = c.size * 0.55 / sp;
           const hx = blockedAt(it.x + it.vx * (dt + lead), it.z);
           const hz = blockedAt(it.x, it.z + it.vz * (dt + lead));
-          if (hx) { nx = it.x; it.vx *= -0.08; }
-          if (hz) { nz = it.z; it.vz *= -0.08; }
+          if (hx) { nx = it.x; it.vx *= -0.08; it.vz *= 1 - Math.min(0.8, dt * 5); }      // (pressed to the wall it scrapes along it and hangs)
+          if (hz) { nz = it.z; it.vz *= -0.08; it.vx *= 1 - Math.min(0.8, dt * 5); }
           if ((hx || hz) && !it.piled) { it.piled = true; piled++; }
         }
         const moved = Math.hypot(nx - it.x, nz - it.z);
@@ -689,19 +701,19 @@
         const flow = Number.isFinite(env.flow) ? env.flow : 0;
         envDx = dx; envDz = dz; envFlow = flow;
         lastStep = performance.now(); idleDone = false;
-        checkPhase = (checkPhase + 1) % 3;
+        checkPhase = (checkPhase + 1) % 3; frame++;
         for (let i = 0; i < items.length; i++) {
           const it = items[i], c = it.cls;
           if (!it.obj) continue;
           if (it.body) { if (it.hitCd > 0) it.hitCd -= dt; bodyStep(it, i); continue; }
           if (it.churn) {
             const F = env.front;
-            // it rides on water: over dry ground the front has not come to (a river's bank) it moves in to the middle, and where there is none it is let go
+            // it rides on water: before a beach it keeps behind the edge, by a river's bank it moves in to the middle, and where there is no water it is let go
             let dryUp = false;
-            if (F && flowAt) for (let q = 0; q < 5; q++) { churnPose(F, it.churn, _pose); const w = flowAt(_pose.x, _pose.z, _fl); dryUp = !(w && w.depth > 0.25); if (!dryUp) break; it.churn.l *= 0.6; }
+            if (F && flowAt) for (let q = 0; q < 6; q++) { churnPose(F, it.churn, _pose); const back = F.narrow ? 0 : q * 4; _pose.x -= F.dx * back; _pose.z -= F.dz * back; const w = flowAt(_pose.x, _pose.z, _fl); dryUp = !(w && w.depth > 0.25); if (!dryUp) break; if (F.narrow) it.churn.l *= 0.6; }
             if (F && !dryUp && !(Number.isFinite(F.land) && F.land >= it.churn.rel) && !(it.churn.posed && blockedAt && blockedAt(it.x + F.dx * 3, it.z + F.dz * 3))) {
               // RIDING THE TOE: pinned to the foot, surging, rolling hard
-              churnPose(F, it.churn, _pose);
+              if (!flowAt) churnPose(F, it.churn, _pose);
               it.x = _pose.x; it.z = _pose.z; it.churn.posed = true;
               const heave = Math.sin((CBZ.now || 0) * 0.007 + it.ph) * 0.35 * _pose.depthK;
               const gy = groundY(it.x, it.z), fw = flowAt ? flowAt(it.x, it.z, _fl) : null;

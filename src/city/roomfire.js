@@ -162,13 +162,14 @@
       const n = face === 0 ? [0, -1] : face === 1 ? [0, 1] : face === 2 ? [-1, 0] : [1, 0], x = face < 2 ? t : n[0] * hw, q = face < 2 ? n[1] * hd : t;
       out.push({ x: b.ox + x * c + q * s, z: b.oz - x * s + q * c, y: gy + a, w: w, h: z - a, nx: n[0] * c + n[1] * s, nz: -n[0] * s + n[1] * c, lx: x, lz: q });
     };
-    for (const o of b.openings || []) {
+    const U0 = b.group && b.group.userData && b.group.userData.bld || b;      // (a lot may hold a copy of its building's record)
+    for (const o of b.openings || U0.openings || []) {
       if (!o || o.t0 == null || o.y1 < y0 + 0.4 || o.y0 > y1 - 0.4) continue;
       const a = Math.max(o.y0, y0 + 0.05), z = Math.min(o.y1, y1 - 0.05), W = o.t1 - o.t0; if (W < 0.35 || z - a < 0.35) continue;
       const n = Math.max(1, Math.round(W / CELL)); for (let i = 0; i < n; i++) put(o.s, o.t0 + W * (i + 0.5) / n, W / n, a, z);
     }
     if (!out.length) {                                       // (no list of its openings: its panes, or a plain row of windows)
-      const P = (b.windows || []).filter(function (g) { return g && g.hw > 0 && g.y > gy + y0 && g.y < gy + y1; });
+      const P = (b.windows || U0.windows || []).filter(function (g) { return g && g.hw > 0 && g.y > gy + y0 && g.y < gy + y1; });
       if (P.length) { const by = new Map(); for (const g of P) { const flat = g.hd <= g.hw, nx = flat ? 0 : Math.sign(g.x - b.ox) || 1, nz = flat ? Math.sign(g.z - b.oz) || 1 : 0, k = (flat ? "z" + nz : "x" + nx) + Math.round((flat ? g.x : g.z) / CELL); if (!by.has(k)) by.set(k, { x: g.x, z: g.z, y: g.y - g.hh, w: Math.min(CELL, Math.max(g.hw, g.hd) * 2), h: g.hh * 2, nx: nx, nz: nz, lx: g.x - b.ox, lz: g.z - b.oz }); } by.forEach(function (q) { out.push(q); }); }
       else for (let face = 0; face < 4; face++) { const W = face < 2 ? hw * 2 : hd * 2, n = Math.max(1, Math.round(W / 3.4)); for (let i = 0; i < n; i++) put(face, -W / 2 + W * (i + 0.5) / n, 1.2, y0 + 0.95, y0 + 2.45); }
     }
@@ -197,7 +198,7 @@
 
   // the panes of an opening go with a crack and a fall of glass
   function crack(q, c) {
-    c.broke = true; const L = q.b.windows; if (!L || !CBZ.cityBreakPane) return; let n = 0;
+    c.broke = true; const g0 = q.b.group, L = q.b.windows || g0 && g0.userData && g0.userData.bld && g0.userData.bld.windows; if (!L || !CBZ.cityBreakPane) return; let n = 0;
     for (const g of L) { if (!g || g.shattered || Math.abs(g.y - c.y - c.h / 2) > c.h * 0.7 + 0.4 || Math.abs(g.x - c.x) > c.w * 0.62 + 0.35 || Math.abs(g.z - c.z) > c.w * 0.62 + 0.35) continue; if (n++ > 3) break; try { CBZ.cityBreakPane(g, { x: g.x, y: g.y, z: g.z, dx: c.nx, dz: c.nz, power: 0.45, mass: true, wave: true, bits: n > 1 }); } catch (e) {} }
   }
   let T = 0, dirty = false, turn = 0, spare = 0, lampAt = null, lampK = 0, lampNext = null;
