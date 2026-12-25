@@ -109,49 +109,41 @@
     mesh.quaternion.copy(_fhQ).multiply(_fhQ2);
   }
 
+  // one uneven round, its edge run out in tongues; `stops` from the middle to the edge
+  function lobes(g, seed, k, stops) {
+    g.save(); g.translate(128, 128);
+    for (let q = 0; q < 6; q++) {                                    // (a few coats, each a little smaller: the edge thins out)
+      const f = k * (1.06 - q * 0.035); g.beginPath();
+      for (let i = 0; i <= 96; i++) { const a = i / 96 * Math.PI * 2, r = f * (92 + Math.sin(a * 2 + seed) * 9 + Math.sin(a * 3 + 0.5 + seed * 2) * 8 + Math.sin(a * 7 + 2 + seed) * 5 + Math.sin(a * 13 + seed * 3) * 2.6 + Math.sin(a * 23 + seed) * 1.4); if (i) g.lineTo(Math.cos(a) * r, Math.sin(a) * r); else g.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
+      g.closePath(); const gr = g.createRadialGradient(0, 0, 6, 0, 0, 118 * k); for (const s of stops) gr.addColorStop(s[0], s[1]); g.globalAlpha = q === 5 ? 1 : 0.3; g.fillStyle = gr; g.fill();
+    }
+    g.restore();
+  }
+  // the sheen: a narrow broken band near the edge, straw, magenta, blue outwards
+  function film(g, seed, a) {
+    g.save(); g.translate(128, 128); g.globalCompositeOperation = "source-atop"; g.lineCap = "round";
+    [["200,170,90", 0.80], ["170,80,140", 0.85], ["70,110,190", 0.90], ["80,160,140", 0.945]].forEach((q, n) => { for (let i = 0; i < 4; i++) { const t = seed + n * 0.35 + i * 1.62; g.beginPath(); for (let k = 0; k <= 14; k++) { const b = t + k / 14 * (0.7 + 0.25 * Math.sin(i * 3 + n)), r = 92 * q[1] + Math.sin(b * 5 + seed) * 6; if (k) g.lineTo(Math.cos(b) * r, Math.sin(b) * r); else g.moveTo(Math.cos(b) * r, Math.sin(b) * r); } g.strokeStyle = "rgba(" + q[0] + "," + a + ")"; g.lineWidth = 5; g.stroke(); } });
+    g.restore();
+  }
+  let _petrolMat = null;
+  // PETROL IS NEARLY INVISIBLE: the road under it is wet and darker, and only its edge has a breath of colour
+  function petrolMat() {
+    if (_petrolMat) return _petrolMat;
+    const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d", { willReadFrequently: true });
+    lobes(g, 1.7, 1.0, [[0.0, "rgba(14, 14, 15, 0.34)"], [0.7, "rgba(16, 16, 17, 0.30)"], [0.9, "rgba(20, 20, 21, 0.18)"], [1.0, "rgba(24, 24, 24, 0.0)"]]); film(g, 1.7, 0.09);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+    _petrolMat = new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.16, metalness: 0, envMapIntensity: 0.35, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); _petrolMat._shared = true; _petrolMat.name = "petrol-film";
+    return _petrolMat;
+  }
   function makeOilTex() {
     if (_oilTex) return _oilTex;
     const c = document.createElement("canvas"); c.width = 256; c.height = 256;
     const g = c.getContext("2d", { willReadFrequently: true });
     g.clearRect(0, 0, 256, 256);
-    // Organic irregular puddle silhouette built from overlapping soft blobs
-    g.save();
-    g.translate(128, 128);
-    g.beginPath();
-    for (let i = 0; i <= 40; i++) {
-      const a = (i / 40) * Math.PI * 2;
-      const rad = 88 + Math.sin(a * 3 + 0.5) * 14 + Math.cos(a * 5 - 1.1) * 9 + Math.sin(a * 7 + 2.0) * 6;
-      const px = Math.cos(a) * rad, py = Math.sin(a) * rad;
-      if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
-    }
-    g.closePath();
-    const grad = g.createRadialGradient(-14, -10, 8, 0, 0, 114);
-    grad.addColorStop(0.0, "rgba(6, 5, 8, 0.98)");
-    grad.addColorStop(0.45, "rgba(12, 11, 16, 0.95)");
-    grad.addColorStop(0.76, "rgba(16, 15, 20, 0.86)");
-    grad.addColorStop(0.92, "rgba(24, 22, 26, 0.42)");
-    grad.addColorStop(1.0, "rgba(20, 18, 15, 0.0)");
-    g.fillStyle = grad;
-    g.fill();
-    // Crisp iridescent petrol-rainbow sheen + wet specular sky reflection so spilled oil glistens on dark asphalt
-    const sheen = g.createLinearGradient(-85, -65, 85, 65);
-    sheen.addColorStop(0.0, "rgba(40, 130, 185, 0.05)");
-    sheen.addColorStop(0.28, "rgba(75, 205, 235, 0.44)");
-    sheen.addColorStop(0.48, "rgba(185, 95, 225, 0.38)");
-    sheen.addColorStop(0.68, "rgba(225, 195, 78, 0.34)");
-    sheen.addColorStop(0.86, "rgba(85, 195, 145, 0.28)");
-    sheen.addColorStop(1.0, "rgba(40, 110, 150, 0.0)");
-    g.globalCompositeOperation = "source-atop";
-    g.fillStyle = sheen;
-    g.fillRect(-124, -124, 248, 248);
-    // Specular wet highlight crescent
-    const spec = g.createRadialGradient(-34, -28, 4, -26, -22, 62);
-    spec.addColorStop(0.0, "rgba(220, 238, 255, 0.34)");
-    spec.addColorStop(0.5, "rgba(165, 205, 235, 0.12)");
-    spec.addColorStop(1.0, "rgba(165, 205, 235, 0.0)");
-    g.fillStyle = spec;
-    g.fillRect(-124, -124, 248, 248);
-    g.restore();
+    // OIL IS BLACK-BROWN AND THICK: an uneven pool with a wet, thinner rim. The colours people paint into it are
+    // a film a thousandth of a millimetre deep, seen only where it runs out to nothing on a wet road.
+    lobes(g, 0, 1.0, [[0.0, "rgba(9, 7, 5, 0.97)"], [0.62, "rgba(12, 9, 7, 0.94)"], [0.84, "rgba(20, 15, 11, 0.72)"], [1.0, "rgba(26, 21, 16, 0.0)"]]);
+    film(g, 0, 0.10);
     _oilTex = new THREE.CanvasTexture(c);
     _oilTex.colorSpace = THREE.SRGBColorSpace;
     return _oilTex;
@@ -263,7 +255,7 @@
 
       _oilMat = new THREE.MeshStandardMaterial({
         map: makeOilTex(), transparent: true, opacity: 0.94,
-        roughness: 0.09, metalness: 0.42, depthWrite: false,
+        roughness: 0.2, metalness: 0, envMapIntensity: 0.55, depthWrite: false,
         polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
       });
       _streamMat = new THREE.MeshStandardMaterial({
@@ -286,7 +278,7 @@
      (core/fxwarm.js, the declared warm sets). */
   (CBZ.warmSets || (CBZ.warmSets = [])).push({ id: "fuel-spill", order: 45,
     ready: function () { return !!(CBZ.game && CBZ.game.mode === "city" && CBZ.warmStandIn); },
-    make: function () { ensureShared(); return [CBZ.warmStandIn(_oilMat, "nu"), CBZ.warmStandIn(_scorchMat, "nu")]; } });
+    make: function () { ensureShared(); return [CBZ.warmStandIn(_oilMat, "nu"), CBZ.warmStandIn(petrolMat(), "nu"), CBZ.warmStandIn(_scorchMat, "nu")]; } });
 
   function fxParent() {
     return (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
@@ -1328,6 +1320,7 @@
     detonateTank: detonateTank,
     clearFx: clearFx,
     puddles: puddles,
+    petrolMat: petrolMat,
     step: tick,
   };
 })();

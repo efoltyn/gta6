@@ -18,7 +18,7 @@
 (function () {
   "use strict";
   const CBZ = window.CBZ, THREE = window.THREE; if (!CBZ || !THREE) return;
-  const list = [], STEP = 0.2, NEAR2 = 90 * 90; let fuelMat = null;
+  const list = [], STEP = 0.2, NEAR2 = 90 * 90;
   const hash = (a, b) => { const s = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return s - Math.floor(s); };
   const near = (p, r2) => { const c = CBZ.camera && CBZ.camera.position; if (!c) return false; const x = p.x - c.x, z = p.z - c.z; return x * x + z * z < r2; };
   const kind = (c) => (CBZ.engineBay && CBZ.engineBay.kindOf ? CBZ.engineBay.kindOf(c) : null);
@@ -43,7 +43,7 @@
     const p = FH.spawnOilPuddle(wx, wz, { y: car.pos.y, radius: v > 2 ? r * 0.55 : r, startR: 0.16, car: car, byPlayer: !!car._burnByPlayer });
     if (p && p.slick == null) {
       p.slick = what;
-      if (what === "fuel" && p.mesh) { if (!fuelMat) { fuelMat = p.mesh.material.clone(); fuelMat.opacity = 0.42; fuelMat.color.setHex(0x9aa0a8); fuelMat._shared = true; } p.mesh.material = fuelMat; }   // petrol is thin and clear; oil is not
+      if (what === "fuel" && p.mesh && FH.petrolMat) p.mesh.material = FH.petrolMat();   // petrol is thin and clear; oil is not
     }
     return p;
   }

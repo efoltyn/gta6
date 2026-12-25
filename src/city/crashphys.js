@@ -74,8 +74,8 @@
   /* ---- 2. THE CONTACT ------------------------------------------------------
      A and B: { m, I, x, z, vx, vz, w }. B null = something that does not move.
      (nx, nz) points from A to B, (px, pz) is where they touch. Bounce falls
-     from a third at walking pace to almost nothing at speed: bumpers spring,
-     crushed steel does not. Friction is metal on metal. Fills out:
+     from a third at walking pace to a tenth at speed: bumpers spring, crushed
+     steel gives a little back. Friction is metal on metal. Fills out:
        vn      closing speed at the point (<= 0: they are already parting)
        ax az aw  bx bz bw   velocities after
        dvA dvB   change of each car's speed (what the people in it feel)
@@ -84,7 +84,7 @@
      sideways under its middle, along its own axis (A.ux, A.uz): a kerb stops the
      wheels, not the car.
      Nothing is written on A or B: the caller hands the change over in time. */
-  const bounce = (vn) => 0.04 + 0.28 * Math.exp(-vn / 3.2);
+  const bounce = (vn) => 0.10 + 0.22 * Math.exp(-vn / 3.2);
   function contact(A, B, nx, nz, px, pz, mu, out) {
     out = out || {};
     const rax = px - A.x, raz = pz - A.z, rbx = B ? px - B.x : 0, rbz = B ? pz - B.z : 0;
@@ -314,7 +314,7 @@
       P.toe[i] = clamp(P.toe[i] + s * e * Math.min(0.2, (D - 0.05) * 0.8), -0.32, 0.32);
       P.cam[i] = Math.min(0.6, P.cam[i] + D * 1.1);
       if (D > 0.17 && !(P.flats & bit)) { P.flats |= bit; say("flat", i); }
-      P.rub[i] = clamp(P.rub[i] + (D - 0.19) * 3.5, 0, 1);
+      P.rub[i] = clamp(P.rub[i] + (D - 0.17) * 5, 0, 1);                                     // (a third of a metre in, the arch holds the tyre fast)
       // a strut takes a shove along the car; hit square on the rim it does not
       const square = h.side ? D > 0.2 && ebs > 9 : Math.abs(h.p.x) > c.W * 0.2 && h.half < c.W * 0.36 && D > 0.27 && ebs > 10;
       if (D > 0.40 || square) { P.gone |= bit; P.rub[i] = 0; say("wheel", i); }
