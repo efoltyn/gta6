@@ -1281,6 +1281,10 @@
     // WOUNDED — predators charge, prey bolts. (A TAMED animal never turns on
     // its owner: it just takes the hit — shooting your own pet is on you.)
     if (a.tamed) return { head: !!(hit && hit.head), down: false, dmg: dmg };
+    if (CBZ.animalFight && !a.snake && !a.species.aquatic) {                        // (teeth of another animal; anything else ends what those two had)
+      if (w && w.by && w.by.animal && CBZ.animalFight.hurt(a, w.by, dmg)) { if (a._prey !== w.by) releasePrey(a); a._feedT = 0; a._feedOn = null; return { head: !!(hit && hit.head), down: false, dmg: dmg }; }
+      if (a._af) CBZ.animalFight.release(a);
+    }
     a.alarm = 8;
     // WHO HURT IT decides which way it runs. Before the food chain the only
     // possible answer was "the player", so the flee heading was hard-coded away
@@ -1985,14 +1989,14 @@
     if (!force && !defendsSpecies(a.species)) return false;
     // A pet intercepting a hunter gets its attention even inside the
     // player's scent radius. The same defence timer releases the target.
-    if (!huntsSpecies(a.species) || threat?.tamed) {
+    if (!predSpecies(a.species) || threat?.tamed) {
       // WHO IT IS FIGHTING, sanitised to something the hunt can actually
       // target. A car, a blast or an unknown `by` resolves to the player;
       // another ANIMAL is kept, which is what lets a cornered deer kick the
       // wolf that has it instead of the man watching from the ridge (huntTick's
       // ordinary target rule prefers the player inside sense range, and for a
       // defender that rule is exactly backwards).
-      a._defendOn = (threat && threat.animal && threat.pos && !threat.dead) ? threat : (CBZ.player || null);
+      a._defendOn = CBZ.player || null;
       a._defendT = Math.max(a._defendT || 0, secs);
       a._defendKind = kind;
     }
@@ -2153,6 +2157,7 @@
     // "does this thing hunt you", and an animal on licence is simply borrowing
     // the same brain for as long as it is angry.
     if (FIGHT() && (a._defendT || 0) > 0) return true;
+    if (!predSpecies(sp)) return false;                    // (a bison does not stalk a man across a meadow: he has to come too near, crowdCheck, or hurt it)
     if (CBZ.predatorIs) { try { return !!CBZ.predatorIs(a); } catch (e) { return false; } }
     return (sp.danger || 0) >= 0.5 || !!sp.venom || !!sp.constrictor;
   }
@@ -2402,7 +2407,8 @@
     // MASS IS THE INDIVIDUAL'S. A runt wolf genuinely cannot take the biggest
     // elk in the herd, and the monster can — which is the food chain reading
     // the same sizes the player can see.
-    if (SZ(a) > SZ(hunter) * PREY_MASS_MAX) return false;
+    // (a pack takes on what one of them would not: three wolves and a moose)
+    if (SZ(a) > SZ(hunter) * PREY_MASS_MAX * (1 + 0.35 * Math.max(0, Math.min(5, (hunter.herd ? hunter.herd.n || 1 : 1) - 1)))) return false;
     if ((sp.danger || 0) >= (hsp.danger || 0)) return false;
     return true;
   }
@@ -2509,20 +2515,8 @@
           ? function (h, wantH, speed, dt) { return slither(h, wantH, speed, dt); }
           : function (h, wantH, speed, dt) { return landWalk(h, wantH, speed, dt); },
         onHit: function (d) {
-          // the DEFENCE target wins when one is live: this same bundle serves a
-          // wolf hunting a deer and a deer kicking that wolf, and the two must
-          // never write each other's damage.
-          const v = (((a._defendT || 0) > 0 && a._defendOn && a._defendOn.animal) ? a._defendOn : null) || a._prey;
-          if (!v || v.dead) return;
-          if (v.animal) {
-            // EVERY animal wound goes through the ONE bus, so a predator's bite
-            // gets the flinch, the gore, the carcass and the pelt for free — and
-            // so a lethal one produces a REAL corpse instead of a frozen prop.
-            if (CBZ.cityWildlifeHit) {
-              try { CBZ.cityWildlifeHit(v, { head: false, point: null, from: a.pos }, { damage: d, by: a, cause: preyCause(a) }); } catch (e) {}
-            }
-            return;
-          }
+          const v = a._prey;
+          if (!v || v.dead || v.animal) return;                       // (animals: city/animal_fight.js)
           // A PERSON. There is no shared ped damage bus in this codebase (the
           // census counts 52 raw `.hp -=` sites and this makes 53); dogs.js's
           // dogBite is the established shape for an animal hurting somebody, so
@@ -2890,21 +2884,11 @@
     const hdrv = DRIVE(a);
     let dpl = Infinity;
     if (P && player && !player.dead) dpl = Math.hypot(grp.position.x - P.x, grp.position.z - P.z);
-    // A DEFENDER FIGHTS WHAT HURT IT. The player-outranks-everything rule below
-    // is right for a hunter choosing a meal and exactly wrong for an animal
-    // answering an injury: a deer being eaten by a wolf, with the player fifty
-    // metres away on a ridge, would otherwise turn round and kick at the man.
-    const dv = ((a._defendT || 0) > 0 && a._defendOn && !a._defendOn.dead &&
-                a._defendOn !== player && a._defendOn.animal) ? a._defendOn : null;
-    if (dv) {
-      // NO `|| o0` FALLBACK HERE, and that is deliberate. o0's onHit is
-      // animalStrikePlayer — hand it an animal target and a deer kicking a wolf
-      // would land on the PLAYER's health bar from across the meadow. If the
-      // prey bundle is unavailable the guard below refuses the whole hunt,
-      // which is the only safe answer. (Both bundles come from the same
-      // predatorKit call, so in practice they are null together.)
-      target = dv; preyMode = true; o = preyOpts(a);
-    } else if (dpl >= senseR * 1.6 || (!a.species.aquatic && a._prey && dpl > 12 && !a._prey.dead)) {
+    // (a man far off is no reason to leave a deer that is nearer: whatever is nearer while it has not begun with him)
+    if (dpl < senseR * 1.6 && dpl > 14 && !a._prey && !a.species.aquatic && !a._seizing && CHAIN() && predSpecies(a.species) && !(a._defendT > 0) && (!a._huntSt || a._huntSt === "cruise" || a._huntSt === "disengage" || a._huntSt === "scent")) {
+      const q = pickPrey(a, senseR, dt); if (q && (!q.pos || Math.hypot(q.pos.x - grp.position.x, q.pos.z - grp.position.z) > dpl * 0.8)) releasePrey(a);
+    }
+    if (dpl >= senseR * 1.6 || (!a.species.aquatic && a._prey && dpl > 12 && !a._prey.dead)) {
       // a claim on prey is not forever. Drop it the moment the quarry is gone,
       // protected, or simply too far to be worth walking to — otherwise the
       // FIRST animal a predator ever noticed becomes the only one it will ever
@@ -2927,6 +2911,10 @@
       // not shopping) or for a defender working off a wound licence.
       if (CHAIN() && !a._seizing && predSpecies(a.species) && !(a._defendT > 0) &&
           (!st0 || st0 === "cruise" || st0 === "disengage")) pickPrey(a, senseR, dt);
+      if (a._prey && a._prey.animal && !a._prey.dead) {                       // (an animal: not this machine's business)
+        if (CBZ.animalFight && CBZ.animalFight.engage(a, a._prey, "prey") && CBZ.animalFight.step(a, dt)) { a._huntSt = "cruise"; gaitAnimate(a, dt); return true; }
+        releasePrey(a);
+      }
       if (a._prey && !a._prey.dead) { target = a._prey; preyMode = true; o = preyOpts(a); }
       else if (dpl === Infinity) { releasePrey(a); a._huntSt = "cruise"; return false; }
     } else if (a._prey && !a._seizing) releasePrey(a);   // you walked in: the deer can wait
@@ -3172,7 +3160,9 @@
   const PT = { pos: null, group: { position: null }, dead: false, hp: 1e9 };
 
   function landLive(a, dt, P) {
-    const sp = a.species, grp = a.group, cls = classify(sp);
+    const sp = a.species, grp = a.group, cls = classify(sp), AF = CBZ.animalFight;
+    // ANOTHER ANIMAL HAS ITS MIND: city/animal_fight.js moves it and says how it looks
+    if (a._af && AF) { const was = a._af.act; if (AF.step(a, dt)) { a._flinchT = 0; if (a.alarm > 0) a.alarm -= dt; const S = a._af; if (S && S.role === "hunt" && S.act !== was && S.act === "run") alarmFromPredator(a, 4.5); gaitAnimate(a, dt); return; } }
     // hit recoil owns the transform while it lasts; the state resumes after.
     if ((a._flinchT || 0) > 0) { if (CBZ.creatureAnimateFlinch) CBZ.creatureAnimateFlinch(a, dt); gaitAnimate(a, dt); return; }
     if (a.alarm > 0) a.alarm -= dt;
@@ -3208,7 +3198,7 @@
       // desyncs its FSM (the driver would keep cruising while markers.js lit
       // the HUD). The panic still reaches it as alarm, and its own sense radius
       // decides what to do about you. Herd PREY stampedes exactly as before.
-      if (danger >= 0.5) { if (!shared) a.state = "charge"; }
+      if (danger >= 0.5 && predSpecies(sp)) { if (!shared) a.state = "charge"; }
       else { a.state = "flee"; a.stateT = cls.fleeT; a.heading = hr.heading; }   // flee WITH the herd
     }
 
@@ -3237,7 +3227,7 @@
       if (danger < 0.5 && !shared && nearP < spookR * spookR) {
         a.state = "flee"; a.stateT = cls.fleeT; a.alarm = Math.max(a.alarm, 4);
         a.heading = Math.atan2(dpz, dpx);                       // away from you
-      } else if (danger >= 0.5 && !shared) {
+      } else if (danger >= 0.5 && !shared && predSpecies(sp)) {
         const trig = (sp._stalk && sp._stalk.trig) || cls.stalk;
         if (nearP < sq(cls.aggro || 16)) { a.state = "charge"; a.alarm = 6; }
         else if (trig && nearP < sq(trig) && grp.visible !== false) { a.state = "stalk"; }
@@ -3457,6 +3447,7 @@
       const dx = a.pos.x - x, dz = a.pos.z - z, d2 = dx * dx + dz * dz;
       if (d2 > hearR * hearR) continue;
       a._hearT = 2.5; a._hearX = x; a._hearZ = z;                 // its head and ears go to it
+      if (a._af && CBZ.animalFight) CBZ.animalFight.release(a);
       if (a.snake) { a.alarm = Math.max(a.alarm, 3); continue; }   // snakes coil, they don't run
       // never interrupt/downgrade a committed animal — just keep it hot.
       if (a.state === "flee" || a.state === "charge" || a.state === "stalk" || (a._flinchT || 0) > 0) {
@@ -4310,6 +4301,7 @@
     const dtFrame = dt, wlPool = !!(CBZ.phonePool && CBZ.phonePool());
     const P = CBZ.player && CBZ.player.pos;
     const waterTime = ((typeof performance !== "undefined" ? performance.now() : Date.now()) * 0.001) % 3600;
+    if (CBZ.animalFight) CBZ.animalFight.look(dt);                     // (who minds whom, city/animal_fight.js)
     mmFrame++;                     // sea motion: one threat gather per frame
     venomTick(dt);                 // poison keeps draining after a venomous bite
     herdT += dt; if (!far3 || mmFrame % 3 === 0) { updateHerds(Math.min(0.5, herdT)); herdT = 0; }               // live centroid + mean heading + herd alarm
