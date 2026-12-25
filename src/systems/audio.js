@@ -552,7 +552,7 @@
   let master = null, mouthpiece = null, soundIs = true;
   let sfxBus = null;
   let loopBus = null;
-  let pressureFilter = null;
+  let pressureFilter = null, airFilter = null, airLast = 22000;
   let pressureGain = null;
   let uwFilter = null;
   const buffers = new Map();
@@ -699,7 +699,9 @@
     // loops, i.e. the ambience), opened wide in air. CBZ.audioUnderwater.
     uwFilter = ctx.createBiquadFilter();
     uwFilter.type = "lowpass"; uwFilter.frequency.value = 22000; uwFilter.Q.value = 0.5;
-    pressureFilter.connect(pressureGain); pressureGain.connect(uwFilter); uwFilter.connect(master);
+    pressureFilter.connect(pressureGain); pressureGain.connect(uwFilter);
+    // thick smoke, a street full of dust: the far sounds go first (CBZ.audioMuffle)
+    airFilter = ctx.createBiquadFilter(); airFilter.type = "lowpass"; airFilter.frequency.value = 22000; airFilter.Q.value = 0.3; uwFilter.connect(airFilter); airFilter.connect(master);
     sfxBus = ctx.createGain(); sfxBus.gain.value = 0.84; sfxBus.connect(pressureFilter);
     loopBus = ctx.createGain(); loopBus.gain.value = 0.72; loopBus.connect(pressureFilter);
     warmAudioCache();
@@ -1726,6 +1728,27 @@
     if (Math.abs(f - uwLast) < Math.max(4, uwLast * 0.01)) return;
     uwLast = f;
     try { uwFilter.frequency.setTargetAtTime(f, ctx.currentTime, 0.06); } catch (e) {}
+  };
+
+  CBZ.audioMuffle = function (k) {
+    if (!ctx || !airFilter) return; const f = k > 0.02 ? 22000 * Math.pow(1500 / 22000, Math.min(1, k)) : 22000; if (Math.abs(f - airLast) < airLast * 0.03) return; airLast = f;
+    try { airFilter.frequency.setTargetAtTime(f, ctx.currentTime, 0.4); } catch (e) {}
+  };
+  /* ---- A COUGH: air held back and let go two to four times, the throat rasping in it, each shorter than the last.
+     k how bad (0..1), high a woman's or a child's, dist metres from the ear. ---- */
+  CBZ.cough = function (k, high, dist) {
+    if (!ctx || !sfxBus || ctx.state !== "running") return false; const far = dist > 0 ? 1 / (1 + dist * dist * 0.02) : 1; if (far < 0.05) return false;
+    const n = 2 + Math.round(2 * k * Math.random() + k * 0.6); let t = ctx.currentTime + 0.01;
+    try {
+      for (let i = 0; i < n; i++) {
+        const d = (0.17 - 0.02 * i) * (0.85 + 0.3 * Math.random()), v = (0.10 + 0.10 * k) * (1 - 0.16 * i) * far, s = nsrc(t, d + 0.08), b = ctx.createBiquadFilter(), b2 = ctx.createBiquadFilter(), g = ctx.createGain(), o = ctx.createOscillator(), og = ctx.createGain(), f0 = (high ? 235 : 128) * (0.9 + 0.2 * Math.random());
+        b.type = "bandpass"; b.Q.value = 1.1; b.frequency.setValueAtTime(high ? 1500 : 1050, t); b.frequency.exponentialRampToValueAtTime(high ? 850 : 560, t + d); b2.type = "highpass"; b2.frequency.value = 260;
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v * 2.2, t + 0.012); g.gain.exponentialRampToValueAtTime(v * 0.5, t + d * 0.55); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.05);
+        o.type = "sawtooth"; o.frequency.setValueAtTime(f0 * 1.25, t); o.frequency.exponentialRampToValueAtTime(f0 * 0.75, t + d); og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(v * 0.5, t + 0.02); og.gain.exponentialRampToValueAtTime(0.0001, t + d);
+        s.connect(b); b.connect(b2); b2.connect(g); o.connect(og); og.connect(b); g.connect(sfxBus); o.start(t); o.stop(t + d + 0.05); t += d + 0.09 + 0.07 * Math.random();
+      }
+    } catch (e) { return false; }
+    return true;
   };
 
   /* ---- THE TORRENT: what fast flood water sounds like from inside it ------

@@ -132,7 +132,7 @@
     return b;
   }
   const COLOURS = { white: [0.88, 0.88, 0.87], red: [0.60, 0.075, 0.055], yellow: [0.80, 0.58, 0.05], green: [0.10, 0.42, 0.12], violet: [0.32, 0.10, 0.48], blue: [0.07, 0.17, 0.52], orange: [0.80, 0.26, 0.03] };
-  const bank = (o) => bankOf(Object.assign({ ttl: 72 }, o), 1.9, o.R || 6.2, 2.7, 4.2, Array.isArray(o.color) ? o.color : COLOURS[o.color] || COLOURS.white, 1.25, "smoke");
+  const bank = (o) => bankOf(Object.assign({ ttl: 72 }, o), 1.9, o.R || 6.2, 2.7, 4.2, Array.isArray(o.color) ? o.color : COLOURS[o.color] || COLOURS.white, 1.25, "screen");
   const gas = (o) => bankOf(Object.assign({ ttl: 20 }, o), 0.62, (o.r || 6.5) * 1.05, 2.5, 3.6, [0.80, 0.79, 0.71], 1.15, "gas");
 
   // ------------------------------------------------------------------ a room that fills
@@ -261,7 +261,7 @@
   const _b = { k: 0, kind: "" };
   function breath(x, y, z) {
     _b.k = 0; _b.kind = ""; if (!A.list.length) return _b; _b.k = A.thick(x, y, z); if (_b.k < 0.02) return _b; let m = 0; _b.kind = "smoke";
-    for (const b of LIVE) { const r = b.r, d = Math.hypot((x - r.x) / r.hx, (y - r.y) / r.hy, (z - r.z) / r.hz); if (d < 1 && r.k > m) { m = r.k; _b.kind = b.kind; } } return _b;
+    for (const b of LIVE) { const r = b.r, d = Math.hypot((x - r.x) / r.hx, (y - r.y) / r.hy, (z - r.z) / r.hz); if (d < 1 && r.k > m) { m = r.k; _b.kind = b.kind; } } if (_b.kind === "smoke" && ASH && ASH.k > m) _b.kind = "ash"; return _b;
   }
   CBZ.smokeBodies = { blast: blast, fall: fall, gas: gas, bank: bank, ash: ash, clearAll: clearAll, breath: breath, step: step, COLOURS: COLOURS, live: LIVE, rooms: ROOMS, stats: () => ({ live: LIVE.map((b) => b.kind + " " + b.r.k.toFixed(2)), rooms: ROOMS.size, reek: REEK.length, ms: +ms.toFixed(3) }) };
   if (CBZ.onAlways) CBZ.onAlways(94.7, function (dt) { if (!CBZ.game || CBZ.game.state !== "playing") { if (LIVE.length && CBZ.game && CBZ.game.state === "menu") clearAll(); return; } step(dt); });

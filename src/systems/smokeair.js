@@ -248,15 +248,13 @@ void cbzSmokeIn( inout vec4 c, vec3 v ) {
   }
   function thick(x, y, z) { let k = 0; for (let i = 0; i < LIST.length; i++) if (LIST[i].k > 1e-4) k += density(LIST[i], x, y, z); return k; }
   function clear(ax, ay, az, bx, by, bz) {
-    if (!LIST.length) return 1;
-    let od = 0; const D = Math.hypot(bx - ax, by - ay, bz - az);
-    for (let i = 0; i < LIST.length; i++) {
-      const v = LIST[i]; if (v.k < 1e-3) continue; const R = Math.hypot(v.hx, v.hy, v.hz);
-      let t = D > 1e-3 ? ((v.x - ax) * (bx - ax) + (v.y - ay) * (by - ay) + (v.z - az) * (bz - az)) / (D * D) : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
-      const px = ax + (bx - ax) * t - v.x, py = ay + (by - ay) * t - v.y, pz = az + (bz - az) * t - v.z; if (px * px + py * py + pz * pz > R * R) continue;
-      const half = Math.min(0.5, R / Math.max(D, 1e-3)), a = Math.max(0, t - half), b = Math.min(1, t + half), n = 8; let s = 0;
-      for (let j = 0; j < n; j++) { const u = a + (b - a) * (j + 0.5) / n; s += density(v, ax + (bx - ax) * u, ay + (by - ay) * u, az + (bz - az) * u); }
-      od += s / n * (b - a) * D; if (od > 6) return 0;
+    const N = LIST.length; if (!N) return 1; const ux = bx - ax, uy = by - ay, uz = bz - az, D2 = ux * ux + uy * uy + uz * uz, D = Math.sqrt(D2); let od = 0;
+    for (let i = 0; i < N; i++) {
+      const v = LIST[i]; if (v.k * D < 0.05) continue; const R2 = v.hx * v.hx + v.hy * v.hy + v.hz * v.hz; let t = D2 > 1e-6 ? ((v.x - ax) * ux + (v.y - ay) * uy + (v.z - az) * uz) / D2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const px = ax + ux * t - v.x, py = ay + uy * t - v.y, pz = az + uz * t - v.z; if (px * px + py * py + pz * pz > R2) continue;
+      const half = Math.sqrt(R2) / (D + 1e-3), a = t - half > 0 ? t - half : 0, b = t + half < 1 ? t + half : 1, n = 5; let s = 0;
+      for (let j = 0; j < n; j++) { const u = a + (b - a) * (j + 0.5) / n; s += density(v, ax + ux * u, ay + uy * u, az + uz * u); }
+      od += s / n * (b - a) * D; if (od > 5) return 0;
     }
     return Math.exp(-od);
   }
