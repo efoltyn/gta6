@@ -6187,8 +6187,14 @@
   }
   // emit one smoke / flame / tyre puff. type: "smoke" | "fire" | "tire"
   function spawnVPart(x, y, z, type) {
+    const fire = type === "fire", GP = CBZ.gpuParticles;
+    // (a burning motor has the flames every other fire has, systems/gpufx.js: tongues out of the gaps of the hood, soot off their tips)
+    if (type !== "tire" && GP && (GP.on || GP.gl)) {
+      if (fire) { for (let i = 0; i < 2; i++) { const h = 0.45 + Math.random() * 0.55; GP.emit("fire", { x: x + (Math.random() - 0.5) * 0.35, y: y + h * 0.1, z: z + (Math.random() - 0.5) * 0.35, vy: 0.5 + h, vr: 0.25, buoy: 1.4 + h, drag: 1.6, life: 0.34 + h * 0.26, size: h * 0.42, grow: h * 0.5, temp: 0.85 }); } }
+      else GP.emit("smoke", { x: x, y: y + 0.1, z: z, vy: 0.9, vr: 0.3, life: 2.4 + Math.random(), size: 0.32, grow: 2.1, tone: 0.72, op: 0.36, buoy: 1.9, drag: 0.8 });
+      return;
+    }
     if (_vparts.length > 140) return;             // hard cap — never flood the GPU
-    const fire = type === "fire";
     const p = getVPart(type);
     p.position.set(x, y, z);
     const base = type === "tire" ? 0.5 : (fire ? 0.45 : 0.85);
@@ -9133,6 +9139,25 @@
   function carMoving(c) {
     return !!(c.player || (c._crash && c._crash.on) || (c.ai && c.road) || c.wreckT > 0 || c._runaway || c.npcDriver || c.v || c.vx || c.vz);
   }
+  /* HALF A SECOND BEFORE: whoever is fast, near the eye and on his way into another car. His metal is opened and
+     copied now, a panel a frame (crashdeform.js brace), so that it folds in the frame it is touched. */
+  let foreN = 0;
+  function foresee(cars, n) {
+    const B = CBZ.carDents && CBZ.carDents.brace; if (!B) return; foreN++; let work = 0;
+    for (let i = 0; i < n && work < 2; i++) {
+      const a = cars[i]; if (!_rcAct[i] || (a.v || 0) < 6 && !a.player || !a.pos || !nearCam2(a.pos.x, a.pos.z, 45)) continue;
+      const va = carVel(a), ax = va.x, az = va.z, v = Math.hypot(ax, az); if (v < 6) continue;
+      if (a._foe && a._foeT > foreN && a._foe.group) { if (B(a, a._foeE) || B(a._foe, a._foeF)) work++; continue; }
+      if ((foreN + i) % 3) continue; a._foe = null;
+      for (let j = 0; j < n; j++) {
+        const b = cars[j]; if (b === a || !b || !b.pos || !b.group) continue; const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = Math.hypot(dx, dz); if (d > 26 || d < 0.1 || Math.abs((b.pos.y || 0) - (a.pos.y || 0)) > 2.5) continue;
+        const vb = carVel(b), rx = ax - vb.x, rz = az - vb.z, r2 = rx * rx + rz * rz, tt = (dx * rx + dz * rz) / Math.max(1e-6, r2); if (r2 < 30 || tt <= 0 || tt - 4 / Math.sqrt(r2) > 0.6) continue;
+        const side = (c, x, z) => { const s = Math.sin(c.heading || 0), k = Math.cos(c.heading || 0); return x * s + z * k >= 0 ? 1 : -1; }, L = (vehicleDims(b).length || 4.6) / 2, k = Math.abs(rx * Math.cos(b.heading || 0) - rz * Math.sin(b.heading || 0)) / Math.sqrt(r2);
+        if (Math.hypot(dx - rx * tt, dz - rz * tt) > 1.9 + (L - 1) * k) continue;
+        a._foe = b; a._foeT = foreN + 50; a._foeE = side(a, dx, dz); a._foeF = side(b, -dx, -dz); break;
+      }
+    }
+  }
   const _rcAct = [];
   /* A CORNER CAUGHT. Two cars that meet head-on with a hand's breadth of overlap are, half a metre into
      each other a frame later, closer to being side by side: the box test pushed them apart sideways and
@@ -9195,6 +9220,7 @@
     if (!movers) {
       return;
     }
+    foresee(cars, n);
     for (let i = 0; i < n; i++) {
       const a = cars[i]; if (!solidCar(a) || a._heldBy) continue;
       const gx = Math.floor(a.pos.x / CAR_GRID_CELL) | 0, gz = Math.floor(a.pos.z / CAR_GRID_CELL) | 0;

@@ -1365,7 +1365,7 @@
         [[0.86, 0.3, 9], [0.92, 2.2, 6], [0.98, 4.4, 7], [1.04, 5.3, 4]].forEach((q) => { x.beginPath(); x.arc(S / 2 + Math.cos(q[1]) * 104 * q[0], S / 2 + Math.sin(q[1]) * 104 * q[0], q[2], 0, 6.3); x.fillStyle = "rgba(16,46,14,0.30)"; x.fill(); });
         const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
         poolGeo = new THREE.PlaneGeometry(2, 2); poolGeo.rotateX(-Math.PI / 2); poolGeo._shared = true;
-        poolMat = new THREE.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, roughness: 0.06, metalness: 0, envMap: CBZ.ENV || null, envMapIntensity: 0.55, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+        poolMat = new THREE.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, roughness: 0.3, metalness: 0, envMap: CBZ.ENV || null, envMapIntensity: 0.16, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
         poolMat.name = "coolant-film"; poolMat._shared = true; if (!poolMat.envMap && CBZ.pbrTwins) CBZ.pbrTwins.push(poolMat);
       } catch (e) { poolDead = true; return null; }
     }
