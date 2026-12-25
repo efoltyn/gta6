@@ -1878,12 +1878,13 @@
     return geo;
   }
   const _shapes = new Map(), _geos = new Map();
-  function shapeOf(D, lod) {
-    const key = D.row.id + "|" + (D.row.shapeSeed != null ? D.row.shapeSeed : "") + "|" + D.sex + "|" + lod;
+  function shapeKey(D, lod) { return D.row.id + "|" + (D.row.shapeSeed != null ? D.row.shapeSeed : "") + "|" + D.sex + "|" + lod; }
+  function* shapeSteps(D, lod) {
+    const key = shapeKey(D, lod);
     let s = _shapes.get(key);
     if (!s) {
-      const out = buildShape(D, lod);
-      const b = CBZ.loftKit.build(out.G, { colour: function () { return 0x808080; }, boundingSphere: out.bs });
+      const out = buildShape(D, lod); yield;
+      const b = CBZ.loftKit.build(out.G, { colour: function () { return 0x808080; }, boundingSphere: out.bs }); yield;
       packCanidBaseGeo(b.geo);
       if (b.shape && b.shape.base && b.shape.base !== b.geo) packCanidBaseGeo(b.shape.base);
       packCanidColor(b.geo);
@@ -1891,6 +1892,13 @@
       _shapes.set(key, s);
     }
     return s;
+  }
+  function shapeOf(D, lod) { const it = shapeSteps(D, lod); let r = it.next(); while (!r.done) r = it.next(); return r.value; }
+  // the other shell the first time it is wanted: made in pieces, put on when it is there
+  function otherShell(rig, lod) {
+    if (!CBZ.inPieces || _geos.has(shapeKey(rig.D, lod) + "|" + rig.coat + "|" + (rig.collarHex == null ? "-" : rig.collarHex))) { rig.lod = lod; rig.mesh.geometry = geoOf(rig.D, lod, rig.coat, rig.collarHex); return; }
+    if (rig._shell) return; rig._shell = true;
+    CBZ.inPieces((function* () { yield* shapeSteps(rig.D, lod); yield; geoOf(rig.D, lod, rig.coat, rig.collarHex); rig._shell = false; })(), { name: "a dog's far shell" });
   }
   function geoOf(D, lod, coat, collarHex) {
     const sh = shapeOf(D, lod);
@@ -3009,7 +3017,7 @@
     if (e[12] !== 0 || e[13] !== 0 || e[14] !== 0) { x = e[12]; y = e[13]; z = e[14]; }
     const d = hypot(cam.position.x - x, cam.position.y - y, cam.position.z - z) / Math.max(0.5, rig.D.K);
     const want = d > LOD_FAR * 1.08 ? 1 : (d < LOD_FAR * 0.92 ? 0 : rig.lod);
-    if (want !== rig.lod) { rig.lod = want; rig.mesh.geometry = geoOf(rig.D, want, rig.coat, rig.collarHex); }
+    if (want !== rig.lod) otherShell(rig, want);
   }
 
   // ==========================================================================
