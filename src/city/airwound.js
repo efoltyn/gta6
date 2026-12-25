@@ -30,23 +30,30 @@
   function safe(f, d) { try { const v = f(); return v == null ? d : v; } catch (e) { return d; } }
   function root() { return CBZ.city && CBZ.city.arena && CBZ.city.arena.root || null; }
   function groundAt(x, z) { return Math.max(CBZ.floorAt ? +CBZ.floorAt(x, z) || 0 : 0, CBZ.surfaceTopAt ? Math.max(0, safe(function () { return CBZ.surfaceTopAt(x, z, 1e6, 1); }, 0)) : 0); }
-  function close(o) { if (CBZ.smokeTrail) safe(function () { const P = CBZ.smokeTrail.shared(); if (o.tube) P.close(o.tube); if (o.fl) P.close(o.fl); }); o.tube = o.fl = null; }
-  // a ribbon behind something that moves: k 0 thin and grey .. 1 thick and black (a point every so many metres: six
-  // hundred to nine hundred metres of it hang in the air, one sees it from a kilometre off and follows it down)
-  function trail(o, x, y, z, k, dt) {
-    const S = CBZ.smokeTrail, T = window.THREE; if (!S || !S.shared || !T) return; const P = S.shared();
-    const step = k > 0.75 ? 2 : k > 0.35 ? 1 : 0; if (o.tube && (o.tubeK !== step || (P.alive && !P.alive(o.tube)))) close(o);
-    if (!o.tube) { const c = [0.62, 0.34, 0.09][step]; o.tube = safe(function () { return P.open({ w0: [0.6, 1.1, 1.8][step], w1: [4.2, 8, 12][step], life: [3.6, 5, 7.5][step], a0: [0.45, 0.7, 0.92][step], col: new T.Color(c, c, c), rise: 0.5, wind: 0.6, drag: 1.2 }); }, null); o.tubeK = step; o.tx = 1e9; o.ty = o.tz = 0; if (!o.tube) return; }
-    if (Math.hypot(x - o.tx, y - o.ty, z - o.tz) > [16, 22, 26][step]) { P.push(o.tube, x, y, z, 0, 0, 0); o.tx = x; o.ty = y; o.tz = z; } else P.head(o.tube, x, y, z);
-    // the flame: drawn out behind it as long as it moves (separate puffs, twelve metres apart, were a row of light bulbs)
-    const go = o.px == null || !(dt > 0) ? 0 : Math.hypot(x - o.px, y - o.py, z - o.pz) / dt; o.px = x; o.py = y; o.pz = z; o.go = (o.go || 0) + (go - (o.go || 0)) * Math.min(1, dt * 12);
-    if (k > 0.75 && o.go > 14) { flame(o, x, y, z, P, T); return; } if (o.fl) { P.close(o.fl); o.fl = null; }
-    if (k > 0.75 && CBZ.cityCrashSmoke && (o.fireT = (o.fireT || 0) - dt) <= 0) { o.fireT = 0.12; safe(function () { CBZ.cityCrashSmoke(x, y - 0.5, z, { count: 0, flame: true, scale: 1.3 }); }); }
+  function close(o) { if (o.tube && CBZ.smokeTrail) safe(function () { CBZ.smokeTrail.shared().close(o.tube); }); o.tube = null; }
+  /* WHAT BURNS AND MOVES leaves two things. FLAME, torn off backwards by the wind of its own way: it is out within a third of
+     a second, so it is ten to twenty metres long at a hundred metres a second. And SMOKE: black and thick where it leaves the
+     metal, rolling, as wide as a house after three seconds, then thinner and thinner in the wind. Both are the common
+     particles (systems/gpufx.js), laid along the way between one step and the next, never at a point; one long ribbon with
+     painted edges was a strip of paper in the sky (film air_two_liner). k 0 thin and grey .. 1 thick, black, burning.
+     big: how large the hole is that it comes out of (1: the root of an airliner's wing) */
+  const PH = CBZ.isMobileDevice || CBZ.deviceClass === "phone";
+  function burning(o, x, y, z, k, dt, big) {
+    const G = CBZ.gpuParticles, v = o.bv || (o.bv = { x: 0, y: 0, z: 0 }), C = CBZ.camera && CBZ.camera.position; if (!(dt > 0)) return;
+    if (o.bx == null || Math.hypot(x - o.bx, y - o.by, z - o.bz) > 60) { o.bx = x; o.by = y; o.bz = z; o.bs = o.bf = 0; o.go = 0; return; }
+    const dx = x - o.bx, dy = y - o.by, dz = z - o.bz, l = Math.hypot(dx, dy, dz), a = Math.min(1, dt * 10); v.x += (dx / dt - v.x) * a; v.y += (dy / dt - v.y) * a; v.z += (dz / dt - v.z) * a; o.go = Math.hypot(v.x, v.y, v.z);
+    const d = C ? Math.hypot(C.x - x, C.y - y, C.z - z) : 0, thin = (PH ? 2.6 : 1) * (d > 900 ? 1.7 : 1), gap = (0.6 + 0.8 * big) * thin, hot = k > 0.75; if (d > 3200) { o.bx = x; o.by = y; o.bz = z; return; }
+    // (a machine that has nearly stopped still smokes: so many a second at least)
+    o.bs += l + 5 * dt; for (let n = 0; o.bs >= gap && n < 8; n++) { o.bs -= gap; const f = l > 0 ? Math.max(0, 1 - o.bs / Math.max(l, gap)) : 1; G.emit("smoke", { x: o.bx + dx * f, y: o.by + dy * f, z: o.bz + dz * f, n: 1, r: 0.5 * big, vx: v.x * 0.16, vy: v.y * 0.16, vz: v.z * 0.16, vr: 2.2 * big + 0.6, life: (PH ? 4 : 6.5) * (0.6 + 0.4 * k), lifeR: 0.35, size: (1.1 + 2.1 * big) * Math.sqrt(thin), grow: (5.5 + 11 * big) * (0.7 + 0.3 * k), tone: hot ? 0.97 : 0.5 + k * 0.5, op: hot ? 0.8 : 0.55, temp: hot ? 0.45 : 0.05, buoy: 0.5, drag: 0.8, turb: 1.7, ground: -1e4 }); }
+    if (hot && d < 1800) { const fg = (0.55 + 0.7 * big) * (PH ? 2 : 1); o.bf += Math.max(l, 14 * dt); for (let n = 0; o.bf >= fg && n < 6; n++) { o.bf -= fg; const f = Math.random(); const px = o.bx + dx * f, py = o.by + dy * f, pz = o.bz + dz * f, q = -0.10 - Math.random() * 0.12; G.emit("fire", { x: px, y: py, z: pz, n: 1, r: 0.8 * big, vx: v.x * q, vy: v.y * q, vz: v.z * q, vr: 5 * big, life: 0.24, lifeR: 0.5, size: 0.8 + 1.5 * big, grow: 0.9 + 1.7 * big, op: 0.85, drag: 2, buoy: 2, lie: true, turb: 1.2, ground: -1e4 }); } }
+    o.bx = x; o.by = y; o.bz = z;
   }
-  function flame(o, x, y, z, P, T) {
-    if (o.fl && P.alive && !P.alive(o.fl)) o.fl = null;
-    if (!o.fl) { o.fl = safe(function () { return P.open({ w0: 0.55, w1: 1.5, life: 0.42, a0: 0.95, col: new T.Color(2.6, 1.05, 0.24), rise: 0, wind: 0.2, drag: 1 }); }, null); o.fx = 1e9; o.fy = o.fz = 0; if (!o.fl) return; }
-    if (Math.hypot(x - o.fx, y - o.fy, z - o.fz) > Math.max(2, o.go * 0.05)) { P.push(o.fl, x, y, z, 0, 0, 0); o.fx = x; o.fy = y; o.fz = z; } else P.head(o.fl, x, y, z);
+  function trail(o, x, y, z, k, dt, big) {
+    const G = CBZ.gpuParticles; if (k > 0.35 && G && (G.gl || G.on)) { if (o.tube) close(o); burning(o, x, y, z, k, dt, big || 0.4); return; }
+    // little: a thin grey thread
+    const S = CBZ.smokeTrail, T = window.THREE; if (!S || !S.shared || !T) return; const P = S.shared(); if (o.tube && P.alive && !P.alive(o.tube)) o.tube = null;
+    if (!o.tube) { o.tube = safe(function () { return P.open({ w0: 0.5, w1: 3.6, life: 3.6, a0: 0.34, col: new T.Color(0.62, 0.62, 0.62), rise: 0.5, wind: 0.6, drag: 1.2 }); }, null); o.tx = 1e9; o.ty = o.tz = 0; if (!o.tube) return; }
+    if (Math.hypot(x - o.tx, y - o.ty, z - o.tz) > 14) { P.push(o.tube, x, y, z, 0, 0, 0); o.tx = x; o.ty = y; o.tz = z; } else P.head(o.tube, x, y, z);
   }
   // what runs out of a wing: a thin white thread, a second and a half long
   function fuel(o, x, y, z) {
