@@ -142,6 +142,8 @@
         const f = Math.min(1, wShelf[s] / per);
         if (c[s] < SHELF_LOAD) c[s] += (SHELF_LOAD - c[s]) * Math.min(1, f * 0.25 * dt);
       }
+      // where the front has ploughed the bottom up (its director knows where: city/tsunami.js)
+      if (F && F.brown && wLand[s] === 0 && c[s] < 0.85) { const b = F.brown(x0 + (s % N + 0.5) * cell, z0 + (((s / N) | 0) + 0.5) * cell); if (b > 0) c[s] += (0.85 * b - c[s] > 0 ? 0.85 * b - c[s] : 0) * Math.min(1, 1.2 * dt); }
     }
     // ---- carry: the load and its current, back-traced along the current
     //      (one set of bilinear weights for all three fields)

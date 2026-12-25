@@ -1846,7 +1846,7 @@
     torrent = shown * smoothstep(0.7, 4.0, flowSpd);
     const hearing = !!(g && g.state === "playing") && CFG.WATER_MUFFLE !== false;
     if (CBZ.audioUnderwater) CBZ.audioUnderwater(hearing ? muffle : 0, murkK);
-    if (CBZ.torrentVoice) CBZ.torrentVoice(hearing ? torrent : 0, hearing ? torrent * (0.35 + 0.65 * murkK) : 0);
+    if (CBZ.torrentVoice) CBZ.torrentVoice(hearing ? Math.max(torrent, CBZ.waterRoar || 0) : 0, hearing ? Math.max(torrent * (0.35 + 0.65 * murkK), CBZ.waterGrind || 0) : 0);      // (and the flood heard from dry ground: city/tsunami.js)
 
     // THE GROUND MUST TAKE THE WATER'S COLOUR. world/terrain_overhaul.js dials
     // fog down to 12% on the backdrop/shelf tiles so distant ranges recede
