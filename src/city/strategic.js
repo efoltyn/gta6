@@ -531,6 +531,7 @@
       c.maxAmmo = B2_MISSILES;
       c.bombAmmo = B2_BOMBS;
       c.jdamAmmo = B2_JDAMS;
+      c.clusterAmmo = c.napalmAmmo = 4;
       c.nukeAmmo = B2_NUKES;
       c.maxNukeAmmo = B2_NUKES;
       c.displayName = "B-2 SPIRIT";
@@ -592,11 +593,12 @@
   /* ==========================================================================
      2) THE BOMB BAY — unguided gravity bombs + the two special payloads.
   ========================================================================== */
-  let payload = "bomb";                    // "bomb" | "jdam" | "buster" | "nuke"
-  const PAYLOADS = ["bomb", "jdam", "buster", "nuke"];
+  let payload = "bomb";                    // one of these (cluster, napalm: city/firebombs.js)
+  const PAYLOADS = ["bomb", "jdam", "cluster", "napalm", "buster", "nuke"];
   function payloadAvailable(k, craft) {
     if (k === "bomb") return craft && (craft.bombAmmo | 0) > 0;
     if (k === "jdam") return CBZ.CONFIG.STRAT_JDAM !== false && craft && (craft.jdamAmmo | 0) > 0;
+    if (k === "cluster" || k === "napalm") return !!CBZ.fireBombs && !!craft && payloadCount(k, craft) > 0;
     if (k === "buster") return CBZ.CONFIG.STRAT_BUNKER_BUSTER !== false && invCount("Bunker Buster") > 0;
     if (k === "nuke") return CBZ.CONFIG.STRAT_NUKE !== false && craft && (craft.nukeAmmo | 0) > 0;
     return false;
@@ -606,6 +608,7 @@
   function payloadCount(k, c) {
     if (k === "bomb") return c ? (c.bombAmmo | 0) : 0;
     if (k === "jdam") return c ? (c.jdamAmmo | 0) : 0;
+    if (k === "cluster" || k === "napalm") return c ? (c[k + "Ammo"] | 0) : 0;
     if (k === "buster") return invCount("Bunker Buster");
     return c ? (c.nukeAmmo | 0) : 0;
   }
@@ -619,7 +622,7 @@
   const STORES = {};
   for (const k of PAYLOADS) {
     const row = CBZ.munitionTable && CBZ.munitionTable.get(k);
-    const full = row ? row.name : k;
+    const full = row && k !== "napalm" ? row.name : k;
     const m = DESIG.exec(full);
     STORES[k] = { name: (m ? m[1] : full).toUpperCase(), full: full };
   }
@@ -628,6 +631,7 @@
   // and the strip shows it at 0; a penetrator you never collected is not)?
   function stationLoaded(k, c) {
     if (k === "jdam") return CBZ.CONFIG.STRAT_JDAM !== false;
+    if (k === "cluster" || k === "napalm") return !!CBZ.fireBombs;
     if (k === "buster") return CBZ.CONFIG.STRAT_BUNKER_BUSTER !== false && payloadCount("buster", c) > 0;
     if (k === "nuke") return CBZ.CONFIG.STRAT_NUKE !== false && !!c && (c.maxNukeAmmo | 0) > 0;
     return true;
@@ -1455,6 +1459,7 @@
     const kind = payload;
     if (kind === "bomb") c.bombAmmo--;
     else if (kind === "jdam") c.jdamAmmo--;
+    else if (kind === "cluster" || kind === "napalm") c[kind + "Ammo"]--;
     else if (kind === "buster") { if (!invTake("Bunker Buster")) return false; }
     else if (kind === "nuke") c.nukeAmmo--;
     c._dropCD = kind === "bomb" ? 0.2 : kind === "jdam" ? 0.6 : 1.4;
