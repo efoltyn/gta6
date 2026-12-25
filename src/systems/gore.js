@@ -1682,8 +1682,10 @@
   // lets out at once (0.05 + 0.09 L an amount, an artery 0.08 L more), thrown
   // out of the wound along `dir` in a handful of puffs that billow open into
   // one dark cloud and hang in the water for half a minute.
+  // A FLOOD IS MUD: a spoonful in a ton of it is gone at once, and nobody who drowns bleeds. (city/waterfield.js: the tsunami's, the river's over its banks)
+  function inFlood(x, z) { try { return !!(CBZ.cityFloodDepthAt && CBZ.cityFloodDepthAt(x, z) > 0.12) || !!(CBZ.tsuSilt && CBZ.tsuSilt.live && CBZ.tsuSilt.at(x, z) > 0.3); } catch (e) { return false; } }
   CBZ.goreBloom = function (x, y, z, opts) {
-    if (!waterOn() || !CBZ.scene) return;
+    if (!waterOn() || !CBZ.scene || inFlood(x, z)) return;
     opts = opts || {};
     const d2 = dist2Cam(x, z);
     if (CBZ.camera && CBZ.camera.position && d2 > 90 * 90) return;
@@ -1838,7 +1840,7 @@
       blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
       blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor,
       blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
-      // the same nudge every sheet riding the sea takes (world/tsunami_flow.js)
+      // the same nudge every sheet riding the sea takes (world/tsunami_sheet.js)
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
     });
     if (defines) m.defines = Object.assign({}, defines);
@@ -2088,6 +2090,7 @@
      (the swash lifting blood off the sand and hurling it seaward) instead of
      simply bleeding where it is. */
   CBZ.goreSlick = function (x, z, amount, opts) {
+    if (inFlood(x, z)) return null;
     const amt = Math.max(0.3, Math.min(3, amount == null ? 1 : amount));
     filmAdd(x, z, amt * FILM_L_PER_AMOUNT, opts);
   };
@@ -2110,6 +2113,7 @@
   };
   // a drop or a stump reaching the top: its few centilitres join the film
   function surfaceSlick(x, z, amt) {
+    if (inFlood(x, z)) return null;
     filmAdd(x, z, amt * 0.05);
     return true;
   }
@@ -2135,6 +2139,7 @@
   const KC_X = new Float32Array(4), KC_Z = new Float32Array(4), KC_T = new Float32Array(4).fill(-99);
   let kcI = 0;
   CBZ.goreKillCloud = function (x, y, z, opts) {
+    if (inFlood(x, z)) return null;
     if (!waterOn() || !CBZ.scene) return false;
     if (typeof x !== "number" || typeof y !== "number" || typeof z !== "number") return false;
     if (!isFinite(x) || !isFinite(y) || !isFinite(z)) return false;

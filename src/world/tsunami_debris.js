@@ -182,13 +182,31 @@
     for (const sy of [-1, 1]) for (const sz of [-1, 1]) ct.push(vcBox(L, 0.14, 0.12, 0, sy * (H / 2 - 0.07), sz * (Wd / 2 - 0.06), 0xd8d8d8));
     for (let i = 0; i < 4; i++) ct.push(vcBox(0.05, H - 0.3, 0.05, L / 2 + 0.03, 0, -Wd / 2 + 0.35 + i * ((Wd - 0.7) / 3), 0x9a9a9a));
     const container = mergeKit(ct);
+    /* A TANGLE: what comes down a street is not one board and one board, it is a mat
+       of them: laths, a door leaf, branches with their leaves on, a drum, a crate,
+       a piece of fence, held together by each other. Two of them, turned and
+       coloured each its own way. */
+    const tangle = function (seed, wood) {
+      let s = seed; const r = function () { s = (s * 16807) % 2147483647; return s / 2147483647; }, P = [];
+      const put = function (g, hex, y, flat) { g = g.toNonIndexed ? g.toNonIndexed() : g; g.rotateX((r() - 0.5) * flat); g.rotateZ((r() - 0.5) * flat); g.rotateY(r() * 6.28); const a = r() * 6.28, d = Math.sqrt(r()) * 1.25; g.translate(Math.cos(a) * d, y + (r() - 0.5) * 0.18, Math.sin(a) * d); const c = lin(hex), n = g.attributes.position.count, q = new Float32Array(n * 3); for (let i = 0; i < n; i++) { q[i * 3] = c.r; q[i * 3 + 1] = c.g; q[i * 3 + 2] = c.b; } g.setAttribute("color", new THREE.BufferAttribute(q, 3)); g.deleteAttribute("uv"); P.push(g); };
+      const W = [0x8d7452, 0xa58a62, 0x6a553c, 0x7c7468, 0xb7a786, 0x574a3a];
+      for (let i = 0; i < (wood ? 13 : 6); i++) put(new THREE.BoxGeometry(0.07 + r() * 0.13, 0.035, 1.1 + r() * 2.1), W[(r() * W.length) | 0], 0.02 + i * 0.022, 0.42);
+      for (let i = 0; i < (wood ? 5 : 11); i++) put(new THREE.CylinderGeometry(0.012, 0.035, 1.2 + r() * 1.7, 5).rotateX(Math.PI / 2), 0x4a3a2a, 0.1 + r() * 0.2, 0.7);
+      for (let i = 0; i < (wood ? 5 : 26); i++) put(new THREE.BoxGeometry(0.16 + r() * 0.26, 0.012, 0.3 + r() * 0.35), [0x4c5a2c, 0x5d6234, 0x3c4a26, 0x6d6238][(r() * 4) | 0], 0.12 + r() * 0.25, 1.3);
+      if (wood) { put(new THREE.BoxGeometry(0.82, 0.04, 2.02), 0x9aa0a0, 0.16, 0.3); put(new THREE.BoxGeometry(0.6, 0.3, 0.4), 0x2f5f8a, 0.2, 0.6); }
+      else { put(new THREE.CylinderGeometry(0.29, 0.29, 0.86, 12).rotateZ(Math.PI / 2), 0x2a4a7a, 0.18, 0.3); put(new THREE.BoxGeometry(1.2, 0.05, 0.7), 0xc8c6be, 0.2, 0.5); }
+      for (let i = 0; i < 9; i++) put(new THREE.BoxGeometry(0.09 + r() * 0.16, 0.07, 0.1 + r() * 0.2), [0xd8d6cc, 0xb9b4a4, 0x9c2f26, 0x2e6e9e, 0xc9b23a, 0x202225][(r() * 6) | 0], 0.18 + r() * 0.12, 1.5);
+      return mergeKit(P);
+    };
+    const tangleA = tangle(4711, true), tangleB = tangle(911, false);
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
     mat.name = "tsunami churn debris";
-    churnKit = { board: board, pallet: pallet, roof: roof, container: container, mat: mat };
+    churnKit = { board: board, pallet: pallet, roof: roof, container: container, tangleA: tangleA, tangleB: tangleB, mat: mat };
     return churnKit;
   }
   const BOARD_TINTS = [0xc9a877, 0xb8966a, 0x8f8272, 0xd8d2c4, 0x7d9bb0, 0xa06b4a];
   const PALLET_TINTS = [0xffffff, 0xe6e0d6, 0xcfc4b0];
+  const TANGLE_TINTS = [0xffffff, 0xd8cfc0, 0xb7ab9a, 0x9a9084];
   const ROOF_TINTS = [0xffffff, 0xd9d2cc];
   const CONTAINER_TINTS = [0x9b2f22, 0x2b4f7a, 0x2f6b43, 0x8a5a2b, 0xb9b3a6, 0x6e3324];
 
@@ -259,7 +277,7 @@
     const root = cfg.root || null;
     const seaY = cfg.seaY || function () { return 0; };
     const groundY = cfg.groundY || function () { return 0; };
-    const items = [];
+    const items = [], HELD = [];
     let entrained = 0, strikes = 0, kills = 0, checkPhase = 0, frame = 0;
 
     /* MASS IS THE WHOLE POINT. A plank rides on top and stings; a car is two
@@ -278,7 +296,7 @@
     const CLASS = {
       car:       { drift: 0.85, hitR: 2.5, dmg: 92,  force: 17, sink: 0.55, spin: 1.5, draft: D.car, relax: 1.5, size: 2.2 },
       log:       { drift: 0.95, hitR: 1.9, dmg: 44,  force: 11, sink: 0.18, spin: 3.0, draft: D.log, relax: 2.6, size: 2.6 },
-      panel:     { drift: 1.00, hitR: 1.5, dmg: 26,  force: 8,  sink: 0.10, spin: 3.6, draft: D.panel, relax: 3.2, size: 1.4 },
+      panel:     { drift: 1.00, hitR: 1.5, dmg: 26,  force: 8,  sink: 0.02, spin: 3.6, draft: D.panel, relax: 3.2, size: 1.4 },
       rubble:    { drift: 0.70, hitR: 1.1, dmg: 34,  force: 9,  sink: 0.35, spin: 4.2, draft: D.rubble, relax: 1.0, size: 0.9 },
       boat:      { drift: 0.95, hitR: 2.3, dmg: 60,  force: 14, sink: 0.12, spin: 0.7, draft: D.boat, relax: 1.9, size: 2.0, upright: true },
       container: { drift: 0.80, hitR: 3.3, dmg: 120, force: 24, sink: 1.00, spin: 0.45, draft: D.container, relax: 0.8, size: 3.2 },
@@ -601,6 +619,7 @@
           it.obj.position.y = Math.max(gnd + 0.05, surf - low + bob * 0.4) + cy - cy * Math.cos(it.pitch) * Math.cos(it.roll);
         }
       }
+      if (it.rise > 0) { it.rise -= dt * 1.2; if (it.rise > 0) it.obj.position.y -= it.rise; }
       it.obj.rotation.set(it.pitch, it.yaw, it.roll);
       sync(it);
       if (checkPhase !== (i % 3) || it.hitCd > 0 || sp < 1.3) return;
@@ -783,7 +802,7 @@
          passes each piece's own release point (or env.front is gone). */
       churn(opts) {
         opts = opts || {};
-        if (churnMeshes.length || !root) return 0;
+        if (churnMeshes.length && !opts.hold || !root) return 0;
         const K = buildChurnKit(); if (!K) return 0;
         const halfW = Math.max(10, opts.halfW || 120);
         const made = [];
@@ -791,7 +810,7 @@
           const lane = (made.length * 0.618034) % 1;           // spread evenly, not clumped
           const it = add(obj, 0, 0, kind, {
             dispose: !inst, inst: inst,
-            churn: {
+            churn: opts.hold ? null : {
               f: DEB_RAND() * 0.75, l: (lane * 2 - 1) * halfW + (DEB_RAND() - 0.5) * 6,
               ph: DEB_RAND() * 6.28, fw: DEB_RAND(),
               rel: 0.12 + 0.8 * DEB_RAND(),
@@ -799,7 +818,7 @@
           });
           it.pitch = DEB_RAND() * 6.28; it.roll = (DEB_RAND() - 0.5) * 2;
           it.obj.visible = false;                    // until its first pose
-          made.push(it); churnLive++;
+          made.push(it); if (opts.hold) { it.own = it.obj; it.obj = null; HELD.push(it); return it; } churnLive++;
           return it;
         };
         const batch = function (geo, n, tints) {
@@ -827,6 +846,8 @@
         const nK = opts.nContainers != null ? opts.nContainers : 5;
         const mB = batch(K.board, nB, BOARD_TINTS), mP = batch(K.pallet, nP, PALLET_TINTS), mR = batch(K.roof, nR, ROOF_TINTS);
         const mK = batch(K.container, nK, CONTAINER_TINTS);
+        const nT = opts.nTangles || 0, tA = batch(K.tangleA, Math.ceil(nT / 2), TANGLE_TINTS), tB = batch(K.tangleB, Math.floor(nT / 2), TANGLE_TINTS);
+        for (let i = 0; i < nT; i++) place(new THREE.Object3D(), "panel", { mesh: i & 1 ? tB : tA, i: i >> 1 });
         for (let i = 0; i < nB; i++) place(new THREE.Object3D(), "panel", { mesh: mB, i: i });
         for (let i = 0; i < nP; i++) place(new THREE.Object3D(), "panel", { mesh: mP, i: i });
         for (let i = 0; i < nR; i++) place(new THREE.Object3D(), "panel", { mesh: mR, i: i });
@@ -842,10 +863,24 @@
           place(m, "car", null);
         }
         // the proxies' first pose is written by step(); show the real meshes then
-        for (let i = 0; i < made.length; i++) if (!made[i].inst) made[i].obj.visible = true;
+        if (opts.hold) for (let i = HELD.length - 1; i > 0; i--) { const j = (DEB_RAND() * (i + 1)) | 0, q = HELD[i]; HELD[i] = HELD[j]; HELD[j] = q; }      // (what comes up is mixed)
+        else for (let i = 0; i < made.length; i++) if (!made[i].inst) made[i].obj.visible = true;
         return made.length;
       },
 
+      /* OUT OF THE BROWN WATER. churn({hold: true, ...}) makes the pieces and keeps
+         them; one comes up where the front has just been, from under the surface,
+         which nobody sees through, and is a thing like any other from then on. What
+         has drifted off beyond `far` metres is kept again for the next. */
+      surface(x, z, u, v) {
+        const it = HELD.pop(); if (!it) return false;
+        it.obj = it.own; it.x = it.x0 = x; it.z = it.z0 = z; it.vx = u; it.vz = v; it.floated = true; it.stranded = it.piled = it.carried = false; it.stackY = 0; it.rise = 1.5; it.wet = 0; unrest(it); it.obj.scale.setScalar(it.inst && it.inst.mesh.geometry === churnKit.tangleA || it.inst && it.inst.mesh.geometry === churnKit.tangleB ? 0.8 + 0.7 * DEB_RAND() : 1);
+        return true;
+      },
+      held() { return HELD.length; },
+      keep(cx, cz, far) {
+        for (let i = 0; i < items.length; i++) { const it = items[i]; if (!it.own || !it.obj || it.stranded || Math.hypot(it.x - cx, it.z - cz) < far) continue; it.obj.position.set(0, -1e4, 0); sync(it); it.obj = null; HELD.push(it); }
+      },
       strandAll() {
         medium(false);                       // the water has gone: nothing carries a body now
         for (let i = 0; i < items.length; i++) {

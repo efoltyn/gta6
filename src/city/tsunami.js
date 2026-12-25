@@ -386,6 +386,7 @@
     });
     return ev.debris;
   }
+  const NEAR = [];
   function entrain(dt) {
     ev.takeCd -= dt;
     if (ev.takeCd > 0) return;
@@ -423,6 +424,9 @@
       if (CBZ.colliders) { const k = CBZ.colliders.findIndex((c) => c.ref === s.group); if (k >= 0) { CBZ.colliders.splice(k, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); } }
       D.take(s.group, s.x, s.z, "panel"); n++;
     }
+    // chairs, boards, crates, tubs, bikes: what is loose in the street, near by
+    const c = CBZ.camera && CBZ.camera.position;
+    if (c && CBZ.cityBreakablesNear && CBZ.cityPropFloatOff) { let m = 0; for (const b of CBZ.cityBreakablesNear(c.x, c.z, 130, NEAR)) { if (m > 2) break; if (b.smashed || !deep(b.x, b.z, 0.4)) continue; const g = CBZ.cityPropFloatOff(b); if (!g) continue; root().add(g); D.take(g, b.x, b.z, "panel"); m++; } }
   }
   /* THE LOAD IN ITS TOE. It has been over a harbour and a coast road before it
      is here: boards, pallets, roofs, boxes off the quay ride in the foot of the
@@ -432,6 +436,41 @@
     if (ev.wave > 1 && ev.rel[0] >= 0.99 || ev.peak < 1.2) return;
     const k = clamp(ev.peak / 7, 0.3, 1) * (PHONE ? 0.45 : 1);
     ev.debris.churn({ nBoards: Math.round(130 * k), nPallets: Math.round(26 * k), nRoofs: Math.round(16 * k), nContainers: Math.round(7 * k), nCars: 0, halfW: ev.river ? 34 : 190 });
+  }
+  /* AND WHAT THE STREETS THEMSELVES GIVE: it comes up behind the front, thick, for
+     as long as the water still gains ground, and goes on with it. */
+  let feedT = 0; const FEED = [];
+  function feed(dt) {
+    const D = field(), F = ev.F, c = CBZ.camera && CBZ.camera.position; if (!D || !c || ev.peak < 1.2 || (feedT -= dt) > 0) return; feedT = 0.15;
+    if (!ev.fed) { ev.fed = true; const k = clamp(ev.peak / 7, 0.3, 1) * (PHONE ? 0.35 : 1); D.churn({ hold: true, nTangles: Math.round(110 * k), nBoards: Math.round(90 * k), nPallets: Math.round(20 * k), nRoofs: Math.round(12 * k), nContainers: Math.round(3 * k), nCars: 0 }); return; }
+    if ((ev.keepT = (ev.keepT || 0) - 0.15) <= 0) { ev.keepT = 1.5; D.keep(c.x, c.z, 210); }
+    if (!D.held()) return;
+    const n = F.n, t = F.t, A = F.arrive; let m = 0; FEED.length = 0;
+    for (let k = (Math.random() * 3) | 0; k < n * n; k += 3) {
+      const a = A[k] >= 0 ? t - A[k] : -1; if (a < 0.7 || a > 7 || F.h[k] < 0.55) continue;
+      const d = Math.hypot(F.x0 + (k % n + 0.5) * F.cell - c.x, F.z0 + (((k / n) | 0) + 0.5) * F.cell - c.z); if (d < 9 || d > 165) continue;
+      FEED.push(k); }
+    // (the front past him, more comes down with the stream from where he does not look close)
+    if (!FEED.length) for (let q = 0; q < 40; q++) { const a = Math.random() * 6.283, d = 70 + 90 * Math.random(), k = F.cellAt(c.x + Math.cos(a) * d, c.z + Math.sin(a) * d); if (k >= 0 && !F.forced[k] && F.h[k] > 0.8 && Math.hypot(F.u[k], F.v[k]) > 1.2 && F.bid[k] < 0 && F.u[k] * Math.cos(a) + F.v[k] * Math.sin(a) < 0) FEED.push(k); }
+    const w = PHONE ? 1 : 4; while (m++ < w && FEED.length) { const k = FEED[(Math.random() * FEED.length) | 0]; if (F.bid[k] >= 0) continue; if (!D.surface(F.x0 + (k % n + Math.random()) * F.cell, F.z0 + (((k / n) | 0) + Math.random()) * F.cell, F.u[k], F.v[k])) break; }
+  }
+  // the panes of a shop give way when it stands a metre against them, and it goes in
+  let paneT = 0;
+  function panes(dt) {
+    if (!CBZ.cityShatterBox || (paneT -= dt) > 0) return; paneT = 0.35; const c = CBZ.camera.position; let best = null, bd = 170;
+    for (const b of ev.F.blocks) { if (b.fallen || !(b.hNow > 1) || !(b.hv2Now > 1.5) || b.hNow < (b._pane || 0) + 0.9) continue; const d = Math.hypot(b.x - c.x, b.z - c.z) - Math.max(b.w, b.d) * 0.5; if (d < bd) { bd = d; best = b; } }
+    if (!best) return; const y = best.rimNow - best.hNow, lo = best._pane || 0; best._pane = best.hNow;
+    try { CBZ.cityShatterBox(best.x, best.z, best.yaw || 0, best.w * 0.5 + 0.8, best.d * 0.5 + 0.8, y + lo, y + best.hNow - 0.25, { power: 0.5, dir: { x: ev.dx, z: ev.dz } }); } catch (e) {}
+  }
+  // who sits at a wheel puts his foot down, or leaves the car and runs; one or two lean on the horn
+  let shockT = 0;
+  function drivers(dt) {
+    if (!CBZ.carDriverShock || (shockT -= dt) > 0) return; shockT = 0.4; const F = ev.F;
+    let n = 0; for (const c of CBZ.cityCars || []) {
+      if (n > 1) break; if (!c || !c.ai || c.dead || c.player || c._tsuTaken || c._tsuShock || !c.pos) continue; let near = false;
+      for (let k = 0; k < 8 && !near; k++) { const a = k * 0.785, r = F.sample(c.pos.x + Math.sin(a) * 45, c.pos.z + Math.cos(a) * 45, _q); near = r.in > 0.5 && r.forced < 0.5 && r.depth > 0.15; if (near) near = { x: c.pos.x + Math.sin(a) * 45, z: c.pos.z + Math.cos(a) * 45 }; }
+      if (!near) continue; c._tsuShock = 1; n++; CBZ.carDriverShock(c, null, near, true); if (CBZ.carHornLean && (ev.horns = (ev.horns || 0) + 1) <= 3) CBZ.carHornLean(c, null);
+    }
   }
   const _toe = {};
   function toe() {
@@ -474,8 +513,8 @@
     for (let m = 0, n = 0; m < 60 && n < 5; m++) {
       const a = Math.random() * 6.283, d = Math.sqrt(Math.random()) * 150, k = F.cellAt(c.x + Math.cos(a) * d, c.z + Math.sin(a) * d);
       if (k < 0 || asked.has(k) || F.forced[k] || F.h[k] < 1.7) continue;
-      const u = F.u[k], v = F.v[k], sp = Math.hypot(u, v); if (F.h[k] * sp * sp < 24) continue;
-      asked.add(k); n++; if ((Math.imul(k, 2654435761) >>> 0) / 4294967296 > 0.45) continue;
+      const u = F.u[k], v = F.v[k], sp = Math.hypot(u, v); if (F.h[k] * sp * sp < 19) continue;
+      asked.add(k); n++; if ((Math.imul(k, 2654435761) >>> 0) / 4294967296 > 0.65) continue;
       try { CBZ.treesStruck({ x: F.x0 + (k % F.n + 0.5) * F.cell, z: F.z0 + (((k / F.n) | 0) + 0.5) * F.cell, r: F.cell * 0.8, low: F.zb[k], top: F.zb[k] + F.h[k], dx: u, dz: v, v: sp * 2, most: 1 }); } catch (e) {}
     }
   }
@@ -585,9 +624,9 @@
   let runI = 0;
   function runners() {
     const A = CBZ.cityPeds || [], F = ev.F; if (!A.length) return;
-    for (let m = 0, n = 0; m < 40 && n < 4; m++) {
+    for (let m = 0, n = 0; m < 90 && n < 6; m++) {
       const p = A[runI++ % A.length]; if (!free(p) || p.controlled || p.child && p.guardian || (p._tsuRun || 0) > ev.t) continue;
-      let near = false; for (let k = 0; k < 8 && !near; k++) { const a = k * 0.785, r = F.sample(p.pos.x + Math.sin(a) * 26, p.pos.z + Math.cos(a) * 26, _q); near = r.in > 0.5 && r.forced < 0.5 && r.depth > 0.1; }
+      let near = false; for (let k = 0; k < 8 && !near; k++) { const a = k * 0.785, r = F.sample(p.pos.x + Math.sin(a) * 42, p.pos.z + Math.cos(a) * 42, _q); near = r.in > 0.5 && r.forced < 0.5 && r.depth > 0.1; }
       // (upstairs, or in a house, he is better off where he is)
       if (!near || p.pos.y > _q.bed + 2.5 || CBZ.cityNav && CBZ.cityNav.indoorLotAt && CBZ.cityNav.indoorLotAt(p.pos.x, p.pos.z)) continue; p._tsuRun = ev.t + 2.5; run(p); n++;
     }
@@ -649,7 +688,7 @@
     else if (CBZ.tsuWhite && ev.field) CBZ.tsuWhite.seaFront(st === "approach" && ev.frontS > -520 ? { cx: ev.cx, cz: ev.cz, dx: ev.dx, dz: ev.dz, s: ev.frontS, half: 380, v: frontSpeed(ev.frontS, 4) } : null);
     if (ev.field && F.landVol > 20) { entrain(dt); loosen(); sweepHouses(dt); if ((ev.pplT = (ev.pplT || 0) + dt) > 0.2) { ev.pplT = 0; takePeople(); } }
     if (ev.field && st === "approach" && ev.frontS > -420 && ev.loaded !== ev.wave && field()) load();
-    look(dt); if (ev.field && F.landVol > 20) runners(); trees(dt);
+    look(dt); if (ev.field && F.landVol > 20) { runners(); feed(dt); panes(dt); drivers(dt); } trees(dt);
     if (ev.debris) ev.debris.step(dt, { front: st === "approach" || st === "surge" && ev.segT < 5 ? toe() : null, dx: ev.dx, dz: ev.dz, flow: ev.flow, sediment: ev.sed });
     carsFollow();
 

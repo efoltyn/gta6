@@ -17,7 +17,7 @@
   "use strict";
   const CBZ = window.CBZ;
   if (!CBZ || !window.THREE) return;
-  const THREE = window.THREE, PHONE = CBZ.deviceClass === "phone" || !!CBZ.isMobileDevice, MAX = PHONE ? 150 : 420;
+  const THREE = window.THREE, PHONE = CBZ.deviceClass === "phone" || !!CBZ.isMobileDevice, MAX = PHONE ? 210 : 900, EDGE = new Int32Array(1500);
   const P = new Float32Array(MAX * 12);            // x y z size, vx vy vz grow, age life seed alpha
   let mesh = null, iA = null, iB = null, parent = null, sea = null, n = 0, acc = 0, born = 0;
   const rnd = Math.random;                          // (for the eye only)
@@ -27,7 +27,7 @@
     const N = 256, C = 128, D = new Uint8Array(N * N * 4), A = new Float32Array(N * N); let s = 91; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
     for (let c = 0; c < 4; c++) {
       const ox = (c & 1) * C, oy = (c >> 1) * C, put = (x, y, q, a) => { const R = Math.ceil(q); for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const X = Math.round(x) + i, Y = Math.round(y) + j; if (X < 2 || Y < 2 || X > C - 3 || Y > C - 3) continue; const d = Math.hypot(X - x, Y - y) / q; if (d < 1) { const k = (oy + Y) * N + ox + X; A[k] = Math.min(1, A[k] + a * (1 - d * d)); } } };
-      for (let i = 0; i < 26; i++) { const a = r() * 6.28, d = Math.pow(r(), 0.7) * 34; put(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, 9 + r() * 15, 0.055); }
+      for (let i = 0; i < 26; i++) { const a = r() * 6.28, d = Math.pow(r(), 0.7) * 38; put(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, 8 + r() * 15, 0.16); }
       for (let i = 0; i < 520; i++) { const a = r() * 6.28, d = Math.pow(r(), 0.62) * 56, q = 0.8 + 2.4 * Math.pow(r(), 3) * (1 - d / 70); put(64 + Math.cos(a) * d, 64 + Math.sin(a) * d * (0.8 + 0.2 * r()), q, 0.35 + 0.5 * r()); }
     }
     for (let k = 0; k < N * N; k++) { D[k * 4] = D[k * 4 + 1] = D[k * 4 + 2] = 255; D[k * 4 + 3] = Math.round(A[k] * 255); }
@@ -94,12 +94,27 @@
         throwUp(fx, F.zb[k] + h * (0.75 + 0.3 * rnd()), fz, nx * 0.7 + (rnd() - 0.5) * 1.6, up * young, nz * 0.7 + (rnd() - 0.5) * 1.6, 0.5 + 0.18 * v, 1.1 + 0.3 * v, 0.55 + 0.12 * v, 0.75, 0.35 + 0.3 * rnd());
       }
     }
-    // off the nose, where it is quick
-    for (let m = 0; m < 34; m++) {
-      const a = rnd() * 6.283, r = 6 + 120 * rnd(), x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r, q = F.sample(x, z, _s);
-      if (!(q.in > 0.9) || q.forced > 0.5 || q.depth < 0.08 || q.speed < 1.8) continue;
-      const g = 4 / q.speed; const o = F.sample(x + q.u * g, z + q.v * g, {}); if (o.depth > 0.05) continue;
-      throwUp(x + q.u * g * 0.45, q.bed + 0.3 + 0.4 * rnd(), z + q.v * g * 0.45, q.u * (0.8 + 0.5 * rnd()), 0.8 + 1.5 * rnd(), q.v * (0.8 + 0.5 * rnd()), 0.35 + 0.4 * rnd(), 0.9, 0.5 + 0.3 * rnd(), 0.6, 0.25 + 0.3 * rnd());
+    /* THE EDGE. It falls over its own feet: all along it lumps and sheets of dirty
+       water are thrown forward and up, by the dozen where he can see it. */
+    const t = F.t, n0 = F.n, N = n0 * n0, A = F.arrive; let e = 0;
+    for (let k = 0; k < N; k++) {
+      const w = A[k]; if (w < 0 || t - w > 1.5 || F.h[k] < 0.06) continue; const sp = F.u[k] * F.u[k] + F.v[k] * F.v[k]; if (sp < 3.2) continue;
+      const x = F.x0 + (k % n0 + 0.5) * F.cell, z = F.z0 + (((k / n0) | 0) + 0.5) * F.cell, d = Math.abs(x - c.x) + Math.abs(z - c.z); if (d > 190 || rnd() * d > 34) continue;      // (thick where he is, thinner far off)
+      EDGE[e++] = k; if (e >= EDGE.length) break;
+    }
+    const many = Math.min(e, PHONE ? 9 : 34);
+    for (let m = 0; m < many; m++) {
+      const k = EDGE[(rnd() * e) | 0], x = F.x0 + (k % n0 + rnd()) * F.cell, z = F.z0 + (((k / n0) | 0) + rnd()) * F.cell, u = F.u[k], v = F.v[k], sp = Math.hypot(u, v), big = Math.min(1.5, sp / 4), up = rnd();
+      throwUp(x + u * 0.25, F.zb[k] + 0.9 + 1.3 * rnd() * big, z + v * 0.25, u * (0.9 + 0.6 * rnd()), (1.6 + 4.2 * up * up) * big, v * (0.9 + 0.6 * rnd()), (0.9 + 1.3 * rnd()) * big, 2.1, 0.55 + 0.5 * rnd(), 0.95, 0.25 + 0.6 * rnd());
+    }
+    /* WHAT STANDS IN THE WAY: a sheet goes up it when the edge comes, higher than
+       a man; then it hisses round it as long as it runs. */
+    const L = CBZ.tsuSheet && CBZ.tsuSheet.posts ? CBZ.tsuSheet.posts() : null;
+    if (L) for (let m = 0; m < L.length; m++) {
+      const o = L[m], k = F.cellAt(o[1], o[2]); if (k < 0) continue; const u = F.u[k], v = F.v[k], sp = Math.hypot(u, v), h = F.h[k]; if (sp < 1.4 || h < 0.12) continue;
+      const age = A[k] >= 0 ? t - A[k] : 99, fresh = age < 2.6; if (rnd() > (fresh ? 0.85 : 0.07 * Math.min(2.2, sp / 2.5))) continue;
+      const r = o[3], sx = -v / sp, sz = u / sp;
+      for (let q = fresh ? (PHONE ? 1 : 3) : 1; q > 0; q--) { const l = (rnd() - 0.5) * 2 * r; throwUp(o[1] - u / sp * r * 0.8 + sx * l, F.zb[k] + h + 0.2 * rnd(), o[2] - v / sp * r * 0.8 + sz * l, u * 0.25 + sx * l * 1.6, (fresh ? 2.2 + 3.2 * rnd() : 0.7 + 1.1 * rnd()) * Math.min(1.5, sp / 4), v * 0.25 + sz * l * 1.6, (fresh ? 1.0 : 0.45) + 0.3 * r * rnd(), fresh ? 2.6 : 1.1, fresh ? 0.8 : 0.4, 0.95, 0.45 + 0.45 * rnd()); }
     }
     // the crest at sea: spindrift along the line, larger the farther it is
     if (sea && sea.s < 4) for (let m = 0; m < 5; m++) {
