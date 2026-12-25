@@ -910,6 +910,7 @@ function massEvents(E, n) {
       if (m && m.puppet) puppetFalls(m, ty === EV.kill, killer || (b >= 0 ? massGhost(b) : null));
     } else if (ty === EV.hit) {
       const m = STORE.ref[a];
+      puppetBleeds(m, a, b, v);
       if (m && m.puppet && !m.dead && m.char && CBZ.soldier && CBZ.soldier.hit) {
         // where it took him and the way it was going (the core's own trace), and what it leaves: a limp, a
         // dead arm, a hand on the gut. Never the rig's own knock-down: whether he goes down is the core's to
@@ -980,6 +981,44 @@ function massBlow(thrown, a, b, v) {
   if (seen) blowTaken(o, v, k, dx, dz);
   if (C.ext[b] && o && !o.dead && !o.beast && !o.vehicle && m) hurtMan(o, (k === "bayonet" ? 34 : k === "knife" ? 26 : k === "butt" ? 20 : 11) * (v < 1 ? 0.25 : 0.8 + lcg() * 0.5), { by: m, cause: k });
   if (o && o.you && CBZ.shake) CBZ.shake(v >= 1 ? 0.5 : 0.25);
+}
+/* HE BLEEDS. A round of the core's stopped in a man and nothing showed it: no hole,
+   no spray, no blood under him, a field of clean dead. Where it took him and the way
+   it was going are the core's own trace (hz, hda); the hole is systems/wounds.js's,
+   the blood systems/gore.js's, and it runs on, onto the ground when he is down. */
+const _pbP = { x: 0, y: 0, z: 0 }, _pbD = { x: 0, y: 0, z: 0 };
+function puppetBleeds(m, r, by, v) {
+  if (!m || !m.puppet || m.dead || !m.char || !m.group || !m.group.parent || !(v > 0.04) || camDist2(m.pos) > 80 * 80) return;
+  const C = STORE.cols, I = MASS.I, zone = _HITZ[C.hz[r]] || "torso", h = C.hda[r], S = m.char.skinSlots;
+  const cut = I.cutT && I.simT - (I.cutT[r] == null ? -9 : I.cutT[r]) < 0.3 ? I.cut[r] : 0;
+  _pbD.x = Math.sin(h); _pbD.y = 0; _pbD.z = Math.cos(h);
+  // the part itself, wherever his body is by now
+  const L = S && (zone === "head" ? S.head : zone === "legL" || zone === "legR" ? S.legs : zone === "armL" || zone === "armR" ? S.arms : S.torso);
+  let part = L && L.length ? L[(zone === "legR" || zone === "armR") && L[1] ? 1 : 0] : null;
+  if (!part || !part.geometry) part = S && S.torso && S.torso[0];
+  if (!part || !part.geometry) return;
+  if (!part.geometry.boundingBox) part.geometry.computeBoundingBox();
+  const B = part.geometry.boundingBox, P = _evV, j = lcg() - 0.5, k = lcg() - 0.5;
+  P.set((B.min.x + B.max.x) / 2 + (B.max.x - B.min.x) * 0.5 * j, B.min.y + (B.max.y - B.min.y) * (zone === "gut" ? 0.18 : 0.5 + 0.45 * k), (B.min.z + B.max.z) / 2);
+  part.updateWorldMatrix(true, false); part.localToWorld(P);
+  const deep = zone === "head" || zone === "torso" || zone === "gut" ? 0.15 : 0.07;
+  _pbP.x = P.x - _pbD.x * deep; _pbP.y = P.y; _pbP.z = P.z - _pbD.z * deep;
+  const from = by >= 0 ? by : -1, amt = Math.min(1.7, 0.45 + v);
+  try {
+    if (cut !== 2 && CBZ.bodyWound) CBZ.bodyWound(m, _evW.set(_pbP.x, _pbP.y, _pbP.z), { head: zone === "head", cal: 0.85, mm: 5.6, melee: cut === 1 ? "stab" : undefined, dir: _pbD, fromX: from >= 0 ? C.x[from] : m.pos.x - _pbD.x * 50, fromZ: from >= 0 ? C.z[from] : m.pos.z - _pbD.z * 50 });
+    if (CBZ.goreImpact) {
+      if (cut) { CBZ.goreImpact(_pbP.x, _pbP.y, _pbP.z, { dir: { x: -_pbD.x * 0.4, y: 0.1, z: -_pbD.z * 0.4 }, amount: (cut === 1 ? 0.6 : 0.3) * amt, sfx: false }); }
+      else {
+        CBZ.goreImpact(_pbP.x, _pbP.y, _pbP.z, { dir: _pbD, amount: amt * 0.6, sfx: false });
+        if (v > 0.25) CBZ.goreImpact(P.x + _pbD.x * deep, P.y, P.z + _pbD.z * deep, { dir: _pbD, amount: amt, sfx: false });
+      }
+    }
+    if (cut !== 2 && v > 0.12 && CBZ.goreBleed && (m._bleeds | 0) < 4) {
+      m._bleeds = (m._bleeds | 0) + 1;
+      const q = part.worldToLocal(new THREE.Vector3(_pbP.x, _pbP.y, _pbP.z)), limb = zone.length === 4 && zone !== "head";
+      CBZ.goreBleed(m, { node: part, local: q, dir: q.clone().setY(0).normalize(), lps: Math.min(0.05, 0.012 + 0.03 * v), tau: 28, vessel: limb && v > 0.5 ? (zone[0] === "l" ? "thigh" : "arm") : undefined });
+    }
+  } catch (e) { if (PROBE) console.error("[gore] " + e); }
 }
 /* What a blow does to the body that takes it (v as above; dx, dz its way). */
 function blowTaken(o, v, k, dx, dz) {

@@ -3975,6 +3975,7 @@
        into each other with empty magazines stood a metre apart reloading. */
     const mkA = [];                       // each man's last blow (MELEE_KIND index), for the rig
     const wdT = [], wdB = [];             // a blow on its way: seconds until it arrives, the man it is thrown at (+1)
+    I.cut = []; I.cutT = [];
     const flT = [];                       // knocked off his feet: until when (sim time)
     I.floored = function (r) { return (flT[r] || 0) > I.simT; };
     I.floor = function (r, s) { flT[r] = I.simT + s; wdB[r] = 0; G.supp[r] += 0.5; };      // (put down by somebody outside the core: you)
@@ -4172,6 +4173,10 @@
       else if (zone === 1) { now_ = (M.now[0] + rnd() * (M.now[1] - M.now[0])) * k; bleed = M.bleed * 1.2; }
       else if (zone === 2) { now_ = (M.now[0] * 0.8 + rnd() * (M.now[1] - M.now[0]) * 0.7) * k; bleed = M.bleed * 1.4; }
       else { now_ = (0.18 + rnd() * 0.22) * k; bleed = M.bleed * 0.4; }
+      // (where it went in and which way it was going, for the body that shows it: 1 a blade, 2 a blunt thing)
+      G.hz[b] = zone === 0 ? 1 : zone === 1 ? 2 : zone === 2 ? 3 : 6;
+      if (by >= 0) G.hda[b] = Math.atan2(G.x[b] - G.x[by], G.z[b] - G.z[by]);
+      I.cut[b] = M.blunt ? 2 : 1; I.cutT[b] = I.simT;
       hurt(b, Math.min(2, now_), bleed, by, false);
     }
     /* THE BLOW. a strikes b with M at skill sk: the shield, the iron, the wound */
