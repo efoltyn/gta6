@@ -131,7 +131,7 @@ CBZ.battleFields = (function () {
         "#include <map_fragment>\n" +
         // at the edge of a trail each stalk stands or is broken, one by one, at its own height
         "{ float dn = texture2D(uTr, (vCw - uTrR.xy) * uTrR.z + 0.5).r; float st = fract(sin(floor(vMapUv.x * 46.0) * 91.7) * 4375.85);\n" +
-        "  if (vCr.y < 0.5 && vCr.x > 1.08 - 0.95 * smoothstep(0.12 + 0.3 * st, 0.5 + 0.3 * st, dn)) discard; }\n" +
+        "  if (vCr.y < 0.97 && vCr.x > 1.08 - 0.95 * smoothstep(0.1 + 0.2 * st, 0.32 + 0.3 * st, dn)) discard; }\n" +
         // a card a pixel wide per stalk vanishes in the distance unless its cover is kept as it shrinks
         "{ vec2 tx = vMapUv * vec2(512.0, " + (kind === "maize" ? "512.0" : "256.0") + "); float lod = max(0.0, 0.5 * log2(max(dot(dFdx(tx), dFdx(tx)), dot(dFdy(tx), dFdy(tx)))));\n" +
         "  diffuseColor.a *= 1.0 + lod * " + (kind === "maize" ? "0.28" : "0.42") + ";\n" +

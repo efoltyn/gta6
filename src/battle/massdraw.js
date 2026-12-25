@@ -143,7 +143,8 @@ CBZ.massDraw = (function () {
     if (K && role && role !== "civilian" && role !== "militia") {
       const cl = K.crowdLook({ loadout: role, nation: nat });
       const lf = (CBZ.npcwar && CBZ.npcwar.camoLift) || 1;          // (the same cloth the rigs wear: men.js liftCamo)
-      U = { torso: shade(K.lin(cl.shirt), lf), arms: shade(K.lin(cl.sleeve), lf), legs: shade(K.lin(cl.pants), lf), shoes: K.lin(cl.shoes) };
+      // (the camouflage tile is drawn as it is written: its mean must not be decoded either, or the army is black from forty metres. 0.8: folds and pouches)
+      U = { torso: shade(cl.shirt, lf * 0.8), arms: shade(cl.sleeve, lf * 0.8), legs: shade(cl.pants, lf * 0.8), shoes: K.lin(cl.shoes) };
     }
     let skin = 0xc9a07a, hair = 0x2a1f18;
     const v = i * 2 + (team === "red" ? 0 : 1);
@@ -228,7 +229,7 @@ CBZ.massDraw = (function () {
     if (!CL.fallBack || flat) { D.fellAs[r] = flat ? 255 : 0; if (dead) D.deadDirty = true; return; }
     const along = Math.cos(C.hda[r] - C.heading[r]);        // 1: hit from behind, -1: from the front
     const run = C.spd ? C.spd[r] > 2 : false;
-    const k = pw === 1 ? CL.fallKneel : (along > 0 || run || !dead) ? CL.fallFace : CL.fallBack;
+    const k = pw === 1 ? CL.fallKneel : ((along > 0 || run || !dead) !== ((r * 0.7549) % 1 < 0.28)) ? CL.fallFace : CL.fallBack;      // (three in ten go over the other way: they turned, they were mid-step)
     D.fellAs[r] = k.index; D.fallT[r] = 0;
     D.falling.push(r);
   };

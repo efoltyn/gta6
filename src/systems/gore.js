@@ -5000,7 +5000,7 @@
     }
     // Debit real blood volume from this person's finite ~5 L supply
     const wantImm = (blade ? 42 : (38 + 34 * cal) * pelletK * headK) * taper;
-    const immMl = takeBlood(actor, wantImm);
+    const immMl = takeBlood(actor, opts.ml > 0 ? opts.ml : wantImm);          // (opts.ml: what he lost before anybody was looking, no spray)
     const fy = decalFloorAt(px, pz, py + 0.3, true);
     let pool = actor._corpsePool && glLive(actor._corpsePool) ? actor._corpsePool : null;
     if (immMl > 0.2) {
@@ -5016,7 +5016,7 @@
 
     // Satellite impact droplets spraying off the fresh hole (scaled & debited by remaining blood)
     const afterFrac = bloodLeft(actor);
-    if (d2 < 45 * 45 && afterFrac > 0.002) {
+    if (d2 < 45 * 45 && afterFrac > 0.002 && !(opts.ml > 0)) {
       const dropTaper = Math.min(1, 0.2 + 0.8 * Math.sqrt(afterFrac));
       const nDrops = blade
         ? Math.max(1, Math.round(4 * dropTaper))

@@ -174,9 +174,9 @@ function manDeathPhysics(m, imp) {
   /* NO SOLVER FOR HIM (too far for one): the fall every person in the game has
      (systems/bodyfall.js: the knees go, the hips drop, he goes over the way he
      was hit), not a plank on a hinge. stepMan ticks it. */
-  if (CBZ.bodyFall && CBZ.bodyFall.start && !lying) {
+  if (CBZ.bodyFall && CBZ.bodyFall.start) {
     let R = null;
-    try { R = CBZ.bodyFall.start(m, { dirX: dx, dirZ: dz, force: energy, vx: (imp && imp.vx) || m._vx || 0, vz: (imp && imp.vz) || m._vz || 0, dead: true, hold: true, zone: zone, cause: cause }); } catch (e) { R = null; }
+    try { R = CBZ.bodyFall.start(m, { alreadyLying: !!lying, dirX: dx, dirZ: dz, force: energy, vx: (imp && imp.vx) || m._vx || 0, vz: (imp && imp.vz) || m._vz || 0, dead: true, hold: true, zone: zone, cause: cause }); } catch (e) { R = null; }
     if (R) { m.bodyfall = true; m.dieT = 0; manDeathGore(m, _kdir, energy); return "fall"; }
   }
   if (lying) { m.dieT = 0; manDeathGore(m, _kdir, energy); return "still"; }      // he dies as he lies
@@ -185,12 +185,74 @@ function manDeathPhysics(m, imp) {
   return "topple";
 }
 
-/* AND HE BLEEDS — when this battle loaded the blood at all. `gore` rides in
-   only when the roster earns it (a beast army, or ?blood=1), because 2.5k
-   lines of it is a real cost and gunfx has drawn the men's impacts since it
-   shipped. When it IS here, a kill is a kill: the same directional spray,
-   mist and ground pool an animal's bite throws, priced off what killed him.
-   Guarded end to end, so a battle without the pack is byte-identical. */
+/* AND HE BLEEDS: the same directional spray, mist and ground pool an animal's
+   bite throws, priced off what killed him. */
+/* HOW THE DEAD LIE. The shared fall puts every man in the one pose (flat on his
+   chest, a hand's width off the ground, his boots in the air), and a field of
+   them was a field of copies. When the fall is over he goes slack into his own:
+   flat, half over on a side or curled on it, an arm flung out or under him,
+   the legs apart, the feet fallen over; and he is let down until the lowest of
+   his body IS on the ground, found from the body itself, not from its numbers.
+   (bodyFall is asleep by then and writes nothing more.) */
+const _lieV = { a: null };
+function lowestOf(root, skip, g) {
+  const v = _lieV.a || (_lieV.a = new THREE.Vector3()); let low = 9;
+  root.updateWorldMatrix(true, true);
+  (function walk(o) {
+    if (skip && skip.indexOf(o) >= 0 || !o.visible) return;
+    const P = o.isMesh && !o.isInstancedMesh && !(o.material && o.material.transparent) && o.geometry && o.geometry.attributes.position;
+    if (P) { const step = Math.max(1, Math.floor(P.count / 90)); for (let i = 0; i < P.count; i += step) { v.fromBufferAttribute(P, i); if (o.isSkinnedMesh && o.applyBoneTransform) o.applyBoneTransform(i, v); v.applyMatrix4(o.matrixWorld); const d = v.y - g(v.x, v.z); if (d < low) low = d; } }
+    for (const c of o.children) walk(c);
+  })(root);
+  return low;
+}
+function restDead(m, at) {
+  const ch = m.char, F = ch && ch.fall;
+  if (!F || !F.on || !ch.model || !ch.parts || !ch.low || m._rest || m.group.position.y - HOST.groundAt(m.pos.x, m.pos.z) > 0.12) return;      // (one lying over another stays as he fell)
+  const P = ch.parts, L = ch.low, face = F.variant === "face", hs = function (k) { const h = Math.sin((m.row != null ? m.row : m.i || 0) * 12.9898 + k * 78.233 + (m.team === "red" ? 0 : 3.1)) * 43758.5453; return h - Math.floor(h); };
+  const J = [], put = function (o, x, y, z) { if (!o) return; const q = o.quaternion.clone(); o.rotation.set(x, y, z); J.push({ o: o, a: q, b: o.quaternion.clone() }); };
+  const sd = hs(1) < 0.5 ? -1 : 1, way = hs(2), side = way > 0.72 ? 1.25 : way > 0.42 ? 0.55 : 0, k = face ? 1 : -1;
+  const thigh = 1.5 * k, foot = function (l) { return l && l.userData && l.userData.foot; };
+  // legs: apart; on his side the hips and knees fold, and only then (a knee folded face down is a shin in the air)
+  [[P.ll, L.ll, -1, 3], [P.rl, L.rl, 1, 4]].forEach(function (q) {
+    const over = side > 1 ? 0.25 + hs(q[3]) * 0.8 : side ? hs(q[3]) * 0.3 : 0, kn = side > 1 ? 0.3 + hs(q[3] + 4) * 1.1 : side ? 0.1 + hs(q[3] + 4) * 0.35 : 0.03;
+    put(q[0], thigh - over * (face ? 1 : -1) * (face ? 1 : -1), 0, q[2] * (0.03 + hs(q[3] + 9) * (side > 1 ? 0.08 : 0.3)));
+    put(q[1], kn, 0, 0);
+    put(foot(q[0]), face ? 1.15 : 0.55 + hs(q[3] + 5) * 0.3, 0, q[2] * (face ? 0.1 : 0.5));
+  });
+  // arms: out along the ground, each its own way; the elbow a little
+  [[P.la, L.la, 5], [P.ra, L.ra, 6]].forEach(function (q) {
+    const o = q[0]; if (!o) return; const s = Math.sign(o.rotation.z) || (o === P.la ? -1 : 1), r = hs(q[2]);
+    put(o, side > 1 ? -0.5 - r * 0.7 : -0.08 * k, 0, s * (side > 1 ? 0.15 : r < 0.3 ? 0.15 + r : r < 0.75 ? 0.6 + r : 1.7 + (r - 0.75) * 2));
+    put(q[1], side > 1 ? -0.4 - r : -0.06 - hs(q[2] + 9) * 0.2, 0, 0);
+  });
+  if (ch.neck) put(ch.neck, face ? -0.12 : 0.1, face ? sd * 1.15 : sd * (0.2 + hs(8) * 0.8), side ? -sd * 0.15 : 0);
+  // over on his side ABOUT HIS HIPS: the model's own origin is his standing feet, half a metre under the floor by now
+  const M = ch.model, z0 = M.rotation.z, p0 = M.position.clone(), hip = function (o) { M.updateWorldMatrix(true, true); const a = P.ll.getWorldPosition(new THREE.Vector3()).add(P.rl.getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5); return M.parent.worldToLocal(a); };
+  const h0 = hip(); M.rotation.z = z0 + sd * side; M.position.add(h0.sub(hip()));
+  const g = HOST.groundAt, sc = M.getWorldScale(new THREE.Vector3()).y || 1, low = lowestOf(M, [P.la, P.ra], g);
+  if (Math.abs(low) < 0.6) M.position.y -= (low + 0.015) / sc;
+  const p1 = M.position.clone();
+  // an arm that went through the ground comes up at the shoulder, one in the air comes down
+  for (const a of [P.la, P.ra]) { if (!a || side > 1) continue; const j = J.find(function (e) { return e.o === a; }); for (let n = 0; n < 5; n++) { const d = lowestOf(a, null, g); if (Math.abs(d) < 0.025) break; a.rotation.x += (d > 0 ? -1 : 1) * k * Math.min(0.3, Math.abs(d) * 1.4); } j.b = a.quaternion.clone(); }
+  m._rest = { J: J, z0: z0, z1: M.rotation.z, p0: p0, p1: p1, t: at ? 1 : 0, M: M };
+  if (!at) { for (const j of J) j.o.quaternion.copy(j.a); M.rotation.z = z0; M.position.copy(p0); }
+}
+function restStep(m, dt) {
+  const R = m._rest; if (!R || R.t >= 1) return;
+  R.t = Math.min(1, R.t + dt * 2.2); const k = R.t * R.t * (3 - 2 * R.t);
+  for (const j of R.J) j.o.quaternion.slerpQuaternions(j.a, j.b, k);
+  R.M.rotation.z = R.z0 + (R.z1 - R.z0) * k; R.M.position.lerpVectors(R.p0, R.p1, k);
+}
+/* A man the crowd drew was shot where no lens was: when he is given his body he
+   has already bled. The hole, and a pool as old as he is. */
+function diedUnseen(m, r) {
+  if (!CBZ.goreBleed || !CBZ.goreCorpseShot) return;
+  const h = ((r * 2654435761) >>> 0) / 4294967296, p = m.group.position;
+  _kpt.x = p.x + Math.sin(m.yaw + h * 6.28) * 0.18; _kpt.z = p.z + Math.cos(m.yaw + h * 6.28) * 0.18; _kpt.y = p.y + 0.15;
+  _kdir.x = Math.sin(m.yaw); _kdir.y = -0.3; _kdir.z = Math.cos(m.yaw);
+  try { CBZ.goreCorpseShot(m, _kpt, _kdir, { ml: 420 + 900 * h }); } catch (e) { if (PROBE) console.error("[gore]", e); }
+}
 function manDeathGore(m, dir, energy) {
   if (typeof CBZ.goreImpact !== "function") return;
   const sev = Math.max(0.4, Math.min(1.8, energy * 0.09));
