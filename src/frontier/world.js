@@ -211,6 +211,34 @@
     return F.bayAt?min(m,F.bayAt(x,z)):m;
   }
   F.coast=coast;
+  /* THE CLIMATE, ONE function; the ground, what grows on it, the map and the road's own colour all ask it.
+
+     It was two straight lines: snow north of one, desert east of the other, ruled across the country. A country is colder behind
+     its mountains and drier in their lee, so that is what decides now. The wind is from the western sea. It rains out over the
+     west and on the range; what is left dries as it goes, and the desert lies where the range keeps the rain off: it reaches
+     furthest west in the south, and a green tongue runs along the mountains' foot. The snow country begins at the crest and not at
+     a latitude. Within some hundred metres of any sea it is milder and wetter.
+
+     { e, s }  WHERE A PLACE WOULD LIE if the lines were still straight: e, how far east it is by its rain (desert from 1650), s, how
+               far north by its cold (snow under -2000). Whatever used to ask x or z for the weather asks these.              */
+  const CLIM={e:0,s:0};
+  F.climate=(x,z)=>{
+    const w=noise(x+3100,z-900,1350)-.5,q=noise(x-700,z+2300,560)-.5,f=noise(x+77,z-41,190)-.5,sea=1-smooth(coast(x,z)/520);
+    CLIM.e=x+(z-560)*.17+760*w+430*q+120*f-260*sea-150*smooth(1-abs(z+1650)/700);
+    const crest=z+2380+310*sin(x/770)+180*cos(x/350),in_=smooth((x+3500)/900)*smooth((3300-x)/900);
+    CLIM.s=mix(z,crest-2050,in_*.72)+330*q+130*f+190*sea*(z>-3300?1:.2);
+    // (a town was drawn for one weather: it keeps it to its last house)
+    for(let i=0;i<F.places.length;i++){const p=F.places[i],d=Math.hypot(x-p[1],z-p[2]);if(d<760){const k=1-smooth((d-360)/400);CLIM.e=mix(CLIM.e,p[1]+(i===11?700:i===16?0:0),k);CLIM.s=mix(CLIM.s,p[2],k);}}
+    return CLIM;
+  };
+  // (for the card: a picture of it, a point every sixty metres. r: e from 400 to 2600, g: s from -2800 to -1200)
+  let CTEX=null;const CB=[-6000,-4800,13200,8400];
+  F.climU=sh=>{
+    if(!CTEX){const w=220,h=140,D=new Uint8Array(w*h*4);for(let j=0;j<h;j++)for(let i=0;i<w;i++){const c=F.climate(CB[0]+(i+.5)*CB[2]/w,CB[1]+(j+.5)*CB[3]/h),o=(j*w+i)*4;D[o]=255*min(1,max(0,(c.e-400)/2200));D[o+1]=255*min(1,max(0,(c.s+2800)/1600));D[o+3]=255;}
+      CTEX=new THREE.DataTexture(D,w,h,THREE.RGBAFormat,THREE.UnsignedByteType);CTEX.magFilter=CTEX.minFilter=THREE.LinearFilter;CTEX.needsUpdate=true;CTEX.name="frontier climate";}
+    sh.uniforms.uClim={value:CTEX};
+  };
+  F.climGLSL="uniform sampler2D uClim;\nvec2 climate(vec2 p){vec2 c=texture2D(uClim,(p-vec2("+CB[0]+".0,"+CB[1]+".0))/vec2("+CB[2]+".0,"+CB[3]+".0)).rg;return vec2(400.0+c.r*2200.0,-2800.0+c.g*1600.0);}\n";
   F.greenIsle=(x,z)=>x<5000||!F.places[16]?0:smooth((x-5000)/250)*smooth((60-z)/200)*.9;
   function clearance(x,z) {
     let dist=F.roadGap(x,z);
@@ -258,7 +286,7 @@
     const dune=4+19*Math.pow(.5+.5*cos(x/47+z/95+2*noise(x,z,190)),2)+14*noise(x,z,320);
     const hills=4+30*noise(x,z,480)+5*noise(x,z,110);
     // (a valley town's walls stand up behind its last houses: towns.js)
-    const h=hill+k*(smooth((reach-25)*(F.valleyAt?F.valleyAt(x,z):1)/430)*pass*rock+mix(hills,dune,smooth((x-1050)/600)));
+    const h=hill+k*(smooth((reach-25)*(F.valleyAt?F.valleyAt(x,z):1)/430)*pass*rock+mix(hills,dune,smooth((F.climate(x,z).e-1050)/600)));
     // (over the tree line it is no hill any more: aretes, and gullies between them that run together at the summits. Under 230 m
     //  nothing moves: no road, piste, lot or wood)
     return h>230&&C.mtnRidgeMF?h+smooth((h-230)/190)*(-50+150*C.mtnRidgeMF(x,z,{cell:290,oct:3,warp:120,sharp:1.05,gain:.46,salt:131})):h;
@@ -297,12 +325,12 @@
       granite:new THREE.Color(0x4a4946),graniteDark:new THREE.Color(0x1e2326),alpine:new THREE.Color(0x5a5349),
       scree:new THREE.Color(0x6d6659),snow:new THREE.Color(0xf4f6f8),coldSnow:new THREE.Color(0xd2dde2),
       shadeSnow:new THREE.Color(0xbac9d0),rc:new THREE.Color(),sc:new THREE.Color()});
-    const north=smooth((-z-1730+230*n)/590);
+    const cl=F.climate(x,z),east=cl.e,north=smooth((-cl.s-1730+230*n)/590);
     // lowland: forest in the hollows of the mottle, meadow on the open ground
     col.copy(P.forest).lerp(P.meadow,smooth((n-.22)/.5));
     const sand=1-F.greenIsle(x,z);                                              // (Port Dawn lies off the desert, and rain falls on it)
-    col.lerp(P.dry,smooth((x-1150+240*n)/460)*.85*sand);
-    col.lerp(P.dune,smooth((x-1650)/380)*(.55+.45*n)*sand);
+    col.lerp(P.dry,smooth((east-1150+240*n)/460)*.85*sand);
+    col.lerp(P.dune,smooth((east-1650)/380)*(.55+.45*n)*sand);
     // the winter floor: snow on the open ground, the stands dark through it
     if(north>0){
       const stand=smooth((.58-n)/.34);

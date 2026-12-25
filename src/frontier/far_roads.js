@@ -93,10 +93,10 @@
     for(let i=0;i<8;i++){
       const m=k.deckLayer("asphalt",.5+i*.4);if(!m||m.userData.pale)continue;m.userData.pale=true;const was=m.onBeforeCompile,key=m.customProgramCacheKey;
       m.onBeforeCompile=function(sh,r){
-        was.call(this,sh,r);if(sh.fragmentShader.indexOf("varying vec3 vHw;")<0||sh.fragmentShader.indexOf("#include <lights_lambert_fragment>")<0)return;
-        sh.fragmentShader=sh.fragmentShader.replace("varying vec3 vHw;","varying vec3 vHw;\n"+F.roadPaleGLSL).replace("#include <lights_lambert_fragment>","diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.29,0.28,0.255),roadPale(vHw.xz,distance(cameraPosition-uShift,vHw)));\n#include <lights_lambert_fragment>");
+        was.call(this,sh,r);F.climU(sh);if(sh.fragmentShader.indexOf("varying vec3 vHw;")<0||sh.fragmentShader.indexOf("#include <lights_lambert_fragment>")<0)return;
+        sh.fragmentShader=sh.fragmentShader.replace("varying vec3 vHw;","varying vec3 vHw;\n"+F.climGLSL+F.roadPaleGLSL).replace("#include <lights_lambert_fragment>","diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.29,0.28,0.255),roadPale(vHw.xz,distance(cameraPosition-uShift,vHw)));\n#include <lights_lambert_fragment>");
       };
-      m.customProgramCacheKey=function(){return key.call(this)+"|pale";};
+      m.customProgramCacheKey=function(){return key.call(this)+"|pale2";};
     }
   }
   F.farRoadsSteps=function*(A){
@@ -111,8 +111,8 @@
   /* px: how much ground a pixel covers ACROSS the road (it lies aslant: from a plane a pixel is one metre wide and thirty deep). */
   // from afar one reads a highway by how it stands off the country: pale through wood and meadow, dark on the sand and in the snow
   // (the real deck, city/highways.js, says the same: where it ends the picture goes on, and nobody sees where)
-  F.roadPaleGLSL=`float roadPale(vec2 p,float d){return 0.9*smoothstep(150.0,700.0,d)*(1.0-smoothstep(1050.0,1750.0,p.x))*(1.0-smoothstep(1900.0,2350.0,-p.y));}\n`;
-  const pale=(x,z,d)=>.9*sm(150,700,d)*(1-sm(1050,1750,x))*(1-sm(1900,2350,-z));
+  F.roadPaleGLSL=`float roadPale(vec2 p,float d){return 0.9*smoothstep(150.0,700.0,d)*(1.0-smoothstep(1050.0,1750.0,climate(p).x))*(1.0-smoothstep(1900.0,2350.0,-climate(p).y));}\n`;
+  const pale=(x,z,d)=>.9*sm(150,700,d)*(1-sm(1050,1750,F.climate(x,z).e))*(1-sm(1900,2350,-F.climate(x,z).s));
   const sm=(p,q,t)=>{t=max(0,min(1,(t-p)/(q-p)));return t*t*(3-2*t);};
   F.farRoadsDecl="uniform sampler2D uRoadM;\nuniform vec4 uRoadB;\nuniform vec3 uRoadC[8];\n"+F.roadPaleGLSL;
   F.farRoadsGLSL=`

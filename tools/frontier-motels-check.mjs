@@ -20,6 +20,7 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import { steps, stepped } from "./lib/steps-stub.mjs";
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 let fails = 0, passes = 0;
 const ok = (c, n, i) => { if (c) { passes++; if (process.env.V) console.log("  ok   " + n + (i ? "  (" + i + ")" : "")); } else { fails++; console.log("  FAIL " + n + (i ? "  (" + i + ")" : "")); } };
@@ -33,7 +34,7 @@ const load = (f) => vm.runInContext(fs.readFileSync(path.join(ROOT, f), "utf8"),
 load("src/vendor/three.r187.js");
 const doors = [], beds = [];
 const A = { root: new sb.THREE.Group(), lots: [], shopLots: [], roads: [], regions: [], center: { x: 0, z: -700 } };
-const C = sb.CBZ = { FRONTIER: true, CONFIG: {}, CITY: {}, game: { mode: "city", state: "playing" }, player: { pos: { x: 0, y: 0, z: 0 } }, colliders: [], platforms: [], city: { arena: A },
+const C = sb.CBZ = { steps, stepped, FRONTIER: true, CONFIG: {}, CITY: {}, game: { mode: "city", state: "playing" }, player: { pos: { x: 0, y: 0, z: 0 } }, colliders: [], platforms: [], city: { arena: A },
   onUpdate() {}, onUpdateSorted() {}, onAlways() {}, cityPeds: [],
   cityUnitDoors: { add: (d) => { d.open = false; doors.push(d); return d; }, remove() {} }, propRegisterBed: (x, y, z, hx, hz, len, top, kind, lot) => { const b = { x, y, z, lot }; beds.push(b); return b; } };
 load("src/core/seed.js"); load("src/city/motel.js");

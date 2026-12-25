@@ -19,6 +19,7 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import { steps, stepped } from "./lib/steps-stub.mjs";
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 let fails = 0, passes = 0;
 const ok = (c, n, i) => { if (c) { passes++; if (process.env.V) console.log("  ok   " + n + (i ? "  (" + i + ")" : "")); } else { fails++; console.log("  FAIL " + n + (i ? "  (" + i + ")" : "")); } };
@@ -27,7 +28,7 @@ sb.window = sb; sb.location = { search: "?mode=city&frontier=1&seed=90210" }; sb
 sb.document = { querySelector: () => null, createElement: () => ({ getContext: () => null }) };
 vm.createContext(sb);
 const src = (f) => fs.readFileSync(path.join(ROOT, f), "utf8"), load = (f) => vm.runInContext(src(f), sb, { filename: f });
-const C = sb.CBZ = { FRONTIER: true, CONFIG: {}, CITY: {}, onUpdateSorted() {}, game: {}, player: { pos: { x: 0, z: 0 } } };
+const C = sb.CBZ = { steps, stepped, FRONTIER: true, CONFIG: {}, CITY: {}, onUpdateSorted() {}, game: {}, player: { pos: { x: 0, z: 0 } } };
 load("src/core/seed.js"); load("src/world/mountain_detail.js"); for (const f of ["world", "land", "trees", "towns", "places", "street", "harbour", "hulks", "border", "resort", "dress", "life"]) load("src/frontier/" + f + ".js");
 const F = C.frontier; F.motels = F.motelSites(); F.crewLots = F.crewSites();
 const drawn = F.places.map((p, i) => ({ i, name: p[0], cx: p[1], cz: p[2], L: F.layoutOf(i) })).filter((t) => t.L);

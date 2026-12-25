@@ -60,14 +60,18 @@
   // ---- the mountains ----------------------------------------------------------
   const LAND_GLSL=`
 {
-  vec3 lp=vLandW; float ly=lp.y;
+  vec3 lp=vLandW; float ly=lp.y; vec2 clim=climate(lp.xz);
   // the ground at your feet: clods, tufts, trodden snow (the mips take it away with distance)
-  vec4 g1=texture2D(uLandN,lp.xz/7.3), g2=texture2D(uLandN,lp.xz/1.9+0.37);
   // (snow, clean or trodden to slush, is what has no colour of its own)
   float cmax=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)), white=smoothstep(0.74,0.88,min(diffuseColor.r,min(diffuseColor.g,diffuseColor.b))/max(cmax,0.001))*smoothstep(0.07,0.18,cmax), eye=distance(cameraPosition-uShift,lp);
   // (a 7 m tile seen from a hill is wallpaper: it goes before its repeats can be counted)
+  /* (A LOOK INTO THE NOISE COSTS THE SAME WHETHER IT IS SEEN OR NOT, and there were thirty-five of them in every pixel of ground: more than
+     half of a frame in open country. Each is asked only where its answer shows: by the distance, by the slope, on snow alone.) */
+  if(eye<130.0){
+  vec4 g1=texture2D(uLandN,lp.xz/7.3), g2=eye<60.0?texture2D(uLandN,lp.xz/1.9+0.37):vec4(0.5);
   float n1=1.0-smoothstep(25.0,130.0,eye), n2=1.0-smoothstep(12.0,60.0,eye);
   diffuseColor.rgb*=1.0+mix((g1.r-0.5)*0.42*n1+((g2.b-0.5)*0.55+(g2.r-0.5)*0.25)*n2,(g1.r-0.5)*0.10*n1+(g2.b-0.5)*0.10*n2,white);
+  }
   // bare patches, dry washes, one hue into another: what is left to see from a hill or a plane
   vec4 m1=texture2D(uLandN,lp.xz/57.0+0.13), m2=texture2D(uLandN,vec2(lp.x+lp.z*0.4,lp.z-lp.x*0.4)/211.0);
   float bare=smoothstep(0.52,0.74,m1.r*0.62+m2.r*0.38), wash=smoothstep(0.70,0.98,m2.g)*smoothstep(0.42,0.66,m1.r);
@@ -78,54 +82,60 @@
      thin on a rise, and from a plane are all one sees. Snow is packed by the wind in long low ridges, and the brush comes through. */
   {
     float sand=smoothstep(1.12,1.42,diffuseColor.r/max(diffuseColor.g,0.001))*(1.0-white), grass=(1.0-sand)*(1.0-white);
-    vec4 t1=texture2D(uLandN,lp.xz/3.1+0.61), t2=texture2D(uLandN,vec2(lp.x*0.8+lp.z*0.6,lp.z*0.8-lp.x*0.6)/11.0);
+    vec4 t1=vec4(0.5), t2=vec4(0.5);
     float close=1.0-smoothstep(18.0,75.0,eye), mid=1.0-smoothstep(60.0,240.0,eye);
     vec4 t0=texture2D(uLandN,lp.xz/0.83+0.17); float feet=1.0-smoothstep(6.0,26.0,eye);
     diffuseColor.rgb*=1.0+((t0.b-0.5)*0.50+(t0.r-0.5)*0.34)*feet*(1.0-0.75*white);
+    if(eye<240.0){
+    t2=texture2D(uLandN,vec2(lp.x*0.8+lp.z*0.6,lp.z*0.8-lp.x*0.6)/11.0); if(eye<75.0)t1=texture2D(uLandN,lp.xz/3.1+0.61);
+    if(eye<26.0){vec4 t0=texture2D(uLandN,lp.xz/0.83+0.17); diffuseColor.rgb*=1.0+((t0.b-0.5)*0.50+(t0.r-0.5)*0.34)*(1.0-smoothstep(6.0,26.0,eye))*(1.0-0.75*white);}
     float tuft=smoothstep(0.46,0.66,t1.r*0.55+t1.b*0.45+(t2.r-0.5)*0.5), gap=smoothstep(0.60,0.42,t2.r*0.7+t1.r*0.3);
     vec3 soil=vec3(0.215,0.165,0.105)*(0.8+0.4*t1.b);
     diffuseColor.rgb=mix(diffuseColor.rgb,soil,grass*gap*(0.42*close+0.16*mid)*(0.5+bare));
     diffuseColor.rgb*=mix(vec3(1.0),mix(vec3(1.20,1.12,0.86),vec3(0.66,0.76,0.62),tuft),grass*(0.75*close+0.12*mid));
+    }
     // brush: metre-wide near, then the stands of it. Thick where the big patches are dark
     float thick=smoothstep(0.62,0.30,m2.r*0.6+m1.r*0.4)*(1.0-0.55*sand);
     // (two grains laid over each other at an angle: where both are high there is a bush, by itself, and not a net of them)
     vec2 q1=vec2(lp.x*0.6-lp.z*0.8,lp.z*0.6+lp.x*0.8), q2=vec2(lp.x*0.92+lp.z*0.39,lp.z*0.92-lp.x*0.39); float th=0.66-0.13*thick;
-    float b1=texture2D(uLandN,q1/143.0).b*0.5+texture2D(uLandN,q2/107.0+0.3).b*0.5, b2=texture2D(uLandN,q1/520.0+0.27).b*0.5+texture2D(uLandN,q2/390.0+0.6).b*0.5, b3=texture2D(uLandN,q2/1410.0+0.4).b*0.5+texture2D(uLandN,q1/1090.0+0.1).b*0.5;
+    float b1=0.0,b2=0.0,b3=0.0; if(eye<460.0)b1=texture2D(uLandN,q1/143.0).b*0.5+texture2D(uLandN,q2/107.0+0.3).b*0.5; if(eye>110.0&&eye<1700.0)b2=texture2D(uLandN,q1/520.0+0.27).b*0.5+texture2D(uLandN,q2/390.0+0.6).b*0.5; if(eye>600.0)b3=texture2D(uLandN,q2/1410.0+0.4).b*0.5+texture2D(uLandN,q1/1090.0+0.1).b*0.5;
     float k1=smoothstep(th-0.02,th+0.03,b1)*(1.0-smoothstep(170.0,460.0,eye))*mix(0.42,1.0,smoothstep(${PHONE()?"45.0,78.0":"70.0,118.0"},eye)), k2=smoothstep(th-0.02,th+0.05,b2)*smoothstep(110.0,380.0,eye)*(1.0-smoothstep(700.0,1700.0,eye)), k3=smoothstep(th-0.03,th+0.07,b3)*smoothstep(600.0,1500.0,eye);
     float brush=clamp(k1+k2*0.8+k3*0.55,0.0,0.92);
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(0.36,0.52,0.12)))*vec3(1.16,1.02,0.58),grass*0.45);     // (rough pasture, not a lawn)
     diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(0.050,0.062,0.028),vec3(0.105,0.100,0.056),sand)*(0.75+0.6*t1.b),brush*(1.0-0.40*white));
     // snow: ridges along the wind, a blue hollow behind each
+    if(white>0.01){
     vec2 wd=vec2(lp.x*0.94+lp.z*0.34,lp.z*0.94-lp.x*0.34); float r1=texture2D(uLandN,wd/vec2(26.0,5.2)).r, r2=texture2D(uLandN,(wd+vec2(0.0,0.42))/vec2(26.0,5.2)).r, r3=texture2D(uLandN,wd/vec2(210.0,58.0)).r;
     float ridge=clamp((r2-r1)*5.0,-1.0,1.0)*(1.0-smoothstep(50.0,190.0,eye));
     diffuseColor.rgb*=mix(vec3(1.0),(1.0+vec3(0.085,0.075,0.055)*ridge)*mix(vec3(0.86,0.90,0.96),vec3(1.03),smoothstep(0.30,0.62,r3)),white);
+    }
   }
-  if(ly>2.0){
-    vec3 ln=normalize(vLandN); float sl=1.0-clamp(ln.y,0.0,1.0);
+  vec3 ln=normalize(vLandN); float sl=1.0-clamp(ln.y,0.0,1.0);
+  if(ly>2.0&&(sl>0.03||ly>14.0)){
     vec2 an=abs(ln.xz); float wx=smoothstep(0.35,0.65,an.x/(an.x+an.y+1e-4));   // (blend what is SEEN from each side, never the two coordinates: they are kilometres apart)
-    vec4 a2=mix(texture2D(uLandN,vec2(lp.x,ly)/23.0),texture2D(uLandN,vec2(lp.z,ly)/23.0),wx);
+    vec4 a2=landTwo(vec2(lp.x,ly)/23.0,vec2(lp.z,ly)/23.0,wx);
     float fr=smoothstep(150.0,650.0,eye); a2=mix(a2,vec4(0.5,0.7,0.5,1.0),smoothstep(350.0,1300.0,eye));
-    float jt=mix(texture2D(uLandN,vec2(lp.x,ly*0.31)/47.0).g,texture2D(uLandN,vec2(lp.z,ly*0.31)/47.0).g,wx);
-    vec4 a1=mix(texture2D(uLandN,vec2(lp.x,ly*1.5)/104.0),texture2D(uLandN,vec2(lp.z,ly*1.5)/104.0),wx);
+    float jt=landTwo(vec2(lp.x,ly*0.31)/47.0,vec2(lp.z,ly*0.31)/47.0,wx).g;
+    vec4 a1=landTwo(vec2(lp.x,ly*1.5)/104.0,vec2(lp.z,ly*1.5)/104.0,wx);
     // (and over a mile the eye counts the tiles: what repeats every 23 m goes, every 104 m gives way to 330)
-    vec4 ms=mix(texture2D(uLandN,vec2(lp.x,ly*0.55)/330.0),texture2D(uLandN,vec2(lp.z,ly*0.55)/330.0),wx); a1=mix(a1,ms,fr*0.8);
+    vec4 ms=landTwo(vec2(lp.x,ly*0.55)/330.0,vec2(lp.z,ly*0.55)/330.0,wx); a1=mix(a1,ms,fr*0.8);
     float top=texture2D(uLandN,lp.xz/87.0).r, mass=ms.r;
     // FROM AFAR (fr, 0 here, 1 there): what is a line at your feet is noise at a mile. The ledges and seams go, and what a mountain
     // is made of from there comes: gullies down the fall line (gu) that hold the snow and turn from the sun, a wood up to the tree line
-    float gu=mix(texture2D(uLandN,vec2(lp.x,ly*0.20)/173.0).r,texture2D(uLandN,vec2(lp.z,ly*0.20)/173.0).r,wx);
-    float rk=smoothstep(0.13,0.31,sl+(top-0.5)*0.15+(a2.r-0.5)*0.12)*smoothstep(4.0,20.0,ly+(top-0.5)*16.0);
+    float gu=landTwo(vec2(lp.x,ly*0.20)/173.0,vec2(lp.z,ly*0.20)/173.0,wx).r;
+    float rk=smoothstep(0.03,0.07,sl)*smoothstep(0.13,0.31,sl+(top-0.5)*0.15+(a2.r-0.5)*0.12)*smoothstep(4.0,20.0,ly+(top-0.5)*16.0);
     float bed=ly+lp.x*0.21-lp.z*0.12+(a1.r-0.5)*11.0+(a2.r-0.5)*1.4;
     float band=texture2D(uLandN,vec2(0.37+(lp.x+lp.z)*0.0004,bed/71.0)).r, seam=texture2D(uLandN,vec2(0.71+(lp.x-lp.z)*0.0009,bed/19.0)).r;
     vec3 rock=mix(vec3(0.070,0.069,0.069),vec3(0.176,0.167,0.153),smoothstep(0.20,0.80,band*0.34+a1.r*0.24+mass*0.42));
     rock=mix(rock,vec3(0.150,0.121,0.093),smoothstep(0.62,0.86,a1.b*0.4+band*0.6)*0.40);
     rock*=(0.70+0.55*a2.b)*(1.0-0.13*smoothstep(0.80,0.99,jt)*smoothstep(0.35,0.62,a1.r))*(1.0-0.12*smoothstep(0.90,0.99,a2.g)*smoothstep(0.62,0.40,a1.b+a1.r*0.4-0.2))*mix(0.88+0.20*smoothstep(0.30,0.55,seam),1.20,fr*0.75);
     rock*=mix(uCliffC,vec3(1.0),smoothstep(0.55,1.0,distance(lp.xz,uCliff.xy)/uCliff.z));
-    float north=smoothstep(0.0,1.0,(-lp.z-1730.0+230.0*top)/590.0);
-    float wood=smoothstep(30.0,68.0,ly+(m1.r-0.5)*46.0)*(1.0-smoothstep(1250.0,1800.0,lp.x)*(1.0-north))*(1.0-smoothstep(-34.0,22.0,ly-228.0+34.0*north-(a1.r-0.5)*120.0-(gu-0.5)*90.0))*(1.0-smoothstep(0.25,0.38,sl+(a2.r-0.5)*0.12))*smoothstep(0.30,0.44,m1.r*0.42+m2.r*0.58)*(1.0-0.7*white*(1.0-0.5*north));
+    float north=smoothstep(0.0,1.0,(-clim.y-1730.0+230.0*top)/590.0);
+    float wood=smoothstep(14.0,24.0,ly)*smoothstep(30.0,68.0,ly+(m1.r-0.5)*46.0)*(1.0-smoothstep(1250.0,1800.0,clim.x)*(1.0-north))*(1.0-smoothstep(-34.0,22.0,ly-228.0+34.0*north-(a1.r-0.5)*120.0-(gu-0.5)*90.0))*(1.0-smoothstep(0.25,0.38,sl+(a2.r-0.5)*0.12))*smoothstep(0.30,0.44,m1.r*0.42+m2.r*0.58)*(1.0-0.7*white*(1.0-0.5*north));
     vec3 base=mix(mix(diffuseColor.rgb,rock,rk),mix(vec3(0.021,0.040,0.024),vec3(0.052,0.068,0.064),north*0.7)*(0.72+0.56*a2.b),wood*mix(0.40,0.94,fr));
     float line=mix(360.0,150.0,north)+(a1.r-0.5)*130.0-ln.z*-40.0;
     float lift=0.21*smoothstep(230.0,470.0,ly), hold=1.0-smoothstep(0.20+lift,0.40+lift,sl+(a2.r-0.5)*0.20+(a1.g-0.6)*0.10-(gu-0.5)*0.42*fr);
-    float ledge=smoothstep(0.42,0.60,mass+(a1.g-0.6)*0.2)*smoothstep(0.62,0.78,mix(texture2D(uLandN,vec2(lp.x/61.0,bed/16.0)).r,texture2D(uLandN,vec2(lp.z/61.0,bed/16.0)).r,wx)+(a2.b-0.5)*0.18)*(1.0-smoothstep(0.34,0.50,sl))*(1.0-fr);
+    float ledge=smoothstep(0.42,0.60,mass+(a1.g-0.6)*0.2)*smoothstep(0.62,0.78,landTwo(vec2(lp.x/61.0,bed/16.0),vec2(lp.z/61.0,bed/16.0),wx).r+(a2.b-0.5)*0.18)*(1.0-smoothstep(0.34,0.50,sl))*(1.0-fr);
     float high=smoothstep(-50.0,70.0,ly-line), sn=max(high*hold,ledge*rk*max(north*0.92,high));
     base=mix(base,vec3(0.62,0.66,0.71)*(0.88+0.18*a2.b),sn);
     // (the sun of noon stands over the crest and shows no form: from afar the side turned to it, and from the west at noon, is lighter)
@@ -133,11 +143,11 @@
   }
 }`+(F.farRoadsGLSL||"");                                                    // (and the roads over all of it, far_roads.js)
   // where the mountain carries wood, 0..1: painted dark from afar, and planted there (trees.js F.highWood)
-  const woodOf=(x,y,sl,north,m1r,m2r,a1r,a2r,gu)=>sm(30,68,y+(m1r-.5)*46)*(1-sm(1250,1800,x)*(1-north))*(1-sm(-34,22,y-228+34*north-(a1r-.5)*120-(gu-.5)*90))*(1-sm(.25,.38,sl+(a2r-.5)*.12))*sm(.30,.44,m1r*.42+m2r*.58);
+  const woodOf=(x,z,y,sl,north,m1r,m2r,a1r,a2r,gu)=>sm(14,24,y)*sm(30,68,y+(m1r-.5)*46)*(1-sm(1250,1800,F.climate(x,z).e)*(1-north))*(1-sm(-34,22,y-228+34*north-(a1r-.5)*120-(gu-.5)*90))*(1-sm(.25,.38,sl+(a2r-.5)*.12))*sm(.30,.44,m1r*.42+m2r*.58);
   F.woodAt=(x,z)=>{
     const y=F.height(x,z);if(y<24||y>330)return 0;
     const gx=(F.height(x+14,z)-F.height(x-14,z))/28,gz=(F.height(x,z+14)-F.height(x,z-14))/28,nl=Math.hypot(gx,1,gz),wx=sm(.35,.65,Math.abs(gx)/(Math.abs(gx)+Math.abs(gz)+1e-4)),two=(q,u,v)=>mix(S(q,x/u,v),S(q,z/u,v),wx);
-    return woodOf(x,y,1-1/nl,sm(0,1,(-z-1730+230*S(0,x/87,z/87))/590),S(0,x/57+.13,z/57+.13),S(0,(x+z*.4)/211,(z-x*.4)/211),mix(two(0,104,y*1.5/104),two(0,330,y*.55/330),.8),.5,two(0,173,y*.20/173));
+    return woodOf(x,z,y,1-1/nl,sm(0,1,(-F.climate(x,z).s-1730+230*S(0,x/87,z/87))/590),S(0,x/57+.13,z/57+.13),S(0,(x+z*.4)/211,(z-x*.4)/211),mix(two(0,104,y*1.5/104),two(0,330,y*.55/330),.8),.5,two(0,173,y*.20/173));
   };
   const SUNWARD=()=>{const v=C.aerialHazeUniforms?C.aerialHazeUniforms.uCbzHazeSun.value:{x:0,z:-.28},a=v.x-.55,b=v.z-.10,l=Math.hypot(a,b)||1;return[a/l,b/l];};
   function soft(c,x,y,z,nx,ny,nz,dist,across){softLand(c,x,y,z,nx,ny,nz,dist);F.farRoadTint?.(c,x,z,dist||0,across);}
@@ -149,10 +159,10 @@
     if(y<=2)return;
     const sl=1-Math.max(0,Math.min(1,ny)),ax=Math.abs(nx),az=Math.abs(nz),wx=sm(.35,.65,ax/(ax+az+1e-4)),t2=(q,f)=>wx<=0?S(q,x/f,y/f):wx>=1?S(q,z/f,y/f):mix(S(q,x/f,y/f),S(q,z/f,y/f),wx),t1=q=>mix(S(q,x/104,y*1.5/104),S(q,z/104,y*1.5/104),wx);
     const fz=dist>30?sm(30,150,dist):0,fr=dist==null?0:sm(150,650,dist),f2=dist==null?0:sm(350,1300,dist),a2r=mix(t2(0,23),.5,f2),a2g=mix(t2(1,23),.7,Math.max(fz,f2)),a2b=mix(t2(2,23),.5,Math.max(fz*.6,f2)),t3=q=>mix(S(q,x/330,y*.55/330),S(q,z/330,y*.55/330),wx),mass=t3(0),jt=mix(mix(S(1,x/47,y*.31/47),S(1,z/47,y*.31/47),wx),.75,fz*.6),a1r=mix(t1(0),mass,fr*.8),a1g=mix(t1(1),t3(1),fr*.8),a1b=mix(t1(2),t3(2),fr*.8),top=S(0,x/87,z/87),gu=mix(S(0,x/173,y*.20/173),S(0,z/173,y*.20/173),wx);
-    const rk=sm(.13,.31,sl+(top-.5)*.15+(a2r-.5)*.12)*sm(4,20,y+(top-.5)*16),bed=y+x*.21-z*.12+(a1r-.5)*11+(a2r-.5)*1.4;
+    const rk=sm(.03,.07,sl)*sm(.13,.31,sl+(top-.5)*.15+(a2r-.5)*.12)*sm(4,20,y+(top-.5)*16),bed=y+x*.21-z*.12+(a1r-.5)*11+(a2r-.5)*1.4;
     const band=S(0,.37+(x+z)*.0004,bed/71),seam=S(0,.71+(x-z)*.0009,bed/19),t=sm(.20,.80,band*.34+a1r*.24+mass*.42),br=sm(.62,.86,a1b*.4+band*.6)*.40,k=(.70+.55*a2b)*(1-.13*sm(.80,.99,jt)*sm(.35,.62,a1r))*(1-.12*sm(.90,.99,a2g)*(1-sm(.40,.62,a1b+a1r*.4-.2)))*mix(.88+.20*sm(.30,.55,seam),1.20,fr*.75);
-    const north=sm(0,1,(-z-1730+230*top)/590),line=mix(360,150,north)+(a1r-.5)*130+nz*40,lift=.21*sm(230,470,y),hold=1-sm(.20+lift,.40+lift,sl+(a2r-.5)*.20+(a1g-.6)*.10-(gu-.5)*.42*fr);
-    const wood=woodOf(x,y,sl,north,m1r,m2r,a1r,a2r,gu)*(1-.7*wt*(1-.5*north))*mix(.40,.94,fr),wg=.72+.56*a2b,wn=north*.7;
+    const north=sm(0,1,(-F.climate(x,z).s-1730+230*top)/590),line=mix(360,150,north)+(a1r-.5)*130+nz*40,lift=.21*sm(230,470,y),hold=1-sm(.20+lift,.40+lift,sl+(a2r-.5)*.20+(a1g-.6)*.10-(gu-.5)*.42*fr);
+    const wood=woodOf(x,z,y,sl,north,m1r,m2r,a1r,a2r,gu)*(1-.7*wt*(1-.5*north))*mix(.40,.94,fr),wg=.72+.56*a2b,wn=north*.7;
     const ledge=sm(.42,.60,mass+(a1g-.6)*.2)*sm(.62,.78,mix(S(0,x/61,bed/16),S(0,z/61,bed/16),wx)+(a2b-.5)*.18)*(1-sm(.34,.50,sl))*(1-fr),high=sm(-50,70,y-line),sn=Math.max(high*hold,ledge*rk*Math.max(north*.92,high)),w=.88+.18*a2b;
     const lo=[.070,.069,.069],hi=[.176,.167,.153],bn=[.150,.121,.093],sw=[.62,.66,.71],wa=[.021,.040,.024],wb=[.052,.068,.064],sv=SUNWARD(),face=1+fr*.62*(nx*sv[0]+nz*sv[1])*sm(20,90,y),cq=F.cliff,ck=cq?1-sm(.55,1,Math.hypot(x-cq.x,z-cq.z)/cq.reach):0;
     for(let i=0;i<3;i++)c[i]=face*mix(mix(mix(c[i],mix(mix(lo[i],hi[i],t),bn[i],br)*k*(ck?mix(1,cq.tint[i],ck):1),rk),mix(wa[i],wb[i],wn)*wg,wood),sw[i]*w,sn);
@@ -221,12 +231,12 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
     m.name="frontier-land";m.userData.soft=soft;(F.landMats||(F.landMats=[])).push(m);
     m.userData._cbzFogScaled=true;return F.highAir(m,sh=>{
       if(sh.vertexShader.indexOf("#include <project_vertex>")<0||sh.fragmentShader.indexOf("#include <color_fragment>")<0)return;
-      sh.uniforms.uLandN={value:F.landNoise()};if(F.farRoadsU)Object.assign(sh.uniforms,F.farRoadsU());{const q=F.cliff;sh.uniforms.uCliff={value:new THREE.Vector3(q?q.x:0,q?q.z:0,q?q.reach:1)};sh.uniforms.uCliffC={value:q?new THREE.Vector3(...q.tint):new THREE.Vector3(1,1,1)};}
+      sh.uniforms.uLandN={value:F.landNoise()};F.climU(sh);if(F.farRoadsU)Object.assign(sh.uniforms,F.farRoadsU());{const q=F.cliff;sh.uniforms.uCliff={value:new THREE.Vector3(q?q.x:0,q?q.z:0,q?q.reach:1)};sh.uniforms.uCliffC={value:q?new THREE.Vector3(...q.tint):new THREE.Vector3(1,1,1)};}
       sh.vertexShader=sh.vertexShader.replace("#include <common>","#include <common>\nvarying vec3 vLandW;\nvarying vec3 vLandN;")
         .replace("#include <project_vertex>","#include <project_vertex>\nvLandW=(modelMatrix*vec4(transformed,1.0)).xyz-uShift;\nvLandN=mat3(modelMatrix)*objectNormal;");
-      sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\n"+(F.farRoadsDecl||"")+"uniform vec3 uShift;\nuniform sampler2D uLandN;\nuniform vec3 uCliff;\nuniform vec3 uCliffC;\nuniform vec3 uCbzHazeSun;\nvarying vec3 vLandW;\nvarying vec3 vLandN;")
+      sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\n"+F.climGLSL+(F.farRoadsDecl||"")+"uniform vec3 uShift;\nuniform sampler2D uLandN;\nuniform vec3 uCliff;\nuniform vec3 uCliffC;\nuniform vec3 uCbzHazeSun;\nvarying vec3 vLandW;\nvarying vec3 vLandN;\n// (a side is looked at from the way it faces: both ways only in between)\nvec4 landTwo(vec2 a,vec2 b,float w){return w<0.02?texture2D(uLandN,a):w>0.98?texture2D(uLandN,b):mix(texture2D(uLandN,a),texture2D(uLandN,b),w);}")
         .replace("#include <color_fragment>","#include <color_fragment>"+LAND_GLSL);
-    },"frontier-land-9"+(seen?"s":""),seen,true);
+    },"frontier-land-11"+(seen?"s":""),seen,true);
   };
 
   /* THE MOUNTAIN STANDS TO ITS TOP. On the ground the camera drew 1400 m and no further, so from a town one saw where that

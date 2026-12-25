@@ -105,7 +105,7 @@
       const d=-s;out[0]=126;out[1]=186;out[2]=192;to(84,152,172,sm(0,34,d));to(52,114,146,sm(24,130,d));to(31,80,114,sm(110,330,d));to(22,62,94,sm(300,620,d));
       if(cell<26)for(let k=0,at=13;k<4;k++,at+=15+k*7)to(206,232,234,(.5-k*.11)*(1-sm(1.2,2.2+cell*.35,abs(d-at)))*(1-sm(9,26,cell)*.6));
       return out;}
-    const n=val(x*.8-z*.6,x*.6+z*.8,260,1)*.6+val(x,z,95,2)*.28+val(z,x,38,3)*.12,east=sm(1000,1900,x+320*(n-.5))*(1-F.greenIsle(x,z)),north=sm(1430,2150,-z+420*(n-.5));
+    const n=val(x*.8-z*.6,x*.6+z*.8,260,1)*.6+val(x,z,95,2)*.28+val(z,x,38,3)*.12,cl=F.climate(x,z),east=sm(1000,1900,cl.e+320*(n-.5))*(1-F.greenIsle(x,z)),north=sm(1430,2150,-cl.s+420*(n-.5));
     out[0]=mix(134,150,n);out[1]=mix(158,168,n);out[2]=mix(100,112,n);to(214,190,141,east*(1-north*.8));to(222,228,230,north*(.92-.25*east));
     // the woods: whole ones, with an edge; at street scale the trees in them
     if(x<3900||x>5000){let w=sm(.505,.47,n+.10*val(x,z,17,4)-.05)*(1-east*.96)*(1-sm(170,250,h))*sm(20,70,s);if(w>0&&cell<9)w*=.72+.5*val(x,z,9,5);to(mix(88,128,north),mix(124,150,north),mix(80,142,north),w*.62);}

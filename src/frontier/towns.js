@@ -70,7 +70,7 @@
     // the hill, boats at the end of the piers, cottages out along the cape to the light
     4: {
       palette: { ground: 0x8d8f86, verge: 0x6f7560, road: 0x6d6c69, wood: 0x6b5a48, accent: 0x33505f, sidewalk: 0x8b8a84, edge: 0x7d7b74 }, biome: "port", level: 40, poles: -1, earth: { hex: 0x7f7c72, reach: 60, k: 0.5 }, surface: { street: "setts", yard: "slabs" },
-      woods: { kind: "fir", step: 13, reach: 420, from: 30, inside: 60, top: 60, grade: 0.7, bare: 0.6, h: [6, 12] },
+      woods: { kind: "oak", step: 13, reach: 420, from: 30, inside: 60, top: 60, grade: 0.7, bare: 0.6, h: [5, 9.5] },
       bay: [[250, 330, 190, 250], [330, 760, 150, 400], [380, 1120, 260, 260]],
       kerbs: true, hauled: [["trawler", 76, 200, 2.69, 1], ["dory", 98, 147, 0.55, 2], ["trawler", 427, 208, -2.69, 0]],      // (granite both sides of the setts; boats out of the water on blocks)
       streets: [
@@ -114,7 +114,7 @@
     // Dock Road, Crown Hill behind its hedges, and the Bottoms, where nobody sweeps
     14: {
       palette: { ground: 0x7d7c74, verge: 0x67694f, road: 0x4a4a4b, wood: 0x5d5148, accent: 0x3c4046, sidewalk: 0x8a8881, edge: 0x77756c }, biome: "city", level: 26, tall: 11, poles: 1, wealth: 0.5, earth: { hex: 0x77736a, reach: 74, k: 0.55 }, surface: { street: "avenue", yard: "slabs" },
-      woods: { kind: "fir", step: 15, reach: 430, from: 34, inside: 60, top: 90, grade: 0.8, bare: 0.66, h: [7, 13] },
+      woods: { kind: "oak", step: 15, reach: 430, from: 34, inside: 60, top: 90, grade: 0.8, bare: 0.66, h: [6, 11] },
       knoll: [[-175, -330, 150, 95, 46], [-330, -190, 90, 130, 38]],
       streets: [
         { name: "Market Street", fill: [DOWNTOWN], half: 5.6, main: true, pts: [[150, -12], [152, -80], [146, -160], [158, -262]],
@@ -182,7 +182,7 @@
     // front sells, mends or strips; the auction and the breakers are behind it
     3: {
       palette: { ground: 0x76785a, verge: 0x66703f, road: 0x55565a, wood: 0x6b5a48, accent: 0xb0412f, sidewalk: 0x8b8a84, edge: 0x6f6e5a }, biome: "farmland", level: 34, poles: 1, wealth: 0.45, earth: { hex: 0x7c776a, reach: 70, k: 0.55 }, surface: { street: "avenue", yard: "gravel" },
-      woods: { kind: "fir", step: 15, reach: 400, from: 26, inside: 130, top: 60, grade: 0.7, bare: 0.72, h: [6, 11] },
+      woods: { kind: "oak", step: 15, reach: 400, from: 26, inside: 130, top: 60, grade: 0.7, bare: 0.72, h: [5, 9.5] },
       road: { half: 11, set: 23, line: [[-330, 0], [330, 0]] },
       streets: [
         { name: "Motor Mile West", highway: true, half: 11, yard: "tarmac", pts: [[-322, 0], [-22, 0]],
@@ -345,7 +345,7 @@
     // steel boxes behind a fence, and the streets where the dockers drink and sleep
     12: {
       palette: { ground: 0x85877c, verge: 0x6c7258, road: 0x5f6062, wood: 0x6b5a48, accent: 0x2f5f86, sidewalk: 0x8f8e88, edge: 0x74746c }, biome: "port", walls: "brick", level: 34, poles: 1, wealth: 0.35, earth: { hex: 0x7a776c, reach: 80, k: 0.5 }, surface: { street: "avenue", yard: "slabs" },
-      woods: { kind: "fir", step: 16, reach: 420, from: 34, inside: 60, top: 60, grade: 0.7, bare: 0.75, h: [6, 11] },
+      woods: { kind: "oak", step: 16, reach: 420, from: 34, inside: 60, top: 60, grade: 0.7, bare: 0.75, h: [5, 9] },
       bay: [[0, 330, 186, 120, 1], [70, 820, 84, 400, 1], [90, 1230, 210, 200]], port: { x: 0, z: 162 }, pads: [[-176, 176, 106, 206]],
       streets: [
         { name: "Port Road", half: 5.2, main: true, pts: [[0, 13], [-3, 48], [2, 82], [0, 114]], left: [6, [law("HARBOUR MARSHAL", 0x6a7a84), 18, 16]], right: [6, [shop("THE HIRING HALL", "bar", 0x2f4a52, 2), 20, 17]] },

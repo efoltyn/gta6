@@ -15,7 +15,7 @@
   const S=F.landSample,H=(x,z,s)=>C.hash01?C.hash01(x,z,s):.5,sm=(a,b,v)=>{v=max(0,min(1,(v-a)/(b-a)));return v*v*(3-2*v);};
   F.brushReach=REACH;
   F.brushAt=(x,z)=>{
-    const thick=1-sm(.30,.62,S(0,(x+z*.4)/211,(z-x*.4)/211)*.6+S(0,x/57+.13,z/57+.13)*.4),sand=sm(1500,1900,x),th=.66-.13*thick*(1-.55*sand);
+    const thick=1-sm(.30,.62,S(0,(x+z*.4)/211,(z-x*.4)/211)*.6+S(0,x/57+.13,z/57+.13)*.4),sand=sm(1500,1900,F.climate(x,z).e),th=.66-.13*thick*(1-.55*sand);
     const b=S(2,(x*.6-z*.8)/143,(z*.6+x*.8)/143)*.5+S(2,(x*.92+z*.39)/107+.3,(z*.92-x*.39)/107+.3)*.5;return b>th?b-th+.01:0;
   };
   /* a bush: five cards through one another, and on each the side of a shrub: stems fanning from the root, some three hundred small
@@ -46,7 +46,7 @@
   let M=null;const kept=new Map(),q=new THREE.Object3D(),col=new THREE.Color();
   function make(root){
     const geo=bush(phone?3:5);
-    M=[[41,330,5.2,0,0x66753a],[77,300,4.6,1,0x74764f],[19,230,5.6,1,0x8a7040]].map(([seed,n,size,dry,hex],i)=>{
+    M=[[41,330,5.2,0,0x3c4722],[77,300,4.6,1,0x4a4c36],[19,230,5.6,1,0x5a4a2c]].map(([seed,n,size,dry,hex],i)=>{
       const g=geo,mat=new THREE.MeshLambertMaterial({color:hex,map:paint(seed,n,size,dry),alphaTest:.42,side:THREE.DoubleSide,name:"frontier-brush-"+i});F.highAir&&F.highAir(mat,sh=>{sh.fragmentShader=sh.fragmentShader.replace("#include <normal_fragment_begin>",THREE.ShaderChunk.normal_fragment_begin.replace(/gl_FrontFacing\s*\?\s*1\.0\s*:\s*-\s*1\.0/,"1.0"));},"frontier-brush-3",true);   // (a card's back is lit as its front: it is one round bush)
      mat.userData.cbzInstanceBounded=true;
       const m=new THREE.InstancedMesh(g,mat,MOST);m.count=0;m.frustumCulled=false;m.castShadow=false;m.receiveShadow=true;m.name="Frontier brush";m.userData.dynamic=m.userData.noBatch=true;m.raycast=()=>{};m.setColorAt(0,col.setRGB(1,1,1));m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);m.instanceColor.setUsage(THREE.DynamicDrawUsage);root.add(m);return m;});
@@ -58,7 +58,7 @@
       const u=H(x,z,0x7b1),v=H(z,x,0x7b2),X=x+(u-.5)*1.5,Z=z+(v-.5)*1.5;
       if(F.coast(X,Z)<30||F.roadGap(X,Z)<19||F.clearance(X,Z)<8)continue;const y=F.height(X,Z);if(y>90||abs(F.height(X+3,Z)-y)>1.9||abs(F.height(X,Z+3)-y)>1.9)continue;
       if(F.reservedAt&&F.reservedAt(X,Z,3)||(F.cuts||[]).some(c=>c(X,Z)))continue;
-      const sand=sm(1350,1750,X+(u-.5)*300),cold=sm(-1750,-2150,Z),kind=u*7%1<sand*.86?1:v*5%1<.26+.4*cold?2:0;
+      const cl=F.climate(X,Z),sand=sm(1350,1750,cl.e+(u-.5)*300),cold=1-sm(-2150,-1750,cl.s),kind=u*7%1<sand*.86?1:v*5%1<.26+.4*cold?2:0;
       L.push([X,y,Z,(.55+min(1,k*9)*.55+.4*v)*(kind===2?.8:1),kind,.78+.42*(u*13%1),u*6.28]);
     }
     return L;
