@@ -479,23 +479,12 @@ function packsFor() {
   // exact reason studio.model asks it first.
   if (SET.redS !== "none" || SET.blueS !== "none") p.push("military", "airbase", "air", "ordnance");
   if (SET.redS === "nuke" || SET.blueS === "nuke") p.push("nukefx");
-  /* BLOOD RIDES WITH THE ANIMALS. creature_combat's bite now draws real
-     blood (systems/gore.js), and this page had bodies that remembered hits
-     and a world that never showed one landing — a gorilla closed its jaws on
-     a man and the only evidence in the frame was a decal you had to fly down
-     to find. But 2.5k lines of gore is the ANIMALS' bill: men on this page
-     shoot each other and gunfx has drawn their impacts since it shipped. So
-     the pack is pulled exactly when a side is a beast army, and a battle of
-     riflemen loads and costs precisely what it always did — which is what
-     tools/battle-check.mjs measures. */
+  /* EVERY WAR BLEEDS. The blood (systems/gore.js) used to load for animals only
+     and a rifle war's dead lay on clean ground; now a man who is shot stains it
+     too. ?blood=0 refuses it. */
   HAS_BEASTS = rosterHasBeasts();
-  // ?blood=1 pulls it for a battle of MEN too — a rifle war that stains the
-  // street is a legitimate thing to want, it is just not worth 2.5k lines by
-  // default when gunfx already draws every impact. ?blood=0 refuses it even
-  // for an animal army, which is the revert.
-  if (BLOOD_Q !== "0" && (HAS_BEASTS || BLOOD_Q === "1")) p.push("blood");
-  /* AND THE SEA RIDES WITH THE SEA, for exactly the reason blood rides with
-     the animals — and this one was a real hole, not a tidy-up.
+  if (BLOOD_Q !== "0") p.push("blood");
+  /* THE SEA RIDES WITH THE SEA, and this one was a real hole, not a tidy-up.
 
      OPEN WATER and the marine roster shipped with the new models and NONE of
      the systems that make them animals: no hunt, so a great white swam in a

@@ -761,7 +761,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/command.js?v=answers1224"></script>
 
 <!-- 4. systems — economy/quests load before actors that reference them -->
-<script src="src/systems/audio.js?v=crowds5+net1224"></script>
+<script src="src/systems/audio.js?v=main1225+acoustic1225+citysound1"></script>
 <script src="src/systems/carsound.js?v=perf1224b"></script>
 <!-- Generator, hydraulics, a truck idling, a launch near and far (systems/heavyvoice.js) -->
 <script src="src/systems/heavyvoice.js?v=base1224"></script>
@@ -956,7 +956,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- TELLING: what the player saw or heard becomes something he can tell a guard or the warden; an officer checks it, the world changes, the yard finds out. -->
 <script src="src/systems/prisonsnitch.js?v=nopitch1022"></script>
 <script src="src/systems/facial.js?v=perf1224n+fix1214"></script>
-<script src="src/systems/weather.js?v=fin3"></script>
+<script src="src/systems/weather.js?v=main1225"></script>
 <script src="src/systems/compass.js"></script>
 <!-- TRADE: your pockets and his on one table (opened by the Trade verb on a person). -->
 <script src="src/systems/prisontrade.js?v=deal1122"></script>
@@ -1032,7 +1032,7 @@ document.body.appendChild(b);}}catch(e){}})();
      per-frame poll joins the updater sort; feeds the same CBZ.keys/CBZ.cam
      the keyboard + touch layers use. -->
 <script src="src/systems/gamepad.js?v=one1224"></script>
-<script src="src/systems/surfacehit.js?v=nohit1+mem1220b+mem1220j"></script>
+<script src="src/systems/surfacehit.js?v=main1225+mem1220b+mem1220j"></script>
 
 <!-- 4c. SURVIVAL — natural-disaster battle royale (a second game mode).
      Additive: registers its own updaters (gated by game.mode) and builds
@@ -1367,7 +1367,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/mil_air.js?v=army1013m"></script>
 <!-- THE ONE BASE PLANNER + KIT (world/basekit.js): every military base's layout and its hangars, shelters, tower, fuel farm, HESCO. Before island_military (Fort Brandt is laid out by it). -->
 <!-- ONE ARMY (city/army.js): the door to NPC War's battle core, sim and unit kit. Only the API + loader ride the page; the unit files and the war engine load when a force or Fort Brandt's motor pool needs them. -->
-<script src="src/city/army.js?v=crowds4"></script>
+<script src="src/city/army.js?v=main1225"></script>
 <!-- ONE UNIT, BUILT FOR THE CITY (city/unitmodels.js): CBZ.milModels, the one path that builds a units/vehicles machine outside the battle (Fort Brandt, the player's F-35, the airbase, The Isles' army). After army.js (its loader), before island_military. -->
 <script src="src/city/unitmodels.js?v=spikes3b"></script>
 <!-- A parked launcher is one buffer a material until something moves it (city/parkpack.js) -->
@@ -1405,8 +1405,8 @@ document.body.appendChild(b);}}catch(e){}})();
      mode is this one body, a breed or a species being a row of real
      measurements. Before the bestiary rows that build it; it reads
      units/kit/loft.js and gait.js (below) only when a body is built. -->
-<script src="src/units/kit/canid.js?v=anim1225+fa1221"></script>
-<script src="src/city/wildlife/beast_bodies.js?v=anim1225"></script>
+<script src="src/units/kit/canid.js?v=main1225+fa1221"></script>
+<script src="src/city/wildlife/beast_bodies.js?v=main1225"></script>
 <script src="src/city/wildlife/aquatic.js?v=sea1224+sea1224d"></script>
 <!-- EVERY ANIMAL IS AN INDIVIDUAL: the per-individual size draw and the
      hunger scalar wildlife.js spends. Must load BEFORE the engine (it
@@ -1422,9 +1422,9 @@ document.body.appendChild(b);}}catch(e){}})();
      dog's protector rulebook (pure); dogs.js is the actor (pet / stray /
      guard / K9) and needs both before it. The body lofts with units/kit/
      loft.js and plants its feet with units/kit/gait.js, which load first. -->
-<script src="src/units/kit/gait.js?v=anim1225"></script>
-<script src="src/units/kit/quadrig.js?v=npcw1011"></script>
-<script src="src/units/kit/loft.js?v=dog1122a"></script>
+<script src="src/units/kit/gait.js?v=main1225"></script>
+<script src="src/units/kit/quadrig.js?v=war1225a"></script>
+<script src="src/units/kit/loft.js?v=war1225a"></script>
 <script src="src/city/dogmodel.js?v=dog1122a"></script>
 <script src="src/city/dogbrain.js?v=dogs1009b+fa1221"></script>
 <!-- 4d-5. FIGHTING — shared creature-combat (animal fight anims), trait-driven
@@ -1436,7 +1436,7 @@ document.body.appendChild(b);}}catch(e){}})();
      (predatorKit, marineGape, marineHurt) is asked for at CALL time, so its
      position here is about readability, not load order. -->
 <script src="src/systems/bite_angles.js?v=biteangles1"></script>
-<script src="src/city/creature_combat.js?v=anim1224"></script>
+<script src="src/city/creature_combat.js?v=war1225a"></script>
 <!-- IRONJAW ARENA. arena_venue.js is the BUILDING (raked bowl, concourse,
      vomitories, roof truss, light rig, jumbotron, instanced crowd);
      arena_fights.js is the FIGHT SURFACES + sim. Both only run at world build,
@@ -2170,12 +2170,12 @@ document.body.appendChild(b);}}catch(e){}})();
      always-updater is in the sort -->
 <!-- projected decals: blood cut out of the struck mesh's own triangles (cars) -->
 <script src="src/systems/surfacedecal.js?v=fc1228"></script>
-<script src="src/systems/gore.js?v=blast1+corpse1213b+fix1214+mem1220e+mem1220l+blood1224b+sea1224f+blood1225a+blast1224+tsn5"></script>
+<script src="src/systems/gore.js?v=main1225+corpse1213b+fix1214+mem1220e+mem1220l+blood1224b+sea1224f+blood1225a"></script>
 <!-- the attackers' teeth (systems/dentition.js): every family's dental arch
      from real anatomy, or the attacker's own built body; wounds.js strikes
      each tooth against the bitten body. Before wounds.js. -->
 <script src="src/systems/dentition.js?v=bite1122b"></script>
-<script src="src/systems/wounds.js?v=crowds7+corpse1213+limbwrap1213+blood1225a"></script>
+<script src="src/systems/wounds.js?v=main1225+corpse1213+limbwrap1213+blood1225a"></script>
 <!-- BLOOD IS EARNED — the disaster island's trauma ledger + cause table.
      Owner-filmed: gore fired on EVERY survival death (a man who FROZE SOLID
      sprayed arterial red) and never for the violent, physical, player-caused
@@ -2574,7 +2574,7 @@ document.body.appendChild(b);}}catch(e){}})();
      the Mansion when the republic falls. Security (the detail, the gate
      checkpoint, counter-snipers, the panic protocol) lives in protection.js. -->
 <script src="src/city/desk_handset.js?v=1"></script>
-<script src="src/city/president_office.js?v=office2+odoor1222b"></script>
+<script src="src/city/president_office.js?v=main1225+odoor1222b+citysound1"></script>
 <script src="src/city/motorcade.js?v=r49c+gov3"></script>
 <!-- THE PRESIDENT'S PEOPLE: the office comes staffed; Dismiss is on the
      person (or "I need your resignation" by phone) and costs news, approval,
@@ -2639,14 +2639,14 @@ document.body.appendChild(b);}}catch(e){}})();
      moving, then the coup (civilwar.js's own) a day later. Every step is on
      NEWS ONE and the phone first; concede, crack down, relieve the General or
      get to a bunker. After presidency/warroom/civilwar; reads them lazily. -->
-<script src="src/city/coup.js?v=fin1"></script>
+<script src="src/city/coup.js?v=r49c+acoustic1225"></script>
 <script src="src/city/president_regime.js?v=flagm1001+gov3"></script>
 <!-- THE CROWD THAT MOVES (city/mob.js): rallies, marches, police lines, gas,
      breaches. The one mass crowd for every political crowd (the gate protest,
      a rally the President calls, the Capitol march): the nearest are ordinary
      rigs, the rest one instanced fill, capped per device. -->
-<script src="src/city/crowd_rest.js?v=crowds1"></script>
-<script src="src/city/mob.js?v=crowds1"></script>
+<script src="src/city/crowd_rest.js?v=main1225"></script>
+<script src="src/city/mob.js?v=main1225+acoustic1225"></script>
 <script src="src/net/netcrowd.js?v=crowd1224"></script>
 <!-- THE ORDER TO FIRE ON THE CROWD (city/fireorder.js): you in uniform, a
      crowd (mob.js in Gang City; the town hall on the islands), your officer's
@@ -2856,7 +2856,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- the jail of the jail game in Red Bluff: who is sentenced goes there and comes out into the same country -->
 <script src="src/frontier/jail.js?v=visit1224+jail4+wall6+own1+visit2"></script>
 <!-- a pilot who can be rung from the yard, and what the prison does about it -->
-<script src="src/frontier/jail_heli.js?v=fin1+jail5+low1"></script>
+<script src="src/frontier/jail_heli.js?v=fly1224+jail5+low1+acoustic1225"></script>
 <!-- into the prison from outside: a visit, a colleague, a charge on the door; and whoever is held there -->
 <script src="src/frontier/jail_visit.js?v=visit1224+jail4+wall6+visit2"></script>
 <script src="src/frontier/port.js?v=sp1224e"></script>

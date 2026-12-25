@@ -143,7 +143,7 @@
   const LA = Math.hypot(0, 0.42, 0.02), LB = Math.hypot(0, 0.39, 0.02);
   const LT = Math.hypot(0.13, 0.335, 0.03), LS = Math.hypot(0.12, 0.27, 0.02);
   const TABLE = {
-    NB: NB, PARENT: PARENT, BN: B,
+    NB: NB, PARENT: PARENT, BN: B, LEGB: ARM.concat(LEG),
     bindPoints: function (D) { return BIND.map(function (p) { return [p[0] * D.k, p[1] * D.k, p[2] * D.k]; }); },
   };
 
@@ -900,7 +900,7 @@
     bones[B.neck].rotation.set(0, R.look.yaw * 0.4, -trunkP * 0.45 + PO.nkP + R.look.pitch * 0.3);
     bones[B.head].rotation.set(0, R.look.yaw * 0.6, -trunkP * 0.55 + PO.hdP + R.look.pitch * 0.7);
     R.jaw = approach(R.jaw, PO.jaw, PO.jaw > R.jaw ? 18 : 6, dt);
-    bones[B.jaw].rotation.set(0, 0, -0.42 * R.jaw);
+    bones[B.jaw].rotation.set(0, 0, 0.09 * (1 - Math.min(1, R.jaw / 0.25)) - 0.42 * R.jaw);
 
     // ---- FK of the trunk, in model space
     const M = T3;

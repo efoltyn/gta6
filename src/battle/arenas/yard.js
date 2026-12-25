@@ -660,17 +660,25 @@ function buildYard(W, D, gap) {
    little depth resolution to separate two surfaces a metre apart. At -9 m
    it is unambiguous at every camera range, and the apron edge below reads
    as the quay it now is. */
-function seaPlate(y) {
+function seaPlate(y, cx, cz) {
   /* ...and it is WATER, not a blue sheet: the deep plate under the island
      venues is shaded by the one water material (world/water_spec.js via
      CBZ.waterAdoptSea) — the dome's sky in it, glint, depth colour — flat
      and opaque (nothing is drawn under it), at -9 m. */
   const py = y == null ? -9 : y;
-  const g = new THREE.PlaneGeometry(26000, 26000);
-  g.rotateX(-Math.PI / 2); g.translate(0, py, 0);
+  /* NOT TWO TRIANGLES. Clipped at the lens, a triangle 26 km long comes back with a
+     depth that can be half a metre out, more than the quay stands over the water:
+     looking one way the base was grass, looking the other the same grass was sea.
+     The grid is metres fine where the war is and kilometres coarse at the horizon. */
+  const g = new THREE.PlaneGeometry(2, 2, 40, 40), gp = g.attributes.position;
+  for (let i = 0; i < gp.count; i++) { const u = gp.getX(i), v = gp.getY(i), f = function (q) { return 13000 * Math.sign(q) * Math.pow(Math.abs(q), 3.2); }; gp.setXY(i, f(u), f(v)); }
+  g.rotateX(-Math.PI / 2); g.translate(cx || 0, py, cz || 0); g.computeBoundingSphere();
   const m = new THREE.Mesh(g, new THREE.MeshPhongMaterial({ color: 0x1d4a64, specular: 0x9fb6c4, shininess: 64 }));
   m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix();
   m.userData.terrain = true;
+  // before the airfields' tarmac (renderOrder -20, which writes no depth: city/airport_kit.js),
+  // or the sea is painted over it and the war is fought on open water
+  m.renderOrder = -30;
   CBZ.scene.add(m);
   if (CBZ.waterAdoptSea) CBZ.waterAdoptSea(m, { name: "NPC War Sea Plate", seaY: py, opaque: true });
 }

@@ -39,7 +39,7 @@
   }
   function fire(dt){
     if((V.shot-=dt)>0)return;V.shot=.8;const p=V.c.pos,T=C.towerWatch&&C.towerWatch.shooter&&C.towerWatch.shooter(p.x,p.z),q=T&&T.group&&T.group.position;if(!q)return;
-    if(C.tracer)try{C.tracer({x:q.x,y:q.y+1.5,z:q.z},{x:p.x,y:p.y+1,z:p.z});}catch(e){}if(C.sfx)try{C.sfx("shoot_carbine",{dist:Math.hypot(q.x-C.player.pos.x,q.z-C.player.pos.z),ghost:true});}catch(e){}
+    if(C.tracer)try{C.tracer({x:q.x,y:q.y+1.5,z:q.z},{x:p.x,y:p.y+1,z:p.z});}catch(e){}if(C.sfxAt)try{C.sfxAt("shoot_carbine",q.x,q.z,{ghost:true});}catch(e){}
     C.airCraftDamage(V.c,2.2,q.x,q.z);
   }
   // the highest ground on the way from a to b, thirty metres to each side as well (the country's own numbers)

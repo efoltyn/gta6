@@ -824,10 +824,12 @@
     return out;
   }
   // is t inside a box in front of m: lx in [x0, x1], |lz| < hw (model metres)?
+  // the near side of him, not a circle round his middle (battle/beasts.js)
+  const edge = function (t, m) { return CBZ.beastEdge ? CBZ.beastEdge(t, m) : t.rad || 0.45; };
   function inFront(m, E, t, x0, x1, hw) {
     if (!t || t.dead) return false;
     const c = Math.cos(m.heading || 0), sn = Math.sin(m.heading || 0), s = E.s;
-    const dx = t.pos.x - m.pos.x, dz = t.pos.z - m.pos.z, tr = (t.rad || 0.45) / s;
+    const dx = t.pos.x - m.pos.x, dz = t.pos.z - m.pos.z, tr = edge(t, m) / s;
     const lx = (c * dx + sn * dz) / s, lz = (-sn * dx + c * dz) / s;
     return lx > x0 - tr && lx < x1 + tr && Math.abs(lz) < hw + tr;
   }
@@ -940,7 +942,7 @@
         const fz = A.leg === 0 ? -D.legZf : D.legZf;
         toWorld(m, E, D.FJ.x + 1.0 * K, fz, _w);
         let any = false;
-        if (live && contact(t, _w.x, _w.z, 0.45 * s)) { RES.dealt += bill(m, t, 260 * mf, opts, live); any = true; }
+        if (live && contact(t, _w.x, _w.z, 0.45 * s + edge(t, m) - (t.rad || 0.45))) { RES.dealt += bill(m, t, 260 * mf, opts, live); any = true; }
         if (live) { const sp = splash(m, E, _w.x, _w.z, 0.5 * s, 200 * mf, t, 3); if (sp > 0) any = true; }
         if (live && !any) RES.missed = true;
       }
@@ -950,16 +952,16 @@
         const reach = D.faceX + D.trunkLen * 0.7;
         toWorld(m, E, reach * 0.8, A.side * reach * 0.35, _w);
         let any = false;
-        if (live && t && !t.dead && Math.hypot(t.pos.x - m.pos.x, t.pos.z - m.pos.z) < (reach + 0.4 * K) * s + (t.rad || 0.45)) { RES.dealt += bill(m, t, 75 * mf, opts, live); any = true; }
+        if (live && t && !t.dead && Math.hypot(t.pos.x - m.pos.x, t.pos.z - m.pos.z) < (reach + 0.4 * K) * s + edge(t, m)) { RES.dealt += bill(m, t, 75 * mf, opts, live); any = true; }
         if (live) { const sp = splash(m, E, _w.x, _w.z, 1.3 * K * s, 60 * mf, t, 4); if (sp > 0) any = true; }
         if (live && !any) RES.missed = true;
       }
     } else if (A.kind === "shove") {
-      if (live && u > 0.3 && u < 0.7 && opts && opts.move) opts.move(m, c, sn, 0.5 * K * s * dt / (0.4 * A.T));
+      if (live && u > 0.3 && u < 0.7 && opts && opts.move) opts.move(m, c, sn, (t && t.beast ? 1.3 : 0.5) * K * s * dt / (0.4 * A.T));
       if (!A.hit && u >= M.strike) {
         A.hit = true;
         toWorld(m, E, D.faceX + 0.3 * K, 0, _w);
-        if (live && contact(t, _w.x, _w.z, 1.2 * s)) RES.dealt += bill(m, t, 140 * mf, opts, live);
+        if (live && contact(t, _w.x, _w.z, 1.2 * s + edge(t, m) - (t.rad || 0.45))) RES.dealt += bill(m, t, 140 * mf, opts, live);
         else if (live) RES.missed = true;
       }
     }
@@ -980,6 +982,10 @@
     } else {
       if (gap <= (D.FJ.x + 1.25 * K) * s && tm < 1500) add("stomp", t.beast ? 0.3 : 0.4);
       if (gap <= tuskGap + 0.35 * s) add("gore", t.beast ? 0.6 : 0.45);
+      // something near its own size is not picked at: forehead down and walked backwards
+      if (t.beast && tm > 700 && gap <= D.faceX * s + 1.1 * s) add("shove", t._bx && t._bx.fall ? 0 : 0.35);
+      // and once it is down he puts a foot on it, whatever it weighs
+      if (t.beast && tm >= 1500 && t._bx && t._bx.fall && gap <= (D.FJ.x + 1.6 * K) * s) add("stomp", 1.4);
       if (!t.beast && tm < 250 && gap <= (D.faceX + D.trunkLen * 0.85) * s && gap > D.faceX * s * 0.7) add("grab", 0.4);
       if (gap <= (D.faceX + D.trunkLen * 0.7) * s && (Math.abs(dh) > 0.22 || E.crowdNear)) add("swat", 0.25);
     }
@@ -1004,7 +1010,7 @@
     if (t.dead) return RES;
     const D = E.D, K = D.K, s = E.s;
     const dx = t.pos.x - m.pos.x, dz = t.pos.z - m.pos.z, d = Math.hypot(dx, dz) || 1e-6, nx = dx / d, nz = dz / d;
-    const gap = d - (t.rad || 0.45);
+    const gap = d - edge(t, m);
     RES.inRange = d <= ((opts && opts.reach) || m.reach || 5);
     if (E.V.calf) {
       // a calf backs away and keeps its mother between it and the fight
@@ -1301,7 +1307,7 @@
     b[BN.tail0].rotation.set(0, swish, -1.1 * E.tail);
     b[BN.tail1].rotation.set(0, swish * 0.8, 0.25 * E.tail + 0.05 * Math.sin(E.t * 1.6 - 0.8));
     b[BN.tail2].rotation.set(0, swish * 0.6, 0.15 * E.tail);
-    b[BN.jaw].rotation.set(0, 0, -E.jaw);
+    b[BN.jaw].rotation.set(0, 0, 0.3 * (1 - Math.min(1, E.jaw / 0.2)) - E.jaw);     // built ajar: 0.3 shuts it
   }
 
   // ------------------------------------------------------------ dead

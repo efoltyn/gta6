@@ -449,7 +449,7 @@
     const p = actor.group.position, P = CBZ.player.pos;
     let dx = p.x - P.x, dz = p.z - P.z;
     const d = Math.hypot(dx, dz);
-    if (d > 2.1) { CBZ.sfx("step"); return; }                // he was dragged off / you stepped away
+    if (d > 2.1) { CBZ.sfx("whoosh", { volume: .55 }); return; }                // he was dragged off / you stepped away
     dx /= d || 1; dz /= d || 1;
     const V = VT(), pt = floorPoint(actor);
     const guardish = actor.kind === "guard" || actor.kind === "warden";
@@ -494,7 +494,7 @@
   function whiffPunch() {
     combo = 0;
     CBZ.player.hitLock = Math.max(CBZ.player.hitLock || 0, 0.10);
-    CBZ.sfx("step");
+    CBZ.sfx("whoosh", { volume: .55 });
   }
   /* THE LAW (systems/prisonlaw.js). Who you hit and who started it decide what
      it is: a screw is ASSAULT, always on file. A man who came for you and gets

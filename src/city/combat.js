@@ -1249,7 +1249,7 @@
     const m = (CBZ.actorMuzzle ? CBZ.actorMuzzle(att, _bz) : null) || { x: ax, y: ay, z: az };
     _muzGate = false;
     if (CBZ.tracer) CBZ.tracer(m, { x: tx, y: tyy, z: tz }, { muzzleScale: att.swat ? 1.15 : 1.0 });
-    if (CBZ.gunVoice) CBZ.gunVoice(att.weapon || (att.swat ? "smg" : "sidearm"), CBZ.player ? Math.hypot(att.pos.x - CBZ.player.pos.x, att.pos.z - CBZ.player.pos.z) : 0);
+    if (CBZ.gunVoice) CBZ.gunVoice(att.weapon || (att.swat ? "smg" : "sidearm"), CBZ.player ? Math.hypot(att.pos.x - CBZ.player.pos.x, att.pos.z - CBZ.player.pos.z) : 0, att.pos.x, att.pos.z);
     else if (CBZ.sfx) CBZ.sfx("report");
     raiseGun(att);                                                  // gun's up and firing — never leave it lowered
     return true;

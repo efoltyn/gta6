@@ -317,12 +317,7 @@
       // THE PAW: plantigrade, flat, from the heel / wrist pad to the toes
       const wy = y0 - a - b, pw = front ? D.paw.fw : D.paw.hw, ph = D.pawH;
       const heel = front ? 0.03 * k : 0.05 * k;
-      LK.loft(G, [
-        { x: x - heel, y: wy, z: zi, rt: ph * 0.85, rb: ph * 0.95, w: pw * 0.72, wts: [ids[2], 1], sq: 0.8 },
-        { x: x + c * 0.3, y: wy - ph * 0.05, z: zi, rt: ph * 0.85, rb: ph * 0.95, w: pw * 0.95, wts: [ids[2], 1], sq: 0.75 },
-        { x: x + c * 0.7, y: wy - ph * 0.12, z: zi, rt: ph * 0.7, rb: ph * 0.85, w: pw, wts: [ids[2], 1], sq: 0.75, toe: 1 },
-        { x: x + c * 0.95, y: wy - ph * 0.22, z: zi, rt: ph * 0.45, rb: ph * 0.65, w: pw * 0.86, wts: [ids[2], 1], sq: 0.8, toe: 1 },
-      ], 12, C("paw"), { capLen: 0.55 });
+LK.paw(G, { x: x + c * 0.5 - heel * 0.5, y0: wy - ph * 0.97, z: zi, L: c * 1.12 + heel + ph * 0.6, w: pw * 1.02, h: ph * 1.8, n: 5, wts: [ids[2], 1] }, C("paw"));
       // five claws across the toes, curving down
       const cl = front ? D.claws.f : D.claws.h;
       for (let ci = 0; ci < 5; ci++) {
@@ -711,7 +706,7 @@
   function chooseAct(m, B, tgt, d) {
     const ratio = massOf(tgt) / B.mass;
     let wS = 0.5, wB = 0.3, wL = 0.2, wH = 0;
-    if (ratio > 0.55 && tgt.beast) { wH = 0.42; wS = 0.33; wB = 0.25; wL = 0; }
+    if (ratio > 0.55 && tgt.beast) { wH = m._bx && m._bx.pair ? 0.42 : 0; wS = 0.33; wB = 0.25; wL = tgt._bx && tgt._bx.fall ? 0.35 : 0; }
     else if (tgt.beast) { wB = 0.45; wS = 0.35; wL = 0.2; }
     if (B.vNow > 6 && B.flurry === 0) wL += 0.3;   // a charge arrives as a pin
     if (B.pred) wB *= 1.7;
@@ -756,7 +751,7 @@
     }
     if (!ym && B.st !== "charge") setState(B, "charge");
     const reachX = (D.shX + (D.fa + D.fb) * 0.9 + D.fc * 0.4) * s;
-    const close = reachX + (tgt.rad || 0.45) * 0.25;
+    const close = tgt.beast && CBZ.beastKeep ? CBZ.beastKeep(m, tgt) + 0.1 : reachX + (tgt.rad || 0.45) * 0.25;
     RES.inRange = d <= close + 0.6;
     if (!B.act) {
       if (d > close + 0.08 && opts && opts.move) {

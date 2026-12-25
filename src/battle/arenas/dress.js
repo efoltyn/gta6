@@ -388,33 +388,60 @@ CBZ.battleDress = (function () {
       return merge(parts.map(flat));
     });
   }
+  /* THE FIELD WALL is painted stone on a plain battered core: 250 triangles a
+     length where every coping stone used to be a 320-triangle boulder (and a
+     map's worth of wall was half of everything drawn). The courses, the
+     joints, the lichen and each stone's own round face are in the map. */
+  let wallTexture = null;
+  function wallTex() {
+    if (wallTexture) return wallTexture;
+    const W = 1024, H = 384, c = document.createElement("canvas"); c.width = W; c.height = H;
+    const g = c.getContext("2d"); let n = 0; const r = function () { return h01(n++, 5, 71); };
+    g.fillStyle = "rgb(26,23,19)"; g.fillRect(0, 0, W, H);
+    let y = H + 4, row = 0;
+    while (y > -10) {
+      const h = Math.max(20, 58 - row * 3.4 + (r() - 0.5) * 16); let x = -r() * 90; const x0 = x;
+      while (x < W + x0) {
+        const w = Math.min(36 + r() * r() * 150, W + x0 - x < 60 ? 999 : 999), t = 66 + r() * 52, warm = r(), top = y - h + (r() - 0.5) * 9, hh = h - 5 - r() * 5, sk = (r() - 0.5) * 9;
+        const last = x + w > W + x0 - 34, ww = (last ? W + x0 - x : w) - 5, pts = [[2, hh * 0.25], [ww * 0.12, 1], [ww * 0.6, sk * 0.3], [ww * 0.94, 2 + r() * 5], [ww, hh * 0.45], [ww * 0.96, hh * 0.9], [ww * 0.5, hh], [ww * 0.06, hh * 0.94]];
+        const blotch = []; for (let k = 0; k < 26; k++) blotch.push([r() * ww, r() * hh, 2 + r() * r() * 12, r(), r()]);
+        for (const o of [0, W, -W]) {
+          if (x + o > W || x + o + ww < 0) continue;
+          g.save(); g.translate(x + o, top);
+          g.beginPath(); pts.forEach(function (p, i) { const q = pts[(i + 1) % 8], mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2; if (!i) g.moveTo(mx, my); else g.quadraticCurveTo(p[0], p[1], mx, my); }); { const p = pts[0], q = pts[1]; g.quadraticCurveTo(p[0], p[1], (p[0] + q[0]) / 2, (p[1] + q[1]) / 2); }
+          const gr = g.createLinearGradient(0, 0, ww * 0.1, hh), C = function (k) { return "rgb(" + Math.round(t * k * (1.02 + warm * 0.08)) + "," + Math.round(t * k * 0.98) + "," + Math.round(t * k * (0.95 - warm * 0.14)) + ")"; };
+          gr.addColorStop(0, C(1.32)); gr.addColorStop(0.25, C(1.06)); gr.addColorStop(0.75, C(0.88)); gr.addColorStop(1, C(0.5));
+          g.fillStyle = gr; g.fill(); g.clip();
+          blotch.forEach(function (b) { g.fillStyle = b[3] < 0.16 ? "rgba(168,170,140,0.4)" : b[3] < 0.22 ? "rgba(168,128,48,0.42)" : b[4] < 0.5 ? "rgba(20,18,15,0.13)" : "rgba(214,206,190,0.09)"; g.beginPath(); g.ellipse(b[0], b[1], b[2], b[2] * (0.5 + b[4] * 0.6), b[4] * 3, 0, 6.2832); g.fill(); });
+          g.restore();
+        }
+        x += last ? 9999 : w;
+      }
+      y -= h; row++;
+    }
+    const gm = g.createLinearGradient(0, H, 0, H * 0.6); gm.addColorStop(0, "rgba(34,42,16,0.62)"); gm.addColorStop(1, "rgba(34,42,16,0)"); g.fillStyle = gm; g.fillRect(0, 0, W, H);      // damp and moss at the foot
+    wallTexture = new THREE.CanvasTexture(c); wallTexture.wrapS = THREE.RepeatWrapping; wallTexture.anisotropy = 4;
+    return wallTexture;
+  }
   function wallGeo() {
     return once("drywall", function () {
       const parts = [];
-      // the hearting: a battered core, 0.65 m at the foot, 0.42 at the cap
-      const core = flat(new THREE.BoxGeometry(3.0, 1.0, 0.65, 6, 3, 1));
-      const p = core.attributes.position;
+      // the core: battered, 0.65 m at the foot, 0.42 at the cap, never quite true
+      const core = flat(new THREE.BoxGeometry(3.0, 1.0, 0.65, 8, 3, 1)), p = core.attributes.position, uv = new Float32Array(p.count * 2);
       for (let i = 0; i < p.count; i++) {
-        const y = p.getY(i) + 0.5, z = p.getZ(i);
-        const k = 1 - 0.35 * y;
-        p.setXYZ(i, p.getX(i), y, z * k + (vn2(p.getX(i) * 3, y * 4, 51) - 0.5) * 0.04);
+        const x = p.getX(i), y = p.getY(i) + 0.5, z = p.getZ(i), out = 1 - 0.35 * y;
+        p.setXYZ(i, x, y + (y > 0.9 ? (vn2(x * 2, 1, 53) - 0.5) * 0.07 : 0), z * out + (vn2(x * 3, y * 4, z > 0 ? 51 : 57) - 0.5) * 0.09);
+        uv[i * 2] = Math.abs(x) > 1.49 && Math.abs(z) < 0.32 ? z / 3 : (z > 0 ? x : 0.7 - x) / 3; uv[i * 2 + 1] = 0.02 + y * 0.86;
       }
-      core.computeVertexNormals();
-      paint(core, function (x, y, z) {
-        // courses of stone: light faces, dark joints, by a lattice of irregular blocks
-        const row = Math.floor(y / 0.17), off = row * 0.37;
-        const cx = Math.floor((x + off) / (0.28 + 0.12 * h01(row, 0, 61))), jt = (x + off) % 0.3;
-        const n = h01(cx, row, 63), joint = Math.abs(jt) < 0.025 || (y % 0.17) < 0.02;
-        const t = joint ? 0.42 : 0.72 + n * 0.22;
-        return [t * 0.93, t * 0.9, t * 0.84];
-      });
+      core.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); core.computeVertexNormals();
+      paint(core, function () { return [1, 1, 1]; });
       parts.push(core);
-      // the coping: stones set on edge along the top
-      for (let i = 0; i < 12; i++) {
-        const s = boulderGeo(i % 3, true).clone();
-        s.scale(0.13, 0.2, 0.22);
-        s.rotateY((h01(i, 3, 67) - 0.5) * 0.3);
-        s.translate(-1.4 + i * 0.255, 1.06, 0);
+      // the coping: rough slabs set on edge along the top, each leaning on the next
+      for (let i = 0; i < 15; i++) {
+        const w = 0.13 + h01(i, 1, 67) * 0.09, h = 0.2 + h01(i, 2, 67) * 0.13, d = 0.4 + h01(i, 4, 67) * 0.14, s = flat(new THREE.BoxGeometry(w, h, d)), q = s.attributes.position, su = s.attributes.uv, t = 0.8 + h01(i, 5, 67) * 0.5;
+        for (let k = 0; k < q.count; k++) { const X = q.getX(k), Y = q.getY(k), Z = q.getZ(k), e = h01(Math.round(X * 90) + i * 7, Math.round(Y * 90) * 31 + Math.round(Z * 90), 69); q.setXYZ(k, X * (Y > 0 ? 0.7 : 1) + (e - 0.5) * 0.05, Y + (e - 0.5) * 0.05 - (Y > 0 ? Math.abs(Z) * 0.24 : 0), Z * (Y > 0 ? 0.74 : 1)); su.setXY(k, (0.1 + i * 0.061 + su.getX(k) * 0.05) % 1, 0.62 + su.getY(k) * 0.07); }
+        s.rotateZ((h01(i, 6, 67) - 0.35) * 0.34); s.rotateY((h01(i, 3, 67) - 0.5) * 0.3); s.translate(-1.4 + i * 0.2, 1.05, 0); s.computeVertexNormals();
+        paint(s, function () { return [t, t * 0.99, t * 0.96]; });
         parts.push(s);
       }
       return merge(parts.map(flat));
@@ -449,7 +476,8 @@ CBZ.battleDress = (function () {
       const VK = CBZ.vegetationKit;
       const bark = VK && VK.barkTexture ? VK.barkTexture() : null;
       m = propMat({ map: bark });
-    } else m = propMat({});
+    } else if (kind === "drywall") m = propMat({ map: wallTex() });
+    else m = propMat({});
     return (MAT[kind] = m);
   }
   function pool(key, geoFn, kind) {
@@ -530,6 +558,7 @@ CBZ.battleDress = (function () {
   };
   function poolTone(P) {
     if (P.tone != null) return P.tone;
+    if (P.kind === "drywall") return (P.tone = 0x6b655b);         // (its colour is in its map)
     let hex = 0x8a8478;
     const g = P.mesh && P.mesh.geometry, vc = g && g.attributes.color;
     if (vc && vc.count) {

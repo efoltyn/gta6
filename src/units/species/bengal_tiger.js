@@ -558,7 +558,7 @@
         function () { return [u2, 1]; }), 12, C(part), { capLen: 0.6 });
       // the paw: broad and round (a big male's forepaw is 13-15 cm across)
       const pr = front ? 1.0 : 0.88;
-      LK.ellipsoid(GEO, x + 0.03 * A, fy - c + 0.005 * A, z, 0.075 * A * pr, 0.036 * A, 0.066 * G * pr, 14, C("paw"), [u2, 1]);
+      LK.paw(GEO, { x: x + 0.028 * A, y0: fy - c - 0.031 * A, z: z, L: 0.185 * A * pr, w: 0.068 * G * pr, h: 0.078 * A, wts: [u2, 1] }, C("paw"));
     }
 
     const geo = LK.toGeometry(GEO, { boundingSphere: [0.1 * A, 0.7 * A, 0, 2.2 * A] });
@@ -720,7 +720,8 @@
     else if (t.beast) {
       const mt = massOf(t), sp = t.species || {};
       const style = CBZ.creatureStyleFor ? CBZ.creatureStyleFor(sp) : "bite";
-      if (mt > T.M * 2.6) k = "giant";
+      const eats = style === "pounce" || style === "maul" || style === "lunge";
+      if (mt > T.M * (eats ? 3.4 : 2.6)) k = "giant";              // a bear is met face to face, a buffalo is not
       else if (mt < T.M * 0.55) k = "small";
       else if (style === "pounce" || style === "maul" || style === "lunge" || (sp.danger || 0) >= 0.6) k = "rival";
       else k = "prey";
@@ -953,7 +954,7 @@
   }
   function downed(t) {
     if (!t) return false;
-    if (t.beast) return (t._flinchT || 0) > 0.15;
+    if (t.beast) return !!(t._bx && t._bx.fall);
     const ch = t.char;
     return (t.ko > 0) || !!(ch && (ch.koT > 0 || ch.koPose || (ch.fall && ch.fall.on)));
   }
@@ -996,7 +997,7 @@
     T.contactT = 1.0;
     const dx = tgt.pos.x - m.pos.x, dz = tgt.pos.z - m.pos.z, d = Math.hypot(dx, dz) || 1e-4;
     const nx = dx / d, nz = dz / d;
-    const keep = (m.rad || 0.9) + (tgt.rad || 0.45), gap = d - keep;
+    const keep = CBZ.beastKeep ? CBZ.beastKeep(m, tgt) : (m.rad || 0.9) + (tgt.rad || 0.45), gap = d - keep;
     const kind = kindOf(T, tgt), want = Math.atan2(dz, dx);
     RES.inRange = gap < 1.2;
     // how fast the mark is getting away (its velocity along the line)
@@ -1036,15 +1037,18 @@
       else if (T.cd <= 0) {
         const hpF = m.hp / (m.maxHp || 1), q = r();
         if (hpF < 0.35 && q < 0.3) { startMove(T, "evade"); T.side = r() < 0.5 ? -1 : 1; }
-        else startMove(T, q < 0.42 ? "rear" : (q < 0.76 ? "swipe" : "bite"));
+        else if (downed(tgt)) startMove(T, "hold", 1.6);
+        else startMove(T, q < 0.42 && m._bx && m._bx.pair ? "rear" : (q < 0.76 ? "swipe" : "bite"));
       }
       return RES;
     }
     // GIANT: never from the front. Circle to the hindquarters, rear up on them.
     const th = typeof tgt.heading === "number" ? tgt.heading : 0;
     const rel = wrapPi(Math.atan2(m.pos.z - tgt.pos.z, m.pos.x - tgt.pos.x) - th);   // 0 = in its face
-    if (Math.abs(rel) < 0.9 && gap < 4) { startMove(T, "evade"); T.side = rel >= 0 ? 1 : -1; return RES; }
-    if (Math.abs(rel) > 2.1 && gap < 3.5 && T.cd <= 0) { startMove(T, "leapon"); T.leap = Math.max(0, gap - 0.1); return RES; }
+    // a step off the line of the horns, then a claw at the face: it does not dance there for ever
+    if (Math.abs(rel) < 0.9 && gap < 4 && !(T.evAt > T.clock - 2.2)) { T.evAt = T.clock; startMove(T, "evade"); T.side = rel >= 0 ? 1 : -1; return RES; }
+    if (gap < 0.6 && T.cd <= 0) { startMove(T, downed(tgt) ? "hold" : r() < 0.6 ? "swipe" : "bite"); return RES; }
+    if (Math.abs(rel) > 1.3 && gap < 3.5 && T.cd <= 0) { startMove(T, "leapon"); T.leap = Math.max(0, gap - 0.1); return RES; }
     const goA = th + PI + (rel >= 0 ? 0.45 : -0.45);
     const gx = tgt.pos.x + Math.cos(goA) * (keep + 1.0) - m.pos.x, gz = tgt.pos.z + Math.sin(goA) * (keep + 1.0) - m.pos.z;
     const gl = Math.hypot(gx, gz) || 1;
@@ -1110,6 +1114,7 @@
             if (mv === "pounce") {
               deal(m, T, t, HIT.pounce, opts, false);
               knockDown(t, 2.8);
+              if (t.beast && kind !== "rival" && CBZ.beastClash) CBZ.beastClash.fall(t, nx, nz, 1.6, m);
               T.next = (kind === "man" || kind === "small" || (kind === "prey" && massOf(t) < T.M * 1.6)) ? "hold" : "recover";
             } else { deal(m, T, t, HIT.ride, opts, false); T.next = "ride"; }
           } else { RES.missed = true; T.next = "recover"; T.missT = T.clock; }

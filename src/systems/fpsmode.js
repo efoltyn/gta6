@@ -2626,7 +2626,7 @@
       _casF.x = fwd.x; _casF.z = fwd.z;
       CBZ.ejectBrass(_casP, _casR, { mm: boreOf(w), shell: w.key === "shotgun" || !!w.pellets, groundY: gy, fwd: _casF });
     }
-    if (CBZ.sfx && w.key !== "carbine") setTimeout(() => CBZ.sfx("shell"), 90 + rng() * 80);
+    if (CBZ.sfx && w.key !== "carbine") CBZ.sfx("casing", { delay: .34 + rng() * .16, pan: .29 });
   }
 
   // ---- DEATH DROP: the gun leaves your hands when you die -------------------
@@ -4397,7 +4397,7 @@
     const hit = aimedActor(w.range || MELEE);
     if (!(hit && hit.actor) && strikeCorpse(true)) return;
     const strike = CBZ.prisonStab || CBZ.punch;
-    if (!strike) { triggerFistPunch(true); CBZ.sfx && CBZ.sfx("step"); return; }
+    if (!strike) { triggerFistPunch(true); CBZ.sfx && CBZ.sfx("whoosh", { volume: .55 }); return; }
     const r = strike(hit && hit.actor);
     // the first-person hand swings AFTER the body has its kind and clock, so
     // both views run the same stab on the same beat
@@ -5065,7 +5065,7 @@
         if (r && r.ok) triggerFistPunch();
         if (r && r.msg) { if (CBZ.jailTell) CBZ.jailTell.hint(r.msg, 2.4); else if (CBZ.flashHint) CBZ.flashHint(r.msg, 2.4); }
       }
-      else { triggerFistPunch(); CBZ.sfx && CBZ.sfx("step"); }
+      else { triggerFistPunch(); CBZ.sfx && CBZ.sfx("whoosh", { volume: .55 }); }
       return;
     }
 

@@ -193,7 +193,7 @@
     const from = CBZ.actorMuzzle ? CBZ.actorMuzzle(a) : { x: a.pos.x, y: (a.pos.y || 0) + 1.4, z: a.pos.z };
     const P = CBZ.player, isP = h.target === P;
     if (CBZ.tracer) { try { CBZ.tracer(from, to, { muzzleScale: 1.0, hit: true, shooter: a, weapon: a.weapon, targetActor: h.target }); } catch (e) {} }
-    if (CBZ.gunVoice) { try { CBZ.gunVoice(a.weapon, P ? Math.hypot(from.x - P.pos.x, from.z - P.pos.z) : 0); } catch (e) {} }
+    if (CBZ.gunVoice) { try { CBZ.gunVoice(a.weapon, P ? Math.hypot(from.x - P.pos.x, from.z - P.pos.z) : 0, from.x, from.z); } catch (e) {} }
     a.ammo = Math.max(0, (a.ammo | 0) - 1);
     if (isP) {
       if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(h.dmg, a.pos.x, a.pos.z, "shot point-blank", h.fired === 0, a, false);

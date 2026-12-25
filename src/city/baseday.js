@@ -219,7 +219,7 @@
     if ((U.gun = (U.gun == null ? U.i * 0.37 : U.gun) - dt) > 0) return; U.gun = 1.7 + ((U.i * 7 + (U.n = (U.n | 0) + 1) * 5) % 11) * 0.21;
     _from.x = t.pos.x + Math.sin(t.group.rotation.y) * 0.8; _from.z = t.pos.z + Math.cos(t.group.rotation.y) * 0.8; _from.y = (t.pos.y || 0) + 1.45; _to.x = x + ((U.n * 13) % 7 - 3) * 0.05; _to.z = z; _to.y = 1.4;
     if (CBZ.tracer) { try { CBZ.tracer(_from, _to, { muzzleScale: 1, hit: false, shooter: t, weapon: t.weapon, brass: true }); } catch (e) {} }
-    if (CBZ.gunVoice) { try { CBZ.gunVoice(t.weapon || "AK-47", Math.hypot(Y.x - t.pos.x, Y.z - t.pos.z)); } catch (e) {} }
+    if (CBZ.gunVoice) { try { CBZ.gunVoice(t.weapon || "AK-47", Math.hypot(Y.x - t.pos.x, Y.z - t.pos.z), t.pos.x, t.pos.z); } catch (e) {} }
   }
 
   if (CBZ.onUpdate) {

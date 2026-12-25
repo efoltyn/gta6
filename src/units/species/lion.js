@@ -320,7 +320,7 @@
           if (inner > 0.35) c = cmix(c, P.belly, 0.5);
           return grain(c, x, y, z, 0.05);
         }
-        case "paw": return ca < -0.55 ? F.pad : grain(cmix(P.leg, P.pale, 0.3), x, y, z, 0.04);
+        case "paw": return ca < -0.55 ? F.pad : grain(P.leg, x, y, z, 0.04);
         case "claw": return F.claw;
         case "mane": {
           // t: 0 at the shoulders -> 1 at the face. Blond at the face, dark behind
@@ -500,14 +500,10 @@
       ], 10, "leg", { capLen: 0.6 });
       // the paw: flat, broad, on its pads
       const my = y0 - a - b - c, pk = (front ? 1 : 0.88) * H;
-      loft([
-        [-0.035, 0.008, 0.035, 0.045, 0.05], [0.015, -0.0, 0.042, 0.05, 0.062],
-        [0.06, -0.006, 0.036, 0.046, 0.062], [0.092, -0.012, 0.024, 0.034, 0.05],
-      ].map(function (r, i) {
-        return { x: x + r[0] * pk, y: my + r[1] * pk, z: z, rt: r[2] * pk, rb: r[3] * pk, w: r[4] * pk, sq: 0.85, wts: i === 0 ? [ids[2], 0.4, PAW[Lg], 0.6] : [PAW[Lg], 1] };
-      }), 12, "paw", { capLen: 0.6 });
+      LK.paw(G, { x: x + 0.03 * pk, y0: my - 0.05 * pk, z: z, L: 0.185 * pk, w: 0.066 * pk, h: 0.088 * pk, wts: [PAW[Lg], 1], wts0: [ids[2], 0.4, PAW[Lg], 0.6] }, C("paw"));
     }
 
+    let maneV = null;                      // the vertices that carry the long hair (units/kit/coat.js)
     // ---- THE MANE: layered, shaggy, blond at the face and dark behind
     if (MN) {
       const ms = MN.size;
@@ -533,17 +529,19 @@
         st(D.hp(-0.06, 0.01), [0.11, 0.12, 0.12], [0.27, 0.33, 0.27], [N1, 0.4, HD, 0.6]),
         st(D.hp(0.04, 0.0), [0.13, 0.122, 0.142], [0.16, 0.18, 0.18], [HD, 1]),
       ], 40, "mane", { capB: false, capLen: 0.9 }, shag(0.13));
-      void vMain;
       // the forelock / crown between the ears
       loft([
         st(D.hp(-0.05, 0.03), [0.08, 0.06, 0.09], [0.14, 0.06, 0.15], [HD, 1]),
         st(D.hp(0.02, 0.03), [0.11, 0.06, 0.12], [0.145, 0.06, 0.155], [HD, 1]),
         st(D.hp(0.08, 0.02), [0.1, 0.05, 0.13], [0.115, 0.05, 0.14], [HD, 1]),
       ], 40, "mane", { capLen: 0.7 }, shag(0.08));
+      maneV = [vMain, G.n];
     }
 
     const LK2 = CBZ.loftKit;
-    return LK2.toGeometry(G, { boundingSphere: [0, 0.75 * H, 0, 1.9 * H] });
+    const out = LK2.toGeometry(G, { boundingSphere: [0, 0.75 * H, 0, 1.9 * H] });
+    if (maneV) out.userData.mane = maneV;
+    return out;
   }
 
   // =========================================================================
@@ -817,7 +815,7 @@
           const gather = env(ap, 0, 0.2, 0.26, 0.34);
           const fl = ap > 0.28 && ap < 0.78 ? Math.sin(PI * (ap - 0.28) / 0.5) : 0;
           pY -= 0.2 * H * gather * aw; cY -= 0.24 * H * gather * aw;
-          lift = 0.5 * H * fl * aw;
+          lift = 0.24 * H * fl * aw;                 // half a second in the air is a foot of height
           pY += lift; cY += lift + 0.12 * H * fl * aw; cR += 0.22 * fl * aw; pR += 0.15 * fl * aw;
           for (let L = 0; L < 4; L++) {
             const o = OV[L], front = L < 2, z = (L % 2 === 0 ? -1 : 1) * (front ? D.legZf : D.legZh);
@@ -935,7 +933,7 @@
     b[BN.head].rotation.set(headRoll, st.lookY * 0.25 * (1 - aw), headP - neckP * 0.35 + st.lookP * 0.3);
     const pant = Math.max(tired, Math.min(1, av / 12) * 0.3) * (0.1 + 0.06 * Math.sin(st.t * 10));
     jawA += pant + yawnE * 0.8;
-    b[BN.jaw].rotation.set(0, 0, -clamp(jawA, 0, 0.85));
+    b[BN.jaw].rotation.set(0, 0, 0.07 * (1 - Math.min(1, jawA / 0.12)) - clamp(jawA, 0, 0.85));
 
     // ---- EARS: forward when alert, swivel, flick, pinned flat in a fight
     earBack = clamp(earBack + st.fear * 0.8, 0, 1);
@@ -1209,6 +1207,7 @@
     RES.dealt += amt;
     return amt;
   }
+  function down(t) { return t.ko > 0 || !!(t._bx && t._bx.fall); }
   function engagedMate(m, tgt, wantMount) {
     for (let i = 0; i < LIVE.length; i++) {
       const u = LIVE[i];
@@ -1235,7 +1234,7 @@
     if (!tgt || tgt.dead) { go(L, "close"); return RES; }
     L.fightAt = now();
     const dx = tgt.pos.x - m.pos.x, dz = tgt.pos.z - m.pos.z, d = Math.hypot(dx, dz) || 1e-3, ux = dx / d, uz = dz / d;
-    const keep = Math.max((m.rad || 0.9) + (tgt.rad || 0.45), (m.noseR || 1.3) * 0.86);
+    const keep = CBZ.beastKeep ? CBZ.beastKeep(m, tgt) : Math.max((m.rad || 0.9) + (tgt.rad || 0.45), (m.noseR || 1.3) * 0.86);
     if (L.kindTgt !== tgt) { L.kindTgt = tgt; L.kind = kindOf(tgt); L.flanked = false; }
     const kind = L.kind;
     const R = L.R, rate = Math.max(0.3, o.rate || 1), dmg = (o.dmg || 60) * R.biteK;
@@ -1261,12 +1260,14 @@
         act.kind = null;
         if (kind === "armour") { go(L, "threat"); break; }
         if (!L.flanked && kind !== "small" && d < keep + 3.4 && engagedMate(m, tgt, false)) { go(L, "circle"); break; }
-        if (kind === "man" && L.cd <= 0 && d > keep + 1.1 && d < keep + 3.8 && !(tgt.ko > 0)) { L.p0 = d; go(L, "pounce"); break; }
-        if (d > keep + 0.35) { move((o.speed || 8) * 0.7 * dt); break; }
+        // a dog or a wolf dancing at the edge of his reach is leapt on like a man is
+        if ((kind === "man" || kind === "small") && L.cd <= 0 && d > keep + (kind === "small" ? 0.5 : 1.1) && d < keep + 3.8 && !(tgt.ko > 0)) { L.p0 = d; go(L, "pounce"); break; }
+        if (d > keep + 0.35) { move((o.speed || 8) * (kind === "small" ? 0.95 : 0.7) * dt); break; }
         if (L.cd > 0) break;
         if (kind === "man") go(L, tgt.ko > 0 ? "hold" : (Math.random() < 0.55 ? "swat" : "bite"));
+        else if (kind === "small" && down(tgt)) go(L, "hold");
         else if (kind === "small") go(L, Math.random() < 0.6 ? "swat" : "bite");
-        else if (kind === "cat") go(L, Math.random() < 0.5 ? "rear" : "bite");
+        else if (kind === "cat") go(L, down(tgt) ? "hold" : m._bx && m._bx.pair && Math.random() < 0.5 ? "rear" : Math.random() < 0.5 ? "swat" : "bite");   // up only against a body that is up against his (beasts.js, the clinch)
         else {
           const fo = faceOf(tgt, _fo);
           const behind = -(fo.x * -ux + fo.z * -uz);   // > 0 when we are at its rear
@@ -1296,7 +1297,7 @@
         // gather, launch, fly, seize
         const T = 0.95, p = L.fT / T;
         act.kind = "pounce"; act.p = Math.min(1, p);
-        if (p > 0.28 && p < 0.62 && !Y) move(((L.p0 - keep + 0.25) / (0.34 * T)) * dt);
+        if (p > 0.28 && p < 0.62 && !Y) move(Math.max(0, Math.min(15, (d - keep + 0.15) / Math.max(dt, (0.62 - p) * T))) * dt);    // he leaps at where it is going, not at where it was
         if (p >= 0.62 && !L.hitDone) {
           L.hitDone = true;
           if (d < keep + 0.7) {
@@ -1305,6 +1306,7 @@
               try { CBZ.verbs.knockdown(tgt, { dir: { x: ux, z: uz }, power: 1, dur: 2.5 }); } catch (e) {}
               if (!(tgt.ko > 0)) tgt.ko = 2.5;
             }
+            if (kind === "small" && CBZ.beastClash) CBZ.beastClash.fall(tgt, ux, uz, 1.4, m);      // under him
             if (CBZ.creatureBiteBlood) { try { CBZ.creatureBiteBlood(m, tgt, "pounce"); } catch (e) {} }
           } else RES.missed = true;
         }

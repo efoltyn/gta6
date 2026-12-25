@@ -205,7 +205,7 @@
       trotBounce: 0.014, gallopRock: 0.1, carpusFold: 1.9,
       chargeNeck: 0.5, chargeHead: 0.45, chargeHeadAt: 10, hackleAggr: 0.8, aggrEars: 0.8,
       threatNeck: 0.15, threatHead: 0.15, threatSwing: 0.1, threatEars: 0.6, threatPaw: true, tailThreat: 0.8,
-      bellowNeck: 0.35, bellowHead: 0.6, grazeNeck: -1.0, grazeHead: -0.35,      // the bugle; the graze
+      jawShut: 0.1, bellowNeck: 0.35, bellowHead: 0.6, grazeNeck: -1.0, grazeHead: -0.35,      // the bugle; the graze
       rearRise: 0.45, rearPitch: 0.65,
       tailHang: 1.3, tailRunLift: 0.6, tailUpLift: 1.4, tailCurl: 0.2, tailCharge: 0.3, tailFlee: 1,
     },

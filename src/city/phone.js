@@ -1998,6 +1998,10 @@
     if (!actx || actx.state !== "running") return;
     try {
       const t = actx.currentTime + 0.02;
+      // The small handset speaker rolls off low end and adds a little edge.
+      const speaker = actx.createBiquadFilter();
+      speaker.type = "bandpass"; speaker.frequency.value = 1620; speaker.Q.value = .76;
+      speaker.connect(CBZ.audioSfxBus());
       const notes = [988, 1319, 988, 1319];
       notes.forEach(function (f, i) {
         const o = actx.createOscillator(), gn = actx.createGain();
@@ -2005,7 +2009,7 @@
         gn.gain.setValueAtTime(0.0001, t + i * 0.16);
         gn.gain.exponentialRampToValueAtTime(0.05, t + i * 0.16 + 0.02);
         gn.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.16 + 0.15);
-        o.connect(gn); gn.connect(actx.destination);
+        o.connect(gn); gn.connect(speaker);
         o.start(t + i * 0.16); o.stop(t + i * 0.16 + 0.17);
       });
     } catch (e) {}

@@ -445,7 +445,7 @@
     loft(tor, 32, "torso", { capLen: 0.55 });
 
     // ---- THE NECK (laterally flat, the crest arched)
-    const nst = [{ x: 0.60 * H, y: 1.36 * H, rt: 0.26 * g, rb: 0.24 * g, w: 0.20 * g, wts: [CH, 1] }];
+    const nst = [{ x: 0.55 * H, y: 1.33 * H, rt: 0.24 * g, rb: 0.15 * g, w: 0.17 * g, wts: [CH, 1] }];
     const nT = [0, 0.25, 0.5, 0.75, 0.92, 1.0];
     const nW = [[CH, 0.5, N0, 0.5], [N0, 0.7, N1, 0.3], [N0, 0.2, N1, 0.6, N2, 0.2], [N1, 0.3, N2, 0.7], [N2, 0.6, HD, 0.4], [HD, 1]];
     for (let i = 0; i < nT.length; i++) {
@@ -467,6 +467,7 @@
       [0.58, 0.055, -0.042, 0.066],
       [0.62, 0.042, -0.032, 0.054],
     ];
+    const face0 = G.n;
     loft(HEAD.map(function (r) {
       const c = (r[1] + r[2]) / 2, rr = (r[1] - r[2]) / 2;
       const p = D.hp(r[0], c);
@@ -500,6 +501,7 @@
         return { x: E.x + ex * len * q[0], y: E.y + ey * len * q[0], z: s * (E.z + 0.022 * Hs * q[0]), rt: q[1] * Hs, rb: q[1] * Hs * 0.9, w: q[2] * Hs, wts: [eb, 1] };
       }), 10, "ear", { capLen: 0.6 });
     }
+    G.body = [[0, face0]]; G.face = [face0, G.n];                                   // what the sculpted head replaces (units/kit/sculpt.js)
     // forelock
     loft([[-0.03, 0.085, 0.03], [0.05, 0.085, 0.04], [0.13, 0.078, 0.032], [0.18, 0.07, 0.016]].map(function (q) {
       const p = D.hp(q[0], q[1]);
@@ -554,14 +556,14 @@
       const k = g;
       const ring = function (dy, rt, rb, w, wts) { return { x: x, y: y0 + dy * H, z: z, rt: rt * k, rb: rb * k, w: w * k, wts: wts }; };
       const U = ids[0], Lo = ids[1], Cn = ids[2], Ps = PAST[Lg];
-      const aH = a / H, bH = b / H, cH = c / H;
+      const aH = a / H, bH = b / H, cH = c / H, leg0 = G.n;
       if (front) {
         loft([
           ring(0.06, 0.10, 0.13, 0.10, [CH, 0.6, U, 0.4]),
           ring(-0.08, 0.095, 0.14, 0.095, [CH, 0.2, U, 0.8]),
           ring(-0.20, 0.085, 0.125, 0.085, [U, 0.85, Lo, 0.15]),
           ring(-aH, 0.078, 0.095, 0.078, [U, 0.5, Lo, 0.5]),
-        ], 16, "leg", { capA: false, capLen: 0.6 }, null, ex);
+        ], 16, "leg", { capA: false, capLen: 0.6 }, null, ex); G.body.push([leg0, G.n]);
         loft([
           ring(-aH, 0.078, 0.09, 0.078, [U, 0.4, Lo, 0.6]),
           ring(-aH - 0.06, 0.078, 0.07, 0.072, [Lo, 1]),       // forearm muscle
@@ -581,7 +583,7 @@
           ring(-0.20, 0.14, 0.19, 0.14, [U, 1]),
           ring(-0.32, 0.12, 0.15, 0.115, [U, 0.85, Lo, 0.15]),
           ring(-aH, 0.10, 0.12, 0.095, [U, 0.5, Lo, 0.5]),          // stifle
-        ], 18, "leg", { capA: false, capLen: 0.6 }, null, ex);
+        ], 18, "leg", { capA: false, capLen: 0.6 }, null, ex); G.body.push([leg0, G.n]);
         loft([
           ring(-aH, 0.095, 0.115, 0.09, [U, 0.4, Lo, 0.6]),
           ring(-aH - 0.06, 0.085, 0.11, 0.08, [Lo, 1]),             // gaskin
@@ -619,8 +621,8 @@
     const G = buildLoft(D, colourer(D, coat, FACES[face], LEGSETS[legs], tack));
     let sh = _shape[sex];
     if (!sh) {
-      sh = _shape[sex] = CBZ.loftKit.toGeometry(G, { boundingSphere: [0, 1.0 * D.H, 0, 1.9 * D.H] });
-      geo = sh;
+      geo = CBZ.loftKit.toGeometry(G, { boundingSphere: [0, 1.0 * D.H, 0, 1.9 * D.H] });
+      sh = _shape[sex] = geo.clone(); sh.boundingSphere = geo.boundingSphere;      // (the first horse gets a sculpted head of its own colours: the shape stays as lofted for the next coat)
     } else {
       geo = new THREE.BufferGeometry();
       geo.setAttribute("position", sh.getAttribute("position"));
@@ -632,6 +634,7 @@
       geo.boundingSphere = sh.boundingSphere;
       geo._shared = true;
     }
+    geo.userData = { face: G.face, body: G.body };
     _geo.set(key, geo);
     return geo;
   }
@@ -1123,7 +1126,7 @@
     b[BN.neck2].rotation.set(0, neckY * 0.3, neckP * 0.25);
     b[BN.head].rotation.set(fk > 0 && F.loc === 0 ? 0.2 * F.side * fk : 0, st.lookY * 0.2 * (1 - aw), headP - neckP * 0.3 + st.lookP * 0.25);
     jawA += 0.03 * st.tired * (0.5 + 0.5 * Math.sin(st.t * 3)) + 0.05 * st.graze * (0.5 + 0.5 * Math.sin(st.t * 6));
-    b[BN.jaw].rotation.set(0, 0, -clamp(jawA, 0, 0.55));
+    b[BN.jaw].rotation.set(0, 0, 0.12 * (1 - Math.min(1, jawA / 0.15)) - clamp(jawA, 0, 0.55));
 
     // ---- EARS: pricked at the threat, swivel, flick; pinned flat in anger, airplane when tired
     earBack = clamp(earBack, 0, 1);

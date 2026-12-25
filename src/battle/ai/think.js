@@ -180,6 +180,12 @@ function thinkBeast(m, tgt, thinkDt) {
      sight line over a crest, took the flow field (which leads to the enemy's
      START line) and ran away from them for five seconds. */
   const near = Math.hypot(tgt.pos.x - m.pos.x, tgt.pos.z - m.pos.z) < 25;
+  // ...but a wall is a facade however near he is: round it, not at it
+  if (near && !sees && walledOff(m, tgt)) {
+    if (!navStep(m, m.target)) m.target.set(tgt.pos.x, 0, tgt.pos.z);
+    m.slot = "push";
+    return;
+  }
   if (!sees && !near) {
     m.losBadT += thinkDt;
     if (m.losBadT > 7) { m.tgt = null; m.losBadT = 0; return; }

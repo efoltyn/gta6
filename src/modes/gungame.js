@@ -1153,7 +1153,7 @@
     const S = V.strike(V.playerActor ? V.playerActor() : PLAYER_TGT, null, {
       kind, heavy: !fists, candidates: meleeCandidates,
       onLand: function (res) { landMelee(res, fists); },
-      onWhiff: function () { if (CBZ.sfx) CBZ.sfx("step"); },
+      onWhiff: function () { if (CBZ.sfx) CBZ.sfx("whoosh", { volume: .55 }); },
     });
     if (!S) return false;
     meleeCD = fists ? 0.42 : 0.6;
