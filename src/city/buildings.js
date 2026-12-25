@@ -5164,6 +5164,8 @@
   function playerAtDoor(dr) {
     const player = CBZ.player;
     const P = player && player.pos;
+    // (with a charge in his hands he does not lean on it: it stays shut, or there is nothing to press it on)
+    if (!dr.open && CBZ.heldItem && CBZ.heldItem.current() === "c4") return false;
     // Horizontal-only proximity made every storefront under a flying B-2 open:
     // a person/car may operate a ground door; an aircraft never may, and the
     // player's body must agree with the door's physical floor in Y.
@@ -5201,6 +5203,7 @@
     CBZ.sfx(open ? "door_open" : "door_close", { dist: dist, volume: volume });
   }
   function doorOccupied(dr, includeCars) {
+    if (dr._charge) return false;                           // (a charge sits on it: nobody touches that handle)
     // A HOUSE DOOR YOU HOLD NO KEY TO stays shut for you (city/realestate.js
     // stamps _playerLock on a house's street door: the lockbox key off its
     // FOR SALE sign, the deed, or the lease opens it).

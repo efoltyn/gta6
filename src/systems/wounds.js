@@ -552,7 +552,7 @@
     fog: false, toneMapped: false,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   });
-  MAT_CLOTH._shared = true;
+  MAT_CLOTH._shared = true; if (CBZ.smokeAir) CBZ.smokeAir.own(MAT_CLOTH);
   const RO_CLOTH = 0.15;              // over its soak, under the flesh it shows
   /* WHAT THE FIRST WOUND DRAWS, ready before it (core/fxwarm.js, THE DECLARED
      WARM SETS). Every scrap is one of two shaders, flesh or torn cloth, each
@@ -2068,6 +2068,7 @@
       fog: false, toneMapped: false,
       polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
     });
+    if (CBZ.smokeAir) CBZ.smokeAir.own(m);
     m.onBeforeCompile = function (sh) {
       sh.vertexShader = sh.vertexShader
         .replace("#include <common>", "#include <common>\nattribute vec4 cg;\nvarying vec4 vCg;")

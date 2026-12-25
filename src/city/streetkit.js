@@ -753,7 +753,7 @@
       blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor,
       // keep the canvas's own alpha, or the grime shows the page through as a pale patch
       blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
-      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -7 });
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -7 }); if (CBZ.smokeAir) CBZ.smokeAir.own(grimeMat);
     [footMat, kerbMat, tactMat, white, yellow, ironMat].forEach(function (m) { if (CBZ.terrainFogScale) CBZ.terrainFogScale(m, 0.10); });
     _look = { footMat, kerbMat, kerbTex, tactMat, white, yellow, ironMat, grimeMat };
     return _look;

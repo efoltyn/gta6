@@ -73,6 +73,7 @@
   let base = null;
   function material() {
     if (!base) { base = new THREE.ShaderMaterial({ uniforms: { uT: { value: 0 }, uLong: { value: LONG }, uRad: { value: RAD }, uY: { value: 0 }, uNight: { value: 0 }, uP: { value: new THREE.Vector2() } }, vertexShader: VS, fragmentShader: FS, transparent: true, depthWrite: false, side: THREE.DoubleSide }); base.name = "car-flame"; base._shared = true; }
+    if (CBZ.smokeAir) CBZ.smokeAir.own(base);
     return base;
   }
   // the first one is lit in the middle of a drive: its shader is made before that

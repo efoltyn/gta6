@@ -139,6 +139,7 @@
   }
 
   function removeCharge(ch) {
+    if (ch.door) ch.door._charge = false;
     if (ch.mesh && ch.mesh.parent) ch.mesh.parent.remove(ch.mesh);
     const i = planted.indexOf(ch);
     if (i >= 0) planted.splice(i, 1);
@@ -198,7 +199,7 @@
       // a wall or a door is a CONTACT charge (breach.js opens what it is stuck
       // to); a brick on the floor is not
       if (pl.stick === "wall") ch.wall = { x: _nn.x, y: _nn.y, z: _nn.z };
-      if (pl.stick === "wall") ch.door = streetDoor(pl.ref, _v.x, _v.y, _v.z);
+      if (pl.stick === "wall") { ch.door = streetDoor(pl.ref, _v.x, _v.y, _v.z); if (ch.door) ch.door._charge = true; }
       if (CBZ.scene) CBZ.scene.add(ch.mesh);
     }
     if (pl.stick !== "ground") tape(ch.mesh, pl.stick === "body" ? 0.10 : 0.19);

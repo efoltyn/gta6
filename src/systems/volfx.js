@@ -57,7 +57,7 @@
      CBZ.volfx.blast(x, y, z, o)   o: { P, soot:[r,g,b], dust:[r,g,b],
                                         nrm:{x,y,z}, floorY, dustOn, life }
                                    -> true when a volume was spawned
-     CBZ.volfx.fire(x, y, z, o)    o: { size, dur, soot }  -> handle | null
+     CBZ.volfx.fire(x, y, z, o)    o: { size, dur, soot, smoke: 0 none of its own }  -> handle | null
                                    handle: { alive, flicker, x, y, z, size }
      CBZ.volfx.sparks(x, y, z, n, o)  o: { speed, nrm, ember, floorY, life }
      CBZ.volfx.reset() / audit()
@@ -801,7 +801,7 @@
     "  #include <colorspace_fragment>",
     "  gl_FragColor = vec4(gl_FragColor.rgb * aEff, alpha);",
     "#ifdef CBZ_SMK",
-    "  cbzSmokeOver(gl_FragColor, mat3(viewMatrix) * rd * (tHit > 0.0 ? tHit : t0));",
+    "  cbzSmokeOver(gl_FragColor, mat3(viewMatrix) * rd * (tHit > 0.0 ? tHit : clamp(dot(uC - ro, rd), t0, t1)));",
     "#endif",
     "}",
   ].join("\n");
@@ -1280,7 +1280,7 @@
     const hx = Rb * 2.2 + H * 0.95 + Math.hypot(W.x, W.z) * H * 0.55 + 1.4;
     const B = fitRoom(x, gy + 0.3, z, hx, up, gy);
     s.live = true; s.t = 0; s.born = performance.now(); s.life = dur; s.size = size; s.H = H; s.Rb = Rb;
-    s.ph = rng() * 50; s.emb = 0.2 + rng() * 0.3;
+    s.ph = rng() * 50; s.smoke = o.smoke != null ? +o.smoke : 1; s.emb = 0.2 + rng() * 0.3;
     const U = s.U;
     U.uMode.value = 1;
     U.uC.value.set(x, gy, z);
@@ -1309,7 +1309,7 @@
     const k = grow * die;
     const ph = s.ph + t;
     const flick = 0.82 + 0.1 * Math.sin(ph * 11.3) + 0.06 * Math.sin(ph * 23.1 + 1.7) + 0.04 * Math.sin(ph * 5.3);
-    U.uFire.value.set(s.H * (0.45 + 0.55 * k) * (0.92 + 0.08 * flick), s.Rb * (0.6 + 0.4 * k), k * flick, clamp(k * 1.2, 0, 1) * 0.85);
+    U.uFire.value.set(s.H * (0.45 + 0.55 * k) * (0.92 + 0.08 * flick), s.Rb * (0.6 + 0.4 * k), k * flick, clamp(k * 1.2, 0, 1) * 0.85 * s.smoke);
     U.uHeat.value.z = flick;
     if (s.handle) { s.handle.flicker = flick; s.handle.level = k; }
   }
@@ -1378,6 +1378,7 @@
         transparent: true, depthWrite: false, depthTest: true,
         blending: THREE.AdditiveBlending,
       });
+      if (CBZ.smokeAir) CBZ.smokeAir.own(mat);
       sparkMesh = new THREE.Mesh(sparkGeo, mat);
       sparkMesh.name = "volfxSparks";
       sparkMesh.frustumCulled = false;
@@ -1554,6 +1555,7 @@
         transparent: true, depthWrite: false, depthTest: true,
         blending: THREE.NormalBlending, toneMapped: true,
       });
+      if (CBZ.smokeAir) CBZ.smokeAir.own(mat);
       clodMesh = new THREE.Mesh(clodGeo, mat);
       clodMesh.name = "volfxClods";
       clodMesh.frustumCulled = false;

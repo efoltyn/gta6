@@ -3944,6 +3944,7 @@
       if (rb && rb !== bb && CBZ.isBuildingDown(lot, rb)) return true;
     }
     if (lot && lot.demolished) return true;
+    if (CBZ.getOut && CBZ.getOut.on(lot)) return true;           // (it burns: nobody goes behind that counter)
     if (bb && (bb._tornDown || bb.fallen)) return true;
     if (rb && (rb._tornDown || rb.fallen)) return true;
     if (g0 && g0.userData && (g0.userData._cbzDown || g0.userData._cbzGroupHidden)) return true;

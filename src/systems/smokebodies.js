@@ -48,15 +48,25 @@
   function drift(r, dt, v, up) { r.ox += W.x * v * dt; r.oz += W.z * v * dt; r.oy += up * dt; }
 
   // ------------------------------------------------------------------ a detonation's dust and smoke
+  /* WHAT IS IN IT. While it is thick, whoever stands in it has more than a colour before his eyes: flakes and grains that go
+     past with the push of it, and bits that come down out of it, hail on the road. */
+  function grit(q, r, t, dt) {
+    const GP = CBZ.gpuParticles, e = eye(), k = A.thick(e.x, e.y, e.z); if (!GP || k < 0.12) return; q.gr = (q.gr || 0) + dt * (PHONE ? 14 : 42) * Math.min(1, k * 1.6) * (t < 9 ? 1 : 0.35); const dx = e.x - q.x, dz = e.z - q.z, l = Math.hypot(dx, dz) || 1, v = 9 * Math.exp(-t / 2.4) + 0.5;
+    for (; q.gr > 1; q.gr--) {
+      const a = rnd() * 6.283, d = 0.7 + rnd() * 3.2, x = e.x + Math.sin(a) * d - dx / l * v * 0.2, z = e.z + Math.cos(a) * d - dz / l * v * 0.2;
+      GP.emit("ash", { x: x, y: e.y - 0.7 + rnd() * 1.7, z: z, n: 1, r: 0.05, vx: dx / l * v + W.x * W.s * 0.5, vy: -0.25 - rnd() * 0.4, vz: dz / l * v + W.z * W.s * 0.5, vr: 0.5, life: 1.8, size: 0.006 + 0.012 * rnd(), grow: 0.012, op: 0.9 });
+    }
+    if (t < 7 && CBZ.debris && CBZ.debris.chips && (q.hail = (q.hail || 0) + dt) > (PHONE ? 0.7 : 0.28)) { q.hail = 0; const a = rnd() * 6.283, d = 1.5 + rnd() * 5; try { CBZ.debris.chips(e.x + Math.sin(a) * d, e.y + 3.5 + rnd() * 2, e.z + Math.cos(a) * d, { kind: "concrete", count: 3, power: 0.25, size: 0.05, dust: false }); } catch (x) {} }
+  }
   function dustStep(b, dt) {
     const r = b.r, q = b.q, t = b.t, go = 1 - Math.exp(-t / q.tau), old = sm(0, q.T2, t);
     r.hx = r.hz = q.R * (0.18 + 0.82 * go) * (1 + 0.55 * old); r.hy = q.H * (0.45 + 0.55 * go) * (1 + 0.5 * old);
     q.x += W.x * W.s * 0.55 * dt * sm(0, q.tau * 6, t); q.z += W.z * W.s * 0.55 * dt * sm(0, q.tau * 6, t);
     r.x = q.x; r.z = q.z; r.y = q.gy + r.hy * (0.12 + 0.25 * old);
     r.k = q.k * sm(0, q.tau * 0.5, t) * (0.78 * Math.exp(-t / q.T1) + 0.22 * Math.exp(-t / q.T2)) * (1 - sm(q.T2 * 2.2, q.T2 * 3, t));
-    r.edge = 0.34 + 0.7 * sm(0, q.T1 * 1.4, t); r.rag = 1.25 - 0.35 * old; r.leak = 0.12 + 0.3 * old;
+    r.edge = (q.R > 14 ? 0.5 : 0.34) + 0.6 * sm(0, q.T1 * 1.4, t); r.rag = 1.25 - 0.35 * old; r.leak = 0.12 + 0.3 * old;
     // fast at first (the front rolls), then with the wind
-    drift(r, dt, W.s * 0.5, 0.35 + 1.6 * q.R * 0.12 * Math.exp(-t / q.tau)); open(r, 0.95);
+    drift(r, dt, W.s * 0.5, 0.35 + 1.6 * q.R * 0.12 * Math.exp(-t / q.tau)); open(r, 1.05); r.sun = 0.5; grit(q, r, t, dt);
     if (t > q.T2 * 3) end(b);
   }
   // the smoke of the charge itself: a dark hard ball in the first instant, that rolls up out of the dust, pales and goes with the wind
@@ -65,7 +75,7 @@
     q.x += (W.x * W.s * 0.6 * sm(0.3, 3, t) + q.nx * 5 * Math.exp(-t * 5)) * dt; q.z += (W.z * W.s * 0.6 * sm(0.3, 3, t) + q.nz * 5 * Math.exp(-t * 5)) * dt; q.y += q.up * Math.exp(-t / 1.6) * dt;
     r.hx = r.hz = q.R * (0.35 + 0.65 * go) * (1 + 0.42 * w); r.hy = r.hx * (0.92 - 0.12 * sm(0, 4, t)); r.x = q.x; r.y = q.y; r.z = q.z;
     r.k = q.k * sm(0, 0.03, t) / Math.pow(1 + 0.42 * w, 2.4) * (1 - sm(q.T * 0.35, q.T, t)); r.edge = 0.28 + 0.8 * sm(0.5, q.T * 0.8, t); r.rag = 1.35;
-    drift(r, dt, W.s * 0.5, 0.5 + 3.5 * Math.exp(-t * 2)); open(r, 1); const p = sm(0, q.T * 0.7, t) * 0.5; r.r = q.c[0] + (q.d[0] - q.c[0]) * p; r.g = q.c[1] + (q.d[1] - q.c[1]) * p; r.b = q.c[2] + (q.d[2] - q.c[2]) * p;
+    drift(r, dt, W.s * 0.5, 0.5 + 3.5 * Math.exp(-t * 2)); open(r, 1); const p = sm(0, q.T * 0.7, t) * 0.5; r.r = q.c[0] + (q.d[0] - q.c[0]) * p; r.g = q.c[1] + (q.d[1] - q.c[1]) * p; r.b = q.c[2] + (q.d[2] - q.c[2]) * p; r.sun = 0.7;
     if (t > q.T) end(b);
   }
   function merge(x, z, R, kind) { for (const b of LIVE) if (b.kind === kind && b.t < b.q.T1 * 3 && Math.hypot(b.q.x - x, b.q.z - z) < (b.q.R + R) * 0.45) return b; return null; }
@@ -74,11 +84,11 @@
     if (/airburst|volcano/.test(o.style || "")) return null;
     if (o.room) return fillRoom(o);
     const fuel = /fuel|car|aircraft/.test(o.style || ""), R = R0 * (big ? 3.9 : 4.4), H = R0 * (big ? 1.25 : 1.5), k = fuel ? 0.25 : big ? 0.95 : 1.05;
-    if (!fuel && !big) { const c4 = o.style === "c4", n = o.nrm, b = live("ball", ballStep, { grain: clamp(3.4 / R0, 0.9, 2.6) }); b.q = { x: o.x, y: o.y + R0 * 0.35, z: o.z, nx: n ? n.x : 0, nz: n ? n.z : 0, R: R0 * (c4 ? 1.55 : 1.25), k: c4 ? 2.6 : 3.4, up: R0 * (c4 ? 0.7 : 0.95), T: 7 + 3 * R0, c: c4 ? [0.40, 0.39, 0.375] : [S[0] + 0.09, S[1] + 0.085, S[2] + 0.078], d: D }; }
+    if (!fuel && !big) { const c4 = o.style === "c4", n = o.nrm, b = live("ball", ballStep, { grain: clamp(3.4 / R0, 0.9, 2.6) }); b.q = { x: o.x, y: o.y + R0 * 0.35, z: o.z, nx: n ? n.x : 0, nz: n ? n.z : 0, R: R0 * (c4 ? 1.55 : 1.25), k: c4 ? 2.6 : 3.4, up: R0 * (c4 ? 0.7 : 0.95), sun: 0.7, T: 7 + 3 * R0, c: c4 ? [0.40, 0.39, 0.375] : [S[0] + 0.09, S[1] + 0.085, S[2] + 0.078], d: D }; }
     if (o.high > R0 * 3) return true;                            // (up on a wall: there is no ground for the dust to roll over)
     const at = merge(o.x, o.z, R, "dust");
     if (at) { const q = at.q, w = 0.5; q.x += (o.x - q.x) * w * 0.5; q.z += (o.z - q.z) * w * 0.5; q.R = Math.min(q.R * 1.7, Math.max(q.R, R) + Math.hypot(o.x - q.x, o.z - q.z) * 0.6); q.H = Math.max(q.H, H); q.k = Math.min(1.6, q.k * 1.15); at.t = Math.min(at.t, q.tau * 0.8); return at; }
-    const mix = fuel ? 0.35 : 0.88, col = (i) => clamp((S[i] * (1 - mix) + D[i] * mix) * 1.12, 0, 0.85);
+    const mix = fuel ? 0.35 : 0.88, col = (i) => clamp((S[i] * (1 - mix) + D[i] * mix) * [1.14, 1.06, 0.95][i], 0, 0.6);
     const b = live("dust", dustStep, { r: col(0), g: col(1), b: col(2), grain: clamp(10.5 / R, 0.2, 1.5) });
     b.q = { x: o.x + (o.nrm ? o.nrm.x * R * 0.45 : 0), z: o.z + (o.nrm ? o.nrm.z * R * 0.45 : 0), gy: o.gy, R: R, H: H, k: k, tau: big ? 0.35 * Math.sqrt(R0) + 0.5 : 0.28, T1: big ? 3.4 * Math.sqrt(R0) : 2.6, T2: big ? 22 * Math.sqrt(R0) : 9 };
     return b;
@@ -92,7 +102,7 @@
     r.hx = r.hz = q.R * (1 + 0.5 * old); r.hy = q.H * (1 + 0.35 * old); r.x = q.x; r.z = q.z; r.y = q.gy + r.hy * 0.08;
     r.k = q.k * sm(0, 1.2, t) * (0.72 * Math.exp(-t / q.T1) + 0.28 * Math.exp(-t / q.T2)) * (1 - sm(q.T2 * 2.4, q.T2 * 3.2, t));
     r.edge = 0.3 + 0.75 * sm(6, q.T1 * 2, t); r.rag = 1.3 - 0.4 * old; r.leak = 0.1 + 0.35 * old;
-    drift(r, dt, W.s * 0.45, 0.4 + 2.2 * Math.exp(-t / q.tau)); open(r, 0.95); r.sun = 0.7;
+    drift(r, dt, W.s * 0.45, 0.4 + 2.2 * Math.exp(-t / q.tau)); open(r, 1.05); r.sun = 0.5; grit(q, r, t, dt);
     if (t > q.T2 * 3.2) end(b);
   }
   function fall(o) {
@@ -140,18 +150,21 @@
   const ROOMS = new Map();
   function roomBody(key, x, y, z, hx, hy, hz, c, s) {
     let q = ROOMS.get(key); if (q) return q;
-    const r = A.put(Object.assign(A.blank(), { kind: 1, x: x, y: y, z: z, hx: hx, hy: hy, hz: hz, c: c, s: s, grain: 0.95, soft: 0.2, low: 0.02, sun: 0, r: 0.27, g: 0.245, b: 0.225 }));
+    const r = A.put(Object.assign(A.blank(), { kind: 1, x: x, y: y, z: z, hx: hx, hy: hy, hz: hz, c: c, s: s, grain: 1.5, soft: 0.2, low: 0.02, sun: 1, r: 0.27, g: 0.235, b: 0.20 }));
     r.ox = rnd() * 30; r.oz = rnd() * 30; r.oy = rnd() * 30;
-    q = { key: key, r: r, S: 0, K: 0, toS: 0, toK: 0, up: 26, even: 0, t: 0, vent: 0.3, day: 1, spare: 0, soot: 1 }; ROOMS.set(key, q); return q;
+    q = { key: key, r: r, S: 0, K: 0, toS: 0, toK: 0, up: 26, even: 0, t: 0, vent: 0.3, day: 1, spare: 0, soot: 1, power: 1, glow: 0, heat: 0 }; ROOMS.set(key, q); return q;
   }
   function roomStep(q, dt) {
     const r = q.r; q.t += dt; const less = q.toK < q.K;
     // it fills fast, it clears slowly: through broken windows in a minute, shut in for many
     q.S += (q.toS - q.S) * (1 - Math.exp(-dt / (q.toS > q.S ? q.up : 30 / (0.25 + q.vent)))); q.K += (q.toK - q.K) * (1 - Math.exp(-dt / (less ? 22 / (0.25 + q.vent) : q.up * 0.8)));
-    q.even += ((q.burst ? 1 : 0) - q.even) * (1 - Math.exp(-dt / 9)); r.k = q.K; r.yl = r.hy * (1 - 2 * q.S); r.soft = 0.10 * r.hy + 0.16 * r.hy * q.S; r.low = Math.max(0.02 + 0.10 * q.S * q.S, q.even);
+    q.even += ((q.burst ? 1 : 0) - q.even) * (1 - Math.exp(-dt / 9)); r.k = q.K; r.yl = r.hy * (1 - 2 * q.S); r.soft = 0.10 * r.hy + 0.15 * r.hy * q.S; r.low = Math.max(0.02 + 0.11 * q.S * q.S, q.even);
     r.ox += (0.10 + 0.25 * q.S) * dt; r.oz += 0.07 * dt; r.oy -= 0.05 * dt;
-    // the light in it: by day what comes in at the windows, dying as they go black; by night only what burns
-    const n = clamp(CBZ.nightAmount || 0, 0, 1), k = (0.34 * (1 - 0.55 * q.S * q.soot) + 0.03) * q.day; r.ar = A.sky.r * k + 0.018 * n; r.ag = A.sky.g * k + 0.015 * n; r.ab = A.sky.b * k + 0.012 * n;
+    // the light in it: what comes in at the windows, the lamps under the ceiling while there is current, and the fire,
+    // that goes through all of it brown and orange and never stands still
+    const n = clamp(CBZ.nightAmount || 0, 0, 1), w = (0.30 - 0.12 * q.S * q.soot) * q.day, l = 0.26 * q.power * (q.lamps || 0.7), T = performance.now() / 1000;
+    q.glow += ((q.heat || 0) - q.glow) * (1 - Math.exp(-dt / 2.5)); const f = q.glow * (0.86 + 0.09 * Math.sin(T * 7.3 + r.x) * Math.sin(T * 4.1) + 0.05 * Math.sin(T * 13.7));
+    r.ar = A.sky.r * w + 0.020 * n + l + 0.145 * f; r.ag = A.sky.g * w + 0.017 * n + l * 0.94 + 0.084 * f; r.ab = A.sky.b * w + 0.014 * n + l * 0.84 + 0.042 * f; r.sun = q.power;
     if (q.K < 0.006 && q.toK <= 0.001 && q.t > 3) { A.drop(r); ROOMS.delete(q.key); }
   }
   function fillRoom(o) {
@@ -161,21 +174,48 @@
     q.toK = q.K = clamp(o.R0 * 260 / Math.max(40, v), 0.25, 3.2) * 0.35 + q.K; q.toK *= 2.2; q.S = q.toS = 1; q.even = 1; q.burst = true; q.up = 0.5; q.soot = 0.2; q.vent = 0.9; q.spare = 1.1; q.day = 1; q.r.soft = hy;
     q.r.r = D[0] * 1.1; q.r.g = D[1] * 1.1; q.r.b = D[2] * 1.1; return q;
   }
+  /* THE CURRENT GOES. Half a minute into it something in the wall burns through: the lamps stutter, spit, and that was it, in the whole house. */
+  const POWER = new Map();
+  function current(b, f) {
+    let p = POWER.get(b); if (!p) { if (POWER.size > 30) POWER.delete(POWER.keys().next().value); POWER.set(b, p = { at: f.hot ? 5 : 26 + 9 * rnd(), k: 1, f: f }); } const t = p.f.t - p.at;
+    p.k = t < 0 ? 1 : t > 2.2 ? 0 : Math.sin(t * 31) + Math.sin(t * 17.3 + 1) > 0.35 * t ? 1 : 0.12;
+    if (t > 0 && !p.spat) { p.spat = true; const GP = CBZ.gpuParticles, e = eye(), FH = b.FH || 3.2, a = Math.atan2(b.ox - e.x, b.oz - e.z); if (GP && Math.hypot(b.ox - e.x, b.oz - e.z) < 40) for (let i = 0; i < 3; i++) { const d = 3 + i * 2.2, w = a + (i - 1) * 0.5; GP.emit("spark", { x: e.x + Math.sin(w) * d, y: (b.gy || 0) + (p.f.f + 1) * FH - 0.25, z: e.z + Math.cos(w) * d, n: 16, r: 0.05, vx: 0, vy: -0.6, vz: 0, vr: 2.4, life: 0.9, size: 0.03 }); } if (CBZ.sfx) try { CBZ.sfx("tase", { volume: 0.4 }); } catch (x) {} }
+    return p;
+  }
+  const powerless = (b) => { const p = b && POWER.get(b); return !!p && p.k < 0.5; };
+  function powerlessAt(x, y, z) { if (!POWER.size) return false; let r = false; POWER.forEach((p, b) => { if (r || p.k >= 0.5) return; const a = b.frameYaw || 0, c = Math.cos(a), s = Math.sin(a), X = x - b.ox, Z = z - b.oz; if (Math.abs(c * X - s * Z) < b.w / 2 && Math.abs(s * X + c * Z) < b.d / 2) r = true; }); return r; }
+  /* WHAT BURNS IN THERE. city/roomfire.js draws a fire as the street sees it, in the windows; whoever is inside sees it stand on
+     the floor: small where it began, then as high as the ceiling, then in a second and a third place. */
+  const H = { x: 0, y: 0, z: 0, k: 0, on: false };
+  function hearths(b, f, y, h, e) {
+    if (!CBZ.volfx || !CBZ.volfx.fire) return; const L = f.hearth || (f.hearth = []), near = Math.hypot(b.ox - e.x, b.oz - e.z) < Math.max(b.w, b.d) / 2 + 14 && Math.abs(y + 1.5 - e.y) < 4; if (!near) return;
+    if (!f.inAt) {                                             // where: at the place it was lit, else two metres in from the first window to go
+      let x = f.sx, z = f.sz; const c = f.C.slice().sort((p, q) => p.at - q.at)[0]; if (c && Math.hypot(c.x - x, c.z - z) < 1.2) { x = c.x - c.nx * 2.2; z = c.z - c.nz * 2.2; } f.inAt = [{ x: x, z: z, t: 0 }];
+      for (const q of f.C.slice().sort((p, q) => p.at - q.at)) { const X = q.x - q.nx * 2.2, Z = q.z - q.nz * 2.2; if (f.inAt.length < (PHONE ? 2 : 4) && f.inAt.every((o) => Math.hypot(o.x - X, o.z - Z) > 4.5)) f.inAt.push({ x: X, z: Z, t: Math.max(24, q.at + q.grow * 0.5) }); }
+    }
+    f.inAt.forEach((o, i) => {
+      if (f.out || f.t < o.t + 1) return; const a = L[i], age = f.t - o.t, big = age > 16 ? 1 : 0; if (a && a.h.alive && a.big === big) return; if (a && a.h.alive && a.big) return; if (f.t > f.end * 0.7) return;
+      const hd = CBZ.volfx.fire(o.x + (big ? 0.3 : 0), y + 0.05, o.z, { size: big ? 1.75 : 0.95, dur: big ? 70 : 30, smoke: 0 }); if (hd) { hd.hearth = true; L[i] = { h: hd, big: big }; }
+    });
+    const GP = CBZ.gpuParticles; for (const a of L) if (a && a.h.alive) { const k = a.h.size * (a.h.level || 0) * (0.62 + 0.38 * (a.h.flicker || 0.8)), d = Math.hypot(a.h.x - e.x, a.h.z - e.z); fires.push({ x: a.h.x, y: a.h.y + 0.55 * a.h.size, z: a.h.z, k: Math.min(1.5, k), d: d }); if (!H.on || d < H.d) { H.on = true; H.d = d; H.x = a.h.x; H.y = a.h.y + 0.5 + 0.5 * a.h.size; H.z = a.h.z; H.k = Math.min(1.5, k); }
+      if (GP && rnd() < 0.25) GP.emit("spark", { x: a.h.x, y: a.h.y + a.h.size, z: a.h.z, n: 1, r: 0.4, vx: (rnd() - 0.5) * 1.5, vy: 1.8, vz: (rnd() - 0.5) * 1.5, vr: 0.8, life: 2.2, size: 0.03, buoy: 0.8 }); }
+  }
   // the burning storeys of the houses near the eye, and those over them
   let look = 0; const fires = [];
   function storeys(dt) {
-    const RF = CBZ.roomFire, F = RF && RF.floors ? RF.floors() : null, e = eye(), want = new Set(); fires.length = 0;
+    const RF = CBZ.roomFire, F = RF && RF.floors ? RF.floors() : null, e = eye(), want = new Set(); fires.length = 0; H.on = false;
     if (F) for (const f of F) {
       const b = f.b, FH = b.FH || 3.2, gy = b.gy || 0, y = gy + f.f * FH, d = Math.hypot(b.ox - e.x, b.oz - e.z, (y - e.y) * 0.7); if (d > 70 + Math.max(b.w, b.d)) continue;
       const yaw = b.frameYaw || 0, c = Math.cos(yaw), s = Math.sin(yaw); let gone = 0, hot = 0, top = null; for (const q of f.C) { if (q.broke || q.gone) gone++; if (q.heat > 0.05) { hot += Math.min(1, q.heat); if (!top || q.heat > top.heat) top = q; } }
       const open1 = f.C.length ? gone / f.C.length : 0, h = f.C.length ? hot / f.C.length : f.heat;
-      const put = (n, k) => {
+      const P = current(b, f), put = (n, k) => {
         const key = "s" + Math.round(b.ox) + "," + Math.round(b.oz) + ":" + n, q = roomBody(key, b.ox, gy + n * FH + FH / 2 - 0.06, b.oz, (b.w || 10) / 2 - 0.22, FH / 2 - 0.1, (b.d || 10) / 2 - 0.22, c, s); want.add(key);
         q.vent = n === f.f ? 0.15 + open1 : 0.12; const load = clamp((h + (f.out ? 0 : f.t > 4 ? 0.10 : 0)) * 2.4, 0, 1) * k;
-        const S = load <= 0 ? 0 : (n === f.f ? 0.34 + 0.62 * load - 0.16 * open1 : 0.24 + 0.5 * load), K = load <= 0 ? 0 : 0.5 + 3.6 * load * load + 0.6 * load;
-        if (S > q.toS || q.by === f || q.fresh !== look) { q.toS = S; q.toK = K; q.by = f; } q.fresh = look; q.up = f.hot ? 7 : 24;
+        const S = load <= 0 ? 0 : (n === f.f ? 0.34 + 0.42 * load - 0.12 * open1 : 0.24 + 0.4 * load), K = load <= 0 ? 0 : 0.5 + 1.75 * load * load + 0.55 * load;      // (a man's arm is still to be seen; and there is air along the floor)
+        if (S > q.toS || q.by === f || q.fresh !== look) { q.toS = S; q.toK = K; q.by = f; } q.fresh = look; q.up = f.hot ? 7 : 24; q.power = P.k; q.heat = n === f.f ? clamp(0.18 * sm(1, 9, f.t) * (f.out ? 0 : 1) + h * 1.5, 0, 1) : 0.12 * h;
       };
       put(f.f, 1); const N = b.storeys || 1, late = sm(20, 70, f.t); if (f.f + 1 < N && late > 0) put(f.f + 1, 0.75 * late); if (f.f + 2 < N && f.t > 60) put(f.f + 2, 0.4 * sm(60, 130, f.t));
+      hearths(b, f, y, h, e);
       if (h > 0.02) { let n = 0; for (const q of f.C) if (q.heat > 0.12 && n < 3) { n++; fires.push({ x: q.x - q.nx * 1.3, y: q.y + 0.5, z: q.z - q.nz * 1.3, k: Math.min(1, q.heat), d: Math.hypot(q.x - e.x, q.z - e.z) }); } }
     }
     look++;
@@ -186,8 +226,8 @@
   const REEK = [];                                             // smoke that leans off a fire at the height of a man's head
   function reek(dt) {
     const L = CBZ.volfx && CBZ.volfx.fires ? CBZ.volfx.fires() : [], e = eye(); let n = 0;
-    const c = []; for (const f of L) { if (!f.alive || f.room || f.y - e.y > 12) continue; const d = Math.hypot(f.x - e.x, f.z - e.z); if (d < 70 && f.size > 0.7) c.push([d, f]); }
-    for (const f of L) if (f.alive && f.room && Math.hypot(f.x - e.x, f.z - e.z) < 60) {         // a fire shut in by four walls fills them
+    const c = []; for (const f of L) { if (!f.alive || f.room || f.hearth || f.y - e.y > 12) continue; const d = Math.hypot(f.x - e.x, f.z - e.z); if (d < 70 && f.size > 0.7) c.push([d, f]); }
+    for (const f of L) if (f.alive && f.room && !f.hearth && Math.hypot(f.x - e.x, f.z - e.z) < 60) {         // a fire shut in by four walls fills them
       const B = f.room, hx = (B.x1 - B.x0) / 2, hz = (B.z1 - B.z0) / 2, hy = (B.y1 - B.y0) / 2, q = roomBody("v" + Math.round(B.x0) + "," + Math.round(B.z0), B.x0 + hx, B.y0 + hy, B.z0 + hz, hx + 0.12, hy + 0.04, hz + 0.12, 1, 0);
       const k = clamp(f.size * f.size * 26 / (4 * hx * hz), 0, 1) * clamp(f.level || 0, 0, 1); q.vent = 0.45; q.up = 16; q.fed = look; q.toS = 0.3 + 0.6 * k; q.toK = 0.3 + 3 * k; fires.push({ x: f.x, y: f.y + 0.5 * f.size, z: f.z, k: Math.min(1, f.size * 0.6), d: Math.hypot(f.x - e.x, f.z - e.z) });
     }
@@ -227,7 +267,7 @@
   function lamps() {
     used = 0; const e = eye(), n = clamp(Math.max(CBZ.nightAmount || 0, ashDark), 0, 1);
     if (A.list.length) {
-      fires.sort((a, b) => a.d - b.d); const T = performance.now() / 1000; for (const f of fires.slice(0, 3)) glow(f.x, f.y, f.z, 6.5, 2.1, 0.34, f.k * (0.8 + 0.2 * Math.sin(T * 9.1 + f.x) * Math.sin(T * 5.7 + f.z)), 0.7);
+      fires.sort((a, b) => a.d - b.d); const T = performance.now() / 1000; for (const f of fires.slice(0, 3)) glow(f.x, f.y, f.z, 5.6, 2.1, 0.42, f.k * (0.8 + 0.2 * Math.sin(T * 9.1 + f.x) * Math.sin(T * 5.7 + f.z)), 1.1);
       for (const q of REEK) if (q.r.k > 0.02) glow(q.f.x, q.f.y + 0.7 * q.f.size, q.f.z, 5.2, 1.6, 0.25, 0.9 * q.f.size * (0.7 + 0.3 * (q.f.flicker || 0.5)), 0.6);
       if (wood.k > 0.05) glow(wood.x, wood.y, wood.z, 60, 19, 3, wood.k, 30);
       const P = CBZ.lightPinReal ? CBZ.lightPinReal() : null;           // every real light of the scene that burns now
@@ -257,13 +297,13 @@
     storeys(dt); ROOMS.forEach((q) => { if (q.burst && q.t > q.spare) { q.toK = 0; q.burst = false; } roomStep(q, dt); });
     reek(dt); woods(dt); ashStep(dt); hold(dt); lamps(); ms += (performance.now() - t0 - ms) * 0.05;
   }
-  function clearAll() { for (const b of LIVE.slice()) { if (b.jet) A.drop(b.jet); end(b); } ROOMS.forEach((q) => A.drop(q.r)); ROOMS.clear(); for (const q of REEK) A.drop(q.r); REEK.length = 0; if (HAZE) A.drop(HAZE); if (ASH) A.drop(ASH); HAZE = ASH = null; hz = ashTo = 0; A.hold.on = false; }
+  function clearAll() { for (const b of LIVE.slice()) { if (b.jet) A.drop(b.jet); end(b); } ROOMS.forEach((q) => A.drop(q.r)); ROOMS.clear(); POWER.clear(); for (const q of REEK) A.drop(q.r); REEK.length = 0; if (HAZE) A.drop(HAZE); if (ASH) A.drop(ASH); HAZE = ASH = null; hz = ashTo = 0; A.hold.on = false; }
   // what there is to breathe at a place: { k: per metre, kind }
   const _b = { k: 0, kind: "" };
   function breath(x, y, z) {
     _b.k = 0; _b.kind = ""; if (!A.list.length) return _b; _b.k = A.thick(x, y, z); if (_b.k < 0.02) return _b; let m = 0; _b.kind = "smoke";
     for (const b of LIVE) { const r = b.r, d = Math.hypot((x - r.x) / r.hx, (y - r.y) / r.hy, (z - r.z) / r.hz); if (d < 1 && r.k > m) { m = r.k; _b.kind = b.kind; } } if (_b.kind === "smoke" && ASH && ASH.k > m) _b.kind = "ash"; return _b;
   }
-  CBZ.smokeBodies = { blast: blast, fall: fall, gas: gas, bank: bank, ash: ash, clearAll: clearAll, breath: breath, step: step, COLOURS: COLOURS, live: LIVE, rooms: ROOMS, stats: () => ({ live: LIVE.map((b) => b.kind + " " + b.r.k.toFixed(2)), rooms: ROOMS.size, reek: REEK.length, ms: +ms.toFixed(3) }) };
+  CBZ.smokeBodies = { hearth: () => H.on ? H : null, powerless: powerless, powerlessAt: powerlessAt, blast: blast, fall: fall, gas: gas, bank: bank, ash: ash, clearAll: clearAll, breath: breath, step: step, COLOURS: COLOURS, live: LIVE, rooms: ROOMS, stats: () => ({ live: LIVE.map((b) => b.kind + " " + b.r.k.toFixed(2)), rooms: ROOMS.size, reek: REEK.length, ms: +ms.toFixed(3) }) };
   if (CBZ.onAlways) CBZ.onAlways(94.7, function (dt) { if (!CBZ.game || CBZ.game.state !== "playing") { if (LIVE.length && CBZ.game && CBZ.game.state === "menu") clearAll(); return; } step(dt); });
 })();

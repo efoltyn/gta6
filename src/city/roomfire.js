@@ -189,7 +189,7 @@
       // (not a comb: a room with much in it burns like a torch, the one beside it hardly. By place, a few metres long)
       const u = (c.lx * 0.23 + c.lz * 0.31) + f * 2.7, v = 0.5 + 0.5 * Math.sin(u * 2.1 + 1.3 * Math.sin(u * 0.9 + b.ox)); c.big = 0.42 + 0.95 * v * v + rnd() * 0.28;
     }
-    const F0 = { b: b, f: f, C: C, t: 0, hot: hot, heat: 0, out: false, end: C.reduce(function (m, c) { return Math.max(m, c.at + c.grow + c.burn + c.die); }, 1), seen: 0 };
+    const F0 = { b: b, f: f, sx: x, sz: z, C: C, t: 0, hot: hot, heat: 0, out: false, end: C.reduce(function (m, c) { return Math.max(m, c.at + c.grow + c.burn + c.die); }, 1), seen: 0 };
     FLOORS.push(F0); if (FLOORS.length > (PHONE ? 14 : 40)) { const i = FLOORS.findIndex(function (q) { return q.out; }); if (i >= 0) FLOORS.splice(i, 1); }
     return F0;
   }
