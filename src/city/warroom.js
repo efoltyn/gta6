@@ -1157,7 +1157,8 @@
     const S = W();
     if (S.building.some(function (b) { return b.owner === id; })) return { ok: false, why: "The engineers are already digging, sir." };
     const mine = S.bunkers[baseKey(id)];
-    if (mine && !mine.breached) return { ok: false, why: "You have a bunker, sir." };
+    const FU = CBZ.frontier && CBZ.frontier.under, FI = FU ? CBZ.frontier.realm.index(id) : -1;      // (out there it is dug by order of the desk: frontier/under.js)
+    if (mine && !mine.breached || FI >= 0 && FU.of(FI)) return { ok: false, why: "You have a bunker, sir." };
     if ((rec.treasury || 0) < T.bunkers.build.price) return { ok: false, why: line("broke") + " " + money(T.bunkers.build.price) + "." };
     return { ok: true, rec: rec };
   }

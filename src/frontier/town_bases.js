@@ -129,10 +129,12 @@
     if(!isFinite(x)||!isFinite(z))return;const pw=o&&o.power||1,R=(o&&o.radius||6)*pw;
     for(const b of B){if(!b||!b.size||abs(x-b.x)>b.plot.hx+R*1.6||abs(z-b.z)>b.plot.hz+R*1.6)continue;const lx=(x-b.cx)*b.ux+(z-b.cz)*b.uz,lz=(x-b.cx)*b.vx+(z-b.cz)*b.vz;let lost=0;
       for(let m=0;m<b.size;m++)for(const p of S[MOD[m]].parts){if(!has(b.here[m],p.id)||has(b.hurt[m],p.id))continue;const d=max(0,hyp(p.x-lx,p.z-lz)-p.r*.75);if(d>R*1.6)continue;const n=b.hp[m][p.id]=(b.hp[m][p.id]==null?p.hp:b.hp[m][p.id])-46*pw*(1-d/(R*1.6));if(n>0)continue;
-        b.hurt[m]=on(b.hurt[m],p.id);b.fell=today();dirty=true;lost+=p.hp;if(/fuel|ammunition/.test(p.name)&&C.cityExplosion){const q=b.at(p.x,p.z),big=p.name==="the ammunition";LATER.push({t:.35+(b.i*7%5)*.12,f:()=>C.cityExplosion(q.x,q.z,{power:big?2.6:1.8,radius:9,kind:big?"heavy":"car",byPlayer:!!(o&&o.byPlayer)})});}}
+        b.hurt[m]=on(b.hurt[m],p.id);b.fell=today();dirty=true;lost+=p.hp;burnt(b,p);if(/fuel|ammunition/.test(p.name)&&C.cityExplosion){const q=b.at(p.x,p.z),big=p.name==="the ammunition";LATER.push({t:.35+(b.i*7%5)*.12,f:()=>C.cityExplosion(q.x,q.z,{power:big?2.6:1.8,radius:9,kind:big?"heavy":"car",byPlayer:!!(o&&o.byPlayer)})});}}
       if(lost){keep();if(b.cols){solidOff(b);solidOn(b);}if(F.realm&&F.realm.worn)safe(()=>F.realm.worn(b.i,"base",min(.5,lost/2600)));if(o&&o.byPlayer)G.angry(b);}}
   }
   const LATER=[];
+  // what stood on it is gone too, unless it is kept under the ground (under.js)
+  function burnt(b,p){const m=C.polwar&&C.polwar.militaryOf&&F.realm?C.polwar.militaryOf(F.realm.id(b.i)):null;if(!m||F.under&&F.under.ready(b.i))return;if(/pad|missile|launch/.test(p.name)&&m.missiles>0)m.missiles-=Math.ceil(m.missiles/3);else if(/hangar|shelter/.test(p.name)&&m.planes>0)m.planes--;}
   // kept with the city: what lies in ruins stays in ruins
   let BOOK=null;const world=()=>C.cityWorldEnsure?safe(C.cityWorldEnsure,null):null;
   function keep(){const w=world();if(!w)return;const o={};for(const b of B)if(b&&(b.hurt[0]||b.hurt[1]||b.hurt[2]))o[b.i]=b.hurt;w.townBases=o;}

@@ -133,7 +133,7 @@
   });
 
   // ================================================================ at the desk
-  const near=()=>{const p=C.player&&C.player.pos;if(!p||C.player.dead||C.player.driving)return null;for(const s of S)if(s&&s.desk&&Math.abs(p.x-s.desk.x)<2.6&&Math.abs(p.z-s.desk.z)<2.6&&Math.abs((p.y||0)-(s.desk.y||0))<1.6)return s;return null;};
+  const near=()=>{const p=C.player&&C.player.pos;if(!p||C.player.dead||C.player.driving)return null;for(const s of S)if(s&&s.desk&&Math.abs(p.x-s.desk.x)<2.6&&Math.abs(p.z-s.desk.z)<2.6&&Math.abs((p.y||0)-(s.desk.y||0))<1.6)return s;const u=F.under&&F.under.desk();return u&&Math.abs(p.x-u.desk.x)<3&&Math.abs(p.z-u.desk.z)<3&&Math.abs((p.y||0)-u.desk.y)<1.6?u:null;};
   const $=n=>"$"+Math.round(n).toLocaleString("en-US"),say=(t,s)=>{if(C.city&&C.city.note)C.city.note(t,s||4.5);},NUM=["nobody","one","two","three","four","five","six"];
   const BASE=["no barracks","a post","a camp","a base with a runway"],HOUSE=["","a porch and a flag","two floors and a railing","a house one shows to guests"];
   /* how the country stands, one thing at a time, as a clerk says it */
@@ -149,7 +149,7 @@
   const NEXT=(i,what)=>{const Q=F.realm,k=Q.size(i,what),n=Q.STEPS[what][k];return n==null?0:Math.max(0,n-Q.of(i).put[what]);};
   /* ONE WORD LEADS TO THE NEXT (city/interactions.js then). What stands on a desk: Report; Treasury, and then what to do with it;
      Countries, and then those that matter today (moves.js). On the desk of a town he has taken: Report, Governor, Free town. */
-  let turn=0;const report=i=>({id:"seat-read",label:"Report",fn(){const L=F.standing(i);say(L[turn++%L.length],5.5);}}),desk=s=>({id:"seat-"+s.i,x:s.desk.x,y:.9,z:s.desk.z,i:s.i}),after=(s,set,name)=>F.then(desk(s),set,{name,reach:3.4,secs:30});
+  let turn=0;const report=i=>({id:"seat-read",label:"Report",fn(){const L=F.standing(i);say(L[turn++%L.length],5.5);}}),desk=s=>({id:"seat-"+s.i,x:s.desk.x,y:(s.desk.y||0)+.9,z:s.desk.z,i:s.i}),after=(s,set,name)=>F.then(desk(s),set,{name,reach:3.4,secs:30});
   const GOVERNOR={doctor:["Name doctor","They like him here. Not much will come in."],soldier:["Name soldier","Does as told. They will not love it here."],trader:["Name trader","The money will come. So will the trouble."]};
   // state.js speaks in { line, name, set }: said aloud, and the next words hung on the desk
   function hang(s,r){if(r.line)say(r.line,Math.max(3.2,1.4+r.line.length*.05));if(r.set&&r.set.length)after(s,r.set.map(v=>({id:v.id,label:v.label,fn(){hang(s,v.go()||{});}})),r.name||Q0(s));}

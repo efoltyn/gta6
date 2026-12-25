@@ -22,6 +22,7 @@
     for(let n=0;n<46;n++){const u=q(n,12)*S,v=q(n,13)*S,a=2+q(n,14)*4.5;dot(u+1,v+1.6,a*1.05,a*.8,"rgba(34,24,16,.55)");dot(u,v,a,a*.72,"rgb("+[150,142,130].map(t=>t*(.8+.45*q(n,15))|0)+")");}
     const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=4;t.name="dug earth";return t;}
   const mats=()=>{if(EARTH)return;EARTH=new THREE.MeshLambertMaterial({map:soil(),vertexColors:true,side:THREE.DoubleSide,name:"dug earth"});WOOD=new THREE.MeshLambertMaterial({color:0x6d5236,name:"pit props"});if(C.groundMaskExempt){C.groundMaskExempt(EARTH);C.groundMaskExempt(WOOD);}};
+  C.burrowSoil=soil;
   C.burrow=function(o){
     if(!C.addCarving)return null;mats();
     const G=o.ground||C.groundBaseAt,L=hypot(o.bx-o.ax,o.bz-o.az),dx=(o.bx-o.ax)/L,dz=(o.bz-o.az)/L,w=o.w||.95,h=o.h||2.0,ga=G(o.ax,o.az),gb=G(o.bx,o.bz),low=min(ga,gb,o.low==null?1e9:o.low)-(o.deep||3.5),mid=o.under==null?3:o.under,ra=(L-mid)/2,R=w;

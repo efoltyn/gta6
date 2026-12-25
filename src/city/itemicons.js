@@ -523,6 +523,34 @@
       "OOAO........",
       ".OO.........",
     ],
+    shovel: [
+      ".........OO.",
+      "........OBBO",
+      ".......OBBBO",
+      "......OB.BO.",
+      ".....OB.OO..",
+      "....OBO.....",
+      ".OOOBO......",
+      "OCCABO......",
+      "OCAAAO......",
+      "OCAAAO......",
+      "OAAAO.......",
+      ".OOO........",
+    ],
+    ladder: [
+      ".OO......OO.",
+      ".CAOOOOOOCA.",
+      ".CABBBBBBCA.",
+      ".CAOOOOOOCA.",
+      ".CABBBBBBCA.",
+      ".CAOOOOOOCA.",
+      ".CABBBBBBCA.",
+      ".CAOOOOOOCA.",
+      ".CABBBBBBCA.",
+      ".CAOOOOOOCA.",
+      ".CA......CA.",
+      ".OO......OO.",
+    ],
     crowbar: [
       "........OOO.",
       ".......OCAAO",
@@ -950,6 +978,8 @@
     bandage:   [0xeeeae0, 0xd8d1c1, 0x8f8878],   // gauze / its shadowed turns / the core
     armor:     [0x3d4552, 0x8e99a6, 0x22272f],
     tool:      [0xa9b3bd, 0x59616b, 0x40464e],
+    shovel:    [0x9aa3ab, 0x8a6236, 0x3c3630],
+    ladder:    [0xaeb6bc, 0x858d94, 0x3f464c],
     crowbar:   [0xb0362f, 0x6d2019, 0x4a1611],
     pick:      [0xc3ccd6, 0x5b636d, 0x3e444b],
     key:       [0xc9a44a, 0x8a6c22, 0x5c4715],
@@ -1224,7 +1254,7 @@
   // drug is by name too: weed, crystal, a gram bag and a kilo brick are four
   // different objects of one tone, and keying them by tone photographed the
   // first one asked for and handed that picture to all four.
-  const BY_NAME = { gun: 1, melee: 1, tool: 1, pick: 1, crowbar: 1, drug: 1 };
+  const BY_NAME = { gun: 1, melee: 1, tool: 1, pick: 1, crowbar: 1, shovel: 1, ladder: 1, drug: 1 };
   function renderKey(kind, name, row) {
     if (kind === "gun") return "gun|" + String((row && row.gun) || name || "").toLowerCase();
     if (BY_NAME[kind]) return kind + "|" + String(name || "").toLowerCase();
@@ -1437,6 +1467,8 @@
     if (/lockpick|\bpicks?\b/.test(n)) return "pick";
     if (/tattoo|drill|wrench|spanner/.test(n)) return "tool";
     if (/crowbar|prybar|pry bar/.test(n)) return "crowbar";
+    if (/shovel|spade/.test(n)) return "shovel";
+    if (/ladder/.test(n)) return "ladder";
     if (/^chest$|foot ?locker|stash box/.test(n)) return "chest";
     // a CARD is not a key: "Keycard" never matched \bkey\b and fell to the
     // tag, where it drew a brass key. It is a rounded card on a lanyard now.

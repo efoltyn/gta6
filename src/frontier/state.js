@@ -109,6 +109,17 @@
     const vote=()=>{const o=ask(i,key,.46-Q.likes(i,b)/170-Math.min(.16,cost/Math.max(2e4,Q.money(i))*.04));return o.ok?(start(),say(o.line+" They begin at the road in the morning.",name)):Object.assign(wall(i,b),{line:o.line});};
     const v=asked(i,key);if(v&&!v.ok)return say("They said no, "+v.no+" to "+v.yes+".",name,[Q.money(i)>=BRIBE(i)?{id:"st-w-lob",label:"Lobby "+$(BRIBE(i)),go(){lobby(i,key);return vote();}}:null,{id:"st-w-alone",label:"Order it anyway",go:()=>start("alone")}].filter(Boolean));
     return say(plan+(i?"The council":"Congress")+" has to vote on it.",name,[{id:"st-w-vote",label:"Call the vote",go:vote}]);}
+  // under the ground (under.js): the same way as a wall
+  function deep(i){
+    const U=F.under,q=U.of(i),name="Under "+short(i),cost=U.cost(i),start=why=>{U.order(i);move(i,why==="alone"?-10:-2);wire(short(i)+" is digging on the army's ground. Nobody will say what for.");return say("They dig tonight. Ten days, "+$(cost)+", and nobody writes it down.");};
+    if(q&&q.open)return say("Its roof is open. They are pouring a new one.",name);
+    if(q&&q.done>=1){const s=U.stock(i);return say([[s.tanks,"tank"],[s.launchers,"rocket launcher"],[s.missiles,"missile"]].filter(q=>q[0]).map(q=>q[0]+" "+q[1]+(q[0]===1?"":"s")).join(", ").replace(/^$/,"Crates and an echo")+(s.warheads?", and what nobody names":"")+". Nothing that falls on us reaches them. Almost nothing.",name);}
+    if(q){const p=Math.round(q.done*100);return say(p+" of a hundred is dug."+(q.stop?" Nobody is working on it.":""),name,[{id:"st-d-go",label:q.stop?"Go on digging":"Stop digging",go(){const on=!q.stop;U.stop(i,on);return say(on?"They have put down the shovels.":"They are digging again.");}}]);}
+    const plan="Five metres of roof, tanks and missiles under it, and a table for the war. "+$(cost)+". ";
+    if(decree(i))return say(plan+"A word from you is enough.",name,[{id:"st-d-yes",label:"Dig bunker",go:()=>start()}]);
+    const vote=()=>{const o=ask(i,"bunker",.52);return o.ok?(start(),say(o.line+" They dig tonight.",name)):Object.assign(deep(i),{line:o.line});},v=asked(i,"bunker");
+    if(v&&!v.ok)return say("They said no, "+v.no+" to "+v.yes+".",name,[Q.money(i)>=BRIBE(i)?{id:"st-d-lob",label:"Lobby "+$(BRIBE(i)),go(){lobby(i,"bunker");return vote();}}:null,{id:"st-d-alone",label:"Order it anyway",go:()=>start("alone")}].filter(Boolean));
+    return say(plan+(i?"The council":"Congress")+" has to vote on it.",name,[{id:"st-d-vote",label:"Call the vote",go:vote}]);}
   function rule(i){
     const h=hold(i),L=[],to=(st,label,line)=>({id:"st-h-"+st,label,go(){setHold(i,st);return say(line,short(i),st==="puppet"?forms(i):null);}});
     if(h.st!=="puppet")L.push(to("puppet","Make puppet","They keep their flag. Now choose who rules them."));else L.push({id:"st-gov",label:"Government",go:()=>say("It is "+FORMS[form(i)].name(short(i))+" now.",short(i),forms(i))});
@@ -116,6 +127,7 @@
   function menu(i){
     if(!mine(i))return rule(i);const L=[];if(F.walls)L.push({id:"st-walls",label:"Borders",go:()=>say("",short(i),walls(i))});
     if(i)L.push({id:"st-form",label:"Government",go:()=>say(FORMS[form(i)].name(short(i))+". "+mood(liked(i)),short(i),forms(i))});
+    if(F.under&&F.bases[i])L.push({id:"st-deep",label:"Bunker",go:()=>deep(i)});
     const h=Q.holds(i);if(h.length)L.push({id:"st-held",label:"Conquests",go:()=>say("",short(i),h.slice(0,3).map(k=>({id:"st-k"+k,label:short(k),go:()=>say(hold(k).st==="puppet"?"A puppet. "+$(Q.income(k)*hold(k).share)+" a day.":hold(k).st==="annexed"?"A province. "+$(Q.income(k)*hold(k).share)+" a day.":"Occupied. "+$(Q.income(k)*hold(k).share)+" a day.",short(k),rule(k))})))});return L;}
 
   // his chief of staff has it all by telephone

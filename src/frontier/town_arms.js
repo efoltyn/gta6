@@ -49,7 +49,7 @@
   /* A minute and a half before: whoever is in that town hears it on the telephone and from the roofs. */
   function warn(j,s){if(!there(j))return;tell(s,"Civil defence, "+name(j));if(C.warHome&&C.warHome.siren)C.warHome.siren(true);}
   function fire(i,j,now){
-    const m=mil(i),b=F.bases[i];if(!m||!(m.missiles>0)||!b||!C.cityCruiseMissile||down(i,"missiles"))return false;const pad=[11,12,13].map(p=>PART(2,p)).find(q=>!has(b.hurt[2],q.id))||PART(2,11),a=b.at(pad.x,38),salt=Math.round((C.now||0)/1000)%9973,t=target(j,salt);m.missiles--;
+    const m=mil(i),b=F.bases[i];if(!m||!(m.missiles>0)||!b||!C.cityCruiseMissile||down(i,"missiles")&&!(F.under&&F.under.ready(i)))return false;const pad=[11,12,13].map(p=>PART(2,p)).find(q=>!has(b.hurt[2],q.id))||PART(2,11),a=b.at(pad.x,38),salt=Math.round((C.now||0)/1000)%9973,t=target(j,salt);m.missiles--;
     const o={from:{x:a.x,z:a.z},target:{x:t.x,z:t.z},delay:now?1:WARN,byPlayer:false,by:null,site:"town:missile",onImpact:()=>{const L=AIR.findIndex(q=>q.h===h);if(L>=0)AIR.splice(L,1);}},h=safe(()=>C.cityCruiseMissile(o),null);if(!h){m.missiles++;return false;}AIR.push({h,i,j});warn(j,name(i)+" is fuelling a missile. It comes here. Get out of the houses by the road and away from the base.");news("A missile from "+name(i)+" is on its way to "+name(j)+".");return true;
   }
   function bomb(i,j){
@@ -60,7 +60,7 @@
   }
   // nobody forgives it
   function after(i,j,x,z){
-    if(F.baseBlast)F.baseBlast(x,z,{power:14,radius:20});const m=mil(j);if(m){m.soldiers=Math.round(m.soldiers*.6);m.nuked=(C.worldDay?C.worldDay():0);}if(j&&R().worn){R().worn(j,"base",.7);R().worn(j,"house",.8);}
+    if(F.baseBlast)F.baseBlast(x,z,{power:14,radius:20});if(F.under&&F.under.near(j,x,z)<70)F.under.hit(j,"nuke");const m=mil(j);if(m){m.soldiers=Math.round(m.soldiers*.6);m.nuked=(C.worldDay?C.worldDay():0);}if(j&&R().worn){R().worn(j,"base",.7);R().worn(j,"house",.8);}
     for(let k=0;k<F.places.length;k++)if(k!==i&&R().sour)R().sour(k,i,-50,"the bomb");news(name(j)+" is burning. "+name(i)+" has done what nobody had done.");
     // who was his friend goes to war for it, if he is at peace
     if(PW())for(let k=0;k<F.places.length;k++)if(k!==i&&k!==j&&R().allied(j,k)&&!PW().activeWarFor(id(k))&&!PW().activeWarFor(id(i))){PW().declareWar(id(k),id(i),{});break;}
