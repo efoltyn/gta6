@@ -264,7 +264,7 @@
      that is what two crowds are told apart by from the other end of the street. "#rrggbb": such a one. */
   function flagOf(i, m) {
     if (!m || h01(i, m.seed, 157) < 0.5) return m ? m.flag : null;
-    if (m.cloth === undefined) { const G = m.groups && m.groups[0], h = hexOf(G && G.color, hexOf(m.color, 0x6e2b33)); m.cloth = "#" + washed(h, 0.06, 0.95).toString(16).padStart(6, "0"); }
+    if (m.cloth === undefined) { const G = m.groups && m.groups[0], h = hexOf(G && G.color, hexOf(m.color, 0x6e2b33)); m.cloth = "#" + washed(h, 0.06, 0.68).toString(16).padStart(6, "0"); }
     return m.cloth;
   }
   const holds = function (r) { return r === ROLE.sign || r === ROLE.flag || r === ROLE.torch; };
@@ -1312,6 +1312,21 @@
     for (let k = 0; k < won.agents.length; k++) { const i = won.agents[k]; if (aside[i] === 0 && aact[i] === 0 && h01(i, stepN, 96) < 0.5) { aact[i] = ACT.cheer; atim[i] = 2 + h01(i, k, 3) * 2; } }
     disperse(lost.id, true, { x: c.x, z: c.z });
   }
+  /* WHERE IT HAPPENED (city/law.js cityDreadAt: every blast and wreck of the last minutes, one memory for the whole city). Asked
+     twice a second at five places of a crowd, not by each of them. Nobody goes back and stands among the dead: whoever's place
+     is in there stands at its edge while it lasts; a line of officers goes down behind its shields when it is fresh, and holds. */
+  const _dr = { x: 0, z: 0, r: 0, age: 0, kind: "" };
+  function dreads(m, dt) {
+    if (!CBZ.cityDreadAt || (m.dreadT = (m.dreadT || 0) - dt) > 0) return; m.dreadT = 0.5; const D = m.dread || (m.dread = []); D.length = 0; const R = m.knotR * 0.6;
+    for (const q of [[0, 0], [R, 0], [-R, 0], [0, R], [0, -R]]) { const x = m.at.x + m.kc.x + q[0], z = m.at.z + m.kc.z + q[1]; if (!CBZ.cityDreadAt(x, z, _dr) || _dr.kind === "wreck") continue; if (!D.some(function (k) { return Math.abs(k.x - _dr.x) < 2 && Math.abs(k.z - _dr.z) < 2; })) D.push({ x: _dr.x, z: _dr.z, r: Math.min(24, _dr.r * 0.5), age: _dr.age }); }
+    for (const L of LINES) if (L.mob === m.id && !L.broken) for (const q of D) if (q.age < 1.2 && L.duckAt !== q.x) {
+      L.duckAt = q.x; for (const o of L.officers) if (amob[o] === m.slot && aact[o] === 0) { const d = Math.hypot(ax[o] - q.x, az[o] - q.z); if (d > 60) continue; const secs = 1.2 + 2.2 * h01(o, 5, 161) + (60 - d) * 0.02, p = arig[o] >= 0 ? rigPed(o) : null; if (p) p.poseCower = Math.max(p.poseCower || 0, secs); else { aact[o] = ACT.cover; atim[o] = secs; } }
+    }
+  }
+  function shun(m, i) {
+    const D = m.dread; if (!D || !D.length) return;
+    for (const q of D) { const dx = atx[i] - q.x, dz = atz[i] - q.z, d = Math.hypot(dx, dz); if (d > q.r) continue; const a = d > 0.5 ? Math.atan2(dx, dz) : h01(i, 6, 161) * 6.283, r = q.r + 0.5 + 9 * h01(i, 7, 161) * (1 - d / q.r); atx[i] = q.x + Math.sin(a) * r; atz[i] = q.z + Math.cos(a) * r; }
+  }
   // the goal, then the perimeter: a goal on secured ground becomes the nearest
   // point outside it, and a crowd going home walks AWAY from the fence
   function desired(m, i) {
@@ -1373,7 +1388,7 @@
         const c = m.clash, s = c.a === m ? 1 : -1, lead = (ax[i] - m.centroid.x) * c.nx * s + (az[i] - m.centroid.z) * c.nz * s, k = Math.sin(m.t * 0.55 + h01(i, m.seed, 137) * 6.28);
         if (lead > 1.2 && k > 0.55) { const f = (k - 0.55) / 0.45 * Math.min(9, m.knotR * 0.5 + 4); atx[i] = m.at.x + gx + c.nx * s * f; atz[i] = m.at.z + gz + c.nz * s * f; if (k > 0.96 && acd[i] <= 0 && aact[i] === 0) { acd[i] = 5; const q = foeNear(m, i); if (q >= 0) { aact[i] = ACT.throw; atim[i] = 0.8; throwAt(i, m, { x: ax[q], z: az[q] }); } } return 4.2; }
       }
-      atx[i] = m.at.x + gx; atz[i] = m.at.z + gz;
+      atx[i] = m.at.x + gx; atz[i] = m.at.z + gz; shun(m, i);
       const wx = atx[i] - ax[i], wz = atz[i] - az[i];
       return wx * wx + wz * wz > 225 ? 1.75 : SPD.walk;      // (still coming down the street: a walk with somewhere to be)
     }
@@ -1422,7 +1437,7 @@
       }
       if (m.arrS) arrive(m, dt);
       tickTemper(m, dt);
-      headAdvance(m, dt);
+      dreads(m, dt); headAdvance(m, dt);
       tickLines(m, dt);
       if (m.bar) tickBar(m, dt);
       if (m.stage === "breach" && m.route && m.ri >= m.route.length && m.insideAt) setStage(m, "inside");
@@ -1695,7 +1710,8 @@
       if (aact[i] === ACT.ring && (atim[i] <= 0 || !m.fight)) aact[i] = 0;
       // STARTLED: the shot heard, the run reaching them; then they go
       if (aact[i] === ACT.wait || aact[i] === ACT.cover) {
-        if (atim[i] <= 0) {
+        if (aside[i] === 1) { if (atim[i] <= 0) aact[i] = 0; }
+        else if (atim[i] <= 0) {
           const f = S.panicT[i] > 0 ? { x: S.fleeX[i], z: S.fleeZ[i] } : m.fleeFrom || { x: m.alarmX, z: m.alarmZ };
           aact[i] = 0;
           ST.flee(i, f.x, f.z, (8 + h01(i, stepN, 53) * 7) * (m.scareT > 0 ? SCARE[m.mood].run : 1));
@@ -2848,7 +2864,9 @@
     const px = ped.pos ? ped.pos.x : 0, pz = ped.pos ? ped.pos.z : 0;
     if (imp && imp.fromX != null) { const dx = px - imp.fromX, dz = pz - imp.fromZ, l = Math.hypot(dx, dz) || 1; vx = dx / l * 1.4; vz = dz / l * 1.4; }
     else { const h = ped.group ? ped.group.rotation.y : 0; vx = Math.sin(h) * 0.8; vz = Math.cos(h) * 0.8; }
-    if (pr) loosen(pr, vx, vz);
+    // (a big flag on its pole goes over like a pole, and lies: as one stiff body it came to rest on the cloth, standing up)
+    const fl = pr && pr.userData.bigFlag; if (fl) { const p = ped.group ? ped.group.position : ped.pos; if (pr.parent) pr.parent.remove(pr); FALLEN.push({ k: "flag", x: p.x, y: floorAt(p.x, p.z), z: p.z, h: Math.atan2(vx, vz), flag: fl, t: CLOCK }); if (FALLEN.length > FALLEN_CAP) FALLEN.shift(); DROPS.flat++; }
+    else if (pr) loosen(pr, vx, vz);
     if (sh) loosen(sh, vx * 0.6, vz * 0.6);
     return true;
   }
@@ -3491,6 +3509,12 @@
       if (f.k === "torch") {                                   // it burns on where it lies, a quarter of a minute
         const M = torchMesh(R_), left = 15 - (CLOCK - f.t);
         if (M && M[0].count < M[0].instanceMatrix.count) { putBox(M[0], M[0].count++, f.x, f.y + 0.04, f.z, 0, 0, 0, 0, 0, 1, 1, 1); if (left > 0) { base(f.h + t, 0); const s = Math.min(1, left / 4), q = 0.5; putBox(M[1], M[1].count++, f.x + Math.sin(f.h) * -q, f.y + 0.03, f.z + Math.cos(f.h) * -q, 0, 0, 0, 0, 0, s, s * (0.85 + 0.2 * Math.sin(t * 9 + k)), s); } }
+        continue;
+      }
+      if (f.k === "flag" && String(f.flag || "").charAt(0) === "#" && PP() && PP().BIG) {
+        const B = PP().BIG, u = Math.min(1, (CLOCK - f.t) / 0.6), q = u * u, y = f.y + 1.72 * (1 - q) + 0.05, fm = flagMesh(R_, f.flag); base(f.h, Math.PI / 2 * q * (h01(f.t * 60 | 0, f.x | 0, 162) < 0.5 ? 1 : -1));
+        if (P.stick.count < STICK_CAP) putBox(P.stick, P.stick.count++, f.x, y, f.z, 0, B.y, 0, 0, 0, 0.034, B.pole, 0.034);
+        if (fm && fm.count < fm.instanceMatrix.count) putBox(fm, fm.count++, f.x, y, f.z, 0, B.top, 0, 0, 0, 1, 1, 1 - 0.8 * q);
         continue;
       }
       if (P.stick.count < STICK_CAP) { putBox(P.stick, P.stick.count++, f.x, f.y + 0.02, f.z, 0, 0.2, 0, 0, 0, 0.034, 0.9, 0.034); }
