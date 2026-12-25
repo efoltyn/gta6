@@ -1624,6 +1624,8 @@
     const hu = hit ? ((hit.x - gp.x) * ux + (hit.z - gp.z) * uz) : 0;
     const hv = hit ? (hit.y - gp.y) : 0;
 
+    // (a pressure wave throws most of a pane out: this frame keeps a corner, the next one nothing. A street of round holes, all alike, it was)
+    const wave = !!(hit && hit.wave), left = wave ? Math.random() : 1, keep = wave ? (left < 0.3 ? 0.08 : left < 0.7 ? 0.4 : 0.85) : 1;
     // 1. FOUR FRAME CORNERS: real broken glass clings most heavily in the 4 frame corners
     const corners = [
       [-W * 0.5, -H * 0.5,  1,  1],
@@ -1635,7 +1637,7 @@
       const c = corners[ci];
       const dHit = Math.hypot(c[0] - hu, c[1] - hv) / Math.max(0.4, Math.hypot(W, H) * 0.5);
       // Corners further from the impact survive larger; almost always 3-4 corners retain glass
-      if (Math.random() > (0.68 + Math.min(0.28, dHit * 0.25))) continue;
+      if (Math.random() > (0.68 + Math.min(0.28, dHit * 0.25)) * keep) continue;
       const cw = Math.min(W * 0.42, Math.max(0.08, minD * (0.16 + Math.random() * 0.24) * (0.72 + dHit * 0.45)));
       const ch = Math.min(H * 0.42, Math.max(0.08, minD * (0.16 + Math.random() * 0.24) * (0.72 + dHit * 0.45)));
       _tX.set(ux * c[2], 0, uz * c[2]).multiplyScalar(cw);
@@ -1658,7 +1660,7 @@
       const pad = Math.min(span * 0.22, 0.18);
       const usable = Math.max(0.05, span - pad * 2);
       for (let i = 0; i < n; i++) {
-        if (Math.random() < 0.16) continue;
+        if (Math.random() < 0.16 || keep < 1 && Math.random() > keep) continue;
         const t = pad + ((i + 0.18 + Math.random() * 0.64) / n) * usable;
         const pu = e[0] + e[2] * t, py = e[1] + e[3] * t;
         const useStrip = Math.random() < 0.42;
@@ -1707,7 +1709,7 @@
     const flatPane = Math.min(gp.hw, gp.hd) <= 0.14;
     // (they are wedged in the frame a step after a single shot, behind the falling pieces)
     if (flatPane && !gp.noTeeth) {
-      const h = hit ? { x: hit.x, y: hit.y, z: hit.z } : null;
+      const h = hit ? { x: hit.x, y: hit.y, z: hit.z, wave: hit.wave || hit.mass } : null;
       if (CBZ.debris && CBZ.debris.later && !(hit && (hit.mass || hit.wave))) CBZ.debris.later(function () { if (gp.shattered && !gp.teethIds) addTeeth(gp, h); });
       else { try { addTeeth(gp, h); } catch (e) {} }
     }
