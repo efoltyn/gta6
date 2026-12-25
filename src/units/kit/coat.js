@@ -38,13 +38,13 @@
     gorilla: F(0.040, { w: 0.007, head: 0.55, leg: 0.95, lay: 0.6, var: 0.4, dec: 1.25, gain: 1.0 }),
     gray_wolf: F(0.042, { dec: 1.0, w: 0.0065, ruff: 1.5, tail: 1.5, lay: 0.65 }), arctic_wolf: F(0.05, { w: 0.0065, ruff: 1.5, tail: 1.5, lay: 0.65, dec: 1.0, var: 0.15, root: 0.7 }),
     coyote: F(0.034, { dec: 1.0, w: 0.006, ruff: 1.4, tail: 1.6 }), red_fox: F(0.032, { dec: 1.0, w: 0.0055, ruff: 1.4, tail: 2 }), dog: F(0.016, { dec: 1.0, ruff: 1.2, tail: 1.3 }),
-    bison: F(0.028, { w: 0.0095, ruff: 2.6, head: 2.2, leg: 0.5, lay: 0.5, var: 0.45, dec: 1.0, gain: 1.55 }),
-    wild_boar: F(0.036, { w: 0.0075, ruff: 1.4, head: 0.6, leg: 0.3, var: 0.5, tip: 1.45, dec: 1.0, gain: 1.5 }),
-    moose: F(0.024, { ruff: 1.7, dec: 1.0, gain: 1.5 }), elk: F(0.016, { ruff: 2.2, dec: 1.1 }), caribou: F(0.028, { ruff: 2, dec: 1.1 }),
+    bison: F(0.028, { hoof: 1, w: 0.0095, ruff: 2.6, head: 2.2, leg: 0.5, lay: 0.5, var: 0.45, dec: 1.0, gain: 1.55 }),
+    wild_boar: F(0.036, { hoof: 1, w: 0.0075, ruff: 1.4, head: 0.6, leg: 0.3, var: 0.5, tip: 1.45, dec: 1.0, gain: 1.5 }),
+    moose: F(0.024, { hoof: 1, ruff: 1.7, dec: 1.0, gain: 1.5 }), elk: F(0.016, { hoof: 1, ruff: 2.2, dec: 1.1 }), caribou: F(0.028, { hoof: 1, ruff: 2, dec: 1.1 }),
     whitetail_deer: F(0.011), white_stag: F(0.012, { dec: 1.35 }), mountain_goat: F(0.06, { w: 0.01, dec: 1.3, var: 0.18, root: 0.7 }),
-    bighorn_sheep: F(0.018), goat: F(0.03, { w: 0.007 }), sheep: F(0.055, { w: 0.013, lay: 0.05, leg: 0.12, head: 0.12, dec: 1.35, var: 0.25, root: 0.6 }),
+    bighorn_sheep: F(0.018, { hoof: 1 }), goat: F(0.03, { hoof: 1, w: 0.007 }), sheep: F(0.055, { hoof: 1, w: 0.013, lay: 0.05, leg: 0.12, head: 0.12, dec: 1.35, var: 0.25, root: 0.6 }),
     raccoon: F(0.032, { tail: 1.4 }), cottontail_rabbit: F(0.016), jackrabbit: F(0.014), snowshoe_hare: F(0.018, { dec: 1.35 }),
-    horse: F(0.0045, { w: 0.0035, var: 0.14, lay: 0.9, dec: 1.0, gain: 1.15 }), zebra: F(0.0045, { w: 0.0035, var: 0.12, lay: 0.9 }), cow: F(0.008, { w: 0.004, var: 0.16 }), giraffe: F(0.006, { w: 0.004, var: 0.16 }),
+    horse: F(0.0045, { hoof: 1, w: 0.0035, var: 0.14, lay: 0.9, dec: 1.0, gain: 0.85 }), zebra: F(0.0045, { hoof: 1, w: 0.0035, var: 0.12, lay: 0.9 }), cow: F(0.008, { hoof: 1, w: 0.004, var: 0.16 }), giraffe: F(0.006, { hoof: 1, w: 0.004, var: 0.16 }),
     african_elephant: H({ w: 0.055, dec: 1.0, gain: 1.35 }), white_rhino: H({ w: 0.042, dec: 1.6, gain: 0.9 }), pig: H({ w: 0.02, dec: 1.45, var: 0.12 }),
   };
   const NST = 8, up = "attribute vec4 coat;\nuniform vec4 uStA[" + NST + "];\nuniform vec4 uStB[" + NST + "];\nuniform float uStN;\nvarying vec3 vCoP;\nvarying vec4 vCoF;\nvarying vec3 vCoT;\nvarying float vCoH;\n";
@@ -104,7 +104,7 @@
           "    float ndh = max( 0.0, dot( normal, normalize( L + V ) ) );\n" +
           (S.kind ? "    outgoingLight += lit * vec3( 0.035 ) * pow( ndh, 12.0 ) * ( 0.4 + 0.6 * coSt );\n" :
             "    vec3 T = normalize( vCoT + 1e-5 ); float tdh = dot( T, normalize( L + V ) ); float sp = pow( sqrt( max( 0.0, 1.0 - tdh * tdh ) ), 42.0 );\n    float rim = pow( 1.0 - max( 0.0, dot( normal, V ) ), 3.0 );\n" +
-            "    outgoingLight += coOn * lit * ( sp * ( 0.05 + 0.25 * coCol ) * ( 0.35 + coSt ) + rim * coCol * 0.7 ) * ( 1.0 - coBl.x );\n") +
+            "    outgoingLight += coOn * lit * ( sp * ( 0.012 + 0.3 * coCol ) * ( 0.35 + coSt ) + rim * coCol * 0.7 ) * ( 1.0 - coBl.x );\n") +
           "    if ( vCoF.w < -0.02 ) outgoingLight += max( 0.35, lit ) * - vCoF.w * ( pow( ndh, 260.0 ) * 1.5 + pow( ndh, 20.0 ) * 0.10 );\n" +
           "    outgoingLight += min( lit, 1.6 ) * coBl.y * ( pow( ndh, 60.0 ) * 0.55 + pow( ndh, 14.0 ) * 0.07 );\n  }\n  #endif\n#include <opaque_fragment>");
     };
@@ -139,14 +139,14 @@
     for (let i = 0; i < n; i++) {
       const c = part.get(root(i)), R = role[i], x = P[i * 3], nx = N[i * 3], ny = N[i * 3 + 1], nz = N[i * 3 + 2], inMane = manes && i >= manes[0] && i < manes[1];
       let fx = -1, fy = -0.32, k = 1;
-      if (R === "leg" || R === "foot") { fx = -0.22; fy = -1; k = R === "foot" ? S.leg * 0.45 : S.leg; }
+      if (R === "leg" || R === "foot") { fx = -0.22; fy = -1; k = R === "foot" ? (S.hoof ? 0 : S.leg * 0.45) : S.leg; }
       else if (R === "head" || R === "jaw") { const t = Math.max(0, Math.min(1, (x - fx0) / (fx1 - fx0))); fy = -0.15; k = S.head * (1.25 - 1.2 * t); if (R === "jaw") k *= 0.8; if (t > 0.9) k *= Math.max(0, (1 - t) * 10); }
       else if (R === "ear") { fx = -0.3; fy = 1; k = 0.28; }
       else if (R === "neck") k = S.ruff;
       else if (R === "tail") { fy = -0.5; k = S.tail; }
       else { k = 1 + (S.ruff - 1) * Math.max(0, Math.min(1, (x + 0.05) / 0.4)) * 0.8; if (ny < -0.5) k *= 1.2; }
       if (R === "bare" || c.d < all * 0.06 || (c.head && c !== skull && !inMane) || (R === "foot" && c.d < all * 0.09)) k = 0;
-      if (hair && hair[i] < 8) k = hair[i] > 0 ? hair[i] * S.head * 1.6 : hair[i];
+      if (hair && hair[i] < 8) k = hair[i] > 0 ? hair[i] * (R === "head" || R === "jaw" || R === "ear" ? S.head * 1.6 : 1) : hair[i];
       let L = S.kind ? (k > 0 ? 1 : 0) : k < 0 ? k : S.len * k;
       if (inMane) { L = S.mane || S.len; fy = -0.75; }
       const d = fx * nx + fy * ny; let tx = fx - nx * d, ty = fy - ny * d, tz = -nz * d; const l = Math.hypot(tx, ty, tz) || 1;
@@ -167,7 +167,7 @@
     if (!mesh.geometry.attributes.normal || !mesh.geometry.index) return mesh;
     grow(mesh.geometry, S, roles, id, mesh);
     const r = { mesh: mesh, id: id, S: S, roles: roles, P: pair(mesh.material, id), own: null, shell: null, st: [] };
-    mesh.material = r.P.base; mesh.userData.coat = r; REC.add(r);
+    mesh.material = r.P.base; mesh.userData.coat = r; r.near = mesh.geometry; REC.add(r);
     return mesh;
   }
   function dressGroup(g, id) {
@@ -234,7 +234,9 @@
   function shellGeo(g) {
     let s = g.userData.coatShell; if (s) return s;
     s = new W.THREE.InstancedBufferGeometry(); for (const k in g.attributes) s.setAttribute(k, g.attributes[k]);
-    s.setIndex(g.index); s.boundingSphere = g.boundingSphere; s.instanceCount = 1; s._shared = true; return (g.userData.coatShell = s);
+    // bare skin grows nothing: only the triangles with hair on them
+    const I = g.index.array, A = g.attributes.coat.array, J = []; for (let t = 0; t < I.length; t += 3) if (A[I[t] * 4 + 3] > 0.0015 || A[I[t + 1] * 4 + 3] > 0.0015 || A[I[t + 2] * 4 + 3] > 0.0015) J.push(I[t], I[t + 1], I[t + 2]);
+    s.setIndex(new W.THREE.BufferAttribute(new I.constructor(J), 1)); s.boundingSphere = g.boundingSphere; s.instanceCount = 1; s._shared = true; return (g.userData.coatShell = s);
   }
   function wear(r, layers) {
     const T = W.THREE, host = r.mesh; let g = host.geometry;
@@ -261,20 +263,22 @@
       if (r.shell) r.shell.visible = false;
       let o = r.mesh, seen = true; while (o && o !== CBZ.scene) { if (!o.visible) seen = false; o = o.parent; }
       if (!o) { if (drop && r.was && r.shell) { CBZ.scene.remove(r.shell); r.shell = null; if (!r.mesh.parent) REC.delete(r); } r.was = true; return; }
-      r.was = false; if (!seen || r.S.kind || !r.S.len) return;
+      r.was = false; if (!seen) return;
+      const li = r.near.userData.lite; if (li) { const g = r.mesh.geometry, d2 = _v.setFromMatrixPosition(r.mesh.matrixWorld).distanceToSquared(cam.position) * tan * tan, D = API.lite * API.lite; if (g === r.near && d2 > D * 1.2) { grow(li, r.S, r.roles); r.mesh.geometry = li; } else if (g === li && d2 < D) r.mesh.geometry = r.near; }
+      if ( r.S.kind || !r.S.len) return;
       _v.setFromMatrixPosition(r.mesh.matrixWorld).sub(cam.position); const d = _v.length(); if (d > 4 && _v.dot(_w) < 0) return;
       const len = Math.max(r.S.len * (r.S.ruff > 1 ? 1.2 : 1), r.mesh.geometry.userData.mane ? 0.05 : 0), px = d * tan / (len * 520);      // a hair's length, in pixels of a 1040 line picture
       if (px < 1 / 1.6 && d < far) q.push({ r: r, d: d, px: 1 / px });
     });
     q.sort(function (a, b) { return a.d - b.d; });
-    for (let i = 0; i < q.length && i < cap; i++) wear(q[i].r, Math.max(4, Math.min(i < 3 ? API.layers : API.layers - 4, Math.round(3 + q[i].px * 1.1))));
+    for (let i = 0; i < q.length && i < cap; i++) wear(q[i].r, Math.max(4, Math.min(i < 3 ? API.layers : API.layers >> 1, Math.round(3 + q[i].px * 1.1))));
   }
   const phone = !!CBZ.isMobileDevice;
-  const API = CBZ.coat = { SPEC: SPEC, dress: dress, dressGroup: dressGroup, stain: stain, stainMouth: stainMouth, step: step, rec: rec, grow: grow, near: phone ? 14 : 30, cap: phone ? 3 : 12, layers: phone ? 8 : 16, off: false, ms: [],
+  const API = CBZ.coat = { SPEC: SPEC, dress: dress, dressGroup: dressGroup, stain: stain, stainMouth: stainMouth, step: step, rec: rec, grow: grow, near: phone ? 14 : 30, lite: phone ? 6 : 17, cap: phone ? 3 : 9, layers: phone ? 8 : 16, off: false, ms: [],
     count: function () { let s = 0; REC.forEach(function (r) { if (r.shell && r.shell.visible) s++; }); return { dressed: REC.size, shells: s }; } };
   // who a quadRig bone is
   function quadRoles(T) {
-    const m = {}, B = T.BN; for (const k in B) m[B[k]] = k === "tongue" ? "bare" : k === "head" || k === "jaw" ? k : /^ear/.test(k) ? "ear" : /^neck/.test(k) ? "neck" : /^tail/.test(k) ? "tail" : "body";
+    const m = {}, B = T.BN; for (const k in B) m[B[k]] = k === "tongue" ? "bare" : k === "head" || k === "jaw" ? k : /^ear/.test(k) ? "ear" : /^(ua|fa|th|sh)[LR]$/.test(k) ? "leg" : /^(hd|ft)[LR]$/.test(k) ? "foot" : /^neck/.test(k) ? "neck" : /^tail/.test(k) ? "tail" : "body";
     (T.LEGB || []).forEach(function (L) { m[L[0]] = m[L[1]] = "leg"; m[L[2]] = "foot"; for (let i = 3; i < L.length; i++) m[L[i]] = "foot"; });
     return function (b) { return m[b] || "body"; };
   }

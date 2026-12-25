@@ -38,7 +38,7 @@
     return (hyp(x - a[0] - bx * h, y - a[1] - by * h, z - a[2] - bz * h) - (p.ra + (p.rb - p.ra) * h)) * min(1, f);
   }
   function field(list) {
-    return function (x, y, z) {
+    const f = function (x, y, z) {
       z = abs(z); let d = 9;
       for (let i = 0; i < list.length; i++) {
         const p = list[i], q = dist(p, x, y, z), k = p.k;
@@ -47,17 +47,21 @@
       }
       return d;
     };
+    f.sym = true; return f;
   }
   // ---- naive surface nets, then each point walked onto the true surface
   function skin(f, lo, hi, cell) {
-    const nx = Math.ceil((hi[0] - lo[0]) / cell) + 1, ny = Math.ceil((hi[1] - lo[1]) / cell) + 1, nz = Math.ceil((hi[2] - lo[2]) / cell) + 1;
+    const sym = f.sym && abs(lo[2] + hi[2]) < 1e-9; if (sym) { const h = Math.ceil(hi[2] / cell - 0.5) + 0.5; lo = [lo[0], lo[1], -h * cell]; hi = [hi[0], hi[1], h * cell]; }
+    const nx = Math.ceil((hi[0] - lo[0]) / cell) + 1, ny = Math.ceil((hi[1] - lo[1]) / cell) + 1, nz = Math.ceil((hi[2] - lo[2]) / cell - 1e-6) + 1;
     const V = new Float32Array(nx * ny * nz), at = function (i, j, k) { return i + nx * (j + ny * k); };
     // whole blocks that lie well inside or well outside are not looked into
     const S = 4, half = cell * (S - 1) / 2, far = half * 1.733 * 1.7 + cell * 1.8;
     for (let k = 0; k < nz; k += S) for (let j = 0; j < ny; j += S) for (let i = 0; i < nx; i += S) {
+      if (sym && k * 2 > nz + S) continue;
       const m = f(lo[0] + i * cell + half, lo[1] + j * cell + half, lo[2] + k * cell + half), skip = abs(m) > far, k1 = min(nz, k + S), j1 = min(ny, j + S), i1 = min(nx, i + S);
       for (let c = k; c < k1; c++) for (let b = j; b < j1; b++) for (let a = i; a < i1; a++) V[at(a, b, c)] = skip ? m : f(lo[0] + a * cell, lo[1] + b * cell, lo[2] + c * cell);
     }
+    if (sym) for (let k = Math.floor(nz / 2); k < nz; k++) for (let j = 0; j < ny; j++) { const a = at(0, j, k), b = at(0, j, nz - 1 - k); V.copyWithin(a, b, b + nx); }
     const id = new Int32Array(nx * ny * nz).fill(-1), P = [], I = [];
     for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
       let n = 0, sx = 0, sy = 0, sz = 0;
@@ -128,9 +132,10 @@
   const hx = function (h) { return [(h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255]; };
   const wob = function (x, y, z) { return Math.sin(x * 41 + y * 13) * 0.5 + Math.sin(y * 57 - z * 31) * 0.3 + Math.sin(x * 97 + z * 71) * 0.2; };
   function face(H, q, n, B, part) {                     // what every face shares: hide of the nose, lips, the rims of the eyes, the mouth inside
-    const P = H.paint, x = q[0], y = q[1], z = q[2], w = wob(x, y, z); let c = P.coat(x, y, z, B, w, part), h = clamp(1.05 - x * 1.0, 0.10, 1);
+    const P = H.paint, x = q[0], y = q[1], z = q[2], w = wob(x, y, z); let c = P.coat(x, y, z, B, w, part), h = P.hair ? P.hair(x, y, z, part) : clamp(1.05 - x * 1.0, 0.10, 1);
     const ey = hyp(x - H.eye[0], (y - H.eye[1]) * 1.25, z - H.eye[2]) / H.er;
     if (part === "up") {
+      if (h > 0) h *= 0.12 + 0.88 * ss(1.1, H.er < 0.03 ? 6 : 3.2, ey);                                          // short round the eye, or the brow falls over it
       if (ey < 1.9) { const t = (1 - ss(1.1, 1.5, ey + w * 0.12)) * 0.75; c = mix(c, hx(P.rim), t); h *= 1 - t; }
       if (n[1] < -0.55 && y < H.lip + 0.03 && x > 0.3 && x < 0.97) return [hx(0x6d2f30), -0.5];
       const lip = ss(H.lip + 0.032, H.lip + 0.008, y) * ss(0.36, 0.48, x); if (lip > 0) { c = mix(c, hx(P.lip), lip); h *= 1 - lip; }
@@ -174,15 +179,51 @@
     polar_bear: bear({ eye: [0.52, 0.07, 0.115], dish: -0.02, nar: 0.82, ear: [0.06, 0.205, 0.165, 0.075], paint: bearP({ dark: 1 }) }),
   };
   HEADS.white_lion = Object.assign({}, HEADS.lion, { paint: Object.assign({}, lionP, { nose: 0xb77d72, earBack: 0xb7a88c, iris: 0x8fb0bc, lip: 0x5a4038 }) });
-  for (const k in HEADS) { const H = HEADS[k], nb = H.up.filter(function (p) { return p.e && !p.cut && p.c[0] > 0.94; })[0]; H.noseD = function (x, y, z) { return y < nb.c[1] - nb.r[1] * 1.15 || x < nb.c[0] - nb.r[0] * 0.55 ? 1 : dist(nb, x, y, z); }; }
+  // ---- the gorilla: metres of a silverback, brought into the head's frame (0 = the nape, 1 = the lips)
+  const G = function (l) { return l.map(function (p) { const m = function (v) { return [(v[0] + 0.10) / 0.30, v[1] / 0.30, v[2] / 0.30]; }, q = Object.assign({}, p, { k: p.k / 0.30 }); if (p.e) { q.c = m(p.c); q.r = p.r.map(function (v) { return v / 0.30; }); } else { q.a = m(p.a); q.b = m(p.b); q.ra /= 0.30; q.rb /= 0.30; } return q; }); };
+  HEADS.gorilla = {
+    frame: function (D) { return { hp: { x: (0.50 - 0.10 * 1.2) * D.k, y: 1.145 * D.k }, u: { x: 1, y: 0 }, L: 0.30 * D.k * (D.k > 0.9 ? 1.2 : 1.12) }; }, lo: [-0.36, -0.42, -0.5], hi: [1.1, 0.95, 0.5],
+    up: G([
+      E([-0.01, 0.065, 0], [0.12, 0.11, 0.108]), E([-0.10, 0.02, 0], [0.12, 0.13, 0.13], { k: 0.06 }), E([-0.035, 0.165, 0], [0.095, 0.075, 0.045], { k: 0.07, p: -0.25 }), E([0.005, 0.05, 0.075], [0.085, 0.09, 0.045], { k: 0.04 }),
+      E([0.075, 0.0, 0], [0.07, 0.09, 0.078], { k: 0.04 }), E([0.055, -0.02, 0.065], [0.06, 0.06, 0.04], { k: 0.04 }),
+      C([0.092, 0.082, 0.02], [0.062, 0.072, 0.088], 0.026, 0.021, { k: 0.022 }), E([0.095, 0.082, 0], [0.026, 0.024, 0.03], { k: 0.02 }),
+      E([0.122, 0.040, 0.044], [0.034, 0.021, 0.026], { k: 0.02, cut: 1 }),
+      E([0.135, -0.048, 0], [0.06, 0.055, 0.074], { k: 0.035 }), E([0.160, -0.066, 0], [0.036, 0.030, 0.062], { k: 0.02 }),
+      E([0.135, 0.012, 0], [0.034, 0.035, 0.020], { k: 0.02 }), E([0.163, -0.012, 0.026], [0.025, 0.022, 0.023], { k: 0.012 }), E([0.187, -0.014, 0.022], [0.016, 0.011, 0.012], { k: 0.006, cut: 1 }), E([0.19, 0.004, 0], [0.012, 0.02, 0.005], { k: 0.01, cut: 1 }),
+      E([0.084, 0.043, 0.045], [0.0158, 0.0158, 0.0158], { k: 0.004, cut: 1 }),
+      E([0.12, -0.225, 0], [0.20, 0.135, 0.2], { k: 0.006, cut: 1 }),
+    ]),
+    jaw: G([E([0.10, -0.112, 0], [0.082, 0.040, 0.068]), E([0.145, -0.105, 0], [0.038, 0.034, 0.052], { k: 0.02 }), C([0.0, -0.05, 0.08], [0.10, -0.11, 0.05], 0.036, 0.03, { k: 0.03 }), E([0.10, 0.055, 0], [0.26, 0.146, 0.22], { k: 0.005, cut: 1 })]),
+    eye: [0.612, 0.143, 0.150], er: 0.052, gaze: [0.93, -0.02, 0.36], teeth: { x: 0.875, y: -0.275, z: 0.12, h: 0.13, r: 0.028 }, low: { x: 0.85, y: -0.30, z: 0.10, h: 0.10, r: 0.024 }, lip: -0.29, ear: [0.26, 0.05, 0.37, 0.085], lay: 1.1,
+    noseD: function () { return 1; },
+    paint: { nose: 0x1d1a19, lip: 0x0f0c0c, rim: 0x0c0a0a, earBack: 0x1c1918, earIn: 0x221e1d, iris: 0x6d3a17, own: 1,
+      hair: function (x, y, z, part) { const bare = ss(0.42, 0.52, x + 0.18 * (0.2 - z) - 0.35 * max(0, abs(y - 0.05) - 0.24) + wob(x, y, z) * 0.015) * ss(0.40, 0.31, y + wob(x, y, z) * 0.012); return part === "jaw" ? 1 - ss(0.45, 0.6, x) : (1 - bare) * (1 - 0.72 * ss(0.40, 0.52, x)); },
+      coat: function (x, y, z, B, w, part) { const h = part === "lid" ? 0 : HEADS.gorilla.paint.hair(x, y, z, part), skinC = mix(hx(0x1f1b1b), hx(0x322c2b), clamp(0.5 + w * 0.5, 0, 1)); return mix(skinC, mix(B, hx(0x5e3320), ss(0.22, 0.42, y) * ss(0.62, 0.3, x) * 0.85), h); } },
+  };
+  const g4 = [-0.052, -0.018, 0.016, 0.048];
+  const BODIES = {
+    gorilla: { scale: function (D) { return D.k; }, soft: 0.03, parts: [
+      { cell: 0.03, lo: [-0.82, -0.02, -0.56], hi: [0.64, 1.42, 0.56], v: [
+        E([-0.47, 0.80, 0], [0.23, 0.22, 0.25], { on: "pelvis" }), E([-0.10, 0.86, 0], [0.38, 0.29, 0.30], { on: "spine", k: 0.12 }), E([0.19, 0.98, 0], [0.27, 0.29, 0.34], { on: "chest", k: 0.12 }), E([0.22, 1.13, 0], [0.27, 0.17, 0.28], { on: "chest", k: 0.12, p: 0.2 }),
+        C([0.28, 1.12, 0], [0.42, 1.16, 0], 0.19, 0.125, { on: "neck", k: 0.1 }), E([0.03, 0.98, 0.20], [0.25, 0.20, 0.14], { on: "chest", k: 0.1 }), E([0.41, 0.93, 0.115], [0.10, 0.15, 0.13], { on: "chest", k: 0.07 }),
+        E([0.29, 1.04, 0.29], [0.165, 0.19, 0.145], { on: "ua", k: 0.08 }), C([0.30, 1.00, 0.30], [0.30, 0.62, 0.32], 0.115, 0.082, { on: "ua", k: 0.06 }), E([0.245, 0.84, 0.32], [0.085, 0.17, 0.085], { on: "ua", k: 0.05 }), E([0.355, 0.87, 0.305], [0.075, 0.13, 0.075], { on: "ua", k: 0.05 }),
+        C([0.30, 0.62, 0.32], [0.30, 0.22, 0.34], 0.095, 0.058, { on: "fa", k: 0.05 }), E([0.31, 0.51, 0.33], [0.112, 0.14, 0.105], { on: "fa", k: 0.05 }), E([0.31, 0.17, 0.34], [0.05, 0.07, 0.066], { on: "hd", k: 0.04 }),
+        E([-0.50, 0.74, 0.12], [0.17, 0.18, 0.14], { on: "pelvis", k: 0.08 }), C([-0.40, 0.70, 0.15], [-0.27, 0.345, 0.18], 0.155, 0.088, { on: "th", k: 0.08 }), E([-0.29, 0.56, 0.17], [0.10, 0.17, 0.11], { on: "th", k: 0.06 }),
+        C([-0.27, 0.345, 0.18], [-0.39, 0.10, 0.20], 0.086, 0.052, { on: "sh", k: 0.05 }), E([-0.36, 0.25, 0.19], [0.075, 0.11, 0.07], { on: "sh", k: 0.05 }), C([-0.42, 0.055, 0.20], [-0.30, 0.05, 0.205], 0.05, 0.042, { on: "ft", w: 1.3, k: 0.04 }),
+      ] },
+      { cell: 0.0155, two: 1, lo: [0.22, -0.01, 0.23], hi: [0.44, 0.21, 0.44], v: [E([0.325, 0.125, 0.34], [0.045, 0.065, 0.066], { on: "hd" })].concat(g4.map(function (z) { return C([0.350, 0.105, 0.34 + z], [0.375, 0.042, 0.34 + z * 1.08], 0.024, 0.023, { on: "hd", k: 0.012 }); }), g4.map(function (z) { return C([0.375, 0.040, 0.34 + z * 1.08], [0.318, 0.022, 0.34 + z], 0.021, 0.018, { on: "hd", k: 0.008 }); }), [C([0.31, 0.11, 0.285], [0.33, 0.045, 0.27], 0.02, 0.015, { on: "hd", k: 0.015 })]) },
+      { cell: 0.018, two: 1, lo: [-0.50, -0.01, 0.06], hi: [-0.12, 0.12, 0.31], v: [C([-0.40, 0.045, 0.20], [-0.27, 0.042, 0.205], 0.043, 0.038, { on: "ft", w: 1.4 })].concat([-0.045, -0.015, 0.015, 0.042].map(function (z, i) { return C([-0.27, 0.035, 0.205 + z], [-0.185 - i * 0.014, 0.022, 0.205 + z * 1.15], 0.024, 0.017, { on: "ft", k: 0.015 }); }), [C([-0.36, 0.032, 0.155], [-0.245, 0.026, 0.105], 0.027, 0.021, { on: "ft", k: 0.03 })]) },
+    ], hair: function (x, y, z, ny, o) { if (o > 0) return y < 0.09 || ny < -0.3 ? 0 : 0.35 * ss(0.09, 0.16, y); const pec = ss(0.36, 0.44, x) * ss(1.06, 0.98, y) * ss(0.78, 0.84, y) * ss(0.24, 0.18, z); return (1 - pec) * (y < 0.75 && z > 0.2 && x > 0 ? 1.5 : 1.15); } },
+  };
+  for (const k in HEADS) { const H = HEADS[k]; if (H.noseD) continue; const nb = H.up.filter(function (p) { return p.e && !p.cut && p.c[0] > 0.94; })[0]; H.noseD = function (x, y, z) { return y < nb.c[1] - nb.r[1] * 1.15 || x < nb.c[0] - nb.r[0] * 0.55 ? 1 : dist(nb, x, y, z); }; }
 
   // ---------------------------------------------------------------- one head, as pieces in its own frame
   const CUT = new Map();
   function carve(id) {
     if (CUT.has(id)) return CUT.get(id);
     const H = HEADS[id], out = [], phone = !!CBZ.isMobileDevice, cl = phone ? 0.034 : 0.024, e = H.eye, g = H.gaze, gl = hyp(g[0], g[1], g[2]);
-    out.push(Object.assign(skin(field(H.up), [-0.16, -0.36, -0.36], [1.06, 0.36, 0.36], cl), { part: "up", bone: "head" }));
-    out.push(Object.assign(skin(field(H.jaw), [0.12, -0.36, -0.24], [0.98, -0.08, 0.24], cl), { part: "jaw", bone: "jaw" }));
+    out.push(Object.assign(skin(field(H.up), H.lo || [-0.16, -0.36, -0.36], H.hi || [1.06, 0.36, 0.36], cl), { part: "up", bone: "head" }));
+    out.push(Object.assign(skin(field(H.jaw), H.lo || [0.12, -0.36, -0.24], H.hi ? [H.hi[0], -0.02, H.hi[2]] : [0.98, -0.08, 0.24], cl), { part: "jaw", bone: "jaw" }));
     for (let s = -1; s <= 1; s += 2) {
       // the eye: rings round the way it looks, so the pupil and the iris are true circles
       const P = [], N = [], I = [], col = [], ax = [g[0] / gl, g[1] / gl, s * g[2] / gl], u = [-ax[2], 0, ax[0]], ul = hyp(u[0], u[2]), U = [u[0] / ul, 0, u[2] / ul], V = [ax[1] * U[2], ax[2] * U[0] - ax[0] * U[2], -ax[1] * U[0]], an = [0, 0.20, 0.24, 0.55, 0.78, 0.84, 1.2, 1.7], M = 18;
@@ -192,7 +233,7 @@
       const R = H.er, lf = function (x, y, z) { x -= e[0]; y -= e[1]; z -= s * e[2]; const d = hyp(x, y, z), a = x * U[0] + y * U[1] + z * U[2], b = x * V[0] + y * V[1] + z * V[2], c = x * ax[0] + y * ax[1] + z * ax[2], b2 = b + 0.16 * R * (a / R) * -s; const slit = max(-c, hyp(a / 0.86, b2 / 0.58) - R) * 0.58; return max(max(d - R * 1.2, R * 0.97 - d), -slit); };
       out.push(Object.assign(skin(lf, [e[0] - R * 1.4, e[1] - R * 1.4, s * e[2] - R * 1.4], [e[0] + R * 1.4, e[1] + R * 1.4, s * e[2] + R * 1.4], R * (phone ? 0.24 : 0.16)), { part: "lid", bone: "head", slit: function (x, y, z) { x -= e[0]; y -= e[1]; z -= s * e[2]; const a = x * U[0] + y * U[1] + z * U[2], b = x * V[0] + y * V[1] + z * V[2]; return hyp(a / 0.86, (b + 0.16 * a * -s) / 0.58) / R; } }));
       const er = H.ear[3], ear = skin(field(EAR(er, 0.16)), [-er, -er * 0.95, -er], [er, er * 1.25, er], er * (phone ? 0.2 : 0.13));
-      const ya = s * 0.42, ro = s * 0.5;                                         // turned a little out, leaning a little out
+      const ya = s * (0.42 + (H.lay || 0)), ro = s * (H.lay ? 0.15 : 0.5);                                         // turned a little out, leaning a little out
       for (const A of [ear.P, ear.N]) for (let i = 0; i < A.length; i += 3) { const off = A === ear.P; let x = A[i], y = A[i + 1], z = A[i + 2]; let q = x * Math.cos(ya) - z * Math.sin(ya); z = x * Math.sin(ya) + z * Math.cos(ya); x = q; q = y * Math.cos(ro) - z * Math.sin(ro) * 1; z = y * Math.sin(ro) + z * Math.cos(ro); y = q; A[i] = x + (off ? H.ear[0] : 0); A[i + 1] = y + (off ? H.ear[1] : 0); A[i + 2] = z + (off ? s * H.ear[2] : 0); }
       const inn = []; const fx = Math.cos(ya), fz = Math.sin(ya); for (let i = 0; i < ear.N.length; i += 3) inn.push(ear.N[i] * fx + ear.N[i + 2] * fz > 0.25);
       out.push(Object.assign(ear, { inn: inn, part: "ear", bone: s < 0 ? "earL" : "earR" }));
@@ -214,47 +255,73 @@
     const f = function (x, y, z) { const a = Math.atan2(z, y - nb.y), q = x * 9 - (y - nb.y) * 5; return f0(x, y, z) + 0.0045 * H * Math.sin(a * 11 + q + 1.3 * Math.sin(x * 13)) + 0.003 * H * Math.sin(a * 23 - q * 1.7 + 0.6); };
     const M = skin(f, [D.shX - 0.42 * H, nb.y - 0.56 * H, -0.42 * H], [h.x + 0.24 * H, h.y + 0.36 * H, 0.42 * H], (CBZ.isMobileDevice ? 0.05 : 0.034) * H), N = M.P.length / 3;
     M.part = "mane"; M.col = new Float32Array(N * 3); M.si = new Uint16Array(N * 4); M.sw = new Float32Array(N * 4);
+    hang(M, P, Cl, cs, SI, SW, m[0], m[1], null, true);
+    return M;
+  }
+  // the colour (and, asked, the bones) of each new point from the four nearest of the old skin
+  function hang(M, P, Cl, cs, SI, SW, i0, i1, not, bones) {
+    const N = M.P.length / 3;
     for (let i = 0; i < N; i++) {
       const x = M.P[i * 3], y = M.P[i * 3 + 1], z = M.P[i * 3 + 2], best = [-1, -1, -1, -1], bd = [9, 9, 9, 9];
-      for (let j = m[0]; j < m[1]; j++) { const dx = P[j * 3] - x, dy = P[j * 3 + 1] - y, dz = P[j * 3 + 2] - z, d = dx * dx + dy * dy + dz * dz; if (d < bd[3]) { let k = 3; while (k > 0 && bd[k - 1] > d) { bd[k] = bd[k - 1]; best[k] = best[k - 1]; k--; } bd[k] = d; best[k] = j; } }
-      let W0 = 0; const w = new Map(); for (let k = 0; k < 4; k++) { const q = 1 / (bd[k] + 1e-4), j = best[k]; W0 += q; for (let c = 0; c < 3; c++) M.col[i * 3 + c] += Cl[j * cs + c] * q; for (let c = 0; c < 4; c++) if (SW[j * 4 + c]) w.set(SI[j * 4 + c], (w.get(SI[j * 4 + c]) || 0) + SW[j * 4 + c] * q); }
-      for (let c = 0; c < 3; c++) M.col[i * 3 + c] /= W0; let c = 0, T = 0; const L = Array.from(w).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 4); for (const e of L) T += e[1]; for (const e of L) { M.si[i * 4 + c] = e[0]; M.sw[i * 4 + c] = e[1] / T; c++; }
+      for (let j = i0; j < i1; j++) { if (not && not[j]) continue; const dx = P[j * 3] - x, dy = P[j * 3 + 1] - y, dz = P[j * 3 + 2] - z, d = dx * dx + dy * dy + dz * dz; if (d < bd[3]) { let k = 3; while (k > 0 && bd[k - 1] > d) { bd[k] = bd[k - 1]; best[k] = best[k - 1]; k--; } bd[k] = d; best[k] = j; } }
+      let W0 = 0; const w = new Map(); for (let k = 0; k < 4; k++) { const q = 1 / (bd[k] + 1e-4), j = best[k]; W0 += q; for (let c = 0; c < 3; c++) M.col[i * 3 + c] += Cl[j * cs + c] * q; if (bones) for (let c = 0; c < 4; c++) if (SW[j * 4 + c]) w.set(SI[j * 4 + c], (w.get(SI[j * 4 + c]) || 0) + SW[j * 4 + c] * q); }
+      for (let c = 0; c < 3; c++) M.col[i * 3 + c] /= W0; if (!bones) continue; let c = 0, T = 0; const L = Array.from(w).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 4); for (const e of L) T += e[1]; for (const e of L) { M.si[i * 4 + c] = e[0]; M.sw[i * 4 + c] = e[1] / T; c++; }
     }
-    return M;
+  }
+  /* a whole body from volumes: each point goes with the bones of the volumes it lies nearest to */
+  function theBody(geo, id, D, B, head) {
+    const Y = BODIES[id], at = geo.attributes, s = Y.scale(D), was = Y.made, out = [], phone = CBZ.isMobileDevice ? 1.35 : 1;
+    const paint = function (M) { M = Object.assign({}, M, { P: M.P.map(function (v) { return v * s; }), col: new Float32Array(M.P.length) }); hang(M, at.position.array, at.color.array, at.color.itemSize, null, null, 0, at.position.count, head, false); return M; };
+    if (was) return was.map(paint);
+    Y.parts.forEach(function (Q, qi) {
+      for (let sd = Q.two ? -1 : 1; sd <= 1; sd += 2) {
+        const M = skin(field(Q.v), sd < 0 ? [Q.lo[0], Q.lo[1], -Q.hi[2]] : Q.lo, sd < 0 ? [Q.hi[0], Q.hi[1], -Q.lo[2]] : Q.hi, Q.cell * phone), N = M.P.length / 3;
+        M.part = "body"; M.col = new Float32Array(N * 3); M.si = new Uint16Array(N * 4); M.sw = new Float32Array(N * 4); M.hair = new Float32Array(N);
+        for (let i = 0; i < N; i++) {
+          const x = M.P[i * 3], y = M.P[i * 3 + 1], z = M.P[i * 3 + 2], w = new Map(); let dm = 9; const ds = Q.v.map(function (v) { const d = dist(v, x, y, abs(z)); dm = min(dm, d); return d; });
+          Q.v.forEach(function (v, k) { const e = Math.exp(-(ds[k] - dm) / Y.soft); if (e < 0.02) return; const n = B[v.on] != null ? B[v.on] : B[v.on + (z < 0 ? "L" : "R")]; w.set(n, max(w.get(n) || 0, e)); });
+          const L = Array.from(w).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 4); let T = 0, c = 0; for (const e of L) T += e[1]; for (const e of L) { M.si[i * 4 + c] = e[0]; M.sw[i * 4 + c] = e[1] / T; c++; }
+          M.hair[i] = Y.hair(x, y, abs(z), M.N[i * 3 + 1], qi);
+        }
+        out.push(M);
+      }
+    });
+    Y.made = out; return out.map(paint);
   }
 
   // ---------------------------------------------------------------- off with the old one, on with this
   const enc = function (v) { return Math.pow(max(0, v), 1 / 2.2); }, dec = function (v) { return Math.pow(max(0, v), 2.2); };
   function rehead(geo, id, D, T, linear) {
-    const H = HEADS[id], pt0 = H && H.paint; if (!H || !D || !D.headP || !D.u || !T) return false;
+    const H = HEADS[id], pt0 = H && H.paint; if (!H || !D || !T) return false; const F = H.frame ? H.frame(D) : D.headP && D.u ? { hp: D.headP, u: D.u, L: 0 } : null; if (!F) return false;
     const THREE = W.THREE, at = geo.attributes, P = at.position.array, n = P.length / 3, SI = at.skinIndex.array, SW = at.skinWeight.array, I = geo.index.array, B = T.BN, mane = geo.userData.mane || [0, 0], Cl = at.color.array, cs = at.color.itemSize;
     const pa = new Int32Array(n); for (let i = 0; i < n; i++) pa[i] = i; const root = function (i) { while (pa[i] !== i) { pa[i] = pa[pa[i]]; i = pa[i]; } return i; };
     for (let t = 0; t < I.length; t += 3) { const a = root(I[t]); pa[root(I[t + 1])] = a; pa[root(I[t + 2])] = a; }
     const cnt = new Map(), mine = {}; mine[B.head] = mine[B.jaw] = mine[B.earL] = mine[B.earR] = 1;
     for (let i = 0; i < n; i++) { const r = root(i); let c = cnt.get(r); if (!c) cnt.set(r, c = [0, 0]); c[0]++; let w = 0; for (let k = 0; k < 4; k++) if (mine[SI[i * 4 + k]]) w += SW[i * 4 + k]; if (w > 0.6) c[1]++; }
-    const gone = new Uint8Array(n), hp = D.headP, u = D.u, v = { x: -u.y, y: u.x }; let L = 0, cr = [0, 0, 0], cn = 0, tints = [];
+    const gone = new Uint8Array(n), hp = F.hp, u = F.u, v = { x: -u.y, y: u.x }; let L = F.L, cr = [0, 0, 0], cn = 0, tints = [];
     for (let i = 0; i < n; i++) {
       const c = cnt.get(root(i)); if (c[1] < c[0] * 0.6 || (i >= mane[0] && i < mane[1])) continue; gone[i] = 1;
-      const x = P[i * 3] - hp.x, y = P[i * 3 + 1] - hp.y, a = x * u.x + y * u.y; if (SI[i * 4] === B.head) L = max(L, a);
+      const x = P[i * 3] - hp.x, y = P[i * 3 + 1] - hp.y, a = x * u.x + y * u.y; if (!F.L && SI[i * 4] === B.head) L = max(L, a);
     }
     if (!L) return false;
-    for (let i = 0; i < n; i++) { const x = P[i * 3] - hp.x, y = P[i * 3 + 1] - hp.y, a = (x * u.x + y * u.y) / L, b = (x * v.x + y * v.y) / L; const own = !gone[i] && !(i >= mane[0] && i < mane[1]) && (SI[i * 4] === B.chest || SI[i * 4] === B.pelvis || SI[i * 4] === B.neck) && at.normal.array[i * 3 + 1] > -0.1 && at.normal.array[i * 3 + 1] < 0.75 && P[i * 3 + 1] > D.headP.y * 0.62;
+    for (let i = 0; i < n; i++) { const x = P[i * 3] - hp.x, y = P[i * 3 + 1] - hp.y, a = (x * u.x + y * u.y) / L, b = (x * v.x + y * v.y) / L; const own = !gone[i] && !(i >= mane[0] && i < mane[1]) && (SI[i * 4] === B.chest || SI[i * 4] === B.spine || SI[i * 4] === B.pelvis || SI[i * 4] === B.neck) && at.normal.array[i * 3 + 1] > -0.1 && at.normal.array[i * 3 + 1] < 0.75 && P[i * 3 + 1] > hp.y * 0.62;
       if (own) { tints.push([Cl[i * cs], Cl[i * cs + 1], Cl[i * cs + 2]]); } }
     tints.sort(function (p, q) { return q[0] + q[1] - p[0] - p[1]; }); for (let i = (tints.length * 0.1) | 0; i < tints.length * 0.45; i++) { for (let k = 0; k < 3; k++) cr[k] += tints[i][k]; cn++; }
     if (!cn) { cr = [0.6, 0.5, 0.35]; cn = 1; } cr = cr.map(function (c) { return (linear ? enc(c / cn) : c / cn) * (pt0.dark || 1); });
+    const body = BODIES[id] ? theBody(geo, id, D, B, gone) : null; if (body) gone.fill(1);
     const hair0 = mane[1] ? theMane(geo, D, B, mane) : null; if (hair0) for (let i = mane[0]; i < mane[1]; i++) gone[i] = 1;
     // what is kept, then the new pieces
     const map = new Int32Array(n).fill(-1); let m = 0; for (let i = 0; i < n; i++) if (!gone[i]) map[i] = m++;
-    const parts = hair0 ? carve(id).concat([hair0]) : carve(id); let tot = m, nI = 0; for (let t = 0; t < I.length; t += 3) if (!gone[I[t]]) nI += 3; for (const q of parts) { tot += q.P.length / 3; nI += q.I.length; }
+    const parts = carve(id).concat(hair0 ? [hair0] : [], body || []); let tot = m, nI = 0; for (let t = 0; t < I.length; t += 3) if (!gone[I[t]]) nI += 3; for (const q of parts) { tot += q.P.length / 3; nI += q.I.length; }
     const A = {}; for (const k in at) { const s = at[k].itemSize, F = new at[k].array.constructor(tot * s); A[k] = F; for (let i = 0; i < n; i++) if (map[i] >= 0) for (let j = 0; j < s; j++) F[map[i] * s + j] = at[k].array[i * s + j]; }
     const J = new (tot > 65535 ? Uint32Array : Uint16Array)(nI), hair = new Float32Array(tot).fill(9); let o = 0; for (let t = 0; t < I.length; t += 3) if (!gone[I[t]]) { J[o++] = map[I[t]]; J[o++] = map[I[t + 1]]; J[o++] = map[I[t + 2]]; }
     const pt = H.paint, black = hx(0x070504); let b0 = m;
     const wide = at.skinWeight.normalized ? (at.skinWeight.array instanceof Uint8Array ? 255 : 65535) : 1;
     for (const q of parts) {
       const N = q.P.length / 3;
-      if (q.part === "mane") {
+      if (q.part === "mane" || q.part === "body") {
         for (let i = 0; i < N; i++) { const j = b0 + i; for (let k = 0; k < 3; k++) { A.position[j * 3 + k] = q.P[i * 3 + k]; A.normal[j * 3 + k] = q.N[i * 3 + k]; A.color[j * cs + k] = q.col[i * 3 + k]; } for (let k = 0; k < 4; k++) { A.skinIndex[j * 4 + k] = q.si[i * 4 + k]; A.skinWeight[j * 4 + k] = q.sw[i * 4 + k]; } }
-        for (let i = 0; i < q.I.length; i++) J[o++] = q.I[i] + b0; geo.userData.mane = [b0, b0 + N]; b0 += N; continue;
+        for (let i = 0; i < q.I.length; i++) J[o++] = q.I[i] + b0; if (q.part === "mane") geo.userData.mane = [b0, b0 + N]; else for (let i = 0; i < N; i++) hair[b0 + i] = q.hair[i]; b0 += N; continue;
       }
       const bn = B[q.bone];
       for (let i = 0; i < N; i++) {
@@ -275,9 +342,11 @@
       for (let i = 0; i < q.I.length; i++) J[o++] = q.I[i] + b0;
       b0 += N;
     }
+    // far off, the old light body will do
+    const lite = new THREE.BufferGeometry(); for (const k in at) lite.setAttribute(k, at[k]); lite.setIndex(geo.index); lite.boundingSphere = geo.boundingSphere; lite._shared = true; if (mane[1]) lite.userData.mane = mane; geo.userData.lite = lite;
     for (const k in A) geo.setAttribute(k, new THREE.BufferAttribute(A[k], at[k].itemSize, at[k].normalized));
     geo.setIndex(new THREE.BufferAttribute(J, 1)); geo.userData.hair = hair;
     return true;
   }
-  CBZ.sculpt = { skin: skin, field: field, E: E, C: C, dist: dist, HEADS: HEADS, rehead: rehead, carve: carve };
+  CBZ.sculpt = { BODIES: BODIES, skin: skin, field: field, E: E, C: C, dist: dist, HEADS: HEADS, rehead: rehead, carve: carve };
 })();
