@@ -555,7 +555,7 @@
          "nan" rather than letting it pass as resting.) */
       const sy = seaY(it.x, it.z);
       const surf = Number.isFinite(sy) ? Math.min(sy, gnd + depth) : gnd + depth;
-      const bob = Math.sin((CBZ.now || 0) * 0.005 + it.ph) * (c.upright ? 0.12 : 0.22);
+      const bob = Math.sin((CBZ.now || 0) * 0.005 + it.ph) * 0.1;
       it.obj.position.set(it.x, Math.max(gnd + 0.1, surf - c.sink + bob), it.z);
       if (c.upright) {
         // a hull rights itself and weathercocks into the current
@@ -568,11 +568,26 @@
           it.yaw += dy * Math.min(1, dt * 0.9);
         }
       } else {
-        // TUMBLING, not floating: the rate follows the water's speed
-        const tumble = Math.min(2.4, sp * 0.34) * c.spin * dt;
-        it.yaw += it.sy * tumble;
-        it.pitch += it.sx * tumble * 0.55;
-        it.roll += it.sz * tumble * 0.7;
+        /* IT FLOATS THE WAY IT FLOATS. Every piece used to turn over and over
+           at the water's speed, and a parked car stood on its nose two
+           seconds after the water had it. A car lies on the water to its
+           sills, engine down, goes deeper as it fills, swings round slowly;
+           one in eight is rolled over where it is fast. A trunk, a board, a
+           wall, a box lie flat and rock. */
+        it.wet = (it.wet || 0) + dt;
+        const T = (CBZ.now || 0) * 0.001, wob = Math.min(1, 0.22 + 0.13 * sp), car = it.kind === "car", ease = Math.min(1, dt * (car ? 0.9 : 1.5));
+        if (car && !it.flip && it.sz > 0.75 && sp > 4 && it.wet > 2) it.flip = it.sx > 0 ? 1 : -1;
+        const flat = (a) => Math.round(a / Math.PI) * Math.PI;
+        let tx = it.kind === "log" ? (it.sx >= 0 ? 1 : -1) * HALF_PI : car ? 0.08 + 0.16 * Math.abs(it.sx) * Math.min(1, it.wet * 0.25) : flat(it.pitch);
+        let tz = car ? (it.flip || 0) * Math.PI : it.kind === "log" ? 0 : flat(it.roll);
+        tx += wob * (0.13 * Math.sin(T * 1.7 + it.ph) + 0.07 * Math.sin(T * 3.1 + it.ph * 2.3)); tz += wob * (0.17 * Math.sin(T * 1.35 + it.ph * 1.7) + 0.06 * Math.sin(T * 2.7 + it.ph));
+        it.pitch += (tx - it.pitch) * ease; it.roll += (tz - it.roll) * ease;
+        it.yaw += it.sy * (0.10 + 0.09 * Math.min(7, sp)) * dt;
+        if (car) {
+          // (its origin is under its wheels: the body stays in the water whichever way up it is)
+          const low = Math.min(depth, c.sink + Math.min(0.6, it.wet * 0.03)), cy = 0.72;
+          it.obj.position.y = Math.max(gnd + 0.05, surf - low + bob * 0.4) + cy - cy * Math.cos(it.pitch) * Math.cos(it.roll);
+        }
       }
       it.obj.rotation.set(it.pitch, it.yaw, it.roll);
       sync(it);
@@ -681,12 +696,14 @@
           if (it.body) { if (it.hitCd > 0) it.hitCd -= dt; bodyStep(it, i); continue; }
           if (it.churn) {
             const F = env.front;
-            if (F && !(Number.isFinite(F.land) && F.land >= it.churn.rel)) {
+            if (F && !(Number.isFinite(F.land) && F.land >= it.churn.rel) && !(it.churn.posed && blockedAt && blockedAt(it.x + F.dx * 3, it.z + F.dz * 3))) {
               // RIDING THE TOE: pinned to the foot, surging, rolling hard
               churnPose(F, it.churn, _pose);
               it.x = _pose.x; it.z = _pose.z; it.churn.posed = true;
               const heave = Math.sin((CBZ.now || 0) * 0.007 + it.ph) * 0.35 * _pose.depthK;
-              it.obj.position.set(it.x, Math.max(groundY(it.x, it.z) + 0.2, _pose.y - c.sink * 0.6 + heave), it.z);
+              const gy = groundY(it.x, it.z), fw = flowAt ? flowAt(it.x, it.z, _fl) : null;
+              const top = fw && fw.depth > 0.05 ? Math.min(_pose.y, gy + fw.depth + 0.3) : _pose.y;
+              it.obj.position.set(it.x, Math.max(gy + 0.2, top - c.sink * 0.6 + heave), it.z);
               const roll = (1.2 + 1.6 * _pose.depthK) * c.spin * 0.45 * dt;
               it.yaw += it.sy * roll * 0.6; it.pitch += (0.6 + Math.abs(it.sx)) * roll; it.roll += it.sz * roll * 0.8;
               it.obj.rotation.set(it.pitch, it.yaw, it.roll);

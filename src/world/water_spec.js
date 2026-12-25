@@ -2291,7 +2291,7 @@
       "}",
     ].join("\n");
     const cut = kind === "city"
-      ? "  if (uSeaHasLandMask > 0.5 && field.r > cbzShoreCutAt(vSeaWorld.xz)) discard;"
+      ? "  if (uSeaHasLandMask > 0.5 && field.r > cbzShoreCutAt(vSeaWorld.xz)" + (opts.cutGuard ? " && " + opts.cutGuard : "") + ") discard;"
       : kind === "arena"
         ? "  if (uSeaHasLandMask > 0.5 && field.r > uShoreCut" + (opts.cutGuard ? " && " + opts.cutGuard : "") + ") discard;"
         : "  if (uClip.z > 0.0 && abs(vSeaWorld.x - uClip.x) < uClip.z && abs(vSeaWorld.z - uClip.y) < uClip.z) discard;";
@@ -2639,47 +2639,37 @@
     ].join("\n");
   };
 
-  /* THE RUN-UP FIELD, READ ON THE GPU. One RGBA8 texel per cell, nearest-
-     sampled and blended by hand (float textures cannot be linearly filtered
-     on every phone; four fetches always can): RG = the drawn surface (16
-     bit), B = sqrt(depth / 25), A = speed / 16. Returns (surface, depth,
-     speed, inside weight) and the surface slope through `grad`. The CPU
-     twin is world/tsunami_runup.js sample(). */
-  const RUN_ENC = CBZ.waterRunupEnc = { lo: -16, span: 64, depth: 25, speed: 16, dryLift: 0.6 };
+  /* THE RUN-UP FIELD, READ ON THE GPU: world/tsunami_sheet.js's picture of the
+     flow (surface, depth, current x and z; half floats, a square a texel).
+     Returns (surface, depth, speed, inside weight) and the surface's slope. */
   const RUN_GLSL = [
     "uniform sampler2D uRunTex;",
     "uniform vec4 uRunB;",
     "uniform float uRunOn;",
-    "vec4 cbzRunTexel(vec2 c) { return texture2D(uRunTex, (c + 0.5) / uRunB.w); }",
     "vec4 cbzRun(vec2 xz, out vec2 grad) {",
     "  grad = vec2(0.0);",
-    "  vec2 g = (xz - uRunB.xy) / uRunB.z * uRunB.w - 0.5;",
-    "  float e = min(min(g.x + 0.5, g.y + 0.5), min(uRunB.w - 0.5 - g.x, uRunB.w - 0.5 - g.y));",
-    "  float w = clamp(e / 1.5, 0.0, 1.0);",
+    "  vec2 uv = (xz - uRunB.xy) / uRunB.z, g = uv * uRunB.w;",
+    "  float w = clamp(min(min(g.x, g.y), min(uRunB.w - g.x, uRunB.w - g.y)) / 1.5, 0.0, 1.0);",
     "  if (w <= 0.0) return vec4(0.0);",
-    "  vec2 i0 = clamp(floor(g), vec2(0.0), vec2(uRunB.w - 2.0));",
-    "  vec2 f = clamp(g - i0, 0.0, 1.0);",
-    "  vec4 a = cbzRunTexel(i0), b = cbzRunTexel(i0 + vec2(1.0, 0.0));",
-    "  vec4 c = cbzRunTexel(i0 + vec2(0.0, 1.0)), d = cbzRunTexel(i0 + vec2(1.0, 1.0));",
-    "  vec4 ee = (floor(vec4(a.r, b.r, c.r, d.r) * 255.0 + 0.5) * 256.0 + floor(vec4(a.g, b.g, c.g, d.g) * 255.0 + 0.5)) * " + gnum(RUN_ENC.span / 65535) + " + " + gnum(RUN_ENC.lo) + ";",
-    "  vec4 dd = vec4(a.b, b.b, c.b, d.b); dd = dd * dd * " + gnum(RUN_ENC.depth) + ";",
-    "  vec4 sp = vec4(a.a, b.a, c.a, d.a) * " + gnum(RUN_ENC.speed) + ";",
-    "  vec4 wq = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);",
-    "  float cell = uRunB.z / uRunB.w;",
-    // the surface slope as a vector (+x, +z): the water runs down it
-    "  grad = vec2(mix(ee.y - ee.x, ee.w - ee.z, f.y), mix(ee.z - ee.x, ee.w - ee.y, f.x)) / cell;",
-    "  return vec4(dot(ee, wq), dot(dd, wq), dot(sp, wq), w);",
+    "  float c = 1.0 / uRunB.w; vec4 a = textureLod(uRunTex, uv, 0.0);",
+    "  grad = vec2(textureLod(uRunTex, uv + vec2(c, 0.0), 0.0).x - a.x, textureLod(uRunTex, uv + vec2(0.0, c), 0.0).x - a.x) * c * uRunB.w * uRunB.w / uRunB.z;",
+    "  return vec4(a.x, max(a.y, 0.0), length(a.zw), w);",
     "}",
   ].join("\n");
 
+  /* opts.kind "city": the same water for Gang City and Frontier (city/tsunami.js
+     puts it on the world's own sea sheet while the sea is ashore and takes it
+     off again): opts.uniforms is that sheet's live block, which keeps its own
+     driver, its shore mask, its lakes and its air; this adds what the flood
+     needs to it. One flood, every world. */
   CBZ.makeDisasterWaterMaterial = function (opts) {
     opts = opts || {};
-    const U = CBZ.waterCommonUniforms();
+    const CITY = opts.kind === "city";
+    const U = CITY && opts.uniforms ? opts.uniforms : CBZ.waterCommonUniforms();
     // the director's sea state (0.86 / 0.72 is calm); uSeaMul carries the ratio
     U.uDisasterAmp = { value: Number.isFinite(opts.amp) ? +opts.amp : ARENA_AMP0 };
     U.uDisasterChop = { value: Number.isFinite(opts.chop) ? +opts.chop : ARENA_CHOP0 };
-    U.uSeaMul.value.x = arenaMulS(U.uDisasterAmp.value);
-    U.uSeaMul.value.y = arenaMulW(U.uDisasterChop.value);
+    if (!CITY) { U.uSeaMul.value.x = arenaMulS(U.uDisasterAmp.value); U.uSeaMul.value.y = arenaMulW(U.uDisasterChop.value); }
     U.uSeaOpacity = { value: Number.isFinite(opts.opacity) ? +opts.opacity : 1.0 };
     U.uDisasterOpacity = U.uSeaOpacity;
     U.uDisasterFoam = { value: Number.isFinite(opts.foam) ? +opts.foam : 0.45 };
@@ -2710,7 +2700,6 @@
     U.uRunB = { value: new THREE.Vector4(0, 0, 1, 2) };   // x0, z0, size (m), cells per side
     U.uRunOn = { value: 0 };
     U.uRunRest = { value: -0.8 };
-    U.uRunOverlay = { value: 0 };
 
     const vDecl = [
       RUN_GLSL,
@@ -2729,7 +2718,8 @@
       "  float dwLat = dot(dwRel, vec2(-uDwFrontDir.y, uDwFrontDir.x));",
       "  float dwWob = sin(dwLat * 0.017) * 3.8 + sin(dwLat * 0.043 + 1.7) * 1.8;",
       "  float dwAk = uDwAhead > 0.001 ? smoothstep(-2.0, 10.0, dot(dwRel, uDwFrontDir) - uDwFrontS + dwWob) : 0.0;",
-      "  wWorld.y -= cbzFrontDrop(wWorld.xz) + dwAk * 3.0 * dwDisc * step(uDwDryDisc.w, 0.01);",
+      // (the city's sheet has already sunk by the front's drop: waterVertexBody)
+      CITY ? "" : "  wWorld.y -= cbzFrontDrop(wWorld.xz) + dwAk * 3.0 * dwDisc * step(uDwDryDisc.w, 0.01);",
       "  vec2 rG = vec2(0.0);",
       "  vec4 rS = uRunOn > 0.5 ? cbzRun(wXZ, rG) : vec4(0.0);",
       "  if (rS.w > 0.0) {",
@@ -2746,7 +2736,6 @@
       RUN_GLSL,
       "varying vec4 vRun;",
       "uniform float uRunRest;",
-      "uniform float uRunOverlay;",
       "uniform sampler2D uSiltTex;",
       "uniform vec4 uSiltB;",
       "uniform vec2 uDwFrontC;",
@@ -2884,90 +2873,27 @@
       "  if (uRunOn > 0.5 && vRun.w > 0.01) {",
       "    dwRun = cbzRun(vSeaWorld.xz, dwRunGv);",
       "    if (dwRun.w > 0.5 && dwRun.y < 0.006) discard;",
-      "    if (uRunOverlay > 0.5 && dwRun.w > 0.5 && " + RUN_LAND + ") discard;",
+      "    if (dwRun.w > 0.5 && " + RUN_LAND + ") discard;",
       "  }",
       "  float dwRunG = length(dwRunGv);",
     ].join("\n");
-    const fHeadOverlay = [
-      "  vec2 dwRunGv = vec2(0.0);",
-      "  vec4 dwRun = cbzRun(vSeaWorld.xz, dwRunGv);",
-      "  float dwRunG = length(dwRunGv);",
-      "  if (uRunOn < 0.5 || dwRun.w < 0.5 || dwRun.y < 0.006 || !" + RUN_LAND + ") discard;",
-    ].join("\n");
-    const build = function (overlay) {
-      return CBZ.waterSeaMaterial({
-        kind: "arena", uniforms: U, name: overlay ? "CBZ Run-up Water" : (opts.name || "CBZ Disaster Water"),
-        vertexDecl: vDecl, vertexTail: vTail, fragDecl: fDecl, fragInputs: fInputs,
-        fragHead: overlay ? fHeadOverlay : fHead, cutGuard: "dwRun.w < 0.5", worldXZ: overlay,
-        meshMinGLSL: overlay ? "uRunB.z / max(uRunB.w, 1.0)" : null,
-        transparent: opts.transparent === true,
-        depthWrite: opts.depthWrite == null ? (U.uSeaOpacity.value >= 0.999) : !!opts.depthWrite,
-      });
-    };
-    const mat = build(false);
+    const mat = CBZ.waterSeaMaterial({
+      kind: CITY ? "city" : "arena", uniforms: U, name: opts.name || "CBZ Disaster Water",
+      vertexDecl: vDecl, vertexTail: vTail, fragDecl: fDecl, fragInputs: fInputs, fragHead: fHead, cutGuard: "dwRun.w < 0.5",
+      transparent: opts.transparent === true,
+      depthWrite: opts.depthWrite == null ? (U.uSeaOpacity.value >= 0.999) : !!opts.depthWrite,
+    });
     mat.opacity = U.uSeaOpacity.value;
     mat.userData.waterMode = "shared-disaster-fresnel";
-    mat.userData.buildRunOverlayMaterial = function () { return build(true); };
     return mat;
   };
 
-  /* THE RUN-UP OVERLAY: one grid vertex per field cell centre, laid in world
-     XZ, displaced and shaded by the sea's own program (worldXZ), so the flood
-     on the land is drawn at the resolution it is solved at. Built lazily the
-     first time a field is attached, rebuilt only when the field's domain
-     changes, hidden whenever no field is attached. */
-  function runOverlaySync(target, mat, u, F) {
-    let ov = mat.userData.runOverlay;
-    if (!F || !(u.uRunOn.value > 0.5)) {
-      if (ov) ov.visible = false;
-      u.uRunOverlay.value = 0;
-      return;
-    }
-    const parent = target && target.isObject3D ? target.parent : null;
-    if (!ov) {
-      if (!parent || !mat.userData.buildRunOverlayMaterial) { u.uRunOverlay.value = 0; return; }
-      ov = new THREE.Mesh(new THREE.BufferGeometry(), mat.userData.buildRunOverlayMaterial());
-      ov.name = "tsunami-runup-overlay";
-      ov.frustumCulled = false;
-      ov.renderOrder = target.renderOrder;
-      ov.userData.waterSurface = true;
-      ov.userData.noCoat = true;
-      ov.userData.terrain = true;        // batch.js / farcull.js keep their hands off
-      ov.userData.key = "";
-      mat.userData.runOverlay = ov;
-    }
-    if (parent && ov.parent !== parent) parent.add(ov);
-    const key = F.x0 + "|" + F.z0 + "|" + F.size + "|" + F.n;
-    if (ov.userData.key !== key) {
-      const n = F.n | 0, cell = F.size / n;
-      const pos = new Float32Array(n * n * 3), nor = new Float32Array(n * n * 3);
-      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-        const k = (j * n + i) * 3;
-        pos[k] = F.x0 + (i + 0.5) * cell; pos[k + 2] = F.z0 + (j + 0.5) * cell;
-        nor[k + 1] = 1;
-      }
-      const idx = new (n * n > 65535 ? Uint32Array : Uint16Array)((n - 1) * (n - 1) * 6);
-      let o = 0;
-      for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
-        const a = j * n + i, b = a + 1, c = a + n, d = c + 1;
-        idx[o++] = a; idx[o++] = c; idx[o++] = b; idx[o++] = b; idx[o++] = c; idx[o++] = d;
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-      g.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
-      g.setIndex(new THREE.BufferAttribute(idx, 1));
-      ov.geometry.dispose();
-      ov.geometry = g;
-      ov.userData.key = key;
-    }
-    // the sheet's blend state, whatever the event has done to it
-    const om = ov.material;
-    if (om.transparent !== mat.transparent) { om.transparent = mat.transparent; om.needsUpdate = true; }
-    om.depthWrite = mat.depthWrite; om.opacity = mat.opacity;
-    // the grid IS world XZ (the arena root sits at the origin, as the disc assumes)
-    ov.position.set(0, 0, 0);
-    ov.visible = true;
-    u.uRunOverlay.value = 1;
+  // the flow's picture into a sheet's uniforms, and the flood's own surface over it (world/tsunami_sheet.js)
+  function runDrive(target, u) {
+    const S = CBZ.tsuSheet, T = S ? S.field() : null;
+    if (T) { u.uRunTex.value = T.a; u.uRunB.value.set(T.F.x0, T.F.z0, T.F.size, T.F.n); u.uRunRest.value = T.F.restY; u.uRunOn.value = 1; }
+    else u.uRunOn.value = 0;
+    if (S) S.sync(target && target.isObject3D ? target.parent : null);
   }
 
   // Hand an arena sea its baked field (CBZ.waterBakeField handle).
@@ -3007,7 +2933,27 @@
     return true;
   };
 
+  /* THE RUN-UP AND THE MUD ON A SHEET THAT HAS ITS OWN DRIVER (the city's):
+     the field's texture, the land's own grid, the silt, the event's front.
+     Once a frame after the sheet's own uniforms. */
+  CBZ.waterDriveRunup = function (target, state) {
+    const mat = target && target.material, u = mat && mat.userData && mat.userData.waterUniforms;
+    if (!u || !u.uRunOn) return false;
+    runDrive(target, u);
+    siltDrive(u); frontDrive(u, state || {});
+    if (Number.isFinite((state || {}).sediment)) u.uDwSed.value = Math.max(0, Math.min(1, +state.sediment));
+    return true;
+  };
   const _siltB = {};
+  function siltDrive(u) {
+    if (!u.uSiltB) return;
+    const SL = CBZ.tsuSilt, stx = SL && SL.live ? SL.texture() : null;
+    if (stx) {
+      const b = SL.bounds(_siltB);
+      u.uSiltTex.value = stx;
+      u.uSiltB.value.set(b.x0, b.z0, b.size, 1);
+    } else u.uSiltB.value.w = 0;
+  }
   CBZ.waterDriveDisasterSurface = function (target, state) {
     const mat = target && target.material ? target.material : target;
     const u = mat && mat.userData && mat.userData.waterUniforms;
@@ -3020,17 +2966,7 @@
     const fld = mat.userData && mat.userData.waterField;
     if (fld && !fld.done) fld.step(2.5);
     state = state || {};
-    if (u.uRunOn) {
-      const F = CBZ.tsuRunup && CBZ.tsuRunup.current ? CBZ.tsuRunup.current() : null;
-      const tx = F ? F.texture() : null;
-      if (tx) {
-        u.uRunTex.value = tx;
-        u.uRunB.value.set(F.x0, F.z0, F.size, F.n);
-        u.uRunRest.value = F.restY;
-        u.uRunOn.value = 1;
-      } else u.uRunOn.value = 0;
-      if (u.uRunOverlay) runOverlaySync(target, mat, u, tx ? F : null);
-    }
+    if (u.uRunOn) runDrive(target, u);
     // the director's sea state, as multipliers on the live spectrum
     if (Number.isFinite(state.amp)) u.uDisasterAmp.value = +state.amp;
     if (Number.isFinite(state.chop)) u.uDisasterChop.value = +state.chop;
@@ -3053,18 +2989,13 @@
         if (mat.depthWrite !== solid) mat.depthWrite = solid;
       }
     }
-    // the silt field: where the water is brown (world/tsunami_silt.js)
-    if (u.uSiltB) {
-      const SL = CBZ.tsuSilt;
-      const stx = SL && SL.live ? SL.texture() : null;
-      if (stx) {
-        const b = SL.bounds(_siltB);
-        u.uSiltTex.value = stx;
-        u.uSiltB.value.set(b.x0, b.z0, b.size, 1);
-      } else u.uSiltB.value.w = 0;
-    }
+    siltDrive(u);                       // where the water is brown (world/tsunami_silt.js)
     // ---- the turbid-front block. Absent from `state` = untouched, so an
     //      existing caller keeps its clean water without knowing this exists.
+    frontDrive(u, state);
+    return true;
+  };
+  function frontDrive(u, state) {
     if (u.uDwFrontC) {
       if (state.frontC) u.uDwFrontC.value.set(+state.frontC[0] || 0, +state.frontC[1] || 0);
       if (state.frontDir) {
@@ -3097,8 +3028,7 @@
       if (Number.isFinite(state.frontRun)) u.uDwFrontRun.value = Math.max(1, +state.frontRun);
       if (state.mud != null) u.uDwMud.value.set(state.mud);
     }
-    return true;
-  };
+  }
 
   /* ============================================================
      THE BORE FACE: ONE BREAKING BORE, SHARED BY BOTH TSUNAMIS.
@@ -3994,8 +3924,10 @@
   const _runS = {};
   function runupField() { return CBZ.tsuRunup && CBZ.tsuRunup.current ? CBZ.tsuRunup.current() : null; }
   function runupMean() {
-    return CBZ.survSeaMeanY ? CBZ.survSeaMeanY() : seaY();
+    const g = CBZ.game;
+    return CBZ.survSeaMeanY && g && CBZ.islandModeOn && CBZ.islandModeOn(g.mode) ? CBZ.survSeaMeanY() : seaY();
   }
+  CBZ.waterFieldMeanY = runupMean;                    // the sea's mean level the field hangs from, in whichever world is live
   CBZ.waterFrontDropAt = function (x, z) {
     const base = frontFormulaDrop(x, z);
     const F = runupField();

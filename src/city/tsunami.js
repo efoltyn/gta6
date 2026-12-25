@@ -1,986 +1,557 @@
 /* ============================================================
-   city/tsunami.js — THE SEA COMES ASHORE, IN THE REAL WORLD.
+   city/tsunami.js: THE SEA COMES ASHORE, in Gang City and in Frontier.
 
-   A tsunami already existed in this game and you could never see it: it lived
-   in systems/disasters.js, bound to the survival mode's own arena, drawn as
-   its own rising mesh over its own island. The main world — the one with the
-   beach, the marina, the harbour, the boats, the sharks — had no such thing,
-   and could not have had one, because a flood built as a separate rising mesh
-   has to be individually taught to every system that cares about water. That
-   is why it stayed in the arena.
+   ONE WATER FOR EVERY WORLD (2026-12-24). The city's tsunami was a level that
+   rose and fell with a ruled line walking inland and a thirty-metre curl of
+   its own in front of it. The island had long had the real thing: a shallow-
+   water flow over its ground, round its houses and back. That is now this one
+   too, and nothing here draws or floods anything by itself:
 
-   THIS ONE AUTHORS NO WATER AT ALL.
-   ---------------------------------
-   The whole event is ONE NUMBER: CBZ.waterSurgeSet(metres), the sea-level
-   offset in world/water_spec.js. Everything else in the game is already
-   downstream of sea level:
+     world/tsunami_runup.js       the water on the land: runs up streets, piles
+                                  before walls, fills hollows, runs back
+     world/water_spec.js          the sea's sheet, which shows that flow while
+                                  the sea is ashore (makeDisasterWaterMaterial,
+                                  kind "city", worn by CBZ.citySea)
+     world/tsunami_sheet.js       the flood as one sees it
+     world/tsunami_spray.js       what it throws up against a wall
+     world/tsunami_silt.js        where the water is brown
+     world/tsunami_debris.js      what it carries
+     world/tsunami_scene.js       the bared sea bed, the mud that stays
 
-     • the ocean shader displaces from it, and its shoreline cut walks inland
-       with it, so the rendered waterline moves;
-     • city/waterfield.js's water mask moves with it, so "is there water here"
-       becomes true for streets that were dry — which is what makes it real to
-       swimming, drowning, buoyancy, the gore medium and the underwater view;
-     • every boat and floating body reads that same surface, so the marina
-       lifts on its lines and a drifting corpse rides in over the seawall;
-     • the sharks read it too, and their reach is a water test, so deep water
-       coming inland means what deep water coming inland means.
+   This file is the SEA: how high it stands at the coast at each second, and
+   how the city (cars, people, palms, light houses) meets the flow.
 
-   None of those files were told a tsunami exists. That is the entire design.
+   THE CLOCK is the real one's, about ten times faster, in its proportions
+   (refs: film/refs/tsunami.md). The sea goes out without a sound (20 s), lies
+   there (5 s), a line stands on the horizon and comes in, slower the shallower
+   it gets (about 25 s), breaks over the shore and goes on RISING behind its
+   front for most of a minute, stands as a brown lake, and goes out as hard as
+   it came. Ashore nothing is on a clock: the water goes as fast as its own
+   depth and the ground let it, 3 to 9 m/s.
 
-   THE SHAPE OF THE EVENT — and why the drawdown matters most
-   ---------------------------------------------------------
-   WARN: the sea pulls OUT. A negative surge, held long enough to be noticed,
-   and it is the only warning you get. It is also the real one — the receding
-   ocean is the signal that has actually saved lives — and it beats a siren
-   because it is information you have to KNOW how to read rather than a label
-   telling you what to feel. Boats settle onto the mud, the reef shows.
+   SIZE. A magnitude is rolled per event off the run's seed: from 0.6 m over
+   the promenade to 12 m; opts.peak (m), opts.mag (0..1), opts.waves pin it.
 
-   SURGE: the sea comes back, fast and much further. HOLD: it stands over the
-   waterfront. DRAIN: it goes out slowly, over most of a minute, and what it
-   drags with it is the part people remember.
-
-   The event is deliberately RARE and always announced by the water rather than
-   by the HUD, and it never fires unattended: no player anywhere near the coast
-   means no tsunami, because a disaster nobody witnesses is a save-file event,
-   not a scene.
-
-   THE SCARY WATER (2026-08-03) — owner's references: Miyako 2011 at landfall
-   (a churning GRAY-BLACK debris soup boiling over the seawall, cars and logs
-   tumbling INSIDE it as battering rams, nothing clean or blue about it) and
-   the open-sea face (a towering curl with a spray-torn crest). Three things
-   were added, and all three are SHARED with the island tsunami in
-   systems/disasters.js, because a tsunami that looks different in two modes
-   is two tsunamis:
-     • the FACE — one curling bore, world/water_spec.js's CBZ.tsuFaceBuild,
-       turbid and boiling at landfall, a tall blue-green curl in deep water;
-     • the DEBRIS — CBZ.tsuDebrisField, below. Real parked cars and real
-       buildings, entrained at the front, tumbling, striking people through
-       each mode's own kill bus, stranded where the drain leaves them;
-     • the UNDERTOW — the drain pulls seaward harder than anyone can swim,
-       and being taken past the shoreline with the breath meter running is a
-       death with its own name.
-
-   THE SLOW STAND AND THE CRASH (2026-08-15) — owner's second reference: the
-   towering frame is the wave at its PEAK HEIGHT, and the instinct that goes
-   with it is physics: c = √(g·d), so a tsunami is fastest in deep water and
-   trades that speed for height as it shoals. It arrives at its tallest,
-   steepest and SLOWEST in the last metres before the break — it visibly
-   STANDS over the waterfront — and then the lip comes down all at once and
-   the released bore charges the streets. TSU_SHOAL_V2, below, is that arc.
-
-   THE SIZE (2026-08-29) — owner: "all the natural disasters are cookie cutter
-   size." Every occurrence now rolls a MAGNITUDE off the run seed
-   (CBZ.seedStream("tsunami"), no new flag): run-up from ~0.6 m (a promenade
-   flood you can wade out of) to ~12 m (only height saves you), and the roll
-   moves the drawdown, the inland reach, the wave COUNT (big ones arrive as a
-   train of 2-3, the biggest usually not first, with a violent between-wave
-   ebb), the durations, the face and the undertow together. opts.peak/mag on
-   CBZ.cityTsunami() pin a size for probes and storyboards.
-
-   Flags: TSUNAMI (whole file) · TSUNAMI_AUTO (does it ever fire on its own) ·
-   TSUNAMI_PEAK (metres at the crest — now only the explicit-override default,
-   a rolled magnitude replaces it per occurrence) · TSUNAMI_PERIOD (mean
-   seconds between) · TSU_FACE_V2 · TSU_DEBRIS · TSU_UNDERTOW · TSU_SHOAL_V2 ·
-   TSU_PACE_V2 (each a one-line revert, and each read by BOTH tsunamis).
+     CBZ.cityTsunami(opts)     start one (false: one is running)
+     CBZ.cityTsunamiState()    phase, level, front, field, debris
+     CBZ.cityTsunamiStop()     the sea is back at once
+     CBZ.tsunamiAudit()
+   Flags: TSUNAMI, TSUNAMI_AUTO, TSUNAMI_PERIOD (s between), TSUNAMI_PEAK,
+   TSUNAMI_DRAW (numbers for every event when set off their default), and those
+   the island's director reads too (declared here): TSU_DEBRIS, TSU_UNDERTOW,
+   TSU_FACE_V2, TSU_SHOAL_V2, TSU_PACE_V2.
 ============================================================ */
 (function () {
   "use strict";
   const CBZ = window.CBZ;
   if (!CBZ) return;
-  const THREE = window.THREE;
-  CBZ.CONFIG = CBZ.CONFIG || {};
+  const THREE = window.THREE, CFG = (CBZ.CONFIG = CBZ.CONFIG || {});
+  const flag = (k, v) => { if (CFG[k] == null) CFG[k] = v; };
+  flag("TSUNAMI", true); flag("TSUNAMI_AUTO", true); flag("TSUNAMI_PEAK", 5.4); flag("TSUNAMI_DRAW", -2.6); flag("TSUNAMI_PERIOD", 2400);
+  flag("TSU_FACE_V2", true); flag("TSU_DEBRIS", true); flag("TSU_UNDERTOW", true); flag("TSU_SHOAL_V2", true); flag("TSU_PACE_V2", true);
 
-  if (CBZ.CONFIG.TSUNAMI == null) CBZ.CONFIG.TSUNAMI = true;
-  // ON, because a disaster nothing can trigger is exactly the stat fiction
-  // CLAUDE.md bans — a complete event behind a door that never opens. It is
-  // made safe to leave on by being RARE (TSUNAMI_PERIOD), by never firing
-  // unless the player is actually on the coast to see it, and above all by
-  // announcing itself with nine seconds of drawdown before the water turns
-  // round (nineteen before TSU_PACE_V2, which was a warning long enough to
-  // get bored inside). You are not ambushed; you are warned, in the only language the
-  // sea has. ?cfg_TSUNAMI_AUTO=0 leaves CBZ.cityTsunami() as the only trigger.
-  if (CBZ.CONFIG.TSUNAMI_AUTO == null) CBZ.CONFIG.TSUNAMI_AUTO = true;
-  if (CBZ.CONFIG.TSUNAMI_PEAK == null) CBZ.CONFIG.TSUNAMI_PEAK = 5.4;      // metres above mean
-  if (CBZ.CONFIG.TSUNAMI_DRAW == null) CBZ.CONFIG.TSUNAMI_DRAW = -2.6;     // metres of drawdown
-  if (CBZ.CONFIG.TSUNAMI_PERIOD == null) CBZ.CONFIG.TSUNAMI_PERIOD = 2400; // s between auto events
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  const on = () => CFG.TSUNAMI !== false && !!CBZ.waterSurgeSet && !!CBZ.tsuRunup;
+  const root = () => (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
+  const restSea = () => (CBZ.SEA_Y != null ? CBZ.SEA_Y : -0.48);
+  const PHONE = CBZ.deviceClass === "phone" || !!CBZ.isMobileDevice;
 
-  /* ---- THE THREE FLAGS OF THE SCARY-WATER WAVE ---------------------------
-     Declared HERE, in the tsunami's own file, and consumed by BOTH tsunamis
-     (this one and systems/disasters.js's DEFS.flood) through a null-check —
-     because there is one tsunami design and two places it happens, and a flag
-     that means one thing on the island and another in the city is not a flag.
+  let _roll = null;
+  const roll = () => (_roll || (_roll = CBZ.seedStream ? CBZ.seedStream("tsunami") : Math.random))();
 
-     TSU_FACE_V2  the shared curling bore face (CBZ.tsuFaceBuild in
-                  world/water_spec.js): turbid gray-black at landfall, a
-                  towering blue-green curl in deep water. false = the old
-                  per-mode face (the island keeps its legacy ribbon; the city
-                  goes back to having no face at all).
-     TSU_DEBRIS   entrainment. Real world objects — parked cars, trees, the
-                  fragments of buildings the water has already taken — picked
-                  up at the front, tumbling INSIDE the flow, striking people as
-                  battering rams, stranded where the drain leaves them.
-     TSU_UNDERTOW the drain's seaward current, strong enough that swimming
-                  against it away from cover does not work.
-     TSU_SHOAL_V2 the shoaling arc: the front DECELERATES as the water under
-                  it shallows (c = √(g·d)), stands at its full towering height
-                  for a held beat at the shoreline — the slowest moment of the
-                  whole event — then CRASHES, and the broken bore is released
-                  into the streets. false = the old constant-speed walk. */
-  if (CBZ.CONFIG.TSU_FACE_V2 == null) CBZ.CONFIG.TSU_FACE_V2 = true;
-  if (CBZ.CONFIG.TSU_DEBRIS == null) CBZ.CONFIG.TSU_DEBRIS = true;
-  if (CBZ.CONFIG.TSU_UNDERTOW == null) CBZ.CONFIG.TSU_UNDERTOW = true;
-  if (CBZ.CONFIG.TSU_SHOAL_V2 == null) CBZ.CONFIG.TSU_SHOAL_V2 = true;
-  /* TSU_PACE_V2 — THE EVENT AT NORMAL SPEED. Owner, 2026-08-18: "the tsunami
-     is too slow right now... just make it normal." It was, and the shoaling
-     work is not what did it: the ARC was right and the CLOCK was wrong. The
-     city event ran a 77-second script — nineteen seconds of drawdown and lull
-     before the water even turned round, then thirty-four seconds of drain —
-     and the island event ran thirty-six, most of it waiting. Both are now cut
-     to roughly half, and the two places the front itself crawled (the stand,
-     and the deceleration floor going into it) are shortened to a beat rather
-     than a wait. Every shape is unchanged: the drawdown still reads, the wall
-     still stands before it breaks, the bore still spends itself crossing the
-     town. It just no longer takes a minute and a quarter to do it.
-     ?cfg_TSU_PACE_V2=0 restores the old clock exactly — read by BOTH
-     tsunamis, and it is the honest A/B for tools/before-after.mjs. */
-  if (CBZ.CONFIG.TSU_PACE_V2 == null) CBZ.CONFIG.TSU_PACE_V2 = true;
-
-  function on() { return CBZ.CONFIG.TSUNAMI !== false && !!CBZ.waterSurgeSet; }
-
-  /* THE DEBRIS FIELD (CBZ.tsuDebrisField) lives in world/tsunami_debris.js
-     now: it is shared by both tsunamis, and disaster.html (the island's own
-     page) never loaded this city file, so the island there fell back to the
-     legacy planks. */
-
-  // ---- the arc ------------------------------------------------------------
-  /* THE ARC IS BUILT PER EVENT NOW, because the event has a SIZE.
-
-     Owner: "all the natural disasters are cookie cutter size — there's no BIG
-     tsunami or a small one, they're all one size." They were: TSUNAMI_PEAK was
-     a constant, so every tsunami this game ever ran was the same 5.4 m wave
-     with the same five beats. And it was ONE wave, which no real tsunami is —
-     they arrive as a TRAIN, the drawdown between waves is as violent as the
-     flood, and it is often the second or third that is the big one.
-
-     So each occurrence now rolls a MAGNITUDE off the run seed (CBZ.seedStream
-     — the house idiom, NOT a new cfg flag; git is the undo) and builds its own
-     schedule of segments from it. A small one is a half-metre surge that
-     floods the promenade and is frightening but survivable on foot; a big one
-     is a 10 m+ inundation, two or three waves deep, that reaches hundreds of
-     metres inland and is only survivable by height. Magnitude moves the
-     run-up, the drawdown, the inland reach, the front speed, the number of
-     waves, the durations, the undertow and the face — never just a tint.
-
-     Segments carry their own FROM and TO level, so the whole level curve is
-     one walk: draw → lull → [surge → hold → ebb]×waves → drain. The `ebb` is
-     the between-wave drawdown: the sea pulls back out BELOW mean level — the
-     false all-clear that kills people who come down too early — and then the
-     next wave of the train comes in over it.
-
-     TSU_PACE_V2=0 still means what it always meant: the same arc at the old
-     half speed, and it is still the honest A/B for tools/before-after.mjs. */
-  const FAST = function () { return CBZ.CONFIG.TSU_PACE_V2 !== false; };
-
-  /* THE ROLL. Skewed toward the survivable end (u², so the median event is a
-     ~3.5 m wave and the monster is rare), seeded per run so a probe and a
-     storyboard can reproduce a size, and overridable per call (opts.mag 0..1,
-     or opts.peak in metres) so nothing that already scripted the event moved. */
-  let _magRng = null;
-  function magRoll() {
-    if (!_magRng) _magRng = CBZ.seedStream ? CBZ.seedStream("tsunami") : Math.random;
-    return _magRng();
+  // ---- THE GROUND THE WATER RUNS OVER -----------------------------------------
+  /* The land without what bridges it (a highway deck is no river bed), the
+     beach as it is drawn, the shelf as the swimmer finds it. */
+  function groundAt(x, z) {
+    let h = 0;
+    const L = CBZ._cityGroundHeightProviders || [];
+    for (let i = 0; i < L.length; i++) {
+      const r = L[i];
+      if (r.meta && /deck|bridge|ramp|highway/i.test(r.meta.name || "")) continue;
+      const v = +r.fn(x, z) || 0;
+      if (v > h) h = v;
+    }
+    return h;
+  }
+  function bedAt(x, z) {
+    const by = CBZ.cityBeachBedY ? CBZ.cityBeachBedY(x, z) : null;
+    const W = CBZ.waterField, s = W && W.shoreAt ? W.shoreAt(x, z) : 1;
+    if (s >= 0) { const g = groundAt(x, z); return by != null && isFinite(by) && by < g ? by : g; }
+    if (by != null && isFinite(by)) return Math.min(by, restSea());
+    return restSea() - (CBZ.citySeaBedDepthAt ? CBZ.citySeaBedDepthAt(x, z) : Math.min(1.1 * -s, 1.1 - s * 0.075));
+  }
+  function blocksNear(cx, cz, half) {
+    const A = CBZ.city && CBZ.city.arena, out = [];
+    for (const lot of (A && A.lots) || []) {
+      const b = lot && lot.building;
+      if (!b || !(b.w > 0) || !(b.d > 0) || Math.abs(b.ox - cx) > half + 30 || Math.abs(b.oz - cz) > half + 30) continue;
+      out.push({ x: b.ox, z: b.oz, w: b.w, d: b.d, yaw: b.yaw || 0, h: b.h, fallen: !!lot.demolished, ref: lot });
+    }
+    return out;
   }
 
-  function buildArc(peak, draw, rel) {
-    const k = FAST() ? 1 : 2.1;                    // PACE_V2 off = the old clock
-    const seg = [];
-    // a bigger drawdown takes longer to empty the bay — and is a longer warning
-    seg.push({ n: "draw", d: (4.5 + Math.min(9, peak) * 0.5) * k, a: 0, b: draw, w: 0 });
-    seg.push({ n: "lull", d: (1.2 + peak * 0.07) * k, a: draw, b: draw, w: 0 });
-    let cur = draw;
-    for (let i = 0; i < rel.length; i++) {
-      const p = peak * rel[i];
-      seg.push({ n: "surge", d: (3.6 + p * 0.5) * k, a: cur, b: p, w: i + 1 });
-      seg.push({ n: "hold", d: (2.2 + p * 0.55) * k, a: p, b: p * 0.9, w: i + 1 });
-      if (i < rel.length - 1) {
-        // the false all-clear: the sea goes back OUT, below mean, fast
-        const ebbTo = Math.max(draw * 0.6, -2.2);
-        seg.push({ n: "ebb", d: (3.5 + p * 0.4) * k, a: p * 0.9, b: ebbTo, w: i + 1 });
-        cur = ebbTo;
+  /* WHERE IT COMES IN: the shore nearest to him and the way the land lies
+     there, taken over a hundred metres of coast and not off one point of it. */
+  function landfall(px, pz) {
+    const W = CBZ.waterField;
+    if (!W || !W.shoreAt) return null;
+    let x = px, z = pz, best = null;
+    for (let r = 0; r <= 900 && !best; r += 12) for (let k = 0; k < (r ? 32 : 1); k++) {
+      const a = k / 32 * 6.2832, qx = px + Math.sin(a) * r, qz = pz + Math.cos(a) * r;
+      if ((W.shoreAt(qx, qz) < 0) !== (W.shoreAt(px, pz) < 0)) { best = { x: qx, z: qz }; break; }
+    }
+    if (!best) return null;
+    x = best.x; z = best.z;
+    let gx = 0, gz = 0;
+    for (let k = 0; k < 32; k++) { const a = k / 32 * 6.2832, s = Math.sin(a), c = Math.cos(a), v = clamp(W.shoreAt(x + s * 60, z + c * 60), -60, 60) + clamp(W.shoreAt(x + s * 120, z + c * 120), -90, 90); gx += s * v; gz += c * v; }
+    const l = Math.hypot(gx, gz);
+    if (l < 1e-3) return null;
+    const open = (d) => W.shoreAt(x - gx / l * d, z - gz / l * d);
+    if (open(80) < -8 && open(160) < -8 && open(240) < -8) return { x, z, dx: gx / l, dz: gz / l, ax: gx / l, az: gz / l };
+    return upriver(W, x - gx / l * 6, z - gz / l * 6, gx / l, gz / l);
+  }
+  /* A RIVER, A HARBOUR, A CANAL: no sea before him, but the way to it is water.
+     It comes up that way as a bore between the banks and over both of them.
+     The way is looked for over the water in squares of forty metres. */
+  function upriver(W, x0, z0, ax, az) {
+    const Q = 40, R = 90, N = 2 * R + 1, seen = new Int32Array(N * N).fill(-1), at = (i, j) => (j + R) * N + i + R; let q = [], found = -1;
+    // (the first square: water within two of them of the bank)
+    for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (W.shoreAt(x0 + i * Q, z0 + j * Q) < -3) { q.push(at(i, j)); seen[at(i, j)] = at(i, j); }
+    if (!q.length) return null;
+    for (let step = 0; step < 220 && q.length && found < 0; step++) {
+      const next = [];
+      for (const k of q) {
+        const i = k % N - R, j = ((k / N) | 0) - R;
+        if (W.shoreAt(x0 + i * Q, z0 + j * Q) < -190) { found = k; break; }
+        for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const u = i + a, v = j + b; if (Math.abs(u) > R || Math.abs(v) > R || seen[at(u, v)] !== -1) continue; if (W.shoreAt(x0 + u * Q, z0 + v * Q) > -3) { seen[at(u, v)] = -2; continue; } seen[at(u, v)] = k; next.push(at(u, v)); }
       }
+      q = next;
     }
-    seg.push({ n: "drain", d: (7 + peak * 0.8) * k, a: peak * rel[rel.length - 1] * 0.9, b: 0, w: rel.length });
-    return seg;
-  }
-  function arcTotal(e) { let a = 0; for (let i = 0; i < e.segs.length; i++) a += e.segs[i].d; return a; }
-  function arcSeg(e, t) {
-    let acc = 0;
-    for (let i = 0; i < e.segs.length; i++) {
-      const g = e.segs[i];
-      if (t < acc + g.d) return { g: g, u: (t - acc) / g.d };
-      acc += g.d;
-    }
-    return null;
-  }
-  function arcLevel(e, t) {
-    const s = arcSeg(e, t);
-    if (!s) return 0;
-    const g = s.g, u = s.u;
-    switch (g.n) {
-      // The drawdown is FAST going out — a receding tsunami empties a bay
-      // in well under a minute, and the speed of it is the tell.
-      case "draw":  return g.a + (g.b - g.a) * ease(Math.min(1, u * 1.9));
-      case "lull":  return g.b;
-      // Coming back is faster still, and it overshoots straight past mean
-      // sea level without pausing there. That non-stop is the wall.
-      case "surge": return g.a + (g.b - g.a) * ease(u);
-      case "hold":  return g.a + (g.b - g.a) * u;       // sags as it spreads
-      case "ebb":   return g.a + (g.b - g.a) * ease(Math.min(1, u * 1.5));
-      case "drain": return g.a * (1 - ease(u));
-    }
-    return 0;
+    if (found < 0) return null;
+    const way = []; for (let k = found; ; k = seen[k]) { way.push(k); if (seen[k] === k) break; }
+    way.reverse();                                      // from him to the sea
+    const p = (k) => ({ x: x0 + (k % N - R) * Q, z: z0 + (((k / N) | 0) - R) * Q }), a = p(way[0]), b = p(way[Math.min(way.length - 1, 7)]), l = Math.hypot(a.x - b.x, a.z - b.z) || 1;
+    return { x: a.x, z: a.z, dx: (a.x - b.x) / l, dz: (a.z - b.z) / l, ax, az, river: true };
   }
 
-  let ev = null;          // { t, phase, peak, draw, mag, segs, ... }
-  // Seeded to a FULL period, not 0. Starting at zero means the very first tick
-  // of the very first session finds the timer already expired and fires a
-  // tsunami in your first second of play — which is not "rare", it is "always".
-  let autoCD = CBZ.CONFIG.TSUNAMI_PERIOD;
-  let noted = "";
-  let _rising = false;    // is the water still coming in (set at 9.2, read at 10.6)
-  let panicCD = 0;
-
-  function ease(u) { return u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2; }
-
-  /* ---- WHO IS ON THE COAST ----------------------------------------------
-     Both the trigger gate and the panic radius. `shoreAt` is not public, so
-     this asks the question the public API can answer: how far is the player
-     from water that already exists. */
-  function nearCoast(x, z, r) {
-    if (!CBZ.cityWaterAt) return false;
-    const step = Math.max(8, r / 8);
-    for (let a = 0; a < Math.PI * 2; a += Math.PI / 6) {
-      const dx = Math.sin(a), dz = Math.cos(a);
-      for (let d = 0; d <= r; d += step) if (CBZ.cityWaterAt(x + dx * d, z + dz * d)) return true;
-    }
-    return false;
+  // ---- THE SEA AT THE COAST, second by second ------------------------------------
+  /* One wave: the rise that comes with the front, then the long rise behind it
+     (a tsunami is not over when its front has passed, it has begun), the stand,
+     the fall past the old level, and back. Metres over the sea's rest. */
+  function buildArc(peak, draw, rel) {
+    const S = [], add = (n, d, a, b, w) => S.push({ n, d, a, b, w });
+    add("draw", 14 + Math.min(8, peak), 0, draw, 0);
+    add("lull", 5, draw, draw, 0);
+    let from = draw;
+    rel.forEach((k, i) => {
+      const p = peak * k, w = i + 1;
+      add("approach", 1, from, from, w);                 // (as long as the front takes: runFront below)
+      add("surge", 30 + p * 2.2, p * 0.58, p, w);
+      add("hold", 12 + p * 0.8, p, p * 0.93, w);
+      const last = i === rel.length - 1, to = last ? -Math.min(1.6, peak * 0.2) : -Math.min(2.2, peak * 0.3);
+      add(last ? "drain" : "ebb", 16 + p * 1.4, p * 0.93, to, w);
+      add("trough", last ? 16 : 5, to, last ? to * 0.4 : to, w);
+      from = to;
+    });
+    add("calm", 24, from * 0.4, 0, rel.length);
+    return S;
+  }
+  /* THE FRONT AT SEA. As fast as the water under it is deep (root of g times
+     depth), twice the clock of the real one far out, its own at the shore. */
+  const FAR = -850;
+  function frontSpeed(s, H) {
+    const d = s < 0 ? -s * 0.075 + 1.5 : 1.5;
+    return Math.sqrt(9.81 * (d + H)) * (1 + 1.7 * smooth(-120, -600, s));
   }
 
-  /* ---- THE FRONT ---------------------------------------------------------
-     The city event is a LEVEL — one number, and that is still the only thing
-     that is physically true about it. But a rising level with no edge does not
-     read as a tsunami, it reads as a bath filling. So the event also carries a
-     FRONT: an origin, a bearing (out of the sea, toward the land the player is
-     standing on) and a scalar position walked by the SAME easing that drives
-     the level, so the face and the water arrive together and can never
-     disagree. The face rides it; nothing samples it for wetness.            */
-  /* HOW FAR INLAND IS A SIZE. FRONT_TO used to be a constant 130 — every
-     tsunami, whatever it was doing to the level, walked its face the same
-     130 m into town. The reach is the magnitude's now: ~50 m for a promenade
-     flood, 200 m+ for the monster. FRONT_FROM stays fixed; deep water is deep
-     water. */
-  const FRONT_FROM = -190;
-  /* THE FRONT DOES NOT WALK AT ONE SPEED (TSU_SHOAL_V2). c = √(g·d): a
-     tsunami is fastest over deep water and spends that speed standing up as
-     it shoals, so the front comes in hard, DECELERATES to a crawl as the wall
-     reaches its full height at the seawall — the slowest moment of the event,
-     and the reference frame — and then the lip comes down and the released
-     bore takes the streets fast. The shape is still a pure function of the
-     level fraction, so the wall can never be somewhere the water is not: the
-     invariant survives, only the gearing between level and front changed.
-     The landfall knee is fs = -10 — exactly where turbidAt saturates and the
-     collapse in faceHeight() begins, so the stand, the soup and the spend all
-     hinge on the same spot (ev.landU is that point on this event's own span). */
-  function frontShape(e, u) {
-    if (CBZ.CONFIG.TSU_SHOAL_V2 === false) return u;
-    const LU = e.landU;
-    if (u <= LU) {
-      const w = u / LU;
-      /* ease OUT: the front loses speed as the water under it shallows. The
-         exponent is how hard. At 2.0 the last twenty metres were a crawl the
-         surge had to wait out — the shoaling read as a stall in the middle of
-         the approach rather than as a wave standing up. TSU_PACE_V2 softens
-         it to 1.55: still visibly decelerating into the wall, no longer
-         parked there. */
-      return LU * (1 - Math.pow(1 - w, FAST() ? 1.55 : 2.0));
-    }
-    /* THE RELEASE. w^0.72 has infinite slope at w=0, which on the old clock
-       was a hard shove and on the new one is a teleport: the storyboard
-       caught the front covering 36 m in a third of a second between the
-       crash frame and the next beat, which is not a bore charging a street,
-       it is a cut. 0.82 keeps the release — the front still leaves the
-       seawall far faster than it arrived at it — and spends the same total
-       time crossing the town, because the shape is normalized by the level
-       fraction either way. */
-    const w = (u - LU) / (1 - LU);
-    return LU + (1 - LU) * Math.pow(w, FAST() ? 0.82 : 0.72);
-  }
-  function frontAt(e, u) { return FRONT_FROM + (e.frontTo - FRONT_FROM) * frontShape(e, u); }
-  // 0 in deep water, 1 once the bore is scouring the town: the sediment load,
-  // the churn, the boil and the palette all hang off this one number.
-  function turbidAt(fs) { return Math.max(0, Math.min(1, (fs + 105) / 95)); }
-  /* THE CURL SCALES WITH DEPTH. A tsunami in open water is long and low; it
-     stands up as it feels the bottom and is at its steepest, most overhung and
-     tallest the instant before it breaks on the shore. After that it is not a
-     wave at all any more, it is a flood with a dirty edge. */
-  function curlAt(fs) {
-    const k = (fs + 34) / 74;
-    return Math.max(0.18, 1.45 * Math.exp(-k * k) * (fs > 0 ? Math.max(0.15, 1 - fs / 90) : 1));
-  }
-  /* AND IT SPENDS ITSELF FROM THE SHORE. The old ramp did not start losing
-     height until the front was 40 m INSIDE the town and never fell below 30%,
-     so the wall crossed the whole waterfront at very nearly its landfall
-     height and left still standing — a wave touring a city rather than
-     breaking on one. A bore stops being a wall the moment it is over land:
-     what it gives up in height is the flood rising behind it, which the surge
-     is already doing on this same span. Landfall is fs ~ -10 (where turbidAt
-     saturates), so that is where the collapse begins. */
-  /* THE PEAK IS THE REFERENCE (2026-08-15). The owner's frame is a wall that
-     TOWERS over the waterfront — several times the buildings it is about to
-     take, not a nasty surf line — and the surge stays an honest few metres of
-     flood behind it, because run-up depth and face height are different
-     numbers in every piece of tsunami footage there is.
+  let ev = null, autoCD = CFG.TSUNAMI_PERIOD, panicCD = 0, noted = "";
 
-     THE GEARING IS NONLINEAR NOW, because the linear one had a floor: the
-     old `8 + peak*4.4` meant even a half-metre surge wore a ten-metre wall,
-     which is a costume, not a size. peak*(1.8 + 0.78*peak) holds the owner's
-     reference (peak 5.4 still builds the same ~32 m wall at full shoal) while
-     a 0.6 m promenade flood arrives as the ~2 m dirty bore it actually is,
-     and the monster caps at 56 m before it stops meaning anything. */
-  function faceBase(peak) { return Math.max(2.0, Math.min(56, peak * (1.8 + 0.78 * peak))); }
-  function faceHeight(e, fs) {
-    const shoal = Math.max(0.42, Math.min(1, 0.42 + 0.58 * Math.exp(-Math.pow((fs + 26) / 96, 2))));
-    const inland = Math.max(0, Math.min(1, (fs + 10) / (e.frontTo + 10)));
-    return faceBase(e.peak) * shoal * Math.max(0.1, Math.pow(1 - inland, 1.45));
-  }
-
-  function seaSurface() {
-    return (CBZ.waterSeaY ? CBZ.waterSeaY() : 0) + (CBZ.waterSurge ? CBZ.waterSurge() : 0);
-  }
-  function groundAt(x, z) { return CBZ.floorAt ? CBZ.floorAt(x, z) : 0; }
-
-  /* ---- THE EVENT ---------------------------------------------------------- */
   CBZ.cityTsunami = function (opts) {
     if (!on() || ev) return false;
     opts = opts || {};
-    const P = CBZ.player;
-    // The bearing is not a random compass point: it is the direction the sea
-    // actually lies in from the person who is about to be hit by it.
-    let dx = 0, dz = 1;
-    if (P && P.pos) {
-      const w = scanWaterDir(P.pos.x, P.pos.z);
-      if (w) { dx = -w.x; dz = -w.z; }
-    }
-    /* THE SIZE OF THIS ONE. opts.peak (metres) and opts.mag (0..1) exist for
-       probes and storyboards; a natural occurrence rolls. TSUNAMI_PEAK is no
-       longer every tsunami — it survives only as the explicit-override knob
-       it always claimed to be. */
-    const u0 = opts.mag != null ? Math.max(0, Math.min(1, +opts.mag)) : magRoll();
-    // ?cfg_TSUNAMI_PEAK=N moved off its default still pins every event — the
-    // knob keeps its word for anything that already relied on it
-    const cfgPeak = CBZ.CONFIG.TSUNAMI_PEAK !== 5.4 ? CBZ.CONFIG.TSUNAMI_PEAK : null;
-    const peak = opts.peak != null ? +opts.peak : (cfgPeak != null ? +cfgPeak : (0.6 + 11.4 * u0 * u0));
-    const cfgDraw = CBZ.CONFIG.TSUNAMI_DRAW !== -2.6 ? CBZ.CONFIG.TSUNAMI_DRAW : null;
-    const draw = opts.draw != null ? +opts.draw : (cfgDraw != null ? +cfgDraw : -Math.min(5.2, 0.6 + peak * 0.34));
-    const waves = opts.waves != null ? Math.max(1, opts.waves | 0)
-      : (peak < 2 ? 1 : peak < 6.5 ? 2 : 3);
-    /* THE TRAIN, and the big one is usually NOT the first. Relative peaks per
-       wave; the roll decides whether the train builds to its maximum (the
-       common, cruel case) or leads with it. */
-    let rel;
-    if (waves === 1) rel = [1];
-    else if (waves === 2) { const r = magRoll(); rel = r < 0.72 ? [0.5 + r * 0.3, 1] : [1, 0.55]; }
-    else { const r = magRoll(); rel = r < 0.55 ? [0.42, 0.7, 1] : [0.5, 1, 0.62]; }
-    ev = {
-      t: 0,
-      peak: peak, draw: draw, mag: u0, wavesN: waves, rel: rel,
-      segs: buildArc(peak, draw, rel),
-      frontTo: Math.min(240, 45 + 13 * peak),
-      phase: "", phaseU: 0, waveN: 0,
-      cx: P && P.pos ? P.pos.x : 0, cz: P && P.pos ? P.pos.z : 0,
-      dx: dx, dz: dz, frontS: FRONT_FROM, u: 0,
-      face: null, debris: null, structCd: 0, takeCd: 0, undertowT: 0,
-      crashed: false, crashT: 0, crashWave: 0,
+    const P = CBZ.player, px = opts.x != null ? opts.x : P && P.pos ? P.pos.x : 0, pz = opts.z != null ? opts.z : P && P.pos ? P.pos.z : 0;
+    const L = landfall(px, pz);
+    if (!L) return false;
+    const u = opts.mag != null ? clamp(+opts.mag, 0, 1) : roll(), over = (v, k, d) => (v != null ? +v : CFG[k] !== d ? +CFG[k] : null);
+    const pk = over(opts.peak, "TSUNAMI_PEAK", 5.4), peak = pk != null ? pk : 0.6 + 11.4 * u * u;
+    const dr = over(opts.draw, "TSUNAMI_DRAW", -2.6), draw = dr != null ? dr : -Math.min(5.2, 0.6 + peak * 0.42);
+    const waves = opts.waves != null ? Math.max(1, opts.waves | 0) : peak < 3 ? 1 : 2;
+    const r = waves > 1 ? roll() : 0, rel = waves === 1 ? [1] : waves === 2 ? (r < 0.7 ? [0.62 + r * 0.2, 1] : [1, 0.6]) : [0.5, 1, 0.62];
+    /* THE SQUARE OF LAND THAT IS A FLOW: some way out to sea, the rest inland. */
+    const half = PHONE ? 230 : 320, n = PHONE ? 160 : 216, back = Math.min(half - 90, 70 + peak * 22);
+    const cx = L.x + (L.river ? L.ax * 60 : L.dx * back), cz = L.z + (L.river ? L.az * 60 : L.dz * back);
+    const F = CBZ.tsuRunup.create({ cx, cz, half, maxN: n, cell: 1, groundAt: bedAt, restY: restSea(), blocks: blocksNear(cx, cz, half), build: false });
+    F.river = !!L.river;
+    // what the front has gone over is brown: a river from bank to bank, a sea as far out as it is shallow
+    F.brown = (x, z) => {
+      if (!ev || ev.F !== F || !ev.wave || ev.stage === "trough" || ev.stage === "calm") return 0;
+      const s = (x - ev.cx) * ev.dx + (z - ev.cz) * ev.dz;
+      return s > ev.frontS - 3 ? 0 : ev.river ? 1 : smooth(-190, -60, s);
     };
-    ev.landU = (-10 - FRONT_FROM) / (ev.frontTo - FRONT_FROM);
+    ev = {
+      t: 0, segT: 0, seg: 0, peak, draw, mag: u, rel, segs: buildArc(peak, draw, rel), cx: L.x, cz: L.z, dx: L.dx, dz: L.dz, ax: L.ax, az: L.az, river: !!L.river,
+      frontS: FAR, ahead: 0, level: 0, F, phase: "draw", wave: 0, field: false, wear: null, crashed: 0, debris: null, takeCd: 0, structCd: 0, under: 0, near: 1e9, flowK: 0,
+    };
     noted = "";
-    // the city's event bus hears it (the news channel reports it by name)
-    if (CBZ.cityEvent) { try { CBZ.cityEvent("tsunami", { x: ev.cx, z: ev.cz, peak: peak, waves: waves }, { silent: true, noWanted: true }); } catch (e) {} }
+    if (CBZ.cityEvent) { try { CBZ.cityEvent("tsunami", { x: ev.cx, z: ev.cz, peak, waves }, { silent: true, noWanted: true }); } catch (e) {} }
     return true;
   };
-  /* THE EVENT, READABLE FROM OUTSIDE. Everything a storyboard or a probe
-     needs to poll a PHYSICAL beat rather than a wall clock — where the front
-     is, how far through its travel, whether the lip has come down and how
-     long ago, how tall the wall is right now — plus the origin and bearing,
-     which are chosen from the player's position at trigger time and are the
-     only way a camera can be placed relative to a wave whose direction is
-     different on every run. */
-  CBZ.cityTsunamiState = function () {
-    return ev ? {
-      phase: ev.phase, phaseU: ev.phaseU, t: ev.t, total: arcTotal(ev),
-      surge: CBZ.waterSurge ? CBZ.waterSurge() : 0,
-      frontS: ev.frontS, turbid: turbidAt(ev.frontS),
-      u: ev.u, peak: ev.peak, draw: ev.draw,
-      // ---- the size of this occurrence ----
-      mag: ev.mag, waves: ev.wavesN, waveN: ev.waveN, rel: ev.rel.slice(),
-      frontTo: ev.frontTo, drainFrom: ev.segs[ev.segs.length - 1].a,
-      cx: ev.cx, cz: ev.cz, dx: ev.dx, dz: ev.dz,
-      crashed: !!ev.crashed, crashT: ev.crashed ? ev.crashT : -1,
-      faceH: faceHeight(ev, ev.frontS) * (ev.rel[Math.max(0, (ev.waveN || 1) - 1)] || 1),
-      curl: curlAt(ev.frontS),
-      crestVar: ev.face && ev.face.crestVar != null ? ev.face.crestVar : null,
-      endTaper: ev.face && ev.face.endTaper != null ? ev.face.endTaper : null,
-      fast: CBZ.CONFIG.TSU_PACE_V2 !== false,
-      debris: ev.debris ? ev.debris.stats() : null,
-    } : null;
-  };
-  CBZ.cityTsunamiStop = function () {
-    if (ev) {
-      if (ev.face && CBZ.tsuFaceDispose) CBZ.tsuFaceDispose(ev.face);
-      // the debris does NOT vanish with the water — it is left exactly where
-      // the drain put it, which is the entire aftermath
-      if (ev.debris) { ev.debris.strandAll(); ev.debris.dispose(); }
-      // an event cancelled mid-stand must not leave the world muted
-      if (CBZ.audioHush) CBZ.audioHush(false);
-    }
-    ev = null;
-    if (CBZ.waterSurgeSet) CBZ.waterSurgeSet(0);
-    if (CBZ.waterEventClear) CBZ.waterEventClear("city-tsunami");
-  };
 
-  /* ---- THE FACE ----------------------------------------------------------
-     Presentation only, and it says so: it rides the front the level already
-     publishes, it carries no wetness and no collision, and if the flag is off
-     it is simply never built. Shared with the island through water_spec.js —
-     one bore, two worlds.                                                    */
-  function faceEnsure() {
-    if (!ev || CBZ.CONFIG.TSU_FACE_V2 === false || !CBZ.tsuFaceBuild) return null;
-    if (ev.face) return ev.face;
-    const root = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
-    if (!root) return null;
-    // a small tsunami is a NARROW front too — a half-metre bore does not
-    // arrive five hundred metres wide, and the built ends now taper into the
-    // sea (water_spec.js) so a finite width no longer means a visible edge
-    ev.face = CBZ.tsuFaceBuild({ width: Math.min(640, 240 + ev.peak * 36, bayWidth()), height: faceBase(ev.peak) });
-    root.add(ev.face.group);
-    return ev.face;
-  }
-  /* THE FACE FITS THE BAY. The old constant 520 m ribbon was wider than the
-     water it rode on: on a curved coast its flanks marched over lawns and
-     parking lots in the "inbound" storyboard frame — a wave standing on dry
-     land, which is the exact "somewhere the water is not" the level/front
-     invariant exists to forbid, arriving through the presentation layer.
-     Measure the water's contiguous lateral extent along the face line at
-     build time (the mask is live, so this respects the drawdown) and never
-     build a wall wider than the bay that carries it. Symmetric, because the
-     face is centred on the event's origin line. */
-  function bayWidth() {
-    if (!CBZ.cityWaterAt || !ev) return 640;
-    const px = -ev.dz, pz = ev.dx;
-    // sample well offshore so the drawdown's exposed flats don't read as land
-    const ox = ev.cx - ev.dx * 120, oz = ev.cz - ev.dz * 120;
-    let span = 0;
-    for (let d = 20; d <= 340; d += 20) {
-      if (!CBZ.cityWaterAt(ox + px * d, oz + pz * d) || !CBZ.cityWaterAt(ox - px * d, oz - pz * d)) break;
-      span = d;
+  // the front's own height over the water before it, by where it is
+  const seg = () => ev.segs[ev.seg];
+  function advance(dt) {
+    ev.t += dt; ev.segT += dt;
+    let g = seg();
+    if (!g) return false;
+    if (g.n === "approach") {
+      // behind the front the sea is already up; the arc waits for it at the shore
+      const H = Math.max(1, ev.peak * ev.rel[g.w - 1] * 0.58 - g.a);
+      if (ev.wave !== g.w) { ev.wave = g.w; ev.frontS = g.w > 1 ? -420 : FAR; ev.crashed = 0; }
+      ev.frontS += frontSpeed(ev.frontS, H) * dt;
+      if (ev.frontS > (ev.river ? 330 : -6)) { ev.seg++; ev.segT = 0; }
+    } else {
+      // (over the land the line only tells the sheet outside the field where the sea has got to)
+      if (g.n === "surge") ev.frontS += Math.max(2, 8 * (1 - ev.segT / 60)) * dt;
+      if (ev.segT >= g.d) { ev.seg++; ev.segT = 0; }
     }
-    return Math.max(120, span * 2 + 50);
+    g = seg();
+    if (!g) return false;
+    const k = clamp(ev.segT / g.d, 0, 1);
+    ev.phase = g.n === "approach" ? "surge" : g.n === "trough" ? "drain" : g.n; ev.stage = g.n;
+    if (g.n === "approach") { const p = ev.peak * ev.rel[g.w - 1]; ev.level = p * 0.58; ev.ahead = ev.level - g.a; }
+    else {
+      const e = g.n === "draw" ? smooth(0, 1, Math.pow(k, 0.8)) : g.n === "surge" ? 1 - Math.pow(1 - k, 1.6) : g.n === "hold" ? k : smooth(0, 1, k);
+      ev.level = g.a + (g.b - g.a) * e;
+      // it comes in surges: nobody ever filmed one that rose like a bath
+      if (g.n === "surge") ev.level += Math.min(0.5, 0.07 * ev.peak) * Math.sin(ev.segT * 0.62) * (1 - k) + Math.min(0.3, 0.04 * ev.peak) * Math.sin(ev.segT * 1.37 + 1.1) * (1 - k);
+      // ahead of the line outside the field: the sea of before this wave, forgotten as the land fills
+      if (g.n === "surge") { const was = ev.segs[ev.seg - 1].a; ev.ahead = Math.max(0, ev.level - was) * (1 - smooth(0.75, 1, k)); } else ev.ahead = 0;
+    }
+    return true;
   }
-  function faceDrive(dt) {
-    const f = ev.face; if (!f) return;
-    const fs = ev.frontS;
-    const visible = ev.phase === "lull" || ev.phase === "surge" || (ev.phase === "hold" && fs < ev.frontTo - 4);
-    f.group.visible = visible;
-    if (!visible) return;
-    // the crash folds the overhang down and drops the lip: for the first two
-    // seconds after the break the wall is a collapsing mass, not a curl
-    const crashDip = ev.crashed ? (1 - 0.26 * Math.exp(-ev.crashT * 1.15)) : 1;
-    const crashCurl = ev.crashed ? Math.max(0.3, 1 - ev.crashT * 1.1) : 1;
-    // each wave of the train wears ITS OWN height, not the event maximum —
-    // the train builds toward the big one instead of leading with its costume
-    const wr = ev.rel[Math.max(0, (ev.waveN || 1) - 1)] || 1;
-    CBZ.tsuFaceUpdate(f, {
-      t: (CBZ.waterClock ? CBZ.waterClock() : (CBZ.now || 0) * 0.001), dt: dt,
-      height: faceHeight(ev, fs) * wr * crashDip, turbid: turbidAt(fs), curl: curlAt(fs) * crashCurl,
-      foam: 0.55 + turbidAt(fs) * 0.5,
-      // sink the foot in proportion: a 1.1 m sink under a 2 m bore was half the wave
-      x: ev.cx + ev.dx * fs, y: seaSurface() - Math.min(1.1, 0.15 + ev.peak * 0.15), z: ev.cz + ev.dz * fs,
-      dirX: ev.dx, dirZ: ev.dz,
+
+  // ---- THE SHEET WEARS THE FLOOD ---------------------------------------------------
+  /* The city's sea has a plain program for every day. The one that can show a
+     flow on the land is asked for while the sea is going out and put on when
+     the driver has it; both share one block of uniforms, so the change is not
+     to be seen. */
+  function wear() {
+    const sea = CBZ.citySea;
+    if (!sea || !sea.isMesh || !CBZ.makeDisasterWaterMaterial || !CBZ.citySeaUniforms) return;
+    let w = sea.userData.floodWear;
+    if (!w) {
+      const m = CBZ.makeDisasterWaterMaterial({ kind: "city", uniforms: CBZ.citySeaUniforms, name: "CBZ Ocean Water (ashore)" });
+      if (CBZ.aerialHaze) CBZ.aerialHaze(m);
+      const ask = new THREE.Mesh(sea.geometry, m); ask.frustumCulled = false;
+      w = sea.userData.floodWear = { m, plain: sea.material, ask, t: null, asked: false };
+    }
+    if (ev) ev.wear = w;
+    if (sea.material === w.m) return;
+    if (!w.asked) { w.asked = true; w.t = CBZ.programTicket ? CBZ.programTicket(w.ask) : null; return; }
+    if (CBZ.programLinked && !CBZ.programLinked(w.t, true)) return;
+    w.plain = sea.material; sea.material = w.m;
+  }
+  function undress() {
+    const sea = CBZ.citySea, w = sea && sea.userData && sea.userData.floodWear;
+    if (!w) return;
+    if (CBZ.waterDriveRunup) CBZ.waterDriveRunup(sea, { aheadDrop: 0, churn: 0, sediment: 0 });
+    if (sea.material === w.m) sea.material = w.plain;
+    w.asked = false;
+  }
+
+  // ---- THE FIELD ----------------------------------------------------------------
+  // everything that asks for water in a street (a swimmer, a car, a corpse) asks here: city/waterfield.js
+  const _q = {};
+  const DOOR = {
+    depthAt(x, z) { const F = CBZ.tsuRunup.current(); if (!F) return 0; const r = F.sample(x, z, _q); return r.in > 0.5 && r.forced < 0.5 && r.depth > 0.02 ? r.depth : 0; },
+    flowAt(x, z, o) { const F = CBZ.tsuRunup.current(); o.x = o.z = o.speed = 0; if (!F) return o; const r = F.sample(x, z, _q); if (r.in > 0.5 && r.depth > 0.02) { o.x = r.u; o.z = r.v; o.speed = r.speed; } return o; },
+  };
+  function openField() {
+    const F = ev.F;
+    if (ev.field || !F.ready) return;
+    ev.field = true;
+    F.reset(); F._endT = null;
+    CBZ.tsuRunup.attach(F, {
+      rate: 1,
+      forcing: (x, z) => CBZ.waterSeaY() - (CBZ.waterFrontFormulaDrop ? CBZ.waterFrontFormulaDrop(x, z) : 0),
+      live: () => !!(CBZ.game && CBZ.game.mode === "city"),
+      until: (f) => { const e = CBZ.waterEventGet(); if (e && e.owner !== "city-tsunami") return true; return !e && f._endT != null && f.landVol < Math.max(4, f.peakLandVol * 0.002); },
     });
+    if (CBZ.groundWaterFieldSet) CBZ.groundWaterFieldSet(DOOR);
+    if (CBZ.tsuWhite) CBZ.tsuWhite.attach(root());
+  }
+  function closeField() {
+    if (CBZ.groundWaterField && CBZ.groundWaterField() === DOOR) CBZ.groundWaterFieldSet(null);
+    if (CBZ.tsuWhite) { CBZ.tsuWhite.seaFront(null); if (CBZ.tsuWhite.detach) CBZ.tsuWhite.detach(); }
+    undress();
   }
 
-  /* ---- THE DEBRIS --------------------------------------------------------
-     The real cars that were parked on the seafront. A car the bore has taken
-     is not a car any more: vehicles.js's own `dead` flag already means "sunk /
-     wrecked hull" — its traffic update skips it and `solidCar()` stops
-     colliding with it — so taking one costs one flag and no new bookkeeping,
-     and what we take over is only where it is DRAWN.                        */
-  function debrisEnsure() {
-    if (!ev || CBZ.CONFIG.TSU_DEBRIS === false || !CBZ.tsuDebrisField) return null;
+  CBZ.cityTsunamiState = function () {
+    if (!ev) return null;
+    const g = seg();
+    return {
+      phase: ev.phase, stage: ev.stage, phaseU: g ? clamp(ev.segT / g.d, 0, 1) : 1, t: ev.t, level: ev.level, surge: CBZ.waterSurge ? CBZ.waterSurge() : 0,
+      frontS: ev.frontS, peak: ev.peak, draw: ev.draw, mag: ev.mag, waves: ev.rel.length, waveN: ev.wave, rel: ev.rel.slice(),
+      cx: ev.cx, cz: ev.cz, dx: ev.dx, dz: ev.dz, river: ev.river, crashed: !!ev.crashed, field: ev.field ? ev.F.stats() : null, worn: !!(ev.wear && CBZ.citySea.material === ev.wear.m),
+      debris: ev.debris ? ev.debris.stats() : null, swept: SWEPT.length,
+    };
+  };
+  let tail = null;                                   // the land's last water after the event
+  function end(now) {
+    if (!ev) return;
+    const F = ev.F, field = ev.field, D = ev.debris;
+    ev = null;
+    CBZ.waterSurgeSet(0);
+    if (CBZ.waterEventClear) CBZ.waterEventClear("city-tsunami");
+    if (now || !field) { if (D) { D.strandAll(); D.dispose(); } CBZ.tsuRunup.detach(F); letGo(); closeField(); return; }
+    F._endT = F.t; tail = { F, D, t: 0 };
+  }
+  CBZ.cityTsunamiStop = function () { end(true); if (tail) { if (tail.D) { tail.D.strandAll(); tail.D.dispose(); } CBZ.tsuRunup.detach(tail.F); tail = null; letGo(); closeField(); } if (CBZ.tsuSheet) CBZ.tsuSheet.wipe(); };
+
+  // ---- WHAT IT CARRIES -------------------------------------------------------------
+  const cars = [];
+  function field() {
+    if (!ev || !ev.field || CFG.TSU_DEBRIS === false || !CBZ.tsuDebrisField) return null;
     if (ev.debris) return ev.debris;
-    const root = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
+    const F = ev.F, sea = (x, z) => CBZ.citySeaHeightAt(x, z), gnd = (x, z) => { const r = F.sample(x, z, _q); return r.in > 0 && isFinite(r.bed) ? r.bed : bedAt(x, z); };
     ev.debris = CBZ.tsuDebrisField({
-      root: root,
-      // the water where the object IS: ahead of the front that is still the
-      // pre-wave sea, so a car the bore has not reached is not yet afloat
-      seaY: function (x, z) { return seaSurface() - (CBZ.waterFrontDropAt ? CBZ.waterFrontDropAt(x, z) : 0); },
-      groundY: groundAt,
-      againstWall: function (x, z) {
-        // a body with a wall behind it has nowhere to give — that is the
-        // difference between being hit by a car and being crushed by one
-        if (!CBZ.structure || !CBZ.structure.lotAt) return false;
-        try { return !!CBZ.structure.lotAt(x, z, 3.2); } catch (e) { return false; }
-      },
-      forEachActor: function (fn) {
+      root: root(), seaY: sea, groundY: gnd, flowAt: CBZ.tsuRunup.debrisFlow(F, sea, gnd), blockedAt: (x, z) => !!F.blockAt(x, z), againstWall: (x, z) => !!(F.blockAt(x + 1.6, z) || F.blockAt(x - 1.6, z) || F.blockAt(x, z + 1.6) || F.blockAt(x, z - 1.6)),
+      forEachActor(fn) {
         const P = CBZ.player;
-        if (P && !P.dead && !P.driving && P.pos) fn({ pos: P.pos, isPlayer: true, dead: P.dead });
-        const peds = CBZ.cityPeds;
-        if (!peds) return;
-        for (let i = 0; i < peds.length; i++) {
-          const p = peds[i];
-          if (!p || p.dead || !p.pos) continue;
-          fn(p);
-        }
+        if (P && !P.dead && !P.driving && P.pos) fn({ pos: P.pos, isPlayer: true });
+        for (const p of CBZ.cityPeds || []) if (p && !p.dead && p.pos) fn(p);
       },
-      strike: function (a, info) {
+      strike(a, i) {
         if (a.isPlayer) {
-          if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(info.damage, a.pos.x - info.dirX * 3, a.pos.z - info.dirZ * 3, info.cause, false, null, false);
-          if (CBZ.body && CBZ.body.hit && CBZ.city && CBZ.city.playerActor) {
-            try { CBZ.body.hit(CBZ.city.playerActor, { dir: { x: info.dirX, z: info.dirZ }, force: info.force, knockdown: 1.0 }); } catch (e) {}
-          }
-          if (CBZ.shake) CBZ.shake(0.7);
+          if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(i.damage, a.pos.x - i.dirX * 3, a.pos.z - i.dirZ * 3, i.cause, false, null, false);
+          if (CBZ.body && CBZ.body.hit && CBZ.city && CBZ.city.playerActor) try { CBZ.body.hit(CBZ.city.playerActor, { dir: { x: i.dirX, z: i.dirZ }, force: i.force, knockdown: 1 }); } catch (e) {}
           return;
         }
-        if (a.hp != null) a.hp -= info.damage;
-        if ((a.hp == null || a.hp <= 0) && CBZ.cityKillPed) {
-          try { CBZ.cityKillPed(a, { fromX: a.pos.x - info.dirX * 3, fromZ: a.pos.z - info.dirZ * 3, force: info.force, fling: 3.5, byPlayer: false }, info.cause); } catch (e) {}
-        } else if (CBZ.body && CBZ.body.hit) {
-          try { CBZ.body.hit(a, { dir: { x: info.dirX, z: info.dirZ }, force: info.force, fling: 3 }); } catch (e) {}
-        }
+        if (a.hp != null) a.hp -= i.damage;
+        if ((a.hp == null || a.hp <= 0) && CBZ.cityKillPed) try { CBZ.cityKillPed(a, { fromX: a.pos.x - i.dirX * 3, fromZ: a.pos.z - i.dirZ * 3, force: i.force, fling: 2, byPlayer: false }, i.cause); } catch (e) {}
       },
     });
     return ev.debris;
   }
-
-  // pick up whatever the front has just reached: parked cars, the beach's
-  // palms, and the light street furniture — every one a real world object
   function entrain(dt) {
-    const field = debrisEnsure(); if (!field) return;
     ev.takeCd -= dt;
     if (ev.takeCd > 0) return;
-    ev.takeCd = 0.25;
-    const P = CBZ.player; if (!P || !P.pos || !CBZ.cityFloodDepthAt) return;
-    let taken = 0;
-    const cars = CBZ.cityCars;
-    if (cars) for (let i = 0; i < cars.length && taken < 2; i++) {
-      const c = cars[i];
-      if (!c || c.player || c.dead || c._tsuTaken || !c.group || !c.pos) continue;
-      if (Math.abs(c.pos.x - P.pos.x) > 230 || Math.abs(c.pos.z - P.pos.z) > 230) continue;
-      if (CBZ.cityFloodDepthAt(c.pos.x, c.pos.z) < 0.7) continue;
-      c._tsuTaken = 1; c.dead = true; c.abandoned = true; c.ai = false; c.v = 0; c.vx = 0; c.vz = 0;
-      field.take(c.group, c.pos.x, c.pos.z, "car");
-      taken++;
+    ev.takeCd = 0.12;
+    const D = field(), F = ev.F;
+    if (!D) return;
+    let n = 0;
+    const deep = (x, z, d) => { const r = F.sample(x, z, _q); return r.in > 0.5 && r.depth >= d ? r : null; }, draft = CBZ.tsuDebrisDraft || { car: 0.55 };
+    for (const c of CBZ.cityCars || []) {
+      if (n > 2) break;
+      if (!c || c.player || c._tsuTaken || !c.group || !c.group.parent || !c.pos || (CBZ.isMarineHull && CBZ.isMarineHull(c))) continue;
+      const r = deep(c.pos.x, c.pos.z, draft.car * (0.85 + 0.4 * ((c.pos.x * 7.13 + c.pos.z * 3.7) % 1 + 1) % 1));
+      if (!r) continue;
+      c._tsuTaken = 1; c.dead = true; c.abandoned = true; c.ai = false; c.v = c.vx = c.vz = 0;
+      const it = D.takeWorld(c.group, "car");
+      if (it) { it.vx = r.u * 0.3; it.vz = r.v * 0.3; it.car = c; cars.push(it); }
+      n++;
     }
-    /* THE PALMS GO WITH THE BEACH. They live in an instanced pool, so the
-       beach sells them out of it one at a time (city/beach.js
-       cityBeachPalms): the instance disappears, its trunk collider goes with
-       it, and the identical palm — same geometry, same pooled material —
-       re-enters the world as a whole tree rolling in the flow. */
     const PB = CBZ.cityBeachPalms ? CBZ.cityBeachPalms() : null;
-    if (PB && PB.list) for (let i = 0; i < PB.list.length && taken < 2; i++) {
+    if (PB && PB.list) for (let i = 0; i < PB.list.length && n < 3; i++) {
       const p = PB.list[i];
-      if (!p || p._taken) continue;
-      if (Math.abs(p.x - P.pos.x) > 230 || Math.abs(p.z - P.pos.z) > 230) continue;
-      if (CBZ.cityFloodDepthAt(p.x, p.z) < 0.5) continue;
+      // (a palm stands in two metres of it; what goes is what stands where it is deep and fast)
+      if (!p || p._taken || p._tsuStay) continue;
+      const r = deep(p.x, p.z, 1.6);
+      if (!r || r.speed * r.speed * r.depth < 26) continue;
+      if (roll() < 0.6) { p._tsuStay = true; continue; }
       const t = PB.take(i);
-      if (t) { field.take(t.group, t.x, t.z, "log"); taken++; }
+      if (t) { D.take(t.group, t.x, t.z, "log"); n++; }
     }
-    /* AND THE LIGHT STREET FURNITURE — bins, news boxes, cones: the things
-       that genuinely float, and the first junk every flood video is full of.
-       Marked `over` through the prop's own already-tipped flag (a prop the
-       water took can't be bullet-knocked twice), its bumper collider pulled,
-       the same real group handed to the flow. Bolted steel (meters,
-       mailboxes, hydrants) stays bolted. */
     const SP = CBZ.cityStreetShootables ? CBZ.cityStreetShootables() : null;
-    if (SP) for (let i = 0; i < SP.length && taken < 3; i++) {
-      const s = SP[i];
-      if (!s || s.over || s._tsuTaken || !s.group) continue;
-      if (s.type !== "bin" && s.type !== "newsbox" && s.type !== "cone") continue;
-      if (Math.abs(s.x - P.pos.x) > 230 || Math.abs(s.z - P.pos.z) > 230) continue;
-      if (CBZ.cityFloodDepthAt(s.x, s.z) < 0.45) continue;
+    if (SP) for (const s of SP) {
+      if (n > 4) break;
+      if (!s || s.over || s._tsuTaken || !s.group || !/^(bin|newsbox|cone)$/.test(s.type) || !deep(s.x, s.z, 0.35)) continue;
       s._tsuTaken = 1; s.over = true;
-      if (CBZ.colliders) for (let c = CBZ.colliders.length - 1; c >= 0; c--) {
-        if (CBZ.colliders[c].ref !== s.group) continue;
-        CBZ.colliders.splice(c, 1);
-        if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
-        break;
-      }
-      field.take(s.group, s.x, s.z, "panel");
-      taken++;
+      if (CBZ.colliders) { const k = CBZ.colliders.findIndex((c) => c.ref === s.group); if (k >= 0) { CBZ.colliders.splice(k, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); } }
+      D.take(s.group, s.x, s.z, "panel"); n++;
     }
   }
-
-  /* ---- WHAT STANDS AND WHAT DOES NOT --------------------------------------
-     The rule tsunami survival guides actually give: reinforced concrete and
-     height save you (vertical evacuation — go UP, and stay up); wood-frame
-     buildings are swept off their foundations entirely. So the flood only
-     condemns LOW, LIGHT footprints, it does it through city/structural.js's
-     one verb, and what comes off them joins the water as more debris.        */
-  function sweepStructures(dt) {
-    if (!CBZ.structure || !CBZ.structure.hit || !CBZ.CONFIG.TSU_DEBRIS) return;
+  /* THE LOAD IN ITS TOE. It has been over a harbour and a coast road before it
+     is here: boards, pallets, roofs, boxes off the quay ride in the foot of the
+     front and are let go along the shore, or up the river. */
+  function load() {
+    ev.loaded = ev.wave;
+    if (ev.wave > 1 && ev.rel[0] >= 0.99 || ev.peak < 1.2) return;
+    const k = clamp(ev.peak / 7, 0.3, 1) * (PHONE ? 0.45 : 1);
+    ev.debris.churn({ nBoards: Math.round(130 * k), nPallets: Math.round(26 * k), nRoofs: Math.round(16 * k), nContainers: Math.round(7 * k), nCars: 0, halfW: ev.river ? 34 : 190 });
+  }
+  const _toe = {};
+  function toe() {
+    const s = ev.frontS, f = _toe; f.x = ev.cx + ev.dx * s; f.z = ev.cz + ev.dz * s; f.dx = ev.dx; f.dz = ev.dz; f.H = Math.max(2, ev.ahead); f.seaY = CBZ.waterSeaY() - ev.ahead * 0.55; f.turbid = 0.8; f.t = ev.t; f.v = 7;
+    f.land = ev.river ? clamp((s + 260) / 520, 0, 1) : clamp((s + 30) / 50, 0, 1);
+    return f;
+  }
+  // a car is where it is drawn: whoever asks for it (a shot, a hand on its door) asks its record
+  function carsFollow() {
+    for (let i = cars.length - 1; i >= 0; i--) { const it = cars[i], c = it.car; if (!c || !it.obj || !it.obj.parent) { cars.splice(i, 1); continue; } c.pos.x = it.x; c.pos.z = it.z; c.heading = it.yaw; }
+  }
+  /* WOOD GOES, CONCRETE STANDS. Two storeys and light, in two metres and more
+     of water that moves: lost. Everything else keeps its frame. */
+  function sweepHouses(dt) {
     ev.structCd -= dt;
-    if (ev.structCd > 0) return;
-    ev.structCd = 0.8;
-    const A = CBZ.city && CBZ.city.arena;
-    const P = CBZ.player;
-    if (!A || !A.lots || !P || !P.pos || !CBZ.cityFloodDepthAt) return;
-    for (let i = 0; i < A.lots.length; i++) {
-      const lot = A.lots[i], b = lot && lot.building;
-      if (!b || lot.demolished || lot._tsuSwept) continue;
-      if (Math.abs(b.ox - P.pos.x) > 180 || Math.abs(b.oz - P.pos.z) > 180) continue;
+    if (ev.structCd > 0 || !CBZ.structure || !CBZ.structure.hit) return;
+    ev.structCd = 0.9;
+    for (const B of ev.F.blocks) {
+      const lot = B.ref, b = lot && lot.building;
+      if (!b || B.fallen || lot.demolished || lot._tsuSwept) continue;
       const st = b.storeys != null ? b.storeys : Math.max(1, Math.round((b.h || 6) / 3.2));
-      if (st > 2) continue;                       // concrete and height: a refuge
-      const depth = CBZ.cityFloodDepthAt(b.ox, b.oz);
-      if (depth < 1.1) continue;
+      if (st > 2 || !(B.hNow > 2) || !(B.hv2Now > 14)) continue;
       lot._tsuSwept = 1;
-      try {
-        CBZ.structure.hit(b.ox, Math.min((b.h || 6) * 0.5, 4), b.oz, 9.5 * depth, {
-          kind: "kinetic", sudden: true, lot: lot, dirx: ev.dx, dirz: ev.dz,
-        });
-      } catch (e) {}
-      // no invented flotsam follows it: structural.js's own collapse lays the
-      // building's real rubble, and the water carries only real objects
-      return;                                     // one house per beat, never a queue
+      try { CBZ.structure.hit(b.ox, Math.min((b.h || 6) * 0.5, 4), b.oz, 9.5 * B.hNow, { kind: "kinetic", sudden: true, lot, dirx: ev.dx, dirz: ev.dz }); } catch (e) {}
+      if (lot.demolished) ev.F.setFallen(lot);
+      return;
     }
   }
 
-  /* ---- DROWNING ----------------------------------------------------------
-     The flood does not need its own damage model. A body standing in water
-     deeper than it is tall is a body underwater, and this game already knows
-     what to do with one — city/swim.js owns the player's waterline and
-     drowning, and it reads the same surface. So the only thing this file does
-     is what nothing else can know: a body that never chose to be in water is
-     SWEPT, and being swept is what kills people in a tsunami, not the depth.
-     Deaths go through the kill bus like every other death in the game. */
-  const SWEEP = 9.0;                    // m/s the flood front drags a body at
-  const UNDERTOW = 5.2;                 // m/s of EXTRA seaward pull on the drain
-  function sweep(dt, rising) {
-    const P = CBZ.player;
-    if (!P || P.dead || P.driving) return;
-    const d = CBZ.cityFloodDepthAt ? CBZ.cityFloodDepthAt(P.pos.x, P.pos.z) : 0;
-    if (d <= 0.35) return;
-    // shoved inland on the surge, dragged seaward on the drain — the direction
-    // reverses, which is the thing that makes the drain the dangerous half.
-    const water = nearestWaterDir(P.pos.x, P.pos.z);
-    if (!water) return;
-    /* ---- THE UNDERTOW ----------------------------------------------------
-       Everything a tsunami brought in has to leave again through the same
-       gap, and it leaves faster than it arrived. Survivors of the impacts are
-       killed here: pulled off their feet and taken out to sea, where there is
-       nothing left to grab. The number is deliberately larger than swim.js's
-       fast stroke (2.15 m/s) — you cannot swim out of this, you can only be
-       BEHIND something. Cover is the answer, and it is a physical one: a
-       building between you and the sea halves it. */
-    const draining = !rising && ev && (ev.phase === "drain" || ev.phase === "ebb") && CBZ.CONFIG.TSU_UNDERTOW !== false;
-    let pull = SWEEP;
-    if (draining) {
-      let cover = 1;
-      if (CBZ.structure && CBZ.structure.lotAt) {
-        try { if (CBZ.structure.lotAt(P.pos.x - water.x * 5, P.pos.z - water.z * 5, 4)) cover = 0.42; } catch (e) {}
-      }
-      pull = SWEEP + UNDERTOW * cover;
-      ev.undertowT += dt;
+  // ---- WHO IS IN IT ------------------------------------------------------------------
+  /* Knee deep and running it takes a grown man off his feet; waist deep it takes
+     him along, head up, arms going; what he meets on the way, or half a minute
+     of it, is what kills. */
+  const SWEPT = [];
+  function takePeople() {
+    const F = ev.F;
+    for (const p of CBZ.cityPeds || []) {
+      if (!p || p.dead || p._swept || !p.pos || p.inCar || p.culled || p._parked || p.controlled) continue;
+      const r = F.sample(p.pos.x, p.pos.z, _q);
+      if (!(r.in > 0.5) || r.depth < 0.45 || p.pos.y > r.bed + r.depth) continue;
+      if (r.depth < 1.15 && r.depth * r.speed * r.speed < 1.1) continue;
+      p._swept = { t: 0, anim: CBZ.makeSwimAnim ? CBZ.makeSwimAnim() : null, was: p.controlled, yaw: Math.atan2(r.u, r.v), air: 22 + 26 * roll(), vx: r.u, vz: r.v };
+      if (p._swept.anim) { p._swept.anim.prone = true; p._swept.anim.thrash = 0.9; }
+      p.controlled = true; SWEPT.push(p);
+      if (CBZ.citySay && roll() < 0.18) try { CBZ.citySay(p, "Help!", null, { secs: 1.6 }); } catch (e) {}
     }
-    // the current is the size of the wave: a promenade flood tugs at your
-    // ankles and loses to a determined walk; the monster does not
-    const kMag = 0.55 + 0.45 * Math.min(1.6, (ev ? ev.peak : 5.4) / 5.4);
-    const s = Math.min(1, d / 2.2) * pull * kMag * dt * (rising ? -1 : 1);
-    P.pos.x += water.x * s;
-    P.pos.z += water.z * s;
-    // knocked off your feet: the existing stun channel, not a new one
-    if (d > 1.1 && P.stun != null) P.stun = Math.max(P.stun, 0.25);
+  }
+  function carryPeople(dt) {
+    const F = CBZ.tsuRunup.current();
+    for (let i = SWEPT.length - 1; i >= 0; i--) {
+      const p = SWEPT[i], s = p._swept, r = F ? F.sample(p.pos.x, p.pos.z, _q) : null, d = r && r.in > 0.5 ? r.depth : 0;
+      if (p.dead || !s || d < 0.4) { drop(p); SWEPT.splice(i, 1); continue; }
+      s.t += dt;
+      const k = Math.min(1, dt * 1.8); s.vx += (r.u * 0.92 - s.vx) * k; s.vz += (r.v * 0.92 - s.vz) * k;
+      let nx = p.pos.x + s.vx * dt, nz = p.pos.z + s.vz * dt;
+      if (F.blockAt(nx, p.pos.z)) { nx = p.pos.x; s.vx *= -0.2; } if (F.blockAt(nx, nz)) { nz = p.pos.z; s.vz *= -0.2; }
+      const y = r.bed + Math.max(0, d - 1.42) + 0.05 * Math.sin(s.t * 3.1);
+      p.pos.x = nx; p.pos.z = nz; p.pos.y = y; p.speed = 0; p.state = "idle";
+      const g = p.group;
+      if (g) { g.position.set(nx, y, nz); if (Math.hypot(s.vx, s.vz) > 0.8) { let a = Math.atan2(s.vx, s.vz) - s.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); s.yaw += a * Math.min(1, dt * 0.8); } g.rotation.y = s.yaw; }
+      if (s.anim && CBZ.poseSwimmer && p.char && d > 1.1) { CBZ.swimAnimStep(s.anim, 0, dt); s.anim.floatD = Math.min(1.42, d); try { CBZ.poseSwimmer(p.char, s.anim, { vy: 0 }); } catch (e) {} }
+      if (d > 1.3 && (s.air -= dt) <= 0 && CBZ.cityKillPed) { drop(p); SWEPT.splice(i, 1); try { CBZ.cityKillPed(p, { force: 0, byPlayer: false }, "drowned in the tsunami"); } catch (e) {} }
+    }
+  }
+  function drop(p) { const s = p._swept; p._swept = null; if (s) p.controlled = !!s.was; if (p.group) { p.group.rotation.x = 0; p.group.rotation.z = 0; } if (!p.dead) { p.state = "flee"; p.fear = Math.max(p.fear || 0, 6); } }
+  function letGo() { while (SWEPT.length) drop(SWEPT.pop()); }
 
-    /* PAST THE SHORELINE. Being dragged over ground that is genuinely below
-       the sea — not a flooded street, the actual sea bed — with the breath
-       meter running is the drowning arc, and it deserves its own words in the
-       killfeed. swim.js owns the air; this owns why you ran out of it. */
-    if (!draining) return;
-    const sw = CBZ.citySwimState ? CBZ.citySwimState() : null;
-    if (!sw || !sw.swimming) return;
-    const gy = groundAt(P.pos.x, P.pos.z);
-    if (gy > seaSurface() - 3.2) return;              // still over the town
-    if (sw.breath > 0.42) return;                     // the tank is still answering
-    if (CBZ.cityHurtPlayer) {
-      CBZ.cityHurtPlayer(30 * dt, P.pos.x - water.x * 6, P.pos.z - water.z * 6,
-        "dragged out to sea by the undertow", false, null, false);
-    }
+  function sweepPlayer(dt) {
+    const P = CBZ.player, F = CBZ.tsuRunup.current();
+    if (!P || P.dead || P.driving || !F) return;
+    const r = F.sample(P.pos.x, P.pos.z, _q);
+    if (!(r.in > 0.5) || r.depth < 0.3 || P.pos.y > r.bed + r.depth) return;
+    // up to the chest he is shoved; from there on he swims in it and city/swim.js has the current
+    const sw = CBZ.citySwimming && CBZ.citySwimming(), k = Math.min(1, r.depth / 1.1) * (sw ? 0.35 : 0.85);
+    P.pos.x += r.u * k * dt; P.pos.z += r.v * k * dt;
+    if (!sw && r.depth * r.speed * r.speed > 2.2 && P.stun != null) P.stun = Math.max(P.stun, 0.2);
+    if (r.u * ev_dx() + r.v * ev_dz() < -0.5) under += dt;
   }
-  // WHICH WAY IS THE SEA. Sixteen bearings × a handful of ranges is ~128 water
-  // queries, which is nothing once but real money twice a frame for a minute,
-  // so the answer is cached for half a second and against movement. The
-  // direction to the coast does not change quickly, and being a beat stale
-  // costs a fraction of a metre of shove.
-  const _wd = { x: 0, z: 0 };
-  let _wdT = -1e9, _wdX = 0, _wdZ = 0, _wdOk = false;
-  function nearestWaterDir(x, z) {
-    const now = CBZ.now || 0;
-    if (now - _wdT < 500 && Math.abs(x - _wdX) < 12 && Math.abs(z - _wdZ) < 12) return _wdOk ? _wd : null;
-    _wdT = now; _wdX = x; _wdZ = z;
-    _wdOk = false;
-    const r = scanWaterDir(x, z);
-    _wdOk = !!r;
-    return r;
-  }
-  function scanWaterDir(x, z) {
-    if (!CBZ.cityWaterAt) return null;
-    let bx = 0, bz = 0, found = false, bd = 1e9;
-    for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) {
-      const dx = Math.sin(a), dz = Math.cos(a);
-      for (let d = 6; d <= 90; d += 12) {
-        if (!CBZ.cityWaterAt(x + dx * d, z + dz * d)) continue;
-        if (d < bd) { bd = d; bx = dx; bz = dz; found = true; }
-        break;
-      }
-    }
-    if (!found) return null;
-    _wd.x = bx; _wd.z = bz;
-    return _wd;
+  const ev_dx = () => (ev ? ev.dx : 0), ev_dz = () => (ev ? ev.dz : 0); let under = 0;
+
+  function nearCoast(x, z, r) {
+    if (!CBZ.cityWaterAt) return false;
+    for (let a = 0; a < 6.28; a += 0.52) for (let d = 0; d <= r; d += Math.max(8, r / 8)) if (CBZ.cityWaterAt(x + Math.sin(a) * d, z + Math.cos(a) * d)) return true;
+    return false;
   }
 
-  /* ---- TICK --------------------------------------------------------------- */
+  // ---- EVERY FRAME ---------------------------------------------------------------------
   CBZ.onUpdate(9.2, function (dt) {
     if (!on()) return;
-    const g = CBZ.game;
-    if (!g || g.mode !== "city") {
-      if (ev) CBZ.cityTsunamiStop();
-      return;
+    const g = CBZ.game, P = CBZ.player;
+    if (!g || g.mode !== "city") { if (ev || tail) CBZ.cityTsunamiStop(); return; }
+    if (tail) {
+      // the land drains by itself; the ground takes the last of it
+      tail.t += dt; tail.F.seep = Math.min(0.05, 0.0012 * tail.t);
+      if (tail.D) tail.D.step(dt, { dx: 0, dz: 1, flow: 0, sediment: 0.6 });
+      if (CBZ.tsuRunup.current() !== tail.F) { if (tail.D) tail.D.strandAll(); tail = null; letGo(); closeField(); }
     }
-    const P = CBZ.player;
-
     if (!ev) {
-      if (!CBZ.CONFIG.TSUNAMI_AUTO || g.state !== "playing" || !P) return;
-      autoCD -= dt;
-      if (autoCD > 0) return;
-      autoCD = CBZ.CONFIG.TSUNAMI_PERIOD;
-      // never unattended, and never while you are already out at sea with no
-      // chance of reading the warning
-      if (!nearCoast(P.pos.x, P.pos.z, 260)) return;
-      CBZ.cityTsunami();
+      if (!CFG.TSUNAMI_AUTO || g.state !== "playing" || !P || tail) return;
+      if ((autoCD -= dt) > 0) return;
+      autoCD = CFG.TSUNAMI_PERIOD;
+      if (nearCoast(P.pos.x, P.pos.z, 260)) CBZ.cityTsunami();
       return;
     }
-
-    const prev = CBZ.waterSurge ? CBZ.waterSurge() : 0;
-    ev.t += dt;
-    if (ev.t >= arcTotal(ev)) { CBZ.cityTsunamiStop(); return; }
-    const s = arcLevel(ev, ev.t);
-    CBZ.waterSurgeSet(s);
-    const sg = arcSeg(ev, ev.t);
-    ev.phase = sg ? sg.g.n : "";
-    ev.phaseU = sg ? sg.u : 0;
-    ev.waveN = sg ? sg.g.w : 0;
-    const rising = s > prev;
-
-    /* ---- THE FRONT, THE FACE, THE SOUP -----------------------------------
-       One fraction drives all three, and it is read back OFF the level rather
-       than kept beside it, so the wall can never be somewhere the water is
-       not. With a TRAIN this is what makes the between-wave ebb honest for
-       free: the level falls, so the front pulls back out to sea, and the next
-       surge drives it in again — further, if the next wave is the big one. */
-    const frac = Math.max(0, Math.min(1, (s - ev.draw) / Math.max(0.001, ev.peak - ev.draw)));
-    ev.u = frac;
-    ev.frontS = frontAt(ev, frac);
-    /* ---- THE CRASH -------------------------------------------------------
-       One beat PER WAVE: the stand ends, the lip comes down along the whole
-       front at once, and the bore is released. Presentation only — the level
-       is already rising on its own curve — but it is the loudest thing the
-       event does, and it happens exactly where the front's own gearing stalls
-       (ev.landU), so the sound and the shape can never disagree. A later wave
-       of the train re-arms it only once its own front has genuinely pulled
-       back out past the stand point. */
-    if (ev.crashed && ev.phase === "surge" && ev.waveN > ev.crashWave && ev.frontS < -34) {
-      ev.crashed = false;
-    }
-    // THE HELD BREATH: the front is crawling its last metres to the wall
-    // point — the world goes quiet, and stays quiet until the lip comes down
-    if (CBZ.CONFIG.TSU_SHOAL_V2 !== false && CBZ.audioHush && !ev.crashed &&
-        ev.phase === "surge" && ev.frontS >= -34 && ev.frontS < -10) {
-      CBZ.audioHush(true);
-    }
-    if (!ev.crashed && CBZ.CONFIG.TSU_SHOAL_V2 !== false && ev.frontS >= -10 &&
-        (ev.phase === "surge" || ev.phase === "hold")) {
-      ev.crashed = true; ev.crashT = 0; ev.crashWave = ev.waveN;
-      // the silence releases fast, so the break lands into it
-      if (CBZ.audioHush) CBZ.audioHush(false, { fade: 0.12 });
-      const px = -ev.dz, pz = ev.dx;
-      const fx = ev.cx + ev.dx * ev.frontS, fz = ev.cz + ev.dz * ev.frontS;
-      // the break is as loud as the wave is tall: a promenade surge slaps,
-      // only the real wall gets the full five-blast line and the hard shake
-      const wp = ev.peak * (ev.rel[Math.max(0, ev.waveN - 1)] || 1);
-      const bigR = Math.min(24, 8 + wp * 2.8);
-      if (CBZ.fx && CBZ.fx.blast) for (let i = -2; i <= 2; i++) {
-        if (i !== 0 && wp < 2.2) continue;
-        try {
-          CBZ.fx.blast(fx + px * i * 34, fz + pz * i * 34,
-            { maxR: i === 0 ? bigR : bigR * 0.7, color: 0xd9f2ff, shake: i === 0 ? Math.min(1.15, 0.3 + wp * 0.16) : 0, life: 0.8 });
-        } catch (e) {}
-      }
-      if (CBZ.shake) CBZ.shake(Math.min(1.1, 0.3 + wp * 0.15));
-    }
-    if (ev.crashed) ev.crashT += dt;
-    /* ---- THE ROAR BEFORE THE WATER ---------------------------------------
-       The body's channel, not the eye's: an incoming bore is felt through the
-       ground before it is properly seen, so the camera trembles as the front
-       closes, scaled by how much wave there is. Small surge, small tremble. */
-    if (P && CBZ.shake && (ev.phase === "surge" || (ev.phase === "hold" && ev.crashed && ev.crashT < 2.5))) {
-      const ps = (P.pos.x - ev.cx) * ev.dx + (P.pos.z - ev.cz) * ev.dz;
-      const pd = Math.abs(ps - ev.frontS);
-      if (pd < 70) CBZ.shake(Math.min(0.5, (1 - pd / 70) * (0.1 + 0.055 * ev.peak)));
-      // and HEARD: a rumble from the front itself, faster and nearer as it
-      // closes, from 160 m out (sfxAt attenuates by the real distance)
-      if (pd < 160 && CBZ.sfxAt) {
-        ev.roarCd = (ev.roarCd || 0) - dt;
-        if (ev.roarCd <= 0) {
-          ev.roarCd = 0.55 + 1.1 * (pd / 160);
-          CBZ.sfxAt("rumble", ev.cx + ev.dx * ev.frontS, ev.cz + ev.dz * ev.frontS);
-          if (pd < 50 && CBZ.sfx) CBZ.sfx("water");
-        }
-      }
-    }
-    const turbid = turbidAt(ev.frontS);
-    // flow along the travel axis: shoved inland on the bore, standing on the
-    // hold, and torn back out to sea on the drain
-    const undertowOn = CBZ.CONFIG.TSU_UNDERTOW !== false;
-    // the ebb is a drain with a deadline: everything the wave brought in is
-    // being sucked back out to meet the next wave of the train
-    const kFlow = 0.5 + 0.5 * Math.min(1.4, ev.peak / 5.4);   // the current is the size of the wave
-    const flow = ev.phase === "surge" ? (2.2 + 6.2 * frac) * kFlow
-      : ev.phase === "hold" ? 1.4 * kFlow
-        : ev.phase === "drain" ? -(undertowOn ? 3.4 + 5.6 * Math.min(1, s / Math.max(0.4, ev.peak * 0.9)) : 1.2)
-          : ev.phase === "ebb" ? -(undertowOn ? 2.6 + 4.6 * Math.min(1, Math.max(0, s) / Math.max(0.4, ev.peak * 0.6)) : 1.2)
-            : (ev.phase === "draw" ? -1.4 : 0);
-    if (CBZ.waterEventSet) CBZ.waterEventSet({
-      owner: "city-tsunami", kind: "tsunami",
-      phase: (ev.phase === "drain" || ev.phase === "ebb") ? "drain" : (s > 0.2 ? "flooded" : "warn"),
-      cx: ev.cx, cz: ev.cz, dx: ev.dx, dz: ev.dz,
-      frontS: ev.frontS, frontWet: -2, frontWidth: 24,
-      /* THE FLOOD HAS AN EDGE (2026-09-27). While a wave of the train is
-         coming in, the water AHEAD of its front is still at the level it was
-         before this wave (drawn back, or the ebb between waves): the streets
-         the wall has not reached stay dry, the harbour ahead of it stays
-         drained. water_spec.js pulls the city sea down by this much ahead of
-         frontS (uSeaFront) and waterfield.js subtracts the same number from
-         every flood query (CBZ.waterFrontDropAt), so the swimmer, drowning,
-         buoyancy and debris all follow the edge. It fades out over the last
-         15% of the surge so the hold starts on one sea, with no pop. */
-      aheadDrop: sg && sg.g.n === "surge"
-        ? Math.max(0, s - sg.g.a) * (1 - Math.max(0, Math.min(1, (sg.u - 0.85) / 0.15)))
-        : 0,
-      level: seaSurface(), waveAmp: 1.1 + turbid * 0.8, chopAmp: 1.3 + turbid * 1.1,
-      flow: flow, sediment: turbid,
+    if (tail) { if (tail.D) tail.D.strandAll(); tail = null; }
+    const F = ev.F;
+    // its bed is laid while the sea goes out, a few rows a picture
+    if (!F.ready) { const t0 = performance.now(); do F.bedSlice(1); while (!F.ready && performance.now() - t0 < (PHONE ? 2 : 3)); } else openField();
+    if (ev.t > 1.2) wear();
+    if (!advance(dt)) { end(false); return; }
+    CBZ.waterSurgeSet(ev.level);
+    const st = ev.stage, up = st === "surge" || st === "hold" || st === "approach", out = st === "drain" || st === "ebb" || st === "draw" || st === "trough";
+    ev.flow = st === "approach" ? 5 : st === "surge" ? 4.2 : st === "hold" ? 0.8 : st === "drain" || st === "ebb" ? -5.5 : st === "draw" ? -1.4 : st === "trough" ? -2.5 : 0;
+    ev.sed = st === "approach" ? 0.9 * smooth(-260, -20, ev.frontS) : st === "surge" ? 0.95 : up || out && ev.wave ? 0.8 : 0;
+    CBZ.waterEventSet({
+      owner: "city-tsunami", kind: "tsunami", phase: st === "approach" ? "sweep" : up ? "flooded" : out && ev.wave ? "drain" : "warn",
+      cx: ev.cx, cz: ev.cz, dx: ev.dx, dz: ev.dz, frontS: ev.frontS, frontWet: -2, frontWidth: 24, aheadDrop: ev.ahead,
+      level: CBZ.waterSeaY(), waveAmp: 1, chopAmp: 1 + 0.6 * ev.sed, flow: ev.flow, sediment: ev.sed,
     });
-    if (CBZ.CONFIG.TSU_FACE_V2 !== false) { faceEnsure(); faceDrive(dt); }
-    // 0.35, not 0.5: a small tsunami's whole hold can sit under half a metre,
-    // and it still has to float the bins and the beach palms it reaches
-    if (CBZ.CONFIG.TSU_DEBRIS !== false && s > 0.35) {
-      entrain(dt);
-      sweepStructures(dt);
-    }
-    if (ev.debris) ev.debris.step(dt, { dx: ev.dx, dz: ev.dz, flow: flow, sediment: turbid });
+    if (CBZ.tsuWhite && ev.field) CBZ.tsuWhite.seaFront(st === "approach" && ev.frontS > -520 ? { cx: ev.cx, cz: ev.cz, dx: ev.dx, dz: ev.dz, s: ev.frontS, half: 380, v: frontSpeed(ev.frontS, 4) } : null);
+    if (ev.field && F.landVol > 20) { entrain(dt); sweepHouses(dt); if ((ev.pplT = (ev.pplT || 0) + dt) > 0.2) { ev.pplT = 0; takePeople(); } }
+    if (ev.field && st === "approach" && ev.frontS > -420 && ev.loaded !== ev.wave && field()) load();
+    if (ev.debris) ev.debris.step(dt, { front: st === "approach" || st === "surge" && ev.segT < 5 ? toe() : null, dx: ev.dx, dz: ev.dz, flow: ev.flow, sediment: ev.sed });
+    carsFollow();
 
-    // ---- the world reacts, through the channels it already had -------------
-    if (ev.phase !== noted) {
-      noted = ev.phase;
+    if (!P || !P.pos) return;
+    // how far from him it is: heard long before, felt when it is near
+    let near = 1e9;
+    if (st === "approach") near = Math.abs((P.pos.x - ev.cx) * ev.dx + (P.pos.z - ev.cz) * ev.dz - ev.frontS);
+    else if (ev.field) near = nearestWater(F, P.pos.x, P.pos.z);
+    ev.near = near;
+    const big = clamp(ev.peak / 6, 0.25, 1.3), loud = st === "draw" || st === "lull" || st === "calm" ? 0 : st === "hold" ? 0.25 : 1;
+    CBZ.waterRoar = loud * big * clamp(1 - near / 420, 0, 1) * 0.85; CBZ.waterGrind = loud * big * clamp(1 - near / 110, 0, 1) * smooth(5, 60, F.landVol * 0.02);
+    if (CBZ.shake && near < 60 && loud === 1) CBZ.shake(0.16 * big * (1 - near / 60));
+    if (st !== noted) {
+      noted = st;
       const note = CBZ.city && CBZ.city.note;
-      // Only the drawdown is announced, and it is announced as an OBSERVATION,
-      // not a warning: the game tells you what you can see, and leaves the
-      // conclusion to you. Naming it would throw away the only interesting
-      // moment the event has.
-      if (note && ev.phase === "draw") note("The water is going out. Fast.", 3.4);
-      if (note && ev.phase === "surge") note("It's coming back.", 2.6);
+      if (note && st === "draw") note("The water is going out. Fast.", 3.4);
+      if (note && st === "approach" && ev.wave === 1) note("It's coming back.", 2.6);
     }
-
-    if (P && !P.dead) {
-      // panic: the crowd runs from the WATER, which means inland, which is the
-      // correct thing to do — and it costs one call because crowd.js's flee
-      // already takes a point to run away from.
-      const w = nearestWaterDir(P.pos.x, P.pos.z);
-      // PANIC — one call, city/cityevents.js's bus. It drives the full-rig
-      // peds' rippling per-ped panic (so the fear spreads outward and the
-      // brave ones stop to gawk at the water instead of everyone starbursting
-      // on the same frame) AND scatters the instanced background crowd itself.
-      // Posted from a point OUT TO SEA, so "away from the threat" is inland,
-      // which is the correct thing to run.
-      //
-      // Throttled: the ring is small and each entry radiates for 0.6s, so
-      // posting every frame would flush every other event in the world out of
-      // it. Twice a second keeps the field alive and leaves the ring usable.
-      panicCD -= dt;
-      // the crowd runs from a knee-deep bore too: the gate is the event's own
-      // scale, or a small tsunami would never scatter anyone
-      if (w && s > Math.min(0.6, ev.peak * 0.5) && panicCD <= 0) {
-        panicCD = 0.5;
-        CBZ.cityPostEvent && CBZ.cityPostEvent({
-          type: "explosion", pos: { x: P.pos.x + w.x * 40, y: 0, z: P.pos.z + w.z * 40 },
-          radius: 150, intensity: 1.2,
-        });
-      }
-      _rising = rising;
-      // the dread bus (systems/predator.js) is the game's ONE tension channel;
-      // an approaching wall of water is exactly what it is for, so the music
-      // and the near-silence before the surge come free.
-      if (CBZ.predatorDread && s !== 0) {
-        const lvl = ev.phase === "surge" ? 1 : (ev.phase === "draw" ? 0.45 : 0.7);
-        CBZ.predatorDread({ id: "tsunami" }, lvl, { dist: 40 });
-      }
+    // everybody runs from the water, inland; first they stand and look
+    panicCD -= dt;
+    if (panicCD <= 0 && (st === "approach" && ev.frontS > -300 || st === "surge")) {
+      panicCD = 0.5;
+      const s = Math.max(ev.frontS, -40);
+      if (CBZ.cityPostEvent) CBZ.cityPostEvent({ type: "explosion", pos: { x: P.pos.x - ev.ax * 40, y: 0, z: P.pos.z - ev.az * 40 }, radius: 190, intensity: 1.2 }); void s;
     }
+    if (CBZ.predatorDread && loud) CBZ.predatorDread({ id: "tsunami" }, st === "hold" ? 0.5 : clamp(1.1 - near / 300, 0, 1), { dist: near });
   });
-
-  /* THE SWEEP RUNS AFTER THE PLAYER, NOT WITH THE WATER.
-     The surge has to be set at 9.2 — ahead of the moving platforms at 9.4/9.5
-     and updatePlayer at 10 — because everything downstream reads sea level
-     that frame. But shoving the body has to happen AFTER updatePlayer has
-     resolved, or the movement solve simply overwrites it and the flood pushes
-     you nowhere. Same one-frame ordering lesson as city/beach.js's dock. */
+  // the nearest wet ground, looked for on eight bearings
+  function nearestWater(F, x, z) {
+    for (let r = 0; r < 260; r += r < 40 ? 6 : 20) for (let k = 0; k < 8; k++) { const a = k * 0.785, q = F.sample(x + Math.sin(a) * r, z + Math.cos(a) * r, _q); if (q.in > 0.5 && q.forced < 0.5 && q.depth > 0.1) return r; if (!r) break; }
+    return 260;
+  }
+  // after he has moved (10), or his step would undo the shove
   CBZ.onUpdate(10.6, function (dt) {
-    if (!ev || !on()) return;
     const g = CBZ.game;
-    if (!g || g.mode !== "city" || g.state !== "playing") return;
-    sweep(dt, _rising);
+    if (!(ev && ev.field || tail) || !g || g.mode !== "city" || g.state !== "playing") return;
+    sweepPlayer(dt);
+  });
+  // after the people's own brains and poses
+  CBZ.onUpdate(46.2, function (dt) { if (SWEPT.length) carryPeople(dt); });
+  // after the sheet's own driver (city/world.js, 93)
+  if (CBZ.onAlways) CBZ.onAlways(93.2, function () {
+    const sea = CBZ.citySea, w = sea && sea.userData && sea.userData.floodWear;
+    if (!w || sea.material !== w.m || !CBZ.waterDriveRunup) return;
+    if (ev) CBZ.waterDriveRunup(sea, { frontC: [ev.cx, ev.cz], frontDir: [ev.dx, ev.dz], frontS: ev.frontS, aheadDrop: ev.ahead, flowDir: ev.flow < 0 ? [-ev.dx, -ev.dz] : [ev.dx, ev.dz], flowSpeed: Math.abs(ev.flow || 0), sediment: ev.sed, churn: ev.stage === "approach" || ev.stage === "surge" ? 1 : 0.35, stand: ev.stage === "hold" ? 1 : 0, frontRun: 90 });
+    else CBZ.waterDriveRunup(sea, { aheadDrop: 0, churn: 0, flowSpeed: 0.6 });
+    if (!ev && !tail) { CBZ.waterRoar = CBZ.waterGrind = 0; }
   });
 
-  // Evidence: is a surge live, and is the water mask agreeing with the shader.
-  // `mismatch` is the one thing that would be a real bug — the sea rendered
-  // somewhere the game does not think is wet.
   CBZ.tsunamiAudit = function () {
-    const dst = ev && ev.debris ? ev.debris.stats() : null;
-    return {
-      running: !!ev,
-      phase: ev ? ev.phase : null,
-      surge: CBZ.waterSurge ? CBZ.waterSurge() : 0,
-      floodQuery: !!CBZ.cityFloodDepthAt,
-      // ---- the scary-water wave's own evidence ----
-      faceV2: CBZ.CONFIG.TSU_FACE_V2 !== false && !!CBZ.tsuFaceBuild,
-      faceLive: !!(ev && ev.face && ev.face.group && ev.face.group.visible),
-      frontS: ev ? +ev.frontS.toFixed(1) : null,
-      turbidity: ev ? +turbidAt(ev.frontS).toFixed(3) : 0,
-      curl: ev ? +curlAt(ev.frontS).toFixed(3) : 0,
-      debrisEntrained: dst ? dst.entrained : 0,
-      debrisLive: dst ? dst.live : 0,
-      debrisKills: dst ? dst.kills : 0,
-      undertowPull: ev && ev.phase === "drain" && CBZ.CONFIG.TSU_UNDERTOW !== false ? SWEEP + UNDERTOW : 0,
-      undertowSecs: ev ? +ev.undertowT.toFixed(2) : 0,
-      shoalV2: CBZ.CONFIG.TSU_SHOAL_V2 !== false,
-      crashed: !!(ev && ev.crashed),
-      kitShared: !!(CBZ.tsuFaceBuild && CBZ.tsuDebrisField),
-      // ---- the size of this occurrence (magnitude wave, 2026-08-29) ----
-      mag: ev ? +(+ev.mag).toFixed(3) : null,
-      peakM: ev ? +ev.peak.toFixed(2) : null,
-      waves: ev ? ev.wavesN : null,
-      waveN: ev ? ev.waveN : null,
-      inlandReachM: ev ? +ev.frontTo.toFixed(0) : null,
-      arcSecs: ev ? +arcTotal(ev).toFixed(1) : null,
-      crestVar: ev && ev.face && ev.face.crestVar != null ? +ev.face.crestVar.toFixed(3) : null,
-      endTaper: ev && ev.face && ev.face.endTaper != null ? +ev.face.endTaper.toFixed(3) : null,
-    };
+    const s = CBZ.cityTsunamiState();
+    return { running: !!ev, draining: !!tail, phase: s && s.phase, surge: CBZ.waterSurge ? CBZ.waterSurge() : 0, peakM: s && +s.peak.toFixed(2), waves: s && s.waves, waveN: s && s.waveN, frontS: s && +s.frontS.toFixed(1), field: s && s.field, worn: s && s.worn, swept: SWEPT.length, debris: s && s.debris, undertowSecs: +under.toFixed(1) };
   };
 })();

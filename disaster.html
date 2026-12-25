@@ -1171,16 +1171,16 @@ document.body.appendChild(b);}}catch(e){}})();
      camera-centred radial sea geometry, the shared ripple normal map and the
      shared water shading chunks. MUST load before city/world.js (its buildSea
      reads this) and before city/waterfield.js (its surfaceY delegates here). -->
-<script src="src/world/water_spec.js?v=card1224+fl2302+nat1206+city1213+airhz1220+real786ff5+sea1224e"></script>
+<script src="src/world/water_spec.js?v=card1224+fl2302+nat1206+city1213+airhz1220+real786ff5+sea1224e+tsn1"></script>
 <!-- the tsunami kit shared by the island and the city: the run-up (the flood on the land as a shallow-water flow), the entrained debris, the flood hitting buildings, the drawdown seabed and the aftermath mud -->
-<script src="src/world/tsunami_runup.js?v=tsu1130"></script>
+<script src="src/world/tsunami_runup.js?v=tsu1130+tsn1"></script>
 <!-- where the water is brown: the silt the run-up scoured off the land, carried out to sea by the backwash, spread and settled (the sea shader's turbidity mask), and CBZ.waterTurbidAt, the one turbidity + current query the underwater medium and the swimmer read -->
-<script src="src/world/tsunami_silt.js?v=silt1020"></script>
+<script src="src/world/tsunami_silt.js?v=silt1020+tsn1"></script>
 <!-- the bore on the land and its white water: wall pieces on the run-up's own fronts, steps and cascades, and lit foam / mist volume off them (two particle pools, depth-sorted) -->
-<script src="src/world/tsunami_whitewater.js?v=tsu1130"></script>
-<script src="src/world/tsunami_debris.js?v=tsu1130+dc1206b"></script>
-<script src="src/world/tsunami_flow.js?v=tsu1130"></script>
-<script src="src/world/tsunami_scene.js?v=tsu1130"></script>
+<script src="src/world/tsunami_sheet.js?v=tsu1224"></script>
+<script src="src/world/tsunami_spray.js?v=tsu1224"></script>
+<script src="src/world/tsunami_debris.js?v=tsu1130+dc1206b+tsn1"></script>
+<script src="src/world/tsunami_scene.js?v=tsu1130+tsn1"></script>
 <!-- the grid street layer (road, kerbs, footways, markings) world.js builds -->
 <script src="src/city/streetkit.js?v=fl2301+dts3+hd1220"></script>
 <!-- ONE FLAG SYSTEM (city/flags.js): every nation's design, the cloth shader, poles, staffs, banners, the President's flag designer. Before every file that hangs a flag. -->
@@ -1267,7 +1267,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- Shared signed shoreline/depth/current oracle. Loaded immediately after
      the landmass registry so rendering, swimmers, boats and aquatic wildlife
      all consult the same coast instead of inventing separate radius tests. -->
-<script src="src/city/waterfield.js?v=spikes3+sw3+mem1220b+mem1220e+sl1"></script>
+<script src="src/city/waterfield.js?v=spikes3+sw3+mem1220b+mem1220e+sl1+tsn1"></script>
 <!-- WHERE A NETWORK ROUTE CROSSES WATER: the bridge (approach fill, abutments,
      girders on pile bents, railings) and the lift highways.js gives the deck. -->
 <!-- THE HIGHWAY NETWORK AS DATA: the named-route table +
@@ -2715,7 +2715,7 @@ document.body.appendChild(b);}}catch(e){}})();
      field, splash/wake FX. After core/quality.js so CBZ.onQualityChange exists
      at parse time; before core/loop.js so their updaters make the boot sort.
      No dependency on each other — any order among these three works. -->
-<script src="src/world/water_underwater.js?v=card1224+city1213+sea1224e"></script>
+<script src="src/world/water_underwater.js?v=card1224+city1213+sea1224e+tsn1"></script>
 <script src="src/world/water_buoyancy.js?v=perf1223x"></script>
 <!-- Roll and capsize. A shark can now put a boat on its beam ends and roll it
      over, and a hull that goes over stays over — inverted, keel up, its people
