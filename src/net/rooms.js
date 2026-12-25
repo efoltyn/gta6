@@ -645,7 +645,10 @@
     function startGuest(Peer) {
       if (!code) { sock._fail("That is not a room code — four letters and numbers."); return; }
       sock.code = code;
-      peer = new Peer(undefined, peerOpts());
+      // PeerJS otherwise fetches a broker-assigned ID before opening its socket.
+      // Guest IDs never need to be human-readable or survive a reconnect.
+      const id = G.crypto && G.crypto.randomUUID ? "guest-" + G.crypto.randomUUID() : undefined;
+      peer = new Peer(id, peerOpts());
       peer.on("open", function () {
         const c = peer.connect("cbz-" + code, { reliable: true, metadata: { code: code } });
         let w = null;
@@ -692,6 +695,7 @@
 
   const API = {
     open: open,
+    preload: loadPeerJS,
     near: function () { return !!nearBox(); },
     find: find,
     isRoomUrl: function (u) { return /^room:/i.test(String(u || "")); },

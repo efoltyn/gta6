@@ -86,7 +86,17 @@
     }
     if (queue.length && share > 0) {
       const t0 = performance.now();
-      try { do { if (queue[0].next().done) { queue.shift(); break; } } while (performance.now() - t0 < share); }
+      // Several small jobs can finish in one loading slice. A room waits
+      // for this queue, so don't spend a whole GPU frame per completed job.
+      const batch = card && CBZ.net && CBZ.net.active;
+      try {
+        do {
+          if (queue[0].next().done) {
+            queue.shift();
+            if (!batch || !queue.length) break;
+          }
+        } while (performance.now() - t0 < share);
+      }
       catch (e) { queue.shift(); console.error("[far stand]", e); }
     }
   }

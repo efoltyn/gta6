@@ -136,7 +136,7 @@
         id, name: info.name || "Player " + id, role: info.role || "civ",
         netKind: "player", netId: id, isPlayer: true,
         hp: 200, dead: false, ko: 0, armed: false, weapon: null,
-        clock: net.clock(), way: net.track(), carWay: net.track(), driving: false, loading: true,
+        clock: net.clock(), way: net.track(true), carWay: net.track(), driving: false, loading: true,
         netHurt: function (dmg, fx, fz, reason) {
           net.sendEv({ e: "nhurt", to: id, dmg: Math.round(dmg), fx, fz, reason });
         },
@@ -163,7 +163,7 @@
     if (R.loading && !m.ld) R.way.clear();                 // (he is in: from here on)
     R.loading = !!m.ld;
     R.clock.heard(m.n);
-    R.way.push(m.n, { x: m.p[0], y: m.p[1], z: m.p[2], h: m.h || 0, s: m.s || 0 });
+    R.way.push(m.n, { x: m.p[0], y: m.p[1], z: m.p[2], h: m.h || 0, s: m.s || 0, stop: !!(m.dead || m.ld || m.car || m.fly) });
     R.hp = m.hp;
     if (!R.dead && m.dead) R.deadAt = performance.now();
     if (R.dead && !m.dead) { // respawned: rebuild the rig (death pose mangled it)
@@ -220,7 +220,7 @@
   if (CBZ.onAlways) CBZ.onAlways(46.2, function (dt) {
     if (!net.active || g.mode !== "city" || remotes.size === 0) return;
     for (const R of remotes.values()) {
-      const t = R.clock.time();
+      const t = R.clock.time(R.driving);
       // --- on foot ---
       if (!R.driving) {
         const s = R.way.at(t, dt);

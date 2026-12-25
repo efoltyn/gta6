@@ -241,7 +241,8 @@
         net.serverWorld = m.world || (m.server && m.server.world) || null;
         net.active = true;
         net.joining = null;
-        saidLast = ""; saidLoading = true;
+        lastN.clear(); // A new room can reuse IDs with a different clock.
+        saidLast = ""; saidLoading = true; lastPos = null; confirmStop = false;
         net.players.clear();
         for (const p of m.players || []) { p.name = net.cleanName(p.name); net.players.set(p.id, p); }
         emit(net._handlers, "welcome", m);
@@ -314,8 +315,13 @@
         if (was !== null && n - was < 400) iv += (n - was - iv) * 0.1;
         was = n;
       },
-      time: function () {
-        const now = performance.now(), want = iv * (behind || TUNE.behind) + Math.min(late, 220) + TUNE.spare, dt = Math.min(100, now - t0); t0 = now;
+      time: function (driving) {
+        // Foot motion can bridge short gaps. Keep the full buffer on sparse
+        // world updates and retain the excess on very jittery connections.
+        const now = performance.now(), dt = Math.min(100, now - t0); t0 = now;
+        const jitter = Math.min(late, 220);
+        const want = behind || driving || !TUNE.predict ? iv * (behind || TUNE.behind) + jitter + TUNE.spare
+          : jitter - Math.min(24, jitter * 0.5) + Math.max(0, iv - 50) * TUNE.behind;
         lag = lag === null ? want : lag + Math.max(-dt * 0.05, Math.min(dt * 0.25, want - lag));              // (the clock he is drawn by runs a little faster or slower, it never leaps)
         return now - (off || 0) - lag;
       },
@@ -323,7 +329,7 @@
     };
   };
   const turnTo = function (a, b) { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
-  net.track = function () {
+  net.track = function (foot) {
     const q = [], out = { x: 0, y: 0, z: 0, h: 0, s: 0, v: 0 }; let shown = false, ran = false, ex = 0, ey = 0, ez = 0, eh = 0;
     return {
       last: function () { return q.length ? q[q.length - 1] : null; },
@@ -339,13 +345,35 @@
           // (one that stood still was not sent: he set off a rhythm before b, not when he stopped)
           const from = Math.max(a.n, b.n - 260), k = T <= from ? 0 : (T - from) / (b.n - from);
           x += (b.x - x) * k; y += ((b.y || 0) - y) * k; z += (b.z - z) * k; h += turnTo(h, b.h || 0) * k;
+        } else if (foot && TUNE.predict) {
+          // Animation speed can be zero while carried or strafing. Use horizontal
+          // displacement only. Bound a wrong guess at a stop to half a metre.
+          if (!b && T > a.n && m > 1) {
+            const p = q[m - 2], span = a.n - p.n, dx = a.x - p.x, dz = a.z - p.z;
+            const dist = Math.hypot(dx, dz);
+            if (!a.stop && !p.stop && span >= 10 && span <= 125 && dist > 0 && dist <= span * 0.014) {
+              const k = Math.min(T - a.n, 60) / span;
+              const scale = Math.min(k, 0.5 / dist);
+              x += dx * scale; z += dz * scale;
+            }
+          }
         } else if (ahead > 0) {
           const p = q[m - 2], k = ahead / Math.max(30, a.n - p.n);
           x += (a.x - p.x) * k; y += ((a.y || 0) - (p.y || 0)) * k; z += (a.z - p.z) * k; h += turnTo(p.h || 0, h) * Math.min(1, k);
         }
+        // Recover from a short packet gap over multiple frames. Let actual
+        // teleports, respawns and transitions to other movement modes snap.
+        if (foot && TUNE.predict && shown && dt > 0 && !a.stop) {
+          const dx = x - out.x, dz = z - out.z, dist = Math.hypot(dx, dz);
+          const step = 16 * dt;
+          if (dist > step && dist < 2) {
+            x = out.x + dx * step / dist;
+            z = out.z + dz * step / dist;
+          }
+        }
         // the word has come after all, and he is not where he was drawn: the difference is walked off
         if (shown && ran && ahead <= 0) { ex = out.x - x; ey = out.y - y; ez = out.z - z; eh = turnTo(h, out.h); if (ex * ex + ey * ey + ez * ez > 9) ex = ey = ez = eh = 0; }
-        ran = ahead > 0;
+        ran = ahead > 0 && !(foot && TUNE.predict);
         if (ran) ex = ey = ez = eh = 0; else { const f = Math.exp(-9 * (dt || 0.016)); ex *= f; ey *= f; ez *= f; eh *= f; }
         shown = true;
         out.x = x + ex; out.y = y + ey; out.z = z + ez; out.h = h + eh; out.s = a.s || 0; out.v = a.v || 0;
@@ -355,11 +383,11 @@
   };
 
   // ---- own avatar state broadcast ------------------------------------------
-  // twenty times a second while anything of it changes, else four times
+  // 20–40 times a second in motion, four while idle
   // how often he says where he is, and how much of that rhythm the others stay behind (tuned: looks/net/driver/bench)
-  const TUNE = net.tune = { hz: 0, behind: 0.25, spare: 6, world: 10 };       // hz 0: by how many are here (what the host passes on grows with the square of it)
+  const TUNE = net.tune = { hz: 0, behind: 0.25, spare: 6, world: 10, predict: true };       // hz 0: by how many are here (what the host passes on grows with the square of it)
   const rhythm = function () { const n = net.players.size; return TUNE.hz || (n <= 3 ? 40 : n <= 5 ? 30 : 20); };
-  let sendAcc = 0, saidLast = "", saidAt = 0, saidLoading = true;
+  let sendAcc = 0, lastPos = null, confirmStop = false, saidLast = "", saidAt = 0, saidLoading = true;
   const r100 = function (v) { return Math.round(v * 100) / 100; };
   function ownState() {
     const P = CBZ.player;
@@ -399,7 +427,11 @@
     sendAcc = 0;
     if (g.state !== "playing" && g.state !== "paused") return;
     const m = ownState(), k = JSON.stringify(m), now = performance.now();
-    if (k === saidLast && now - saidAt < 250) return;
+    // One repeated position settles the last moving sample before the idle
+    // heartbeat. Otherwise the receiver may coast until the next 250 ms tick.
+    if (k === saidLast && now - saidAt < 250 && !confirmStop) return;
+    confirmStop = TUNE.predict && !m.car && !m.fly && !!lastPos && (m.p[0] !== lastPos[0] || m.p[2] !== lastPos[2]);
+    lastPos = m.p;
     saidLast = k; saidAt = now; saidLoading = loading;
     m.n = Math.round(now);
     net.send(m);

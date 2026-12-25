@@ -333,7 +333,13 @@
       if (!first) { first = { n: ++firsts, dt: dt }; g.elapsed += dt; }
       // (into a room, on a computer: in one go. Between two turns the page waits for the card's own picture, a fifth of a second when the graphics are busy, and there were fourteen)
       const until = CBZ.net && CBZ.net.active && CBZ.net.players.size && !CBZ.isMobileDevice ? Infinity : work0 + TURN_MS;
-      if (!inTurn(CBZ.updaters, until, first.dt) || !inTurn(CBZ.always, until, first.dt)) { schedule(); return; }
+      if (!inTurn(CBZ.updaters, until, first.dt) || !inTurn(CBZ.always, until, first.dt)) {
+        // No draw between pieces. Yield for input and packets without waiting
+        // for the GPU to present a loading card before each piece on phones.
+        if (CBZ.net && CBZ.net.active && CBZ.isMobileDevice) setTimeout(function () { loop(performance.now()); }, 0);
+        else schedule();
+        return;
+      }
       first = null; CBZ.cardUp = 2;
       draw(); CBZ.frameWorkMs = performance.now() - work0; schedule();
       return;

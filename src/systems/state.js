@@ -623,7 +623,7 @@
     btn.addEventListener("pointerup", run);
   }
 
-  const startRun = CBZ.steps(function* () {
+  const startRun = CBZ.steps(function* (enteringRoom) {
     // Never start on a partially-parsed game: the PLAY button exists in the
     // DOM long before the last script tag runs, and a start in that window
     // builds a fraction of the world (late-tag landmasses never register)
@@ -633,12 +633,17 @@
     /* INTO A ROOM (net/netui.js): the line is laid while the world is built. Only who he is
        there, host or guest, has to be known before the people are put into it. Refused, and
        he is back at the title with the world standing. */
-    const room = g.mode === "city" && CBZ.net && CBZ.net.joining;
+    // An early welcome or refusal can arrive before the card's first paint.
+    const room = g.mode === "city" && CBZ.net && (enteringRoom === true || CBZ.net.joining);
     if (MB.it) yield* menuRest(); else menuFree();
     // (the world only: the streets round him come once it is known where he stands, and not twice)
     if (room && !(CBZ.city && CBZ.city.built)) yield* CBZ.stepped(CBZ.modes.city.build, null);
     if (room) {
-      for (const t = performance.now(); (CBZ.net.joining || !saveIn) && performance.now() - t < 20000;) yield;
+      for (const t = performance.now(); (CBZ.net.joining || !saveIn) && performance.now() - t < 20000;) {
+        // The next step depends on a browser callback. End this build slice now.
+        waitingForRoom = true;
+        try { yield; } finally { waitingForRoom = false; }
+      }
       if (!CBZ.net.active) { MB.state = "built"; setTimeout(menuTurn, 500); return; }
     }
     // Release title keyart bitmaps BEFORE buildCity/resetGame peak on mobile
@@ -837,7 +842,7 @@
        of a second the browser has its turn (the card moves where no worker draws it, a
        touch is answered); the game's own loop stands still between them (core/loop.js
        loopHold: nothing walks through half a world). */
-    const slice = CBZ.net && CBZ.net.joining && !CBZ.isMobileDevice ? 200 : 66;      // (into a room, on a computer: fewer stops)
+    const slice = CBZ.net && CBZ.net.joining && !CBZ.isMobileDevice ? 200 : 66;
     const run = function () {
       if (!work.steps) { try { work(); } finally { built(); } return; }
       const it = work.steps(), door = typeof MessageChannel === "function" ? new MessageChannel() : null;
@@ -845,7 +850,12 @@
       const over = function () { CBZ.loopHold = false; if (door) door.port1.close(); built(); };
       const turn = function () {
         const t0 = performance.now();
-        try { do { if (it.next().done) { over(); return; } } while (performance.now() - t0 < slice); }
+        try {
+          do {
+            if (it.next().done) { over(); return; }
+            if (waitingForRoom) { setTimeout(turn, 4); return; }
+          } while (performance.now() - t0 < (CBZ.net && CBZ.net.joining ? 24 : slice));
+        }
         catch (e) { over(); throw e; }
         again();
       };
@@ -982,8 +992,8 @@
   /* (somebody waits there: neither the shipped ground nor the save is waited for before the
      building begins. The ground is used if it comes in time, the save is in before he is put
      into the world: startRun) */
-  let saveIn = true;
-  CBZ.enterRoom = function () { startPresented("city", CBZ.steps(function* () { if (g.mode !== "city") yield* setMode.steps("city"); yield* startRun.steps(); }), true); };
+  let saveIn = true, waitingForRoom = false;
+  CBZ.enterRoom = function () { startPresented("city", CBZ.steps(function* () { if (g.mode !== "city") yield* setMode.steps("city"); yield* startRun.steps(true); }), true); };
   function startPresented(mode, run, now) {
     if (!CBZ.bootComplete || bootBusy) return;
     // THE PERMISSIONS ARE TAKEN INSIDE THE TAP. Everything below defers the

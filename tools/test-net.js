@@ -86,6 +86,24 @@ class Client {
   console.log("== multiplayer server protocol test (port " + PORT + ") ==");
   const cfgPath = mkConfig();
   const worldFile = path.join(path.dirname(cfgPath), "worlds", "Test-World.json");
+  const sqliteFile = worldFile.replace(/\.json$/, ".sqlite");
+  // Newer Node builds store world and character blobs separately. Check the
+  // actual save, not existence of a file created during server startup.
+  function readSave() {
+    if (!fs.existsSync(sqliteFile)) {
+      if (!fs.existsSync(worldFile)) return null;
+      const data = JSON.parse(fs.readFileSync(worldFile, "utf8"));
+      if (data.v !== 1 || data.name !== "Test World") throw new Error("Wrong legacy save");
+      return data;
+    }
+    const db = require("../server/db.js").open(sqliteFile);
+    try {
+      const world = db.blobGet("world", "world");
+      if (!world) return null;
+      const chars = Object.fromEntries(db.blobList("char").map(id => [id, JSON.parse(db.blobGet("char", id))]));
+      return { ...JSON.parse(world), chars };
+    } finally { db.close(); }
+  }
   const server = await startServer(cfgPath);
 
   // /api/info
@@ -159,11 +177,11 @@ class Client {
   // world persistence: wsave is host-only, lands on disk atomically
   B.send({ t: "ev", e: "wsave", world: { turf: { docks: "bogus" } } });
   await sleep(300);
-  ok(!fs.existsSync(worldFile), "guest wsave ignored (no world file)");
+  ok(!readSave(), "guest wsave ignored (no world saved)");
   A.send({ t: "ev", e: "wsave", world: { turf: { docks: "kings" }, day: 0.4 } });
   let saved = null;
-  for (let i = 0; i < 40 && !saved; i++) { await sleep(100); try { saved = JSON.parse(fs.readFileSync(worldFile, "utf8")); } catch (e) {} }
-  ok(saved && saved.v === 1 && saved.name === "Test World" && saved.world && saved.world.turf.docks === "kings", "host wsave lands on disk", worldFile);
+  for (let i = 0; i < 40 && !saved; i++) { await sleep(100); try { saved = readSave(); } catch (e) {} }
+  ok(saved && saved.world && saved.world.turf.docks === "kings", "host wsave lands on disk", fs.existsSync(sqliteFile) ? sqliteFile : worldFile);
   ok(saved && typeof saved.savedAt === "number", "world file stamps savedAt");
 
   // character save/load keyed by pid (cload arrives right after join)
@@ -215,7 +233,7 @@ class Client {
 
   // shutdown flushed the debounced char save to disk
   let saved2 = null;
-  try { saved2 = JSON.parse(fs.readFileSync(worldFile, "utf8")); } catch (e) {}
+  try { saved2 = readSave(); } catch (e) {}
   ok(saved2 && saved2.chars && saved2.chars["pid-A"] && saved2.chars["pid-A"].money === 1234 && Object.keys(saved2.chars).length === 1, "shutdown flush writes chars keyed by pid (pid-less csave skipped)", saved2 && JSON.stringify(Object.keys(saved2.chars)));
 
   // reboot the SAME world: first host gets wload, chars follow their pid

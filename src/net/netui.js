@@ -125,7 +125,11 @@
   function panelTick() {
     const free = g.state === "title" && !net.active && !net.joining, city = g.mode === "city";
     const show = free && (KIND === "server" || city && open);
-    if (show && !drawn) { renderPanel(); drawn = true; }
+    if (show && !drawn) {
+      renderPanel(); drawn = true;
+      // Load local scripts during code entry. Only Join or Host contacts the broker.
+      if (KIND === "room") net.rooms().then(function (r) { if (r.preload) return r.preload(); }).catch(function () {});
+    }
     panel.style.display = show ? "block" : "none";
     door.style.display = city && KIND !== "server" ? "" : "none";
     if (KIND === "near" && show !== finding) {
