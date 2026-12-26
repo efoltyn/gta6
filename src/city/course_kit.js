@@ -382,7 +382,7 @@
   const dirtPicture = (kind) => keep("dirt" + kind, () => texture(1024, 1024, function* (x, W, H) {
     /* 8 m along the running and 4 m across, so 8 mm by 4 mm to a pixel: what is round on the ground is drawn half as long as it
        is wide. The harrow's teeth run 5 cm apart; between them lies crumb, none of it bigger than a fingertip. */
-    const sand = kind === "sand", base = sand ? [196, 178, 146] : [118, 101, 85], dk = sand ? "96,74,48" : "38,28,22", lt = sand ? "255,244,220" : "196,176,158", teeth = 80;
+    const sand = kind === "sand", base = sand ? [196, 178, 146] : [118, 100, 79], dk = sand ? "96,74,48" : "38,28,22", lt = sand ? "255,244,220" : "196,176,158", teeth = 80;
     x.fillStyle = `rgb(${base})`; x.fillRect(0, 0, W, H);
     for (let k = 0; k < teeth; k++) {
       if (k % 10 === 0) yield; const Y = (k + 0.5 + (hash(k, 15) - 0.5) * 0.3) / teeth * H, p = hash(k, 5) * 6.28, wob = q => Math.sin(q / W * 2 * PI + p) * 1.6 + Math.sin(q / W * 10 * PI + p * 2) * 0.8;
@@ -422,7 +422,8 @@
     if ( cl < 0.56 ) totalEmissiveRadiance += diffuseColor.rgb * cFlood * cl * 2.0 * ( 0.42 + 0.42 * max( ny, 0.0 ) + 0.16 * abs( normal.x ) );
     else if ( cl < 0.78 ) totalEmissiveRadiance += diffuseColor.rgb * vec3( 1.0, 0.93, 0.8 ) * ( cl - 0.6 ) * 5.6 * ( 0.72 + 0.28 * abs( ny ) + 0.1 * normal.x );
     else if ( cl < 0.9 ) totalEmissiveRadiance += diffuseColor.rgb * mix( 0.04, ( cl - 0.79 ) * 42.0, cNight );
-    else totalEmissiveRadiance += diffuseColor.rgb * 1.25;`;
+    else totalEmissiveRadiance += diffuseColor.rgb * 1.25;
+    { vec3 kv = ( viewMatrix * vec4( cKey.xyz, 1.0 ) ).xyz + vViewPosition; float kd = length( kv ); totalEmissiveRadiance -= diffuseColor.rgb * cKeyC * max( 0.0, dot( normal, kv / kd ) ) * max( 0.0, 1.0 - kd * cKey.w ); }`;
   /* The running surface, d metres out from the inside rail: wetter and drier where the water truck's bars passed and where the
      sun got at it since; trodden along the rail, where they all run. */
   const GL_DIRT = `
@@ -436,10 +437,10 @@
   function lit(m, U, kind, more) {
     m.userData.course = kind;
     m.onBeforeCompile = sh => {
-      sh.uniforms.cFlood = U.flood; sh.uniforms.cNight = U.night; sh.uniforms.cFans = U.fans; sh.uniforms.cMown = U.mown; if (more) Object.assign(sh.uniforms, more);
+      sh.uniforms.cFlood = U.flood; sh.uniforms.cNight = U.night; sh.uniforms.cFans = U.fans; sh.uniforms.cMown = U.mown; sh.uniforms.cKey = U.key; sh.uniforms.cKeyC = U.keyC; if (more) Object.assign(sh.uniforms, more);
       if (kind === "paint" || kind === "brick") sh.vertexShader = sh.vertexShader.replace("#include <uv_vertex>", "vec3 an = abs( normal ); vMapUv = ( an.y > 0.7 ? position.xz : an.x > an.z ? position.zy : position.xy ) * " + (kind === "brick" ? "0.3125;" : "0.42;"));
       const tint = kind === "cut" ? "diffuseColor.rgb *= mix( vec3( 1.0 ), vColor.rgb * vColor.rgb, smoothstep( 0.028, 0.05, min( diffuseColor.r, min( diffuseColor.g, diffuseColor.b ) ) ) );" : "diffuseColor.rgb *= vColor.rgb * vColor.rgb;";     // (what is white on the sheet takes the colour)
-      let f = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 cFlood; uniform float cNight; uniform float cFans; uniform float cMown;" + (kind === "dirt" ? "\nuniform sampler2D cPrints; uniform float cTrod;" + GL_NOISE : ""));
+      let f = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 cFlood; uniform float cNight; uniform float cFans; uniform float cMown; uniform vec4 cKey; uniform vec3 cKeyC;" + (kind === "dirt" ? "\nuniform sampler2D cPrints; uniform float cTrod;" + GL_NOISE : ""));
       f = f.replace("#include <color_fragment>", tint +
         (kind === "turf" ? "\n{ float w = vMapUv.x / cMown, q = fract( w ), e = fwidth( w ) * 1.2 + 0.004; float st = smoothstep( 0.0, e, q ) * ( 1.0 - smoothstep( 0.5, 0.5 + e, q ) ); diffuseColor.rgb *= 0.92 + 0.17 * st; }" : "") +
         (kind === "dirt" ? GL_DIRT : ""));
@@ -493,7 +494,7 @@
   class Course {
     constructor(spec, root) {
       this.spec = spec; this.id = spec.id; this.site = new Site(spec.id, root); this.oval = new Oval(spec.oval);
-      this.U = { flood: { value: new THREE.Color(0, 0, 0) }, night: { value: 0 }, fans: { value: 0 }, mown: { value: spec.mown || 3 } };
+      this.U = { flood: { value: new THREE.Color(0, 0, 0) }, night: { value: 0 }, fans: { value: 0 }, mown: { value: spec.mown || 3 }, key: { value: new THREE.Vector4(0, 0, 0, 1 / 90) }, keyC: { value: new THREE.Color(0, 0, 0) } };
       this.signs = new K.Signs(PHONE ? 1024 : 2048, PHONE ? 1024 : 2048, "course-signs-" + spec.id); this.SK = PHONE ? 0.5 : 1;
       this.seats = []; this.standing = []; this.lamps = []; this.staff = []; this.stalls = []; this.trees = [];
       this.farOn = false; this.nearG = null; this.job = null; this.level = 0.06; this.exNow = 0; this.t = 0; this.poll = 0; this.moving = [];
@@ -550,6 +551,7 @@
       const P = CBZ.player, eye = CBZ.camera ? CBZ.camera.position : P.pos, dx = Math.max(this.box.minX - P.pos.x, 0, P.pos.x - this.box.maxX), dz = Math.max(this.box.minZ - P.pos.z, 0, P.pos.z - this.box.maxZ);
       const d = this.dist = Math.hypot(dx, dz, Math.max(0, eye.y - 60)); this.t += dt;
       const n = CBZ.litAmount == null ? 0 : clamp(CBZ.litAmount, 0, 1), on = this.spec.flood; this.U.night.value = n; this.U.flood.value.setRGB(on[0] * n, on[1] * n, on[2] * n);
+      this.bodies(n, eye, d);
       // ---- what is near is built in steps, and on a phone given back
       if (!this.nearG && d < NEAR_IN) {
         this.job = this.job || this.raise(); const until = performance.now() + (d < 40 ? STEP_MS * 2 : STEP_MS);
@@ -562,6 +564,14 @@
     }
     drop() { this.nearG.traverse(o => { if (o.geometry) o.geometry.dispose(); }); this.far.remove(this.nearG); this.nearG = null; this.unstaff(); this.crowdG?.dispose(); this.crowdG = null; this.fill = 0; this.U.fans.value = 0; this.spec.dropped?.(this); }
     clear() { if (this.nearG) this.drop(); this.unstaff(); this.site.clear(); this.far?.parent?.remove(this.far); for (const m of this.wood || []) m.parent?.remove(m); this.farOn = false; }
+
+    /* The floodlights are worked out in the venue's own paint, which people and animals do not wear. One real lamp up above the
+       camera lights those, and that paint takes the lamp's share off again (GL_LIT). */
+    bodies(n, eye, d) {
+      const k = n < 0.02 ? 0 : n * clamp(1 - d / 60, 0, 1) * 0.9; let L = this.key; if (!L) { if (!k) return; L = this.key = new THREE.PointLight(0xffffff, 0, 90, 1); L.castShadow = false; L.userData.pinFirst = true; L.name = "course-key"; this.far.add(L); this.far.updateMatrixWorld(true); }
+      const on = this.spec.flood; if (k) { const y = clamp(eye.y + 9, 11, 40); L.position.set(eye.x, y, eye.z); L.parent.worldToLocal(L.position); L.updateMatrixWorld(true); L.color.setRGB(on[0], on[1], on[2]); this.U.key.value.set(eye.x, y, eye.z, 1 / 90); }
+      if (L.intensity !== k) { L.intensity = k; L.visible = k > 0; } this.U.keyC.value.setRGB(on[0] * k, on[1] * k, on[2] * k);
+    }
 
     // ---- whoever works here: a post is { x, z, fx, fz, job, outfit, y }; asked on a phone for the nearest few
     people(d) {

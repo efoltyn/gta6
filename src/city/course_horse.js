@@ -610,12 +610,29 @@
   K.clerkOf = clerkOf;
 
   // ================================================================== horses at home, and the ground staff's machines
+  // where a racehorse of yours can be put up (city/stable.js asks it of whoever leads him by)
+  const HOME = "course:horse", BOXES = 8, boxOf = i => i * 2 % SN + (i * 2 >= SN ? 1 : 0);
   function* residents(C, G2) {
-    if (!CBZ.horses) return; const own = (CBZ.stable?.owned?.() || []).filter(r => r && r.breed !== "greyhound" && (r.where == null || /barn|track|course|downs|race/i.test(String(r.where)))), n = PHONE ? 3 : 6; C.home = [];
-    for (let i = 0; i < Math.max(own.length ? Math.min(own.length, 8) : 0, n); i++) {
-      const r = own[i], st = C.stalls[i < 8 ? i * 2 % SN + (i > 7 ? 1 : 0) : i]; if (!st) break; const H = CBZ.horses.make(r ? { breed: r.breed, coat: r.coat, sex: r.sex, seed: r.seed, marks: r.marks } : { breed: "thoroughbred", coat: ["bay", "chestnut", "dark_bay", "grey", "black", "bay"][i % 6], sex: i & 1 ? "mare" : "stallion", seed: 700 + i }); if (!H) break;
-      const w = C.site.w(st[0], st[1]), h = C.site.heading(st[2]); C.site.root.add(H.group); H.group.userData.dynamic = true; H.drive(0.016, { x: w[0], y: G + 0.04, z: w[1], heading: h, ground: () => G + 0.04 }); C.home.push({ H, x: w[0], z: w[1], h, rec: r }); yield;
-    }
+    if (!CBZ.horses) return; const S = CBZ.stable;
+    { const H = C.bronze = CBZ.horses.make({ breed: "thoroughbred", coat: "bay", sex: "stallion", seed: 1887 }), w = C.site.w(PAD.x, PAD.z); if (H) {        // the bronze in the middle of the paddock
+      H.group.traverse(o => { if (!o.isMesh) return; const was = o.material, m = o.material = was.clone(); if (o.name === "hair") { m.onBeforeCompile = was.onBeforeCompile; m.customProgramCacheKey = was.customProgramCacheKey; } else { m.map = m.normalMap = null; m.vertexColors = false; } m.color.setHex(0x5a4426); if (m.specular) m.specular.setHex(0x8a7448); m.shininess = 38; });
+      C.site.root.add(H.group); H.drive(0.016, { x: w[0], y: 1.57, z: w[1], heading: C.site.heading(PI), ground: 1.57 }); } } yield;
+    if (S && S.place) { const w = C.site.w(BARNS[0][0], BARNS[0][1] + 7); S.place({ id: HOME, name: NAME, stalls: BOXES, x: w[0], z: w[1], reach: 34 }); leadOut(C); }
+    C.home = []; for (let i = 0; i < BOXES; i++) { settle(C, i); yield; }
+  }
+  // who stands in a box: one of yours, or one of the course's own
+  function settle(C, i) {
+    const S = CBZ.stable, r = S && S.at ? S.at(HOME)[i] || null : null, was = C.home[i], id = r ? r.id : null; if (was && was.id === id) return; if (was) was.H?.dispose();
+    const st = C.stalls[boxOf(i)], w = C.site.w(st[0], st[1]), o = C.home[i] = { H: null, id, rec: r, x: w[0], y: 1.5, z: w[1], h: C.site.heading(st[2]) }; if (!r && i >= (PHONE ? 3 : 6)) return;
+    o.H = CBZ.horses.make(r ? { breed: r.breed, coat: r.coat, sex: r.sex, seed: r.seed, marks: r.marks } : { breed: "thoroughbred", coat: ["bay", "chestnut", "dark_bay", "grey", "black", "bay"][i], sex: i & 1 ? "mare" : "stallion", seed: 700 + i }); if (o.H) { C.site.root.add(o.H.group); o.H.group.userData.dynamic = true; stands(C, o, 0.016); }
+  }
+  const stands = (C, o, dt) => o.H.drive(dt, { x: o.x, z: o.z, y: G + 0.04, heading: o.h, ground: G + 0.04, lookYaw: Math.sin(C.t * 0.3 + o.x) * 0.5 });
+  function leadOut(C) {
+    const I = CBZ.interactions, L2 = []; if (leadOut.done || !I || !I.registerFixtures) return; leadOut.done = true; CBZ.cityVerbWord?.keep?.("Lead out");
+    I.registerFixtures({ id: "course-box", kind: "course-box", prio: 9, thumb: true, reach: () => 4.6, dot: () => 0.72, name: o => o.rec.name,
+      list: (c, x, z) => { L2.length = 0; const K2 = CBZ.courses.horse && CBZ.courses.horse._c; for (const o of (K2 && K2.home) || []) if (o.rec && Math.hypot(o.x - x, o.z - z) < 6) L2.push(o); return L2.length ? L2 : null; },
+      verbs: [{ id: "course-out", slot: "e", prio: 7, label: "Lead out", canShow: o => !!o.rec, onSelect: o => { const c = Math.cos(o.h), s = Math.sin(o.h); CBZ.stable.saddleUp?.(o.rec.id); CBZ.stable.bringOut(o.rec.id, o.x + c * 5, o.z + s * 5); } }] });
+    I.describe?.("course-box", o => ({ label: o.rec.name, note: CBZ.stable.status?.(o.rec.id) || "" }));
   }
   function* machines(C, F) {
     const mk = (name, fn) => { const b = C.bags(), g2 = new THREE.Group(); g2.name = name; g2.userData.dynamic = true; fn(b.p, b); F.add(g2); C.lay(g2, b, name); return g2; }, wheel = (P, x, z, r, w, hex) => P.wheel(x, r, z, r, w, hex);
@@ -655,7 +672,7 @@
     if (g.want && g.open < 3) { g.open += dt / 0.16; swing(C); } if (g.want) { g.t += dt; const dd = distOf(g.id); if (g.t > 9 && !dd.chute && g.off < 1) { g.off = Math.min(1, g.off + dt / 14); setGate(C); } }
     if (C.fleet) rounds(C, dt, d);
     if (C.torn) torn(C, dt);
-    if (d > 160) return; for (const o of C.home || []) o.H.drive(dt, { x: o.x, z: o.z, y: G + 0.04, heading: o.h, ground: () => G + 0.04, lookYaw: Math.sin(C.t * 0.3 + o.x) * 0.5 });
+    if (d > 160) return; if (C.home && C.home.length === BOXES && (C.homeT = (C.homeT || 0) - dt) < 0) { C.homeT = 1; for (let i = 0; i < BOXES; i++) settle(C, i); } for (const o of C.home || []) if (o && o.H) stands(C, o, dt);
   }
 
   // race-day clothes: linen, silk and a hat
@@ -667,7 +684,7 @@
 
   function* far(C, F) { yield* ground(C, F); yield* rails(C, F); yield* stand(C, F); yield* roofs(C, F); yield* rear(C, F); yield* infield(C, F); yield* paddock(C, F); yield* barns(C, F); yield* yard(C, F); yield* startGate(C, F); yield* machines(C, F); }
   function* near(C, G2) { C.staff.length = 0; C.standing = C.standing.filter(p => !(p[0] > HALL.x0 && p[0] < HALL.x1 && p[2] > HALL.z0 && p[2] < HALL.z1)); C.site.near = C.site.cols.length; yield* hall(C, G2); yield* tickets(C, G2); yield* residents(C, G2); }
-  function dropped(C) { C.torn = null; for (const o of C.home || []) o.H.dispose(); C.home = null; const S = C.site, L2 = new Set(S.cols.splice(S.near)); for (let i = CBZ.colliders.length - 1; i >= 0; i--) if (L2.has(CBZ.colliders[i])) CBZ.colliders.splice(i, 1); CBZ.markCollidersDirty?.(); if (C.gate) { C.gate.cols = (C.gate.cols || []).filter(c => S.cols.includes(c)); setGate(C); } }
+  function dropped(C) { C.torn = null; for (const o of C.home || []) o?.H?.dispose(); C.home = null; C.bronze?.dispose(); C.bronze = null; const S = C.site, L2 = new Set(S.cols.splice(S.near)); for (let i = CBZ.colliders.length - 1; i >= 0; i--) if (L2.has(CBZ.colliders[i])) CBZ.colliders.splice(i, 1); CBZ.markCollidersDirty?.(); if (C.gate) { C.gate.cols = (C.gate.cols || []).filter(c => S.cols.includes(c)); setGate(C); } }
 
   const m = f => Math.round(f * FUR), SPEC = K.HORSE = {
     id: "horse", name: NAME, subtitle: "Horse racing", kind: "racepark", laneW: LANE, dirt: "dirt", mown: 1.5, crowd: 3000, rect: RECT, door: [MID, 80], flood: [0.95, 0.93, 0.86], lampHex: 0xfff4df, lampSize: 1.7,
