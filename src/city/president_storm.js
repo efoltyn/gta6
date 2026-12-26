@@ -454,8 +454,10 @@
       const d = HOUSE.sec.doors[n], G = HOUSE.sec.gate, top = Math.max.apply(null, HOUSE.sec.footprints.map(function (f) { return G && G.z < f.minZ ? -f.minZ : f.maxZ; })), front = G && G.z < d.z ? -top : top, s = G && G.z < d.z ? -1 : 1;
       const from = { x: d.x - d.nx * 5, y: 0, z: front + s * 13 }, to = Object.assign(doorIn(d, -1.7), { y: 0 }), near = O.colsNear ? O.colsNear(d.x - 7, d.x + 7, d.z - 7, d.z + 7) : null; let w = null;
       try { w = O.houseRoute(from, to); } catch (e) { w = null; }
-      const spots = [];
-      for (let q = 0; q <= 4 && spots.length < BAND; q++) for (let k = 0; k < (q ? 7 : 1) && spots.length < BAND; k++) { const a = Math.atan2(-d.nx, -d.nz) + (q ? (k - 3) * 0.5 : 0), r = 1.1 + q * 0.75, x = d.x + Math.sin(a) * r, z = d.z + Math.cos(a) * r; if ((!O.standableAt || O.standableAt(x, z, 0.1, 0.42, near)) && !spots.some(function (p) { return Math.hypot(p.x - x, p.z - z) < 0.62; }) && clearWay({ x: x, y: 0.1, z: z }, to)) spots.push({ x: x, z: z }); }
+      // More than one band can arrive at the same porch. Cache the outer
+      // positions too, using the same collision and sight checks as the front.
+      const spots = [], limit = BAND * (phone() ? 2 : 3);
+      for (let q = 0; q <= 4 && spots.length < limit; q++) for (let k = 0; k < (q ? 7 : 1) && spots.length < limit; k++) { const a = Math.atan2(-d.nx, -d.nz) + (q ? (k - 3) * 0.5 : 0), r = 1.1 + q * 0.75, x = d.x + Math.sin(a) * r, z = d.z + Math.cos(a) * r; if ((!O.standableAt || O.standableAt(x, z, 0.1, 0.42, near)) && !spots.some(function (p) { return Math.hypot(p.x - x, p.z - z) < 0.62; }) && clearWay({ x: x, y: 0.1, z: z }, to)) spots.push({ x: x, z: z }); }
       HOUSE.lanes[n] = { from: from, pts: w && w.length ? [from].concat(w) : [from, to], spots: spots.length ? spots : [to] };
       return false;
     }
@@ -591,6 +593,12 @@
     const D = detail(); for (let i = 0; i < D.length; i++) add(D[i]);
     if (!H.army) try { const L = CBZ.mob.lineGuards(H.mob) || []; for (let i = 0; i < L.length; i++) add(L[i]); } catch (e) {}
     if (H.him && !H.him.player && CBZ.powerGuardsOf) { try { const L = CBZ.powerGuardsOf(H.him.a) || []; for (let i = 0; i < L.length; i++) add(L[i]); } catch (e) {} }
+    // Rebuild the count from bodies still on their feet. The per-fight
+    // increments alone leak when an attacker falls or switches guards.
+    for (const guard of T) guard._stormN = 0;
+    for (const b of H.bands) for (const p of b.men) {
+      if (able(p) && p.rage && seen.has(p.rage)) p.rage._stormN++;
+    }
     return T;
   }
   function between(a, b, g0) {
@@ -598,14 +606,28 @@
     return t > 0 && t < 1 && Math.hypot(g0.x - a.x - dx * t, g0.z - a.z - dz * t) < 0.75;
   }
   function inTheWay(p) {
-    const T = H.block || [], R = p.armed ? 15 : 5.5; let best = null, bd = R;
+    const T = H.block || [], R = p.armed ? 15 : 5.5;
+    let best = null, bd = Infinity;
     // he stands there, in front of them, and his men have empty hands: whoever is not between them or has not laid hands on this man is let be. (Eight
     // guards round him, nine seconds of fists with each: that was the time he had.)
     const q = himPos(), dh = q ? hy(p.pos, q) : 99, there = dh < 9 && Math.abs((q.y || 0) - (p.pos.y || 0)) < 1.6 && canSee(p.pos, q, himLow());
     // (once he has been torn from them they know better: whoever has his hands free keeps one of the guards off the two who hold him)
     const screen = H.taken > 1 && !!H.hold;
-    for (let i = 0; i < T.length; i++) { const g0 = T[i]; if (there && !screen && !g0.armed && g0.rage !== p && !between(p.pos, q, g0.pos)) continue; if (g0.dead || g0.ko > 0 || (p._st && p._st.skip === g0 && p._st.skipT > now()) || Math.abs((g0.pos.y || 0) - (p.pos.y || 0)) > 1.8 || (g0._stormN | 0) >= 3 && p.rage !== g0) continue; const d = hy(g0.pos, p.pos); if (d < bd) { bd = d; best = g0; } }
-    return best && canSee(p.pos, best.pos) ? best : null;
+    for (let i = 0; i < T.length; i++) {
+      const g0 = T[i];
+      if (there && !screen && !g0.armed && g0.rage !== p && !between(p.pos, q, g0.pos)) continue;
+      if (!able(g0) || (p._st && p._st.skip === g0 && p._st.skipT > now()) ||
+          Math.abs((g0.pos.y || 0) - (p.pos.y || 0)) > 1.8) continue;
+      const engaged = p.rage === g0, n = g0._stormN | 0;
+      if (!engaged && n >= 3) continue;
+      const d = hy(g0.pos, p.pos);
+      if (d >= R) continue;
+      // Stick with a scuffle already in progress. A free officer a step
+      // farther away matters more than a third person in the same fight.
+      const score = d + (engaged ? -2 : n * 1.25) - (g0.rage === p ? 1 : 0);
+      if (score < bd && canSee(p.pos, g0.pos)) { best = g0; bd = score; }
+    }
+    return best;
   }
   function fightHim(p, t, isHim) {
     offWalk(p); p.moveOrder = null; p.controlled = false; p.staffPost = null; p.pause = 0; p.path = null; p.fear = 0;
@@ -672,6 +694,29 @@
   /* WHOEVER IS IN ANOTHER ROOM. Thirty people fight and look under tables while he sits in the cabinet room: those further off
      than a room's length, or on another floor, think and step one picture in three (city/peds.js). Not a man of them is fewer. */
   function hushed(p) { const q = P(); if (!q || !q.pos || !p.pos) return; const d = Math.hypot(p.pos.x - q.pos.x, p.pos.z - q.pos.z), dy = Math.abs((p.pos.y || 0) - (q.pos.y || 0)); if (d > 26 || (d > 9 && dy > 2.4)) p._quietT = (CBZ.now || 0) + 650; }
+  // Keep the same side of the lawn as the band in front reaches the
+  // porch. New arrivals can use the lane it vacated.
+  const LAWN_OFFSETS = [0, -3, 3, -1.5, 1.5];
+  function lawnLane(b) {
+    if (b.laneDoor === b.door) return b.lane;
+    let used = 0;
+    for (const other of H.bands) {
+      if (other !== b && other.st === "lawn" && other.laneDoor === b.door) used |= 1 << other.lane;
+    }
+    let row = 0;
+    while (row + 1 < LAWN_OFFSETS.length && (used & (1 << row))) row++;
+    b.laneDoor = b.door;
+    b.lane = row;
+    return row;
+  }
+  function porchOffset(b) {
+    let offset = 0;
+    for (const other of H.bands) {
+      if (other === b) break;
+      if (other.door === b.door && other.st === "door") offset += other.men.length;
+    }
+    return offset;
+  }
   function tickBand(b, dt) {
     for (let i = b.men.length - 1; i >= 0; i--) { const p = b.men[i]; if (!p || p.dead || !p._stormer || (CBZ.cityPeds && CBZ.cityPeds.indexOf(p) < 0)) { b.men.splice(i, 1); if (p && p.dead) fell(p); } }
     if (!b.men.length) { drop(b); return; }
@@ -688,7 +733,7 @@
       const g0 = inTheWay(p);
       if (p.rage && p.rage === H.him.a) { if (!(H.mean === "kill" || H.armed) || himDead() || !canSee(p.pos, himPos(), himLow())) backFromFight(p); continue; }
       if (g0) {
-        if (p.rage !== g0) { fightHim(p, g0); g0._stormN = (g0._stormN | 0) + 1; p._st.fT = now(); }
+        if (p.rage !== g0) { if (p.rage && p.rage._stormN) p.rage._stormN--; fightHim(p, g0); g0._stormN = (g0._stormN | 0) + 1; p._st.fT = now(); }
         else if (!(H.taken > 1 && H.hold) && !p.armed && (!g0.armed || !p._stormIn) && now() - p._st.fT > 9) { p._st.skip = g0; p._st.skipT = now() + 12; if (g0._stormN) g0._stormN--; backFromFight(p); }      // (fists against fists, and nobody falls: he did not come here for this man, he goes past him)
         continue;
       }
@@ -697,19 +742,27 @@
     }
     if (b.st === "lawn") {                                         // over the grass at a run, each for himself
       const N = HOUSE.lanes[b.door.name], q = N ? N.from : Object.assign(doorIn(b.door, -9), { y: 0 });
+      const row = H.army ? 0 : lawnLane(b), lane = LAWN_OFFSETS[row];
       for (let i = 0; i < b.men.length; i++) {
         const p = b.men[i]; if (!able(p) || p.state === "fight" || p.state === "loot" || p._pickingUp) continue;
-        if ((p._st.g = (p._st.g || 0) - dt) <= 0 || p.state !== "walk") { p._st.g = 0.6; runTo(p, q.x + (i % 3 - 1) * 1.1, q.z + (i % 2) * 1.2); }
+        if ((p._st.g = (p._st.g || 0) - dt) <= 0 || p.state !== "walk") {
+          p._st.g = 0.5 + p._st.side * 0.2;
+          if (H.army) { runTo(p, q.x + (i % 3 - 1) * 1.1, q.z + (i % 2) * 1.2); continue; }
+          const side = lane + (i < 3 ? i - 1 : i - 3.5);
+          const back = (row >= 3 ? 2.4 : 0) + (i >= 3 ? 1.1 : 0) + p._st.side * 0.16;
+          runTo(p, q.x + side * b.door.nz - back * b.door.nx, q.z - side * b.door.nx - back * b.door.nz);
+        }
       }
       // half a minute and still not there (a car on the court, a hedge): the way as it is planned, from where he is
       if (b.t > 26 && hy(L.pos, q) >= 6 && (H.planT || 0) < now() && (b.nextPlan || 0) < now()) { H.planT = now() + 0.6; b.nextPlan = now() + 8; const e = N ? N.pts[N.pts.length - 1] : q; let w = null; try { w = PO().houseRoute({ x: L.pos.x, y: 0, z: L.pos.z }, { x: e.x, y: 0, z: e.z }); } catch (e2) { w = null; } if (w && walkBand(b, w, 3.6)) { b.st = "to"; b.t = 0; b.crumbs.length = 0; return; } }
       if (hy(L.pos, q) < 6 || hy(L.pos, b.door) < 4 || (b.t > 45 && hy(L.pos, q) < 16)) { b.st = "to"; b.t = 0; b.crumbs.length = 0; const P2 = N ? N.pts.slice(1) : []; if (hy(L.pos, b.door) < 4 || !walkBand(b, P2, 3.8)) b.walk = false; }
       return;
     }
-    if (b.st === "to") { trail(b, L); if (!b.walk || b.t > 45) { if (b.walk) offWalk(L); b.walk = false; b.st = "door"; b.t = 0; } return; }
+    if (b.st === "to") { b.laneDoor = null; trail(b, L); if (!b.walk || b.t > 45) { if (b.walk) offWalk(L); b.walk = false; b.st = "door"; b.t = 0; } return; }
     if (b.st === "door") {
       const d = b.door, N = HOUSE.lanes[d.name], C = N ? N.spots : [doorIn(d, -1.5)]; let at = 0;
-      for (let i = 0, k = 0; i < b.men.length; i++) {
+      const offset = d.broken || H.army ? 0 : porchOffset(b);
+      for (let i = 0, k = offset; i < b.men.length; i++) {
         const p = b.men[i]; if (!able(p) || p.state === "fight" || p.state === "loot" || p._pickingUp) continue;
         const c = C[k++ % C.length], e = Math.hypot(c.x - p.pos.x, c.z - p.pos.z); if (hy(p.pos, d) < 3) at++;
         if (e < 5) order(p, c.x, c.z, e > 0.4 ? 2.4 : 0, Math.atan2(d.nx, d.nz)); else if ((p._st.g = (p._st.g || 0) - dt) <= 0 || p.state !== "walk") { p._st.g = 0.6; runTo(p, c.x, c.z); }
@@ -854,10 +907,20 @@
   function guardsAnswer() {
     const q = himPos(), T = H.block || []; if (!q || H.phase === "over" || H.truce) return;       // (he has told them to stop)
     for (let i = 0; i < T.length; i++) {
-      const g0 = T[i]; if (!g0 || g0.dead || g0.ko > 0 || !g0.pos || (g0.rage && !g0.rage.dead) || hy(g0.pos, q) > 8 || Math.abs((g0.pos.y || 0) - (q.y || 0)) > 1.6) continue;
+      const g0 = T[i];
+      if (!able(g0) || (g0.rage && !g0.rage.dead)) continue;
+      const near = hy(g0.pos, q) <= 8 && Math.abs((g0.pos.y || 0) - (q.y || 0)) <= 1.6;
       let best = null, bd = 9;
-      // somebody of theirs is on him already: that one first
-      if (H.taken > 1 && (g0._stormN | 0) > 0) for (let k = 0; k < H.bands.length && !best; k++) for (let j = 0; j < H.bands[k].men.length; j++) { const p = H.bands[k].men[j]; if (able(p) && p.rage === g0 && hy(p.pos, g0.pos) < 3) { best = p; break; } }
+      // A guard at the porch can defend himself even when the President
+      // is upstairs. Do not send him chasing people across the lawn.
+      if ((g0._stormN | 0) > 0 && (H.taken > 1 || (!near && !H.army))) {
+        for (const b of H.bands) for (const p of b.men) {
+          if (!able(p) || p.rage !== g0 || Math.abs((p.pos.y || 0) - (g0.pos.y || 0)) > 1.6) continue;
+          const d = hy(p.pos, g0.pos);
+          if (d < 3 && d < bd && canSee(g0.pos, p.pos)) { best = p; bd = d; }
+        }
+      }
+      if (!near && !best) continue;
       if (!best) for (let k = 0; k < H.bands.length; k++) for (let j = 0; j < H.bands[k].men.length; j++) { const p = H.bands[k].men[j]; if (!able(p) || !(hasHim(p) || p.rage === H.him.a || p._turned)) continue; const d = hy(p.pos, g0.pos) + (p._onMe && p._onMe !== g0 && able(p._onMe) ? 3 : 0); if (d < bd && canSee(g0.pos, p.pos)) { bd = d; best = p; } }
       if (!best) continue;
       best._onMe = g0; g0.moveOrder = null; g0.controlled = false; g0.path = null; g0.pause = 0; g0.rage = best; g0.state = "fight"; if (g0.target && g0.target.set) g0.target.set(best.pos.x, 0, best.pos.z);

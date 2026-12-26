@@ -154,7 +154,7 @@
   if (CFG.MOB_RIGS >= 0 && CFG.MOB_RIGS != null) BUD.rigs = CFG.MOB_RIGS | 0;
   const CAP = ST.cap();           // rows of the one store (the arrays below are indexed by row)
   // (a crowd whose rest stands behind it, city/crowd_rest.js, walks no more than this many of them)
-  const REST_SIM = { desktop: 7000, tablet: 3200, phone: 1500 }[DEVICE] || 7000;
+  const REST_SIM = { desktop: 9400, tablet: 3900, phone: 1650 }[DEVICE] || 7000;
   const SIM_DT = 1 / 15, MAX_STEPS = 3;
   const COARSE = 300;            // m: a whole mob this far off skips the contact solve
   const SEP = 0.55;              // m: two people closer than this push apart
@@ -173,9 +173,10 @@
 
   // ---------------------------------------------------------------- helpers
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  const imul = Math.imul;
   function h01(a, b, s) {
-    let h = (Math.imul((a | 0) ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul((b | 0) + 0x632be5ab, 0xc2b2ae35) ^ ((s | 0) * 0x27d4eb2f)) >>> 0;
-    h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d) >>> 0; h ^= h >>> 12;
+    let h = (imul((a | 0) ^ 0x9e3779b9, 0x85ebca6b) ^ imul((b | 0) + 0x632be5ab, 0xc2b2ae35) ^ ((s | 0) * 0x27d4eb2f)) >>> 0;
+    h ^= h >>> 15; h = imul(h, 0x2c1b3c6d) >>> 0; h ^= h >>> 12;
     return (h >>> 0) / 4294967296;
   }
   let _seed = 0x5eed1 >>> 0;
@@ -429,7 +430,7 @@
   // colours the full rig is painted with when this agent is promoted
   function lookOf(i) {
     const G = CBZ.crowdGPU;
-    S.look[i] = G ? G.look({ build: abody[i] ? "f" : "m", skin: askin[i], shirt: ashirt[i], pants: apants[i], hair: ahair[i], shoes: ashoes[i], sleeve: asleeve[i] }) : -1;
+    S.look[i] = G ? G.look({ civilian: !aside[i], hatted: !!ahat[i], build: abody[i] ? "f" : "m", skin: askin[i], shirt: ashirt[i], pants: apants[i], hair: ahair[i], shoes: ashoes[i], sleeve: asleeve[i] }) : -1;
   }
 
   // ---------------------------------------------------------------- mobs
@@ -593,10 +594,16 @@
      on secured ground; a spot that is, is tried again.
      `from` {x,z}: where he walks in from (null: he is in his place already).
      False when the store has no more rows. */
-  function person(m, k, from) {
+  function person(m, k, from, rear) {
     const fx = Math.sin(m.face), fz = Math.cos(m.face), sa = Math.sqrt(m.aspect);
-    const r = PER * Math.sqrt(k + 1); if (r > m.rad) { m.rad = r; m.knotR = r * sa; m.kc.x = -fx * r / sa * 0.42; m.kc.z = -fz * r / sa * 0.42; }
+    const r = PER * Math.sqrt(k + 1); if (!rear && r > m.rad) { m.rad = r; m.knotR = r * sa; m.kc.x = -fx * r / sa * 0.42; m.kc.z = -fz * r / sa * 0.42; }
     let lx = 0, lz = 0, ox = 0, oz = 0, q = null, ok = false;
+    if (rear) {
+      // Adopt an existing walker at his exact position and retain his place
+      // in the group, instead of choosing a second destination by ordinal.
+      ox = from.x - m.at.x; oz = from.z - m.at.z;
+      lx = ox * fz - oz * fx; lz = ox * fx + oz * fz; ok = true;
+    }
     for (let t = 0; t < 4 && !ok; t++) {
       if (k < m.nLead) {
         // THE LEADERS: a few on bullhorns just in front of the crowd, facing it
@@ -621,8 +628,9 @@
     S.dodgeT[i] = 0;
     // the column slot used when they march: leaders in the first rows
     const cols = Math.max(4, Math.round(m.width / 0.95));
-    aox[i] = ((k % cols) - (cols - 1) / 2) * (m.width / cols) + (h01(k, m.seed, 5) - 0.5) * 0.4;
-    aoz[i] = Math.floor(k / cols) * 0.95 + (h01(k, m.seed, 6) - 0.5) * 0.4;
+    const rank = rear ? m.agents.length : k;
+    aox[i] = ((rank % cols) - (cols - 1) / 2) * (m.width / cols) + (h01(k, m.seed, 5) - 0.5) * 0.4;
+    aoz[i] = Math.floor(rank / cols) * 0.95 + (h01(k, m.seed, 6) - 0.5) * 0.4;
     const rl = h01(k, m.seed, 7);
     let role = ROLE.plain;
     if (k < m.nLead) role = ROLE.leader;
@@ -632,6 +640,7 @@
     else if (rl < 0.62 + 0.10 * m.violent) role = ROLE.thrower;
     else if (rl < 0.62 + 0.16 * m.violent) role = ROLE.climber;
     else if (rl < 0.62 + 0.26 * m.violent) role = ROLE.fighter;
+    if (rear && holds(role)) role = ROLE.plain;
     arole[i] = role; ahorn[i] = 0;
     asign[i] = (h01(k, m.seed, 8) * m.slogans.length) | 0;
     // friends: neighbours in a 2.6 m cell of the knot came together
@@ -757,13 +766,20 @@
        iron      what the barrier holds by itself, in men
        gap {x, z, out {x,z}, half}   the opening in the wall behind it: the one
                  place anybody gets in by once it is lost                    */
-  function barOf(b) { return { men: b.men || null, guards: b.guards || null, width: +b.width || 24, depth: +b.depth || 6, iron: b.iron != null ? +b.iron : 3, rock: typeof b.rock === "function" ? b.rock : null, gap: b.gap || null }; }
+  function barOf(b) { return { men: b.men || null, guards: b.guards || null, brace: b.brace || null, width: +b.width || 24, depth: +b.depth || 6, iron: b.iron != null ? +b.iron : 3, rock: typeof b.rock === "function" ? b.rock : null, gap: b.gap || null }; }
   const MAN = 2.2;               // what one man in a line holds, against 1 for a person pushing with all he has at the front
   const GROUND = 0.08;           // m/s of ground at twice the push the line can hold (nine men and nobody coming: about a minute)
   function pushOf(m) {
     const abreast = Math.min(m.bar.width / 0.6, m.frontContacts / 5);
     const depth = 1 + 0.25 * Math.log2(1 + m.size / Math.max(1, abreast));      // the rows behind lean on the rows in front
-    return abreast * depth * clamp((m.anger - 0.45) / 0.5, 0, 1) * 0.5;
+    const force = abreast * depth * clamp((m.anger - 0.45) / 0.5, 0, 1) * 0.5;
+    if (!m.rest || m.support) return force;
+    // The front has to stay in contact. Only then can successive ranks
+    // join a shove. The peak reaches the line as the visible wave arrives.
+    const backing = clamp((m.agents.length - 350) / 1100, 0, 1);
+    const surge = m.t - m.shoveT;
+    const wave = surge > 0 && surge < 1.3 ? Math.sin(Math.PI * surge / 1.3) : 0;
+    return force * (1 + backing * (0.22 + 0.52 * wave) * m.press);
   }
   // the officers of a line who are standing in it (one still running up the road holds nothing)
   function thereOf(L) {
@@ -780,7 +796,8 @@
     const B = m.bar, L = m.line && !m.line.broken ? m.line : null;
     let men = B.men ? B.men() : 0;
     if (L) men += thereOf(L) * (L.shields ? 1.6 : 1) * (L.kind === "army" ? 1.5 : L.kind === "guard" ? 1.25 : 1);
-    return (men + B.iron) * MAN;
+    const iron = B.brace ? B.brace() : B.iron;
+    return Math.max(1, (men * (1 - 0.22 * (m.fatigue || 0)) + iron) * MAN);
   }
   /* THEY STOP. Somebody speaks to them, or the front rows have a lungful of gas: for so many seconds nobody goes at the
      barrier, and it is seen. Who listens is quiet and stands where he is; who was gassed stands `back` metres further off.
@@ -794,6 +811,11 @@
     const B = m.bar;
     if (m.breached || m.stage === "disperse") return;
     if (m.hush > 0) m.hush -= dt;
+    if (m.rest && !m.support && !m.far) {
+      const loaded = m.stage === "confront" && m.frontContacts > 36 && !(m.lull > 0) &&
+        m.anger >= 0.72 && m.push > m.holdF * 0.68 && !(m.clash && m.clash.on);
+      m.fatigue = clamp((m.fatigue || 0) + dt * (loaded ? 1 / 105 : -1 / 24), 0, 1);
+    }
     { const b = m.lull > 0 ? m.backTo : 0; m.back += clamp(b - m.back, -dt * 0.25, dt * 0.9); }
     if (m.far) { if (m.lull > 0) m.lull -= dt; if (B.rock) B.rock(m.stage === "confront" || m.press > 0.4 ? m.press : 0, m.t); return; }
     if (m.lull > 0) { m.lull -= dt; m.hotT = 0; m.push = 0; m.give = Math.max(0, m.give - 0.05 * dt); m.pressure = m.give / B.depth * 10; return; }
@@ -1111,11 +1133,49 @@
     atx[i] = G.x + ox * d + oz * to; atz[i] = G.z + oz * d - ox * to;
     return Math.max(v, m.flee ? SPD.flee : SPD.walk * 1.5);
   }
+  // Sample the width of the opening twice a second, once for the entire
+  // crowd. A packed passage or somebody on the ground diverts followers
+  // toward an adjacent opening. Commit near the threshold to avoid weaving.
+  function gateTraffic(m, dt) {
+    if (!m.rest || !m.breached || !m.bar?.gap || m.stage === "disperse") return;
+    m.scanIn = (m.scanIn || 0) - dt;
+    if (m.scanIn > 0) return;
+    m.scanIn = 0.5;
+    const G = m.bar.gap, ox = G.out.x, oz = G.out.z, half = Math.max(0.5, G.half - 0.7);
+    const flow = m.flow || (m.flow = new Float32Array(7));
+    for (let j = 0; j < 7; j++) flow[j] *= 0.45;
+    for (let k = 0; k < m.agents.length; k++) {
+      const i = m.agents[k], dx = ax[i] - G.x, dz = az[i] - G.z;
+      const d = dx * ox + dz * oz;
+      if (d < -2 || d > 6) continue;
+      const across = dx * oz - dz * ox;
+      if (Math.abs(across) > half + 0.6) continue;
+      const j = clamp(Math.floor((across / half + 1) * 3.5), 0, 6);
+      flow[j] += S.kd[i] ? 4 : aside[i] || asp[i] < 0.35 ? 2 : 0.5;
+    }
+  }
   function throughGap(m, i, v) {
     const G = m.bar.gap, ox = G.out.x, oz = G.out.z, dx = ax[i] - G.x, dz = az[i] - G.z, out = dx * ox + dz * oz;
     if (out < -0.8) return v;
-    const lat = dx * oz - dz * ox, to = (h01(i, 5, 7) - 0.5) * 2 * Math.max(0.5, G.half - 0.7);
-    const d = Math.abs(lat) > G.half - 0.4 && out < 14 ? 2.6 : -4;        // along the wall to it, or straight in
+    const lat = dx * oz - dz * ox, half = Math.max(0.5, G.half - 0.7);
+    let to = (h01(i, 5, 7) - 0.5) * 2 * half;
+    if (m.rest) {
+      // A breach is first visible to the leading rows. Less committed
+      // spectators hold back, while friends enter from the same side.
+      const eager = atmp[i] > 0.72 || (atrait[i] & TR_BRAVE) || arole[i] === ROLE.fighter;
+      const wait = Math.max(0, out - 2) * 0.09 + (eager ? 0 : 0.4 + 3.6 * h01(afr[i], m.seed, 207));
+      if (out > 1.2 && m.stage === "breach" && m.stageT < wait) {
+        atx[i] = ax[i]; atz[i] = az[i]; return 0;
+      }
+      const preferred = clamp(lat * 0.56 + half * (h01(afr[i], m.seed, 206) - 0.5) * 0.75 + to * 0.19, -half, half);
+      to = preferred;
+      if (m.flow && out > 3) {
+        const lane = Math.min(6, Math.floor((preferred / half + 1) * 3.5));
+        const alt = lane + (h01(i, m.seed, 204) < 0.5 ? -1 : 1);
+        if (alt >= 0 && alt <= 6 && m.flow[lane] > m.flow[alt] + 4) to = clamp(to + (alt - lane) * half / 3.5, -half, half);
+      } else if (out <= 3) to = clamp(lat, -half, half);
+    }
+    const d = Math.abs(lat) > G.half - 0.4 && out < 14 ? 2.6 : -4;
     atx[i] = G.x + ox * d + oz * to; atz[i] = G.z + oz * d - ox * to;
     return Math.max(v, runs(i) * 0.85);
   }
@@ -1473,6 +1533,7 @@
       // him (systems/leave.js); the mob ends when the last is gone
       if (m.stage === "disperse" && m.stageT > (m.flee ? 30 : 45) && thinUnseen(m, 400)) { endMob(m); continue; }
       if (m.hurtL.length && stepN % 7 === 0) seekHelp(m);
+      gateTraffic(m, dt);
       stepAgents(m, dt);
     }
     // lines whose mob is gone go with it
@@ -3580,7 +3641,25 @@
 
   // ---------------------------------------------------------------- the frame
   let acc = 0, CLOCK = 0, gunT = 0;
-  const HOOKS = { PER: PER, S: S, h01: h01, bow: bowOf, keepOut: keepOut, rivalsOf: rivalsOf, floorAt: floorAt, player: player, boards: RS };
+  function promoteRear(m, x, y, z, yaw, look, gear, scale, girth) {
+    if (!m || !m.rest || m.gone || m.far || !m.G || m.stage === "disperse" ||
+        m.agents.length >= m.cap + (DEVICE === "desktop" ? 768 : 192) || room() < 24) return false;
+    const style = CBZ.crowdGPU?.lookOf(look);
+    if (!style) return false;
+    const ord = 100000 + (m.rearOrdinal || 0);
+    if (!person(m, ord, { x, z }, true)) return false;
+    m.rearOrdinal = (m.rearOrdinal || 0) + 1;
+    const i = m.agents[m.agents.length - 1];
+    ay[i] = y; ahd[i] = yaw;
+    abody[i] = style.build === "f" ? 1 : 0;
+    askin[i] = style.skin; ashirt[i] = style.shirt; apants[i] = style.pants;
+    ahair[i] = style.hair; ashoes[i] = style.shoes; asleeve[i] = style.sleeve;
+    ahat[i] = (gear >>> 16) & 3;
+    ahatc[i] = CBZ.crowdGPU.hatColor?.(gear) ?? style.shirt;
+    S.look[i] = look; S.gear[i] = gear; S.scale[i] = scale; S.girth[i] = girth;
+    return true;
+  }
+  const HOOKS = { promote: promoteRear, PER: PER, S: S, h01: h01, bow: bowOf, keepOut: keepOut, rivalsOf: rivalsOf, floorAt: floorAt, player: player, boards: RS };
   function frame(dt) {
     dt = Math.min(0.25, Math.max(0, dt || 0));
     CLOCK += dt;
@@ -3620,7 +3699,7 @@
       id: m.id, kind: m.kind, side: m.side, stage: m.stage, size: m.size, agents: crowd, police: police, fleeing: flee, inside: inside,
       centroid: { x: m.centroid.x, z: m.centroid.z }, head: { x: m.head.x, z: m.head.z }, anger: +m.anger.toFixed(2),
       pressure: +m.pressure.toFixed(1), line: L ? { kind: L.kind, broken: L.broken, strength: +L.strength.toFixed(1), breakAt: +L.breakAt.toFixed(1), officers: L.officers.length } : null,
-      total: m.total, foe: m.clash ? foeOf(m).id : null, fighting: !!(m.clash && m.clash.on), apart: !!(m.clash && keptApart(m.clash)), felled: m.felled | 0, mood: MOOD[m.mood], cleared: !!m.cleared, hot: Math.round(m.hotT), give: +m.give.toFixed(2), push: Math.round(m.push), hold: Math.round(m.holdF), top: m.top,
+      total: m.total, foe: m.clash ? foeOf(m).id : null, fighting: !!(m.clash && m.clash.on), apart: !!(m.clash && keptApart(m.clash)), felled: m.felled | 0, mood: MOOD[m.mood], cleared: !!m.cleared, hot: Math.round(m.hotT), give: +m.give.toFixed(2), push: Math.round(m.push), hold: Math.round(m.holdF), fatigue: +(m.fatigue || 0).toFixed(2), contacts: Math.round(m.frontContacts), top: m.top,
       place: m.place, slogans: m.slogans.slice(), dead: m.dead | 0, slain: m.slain | 0, slainBy: m.slainBy || null, hurt: m.hurt | 0, doorForced: !!m.doorForced, events: m.events.map(function (e) { return e.phase; }),
     };
   }

@@ -243,7 +243,12 @@
       hair: o.hair != null ? o.hair : 0x2a1d16, shoes: o.shoes != null ? o.shoes : 0x2b2b2b,
       sleeve: o.sleeve != null ? o.sleeve : shirt,
     };
-    const key = body + "|" + rec.skin + "|" + rec.shirt + "|" + rec.pants + "|" + rec.hair + "|" + rec.shoes + "|" + rec.sleeve;
+    // Keep civilian tailoring independent of uniforms and explicit hat choices.
+    const civilian = !!o.civilian && !CBZ.stickLook;
+    const seed = (Math.imul(rec.pants ^ rec.shirt, 2654435761) ^ Math.imul(rec.hair ^ rec.shoes, 2246822519)) >>> 0;
+    rec.cut = civilian && !o.hatted && rec.sleeve !== skin ? [0, 3, 4, 0, 3, 4, 3, 0][seed & 7] : 0;
+    rec.style = civilian ? (body ? ["long", "pony", "bob", "long"] : ["short", "crop", "curly", "buzz"])[(seed >>> 8) & 3] : BODIES[body].hairStyle;
+    const key = rec.cut + "|" + rec.style + "|" + body + "|" + rec.skin + "|" + rec.shirt + "|" + rec.pants + "|" + rec.hair + "|" + rec.shoes + "|" + rec.sleeve;
     let id = LOOK_IX.get(key);
     if (id != null) return id;
     rec.ix = [palIndex(rec.skin), palIndex(rec.shirt), palIndex(rec.pants), palIndex(rec.hair), palIndex(rec.shoes), palIndex(rec.sleeve)];
@@ -300,13 +305,22 @@
     const x = P.getX(v), y = P.getY(v), z = P.getZ(v);
     return z / (Math.hypot(x, y, z) || 1) > 0.88 ? EYE_DARK : EYE_WHITE;
   }
+  // Soft occlusion in the sockets and beneath the nose, using the existing
+  // warm skin slot. The face and the lip colour still follow the wearer.
+  function faceSlot(P, v, slot) {
+    const x = Math.abs(P.getX(v)), y = P.getY(v);
+    if (P.getZ(v) < 0.18) return slot;
+    if ((x < 0.056 && y > -0.123 && y < -0.095) ||
+        (x > 0.044 && x < 0.153 && y > -0.04 && y < 0.043)) return S_LIPS;
+    return slot;
+  }
   function mergeRig(ch, bones, regionOf, far) {
     const pos = [], nrm = [], col = [], part = [], idx = [];
     const skip = far ? { lipUpper: 1, lipLower: 1, lashes: 1, mouthCavity: 1, teeth: 1 } : { mouthCavity: 1, teeth: 1 };
     ch.group.updateMatrixWorld(true);
     for (let b = 0; b < bones.length; b++) {
       const m = bones[b];
-      if (!shown(m, ch.group) || skip[m.name]) continue;
+      if (!shown(m, ch.group) || skip[m.name] || (far && m.name === "crowd-front")) continue;
       const mat = m.material;
       if (!mat || Array.isArray(mat) || mat.transparent && mat.opacity < 0.9) continue;
       const region = regionOf.get(m) || null;
@@ -324,13 +338,14 @@
       if ((slot & 15) === S_FIXED && mat.map && c.r > 0.9 && c.g > 0.9 && c.b > 0.9) c = new THREE.Color(0x2a2220);
       // vertex-painted hardware (entities/combatkit.js's carrier and pads): its own colours
       const VC = (slot & 15) === S_FIXED && mat.vertexColors && geo.attributes.color ? geo.attributes.color : null;
-      const eye = m.name === "eye";
+      const eye = m.name === "eye", skull = !far && m.name === "head" && slot === S_SKIN;
+
       for (let v = 0; v < P.count; v++) {
         if (eye) c = eyeColour(P, v);
         pos.push(P.getX(v), P.getY(v), P.getZ(v));
         nrm.push(N.getX(v), N.getY(v), N.getZ(v));
         if (VC) col.push(VC.getX(v), VC.getY(v), VC.getZ(v)); else col.push(c.r, c.g, c.b);
-        part.push(b, slot);
+        part.push(b, skull ? faceSlot(P, v, slot) : slot);
       }
       if (geo.index) { const I = geo.index; for (let k = 0; k < I.count; k++) idx.push(base + I.getX(k)); }
       else for (let k = 0; k < P.count; k++) idx.push(base + k);
@@ -349,6 +364,7 @@
   function thinned(M, bones, regionOf) {
     const cellOf = function (m) {
       const n = m.name || "", r = regionOf.get(m) || "";
+      if (n === "crowd-front") return 0.004;
       if (m.userData && m.userData.cgGear) return m.userData.cgGear > 8 ? 0.05 : 0.018;                       // (a cap; a rifle, a helmet: thin things)
       if (n === "lashes") return 0; if (n === "eye") return 0.007; if (n === "lidUpper" || n === "lidLower") return 0.01; if (n === "lipUpper" || n === "lipLower") return 0.012;
       return r === "face" ? 0.016 : r === "head" ? 0.03 : r === "hair" ? 0.05 : r === "hands" ? 0.045 : r === "waist" ? 0.055 : r === "torso" || r === "pelvis" ? 0.085 : r === "shoes" || n === "shoe_sole" ? 0.08 : 0.055;
@@ -470,6 +486,54 @@
   /* WHAT THEY HAVE ON THEIR HEADS. Whole bodies wear caps, and those behind them were all bareheaded: one saw where the one
      ended and the other began. Two real hats (entities/headwear.js) hang on the baked body, and gearCode({hatKind, hat: colour})
      says who wears which. (The hair is not pressed under them: whoever has none on has his hair as it is.) */
+  // Selectors 3 and 4 use the existing optional-gear path on bareheaded
+  // civilians only. A fitted shirt front rides the chest bone, including on
+  // promoted humans. No extra instance attributes, programs or crowd draws.
+  const fronts = new WeakMap();
+  let cloth = null;
+  function wearFront(ch, cut) {
+    const torso = ch.skinSlots && ch.skinSlots.torso && ch.skinSlots.torso[0];
+    if (!cut || !torso || !torso.geometry || CBZ.stickLook) return;
+    const source = torso.geometry;
+    let choices = fronts.get(source);
+    if (!choices) { choices = []; fronts.set(source, choices); }
+    if (!choices[cut]) {
+      // Sample the actual chest surface at the fold lines once per build.
+      // This keeps the seams outside both a slim and a stocky shirt.
+      const ray = new THREE.Raycaster(), dummy = new THREE.Mesh(source, torso.material);
+      const pos = [], colors = [], index = [];
+      const cream = new THREE.Color(0xd8d2c3), seam = new THREE.Color(0x33383f), edge = new THREE.Color(0x76777a);
+      const zip = cut === 4;
+      if (!source.boundingBox) source.computeBoundingBox();
+      const box = source.boundingBox;
+      const heights = [0.08, 0.27, 0.46, 0.57, 0.67, 0.77, 0.84].map(h => box.min.y + h * (box.max.y - box.min.y));
+      for (let j = 0; j < heights.length; j++) {
+        const y = heights[j], width = zip ? 0.007 : [0.05, 0.041, 0.046, 0.054, 0.065, 0.082, 0.098][j];
+        const fold = zip ? (j < 5 ? 0.019 : j === 5 ? 0.047 : 0.083) : width + (j > 3 ? 0.034 : 0.014);
+        const row = [-fold, -width, 0, width, fold];
+        for (let i = 0; i < row.length; i++) {
+          ray.ray.origin.set(row[i], y, 1);
+          ray.ray.direction.set(0, 0, -1);
+          const hit = ray.intersectObject(dummy, false)[0];
+          if (!hit || hit.point.z < 0) return;
+          const k = pos.length / 3;
+          pos.push(row[i], y, hit.point.z + (i === 0 || i === 4 ? 0.007 : 0.013));
+          const tone = i === 0 || i === 4 ? seam : zip && i !== 2 ? edge : cream;
+          colors.push(tone.r, tone.g, tone.b);
+          if (j && i) index.push(k - 6, k - 5, k, k - 6, k, k - 1);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+      geo.setIndex(index); geo.computeVertexNormals(); geo._shared = true;
+      choices[cut] = geo;
+    }
+    if (!cloth) { cloth = new THREE.MeshLambertMaterial({ vertexColors: true }); cloth._shared = true; }
+    const m = new THREE.Mesh(choices[cut], cloth);
+    m.name = "crowd-front"; m.userData.cgGear = 8 + cut; m.userData.cgSlot = S_FIXED;
+    torso.add(m);
+  }
   const HATS = CBZ.stickLook ? [] : ["ballcap", "beanie"];
   function hang(ch) {
     const HW = CBZ.headwear; if (!HW || !ch.neck) return;
@@ -501,6 +565,7 @@
       // bake rig, tagged with the class that shows it per instance
       for (let gi = 0; gi < GEAR.length; gi++) { try { GEAR[gi](ch, B); } catch (e) { BAKE_WHY = "gear: " + (e && e.message); } }
       hang(ch);
+      wearFront(ch, 3); wearFront(ch, 4);
       // visit both tiers first so every mesh either tier draws exists, then list the bones
       if (ch.setHandLod) { ch.setHandLod(2); ch.setHandLod(1); }
       /* THE NEAR MESH HAS A FACE. It was cut with the far head, the skull of a
@@ -956,7 +1021,12 @@
       // is something of him still drawn here (he may have his own body already)?
       going: function (key) { const t = key < KN && kC[key] === cutN ? clockNow() - kT[key] : 9; return key < KN && kC[key] === cutN && (kL[key] > 0 || t > -0.01 && t < FADE_T + 0.1); },
       commit: commit,
-      clear: function () { cutN += 2; shown.fill(0, 0, Math.max(n, 1)); n = 0; if (meshes) for (let i = 0; i < meshes.length; i++) { meshes[i].P.n = 0; meshes[i].P.geo.instanceCount = 0; meshes[i].mesh.visible = false; } L.drawn = [0, 0, 0, 0]; },
+      clear: function () {
+        cutN += 2; shown.fill(0, 0, Math.max(n, 1)); n = 0;
+        if (meshes) for (let i = 0; i < meshes.length; i++) { meshes[i].P.n = 0; meshes[i].P.geo.instanceCount = 0; meshes[i].mesh.visible = false; }
+        if (blob) { blob.P.n = 0; blob.P.geo.instanceCount = 0; blob.mesh.visible = false; }
+        L.forms.fill(0); L.drawn = [0, 0, 0, 0];
+      },
       dispose: function () {
         dead = true;
         off();
@@ -1023,7 +1093,7 @@
       const ix = lk.ix;
       A.iLook.array[o] = ix[0]; A.iLook.array[o + 1] = ix[1]; A.iLook.array[o + 2] = ix[2]; A.iLook.array[o + 3] = ix[3];
       A.iLook2.array[o] = ix[4]; A.iLook2.array[o + 1] = ix[5]; A.iLook2.array[o + 2] = sgirth[i]; A.iLook2.array[o + 3] = sscale[i];
-      A.iVel.array[o] = svx[i]; A.iVel.array[o + 1] = svz[i]; A.iVel.array[o + 2] = cutT; A.iVel.array[o + 3] = sgear[i]; A.iFade.array[k * 2] = fade; A.iFade.array[k * 2 + 1] = since;
+      A.iVel.array[o] = svx[i]; A.iVel.array[o + 1] = svz[i]; A.iVel.array[o + 2] = cutT; A.iVel.array[o + 3] = sgear[i] || lk.cut * 65536; A.iFade.array[k * 2] = fade; A.iFade.array[k * 2 + 1] = since;
     }
     const LIES = { down: 1, crawl: 1, proneCrawl: 1, rifleProne: 1 };
     function ground(i, Cl) {
@@ -1078,7 +1148,7 @@
       let acc = 0;
       for (let b = 0; b <= NBIN; b++) { const c = binCount[b]; binCount[b] = acc; acc += c; }
       for (let i = 0; i < n; i++) { const b = sbin[i]; if (b !== 65535) order[binCount[b]++] = i; }
-      for (let k = 0; k < meshes.length; k++) meshes[k].P.n = 0;
+      for (let k = 0; k < meshes.length; k++) { meshes[k].P.n = 0; meshes[k].P.outgoing = 0; }
       if (blob) blob.P.n = 0;
       // Zoom-compensated LOD thresholds: when looking through a sniper scope
       // (FOV < 50 deg), stretch d1/d2 by angular magnification so distant
@@ -1087,7 +1157,7 @@
       const d0Lim = TIER.d0 * zoomK, d1Lim = TIER.d1 * zoomK, tall = 0.866 * (CBZ.renderer && CBZ.renderer.domElement && CBZ.renderer.domElement.height || 1000) / Math.tan((C && C.fov > 0 ? C.fov : 60) * Math.PI / 360), d2Lim = Math.min(TIER.d2 * zoomK, tall / PX_MID), d3Lim = Math.min(TIER.d3 * zoomK, tall / PX_TINY);      // (tall / d: how many points of the screen he is)
       let n1 = 0, n2 = 0, n3 = 0; own1.fill(0); own2.fill(0); cutN++;
       // form f of him: 1 near, 2 light, 3 thin (up: its upper half), 4 mid, 5 tiny
-      const draw = function (i, f, up, body, fade) { put(f === 3 && up && busts ? busts[body] : meshes[body * NL + f - 1], i, body, fade); };
+      const formMesh = function (f, up, body) { return f === 3 && up && busts ? busts[body] : meshes[body * NL + f - 1]; };
       const forms = L.forms; forms.fill(0);
       const veil = DEVICE !== "desktop" ? veilFor(cx, cy, cz) : null;
       let bx0 = Infinity, by0 = Infinity, bz0 = Infinity, bx1 = -Infinity, by1 = -Infinity, bz1 = -Infinity;
@@ -1110,7 +1180,11 @@
           // (one allowance for both near ones; he keeps the better form a little farther than he got it)
           // behind the heads before him: the mid body is enough for the bit of him one might see
           const q = d / Math.max(0.5, sscale[i]);                                    // (somebody drawn three times as large, on the war's map, is seen like one three times as near)
-          const behind = veil && d < d2Lim * 1.6 && STANDS[Cl.id] === 1 ? veil(dx, dz, d, sy[i] - cy) : 0, near = was === 1 || was === 2;
+          // A step sideways can expose the legs between cuts. Keep whole
+          // bodies within reach even when their heads overlap in projection.
+          // Still record their silhouette for the ranks behind them.
+          const cover = veil && d < d2Lim * 1.6 && STANDS[Cl.id] === 1 ? veil(dx, dz, d, sy[i] - cy) : 0;
+          const behind = q < 3.5 ? 0 : cover, near = was === 1 || was === 2;
           if (behind === 1) f = 4;
           else if (q * (near ? 0.94 : 1) < d1Lim && own1[body] < lim1) { f = q * (was === 1 ? 0.92 : 1) < d0Lim ? 1 : 2; own1[body]++; }
           // (one allowance for the whole thin ones and the upper halves)
@@ -1123,10 +1197,24 @@
           else if (f !== was) { kO[key] = was; kL[key] = f; kT[key] = !was && show[i] !== 1 && show[i] !== 3 ? -9 : cutT; kV[key] = !f || !was ? 2 : 0; }
           kC[key] = cutN;
           const t = cutT - kT[key];
-          if (t > -0.01 && t < FADE_T + (kV[key] ? 0.4 : 0.1) || show[i] === 3 && kV[key]) { fade = 10000 * (1 + kV[key]) + kT[key]; if (kO[key]) draw(i, kO[key], up, body, fade + 10000); }
+          if (t > -0.01 && t < FADE_T + (kV[key] ? 0.4 : 0.1) || show[i] === 3 && kV[key]) {
+            fade = 10000 * (1 + kV[key]) + kT[key];
+            if (kO[key]) {
+              // A fast camera move can turn an entire tier over in one cut.
+              // Reserve the full allowance for current bodies. If the old
+              // one cannot fit, show the new one at full opacity immediately.
+              const old = formMesh(kO[key], up, body);
+              if (kO[key] <= 3 && old.P.outgoing >= SPARE) {
+                kO[key] = 0; kT[key] = -9; fade = 0;
+              } else {
+                old.P.outgoing++;
+                put(old, i, body, fade + 10000);
+              }
+            }
+          }
         }
         if (!f) continue;
-        draw(i, f, up, body, fade); forms[f]++; if (f < 3) n1++; else if (f === 3) n2++; else n3++; shown[i] = 1;
+        put(formMesh(f, up, body), i, body, fade); forms[f]++; if (f < 3) n1++; else if (f === 3) n2++; else n3++; shown[i] = 1;
         if (blob && d < BLOB_R) ground(i, Cl);
       }
       for (let k = 0; k < meshes.length; k++) {
@@ -1169,11 +1257,12 @@
   function rigOpts(id) {
     const lk = LOOKS[id]; if (!lk) return {};
     const B = BODIES[lk.body];
-    return { gender: B.build, skin: lk.skin, outfit: lk.shirt, hairStyle: B.hairStyle };
+    return { gender: B.build, skin: lk.skin, outfit: lk.shirt, hairStyle: lk.style };
   }
   function dressRig(ch, id) {
     const lk = LOOKS[id]; if (!ch || !lk) return false;
     try { if (CBZ.human && CBZ.human.dress) CBZ.human.dress(ch, { torso: lk.shirt, collar: lk.shirt, arms: lk.shirt, legs: lk.pants, shoes: lk.shoes }); } catch (e) {}
+    if (lk.cut && !ch._crowdFront) { wearFront(ch, lk.cut); ch._crowdFront = true; }
     const R = CBZ.human && CBZ.human.regions ? CBZ.human.regions(ch) : null;
     if (R && CBZ.paintMesh) {
       const paint = function (list, hex) { if (list) for (let i = 0; i < list.length; i++) if (list[i]) CBZ.paintMesh(list[i], hex); };
@@ -1262,6 +1351,7 @@
     // Stick City: fn(lookRecord) -> {k, color} picks each look's baked hat class
     hats: function (fn) { HAT = typeof fn === "function" ? fn : null; for (let i = 0; i < LOOKS.length; i++) LOOKS[i]._hat = null; },
     // what one person wears, for layer.add's last argument
+    hatColor: function (gear) { return gear ? palHex[(gear >>> 8) & 255] : undefined; },
     gearCode: function (o) {
       if (!o) return 0;
       // (hatKind: 1 a cap, 2 a knitted one, of the colour `hat`, on every body)

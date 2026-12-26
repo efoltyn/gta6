@@ -119,8 +119,10 @@ const SCENES = {
     for (const [name, when] of [["loud", 0.42], ["angry", 0.6], ["furious", 0.8]]) {
       W = later(25); const C = W.CBZ, M = C.mob, S = C.crowds.S, A = M._agents(); C.presidency.emit("order", { key: "curfew", ok: true }); let t1 = null, was = null, low = 1e9, back = null, n0 = 0, gone = null;
       const close = () => { let n = 0; for (let i = 0; i < A.hi; i++) if (A.amob[i] >= 0 && !A.aside[i] && Math.hypot(S.x[i] - W.at.cx, S.z[i] - W.at.gz) < 32) n++; return n; };
-      const l = watch(W, 420, (t, m) => {
-        if (t1 == null && m && m.anger >= when && m.size > 12000) { n0 = close(); was = { size: m.size, anger: m.anger }; M.shots(W.at.cx + 2, W.at.gz + 3); t1 = t; return false; }
+      // A late curfew can take nearly seven minutes to reach fury. Keep
+      // measuring for the full 100 seconds after the shot in that case.
+      const l = watch(W, 600, (t, m) => {
+        if (t1 == null && m && m.anger >= when && m.size > 12000) { if (V) console.log("      " + name + " shot at " + t + " s"); n0 = close(); was = { size: m.size, anger: m.anger }; M.shots(W.at.cx + 2, W.at.gz + 3); t1 = t; return false; }
         if (t1 == null) return false; if ((!m || m.stage === "disperse") && gone == null) gone = t; if (Math.round(t * 20) % 10) return false;
         const n = close(); if (t < t1 + 40) low = Math.min(low, n); if (back == null && t > t1 + 12 && n > n0 * 0.7) back = t; if (t > t1 + 100) { was.after = m && m.size; was.later = m && m.anger; return true; } return false; });
       more[name] = t1 == null ? "never got that far" : was.size + " people at " + was.anger + ", " + n0 + " of the bodies within 32 m of the gate; after the shot " + low + (back ? ", back after " + (back - t1).toFixed(0) + " s" : ", not back in 100 s") + "; then " + was.after + " people at " + was.later + (gone ? ", GONE at " + (gone - t1).toFixed(0) + " s" : "");
@@ -204,7 +206,7 @@ const SCENES = {
   /* the same order against a furious avenue: they stand still and say so */
   stall() {
     const W = later(25), C = W.CBZ; C.presidency.emit("order", { key: "curfew", ok: true }); let t1 = null;
-    const L = watch(W, 330, (t, m) => { if (t1 == null && m && m.anger > 0.8 && m.size > 40000) { const r = C.presidentPublic.gateOrder("push"); if (r.line !== null) t1 = t; } return t1 != null && t > t1 + 80; });
+    const L = watch(W, 600, (t, m) => { if (t1 == null && m && m.anger > 0.8 && m.size > 40000) { const r = C.presidentPublic.gateOrder("push"); if (r.line !== null) t1 = t; } return t1 != null && t > t1 + 80; });
     const st = C.presidentPublic._state().prot; fault(st.told.cleared, "a dozen men drove sixty thousand furious people off the street"); fault(t1 == null, "the order was never given: this scene tested nothing"); fault(L.breach != null && L.breach < t1 + 40, "the gate was lost " + (L.breach - t1).toFixed(0) + " s after the order: this scene tested nothing"); fault(!st.told.stall, "nobody told him it does not work");
     return [W, L, { "ordered at": t1 + " s", "told him": W.said.filter((q) => /move them/.test(q.line)).map((q) => q.line).join(" ") }];
   },
