@@ -210,7 +210,12 @@
       _builtForArena: null,
     };
   }
+  let directory = null;
   function reset() {
+    directory = null;
+    for (const co of Object.values(g.corps?.list || {})) {
+      for (const {lot} of co.outlets || []) if (lot?._corpOutlet === co.id) delete lot._corpOutlet;
+    }
     _seed = INITIAL_SEED;
     g.corps = { list: {}, hrAcc: 0, dayHrAcc: 0, extra: [] };
     for (const spec of COMPANIES) g.corps.list[spec.id] = freshCompany(spec);
@@ -224,12 +229,21 @@
     const cx = (lot && lot.cx) || 0, cz = (lot && lot.cz) || 0;
     return (CBZ.cityEcon && CBZ.cityEcon.districtAt) ? CBZ.cityEcon.districtAt(cx, cz) : "downtown";
   }
-  function claimLots(spec, arena) {
+  function chainOf(lot) { return lot.chain || lot.building?.shop?.chain; }
+  function claimLots(spec, arena, updating) {
+    directory = null;
     const co = g.corps.list[spec.id];
     if (!co || co.bankrupt) return false;
     if (!spec.claimKind) { co.active = true; co._builtForArena = arena; return true; }   // no-outlet sector — always "built"
+    // A late town may add branches to an already running city. Keep the
+    // existing operators and replace only stale tags or newly opened doors.
+    const previous = new Set();
+    for (const {lot} of co.outlets) {
+      if (updating) previous.add(lot);
+      if (lot._corpOutlet === spec.id) delete lot._corpOutlet;
+    }
     const all = (arena.shopLots || arena.lots || []).filter(function (l) {
-      return l && l.building && l.building.shop && l.building.shop.kind === spec.claimKind;
+      return l?.building?.shop && (l.building.shop.kind || l.kind) === spec.claimKind;
     });
     if (!all.length) {
       // no lots of this kind exist in THIS arena — fall back to a flat
@@ -244,15 +258,16 @@
     const districtTotal = {};
     for (const l of all) { const dk = districtOf(l); districtTotal[dk] = (districtTotal[dk] || 0) + 1; }
     // seeded LCG Fisher-Yates — SAME arena always yields the SAME claimed set.
-    const pool = all.slice();
-    for (let i = pool.length - 1; i > 0; i--) {
+    const pool = all.filter(lot => !chainOf(lot) || chainOf(lot) === spec.id);
+    if (!updating) for (let i = pool.length - 1; i > 0; i--) {
       const j = Math.floor(rng() * (i + 1));
       const t = pool[i]; pool[i] = pool[j]; pool[j] = t;
     }
     // Named branches belong to their chain. Keep the seeded order for independents.
-    const branded = pool.filter(lot => lot.chain === spec.id);
-    if (branded.length) pool.sort((a,b) => Number(b.chain === spec.id) - Number(a.chain === spec.id));
-    const nClaim = Math.max(1, branded.length, Math.round(pool.length * spec.claimFrac));
+    const retained = lot => chainOf(lot) === spec.id || previous.has(lot);
+    const fixed = pool.filter(retained).length;
+    if (fixed) pool.sort((a,b) => Number(retained(b)) - Number(retained(a)));
+    const nClaim = pool.length ? Math.max(1, fixed, Math.round(pool.length * spec.claimFrac)) : 0;
     const districtOutlets = {};
     co.outlets = [];
     for (let i = 0; i < nClaim; i++) {
@@ -264,11 +279,11 @@
     co.shareByDistrict = {};
     for (const dk in districtTotal) co.shareByDistrict[dk] = (districtOutlets[dk] || 0) / districtTotal[dk];
     co.cityShare = nClaim / all.length;   // citywide fraction — royale's entPool share, everyone's fallback basis
-    co.active = true;
+    co.active = nClaim > 0;
     co._builtForArena = arena;
-    return true;
+    return co.active;
   }
-  let buildCool = 0;
+  let buildCool = 0, priorShops = null, priorSize = 0;
   CBZ.onUpdate(41.75, function (dt) {
     // slotted between city/companies.js's 41.7 (decorative holdco build/move)
     // and city/citystaff.js's 41.8 (visible queues/staff) — unchanged slot.
@@ -279,15 +294,23 @@
     buildCool -= dt;
     if (buildCool > 0) return;
     buildCool = 1.0;
+    // Demolition and rebuilt shop shells need not change the lot array.
+    if (directory && directory.arena === arena && directory.watched.some(changedBranch)) directory = null;
+    const shops = arena.shopLots || arena.lots || noLots;
+    const changed = priorShops !== shops || priorSize !== shops.length;
+    priorShops = shops; priorSize = shops.length;
     for (const spec of allSpecs()) {
       const co = g.corps.list[spec.id];
-      if (!co || co.bankrupt || co._builtForArena === arena) continue;
-      try { claimLots(spec, arena); } catch (e) {}
+      if (!co || co.bankrupt) continue;
+      const updating = co._builtForArena === arena;
+      if (updating && (!changed || !spec.claimKind)) continue;
+      try { claimLots(spec, arena, updating); } catch (e) {}
     }
   });
 
   // ---- bankruptcy: outlets revert to independents ------------------------
   function bankrupt(co) {
+    directory = null;
     if (co.bankrupt) return;
     co.bankrupt = true;
     for (const o of co.outlets) { if (o.lot) delete o.lot._corpOutlet; }
@@ -571,6 +594,7 @@
   // sector, dailySeed, playerShareFrac} — dailySeed is the bizRate()-derived
   // starting daily-earnings basis (stocks.js computes it).
   function createIPO(spec) {
+    directory = null;
     ensureInit();
     if (!spec || !spec.id || g.corps.list[spec.id]) return null;   // no double-IPO
     const full = Object.assign({ special: "ipo", startCash: Math.max(10000, Math.round((spec.dailySeed || 0) * 30)) }, spec);
@@ -640,6 +664,127 @@
     g.corps.hrAcc = obj.hrAcc || 0;
     g.corps.dayHrAcc = obj.dayHrAcc || 0;
   }
+
+  // The shop trading at a door may lease the property from an unrelated
+  // listed firm. Revenue follows the operating company, never the landlord.
+  // Use the same outlets that receive till sales and robbery losses.
+  const industries = {
+    food: "Food & drink", bar: "Food & drink", restaurant: "Food & drink",
+    gas: "Energy", fuel: "Energy", materials: "Construction", construction: "Construction",
+    carlot: "Automotive", chop: "Automotive", mechanic: "Automotive", "auto manufacturing": "Automotive",
+    guns: "Arms & security", security: "Arms & security",
+    reit: "Real estate", realtor: "Real estate", "real estate": "Real estate",
+    casino: "Gaming & leisure", raceway: "Gaming & leisure", arena: "Gaming & leisure",
+    paintball: "Gaming & leisure", racepark: "Gaming & leisure", gym: "Gaming & leisure",
+    pawn: "Finance", bank: "Finance", finance: "Finance",
+    luxury: "Luxury goods", jewelry: "Luxury goods", media: "Media",
+    lodging: "Hospitality", motel: "Hospitality", hotel: "Hospitality", hospitality: "Hospitality",
+    pharmacy: "Health & wellness", hospital: "Health & wellness", eyewear: "Health & wellness",
+    electronics: "Technology", tech: "Technology", entertainment: "Entertainment",
+    airfield: "Transportation", logistics: "Transportation", barber: "Personal care",
+    goods: "Retail", retail: "Retail", clothing: "Retail", store: "Retail", hardware: "Retail",
+  };
+  const noLots = [];
+  function branch(lot, name, arena) {
+    const b = lot.building, door = b.door;
+    const at = door && Number.isFinite(door.x) && Number.isFinite(door.z) ? door : null;
+    const x = at ? at.x : lot.cx, z = at ? at.z : lot.cz;
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
+    const y = Number.isFinite(at?.y) ? at.y : (lot.y ?? b.oy ?? 0);
+    const d = arena.districts && arena.districts[lot.district];
+    const area = lot.town || (d && (d.name || d.kind)) ||
+      (typeof lot.district === "string" && lot.district) || districtOf(lot);
+    const district = typeof area === "string" ? area[0].toUpperCase() + area.slice(1) : area.name || "";
+    const address = lot.streetAddress || (lot.address?.street ?
+      [b.houseNumber || lot.address.num, lot.address.street].filter(Boolean).join(" ") : "");
+    return { name, lot, x, y, z, district, address };
+  }
+  function changedBranch(entry) {
+    const {lot, building} = entry;
+    return lot.building !== building || lot.demolished !== entry.demolished ||
+      building?.door !== entry.door || building?.shop !== entry.shop;
+  }
+  function businessIndex() {
+    ensureInit();
+    const arena = CBZ.city && CBZ.city.arena;
+    const shops = arena && (arena.shopLots || arena.lots) || noLots;
+    const firms = CBZ.cityCompanies?.list?.() || noLots;
+    if (directory && directory.arena === arena && directory.shops === shops &&
+        directory.size === shops.length && directory.firms === firms && directory.firmCount === firms.length &&
+        directory.roster === g.corps.list && directory.exchange === g.stocks?.list &&
+        directory.market === CBZ.stocks) return directory;
+
+    const byId = new Map(), byLot = new Map(), bySymbol = new Map(), locations = [];
+    const listed = new Set((CBZ.stocks?.list?.() || []).map(st => st.sym));
+    function business(id, name, sector, ticker, category) {
+      if (byId.has(id)) return byId.get(id);
+      const sym = ticker && listed.has(ticker) ? ticker : null;
+      const industry = industries[category || sector] || "Other services";
+      const item = { id, name, sector, industry, sym, public: !!sym, aliases: [], count: 0, locations: [] };
+      byId.set(id,item);
+      if (sym) bySymbol.set(sym,item);
+      return item;
+    }
+    function add(item, lot, label) {
+      const location = branch(lot,label,arena);
+      if (!location) return;
+      item.locations.push(location);
+      item.count++;
+      if (label !== item.name && !item.aliases.includes(label)) item.aliases.push(label);
+      byLot.set(lot,item);
+      locations.push(location);
+    }
+
+    const operators = new Map(), watched = [];
+    for (const co of CBZ.corps.list()) {
+      if (!listed.has(co.tickerSym) && (!co.active || co.bankrupt)) continue;
+      const item = business(co.id, co.name, co.sector, co.tickerSym, specFor(co.id)?.claimKind);
+      if (co.bankrupt || co._builtForArena !== arena) continue;
+      for (const outlet of co.outlets) operators.set(outlet.lot,item);
+    }
+    for (const lot of shops) {
+      const b = lot && lot.building, shop = b && b.shop;
+      if (!shop || byLot.has(lot)) continue;
+      const kind = shop.kind || lot.kind || "retail";
+      if (b.civic || kind === "cityhall" || kind === "transit") continue;
+      watched.push({lot, building:b, demolished:lot.demolished, door:b.door, shop});
+      if (lot.demolished) continue;
+      const label = String(b.name || shop.name || "").trim();
+      if (!label) continue;
+      let item = operators.get(lot);
+      if (!item) {
+        // Never infer a public listing from words shared by two brands.
+        // Private branches share either an explicit chain key or the same
+        // trade name within their shop kind. IDs survive rebuilds and saves.
+        const brand = String(chainOf(lot) || label).trim().toLowerCase().replace(/\s+/g," ");
+        const key = encodeURIComponent(kind + "/" + brand).replace(/'/g,"%27");
+        item = business("private-" + key,label,kind,null);
+      }
+      add(item,lot,label);
+    }
+    for (const firm of firms) {
+      const item = business(firm.id, firm.name, firm.sector, firm.id.toUpperCase());
+      Object.defineProperty(item, "properties", {enumerable:true, get: () => firm.lots.length});
+      const hq = firm.hq;
+      // A leased retail unit keeps its own front door. The investment
+      // portfolio is not a chain of shops with the landlord's name.
+      if (arena && hq?.building && !hq.building.shop && !byLot.has(hq)) {
+        const building = hq.building;
+        watched.push({lot:hq, building, demolished:hq.demolished, door:building.door, shop:building.shop});
+        if (!hq.demolished) add(item,hq,firm.name);
+      }
+    }
+    directory = { arena, shops, watched, size:shops.length, firms, firmCount:firms.length, roster:g.corps.list,
+      exchange:g.stocks?.list, market:CBZ.stocks, byId, bySymbol, byLot, locations, all:Array.from(byId.values()) };
+    return directory;
+  }
+  CBZ.businessDirectory = {
+    all: () => businessIndex().all,
+    locations: () => businessIndex().locations,
+    forLot: lot => businessIndex().byLot.get(lot) || null,
+    forSymbol: sym => businessIndex().bySymbol.get(String(sym).toUpperCase()) || null,
+    byId: id => businessIndex().byId.get(id) || null,
+  };
 
   CBZ.corps = {
     BUNBROS_ID: BUNBROS_ID,

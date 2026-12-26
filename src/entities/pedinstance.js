@@ -1689,7 +1689,9 @@
     const M = rig.mv, P = rig.pools, B = rig.rb, A = rig.rel;
     if (rig.moved) seats(rig);
     const S = rig.seats;
-    for (let i = 0; i < M.length; i++) if (M[i].visible === false) return false;
+    // An attachment can leave the rig between pose samples. Fall back to
+    // a full walk before writing any stale joints into the instance pools.
+    for (let i = 0; i < M.length; i++) if (!M[i].parent || M[i].visible === false) return false;
     for (let i = 0; i < M.length; i++) {
       const o = M[i];
       if (o.matrixAutoUpdate) o.updateMatrix();
@@ -1715,7 +1717,10 @@
   }
   CBZ.pedInstanceFresh = function (g) {
     const r = g && rigs.get(g), N = r && r.q;
-    if (N) for (let i = 0; i < N.length; i++) N[i].matrixWorld.multiplyMatrices(N[i].parent.matrixWorld, N[i].matrix);
+    if (N) for (let i = 0; i < N.length; i++) {
+      if (!N[i].parent) { r.qAt = 0; continue; }
+      N[i].matrixWorld.multiplyMatrices(N[i].parent.matrixWorld, N[i].matrix);
+    }
   };
 
   /* ---- A BODY IS DRAWN WHOLE, BY ONE MECHANISM, OR NOT BY THIS FILE ------

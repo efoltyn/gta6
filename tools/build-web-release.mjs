@@ -51,6 +51,14 @@ const indexSrc=readFileSync(path.join(source,'index.html'),'utf8');
 const sliceReport={};
 function modePage(game,{home}){
   let html=indexSrc.replace('<title>Gang Life</title>',`<title>${game.name}</title>`);
+  // Resolve the shared dev menu at build time, before even the first paint.
+  const intro=/<template id="frontierIntro">([^]*?)<\/template>([^]*?)<script id="chooseIntro">[^]*?<\/script>/;
+  if(!intro.test(html))throw new Error("City intro markup changed");
+  html=html.replace(intro,game.cbz?.FRONTIER?'$1':'$2');
+  if(game.cbz?.FRONTIER){
+    html=html.replace('assets/app/icon-ganglife.png','assets/portal/frontier.jpg')
+      .replace('<b>The Executive</b>','<b>The Settler</b>');
+  }
   // HARNESS TRAP: set the mode before ANY game module, not merely config.js.
   // game.cbz: extra page switches set before any module (Stick City: STICK_LOOK)
   const boot=Object.assign({START_MODE:game.mode},game.cbz||{});
@@ -88,6 +96,7 @@ if(!portal){
   const built=modePage(game,{home:false});
   standalonePage=built.html;
   standaloneKeep=built.kept;
+  if(game.cbz?.FRONTIER)put("assets/portal/frontier.jpg",readFileSync(path.join(source,"assets/portal/frontier.jpg")));
   // core/slice.js adds this script dynamically after the HTML dependency scan.
   if(game.mode==='city' && standaloneKeep?.has('src/core/slice.js')) standaloneKeep.add('src/city/slice_manifest.js');
 }

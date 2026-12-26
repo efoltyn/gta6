@@ -58,6 +58,7 @@ body.mode-sharksim{
   --hero:url("../assets/keyart/escape.jpg");
 }
 body.mode-city #title{ --hero:url("../assets/keyart/city.jpg"); }
+body.mode-city.frontier-boot #title{ --hero:url("../assets/portal/frontier.jpg"); }
 body.mode-survival:not(.mode-sharksim) #title{ --hero:url("../assets/keyart/survival.jpg"); }
 body.mode-gungame #title{ --hero:url("../assets/keyart/gungame.jpg"); }
 body.mode-sharksim #title{ --hero:url("../assets/keyart/sharksim.jpg"); }

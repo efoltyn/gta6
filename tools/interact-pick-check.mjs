@@ -15,7 +15,7 @@ const CBZ = {
   CONFIG: {},
   player: { pos: { x: 0, y: 0, z: 0 } },
   cam: { yaw: 0 },          // yaw 0 looks down -z
-  onUpdate() {}, onAlways() {},
+  onUpdate() {}, onThirdDriving() {}, onAlways() {},
 };
 const win = { CBZ, innerWidth: 1440, innerHeight: 900 };
 win.window = win;

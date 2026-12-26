@@ -225,7 +225,7 @@
   CBZ.phoneBuildProp = function () { return build("tp"); };
 
   // ---------------------------------------------------------------- state
-  const ST = { open: false, app: "home", tradeQty: 1, sSel: null,
+  const ST = { open: false, app: "home", tradeQty: 1, sSel: null, sPicker: false, sFilter: "Public", sIndustry: "", sReturn: 0,
     callList: "", scroll: { call: 0, news: 0, calls: 0, social: 0, stocks: 0, zillow: 0, carvana: 0, cams: 0, rounds: 0 },
     maxScroll: { news: 0, calls: 0, social: 0, stocks: 0, zillow: 0, carvana: 0, cams: 0, rounds: 0 },
     zTab: "all", zSort: "asc", zSel: null, cTab: "cars", cSort: "asc", cSel: null,
@@ -379,10 +379,10 @@
     rr(CW / 2 - 80, 990, 160, 9, 5); ctx.fill();
     hit(CW / 2 - 150, 970, 300, 54, function () { if (ST.app === "home") close(); else goHome(); });
   }
-  function goHome() { ST.app = "home"; ST.zSel = null; ST.cSel = null; ST.sSel = null; ST.dirty = true; }
+  function goHome() { ST.app = "home"; ST.zSel = null; ST.cSel = null; ST.sSel = null; ST.sPicker = false; ST.dirty = true; }
   function setApp(a) {
     if (a === "social" && CBZ.hollerScreen) CBZ.hollerScreen.open(CBZ.holler && CBZ.holler.live().on ? "live" : "home");
-    ST.toast = null; ST.app = a; ST.scroll[a] = 0; ST.zSel = null; ST.cSel = null; ST.sSel = null; ST.dirty = true;
+    ST.toast = null; ST.app = a; ST.scroll[a] = 0; ST.zSel = null; ST.cSel = null; ST.sSel = null; ST.sPicker = false; ST.dirty = true;
     const Ap = A(); if (Ap && Ap.markRead) Ap.markRead(a);
   }
   function showToast(msg, ok) {
@@ -1183,74 +1183,291 @@
     { id: "all", label: "All" }, { id: "land", label: "Land" }, { id: "hangars", label: "Hangars" },
     { id: "homes", label: "Homes" }, { id: "biz", label: "Biz" }, { id: "owned", label: "Mine" },
   ];
-  /* STOCKS. What you have and how it went; what the market did, a line each; one company with its day as a curve, what
-     you hold of it, and Buy and Sell with the money on the button. (It was a wall of cards of 248 px, eight numbers each,
-     and a Buy and a Sell on every one of them.) */
-  const UP = "#35d07f", DOWN = "#ff5d57", COIN = ["#3d6bff", "#e0662f", "#8a56e2", "#1f9a87", "#c93a6a", "#b8892a", "#3f8fc4", "#5b7a36"];
-  const usd = function (n, c) { return "$" + (Math.abs(n) < (c ? 1000 : 100) ? n.toFixed(2) : Math.round(n).toLocaleString("en-US")); };
-  const pct = function (v) { return (v > 0 ? "+" : v < 0 ? "\u2212" : "") + Math.abs(v).toFixed(2) + "%"; };
-  function txt(str, x, y, size, color, al, w, max) { ctx.textAlign = al || "left"; ctx.textBaseline = "alphabetic"; font(size, w || "600"); ctx.fillStyle = color; if (max) { let q = String(str); if (ctx.measureText(q).width > max) { while (q.length > 2 && ctx.measureText(q + "\u2026").width > max) q = q.slice(0, -1); q = q.trimEnd() + "\u2026"; } str = q; } ctx.fillText(str, x, y); }
-  // a day's line: `deep` with its ground under it and where it opened
-  function curve(a, x, y, w, h, col, deep) {
-    const lo = Math.min.apply(null, a), hi = Math.max.apply(null, a), span = hi - lo, n = a.length, X = function (i) { return n > 1 ? x + w * i / (n - 1) : x; }, Y = function (v) { return span > 1e-9 ? y + h - h * (v - lo) / span : y + h / 2; };
-    const path = function () { ctx.beginPath(); if (n < 2) { ctx.moveTo(x, Y(a[0])); ctx.lineTo(x + w, Y(a[0])); } else for (let i = 0; i < n; i++) ctx.lineTo(X(i), Y(a[i])); };
+  // The exchange shares the phone's surface, drag gestures and back stack.
+  // A wide handset pins the chart beside the list or order ticket.
+  const UP = "#59e7b0", DOWN = "#ff8179", INK = "#eaf1fc", MUTED = "#a4b6c9", AQUA = "#85dcff";
+  const usd = (n, cents) => "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: cents ? 2 : 0 });
+  const pct = v => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(2) + "%";
+  const direction = n => n < 0 ? DOWN : n > 0 ? UP : AQUA;
+  function txt(str, x, y, size, color, al, w, max) {
+    ctx.textAlign = al || "left"; ctx.textBaseline = "alphabetic"; font(size, w || "600"); ctx.fillStyle = color;
+    let q = String(str);
+    if (max && ctx.measureText(q).width > max) {
+      while (q.length > 1 && ctx.measureText(q + "…").width > max) q = q.slice(0, -1);
+      q = q.trimEnd() + "…";
+    }
+    ctx.fillText(q, x, y);
+  }
+  function marketLine(y) { ctx.fillStyle = "#2b384a"; ctx.fillRect(26, y, CW - 52, 1.5); }
+  function curve(a, x, y, w, h, col, deep, index) {
+    const lo = Math.min(...a), hi = Math.max(...a), span = hi - lo, n = a.length;
+    const Y = v => span > 1e-9 ? y + h - h * (v - lo) / span : y + h / 2;
+    const path = function () {
+      ctx.beginPath(); ctx.moveTo(x, Y(a[0]));
+      if (n === 1) ctx.lineTo(x + w, Y(a[0]));
+      for (let i = 1; i < n; i++) ctx.lineTo(x + w * i / (n - 1), Y(a[i]));
+    };
     if (deep) {
-      path(); ctx.lineTo(x + w, y + h + 26); ctx.lineTo(x, y + h + 26); ctx.closePath(); const gr = ctx.createLinearGradient(0, y, 0, y + h + 26); gr.addColorStop(0, col + "55"); gr.addColorStop(1, col + "00"); ctx.fillStyle = gr; ctx.fill();
-      ctx.strokeStyle = "rgba(255,255,255,.22)"; ctx.lineWidth = 2; if (ctx.setLineDash) ctx.setLineDash([2, 9]); ctx.beginPath(); ctx.moveTo(x, Y(a[0])); ctx.lineTo(x + w, Y(a[0])); ctx.stroke(); if (ctx.setLineDash) ctx.setLineDash([]);
+      ctx.fillStyle = "#ffffff10";
+      for (let i = 0; i < 4; i++) ctx.fillRect(x, y + h * i / 3, w, 1.5);
+      path(); ctx.lineTo(x + w, y + h + 14); ctx.lineTo(x, y + h + 14); ctx.closePath();
+      const gr = ctx.createLinearGradient(0, y, 0, y + h + 14); gr.addColorStop(0, col + "59"); gr.addColorStop(1, col + "00"); ctx.fillStyle = gr; ctx.fill();
+      ctx.strokeStyle = "#ffffff55"; ctx.lineWidth = 2; if (ctx.setLineDash) ctx.setLineDash([3, 8]);
+      ctx.beginPath(); ctx.moveTo(x, Y(a[0])); ctx.lineTo(x + w, Y(a[0])); ctx.stroke(); if (ctx.setLineDash) ctx.setLineDash([]);
     }
     ctx.strokeStyle = col; ctx.lineWidth = deep ? 4.5 : 3; ctx.lineJoin = ctx.lineCap = "round"; path(); ctx.stroke();
-    if (deep) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x + w, Y(a[n - 1]), 7, 0, Math.PI * 2); ctx.fill(); }
+    if (deep) {
+      const end = Y(a[n - 1]);
+      for (const r of [13, 6]) { ctx.fillStyle = r === 13 ? col + "33" : col; ctx.beginPath(); ctx.arc(x + w, end, r, 0, Math.PI * 2); ctx.fill(); }
+      const label = v => index ? v.toFixed(2) : usd(v, v < 10000);
+      txt(n > 1 ? "From " + label(a[0]) : "First quote", x, y + h + 40, 21, MUTED, "left", "600", 216);
+      txt("Now " + label(a[n - 1]), x + w, y + h + 40, 21, MUTED, "right", "600", 216);
+    }
   }
-  function coin(q, x, y, r) { let k = 0; for (let i = 0; i < q.sym.length; i++) k = (k * 31 + q.sym.charCodeAt(i)) >>> 0; ctx.fillStyle = COIN[k % COIN.length]; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); txt(String(q.name || q.sym).replace(/^the\s+/i, "").charAt(0).toUpperCase(), x, y + r * 0.36, r, "#fff", "center", "800"); }
-  function quoteRow(q, pos) {
-    return function (y) {
-      const h = 88, col = q.change < 0 ? DOWN : UP; if (y + h < _clipTop - 12 || y > _clipBot + 14) return h;
-      coin(q, 52, y + h / 2, 25); txt(q.name, 92, y + 40, 25, C.text, "left", "700", 206); txt(pos.qty ? pos.qty.toLocaleString("en-US") + (pos.qty === 1 ? " share" : " shares") : q.ceo || q.sym, 92, y + 67, 20, C.dim, "left", "500", 206);
-      curve(q.history, 312, y + 32, 64, 24, col); txt(usd(q.price, 1), CW - 28, y + 40, 25, C.text, "right", "700"); txt(pct(q.change), CW - 28, y + 67, 21, col, "right", "700");
-      ctx.fillStyle = C.line; ctx.fillRect(92, y + h - 1, CW - 120, 2);
-      hit(0, y, CW, h, function () { ST.sSel = q.sym; ST.scroll.stocks = 0; ST.dirty = true; }, true, q.name); return h;
+  function marketHome() {
+    ST.sSel = null; ST.sPicker = false; ST.scroll.stocks = ST.sReturn; ST.toast = null; ST.dirty = true;
+  }
+  function marketSelect(id) {
+    ST.sReturn = ST.scroll.stocks; ST.sSel = id; ST.tradeQty = 1; ST.scroll.stocks = 0; ST.toast = null; ST.dirty = true;
+  }
+  CBZ.cityOpenStock = function (id) {
+    const back = [ST.sSel, ST.sPicker, ST.sReturn, ST.scroll.stocks, ST.sFilter, ST.sIndustry, ST.tradeQty, ST.toast];
+    ST.sSel = id || null; ST.sPicker = false; ST.sReturn = ST.scroll.stocks = 0;
+    ST.toast = null; ST.tradeQty = 1; ST.sIndustry = ""; ST.sFilter = id && CBZ.businessDirectory?.byId(id)?.public === false ? "Private" : "Public";
+    if (!open("stocks")) {
+      [ST.sSel, ST.sPicker, ST.sReturn, ST.scroll.stocks, ST.sFilter, ST.sIndustry, ST.tradeQty, ST.toast] = back;
+      return false;
+    }
+    return true;
+  };
+  // Restrict painting and hit tests to rows actually on the glass. Private
+  // firms can number in the hundreds, especially in a fully streamed city.
+  function marketList(top, content) {
+    const bottom = WIDE ? WB : BAR_Y, prevTop = _clipTop, prevBot = _clipBot;
+    _clipTop = top; _clipBot = bottom;
+    let y = top - ST.scroll.stocks;
+    ctx.save(); ctx.beginPath(); ctx.rect(0, top, CW, bottom - top); ctx.clip();
+    const row = (height, paintRow, item) => {
+      if (y + height > top && y < bottom) paintRow(y, item);
+      y += height;
     };
+    content(row);
+    ST.maxScroll.stocks = Math.max(0, y + ST.scroll.stocks - bottom + 18);
+    ST.scroll.stocks = Math.min(ST.scroll.stocks, ST.maxScroll.stocks);
+    if (ST.maxScroll.stocks > 0) {
+      const h = bottom - top, thumb = Math.max(32, h * h / (h + ST.maxScroll.stocks));
+      ctx.fillStyle = "#ffffff42"; ctx.fillRect(CW - 7, top + ST.scroll.stocks / ST.maxScroll.stocks * (h - thumb), 4, thumb);
+    }
+    ctx.restore(); _clipTop = prevTop; _clipBot = prevBot;
+  }
+  function siteCount(b) {
+    if (b.properties != null) return b.properties.toLocaleString("en-US") + " properties managed";
+    return b.count > 1 ? "Chain · " + b.count.toLocaleString("en-US") + " locations" : b.count === 1 ? "Independent · 1 location" : "No local branches";
+  }
+  function marketHeading(y, name, count) {
+    ctx.fillStyle = "#1c2b3c"; ctx.fillRect(0, y, CW, 51);
+    txt(name, 26, y + 34, 23, AQUA, "left", "700", 376);
+    txt(count, CW - 26, y + 34, 22, MUTED, "right");
+  }
+  function quoteRow(y, b) {
+    const q = b.quote, col = q ? direction(q.change) : MUTED;
+    txt(b.name, 26, y + 34, 26, INK, "left", "700", q ? 290 : 402);
+    if (q) {
+      txt(usd(q.price, true), 486, y + 34, 25, INK, "right", "700", 161);
+      txt(pct(q.change), 486, y + 68, 22, col, "right", "700", 119);
+      curve(q.history.length ? q.history : [q.price], 293, y + 47, 69, 21, col);
+      let note = "";
+      if (b.held) note = b.held.toLocaleString("en-US") + (b.held === 1 ? " share" : " shares");
+      else if (b.properties != null) note = b.properties + " properties";
+      else if (b.count) note = b.count > 1 ? "Chain × " + b.count : "Independent";
+      txt(q.sym + (note ? "  ·  " + note : ""), 26, y + 68, 21, MUTED, "left", "600", 258);
+    } else {
+      txt(siteCount(b), 26, y + 68, 22, MUTED, "left", "500", 400);
+      txt("›", 478, y + 56, 37, AQUA, "right");
+    }
+    marketLine(y + 87);
+    hit(0, y, CW, 88, () => marketSelect(b.key || b.id), true, b.name);
+  }
+  function marketSummary(y, entries, cash) {
+    const owned = entries.filter(b => b.held), pool = owned.length ? owned : entries.filter(b => b.quote);
+    if (!pool.length) return;
+    // A constant basket of today's positions, or an equal-weight index rebased
+    // to 100. Align samples at their newest observation, including new IPOs.
+    const n = Math.max(1, ...pool.map(b => b.quote.history.length)), a = new Array(n).fill(0);
+    for (const b of pool) {
+      const q = b.quote, p = q.history, weight = b.held || 100 / (p[0] || q.price) / pool.length;
+      for (let i = 0; i < n; i++) a[i] += weight * (p[Math.max(0, p.length - n + i)] || q.price);
+    }
+    const value = a[n - 1], delta = a[0] ? 100 * (value / a[0] - 1) : 0;
+    txt(owned.length ? "Portfolio value" : "Market basket", 26, y + 35, 23, MUTED);
+    txt(usd(cash) + " cash", 486, y + 35, 22, MUTED, "right", "600", 240);
+    txt(owned.length ? usd(value, value < 100) : value.toFixed(2), 24, y + 97, 53, INK, "left", "800", 308);
+    txt(pct(delta), 486, y + 92, 29, direction(delta), "right", "700", 150);
+    curve(a, 28, y + 128, 450, WIDE ? 166 : 92, direction(delta), true, !owned.length);
+    if (WIDE) {
+      const prices = pool.map(b => b.quote.change), nUp = prices.filter(v => v > 0).length, nDown = prices.filter(v => v < 0).length;
+      txt(nUp + " rising", 26, y + 387, 23, UP); txt(nDown + " falling", 486, y + 387, 23, DOWN, "right");
+      ctx.fillStyle = "#435264"; ctx.fillRect(26, y + 350, 460, 7);
+      ctx.fillStyle = UP; ctx.fillRect(26, y + 350, 460 * nUp / pool.length, 7);
+      ctx.fillStyle = DOWN; ctx.fillRect(486 - 460 * nDown / pool.length, y + 350, 460 * nDown / pool.length, 7);
+    }
   }
   function drawStocks() {
-    const M = CBZ.stocks, tape = M && M.tape ? M.tape() : [], one = ST.sSel ? tape.filter(function (q) { return q.sym === ST.sSel; })[0] : null, cash = g.cash || 0;
-    tape.sort(function (a, b) { return Number(/^CO[0-9]+$/.test(b.sym)) - Number(/^CO[0-9]+$/.test(a.sym)); });      // (the firms of this town first; the order holds under the finger)
-    if (one) { drawStock(M, one, cash); return; } ST.sSel = null;
-    header("Stocks"); if (!tape.length) { list("stocks", [emptyRow("The market is closed.")]); return; }
-    const P = {}; tape.forEach(function (q) { P[q.sym] = M.position(q.sym); }); const mine = tape.filter(function (q) { return P[q.sym].qty > 0; }), rest = tape.filter(function (q) { return !P[q.sym].qty; });
-    // what he has, hour by hour; without a share, the market itself, a hundred at the open
-    const n = Math.max.apply(null, (mine.length ? mine : tape).map(function (q) { return q.history.length; })), sum = [];
-    for (let i = 0; i < n; i++) { let v = 0; (mine.length ? mine : tape).forEach(function (q) { const a = q.history, p = a[Math.max(0, a.length - n + i)]; v += mine.length ? p * P[q.sym].qty : 100 * p / a[0] / tape.length; }); sum.push(v); }
-    const now = sum[n - 1], ch = 100 * (now / sum[0] - 1), col = ch < 0 ? DOWN : UP, rows = [function (y) {
-      txt(mine.length ? usd(now) : "Market", 28, y + 52, mine.length ? 52 : 40, C.text, "left", "800"); txt(pct(ch), CW - 28, y + 50, 28, col, "right", "800");
-      txt(mine.length ? "in shares" : "all companies", 28, y + 84, 21, C.dim, "left", "500"); txt(usd(cash) + " cash", CW - 28, y + 84, 21, C.dim, "right", "600");
-      curve(sum, 28, y + 116, CW - 64, WIDE ? 150 : 130, col, true); return WIDE ? 312 : 292;
-    }];
-    const add = function (r, c) { r.col = c; rows.push(r); };
-    if (mine.length) { add(sectionTitle("Yours"), 0); mine.forEach(function (q) { add(quoteRow(q, P[q.sym]), 0); }); }
-    if (rest.length) { add(sectionTitle("Market"), 1); rest.forEach(function (q) { add(quoteRow(q, P[q.sym]), 1); }); } else rows.forEach(function (r) { r.col = undefined; });
-    list("stocks", rows);
+    const M = CBZ.stocks, quotes = M?.tape?.() || [], directory = CBZ.businessDirectory;
+    const entries = quotes.map(q => {
+      const b = directory?.forSymbol(q.sym);
+      return { ...b, name: b?.name || q.name, key: q.sym, industry: b?.industry || "Other", quote: q, held: M.position(q.sym).qty };
+    });
+    const cash = g.cash || 0;
+    if (ST.sSel) {
+      const one = entries.find(b => b.key === ST.sSel || b.id === ST.sSel) || directory?.byId(ST.sSel);
+      if (one && (one.quote || !one.public)) { drawStock(M, one, cash); return; }
+      marketHome();
+    }
+    header("Stocks", () => { if (ST.sPicker) marketHome(); else goHome(); });
+    if (WIDE) {
+      ctx.fillStyle = C.line; ctx.fillRect(CW - 1, WT, 2, WB - WT);
+      marketSummary(HEAD_Y, entries, cash);
+    }
+    const groups = new Map();
+    const privateList = ST.sFilter === "Private";
+    for (const b of privateList ? directory?.all() || [] : entries) {
+      if ((privateList && b.public) || (ST.sFilter === "Portfolio" && !b.held)) continue;
+      if (!groups.has(b.industry)) groups.set(b.industry, []);
+      groups.get(b.industry).push(b);
+    }
+    const industries = [...groups.keys()].sort((a, b) => a.localeCompare(b));
+    if (!groups.has(ST.sIndustry)) ST.sIndustry = "";
+    const choose = name => { ST.sIndustry = name; ST.sPicker = false; ST.scroll.stocks = 0; ST.dirty = true; };
+    right(function () {
+      const y = WIDE ? WT + 10 : HEAD_Y;
+      ["Public", "Private", "Portfolio"].forEach((name, i) => {
+        const x = i * 162 + 13, selected = ST.sFilter === name;
+        txt(name, x + 81, y + 39, 25, selected ? INK : MUTED, "center", "700");
+        if (selected) { ctx.fillStyle = AQUA; rr(x + 16, y + 54, 130, 5, 2); ctx.fill(); }
+        hit(x, y, 162, 60, () => { ST.sFilter = name; choose(""); }, false, name);
+      });
+      const more = ST.sPicker;
+      txt(more ? "Choose industry" : ST.sIndustry || "All industries", 26, y + 103, 24, AQUA, "left", "700", 408);
+      ctx.strokeStyle = AQUA; ctx.lineWidth = 3; ctx.beginPath();
+      ctx.moveTo(456, y + (more ? 97 : 87)); ctx.lineTo(468, y + (more ? 86 : 98)); ctx.lineTo(480, y + (more ? 97 : 87)); ctx.stroke();
+      hit(10, y + 60, 492, 62, () => {
+        if (ST.sPicker) marketHome();
+        else { ST.sReturn = ST.scroll.stocks; ST.sPicker = true; ST.scroll.stocks = 0; ST.dirty = true; }
+      }, false, "Industries");
+      marketList(y + 123, row => {
+        if (more) {
+          for (const name of ["", ...industries]) row(68, y => {
+            txt(name || "All industries", 26, y + 44, 25, name === ST.sIndustry ? AQUA : INK, "left", "600", 387);
+            if (name) txt(groups.get(name).length, 486, y + 44, 23, MUTED, "right");
+            marketLine(y + 67); hit(0, y, CW, 68, () => choose(name), true, name || "All industries");
+          });
+          return;
+        }
+        if (!industries.length) {
+          row(100, y => txt(ST.sFilter === "Portfolio" ? "No shares held" : "No companies available", 256, y + 75, 26, MUTED, "center"));
+          return;
+        }
+        if (!WIDE && ST.sFilter !== "Private" && !ST.sIndustry) row(284, y => marketSummary(y, entries, cash));
+        for (const name of industries) {
+          if (ST.sIndustry && ST.sIndustry !== name) continue;
+          const grp = groups.get(name);
+          row(51, y => marketHeading(y, name, grp.length));
+          for (const b of grp) row(88, quoteRow, b);
+        }
+      });
+    });
   }
-  function drawStock(M, q, cash) {
-    header(q.name, function () { ST.sSel = null; ST.scroll.stocks = 0; ST.dirty = true; });
-    const pos = M.position(q.sym), col = q.change < 0 ? DOWN : UP, FEE = 1.005, can = Math.floor(cash / (q.price * FEE)), n = ST.tradeQty === "max" ? 0 : ST.tradeQty, nb = n || can, ns = n ? Math.min(n, pos.qty) : pos.qty;
-    const done = function (r, w) { showToast(r.ok ? w : r.reason === "cash" ? "Not enough cash." : "It did not go through.", r.ok); };
-    list("stocks", [function (y) {
-      txt(usd(q.price, 1), 28, y + 66, 56, C.text, "left", "800"); txt(pct(q.change), CW - 28, y + 62, 30, col, "right", "800");
-      curve(q.history, 28, y + 104, CW - 64, 190, col, true); let h = 346;
-      if (q.event) { txt(q.event.reason, 28, y + h, 23, C.text, "left", "600", CW - 180); txt(pct(q.event.pct), CW - 28, y + h, 23, q.event.pct < 0 ? DOWN : UP, "right", "700"); h += 34; }
-      if (q.ceo) { txt("CEO", 28, y + h, 22, C.dim, "left", "500"); txt(q.ceo, CW - 28, y + h, 23, C.text, "right", "600", 300); h += 34; }
-      return h - 4;
-    }, function (y) {
-      let h = 14; h += drawToastBanner(y + h);
-      const line = function (a, b, c) { txt(a, 28, y + h + 26, 23, C.dim, "left", "500"); txt(b, CW - 28, y + h + 26, 25, c || C.text, "right", "700"); h += 42; };
-      line("Your shares", pos.qty.toLocaleString("en-US")); if (pos.qty) { line("Worth", usd(pos.value)); line("Profit", (pos.pnl < 0 ? "\u2212" : "+") + usd(Math.abs(pos.pnl)), pos.pnl < 0 ? DOWN : UP); } line("Cash", usd(cash)); h += 10;
-      const Q = [1, 10, 100, "max"], w = (CW - 48 - 30) / 4;
-      Q.forEach(function (k, i) { const x = 24 + i * (w + 10), on = ST.tradeQty === k; ctx.fillStyle = on ? "#eef2f7" : "rgba(255,255,255,.09)"; rr(x, y + h, w, 52, 26); ctx.fill(); txt(k === "max" ? "Max" : k, x + w / 2, y + h + 35, 24, on ? "#10151d" : C.text, "center", "700"); hit(x, y + h, w, 52, function () { ST.tradeQty = k; ST.dirty = true; }, true, String(k)); }); h += 70;
-      const bw = (CW - 60) / 2, go = function (x, word, m, c, on, fn) { ctx.fillStyle = on ? c : "rgba(255,255,255,.06)"; rr(x, y + h, bw, 84, 22); ctx.fill(); txt(word + (m ? " " + m.toLocaleString("en-US") : ""), x + bw / 2, y + h + 37, 27, on ? "#fff" : C.dim, "center", "800"); txt(m ? usd(m * q.price * (word === "Buy" ? FEE : 2 - FEE)) : word === "Buy" ? "No cash" : "None held", x + bw / 2, y + h + 66, 20, on ? "rgba(255,255,255,.82)" : C.dim, "center", "600"); if (on) hit(x, y + h, bw, 84, fn, true, word); };
-      go(24, "Buy", nb, "#1f9d55", nb > 0 && nb <= can, function () { done(M.buy(q.sym, nb), "Bought " + nb.toLocaleString("en-US") + " for " + usd(nb * q.price * FEE) + "."); });
-      go(36 + bw, "Sell", ns, "#d0423c", ns > 0, function () { done(M.sell(q.sym, ns), "Sold " + ns.toLocaleString("en-US") + " for " + usd(ns * q.price * (2 - FEE)) + "."); });
-      return h + 104;
-    }]);
+  function orderTicket(M, q, cash, y) {
+    const pos = M.position(q.sym), cents = v => Math.round(v * 100) / 100;
+    const total = (n, buy) => {
+      const gross = cents(q.price * n);
+      return cents(gross + (buy ? 1 : -1) * cents(gross * 0.005));
+    };
+    // Match the exchange's rounding at the last affordable share.
+    let can = Math.max(0, Math.floor(cash / (q.price * 1.005)));
+    if (can && total(can, true) > cash) can--;
+    if (total(can + 1, true) <= cash) can++;
+    const qty = ST.tradeQty === "max" ? 0 : ST.tradeQty;
+    marketLine(y);
+    txt("Cash", 26, y + 36, 23, MUTED);
+    txt(usd(cash, true), 486, y + 36, 25, INK, "right", "700", 320);
+    txt(pos.qty.toLocaleString("en-US") + (pos.qty === 1 ? " share" : " shares"), 26, y + 75, 23, MUTED, "left", "600", 213);
+    txt(usd(pos.value || 0, true), 486, y + 75, 25, INK, "right", "700", 244);
+    if (pos.qty) {
+      txt("Profit / loss", 26, y + 114, 23, MUTED);
+      txt((pos.pnl < 0 ? "−" : "+") + usd(Math.abs(pos.pnl), true), 486, y + 114, 24, direction(pos.pnl), "right", "700", 275);
+    }
+    const top = y + (pos.qty ? 136 : 97);
+    [1, 10, 100, "max"].forEach((k, i) => {
+      const x = 24 + i * 118, active = ST.tradeQty === k;
+      ctx.fillStyle = active ? INK : "#223044"; rr(x, top, 110, 62, 16); ctx.fill();
+      txt(k === "max" ? "Max" : k, x + 55, top + 40, 25, active ? "#10151d" : INK, "center", "700");
+      hit(x, top, 110, 62, () => { ST.tradeQty = k; ST.dirty = true; }, true, String(k));
+    });
+    const action = (buy, n) => {
+      const on = n > 0 && (!buy || n <= can), x = buy ? 24 : 262, t = top + 78;
+      const label = buy ? "Buy" : "Sell", fg = on ? "#0a1821" : MUTED;
+      ctx.fillStyle = on ? (buy ? UP : DOWN) : "#202a39"; rr(x, t, 226, 94, 21); ctx.fill();
+      txt(label + (n ? " " + n.toLocaleString("en-US") : ""), x + 113, t + 39, 27, fg, "center", "800", 208);
+      txt(n ? usd(total(n, buy), true) : buy ? "No cash" : "None held", x + 113, t + 72, 22, fg, "center", "600", 206);
+      if (on) hit(x, t, 226, 94, () => {
+        const result = buy ? M.buy(q.sym, n) : M.sell(q.sym, n);
+        showToast(result.ok ? (buy ? "Bought " : "Sold ") + n.toLocaleString("en-US") + " for " + usd(buy ? result.total : result.proceeds, true)
+          : result.reason === "cash" ? "Not enough cash" : "Order declined", result.ok);
+      }, true, label);
+    };
+    action(true, qty || can); action(false, Math.min(qty || pos.qty, pos.qty));
+    if (!drawToastBanner(top + 187)) txt("Totals include a 0.5% trading fee", 256, top + 210, 21, MUTED, "center");
+  }
+  function drawStock(M, b, cash) {
+    const q = b.quote, places = b.locations || [];
+    header(q ? q.sym : "Private company", marketHome);
+    function overview(y) {
+      txt(b.name, 26, y + 36, 31, INK, "left", "800", 460);
+      txt(b.industry, 26, y + 71, 24, AQUA, "left", "600", 460);
+      txt((q ? "Public" : "Private") + "  ·  " + siteCount(b), 26, y + 105, 22, MUTED, "left", "600", 460);
+      if (q) {
+        txt(usd(q.price, true), 24, y + 170, 52, INK, "left", "800", 301);
+        txt(pct(q.change), 486, y + 164, 29, direction(q.change), "right", "700", 157);
+        curve(q.history.length ? q.history : [q.price], 28, y + 202, 450, WIDE ? 158 : 117, direction(q.change), true);
+      } else {
+        marketLine(y + 136);
+        txt("Shares unavailable", 26, y + 186, 27, INK, "left", "700");
+        txt("This business is privately held.", 26, y + 224, 23, MUTED);
+      }
+    }
+    if (WIDE) {
+      ctx.fillStyle = C.line; ctx.fillRect(CW - 1, WT, 2, WB - WT);
+      overview(HEAD_Y);
+    }
+    right(() => marketList(WIDE ? WT : HEAD_Y, row => {
+      if (!WIDE) row(q ? 385 : 260, overview);
+      if (q) {
+        row(b.held ? 410 : 371, y => orderTicket(M, q, cash, y));
+        if (q.event) row(57, y => {
+          txt(q.event.reason, 26, y + 34, 23, INK, "left", "600", 321);
+          txt(pct(q.event.pct), 486, y + 34, 23, direction(q.event.pct), "right");
+        });
+        if (q.ceo) row(51, y => {
+          txt("CEO", 26, y + 33, 22, MUTED);
+          txt(q.ceo, 486, y + 33, 23, INK, "right", "600", 381);
+        });
+      }
+      if (places.length) row(51, y => marketHeading(y, b.properties != null ? "Headquarters" : "Locations", places.length));
+      for (const place of places) row(89, y => {
+        txt(place.name, 26, y + 34, 25, INK, "left", "700", 345);
+        txt([place.address, place.district].filter(Boolean).join(" · "), 26, y + 68, 22, MUTED, "left", "500", 345);
+        if (CBZ.fullMap?.setWaypoint && Number.isFinite(place.x) && Number.isFinite(place.z)) {
+          txt("Route", 486, y + 52, 24, AQUA, "right", "700");
+          hit(0, y, CW, 89, () => {
+            CBZ.fullMap.setWaypoint(place.x, place.z, place.name, { exact: true });
+            close(true);
+          }, true, "Route");
+        }
+        marketLine(y + 88);
+      });
+    }));
   }
 
   function drawZillow() {
@@ -2071,7 +2288,7 @@
         else if (Ap && Ap.conv() && Ap.conv().state === "talk") { Ap.hangup(); paint(); }
         else if (ST.app === "zillow" && ST.zSel) { ST.zSel = null; paint(); }
         else if (ST.app === "carvana" && ST.cSel) { ST.cSel = null; paint(); }
-        else if (ST.app === "stocks" && ST.sSel) { ST.sSel = null; paint(); }
+        else if (ST.app === "stocks" && (ST.sSel || ST.sPicker)) { marketHome(); paint(); }
         else if (ST.app === "social" && CBZ.hollerScreen && CBZ.hollerScreen.back()) paint();
         else if (ST.app !== "home") { goHome(); paint(); }
         else close();
@@ -2170,7 +2387,7 @@
   // tests: tap a canvas pixel directly, read the hit list, set tab/sort
   CBZ._phoneTap = function (px, py) { if (ST.open) { paint(); return tapAt(px, py); } return false; };
   CBZ._phoneHits = function () { return ST.hits.map(function (h) { return { x: h.x, y: h.y - (WIDE ? SHIFT : 0), w: h.w, h: h.h, word: h.word }; }); };
-  CBZ._phoneState = function () { return { app: ST.app, zTab: ST.zTab, zSort: ST.zSort, zSel: ST.zSel, cTab: ST.cTab, cSort: ST.cSort, cSel: ST.cSel, camTab: ST.camTab, camId: ST.camId }; };
+  CBZ._phoneState = function () { return { app: ST.app, sSel: ST.sSel, sFilter: ST.sFilter, sIndustry: ST.sIndustry, zTab: ST.zTab, zSort: ST.zSort, zSel: ST.zSel, cTab: ST.cTab, cSort: ST.cSort, cSel: ST.cSel, camTab: ST.camTab, camId: ST.camId }; };
   CBZ._phoneView = function (opts) {
     opts = opts || {};
     if (opts.app != null) { ST.app = opts.app; }
