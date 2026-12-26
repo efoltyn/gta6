@@ -339,7 +339,9 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
     // a quay's hard standing: poured slabs, patched, scale and oil on them
     slabs(m,l){
       const a=S(0,m/6,l/6),b=S(0,m/2+.6,l/2),g=S(2,m/1.5,l/1.5),fx=Math.abs(((m/2)%1+1)%1-.5)*2,fz=Math.abs(((l/3)%1+1)%1-.5)*2,j=Math.max(sm(.965,.995,fx),sm(.975,.997,fz)),h=S(2,Math.floor(m/2)*.171,Math.floor(l/3)*.237),v=mix(150,128,h)*(.9+.16*a)*(.9+.2*g);
-      o[0]=v;o[1]=v*.985;o[2]=v*.94;lerp3(o,[84,80,74],sm(.55,.85,b)*.5);lerp3(o,[60,58,54],j*.7);lerp3(o,[92,86,78],sm(.93,.99,S(1,m/6+.3,l/6))*.6);return 1;
+      o[0]=v;o[1]=v*.985;o[2]=v*.94;lerp3(o,[96,92,85],sm(.55,.95,b)*.32);lerp3(o,[60,58,54],j*.7);
+      // hair cracks: they run crooked and stop (even noise drew smooth loops, like worms)
+      lerp3(o,[88,83,76],sm(.955,.99,S(1,m/6+.3+(g-.5)*.10,l/6+(b-.5)*.10))*sm(.42,.62,a)*.55);return 1;
     },
     trodden(m,l){
       const a=S(0,m/6,l/6),b=S(0,m/2,l/2),g=S(2,m/3,l/3);o[0]=mix(200,158,a);o[1]=mix(203,154,a);o[2]=mix(207,148,a);mul(o,.9+.2*g);lerp3(o,[132,120,106],sm(.45,.85,b)*.5);return 1;
