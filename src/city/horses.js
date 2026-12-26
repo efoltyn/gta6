@@ -43,9 +43,9 @@
     if (!group) return null;
     const rig = group.userData.beast, H = { group: group, rig: rig, spec: spec, row: row, char: null, seat: null, urge: 0, heading: 0 };
     if (!dog) group.scale.setScalar(row.h / 1.55);
-    const C = { x: 0, y: 0, z: 0, heading: 0, ground: null };
+    const C = { x: 0, y: 0, z: 0, heading: 0, ground: null }; let flat = 0; const level = () => flat;
     H.drive = function (dt, c) {
-      Object.assign(C, c); H.heading = C.heading;
+      Object.assign(C, c); H.heading = C.heading; if (typeof C.ground === "number") { flat = C.ground; C.ground = level; }      // (a height will do for a floor that is flat)
       group.position.set(C.x, C.y, C.z); group.rotation.set(0, -C.heading, 0);
       CBZ.beastMove.pose(rig, dt, C);
       if (H.seat) H.seat.update(dt, H); else if (rig.tack && CBZ.tack) CBZ.tack.tend(rig);
