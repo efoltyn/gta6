@@ -607,12 +607,18 @@
       return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
     };
   }
+  /* What its body is built from. A horse somebody owns has a look of its own (city/stable.js): its
+     breed, coat, seed and tack go in as `horse`, and it is built the same every time. */
+  function buildCtx(a, x, z) {
+    const h = a && a._horse;
+    return h ? { THREE: THREE, mat: mat, rng: CBZ.horses && CBZ.horses.rngOf ? CBZ.horses.rngOf(h.seed) : seededRng(h.seed, 7), horse: h } : { THREE: THREE, mat: mat, rng: seededRng(x, z) };
+  }
   function fillBody(a) {
     if (!a._lazyBody) return;
     a._lazyBody = false;
     const sp = a.species, grp = a.group;
     let b;
-    try { b = sp.build({ THREE: THREE, mat: mat, rng: seededRng(a.home.x, a.home.z) }); }
+    try { b = sp.build(buildCtx(a, a.home.x, a.home.z)); }
     catch (e) { b = fallbackMesh(sp); }
     if (!b) b = fallbackMesh(sp);
     const ident = b.position.lengthSq() < 1e-12 && Math.abs(b.quaternion.w) > 0.999999 &&
@@ -629,7 +635,7 @@
   CBZ.wildlifeFillBody = fillBody;
   // a body of its kind that belongs to nobody (src/frontier/far_forms.js makes the far one of it)
   CBZ.wildlifeStill = function (a) {
-    let b = null; try { b = a.species.build({ THREE: THREE, mat: mat, rng: seededRng(a.home.x, a.home.z) }); } catch (e) {}
+    let b = null; try { b = a.species.build(buildCtx(a, a.home.x, a.home.z)); } catch (e) {}
     const r = b && b.userData.beast;
     if (r) { const m = new THREE.Mesh(CBZ.beastKit.far(r.T), r.mesh.material); m.scale.copy(r.mesh.scale); const g = new THREE.Group(); g.add(m); g.userData.farOf = r.T; return g; }
     return b || fallbackMesh(a.species);
@@ -651,12 +657,13 @@
     a._lazyBody = true;
   }
 
-  function makeActor(sp, x, z) {
+  function makeActor(sp, x, z, opts) {
+    const own = opts && opts.horse || null;
     let grp;
     const lazyBody = lazyBodyOk(sp);
     if (lazyBody) { grp = new THREE.Group(); grp.name = "animal:" + (sp.id || "?"); }
     else {
-      try { grp = sp.build({ THREE: THREE, mat: mat, rng: rng }); }
+      try { grp = sp.build(own ? buildCtx({ _horse: own }) : { THREE: THREE, mat: mat, rng: rng }); }
       catch (e) { grp = fallbackMesh(sp); }
       if (!grp) grp = fallbackMesh(sp);
     }
@@ -664,7 +671,7 @@
        seeded rng stream: hash01 is order-independent, so adding a species
        tomorrow cannot resize the fish that spawned before it, and the same
        world seed grows the same sea forever. */
-    const kSize = TRAITS ? TRAITS.sampleSize(sp, x, z) : 1;
+    const kSize = own ? own.h / 1.55 / (sp.scale || 1) : TRAITS ? TRAITS.sampleSize(sp, x, z) : 1;
     const s = (sp.scale || 1) * kSize;
     grp.scale.setScalar(s);
     // creature_combat.js caches actor._baseScale off group.scale.x the first
@@ -720,6 +727,7 @@
       // as a legend and the ratchet would be measuring nothing.
       _bigOne: !!(TRAITS && TRAITS.isBigOne(sp, x, z)),
       _baseScale: s,                      // creature_combat's rest scale, seeded correctly
+      _horse: own,
     };
     // HUNGER starts spread across the population, deterministically, so the
     // world does not begin with every animal on the same stomach — the ocean
@@ -4994,10 +5002,10 @@
      comes out fully native — traits, rig, roster, dynamic tag — so combat,
      predation and the mount system cannot tell it from a seeded one. Bulk
      stocking stays cityWildlifeStock; this is one body at a time. */
-  CBZ.cityWildlifeSpawnAt = function (id, x, z) {
+  CBZ.cityWildlifeSpawnAt = function (id, x, z, opts) {       // opts.horse: the horse it is (buildCtx)
     const sp = (CBZ.WILDLIFE_SPECIES || {})[id];
     if (!sp || !root) return null;
-    return makeActor(sp, x, z);
+    return makeActor(sp, x, z, opts);
   };
   /* ..AND A SCHOOL, which is a different thing and not n calls to the line
      above. A herd is the object that owns the shared heading and centre the

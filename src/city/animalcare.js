@@ -6,13 +6,14 @@
   const dogMenu = ["Dog Food", "Dog Treat", "Bone", "Fresh Meat", "Beef Jerky", "Burger", "Hotdog"];
   const meatMenu = ["Fresh Meat", "Beef Jerky", "Burger", "Hotdog"];
   const plants = ["Apple", "Banana", "Bread", "Orange"];
+  const horseMenu = ["Carrot", "Apple", "Oats", "Hay", "Sugar Cube", "Bread"];
   // Combat categories alone would make a gorilla hunt people and a fox
   // refuse meat. Diet and combat ability are different questions.
   const carnivores = new Set(["red_fox", "coyote", "garter_snake", "tuna", "marlin", "barracuda",
     "dolphin", "humpback_whale", "manta_ray", "harbor_seal"]);
   const omnivores = new Set(["pig", "wild_boar", "raccoon", "chicken"]);
   const mixed = plants.concat(meatMenu);
-  const portions = { "Dog Food": .78, "Dog Treat": .28, Bone: .2, "Beef Jerky": .32, Apple: .44, Banana: .42, Bread: .33, Burger: .48, Hotdog: .38 };
+  const portions = { "Dog Food": .78, "Dog Treat": .28, Bone: .2, "Beef Jerky": .32, Apple: .44, Banana: .42, Bread: .33, Burger: .48, Hotdog: .38, Hay: .6, Oats: .5, Carrot: .3 };
   const isDog = a => a.kind === "dog";
   const name = a => a.petName || a.name || a.species.name || "Your pet";
   const sim = () => !C.net?.noSim?.();
@@ -31,6 +32,7 @@
     if (isDog(a)) return dogMenu;
     const sp = a.species;
     if (!sp || sp.id === "gorilla") return plants;
+    if (sp.id === "horse") return horseMenu;
     if (omnivores.has(sp.id)) return mixed;
     return carnivores.has(sp.id) || C.predatorEats?.(sp) || sp._isPred ? meatMenu : plants;
   }
@@ -40,11 +42,11 @@
     const food = menu(a);
     if (item != null) {
       if (!(inv[item] > 0) || !items[item]) return null;
-      return (food.includes(item) || (food !== plants && items[item].meat) ||
+      return (food.includes(item) || (food !== plants && food !== horseMenu && items[item].meat) ||
         (food === dogMenu && items[item].dogfeed)) ? item : null;
     }
     for (const key of food) if (inv[key] > 0 && items[key]) return key;
-    if (food !== plants) for (const key in inv) {
+    if (food !== plants && food !== horseMenu) for (const key in inv) {
       if (inv[key] > 0 && (items[key]?.meat || (food === dogMenu && items[key]?.dogfeed))) return key;
     }
     return null;
@@ -86,8 +88,9 @@
   }
 
   function status(a) {
-    const h = a.hunger || 0;
-    const diet = menu(a) === plants ? "fruit or bread" : isDog(a) ? "dog food or meat" : "meat";
+    if (a.stableId && C.stable) return C.stable.status(a.stableId);
+    const h = a.hunger || 0, m = menu(a);
+    const diet = m === horseMenu ? "hay or oats" : m === plants ? "fruit or bread" : isDog(a) ? "dog food or meat" : "meat";
     return h >= 1 ? "Starving · needs " + diet : h >= .65 ? "Hungry · needs " + diet :
       h <= .24 ? "Well fed" : "Fed";
   }
@@ -102,6 +105,8 @@
     }
   }
   function nourish(a, item) {
+    // (a horse of yours keeps its own book: city/stable.js)
+    if (a.stableId && C.stable) { C.stable.fed(a.stableId, item); a._petCheckIn = 1; a._beatT = 0; return note(name(a) + " ate the " + item.toLowerCase() + " · " + status(a)); }
     const portion = portions[item] || .72;
     if (!Number.isFinite(a.hunger)) a.hunger = .45;
     if (C.wildlifeTraits?.feed) C.wildlifeTraits.feed(a, portion);
@@ -123,7 +128,7 @@
   // Only active play counts. At a full stomach a dog has 15 minutes to
   // starvation. Big carnivores burn food sooner. No offline damage.
   function step(a, dt) {
-    if (!a.tamed || a.dead || !personal(a) || C.CONFIG?.WILDLIFE_HUNGER === false) return false;
+    if (!a.tamed || a.stableId || a.dead || !personal(a) || C.CONFIG?.WILDLIFE_HUNGER === false) return false;
     if (a._foodTarget === C.player && C.player?.dead) kill(a, C.player);
     if (a._foodTarget && (a.stay || a.sit || a.ridden || a._seizedBy || a._jawHeld)) stop(a);
     const h = Number.isFinite(a.hunger) ? a.hunger : .25;
@@ -206,7 +211,7 @@
     if (!personal()) return;
     const saved = [];
     for (const a of C.cityWildlife || []) {
-      if (!a.tamed || a.dead || !a.pos || !a.species || !personal(a) || (a.external && !isDog(a))) continue;
+      if (!a.tamed || a.stableId || a.dead || !a.pos || !a.species || !personal(a) || (a.external && !isDog(a))) continue;
       if (!a._careId) a._careId = nextId++;
       saved.push({ id: a._careId, species: a.species.id, breed: isDog(a) ? a.breed : undefined, seed: a._dogSeed,
         name: name(a), health: a.hp / a.maxHp, hunger: a.hunger ?? .25, loyalty: a.loyalty,
