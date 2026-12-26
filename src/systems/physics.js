@@ -4157,6 +4157,14 @@
       return;
     }
 
+    // ON A HORSE SOMEBODY ELSE MOVES (city/tack.js CBZ.cityRide.carry: a race): he is where the horse is.
+    if (player._carried) {
+      if (player._rideCar || _carRide.car) clearCarRide(false);
+      if (player._traversal || player._traverseSurface) cancelTraversal(player, playerChar, false);
+      if (st.mode !== "stand" || st.slideT >= 0 || player.prone) stanceReset();
+      return;
+    }
+
     // STANDING AT A GUN ON A CAR (city/cargun.js, player._atGun = that car): the
     // mount holds him where its grips are. Carrying him along as a man on a roof,
     // or pushing him out of the car's own box, would each move him a second time.
@@ -4478,7 +4486,7 @@
       }
     }
     // on a mount's back his body goes the way he can go (city/riding.js)
-    const ridden = mountedAnimal && CBZ.riding && !stunned ? CBZ.riding.step(dt, mountedAnimal, { mx: mx, mz: mz, len: len, run: !!keys["shift"], walk: sneakHeld }) : null;
+    const ridden = mountedAnimal && CBZ.riding && !stunned ? CBZ.riding.step(dt, mountedAnimal, { mx: mx, mz: mz, len: player._mounting ? 0 : len, run: !!keys["shift"], walk: sneakHeld }) : null;
     if (ridden) { desX = ridden.x; desZ = ridden.z; }
     player.speed = Math.hypot(desX, desZ);
     // ...and the DIRECTION that speed is aimed in. `player.speed` has always

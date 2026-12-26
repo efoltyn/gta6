@@ -367,6 +367,7 @@
   function garmentFor(ch, cast, worn) {
     const id = worn ? String(worn.key).split("|")[0] : "street";
     const parts = worn && worn.set ? worn.set.parts || {} : {};
+    if (id === "jockey") return "cloth:m_long";                      // silks: thin, long in the sleeve, close to him
     const longSleeve = !!parts.arms;
     const skirt = !!(parts.hem) || /dress|skirt|gown/.test(id);
     if (cast.f) {
@@ -386,6 +387,7 @@
     const id = worn ? String(worn.key).split("|")[0] : "street";
     if (cast.f) return /police|precinct|soldier|army|guard|swat|tactical|construction|hivis|groundcrew|marshal|hunter|ranger|farmer|fisherman|corrections|sheriff|warden|security|firefighter|ems/.test(id) ? "shoes:boots_f" : (/dress|exec|suit|office|tuxedo|driver|pilot|cabincrew|waiter|designer|detective|doctor/.test(id) ? "shoes:flats" : "shoes:sneakers");
     if (/police|precinct|soldier|army|guard|swat|tactical|construction|hivis|groundcrew|marshal|hunter|ranger|farmer|fisherman|coverall|fire|corrections|sheriff|warden|security|ems|mariner|janitor/.test(id)) return "shoes:boots";
+    if (id === "jockey") return "shoes:boots";
     if (/suit|tux|exec|office|banker|waiter|valet|driver|pilot|cabincrew|bartender|detective|doctor|designer|mailman|busdriver/.test(id)) return "shoes:dress";
     return cast.r() < 0.5 ? "shoes:sneakers" : "shoes:sneakers_b";
   }
@@ -502,7 +504,7 @@
     schoolgirl: { m: SHIRT({ marks: "" }), f: [{ g: "f_suit", z: { main: "T", legs: "L" }, marks: "" }] },
   };
   // an outfit whose picture IS its cloth: a printed dress, gingham, a kid's tee
-  const PRINTS = /^(dress|sundress|blouse|romper|pinafore|onesie|pyjamas|kidtee|kidhoodie|graphic_tee|comp|gang|basics|street|civvies)$/;
+  const PRINTS = /^(dress|sundress|blouse|romper|pinafore|onesie|pyjamas|kidtee|kidhoodie|graphic_tee|comp|gang|basics|street|civvies|jockey)$/;
 
   /* THE PAINTER'S COLOURS. Its picture at 1x, read once per outfit key: the
      modal colour of a plain patch of each panel (the back of the torso is the
@@ -765,7 +767,7 @@
     // garment's raw texture, a cop in a denim-blue shirt.)
     const key = garmentFor(ch, cast, worn);
     if (worn && (PRINTS.test(id) || !spec || !pal)) {
-      return [{ key: key, print: true, flat: flat, zc: [null, null, null, null, null, null] }];
+      return [{ key: key, print: true, tight: id === "jockey" ? 0.55 : 0, cut: id === "jockey" ? 0.6 : 0, flat: flat, zc: [null, null, null, null, null, null] }];
     }
     return [{ key: key, zc: [hexOrNull(flat.torso), hexOrNull(flat.legs), null, null, null, null], sleeve: flat.arms != null && flat.arms !== flat.torso ? flat.arms : null, marks: null, markRows: "" }];
   }
@@ -854,14 +856,14 @@
       if (!touched.length) { wi[v * 4] = S.bix.pelvis; ww[v * 4] = 255; }
       for (let j = 0; j < touched.length; j++) acc[touched[j]] = 0;
     }
-    let map = view(e.map), uv = view(e.uv), index = view(e.index), atlasA = null, atlasB = null, zone = e.zone ? view(e.zone) : null;
+    let map = view(e.map), uv = view(e.uv), index = view(e.index), atlasA = null, atlasB = null, atlasC = null, zone = e.zone ? view(e.zone) : null;
     if (e.role === "cloth") {
       const r = atlasSplit(a, map, uv, index, zone);
-      map = r.map; uv = r.uv; index = r.index; atlasA = r.A; atlasB = r.B; zone = r.Z;
+      map = r.map; uv = r.uv; index = r.index; atlasA = r.A; atlasB = r.B; atlasC = r.C; zone = r.Z;
     }
     a.map = map; a.nR = map.length;
     a.uv = new THREE.BufferAttribute(new Float32Array(uv), 2);
-    if (atlasA) { a.atlasA = new THREE.BufferAttribute(atlasA, 2); a.atlasB = new THREE.BufferAttribute(atlasB, 2); }
+    if (atlasA) { a.atlasA = new THREE.BufferAttribute(atlasA, 2); a.atlasB = new THREE.BufferAttribute(atlasB, 2); a.atlasC = new THREE.BufferAttribute(atlasC, 3); }
     // each vertex's zone of the garment (main cloth / legs / shirt / tie /
     // trim / hidden): what the real wardrobe dyes it as
     if (e.role === "cloth") a.zone = new THREE.BufferAttribute(zone || new Uint8Array(map.length), 1);
@@ -938,11 +940,16 @@
       else { let t = th < 0 ? th + 2 * Math.PI : th; u = (t - 3 * Q) / D; }
       return Math.max(0.002, Math.min(0.998, u));
     }
+    function armOf(o) { let t = 0; for (let g = 0; g < 5; g++) t += vg[o * 5 + g]; return vg[o * 5 + 1] / (t || 1); }
+    function place(region, f, p) {
+      const row = region === 0 ? ROWS.torso : region === 1 ? ROWS.arm : ROWS.leg, col = COLS[FACE[f]], e2 = 2.5 / (row[1] - row[0]);
+      return [row[2] + col[0] + uOf(f, p[0], p[1]) * (col[1] - col[0]), row[0] + Math.max(e2, Math.min(1 - e2, p[2])) * (row[1] - row[0])];
+    }
     // a "mixed" piece (bound to both hips and legs) is a dress or overalls
     // only if it reaches the chest; otherwise it is trousers cut high
     const pieceTop = new Float32Array(pieces.length).fill(-1e9);
     for (let v = 0; v < e.nVerts; v++) { const pi = piece[v]; if (pos[v * 3 + 1] > pieceTop[pi]) pieceTop[pi] = pos[v * 3 + 1]; }
-    const keyMap = new Map(), outMap = [], outUv = [], outZ = [], A = [], B = [], idx = [];
+    const keyMap = new Map(), outMap = [], outUv = [], outZ = [], A = [], B = [], C = [], idx = [];
     const nT = index0.length / 3;
     for (let t = 0; t < nT; t++) {
       const r0 = index0[t * 3], r1 = index0[t * 3 + 1], r2 = index0[t * 3 + 2];
@@ -964,30 +971,36 @@
       else region = g1 > 0.45 ? 1 : 0;
       const pc = project(region, cx, cy, czz), f = faceOf(pc[0], pc[1]);
       const code = region * 4 + f;
+      // THE ARMHOLE is a line through the triangles, not their edges: one it
+      // crosses carries both pictures, and the shader changes over on the line
+      const ga = region < 2 ? [o0, o1, o2].map(armOf) : null, over = !!ga && Math.min(ga[0], ga[1], ga[2]) < 0.45 && Math.max(ga[0], ga[1], ga[2]) > 0.45;
+      const reg2 = 1 - region, pc2 = over ? project(reg2, cx, cy, czz) : null, f2 = over ? faceOf(pc2[0], pc2[1]) : 0;
       for (const r of [r0, r1, r2]) {
-        const k = r * 16 + code;
+        const k = r * 128 + code + (over ? 16 * (1 + f2) : 0);
         let id = keyMap.get(k);
         if (id === undefined) {
           id = outMap.length; keyMap.set(k, id);
           const o = map0[r];
           outMap.push(o); outUv.push(uv0[r * 2], uv0[r * 2 + 1]); outZ.push(zone0 ? zone0[r] : 0);
+          if (over) { const q = place(reg2, f2, project(reg2, pos[o * 3], pos[o * 3 + 1], pos[o * 3 + 2])); C.push(q[0] / AW, 1 - q[1] / AH, armOf(o)); }
+          else C.push(0, 0, region === 1 ? 1 : 0);
           const p = project(region, pos[o * 3], pos[o * 3 + 1], pos[o * 3 + 2]);
           const u = uOf(f, p[0], p[1]);
           const row = region === 0 ? ROWS.torso : region === 1 ? ROWS.arm : ROWS.leg;
           const col = COLS[FACE[f]];
           const e2 = 2.5 / (row[1] - row[0]);
           const rr = Math.max(e2, Math.min(1 - e2, p[2]));
-          const xp = col[0] + u * (col[1] - col[0]);
+          const xp = row[2] + col[0] + u * (col[1] - col[0]);       // (the leg and jacket rows stand beside the others)
           A.push(xp / AW, 1 - (row[0] + rr * (row[1] - row[0])) / AH);
           if (region === 0) {
             const rj = Math.max(0.03, Math.min(0.97, SHELL_V0 + SHELL_VK * rr));
-            B.push(xp / AW, 1 - (ROWS.jacket[0] + rj * (ROWS.jacket[1] - ROWS.jacket[0])) / AH);
+            B.push((xp + ROWS.jacket[2]) / AW, 1 - (ROWS.jacket[0] + rj * (ROWS.jacket[1] - ROWS.jacket[0])) / AH);
           } else B.push(A[A.length - 2], A[A.length - 1]);
         }
         idx.push(id);
       }
     }
-    return { map: Uint32Array.from(outMap), uv: Float32Array.from(outUv), A: Float32Array.from(A), B: Float32Array.from(B), index: idx, Z: Uint8Array.from(outZ) };
+    return { map: Uint32Array.from(outMap), uv: Float32Array.from(outUv), A: Float32Array.from(A), B: Float32Array.from(B), C: Float32Array.from(C), index: idx, Z: Uint8Array.from(outZ) };
   }
 
   // ================================================================ normals
@@ -1210,7 +1223,7 @@
       pMarks: { value: L.marks || _noMarks }, pMarkRows: { value: new THREE.Vector3(rows.indexOf("T") >= 0 ? 1 : 0, rows.indexOf("A") >= 0 ? 1 : 0, rows.indexOf("L") >= 0 ? 1 : 0) },
       pCamo: { value: (camo || [0, 0, 0, 0]).map(hexVec) }, pCamoOn: { value: camo ? 1 : 0 },
       // print mode
-      pJacket: { value: L.jacket ? 1 : 0 }, pFill: { value: new THREE.Color(L.bodyHex != null ? L.bodyHex : 0x555555) },
+      pJacket: { value: L.jacket ? 1 : 0 }, pCut: { value: L.cut || 0 }, pFill: { value: new THREE.Color(L.bodyHex != null ? L.bodyHex : 0x555555) },
       pFlatT: { value: fv(fl.torso) }, pFlatA: { value: fv(fl.arms) }, pFlatL: { value: fv(fl.legs) },
     });
     const m = new THREE.MeshStandardMaterial({ map: mapTex, color: 0xffffff, normalMap: tex(e.mat && e.mat.normalMap),
@@ -1224,24 +1237,27 @@
       sh.defines = Object.assign(sh.defines || {}, { PEOPLE_SOAK: "1.0" });
       if (print) sh.defines.PEOPLE_PRINT = "1";
       sh.vertexShader = patchVertexBind(sh.vertexShader)
-        .replace("#include <common>", "#include <common>\nattribute vec2 atlasA;\nattribute vec2 atlasB;\nattribute float zone;\nuniform vec3 pZC[ 6 ];\nuniform vec4 pZP[ 6 ];\n" +
-          "varying vec2 vAtA;\nvarying vec2 vAtB;\nvarying vec3 vZC;\nvarying vec4 vZP;\nvarying float vZone;")
-        .replace("#include <uv_vertex>", "#include <uv_vertex>\nvAtA = atlasA; vAtB = atlasB;\n{ int zi = int( clamp( zone, 0.0, 5.0 ) + 0.5 ); vZC = pZC[ zi ]; vZP = pZP[ zi ]; vZone = zone; }");
+        .replace("#include <common>", "#include <common>\nattribute vec2 atlasA;\nattribute vec2 atlasB;\nattribute vec3 atlasC;\nattribute float zone;\nuniform vec3 pZC[ 6 ];\nuniform vec4 pZP[ 6 ];\n" +
+          "varying vec2 vAtA;\nvarying vec2 vAtB;\nvarying vec3 vAtC;\nvarying vec3 vZC;\nvarying vec4 vZP;\nvarying float vZone;")
+        .replace("#include <uv_vertex>", "#include <uv_vertex>\nvAtA = atlasA; vAtB = atlasB; vAtC = atlasC;\n{ int zi = int( clamp( zone, 0.0, 5.0 ) + 0.5 ); vZC = pZC[ zi ]; vZP = pZP[ zi ]; vZone = zone; }");
       let fs = sh.fragmentShader;
       fs = fs.replace("#include <common>", "#include <common>\nuniform sampler2D pShade;\nuniform vec4 pSleeve;\nuniform sampler2D pMarks;\nuniform vec3 pMarkRows;\nuniform vec3 pCamo[ 4 ];\nuniform float pCamoOn;\n" +
-          "uniform float pJacket;\nuniform vec3 pFill;\nuniform vec4 pFlatT;\nuniform vec4 pFlatA;\nuniform vec4 pFlatL;\n" +
-          "varying vec2 vAtA;\nvarying vec2 vAtB;\nvarying vec3 vZC;\nvarying vec4 vZP;\nvarying float vZone;\n" + WOUND_PARS + "\n" + WOUND_FN + "\n" + CAMO_FN + "\nfloat peopleWet = 0.0;")
+          "uniform float pJacket;\nuniform float pCut;\nuniform vec3 pFill;\nuniform vec4 pFlatT;\nuniform vec4 pFlatA;\nuniform vec4 pFlatL;\n" +
+          "varying vec2 vAtA;\nvarying vec2 vAtB;\nvarying vec3 vAtC;\nvarying vec3 vZC;\nvarying vec4 vZP;\nvarying float vZone;\n" + WOUND_PARS + "\n" + WOUND_FN + "\n" + CAMO_FN + "\nfloat peopleWet = 0.0;")
         .replace("#include <map_fragment>", [
           "\tif ( vZP.w > 0.5 ) discard;",
+          "\tvec2 atA = vAtA;",
+          "\tif ( vAtA.y > 0.3125 || vAtA.x < 0.5 ) { if ( ( vAtC.z > 0.45 ) == ( vAtA.y > 0.3125 ) ) atA = vAtC.xy; }",
+          "\telse if ( pCut > 0.0 && ( 0.3125 - vAtA.y ) * 3.2 > pCut ) discard;",      // (breeches end inside the boot)
           "\tfloat sh = texture2D( pShade, vUv ).r * 2.0;",
           "#ifdef PEOPLE_PRINT",
           // the atlas row says which region this is: torso / arm / leg
-          "\tvec4 flatC = vAtA.y > 0.6 ? pFlatT : ( vAtA.y > 0.15 ? pFlatA : pFlatL );",
+          "\tvec4 flatC = atA.y > 0.3125 ? pFlatT : ( atA.x < 0.5 ? pFlatA : pFlatL );",
           "\tvec3 clothC = pFill;",
           "#ifdef USE_MAP",
           // a tailored print: the jacket row first (its V shows the shirt row)
-          "\tvec4 texelColor = texture2D( map, pJacket > 0.5 ? vAtB : vAtA );",
-          "\tif ( pJacket > 0.5 && texelColor.a < 0.5 ) texelColor = texture2D( map, vAtA );",
+          "\tvec4 texelColor = texture2D( map, pJacket > 0.5 ? vAtB : atA );",
+          "\tif ( pJacket > 0.5 && texelColor.a < 0.5 ) texelColor = texture2D( map, atA );",
           "\tif ( texelColor.a < 0.5 ) texelColor = vec4( pFill, 1.0 );",
           "\tclothC = texelColor.rgb;",   // r187: an sRGB map is decoded by the GPU
           "#endif",
@@ -1256,13 +1272,13 @@
           "\tfloat ratio = clamp( dot( alb, vec3( 0.2126, 0.7152, 0.0722 ) ) / max( vZP.y, 0.02 ), 0.12, 2.8 );",
           "\tvec3 col = vZC;",
           "\tfloat isMain = 1.0 - step( 0.5, vZone );",
-          "\tfloat rowA = step( 0.156, vAtA.y ) * step( vAtA.y, 0.3125 );",
+          "\tfloat rowA = step( atA.y, 0.3125 ) * step( atA.x, 0.5 );",
           "\tcol = mix( col, pSleeve.rgb, pSleeve.a * isMain * rowA );",
           "\tif ( pCamoOn > 0.5 && vZone < 1.5 ) col = peopleCamo( vBind );",
           "\tvec3 cloth = vZP.z > 0.5 ? alb : col * mix( sh, ratio, vZP.x );",
           // the painter's markings, on the main cloth and the trousers only
-          "\tfloat rowT = step( 0.625, vAtA.y ), rowL = 1.0 - step( 0.156, vAtA.y );",
-          "\tvec4 mk = texture2D( pMarks, vAtA );",
+          "\tfloat rowT = 1.0 - step( atA.y, 0.3125 ), rowL = step( atA.y, 0.3125 ) * step( 0.5, atA.x );",
+          "\tvec4 mk = texture2D( pMarks, atA );",
           "\tfloat gate = dot( vec3( rowT, rowA, rowL ), pMarkRows ) * ( 1.0 - step( 1.5, vZone ) );",
           "\tcloth = mix( cloth, mk.rgb * mix( sh, 1.0, 0.35 ), clamp( mk.a * gate, 0.0, 1.0 ) );",
           "\tdiffuseColor.rgb *= cloth;",
@@ -1271,7 +1287,7 @@
         ].join("\n"));
       sh.fragmentShader = patchRough(fs);
     };
-    m.customProgramCacheKey = function () { return print ? "people-cloth-print-2" : "people-cloth-real-2"; };
+    m.customProgramCacheKey = function () { return print ? "people-cloth-print-4" : "people-cloth-real-4"; };
     return pbr(m);
   }
   // EYES: the painted iris is far too saturated taken as stored (the game's
@@ -1697,7 +1713,7 @@
       if (!a) continue;
       const index = ly.under ? underIndex(a, del) : ly.hide ? zonesIndex(a, ly.hide) : null;
       if (index && !index.count) continue;
-      part(P, pos, ly.key, clothMaterial(P, a, ly), { cast: !ly.under, index: index, tight: ly.under ? 0.25 : 0 });
+      part(P, pos, ly.key, clothMaterial(P, a, ly), { cast: !ly.under, index: index, tight: ly.under ? 0.25 : ly.tight || 0 });
     }
     if (keys.shoes) {
       const a = assetShared(keys.shoes);
@@ -1738,7 +1754,7 @@
       geo.setAttribute("position", new THREE.BufferAttribute(gather(p, a.map), 3));
       geo.setAttribute("normal", new THREE.BufferAttribute(gather(n, a.map), 3));
       geo.setAttribute("uv", a.uv);
-      if (a.atlasA) { geo.setAttribute("atlasA", a.atlasA); geo.setAttribute("atlasB", a.atlasB); }
+      if (a.atlasA) { geo.setAttribute("atlasA", a.atlasA); geo.setAttribute("atlasB", a.atlasB); geo.setAttribute("atlasC", a.atlasC); }
       if (a.zone) geo.setAttribute("zone", a.zone);
       geo.setAttribute("skinIndex", a.skinIndex); geo.setAttribute("skinWeight", a.skinWeight);
       geo.setIndex(opts.index || a.index);
@@ -1793,7 +1809,7 @@
     // the role's hat is re-fitted onto the real head (setupHats / driveHats)
     P.hidden = [];
     ch.group.traverse(function (o) {
-      if (!o.isMesh || keep.has(o) || o.userData.people || o === P.root) return;
+      if (!o.isMesh || keep.has(o) || o.userData.people || o.userData.overReal || o === P.root) return;
       if (o.parent && o.parent.name === "people") return;
       P.hidden.push([o, o.layers.mask]);
       o.layers.set(HIDE);
@@ -2692,7 +2708,7 @@
       const g = m.geometry;
       if (g && !done.has(g)) {
         done.add(g);
-        if (!g.userData.own) for (const k of ["uv", "skinIndex", "skinWeight", "atlasA", "atlasB", "zone"]) if (g.attributes[k]) g.deleteAttribute(k);
+        if (!g.userData.own) for (const k of ["uv", "skinIndex", "skinWeight", "atlasA", "atlasB", "atlasC", "zone"]) if (g.attributes[k]) g.deleteAttribute(k);
         if (g.index && g.index._peopleShared) g.setIndex(null);
         g.morphAttributes = {};
         g.dispose();

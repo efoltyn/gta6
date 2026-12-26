@@ -1,0 +1,11 @@
+// node tools/sculpt/riders.mjs script.js outprefix : horses WITH people (lab kit "rider") in view.html's studio. The script draws with studio.* and saves with shot(name)
+import { createRequire } from "node:module"; import http from "node:http"; import fs from "node:fs"; import path from "node:path"; import { fileURLToPath } from "node:url";
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../.."), { chromium } = createRequire(root + "/x.js")("playwright");
+const types = { ".html": "text/html", ".js": "text/javascript", ".webp": "image/webp", ".json": "application/json" };
+const sv = http.createServer((q, r) => { const f = path.join(root, decodeURIComponent(q.url.split("?")[0])); fs.readFile(f, (e, d) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, { "content-type": types[path.extname(f)] || "application/octet-stream" }); r.end(d); }); }); await new Promise(r => sv.listen(0, r));
+const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] }), p = await b.newPage({ viewport: { width: 1000, height: 700 } }), seen = new Set();
+p.on("pageerror", e => console.log("ERR", e.message.slice(0, 500))); p.on("console", m => { const t = m.text().slice(0, 700); if ((m.type() === "error" || /^#/.test(t)) && !seen.has(t)) { seen.add(t); console.log(m.type(), t); } });
+await p.goto(`http://127.0.0.1:${sv.address().port}/lab.html?kit=rider`); await p.waitForFunction("window.__lab && __lab.boot", { timeout: 40000 }); console.log(JSON.stringify(await p.evaluate("({ms:__lab.boot.ms,err:__lab.error,bad:__lab.boot.loadErrors})")).slice(0, 600));
+const [, , src, out] = process.argv; let n = 0; await p.exposeFunction("saveShot", (name, d) => { fs.writeFileSync(out + name + ".jpg", Buffer.from(d.split(",")[1], "base64")); n++; });
+const V = fs.readFileSync(path.join(root, "tools/sculpt/view.html"), "utf8"), st = V.slice(V.lastIndexOf("<script>") + 8, V.lastIndexOf("</script>")); await p.addScriptTag({ content: "(function(){" + st + "})();window.shot=(n,q=.92)=>saveShot(n,studio.R.domElement.toDataURL('image/jpeg',q));" });
+const t = Date.now(), r = await p.evaluate("(async()=>{" + fs.readFileSync(src, "utf8") + "})()").catch(e => "FAIL " + e.message.slice(0, 900)); console.log(r ?? "", n, "shots", Date.now() - t, "ms"); await b.close(); sv.close();

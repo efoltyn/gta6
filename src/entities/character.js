@@ -9624,6 +9624,7 @@
     // occupying the same place, not one body carried by another.
     if (ch.riding) {
       ch._ab = "riding"; ch._aa = "(body branch)";
+      if (ch.riding.own) { lockCharacterHips(ch); return; }          // on a horse: city/tack.js has him, stirrups, reins and all
       const rr = ch.riding, sr = 18;
       const hs = (ch.group && ch.group.userData && ch.group.userData.humanScale) || 1;
       const pf = ch.profile;

@@ -5,7 +5,7 @@
 <script src="../../src/city/wildlife/beast_kit.js"></script><script src="../../src/city/wildlife/beast_move.js"></script>
 <script>const f0=window.fetch;window.fetch=(u,...a)=>f0(String(u).startsWith("assets/")?"../../"+u:u,...a);
 const L0=THREE.TextureLoader.prototype.load;THREE.TextureLoader.prototype.load=function(u,...a){return L0.call(this,u.startsWith("assets/")?"../../"+u:u,...a)};</script>
-<script src="../../src/city/wildlife/animal_mesh.js"></script><script src="../../src/city/wildlife/beast_bodies.js"></script><script src="../../src/city/horses.js"></script>
+<script src="../../src/city/wildlife/animal_mesh.js"></script><script src="../../src/city/tack.js"></script><script src="../../src/city/wildlife/beast_bodies.js"></script><script src="../../src/city/horses.js"></script>
 <script>
 // a studio: sun, sky, ground. window.studio.shot(...) for pictures
 const R=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});R.outputColorSpace=THREE.SRGBColorSpace;R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFShadowMap;document.body.appendChild(R.domElement);

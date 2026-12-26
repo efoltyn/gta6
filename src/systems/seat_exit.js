@@ -151,7 +151,7 @@
     // A saddle. Shark Sim force-remounts every frame (you ARE the shark), so
     // there is no rider to take off it and no verb to offer.
     const mount = P._mountedAnimal;
-    if (mount && CBZ.cityDismount && G().mode !== "sharksim") {
+    if (mount && !P._carried && CBZ.cityDismount && G().mode !== "sharksim") {
       return {
         kind: "mount", key: OUT(), verb: "Get off",
         at: above(mount.pos || P.pos, 1.2),

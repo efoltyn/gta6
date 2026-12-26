@@ -141,7 +141,7 @@
     if (a._starving > 45) {
       a.hp = Math.max(0, a.hp - a.maxHp * Math.min(dt, a._starving - 45) / 180);
       if (!a.hp) {
-        if (a.ridden && C.cityMountedAnimal?.() === a) C.cityDismount?.();
+        if (a.ridden && C.cityMountedAnimal?.() === a) C.cityDismount?.(true);
         stop(a); note(name(a) + " died of starvation."); return true;
       }
     }
