@@ -89,6 +89,11 @@
      replace is detected as a no-op and we fall back to stock ACES rather
      than shipping a broken shader. */
   let toneMode = null;
+  let fogGradeActive = false;
+  let fogHeightH = 110;
+  const GRADE_PIVOT = 0.18, GRADE_CONTRAST = 1.075, GRADE_SAT = 1.14;
+  const GRADE_GAIN = [1.025, 1.005, 0.982];
+  const GRADE_LIFT = [0.0015, 0.0032, 0.0072];
   (function installToneMap() {
     if (!CBZ.CONFIG.RENDER_TONEMAP_V1) return;
     if (!THREE.ACESFilmicToneMapping) return;
@@ -100,14 +105,11 @@
     const STUB = /vec3\s+CustomToneMapping\s*\(\s*vec3\s+color\s*\)\s*\{[^}]*\}/;
     if (!STUB.test(chunk)) return;   // unknown THREE build — keep stock ACES
 
-    // GRADE CONSTANTS. Deliberately gentle: this multiplies EVERY pixel in
-    // the game, so it is a look, not an effect.
-    //   CONTRAST  power curve pivoted on linear mid-grey (0.18)
-    //   SAT       ACES desaturates; put it back and a touch more
-    //   GAIN/LIFT cool shadows, warm highlights — the standard film split
-    const PIVOT = 0.18, CONTRAST = 1.075, SAT = 1.14;
-    const GAIN = [1.025, 1.005, 0.982];
-    const LIFT = [0.0015, 0.0032, 0.0072];
+    // GRADE CONSTANTS (shared with hoisted cbzFogU CPU pre-transform below).
+    const PIVOT = GRADE_PIVOT, CONTRAST = GRADE_CONTRAST, SAT = GRADE_SAT;
+    const GAIN = GRADE_GAIN;
+    const LIFT = GRADE_LIFT;
+    fogGradeActive = true;
 
     // cbzLiftCut: how much of LIFT is taken away (0 = all of it stays, the
     // default every program reads). LIFT is a floor under black — black
@@ -445,9 +447,10 @@
       "#endif\n";
     THREE.ShaderChunk.fog_pars_fragment = parsF +
       "\n#ifdef USE_FOG\n  varying float cbzFogY;\n  varying float cbzFogRaw;\n" +
-       "  varying vec3 cbzFogV;\n  uniform float cbzUwAniso;\n  uniform float cbzUwSil;\n  uniform vec4 cbzUwLit;\n  uniform vec4 cbzFarAir;\n#endif\n";
+       "  varying vec3 cbzFogV;\n  uniform float cbzUwAniso;\n  uniform float cbzUwSil;\n  uniform vec4 cbzUwLit;\n  uniform vec4 cbzFarAir;\n  uniform vec4 cbzFogU;\n#endif\n";
 
     const H = Math.max(1, +CBZ.CONFIG.RENDER_FOG_HEIGHT || 110);
+    fogHeightH = H;
     const FLOOR = Math.max(0, Math.min(0.95, +CBZ.CONFIG.RENDER_FOG_FLOOR));
 
     /* ---- 4. UNDERWATER ANISOTROPY — Duntley's contrast transmittance ------
@@ -679,7 +682,7 @@
           "  #else",
           "    float cbzMelt = smoothstep( mix( fogNear, fogFar, 0.5 ), fogFar, cbzFogLen );",
           "  #endif",
-          "  float cbzAir = 1.0 - exp( - max( " + CAM_Y + ", 0.0 ) / " + glslF(2 * H, 2) + " );",
+          "  float cbzAir = cbzFogU.w;",
           // Lift the FACTOR, not the haze: a builder that scaled its own
           // vFogDepth has already forced the base smoothstep to zero, so
           // multiplying it by anything is still zero.
@@ -721,22 +724,36 @@
       "    }",
       "  }",
       "#endif");
-    body.push("  vec3 cbzFogCol = fogColor;");
     if (wantGrade) {
-      // Put the fog through the SAME output transform the rest of the frame
-      // already went through (tone map then encode) so a fully-fogged pixel
-      // lands on exactly the colour core/sky.js paints into the dome horizon.
+      // Hoisted frame-constant fogColor tonemap + sRGB encode (cbzFogU.rgb)
+      // avoids running a second ACES+grade+pow+sRGB per fogged pixel while
+      // keeping `vec3 cbzFogCol` alias (read by frontier/land.js) and exact
+      // linear fallback for non-tone-mapped render targets.
       body.push(
         "  #ifdef TONE_MAPPING",
-        "    cbzFogCol = toneMapping( cbzFogCol );",
-        "  #endif",
-        "  cbzFogCol = linearToOutputTexel( vec4( cbzFogCol, 1.0 ) ).rgb;"
+        "    vec3 cbzFogCol = cbzFogU.rgb;",
+        "  #else",
+        "    vec3 cbzFogCol = linearToOutputTexel( vec4( fogColor, 1.0 ) ).rgb;",
+        "  #endif"
       );
+    } else {
+      body.push("  vec3 cbzFogCol = fogColor;");
     }
     body.push(
-      "  gl_FragColor.rgb = mix( gl_FragColor.rgb, cbzFogCol, clamp( cbzFogFactor, 0.0, 1.0 ) );",   // (not saturate(): a ShaderMaterial's prefix has no <common>)
-      "#endif"
+      "  float cbzFogF = clamp( cbzFogFactor, 0.0, 1.0 );",
+      "  gl_FragColor.rgb = mix( gl_FragColor.rgb, cbzFogCol, cbzFogF );"
     );
+    if (wantGrade) {
+      body.push(
+        "  #ifdef TONE_MAPPING",
+        "    if ( cbzFogF > 0.02 ) {",
+        "      float cbzIgnF = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );",
+        "      gl_FragColor.rgb += ( cbzIgnF - 0.5 ) * ( 1.0 / 255.0 ) * cbzFogF;",
+        "    }",
+        "  #endif"
+      );
+    }
+    body.push("#endif");
     THREE.ShaderChunk.fog_fragment = body.join("\n");
   })();
 
@@ -908,9 +925,11 @@
        purpose: each new value is written into every program there is. */
     const eye = programUniforms({ cbzEye: 4, cbzEyeR: 4, cbzRod: 1 });
     const stepE = CBZ.isMobileDevice ? 0.02 : 0.01;
+    let curRod = 0, curLiftCut = 0;
     CBZ.setNightEye = function (r, g, b, r0, r1, envCut, rod, rough, back) {
+      curRod = q(rod, 0, 1, 0.05);
       eye(q(r, 0, 4, stepE), q(g, 0, 4, stepE), q(b, 0, 4, stepE), q(envCut, 0, 1, 0.1),
-        q(r0, 0, 60, 0.5), q(r1, 0, 60, 0.5), q(rough, 0, 0.9, 0.05), q(back, 0, 8, 0.25), q(rod, 0, 1, 0.05));
+        q(r0, 0, 60, 0.5), q(r1, 0, 60, 0.5), q(rough, 0, 0.9, 0.05), q(back, 0, 8, 0.25), curRod);
     };
 
     /* CBZ.setRoomLight(box, r, g, b) — the light under the ceiling of the
@@ -942,7 +961,7 @@
        frame: the prison blackout's sky cut (CBZ.skyCut, systems/
        prisonnight.js) or what the city's dark takes, 0 anywhere else. */
     const black = programUniforms({ cbzLiftCut: 1 });
-    CBZ.setBlackLevel = function (k) { black(q(k, 0, 1, 0.05)); };
+    CBZ.setBlackLevel = function (k) { curLiftCut = q(k, 0, 1, 0.05); black(curLiftCut); };
 
     /* CBZ.setWorldLook(k) — 1 runs every LIT surface's colour through the
        look curve bodies already use (world/materials.js cbzLook), so a wall
@@ -954,12 +973,67 @@
     /* CBZ.setGrade(r, g, b, sat) — the disaster's own print: a gain per
        channel and a saturation, all as OFFSETS from 1 (0,0,0,0 = today). */
     const grade = programUniforms({ cbzGrade: 4 });
-    let gR = 0, gG = 0, gB = 0, gS = 0, drain = 0;
-    const print = function () { grade(gR, gG, gB, q(gS - drain, -1, 1, 0.01)); };
+    let gR = 0, gG = 0, gB = 0, gS = 0, drain = 0, curSatOff = 0;
+    const print = function () { curSatOff = q(gS - drain, -1, 1, 0.01); grade(gR, gG, gB, curSatOff); };
     CBZ.setGrade = function (r, g, b, sat) { gR = q(r, -0.6, 0.6, 0.01); gG = q(g, -0.6, 0.6, 0.01); gB = q(b, -0.6, 0.6, 0.01); gS = +sat || 0; print(); };
     // the colour going out of the world as you bleed (systems/eyes.js), 0..1: in the
     // print itself. A CSS filter on the canvas costs a phone a second full screen a frame.
     CBZ.setDrain = function (k) { drain = q(k, 0, 1, 0.1); print(); };
+
+    // Hoisted frame-constant fog colour + aerial melt uniform (cbzFogU)
+    const fogU = programUniforms({ cbzFogU: 4 });
+    const _fogCamPos = new THREE.Vector3();
+    function rrtOdt(v) { return (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.4329510) + 0.238081); }
+    function linToSRGB(c) { return c < 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055; }
+    function clamp01(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
+    function smooth01(e0, e1, x) { const t = clamp01((x - e0) / (e1 - e0)); return t * t * (3 - 2 * t); }
+    function updateFogUniform(scene, camera) {
+      let camY = 0;
+      if (camera) {
+        if (camera.parent) { camera.getWorldPosition(_fogCamPos); camY = _fogCamPos.y; }
+        else if (camera.position) camY = camera.position.y;
+      }
+      const air = q(1 - Math.exp(-Math.max(camY, 0) / (2 * fogHeightH)), 0, 1, 0.002);
+      const f = scene && scene.fog;
+      if (!f || !f.color) { fogU(0, 0, 0, air); return; }
+      const expScale = (renderer.toneMappingExposure || 1) / 0.6;
+      const lr = f.color.r * expScale, lg = f.color.g * expScale, lb = f.color.b * expScale;
+      // ACES input matrix (column-major in GLSL mat3 -> row-dot here)
+      const ir = 0.59719 * lr + 0.35458 * lg + 0.04823 * lb;
+      const ig = 0.07600 * lr + 0.90834 * lg + 0.01566 * lb;
+      const ib = 0.02840 * lr + 0.13383 * lg + 0.83777 * lb;
+      const ar = rrtOdt(ir), ag = rrtOdt(ig), ab = rrtOdt(ib);
+      let r = clamp01(1.60475 * ar - 0.53108 * ag - 0.07367 * ab);
+      let g = clamp01(-0.10208 * ar + 1.10813 * ag - 0.00605 * ab);
+      let b = clamp01(-0.00327 * ar - 0.07276 * ag + 1.07602 * ab);
+      if (fogGradeActive) {
+        r = Math.pow(Math.max(r / GRADE_PIVOT, 1e-5), GRADE_CONTRAST) * GRADE_PIVOT;
+        g = Math.pow(Math.max(g / GRADE_PIVOT, 1e-5), GRADE_CONTRAST) * GRADE_PIVOT;
+        b = Math.pow(Math.max(b / GRADE_PIVOT, 1e-5), GRADE_CONTRAST) * GRADE_PIVOT;
+        const lum = r * 0.2126 + g * 0.7152 + b * 0.0722;
+        const sat = GRADE_SAT + curSatOff;
+        r = lum + (r - lum) * sat;
+        g = lum + (g - lum) * sat;
+        b = lum + (b - lum) * sat;
+        const rodW = curRod * (1 - smooth01(0.004, 0.055, lum));
+        if (rodW > 0) {
+          r += (lum * 0.86 - r) * rodW;
+          g += (lum * 1.00 - g) * rodW;
+          b += (lum * 1.22 - b) * rodW;
+        }
+        r *= 1 + gR; g *= 1 + gG; b *= 1 + gB;
+        const liftK = 1 - curLiftCut;
+        r = clamp01(r * GRADE_GAIN[0] + GRADE_LIFT[0] * liftK);
+        g = clamp01(g * GRADE_GAIN[1] + GRADE_LIFT[1] * liftK);
+        b = clamp01(b * GRADE_GAIN[2] + GRADE_LIFT[2] * liftK);
+      }
+      fogU(q(linToSRGB(r), 0, 1, 0.001), q(linToSRGB(g), 0, 1, 0.001), q(linToSRGB(b), 0, 1, 0.001), air);
+    }
+    const _origRenderFog = renderer.render.bind(renderer);
+    renderer.render = function (scene, camera) {
+      updateFogUniform(scene, camera);
+      return _origRenderFog(scene, camera);
+    };
   }
 
   // One scheduler owns shadow refreshes. Previously this file requested a
@@ -995,27 +1069,10 @@
     const mob = !!CBZ.isMobileDevice;
     const lowGpu = !!CBZ.lowPowerGPU;
     const q = CBZ.qualityLevel != null ? CBZ.qualityLevel : 2;
-    // 2) Texel-grid snap on the sun shadow target eliminates static shadow edge
-    // swimming/shimmering when walking or driving smoothly through downtown.
-    const sc = CBZ.sun.shadow && CBZ.sun.shadow.camera;
-    const st = CBZ.sun.target && CBZ.sun.target.position;
-    if (sc && st && sc.right > sc.left) {
-      const res = (CBZ.sun.shadow.mapSize && CBZ.sun.shadow.mapSize.width) || 1024;
-      const texel = (sc.right - sc.left) / Math.max(256, res);
-      if (texel > 0.01 && texel < 4) {
-        const sx = Math.round(st.x / texel) * texel;
-        const sz = Math.round(st.z / texel) * texel;
-        const dxS = sx - st.x, dzS = sz - st.z;
-        if (Math.abs(dxS) > 1e-4 || Math.abs(dzS) > 1e-4) {
-          st.x = sx; st.z = sz;
-          CBZ.sun.position.x += dxS; CBZ.sun.position.z += dzS;
-        }
-      }
-    }
-    // 3) Static-world shadow caching: when stationary (no sun angle change, no
-    // demolition/breach change, player moved <0.5 m), hold static building/tree
-    // shadow map longer (1.5 Hz refresh for passing cars/peds) instead of
-    // re-rasterizing 260 static shadow calls 3x/sec.
+    // 2) Light-space texel snapping is owned exclusively by core/lights.js
+    // stabilizeShadow() at @94.5 (removing the competing world-X/Z snap here
+    // fixes shadow edge shimmer and spurious sunMoved triggers).
+    // 3) Static-world shadow caching + right-sized desktop cadence:
     const brN = CBZ.cityBreaches ? CBZ.cityBreaches.length : 0;
     const breachedNow = brN !== lastShadowBreachN;
     const cx = p && p.pos ? p.pos.x : 0, cz = p && p.pos ? p.pos.z : 0;
@@ -1024,10 +1081,10 @@
     let hz;
     if (CBZ.deviceClass === "phone") hz = moving ? 3 : 1;
     else if (mob) hz = moving ? 6 : 1.5;
-    else if (!lowGpu && q >= 4) hz = moving ? 12 : 3;
-    else if (q >= 3) hz = moving ? 10 : 2.5;
-    else hz = moving ? 6 : 1.5;
-    const minGap = CBZ.deviceClass === "phone" ? 10 : (q >= 3 ? 3 : 5);
+    else if (!lowGpu && q >= 4) hz = moving ? 8 : 1.5;
+    else if (q >= 3) hz = moving ? 6 : 1.5;
+    else hz = moving ? 5 : 1;
+    const minGap = CBZ.deviceClass === "phone" ? 10 : (q >= 3 ? 4 : 6);
     const interval = 1000 / hz;
     const now = typeof performance !== "undefined" ? performance.now() : Date.now();
     if (!shadowForce && !breachedNow && !jumped && (now - lastShadowMs < interval || (shadowFrame - lastShadowFrame) < minGap)) return;

@@ -116,22 +116,17 @@
     const r = CBZ.renderer, sc = CBZ.scene, cam = CBZ.camera;
     if (!r || typeof r.compile !== "function" || !sc || !cam) { warmed = key; return; }
     if (CBZ.cardUp) { cardPrewarm(sc); return; }
-    // On mobile, throttle play-start shader prewarm to 6 programs/frame so
+    // Throttle play-start shader prewarm to 6 programs/frame (max 4 in flight) so
     // Frame 1 never triggers a synchronous full-scene Metal pipeline spike.
-    if (CBZ.isMobileDevice) {
-      if (warmMobileKey !== key) { warmMobileKey = key; warmMobileFrames = 0; }
-      // (never a line the next thing one meets has to stand behind: four with the
-      // driver, and the cars' sets before what is hidden)
-      if (OPEN.length >= 4 || carsFirst()) return;
-      const rep = queue(sc, { depth: true, limit: Math.min(6, 4 - OPEN.length) });
-      lastReport = rep;
-      if (!rep || (!rep.objects && !rep.depth) || ++warmMobileFrames > 400) {
-        warmed = key; warmMobileFrames = 0;
-      }
-      return;
+    if (warmMobileKey !== key) { warmMobileKey = key; warmMobileFrames = 0; }
+    // (never a line the next thing one meets has to stand behind: four with the
+    // driver, and the cars' sets before what is hidden)
+    if (OPEN.length >= 4 || carsFirst()) return;
+    const rep = queue(sc, { depth: true, limit: Math.min(6, 4 - OPEN.length) });
+    lastReport = rep;
+    if (!rep || (!rep.objects && !rep.depth) || ++warmMobileFrames > 400) {
+      warmed = key; warmMobileFrames = 0;
     }
-    warmed = key;                  // one attempt per mode entry, success or not
-    lastReport = queue(sc, { depth: true, async: typeof r.compileAsync === "function" });
   });
 
   /* BEHIND THE CARD, IN THIS ORDER: what is in view (the draws themselves ask for it),
@@ -166,7 +161,7 @@
      speedway's far form and three roads met in one picture, 183 ms of 270 (looks/r161, city, 22.0 s). So in play a
      picture never asks it. Whoever is new is left out (or drawn as he was, tools/three/build.mjs) until it has been
      asked here: one a frame, when the driver has no other in hand, or after two thirds of a second. */
-  const WAIT = 40;
+  const WAIT = 180;
   if (CBZ.renderer && CBZ.renderer.isWebGLRenderer) CBZ.renderer.cbzFreshMay = function (p) { return !!CBZ.cardUp || p.cbzLinked === true || !KHR || OPEN.indexOf(p) < 0; };
   function pollOpen(most, touch, until) {
     for (let i = 0, asked = 0; i < OPEN.length && asked < most;) {
@@ -177,7 +172,9 @@
       if (p.program && p.cbzLinked !== true) {
         if (!CBZ.cardUp && touch > 0) {            // (alone with the driver, or after its wait)
           p.cbzSince = p.cbzSince || frameNo;
-          if (frameNo - p.cbzSince < WAIT && OPEN.some(function (q) { return q !== p && q.program && q.cbzDone === false; })) { i++; continue; }
+          const othersPending = OPEN.some(function (q) { return q !== p && q.program && q.cbzDone === false; });
+          const waited = frameNo - p.cbzSince >= WAIT;
+          if (!waited && (othersPending || CBZ.frameWorkMs > 18)) { i++; continue; }
         }
         if (touch > 0 && !(until && performance.now() > until)) { touch--; try { p.getUniforms(); if (p.getAttributes) p.getAttributes(); p.cbzLinked = true; } catch (e) {} }
         else { i++; continue; }                                              // (linked; its turn is next frame)
@@ -761,6 +758,7 @@
     }
     if (f.casters.length) { const c = f.casters.splice(0, 1); asItWillBe(f, function () { asking++; try { queueDepth(r, cam, c, f.lights); } finally { asking--; } }); return; }
     if (OPEN.length || frameNo < f.walkAt) return;
+    if (CBZ.frameWorkMs > 18 && f.walks < 4) return;
     // what is there now and was not asked for under this sun: nothing left, and it switches
     f.walkAt = frameNo + 15;
     const rep = asItWillBe(f, function () { return queue([sc].concat(CBZ.peopleWarmObjects ? CBZ.peopleWarmObjects() : []), { full: true, depth: f.want, only: true }); });
@@ -1341,7 +1339,7 @@
       t1 = performance.now(); s.ms.upload += t1 - t0; C.upload += t1 - t0; C.steps++;
     }
     if (s.state === "draw") {
-      if (PUMP.flight.length || PUMP.touch.length || dt > 0.034 && ++PUMP.drawWait < 120) return;      // (a new pipeline costs its frame something: a quiet one)
+      if (PUMP.flight.length || PUMP.touch.length || (CBZ.frameWorkMs > 16 || dt > 0.024) && ++PUMP.drawWait < 120) return;      // (a new pipeline costs its frame something: a quiet one)
       PUMP.drawWait = 0;
       let more = false; try { more = drawOne(s); } catch (e) { s.error = String(e && e.message || e); }
       if (!more) s.state = "done";

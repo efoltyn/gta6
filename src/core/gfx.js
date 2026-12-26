@@ -602,7 +602,7 @@
     //      so position/intensity/bounce/shadow focus all come from one owner.
     if (rig && rig.cityFrame && g && g.mode === "city") {
       const P = CBZ.player && CBZ.player.pos;
-      rig.cityFrame(P || _focus);
+      rig.cityFrame(P || (CBZ.city && CBZ.city.arena && CBZ.city.arena.center) || _focus);
     }
 
     // ---- tone-map compensation. The keyframes in core/lights.js are authored

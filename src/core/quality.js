@@ -85,7 +85,9 @@
     { lightGain: 1.00, exposure: 1.04, bounce: 1.00, shadowHalf: 110, shadowRadius: 2.0, env: true,  normals: true,  pbr: true,  aniso: 16 }, // 4
   ];
 
-  const TIER4_SHADOW = (!MOBILE && !LOW_GPU) ? Math.min(4096, MAX_TEX) : 2048;
+  // 2048 at shadowHalf=110 is already 10.7 cm/texel (center of the 9-14 cm spec)
+  // and cuts Tier 4 shadow rasterization fillrate and VRAM by 4x vs 4096.
+  const TIER4_SHADOW = (CBZ.CONFIG && CBZ.CONFIG.ULTRA_SHADOW && !MOBILE && !LOW_GPU) ? Math.min(4096, MAX_TEX) : Math.min(2048, MAX_TEX);
   const QUALITY = [
     // Even emergency mode remains legible. The city is dominated by draw
     // submission/shadow work, so crushing DPR to 0.28 blurred the image without

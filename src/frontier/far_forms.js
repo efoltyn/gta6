@@ -286,17 +286,19 @@
   const WM=new Map();
   function walkMat(map){let m=WM.get(map);if(m)return m;m=new THREE.MeshLambertMaterial({vertexColors:true,map:map||null,name:"frontier-far-herd"});
     m.onBeforeCompile=s=>{s.vertexShader="attribute vec2 aLeg;attribute vec2 aGo;\n"+s.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nfloat hp=6.2831853*(aGo.x+aLeg.y);transformed.x+=aLeg.x*cos(hp)*aGo.y;transformed.y+=aLeg.x*max(0.,-sin(hp))*.35*aGo.y;");};m.customProgramCacheKey=()=>"far-herd-2";WM.set(map,m);return m;}
-  let HM=null;
+  let HM=null,_herdBakeCd=0;
   function herd(root,V,dt){
     const W=C.cityWildlife;if(!W||!W.length||!C.wildlifeStill)return;
+    if(_herdBakeCd>0)_herdBakeCd--;
     for(const k of KIND.values())if(k){k.n=0;k.chg=false;}let made=false;const far=V.far+10,far2=far*far,e=C.camera.matrixWorld.elements,fx=-e[8],fz=-e[10];
-    const busyHerd=!C.cardUp&&((C.stepLoad&&C.stepLoad()>=2)||C.frameWorkMs>22);
+    const netActive=!!(C.net&&C.net.active);
+    const busyHerd=!C.cardUp&&((C.stepLoad&&C.stepLoad()>=1)||C.frameWorkMs>14||(netActive&&C.frameWorkMs>=13)||_herdBakeCd>0);
     for(let i=0;i<W.length;i++){
       const a=W[i],G=a.group;if(!G||a.external||a.dead||a.ridden||a.tamed||G.visible!==false||a.species.aquatic)continue;
       let k=KIND.get(a._farK||(a._farK=a.species.id));
       if(k===undefined||k&&k.im.parent!==root){
-        // Defer first-time herd mesh bake during busy frames so a single species never causes a 38 ms hitch in play
-        if(made||busyHerd)continue;made=true;let body=null;try{body=C.wildlifeStill(a);}catch(x){}
+        // Defer first-time herd mesh bake during busy frames and pace species bakes so a single species never causes a 38 ms hitch in play
+        if(made||busyHerd)continue;made=true;if(!C.cardUp)_herdBakeCd=20;let body=null;try{body=C.wildlifeStill(a);}catch(x){}
         if(!body){KIND.set(a._farK,null);continue;}
         const T=body.userData.farOf;if(T&&a._farK!==T.key){a._farK=T.key;k=KIND.get(T.key);if(k&&k.im.parent===root)continue;}
         const im=T?new THREE.InstancedMesh(walker(T),walkMat(T.mat&&T.mat.map),POOL):new THREE.InstancedMesh(still(body),HM||(HM=new THREE.MeshLambertMaterial({vertexColors:true,name:"frontier-far-herd"})),POOL);im.name="a herd down the road";im.frustumCulled=false;im.userData.dynamic=true;im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);im.count=0;im.raycast=()=>{};root.add(im);k={im,n:0,chg:true,go:im.geometry.attributes.aGo||null,st:im.geometry.userData.stride};KIND.set(a._farK,k);}

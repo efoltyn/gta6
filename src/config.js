@@ -828,9 +828,9 @@
   CBZ.pixelPlan = (function () {
     // the pixel ratio each quality tier asks for; a desktop's two top tiers and
     // every mobile tier stop at the screen's own ratio
-    const TIER_PR = { desktop: [0.90, 0.95, 1.0, 1.5, 2.0], mobile: [1.25, 1.4, 1.55, 1.75, 2.0] };
+    const TIER_PR = { desktop: [0.90, 0.95, 1.0, 1.35, 1.5], mobile: [1.25, 1.4, 1.55, 1.75, 2.0] };
     // no tier and no setting draws more pixels than this
-    const CAP_PX = { desktop: 4500000, tablet: 2000000, phone: 1150000 };
+    const CAP_PX = { desktop: 3000000, tablet: 2000000, phone: 1150000 };
     // (a ?cfg_ number arrives as a string)
     const num = function (v, d) { v = +v; return Number.isFinite(v) && v > 0 ? v : d; };
     // what the plan is asked about: this page by default, any machine in a check

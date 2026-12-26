@@ -1237,7 +1237,8 @@
       const L = Z.at === V.frame ? Z.list : null, g = Z.g; if (!L || !L.length) { g.instanceCount = 0; Z.sig = -1; return; }
       let sig = L.length, ni = 0, nl = 0; for (let i = 0; i < L.length; i += 2) { const r = L[i + 1], m = L[i].material, k = m.isMeshBasicMaterial ? 0 : m.emissiveIntensity; sig = (Math.imul(sig, 31) + ((CBZ.endOf ? CBZ.endOf(L[i]) : 0) * 256 | 0) + r.lv * 7 + r.k + r.ls.at * 3 + (m.color.r * 5 + m.color.g * 7 + m.color.b * 11 + (k ? (m.emissive.r * 13 + m.emissive.g * 17 + m.emissive.b * 19) * k : 0)) * 65536) | 0; ni += r.k; nl += r.k * r.ls.k; }
       LT.lets += nl; g.instanceCount = nl; if (Z.a) { const a = onCard(g, "aLet"); if (a !== Z.a) { Z.a = a; Z.sig = -1; } } if (sig === Z.sig) return; Z.sig = sig;
-      if (!Z.d || Z.h * LROWS < ni) { let h = Math.max(2, Z.h); while (h * LROWS < ni) h *= 2; Z.h = h; Z.d = new Float32Array(LROWS * 6 * h * 4); const T = new THREE.DataTexture(Z.d, LROWS * 6, h, THREE.RGBAFormat, THREE.FloatType); T.magFilter = T.minFilter = THREE.NearestFilter; T.generateMipmaps = false; if (Z.rows.value) Z.rows.value.dispose(); Z.rows.value = T; }
+      let rowDirty = ni !== Z.ni; Z.ni = ni;
+      if (!Z.d || Z.h * LROWS < ni) { let h = Math.max(2, Z.h); while (h * LROWS < ni) h *= 2; Z.h = h; Z.d = new Float32Array(LROWS * 6 * h * 4); const T = new THREE.DataTexture(Z.d, LROWS * 6, h, THREE.RGBAFormat, THREE.FloatType); T.magFilter = T.minFilter = THREE.NearestFilter; T.generateMipmaps = false; if (Z.rows.value) Z.rows.value.dispose(); Z.rows.value = T; rowDirty = true; }
       if (!Z.a || Z.a.count < nl) { const a = new THREE.InstancedBufferAttribute(new Uint16Array(Math.max(256, Math.ceil(nl * 1.4)) * 2), 2); stays(a); if (Z.a) freeGL(Z.a); Z.a = a; g.setAttribute("aLet", a); g._maxInstanceCount = undefined; }      // (three remembers how many there were room for)
       const d = Z.d, e = Z.a.array; let r = 0, w = 0;
       for (let i = 0; i < L.length; i += 2) {
@@ -1245,20 +1246,33 @@
         const ei = basic ? 1 : m.emissive ? m.emissiveIntensity : 0, ec = basic ? m.color : m.emissive;
         for (let j = 0; j < rec.k; j++, r++) {
           const q = rec.pk[j] * 16, o = r * 24; let M = a, z = q; if (W) { _m4.fromArray(a, q).premultiply(W); M = _m4.elements; z = 0; }
-          d[o] = M[z]; d[o + 1] = M[z + 4]; d[o + 2] = M[z + 8]; d[o + 3] = M[z + 12]; d[o + 4] = M[z + 1]; d[o + 5] = M[z + 5]; d[o + 6] = M[z + 9]; d[o + 7] = M[z + 13]; d[o + 8] = M[z + 2]; d[o + 9] = M[z + 6]; d[o + 10] = M[z + 10]; d[o + 11] = M[z + 14];
           const u = rec.pk[j] * cs, cr = ca ? ca[u] * cu : 1, cg = ca ? ca[u + 1] * cu : 1, cb = ca ? ca[u + 2] * cu : 1, on = basic ? 0 : 1;
-          d[o + 12] = m.color.r * cr * on; d[o + 13] = m.color.g * cg * on; d[o + 14] = m.color.b * cb * on; d[o + 15] = end;
-          d[o + 16] = ec ? ec.r * ei * (basic ? cr : 1) : 0; d[o + 17] = ec ? ec.g * ei * (basic ? cg : 1) : 0; d[o + 18] = ec ? ec.b * ei * (basic ? cb : 1) : 0; d[o + 19] = basic ? 1 : 0;
-          if (pa) { const t = rec.pk[j] * 4; d[o + 20] = pa[t]; d[o + 21] = pa[t + 1]; d[o + 22] = pa[t + 2]; d[o + 23] = pa[t + 3]; }
+          const r12 = m.color.r * cr * on, r13 = m.color.g * cg * on, r14 = m.color.b * cb * on;
+          const r16 = ec ? ec.r * ei * (basic ? cr : 1) : 0, r17 = ec ? ec.g * ei * (basic ? cg : 1) : 0, r18 = ec ? ec.b * ei * (basic ? cb : 1) : 0, r19 = basic ? 1 : 0;
+          if (!rowDirty) {
+            const p0 = d[o], p1 = d[o + 1], p2 = d[o + 2], p3 = d[o + 3], p4 = d[o + 4], p5 = d[o + 5], p6 = d[o + 6], p7 = d[o + 7], p8 = d[o + 8], p9 = d[o + 9], p10 = d[o + 10], p11 = d[o + 11];
+            const p12 = d[o + 12], p13 = d[o + 13], p14 = d[o + 14], p15 = d[o + 15], p16 = d[o + 16], p17 = d[o + 17], p18 = d[o + 18], p19 = d[o + 19];
+            d[o] = M[z]; d[o + 1] = M[z + 4]; d[o + 2] = M[z + 8]; d[o + 3] = M[z + 12]; d[o + 4] = M[z + 1]; d[o + 5] = M[z + 5]; d[o + 6] = M[z + 9]; d[o + 7] = M[z + 13]; d[o + 8] = M[z + 2]; d[o + 9] = M[z + 6]; d[o + 10] = M[z + 10]; d[o + 11] = M[z + 14];
+            d[o + 12] = r12; d[o + 13] = r13; d[o + 14] = r14; d[o + 15] = end;
+            d[o + 16] = r16; d[o + 17] = r17; d[o + 18] = r18; d[o + 19] = r19;
+            if (d[o] !== p0 || d[o + 1] !== p1 || d[o + 2] !== p2 || d[o + 3] !== p3 || d[o + 4] !== p4 || d[o + 5] !== p5 || d[o + 6] !== p6 || d[o + 7] !== p7 || d[o + 8] !== p8 || d[o + 9] !== p9 || d[o + 10] !== p10 || d[o + 11] !== p11 || d[o + 12] !== p12 || d[o + 13] !== p13 || d[o + 14] !== p14 || d[o + 15] !== p15 || d[o + 16] !== p16 || d[o + 17] !== p17 || d[o + 18] !== p18 || d[o + 19] !== p19) rowDirty = true;
+            if (pa) { const t = rec.pk[j] * 4, p20 = d[o + 20], p21 = d[o + 21], p22 = d[o + 22], p23 = d[o + 23]; d[o + 20] = pa[t]; d[o + 21] = pa[t + 1]; d[o + 22] = pa[t + 2]; d[o + 23] = pa[t + 3]; if (d[o + 20] !== p20 || d[o + 21] !== p21 || d[o + 22] !== p22 || d[o + 23] !== p23) rowDirty = true; }
+          } else {
+            d[o] = M[z]; d[o + 1] = M[z + 4]; d[o + 2] = M[z + 8]; d[o + 3] = M[z + 12]; d[o + 4] = M[z + 1]; d[o + 5] = M[z + 5]; d[o + 6] = M[z + 9]; d[o + 7] = M[z + 13]; d[o + 8] = M[z + 2]; d[o + 9] = M[z + 6]; d[o + 10] = M[z + 10]; d[o + 11] = M[z + 14];
+            d[o + 12] = r12; d[o + 13] = r13; d[o + 14] = r14; d[o + 15] = end;
+            d[o + 16] = r16; d[o + 17] = r17; d[o + 18] = r18; d[o + 19] = r19;
+            if (pa) { const t = rec.pk[j] * 4; d[o + 20] = pa[t]; d[o + 21] = pa[t + 1]; d[o + 22] = pa[t + 2]; d[o + 23] = pa[t + 3]; }
+          }
           for (let k = 0; k < s.k; k++) { e[w++] = s.at + k; e[w++] = r; }
         }
       }
       /* TO THE CARD NOW. Three sends a geometry's corners while it asks the scene, which is over (an index and a picture it sends
          at the draw). Left to three the new list came one picture late, over rows that were already the new ones; and one
          that had outgrown its buffer had none at all, and its people were gone for that picture (Lock & Load, 23 Dec). */
-      Z.rows.value.needsUpdate = true; Z.a.clearUpdateRanges(); Z.a.addUpdateRange(0, w); Z.a.needsUpdate = true;
+      if (rowDirty) Z.rows.value.needsUpdate = true;
+      Z.a.clearUpdateRanges(); Z.a.addUpdateRange(0, w); Z.a.needsUpdate = true;
       const K = cardList(), C = self.__cbzCard, cg = C && C.g, co = C && C.o; if (C) { C.g = g; C.o = Z.mesh; } K.update(Z.a, SH.gl.ARRAY_BUFFER); if (Z.a._cbzBuf === null) { const b = K.get(Z.a); Z.a._cbzBuf = b ? b.buffer : null; } if (C) { C.g = cg; C.o = co; }
-      S.bytes += Z.d.byteLength + w * 2; S.repacks += 2;
+      S.bytes += (rowDirty ? Z.d.byteLength : 0) + w * 2; S.repacks += rowDirty ? 2 : 1;
     });
   }
   function listsCast(was, parts) {
@@ -1266,10 +1280,17 @@
   }
   (CBZ.warmSets || (CBZ.warmSets = [])).push({ id: "packer-sheets", order: 3, upload: false, ready: function () { return wanted(); }, make: function () {
     const a = (n) => new THREE.BufferAttribute(new Float32Array(3 * n), n), L = [];
-    for (const k of [PLAIN, GLOW].concat(CBZ.roofDeckMaterial && CBZ.roofDeckMaterial().userData.stand || [])) { const g = new THREE.BufferGeometry(); g.setAttribute("position", a(3)); g.setAttribute("normal", a(4)); g.setAttribute("color", a(4)); for (const q of k.attrs) g.setAttribute(q[0], a(q[1])); L.push(new THREE.Mesh(g, k.mat())); }
+    for (const k of [PLAIN, GLOW].concat(CBZ.roofDeckMaterial && CBZ.roofDeckMaterial().userData.stand || [])) { const g = new THREE.BufferGeometry(); g.setAttribute("position", a(3)); g.setAttribute("normal", a(4)); g.setAttribute("color", a(4)); for (const q of k.attrs) g.setAttribute(q[0], a(q[1])); const sm = new THREE.Mesh(g, k.mat()); L.push(sm); const smr = new THREE.Mesh(g, k.mat()); smr.receiveShadow = true; L.push(smr); }
     if (!letsOn()) return L;
     const K = { CBZ_LOOK: "" }, H = { CBZ_LOOK: "", CBZ_HAIR: "" };
-    for (const m of [{ side: 0 }, { side: 2 }, { side: 0, defines: { CBZ_SOFT: "" } }, { side: 0, map: WARM_MAP, alphaTest: 0.5 }, { side: 0, defines: K }, { side: 2, defines: K }, { side: 2, defines: H }, { side: 0, map: WARM_MAP, alphaTest: 0.5, defines: K }, { side: 0, map: WARM_MAP, defines: K }]) L.push(letMesh(Object.assign({ map: null, alphaTest: 0 }, m), { value: null }, false, false));
+    for (const m of [{ side: 0 }, { side: 2 }, { side: 0, defines: { CBZ_SOFT: "" } }, { side: 0, map: WARM_MAP, alphaTest: 0.5 }, { side: 0, defines: K }, { side: 2, defines: K }, { side: 2, defines: H }, { side: 0, map: WARM_MAP, alphaTest: 0.5, defines: K }, { side: 0, map: WARM_MAP, defines: K }]) {
+      L.push(letMesh(Object.assign({ map: null, alphaTest: 0 }, m), { value: null }, false, false));
+      if (!m.defines && !m.map && (m.side === 0 || m.side === 2)) {
+        const lm = letMesh(Object.assign({ map: null, alphaTest: 0 }, m), { value: null }, true, true);
+        lm.castShadow = true;
+        L.push(lm);
+      }
+    }
     return L;
   } });
   function letsTidy() { letsFree(); LT.sets.forEach((Z, k) => { if (V.frame - Z.used < 3600) return; if (Z.mesh.parent) Z.mesh.parent.remove(Z.mesh); if (Z.a) freeGL(Z.a); if (Z.rows.value) Z.rows.value.dispose(); Z.g.dispose(); Z.mesh.material.dispose(); if (Z.mesh.customDepthMaterial) Z.mesh.customDepthMaterial.dispose(); LT.sets.delete(k); }); }
@@ -1282,7 +1303,7 @@
      whatever is on it, is laid in four triangles. An edge it shares with a finer block keeps all its corners, so no crack opens.
      Another camera has the tiles, as ever.  CBZ.landPick(group of tiles) */
   CBZ.landPick = function (group) {
-    const T = group && group.children.filter((m) => m.isMesh && m.userData.underlay && m.geometry.index); if (!T || T.length < 2 || !phone() || CBZ.CONFIG.DRAW_PACK_LAND === false) return null;
+    const T = group && group.children.filter((m) => m.isMesh && m.userData.underlay && m.geometry.index); if (!T || T.length < 2 || !(CBZ.deviceClass === "phone" && phone() || CBZ.CONFIG.DRAW_PACK_LAND === true) || CBZ.CONFIG.DRAW_PACK_LAND === false) return null;
     const G0 = T[0].geometry, P = G0.attributes.position, ya = held(P), W = Math.round(Math.sqrt(P.count)), SEG = W - 1, B = 8, N = SEG / B;
     if (!ya || W * W !== P.count || N % 1 || T.some((m) => m.geometry.attributes.position !== P || !held(m.geometry.index) || m.material !== T[0].material)) return null;
     const cx = Math.abs(ya[3] - ya[0]), cz = Math.abs(ya[W * 3 + 2] - ya[2]), up = ya[3] > ya[0] && ya[W * 3 + 2] > ya[2]; if (!(cx > 0) || !(cz > 0) || !up) return null;
@@ -1381,7 +1402,12 @@
     }
     S.buildMs += t - t0; S.waiting = soon.length + waiting.length + (job ? 1 : 0);
   }
-  const phone = () => { const v = CBZ.CONFIG && CBZ.CONFIG.DRAW_PACK; return !!v && v !== "0" && (CBZ.deviceClass === "phone" || v === "all"); };
+  const phone = () => {
+    const v = CBZ.CONFIG && CBZ.CONFIG.DRAW_PACK;
+    if (v === false || v === "0") return false;
+    if (CBZ.deviceClass === "phone" || v === "all") return true;
+    return !!(CBZ.renderer ? CBZ.renderer.capabilities && CBZ.renderer.capabilities.isWebGL2 && !CBZ.renderer.isWebGPURenderer : typeof WebGL2RenderingContext !== "undefined");
+  };
   /* DRAWN WHOLE AFTER A WHILE PACKED (another camera, a pool waiting its turn,
      the switch): the card has not seen the owner's buffer since, and an owner
      that names only what he wrote last (debris, soot) would have only that sent. */

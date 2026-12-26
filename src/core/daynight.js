@@ -284,7 +284,7 @@
       const dx = Math.abs(ox - _snapX), dz = Math.abs(oz - _snapZ);
       const width = info && info.width > 0 ? info.width : 140;
       const widthChanged = _snapWidth > 0 && Math.abs(width - _snapWidth) > 0.001;
-      const moved = dx >= (texel || 0.001) || dz >= (texel || 0.001);
+      const moved = dx >= Math.max(texel || 0.001, 0.25) || dz >= Math.max(texel || 0.001, 0.25);
       const jumped = Math.max(dx, dz) > Math.max(8, width * 0.1);
       if (CBZ.renderer && (moved || widthChanged)) {
         if (CBZ.requestShadowUpdate) CBZ.requestShadowUpdate(_snapWidth === 0 || widthChanged || jumped);

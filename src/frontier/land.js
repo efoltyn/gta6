@@ -61,12 +61,14 @@
   const LAND_GLSL=`
 {
   vec3 lp=vLandW; float ly=lp.y;
-  // the ground at your feet: clods, tufts, trodden snow (the mips take it away with distance)
-  vec4 g1=texture2D(uLandN,lp.xz/7.3), g2=texture2D(uLandN,lp.xz/1.9+0.37);
   // (snow, clean or trodden to slush, is what has no colour of its own)
   float cmax=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)), white=smoothstep(0.74,0.88,min(diffuseColor.r,min(diffuseColor.g,diffuseColor.b))/max(cmax,0.001))*smoothstep(0.07,0.18,cmax), eye=distance(cameraPosition-uShift,lp);
   // (a 7 m tile seen from a hill is wallpaper: it goes before its repeats can be counted)
   float n1=1.0-smoothstep(25.0,130.0,eye), n2=1.0-smoothstep(12.0,60.0,eye);
+  // the ground at your feet: clods, tufts, trodden snow (the mips take it away with distance)
+  vec4 g1=vec4(0.5), g2=vec4(0.5);
+  if(n1>0.001) g1=texture2D(uLandN,lp.xz/7.3);
+  if(n2>0.001) g2=texture2D(uLandN,lp.xz/1.9+0.37);
   diffuseColor.rgb*=1.0+mix((g1.r-0.5)*0.42*n1+((g2.b-0.5)*0.55+(g2.r-0.5)*0.25)*n2,(g1.r-0.5)*0.10*n1+(g2.b-0.5)*0.10*n2,white);
   // bare patches, dry washes, one hue into another: what is left to see from a hill or a plane
   vec4 m1=texture2D(uLandN,lp.xz/57.0+0.13), m2=texture2D(uLandN,vec2(lp.x+lp.z*0.4,lp.z-lp.x*0.4)/211.0);
@@ -76,16 +78,17 @@
   if(ly>2.0){
     vec3 ln=normalize(vLandN); float sl=1.0-clamp(ln.y,0.0,1.0);
     vec2 an=abs(ln.xz); float wx=smoothstep(0.35,0.65,an.x/(an.x+an.y+1e-4));   // (blend what is SEEN from each side, never the two coordinates: they are kilometres apart)
-    vec4 a2=mix(texture2D(uLandN,vec2(lp.x,ly)/23.0),texture2D(uLandN,vec2(lp.z,ly)/23.0),wx);
-    float fr=smoothstep(150.0,650.0,eye); a2=mix(a2,vec4(0.5,0.7,0.5,1.0),smoothstep(350.0,1300.0,eye));
-    float jt=mix(texture2D(uLandN,vec2(lp.x,ly*0.31)/47.0).g,texture2D(uLandN,vec2(lp.z,ly*0.31)/47.0).g,wx);
-    vec4 a1=mix(texture2D(uLandN,vec2(lp.x,ly*1.5)/104.0),texture2D(uLandN,vec2(lp.z,ly*1.5)/104.0),wx);
+    float fr=smoothstep(150.0,650.0,eye);
+    vec4 a2=vec4(0.5,0.7,0.5,1.0);
+    if(eye<1300.0) a2=mix(landTri(vec2(lp.x,ly)/23.0,vec2(lp.z,ly)/23.0,wx),a2,smoothstep(350.0,1300.0,eye));
+    float jt=landTri(vec2(lp.x,ly*0.31)/47.0,vec2(lp.z,ly*0.31)/47.0,wx).g;
+    vec4 a1=landTri(vec2(lp.x,ly*1.5)/104.0,vec2(lp.z,ly*1.5)/104.0,wx);
     // (and over a mile the eye counts the tiles: what repeats every 23 m goes, every 104 m gives way to 330)
-    vec4 ms=mix(texture2D(uLandN,vec2(lp.x,ly*0.55)/330.0),texture2D(uLandN,vec2(lp.z,ly*0.55)/330.0),wx); a1=mix(a1,ms,fr*0.8);
+    vec4 ms=landTri(vec2(lp.x,ly*0.55)/330.0,vec2(lp.z,ly*0.55)/330.0,wx); a1=mix(a1,ms,fr*0.8);
     float top=texture2D(uLandN,lp.xz/87.0).r, mass=ms.r;
     // FROM AFAR (fr, 0 here, 1 there): what is a line at your feet is noise at a mile. The ledges and seams go, and what a mountain
     // is made of from there comes: gullies down the fall line (gu) that hold the snow and turn from the sun, a wood up to the tree line
-    float gu=mix(texture2D(uLandN,vec2(lp.x,ly*0.20)/173.0).r,texture2D(uLandN,vec2(lp.z,ly*0.20)/173.0).r,wx);
+    float gu=landTri(vec2(lp.x,ly*0.20)/173.0,vec2(lp.z,ly*0.20)/173.0,wx).r;
     float rk=smoothstep(0.13,0.31,sl+(top-0.5)*0.15+(a2.r-0.5)*0.12)*smoothstep(4.0,20.0,ly+(top-0.5)*16.0);
     float bed=ly+lp.x*0.21-lp.z*0.12+(a1.r-0.5)*11.0+(a2.r-0.5)*1.4;
     float band=texture2D(uLandN,vec2(0.37+(lp.x+lp.z)*0.0004,bed/71.0)).r, seam=texture2D(uLandN,vec2(0.71+(lp.x-lp.z)*0.0009,bed/19.0)).r;
@@ -98,7 +101,8 @@
     vec3 base=mix(mix(diffuseColor.rgb,rock,rk),mix(vec3(0.021,0.040,0.024),vec3(0.052,0.068,0.064),north*0.7)*(0.72+0.56*a2.b),wood*mix(0.40,0.94,fr));
     float line=mix(360.0,150.0,north)+(a1.r-0.5)*130.0-ln.z*-40.0;
     float lift=0.21*smoothstep(230.0,470.0,ly), hold=1.0-smoothstep(0.20+lift,0.40+lift,sl+(a2.r-0.5)*0.20+(a1.g-0.6)*0.10-(gu-0.5)*0.42*fr);
-    float ledge=smoothstep(0.42,0.60,mass+(a1.g-0.6)*0.2)*smoothstep(0.62,0.78,mix(texture2D(uLandN,vec2(lp.x/61.0,bed/16.0)).r,texture2D(uLandN,vec2(lp.z/61.0,bed/16.0)).r,wx)+(a2.b-0.5)*0.18)*(1.0-smoothstep(0.34,0.50,sl))*(1.0-fr);
+    float ledge=0.0;
+    if(fr<0.999&&rk>0.001) ledge=smoothstep(0.42,0.60,mass+(a1.g-0.6)*0.2)*smoothstep(0.62,0.78,landTri(vec2(lp.x/61.0,bed/16.0),vec2(lp.z/61.0,bed/16.0),wx).r+(a2.b-0.5)*0.18)*(1.0-smoothstep(0.34,0.50,sl))*(1.0-fr);
     float high=smoothstep(-50.0,70.0,ly-line), sn=max(high*hold,ledge*rk*max(north*0.92,high));
     base=mix(base,vec3(0.62,0.66,0.71)*(0.88+0.18*a2.b),sn);
     // (the sun of noon stands over the crest and shows no form: from afar the side turned to it, and from the west at noon, is lighter)
@@ -197,7 +201,7 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
       sh.uniforms.uLandN={value:F.landNoise()};if(F.farRoadsU)Object.assign(sh.uniforms,F.farRoadsU());{const q=F.cliff;sh.uniforms.uCliff={value:new THREE.Vector3(q?q.x:0,q?q.z:0,q?q.reach:1)};sh.uniforms.uCliffC={value:q?new THREE.Vector3(...q.tint):new THREE.Vector3(1,1,1)};}
       sh.vertexShader=sh.vertexShader.replace("#include <common>","#include <common>\nvarying vec3 vLandW;\nvarying vec3 vLandN;")
         .replace("#include <project_vertex>","#include <project_vertex>\nvLandW=(modelMatrix*vec4(transformed,1.0)).xyz-uShift;\nvLandN=mat3(modelMatrix)*objectNormal;");
-      sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\n"+(F.farRoadsDecl||"")+"uniform vec3 uShift;\nuniform sampler2D uLandN;\nuniform vec3 uCliff;\nuniform vec3 uCliffC;\nuniform vec3 uCbzHazeSun;\nvarying vec3 vLandW;\nvarying vec3 vLandN;")
+      sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\n"+(F.farRoadsDecl||"")+"uniform vec3 uShift;\nuniform sampler2D uLandN;\nuniform vec3 uCliff;\nuniform vec3 uCliffC;\nuniform vec3 uCbzHazeSun;\nvarying vec3 vLandW;\nvarying vec3 vLandN;\nvec4 landTri(vec2 ux,vec2 uz,float wx){if(wx<=0.001)return texture2D(uLandN,ux);if(wx>=0.999)return texture2D(uLandN,uz);return mix(texture2D(uLandN,ux),texture2D(uLandN,uz),wx);}")
         .replace("#include <color_fragment>","#include <color_fragment>"+LAND_GLSL);
     },"frontier-land-7"+(seen?"s":""),seen,true);
   };

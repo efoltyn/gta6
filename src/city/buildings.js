@@ -318,10 +318,16 @@
     if (m._cbzDayEi != null) { q.emissiveIntensity = m._cbzDayEi; selfLit(q); }
     return q;
   }
+  function packOn() {
+    const v = CBZ.CONFIG && CBZ.CONFIG.DRAW_PACK;
+    if (v === false || v === "0") return false;
+    if (CBZ.deviceClass === "phone" || v === "all") return true;
+    return !!(CBZ.renderer ? CBZ.renderer.capabilities && CBZ.renderer.capabilities.isWebGL2 && !CBZ.renderer.isWebGPURenderer : typeof WebGL2RenderingContext !== "undefined");
+  }
   function pooledIM(recs, mat) {
     // per-pool geometry clone so the bounding sphere can be OURS: centred on
     // the recs' true extents (+ the fattest pane half-span as margin).
-    const turn = !!(CBZ.shape && CBZ.shape.pane) && CBZ.deviceClass === "phone";      // (a phone is sent the sides that look at him)
+    const turn = !!(CBZ.shape && CBZ.shape.pane) && packOn();      // (DRAW_PACK sends the sides that look at the camera)
     const geo = turn ? CBZ.shape.pane() : unitBox().clone(); if (turn) mat = turnedGlass(mat);
     // Panes are vertical sheets: their ±Y faces are millimetre top/bottom
     // slivers nobody can see, yet they were a third of every pool's triangles
@@ -465,14 +471,14 @@
     if (!root || root === CBZ.scene) root = arenaRoot();
     if (!root) return;
     const bySect = new Map();
-    const TRIM_SECT = CBZ.deviceClass === "phone" ? 192 : 48;      // (a phone is sent bar by bar, core/drawpack.js: small sectors only cost draws)
+    const TRIM_SECT = packOn() ? 192 : 48;      // (DRAW_PACK sends bar by bar, core/drawpack.js: small sectors only cost draws)
     for (const r of batch) {
       const k = Math.floor(r.x / TRIM_SECT) + "," + Math.floor(r.z / TRIM_SECT);
       let a = bySect.get(k); if (!a) { a = []; bySect.set(k, a); } a.push(r);
       r._grp = null;
     }
     // (a bar shows three of its six sides, and a phone is sent those: core/drawpack.js CBZ.shape)
-    const m0 = CBZ.cmat ? CBZ.cmat(0xffffff) : new THREE.MeshLambertMaterial({ color: 0xffffff }), three = !!CBZ.shape && CBZ.deviceClass === "phone", m = three ? CBZ.shape.mat(m0) : m0;
+    const m0 = CBZ.cmat ? CBZ.cmat(0xffffff) : new THREE.MeshLambertMaterial({ color: 0xffffff }), three = !!CBZ.shape && packOn(), m = three ? CBZ.shape.mat(m0) : m0;
     if (CBZ.softEdge) CBZ.softEdge(m);                // (a sill dissolves before its 85 m: core/sight.js)
     bySect.forEach(function (recs) {
       const geo = three ? CBZ.shape.box().clone() : unitBox().clone(); if (three) geo._cbzHalf = 18;

@@ -161,8 +161,8 @@
    hangs under any Scene is dropped on the next render (no reference kept to
    unbuilt blocks). A parent under a hidden ancestor is not even scanned.
 
-   SWITCH: CBZ.CONFIG.STATIC_MATRIX_FREEZE (default "phone": on for a phone,
-   off on a desktop; 1 forces it on anywhere, false turns it off). `?cfg_STATIC_MATRIX_
+   SWITCH: CBZ.CONFIG.STATIC_MATRIX_FREEZE (default true: on for desktop and
+   phone; false or "0" turns it off; "phone" limits it to mobile). `?cfg_STATIC_MATRIX_
    FREEZE=0` boots without it; setting it false at runtime takes effect on
    the next render call (nothing is swapped any more; the registry idles).
    CBZ.walkStats counts parents swapped, children dropped and scan time,
@@ -174,7 +174,7 @@
   const CBZ = window.CBZ;
   if (!CBZ || !window.THREE) return;
   const CFG = CBZ.CONFIG;
-  if (CFG.STATIC_MATRIX_FREEZE == null) CFG.STATIC_MATRIX_FREEZE = "phone";
+  if (CFG.STATIC_MATRIX_FREEZE == null) CFG.STATIC_MATRIX_FREEZE = true;
 
   const P = THREE.Object3D.prototype;
   const WIDE = 16;         // children before a parent is tracked at all
@@ -188,8 +188,8 @@
   const seen = new WeakSet();   // scenes walked once for wide parents
   const stats = CBZ.walkStats = { parents: 0, swapped: 0, dropped: 0, kept: 0, scanMs: 0, renders: 0, reconciled: 0, guards: 0, staleMarks: 0, error: null };
 
-  // (a phone only: a desktop draws ~930 calls with time to spare and keeps
-  // the stock walk. `?cfg_STATIC_MATRIX_FREEZE=1` forces it on anywhere.
+  // (on by default for desktop and phone. `?cfg_STATIC_MATRIX_FREEZE=0` restores
+  // the stock walk; `"phone"` restricts it to mobile.
   // A render that throws while the walk is pruned, or a scan that throws,
   // turns it off for the session: `broken`, set by the wrapper below.)
   let broken = false;
@@ -214,8 +214,8 @@
       stack + (names && names.length ? "\ncompacted parents: " + names.join(", ") : ""));
   }
   function on() {
-    if (broken || CFG.STATIC_MATRIX_FREEZE === false || CFG.MATRIX_SKIP_HIDDEN === false) return false;
-    return CFG.STATIC_MATRIX_FREEZE === true || CFG.STATIC_MATRIX_FREEZE === 1 || !!CBZ.isMobileDevice;
+    if (broken || CFG.STATIC_MATRIX_FREEZE === false || CFG.STATIC_MATRIX_FREEZE === 0 || CFG.STATIC_MATRIX_FREEZE === "0" || CFG.MATRIX_SKIP_HIDDEN === false) return false;
+    return CFG.STATIC_MATRIX_FREEZE === true || CFG.STATIC_MATRIX_FREEZE === 1 || CFG.STATIC_MATRIX_FREEZE === "1" || (CFG.STATIC_MATRIX_FREEZE === "phone" && !!CBZ.isMobileDevice);
   }
 
   function underScene(o) {
@@ -260,9 +260,10 @@
     let moved = false;
     for (let k = 0; k < 16; k++) if (e[k] !== m[k]) { moved = true; m[k] = e[k]; }
     if (moved) {
+      const stamp = w.last;
       for (let i = 0; i < real.length; i++) {
         const c = real[i];
-        if (c.visible === false) { c._cbzStaleWorld = true; stats.staleMarks++; }
+        if (c.visible === false || c._cbzInList !== stamp) { c._cbzStaleWorld = true; stats.staleMarks++; }
       }
     }
   }
@@ -277,6 +278,7 @@
      crowd's batches, cut again for another lens in the scene's before-render hook) was in
      nobody's list and was not drawn. */
   CBZ.walkWhole = function (p) { if (p) unswap(p); };
+  CBZ.walkUnswapAll = function () { if (swapping) unswapAll(); };
   function unswapAll() {
     for (let i = 0; i < swapped.length; i++) unswap(swapped[i]);
   }
@@ -322,6 +324,7 @@
       if (list.length !== n) list.length = n;
       const hid = real.length - list.length;
       if (hid < MIN_HIDDEN) { list.length = 0; w.cold = tick + COLD; continue; }
+      for (let j = 0; j < n; j++) list[j]._cbzInList = tick;
       w.real = real; w.n = list.length;
       p.children = list;
       swapped.push(p);
@@ -384,11 +387,37 @@
   const gobp0 = P.getObjectByProperty, gosbp0 = P.getObjectsByProperty;
   P.add = function (object) {
     if (swapping) unswap(this);
-    const was = arguments.length === 1 && object ? object.parent : null;
+    const n = arguments.length;
+    if (n === 1) {
+      const was = object ? object.parent : null;
+      const r = add0.apply(this, arguments);
+      if (on() && object && object.parent === this) {
+        const needReg = this._cbzWalk === undefined && this.children.length >= WIDE;
+        const needDisc = was !== this && object.children && object.children.length !== 0;
+        if ((needReg || needDisc) && underScene(this)) {
+          if (needReg) register(this);
+          if (needDisc) discover(object);
+        }
+      }
+      return r;
+    }
+    const track = n > 1 && on();
+    let wasArr = null;
+    if (track) {
+      wasArr = new Array(n);
+      for (let i = 0; i < n; i++) { const o = arguments[i]; wasArr[i] = o ? o.parent : null; }
+    }
     const r = add0.apply(this, arguments);
-    if (on() && arguments.length === 1 && object && object.parent === this) {
-      if (this._cbzWalk === undefined && this.children.length >= WIDE && underScene(this)) register(this);
-      if (was !== this && object.children && object.children.length !== 0 && underScene(this)) discover(object);
+    if (track) {
+      let us = -1;
+      for (let i = 0; i < n; i++) {
+        const o = arguments[i];
+        if (!o || o.parent !== this) continue;
+        if (us === -1) us = underScene(this) ? 1 : 0;
+        if (us === 0) break;
+        if (this._cbzWalk === undefined && this.children.length >= WIDE) register(this);
+        if (wasArr[i] !== this && o.children && o.children.length !== 0) discover(o);
+      }
     }
     return r;
   };

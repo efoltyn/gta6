@@ -763,6 +763,7 @@
       for (let i = 0; i < L.length; i++) if (!L[i].visible) was.push(L[i]);
       L.length = 0;
       for (let i = 0; i < was.length; i++) was[i].visible = true;
+      if (was.length && CBZ.walkUnswapAll) CBZ.walkUnswapAll();
       try { return draw.apply(this, arguments); } finally { for (let i = 0; i < was.length; i++) was[i].visible = false; }
     };
   }

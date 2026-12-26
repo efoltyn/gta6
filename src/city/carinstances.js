@@ -250,7 +250,7 @@
      instance-coloured variant). A pool born on the frame a car comes into
      view then links nothing. Stand-ins only: count 0, never added anywhere. */
   CBZ.carInstancesWarmObjects = function () {
-    const out = [], seenM = new Set();
+    const out = [], seenM = new Set(), seenDepthSide = new Set();
     const T = CBZ.cityCarTemplates ? CBZ.cityCarTemplates() : [];
     for (let i = 0; i < T.length; i++) {
       if (!T[i]) continue;
@@ -260,7 +260,18 @@
         if (isPaint(m) && (sig = paintKey(m))) { m = paintShared(sig, m).mat; colored = true; }
         else if (!sheetOn()) m = instTwin(m);
         if (seenM.has(m)) return; seenM.add(m);
-        if (sheetOn()) { const k = colored ? "" : classOf(m); out.push(sheetMesh({ mat: k ? classMat(k) : m, colored: colored || !!k, cast: false }, 3)); return; }
+        if (sheetOn()) {
+          const k = colored ? "" : classOf(m);
+          const mat = k ? classMat(k) : m;
+          const side = mat.shadowSide != null ? mat.shadowSide : mat.side;
+          const wantCast = !seenDepthSide.has(side);
+          if (wantCast) seenDepthSide.add(side);
+          const sm = sheetMesh({ mat: mat, colored: colored || !!k, cast: wantCast }, 3);
+          sm.castShadow = wantCast;
+          sm.receiveShadow = !!o.receiveShadow;
+          out.push(sm);
+          return;
+        }
         const im = new THREE.InstancedMesh(o.geometry, m, 1);
         if (colored) im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3), 3);
         im.count = 0;
@@ -290,7 +301,7 @@
      desk. ?cfg_CAR_SHEET=0: all of them. */
   const SHEET_V = 17, ROW = 2048, PLACE_W = 384, WEIGH = 9000;      // bits of a corner's number; texels a row; places: 64 a row of six; corners taken in a frame
   const AT = { u: { value: null }, d: null, end: 0, holes: [], of: new WeakMap(), all: new Set(), took: 0 }, ST = { u: { value: null }, d: null, free: [], end: 1, rows: new Set() };      // (place 0: nowhere)
-  const sheetOn = function () { return CBZ.deviceClass === "phone" && !(CBZ.CONFIG && (CBZ.CONFIG.CAR_SHEET === false || CBZ.CONFIG.CAR_SHEET === "0")) && !!THREE.RGBAIntegerFormat && !(CBZ.renderer && CBZ.renderer.isWebGPURenderer); };
+  const sheetOn = function () { return !(CBZ.CONFIG && (CBZ.CONFIG.CAR_SHEET === false || CBZ.CONFIG.CAR_SHEET === "0")) && !!THREE.RGBAIntegerFormat && !(CBZ.renderer && CBZ.renderer.isWebGPURenderer) && !!(CBZ.renderer && CBZ.renderer.capabilities && CBZ.renderer.capabilities.isWebGL2 || CBZ.deviceClass === "phone"); };
   function sheetTex(d, w, whole) {
     const t = whole ? new THREE.DataTexture(d, w, d.length / 4 / w, THREE.RGBAIntegerFormat, THREE.UnsignedIntType) : new THREE.DataTexture(d, w, d.length / 4 / w, THREE.RGBAFormat, THREE.FloatType);
     if (whole) t.internalFormat = "RGBA32UI"; t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; t._cbzNew = true; t.onUpdate = function () { t._cbzNew = false; }; return t;

@@ -1226,7 +1226,11 @@
   CBZ.batchRoomBake = function (mesh) {
     const R = mesh && mesh._cbzRoom;
     if (!R) return null;
-    try { return bakeMergeV2(roomProxies(R)).geometry; } catch (e) { return null; } finally { clearRoomProxies(); }
+    try {
+      const it = bakeRecipeSteps(R, null);
+      let r; do r = it.next(); while (!r.done);
+      return r.value.geometry;
+    } catch (e) { return null; }
   };
 
   // Spatial tile centre from world-space AABB (works for geo.translate() baked
@@ -1703,8 +1707,8 @@
       for (const m of doomed) { m.parent = null; m.dispatchEvent(removedEvent); if (tired()) { yield; tired(true); } }
     }
     if (CBZ.batchCensus) { const S = CBZ.batchCensus.sources; S.sort((a, b) => b.verts - a.verts); if (S.length > 40) S.length = 40; }
-    // the shadow map was baked from the pre-merge scene; force one refresh
-    if (CBZ.requestShadowUpdate) CBZ.requestShadowUpdate(true);
+    // the shadow map was baked from the pre-merge scene; schedule one refresh
+    if (CBZ.requestShadowUpdate) CBZ.requestShadowUpdate(false);
     else if (CBZ.renderer) CBZ.renderer.shadowMap.needsUpdate = true;
     const prev = CBZ.batchStats || { mergedMeshes: 0, removed: 0, wallMerged: 0, wallHidden: 0 };
     CBZ.batchStats = {
@@ -1757,7 +1761,13 @@
   CBZ.roomGlass = function (b, x, z) { return !!(b && b.w > 0 && b.d > 0 && b.ox != null) && seesGlass(glazing(b, b.ox, b.oz), x, z); };
   // a room left behind gives its GPU buffers back (read back and packed first
   // when it kept no JS copy), and comes back through roomFrame like any packed one
+  let _roomJob = null, _roomDeadline = 0;
+  function _roomTired(reset) {
+    if (reset) return false;
+    return performance.now() >= _roomDeadline;
+  }
   function evictRoom(m) {
+    if (_roomJob && _roomJob.m === m) _roomJob = null;
     if (m._cbzRoom) { if (m._cbzRoom.built) unbuildRoom(m); return; }
     const g = m.geometry, a = g && g.attributes.position;
     if (!a || !a._cbzUploaded) return;
@@ -1841,56 +1851,151 @@
     geo._cbzNoDraw = true;                         // never drawn unbuilt (vendor three projectObject)
     return { geo: geo, src: src, counts: counts, mats: mats, tints: tints, nPos: nPos, ranges: [], built: false };
   }
-  // the proxies bakeMergeV2 reads (geometry, matrixWorld, material.color):
-  // pooled with reusable Matrix4s to avoid per-bake allocation churn
-  const _rpPool = [], _rpOut = [];
-  function roomProxies(R) {
-    const len = R.src.length;
-    _rpOut.length = len;
+  // Re-entrant recipe baker mirroring bakeSteps directly on the immutable room
+  // recipe R (R.src, R.counts, R.mats, R.tints, R.nPos). Local m4/nm3 keep
+  // yielded room slices isolated from synchronous CBZ.batchRoomBake calls.
+  function* bakeRecipeSteps(R, tired) {
+    const src = R.src, counts = R.counts, mats = R.mats, tints = R.tints, len = src.length;
+    const nPos = R.nPos;
+    let nIdx = 0;
     for (let i = 0; i < len; i++) {
-      const s = R.src[i];
-      let p = _rpPool[i];
-      if (!p) {
-        p = {
-          geometry: null,
-          _bsGeo: { attributes: { position: { count: 0 } }, index: { count: 0 }, _cbzBoxSource: null },
-          matrixWorld: new THREE.Matrix4(),
-          material: { color: { r: 1, g: 1, b: 1 } },
-        };
-        _rpPool[i] = p;
+      const s = src[i];
+      if (s.bs) nIdx += s.ic;
+      else nIdx += s.index ? s.index.count : counts[i];
+    }
+    const pos = new Float32Array(nPos * 3);
+    const nrm = new Int8Array(nPos * 3);
+    const col = new Uint8Array(nPos * 3);
+    const idx = nPos > 65535 ? new Uint32Array(nIdx) : new Uint16Array(nIdx);
+    const m4 = new THREE.Matrix4(), e = m4.elements;
+    const nm3 = new THREE.Matrix3(), ne = nm3.elements;
+    let vo = 0, io = 0;
+    for (let mi = 0; mi < len; mi++) {
+      if (tired !== null && (mi & 31) === 31 && tired()) { yield; tired(true); }
+      const s = src[mi];
+      const mo = mi * 16, to = mi * 3;
+      for (let k = 0; k < 16; k++) e[k] = mats[mo + k];
+      nm3.getNormalMatrix(m4);
+      const isBs = !!s.bs;
+      const g = isBs ? null : s;
+      const BS = isBs ? s.bs : (g._cbzBoxSource && !g._cbzBoxSource.built() && !g.attributes.color ? g._cbzBoxSource : null);
+      const pa = BS ? null : g.attributes.position, p = BS ? null : pa.array, pc = isBs ? s.pc : pa.count;
+      const ps = pa && pa.normalized && !(p instanceof Float32Array) && !(p instanceof Float64Array)
+        ? (p instanceof Int16Array ? 1 / 32767 : p instanceof Int8Array ? 1 / 127 : p instanceof Uint16Array ? 1 / 65535 : p instanceof Uint8Array ? 1 / 255 : 1) : 1;
+      const na = BS ? null : g.attributes.normal, n = BS ? null : (na ? na.array : null);
+      const ns = na && na.normalized && !(n instanceof Float32Array) && !(n instanceof Float64Array)
+        ? (n instanceof Int8Array ? 1 / 127 : n instanceof Int16Array ? 1 / 32767 : 1) : 1;
+      const ca = BS ? null : g.attributes.color, c = BS ? null : (ca ? ca.array : null);
+      const cs = ca && ca.normalized && !(c instanceof Float32Array) && !(c instanceof Float64Array) ? 1 / 255 : 1;
+      const cl = ne[0] * ne[0] + ne[1] * ne[1] + ne[2] * ne[2];
+      const ortho = ns === 1 && Math.abs(cl - 1) < 1e-4 &&
+        Math.abs(ne[3] * ne[3] + ne[4] * ne[4] + ne[5] * ne[5] - 1) < 1e-4 &&
+        Math.abs(ne[6] * ne[6] + ne[7] * ne[7] + ne[8] * ne[8] - 1) < 1e-4;
+      const o0 = vo * 3, o1 = (vo + pc) * 3;
+      if (BS) {
+        for (let b = 0; b < BS.n; b++) {
+          if (tired !== null && (b & 63) === 63 && tired()) { yield; tired(true); }
+          const ti = BS.box(b, _SP, _SN), ob = o0 + b * 72;
+          for (let sIdx = 0, o = ob; sIdx < 72; sIdx += 3, o += 3) {
+            const x = _SP[sIdx], y = _SP[sIdx + 1], z = _SP[sIdx + 2];
+            pos[o]     = e[0] * x + e[4] * y + e[8] * z + e[12];
+            pos[o + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+            pos[o + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+            const nx0 = _SN[sIdx], ny0 = _SN[sIdx + 1], nz0 = _SN[sIdx + 2];
+            let nx = ne[0] * nx0 + ne[3] * ny0 + ne[6] * nz0;
+            let ny = ne[1] * nx0 + ne[4] * ny0 + ne[7] * nz0;
+            let nz = ne[2] * nx0 + ne[5] * ny0 + ne[8] * nz0;
+            if (!ortho) { const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1; nx /= l; ny /= l; nz /= l; }
+            const qx = (nx * 127 + (nx < 0 ? -0.5 : 0.5)) | 0;
+            const qy = (ny * 127 + (ny < 0 ? -0.5 : 0.5)) | 0;
+            const qz = (nz * 127 + (nz < 0 ? -0.5 : 0.5)) | 0;
+            nrm[o] = qx < -127 ? -127 : qx > 127 ? 127 : qx;
+            nrm[o + 1] = qy < -127 ? -127 : qy > 127 ? 127 : qy;
+            nrm[o + 2] = qz < -127 ? -127 : qz > 127 ? 127 : qz;
+          }
+          const ib = io + b * 36, vb = vo + b * 24;
+          for (let j = 0; j < 36; j++) idx[ib + j] = ti[j] + vb;
+        }
+        const r8 = tints[to], g8 = tints[to + 1], b8 = tints[to + 2];
+        for (let o = o0; o < o1; o += 3) { col[o] = r8; col[o + 1] = g8; col[o + 2] = b8; }
+        io += BS.n * 36;
+        vo += pc;
+        continue;
       }
-      if (s.bs) {
-        p._bsGeo.attributes.position.count = s.pc;
-        p._bsGeo.index.count = s.ic;
-        p._bsGeo._cbzBoxSource = s.bs;
-        p.geometry = p._bsGeo;
+      if (pa && pa.isFloat16BufferAttribute) {
+        for (let vi = 0, o = o0; o < o1; vi++, o += 3) {
+          const x = pa.getX(vi), y = pa.getY(vi), z = pa.getZ(vi);
+          pos[o]     = e[0] * x + e[4] * y + e[8] * z + e[12];
+          pos[o + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+          pos[o + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+        }
+      } else if (ps !== 1) {
+        for (let sIdx = 0, o = o0; o < o1; sIdx += 3, o += 3) {
+          const x = p[sIdx] * ps, y = p[sIdx + 1] * ps, z = p[sIdx + 2] * ps;
+          pos[o]     = e[0] * x + e[4] * y + e[8] * z + e[12];
+          pos[o + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+          pos[o + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+        }
       } else {
-        p.geometry = s;
+        for (let sIdx = 0, o = o0; o < o1; sIdx += 3, o += 3) {
+          const x = p[sIdx], y = p[sIdx + 1], z = p[sIdx + 2];
+          pos[o]     = e[0] * x + e[4] * y + e[8] * z + e[12];
+          pos[o + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+          pos[o + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+        }
       }
-      p.matrixWorld.fromArray(R.mats, i * 16);
-      const c = p.material.color;
-      c.r = R.tints[i * 3] * INV255;
-      c.g = R.tints[i * 3 + 1] * INV255;
-      c.b = R.tints[i * 3 + 2] * INV255;
-      _rpOut[i] = p;
+      if (n) {
+        for (let sIdx = 0, o = o0; o < o1; sIdx += 3, o += 3) {
+          const nx0 = n[sIdx] * ns, ny0 = n[sIdx + 1] * ns, nz0 = n[sIdx + 2] * ns;
+          let nx = ne[0] * nx0 + ne[3] * ny0 + ne[6] * nz0;
+          let ny = ne[1] * nx0 + ne[4] * ny0 + ne[7] * nz0;
+          let nz = ne[2] * nx0 + ne[5] * ny0 + ne[8] * nz0;
+          if (!ortho) { const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1; nx /= l; ny /= l; nz /= l; }
+          const qx = (nx * 127 + (nx < 0 ? -0.5 : 0.5)) | 0;
+          const qy = (ny * 127 + (ny < 0 ? -0.5 : 0.5)) | 0;
+          const qz = (nz * 127 + (nz < 0 ? -0.5 : 0.5)) | 0;
+          nrm[o] = qx < -127 ? -127 : qx > 127 ? 127 : qx;
+          nrm[o + 1] = qy < -127 ? -127 : qy > 127 ? 127 : qy;
+          nrm[o + 2] = qz < -127 ? -127 : qz > 127 ? 127 : qz;
+        }
+      } else {
+        for (let o = o0; o < o1; o += 3) { nrm[o] = 0; nrm[o + 1] = 127; nrm[o + 2] = 0; }
+      }
+      if (c) {
+        const tr = tints[to] * INV255, tg = tints[to + 1] * INV255, tb = tints[to + 2] * INV255;
+        for (let sIdx = 0, o = o0; o < o1; sIdx += 3, o += 3) {
+          let r = c[sIdx] * cs * tr * 255 + 0.5, gg = c[sIdx + 1] * cs * tg * 255 + 0.5, b = c[sIdx + 2] * cs * tb * 255 + 0.5;
+          col[o] = r < 0 ? 0 : r > 255 ? 255 : r | 0;
+          col[o + 1] = gg < 0 ? 0 : gg > 255 ? 255 : gg | 0;
+          col[o + 2] = b < 0 ? 0 : b > 255 ? 255 : b | 0;
+        }
+      } else {
+        const r8 = tints[to], g8 = tints[to + 1], b8 = tints[to + 2];
+        for (let o = o0; o < o1; o += 3) { col[o] = r8; col[o + 1] = g8; col[o + 2] = b8; }
+      }
+      if (g.index) {
+        const ia = g.index.array;
+        for (let k = 0; k < ia.length; k++) idx[io + k] = ia[k] + vo;
+        io += ia.length;
+      } else {
+        for (let k = 0; k < pc; k++) idx[io + k] = vo + k;
+        io += pc;
+      }
+      vo += pc;
     }
-    return _rpOut;
-  }
-  function clearRoomProxies() {
-    for (let i = 0; i < _rpOut.length; i++) {
-      const p = _rpOut[i];
-      p.geometry = null;
-      p._bsGeo._cbzBoxSource = null;
-    }
-    _rpOut.length = 0;
+    if (tired !== null && tired()) { yield; tired(true); }
+    const out = new THREE.BufferGeometry();
+    out.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    out.setAttribute("normal", new THREE.BufferAttribute(nrm, 3, true));
+    out.setAttribute("color", new THREE.BufferAttribute(col, 3, true));
+    out.setIndex(new THREE.BufferAttribute(idx, 1));
+    return { geometry: out, counts, xform: null };
   }
   // (a phone packs it instead: core/heldpack.js after)
   function dropUploaded() { if (CBZ.held && CBZ.held.after(this)) return; this.array = null; CBZ.freedStaticArrays = true; }
-  function buildRoom(m) {
+  function finishRoomBuild(m, r) {
     const R = m._cbzRoom, g = m.geometry;
-    if (R.built) { m._cbzPacked = false; return; }
-    let r;
-    try { r = bakeMergeV2(roomProxies(R)).geometry; } finally { clearRoomProxies(); }
+    if (!R || R.built) { m._cbzPacked = false; return; }
     const P = r.attributes.position.array;
     // a building hidden while this room was a recipe: its slice is zeroed now
     for (let i = 0; i < R.ranges.length; i++) {
@@ -1915,9 +2020,18 @@
     m._cbzPacked = false;
     CBZ.roomStats.built++;
   }
+  function buildRoom(m) {
+    const R = m._cbzRoom;
+    if (R.built) { m._cbzPacked = false; return; }
+    if (_roomJob && _roomJob.m === m) _roomJob = null;
+    const it = bakeRecipeSteps(R, null);
+    let step; do step = it.next(); while (!step.done);
+    finishRoomBuild(m, step.value.geometry);
+  }
   // back to the recipe: the GPU copy and every array go (the dispose event
   // lands in roomDisposed, which drops the attributes)
   function unbuildRoom(m) {
+    if (_roomJob && _roomJob.m === m) _roomJob = null;
     if (!m._cbzRoom.built) { m._cbzPacked = true; m.visible = false; return; }
     const g = m.geometry, atts = Object.assign({}, g.attributes), idx = g.index;
     g.dispose();                                   // (every dispose listener has run when this returns)
@@ -2075,6 +2189,31 @@
     const shFrame = !!(occOn && CBZ.viewOcclusionShadowFrame && CBZ.viewOcclusionShadowFrame());
     let prepared = false, nCand = 0;
     const cx = cam.position.x, cy = cam.position.y, cz = cam.position.z;
+    const budgetMs = CBZ.isMobileDevice ? 1.5 : 1.8;
+    const t0 = performance.now();
+    let didWork = false;
+    if (_roomJob) {
+      const jm = _roomJob.m, jR = _roomJob.R;
+      if (!jm || !jm._want || jm._cbzDead || jR.built || isInteriorHostDown(jm)) {
+        _roomJob = null;
+      } else {
+        const jbs = jm.geometry && jm.geometry.boundingSphere;
+        let jd2 = 0;
+        if (jbs) {
+          const dx = jbs.center.x - cx, dy = jbs.center.y - cy, dz = jbs.center.z - cz;
+          jd2 = dx * dx + dy * dy + dz * dz;
+        }
+        _roomDeadline = t0 + (jd2 < 144 && jR.nPos <= 16000 ? budgetMs * 2 : budgetMs);
+        let step;
+        try { step = _roomJob.it.next(); } catch (e) { _roomJob = null; throw e; }
+        didWork = true;
+        if (!step.done) return;
+        _roomJob = null;
+        finishRoomBuild(jm, step.value.geometry);
+        jm.visible = !!jm._near;
+        if (performance.now() - t0 >= budgetMs) return;
+      }
+    }
     for (let i = 0; i < interiorMeshes.length; i++) {
       const it = interiorMeshes[i], m = it.deref ? it.deref() : it;
       if (!m || !m._want || m._cbzDead || isInteriorHostDown(m)) {
@@ -2113,14 +2252,27 @@
     if (!nCand) return;
     _rfList.length = nCand;
     if (nCand > 1) _rfList.sort(_cmpRf);
-    const budgetMs = CBZ.isMobileDevice ? 1.5 : 1.8;
-    const t0 = performance.now();
     for (let i = 0; i < nCand; i++) {
-      if (i > 0 && performance.now() - t0 >= budgetMs) break;
-      const m = _rfList[i].m;
-      if (i > 0 && _rfList[i].d2 >= 1e6 && performance.now() - t0 > 0.4) break;       // (out of his sight: only in a picture that had nothing to do)
-      expandRoom(m);
-      m.visible = !!m._near;
+      if ((didWork || i > 0) && performance.now() - t0 >= budgetMs) break;
+      const rec = _rfList[i], m = rec.m;
+      if ((didWork || i > 0) && rec.d2 >= 1e6 && performance.now() - t0 > 0.4) break;       // (out of his sight: only in a picture that had nothing to do)
+      const R = m._cbzRoom;
+      if (R) {
+        if (!m._want || m._cbzDead || isInteriorHostDown(m)) continue;
+        if (R.built) { m._cbzPacked = false; m.visible = !!m._near; continue; }
+        _roomDeadline = t0 + (rec.d2 < 144 && R.nPos <= 16000 ? budgetMs * 2 : budgetMs);
+        const it = bakeRecipeSteps(R, _roomTired);
+        let step;
+        try { step = it.next(); } catch (e) { _roomJob = null; throw e; }
+        didWork = true;
+        if (!step.done) { _roomJob = { m: m, R: R, it: it }; break; }
+        finishRoomBuild(m, step.value.geometry);
+        m.visible = !!m._near;
+      } else {
+        expandRoom(m);
+        m.visible = !!m._near;
+        didWork = true;
+      }
     }
     for (let i = 0; i < nCand; i++) _rfList[i].m = null;
     _rfList.length = 0;

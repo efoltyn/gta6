@@ -121,8 +121,8 @@
   const later = function (q) { return new Promise(function (ok, no) { q.onsuccess = function () { ok(q.result); }; q.onerror = function () { no(q.error); }; }); };
   function open() {
     return new Promise(function (ok, no) {
-      const q = indexedDB.open("cbz-programs", 2);
-      // (2: a world is no longer called by its page; the rows of the old names would lie there for ever)
+      const q = indexedDB.open("cbz-programs", 3);
+      // (3: R2 Early-Z/smoke/fog/sheet shaders replace old pre-R2 cached program hashes)
       q.onupgradeneeded = function () { const d = q.result; if (d.objectStoreNames && d.objectStoreNames.contains("rows")) d.deleteObjectStore("rows"); d.createObjectStore("rows", { keyPath: "id" }); };
       q.onsuccess = function () { ok(q.result); }; q.onerror = function () { no(q.error); }; q.onblocked = function () { no(new Error("blocked")); };
     });
@@ -253,7 +253,7 @@
     stats: function () { return Object.assign({ asked: at, of: rows.length, waiting: OUT.length, unsaved: NEW.length }, S); },
     // the whole book of this world as one text, for tools/program-book.mjs
     dump: async function () {
-      while (NEW.length && db) await save();
+      while (NEW.length && db) { if (saving) await new Promise(function (r) { setTimeout(r, 10); }); else await save(); }
       const all = db ? await later(shelf("readonly").getAll(mine())) : [], lines = [], num = new Map(), out = [];
       const put = function (t) { const o = []; for (const l of t.split("\n")) { let i = num.get(l); if (i == null) { num.set(l, i = lines.length); lines.push(l); } const e = o.length; if (e && o[e - 2] + o[e - 1] === i) o[e - 1]++; else o.push(i, 1); } return o; };
       const seen = new Set();

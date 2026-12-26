@@ -8357,14 +8357,14 @@
      every FEET_FAR_T beyond FEET_NEAR. The step itself is CBZ.moves.feet —
      the one rule every AI body's height obeys (eased inside a step, a real
      fall off an edge). Flag PED_FEET_V1 (off → y = 0, as shipped). */
-  const FEET_NEAR2 = 90 * 90, FEET_FAR_T = 0.4;
+  const FEET_NEAR2 = 58 * 58, FEET_FAR_T = 0.4;
   if (CBZ.CONFIG.PED_FEET_V1 == null) CBZ.CONFIG.PED_FEET_V1 = true;
   function settleFeet(ped, dt) {
     const pos = ped.pos;
     if (CBZ.CONFIG.PED_FEET_V1 === false || !CBZ.groundAt) { pos.y = 0; return; }
     if (ped._occupyY > 0.2 && !ped._floorReal) return;
     const P = CBZ.player && CBZ.player.pos;
-    const near = !P || ((pos.x - P.x) * (pos.x - P.x) + (pos.z - P.z) * (pos.z - P.z)) < FEET_NEAR2;
+    const near = !P || ped.state === "fight" || ped.controlled || ((pos.x - P.x) * (pos.x - P.x) + (pos.z - P.z) * (pos.z - P.z)) < FEET_NEAR2;
     // a body that is far, or standing still, reuses its last sample for a
     // while — but ONLY on the spot it was sampled. The sample is a height at
     // an (x,z); a "standing" body is moved all the time by things that are
@@ -8508,7 +8508,7 @@
       setAt(p, q.x, q.y, q.z, q.h); q.on = true;
     }
   });
-  function move(ped, dt, animate, lod) {
+  function move(ped, dt, animate, lod, d2) {
     if (lod == null) lod = animate ? 0 : 2;
     // WHO LIES IN A BED AND CANNOT GET UP (city/hospital.js) is the bed's: nobody turns
     // him, walks him or talks him out of it. entities/moves_posture.js holds the pose.
@@ -9161,7 +9161,10 @@
         }
       } else if (ped._stuck) ped._stuck = 0;
     } else if (ped._stuck) ped._stuck = 0;
-    if (animate) animChar(ped.char, m.gs, dt);
+    if (animate) {
+      if (CBZ.gait && CBZ.gait.share) CBZ.gait.share(ped.char, m.gs, dt, d2 > 484 && !ped.controlled && ped.state !== "fight");
+      else animChar(ped.char, m.gs, dt);
+    }
   }
 
   // ---- per-frame update ----
@@ -9489,7 +9492,6 @@
       const _fl = Math.hypot(_ce[8], _ce[10]) || 1;
       _cfx = -_ce[8] / _fl; _cfz = -_ce[10] / _fl;
     }
-    const _occPedOn = !!(CBZ.viewOcclusionValid && CBZ.viewOcclusionValid());
     const peds = CBZ.cityPeds;
     const visR = Math.sqrt(VIS_D2);
     // Strict hysteresis: show off-screen inside preVisR (visR + 8 m), hide off-screen
@@ -9498,7 +9500,7 @@
     const preVisR = visR + 8, preVisD2 = preVisR * preVisR;
     const hideR = preVisR + 18, hideD2 = hideR * hideR;
     const farBand = farR(), farBandD2 = farBand * farBand;
-    const leanMinD2 = Math.max(150 * 150, hideD2 + 30 * 30);
+    const leanMinD2 = Math.max(130 * 130, hideD2 + 9 * 9);
     const fogFar = CBZ.sight ? (CBZ.sight().far || 500) : (+CBZ.cityFogFar || 500);
     const fogHideD2 = Math.max(hideD2, Math.min(fogFar * 0.88, 360) * Math.min(fogFar * 0.88, 360));
     // THE PHONE POOL (config.js CBZ.phonePool): the drawn band is the near
@@ -9541,6 +9543,7 @@
         }
       }
       dt = dtFrame;              // a prior ped's compensated tick must not leak
+      p._poseHeld = null;        // cleared every frame; re-enabled below only for calm unarmed walking city peds
       // a sleeper or a far record an owner put back on the roster himself (a
       // biome's resident re-registering, a family, a campaign): whole now
       if (p._dormant) { const rk = recIndex(p); if (rk >= 0) wakePed(p, rk, "owner", true); else p._dormant = false; }
@@ -10003,7 +10006,7 @@
       if (moveStride === 1 || (_tick + p.slice) % moveStride === 0) {
         // motor LOD (CBZ.moves): on screen and near = full (avoidance), drawn
         // or important = no avoidance, the unseen mass = bare integration
-        move(p, dt * moveStride, visAnim, (near && vis && !hiddenPose) ? 0 : (vis || active) ? 1 : 2);
+        move(p, dt * moveStride, visAnim, (near && vis && !hiddenPose) ? 0 : (vis || active) ? 1 : 2, d2);
       }
       // ---- diegetic witness tells (post-anim, so animChar's damping can't
       //      pull them back): a dialing witness holds the phone to their EAR,
@@ -10097,7 +10100,22 @@
           }
         }
       }
-      // INTO THE LEAN FAR RECORD only strictly past leanMinD2 (300+ m on desktop)
+      // Unlock pedinstance.js quickWalk() (17-joint path instead of full 50-node walk)
+      // strictly for calm, alive, unarmed walking city peds with no prop/phone/car/wound/combat.
+      // Boolean false (non-null, falsy) enables quickWalk without triggering the position-only skip.
+      if (vis && !p.dead && !(p.ko > 0) && !p.weapon && !p.armed &&
+          !p._phoneProp && !p._vt && !p.inCar && !p._ragActive &&
+          !p.controlled && !p._traversal && !p.reportState && !p._onCall &&
+          !(p.posePoint > 0) && !(p.alarmed > 0) && !(p.npcHeat > 0) && !p.rage &&
+          p.state !== "fight" && p.state !== "flee" && p.state !== "film" && p.state !== "surrender" &&
+          !(CBZ.body && CBZ.body.busy && CBZ.body.busy(p)) &&
+          p.char && p.char._ab === "locomotion" && !p.char._phoneHold &&
+          !p.char.handsUp && !p.char.surrender && !p.char.aimingPose &&
+          !p.char.legGone && !(p.char._hurt && p.char._hurt.on) &&
+          !(p.char._mounts && p.char._mounts.length)) {
+        p._poseHeld = false;
+      }
+      // INTO THE LEAN FAR RECORD only strictly past leanMinD2 (130+ m on desktop)
       // so no nearby invisible ped can ever skip an off-screen pre-reveal check.
       if (staggerEvery && leanOn && (MOBILE_STAGGER || d2 > leanMinD2) && !vis && p.group.visible === false && !p._spawnHidden &&
           !(p.alarmed > 0 || p.npcHeat > 0 || p.rage || p.controlled || p.reportState || p.ko > 0 ||

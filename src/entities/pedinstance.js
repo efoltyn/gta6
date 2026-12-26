@@ -412,10 +412,10 @@
     if (!mips && npot) {
       PH0 = Math.min(pageMax, sh);
     } else if (!mobile && npot) {
-      // Pre-size desktop mipped pages to 4 slot rows (e.g. 1088 for 256x256
-      // outfits = 28 slots immediately) so early play doesn't stall on repeated
-      // gpuGrow reallocations at slots 8, 22, 29, 36, 43.
-      PH0 = Math.min(pageMax, sh * 4);
+      // Pre-size desktop mipped pages to 8 slot rows (capped at pageMax) with
+      // zero CPU allocation via source.dataReady = false so desktop gameplay
+      // doesn't stall on runtime gpuGrow reallocations.
+      PH0 = Math.min(pageMax, sh * 8);
     } else {
       PH0 = 64;
       while (PH0 < sh && PH0 < pageMax) PH0 *= 2;
@@ -525,7 +525,10 @@
     tmp._cbzStay = true; if (npot) tmp.source.dataReady = false; tmp.needsUpdate = true;
     tmp.flipY = false; tmp.generateMipmaps = false; tmp.minFilter = tmp.magFilter = THREE.NearestFilter;
     tmp.colorSpace = P.tex.colorSpace;
-    const prevFb = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+    const prevFb = (R.getRenderTarget && R.getRenderTarget() === null) ? null : gl.getParameter(gl.FRAMEBUFFER_BINDING);
+    // WebGL2 guarantees RGBA8 (RGBAFormat + UnsignedByteType) is color-renderable;
+    // skip the synchronous checkFramebufferStatus() pipeline flush.
+    if (npot) C.fbOk = true;
     const fb = gl.createFramebuffer();
     let ok = false;
     try {

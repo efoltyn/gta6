@@ -163,10 +163,17 @@
   const uHoles = { value: slots };
 
   const state = { installed: false, why: "", libs: 0, filled: 0 };
+  function syncFlag() {
+    if (typeof globalThis !== "undefined") {
+      if (state.filled > 0) globalThis.__cbzFragFlags = (globalThis.__cbzFragFlags | 0) | 1;
+      else globalThis.__cbzFragFlags = (globalThis.__cbzFragFlags | 0) & ~1;
+    }
+  }
+  syncFlag();
 
   const GLSL_PARS_V = "varying vec3 vCbzGW;\n";
   const GLSL_VERT =
-    "\n#if defined( USE_INSTANCING ) || defined( USE_SKINNING )\n" +
+    "\n#if defined( USE_INSTANCING ) || defined( USE_SKINNING ) || defined( USE_BATCHING )\n" +
     "  vCbzGW = vec3( 0.0, 1.0e9, 0.0 );\n" +      // never ground: park it outside every band
     "#else\n" +
     "  vCbzGW = ( modelMatrix * vec4( position, 1.0 ) ).xyz;\n" +
@@ -174,6 +181,7 @@
   const NF = PROFILE_N.toFixed(1), SF = SLOTS.toFixed(1);
   const DA = (Math.PI * 2) / PROFILE_N;
   const GLSL_PARS_F =
+    "#if defined( CBZ_MASK_ACTIVE ) && !defined( CBZ_NOMASK ) && defined( USE_FOG ) && !defined( USE_INSTANCING ) && !defined( USE_SKINNING ) && !defined( USE_BATCHING )\n" +
     "uniform vec4 uCbzHoles[" + SLOTS + "];\nvarying vec3 vCbzGW;\n" +
     "#ifdef CBZ_PROF\n" +
     "uniform sampler2D uCbzProf[ 1 ];\n" +
@@ -181,6 +189,7 @@
     "  vec4 t = texture2D( uCbzProf[ 0 ], vec2( ( i + 0.5 ) / " + NF + ", row ) );\n" +
     "  return dot( t.rg, vec2( 65280.0, 255.0 ) ) / 65535.0 + " + PROF_LO.toFixed(1) + ";\n" +
     "}\n" +
+    "#endif\n" +
     "#endif\n";
   /* length(a - b), NEVER distance(a, b) (2026-09-27). This is spliced into
      fog_fragment, i.e. into EVERY material's fragment shader, including the
@@ -196,7 +205,7 @@
      triangle strip through those two vertices draws. Tested multiplied out
      (no divide), and only inside 1.5 r: everything else costs two compares. */
   const GLSL_FRAG =
-    "\n#ifndef CBZ_NOMASK\n" +
+    "\n#if defined( CBZ_MASK_ACTIVE ) && !defined( CBZ_NOMASK ) && defined( USE_FOG ) && !defined( USE_INSTANCING ) && !defined( USE_SKINNING ) && !defined( USE_BATCHING )\n" +
     "  for ( int cbzI = 0; cbzI < " + SLOTS + "; cbzI++ ) {\n" +
     "    vec4 cbzH = uCbzHoles[ cbzI ];\n" +
     "    if ( cbzH.z <= 0.0 ) break;\n" +
@@ -316,7 +325,7 @@
      caller's geometry and the shader cut along the identical polyline. */
   CBZ.groundMaskApply = function (entries) {
     const out = [];
-    if (!state.installed) { state.filled = 0; return out; }
+    if (!state.installed) { state.filled = 0; syncFlag(); return out; }
     const n = entries ? entries.length : 0;
     rank.length = 0;
     for (let i = 0; i < n; i++) if (entries[i]) rank.push(entries[i]);
@@ -337,6 +346,7 @@
     }
     if (dirty) profTex.needsUpdate = true;
     state.filled = out.length;
+    syncFlag();
     return out;
   };
 

@@ -62,7 +62,7 @@
         for(let k=0;k<n[i];k++,o+=3){let f=1;if(m){const j=I?I.getX(k):k,h=H(Math.round(P.getX(j)*1.7),Math.round(P.getZ(j)*1.7),Math.round(P.getY(j)*2));f=1+m*(h-.45);}for(let a=0;a<3;a++)c[o+a]=Math.max(0,Math.min(255,Math.round(v[a]*f*(tn?tn[k*3+a]:1))));}
       }
       const g=yield* P.mergeSteps(L.map(q=>q[0]),false,tired,true);if(!g||g.attributes.position.count*3!==c.length){console.error("[frontier] paint merge",town0(K),g&&g.attributes.position.count,c.length/3);continue;}
-      g.setAttribute("color",new THREE.BufferAttribute(c,3,true));if(C.deviceClass==="phone")yield* weld(g,tired);
+      g.setAttribute("color",new THREE.BufferAttribute(c,3,true));if(C.deviceClass==="phone"||!(C.CONFIG&&(C.CONFIG.DRAW_PACK===false||C.CONFIG.DRAW_PACK==="0")))yield* weld(g,tired);
       const m=new THREE.Mesh(g,PAINT);m.name=k;m.castShadow=k==="painted";m.receiveShadow=true;m.matrixAutoUpdate=false;m.updateMatrix();m.userData.outskirts=k;grp.add(m);
     }
     grp.updateMatrixWorld(true);return grp;
