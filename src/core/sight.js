@@ -201,7 +201,11 @@
     }
     const falling = !!(pos && pos.y > 24 && !P.grounded && !inLift && !inOriginIntro && ((P.vy != null && P.vy < -5) || (_airSince && (nowMs - _airSince) > 450)));
     const lifted = !!(pos && cam && !inOriginIntro && cam.position.y - pos.y > 60);
-    S.airborne = !!(pos && ((pos.y > 24 && (P._aircraft || chuting || falling)) || lifted));
+    /* ONCE OPEN, IT STAYS OPEN WHILE HE IS UP THERE. Thrown out of a wreck he goes UP first, for a second: he was not
+       "falling", he had no aircraft any more, and the sea went white to the horizon in the very moment of the crash
+       (film air_two_liner, 2026-12-24). In the air is whoever was in the air and has not come down on anything. */
+    const still = S.airborne && !!(pos && pos.y > 24 && (!P.grounded || P.dead) && !inLift && !inOriginIntro && pos.y - (CBZ.surfaceTopAt ? Math.max(CBZ.floorAt ? +CBZ.floorAt(pos.x, pos.z) || 0 : 0, +CBZ.surfaceTopAt(pos.x, pos.z, pos.y + 1, 0) || 0) : 0) > 6);
+    S.airborne = !!(pos && ((pos.y > 24 && (P._aircraft || chuting || falling)) || lifted || still));
     const g = groundFar();
     const eyeY = Math.max(ey, pos ? pos.y : 0);
     const isPhone = CBZ.deviceClass === "phone";

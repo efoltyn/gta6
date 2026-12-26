@@ -664,7 +664,7 @@
       // under every other transparent layer (mist, glass, the sea), so what is
       // drawn over a stain is drawn over the stained floor
       ldMesh.renderOrder = -4;
-      ldMesh.name = "gore-land-decals";
+      if (CBZ.smokeAir) CBZ.smokeAir.own(ldMat); ldMesh.name = "gore-land-decals";
       for (let i = 0; i < LD_CAP; i++) { ldMesh.setMatrixAt(i, _ldZero); ldFree.push(LD_CAP - 1 - i); }
       ldMesh.instanceMatrix.needsUpdate = true;
     }
@@ -1399,7 +1399,7 @@
         blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
       });
       mat.uniforms.map.value = cloudTexture();
-      mat._shared = true;
+      mat._shared = true; if (CBZ.smokeAir) CBZ.smokeAir.own(mat);
       plumeMesh = new THREE.Mesh(plumeGeo, mat);
       plumeMesh.frustumCulled = false;   // instances span the sea; the quad's own bounds are meaningless
       plumeMesh.renderOrder = 5;
@@ -1448,7 +1448,7 @@
       // one camera state for both passes
       smat.uniforms.uAbove = mat.uniforms.uAbove;
       smat.uniforms.uCur = mat.uniforms.uCur;
-      smat._shared = true;
+      smat._shared = true; if (CBZ.smokeAir) CBZ.smokeAir.own(smat);
       scatMesh = new THREE.Mesh(plumeGeo, smat);
       scatMesh.frustumCulled = false;
       scatMesh.renderOrder = 5.5;
@@ -1686,8 +1686,10 @@
   // lets out at once (0.05 + 0.09 L an amount, an artery 0.08 L more), thrown
   // out of the wound along `dir` in a handful of puffs that billow open into
   // one dark cloud and hang in the water for half a minute.
+  // A FLOOD IS MUD: a spoonful in a ton of it is gone at once, and nobody who drowns bleeds. (city/waterfield.js: the tsunami's, the river's over its banks)
+  function inFlood(x, z) { try { return !!(CBZ.cityFloodDepthAt && CBZ.cityFloodDepthAt(x, z) > 0.12) || !!(CBZ.tsuSilt && CBZ.tsuSilt.live && CBZ.tsuSilt.at(x, z) > 0.3); } catch (e) { return false; } }
   CBZ.goreBloom = function (x, y, z, opts) {
-    if (!waterOn() || !CBZ.scene) return;
+    if (!waterOn() || !CBZ.scene || inFlood(x, z)) return;
     opts = opts || {};
     const d2 = dist2Cam(x, z);
     if (CBZ.camera && CBZ.camera.position && d2 > 90 * 90) return;
@@ -1842,12 +1844,13 @@
       blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
       blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor,
       blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
-      // the same nudge every sheet riding the sea takes (world/tsunami_flow.js)
+      // the same nudge every sheet riding the sea takes (world/tsunami_sheet.js)
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
     });
     if (defines) m.defines = Object.assign({}, defines);
     // rm() never disposes a _shared material; these two live as long as their sea
     m._shared = true;
+    if (CBZ.smokeAir) CBZ.smokeAir.own(m);
     return m;
   }
   // the CPU-seated grid: its points carry their own heights (filmSeat)
@@ -2092,6 +2095,7 @@
      (the swash lifting blood off the sand and hurling it seaward) instead of
      simply bleeding where it is. */
   CBZ.goreSlick = function (x, z, amount, opts) {
+    if (inFlood(x, z)) return null;
     const amt = Math.max(0.3, Math.min(3, amount == null ? 1 : amount));
     filmAdd(x, z, amt * FILM_L_PER_AMOUNT, opts);
   };
@@ -2114,6 +2118,7 @@
   };
   // a drop or a stump reaching the top: its few centilitres join the film
   function surfaceSlick(x, z, amt) {
+    if (inFlood(x, z)) return null;
     filmAdd(x, z, amt * 0.05);
     return true;
   }
@@ -2139,6 +2144,7 @@
   const KC_X = new Float32Array(4), KC_Z = new Float32Array(4), KC_T = new Float32Array(4).fill(-99);
   let kcI = 0;
   CBZ.goreKillCloud = function (x, y, z, opts) {
+    if (inFlood(x, z)) return null;
     if (!waterOn() || !CBZ.scene) return false;
     if (typeof x !== "number" || typeof y !== "number" || typeof z !== "number") return false;
     if (!isFinite(x) || !isFinite(y) || !isFinite(z)) return false;
@@ -5391,7 +5397,8 @@
     try { ref.updateWorldMatrix(true, true); } catch (e) { /* matrices as they are */ }
     for (let i = 0; i < _fMeshes.length; i++) {
       _fHits.length = 0;
-      try { _fMeshes[i].raycast(_fRay, _fHits); } catch (e) { _fMeshes.length = 0; _fHits.length = 0; return -1; }
+      // (asked only where the ray goes, core/losgrid.js: a house front was 80 to 120 ms of triangles for one drop, looks/tour/sh)
+      try { if (CBZ.rayMesh) CBZ.rayMesh(_fMeshes[i], _fRay, _fHits); else _fMeshes[i].raycast(_fRay, _fHits); } catch (e) { _fMeshes.length = 0; _fHits.length = 0; return -1; }
       for (let k = 0; k < _fHits.length; k++) if (_fHits[k].distance < best) { best = _fHits[k].distance; bh = _fHits[k]; }
     }
     _fHits.length = 0; _fMeshes.length = 0;
@@ -5995,7 +6002,7 @@
       o.blendSrc = THREE.OneFactor; o.blendDst = THREE.OneMinusSrcAlphaFactor;
       o.blendSrcAlpha = THREE.ZeroFactor; o.blendDstAlpha = THREE.OneFactor;
     }
-    const m = new THREE.ShaderMaterial(o);
+    const m = new THREE.ShaderMaterial(o); if (CBZ.smokeAir) CBZ.smokeAir.own(m);
     m._shared = true;                 // a car being scrapped must not dispose a pooled piece's material
     return m;
   }
@@ -7584,6 +7591,13 @@
     const cause = ctx ? ("" + (ctx.cause || "")).toLowerCase() : "";
     const boom = !!opts.explosion || cause === "explosion";
     const fallCause = !!opts.fall || cause === "fall" || cause === "fell";
+    // (thrown down, he is not over the spot his feet are: at a slant his root is a leg's length from him, and the
+    // blood burst out of the road a metre beside him. It comes from under his chest.)
+    const fallen = fallCause && ctx && ctx.ped ? actorChar(ctx.ped) : null;
+    if (fallen && fallen.neck && fallen.parts && fallen.parts.ll && fallen.neck.matrixWorld) {
+      const a = fallen.neck.matrixWorld.elements, b = fallen.parts.ll.matrixWorld.elements;
+      if (Math.abs(a[12] - x) + Math.abs(a[14] - z) < 6) { x = a[12] * 0.65 + b[12] * 0.35; y = a[13] * 0.65 + b[13] * 0.35; z = a[14] * 0.65 + b[14] * 0.35; }
+    }
     const head = !boom && !fallCause && (!!opts.head || cause === "headshot" || (amt >= 1.3 && !opts.melee));
     const big = head || boom;
     // melee kills read by their weapon: blunt knocks teeth loose then bleeds
@@ -7855,7 +7869,8 @@
       const how = boom ? "blast" : blade ? "blade" : blunt ? "blunt" : bitten ? "bite" : head ? "head" : (!hasDir ? "fall" : "shot");
       // at the hole the body now carries (the same point bodyWound marked above)
       // (a beating bleeds from the face: with no contact point, the head)
-      if (!bledOut) killWound(victim, wp ? wp.x : x, wp ? wp.y : y + (head || blunt ? 0.5 : 0), wp ? wp.z : z, how);
+      if (fallen && fallen.neck && !wp) { const e = fallen.neck.matrixWorld.elements; killWound(victim, e[12] + e[4] * 0.14, e[13] + e[5] * 0.14, e[14] + e[6] * 0.14, "fall"); }      // (off a height it is his head that bleeds)
+      else if (!bledOut) killWound(victim, wp ? wp.x : x, wp ? wp.y : y + (head || blunt ? 0.5 : 0), wp ? wp.z : z, how);
     } else if (!victim && !bledOut) {
       // positional: the body lying nearest this point, if there is one
       const b = bodyNear(x, y, z, 0.7, true);

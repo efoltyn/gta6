@@ -835,6 +835,8 @@
     // opts.column is a FIRE'S column: fewer, longer-lived, denser puffs that
     // climb as one body of smoke instead of a stack of fading blobs
     const col = !!opts.column;
+    // opts.low: smoke that is colder than the air (a gas canister's): it comes out hard, lies on the ground and goes off along it with the wind
+    const low = !!opts.low;
     let wx = 1.5, wz = 0.75;
     if (CBZ.weatherWind) {
       try { const w = CBZ.weatherWind(); if (w && Number.isFinite(w.x + w.z)) { const l = Math.hypot(w.x, w.z) || 1, sp = Math.max(0.8, Math.min(3, (+w.speed || 0) * 0.3)); wx = w.x / l * sp; wz = w.z / l * sp; } } catch (e) {}
@@ -842,6 +844,13 @@
     blastTexReady();
     for (let i = 0; i < count; i++) {
       const a = rng() * 6.2832, drift = 0.25 + rng() * 0.5;
+      if (low) {
+        const sp = 0.9 + rng() * 1.5;
+        spawnPuff(x + (rng() - 0.5) * 0.3, cy + 0.15 + rng() * 0.25, z + (rng() - 0.5) * 0.3, { additive: false, smoke: true, tex: smokeB[i % 3] || null, base: 0.35 * scale, pop: (2.4 + rng() * 1.8) * scale,
+          life: 6.5 + rng() * 4, maxOp: 0.5, wx: wx * 0.75, wz: wz * 0.75, noHeat: true, fin: 0.05, buoy: 0.035, drag: 0.9, tone: opts.tone || [0.86, 0.86, 0.79], spin: (rng() - 0.5) * 0.6,
+          vx: Math.cos(a) * sp, vy: 0.25 + rng() * 0.45, vz: Math.sin(a) * sp, delay: i * 0.06 });
+        continue;
+      }
       spawnPuff(x + (rng() - 0.5) * 1.5 * scale,
         cy + 0.3 + rng() * 0.8 * scale,
         z + (rng() - 0.5) * 1.5 * scale, {
@@ -887,6 +896,8 @@
     // FX budget rides the perf/quality slider — tier0 sheds ~65% of burst
     // particles, Best (tier 4) is byte-identical. Sampled ONCE per burst.
     const fxq = CBZ.qScale ? CBZ.qScale(0.35, 1) : 1;
+    // (opts.bare: city/crashburst.js throws the glass, the plastic and the dust of the two cars themselves)
+    if (opts.bare) { const a0 = catastrophic ? PURE.shakeAtten(camDist(x, floorAt(x, z) + 0.7, z), 24) : 0; if (CBZ.shake && a0 > 0.03) CBZ.shake(1.6 * a0); return; }
     // hot orange impact sparks (additive) that shoot out fast and die quick
     pointBurst(x, z, Math.max(1, Math.round((catastrophic ? 58 : (hard ? 38 : 12)) * fxq)), 0xff9a38, catastrophic ? 0.19 : 0.13, 2 + speed * 0.2, catastrophic ? 0.7 : 0.48, false);
     // a tight WHITE-hot spark spray at the contact point (metal grinding)
@@ -907,17 +918,7 @@
       if (catastrophic) {
         const cAtt = PURE.shakeAtten(camDist(x, floorAt(x, z) + 0.7, z), 24);
         if (CBZ.shake && cAtt > 0.03) CBZ.shake(1.6 * cAtt);
-        // a clutch of small lingering flames + a thin smoke wisp so a wrecked car
-        // looks like it's actually cooking, not just sparking for a frame.
-        // LIFETIME STRETCHED (was 1.1-2.0s): the flame core lingers a couple of
-        // seconds now, same fix as the bigger explosion fireballs above.
-        for (let i = 0; i < 5; i++) {
-          const a = rng() * 6.2832, rr = rng() * 1.1;
-          spawnPuff(x + Math.cos(a) * rr, 0.45, z + Math.sin(a) * rr,
-            { additive: true, base: 0.4, pop: 1.6 + rng() * 0.9, life: 2.2 + rng() * 1.4,
-              maxOp: 0.85, spin: (rng() - 0.5) * 2, vy: 0.5 + rng() * 0.7,
-              delay: rng() * 0.2 });
-        }
+        // (no flames: a wreck burns when its petrol has found a spark, city/carfluids.js, and then it is a real fire)
         for (let i = 0; i < 4; i++) {
           const a = rng() * 6.2832, dr = 0.3 + rng() * 0.5;
           spawnPuff(x + (rng() - 0.5) * 1.2, 0.9 + rng() * 0.5, z + (rng() - 0.5) * 1.2,
@@ -1575,13 +1576,16 @@
       floorY: gy, kg: heavy ? volKg : 0, heavy: heavy, compact: isTankRound,
       merge: (isTankRound || isFuel || isAircraft) ? false : undefined,
       life: airburst ? 2.4 : (isAircraft ? Math.max(12, 10 * ts) : (isFuel ? Math.max(16, 12 * ts) : undefined)),
-      soot: airburst ? [0.16, 0.16, 0.17] : [K.tone[0], K.tone[1], K.tone[2]],
+      // (off a wall it is the wall that flies, not soot: pale, and brown only in its folds)
+      soot: airburst ? [0.16, 0.16, 0.17] : isWallHit && !isFuel && !isAircraft && !isCar ? [0, 1, 2].map(function (i) { return K.tone[i] * 0.55 + hDust[i] * 0.42; }) : [K.tone[0], K.tone[1], K.tone[2]],
       dust: heavy ? hDust : dustTone, nrm: nrmV,
       dustOn: !airburst && !o.elevated && !isWallHit && K.dust > 0.45 && !isCar && !isFuel,
     }));
     if (K.light > 0) {
-      if (heavy) flashPool.flash(x, cy + 0.8 + sc * 0.8, z, 3.6 * K.light * Math.min(2.2, P) * Math.min(2.6, ts), (26 + 12 * Math.min(3, P)) * Math.min(4.2, Math.pow(sc, 0.68)));
-      else flashPool.flash(x, cy + 0.65, z, 3.6 * K.light * Math.min(2.2, P), 24 + 12 * Math.min(3, P));
+      // (at noon it is one light more: a street that went orange and shone as if wet for a frame. By night it is all the light there is)
+      const day = 0.32 + 0.68 * Math.max(0, Math.min(1, CBZ.nightAmount || 0));
+      if (heavy) flashPool.flash(x, cy + 0.8 + sc * 0.8, z, 3.6 * day * K.light * Math.min(2.2, P) * Math.min(2.6, ts), (26 + 12 * Math.min(3, P)) * Math.min(4.2, Math.pow(sc, 0.68)));
+      else flashPool.flash(x, cy + 0.65, z, 3.6 * day * K.light * Math.min(2.2, P), 24 + 12 * Math.min(3, P));
     }
     if (V && o.vol) {
       const R0 = heavy ? (isTankRound ? 1.78 : 2.05) * sc * (K.fireSize || 1) : (0.78 + 0.78 * clampVis(pVol, 0.3, 2.6)) * (K.fireSize || 1);
@@ -2001,7 +2005,8 @@
       pendingMarks.splice(i, 1);
       landMark(m);
     }
-    if (!fires.length) flashPool.hold(0, -500, 0, 0);
+    const hearth = CBZ.smokeBodies ? CBZ.smokeBodies.hearth() : null, room = hearth || (CBZ.roomFire ? CBZ.roomFire.lamp() : null), roomK = hearth ? 3.4 * hearth.k : room ? 2.4 * room.k * (0.3 + 0.7 * (CBZ.nightAmount || 0)) : 0, roomR = hearth ? 15 : 26;       // (a house on fire lights the street before it: the same one light)
+    if (!fires.length) { if (room) flashPool.hold(room.x, room.y, room.z, roomK, roomR); else flashPool.hold(0, -500, 0, 0); }
     if (!columns.length && !fires.length) return;
     const W = windNow(), rate = CBZ.qScale ? CBZ.qScale(0.5, 1) : 1;
     for (let i = columns.length - 1; i >= 0; i--) {
@@ -2057,7 +2062,8 @@
       const life = 1 - lf.t / lf.dur, grow = Math.min(1, lf.t / 0.8), k = Math.min(1, life * 3) * grow;
       const fl = lf.vol ? lf.vol.flicker : 0.85 + 0.15 * Math.sin(lf.t * 13.1) * Math.sin(lf.t * 7.3 + 1);
       flashPool.hold(lf.x, lf.y + 0.5 + 0.6 * lf.size, lf.z, 1.5 * lf.size * k * fl, 7 + 6 * lf.size);
-    } else flashPool.hold(0, -500, 0, 0);
+    } else if (room) flashPool.hold(room.x, room.y, room.z, roomK, roomR);
+    else flashPool.hold(0, -500, 0, 0);
   }
 
   CBZ.blastFxAudit = function () {
@@ -2194,7 +2200,9 @@
     // truth — panic, damage, repair debt, insurance. A rocket fired in the
     // prison yard or on the disaster island must not write into it.
     tS = performance.now();
-    if (CBZ.cityEvent && (!CBZ.game || CBZ.game.mode === "city")) CBZ.cityEvent("explosion", { x: x, z: z, panic: 10 * power, damage: 8 * power }, { silent: true, noWanted: true });
+    // (what is written down of it, the paper and the streets' nerves: the next frame's)
+    const tell = function () { if (CBZ.cityEvent && (!CBZ.game || CBZ.game.mode === "city")) CBZ.cityEvent("explosion", { x: x, z: z, panic: 10 * power, damage: 8 * power }, { silent: true, noWanted: true }); };
+    if (!(CBZ.impact && CBZ.impact.later && CBZ.impact.later("fx.event", tell))) tell();
     tS = stg("fx.event", tS);
 
     // ---- WHAT IT DOES TO BUILDINGS: glass, doors, the wall, the ledger — all
@@ -2238,17 +2246,20 @@
      A wall between is a wall. You are one of them. The nearest are thrown as
      bodies (the solver's places are few); a bomb does not lay a district flat. */
   const _lvHit = {}, _lvO = { filter: function (c) { return !c.car && !c.ent && !c._street; } };
+  const WINCE = [];
+  if (CBZ.onUpdate) CBZ.onUpdate(33.2, function (dt) { for (let i = WINCE.length - 1; i >= 0; i--) if ((WINCE[i].t -= dt) <= 0) { const q = WINCE[i]; WINCE.splice(i, 1); try { q.fn(); } catch (e) { console.error(e); } } });
   function blastLiving(x, z, y, R, LR, power, byPlayer, cause) {
     const B = CBZ.body, R1 = Math.min(R, LR + 6), R2 = Math.min(2 * R, LR + 14), phone = CBZ.deviceClass === "phone";
     if (!B || !B.knockdown || !(R1 > 0)) return;
     y = y == null ? floorAt(x, z) : y;
     const L = [], see = function (a, me, cop) {
+      if (!me && CBZ.isProtectedActor && CBZ.isProtectedActor(a)) return;      // (systems/childsafe.js childrenAway has him)
       if (!a || a.dead || !a.pos || a.inCar || a._npcAttached || a._parked || a.culled || a.animal) return;
       const dx = a.pos.x - x, dz = a.pos.z - z, d = Math.hypot(dx, dz);
       if (d > R2 || Math.abs((a.pos.y || 0) - y) > 3.5) return;
       // (inside the deadly ring they are dead, or will be: a phone kills them over the next
       // frames, and whoever was thrown here first was thrown again by his own death, twice as far)
-      if (!me && d <= LR) return;
+      if (!me && d <= (a._mob && CBZ.crowds && CBZ.crowds.lethalR ? Math.min(LR, CBZ.crowds.lethalR(R) * 1.25) : LR)) return;
       if (d > 0.6 && CBZ.rayColliders && CBZ.rayColliders(x, y + 1.1, z, dx / d, 0, dz / d, d - 0.35, _lvHit, _lvO)) return;
       L.push({ a, d, ux: d > 0.05 ? dx / d : 1, uz: d > 0.05 ? dz / d : 0, me, cop });
     };
@@ -2262,7 +2273,7 @@
     const one = function (v, i) {
       const a = v.a; if (a.dead || i > (phone ? 14 : 30)) return;
       if (v.d < R1) {
-        const k = 1 - Math.max(0, v.d - LR * 0.6) / Math.max(0.5, R1 - LR * 0.6), j = 0.85 + 0.3 * rng();
+        const k = Math.min(1, 1 - Math.max(0, v.d - LR * 0.6) / Math.max(0.5, R1 - LR * 0.6)), j = a._mob ? 0.45 + 0.7 * rng() : 0.85 + 0.3 * rng();
         if (!v.me) {
           const dmg = Math.round(60 * power * k * k * j) + 4;
           if (v.cop) { if (CBZ.cityHurtCop) CBZ.cityHurtCop(a, dmg, { fromX: x, fromZ: z, force: 2, fling: 0, byPlayer: byPlayer, cause: cause }); }
@@ -2286,13 +2297,28 @@
       if (v.me) { if (CBZ.audioDeafen) CBZ.audioDeafen(1 - 0.75 * v.d / R2); }
       else if (CBZ.cityDeafen) CBZ.cityDeafen(a, 7 + 9 * (1 - v.d / R2) + 3 * rng());
     };
+    /* AND BEYOND THAT NOBODY STANDS AND LOOKS ON. The guards on their posts (the brain that holds them there knows no fright)
+       stood ten metres behind the barrier with their hands at their sides, and somebody smiled. Everybody who sees or hears it:
+       down behind his arms at once, the nearer the longer, his face to it; then he goes on with what he has to do. */
+    if (CBZ.looseBody) CBZ.looseBody.blast(x, y, z, R, power);      // (barriers, booms, cones: thrown by their faces)
+    if (R > 5) CBZ.cityWince(x, z, R2, Math.min(140, R2 + 22 + R * 1.6));
     // (a phone takes a few of them a frame, the nearest first)
     const later = phone && CBZ.impact && CBZ.impact.later;
     for (let i = 0; i < L.length; i++) { const v = L[i], n = i; if (!later || i < 2 || CBZ.impact.later("dmg.living", function () { one(v, n); }) === false) one(v, n); }
   }
+  // everybody between R2 and R3 metres of it ducks when the sound is with him (above). secs: how long at the most (2)
+  CBZ.cityWince = function (x, z, R2, R3, secs) {
+    const B = CBZ.body || {}, m = (secs || 2.2) / 2.2, wince = function (a) {
+      if (!a || a.dead || !a.pos || a.inCar || a._mob || a.animal || a.ko > 0) return; const dx = a.pos.x - x, dz = a.pos.z - z, d = Math.hypot(dx, dz); if (d <= R2 || d > R3) return;
+      const k = 1 - (d - R2) / (R3 - R2), wait = d / 340 + 0.08 + 0.3 * rng(), long = (0.5 + 2.2 * k * (0.5 + 0.8 * rng())) * m;
+      WINCE.push({ t: wait, fn: function () { if (a.dead || !a.pos) return; a.poseCower = Math.max(a.poseCower || 0, long); if (a.char && a.group && !a.staffPost) a.group.rotation.y = Math.atan2(-dx, -dz); if (B.hit && k > 0.45) { try { B.hit(a, { dir: { x: dx / d, z: dz / d }, force: 1.2 + 1.6 * k }); } catch (e) {} } } });
+    };
+    for (const p of CBZ.cityPeds || []) wince(p); for (const c of CBZ.cityCops || []) wince(c);
+  };
   function applyBlastDamage(x, z, R, power, byPlayer, force, fling, cause, y) {
     force = force == null ? 9 : force; fling = fling == null ? 6 : fling;
     cause = cause || "explosion";
+    if (CBZ.childrenAway) CBZ.childrenAway(x, z, R * 2.5);
     // ---- THE OTHER ROSTERS (2026-08-06) ---------------------------------
     // Everything below this line names a CITY list. A bullet already knew
     // better — systems/fpsmode.js's target scan reads cityPeds/cityCops in the
@@ -2320,7 +2346,7 @@
     let tD = performance.now();
     if (CBZ.crowds) { try { CBZ.crowds.blast(x, z, R, power, { cause: cause, byPlayer: byPlayer }); } catch (e) {} }
     // (a house nobody is seen in: whoever is home is in it. city/residents.js)
-    if (R >= 8 && CBZ.residents && CBZ.cityRoll && cause !== "nuclear blast" && (!CBZ.game || CBZ.game.mode === "city")) { try { const q = CBZ.residents.fall(x, z, R * 0.55); if (q.dead) CBZ.cityRoll({ cause: cause, x: x, z: z, n: q.dead, names: q.names, byPlayer: byPlayer, place: q.town }); } catch (e) {} }
+    if (R >= 8 && CBZ.residents && CBZ.cityRoll && cause !== "nuclear blast" && (!CBZ.game || CBZ.game.mode === "city")) { try { CBZ.residents.fall(x, z, R * 0.55, null, function (q) { if (q && q.dead) CBZ.cityRoll({ cause: cause, x: x, z: z, n: q.dead, names: q.names, byPlayer: byPlayer, place: q.town }); }); } catch (e) {} }      // (a house after another, in the next frames)
     tD = stg("dmg.crowds", tD);
     // THE WAR (city/army.js): the battle sim's own blast on its soldiers, hulls and rows
     if (CBZ.army && CBZ.army.ready) { try { CBZ.army.blast(x, z, R, power, { cause: cause, byPlayer: byPlayer }); } catch (e) {} tD = stg("dmg.army", tD); }
@@ -2350,18 +2376,24 @@
       // street, at the rim of the deadly ring he is knocked off his legs
       const hitOf = function (v) {
         const d = Math.hypot(v.pos.x - x, v.pos.z - z) / Math.max(0.5, LR);
-        return { fromX: x, fromZ: z, force: force * (1.9 - 1.5 * Math.min(1, d)), fling: fling, byPlayer: byPlayer, cause: cause };
+        // (no two alike: a row of them at one height, like birds, is what one and the same push makes of a front rank)
+        const j = v._mob ? 0.35 + 0.75 * rng() : 1, up = v._mob ? 0.1 + 0.75 * rng() * rng() : 1;
+        return { fromX: x + (v._mob ? (rng() - 0.5) * 5 : 0), fromZ: z + (v._mob ? (rng() - 0.5) * 5 : 0), force: Math.min(v._mob ? 12 : 1e3, force * (1.9 - 1.5 * Math.min(1, d)) * j), fling: fling * up, byPlayer: byPlayer, cause: cause };
       };
-      const reached = function (v) { if (!v || v.dead || !v.pos) return false; const dx = v.pos.x - x, dz = v.pos.z - z; return dx * dx + dz * dz <= LR2; };
+      // (whoever stands in a crowd stands behind others: the crowd's own measure, entities/crowdstore.js lethalR)
+      const crowdR = CBZ.crowds && CBZ.crowds.lethalR ? Math.min(LR, CBZ.crowds.lethalR(R) * 1.25) : LR, LRm2 = crowdR * crowdR;
+      const reached = function (v) { if (!v || v.dead || !v.pos) return false; const dx = v.pos.x - x, dz = v.pos.z - z; return dx * dx + dz * dz <= (v._mob ? LRm2 : LR2); };
       if (!mob) {
         for (const p of (CBZ.cityPeds || []).slice()) if (reached(p) && CBZ.cityKillPed) CBZ.cityKillPed(p, hitOf(p), cause);
         for (const m of (CBZ.cityMedics || [])) if (reached(m) && CBZ.cityKillPed) CBZ.cityKillPed(m, hitOf(m), cause);
         for (const c of (CBZ.cityCops || [])) if (reached(c) && CBZ.cityHurtCop) CBZ.cityHurtCop(c, 9999, hitOf(c));
       } else {
         const vic = [];
-        for (const p of (CBZ.cityPeds || [])) { if (!p || p.dead || !p.pos) continue; const dx = p.pos.x - x, dz = p.pos.z - z; if (dx * dx + dz * dz <= LR2) vic.push([0, p]); }
+        for (const p of (CBZ.cityPeds || [])) if (reached(p)) vic.push([0, p]);
         for (const m of (CBZ.cityMedics || [])) { if (!m || m.dead || !m.pos) continue; const dx = m.pos.x - x, dz = m.pos.z - z; if (dx * dx + dz * dz <= LR2) vic.push([0, m]); }
         for (const c of (CBZ.cityCops || [])) { if (!c || c.dead || !c.pos) continue; const dx = c.pos.x - x, dz = c.pos.z - z; if (dx * dx + dz * dz <= LR2) vic.push([1, c]); }
+        // (nearest his eye first: he goes in this frame, the rest one after another behind the fireball)
+        const C = CBZ.camera && CBZ.camera.position, far = function (v) { return C ? Math.hypot(v.pos.x - C.x, v.pos.z - C.z) : 0; }; if (vic.length > 1) vic.sort(function (a, b) { return far(a[1]) - far(b[1]); });
         const applyVic = function (it) {
           const v = it[1];
           if (!v || v.dead) return;
@@ -2370,10 +2402,8 @@
         };
         const syncN = Math.min(CBZ.deviceClass === "phone" ? 1 : 2, vic.length);
         for (let k = 0; k < syncN; k++) applyVic(vic[k]);
-        for (let k = syncN; k < vic.length; k += 2) {
-          const a = vic[k], b = k + 1 < vic.length ? vic[k + 1] : null;
-          CBZ.impact.later("dmg.kill", function () { applyVic(a); if (b) applyVic(b); });
-        }
+        // (one a job: two at once were 90 ms where a killing has sixty listeners, looks/tour/sh, 24 Dec 2026)
+        for (let k = syncN; k < vic.length; k++) { const a = vic[k]; if (CBZ.impact.later("dmg.kill", function () { applyVic(a); }) === false) applyVic(a); }
       }
       tD = stg("dmg.kills", tD);
       const PL = CBZ.player;
@@ -2536,7 +2566,9 @@
     applyBlastDamage(x, z, R, power, byPlayer, 14, 10, cause);
     tS = stg("fx.damage", tS);
     // (airstrike/ordnance ride along so the news can tell a bomb from a gas tank)
-    if (CBZ.cityEvent) CBZ.cityEvent("explosion", { x: x, z: z, panic: 14 * power, damage: 10 * power, airstrike: true, ordnance: opts.ordnance || null }, { silent: true, noWanted: true });
+    // (what is written down of it, the paper and the streets' nerves: the next frame's)
+    const tell = function () { if (CBZ.cityEvent) CBZ.cityEvent("explosion", { x: x, z: z, panic: 14 * power, damage: 10 * power, airstrike: true, ordnance: opts.ordnance || null }, { silent: true, noWanted: true }); };
+    if (!(CBZ.impact && CBZ.impact.later && CBZ.impact.later("fx.event", tell))) tell();
     tS = stg("fx.event", tS);
 
     // WHAT IT DOES TO BUILDINGS — the same one call as cityExplosion. The wall

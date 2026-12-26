@@ -107,7 +107,7 @@
     mesh(T, g, G.body, M.body);
     mesh(T, g, G.fuze, M.fuze);
     mesh(T, g, G.lug, M.fuze, 0.0122, 0.040, 0);
-    mesh(T, g, G.lever, M.lever);
+    g.userData.lever = mesh(T, g, G.lever, M.lever);      // (it flies off as the hand lets go: city/throwns.js)
     // the wire safety clip round the fuze collar (it stays when the pin goes)
     mesh(T, g, G.clip, M.fuze, 0, NECK_Y + 0.0045, 0, Math.PI / 2, 0, 0);
 
@@ -145,6 +145,29 @@
       const s = CBZ.grenadeRealScale();
       if (s > 0) g.scale.setScalar(s);
     }
+    return g;
+  };
+
+  /* THE SMOKE CAN, the grenade's tall sister: a pressed steel can 60 mm across and
+     118 to the shoulder, crimped at both ends, the same fuze and lever on it; its top and a
+     band round it are painted the colour of its smoke. Same axes, same userData (ring, lever). */
+  const CAN = {};
+  const PAINT = { white: 0xe4e4de, red: 0xb3261c, yellow: 0xd9b320, green: 0x2f8a3a, violet: 0x6b3a94, blue: 0x2a56a8, orange: 0xd8671c };
+  CBZ.smokeCanMesh = function (THREE, colour) {
+    const T = THREE || window.THREE, a = assets(T), G = a.geo, M = a.mat, V = (p) => new T.Vector2(p[0], p[1]);
+    if (!CAN.body) {
+      CAN.body = new T.LatheGeometry([[0, -0.066], [0.027, -0.066], [0.0305, -0.064], [0.0315, -0.061], [0.0300, -0.059], [0.0300, 0.049], [0.0315, 0.051], [0.0315, 0.053], [0.0300, 0.055]].map(V), 24);
+      CAN.top = new T.LatheGeometry([[0.0300, 0.055], [0.0285, 0.0535], [0.022, 0.0535], [0.0135, 0.056], [0.0128, 0.060], [0, 0.060]].map(V), 24);
+      CAN.band = new T.CylinderGeometry(0.0304, 0.0304, 0.017, 24, 1, true); CAN.hole = new T.CircleGeometry(0.0026, 8);
+      CAN.dark = new T.MeshLambertMaterial({ color: 0x14130f }); for (const k in CAN) CAN[k]._shared = true; CAN.paint = {};
+    }
+    const c = PAINT[colour] ? colour : "white"; if (!CAN.paint[c]) { CAN.paint[c] = new T.MeshPhongMaterial({ color: PAINT[c], shininess: 22, specular: 0x222222 }); CAN.paint[c]._shared = true; }
+    const g = new T.Group(), up = 0.0275; g.name = "smokecan";
+    mesh(T, g, CAN.body, M.body); mesh(T, g, CAN.top, CAN.paint[c]); mesh(T, g, CAN.band, CAN.paint[c], 0, 0.012, 0);
+    for (let i = 0; i < 4; i++) { const t = i * 1.571 + 0.785; mesh(T, g, CAN.hole, CAN.dark, Math.sin(t) * 0.0245, 0.0539, Math.cos(t) * 0.0245, -Math.PI / 2, 0, 0); }
+    mesh(T, g, G.fuze, M.fuze, 0, up, 0); mesh(T, g, G.lug, M.fuze, 0.0122, 0.040 + up, 0); g.userData.lever = mesh(T, g, G.lever, M.lever, 0, up, 0);
+    const ring = new T.Group(); mesh(T, ring, G.pin, M.ring, 0.006, 0.047, -0.003, Math.PI / 2, 0, 0); mesh(T, ring, G.ring, M.ring, 0.006, 0.047, -0.0285, 0, Math.PI / 2, 0); ring.position.y = up; g.add(ring); g.userData.ring = ring;
+    if (CBZ.grenadeRealScale) { const s = CBZ.grenadeRealScale(); if (s > 0) g.scale.setScalar(s); }
     return g;
   };
 })();

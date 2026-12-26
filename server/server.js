@@ -19,6 +19,7 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const zlib = require("zlib");
 const wsmini = require("./wsmini");
 const cbzdb = require("./db");
 const ticks = require("./ticks");
@@ -42,9 +43,6 @@ const DEFAULT_CFG = {
     { id: "taxi", label: "Taxi Driver" },
     { id: "crook", label: "Crook" },
   ],
-  // Optional: extra ICE servers for proximity voice (your own TURN server, etc.)
-  // Default is a public STUN server; most home/NAT setups work with just that.
-  iceServers: [],
   // Optional: URL of a directory server to announce to (see server/directory.js)
   directory: "",
   // Optional: the public URL players use to reach this server (for directory listings)
@@ -664,16 +662,45 @@ function serveStatic(req, res) {
   if (file.startsWith(path.join(ROOT, "server") + path.sep) && file.endsWith(".json")) {
     res.writeHead(403); res.end(); return;
   }
-  fs.readFile(file, (err, data) => {
-    if (err) { res.writeHead(404); res.end("not found"); return; }
-    res.writeHead(200, {
-      "Content-Type": MIME[path.extname(file).toLowerCase()] || "application/octet-stream",
-      "Content-Length": data.length,
-      "Cache-Control": "no-store, must-revalidate",
-    });
-    res.end(data);
+  /* THE GAME ITSELF IS MOST OF THE WAIT of whoever comes by a tunnel or over the air: 30 MB
+     of script a page, sent whole every time ("no-store" also forbids the browser to keep
+     what it had compiled). Now packed (a quarter of it), kept by the browser and only asked
+     after: the same file is a line of 304, a changed one is new. A bundle asked for
+     with its fingerprint (bundles/x.js?v=..) is not even asked after. */
+  fs.stat(file, (err, st) => {
+    if (err || !st.isFile()) { res.writeHead(404); res.end("not found"); return; }
+    const page = file.endsWith(".html"), ext = path.extname(file).toLowerCase(), tag = `"${st.size.toString(36)}-${Math.round(st.mtimeMs).toString(36)}"`;
+    const head = { "Content-Type": MIME[ext] || "application/octet-stream", "Cache-Control": page ? "no-store" : /^\/bundles\/[^?]+\?v=[0-9a-f]{12}$/.test(req.url) ? "public, max-age=31536000, immutable" : "no-cache" };
+    if (!page) { head.ETag = tag; if (req.headers["if-none-match"] === tag) { res.writeHead(304, head); res.end(); return; } }
+    const say = (e, data) => {
+      if (e) { res.writeHead(404); res.end("not found"); return; }
+      head["Content-Length"] = data.length; res.writeHead(200, head); res.end(req.method === "HEAD" ? undefined : data);
+    };
+    if (page) {
+      // (a page of the game knows from its first line that there is a room behind it: net/netui.js)
+      fs.readFile(file, "utf8", (e, text) => say(e, e ? null : Buffer.from(text.replace("<head>", () => `<head><script>window.CBZ_MP_SERVER=${JSON.stringify(info()).replace(/</g, "\\u003c")}</script>`))));
+      return;
+    }
+    if (!PACKS.has(ext) || st.size < 1400 || !/\bgzip\b/.test(req.headers["accept-encoding"] || "")) { fs.readFile(file, say); return; }
+    head["Content-Encoding"] = "gzip"; head.Vary = "Accept-Encoding";
+    packed(file, tag, say);
   });
 }
+const PACKS = new Set([".js", ".mjs", ".css", ".json", ".svg", ".wasm", ".glb", ".gltf", ".ttf"]);
+const packs = new Map();              // file -> { tag, wait: Promise<Buffer> }
+function packed(file, tag, say) {
+  let p = packs.get(file);
+  if (!p || p.tag !== tag) {
+    p = { tag, wait: new Promise((ok, no) => fs.readFile(file, (e, d) => e ? no(e) : zlib.gzip(d, { level: 6 }, (e2, z) => e2 ? no(e2) : ok(z)))) };
+    packs.set(file, p); p.wait.catch(() => packs.delete(file));
+  }
+  p.wait.then((z) => say(null, z), say);
+}
+// a release's bundles are packed before anybody asks
+try {
+  const dir = path.join(ROOT, "bundles");
+  for (const f of fs.readdirSync(dir)) if (f.endsWith(".js")) fs.stat(path.join(dir, f), (e, st) => { if (!e) packed(path.join(dir, f), `"${st.size.toString(36)}-${Math.round(st.mtimeMs).toString(36)}"`, () => {}); });
+} catch (e) { /* a checkout has none */ }
 
 // ------------------------------------------------------------------ room ---
 let nextId = 1;
@@ -681,7 +708,7 @@ const players = new Map(); // id -> {id, name, conn, admin, joinedAt}
 let hostId = null;
 
 const sanitizeName = (n) =>
-  String(n || "").replace(/[^\w \-'.]/g, "").trim().slice(0, 20) || "Stranger";
+  String(n == null ? "" : n).normalize("NFC").replace(/[^\p{L}\p{M}\p{N} _\-'.]/gu, "").replace(/(\p{M}{2})\p{M}+/gu, "$1").replace(/\s+/g, " ").trim().slice(0, 20) || "Stranger";
 
 function info() {
   return {
@@ -714,7 +741,7 @@ function connBuffered(p) {
   return s && typeof s.writableLength === "number" ? s.writableLength : 0;
 }
 function bpShedable(msg) {
-  if (msg.t === "world" || msg.t === "state") return true;            // a raw snapshot
+  if (msg.t === "world" || msg.t === "state" || msg.t === "voice") return true;            // a raw snapshot
   return msg.t === "ev" && msg.e === "to" && msg.d &&                 // a "to"-wrapped per-guest snapshot
     (msg.d.t === "world" || msg.d.t === "state");
 }
@@ -734,6 +761,8 @@ function broadcast(msg, exceptId) {
   }
 }
 
+const near = (a, b) => !!a.at && !!b.at && Math.abs(a.at[0] - b.at[0]) < 60 && Math.abs(a.at[2] - b.at[2]) < 60;
+let roomAt = "";   // the world of whoever came first into the empty room (Frontier, Gang City)
 function pickHost() {
   let oldest = null;
   for (const p of players.values()) if (!oldest || p.joinedAt < oldest.joinedAt) oldest = p;
@@ -839,6 +868,12 @@ function onConnection(conn, req) {
         conn.close();
         return;
       }
+      if (!players.size) roomAt = m.at || "";
+      else if (roomAt && m.at && m.at !== roomAt) {
+        conn.send(JSON.stringify({ t: "deny", reason: "They are in " + roomAt + ". Open that game to meet them." }));
+        conn.close();
+        return;
+      }
       const role = (cfg.roles || []).some((r) => r.id === m.role) ? m.role : ((cfg.roles && cfg.roles[0] && cfg.roles[0].id) || "civ");
       const pid = (typeof m.pid === "string" && m.pid) ? m.pid.slice(0, 64) : null;
       // RECONNECT / stale-socket cleanup: a friend whose tunnel blipped (or who
@@ -872,7 +907,7 @@ function onConnection(conn, req) {
         hostId,
         feat: FEAT,
         world: worldInfo,
-        server: { name: cfg.name, motd: cfg.motd, tags: cfg.tags, maxPlayers: cfg.maxPlayers, iceServers: cfg.iceServers || [], feat: FEAT, world: worldInfo },
+        server: { name: cfg.name, motd: cfg.motd, tags: cfg.tags, maxPlayers: cfg.maxPlayers, feat: FEAT, world: worldInfo },
         players: [...players.values()].filter((q) => q.id !== p.id).map((q) => ({ id: q.id, name: q.name, role: q.role })),
       });
       // the host is an admin on their own server
@@ -899,7 +934,13 @@ function onConnection(conn, req) {
     switch (m.t) {
       case "state": // own avatar state, high-frequency -> relay to everyone else
         m.id = p.id;
+        if (Array.isArray(m.p)) p.at = m.p;
         broadcast(m, p.id);
+        break;
+      case "voice": // a word: to those within earshot, and to nobody whose line is behind (src/net/netvoice.js)
+        if (typeof m.b !== "string" || m.b.length > 600) break;
+        m.id = p.id;
+        for (const q of players.values()) if (q !== p && near(p, q)) send(q, m);
         break;
       case "world": // NPC/world snapshot -> only the sim host may publish
         if (p.id === hostId) broadcast(m, p.id);

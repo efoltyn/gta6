@@ -2771,6 +2771,7 @@
       return true;
     },
     serving() { return F.svc; },
+    sources() { return F.sources; },          // what burns now (systems/smokebodies.js: the haze one stands in)
     threat, safeDir, smokeAt, emberAt, refuge, hazards, size, douse,
     wind() { return { x: F.wx, z: F.wz, speed: F.wspd }; },
     magnitude() { return F.mag; },

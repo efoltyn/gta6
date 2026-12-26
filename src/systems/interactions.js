@@ -1594,13 +1594,13 @@
   function yawTo(dx, dz) { return Math.atan2(dx, dz); }
   function turn(a, b, k) { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return a + d * k; }
   // put the body where the crawl says, in the pose it says, and animate it
-  function pose(x, y, z, yaw, speed, prone, dt) {
+  function pose(x, y, z, yaw, speed, prone, dt, stand) {
     player.pos.set(x, y, z);
     player.vy = 0; player.speed = speed;
-    player.prone = !!prone; player.crouch = !prone;
+    player.prone = !!prone; player.crouch = !prone && !stand;
     const pc = CBZ.playerChar;
     if (!pc) return;
-    pc.slidePose = false; pc.pronePose = !!prone; pc.crouch = !prone;
+    pc.slidePose = false; pc.pronePose = !!prone; pc.crouch = !prone && !stand;
     pc.group.rotation.y = yaw;
     if (pc.group.rotation.x) pc.group.rotation.x = 0;
     if (CBZ.animChar) CBZ.animChar(pc, speed, dt);
@@ -1634,7 +1634,7 @@
     if (CBZ.ventDuct) CBZ.ventDuct.show(false);
     if (CBZ.cineCam) { CBZ.cineCam.active = false; CBZ.cineCam.snap = false; }
     if (player._doorArcOwner === "vent") { player._doorArc = false; player._doorArcOwner = null; }
-    player.prone = false; player.crouch = true;
+    player.prone = false; player.crouch = !(CR.to && CR.to.mouth && CR.to.mouth.kind === "floor");      // (out of a shaft he is on his feet)
     if (CBZ.playerChar) CBZ.playerChar.pronePose = false;
     CBZ.crawling = false;
     if (CR.fp && CBZ.setFPS) CBZ.setFPS(true);
@@ -1670,7 +1670,7 @@
     }
     if (CR.ph === "up") {
       const L = landAt(CR.to);
-      pose(L.x, b.kind === "floor" ? (b.y || 0) : 0, L.z, CR.yaw, 0, false, dt);
+      pose(L.x, b.kind === "floor" ? (b.y || 0) : 0, L.z, CR.yaw, 0, false, dt, b.kind === "floor");
       if (CR.t >= 0.45) crawlRelease();
     }
   }
@@ -1718,22 +1718,54 @@
       lx0 + (lx1 - lx0) * k, ly0 + (ly1 - ly0) * k, lz0 + (lz1 - lz0) * k, false);
   }
 
-  // FLOOR MOUTH: step onto the open hatch, crouch, lower yourself in. The
-  // camera looks down over your shoulder and follows you into the shaft.
+  /* DOWN A SHAFT AND UP IT ON HIS HANDS. He stepped onto the open hole, stood on nothing
+     and went down like a lift, and came up like one. Now he turns his back to it at the
+     edge and lets himself down with both palms on the curb; coming out he presses
+     himself up on straight arms, gets a knee over the edge and stands up off it.
+       shaft(v): 0 hanging out of sight .. 1 standing on the floor; o: the side he is on */
+  const _ch = new window.THREE.Vector3();
+  function shaftLeg(pc, side, rx, kn, w) {
+    const l = pc.parts && pc.parts[side], k = pc.low && pc.low[side]; if (!l || !k || !(w > 0)) return;
+    l.rotation.x += (rx - l.rotation.x) * w; l.rotation.z += (0 - l.rotation.z) * w; k.rotation.x += (kn - k.rotation.x) * w;
+  }
+  function shaft(m, f, v, ox, oz, dt) {
+    const r = (m.size || 1.4) * 0.5, press = smooth(0, 0.45, v), knee = smooth(0.42, 0.66, v), up = smooth(0.68, 1, v);
+    const d = (r - 0.36) + 0.20 * knee + (0.36 + 0.45 - 0.20) * up, y = f - 1.95 + 0.33 * smooth(0, 0.25, v) + 0.88 * press + 0.30 * knee + 0.44 * up;
+    CR.yaw = yawTo(ox, oz);
+    pose(m.x + ox * d, y, m.z + oz * d, CR.yaw, 0, false, dt, true);
+    const pc = CBZ.playerChar, A = CBZ.charArmTo; if (!pc || !pc.parts || !pc.body) return;
+    const hold = smooth(0.0, 0.08, v) * (1 - smooth(0.76, 0.90, v)), lean = 0.12 + 0.34 * press + 0.42 * knee, legs = 1 - smooth(0.84, 1, v);
+    pc.body.rotation.x += (lean * (1 - up) - pc.body.rotation.x) * legs; if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(pc);
+    // one knee comes up onto the edge, then that foot; the other leg hangs, and follows
+    shaftLeg(pc, "ll", -0.12 - 1.55 * knee + 0.95 * up, 0.25 + 1.75 * knee - 1.05 * up, legs);
+    shaftLeg(pc, "rl", 0.10 - 0.05 * press - 0.55 * up, 0.35 + 0.25 * knee + 0.45 * up, legs);
+    if (hold > 0.01 && A) {
+      const sy = Math.sin(CR.yaw), cy = Math.cos(CR.yaw), q = r + 0.07;
+      const at = function (s) { return _ch.set(m.x + ox * q + cy * 0.25 * s, f + 0.06, m.z + oz * q - sy * 0.25 * s); };
+      pc.group.updateMatrixWorld(true);
+      try { A(pc, at(1), "l", hold); A(pc, at(-1), "r", hold); } catch (e) {}
+      if (pc.setHandPose) pc.setHandPose("both", hold > 0.4 ? "open" : "relaxed");
+    }
+  }
+  // FLOOR MOUTH: turn round at its edge and down it. The camera
+  // looks down over your shoulder and follows you into the shaft.
   function floorIn(m, dt) {
     const f = m.y || 0;
-    const bx = CR.sx - m.x, bz = CR.sz - m.z, bl = Math.hypot(bx, bz) || 1;
-    const cx = m.x + (bx / bl) * 1.3, cz = m.z + (bz / bl) * 1.3;   // camera side: where he came from
+    let bx = CR.sx - m.x, bz = CR.sz - m.z; const bl = Math.hypot(bx, bz);
+    if (bl < 0.05) { bx = 1; bz = 0; } else { bx /= bl; bz /= bl; }
+    const cx = m.x + bx * 1.3, cz = m.z + bz * 1.3;                  // camera side: where he came from
+    const e = (m.size || 1.4) * 0.5 + 0.45;
     if (CR.ph === "down") {
       const u = smooth(0, 0.6, CR.t);
-      pose(CR.sx + (m.x - CR.sx) * u, f, CR.sz + (m.z - CR.sz) * u, CR.yaw, 1.2 * (1 - u), false, dt);
-      lens(cx, f + 1.9, cz, m.x, f, m.z, false);
-      if (CR.t >= 0.6) { CR.ph = "in"; CR.t = 0; }
+      CR.yaw = turn(CR.yaw, yawTo(bx, bz), 1 - Math.pow(0.0004, dt));
+      pose(CR.sx + (m.x + bx * e - CR.sx) * u, f, CR.sz + (m.z + bz * e - CR.sz) * u, CR.yaw, 1.2 * (1 - u), false, dt, true);
+      lens(cx + bz * 1.5, f + 1.9, cz - bx * 1.5, m.x, f + 0.3, m.z, false);
+      if (CR.t >= 0.65) { CR.ph = "in"; CR.t = 0; }
       return;
     }
-    const u = Math.min(1, CR.t / 1.2);
-    pose(m.x, f - 1.6 * smooth(0.1, 1, u), m.z, CR.yaw, 0, false, dt);
-    lens(cx + (m.x - cx) * u * 0.8, f + 1.9 - 1.3 * u, cz + (m.z - cz) * u * 0.8, m.x, f - 1.2 * u, m.z, false);
+    const u = Math.min(1, CR.t / 1.4), lx = cx + bz * 1.5, lz = cz - bx * 1.5, k = smooth(0.55, 1, u);
+    shaft(m, f, 1 - u, bx, bz, dt);
+    lens(lx + (m.x - lx) * k * 0.8, f + 1.9 - 1.3 * k, lz + (m.z - lz) * k * 0.8, m.x, f + 0.3 - 1.4 * k, m.z, false);
     if (u >= 1) { CR.ph = "duct"; CR.t = 0; CR.s = 1.8; if (CBZ.ventDuct) CBZ.ventDuct.show(true); }
   }
 
@@ -1794,10 +1826,8 @@
     const L = landAt(CR.to);
     const o = m.off || { x: -1, z: 0 };
     const cx = m.x + o.x * 1.4 + o.z * 0.8, cz = m.z + o.z * 1.4 - o.x * 0.8;   // over the side he steps off to
-    const u = Math.min(1, CR.t / 1.6);
-    const rise = smooth(0, 0.7, u), step = smooth(0.7, 1, u);
-    CR.yaw = yawTo(L.x - m.x, L.z - m.z);
-    pose(m.x + (L.x - m.x) * step, f - 1.6 * (1 - rise), m.z + (L.z - m.z) * step, CR.yaw, step > 0 && step < 1 ? 1.2 : 0, false, dt);
+    const u = Math.min(1, CR.t / 1.8), rise = smooth(0, 0.7, u), ol = Math.hypot(o.x, o.z) || 1;
+    shaft(m, f, u, o.x / ol, o.z / ol, dt);
     lens(cx, f + 1.8, cz, m.x, f + 0.3 * rise, m.z, CR.t < dt * 1.5);
     if (u >= 1) { CR.ph = "up"; CR.t = 0; }
   }

@@ -2351,8 +2351,11 @@
     return best;
   }
 
+  // (the same round flies on every machine of a room: net/netseen.js. What it does where it lands comes from him who fired it)
+  CBZ.rocketFly = function (from, to, dur, sag, opts) { launchRocket(new THREE.Vector3(from.x, from.y, from.z), new THREE.Vector3(to.x, to.y, to.z), dur, sag, null, Object.assign({ net: true }, opts)); };
   function launchRocket(from, to, dur, sag, onArrive, opts) {
     opts = opts || {};
+    if (!opts.net && CBZ.rocketSaid) CBZ.rocketSaid(from, to, dur, sag, opts);
     // prefer a FREE slot; only steal an active one when all six are flying
     let r = null;
     for (let i = 0; i < rockets.length; i++) {
@@ -5211,7 +5214,7 @@
     if (sight && sight.point) sightPoint.copy(sight.point);
     else sightPoint.copy(CBZ.camera.position).addScaledVector(fwd, w.range);
     fwd.copy(sightPoint).sub(origin).normalize();
-    if (CBZ.net && CBZ.net.active && CBZ.net.onShot) CBZ.net.onShot(origin, fwd, w);
+    if (CBZ.net && CBZ.net.active && CBZ.net.onShot) CBZ.net.onShot(origin, sightPoint, w, sight);
 
     // EXPLOSIVE (RPG/bazooka) — REAL PROJECTILE FLIGHT (b): the impact POINT is
     // still resolved synchronously at the moment of firing (so it always lands
@@ -5464,13 +5467,6 @@
 
           // ---- everything below reads a CITY record ------------------------
           if (cityWorld) {
-          // a guest's blast never reaches the host's sim otherwise — the host
-          // can't count structural HP for a detonation it never saw (mirrors
-          // localGunHit's "hit" forwarding in net.js). FX stays local (above);
-          // this only feeds the host's demolition ledger.
-          if (CBZ.net && CBZ.net.active && !CBZ.net.isHost()) {
-            CBZ.net.sendEv({ e: "blast", to: CBZ.net.hostId, x: pt.x, z: pt.z, y: pt.y, power: w.blastPower || 1.4, radius: w.blastRadius || 7 });
-          }
           // wreck the storefront HARD — shatter a wide radius of glass (was +2)
           if (CBZ.cityShatter) CBZ.cityShatter(pt.x, pt.z, (w.blastRadius || 7) + 8);
           // AND ray-shatter every pane in the rocket's ACTUAL flight path (eye→impact):
@@ -6743,6 +6739,7 @@
     // (systems/helditems.js), unless a pickup has the hand this beat
     fistT[0].handW = 0; fistT[1].handW = 0;          // a holder sets its hand frame every frame it holds
     if (CBZ.heldItem) CBZ.heldItem.fpHold(pick ? null : vm, fistT, pick ? null : handR, handL);
+    if (CBZ.smokeLungs) CBZ.smokeLungs.fpArm(fistT);              // a sleeve over the mouth
     // a vault / mantle puts the bare hands on the obstacle (after the fists' own pose)
     if (!pick && !armed()) fpPlants(); else { fistT[0].plantW = 0; fistT[1].plantW = 0; }
     gun.visible = (armed() || fpStowingGun) && !(pick && pick.hands);

@@ -257,7 +257,7 @@
       mass: Math.max(1, spec.mass || 12),
       x: x, z: z, hx: hx, hz: hz, y0: y0, y1: y1,
       vx: 0, vz: 0, plat: plat,
-      homeX: x, homeZ: z, leash: spec.leash != null ? spec.leash : 4.0,
+      homeX: x, homeZ: z, homeY: spec.y != null ? spec.y : y0, b: null, leash: spec.leash != null ? spec.leash : 4.0,
       room: spec.room || null,
       seatAt: spec.seat || null, seat: spec.seatRec || null, seatSolved: !!spec.seatRec,
       moved: 0,                       // total metres this prop has been shoved
@@ -323,7 +323,8 @@
   const FACE6 = [
     [0, 1, 2, 1], [0, 2, 1, -1], [1, 2, 0, 1], [1, 0, 2, -1], [2, 0, 1, 1], [2, 1, 0, -1],
   ];
-  function recordGeo(key, build) {
+  // bent: (p [x, y, z]) moves a corner; the same piece after it was hit
+  function recordGeo(key, build, bent) {
     if (GEO.has(key)) return GEO.get(key);
     const THREE = window.THREE;
     const pos = [], nor = [], col = [], idx = [];
@@ -375,11 +376,12 @@
     };
     try { build(box); } catch (e) { if (window.console) console.warn("[pushables] piece " + key + " build failed", e); }
     if (!pos.length) { GEO.set(key, null); return null; }
+    if (bent) { const p = [0, 0, 0]; for (let i = 0; i < pos.length; i += 3) { p[0] = pos[i]; p[1] = pos[i + 1]; p[2] = pos[i + 2]; bent(p); pos[i] = p[0]; pos[i + 1] = p[1]; pos[i + 2] = p[2]; } }
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
     g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-    g.setIndex(idx);
+    g.setIndex(idx); if (bent) g.computeVertexNormals();
     g.computeBoundingSphere();
     g._shared = true;                   // survives any host teardown traversal
     const G = { geo: g, x0: x0, x1: x1, z0: z0, z1: z1, h: y1, boxes: pos.length / 24 };
@@ -390,6 +392,7 @@
     const THREE = window.THREE;
     const m = new THREE.InstancedMesh(P.geo, P.mat, cap);
     if (m.instanceMatrix.setUsage) m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    m.userData.packAll = true;            // (a few dozen boxes: whole, or none; sorted by the way its faces look, the racks near the lens had no fronts)
     if (P.mesh) {
       m.instanceMatrix.array.set(P.mesh.instanceMatrix.array.subarray(0, P.n * 16));
       if (P.mesh.parent) P.mesh.parent.remove(P.mesh);
@@ -409,6 +412,7 @@
     m.userData.dynamic = true; m.userData.mover = true; m.userData.loosePool = true;
     // Loose indoor chairs/stools are sub-pixel behind glazing past 62 m
     m.userData.drawDist = (window.CBZ && window.CBZ.isMobileDevice) ? 45 : 65; if (window.CBZ && window.CBZ.softEdge) window.CBZ.softEdge(m.material);
+    if (P.far) { m.userData.drawDist = window.CBZ.isMobileDevice ? 80 : 130; m.castShadow = true; }
     m.name = "loose:" + P.gkey;
     P.parent.add(m);
     P.mesh = m; P.cap = cap;
@@ -467,6 +471,10 @@
     const P = r.pool;
     if (!P || r.slot < 0) return;
     scratch();
+    if (r.b && r.b.used) {              // (a body has it: its own middle, its own way up)
+      const b = r.b, q = b.q, h = r.h / 2; _q4.set(q[0], q[1], q[2], q[3]); _p4.set(b.x - b.R[1] * h - r.offX, b.y - b.R[4] * h - r.offY, b.z - b.R[7] * h - r.offZ);
+      P.mesh.setMatrixAt(r.slot, _m4.compose(_p4, _q4, _s4)); P.dirty = true; P.bounds = true; return;
+    }
     const lx = r.ux - r.offX, lz = r.uz - r.offZ, ly = r.fy - r.offY;
     _q4.setFromAxisAngle(_ay, r.yaw);
     _m4.compose(_p4.set(lx, ly, lz), _q4, _s4);
@@ -500,9 +508,41 @@
     rec.pool = P; rec.slot = P.n++;
     P.recs.push(rec);
     P.mesh.count = P.n;
+    if (spec.body && CBZ.looseBody) embody(rec, spec);
     poolWrite(rec);
     poolBounds(P);
     return rec;
+  }
+  /* ---- A PIECE WITH A BODY (systems/loosebody.js): spec.body = { points, steel, forms: { v: fn, w: fn, flat: fn } }. It is
+     furniture like any other until something hits it, tips it or blows it over; from then on where it is, and which way up, is
+     the body's word, and this record (its collider, what may be pushed at it) goes along. forms: bent copies of the piece. */
+  function embody(r, spec) {
+    const B = spec.body, h = r.h / 2, G = GEO.get(spec.key), hx = Math.max(-G.x0, G.x1), hz = Math.max(-G.z0, G.z1); r.key = spec.key; r.build = spec.build; r.form = ""; r.forms = B.forms || null; r.steel = B.steel !== false;
+    r.pool.far = 125; r.pool.mesh.userData.drawDist = window.CBZ.isMobileDevice ? 80 : 130; r.pool.mesh.castShadow = true;      // (a barrier is seen down the street, and stands in the sun)
+    r.b = CBZ.looseBody.add({ half: [hx, h, hz], mass: r.mass, points: B.points, steel: B.steel !== false, rad: B.rad,
+      at: function () { return { x: r.ux, y: r.fy + h, z: r.uz, yaw: r.yaw }; },
+      woke: function (b, first) {
+        MOVING.delete(r); r.vx = r.vz = 0; r.leash = 1e9;
+        // (leaned on as it was hit: from there)
+        if (first && r.tipA > 0.01) { const s = Math.sin(r.tipA / 2), c = Math.cos(r.tipA / 2), x = r.tax * s, z = r.taz * s, q = b.q, y1 = q[1], w1 = q[3]; q[0] = x * w1 - z * y1; q[1] = c * y1; q[2] = z * w1 + x * y1; q[3] = c * w1; const px = r.ux + r.pdx, pz = r.uz + r.pdz, dx = b.x - px, dz = b.z - pz, C = Math.cos(r.tipA), S = Math.sin(r.tipA), n = dx * r.tdx + dz * r.tdz; b.x += r.tdx * (n * C + h * S - n); b.z += r.tdz * (n * C + h * S - n); b.y = r.fy + h * C - n * S; CBZ.looseBody.turned(b); }
+        r.tipA = 0; if (!r.tipS) r.tipS = 2; if (r.seat) r.seat.tipped = true; },
+      draw: function () { follow(r); poolWrite(r); drawn(r); }, rest: function () { follow(r, true); poolWrite(r); drawn(r); flushDirty(); },
+      bend: function (b, v, flat) { const F = r.forms; if (!F) return; const want = flat && F.flat ? "flat" : v > 11 && F.w ? "w" : v > 6 && F.v ? "v" : ""; if (!want || r.form === "flat" || r.form === want || r.form === "w" && want === "v") return; reform(r, want); } });
+  }
+  function drawn(r) { const P = r.pool; if (P && P.dirty) { P.dirty = false; P.mesh.instanceMatrix.needsUpdate = true; if (P.bounds) poolBounds(P); } }
+  function reform(r, form) {
+    const key = form ? r.key + "-" + form : r.key, G = recordGeo(key, r.build, form ? r.forms[form] : null), P0 = r.pool; if (!G || !P0) return;
+    const parent = P0.parent, mat = P0.mat, band = +(P0.key.split("|B")[1] || 0); poolRemove(r); const P = poolFor(parent, key, G, mat, band); r.pool = P; r.slot = P.n++; P.recs.push(r); P.mesh.count = P.n; P.far = P0.far; P.mesh.userData.drawDist = window.CBZ.isMobileDevice ? 80 : 130; P.mesh.castShadow = true; r.form = form; if (r.col) r.col.ref = P.mesh; poolWrite(r); poolBounds(P);
+  }
+  // the record goes where the body is: its box, turned as it lies, as high as it is there
+  function follow(r, still) {
+    const b = r.b, R = b.R, X = b.hx, Y = b.hy, Z = b.flat ? 0.05 : b.hz, c = r.col; let a = Math.atan2(-R[6], R[0]); if (Math.abs(R[3]) > 0.85) a = Math.atan2(R[2], R[8]);
+    const co = Math.cos(a), si = Math.sin(a), ex = function (k) { return Math.abs(R[k] * co - R[6 + k] * si); }, ez = function (k) { return Math.abs(R[k] * si + R[6 + k] * co); };
+    const hw = ex(0) * X + ex(1) * Y + ex(2) * Z, hd = Math.max(0.06, ez(0) * X + ez(1) * Y + ez(2) * Z), up = Math.abs(R[3]) * X + Math.abs(R[4]) * Y + Math.abs(R[5]) * Z, wx = Math.abs(co) * hw + Math.abs(si) * hd, wz = Math.abs(si) * hw + Math.abs(co) * hd;
+    r.x = r.ux = b.x; r.z = r.uz = b.z; r.fy = b.y - r.h / 2; r.hx = wx; r.hz = wz; r.y0 = b.y - up; r.y1 = b.y + up; const low = Math.abs(R[4]) < 0.6; r.tipS = low ? 2 : 0; if (r.seat) r.seat.tipped = low;
+    // (what lies is stepped over, and what flies is in nobody's way: whoever it hits it knocks down)
+    if (c) { c.y0 = r.y0; c.y1 = still ? low ? Math.min(r.y1, r.y0 + (b.flat ? 0.08 : 0.34)) : r.y1 : r.y0 + 0.05; c.cx = b.x; c.cz = b.z; c.hw = hw; c.hd = hd; c.yaw = Math.abs(a) < 1e-3 ? 1e-3 : a; colTo(c, b.x - wx, b.x + wx, b.z - wz, b.z + wz); }
+    gridMove(r);
   }
   function poolRemove(r) {
     const P = r.pool;
@@ -526,7 +566,7 @@
     for (let i = 0; i < props.length; i++) {
       const r = props[i];
       if (!test(r)) { props[w++] = r; continue; }
-      gridDel(r); poolRemove(r); MOVING.delete(r);
+      if (r.b) { CBZ.looseBody.remove(r.b); r.b = null; } gridDel(r); poolRemove(r); MOVING.delete(r);
       if (r.plat && CBZ.platforms) { const j = CBZ.platforms.indexOf(r.plat); if (j >= 0) { CBZ.platforms.splice(j, 1); platDirty = true; } }
       if (r.col && !r.ledgered) (cut || (cut = new Set())).add(r.col);
     }
@@ -562,7 +602,11 @@
     const l = Math.hypot(dx, dz);
     if (l < 1e-4) return false;
     dx /= l; dz /= l;
-    r.tipS = 1; r.tipT = 0; r.tipA = 0;
+    // (one with a body is pushed at its top and falls by its own weight; leaning already, it goes on from there)
+    if (r.b) { const k = 3.1 - Math.min(1.2, (r.tipA || 0) * 3); for (const l of r.b.links) l.on = false; return CBZ.looseBody.wake(r.b, { vx: dx * k * r.h * 0.5, vy: k * 0.25, vz: dz * k * r.h * 0.5, wx: dz * k, wz: -dx * k }, "tip"); }
+    // (leaning that way already: it goes on from there)
+    const on = r.tipA > 0 && r.tdx * dx + r.tdz * dz > 0.7 ? Math.sqrt(r.tipA / (Math.PI / 2)) : 0;
+    r.tipS = 1; r.tipT = on * TIP_DUR; r.tipA = on * on * Math.PI / 2;
     r.tdx = dx; r.tdz = dz;
     r.tax = dz; r.taz = -dx;                 // (dz,0,-dx) x up = (dx,0,dz): the top goes toward +dir
     const ext = Math.abs(dx) * r.ext0x + Math.abs(dz) * r.ext0z;
@@ -576,6 +620,13 @@
     MOVING.add(r);
     return true;
   }
+  /* LEANED ON, not over yet: `a` radians toward (dx, dz) about its foot; 0 = it stands. (A barrier with a crowd against it
+     rocks: city/president_public.js) */
+  function lean(r, a, dx, dz) {
+    if (!r.tipOK || r.tipS || !r.pool || r.b && r.b.used) return false; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+    r.tdx = dx; r.tdz = dz; r.tax = dz; r.taz = -dx; const ext = Math.abs(dx) * r.ext0x + Math.abs(dz) * r.ext0z; r.pdx = dx * ext; r.pdz = dz * ext; r.ext = ext;
+    r.tipA = Math.max(0, a); poolWrite(r); return true;
+  }
   function landTip(r) {
     r.tipS = 2; r.tipA = Math.PI / 2;
     const dx = r.tdx, dz = r.tdz, h = Math.max(0.3, r.h);
@@ -584,13 +635,14 @@
     const xMajor = Math.abs(dx) >= Math.abs(dz);
     const nhx = xMajor ? h / 2 : r.ext0x, nhz = xMajor ? r.ext0z : h / 2;
     r.x = cx; r.z = cz; r.hx = nhx; r.hz = nhz;
-    r.y1 = r.y0 + Math.max(0.5, Math.min(0.75, 2 * r.ext));
+    r.y1 = r.y0 + (r.flat ? 0.1 : Math.max(0.5, Math.min(0.75, 2 * r.ext)));      // (flat: people walk over it)
     const c = r.col;
     if (c) { c.y1 = r.y1; colTo(c, cx - nhx, cx + nhx, cz - nhz, cz + nhz); }
     gridMove(r);
     poolWrite(r);
   }
   function untip(r) {
+    if (r.b && r.b.used) { CBZ.looseBody.reset(r.b); if (r.form) reform(r, ""); r.b.x = r.ux = r.homeX; r.b.z = r.uz = r.homeZ; r.fy = r.homeY; r.y0 = r.fy; if (r.col) { r.col.yaw = null; r.col.y0 = r.y0; } r.tipS = 2; CBZ.looseBody.moved(r.b, 0, 0); }
     if (!r.tipS) return;
     r.tipS = 0; r.tipA = 0; r.tipT = 0;
     r.x = r.ux; r.z = r.uz; r.hx = r.ext0x; r.hz = r.ext0z; r.y1 = r.y0 + r.h0;
@@ -703,9 +755,11 @@
       const m = rec.parts[i];
       m.position.x += dx; m.position.z += dz;
     }
+    if (rec.b) CBZ.looseBody.moved(rec.b, dx, dz);
     if (rec.pool) poolWrite(rec);
     gridMove(rec);
     const c = rec.col;
+    if (c && c.yaw && c.cx != null) { c.cx += dx; c.cz += dz; }
     if (c) colTo(c, c.minX + dx, c.maxX + dx, c.minZ + dz, c.maxZ + dz);
     // THE GROUND GOES WITH IT TOO. Without this the stool you just pushed under
     // the vent is solid where it stands and standable where it used to be.
@@ -770,7 +824,7 @@
     let pushing = null, pushNx = 0, pushNz = 0;
 
     for (let i = 0; i < cand.length; i++) {
-      const r = cand[i];
+      const r = cand[i]; if (r.b && r.b.awake) continue;
       // ---- 0. a fall in progress: accelerate over, then lie there ----------
       if (r.tipS === 1) {
         r.tipT += dt;
@@ -779,7 +833,7 @@
         if (k >= 1) landTip(r); else poolWrite(r);
       }
       // ---- 0b. a car: flung along its travel, over if it can go over ------
-      if (r._near && cars.length && r.tipS !== 1) carHit(r, cars);
+      if (r._near && cars.length && r.tipS !== 1 && !r.b) carHit(r, cars);
 
       // ---- 1. contact ---------------------------------------------------
       if (r._near) {
@@ -874,7 +928,7 @@
         POOL_AT.copy(S.center);
         if (pr) { if (!Pl.placed) { pr.updateWorldMatrix(true, false); Pl.placed = true; } POOL_AT.applyMatrix4(pr.matrixWorld); }
         const wx = POOL_AT.x, wy = POOL_AT.y, wz = POOL_AT.z;
-        const lim = poolCut + (S.radius || 0);
+        const lim = Math.max(poolCut, Pl.far ? window.CBZ.isMobileDevice ? 80 : Pl.far : 0) + (S.radius || 0);
         const dx = wx - camP.x, dy = wy - camP.y, dz = wz - camP.z;
         Pl.mesh.visible = (dx * dx + dy * dy + dz * dz) <= lim * lim;
       }
@@ -1007,7 +1061,7 @@
     for (let i = 0; i < props.length; i++) {
       const r = props[i];
       r.vx = 0; r.vz = 0;
-      if (r.tipS) untip(r);
+      if (r.tipS || r.b && r.b.used) untip(r);
       const dx = r.homeX - r.ux, dz = r.homeZ - r.uz;
       if (dx || dz) translate(r, dx, dz);
       r.moved = 0;
@@ -1040,7 +1094,7 @@
           || Math.abs((r.plat.minZ + r.plat.maxZ) / 2 - r.z) > 0.01) standLost++;
       }
       const d = Math.hypot(r.x - r.homeX, r.z - r.homeZ);
-      if (d > r.leash + 0.05) escaped++;
+      if (d > r.leash + 0.05 && !(r.b && r.b.used)) escaped++;
       if (r.room && (r.x < r.room.x0 - 0.05 || r.x > r.room.x1 + 0.05
         || r.z < r.room.z0 - 0.05 || r.z > r.room.z1 + 0.05)) escaped++;
       for (let k = 0; r.parts && k < r.parts.length; k++)
@@ -1125,7 +1179,7 @@
   CBZ.pushables = {
     add: add,
     piece: piece,
-    tip: tip,
+    tip: tip, lean: lean,
     remove: remove,
     removeOwner: removeOwner,
     props: props,

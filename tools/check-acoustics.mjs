@@ -59,6 +59,22 @@ await render('room',at(8),true);
 await render('bark',C=>C.dogVoice('bark',-6,2,1));
 await render('rifle',C=>C.gunVoice('carbine',25,25,0),false,false,1.5);
 await render('crowd',C=>C.crowdVoiceAt(-15,3,{cheer:1}),false,false,3.6);
+// Run the city emitters without starting their menus or race simulation.
+function cityCue(file,name,x=0,go=false){
+  const source=readFileSync('src/city/'+file+'.js','utf8');
+  const start=source.indexOf('  function '+name+'(');
+  assert(start>=0);
+  const fn=source.slice(start,source.indexOf('\n  }',start)+4);
+  return C=>vm.runInNewContext('('+fn+')(go)',{
+    CBZ:C,go,player:()=>C.player,phoneWorld:()=>({x,y:0,z:0})
+  });
+}
+await render('handset',cityCue('phone','ringTone'),true,false,.85);
+await render('countdown',cityCue('speedway_race','beep'));
+await render('green',cityCue('speedway_race','beep',0,true));
+const desk=await render('desk',cityCue('president_office','ringBurst',-7),true,false,1.3);
+const muffled=await render('desk-wall',cityCue('president_office','ringBurst',-7),true,true,1.3);
+assert(desk.power[0]>desk.power[1]*2 && muffled.power[0]<desk.power[0]*.4);
 if(process.argv[2])execFileSync('ffmpeg',['-loglevel','error','-y','-f','f32le','-ar',String(rate),'-ac','2','-i','-',process.argv[2]],{input:Buffer.concat(clips)});
 
 // Exercise each cue separately so an inaudible layer cannot hide behind another effect.

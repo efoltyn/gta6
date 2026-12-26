@@ -281,7 +281,7 @@ function hookGL(P){ if (!P || P.__ms) return; P.__ms = 1;
   W("texStorage2D", function(a){ var t = bound(this, a[0]); setB(t, "tex", "s", a[3] * a[4] * bpp(a[2], 0) * (a[1] > 1 ? 4 / 3 : 1) * (a[0] === 34067 ? 6 : 1)); });
   W("texStorage3D", function(a){ var t = bound(this, a[0]); setB(t, "tex", "s", a[3] * a[4] * a[5] * bpp(a[2], 0) * (a[1] > 1 ? 4 / 3 : 1)); });
   W("compressedTexImage2D", function(a){ var t = bound(this, a[0]); var d = a[6]; markSrc(d); setB(t, "tex", a[0] + ":" + a[1], d ? d.byteLength : 0); });
-  W("generateMipmap", function(a){ var t = bound(this, a[0]); var r = t && OBJ.get(t); if (!r) return; var l0 = 0; for (var k in r.parts) if (/:0$|^s$/.test(k)) l0 += r.parts[k]; setB(t, "tex", "mip", l0 / 3); });
+  W("generateMipmap", function(a){ var t = bound(this, a[0]); var r = t && OBJ.get(t); if (!r || r.parts.s) return; var l0 = 0;      /* (storage made with its levels has them counted) */ for (var k in r.parts) if (/:0$|^s$/.test(k)) l0 += r.parts[k]; setB(t, "tex", "mip", l0 / 3); });
   W("bindRenderbuffer", function(a){ this.__msRB = a[1]; });
   W("renderbufferStorage", function(a){ setB(this.__msRB, "rb", "s", a[2] * a[3] * bpp(a[1], 0)); });
   W("renderbufferStorageMultisample", function(a){ setB(this.__msRB, "rb", "s", a[3] * a[4] * bpp(a[2], 0) * Math.max(1, a[1])); });
@@ -303,6 +303,12 @@ M.glRead = function(){ var o = { buf: M.gl.buf, tex: M.gl.tex, rb: M.gl.rb, nbuf
   M.gls.forEach(function(g){ try { var at = g.getContextAttributes() || {}, px = g.drawingBufferWidth * g.drawingBufferHeight, s = at.antialias ? 4 : 1;
     o.db += px * (4 + (at.depth || at.stencil ? 4 : 0)) * s + (s > 1 ? px * 4 : 0); } catch (_) {} });
   o.total = o.buf + o.tex + o.rb + o.db; return o; };
+
+/* every texture three has on the card, whoever holds it: MB, size, name or maker, the parcel it was born in, pictures since it was last drawn, in the scene or not */
+M.texList = function(){ var C = window.CBZ, R = C.renderer, P = R && R.properties, now = R.info.render.frame, mk = new Map(), out = [], in0 = M.seenTex || new Set(); M.canv.forEach(function(w){ var c = w.deref(); if (c) mk.set(c, w.by); });
+  M.gpuLiveList().forEach(function(t){ if (!t.isTexture) return; var p = P.get(t); if (!p || !p.__webglTexture) return; var d = Object.getOwnPropertyDescriptor(t, "image"), lazy = !!(d && d.get), im = lazy ? null : t.image, w = p.__cbzW || t._cbzLazyW || im && im.width || 0, h = p.__cbzH || t._cbzLazyH || im && im.height || 0;
+    var gl = OBJ.get(p.__webglTexture), b = gl ? gl.total : w * h * 4; out.push([+(b / 1048576).toFixed(2), w + "x" + h, (t.name || "") + (im && mk.get(im) ? " by " + mk.get(im) : "") + (t.isRenderTargetTexture ? " target" : t.isDataTexture ? " data" : lazy ? " self" : ""), t._cbzOwner && t._cbzOwner.name || "", now - (p.__cbzUsed || 0), in0.has(t) ? "scene" : "-"]); });
+  var known = out.reduce(function(s, q){ return s + q[0]; }, 0); return { MB: +(M.gl.tex / 1048576).toFixed(1), known: +known.toFixed(1), n: out.length, list: out.sort(function(a, b){ return b[0] - a[0]; }).slice(0, 220) }; };
 
 /* ---- the build: name the builders (named wrappers show in CPU and heap profiles as ms_B_<name>) ---- */
 M.arm = function(){ var C = window.CBZ; if (!C || M.armed) return; M.armed = 1;
@@ -405,7 +411,7 @@ M.gpuWalk = function(farM){
   var dups = []; dup.forEach(function(q){ if (q.n > 1) dups.push([q.label, q.n, q.bytes, (q.n - 1) * q.bytes, Object.keys(q.owners).join(",")]); });
   dups.sort(function(a, b){ return b[3] - a[3]; }); big.sort(function(a, b){ return b[2] - a[2]; }); texRows.sort(function(a, b){ return b[3] - a[3]; });
   var ri = C.renderer && C.renderer.info;
-  return { owners: own, tot: tot, big: big.slice(0, 40), dups: dups.slice(0, 20), dupBytes: dups.reduce(function(s, d){ return s + d[3]; }, 0), tex: texRows.slice(0, 30), texCount: seenTex.size,
+  M.seenTex = seenTex; return { owners: own, tot: tot, big: big.slice(0, 40), dups: dups.slice(0, 20), dupBytes: dups.reduce(function(s, d){ return s + d[3]; }, 0), tex: texRows.slice(0, 30), texCount: seenTex.size,
     geoCount: geoInfo.size, rts: rts, gl: M.glRead(), info: ri ? { geometries: ri.memory.geometries, textures: ri.memory.textures, programs: ri.programs ? ri.programs.length : 0 } : null,
     player: P ? { x: +P.x.toFixed(1), z: +P.z.toFixed(1) } : null, roots: M.nRoots }; };
 
@@ -862,6 +868,8 @@ async function main() {
   /* B. GPU walk */
   log("gpu walk");
   R.gpu = await ev(`__ms.gpuWalk(${FAR})`, 300000);
+  R.textures = await ev(`__ms.texList()`, 60000);
+  log(`textures on the card ${R.textures.MB} MB, of them known by name ${R.textures.known} in ${R.textures.n} (MB, size, who, parcel, pictures since drawn, in the scene):\n` + R.textures.list.slice(0, 60).map((q) => `  ${lpad(q[0], 6)} ${q.slice(1).join("  ")}`).join("\n"));
   R.canvases = await ev(`__ms.canvList()`, 60000);
   log("canvases alive (MB, how many, size and who made them):\n" + (R.canvases || []).slice(0, 24).map((q) => `  ${lpad(q[0], 6)} ${lpad(q[1], 4)}  ${q[2]}`).join("\n"));
   /* A. heap snapshot */

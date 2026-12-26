@@ -544,6 +544,17 @@
       }
     }
     if (!T && opts.faceYaw != null) { S.turn = 1; S.faceYaw = opts.faceYaw; }
+    /* A KICK AT A THING, not at a man (opts.at: the spot on a door; opts.standAt: the
+       place on the floor he kicks it from): he steps there, plants, and the sole goes to the spot. */
+    if (!T && opts.at && kick && ch && Ba.pos) {
+      ch.kickAim = opts.at;
+      const q = opts.standAt, lx = q ? q.x - Ba.pos.x : 0, lz = q ? q.z - Ba.pos.z : 0, D = Math.min(0.8, Math.hypot(lx, lz));
+      if (D > 0.05) {
+        const l = Math.hypot(lx, lz), stepT = 0.22 + 0.3 * D, fs = MP.startStep(ch, 0, D / scaleOf(ch), stepT, MP.leadSide(ch) === "l" ? "L" : "R");
+        S.lunge.D = D; S.lunge.dx = lx / l; S.lunge.dz = lz / l; S.lunge.last = 0;
+        fs.world = true; fs.wx = lx / l * D / scaleOf(ch); fs.wz = lz / l * D / scaleOf(ch); ch.kickT = S.dur + stepT * 0.8;
+      }
+    }
     live.push(S);
     return S;
   };

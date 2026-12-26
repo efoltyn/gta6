@@ -343,6 +343,8 @@
   // (non-zero-scaled). After CBZ.batchHideGroup(group) this must be 0 — the exact
   // demolition-safety invariant (tools/perf-ab/demo-inst-safety.mjs), immune to
   // the footprint-box inflation that a geometric check suffers.
+  // a building's own instances [{ im, idx, mat4, _hidden }] (city/collapse.js: a struck building draws them, and lets each go with its piece)
+  CBZ.localInstOf = function (top) { return topGroupInstances.get(top) || null; };
   CBZ.localInstGroupLive = function (top) {
     const arr = topGroupInstances.get(top);
     if (!arr) return { mapped: 0, live: 0 };

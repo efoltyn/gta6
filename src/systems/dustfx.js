@@ -103,7 +103,7 @@
       "}",
     ].join("\n"),
   });
-  mat._shared = true;
+  mat._shared = true; if (CBZ.smokeAir) CBZ.smokeAir.own(mat);
 
   const cloud = new THREE.Points(geo, mat);
   cloud.frustumCulled = false;   // motes scatter across the whole street network; not worth reculling

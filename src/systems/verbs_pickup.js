@@ -1497,6 +1497,18 @@
       if (ch.group && !C.fp) ch.group.rotation.y = C.yaw0 + angDiff(C.yaw0, C.yawT) * u;
     }
     if (C.w <= 0.001) { C.res = null; return; }
+    /* HE LOOKS AT IT FIRST, then where he is going: the eyes are on the handle as the hand
+       goes out and off it again before the door has moved. And his weight is behind
+       the hand (spec.lean, rad): a door is opened with the shoulder over the arm. */
+    if (!C.fp && ch.group && ch.body && (C.spec.look || C.spec.lean)) {
+      if (C.spec.lean) { ch.body.rotation.x = lerp(ch.body.rotation.x, Math.max(ch.body.rotation.x, C.spec.lean), C.w); if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch); }
+      const lk = C.spec.look && ch.neck ? smooth(Math.min(1, C.t / 0.16)) * (1 - smooth((C.t - 0.42) / 0.3)) : 0;
+      if (lk > 0) {
+        const y0 = ch.group.rotation.y, dx = C.point.x - ch.group.position.x, dz = C.point.z - ch.group.position.z, f = dx * Math.sin(y0) + dz * Math.cos(y0), l = dx * Math.cos(y0) - dz * Math.sin(y0);
+        ch.neck.rotation.y = lerp(ch.neck.rotation.y, Math.max(-0.8, Math.min(0.8, Math.atan2(l, Math.max(0.05, f)))) * 0.8, lk);
+        ch.neck.rotation.x = lerp(ch.neck.rotation.x, 0.38, lk);
+      }
+    }
     if (ch.group) ch.group.updateMatrixWorld(true);
     let share = CA.plantShare(ch, C.point, C.arm, C.bk, C.fg, C.pose);
     // a point below the reach of a standing arm: deliberate one-shot reaches

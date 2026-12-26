@@ -156,11 +156,11 @@
       for(let i=0;i<m.count&&n<most;i++){
         const j=i*16,x=e[j+12],z=e[j+14],dx=x-o.x,dz=z-o.z;if(dx*dx+dz*dz>r*r)continue;const y=e[j+13],h=Math.hypot(e[j+4],e[j+5],e[j+6]);if(o.low>y+h*.9||o.top!=null&&o.top<y)continue;
         const key=spot(x,z);let D=DOWN.get(key);if(D)continue;if(DOWN.size>600)DOWN.delete(DOWN.keys().next().value);
-        const l=Math.hypot(o.dx,o.dz)||1,g=F.height?(F.height(x+o.dx/l*h*.7,z+o.dz/l*h*.7)-F.height(x,z))/(h*.7):0;
+        const oX=o.radial?dx||.01:o.dx,oZ=o.radial?dz:o.dz,l=Math.hypot(oX,oZ)||1,g=F.height?(F.height(x+oX/l*h*.7,z+oZ/l*h*.7)-F.height(x,z))/(h*.7):0;      // (radial: a blast, away from it)
         // (over the way the thing went, down to the slope that is there; its limbs keep it a hand off the ground)
-        DOWN.set(key,D={ax:o.dz/l,az:-o.dx/l,a:0,end:Math.max(.9,Math.min(1.95,Math.PI/2-.09-Math.atan(g)))});FALLS.push({x,z,h,D,w:.35+Math.min(1.6,(o.v||10)*.02),near:far?null:[m,i,m.matrixWorld&&new THREE.Matrix4().fromArray(e,j)],far:null,looked:false});n++;
+        DOWN.set(key,D={ax:oZ/l,az:-oX/l,a:0,end:Math.max(.9,Math.min(1.95,Math.PI/2-.09-Math.atan(g)))});FALLS.push({x,z,h,D,w:.35+Math.min(1.6,(o.v||10)*.02),near:far?null:[m,i,m.matrixWorld&&new THREE.Matrix4().fromArray(e,j)],far:null,looked:false});n++;
         if(C.colliders&&C.queryCollidersNear)for(const c of C.queryCollidersNear(x,z,.5,[]))if(c.noCam&&Math.abs((c.minX+c.maxX)/2-x)<.05&&Math.abs((c.minZ+c.maxZ)/2-z)<.05&&C.colliderRemove)C.colliderRemove(c);
-        if(C.debris&&C.debris.chips)try{C.debris.chips(x,y+Math.min(3,h*.2),z,{kind:"wood",color:0x6b5136,count:7,power:1,dir:{x:o.dx/l,y:.5,z:o.dz/l},spread:.9,dust:false});}catch(e){}
+        if(C.debris&&C.debris.chips)try{C.debris.chips(x,y+Math.min(3,h*.2),z,{kind:"wood",color:0x6b5136,count:7,power:1,dir:{x:oX/l,y:.5,z:oZ/l},spread:.9,dust:false});}catch(e){}
         if(C.sfxAt)try{C.sfxAt("crash",x,z,{volume:.5,pitch:.6});}catch(e){}
       }
     }

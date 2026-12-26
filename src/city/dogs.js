@@ -344,7 +344,7 @@
   function order(d, kind, t) {
     if (!d || d.dead || !d.tamed) return false;
     const P = CBZ.player && CBZ.player.pos;
-    d.sitCmd = false;
+    d.sitCmd = false; if (d._af && kind !== "attack" && kind !== "sic" && CBZ.animalFight) { CBZ.animalFight.release(d); d.state = "wander"; }
     switch (kind) {
       case "attack": case "sic": case "go after":
         if (!t || t.dead || t === d || t === PA() || t === CBZ.player) return false;
@@ -515,6 +515,7 @@
     const dmg = Math.max(1, Math.round((w && w.damage || 20) * (hit && hit.head ? (w && w.headMult || 2) : 1) * fall));
     d.hp -= dmg;
     if (hit && hit.point && CBZ.gore && CBZ.gore.spray) { try { CBZ.gore.spray(hit.point, 0.8, hit.dir || null); } catch (e) {} }
+    if (d._af && CBZ.animalFight && !(w && w.by && w.by.animal)) CBZ.animalFight.release(d);
     const byPlayer = playerDid(w), car = !!(w && w.cause === "hit by a car");
     const by = byPlayer ? (PA() || CBZ.player) : w.by;
     if (byPlayer) d.hurtByYou = true;
@@ -540,7 +541,8 @@
       }
     } else if (by && !by.dead) {
       // somebody else hurt it: it fights him, or runs if it is badly hurt
-      if (car || !posOf(by) || d.hp < d.maxHp * 0.35) { d.fleeT = 5; d.fleeFrom = by; }
+      if (by.animal && CBZ.animalFight && CBZ.animalFight.hurt(d, by, dmg)) { /* (it answers there) */ }
+      else if (car || !posOf(by) || d.hp < d.maxHp * 0.35) { d.fleeT = 5; d.fleeFrom = by; }
       else { d._hurtBy = by; d._hurtT = 6; }
     }
     return { head: !!(hit && hit.head), down: false, dmg: dmg };
@@ -621,12 +623,17 @@
   function fightStep(d, t, why, dt) {
     const tp = posOf(t);
     if (!tp || t.dead || isDown(t)) { d._fight = null; return false; }
+    if (t.animal) { d._fight = null; d._hurtBy = null; return !!(CBZ.animalFight && CBZ.animalFight.engage(d, t, "protect") && CBZ.animalFight.step(d, dt)); }
     d._fight = { t: t, why: why };
     d.companionBusy = true;
     d.mood.aggr = 1; d.mood.alert = 1;
     d.look = tp;
     const dist = hyp(tp.x, tp.z, d.pos.x, d.pos.z);
     const reach = 0.85 + 0.35 * d.dims.K + (t.kind === "dog" ? 0.25 : 0.3);
+    // Show the teeth on approach. A successful grip already owns the
+    // mouth at impact, so it should not start a second open-close cycle.
+    if (dist > reach && dist < reach + 1.25 * d.dims.K && d.biteCD <= .12)
+      d._jawWind = Math.max(.2, 1 - (dist-reach)/(1.25*d.dims.K));
     if (dist > reach || (d._closeBite && dist > 0.7 * d.dims.K)) {
       d._impactSpeed = d.speed;
       d.heading = Math.atan2(tp.z - d.pos.z, tp.x - d.pos.x);
@@ -1039,6 +1046,8 @@
       d.look = null; d.posture = null;
       // eating: head down at the food, tail going
       if (d.eatT > 0) { d.mood.sniff = 1; d.mood.happy = 0.8; dogMove(d, 0, dt, false); animateDog(d, dt, P); continue; }
+      // another animal: city/animal_fight.js has it
+      if (d._af && CBZ.animalFight) { d.look = null; if (CBZ.animalFight.step(d, dt)) { d.fleeT = 0; d.state = "fight"; animateDog(d, dt, P); continue; } d.state = "wander"; }
       if (d.fleeT > 0) {
         d.fleeT -= dt; flee(d, d.fleeFrom, dt);
         if (d.barkCD <= 0 && d.hp < d.maxHp * 0.5) { sfxDog("whine", d); d.barkCD = 1.5 + rng(); }
@@ -1115,6 +1124,10 @@
     C.mouthTo = (d._grip && d.shakeT > 0 && CBZ.canid) ? CBZ.canid.gripPoint(d._grip, _mt) : null;
     C.hold = C.mouthTo ? 1 : 0;
     d.bark = false; d.bite = false;
+    C.threat = C.lunge = C.gape = C.rearUp = C.lowBite = C.flinch = 0; C.yelp = C.quick = false; C.idle = true;
+    if (d._jawWind && post !== "dead" && !C.hold) C.gape = d._jawWind;
+    d._jawWind = 0;
+    if (d._afp && CBZ.animalFight && post !== "dead") CBZ.animalFight.canid(d, C);
     DM.animate(d.rig, dt, C);
     // the creature seams read the posed jaw, in the group's units
     if (CBZ.canid && d.rig.mouthOk) {

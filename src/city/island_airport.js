@@ -536,7 +536,8 @@
     if (hook) citySpillCabin(hook, x, z, !!opts.byPlayer);
 
     const heavy = rec.flightKind === "airliner";
-    if (CBZ.cityAirstrikeExplosion) {
+    if (opts.collision && up && CBZ.airFire) { /* two that meet: city/airfire.js air() has shown it */ }
+    else if (CBZ.cityAirstrikeExplosion) {
       try { CBZ.cityAirstrikeExplosion(x, z, { power: heavy ? 2.4 : 1.8, radius: heavy ? 12 : 9, byPlayer: !!opts.byPlayer, y }); } catch (e) {}
     } else if (CBZ.cityExplosion) {
       try { CBZ.cityExplosion(x, z, { power: heavy ? 2.1 : 1.6, radius: heavy ? 11 : 8, byPlayer: !!opts.byPlayer, y }); } catch (e) {}
@@ -1347,22 +1348,18 @@
     // (wantOpen keys off cabinState.pending), THEN cabinCompleteBoard steps you
     // into the cabin — the same "walk up → door slides → step in" elevator
     // grammar, without demanding a door-touch the collider forbids.
-    CBZ.interactions.register("milvehicle", {
-      id: "airliner_board", slot: "i", ride: true, prio: 1,
-      canShow: function (v, ctx) {
+    const mayBoard = function (v) {
         if (!v || v.flightKind !== "airliner" || v.taken) return false;
         if (!v.group || !v.group.parent || !v.group.userData || !v.group.userData.cabin) return false;
         if (cabinState.inside || cabinState.pending || v._underway) return false;      // (nobody climbs into one that rolls)
         const P = CBZ.player;
         if (!P || P.dead || P.driving || P._aircraft) return false;
         return true;
-      },
-      label: "Board",
-      onSelect: function (v) {
+      }, goAboard = function (v) {
         if (!v || v.taken || cabinState.inside || cabinState.pending) return;
         cabinState.pending = { rec: v, t: 0.55, dir: "in" };   // door slides, then you step in
-      },
-    });
+      };
+    CBZ.interactions.register("milvehicle", { id: "airliner_board", slot: "i", ride: true, prio: 1, canShow: mayBoard, label: "Board", onSelect: goAboard });
     // ---- INSIDE THE CABIN: a ROOM, not one room-sized button ----------------
     // OWNER: the cabin should be "a thing build that our game NPCs can interact
     // with". It was not, and the reason was scoring, not the people: the old
@@ -1491,8 +1488,16 @@
         return outDoorTarget;
       },
       options: [
+        // before an open door one goes in: that comes first, and to shut it second (the card at the sill said Close and nothing else)
+        { id: "aircraft_door_board", slot: "e", prio: 2, label: "Board",
+          canShow: function (t) { const d = t && CBZ.cityAircraftDoor(t.rec); return !!(d && d.open && mayBoard(t.rec)); },
+          onSelect: function (t) { goAboard(t.rec); } },
+        { id: "aircraft_door_shut", slot: "q", label: "Close",
+          canShow: function (t) { const d = t && CBZ.cityAircraftDoor(t.rec); return !!(d && d.open && mayBoard(t.rec)); },
+          onSelect: function (t) { CBZ.cityAircraftDoorSet(t.rec, false); } },
         {
           id: "aircraft_door_toggle", slot: "e",
+          canShow: function (t) { const d = t && CBZ.cityAircraftDoor(t.rec); return !(d && d.open && mayBoard(t.rec)); },
           label: function (t) {
             const d = t && CBZ.cityAircraftDoor(t.rec);
             return (d && d.open) ? "Close" : "Open";

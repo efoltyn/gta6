@@ -153,7 +153,7 @@
     saetta: "falcone", lido: "falcone", obelisk: "albion", massiv: "adler",
     muscle: "bison", lowrider: "bison", suv: "bison", van: "bison", pickup: "bison",
     hatch: "kotori",
-    interceptor: "bison", pursuit: "bison", ambulance: "bison",
+    interceptor: "bison", pursuit: "bison", ambulance: "bison", towtruck: "bison",
   };
 
   // ---- legacy bumper masses: ONLY for a body that does not carry its own
@@ -831,7 +831,7 @@
     suv: "suv", pickup: "truck", van: "van", semi: "semi", cybertruck: "cyber",
     porsche: "sports", ferrari: "super", enzo: "super", aventador: "super", veyron: "super",
     muscle: "muscle", lowrider: "classic",
-    interceptor: "suv", pursuit: "muscle", ambulance: "van",
+    interceptor: "suv", pursuit: "muscle", ambulance: "van", towtruck: "van",
   };
   function klass(ctx) { return CLASS[ctx.style] || (ctx.sport ? "super" : "sedan"); }
   const TALL = { suv: 1, truck: 1, van: 1, semi: 1, cyber: 1 };
@@ -1258,6 +1258,28 @@
     s.userData.noSeal = true;
     root.add(s);
     if (!ctx.loft) add(root, ctx.w + 0.03, 0.1, ctx.len * 0.46, 0, ctx.bodyY + ctx.baseH * 0.5, -ctx.len * 0.03, darkTrim());
+    cabLamps(root, ctx, z);
+  }
+  /* THE LAMP THAT SAYS WHETHER IT IS FREE: the word on the sign's two faces, lit or dark (CBZ.cabLamp.on / .off, two materials
+     for every cab there is; city/taxi.js hangs the one or the other on it), and a small amber lamp on each flank, which only
+     city/taxi.js switches on: a cab says that it pulls in, and where it turns. */
+  let cabKit = null;
+  function cabLamps(root, ctx, z) {
+    if (typeof document === "undefined") return;
+    if (!cabKit) {
+      const cv = document.createElement("canvas"); cv.width = 128; cv.height = 36; const x = cv.getContext("2d");
+      x.fillStyle = "#fff2b8"; x.fillRect(0, 0, 128, 36); x.fillStyle = "#15130c"; x.font = "700 29px Arial, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("TAXI", 64, 19);
+      const tx = new THREE.CanvasTexture(cv); if (THREE.SRGBColorSpace) tx.colorSpace = THREE.SRGBColorSpace;
+      // (the two sloping faces of the sign, a hair proud of it; the word stands upright on both)
+      const p = [], n = [], u = [], hw = 0.285, y0 = 0.022, y1 = 0.15, d0 = 0.146, d1 = 0.0745;
+      for (const s of [1, -1]) { const q = [[-hw * s, y0, d0 * s, 0, 0], [hw * s, y0, d0 * s, 1, 0], [hw * s, y1, d1 * s, 1, 1], [-hw * s, y1, d1 * s, 0, 1]]; for (const i of [0, 1, 2, 0, 2, 3]) { p.push(q[i][0], q[i][1], q[i][2]); u.push(q[i][3], q[i][4]); n.push(0, 0.49, 0.872 * s); } }
+      const face = new THREE.BufferGeometry(); face.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); face.setAttribute("normal", new THREE.Float32BufferAttribute(n, 3)); face.setAttribute("uv", new THREE.Float32BufferAttribute(u, 2)); face._shared = true;
+      const eye = new THREE.BoxGeometry(0.03, 0.035, 0.11); eye._shared = true;
+      const on = new THREE.MeshBasicMaterial({ map: tx }), off = new THREE.MeshBasicMaterial({ map: tx, color: 0x57503c }), amber = new THREE.MeshBasicMaterial({ color: 0xffa21f }); on._shared = off._shared = amber._shared = true;
+      cabKit = { face, eye, amber }; CBZ.cabLamp = { on, off };
+    }
+    const m = new THREE.Mesh(cabKit.face, CBZ.cabLamp.on); m.name = "cab_lamp"; m.position.set(0, ctx.roofY + 0.025, z); m.userData.noSeal = m.userData.cabLamp = true; root.add(m);
+    for (const s of [1, -1]) { const g = new THREE.Group(); g.name = s > 0 ? "cab_blink_l" : "cab_blink_r"; g.visible = false; g.userData.cabLamp = true; for (const e of [1, -1]) { const b = new THREE.Mesh(cabKit.eye, cabKit.amber), bz = e > 0 ? ctx.frontZ - 0.34 : ctx.rearZ + 0.34; b.position.set(s * ctx.w / 2 * (e > 0 ? 0.95 : 0.985), 0.70, bz); b.userData.noSeal = true; g.add(b); } root.add(g); }
   }
   function addRoofRails(root, ctx) {
     const railM = L("cp-rail", 0x8f979f, { emissive: 0x1a1d22, ei: 0.3 });
@@ -1394,7 +1416,7 @@
       // (carwheels.js styles): the lowrider on laced wire, a work van on
       // steelies, the muscle car on a five-spoke, the German coupe on a mesh
       const own = { lowrider: "wire", van: "steel", muscle: "sport5", porsche: "mesh", aventador: "wye", saetta: "blade", obelisk: "plate", lido: "wire48", massiv: "mono", kanzler: "fine", vista: "cover",
-        interceptor: "steel", pursuit: "steel", ambulance: "steel", firetruck: "sixlug", bearcat: "steel" }[styleOrBrand];
+        interceptor: "steel", pursuit: "steel", ambulance: "steel", towtruck: "steel", firetruck: "sixlug", bearcat: "steel" }[styleOrBrand];
       if (own) return own;
       const b = BRANDS[styleOrBrand] || BRANDS[STYLE_BRAND[styleOrBrand]];
       return (b && b.rim) || "sport5";

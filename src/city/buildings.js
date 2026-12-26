@@ -1624,6 +1624,8 @@
     const hu = hit ? ((hit.x - gp.x) * ux + (hit.z - gp.z) * uz) : 0;
     const hv = hit ? (hit.y - gp.y) : 0;
 
+    // (a pressure wave throws most of a pane out: this frame keeps a corner, the next one nothing. A street of round holes, all alike, it was)
+    const wave = !!(hit && hit.wave), left = wave ? Math.random() : 1, keep = wave ? (left < 0.3 ? 0.08 : left < 0.7 ? 0.4 : 0.85) : 1;
     // 1. FOUR FRAME CORNERS: real broken glass clings most heavily in the 4 frame corners
     const corners = [
       [-W * 0.5, -H * 0.5,  1,  1],
@@ -1635,7 +1637,7 @@
       const c = corners[ci];
       const dHit = Math.hypot(c[0] - hu, c[1] - hv) / Math.max(0.4, Math.hypot(W, H) * 0.5);
       // Corners further from the impact survive larger; almost always 3-4 corners retain glass
-      if (Math.random() > (0.68 + Math.min(0.28, dHit * 0.25))) continue;
+      if (Math.random() > (0.68 + Math.min(0.28, dHit * 0.25)) * keep) continue;
       const cw = Math.min(W * 0.42, Math.max(0.08, minD * (0.16 + Math.random() * 0.24) * (0.72 + dHit * 0.45)));
       const ch = Math.min(H * 0.42, Math.max(0.08, minD * (0.16 + Math.random() * 0.24) * (0.72 + dHit * 0.45)));
       _tX.set(ux * c[2], 0, uz * c[2]).multiplyScalar(cw);
@@ -1658,7 +1660,7 @@
       const pad = Math.min(span * 0.22, 0.18);
       const usable = Math.max(0.05, span - pad * 2);
       for (let i = 0; i < n; i++) {
-        if (Math.random() < 0.16) continue;
+        if (Math.random() < 0.16 || keep < 1 && Math.random() > keep) continue;
         const t = pad + ((i + 0.18 + Math.random() * 0.64) / n) * usable;
         const pu = e[0] + e[2] * t, py = e[1] + e[3] * t;
         const useStrip = Math.random() < 0.42;
@@ -1695,6 +1697,9 @@
     if (gp.win && gp.win.room && CBZ.cityInteriorMend) CBZ.cityInteriorMend(gp.win);
   }
   CBZ.cityPaneHoleDrop = dropHole;
+  // (city/collapse.js: a struck building shows its real rooms, so the room painted behind the hole goes; what clings in the frame stays)
+  CBZ.cityPaneRoomDrop = function (gp) { const t = gp.teethIds, n = gp.teeth; gp.teethIds = null; dropHole(gp); gp.teethIds = t; gp.teeth = n; };
+  CBZ.cityPaneTeeth = function (gp, hit) { if (gp.teethIds || gp.noTeeth || Math.min(gp.hw, gp.hd) > 0.14) return; try { addTeeth(gp, hit || null); } catch (e) {} };
   // the opening a pane's break leaves: teeth in the frame, a room behind it
   function openHole(gp, hit) {
     // Vertical flat framed panes — INCLUDING external panes like bank teller
@@ -1704,7 +1709,7 @@
     const flatPane = Math.min(gp.hw, gp.hd) <= 0.14;
     // (they are wedged in the frame a step after a single shot, behind the falling pieces)
     if (flatPane && !gp.noTeeth) {
-      const h = hit ? { x: hit.x, y: hit.y, z: hit.z } : null;
+      const h = hit ? { x: hit.x, y: hit.y, z: hit.z, wave: hit.wave || hit.mass } : null;
       if (CBZ.debris && CBZ.debris.later && !(hit && (hit.mass || hit.wave))) CBZ.debris.later(function () { if (gp.shattered && !gp.teethIds) addTeeth(gp, h); });
       else { try { addTeeth(gp, h); } catch (e) {} }
     }
@@ -1743,12 +1748,13 @@
     }
     if (CBZ.shopNight) CBZ.shopNight.glass(gp.x, gp.z);     // (a shop that has shut: somebody hears it, or a bell does)
     if (!gp._cutFacade) openHole(gp, hit);                  // corner & edge glass remnants in the frame, room behind
-    else if (CBZ.collapse && CBZ.collapse.paneGone) CBZ.collapse.paneGone(gp);   // (a cut building draws its panes itself)
+    else if (CBZ.collapse && CBZ.collapse.paneGone) { CBZ.cityPaneTeeth(gp, hit); CBZ.collapse.paneGone(gp); }   // (a cut building draws its panes itself)
     if (!CBZ.debris) return;
     // THE PANE ITSELF BREAKS: oriented to the pane's true world yaw/rake (fixes
     // rotated/tilted panes and thin X-axis panes), cut into aligned radial
     // spiderweb shards around the strike, with crystal Fresnel faces, gleaming
     // frosted cut edges, impact-cone kinematics, splinters, and micro-glints.
+    if (hit && hit.bits) { if (hit.power > 0.5 && CBZ.debris.seen && CBZ.debris.seen(gp.x, gp.y, gp.z, 0.05)) CBZ.debris.chips(gp.x, gp.y, gp.z, { kind: "glass", count: CBZ.deviceClass === "phone" ? 2 : 6, power: 0.8, dir: { x: hit.dx, y: 0, z: hit.dz }, spread: 3, dust: false }); return; }
     const horiz = gp.hd <= gp.hw;
     const yc = gp.yc != null ? gp.yc : 1, ys = gp.ys != null ? gp.ys : 0;
     const outN = horiz ? (gp.z >= 0 ? 1 : -1) : (gp.x >= 0 ? 1 : -1);
@@ -1778,6 +1784,18 @@
         : Math.max(13, Math.min(24, Math.round(9 + area * 5.6))));
     const pwr = hit && hit.power != null ? hit.power : 0.95;
     const gritMult = gStyle === "tempered" ? 1.75 : 1.45;
+    /* A SHOP WINDOW A BLAST TAKES is in pieces the size of a plate, not of a door: a dozen cells of three metres by two and
+       a half flew over the street as sheets. Two hand's breadths of it are cut into shards, the rest goes as splinters. */
+    if (massBlast && area > 1.6) {
+      const along = Math.max(w, d), nu = horiz ? 1 : 0, mx = horiz ? yc : ys, mz = horiz ? -ys : yc;
+      for (let k = 0; k < 3; k++) {
+        const su = 0.45 + Math.random() * 0.35, sv = 0.4 + Math.random() * 0.4, u = (Math.random() - 0.5) * (along - su), v = (Math.random() - 0.5) * (h - sv), X = gp.x + mx * u, Y = gp.y + v, Z = gp.z + mz * u;
+        const q = { x: X, y: Y, z: Z }, o = { kind: "glass", glassStyle: gStyle, at: q, dir: { x: dx, y: 0.06, z: dz }, power: pwr, maxPieces: 5, grit: gritMult * 1.3, speed: 2.5, optional: true };
+        if (gp.yaw || gp.rx) { _shatP.set(X, Y, Z); _shatE.set(gp.rx || 0, gp.yaw || 0, 0, "YXZ"); _shatQ.setFromEuler(_shatE); _shatS.set(nu ? su : realT, sv, nu ? realT : su); _shatM.compose(_shatP, _shatQ, _shatS); CBZ.debris.shatter({ geometry: unitBox(), matrixWorld: _shatM, material: mat }, o); }
+        else { const hx = nu ? su / 2 : realT / 2, hz = nu ? realT / 2 : su / 2; CBZ.debris.shatterBox({ minX: X - hx, maxX: X + hx, minY: Y - sv / 2, maxY: Y + sv / 2, minZ: Z - hz, maxZ: Z + hz }, mat, o); }
+      }
+      return;
+    }
     if (gp.yaw || gp.rx) {
       _shatP.set(gp.x, gp.y, gp.z);
       _shatE.set(gp.rx || 0, gp.yaw || 0, 0, "YXZ");
@@ -1847,7 +1865,7 @@
      CBZ.cityGlassBurstWork counts; the drain's time is stage `glass.drain`. */
   if (CBZ.CONFIG.GLASS_BURST_BUDGET == null) CBZ.CONFIG.GLASS_BURST_BUDGET = true;
   if (CBZ.CONFIG.BLAST_GLASS_PACE == null) CBZ.CONFIG.BLAST_GLASS_PACE = true;
-  const BURST_NOW = 8, BURST_BUDGET_MS = CBZ.isMobileDevice ? 2 : 3;
+  const BURST_NOW = 8, BURST_BUDGET_MS = CBZ.isMobileDevice ? 2 : 5;
   const burstQ = [];
   let burstQi = 0;
   const burstWork = { queued: 0, drained: 0, frames: 0, maxFrameMs: 0, maxPending: 0 };
@@ -1879,30 +1897,34 @@
   function byCamD(a, b) { return a.cd - b.cd; }
   CBZ.cityShatter = function (x, z, r, opts) {
     opts = opts || {};
-    const r2 = r * r; let n = 0, near = null, nearD = 1e9;
+    const r2 = r * r; let n = 0, near = null;
     // an explosion's panes all wait for the next frames (see the note above)
     const paced = !!opts.blast && CBZ.CONFIG.BLAST_GLASS_PACE !== false && !!CBZ.game && CBZ.game.mode === "city" && CBZ.game.state === "playing";
-    const cam = paced && CBZ.camera ? CBZ.camera.position : null;
+    const cam = CBZ.camera ? CBZ.camera.position : null, wave = !!opts.blast;
+    /* THE NEAREST ONES, WHICHEVER FLOOR. It took the first fifty of the city's list inside the circle: at a tower those were
+       forty floors of one corner, and the windows beside the hole stood there whole. (opts.y: how high it went off. Toward the
+       rim of its reach a pane holds here and there.) */
     for (let i = 0; i < cityGlass.length; i++) {
       const gp = cityGlass[i]; if (gp.shattered || gp._burstQ) continue;
-      const dx = gp.x - x, dz = gp.z - z, dd = dx * dx + dz * dz;
-      if (dd <= r2) {
-        { const d = Math.sqrt(dd) || 1, fall = Math.max(0.35, 1.6 - d / Math.max(1, r));
-          const hit = { x: gp.x, y: gp.y, z: gp.z, dx: (gp.x - x) / d, dz: (gp.z - z) / d, power: Math.min(2.2, fall * (opts.power || 1.2)), mass: n >= 4, wave: !!opts.blast };
-          if (paced) {
-            const cx = cam ? gp.x - cam.x : 0, cy = cam ? gp.y - cam.y : 0, cz = cam ? gp.z - cam.z : 0;
-            gp._burstQ = true; _waveHits.push({ gp: gp, hit: hit, cd: cx * cx + cy * cy + cz * cz });
-          } else if (n < BURST_NOW) burstPane(gp, hit);
-          else queueBurst(gp, hit); }
-        if (dd < nearD) { nearD = dd; near = gp; } if (++n > 50) break;
-      }
+      const dx = gp.x - x, dz = gp.z - z; let dd = dx * dx + dz * dz; if (dd > r2) continue;
+      // (from the pane's nearest edge: a shop's glass is four metres wide, and by its middle it came after every window upstairs)
+      if (wave && gp.hw > 0.9) { const d0 = Math.sqrt(dd), near = Math.max(0, d0 - gp.hw * 0.85); dd = near * near; }
+      if (opts.y != null) { const dy = Math.max(0, Math.abs(gp.y - opts.y) - (wave ? gp.hh || 0 : 0)); dd += dy * dy; if (dd > r2) continue; }
+      if (wave && dd > r2 * 0.45 && Math.random() < (Math.sqrt(dd / r2) - 0.67) * 2.2) continue;
+      _waveHits.push({ gp: gp, hit: null, cd: dd });
     }
-    if (_waveHits.length) {
-      // nearest the camera first: those are the ones whose shards get made
-      if (_waveHits.length > 1) _waveHits.sort(byCamD);
-      for (let i = 0; i < _waveHits.length; i++) queueBurst(_waveHits[i].gp, _waveHits[i].hit);
-      _waveHits.length = 0;
+    if (_waveHits.length > 1) _waveHits.sort(byCamD);
+    n = Math.min(_waveHits.length, wave ? (CBZ.deviceClass === "phone" ? 60 : 140) : 51);
+    if (n) near = _waveHits[0].gp;
+    // (its shards are made of those he sees best; the others go as splinters, and their teeth stay)
+    let whole = CBZ.deviceClass === "phone" ? 7 : 18;
+    for (let i = 0; i < n; i++) {
+      const gp = _waveHits[i].gp, d = Math.sqrt(_waveHits[i].cd) || 1, fall = Math.max(0.35, 1.6 - d / Math.max(1, r)), ph = Math.hypot(gp.x - x, gp.z - z) || 1;
+      const seen = cam ? (gp.x - cam.x) * (gp.x - cam.x) + (gp.z - cam.z) * (gp.z - cam.z) < 3600 : true;
+      const hit = { x: gp.x, y: gp.y, z: gp.z, dx: (gp.x - x) / ph, dz: (gp.z - z) / ph, power: Math.min(2.2, fall * (opts.power || 1.2)), mass: i >= 4, wave: wave, bits: wave && !(seen && whole-- > 0) };
+      if (!paced && i < BURST_NOW) burstPane(gp, hit); else queueBurst(gp, hit);
     }
+    _waveHits.length = 0;
     if (n > 0 && opts.directPlayer && near) playPlayerGlass(near);
     // a hard impact (big radius shatter = a car ploughing a storefront) also
     // knocks a couple of concrete chunks off and leaves no scorch — just rubble.
@@ -4812,7 +4834,7 @@
     let tS = performance.now();
     try {
       if (!CBZ.game || CBZ.game.mode === "city") {
-        CBZ.cityShatter(x, z, out.glassR, { power: Math.min(2.2, 0.8 + 0.45 * L.cbrt(W)), blast: true });
+        CBZ.cityShatter(x, z, out.glassR, { power: Math.min(2.2, 0.8 + 0.45 * L.cbrt(W)), blast: true, y: y });
       } else if (CBZ.shatterGlass) CBZ.shatterGlass(x, z, out.glassR);
     } catch (e) {}
     if (st) { st("bld.glass", tS); tS = performance.now(); }
@@ -5142,6 +5164,8 @@
   function playerAtDoor(dr) {
     const player = CBZ.player;
     const P = player && player.pos;
+    // (with a charge in his hands he does not lean on it: it stays shut, or there is nothing to press it on)
+    if (!dr.open && CBZ.heldItem && CBZ.heldItem.current() === "c4") return false;
     // Horizontal-only proximity made every storefront under a flying B-2 open:
     // a person/car may operate a ground door; an aircraft never may, and the
     // player's body must agree with the door's physical floor in Y.
@@ -5179,6 +5203,7 @@
     CBZ.sfx(open ? "door_open" : "door_close", { dist: dist, volume: volume });
   }
   function doorOccupied(dr, includeCars) {
+    if (dr._charge) return false;                           // (a charge sits on it: nobody touches that handle)
     // A HOUSE DOOR YOU HOLD NO KEY TO stays shut for you (city/realestate.js
     // stamps _playerLock on a house's street door: the lockbox key off its
     // FOR SALE sign, the deed, or the lease opens it).
@@ -5317,6 +5342,8 @@
       const wasOpen = dr.open;
       const playerNear = playerAtDoor(dr);
       const near = doorOccupied(dr, true);
+      // you walk at a door you have no key to: it is tried, and it is locked
+      if (playerNear && dr.home && !dr.open && dr.t <= 0 && dr.pivot && dr._playerLock && CBZ.bodyDoors && CBZ.bodyDoors.rattle && Math.hypot(CBZ.player.moveX || 0, CBZ.player.moveZ || 0) > 0.4 && dr._playerLock(dr)) CBZ.bodyDoors.rattle(dr, CBZ.player, null, dr.wx, dr.wz);
       /* A HOUSE'S DOOR STAYS WHERE YOU LEAVE IT (the Natural Disaster island's
          rule: nothing closes a door but a person). Walk into it and it is
          shoved open and stays open; E at it shuts it (city/house_plan.js's
@@ -5327,9 +5354,8 @@
       else if (dr.stay) { /* left open */ }
       else if (dr.hold > 0) { dr.hold -= dt; if (dr.hold <= 0) dr.open = false; }
       if (dr.open !== wasOpen) {
-        if (dr.open) dr.playerSoundCycle = playerNear;
-        playPhysicalDoor(dr, dr.open, playerNear || !!dr.playerSoundCycle);
-        if (!dr.open) dr.playerSoundCycle = false;
+        // (it is heard to open when it comes off its frame, and to shut when it is in it again: below)
+        if (dr.open) { dr.playerSoundCycle = playerNear; playPhysicalDoor(dr, true, playerNear); }
       }
 
       // ease the swing toward target (open=1 / closed=0)
@@ -5358,12 +5384,17 @@
           const lim = sg > 0 && CBZ.bodyDoors ? CBZ.bodyDoors[dr._pull ? "pull" : "push"](dr, dr._who, s, dr._plf, dr.maxAng, dt) : null;
           if (lim == null) dr._who = null; else target = Math.max(dr.t, lim);
         }
-        const rate = (dr._who ? 9.5 : 0) + 6.5 + (dr.open && playerNear ? (CBZ.player.speed || 0) * 2.2 : 0);
-        dr.t += (target - dr.t) * Math.min(1, dt * rate);
-        if (Math.abs(dr.t - target) < 0.01) dr.t = target;
+        const BD = CBZ.bodyDoors;
+        if (dr.sliding && BD && BD.slide) BD.slide(dr, target, dt);
+        else if (BD && BD.swing) BD.swing(dr, target, dt, !!dr._who, dr.open && playerNear ? 1.2 + (CBZ.player.speed || 0) * 0.9 : 0);
+        else dr.t += (target - dr.t) * Math.min(1, dt * 6.5);
+        if (Math.abs(dr.t - target) < 0.01 && !(target === 1 && Math.abs(dr.tv || 0) > 0.12)) dr.t = target;
+        if (!dr.open && dr.t <= 0) { playPhysicalDoor(dr, false, !!dr.playerSoundCycle); dr.playerSoundCycle = false; }
         dr.pivot.rotation.y = dr.t * dr.maxAng * sg;
         if (dr.pivot2) dr.pivot2.rotation.y = dr.t * dr.maxAng2 * sg;
       }
+
+      if (dr.shakeT > 0 && dr.pivot && CBZ.bodyDoors) dr.pivot.rotation.y = dr.t * dr.maxAng * (dr.swingSign || 1) + CBZ.bodyDoors.shake(dr, dt);      // (a boot to it: it rattles in its frame)
 
       // Collider sync is evaluated EVERY frame (not only mid-swing) so the
       // doorway is reliably passable while open and reliably solid once shut.
@@ -5408,6 +5439,7 @@
     for (const dr of cityDoors) {
       dr.open = false; dr.hold = 0; dr.t = 0; dr.playerSoundCycle = false; dr.pivot.rotation.y = 0; dr.stay = false; dr.noAuto = false; dr.swingSign = 1;
       if (dr.pivot2) dr.pivot2.rotation.y = 0;
+      if (dr.blown) { dr.blown = dr.demolished = false; dr.pivot.visible = true; if (dr.pivot2) dr.pivot2.visible = true; for (const l of [dr.leaf, dr.leaf2]) if (l && CBZ.losAdd) CBZ.losAdd(l); }      // (a charge took it: hung again)
       if (dr.demolished) continue;                 // demolition owns this door's collider until rebuilt
       if (!dr.colIn) { if (CBZ.colliders.indexOf(dr.col) === -1) CBZ.colliders.push(dr.col); dr.colIn = true; }
     }
@@ -6549,6 +6581,8 @@
           if (ramp) p.ramp = ramp;
           CBZ.platforms.push(p); plats.push(p);
         },
+        // a piece of a shape of its own, whole in one geometry (city/buildings_civic.js: a drum, a dome, a gable)
+        part: function (geo, col, lx, ly, lz) { return addMesh(geo, col, lx, ly, lz); },
         ball: function (lx, ly, lz, r, col) { addMesh(new THREE.SphereGeometry(r, 10, 7), col, lx, ly, lz); },
         // a flagpole and the nation's flag (city/flags.js), building-local
         flag: function (lx, ly, lz, h, o) {
@@ -6622,13 +6656,13 @@
         // ---- the ONLY textured (canvas `map`) meshes a building emits, and
         // only on civic anchors: core/batch.js spares anything with a map, so
         // this is 2 extra draw calls on ~4-6 buildings city-wide. Deliberate.
-        plaque: function (f, cy, pw, ph, text, stoneHex) {
+        plaque: function (f, cy, pw, ph, text, stoneHex, out) {      // (out: how far off the wall what it is cut into stands)
           if (!CBZ.civicPlaqueTex || pw < 1.2) return;
           const halfN = (f.horiz ? d : w) / 2;
           const m = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph),
             new THREE.MeshBasicMaterial({ map: CBZ.civicPlaqueTex(text, stoneHex) }));
-          if (f.horiz) { m.position.set(0, cy, f.out * (halfN + 0.38)); m.rotation.y = f.out > 0 ? 0 : Math.PI; }
-          else { m.position.set(f.out * (halfN + 0.38), cy, 0); m.rotation.y = f.out > 0 ? Math.PI / 2 : -Math.PI / 2; }
+          if (f.horiz) { m.position.set(0, cy, f.out * (halfN + (out != null ? out + 0.012 : 0.38))); m.rotation.y = f.out > 0 ? 0 : Math.PI; }
+          else { m.position.set(f.out * (halfN + (out != null ? out + 0.012 : 0.38)), cy, 0); m.rotation.y = f.out > 0 ? Math.PI / 2 : -Math.PI / 2; }
           m.renderOrder = 2; bgroup.add(m);
         },
         // a painted panel on a wall: centre (t along the face, y), n off it, a
@@ -6641,19 +6675,19 @@
           else { m.position.set(o, y, t); m.rotation.y = f.out > 0 ? Math.PI / 2 : -Math.PI / 2; }
           m.receiveShadow = true; m.name = "wall-ad"; bgroup.add(m);
         },
-        seal: function (f, cy, r, kind) {
+        seal: function (f, cy, r, kind, out) {
           if (!CBZ.civicSealTex || r < 0.4) return;
           const halfN = (f.horiz ? d : w) / 2;
           const m = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2),
             new THREE.MeshBasicMaterial({ map: CBZ.civicSealTex(kind), transparent: true }));
-          if (f.horiz) { m.position.set(0, cy, f.out * (halfN + 0.62)); m.rotation.y = f.out > 0 ? 0 : Math.PI; }
-          else { m.position.set(f.out * (halfN + 0.62), cy, 0); m.rotation.y = f.out > 0 ? Math.PI / 2 : -Math.PI / 2; }
+          if (f.horiz) { m.position.set(0, cy, f.out * (halfN + (out != null ? out + 0.2 : 0.62))); m.rotation.y = f.out > 0 ? 0 : Math.PI; }
+          else { m.position.set(f.out * (halfN + (out != null ? out + 0.2 : 0.62)), cy, 0); m.rotation.y = f.out > 0 ? Math.PI / 2 : -Math.PI / 2; }
           m.renderOrder = 3; bgroup.add(m);
           // the stone boss it is set in, from the wall out to its face: the
           // seal was a sheet of paper hung 34 to 62 cm off the wall
-          const boss = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.06, r * 1.14, 0.63, 28), CBZ.cmat ? CBZ.cmat(TRIM) : new THREE.MeshLambertMaterial({ color: TRIM }));
-          if (f.horiz) { boss.position.set(0, cy, f.out * (halfN + 0.295)); boss.rotation.x = f.out * Math.PI / 2; }
-          else { boss.position.set(f.out * (halfN + 0.295), cy, 0); boss.rotation.z = -f.out * Math.PI / 2; }
+          const boss = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.06, r * 1.14, out != null ? 0.28 : 0.63, 28), CBZ.cmat ? CBZ.cmat(TRIM) : new THREE.MeshLambertMaterial({ color: TRIM }));
+          if (f.horiz) { boss.position.set(0, cy, f.out * (halfN + (out != null ? out + 0.05 : 0.295))); boss.rotation.x = f.out * Math.PI / 2; }
+          else { boss.position.set(f.out * (halfN + (out != null ? out + 0.05 : 0.295)), cy, 0); boss.rotation.z = -f.out * Math.PI / 2; }
           boss.castShadow = false; boss.receiveShadow = true; bgroup.add(boss);
         },
       };
@@ -6789,7 +6823,7 @@
       const RM = 1.6, crownInField = crownBoxes.some(function (q) {
         return q[1] > -w / 2 + RM && q[0] < w / 2 - RM && q[5] > -d / 2 + RM && q[4] < d / 2 - RM && q[3] > rTop + pp + 0.4;
       });
-      roofCrowned = !!((civicF && civicSpec && civicSpec.crown !== "none") || (dressed && dressed.crownsRoof && crownInField));
+      roofCrowned = !!((civicF && civicSpec && civicSpec.crown !== "none" && civicSpec.crown !== "flat") || (dressed && dressed.crownsRoof && crownInField));
       /* THE CROWN IS SOLID. Every piece a grammar stood on the roof was
          merged trim with no collider: a body on the roof walked straight into
          the plant storeys, the setback stages, the bulkheads and the masts,
@@ -9786,8 +9820,7 @@
     }
 
     // a POTTED PLANT in a corner + a floor LAMP (emissive shade) by the couch
-    decor(W / 2 - 1.2, 0.25, -D / 2 + 1.2, 0.5, 0.5, 0.5, 0x6b4a2a, 0.8);
-    decor(W / 2 - 1.2, 0.9, -D / 2 + 1.2, 0.6, 0.7, 0.6, 0x3f9a4f, 0.8);
+    kitH("planter", W / 2 - 1.2, -D / 2 + 1.2, 0, { kind: "tree", s: 1 }, 0.8);        // (it was a green cube on a brown one)
     decor(W / 2 - 2.6, 0.7, -D / 2 + 1.4, 0.12, 1.4, 0.12, 0x2a2f37, 0.7);           // lamp pole
     glowAt(W / 2 - 2.6, 1.5, -D / 2 + 1.4, 0.45, 0.35, 0.45, 0xffe6b0, 0.7, 0.7);    // lamp shade
 
@@ -9800,7 +9833,7 @@
         for (let i = -1; i <= 1; i++) for (const s of [-1, 1]) if (decor(0 + s * 0.95, 0.45, cz - 0.4 + i * 0.9, 0.45, 0.9, 0.45, 0x49505b, 1.1))  // chairs
           seatH(s * 0.95, cz - 0.4 + i * 0.9, Math.atan2(-s * 0.95, -i * 0.9), "chair");   // face the table
       }
-      decor(-W / 2 + 2.0, 0.4, D / 2 - 2.2, 0.8, 0.8, 0.8, 0x3f9a4f, 0.9);            // second planter
+      kitH("planter", -W / 2 + 2.0, D / 2 - 2.2, 0, { kind: "tree", s: 1.1 }, 0.9);            // second planter
       glowAt(-W / 2 + 0.22, 2.0, 0, 0.05, 1.2, 2.0, 0xc792ea, 0.18, 0.4);            // side-wall art column
     }
 

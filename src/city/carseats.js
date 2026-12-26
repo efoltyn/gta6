@@ -80,7 +80,7 @@
     // the emergency fleet (city/emergencykit.js): a cruiser seats five, an
     // E-450 cutaway cab and the armoured truck's cockpit two, a custom pumper
     // cab two up front and a crew of three behind
-    interceptor: "sedan5", pursuit: "sedan5", ambulance: "cab2", firetruck: "van6", bearcat: "cab2",
+    interceptor: "sedan5", pursuit: "sedan5", ambulance: "cab2", towtruck: "cab2", firetruck: "van6", bearcat: "cab2",
   };
   const SEAT_IDS = [
     { L: "driver", R: "shotgun", C: "frontC" },

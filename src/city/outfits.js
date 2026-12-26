@@ -907,6 +907,7 @@
   function recolorRig(ch, c, rec, opts) {
     if (!ch || !ch.skinSlots || !c) return false;
     if (rec && ch.profile && ch.profile.child && grownOnly(rec)) { rec = CAT.kidhoodie || CAT.hoodie || null; if (rec) c = rec.colors; }
+    ch._wears = rec || null; ch._wearsIn = c;                 // (what he has on: net/networld.js dresses him the same on another player's machine)
     ch._dressN = (ch._dressN | 0) + 1;                      // (whoever is dressing him by pieces sees that somebody else has: peds.js THE TAILOR)
     const s = ch.skinSlots;
     // THE RIGHT SHOES FOR THE JOB (entities/footwear.js): boots on officers,
@@ -3185,12 +3186,17 @@
   }
   CBZ.cityLookHat = lookHat;
   // his clothes' shape at once, over the crowd's own paint; the cloth itself is painted when there is time (redressSoon)
+  function* shapeSteps(ch, L) {
+    const fem = !!(ch.profile && ch.profile.fem), rec = lookFit(L, fem), F = fixOf(rec, ch), K = CBZ.wornKit; yield;
+    if (F && K) { K.wear(ch, F.worn, F.hex); yield; K.cuffs(ch, F.cuffs); K.legs(ch, rec.leg); yield; }
+    if (CBZ.footwear) { CBZ.footwear.restyle(ch, rec, rec.colors); yield; }
+    roleHat(ch, rec); if (ch._groomed && CBZ.charGroom) CBZ.charGroom(ch, null);
+  }
+  // (CBZ.lookShapeLater: a list. Whoever sets it takes the pieces out of it himself: entities/crowdstore.js)
   CBZ.cityLookShape = function (ch, L) {
     if (!ch || !L || !on("CITY_CLOTH_SHAPE") || !on("CITY_CIV_WARDROBE")) return; ch._lookOn = L;
-    const fem = !!(ch.profile && ch.profile.fem), rec = lookFit(L, fem), F = fixOf(rec, ch);
-    if (F && CBZ.wornKit) { CBZ.wornKit.wear(ch, F.worn, F.hex); CBZ.wornKit.cuffs(ch, F.cuffs); CBZ.wornKit.legs(ch, rec.leg); }
-    if (CBZ.footwear) CBZ.footwear.restyle(ch, rec, rec.colors);
-    roleHat(ch, rec); if (ch._groomed && CBZ.charGroom) CBZ.charGroom(ch, null);
+    const it = shapeSteps(ch, L); if (CBZ.lookShapeLater) { CBZ.lookShapeLater.push(it); return; }
+    while (!it.next().done);
   };
   function civFit(spec, seed) {
     if (spec.look) return lookFit(spec.look, isFem(spec));
@@ -3351,6 +3357,7 @@
     if (atHim && atHim.ped === ped) atHim = null;                       // (somebody else by now: begin again)
     if (changing.indexOf(ped) < 0) changing.push(ped);
   }
+  CBZ.cityRedressSoon = redressSoon;
   function* changeSteps(ped) {
     if (!ped._outfitPinned && !ped._wornOutfit && ped.char.skinSlots) {
       const fit = fitOf(ped); yield;

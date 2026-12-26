@@ -74,7 +74,7 @@
     if(g.mode!=="city"||!C.cityPeds||!cam){if(L&&shown){L.clear();shown=0;}ok=false;return;}
     if(OWN&&!C.cityPeds.some(p=>p&&p._stands&&!p.dead)){if(shown){L.clear();shown=0;}return;}
     if(!L){
-      if(CG.ok&&!CG.ok())return;L=CG.layer({name:"far people",cap:CAP*3,parent:C.scene,maxDraw:320});if(!L)return;
+      if(CG.ok&&!CG.ok())return;L=CG.layer({name:"far people",cap:CAP*3,parent:C.scene,maxDraw:320,kit:true});if(!L)return;
       const w=CG.clip("walk"),r=CG.clip("run"),i=CG.clip("idle");walkR=(w&&w.radPerM||4.4)/TAU;runR=(r&&r.radPerM||2.3)/TAU;idleR=1/(i&&i.period||4);
     }
     ok=true;const far=reach();if(!far){if(shown){L.clear();shown=0;}return;}

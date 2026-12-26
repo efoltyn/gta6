@@ -1430,6 +1430,8 @@
           const cone = arena.hills && arena.hills[0] ? arena.hills[0].r * 0.85 : 0;
           const d = cone + brnd() * Math.max(4, arena.radius * 0.84 - cone);
           b.target.set(arena.center.x + Math.cos(a) * d, 0, arena.center.z + Math.sin(a) * d);
+          // (not back to where a charge went off: city/law.js. The other way, and no number drawn for it)
+          if (CBZ.cityDreadAt && CBZ.cityDreadAt(b.target.x, b.target.z, null)) b.target.set(2 * b.pos.x - b.target.x, 0, 2 * b.pos.z - b.target.z);
         }
         b.pause = 0.6 + brnd() * 2.2;
       }

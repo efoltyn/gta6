@@ -1721,8 +1721,9 @@
       const d = doors[i];
       const want = d.open ? 1 : 0;
       if (d.t !== want) {
-        d.t += (want - d.t) * Math.min(1, dt * 4.4);
-        if (Math.abs(want - d.t) < 0.01) d.t = want;
+        // (one leaf's weight for every door in the game: systems/bodydoors.js swing)
+        if (CBZ.bodyDoors && CBZ.bodyDoors.swing) CBZ.bodyDoors.swing(d, want, dt); else d.t += (want - d.t) * Math.min(1, dt * 4.4);
+        if (Math.abs(want - d.t) < 0.01 && !(want === 1 && Math.abs(d.tv || 0) > 0.12)) d.t = want;
         d.set.set(d.t);
         if (want === 1 && d.t >= 0.4 && d._colIn) d._colSet(false);
       }

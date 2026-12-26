@@ -51,7 +51,7 @@
      a Voltra Ion are both "tesla-3"; a 901, a Kaze and an Apex "porsche"). */
   const ENGINE = {
     hatch: "i4", vista: "i4", van: "i4", "tesla-3": "ev", "tesla-s": "ev", kanzler: "v8", "tesla-x": "ev", "tesla-y": "ev", cybertruck: "ev",
-    suv: "v6", interceptor: "v6", ambulance: "v6", pickup: "v8", pursuit: "v8", muscle: "v8c", lowrider: "v8c",
+    suv: "v6", interceptor: "v6", ambulance: "v6", towtruck: "v6", pickup: "v8", pursuit: "v8", muscle: "v8c", lowrider: "v8c",
     bearcat: "v8", semi: "i6", armored: "i6", tanker: "i6", firetruck: "midi6",
     porsche: "flat6", ferrari: "mid8", enzo: "mid12", aventador: "mid12", veyron: "mid12",
     saetta: "mid12g", obelisk: "v12", lido: "v12c", massiv: "v8t",
@@ -622,7 +622,7 @@
     for (let i = 0; i < 3; i++) { const t = i * 2.094 + 0.9; K.quad("D", 0x15171a, [Math.cos(t - 0.12) * r * 0.2, fy + Math.sin(t - 0.12) * r * 0.2, zs - d * 0.022], [Math.cos(t + 0.12) * r * 0.2, fy + Math.sin(t + 0.12) * r * 0.2, zs - d * 0.022], [Math.cos(t + 0.03) * r, fy + Math.sin(t + 0.03) * r, zs - d * 0.022], [Math.cos(t - 0.03) * r, fy + Math.sin(t - 0.03) * r, zs - d * 0.022], [0, 0, -d]); }
     if (st >= 1) {
       // the crack down the header tank and the coolant that ran out of it
-      const G = 0x2f9a1c;
+      const G = 0x4f6038;
       K.quad("D", 0x050505, [-0.05, y1 + 0.002, zc(0)], [-0.035, y1 + 0.002, zc(0)], [0.012, y1 + 0.002, zb(0)], [0.0, y1 + 0.002, zb(0)], [0, 1, 0]);
       K.quad("D", G, [-0.07, y1 - 0.002, zb(0) - d * 0.008], [0.09, y1 - 0.002, zb(0) - d * 0.008], [0.05, y0 + 0.05, zb(0) - d * 0.012], [-0.03, y0 + 0.02, zb(0) - d * 0.012], [0, 0, -d]);
       K.quad("D", G, [-0.16, F.floor(zR) + 0.006, zR - d * 0.10], [0.2, F.floor(zR) + 0.006, zR - d * 0.08], [0.13, F.floor(zR) + 0.006, zR - d * 0.36], [-0.09, F.floor(zR) + 0.006, zR - d * 0.30], [0, 1, 0]);
@@ -634,7 +634,7 @@
      radiator (from stage 1), oil thrown out of the split cover up the firewall
      and both wings (from 2). On painted metal, where it shows. */
   function drawMess(K, F, st, eng) {
-    const d = F.dir, GREEN = 0x44962f, OIL = 0x15100b;
+    const d = F.dir, GREEN = 0x4c5a38, OIL = 0x15100b;
     K.stain = true;
     // an uneven blot on the plane u, v facing n, and the drops round it
     const blot = function (col, at, u, v, n, r, seed) {
@@ -699,7 +699,7 @@
     // the see-through bottle: green to its mark, dry once the radiator is split
     const bottle = (name, x, z, cap, fluid) => stand(name, x, z, 0.062, 0.075, 0.17, function (y0, y1) {
       const m = lerp(y0, y1, st >= 1 && fluid ? 0.08 : 0.55), t = y1 - 0.028;
-      if (fluid) K.box("D", 0x3c9c2c, x - 0.06, x + 0.06, y0, m, z - 0.073, z + 0.073);
+      if (fluid) K.box("D", 0x6f7a45, x - 0.06, x + 0.06, y0, m, z - 0.073, z + 0.073);
       K.box("D", fluid ? 0xb9bbb0 : 0x17191b, x - 0.062, x + 0.062, fluid ? m : y0, t, z - 0.075, z + 0.075, 0.02);
       K.cyl("D", cap, [x, t, z], [x, y1, z], 0.027, 0.025, 8, 2);
     });
@@ -815,7 +815,7 @@
         // a tractor: header bottle on the cab wall, the air pipe across from the stack-side cleaner, batteries are on the frame
         const zq = F.zw + d * 0.09;
         K.box("D", 0xb9bbb0, -0.36, -0.06, 1.62, 1.80, zq - 0.06, zq + 0.06, 0.03); K.cyl("D", 0x14161a, [-0.21, 1.79, zq], [-0.21, 1.83, zq], 0.035, 0.03, 9, 2);
-        if (st < 1) K.box("D", 0x3c9c2c, -0.362, -0.058, 1.625, 1.72, zq - 0.062, zq + 0.062);
+        if (st < 1) K.box("D", 0x6f7a45, -0.362, -0.058, 1.625, 1.72, zq - 0.062, zq + 0.062);
         K.box("D", 0x17191b, -0.36, -0.06, 1.0, 1.62, F.zw - d * 0.02, F.zw + d * 0.02);
         note("coolant bottle", -0.21, 1.83, zq, 0.15, 1.62, 0.06);
         K.box("M", 0x26282b, -0.40, 0.40, 0.70, 0.80, zE - 0.03, zE + 0.05, 0.01);
@@ -883,7 +883,7 @@
   }
 
   /* THE LID'S UNDERSIDE: a pressed frame round the edge and two ribs with a
-     cross rib, the panels between them covered by the black pad. Measured down
+     cross rib, the panels between them bare: the paint inside a hood is thin and dull. Measured down
      from the skin, so it follows its crown. A truck's hood is a deep shell: its
      inside is the shell itself turned over (cutLid makes that one). */
   function buildUnder(F) {
@@ -896,7 +896,7 @@
     for (let j = 0; j + 1 < V.length; j++) for (let i = 0; i + 1 < U.length; i++) {
       const u = (U[i] + U[i + 1]) / 2, v = (V[j] + V[j + 1]) / 2, pad = !rib(u, v) && Math.abs(u) < 0.86 && v > 0.115 && v < 0.87 && !(Math.abs(u) > 0.11 && Math.abs(u) < 0.33);
       const flat = Math.abs(depth(U[i], V[j]) - depth(U[i + 1], V[j + 1])) < 0.001;
-      K.quad("T", pad ? 0x26272a : flat ? 0xb4b4b4 : 0x7c7c7c, P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1), [0, -1, 0]);
+      K.quad("T", pad ? 0x8e8f90 : flat ? 0xe2e2e2 : 0xa8a8a8, P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1), [0, -1, 0]);
     }
     // the hinge arms at one end, the striker at the other
     const z0 = F.z0, d = F.dir;
@@ -1131,6 +1131,12 @@
     try { return makeOpen(car, end, opts || {}, undo); }
     catch (err) { for (const c of undo) { c.mesh.geometry = c.was; if (c.rec) c.rec.base = c.wasBase; } throw err; }
   }
+  // (three's own asks every corner through a vector and six comparisons: four fifths of what a cut cost)
+  function bounds(g) {
+    const P = g.attributes.position, A = P.array; if (P.isInterleavedBufferAttribute || P.normalized || !A || P.itemSize !== 3) { g.computeBoundingBox(); return; }
+    let a = Infinity, b = Infinity, c = Infinity, d = -Infinity, e = -Infinity, f = -Infinity; for (let i = 0, n = P.count * 3; i < n; i += 3) { const x = A[i], y = A[i + 1], z = A[i + 2]; if (x < a) a = x; if (x > d) d = x; if (y < b) b = y; if (y > e) e = y; if (z < c) c = z; if (z > f) f = z; }
+    g.boundingBox = new THREE.Box3(new THREE.Vector3(a, b, c), new THREE.Vector3(d, e, f));
+  }
   function makeOpen(car, end, opts, undo) {
     let H = null;
     if (car && car._proxy && CBZ.cityWakeCar) CBZ.cityWakeCar(car);
@@ -1159,7 +1165,7 @@
       _rel.multiplyMatrices(_inv, m.matrixWorld);
       // (a bullet hole or a splash is laid on the panel's triangles: its place is its shape's middle, not its origin)
       if (ud.goreDecal || ud.decal) { const S = src.boundingSphere || (src.computeBoundingSphere(), src.boundingSphere); _v.copy(S.center).applyMatrix4(m.matrixWorld).applyMatrix4(_inv); if (inOutline(F, _v)) riders.push(m); continue; }
-      if (!src.boundingBox) src.computeBoundingBox();
+      if (!src.boundingBox) bounds(src);
       _box.copy(src.boundingBox).applyMatrix4(_rel);
       if (_box.max.z < F.zMin || _box.min.z > F.zMax || _box.max.y < F.q.rim(F.z1) - 0.1) continue;
       let geo = src, tmp = false;
@@ -1357,16 +1363,12 @@
     if (poolDead) return null;
     if (!poolMat) {
       try {
-        // water on tarmac: you see the road through it, darker, a breath of green, and a wet edge that thins to nothing
-        const S = 256, cv = document.createElement("canvas"); cv.width = cv.height = S; const x = cv.getContext("2d", { willReadFrequently: true });
-        const edge = (k, seed) => { x.beginPath(); for (let i = 0; i <= 90; i++) { const a = i / 90 * Math.PI * 2, r = (92 + Math.sin(a * 2 + seed) * 10 + Math.sin(a * 5 + seed * 2.1) * 9 + Math.sin(a * 11 + seed * 3.7) * 5 + Math.sin(a * 23 + seed) * 2.5) * k; const X = S / 2 + Math.cos(a) * r, Y = S / 2 + Math.sin(a) * r; if (i) x.lineTo(X, Y); else x.moveTo(X, Y); } x.closePath(); };
-        for (let i = 0; i < 9; i++) { edge(1.16 - i * 0.035, 1.3); x.fillStyle = "rgba(16,46,14,0.052)"; x.fill(); }                    // many thin coats: the edge feathers
-        edge(0.80, 1.3); x.strokeStyle = "rgba(60,120,44,0.10)"; x.lineWidth = 5; x.stroke();
-        [[0.86, 0.3, 9], [0.92, 2.2, 6], [0.98, 4.4, 7], [1.04, 5.3, 4]].forEach((q) => { x.beginPath(); x.arc(S / 2 + Math.cos(q[1]) * 104 * q[0], S / 2 + Math.sin(q[1]) * 104 * q[0], q[2], 0, 6.3); x.fillStyle = "rgba(16,46,14,0.30)"; x.fill(); });
-        const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
+        // water with its dye on tarmac: the road is darker for it, a breath of green where it stands thick, and it runs (fuel_hazards.js wetPatch)
+        if (!CBZ.wetPatch) { poolDead = true; return null; }
+        const t = CBZ.wetPatch({ seed: 11, thick: [17, 25, 18, 0.60], thin: [20, 22, 21, 0.40], run: 1 }); if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
         poolGeo = new THREE.PlaneGeometry(2, 2); poolGeo.rotateX(-Math.PI / 2); poolGeo._shared = true;
-        poolMat = new THREE.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, roughness: 0.06, metalness: 0, envMap: CBZ.ENV || null, envMapIntensity: 0.55, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
-        poolMat.name = "coolant-film"; poolMat._shared = true; if (!poolMat.envMap && CBZ.pbrTwins) CBZ.pbrTwins.push(poolMat);
+poolMat = new THREE.MeshPhongMaterial({ map: t, transparent: true, depthWrite: false, specular: 0x161817, shininess: 60, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+        poolMat.name = "coolant-film"; poolMat._shared = true;
       } catch (e) { poolDead = true; return null; }
     }
     const m = new THREE.Mesh(poolGeo, poolMat);
@@ -1380,9 +1382,11 @@
     // the way the ground falls: it runs that way, further the steeper it is
     const E = 0.5, gx = ((groundY(x + E, z, ref) || y) - (groundY(x - E, z, ref) || y)) / (2 * E), gz = ((groundY(x, z + E, ref) || y) - (groundY(x, z - E, ref) || y)) / (2 * E);
     const ok = Math.abs(gx) < 0.45 && Math.abs(gz) < 0.45, sl = ok ? Math.hypot(gx, gz) : 0;
-    const p = { mesh: m, x: x, z: z, y: y + 0.014, r: 0.03, max: 0.27 + 0.20 * hash(x, 3, z), run: 1 + Math.min(2.2, sl * 14), dx: sl > 0.004 ? -gx / sl : 0, dz: sl > 0.004 ? -gz / sl : 0, sl: sl };
+    // on a level street it goes to the side, as the road is made: the crown is in the middle and the kerb stands a hand higher
+    let kx = 0, kz = 0; if (sl <= 0.004) for (let q = 0, best = 9; q < 8; q++) { const a = q * Math.PI / 4, cx = Math.cos(a), cz = Math.sin(a); for (let d = 1.5; d < best; d += 1) { const g = groundY(x + cx * d, z + cz * d, (ref || 0)); if (g != null && g - y > 0.05 && g - y < 0.4) { best = d; kx = cx; kz = cz; break; } } }
+    const p = { mesh: m, x: x, z: z, y: y + 0.014, r: 0.03, max: 0.27 + 0.20 * hash(x, 3, z), run: kx || kz ? 1.9 : 1.25 + Math.min(2.2, sl * 14), dx: sl > 0.004 ? -gx / sl : kx, dz: sl > 0.004 ? -gz / sl : kz, sl: sl };
     _gn.set(ok ? -gx : 0, 1, ok ? -gz : 0).normalize(); _q1.setFromUnitVectors(_up, _gn);
-    _q2.setFromAxisAngle(_up, sl > 0.004 ? Math.atan2(p.dx, p.dz) : hash(z, 1, x) * 6.28);
+    _q2.setFromAxisAngle(_up, p.dx || p.dz ? Math.atan2(p.dx, p.dz) : hash(z, 1, x) * 6.28);
     m.quaternion.copy(_q1).multiply(_q2);
     ((CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene).add(m);
     pools.push(p); while (pools.length > POOLS) { const o = pools.shift(); if (o.mesh.parent) o.mesh.parent.remove(o.mesh); }
@@ -1391,7 +1395,7 @@
   }
   // slower and slower as it spreads thin; downhill it goes on longest
   function grow(p, dt) {
-    p.r = Math.min(p.max, p.r + dt * 0.011 * (1.15 - p.r / p.max));
+    p.r = Math.min(p.max, p.r + dt * 0.011 * (p.rate || 1) * (1.15 - p.r / p.max));
     const len = p.r * p.run, far = len - p.r;
     p.mesh.scale.set(p.r, 1, len); p.mesh.position.set(p.x + p.dx * far, p.y - p.sl * far, p.z + p.dz * far);
   }
@@ -1406,11 +1410,11 @@
     L.t = 0.34 + 0.2 * hash(car.pos.x, L.water, car.pos.z); if (W && P && P.cool) L.water = W.water / 7; else L.water -= 0.0032;   // a holed one is counted by city/carfluids.js, which cooks the engine when it is gone; else about two minutes
     _at.set((hash(L.water, 1, 2) - 0.5) * 0.5, F.top(0, F.z1) - 0.02, F.z1 - F.dir * 0.10);
     root.updateWorldMatrix(true, false); root.localToWorld(_at);
-    if (CBZ.cityCrashSmoke) CBZ.cityCrashSmoke(_at.x, _at.y - 0.45, _at.z, { count: 1, scale: 0.5, shade: 0.82 });
+    if (CBZ.cityCrashSmoke && !(CBZ.crashBurst && CBZ.crashBurst.boils(car))) CBZ.cityCrashSmoke(_at.x, _at.y - 0.45, _at.z, { count: 1, scale: 0.5, shade: 0.82 });
     if (!slow) { L.pool = null; return; }
     // the drip: under the crack, always the same one while the car stands
     _at.set(0.05, 0, F.z1 - F.dir * 0.14); root.localToWorld(_at);
-    if (!L.pool || Math.hypot(L.pool.x - _at.x, L.pool.z - _at.z) > 0.6) L.pool = newPool(_at.x, _at.z, car.pos.y);
+    if (!L.pool || Math.hypot(L.pool.x - _at.x, L.pool.z - _at.z) > 0.6) { L.pool = newPool(_at.x, _at.z, car.pos.y); if (L.pool && P && P.cool > 0.3) { L.pool.max = (0.62 + 0.5 * hash(_at.x, 5, _at.z)) * (0.5 + 0.5 * P.cool); L.pool.rate = 9; } }     // (a nose folded in is not a drip: seven litres in half a minute)
     if (hp <= 60 && k !== "ev" && CBZ.carFluids && CBZ.crashPhys && L.oil < 1) { L.oil = 1; const Q = CBZ.crashPhys.partsOf(car); Q.oil = Math.max(Q.oil, 0.25); CBZ.carFluids.add(car); }     // a block as torn as that loses its oil
   }
   function groundY(x, z, ref) {
@@ -1426,7 +1430,8 @@
     for (let i = live.length - 1; i >= 0; i--) {
       const H = live[i], car = H.car, g = car.group;
       if (!g || !g.parent || rootOf(car) !== H.root) { open[H.end].delete(car); live.splice(i, 1); dropBay(H); continue; }
-      const st = stageOf(car); if (st !== H.stage) setStage(H, st);
+      // (what the blow did to the motor is drawn when the car has ridden it down: not in the frame that folds the metal)
+      const st = stageOf(car); if (st !== H.stage && !(H.stage >= 0 && car._crash && car._crash.T > 0)) setStage(H, st);
       const P = H.paintOf && H.paintOf.material;            // resprayed with its hood up
       if (P && P.color && P.color.getHex() !== H.hex) { H.hex = P.color.getHex(); H.paint = P; const T = matT(P); for (const r of H.recs) if (/^(bay_T|hood_under)$/.test(r.mesh.name)) r.mesh.material = T; }
       if (H.end === "front") leak(car, dt, !near || near(car));

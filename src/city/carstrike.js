@@ -657,6 +657,7 @@
     car._csTable = S;
     return S;
   }
+  CS.quickShape = quickShape;
   const _hit = {};
   CS.hit = function (car, actor, vmag) {
     if (!car || !actor || !actor.pos) return null;
@@ -1182,6 +1183,7 @@
     let ok = false;
     try { ok = !!CBZ.ragdollStrike(actor, car, info || null); } catch (e) { ok = false; }
     if (ok) { CS.audit.strikes++; CS.audit.lastV0 = Math.abs(vmag || car.v || 0); CS.audit.lastLoss = 0; }
+    if (ok && !actor.isPlayer && Math.abs(vmag || car.v || 0) > 4 && CBZ.game && CBZ.game.mode === "city" && CBZ.cityBrain && CBZ.cityBrain.gather) CBZ.cityBrain.gather(actor.pos.x, actor.pos.z, actor, { y: actor.pos.y || 0 });      // (they come to him: brain_city.js)
     return ok;
   };
   // the momentum a person takes off a car that hit him and did NOT get the

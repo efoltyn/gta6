@@ -143,8 +143,8 @@ CBZ.iceServers = [{ urls: "turn:turn.example.com:3478", username: "u", credentia
 
 `rooms.js` reads `CBZ.iceServers` first, then the meta tag, then falls back to
 PeerJS's default. Handing it a list REPLACES the default STUN entirely, which
-is what you want when you are paying for TURN. `server/server.js` already ships
-the same knob for the city's proximity voice (`iceServers` in `server.json`).
+is what you want when you are paying for TURN. Talking needs none of its own: a
+voice goes over the line the game is played on (`src/net/netvoice.js`).
 
 ### Checks
 
@@ -160,6 +160,35 @@ protocol runs against fake connection objects. That matters, because
 it should still be able to tell whether the room logic is right.
 
 ---
+
+# Playing with friends in Gang City and Frontier
+
+In browser rooms, player gunfire leaves immediately. The game sends damage
+before drawing local wounds. Fast copies of the same event are counted once.
+The host keeps simulating the world.
+
+## Optional direct links for guests
+
+The host and a guest already have a peer connection. With three or more
+players, two guests can also send one another movement, player gunfire and
+player hits directly. This can save the trip through the host, especially
+when the host is far away. The game keeps the original path active, so
+this uses additional upload bandwidth for each connected guest.
+
+**Use this with people you trust.** A direct WebRTC connection may reveal
+your IP address to other guests who opt in. The setting starts off each
+time you enter a room. It applies to all opted-in guests in that room,
+including people who opt in later.
+
+1. Press T or Enter and type `/direct` to check the current status.
+2. Each participating guest types `/direct on`. Use `/direct` again after
+   a few seconds to check the number connected.
+3. Type `/direct off` to close the extra connections. If a direct path
+   cannot be established, play continues through the host.
+
+No setting is needed for the host. Dedicated WebSocket servers, nearby
+native sessions, and older room hosts use their existing routes. Chat,
+voice and world snapshots continue through the host.
 
 # A relay: host your own RP server
 
@@ -265,13 +294,12 @@ free tier may not cover custom WebSocket tunnels — prefer cloudflared.
 ## Playing
 
 - Open the server link → the join card shows the server name, MOTD, player
-  count → pick a character name + role → **JOIN SERVER**.
-- **Proximity VOICE**: your mic is requested on join (deny = listen-only).
-  Talk and players near you hear you — from your direction, fading with
-  distance, silent past ~50m. A 🔊 pip shows over whoever is speaking.
-  `Y` mutes/unmutes your mic. Voice needs HTTPS or localhost — the
-  cloudflared link qualifies. (NAT-strict networks can add a TURN server via
-  `iceServers` in server.json; the default public STUN covers most homes.)
+  count → type a name, pick a role → **Join**.
+- **Talking**: press **Talk** (or `Y`); only then does the browser ask for the
+  microphone. Players near you hear you from where you stand, fading with
+  distance, silent past 52 m. A loudspeaker stands to the right of the name of
+  whoever is heard. The microphone needs HTTPS or localhost (the cloudflared
+  link qualifies); listening does not.
 - `T` (or Enter) opens chat. RP commands: `/me lights a cigarette`,
   `/do The door is locked`, `/ooc brb`, `/players`, `/help`.
 - Everyone shares ONE living city: the same peds with the same names and

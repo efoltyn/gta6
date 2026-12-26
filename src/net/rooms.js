@@ -102,7 +102,7 @@
   const BP_LIMIT = 256 * 1024;
 
   const sanitizeName = function (n) {
-    return String(n || "").replace(/[^\w \-'.]/g, "").trim().slice(0, 20) || "Stranger";
+    return String(n == null ? "" : n).normalize("NFC").replace(/[^\p{L}\p{M}\p{N} _\-'.]/gu, "").replace(/(\p{M}{2})\p{M}+/gu, "$1").replace(/\s+/g, " ").trim().slice(0, 20) || "Stranger";
   };
 
   function makeRelay(opts) {
@@ -110,7 +110,7 @@
     const maxPlayers = opts.maxPlayers || 8;
     const info = {
       name: opts.name || "A ROOM", motd: opts.motd || "", tags: opts.tags || ["room"],
-      maxPlayers: maxPlayers, iceServers: opts.iceServers || [],
+      maxPlayers: maxPlayers,
     };
     const players = new Map();      // id -> {id, name, role, pid, conn, admin, joinedAt}
     let nextId = 1;
@@ -118,7 +118,7 @@
     let bpDropped = 0;
 
     function bpShedable(msg) {
-      if (msg.t === "world" || msg.t === "state") return true;
+      if (msg.t === "world" || msg.t === "state" || msg.t === "voice") return true;
       return msg.t === "ev" && msg.e === "to" && msg.d &&
         (msg.d.t === "world" || msg.d.t === "state");
     }
@@ -138,6 +138,7 @@
         try { p.conn.send(str); } catch (e) {}
       });
     }
+    function near(a, b) { return !!a.at && !!b.at && Math.abs(a.at[0] - b.at[0]) < 60 && Math.abs(a.at[2] - b.at[2]) < 60; }
     function pickHost() {
       let oldest = null;
       players.forEach(function (p) { if (!oldest || p.joinedAt < oldest.joinedAt) oldest = p; });
@@ -222,6 +223,13 @@
             try { conn.close(); } catch (e) {}
             return;
           }
+          // (the first one's world is the room's)
+          if (!players.size) info.at = m.at || "";
+          else if (info.at && m.at && m.at !== info.at) {
+            try { conn.send(JSON.stringify({ t: "deny", reason: "They are in " + info.at + ". Open that game to meet them." })); } catch (e) {}
+            try { conn.close(); } catch (e) {}
+            return;
+          }
           const role = typeof m.role === "string" ? m.role.slice(0, 16) : "civ";
           const pid = (typeof m.pid === "string" && m.pid) ? m.pid.slice(0, 64) : null;
           /* RECONNECT DEDUPE, same reason as server.js: a phone whose radio
@@ -248,10 +256,10 @@
           const others = [];
           players.forEach(function (q) { if (q.id !== p.id) others.push({ id: q.id, name: q.name, role: q.role }); });
           send(p, {
-            t: "welcome", id: p.id, hostId: hostId, feat: FEAT,
+            t: "welcome", id: p.id, hostId: hostId, feat: FEAT, direct: !!opts.direct,
             server: {
               name: info.name, motd: info.motd, tags: info.tags,
-              maxPlayers: maxPlayers, iceServers: info.iceServers, feat: FEAT,
+              maxPlayers: maxPlayers, feat: FEAT,
             },
             players: others,
           });
@@ -262,8 +270,31 @@
         if (!p) return;
 
         switch (m.t) {
+          case "link": {
+            if (!opts.direct || p.id === hostId) break;
+            if (typeof m.on === "boolean") {
+              if (!!p.direct === m.on) break;
+              p.direct = m.on;
+              players.forEach(function (q) {
+                if (q === p || !q.direct) return;
+                send(q, { t: "link", id: p.id, start: m.on, stop: !m.on });
+                if (m.on) send(p, { t: "link", id: q.id, start: true });
+              });
+            } else if (p.direct && m.body && str.length <= 16384) {
+              const q = players.get(m.to);
+              if (q && q !== p && q.direct) send(q, { t: "link", id: p.id, body: m.body });
+            }
+            break;
+          }
+          /* A WORD goes to those within earshot (net/netvoice.js), and to nobody whose line is behind. */
+          case "voice":
+            if (typeof m.b !== "string" || m.b.length > 600) break;
+            m.id = p.id;
+            players.forEach(function (q) { if (q !== p && near(p, q)) send(q, m); });
+            break;
           case "state":
             m.id = p.id;
+            if (Array.isArray(m.p)) p.at = m.p;
             broadcast(m, p.id);
             break;
           case "world":
@@ -345,7 +376,9 @@
        iceServers array replaces the default STUN list entirely — which is
        what you want when you are paying for TURN and do not want a race
        against a public STUN server that may be down. */
-    return ice ? { config: { iceServers: ice, sdpSemantics: "unified-plan" } } : {};
+    const o = ice ? { config: { iceServers: ice, sdpSemantics: "unified-plan" } } : {};
+    // CBZ.peerServer = {host, port, path, secure}: a broker of one's own instead of PeerJS's public one
+    return Object.assign(o, G.CBZ && G.CBZ.peerServer || {});
   }
 
   /* ============================================================ LOADING PEERJS
@@ -410,6 +443,7 @@
     };
     sock._down = function () {
       if (sock.readyState === 3) return;
+      if (sock.links) sock.links.clear();
       sock.readyState = 3;
       if (sock.onclose) try { sock.onclose(); } catch (e) {}
     };
@@ -428,12 +462,289 @@
     } catch (e) {}
     return (c.bufferSize || 0) * 600;
   }
-  function wrapConn(c) {
-    return {
-      send: function (str) { try { c.send(str); } catch (e) {} },
-      close: function () { try { c.close(); } catch (e) {} },
-      buffered: function () { return connBytes(c); },
+  /* ============================================================ TWO LINES
+     One line that loses nothing and keeps the order (firm) holds everything back
+     behind a lost packet until it has been sent again: a third of a second on
+     which nobody moves and no shot arrives. So there is a second beside it that
+     loses what is lost and waits for nothing (quick).
+       places, voice     by the quick one alone: the next is there at once
+       shots and blows   by both, whichever comes first counts ("!number|" before it)
+       all the rest      by the firm one
+     The quick one is used from the moment the other end has been heard on it: an
+     older game never answers, and everything goes the old way. Both ends of every
+     kind of room have one of these; nothing above knows of it.
+       pair(firm, quick, take) -> {send(str), firm(str), quick(str), stop()}      */
+  const loose = function (s) { return /^\{"t":"(state|voice|world)"/.test(s); };
+  // The single player tracer can overtake other reliable messages. Keep
+  // the delayed extra copy for damage. NPC volleys stay on the ordered line.
+  function priority(s) {
+    if (s.length >= 900 || !/"t":"ev"/.test(s)) return 0;
+    if (/"e":"(pvp|hit|shot|blast)"/.test(s)) return 2;
+    return /"e":"shots"/.test(s) && /"flash":1\b/.test(s) ? 1 : 0;
+  }
+  function pair(firm, quick, take) {
+    let heard = false, n = 0, tries = 0; const got = new Set(), order = [];
+    const hello = function () { if (tries++ < 40) quick(heard ? "ok" : "hi"); if (heard || tries >= 40) { clearInterval(timer); } };
+    const timer = setInterval(hello, 250); hello();
+    // Old games treat the prefix as an opaque ID. Only pack after seeing
+    // the peer advertise support in one of its own event IDs.
+    let packs = false, pending = null;
+    const one = function (s) {
+      if (s.charCodeAt(0) !== 33) return take(s);                       // "!"
+      const i = s.indexOf("|"), k = s.slice(1, i); if (got.has(k)) return;
+      if (k[0] === "p") packs = true;
+      got.add(k); order.push(k); if (order.length > 400) got.delete(order.shift());
+      take(s.slice(i + 1));
     };
+    const once = function (s) {
+      // A literal newline cannot occur inside JSON.stringify output.
+      const split = s[0] === "!" ? s.indexOf("\n!") : -1;
+      if (split < 0) return one(s);
+      one(s.slice(0, split));
+      one(s.slice(split + 1));
+    };
+    const flush = function () {
+      if (!pending) return;
+      const s = pending; pending = null;
+      quick(s); firm(s);
+    };
+    return {
+      send: function (s) {
+        if (!heard || (G.CBZ && G.CBZ.netQuick === false)) return firm(s);
+        if (loose(s)) { if (!quick(s)) firm(s); return; }
+        const copies = priority(s);
+        if (copies) {
+          s = "!p" + (++n) + "|" + s;
+          if (copies === 1 && packs && !(G.CBZ && G.CBZ.net && G.CBZ.net.tune && G.CBZ.net.tune.pack === false)) {
+            // The ray resolves synchronously after its tracer. A miss waits
+            // only for this stack to unwind. Never hold the damage itself.
+            flush(); pending = s; Promise.resolve().then(flush); return;
+          }
+          const hit = s;
+          if (pending && s.length + pending.length < 900 && /"e":"(pvp|hit)"/.test(s)) {
+            s += "\n" + pending; pending = null;
+          }
+          quick(s);
+          if (copies === 2 && !(G.CBZ && G.CBZ.netTwice === false)) setTimeout(function () { quick(hit); }, 25);
+        }
+        firm(s);
+      },
+      firm: once,
+      quick: function (s) { if (!heard) { heard = true; quick("ok"); } if (s === "hi") quick("ok"); else if (s !== "ok") once(s); },
+      stop: function () { pending = null; clearInterval(timer); },
+      two: function () { return heard; },
+    };
+  }
+  /* A PeerJS connection with its second channel. "negotiated": both ends make it under one
+     number, so PeerJS, which takes every announced channel for a connection, never sees it. */
+  function twoLines(c, take) {
+    let q = null; try { q = c.peerConnection.createDataChannel("quick", { negotiated: true, id: 77, ordered: false, maxRetransmits: 0 }); } catch (e) {}
+    const P = pair(function (s) { try { c.send(s); } catch (e) {} }, function (s) {
+      if (!q || q.readyState !== "open" || q.bufferedAmount > 65536 || s.length > 60000) return false;
+      try { q.send(s); return true; } catch (e) { return false; }
+    }, take);
+    if (q) q.onmessage = function (e) { if (typeof e.data === "string") P.quick(e.data); };
+    P.buffered = function () { return connBytes(c); };
+    P.close = function () { P.stop(); try { c.close(); } catch (e) {} };
+    return P;
+  }
+
+  // Optional guest-to-guest shortcut. Only the room owner introduces a pair.
+  // The owner's ordered channel carries signaling, never the public broker.
+  // A direct copy races the normal route, which stays up even during ICE failure.
+  function shortcuts(sock, config) {
+    const links = new Map(), recent = new Map();
+    let enabled = false, seq = 0, me = 0;
+    function signal(id, body) {
+      if (sock.readyState === 1) sock.send(JSON.stringify({ t: "link", to: id, body: body }));
+    }
+    function drop(id) {
+      const q = links.get(id);
+      if (!q) return;
+      links.delete(id);
+      clearTimeout(q.timer);
+      q.pc.close();
+    }
+    function clear() { enabled = false; for (const id of links.keys()) drop(id); }
+    function eligible(m, destination) {
+      if (m.t === "state") return Array.isArray(m.p) && Number.isFinite(m.n);
+      if (m.t !== "ev") return false;
+      if (m.e === "pvp") return m.to === destination && Number.isFinite(m.dmg);
+      return m.e === "shots" && m.to == null && Array.isArray(m.l) && m.l.length === 1 &&
+        Array.isArray(m.l[0]) && m.l[0][0] === 0 && Array.isArray(m.h) && !m.h.length;
+    }
+    function start(id, offer) {
+      drop(id);
+      const pc = new G.RTCPeerConnection(config);
+      const q = { pc, chain: Promise.resolve(), channel: null, pending: [] };
+      links.set(id, q);
+      const current = () => links.get(id) === q;
+      const fail = () => { if (current()) drop(id); };
+      q.timer = setTimeout(fail, 15000);
+      pc.onconnectionstatechange = () => { if (pc.connectionState === "failed") fail(); };
+      pc.onicecandidate = e => { if (current() && e.candidate) signal(id, { ice: e.candidate }); };
+      function attach(ch) {
+        if (!current() || q.channel || ch.label !== "play") { ch.close(); return; }
+        q.channel = ch;
+        ch.onopen = () => clearTimeout(q.timer);
+        ch.onclose = fail;
+        ch.onmessage = function (e) {
+          if (!current() || typeof e.data !== "string" || e.data.length > 900) return;
+          let m; try { m = JSON.parse(e.data); } catch (_) { return; }
+          if (!m || !eligible(m, me) || (m.t === "ev" && !Number.isSafeInteger(m.race))) return;
+          m.id = id; // identity comes from the host introduction, never from the payload
+          sock._in(m);
+        };
+      }
+      pc.ondatachannel = e => attach(e.channel);
+      async function describe() {
+        await pc.setLocalDescription();
+        if (current()) signal(id, { desc: pc.localDescription });
+      }
+      // Ordered signaling can still arrive while setRemoteDescription is pending.
+      q.receive = function (body) {
+        q.chain = q.chain.then(async function () {
+          if (!current()) return;
+          if (body.ice) {
+            if (pc.remoteDescription) await pc.addIceCandidate(body.ice);
+            else if (q.pending.length < 64) q.pending.push(body.ice);
+          } else if (body.desc && body.desc.type === (offer ? "answer" : "offer") && !pc.remoteDescription) {
+            await pc.setRemoteDescription(body.desc);
+            for (const ice of q.pending) await pc.addIceCandidate(ice);
+            q.pending.length = 0;
+            if (!offer && current()) await describe();
+          }
+        }).catch(fail);
+      };
+      if (offer) {
+        attach(pc.createDataChannel("play", { ordered: false, maxRetransmits: 0 }));
+        q.chain = describe().catch(fail);
+      }
+    }
+    return {
+      clear,
+      set: function (on, id) {
+        me = id;
+        if (!on) clear();
+        enabled = on;
+        sock.send(JSON.stringify({ t: "link", on }));
+      },
+      status: function () {
+        let count = 0;
+        for (const q of links.values()) if (q.channel && q.channel.readyState === "open") count++;
+        return enabled ? "on, " + count + " connected" : "off";
+      },
+      receive: function (m) {
+        if (m.t === "leave") { drop(m.id); recent.delete(m.id); }
+        if (m.t === "link") {
+          if (!enabled) return false;
+          if (m.start) {
+            try { start(m.id, me < m.id); } catch (_) { drop(m.id); }
+          } else if (m.stop) drop(m.id);
+          else if (m.body && links.has(m.id)) links.get(m.id).receive(m.body);
+          return false;
+        }
+        // Keep deduplication after /direct off for late copies on the normal line.
+        if (m.t === "ev" && Number.isSafeInteger(m.race) && (m.e === "pvp" || m.e === "shots")) {
+          let r = recent.get(m.id);
+          if (!r) recent.set(m.id, r = { high: 0, ids: new Set() });
+          if (r.ids.has(m.race) || m.race <= r.high - 512) return false;
+          r.ids.add(m.race);
+          r.high = Math.max(r.high, m.race);
+          if (r.ids.size > 512) for (const n of r.ids) if (n <= r.high - 512) r.ids.delete(n);
+        }
+        return true;
+      },
+      send: function (m) {
+        if (!links.size || (m.t !== "state" && m.t !== "ev")) return;
+        let data;
+        for (const [id, q] of links) {
+          const ch = q.channel;
+          if (!ch || ch.readyState !== "open" || ch.bufferedAmount > 4096 || !eligible(m, id)) continue;
+          if (!data) {
+            if (m.t === "ev") m.race = ++seq;
+            data = JSON.stringify(m);
+            if (data.length > 900) return;
+          }
+          try { ch.send(data); } catch (_) { /* owner still delivers */ }
+        }
+      },
+    };
+  }
+
+  /* THE OWNER IS PLAYER #1 THROUGH A LOOPBACK. Not a special case in
+     the relay — a connection object whose send() lands in this same
+     tab. It is deferred by a microtask so a welcome can never arrive
+     inside the caller's own send() frame, which is the one difference
+     between a loopback and a wire that a protocol can notice. */
+  function serve(sock, name, opts) {
+    const relay = sock._relay = makeRelay({ name: name, direct: !!opts.direct, onRoster: opts.onRoster, maxPlayers: opts.maxPlayers });
+    const handle = relay.join({
+      send: function (str) { Promise.resolve().then(function () { sock._in(str); }); },
+      close: function () { sock._down(); },
+      buffered: function () { return 0; },
+    });
+    sock.send = function (str) { handle.message(str); };
+    sock._up();
+    return { relay: relay, handle: handle };
+  }
+
+  /* ============================================================ NEARBY
+     Two iPhones beside each other, no router and no internet: Apple's own
+     session over Bluetooth and direct Wi-Fi (ios/App/App/Nearby.swift). A web
+     page cannot open that, so this is there in the app only. The app's side
+     is a post box and knows nothing of the game:
+       page -> app   webkit.messageHandlers.near.postMessage({do: "host" | "find" | "join" | "send" | "drop" | "stop", ..})
+       app -> page   CBZNear([{on: "ready" | "found" | "lost" | "open" | "msg" | "close" | "fail", id, name, s, why}, ..])
+     One phone hosts: the room logic above runs in it, exactly as in a tab.
+       near:host     be found, and be the room
+       near:<id>     join the one that find() named */
+  const nearBox = function () { try { return G.webkit.messageHandlers.near || null; } catch (e) { return null; } };
+  let nearEar = null, nearFind = null;
+  const post = function (m) { const b = nearBox(); if (b) b.postMessage(m); };
+  const others = G.CBZNear;             // (net/networds.js listens at the same box)
+  G.CBZNear = function (list) {
+    if (others) others(list);
+    for (const e of list) {
+      if ((e.on === "found" || e.on === "lost") && nearFind) nearFind(e);
+      else if (nearEar) nearEar(e);
+    }
+  };
+  function find(cb, name) { nearFind = cb; post({ do: cb ? "find" : "stop", name: name || "" }); }
+  function openNear(url, opts) {
+    const sock = makeSocket(), asHost = /^near:host$/i.test(url), him = url.slice(5), conns = new Map();
+    let own = null, up = false, mineOut = null;
+    const wrap = function (id, take) {
+      const go = function (k) { return function (s) { post({ do: "send", to: id, s: (k ? "~" : "") + s, loose: k }); return true; }; };      // ("~": it came by the quick line)
+      const P = pair(go(0), go(1), take); P.close = function () { P.stop(); post({ do: "drop", to: id }); }; P.buffered = function () { return 0; };
+      P.got = function (s) { if (s.charCodeAt(0) === 126) P.quick(s.slice(1)); else P.firm(s); }; return P;
+    };
+    const timer = setTimeout(function () { if (!up) sock.close(asHost ? "Bluetooth and Wi-Fi are off." : "They did not answer."); }, 25000);
+    const live = function () { up = true; clearTimeout(timer); };
+    nearFind = null;
+    nearEar = function (e) {
+      if (e.on === "fail") { if (!up) sock.close(e.why || "Bluetooth and Wi-Fi are off."); return; }
+      if (asHost) {
+        if (e.on === "ready" && !own) { live(); own = serve(sock, opts.name || "Nearby", opts); }
+        else if (e.on === "open" && own) { let h = null; const w = wrap(e.id, function (s) { if (h) h.message(s); }); h = own.relay.join(w); conns.set(e.id, { w: w, gone: function () { w.stop(); h.gone(); } }); }
+        else if (e.on === "msg" && conns.has(e.id)) conns.get(e.id).w.got(e.s);
+        else if (e.on === "close" && conns.has(e.id)) { conns.get(e.id).gone(); conns.delete(e.id); }
+      } else if (e.id === him) {
+        if (e.on === "open") { live(); mineOut = sock._lines = wrap(him, function (s) { sock._in(s); }); sock.send = mineOut.send; sock._up(); }
+        else if (e.on === "msg") { if (mineOut) mineOut.got(e.s); }
+        else if (e.on === "close") { if (up) { done(); sock._down(); } else sock.close("There is no place left."); }
+      }
+    };
+    const mine = nearEar;
+    function done() { clearTimeout(timer); if (mineOut) mineOut.stop(); conns.forEach(function (c) { c.w.stop(); }); if (nearEar === mine) nearEar = null; post({ do: "stop" }); }
+    sock.close = function (why) {
+      if (sock.readyState === 3) return;
+      if (own) { const o = own; own = null; o.relay.closeAll("The room is closed."); }
+      done();
+      if (why && !up) sock._fail(why); else sock._down();
+    };
+    post(asHost ? { do: "host", name: opts.name || "" } : { do: "join", id: him, name: opts.name || "" });
+    return sock;
   }
 
   /* ============================================================ OPEN
@@ -445,12 +756,13 @@
      before anything arrives — every real event is deferred past that. */
   function open(url, opts) {
     opts = opts || {};
+    if (/^near:/i.test(url)) return openNear(url, opts);
     const sock = makeSocket();
     const parts = String(url || "").split(":");
     parts.shift();                                     // "room"
     let code = cleanCode(parts[0] === "host" ? "" : parts[0] || "");
     const asHost = parts.indexOf("host") > 0 || parts[0] === "host";
-    let peer = null, relay = null, myConn = null, handle = null;
+    let peer = null, relay = null, handle = null;
     let opened = false;
     const timeout = setTimeout(function () {
       if (!opened) sock._fail(asHost
@@ -477,32 +789,15 @@
         done();
         sock.code = code;
         if (opts.onCode) try { opts.onCode(code); } catch (e) {}
-        relay = makeRelay({ name: opts.roomName || ("ROOM " + code), onRoster: opts.onRoster, maxPlayers: opts.maxPlayers });
-        sock._relay = relay;
-        /* THE OWNER IS PLAYER #1 THROUGH A LOOPBACK. Not a special case in
-           the relay — a connection object whose send() lands in this same
-           tab. It is deferred by a microtask so a welcome can never arrive
-           inside the caller's own send() frame, which is the one difference
-           between a loopback and a wire that a protocol can notice. */
-        myConn = {
-          send: function (str) { Promise.resolve().then(function () { sock._in(str); }); },
-          close: function () { sock._down(); },
-          buffered: function () { return 0; },
-        };
-        handle = relay.join(myConn);
-        sock.send = function (str) { if (handle) handle.message(str); };
-        sock._up();
+        const own = serve(sock, opts.roomName || ("ROOM " + code), Object.assign({}, opts, { direct: true }));
+        relay = own.relay; handle = own.handle;
       });
       peer.on("connection", function (c) {
-        const w = wrapConn(c);
-        let h = null;
-        c.on("open", function () { if (relay) h = relay.join(w); });
-        c.on("data", function (d) {
-          if (!h) return;
-          h.message(typeof d === "string" ? d : JSON.stringify(d));
-        });
-        c.on("close", function () { if (h) h.gone(); h = null; });
-        c.on("error", function () { if (h) h.gone(); h = null; });
+        let h = null, w = null;
+        c.on("open", function () { if (!relay || w) return; w = twoLines(c, function (s) { if (h) h.message(s); }); h = relay.join(w); });
+        c.on("data", function (d) { if (w) w.firm(typeof d === "string" ? d : JSON.stringify(d)); });
+        const gone = function () { if (w) w.stop(); if (h) h.gone(); h = null; };
+        c.on("close", gone); c.on("error", gone);
       });
       peer.on("error", function (err) {
         const t = err && err.type;
@@ -526,18 +821,27 @@
     function startGuest(Peer) {
       if (!code) { sock._fail("That is not a room code — four letters and numbers."); return; }
       sock.code = code;
-      peer = new Peer(undefined, peerOpts());
+      // PeerJS otherwise fetches a broker-assigned ID before opening its socket.
+      // Guest IDs never need to be human-readable or survive a reconnect.
+      const id = G.crypto && G.crypto.randomUUID ? "guest-" + G.crypto.randomUUID() : undefined;
+      peer = new Peer(id, peerOpts());
       peer.on("open", function () {
         const c = peer.connect("cbz-" + code, { reliable: true, metadata: { code: code } });
+        let w = null;
         c.on("open", function () {
           done();
-          sock.send = function (str) { try { c.send(str); } catch (e) {} };
+          w = sock._lines = twoLines(c, function (s) { sock._in(s); });
+          sock.send = w.send;
+          if (G.RTCPeerConnection && c.peerConnection && c.peerConnection.getConfiguration) try {
+            const cfg = c.peerConnection.getConfiguration();
+            sock.links = shortcuts(sock, { iceServers: cfg.iceServers, iceTransportPolicy: cfg.iceTransportPolicy });
+          } catch (_) { /* A browser without readable ICE settings stays on the host route. */ }
           Object.defineProperty(sock, "bufferedAmount", { get: function () { return connBytes(c); }, configurable: true });
-          sock.close = function () { try { c.close(); } catch (e) {} sock._down(); };
+          sock.close = function () { w.close(); sock._down(); };
           sock._up();
         });
-        c.on("data", function (d) { sock._in(d); });
-        c.on("close", function () { sock._down(); });
+        c.on("data", function (d) { if (w) w.firm(typeof d === "string" ? d : JSON.stringify(d)); });
+        c.on("close", function () { if (w) w.stop(); sock._down(); });
         c.on("error", function () { if (!opened) sock._fail("The room refused the connection."); });
       });
       peer.on("error", function (err) {
@@ -571,9 +875,13 @@
 
   const API = {
     open: open,
+    preload: loadPeerJS,
+    near: function () { return !!nearBox(); },
+    find: find,
     isRoomUrl: function (u) { return /^room:/i.test(String(u || "")); },
     newCode: newCode,
     cleanCode: cleanCode,
+    pair: pair,                         // (the two lines, for tools/test-two-lines.mjs)
     makeRelay: makeRelay,               // pure, for tools/test-rooms.mjs
     iceServers: iceServers,
     FEAT: FEAT,

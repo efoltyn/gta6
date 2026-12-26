@@ -1199,7 +1199,9 @@
     return n;
   }
   CBZ.boarding = {
-    seatsOf: seatsOf, seatById: seatById,
+    seatsOf: seatsOf, seatById: seatById, helpWith: helpWith, helpSpot: helpSpot,
+    // the leaf pushed shut by somebody outside it: his palm on the free edge (t as `door`)
+    shutBy: function (by, car, id) { const s = seatById(car, id); if (s && by) { try { carHand(by, car, s, leafFor(car, s), "shut"); } catch (e) {} } },
     board: function (ped, veh, opts) { return orderBoard(ped, (opts && opts.role) || roleOf(ped), Object.assign({ veh: veh }, opts || {})); },
     alight: orderAlight,
     aboard: function (veh) {
@@ -1292,6 +1294,27 @@
      hands on the car. Same beats for the player, a companion, a captive, a
      driver being dragged out. */
   const _cm = new THREE.Matrix4();
+  /* SOMEBODY ELSE'S HANDS. A man with his hands tied behind him opens no door: the
+     officer who has him does. helpWith(tied, officer) before he is put in; then his hand is on the
+     handle, he brings the leaf round, and the flat of his hand is on the
+     top of the man's head as he goes under the roof. helpSpot says where he stands for it. */
+  const HELPER = new WeakMap(), HELPV = new WeakMap();
+  function helpWith(who, by) { if (who) { if (by) HELPER.set(who, by); else { HELPER.delete(who); HELPV.delete(who); } } }
+  function helpSpot(who, out) {
+    const V = who && HELPV.get(who); if (!V || !V.veh || V.veh.dead) return null;
+    const near = V._hb === "swing" || V._hb === "in", s = V.side, hw = Math.abs(V.doorX);
+    out = V.toWorld(s * (hw + (near ? 0.46 : 0.40)), 0, V._z0 - (near ? 0.20 : 0.40), out || {});
+    const f = V.toWorld(s * (hw + (near ? 0.1 : 0)), 0, V._z0 + 0.30, {}); out.fx = f.x; out.fz = f.z;
+    return out;
+  }
+  function headHand(by, who) {
+    const V = CBZ.verbs, ch = who === CBZ.player ? CBZ.playerChar : who.char, nk = ch && ch.neck; if (!V || !V.touch || !nk || !ch.group) return;
+    nk.updateWorldMatrix(true, false);
+    const hs = (ch.profile && ch.profile.headSize) || 0.4;
+    _chP.set(0, hs * 0.98, -hs * 0.05).applyMatrix4(nk.matrixWorld); _chN.set(0, 1, 0);
+    const yw = ch.group.rotation.y, bp = by.pos; _chA.set(_chP.x - bp.x, 0, _chP.z - bp.z); if (_chA.lengthSq() < 1e-4) _chA.set(Math.sin(yw), 0, Math.cos(yw)); _chA.normalize();
+    V.touch(by, { point: _chP, normal: _chN, along: _chA, kind: "palm", sustain: true, key: "car-head", step: false });
+  }
   function carSpec(veh, seat, actor, opts) {
     opts = opts || {};
     const MV = CBZ.moves;
@@ -1349,6 +1372,9 @@
       const w = V.toWorld(C.x, 0, C.z, {});
       V.groundY = CBZ.floorAt ? (+CBZ.floorAt(w.x, w.z, ((veh.group && veh.group.position.y) || 0) + 0.5) || 0) : ((veh.group && veh.group.position.y) || 0);
     }
+    V._z0 = z0;
+    V.tied = !opts.alight && !!(ch.cuffed || actor.restraint);
+    if (V.tied) { V.helper = HELPER.get(actor) || null; HELPV.set(actor, V); if (V.helper) V.H = { x: s * (halfW + 1.12), z: z0 - 0.05 }; }      // (he waits a step out from it: the man who opens it is at the handle)
     V.beat = doorBeat(actor, veh, seat, V);
     return V;
   }
@@ -1469,6 +1495,15 @@
         if (u >= 1 && !V._shutSfx && actor === CBZ.player && CBZ.sfx) { V._shutSfx = true; doorSound(veh, true); }
       }
       if (leaf) poseLeaf(leaf, seat, t);
+      V._hb = name;
+      if (V.tied) {
+        const by = V.helper; if (!by || by.dead || !by.pos) return;
+        try {
+          if (name === "walk" || name === "pull" || name === "wait" || (name === "swing" && u < 0.35)) { const h = helpSpot(actor); if (h && Math.hypot(h.x - by.pos.x, h.z - by.pos.z) < 0.6) carHand(by, veh, seat, leaf, "handle"); }
+          else if (name === "swing" || (name === "in" && u < 0.8)) headHand(by, actor);
+        } catch (e) {}
+        return;
+      }
       if (hand) { try { carHand(actor, veh, seat, leaf, hand); } catch (e) {} }
     };
   }

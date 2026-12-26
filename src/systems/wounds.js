@@ -552,7 +552,7 @@
     fog: false, toneMapped: false,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   });
-  MAT_CLOTH._shared = true;
+  MAT_CLOTH._shared = true; if (CBZ.smokeAir) CBZ.smokeAir.own(MAT_CLOTH);
   const RO_CLOTH = 0.15;              // over its soak, under the flesh it shows
   /* WHAT THE FIRST WOUND DRAWS, ready before it (core/fxwarm.js, THE DECLARED
      WARM SETS). Every scrap is one of two shaders, flesh or torn cloth, each
@@ -2068,6 +2068,7 @@
       fog: false, toneMapped: false,
       polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
     });
+    if (CBZ.smokeAir) CBZ.smokeAir.own(m);
     m.onBeforeCompile = function (sh) {
       sh.vertexShader = sh.vertexShader
         .replace("#include <common>", "#include <common>\nattribute vec4 cg;\nvarying vec4 vCg;")
@@ -6735,7 +6736,16 @@
       if (++rehN >= REH_N) { rehearsed(); return; }
     }
   }
+  /* BLOOD IN CLOTH IS NOT A LAMP. The wet marks are drawn without light (a hole takes none), and as they were authored they
+     gave off as much as a pale wall in the shade: on a dark suit they were red paint. As dark as the day round them. */
+  const WET = [MAT_RING, MAT_TORN, MAT_EXIT].map(function (m) { return { m: m, c: m.color.clone() }; }); let wetK = 1;
+  function wetLight() {
+    const h = CBZ.hemi, s = CBZ.sun; if (!h || !s) return; const y = function (c) { return c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722; };
+    const k = Math.max(0.16, Math.min(0.5, 0.5 * (h.intensity * y(h.color) * 0.7 + s.intensity * y(s.color) * 0.28) / 0.65));
+    if (Math.abs(k - wetK) < 0.02) return; wetK = k; for (const q of WET) q.m.color.copy(q.c).multiplyScalar(k);
+  }
   CBZ.onAlways(9, function (dt) {
+    wetLight();
     if (CBZ.clearGore && !CBZ.clearGore._wounds) wrapClearGore();
     if (rehN < REH_N) { if (CBZ.cardUp) rehearse(); else if (rehN) rehearsed(); }
     if (JOBS.length) {

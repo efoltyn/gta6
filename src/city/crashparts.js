@@ -36,10 +36,16 @@
      frame, as it was built; every triangle where all of them are positive comes
      out of its mesh, cut along them. -> [{ mesh, geo, base }], in each mesh's
      own frame. (Dents are kept: only the asking is done on the undented shape.) */
+  /* ONE MESH A FRAME, when there is time (show's `one`): a bumper is cut out of five meshes, and all of them in one
+     frame were twenty milliseconds. What is cut waits (e.cutting), and the car changes only when the last is done;
+     a new blow in between starts it again. -> null: not yet. */
+  let slow = false;
   function takeOut(e, planes, which) {
     const grp = e.car.group, out = []; A.settle(e); grp.updateWorldMatrix(true, true);
+    let J = slow ? e.cutting : null; if (J && J.n !== e.hitN) J = null; if (slow && !J) J = e.cutting = { n: e.hitN, done: new Set(), put: [] }; const t0 = performance.now(), put = J ? J.put : [];
     const inv = new THREE.Matrix4().copy(grp.matrixWorld).invert();
     for (const r of e.meshes) {
+      if (J && J.done.has(r)) continue; if (J && performance.now() - t0 > 2.5) return null; if (J) J.done.add(r);
       const mesh = r.mesh; if (r.own || r.hole || (which && !which(mesh)) || (mesh.parent && mesh.parent.userData.carDoor) || outside(mesh, inv, planes)) continue;
       A.ready(e, r); const g0 = mesh.geometry; if (r.own || r.hole || !g0.attributes.position || (mesh.parent && mesh.parent.userData.carDoor) || (which && !which(mesh))) continue;
       M.multiplyMatrices(inv, mesh.matrixWorld); const m = M.elements, B = r.base, idx = g0.index ? g0.index.array : null, nT = (idx ? idx.length : g0.attributes.position.count) / 3 | 0;
@@ -66,9 +72,12 @@
         if (poly) took.push(poly);
       }
       if (!any || !took.length) continue;
-      if (!r.orig && !st(e).whole.some((q) => q.r === r)) st(e).whole.push({ r: r, geo: g0, base: r.base });      // a body of its own: kept, to put back
       const keep = build(g0, names, at, r.base, idx, nT, gone, left, W), off = build(g0, names, at, null, null, 0, null, took, W);
-      keep.geo.boundingSphere = g0.boundingSphere; off.geo.computeBoundingSphere();
+      keep.geo.boundingSphere = g0.boundingSphere; off.geo.computeBoundingSphere(); put.push({ r: r, mesh: mesh, g0: g0, keep: keep, off: off });
+    }
+    if (J) e.cutting = null;
+    for (const { r, mesh, g0, keep, off } of put) {
+      if (!r.orig && !st(e).whole.some((q) => q.r === r)) st(e).whole.push({ r: r, geo: g0, base: r.base });      // a body of its own: kept, to put back
       if (r.orig) g0.dispose();
       mesh.geometry = keep.geo; r.base = keep.base;
       // the bullet holes in what came off go with it
@@ -124,13 +133,14 @@
   // off the car and onto the road (systems/debris.js: a body like any other),
   // or into the hands of whoever undid the bolts (take, below)
   let hands = null;
-  function drop(e, obj, kind, up, out, spin) {
+  function drop(e, obj, kind, up, out, spin, shade) {
     const c = e.car, h = c.heading || 0; obj.updateWorldMatrix(true, true);
     if (hands) { obj.matrixWorld.decompose(obj.position, obj.quaternion, obj.scale); if (obj.parent) obj.parent.remove(obj); hands.push(obj); return; }
     if (CBZ.debris && CBZ.debris.adopt) {
       try {
         const v = new V3((c.vx || 0) * 0.55 + Math.cos(h) * out, up, (c.vz || 0) * 0.55 - Math.sin(h) * out);
-        CBZ.debris.adopt(obj, { whole: "all", kind: kind, owner: "wreck", velocity: v, angular: spin || new V3((A.rng() - 0.5) * 5, (A.rng() - 0.5) * 4, (A.rng() - 0.5) * 5) });
+        const R = CBZ.debris.adopt(obj, { whole: "all", kind: kind, owner: "wreck", velocity: v, angular: spin || new V3((A.rng() - 0.5) * 5, (A.rng() - 0.5) * 4, (A.rng() - 0.5) * 5) });
+        if (shade && CBZ.blobLoose && R && R.bodies && R.bodies[0]) CBZ.blobLoose(R.bodies[0], shade);
       } catch (err) {}
     }
     if (obj.parent) obj.parent.remove(obj);
@@ -160,10 +170,10 @@
   let beamMat = null, darkMat = null;
   function mats() { if (beamMat) return; beamMat = new THREE.MeshStandardMaterial({ color: 0x5d6166, metalness: 0.5, roughness: 0.55 }); darkMat = new THREE.MeshLambertMaterial({ color: 0x15161a }); beamMat._shared = darkMat._shared = true; }
   function bumper(e, end, d, state) {
-    const S = st(e), root = rootOf(e); if (!(root.userData && root.userData.loftBody) || d.height > 2.3) return;
+    const S = st(e), root = rootOf(e); if (!(root.userData && root.userData.loftBody) || d.height > 2.3) return true;
     const z = end === "front" ? 1 : -1, y1 = d.height * 0.335, depth = Math.min(0.46, d.length * 0.1), x = e.car._parts.bumpX[end];
     if (S.bump[end] === 0) {
-      const got = takeOut(e, [(p) => p[2] * z - (d.length / 2 - depth), (p) => y1 - p[1]]); if (!got.length) return;
+      const got = takeOut(e, [(p) => p[2] * z - (d.length / 2 - depth), (p) => y1 - p[1]]); if (!got) return false; if (!got.length) return true;
       const px = -x * d.width * 0.44, g = pieces(e, got, px, y1 - 0.05, z * (d.length / 2 - depth * 0.6), "bumper_" + end);
       // the bar it was clipped to, and the dark behind it
       mats();
@@ -174,11 +184,13 @@
     }
     const H = S.hang && S.hang[end];
     if (H && state >= 2) { drop(e, H.g, "metal", 1.6, x * 0.8); S.hang[end] = null; }
+    return true;
   }
   // ---- DOORS
   function leafOf(root, id) { return CBZ.carDoorGroup ? CBZ.carDoorGroup(root, id) : null; }
   function door(e, id, state) {
     const S = st(e), root = rootOf(e);
+    if (state === 1 && CBZ.carDoorPose && !(S.swing && S.swing[id])) CBZ.carDoorPose(root, id, 0.032);      // (off its frame: a dark line all round)
     if (state === 1 || !CBZ.carDoorPose || !CBZ.carDoorPose(root, id, 0.2)) return;
     const sp = (CBZ.carDoors(root) || []).find((q) => q.id === id) || {};
     S.swing = S.swing || {};
@@ -199,14 +211,15 @@
     for (const w of wheels(root)) {
       const so = w.userData._so || { x: 0, z: 0 }; if ((w.position.x - so.x) * s <= 0 || (w.position.z - so.z) * z <= 0) continue;
       let q = S.wheels.find((k) => k.w === w); if (!q) S.wheels.push(q = { w: w, lean: 0, drop: 0, toe: 0, i: i });
-      const lean = s * Math.min(0.55, P.cam[i]), dr = Math.min(0.09, P.cam[i] * 0.12), toe = P.toe[i];
+      const lean = s * Math.min(0.3, P.cam[i] * 0.55), dr = Math.min(0.09, P.cam[i] * 0.12), toe = P.toe[i];
+      if (P.rub[i] >= 0.95) w.rotation.x = 0;                 // (jammed: it leans the way it was pushed, whatever spoke was up)
       w.rotation.z += lean - q.lean; w.position.y -= dr - q.drop; w.userData.toe = toe; q.lean = lean; q.drop = dr;
       if (z < 0) { w.rotation.order = "YXZ"; w.rotation.y += toe - q.toe; } q.toe = toe;
       if (P.gone & 1 << i && !w._off) {
         w._off = true; w.updateWorldMatrix(true, true);
         const c = w.clone(true); w.matrixWorld.decompose(c.position, c.quaternion, c.scale); c.traverse((o) => { o.userData = {}; });
         (CBZ.scene || root).add(c); const v = Math.hypot(e.car.vx || 0, e.car.vz || 0);
-        drop(e, c, "rubber", 1.5 + v * 0.08, s * (1.5 + v * 0.12), new V3(Math.cos(e.car.heading || 0) * v * 2, 0, -Math.sin(e.car.heading || 0) * v * 2)); w.visible = false;
+        drop(e, c, "rubber", 1.5 + v * 0.08, s * (1.5 + v * 0.12), new V3(Math.cos(e.car.heading || 0) * v * 2, 0, -Math.sin(e.car.heading || 0) * v * 2), 0.34); w.visible = false;
       }
     }
   }
@@ -222,8 +235,9 @@
       for (let i = 0; i < 4; i++) if (P.cam[i] || P.toe[i] || P.gone & 1 << i) wheel(e, i, P);
       let lit = 0; for (let i = 0; i < 4; i++) if (P.lamps & 1 << i && !(S.lamps & 1 << i)) { S.lamps |= 1 << i; lamp(e, i, d); lit++; } if (lit && one) return true;
       for (let i = 0; i < 2; i++) if (P.mirrors & 1 << i && !(S.mirrors & 1 << i)) { S.mirrors |= 1 << i; mirror(e, i, d); if (one) return true; }
-      for (const end of ["front", "rear"]) if (P.bump[end] > S.bump[end]) { bumper(e, end, d, P.bump[end]); S.bump[end] = P.bump[end]; if (one) return true; }
+      for (const end of ["front", "rear"]) if (P.bump[end] > S.bump[end]) { slow = !!one; let ok = true; try { ok = bumper(e, end, d, P.bump[end]); } finally { slow = false; } if (!ok) return true; S.bump[end] = P.bump[end]; if (one) return true; }
       for (const id in P.doors) if (P.doors[id] > (S.doors[id] || 0)) { door(e, id, P.doors[id]); S.doors[id] = P.doors[id]; if (one) return true; }
+      if (P.gap && !S.gap) { S.gap = 1; const D = CBZ.carDoors ? CBZ.carDoors(rootOf(e)) || [] : []; for (const d of D) if (d.row === 0 && !P.doors[d.id] && CBZ.carDoorPose) CBZ.carDoorPose(rootOf(e), d.id, 0.022); if (one) return true; }
       if (P.hood && !S.hood) { S.hood = 1; if (CBZ.engineBay && !hands && !(e.lids && e.lids.front)) { const l = CBZ.engineBay.take(e.car); if (l) drop(e, l, "metal", 2, 0.6); } }
       return false;
     },

@@ -28,12 +28,8 @@
    picture, and drawn flat until it does. It is built in the menu, while he
    reads; in the game only for somebody who sits down to watch.
 
-   BY THE THUMB AND ON THE KEYS. Whoever faces a set within four metres, or
-   sits before one, has "Watch" and "Turn off" (a fixture: city/interactions.js;
-   ahead of the bench he stands beside, behind whoever speaks to him).
-   Watching, the lens leans in on the glass (CBZ.hmInspect, the one way to look
-   at something closely) and the words are: next channel, sound, leave
-   (CBZ.dockWords). A swipe, or A and D, goes through the channels too.
+   NO BUTTONS. He sits down before a set and watches it; it goes on by itself.
+   Nothing about a television is ever offered on the glass.
 
    THE SET ITSELF. parts() is the box: a 12 mm bezel, a thicker chin, the back
    housing, and a stand, a wall bracket or a ceiling drop. The fit-out
@@ -45,7 +41,7 @@
    (city/transfer.js). live(null) ends it.
 
    PUBLIC: CBZ.tv = { screen(w, h, o), set(o), parts(o), channel(def), channels,
-     tune(o, id), power(o, on), sound(o, on), stateOf(o), watch(o), leave(),
+     tune(o, id), power(o, on), sound(o, on), stateOf(o),
      live, liveState, screens, paintNow, kit, audit }
 ============================================================ */
 (function () {
@@ -230,7 +226,7 @@
     return st;
   }
   function keep(st) { MEM.delete(st.key); MEM.set(st.key, { ch: st.ch, on: st.on, mute: st.mute, mine: !!st.mine }); if (MEM.size > 60) MEM.delete(MEM.keys().next().value); }
-  function dress(o, st) { const m = !st.on ? offMat() : matFor(LIVE.spec ? LIVE : BY[st.ch]); if (o.material !== m) o.material = m; }
+  function dress(o, st) { const m = !st.on || (CBZ.smokeBodies && CBZ.smokeBodies.powerlessAt(o.matrixWorld.elements[12], o.matrixWorld.elements[13], o.matrixWorld.elements[14])) ? offMat() : matFor(LIVE.spec ? LIVE : BY[st.ch]); if (o.material !== m) o.material = m; }
   function tune(o, id) { const st = stateOf(o); if (!st || !BY[id]) return false; if (st.ch !== id || !st.on) st.cutAt = CLOCK; st.ch = id; st.on = true; st.mine = true; keep(st); dress(o, st); BY[id].at = -9; return true; }
   function power(o, on) { const st = stateOf(o); if (!st) return false; st.on = on !== false; keep(st); dress(o, st); return st.on; }
   function sound(o, on) { const st = stateOf(o); if (!st) return false; st.mute = on === false; keep(st); return !st.mute; }
@@ -371,84 +367,25 @@
   }
 
   /* ========================================================================
-     4. WATCHING, SWITCHING: words by the thumb, a swipe, the keys
+     4. WATCHING: he sits down before a set, and that is all of it
      ======================================================================== */
+  /* No button belongs to a television (the owner: "all those interaction options with TV
+     should be gone. You can sit on a couch. That's how you watch TV"). Whoever takes a seat
+     that looks at a set watches it: it goes on if it was off, it is painted at its full
+     rate and is as loud as it gets; when he gets up it is a set in a room again. */
   const WATCH = { o: null };
-  // while he watches there is the set and the words that change it, and nothing else on the glass: no map over the corner of the picture
-  let bare = null;
-  function hold(o) {
-    WATCH.o = o; if (typeof document === "undefined" || !document.body || !document.body.classList) return;
-    if (!bare && document.head) { bare = document.createElement("style"); bare.textContent = "body.tv-watching :is(#tbtns,#tveh,#tstick,#hotbar,#cRadar,#minimap,#hudPauseBtn,#cObj,#compass,#cityKillFeed,#pickupFeed,#waypointGuide,#cityGigBar,#cCluster,#cityLauncherHud){visibility:hidden!important;pointer-events:none!important}"; document.head.appendChild(bare); }
-    document.body.classList.toggle("tv-watching", !!o);
-  }
-  /* WHAT OF THE SCREEN IS FREE for the picture, in its own pixels. A telephone on its side: all that lies left of the column of
-     words (systems/touch.js wordPlace: x its right edge, a word 150 across); upright: all above it. With a mouse: over the key at its foot. */
-  function free(w, h) {
-    const at = CBZ.touchMode && CBZ.wordPlace ? CBZ.wordPlace() : null;
-    if (!CBZ.touchMode) return { x0: 24, x1: w - 24, y0: 24, y1: h - 84 };
-    if (w > h) return { x0: 10, x1: (at ? at.x : w - 150) - 150 - 14, y0: 10, y1: h - 10 };
-    return { x0: 8, x1: w - 8, y0: 40, y1: (at ? at.y : h - 240) - 200 };
-  }
   const airing = function () { return CH.filter(function (d) { return d !== LIVE; }); };
-  function step(k) { const o = WATCH.o || null, st = o && stateOf(o); if (!st) return; const L = airing(), i = L.indexOf(BY[st.ch]); tune(o, L[((i + k) % L.length + L.length) % L.length].id); }
-  function watch(o) {
-    const I = CBZ.hmInspect, st = stateOf(o), cam = CBZ.camera; if (!I || !st || !cam || WATCH.o) return false;
-    if (!st.on) power(o, true);
-    scan(); if (!(st.w > 0)) return false;
-    const t = Math.tan((cam.fov || 60) * Math.PI / 360), touch = !!CBZ.touchMode;
-    // the glass, its case and all, as large as it goes in the middle of what is free
-    const h = typeof innerHeight === "number" && innerHeight > 0 ? innerHeight : 720, w = h * (cam.aspect || 1.6), F = free(w, h), d = Math.max((st.h + 0.05) / Math.max(60, F.y1 - F.y0), (st.w + 0.03) / Math.max(80, F.x1 - F.x0)) * h / 2 / t, px = 2 * t * d / h;
-    const side = (w / 2 - (F.x0 + F.x1) / 2) * px, up = ((F.y0 + F.y1) / 2 - h / 2) * px;
-    const rx = st.nz, rz = -st.nx;                                              // (the glass's own right hand)
-    const at = { x: st.x + rx * side, y: st.y + up, z: st.z + rz * side }, L = airing(), here = L.indexOf(BY[st.ch]);
-    let first = true;
-    const ok = I.enter({
-      pos: { x: at.x + st.nx * d, y: at.y, z: at.z + st.nz * d }, look: at, stops: L.map(function () { return {}; }), index: Math.max(0, here),
-      onStop: function (i) { if (first) { first = false; return; } tune(o, L[i].id); },
-      onExit: function () { hold(null); },
-      verbs: touch ? null : [{ key: "E", verb: "Next channel", onUse: function () { WATCH.stop(1); } }],
-    });
-    if (ok) { hold(o); WATCH.stop = function (k) { I.stop(I.index() + k); }; scanAt = -9; }
-    return ok;
+  function before(st) {
+    const P = CBZ.player && CBZ.player.pos; if (!P || Math.abs((st.y || 0) - (P.y || 0)) > 3) return false;
+    const dx = st.x - P.x, dz = st.z - P.z, d = Math.hypot(dx, dz) || 0.01, yaw = CBZ.cam ? CBZ.cam.yaw : 0;
+    return dx * st.nx + dz * st.nz < -0.12 * d && (dx * -Math.sin(yaw) + dz * -Math.cos(yaw)) / d > 0.2;
   }
-  function leave() { if (WATCH.o && CBZ.hmInspect) CBZ.hmInspect.exit(); if (WATCH.o) hold(null); }
-  function switchOff(o) {
-    const st = stateOf(o); if (WATCH.o === o) leave(); power(o, false);
-    // whoever was looking at it says so
-    let b = null, bd = 6; for (const p of CBZ.cityPeds || []) { if (!p || p.dead || p.ko > 0 || p.asleep || p._dormant || p._propBed || p.rage || !p.pos || Math.abs((p.pos.y || 0) - (st.y || 0)) > 2.6) continue; const d = Math.hypot(p.pos.x - st.x, p.pos.z - st.z); if (d < bd && d > 0.6 && (p.pos.x - st.x) * st.nx + (p.pos.z - st.z) * st.nz > 0) { bd = d; b = p; } }
-    if (b && CBZ.citySay) safe(function () { const L = b.vendor ? ["Leave it on. It keeps me company.", "Hey. That stays on."] : ["Hey. I was watching that.", "Do you mind?", "Turn it back on, will you?"]; CBZ.citySay(b, L[Math.floor(h01((b.name || "") + Math.floor(CLOCK)) * L.length)], null, 2.4); }, 0);
-  }
-  /* WHO IS BEFORE A SET: he faces it from its bright side within some four metres; in a
-     seat six, and half turned to it (a waiting room's rows face each other). */
-  const seated = function () { const P = CBZ.player; return !!(P && P._propSeat); }, far = function () { return seated() ? 6.4 : 4.2; };
-  function before(f) {
-    const P = CBZ.player && CBZ.player.pos, st = f.st, yaw = CBZ.cam ? CBZ.cam.yaw : 0; if (!P) return false;
-    const dx = st.x - P.x, dz = st.z - P.z, d = Math.hypot(dx, dz) || 0.01; if (dx * st.nx + dz * st.nz > -0.12 * d) return false;
-    return d < 0.7 || (dx * -Math.sin(yaw) + dz * -Math.cos(yaw)) / d >= (seated() ? 0.3 : 0.7);
-  }
-  let wired = false;
-  function wire() {
-    const I = CBZ.interactions; if (wired || !I || !I.registerFixtures) return; wired = true;
-    I.registerFixtures({
-      id: "television", kind: "television", prio: 2, thumb: true, after: -1, only: before, islands: true, reach: far, dot: function () { return 0.6; },
-      list: function () { if (WATCH.o || !ROOM.length || LIVE.gone) return null; const L = []; for (const o of ROOM) { const st = o.userData.tv; if (st.d > far()) break; const f = st.f || (st.f = { st: st, o: o }); f.x = st.x; f.z = st.z; f.y = st.y; L.push(f); } return L; },
-      name: function (f) { return f.st.on ? (LIVE.spec ? "On every channel" : BY[f.st.ch].name) : "Television"; },
-      verbs: [
-        { id: "tv-watch", slot: "e", prio: 3, label: "Watch", canShow: function (f) { return f.st.on && !!CBZ.hmInspect; }, onSelect: function (f) { watch(f.o); } },
-        { id: "tv-on", slot: "e", prio: 3, label: "Turn on", canShow: function (f) { return !f.st.on; }, onSelect: function (f) { power(f.o, true); } },
-        { id: "tv-off", slot: "f", prio: 2, label: "Turn off", canShow: function (f) { return f.st.on; }, onSelect: function (f) { switchOff(f.o); } },
-        { id: "tv-mute", slot: "q", prio: 1, label: function (f) { return f.st.mute ? "Sound on" : "Sound off"; }, canShow: function (f) { return f.st.on; }, onSelect: function (f) { sound(f.o, !!f.st.mute); } },
-      ],
-    });
-    // watching, on a phone: the words that change what is on, and nothing else beside them
-    const wordsOf = function () {
-      const o = WATCH.o; if (!o) return null; const st = stateOf(o);
-      return { name: LIVE.spec ? "On every channel" : BY[st.ch].name, set: [
-        { id: "tv-next", label: "Next channel", fn: function () { WATCH.stop(1); } },
-        (!LIVE.spec && BY[st.ch].word && safe(BY[st.ch].word, null)) || { id: "tv-sound", label: st.mute ? "Sound on" : "Sound off", fn: function () { sound(o, !!st.mute); } },
-        { id: "tv-enough", label: "Leave", fn: leave }] };                    // (three stand there; "Turn off" is a word of the set itself)
-    };
-    wordsOf.armed = true; (CBZ.dockWords = CBZ.dockWords || []).unshift(wordsOf);
+  let satAt = null;
+  function sitting() {
+    const seat = CBZ.player && CBZ.player._propSeat || null; if (!seat) { WATCH.o = satAt = null; return; }
+    if (WATCH.o && ROOM.indexOf(WATCH.o) >= 0) return;
+    WATCH.o = null;
+    for (const o of ROOM) { const st = o.userData.tv; if (st.d > 6.4) break; if (!before(st)) continue; if (!st.on && satAt !== seat) power(o, true); satAt = seat; if (st.on) WATCH.o = o; return; }
   }
 
   /* ========================================================================
@@ -596,8 +533,7 @@
   // ---- the frame ------------------------------------------------------------------
   let hearAcc = 0, tidy = 0;
   function tick(dt) {
-    dt = Math.min(0.25, Math.max(0, dt || 0)); CLOCK += dt; wire();
-    if (WATCH.o && (!CBZ.hmInspect || !CBZ.hmInspect.active())) hold(null);
+    dt = Math.min(0.25, Math.max(0, dt || 0)); CLOCK += dt; sitting();
     if (!SETS.length && !SPOTS.length) return;
     picture();
     if ((hearAcc += dt) >= 0.12) { hearAcc = 0; hear(); }
@@ -609,7 +545,7 @@
   function screens() { const out = []; for (const o of SETS) { const st = o.userData.tv, e = o.matrixWorld.elements; if (st.on && o.visible !== false && attached(o)) out.push({ x: e[12], y: e[13], z: e[14] }); } return out; }
 
   CBZ.tv = {
-    screen: screen, set: set, parts: parts, spot: spot, channel: channel, channels: airing, tune: tune, power: power, sound: sound, stateOf: stateOf, watch: watch, leave: leave, step: step, rehearse: rehearse,
+    screen: screen, set: set, parts: parts, spot: spot, channel: channel, channels: airing, tune: tune, power: power, sound: sound, stateOf: stateOf, rehearse: rehearse,
     // (what it has cost is counted anew from here: a look at one channel after the other)
     count: function () { STAT.ms = STAT.film = STAT.slice = STAT.worst = 0; STAT.worstOf = null; if (CBZ.cityMugshotAudit) CBZ.cityMugshotAudit(true); },
     live: live, liveState: function () { return LIVE.spec ? Object.assign({ since: LIVE.since }, LIVE.spec) : null; }, screens: screens, kit: kit,

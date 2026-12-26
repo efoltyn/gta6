@@ -208,7 +208,7 @@
       uniforms: U, vertexShader: vs, fragmentShader: FRAG,
       transparent: true, depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending,
     });
-    this.mat.name = "lod-lights-" + name;
+    this.mat.name = "lod-lights-" + name; if (CBZ.smokeAir) CBZ.smokeAir.own(this.mat);
   }
   Layer.prototype.grow = function (need) {
     if (need <= this.cap) return;

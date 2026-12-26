@@ -118,6 +118,12 @@
     ch._ikPose = ch.pose || ch._ikPose || "grip";
     return r != null;
   }
+  // bent forward over legs that go on walking (crowdWeight is for who stands)
+  function crowdLean(ch, dt, lean, nod) {
+    if (!ch || !ch.body) return;
+    ch.lean = damp(ch.lean || 0, lean, 12, dt); ch.body.rotation.x = ch.lean; if (ch.neck) ch.neck.rotation.x = damp(ch.neck.rotation.x || 0, nod, 14, dt);
+    if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch);
+  }
   // shoulder x / y (twist) / z and the elbow, both arms mirrored, damped
   function armsTo(ch, dt, r, lx, ly, lz, le, rx, ry, rz, re) {
     const J = ch.low || {};
@@ -190,9 +196,10 @@
   // animChar uses: ch.parts.{la,ra} (upper-arm pivots) + ch.low.{la,ra}
   // (elbow joints). Rates sit at/above animChar's arm rate (~14) so the pose
   // dominates the frame it owns.
-  const TAU_COVER = (Math.PI * 2) / 4.0;  // one breath per crowdgpu bake loop (4 s)
+  const TAU_PUSH = Math.PI * 2 / 1.7, TAU_JEER = Math.PI * 2 / 1.4, TAU_COVER = (Math.PI * 2) / 4.0;  // one breath per crowdgpu bake loop (4 s)
   const DANCE_P = 0.9375;                 // 2 beats at 128 BPM so left/right sway wraps cleanly
   const TAU_DANCE = (Math.PI * 2) / DANCE_P;
+  const _gp = new window.THREE.Vector3();
   const POSES = {
     // hands low and forward over the felt (table height, not the chest) —
     // dealing / croupier; the right hand works the cards a little
@@ -413,6 +420,15 @@
       if (J.la) J.la.rotation.x += (-2.26 - J.la.rotation.x) * u; if (J.ra) J.ra.rotation.x += (-2.26 - J.ra.rotation.x) * u;
       if (ch.neck && dt < 1) ch.neck.rotation.x = damp(ch.neck.rotation.x, 0.3, 8, dt);
     },
+    // the hand over the mouth: what he sees there (city/brain_city.js gasp). The other one hangs
+    gasp(ch, dt) {
+      const ra = ch.parts && ch.parts.ra, J = ch.low || {}; if (!ra) return;
+      if (!(CBZ.now - ch._earAt < 200)) ch._earK = 0;
+      ch._earAt = CBZ.now; const k = ch._earK = dt >= 1 ? 1 : Math.min(1, (ch._earK || 0) + dt * 3.2), u = k * k * (3 - 2 * k), to = (r, x, y, z) => r.set(r.x + (x - r.x) * u, r.y + (y - r.y) * u, r.z + (z - r.z) * u);
+      to(ra.rotation, -0.95, 0, 0.16);
+      if (J.ra) J.ra.rotation.x += (-2.25 - J.ra.rotation.x) * u;
+      const N = ch.neck, w = N && ch.group && CBZ.charArmTo; if (w) { ch.group.updateMatrixWorld(true); const hs = (ch.profile && ch.profile.headSize) || 0.6; _gp.set(-0.02, hs * 0.13, hs * 0.52).applyMatrix4(N.matrixWorld); try { CBZ.charArmTo(ch, _gp, "r", u); } catch (e) { /* the arm as it is */ } }
+    },
     // a cigarette: the hand comes up to the mouth for a draw every few
     // seconds, rests at the waist between
     smoke(ch, dt) {
@@ -476,6 +492,52 @@
         -0.62 + sw * 0.08, -1.02 + beat * 0.42);
       crowdWeight(ch, dt, -0.042 * beat, sw * 0.075, 0.06 + beat * 0.035, sw * 0.11, 0.07 + beat * 0.08);
     },
+    /* IN A CROWD (city/mob.js; baked into entities/crowdgpu.js): leaning into the backs before him, both hands on them, the
+       weight coming and going; the forearm over nose and mouth in the gas, the head down; two hands under somebody's arms. */
+    pubPush(ch, dt) {
+      ch._pubT = (ch._pubT || 0) + dt;
+      const w = Math.sin(ch._pubT * TAU_PUSH + (ch._pubPh || 0)), k = 0.5 + 0.5 * w;
+      crowdArms(ch, dt, -1.42 - 0.1 * k, 0.16, -1.36 - 0.12 * k, -0.18, -0.75 + 0.42 * k, -0.62 + 0.36 * k);
+      crowdWeight(ch, dt, -0.035 - 0.02 * k, 0.03 * w, 0.2 + 0.1 * k, 0.09 * w, 0.12);
+    },
+    // at the others: the arm out at them again and again, the body behind it
+    pubJeer(ch, dt) {
+      ch._pubT = (ch._pubT || 0) + dt;
+      const w = Math.max(0, Math.sin(ch._pubT * TAU_JEER + (ch._pubPh || 0))), k = w * w;
+      crowdArms(ch, dt, -0.3 - 0.3 * k, 0.32, -1.15 - 0.62 * k, -0.12, -0.7, -1.0 + 0.85 * k);
+      crowdWeight(ch, dt, -0.03 * k, 0.02, 0.05 + 0.15 * k, 0.16 * k, -0.04);
+    },
+    // overarm: back behind the ear, and over (ch._pubThrow 0..1)
+    pubThrow(ch, dt) {
+      const t = ch._pubThrow || 0, S = function (a, b) { const u = Math.max(0, Math.min(1, (t - a) / (b - a))); return u * u * (3 - 2 * u); }, up = S(0, 0.42), go = S(0.46, 0.66), end = S(0.72, 1), k = 1 - end;
+      crowdArms(ch, dt, -0.15 - 1.15 * up * (1 - go) * k, 0.25 * up * k + 0.08, (-2.75 * up + 1.5 * go) * k - 0.1 * end, (-0.5 * up + 0.35 * go) * k - 0.08, -0.3, (-1.75 * up + 1.45 * go) * k - 0.2 * end);
+      crowdWeight(ch, dt, -0.05 * go * k, 0, (-0.16 * up + 0.46 * go) * k, (0.55 * up - 0.95 * go) * k, 0);
+    },
+    // over somebody who lies there, on one's knees: one fist and the other (ch._pubThrow 0..1 round)
+    pubPummel(ch, dt) {
+      const t = ch._pubThrow || 0, hit = function (o) { const u = (t + o) % 1; return u < 0.28 ? Math.sin(u / 0.28 * Math.PI * 0.5) : u < 0.4 ? 1 - (u - 0.28) / 0.12 * 1.7 : Math.min(0, -0.7 + (u - 0.4) / 0.35 * 0.7); }, a = hit(0), b = hit(0.5);      // (1 drawn back, -0.7 landed)
+      crowdArms(ch, dt, -0.75 - 0.95 * a, 0.12, -0.75 - 0.95 * b, -0.12, -0.55 - 1.15 * Math.max(0, a), -0.55 - 1.15 * Math.max(0, b));
+    },
+    pubCough(ch, dt, speed) {
+      ch._pubT = (ch._pubT || 0) + dt;
+      const h = Math.max(0, Math.sin(ch._pubT * 7 + (ch._pubPh || 0)));
+      armsTo(ch, dt, 12, -0.35, 0, 0.1, -0.7, -1.40 - 0.05 * h, 0.60, 0.08, -2.12);
+      if (speed > 0.2) crowdLean(ch, dt, 0.22 + 0.08 * h, 0.3 + 0.12 * h); else crowdWeight(ch, dt, -0.03 - 0.02 * h, 0, 0.2 + 0.1 * h, 0, 0.3 + 0.12 * h);
+    },
+    // the crook of the arm over nose and mouth, chin in it, shoulders up: smoke, gas, dust (systems/smokelungs.js; ch._fit 0..1 a cough)
+    sleeve(ch, dt, speed) {
+      const f = ch._fit || 0, h = f > 0 ? Math.abs(Math.sin((ch._fitT = (ch._fitT || 0) + dt) * 10)) * f : 0;
+      armsTo(ch, dt, 11, -2.07 - 0.05 * h, -1.35, 0.10, -1.86, speed > 0.2 ? -0.45 : -0.12, 0, -0.10, speed > 0.2 ? -0.9 : -0.35);
+      if (speed > 0.2) crowdLean(ch, dt, 0.24 + 0.10 * h, 0.30 + 0.14 * h); else crowdWeight(ch, dt, -0.04 - 0.03 * h, 0, 0.20 + 0.16 * h, 0, 0.26 + 0.16 * h);
+    },
+    pubDrag(ch, dt, speed) {
+      crowdArms(ch, dt, -0.95, 0.1, -0.95, -0.1, -0.25, -0.25);
+      if (speed > 0.2) crowdLean(ch, dt, 0.7, -0.2); else crowdWeight(ch, dt, -0.12, 0, 0.62, 0, -0.1);
+    },
+    pubDuck(ch, dt, speed) {
+      armsTo(ch, dt, 14, -2.3, 0.2, -0.8, -1.3, -2.3, -0.2, 0.8, -1.3);
+      if (speed > 0.2) crowdLean(ch, dt, 0.5, 0.15); else crowdWeight(ch, dt, -0.08, 0, 0.46, 0, 0.2);
+    },
     // explicit neutral (defensive no-op; setCharPose maps "stand" -> null so the
     // idle gait owns the arms instead of freezing them here).
     stand(ch, dt) {},
@@ -483,9 +545,10 @@
   POSES.coverHead.crouch = true;         // the legs fold under him (character.js reads it)
   POSES.coverHead.twist = true;          // owns shoulder twist (held level at 0)
   POSES.smoke.twist = true;
+  POSES.pubCough.twist = POSES.pubDuck.twist = POSES.sleeve.twist = true;
   POSES.foldarms.twist = true;           // owns shoulder twist (animChar leaves rotation.y to it)
   POSES.pubPlacard.twist = true;
-  POSES.ears.carry = true;
+  POSES.ears.carry = true; POSES.gasp.carry = true;
   POSES.pubPlacard.carry = true;
   POSES.pubFlag.twist = true;
   POSES.pubFlag.carry = true;
@@ -687,7 +750,7 @@
     tell:     { hand: "open", a: K(0.27, 0.29, 0.13, [0.35, 0.05, -0.93], [0.75, -0.62, 0.05, -0.1, 0.12, 1]), b: K(0.23, 0.39, 0.22, [0.38, -0.20, -0.9], [0.75, -0.62, 0.05, -0.1, 0.18, 1]), beat: (u) => 0.15 + 0.85 * Math.max(pulse(u % 0.95, 0.05, 0.38), 0.6 * pulse(u % 0.95, 0.50, 0.30)) },
   };
   // which arm: not the one that is full, in a pocket or in plaster; else the right
-  const ARM_HAS = { phone: -1, smoke: -1, film: -1, showPicture: -1, pubBullhorn: -1, tend: 2, deal: 2, table: 0, ears: 2, coverHead: 2, carryBox: 2, carryPart: 2, pubPlacard: 2, pubFlag: -1, pubFlagCarry: -1 };
+  const ARM_HAS = { phone: -1, smoke: -1, film: -1, showPicture: -1, pubBullhorn: -1, tend: 2, deal: 2, table: 0, ears: 2, gasp: -1, coverHead: 2, carryBox: 2, carryPart: 2, pubPlacard: 2, pubFlag: -1, pubFlagCarry: -1 };
   function speakArm(ch) {
     const p = ch.pose && ARM_HAS[ch.pose], one = ch._stHk > 0 && ch._stA && !(ch._stA.la && ch._stA.ra) ? (ch._stA.la ? 1 : -1) : 0;
     if (p === 2) return 0;

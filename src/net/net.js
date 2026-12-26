@@ -32,8 +32,21 @@
 
   net.isHost = function () { return net.active && net.id === net.hostId; };
   net.guest = function () { return net.active && net.id !== net.hostId; };
+  /* ON THE WAY IN (connect() until the welcome). The world is built meanwhile, not after:
+     "guest" when somebody is in the room already, so whoever builds asks noSim() and gets
+     the right answer before the server has said it. */
+  net.joining = null;                 // null | "guest" | "host"
   // suppress the local NPC/traffic/cop simulation? (guests render puppets instead)
-  net.noSim = function () { return net.guest(); };
+  net.noSim = function () { return net.active ? net.id !== net.hostId : net.joining === "guest"; };
+
+  /* A NAME COMES FROM A STRANGER: letters of any script, figures, and what stands inside a
+     name; no markup, no invisible or turning marks, twenty of them. (The relays say the
+     same again before they hand it on: server/server.js, rooms.js sanitizeName.) */
+  net.cleanName = function (n) { return String(n == null ? "" : n).normalize("NFC").replace(/[^\p{L}\p{M}\p{N} _\-'.]/gu, "").replace(/(\p{M}{2})\p{M}+/gu, "$1").replace(/\s+/g, " ").trim().slice(0, 20) || "Stranger"; };
+
+  net.cannotHear = function () { return !!(CBZ.soundOn && !CBZ.soundOn()); };
+  // which world this page is: two who stand in different ones cannot meet
+  net.where = function () { return (CBZ.FRONTIER ? "Frontier" : CBZ.STICK_LOOK ? "Stick City" : "Gang City") + (CBZ.WORLD_SEED === 90210 || CBZ.WORLD_SEED == null ? "" : " " + CBZ.WORLD_SEED); };
 
   net.on = function (type, fn) { (net._handlers[type] = net._handlers[type] || []).push(fn); };
   net.onEv = function (sub, fn) { (net._evHandlers[sub] = net._evHandlers[sub] || []).push(fn); };
@@ -55,7 +68,7 @@
   const BP_LIMIT = 64 * 1024;        // bytes queued-but-unsent before we shed snapshots
   net._bpDropped = 0;
   function bpShedable(obj) {
-    if (obj.t === "world" || obj.t === "state") return true;            // a raw snapshot
+    if (obj.t === "world" || obj.t === "state" || obj.t === "voice") return true;            // a raw snapshot, or a word already old
     return obj.t === "ev" && obj.e === "to" && obj.d &&                 // a per-guest "to"-wrapped snapshot
       (obj.d.t === "world" || obj.d.t === "state");
   }
@@ -65,6 +78,7 @@
     if (CBZ.netBackpressure !== false && ws.bufferedAmount > BP_LIMIT && bpShedable(obj)) {
       net._bpDropped++; return;        // shed a stale snapshot rather than deepen the stall
     }
+    if (ws.links) ws.links.send(obj);
     ws.send(JSON.stringify(obj));
   };
   net.sendEv = function (obj) { obj.t = "ev"; net.send(obj); };
@@ -87,7 +101,7 @@
   function localAnswer(verb) {
     // plain text: netui's sys handler runs every line through esc(), so a
     // pre-escaped entity here would render as its own literal source.
-    if (verb === "help") return "/me action · /do scene · /ooc aside · /players · /help";
+    if (verb === "help") return "/me action · /do scene · /ooc aside · /players · /help" + (net.direct ? " · /direct" : "");
     const names = [];
     try { net.players.forEach(function (p) { if (p && p.name) names.push(p.name); }); } catch (e) {}
     if (!names.length) return "You're the only one here.";
@@ -100,6 +114,15 @@
     if (m) {
       const verb = m[1].toLowerCase();
       if (CHAT_KINDS[verb]) { kind = verb; s = m[2]; }
+      else if (verb === "direct") {
+        let text = "Direct links require a compatible browser room and two guests.";
+        if (net.direct && net.ws && net.ws.links) {
+          const option = m[2].trim().toLowerCase();
+          if (option === "on" || option === "off") net.ws.links.set(option === "on", net.id);
+          text = "Direct links " + net.ws.links.status() + ". Other opted-in guests may see your IP address. /direct on or /direct off for this room.";
+        }
+        emit(net._handlers, "sys", { text }); return;
+      }
       else if (verb === "players" || verb === "help") { emit(net._handlers, "sys", { text: localAnswer(verb) }); return; }
       // any other slash word is left alone and sent verbatim — swallowing an
       // unknown command silently is how a player loses a message.
@@ -159,24 +182,30 @@
   function attach(sock, opts) {
     net.ws = sock;
     sock.onopen = function () {
-      const m = { t: "hello", name: opts.name, role: opts.role, pass: opts.pass || "", v: 1 };
+      const m = { t: "hello", name: net.cleanName(opts.name), role: opts.role, pass: opts.pass || "", v: 1, at: net.where() };
       // stable identity across sessions (netpersist.js) — keys the saved character
       if (CBZ.netPid) try { m.pid = CBZ.netPid(); } catch (e) {}
       net.send(m);
     };
     sock.onmessage = function (e) {
+      if (net.ws !== sock) return;
       let m;
       try { m = JSON.parse(e.data); } catch (err) { return; }
       if (!m || !m.t) return;
+      if (sock.links && m.t === "ev" && m.race != null && !net.players.has(m.id)) return;
+      if (sock.links && !sock.links.receive(m)) return;
       handle(m, opts);
     };
     sock.onclose = function () {
+      if (net.ws !== sock) return;                 // (an old line: I am on another one)
       const was = net.active;
       net.active = false;
+      net.direct = false;
       net.feat = [];
       net.serverWorld = null;
       net.players.clear();
-      emit(net._handlers, "_offline", {});
+      net.joining = null;
+      emit(net._handlers, "_offline", { was: was });
       if (was && CBZ.city && CBZ.city.note) CBZ.city.note("Disconnected from server, world is now local", 4);
     };
     /* A ROOM KNOWS WHY IT FAILED and a WebSocket does not — the spec hands an
@@ -184,52 +213,62 @@
        socket (`reason`), and the generic one is the fallback the ws path has
        always had. This is the difference between "Connection failed." and
        "Nobody is holding room QK4T." */
-    sock.onerror = function () { opts.onError && opts.onError(sock.reason || "Connection failed."); };
+    sock.onerror = function () { refused(opts, sock.reason || "Connection failed."); };
   }
 
+  function refused(opts, why) { net.joining = null; if (opts && opts.onError) opts.onError(why); }
+
+  net.rooms = loadRooms;
   net.connect = function (opts) {
     opts = opts || {};
+    net.joining = opts.first ? "host" : "guest";
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
     const url = opts.url || proto + "//" + location.host + "/ws";
     net.name = opts.name || "Stranger";
     net.role = opts.role || "civ";
-    if (/^room:/i.test(url)) {
+    if (/^(room|near):/i.test(url)) {
       loadRooms().then(function (R) {
         attach(R.open(url, {
-          onCode: opts.onCode, onRoster: opts.onRoster,
+          onCode: opts.onCode, name: net.cleanName(opts.name), onRoster: opts.onRoster,
           maxPlayers: opts.maxPlayers, roomName: opts.roomName,
         }), opts);
       }).catch(function (e) {
-        opts.onError && opts.onError("Rooms are unavailable: " + e.message);
+        refused(opts, "Rooms are unavailable: " + e.message);
       });
       return;
     }
     let sock;
-    try { sock = new WebSocket(url); } catch (e) { opts.onError && opts.onError("Could not open a connection."); return; }
+    try { sock = new WebSocket(url); } catch (e) { refused(opts, "Could not open a connection."); return; }
     attach(sock, opts);
   };
 
   net.disconnect = function () { if (net.ws) try { net.ws.close(); } catch (e) {} };
 
+  const lastN = new Map();
   function handle(m, opts) {
     switch (m.t) {
       case "welcome":
+        net.direct = !!(m.direct && net.ws && net.ws.links);
         net.id = m.id;
         net.hostId = m.hostId;
         net.server = m.server;
         net.feat = m.feat || (m.server && m.server.feat) || [];
         net.serverWorld = m.world || (m.server && m.server.world) || null;
         net.active = true;
+        net.joining = null;
+        lastN.clear(); // A new room can reuse IDs with a different clock.
+        saidLast = ""; saidLoading = true; lastPos = null; confirmStop = false;
         net.players.clear();
-        for (const p of m.players || []) net.players.set(p.id, p);
+        for (const p of m.players || []) { p.name = net.cleanName(p.name); net.players.set(p.id, p); }
         emit(net._handlers, "welcome", m);
         if (opts && opts.onWelcome) opts.onWelcome(m);
         break;
       case "deny":
-        if (opts && opts.onError) opts.onError(m.reason || "Join refused.");
+        refused(opts, m.reason || "Join refused.");
         emit(net._handlers, "deny", m);
         break;
       case "join":
+        m.name = net.cleanName(m.name);
         net.players.set(m.id, { id: m.id, name: m.name, role: m.role });
         emit(net._handlers, "join", m);
         break;
@@ -244,8 +283,11 @@
         if (!wasHost && net.isHost()) becomeHost();
         break;
       }
-      case "state": emit(net._handlers, "state", m); break;
-      case "world": emit(net._handlers, "world", m); break;
+      // (by the quick line an older place may come after a newer one: it says nothing any more)
+      case "state": case "world": {
+        const k = m.t + (m.id || 0), l = lastN.get(k); if (l !== undefined && m.n <= l && m.n > l - 5000) break;
+        lastN.set(k, m.n); emit(net._handlers, m.t, m); break;
+      }
       case "chat": emit(net._handlers, "chat", m); break;
       case "sys": emit(net._handlers, "sys", m); break;
       case "ev": emit(net._evHandlers, m.e, m); break;
@@ -264,48 +306,164 @@
     if (CBZ.city && CBZ.city.note) CBZ.city.note("You are now the world host", 3.5);
   }
 
-  // ---- own avatar state broadcast (12 Hz) ---------------------------------
-  const SEND_HZ = 12;
-  let sendAcc = 0;
+  /* ---- WHERE THE OTHERS ARE NOW ------------------------------------------
+     Everything that moves on somebody else's machine comes as places with the time they were
+     true at (his clock, m.n). It is drawn a little late, so that there is mostly a place on
+     both sides of the moment to go between. HOW late the line itself says: his own rhythm
+     and what all but the slowest messages take longer than the quickest (it was 160 ms for
+     players and 200 for people whatever the line, measured from when a message happened to
+     arrive, so every hiccup of the line was a hiccup of the man).
+       net.clock()         one a sender and a rhythm:  c.heard(m.n);  c.time() -> the moment to draw
+       net.track()         one a body:  k.push(m.n, place);  k.at(time, dt) -> place {x, y, z, h, s, v}
+     When a message is late he goes on as he went, a quarter of a second at the most; when it
+     comes the difference is walked off, never jumped, unless it is more than a few steps. */
+  let frameAt = 0, frameMs = 20;
+  if (CBZ.onAlways) CBZ.onAlways(0.02, function () { const n = performance.now(), d = n - frameAt; frameAt = n; if (d < 400) frameMs += (d - frameMs) * 0.05; });
+  net.clock = function (behind) {      // (behind: how much of the sender's rhythm to stay back; the world's people come ten times a second and are kept further back)
+    let off = null, iv = 60, late = 15, was = null, lag = null, t0 = 0;
+    return {
+      heard: function (n) {
+        const now = performance.now(), d = now - n;
+        if (off === null || d < off || Math.abs(d - off) > 5000) off = d; else off += (d - off) * 0.001;     // (two clocks drift)
+        // (settles where six of seven are in time. What came while my own machine stood still was in time: the line is not to blame, and he would be kept behind for seconds)
+        const l = d - off; if (net.tune.calm === false || now - frameAt < Math.max(70, frameMs * 2.2)) late = Math.max(4, late + (l > late ? 3.4 : -0.6));
+        if (was !== null && n - was < 400) iv += (n - was - iv) * 0.1;
+        was = n;
+      },
+      time: function (driving) {
+        // Foot motion can bridge short gaps. Keep the full buffer on sparse
+        // world updates and retain the excess on very jittery connections.
+        const now = performance.now(), dt = Math.min(100, now - t0); t0 = now;
+        const jitter = Math.min(late, 220);
+        const want = behind || driving || !TUNE.predict ? iv * (behind || TUNE.behind) + jitter + TUNE.spare
+          : jitter - Math.min(24, jitter * 0.5) + Math.max(0, iv - 50) * TUNE.behind;
+        lag = lag === null ? want : lag + Math.max(-dt * 0.05, Math.min(dt * 0.25, want - lag));              // (the clock he is drawn by runs a little faster or slower, it never leaps)
+        return now - (off || 0) - lag;
+      },
+      late: function () { return lag; },
+    };
+  };
+  const turnTo = function (a, b) { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
+  net.track = function (foot) {
+    const q = [], out = { x: 0, y: 0, z: 0, h: 0, s: 0, v: 0 }; let shown = false, ran = false, ex = 0, ey = 0, ez = 0, eh = 0;
+    return {
+      last: function () { return q.length ? q[q.length - 1] : null; },
+      length: function () { return q.length; },
+      clear: function () { q.length = 0; shown = false; },
+      push: function (n, p) { if (q.length && n <= q[q.length - 1].n) { if (n > q[q.length - 1].n - 5000) return; q.length = 0; } p.n = n; q.push(p); if (q.length > 14) q.shift(); },
+      at: function (T, dt) {
+        const m = q.length; if (!m) return null;
+        // Advance the playback clock on steady strides. Apply it on both
+        // sides of the newest sample so early arrivals cannot undo the lead.
+        if (foot && TUNE.predict && TUNE.lead > 0 && m >= 3 && T >= q[m - 2].n) {
+          const end = q[m - 1], p = q[m - 2], prev = q[m - 3];
+          const span = end.n - p.n, ms = p.n - prev.n;
+          if (!end.stop && !p.stop && !prev.stop && span >= 10 && span <= 125 && ms >= 10 && ms <= 125) {
+            const dx = end.x - p.x, dz = end.z - p.z, u = p.x - prev.x, v = p.z - prev.z;
+            const dist = Math.hypot(dx, dz), length = Math.hypot(u, v);
+            if (dist <= span * 0.014 && dx * u + dz * v > 0.96 * dist * length &&
+                Math.abs(dist / span - length / ms) < 0.003) {
+              T += Math.min(TUNE.lead, 0.18 * span / dist);
+            }
+          }
+        }
+        let i = m - 1; while (i > 0 && q[i].n > T) i--;
+        const a = q[i], b = q[i + 1], ahead = !b && m > 1 && (a.s || a.v) ? Math.min(250, T - a.n) : 0;
+        let x = a.x, y = a.y || 0, z = a.z, h = a.h || 0;
+        if (b && b.n > a.n && T > a.n) {
+          // (one that stood still was not sent: he set off a rhythm before b, not when he stopped)
+          const from = Math.max(a.n, b.n - 260), k = T <= from ? 0 : (T - from) / (b.n - from);
+          x += (b.x - x) * k; y += ((b.y || 0) - y) * k; z += (b.z - z) * k; h += turnTo(h, b.h || 0) * k;
+        } else if (foot && TUNE.predict) {
+          // Animation speed can be zero while carried or strafing. Use horizontal
+          // displacement only. Bound a wrong guess at a stop to half a metre.
+          if (!b && T > a.n && m > 1) {
+            const p = q[m - 2], span = a.n - p.n, dx = a.x - p.x, dz = a.z - p.z;
+            const dist = Math.hypot(dx, dz);
+            if (!a.stop && !p.stop && span >= 10 && span <= 125 && dist > 0 && dist <= span * 0.014) {
+              const k = Math.min(T - a.n, 60) / span;
+              const scale = Math.min(k, 0.5 / dist);
+              x += dx * scale; z += dz * scale;
+            }
+          }
+        } else if (ahead > 0) {
+          const p = q[m - 2], k = ahead / Math.max(30, a.n - p.n);
+          x += (a.x - p.x) * k; y += ((a.y || 0) - (p.y || 0)) * k; z += (a.z - p.z) * k; h += turnTo(p.h || 0, h) * Math.min(1, k);
+        }
+        // Recover from a short packet gap over multiple frames. Let actual
+        // teleports, respawns and transitions to other movement modes snap.
+        if (foot && TUNE.predict && shown && dt > 0 && !a.stop) {
+          const dx = x - out.x, dz = z - out.z, dist = Math.hypot(dx, dz);
+          const step = 16 * dt;
+          if (dist > step && dist < 2) {
+            x = out.x + dx * step / dist;
+            z = out.z + dz * step / dist;
+          }
+        }
+        // the word has come after all, and he is not where he was drawn: the difference is walked off
+        if (shown && ran && ahead <= 0) { ex = out.x - x; ey = out.y - y; ez = out.z - z; eh = turnTo(h, out.h); if (ex * ex + ey * ey + ez * ez > 9) ex = ey = ez = eh = 0; }
+        ran = ahead > 0 && !(foot && TUNE.predict);
+        if (ran) ex = ey = ez = eh = 0; else { const f = Math.exp(-9 * (dt || 0.016)); ex *= f; ey *= f; ez *= f; eh *= f; }
+        shown = true;
+        out.x = x + ex; out.y = y + ey; out.z = z + ez; out.h = h + eh; out.s = a.s || 0; out.v = a.v || 0;
+        return out;
+      },
+    };
+  };
+
+  // ---- own avatar state broadcast ------------------------------------------
+  // 20–40 times a second in motion, four while idle
+  // how often he says where he is, and how much of that rhythm the others stay behind (tuned: looks/net/driver/bench)
+  const TUNE = net.tune = { hz: 0, behind: 0.25, spare: 6, world: 10, predict: true, lead: 24, instantShots: true };       // hz 0: by how many are here (what the host passes on grows with the square of it)
+  const rhythm = function () { const n = net.players.size; return TUNE.hz || (n <= 3 ? 40 : n <= 5 ? 30 : 20); };
+  let sendAcc = 0, lastPos = null, confirmStop = false, saidLast = "", saidAt = 0, saidLoading = true;
+  const r100 = function (v) { return Math.round(v * 100) / 100; };
   function ownState() {
     const P = CBZ.player;
     const ch = CBZ.playerChar;
     const m = {
       t: "state",
-      p: [Math.round(P.pos.x * 20) / 20, Math.round(P.pos.y * 20) / 20, Math.round(P.pos.z * 20) / 20],
-      h: Math.round(((ch && ch.group ? ch.group.rotation.y : 0)) * 100) / 100,
+      p: [r100(P.pos.x), r100(P.pos.y), r100(P.pos.z)],
+      h: r100(ch && ch.group ? ch.group.rotation.y : 0),
       s: Math.round((P.speed || 0) * 10) / 10,
       hp: Math.round(P.hp || 0),
-      dead: P.dead ? 1 : 0,
-      cr: P.crouch ? 1 : 0,
       w: weaponKey(),
     };
-    // proximity-voice speaking flag (netvoice.js) — drives the 🔊 pip over heads
-    if (net.voiceSpeaking && net.voiceSpeaking()) m.v = 1;
+    if (P.dead) m.dead = 1;
+    if (P.crouch) m.cr = 1;
+    if (net.cannotHear()) m.q = 1;      // (his sound is off: who talks near him writes it down for him, networds.js)
+    if (CBZ.cardUp) m.ld = 1;           // (behind his loading card: where he will be, not yet there)
     // holding a gun (host turns this into NPC gunpoint reactions near you)
-    const it = CBZ.cityCurrentWeapon && CBZ.cityCurrentWeapon();
-    if (it && it.gun && !P.dead && !P.driving) m.aim = 1;
+    if (m.w && CBZ.weaponById && !(CBZ.weaponById(m.w) || {}).melee && !P.dead && !P.driving) m.aim = 1;
     if (P.driving && P._vehicle) {
       const c = P._vehicle;
-      m.car = [
-        c.model ? c.model.name : 0,
-        Math.round(c.pos.x * 20) / 20, Math.round(c.pos.z * 20) / 20,
-        Math.round(c.heading * 100) / 100, Math.round((c.v || 0) * 10) / 10,
-      ];
+      m.cm = net.carModel(c.model); m.cp = net.carPaint(c);
+      m.car = [c.model ? c.model.name : 0, r100(c.pos.x), r100(c.pos.z), r100(c.heading), Math.round((c.v || 0) * 10) / 10];
+      const y = c.group ? c.group.position.y || 0 : 0; if (Math.abs(y) > 0.04) m.car.push(r100(y));
+    } else if (P._aircraft && P._aircraft.group) {
+      const c = P._aircraft, q = c.group.quaternion, F = CBZ.airframes, rig = F && F.rig(c.group), r3 = function (v) { return Math.round(v * 1000) / 1000; };
+      m.fly = [rig ? rig.id : c.kind === "heli" ? "heli-civil" : c.airClass || "single", r100(c.pos.x), r100(c.pos.y), r100(c.pos.z), r3(q.x), r3(q.y), r3(q.z), r3(q.w), Math.round(c.speed || 0)];
     }
     return m;
   }
-  function weaponKey() {
-    const f = CBZ.fps;
-    if (f && f.active === false && f.weapon == null) return 0;
-    return (f && f.weapon) || 0;
-  }
+  // what is in his hands, by name (the slot's number was sent once: the pistol is slot 0, and nobody saw it)
+  function weaponKey() { return CBZ.fpsArmed && CBZ.fpsArmed() && CBZ.currentWeaponId || 0; }
   if (CBZ.onAlways) CBZ.onAlways(60, function (dt) {
     if (!net.active || g.mode !== "city") return;
     sendAcc += dt;
-    if (sendAcc < 1 / SEND_HZ) return;
+    const loading = !!CBZ.cardUp, inNow = saidLoading && !loading;       // (the card is gone: everybody hears it with this frame)
+    if (sendAcc < 1 / rhythm() - 0.004 && !inNow) return;
     sendAcc = 0;
-    if (g.state === "playing" || g.state === "paused") net.send(ownState());
+    if (g.state !== "playing" && g.state !== "paused") return;
+    const m = ownState(), k = JSON.stringify(m), now = performance.now();
+    // One repeated position settles the last moving sample before the idle
+    // heartbeat. Otherwise the receiver may coast until the next 250 ms tick.
+    if (k === saidLast && now - saidAt < 250 && !confirmStop) return;
+    confirmStop = TUNE.predict && !m.car && !m.fly && !!lastPos && (m.p[0] !== lastPos[0] || m.p[2] !== lastPos[2]);
+    lastPos = m.p;
+    saidLast = k; saidAt = now; saidLoading = loading;
+    m.n = Math.round(now);
+    net.send(m);
   });
 
   // ---- damage routing ------------------------------------------------------
@@ -315,18 +473,30 @@
     const fall = hit.dist <= w.dropStart ? 1
       : Math.max(w.minDamage, 1 - ((hit.dist - w.dropStart) / Math.max(1, w.range - w.dropStart)) * (1 - w.minDamage));
     const dmg = Math.max(1, Math.round(w.damage * (hit.head ? w.headMult : 1) * fall));
+    // where on him, in his own terms, and which round: the hole is where it went in, on every machine
+    const cal = w.key === "shotgun" ? 1.6 : Math.max(0.6, Math.min(2, (w.damage || 30) / 34)), round = { c: Math.round(cal * 100) / 100, k: w.key };
+    if (hit.point && a.group) round.p = net.onBody(a, hit.point);
     if (a.netKind === "player") {
       // PvP: tell the victim's client; their own death system applies it.
-      net.sendEv({ e: "pvp", to: a.netId, dmg, head: hit.head ? 1 : 0, nl: w.nonlethal ? 1 : 0 });
+      net.sendEv(Object.assign({ e: "pvp", to: a.netId, dmg, head: hit.head ? 1 : 0, nl: w.nonlethal ? 1 : 0 }, round));
     } else {
       // puppet NPC: the sim host owns its HP — route the hit there.
-      net.sendEv({ e: "hit", to: net.hostId, k: a.netKind, nid: a.nid, dmg, head: hit.head ? 1 : 0, nl: w.nonlethal ? 1 : 0 });
+      net.sendEv(Object.assign({ e: "hit", to: net.hostId, k: a.netKind, nid: a.nid, dmg, head: hit.head ? 1 : 0, nl: w.nonlethal ? 1 : 0 }, round));
     }
+    // Dispatch damage before local wound geometry can hold up the packet.
+    if (round.p && !w.nonlethal && CBZ.bodyWound) try {
+      net.wounding = true;
+      CBZ.bodyWound(a, hit.point, { cal: cal, head: !!hit.head, wkey: w.key, fromX: CBZ.player.pos.x, fromZ: CBZ.player.pos.z, exact: true });
+    } catch (e) {} finally { net.wounding = false; }
     // local juice so the shot lands NOW (authority follows ~100ms later)
     if (CBZ.body && CBZ.body.flash) try { CBZ.body.flash(a); } catch (e) {}
     if (CBZ.doHitstop) CBZ.doHitstop(hit.head ? 0.085 : 0.05);
     return { head: hit.head, down: false, dmg };
   };
+
+  // a place on a body: across, up and along, from his feet the way he faces
+  net.onBody = function (a, p) { const o = a.group.position, h = a.group.rotation.y || 0, x = p.x - o.x, z = p.z - o.z, s = Math.sin(h), c = Math.cos(h), r = function (v) { return Math.round(v * 100) / 100; }; return [r(x * c - z * s), r(p.y - (o.y || 0)), r(x * s + z * c)]; };
+  net.offBody = function (a, q) { const o = a.group.position, h = a.group.rotation.y || 0, s = Math.sin(h), c = Math.cos(h); return { x: o.x + q[0] * c + q[2] * s, y: (o.y || 0) + q[1], z: o.z - q[0] * s + q[2] * c }; };
 
   // incoming PvP damage (someone shot/struck ME)
   net.onEv("pvp", function (m) {
@@ -334,7 +504,11 @@
     const who = from ? from.name : "another player";
     const A = CBZ.netRemoteActor ? CBZ.netRemoteActor(m.id) : null;
     const fx = A ? A.pos.x : CBZ.player.pos.x + 1, fz = A ? A.pos.z : CBZ.player.pos.z;
-    if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(m.dmg, fx, fz, (m.melee ? "beaten down by " : "shot by ") + who, !!m.head, A, !!m.nl);
+net.woundFrom = m.id;                 // (he has drawn this hole already)
+    try {
+      if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(m.dmg, fx, fz, (m.melee ? "beaten down by " : "shot by ") + who, !!m.head, A, !!m.nl,
+        m.melee ? undefined : { kind: "bullet", wkey: m.k, cal: m.c, zone: m.head ? "head" : null, dist: Math.hypot(fx - CBZ.player.pos.x, fz - CBZ.player.pos.z), point: Array.isArray(m.p) && CBZ.playerChar ? net.offBody(CBZ.playerChar, m.p) : undefined });
+    } finally { net.woundFrom = 0; }
     if (m.melee) {
       // show their swing (CBZ.verbs.strike on their puppet's rig) and, on its
       // impact beat, the blow on your body. The damage above is the sender's
@@ -379,20 +553,8 @@
     if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(m.dmg, m.fx, m.fz, m.reason || "gunned down", false, null, !!m.nl);
   });
 
-  // ---- shot broadcast (tracer + bang on everyone else's screen) ------------
-  let shotCD = 0;
-  if (CBZ.onAlways) CBZ.onAlways(60.1, function (dt) { shotCD -= dt; });
-  net.onShot = function (origin, fwd, w) {
-    if (!net.active || shotCD > 0) return;
-    shotCD = 0.09; // cap the firehose for autos; a 11Hz stream of bangs reads fine
-    const L = Math.min(w.range || 40, 70);
-    net.sendEv({
-      e: "shot",
-      o: [Math.round(origin.x * 10) / 10, Math.round(origin.y * 10) / 10, Math.round(origin.z * 10) / 10],
-      d: [Math.round((origin.x + fwd.x * L) * 10) / 10, Math.round((origin.y + fwd.y * L) * 10) / 10, Math.round((origin.z + fwd.z * L) * 10) / 10],
-      w: w.key || "pistol",
-    });
-  };
+  // ---- my own shots: seen and heard by the others (net/netseen.js "shots") ----
+  net.onShot = function (origin, at, w, sight) { if (net.saysShot) net.saysShot(origin, at, w, sight); };
 
   // ---- hitscan target list (consumed by fpsmode.findActorHit) --------------
   net.targetList = function () {

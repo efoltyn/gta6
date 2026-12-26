@@ -215,9 +215,9 @@
     const r2 = neighbour(), M = K.men; if (!r2) { done("no room"); return; }
     let there = 0; for (let i = 0; i < M.length; i++) if (go(M[i], r2, (r2.out || OUT)[i], 1.7, Math.atan2(-r2.nx, -r2.nz)) < 0.9) there++;
     if (there < 1 && K.t < 14) return;
-    if ((K.next -= dt) > 0) return; K.next = 1.4; K.kicks++; if (CBZ.sfxAt) CBZ.sfxAt("punch", r2.door.x, r2.door.z, { volume: 0.9 });
-    if (K.kicks < 2) return;
-    r2.door.forced = true; N().swing(r2, true); const H = CBZ.cityMotelNight.take(K.lot) || [], him = H[0], a = lead(); K.prey = him || null; phase("reckon");
+    if ((K.next -= dt) > 0) return; K.next = 1.4; K.kicks++;
+    if (K.kicks < 2) { boot(r2.door, lead(), false); return; }
+    boot(r2.door, lead(), true, function () { r2.door.forced = true; N().swing(r2, true); }); const H = CBZ.cityMotelNight.take(K.lot) || [], him = H[0], a = lead(); K.prey = him || null; phase("reckon");
     speak(a, "There you are."); if (!him) return;
     for (const p of M) { if (CBZ.actorHolster) { try { CBZ.actorHolster(p, false); } catch (e) {} } p.controlled = false; p.moveOrder = null; p.rage = him; p.state = "fight"; }
     if (CBZ.actorHolster && him.armed) { try { CBZ.actorHolster(him, false); } catch (e) {} }
@@ -298,18 +298,22 @@
     }
     if (K.ph === "force") {
       if (d.open) { answered(); return; }
-      if ((K.next -= dt) > 0) return; K.next = 1.4; K.kicks++; if (CBZ.sfxAt) CBZ.sfxAt("punch", d.x, d.z, { volume: 1 });
+      if ((K.next -= dt) > 0) return; K.next = 1.4; K.kicks++;
       const lv = level(), need = r.flat ? [3, 6, 16][lv] : d.thin ? 2 : d.chain ? 6 : 3; if (K.cops && r.flat) K.kicks++;        // (they brought a ram)
       if (lv > 1 && !K.cops && K.kicks >= 8) { speak(a, "It's steel. Leave it."); done("the door held"); return; }
       // somebody lives beside you, and he hears it
       if (r.flat && !K.cops && !K.heard && K.kicks >= 2) { K.heard = true; const n = CBZ.cityNeighbours && CBZ.cityNeighbours.hears(K.lot); if (n) { if (n.ped) speak(n.ped, "I've called the police! They're coming!"); else if (CBZ.city && CBZ.city.note) CBZ.city.note((n.name || "Somebody") + ", through the wall: \u201cI've called the police!\u201d", 3); speak(a, "Go. Go!"); done("a neighbour called the police", true); return; } }
-      if (K.kicks >= need) { force(); phase("in"); }
+      if (K.kicks >= need) { K.next = 9; const k0 = K; boot(d, a, true, function () { if (K === k0) { force(); phase("in"); } }); }
+      else boot(d, a, false);
       return;
     }
     if (K.ph === "in") { if (r.flat) search(a, dt); else inside(a, dt); }
   }
   /* he comes in: to the middle of the room, looks ahead, then round, then the bathroom. The other stays in the doorway */
   const level = function () { return K.r.flat && CBZ.cityHomeDoor ? CBZ.cityHomeDoor.level(K.lot) : 0; };
+  // his boot on the door (city/interior_programs.js cityUnitDoors.kick); a door that is not one of those is only heard
+  function boot(d, who, gives, then) { const U = CBZ.cityUnitDoors; if (U && U.kick && d && (d.mesh || d.leaf) && !d.open && who) { U.kick(d, who, gives, then); return; } const q = d && d.street, BD = CBZ.bodyDoors; if (q && q.pivot && q.pivot.getWorldPosition && !q.open && who && BD && BD.kick && window.THREE) { const h = q.pivot.getWorldPosition(new THREE.Vector3()); BD.kick(who, q, { x: q.wx, z: q.wz, y: (q.doorY != null ? q.doorY : d.floorY != null ? d.floorY + 1.5 : (who.pos.y || 0) + 1.5) - 1.5, w: q.w, nx: q.inx, nz: q.inz, hinge: { x: h.x, z: h.z }, gives: gives, from: { x: who.pos.x, z: who.pos.z }, then: function () { if (gives) q.tv = 8; if (then) then(); } }); return; }
+    if (CBZ.sfxAt) CBZ.sfxAt("punch", d.x, d.z, { volume: 1 }); if (then) then(); }
   function force() { K.d.forced = true; K.d.forcedNight = nightNo(); N().swing(K.r, true); if (K.r.flat && CBZ.cityHomeDoor) CBZ.cityHomeDoor.broken(K.lot); }
   /* a flat has rooms: he goes from one to the next the way anybody walks there (city/pednav.js), stops in each and looks round.
      The other one stands in the doorway */

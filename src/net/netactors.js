@@ -2,7 +2,7 @@
    net/netactors.js — remote player avatars. Each connected player
    broadcasts their own state (~12Hz); this file turns everyone
    else's stream into a walking, driving, shooting character:
-   full rig + name·role tag, 160ms interpolation buffer, a real
+   full rig, his name over it, drawn by net.js's clock and track, a real
    car visual while they drive, weapon-in-hand, death pose.
    These actors are also REAL combat targets: they're scanned by
    the gun hitscan (PvP) and, on the sim host, offered to cop/ped
@@ -17,7 +17,6 @@
   const g = CBZ.game;
 
   const remotes = new Map(); // id -> R
-  const INTERP_MS = 160;
 
   const ROLE_STYLE = {
     civ: { color: "#9fd0ff", torso: null },
@@ -41,6 +40,68 @@
     };
   }
 
+  /* A REAL PLAYER CARRIES HIS NAME OVER HIS HEAD, and nobody else in this world does.
+     Letters, no board, upright and turned to whoever looks, behind a wall when he is. As
+     large in the picture near or far (it grows with the distance between 4 and 30 m), so a
+     phone can read it wherever one meets people; past 60 m it is gone. In a car it stands
+     over the roof.
+     TO THE RIGHT OF IT, only while he is heard: a loudspeaker whose waves are as many as he
+     is loud (net/netvoice.js loud). It hangs on the name's right end, so the name keeps
+     its place when it comes and goes. */
+  const TAG_FAR = 60, sheets = new Map();
+  function sheet(key, w, h, paint) {
+    let m = sheets.get(key); if (m) return m;
+    const c = document.createElement("canvas"); c.width = w; c.height = h; paint(c.getContext("2d"));
+    const t = new THREE.CanvasTexture(c); t.anisotropy = 4;
+    m = new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false, fog: false });
+    m._shared = true; m.userData.wide = w / h; sheets.set(key, m); return m;
+  }
+  const FONT = "600 44px Fredoka, sans-serif";
+  function nameSheet(text, color) {
+    const x = document.createElement("canvas").getContext("2d"); x.font = FONT;
+    const w = Math.ceil(x.measureText(text).width) + 16;
+    return sheet("n|" + text + "|" + color, w, 64, function (x) {
+      x.font = FONT; x.textBaseline = "middle"; x.lineJoin = "round"; x.lineWidth = 9; x.strokeStyle = "rgba(0,0,0,.82)"; x.strokeText(text, 8, 34); x.fillStyle = color; x.fillText(text, 8, 34);
+    });
+  }
+  const loudSheet = function (n) {             // n waves, 0..3
+    return sheet("loud|" + n, 80, 64, function (x) {
+      x.lineJoin = x.lineCap = "round";
+      for (const [w, c] of [[9, "rgba(0,0,0,.82)"], [0, "#fff"]]) {
+        x.beginPath(); x.moveTo(8, 25); x.lineTo(17, 25); x.lineTo(30, 13); x.lineTo(30, 53); x.lineTo(17, 41); x.lineTo(8, 41); x.closePath();
+        if (w) { x.lineWidth = w; x.strokeStyle = c; x.stroke(); } else { x.fillStyle = c; x.fill(); }
+        x.strokeStyle = c; x.lineWidth = w ? 5 + w * 0.7 : 5;
+        for (let k = 1; k <= n; k++) { x.beginPath(); x.arc(30, 33, 1 + k * 11, -0.72, 0.72); x.stroke(); }
+      }
+    });
+  };
+  function tagTick(R, dt) {
+    const at = R.at, cam = CBZ.camera, root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
+    const d = at && cam ? Math.hypot(at.x - cam.position.x, at.y + 1.8 - cam.position.y, at.z - cam.position.z) : 1e9;
+    const show = !!root && !R.loading && !R.dead && d < TAG_FAR;
+    if (!show) { if (R.tag) R.tag.visible = R.sign.visible = false; return; }
+    if (!R.tag) {
+      const mk = function (m, order) { const s = new THREE.Sprite(m); s.renderOrder = order; s.name = "player name"; s.raycast = function () {}; return s; };
+      R.tag = mk(nameSheet(net.cleanName(R.name), "#ffffff"), 5); R.tag.center.set(0.5, 0);
+      R.sign = mk(loudSheet(0), 5); R.tagH = null;
+    }
+    if (R.tag.parent !== root) { root.add(R.tag); root.add(R.sign); }
+    const car = R.driving && R.carVis && R.carVis.userData.vehicleDims;
+    const want = R.driving ? (car && car.height || 1.55) + 0.25 : (CBZ.charHeadY ? CBZ.charHeadY(R.ch) : 1.97) - (R.crouch ? 0.45 : 0) + 0.03;
+    R.tagH = R.tagH === null ? want : R.tagH + (want - R.tagH) * Math.min(1, dt * 10);
+    const h = 0.052 * Math.max(4, Math.min(30, d)) * (cam.fov < 60 ? cam.fov / 60 : 1), w = h * R.tag.material.userData.wide;       // (a scope does not blow it up)
+    R.tag.scale.set(w, h, 1); R.tag.position.set(at.x, at.y + R.tagH, at.z);
+    R.headY = R.tagH + h - 0.24;            // (what he says stands over his name: systems/speech.js)
+    // (it falls slower than it rises, or it would flicker between two syllables)
+    const l = CBZ.netVoice ? CBZ.netVoice.loud(R.id) : 0; R.loud = l > (R.loud || 0) ? l : Math.max(0, (R.loud || 0) - dt * 2.2);
+    R.sign.visible = R.loud > 0.02; R.tag.visible = true;
+    if (R.sign.visible) {
+      R.sign.material = loudSheet(R.loud > 0.72 ? 3 : R.loud > 0.45 ? 2 : R.loud > 0.18 ? 1 : 0);
+      const sw = h * R.sign.material.userData.wide; R.sign.scale.set(sw, h, 1); R.sign.position.copy(R.tag.position); R.sign.center.set(-(w / 2) / sw, 0);
+    }
+  }
+  function dropTag(R) { for (const s of [R.tag, R.sign]) if (s && s.parent) s.parent.remove(s); if (R.tag) { const m = R.tag.material; m.map.dispose(); m.dispose(); for (const [k, v] of sheets) if (v === m) sheets.delete(k); } R.tag = R.sign = null; }
+
   function buildRig(R) {
     const s = styleFor(R.id, R.role);
     const ch = CBZ.makeCharacter({ legs: s.legs, torso: s.torso, collar: s.torso, arms: s.torso, skin: s.skin, hair: s.hair, shoes: 0x2b2b2b });
@@ -48,14 +109,6 @@
     R.group = ch.group;
     R.group.userData._pedOwned = true;
     R.pos = ch.group.position;
-    const roleName = (R.role || "").toLowerCase();
-    const tagText = R.name + (roleName && roleName !== "civ" ? " · " + roleName.toUpperCase() : "");
-    if (CBZ.makeLabelSprite) {
-      R.tag = CBZ.makeLabelSprite(tagText, { color: s.color });
-      R.tag.position.y = CBZ.charHeadY ? CBZ.charHeadY(ch) : 1.97;   // just above head (post HUMAN_SCALE), was 3.05 for the 2.6u rig
-      R.tag.scale.set(3.4, 0.85, 1);
-      ch.group.add(R.tag);
-    }
     R._deadPosed = false;
     attach(R.group);
   }
@@ -83,7 +136,7 @@
         id, name: info.name || "Player " + id, role: info.role || "civ",
         netKind: "player", netId: id, isPlayer: true,
         hp: 200, dead: false, ko: 0, armed: false, weapon: null,
-        buf: [], carBuf: [], driving: false,
+        clock: net.clock(), way: net.track(true), carWay: net.track(), driving: false, loading: true,
         netHurt: function (dmg, fx, fz, reason) {
           net.sendEv({ e: "nhurt", to: id, dmg: Math.round(dmg), fx, fz, reason });
         },
@@ -95,7 +148,7 @@
 
   CBZ.netRemoteActor = function (id) { return remotes.get(id) || null; };
   CBZ.netRemoteTargets = function (out) {
-    for (const R of remotes.values()) if (R.group && !R.dead && !R.driving) out.push(R);
+    for (const R of remotes.values()) if (R.group && !R.dead && !R.driving && !R.loading) out.push(R);
     return out;
   };
   // EVERY remote (incl. drivers) — collisions, mow-downs, voice positioning
@@ -103,37 +156,36 @@
     for (const R of remotes.values()) out.push(R);
     return out;
   };
-  // proximity-voice 🔊 pip over the speaker's head (netvoice.js drives this)
-  CBZ.netSetSpeaking = function (R, on) {
-    if (on && !R.speakTag && R.group && CBZ.makeLabelSprite) {
-      R.speakTag = CBZ.makeLabelSprite("", { color: "#7fe0a0" });
-      R.speakTag.position.y = CBZ.charHeadY ? CBZ.charHeadY(R) : 1.97;
-      R.speakTag.scale.set(0.9, 0.9, 1);
-      R.group.add(R.speakTag);
-    }
-    if (R.speakTag) R.speakTag.visible = !!on && !R.dead;
-  };
-
   // ---- incoming state ------------------------------------------------------
   net.on("state", function (m) {
     if (g.mode !== "city") return;
     const R = getR(m.id);
-    const now = performance.now();
-    R.buf.push({ t: now, x: m.p[0], y: m.p[1], z: m.p[2], h: m.h || 0, s: m.s || 0 });
-    if (R.buf.length > 14) R.buf.splice(0, R.buf.length - 14);
+    if (R.loading && !m.ld) R.way.clear();                 // (he is in: from here on)
+    R.loading = !!m.ld;
+    R.clock.heard(m.n);
+    R.way.push(m.n, { x: m.p[0], y: m.p[1], z: m.p[2], h: m.h || 0, s: m.s || 0, stop: !!(m.dead || m.ld || m.car || m.fly) });
     R.hp = m.hp;
+    if (!R.dead && m.dead) R.deadAt = performance.now();
     if (R.dead && !m.dead) { // respawned: rebuild the rig (death pose mangled it)
+      if (R.netRag && CBZ.ragdollDrop) try { CBZ.ragdollDrop(R); } catch (e) {}
+      if (R.lies && CBZ.bodyFall) CBZ.bodyFall.clear(R);
+      R.netRag = R.lies = false; R.fell = null; R.way.clear();
       dropRig(R);
       R._deadPosed = false;
     }
-    R.dead = !!m.dead;
+    R.dead = !!m.dead; R.crouch = !!m.cr; R.quiet = !!m.q;
     const wasDriving = R.driving;
-    R.driving = !!m.car;
-    if (R.driving) {
-      R.carBuf.push({ t: now, x: m.car[1], z: m.car[2], h: m.car[3], v: m.car[4] || 0 });
-      if (R.carBuf.length > 14) R.carBuf.splice(0, R.carBuf.length - 14);
-      if (R.carModel !== m.car[0]) { dropCar(R); R.carModel = m.car[0]; }
-    } else if (wasDriving) { dropCar(R); R.carBuf.length = 0; }
+    R.driving = !!(m.car || m.fly);
+    if (!m.fly && R.fly) { R.fly = null; dropCar(R); R.carWay.clear(); }
+    if (m.fly) {
+      if (!R.fly || R.fly.type !== m.fly[0]) { dropCar(R); R.carModel = undefined; }
+      R.fly = { type: String(m.fly[0]), q: m.fly.slice(4, 8), up: performance.now() };
+      R.carWay.push(m.n, { x: m.fly[1], y: m.fly[2], z: m.fly[3], h: 0, v: m.fly[8] || 1 });
+    } else if (R.driving) {
+      R.carWay.push(m.n, { x: m.car[1], y: m.car[5] || 0, z: m.car[2], h: m.car[3], v: m.car[4] || 0 });
+      const look = m.car[0] + "|" + m.cp;
+      if (R.carModel !== look) { dropCar(R); R.carModel = look; R.carLook = { m: m.cm, p: m.cp }; }
+    } else if (wasDriving) { dropCar(R); R.carWay.clear(); }
     const wkey = m.w || null;
     R.weapon = wkey && wkey !== "fists" ? wkey : null;
     R.armed = !!R.weapon;
@@ -142,77 +194,63 @@
 
   net.on("leave", function (m) {
     const R = remotes.get(m.id);
-    if (R) { dropRig(R); dropCar(R); remotes.delete(m.id); }
+    if (R) { dropRig(R); dropCar(R); dropTag(R); remotes.delete(m.id); }
   });
   net.on("_offline", function () {
-    for (const R of remotes.values()) { dropRig(R); dropCar(R); }
+    for (const R of remotes.values()) { dropRig(R); dropCar(R); dropTag(R); }
     remotes.clear();
   });
 
-  // ---- interpolation + animation ------------------------------------------
-  // Past the newest sample we EXTRAPOLATE (dead reckoning, capped 250ms) so a
-  // late packet reads as a player jogging on, not a freeze-then-teleport.
-  function sample(buf, t) {
-    if (!buf.length) return null;
-    if (buf.length === 1 || t <= buf[0].t) return buf[0];
-    const last = buf[buf.length - 1];
-    if (t > last.t) {
-      const prev = buf[buf.length - 2];
-      const span = Math.max(1, last.t - prev.t);
-      const k = Math.min(250, t - last.t) / span;
-      let dh = (last.h - prev.h) % (Math.PI * 2);
-      if (dh > Math.PI) dh -= Math.PI * 2;
-      if (dh < -Math.PI) dh += Math.PI * 2;
-      return {
-        x: last.x + (last.x - prev.x) * k,
-        y: (last.y || 0) + ((last.y || 0) - (prev.y || 0)) * k,
-        z: last.z + (last.z - prev.z) * k,
-        h: last.h + dh * Math.min(1, k), s: last.s, v: last.v,
-      };
+  // ---- where he is drawn, and how he moves ----------------------------------
+  // in the air: the airframe he flies, where and how it lies
+  const _q = new THREE.Quaternion();
+  function flies(R, t, dt) {
+    const c = R.carWay.at(t, dt), F = CBZ.airframes; if (!c) return;
+    if (!R.carVis && F) {
+      const heli = /^heli-(\w+)/.exec(R.fly.type);
+      try { R.carVis = heli ? F.build("heli", { variant: heli[1] }) : F.build(F.types.indexOf(R.fly.type) >= 0 ? R.fly.type : "single", {}); } catch (e) { R.carVis = null; }
+      if (R.carVis) R.carVis.quaternion.fromArray(R.fly.q);
     }
-    for (let i = buf.length - 1; i >= 0; i--) {
-      if (buf[i].t <= t) {
-        const a = buf[i], b = buf[i + 1];
-        if (!b) return a;
-        const k = Math.min(1, (t - a.t) / Math.max(1, b.t - a.t));
-        const out = { x: a.x + (b.x - a.x) * k, y: (a.y || 0) + ((b.y || 0) - (a.y || 0)) * k, z: a.z + (b.z - a.z) * k, s: a.s, v: a.v };
-        let dh = (b.h - a.h) % (Math.PI * 2);
-        if (dh > Math.PI) dh -= Math.PI * 2;
-        if (dh < -Math.PI) dh += Math.PI * 2;
-        out.h = a.h + dh * k;
-        return out;
-      }
-    }
-    return buf[buf.length - 1];
+    if (!R.carVis) return;
+    attach(R.carVis); R.carVis.position.set(c.x, c.y, c.z); R.at = R.carVis.position;
+    R.carVis.quaternion.slerp(_q.fromArray(R.fly.q), 1 - Math.exp(-12 * dt));
+    if (F.animate) try { F.animate(R.carVis, R.afs || (R.afs = { gear: 0, power: 0.75, running: true, lights: "on", landing: false }), dt); } catch (e) {}
   }
 
   if (CBZ.onAlways) CBZ.onAlways(46.2, function (dt) {
     if (!net.active || g.mode !== "city" || remotes.size === 0) return;
-    const t = performance.now() - INTERP_MS;
     for (const R of remotes.values()) {
+      const t = R.clock.time(R.driving);
       // --- on foot ---
       if (!R.driving) {
-        const s = sample(R.buf, t);
+        const s = R.way.at(t, dt);
         if (!s) continue;
-        if (!R.group) buildRig(R);
+        if (!R.group) buildRig(R);                          // (made while he still loads: it is ready when he is)
         attach(R.group);
-        R.group.visible = true;
+        R.group.visible = !R.loading;
+        if (R.netRag) { R.at = R.group.position; continue; }          // (his body is falling: city/ragdoll.js has it)
+        if (R.lies && CBZ.bodyFall.active(R)) { CBZ.bodyFall.tick(R, dt); R.at = R.group.position; continue; }
         R.group.position.set(s.x, s.y || 0, s.z);
+        R.at = R.group.position;
         R.group.rotation.y = s.h;
         if (R.dead) {
-          if (!R._deadPosed && CBZ.deathPose) { CBZ.deathPose(R.ch, R.id + 7); R._deadPosed = true; }
+          // he falls as he fell on his own machine (netseen.js "fall"); without a word of it, laid down
+          if (!R._deadPosed && R.fell && performance.now() - R.fell.t < 1500 && CBZ.cityRagdollNet) { try { R.netRag = !!CBZ.cityRagdollNet(R, R.fell.p, R.fell.d, R.fell.f); } catch (e) {} R._deadPosed = R.netRag; }
+          if (!R._deadPosed && performance.now() - R.deadAt > 220 && CBZ.bodyFall) { R.lies = !!CBZ.bodyFall.start(R, { dead: true, hold: true, force: 0 }); R._deadPosed = true; }
         } else if (CBZ.animChar) {
           CBZ.animChar(R.ch, s.s || 0, dt);
         }
-        if (CBZ.syncActorWeapon) try { CBZ.syncActorWeapon(R); } catch (e) {}
+        // (a gun in his hand is held up, as anybody's is who means to use it)
+        try { if (R.aim && !R.dead && CBZ.actorReadyPose) CBZ.actorReadyPose(R, dt); else if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(R); } catch (e) {}
         continue;
       }
-      // --- driving: hide rig, show their car ---
       if (R.group) R.group.visible = false;
-      const c = sample(R.carBuf, t);
+      if (R.fly) { flies(R, t, dt); continue; }
+      // --- driving: hide rig, show their car ---
+      const c = R.carWay.at(t, dt);
       if (!c) continue;
       if (!R.carVis) {
-        try { R.carVis = CBZ.cityBuildAmbientCarVisual ? CBZ.cityBuildAmbientCarVisual(R.carModel || undefined) : null; } catch (e) { R.carVis = null; }
+        try { R.carVis = CBZ.cityBuildAmbientCarVisual ? CBZ.cityBuildAmbientCarVisual(R.carLook && R.carLook.m || undefined, R.carLook && R.carLook.p) : null; } catch (e) { R.carVis = null; }
         if (R.carVis) {
           const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
           if (root) root.add(R.carVis);
@@ -220,24 +258,12 @@
       }
       if (R.carVis) {
         attach(R.carVis);
-        R.carVis.position.set(c.x, 0, c.z);
+        R.carVis.position.set(c.x, c.y, c.z);
         R.carVis.rotation.y = c.h;
+        R.at = R.carVis.position;
       }
     }
   });
 
-  // ---- remote gunfire fx ----------------------------------------------------
-  net.onEv("shot", function (m) {
-    if (g.mode !== "city" || !m.o || !m.d) return;
-    const from = { x: m.o[0], y: m.o[1], z: m.o[2] };
-    if (CBZ.tracer) try { CBZ.tracer(from, { x: m.d[0], y: m.d[1], z: m.d[2] }, { muzzleScale: 1 }); } catch (e) {}
-    if (CBZ.sfx) {
-      const P = CBZ.player;
-      const d = Math.hypot(from.x - P.pos.x, from.z - P.pos.z);
-      const vol = Math.max(0.12, Math.min(1, 1.15 - d / 90));
-      // gunVoice owns attenuation + the far-field echo bus; m.w (shooter's weapon
-      // key, when the net event carries it) makes remote fire ear-readable too.
-      try { CBZ.gunVoice ? CBZ.gunVoice(m.w, d) : CBZ.sfx("report", { volume: vol }); } catch (e) { try { CBZ.sfx("report"); } catch (e2) {} }
-    }
-  });
+  if (CBZ.onAlways) CBZ.onAlways(46.35, function (dt) { if (net.active && g.mode === "city") for (const R of remotes.values()) tagTick(R, dt); });
 })();

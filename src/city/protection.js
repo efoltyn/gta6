@@ -2068,6 +2068,58 @@
     if (MS.lock && !MS.challenge && G.lamp === "idle") G.setLamp("alarm");
     if (!MS.lock && !MS.challenge && (G.lamp === "alarm" || G.lamp === "deny") && MS.lampT <= 0) G.setLamp("idle");
   }
+  /* HE LIVES HERE NO MORE. A man who has just lost the office stands in somebody else's house, past every gate that would have
+     stopped him. The guard nearest to him says so, and goes on up the city's own ladder for a man where he may not be
+     (city/ladder.js "trespass"): asked, told, told for the last time. Whoever walks towards the gate is let walk. Whoever stays
+     is taken by the arm and led out by the police's own arrest, as any private man would be: one star, a fine, the street. */
+  const OUT = { t: 0, d: null, still: 0, asker: null, sent: null, sentT: 0 };
+  const OUT_LINES = { demand: ["Sir, I'm sorry. You can't stay here."], warn: ["The gate is that way, sir. Please."], show: ["Sir. Last time. Walk out, or I walk you out."], act: ["That's it. Hands behind your back, sir."], comply: ["Thank you, sir."], backoff: ["Easy. Easy, sir."], gaveup: ["I'll get somebody."] };
+  // nobody of theirs is near him (his own detail has gone with the office): one of the gate comes in for him, and goes back after
+  function sendOne(P) {
+    const O = CBZ.presidentOffice; if (!O || !O.walkHouse) return;
+    if (!OUT.sent || OUT.sent.dead) {
+      let b = null, bd = 1e9; for (let i = 0; i < MS.units.length; i++) { const u = MS.units[i], q = u.ped; if (!q || fallen(q) || (u.role !== "gate" && u.role !== "patrol") || u.inbound || u.mate || q.rage || q._order || (q._subornT || 0) > 0) continue; const e = hyp(q.pos.x, q.pos.z, P.pos.x, P.pos.z); if (e < bd) { bd = e; b = q; } }
+      OUT.sent = b; OUT.sentT = 0; if (!b) return; stopTravel(b); release(b); disengage(b);
+    }
+    if (clock < OUT.sentT) return; OUT.sentT = clock + 6;
+    const q = OUT.sent, dx = q.pos.x - P.pos.x, dz = q.pos.z - P.pos.z, l = hyp(dx, dz, 0, 0) || 1;
+    if (!(O.walkInfo && O.walkInfo(q)) || !OUT.to || hyp(OUT.to.x, OUT.to.z, P.pos.x, P.pos.z) > 6) { OUT.to = { x: P.pos.x, z: P.pos.z }; const at = function (k) { return { x: P.pos.x + dx / l * k, y: P.pos.y || 0, z: P.pos.z + dz / l * k }; }; O.walkHouse(q, at(1.6), { tag: "see-out", speed: 2.4 }) || O.walkHouse(q, at(0), { tag: "see-out", speed: 2.4 }); }
+  }
+  function sendHome() {
+    const q = OUT.sent, O = CBZ.presidentOffice; if (!q) return; if (q.dead) { OUT.sent = null; return; }
+    let u = null; for (let i = 0; i < MS.units.length; i++) if (MS.units[i].ped === q) u = MS.units[i];
+    if (!u || q._ladder || handsOn(q)) { if (!u) OUT.sent = null; return; }
+    if (hyp(q.pos.x, q.pos.z, u.x, u.z) < 9 || !O || !O.walkHouse) { if (O && O.walkCancel) O.walkCancel(q); q.controlled = false; OUT.sent = null; return; }
+    if (clock >= OUT.sentT) { OUT.sentT = clock + 6; if (!(O.walkInfo && O.walkInfo(q))) O.walkHouse(q, { x: u.x, y: u.y || 0, z: u.z }, { tag: "see-out", speed: 1.8 }); }
+  }
+  function seeOut(dtScan) {
+    const Pz = pres(), P = CBZ.player, G = MS.sec && MS.sec.gate, L = CBZ.cityLadder, g = CBZ.game || {};
+    const here = !!(Pz && Pz.former && Pz.former() && P && !P.dead && G && L && Pz.inHouse && Pz.inHouse(P.pos.x, P.pos.z));
+    if (!here || MS.overrun || (CBZ.presStorm && CBZ.presStorm.active && CBZ.presStorm.active())) { if (OUT.asker && OUT.asker._ladder && L) L.cancel(OUT.asker); OUT.t = 0; OUT.d = null; OUT.still = 0; OUT.asker = null; if (OUT.sent) sendHome(); return; }
+    const d = hyp(P.pos.x, P.pos.z, G.arch.x, G.arch.z); OUT.t += dtScan;
+    // (four metres nearer to the gate, by whatever door and stair: he is going)
+    if (OUT.d == null || d < OUT.d - 1.2) { OUT.d = d; OUT.still = 0; } else { OUT.still += dtScan; if (d > OUT.d + 6) OUT.d = d; }
+    if (OUT.t < 12 || OUT.still < 6 || inHands() || MS.challenge || MS.gateHostile || (g.wanted | 0) >= 2 || (OUT.asker && OUT.asker._ladder)) return;
+    let best = null, bd = 30; const A = CBZ.cityPeds || [];
+    for (let i = 0; i < A.length; i++) { const q = A[i]; if (!q || q.dead || q.ko > 0 || q.rage || q._ladder || q._order || q._carries || !q.pos || !(q._protUnit || q.kind === "security" || q.kind === "cop") || q._protRole === "counter-sniper" || Math.abs((q.pos.y || 0) - (P.pos.y || 0)) > 2.4) continue; const e = hyp(q.pos.x, q.pos.z, P.pos.x, P.pos.z); if (e < bd) { bd = e; best = q; } }
+    // (whoever is on his way to him goes on; somebody else speaks when he stands near, with no wall between)
+    const Y = (P.pos.y || 0) + 1.25, clear = function (q) { return !CBZ.wallBetween || !CBZ.wallBetween(q.pos.x, q.pos.z, P.pos.x, P.pos.z, Y); };
+    const S = OUT.sent; if (S && !S.dead && !(best && best !== S && bd < 6 && clear(best))) { best = S; bd = hyp(S.pos.x, S.pos.z, P.pos.x, P.pos.z); if (Math.abs((S.pos.y || 0) - (P.pos.y || 0)) > 2.4) bd = 99; }
+    if (!best || bd > 9 || !clear(best)) { sendOne(P); return; }
+    if (CBZ.presidentOffice && CBZ.presidentOffice.walkCancel) CBZ.presidentOffice.walkCancel(best);
+    const going = function () { return OUT.still < 1.5; };
+    stopTravel(best); release(best); disengage(best);
+    const e = L.begin(best, "trespass", { patience: [6, 7, 7], lines: OUT_LINES, start: OUT.told ? "warn" : null, hard: false, coward: false,
+      inside: function () { return !!(Pz.former() && Pz.inHouse(P.pos.x, P.pos.z)) && !going(); },
+      onAct: function (q, r) {
+        if (r.act === "beat" || r.act === "shoot") return false;                 // (he hit him, or drew: that is another matter)
+        if (CBZ.cityCrime) { try { CBZ.cityCrime(20, { x: P.pos.x, z: P.pos.z, type: "trespass", instant: true }); } catch (er) {} }
+        if (CBZ.cityArrestTake) { try { CBZ.cityArrestTake(q, { violent: false, surrender: true }); } catch (er) { console.error("[see out]", er); } }
+        return true;
+      },
+      onEnd: function () { OUT.asker = null; OUT.still = 0; } });
+    if (e) { OUT.asker = best; OUT.told = true; }
+  }
   function refreshHostiles(site) {
     const H = MS.hostiles; H.length = 0;
     const peds = CBZ.cityPeds || [];
@@ -3461,7 +3513,7 @@
     // ---- the gate (5 Hz) ----
     if (MS.sec && MS.sec.gate) {
       gateAcc += dt;
-      if (gateAcc >= 0.2) { if (MS.live) tickGate(gateAcc, playerIsPres); gateAcc = 0; }
+      if (gateAcc >= 0.2) { if (MS.live) tickGate(gateAcc, playerIsPres); if (!playerIsPres) seeOut(gateAcc); gateAcc = 0; }
       try { MS.sec.gate.step(dt); } catch (e) {}
     }
 
@@ -3477,6 +3529,7 @@
         // the President took him off his post (city/orders.js Follow): that
         // file walks him until Stand down, then the post brain has him again
         if (u.ped._order) { stopTravel(u.ped); continue; }
+        if (u.ped._ladder || u.ped === OUT.sent) continue;                          // (he is talking to somebody: city/ladder.js)
         if (handsOn(u.ped)) { still(u.ped); u.inbound = false; continue; }
         if (u.mate) { mateStep(u, dt); continue; }
         if (u.role === "gate") driveGateUnit(u, dt);

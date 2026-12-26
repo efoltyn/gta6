@@ -35,6 +35,22 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 
+	<!-- PLAYING TOGETHER (Nearby.swift). Each is asked by iOS at the moment it is
+	     first needed: the local network when he hosts or looks for somebody, the
+	     microphone when he first presses Talk, the words when somebody near him has
+	     the sound off. -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>To play with phones near you, without the internet.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_ganglife-room._tcp</string>
+		<string>_ganglife-room._udp</string>
+	</array>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>So the players near you in the game hear you when you press Talk.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>To show your words over your head to players who have the sound off. This phone writes them down itself; your voice is not sent anywhere for it.</string>
+
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 

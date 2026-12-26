@@ -415,9 +415,11 @@
     const r187Cc = "clearcoatRadiance += getIBLRadiance(";
     const r128Irr = "iblIrradiance += getLightProbeIndirectIrradiance(";
     const r128Rad = "radiance += getLightProbeIndirectRadiance(";
+    // (declared by core/renderer.js installNightEye, which steps back on a build it does not know)
+    const EYE_IN = String(SC.lights_pars_begin).indexOf("uniform float cbzSkyTwice;") >= 0;
     let matched = false;
     if (src.indexOf(r187Irr) >= 0 && src.indexOf(r187Rad) >= 0) {
-      src = src.split(r187Irr).join("iblIrradiance += cbzEnvSky * getIBLIrradiance(");
+      src = src.split(r187Irr).join("iblIrradiance += cbzEnvSky * " + (EYE_IN ? "( 1.0 - cbzTwice ) * " : "") + "getIBLIrradiance(");
       src = src.split(r187Rad).join("radiance += cbzEnvSky * iblRadiance;");
       if (src.indexOf(r187Cc) >= 0) {
         src = src.split(r187Cc).join("clearcoatRadiance += cbzEnvSky * getIBLRadiance(");
@@ -432,12 +434,14 @@
     // (declared by core/renderer.js installNightEye, which steps back on a build it does not know)
     const NIGHT_EYE = String(SC.lights_pars_begin).indexOf("uniform vec4 cbzEye;") >= 0;
     SC.lights_fragment_maps = [
+      // (a portrait, an icon, a studio is a scene of its own, with its own lamps and no air in it: all of its sky)
+      EYE_IN ? "#ifdef USE_FOG\nfloat cbzTwice = cbzSkyTwice;\n#else\nconst float cbzTwice = 0.0;\n#endif" : "",
       "vec3 cbzEnvSky = vec3( 1.0 );",
       "#if NUM_HEMI_LIGHTS > 0",
       "  {",
       "    vec3 cbzSky = hemisphereLights[ 0 ].skyColor;",
       "    float cbzSkyL = dot( cbzSky, vec3( 0.2126, 0.7152, 0.0722 ) );",
-      "    float cbzK = clamp( cbzSkyL / 0.45, min( 0.10" + (NIGHT_EYE ? " * ( 1.0 - cbzEye.w )" : "") + ", cbzSkyL * 10000.0 ), 1.0 );",
+      "    float cbzK = clamp( cbzSkyL" + (EYE_IN ? " * ( 1.0 + 0.6 * cbzTwice )" : "") + " / 0.45, min( 0.10" + (NIGHT_EYE ? " * ( 1.0 - cbzEye.w )" : "") + ", cbzSkyL * 10000.0 ), 1.0 );",
       "    cbzEnvSky = mix( vec3( 1.0 ), cbzSky / max( cbzSkyL, 1e-4 ), 0.35 ) * cbzK;",
       "  }",
       "#endif",

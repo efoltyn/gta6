@@ -495,6 +495,7 @@
         dir: h01(i, 76) < 0.5 ? 1 : -1,
         speed: (isHeli ? 18 : 27) + h01(i, 74) * (isHeli ? 8 : 16),
         phase: h01(i, 75) * Math.PI * 2,
+        no: i,
       };
       // measure the circuit before the craft is ever drawn, so it is ARMED
       // (and, under the alternate clearance mode, already at its level) from
@@ -682,6 +683,15 @@
     damageTraffic(rec, Math.max(1.5, (dmg || 0) * TRAFFIC_BULLET_MULT), true);
   }
 
+  // somebody has flown into it: the part that was met is off (city/playeraircraft.js airMeet)
+  CBZ.cityAirTrafficMeet = function (t, part) { downTraffic(t, { part: part, met: true }); };
+  /* THE SAME AIRCRAFT IN EVERY GAME OF A ROOM (net/netseen.js). Where each is follows from the
+     clock and nothing else, so the clock is all the host has to tell; and which came down. */
+  CBZ.airTrafficNet = {
+    onDown: null,
+    clock: function (v) { if (v != null && isFinite(v)) { const d = v - clock; clock = Math.abs(d) > 1.5 ? +v : clock + d * 0.15; } return clock; },
+    down: function (no, o) { for (const t of fleet || []) if (t.no === no) { downTraffic(t, { part: o.part, cause: o.cause, impact: o.at ? { x: +o.at[0], y: +o.at[1], z: +o.at[2] } : undefined, net: o }); return; } },
+  };
   // opts.cause === "building" is the AIR_TRAFFIC_COLLIDE strike; everything
   // else (the default) is the gun/rocket path and is byte-identical to what it
   // always did. ONE die function, because "blow up like other plane" is a
@@ -701,12 +711,12 @@
     // drops where it was hit (fallHeli grammar). Both get the lurch-up beat.
     t.crashSpd = t.kind === "plane" ? t.speed + 6 : t.speed * 0.4;
     t.vy = t.kind === "plane" ? 1.2 : 2.2;
-    t.rollRate = t.kind === "plane" ? (Math.random() < 0.5 ? -1 : 1) * (2.0 + Math.random() * 2) : 0;   // wing-loss death roll
+    t.rollRate = t.kind === "plane" ? (opts.part === "wingR" ? 1 : opts.part === "wingL" ? -1 : Math.random() < 0.5 ? -1 : 1) * (opts.part === "tail" ? 0.6 : 2.0 + Math.random() * 2) : 0;   // wing-loss death roll
     t.yawRate = t.kind === "heli" ? (Math.random() < 0.5 ? -1 : 1) * (3.5 + Math.random() * 3) : 0;     // tail-rotor-loss death spin
     t.rollDir = t.yawRate >= 0 ? 1 : -1;
     t.spinT = 0; t.fallT = 0; t.smokeCD = 0; t.jumpT = !struck && t.kind === "plane" && Math.random() < 0.75 ? 0.5 + Math.random() * 0.6 : 0;
     // what it rolls or spins for: a wing is off, or the tail (city/airbreak.js)
-    if (!struck && CBZ.airBreak && t.grp) CBZ.airBreak.shed(t.grp, t.kind === "heli" ? "tail" : t.rollRate > 0 ? "wingR" : "wingL", { x: t.crashDir.x * t.crashSpd, y: t.vy, z: t.crashDir.z * t.crashSpd });
+    if (!struck && CBZ.airBreak && t.grp) CBZ.airBreak.shed(t.grp, t.kind === "heli" ? "tail" : opts.part || (t.rollRate > 0 ? "wingR" : "wingL"), { x: t.crashDir.x * t.crashSpd, y: t.vy, z: t.crashDir.z * t.crashSpd });
     if (!struck && t.kind === "heli" && CBZ.heliShootDownBurst && t.grp) {
       try { CBZ.heliShootDownBurst(t.grp.position.x, t.grp.position.y, t.grp.position.z, { scale: 0.9 }); } catch (e) {}
     }
@@ -731,6 +741,9 @@
     }
     if (CBZ.sfx) CBZ.sfx("explosion");
     if (CBZ.shake) CBZ.shake(struck ? 0.35 : 0.3);
+    const N = opts.net;                              // (it was brought down on another player's machine: it falls here as it falls there)
+    if (N) { t.rollRate = +N.rr || 0; t.yawRate = +N.yr || 0; t.jumpT = +N.jt || 0; t.rollDir = t.yawRate >= 0 ? 1 : -1; return; }
+    if (CBZ.airTrafficNet.onDown) CBZ.airTrafficNet.onDown(t.no, { part: opts.part, cause: opts.cause, at: opts.impact ? [opts.impact.x, opts.impact.y, opts.impact.z] : undefined, rr: t.rollRate, yr: t.yawRate, jt: t.jumpT });
     if (CBZ.cityFlavor) CBZ.cityFlavor(
       struck
         ? (t.kind === "heli" ? "A civilian helicopter has flown into a building!"
@@ -806,6 +819,7 @@
       t.grp.rotation.z += (targetBank - t.grp.rotation.z) * Math.min(1, dt * 4.0);
     }
     p.y += t.vy * dt;
+    if (CBZ.airFire && CBZ.airFire.ahead && !t.hitWall) CBZ.airFire.ahead(t, p, t.crashDir.x * t.crashSpd, t.vy, t.crashDir.z * t.crashSpd, hullSpan(t) * 2, 2, dt);
     // A FALLING WRECK HITS WHAT IS IN ITS WAY. The ride-down used to test only
     // the roof under it, so a craft shot down beside a tower fell straight
     // through the tower's side. The step is swept against every building
@@ -826,13 +840,14 @@
         return true;
       }
     }
+    if (t.kind === "plane" && CBZ.airWound && CBZ.airWound.trail) { try { CBZ.airWound.trail(t.wd || (t.wd = {}), p.x, p.y + 0.3, p.z, 0.7, dt); } catch (e) {} }
     // engine dead — everything windmills, the lights stay on
     t.afs.power = 0.12; t.afs.rotor = 0.45;
     CBZ.airframes.animate(t.grp, t.afs, dt);
     t.smokeCD -= dt;
     if (t.smokeCD <= 0) {
       t.smokeCD = 0.055;
-      if (t.kind === "heli" && CBZ.heliFallTrail) {
+      if (t.kind === "plane" && CBZ.airWound && CBZ.airWound.trail) t.smokeCD = 0; else if (t.kind === "heli" && CBZ.heliFallTrail) {
         try {
           CBZ.heliFallTrail(p.x, p.y, p.z, t.crashDir.x * t.crashSpd, t.vy, t.crashDir.z * t.crashSpd, { scale: 0.9 });
         } catch (e) {}
@@ -898,8 +913,7 @@
       if (fleet) teardown();
       return;
     }
-    if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) { if (fleet) teardown(); return; }
-    const root = arenaRoot();
+    const root = arenaRoot();                       // (a guest has them too: the same craft on the same circuits, by the host's clock, CBZ.airTrafficNet)
     if (!root) { if (fleet) teardown(); return; }
     if (fleet && fleetRoot !== root) teardown();     // city rebuilt → fresh fleet
     if (!fleet) { fleet = buildFleet(root); fleetRoot = root; clearNext = 0; clearWho = 0; crashes = 0; }

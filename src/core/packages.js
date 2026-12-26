@@ -362,6 +362,8 @@
             }
           }
           const ped = CBZ.cityMakePed(wx, wz, rstream, npcOptsFor(role, specForOpts, pinned));
+          // (nobody made: a guest in somebody's room, where the host's own man stands at this post)
+          if (!ped) return { ped: null, pose() { return this; }, say() { return this; }, at() { return this; }, remove() {} };
           ped.group.rotation.y = face;
           pedRoot.add(ped.group);
           (CBZ.cityPeds || (CBZ.cityPeds = [])).push(ped);

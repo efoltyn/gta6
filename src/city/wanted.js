@@ -519,7 +519,9 @@
     }
     const x = opts.x != null ? opts.x : CBZ.player.pos.x;
     const z = opts.z != null ? opts.z : CBZ.player.pos.z;
-    if (CBZ.cityEvent) CBZ.cityEvent("crime", { crime: (CRIME[opts.type] && CRIME[opts.type].label) || opts.type || "crime", type: opts.type || "", you: true, severity: amount, x, z, panic: Math.min(5, amount / 40) }, { silent: true, noWanted: true });
+    // (the paper, the streets' nerves and the tally hear of it in the next frame: 20 to 30 ms of the frame of the act, looks/tour/sh)
+    const act = { crime: (CRIME[opts.type] && CRIME[opts.type].label) || opts.type || "crime", type: opts.type || "", you: true, severity: amount, x, z, panic: Math.min(5, amount / 40) }, tell = function () { if (CBZ.cityEvent) CBZ.cityEvent("crime", act, { silent: true, noWanted: true }); };
+    if (!(CBZ.impact && CBZ.impact.later && CBZ.impact.later("crime.event", tell))) tell();
     // opts.law: the act was done to / in front of an officer by the caller's
     // own knowledge (a gun stop, a blow on a cop, a hit on a crewed cruiser)
     if (opts.instant) { report(amount, opts.law ? firsthand(opts) : opts); return; }
@@ -1986,8 +1988,8 @@
       if (sc._board == null) sc._board = (sc._seatId && startBoard(sc)) || false;
       if (sc._board) {
         // the officer by the open door, watching you in
-        const spot = doorSpot(car, sc._seatId);
-        if (cop && !cop.dead && spot && P) copWalkTo(cop, spot.x, spot.z, dt, P.pos.x, P.pos.z);
+        const hs = CBZ.boarding && CBZ.boarding.helpSpot ? CBZ.boarding.helpSpot(P) : null, spot = hs || doorSpot(car, sc._seatId);
+        if (cop && !cop.dead && spot && P) copWalkTo(cop, spot.x, spot.z, dt, hs ? hs.fx : P.pos.x, hs ? hs.fz : P.pos.z);
         if (sc._board.done) {
           sc.seated = sc._seatId; sc._inSeat = true;
           seatHold(sc, dt);
@@ -2018,9 +2020,9 @@
       const car = sc.car;
       if (!car || car.dead) { endCarJob(sc); sc.phase = "walkin"; sc.t = 0; sc.gate = gateFor(sc); if (!sc.gate) bookIn(sc); return; }
       seatHold(sc, dt);
-      if (sc.t < 0.4) { if (CBZ.boarding && CBZ.boarding.door) CBZ.boarding.door(car, sc.seated, 1 - sc.t / 0.4); }
+      if (sc.t < 0.6) { const B = CBZ.boarding; if (B && B.door) B.door(car, sc.seated, Math.min(1, 1.15 - sc.t / 0.6 * 1.15)); if (B && B.shutBy && cop && !cop.dead) B.shutBy(cop, car, sc.seated); }
       else if (!sc._slam) { sc._slam = true; if (CBZ.sfxAt && car.pos) { try { CBZ.sfxAt("door_close", car.pos.x, car.pos.z, {}); } catch (e) {} } }
-      const r = sc.t < 0.4 ? "busy" : copBoardTick(sc, dt);
+      const r = sc.t < 0.75 ? "busy" : copBoardTick(sc, dt);
       if (r === "busy") return;
       if (r === "fallback" && cop && !cop.dead) sitRig(cop, car, seatOf("driver"));
       sc.phase = "ride"; sc.t = 0; sc.route = undefined;
@@ -2410,9 +2412,10 @@
   function startBoard(sc) {
     const P = CBZ.player, car = sc.car, B = CBZ.boarding, MV = CBZ.moves, id = sc._seatId;
     if (!P || !car || !id || !B || !B.pullSpec || !MV || !MV.board) return null;
+    if (B.helpWith) B.helpWith(P, sc.cop || null);
     const V = B.pullSpec(car, id, P, {});
     if (!V) return null;
-    V.beat = leafBeat(car, id);
+    if (!V.helper) V.beat = leafBeat(car, id);          // (with an officer there it is his hands on the door, and one on your head: boarding.js)
     const job = { done: false, fail: false };
     const ok = MV.board(P, V, {
       onDone: function () { job.done = true; },

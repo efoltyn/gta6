@@ -563,10 +563,10 @@
   };
 
   let ctx = null;
-  let master = null;
+  let master = null, mouthpiece = null, soundIs = true;
   let sfxBus = null;
   let loopBus = null;
-  let pressureFilter = null;
+  let pressureFilter = null, airFilter = null, airLast = 22000;
   let pressureGain = null;
   let uwFilter = null;
   const buffers = new Map();
@@ -709,6 +709,7 @@
     master.ratio.value = 5;
     master.attack.value = 0.003;
     master.release.value = 0.28;
+    mouthpiece = ctx.createGain(); mouthpiece.gain.value = soundIs ? 1 : 0;      // (Sound off, in the settings: after everything)
     // A compressor can still pass the first edge of a close shot. Keep
     // quiet detail linear, rounding only peaks above -2.85 dBFS.
     const trim = ctx.createGain(), limit = ctx.createWaveShaper();
@@ -719,7 +720,7 @@
       curve[i] = Math.abs(x) <= .72 ? x : Math.sign(x) * (.72 + .24 * Math.tanh((Math.abs(x) - .72) / .24));
     }
     limit.curve = curve;
-    master.connect(trim); trim.connect(limit); limit.connect(ctx.destination);
+    master.connect(trim); trim.connect(limit); limit.connect(mouthpiece); mouthpiece.connect(ctx.destination);
     // Shared hearing/pressure stage. Normally transparent; a nearby nuclear
     // shock briefly ducks and low-passes the whole world, which communicates
     // overload without asking the speakers to reproduce dangerous SPL.
@@ -731,7 +732,9 @@
     // loops, i.e. the ambience), opened wide in air. CBZ.audioUnderwater.
     uwFilter = ctx.createBiquadFilter();
     uwFilter.type = "lowpass"; uwFilter.frequency.value = 22000; uwFilter.Q.value = 0.5;
-    pressureFilter.connect(pressureGain); pressureGain.connect(uwFilter); uwFilter.connect(master);
+    pressureFilter.connect(pressureGain); pressureGain.connect(uwFilter);
+    // thick smoke, a street full of dust: the far sounds go first (CBZ.audioMuffle)
+    airFilter = ctx.createBiquadFilter(); airFilter.type = "lowpass"; airFilter.frequency.value = 22000; airFilter.Q.value = 0.3; uwFilter.connect(airFilter); airFilter.connect(master);
     sfxBus = ctx.createGain(); sfxBus.gain.value = 0.84; sfxBus.connect(pressureFilter);
     loopBus = ctx.createGain(); loopBus.gain.value = 0.72; loopBus.connect(pressureFilter);
     buildReflections();
@@ -1540,7 +1543,7 @@
     try {
       const gain = ctx.createGain();
       gain.gain.value = v / .84;
-      gain.connect(opts.output);
+      gain.connect(loopBus);
       stream = ctx.createMediaElementSource(el);
       stream.connect(gain);
     } catch (_) { el.volume = Math.max(0, Math.min(1, v)); }
@@ -1682,6 +1685,11 @@
   }
 
   CBZ.initAudio = initAudio;
+  /* SOUND ON OR OFF (systems/settings.js keeps it). Off is everything this page plays,
+     the voices of real players too (net/netvoice.js), who are then read (net/networds.js).
+     deviceSilent: the app says the phone itself is turned down to nothing. */
+  CBZ.setSound = function (on) { soundIs = !!on; if (mouthpiece) mouthpiece.gain.value = soundIs ? 1 : 0; };
+  CBZ.soundOn = function () { return soundIs && !CBZ.deviceSilent; };
   CBZ.sfx = sfx;
   CBZ.hornHold = hornHold;
   CBZ.crowdVoice = crowdVoice;
@@ -1808,6 +1816,35 @@
     return true;
   };
 
+  /* ---- A LARGE ANIMAL (city/animal_fight.js) -------------------------------
+     CBZ.beastVoice(kind, x, z, kg, build): "roar" | "blow" (breath driven out
+     through the nose) | "clack" (teeth) | "growl" | "grunt" | "bark" | "drum"
+     (a gorilla's chest). Low and rough by weight: f ~ kg^-0.4 (a 30 kg cat at
+     ~150 Hz, a bear at ~55). Same reach and falloff as the dogs'.          */
+  let _beastT = 0;
+  CBZ.beastVoice = function (kind, x, z, kg, build) {
+    if (!ctx || !sfxBus || ctx.state !== "running") return false;
+    const p = CBZ.player && CBZ.player.pos; if (!p || !isFinite(x) || !isFinite(z)) return false;
+    const dist = Math.hypot(x - p.x, z - p.z); if (dist > 130) return false;
+    const now = performance.now() * 0.001; if (now - _beastT < 0.07) return false; _beastT = now;
+    const t = ctx.currentTime + 0.005, f0 = Math.max(38, Math.min(260, 590 * Math.pow(Math.max(8, +kg || 100), -0.4))) * (0.93 + Math.random() * 0.14), att = (dist <= 12 ? 1 : Math.max(0.08, 1 - (dist - 12) / 120)) * 0.6;
+    try {
+      const out = ctx.createGain(); out.gain.value = att; out.connect(sfxBus);
+      const breath = function (at, dur, freq, q, v) { const n = nsrc(at, dur), b = ctx.createBiquadFilter(), g = ctx.createGain(); b.type = "bandpass"; b.frequency.setValueAtTime(freq, at); b.frequency.exponentialRampToValueAtTime(freq * 0.6, at + dur); b.Q.value = q; g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(v, at + dur * 0.18); g.gain.exponentialRampToValueAtTime(0.0001, at + dur); n.connect(b); b.connect(g); g.connect(out); };
+      if (kind === "clack") { for (let i = 0; i < 3; i++) breath(t + i * 0.13 + Math.random() * 0.02, 0.035, 1500 + Math.random() * 500, 3, 0.5); }
+      else if (kind === "drum") { for (let i = 0; i < 12; i++) { const at = t + i * 0.1, o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(i & 1 ? 230 : 195, at); o.frequency.exponentialRampToValueAtTime(120, at + 0.06); g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.4, at + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.08); o.connect(g); g.connect(out); o.start(at); o.stop(at + 0.1); } }
+      else if (kind === "blow") { breath(t, 0.32 + Math.random() * 0.12, build === "bear" ? 620 : 900, 0.8, 0.5); }
+      else {
+        const roar = kind === "roar", dur = roar ? 0.9 + Math.random() * 0.5 : kind === "growl" ? 0.8 : 0.26, o = ctx.createOscillator(), o2 = ctx.createOscillator(), lfo = ctx.createOscillator(), lg = ctx.createGain(), am = ctx.createGain(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
+        o.type = "sawtooth"; o2.type = "sawtooth"; const k = roar ? 1.45 : 1; for (const q of [[o, 1], [o2, 1.503]]) { q[0].frequency.setValueAtTime(f0 * q[1] * 0.85, t); q[0].frequency.linearRampToValueAtTime(f0 * q[1] * k, t + dur * 0.3); q[0].frequency.exponentialRampToValueAtTime(f0 * q[1] * 0.7, t + dur); }
+        lfo.frequency.value = 21 + Math.random() * 9; lg.gain.value = 0.3; am.gain.value = 0.5; lfo.connect(lg); lg.connect(am.gain);
+        lp.type = "lowpass"; lp.Q.value = 1.6; lp.frequency.setValueAtTime(f0 * 4, t); lp.frequency.linearRampToValueAtTime(f0 * (roar ? 14 : 7), t + dur * 0.35); lp.frequency.linearRampToValueAtTime(f0 * 4, t + dur);
+        g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(roar ? 0.85 : 0.5, t + dur * 0.16); g.gain.linearRampToValueAtTime(0.0001, t + dur); o.connect(am); o2.connect(am); am.connect(lp); lp.connect(g); g.connect(out); o.start(t); o2.start(t); lfo.start(t); o.stop(t + dur + 0.05); o2.stop(t + dur + 0.05); lfo.stop(t + dur + 0.05); if (roar) breath(t, dur, 900, 0.6, 0.28);
+      }
+    } catch (e) { return false; }
+    return true;
+  };
+
   /* ---- THE HELD BREATH (2026-08-15) ---------------------------------------
      nuclearShock's duck is an impulse that schedules its own recovery; this
      is the other envelope the same pressure stage can make — a duck that
@@ -1850,6 +1887,27 @@
     if (Math.abs(f - uwLast) < Math.max(4, uwLast * 0.01)) return;
     uwLast = f;
     try { uwFilter.frequency.setTargetAtTime(f, ctx.currentTime, 0.06); } catch (e) {}
+  };
+
+  CBZ.audioMuffle = function (k) {
+    if (!ctx || !airFilter) return; const f = k > 0.02 ? 22000 * Math.pow(1500 / 22000, Math.min(1, k)) : 22000; if (Math.abs(f - airLast) < airLast * 0.03) return; airLast = f;
+    try { airFilter.frequency.setTargetAtTime(f, ctx.currentTime, 0.4); } catch (e) {}
+  };
+  /* ---- A COUGH: air held back and let go two to four times, the throat rasping in it, each shorter than the last.
+     k how bad (0..1), high a woman's or a child's, dist metres from the ear. ---- */
+  CBZ.cough = function (k, high, dist) {
+    if (!ctx || !sfxBus || ctx.state !== "running") return false; const far = dist > 0 ? 1 / (1 + dist * dist * 0.02) : 1; if (far < 0.05) return false;
+    const n = 2 + Math.round(2 * k * Math.random() + k * 0.6); let t = ctx.currentTime + 0.01;
+    try {
+      for (let i = 0; i < n; i++) {
+        const d = (0.17 - 0.02 * i) * (0.85 + 0.3 * Math.random()), v = (0.10 + 0.10 * k) * (1 - 0.16 * i) * far, s = nsrc(t, d + 0.08), b = ctx.createBiquadFilter(), b2 = ctx.createBiquadFilter(), g = ctx.createGain(), o = ctx.createOscillator(), og = ctx.createGain(), f0 = (high ? 235 : 128) * (0.9 + 0.2 * Math.random());
+        b.type = "bandpass"; b.Q.value = 1.1; b.frequency.setValueAtTime(high ? 1500 : 1050, t); b.frequency.exponentialRampToValueAtTime(high ? 850 : 560, t + d); b2.type = "highpass"; b2.frequency.value = 260;
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v * 2.2, t + 0.012); g.gain.exponentialRampToValueAtTime(v * 0.5, t + d * 0.55); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.05);
+        o.type = "sawtooth"; o.frequency.setValueAtTime(f0 * 1.25, t); o.frequency.exponentialRampToValueAtTime(f0 * 0.75, t + d); og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(v * 0.5, t + 0.02); og.gain.exponentialRampToValueAtTime(0.0001, t + d);
+        s.connect(b); b.connect(b2); b2.connect(g); o.connect(og); og.connect(b); g.connect(sfxBus); o.start(t); o.stop(t + d + 0.05); t += d + 0.09 + 0.07 * Math.random();
+      }
+    } catch (e) { return false; }
+    return true;
   };
 
   /* ---- THE TORRENT: what fast flood water sounds like from inside it ------
@@ -2019,7 +2077,13 @@
   // sfxBus -> hush/pressure stage -> master. Anything that builds its own nodes
   // on getAudioCtx() connects HERE, never to ctx.destination (which bypasses
   // the master and every duck).
-  CBZ.audioSfxBus = function () { return sfxBus; };
+  // Local synthesized effects can also supply their world origin. The caller
+  // owns its distance gain and timing, the mixer owns direction and filtering.
+  CBZ.audioSfxBus = function (x, z) {
+    const p = CBZ.player?.pos;
+    if (!sfxBus || !p || !Number.isFinite(x) || !Number.isFinite(z)) return sfxBus;
+    return acousticPath(positionSound({dist: Math.hypot(x-p.x, z-p.z)}, x, z), sfxBus);
+  };
   CBZ.audioLoopBus = function () { return loopBus; };       // ...and for what goes on and on (an engine, the road)
   CBZ.setAudioLoop = setAudioLoop;
   CBZ.stopAudioLoop = stopAudioLoop;

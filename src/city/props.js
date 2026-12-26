@@ -1266,6 +1266,7 @@
     bikerack: { kind: "metal",   need: 0.6,  pieces: 6 },
     propane:  { kind: "metal",   need: 0.5,  pieces: 10 },
     shelter:  { kind: "metal",   need: 0.55, pieces: 14 },
+    tent:     { kind: "wood",    need: 0.14, pieces: 4, carBreak: true },
   };
   // world/street_furniture.js's instanced batches (CBZ.detailKit). Dumpsters
   // are a tonne of steel and sign posts carry their faces in a separate sheet
@@ -1312,6 +1313,7 @@
     return out;
   }
   const _near = [];
+  CBZ.cityBreakablesNear = breakablesNear;      // (read only: what stands round here, for the water that runs round it, world/tsunami_sheet.js)
 
   // the lamp goes dark: bulb + glow instances zero-scaled, the per-mesh bulb
   // swapped dead, and (via .broken) the pooled
@@ -1419,6 +1421,8 @@
     T.traverse(function (m) {
       if (!m.isMesh || !m.geometry || !m.geometry.attributes.position) return;
       const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+      // (numbers kept small, as sixteenths of a unit box, are made metres again before they are turned)
+      for (const k of ["position", "normal"]) { const a = g.attributes[k]; if (a && !(a.array instanceof Float32Array)) { const f = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) { f[i * 3] = a.getX(i); f[i * 3 + 1] = a.getY(i); f[i * 3 + 2] = a.getZ(i); } g.setAttribute(k, new THREE.BufferAttribute(f, 3)); } }
       g.applyMatrix4(m.matrixWorld);
       const pa = g.attributes.position.array, na = g.attributes.normal ? g.attributes.normal.array : null;
       const n = g.attributes.position.count, ca = g.attributes.color, ua = g.attributes.uv;
@@ -1463,6 +1467,8 @@
      top falls back where the car came from; slow, and it is bent over and falls ahead. */
   function layDown(b, dx, dz, v) {
     if (b.smashed || !b.g) return; b.smashed = true;
+    // (which way, and not how hard: the axis it turns about is made of these two, and one of seven metres a second turned a lamp post into one of sixty metres)
+    { const l = Math.hypot(dx, dz); if (l > 1e-4) { dx /= l; dz /= l; } else { dx = 1; dz = 0; } }
     if (b.rec) { b.rec.smashed = true; b.rec.over = true; }
     if (b.type === "lamp" && b.rec) killLamp(b.rec); if (b.type === "signal") killSignal(b);
     if (b.onSmash) try { b.onSmash(b); } catch (e) { /* never into the crash */ }
@@ -1475,6 +1481,18 @@
     b.g.visible = false; b.g.userData.cullLocked = true;
     if (CBZ.sfx) try { CBZ.sfx("rumble", { volume: 0.5, pitch: 0.8 }); } catch (e) {}
   }
+  /* CARRIED OFF BY WATER: a loose thing of the street (a board, a chair, a crate, a
+     shrub in its tub) as a group of its own, where it stood; the street has it no
+     more. Null when it is no such thing or is gone already. */
+  const AFLOAT = { aframe: 1, patio: 1, shrub: 1, pallets: 1, crate: 1, barrier: 1, "trash-bags": 1, bike: 1, newsbox: 1, bin: 1, cone: 1 };
+  CBZ.cityPropFloatOff = function (b) {
+    if (!b || b.smashed || !b.g || !AFLOAT[b.type]) return null;
+    const T = new THREE.Group(); let n = 0; for (const r of ["main", "snap", "keep"]) { const t = tempOf(b, r); if (t) { T.add(t); n++; } } if (!n) return null;
+    b.smashed = true; if (b.rec) { b.rec.smashed = true; b.rec.over = true; } if (b.onSmash) try { b.onSmash(b); } catch (e) {} dropCols(b);
+    if (CBZ.batchHideGroup) try { CBZ.batchHideGroup(b.g); } catch (e) {} b.g.visible = false; b.g.userData.cullLocked = true;
+    const O = new THREE.Group(), p = T.children[0].position; O.position.copy(p); for (const c of T.children.slice()) { c.position.sub(p); O.add(c); }
+    return O;
+  };
   /* THE FALL: a rod going over its own foot (3g/2L sin), the foot sliding on a little.
      It lies where its lowest point meets the ground, rocks once, and is rubble like
      any other (systems/debris.js bake). The debris solver is for pieces: eight metres
@@ -1512,10 +1530,76 @@
     }
   }
   // something that fell or flies has gone into them (CBZ.treesStruck: city/airbreak.js): the trees of the street, and its posts
-  (CBZ.treeBreakers || (CBZ.treeBreakers = [])).push(function (o) {
+  (CBZ.treeBreakers || (CBZ.treeBreakers = [])).push(streetTrees);
+  function streetTrees(o) {
     let n = 0; const L = breakablesNear(o.x, o.z, o.r || 1, []); for (const b of L) { if (n >= (o.most || 6)) break; if (b.type !== "tree" && b.type !== "lamp" && b.type !== "signal") continue; const y = b.g ? b.g.position.y : 0; if (o.low > y + (b.type === "tree" ? 5.5 : 7.5) || o.top != null && o.top < y) continue; layDown(b, o.dx, o.dz, Math.min(6, o.v || 5)); n++; }
     return n;
-  });
+  }
+  /* A TREE IN A BLAST. The leaves go first, then the limbs, the stem last (what
+     was measured of woods in blasts: film/refs/buildings_struck.md 10). It used
+     to be broken like a crate: its leaf cards sailed about as whole cards, a
+     green ball rolled to its foot and the stem stood there like a turned post.
+     Far enough off it only loses leaves. Near by the crown is gone in a shower
+     of them, limbs fly with a tuft on the end, and what stands is a torn stem,
+     white wood at the break. */
+  const _limb = {};
+  function leavesOf(b, m, n, dir, pw) {
+    const D = CBZ.debris; if (!D || !D.chips) return;
+    const c = m && m.color ? m.color.getHex() : 0x5f8a3c, y = b.g.position.y;
+    for (let i = 0; i < 4; i++) try { D.chips(b.x + (Math.random() - 0.5) * 1.3, y + 2.7 + Math.random() * 1.7, b.z + (Math.random() - 0.5) * 1.3, { kind: "foliage", color: c, count: Math.ceil(n / 4), power: pw, dir: { x: dir.x, y: 0.25, z: dir.z }, spread: 3.4, size: 0.075, dust: false, owner: "street-props" }); } catch (e) {}
+  }
+  function blastTree(b, at, dir, f) {
+    const D = CBZ.debris, y = b.g.position.y, trunk = b.parts.find((p) => p.role === "snap"), crown = b.parts.find((p) => p.role === "main"), wood = trunk && trunk.m.material, leaf = crown && crown.m.material, H = CBZ.deviceClass === "phone" ? 0.5 : 1;
+    leavesOf(b, leaf, Math.round(150 * H), dir, 0.9 + Math.min(1, f * 0.4));
+    if (!trunk) return;
+    // the stem, down to where it broke: the wall of it stands up in splinters there
+    const S = trunk.m.scale.x, h = (1.35 + Math.random() * 1.0), g = trunk.m.geometry.index ? trunk.m.geometry.toNonIndexed() : trunk.m.geometry.clone(), P = g.attributes.position, jag = (a) => h - 0.28 + 0.34 * Math.abs(Math.sin(a * 2.5 + b.x) * Math.cos(a * 4 + b.z)) + 0.1 * Math.sin(a * 7);
+    for (let i = 0; i < P.count; i++) if (P.getY(i) > h - 0.3) P.setY(i, Math.min(P.getY(i), jag(Math.atan2(P.getZ(i), P.getX(i)))));
+    g.computeVertexNormals(); g.computeBoundingSphere();
+    const st = new THREE.Group(); st.name = "torn-tree"; st.position.set(b.x, y, b.z); const stem = new THREE.Mesh(g, wood); stem.rotation.y = trunk.m.rotation.y; stem.scale.setScalar(S); stem.castShadow = true; stem.receiveShadow = true; st.add(stem);
+    const raw = new Bake(); for (let k = 0; k < 9; k++) { const a = k * 0.7 + Math.random(), r = 0.03 + Math.random() * 0.045, l = 0.12 + Math.random() * 0.2; raw.put(new THREE.ConeGeometry(0.02 + Math.random() * 0.022, l, 4), Math.random() < 0.6 ? 0xc9a878 : 0x9a7a52, Math.cos(a) * r, h - 0.2 + l / 2, Math.sin(a) * r, (Math.random() - 0.5) * 0.5, a, (Math.random() - 0.5) * 0.5, 1, 1, 1, { clean: true }); }
+    const tip = new THREE.Mesh(raw.geo(), tornM()); tip.scale.setScalar(S); tip.castShadow = true; st.add(tip);
+    (b.g.parent || CBZ.scene).add(st); b.torn = st; for (const c of b.cols) { c.y0 = y; c.y1 = y + h * S; }
+    // its limbs: a stick, two twigs, what leaves are left on the end
+    const n = Math.round(6 * H) + 1;
+    for (let k = 0; k < n && D && D.adopt; k++) {
+      const q = "l" + (k % 3); let L = _limb[q];
+      if (!L) { const B = new Bake(), a = 0.8 + (k % 3) * 0.35, br = 0x6a5038; B.cyl(0.012, 0.034, a, 5, br, 0, 0, 0, 0, 0, 0, { clean: true }); B.cyl(0.006, 0.014, a * 0.5, 4, br, 0.1, a * 0.18, 0, 0, 0, -0.7, { clean: true }); B.cyl(0.006, 0.014, a * 0.42, 4, br, -0.07, a * 0.3, 0.05, 0.4, 0, 0.8, { clean: true }); L = _limb[q] = { g: B.geo(), a: a }; }
+      const T = new THREE.Group(), s = new THREE.Mesh(L.g, tornM()); T.add(s);
+      if (crown && Math.random() < 0.7) { const c = new THREE.Mesh(crown.m.geometry, leaf); c.scale.set(0.2, 0.22, 0.2); c.position.set(0.05, L.a * 0.32, 0); c.rotation.y = Math.random() * 6; T.add(c); }
+      const a = Math.random() * 6.28, r = 0.3 + Math.random() * 0.5; T.position.set(b.x + Math.cos(a) * r, y + (2.4 + Math.random() * 1.5) * S, b.z + Math.sin(a) * r); T.rotation.set(Math.random() * 3, Math.random() * 6, Math.random() * 3);
+      const W = wholeSource(T), v = 0.8 + Math.random() * 4 * Math.min(1.6, f); if (!W) continue;
+      try { D.adopt(W, { owner: "street-props", kind: "wood", velocity: new THREE.Vector3(dir.x * v + Math.cos(a) * 1.4, 1 + Math.random() * 3.2, dir.z * v + Math.sin(a) * 1.4), angular: new THREE.Vector3(Math.random() * 6 - 3, Math.random() * 6 - 3, Math.random() * 6 - 3) }); } catch (e) {}
+    }
+    try { D.chips(b.x, y + h, b.z, { kind: "wood", color: 0xc4a274, count: Math.round(16 * H), power: 1.1, dir: { x: dir.x, y: 0.5, z: dir.z }, dust: false, owner: "street-props" }); } catch (e) {}
+  }
+  let _tornM = null; function tornM() { if (!_tornM) { _tornM = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }); _tornM._shared = true; } return _tornM; }
+  /* A TENT IN A BLAST is cloth on poles: far off it goes down on its side where it stands, near by it is torn off its pegs,
+     goes up in the air turning over, and comes down as a heap of cloth. What was in it lies there in the open. */
+  const cloths = [], TENT_NOTE = 24;
+  function tentDown(b, dir, f) {
+    const D = CBZ.debris, T = b.parts.find((p) => p.role === "main"); if (!T || !T.m.geometry) return;
+    const g = T.m.geometry.clone(), P = g.attributes.position, P0 = P.array.slice(), top = P0.reduce((m, v, i) => i % 3 === 1 ? Math.max(m, v) : m, 0.5);
+    const m = new THREE.Mesh(g, T.m.material); m.name = "tent-down"; m.castShadow = m.receiveShadow = true; b.g.updateWorldMatrix(true, false); b.g.matrixWorld.decompose(m.position, m.quaternion, m.scale); (b.g.parent || CBZ.scene).add(m);
+    const e = new THREE.Vector3(dir.x, 0, dir.z).applyQuaternion(m.quaternion.clone().invert()), off = f > 0.55;
+    cloths.push({ m: m, P0: P0, top: top, ex: e.x, ez: e.z, t: 0, y: m.position.y, vx: off ? dir.x * (2.5 + 5 * f) : 0, vz: off ? dir.z * (2.5 + 5 * f) : 0, vy: off ? 2.5 + 2.4 * Math.min(2, f) : 0, w: off ? (Math.random() - 0.5) * 5 : 0, s: Math.random() * 9, T: off ? 1.5 : 0.8 });
+    const keep = tempOf(b, "keep"), KW = keep && wholeSource(keep); if (KW) try { D.adopt(KW, { owner: "street-props" }); } catch (x) {}
+    if (cloths.length > TENT_NOTE) cloths.shift();
+  }
+  function stepCloths(dt) {
+    for (let i = cloths.length - 1; i >= 0; i--) {
+      const c = cloths[i], m = c.m; if (!m.parent) { cloths.splice(i, 1); continue; }
+      c.t += dt;
+      if (c.vy || m.position.y > c.y) { c.vy -= 9 * dt; const k = Math.exp(-1.1 * dt); c.vx *= k; c.vz *= k; c.vy *= Math.exp(-0.7 * dt); m.position.x += c.vx * dt; m.position.z += c.vz * dt; m.position.y += c.vy * dt; m.rotation.y += c.w * dt; let g = c.y; try { g = CBZ.floorAt ? +CBZ.floorAt(m.position.x, m.position.z, c.y + 1) : g; } catch (e) {} if (!isFinite(g)) g = c.y; if (m.position.y <= g && c.vy < 0) { m.position.y = g; c.vy = 0; c.vx = c.vz = c.w = 0; c.y = g; } else c.y = Math.min(c.y, m.position.y); }
+      const u = Math.min(1, c.t / c.T), k = u * u * (3 - 2 * u), fl = (1 - u) * 0.12, P = m.geometry.attributes.position, A = P.array, B = c.P0;
+      for (let j = 0; j < B.length; j += 3) {
+        const x = B[j], y = B[j + 1], z = B[j + 2], n = Math.sin(x * 5.1 + c.s) * Math.cos(z * 6.3 + c.s * 2), r = Math.sin(x * 9 + z * 7 + c.t * 17) * fl * y;
+        A[j] = x * (1 - 0.18 * k * (0.5 + 0.5 * n)) + c.ex * y * 0.85 * k + r; A[j + 1] = y * (1 - k) + k * (0.03 + 0.13 * Math.max(0, n) + 0.05 * y); A[j + 2] = z * (1 - 0.18 * k) + c.ez * y * 0.85 * k + r;
+      }
+      P.needsUpdate = true;
+      if (u >= 1 && !c.vy) { m.geometry.computeVertexNormals(); m.geometry.computeBoundingSphere(); m.updateMatrixWorld(true); cloths.splice(i, 1); if (CBZ.debris && CBZ.debris.bake) try { CBZ.debris.bake(m, { owner: "street-props", kind: "wood" }); } catch (e) {} }
+    }
+  }
   /* BREAK ONE PROP. at = impact point, dir = push (x,z; y lifts), f = the
      effective force at the prop (already over its need). Returns true when it
      actually came apart. */
@@ -1552,6 +1636,8 @@
     if (!pieces) propWork.unseen++;
     try {
       if (!pieces) { /* nothing to make */ }
+      else if (b.type === "tree" && o.blast) blastTree(b, at, push, f);
+      else if (b.type === "tent") tentDown(b, push, f);
       else if (T0.whole) {
         // heavy iron: it shears off its bolts in one piece, thrown along the blast
         const T = tempOf(b, "main"), W = T && wholeSource(T);
@@ -1572,7 +1658,7 @@
     b.g.userData.cullLocked = true;                    // core/farcull must never re-show it
     // what is left standing is a stump, not the whole height of it in clear air
     if (!T0.keepCol) dropCols(b);
-    else if (T0.post) for (const c of b.cols) { c.y0 = b.g.position.y; c.y1 = b.g.position.y + (b.type === "tree" ? 0.35 : 0.2); c.post = null; }
+    else if (T0.post && !b.torn) for (const c of b.cols) { c.y0 = b.g.position.y; c.y1 = b.g.position.y + (b.type === "tree" ? 0.35 : 0.2); c.post = null; }
     return true;
   }
   // PROPS_WIRED_V1 propane cook-off, shared by the last bullet and a blast
@@ -1655,6 +1741,8 @@
         const px = c.b ? c.b.x : c.dk.item.x, pz = c.b ? c.b.z : c.dk.item.z;
         const dir = { x: px - x, y: 0.35, z: pz - z };
         if (Math.hypot(dir.x, dir.z) < 1e-3) { dir.x = 1; }
+        // (a tree that stands far enough off: its leaves)
+        if (opts.blast && c.b && c.b.type === "tree" && c.f >= T0.need && c.f < 1.35) { const cr = c.b.x * 7 + c.b.z * 3 & 1 ? 0x76a856 : 0x5f9a4c, l = Math.hypot(dir.x, dir.z) || 1; if (CBZ.debris && CBZ.debris.seen && !CBZ.debris.seen(c.b.x, c.b.g.position.y + 3, c.b.z, 0.2)) continue; leavesOf(c.b, { color: new THREE.Color(cr) }, Math.round((CBZ.deviceClass === "phone" ? 24 : 60) * c.f), { x: dir.x / l, z: dir.z / l }, 0.5 + c.f * 0.4); continue; }
         const breaks = c.f >= T0.need && (!T0.whole || c.d <= (T0.maxD || R));
         if (breaks && out.broken < cap) {
           if (c.b && c.b.type === "propane") {
@@ -1680,6 +1768,8 @@
           out.tipped++;
         }
       }
+      // the trees that are nobody's furniture (frontier/trees.js): they go over, away from it
+      if (opts.blast && CBZ.treeBreakers && R >= 7) for (const br of CBZ.treeBreakers) if (br !== streetTrees) { try { out.broken += br({ x: x, z: z, r: R * 0.42, low: y - 3, top: y + 3, dx: 1, dz: 0, radial: true, v: 26, most: 5 }) || 0; } catch (e) {} }
       if (CBZ.cityFenceBlast) {
         const fb = CBZ.cityFenceBlast(x, y, z, R, power, opts);
         if (fb) out.tipped += fb;
@@ -1719,6 +1809,7 @@
   // one always-driver animates tips + geysers; idles to a length check when quiet
   if (CBZ.onAlways) CBZ.onAlways(7.8, function (dt) {
     if (falls.length) stepFalls(Math.min(dt, 0.05));
+    if (cloths.length) stepCloths(Math.min(dt, 0.05));
     if (!knocks.length && !geysers.length && !drops.length) return;
     // knock-overs: eased tip + slide (+ a hop for the cones)
     for (let i = knocks.length - 1; i >= 0; i--) {
@@ -1789,14 +1880,17 @@
   // a pallet splinters, a bin bursts, and the car barely pays for it. Under that
   // speed the old 10 Hz tip below is untouched. (Lamps, signals and trees are
   // not here: they are a crash, vehicles.js crashWall, and fall by layDown.)
+  /* WHAT IS NOT BROKEN BY A CAR BUT KNOCKED FLYING, at any speed: a rubber cone, a board on two legs, a steel box, a plastic
+     barrier. Each goes as itself, off the bumper, over the bonnet, under the wheel (systems/loosebody.js). */
+  const FLIES = { cone: { mass: 3.2, cone: true }, aframe: { mass: 9 }, newsbox: { mass: 34, steel: true }, bin: { mass: 15, steel: true } }, DK_FLIES = { barrier: { mass: 30 } }, DK_FLY = { barrier: true };
   const _carNear = [];
   function carBreakScan(cars, dt) {
-    const DK = CBZ.detailKit;
+    const DK = CBZ.detailKit, LB = CBZ.looseBody;
     for (let j = 0; j < cars.length; j++) {
       const car = cars[j];
       if (!car || car.dead || !car.pos || !isFinite(car.pos.x) || !isFinite(car.pos.z)) continue;
       const vmag = Math.abs(car.v || 0);
-      if (!isFinite(vmag) || vmag <= CAR_BREAK_V) continue;
+      if (!isFinite(vmag) || vmag <= (LB ? 1.2 : CAR_BREAK_V)) continue; const slow = vmag <= CAR_BREAK_V;
       const sg = car.v < 0 ? -1 : 1;
       const fx = Math.sin(car.heading || 0) * sg, fz = Math.cos(car.heading || 0) * sg;
       const reach = 2.6 + vmag * (dt || 0.016) * 2;
@@ -1804,21 +1898,25 @@
       breakablesNear(car.pos.x, car.pos.z, reach + 1.5, _carNear);
       for (let i = 0; i < _carNear.length; i++) {
         const b = _carNear[i], T0 = BREAK[b.type];
-        if (!T0 || !T0.carBreak || b.smashed) continue;
+        if (!T0 || !T0.carBreak || b.smashed || slow && !FLIES[b.type]) continue;
         const dx = b.x - car.pos.x, dz = b.z - car.pos.z;
         const along = dx * fx + dz * fz, lat = Math.abs(dx * fz - dz * fx);
         if (along < -1.5 || along > reach || lat > 1.05 + (b.rec && b.rec.r ? Math.min(0.5, b.rec.r) : 0.3)) continue;
+        if (LB && FLIES[b.type]) { const T = CBZ.cityPropFloatOff(b); if (T) { CBZ.scene.add(T); LB.take(T, FLIES[b.type]); continue; } }
+        if (slow) continue;
         if (smashProp(b, { x: b.x, y: 0.75, z: b.z }, { x: fx, y: 0.25, z: fz }, Math.max(T0.need, f0))) {
           car.v *= b.type === "meter" ? 0.72 : 0.93;
         }
       }
       if (DK && DK.instancesNear) {
-        const inst = DK.instancesNear(car.pos.x, car.pos.z, reach + 1.2, DK_CAR);
+        const inst = DK.instancesNear(car.pos.x, car.pos.z, reach + 1.2, slow ? DK_FLY : DK_CAR);
         for (let i = 0; i < inst.length; i++) {
           const e = inst[i], T0 = DK_BREAK[e.name];
           const dx = e.item.x - car.pos.x, dz = e.item.z - car.pos.z;
           const along = dx * fx + dz * fz, lat = Math.abs(dx * fz - dz * fx);
-          if (along < -1.5 || along > reach || lat > 1.35) continue;
+          if (along < -1.5 || along > reach || lat > (DK_FLIES[e.name] ? 2.1 : 1.35)) continue;
+          if (LB && DK_FLIES[e.name] && DK.instanceMesh) { const m = DK.instanceMesh(e.batch, e.i); if (m) { const T = new THREE.Group(); m.updateWorldMatrix(true, false); m.matrixWorld.decompose(T.position, T.quaternion, T.scale); m.matrixAutoUpdate = true; m.position.set(0, 0, 0); m.quaternion.identity(); m.scale.set(1, 1, 1); T.add(m); CBZ.scene.add(T); DK.hideInstance(e.batch, e.i); LB.take(T, DK_FLIES[e.name]); continue; } }
+          if (slow) continue;
           if (smashInstance(e, { x: e.item.x, y: 0.6, z: e.item.z }, { x: fx, y: 0.25, z: fz }, Math.max(T0.need, f0), T0, null)) car.v *= 0.95;
         }
       }
@@ -4657,6 +4755,8 @@
           const tm = new THREE.Mesh(KTc.tarp, CBZ.streetHW.hardwareMaterial(false)); tm.castShadow = true; tent.add(tm);
           const gm = new THREE.Mesh(KT.gear, CBZ.streetHW.hardwareMaterial(false)); gm.castShadow = true; tent.add(gm);
           root.add(tent);
+          const col = solidCollider(p.x, p.z, 0.8, tent); breakable(tent, "tent", p.x, p.z, { cols: [col], keep: [gm] });
+          continue;
         } else {
           tent = new THREE.Mesh(tentG, tarpM);
           tent.position.set(p.x, GY, p.z); tent.rotation.y = tyaw;

@@ -27,7 +27,6 @@ export default async function (t) {
     if (CBZ.waterSeaMaterial) { add(CBZ.waterSeaMaterial({ kind: 'city' })); add(CBZ.waterSeaMaterial({ kind: 'external' })); kinds.push('city', 'external'); }
     if (CBZ.makeDisasterWaterMaterial) {
       var dm = CBZ.makeDisasterWaterMaterial({}); add(dm); kinds.push('arena');
-      if (dm.userData.buildRunOverlayMaterial) { add(dm.userData.buildRunOverlayMaterial()); kinds.push('runup-overlay'); }
     }
     if (CBZ.tsuFaceBuild) {
       var face = CBZ.tsuFaceBuild({ width: 40, height: 8, rnd: function () { return 0.5; } });
@@ -50,11 +49,7 @@ export default async function (t) {
         kinds.push('whitewater');
       }
     }
-    if (CBZ.tsunamiFlowMaterial) {
-      var im = new THREE.InstancedMesh(new THREE.PlaneGeometry(4, 4, 2, 2), CBZ.tsunamiFlowMaterial(), 1);
-      im.setMatrixAt(0, new THREE.Matrix4().makeTranslation(cam.position.x, -3, cam.position.z));
-      im.frustumCulled = false; extra.add(im); kinds.push('tsunami-flow');
-    }
+    if (CBZ.tsuSheet) { add(CBZ.tsuSheet.material()); add(CBZ.tsuSheet.mudMaterial()); add(CBZ.tsuSheet.markMaterial()); add(CBZ.tsuSheet.wakeMaterial()); kinds.push('flood', 'flood-mud'); }
     if (CBZ.waterPoolMaterial) { add(CBZ.waterPoolMaterial()); kinds.push('pool'); }
     if (CBZ.waterCausticMaterial) { add(CBZ.waterCausticMaterial(new THREE.MeshLambertMaterial({ color: 0xc2b280 }))); kinds.push('caustic'); }
     scene.add(extra);

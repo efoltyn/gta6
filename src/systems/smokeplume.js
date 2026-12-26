@@ -51,6 +51,7 @@
     "uniform vec3 uVegLit; uniform vec3 uVegShade; uniform vec3 uBlkLit; uniform vec3 uBlkShade; uniform vec3 uGlowCol;",
     "uniform vec4 uFog; uniform vec3 uFogCol;",
     "varying vec3 vWorld;",
+    CBZ.smokeAirGLSL ? "#define CBZ_SMK 1\n" + CBZ.smokeAirGLSL : "",
     "vec4 noiseA(vec3 p) {",
     "  if (uHasAtlas > 0.5) {",
     "    p = fract(p);",
@@ -89,6 +90,7 @@
     "  return best;",
     "}",
     "void main() {",
+    "  gTone = 0.0; gH = 0.0; gSc = 6.0; gGlow = 0.0; gStr = 0.0;",      // (a ray that starts under every plume asks for these before anybody has set them)
     "  vec3 ro = cameraPosition;",
     "  vec3 rd = normalize(vWorld - ro);",
     "  vec3 inv = 1.0 / (sign(rd) * max(abs(rd), vec3(1e-5)) + vec3(step(abs(rd), vec3(0.0))) * 1e-5);",
@@ -96,9 +98,11 @@
     "  vec3 tmn = min(ta, tb), tmx = max(ta, tb);",
     "  float t0 = max(max(max(tmn.x, tmn.y), tmn.z), 0.0);",
     "  float t1 = min(min(tmx.x, tmx.y), tmx.z);",
-    "  if (!(t1 > t0)) discard;",
+    "  if (!(t1 > t0)) t1 = t0;",
     "  float baseL = max((t1 - t0) / max(uSteps, 8.0), 0.5);",
-    "  float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));",
+    // (four starts to a two by two block, shared at the end: systems/volfx.js has the why)
+    "  vec2 qp = mod(floor(gl_FragCoord.xy), 2.0);",
+    "  float jit = (qp.x + 2.0 * abs(qp.x - qp.y) + 0.15 + 0.7 * fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy * 0.5), vec2(0.06711056, 0.00583715))))) * 0.25;",
     "  vec3 acc = vec3(0.0); float T = 1.0; float tW = 0.0; float wSum = 0.0;",
     "  float t = t0 + baseL * jit;",
     "  for (int i = 0; i < SP_MAXI; i++) {",
@@ -117,7 +121,7 @@
     "    float d = 0.0;",
     "    if (base > -0.08) {",
     "      vec4 A2 = noiseA(c * 3.07 + vec3(0.37, 0.11 - uTime * 0.02, 0.73));",
-    "      float b2 = base + ((A2.r - 0.5) * 0.3 + (A2.g - 0.5) * 0.18) * (1.0 - smoothstep(0.15, 0.7, base));",
+    "      float b2 = base + ((A2.r - 0.5) * 0.3 + (A2.g - 0.5) * 0.18) * (1.0 - smoothstep(0.15, 0.7, base)) * mix(1.0, 0.45, tone);",
     "      d = smoothstep(-0.02, 0.15, b2) * (0.55 + 0.45 * smoothstep(0.08, 0.6, b2));",
     // vegetation smoke thins as it climbs; black smoke stays thick
     "      d *= mix(mix(1.0, 0.3, clamp(hrel, 0.0, 1.0)), mix(1.0, 0.65, clamp(hrel, 0.0, 1.0)), tone) * min(str, 1.0);",
@@ -142,6 +146,8 @@
     "    }",
     "    t += stepL;",
     "  }",
+    "  vec2 qs = (0.5 - qp) * vec2(sign(dFdx(qp.x)), sign(dFdy(qp.y)));",
+    "  vec4 qa = vec4(acc, T); qa += dFdx(qa) * qs.x; qa += dFdy(qa) * qs.y; acc = max(qa.rgb, 0.0); T = clamp(qa.a, 0.0, 1.0);",
     "  float alpha = 1.0 - T;",
     "  if (!(alpha > 0.004)) discard;",
     "  float tHit = wSum > 1e-4 ? tW / wSum : t0;",
@@ -155,6 +161,10 @@
     "  #include <tonemapping_fragment>",
     "  #include <colorspace_fragment>",
     "  gl_FragColor = vec4(clamp(gl_FragColor.rgb, 0.0, 1.0) * alpha, alpha);",
+    // (it may stand in the dust of a street, or behind it: one air)
+    "#ifdef CBZ_SMK",
+    "  cbzSmokeVeil(gl_FragColor, mat3(viewMatrix) * rd * tHit);",
+    "#endif",
     "}",
   ].join("\n");
 
@@ -264,7 +274,7 @@
         const d = float(0.0).toVar();
         If(base.greaterThan(-0.08), () => {
           const A2 = noiseA(c.mul(3.07).add(vec3(0.37, float(0.11).sub(uTime.mul(0.02)), 0.73)));
-          const b2 = base.add(A2.r.sub(0.5).mul(0.3).add(A2.g.sub(0.5).mul(0.18)).mul(float(1.0).sub(smoothstep(0.15, 0.7, base))));
+          const b2 = base.add(A2.r.sub(0.5).mul(0.3).add(A2.g.sub(0.5).mul(0.18)).mul(float(1.0).sub(smoothstep(0.15, 0.7, base))).mul(mix(1.0, 0.45, tone)));
           d.assign(smoothstep(-0.02, 0.15, b2).mul(float(0.55).add(smoothstep(0.08, 0.6, b2).mul(0.45))));
           const hc = clamp(hrel, 0.0, 1.0);
           d.mulAssign(mix(mix(1.0, 0.3, hc), mix(1.0, 0.65, hc), tone).mul(min(str, 1.0)));
@@ -376,7 +386,8 @@
         if (w <= 0.01) continue;
         const key = Math.floor(s.x / CELL) + "," + Math.floor(s.z / CELL);
         let c = map[key];
-        if (!c) { c = map[key] = { w: 0, x: 0, y: 0, z: 0, blk: 0 }; cl.push(c); }
+        if (!c) { c = map[key] = { w: 0, x: 0, y: 0, z: 0, blk: 0, h: 0 }; cl.push(c); }
+        if (s.h > c.h) c.h = +s.h;
         const black = s.kind === 2 || s.kind === 3;
         // a house or a car throws far more smoke than its flames suggest
         const ww = black ? w * 1.8 : w;
@@ -418,7 +429,7 @@
           if (best < 0) continue;
           const s = slots[best];
           s.used = true; s.tx = c.x; s.ty = c.y; s.tz = c.z;
-          s.ts = Math.min(3, c.w * 0.55); s.tt = c.blk;
+          s.ts = Math.min(7, c.w * 0.55); s.tt = c.blk; s.own = c.h;
         }
         const ux = wspd > 0 ? wx : 1, uz = wspd > 0 ? wz : 0;
         let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9, any = false;
@@ -437,8 +448,10 @@
           s.x += (s.tx - s.x) * k; s.y += (s.ty - s.y) * k; s.z += (s.tz - s.z) * k;
           s.tone += (s.tt - s.tone) * Math.min(1, 0.8 * dt);
           const st = Math.sqrt(Math.max(s.s, 0));
-          s.H = (14 + 26 * st) * (0.7 + 0.6 * mg);
-          s.r = 1.4 + 2.6 * st;
+          // (past the fire of a house or two it is a tower's, or an airliner's: 150 to 250 m, eight to ten across at the foot)
+          const over = Math.max(0, s.s - 1.6);
+          s.H = (14 + 26 * st + 38 * over) * (0.7 + 0.6 * mg); if (s.own > 0) s.H = Math.max(s.H * 0.4, s.own * Math.min(1, s.s / Math.max(0.05, s.ts)));
+          s.r = Math.min(10, 1.4 + 2.6 * st + 0.8 * over);
           U.uP.value[i].set(s.x, s.y, s.z, s.s);
           // firelight on the foot of the column: a warm tint by day, a glow by night
           U.uQ.value[i].set(s.tone, s.r, s.H, Math.min(1, s.ts) * (0.28 + 0.6 * night));

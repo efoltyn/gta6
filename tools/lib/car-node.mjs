@@ -39,7 +39,7 @@ export function carWorld(o = {}) {
   const THREE = ctx.THREE;
   CBZ.scene = new THREE.Scene(); CBZ.camera = new THREE.PerspectiveCamera(60, 1.7, 0.1, 500); CBZ.camera.position.set(0, 1.7, 6);
   for (const f of (o.files || []).concat(["src/world/materials.js", "src/world/carfx.js", "src/city/economy.js", "src/city/carlamps.js", "src/city/carparts.js", "src/city/carbody.js", "src/city/carbench.js", "src/city/carfuria.js", "src/city/carkanzler.js", "src/city/carvista.js", "src/city/carsaetta.js", "src/city/carlido.js", "src/city/carobelisk.js", "src/city/carmassiv.js", "src/city/carwheels.js",
-    "src/city/carseats.js", "src/city/playercars.js", "src/city/enginebay.js", "src/city/crashdeform.js", "src/city/crashparts.js", "src/city/emergencykit.js", "src/city/fueltanker.js", "src/city/fuel_hazards.js", "src/city/carfluids.js", "src/city/carlod.js", "src/city/cardyn.js", "src/city/crashphys.js", "src/city/vehicles.js", "src/city/armored.js"])) load(f);
+    "src/city/carseats.js", "src/city/playercars.js", "src/city/enginebay.js", "src/city/crashdeform.js", "src/city/crashburst.js", "src/city/crashcabin.js", "src/city/crashparts.js", "src/city/emergencykit.js", "src/city/fueltanker.js", "src/city/fuel_hazards.js", "src/city/carfluids.js", "src/city/carlod.js", "src/city/cardyn.js", "src/city/crashphys.js", "src/city/vehicles.js", "src/city/armored.js"])) load(f);
   const models = CBZ.cityEcon.CARS.map((m) => ({ name: m.name, style: CBZ.cityInferCarStyle(m), model: m }));
   const M = CBZ.emergencyKit.models, one = (m) => (Array.isArray(m) ? m[0] : m);
   for (const k of ["interceptor", "pursuit", "ambulance", "bearcat", "firetruck"]) { const m = one(M[k]); if (m) models.push({ name: k, style: CBZ.cityInferCarStyle(m), model: m }); }

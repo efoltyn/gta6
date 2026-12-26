@@ -482,14 +482,15 @@
   // has to stay byte-for-byte what the bus's own table asked for.
   const BASE_FX = Object.create(null);
   function drawFireball(x, y, z, row, opts) {
-    const want = BASE_FX[row.id] || row.fx;
+    // (city/airfire.js draws an aircraft's fire, in its own time; this call then only deals the blow)
+    const mine = !!CBZ.airFire, want = mine ? "heavy" : BASE_FX[row.id] || row.fx;
     const fn = (want === "heavy" && CBZ.cityAirstrikeExplosion)
       ? CBZ.cityAirstrikeExplosion : (CBZ.cityExplosion || CBZ.cityAirstrikeExplosion);
     if (!fn) return;
     try {
       fn(x, z, {
         power: row.power * (opts.scale || 1), radius: row.radius, y: y,
-        byPlayer: !!opts.byPlayer, noDamage: !!opts.noDamage,
+        byPlayer: !!opts.byPlayer, noDamage: !!opts.noDamage, noVisual: mine,
         ordnance: row.id, _impact: true, _airImpact: true,
       });
     } catch (e) {}
@@ -614,14 +615,14 @@
       try { CBZ.cityShatter(x, z, (row.radius + 6) * Math.min(1.6, scale)); } catch (e) {}
     }
     ejectaCone(x, y, z, nx, nz, row.pen, scale, row.fire > 0.3, building);
-    contentsFlutter(x, y, z, nx, nz, scale, building);
+    if (!CBZ.airFire) contentsFlutter(x, y, z, nx, nz, scale, building);
     if (building) {
       // the wound normal faces BACK out of the hole, toward where the plane
       // came from — that is the face the avalanche/rubble/rebar hangs off
       woundBeat(x, y, z, -nx, -nz, 1.2 + scale * 0.9, 2.6 + scale * 2.6);
     }
     // the fuel plume standing in the hole
-    if (CBZ.cityCrashSmoke) {
+    if (CBZ.cityCrashSmoke && !CBZ.airFire) {
       const puffs = qi(1, 4);
       for (let i = 0; i < puffs; i++) {
         try { CBZ.cityCrashSmoke(x + (Math.random() - 0.5) * 3, y + Math.random() * 3, z + (Math.random() - 0.5) * 3); } catch (e) {}
@@ -911,6 +912,19 @@
     // no structural hit, no fire. This is the gate that keeps a parking
     // scrape from gutting a shopfront.
     const strike = v >= minSpeed(s);
+    const wetHere = !building && !!(CBZ.cityWaterAt && CBZ.cityWaterAt(x, z)) && !(CBZ.surfaceTopAt && CBZ.surfaceTopAt(x, z, y + 2, 0) > floorAt(x, z) + 0.3), high = !building && y - floorAt(x, z) > 15 && y - (CBZ.surfaceTopAt ? CBZ.surfaceTopAt(x, z, y + 1, 0) : 0) > 15;
+    const ext = building ? across(hit, dx, dz) : null;
+    /* WHAT IS SEEN OF IT: city/airfire.js, which has the order and the clocks of the real thing. */
+    if (strike && !high && !wetHere && CBZ.boxYard && CBZ._kingsportStacks) { try { CBZ.boxYard.strike({ x: x, y: y, z: z, dx: dx, dz: dz, v: vImp, mass: mass }); } catch (e) {} }      // (the stacks of the container port)
+    if (strike && CBZ.airFire) {
+      try {
+        const o = { x: x, y: y, z: z, dx: dx, dz: dz, v: vImp, cls: s.cls, mass: mass, span: s.dims.span, len: s.dims.length, drawn: !!blastOpts, sink: Math.max(0, -(s.vy || 0)) };
+        if (building) { const w = wallNear(x, y, z), m = w && w.ref && w.ref.material, c = m && !Array.isArray(m) && m.color; o.lot = strikeLot(x, z, hit); o.tell = s.tell = {}; o.through = ext.through; o.across = ext.across; o.roll = s.obj && s.obj.roll || 0; if (c && c.getHex) o.color = c.getHex(); CBZ.airFire.strike(o); }
+        else if (wetHere) CBZ.airFire.water(o);
+        else if (high) CBZ.airFire.air({ x: x, y: y, z: z, vx: s.vx, vy: s.vy || 0, vz: s.vz, tank: true, R: CBZ.airFire.cloudR(s.cls, mass), k: s.cls === "small" ? 0.6 : 1.2, small: s.cls === "small" });
+        else { o.kind = (s.vy || 0) < 0 && -s.vy > Math.hypot(s.vx, s.vz) * 0.68 && vImp > 38 ? "steep" : "flat"; CBZ.airFire.ground(o); }
+      } catch (e) {}
+    }
 
     if (strike) {
       const kind = ROW[s.cls] || "crashSmall";
@@ -919,7 +933,7 @@
         // mode's own blast route (playeraircraft.js crashCraft); a direct
         // caller with no blast gets that same one here
         if (!blastOpts && CBZ.detonate) { try { CBZ.detonate(x, y, z, "missile", { scale: s.cls === "airliner" ? 1.3 : 0.7 }); } catch (e) {} }
-      } else if (CBZ.detonate) {
+      } else if (CBZ.detonate && !(wetHere && CBZ.airFire)) {      // (into the sea is a splash, not a bang)
         try {
           CBZ.detonate(x, y, z, kind, {
             by: s.byPlayer ? CBZ.player : null,
@@ -968,7 +982,7 @@
     let broken = null;
     // (on its roof is on the ground, for a wreck)
     const face = building && !(CBZ.surfaceTopAt && !(hit && (hit.nx || hit.nz)) && Math.abs(CBZ.surfaceTopAt(x, z, y + 3, 0) - y) < 2.6);
-    if (grp && CBZ.airBreak) { try { broken = CBZ.airBreak.crash(grp, { x: x, y: y, z: z, vx: dx * Math.hypot(s.vx, s.vz), vy: s.vy, vz: dz * Math.hypot(s.vx, s.vz), kind: face ? "wall" : undefined, nx: face ? hit && hit.nx || -dx : 0, nz: face ? hit && hit.nz || -dz : 0, byPlayer: s.byPlayer, yaw: s.obj && s.obj.modelYawOffset }); } catch (e) {} }
+    if (grp && CBZ.airBreak) { try { broken = CBZ.airBreak.crash(grp, { x: x, y: y, z: z, vx: dx * Math.hypot(s.vx, s.vz), vy: s.vy, vz: dz * Math.hypot(s.vx, s.vz), kind: face ? "wall" : undefined, tear: s.obj && s.obj._tear, through: s.tell && s.tell.house && s.tell.house.through || ext && ext.through, house: !!(s.tell && s.tell.house), shut: !!(s.tell && s.tell.house && !s.tell.house.exit), splashed: wetHere && !!CBZ.airFire, nx: face ? hit && hit.nx || -dx : 0, nz: face ? hit && hit.nz || -dz : 0, byPlayer: s.byPlayer, yaw: s.obj && s.obj.modelYawOffset }); } catch (e) {} }
 
     // THE AIRFRAME'S OWN END — city/crashdeform.js, extended from cars to
     // aircraft. Feature-detected: if crashdeform is absent (or headless with a
@@ -1127,6 +1141,11 @@
   const FUEL_FRAC = { small: 0.18, jet: 0.30, airliner: 0.25 };   // fuel as a share of the airframe's mass
   const FUEL_MJ_KG = 43;                                          // jet A / avgas
   const FUEL_COUPLE = 0.0012;                                     // share of that chemical energy doing structural work
+  // how much building there is along the way it goes, and across it
+  function across(hit, dx, dz) {
+    const L = hit && hit.lot && hit.lot.building, r = hit && hit.rec, b = hit && hit.isle, w = L && L.w || r && r.ex * 2 || b && b.w || 0, d = L && L.d || r && r.ez * 2 || b && b.d || 0; if (!(w > 0 && d > 0)) return { through: 0, across: 0 };
+    const ax = Math.abs(dx), az = Math.abs(dz); return { through: Math.min(ax > 0.05 ? w / ax : 1e3, az > 0.05 ? d / az : 1e3), across: ax * d + az * w };
+  }
   function strikeMJ(cls, mass, v) {
     return 0.5 * mass * v * v / 1e6 + mass * (FUEL_FRAC[cls] || 0.2) * FUEL_MJ_KG * FUEL_COUPLE;
   }
@@ -1198,6 +1217,7 @@
     const E = strikeMJ(cls, mass, v);
     const lot = strikeLot(x, z, hit);
     const bld = lot && lot.building;
+    A.last = { lot: !!lot, key: lot && Math.round(lot.cx) + "," + Math.round(lot.cz), group: !!(bld && bld.group), storeys: bld && bld.storeys, rec: hit && hit.rec && hit.rec.src, MJ: Math.round(E), y: Math.round(y) };      // (for whoever asks what a strike met)
     const row = CBZ.impact && CBZ.impact.row ? CBZ.impact.row(ROW[cls] || "crashSmall") : null;
     const pen = row && row.pen > 0 ? row.pen : (cls === "airliner" ? 26 : cls === "jet" ? 12 : 4);
     let depth = LAMBDA * Math.log(1 + pen);
@@ -1214,14 +1234,16 @@
     // drawn inside a merged tile is PROMOTED to one first (city/
     // metro_promote.js: a real shell, cut out of the tile, a lot in the
     // ledger) and takes the same cut a frame or two later.
-    let carved = 0;
-    if (lot) carved = carveAndBurn(lot, s, x, y, z, dx, dz, E, depth);
+    let carved = 0; const S1 = CBZ.structure;
+    // the house's own side of it (city/structural.js airHit): the slot in the aeroplane's outline, the floors, the far side, their fire and glass
+    let house = null; if (lot && S1 && S1.airHit) { try { house = S1.airHit(lot, { x: x, y: y, z: z, dx: dx, dz: dz, v: v, mass: mass, span: d.span, fus: d.fuselage, tail: d.height * 0.62, roll: s.obj && s.obj.roll || 0, fuel: mass * (FUEL_FRAC[cls] || 0.2), cls: s.heli ? "heli" : cls, byPlayer: s.byPlayer }); } catch (e) { console.warn("[aircraft] airHit", e); } A.last.house = house; if (s.tell) s.tell.house = house; }
+    if (house) carved = 1; else if (lot) carved = carveAndBurn(lot, s, x, y, z, dx, dz, E, depth);
     else if (hit && hit.rec && hit.rec.src === "metro" && CBZ.metroPromote && CBZ.metroPromote.request) {
       CBZ.metroPromote.request(hit.rec, function (plot) { if (plot) { try { carveAndBurn(plot, s, x, y, z, dx, dz, E, depth); } catch (e) {} } });
     }
     // ---- the fuel
     const fuelKg = mass * (FUEL_FRAC[cls] || 0.2);
-    if (fuelKg > 120) {
+    if (fuelKg > 120 && !CBZ.airFire) {
       const R = Math.min(30, 4 + Math.cbrt(fuelKg) * 0.9);
       fuelBall(x - dx * 2.5, y + 1.5, z - dz * 2.5, R * 0.6, Math.min(3.2, 1.2 + R / 18), s.byPlayer);
       // a big airframe's fuel goes THROUGH: the far-side fireball

@@ -406,7 +406,7 @@
   let seq = 0;
   function body(T, id) {
     const sp = CBZ.WILDLIFE_SPECIES && CBZ.WILDLIFE_SPECIES[id], sc = (sp && sp.scale) || 1;
-    const nb = T.D.trunk ? NBT : NB, bones = [], inv = [];
+    const nb = T.D.trunk ? NBT : T.D.dentition ? NB + 2 : NB, bones = [], inv = [];
     for (let i = 0; i < nb; i++) { const j = T.D.j[i] || [0, 0, 0], b = new Bone("beast" + i); b.matrixWorld.makeTranslation(j[0], j[1], j[2]); bones.push(b); inv.push(new THREE.Matrix4().makeTranslation(-j[0], -j[1], -j[2])); }
     const mesh = new THREE.SkinnedMesh(T.geo[0], T.mat || furMat());
     mesh.bindMode = "detached"; mesh.name = "body";
@@ -417,6 +417,7 @@
     const g = new THREE.Group(); g.name = "beast:" + id; g.add(mesh);
     const D = T.D, k = 1 / sc;
     g.userData.beast = { id: id, T: T, D: D, mesh: mesh, group: g, bones: bones, lod: 0, seed: ++seq };
+    if (D.dentition) poseMouth(g.userData.beast, 0);
     if (D.saddle) g.userData.saddle = { x: D.saddle.x * k, y: D.saddle.y * k, width: D.saddle.width * k };
     return g;
   }
@@ -435,9 +436,97 @@
     const m = new THREE.Mesh(c, rig.T.mat || furMat()); m.scale.copy(rig.mesh.scale); m.name = "beast-piece";
     return m;
   }
+  // Two interior bones inherit the skull and mandible. As the lips meet,
+  // tuck their contents inside the muzzle so a long fang never exits the chin.
+  function poseMouth(rig, angle) {
+    if (!rig.D.dentition) return;
+    const reveal = .02 + .98 * smooth(.02,.195,angle);
+    for (let i=0;i<2;i++) {
+      const parent = i ? BONE.jaw : BONE.head, joint = rig.D.j[NB+i], base = rig.D.j[parent];
+      const m = rig.bones[NB+i].matrixWorld, e = m.elements;
+      m.copy(rig.bones[parent].matrixWorld);
+      for (let k=0;k<3;k++) {
+        e[12+k] += e[k]*(joint[0]-base[0]) + e[4+k]*(joint[1]-base[1]) + e[8+k]*(joint[2]-base[2]);
+        e[k]*=reveal; e[4+k]*=reveal; e[8+k]*=reveal;
+      }
+    }
+  }
+
+  // Coordinates in head lengths, x forward, y up. Each arch is anchored
+  // to its own bone. Only the soft tissue behind the molars stretches.
+  // [back, front, palate at back and front, jaw at back and front,
+  //  half width at back and canine, exposed canine length]
+  const arches = {
+    bear: [.38,.795,-.435,-.365,-.35,-.33,.155,.092,.126],
+    cat: [.345,.702,-.517,-.43,-.42,-.42,.194,.126,.162],
+    ape: [.41,.805,-.745,-.67,-.68,-.66,.21,.132,.14],
+    raccoon: [.40,.889,-.403,-.30,-.315,-.28,.112,.051,.078],
+    canid: [.47,.955,-.094,-.072,-.068,-.076,.101,.079,.105]
+  };
+  const oralColors = { throat:0x310f19, palate:0x642332, gum:0xa74d53, gumEdge:0x77303b,
+    lip:0x21161a, tongueBase:0x822e42, tongueTip:0xad505c, root:0xcba875, enamel:0xf4e5c2 };
+  function dentition(kind, widthScale, emit) {
+    const [back,front,roof0,roof1,jaw0,jaw1,w0,w1,length] = arches[kind];
+    const dog = kind === "canid";
+    const size = kind === "raccoon" ? .65 : dog ? .78 : 1;
+    const x = t => lerp(back,front,t);
+    const width = t => lerp(w0,w1,t)*widthScale;
+    const roof = t => lerp(roof0,roof1,t);
+    const floor = t => lerp(jaw0,jaw1,t);
+    // Each ring carries its own jaw weight and tissue colour.
+    const ring = (u,v,z,h,w,j,color) => ({u,v,z,h,w,j,color});
+    const row = [0,.12,.23,.38,.54,.67,.77,.86,.92,.97,1];
+    emit("palate",row.map(t=>ring(x(t),roof(t)+.017,0,.034,width(t)*1.09,0,t<.3?"throat":"palate")),10);
+    emit("floor",row.map(t=>ring(x(t),floor(t)-.017,0,.023,width(t)*.99,1,t<.45?"throat":"gumEdge")),10);
+    emit("throat",[0,.33,.66,1].map(j=>ring(back+.066,lerp(roof0+.075,jaw0-.044,j),0,.080,w0*widthScale*.99,j,"throat")),10);
+    if (!dog) emit("tongue",[0,.26,.52,.76,.91].map(t=>
+      ring(x(t),floor(t)+.007,0,.022*size,width(t)*.68,1,t<.35?"tongueBase":"tongueTip")),10);
+
+    for (const side of [-1,1]) {
+      emit("cheek",[0,.25,.55,.8,1].map(j=>
+        ring(x(.17),lerp(roof0+.060,jaw0-.029,j),side*w0*widthScale*.88,
+          .089*size,.035*size,j,j===0||j===1?"gumEdge":"throat")),8);
+      for (const j of [0,1]) {
+        const dir=j?1:-1, y=j?floor:roof;
+        const z=t=>side*width(t)*(j ? .85 : 1);
+        // Taper the corners into the cheek and wrap round the incisors.
+        // The scalloped gum dips out of sight behind each canine.
+        for (const lip of [false,true]) {
+          const tissue = row.map(t=>{
+            const roll = smooth(.84,1,t), back = smooth(0,.29,t);
+            const scallop = .005 * Math.cos(t*37) - .012 * smooth(.64,.79,t);
+            const outer = z(t)*(lip ? 1.04 : .91)*(1-.69*roll)*(.74+.26*back);
+            const radius = size*(.006+.019*back)*(1-.46*roll);
+            const rise = lip ? -.04+.018*Math.sin(t*5)-.025*(1-back) : -.013+scallop;
+            return ring(x(t), y(t)+dir*rise, outer, radius, radius*1.32, j,
+              lip ? "lip" : t<.32 || t>.9 ? "gumEdge" : "gum");
+          });
+          emit(lip?"lip":"gum",tissue,8);
+        }
+        // Broad roots, slightly recurved points and staggered opposing rows.
+        function tooth(t,lateral,len,r,canine) {
+          const curve=canine ? .25 : .10;
+          emit("tooth",(canine?[0,.24,.58,.85,1]:[0,.4,1]).map(f=>{
+            const radius=r*(1-.91*Math.pow(f,1.44));
+            return ring(x(t)+len*(.07*f-curve*f*f),y(t)+dir*(len*f-.023),
+              lateral*(1-.08*f),radius,radius*.85,j,f===0?"root":"enamel");
+          }),canine?8:5);
+        }
+        const canineT=j ? .88 : .775;
+        tooth(canineT,z(canineT)*.86,length*(j ? .76 : 1),size*(j ? .027 : .033),true);
+        for (let k=0;k<3;k++) {
+          const t=.22+k*.16+j*.065;
+          tooth(t,z(t)*.85,length*(k===1 ? .57 : .46),size*(k===1 ? .026 : .020),false);
+          const inc=1-.018*k-j*.02;
+          tooth(inc,side*w1*widthScale*(.095+k*.17),length*.42,size*.013,false);
+        }
+      }
+    }
+  }
+
   const HEAD = [BONE.head, BONE.jaw, BONE.earL, BONE.earR, BONE.lid];
 
-  CBZ.beastKit = { BONE: BONE, NB: NB, NBT: NBT, run: run, make: make, far: far, body: body, piece: piece, HEAD: HEAD, coatMat: coatMat, furMat: furMat,
+  CBZ.beastKit = { poseMouth, dentition, oralColors, BONE: BONE, NB: NB, NBT: NBT, run: run, make: make, far: far, body: body, piece: piece, HEAD: HEAD, coatMat: coatMat, furMat: furMat,
     mix: mix, shade: shade, smooth: smooth, grain: grain, noise: noise, hash: hash, lerp: lerp, clamp: clamp, mixW: mixW, unit: unit, cross: cross, sub: sub,
     ready: function () { return !!(CBZ.loftKit && CBZ.loftKit.furMaterial && CBZ.quadGait && CBZ.beastMove); }, templates: TPL, Bone: Bone, weld: weld, normals: normals, skin: skin, coatOf: coatOf, painted: function () { while (JOBS.length) { JOBS[0].run(1e9); JOBS.shift(); } } };
 })();

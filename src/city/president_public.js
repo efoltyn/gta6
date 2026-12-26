@@ -134,6 +134,8 @@
     if (p && p.status) { try { return p.status() || {}; } catch (e) {} }
     return {};
   }
+  // (he lived here once: the rooms upstairs are the next one's. Who never held the office comes through the gate like any visitor)
+  function notHis() { const Pz = CBZ.presidency; return !!(Pz && Pz.former && Pz.former()); }
   function playerPres() { return current().kind === "player"; }
   function shock(delta) { const id = seatId(); if (id && CBZ.approvalShock && isFinite(delta) && delta) { try { CBZ.approvalShock(id, delta); } catch (e) {} } }
   function news(headline, kind) {
@@ -1089,15 +1091,28 @@
     // mob.js watches every held prop: it leaves the hands on a fall or a run
     if (CBZ.heldPropWatch) { try { CBZ.heldPropWatch(ped); } catch (e) {} }
   }
+  /* A BIG FLAG IN A CROWD'S OWN COLOUR, on a pole above the heads (no nation's, no party's sign on it: its colour is what it
+     says). The cloth hangs a little and has the wind in it. id "#rrggbb". city/mob.js draws the same one for the rest of them. */
+  const BIG = { pole: 2.3, y: 0.75, top: 1.86 }, _big = Object.create(null); let _cloth = null;
+  function bigFlag(id) {
+    if (!_cloth) {
+      _cloth = new THREE.PlaneGeometry(1.5, 0.95, 10, 4); const P = _cloth.attributes.position;
+      for (let i = 0; i < P.count; i++) { const u = 0.5 - P.getX(i) / 1.5, v = 0.5 - P.getY(i) / 0.95; P.setXYZ(i, -u * 1.42, -v * 0.95 - u * u * 0.16, Math.sin(u * 8.2 + v * 1.1) * 0.1 * Math.min(1, u * 2.2)); }
+      _cloth.computeVertexNormals(); _cloth._shared = true;
+    }
+    let m = _big[id]; if (!m) { m = _big[id] = new THREE.MeshLambertMaterial({ color: parseInt(String(id).slice(1), 16) || 0x6e2b33, side: THREE.DoubleSide }); m._shared = true; }
+    return { geo: _cloth, mat: m };
+  }
   function giveFlag(ped, flagId) {
     if (!ped || !ped.group) return;
     const pr = new THREE.Group();
     pr.name = "flag";
     pr.position.set(-0.22, 1.72, 0.3);              // the right hand, raised
     const st = new THREE.Mesh(stickGeo(), cm(0x3a3a3a));
-    st.scale.y = 0.9; st.position.y = 0.2; pr.add(st);
+    const own = flagId && String(flagId).charAt(0) === "#"; st.scale.y = own ? BIG.pole : 0.9; st.position.y = own ? BIG.y : 0.2; pr.add(st);
+    if (own) { const B = bigFlag(flagId), c = new THREE.Mesh(B.geo, B.mat); c.position.y = BIG.top; c.receiveShadow = c.castShadow = false; pr.add(c); pr.userData.bigFlag = String(flagId); }
     // the cloth hoisted at the stick's top, the fly out toward -x
-    if (CBZ.flags) CBZ.flags.hand(pr, { x: 0, top: 0.645, z: 0, yaw: Math.PI, fly: 0.44, id: flagId || nation() });
+    if (!own && CBZ.flags) CBZ.flags.hand(pr, { x: 0, top: 0.645, z: 0, yaw: Math.PI, fly: 0.44, id: flagId || nation() });
     ped.group.add(pr);
     ped._pubProp = pr;
     if (ped.char) { ped.char._pubProp = pr; ped.char._pubPropKind = "flag"; ped.char._pubPh = Math.random() * 6; }
@@ -2189,19 +2204,26 @@
   // a 2.4 m galvanised crowd barrier in the piece's frame: end tubes, top and
   // bottom rails, eleven pickets, two splayed flat feet; local x along the run
   function rackBuild(box) {
-    const L = 2.3, H = 1.08, t = 0.034;
+    const L = 2.3, H = 1.08, t = 0.04;
     for (const s of [-1, 1]) {
       box(s * L / 2, 0.1 + (H - 0.1) / 2, 0, t * 1.3, H - 0.1, t * 1.3, RACK_HEX);
       box(s * (L / 2 - 0.1), 0.015, 0, 0.07, 0.03, 0.62, RACK_HEX);       // the foot
     }
-    box(0, H, 0, L, t * 1.3, t * 1.3, RACK_HEX);
-    box(0, 0.2, 0, L, t, t, RACK_HEX);
-    for (let k = 1; k <= 11; k++) box(-L / 2 + k * (L / 12), 0.2 + (H - 0.2) / 2, 0, 0.02, H - 0.2, 0.02, RACK_HEX);
+    for (let k = 0; k < 6; k++) { const x = -L / 2 + (k + 0.5) * L / 6; box(x, H, 0, L / 6, t * 1.3, t * 1.3, RACK_HEX); box(x, 0.2, 0, L / 6, t, t, RACK_HEX); }      // (in lengths, so that a struck one can be bent)
+    for (let k = 1; k <= 11; k++) box(-L / 2 + k * (L / 12), 0.2 + (H - 0.2) / 2, 0, 0.036, H - 0.2, 0.036, RACK_HEX);
   }
+  /* WHERE IT TOUCHES THE WORLD (systems/loosebody.js), from its middle: along both rails, the ends, the tips of the four feet;
+     and how it looks after something has met it: folded about the bumper, folded and twisted, ironed out by a track. */
+  const RACK_BODY = (function () {
+    const p = [], h = 0.55; for (let k = 0; k <= 6; k++) p.push([-1.15 + k * 2.3 / 6, 1.1 - h, 0]); for (let k = 0; k <= 4; k++) p.push([-1.15 + k * 0.575, 0.2 - h, 0]); for (const u of [-0.77, -0.38, 0, 0.38, 0.77]) p.push([u, 0.62 - h, 0]); for (const s of [-1, 1]) { p.push([s * 1.17, 0.62 - h, 0]); for (const f of [-1, 1]) p.push([s * 1.05, 0.035 - h, f * 0.29]); }
+    const fold = function (a, at, lean, twist) { const c = Math.cos(a), s = Math.sin(a), m = 0.55 * s; return function (q) { const u = q[0] - at, d = Math.abs(u), y = q[1] / 1.1, x = q[0], z = q[2]; q[0] = at + u * c + z * s * Math.sign(u) * -1; q[2] = z * c + d * s - m + (y - 0.5) * lean * (1 - d) + twist * x * (y - 0.5); q[1] += -0.06 * y * Math.max(0, 1 - d * 1.6) * (lean ? 1 : 0); }; };
+    return { points: p, steel: true, forms: { v: fold(0.24, 0.18, 0.16, 0), w: fold(0.55, -0.12, 0.3, 0.22), flat: function (q) { const x = q[0], z = q[2]; q[2] = (Math.abs(z) < 0.05 ? z : Math.sign(z) * (0.03 + Math.abs(z) * 0.1)) + 0.035 * Math.sin(x * 5.1 + q[1] * 3); q[0] = x * 1.02 + 0.05 * Math.sin(q[1] * 6 + x * 2); } } };
+  })();
   function penUse(who, on) {
     const P = CBZ.perimeter;
     if (!P) return null;
     if (on) PEN.users[who] = true; else delete PEN.users[who];
+    if (CBZ.mobNet) { CBZ.mobNet.pens = PEN.users; if (CBZ.mobNet.say) CBZ.mobNet.say(["pen", who, !!on]); }
     const any = Object.keys(PEN.users).length > 0;
     if (on) P.openPen("execmansion", who); else P.closePen("execmansion", who);
     if (any && !PEN.group) buildPen();
@@ -2218,18 +2240,29 @@
     root.add(grp); PEN.group = grp;
     // the pieces live in the pen group (world-aligned under the arena root)
     root.updateMatrixWorld(true);
-    const R = plan.barricades;
+    PEN.recs = racksAt(plan.barricades, grp, "mansion-pen");
+  }
+  /* Barriers on the road, [{x, z, yaw}] (a rack runs along (sin yaw, cos yaw)), each hooked to the next. Whoever wants some asks
+     here: CBZ.crowdBarriers(list, group, owner); CBZ.pushables.removeOwner(owner) takes them away. */
+  function racksAt(R, grp, owner) {
+    const PU = CBZ.pushables, T = [], LB = CBZ.looseBody; if (!PU || !PU.piece) return T;
     for (let i = 0; i < R.length; i++) {
       const b = R[i], y = CBZ.floorAt ? CBZ.floorAt(b.x, b.z) : 0;
       let rec = null;
       try {
         rec = PU.piece({ key: "pen-rack", build: rackBuild, parent: grp, ox: 0, oz: 0, oy: 0,
           lx: b.x, lz: b.z, y: isFinite(y) ? y : 0, yaw: b.yaw - Math.PI / 2,
-          mass: 15, tip: true, owner: "mansion-pen", leash: 30, mode: "city", kind: "barrier" });
+          mass: 15, tip: true, body: RACK_BODY, owner: owner, leash: 30, mode: "city", kind: "barrier" });
       } catch (e) { rec = null; }
-      if (rec) PEN.recs.push(rec);
+      if (rec) T.push(rec);
     }
+    // hooked to one another, end to end, high and low
+    if (LB) for (let i = 0; i < T.length; i++) for (let k = i + 1; k < T.length; k++) { if (!T[i].b || !T[k].b || Math.hypot(T[i].ux - T[k].ux, T[i].uz - T[k].uz) > 2.9) continue;
+      let best = null; for (const s of [-1, 1]) for (const e of [-1, 1]) { const ax = T[i].ux + Math.cos(T[i].yaw) * s * 1.17, az = T[i].uz - Math.sin(T[i].yaw) * s * 1.17, d = Math.hypot(T[k].ux + Math.cos(T[k].yaw) * e * 1.17 - ax, T[k].uz - Math.sin(T[k].yaw) * e * 1.17 - az); if (!best || d < best.d) best = { d: d, s: s, e: e }; }
+      if (best.d < 0.45) for (const y of [0.35, -0.3]) LB.link(T[i].b, T[k].b, [best.s * 1.17, y, 0], [best.e * 1.17, y, 0]); }
+    return T;
   }
+  CBZ.crowdBarriers = racksAt;
   function dropPen() {
     if (PEN.recs.length && CBZ.pushables && CBZ.pushables.removeOwner) { try { CBZ.pushables.removeOwner("mansion-pen"); } catch (e) {} }
     PEN.recs = [];
@@ -2894,7 +2927,7 @@
         if (!inCity() || !B.group) return null;
         const P = playerPos();
         if (!P || Math.abs(P.y - B.floorY) > 1.1) return null;
-        const q = B.inside;
+        const q = B.inside; if (notHis()) return null;
         return Math.hypot(q.x - px, q.z - pz) < 2.2 ? { x: q.x, y: q.y, z: q.z, kind: "presbalcony" } : null;
       },
       options: [{ id: "prespub-step-out", slot: "e", label: "Step out",
@@ -2916,7 +2949,7 @@
       id: "prespub-lectern", kind: "preslectern", radius: 1.4, prio: 18, thumb: true,
       find: function (px, pz) {
         const L = APP.live;
-        if (!inCity() || !L || L.who !== "player" || !L.sp || L.sp.started || !L.stage) return null;
+        if (!inCity() || !L || L.who !== "player" || !playerPres() || !L.sp || L.sp.started || !L.stage) return null;
         const P = playerPos();
         if (!P || Math.abs(P.y - L.stage.y) > 1.0) return null;
         return Math.hypot(L.stage.x - px, L.stage.z - pz) < 1.4 ? { x: L.stage.x, y: L.stage.y, z: L.stage.z, kind: "preslectern" } : null;
@@ -3435,7 +3468,7 @@
     // the opening they would come in by: the 12 m vehicle lane, whose boom and bollards stop a car and nobody else
     const s = site(), G = s && s.security ? s.security.gate : null, V = G && G.vehicle;
     const mid = V ? { x: (V.minX + V.maxX) / 2, z: gp.z } : gp, half = V ? (V.maxX - V.minX) / 2 : 6;
-    return { men: function () { return gateMen().on; }, guards: function () { return gateMen().men; }, width: 24, depth: 5.6, iron: 3, gap: { x: mid.x, z: mid.z, out: o, half: half } };
+    return { men: function () { return gateMen().on; }, guards: function () { return gateMen().men; }, width: 24, depth: 5.6, iron: 3, gap: { x: mid.x, z: mid.z, out: o, half: half }, rock: rackRock };
   }
   /* o.here: they were standing there before the picture came up (a term that
      opens on a crowd). Otherwise they come: a few dozen first, the rest over
@@ -3819,15 +3852,25 @@
     if (h > 0.1 && (PROT.bled = (PROT.bled || 0) + dt) > 60) { PROT.bled = 0; shock(h > 0.5 ? -0.8 : -0.5); }
     if ((ms.mood === "angry" || ms.mood === "furious") && !hasLiveLine() && (PROT.angryT = (PROT.angryT || 0) + dt) > 9) gateAsks("gas", "They're throwing bottles at my men, sir. Do I use gas?", "Use gas", "Hold the line", function (yes) { if (yes) gateOrder("gas"); else if (ensureShieldLine(8)) { PROT.told.shields = true; gateSays("bringing", "I'm bringing up the shields I have."); } });
   }
+  /* THEY LEAN ON THEM: with the front rows pressed against it a rack rocks on its feet, toward the gate and back, with the
+     weight that comes and goes behind it (city/mob.js tells it so: press 0..1, t its clock), the middle ones most. */
+  function rackRock(press, t) {
+    const PU = CBZ.pushables, pen = PROT.pen; if (!PU || !PU.lean || !pen) return; const gp = gatePoint();
+    for (let i = 0; i < PEN.recs.length; i++) {
+      const r = PEN.recs[i]; if (!r || r._over) continue; const u = (r.x - gp.x) * pen.along.x + (r.z - gp.z) * pen.along.z, mid = Math.max(0.25, 1 - Math.abs(u) / 18);
+      const w = Math.sin(t * 1.9 + u * 0.35) * 0.5 + Math.sin(t * 3.7 + i * 2.1) * 0.3 + Math.sin(t * 9.1 + i * 1.3) * 0.12, a = press < 0.05 ? 0 : Math.max(0, press * mid * (0.13 + 0.17 * w));
+      if (Math.abs(a - (r._rock || 0)) > 0.004) { r._rock = a; PU.lean(r, a, -pen.out.x, -pen.out.z); }
+    }
+  }
   // THE RACKS GO OVER as the ground behind them is lost, from the middle out
   function racksGo(lost) {
-    const PU = CBZ.pushables, pen = PROT.pen;
+    const PU = CBZ.pushables, pen = PROT.pen || PEN.plan;
     if (!PU || !PU.tip || !pen || !PEN.recs.length) return;
     const gp = gatePoint(), reach = lost * 7;
     for (let i = 0; i < PEN.recs.length; i++) {
       const r = PEN.recs[i];
       if (!r || r._over || Math.abs((r.x - gp.x) * pen.along.x + (r.z - gp.z) * pen.along.z) > reach) continue;
-      r._over = true; PROT.racks++;
+      r._over = true; r.flat = true; PROT.racks++; if (CBZ.mobNet && CBZ.mobNet.say) CBZ.mobNet.say(["racks", lost]);
       try { PU.tip(r, -pen.out.x, -pen.out.z); } catch (e) {}
       if (CBZ.sfxAt) { try { CBZ.sfxAt("metal_hit", r.x, r.z, { volume: 0.6 }); } catch (e) {} }
       return;                                             // one at a time: you see each of them go
@@ -4338,6 +4381,7 @@
   }
 
   CBZ.presidentPublic = {
+    pen: penUse, racks: racksGo,             // (another player's crowd at the gate: net/netcrowd.js)
     schedule: schedule,
     now: nowAppearance,
     crowd: crowdRead,
@@ -4357,7 +4401,7 @@
     // THE PROPS AND THE ROAR ARE SHARED (city/mob.js, city/address.js): a
     // marcher's sign, a supporter's flag, the placard and cheer poses, the
     // card the sign is lettered on, and the speech crowd's answer.
-    props: { sign: giveSign, flag: giveFlag, torch: giveTorch, torchParts: torchParts, bullhorn: giveBullhorn, lower: lowerProp, hype: hype, pose: setPose, signMats: signMats, signTex: signTex, placard: PLACARD, placardGeo: placardGeo },
+    props: { sign: giveSign, flag: giveFlag, bigFlag: bigFlag, BIG: BIG, torch: giveTorch, torchParts: torchParts, bullhorn: giveBullhorn, lower: lowerProp, hype: hype, pose: setPose, signMats: signMats, signTex: signTex, placard: PLACARD, placardGeo: placardGeo },
     react: function (kind) { if (CROWD.members.length) react(kind === "boo" ? "boo" : "cheer", false); return CROWD.members.length; },
     _setCrisis: function (id) { _crisisOverride = id || null; return crisis(); },
     _startGateSpeech: beginGateSpeech,

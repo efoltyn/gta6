@@ -81,6 +81,7 @@
   function build(root) {
     const g = new THREE.PlaneGeometry(1, 1); tint = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); shape = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); g.setAttribute("aTint", tint); g.setAttribute("aLamp", shape);
     const m = new THREE.ShaderMaterial({ uniforms: { uI: { value: 0 } }, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    if (CBZ.smokeAir) CBZ.smokeAir.own(m);
     mesh = new THREE.InstancedMesh(g, m, MAX); mesh.name = "lamp-walls"; mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = false; mesh.renderOrder = 4; mesh.visible = false; mesh.userData.terrain = mesh.userData.roadPaint = mesh.userData.dynamic = true; root.add(mesh);
   }
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), P3 = new THREE.Vector3(), S3 = new THREE.Vector3(), COL = new THREE.Color();

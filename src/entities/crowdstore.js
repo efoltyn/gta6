@@ -101,6 +101,12 @@
     prot: new Uint8Array(CAP),       // 1 = a child (systems/childsafe.js: CHILDREN ARE NOT TARGETS): runs, never hurt
     panicT: new Float32Array(CAP), fleeX: new Float32Array(CAP), fleeZ: new Float32Array(CAP),
     hurtT: new Float32Array(CAP), deadT: new Float32Array(CAP), evt: new Int32Array(CAP),
+    gear: new Float32Array(CAP), girth: new Float32Array(CAP).fill(1),      // what he has on his head (crowdgpu gearCode), how broad he is
+    actT: new Float64Array(CAP),     // store clock when the clip he plays once began (pnow = 2: the clip goes by it)
+    kd: new Uint8Array(CAP),         // a living man off his feet: 1 going down or lying, 2 getting up; till nextT nobody else moves him (KNOCKED DOWN)
+    nextT: new Float64Array(CAP),    // ...when that is over; for the hurt, when he goes on to the next thing
+    reactT: new Float64Array(CAP),   // ...when it has got through to him that he had better run
+    slideT: new Float64Array(CAP),   // ...till when he is still flying or sliding
     turn: new Float32Array(CAP),     // rad/s he is turning at (the card turns him between cuts), 0 = as he stands
     posT: new Float64Array(CAP),     // store clock when an owner last wrote x/z (a sleeping far walker is drawn on from there)
     drawn: new Uint8Array(CAP),      // 1 = the last cut DREW this body (crowdgpu layer.shown): what it holds may be drawn with it
@@ -120,7 +126,7 @@
   }
   function freeRow(r) {
     S.life[r] = FREE; S.grp[r] = -1; S.hide[r] = 0; S.own[r] = 0; S.panicT[r] = 0; S.vx[r] = 0; S.vz[r] = 0;
-    S.evt[r] = 0; S.look[r] = -1; S.prot[r] = 0; S.drawn[r] = 0; S.dodgeT[r] = 0;
+    S.evt[r] = 0; S.look[r] = -1; S.prot[r] = 0; S.drawn[r] = 0; S.dodgeT[r] = 0; S.gear[r] = 0; S.girth[r] = 1; S.kd[r] = 0; S.slideT[r] = 0; S.reactT[r] = 0;
     freeRows[nFree++] = r; live--;
     if (inAct[r]) inAct[r] = 0;
   }
@@ -237,8 +243,10 @@
       cap: Math.max(1, Math.min(CAP, o.cap | 0 || 4096)), maxDraw: o.maxDraw || 300,
       own: !!o.own, lifeOn: o.life !== false, frame: !!o.frame, aff: aff(o.aff || 0),
       onLife: o.onLife || null, onPanic: o.onPanic || null, beforeCut: o.beforeCut || null, promote: o.promote || null,
+      fate: o.fate || null,            // (row, HURT | DEAD, cause, o) -> false: somebody else says who falls here (a crowd of another player's machine)
       onYield: o.onYield || null,      // (n) -> rows the owner gave back for a crowd nearer the player (make())
       seenT: CLOCK, hid: false,
+      knock: !!o.knock,                // its people may be knocked off their feet (the owner leaves a row alone while S.kd says so)
       dodge: !!o.dodge,                // the owner steps its people out of a car's way itself (reads S.dodgeT)
       moving: !!o.moving, beat: !!o.beat, cutDt: o.cutDt || (o.own ? 0.1 : 0.25),
       rows: [], layer: null, dirty: true, lastCut: -1e9, cutX: 1e9, cutZ: 1e9, m: null,
@@ -249,7 +257,7 @@
     G.clear = function () { for (let k = G.rows.length - 1; k >= 0; k--) remove(G, G.rows[k]); };
     G.count = function () { return G.rows.length; };
     G.living = function () { let n = 0; for (let k = 0; k < G.rows.length; k++) if (S.life[G.rows[k]] === ALIVE) n++; return n; };
-    G.anim = function (r, clip, phase, rate, now) { S.clip[r] = clipIx(clip); S.phase[r] = phase || 0; S.rate[r] = rate || 0; S.pnow[r] = now ? 1 : 0; };
+    G.anim = function (r, clip, phase, rate, now) { if (S.kd[r]) return; S.clip[r] = clipIx(clip); S.phase[r] = phase || 0; S.rate[r] = rate || 0; S.pnow[r] = now ? 1 : 0; };
     G.markDirty = function () { G.dirty = true; };
     // out of sight entirely (a venue the player is far from): not cut, not drawn; still there
     G.show = function (v) { v = !!v; if (v === G.shown) return; G.shown = v; if (!v) { if (G.layer) G.layer.clear(); undrawn(G); } G.dirty = true; };
@@ -386,7 +394,7 @@
   let _headHit = false;
   function capsule(r, ox, oy, oz, dx, dy, dz, hh, maxT) {
     const cx = S.wx[r], cz = S.wz[r], by = S.wy[r];
-    const low = S.life[r] === HURT;
+    const low = S.life[r] === HURT && S.clip[r] !== CLIP.limp || S.kd[r] === 1 && CLOCK > S.actT[r] + 0.6;
     const sit = !low && (S.clip[r] === CLIP.sit || S.clip[r] === CLIP.sitCheer || S.clip[r] === CLIP.coverHead);
     const R = low ? 0.34 : 0.27;
     const y0 = by + (low ? 0.02 : sit ? 0.15 : 0.3), y1 = by + (low ? 0.5 : sit ? 1.2 : 1.5);
@@ -484,7 +492,7 @@
     const lf = S.life[r];
     if (lf === FREE || lf === DEAD || (to === HURT && lf === HURT)) return false;
     const G = GROUPS[S.grp[r]];
-    if (!G) return false;
+    if (!G || G.fate && !G.fate(r, to, cause, o)) return false;
     mw(G); toWorld(G, r);
     // A CHILD IS NOT A TARGET (systems/childsafe.js): the blast, the round, the
     // car never land; the child runs from wherever it came from
@@ -509,22 +517,24 @@
       G.dead++; deadN++; T.dead++;
       if (G.name === "street") E.street++;
       nameOf(E, G, r);
-      // someone shot in their seat goes down where they sat, onto the tread
-      if (S.clip[r] === CLIP.sit || S.clip[r] === CLIP.sitCheer) S.y[r] -= 0.4;
-      S.life[r] = DEAD; S.deadT[r] = CLOCK; S.vx[r] = 0; S.vz[r] = 0; S.panicT[r] = 0;
-      S.clip[r] = CLIP.down; S.rate[r] = 0; S.pnow[r] = 0;
-      S.yaw[r] = h01(r, E.id, 7) * TAU;
-      if (inAct[r]) inAct[r] = 0;
+      const flat = lf === HURT && S.clip[r] === CLIP.crawl || S.kd[r] === 1, seat = S.clip[r] === CLIP.sit || S.clip[r] === CLIP.sitCheer;
+      S.life[r] = DEAD; S.deadT[r] = CLOCK; S.panicT[r] = 0; S.kd[r] = 0;
+      if (seat) S.y[r] -= 0.4;                                  // (shot in his seat he goes down where he sat, onto the tread)
+      if (flat) { if (S.clip[r] === CLIP.crawl) { S.clip[r] = CLIP.fallFace != null ? CLIP.fallFace : CLIP.down; S.actT[r] = CLOCK - 9; S.pnow[r] = 2; } S.vx[r] = S.vz[r] = 0; }
+      else fallDown(r, G, o, E.id);
+      if (S.slideT[r] > CLOCK) activate(r); else if (inAct[r]) inAct[r] = 0;
     } else {
       E.hurt++; G.hurt++; T.hurt++;
       S.life[r] = HURT; S.hurtT[r] = 6 + h01(r, E.id, 3) * 14; S.evt[r] = E.id;
-      const crawl = h01(r, E.id, 5) < 0.55;
-      S.clip[r] = crawl ? CLIP.crawl : CLIP.limp; S.pnow[r] = 1;
       if (o.fromX != null) { S.fleeX[r] = o.fromX; S.fleeZ[r] = o.fromZ; }
+      // he goes down first, and lies there a moment, or gets no further than his knees; then he crawls off or limps (tickActive)
+      if (S.kd[r] !== 1) fallDown(r, G, o, E.id, o.thrown ? null : h01(r, E.id, 5) < 0.3 ? "kneel" : null);
+      S.kd[r] = 1; S.nextT[r] = Math.max(S.actT[r], CLOCK) + 1.6 + h01(r, E.id, 6) * 3.4;
       activate(r);
     }
     S.own[r] = 0;                     // the hurt and the dead are this file's
     G.dirty = true; hashAge = 1e9;
+    if (S.slideT[r] > 0) activate(r);
     // a body down near the lens drains from where it lies: a wound at the
     // body's middle on the floor (this store draws no rig to put it on), that
     // pours into a pool there over the next half minute (systems/gore.js)
@@ -538,6 +548,52 @@
     if (G.onLife) { try { G.onLife(r, to, cause, o); } catch (e) {} }
     return true;
   }
+
+  /* THEY FALL. fallDown(r, G, o, seed, how): what he plays from now on, from the way he stands and the way it came: struck
+     from before he goes over backward, from behind on his face; `o.thrown` (m/s) he leaves the ground and goes that way,
+     whoever runs falls on along his run. `o.delay` s: when the blast gets to him. He turns a little to it, never half round:
+     nobody is seen to spin on the spot. */
+  const PERIOD = Object.create(null);
+  function periodOf(ix) { if (PERIOD[ix]) return PERIOD[ix]; const C = CBZ.crowdGPU, c = C && C.clip ? C.clip(ix) : null; return PERIOD[ix] = (c && c.period) || 1; }
+  function playOnce(r, id, at) {
+    const ix = CLIP[id]; if (ix == null) { S.clip[r] = CLIP.down; S.pnow[r] = 0; S.phase[r] = 0; S.rate[r] = 0; return 0; }
+    S.clip[r] = ix; S.pnow[r] = 2; S.actT[r] = at; const T = periodOf(ix); S.rate[r] = 1 / T; return T;
+  }
+  function fallDown(r, G, o, seed, how) {
+    const at = CLOCK + (o.delay || 0), sp = Math.hypot(S.vx[r], S.vz[r]), thrown = o.thrown > 1.5 ? o.thrown : 0; let back = h01(r, seed, 21) < 0.5, vx = S.vx[r], vz = S.vz[r];
+    if (S.posT[r] > 0 && sp > 0) { const a = Math.min(0.6, Math.max(0, CLOCK - S.posT[r])); rowMove(G, r, S.vx[r] * a, S.vz[r] * a); }
+    if (o.fromX != null) {
+      const dx = S.wx[r] - o.fromX, dz = S.wz[r] - o.fromZ, d = Math.hypot(dx, dz) || 1, l = dirLocal(G, dx / d, dz / d, _fd2), away = Math.atan2(l[0], l[1]);
+      const off = Math.atan2(Math.sin(away - S.yaw[r]), Math.cos(away - S.yaw[r])); back = Math.abs(off) > Math.PI / 2;      // (he looks toward it: over backward)
+      // (a bullet does not throw anybody: his legs go from under him, and which way he goes over is his own affair)
+      const slack = !thrown && sp < 1 && h01(r, seed, 26) < 0.55; if (slack) back = h01(r, seed, 21) < 0.5;
+      if (!thrown && sp > 2) back = false;
+      const want = back ? off - Math.sign(off) * Math.PI : off; S.yaw[r] += slack ? (h01(r, seed, 22) - 0.5) * 2.4 : Math.max(-0.8, Math.min(0.8, want)) * (thrown ? 1 : 0.6) + (h01(r, seed, 22) - 0.5) * 0.7;
+      if (thrown) { vx = l[0] * thrown; vz = l[1] * thrown; }
+    }
+    const id = how || (thrown ? (back ? "thrownBack" : "thrownFace") : back ? "fallBack" : "fallFace"), T = playOnce(r, id, at);
+    S.posT[r] = CLOCK; S.turn[r] = 0;
+    // (each at his own height and pace: how long he is in the air, how far he goes)
+    if (thrown) { const q = 0.72 + 0.7 * h01(r, seed, 25); S.rate[r] *= q; S.vx[r] = vx; S.vz[r] = vz; S.slideT[r] = at + T * 0.6 / q; }
+    else S.rate[r] *= 0.72 + 0.6 * h01(r, seed, 27);
+    if (thrown) { /* (his flight is set) */ }
+    else if (sp > 1.5) { S.vx[r] = vx * 0.45; S.vz[r] = vz * 0.45; S.slideT[r] = at + T * 0.6; }      // (as a man falls who was running)
+    else { S.vx[r] = S.vz[r] = 0; S.slideT[r] = 0; }
+  }
+  const _fd2 = [0, 0];
+  /* KNOCKED DOWN: alive and whole, off his feet: a blast that was near enough, somebody who ran into him, a shot over his head
+     and he throws himself down. `lie` s he stays there, then he gets up, and then he does what he was about to do (run, mostly).
+     While it lasts (S.kd) his owner leaves him alone; an owner who does not know of it does not say `knock` and has nobody
+     knocked down. */
+  function knock(r, o) {
+    o = o || {}; if (r < 0 || S.life[r] !== ALIVE || S.kd[r] || S.hide[r]) return false; const G = GROUPS[S.grp[r]]; if (!G || !G.knock || CLIP.riseFace == null) return false;
+    mw(G); toWorld(G, r); const seed = SEQ++;
+    fallDown(r, G, o, seed, o.dive ? "hit" : null);
+    S.kd[r] = 1; S.nextT[r] = Math.max(CLOCK, S.actT[r]) + periodOf(S.clip[r]) + (o.lie != null ? o.lie : 0.6 + h01(r, seed, 23) * 2.6);
+    activate(r); G.dirty = true; return true;
+  }
+  // on with it: up from where he lies. How long that takes
+  function rise(r) { const c = S.clip[r], back = c === CLIP.fallBack || c === CLIP.thrownBack; S.vx[r] = S.vz[r] = 0; S.slideT[r] = 0; return playOnce(r, back ? "riseBack" : "riseFace", CLOCK); }
 
   // ---------------------------------------------------------------- panic
   const act = new Int32Array(CAP), inAct = new Uint8Array(CAP);
@@ -648,6 +704,9 @@
         toWorld(G, r);
         const dx = S.wx[r] - x, dz = S.wz[r] - z;
         if (dx * dx + dz * dz > R2) continue;
+        /* IT TAKES HIM A MOMENT. Everybody started on the same frame, a crowd of one mind. The sound gets to him, then he has to
+           understand it: a third of a second for whoever stands next to it, one or two for most, some look round for four. */
+        if (!(S.panicT[r] > 0)) { const d = Math.hypot(dx, dz), u = h01(r, SEQ, 15); S.reactT[r] = CLOCK + d / 340 + (o.quick ? 0.1 : 0.22) + (0.25 + Math.min(1, d / 45) * 1.5) * u + (u > 0.9 ? 1.6 * h01(r, SEQ, 16) : 0); }
         S.panicT[r] = Math.max(S.panicT[r], (o.secs || 9) + h01(r, SEQ, 11) * 6);
         S.fleeX[r] = x; S.fleeZ[r] = z;
         activate(r);                  // an owner runs its own; the clock and the crush are counted here
@@ -655,7 +714,7 @@
       }
       if (hitG && G.onPanic) { try { G.onPanic(x, z, R); } catch (e) {} }
     }
-    if (n >= 16) dispatchFlowField(x, z, o.secs || 10);
+    if (n >= 16 && !(CBZ.impact && CBZ.impact.later && CBZ.impact.later("crowd.flow", function () { dispatchFlowField(x, z, o.secs || 10); }))) dispatchFlowField(x, z, o.secs || 10);
     return n;
   }
 
@@ -775,13 +834,21 @@
      the owner's "realistic lethality"); past it the dead thin out to the rim
      and the hurt carry on to 1.8 R. Everyone alive out to 5 R (30..260 m)
      runs. o: cause, byPlayer, by, place. */
+  function lethalR(R, charge) { return 1.1 + 2.1 * Math.cbrt(charge > 0 ? charge : Math.pow(R / 9.5, 3)); }
   function blast(x, z, R, power, o) {
     o = o || {};
+    if (R > 0 && live > 0 && CBZ.crowdRest && CBZ.crowdRest.wake && !/nuclear/.test(o.cause || "")) CBZ.crowdRest.wake(x, z, Math.min(60, (1.1 + 0.221 * R) * 3.4));      // (those who only stand behind, city/crowd_rest.js: they are people now)
     if (!(R > 0) || live <= 0) return { dead: 0, hurt: 0 };
     const cause = o.cause || "explosion";
     if (/nuclear/.test(cause) && !o.force) return { dead: 0, hurt: 0 };   // nuke() owns the bomb
-    const LR = R * 0.55, HR = R * 1.8, HR2 = HR * HR, salt = SEQ++;
-    const ev = { byPlayer: !!o.byPlayer, by: o.by || null, place: o.place || null, fromX: x, fromZ: z, x: x, z: z };
+    /* HOW FAR IT KILLS IN A CROWD. It was 0.55 R and hurt to 1.8 R whatever stood in between: one 227 kg bomb laid down everybody
+       for eighty metres in one picture, a carpet from kerb to kerb. A blast kills by its pressure as the cube root of its
+       charge (o.charge kg, or what a fireball of R comes from), and its splinters stop in the first who stand in their way:
+       LR, dead or dying (a grenade 2.4 m, a mortar round 3.5, a 227 kg bomb 11); to twice that dead and hurt, thinning out; to 3.4 LR
+       thrown down, and up again. Everybody else runs. */
+    const LR = lethalR(R, o.charge), HR = LR * 2.1, KR = LR * 3.4, HR2 = KR * KR, salt = SEQ++;
+    const evAt = { byPlayer: !!o.byPlayer, by: o.by || null, place: o.place || null, fromX: x, fromZ: z, x: x, z: z, delay: 0, thrown: 0 };
+    const ev = function (d) { evAt.delay = d / 420; evAt.thrown = d < HR ? (o.thrown || Math.min(11, 4 + LR * 0.55)) * (1 - 0.75 * d / HR) * (0.25 + 1.05 * h01(salt, (d * 977) | 0, 3)) : 0; return evAt; };
     let dead = 0, hurt = 0;
     const real = [];                  // [row, to, camDist] — the struck near the lens become real
     // Long-range player ordnance (RPG/mortar/airstrike into a distant crowd)
@@ -792,19 +859,11 @@
       if (d2 > HR2) return;
       const d = Math.sqrt(d2), u = h01(r, salt, 1);
       let to = 0;
-      if (S.life[r] === HURT) { if (d < LR || (d < R && u < 0.4)) to = DEAD; }
-      else if (d < LR * 0.6) to = DEAD;
-      else if (d < LR) to = u < 0.85 ? DEAD : HURT;
-      else if (d < R) { const k = 1 - (d - LR) / Math.max(0.1, R - LR); to = u < 0.45 * k * k ? DEAD : u < 0.2 + 0.75 * k ? HURT : 0; }
-      else { const k = 1 - (d - R) / Math.max(0.1, HR - R); to = u < 0.35 * k ? HURT : 0; }
-      if (!to) return;
+      if (d < LR) to = u < 0.95 - 0.3 * d / LR ? DEAD : HURT;
+      else if (d < HR) { const k = 1 - (d - LR) / (HR - LR); to = u < 0.5 * k * k ? DEAD : u < 0.12 + 0.68 * k ? HURT : 0; if (S.life[r] === HURT && to) to = DEAD; }
+      if (!to) { if (u < 0.95 - 0.6 * d / KR) knock(r, { fromX: x, fromZ: z, delay: d / 400, thrown: d < HR ? 2.5 : 0, lie: 0.8 + u * 4 }); return; }
       if (G.promote) { const cd = camNear(r, realR); if (cd >= 0) { real.push([r, to, cd]); return; } }
-      if (to === DEAD && d > 0.5) {
-        // thrown a little way out from the seat of the blast
-        const G = GROUPS[S.grp[r]], th = Math.max(0, 1 - d / R) * 3.5 * Math.min(2, power || 1);
-        if (th > 0.1) { mw(G); const l = dirLocal(G, dx / d, dz / d, _dl); rowMove(G, r, l[0] * th, l[1] * th); }
-      }
-      if (casualty(r, to, cause, ev)) { if (to === DEAD) { dead++; if (d < R * 0.8) goreAt(r, true); } else hurt++; }
+      if (casualty(r, to, cause, ev(d))) { if (to === DEAD) { dead++; if (d < LR) goreAt(r, true); } else hurt++; }
     });
     // the nearest of the struck become real bodies this instant and take it
     // there (the ragdoll throws them); past the per-call cap, the store's way
@@ -820,27 +879,37 @@
             const d = Math.max(0.5, Math.hypot(ped.pos.x - x, ped.pos.z - z));
             const got = forceOnPed(ped, to, x, z, o, 9 * Math.max(0.3, 1 - d / Math.max(1, HR)) * Math.min(2, power || 1) + 2, cause);
             if (got === DEAD) dead++; else hurt++;
-          } else if (casualty(r, to, cause, ev)) { if (to === DEAD) { dead++; goreAt(r, true); } else hurt++; }
+          } else if (casualty(r, to, cause, ev(Math.hypot(S.wx[r] - x, S.wz[r] - z)))) { if (to === DEAD) { dead++; goreAt(r, true); } else hurt++; }
         } else if (k < REAL_MAX && B) {
           B.later("crowd.real", (function (row, targetTo) {
             return function () {
               const lf = S.life[row];
               if (lf !== ALIVE && lf !== HURT) return;
-              const ped = realize(row, "blast");
+              // (a body in his clothes was 55 to 130 ms where nobody had worn such before, looks/tour/sh: the shape of them
+              // is put on in the frames after, a piece at a time, and then it takes him)
+              const cut = []; CBZ.lookShapeLater = cut; let ped = null; try { ped = realize(row, "blast"); } finally { CBZ.lookShapeLater = null; }
               if (ped) {
-                const d = Math.max(0.5, Math.hypot(ped.pos.x - x, ped.pos.z - z));
-                forceOnPed(ped, targetTo, x, z, o, 9 * Math.max(0.3, 1 - d / Math.max(1, HR)) * Math.min(2, power || 1) + 2, cause);
+                const hit = function () {
+                  if (ped.dead) return; const d = Math.max(0.5, Math.hypot(ped.pos.x - x, ped.pos.z - z));
+                  forceOnPed(ped, targetTo, x, z, o, 9 * Math.max(0.3, 1 - d / Math.max(1, HR)) * Math.min(2, power || 1) + 2, cause);
+                }, ch = ped.char, on = function () {
+                  try { while (cut.length) { if (ped.dead || ped.char !== ch) { cut.length = 0; break; } if (!cut[0].next().done) break; cut.shift(); } } catch (e) { cut.length = 0; }
+                  if (cut.length) { if (B.later("crowd.dress", on)) return; for (const it of cut) while (!it.next().done); }
+                  hit();
+                };
+                if (cut.length && B.later("crowd.dress", on)) return;
+                on();
               } else {
-                casualty(row, targetTo, cause, ev);
+                casualty(row, targetTo, cause, ev(Math.hypot(S.wx[row] - x, S.wz[row] - z)));
               }
             };
           })(r, to));
           if (to === DEAD) dead++; else hurt++;
-        } else if (casualty(r, to, cause, ev)) { if (to === DEAD) { dead++; goreAt(r, true); } else hurt++; }
+        } else if (casualty(r, to, cause, ev(Math.hypot(S.wx[r] - x, S.wz[r] - z)))) { if (to === DEAD) { dead++; goreAt(r, true); } else hurt++; }
       }
     }
     if (CBZ.blastScorch) { try { CBZ.blastScorch(x, (o.y != null ? o.y : 0.02), z, Math.max(1.8, Math.min(9.0, R * 0.42))); } catch (e) {} }
-    panic(x, z, Math.min(260, Math.max(30, R * 5)), { secs: 10 });
+    panic(x, z, Math.min(260, Math.max(38, LR * 14)), { secs: 12, quick: true });
     return { dead: dead, hurt: hurt };
   }
   const _dl = [0, 0];
@@ -855,7 +924,8 @@
       const d = Math.hypot(S.wx[r] - x, S.wz[r] - z);
       if (d < r0 || d >= r1) return;
       const u = h01(r, salt, 2);
-      const to = u < pk ? DEAD : u < pk + (1 - pk) * 0.5 ? HURT : 0;
+      const to = u < pk * pk * 0.6 ? DEAD : u < pk * 0.5 ? HURT : 0; ev.delay = (d - r0) / 340;
+      if (!to && u < pk * 1.6) knock(r, { fromX: x, fromZ: z, delay: ev.delay });
       if (to && casualty(r, to, cause, ev)) { if (to === DEAD) dead++; else hurt++; }
     });
     if (r1 > 20) panic(x, z, Math.min(400, r1 * 1.8), { secs: 12 });
@@ -1032,7 +1102,7 @@
             const G = GROUPS[S.grp[rr]], d = Math.hypot(dx, dz) || 1;
             const ped = G && G.promote && n < REAL_MAX && camNear(rr, REAL_R) >= 0 ? realize(rr, "car") : null;
             if (ped) { forceOnPed(ped, to, x, z, o, 4 + speed * 0.5, "car crash"); n++; rr = nx_; continue; }
-            if (G) { mw(G); const l = dirLocal(G, dx / d, dz / d, _dl); const th = 0.6 + speed * 0.12; rowMove(G, rr, l[0] * th, l[1] * th); }
+            ev.thrown = Math.min(9, speed * 0.55); ev.fromX = x; ev.fromZ = z;
             if (casualty(rr, to, "car crash", ev)) { n++; if (to === DEAD) goreAt(rr, false); }
           }
         }
@@ -1214,6 +1284,8 @@
     const R2 = r * r, pk = o.pk == null ? 1 : o.pk, salt = SEQ++, cause = o.cause || "crushed";
     const ev = { byPlayer: !!o.byPlayer, by: o.by || null, fromX: x, fromZ: z, x: x, z: z };
     let dead = 0;
+    // (those who only stand behind a great crowd too: a street of them stood shoulder to shoulder in the fire)
+    if (CBZ.crowdRest && CBZ.crowdRest.wake) CBZ.crowdRest.wake(x, z, Math.min(45, Math.max(r + 8, r * 2.6)));
     liveRows(function (rr) {
       const dx = S.wx[rr] - x, dz = S.wz[rr] - z;
       if (dx * dx + dz * dz > R2) return;
@@ -1253,6 +1325,14 @@
     return best;
   }
 
+  /* knockNear(x, z, r, o): something heavy flies in among them (systems/loosebody.js): whoever stands there is off his feet. */
+  function knockNear(x, z, r, o) {
+    if (live <= 0) return 0; ensureHash(); const q = ++qid, cx = Math.floor(x / CELL), cz = Math.floor(z / CELL), n = Math.ceil(r / CELL); let hit = 0;
+    for (let i = -n; i <= n; i++) for (let k = -n; k <= n; k++) for (let a = head[cellKey(cx + i, cz + k)]; a >= 0; a = nxt[a]) {
+      if (stamp[a] === q) continue; stamp[a] = q; if (S.life[a] !== ALIVE || S.kd[a] || S.hide[a] || (S.wx[a] - x) * (S.wx[a] - x) + (S.wz[a] - z) * (S.wz[a] - z) > r * r || o && o.y != null && o.y > (S.wy[a] || 0) + 1.7) continue; if (knock(a, o)) hit++;
+    }
+    return hit;
+  }
   /* near(x, z, R, out): who of the crowd is within R m of a place, in the shape a walker's motor goes round
      (CBZ.moves: {pos, _mv}). The records are used again at the next call. A resident walked straight through
      whoever was not a body of his own kind. */
@@ -1302,11 +1382,21 @@
       const r = act[k];
       if (!inAct[r]) continue;
       const lf = S.life[r], G = GROUPS[S.grp[r]];
-      if (!G || lf === FREE || lf === DEAD) { inAct[r] = 0; continue; }
+      if (!G || lf === FREE) { inAct[r] = 0; continue; }
       let keep = false;
+      if (S.slideT[r] > 0) {                                  // in the air, or on along his run while he falls
+        carried(G, r); keep = true;
+        if (CLOCK >= S.slideT[r]) { S.slideT[r] = 0; S.vx[r] = S.vz[r] = 0; G.dirty = true; if (G.own && CBZ.floorAt) { mw(G); toWorld(G, r); const y = +CBZ.floorAt(S.wx[r], S.wz[r], S.wy[r] + 1.5); if (isFinite(y) && Math.abs(y - S.wy[r]) < 3) S.y[r] += y - S.wy[r]; } }
+      }
+      if (lf === DEAD) { if (S.slideT[r] > 0) act[w++] = r; else inAct[r] = 0; continue; }
+      if (lf === ALIVE && S.kd[r]) {
+        if (CLOCK >= S.nextT[r]) { G.dirty = true; if (S.kd[r] === 1) { S.kd[r] = 2; S.nextT[r] = CLOCK + rise(r); } else { S.kd[r] = 0; S.pnow[r] = 0; S.reactT[r] = 0; S.clip[r] = CLIP.idle; S.rate[r] = 0.25; S.posT[r] = CLOCK; } }
+        act[w++] = r; crowded = true; continue;
+      }
       if (lf === ALIVE && S.panicT[r] > 0) {
         S.panicT[r] -= dt;
         if (S.own[r]) { keep = S.panicT[r] > 0; crowded = true; }
+        else if (CLOCK < S.reactT[r]) keep = true;                       // (he has not understood it yet)
         else if (S.panicT[r] <= 0) { S.vx[r] = 0; S.vz[r] = 0; S.clip[r] = CLIP.idle; S.rate[r] = 0.25; S.pnow[r] = 0; G.dirty = true; }
         else {
           // run from the point, guided by the off-thread obstacle-avoiding flow field when ready
@@ -1328,7 +1418,14 @@
           keep = true; crowded = true;
         }
       } else if (lf === HURT) {
-        if (S.hurtT[r] > 0) {
+        if (S.kd[r]) {                                                         // down; then he crawls off, or gets to his feet and limps
+          keep = true;
+          if (CLOCK >= S.nextT[r]) {
+            G.dirty = true;
+            if (S.kd[r] === 1 && h01(r, S.evt[r], 24) < 0.45) { S.kd[r] = 2; S.nextT[r] = CLOCK + (S.clip[r] === CLIP.kneel ? 0.01 : rise(r)); }
+            else { S.clip[r] = S.kd[r] === 2 ? CLIP.limp : CLIP.crawl; S.pnow[r] = 1; S.kd[r] = 0; S.phase[r] = 0; }
+          }
+        } else if (S.hurtT[r] > 0) {
           S.hurtT[r] -= dt;
           mw(G); toWorld(G, r);
           let dx = S.wx[r] - S.fleeX[r], dz = S.wz[r] - S.fleeZ[r];
@@ -1338,13 +1435,12 @@
           const sp = crawl ? 0.32 : 0.6;
           gaits();
           carried(G, r); S.vx[r] = l[0] * sp; S.vz[r] = l[1] * sp;
-          S.yaw[r] = Math.atan2(S.vx[r], S.vz[r]);
+          { const want = Math.atan2(S.vx[r], S.vz[r]), off = Math.atan2(Math.sin(want - S.yaw[r]), Math.cos(want - S.yaw[r])); S.yaw[r] += off * Math.min(1, dt * 2.5); }
           const rpm = crawl ? GAITC : GAITL;
           S.phase[r] = ((S.phase[r] + dt * sp * rpm / TAU) % 1 + 1) % 1; S.rate[r] = sp * rpm / TAU; S.pnow[r] = 1;
-          if (S.hurtT[r] <= 0) {
-            // down where they got to: sat on the ground, hurt
+          if (S.hurtT[r] <= 0) {                                                // this far and no further
             S.vx[r] = 0; S.vz[r] = 0;
-            S.clip[r] = CLIP.sit; S.rate[r] = 0.25; S.pnow[r] = 0; S.y[r] -= 0.45;
+            if (crawl) { playOnce(r, "fallFace", CLOCK - 9); } else playOnce(r, "kneel", CLOCK);
             G.dirty = true;
           } else keep = true;
         }
@@ -1365,7 +1461,7 @@
       const r = act[trampleRR];
       if (!inAct[r] || S.life[r] !== ALIVE || S.panicT[r] <= 0) continue;
       const sp = Math.hypot(S.vx[r], S.vz[r]);
-      if (sp < 2.4) continue;
+      if (sp < 2.4 || S.kd[r]) continue;
       const cx = Math.floor(S.wx[r] / CELL), cz = Math.floor(S.wz[r] / CELL);
       let near = 0, fallen = -1;
       for (let oz = -1; oz <= 1; oz++) for (let ox = -1; ox <= 1; ox++) {
@@ -1380,7 +1476,8 @@
       }
       const kdt = dt * n / Math.max(1, per);
       if (fallen >= 0 && h01(fallen, SEQ++, 9) < 0.035 * kdt) casualty(fallen, DEAD, "stampede", { fromX: S.fleeX[r], fromZ: S.fleeZ[r] });
-      else if (near >= 5 && h01(r, SEQ++, 10) < 0.012 * (near - 4) * kdt) casualty(r, HURT, "stampede", { fromX: S.fleeX[r], fromZ: S.fleeZ[r] });
+      // (somebody lying in his way, or too many round him: he goes over, mostly to get up again)
+      else if (near >= 3 && h01(r, SEQ++, 10) < 0.035 * (near - 2) * kdt) { if (h01(r, SEQ, 14) < 0.12) casualty(r, HURT, "stampede", {}); else knock(r, { lie: 0.4 + h01(r, SEQ, 17) * 1.4 }); }
     }
   }
 
@@ -1536,9 +1633,10 @@
       if (S.look[r] < 0) continue;
       // (his own body is drawn: what the crowd drew of him thins out over it, entities/crowdgpu.js NOBODY CHANGES FORM AT ONCE)
       const lf = S.life[r], how = S.hide[r] ? 2 : S.soft[r] > CLOCK ? 1 : 0;
-      if (lf === DEAD) { if (how === 2) continue; const li = L.add(S.x[r], S.y[r], S.z[r], S.yaw[r], S.look[r], CLIP.down, 0, 0, S.scale[r]); if (li >= 0) LROW[li] = r; continue; }
-      const rate = S.rate[r];
-      let ph = S.pnow[r] ? S.phase[r] - now * rate : S.phase[r];
+      let rate = S.rate[r];
+      let ph = S.pnow[r] === 1 ? S.phase[r] - now * rate : S.phase[r];
+      if (S.pnow[r] === 2) { const e = CLOCK - S.actT[r]; if (e * rate > 1.2) { ph = 1; rate = 0; } else ph = (e - now) * rate; }      // (once, by its own clock; and then he stays as he lies)
+      if (lf === DEAD) { if (how === 2) continue; const fly = S.slideT[r] > 0 ? Math.min(0.6, Math.max(0, CLOCK - S.posT[r])) : 0, li = L.add(S.x[r] + S.vx[r] * fly, S.y[r], S.z[r] + S.vz[r] * fly, S.yaw[r], S.look[r], S.clip[r], ph, rate, S.scale[r], S.slideT[r] > 0 ? S.vx[r] : 0, S.slideT[r] > 0 ? S.vz[r] : 0, S.gear[r], 0, r, 0, S.girth[r]); if (li >= 0) LROW[li] = r; continue; }
       let x = S.x[r], z = S.z[r], yaw = S.yaw[r], turn = S.turn[r];
       if (turn) { const a = Math.min(0.15, Math.max(0, CLOCK - S.posT[r])); yaw += turn * a; turn *= (0.15 - a) / 0.15; }      // (cut in the middle of his turn: the rest of it)
       if ((S.vx[r] !== 0 || S.vz[r] !== 0) && S.posT[r] > 0) {
@@ -1546,9 +1644,9 @@
         // file's 10 Hz runners): draw it on along its velocity from when it
         // was last written (the GPU carries on from here)
         const age = Math.min(0.6, Math.max(0, CLOCK - S.posT[r]));
-        x += S.vx[r] * age; z += S.vz[r] * age; ph += age * rate;
-      } else if (G.beat && S.pnow[r]) ph += Math.min(0.6, Math.max(0, CLOCK - S.posT[r])) * rate;
-      const li = L.add(x, S.y[r], z, yaw, S.look[r], S.clip[r], ph, rate, S.scale[r], S.vx[r], S.vz[r], 0, turn, r, how);
+        x += S.vx[r] * age; z += S.vz[r] * age; if (S.pnow[r] === 1) ph += age * rate;
+      } else if (G.beat && S.pnow[r] === 1) ph += Math.min(0.6, Math.max(0, CLOCK - S.posT[r])) * rate;
+      const li = L.add(x, S.y[r], z, yaw, S.look[r], S.clip[r], ph, rate, S.scale[r], S.vx[r], S.vz[r], S.gear[r], turn, r, how, S.girth[r]);
       if (li >= 0) { LROW[li] = r; if (TAP) TAP(r, G, x, z, yaw, S.vx[r], S.vz[r], turn); }
     }
     L.commit(cam && cam.isCamera ? cam : null);
@@ -1578,7 +1676,7 @@
       const fovNow = CBZ.camera && CBZ.camera.fov ? CBZ.camera.fov : 60;
       const fovJump = G.cutFov ? Math.abs(fovNow - G.cutFov) > 4 : false;
       const moving = G.own || G.moving || anyActive(G);
-      const want = G.beat ? !CBZ.crowdGPU.beat || CBZ.crowdGPU.beat() || fovJump : fovJump || G.dirty && age > 0.05 || (moving && age >= G.cutDt - 0.02) || (moved > 2.5 && age > 0.2) || (moved > 0.5 && age > 0.6) || age > 2;
+      const want = moved > 8 ? true : G.beat ? !CBZ.crowdGPU.beat || CBZ.crowdGPU.beat() || fovJump : fovJump || G.dirty && age > 0.05 || (moving && age >= G.cutDt - 0.02) || (moved > 2.5 && age > 0.2) || (moved > 0.5 && age > 0.6) || age > 2;
       if (!want) continue;
       if (G.rows.length > budget && did > 0 && age < 0.6 && !G.beat) continue;
       budget -= G.rows.length; did++;
@@ -1665,7 +1763,7 @@
     footprint: function (c, out) { return c && c.pos ? footprint(c, out || {}) : null; },
     crush: crush, ahead: ahead, near: near,
     // the hand-over: a struck row as a real body (null = the store resolves it)
-    realize: realize, comeBack: comeBack, roundOnPed: roundOnPed, lastShotPed: function () { return shotPed; },
+    lethalR: lethalR, knock: knock, knockNear: knockNear, realize: realize, comeBack: comeBack, roundOnPed: roundOnPed, lastShotPed: function () { return shotPed; },
     kill: function (r, cause, o) { return casualty(r, DEAD, cause || "violence", o || {}); },
     hurt: function (r, cause, o) { return casualty(r, HURT, cause || "violence", o || {}); },
     life: function (r) { return S.life[r]; },

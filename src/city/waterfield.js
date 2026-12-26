@@ -581,7 +581,19 @@
   function frontDrop(x, z) {
     return x != null && CBZ.waterFrontDropAt ? CBZ.waterFrontDropAt(x, z) : 0;
   }
+  /* WHERE THE TSUNAMI'S OWN FLOW IS SOLVED (world/tsunami_runup.js), that is
+     the answer, and not how high the sea stands at the coast: a street it has
+     not come to is dry, one it stands in has that water's level. */
+  const _run = {};
+  function runAt(x, z) {
+    const F = CBZ.tsuRunup && CBZ.tsuRunup.current ? CBZ.tsuRunup.current() : null;
+    if (!F || !(F.sample(x, z, _run).in > 0.99)) return null;
+    _run.river = !!F.river;
+    return _run;
+  }
   function floodReach(x, z) {
+    const F = runAt(x, z);
+    if (F && F.forced < 0.5) return 0;
     const s = (CBZ.waterSurge ? CBZ.waterSurge() : 0) - frontDrop(x, z);
     return s > 0 ? s * INUNDATE_PER_M : 0;
   }
@@ -622,6 +634,8 @@
   // "am I in the flood", as opposed to "am I in the sea".
   CBZ.cityFloodDepthAt = function (x, z) {
     const gw = groundWaterAt(x, z);
+    const F = runAt(x, z);
+    if (F) return F.forced < 0.5 ? gw : 0;
     const reach = floodReach(x, z);
     if (reach <= 0) return gw;
     const A = arena();
@@ -686,6 +700,8 @@
   // below is only reachable if water_spec.js failed to load; it reproduces the
   // three historical swells so a stripped page still floats swimmers.
   function surfaceY(x, z, t) {
+    const R = runAt(x, z);
+    if (R && (R.forced < 0.5 || R.river)) return R.depth > 0.05 ? R.bed + R.depth + Math.sin(x * 0.34 + z * 0.21 + (Number.isFinite(t) ? t : clockSeconds()) * 2.1) * Math.min(0.08, R.depth * 0.06) : R.bed - 0.3;
     // STANDING RAINWATER SITS ON TOP OF THE WORLD, NOT ON TOP OF THE SEA.
     // Where a street is flooded the honest surface is the local pond, and
     // returning it here is what makes the swimmer's waterline, the underwater

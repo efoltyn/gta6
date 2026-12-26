@@ -142,6 +142,8 @@
         const f = Math.min(1, wShelf[s] / per);
         if (c[s] < SHELF_LOAD) c[s] += (SHELF_LOAD - c[s]) * Math.min(1, f * 0.25 * dt);
       }
+      // where the front has ploughed the bottom up (its director knows where: city/tsunami.js)
+      if (F && F.brown && wLand[s] === 0 && c[s] < 0.85) { const b = F.brown(x0 + (s % N + 0.5) * cell, z0 + (((s / N) | 0) + 0.5) * cell); if (b > 0) c[s] += (0.85 * b - c[s] > 0 ? 0.85 * b - c[s] : 0) * Math.min(1, 1.2 * dt); }
     }
     // ---- carry: the load and its current, back-traced along the current
     //      (one set of bilinear weights for all three fields)
@@ -165,7 +167,7 @@
        backwash jet leave the coast at all (a still sea cell back-traces onto
        itself and would never learn the jet is coming) and fan out as it goes. */
     const kd = Math.min(0.2, D_EDDY * dt / (cell * cell));
-    const fSea = Math.exp(-dt / TAU_SEA), fDry = Math.exp(-dt / TAU_DRY);
+    const fSea = Math.exp(-dt / (F && F.settle || TAU_SEA)), fDry = Math.exp(-dt / TAU_DRY);
     let mx = 0;
     for (let j = 0; j < N; j++) {
       const jm = j > 0 ? -N : 0, jp = j < N - 1 ? N : 0;

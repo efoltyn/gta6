@@ -169,7 +169,11 @@
                     attributes that came]], for whoever gives them up again. Whatever did not come is asked for as ever. */
   CBZ.WAIT = "wait";
   const awayNow = (a) => !!a && !a.isInterleavedBufferAttribute && !a._cbzQ && !a._cbzQn && !a._cbzPkIndex && (a._cbzGO || a._cbzHeld ? !a._cbzArr && !a._cbzZ : !a.array);
-  CBZ.batchFetchSteps = function* (geos, late) {
+  /* (THE WAIT HAS AN END, one for all of it: eight steps or 0.3 s, three or 0.1 s when `soon` says somebody stands waiting. A
+     fence is only seen to have passed between two tasks of the page: a film's steps run inside one, a slow card is never
+     free; each index waited its own twelve steps, and a struck tower was not cut for half a minute. Then it is read,
+     whatever the card is at.) */
+  CBZ.batchFetchSteps = function* (geos, late, soon) {
     const got = [], R = CBZ.renderer, gl = R && R.getContext && R.getContext(), M = self.__cbzGLAttr;
     if (!gl || typeof WebGL2RenderingContext === "undefined" || !(gl instanceof WebGL2RenderingContext) || !gl.fenceSync || !M || !M.get(gl)) return got;
     const K = M.get(gl), ask = [], had = new Set();
@@ -178,7 +182,15 @@
       const L = []; for (const k in g.attributes) if (awayNow(g.attributes[k])) L.push(g.attributes[k]); if (awayNow(g.index)) L.push(g.index);
       for (const a of L) {
         const b = K.get(a), T = b && b.buffer && ({ 5126: Float32Array, 5125: Uint32Array, 5123: Uint16Array, 5131: Uint16Array, 5121: Uint8Array, 5120: Int8Array, 5122: Int16Array })[b.type]; if (!T) continue;
-        const n = a.count * a.itemSize, buf = gl.createBuffer();
+        const n = a.count * a.itemSize;
+        /* AN INDEX IS READ WHERE IT LIES, when the fence has passed. WebGL keeps index buffers and all others apart: copied into
+           a plain buffer it is refused with an error nobody reads, and the noughts of the empty copy came back as the index:
+           every triangle of a street's mouldings and rooms was one corner three times over, and a struck house stood there as a
+           bare box. Copied into another INDEX buffer it was worse: the films of 24 Dec 2026 are black from the first hit on, the
+           browser had lost the card. (The copy alone does no harm, film/events/probe_card.js; done here, in the game, it did, and
+           without it the same film is whole. Why, nobody knows: do not bring it back.) So nothing is copied. (A phone keeps its indices here, core/drawpack.js.) */
+        if (a === g.index) { ask.push({ g: g, a: a, was: b.buffer, buf: null, T: T, n: n, v: a.version }); continue; }
+        const buf = gl.createBuffer();
         gl.bindBuffer(gl.COPY_WRITE_BUFFER, buf); gl.bufferData(gl.COPY_WRITE_BUFFER, n * T.BYTES_PER_ELEMENT, gl.STREAM_READ);
         gl.bindBuffer(gl.COPY_READ_BUFFER, b.buffer); gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, 0, 0, n * T.BYTES_PER_ELEMENT);
         ask.push({ g: g, a: a, was: b.buffer, buf: buf, T: T, n: n, v: a.version });
@@ -187,19 +199,23 @@
     gl.bindBuffer(gl.COPY_READ_BUFFER, null); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null);
     if (!ask.length) return got;
     const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
-    let s = gl.TIMEOUT_EXPIRED, bytes = 0;
+    let s = gl.TIMEOUT_EXPIRED, bytes = 0, steps = 0; const t0 = performance.now();
+    const patient = function () { const h = soon && soon(); return steps < (h ? 3 : 8) && performance.now() - t0 < (h ? 100 : 300); };
     try {
-      for (let i = 0; i < 90 && s === gl.TIMEOUT_EXPIRED; i++) { if (late && late()) return got; yield CBZ.WAIT; s = gl.clientWaitSync(f, 0, 0); }
-      if (s !== gl.ALREADY_SIGNALED && s !== gl.CONDITION_SATISFIED || gl.isContextLost()) return got;
-      for (let i = 0; i < 12 && CBZ.cardFree && !CBZ.cardFree(); i++) { if (late && late()) return got; yield CBZ.WAIT; }      // (nor behind the last picture: core/loop.js)
+      while (s === gl.TIMEOUT_EXPIRED && patient()) { if (late && late()) return got; steps++; yield CBZ.WAIT; s = gl.clientWaitSync(f, gl.SYNC_FLUSH_COMMANDS_BIT || 1, 0); }
+      if (s === gl.WAIT_FAILED && gl.WAIT_FAILED != null || gl.isContextLost()) return got;
+      while (patient() && CBZ.cardFree && !CBZ.cardFree()) { steps++; if (late && late()) return got; yield CBZ.WAIT; }      // (nor behind the last picture: core/loop.js)
       for (const q of ask) {
         const b = K.get(q.a); if (q.a.version !== q.v || !b || b.buffer !== q.was || !awayNow(q.a)) continue;      // (written again, or fetched by somebody else meanwhile)
-        const d = new q.T(q.n); gl.bindBuffer(gl.COPY_READ_BUFFER, q.buf); gl.getBufferSubData(gl.COPY_READ_BUFFER, 0, d); gl.bindBuffer(gl.COPY_READ_BUFFER, null);
+        if (!q.buf) { yield; while (patient() && CBZ.cardFree && !CBZ.cardFree()) { steps++; if (late && late()) return got; yield CBZ.WAIT; } if (q.a.version !== q.v || K.get(q.a) !== b || b.buffer !== q.was || !awayNow(q.a)) continue; }      // (one a step, and not behind the last picture while there is time)
+        const d = new q.T(q.n); gl.bindBuffer(gl.COPY_READ_BUFFER, q.buf || b.buffer); gl.getBufferSubData(gl.COPY_READ_BUFFER, 0, d); gl.bindBuffer(gl.COPY_READ_BUFFER, null);
+        // (what came back is looked at: an index or a shape of nothing but noughts did not come, and is asked for as ever)
+        if ((q.a === q.g.index || q.a === q.g.attributes.position) && d.length > 9) { let z = 0; while (z < d.length && !d[z]) z++; if (z >= d.length) continue; }
         q.a.array = d; if (q.a === q.g.attributes.position) wideAgain(q.a);
         let e = got.find(function (x) { return x[0] === q.g; }); if (!e) got.push(e = [q.g, []]); e[1].push(q.a);
         if ((bytes += d.byteLength) > 1e6) { bytes = 0; yield; }
       }
-    } finally { try { gl.deleteSync(f); } catch (e) {} for (const q of ask) gl.deleteBuffer(q.buf); }
+    } finally { try { gl.deleteSync(f); } catch (e) {} for (const q of ask) if (q.buf) gl.deleteBuffer(q.buf); }
     return got;
   };
   CBZ.batchReadbackGeo = function (g) {

@@ -912,14 +912,14 @@
     // fatigues — distinct from police navy at a glance, and consistent with
     // clothes.js PAINT.swat + the outfits.js catalog (the redress sweep paints
     // the same two-tone over these flat colors within a beat).
-    const ch = makeCharacter(swat && swatRedesign() ? {
+    const look = swat && swatRedesign() ? {
       legs: 0x2e332b, torso: 0x3a4034, collar: 0x22261f, arms: 0x33382e,
       skin: 0xe8b58c, hair: 0x121315, shoes: 0x101216,
     } : {
       legs: swat ? 0x23262c : 0x1b2a44, torso: swat ? 0x2b2f36 : 0x24407a,
       collar: swat ? 0x14161a : 0x16264a, arms: swat ? 0x2b2f36 : 0x24407a,
       skin: 0xe8b58c, hair: 0x121315, shoes: 0x101216,
-    });
+    }, ch = makeCharacter(look);
     ch.group.position.set(x, 0, z);
     // Uniforms identify officers. The dossier carries exact identity/level;
     // there is never a world-space board hovering over a person's head.
@@ -937,6 +937,7 @@
       shootCD: 0.6 + rng() * 0.6, arrestT: 0, slice: (rng() * 6) | 0, tag, isPlayer: false,
       npcTarget: null, patrolGoal: null, retarget: 0, armed: true, weapon: isSwatSniper ? "Sniper" : (swat ? "SMG" : "Pistol"),
     });
+    cop._made = { look: look, seed: null };          // (the same officer on another player's machine: net/networld.js)
     // THE STRIPES. One line, off the roster slot — see §THE DEPARTMENT IS AN
     // ORG WITH RUNGS. A SWAT operator gets a rung too (a tactical team has
     // NCOs); his TITLE still reads "SWAT", because that is the louder read on
@@ -2445,7 +2446,7 @@
     if (o.ped && LAW.radio) LAW.radio(o.ped);
     for (const q of CALLS) if (Math.hypot(q.x - o.x, q.z - o.z) < 25) return q;
     if (CALLS.length >= 2) return null;
-    const call = { x: o.x, z: o.z, ped: o.ped || null, lot: o.lot || null, body: o.body || null, last: o.last || null, alarm: !!o.alarm, t: 0, men: [], unit: null, asked: false };
+    const call = { x: o.x, z: o.z, ped: o.ped || null, lot: o.lot || null, body: o.body || null, last: o.last || null, alarm: !!o.alarm, crash: o.crash || null, t: 0, men: [], unit: null, asked: false };
     let unit = null, ud = 420;
     for (const c of _patrolCars) { if (!c || c.dead || c.player || c._unitResp || c._pursuit || crewIn(c) <= 0) continue; const d = Math.hypot(c.pos.x - o.x, c.pos.z - o.z); if (d < ud) { ud = d; unit = c; } }
     const L = [];
@@ -2471,7 +2472,7 @@
     for (let i = CALLS.length - 1; i >= 0; i--) {
       const q = CALLS[i]; q.t += dt;
       const on = q.men.some(function (c) { return !c.dead && c._call === q; }) || !!(q.unit && q.unit._unitResp && q.unit._unitResp.call === q) || q.car && q.t < 110;
-      if (!on || q.t > 240) { for (const c of q.men) if (c._call === q) callDone(c); CALLS.splice(i, 1); }
+      if (!on && !(q.crash && q.crash.unit && !q.crash.home) || q.t > (q.crash ? 700 : 240)) { for (const c of q.men) if (c._call === q) callDone(c); CALLS.splice(i, 1); }
     }
   }
   // a car somebody else drove there (frontier/law.js) has arrived: its crew gets out, and the call is theirs
@@ -2483,7 +2484,21 @@
   };
   function callDone(c) { c._call = null; c._callAt = 0; c._callWay = null; c._callBest = null; c._callStuck = 0; c._callTry = 0; if (c._postWas) { c._post = c._postWas; c._postWas = null; } }
   // an officer on his way to it, and at it. -> true: that is what he does this frame
+  /* A CRASH (city/crashscene.js): the two of a car stay as long as the wreck does, one at the tail of his car waving the
+     street past, one with the drivers, and get back in when the lane is clear. */
+  const _csH = { c: null, dt: 0, near: false, go: function (x, z, v) { const c = _csH.c; stepTo(c, x - c.pos.x, z - c.pos.z, v, _csH.dt, _csH.near); }, stand: function (y) { standIdle(_csH.c, y, _csH.dt, _csH.near); } };
+  CBZ.cityCopBoard = function (car, slot, cop) {
+    if (!car || !cop || cop.dead) return false; cop._call = null; const i = CBZ.cityCops.indexOf(cop); if (i >= 0) CBZ.cityCops.splice(i, 1); if (cop._force) forcePool++; if (cop.group && cop.group.parent) cop.group.parent.remove(cop.group);
+    // (the figure at the wheel again, as before they got out)
+    if (car.occ) for (const st of car.occ.seats) if (st.slot === slot) { st.gone = false; st.ped = null; st.spawned = false; if (st.blob) st.blob.visible = true; } if (slot === "driver" && car._occDriver) car._occDriver.visible = true; if (slot === "shotgun" && car._occPass) car._occPass.visible = true; car._crewIn = true; return true;
+  };
+  CBZ.cityPoliceResume = function (car, men) {
+    for (const c of men || []) if (c && !c.dead && CBZ.cityCops.indexOf(c) >= 0) { callDone(c); c.giveUp = true; c._returned = true; }          // (who did not make it back walks to the station)
+    if (!car || car.dead || car.player || CBZ.cityCars.indexOf(car) < 0) return false; if (crewIn(car) <= 0) return false;
+    if (car._unitResp) { car._unitResp.phase = "home"; unitStandDown(car); } car.abandoned = false; car.ai = true; car.reckless = false; car._pursuit = false; car.road = null; car._patrolCar = true; car.baseV = (TRP().cruise ? TRP().cruise[0] : 7) + 2.5; if (_patrolCars.indexOf(car) < 0) _patrolCars.push(car); if (CBZ.cityClearRouteDrive) CBZ.cityClearRouteDrive(car, true); return true;
+  };
   function onCall(c, dt, near) {
+    if (c._call.crash && CBZ.crashScene) { if (c._csCall !== c._call) { c._csCall = c._call; forceHolster(c); } _csH.c = c; _csH.dt = dt; _csH.near = near; if (CBZ.crashScene.officer(c, c._call.crash, dt, _csH)) return true; callDone(c); return true; }
     const q = c._call, dx = q.x - c.pos.x, dz = q.z - c.pos.z, d = Math.hypot(dx, dz);
     if (d > 3.2 && !c._callAt) {
       // (by the streets, as anybody walks: a straight line went through the houses in between)
@@ -3608,7 +3623,7 @@
         const d = Math.hypot(car.pos.x - r.at.x, car.pos.z - r.at.z), w = r.was;
         if (!w || Math.hypot(car.pos.x - w.x, car.pos.z - w.z) > 5) { r.was = { x: car.pos.x, z: car.pos.z }; r.stood = 0; } else r.stood = (r.stood || 0) + dt;
         // there, or as near as the street lets it (or held up on the way: they get out and run the rest)
-        if (d < 17 || d < 60 && r.stood > 4 || r.t > 90) { car._routeDrive = null; if (d > 90) { unitStandDown(car); continue; } unitStop(car); r.lane = false; }
+        if (d < (r.call && r.call.crash ? 5.5 : 17) || d < 60 && r.stood > 4 || r.t > 90) { car._routeDrive = null; if (d > 90) { unitStandDown(car); continue; } unitStop(car); r.lane = false; }
         continue;
       }
       if (r.phase === "pursue") {
@@ -3629,6 +3644,8 @@
         else { unitStandDown(car); continue; }
       }
       if (r.phase === "stop") {
+        // (a crash: he draws across the lane as he stops, so that nobody runs into those behind him)
+        if (r.call && r.call.crash && (car.v || 0) > 0.5 && (r.slew || 0) < 0.62) { const L = r.call.crash.L, s = L ? Math.sign(Math.sin(car.heading || 0) * L.mz * -1 + Math.cos(car.heading || 0) * L.mx) || 1 : 1, k = Math.min(0.62 - (r.slew || 0), 0.9 * dt); car.heading = (car.heading || 0) + s * k; r.slew = (r.slew || 0) + k; if (car.group) car.group.rotation.y = car.heading; }
         // Brief reaction delay before slamming the brakes / reaching for the latch
         if (r.reactT > 0) {
           r.reactT = Math.max(0, r.reactT - dt);
@@ -3670,6 +3687,7 @@
         // the bar runs while its officers are on the job; then it goes dark
         let busy = false;
         for (let k = 0; k < r.crew.length; k++) { const c = r.crew[k]; if (c && !c.dead && !c.giveUp && CBZ.cityCops.indexOf(c) >= 0) { busy = true; break; } }
+        if (r.call && r.call.crash && !r.call.crash.home && r.t < 700) continue;                 // (its bar runs as long as the wreck lies there)
         if (!busy || ((g.wanted | 0) === 0 && r.t > 30)) unitStandDown(car);
       }
     }

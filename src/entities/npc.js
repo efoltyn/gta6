@@ -81,7 +81,7 @@
     for (let i = 0; i < 8; i++) {
       const nx = r[0] + econ.rng() * (r[1] - r[0]);
       const nz = r[2] + econ.rng() * (r[3] - r[2]);
-      if (targetClear(nx, nz)) { x = nx; z = nz; break; }
+      if (targetClear(nx, nz) && !(i < 6 && CBZ.cityDreadAt && CBZ.cityDreadAt(nx, nz, null))) { x = nx; z = nz; break; }      // (nor where a charge went off: city/law.js)
     }
     n.target.set(x, 0, z);
   }

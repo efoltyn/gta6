@@ -46,7 +46,7 @@
    5. GRIT + DUST. Small bits in the shape the material breaks into (stone
       chips, soil clods, flakes, glass shards, torn plate, track shoes, road
       wheels, hatch lids — section 5; instanced, coloured per bit from the source) and a pooled soft-dust cloud in the source's
-      colour: brick dust is red, plaster white, dirt brown, leaves green.
+      colour: brick dust is red, plaster white, dirt brown; leaves make none.
 
    PUBLIC API (CBZ.debris)
      shatter(source, opts)        -> {pieces, grit}   the main entry
@@ -462,7 +462,7 @@
     glass:    { density: 2500, size: 0.21, e: 0.22, mu: 0.26, core: 0xe2f6f2, coreMix: 0.45, dust: null, grit: 0xdcf2f6, drag: 0.28, gritN: 34, glass: true },
     wood:     { density: 650,  size: 0.5,  e: 0.3,  mu: 0.6, core: 0xd2ad74, coreMix: 0.65, dust: 0xbfa17a, grit: 0xb08a58, drag: 0.08, gritN: 14, grain: 0.28 },
     metal:    { density: 2700, size: 1.1,  e: 0.28, mu: 0.45, core: 0x8e9196, coreMix: 0.35, dust: 0x8a847a, grit: 0x5d6066, drag: 0.03, gritN: 6, bend: true },
-    foliage:  { density: 380,  size: 0.7,  e: 0.08, mu: 0.9, core: 0x4f6a2e, coreMix: 0.3, dust: 0x6f8048, grit: 0x5d7a31, drag: 0.9, gritN: 30, leaves: true },
+    foliage:  { density: 380,  size: 0.7,  e: 0.08, mu: 0.9, core: 0x4f6a2e, coreMix: 0.3, dust: null, grit: 0x5d7a31, drag: 0.9, gritN: 30, leaves: true },
     plastic:  { density: 1100, size: 0.5,  e: 0.35, mu: 0.5, core: null, coreMix: 0.1, dust: 0xa8a8a0, grit: null, drag: 0.1, gritN: 6 },
     rubber:   { density: 1200, size: 9,    e: 0.45, mu: 0.9, core: 0x222222, coreMix: 0.2, dust: 0x77726a, grit: 0x2a2a2a, drag: 0.03, gritN: 0 },
     rock:     { density: 2600, size: 0.7,  e: 0.18, mu: 0.8, core: 0x8b8378, coreMix: 0.5, coreShade: 0.88, dust: 0xa39684, grit: 0x7d7568, drag: 0.02, gritN: 14 },
@@ -3296,6 +3296,7 @@
       ].join("\n"),
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     });
+    if (CBZ.smokeAir) CBZ.smokeAir.own(mat);
     const pts = new THREE.Points(g, mat);
     pts.frustumCulled = false; pts.renderOrder = 3; pts.userData.debrisDust = true; pts.name = "debris-glass-glints";
     pts.visible = false;             // (shown by its first glint: see famPool)

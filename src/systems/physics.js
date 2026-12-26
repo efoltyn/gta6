@@ -3902,6 +3902,7 @@
       CBZ.cityKillPed(ped, { fromX: ped.pos.x, fromZ: ped.pos.z, speed: impactSpeed, byPlayer: ped._pHitT != null && CBZ.now - ped._pHitT < 6000 }, "fell");
       return;
     }
+    if (CBZ.cityBrain && CBZ.cityBrain.gather) CBZ.cityBrain.gather(ped.pos.x, ped.pos.z, ped, { y: ped.pos.y || 0, quiet: excess < 5 });
     const ch = ped.char, sev = Math.min(0.95, 0.35 + excess * 0.07);
     if (ch && !(ch.legHurt && ch.legHurt.sev >= sev)) ch.legHurt = { side: ped.pos.x * 7.3 % 2 < 1 ? 1 : -1, sev: sev, t: 90 };
   };
@@ -4402,7 +4403,7 @@
     const cuffedMove = CPm ? CPm.on() : !!playerChar.cuffed;
     const cuffScale = CPm ? CPm.moveScale(cuffedMove, player.sprint) : (cuffedMove ? 0.7 : 1);
     const woundScale = (player._moveScale != null ? player._moveScale : 1) * (player._rideScale || 1) * cuffScale * loadScale *
-      (CBZ.vitals ? CBZ.vitals.speedMul(player) : 1);            // groggy, bled, a shot leg, wrapping a wound (systems/vitals.js)
+      (CBZ.vitals ? CBZ.vitals.speedMul(player) : 1) * (player._smoke > 0.1 ? 1 - 0.38 * Math.min(1, player._smoke) : 1);            // groggy, bled, a shot leg, wrapping a wound (systems/vitals.js)
     const moveSpeed = (player.prone ? T.walkSpeed * PRONE_SPEED
       : player.crouch ? T.crouchSpeed
       : (player.sprint ? sprintSpeed : cruiseSpeed())) * woundScale * hitSlow;

@@ -524,7 +524,7 @@ defs = [0, 1, 2, 3, 4, 5].map(function (i) { return { loop: i % 2 ? [A[1].id, A[
     if (CBZ.airframes && CBZ.airframes.rig(g)) {
       const a = L.afs || (L.afs = { gear: 1, running: false, power: 0, lights: "nav", flap: 0 }), air = p.ph === PH.air, up = p.p > 0.01, on = air || p.ph === PH.roll || p.ph === PH.lineup || p.ph === PH.rollout;
       a.running = p.ph !== PH.stand && p.ph < PH.park; a.power = p.ph === PH.roll ? 1 : air ? (up ? 0.9 : 0.45) : a.running ? 0.12 : 0;
-      a.gear = !air ? 1 : alt < 45 || !up && f.on - p.t < 45 ? 1 : 0; a.flap = p.ph === PH.roll || p.ph === PH.lineup || p.ph === PH.rollout || air && alt < 200 ? 0.6 : 0;
+      a.gear = !air ? 1 : alt < 45 || !up && f.on - p.t < 45 ? 1 : 0; a.flap = p.ph === PH.roll || p.ph === PH.lineup || p.ph === PH.rollout || air && !up && alt < 260 ? 0.6 : air && up && alt < 110 ? 0.35 : 0;
       a.lights = on ? "on" : "nav"; a.landing = on && alt < 300; a.ail = Math.max(-1, Math.min(1, p.b * 1.5));
       CBZ.airframes.animate(g, a, dt);
     }
@@ -552,11 +552,23 @@ defs = [0, 1, 2, 3, 4, 5].map(function (i) { return { loop: i % 2 ? [A[1].id, A[
   const _sa = { x: 0, y: 0, z: 0 }, _sb = { x: 0, y: 0, z: 0 };
 
   // no lift and nobody flying: down, with what way it had, till it meets something
-  const FALL = [];
+  const FALL = [], _tv = window.THREE ? new window.THREE.Vector3() : null;
   function fall(s, dt) {
-    const P = s.grp.position, bx = P.x, by = P.y, bz = P.z, f = fwd(s.grp.rotation.y); s.t += dt; s.vy -= G * 0.85 * dt; s.spd = Math.max(30, s.spd - 2.5 * dt);
-    P.x += f.x * s.spd * dt; P.z += f.z * s.spd * dt; P.y += s.vy * dt; s.pitch = Math.max(-1.1, s.pitch - dt * 0.3); s.bank += s.roll * dt; s.grp.rotation.z = s.pitch; s.grp.rotation.x = s.bank;
-    if ((s.smoke -= dt) <= 0 && CBZ.cityCrashSmoke) { s.smoke = 0.08; try { CBZ.cityCrashSmoke(P.x, P.y + 2, P.z); } catch (e) {} }
+    // (the line's order turns the nose about a banked axis: past ninety degrees of bank it pointed up while she fell)
+    if (s.grp.rotation.order !== "YZX") { s.grp.rotation.reorder("YZX"); s.pitch = s.grp.rotation.z; s.bank = s.grp.rotation.x; }
+    const P = s.grp.position, bx = P.x, by = P.y, bz = P.z, f = fwd(s.grp.rotation.y); s.t += dt; const one = s.side || 0; if (!one) s.vy -= G * 0.85 * dt; s.spd = Math.max(30, s.spd - (one ? 1.2 + 2.6 * Math.abs(Math.sin(s.bank)) : 2.5) * dt);
+    P.x += f.x * s.spd * dt; P.z += f.z * s.spd * dt; P.y += s.vy * dt; if (!one) { s.pitch = Math.max(-1.1, s.pitch - dt * 0.3); s.bank += s.roll * dt; }
+    else {
+      /* ONE WING LEFT. All its lift is on one side: she goes over towards the other at once, a turn in five seconds; what lift there
+         is points sideways and then down, so she falls away and round (the spiral), and the nose goes after the way she falls.
+         Three to four seconds of that and the tail does not hold. */
+      s.roll += (one * 1.3 - s.roll) * Math.min(1, dt / 0.8); s.bank += s.roll * dt; const L = 0.52 * Math.min(1.25, s.spd / 95); s.vy -= G * (1 - L * Math.cos(s.bank)) * dt; if (s.vy < -95) s.vy = -95; s.grp.rotation.y -= Math.sin(s.bank) * G * L / s.spd * dt;
+      const to = Math.max(-1.25, Math.atan2(s.vy, s.spd) - 0.14); s.pitch += (to - s.pitch) * Math.min(1, dt * (s.torn ? 0.6 : 1.3)); if (s.torn) s.pitch -= 0.5 * dt * Math.sin(s.t * 1.7);
+      if (!s.torn && s.t > s.breaks && P.y > 45 && CBZ.airBreak) { s.torn = true; s.roll *= 0.6; try { CBZ.airBreak.shed(s.grp, "tail", { x: f.x * s.spd, y: s.vy, z: f.z * s.spd }); } catch (e) {} }
+    } s.grp.rotation.z = s.pitch; s.grp.rotation.x = s.bank;
+    if (CBZ.airFire && CBZ.airFire.ahead) { const d = airDims(s); CBZ.airFire.ahead(s, P, f.x * s.spd, s.vy, f.z * s.spd, d.span, d.fuselage, dt); }
+    // out of the torn root: fire and black smoke, and what is left of the fuel beside it, all the way down
+    if (s.smoke < 1e8 && CBZ.airWound && CBZ.airWound.trail) { const w = airDims(s).span, z = -(one ? -one : 1) * w * 0.17; s.grp.updateMatrixWorld(); _tv.set(-1.5, 0.2, z).applyMatrix4(s.grp.matrixWorld); try { CBZ.airWound.trail(s.wd || (s.wd = {}), _tv.x, _tv.y, _tv.z, 0.9, dt, 1); if (s.torn) { const L = airDims(s).length; _tv.set(-L * 0.24, 0.3, 0).applyMatrix4(s.grp.matrixWorld); CBZ.airWound.trail(s.wt || (s.wt = {}), _tv.x, _tv.y, _tv.z, 0.8, dt, 0.75); } if (CBZ.airFire && (s.bits = (s.bits || 0) - dt) <= 0 && s.t < 12) { s.bits = 0.12 + (s.t < 1.5 ? 0 : s.torn ? 0.12 : 0.3); CBZ.airFire.loose({ x: _tv.x, y: _tv.y, z: _tv.z, vx: f.x * s.spd * 0.5, vy: s.vy * 0.5, vz: f.z * s.spd * 0.5, n: 3, spread: 1, what: "cabin" }); } if (s.t < 7) { _tv.set(-2, 0, z * 1.5).applyMatrix4(s.grp.matrixWorld); CBZ.airWound.fuel(s.wf || (s.wf = {}), _tv.x, _tv.y, _tv.z); } else if (s.wf) { CBZ.airWound.close(s.wf); s.wf = null; } } catch (e) {} }
     if (CBZ.cabinRider && CBZ.cabinRider(s.rec)) { s.playerAboard = true; CBZ.cabinCarry(s.rec, P.x - bx, P.y - by, P.z - bz); }
     const AS = CBZ.airspace; if (AS && AS.sweepAirframe) { const d = airDims(s), c = d.height * 0.35; _sa.x = bx; _sa.y = by + c; _sa.z = bz; _sb.x = P.x; _sb.y = P.y + c; _sb.z = P.z; let h = null; try { h = AS.sweepAirframe(_sa, _sb, d); } catch (e) { h = null; } if (h) { crash(s, h); return true; } }
     const gy = groundY(P.x, P.z); if (P.y < gy + 0.2 || s.t > 90) { crash(s, { x: P.x, y: gy, z: P.z, building: false }); return true; } return false;
@@ -603,8 +615,8 @@ defs = [0, 1, 2, 3, 4, 5].map(function (i) { return { loop: i % 2 ? [A[1].id, A[
   }
   function lost(L) {
     const r = L.rec, p = L.pose; if (!r || !r.group || !r.group.parent && L.on) { if (r) lose(L, "gone"); return true; }
-    if (r.destroyed) { if (p.ph === PH.air && p.y > 3 && CBZ.airBreak) { const left = (CBZ.hash01 ? CBZ.hash01(p.x, p.z, 0x5a) : 0.3) < 0.5, f = fwd(p.h), c = Math.cos(p.p) * p.v; CBZ.airBreak.shed(r.group, left ? "wingL" : "wingR", { x: f.x * c, y: Math.sin(p.p) * p.v, z: f.z * c }); }
-      if (p.ph === PH.air && p.y > 3) FALL.push({ line: null, rec: r, grp: r.group, t: 0, vy: Math.sin(p.p) * p.v, spd: p.v, pitch: p.p, bank: p.b, roll: (CBZ.hash01 ? CBZ.hash01(p.x, p.z, 0x5a) : 0.3) < 0.5 ? -0.3 : 0.25, smoke: 0, shotBy: true, phase: "falling" }); lose(L, "destroyed"); return true; }
+    if (r.destroyed) { if (p.ph === PH.air && p.y > 3 && CBZ.airBreak) { const left = (CBZ.hash01 ? CBZ.hash01(p.x, p.z, 0x5a) : 0.3) < 0.5, f = fwd(p.h), c = Math.cos(p.p) * p.v; CBZ.airBreak.shed(r.group, r._struck || (left ? "wingL" : "wingR"), { x: f.x * c, y: Math.sin(p.p) * p.v, z: f.z * c }); }
+      if (p.ph === PH.air && p.y > 3) FALL.push({ line: null, rec: r, grp: r.group, t: 0, vy: Math.sin(p.p) * p.v, spd: p.v, pitch: p.p, bank: p.b, roll: r._struck === "tail" ? 0.12 : (r._struck ? r._struck === "wingL" : (CBZ.hash01 ? CBZ.hash01(p.x, p.z, 0x5a) : 0.3) < 0.5) ? -0.4 : 0.4, side: r._struck && !/wing/.test(r._struck) ? 0 : (r._struck ? r._struck === "wingL" : (CBZ.hash01 ? CBZ.hash01(p.x, p.z, 0x5a) : 0.3) < 0.5) ? -1 : 1, breaks: 3 + (CBZ.hash01 ? CBZ.hash01(p.z, p.x, 0x5b) : 0.5) * 1.6, smoke: 0, shotBy: true, phase: "falling" }); lose(L, "destroyed"); return true; }
     if (r.taken) { lose(L, "taken"); return true; }
     return false;
   }

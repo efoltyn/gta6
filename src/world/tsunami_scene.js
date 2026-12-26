@@ -93,6 +93,7 @@
   const tsu = { active: false, phase: "", t: 0, cx: 0, cz: 0, dx: 1, dz: 0, frontS: -1e9, ahead: 0 };
   const flood = { active: false };
   let drying = false;        // mud / stain still drying after the water left
+  let byFlow = false;
   let settleReq = 0;         // s: the calm asked for the marks to fade over this long
   let fadeRate = 1.5;        // 1/s the marks fade at once the calm has begun
   let events = 0;            // how many flood events this arena has seen (audit)
@@ -997,6 +998,7 @@
     clearStain();
   }
   function clearAll() {
+    if (CBZ.tsuSheet) CBZ.tsuSheet.wipe();
     tsu.active = false; flood.active = false;
     clearAftermath();
     if (!S) return;
@@ -1027,6 +1029,7 @@
     ensureBuilt();
     clearAftermath();                              // a new wave writes its own mark
     events++;
+    byFlow = !!CBZ.tsuSheet;                       // (its mud is laid by the flood's own surface: world/tsunami_sheet.js)
     tsu.active = true; tsu.t = 0;
     tsu.cx = +e.cx || A.center.x; tsu.cz = +e.cz || A.center.z;
     tsu.dx = Number.isFinite(e.dx) ? e.dx : 1; tsu.dz = Number.isFinite(e.dz) ? e.dz : 0;
@@ -1091,7 +1094,7 @@
     if (isT && !tsu.active) startTsunami(e);
     if (!isT && tsu.active) { tsu.active = false; drying = true; }
     if (isF && !flood.active) {
-      ensureBuilt(); flood.active = true; events++;
+      ensureBuilt(); flood.active = true; byFlow = false; events++;
       S.stain.fade = false;
       S.mud.MU.uDrain.value.set(-(+e.dx || 1), -(+e.dz || 0));
     }
@@ -1125,7 +1128,7 @@
     }
 
     slowAcc += dt;
-    if (slowAcc >= SLOW) { const s = slowAcc; slowAcc = 0; slowPass(s); }
+    if (slowAcc >= SLOW) { const s = slowAcc; slowAcc = 0; slowPass(s); if (byFlow) S.mud.mesh.visible = false; }
   });
 
   /* Tools / probes: what the scene holds right now. */

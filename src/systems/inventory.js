@@ -167,7 +167,7 @@
         const it = ITEMS[name];
         if (!it || it.tag !== "throwable" || !((inv[name] | 0) > 0)) continue;
         const hk = HM ? HM.heldKindOf(name, it) : null;
-        out.push({ kind: "throwable", item: name, held: hk, count: inv[name] | 0, active: !!(hk && hk === held) });
+        out.push({ kind: "throwable", item: name, held: hk, count: inv[name] | 0, active: !!(hk && hk === held && (hk !== "smoke" || !CBZ.citySmokeItem || CBZ.citySmokeItem() === name)) });
       }
       const planted = CBZ.cityC4Planted ? CBZ.cityC4Planted() | 0 : 0;
       if (planted > 0) out.push({ kind: "detonator", item: "Detonator", held: "detonator", count: planted, active: held === "detonator" });
@@ -365,7 +365,7 @@
       const held = e.kind === "bandage" ? "bandage" : e.held;
       if (held) {
         if (city()) stowMelee();
-        return !!CBZ.heldItem.select(held);
+        return !!CBZ.heldItem.select(held, e.item);
       }
     }
     // a throwable with no held form still leaves on the pick (city)

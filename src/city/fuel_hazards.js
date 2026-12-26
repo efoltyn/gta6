@@ -109,51 +109,37 @@
     mesh.quaternion.copy(_fhQ).multiply(_fhQ2);
   }
 
+  /* WHAT RUNS OUT OF A MACHINE lies as the ground lets it: it has a source, a body that filled the low places, tongues
+     down the fall of the road and drops beyond them, and an edge that breaks round every stone. Drawn a pixel at a time
+     from two sizes of noise (one picture each, made while the game is warmed up). o: seed, rgb of the thick and of the
+     thin, how dark each, run (0 round .. 1 a tongue towards +v), film (the colours oil has where it is thin). */
+  CBZ.wetPatch = function (o) {
+    const S = CBZ.isMobileDevice ? 128 : 192, c = document.createElement("canvas"); c.width = c.height = S; const x = c.getContext("2d"), I = x.createImageData(S, S), D = I.data;
+    const h = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7 + o.seed * 17.3) * 43758.5453; return s - Math.floor(s); }, n = (a, b) => { const i = Math.floor(a), j = Math.floor(b), f = a - i, g = b - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g); return (h(i, j) * (1 - u) + h(i + 1, j) * u) * (1 - v) + (h(i, j + 1) * (1 - u) + h(i + 1, j + 1) * u) * v; }, ss = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+    for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+      const u = (i + 0.5) / S * 2 - 1, v = (j + 0.5) / S * 2 - 1, big = n(u * 2.6 + 5, v * 2.1 + 9), mid = n(u * 7 + 3, v * 5 + 1), fine = n(u * 26, v * 26), run = o.run || 0;
+      // (wide by the source, then in streaks: across it the noise is narrow, along it long)
+      const q = Math.hypot(u * (1 + run * 0.7 * ss(-0.2, 1, v)), (v + run * 0.10) * (1 - run * 0.18)), tongue = run * ss(-0.1, 0.9, v) * (n(u * 9 + 2, v * 1.1) - 0.42) * 0.9;
+      const e = 0.58 + (big - 0.5) * 0.52 + (mid - 0.5) * 0.22 + (fine - 0.5) * 0.10 + tongue, d = e - q, rim = ss(1, 0.90, Math.max(Math.abs(u), Math.abs(v)));
+      let a = ss(0, 0.05, d) * rim, t = ss(0.05, 0.34, d + (mid - 0.5) * 0.12);
+      if (a < 0.02 && d > -0.30) { const dr = n(u * 17 + 40, v * 17 + 8); a = ss(0.80, 0.86, dr) * ss(-0.30, -0.05, d) * 0.8 * rim; t = 0; }
+      const k = (j * S + i) * 4, A = o.thin[3] + (o.thick[3] - o.thin[3]) * t; let r = o.thin[0] + (o.thick[0] - o.thin[0]) * t, g = o.thin[1] + (o.thick[1] - o.thin[1]) * t, b = o.thin[2] + (o.thick[2] - o.thin[2]) * t;
+      if (o.film) { const w = ss(0.015, 0.05, d) * (1 - ss(0.08, 0.17, d)) * ss(0.42, 0.62, big * 0.5 + mid * 0.5) * o.film, p = d * 62 + mid * 4; r += w * (120 + 110 * Math.sin(p)); g += w * (95 + 95 * Math.sin(p + 2.1)); b += w * (120 + 115 * Math.sin(p + 4.2)); }
+      D[k] = Math.max(0, Math.min(255, r)); D[k + 1] = Math.max(0, Math.min(255, g)); D[k + 2] = Math.max(0, Math.min(255, b)); D[k + 3] = Math.round(255 * a * A);
+    }
+    x.putImageData(I, 0, 0); const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; return tx;
+  };
+  let _petrolMat = null;
+  // PETROL IS NEARLY INVISIBLE: the road under it is wet and darker, and only its edge has a breath of colour
+  function petrolMat() {
+    if (_petrolMat) return _petrolMat;
+    _petrolMat = new THREE.MeshLambertMaterial({ map: CBZ.wetPatch({ seed: 7, thick: [15, 15, 16, 0.42], thin: [20, 20, 21, 0.30], run: 0.35, film: 0.16 }), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); _petrolMat._shared = true; _petrolMat.name = "petrol-film";
+    return _petrolMat;
+  }
   function makeOilTex() {
     if (_oilTex) return _oilTex;
-    const c = document.createElement("canvas"); c.width = 256; c.height = 256;
-    const g = c.getContext("2d", { willReadFrequently: true });
-    g.clearRect(0, 0, 256, 256);
-    // Organic irregular puddle silhouette built from overlapping soft blobs
-    g.save();
-    g.translate(128, 128);
-    g.beginPath();
-    for (let i = 0; i <= 40; i++) {
-      const a = (i / 40) * Math.PI * 2;
-      const rad = 88 + Math.sin(a * 3 + 0.5) * 14 + Math.cos(a * 5 - 1.1) * 9 + Math.sin(a * 7 + 2.0) * 6;
-      const px = Math.cos(a) * rad, py = Math.sin(a) * rad;
-      if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
-    }
-    g.closePath();
-    const grad = g.createRadialGradient(-14, -10, 8, 0, 0, 114);
-    grad.addColorStop(0.0, "rgba(6, 5, 8, 0.98)");
-    grad.addColorStop(0.45, "rgba(12, 11, 16, 0.95)");
-    grad.addColorStop(0.76, "rgba(16, 15, 20, 0.86)");
-    grad.addColorStop(0.92, "rgba(24, 22, 26, 0.42)");
-    grad.addColorStop(1.0, "rgba(20, 18, 15, 0.0)");
-    g.fillStyle = grad;
-    g.fill();
-    // Crisp iridescent petrol-rainbow sheen + wet specular sky reflection so spilled oil glistens on dark asphalt
-    const sheen = g.createLinearGradient(-85, -65, 85, 65);
-    sheen.addColorStop(0.0, "rgba(40, 130, 185, 0.05)");
-    sheen.addColorStop(0.28, "rgba(75, 205, 235, 0.44)");
-    sheen.addColorStop(0.48, "rgba(185, 95, 225, 0.38)");
-    sheen.addColorStop(0.68, "rgba(225, 195, 78, 0.34)");
-    sheen.addColorStop(0.86, "rgba(85, 195, 145, 0.28)");
-    sheen.addColorStop(1.0, "rgba(40, 110, 150, 0.0)");
-    g.globalCompositeOperation = "source-atop";
-    g.fillStyle = sheen;
-    g.fillRect(-124, -124, 248, 248);
-    // Specular wet highlight crescent
-    const spec = g.createRadialGradient(-34, -28, 4, -26, -22, 62);
-    spec.addColorStop(0.0, "rgba(220, 238, 255, 0.34)");
-    spec.addColorStop(0.5, "rgba(165, 205, 235, 0.12)");
-    spec.addColorStop(1.0, "rgba(165, 205, 235, 0.0)");
-    g.fillStyle = spec;
-    g.fillRect(-124, -124, 248, 248);
-    g.restore();
-    _oilTex = new THREE.CanvasTexture(c);
-    _oilTex.colorSpace = THREE.SRGBColorSpace;
+    // black-brown and thick; only where it thins to nothing has it colours
+    _oilTex = CBZ.wetPatch({ seed: 3, thick: [9, 7, 5, 0.97], thin: [24, 18, 13, 0.74], run: 0.3, film: 0.15 });
     return _oilTex;
   }
 
@@ -261,9 +247,9 @@
       _ringGeo = new THREE.RingGeometry(0.72, 1.0, 36);
       _ringGeo.rotateX(-Math.PI / 2);
 
-      _oilMat = new THREE.MeshStandardMaterial({
-        map: makeOilTex(), transparent: true, opacity: 0.94,
-        roughness: 0.09, metalness: 0.42, depthWrite: false,
+      _oilMat = new THREE.MeshPhongMaterial({
+        map: makeOilTex(), transparent: true, opacity: 0.96,
+        specular: 0x2a2a2c, shininess: 70, depthWrite: false,
         polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
       });
       _streamMat = new THREE.MeshStandardMaterial({
@@ -286,7 +272,7 @@
      (core/fxwarm.js, the declared warm sets). */
   (CBZ.warmSets || (CBZ.warmSets = [])).push({ id: "fuel-spill", order: 45,
     ready: function () { return !!(CBZ.game && CBZ.game.mode === "city" && CBZ.warmStandIn); },
-    make: function () { ensureShared(); return [CBZ.warmStandIn(_oilMat, "nu"), CBZ.warmStandIn(_scorchMat, "nu")]; } });
+    make: function () { ensureShared(); return [CBZ.warmStandIn(_oilMat, "nu"), CBZ.warmStandIn(petrolMat(), "nu"), CBZ.warmStandIn(_scorchMat, "nu")]; } });
 
   function fxParent() {
     return (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
@@ -317,7 +303,7 @@
       }
     }
     if (puddles.length >= MAX_PUDDLES) {
-      const old = puddles.shift();
+      const old = puddles.shift(); if (old) dropGlow(old);
       if (old && old.mesh && old.mesh.parent) old.mesh.parent.remove(old.mesh);
     }
     const mesh = new THREE.Mesh(_puddleGeo, _oilMat);
@@ -431,6 +417,31 @@
      */
   const mix = (a, b, k) => a + (b - a) * k;
   const depth = (p) => Math.max(0, Math.min(1, (p.r - 0.65) / 1.15));
+  /* WHAT BURNS OFF A PUDDLE, from the one particle engine (systems/gpufx.js), with the flames it draws for every other
+     fire: tongues that stand on the wet and taper, a third of a metre over a film, a metre and a half over a pool, and
+     soot that starts at their tips. (Round blurred balls over one another were no flame.) */
+  const tongues = () => { const g = CBZ.gpuParticles; return g && (g.on || g.gl) ? g : null; };
+  let _fs = 90187; const fr = () => ((_fs = (_fs * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+  function dropGlow(p) { if (p.glow) { if (p.glow.parent) p.glow.parent.remove(p.glow); p.glow.material.dispose(); p.glow = null; } }
+  function burnTongues(p, dt) {
+    const GP = tongues(), D = depth(p), cam = CBZ.camera && CBZ.camera.position; if (!GP || !cam) return; const d = Math.hypot(cam.x - p.x, cam.z - p.z); if (d > 160) return;
+    const end = Math.min(1, Math.max(0.15, p.burnLife * 0.5)), H = mix(0.34, 1.35, D) * end, q = (CBZ.qScale ? CBZ.qScale(0.45, 1) : 1) * (CBZ.isMobileDevice ? 0.6 : 1) * (d > 60 ? 0.5 : 1);
+    let want = mix(26, 60, D) * Math.min(1.6, p.r * 0.7) * q * dt; let n = Math.floor(want); if (fr() < want - n) n++;
+    for (let i = 0; i < n; i++) {
+      const a = fr() * 6.283, u = Math.sqrt(fr()), x = p.x + Math.cos(a) * u * p.r * 0.86, z = p.z + Math.sin(a) * u * p.r * 0.86, h = H * (1.15 - 0.6 * u) * (0.7 + fr() * 0.6);
+      GP.emit("fire", { x: x, y: p.y + h * 0.16, z: z, vx: (p.x - x) * 0.35 + (fr() - 0.5) * 0.4, vy: 0.45 + h * 1.0, vz: (p.z - z) * 0.35 + (fr() - 0.5) * 0.4, buoy: 1.2 + h * 1.2, drag: 1.6, life: 0.3 + h * 0.22 + fr() * 0.14, size: h * 0.44, grow: h * 0.5, temp: 0.72 + 0.2 * D, ground: p.y });
+      if (fr() < mix(0.05, 0.16, D)) GP.emit("smoke", { x: x * 0.5 + p.x * 0.5, y: p.y + h * 1.25, z: z * 0.5 + p.z * 0.5, vy: 1.5 + h, vr: 0.35, life: 2.6 + h * 1.6, size: 0.3 + h * 0.3, grow: 1.6 + h * 1.9, tone: 0.95, op: mix(0.3, 0.62, D), buoy: 3.2, drag: 0.7 });
+    }
+  }
+  // the road round it is lit: nobody's lamp is added for it (a new light is a new program for all there is)
+  let _glowMat = null, _glowTex = null;
+  function groundGlow(p) {
+    const parent = fxParent(); if (!parent) return null;
+    if (!_glowTex) { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"), G = g.createRadialGradient(32, 32, 2, 32, 32, 32); G.addColorStop(0, "rgba(255,150,60,1)"); G.addColorStop(0.35, "rgba(255,112,34,0.5)"); G.addColorStop(1, "rgba(255,80,10,0)"); g.fillStyle = G; g.fillRect(0, 0, 64, 64); _glowTex = new THREE.CanvasTexture(c); _glowTex.colorSpace = THREE.SRGBColorSpace; }
+    if (!_glowMat) _glowMat = new THREE.MeshBasicMaterial({ map: _glowTex, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -4 });
+    const m = new THREE.Mesh(_puddleGeo, _glowMat.clone()); m.position.set(p.x, p.y + 0.02, p.z); m.quaternion.copy(p.mesh.quaternion); const s = p.targetR * 1.5 + 1.6; m.scale.set(s, 1, s); m.renderOrder = 3; m.raycast = _fhNoop; m.userData.fuelFx = m.userData.decal = m.userData.noHit = m.userData.goreDecal = true; parent.add(m);
+    return m;
+  }
   function ignitePuddle(p, byPlayer) {
     if (!p || p.lit) return false;
     p.lit = true;
@@ -441,8 +452,8 @@
     p.nextFlameT = 0;
     if (byPlayer) p.byPlayer = true;
     // Ignition flash burst + whoosh
-    spawnPuff(p.x, p.y + 0.7 - 0.4 * thin, p.z, { s0: p.r * 1.4, s1: p.r * (2.8 - 0.9 * thin), vy: 4.5 - 3.6 * thin, maxLife: 0.45 });
-    if (thin < 0.5) spawnPuff(p.x, p.y + 1.2, p.z, { smoke: true, s0: p.r * 1.1, s1: p.r * 3.0, vy: 3.6, maxLife: 2.2, opacity: 0.72 });
+    if (tongues()) { for (let i = 0; i < 4; i++) burnTongues(p, 0.12); } else spawnPuff(p.x, p.y + 0.7 - 0.4 * thin, p.z, { s0: p.r * 1.4, s1: p.r * (2.8 - 0.9 * thin), vy: 4.5 - 3.6 * thin, maxLife: 0.45 });
+    if (thin < 0.5 && !tongues()) spawnPuff(p.x, p.y + 1.2, p.z, { smoke: true, s0: p.r * 1.1, s1: p.r * 3.0, vy: 3.6, maxLife: 2.2, opacity: 0.72 });
     if (CBZ.sfx) { try { CBZ.sfx("fire"); } catch (e) {} }
     return true;
   }
@@ -1071,7 +1082,7 @@
     // Oil puddles: expand, burn, propagate fire trails, and detonate tankers / stations when flames arrive!
     for (let i = puddles.length - 1; i >= 0; i--) {
       const p = puddles[i];
-      if (!p.mesh || !p.mesh.parent) { puddles.splice(i, 1); continue; }
+      if (!p.mesh || !p.mesh.parent) { dropGlow(p); puddles.splice(i, 1); continue; }
       if (p.r < p.targetR) {
         p.r = Math.min(p.targetR, p.r + dt * 0.72);
         p.mesh.scale.set(p.r, 1, p.r);
@@ -1084,7 +1095,11 @@
       p.nextSpreadT -= dt;
 
       // Spawn roaring orange oil flames + dark black soot smoke
-      if (p.nextFlameT <= 0) {
+      if (CBZ.fireNear) CBZ.fireNear(p.x, p.y + 0.55, p.z, Math.min(1, p.fireT * 2) * Math.min(1, Math.max(0, p.burnLife) * 0.5) * (0.9 + p.r * 0.8) * (0.45 + 0.75 * (CBZ.nightAmount || 0)));
+      if (!p.glow) p.glow = groundGlow(p); if (p.glow) { const f = 0.75 + 0.16 * Math.sin(p.fireT * 13.1 + p.x) + 0.12 * Math.sin(p.fireT * 23.7 + p.z), k = Math.min(1, p.fireT * 3) * Math.min(1, Math.max(0, p.burnLife) * 0.6); p.glow.material.opacity = (0.16 + 0.42 * (CBZ.nightAmount || 0)) * f * k; }
+      if (p.nextFlameT <= 0 && tongues()) {
+        p.nextFlameT = 0.05; burnTongues(p, 0.05);
+      } else if (p.nextFlameT <= 0) {
         const D = depth(p), R = Math.random;
         p.nextFlameT = mix(0.15, 0.06, D) + Math.random() * mix(0.06, 0.03, D);
         let fx = p.x, fz = p.z;
@@ -1154,7 +1169,7 @@
       if (p.burnLife <= 0) {
         addScorchDecal(p.x, p.z, p.r * 1.15);
         if (p.mesh.parent) p.mesh.parent.remove(p.mesh);
-        puddles.splice(i, 1);
+        dropGlow(p); puddles.splice(i, 1);
       }
     }
 
@@ -1300,7 +1315,7 @@
     timers.length = 0;
     persistentFires.length = 0;
     for (const p of puddles) if (p.mesh && p.mesh.parent) p.mesh.parent.remove(p.mesh);
-    puddles.length = 0;
+    puddles.forEach(dropGlow); puddles.length = 0;
     for (const l of leakStreams) { if (l.mesh && l.mesh.parent) l.mesh.parent.remove(l.mesh); if (l.car && l.car._tankLeaks) l.car._tankLeaks.length = 0; }
     leakStreams.length = 0;
     for (const pl of pumpLeaks) if (pl.mesh && pl.mesh.parent) pl.mesh.parent.remove(pl.mesh);
@@ -1328,6 +1343,7 @@
     detonateTank: detonateTank,
     clearFx: clearFx,
     puddles: puddles,
+    petrolMat: petrolMat,
     step: tick,
   };
 })();

@@ -2,7 +2,7 @@
 /* src/battle/massdraw.js — NPC War: THE MASS, DRAWN. Every man who is not a
    FULL rig (src/battle/mass.js) is the real CBZ.human drawn by
    entities/crowdgpu.js: GPU-instanced, posed from the baked bone texture,
-   impostors only past the distance where a man is a few pixels tall. Never a
+   its coarse bodies only where a man is a few dozen points tall. Never a
    stand-in body (the owner's no-fake-crowds rule).
 
    THE SAME MAN AT EVERY DISTANCE
@@ -324,7 +324,7 @@ CBZ.massDraw = (function () {
         const l = C.life[r];
         if (l !== 1 && l !== 2 && !(l === 4 && !D.inDead[r] && D.fellAs[r])) continue;
         const dx = C.x[r] - cp.x, dz = C.z[r] - cp.z, d2 = dx * dx + dz * dz;
-        // the band [inner, nearR] is in both: two identical impostors, never a gap
+        // the band [inner, nearR] is in both: the same body from both, never a gap
         if (d2 < in2) continue;
         addRow(D.far, r, C, age0, d2 < 220 * 220);
         cf++;

@@ -335,12 +335,13 @@
     p._panicSrcX = ex; p._panicSrcZ = ez;
   }
 
+  const GAWKED = new WeakMap();
   // round on his feet, as fast as a body turns (it was one frame, any angle)
   function turnTo(p, yaw) { if (CBZ.cityPedFaceYaw) CBZ.cityPedFaceYaw(p, yaw, 0.4); else p.group.rotation.y = yaw; }
   // a subject with standing panic decides: flee, gawk, or just stew.
   function resolve(p, dt) {
     // already committed to a flee/fight? let that play out — don't re-trigger.
-    if (p.state === "flee" || p.rage || p.state === "fight") return;
+    if (p.state === "flee" || p.rage || p.state === "fight" || p._cbResp === "hide") return;
     const bravery = braveryOf(p);
     // bravery RAISES the break point: a meek ped (bravery~0.12) breaks at ~0.49,
     // a hardened one (bravery~0.95) needs ~1.07 (i.e. effectively never on its
@@ -355,11 +356,13 @@
     // their head — the variety the crowd was missing.) Only flee the meek/wary,
     // OR anyone whose panic has truly maxed (right on top of it).
     const bold = p.aggr >= (A0().bold || 0.5);
-    if (bold && p.panic < 0.92) {
+    // (he looks once. If it goes on, a wave that comes nearer, a second shell, he goes like the rest: one stood beside a car and waited for the water)
+    const now = CBZ.now || 0, last = GAWKED.get(p);
+    if (bold && p.panic < 0.92 && !(last != null && now - last > 1500 && now - last < 12000)) {
       // start (or refresh) a gawk hold if not already gawking
       if ((p._gawkT || 0) <= 0) {
         p._gawkT = GAWK_HOLD;
-        p._gawkX = sx; p._gawkZ = sz;
+        p._gawkX = sx; p._gawkZ = sz; if (!(last != null && now - last < 12000 && now >= last)) GAWKED.set(p, now);
         // face it now; the phase-1 tick keeps them turned for the hold
         if (p.group) {
           const dx = sx - p.pos.x, dz = sz - p.pos.z;

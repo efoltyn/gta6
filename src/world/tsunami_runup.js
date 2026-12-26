@@ -70,11 +70,7 @@
                               // slope otherwise accelerates without bound and the scheme blows up
   const THETA = 0.8;          // the momentum blend (see substep)
   const WET = 0.02;           // m: wetter than this is water
-  // THE TEXTURE'S ENCODING is the shader's (world/water_spec.js RUN_ENC,
-  // which loads first); these fallbacks only serve a page without it
-  const ENC = CBZ.waterRunupEnc || { lo: -16, span: 64, depth: 25, speed: 16, dryLift: 0.6 };
-  const DRY_LIFT = ENC.dryLift;          // m a dry cell's drawn surface sits under its bed
-  const ENC_LO = ENC.lo, ENC_SPAN = ENC.span, DEPTH_ENC = ENC.depth, SPEED_ENC = ENC.speed;
+  const DRY_LIFT = 0.6;          // m a dry cell's surface sits under its bed, for whoever asks how deep it is
 
   function create(o) {
     o = o || {};
@@ -109,8 +105,6 @@
     let t = 0, steps = 0, subTotal = 0, lastMs = 0, msSum = 0, msN = 0, msMax = 0;
     let peakLandVol = 0, landVol = 0, inflow = 0;
     let forcing = null;
-    let tex = null, texData = null, texDirty = true;
-    let etaVizA = null, etaVizB = null;
 
     const cxAt = (i) => x0 + (i + 0.5) * dx, czAt = (j) => z0 + (j + 0.5) * dx;
 
@@ -242,7 +236,7 @@
     }
     // a building came down: its footprint is rubble from now on
     function setFallen(ref) {
-      for (let i = 0; i < blocks.length; i++) if (blocks[i].ref === ref && !blocks[i].fallen) { blocks[i].fallen = true; rebuildFaces(); return true; }
+      for (let i = 0; i < blocks.length; i++) if (blocks[i].ref === ref && !blocks[i].fallen) { blocks[i].fallen = true; F.fallenCount++; rebuildFaces(); return true; }
       return false;
     }
 
@@ -488,7 +482,6 @@
         for (let c = 0; c < B.cells.length; c++) { const k = B.cells[c]; if (h[k] > WET) { const e = zb[k] + h[k]; if (e > il) il = e; } }
         B.inLvl = il;
       }
-      texDirty = true;
       const ms = (typeof performance !== "undefined" ? performance.now() : Date.now()) - T0;
       lastMs = ms; msSum += ms; msN++; if (ms > msMax) msMax = ms;
       for (let a = 0; a < F.after.length; a++) { try { F.after[a](dt, F); } catch (e) {} }
@@ -537,77 +530,12 @@
     }
     function buildingOf(ref) { for (let i = 0; i < blocks.length; i++) if (blocks[i].ref === ref) return blocks[i]; return null; }
 
-    /* ---- THE GPU COPY: one RGBA8 texel per cell --------------------------
-       R,G  the drawn surface (16 bit over ENC_LO..+ENC_SPAN m)
-       B    depth, sqrt-encoded (fine at the waterline, coarse at 20 m)
-       A    speed (0..SPEED_ENC m/s)                                       */
-    function texture() {
-      const THREE = (typeof window !== "undefined") ? window.THREE : null;
-      if (!THREE || !ready) return null;
-      if (!tex) {
-        texData = new Uint8Array(NN * 4);
-        tex = new THREE.DataTexture(texData, n, n, THREE.RGBAFormat, THREE.UnsignedByteType);
-        tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter;
-        tex.generateMipmaps = false; tex.flipY = false;
-        tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-        tex.name = "tsunami-runup";
-      }
-      if (texDirty) {
-        if (!etaVizA) { etaVizA = new Float32Array(NN); etaVizB = new Float32Array(NN); }
-        for (let k = 0; k < NN; k++) {
-          const hk = h[k];
-          etaVizA[k] = hk > WET ? zb[k] + hk : zb[k] - DRY_LIFT;
-        }
-        /* KILL THE VOXEL STAIRCASE ON DIAGONAL FRONTS: where a deep wet cell
-           borders a dry cell (or a steep >1 m drop along the curved beach),
-           bilinear sampling of raw grid cells forms giant axis-aligned stairs.
-           Two light isotropic 3x3 passes on steep-gradient cells ONLY (visual
-           GPU texture only — physics h/u/v stay untouched) turn the staircase
-           into a smooth, organic plunging water front. */
-        for (let pass = 0; pass < 2; pass++) {
-          const src = pass === 0 ? etaVizA : etaVizB;
-          const dst = pass === 0 ? etaVizB : etaVizA;
-          dst.set(src);
-          for (let j = 1; j < n - 1; j++) {
-            const row = j * n;
-            for (let i = 1; i < n - 1; i++) {
-              const k = row + i;
-              const c0 = src[k];
-              const l = src[k - 1], r = src[k + 1], d0 = src[k - n], u0 = src[k + n];
-              const jump = Math.max(Math.abs(l - c0), Math.abs(r - c0), Math.abs(d0 - c0), Math.abs(u0 - c0));
-              if (jump < 0.75) continue;
-              const d1 = src[k - n - 1], d2 = src[k - n + 1], u1 = src[k + n - 1], u2 = src[k + n + 1];
-              const avg = (c0 * 4 + (l + r + d0 + u0) * 2 + (d1 + d2 + u1 + u2)) / 16;
-              // keep dry cells safely tucked below their bed so dry ground never gets wetted
-              dst[k] = h[k] > WET ? avg : Math.min(zb[k] - 0.12, avg);
-            }
-          }
-        }
-        for (let k = 0; k < NN; k++) {
-          const hk = h[k];
-          const eta = etaVizA[k];
-          let e = Math.round(((eta - ENC_LO) / ENC_SPAN) * 65535);
-          e = e < 0 ? 0 : e > 65535 ? 65535 : e;
-          const o4 = k * 4;
-          texData[o4] = e >> 8; texData[o4 + 1] = e & 255;
-          const d = hk > DEPTH_ENC ? 1 : hk / DEPTH_ENC;
-          texData[o4 + 2] = Math.round(Math.sqrt(d) * 255);
-          const sp = Math.hypot(u[k], v[k]) / SPEED_ENC;
-          texData[o4 + 3] = Math.round((sp > 1 ? 1 : sp) * 255);
-        }
-        tex.needsUpdate = true;
-        texDirty = false;
-      }
-      return tex;
-    }
-
     function reset() {
       h.fill(0); u.fill(0); v.fill(0); qx.fill(0); qz.fill(0);
       F.seep = 0;
       hmax.fill(0); arrive.fill(-1);
       t = 0; steps = 0; subTotal = 0; msSum = 0; msN = 0; msMax = 0; peakLandVol = 0; landVol = 0; inflow = 0; hmLast = 4;
       for (let b = 0; b < blocks.length; b++) { const B = blocks[b]; B.rimLvl = -99; B.rimNow = -99; B.inLvl = -99; B.maxH = 0; B.maxHV2 = 0; }
-      texDirty = true;
     }
 
     /* ---- THE BOOKS ------------------------------------------------------- */
@@ -639,7 +567,7 @@
     const F = {
       n: n, cell: dx, x0: x0, z0: z0, size: n * dx, restY: restY, NN: NN,
       zb: zb, h: h, u: u, v: v, hmax: hmax, arrive: arrive, coast: coast, forced: forced, bid: bid,
-      after: [], seep: 0,
+      after: [], seep: 0, fallenCount: 0,
       get ready() { return ready; },
       get t() { return t; },
       get blocks() { return blocks; },
@@ -649,7 +577,7 @@
       setBlocks: setBlocks, setFallen: setFallen,
       setForcing: function (fn) { forcing = typeof fn === "function" ? fn : null; },
       step: step, sample: sample, cellAt: cellAt, blockAt: blockAt, buildingOf: buildingOf,
-      texture: texture, reset: reset, stats: stats,
+      reset: reset, stats: stats,
     };
     if (o.build !== false) bedSlice(n);
     return F;
@@ -703,7 +631,7 @@
     const ws = {};
     return function (x, z, out) {
       const r = cur === field ? field.sample(x, z, out) : null;
-      if (r && r.in > 0 && r.forced < 0.5) return out;
+      if (r && r.in > 0 && (r.forced < 0.5 || field.river)) return out;
       out.depth = seaY(x, z) - groundY(x, z);
       const e = CBZ.waterEventSample ? CBZ.waterEventSample(x, z, null, ws) : null;
       out.u = e && e.active ? e.currentX || 0 : 0;
@@ -715,6 +643,5 @@
   CBZ.tsuRunup = {
     create: create, attach: attach, detach: detach, debrisFlow: debrisFlow,
     current: function () { return cur && cur.ready ? cur : null; },
-    ENC: ENC,
   };
 })();

@@ -870,6 +870,7 @@
         bx("solid", px0 + (i + 0.5) * (px1 - px0) / 4, deck + ph / 2, pz0, 0.02, ph, 0.02, C.steel);
         bx("solid", px0 + (i + 0.5) * (px1 - px0) / 4, deck + ph / 2, pz1, 0.02, ph, 0.02, C.steel);
       }
+      for (const y of [0.06, 1.01]) bx("solid", (px0 + px1) / 2, deck + y, (pz0 + pz1) / 2, px1 - px0, 0.04, pz1 - pz0, C.steel);      // (a floor and a shelf: the upper bottles stood on nothing)
       for (let r = 0; r < 2; r++) for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) {
         const tx = px0 + 0.5 + j * 0.8, tz = pz0 + 0.55 + i * 0.85, ty = deck + 0.08 + r * 0.95;
         cy("solid", tx, ty + 0.3, tz, 0.15, 0.15, 0.6, C.tank, 10);
