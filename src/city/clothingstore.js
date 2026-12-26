@@ -1119,11 +1119,12 @@
   // the owned composables, the worn ones marked
   function ownedRows() {
     const e = econ();
-    const list = (e && e.itemsByTag) ? e.itemsByTag("clothing") : [];
+    const list = (e && e.itemsByTag) ? e.itemsByTag("clothing").concat(e.itemsByTag("western")) : [];
     const fit = (CBZ.cityFitGet && CBZ.cityFitGet()) || { items: [] };
     const wornSet = {};
     const current = g.cityWornOutfit;
-    if (current?.itemId) wornSet[current.itemId] = true;
+    if (current?.western) current.western.forEach(id => { wornSet[id] = true; });
+    else if (current?.itemId) wornSet[current.itemId] = true;
     else if (!current || current.composite || current.id === "street")
       (fit.items || []).forEach(id => { wornSet[id] = true; });
     const rows = [];
