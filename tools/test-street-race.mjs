@@ -17,6 +17,10 @@ Object.assign(P,{driving:false,dead:false,hp:100});
 C.cityWorldEnsure();g.cash=3500;P.pos.set(-2,0,-100);
 C.camera.position.set(-2,3.5,-108);C.camera.lookAt(-2,1,-100);C.camera.updateMatrixWorld();
 C.city.playerActor={isPlayer:true,pos:P.pos};
+// what the race display is told
+const shown={race:null,words:[],last:null,home:null};
+C.raceHud={start:o=>Object.assign(shown,{race:o,words:[],last:null,home:null}),update:u=>{shown.last={time:u.time,left:u.left,place:u.place,ahead:u.ahead,behind:u.behind,me:{...u.racers.me},them:{...u.racers.them}};},
+  say:t=>shown.words.push(t),lights(){},finish:f=>{shown.home=f;},stop(){shown.race=null;},on:()=>shown.race?shown.race.id:false,face:()=>null};
 const pink=process.argv.includes("--pink");
 const me=C.citySpawnOwnedCar(-2,-100,pink && phone ? "Bison Apex" : "Voltra Ion");
 const r=C.cityMakeCar(-6,-100,0,true,C.cityEcon.carByName(pink && phone ? "Voltra Ion" : "Bison Apex"),.7);
@@ -77,9 +81,9 @@ options().pass();
 me.stolen=false;me.owned=true;
 const held=approach().price.cash;options().cash();
 assert.equal(g.cash,before-held);assert.equal(d.cash,cash-held);
-assert(R.course());assert.equal(R.readout(),"3");
-g.state="paused";for(let i=0;i<4/dt;i++)step();assert.equal(R.readout(),"3");
-g.state="playing";R.reset();assert.equal(g.cash,before);assert.equal(d.cash,cash);
+step();assert(R.course());assert.equal(shown.race.racers[1].label,r.npcDriver.name);assert.deepEqual(shown.words,["3"]);
+g.state="paused";for(let i=0;i<4/dt;i++)step();assert.deepEqual(shown.words,["3"]);
+g.state="playing";R.reset();assert.equal(shown.race,null);assert.equal(g.cash,before);assert.equal(d.cash,cash);
 approach();options().cash();P.driving=false;step();P.driving=true;
 assert.equal(g.cash,before-held);assert.equal(d.cash,cash+held);assert(!R.course());
 assert.equal(R.stats().losses,1);
@@ -92,10 +96,17 @@ const q=R.course();
 for(let i=0;i<42/dt && R.course();i++) {
   C.keys.w=!!q.green;
   step(true);
+  if(shown.race && !shown.home && shown.last) {
+    const {me,them,place}=shown.last;
+    assert(Number.isFinite(me.x+me.z+me.heading+them.x+them.z));
+    assert.equal(place,q.green?me.z<=them.z?1:2:0);      // nobody leads before the green
+  }
 }
 C.keys.w=false;
-print({frontier,phone,name:d.name,stake:pink?"cars":amount,metres:q.distance,player:q.playerM,rival:q.rivalM,elapsed:q.elapsed,winner:q.winner,reason:q.reason,readout:R.readout(),cash:g.cash,record:R.stats()});
-assert.equal(q.reason,"finish");assert(q.rivalM>10);assert(q.playerM>10);
+print({frontier,phone,name:d.name,stake:pink?"cars":amount,metres:q.distance,player:q.playerM,rival:q.rivalM,elapsed:q.elapsed,winner:q.winner,reason:q.reason,shown:shown.home,cash:g.cash,record:R.stats()});
+assert.equal(q.reason,"finish");assert.deepEqual(shown.words,["3","2","1","GO"]);
+assert.equal(shown.home.place,q.winner==="player"?1:2);assert.equal(shown.home.rows.length,2);assert.equal(shown.home.rows[shown.home.place-1].label,"You");
+assert(q.rivalM>10);assert(q.playerM>10);
 if(pink){
   assert.equal(g.cash,prev);
   assert.equal(q.winner,phone?"player":"rival");

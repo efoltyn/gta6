@@ -55,9 +55,16 @@ let draws = 0;
 THREE.createRenderer = THREE.WebGLRenderer = function () {
   return { domElement: el("canvas"), setPixelRatio() {}, setSize() {}, render() { draws++; }, capabilities: { getMaxAnisotropy: () => 1 } };
 };
-for (const f of ["race_core", "race_physics", "race_ai", "race_session", "race_car", "race_track", "race_venue", "race_audio", "race_game"]) {
+for (const f of ["race_core", "race_physics", "race_ai", "race_session", "race_car", "race_track", "race_venue", "race_audio"]) {
   vm.runInThisContext(fs.readFileSync(path.join(ROOT, "src/race", f + ".js"), "utf8"), { filename: f + ".js" });
 }
+const told = { start: 0, laps: 0, lap: 0, places: new Set(), off: 0, home: null, last: null };
+CBZ.raceHud = {
+  start(o) { Object.assign(told, { start: told.start + 1, laps: o.laps, box: o.track.pts, home: null }); }, lights() {}, say() {}, stop() {}, on: () => true,
+  update(u) { told.lap = u.lap; told.places.add(u.place); for (const k in u.racers) if (!isFinite(u.racers[k].x + u.racers[k].z + u.racers[k].heading)) told.off++; },
+  finish(f) { told.home = Object.assign(told.home || {}, f); },
+};
+vm.runInThisContext(fs.readFileSync(path.join(ROOT, "src/race/race_game.js"), "utf8"), { filename: "race_game.js" });
 const RG = window.__race;
 check("the page boots and publishes __race", !!RG && !!window.__raceReady);
 
@@ -76,6 +83,8 @@ check("no NaN in any car", !nan);
 check("nobody through the wall", maxU < RG.core.DIMS.WALL_U + 0.5, maxU.toFixed(2));
 const fin = RG.entries.filter((e) => e.finishT).length;
 check("cars took the flag", fin >= 8, fin + "/10");
+check("the display was told the race", told.start === 1 && told.laps === 2 && told.lap >= 2 && !told.off, "lap " + told.lap + ", places " + [...told.places]);
+check("and the result: ten rows in order, you among them", !!told.home && told.home.rows.length === 10 && told.home.rows.every((r, i) => r.place === i + 1) && told.home.rows.filter((r) => r.you).length === 1 && told.home.rows[told.home.place - 1].you);
 check("frames were drawn", draws > 1000, draws);
 el("again").click();
 check("RACE AGAIN lays a fresh grid", RG.SES.phase === "grid" && RG.entries.every((e) => e.car.lap === 0 && !e.finishT));
