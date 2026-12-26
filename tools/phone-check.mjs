@@ -292,5 +292,28 @@ ok(CBZ.phoneClose() === true && !CBZ.phoneIsOpen() && CBZ.cityMenuOpen === false
 const allText = headlines().concat(spoken).join("\n");
 ok(!/[—–·•]/.test(allText), "no em dashes or middle dots in news, posts or lines");
 
+// Stock app in desktop and rotated touch layouts.
+{
+THREE.CanvasTexture.prototype.dispose=()=>{};
+const pub={id:'corp',sym:'BUN',name:'Bun Brothers',industry:'Restaurants',public:true,count:2,locations:[{x:3,z:5,name:'The Greasy Spoon',district:'East Side'}]};
+const priv={id:'private-star',name:'Star',industry:'Hotels',public:false,count:1,locations:[{x:100,z:50,name:'Star',district:'West Side'}]};
+CBZ.businessDirectory={forSymbol:s=>pub,all:()=>[pub,priv],byId:id=>id===pub.id?pub:id===priv.id?priv:null};
+let held=0, routed=null;
+CBZ.fullMap={setWaypoint:(x,z,name)=>routed=[x,z,name]};
+CBZ.stocks={tape:()=>[{sym:'BUN',name:'Bun Brothers',change:25,history:[8,9,8.5,10],price:10,ceo:'Guy'}],position:()=>({qty:held,value:10*held,pnl:0}),buy:(s,n)=>{held+=n;CBZ.game.cash-=n*10.05;return {ok:true,total:n*10.05}},sell:(s,n)=>{held-=n;CBZ.game.cash+=n*9.95;return {ok:true,proceeds:n*9.95}}};
+const tap=name=>{const hits=CBZ._phoneHits(),h=hits.find(h=>h.word===name);if(!h) throw Error(name+JSON.stringify(hits));ok(CBZ._phoneTap(h.x+h.w/2,h.y+h.h/2),name)};
+for(const wide of [false,true]){
+CBZ.touchMode=wide; win.innerHeight=wide?415:860;CBZ.game.cash=100.5;
+ok(CBZ.cityOpenStock(),'open');ok(CBZ._phoneHits().some(h=>h.word===pub.name&&(h.x>500)===wide),'layout');
+tap('Industries');tap('Restaurants');ok(CBZ._phoneState().sIndustry==='Restaurants','industry');tap('Bun Brothers');ok(CBZ._phoneState().sSel==='BUN','pick');
+ok(!CBZ._phoneHits().some(h=>h.word==='Sell'),'no shares');tap('100');ok(!CBZ._phoneHits().some(h=>h.word==='Buy'),'insufficient funds');
+tap('max');tap('Buy');ok(held===10,'buy');tap('Sell');ok(held===0,'sell');
+ok(CBZ.cityOpenStock('BUN'),'direct quote');ok(CBZ._phoneState().sSel==='BUN','direct quote selected');
+ok(CBZ.cityOpenStock(),'reopen');tap('Private');tap('Star');ok(CBZ._phoneState().sSel===priv.id,'picked private company');
+ok(!CBZ._phoneHits().some(h=>h.word==='Buy'),'no buy private');tap('Route');ok(!CBZ.phoneIsOpen()&&routed?.[0]===100,'routed');
+ok(CBZ.cityOpenStock(priv.id),'direct private');ok(CBZ._phoneState().sFilter==='Private','direct private tab');
+CBZ.phoneClose();
+}
+}
 console.log((fails ? "FAIL" : "PASS") + " phone-check: " + passes + " passed, " + fails + " failed");
 process.exit(fails ? 1 : 0);

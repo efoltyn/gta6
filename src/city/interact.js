@@ -813,6 +813,57 @@
   });
 
   // ---- ZONES: interaction spots with no entity ----
+  // The directory returns a stable array for this city. Index entrances once,
+  // including their reach in each cell, so a walk checks just one small bucket.
+  const SHOPFRONT = 5.8, shopCells = new Map();
+  let indexedLocations = null;
+  function shopCell(n) { return Math.floor(n / 16); }
+  function nearbyCompany(px, pz, ctx) {
+    const D = CBZ.businessDirectory;
+    if (!D || !CBZ.cityOpenStock || ctx.gunDrawn || ctx.driving || ctx.cuffed) return null;
+    const locations = D.locations();
+    if (locations !== indexedLocations) {
+      indexedLocations = locations;
+      shopCells.clear();
+      for (const t of locations) {
+        if (!Number.isFinite(t.x) || !Number.isFinite(t.z)) continue;
+        for (let x = shopCell(t.x - SHOPFRONT); x <= shopCell(t.x + SHOPFRONT); x++) {
+          for (let z = shopCell(t.z - SHOPFRONT); z <= shopCell(t.z + SHOPFRONT); z++) {
+            const k = x + "," + z;
+            if (!shopCells.has(k)) shopCells.set(k, []);
+            shopCells.get(k).push(t);
+          }
+        }
+      }
+    }
+    const near = shopCells.get(shopCell(px) + "," + shopCell(pz));
+    if (!near) return null;
+    let best = null, limit = SHOPFRONT * SHOPFRONT;
+    for (const t of near) {
+      if (!t.lot || t.lot.demolished || Math.abs(ctx.pos.y - (t.y || 0)) > 3) continue;
+      const d2 = (t.x - px) ** 2 + (t.z - pz) ** 2;
+      if (d2 <= limit && D.forLot(t.lot)) { best = t; limit = d2; }
+    }
+    return best;
+  }
+  // Stay behind doors, counters and bystanders. The same title appears above
+  // the keyboard action and in the thumb dock, which has no separate role line.
+  I.registerZone({
+    id: "zone-shopfront", kind: "shopfront", driving: false, thumb: "last", near: SHOPFRONT, prio: -100,
+    find: nearbyCompany,
+    options: [{ id: "shopfront-company", slot: "i", campaignSafe: true,
+      label: function (t) { const c = CBZ.businessDirectory.forLot(t.lot); return c && c.sym ? "Stock" : "Company"; },
+      onSelect: function (t) {
+        const c = CBZ.businessDirectory.forLot(t.lot);
+        if (c && !t.lot.demolished) CBZ.cityOpenStock(c.sym || c.id);
+      },
+    }],
+  });
+  I.describe("shopfront", function (t) {
+    const c = CBZ.businessDirectory.forLot(t.lot);
+    if (!c) return null;
+    return { label: c.name + (c.count > 1 ? " · Chain" : " · Independent") + (c.sym ? " · $" + c.sym : " · Private") };
+  });
   I.registerZone({
     id: "zone-club", thumb: true, near: 3, kind: "club", prio: 11, driving: false,
     find: function (px, pz) {
