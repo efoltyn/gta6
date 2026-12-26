@@ -113,6 +113,16 @@ if (B) {
     console.log("the white of the eyes, in corners: near " + eyes(near) + ", light body " + eyes(mid) + ", far " + eyes(farL));
     ok(eyes(near) > 40 && eyes(mid) > 40, "a near mesh has no whites to its eyes");
   }
+  for (const body of B.bodies) for (const lod of body.lod.slice(3)) {
+    const face = new Map();
+    for (let k = 0; k < lod.verts; k++) {
+      const bone = lod.part[k * 2], slot = lod.part[k * 2 + 1];
+      if (!face.has(bone)) face.set(bone, new Array(8).fill(0));
+      face.get(bone)[slot]++;
+    }
+    ok([...face.values()].some(c => c[0] && c[3] >= 8 && c[6] >= 8 && c[7] >= 6),
+      body.build + " distant skull missing eyes, brows or lips");
+  }
   // Force an exchange larger than the spare slots. Camera and rows flip
   // relative order in one cut, before the animation clock has advanced.
   // Inspect the submitted instances: shown[] alone also counted empty fades.

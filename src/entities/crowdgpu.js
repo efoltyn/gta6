@@ -393,8 +393,8 @@
      the normals of a round thing. In the piece's own space, so it moves with the bone the body has.
      Kinds: [length: x y z, corners round, cuts along it, corners in front | square] */
   const HULL = {
-    mid: { torso: ["y", 8, 4], waist: ["y", 7, 2], pelvis: ["y", 6, 3], armsUpper: ["y", 5, 3], armsLower: ["y", 5, 2], hands: ["z", 4, 2], legsUpper: ["y", 5, 3], legsLower: ["y", 5, 3], shoes: ["z", 4, 3], head: ["y", 7, 4], hair: ["y", 8, 4], gear: ["", 5, 3] },
-    tiny: { torso: ["y", 5, 3], waist: ["y", 4, 2], pelvis: ["y", 4, 2], armsUpper: ["y", 3, 2], armsLower: ["y", 3, 2], legsUpper: ["y", 4, 2], legsLower: ["y", 4, 2], shoes: ["z", 3, 2], head: ["y", 4, 3], hair: ["y", 6, 3], gear: ["", 4, 2] },
+    mid: { torso: ["y", 8, 4], waist: ["y", 7, 2], pelvis: ["y", 6, 3], armsUpper: ["y", 5, 3], armsLower: ["y", 5, 2], hands: ["z", 4, 2], legsUpper: ["y", 5, 3], legsLower: ["y", 5, 3], shoes: ["z", 4, 3], head: ["y", 8, 5], hair: ["y", 8, 4], gear: ["", 5, 3] },
+    tiny: { torso: ["y", 5, 3], waist: ["y", 4, 2], pelvis: ["y", 4, 2], armsUpper: ["y", 3, 2], armsLower: ["y", 3, 2], legsUpper: ["y", 4, 2], legsLower: ["y", 4, 2], shoes: ["z", 3, 2], head: ["y", 6, 4], hair: ["y", 6, 3], gear: ["", 4, 2] },
   };
   function hulls(M, bones, regionOf, tiny) {
     const K = tiny ? HULL.tiny : HULL.mid, pos = [], nrm = [], col = [], part = [], idx = [], at = bones.map(function () { return []; }), q = new THREE.Quaternion(), t = new THREE.Vector3(), AX = { x: 0, y: 1, z: 2 };
@@ -407,11 +407,7 @@
       const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < T.length; i++) for (let k = 0; k < 3; k++) { const x = P(T[i], k); if (x < lo[k]) lo[k] = x; if (x > hi[k]) hi[k] = x; }
       const c0 = [0, 0, 0]; for (let i = 0; i < T.length; i++) for (let k = 0; k < 3; k++) c0[k] += M.color[T[i] * 3 + k] / T.length;
       const put = function (x, y, z, nx, ny, nz) { pos.push(x / sc[0], y / sc[1], z / sc[2]); nrm.push(nx / sc[0], ny / sc[1], nz / sc[2]); col.push(c0[0], c0[1], c0[2]); part.push(b, slot); return pos.length / 3 - 1; };
-      if (r === "eyes") {                                               // two dark marks, a hair before the skull
-        if (tiny) continue; const y0 = lo[1], y1 = hi[1], z = hi[2] + 0.006, w = (hi[0] - lo[0]) * 0.34;
-        for (const x of [lo[0], hi[0] - w]) { const a = put(x, y0, z, 0, 0, 1); put(x + w, y0, z, 0, 0, 1); put(x + w, y1, z, 0, 0, 1); put(x, y1, z, 0, 0, 1); idx.push(a, a + 1, a + 2, a, a + 2, a + 3); }
-        continue;
-      }
+      if (r === "eyes") continue; // Both distant faces are fitted to the skull below.
       const size = [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]], big = Math.max(size[0], size[1], size[2]);
       if (r === "gear" && (big < (tiny ? 0.24 : 0.14) || ++small > (tiny ? 10 : 24))) continue;      // (a pouch, a buckle)
       const k = K[r]; if (!k) continue;
@@ -442,6 +438,37 @@
         for (let i = 0; i < N; i++) { p3[a] = g.h; p3[u] = g.L[i * 5]; p3[v] = g.L[i * 5 + 1]; const l = Math.hypot(1, sl); n3[a] = sl / l; n3[u] = g.L[i * 5 + 2] / l; n3[v] = g.L[i * 5 + 3] / l; put(p3[0], p3[1], p3[2], n3[0], n3[1], n3[2]); }
       }
       for (let j = 0; j + 1 < ring.length; j++) for (let i = 0; i < N; i++) { const p = base + j * N + i, o = base + j * N + (i + 1) % N; idx.push(p, o, o + N, p, o + N, p + N); }
+      if (r === "head" && slot === S_SKIN) {
+        // The two front vertices straddle +Z. Follow their depth down
+        // the cheek to keep features attached to the simplified jaw.
+        const point = (x, y, inset, tone, shade) => {
+          const h = lo[1] + y * size[1];
+          let j = 1; while (j < ring.length - 1 && ring[j].h < h) j++;
+          const A = ring[j - 1], B = ring[j], t = (h - A.h) / (B.h - A.h);
+          const depth = g => (g.L[0] + g.L[(N - 1) * 5]) / 2;
+          const z = depth(A) * (1 - t) + depth(B) * t + inset * size[2];
+          const k = put((hi[0] + lo[0]) / 2 + x * size[0], h, z, 0, 0, 1);
+          part[k * 2 + 1] = tone;
+          if (tone === S_FIXED) col.fill(shade, k * 3, k * 3 + 3);
+          return k;
+        };
+        const line = (x, y, w, h, tilt, tone) => {
+          const v = point(x - w, y - tilt, .012, tone, .052);
+          point(x, y - h, .016, tone, .014);
+          point(x + w, y + tilt, .012, tone, .052);
+          point(x, y + h, .016, tone, .022);
+          idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
+        };
+        for (const side of [-1, 1]) {
+          line(side * .166, .49, .098, .036, side * .008, S_FIXED);
+          line(side * .166, .565, .112, .021, side * .012, S_HAIR);
+        }
+        const tip = point(0, .355, .086, S_SKIN);
+        point(-.065, .34, .01, S_LIPS); point(.065, .34, .01, S_LIPS);
+        point(0, .49, .01, S_SKIN);
+        idx.push(tip, tip + 1, tip + 2, tip, tip + 3, tip + 1, tip, tip + 2, tip + 3);
+        line(0, .235, .135, .036, 0, S_LIPS);
+      }
       const low = r === "pelvis" || r === "head" || r === "gear" || r === "shoes" || r === "hands", top = base + (ring.length - 1) * N;       // (the ends nobody sees are left open)
       if (!limb && r !== "waist") for (let i = 1; i + 1 < N; i++) idx.push(top, top + i, top + i + 1);
       if (low) for (let i = 1; i + 1 < N; i++) idx.push(base, base + i + 1, base + i);
