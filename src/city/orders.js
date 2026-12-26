@@ -168,6 +168,7 @@
       // left the world): nothing is left to order
       if (a._protUnit === "mansion" && CBZ.cityPeds && CBZ.cityPeds.indexOf(a) < 0) { clear(a); return; }
       o.t += dt || 0;
+      if (a._protUnit && CBZ.cityGuardOffPost?.(a)) return;
       // HOLD HERE: he keeps the spot you gave him (back to it if pushed off)
       if (o.security && !worksForYou(a)) { clear(a); return; }
       if (o.kind === "hold") {

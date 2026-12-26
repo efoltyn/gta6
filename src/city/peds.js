@@ -1072,7 +1072,7 @@
       this.seekPlayer = this._benchLot = this._tellW = this._tellPose = this._tellKind = this._tellT = this.robbable = this._campFolk =
       this._aiding = this._occupyPass = this._iopts = this._local = this._cr = this._crT = this._tellOff = this._tellFace = this._foldUntil =
       this._chinRoll = this._vfS = this._keepBusy = this._fell = this._missed = this._askT = this._vHurryMul = this._vHurryT = this._rkLoot =
-      this._njCarjack = this._baseSpeed0 = this._jackTryT = this._mugFleeT = this._burnBy = this._burnAt = this._pHitT = this._vSayT = this._vP =
+      this._njCarjack = this._baseSpeed0 = this._jackTryT = this._mugFleeT = this._burnBy = this._burnAt = this._guardHitAt = this._pHitT = this._vSayT = this._vP =
       this._seat = this._snitchTurn = this._vFaceAt = this._lawShotT = this._needsMedic = this._morgueInScene = this._emgClaimed = this._morgueKeep =
       this._called = this._morgueClaimed = this._turnRest = this.huntPlayer = this._interiorRobber = this._turning = this._orderWas =
       this.recruited = this.tagColor = this._stateStaff = this._presStaff = this._presOfficer = this._twPose = this.hunt = this._leaving =
@@ -4699,7 +4699,7 @@
   // Canonical knockout / incapacitated check for Gang City (shared by KO loot,
   // interact verbs, roles, and outfits).
   function isKnockedOut(p) {
-    if (!p || p.dead) return false;
+    if (!p || p.dead || p.char?.fall?.phase === "getup") return false;
     if ((p.ko || 0) > 0) return true;
     if (p._phys && p._phys.down > 0) return true;
     if (CBZ.vitals && CBZ.vitals.cuffable) {
@@ -9753,7 +9753,7 @@
       if (p._tailorJ && !p._spawnHidden) p._tailorJ.finish();      // (somebody else has shown him)
       if (p.npcHeat > 0) { p.npcHeat = Math.max(0, p.npcHeat - dt * 4); }
       if (p.offenseT > 0) p.offenseT -= dt;
-      if (p.ko > 0 && !p.dead) p.ko -= dt;
+      if (p.ko > 0 && !p.dead) p.ko = Math.max(p.char?._searchTake ? 0.05 : 0, p.ko - dt);
       if (p.dead) {
         if (p.tag) p.tag.visible = false;
         p.deadT += dt;
@@ -9927,7 +9927,20 @@
       // still a body on the ground: the stagger that put him down carried him
       // off the road onto the kerb, and nothing re-asked the floor under him
       // until he got up. He lay in the footway for the whole knockout.
-      if (p.ko > 0) { p.speed = 0; if (p._mv) CBZ.moves.reset(p._mv, p.pos); settleFeet(p, dt); if (d2 < ANIM_D2) animChar(p.char, 0, dt); continue; }
+      const rising = p.char?.fall?.on && p.char.fall.phase === "getup";
+      if (p.ko > 0 || rising) {
+        p.speed = 0;
+        if (p._mv) CBZ.moves.reset(p._mv, p.pos);
+        settleFeet(p, dt);
+        if (rising || d2 < ANIM_D2) animChar(p.char, 0, dt);
+        continue;
+      }
+      if (p._protUnit && CBZ.cityGuardReeling?.(p)) {
+        // Step the hit reaction once. Walking to formation or turning for
+        // an interaction here would move the feet a second time.
+        if (d2 < ANIM_D2) animChar(p.char, 0, dt);
+        continue;
+      }
       // wrapping his own wound (systems/vitals.js): he stands where he is,
       // hands on it, until it is done or somebody hits him
       if (p._vt && CBZ.vitals && CBZ.vitals.busy(p)) { p.speed = 0; if (p._mv) CBZ.moves.reset(p._mv, p.pos); settleFeet(p, dt); if (d2 < ANIM_D2) animChar(p.char, 0, dt); continue; }

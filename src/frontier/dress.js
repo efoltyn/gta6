@@ -109,8 +109,16 @@
     if(D.trail){F.trail?.(A,D.trail.map(p=>[x0+p[0],z0+p[1]]));const e=D.trail[D.trail.length-1];F.fenceCut?.(A,x0+e[0],z0+e[1]);}
     if(D.port)F.port?.(A,town,D.port);
     if(D.prison)F.prison?.(A,town,D.prison);                                          // (its ground is one of the town's pads)
-    if(D.ski){F.skiHill?.(A,town,town.id);for(const e of [D.ski.base,D.ski.head])keep.push({x0:x0+e[0]-9,x1:x0+e[0]+9,z0:z0+e[1]-9,z1:z0+e[1]+9});}
-    for(const [a,b,c,d] of D.pads||[])keep.push({x0:x0+a,x1:x0+b,z0:z0+c,z1:z0+d});
+    if(D.ski){
+      // Opposite the lift queue. Derive the normal from its two stations
+      // so the cable and tower terrain samples only run once, in skiHill.
+      const {base,head}=D.ski,dx=head[0]-base[0],dz=head[1]-base[1],off=6.4/Math.hypot(dx,dz);
+      for(const [at,model] of [[base,"Ridge 900 Rally"],[head,"Summit 450 Enduro"]]){
+        PARKED.push({x:x0+at[0]+dz*off,z:z0+at[1]-dx*off,face:Math.atan2(-dx,-dz),model,A,car:null});
+        keep.push({x0:x0+at[0]-9,x1:x0+at[0]+9,z0:z0+at[1]-9,z1:z0+at[1]+9});
+      }
+      F.skiHill?.(A,town,town.id);
+    }
     F.forecourts?.(A,town,lay,PARKED);
     if(D.oil){F.oilField?.(A,town,D.oil,D.jacks,PARKED);keep.push({x0:x0+D.oil.x-69,x1:x0+D.oil.x+69,z0:z0+D.oil.z-69,z1:z0+D.oil.z+69});}
     for(const q of D.jacks||[])keep.push({x0:x0+q[0]-4,x1:x0+q[0]+4,z0:z0+q[1]-5,z1:z0+q[1]+5});

@@ -722,7 +722,7 @@
       // a FLAT thing (a candy bar, a pack of gum, a blister strip) is stacked
       // the way a shop stacks it, so a block of them reads from the aisle;
       // the units run top-front first, which is the one a hand takes
-      const stack = columnHeight(bo, name, fit);
+      const stack = plan.kind === "eyewear" ? 1 : columnHeight(bo, name, fit);
       const units = [];
       for (let r = 0; r < rows; r++) {
         const p = boardPt(F, bo, tc, 0.014 + fit.fd / 2 + r * (fit.fd + GAP));
@@ -862,8 +862,29 @@
       const ra = a.kind === "table" ? -1 : (RANK[a.kind] || [])[a.level], rc = c.kind === "table" ? -1 : (RANK[c.kind] || [])[c.level];
       return (ra == null ? 9 : ra) - (rc == null ? 9 : rc) || (a.kind === "cap") - (c.kind === "cap") || a.d - c.d;
     });
-    seedBoards(plan, pool, dry);
-    fillBoards(plan, pool, dry, 2, 13);
+    if (plan.kind === "eyewear" && dry.length) {
+      // One facing per stand. Space them around the showroom at hand
+      // height instead of stacking glasses in piles like packaged goods.
+      const displays = pool.filter(bo => bo.kind === "table" || (bo.y-plan.FY > .6 && bo.y-plan.FY < 1.6));
+      const racks = displays.length ? displays : pool;
+      const span = racks.reduce((sum,bo)=>sum+bo.len,0);
+      const pitch = Math.max(.30,span / (dry.length*8));
+      let cursor = 0;
+      for (const bo of racks) {
+        const n = Math.max(1, Math.round(bo.len/pitch));
+        for (let i=0; i<n && !overBudget(plan,1); i++) {
+          const name = dry[cursor%dry.length], fit = fitOn(protoOf(name),bo);
+          if (!fit || fit.fw+.02>bo.len/n) continue;
+          const left = -bo.len/2 + (i+.5)*bo.len/n - fit.fw/2;
+          placeBlock(plan,bo,left,name,fit,1,1);
+          cursor++;
+        }
+      }
+      // The clerk sells any pair too big for a small store's fixtures.
+    } else {
+      seedBoards(plan, pool, dry);
+      fillBoards(plan, pool, dry, 2, 13);
+    }
     for (const sl of plan.slots) { const u = sl.units[0]; sl.lx = u.lx; sl.ly = u.ly; sl.lz = u.lz; }
   }
 

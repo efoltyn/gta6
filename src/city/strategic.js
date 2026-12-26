@@ -1543,7 +1543,7 @@
       // an act of STATE (a President's order, an enemy air force): the bus
       // still does every bit of damage, but nukeDetonate bills no street
       // crime to the player for it (city/warroom.js owns those consequences)
-      stateAct: !!opts.stateAct,
+      stateAct: !!opts.stateAct, sortie: opts.sortie, bunkerOrder:opts.bunkerOrder,
     };
     b.sol = solveFall(b.x0, b.y0, b.z0, b.vx, b.vy, b.vz, kind);
     /* THE DELIVERY PROFILE, chosen the way a real one is: ballistic unless the
@@ -1610,7 +1610,7 @@
     if (b.mesh) { dropBombMesh(b.mesh); b.mesh = null; _drawn = Math.max(0, _drawn - 1); }
   }
   function dropAllRounds() {
-    for (let i = 0; i < bombs.length; i++) dropRound(bombs[i]);
+    for (const b of bombs) { b.abandoned = true; dropRound(b); }
     bombs.length = 0;
     _drawn = 0;
   }
@@ -1647,16 +1647,17 @@
     bombCineImpact(b);
     // a roof hit blooms ON the roof; ground level gets a little standoff
     const iy = s.y > 2.5 ? s.y : Math.max(0.6, s.y) + 1.0;
-    if (b.kind === "buster") { resolveBuster(s.x, s.z, s.y, b.vx, b.vz, s.speed); return; }
+    if (b.kind === "buster") { resolveBuster(s.x, s.z, s.y, b.vx, b.vz, s.speed, b); return; }
     // ATTRIBUTION RIDES WITH THE WEAPON. b.by/b.byPlayer are what the release
     // was told (releaseStore); undefined leaves both branches on exactly the
     // defaults that shipped — who() for `by`, true for `byPlayer` — so the
     // piloted drop is unchanged and an ordered sortie can still name its owner.
-    if (b.kind === "nuke") { nukeDetonate(s.x, s.z, { by: b.by, byPlayer: b.byPlayer, stateAct: b.stateAct }); return; }
+    if (b.kind === "nuke") { nukeDetonate(s.x, s.z, { by: b.by, byPlayer: b.byPlayer, stateAct: b.stateAct, sortie: b.sortie }); b.landed = true; return; }
     detonate(s.x, iy, s.z, b.kind, {
       byPlayer: b.byPlayer !== false, by: b.by, dirx: b.vx, dirz: b.vz,
       mass: MASS[b.kind] || MASS.bomb, speed: s.speed,
     });
+    b.landed = true;
   }
 
   /* ==========================================================================
@@ -1998,9 +1999,14 @@
        • open ground → a deep crater blast, double scorch.
   ========================================================================== */
   const pendingBusters = [];                          // {x,z,surf,t,dx,dz,speed}
-  function resolveBuster(x, z, surf, vx, vz, speed) {
+  function busterLanded(b) {
+    b.landed = true;
+    if (b.bunkerOrder) b.bunkerOrder.landed(b.sol.x, b.sol.z);
+  }
+  function resolveBuster(x, z, surf, vx, vz, speed, b) {
     if (CBZ.CONFIG.STRAT_BUNKER_BUSTER === false) {
-      detonate(x, surf > 2.5 ? surf : 1.2, z, "bomb", { byPlayer: true, mass: MASS.bomb, speed: speed });
+      detonate(x, surf > 2.5 ? surf : 1.2, z, "bomb", { byPlayer: b.byPlayer !== false, mass: MASS.bomb, speed });
+      busterLanded(b);
       return;
     }
     // THE ENTRY SPIKE is DRAW ONLY — a penetrator going in is a spike of dust
@@ -2020,7 +2026,7 @@
     }
     // the burrow beat — a GBU does not go off at the surface, and the pause is
     // what sells that it is still travelling
-    pendingBusters.push({ x: x, z: z, surf: surf, t: 0.4, _lastMs: performance.now(), dx: vx || 0, dz: vz || 0, speed: speed || 0 });
+    pendingBusters.push({ store:b, x: x, z: z, surf: surf, t: 0.4, _lastMs: performance.now(), dx: vx || 0, dz: vz || 0, speed: speed || 0 });
   }
   CBZ.onUpdate(12.5, function (dt) {
     if (!pendingBusters.length) return;
@@ -2034,7 +2040,8 @@
       p.t -= stepS;
       if (p.t > 0) continue;
       pendingBusters.splice(i, 1);
-      busterDetonate(p.x, p.z, p.surf, p.dx, p.dz, p.speed);
+      busterDetonate(p.x, p.z, p.surf, p.dx, p.dz, p.speed, p.store);
+      busterLanded(p.store);
     }
   });
   // THE THREE-WAY VERDICT, unchanged in shape — but each branch is now ONE
@@ -2042,7 +2049,7 @@
   // and the BUILDING branch asks city/structural.js for the outcome instead of
   // yanking the lot straight to rubble. That is the difference between a
   // building vanishing and a building COMING DOWN.
-  function busterDetonate(x, z, surf, dx, dz, speed) {
+  function busterDetonate(x, z, surf, dx, dz, speed, store) {
     // How deep this round actually got, in metres of concrete-equivalent. This
     // is the number the whole weapon hangs on, and it is REAL: it comes from
     // the impact speed the ballistic solver handed back, which comes from the
@@ -2058,7 +2065,7 @@
     if (bunker && !bunker.breached) {
       let v = null;
       try {
-        v = CBZ.strategicBunkerBreach(bunker, { penCE: penCE, by: who() });
+        v = CBZ.strategicBunkerBreach(bunker, { penCE, by: store.by === undefined ? who() : store.by, attacker: store.bunkerOrder?.attacker });
       } catch (e) { v = null; }
       // pre-penetration bunkers.js (or none): treat any hit as a breach, so a
       // partial load can never make the weapon a dud (BLOCK LAW rule 2).
@@ -2068,7 +2075,7 @@
       if (verdict === "breach") {
         // the blast lives INSIDE the room. struct is irrelevant down here (a
         // bunker is not a lot), so this is the bus doing FX + people + rumble.
-        detonate(I.cx, iy, I.cz, "buster", { byPlayer: true, mass: kin.mass, speed: kin.speed });
+        detonate(I.cx, iy, I.cz, "buster", { byPlayer: store.byPlayer !== false, mass: kin.mass, speed: kin.speed });
         // guarantee the interior kill through the KILL BUS with an honest cause
         sweepKill(I.minX - 1, I.maxX + 1, I.minZ - 1, I.maxZ + 1, "airstrike");
         note("Direct hit · " + (bunker.name || "the bunker") + " is breached.", 2.6);
@@ -2076,14 +2083,14 @@
         // through most of the roof, not all of it: the room is survivable
         // hell, the shelter guarantee HOLDS, and the player is told why.
         detonate(I.cx, iy, I.cz, "buster", {
-          byPlayer: true, noDamage: false, scale: 0.45, mass: kin.mass, speed: kin.speed,
+          byPlayer: store.byPlayer !== false, noDamage: false, scale: 0.45, mass: kin.mass, speed: kin.speed,
         });
         sweepKill(x - 4, x + 4, I.minZ - 1, I.maxZ + 1, "airstrike");
         note("The roof cracked but held, come in faster and higher.", 3.2);
       } else {
         // spent on the berm. Still a 2-tonne warhead going off on a hillside.
         detonate(x, Math.max(1.2, surf) + 0.8, z, "buster", {
-          byPlayer: true, dirx: dx, dirz: dz, scale: 0.6, mass: kin.mass, speed: kin.speed,
+          byPlayer: store.byPlayer !== false, dirx: dx, dirz: dz, scale: 0.6, mass: kin.mass, speed: kin.speed,
         });
         note("Spent on the berm, that roof needs a faster, higher release.", 3.2);
       }
@@ -2114,7 +2121,7 @@
     }
     if (hit) {
       detonate(x, Math.max(1.2, surf - 3), z, "buster", {
-        byPlayer: true, dirx: dx, dirz: dz, lot: hit, mass: kin.mass, speed: kin.speed,
+        byPlayer: store.byPlayer !== false, dirx: dx, dirz: dz, lot: hit, mass: kin.mass, speed: kin.speed,
       });
       if (penCE >= BUSTER_PEN_CE * 0.6) {              // it genuinely reached the load path
         const byWho = who();
@@ -2136,7 +2143,7 @@
     }
     // 3) open ground → the deep crater
     detonate(x, 1.2, z, "buster", {
-      byPlayer: true, dirx: dx, dirz: dz, mass: kin.mass, speed: kin.speed,
+      byPlayer: store.byPlayer !== false, dirx: dx, dirz: dz, mass: kin.mass, speed: kin.speed,
     });
     if (CBZ.cityScorch) { try { CBZ.cityScorch(x, z, 11); } catch (e) {} }
   }
@@ -2363,7 +2370,7 @@
     }
     // panic buses (the loudest possible scare, C4's exact pattern)
     if (CBZ.cityPostEvent) { try { CBZ.cityPostEvent({ type: "explosion", pos: { x: x, y: 1, z: z }, radius: 400, intensity: 4 }); } catch (e) {} }
-    if (CBZ.cityEvent) { try { CBZ.cityEvent("explosion", { x: x, z: z, panic: 40, damage: 30, nuke: true }, { silent: true, noWanted: true }); } catch (e) {} }
+    if (CBZ.cityEvent) { try { CBZ.cityEvent("explosion", { x: x, z: z, panic: 40, damage: 30, nuke: true, managed: !!CBZ.detonate?._warroomWrapped }, { silent: true, noWanted: true }); } catch (e) {} }
 
     // The shared airstrike/RPG near-field already lays one central blast stain.
     // Do not add evenly spaced scorch decals here: from altitude they merge
@@ -2378,7 +2385,7 @@
       if (CBZ.doHitstop && !(CBZ.player && CBZ.player._aircraft)) { try { CBZ.doHitstop(0.22); } catch (e) {} }
     }
     // ONE CALL. The row does the rest.
-    detonate(x, y, z, "nuke", { byPlayer: opts.byPlayer !== false, by: opts.by });
+    detonate(x, y, z, "nuke", { byPlayer: opts.byPlayer !== false, by: opts.by, sortie:opts.sortie });
   }
   CBZ.strategicNukeDetonate = nukeDetonate;           // probe/tooling handle
 
@@ -2538,11 +2545,13 @@
       const rv = releaseVel(s, s.kind);
       _sv.vx = rv.vx; _sv.vy = rv.vy; _sv.vz = rv.vz;
       let b = null;
-      try { b = releaseStore(s.kind, p, _sv, { by: s.by, byPlayer: s.byPlayer, stateAct: s.stateAct }); } catch (e) { b = null; }
+      try { b = releaseStore(s.kind, p, _sv, { by: s.by, byPlayer: s.byPlayer, stateAct: s.stateAct, sortie:s.sortie, bunkerOrder:s.bunkerOrder }); } catch (e) { b = null; }
       if (s.group.userData.b2Spend) s.group.userData.b2Spend();
       if (typeof s.onRelease === "function") { try { s.onRelease(b, k, s); } catch (e) {} }
     }
-    if (s.kind === "nuke") note("WEAPON AWAY.", 2.4, { from: "Strategic Command", app: "messages" });
+    if (s.kind === "nuke") {
+      note("Weapon released.", 2.4, { from:"Strategic Command", app:"messages", tv:false });
+    }
   }
 
   /* THE ORDER. opts:
@@ -2608,7 +2617,7 @@
       tx: tx, tz: tz, ax: ax, az: az, dist: len, cruiseY: cruiseY, wps: wps,
       h: Math.atan2(ax, az), yawOff: rec.modelYawOffset || 0,
       kind: kind, count: Math.max(1, Math.min(4, (opts.count | 0) || 1)),
-      by: opts.by, byPlayer: opts.byPlayer !== false, stateAct: !!opts.stateAct,
+      by: opts.by, byPlayer: opts.byPlayer !== false, stateAct: !!opts.stateAct, sortie:opts.sortie, bunkerOrder:opts.bunkerOrder,
       onRelease: opts.onRelease, onEnd: opts.onEnd, label: opts.label || null,
       phase: "inbound", t: 0, sndT: 0, travelled: 0, vx: 0, vy: 0, vz: 0,
     };
@@ -2630,11 +2639,7 @@
       }
     }
     sorties.push(s);
-    if (kind === "nuke") {
-      note("NUCLEAR SORTIE AIRBORNE, one weapon inbound on " + (opts.label || "your mark") + ". Get underground.", 4.2,
-        { from: "Strategic Command", app: "messages" });
-      if (CBZ.sfxAt) { try { CBZ.sfxAt("siren", tx, tz, { volume: 0.4 }); } catch (e) {} }
-    }
+
     return { ok: true, sortie: s };
   }
   CBZ.strategicSortie = strategicSortie;
@@ -2728,6 +2733,15 @@
     }
 
     if (s.phase === "inbound") {
+      // Warn the target once the bomber is actually on approach.
+      // This stays on the private channel until an impact is confirmed.
+      if (s.kind === "nuke" && !s.warned && s.travelled > SORTIE.ROLL &&
+          Math.hypot(s.tx - s.pos.x, s.tz - s.pos.z) < 2600) {
+        s.warned = true;
+        note("Bomber approaching " + (s.label || "the target") + ". Take cover.", 4.2,
+          { from:"Strategic Command", app:"messages", tv:false });
+        CBZ.sfxAt?.("siren", s.tx, s.tz, { volume:0.4 });
+      }
       // the bay opens only on the run-in: past the initial point, lined up on
       // the mark and at height (or, after two minutes, whatever it has)
       const onRun = s.wps.length === 1 && Math.abs(s.err || 0) < 0.12 && s.pos.y >= s.cruiseY - 12;
@@ -2814,6 +2828,7 @@
     const el = g.elapsed || 0;
     if (el + 0.001 < _lastEl) {
       radZones.length = 0;
+      for (const p of pendingBusters) p.store.abandoned = true;
       pendingBusters.length = 0;
       dropAllRounds();
       for (const a of armed) if (a.mesh && a.mesh.parent) a.mesh.parent.remove(a.mesh);

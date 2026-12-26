@@ -115,9 +115,9 @@
                  colors: { legs: 0x19283d, torso: 0xf0f1ed, collar: 0x213a5a, arms: 0xf0f1ed, shoes: 0x10151d } },
     lifeguard:{ id: "lifeguard", hat: "bucket", name: "Lifeguard Reds", tier: "work", who: "lifeguards", price: 0, drip: 0, cap: true, capColor: 0xc8342f,
                  colors: { legs: 0xc8342f, torso: 0xc8342f, collar: 0xf1eee7, arms: 0xc8342f, shoes: 0xe8e8e2 } },
-    ski:      { id: "ski",       name: "Ski Instructor Jacket", tier: "work", who: "ski crews", price: 0, drip: 1,
+    ski:      { id: "ski",       name: "Ski Instructor Jacket", kit: {shades:"alpine"}, tier: "work", who: "ski crews", price: 0, drip: 1,
                  colors: { legs: 0x202936, torso: 0x286ba6, collar: 0xe67925, arms: 0x286ba6, shoes: 0x171b22 } },
-    ski_patrol:{ id: "ski_patrol", name: "Ski Patrol Shell", tier: "law", who: "ski patrol", price: 0, drip: 0,
+    ski_patrol:{ id: "ski_patrol", name: "Ski Patrol Shell", kit: {shades:"glacier"}, tier: "law", who: "ski patrol", price: 0, drip: 0,
                  colors: { legs: 0x202936, torso: 0xc83232, collar: 0xf2f0e8, arms: 0xc83232, shoes: 0x171b22 } },
     groundcrew:{ id: "groundcrew", hat: "ballcap", name: "Airside Hi-Vis", tier: "work", who: "airport ground crews", price: 0, drip: 0, cap: true, capColor: 0xe2cf31,
                  colors: { legs: 0x24344d, torso: 0xd8ca2f, collar: 0x24344d, arms: 0x24344d, shoes: 0x171b22 } },
@@ -1277,23 +1277,19 @@
     if (!ch) return;
     const want = kitMask(kit);
     // the shades: one fitted pair, kept while the fit keeps them
-    const sh = ch._detailShades;
+    const sh = ch._detailShades, style = typeof kit?.shades === "string" ? kit.shades : "agent";
     if (!(want & 1) || !ch.neck) {
       if (sh) {
         if (sh.parent) sh.parent.remove(sh);
         ch._detailShades = null;
-        const kids = ch.neck ? ch.neck.children : [];                      // the pocket pair comes back
-        for (let i = 0; i < kids.length; i++) if (kids[i].userData && kids[i].userData.eyewear) kids[i].visible = true;
+        CBZ.eyewear?.sync?.(ch);
       }
-    } else if (!sh || sh.parent !== ch.neck) {
+    } else if (!sh || sh.parent !== ch.neck || sh.userData.eyewear !== style) {
       if (sh && sh.parent) sh.parent.remove(sh);
-      const m = CBZ.eyewear ? CBZ.eyewear.make(ch, "agent") : null;
-      // a pocket pair bling.js already put on this face comes off: one pair per face
-      if (m) {
-        for (let i = ch.neck.children.length - 1; i >= 0; i--) { const c = ch.neck.children[i]; if (c.userData && c.userData.eyewear && c !== m) c.visible = false; }
-        ch.neck.add(m);
-      }
+      const m = CBZ.eyewear ? CBZ.eyewear.make(ch, style) : null;
+      if (m) ch.neck.add(m);
       ch._detailShades = m;
+      CBZ.eyewear?.sync?.(ch);
     }
     // the earpiece
     const ear = want & 2;
@@ -2806,7 +2802,7 @@
     if (/lieutenant|captain|major|colonel|commanding|commander|officer/i.test(t)) return dressed("army:officer", CAT.soldier, { kit: "officer" });
     if (/military police|gate|sentry|checkpoint|honou?r guard/i.test(t)) return dressed("army:mp", CAT.soldier, { kit: undefined, nation: undefined, hat: "beret", capColor: 0x7a1a20, duty: "security", footwear: "combat", colors: { belt: 0xe6e4dc, gloves: 0xe6e4dc } });
     if (/mechanic|ground crew|deck|fuel|loader|driver/i.test(t)) return dressed("army:crew", CAT.coveralls, { hat: "milcap", capColor: 0x44503a, worn: "toolbelt", name: "Motor Pool Overalls", colors: { torso: 0x4a5238, arms: 0x4a5238, legs: 0x4a5238, collar: 0x3a4030, clean: 1 } });
-    if (/pilot|aviator|aircrew/i.test(t)) return dressed("army:pilot", CAT.coveralls, { hat: "milcap", capColor: 0x3f4a38, worn: undefined, footwear: "combat", name: "Flight Suit", kit: { shades: true }, colors: { torso: 0x5a6246, arms: 0x5a6246, legs: 0x5a6246, collar: 0x454c36, gloves: 0x5b5340, clean: 1 } });
+    if (/pilot|aviator|aircrew/i.test(t)) return dressed("army:pilot", CAT.coveralls, { hat: "milcap", capColor: 0x3f4a38, worn: undefined, footwear: "combat", name: "Flight Suit", kit: { shades: "aviator" }, colors: { torso: 0x5a6246, arms: 0x5a6246, legs: 0x5a6246, collar: 0x454c36, gloves: 0x5b5340, clean: 1 } });
     return CAT.soldier;
   }
 
@@ -2988,11 +2984,11 @@
       { cut: "work", torso: 0x6b4e30, collar: 0x9a3a2c, accent: 0xa89066, legs: 0x4a4a3a, wear: 2, foot: "work", hat: "trapper", hatHex: 0x5a4632, hatAcc: 0x9a8260, worn: "rucksack", gloves: 0x5a4632, groom: { life: 4, beard: "full", hair: "long" } }], f: [
       { cut: "work", torso: 0x6b4e30, collar: 0x3f5f49, accent: 0xa89066, legs: 0x4a4a3a, wear: 1, foot: "work", hat: "trapper", hatHex: 0x4a4038, hatAcc: 0xa89678, gloves: 0x5a4632, groom: { hair: "pony" } }] },
     { re: /ski instructor|\bskier\b|snowboard/, name: "Slope Colours", who: "the slopes", tier: "fit", m: [
-      { cut: "wind", torso: 0xb63a34, collar: 0xe8e6e0, accent: 0xe8e6e0, legs: 0x23262b, foot: "combat", hat: "beanie:bobble", hatHex: 0xb63a34, hatAcc: 0xe8e6e0, gloves: 0x17181b, worn: "gilet", wornHex: 0x23262b },
-      { cut: "wind", torso: 0x2f5f9e, collar: 0xe8c84a, accent: 0xe8c84a, legs: 0x3a3f48, foot: "combat", hat: "beanie:bobble", hatHex: 0xe8c84a, hatAcc: 0x2f5f9e, gloves: 0x17181b },
-      { cut: "knit", torso: 0xe2ddd0, accent: 0xb63a34, collar: 0x2f4a6a, mark: 7, legs: 0x23262b, foot: "combat", hat: "headband", hatHex: 0x2f5f9e, gloves: 0x2f4a6a }], f: [
-      { cut: "wind", torso: 0xe9e6e0, collar: 0xc9707c, accent: 0xc9707c, legs: 0x2b2f38, foot: "combat", hat: "beanie:bobble", hatHex: 0xc9707c, hatAcc: 0xf2efe6, gloves: 0x2b2f38, groom: { hair: "long" } },
-      { cut: "knit", torso: 0x2b7a5c, accent: 0xe8e6e0, collar: 0xe8e6e0, mark: 7, legs: 0x23262b, foot: "combat", hat: "headband", hatHex: 0xe8e6e0, gloves: 0x23262b, groom: { hair: "pony" } }] },
+      { shades: "alpine", cut: "wind", torso: 0xb63a34, collar: 0xe8e6e0, accent: 0xe8e6e0, legs: 0x23262b, foot: "combat", hat: "beanie:bobble", hatHex: 0xb63a34, hatAcc: 0xe8e6e0, gloves: 0x17181b, worn: "gilet", wornHex: 0x23262b },
+      { shades: "glacier", cut: "wind", torso: 0x2f5f9e, collar: 0xe8c84a, accent: 0xe8c84a, legs: 0x3a3f48, foot: "combat", hat: "beanie:bobble", hatHex: 0xe8c84a, hatAcc: 0x2f5f9e, gloves: 0x17181b },
+      { shades: "aurora", cut: "knit", torso: 0xe2ddd0, accent: 0xb63a34, collar: 0x2f4a6a, mark: 7, legs: 0x23262b, foot: "combat", hat: "headband", hatHex: 0x2f5f9e, gloves: 0x2f4a6a }], f: [
+      { shades: "aurora", cut: "wind", torso: 0xe9e6e0, collar: 0xc9707c, accent: 0xc9707c, legs: 0x2b2f38, foot: "combat", hat: "beanie:bobble", hatHex: 0xc9707c, hatAcc: 0xf2efe6, gloves: 0x2b2f38, groom: { hair: "long" } },
+      { shades: "alpine", cut: "knit", torso: 0x2b7a5c, accent: 0xe8e6e0, collar: 0xe8e6e0, mark: 7, legs: 0x23262b, foot: "combat", hat: "headband", hatHex: 0xe8e6e0, gloves: 0x23262b, groom: { hair: "pony" } }] },
     { re: /lift hand|plough driver|snow|avalanche/, name: "Lift Crew Down", who: "the lift", tier: "work", m: [
       { cut: "wind", torso: 0xd8821e, collar: 0x23262b, accent: 0x23262b, legs: 0x2b2f38, wear: 1, foot: "work", hat: "trapper", hatHex: 0x2b3a2a, hatAcc: 0x8a7a60, gloves: 0x3a2c1f, groom: { life: 4, beard: "full" } }] },
     { re: /dock ?worker|\bdocker\b|stevedore|deckhand|\bsailor|fisherman|old captain|lighthouse|trawler/, name: "Harbour Wool", who: "the quay", tier: "work", m: [
@@ -3213,7 +3209,7 @@
     if (BARE(V)) c.sheer = 1;
     return (_trade[key] = {
       id: "trade", name: T.name, tier: T.tier || "street", who: T.who || "the street", price: 0, hard: T.hard, drip: T.tier === "money" ? 6 : 1, footwear: V.foot || "sneaker", trade: key,
-      worn: V.worn, wornHex: V.worn ? (V.wornHex != null ? V.wornHex : V.torso) : undefined, cap: !!V.hat, hat: V.hat, capColor: V.hatHex, capAccent: V.hatAcc, duty: V.duty, kit: V.shades || V.ear ? { shades: !!V.shades, earpiece: !!V.ear } : undefined, ink: T.ink, leg: V.leg,
+      worn: V.worn, wornHex: V.worn ? (V.wornHex != null ? V.wornHex : V.torso) : undefined, cap: !!V.hat, hat: V.hat, capColor: V.hatHex, capAccent: V.hatAcc, duty: V.duty, kit: V.shades || V.ear ? { shades: V.shades || false, earpiece: !!V.ear } : undefined, ink: T.ink, leg: V.leg,
       groom: V.groom && fem && V.groom.beard ? Object.assign({}, V.groom, { beard: undefined }) : V.groom, colors: c,
     });
   }

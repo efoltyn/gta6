@@ -984,7 +984,12 @@
   function punch(spec) {
     const v = VB(), pa = me();
     if (!v || !pa) return false;
-    if (v.holding(pa)) { release(true); return true; }   // LMB while holding = throw
+    if (v.holding(pa)) {
+      if (CBZ.game.mode === "city" && v.sessionOf(pa)?.verb === "grab" && CBZ.cityGripPunch && !CBZ.game.cityMeleeWeapon) {
+        CBZ.cityGripPunch(pa); // a repeated tap during recovery must never turn into a throw
+      } else release(true);
+      return true;
+    }
     if (CBZ.game.mode === "city" || CBZ.game.mode === "archipelago") {
       if (CBZ.melee && CBZ.melee.trigger) { CBZ.melee.trigger(true); CBZ.melee.trigger(false); return true; }
       return false;
@@ -1083,7 +1088,7 @@
      (city/interactions.js): HOLD E on a person is Grab (Pick up on a man who
      is down), registered by city/restrain.js, and once grabbed he STAYS in
      your hands so you can use his interaction options (I J K L, tap E Drop,
-     hold E Cuff, F Put in car). LMB unarmed throws him; a drawn gun keeps
+     hold E Cuff, F Put in car). LMB unarmed strikes from the collar grip; a drawn gun keeps
      the trigger (you shoot from behind him). */
   function econOn() { return CBZ.economyMode ? CBZ.economyMode() : CBZ.game.mode === "city"; }
   function cityHands() {
@@ -1103,7 +1108,7 @@
     if (CBZ.cityHasGun && CBZ.cityHasGun()) return;
     e.preventDefault();
     e.stopImmediatePropagation();          // city/combat.js's punch never sees it
-    release(true);
+    punch();
   });
 
   // ---- LATE-WRITE REGISTRY: only a handful of freshly-hit upright bodies ever

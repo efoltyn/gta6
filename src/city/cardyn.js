@@ -182,7 +182,7 @@
     const C = CLASS[kind] || CLASS_DEF;
     const roll = D.roll == null ? 0.6 : Math.max(0.3, D.roll);
     const drift = D.drift || 1;
-    const L = Math.max(1.6, D.wheelbase || 2.62);
+    const L = Math.max(kind === "motorcycle" ? 1.3 : 1.6, D.wheelbase || 2.62);
     P.L = L; P.wf = C.wf; P.drive = C.drive;
     P.a = L * (1 - C.wf);                // CG -> front axle
     P.b = L * C.wf;                      // CG -> rear axle

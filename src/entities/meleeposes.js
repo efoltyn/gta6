@@ -466,7 +466,10 @@
       // arms hanging; reactions below add to this and nothing else moves
       const b0 = ch.body.rotation, n0 = ch.neck ? ch.neck.rotation : null;
       S.dl = 0; S.mZ = 0; S.mX = 0; S.mYaw = 0;
-      S.bx = b0.x - ch.lean * mv; S.by = b0.y; S.bz = b0.z - ch.sway * mv;
+      // b0.y still contains the last reaction, only partly damped away.
+      // Anchor this frame's twist to gait so a single round cannot wind the
+      // shoulders up a little further on each render.
+      S.bx = b0.x - ch.lean * mv; S.by = hr?.on && hr.shot ? yGait : b0.y; S.bz = b0.z - ch.sway * mv;
       S.nx = (n0 ? n0.x : 0) + S.bx * 0.5; S.ny = (n0 ? n0.y : 0) + S.by * 0.8;
       S.pzL = ch.parts.la ? ch.parts.la.position.z : 0; S.pzR = ch.parts.ra ? ch.parts.ra.position.z : 0;
       S.rollL = 0; S.rollR = 0;
@@ -1383,10 +1386,13 @@
       WL.x += lx * 0.05 * h2; WR.x += lx * 0.05 * h2; WL.z += lz * 0.06 * h2; WR.z += lz * 0.06 * h2;
     } else if (hr.kind === "fold") {
       const f = sstep(0, 0.07, t) * (1 - sstep(0.30, hr.dur, t));
-      S.bx += 0.58 * amt * f;                                     // folds over the fist
+      // A side hit bends the trunk sideways, keeping the hips over the feet.
+      const across = hr.shot ? Math.abs(lx) : 0;
+      S.bx += 0.58 * amt * f * (1 - .40 * across);
+      if (hr.shot) S.bz -= lx * .16 * amt * f;
       S.by += (hr.tw || 0) * f;                                   // a round's line across the trunk turns the shoulders
       S.dl += 0.13 * amt * f;
-      S.mZ += -0.09 * amt * f;                                    // hips go back
+      S.mZ -= 0.09 * amt * f * (1 - .65 * across);
       S.nx += 0.30 * amt * f;
       _t.set(0.16, D.hipY + 0.42, 0.34); WL.lerp(_t, 0.75 * f);   // the arms come in to cover the belly
       _t.x = -0.16; WR.lerp(_t, 0.75 * f);
@@ -1739,6 +1745,8 @@
     return ROUND[b.kind] ? { style: "spun", side: b.arm === "l" ? 1 : -1 } : { style: "stiff", side: b.arm === "l" ? -1 : 1 };
   };
   MP.startFall = function (ch, o) {
+    // A second knockdown reuses the fall object. Discard the old request to rise.
+    if (ch._searchTake) ch._searchTake.rise = null;
     o = o || {};
     let f = ch.fall;
     if (!f || typeof f !== "object") f = ch.fall = {};
@@ -1771,6 +1779,7 @@
     const f = ch.fall;
     if (!f || !f.on) return false;
     if (f.phase === "getup") return true;
+    if (ch._searchTake && !ch._searchTake.done && !f.dead) { ch._searchTake.rise = f; return true; }
     // up again before he was down: out of the pose he is drawn in, not the one he was falling to
     if (f.phase === "fall" && ch.group && window.CBZ.rigEase) window.CBZ.rigEase(ch, ch.group);
     f.hold = false;
@@ -2260,7 +2269,7 @@
         const key = keysOf(ch)[lieName(f, FR)];
         mirrorInto(key, side, OUT);
         if (!f.dead) OUT[2] += (variant === "face" ? -1 : 1) * 0.025 * Math.sin(ch.breath * 2.4);   // he is still breathing
-        if (!f.hold && f.t >= f.dur) { f.phase = "getup"; f.gt = 0; f.from = null; f.land0 = 1; }
+        if (!f.hold && f.t >= f.dur) MP.getUp(ch);
       } else {
         f.gt += mdt;
         const seq = SEQ[FR.up];

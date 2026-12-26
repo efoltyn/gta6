@@ -67,13 +67,12 @@
   // where no President is the one they are after: rarer, farther off, never what is his, and never just after he has come in
   const PLAIN_FIRST = [300, 540], PLAIN_GAP = [900, 1500], PLAIN_R = [250, 600], PLAIN_CLEAR = 90, SPARE = { hospital: 1, cityhall: 1, school: 1 };
   const RETALIATE_S = 40;        // s from their country burning to their bomber rolling
-  const NUKE_MATCH_R = 1600;     // m: a detonation this close to an ordered aimpoint is that order
   const STATION = { w: 170, d: 80 };
   const STATION_TOWN_PAD = 140;  // m an air station keeps clear of any town's edge
   const BOMBER_SLOTS = [-62, 0, 62], JET_SLOTS = [-72, -36, 0, 36, 72];
 
   let CLOCK = 0;
-  const PEND = [];               // ordered nukes in the air: {x,z,attacker,target,label,byPlayer,t}
+  const PEND = [];               // pending stores by sortie, cleared on crash or detonation
   const LAUNCH_Q = [];           // queued bomber orders waiting for lazy-loaded airframes
   const RAID = { t: null, n: 0, foe: null };
   let RET = null;                // {foe, us, at}
@@ -181,7 +180,11 @@
     const c = CBZ.polity.countryOf ? CBZ.polity.countryOf(rec.id) : null;
     return c ? c.id : null;
   }
-  function placeName(x, z) { const r = placeAt(x, z); return r ? r.name : null; }
+  function placeName(x, z) {
+    const place = CBZ.aerial?.locate?.(x,z);
+    if (place) return place;
+    return placeAt(x,z)?.name || null;
+  }
 
   function capitalPoint(id) {
     const pw = PW(); if (!pw) return null;
@@ -760,11 +763,34 @@
     return "";
   }
 
+  function politicalImpact(us, country) {
+    if (!country || us !== nation()) return;
+    if (country === us) polAct("strike-own", { by:"self" }, function () { shock(us, -12); scandal(15); });
+    else polAct("strike", { target:country, by:"army" });
+  }
+
+  let bulletinId = 0;
   function launchBomberSortie(us, payloadKey, pl, tgt, carrier, n, storeDef, byPlayer, m, alreadyDebited) {
+    const sortie = "sortie:" + (++bulletinId);
+    let released = false, hit = false;
     const r = CBZ.strategicSortie ? CBZ.strategicSortie({
       x: tgt.x, z: tgt.z, kind: pl.kind, count: n, bomber: carrier.rec, label: tgt.label,
       by: null, byPlayer: false, stateAct: true,
+      sortie, onRelease: function (bomb) { if (bomb) released = true; },
+      // One political consequence per mission, after the delayed detonation.
+      bunkerOrder: pl.kind === "buster" ? { attacker:us, landed(x, z) {
+        if (hit) return;
+        hit = true;
+        const country = nationAt(x, z);
+        if (byPlayer) politicalImpact(us, country);
+        emit("bunker-impact", payload({ x, z, nation:country, label:placeName(x,z) }, us, { sortie, byPlayer }));
+      } } : null,
       onEnd: function (o) {
+        if (!released) {
+          const pending = PEND.findIndex(p => p.sortie === sortie);
+          if (pending >= 0) PEND.splice(pending, 1);
+          emit(o.crashed ? "sortie-lost" : "sortie-cancelled", { sortie, attacker:us, byPlayer, kind:pl.kind });
+        }
         if (!o.crashed) return;
         // a bomber that went down is gone from the fleet
         const def = A().aircraft[carrier.type];
@@ -775,11 +801,11 @@
     if (storeDef && m && !alreadyDebited) m[storeDef.field] = Math.max(0, (m[storeDef.field] | 0) - n);
     const carrierName = A().aircraft[carrier.type].name;
     if (pl.kind === "nuke") {
-      PEND.push({ x: tgt.x, z: tgt.z, attacker: us, target: tgt.nation, label: tgt.label, byPlayer: byPlayer, t: CLOCK });
-      emit("nuke-launched", payload(tgt, us, { byPlayer: byPlayer, carrier: carrierName, text: nameOf(us) + " launches a nuclear weapon at " + (tgt.label || "a target") }));
+      PEND.push({ sortie, x: tgt.x, z: tgt.z, attacker: us, target: tgt.nation, label: tgt.label, byPlayer: byPlayer, t: CLOCK });
+      emit("nuke-launched", payload(tgt, us, { sortie, byPlayer: byPlayer, carrier: carrierName, text: nameOf(us) + " launches a nuclear weapon at " + (tgt.label || "a target") }));
       return { ok: true, line: "The " + (carrier.type === "b2" ? "B-2" : "B-52") + " is rolling." };
     }
-    emit("bunker-strike-ordered", payload(tgt, us, { byPlayer: byPlayer, carrier: carrierName, mops: n, text: nameOf(us) + " sends a B-2 against " + (tgt.label || "a bunker") }));
+    emit("bunker-strike-ordered", payload(tgt, us, { sortie, byPlayer, carrier: carrierName, mops: n, text: nameOf(us) + " sends a B-2 against " + (tgt.label || "a bunker") }));
     return { ok: true, line: "The B-2 is rolling. " + (n > 1 ? "Two" : "One") + " in the same hole." };
   }
   let _qCheckT = 0;
@@ -821,6 +847,7 @@
       const jets = Math.max(1, Math.min(pl.aircraft, count(us, "jet") - (OUT[us] | 0)));
       const st = stationOf(us);
       OUT[us] = (OUT[us] | 0) + jets;
+      const sortie = "sortie:" + (++bulletinId);
       const f = CBZ.cityStrikeFlight({
         x: tgt.x, z: tgt.z, jets: jets, bombs: pl.each, kind: pl.kind,
         from: st ? { x: st.x, z: st.z } : null, by: null, byPlayer: false, stateAct: true,
@@ -828,18 +855,23 @@
         onImpact: function (im, fl, n) {
           exposedCheck(im.x, im.z, "bomb", us);
           if (n !== 1) return;
+          const at = { x: im.x, z: im.z, nation: nationAt(im.x, im.z), label: placeName(im.x, im.z) };
           let hit = null;
-          if (foe && PW() && PW().strikeOn) { try { hit = PW().strikeOn(foe, us, 1); } catch (e) {} }
-          emit("airstrike", payload(tgt, us, {
-            byPlayer: byPlayer, jets: jets, bombs: jets * pl.each, killed: hit ? hit.soldiers : 0,
-            text: nameOf(us) + " airstrike hits " + (tgt.label || nameOf(foe) || "the target"),
+          if (at.nation && at.nation !== us && PW()?.strikeOn) { try { hit = PW().strikeOn(at.nation, us, 1); } catch (e) {} }
+          if (byPlayer) politicalImpact(us, at.nation);
+          emit("airstrike", payload(at, us, {
+            sortie, intended: tgt.nation, byPlayer, jets, bombs: jets * pl.each, killed: hit ? hit.soldiers : 0,
+            text: nameOf(us) + " airstrike hits " + (at.label || nameOf(at.nation) || "the target"),
           }));
         },
-        onDone: function () { OUT[us] = Math.max(0, (OUT[us] | 0) - jets); },
+        onDone: function (flight) {
+          OUT[us] = Math.max(0, (OUT[us] | 0) - jets);
+          if (!flight.hits) emit("sortie-cancelled", { sortie, attacker:us, byPlayer });
+        },
       });
       if (!f) { OUT[us] = Math.max(0, (OUT[us] | 0) - jets); return { ok: false, why: "Nothing can get airborne right now, sir." }; }
       res = { line: (jets > 1 ? "Two jets" : "One jet") + " wheels up for " + (tgt.label || "the mark") + "." };
-      emit("airstrike-ordered", payload(tgt, us, { byPlayer: byPlayer, jets: jets, bombs: jets * pl.each, text: nameOf(us) + " orders an airstrike on " + (tgt.label || "a target") }));
+      emit("airstrike-ordered", payload(tgt, us, { sortie, byPlayer: byPlayer, jets: jets, bombs: jets * pl.each, text: nameOf(us) + " orders an airstrike on " + (tgt.label || "a target") }));
     } else {
       const storeDef = pl.store ? (A().stores[pl.store]) : null;
       const n = storeDef ? Math.max(1, Math.min(pl.each, m[storeDef.field] | 0)) : pl.each;
@@ -860,13 +892,6 @@
     // its leader goes underground the moment the order is given
     if (foe) { goToWar(us, foe); alert(foe, 3); }
     if (tgt.bunker && tgt.bunker.owner) alert(tgt.bunker.owner, 3);
-    // the country's verdict: a strike abroad is a strike on that country; a
-    // strike on your own soil is the act everyone hates (a nuke is priced
-    // when it goes off, onNuke below)
-    if (byPlayer && pl.kind !== "nuke") {
-      if (tgt.nation === us) polAct("strike-own", { by: "self" }, function () { shock(us, -12); scandal(15); });
-      else if (foe) polAct("strike", { target: foe, by: "army" });
-    }
     return { ok: true, why: "", line: res.line };
   }
 
@@ -1257,7 +1282,7 @@
       const cur = CBZ.presidency && CBZ.presidency.current ? CBZ.presidency.current() : null;
       const ped = cur && cur.kind === "npc" && cur.sid === L.sid ? cur.ped : null;
       if (ped && !ped.dead && CBZ.cityKillPed) { try { CBZ.cityKillPed(ped, { byPlayer: false, explosive: true }, cause); } catch (e) {} }
-      else if (CBZ.officials && CBZ.officials.killOfficial) { try { CBZ.officials.killOfficial(L.sid, { stateAct: true, name: L.name || undefined }); } catch (e) {} }
+      else if (CBZ.officials && CBZ.officials.killOfficial) { try { CBZ.officials.killOfficial(L.sid, { stateAct: true, cause, name: L.name || undefined }); } catch (e) {} }
     }
     if (by && owner !== "cell" && PW() && PW().strikeOn) { try { PW().strikeOn(owner, by, 3); } catch (e) {} }
     const where = owner === "cell" ? "the Sons of the Dune" : nameOf(owner);
@@ -1307,7 +1332,7 @@
       if (!b || !b.owner || was || (opts && opts.restore)) return v;
       const sp = specById(b.id);
       if (sp) sp.wornCE = b.wornCE || 0;
-      const by = (opts && opts.attacker) || lastBunkerAttacker(b);
+      const by = opts?.attacker || null;
       const finite = opts && isFinite(opts.penCE);
       if (v && v.verdict === "breach") {
         if (sp) { sp.breached = true; sp.breachDay = day(); }
@@ -1327,28 +1352,18 @@
     w._warroomTap = true;
     CBZ.strategicBunkerBreach = w;
   }
-  const _lastBunker = Object.create(null);
-  function lastBunkerAttacker(b) { const r = _lastBunker[b.id]; return r && CLOCK - r.t < 120 ? r.by : null; }
-
-  function bunkerStrike(opts) {
-    opts = opts || {};
-    const gt = gate("bunker", opts);
-    if (gt.ok && gt.tgt.bunker) _lastBunker[gt.tgt.bunker.id] = { by: gt.us, t: CLOCK };
-    return order("bunker", opts);
-  }
+  function bunkerStrike(opts) { return order("bunker", opts || {}); }
 
   // ================================================================ DETONATIONS
-  function onNuke(x, z) {
-    let p = null, bi = -1, bd = NUKE_MATCH_R;
-    for (let i = 0; i < PEND.length; i++) {
-      const d = Math.hypot(PEND[i].x - x, PEND[i].z - z);
-      if (d < bd) { bd = d; bi = i; }
-    }
-    if (bi >= 0) { p = PEND[bi]; PEND.splice(bi, 1); }
+  function onNuke(x, z, sortie) {
+    // Follow the physical store, even when another player detonates a
+    // weapon beside the aimpoint while the ordered bomber is still taxiing.
+    const bi = sortie ? PEND.findIndex(q => q.sortie === sortie) : -1;
+    const p = bi >= 0 ? PEND.splice(bi, 1)[0] : null;
     const where = nationAt(x, z);
-    const tgt = { x: x, z: z, label: (p && p.label) || placeName(x, z) || "open country", nation: where };
+    const tgt = { x, z, label:placeName(x, z) || nameOf(where), nation:where };
     const attacker = p ? p.attacker : null;
-    emit("nuke", payload(tgt, attacker, { byPlayer: !!(p && p.byPlayer), text: "Nuclear detonation over " + tgt.label }));
+    emit("nuke", payload(tgt, attacker, { sortie: p && p.sortie, intended: p && p.target, byPlayer: !!(p && p.byPlayer), text: tgt.label ? "Nuclear detonation, " + tgt.label : "Nuclear detonation" }));
     exposedCheck(x, z, "nuke", attacker);
     let r = null;
     if (attacker && where && attacker !== where && PW() && PW().nuclearStrike) {
@@ -1365,18 +1380,26 @@
   }
   function installDetonateTap() {
     const det = CBZ.detonate;
-    if (typeof det !== "function" || det._warroomTap) return;
+    if (typeof det !== "function" || det._warroomWrapped) return;
     const w = function (x, y, z, kind) {
       const out = det.apply(this, arguments);
-      if (kind === "nuke") { try { onNuke(x, z); } catch (e) {} }
+      const opts = arguments[4];
+      if (kind === "nuke" && !opts?.noDamage && !opts?._metroReplay) {
+        try { onNuke(x, z, opts?.sortie); } catch (e) {}
+      }
       return out;
     };
-    w._warroomTap = true;
+    // Metro promotion installs another detonation listener on its first tick.
+    // Preserve both markers or the two installers rewrap each other forever.
+    for (const k in det) if (k.endsWith("Wrapped")) w[k] = det[k];
+    w._warroomWrapped = true;
     CBZ.detonate = w;
     if (CBZ.impact && CBZ.impact.detonate === det) CBZ.impact.detonate = w;
   }
   installDetonateTap();
   installBreachTap();
+  // The presidency is registered now. Listen before the first polling interval.
+  CBZ.news?.connect?.();
 
   function retaliationTarget(us) {
     const l = CBZ.polity && CBZ.polity.list ? (CBZ.polity.list("city") || []) : [];
@@ -1649,12 +1672,12 @@
     const T = A(), r = (T && T.leaderExposedR && T.leaderExposedR.bomb) || 45;
     return [{ r: r * 2, kind: "mid" }, { r: r, kind: "core" }];
   }
-  function labelAt(x, z) { return placeName(x, z) || nameOf(nationAt(x, z)) || "Open water"; }
+  function labelAt(x, z) { return placeName(x, z) || nameOf(nationAt(x, z)) || ""; }
   function reviewStrike(us, x, z) {
     const id = nationAt(x, z), R = CBZ.frontier?.realm;
     const a = R?.index(us) ?? -1, b = R?.index(id) ?? -1;
     const name = b >= 0 ? R.name(b) : nameOf(id);
-    const status = !id ? "Open water" : us === id ? "Home territory" :
+    const status = !id ? CBZ.aerial?.locate?.(x,z) : us === id ? "Home territory" :
       PW()?.activeWarFor?.(us)?.sides?.includes(id) ? "At war" :
       a >= 0 && b >= 0 && R.allied(a,b) ? "Ally" : "At peace";
     const player = CBZ.player?.pos;
@@ -1800,7 +1823,10 @@
     installDetonateTap();
     installBreachTap();
     wireBus();
-    for (let i = PEND.length - 1; i >= 0; i--) if (CLOCK - PEND[i].t > 120) PEND.splice(i, 1);
+    for (let i = PEND.length - 1; i >= 0; i--) if (CLOCK - PEND[i].t > 240) {
+      const expired = PEND.splice(i, 1)[0];
+      emit("sortie-cancelled", { sortie:expired.sortie });
+    }
     tickDeliveries();
     tickSanctions();
     tickBuilding();
@@ -1882,7 +1908,7 @@
     status: status,
     audit: function () {
       return Object.assign(status(), {
-        detonateTapped: !!(CBZ.detonate && CBZ.detonate._warroomTap),
+        detonateTapped: !!CBZ.detonate?._warroomWrapped,
         breachTapped: !!(CBZ.strategicBunkerBreach && CBZ.strategicBunkerBreach._warroomTap),
         bunkers: (CBZ.strategicBunkers || []).filter(function (b) { return b.owner; }).map(function (b) { return { id: b.id, owner: b.owner, breached: !!b.breached, roofCE: b.roofCE, wornCE: b.wornCE || 0 }; }),
         pending: PEND.map(function (p) { return { x: Math.round(p.x), z: Math.round(p.z), attacker: p.attacker, target: p.target }; }),

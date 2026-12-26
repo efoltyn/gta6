@@ -475,7 +475,7 @@
     // inside render froze the game for good. Logged once per message.
     cardFree = false;
     if (drawing && !CBZ.drawHeld) {
-      try { CBZ.renderer.render(CBZ.scene, CBZ.camera); }
+      try { CBZ.renderer.render(CBZ.scene, CBZ.camera); CBZ.captureNewsFrame?.(); }
       catch (err) {
         const m = String(err && err.message || err);
         if (!renderErrSeen[m]) { renderErrSeen[m] = true; console.error("[render] " + m + "\n" + (err && err.stack || "")); }

@@ -39,7 +39,7 @@
    surface reflecting the street (CBZ.jewel's environment) and its fresnel.
 
    COST. One mesh per wearer (2-4 material groups). Geometry shared per
-   (shape, form, nose): at most 5 x 3 x 3 builds, ~1.5k triangles each.
+   (shape, form, nose), built on demand. Shelf copies use a lighter cut.
    Materials shared per finish.
 
    API (CBZ.eyewear):
@@ -100,7 +100,40 @@
       rim: { top: [0.016, 0.014] }, temple: { slab: [0.0095, 0.020] }, hingeB: 0.030,
       bridge: "bar",
     },
+    cateye: {
+      outline: [[-.084,.044],[-.034,.061],[.043,.067],[.128,.091],[.113,.025],[.089,-.032],[.045,-.065],[-.016,-.066],[-.066,-.036],[-.086,.005]],
+      lu:.002, kH:.42, kV:.36, hingeB:.055, bridge:"keyhole",
+      rim:{slab:[.018,.016],topHeavy:.8}, temple:{slab:[.009,.017]},
+    },
+    studio: {
+      outline: [[-.082,.061],[0,.071],[.100,.070],[.115,.048],[.111,-.061],[.085,-.080],[-.048,-.080],[-.078,-.060],[-.088,-.002]],
+      lu:.001, kH:.36, kV:.27, hingeB:.047, bridge:"keyhole",
+      rim:{slab:[.026,.019],topHeavy:.36}, temple:{slab:[.012,.03]},
+    },
+    octagon: {
+      outline:[[-.074,.032],[-.044,.065],[.041,.065],[.087,.034],[.087,-.031],[.044,-.067],[-.034,-.067],[-.074,-.030]],
+      lu:.002, kH:.23, kV:.28, hingeB:.028, bridge:"single", pads:true, facets:true,
+      rim:{wire:.0043}, temple:{wire:.0045,tip:1.9},
+    },
+    oval: {
+      outline: Array.from({length:16}, (_,i)=>[.004 + .086 * Math.cos(i*Math.PI/8),.054 * Math.sin(i*Math.PI/8)]),
+      lu:.002, kH:.40, kV:.40, hingeB:.024, bridge:"single", pads:true,
+      rim:{wire:.0046}, temple:{wire:.005,tip:1.65},
+    },
+    racer: {
+      outline: [[-.087,.038],[-.022,.055],[.077,.064],[.163,.05],[.172,.012],[.124,-.041],[.058,-.064],[-.034,-.056],[-.078,-.028]],
+      lu:0,kH:1.26,kV:.67,hingeB:.036,bridge:"bar",
+      rim:{top:[.021,.016]}, temple:{slab:[.010,.025]},
+    },
   };
+  // One uninterrupted shield with a raised nose arch. Each station
+  // measures half-width, bottom and top relative to the eye line.
+  const shield = [[0,-.022,.105],[.026,-.028,.105],[.051,-.068,.104],[.082,-.091,.103],[.127,-.097,.100],[.184,-.092,.094],[.227,-.077,.086],[.258,-.056,.074],[.279,-.026,.055],[.284,-.008,.034]];
+  SHAPES.snow = {
+    shield, lu:.006, kH:1.3, kV:.38, hingeB:.03, rim:{slab:[.021,.024]}, temple:{slab:[.005,.042]},
+    outline:shield.map(p=>[p[0]-.12,p[1]]).concat(shield.slice().reverse().map(p=>[p[0]-.12,p[2]])),
+  };
+  SHAPES.toric = Object.assign({},SHAPES.snow,{kH:1.42,kV:1.35, shield:shield.map(([x,b,t])=>[x,b*1.12,t*1.12])});
   const STYLES = {
     wayfarer: { shape: "wayfarer", frame: "acetate", lens: "smoke" },
     aviator: { shape: "aviator", frame: "gold", lens: "g15", tip: "tip", pad: "pad" },
@@ -112,9 +145,38 @@
     // shooting glasses, a light grey polycarbonate lens in a matte frame
     eyepro: { shape: "wrap", frame: "matte", lens: "eyepro" },
   };
+  // A finish and cut are independent. The same die fits many pairs.
+  const catalog = [
+    ["Honey Squares","honey","studio","honey","amber"],
+    ["Onyx Squares","onyx","studio","acetate","smoke"],
+    ["Rose Cat Eyes","rose","cateye","wine","rose"],
+    ["Ivory Cat Eyes","ivory","cateye","bone","g15"],
+    ["Tea Octagons","tea","octagon","gold","amber"],
+    ["Smoke Octagons","octane","octagon","titanium","smoke"],
+    ["Silver Ovals","oval","oval","chrome","mirror"],
+    ["Ruby Ovals","ruby","oval","gold","rose"],
+    ["Sunset Aviators","sunset","aviator","gold","ember"],
+    ["Chrome Aviators","chrome","aviator","chrome","mirror"],
+    ["Titanium Pilots","titan","navigator","titanium","smoke"],
+    ["Rose Gold Pilots","pilot","navigator","copper","rose"],
+    ["Gold Aviators","bullion","aviator","gold","auric"],
+    ["Carbon Wraps","carbon","racer","matte","smoke"],
+    ["Flare Wraps","flare","racer","wine","ember"],
+    ["Ice Wraps","ice","wrap","bone","mirror"],
+    ["Ski Goggles","alpine","snow","matte","ember"],
+    ["Aurora Goggles","aurora","toric","bone","aurora"],
+    ["Glacier Goggles","glacier","toric","navy","ice"],
+  ];
   // bling looks + item names -> style
   const LOOK_STYLE = { shades: "wayfarer", shadesDesigner: "navigator", shadesAviator: "aviator", shadesSport: "sport", shadesRetro: "round" };
+  const named = Object.create(null);
+  for (const [name,id,shape,frame,lens] of catalog) {
+    const cut = SHAPES[shape];
+    named[name] = LOOK_STYLE["shades_" + id] = id;
+    STYLES[id] = {shape,frame,lens,tip:cut.pads || cut.shield ? "tip" : null,pad:cut.pads ? "pad" : cut.shield ? "chrome" : null};
+  }
   function styleFor(name) {
+    if (named[name]) return named[name];
     if (!name) return null;
     if (STYLES[name]) return name;
     if (LOOK_STYLE[name]) return LOOK_STYLE[name];
@@ -247,7 +309,7 @@
     const hitP = { p: [0, 0, 0], n: [0, 0, 0] };
     const skinZ = (x, u) => S.hit([x, u, 0], [0, 0, 1], hitP).p[2];
     const skinX = (u, z) => S.hit([0, u, z], [1, 0, 0], hitP).p[0];
-    let outline = closedCR(SH.outline, 28);
+    let outline = SH.facets ? SH.outline.slice() : closedCR(SH.outline, 28);
     { let ar = 0; for (let i = 0; i < outline.length; i++) { const p = outline[i], q = outline[(i + 1) % outline.length]; ar += p[0] * q[1] - q[0] * p[1]; } if (ar < 0) outline = outline.reverse(); }
     const rimW = SH.rim.wire ? SH.rim.wire * 2 : (SH.rim.slab || SH.rim.top)[0];
     // 1. the front sheet: z(x,u) = Z0 - kH x^2 - kV (u - Lu)^2 (lens BACK)
@@ -264,6 +326,11 @@
     for (let i = 0; i < (S.nosePts || []).length; i += 3) {          // the nose under the lens / rim
       const x = S.nosePts[i], u = S.nosePts[i + 1], z = S.nosePts[i + 2];
       if (Math.abs(x) >= Lx + a0 - m && u >= Lu + b0 - m && u <= Lu + b1 + m) need(Math.abs(x), u, z, LENS_GAP * 0.6);
+    }
+    if (SH.shield) {
+      // Make room behind the lens for the foam seal at the cheek.
+      for (const [x,b,t] of SH.shield) for (const h of [b,0,t]) need(x,Lu+h,skinZ(x,Lu+h),.044);
+      Z0 = Math.max(Z0, ...rows.map(row=>row.z+.034));
     }
     const zf = (x, u) => Z0 - kH * x * x - kV * (u - Lu) * (u - Lu);
     const nrm = (x, u) => norm([2 * kH * x, 2 * kV * (u - Lu), 1]);
@@ -343,6 +410,26 @@
         p[0] += g[0] * (off - d); p[1] += g[1] * (off - d); p[2] += g[2] * (off - d);
       }
     }
+    if (SH.shield) {
+      // Follow the back of the skull above the ears. The lens has one
+      // continuous elastic strap instead of two conventional temples.
+      path.length = 0;
+      const x = SH.shield.at(-1)[0], u = Lu + .03;
+      path.push([x,u,zf(x,u)]);
+      for (let i = 0; i <= 22; i++) {
+        const a = .92 + (Math.PI - .92)*i/22, y = lerp(u, uTop+.009, sm(i/6));
+        const h = S.hit([0,y,0],[Math.sin(a),0,Math.cos(a)]);
+        // A wide strap spans the fuller section of the head below its middle.
+        const pt = h.p.slice();
+        for (const uy of [y,y-tB,y+tB]) {
+          const d = S.sdf(pt[0],uy,pt[2]);
+          const pad = Math.max(0,off+.002-d);
+          pt[0] += Math.sin(a)*pad; pt[2] += Math.cos(a)*pad;
+        }
+        if (i<5) pt[0] = Math.max(pt[0], lerp(x, pt[0], sm(i/6)));
+        path.push(pt);
+      }
+    }
     // 3. nose: bridge height + pads
     const noseZ = (u) => { const n = noseAt(rows, u); return n ? n.z : -1; };
     const padU = Lu - 0.012, nP = noseAt(rows, padU) || { z: E.front + 0.01, hw: 0.025 };
@@ -359,14 +446,54 @@
   }
 
   /* ================================================================ GEOMETRY */
-  const _geos = Object.create(null);
-  function geometry(shapeKey, form, nose) {
-    const Fi = fit(shapeKey, form, nose);
-    if (!Fi) return null;
-    const key = shapeKey + "|" + Fi.form + "|" + Fi.nose;
-    if (_geos[key]) return _geos[key];
-    const SH = SHAPES[shapeKey];
-    const frame = new Acc(), lens = new Acc(), tip = new Acc(), pad = new Acc();
+  function shieldHalf(F, SH, lens, frame, strap, trim) {
+    const stations = SH.shield, sides = [], rim = [];
+    const point = (x,b) => [x,F.Lu+b,F.zf(x,F.Lu+b)];
+    // Strips run from the bridge outward. The lower edge arches over
+    // the nose. Mirror the half at x=0 without a bar down the centre.
+    for (const [x,b,t] of stations) {
+      const row = [];
+      for (let j=0; j<=6; j++) {
+        const k = j/6;
+        row.push(lens.v(point(x,lerp(b,t,k))));
+      }
+      const prev = sides.at(-1);
+      if (prev) for (let j=0; j<6; j++) {
+        lens.tri(prev[j],row[j],row[j+1]);
+        lens.tri(prev[j],row[j+1],prev[j+1]);
+      }
+      sides.push(row);
+      rim.push(point(x,b));
+    }
+    for (let i=stations.length-1; i>=0; i--) rim.push(point(stations[i][0],stations[i][2]));
+    const tube = framesAlong(rim,false,(i,p)=>F.nrm(p[0],p[1]));
+    sweep(frame,tube,slabSec(.012,.013),false);
+    // Compress the gasket against the face. The bridge needs much less
+    // foam than the space under the outside corner above each cheek.
+    const foam = tube.map(k=>{
+      const [x,y,z] = k.p, gap = F.S.sdf(x,y,z);
+      let depth = Math.max(.025, Math.min(.12, gap-.014));
+      if (x<.082) depth = Math.min(depth,Math.max(.022,z-F.noseZ(y)-.009));
+      const width = (depth-.008)/2;
+      return {...k,p:add3(k.p,k.a,-.008-width),a:k.a.map(n=>n*width)};
+    });
+    sweep(strap,foam,[[-1,-.014],[1,-.014],[1,.014],[-1,.014]],false);
+    const path = F.temple;
+    const belt = framesAlong(path,false,(i,p)=>[p[0],0,p[2]]);
+    sweep(strap,belt,slabSec(F.tA,F.tB),false,true,false);
+    // Woven contrast stripes, adjuster and vents on the outriggers.
+    for (const dy of [-.026,.026]) {
+      const edge = belt.slice(2,13).map(k=>({...k,p:add3(add3(k.p,k.b,dy),k.a,.0055)}));
+      sweep(frame,edge,[[-.001,-.004],[.001,-.004],[.001,.004],[-.001,.004]],false);
+    }
+    sweep(frame,belt.slice(0,4),slabSec(.010,.046),false,true,true);
+    for (const i of [1,2,11,12]) {
+      const k = belt[i], p = add3(k.p,k.a,i<5?.010:.006);
+      const tab = [add3(p,k.b,-.034),add3(p,k.b,.034)];
+      sweep(trim,framesAlong(tab,false,()=>k.a),slabSec(.003,.004),false,true,true);
+    }
+  }
+  function glassesHalf(Fi, SH, lens, frame, tip, pad) {
     const O = Fi.outline, n = O.length, Lx = Fi.Lx, Lu = Fi.Lu;
     // ---- LENS: a curved glass sheet with thickness (front + back + edge)
     {
@@ -445,6 +572,8 @@
       for (let s = 0; s <= 4; s++) { const x = A[0] * s / 4, u = A[1]; bar.push([x, u, Math.max(Fi.zf(x, u) + 0.003, Fi.noseZ(u) + NOSE_GAP + r)]); }
       sweep(frame, framesAlong(bar, false, () => [0, 1, 0]), circleSec(r, 6), false);
       arch(0.022, Lu + 0.034, r, circleSec(r, 6));
+    } else if (SH.bridge === "single") {
+      arch(.018, Lu+.040,SH.rim.wire,circleSec(SH.rim.wire,6));
     } else if (SH.bridge === "keyhole") {
       const w = (SH.rim.slab[0] / 2) * 0.8, h = SH.rim.slab[1] / 2;
       arch(0.020, Lu + 0.040, h, slabSec(h, w));
@@ -490,9 +619,28 @@
         for (let k = 0; k < tfr.length; k++) tfr[k].p = add3(tfr[k].p, tfr[k].a, T.wire * (tfr[k].s - 1));
         sweep(tip, tfr, sec, false, false, true);
       } else {
-        sweep(frame, framesAlong(path, false, outOf), sec, false, true, true);
+        sweep(frame, framesAlong(path, false, outOf, i=>lerp(1,.68,sm(i/(path.length*.76)))), sec, false, true, true);
       }
     }
+    // Hinge barrel and two pin heads, all in the same draw.
+    const H = Fi.temple[0], d = SH.rim.wire ? .006 : .010;
+    sweep(frame,framesAlong([[H[0],H[1]-d,H[2]],[H[0],H[1]+d,H[2]]],false,()=>[1,0,0]),circleSec(d,8),false,true,true);
+    for (const sign of [-1,1]) {
+      const p = [H[0]+d*.35,H[1]+d*.53*sign,H[2]+d*.80];
+      sweep(frame,framesAlong([p,add3(p,[0,0,1],d*.38)],false,()=>[1,0,0]),circleSec(d*.34,6),false,false,true);
+    }
+  }
+  const _geos = Object.create(null);
+  function geometry(shapeKey, form, nose) {
+    const Fi = fit(shapeKey, form, nose);
+    if (!Fi) return null;
+    const key = shapeKey + "|" + Fi.form + "|" + Fi.nose;
+    if (_geos[key]) return _geos[key];
+    const SH = SHAPES[shapeKey];
+    const frame = new Acc(), lens = new Acc(), tip = new Acc(), pad = new Acc();
+    const Lu = Fi.Lu;
+    if (SH.shield) shieldHalf(Fi, SH, lens, frame, tip, pad);
+    else glassesHalf(Fi, SH, lens, frame, tip, pad);
     // ---- mirror to the left side; tortoise mottling
     for (const A of [frame, lens, tip, pad]) A.mirror();
     if (SH.tortoise) {
@@ -505,24 +653,31 @@
       }
       frame.c = C;
     }
+    // Graduated tint through the lens, including its cut edge. The
+    // environment highlight still follows the view as the head turns.
+    lens.c = [];
+    for (let i=1; i<lens.p.length; i+=3) {
+      const k = sm(.5 + (lens.p[i]-Lu) * (SH.shield ? 4.5 : 6.8));
+      lens.c.push(1-.67*k,1-.56*k,1-.37*k);
+    }
     // ---- bake: groups 0 frame, 1 lens, 2 tip, 3 pad
     const parts = [frame, lens, tip, pad];
     let nv = 0, ni = 0;
     for (const A of parts) { nv += A.p.length; ni += A.i.length; }
     const pos = new Float32Array(nv), idx = (nv / 3 > 65535 ? new Uint32Array(ni) : new Uint16Array(ni));
-    const col = SH.tortoise ? new Float32Array(nv) : null;
+    const col = new Float32Array(nv).fill(1);
     const g = new THREE.BufferGeometry();
     let vo = 0, io = 0;
     for (let pi = 0; pi < parts.length; pi++) {
       const A = parts[pi], b = vo / 3;
       pos.set(A.p, vo);
-      if (col) { if (A.c) col.set(A.c, vo); else for (let i = 0; i < A.p.length; i++) col[vo + i] = 1; }
+      if (A.c) col.set(A.c, vo);
       for (let i = 0; i < A.i.length; i++) idx[io + i] = A.i[i] + b;
       if (A.i.length) g.addGroup(io, A.i.length, pi);
       vo += A.p.length; io += A.i.length;
     }
     g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    if (col) g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    g.setAttribute("color", new THREE.BufferAttribute(col, 3));
     g.setIndex(new THREE.BufferAttribute(idx, 1));
     g.computeVertexNormals();
     g.computeBoundingSphere();
@@ -533,6 +688,18 @@
 
   /* ================================================================ MATERIALS */
   const FIN = {
+    chrome: {color:0xdce5ee,metalness:.95,roughness:.18,env:1.3},
+    copper: {color:0xe39877,metalness:.94,roughness:.19,env:1.4},
+    titanium: {color:0x83868b,metalness:.86,roughness:.29,env:1.25},
+    honey: {color:0x915227,metalness:.02,roughness:.18,env:.8},
+    bone: {color:0xf2ead8,metalness:.02,roughness:.24,env:.7},
+    wine: {color:0x6e1526,metalness:.08,roughness:.17,env:.9},
+    navy: {color:0x18304e,metalness:.03,roughness:.34,env:.7},
+    rose: {color:0xaf526a,metalness:.53,roughness:.10,env:1.4},
+    ember: {color:0xff6b1c,metalness:.84,roughness:.085,env:1.45},
+    auric: {color:0xeabe53,metalness:.91,roughness:.09,env:1.5},
+    ice: {color:0x53c7fb,metalness:.84,roughness:.07,env:1.35},
+    aurora: {color:0x9370ea,metalness:.82,roughness:.08,env:1.3},
     smoke: { color: 0x14171b, metalness: 0.25, roughness: 0.05, env: 1.8 },
     g15: { color: 0x1c2a1f, metalness: 0.25, roughness: 0.05, env: 1.8 },
     mirror: { color: 0x5d82b8, metalness: 0.92, roughness: 0.07, env: 1.3 },
@@ -545,6 +712,7 @@
     tip: { color: 0x1d1a18, metalness: 0.0, roughness: 0.35, env: 0.6 },
     pad: { color: 0xcfc9bb, metalness: 0.0, roughness: 0.3, env: 0.8 },
   };
+  for (const key of new Set(Object.values(STYLES).map(s=>s.lens))) FIN[key].vertexColors = true;
   const _mats = Object.create(null);
   function finish(name) {
     if (_mats[name]) return _mats[name];
@@ -586,8 +754,105 @@
     return m;
   }
 
+  // A shelf has hundreds of pairs. Keep the actual cut, bridge, curvature
+  // and finish, but drop hinge pins and lens backs on the small model.
+  const shelfCuts = Object.create(null);
+  function shelfCut(key) {
+    if (shelfCuts[key]) return shelfCuts[key];
+    const SH = SHAPES[key], F = fit(key,"m",1), frame = new Acc(), lens = new Acc();
+    function ribbon(acc, row, closed) {
+      let prev;
+      for (const [p,q] of (closed ? row.concat([row[0]]) : row)) {
+        const n = acc.v(p);
+        acc.v(q);
+        if (prev != null) {
+          acc.tri(prev,n,n+1); acc.tri(prev,n+1,prev+1);
+          // Duplicate the rear vertices so the opposing normals cannot
+          // average to zero when the shelf geometry is baked.
+          const copy = i=>acc.v(acc.p.slice(i*3,i*3+3));
+          const a=copy(prev), b=copy(prev+1), c=copy(n), d=copy(n+1);
+          acc.tri(c,a,d); acc.tri(b,d,a);
+        }
+        prev = n;
+      }
+    }
+    const up = [0,1,0], edge = (p,h)=>[add3(p,up,-h),add3(p,up,h)];
+    if (SH.shield) {
+      const band = SH.shield.map(([x,b,t])=>[b,t].map(d=>[x,F.Lu+d,F.zf(x,F.Lu+d)]));
+      ribbon(lens,band,false);
+      for (const j of [0,1]) ribbon(frame,band.map(row=>edge(row[j],.012)),false);
+    } else {
+      const cut = F.outline.filter((p,i)=>SH.facets || i%2===0);
+      const pts = cut.map(([a,b])=>F.onFront(a,b,0));
+      const ctr = lens.v(F.onFront(0,0,0));
+      for (const p of pts) lens.v(p);
+      for (let i=0; i<pts.length; i++) lens.tri(ctr,i+1,(i+1)%pts.length+1);
+      const rim = pts.map((p,i)=>[p,add3(p,norm([cut[i][0],cut[i][1],0]),F.rimW)]);
+      if (SH.rim.top) {
+        const top = rim.filter(pair=>pair[0][1]>F.Lu).sort((x,y)=>x[0][0]-y[0][0]);
+        ribbon(frame,top,false);
+      } else ribbon(frame,rim,true);
+      for (const h of SH.bridge==="double" ? [.022,.055] : [.032]) {
+        const p = F.onFront(-.083,h,0);
+        ribbon(frame,[edge([0,p[1],p[2]],.008),edge([.06,p[1],p[2]],.008)],false);
+      }
+    }
+    const ends = F.temple.filter((p,i,P)=>i%4===0 || i===P.length-1);
+    ribbon(frame,ends.map(p=>edge(p,SH.shield ? .045 : F.tB)),false);
+    frame.mirror(); lens.mirror();
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position",new THREE.Float32BufferAttribute(frame.p.concat(lens.p),3));
+    g.setIndex(frame.i.concat(lens.i.map(i=>i+frame.p.length/3)));
+    g.addGroup(0,frame.i.length,0); g.addGroup(frame.i.length,lens.i.length,1);
+    g.computeVertexNormals(); g._shared = true;
+    return shelfCuts[key] = g;
+  }
+  function display(name, low) {
+    const st = styleFor(name);
+    if (!st || !CBZ.charHeadSurface) return null;
+    const key = STYLES[st].shape;
+    const g = low ? shelfCut(key) : geometry(key,"m",1);
+    const mats = materials(st);
+    if (low && SHAPES[key].tortoise) mats[0] = finish("honey");
+    const m = new THREE.Mesh(g,mats);
+    if (!g.boundingBox) g.computeBoundingBox();
+    const {min,max} = g.boundingBox, scale = (SHAPES[key].shield ? .18 : .148)/(max.x-min.x);
+    m.scale.setScalar(scale);
+    m.position.set(0,-scale*min.y,-scale*(max.z+min.z)*.5);
+    m.userData.eyewear = st;
+    return m;
+  }
+
+  // Phones skip the second WebGL renderer. Give them the same cut and
+  // lens finish as the mesh, projected straight on at inventory size.
+  const cards = Object.create(null);
+  function icon(name) {
+    const id = styleFor(name), st = STYLES[id];
+    if (!st) return "";
+    if (cards[id]) return cards[id];
+    const shape = SHAPES[st.shape], w = shape.rim.wire ? 9 : shape.shield ? 20 : 16;
+    const hex = key => "#" + (key==="gold" ? "d8b25a" : key==="tortoise" ? "975220" : FIN[key].color.toString(16).padStart(6,"0"));
+    const mm = x => Math.round(1000*x), fg=hex(st.frame);
+    const poly = pts => pts.map(([x,y])=>mm(x)+","+mm(-y)).join(" ");
+    const half = shape.shield ? shape.shield.map(([x,b,t])=>[x,t]).concat(shape.shield.slice().reverse().map(([x,b])=>[x,b]))
+      : (shape.facets ? shape.outline : closedCR(shape.outline,24)).map(([x,y])=>[x+.12,y]);
+    const mirror = half.map(([x,y])=>[-x,y]);
+    const contours = shape.shield ? [half.concat(mirror.reverse())] : [half,mirror];
+    const lens = contours.map(points=>'<polygon points="'+poly(points)+'" fill="url(#tint)" stroke="'+fg+'" stroke-width="'+w+'"/>').join("");
+    const bridge = shape.shield ? "" : '<path d="M-50 -18 Q0 -51 50 -18'+(shape.bridge==="double" ? ' M-52 -57 H52' : '')+'" stroke="'+fg+'" fill="none" stroke-width="'+w+'"/>';
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-320 -320 640 640"><defs><linearGradient id="tint" x2="0" y2="1"><stop stop-color="#080f19"/><stop offset=".35" stop-color="'+hex(st.lens)+'"/><stop offset=".56" stop-color="#accede"/><stop offset=".62" stop-color="'+hex(st.lens)+'"/><stop offset="1" stop-color="#142135"/></linearGradient></defs><g stroke-linejoin="round">'+bridge+lens+'</g></svg>';
+    return cards[id] = "data:image/svg+xml," + encodeURIComponent(svg);
+  }
+  // A newly issued pair hides street glasses until the kit comes off.
+  function sync(rig) {
+    if (!rig?.neck) return;
+    const combat = rig._combatKit?.eyewear, uniform = rig._detailShades;
+    const top = combat?.parent === rig.neck ? combat : uniform?.parent === rig.neck ? uniform : null;
+    for (const o of rig.neck.children) if (o.userData?.eyewear) o.visible = !top || o === top;
+  }
+
   CBZ.eyewear = {
-    version: 1,
+    version: 2, LOOK_STYLE, sync, display, icon,
     STYLES: STYLES, SHAPES: SHAPES,
     styleFor: styleFor, make: make, geometry: geometry, materials: materials, fit: fit,
     GAP: { temple: TEMPLE_GAP, lens: LENS_GAP, ear: EAR_GAP, nose: NOSE_GAP },

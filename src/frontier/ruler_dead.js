@@ -32,7 +32,9 @@
   function killed(i,m,where){
     const r=row(i);if(!r||!F.mayors)return;const old=(F.mayors[i]||[m.name,m.gender||"m"]).slice(),you=!!m._byYou,B=r.bid;
     r.slain={day:day(),old,you:you?1:0,seen:you&&(g.wanted|0)>0?1:0,face:C.mourning?C.mourning.face(m):null,paid:B?B.a:-1,who:B&&B.who||"",out:null};r.bid=null;r.slain.next=day()+1;
-    wire((r.over!=null?"The governor of ":"The ruler of ")+short(i)+", "+old[0]+(where?", has been killed "+where+".":", has been shot dead."));half(i,true);if(r.over!=null)Q.stir(i,-22);
+    const cause=m._presCause||m._deathCause||"";
+    const how=where?"killed "+where:/nuclear|nuke/.test(cause)?"killed in nuclear blast":/explosion|bomb|blast|airstrike/.test(cause)?"killed in blast":/shot|bullet|gunfire/.test(cause)?"shot dead":"dead";
+    wire(short(i)+(r.over!=null?" governor ":" ruler ")+old[0]+" "+how+".");half(i,true);if(r.over!=null)Q.stir(i,-22);
     const s=slain(i);if(!you)s.seen=0;s.tell=day()+1+(H(i,day(),0x51a)<.5?1:0);news();save();
   }
   // somebody else, in the morning

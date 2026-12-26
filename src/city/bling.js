@@ -102,6 +102,7 @@
       shadesRetro: [{ eyewear: "round" }],
       shadesDesigner: [{ eyewear: "navigator" }],
     };
+    for (const k in CBZ.eyewear?.LOOK_STYLE) _looks[k] = [{eyewear:CBZ.eyewear.LOOK_STYLE[k]}];
     for (const k in WATCH_LOOKS) _looks[k] = [{ kind: "watch", look: k }];
     return _looks;
   }
@@ -120,6 +121,7 @@
     shades: "eyes", shadesDesigner: "eyes",
     shadesAviator: "eyes", shadesSport: "eyes", shadesRetro: "eyes",
   };
+  for (const k in CBZ.eyewear?.LOOK_STYLE) LOOK_SLOT[k] = "eyes";
   function lookParts(key) {
     const L = looks();
     return (key && L[key]) || null;
@@ -223,10 +225,9 @@
       if (!parent || !parent.add) continue;                  // harness rigs have empty parts — skip slot
       if (p.kind === "watch") { const w = CBZ.wristwatch && CBZ.wristwatch.attach(parent, p.look); if (w) out.push(w); continue; }
       if (p.eyewear) {
-        // one pair per face: the protective detail's own shades (outfits.js) outrank a pair in the pocket
-        if (!rig || (rig._detailShades && rig._detailShades.parent) || !CBZ.eyewear) continue;
+        if (!rig || !CBZ.eyewear) continue;
         const m = CBZ.eyewear.make(rig, p.eyewear);
-        if (m) { parent.add(m); out.push(m); }
+        if (m) { parent.add(m); out.push(m); CBZ.eyewear.sync?.(rig); }
       }
     }
   }
@@ -430,6 +431,9 @@
     const chosen = e => outfit[econ.ITEMS[e.name]?.slot] === e.name;
     for (let i = 0; i < tab.length; i++) {
       const e = tab[i];
+      // Taking off glasses must leave the face bare. Otherwise the most
+      // expensive pair in the bag immediately returns, even ski goggles.
+      if (e.slot === "eyes" && !chosen(e)) continue;
       if (econ.count(e.name) <= 0) continue;
       const b = best[e.slot];
       if (!b || chosen(e) || (!chosen(b) && e.value > b.value)) best[e.slot] = e;
@@ -455,18 +459,18 @@
 
   // dress/undress the player rig — same SLOTS, same meshes as peds.
   // No distance/CAP gating: it's a handful of tiny meshes and it IS the protagonist.
-  let _pMeshes = null, _pSig = "", _pT = 0, _pDirty = false;
+  let _pMeshes = null, _pRig = null, _pSig = "", _pT = 0, _pDirty = false;
   function undressPlayer() {
     if (_pMeshes) for (let i = 0; i < _pMeshes.length; i++) releaseMesh(_pMeshes[i]);
-    _pMeshes = null; _pSig = "";
+    _pMeshes = null; _pRig = null; _pSig = "";
   }
   function syncPlayer() {
     const res = computePlayerWant();
     if (!res) return;                          // econ not up yet
     if (CBZ.jewel && CBZ.jewel.setPlayerRing) CBZ.jewel.setPlayerRing(res.ringStyle);   // the first-person hand's
-    if (res.sig === _pSig && (_pMeshes || !res.want)) return;   // unchanged
+    if (res.sig === _pSig && (_pMeshes || !res.want) && _pRig === CBZ.playerChar) return;   // unchanged
     if (_pMeshes) { for (let i = 0; i < _pMeshes.length; i++) releaseMesh(_pMeshes[i]); _pMeshes = null; }
-    _pSig = res.sig;
+    _pSig = res.sig; _pRig = CBZ.playerChar;
     if (!res.want) return;
     const ch = CBZ.playerChar;
     if (!ch) { _pSig = ""; return; }           // rig not up — retry next tick

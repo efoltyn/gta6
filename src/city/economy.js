@@ -421,6 +421,21 @@
   // (a word of the workshop stood on six price tags, "Gold Chain (Composable)": who carries one under its old name still has it)
   Object.entries({"Bomber Jacket (Composable)": "Black Bomber", "Tuxedo (Composable)": "Evening Tuxedo", "Gold Chain (Composable)": "Gold Curb Chain", "Iced Chain (Composable)": "Iced Curb Chain", "Diamond Ring (Composable)": "Solitaire Ring", "Diamond Grill (Composable)": "Six-Tooth Grill"}).forEach(function (q) { Object.defineProperty(ITEMS, q[0], { value: ITEMS[q[1]], enumerable: false }); });
 
+  // These wear and save just like the original five. No parallel closet
+  // or extra network record. Their look keys resolve to fitted frames.
+  const optical = [
+    ["Honey Squares","honey",165,2], ["Onyx Squares","onyx",260,3],
+    ["Rose Cat Eyes","rose",225,3], ["Ivory Cat Eyes","ivory",465,5],
+    ["Tea Octagons","tea",340,4], ["Smoke Octagons","octane",360,4],
+    ["Silver Ovals","oval",185,2], ["Ruby Ovals","ruby",540,5],
+    ["Sunset Aviators","sunset",320,4], ["Chrome Aviators","chrome",385,4],
+    ["Titanium Pilots","titan",740,6], ["Rose Gold Pilots","pilot",1750,8],
+    ["Gold Aviators","bullion",4200,10], ["Carbon Wraps","carbon",310,3],
+    ["Flare Wraps","flare",245,3], ["Ice Wraps","ice",195,3],
+    ["Ski Goggles","alpine",135,2], ["Aurora Goggles","aurora",250,3], ["Glacier Goggles","glacier",390,4],
+  ];
+  for (const [name,id,value,drip] of optical) ITEMS[name] = {value, drip, tag:"wearable",slot:"glasses",blingLook:"shades_"+id};
+
   const SHOP_STOCK = {
     guns:        ["Pistol", "Kestrel", "Revolver", "Desert Eagle", "SMG", "Uzi", "Shotgun", "Rifle", "Tempest", "AK-47", "LMG", "Ranger", "Sniper", "Bazooka", "Rocket Launcher", "Grenade Launcher", "Grenade", "Car Bomb", "Ammo Box", "Body Armor", "Knife", "Bat", "Machete", "Sword", "Katana"],
     jewelry:     ["Gold Chain", "Diamond Ring", "Rolex", "Diamond Grill", "Earrings", "Iced Chain", "Iced Watch", "Diamond Pinky"],
@@ -459,7 +474,7 @@
     barber:      ["Sunglasses", "Earrings", "Snapback", "Beanie", "Fedora", "Designer Shades"],
     // SHADES — the sunglass store. Everything it sells is a real pair of
     // glasses that goes on your face (slot "glasses"), cheapest first.
-    eyewear:     ["Retro Frames", "Sunglasses", "Sport Wraps", "Aviators", "Designer Shades"],
+    eyewear:     ["Retro Frames", "Sunglasses", "Sport Wraps", "Aviators", "Designer Shades", ...optical.map(q=>q[0])].sort((a,b)=>ITEMS[a].value-ITEMS[b].value),
     security:    ["Body Armor", "Ammo Box", "Pistol", "Bandage"],
     // a boarding house's board: what the landlady hands over the office hatch
     // (the rooms are city/lodging.js's)
@@ -570,6 +585,8 @@
   // combined namespace to resolve either catalog by name.
   const SPECIAL_VEHICLES = [
     { name: "Street Bike",      value: 4200,  rarity: 0.2, color: 0x2a2d33, s: 1.0, body: "motorcycle", detailStyle: "motorcycle", designStyle: "streetbike" },
+    { name: "Summit 450 Enduro", value: 8700, rarity: 0.38, color: 0xe74f1e, s: 1, body: "motorcycle", detailStyle: "motorcycle", designStyle: "enduro" },
+    { name: "Ridge 900 Rally", value: 16800, rarity: 0.58, color: 0x28579b, s: 1, body: "motorcycle", detailStyle: "motorcycle", designStyle: "rally" },
     { name: "Ducati Superbike", value: 21000, rarity: 0.7, color: 0x16a0e0, s: 1.0, body: "motorcycle", detailStyle: "motorcycle", designStyle: "superbike" },
     { name: "Speedboat",        value: 15000, rarity: 0.5, color: 0xeceff2, s: 1.0, body: "boat",       detailStyle: "boat",       designStyle: "speedboat" },
   ];

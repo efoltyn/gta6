@@ -1598,6 +1598,8 @@
   // ---- CARVANA (All Cars, Commercial/Emergency, Military Armor, Aircraft & Boats) ----
   const PRO_FLEET = [
     { name: "Street Bike",        price: 4200,   body: "motorcycle", detailStyle: "motorcycle", color: 0x2a2d33, sub: "Agile city motorcycle" },
+    { name: "Summit 450 Enduro", price: 8700,   body: "motorcycle", detailStyle: "motorcycle", color: 0xe74f1e },
+    { name: "Ridge 900 Rally",   price: 16800,  body: "motorcycle", detailStyle: "motorcycle", color: 0x28579b },
     { name: "Ducati Superbike",   price: 21000,  body: "motorcycle", detailStyle: "motorcycle", color: 0xcc1f26, sub: "Track-spec superbike" },
     { name: "Police Interceptor", price: 62000,  body: "suv",        detailStyle: "interceptor", livery: "police", color: 0x111317, sub: "Pursuit-rated squad SUV" },
     { name: "Ambulance",          price: 78000,  body: "van",        detailStyle: "ambulance",   livery: "ambulance", color: 0xf2f4f6, sub: "Heavy EMS rescue box truck" },

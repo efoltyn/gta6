@@ -1662,6 +1662,13 @@
     // a showpiece shop's goods stand in its cases and on its walls: the two cheapest of them he sells you where you stand
     // (whoever came in was offered to protect the jeweller and to work for her, and nothing of hers)
     else for (const q of floorGoods(lot)) add("buy-" + q.name, q.name + " " + fmt$(q.price), function (vv) { if (q.sell(vv) === false) tell(vv, fmt$(q.price) + ". You're short."); else vsay(vv, "Thank you."); });
+    // The ski outfitter carries goggles at the till as well as the town
+    // optician. Use the same clerk, prices and hand-over as any other pair.
+    if (kind === "clothing" && /powder & edge/i.test(lot.building?.shop?.name || lot.building?.name || lot.name || "")) {
+      for (const name of SORTS.Wear.Extras.Glasses.Sport.Goggles) {
+        if (!CBZ.shopShort?.(lot,name)) add("buy-"+name, name+" "+fmt$(priceAt(v,name)), vv=>overCounter(vv,lot,name));
+      }
+    }
     // ---- what he is short of this morning, and you have it (city/nightgoods.js)
     const NG = CBZ.nightGoods, bring = NG && NG.bring ? NG.bring(lot) : null;
     if (bring) add("bring", "Sell " + (bring.n > 1 ? bring.n + " " : "") + bring.w + " " + fmt$(bring.pay), function (vv) { const r = NG.sell(lot); if (r && r.line) vsay(vv, r.line); });
@@ -1698,7 +1705,11 @@
     Wear: {
       Clothes: { Shirts: ["Tee", "Hoodie", "Silk Shirt"], Trousers: ["Cargo Pants", "Ripped Jeans", "Designer Jeans"], Jackets: { Jackets: ["Bomber Jacket", "Designer Jacket", "Fur"], Suits: ["Tracksuit", "Velvet Blazer", "Tailored Suit"] } },
       Shoes: { "": ["Sneakers", "Jordans"], Smart: ["Loafers", "Dress Shoes"] },
-      Extras: { Hats: ["Beanie", "Snapback", "Fedora"], Glasses: { Shades: ["Sunglasses", "Sport Wraps", "Aviators"], Frames: ["Retro Frames", "Designer Shades"] }, "": ["Earrings"] } },
+      Extras: { Hats: ["Beanie", "Snapback", "Fedora"], Glasses: {
+        Frames: { Squares: ["Sunglasses","Honey Squares","Onyx Squares"], "Cat eye": ["Rose Cat Eyes","Ivory Cat Eyes"], Ovals: ["Retro Frames","Silver Ovals","Ruby Ovals"] },
+        Wire: { Aviators: ["Aviators","Sunset Aviators","Chrome Aviators"], Pilots: ["Designer Shades","Titanium Pilots","Rose Gold Pilots"], Fine: ["Tea Octagons","Smoke Octagons","Gold Aviators"] },
+        Sport: { Goggles: ["Ski Goggles","Aurora Goggles","Glacier Goggles"], Wraps: ["Sport Wraps","Ice Wraps"], Racing: ["Carbon Wraps","Flare Wraps"] },
+      }, "": ["Earrings"] } },
     Arms: {
       Guns: { Pistols: ["Pistol", "Kestrel", "Revolver", "Desert Eagle"], "Big guns": { "Machine guns": ["SMG", "Uzi", "LMG"], Rifles: ["Rifle", "Tempest", "AK-47", "Ranger", "Sniper"], "": ["Shotgun"] }, Explosives: { Charges: ["C4 Charge", "Proximity Mine", "Car Bomb"], Grenades: { "": ["Grenade"], Smoke: { "": ["Smoke Grenade"], "Red or green": ["Red Smoke", "Green Smoke"], "Violet or yellow": ["Violet Smoke", "Yellow Smoke"] } }, Launchers: ["Grenade Launcher", "Bazooka", "Rocket Launcher"] } },
       Blades: { "": ["Knife", "Bat"], Swords: ["Machete", "Sword", "Katana"] },

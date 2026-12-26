@@ -66,6 +66,17 @@
     way.on = false; const B = C(), A = B && B.city && B.city.arena; if (!A) return "asphalt";
     const T = B.frontier ? townAt(B.frontier, x, z) : null; if (typeof T === "string") return T;
     const r = roadUnder(A, x, z); if (r) { way.on = true; way.px = r.vertical ? r.x : x; way.pz = r.vertical ? z : r.z; way.dx = r.vertical ? 0 : 1; way.dz = r.vertical ? 1 : 0; way.half = (r.w != null ? r.w : A.ROAD || 18) / 2; way.lane = r.laneW || way.half / Math.max(1, r.lanesPerDir || Math.round(way.half / 3.6)); return ofRoad(r); } if (T) return T.yard;
+    // Frontier's mountain ranges are outside the urban biome rectangles.
+    // Read the same snow line and treeline as the terrain painter, after
+    // checking streets so a mountain pass retains its proper road surface.
+    if (B.FRONTIER && B.frontier?.height && B.frontier?.climate) {
+      const y = B.frontier.height(x,z);
+      if (y > 80) {
+        const north = Math.max(0, Math.min(1, (-B.frontier.climate(x,z).s - 1615)/590));
+        if (y > 425 - 190*north || north > .86) return "snow";
+        return y > 220 ? "dirt" : "grass";
+      }
+    }
     const b = B.cityBiomeAt ? B.cityBiomeAt(x, z) : "city"; if (COUNTRY[b]) return COUNTRY[b];
     if (/^city|annex/.test(b)) { const L = A.lots || []; for (let i = 0; i < L.length; i++) { const l = L[i]; if (l && Math.abs(x - l.cx) < (l.w || 20) / 2 && Math.abs(z - l.cz) < (l.d || 20) / 2) return PARK.test(l.kind || "") ? "grass" : "asphalt"; } }
     return "asphalt";                                                                     // squares, car parks, runways, a quay

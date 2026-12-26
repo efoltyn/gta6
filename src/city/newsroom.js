@@ -184,6 +184,38 @@
     const A = CBZ.aerial, q = A && A.within ? A.within((opts.place || "") + " " + h + " " + (opts.sub || "")) : null;
     return q ? { x: q.x, z: q.z, about: true } : null;             // (the town as a whole, not a spot in it)
   }
+  // A single still from the rendered world. No second scene render and
+  // no continuous recording. Off camera or behind a wall, use the map.
+  function recordScene(s) {
+    if (!THREE || !CBZ.renderer?.domElement || !CBZ.camera || typeof document === "undefined") return;
+    const v = new THREE.Vector3(), at = s.at;
+    let next = 0;
+    CBZ.captureNewsFrame = function () {
+      const age = CLOCK - s.t;
+      if (g.mode !== "city" || age > 3 || age < 0 || !N.stories.includes(s)) { CBZ.captureNewsFrame = null; return; }
+      if (age < next || age < (s.look === "nuke" ? 0.85 : 0.18)) return;
+      next = age + 0.25;
+      try {
+        const cam = CBZ.camera, eye = cam.position, src = CBZ.renderer.domElement;
+        if (!src.width || !src.height || CBZ.tv?.watching?.()) return;
+        const range = Math.hypot(at.x - eye.x, at.z - eye.z);
+        if (range > (s.look === "nuke" ? 1800 : 350)) return;
+        const ground = CBZ.city?.arena?.groundHeightAt?.(at.x, at.z) || 0;
+        const y = ground + (s.look === "nuke" ? Math.min(45, 3 + range * 0.10) : 2.2);
+        v.set(at.x, y, at.z).project(cam);
+        if (!(v.z > -1 && v.z < 1 && Math.abs(v.x) < 0.86 && Math.abs(v.y) < 0.75)) return;
+        if (CBZ.wallBetween?.(eye.x, eye.z, at.x, at.z, Math.min(eye.y, y))) return;
+        const c = document.createElement("canvas");
+        c.width = CBZ.deviceClass === "phone" ? 384 : 640; c.height = c.width * 9 / 16;
+        const w = Math.min(src.width, src.height * 16 / 9) * 0.85, h = w * 9 / 16;
+        const x0 = Math.max(0, Math.min(src.width - w, (v.x + 1) * src.width / 2 - w * 0.5));
+        const y0 = Math.max(0, Math.min(src.height - h, (1 - v.y) * src.height / 2 - h * 0.44));
+        c.getContext("2d").drawImage(src, x0, y0, w, h, 0, 0, c.width, c.height);
+        s.photo = c; s.photoHour = hour();
+      } catch (err) { /* map coverage remains available */ }
+      CBZ.captureNewsFrame = null;
+    };
+  }
   function push(headline, opts) {
     opts = opts || {};
     const h = short(headline, 76).replace(/([^.])\.$/, "$1");
@@ -191,25 +223,31 @@
     if (opts.key && seenKey(opts.key, opts.hold != null ? opts.hold : 60)) return false;
     const up = h.toUpperCase();
     for (let i = N.stories.length - 1; i >= 0 && i >= N.stories.length - 8; i--) {
+      // Distinct sorties can have the same countries in the headline.
+      // Their impact sites and photos must remain independent.
+      if (opts.tag && (opts.tag === N.stories[i].tag || /^sortie:/.test(opts.tag))) continue;
       if (N.stories[i].h.toUpperCase() === up && CLOCK - N.stories[i].t < 45) return false;
     }
     if (opts.key) N.keys[opts.key] = CLOCK;
     const s = {
       h: h, sub: short(opts.sub || "", 80), cat: clean(opts.cat || "").toUpperCase().slice(0, 12),
       kind: opts.kind === "breaking" ? "breaking" : "story", look: opts.look || null, t: CLOCK, day: day(), tag: opts.tag || null,
-      place: opts.place ? short(opts.place, 22) : null, hour: hour(), say: opts.say ? clean(opts.say) : null, here: opts.here ? clean(opts.here) : null, rank: opts.rank != null ? opts.rank | 0 : (opts.kind === "breaking" ? 1 : 0),
+      place: opts.place ? short(opts.place, 56) : null, hour: hour(), say: opts.say ? clean(opts.say) : null, here: opts.here ? clean(opts.here) : null, rank: opts.rank != null ? opts.rank | 0 : (opts.kind === "breaking" ? 1 : 0),
       at: whereOf(opts, h), who: opts.who || null, photo: opts.photo || null, flag: opts.flag || null,
     };
     // the same running story with a new number: the old word on it goes
     let replacedCur = false;
     if (s.tag) for (let i = N.stories.length - 1; i >= 0; i--) if (N.stories[i].tag === s.tag) { if (N.stories[i] === N.cur) replacedCur = true; N.stories.splice(i, 1); }
     N.stories.push(s);
-    if (N.stories.length > 16) N.stories.shift();
+    const held = !replacedCur && CLOCK < N.breakingUntil && N.cur?.kind === "breaking" && N.cur.rank > s.rank;
+    if (!held && s.kind === "breaking" && !s.photo && s.at && !s.at.about && /^(nuke|strike|fire|collapse|tsunami)$/.test(s.look)) recordScene(s);
+    // A chain of secondary incidents must not evict the active bulletin
+    // before its on-scene picture is taken.
+    if (N.stories.length > 16) N.stories.splice(N.stories[0] === N.cur && CLOCK < N.breakingUntil ? 1 : 0, 1);
     N.pushed++;
     for (const f of HEAR) { try { f(s); } catch (e) {} }
     if (s.kind === "breaking") {
       // a small thing does not push a big one off the screen: it waits in the rotation
-      const held = !replacedCur && CLOCK < N.breakingUntil && N.cur && N.cur.kind === "breaking" && (N.cur.rank | 0) > s.rank;
       if (!held) { N.cur = s; N.curAt = CLOCK; N.breakingUntil = CLOCK + BREAK_HOLD; }
       if (opts.phone && CLOCK - N.lastPhone > 60 && CBZ.phoneNotify) {
         N.lastPhone = CLOCK;
@@ -388,10 +426,38 @@
     FROM = point(data) || was;
     try { return told(type, data); } finally { FROM = was; }
   }
+  function reportStrike(d, nuclear) {
+    const sides = sidesOf(d);
+    const a = sides.a?.id || sides.a, b = sides.b?.id || sides.b;
+    const from = clean(d.attackerName || sides.an), to = clean(d.nationName || sides.bn);
+    const domestic = !!a && a === b;
+    const ownOrder = domestic && (!("intended" in d) || d.intended === a);
+    const place = (d.place ? placeOf(d) : CBZ.aerial?.locate?.(d.x,d.z)) || placeOf(d) || to || "";
+    const tag = d.sortie || (a && b ? "operation:" + a + ":" + b + ":" + nuclear + ":" + place : null);
+    let h;
+    if (ownOrder) {
+      const chief = d.byPlayer || a === nation().id || !from ? "President" : from + "’s president";
+      h = chief + (nuclear ? " orders nuclear strike on own people" : " orders airstrike on own people");
+    } else if (domestic) {
+      h = (nuclear ? "Nuclear strike" : "Airstrike") + " hits home territory";
+    } else if (from && to && from !== to) {
+      h = from + (nuclear ? " uses nuclear weapon against " : " bombs ") + to;
+    } else {
+      h = (nuclear ? "Nuclear blast" : "Airstrike") + (place ? (/^\d/.test(place) ? " " : " in ") + place : "");
+    }
+    const location = place && !h.endsWith(place) ? place : "";
+    const sub = nuclear ? (location ? location + ". " : "") + "Radiation warning in effect" : location || "Impact confirmed";
+    return push(h, { kind:"breaking", rank:nuclear || domestic ? 4 : 3, cat:"WAR", look:nuclear ? "nuke" : "strike",
+      tag, place, sub, key:"impact:" + (tag || h), hold:8 });
+  }
   function told(type, data) {
     const t = String(type || "").toLowerCase().replace(/[_\s:]+/g, "-");
     const d = data || {};
     if (!t || IGNORE.test(t)) return false;
+    // Flight and command events belong on the operations board only.
+    // Nothing on the public channels until impact, including the crawl.
+    if (/(?:^|-)(?:ordered|launched|armed|dispatched|inbound|queued|requested|planned|scheduled|cancelled|aborted|targeted)$/.test(t) ||
+        t === "sortie" || (t === "explosion" && d.nuke && d.managed)) return false;
     N.events++;
     const loc = inLoc(d);
     // ---- THE ACT RECORD (city/politics.js): one rich event per political
@@ -400,21 +466,17 @@
     // ---- the war room's own words (city/warroom.js): purchases, deliveries,
     // bunkers and a leader's death carry an exact `text`. Read BEFORE the
     // nuke rule, or "warhead-bought" would air as a nuclear blast.
-    if (/-bought$|-delivered$|^sanctions$|^bunker-built$|^bunker-strike(-ordered)?$|^leader-killed$/.test(t) && d.text) {
+    if (/-bought$|-delivered$|^sanctions$|^bunker-built$|^bunker-strike$|^leader-killed$/.test(t) && d.text) {
       const big = /^leader-killed$|^warhead-bought$|^bunker-strike$/.test(t) && (t !== "bunker-strike" || d.verdict === "breach");
       return push(clean(d.text), {
         kind: big ? "breaking" : "story", cat: /bunker|leader/.test(t) ? "WAR" : "DEFENSE", look: /leader|bunker-strike$/.test(t) ? "strike" : "politics",
         key: "wr:" + t + ":" + d.text, hold: big ? 300 : 120,
       });
     }
-    // an ordered strike is news when it LANDS ("airstrike"), not twice
-    if (/^airstrike-ordered$/.test(t)) return false;
-    // ---- the biggest things first
-    if (/nuke|nuclear|warhead/.test(t) || d.ordnance === "nuke" || d.nuke) {
-      const s = sidesOf(d);
-      const h = s.an && s.bn ? s.an + " fires a nuclear weapon at " + s.bn : "Nuclear blast" + (loc || " over " + homeCity().name);
-      return push(h, { kind: "breaking", rank: 2, cat: "WAR", look: "nuke", key: "nuke:" + (placeOf(d) || ""), hold: 120, sub: "Radiation warning for the area", say: s.an && s.bn ? s.an + " has fired a nuclear weapon at " + s.bn + ". There is a radiation warning for the area." : "A nuclear bomb has gone off" + (loc || " over " + homeCity().name) + ". There is a radiation warning for the area.", here: "A nuclear bomb has gone off near here. There is a radiation warning for the area.", phone: false });
-    }
+    if (t === "sortie-lost") return push(d.kind === "nuke" ? "Nuclear bomber down" : "Bomber down", { kind:"breaking", rank:2, tag:d.sortie, cat:"WAR", look:"politics" });
+    if (/^(?:nuke|nuclear|nuclear-(?:blast|strike|detonation)|nuke-(?:impact|detonation)|warhead-detonated)$/.test(t) ||
+        /impact|explosion|detonat|blast/.test(t) && (d.ordnance === "nuke" || d.nuke)) return reportStrike(d, true);
+    if (/^(air-?strike|bombing)$/.test(t) && d.attacker && d.target) return reportStrike(d, false);
     if (/cease-?fire|armistice|peace|war-?end|surrender/.test(t)) {
       const s = sidesOf(d);
       if (d.winner || d.loser) return push(polName(d.winner) + " wins the war with " + polName(d.loser), { kind: "breaking", cat: "WAR", look: "war", key: "warend:" + (d.id || d.winner + d.loser), hold: 600 });
@@ -457,10 +519,14 @@
       });
     }
     if (/explosion|blast/.test(t)) {
+      // Secondary blasts around an impact belong to the same incident.
+      const cur = N.cur, at = point(d);
+      if (at && cur?.at && CLOCK-cur.t < 12 && (cur.look === "nuke" || cur.look === "strike") &&
+          Math.hypot(cur.at.x-at.x, cur.at.z-at.z) < (cur.look === "nuke" ? 700 : 85)) return false;
       return aggregate("explosion", d, 45, function (a, first) {
         const where = a.place ? " in " + a.place : "";
         if (first && !d.airstrike && !d.nuke && !d.collapse) { const q = point(d) || FROM; if (q) { const I = openInc("blast", q.x, q.z, {}); I.blast = true; return; } }
-        push(first ? "Explosion" + where : a.n + " explosions" + where, { cat: "CITY", look: "fire", key: "exp:" + a.t0 + ":" + a.n, hold: 5 });
+        push(first ? "Explosion" + where : a.n + " explosions" + where, { cat: "CITY", look: "fire", tag: "explosions:" + a.t0, key: "exp:" + a.t0 + ":" + a.n, hold: 5 });
       });
     }
     if (/disaster/.test(t)) {
@@ -472,7 +538,7 @@
     // ---- people
     if (/assassinat/.test(t)) {
       const lb = clean(d.label || "");
-      if (lb && /assassinated|dead/i.test(lb)) return push(lb, { kind: "breaking", rank: 2, cat: "NATION", look: "politics", key: "dead:" + lb.toLowerCase(), hold: 300 });
+      if (lb && /assassinated|dead|killed/i.test(lb)) return push(lb, { kind: "breaking", rank: 2, cat: "NATION", look: "politics", key: "dead:" + lb.toLowerCase(), hold: 300 });
       if (lb && lb !== "Contract completed") return push(lb + " is dead", { kind: "breaking", rank: 2, cat: "NATION", look: "politics", key: "dead:" + lb.toLowerCase(), hold: 300 });
       return push("Assassination" + (loc || " in " + homeCity().name), { kind: "breaking", cat: "CRIME", look: "police", key: "assn", hold: 60 });
     }
@@ -516,7 +582,7 @@
      gang, party), who did it, where, how many times this week. */
   function ordinalWord(n) { return ["", "First", "Second", "Third", "Fourth", "Fifth"][n] || null; }
   function actStory(d) {
-    if (!d || d.news === false) return false;
+    if (!d || d.news === false || /^(?:strike|nuke)(?:-own)?$/.test(d.verb)) return false;
     const T = d.target || {};
     const opts = function (look, cat) { return { kind: d.breaking ? "breaking" : "story", cat: d.cat || cat || "POLITICS", look: look || "politics", key: "act:" + (d.verb || "") + ":" + (T.name || d.headline || "") + ":" + (d.count || 1) + ":" + (d.day || ""), hold: 120 }; };
     if (d.headline) return push(d.headline, Object.assign(opts(/leak|investig|exposed/.test(d.verb || "") ? "politics" : /riot|militia|walkout|defy/.test(d.verb || "") ? "police" : "politics", d.cat), { sub: d.sub || "" }));
@@ -566,6 +632,8 @@
   function wire(text, from) {
     const s = clean(text);
     if (!s || s.length < 8) return false;
+    if (/\b(?:nuclear|nuke|bomb(?:s|er|ing)?|sortie|airstrike|strike|missile|warhead|raid)\b/i.test(s) &&
+        /\b(?:orders?|ordered|launch(?:es|ed)?|inbound|away|dispatched|airborne|armed|en route|planned|scheduled)\b/i.test(s)) return false;
     if (/\bappoints\b|\bnames .* (?:governor|minister|secretary)\b/i.test(s)) return false;   // appointments are no news on television
     if (/ was reported dead\. Cause:/i.test(s)) return false;     // the kill feed: counted by the death ledger instead
     const m = s.match(/^(.+?[.!?])\s+(.+)$/);
@@ -591,7 +659,8 @@
     }
     if (!H.officials && typeof CBZ.onOfficialDeath === "function") {
       H.officials = true;
-      CBZ.onOfficialDeath(function (rec, sid) {
+      CBZ.onOfficialDeath(function (rec, sid, ped, death) {
+        if (death?.reported) return;
         const who = identity(sid);
         const O = CBZ.officials;
         let title = "Official";
@@ -733,6 +802,19 @@
     if (!M || !((M.dead | 0) + (M.hurt | 0) > 0)) return false;
     const cause = M.family === "nuke" ? "nuclear blast" : M.family === "blast" ? (/air|missile|rocket/.test(M.cause || "") ? "airstrike" : "explosion") : M.family === "shooting" ? "gunfire" : M.family === "car" ? "car crash" : M.family;
     MASS_AT[cause] = CLOCK; if (cause === "gunfire") MASS_AT.murder = MASS_AT.police = CLOCK; if (cause === "explosion") MASS_AT["terrorist attack"] = MASS_AT.airstrike = CLOCK;
+    // Update the same bulletin as the toll comes in. Retain the order,
+    // the location and the recorded frame even if the reporter knows names.
+    if (M.x != null && (M.family === "nuke" || M.family === "blast")) {
+      const nuclear = M.family === "nuke";
+      for (let i = N.stories.length - 1; i >= 0; i--) {
+        const s = N.stories[i];
+        if (CLOCK - s.t > 75) break;
+        if (!s.at || s.at.about || !s.tag || !/^(sortie|operation):/.test(s.tag) || s.look !== (nuclear ? "nuke" : "strike")) continue;
+        if (Math.hypot(M.x - s.at.x, M.z - s.at.z) > (nuclear ? 450 : 85)) continue;
+        s.sub = short([s.place, M.dead && num(M.dead) + " dead", M.hurt && num(M.hurt) + " injured", nuclear && "Radiation warning"].filter(Boolean).join(" · "), 80);
+        return true;
+      }
+    }
     const big = M.dead >= 5 || M.hurt >= 20 || M.family === "nuke";
     return push(massHeadline(M), {
       kind: big ? "breaking" : "story", rank: M.family === "nuke" || M.dead >= 50 ? 2 : big ? 1 : 0, cat: M.family === "nuke" || M.family === "blast" ? "WAR" : M.family === "car" ? "CRIME" : "NATION",
@@ -976,7 +1058,7 @@
 
   CBZ.news = {
     push: push, on: function (f) { if (typeof f === "function") HEAR.push(f); },
-    event: event,
+    event: event, connect: hook,
     where: districtAt,
     massHeadline: massHeadline,     // the words for a crowdstore.js casualty event
     wire: wire,

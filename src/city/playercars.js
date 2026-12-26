@@ -3379,7 +3379,9 @@
                  the tank, shins to the pegs, arms to the bars — wearing the
                  full-face lid from entities/headwear.js.
      Nose +Z; the drive loop spins the two playerWheel tyres. */
-  function makeMotorcycle() {
+  function makeMotorcycle(type) {
+    const trail = type === "enduro" || type === "rally";
+    const rally = type === "rally";
     const root = new THREE.Group();
     // the body paint: a _bodyPaint material, so recolorBody gives each bike its
     // catalogue colour (the old roleMat was never recoloured: every bike was blue)
@@ -3398,8 +3400,8 @@
     const R = 0.33, wb = 0.71;                  // wheel radius, half wheelbase
     const FZ = wb, RZ = -wb, AY = R;            // axles
     // wheels: rear fatter than the front
-    [[FZ, 0.13], [RZ, 0.19]].forEach(function (p) {
-      const wheel = makeWheel(R, p[1]);
+    [[FZ, trail ? .105 : .13], [RZ, trail ? .14 : .19]].forEach(function (p) {
+      const wheel = makeWheel(R,p[1],trail ? "knobby" : "moto");
       wheel.rotation.z = Math.PI / 2;
       wheel.position.set(0, AY, p[0]);
       root.add(wheel);
@@ -3413,13 +3415,17 @@
       rodBetween(root, black, [x, 1.0, along(1.0)], [x, 0.62, along(0.62)], 0.027, 0.027, 12);   // stanchion
       rodBetween(root, gold, [x, 0.64, along(0.64)], [x, AY + 0.02, along(AY + 0.02)], 0.034, 0.031, 12);  // lower
       // 320 mm disc + radial caliper
-      CYLX(root, chrome, 0.16, 0.006, x * 0.82, AY, FZ, "x", 28);
+      addArc(root,frameM,.16,.007,.032,0,Math.PI*2,x*.82,AY,FZ,28);
+      for (let k=0;k<6;k++) {
+        const t=k*Math.PI/3;
+        rodBetween(root,frameM,[x*.82,AY,FZ],[x*.82,AY+.144*Math.cos(t),FZ+.144*Math.sin(t)],.007);
+      }
       barBetween(root, gold, [x * 0.95, AY + 0.06, FZ - 0.15], [x * 0.95, AY + 0.17, FZ - 0.07], 0.03, 0.05, 0.01);
     });
     CYLX(root, chrome, 0.02, 0.24, 0, AY, FZ, "x", 8);                     // axle
     RBX(root, frameM, -0.13, 0.13, 0.98, 1.02, along(1.0) - 0.06, along(1.0) + 0.06, 0.02);   // top clamp
     RBX(root, frameM, -0.13, 0.13, 0.86, 0.90, along(0.88) - 0.06, along(0.88) + 0.06, 0.02); // bottom clamp
-    addArc(root, paint, R + 0.03, 0.13, 0.012, 0.35, 1.85, 0, AY, FZ, 14);  // front mudguard
+    if (!trail) addArc(root, paint, R + 0.03, 0.13, 0.012, 0.35, 1.85, 0, AY, FZ, 14);  // front mudguard
 
     /* ---- CHASSIS ---- */
     const pivot = [0, 0.44, -0.22];
@@ -3430,6 +3436,17 @@
     });
     barBetween(root, frameM, [-0.14, 0.40, -0.40], [0.14, 0.40, -0.40], 0.04, 0.05, 0.01);        // swingarm brace
     CYLX(root, chrome, 0.02, 0.30, 0, AY, RZ, "x", 8);
+    // Rear subframe carries the seat and silencer. Tie the top of the
+    // damper to a crossbar rather than leaving it suspended below the saddle.
+    for (const s of [-1,1]) {
+      rodBetween(root,frameM,[s*.127,.48,-.23],[s*.12,.82,-.435],.019);
+      rodBetween(root,frameM,[s*.12,.82,-.435],[s*.10,.842,-.105],.02);
+      rodBetween(root,black,[s*.08,.88,-.645],[s*.042,.72,-.85],.012);
+    }
+    rodBetween(root,frameM,[-.12,.825,-.167],[.12,.825,-.167],.023);
+    rodBetween(root,chrome,[0,.72,-.204],[0,.825,-.167],.019);
+    rodBetween(root,black,[.12,.79,-.418],[.221,.46,-.568],.019);
+    for(let i=0;i<7;i++) CYLX(root,red,.041,.011,0,.51+.029*i,-.30+.012*i,"y",10).rotation.x=.39;
     // chain run + sprockets (left side), rear disc + caliper (right)
     CYLX(root, engineM, 0.105, 0.012, 0.135, AY, RZ, "x", 22);
     CYLX(root, engineM, 0.045, 0.02, 0.125, 0.42, -0.12, "x", 14);
@@ -3438,7 +3455,7 @@
     CYLX(root, chrome, 0.11, 0.006, -0.11, AY, RZ, "x", 22);
     RBX(root, black, -0.13, -0.10, AY + 0.04, AY + 0.12, RZ + 0.06, RZ + 0.14, 0.01);
     rodBetween(root, gold, [0, 0.50, -0.30], [0, 0.78, -0.18], 0.028, 0.028, 10);                  // shock
-    CYLX(root, chrome, 0.045, 0.12, 0, 0.62, -0.25, "y", 12);
+    CYLX(root, chrome, 0.024, 0.12, 0, 0.62, -0.25, "y", 12).rotation.x=.39;
 
     /* ---- ENGINE: inline four ---- */
     RBX(root, engineM, -0.17, 0.17, 0.22, 0.50, -0.20, 0.24, 0.05);                               // crankcase
@@ -3465,6 +3482,38 @@
     rodBetween(root, black, [0.22, 0.52, -0.70], [0.222, 0.53, -0.73], 0.045, 0.045, 14);          // carbon tip
 
     /* ---- BODYWORK (lofted) ---- */
+    if (trail) {
+      // High mudguard, fork guards, bolted bash plate and a narrow mask.
+      addLoft(root,paint,[
+        {z:1.03,y:.85,hw:.05,hh:.012,p:2.2}, {z:.87,y:.86,hw:.078,hh:.022,p:3},
+        {z:.64,y:.81,hw:.087,hh:.025,p:3}, {z:.43,y:.84,hw:.085,hh:.035,p:3}],12);
+      RBX(root,frameM,-.145,.145,.135,.175,-.125,.225,.012);
+      barBetween(root,frameM,[0,.15,.20],[0,.35,.37],.29,.024,.008);
+      barBetween(root,paint,[0,.84,.53],[0,1.15,.42],.265,.11,.027);
+      RBX(root,black,-.11,.11,.915,1.045,.51,.56,.014);
+      RBX(root,white,-.084,.084,.942,1.03,.548,.572,.011);
+      for(const s of [-1,1]) {
+        barBetween(root,paint,[s*.093,.38,.69],[s*.093,.61,.59],.054,.067,.013);
+        barBetween(root,frameM,[s*.163,.22,.26],[s*.195,.78,.225],.03,.038,.01);
+        barBetween(root,paint,[s*.17,.72,.06],[s*.187,.87,.31],.052,.245,.013);
+        barBetween(root,accent,[s*.20,.75,.077],[s*.216,.87,.29],.012,.046,.006);
+        // Bark guards ahead of the grips.
+        barBetween(root,paint,[s*.25,1.11,.355],[s*.425,1.098,.31],.024,.072,.009);
+        rodBetween(root,frameM,[s*.425,1.098,.31],[s*.405,1.09,.24],.011);
+        if(rally) {
+          // Frame-mounted hard cases with brushed lids, stays and latches.
+          barBetween(root,chrome,[s*.14,.8,-.48],[s*.292,.66,-.55],.024,.024,.004);
+          RBX(root,frameM,s*.18,s*.385,.56,.877,-.84,-.41,.035);
+          RBX(root,black,s*.17,s*.393,.858,.91,-.845,-.4,.023);
+          for(const y of [.59,.825]) RBX(root,black,s*.22,s*.35,y,y+.035,-.855,-.83,.006);
+          RBX(root,red,s*.226,s*.343,.693,.733,-.85,-.838,.006);
+        }
+      }
+      if (rally) {
+        barBetween(root,glass,[0,1.035,.544],[0,1.355,.411],.296,.016,.007);
+        RBX(root,black,-.10,.10,1.07,1.191,.31,.382,.02);
+      }
+    } else {
     // nose fairing: from the tip back to the tank, wrapping the head
     addLoft(root, paint, [
       { z: 0.84, y: 0.78, hw: 0.05, hh: 0.06, p: 2.4 },
@@ -3500,6 +3549,7 @@
     ], 16), glass, 0, 0.98, 0.45);
     scr.rotation.x = -0.62;
     RBX(root, black, -0.09, 0.09, 0.95, 1.02, 0.36, 0.42, 0.02);             // clocks
+    }
     // tank
     addLoft(root, paint, [
       { z: 0.38, y: 0.95, hw: 0.12, hh: 0.07, p: 2.6, hhB: 0.10 },
@@ -3526,6 +3576,11 @@
 
     /* ---- CONTROLS ---- */
     [1, -1].forEach(function (s) {
+      if (trail) {
+        barBetween(root,frameM,[0,1.0,.41],[s*.28,1.10,.278],.031,.031,.008);
+        rodBetween(root,black,[s*.267,1.1,.28],[s*.407,1.09,.24],.021);
+        rodBetween(root,chrome,[s*.239,1.114,.30],[s*.38,1.103,.294],.007);
+      } else {
       const c0 = [s * 0.11, 0.92, along(0.92)], c1 = [s * 0.30, 0.90, along(0.92) - 0.08];
       barBetween(root, black, c0, c1, 0.03, 0.03, 0.01);                         // clip-on
       rodBetween(root, black, [s * 0.24, 0.90, c1[2] + 0.015], [s * 0.33, 0.90, c1[2] - 0.01], 0.019, 0.019, 10);  // grip
@@ -3533,6 +3588,7 @@
       rodBetween(root, black, [s * 0.19, 0.95, 0.56], [s * 0.26, 1.00, 0.54], 0.008);                 // mirror stalk
       const mir = putMesh(root, rboxGeo(0.12, 0.06, 0.05, 0.02), paint, s * 0.29, 1.01, 0.53);
       mir.rotation.y = s * 0.2;
+      }
       // rearsets
       rodBetween(root, chrome, [s * 0.15, 0.42, -0.24], [s * 0.20, 0.42, -0.24], 0.012);
       barBetween(root, frameM, [s * 0.15, 0.42, -0.24], [s * 0.15, 0.62, -0.32], 0.02, 0.05, 0.008);
@@ -3542,14 +3598,26 @@
     const r = new THREE.Group();
     const lean = function (a, b, r0, r1, m) { rodBetween(r, m || leather, a, b, r0, r1, 12); };
     const joint = function (p, rad, m) { putMesh(r, sphereGeo(rad), m || leather, p[0], p[1], p[2]); };
-    const hip = [0, 0.96, -0.30], chest = [0, 1.20, 0.02];
+    const hip = [0, 0.96, -0.30], chest = trail ? [0,1.37,-.15] : [0, 1.20, 0.02];
     // pelvis and torso, with the aero hump on the back
     putMesh(r, rboxGeo(0.33, 0.20, 0.28, 0.08), leather, hip[0], hip[1], hip[2]);
     barBetween(r, leather, [0, 0.98, -0.26], chest, 0.36, 0.22, 0.09);
-    barBetween(r, accent, [0, 1.12, -0.20], [0, 1.24, -0.04], 0.16, 0.06, 0.03);
-    joint([0, 1.24, 0.08], 0.055);                                               // neck
+    // Shoulder girdle joins the sleeves and the neck at the top of the jacket.
+    const shY = trail ? 1.355 : 1.205, shZ = trail ? -.141 : .05;
+    putMesh(r,rboxGeo(.393,.149,.155,.056),leather,0,shY,shZ);
+    for (const side of [-1,1]) {
+      putMesh(r,rboxGeo(.113,.055,.147,.022),accent,side*.158,shY+.059,shZ);
+      rodBetween(r,leather,[side*.089,shY,shZ],[0,trail?1.46:1.274,trail?-.097:.108],.056);
+    }
+    if (trail) {
+      barBetween(r,accent,[0,1.08,-.337],[0,1.375,-.243],.27,.055,.026);
+      for (let i=0;i<5;i++) RBX(r,leather,-.108,.108,1.12+i*.052,1.157+i*.052,-.37+i*.016,-.338+i*.016,.01);
+    } else barBetween(r, accent, [0, 1.12, -0.20], [0, 1.24, -0.04], 0.16, 0.06, 0.03);
+    joint(trail ? [0,1.42,-.107] : [0, 1.24, 0.08], 0.062);                                               // neck
     [1, -1].forEach(function (s) {
-      const sh = [s * 0.19, 1.22, 0.06], el = [s * 0.25, 1.06, 0.20], gr = [s * 0.29, 0.92, along(0.92) - 0.10];
+      const sh = trail ? [s*.19,1.36,-.138] : [s * 0.19, 1.22, 0.06];
+      const el = trail ? [s*.313,1.19,-.01] : [s * 0.25, 1.06, 0.20];
+      const gr = trail ? [s*.34,1.10,.26] : [s * 0.29, 0.92, along(0.92) - 0.10];
       const kn = [s * 0.21, 0.86, 0.05], an = [s * 0.17, 0.48, -0.26];
       joint(sh, 0.065); lean(sh, el, 0.055, 0.048); joint(el, 0.048); lean(el, gr, 0.046, 0.038);
       joint(gr, 0.042, black);                                                   // glove
@@ -3560,19 +3628,23 @@
     // the helmet: entities/headwear.js's full-face lid, chin down behind the screen
     const lid = CBZ.headwear && CBZ.headwear.build("moto", { color: 0x0d0f12 });
     if (lid) {
-      const k = 0.135 / 0.33;
+      const k = 0.128 / 0.33;
       lid.scale.setScalar(k);
-      lid.position.set(0, 1.30 - 0.30 * k, 0.17);
-      lid.rotation.x = 0.25;
+      lid.position.set(0, (trail ? 1.53 : 1.30) - 0.30 * k, trail ? -.085 : .17);
+      lid.rotation.x = trail ? .065 : .25;
+      if (trail) barBetween(r,leather,[0,1.627,-.039],[0,1.598,.162],.235,.014,.005);
       lid.traverse(function (o) { if (o.isMesh) o.castShadow = false; });
       r.add(lid);
     } else {
       putMesh(r, sphereGeo(0.15), sharedMat("moto-helmet", 0x0d0f12, { emissive: 0x05080a, ei: 0.3 }), 0, 1.33, 0.18).scale.set(1, 0.92, 1.1);
     }
     r.name = "moto_rider";
+    r.visible = false;
     root.add(r);
-    root.userData.leanRider = r;
-    root.userData.vehicleDims = { width: 0.74, length: wb * 2 + 0.7, height: 1.55, wheelbase: wb * 2 };
+    // The clone resolves the actual group by name. Never serialise an
+    // entire Object3D graph in the template's userData.
+    root.userData.leanRider = true;
+    root.userData.vehicleDims = { width: trail ? .86 : .74, length: wb * 2 + 0.7, height: trail ? 1.72 : 1.55, wheelbase: wb * 2 };
     return root;
   }
   // --- light helicopter (art pass): plan-tapered fuselage pod with a glass
@@ -3874,7 +3946,7 @@
       // road car: a truck spawn that quietly becomes a hatchback is worse than
       // an empty yard, because it hides the revert.
       else if (style === "semi") { if (CFG.SEMI_TRUCK_V1 === false) return null; template = makeSemi(); }
-      else if (style === "motorcycle") template = makeMotorcycle();
+      else if (style === "motorcycle" || style === "enduro" || style === "rally") template = makeMotorcycle(style);
       else if (style === "helicopter") template = makeHelicopter();
       // REGISTERED BODIES (city/emergencykit.js: ambulance, fire engine, SWAT
       // truck) build themselves from CBZ.cityCarKit — the same materials,
@@ -3911,6 +3983,7 @@
       return template;
   }
   function makeProcedural(style, color, model) {
+    if (style === "motorcycle" && (model?.designStyle === "enduro" || model?.designStyle === "rally")) style = model.designStyle;
     let template = procTemplates.get(style);
     if (!template) { const it = templateSteps(style); let q; do q = it.next(); while (!q.done); template = q.value; if (!template) return null; }
     procTemplateAt.set(style, performance.now());
@@ -4128,6 +4201,7 @@
     if (visual) {
       collectWheels(visual);
       car._playerCarVisual = visual;
+      if (visual.userData.leanRider) visual.userData.leanRider.visible = true;
       car.detailStyle = ud.carStyle || inferStyle(car);
       car._playerCarFeel = feelFor(car.detailStyle);
       car._visualDims = visual.userData.vehicleDims || car.dims || null;
@@ -4141,6 +4215,11 @@
   };
 
   CBZ.cityDemotePlayerCar = function (car) {
+    const vis = car?._playerCarVisual;
+    if (vis?.userData.leanRider) {
+      vis.userData.leanRider.visible = false;
+      vis.rotation.z = 0; car._lastHeading = null;
+    }
     // Only tear down a LEGACY overlay (one that hid a box rig). The unified
     // visual IS the car's permanent body — leave it in place when you step out.
     if (car && car._cityPlaceholder) detach(car);
@@ -4177,7 +4256,7 @@
       grp.remove(old);
     }
     if (style === "ferrari") preloadFerrari();
-    const visual = makeProcedural(style, car.color);
+    const visual = makeProcedural(style, car.color, car.model);
     grp.add(visual);
     ud.carVisual = visual; ud.carStyle = style;
     collectWheels(visual);
@@ -4202,8 +4281,12 @@
     if (ud.leanRider) {
       const dh = car.heading - (car._lastHeading == null ? car.heading : car._lastHeading);
       let d = dh; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
-      const bank = Math.max(-0.55, Math.min(0.55, (d / Math.max(dt, 0.001)) * 0.18 * Math.sign(car.v || 1)));
-      visual.rotation.z += (bank - visual.rotation.z) * Math.min(1, dt * 8);
+      // Positive yaw turns toward +X, negative Z roll brings the rider
+      // toward that turn. A walking turn needs little lean, a fast one
+      // balances the actual lateral acceleration against gravity.
+      const bank = car._offGround ? 0 : -Math.atan2(d * car.v, 9.81 * Math.max(dt,.001));
+      visual.rotation.z += (Math.max(-.78, Math.min(.78,bank)) - visual.rotation.z) * (1-Math.exp(-7*dt));
+      ud.leanRider.visible = true;
     }
     car._lastHeading = car.heading;
     // spinning rotors/props: faster with throttle, idle when parked. Blade blur

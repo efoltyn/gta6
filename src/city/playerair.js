@@ -711,8 +711,10 @@
     if (CBZ.strategicRelease) {
       try { b = CBZ.strategicRelease(f.kind, _relP, f.rv, { by: f.by, byPlayer: f.byPlayer, stateAct: f.stateAct, age: ago }); } catch (e) { b = null; }
     }
-    if (b && b.sol) f.impacts.push({ at: f.t - ago + (b.sol.t > 0 ? b.sol.t : a.tf), x: b.sol.x, z: b.sol.z, kind: f.kind });
-    else f.impacts.push({ at: f.t - ago + a.tf, x: a.x, z: a.z, kind: f.kind, fallback: true });
+    // Flight time and ballistic time can diverge during a hitch or hitstop.
+    // A guided round can also change course after it leaves the rack.
+    if (b && b.sol) f.impacts.push({ store:b, kind:f.kind });
+    else if (!CBZ.strategicRelease) f.impacts.push({ at: f.t - ago + a.tf, x: a.x, z: a.z, kind: f.kind, fallback: true });
     f.released++;
     jt.lastRel = f.t;
     // one release noise per beat: a B-52 rippling 27 in a second is a stick, not 27 whooshes
@@ -821,10 +823,18 @@
     }
     for (let i = f.impacts.length - 1; i >= 0; i--) {
       const im = f.impacts[i];
-      if (f.t < im.at) continue;
+      if (im.store) {
+        if (im.store.abandoned) { f.impacts.splice(i, 1); continue; }
+        if (!im.store.landed) continue;
+        im.x = im.store.sol.x; im.z = im.store.sol.z;
+        im.at = f.t;
+        im.store = null;
+      } else {
+        if (f.t < im.at) continue;
+        fallbackBlast(f, im);
+      }
       f.impacts.splice(i, 1);
       f.hits++;
-      if (im.fallback) fallbackBlast(f, im);
       if (f.onImpact) { try { f.onImpact(im, f, f.hits); } catch (e) {} }
     }
     // THE AEROPLANES ARE THE ALERT: a repeating engine roar keyed to the lead's
@@ -840,19 +850,12 @@
       CBZ.sfx("rumble", { dist: d, volume: f.af.heavy ? 1.0 : 0.9, force: true, ghost: true });
       if (d < 55) CBZ.sfx("wind", { dist: d, volume: 1.0, force: true, ghost: true });  // close pass: the air itself tears
     }
-    return (allOut && !f.impacts.length && f.released >= f.total) || f.t > f.life;
+    return !f.impacts.length && ((allOut && f.released >= f.total) || f.t > f.life);
   }
   function updateFlights(dt) {
     for (let i = flights.length - 1; i >= 0; i--) {
       const f = flights[i];
       if (!tickFlight(f, dt)) continue;
-      // anything still in the air when the clock runs out lands now, so no
-      // caller is left waiting on an impact that never reports
-      while (f.impacts.length) {
-        const im = f.impacts.shift(); f.hits++;
-        if (im.fallback) fallbackBlast(f, im);
-        if (f.onImpact) { try { f.onImpact(im, f, f.hits); } catch (e) {} }
-      }
       f.finished = true;
       despawnFlight(f);
       if (f.onDone) { try { f.onDone(f); } catch (e) {} }

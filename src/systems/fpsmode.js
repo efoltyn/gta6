@@ -4340,6 +4340,7 @@
         // (CBZ.verbs.shot); the old slide + limb flail only for a body with no rig
         const wasPropLying = !!(a._propLie || a._propBed || (a.char && a.char.lying));
         if (!shotLiving(a, hit, w, shotDir, cal)) CBZ.body && CBZ.body.hit(a, { fromX: fx, fromZ: fz, dir: dir, force: force * (hit.head ? 1.2 : 1) });
+        if (a._protUnit) CBZ.cityGuardShot?.(a);
         // A surviving sunbather / sleeper smoothly rolls up via propWake instead
         // of popping instantaneously to standing or surrendering flat on a towel.
         if (wasPropLying) {

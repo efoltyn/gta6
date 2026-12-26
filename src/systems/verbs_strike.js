@@ -1673,11 +1673,17 @@
     if (his) finish(his, true);
     ch.punchT = 0; ch.kickT = 0;
     // MOMENTUM: a man shot at a run carries on along it
-    const mv = ch._mMv || 0;
+    // The fighting-stance clock sleeps during ordinary walking. Use the
+    // stride that actually led into the hit, including lateral movement.
+    const gait = ch._gv;
+    const speed = Math.hypot(gait?.vx || 0, gait?.vz || 0);
+    const mv = Math.min(1, Math.max(speed, ch._abSpd || 0) / 5);
     let px = dx, pz = dz;
     if (mv > 0.5) {
       const yaw = B.yaw();
-      px = dx * E + Math.sin(yaw) * 1.2 * mv; pz = dz * E + Math.cos(yaw) * 1.2 * mv;
+      const ux = speed > 0.75 ? gait.vx / speed : Math.sin(yaw);
+      const uz = speed > 0.75 ? gait.vz / speed : Math.cos(yaw);
+      px = dx * E + ux * 1.2 * mv; pz = dz * E + uz * 1.2 * mv;
       const pl = Math.hypot(px, pz) || 1; px /= pl; pz /= pl;
     }
     const legHit = zone === "legL" || zone === "legR";

@@ -874,9 +874,22 @@
         bx(wk, PR, 0, 0.03, 0, 1.12, 0.06, 0.92, 0x2a2622);                         // riser kick
         const WP = xf(0, 0.26, 0, (i === 0 ? 0.25 : -0.25), PR), wseed = h01(cs.cx, cs.cz, "win" + i);
         const it = wlooks[i], w = at(lat, depth);
-        if (dressedForm(S, wg, wk.F, WP, it.visualId, darkForms, wseed)) formPlate(wk, WP);
-        else mannequin(wk, WP, lookFor(it.visualId), darkForms, wseed);
-        S.slots.push(itemSlot(it, w.x, FF + 1.46, w.z, { mannequin: true, window: true }));
+        if (i === 0 && CBZ.createSnowboard && /powder & edge/i.test(b.shop?.name || S.lot.name || "")) {
+          // A pair from the lift rack. Use the riding mesh, including the bindings.
+          for (const side of [-1,1]) {
+            const board = CBZ.createSnowboard();
+            board.rotation.x = Math.PI / 2;
+            board.position.set(side * .22, .82, 0);
+            board.updateMatrix(); board.applyMatrix4(WP); board.applyMatrix4(wk.F);
+            wg.add(board);
+            bx(wk, WP, side*.22, .72, -.055, .06, 1.44, .06, 0x384452);
+            bx(wk, WP, side*.22, 1.3, -.035, .2, .04, .06, 0x384452);
+          }
+        } else {
+          if (dressedForm(S, wg, wk.F, WP, it.visualId, darkForms, wseed)) formPlate(wk, WP);
+          else mannequin(wk, WP, lookFor(it.visualId), darkForms, wseed);
+          S.slots.push(itemSlot(it, w.x, FF + 1.46, w.z, { mannequin: true, window: true }));
+        }
         col(lat - 0.54, lat + 0.54, depth - 0.45, depth + 0.45, 1.9);
         // ceiling track + two spot heads aimed at the form (a lamp lens is the
         // one thing here that glows)

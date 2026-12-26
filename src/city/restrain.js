@@ -385,25 +385,49 @@
       if (rel) rel(p, "intimidated");
     }
   }
-  // the landing is the blow: the pavement, a wall, the harbour (the world
-  // decided where he went; this is what it costs him, and what the block saw)
-  function thrownHurt(ped) {
-    const fx = CBZ.player.pos.x, fz = CBZ.player.pos.z;
-    return function (S, kind) {
-      if (!S || S.verb !== "throw" || ped.dead) return;
-      if (kind !== "water" && kind !== "wall" && kind !== "open" && kind !== "ledge" && kind !== "rail") return;
-      ped.hp -= kind === "water" ? 8 : kind === "wall" ? 38 : 30;
-      if (ped.hp <= 0) {
-        if (ped.kind === "cop") { if (CBZ.cityHurtCop) CBZ.cityHurtCop(ped, 200, { fromX: fx, fromZ: fz }); }
-        else if (CBZ.cityKillPed) CBZ.cityKillPed(ped, { fromX: fx, fromZ: fz, force: 7 }, kind === "wall" ? "slammed into a wall" : "slammed into the pavement");
-      } else {
-        if (kind !== "water") ped.ko = Math.max(ped.ko || 0, 3.5);
-        seen(ped, ped.kind === "cop" ? 70 : 45, "assault");
-        if (CBZ.cityAlarm) CBZ.cityAlarm(ped.pos.x, ped.pos.z, 12, 0.8, pa());
-      }
-      CBZ.player._fighting = 1.5;
-    };
-  }
+  // Releasing the grip is a crime. It is not a collision. Arm the record
+  // before launch so even the wall already touching his back can report it.
+  const throws = new WeakMap();
+  CBZ.cityThrowStart = function (p, kind) {
+    if (!p || p.dead) return;
+    const pos = CBZ.player.pos;
+    throws.set(p, { kind, fx:pos.x, fz:pos.z, at:CBZ.now, root:p.group, paid:0 });
+    p._pHitT = CBZ.now;
+    seen(p, p.kind === "cop" ? 70 : 45, "assault");
+    CBZ.cityAlarm?.(p.pos.x, p.pos.z, 12, 0.8, pa());
+    CBZ.player._fighting = 1.5;
+  };
+  CBZ.cityThrownImpact = function (p, speed, wall) {
+    const t = throws.get(p);
+    if (!t) return false;
+    const age = CBZ.now - t.at;
+    if (p.dead || p.group !== t.root || age < 0 || age > 4200 || !Number.isFinite(speed)) {
+      throws.delete(p); return false;
+    }
+    // A rebound is the same fall. Charge only the difference if the floor
+    // hits harder than the wall. A real drop still goes to the fall solver.
+    if (!wall) throws.delete(p);
+    if (!wall && speed > 14) return false;
+    const v = Math.max(0, speed - (wall ? 2.5 : 2));
+    const soft = !wall && (t.kind === "bed" || t.kind === "water");
+    // The solver reports the torso speed, not the tip of a swinging wrist.
+    // An ordinary tumble can bruise, while the hardest wall hits still stun.
+    const harm = Math.round(Math.min(wall ? 38 : 30, wall ? 0.47 * v * v :
+      soft ? 0.035 * v * v : 0.18 * v * v + 1.45 * v));
+    const dmg = harm - t.paid;
+    if (dmg <= 0 || !Number.isFinite(p.hp)) return true;
+    t.paid = harm;
+    if (p.hp <= dmg) {
+      const imp = { fromX:t.fx, fromZ:t.fz, force:Math.min(7, speed), byPlayer:true };
+      if (p.kind === "cop") CBZ.cityHurtCop?.(p, dmg, imp);
+      else CBZ.cityKillPed?.(p, imp, wall ? "slammed into a wall" : "hit the ground");
+    } else {
+      p.hp -= dmg;
+      // A light fall already has a roll and recovery. Only hard blows add a KO.
+      if (!soft && harm >= 16) p.ko = Math.max(p.ko || 0, Math.min(3.5, 0.1 * harm));
+    }
+    return true;
+  };
   function robHeld(p) {
     if (!p || p.dead) return;
     if (p._milli && !p._milliShaken && CBZ.cityMilliShakeDown) {
@@ -458,7 +482,6 @@
       // he fights a collar grip as well as your read of each other says he can
       grabOpts: function (t, opts, up) { if (up) opts.struggle = clinchFight(t); return opts; },
       onHands: onHands,
-      thrown: thrownHurt,
       heldSet: heldTouchSet,
     };
     // the islands' street is the same street (city/peds.js runs there): the

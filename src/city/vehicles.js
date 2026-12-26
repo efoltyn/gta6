@@ -356,8 +356,64 @@
     _drop.dv = r; _drop.v0x = car.vx || 0; _drop.v0z = car.vz || 0;
     peopleHit(car, _drop, "under", null, 0); if (car.player) hurtInside(car, _drop, "under", null, 0);
   }
+  // Two centre-line contact patches. The side probes measure camber
+  // for gravity only. Car-width support had a bike floating across a
+  // traverse and body pitch was being applied about a world axis.
+  function bikeSeat(car, dt) {
+    const x = car.pos.x, z = car.pos.z, fx = Math.sin(car.heading), fz = Math.cos(car.heading);
+    const old = car._bikeHeight, from = old ?? car.pos.y;
+    const fresh = old == null || !dt || car._seatX == null || Math.hypot(x - car._seatX,z - car._seatZ) > 14;
+    const half = 0.71;
+    const f = groundY(x + fx * half, z + fz * half, from, car);
+    const b = groundY(x - fx * half, z - fz * half, from, car);
+    const l = groundY(x + fz * .42, z - fx * .42, from, car);
+    const r = groundY(x - fz * .42, z + fx * .42, from, car);
+    const along = (f - b) / (2 * half), across = (l - r) / .84;
+    car._terrGX = fx * along + fz * across; car._terrGZ = fz * along - fx * across;
+    const slope = Math.max(-1.27,Math.min(1.27,-Math.atan(along)));
+    const camber = Math.atan(across * Math.cos(slope));
+    const center = groundY(x,z,from,car);
+    const ground = Math.max((f+b)/2, center - .13);
+    const airborne = !fresh && car._offGround;
+    const vy0 = fresh ? 0 : car._terrVy || 0;
+    const y = fresh ? ground : old + dt * (vy0 - 4.905 * dt);
+    const vy = vy0 - 9.81 * dt;
+    const rise = (car.vx || 0) * car._terrGX + (car.vz || 0) * car._terrGZ;
+    const tangent = Math.max(-1.25,Math.min(1.25,-Math.atan2(vy, Math.max(3,Math.abs(car.v)))));
+    const pitch0 = fresh ? slope : car._terrPitch;
+    const off = y > ground + (airborne ? 0 : 0.035);
+    // Accumulate only ballistic height. Suspension lift is for the wheels
+    // visually clearing a change of grade, never an upward impulse.
+    car._bikeHeight = Math.max(ground, y);
+    const k = fresh ? 1 : 1 - Math.exp(-(off ? 3.2 : 27) * dt);
+    car._terrPitch = pitch0 + ((off ? tangent : slope) - pitch0) * k;
+    const bank = Math.max(-.30,Math.min(.30,camber * .44));
+    car._terrRoll = fresh ? bank : (car._terrRoll || 0) + ((off ? 0 : bank) - (car._terrRoll || 0)) * (1 - Math.exp(-9*dt));
+    car._seatX = x; car._seatZ = z;
+    car._offGround = off;
+    // Only the component into the landing face can hurt, even if the
+    // bike and the landing both descend very fast. Rejoin the tangent
+    // rather than turning a single step in the road into a launch ramp.
+    car._terrVy = y > ground ? vy : Math.max(-48, Math.min(48, rise));
+    const mismatch = Math.tan(car._terrPitch) + along;
+    car._terrY = Math.max(y,ground + half * Math.abs(mismatch) * Math.cos(car._terrPitch));
+    if (airborne && !off) {
+      const normal = Math.max(0,rise-vy)/Math.hypot(1,along,across);
+      const angle = Math.min(1, Math.abs(pitch0 - slope));
+      const scale = car.model?.designStyle === "enduro" ? .70 : car.model?.designStyle === "rally" ? .79 : .96;
+      const shock = normal * (scale + angle*.35);
+      // touchDown converts the car solver's 19.2 gravity back to 9.81.
+      car.pos.y = car._terrY;
+      touchDown(car,shock/FALL_K);
+    }
+    return car._terrY;
+  }
   function terrainSeat(car, near, dt) {
     if (!TERRAIN_ON()) { car._terrY = 0; car._terrPitch = 0; car._terrRoll = 0; return 0; }
+    if (onTwoWheels(car)) {
+      if (near && !car._airborne) return bikeSeat(car, dt);
+      car._bikeHeight = null;
+    }
     const h = +car.heading || 0;
     const fx = Math.sin(h), fz = Math.cos(h);
     const d = vehicleDims(car);
@@ -480,7 +536,8 @@
     // and the sag would have been erased on the very next frame. It composes
     // now, exactly the way the player car composes _pitch/_roll on top.
     if (c._flats || c._parts) { const L = flatLean(c); if (L) { px += L.pitch; rz += L.roll; } }
-    c.group.rotation.set(px, c.heading, rz);
+    if (c._bk === "motorcycle") c.group.rotation.set(px, c.heading, rz, "YXZ");
+    else c.group.rotation.set(px, c.heading, rz);
     if (c.npcDriver && c.npcDriver.pos) c.npcDriver.pos.set(c.pos.x, y, c.pos.z);
     return base;
   }
@@ -3022,6 +3079,10 @@
     return best ? occDemote(best, bestD2 > 44 * 44) : false;
   }
   function syncOccupants(c) {
+    if (c._bk === "motorcycle") {
+      const rider = c.group?.userData?.carVisual?.userData?.leanRider;
+      if (rider) rider.visible = !!(c.player || (c.npcDriver && !c.npcDriver.dead));
+    }
     if (!c._occDriver && !(c.occ && c.occ.seats.length)) return;
     const on = occWanted(c);
     if (!c.occ) {                                     // legacy path
@@ -3779,6 +3840,16 @@
     // bound (core/profile.js), and an unmerged hero mesh per car would blow that.
     const keep = new Set();
     visual.traverse(function (o) { if (o.userData && o.userData.playerWheel) keep.add(o); });
+    const rider = visual.userData.leanRider;
+    if (rider) {
+      // Keep the rider as a removable unit. His armour and limbs share
+      // meshes, like the static panels on the bike.
+      yield* mergeStaticSteps(rider, keep);
+      rider.visible = false;
+      // An actual rig reference in an Object3D userData block is JSON
+      // serialised by every subsequent clone. Resolve it on the clone only.
+      visual.userData.leanRider = true;
+    }
     const s = model ? (model.s || 1) : 1;
     if (!visual.userData.vehicleDims) visual.userData.vehicleDims = { width: 2, length: 4.4 * s, height: 1.5, wheelbase: 2.7 };
     const dims = visual.userData.vehicleDims;
@@ -4556,7 +4627,11 @@
     for (let k = 0; k < bays.length && made < KERB_CAP; k++) {
       const bay = bays[k];
       if (CBZ.roadPointOpen && !CBZ.roadPointOpen(bay.x, bay.z)) continue;
-      const c = CBZ.cityAddParkedCar(bay.x, bay.z, bay.heading, {});
+      // A small share of kerb bays hold real, unoccupied bikes. No cars
+      // in the traffic pool are turned into motorbikes under their drivers.
+      const bike = carHash(bay.x, bay.z, 890);
+      const modelName = bike < .025 ? "Street Bike" : bike < .04 ? "Summit 450 Enduro" : bike < .05 ? "Ducati Superbike" : bike < .06 ? "Ridge 900 Rally" : null;
+      const c = CBZ.cityAddParkedCar(bay.x, bay.z, bay.heading, { modelName });
       if (!c) continue;
       c._kerbParked = true; made++;
     }
@@ -7321,7 +7396,7 @@
     const seatHint = (CBZ.citySeatShift && !CBZ.touchMode &&
       (!CBZ.CONFIG || CBZ.CONFIG.PASSENGER_SEAT_V1 !== false)) ? "  [G] passenger" : "";
     // a race car needs no card: the start lights are the message
-    if (!car._raceCar && g.mode === "city") CBZ.city && CBZ.city.note(helmHint
+    if (!car._raceCar && !onTwoWheels(car) && g.mode === "city") CBZ.city && CBZ.city.note(helmHint
       ? "At the helm" + worth + "   [SPACE] get up  [V] wheel view"
       : "Driving" + worth + "   [F] out  [C] car style" + seatHint, 1.8);
     return true;
@@ -7570,7 +7645,21 @@
       accel *= feel.accel; top *= feel.top; turn *= feel.turn; grip *= feel.grip; brake *= feel.brake;
       roll = feel.roll == null ? 0.6 : feel.roll; drift = feel.drift == null ? 1.0 : feel.drift;
       if (feel.wb) wheelbase = feel.wb;
-      if (feel.twoWheel) roll = 0;   // a bike leans via its own rider rig, not whole-body roll
+      if (feel.twoWheel) {
+        const kind = car.model?.designStyle;
+        wheelbase = 1.42;
+        roll = 0;
+        if (kind === "enduro" || kind === "rally") {
+          const trail = kind === "enduro";
+          top = trail ? 38 : 48;
+          accel = trail ? 32 : 36;
+          brake = trail ? 31 : 34;
+          steerLock = trail ? 0.66 : 0.60;
+          turn = trail ? 3.15 : 2.95;
+          grip = trail ? 7.7 : 8.0;
+          drift = 1.05;
+        }
+      }
       // MARINE: a hull doesn't carve like a car — it comes around SLOW and WIDE.
       // FEEL.boat's turn:1.0 is a straight sedan-rate multiplier (playercars.js
       // never branches on `marine` itself — that's this fix), so cut the yaw
@@ -7592,7 +7681,18 @@
     // tires' hold on the road. Sampled here (once per carDynamics call, i.e.
     // once a frame for the driven car) so callers don't each re-derive it.
     const surf = surfaceGripMul(car);
-    grip *= surf.mul;                    // (how it drags and how it slides there: cardyn.js reads the same record)
+    let adhesion = surf.mul;
+    if (feel?.twoWheel) {
+      const trail = car.model?.designStyle === "enduro", rally = car.model?.designStyle === "rally";
+      if (trail || rally) {
+        const snow = surf.kind === "snow" || surf.kind === "packed";
+        const loose = snow || surf.kind === "sand" || surf.kind === "grass" || surf.kind === "dirt";
+        // Lugged tyres can dig into the surface, but still slip on snow,
+        // oil and wet roads. Do not change the ground record for other cars.
+        if (loose) adhesion = Math.min(0.94, adhesion * (snow ? trail ? 1.74 : 1.5 : trail ? 1.28 : 1.18));
+      }
+    }
+    grip *= adhesion;                    // (how it drags and how it slides there: cardyn.js reads the same record)
     /* SLIPSTREAM. `_draft` (0..1) is written by racedrivers.js's one sweep over
        every car on track — the AI field AND this one — so the tow down a
        straight is symmetric and there is no second aero model living in the
@@ -7604,7 +7704,7 @@
       drag *= 1 - car._draft * 0.35;      // it is a DRAG reduction; say so
     }
     const stand = CP && !(feel && (feel.twoWheel || feel.marine)) ? rollOf(car) : null;                // how high its middle is and how wide it stands: the rollover's own numbers
-    return { accel, top, turn, grip, brake, roll, drift, wheelbase, steerLock, drag, rolling, surfMul: surf.mul, surfKind: surf.kind, ground: surf, h: stand ? stand.h : 0, limit: top > TOP_FREE ? Math.max(TOP_FREE, top * TOP_SHARE) : 0, t: stand ? stand.t : 0 };
+    return { accel, top, turn, grip, brake, roll, drift, wheelbase, steerLock, drag, rolling, surfMul: adhesion, surfKind: surf.kind, ground: surf, h: stand ? stand.h : 0, limit: top > TOP_FREE ? Math.max(TOP_FREE, top * TOP_SHARE) : 0, t: stand ? stand.t : 0 };
   }
   /* WHAT A CAR CAN DO, whoever drives it (city/police.js: a chase is by what the cars are, not by a number):
      top, m/s; pull(v), m/s2 with the foot down; brake, m/s2. The same chassis numbers you drive on. */
@@ -8393,7 +8493,7 @@
        flat changes (the gradient is zero there). */
     if (!_dynIn.air && !car._airborne && (car._terrGX || car._terrGZ)) {
       const gxs = car._terrGX || 0, gzs = car._terrGZ || 0, s2 = gxs * gxs + gzs * gzs;
-      const k = -9.81 / Math.sqrt(1 + s2);             // g*sin(theta) along the slope, downhill (real g: the chassis's torque is real)
+      const k = -9.81 / (onTwoWheels(car) ? 1 + s2 : Math.sqrt(1 + s2));             // g*sin(theta) along the slope, downhill (real g: the chassis's torque is real)
       const ax = gxs * k, az = gzs * k;
       S.vx += (ax * sh0 + az * ch0) * dt;               // along the car (forward +)
       S.vy += (ax * ch0 - az * sh0) * dt;               // across it (the chassis's lateral axis)
@@ -8513,6 +8613,7 @@
         car._airY = 0; car._airVy = 0; car._airborne = false;
         // the body slams down onto its springs and bounces back up
         touchDown(car, impactV, 0.7);
+        if (!P.driving || P._vehicle !== car || P.dead) return;
       }
     }
     // ---- WALLS: only the speed going INTO one is the hit (crashWall)
@@ -8662,6 +8763,10 @@
     let terrY = 0;
     if (!marine && !(noWater && onWater)) terrY = terrainSeat(car, true, dt);
     else { car._terrY = 0; car._terrPitch = 0; car._terrRoll = 0; }
+    // A bad landing may have ejected the player. Do not seat or hide
+    // the player a second time after throwYou has released the driver.
+    if (!P.driving || P._vehicle !== car || P.dead) return;
+    if (onTwoWheels(car)) car.group.rotation.order = "YXZ";
     const over = car._crash && car._crash.a ? car._crash : null;
     const tail = car._crash && car._crash.b && !car._airborne ? car._crash : null;
     const rideY = (marine ? WATER_Y : sinkY + terrY) + (car._airY || 0) + (over ? over.y : 0) + (tail ? Math.sin(Math.abs(tail.b)) * tail.half : 0);

@@ -295,7 +295,8 @@
       const hold = p.phase === "hold" ? 1 : smooth(p.k);
       const breath = Math.sin(p.t * 2.1) * 0.012;
       stance(ch, T, 0.07 + 0.05 * hold + 0.04 * d, 0.24, 0.13, -0.22, 0.15);
-      torso(T, 0.02 - 0.10 * hold - 0.06 * d + breath, 0.10 + 0.06 * d, 0);
+      const load = p.gripHit?.load || 0, drive = p.gripHit?.drive || 0;
+      torso(T, 0.02 - 0.10 * hold - 0.06 * d + breath + 0.11 * drive, 0.10 + 0.06 * d - 0.30 * load + 0.27 * drive, 0.05 * load);
       head(T, 0.08, -0.05);
       armsReady(T, 0.1);
       if (p.moving) return G_BODY | G_ARML | G_ARMR;
@@ -469,8 +470,9 @@
       const tug = p.phase === "drive" ? Math.sin(Math.PI * clamp01(p.k)) : 0;
       const struggle = Math.sin(p.t * 5.3 + (p.seed || 0) * 6) * 0.05;
       stance(ch, T, -0.025 * k - 0.02 * tug, 0.02, 0.08, -0.06, 0.08);
-      torso(T, -0.10 * k - 0.12 * tug + struggle * 0.5, struggle, 0);
-      head(T, -0.22 * k - 0.1 * tug, 0, struggle);
+      const hit = p.gripHit?.recoil || 0;
+      torso(T, -0.10 * k - 0.12 * tug + struggle * 0.5 - hit * 0.13, struggle - hit * 0.16, hit * 0.06);
+      head(T, -0.22 * k - 0.1 * tug - hit * 0.20, -hit * 0.31, struggle + hit * 0.12);
       armsReady(T, 0.3 * k);
       return p.moving ? (G_BODY | G_ARML | G_ARMR) : G_ALL;
     },

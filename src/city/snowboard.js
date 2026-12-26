@@ -23,241 +23,360 @@
     steer: 0, airT: 0, airSpin: 0, points: 0, bestAir: 0,
     spaceWas: false, lastGround: 0, justLanded: 0,
   };
-  const RIDE_Y = 0.16;
+  const RIDE_Y = 0.042;
   const up = new THREE.Vector3(), forward = new THREE.Vector3(), right = new THREE.Vector3();
   const basis = new THREE.Matrix4(), airEuler = new THREE.Euler(0, 0, 0, "YXZ");
 
   function floorAt(x, z) { return CBZ.floorAt ? (+CBZ.floorAt(x, z) || 0) : 0; }
   function normalAt(x, z, out) {
-    if (CBZ.snowTerrainNormalAt && x >= -80 + SNX && x <= 780 + SNX && z >= -1790 + SNZ && z <= -1110 + SNZ) {
+    if (!CBZ.FRONTIER && CBZ.snowTerrainNormalAt && x >= -80 + SNX && x <= 780 + SNX && z >= -1790 + SNZ && z <= -1110 + SNZ) {
       return CBZ.snowTerrainNormalAt(x, z, out);
     }
-    const e = 1.5;
+    const e = .72;
     const dx = floorAt(x + e, z) - floorAt(x - e, z);
     const dz = floorAt(x, z + e) - floorAt(x, z - e);
     return out.set(-dx / (2 * e), 1, -dz / (2 * e)).normalize();
   }
   function speed() { return Math.hypot(state.vx, state.vz); }
   function inSnow() {
+    if (CBZ.FRONTIER && P.pos.y > 230) return true;
     if (CBZ.cityBiomeAt) {
       const b = CBZ.cityBiomeAt(P.pos.x, P.pos.z);
       if (b === "snow" || (b && b.biome === "snow")) return true;
     }
-    return P.pos.x >= -80 + SNX && P.pos.x <= 780 + SNX && P.pos.z >= -1790 + SNZ && P.pos.z <= -1110 + SNZ;
+    return !CBZ.FRONTIER && P.pos.x >= -80 + SNX && P.pos.x <= 780 + SNX && P.pos.z >= -1790 + SNZ && P.pos.z <= -1110 + SNZ;
   }
 
-  // Visible board: low-poly enough to match the game, curved at both ends so
-  // it reads as a snowboard rather than a rectangle attached to the shoes.
-  const board = new THREE.Group();
-  board.name = "player-snowboard";
-  const deckMat = new THREE.MeshLambertMaterial({ color: 0x176ca8 });
-  const edgeMat = new THREE.MeshLambertMaterial({ color: 0xe8eef2 });
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.08, 2.15), deckMat);
-  deck.position.y = 0.03; deck.castShadow = true; board.add(deck);
-  for (const z of [-1.08, 1.08]) {
-    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.07, 0.34), edgeMat);
-    tip.position.set(0, 0.11, z); tip.rotation.x = z > 0 ? -0.30 : 0.30;
-    tip.castShadow = true; board.add(tip);
+  // 1.64 m twin tip, cambered waist, steel edges and two ratchet bindings.
+  // Bake the top sheet graphics and hardware into one shared, vertex-coloured mesh.
+  let shape, finish;
+  function createSnowboard() {
+    if (!shape) {
+      const pos = [], colors = [], color = new THREE.Color();
+      const steel = 0x98abb8, ink = 0x111e2b, ember = 0xf15324, frost = 0xd1eee8, rubber = 0x20242a;
+      function quad(a,b,c,d,paint) {
+        color.setHex(paint);
+        for (const q of [a,b,c,a,c,d]) { pos.push(...q); colors.push(color.r,color.g,color.b); }
+      }
+      const ends = [0,.20,.40,.57,.64,.69,.73,.76,.785,.805,.816,.82];
+      const path = ends.slice(1).reverse().map(n=>-n).concat(ends);
+      function cross(z) {
+        const d = Math.abs(z), tip = Math.max(0,(d-.63)/.19);
+        const w = (.13 + .023*Math.min(1,d*d/.38)) * Math.sqrt(Math.max(.001,1 - Math.pow(Math.max(0,(d-.69)/.13),2)));
+        const y = tip*tip*.063 + .004*Math.cos(z*7);
+        return (f,b=0,o=0)=>[w*f,y+b,z+o];
+      }
+      for (let i=1;i<path.length;i++) {
+        const z = path[i], a = cross(path[i-1]), b = cross(z);
+        quad(a(-1,-.019),a(1,-.019),b(1,-.019),b(-1,-.019),z>.4 ? ember : ink);
+        for (const s of [-1,1]) {
+          quad(a(s),b(s),b(s,-.019),a(s,-.019),steel);
+          quad(a(.94*s),b(.94*s),b(s),a(s),frost);
+          quad(a(.94*s),a(0),b(0),b(.94*s),z>.69||z<-.785 ? ember : ink);
+        }
+      }
+      // Staggered peaks in the top sheet with a narrow stripe along the waist.
+      quad([-.05,.006,-.55],[-.036,.006,-.55],[-.036,.006,.55],[-.05,.006,.55],ember);
+      for (const d of [-1,1]) for(let i=0;i<3;i++) for (const s of [-1,1]) {
+        const z = .46+i*.061;
+        quad([0,.006,d*z],[0,.006,d*(z+.04)],[s*.116,.006,d*(z-.038)],[s*.116,.006,d*(z-.078)],i===1 ? ember : frost);
+      }
+      for (const z of [-.265,.265]) {
+        const q = (x,y,w)=>[x,y,z+w];
+        function block(x,y,w,dx,dy,dw,paint) {
+          const p = (i,j,k)=>q(x+dx*i/2,y+dy*j/2,w+dw*k/2);
+          for (const s of [-1,1]) {
+            quad(p(s,-1,-1),p(s,1,-1),p(s,1,1),p(s,-1,1),paint);
+            quad(p(-1,s,-1),p(1,s,-1),p(1,s,1),p(-1,s,1),paint);
+            quad(p(-1,-1,s),p(1,-1,s),p(1,1,s),p(-1,1,s),paint);
+          }
+        }
+        block(0,.018,0,.285,.035,.128,rubber);
+        for (const s of [-1,1]) {
+          block(-.046,.051,s*.062,.189,.041,.014,steel);
+          block(-.032,.086,s*.067,.044,.017,.018,ember);
+          quad(q(-.148,.04,s*.062),q(-.04,.04,s*.062),q(-.104,.186,s*.049),q(-.135,.186,s*.049),ink);
+        }
+        quad(q(-.148,.04,-.062),q(-.148,.04,.062),q(-.135,.20,.049),q(-.135,.20,-.049),rubber);
+        quad(q(-.136,.162,-.049),q(-.136,.162,.049),q(-.134,.190,.049),q(-.134,.190,-.049),ember);
+        for (const x of [-.044,.078]) {
+          for (let j=0;j<8;j++) {
+            const at = (w,k)=>q(x+w,.039+(x>0?.067:.111)*Math.sin(k*Math.PI/8),.071*Math.cos(k*Math.PI/8));
+            quad(at(-.024,j),at(.024,j),at(.024,j+1),at(-.024,j+1),j===4?steel:ink);
+          }
+        }
+      }
+      shape = new THREE.BufferGeometry();
+      shape.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
+      shape.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
+      shape.computeVertexNormals(); shape._shared = true;
+      finish = new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
+    }
+    const mesh = new THREE.Mesh(shape,finish);
+    mesh.name = "Frostback 164"; mesh.castShadow = true;
+    return mesh;
   }
-  for (const z of [-0.38, 0.38]) {
-    const binding = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.10, 0.18), edgeMat);
-    binding.position.set(0, 0.14, z); board.add(binding);
-  }
-  board.position.y = 0.04;
-  board.visible = false;
+  CBZ.createSnowboard = createSnowboard;
+  const board = createSnowboard();
+  board.name = "player-snowboard"; board.visible = false;
   ch.group.add(board);
 
-  let hud = null, hudText = null;
+  let hud, lastReadout;
   function ensureHud() {
     if (hud || !document.body) return;
     hud = document.createElement("div");
     hud.id = "snowboard-hud";
-    hud.style.cssText = "position:fixed;left:50%;bottom:132px;transform:translateX(-50%);z-index:70;display:none;pointer-events:none;background:rgba(12,22,31,.76);border:1px solid rgba(190,230,255,.45);border-radius:9px;padding:8px 13px;color:#eff9ff;font:700 13px/1.35 system-ui,sans-serif;text-align:center;text-shadow:0 1px 2px #000;box-shadow:0 5px 20px rgba(0,0,0,.28)";
-    hudText = document.createElement("div");
-    hud.appendChild(hudText); document.body.appendChild(hud);
-  }
-  function note(msg, seconds) {
-    if (CBZ.city && CBZ.city.note) CBZ.city.note(msg, seconds || 2.2);
-    else if (CBZ.flashHint) CBZ.flashHint(msg, seconds || 2.2);
+    hud.style.cssText = "position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translateX(-50%);z-index:70;display:none;pointer-events:none;color:white;font:800 17px/1.35 system-ui,sans-serif;font-variant-numeric:tabular-nums;text-shadow:0 1px 4px #000,0 0 8px #123;white-space:nowrap";
+    document.body.appendChild(hud);
   }
   function showHud() {
-    ensureHud(); if (!hud) return;
-    hud.style.display = state.mounted ? "block" : "none";
-    if (!state.mounted) return;
-    // the game's one speed read (mph by default, vehicles.js CBZ.speedRead)
-    const rd = CBZ.speedRead ? CBZ.speedRead(speed()) : { n: Math.round(speed() * 2.23694), unit: "MPH" };
-    const mode = state.grounded ? (Math.abs(state.steer) > 0.15 ? "CARVING" : "RIDING") : ("AIR " + state.airT.toFixed(1) + "s");
-    // THE KEY LEGEND IS FOR A KEYBOARD. Printing "A/D carve · W tuck · Space
-    // ollie" to a tablet is teaching controls that are not on the device
-    // (owner, 2026-08-18). Touch gets the numbers and nothing else.
-    const legend = CBZ.touchMode ? "" :
-      "<br><span style=\"font-weight:600;color:#bfe8ff\">A/D carve · W tuck · S brake · Space ollie · X dismount</span>";
-    hudText.innerHTML = "" + mode + " &nbsp;·&nbsp; " + rd.n + " " + rd.unit.toLowerCase() + " &nbsp;·&nbsp; " + state.points + " pts" + legend;
+    if (!hud) return;
+    const sp = Math.hypot(state.vx,state.vy,state.vz);
+    const rd = CBZ.speedRead ? CBZ.speedRead(sp) : {n:Math.round(sp*2.23694),unit:"MPH"};
+    const line = rd.n+" "+rd.unit+(state.grounded ? "" : "   "+state.airT.toFixed(1)+" s");
+    if (lastReadout !== line) { hud.textContent = line; lastReadout = line; }
+    if (hud.style.display !== "block") hud.style.display = "block";
   }
 
   function setFacing(dx, dz) {
-    const l = Math.hypot(dx, dz) || 1;
-    state.dirX = dx / l; state.dirZ = dz / l;
+    const l = Math.hypot(dx, dz);
+    if (l > 0.01) { state.dirX = dx / l; state.dirZ = dz / l; }
   }
-  function mount(opts) {
-    opts = opts || {};
-    if (P.dead || P.driving || (CBZ.game && CBZ.game.mode !== "city")) return false;
+  function mount(opts = {}) {
+    if (state.mounted || P.dead || P.driving || P._onLift || P._aircraft || P._mountedAnimal || P.swimming ||
+        P._traversal || P.prone || ch.sitting || ch.cuffed || CBZ.game.mode !== "city" ||
+        CBZ.body?.busy?.(CBZ.city?.playerActor)) return false;
     if (opts.summit) {
+      if (CBZ.FRONTIER) return false;
       P.pos.x = CBZ.snowRunXAt ? CBZ.snowRunXAt(-1670 + SNZ) : 470 + SNX;
       P.pos.z = -1670 + SNZ;
     }
     const gy = floorAt(P.pos.x, P.pos.z);
+    if (!opts.summit && Math.abs(P.pos.y - gy) > 0.45) return false;
     P.pos.y = gy + RIDE_Y; P.vy = 0; P.grounded = true;
-    state.mounted = true; state.grounded = true; state.vy = 0;
-    state.airT = 0; state.airSpin = 0; state.spaceWas = !!keys[" "];
-    setFacing(opts.dirX == null ? 0 : opts.dirX, opts.dirZ == null ? 1 : opts.dirZ);
-    const launch = opts.speed == null ? 3.2 : opts.speed;
-    state.vx = state.dirX * launch; state.vz = state.dirZ * launch;
-    state.lastGround = gy; state.justLanded = 0;
-    P._snowboard = state; P._rideScale = 0;
+    Object.assign(state, { mounted:true, grounded:true, steer:0, tuck:0, brake:0, airT:0, airSpin:0,
+      bestAir:0, points:0, spaceWas:!!keys[" "], lastGround:gy, justLanded:0, crash:null, impact:0,
+      cameraFree:0, camYaw:null, camPitch:null, pitch:0, dirX:0, dirZ:1, arena:CBZ.city?.arena });
+    const yaw = CBZ.cam?.yaw || 0;
+    setFacing(opts.dirX ?? -Math.sin(yaw), opts.dirZ ?? -Math.cos(yaw));
+    const launch = opts.speed ?? 2;
+    normalAt(P.pos.x,P.pos.z,up);
+    const slope = -(up.x*state.dirX + up.z*state.dirZ) / up.y;
+    const v = launch / Math.hypot(1,slope);
+    state.vx = state.dirX * v; state.vz = state.dirZ * v; state.vy = v * slope;
+    P._snowboard = state; P.crouch = false;
+    ch.airPose = null; ch.landPose = null; ch.crouch = false;
     board.visible = true;
-    ensureHud(); showHud();
-    note(opts.summit ? "Lift drop: Mount Mercy summit. Point downhill and send it." : "Snowboard strapped in.", 2.7);
+    ensureHud(); pose(0); showHud();
     return true;
   }
   function dismount(silent) {
-    if (!state.mounted) return false;
+    if (!state.mounted || (!silent && (!state.grounded || speed() > 3))) return false;
     state.mounted = false; P._snowboard = null; board.visible = false;
-    P.pos.y = floorAt(P.pos.x, P.pos.z); P.vy = 0; P.grounded = true;
-    ch.group.rotation.x = 0; ch.group.rotation.z = 0;
+    if (state.grounded && !P.driving && !P.dead && CBZ.game.mode === "city" && state.arena === CBZ.city?.arena) { P.pos.y = floorAt(P.pos.x, P.pos.z); P.vy = 0; P.grounded = true; }
+    P.speed = 0;
+    ch.group.rotation.set(0, Math.atan2(state.dirX,state.dirZ), 0);
+    if (ch.model) { ch.model.rotation.set(0,0,0); ch.model.position.set(0,0,0); }
+    for (const limb of ["ll","rl","la","ra"]) {
+      ch.parts?.[limb]?.rotation.set(0,0,0,"XYZ"); ch.low?.[limb]?.rotation.set(0,0,0);
+      ch.parts?.[limb]?.userData?.foot?.rotation.set(0,0,0);
+    }
+    ch.body?.rotation.set(0,0,0); ch.neck?.rotation.set(0,0,0);
+    CBZ.lockCharacterHips?.(ch);
+    state.arena = null;
     if (hud) hud.style.display = "none";
-    if (!silent) note("Snowboard off.", 1.4);
     return true;
   }
-  function bail(reason) {
-    const vx = state.vx, vz = state.vz, vy = state.vy;
+  function bail(reason, impact) {
+    const {vx,vz,vy} = state;
+    state.crash = reason; state.impact = impact;
     dismount(true);
-    const ph = P._phys || (P._phys = {});
-    ph.fl = Math.max(ph.fl || 0, 0.35); ph.air = true;
-    ph.vx = vx * 0.72; ph.vz = vz * 0.72; ph.vy = Math.max(3.8, vy + 2.2);
-    ph.spin = (state.steer || 0.6) * 4.2; ph.spinZ = -ph.spin * 0.55;
-    ph.down = Math.max(ph.down || 0, 1.4); ph.kx = ph.kz = 0;
-    if (CBZ.shake) CBZ.shake(0.7);
-    note("" + (reason || "Wipeout") + " · you lost the edge.", 2.4);
+    // Damage follows the component stopped by the surface. Keep the speed
+    // along the slope for the same body solver that handles ejections.
+    P._impVx = vx; P._impVz = vz;
+    const loss = Math.max(0, impact - 5);
+    CBZ.cityHurtPlayer?.(0.95 * loss * loss + 2 * loss, null, null, "snowboard crash", false, null, false);
+    if (!P.dead && CBZ.city?.playerActor) {
+      const force = Math.min(9, Math.max(1,Math.hypot(vx,vz) * 0.45));
+      CBZ.body?.fling(CBZ.city.playerActor, {dir:{x:vx,z:vz}, force, up:Math.max(-9, Math.min(2.4, vy * 0.35 + 1.6)) || 0.1});
+    }
+    CBZ.shake?.(Math.min(1,impact * 0.047));
+    CBZ.sfx?.("hit");
   }
 
-  function pose() {
+  // Leave the rider free to look around. With no look input the camera
+  // follows the direction of travel and pitches over the brow of a drop.
+  function chase(dt, sp) {
+    const c = CBZ.cam;
+    if (!c || !Number.isFinite(c.yaw) || !Number.isFinite(c.pitch)) return;
+    if (state.camYaw != null && (Math.abs(c.yaw - state.camYaw) > .008 || Math.abs(c.pitch - state.camPitch) > .008)) state.cameraFree = 1.15;
+    state.cameraFree = Math.max(0,state.cameraFree-dt);
+    if (!state.cameraFree && sp > 1) {
+      const d = Math.atan2(-state.dirX,-state.dirZ) - c.yaw;
+      c.yaw += Math.atan2(Math.sin(d),Math.cos(d)) * (1-Math.exp(-5*dt));
+      const pitch = Math.min(0.84,Math.max(0.08,0.22+Math.atan2(-state.vy,sp)*0.66));
+      c.pitch += (pitch-c.pitch) * (1-Math.exp(-3.6*dt));
+    }
+    state.camYaw = c.yaw; state.camPitch = c.pitch;
+  }
+  function pose(dt) {
     const sp = speed();
     if (sp > 0.25) setFacing(state.vx, state.vz);
     if (state.grounded) {
-      normalAt(P.pos.x, P.pos.z, up);
-      forward.set(state.dirX, 0, state.dirZ);
-      forward.addScaledVector(up, -forward.dot(up)).normalize();
+      forward.set(state.dirX, -(up.x*state.dirX + up.z*state.dirZ) / up.y, state.dirZ).normalize();
       right.crossVectors(up, forward).normalize();
-      forward.crossVectors(right, up).normalize();
       basis.makeBasis(right, up, forward);
       ch.group.quaternion.setFromRotationMatrix(basis);
-      board.rotation.z += ((-state.steer * 0.18) - board.rotation.z) * 0.18;
-      board.rotation.x *= 0.82;
+      state.pitch = Math.atan2(-state.vy,Math.max(.1,sp));
     } else {
-      airEuler.set(-0.08 - Math.min(0.28, state.airT * 0.07), Math.atan2(state.vx, state.vz) + state.airSpin, -state.steer * 0.12);
+      state.pitch += (Math.atan2(-state.vy,sp)-state.pitch)*(1-Math.exp(-3.4*dt));
+      airEuler.set(state.pitch, Math.atan2(state.dirX, state.dirZ) + state.airSpin, state.steer * 0.17);
       ch.group.quaternion.setFromEuler(airEuler);
-      board.rotation.x = Math.sin(state.airT * 5.5) * 0.08;
-      board.rotation.z *= 0.9;
     }
-    if (ch.parts) {
-      if (ch.parts.ll) ch.parts.ll.rotation.x = 0.38;
-      if (ch.parts.rl) ch.parts.rl.rotation.x = 0.42;
-      if (ch.parts.la) { ch.parts.la.rotation.x = -0.18; ch.parts.la.rotation.z = 0.72; }
-      if (ch.parts.ra) { ch.parts.ra.rotation.x = -0.18; ch.parts.ra.rotation.z = -0.72; }
+    // The rider stands across the board. Two equal leg segments fold in
+    // opposite directions, then the ankle cancels the thigh's spread.
+    const edge = state.grounded ? state.steer * Math.min(.24,sp*.018) : 0;
+    board.rotation.z = edge;
+    const compress = Math.min(1, state.justLanded * 2.6);
+    const bend = .36 + .23*state.tuck + .21*Math.abs(state.steer) + .16*state.brake + .32*compress + (!state.grounded ? .23 : 0);
+    if (ch.model && ch.parts && ch.low) {
+      const scale = ch.model.scale.y, leg = -(ch.low.ll?.position.y || -.58)*2;
+      const spread = Math.asin(Math.min(.48, (.265 / scale - (ch.profile?.hipX || .13)) / (leg*Math.cos(bend))));
+      ch.model.rotation.set(0, Math.PI/2, 0);
+      ch.model.position.y = .036 - scale*leg*(1-Math.cos(bend)*Math.cos(spread));
+      ch.model.position.x = -.045 - edge*.34;
+      for (const s of [-1,1]) {
+        const k = s < 0 ? "ll" : "rl", a = s < 0 ? "la" : "ra";
+        ch.parts[k].rotation.set(-bend, 0, s*spread, "ZXY");
+        ch.low[k].rotation.set(2*bend,0,0);
+        ch.parts[k].userData.foot?.rotation.set(-bend,0,-s*spread,"XYZ");
+        ch.parts[a].rotation.set(-.24-s*.42*state.steer, .08*s, -s*(.9-.48*state.tuck+.22*compress));
+        ch.low[a].rotation.x = -.36 - .32*state.tuck;
+      }
+      ch.body.position.set(ch._hipCompX || 0, ch._hipCompY || 0, ch._hipCompZ || 0);
+      ch.body.rotation.set(.14+.33*state.tuck+.22*compress+edge,-.52,.08);
+      CBZ.lockCharacterHips?.(ch);
+      ch.neck.rotation.set(-.14-.25*state.tuck,-.84,-.04);
     }
-    if (ch.body) ch.body.rotation.z = -state.steer * 0.13;
     ch.group.position.copy(P.pos);
-    P.speed = sp; P.crouch = false; P.sprint = false; P.vy = state.vy;
+    if (state.grounded) {
+      const piste = CBZ.frontier?.pisteAt?.(P.pos.x,P.pos.z);
+      // The groomed ribbon is 13 cm above the triangle mesh.
+      if (piste?.d < 15) ch.group.position.y += .13*Math.min(1,(15-piste.d)/3);
+    }
+    P.speed = sp; P.vy = state.vy; P.grounded = state.grounded;
+    chase(dt,sp);
   }
 
-  function step(dt) {
-    if (!state.mounted) return false;
-    if (!CBZ.game || CBZ.game.mode !== "city" || P.dead || P.driving) { dismount(true); return false; }
+  const GRAVITY = 10.5;
+  function travel(dt) {
+    const p = P.pos, v = state;
+    const x = p.x + v.vx*dt, z = p.z + v.vz*dt;
+    p.x = x; p.z = z;
+    // Resolve collisions even while airborne. A glancing scrape loses
+    // velocity into the obstacle only, regardless of frame length.
+    CBZ.collideSlide?.(p, P.radius || .42, p.y+.06, p.y+1.5);
+    const dx = p.x-x, dz = p.z-z, d = Math.hypot(dx,dz);
+    if (d > .001) {
+      const into = -(dx*v.vx+dz*v.vz)/d;
+      if (into > 8) { bail("obstacle",into); return false; }
+      if (into > 0) { v.vx += into*dx/d; v.vz += into*dz/d; }
+    }
+    return true;
+  }
 
-    const fdt = Math.min(0.10, Math.max(0.001, CBZ.feelDt != null ? CBZ.feelDt : dt));
-    const jumpPressed = !!keys[" "] && !state.spaceWas;
-    state.spaceWas = !!keys[" "];
-    state.steer = (keys["d"] ? 1 : 0) - (keys["a"] ? 1 : 0);
-    const slices = Math.min(7, Math.max(1, Math.ceil(Math.max(speed(), Math.abs(state.vy)) * fdt / 0.72)));
-    const sdt = fdt / slices;
-
-    for (let si = 0; si < slices && state.mounted; si++) {
-      let sp = speed();
-      if (sp > 0.2) setFacing(state.vx, state.vz);
-      const gy0 = floorAt(P.pos.x, P.pos.z);
-      normalAt(P.pos.x, P.pos.z, up);
-
-      if (state.grounded) {
-        const gravity = Math.min(22, ((CBZ.TUNE && CBZ.TUNE.gravity) || 22) * 0.82);
-        state.vx += up.x * up.y * gravity * sdt;
-        state.vz += up.z * up.y * gravity * sdt;
-
-        sp = speed();
-        if (sp < 1.1 && keys["w"]) { state.vx += state.dirX * 2.4 * sdt; state.vz += state.dirZ * 2.4 * sdt; }
-        if (sp > 0.1 && state.steer) {
-          const turn = state.steer * (1.55 / (1 + sp * 0.025)) * sdt;
-          const cs = Math.cos(turn), sn = Math.sin(turn), vx = state.vx, vz = state.vz;
-          state.vx = vx * cs + vz * sn; state.vz = -vx * sn + vz * cs;
-        }
-        const drag = (keys["w"] ? 0.018 : 0.045) + (keys["s"] ? 0.88 : 0) + Math.abs(state.steer) * 0.075;
-        const damp = Math.exp(-drag * sdt);
-        state.vx *= damp; state.vz *= damp;
-        sp = speed();
-        if (sp > 34) { const k = 34 / sp; state.vx *= k; state.vz *= k; }
-
-        const surfaceVy = -(up.x * state.vx + up.z * state.vz) / Math.max(0.25, up.y);
-        if (jumpPressed && si === 0) {
-          state.grounded = false; state.vy = Math.max(5.4, surfaceVy + 5.0);
-          state.airT = 0; state.airSpin = 0; P.pos.y += 0.20;
-          if (CBZ.sfx) CBZ.sfx("jump");
-          continue;
-        }
-
-        const predictedY = gy0 + RIDE_Y + surfaceVy * sdt;
-        const ox = P.pos.x, oz = P.pos.z;
-        P.pos.x += state.vx * sdt; P.pos.z += state.vz * sdt;
-        if (CBZ.collideSlide) CBZ.collideSlide(P.pos, P.radius || 0.55, P.pos.y, P.pos.y + 1.7, 3);
-        const hitWall = Math.hypot(P.pos.x - (ox + state.vx * sdt), P.pos.z - (oz + state.vz * sdt));
-        if (hitWall > 0.18 && speed() > 9) { bail("You hit an obstacle"); break; }
-        const gy1 = floorAt(P.pos.x, P.pos.z);
-        const releaseGap = predictedY - (gy1 + RIDE_Y);
-        if (speed() > 6.5 && releaseGap > 0.085) {
-          state.grounded = false; state.vy = surfaceVy;
-          state.airT = 0; state.airSpin = 0; P.pos.y = predictedY;
-        } else {
-          P.pos.y = gy1 + RIDE_Y; state.vy = surfaceVy;
-        }
-        state.lastGround = gy1;
-      } else {
-        state.airT += sdt;
-        state.airSpin += state.steer * 2.1 * sdt;
-        state.vy -= ((CBZ.TUNE && CBZ.TUNE.gravity) || 22) * sdt;
-        state.vx *= Math.exp(-0.018 * sdt); state.vz *= Math.exp(-0.018 * sdt);
-        P.pos.x += state.vx * sdt; P.pos.z += state.vz * sdt; P.pos.y += state.vy * sdt;
-        const gy = floorAt(P.pos.x, P.pos.z);
-        if (P.pos.y <= gy + RIDE_Y && state.vy <= 0) {
-          normalAt(P.pos.x, P.pos.z, up);
-          const surfaceVy = -(up.x * state.vx + up.z * state.vz) / Math.max(0.25, up.y);
-          const impact = Math.max(0, surfaceVy - state.vy);
-          const spinError = Math.abs(Math.sin(state.airSpin));
-          if (impact > 15.5 || (spinError > 0.72 && speed() > 11)) {
-            P.pos.y = gy + RIDE_Y; bail(impact > 15.5 ? "Hard landing" : "Sideways landing"); break;
-          }
-          P.pos.y = gy + RIDE_Y; state.grounded = true; state.vy = surfaceVy;
-          const earned = Math.round(state.airT * 120 + Math.abs(state.airSpin) * 90 + speed() * 2);
-          state.points += earned; state.bestAir = Math.max(state.bestAir, state.airT);
-          state.justLanded = 0.55;
-          if (state.airT > 0.28) note("Landed · +" + earned + " · " + state.airT.toFixed(1) + "s air", 1.5);
-          if (CBZ.shake && impact > 7) CBZ.shake(Math.min(0.42, impact * 0.022));
-          state.airT = 0; state.airSpin = 0;
-        }
+  function integrate(dt, jump) {
+    const v = state, p = P.pos;
+    if (v.grounded) {
+      // up is the support normal computed by the previous contact.
+      // Gravity in the tangent plane. Edge force has a finite lateral
+      // budget, so a steep straight line needs braking before a tight turn.
+      v.vx += up.x*up.y*GRAVITY*dt;
+      v.vz += up.z*up.y*GRAVITY*dt;
+      v.vy -= (1-up.y*up.y)*GRAVITY*dt;
+      const sp = Math.hypot(v.vx,v.vy,v.vz);
+      if (sp < 1.4 && v.tuck > .1) {
+        v.vx += v.dirX*2.6*dt; v.vz += v.dirZ*2.6*dt;
+      }
+      const a = -v.steer * Math.min(1.95, 12/Math.max(1,sp)) * dt;
+      const cs = Math.cos(a), sn = Math.sin(a), vx = v.vx;
+      v.vx = vx*cs+v.vz*sn; v.vz = -vx*sn+v.vz*cs;
+      v.vy = -(up.x*v.vx+up.z*v.vz)/up.y;
+      const drag = .34 + (1-.47*v.tuck)*.0078*sp*sp + 10.8*v.brake + Math.abs(v.steer)*1.5;
+      if (sp < .2 && v.steer) {
+        const x = v.dirX;
+        v.dirX = x*cs+v.dirZ*sn;
+        v.dirZ = -x*sn+v.dirZ*cs;
+      }
+      const norm = Math.hypot(v.vx,v.vy,v.vz);
+      const k = norm > 0 ? Math.max(0, Math.min(43, sp + (sp < 1.4 ? v.tuck*2.6*dt : 0) - drag*dt)/norm) : 0;
+      v.vx *= k; v.vy *= k; v.vz *= k;
+      if (jump) {
+        // A push away from the snow adds the same impulse on every slope,
+        // including one where the rider is already falling at 20 m/s.
+        v.vx += up.x*3.85; v.vz += up.z*3.85; v.vy += up.y*3.85;
+        v.grounded = false; v.airT = 0; v.airSpin = 0;
+        CBZ.sfx?.("jump");
       }
     }
-
-    if (!state.mounted) return true;
-    state.justLanded = Math.max(0, state.justLanded - fdt);
-    pose(); showHud();
+    if (!v.grounded) {
+      v.airT += dt;
+      v.airSpin -= v.steer*2.3*dt;
+      const wind = Math.exp(-.0045*Math.hypot(v.vx,v.vy,v.vz)*dt);
+      v.vx *= wind; v.vz *= wind;
+      v.vy = v.vy*wind - GRAVITY*dt;
+    }
+    if (!travel(dt)) return;
+    const floor = floorAt(p.x,p.z);
+    const expected = p.y + v.vy*dt, gap = expected-floor-RIDE_Y;
+    if (v.grounded && gap > 0.045 && speed() > 4) {
+      v.grounded = false; v.airT = dt; v.airSpin = 0;
+    }
+    if (!v.grounded && gap > 0) { p.y = expected; return; }
+    p.y = floor+RIDE_Y;
+    v.lastGround = floor;
+    normalAt(p.x,p.z,up);
+    // Contact while rising into the opposite bank is still a landing.
+    // Remove the normal component, never duplicate the full downhill speed.
+    const normal = up.x*v.vx + up.y*v.vy + up.z*v.vz;
+    const impact = Math.max(0,-normal);
+    const across = Math.abs(Math.sin(v.airSpin))*speed();
+    if (impact > 11.5 || across > 9.5) {
+      bail(across > impact ? "sideways" : "landing",Math.max(impact,across)); return;
+    }
+    v.vx -= up.x*normal; v.vy -= up.y*normal; v.vz -= up.z*normal;
+    if (!v.grounded) {
+      if (v.airT > .18) {
+        v.points += Math.round(v.airT*120+Math.abs(v.airSpin)*90);
+        v.bestAir = Math.max(v.bestAir,v.airT);
+        v.justLanded = Math.min(.48,.12+impact*.033);
+        if (impact > 5) CBZ.shake?.(Math.min(.42,impact*.025));
+      }
+      v.grounded = true; v.airT = v.airSpin = 0;
+    }
+  }
+  function step(dt) {
+    if (!state.mounted) return false;
+    if (CBZ.game.mode !== "city" || P.dead || P.driving || P._aircraft || P._mountedAnimal || P._ragSlot != null || CBZ.body?.busy?.(CBZ.city?.playerActor) || state.arena !== CBZ.city?.arena) {
+      dismount(true); return false;
+    }
+    const elapsed = Math.min(.10,Math.max(0,CBZ.feelDt ?? dt));
+    if (!elapsed) return true;
+    const jump = !!keys[" "] && !state.spaceWas;
+    state.spaceWas = !!keys[" "];
+    const stick = CBZ.touchStickAxis?.();
+    const steer = stick ? stick.x : +!!keys.d - +!!keys.a;
+    const pedal = stick ? stick.y : +!!keys.w - +!!keys.s;
+    const slices = Math.max(1, Math.ceil(elapsed * 120 - 1e-7)), h = elapsed/slices;
+    for (let i=0;i<slices && state.mounted;i++) {
+      const k = 1 - Math.exp(-10*h);
+      state.steer += (steer-state.steer)*k;
+      state.tuck += (Math.max(0,pedal)-state.tuck)*k;
+      state.brake += (Math.max(0,-pedal)-state.brake)*k;
+      state.justLanded = Math.max(0,state.justLanded-h);
+      integrate(h,i===0 && jump);
+    }
+    if (state.mounted) { pose(elapsed); showHud(); }
     return true;
   }
 
@@ -267,20 +386,44 @@
   CBZ.startSnowboardRun = function () { return mount({ summit: true, dirX: 0, dirZ: 1, speed: 4.2 }); };
   CBZ.snowboardState = state;
 
+  CBZ.onAlways?.(10.7, () => {
+    if (state.mounted && (CBZ.game.mode !== "city" || CBZ.game.state === "menu" || P.dead || P.driving)) dismount(true);
+  });
+
+  // Offer the same action on a phone or keyboard where there is actually
+  // a run. Keep it out of town menus, and off the HUD at riding speed.
+  function canStrap() {
+    return !P.dead && !P.driving && !P._aircraft && !P._onLift && !P.swimming && P.grounded &&
+      P.pos.y > 3 && !P._mountedAnimal && !ch.sitting && !ch.cuffed && !P.prone && !P._traversal && inSnow() && !CBZ.cityHasGun?.() && Math.abs(P.pos.y - floorAt(P.pos.x,P.pos.z)) < .4;
+  }
+  function wire() {
+    if (!CBZ.interactions?.registerZone) return false;
+    CBZ.interactions.registerZone({
+      id:"snowboard-stance", kind:"snowboard", thumb:"last", near:1, radius:1, prio:-2, driving:false,
+      find:()=> (state.mounted ? state.grounded && speed() < 3 : canStrap()) ? P : null,
+      options:[{ id:"strap-board", thumb:true, slot:"e",
+        label:()=>state.mounted ? "Unstrap" : "Snowboard",
+        onSelect:()=>state.mounted ? dismount(false) : canStrap() && mount() }]
+    });
+    return true;
+  }
+  let wired = wire();
+  if (!wired) CBZ.onUpdate?.(10.65,()=>{ if (!wired) wired = wire(); });
+
   // X is intentionally used instead of B (B already detonates explosives).
   addEventListener("keydown", function (e) {
     if ((e.key || "").toLowerCase() !== "x" || e.repeat) return;
-    if (!CBZ.game || CBZ.game.mode !== "city" || CBZ.cityMenuOpen) return;
+    if (!CBZ.game || CBZ.game.mode !== "city" || CBZ.game.state !== "playing" || CBZ.cityMenuOpen || e.defaultPrevented || e.target?.isContentEditable || /^(INPUT|TEXTAREA)$/.test(e.target?.tagName)) return;
     if (state.mounted) { e.preventDefault(); dismount(false); return; }
-    if (!inSnow()) return;
+    if (!canStrap()) return;
     e.preventDefault(); mount({ speed: 0.5 });
   });
 
   if (CBZ.addLandmass) CBZ.addLandmass(function (city) {
-    const root = city && city.root; if (!root) return;
+    const root = city && city.root; if (!root || CBZ.FRONTIER) return;
     const rack = new THREE.Group(); rack.name = "mount-mercy-board-rental";
     const metal = new THREE.MeshLambertMaterial({ color: 0x43505b });
-    const blue = new THREE.MeshLambertMaterial({ color: 0x176ca8 });
+
     for (const x of [-1.25, 1.25]) {
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.2, 0.14), metal);
       post.position.set(x, 1.1, 0); rack.add(post);
@@ -288,17 +431,11 @@
     const bar = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.14, 0.14), metal);
     bar.position.y = 1.65; rack.add(bar);
     for (let i = 0; i < 3; i++) {
-      const b = new THREE.Mesh(new THREE.BoxGeometry(0.26, 1.75, 0.08), blue);
-      b.position.set(-0.72 + i * 0.72, 0.92, 0.12); b.rotation.z = (i - 1) * 0.07; rack.add(b);
+      const b = createSnowboard(); b.rotation.x = Math.PI / 2;
+      b.position.set(-0.72 + i * 0.72, 0.82, 0.12); rack.add(b);
     }
     const rackX = 325 + SNX, rackZ = -1272 + SNZ;
     rack.position.set(rackX, floorAt(rackX, rackZ), rackZ); root.add(rack);
-    if (CBZ.makeLabelSprite) {
-      const label = CBZ.makeLabelSprite("SNOWBOARD + LIFT", { color: "#e8f6ff" });
-      if (label) { label.position.set(rackX, rack.position.y + 2.55, rackZ + 0.08); label.scale.set(3.2, 0.78, 1); root.add(label); }
-      const back = CBZ.makeLabelSprite("SNOWBOARD + LIFT", { color: "#e8f6ff" });
-      if (back) { back.position.set(rackX, rack.position.y + 2.55, rackZ - 0.08); back.rotation.y = Math.PI; back.scale.set(3.2, 0.78, 1); root.add(back); }
-    }
     if (CBZ.interactions && CBZ.interactions.registerZone) {
       const target = { x: rackX, z: rackZ, kind: "snowboard-rental" };
       CBZ.interactions.registerZone({

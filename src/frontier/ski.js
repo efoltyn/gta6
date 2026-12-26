@@ -55,6 +55,24 @@
     for(let k=4;k<n-6;k++){const a=R.pts[k-3],b=R.pts[k],c=R.pts[Math.min(n-1,k+3)],turn=(b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0]);if(Math.abs(turn)<16)continue;const s=turn>0?-1:1,p=off(k,s*(R.half+1.4)),e=off(k+1,s*(R.half+1.4)),y=F.height(p[0],p[1]),z=F.height(e[0],e[1]);K.bar("red",p[0],y+1.55,p[1],e[0],z+1.55,e[1],.05,.09);K.bar("orange",p[0],y+.85,p[1],e[0],z+.85,e[1],.02,.9);if(k%2)K.rod("steel",p[0],y-.4,p[1],p[0],y+1.8,p[1],.04,6);}
     for(const t of [.22,.5,.78]){const k=Math.floor(n*t),p=off(k,R.half+4),y=F.height(p[0],p[1]);K.rod("yellow",p[0],y-.5,p[1],p[0],y+3.4,p[1],.1,8);const f=off(k,2),a=Math.atan2(f[0]-p[0],f[1]-p[1]);K.cyl("yellow",p[0]+Math.sin(a)*.5,y+3.7,p[1]+Math.cos(a)*.5,.42,.36,1.3,14);K.box("dark",p[0],y+1.1,p[1],.7,.9,.5);F.lightAt?.(A,...[off(k,3)].flatMap(e=>[e[0],y+4.4,e[1]]),0);}
     {const k=n-5,a=off(k,-8),b=off(k,8),y=F.height(...R.pts[k]);for(const p of [a,b]){K.rod("wood",p[0],y-.5,p[1],p[0],y+4.6,p[1],.16,8);K.solid(p[0]-.2,p[0]+.2,p[1]-.2,p[1]+.2,y-.5,y+4.6);}const r=Math.atan2(-(b[1]-a[1]),b[0]-a[0]);K.box("red",(a[0]+b[0])/2,y+4.2,(a[1]+b[1])/2,16.4,1.0,.1,r);for(let j=0;j<16;j++)K.box(j%2?"snow":"dark",a[0]+(b[0]-a[0])*(j+.5)/16,y+3.55,a[1]+(b[1]-a[1])*(j+.5)/16,1.0,.28,.12,r);F.lightAt?.(A,R.pts[k][0],y+4.6,R.pts[k][1],0);}
+    // Use the riding board itself on the sloped rack beside the
+    // first orange markers. Ground each post independently on the mountain.
+    if(C.createSnowboard) {
+      const u=R.pts[2], b=R.pts[6], yaw=Math.atan2(b[0]-u[0],b[1]-u[1]);
+      const spot=d=>{const x=u[0]+Math.cos(yaw)*d, z=u[1]-Math.sin(yaw)*d;return [x,F.height(x,z),z];};
+      const l=spot(9), r=spot(10.6);
+      for(const [x,y,z] of [l,r]) K.rod("wood",x,y-.48,z,x,y+1.48,z,.067,8);
+      for(const h of [.18,1.26]) K.bar("woodB",l[0],l[1]+h,l[2],r[0],r[1]+h,r[2],.09,.1);
+      for(const d of [9,9.4,9.8,10.2,10.6]){
+        const [x,y,z]=spot(d);
+        K.solid(x-.17,x+.17,z-.17,z+.17,y-.5,y+1.48);
+        if(d===9||d===10.6)continue;
+        const board=C.createSnowboard();
+        board.rotation.set(Math.PI/2,yaw,0,"YXZ");
+        board.position.set(x+.09*Math.sin(yaw),y+.84,z+.09*Math.cos(yaw));
+        board.updateMatrix();board.matrixAutoUpdate=false;A.root.add(board);
+      }
+    }
     F.finishPaint(K,M,{lamp:false});
     // ---- the snow of the run: groomed, ribbed the way the machine leaves it
     {const N=8,pos=[],uv=[],idx=[];for(let k=0;k<n;k++)for(let j=0;j<=N;j++){const o=(j/N*2-1)*R.half,p=off(k,o);pos.push(p[0],F.height(p[0],p[1])+(j===0||j===N?-.05:.13),p[1]);uv.push(o/2.4,R.cum[k]/9);if(k<n-1&&j<N){const a=k*(N+1)+j;idx.push(a,a+1,a+N+1,a+1,a+N+2,a+N+1);}}
@@ -90,7 +108,7 @@
       list:(ctx,px,pz)=>{const o=[],P=you();if(lift.state!=="none"||P&&P._snowboard)return null;for(const H of HILLS){if(H.A!==C.city?.arena)continue;for(const [w,p] of [["base",H.base],["down",H.down],["run",H.R.pts[2]]])if(Math.hypot(px-p[0],pz-p[1])<(w==="run"?13:6))o.push({H,w,x:p[0],y:F.height(p[0],p[1]),z:p[1]});}return o.length?o:null;},
       reach:r=>r.w==="run"?12:5.5,dot:()=>-1,name:r=>r.w==="run"?"Ski run":"Chairlift",
       verbs:[{id:"lift-up",slot:"e",prio:9,label:()=>"Ride up $"+FARE,canShow:r=>r.w==="base",onSelect:r=>F.liftBoard(r.H)},{id:"lift-down",prio:6,label:()=>"Ride down",canShow:r=>r.w==="down",onSelect:r=>F.liftBoard(r.H,true)},
-        {id:"run-go",slot:"e",prio:9,label:()=>"Ski",canShow:r=>r.w==="run"&&!!C.mountSnowboard,onSelect:r=>{const a=r.H.R.pts[2],b=r.H.R.pts[8];C.mountSnowboard({dirX:b[0]-a[0],dirZ:b[1]-a[1],speed:4});}}]});
+        {id:"run-go",slot:"e",prio:9,label:()=>"Snowboard",canShow:r=>r.w==="run"&&!!C.mountSnowboard,onSelect:r=>{const a=r.H.R.pts[2],b=r.H.R.pts[8];C.mountSnowboard({dirX:b[0]-a[0],dirZ:b[1]-a[1],speed:4});}}]});
   }
   let acc=0;
   C.onUpdate&&C.onUpdate(10.6,dt=>{                                                    // (after the body's own physics, order 10)

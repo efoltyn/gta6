@@ -767,11 +767,15 @@
     s.nH = 0;
     const x = s.x, r = s.r, xo = s.xo, ro = s.ro, C = s.cl, W = s.W, H = s.wh;
     for (let i = 0; i < s.nf; i++) {
-      const b = s.cb[i], k = i * 3, c = b * 3, R = s.cr[i];
+      // The skull reaches farther sideways than the two brow/occiput
+      // pads used for floor contact. Leave room for the temples at walls.
+      const b = s.cb[i], k = i * 3, c = b * 3, pad = b === HED ? 0.032 * s.k : 0;
       turn(r, b, C[k], C[k + 1], C[k + 2]);
       let rx = O[0], ry = O[1], rz = O[2];
       for (let w = 0; w < s.nW; w++) {
         const o = w * 8, y = x[c + 1] + ry;
+        // Low edges and desk tops have their own contacts on the floor pass.
+        const R = s.cr[i] + (W[o+7] - W[o+6] > 0.95 ? pad : 0);
         if (y >= W[o + 7] || y + 0.5 * R < W[o + 6]) continue;                   // (over its top he lies on it: the floor's business)
         const co = W[o + 2], si = W[o + 3], hw = W[o + 4], hd = W[o + 5];
         const dx = x[c] + rx - W[o], dz = x[c + 2] + rz - W[o + 1], lx = dx * co - dz * si, lz = dx * si + dz * co;

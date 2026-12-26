@@ -14,6 +14,8 @@
 // Run: node tools/warroom-check.cjs
 const fs = require("fs"), vm = require("vm"), path = require("path");
 const ROOT = process.argv[2] || path.resolve(__dirname, "..");
+const assert = require("node:assert/strict");
+let nowMs = 100;
 const updates = [], landmass = [];
 const events = [];
 const detonations = [];
@@ -21,7 +23,7 @@ let killed = [];
 const win = {};
 const fake2d = new Proxy({}, { get: (t, k) => (k in t ? t[k] : (k === "canvas" ? fakeCanvas() : function () { return { addColorStop() {}, data: new Uint8ClampedArray(4), width: 1 }; })), set: (t, k, v) => { t[k] = v; return true; } });
 function fakeCanvas() { return { width: 64, height: 64, style: {}, getContext: () => fake2d, toDataURL: () => "" }; }
-const ctx = vm.createContext({ addEventListener: () => {}, removeEventListener: () => {}, window: win, console, Math, Object, Array, JSON, isFinite, Map, Set, Float32Array, Uint16Array, Uint32Array, Int32Array, Uint8Array, Int8Array, Int16Array, Uint8ClampedArray, Float64Array, ArrayBuffer, DataView, WeakMap, Symbol, Promise, setTimeout, clearTimeout, performance: { now: () => Date.now() }, navigator: { userAgent: "node" }, document: { createElement: () => fakeCanvas(), createElementNS: () => ({ style: {} }) }, self: win });
+const ctx = vm.createContext({ addEventListener: () => {}, removeEventListener: () => {}, window: win, console, Math, Object, Array, JSON, isFinite, Map, Set, Float32Array, Uint16Array, Uint32Array, Int32Array, Uint8Array, Int8Array, Int16Array, Uint8ClampedArray, Float64Array, ArrayBuffer, DataView, WeakMap, Symbol, Promise, setTimeout, clearTimeout, performance: { now: () => nowMs }, navigator: { userAgent: "node" }, document: { createElement: () => fakeCanvas(), createElementNS: () => ({ style: {} }) }, self: win });
 win.window = win; win.self = win; win.document = ctx.document; win.navigator = ctx.navigator;
 function load(f) { vm.runInContext(fs.readFileSync(path.join(ROOT, f), "utf8"), ctx, { filename: f }); }
 load("src/vendor/three.r187.js");
@@ -34,6 +36,7 @@ const CBZ = {
   CONFIG: { GOV_OFFICE: true },
   onUpdate: (o, fn) => updates.push({ o, fn }),
   onAlways: () => {},
+  onThird: (o, fn) => updates.push({ o, fn }),
   addLandmass: (fn, o) => landmass.push({ o: o || 0, fn }),
   registerCityRegion: () => {},          // city/regions.js (the map's region registry) is not loaded here
   hash01: (a, b, s) => { const x = Math.sin(a * 12.9898 + b * 78.233 + (s || 0) * 3.1) * 43758.5453; return x - Math.floor(x); },
@@ -94,7 +97,7 @@ load("src/city/warroom.js");
 landmass.sort((a, b) => a.o - b.o);
 for (const L of landmass) { try { L.fn({ root: arenaRoot }); } catch (e) { /* towns etc need the full engine */ } }
 updates.sort((a, b) => a.o - b.o);
-function tick(secs, dt) { dt = dt || 0.1; const n = Math.round(secs / dt); for (let i = 0; i < n; i++) { CBZ.game.elapsed += dt; for (const u of updates) { try { u.fn(dt); } catch (e) { if (!tick._e) { tick._e = 1; console.log("tick err", e.stack.split("\n").slice(0, 3).join(" | ")); } } } } }
+function tick(secs, dt, holdBallistics = false) { dt = dt || 0.1; const n = Math.round(secs / dt); for (let i = 0; i < n; i++) { CBZ.game.elapsed += dt; if (!holdBallistics) nowMs += dt * 1000; for (const u of updates) { try { u.fn(dt); } catch (e) { if (!tick._e) { tick._e = 1; console.log("tick err", e.stack.split("\n").slice(0, 3).join(" | ")); } } } } }
 function setDay(d) { CBZ.worldDay(d); }
 
 const P = CBZ.polity, PW = CBZ.polwar, W = CBZ.warroom;
@@ -144,6 +147,8 @@ for (let i = 0; i < 400 && !detonations.some(x => x.kind === "nuke"); i++) {
   if (s.active) { maxY = Math.max(maxY, s.y); if (!rolled && Math.hypot(s.x - pad.x, s.z - pad.z) > 50) { rolled = true; console.log("  rolled off its pad, alt", Math.round(s.y)); } }
 }
 const nd = detonations.find(x => x.kind === "nuke");
+assert(nd && rolled);
+assert.deepEqual(events.filter(([type]) => type === "nuke").map(([,p]) => [p.x,p.z]), [[nd.x,nd.z]]);
 console.log("NUKE DETONATED at", JSON.stringify(nd), "aim (-2200,-1200), miss", nd ? Math.round(Math.hypot(nd.x + 2200, nd.z + 1200)) : "-", "m; bomber climbed to", Math.round(maxY), "m");
 tick(30);
 console.log("bomber back on pad:", Math.round(bomber.pos.x), Math.round(bomber.pos.z), "taken:", bomber.taken);
@@ -163,7 +168,24 @@ const sr = W.strike({ target: { x: vcap.cx, z: vcap.cz, label: "Veridia City", n
 console.log("airstrike on Veridia City ->", JSON.stringify(sr));
 const flights = CBZ.cityStrikeFlights();
 console.log("jets in the air:", flights.length ? flights[0].jets.length : 0);
+// Let the jet pass its predicted hit and cleanup deadline while the bomb
+// clock is stopped. No report or political consequence may precede contact.
+const jet = flights.find(f => !f.hits);
+assert(jet);
+const ordersBefore = events.filter(([e]) => e === "airstrike").length;
+for (let i=0; i<350 && jet.released<jet.total; i++) tick(0.1);
+assert(jet.released && !jet.hits);
+jet.life = jet.t + 0.2;
+tick(jet.tf + 1, 0.1, true);
+assert.equal(jet.hits, 0);
+assert.equal(events.filter(([e]) => e === "airstrike").length, ordersBefore);
+assert(!jet.finished);
+const pre = detonations.length;
 tick(20);
+const first = events.filter(([e]) => e === "airstrike")[ordersBefore]?.[1];
+assert(jet.finished && jet.hits === jet.total && first);
+assert(detonations.slice(pre).some(d => d.x === first.x && d.z === first.z));
+console.log("PASS frozen ballistics through flight timeout, then actual impact", jet.hits, jet.total);
 console.log("after the bombs: veridia leader killed?", killed.indexOf("veridia_pres") >= 0, "bomb detonations:", detonations.filter(x => x.kind === "bomb").length);
 console.log("buy B-2 ->", JSON.stringify(W.buy("b2")));
 console.log("buy MOP ->", JSON.stringify(W.buy("mop")), JSON.stringify(W.buy("mop")));
@@ -197,8 +219,27 @@ console.log("\n--- 4. a called B-52 raid (the strike console's CBZ.strategicCall
   const hits = detonations.slice(det0).filter((d) => d.kind === "mk82");
   let worst = 0;
   for (const d of hits) { let b = 1e9; for (const a of aims) b = Math.min(b, Math.hypot(a.x - d.x, a.z - d.z)); worst = Math.max(worst, b); }
+  assert.equal(impacts, 18); assert.equal(hits.length, impacts); assert(worst < 2);
   console.log("mk82 detonations:", hits.length, "of", aims.length, "worst miss", worst.toFixed(1), "m, onImpact", impacts, "report:", JSON.stringify(report));
   console.log("strategicGrav", CBZ.strategicGrav, "bombs in the air now:", CBZ.strategicBombsInAir().length);
+}
+// An intercepted mission never creates a strike story, even if its
+// original arrival time passes. Cut the sortie short before takeoff.
+{
+  const mil = PW.militaryOf("kesh");
+  mil.warheads = 1;
+  tick(30);
+  const launch = W.nuke({target:{x:1900,z:-1600,nation:"kesh",label:"Kesh"}});
+  assert(launch.ok,launch.why);
+  const pending = events.filter(([e]) => e === "nuke-launched").at(-1)[1];
+  const carrier = [bomber, b2].find(r => r.taken || r._aiActive);
+  assert(carrier);
+  carrier.group.removeFromParent();
+  tick(0.3);
+  assert(events.some(([e,p]) => e === "sortie-cancelled" && p.sortie === pending.sortie));
+  tick(45);
+  assert(!events.some(([e,p]) => e === "nuke" && p.sortie === pending.sortie));
+  console.log("PASS cancelled sortie", pending.sortie);
 }
 console.log("\nEVENTS:", events.map(e => e[0]).join(", "));
 // NO RAW KEYS IN ANY HEADLINE: a sid, a polity id or "Someone" never reaches text
@@ -209,9 +250,15 @@ console.log("ID LEAKS IN EVENT TEXT:", leaks.length ? leaks : "none");
 for (const [e, p] of events) if (e === "airstrike") console.log("  airstrike on", p.label, "(" + p.nationName + ") credited to", p.attackerName);
 
 // ===== THE NEWS: every event above through the real newsroom.js
-try {
-  load("src/city/newsroom.js");
-  for (const [e, p] of events) { try { CBZ.news.event(e, p); } catch (err) { console.log("news err", e, err.message); } tick(13, 1); }
-  console.log("\nNEWS ONE HEADLINES:");
-  for (const s of CBZ.news.stories()) console.log("  [" + (s.kind || "story") + "] " + (s.h || s.headline) + (s.sub ? "  / " + s.sub : ""));
-} catch (e) { console.log("newsroom load failed:", e.message); }
+load("src/city/newsroom.js");
+const order = events.find(([type]) => type === "nuke-launched")?.[1];
+const impact = events.find(([type]) => type === "nuke")?.[1];
+assert(order?.sortie && order.sortie === impact?.sortie, "order must follow the actual bomb");
+for (const [e, p] of events.slice()) {
+  const n = CBZ.news.audit().pushed;
+  CBZ.news.event(e, p);
+  if (/-(?:launched|ordered)$/.test(e)) assert.equal(CBZ.news.audit().pushed, n, e + " leaked to television");
+  if (e === "nuke" || e === "airstrike") assert(CBZ.news.stories().some(s => s.tag === p.sortie && s.at.x === p.x && s.at.z === p.z));
+}
+console.log("\nNEWS ONE HEADLINES:");
+for (const s of CBZ.news.stories()) console.log("  [" + s.kind + "] " + s.h, s.sub);

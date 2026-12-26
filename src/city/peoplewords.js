@@ -155,10 +155,9 @@
     groups: [G("deal", him("Deal with"), ["rs-cuff", "order-detain", "order-kill"])],
   };
 
-  /* SOMEBODY IN HIS HANDS. The throw is the red button's (and the mouse's); it has a word where the world makes something of
-     it: "Throw in" at the water, "Throw over" at a ledge. At a car's door carrying him about is putting him in. */
+  // Punch with the trigger. Throw stays reachable even by a car or a desk.
   const HAND = {
-    of: ["rs-hand-shield", "rs-hand-rob", "rs-hand-ransom", any("rs-hand-stow", "rs-hand-throw", "rs-hand-carry"), "rs-hand-cuff", "rs-hand-up", "rs-hand-drag", "rs-hand-execute", "rs-hand-drop"],
+    of: ["rs-hand-throw", "rs-hand-shield", "rs-hand-rob", "rs-hand-ransom", any("rs-hand-stow", "rs-hand-carry"), "rs-hand-cuff", "rs-hand-up", "rs-hand-drag", "rs-hand-execute", "rs-hand-drop"],
     groups: [
       G("demand", "Demand", ["rs-hand-rob", "rs-hand-ransom"]),
       G("take", him("Take"), ["rs-hand-stow", "rs-hand-cuff"]),
@@ -192,13 +191,27 @@
   }
   function fit(row, groups, n) { for (let i = 0; i < groups.length && row.length > n; i++) row = gather(row, groups[i]); return row; }
 
-  /* STILL TOO MANY: the first two stand, and the others behind one word that names them ("Take Pistol / Rifle"). It says what is
-     there; a button for "the rest" does not. A row of ten goods goes on like that, three at a time. */
-  const plain = (n, t, api) => n.o ? (n.as || api.label(n.o)).replace(/<[^>]+>/g, "") : wordOf(n.g, t);
-  function named(L, api) { return { k: "pack", g: { id: "pack", of: [], word: (t) => { const S = L.map((n) => plain(n, t, api)), W = S.map((x) => x.split(" ")); let k = 0; while (W.every((x) => x.length > k + 1 && x[k] === W[0][k])) k++; const T = W.map((x) => x.slice(k).join(" ")), a = W[0].slice(0, k).join(" "); return (a ? a + " " : "") + (k && T.join(" / ").length > 24 ? T[0] + " to " + T[T.length - 1] : T.join(" / ")); } }, kids: packed(L, api) }; }
+  // Overflow is a menu, never a label listing the actions it contains.
+  // Keep a security menu intact even when Detain and Kill own the other two keys.
+  const securityAction = /^(?:order-|rs-|cu-|gp-|pv-cap-|guard-|ped-(?:mug|pickpocket|shakedown)|threaten|rough|onhim|rob|hurt|hands|orders|take|lean)/;
+  function named(L, api) {
+    const security = L.every(n => each(n, o => securityAction.test(norm(o.id)) || o.bad));
+    const kids = [];
+    for (const n of L) {
+      // Opening Security should expose the actions, not a second Security button.
+      if (security && (n.k === "rough" || n.k === "ask") && n.kids) kids.push(...n.kids);
+      else kids.push(n);
+    }
+    const words = kids.map(n => n.o && (n.as || api.label(n.o) || "").split(/\s+/)[0]);
+    const shared = words[0] && words.every(w => w === words[0]) && /^(Buy|Sell|Take|Give|Pay|Hire|Call|Ask|Send|Open|Visit|Equip|Wear|Order|Join|Choose)$/i.test(words[0]);
+    const word = security ? ROUGH : shared ? words[0] : "More";
+    return { k: "pack", g: { id: "pack", word }, kids: packed(kids, api) };
+  }
   function packed(L, api) {
-    if (L.length <= MAX) return L; if (L.length === 4) return [L[0], L[1], named(L.slice(2), api)];
-    const n = Math.ceil(L.length / MAX), out = []; for (let i = 0; i < L.length; i += n) { const P = L.slice(i, i + n); out.push(P.length > 1 ? named(P, api) : P[0]); } return out;
+    if (L.length <= MAX) return L;
+    // Each page exposes two real choices, so identical category names never
+    // compete for a button. Stale actions are still checked by behind().
+    return [L[0], L[1], { k: "next", g: { id: "next", word: "More" }, kids: L.slice(2) }];
   }
   const pack = (row, api) => row.length > MAX ? [row[0], row[1], named(row.slice(2), api)] : row;
   /* A THING, A CAR, AN ANIMAL: the same rule and the same three. What is honest first, as it was registered; what is a crime
@@ -235,9 +248,8 @@
     const have0 = have.get("rs-hand-grab") || null, quiet = [], hush = function (id) { const o = have.get(id); if (o) { have.delete(id); quiet.push(o); } };
     let hands = null; if (P === TIED) { hands = have.get("rs-hand-grab") || null; if (hands) have.delete("rs-hand-grab"); }
     if (held) {
-      const thrown = have.get("rs-hand-throw"), host = !!ids["rs-hand-ransom"];
-      // (whom he only holds by the collar is thrown with the red button; whom he carries may be thrown with a word)
-      if (thrown && (host || ids["rs-hand-carry"] && api.label(thrown) === "Throw")) hush("rs-hand-throw");
+      const host = !!ids["rs-hand-ransom"];
+      if (host) hush("rs-hand-throw");
       if (!host) hush("rs-hand-execute");                                           // (first he is held before the gun: "Hostage", then "Execute")
       if (ids["rs-hand-drag"] || ids["rs-hand-up"]) hush("rs-hand-rob");            // (whoever hangs over a shoulder is searched on the ground: "Drop", "Loot")
       if (have.has("rs-hand-shield") && have.has("rs-hand-rob") && !have.has("rs-hand-stow") && !have.has("rs-hand-cuff")) { hush("rs-hand-carry"); hush("rs-hand-throw"); }     // (Hostage, Rob, Drop; what else once he is robbed, or the gun is away)
