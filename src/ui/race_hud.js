@@ -6,6 +6,7 @@
         racers  [{ key, label, color, num, face }]   face: a canvas, null, or what face(spec) returns
         track   { pts:[[x,z]..], closed, start:[x,z], finish:[x,z], chute:[[x,z]..] }   in the order they are run;
                 finish: where the chequered line is (start on a closed track, the last point on an open one)
+                chute: only when this race starts down it: from the gate to where it joins
         digits  decimals of the clock, 2 or 3 (3)       unit "m" | "furlong", for a race of one lap (m)
      update({ time, lap, left, place, last, best, ahead, behind, note, tone, racers:{ key:{x,z,heading,place,out} } })
         every frame; place 0: not shown (yet). heading: forward is (cos h, sin h) in x, z. left: metres to go, shown when there is one lap.
@@ -172,7 +173,7 @@
     x.lineJoin = x.lineCap = "round";
     for (const [w, col] of [[band + 5, "rgba(8,11,16,.62)"], [band, "#eef2f7"]]) { x.lineWidth = w; x.strokeStyle = col; if (T.chute) line(T.chute); line(T.pts, T.closed); }
     const off = (P, at) => P ? Math.hypot(P[near(P, at)][0] - at[0], P[near(P, at)][1] - at[1]) : Infinity, inChute = (at) => off(T.chute, at) < off(T.pts, at);
-    const flat = (P) => P.map((p) => F.put(p[0], p[1])), join = T.chute && T.start && inChute(T.start) ? near(T.pts, T.chute[T.chute.length - 1]) : -1;
+    const flat = (P) => P.map((p) => F.put(p[0], p[1])), gate = T.chute ? T.chute[0] : T.start, join = T.chute ? near(T.pts, T.chute[T.chute.length - 1]) : -1;
     R.way = join < 0 ? way(flat(T.pts), T.closed ? 0 : -1) : way(flat(T.chute.concat(T.pts.slice(join), T.pts.slice(0, join))), T.chute.length);
     const bar = (at, chequered) => {
       const down = inChute(at), P = down ? T.chute : T.pts, shut = T.closed && !down;
@@ -185,7 +186,7 @@
       x.restore();
     };
     const end = T.finish || (T.closed ? T.start : T.pts[T.pts.length - 1]);
-    if (T.start && T.start !== end) bar(T.start, false);
+    if (gate && gate !== end) bar(gate, false);
     if (end) bar(end, true);
     for (const r of R.racers) r.disc = null;
   }

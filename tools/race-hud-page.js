@@ -29,7 +29,7 @@ window.raceHudFake = function (kind, opt) {
   const pts = []; for (let s = 0; s <= (K.open ? K.dist : lap - 5); s += K.open ? K.dist : 5) { const p = at(s, 0); pts.push([p.x, p.z]); }
   const track = { pts, closed: !K.open, start: pts[0] };
   if (K.chute) {                                        // the gate stands down the chute, on the back straight's own line
-    const g = at(S0, 0), e = at(joins + 60, 0); track.start = [g.x, g.z]; track.finish = pts[0]; track.chute = [[g.x, g.z], [e.x, e.z]];
+    const g = at(S0, 0), e = at(joins + 60, 0); track.start = track.finish = pts[0]; track.chute = [[g.x, g.z], [e.x, e.z]];
   } else if (!K.open && K.dist) {
     const g = at(S0, 0); track.start = [g.x, g.z]; track.finish = pts[0]; }
   const colour = (i) => (kind === "horse" ? CLOTH : kind === "dog" ? JACKET : ["#c62828", "#1f4fb5", "#2b2f36", "#f07a1a", "#1a8a3c", "#f5d21c", "#6a2f9a", "#9aa0a6", "#35c4c9", "#e8e8e4"])[i % 14];
