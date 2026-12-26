@@ -1,0 +1,65 @@
+<!doctype html>
+<!-- tools/stable-page.html: the western store, the county's yard and the three house stables on a bare field, without the game
+     round them. tools/stable-browser-check.mjs drives it; opened by hand it shows the store. look([camera], [at], fov) -->
+<html><head><base href="../"></head><body style="margin:0;background:#888"><canvas id="c" width="1400" height="800"></canvas>
+<script src="src/vendor/three.r187.js"></script>
+<script>
+window.CBZ = { tattoo: { lazy: false }, CONFIG: {}, game: { mode: "city", cash: 1e6, cityInv: {} }, npcs: [], colliders: [], platforms: [], player: { pos: { x: 5, y: 0, z: -4 } },
+  onUpdate() {}, onAlways() {}, onReset() {}, onModeEnter() {}, addLandmass() {} };
+CBZ.hash01 = (x, z, s) => { let h = Math.imul((x * 73856093) | 0, 19349663) ^ Math.imul((z * 83492791) | 0, s | 1); h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); return ((h ^ (h >>> 13)) >>> 0) / 4294967296; };
+</script>
+<script src="src/city/stable.js"></script>
+<script src="src/config.js"></script>
+<script src="src/world/materials.js"></script>
+<script src="src/systems/fphands.js"></script>
+<script src="src/entities/tattoo.js"></script>
+<script src="src/entities/footwear.js"></script>
+<script src="src/entities/character.js"></script>
+<script src="src/entities/headwear.js"></script>
+<script src="src/entities/heritage.js"></script>
+<script src="src/city/clothes.js"></script>
+<script src="src/city/outfits.js"></script>
+<script src="src/entities/dutykit.js"></script>
+<script src="src/entities/wornkit.js"></script>
+<script src="src/city/armor.js"></script>
+<script src="src/systems/prisonoutfits.js"></script>
+<script src="src/entities/chaps.js"></script>
+<script src="src/city/economy.js"></script>
+<script src="src/city/tackshop.js"></script>
+<script src="src/city/westernwear.js"></script>
+<script src="src/city/airport_kit.js"></script>
+<script src="src/city/outskirts_kit.js"></script>
+<script src="src/city/townkit.js"></script>
+<script src="src/city/shopfloor.js"></script>
+<script src="src/city/gunstore.js"></script>
+<script src="src/city/clothingstore.js"></script>
+<script src="src/city/wildlife_rig.js"></script>
+<script src="src/units/kit/gait.js"></script>
+<script src="src/city/wildlife/beast_kit.js"></script>
+<script src="src/city/wildlife/beast_move.js"></script>
+<script src="src/city/wildlife/animal_mesh.js"></script>
+<script src="src/city/wildlife/beast_bodies.js"></script>
+<script src="src/city/tack.js"></script>
+<script src="src/city/horses.js"></script>
+<script src="src/city/horsetrade.js"></script>
+<script src="src/city/outfitter.js"></script>
+<script src="src/city/outfitter_goods.js"></script>
+<script src="src/city/homestable.js"></script>
+<script>
+const T = THREE; T.ColorManagement && (T.ColorManagement.enabled = false);
+const R = new T.WebGLRenderer({ canvas: document.getElementById("c"), antialias: true, preserveDrawingBuffer: true }); R.setClearColor(0xa9c4dd); R.shadowMap.enabled = true; R.outputColorSpace = T.LinearSRGBColorSpace;
+const S = new T.Scene(), sun = new T.DirectionalLight(0xfffaf0, 1.5); sun.position.set(-30, 48, -40); sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -48, right: 48, top: 48, bottom: -48, far: 170 }); sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -.0004; sun.shadow.normalBias = .03; S.add(sun, sun.target, new T.HemisphereLight(0xe6ecf4, 0x8a8078, 1.35));
+const field = new T.Mesh(new T.PlaneGeometry(600, 600).rotateX(-Math.PI / 2), new T.MeshLambertMaterial({ color: 0x5f7040 })); field.receiveShadow = true; S.add(field);
+window.look = (cam, at, fov) => { const c = new T.PerspectiveCamera(fov || 50, 1400 / 800, .05, 400); c.position.fromArray(cam); c.lookAt(new T.Vector3().fromArray(at)); sun.position.set(at[0] - 30, 48, at[2] - 40); sun.target.position.set(at[0], 0, at[2]); R.render(S, c); return document.getElementById("c").toDataURL("image/jpeg", .9); };
+window.run = (order, n, dt) => { for (let i = 0; i < n; i++) for (const u of CBZ.updaters || []) if (u.order === order) u.fn(dt || .05); };
+const tris = (o) => { let n = 0; o.traverse((m) => { if (m.isMesh) n += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3 * (m.isInstancedMesh ? m.count : 1); }); return Math.round(n); };
+const plate = (name, w, d) => { const g = new T.Group(); g.name = name; S.add(g); return g; };
+window.build = {
+  store() { const s = CBZ.outfitter.store({ id: "t", name: "Calloway's", root: plate("store"), x: 0, z: 0, q: 0 }); CBZ.player.pos = { x: -10, y: 0, z: -10 }; const it = CBZ.outfitter.fill(s); let worst = 0, all = 0; for (;;) { const t = performance.now(), r = it.next(), d = performance.now() - t; all += d; worst = Math.max(worst, d); if (r.done) break; } s.group.visible = true; s.dressed = true; window.store = s; return { slots: s.slots.length, shell: tris(s.shell), goods: tris(s.group), all, worst }; },
+  yard() { const y = CBZ.outfitter.yard({ id: "y", name: "Mercy County", root: plate("yard"), x: 70, z: 0, q: 0 }); window.county = y; return { shell: tris(y.shell), pens: y.dealer.cells.length }; },
+  horses() { const D = CBZ.horseTrade.dealers(); for (const d of D) { CBZ.player.pos = { x: d.cx, y: 0, z: d.cz - 14 }; run(54.4, 60, .7); } return D.map((d) => d.shows.length); },
+  homes() { const HS = CBZ.homeStable, out = []; window.homes = [[1, 2, -30], [2, 4, -9], [3, 6, 18]].map(([level, n, x]) => { const L = n * 3.6 + HS.KINDS[level].tack + .3, H = HS.raise({ cx: x, cz: 84, w: 40, d: 40, building: { name: "House " + level } }, { x, y: 0, z: 80, q: 0, n, L, run: level === 1 ? 4 : 6, level }); HS._fill(H); for (let i = 0; i < 80; i++) HS._live(H, .05, { x, y: 0, z: 70 }); out.push(H.horses.length); return H; }); CBZ.city = { arena: { root: S, lots: [] } }; return out; },
+};
+CBZ.city = { arena: { root: S, lots: [] }, note() {}, addCash(n) { CBZ.game.cash += n; } };
+if (!navigator.webdriver) setTimeout(() => { build.store(); build.yard(); build.horses(); look([-10, 2.4, -30], [-10, 3, -10], 60); }, 800);
+</script></body></html>

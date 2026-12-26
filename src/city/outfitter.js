@@ -137,7 +137,7 @@
     if (grain) return grain; const n = 256, cv = document.createElement("canvas"); cv.width = cv.height = n; const x = cv.getContext("2d"); x.fillStyle = "#f2f2f2"; x.fillRect(0, 0, n, n);
     for (let i = 0; i < 16; i++) { x.fillStyle = "rgba(0,0,0," + (.02 + .1 * hash(i, 2)) + ")"; x.fillRect(0, i * 16, n, 16); }
     for (let i = 0; i < 420; i++) { const y = hash(i, 4) * n, w = 30 + 190 * hash(i, 5), X = hash(i, 6) * n; x.fillStyle = hash(i, 7) > .35 ? "rgba(30,15,0," + (.05 + .13 * hash(i, 8)) + ")" : "rgba(255,255,255,.12)"; for (const o of [0, -n]) x.fillRect(X + o, y, w, .6 + .9 * hash(i, 9)); }
-    for (let i = 0; i < 5; i++) { const X = 20 + hash(i, 11) * 216, y = 14 + hash(i, 12) * 228; x.strokeStyle = "rgba(40,20,5,.3)"; for (let k = 0; k < 3; k++) { x.beginPath(); x.ellipse(X, y, 3 + k * 3, 1.4 + k * 1.3, 0, 0, 7); x.stroke(); } x.fillStyle = "rgba(40,20,5,.45)"; x.beginPath(); x.ellipse(X, y, 2.6, 1.5, 0, 0, 7); x.fill(); }
+    for (let i = 0; i < 2; i++) { const X = 40 + hash(i, 11) * 176, y = 40 + i * 118 + hash(i, 12) * 30; x.strokeStyle = "rgba(40,20,5,.2)"; for (let k = 0; k < 3; k++) { x.beginPath(); x.ellipse(X, y, 3 + k * 3, 1.4 + k * 1.3, 0, 0, 7); x.stroke(); } x.fillStyle = "rgba(40,20,5,.34)"; x.beginPath(); x.ellipse(X, y, 2.6, 1.5, 0, 0, 7); x.fill(); }
     grain = new THREE.CanvasTexture(cv); grain.wrapS = grain.wrapT = THREE.RepeatWrapping; grain.repeat.set(.5, .5); grain.anisotropy = 4; return grain;
   }
   const wood = (hex) => WOODS[hex] || (WOODS[hex] = new THREE.MeshLambertMaterial({ color: hex, map: grainMap() }));
@@ -151,7 +151,7 @@
   // (out of doors the sun is strong: what stands in it is painted darker than what stands in the room)
   function mats(o) {
     const K = CBZ.airfieldParts, T = o.tone || {}, L0 = CBZ.outskirts.mats(), L = Object.assign({}, L0, { wood }), S = (h) => L0.paint(dim(h, .72)), D = (h) => wood(dim(h, .74));
-    return Object.assign({ wall: D(T.wall || 0x8f4a30), batten: D(T.batten || 0x74391f), front: D(T.front || 0x9b7447), trim: S(T.trim || 0xeae2cd), roof: L.corr(0x6d5c50), tin: L.corr(0x97948c), timber: D(0x86694a), boards: D(0x8a6e4e), fence: D(T.fence || 0x9a8468), deck: D(0x9b7f5c), floor: L.wood(0x8c6740), panel: L.wood(0xa77f52), shelf: L.wood(0x7a5232), dark: L.paint(0x2a1d14), floorLine: L.paint(0x4d3620), glass: L.glass(), iron: L.paint(0x26272a), steel: S(T.gate || 0x3d5f4a), galv: L.steel(0x9ba3a6), water: L.paint(0x3f5a5c),
+    return Object.assign({ wall: D(T.wall || 0x8f4a30), batten: D(T.batten || 0x74391f), front: D(T.front || 0x9b7447), trim: S(T.trim || 0xeae2cd), roof: L.corr(0x6d5c50), tin: L.corr(0x97948c), timber: D(0x86694a), boards: D(0x8a6e4e), fence: D(T.fence || 0x9a8468), deck: D(0x9b7f5c), floor: L.wood(0x5e3d24), panel: L.wood(0x9a6c3c), shelf: L.wood(0x67401f), ceil: L.wood(0xa89a80), beam: L.wood(0x452d1b), inner: L.wood(0x7b3a28), dark: L.paint(0x2a1d14), floorLine: L.paint(0x4d3620), glass: L.glass(), iron: L.paint(0x26272a), steel: S(T.gate || 0x3d5f4a), galv: L.steel(0x9ba3a6), water: L.paint(0x3f5a5c),
       hay: S(0xa98a3c), hayDk: S(0x8f722c), twine: L.paint(0xd06a2c), signDk: L.paint(0x2c1a12), bootHide: S(0x7a3f1e), neonA: L.glow(0xffd08a, 1.1), neonB: L.glow(0xff6a4a, 1), bulb: L.glow(0xffe2ae, 1.3), tyre: L.paint(0x17171a), trailer: S(T.trailer || 0xb8bfc2), trailerDk: S(0x7f878c), brass: L.paint(0xb08d46), rug: L.paint(0x7a2a22), rugB: L.paint(0x2b4a5a), rugC: L.paint(0xd9c49a), curtain: L.paint(0x6b2320), conc: L.conc(0x9a948a), rope: L.paint(0xc9b182), leather: L.paint(0x5a3820), slat: S(0x6b767d), mirror: K.once ? K.once("outf|mirror", () => new THREE.MeshStandardMaterial({ color: 0xc8d2d8, metalness: .9, roughness: .12 })) : L.paint(0xaab4ba), white: L.paint(0xf0ece2), straw: L.paint(0xcdb26a) }, o.mats || {});
   }
 
@@ -167,7 +167,7 @@
     // ---- the ridge runs back from the street, under the high front
     const RY = CEIL + 2.5, w = (X1 - X0) / 2 + .5, a = Math.atan2(RY - CEIL, w), Lr = Math.hypot(w, RY - CEIL) + .1;
     for (const s of [-1, 1]) F.box("roof", MID + s * w / 2, (RY + CEIL) / 2 + .16, (Z0 + Z1) / 2 + .35, Lr, .05, Z1 - Z0 + .9, 0, 0, -s * a); F.box("iron", MID, RY + .2, (Z0 + Z1) / 2 + .35, .4, .05, Z1 - Z0 + .9);
-    F.put("wall", CBZ.airfieldParts.prism([[X0, CEIL], [X1, CEIL], [MID, RY + .05]], .12).translate(0, 0, Z1 - .06)); F.solid(X0 - .4, X1 + .4, Z0, Z1 + .4, CEIL, RY); F.box("panel", MID, CEIL + .02, (Z0 + Z1) / 2, X1 - X0, .05, Z1 - Z0);
+    F.put("wall", CBZ.airfieldParts.prism([[X0, CEIL], [X1, CEIL], [MID, RY + .05]], .12).translate(0, 0, Z1 - .06)); F.solid(X0 - .4, X1 + .4, Z0, Z1 + .4, CEIL, RY); F.box("ceil", MID, CEIL + .02, (Z0 + Z1) / 2, X1 - X0, .05, Z1 - Z0);
     // ---- the high front: planks laid flat, a stepped top, a cornice
     const zf = Z0 - .1, H = 7.1; for (let y = CEIL - .1, i = 0; y < H - .02; y += .28, i++) { const out = y > 6.2 ? 3.4 : 0; F.box(i % 3 ? "front" : "deck", MID, y + .14, zf, X1 - X0 + .5 - out * 2, .272, .1 + .012 * hash(i, 3)); }
     F.box("trim", MID, H + .08, zf - .06, X1 - X0 + .9 - 6.8, .2, .34); F.box("trim", MID, H - .1, zf - .05, X1 - X0 + .6 - 6.8, .12, .22); for (const s of [-1, 1]) { const c = MID + s * ((X1 - X0) / 2 + .25 - 1.7); F.box("trim", c, 6.36, zf - .05, 3.7, .18, .3); F.box("trim", MID + s * ((X1 - X0) / 2 + .25 - 3.4), 6.75, zf - .03, .16, .7, .18); F.box("trim", MID + s * ((X1 - X0) / 2 + .16), 3.2, zf - .02, .2, 6.2, .2); }
@@ -208,19 +208,40 @@
     box("shelf", -3.4, .5, -1.7, 3.6, 1, .66); box("dark", -3.4, .06, -1.7, 3.64, .12, .7); box("panel", -3.4, 1.03, -1.7, 3.8, .06, .82); box("glass", -4.2, .72, -2.05, 1.9, .5, .02); box("white", -4.2, .5, -2, 1.86, .02, .1); F.solid(-5.3, -1.5, -2.1, -1.3, 0, 1.06); box("iron", -2.2, 1.18, -1.66, .42, .22, .36); box("iron", -2.2, 1.34, -1.56, .4, .16, .12); box("brass", -2.2, 1.12, -1.86, .3, .08, .02); box("rug", -4.4, 1.07, -1.7, .5, .02, .4);
     for (const y of [2.2]) { box("timber", -2.9, y, 1.84, 4.6, .1, .05); for (let i = 0; i < 5; i++) F.rod("iron", -4.8 + i * .95, y0 + y, 1.82, -4.8 + i * .95, y0 + y + .06, 1.66, .014, 6); } B.quad(-2.9, y0 + 2.85, 1.89, 3.6, .5, PI, R.chaps);
     // the plaster horse's step, a long bench to pull boots on, a jack beside it
-    box("shelf", -11, .1, -2.9, 3.3, .2, 1.1); box("trim", -11, .21, -2.9, 3.36, .03, 1.16); F.solid(-12.6, -9.4, -3.4, -2.4, 0, 2.2);
+    box("shelf", -11, .1, -2.9, 3.3, .2, 1.1); box("rug", -11, .21, -2.9, 3.36, .03, 1.16); F.solid(-12.6, -9.4, -3.4, -2.4, 0, 2.2);
     box("leather", -11.2, .46, -.55, 5.2, .1, .5); for (let i = 0; i < 9; i++) F.cyl("brass", -13.6 + i * .6, y0 + .46, -.81, .014, .014, .012, 8, PI / 2); for (const x of [-13.5, -11.2, -8.9]) box("timber", x, .2, -.55, .1, .42, .42); F.solid(-13.8, -8.6, -.8, -.3, 0, .52); box("timber", -7.9, .06, -.5, .34, .03, .12, .4); box("timber", -7.98, .03, -.47, .06, .06, .16, .4);
     // plank floor, beams, boards behind the rail
     for (let z = Z0 + .4; z < Z1; z += .4) F.box("floorLine", MID, FY + .002, z, X1 - X0 - .1, .003, .012); for (let i = 0; i < 40; i++) F.box("floorLine", X0 + .4 + hash(i, 3) * 19, FY + .002, Z0 + .6 + Math.floor(hash(i, 5) * 38) * .4, .01, .003, .4);
-    for (const z of [-11.4, -8.2, -5, -1.8]) box("timber", MID, CEIL - .3, z, X1 - X0 - .1, .22, .16); for (const s of [-1, 1]) for (const y of [.62, .86, 1.1, 1.34, 1.58]) box("shelf", -10, y, -6.4 + s * .021, 10.7, .018, .006);
+    for (const z of [-11.4, -8.2, -5, -1.8]) box("beam", MID, CEIL - .3, z, X1 - X0 - .1, .22, .16); for (const s of [-1, 1]) for (const y of [.62, .86, 1.1, 1.34, 1.58]) box("shelf", -10, y, -6.4 + s * .021, 10.7, .018, .006);
     // wagon wheel, horns, two lariats, rodeo bills
     { const z = -1.1, x = -19.8, Y = y0 + 3.05; F.put("timber", new THREE.TorusGeometry(.48, .04, 7, 28).rotateY(PI / 2).translate(x, Y, z)); F.cyl("timber", x, Y, z, .09, .09, .12, 10, 0, PI / 2); for (let i = 0; i < 12; i++) { const a = i * PI / 6; F.rod("timber", x, Y, z, x, Y + Math.sin(a) * .47, z + Math.cos(a) * .47, .016, 5); } }
     R.bills.forEach((r, i) => { const z = -12.9 + (i % 2) * 1.02, X = i < 2 ? -19.86 : -.14; B.quad(X, y0 + 2.05, i < 2 ? z : -1.9 + i * .85 - 1.6, .72, 1.04, i < 2 ? PI / 2 : -PI / 2, r); });
+    // skirting
+    box("shelf", X0 + .11, .08, -6, .04, .16, 16); box("shelf", X1 - .11, .08, -6, .04, .16, 16); box("shelf", MID, .08, Z1 - .11, 20, .16, .04); for (const x of [-15.5, -4.5]) box("shelf", x, .08, Z0 + .11, 9, .16, .04);
     // window floors for the dressed forms, a rug, lamps from the ceiling, horns over the door
     for (const c of [-15.55, -4.45]) { box("panel", c, .2, -13.2, 5.4, .4, 1.3); F.solid(c - 2.7, c + 2.7, -13.9, -12.55, 0, .42); }
     box("rug", -10, .012, -10.4, 2.2, .012, 4.4); box("rugC", -10, .016, -10.4, 1.7, .012, 3.8); box("rugB", -10, .02, -10.4, 1.3, .012, 3.4); for (let i = 0; i < 4; i++) { box("rug", -10, .025, -11.6 + i * .8, .5, .012, .5, PI / 4); box("rugC", -10, .029, -11.6 + i * .8, .24, .012, .24, PI / 4); }
     for (const [x, z] of [[-15, -9.5], [-10, -9.5], [-5, -9.5], [-15, -2.8], [-10, -2.8], [-4, -3]]) { F.rod("iron", x, y0 + CEIL - .2, z, x, y0 + 2.95, z, .01, 5); F.put("iron", new THREE.TorusGeometry(.42, .035, 6, 26).rotateX(PI / 2).translate(x, y0 + 2.9, z)); for (let i = 0; i < 4; i++) { const a = i * PI / 2 + .4; F.rod("iron", x, y0 + 3.1, z, x + Math.cos(a) * .42, y0 + 2.9, z + Math.sin(a) * .42, .008, 4); F.cyl("bulb", x + Math.cos(a) * .42, y0 + 2.99, z + Math.sin(a) * .42, .035, .045, .12, 8); } }
     for (const s of [-1, 1]) { const c = new THREE.CatmullRomCurve3([[.05, 3.1], [.35, 3.14], [.7, 3.05], [.95, 3.2], [1.12, 3.5]].map(([a, b]) => new THREE.Vector3(DX + s * a, y0 + b, Z0 + .22))); F.put("white", new THREE.TubeGeometry(c, 20, .042, 7)); } F.cyl("leather", DX, y0 + 3.1, Z0 + .22, .075, .075, .22, 10, 0, PI / 2);
+  }
+
+  /* THE DARK IN THE CORNERS: where wall meets floor and ceiling, and under what stands on the floor. One mesh
+     of black that thins to nothing. */
+  function dusk(F) {
+    const P = [], C = [], I = [], pt = (p, a) => { const w = F.w(p[0], p[2]); P.push(w[0], F.oy + p[1], w[1]); C.push(1, 1, 1, a); return P.length / 3 - 1; };
+    const quad = (a, b, c, d, ka, kb, kc, kd) => { const i = [pt(a, ka), pt(b, kb), pt(c, kc), pt(d, kd)]; I.push(i[0], i[1], i[2], i[0], i[2], i[3]); };
+    const fade = (a, b, v, k) => { const m = [v[0] * .35, v[1] * .35, v[2] * .35], at = (p, q) => [p[0] + q[0], p[1] + q[1], p[2] + q[2]]; quad(a, b, at(b, m), at(a, m), k, k, k * .42, k * .42); quad(at(a, m), at(b, m), at(b, v), at(a, v), k * .42, k * .42, 0, 0); };
+    const g = .05, lo = FY + .034, hi = CEIL - .012, x0 = X0 + .1, x1 = X1 - .1, z0 = Z0 + .1, z1 = Z1 - .1, W = [[[x0, z0], [x1, z0], [0, 1]], [[x1, z1], [x0, z1], [0, -1]], [[x0, z1], [x0, z0], [1, 0]], [[x1, z0], [x1, z1], [-1, 0]]];
+    for (const [a, b, n] of W) {
+      const q = (y, k) => [[a[0] + n[0] * k, y, a[1] + n[1] * k], [b[0] + n[0] * k, y, b[1] + n[1] * k]]; let [s, t] = q(lo, 0); fade(s, t, [n[0] * 1.5, 0, n[1] * 1.5], .55); [s, t] = q(hi, 0); fade(s, t, [n[0] * 2, 0, n[1] * 2], .5);
+      if (n[1] === 1) continue;                         // (the street side is all windows)
+      [s, t] = q(CEIL, g); fade(s, t, [0, -1.1, 0], .42); [s, t] = q(FY, g); fade(s, t, [0, .5, 0], .3); const u = [(b[0] - a[0]) / Math.hypot(b[0] - a[0], b[1] - a[1]), (b[1] - a[1]) / Math.hypot(b[0] - a[0], b[1] - a[1])]; for (const [e, d] of [[a, 1], [b, -1]]) fade([e[0] + n[0] * g, FY, e[1] + n[1] * g], [e[0] + n[0] * g, CEIL, e[1] + n[1] * g], [u[0] * d, 0, u[1] * d], .32);
+    }
+    for (const [x, z, w, d, k] of [[-14.2, -10.2, 2.4, .9, .5], [-6.6, -10.2, 2.4, .9, .5], [-10, -6.4, 11, .8, .5], [-11, -2.9, 3.4, 1.2, .5], [-11.2, -.55, 5.2, .5, .45], [-3.4, -1.7, 3.6, .7, .55], [-11.6, 1.6, 12, .6, .5], [-.5, -9, .8, 8, .5], [-19.6, -8.4, .6, 7.3, .5]]) {
+      const e = .55, X = [x - w / 2 - e, x - w / 2 + .1, x + w / 2 - .1, x + w / 2 + e], Z = [z - d / 2 - e, z - d / 2 + .1, z + d / 2 - .1, z + d / 2 + e], y = FY + .036, A = [0, k, k, 0]; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) quad([X[i], y, Z[j]], [X[i + 1], y, Z[j]], [X[i + 1], y, Z[j + 1]], [X[i], y, Z[j + 1]], Math.min(A[i], A[j]), Math.min(A[i + 1], A[j]), Math.min(A[i + 1], A[j + 1]), Math.min(A[i], A[j + 1]));
+    }
+    const G = new THREE.BufferGeometry(); G.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); G.setAttribute("color", new THREE.Float32BufferAttribute(C, 4)); G.setIndex(I); G.computeVertexNormals();
+    const m = new THREE.Mesh(G, new THREE.MeshBasicMaterial({ color: 0x140a04, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide })); m.renderOrder = 1; m.name = "dusk"; return m;
   }
 
   /* THE PENS: an alley from the street, pens off both sides of it, a card on the rail before every horse */
@@ -251,7 +272,7 @@
     house(F, B, o, R); fittings(F, B, R); const cells = pens(F, o); B.quad((AX0 + AX1) / 2, 3.66, -15.2 - .05, 4, .62, PI, R.yard); B.quad((AX0 + AX1) / 2, 3.66, -15.2 + .05, 4, .62, 0, R.yard); F.box("signDk", (AX0 + AX1) / 2, 3.66, -15.2, 4.1, .7, .06); B.quad(AX1 + 2.9, 1.2, -14.17, 1.9, .24, PI, R.ride);
     polesign(F, B, -21.3, -28.4, R.pole); trailer(F, 19.4, -21.5);
     F.under = null; const land = ground(o.root, F, [{ x0: -23, x1: 23, z0: -30.6, z1: -13.8, hex: o.gravel || 0x4f483d }, { x0: -.2, x1: AX1 + 1, z0: -14.6, z1: 4.6, hex: 0x4b3f30, hard: 1, y: .03 }, { x0: AX0, x1: AX1, z0: 4.4, z1: 21, hex: 0x4b3f30, hard: 1, y: .03 }, { x0: AX1 - .8, x1: PX1 + .9, z0: -14.6, z1: 21, hex: o.dirt || 0x43321f, y: .04 }, { x0: X0 - .9, x1: AX0 + .8, z0: 3.8, z1: 21, hex: o.dirt || 0x43321f, y: .04 }]);
-    const grp = F.finish(M, { glass: false, neonA: false, neonB: false, bulb: false, water: false }); grp.name = "outfitter " + o.id; grp.userData.dynamic = true; grp.add(land); const bm = B.mesh(.75); bm.userData.outskirts = "boards"; grp.add(bm); grp.updateMatrixWorld(true); S.shell = grp;
+    const grp = F.finish(M, { glass: false, neonA: false, neonB: false, bulb: false, water: false }); grp.name = "outfitter " + o.id; grp.userData.dynamic = true; grp.add(land); const bm = B.mesh(.75); bm.userData.outskirts = "boards"; grp.add(bm, dusk(F)); grp.updateMatrixWorld(true); S.shell = grp;
     // ---- who is there, and what the city knows of it
     const P = (a, b) => { const w = F.w(a, b); return { x: w[0], z: w[1] }; }, yaw = (fx, fz) => { const d = F.dir(fx, fz); return Math.atan2(d[0], d[1]); }; S.P = P; S.yaw = yaw;
     crew(o, S, [["clerk", -3.3, -.75, 0, -1, "shop clerk", FY, "west_clerk"], ["trader", 2.3, -12.4, .5, -1, "horse trader", 0, "west_trader"], ["hand", 5.4, 14.6, 1, .3, "ranch hand", 0, "west_hand"], ["buyer", 4.4, -2, 1, -.1, "rancher", 0, "west_buyer"], ["shopper", -12.4, -7.8, .2, 1, "shopper", FY, null]]);

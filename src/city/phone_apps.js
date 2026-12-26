@@ -1425,8 +1425,9 @@
       floorTag: floorTag,
       // what the deed itself offers (an owned Frontier survey lot: its cabin,
       // apartments and skyscraper): [{label, run() -> {ok, msg}}]
-      actions: owned && survey && CBZ.frontier && CBZ.frontier.deedActions ? CBZ.frontier.deedActions(survey) :
-        (owned && lot.isLandParcel && CBZ.cityProjects ? CBZ.cityProjects.actions(plot) : null),
+      actions: (owned && survey && CBZ.frontier && CBZ.frontier.deedActions ? CBZ.frontier.deedActions(survey) :
+        (owned && lot.isLandParcel && CBZ.cityProjects ? CBZ.cityProjects.actions(plot) : null) || [])
+        .concat(plot && CBZ.homeStable ? CBZ.homeStable.deeds(plot) : []),
       rec: rec,
       plot: plot,
     };

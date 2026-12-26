@@ -123,7 +123,7 @@
     }
     yield; tired(true);
     // ---- lariats coiled on their pegs
-    [[-6.72, 2.45, 0xd9cda8], [-6.12, 2.45, 0x4d6b4a], [-6.72, 1.7, 0xb9a06a], [-6.12, 1.7, 0xa8482f]].forEach(([z, y, hex], k) => { cyl(B, 0x6b4a2e, -.22, FY + y, z, .022, .16, 0, PI / 2); for (let i = 0; i < 5; i++) shape(B, new THREE.TorusGeometry(.2 + .012 * hash(i, k), .0062, 5, 26), hex, at(-.17 - i * .014, FY + y - .19 - .012 * hash(i, k + 9), z + .018 * (hash(k, i) - .5), PI / 2 + .05 * (hash(i, k + 4) - .5), 1, 1.12, 1)); });
+    [[-6.72, 2.45, 0xd9cda8], [-6.12, 2.45, 0x4d6b4a], [-6.72, 1.7, 0xb9a06a], [-6.12, 1.7, 0xa8482f]].forEach(([z, y, hex], k) => { cyl(B, 0x6b4a2e, -.22, FY + y, z, .022, .16, 0, PI / 2); for (let i = 0; i < 6; i++) shape(B, new THREE.TorusGeometry(.19 + .016 * hash(i, k), .0095, 5, 26), hex, at(-.17 - (i % 3) * .02, FY + y - .19 - .012 * hash(i, k + 9), z + .018 * (hash(k, i) - .5), PI / 2 + .05 * (hash(i, k + 4) - .5), 1, 1.12, 1)); });
     // ---- the plaster horse in the middle of the floor, with the best of it on
     if (CBZ.horses && CBZ.beastBodies && !PHONE) { const H = CBZ.horses.make({ breed: "quarter", coat: "palomino", seed: 4, sex: "gelding", tack: { saddle: "saddle_parade", pad: "pad_wool", bridle: "bridle_show" } }); if (H) { H.drive(.016, { x: -11, y: FY + .22, z: -2.9, heading: PI, ground: null }); H.group.traverse((o) => { o.userData.lent = true; }); G.add(H.group); S.statue = H; } }
     // ---- feed by the rack, brushes on the counter, rope behind it
