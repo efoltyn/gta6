@@ -133,20 +133,23 @@
         else p.conn.send(JSON.stringify(msg));
       } catch (e) {}
     }
-    // All backlogged guests share one deadline. Never put a combat event
-    // or an ordered message on this timer.
-    const batches = new Set();
-    function flushBatches() {
-      for (const flush of batches) flush();
-      batches.clear();
-    }
+    // One deadline per class, so a guest with a congested downlink
+    // cannot choose the delay for everyone. Combat always bypasses this.
+    const calm = new Set(), busy = new Set();
     function batch(flush, severe) {
-      if (!batches.size) setTimeout(flushBatches, severe ? 33 : 9);
-      batches.add(flush);
+      const waiting = severe ? busy : calm;
+      if (!waiting.size) setTimeout(function () {
+        for (const f of waiting) f();
+        waiting.clear();
+      }, severe ? 33 : 9);
+      waiting.add(flush);
     }
     function broadcast(msg, exceptId, preStr) {
       let str = preStr || null;
       const shed = bpShedable(msg);
+      // The same state fans out to as many as seven links. Reuse its
+      // immutable encoding, keeping ride support separate for older peers.
+      const cache = msg.t === "state" && players.size > 2 ? {} : null;
       players.forEach(function (p) {
         if (p.id === exceptId) return;
         if (shed && buffered(p) > BP_LIMIT) { bpDropped++; return; }
@@ -154,7 +157,7 @@
           if (msg.t === "world" && p.conn.sendWorld) p.conn.sendWorld(msg);
           else if (p.conn.sendObj) p.conn.sendObj(msg);
           else p.conn.send(str === null ? (str = JSON.stringify(msg)) : str,
-            msg.t === "state" && players.size >= 6 ? batch : undefined);
+            msg.t === "state" && players.size >= 6 ? batch : undefined, cache);
         } catch (e) {}
       });
     }
@@ -632,11 +635,11 @@
       firm(s);
     };
     return {
-      send: function (s, batch) {
+      send: function (s, batch, cache) {
         if (!heard || (G.CBZ && G.CBZ.netQuick === false)) return firm(s);
         // Never fall back loose snapshots onto ordered firm when quick is open
         // but congested ("drop" is truthy); only fall back when quick returns false.
-        if (loose(s)) { if (!quick(s, batch)) firm(s); return; }
+        if (loose(s)) { if (!quick(s, batch, cache)) firm(s); return; }
         const small = canPack && canPack() && G.CBZ?.net?.tune?.eventBytes !== false;
         const action = priority(s, small);
         if (action) {
@@ -728,31 +731,96 @@
   // Give each packet its own 16 KiB LZ window seeded with common keys so
   // even one new pedestrian is cheap. Keep PeerJS's string transport:
   // ASCII JSON has no raw controls, so 0..31 can introduce a backreference.
-  // The seed and token layout are versioned together by metaBytes.
+  // metaBytes keeps the original layout. metaSeed peers also read the
+  // dictionary variant, signaled by bit six of the first length byte.
   const META_PREFIX = '{"t":"ev","e":"meta","peds":[';
   const META_SEED = META_PREFIX + '{"l":{"l":{"legs":,"torso":,"collar":,"arms":,"skin":,"hair":,"shoes":,' +
     '"shortSleeve":true,"build":"m","hairStyle":"short","beard":"stubble"},"s":,"f":0},"i":,"nm":"",' +
     '"o":,"s":,"c":0,"sw":0}],"cars":[{"i":,"m":"","p":}],"gone":[],"id":1}';
   const META_MAX = 262144;
   const metaTable = new Int32Array(4096);
-  function packMeta(s) {
+  // metaSeed=1 reserves 1..19 for frequent literals and 20..21 for
+  // two-byte codes. 22 and 23 store a decimal, 0 and 24..31 are LZ.
+  // These are exact substrings, never palette indices
+  // into a mutable game asset. Freeze their wire order across releases.
+  const META_WORDS = ["", META_PREFIX, '{"l":{"l":{"legs":', ',"torso":', ',"collar":', ',"arms":',
+    ',"skin":',',"hair":',',"shoes":',',"i":',',"nm":"',',"o":',',"s":',',"c":0,"sw":0}',
+    '],"cars":[],"gone":[],"id":1}',',"build":"m"',',"build":"f"',',"hairStyle":"','},"s":null,"f":0', '},"s":',
+    ',"shortSleeve":true',',"longHair":true',',"physique":"',',"age":',',"beard":"',',"f":0}',',"f":{"id":"',
+    ',"c":{"torso":',',"legs":',',"g":"Pistol"',',"g":"',',"m":"',',"p":','{"i":','],"cars":[','],"gone":[],"id":1}',
+    '],"gone":[','],"id":1}',',"name":"',',"tier":"',',"who":"',',"price":',',"drip":',',"footwear":"',
+    ',"trade":"',',"worn":"',',"wornHex":',',"cap":true',',"cap":false',',"hat":"',',"capColor":',
+    ',"colors":{"torso":',',"cut":"',',"accent":',',"mark":',',"denim":1',',"sheer":1',',"leg":"',',"formal":true',
+    ',"style":"',',"stature":"',',"uniform":true',',"shirt":',',"tie":',',"kit":"',',"shades":true',',"earpiece":true',
+    ',"m":{"name":"',',"value":',',"rarity":',',"color":',',"body":"',',"detailStyle":"',',"d":[',
+    'short"','crop"','pony"','afro"','curly"','buzz"','bun"','long"','bob"','stubble"','average"','slim"','athletic"',
+    'Bison ','Kotori ','Voltra ','Sentinel ','trade"','work"','street"','sneaker"','suit"','Street Clothes"','everybody"',
+    ...[0x2b2b2b,0x2c3e5c,0x23262b,0xc9a23a,0xe8e6e0,0x8a939c,0x2f6bd6,0x6e2b33,0xeebd98,0xd8d8d8,
+      0x33573b,0xc08a5a,0x121315,0x4a5568,0x6b4a32,0x5a3c28,0xe8b58c,0x2a2018,0x8a5a3a,0xd8a177,
+      0xb8a070,0x1d2430,0xf0c39a,0x27374d,0x39414f,0x4a3526,0x2e4a6b,0x2d4a6b,0x241a14,0x08090c,
+      0x17181c,0xf2cbb0,0xb5825a,0xa8744a,0xb67b52,0xa87049,0x9c6a45,0xbc855a,0xb0784e,0xc49870,
+      0x7a4a2e,0x6b4028,0x101010,0xffffff,0xff7a1a].map(String)];
+  function metaWord(s,i) {
+    return s.charCodeAt(i) | s.charCodeAt(i+1)<<8 | s.charCodeAt(i+2)<<16 | s.charCodeAt(i+3)<<24;
+  }
+  const metaIndex = new Map();
+  for(let i=1;i<META_WORDS.length;i++) {
+    const key=metaWord(META_WORDS[i],0);
+    if (!metaIndex.has(key)) metaIndex.set(key,[]);
+    metaIndex.get(key).push(i);
+  }
+  for(const choices of metaIndex.values()) choices.sort((a,b)=>META_WORDS[b].length-META_WORDS[a].length);
+  function packMeta(s, seeded) {
     if (!s.startsWith(META_PREFIX) || s.length > META_MAX || /[^\x20-\x7e]/.test(s)) return null;
-    const input = META_SEED + s;
-    let out = "#" + String.fromCharCode(s.length >>> 14, (s.length >>> 7) & 127, s.length & 127);
-    let start = META_SEED.length;
+    const input = seeded ? s : META_SEED + s;
+    let out = "#" + String.fromCharCode((s.length >>> 14) | (seeded ? 64 : 0), (s.length >>> 7) & 127, s.length & 127);
+    let start = seeded ? 0 : META_SEED.length;
     metaTable.fill(-1);
     for (let i=0; i+3<input.length; i++) {
-      const word = input.charCodeAt(i) | input.charCodeAt(i+1)<<8 | input.charCodeAt(i+2)<<16 | input.charCodeAt(i+3)<<24;
+      const word = metaWord(input,i);
       const h = Math.imul(word, 0x9e3779b1) >>> 20, prev = metaTable[h], dist = i-prev;
       metaTable[h] = i;
-      if (i < start || prev < 0 || dist > 16383) continue;
-      const limit = Math.min(162,input.length-i);
+      if (i < start) continue;
       let n = 0;
-      while (n < limit && input.charCodeAt(prev+n) === input.charCodeAt(i+n)) n++;
-      if (n < 4) continue;
+      if (prev >= 0 && dist <= 16383) {
+        const limit = Math.min(seeded ? 139 : 162,input.length-i);
+        while (n < limit && input.charCodeAt(prev+n) === input.charCodeAt(i+n)) n++;
+      }
+      const choices=seeded && metaIndex.get(word);
+      if (choices) {
+        let code=0;
+        for (const j of choices) if (input.startsWith(META_WORDS[j],i)) { code=j; break; }
+        // A short greedy match often swallows the next key's prefix.
+        // Favor the static code unless LZ covers several more fields.
+        if (code && n<=META_WORDS[code].length+18) {
+          out += input.slice(start,i);
+          out += code<20 ? String.fromCharCode(code) : String.fromCharCode(20+((code-20)>>>7),(code-20)&127);
+          start=i+META_WORDS[code].length;
+          continue;
+        }
+      }
+      // A custom color or a character seed is often a long decimal.
+      // Keep leading zeros literal so even substrings of IDs are lossless.
+      if (seeded && n<5 && (word&255)>=49 && (word&255)<=57) {
+        let value=0;
+        for (let j=i;j<i+10 && j<input.length;j++) {
+          const digit=input.charCodeAt(j)-48;
+          if (digit<0 || digit>9) break;
+          value=value*10+digit;
+        }
+        if (value>=100000) {
+          out+=input.slice(start,i);
+          out+=value<268435456 ? String.fromCharCode(22) : String.fromCharCode(23,Math.floor(value/268435456));
+          out+=String.fromCharCode(value>>>21&127,value>>>14&127,value>>>7&127,value&127);
+          start=i+String(value).length;
+          continue;
+        }
+      }
+      if (n < (seeded ? 5 : 4)) continue;
       out += input.slice(start,i);
-      out += n < 35 ? String.fromCharCode(n-3, dist>>>7, dist&127)
-                    : String.fromCharCode(0, n-35, dist>>>7, dist&127);
+      const long=seeded ? 12 : 35;
+      out += n < long ? String.fromCharCode(n+32-long, dist>>>7, dist&127)
+                     : String.fromCharCode(0, n-long, dist>>>7, dist&127);
       start = i+n;
     }
     out += input.slice(start);
@@ -760,32 +828,139 @@
   }
   function unpackMeta(s) {
     if (!worldDecoder || s[0]!=="#" || s.length < 5 || s.length > META_MAX || /[^\x00-\x7f]/.test(s)) return null;
-    const size = s.charCodeAt(1)<<14 | s.charCodeAt(2)<<7 | s.charCodeAt(3);
+    const seeded=s.charCodeAt(1)&64;
+    const size = (s.charCodeAt(1)&63)<<14 | s.charCodeAt(2)<<7 | s.charCodeAt(3);
     if (size < s.length || size > META_MAX || size > (s.length-4)*41) return null;
-    const bytes = new Uint8Array(META_SEED.length + size);
+    const offset=seeded ? 0 : META_SEED.length;
+    const bytes = new Uint8Array(offset + size);
     let p = 0;
-    for (;p<META_SEED.length;p++) bytes[p]=META_SEED.charCodeAt(p);
+    for (;p<offset;p++) bytes[p]=META_SEED.charCodeAt(p);
     for (let i=4; i<s.length;) {
       const c = s.charCodeAt(i++);
       if (c>=32) { bytes[p++]=c; continue; }
-      const n = c ? c+3 : s.charCodeAt(i++)+35;
+      if (seeded && c && c<24) {
+        let word;
+        if (c<22) word=META_WORDS[c<20 ? c : 20+(c-20)*128+s.charCodeAt(i++)];
+        else {
+          let value=0;
+          for(let j=0;j<c-18;j++) value=value*128+s.charCodeAt(i++);
+          if (!(value>=100000 && value<=9999999999)) return null;
+          word=String(value);
+        }
+        if (!word || p+word.length>bytes.length) return null;
+        for(let j=0;j<word.length;j++) bytes[p++]=word.charCodeAt(j);
+        continue;
+      }
+      const long=seeded ? 12 : 35;
+      const n = c ? c+long-32 : s.charCodeAt(i++)+long;
       if (i+2>s.length || p+n>bytes.length) return null;
       const dist = s.charCodeAt(i++)<<7 | s.charCodeAt(i++);
       if (!dist || dist>p) return null;
       for (let j=0;j<n;j++,p++) bytes[p]=bytes[p-dist];
     }
     if (p!==bytes.length) return null;
-    const out = worldDecoder.decode(bytes.subarray(META_SEED.length));
+    const out = worldDecoder.decode(bytes.subarray(offset));
     return out.startsWith(META_PREFIX) ? out : null;
   }
 
-  // The city sends three lists of grid-aligned rows. A mask names the
-  // columns that changed since the preceding row IN THIS SAME LIST, and
-  // a signed varint carries each difference. No packet depends on an ACK,
-  // a previous frame, or delivery order. Unrecognized shapes stay on v1.
+  // A guest can confirm an immutable world dictionary on the quick channel.
+  // Never wait for an ACK, or depend on the preceding packet. If confirmations
+  // dry up, send self-contained packets again. Full sequence numbers distinguish
+  // reused slots even after a long delay. Stop seeding before varint wrap.
+  const ROW_SEQ_MAX = 0x7ffffff, ROW_HISTORY = 128, ROW_BASE = 32, ROW_SEED = 16;
+  const ROW_SLOTS = 1024, ROW_FIRST = ROW_SLOTS * 9;
+  function rowHistory() {
+    const frames = new Array(8);
+    let scratch;
+    return {
+      sent:0, confirmed:0, wait:0, reply:null,
+      find(seq) {
+        const frame = frames[seq & 7];
+        return frame && frame.seq === seq ? frame.rows : null;
+      },
+      ack(s) {
+        if (typeof s !== "string" || s.length > 11 || !/^\$w[1-9]\d*$/.test(s)) return;
+        const seq = +s.slice(2);
+        if (seq > this.confirmed && seq <= this.sent && this.find(seq)) this.confirmed = seq;
+      },
+      begin(seq, base) {
+        const prior = frames[seq & 7];
+        if (prior && prior.seq >= seq) return null;
+        if (!scratch) scratch = new Int32Array(ROW_FIRST + 3);
+        if (base) scratch.set(base);
+        else scratch.fill(0);
+        return scratch;
+      },
+      finish(seq) {
+        const slot = seq & 7, prior = frames[slot];
+        frames[slot] = {seq, rows:scratch};
+        scratch = prior && prior.rows;
+      }
+    };
+  }
+
+  // Nine words per slot: tagged ID (zero means empty), seven quantized
+  // fields and the next ID in that list. A collision only costs compression.
+  // No retained references to mutable simulation rows or decoded arrays.
+  function rememberRow(table, link, slot, key, id, x, z, h, s, flags, hp, y) {
+    table[link]=id+1;
+    table[slot]=key; table[slot+1]=x; table[slot+2]=z;
+    table[slot+3]=h; table[slot+4]=s; table[slot+5]=flags;
+    table[slot+6]=hp; table[slot+7]=y; table[slot+8]=0;
+  }
+
+  // Low values dominate both row masks and zigzag deltas. A fixed
+  // prefix code costs no dictionary bytes and can be skipped on expansion.
+  // Five 4-bit, eleven 5-bit, sixteen 7-bit and 224 10-bit symbols exactly
+  // fill the 1024 decoding slots. The first six header bytes stay readable.
+  const ROW_BITS=64, rowPacked=new Uint8Array(60000);
+  const rowCode=new Uint16Array(256), rowWidth=new Uint8Array(256), rowByte=new Uint8Array(1024);
+  rowWidth.fill(10); rowWidth.fill(7,0,32);
+  for (const x of [0,3,5,7,8,14,15,16,20,22,30]) rowWidth[x]=5;
+  for (const x of [1,2,4,6,18]) rowWidth[x]=4;
+  let rowPrefix=0;
+  for (const n of [4,5,7,10]) for (let x=0;x<256;x++) if (rowWidth[x]===n) {
+    rowCode[x]=rowPrefix>>>(10-n);
+    rowByte.fill(x,rowPrefix,rowPrefix+(1<<(10-n)));
+    rowPrefix+=1<<(10-n);
+  }
+  function packRowBits(bytes,end) {
+    let at=8, bits=0, n=0;
+    for (let i=6;i<end;i++) {
+      const x=bytes[i], w=rowWidth[x];
+      bits=bits<<w|rowCode[x]; n+=w;
+      while (n>=8) { n-=8; rowPacked[at++]=bits>>>n; }
+      if (at>=end) return null;
+    }
+    if (n) rowPacked[at++]=bits<<(8-n);
+    if (at>=end) return null;
+    rowPacked.set(bytes.subarray(0,6));
+    rowPacked[1]|=ROW_BITS|ROW_HISTORY;
+    rowPacked[6]=end; rowPacked[7]=end>>>8;
+    return rowPacked.subarray(0,at);
+  }
+  function unpackRowBits(bytes) {
+    const end=bytes[6]|bytes[7]<<8;
+    if (end<=bytes.length || end>60000 || end-6>(bytes.length-8)*2) return null;
+    const raw=_unpackChars;
+    raw.set(bytes.subarray(0,6));
+    let at=8, bits=0, n=0;
+    for (let i=6;i<end;i++) {
+      while (n<10 && at<bytes.length) { bits=bits<<8|bytes[at++]; n+=8; }
+      const x=rowByte[(n<10 ? bits<<(10-n) : bits>>>(n-10))&1023];
+      n-=rowWidth[x];
+      if (n<0) return null;
+      raw[i]=x;
+    }
+    return at===bytes.length && n<8 && !(bits&((1<<n)-1)) ? raw.subarray(0,end) : null;
+  }
+
+  // The packet-local version uses deltas from the previous row in the
+  // same list. With a confirmed base, predict the next ID from list order
+  // and the remaining fields from that entity. All corrections are exact.
   const WORLD_KEYS = new Set(["t","n","pd","cp","cr","w","sky","day","id"]);
   const ROW_LIMIT = 4096;
-  function packRows(m) {
+  function packRows(m, history, independent) {
     if (!m || m.t !== "world" || !Array.isArray(m.pd) || !Array.isArray(m.cp) || !Array.isArray(m.cr) ||
         m.pd.length + m.cp.length + m.cr.length > ROW_LIMIT ||
         !Number.isInteger(m.n) || m.n < 0 || m.n > 0xffffffff) return null;
@@ -806,10 +981,28 @@
       bytes[1] |= bit; put(Math.round(v * scale)); return true;
     }
     if (!field(m.w,1,1) || !field(m.sky,100,2) || !field(m.day,100000,4) || !field(m.id,1,8)) return null;
-    function rows(list, car) {
+    const count=m.pd.length + m.cp.length + m.cr.length;
+    const active=history && count && history.sent < ROW_SEQ_MAX;
+    const ref=active && !independent && history.sent-history.confirmed < 4 ? history.confirmed : 0;
+    const base=ref && history.find(ref);
+    // Stagger dictionary refreshes across the flight and city update
+    // cycles. Let the last seed join the confirmed history first, or the
+    // first large snapshot can disappear on a high-latency connection.
+    // After a lost ACK, seed again without delaying any world updates.
+    const due=active && (history.wait<=0 || (count>=100 && history.wait<=1));
+    const seed=due && (history.sent===history.confirmed || history.wait<=-4) ? history.sent+1 : 0;
+    const next=seed && history.begin(seed,base);
+    function moveCost(v) { return v===0 ? 0 : v>=-64 && v<64 ? 1 : 2; }
+    let floor=at;
+    if (base || seed) bytes[1]|=ROW_HISTORY;
+    if (base) { bytes[1]|=ROW_BASE; put(ref); }
+    if (seed) { bytes[1]|=ROW_SEED; put(seed); }
+    function rows(list, kind) {
+      const car=kind===2;
+      let link=ROW_FIRST+kind;
       const len = car ? 5 : 7;
       let id=0, x=0, z=0, h=0, s=0, flags=0, hp=100, y=0;
-      put(list.length);
+      put(list.length); floor++;
       for (const r of list) {
         if (at > bytes.length - 36 || !Array.isArray(r) || (r.length !== len && r.length !== len+1)) return false;
         const ni=r[0], nx=Math.round(r[1]*10), nz=Math.round(r[2]*10), nh=Math.round(r[3]*100), ns=Math.round(r[4]*10);
@@ -819,8 +1012,23 @@
             (r.length>len && (!ny || ny/20!==r[len])) ||
             Math.max(Math.abs(nx),Math.abs(nz),Math.abs(nh),Math.abs(ns),Math.abs(nf),Math.abs(np),Math.abs(ny))>0xffffff) return false;
         let mask=0;
+        const slot=(ni & (ROW_SLOTS-1))*9, key=(kind+1)*0x1000000+ni;
+        let expected=id+1;
+        if (base) {
+          // Lower bound on packet-local size. Repack marginal cases without
+          // a dependency; discontinuous changes (teleports, new areas) can
+          // be cheaper in the packet-local representation.
+          if (!seed) floor+=1+(ni!==id+1)+moveCost(nx-x)+moveCost(nz-z)+(nh!==h)+(ns!==s)+(nf!==flags)+(np!==hp)+(ny!==y);
+          if (base[link]) expected=base[link]-1;
+          if (base[slot]===key) {
+            x=base[slot+1]; z=base[slot+2]; h=base[slot+3]; s=base[slot+4];
+            flags=base[slot+5]; hp=base[slot+6]; y=base[slot+7];
+          }
+        }
+        if (next) rememberRow(next,link,slot,key,ni,nx,nz,nh,ns,nf,np,ny);
+        link=slot+8;
         const tag=at++;
-        if (ni!==id+1) { mask|=1; put(ni-id); }
+        if (ni!==expected) { mask|=1; put(ni-id); }
         if (nx!==x) { mask|=2; put(nx-x); }
         if (nz!==z) { mask|=4; put(nz-z); }
         if (nh!==h) { mask|=8; put(nh-h); }
@@ -833,10 +1041,25 @@
       }
       return true;
     }
-    return rows(m.pd,false) && rows(m.cp,false) && rows(m.cr,true) ? bytes.subarray(0,at) : null;
+    if (!rows(m.pd,0) || !rows(m.cp,1) || !rows(m.cr,2))
+      return base ? packRows(m,history,true) : null;
+    if (base && !seed && at>=floor) return packRows(m,history,true);
+    if (seed) {
+      history.finish(seed);
+      history.sent=seed;
+      history.wait=2+(seed&1);
+    } else if (active) history.wait--;
+    return (active && at>=32 && packRowBits(bytes,at)) || bytes.subarray(0,at);
   }
-  function unpackRows(bytes) {
-    if (bytes[0]!==0 || bytes.length<9 || bytes.length>60000 || bytes[1]>15) return null;
+  function unpackRows(bytes, history) {
+    if (history) history.reply=null;
+    if (bytes[0]!==0 || bytes.length<9 || bytes.length>60000) return null;
+    const mode=bytes[1]&240;
+    if (mode && (!history || !(mode&ROW_HISTORY) || !(mode&(ROW_BASE|ROW_SEED|ROW_BITS)))) return null;
+    if (mode&ROW_BITS) {
+      bytes=unpackRowBits(bytes);
+      if (!bytes) return null;
+    }
     let at=6, left=ROW_LIMIT;
     function get() {
       let v=0;
@@ -853,7 +1076,15 @@
     if (bytes[1]&2) m.sky=get()/100;
     if (bytes[1]&4) m.day=get()/100000;
     if (bytes[1]&8) m.id=get();
-    function rows(car) {
+    const ref=mode&ROW_BASE ? get() : 0;
+    const base=ref>0 && history.find(ref);
+    if ((mode&ROW_BASE) && !base) return null;
+    const seed=mode&ROW_SEED ? get() : 0;
+    const next=seed>ref && history.begin(seed,base);
+    if ((mode&ROW_SEED) && !next) return null;
+    function rows(kind) {
+      const car=kind===2;
+      let link=ROW_FIRST+kind;
       const n=get();
       if (n<0 || n>left || at+n>bytes.length) return null;
       left-=n;
@@ -862,7 +1093,12 @@
       for(let j=0;j<n;j++) {
         const k=bytes[at++];
         if (car && (k&96)) return null;
-        id+= k&1 ? get() : 1;
+        id = k&1 ? id+get() : base && base[link] ? base[link]-1 : id+1;
+        const slot=(id & (ROW_SLOTS-1))*9, key=(kind+1)*0x1000000+id;
+        if (base && base[slot]===key) {
+          x=base[slot+1]; z=base[slot+2]; h=base[slot+3]; s=base[slot+4];
+          flags=base[slot+5]; hp=base[slot+6]; y=base[slot+7];
+        }
         if (k&2) x+=get();
         if (k&4) z+=get();
         if (k&8) h+=get();
@@ -872,14 +1108,21 @@
         if (k&128) y+=get();
         if (at>bytes.length || id<0 || id>0xffffff ||
             Math.max(Math.abs(x),Math.abs(z),Math.abs(h),Math.abs(s),Math.abs(flags),Math.abs(hp),Math.abs(y))>0xffffff) return null;
+        if (next) rememberRow(next,link,slot,key,id,x,z,h,s,flags,hp,y);
+        link=slot+8;
         const r = car ? [id,x/10,z/10,h/100,s/10] : [id,x/10,z/10,h/100,s/10,flags,hp];
         if (y) r.push(y/20);
         list[j]=r;
       }
       return list;
     }
-    m.pd=rows(false); m.cp=rows(false); m.cr=rows(true);
-    return m.pd && m.cp && m.cr && at===bytes.length ? m : null;
+    m.pd=rows(0); m.cp=rows(1); m.cr=rows(2);
+    if (!m.pd || !m.cp || !m.cr || at!==bytes.length) return null;
+    if (seed) {
+      history.finish(seed);
+      history.reply="$w"+seed;
+    }
+    return m;
   }
 
   // One independent, exact player sample. Positions and heading already
@@ -1072,11 +1315,124 @@
     return states.length >= 2 ? states : null;
   }
 
+  // The relay already groups movement on busy links. For peers that opt in,
+  // use a previous sample of the SAME player, but only after this particular
+  // recipient has decoded it. Missing ACKs merely cost bytes. The two rings
+  // are per connection, never persist across rejoins, and check the full
+  // serial before reading a slot. A stale packet cannot evict a newer base.
+  function stateHistory() {
+    const ring = new Array(128), bases = new Map();
+    let head = 0, mask = 0, lastReply = -Infinity;
+    function pack(parts, size) {
+      // Stop using the extension instead of wrapping an active serial.
+      if (head === 0xffffffff || size + 4 > 1060) return null;
+      const seq = ++head, out = new Uint8Array(size + 4);
+      out[0] = 254;
+      new DataView(out.buffer).setUint32(1, seq);
+      let p = 5;
+      for (const part of parts) {
+        const base = bases.get(part[2] * 256 + part[3]);
+        const start = p;
+        if (base && part.length <= 64 && part.length === base.part.length && seq - base.seq <= 96) {
+          // Zero, distance, entry, changed blocks, then one byte mask
+          // and the changed values for each nonempty block of eight.
+          out[p++] = 0; out[p++] = seq - base.seq; out[p++] = base.index;
+          const blocks = p++;
+          out[blocks] = 0;
+          for (let i = 0; i < part.length && p < start + part.length; i += 8) {
+            const at = p++;
+            let edits = 0;
+            for (let j = i; j < Math.min(i + 8, part.length); j++) {
+              if (base.part[j] === part[j]) continue;
+              edits |= 1 << (j - i);
+              out[p++] = part[j];
+            }
+            if (edits) { out[blocks] |= 1 << (i >> 3); out[at] = edits; }
+            else p--;
+          }
+        }
+        if (p === start || p >= start + part.length) {
+          p = start; out[p++] = part.length; out.set(part,p); p += part.length;
+        }
+      }
+      ring[seq & 127] = { seq, parts: parts.slice() };
+      return out.subarray(0,p);
+    }
+    function ack(s) {
+      if (s.length > 22) return;
+      const split = s.indexOf("/", 2);
+      if (split < 3) return;
+      const seq = Number(s.slice(2,split)), seen = Number(s.slice(split+1));
+      if (!Number.isInteger(seq) || seq > head || seq <= head - 96 || !Number.isInteger(seen)) return;
+      for (let i = 0; i < 32 && i < seq; i++) {
+        if (!(seen & (1 << i))) continue;
+        const slot = ring[(seq-i) & 127];
+        if (slot?.seq !== seq-i) continue;
+        for (let index = 0; index < slot.parts.length; index++) {
+          const part = slot.parts[index], id = part[2]*256 + part[3];
+          if ((bases.get(id)?.seq || 0) >= slot.seq) continue;
+          if (bases.size >= 16 && !bases.has(id)) bases.delete(bases.keys().next().value);
+          bases.set(id,{ seq:slot.seq, part, index });
+        }
+      }
+    }
+    function unpack(bytes) {
+      if (bytes.length < 7 || bytes.length > 1060 || bytes[0] !== 254) return null;
+      const seq = new DataView(bytes.buffer,bytes.byteOffset).getUint32(1);
+      if (!seq || head - seq >= 128 || ring[seq & 127]?.seq === seq) return null;
+      const parts = [], states = [];
+      for (let i = 5; i < bytes.length;) {
+        if (parts.length >= 16) return null;
+        const size = bytes[i++];
+        let part;
+        if (size) {
+          if (i + size > bytes.length) return null;
+          part = bytes.subarray(i,i+size); i += size;
+        } else {
+          const back = bytes[i++], index = bytes[i++], blocks = bytes[i++];
+          const slot = ring[(seq-back) & 127];
+          if (!back || back > 96 || slot?.seq !== seq-back || !slot.parts[index]) return null;
+          part = slot.parts[index].slice();
+          if (part.length > 64 || blocks >> Math.ceil(part.length/8)) return null;
+          for (let b = 0; b < 8; b++) {
+            if (!(blocks & (1 << b))) continue;
+            const changes = bytes[i++];
+            if (!changes) return null;
+            for (let j = 0; j < 8; j++) {
+              if (!(changes & (1 << j))) continue;
+              if (b*8+j >= part.length) return null;
+              part[b*8+j] = bytes[i++];
+            }
+          }
+          if (i > bytes.length) return null;
+        }
+        const state = unpackState(part);
+        if (!state) return null;
+        parts.push(part); states.push(state);
+      }
+      ring[seq & 127] = { seq, parts };
+      if (seq > head) {
+        mask = seq-head >= 32 ? 0 : mask << (seq-head);
+        head = seq;
+      }
+      if (head-seq < 32) mask |= 1 << (head-seq);
+      return states;
+    }
+    function reply(now) {
+      if (!head || now - lastReply < 210) return null;
+      lastReply = now;
+      return "$s" + head + "/" + (mask >>> 0);
+    }
+    return { pack, unpack, ack, reply };
+  }
+
   /* A PeerJS connection with its second channel. "negotiated": both ends make it under one
      number, so PeerJS, which takes every announced channel for a connection, never sees it. */
   function twoLines(c, take, guest, takeWorld) {
     // The guest advertises in PeerJS metadata. The owner acknowledges in
     // welcome, so a new guest joining an older room keeps sending strings.
+    const history = guest || c.metadata?.rowHistory === 1 ? rowHistory() : null;
+    const poses = guest || c.metadata?.stateHistory === 1 ? stateHistory() : null;
     let rides = !guest && c.metadata?.rideBytes === 1;
     let events = !guest && c.metadata?.eventBytes === 1;
     let compact = !guest && c.metadata && c.metadata.stateBytes === 1;
@@ -1106,17 +1462,32 @@
       }
     }
     const pending = [];
+    // On a new burst the relay has neither an acknowledged baseline nor
+    // delay feedback yet. Amortize headers until the first round trips.
+    let ramp = 0, queuedWorld = null;
     let size = 1, busySince = -1, until = 0, sampleStart = 0, samples = 0;
     function flushState() {
       if (!pending.length) return;
-      const bytes = pending.length === 1 ? pending[0] : packGroup(pending, size);
-      pending.length = 0; size = 1;
-      if (q.readyState === "open" && q.bufferedAmount <= 1600) {
-        try { q.send(bytes); } catch (_) { /* discardable movement */ }
+      const delta = poses && G.CBZ.net?.tune?.stateHistory !== false && poses.pack(pending,size);
+      let bytes = delta || (pending.length === 1 ? pending[0] : packGroup(pending, size));
+      const world = queuedWorld;
+      queuedWorld = null; pending.length = 0; size = 1;
+      if (q.readyState !== "open" || q.bufferedAmount > 1600) return;
+      // Keep the combined packet below our normal size limit. Both
+      // sections remain independently decodable after a lost packet.
+      if (world && delta && 3 + bytes.length + world.length <= 1060) {
+        const joined = new Uint8Array(3 + bytes.length + world.length);
+        joined[0] = 253; joined[1] = bytes.length >> 8; joined[2] = bytes.length;
+        joined.set(bytes,3); joined.set(world,3+bytes.length);
+        bytes = joined;
       }
+      try {
+        q.send(bytes);
+        if (world && bytes[0] !== 253) q.send(world);
+      } catch (_) { /* discardable movement and world snapshots */ }
     }
     function congested() {
-      if (batchUntil && performance.now() < batchUntil) return true;
+      if ((batchUntil || ramp) && performance.now() < Math.max(batchUntil,ramp)) return true;
       if (busySince < 0 || q.bufferedAmount < 1400) return false;
       const now = performance.now();
       return now < until && now - busySince >= 200;
@@ -1125,10 +1496,14 @@
       const now = performance.now();
       // A full moving room generates over 100 updates/s per guest. Start
       // sharing packet overhead before the first feedback round trip.
-      // Only six or more players reach this function. Short bursts and
-      // an idle room do not incur a timer.
+      // Only six or more players reach this function. Start collecting
+      // bases at the third sample. Older peers only benefit from grouping
+      // once enough senders are active to share a packet regularly.
       if (now - sampleStart > 70) { sampleStart = now; samples = 0; }
-      if (++samples >= 7) until = Math.max(until, now + 130);
+      if (++samples >= (poses ? 3 : 7)) {
+        if (poses && now >= until) ramp = now + 1500;
+        until = Math.max(until, now + 130);
+      }
       if (now < pressure || q.bufferedAmount >= 1600) batchUntil = until = Math.max(pressure, now + 1000);
       if (q.bufferedAmount < 96) busySince = -1;
       else if (busySince < 0) busySince = now;
@@ -1141,9 +1516,9 @@
       return true;
     }
     const P = pair(function (s) {
-      if (meta && G.CBZ.net?.tune?.metaBytes !== false) s = packMeta(s) || s;
+      if (meta && G.CBZ.net?.tune?.metaBytes !== false) s = packMeta(s, c.metadata.metaSeed === 1) || s;
       try { c.send(s); } catch (e) {}
-    }, function (s, batch) {
+    }, function (s, batch, cache) {
       if (!q || q.readyState !== "open") return false;
       const isWorld = s.charCodeAt(6) === 119 && s.startsWith('{"t":"world"');
       if (s.length > 60000) return isWorld ? "drop" : false;
@@ -1151,8 +1526,17 @@
       // pvp, shots, or state packets; return "drop" (truthy) to avoid HoL on firm.
       if (q.bufferedAmount > (isWorld ? 12288 : 65536)) return "drop";
       try {
-        const data = isWorld ? binary && G.CBZ.net?.tune?.worldBytes !== false && packWorld(s)
-          : compact && G.CBZ.net?.tune?.stateBytes !== false && packState(s, rides && G.CBZ.net?.tune?.rideBytes !== false);
+        let data;
+        if (isWorld) data = binary && G.CBZ.net?.tune?.worldBytes !== false && packWorld(s);
+        else if (compact && G.CBZ.net?.tune?.stateBytes !== false) {
+          const ride = rides && G.CBZ.net?.tune?.rideBytes !== false;
+          const key = ride ? "ride" : "plain";
+          if (cache && key in cache) data = cache[key];
+          else {
+            data = packState(s, ride);
+            if (cache) cache[key] = data;
+          }
+        }
         if (batch && groups && data && data.length <= 255 && !isWorld &&
             G.CBZ.net?.tune?.stateGroup !== false && queueState(data, batch)) return true;
         q.send(data || s);
@@ -1180,11 +1564,19 @@
     // The host's loopback already supplies a world object and the guest
     // can deliver objects. Stay off the JSON path for negotiated rooms.
     if (binary && c.metadata.worldRows === 1) P.sendWorld = function (msg) {
+      // A long frame may put a newer world ahead of the timer. Its rows
+      // can be disjoint from the previous update.
+      if (queuedWorld) flushState();
       if (P.two() && q && q.readyState === "open" && G.CBZ.netQuick !== false &&
           G.CBZ.net?.tune?.worldBytes !== false && G.CBZ.net?.tune?.worldRows !== false) {
         if (q.bufferedAmount > (batchUntil && performance.now() < batchUntil ? 1500 : 12288)) return;
-        const data = packRows(msg);
+        const data = packRows(msg, G.CBZ.net?.tune?.rowHistory === false ? null : history);
         if (data) {
+          if (poses && pending.length && !queuedWorld && data.length <= 740 &&
+              G.CBZ.net?.tune?.stateHistory !== false && G.CBZ.net?.tune?.bundleWorld !== false) {
+            queuedWorld = data.slice(); // packRows reuses its scratch buffer
+            return;
+          }
           try { q.send(data); return; } catch (_) {}
         }
       }
@@ -1204,18 +1596,37 @@
       };
       q.binaryType = "arraybuffer";
       q.onmessage = function (e) {
+        if (!guest && typeof e.data === "string") {
+          if (history && e.data.startsWith("$w")) { history.ack(e.data); return; }
+          if (poses && e.data.startsWith("$s")) { poses.ack(e.data); return; }
+        }
         if (groups && e.data === "slow") { pressure = performance.now() + 4000; return; }
         if (typeof e.data === "string") P.quick(e.data);
         else if (e.data instanceof ArrayBuffer) {
-          const bytes = new Uint8Array(e.data);
-          if (guest && compact && bytes[0] === 255) {
-            const states = unpackGroup(bytes);
+          let bytes = new Uint8Array(e.data), world;
+          if (guest && bytes[0] === 253) {
+            const split = 3 + (bytes[1] << 8) + bytes[2];
+            if (bytes.length > 1060 || bytes[3] !== 254 || bytes[split] !== 0) return;
+            world = bytes.subarray(split);
+            bytes = compact ? bytes.subarray(3,split) : world;
+          }
+          if (guest && compact && (bytes[0] === 255 || bytes[0] === 254)) {
+            const states = bytes[0] === 255 ? unpackGroup(bytes) : poses.unpack(bytes);
+            if (states && bytes[0] === 254) {
+              const ack = poses.reply(performance.now());
+              if (ack && q.readyState === "open") try { q.send(ack); } catch (_) {}
+            }
             if (states) for (const state of states) P.quick(state);
-            return;
+            if (!world) return;
+            bytes = world;
           }
           if (guest && bytes[0] === 0) {
-            const m = unpackRows(bytes);
+            const m = unpackRows(bytes, history);
             if (m) {
+              if (history?.reply && q.readyState === "open") {
+                try { q.send(history.reply); } catch (_) {}
+                history.reply = null;
+              }
               observeWorld(m.n);
               if (!P.two()) P.quick("ok");
               if (takeWorld) takeWorld(m);
@@ -1235,7 +1646,7 @@
       return P.two() && q && q.readyState === "open" && G.CBZ.netQuick !== false ? q.bufferedAmount : connBytes(c);
     };
     const stop = P.stop;
-    P.stop = function () { pending.length = 0; if (q) q.onopen = q.onmessage = null; stop(); };
+    P.stop = function () { queuedWorld = null; pending.length = 0; if (q) q.onopen = q.onmessage = null; stop(); };
     P.close = function () { P.stop(); try { c.close(); } catch (e) {} };
     return P;
   }
@@ -1524,7 +1935,7 @@
       const id = G.crypto && G.crypto.randomUUID ? "guest-" + G.crypto.randomUUID() : undefined;
       peer = new Peer(id, peerOpts());
       peer.on("open", function () {
-        const c = peer.connect("cbz-" + code, { reliable: true, metadata: { code: code, worldBytes: worldDecoder ? 1 : 0, worldRows: 1, metaBytes: worldDecoder ? 1 : 0, stateBytes: 1, eventBytes: 1, rideBytes: 1, stateGroup: 1 } });
+        const c = peer.connect("cbz-" + code, { reliable: true, metadata: { code: code, worldBytes: worldDecoder ? 1 : 0, worldRows: 1, rowHistory: 1, stateHistory: 1, metaSeed: 1, metaBytes: worldDecoder ? 1 : 0, stateBytes: 1, eventBytes: 1, rideBytes: 1, stateGroup: 1 } });
         let w = null;
         c.on("open", function () {
           done();
@@ -1587,7 +1998,7 @@
     ALPHABET: ALPHABET,
   };
 
-  if (typeof module === "object" && module && module.exports) module.exports = Object.assign({ eventBytes: 1, packEvent, unpackEvent, metaBytes: 1, packMeta, unpackMeta, packRows, unpackRows, packWorld, unpackWorld, packState, unpackState, packGroup, unpackGroup, twoLines, shortcuts }, API);
+  if (typeof module === "object" && module && module.exports) module.exports = Object.assign({ eventBytes: 1, packEvent, unpackEvent, metaBytes: 1, packMeta, unpackMeta, stateHistory, rowHistory, packRows, unpackRows, packWorld, unpackWorld, packState, unpackState, packGroup, unpackGroup, twoLines, shortcuts }, API);
   G.CBZ = G.CBZ || {};
   G.CBZ.rooms = API;
 })(typeof globalThis !== "undefined" ? globalThis : this);
