@@ -89,10 +89,16 @@ for(let n=0;n<(has('hostage')?85:has('call')||has('crew')||has('resist')?100:180
  if(q.visible&&!call&&(has('call')||has('hangup'))){
   assert(!C.pirateCallPolice(),'No call without the phone');
   assert(C.phoneOpen());state(.1);render(.1);
-  const h=C._phoneHits().find(h=>h.word==='Call police');
-  assert(h,'Police action');assert(C._phoneTap(h.x+h.w/2,h.y+h.h/2));assert(C.pirateEmergency().calling);
+  const tap=word=>{
+   const h=C._phoneHits().find(h=>h.word===word);
+   assert(h,word);assert(C._phoneTap(h.x+h.w/2,h.y+h.h/2));
+  };
+  assert.equal(C._phoneState().app,'home');
+  assert(!C._phoneHits().some(h=>h.word==='Call police'||h.word==='Call Marine Police'));
+  tap('Calls');assert.equal(C._phoneState().app,'calls');assert(!C.pirateEmergency().calling);
+  tap('Call Marine Police');assert(C.pirateEmergency().calling);
   call=t;
-  if(has('hangup'))assert(C.pirateCancelCall());
+  if(has('hangup')){tap('Hang up');assert(!C.pirateEmergency().calling);}
   C.phoneClose();
  }
  if(q.reported&&!reported){print('reported',t,q.reported===P?'player':'crew');reported=true;}

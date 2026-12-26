@@ -745,11 +745,9 @@
   // The marine desk shares the ordinary line, log and hang-up control.
   // The raid owns the connection time, losses of signal and dispatch.
   function dialMarine() {
-    if (CONV?.id === MARINE && CONV.state === "talk") return null;
+    if (RINGING || CONV) return null;
     const q = CBZ.pirateEmergency?.();
     if (!liveMarine(q) || !CBZ.pirateCallPolice?.()) return null;
-    if (RINGING) decline();
-    if (CONV) hangup();
     const entry = logEntry("out", { id: MARINE, name: "Marine Police", role: "Calling" });
     CONV = { id: MARINE, name: entry.name, role: "Emergency line", line: "Reporting a pirate attack",
       choices: [], state: "talk", t0: CLOCK, entry };

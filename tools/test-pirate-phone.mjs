@@ -63,15 +63,26 @@ const fresh=()=>({canCall:true,reported:false,eta:null,calling:false});
 C.pirateEmergency=()=>q;
 C.pirateCallPolice=()=>{calls++;if(!q?.canCall)return false;q.calling=true;q.canCall=false;return true;};
 C.pirateCancelCall=()=>{if(q?.calling){q=fresh();cancels++;return true;}return false;};
-const call='Call police';
+const call='Call Marine Police';
+const noShortcut=()=>assert(!find(call)&&!find('Call police'),'No police shortcut outside Calls');
+function enterCalls(){
+ assert.equal(C._phoneState().app,'home');
+ noShortcut();
+ const before=calls;
+ pressGlass('Calls');
+ assert.equal(C._phoneState().app,'calls');
+ assert.equal(calls,before,'Opening Calls must not place a call');
+ assert.ok(find(call));
+}
 assert(C.phoneOpen('news'));assert(!find(call));toggle();assert(!C.phoneIsOpen());
 q=fresh();toggle();tick();
-assert(C.phoneIsOpen()&&C._phoneState().app==='home'&&C.phoneAudit().wide===wide);
+assert(C.phoneIsOpen()&&C._phoneState().app==='news'&&C.phoneAudit().wide===wide);
+noShortcut();press('Escape');enterCalls();
 assert.equal(calls,0);pressGlass(call);
 assert(q.calling&&app.conv().id==='marine-dispatch'&&app.conv().choices.length===0);
 assert(!find(call));assert.equal(app.callPolice(),null);assert.equal(calls,1);
 pressGlass('Hang up');assert.equal(cancels,1);assert(!app.conv());assert.equal(app.log()[0].role,'Cancelled');
-assert(C.phoneOpen('calls'));tap(call);toggle();tick();
+assert.equal(C._phoneState().app,'calls');pressGlass(call);toggle();tick();
 assert(!C.phoneIsOpen()&&q.calling&&P._vehicle===boat&&P.driving);
 q={calling:false,canCall:false,reported:true,eta:11.6};tick();
 assert.equal(app.log()[0].role,'Position received');assert(!app.log()[0].callable);
@@ -83,17 +94,22 @@ assert.equal(app.log()[0].role,'Call interrupted');assert.equal(app.conv().reply
 press('Escape');tick(15);
 assert(!app.conv());if(!C.phoneIsOpen())toggle();tick();
 app.ring({id:'peer',key:'test',name:'Lee',line:'Hello',choices:[]});tick();
-assert.ok(app.ringing());q=fresh();tick();tap(call);
-assert(!app.ringing()&&app.conv().id==='marine-dispatch'&&app.log().some(e=>e.dir==='missed'&&e.name==='Lee'));
+assert.ok(app.ringing());q=fresh();tick();noShortcut();assert.equal(app.callPolice(),null);assert.equal(calls,3);
+pressGlass('Decline');tick();
+assert(!app.ringing()&&app.log().some(e=>e.dir==='missed'&&e.name==='Lee'));
+enterCalls();pressGlass(call);assert.equal(app.conv().id,'marine-dispatch');
 press('Escape');assert.equal(cancels,2);
 assert.equal(calls,4);assert(!app.conv());
 // A crew report that races the call must not be undone by hanging up.
 q=fresh();tick();tap(call);q={canCall:false,reported:true,calling:false,eta:null};
 tap('Hang up');assert.equal(cancels,2);assert.equal(app.log()[0].role,'Position received');
 tick();assert(!find(call));assert(printed.includes('Report received'));
-// A real incoming conversation must be interruptible as well.
-q=null;app.ring({id:'peer2',key:'test2',name:'Taylor',line:'Hello',choices:[]});tick(41);
-assert(app.answer());q=fresh();tick();pressGlass(call);assert.equal(app.conv().id,'marine-dispatch');
-assert.equal(calls,6);pressGlass('Hang up');assert.equal(cancels,3);
+// Answer and finish the other conversation with ordinary phone controls.
+q=null;press('Escape');app.ring({id:'peer2',key:'test2',name:'Taylor',line:'Hello',choices:[]});tick(41);
+pressGlass('Answer');q=fresh();tick();noShortcut();
+assert.equal(app.callPolice(),null);assert.equal(app.conv().name,'Taylor');assert.equal(calls,5);
+pressGlass('Hang up');enterCalls();pressGlass(call);assert.equal(app.conv().id,'marine-dispatch');
+// Hang up and end the raid before the next frame. The Calls row must disappear.
+assert.equal(calls,6);pressGlass('Hang up');assert.equal(cancels,3);assert(find(call));
 q=null;tick();assert(!find(call));C.phoneClose();
 G.print(JSON.stringify({phone,frontier,wide,calls,cancels,passed:true}));
