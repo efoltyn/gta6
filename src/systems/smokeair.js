@@ -206,10 +206,9 @@ void cbzSmokeIn( inout vec4 c, vec3 v, float em ) {
     SC.fog_vertex += "\n" + G + "  cbzFogV = mvPosition.xyz;\n#endif\n";
     const TM = String(SC.tonemapping_pars_fragment), mine = TM.indexOf("RRTAndODTFit") >= 0 && TM.indexOf("CustomToneMapping") >= 0;
     if (!mine) { state.why = "no curve"; return; }
-    const STUB = "\nvec3 cbzSmokeAt() { return vec3( 0.0 ); }\nvoid cbzSmokeVeil( inout vec4 c, vec3 v ) {}\nvoid cbzSmokeOver( inout vec4 c, vec3 v ) {}\nvoid cbzSmokeLess( inout vec4 c, float k ) {}\nvoid cbzSmokeStain( inout vec4 c, float k ) {}\nvoid cbzSmokeMix( inout vec4 c ) {}\nvoid cbzSmokeIn( inout vec4 c, vec3 v, float em ) {}\n";
-    GLSL = "#ifdef CBZ_SMOKE_ACTIVE\n#ifndef TONE_MAPPING\n" + TM + "\n#endif\n" + GLSL + "#else\n" + STUB + "#endif\n";
+    GLSL = "#ifndef TONE_MAPPING\n" + TM + "\n#endif\n" + GLSL;
     SC.fog_pars_fragment += "\n" + G + "  varying vec3 cbzFogV;\n#endif\n#if defined( USE_FOG ) || defined( CBZ_SMK )\n" + GLSL + "#endif\n";
-    SC.fog_fragment += "\n#if defined( CBZ_SMOKE_ACTIVE ) && ( defined( USE_FOG ) || defined( CBZ_SMK ) )\n  #if defined( LAMBERT ) || defined( PHONG ) || defined( STANDARD ) || defined( TOON )\n  cbzSmokeIn( gl_FragColor, cbzFogV, smoothstep( 0.2, 1.0, max( totalEmissiveRadiance.r, max( totalEmissiveRadiance.g, totalEmissiveRadiance.b ) ) ) );\n  #else\n  cbzSmokeIn( gl_FragColor, cbzFogV, smoothstep( 0.45, 0.95, max( gl_FragColor.r, max( gl_FragColor.g, gl_FragColor.b ) ) ) );\n  #endif\n#endif\n";
+    SC.fog_fragment += "\n#if defined( USE_FOG ) || defined( CBZ_SMK )\n  #if defined( LAMBERT ) || defined( PHONG ) || defined( STANDARD ) || defined( TOON )\n  cbzSmokeIn( gl_FragColor, cbzFogV, smoothstep( 0.2, 1.0, max( totalEmissiveRadiance.r, max( totalEmissiveRadiance.g, totalEmissiveRadiance.b ) ) ) );\n  #else\n  cbzSmokeIn( gl_FragColor, cbzFogV, smoothstep( 0.45, 0.95, max( gl_FragColor.r, max( gl_FragColor.g, gl_FragColor.b ) ) ) );\n  #endif\n#endif\n";
     // (three's own kinds have their place in the lens at hand, fog or none: the sky's dome, a glow, a sign; skip shadow/dashed/matcap)
     for (const k of ["basic", "lambert", "phong", "standard", "physical", "toon", "points", "sprite"]) {
       const s = SL[k]; if (!s || s.fragmentShader.indexOf("CBZ_SMK") >= 0 || s.vertexShader.indexOf("<fog_vertex>") < 0) continue;
@@ -268,20 +267,12 @@ void cbzSmokeIn( inout vec4 c, vec3 v, float em ) {
   }
   const SIZE = new THREE.Vector2(1, 1);
   const CUT = 0.004;
-  function syncSmokeFlag(active) {
-    if (typeof globalThis !== "undefined") {
-      if (active) globalThis.__cbzFragFlags = (globalThis.__cbzFragFlags | 0) | 2;
-      else globalThis.__cbzFragFlags = (globalThis.__cbzFragFlags | 0) & ~2;
-    }
-  }
-  syncSmokeFlag(false);
   function draw(dt) {
     if (!push) return;
     const cam = CBZ.camera; if (!cam) return;
     const ex = cam.position.x, ey = cam.position.y, ez = cam.position.z; pick.length = 0;
     for (const v of LIST) { v._w = v.k > 1e-4 ? worth(v, ex, ey, ez) : 0; if (v._w > CUT) pick.push(v); else v.seen = Math.max(0, v.seen - dt * 2); }
-    if (!pick.length) { syncSmokeFlag(false); if (U[0] !== 0) { U[0] = 0; push.all(U, 4); } return; }
-    syncSmokeFlag(true);
+    if (!pick.length) { if (U[0] !== 0) { U[0] = 0; push.all(U, 4); } return; }
     // too many: the ones that take least of the picture go, by degrees and not at once
     pick.sort((a, b) => b._w - a._w);
     for (let i = 0; i < pick.length; i++) { const v = pick[i], want = i < NV - 1 || pick.length <= NV ? 1 : 0; v.seen += Math.max(-dt * 1.4, Math.min(dt * 1.4 + (v._new ? 0 : 1), want - v.seen)); v._new = true; }

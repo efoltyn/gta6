@@ -4197,7 +4197,7 @@
     const frameT0 = (live.length || dirtyQ.length) ? performance.now() : 0;
     if (live.length) {
       const sub = dt > 0.025 ? 2 : 1, h = dt / sub;
-      const t0 = frameT0, budget = PHONE ? 1.2 : 1.5;
+      const t0 = frameT0, budget = PHONE ? 1.2 : 3.0;
       let i = _liveCursor < live.length ? _liveCursor : live.length - 1;
       const todo = live.length;
       for (let done = 0; done < todo && live.length; done++) {
@@ -4222,10 +4222,10 @@
     // rebuild a few dirty rubble buckets, then drop the live meshes they now draw
     if (dirtyQ.length) {
       evictStatic();
-      const maxRebuild = (performance.now() - frameT0 >= 1.5) ? 1 : 2;
+      const maxRebuild = (performance.now() - frameT0 >= 2.5) ? 1 : 3;
       const n = Math.min(dirtyQ.length, maxRebuild);
       for (let i = 0; i < n; i++) {
-        if (i > 0 && performance.now() - frameT0 >= 1.5) break;
+        if (i > 0 && performance.now() - frameT0 >= 2.5) break;
         rebuildBucket(dirtyQ.shift());
       }
       if (!dirtyQ.length) {

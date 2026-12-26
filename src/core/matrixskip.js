@@ -259,7 +259,9 @@
     const e = p.matrixWorld.elements, m = w.mw;
     if (w.stat && w.mwInit && p.matrixAutoUpdate === false && p.matrixWorldNeedsUpdate === false &&
         e[12] === m[12] && e[13] === m[13] && e[14] === m[14] &&
-        e[0] === m[0] && e[5] === m[5] && e[10] === m[10]) {
+        e[0] === m[0] && e[5] === m[5] && e[10] === m[10] &&
+        e[1] === m[1] && e[2] === m[2] && e[4] === m[4] &&
+        e[6] === m[6] && e[8] === m[8] && e[9] === m[9]) {
       return;
     }
     let moved = false;

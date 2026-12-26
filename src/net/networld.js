@@ -642,7 +642,6 @@
   function bringPeople() {
     if (!waiting.size || !CBZ.makeCharacter) return;
     const cardUp = !!CBZ.cardUp;
-    if (!cardUp && CBZ.frameWorkMs > 24) return;
     const P0 = CBZ.player.pos, t0 = performance.now();
     do {
       let near = null, nd = 1e18;
