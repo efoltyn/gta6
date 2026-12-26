@@ -1018,6 +1018,7 @@
        on its feet and the first parcels are built round it. Not in between: there the
        purse is empty and not yet given back, and a page that is closed then saves. */
     reset: CBZ.steps(function* (game) {
+      CBZ.streetRace?.reset();
       yield* CBZ.stepped(build, null);
       const A = city.arena;
       const campaignMode = !!(CBZ.cityCampaignActive && CBZ.cityCampaignActive());

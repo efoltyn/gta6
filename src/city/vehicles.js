@@ -1326,7 +1326,13 @@
       shut.push(merged);
       yield;
     }
-    visual._cbzDoorRig = { doors: doors, lid: lid, shut: shut, split: false };
+    let frontGlass = 0;
+    for (const d of doors) if (d.children.some(m => m.userData.carGlass)) {
+      const id = d.userData.carDoor.id;
+      if (id === "FL") frontGlass |= 1;
+      if (id === "FR") frontGlass |= 2;
+    }
+    visual._cbzDoorRig = { doors: doors, lid: lid, shut: shut, split: false, frontGlass };
   }
   function doorRigOf(car) {
     if (!car) return null;
@@ -1376,7 +1382,7 @@
   function rigSplit(rig) {
     const vis = rig.shut.length ? rig.shut[0].parent : null;
     if (!vis) return;
-    let any = !!(rig._glassSplit || (rig.lid && rig.lid._cbzOpenT > 0.002));
+    let any = !!(rig._windowDown || rig._glassSplit || (rig.lid && rig.lid._cbzOpenT > 0.002));
     for (let i = 0; !any && i < rig.doors.length; i++) if (rig.doors[i]._cbzOpenT > 0.002) any = true;
     if (any && !rig.split) {
       rig.split = true;
@@ -1401,6 +1407,110 @@
     rigSplit(rig);
     return true;
   };
+  // The front glass lives on the actual hinged leaf. Only a car exchanging
+  // words needs live doors. Damage and the ordinary door hinges keep their
+  // own claims on the split, including if a window breaks while descending.
+  const driverWindows = new Map();
+  function driverSide(c, other) {
+    if (!other?.pos) return "FL";
+    return (other.pos.x - c.pos.x) * Math.cos(c.heading) - (other.pos.z - c.pos.z) * Math.sin(c.heading) < 0 ? "FR" : "FL";
+  }
+  CBZ.cityDriverWindowAvailable = function (c, other) {
+    if (!c?.group || c.dead || c.player || c._clearing || c._deferred || c._shed ||
+        !occWanted(c) || occServiceRole(c) || c.model?.livery === "taxi") return false;
+    const seat = c.occ?.seats[0], rig = doorRigOf(c);
+    if (seat?.slot !== "driver" || seat.gone || seat.ped?.dead || seat.ped?.ko > 0 ||
+        (!seat.ped && c.npcDriver) || !rig?.frontGlass) return false;
+    const side = driverSide(c, other);
+    return !!(rig.frontGlass & (side === "FL" ? 1 : 2)) && !c._parts?.doors?.[side] &&
+      !CBZ.carDoorOpenT(c, side) && !CBZ.carGlass?.isBroken(c, "door_" + side);
+  };
+
+  // Each loft section has an upper edge and a sill at the same longitudinal
+  // station. Follow that section's own rake as the edge travels down, clipping
+  // the short front corners first. Never edit the fleet's shared geometry.
+  function windowTracks(mesh) {
+    const pos = mesh.geometry.attributes.position, tracks = [];
+    let travel = 0;
+    for (let i = 0; i < pos.count; i++) {
+      let low = i;
+      for (let j = 0; j < pos.count; j++) {
+        if (Math.abs(pos.getZ(j) - pos.getZ(i)) < .0001 && pos.getY(j) < pos.getY(low)) low = j;
+      }
+      if (low === i) continue;
+      const h = pos.getY(i) - pos.getY(low);
+      travel = Math.max(travel, h);
+      tracks.push({ i, h, x:pos.getX(i), y:pos.getY(i), slope:(pos.getX(low) - pos.getX(i)) / h });
+    }
+    return { tracks, travel };
+  }
+  function restWindow(w) {
+    driverWindows.delete(w.car);
+    w.mesh.geometry = w.original;
+    w.mesh.visible = !w.mesh.userData._cbzBroken;
+    w.moving.dispose();
+    w.rig._windowDown = false;
+    rigSplit(w.rig);
+    if (w.neck && !w.ped.dead && w.ped.char?.neck === w.neck) w.neck.rotation.y = w.yaw;
+  }
+  CBZ.cityDriverWindow = function (c, down, other) {
+    const old = driverWindows.get(c);
+    if (old) { old.down = !!down; return true; }
+    if (!down || !CBZ.cityDriverWindowAvailable(c, other)) return false;
+    wakeCar(c);
+    const rig = doorRigOf(c), side = driverSide(c, other), leaf = CBZ.carDoorGroup(c, side);
+    const mesh = leaf?.children.find(m => m.userData.carGlass);
+    if (!mesh?.visible || leaf._off || !rig.shut[0]?.parent) return false;
+    const { tracks, travel } = windowTracks(mesh);
+    if (travel < .08) return false;
+    const ped = CBZ.carOccupantsReal(c, "driver")[0];
+    if (!ped?.group || ped.inCar !== c || ped.group.parent !== seatFrame(c)) return false;
+    const original = mesh.geometry, moving = original.clone();
+    moving.attributes.position.setUsage(THREE.DynamicDrawUsage);
+    moving.computeBoundingSphere();
+    const neck = ped.char?.neck;
+    driverWindows.set(c, { car:c, world:CBZ.city?.arena, rig, leaf, mesh, original, moving, tracks, travel, ped, neck,
+      yaw:neck?.rotation.y || 0, side:side === "FL" ? 1 : -1, t:0, age:0, down:true });
+    rig._windowDown = true;
+    rigSplit(rig);
+    return true;
+  };
+  CBZ.onUpdate(38.43, function (dt) {
+    if (!driverWindows.size) return;
+    for (const w of driverWindows.values()) {
+      const c = w.car, p = w.ped;
+      if (c.dead || c.player || c._clearing || c._sleep || !c.group?.parent || doorRigOf(c) !== w.rig ||
+          w.leaf._off || w.mesh.userData._cbzBroken || p.dead || p.inCar !== c || p._occSeat?.gone ||
+          CBZ.city?.arena !== w.world || g.mode !== (c._world || "city")) { restWindow(w); continue; }
+      w.age += dt;
+      if (p.ko > 0 || w.leaf._cbzOpenT > .002) w.down = false;
+      const t = Math.max(0, Math.min(1, w.t + dt * (w.down ? 1 / .85 : -1 / .95)));
+      if (!t && !w.down) { restWindow(w); continue; }
+      if (t !== w.t) {
+        w.t = t;
+        // Hide the entire lowered pane, leaving its full template for repairs.
+        w.mesh.visible = t < 1;
+        w.mesh.geometry = t < 1 ? w.moving : w.original;
+        if (t < 1) {
+          const pos = w.moving.attributes.position, drop = w.travel * t * t * (3 - 2 * t);
+          for (const r of w.tracks) {
+            const dy = Math.min(drop, r.h);
+            pos.setXY(r.i, r.x + r.slope * dy, r.y - dy);
+          }
+          pos.needsUpdate = true;
+        }
+      }
+      // Glance across while stopped, acknowledge the offer with a short nod,
+      // then watch the road. Never move the seat or the hands on the wheel.
+      if (w.neck && p.char?.neck === w.neck && !(p.ko > 0)) {
+        const k = w.down ? Math.min(1, w.age * 3, Math.max(0, (2.65 - w.age) * 2)) : 0;
+        const gaze = w.side * k * Math.max(.24, 1.16 - Math.abs(c.v || 0) * .09);
+        const r = w.neck.rotation;
+        r.y += (w.yaw + gaze - r.y) * (1 - Math.exp(-9 * dt));
+        if (k && w.age > .83 && w.age < 1.32) r.x = .18 * Math.sin(Math.PI * (w.age - .83) / .49);
+      }
+    }
+  });
   /* THE BOOT LID / TAILGATE (playercars.js loftLid, city/cartrunk.js). The
      spec is the lid group's userData.carLid (kind, hinge, the cut, the trunk
      box under it); null = a body with no lid (a coupe's engine cover, a bike,
@@ -2811,7 +2921,6 @@
       // claimCity already attached it; finish the seat bookkeeping by hand.
       seat.ped = ped; ped.inCar = c; ped.controlled = true;
       ped._occCar = c; ped._occSeat = seat;
-      if (seat.blob) seat.blob.visible = false;
       c.occ.rigs++;
       if (seat.slot === "driver" && !c.npcDriver) { c.npcDriver = ped; c._occOwnsDriver = true; }
       occStat.claimed++;
@@ -2821,11 +2930,11 @@
       spawned = true;
       seat.ped = ped; ped.inCar = c; ped.controlled = true;
       ped._occCar = c; ped._occSeat = seat; seat.spawned = true;
-      if (seat.blob) seat.blob.visible = false;
       c.occ.rigs++;
       if (seat.slot === "driver" && !c.npcDriver) { c.npcDriver = ped; c._occOwnsDriver = true; }
       occStat.spawned++;
     } else return false;
+    if (seat.blob) seat.blob.visible = seat.slot === "driver" && !!ped._spawnHidden;
     if (look && CBZ.paintPerson && CBZ.crowdGPU && CBZ.crowdGPU.look) { try { CBZ.paintPerson(ped, CBZ.crowdGPU.look(look)); } catch (e) {} }
     if (occArmed(c, seat) && !ped.armed) {
       ped.armed = true;
@@ -2869,7 +2978,7 @@
   // occRigForce() (where the sculpted occGeo matches the real rig through glass)
   // so distant cars in front of the camera never permanently deadlock the budget.
   function occDemote(c, force) {
-    if (!c.occ || !c._occRigged) return false;
+    if (!c.occ || !c._occRigged || c._streetCourse || c._streetHandover) return false;
     if (!force) {
       const cm = CBZ.camera && CBZ.camera.position;
       const d2 = cm ? ((c.pos.x - cm.x) * (c.pos.x - cm.x) + (c.pos.z - cm.z) * (c.pos.z - cm.z)) : 1e9;
@@ -2932,7 +3041,16 @@
       if (!st.blob) continue;
       // a promoted seat shows its rig, not its blob; a seat somebody LEFT is
       // empty for good — the fact changed, so the glass must change with it.
-      const want = on && !st.ped && !st.gone;
+      // A promoted driver already had a visible body. Keep the seated model
+      // until his outfit finishes in the background, then swap in place. The
+      // street spawn gate otherwise waits for us to look away from his face.
+      const p = st.slot === "driver" && st.ped;
+      if (on && p && !p.dead && p._spawnHidden && p.inCar === c && !st.gone &&
+          p._npcAttached && !p._tailorJ && p.group?.parent === seatFrame(c)) {
+        p._spawnHidden = false; p._hidT = 0; p.group.visible = true;
+        CBZ.npcLife?.syncAttached?.(p, .25);
+      }
+      const want = on && !st.gone && (!st.ped || !!(p && !p.dead && p._spawnHidden));
       if (st.blob.visible !== want) st.blob.visible = want;
     }
     if (!on) return;
@@ -3708,7 +3826,7 @@
      from the look's own leaves and a respray is remembered (`_paint`,
      playercars.js recolorBody) and painted on when they are made. */
   function lazyDoorRig(rig, shut) {
-    const R = { shut: shut, split: false, _lazy: true, _made: false, _paint: null, _d: null, _l: null,
+    const R = { shut: shut, split: false, frontGlass: rig.frontGlass, _lazy: true, _made: false, _paint: null, _d: null, _l: null,
       _specs: rig.doors.map(function (d) { return d.userData.carDoor; }), _lidSpec: rig.lid ? rig.lid.userData.carLid : null };
     function make() {
       if (R._made) return;
@@ -5091,7 +5209,12 @@
     if (!CBZ.city || !CBZ.city.arena) return null;
     const econ = CBZ.cityEcon;
     const model = modelName && econ ? econ.carByName(modelName) : (econ ? econ.pickCar(true) : null);
-    const c = makeCar(x, z, 0, true, model, 0.2, null);      // (yours: the colour you bought)
+    // A returned title or garage car is parked, with no ambient driver.
+    const wasParked = bornParked;
+    let c;
+    bornParked = true;
+    try { c = makeCar(x, z, 0, true, model, 0.2, null); }
+    finally { bornParked = wasParked; }
     c.stolen = false; c.ai = false; c.owned = true; c.baseV = 0; c.v = 0;
     return c;
   };
@@ -5842,13 +5965,16 @@
         _gMeshes.length = 0;
       }
     }
-    const CG = CBZ.carGlass;
+    const CG = CBZ.carGlass, lowered = driverWindows.get(c);
+    // With no near triangle the cabin bounds normally stand in for a pane.
+    // A lowered window leaves a real gap, including during a partial stroke.
+    const opening = lowered?.t > 0 ? lowered.mesh.userData.carPaneId : "";
     return {
       tIn, tOut, through: a1 !== 1,
       paneIn, paneOut,
       nIn, nOut,
-      brokenIn: !!(CG && CG.isBroken && CG.isBroken(c, paneIn)),
-      brokenOut: !!(CG && CG.isBroken && paneOut && CG.isBroken(c, paneOut)),
+      brokenIn: (opening === paneIn && (!nIn || lowered.t === 1)) || !!(CG && CG.isBroken && CG.isBroken(c, paneIn)),
+      brokenOut: (opening === paneOut && (!nOut || lowered.t === 1)) || !!(CG && CG.isBroken && paneOut && CG.isBroken(c, paneOut)),
     };
   };
   // Short-range melee ray against nearby cars' glass (punching / batting a car window)
@@ -7087,7 +7213,7 @@
 
   // ---- enter / exit ----
   CBZ.cityEnterVehicle = function (car, opts) {
-    if (car?._navalMission || car?._landingBusy) return false;
+    if (car?._navalMission || car?._landingBusy || car?._streetHandover) return false;
     if (!opts?.instant && car && CBZ.isMarineHull?.(car) &&
         (CBZ.player?._swim || CBZ.boatHelmFree && !CBZ.boatHelmFree(car))) return false;
     wakeCar(car);
@@ -8185,6 +8311,9 @@
     // fuel.js prices the burn against `_lastThrottle`, the key actually held.
     car._lastThrottle = throttle;
     if (CBZ.fuelStarved && CBZ.fuelStarved(car)) throttle = 0;
+    // A pink-slip loser pulls up under the normal tyre and brake model.
+    // Reverse takes the opposite pedal. Steering stays live until stopped.
+    if (car._streetHandover) throttle = Math.abs(car.v) > .5 ? -Math.sign(car.v) : 0;
     const handbrake = !!k[" "];   // SPACE = handbrake: locks the rear axle
     // The tilt/steer seam is a SECOND input surface, so the dead-keyboard rule
     // has to hold here too — an iPad left flat on the passenger's knee must not
@@ -10522,7 +10651,10 @@
       // left turn over the oncoming lane, and every right one over the car parked at the corner)
       const calm = rd.heed && car.ai && !car.reckless && rd.route.kind === "road";
       if (calm && !rd.route.calm) { rd.route.calm = true; rd.route.capC = P.caps(rd.topV, 3.4, 3.6, 1); }
-      const lookDist = calm ? Math.max(3.6, Math.min(12, 3 + Math.abs(car.v || 0) * 0.45)) : Math.max(5.0, Math.min(rd.capTop ? 46 : 16.0, 5.0 + Math.abs(car.v || 0) * 0.65));
+      // Pull out before reaching the bumper, then look farther down the lane at speed.
+      const sprint = rd.mode === "street" && car._streetCourse;
+      const lookDist = sprint ? Math.max(3.3, (sprint.green ? 0.34 : 0.52) * Math.abs(car.v || 0)) :
+        calm ? Math.max(3.6, Math.min(12, 3 + Math.abs(car.v || 0) * 0.45)) : Math.max(5.0, Math.min(rd.capTop ? 46 : 16.0, 5.0 + Math.abs(car.v || 0) * 0.65));
       const q = RG.pathAt(P, Math.min(P.len, rd.s + lookDist));
       // Apply smooth lane-pass offset (driver's LEFT = (+cos h, -sin h))
       const pLat = rd.passLat || 0; rd._lineX = q.x; rd._lineZ = q.z;
@@ -10548,6 +10680,8 @@
       }
     }
 
+    if (rd.mode === "street" && car._streetCourse) wantV = Math.min(wantV, CBZ.streetCourse.speed(car._streetCourse, dt));
+    if (car._streetHandover) wantV = 0;
     if (rd.slowForFire && !holdingStandoff) wantV = Math.min(wantV, onRoad ? 9.5 : 6.5);
 
     // ---- Traffic car awareness & clean lane-passing around stopped cars ----
@@ -10596,7 +10730,9 @@
        its way past them, it swerves before it brakes, and it stops when there is none.
        Not for the one it is after, and not when it was told to ram. */
     let past = null;
-    if (!holdingStandoff && wantV > 0.4 && CBZ.road) {
+    // Keep the open line while braking past a stopped car. Cutting back
+    // as soon as its bumper trips carAhead would sideswipe it.
+    if (!holdingStandoff && (wantV > 0.4 || (rd.mode === "street" && rd.passLat)) && CBZ.road) {
       const hot = !!car.reckless || rd.mode === "pursuit"; past = CBZ.road.aside(car, rd._lineX != null ? rd._lineX : aimX, rd._lineZ != null ? rd._lineZ : aimZ, dt, hot, !!rd.capTop);
       const W = CBZ.road.way(car); if (W && W.cap < wantV) { wantV = W.cap; waitingTraffic = true; }
       if (car._thread && car._thread.slow < wantV) wantV = car._thread.slow;
@@ -12233,7 +12369,7 @@
         const hd = RS.hold(c); if (hd != null) { if (useIdm) idmA = Math.min(idmA, idmAccel(c.v, Math.max(0.5, c.baseV), Math.max(0.3, hd + IDM.s0), c.v, c)); if (hd < 0.8) target = 0; }
         const Y = RS.yield(c); if (Y) { const l0 = r.vertical ? c.pos.x - r.x : c.pos.z - r.z; target = Math.min(target, Y.stop ? (Math.abs(Y.lat - l0) > 0.35 ? 2.6 : 0) : Y.go || 6); }
       }
-      if ((c._knock && !c._goes) || c._standing) target = 0;             // (he has just touched somebody, or is out of his car)
+      if ((c._knock && !c._goes) || c._standing || c._streetHandover) target = 0;             // (he has just touched somebody, or is out of his car)
 
       // HE IS GOING TO TURN THERE: off the gas in time, and into it at what the road holds
       if (!panicking && c.v > 5) {

@@ -657,16 +657,192 @@
   function carsOf(lot) { const k = lotKey(lot); return garage().filter(function (r) { return r && typeof r === "object" && r.lot === k && !marineRecord(r); }); }
   function recOfCar(car) { for (const [r, c] of live) if (c === car) return r; return null; }
   function carGone(car) { return !car || car.dead || !CBZ.cityCars || CBZ.cityCars.indexOf(car) < 0; }
+  /* The wager is between the two people at the wheels. Equal cash goes out of
+     BOTH pockets on acceptance. A pink slip always refers to a specific body,
+     never "a car of this model" (the garage can hold several). */
+  let bet = null, handover = null, serial = 0;
+  function streetValue(c) {
+    if (!c?.model || !c.pos || c.dead || c._scrapped || c._exploded || c._husk || c._wrecked || c._onFire ||
+        c._flooded || c._heldBy || c._onLift || c._custodyUnit || c.police || c._emg || c._emergency || c._patrolCar || c._cruiser || c._military || c._raceCar || c._driveby ||
+        c._naval || c._yoursErrand || c._netNid || c._netOwned || c.airClass || c._streetHandover || c._carBomb ||
+        c.engineHp != null && c.engineHp <= 0 || !Number.isFinite(c.pos.x + c.pos.z) ||
+        !CBZ.cityCars?.includes(c)) return 0;
+    const model = CBZ.cityEcon?.CARS?.find(m => m.name === c.model.name);
+    if (!model || model.livery || model.body === "boat" || c.model.body !== model.body) return 0;
+    const condition = CBZ.cityVehicleCondition?.(c)?.pct ?? 1;
+    return condition > .35 ? Math.round(model.value * condition) : 0;
+  }
+  function streetQuote(a, b, driver) {
+    const none = {cash:0, pink:false};
+    if (!inCity() || CBZ.net?.guest?.() || bet || handover || !a || !b || a === b || !CBZ.player?.driving || CBZ.player._vehicle !== a ||
+        !a.player || CBZ.cityPaxAboard?.(a) || !b.ai || b.player || b.owned || b.stolen || b._drvOut ||
+        b._showroomRec || b._propParked || b._lockupRec || b.occ?.jacked || b.npcWanted > 0 ||
+        !driver || driver !== b.npcDriver || driver.dead || driver.child || driver.hostage || driver.restraint ||
+        driver.ko > 0 || driver.kind === "cop" || driver._gone || driver._occCar && driver._occCar !== b) return none;
+    const av = streetValue(a), bv = streetValue(b), low = Math.min(av,bv);
+    if (!(low > 0)) return none;
+    // No bank overdraft, no made-up sponsor money. Leave the driver some
+    // pocket cash. Round down so the offered number is always payable.
+    const limit = Math.min(g.cash, driver.cash * .7, Math.max(25, low * .025), 5000);
+    const step = limit >= 1000 ? 100 : limit >= 100 ? 25 : 5;
+    const cash = Number.isFinite(limit) && limit >= 5 ? Math.floor(limit / step) * step : 0;
+    const pink = !!(a.owned && !a.stolen && !a.hot && !a._lockupRec?.hot &&
+      (!a._showroomRec || a._showroomBought) &&
+      !b.hot && !b._streetOwner && Math.max(av,bv) <= low * 3);
+    return {cash, pink};
+  }
+  function streetOpen(a, b, driver, kind, quotedAmount) {
+    const q = streetQuote(a,b,driver);
+    if (kind === "pink" ? !q.pink : kind !== "cash" || !q.cash || quotedAmount !== q.cash) return null;
+    const cash = kind === "cash" ? q.cash : 0;
+    const ticket = Object.freeze({kind, cash, playerCar:a, rivalCar:b, driver});
+    const world = CBZ.cityWorldEnsure();
+    bet = {ticket, world, aModel:a.model, bModel:b.model};
+    if (cash) {
+      driver.cash -= cash;
+      if (!CBZ.city.spend(cash)) { driver.cash += cash; bet = null; return null; }
+    }
+    return ticket;
+  }
+  function forgetTitle(rec) {
+    const gar = garage(), i = gar.indexOf(rec);
+    if (i >= 0) gar.splice(i,1);
+    const body = live.get(rec);
+    if (body && rec.streetId) body._streetTitle = null;
+    live.delete(rec);
+  }
+  function streetSnapshot(r,c) {
+    if (!c?.pos || !Number.isFinite(c.pos.x + c.pos.z)) return;
+    r.street = {x:c.pos.x, y:c.pos.y || 0, z:c.pos.z, heading:c.heading || 0};
+    r.color = c.color;
+    if (c.mods) { try { r.mods = JSON.parse(JSON.stringify(c.mods)); } catch (e) {} }
+    else delete r.mods;
+    if (CBZ.carWreck && !c._shed) CBZ.carWreck.keep(c,r);
+  }
+  // A repeated network adoption may replace the records while leaving
+  // their physical cars in the arena. Reconnect by title, never by model.
+  function rebindStreetTitles(records) {
+    for (const r of live.keys()) if (r.street) live.delete(r);
+    for (const r of records || []) if (r?.streetId && r.street) {
+      const c = CBZ.cityCars?.find(c => c._streetTitle === r.streetId);
+      if (c) live.set(r,c);
+    }
+  }
+  function recordStreetTitles() {
+    for (const [r,c] of live) if (r.street) {
+      // A sale, a total loss or a move into a lockup retires the curb title.
+      if (c.dead || c._scrapped || !c.owned || c._lockupRec) forgetTitle(r);
+      else if (carGone(c)) { if (c.nid) forgetTitle(r); else live.delete(r); }
+      else streetSnapshot(r,c);
+    }
+  }
+  function restoreStreetTitles(P) {
+    for (const r of garage()) {
+      const s = r?.street;
+      if (!s || live.has(r) || !CBZ.citySpawnOwnedCar || !Number.isFinite(s.x + s.z) ||
+          Math.hypot(P.pos.x-s.x, P.pos.z-s.z) > 145) continue;
+      const model = CBZ.cityEcon?.CARS?.find(m=>m.name === r.name);
+      if (!model || CBZ.cityCars.some(c => !c.dead && c.pos &&
+          (model.single && c.model?.name === r.name || Math.hypot(c.pos.x-s.x,c.pos.z-s.z)<3))) continue;
+      const c = CBZ.citySpawnOwnedCar(s.x, s.z, r.name);
+      if (!c) continue;
+      c.pos.y = s.y || 0; c.heading = s.heading || 0;
+      c.group.rotation.y = c.heading;
+      if (r.color != null) CBZ.cityRecolorCar?.(c,r.color);
+      CBZ.cityRestoreCarMods?.(c,r);
+      if (r.wreck) CBZ.carWreck?.put(c,r.wreck);
+      c._streetTitle = r.streetId;
+      live.set(r,c);
+    }
+  }
+  function finishHandover() {
+    if (!handover) return;
+    const {car:c, won} = handover, P = CBZ.player;
+    const gone = carGone(c);
+    // The two driving models brake in their regular physics step. No forced
+    // exit while airborne, sliding or at speed, even if the player holds gas.
+    if (!gone && (c.player || c.ai) && (c._offGround || Math.abs(c.v) > .6 || Math.hypot(c.vx||0,c.vz||0) > .8)) return;
+    handover = null;
+    c._streetHandover = false;
+    if (gone) { commit(); return; }
+    if (won) {
+      for (const p of CBZ.carOccupantsReal(c)) CBZ.carOccupantStepOut(c,p,{state:"walk", stumble:false, leaveOpen:false});
+      if (c.npcDriver) CBZ.cityNpcLeaveCar(c);
+      c.ai = false; c.road = null; c._routeDrive = null; c.turning = false; c.reckless = false;
+      c.v = c.vx = c.vz = 0; c._playerLeft = true;
+      const map = CBZ.fullMap;
+      if (map?.setWaypoint && !map.waypoint?.("city") && !map.picking?.() && !map.launcherContext?.())
+        map.setWaypoint(c.pos.x, c.pos.z, c.model.name, {exact:true});
+    } else if (P?._vehicle === c && c.player) CBZ.cityExitVehicle();
+    commit();
+  }
+  function streetSettle(ticket,result) {
+    if (!bet || bet.ticket !== ticket || !["win","loss","void"].includes(result)) return null;
+    const held = bet;
+    bet = null; // consume before any wallet, animation, save or UI callbacks
+    if (held.world !== g.cityWorld) return null;
+    const {playerCar:a,rivalCar:b,driver,kind,cash} = ticket;
+    const invalid = CBZ.net?.guest?.() || a._netOwned || a._netNid || b._netOwned || b._netNid || b.model !== held.bModel || a.model !== held.aModel || b.owned || b.stolen ||
+      b.player || carGone(b) || driver.dead || driver._gone || b.npcDriver !== driver;
+    if (invalid || (result === "win" && (carGone(a) || !a.player || CBZ.player._vehicle !== a ||
+        kind === "pink" && (a.stolen || !a.owned || b._onFire || b._husk || b._scrapped)))) result = "void";
+    let car = null;
+    if (cash) {
+      if (result !== "win" && !driver._gone) driver.cash += result === "loss" ? 2 * cash : cash;
+      if (result !== "loss") CBZ.city.addCash(result === "win" ? 2 * cash : cash);
+    } else if (result !== "void") {
+      const won = result === "win";
+      car = won ? b : a;
+      if (won) {
+        car.owned = true; car.stolen = false;
+        car._streetTitle = Date.now().toString(36) + "." + (++serial).toString(36);
+        const r = {name:car.model.name, streetId:car._streetTitle};
+        car._wreckSig = null;
+        streetSnapshot(r,car);
+        garage().push(r); live.set(r,car);
+      } else {
+        const r = recOfCar(car);
+        if (r) forgetTitle(r);
+        car.owned = false; car.stolen = false; car._persist = false;
+        car._streetOwner = driver.name || true;
+        if (car._lockupRec) CBZ.cityStorage?.release?.(car._lockupRec);
+      }
+      handover = {car,won}; car._streetHandover = true;
+      finishHandover();
+    }
+    if (!car || handover) commit();
+    return {result, kind, cash:result === "win" ? cash : result === "loss" && cash ? -cash : 0, car};
+  }
+  // A reload cannot restart the live race. The saved cash is the spendable
+  // balance, with just this character's stake alongside it until settlement.
+  function resumeStakes(w) {
+    if (bet) {
+      const {driver, rivalCar, cash} = bet.ticket;
+      if (cash && !driver._gone && rivalCar.npcDriver === driver) driver.cash += cash;
+      bet = null;
+    }
+    if (handover) { handover.car._streetHandover = false; handover = null; }
+    if (Number.isSafeInteger(w.streetEscrow) && w.streetEscrow > 0 && w.streetEscrow <= 5000)
+      w.cash = (w.cash || 0) + w.streetEscrow;
+    delete w.streetEscrow;
+    rebindStreetTitles(w.cityGarage);
+  }
+  CBZ.streetStakes = {
+    quote:streetQuote, open:streetOpen, settle:streetSettle, resume:resumeStakes,
+    escrow:w => bet?.world === w ? bet.ticket.cash : 0,
+  };
+
   function driveTick() {
     const P = CBZ.player; if (!P || !P.pos || !CBZ.cityCars) return;
     const gar = garage();
+    restoreStreetTitles(P);
     // an old save's garage held bare cars with no house: they are at home
     if (g.cityHome && g.cityHome.lot && carCap(g.cityHome.lot)) {
       const hk = lotKey(g.cityHome.lot);
       for (let i = 0; i < gar.length; i++) {
         let r = gar[i];
         if (typeof r === "string") r = gar[i] = { name: r };
-        if (r && !r.lot && !r.key && !marineRecord(r) && carsOf(g.cityHome.lot).length < carCap(g.cityHome.lot)) r.lot = hk;
+        if (r && !r.street && !r.lot && !r.key && !marineRecord(r) && carsOf(g.cityHome.lot).length < carCap(g.cityHome.lot)) r.lot = hk;
       }
     }
     for (const h of ownedHomes()) {
@@ -688,10 +864,12 @@
       // a car you own, left standing on the drive, stays
       if (carsOf(lot).length < cap) {
         for (const c of CBZ.cityCars) {
-          if (!c || c.dead || !(c.owned || c.stolen) || c.ai || !c.pos || c === P._vehicle || c.airClass || recOfCar(c)) continue;
+          if (!c || c.dead || !(c.owned || c.stolen) || c.ai || !c.pos || c === P._vehicle || c.airClass || c._streetHandover) continue;
+          const title = recOfCar(c); if (title && !title.street) continue;
           if (Math.abs(c.v || 0) > 0.4) continue;
           if (Math.hypot(c.pos.x - st.x, c.pos.z - st.z) > 7.5) continue;
           if (c._boatKey || c._berthId || CBZ.isMarineHull?.(c)) continue;
+          if (title) forgetTitle(title);
           const rec = { name: c.model ? c.model.name : "Sedan", lot: lotKey(lot) };
           if (c.color != null) rec.color = c.color;
           if (c.mods) { try { rec.mods = JSON.parse(JSON.stringify(c.mods)); } catch (e) {} }
@@ -992,6 +1170,7 @@
   CBZ.onUpdate(40.8, function (dt) {
     if (!inCity()) { if (vis) dropVis(); return; }
     T += dt || 0;
+    if (handover) finishHandover();
     wire();
     lockT -= dt || 0;
     if (lockT <= 0) { lockT = 0.7; lockTick(); }
@@ -1021,6 +1200,7 @@
         names). The descriptor it stores now carries the safes and racks too.
      ============================================================ */
   CBZ.cityHomeSerialize = function () {
+    recordStreetTitles();
     const out = {};
     if (g.cityHome && g.cityHome.lot) {
       const lot = g.cityHome.lot, door = lot.building && lot.building.door;
@@ -1075,6 +1255,9 @@
   let pendingHome = null;
   CBZ.cityHomeRetry = function () { if (pendingHome) { const d = pendingHome; pendingHome = null; CBZ.cityHomeRestore(Object.assign({}, d, { stash: null })); } };
   CBZ.cityRealEstateReset = function () {
+    if (bet) streetSettle(bet.ticket,"void");
+    if (handover) handover.car._streetHandover = false;
+    handover = null;
     g.cityHome = null; g.cityGarage = []; g.citySpawnPoint = null;
     g.cityOwnsPenthouse = false; g.cityOwnsHeli = false; g.cityOwnsHangar = false;
     g.cityHomeStash = {}; g.cityHomeLock = {}; g.cityNeighbours = {}; if (CBZ.cityNeighbours) CBZ.cityNeighbours.reset(); g.cityViewing = null;
@@ -1090,6 +1273,7 @@
     const w = CBZ.cityWorldEnsure ? CBZ.cityWorldEnsure() : null;
     if (w) {
       g.cityGarage = Array.isArray(w.cityGarage) ? w.cityGarage.slice() : [];
+      rebindStreetTitles(g.cityGarage);
       g.cityOwnsPenthouse = !!w.cityOwnsPenthouse;
       g.cityOwnsHeli = !!w.cityOwnsHeli;
       g.cityOwnsHangar = !!w.cityOwnsHangar;

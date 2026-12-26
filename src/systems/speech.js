@@ -67,6 +67,9 @@
   // ---- where a speaker is -------------------------------------------------
   function spot(s) {
     if (!s) return null;
+    // Seated actors have a position relative to the cockpit. Use the
+    // vehicle's world position for earshot and the line above the window.
+    if (s._occCar?.pos && s.inCar === s._occCar) return s._occCar.pos;
     if (typeof s.x === "number" && typeof s.z === "number" && !s.group) return s;
     if (s.group && s.group.position) return s.group.position;
     if (s.pos && typeof s.pos.x === "number") return s.pos;
@@ -401,6 +404,11 @@
     /* THE ANSWERS HAVE THEIR PLACE, THE WORDS STAND ABOVE IT. A line whose head
        is behind the answer buttons, or that rides the edge beside them, was
        read through "Stop them" (page run 2026-12-22, a phone). */
+    // On portrait screens the pedals, steering and seated replies occupy
+    // the lower half. Keep a driver's question above those controls.
+    if (CBZ.touchMode && CBZ.player?.driving && s.spk._occCar && !s.phone) {
+      y = Math.min(y, h * (h > w ? .41 : .50));
+    }
     const A = answers();
     if (A) {
       const bw = (s.el.offsetWidth || 0) * scale, bh = (s.el.offsetHeight || 0) * scale;

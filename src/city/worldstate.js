@@ -320,6 +320,8 @@
   }
   function walletOut(w) {
     w.cash = g.cash || 0;
+    const stake = CBZ.streetStakes?.escrow(w);
+    if (stake) w.streetEscrow = stake; else delete w.streetEscrow;
     w.bank = g.cityBank || 0;
     w.debt = g.cityDebt || w.debt || 0;
     w.respect = g.respect || 0;
@@ -345,6 +347,7 @@
   function walletIn(w) {
     restoreParts(w);
     const restoreWeapon = w.weapon || null;
+    CBZ.streetStakes?.resume(w);
     g.cash = w.cash || 0;
     g.cityBank = w.bank || 0;
     g.cityDebt = w.debt || 0;

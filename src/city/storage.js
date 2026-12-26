@@ -1207,6 +1207,8 @@
     // you park inside your owned garage or hangar stays permanently!
     if (!c || c.dead || c.ai || c.player || c === P._vehicle || !c.pos) return false;
     if (c.airClass || c._raceCar || recOfCar(c)) return false;
+    // Losing on foot inside a garage cannot undo the title transfer.
+    if (c._streetHandover || c._streetOwner && !c.owned && !c.stolen) return false;
     if (CBZ.isMarineHull) { try { if (CBZ.isMarineHull(c)) return false; } catch (e) {} }
     return Math.abs(c.v || 0) < 0.5;
   }

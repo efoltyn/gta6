@@ -74,6 +74,8 @@
         "#cDelta{position:absolute;right:0;top:-18px;font-size:16px;font-weight:700;opacity:0;pointer-events:none;white-space:nowrap}" +
         "@keyframes cDeltaUp{0%{opacity:0;transform:translateY(6px)}18%{opacity:1}100%{opacity:0;transform:translateY(-14px)}}" +
         "#cObj{position:absolute;top:var(--hud-pad-t);left:50%;transform:translateX(-50%);max-width:56%;text-align:center;color:var(--hud-ink);font-size:15px;font-weight:600;text-shadow:0 1px 4px rgba(0,0,0,.85)}" +
+        "#cityHud #cHud #cObj.sprint{display:block!important;opacity:1;transition:none;max-width:min(50vw,310px);padding:5px 11px;border-radius:7px;background:#10161ee0;font:600 clamp(12px,3.6vw,17px)/1.2 Fredoka,system-ui,sans-serif;font-variant-numeric:tabular-nums}" +
+        "#cityHud #cHud #cObj.sprint.start{font-size:clamp(26px,6vw,42px);background:none;text-shadow:0 2px 5px #111;top:calc(var(--hud-pad-t) + 14%)}" +
         // bottom-centre: the live ammo count, riding just above the one bar
         // (systems/inventory.js #hotbar, css/inventory.css: bottom 16 + cells)
         "#cRadar{position:absolute;left:var(--hud-pad-l);bottom:var(--hud-pad-b);width:132px;height:132px;border-radius:50%;opacity:.9;box-shadow:0 4px 14px rgba(0,0,0,.45)}" +
@@ -545,6 +547,18 @@
       blip(a.pos.x, a.pos.z, (x, y, rim) => { dot(x, y, "#ff3b35", rim ? 3.0 : 2.7); }, true);
     }
 
+    // A checkered finish and the other car. Leave the driver's own GPS alone.
+    const sprint = CBZ.streetRace?.course();
+    if (sprint) {
+      blip(sprint.rival.pos.x, sprint.rival.pos.z, (x,y) => dot(x,y,"#ffbd55",4), true);
+      blip(sprint.finish.x, sprint.finish.z, (x,y) => {
+        const l = Math.round(x)-6, t = Math.round(y)-5;
+        ctx.fillStyle = "#14181f"; ctx.fillRect(l-1,t-1,14,11);
+        ctx.fillStyle = "#fff";
+        for (let i=0; i<4; i++) for (let j=i%2; j<3; j+=2) ctx.fillRect(l+i*3,t+j*3,3,3);
+      }, true);
+    }
+
     // ---- objective + waypoint ----
     const wp = CBZ.fullMap && CBZ.fullMap.waypoint && CBZ.fullMap.waypoint();
     // waypoint reads as the loudest mark on the map: pulsing accent ring + dot
@@ -697,6 +711,21 @@
   let objSig = null;
   function pollObjective() {
     if (!objEl) return;
+    const sprint = CBZ.streetRace?.readout();
+    if (sprint) {
+      if (objSig !== sprint) {
+        objSig = sprint;
+        objEl.textContent = sprint;
+        objEl.style.color = sprint === "GO" ? "#8cff96" : "white";
+        objEl.classList.add("sprint");
+        objEl.classList.toggle("start", sprint.length <= 2);
+      }
+      return;
+    }
+    if (objEl.classList.contains("sprint")) {
+      objEl.classList.remove("sprint","start","on","rest");
+      objSig = null;
+    }
     // a live race owns the top-centre slot (racehud.js's chip)
     const race = document.getElementById("raceHud");
     if (race && race.style.display === "block") { objEl.classList.remove("on"); return; }

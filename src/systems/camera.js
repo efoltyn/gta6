@@ -478,6 +478,7 @@
   const CHASE_FOV_GAIN = 8;       // degrees wider at full speed (66 -> 74): peripheral streak without fisheye
   const CHASE_BUZZ = 0.035;       // m of smooth high-speed mount buzz at full speed
   let chaseBuzzT = 0;
+  let sideLook = 0, sideX = 0, sideZ = 0;
   CBZ.camFreeLook = function (on) { flHold = !!on; if (on) flT = 0.8; };
   // A DELIBERATE GLANCE with no hold to release. camFreeLook LATCHES (flHold
   // stays true until somebody passes false), which is correct for a finger that
@@ -1591,6 +1592,23 @@
       // wall, glass pane, and slab so the lens never leaves the building.
       let backEff = back, upEff = up, aheadEff = ahead;
       let lookUp = hull ? Math.max(0.6, (hull.deckY || 0) * 0.8) : 0.6;
+      // At a stop let both windows fit the frame while the other driver
+      // talks. Keep the chase yaw, free look, and the usual wall sweep.
+      // The countdown gives the eye time to settle back behind the wheel.
+      const conversation = roadCar && CBZ.streetRace?.speaker();
+      const glance = conversation && !flHold && flT <= 0 && !lookBackHeld && !lookBackK
+        ? Math.max(0, 1 - Math.abs(player._vehicle?.v || 0) / 6) : 0;
+      if (!roadCar) sideLook = sideX = sideZ = 0;
+      if (glance || sideLook) {
+        const a = 1 - Math.exp(-5*fdt);
+        sideLook += (glance - sideLook)*a;
+        const dx = conversation ? conversation.pos.x-px : 0, dz = conversation ? conversation.pos.z-pz : 0;
+        sideX += (.55*glance*dx - sideX)*a;
+        sideZ += (.55*glance*dz - sideZ)*a;
+        if (!glance && sideLook < .002) sideLook = sideX = sideZ = 0;
+        upEff *= 1 - .53*sideLook;
+        aheadEff *= 1 - .76*sideLook;
+      }
       // AIRCRAFT VERTICAL FREE-LOOK & PITCH FOLLOW: while flying, let vertical
       // mouse look (cam.pitch during free-look) orbit up/down so you can scan
       // the sky for chasing jets above/below, and gently recenter pitch behind
@@ -1764,9 +1782,9 @@
           _carCamAudit.clipped = true;
         }
       }
-      const wantLookX = armorRec ? armorLookX : (px + cfx * aheadEff);
+      const wantLookX = armorRec ? armorLookX : (px + cfx * aheadEff + sideX);
       const wantLookY = armorRec ? armorLookY : (py + lookUp + airLookVert);
-      const wantLookZ = armorRec ? armorLookZ : (pz + cfz * aheadEff);
+      const wantLookZ = armorRec ? armorLookZ : (pz + cfz * aheadEff + sideZ);
       look.x = smoothDamp(look.x, wantLookX - lag * (craft?.vx || 0), lookV.x, lookSf, fdt);
       look.y = smoothDamp(look.y, wantLookY - lag * (craft?.vy || 0), lookV.y, lookSf, fdt);
       look.z = smoothDamp(look.z, wantLookZ - lag * (craft?.vz || 0), lookV.z, lookSf, fdt);

@@ -448,7 +448,8 @@
   }
   self.__cbzSoft = function (o) {
     const u = o.userData;
-    if (!u || (!u.drawDist && !u.softEnd && !u.packFar && !u.drawAir)) return _softZero;
+    // Packed draws store the fade distance per instance in r3.w. They still need the camera position.
+    if (!u || (!u.packLets && !u.drawDist && !u.softEnd && !u.packFar && !u.drawAir)) return _softZero;
     softSync();
     _soft[3] = CBZ.endOf(o);
     return _soft;
