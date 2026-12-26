@@ -2919,7 +2919,7 @@
     cop.pos.set(gx, gy, gz); if (CBZ.bodyTeleported) CBZ.bodyTeleported(cop);
     cop.group.visible = true; cop.state = "fight"; cop.pause = 0.18;
     cop.shootCD = Math.max(cop.shootCD || 0, 0.30 + rng() * 0.25);
-    cop.curTarget = CBZ.city && CBZ.city.playerActor; cop.sees = false;
+    cop.curTarget = cop._fugitiveId!=null ? cop._fugitive : CBZ.city && CBZ.city.playerActor; cop.sees = false;
     if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(cop);
     return true;
   }
@@ -2985,19 +2985,25 @@
     van._swatOrigin = { x: van.pos.x, z: van.pos.z, stationX: station.x, stationZ: station.z };
     van._fugitiveId = guest?.id;
     van.destX = P.pos.x; van.destZ = P.pos.z;
-    if (reserve) CBZ.responseFleet.route(van,van.destX,van.destZ);
     swatVan = van; swatVanCD = 42 + rng() * 26;
-    // Build the team at the precinct and seat it.  The hidden rigs remain the
-    // exact actors in cityCops; police AI explicitly yields while they are seated.
     van._swatTeam = [];
-    for (let i = 0; i < 4 && forcePool > 0; i++) {
-      const cop = makeCop(station.x, station.z, true, false);
-      cop._force = true; forcePool--;
-      A.root.add(cop.group);
-      CBZ.cityCops.push(cop);
-      if (guest) {cop._fugitiveId=guest.id;cop._fugitive=guest.actor;}
-      van._swatTeam.push(cop); seatSwat(cop, van, i === 0);
+    if (reserve) {
+      // One officer boards at a time. Creating four fully rigged officers
+      // alongside the cruiser and the van caused a hitch at the fourth star.
+      van._swatPhase="boarding";van._nextSeat=.18;
+      van.ai=false;van.road=null;van._fugitive=guest?.actor;
+    } else {
+      while(van._swatTeam.length<4 && forcePool>0) addSwatOfficer(van,A);
     }
+  }
+  function addSwatOfficer(v,A) {
+    const cop=makeCop(v.pos.x,v.pos.z,true,false);
+    cop._force=true;forcePool--;
+    A.root.add(cop.group);
+    CBZ.cityCops.push(cop);
+    if(v._fugitiveId!=null){cop._fugitiveId=v._fugitiveId;cop._fugitive=v._fugitive;}
+    seatSwat(cop,v,!v._swatTeam.length);
+    v._swatTeam.push(cop);
   }
   // Per-frame: flash the bar, keep its destination current at a sane cadence,
   // and open the rear doors only after the vehicle physically gets close.
@@ -3011,6 +3017,18 @@
       svFlashT += dt;
       if (CBZ.emergencyKit) CBZ.emergencyKit.flash(v._rbBar, svFlashT);
       else { const on = ((svFlashT * 5) | 0) & 1; if (v._rbBar.red) v._rbBar.red.visible = !!on; if (v._rbBar.blue) v._rbBar.blue.visible = !on; }
+    }
+    if (v._swatPhase === "boarding") {
+      if ((v._nextSeat-=dt)>0) return;
+      v._nextSeat=.28;
+      const A=arenaW();
+      if(!A)return;
+      if (forcePool>0 && v._swatTeam.length<4) addSwatOfficer(v,A);
+      if (v._swatTeam.length<4 && forcePool>0) return;
+      if (!v.npcDriver || v.npcDriver.dead) {deploySwatTeam(v,true);swatVan=null;return;}
+      v.ai=true;v._swatPhase="enroute";
+      CBZ.responseFleet.route(v,v.destX,v.destZ);
+      return;
     }
     if (v._swatPhase === "enroute") {
       v._swatAge = (v._swatAge || 0) + dt;
@@ -3427,6 +3445,7 @@
     if (!car || car.dead || car.player) return;
     if (car._swatVan) return;                   // the van is already coming for you (maintainSwatVan)
     let r = car._unitResp;
+    if (r?.call?.suspectId != null && CBZ.netWanted?.(r.call.suspectId)>0) return;
     if (!r) {
       r = car._unitResp = {
         phase: "", t: 0, flashT: (car._rbBar && car._rbBar.phase) ? 0.12 : 0,

@@ -108,7 +108,7 @@
     return null;
   };
   // ---- the two on the step, and their car
-  const POSTS=new Map();let t=0,call=0;
+  const POSTS=new Map(),visitors=[];let t=0,call=0;
   function stand(p,k,A){
     // at his post when nobody looks, or from round the side of the office when you do: he walks to it (a door you were
     // looking at stayed empty for as long as you looked)
@@ -135,9 +135,20 @@
   }
   function park(r,S){const c=r.c;c._routeDrive=null;c.ai=false;c.v=0;c.vx=0;c.vz=0;c.road=null;c.reckless=false;c._propParked=true;c._persist=true;if(S){S.car=c;S.coming=null;}}
   C.onUpdate&&C.onUpdate(41.7,dt=>{
-    if(g.mode!=="city"||(t-=dt)>0)return;t=1.4;const A=C.city&&C.city.arena,P=C.player&&C.player.pos;if(!A||!P||!C.citySpawnCop||!C.cityCops||!F.lawPlan)return;
+    if(g.mode!=="city"||C.net?.noSim?.()||(t-=dt)>0)return;
+    t=1.4;
+    const A=C.city?.arena,host=C.player?.pos;
+    if(!A||!host||!C.citySpawnCop||!C.cityCops||!F.lawPlan)return;
+    visitors.length=0;
+    if(C.net?.isHost?.())C.netRemoteList?.(visitors);
     for(let i=0;i<F.places.length;i++){
-      const [,px,pz]=F.places[i];if(Math.abs(px-P.x)>1300||Math.abs(pz-P.z)>1300){const S=POSTS.get(i);if(S)leave(S);continue;}
+      const [,px,pz]=F.places[i];
+      let P=host;
+      // The sheriff is on duty for every visitor, even if the host
+      // is in a different country when somebody robs this town.
+      for(const r of visitors)if(r.pos&&!r.dead&&!r.loading&&
+        Math.hypot(px-r.pos.x,pz-r.pos.z)<Math.hypot(px-P.x,pz-P.z))P=r.pos;
+      if(Math.abs(px-P.x)>1300||Math.abs(pz-P.z)>1300){const S=POSTS.get(i);if(S)leave(S);continue;}
       const p=F.lawPlan(i);if(!p)continue;let S=POSTS.get(i);if(!S||S.A!==A)POSTS.set(i,S={A,men:[null,null],wait:[0,0],car:null,coming:null,cw:0});
       const d=Math.hypot(p.x-P.x,p.z-P.z);if(d>800){leave(S);continue;}if(d>740)continue;                 // (as far as he answers for, so that his car is there to be sent)
       for(let k=0;k<2;k++){const c=S.men[k];if(c&&!c.dead&&!c.culled&&C.cityCops.indexOf(c)>=0)continue;if(c){S.men[k]=null;S.wait[k]=c.dead?240:3;}if((S.wait[k]-=1.4)>0)continue;S.men[k]=stand(p,k,A);}
@@ -148,7 +159,7 @@
       if(!C.sightMayStand||C.sightMayStand(p.car.x,p.car.z,3,C.npcMintSafe&&C.npcMintSafe(p.car.x,p.car.z,30)?S.seen=(S.seen||0)+1.4:0))S.car=cruiser(p);else if(!bring(p,S,A,P))S.cw=4;
     }
   });
-  function leave(S){for(let k=0;k<2;k++){const c=S.men[k];if(c&&!c.dead){if(c._post&&C.cityPostRelease){try{C.cityPostRelease(c,"off");}catch(e){}}if(C.cityDismissCop)C.cityDismissCop(c);}S.men[k]=null;S.wait[k]=0;}const c=S.car;if(c&&(c.player||c.dead||c.stolen||c._exploded||c._carBomb))S.lost=true;if(c&&!c.player&&!c.owned&&!c.stolen&&!c._carBomb&&C.cityScrapCar&&C.cityCars.indexOf(c)>=0)C.cityScrapCar(c);S.car=null;S.cw=0;const k=RUNS.findIndex(r=>r.c===S.coming);S.coming=null;if(k>=0){const o=RUNS[k].c;over(k,"you are gone");if(C.cityScrapCar&&C.cityCars.indexOf(o)>=0)C.cityScrapCar(o);}}
+  function leave(S){for(let k=0;k<2;k++){const c=S.men[k];if(c&&!c.dead){if(c._post&&C.cityPostRelease){try{C.cityPostRelease(c,"off");}catch(e){}}if(C.cityDismissCop)C.cityDismissCop(c);}S.men[k]=null;S.wait[k]=0;}const c=S.car;if(c&&(c.player||c.dead||c.stolen||c._exploded))S.lost=true;if(c?._carBomb&&!S.lost)return;if(c&&!c.player&&!c.owned&&!c.stolen&&!c._carBomb&&C.cityScrapCar&&C.cityCars.indexOf(c)>=0)C.cityScrapCar(c);S.car=null;S.cw=0;const k=RUNS.findIndex(r=>r.c===S.coming);S.coming=null;if(k>=0){const o=RUNS[k].c;over(k,"you are gone");if(C.cityScrapCar&&C.cityCars.indexOf(o)>=0)C.cityScrapCar(o);}}
   F.lawPosts=()=>POSTS;
   // ---- they drive when it is far
   // (the streets out here bend, and the city's route finder does not know them for roads: it went across country and stuck
@@ -180,7 +191,7 @@
      in half a minute when nobody sees you and the drive takes longer: a car that turned round with the stars never got
      anywhere. When they find you still standing there they know you: the keeper described you.                     */
   C.onUpdate&&C.onUpdate(41.69,dt=>{
-    if(g.mode!=="city"||!C.cityCars)return;const A=C.city&&C.city.arena,you=C.player,P=you&&you.pos;if(!A||!P)return;const stars=g.wanted|0,last=g.cityLastKnown,now=C.now||0;
+    if(g.mode!=="city"||C.net?.noSim?.()||!C.cityCars)return;const A=C.city&&C.city.arena,you=C.player,P=you&&you.pos;if(!A||!P)return;const stars=g.wanted|0,last=g.cityLastKnown,now=C.now||0;
     if(stars>0&&!you.dead&&(call-=dt)<=0){
       call=1.5;const at=last&&now-last.t<9e4?last:P,p=F.lawAt(at.x,at.z),S=p&&POSTS.get(p.town);
       if(S&&S.car&&!RUNS.some(r=>r.p===p)&&(Math.hypot(p.x-at.x,p.z-at.z)>FAR||you.driving))send(p,S,A,at);
@@ -206,7 +217,7 @@
       }
       if(r.phase==="out"){if(!c._unitResp)over(i,r.why||"done");continue;}
       r.t+=dt;r.flash+=dt;if(c._rbBar&&C.emergencyKit&&C.emergencyKit.flash)C.emergencyKit.flash(c._rbBar,r.flash);
-      if(stars>0){r.stars=Math.max(r.stars,Math.min(3,stars));if(g.cityCrimeLabel)r.what=g.cityCrimeLabel;if(last&&last.t>r.seen){r.seen=last.t;r.at={x:last.x,z:last.z};}}
+      if(!r.call&&stars>0){r.stars=Math.max(r.stars,Math.min(3,stars));if(g.cityCrimeLabel)r.what=g.cityCrimeLabel;if(last&&last.t>r.seen){r.seen=last.t;r.at={x:last.x,z:last.z};}}
       if((r.ask-=dt)<=0){r.ask=1.2;if(Math.hypot(r.at.x-r.gx,r.at.z-r.gz)>12||!c._routeDrive){r.gx=r.at.x;r.gz=r.at.z;route(c,r.p,r.at.x,r.at.z);}if(Math.hypot(c.pos.x-r.x,c.pos.z-r.z)<2.5)r.still+=1.2;else{r.still=0;r.x=c.pos.x;r.z=c.pos.z;}}
       const d=Math.hypot(c.pos.x-P.x,c.pos.z-P.z),to=Math.hypot(c.pos.x-r.at.x,c.pos.z-r.at.z),e=c._routeDrive,end=e&&e.route&&e.route.kind==="road"&&Math.hypot(c.pos.x-e.goalX,c.pos.z-e.goalZ)<13;
       if((!r.call&&(stars>0||d<30)&&d<34)||to<20||end||r.t>100||r.still>7){                                  // there, or as near as the road goes: they get out and come on foot
