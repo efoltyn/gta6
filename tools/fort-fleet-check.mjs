@@ -67,8 +67,16 @@ CBZ.player.pos.set(B.maxX + 600, 0, (B.minZ + B.maxZ) / 2);
 for (let i = 0; i < 3; i++) tick(55.1, 0.6);
 await flush();
 ok(asked.length === 1, "inside 900 m: the fleet's units are asked for once (" + (asked[0] || []).join(" ") + ")");
-for (let i = 0; i < 80 && F.state() !== "ready"; i++) { tick(55.1, 1 / 60); await flush(); }
-ok(F.state() === "ready", "every hull parked (one a frame)");
+// A cold paint or airframe template now yields across updates before its
+// stand is placed. Check the per-update limit as well as final completion.
+let ticks=0, maxParked=0;
+while (ticks < 240 && F.state() !== "ready") {
+  const parked=F.work().parked;
+  tick(55.1, 1 / 60); await flush();
+  maxParked=Math.max(maxParked,F.work().parked-parked);
+  ticks++;
+}
+ok(F.state() === "ready" && maxParked===1, "every hull parked, at most one per update ("+ticks+" updates)");
 const recs = CBZ.cityMilitaryVehicles;
 const plan = B.plan, stands = plan.stands.filter((s) => s.kind !== "b2");
 const want = stands.filter((s) => !s.scenery).length;

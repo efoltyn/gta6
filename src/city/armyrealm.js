@@ -334,7 +334,7 @@ function cwSyncGuests() {
         hurt(dmg, imp) {
           if (T.dead || T.remote.dead || CBZ.netWanted?.(q.id) < 5) return;
           const a = imp?.by?.pos || T.pos;
-          T.remote.netHurt?.(dmg, a.x, a.z, "shot by soldier");
+          T.remote.netHurt?.(dmg, a.x, a.z, "shot by soldier", {...imp,nation:CITYWAR.sides[imp?.by?.team]?.nation});
         }
       };
       cwGuests.set(q.id, T);

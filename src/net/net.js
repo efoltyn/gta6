@@ -622,7 +622,9 @@ net.woundFrom = m.id;                 // (he has drawn this hole already)
 
   // incoming NPC damage routed from the host (a cop/ped on the host shot ME)
   net.onEv("nhurt", function (m) {
-    if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(m.dmg, m.fx, m.fz, m.reason || "gunned down", false, null, !!m.nl);
+    if (!net.guest() || m.id !== net.hostId || (m.to != null && m.to !== net.id)) return;
+    const shot = m.shot && CBZ.killReplay?.unpack?.(m);
+    if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(m.dmg, m.fx, m.fz, m.reason || "gunned down", false, shot?.by || null, !!m.nl, shot?.hit);
   });
 
   // ---- my own shots: seen and heard by the others (net/netseen.js "shots") ----

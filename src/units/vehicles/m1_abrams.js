@@ -233,7 +233,7 @@
     winter: { base: "#cfd0c8", mottle: ["#dcdcd4", "#bfc0b6"], blots: [["#525a3e", 0.26]], streak: "#9c9c92", spec: 0.10 },
     burnt: { base: "#2b2724", mottle: ["#3a332d", "#1c1a19", "#4a443f"], blots: [["#5e3421", 0.30, 0.22], ["#6f6a63", 0.16, 0.18]], streak: "#5a3420", spec: 0.0 },
   };
-  function paintCanvas(sch, seed) {
+  function* paintCanvas(sch, seed) {
     if (typeof document === "undefined" || !document.createElement) return null;
     const S = 512, cv = document.createElement("canvas");
     cv.width = cv.height = S;
@@ -262,7 +262,10 @@
       }
     });
     // the fade: soft mottling
-    for (let i = 0; i < 260; i++) blot(R() * S, R() * S, 10 + R() * 60, sch.mottle[i % sch.mottle.length], 0.08 + R() * 0.1, 1, 1);
+    for (let i = 0; i < 260; i++) {
+      if (i % 24 === 0) yield;
+      blot(R() * S, R() * S, 10 + R() * 60, sch.mottle[i % sch.mottle.length], 0.08 + R() * 0.1, 1, 1);
+    }
     // streaks (V runs up the sides)
     g.globalAlpha = 0.07; g.fillStyle = sch.streak;
     for (let i = 0; i < 70; i++) { const x = R() * S, w = 1 + R() * 3, h = 40 + R() * 160, y = R() * S; g.fillRect(x, y, w, h); if (y + h > S) g.fillRect(x, y - S, w, h); }
@@ -270,7 +273,9 @@
     // speckle
     try {
       const im = g.getImageData(0, 0, S, S), d = im.data;
-      for (let i = 0; i < d.length; i += 4) { const k = (R() - 0.5) * 22; d[i] = clamp(d[i] + k, 0, 255); d[i + 1] = clamp(d[i + 1] + k, 0, 255); d[i + 2] = clamp(d[i + 2] + k * 0.9, 0, 255); }
+      for (let i = 0; i < d.length; i += 4) {
+        if (i % 65536 === 0) yield;
+        const k = (R() - 0.5) * 22; d[i] = clamp(d[i] + k, 0, 255); d[i + 1] = clamp(d[i + 1] + k, 0, 255); d[i + 2] = clamp(d[i + 2] + k * 0.9, 0, 255); }
       g.putImageData(im, 0, 0);
     } catch (e) {}
     return cv;
@@ -278,8 +283,15 @@
   const MATS = { paint: {}, plain: null, glass: null, track: null, flag: {} };
   function paintMat(T, key) {
     if (MATS.paint[key]) return MATS.paint[key];
+    const job = paintSteps(T, key);
+    let step;
+    do { step = job.next(); } while (!step.done);
+    return step.value;
+  }
+  function* paintSteps(T, key) {
+    if (MATS.paint[key]) return MATS.paint[key];
     const sch = SCHEMES[key] || SCHEMES.tan;
-    const cv = paintCanvas(sch, key.length * 7919 + 17);
+    const cv = yield* paintCanvas(sch, key.length * 7919 + 17);
     const o = { vertexColors: true, roughness: 0.82, metalness: 0.06 };
     if (cv) {
       const tx = new T.CanvasTexture(cv);
@@ -766,21 +778,30 @@
   };
 
   // ================================================================ TEMPLATE
-  let TPL = null;
-  function template(T) {
+  // One shared job for the parked hull and a first live tank. A build
+  // during preparation completes the same geometry and seeded paint.
+  let TPL = null, engine = null, job = null;
+  function modelJob(T) {
+    if (engine !== T) {
+      engine = T;
+      job = CBZ.unitKit.sliced(() => templateSteps(T));
+    }
+    return job;
+  }
+  function* templateSteps(T) {
     if (TPL && TPL.T === T) return TPL;
-    const belt = new Belt();
-    const L = belt.solve(null);
-    TPL = {
-      T: T,
-      hull: buildHull(T), turret: buildTurret(T), mantlet: buildMantlet(T), tube: buildTube(T),
-      lidC: buildLid(T, 0.40), lidL: buildLid(T, 0.36), crows: buildCrows(T), figure: buildFigure(T), antenna: buildAntenna(T),
-      wheel: buildRoadWheel(T, DM.wheelR, true), idler: buildRoadWheel(T, DM.idler.r, false), sprocket: buildSprocket(T), link: buildLink(T),
-      links: Math.round(L / DM.pitch),
-    };
-    // instanced parts are culled by the geometry's sphere in the ROOT's frame
-    ["wheel", "idler", "sprocket", "link"].forEach(function (k) { TPL[k].boundingSphere = new T.Sphere(new T.Vector3(0, 0.7, -0.2), 4.6); });
-    return TPL;
+    const p = {T, links: Math.round(new Belt().solve(null) / DM.pitch)};
+    p.hull = buildHull(T); yield;
+    p.turret = buildTurret(T); yield;
+    p.mantlet = buildMantlet(T); p.tube = buildTube(T); yield;
+    p.lidC = buildLid(T, 0.40); p.lidL = buildLid(T, 0.36); yield;
+    p.crows = buildCrows(T); p.figure = buildFigure(T); p.antenna = buildAntenna(T); yield;
+    p.wheel = buildRoadWheel(T, DM.wheelR, true); p.idler = buildRoadWheel(T, DM.idler.r, false); yield;
+    p.sprocket = buildSprocket(T); p.link = buildLink(T); yield;
+    // The sphere encloses the whole row of instances in root coordinates.
+    for (const k of ["wheel", "idler", "sprocket", "link"]) p[k].boundingSphere = new T.Sphere(new T.Vector3(0, 0.7, -0.2), 4.6);
+    yield* paintSteps(T, "tan");
+    return (TPL = p);
   }
 
   // ================================================================ DUST + HAZE
@@ -1240,7 +1261,7 @@
   function build(ctx) {
     const T = (ctx && ctx.THREE) || W.THREE;
     if (!T || !T.InstancedMesh || !T.ShapeUtils) return null;
-    const P = template(T);
+    const P = modelJob(T)();
     const pm = paintMat(T, "tan"), plain = plainMat(T), glass = glassMat(T), track = trackMat(T);
     const paintMeshes = [], glassMeshes = [];
     function mesh(geo, mat, parent, name, shadow) {
@@ -1309,6 +1330,10 @@
 
   // ================================================================ REGISTER
   CBZ.unitKit.register("m1_abrams", {
+    prepare: function* (ctx) {
+      const T = ctx?.THREE || W.THREE;
+      if (T?.InstancedMesh && T.ShapeUtils) yield* modelJob(T).steps();
+    },
     kind: "vehicle",
     domain: "ground",
     drive: "tracked",

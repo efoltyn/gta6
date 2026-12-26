@@ -4938,7 +4938,8 @@
       // a REMOTE player (multiplayer): the wound travels over the wire and is
       // applied by the victim's own client; the knockdown below is LOCAL-player only.
       if (tgt.netHurt) {
-        tgt.netHurt(dmg, fx, fz, att.kind === "cop" ? "gunned down" : "killed in the street");
+        tgt.netHurt(dmg, fx, fz, att.kind === "cop" ? "gunned down" : "killed in the street",
+          !melee && origin ? {by:att,origin,at:impact,wkey:att.weapon} : null);
         if (!lawfulSecurityAct(att, tgt) && CBZ.cityNpcOffense) CBZ.cityNpcOffense(att, melee ? 22 : 40, melee ? "assault" : "shots-fired");
         return;
       }

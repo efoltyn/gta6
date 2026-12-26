@@ -156,8 +156,9 @@
         netKind: "player", netId: id, isPlayer: true,
         hp: 200, dead: false, ko: 0, armed: false, weapon: null,
         clock: net.clock(), way: net.track(true), carWay: net.track(), driving: false, loading: true,
-        netHurt: function (dmg, fx, fz, reason) {
-          net.sendEv({ e: "nhurt", to: id, dmg: Math.round(dmg), fx, fz, reason });
+        netHurt: function (dmg, fx, fz, reason, imp) {
+          const shot = imp && net.isHost() ? CBZ.killReplay?.pack?.(imp) : undefined;
+          net.sendEv({ e: "nhurt", to: id, dmg: Math.round(dmg), fx, fz, reason, shot });
         },
       };
       remotes.set(id, R);

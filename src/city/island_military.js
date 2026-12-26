@@ -719,18 +719,27 @@
       }
     }
   }
-  /* PARKING THE FLEET IS NOT FRAME WORK. Each hull's first build of its type
-     lofts the template and paints its camo/markings canvas on the CPU (a
-     Bradley's 512^2 fbm camo alone is ~70 ms; the 37 stands came to ~0.5 s
-     cold), and the fleet starts at 900 m, out of sight. Parked one a frame,
-     that was a 13 ms mean / 95 ms worst frame for the 40 frames after you
-     came within 900 m. Now the hulls park in the page's idle time between
-     frames (several per idle slice while it lasts, at least one per slice,
-     never starved: a 250 ms timeout), so a frame never carries a build. */
+  // Each stand owns its unfinished work. A single idle callback cannot
+  // cover a cold bomber or transport. Carry the template generator across
+  // callbacks and the no-idle fallback, then place the complete machine.
   const IDLE = typeof window !== "undefined" && typeof window.requestIdleCallback === "function" ? window.requestIdleCallback.bind(window) : null;
-  function fleetPark() {
-    const q = FLEET.queue.shift();
+  const fleetNow = typeof performance !== "undefined" ? () => performance.now() : Date.now;
+  function fleetPark(until) {
+    const q = FLEET.queue[0];
     if (q) {
+      if (CBZ.milModels.prepare && !q.prepared) {
+        try {
+          const steps = q.preparing ||= CBZ.milModels.prepare(q.id, {seed:q.n});
+          while (!steps.next().done) if (fleetNow() >= until) return;
+        } catch (e) {
+          // A stand whose optional preparation failed can still build normally.
+          console.warn("[fort] prepare " + q.id, e);
+        }
+        q.preparing = null;
+        q.prepared = true;
+        if (fleetNow() >= until) return;
+      }
+      FLEET.queue.shift();
       try {
         const made = CBZ.milModels.build(q.id, { seed: q.n });
         if (made) placeUnit(FLEET.root, made, q.s, q.x, q.z);
@@ -774,11 +783,11 @@
     if (FLEET.state !== "building" || fleetWaits()) return;
     // A generous idle callback can still overrun the next input frame.
     // Never chain two cold templates or drain a whole queue in one callback.
-    const until = performance.now() + (CBZ.isMobileDevice ? 3 : 5);
+    const until = fleetNow() + (CBZ.isMobileDevice ? 3 : 5);
     let count = 0, id;
     do {
       id = FLEET.queue[0]?.id;
-      fleetPark();
+      fleetPark(until);
     } while (++count < 3 && FLEET.state === "building" && FLEET.queue[0]?.id === id &&
       !fleetWaits() && deadline && !deadline.didTimeout && deadline.timeRemaining() > 6 && performance.now() < until);
   }
@@ -834,7 +843,7 @@
         FLEET.airPace = (FLEET.airPace || 0) + 1;
         if (FLEET.airPace % 3 !== 0) return;
       }
-      fleetPark();
+      fleetPark(fleetNow() + (CBZ.deviceClass === "phone" ? 3 : 5));
     });
   }
 

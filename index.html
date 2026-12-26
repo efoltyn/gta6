@@ -1579,12 +1579,12 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE ONE BASE PLANNER + KIT (world/basekit.js): every military base's layout and its hangars, shelters, tower, fuel farm, HESCO. Before island_military (Fort Brandt is laid out by it). -->
 <script src="src/world/basekit.js?v=towns1224+sites3+step1220+mem1220b"></script>
 <!-- ONE ARMY (city/army.js): the door to NPC War's battle core, sim and unit kit. Only the API + loader ride the page; the unit files and the war engine load when a force or Fort Brandt's motor pool needs them. -->
-<script src="src/city/army.js?v=war1226a+career1226"></script>
+<script src="src/city/army.js?v=war1226a+career1226+dispatch1226"></script>
 <!-- ONE UNIT, BUILT FOR THE CITY (city/unitmodels.js): CBZ.milModels, the one path that builds a units/vehicles machine outside the battle (Fort Brandt, the player's F-35, the airbase, The Isles' army). After army.js (its loader), before island_military. -->
 <script src="src/city/unitmodels.js?v=spikes3b+career1226"></script>
 <!-- A parked launcher is one buffer a material until something moves it (city/parkpack.js) -->
 <script src="src/city/parkpack.js?v=base1224"></script>
-<script src="src/city/island_military.js?v=racks1+career1226"></script>
+<script src="src/city/island_military.js?v=racks1+career1226+dispatch1226"></script>
 <script src="src/city/biome_desert.js?v=r25a+safe1203+l3d1205+nat1206+nat3+gnd1209+front1221+sign1226+career1226"></script>
 <!-- Whoever is made at a base while he looks comes out of a tent or from behind a wall (city/comeout.js) -->
 <script src="src/city/comeout.js?v=base1224"></script>
@@ -1724,7 +1724,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/casttraits.js?v=brainmoves1"></script>
 <!-- who is one of his own (city/ownhouse.js): before the street's brain -->
 <script src="src/city/ownhouse.js?v=oh1222"></script>
-<script src="src/city/peds.js?v=main1225+ride3+acoustic1225+career1226"></script>
+<script src="src/city/peds.js?v=main1225+ride3+acoustic1225+career1226+dispatch1226"></script>
 <!-- THE STREET AS A CONFIGURATION OF CBZ.brain: bystanders become witnesses
      (social.crime), react on their own delay through threat.respond, gangs
      retaliate proportionally and rout on brain morale, gang standing is
@@ -1786,8 +1786,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/medics.js?v=r42b+floors1209+fix1214"></script>
 <script src="src/city/security.js?v=oh1222-forget-nb8"></script>
 <script src="src/city/vips.js?v=r50b+pr4+pop1209-nb18"></script>
-<script src="src/city/police.js?v=main1225+r41b+copcar1209+floors1209+copexit1213+helicrash1214+mem1220e2+crash1222-feet-nb5+brk1224+acoustic1225+career1226"></script>
-<script src="src/city/response_fleet.js?v=career1226"></script>
+<script src="src/city/police.js?v=main1225+r41b+copcar1209+floors1209+copexit1213+helicrash1214+mem1220e2+crash1222-feet-nb5+brk1224+acoustic1225+career1226+dispatch1226"></script>
+<script src="src/city/response_fleet.js?v=career1226+dispatch1226"></script>
 <script src="src/city/aircraftphysics.js?v=crash1224+fly1221+brk1224"></script>
 <script src="src/city/airfight.js?v=away1222a"></script>
 <!-- city/airbreak.js: how any aircraft is hurt, cut at its seams into its own pieces, and how the wreck falls and lies.
@@ -1849,7 +1849,7 @@ document.body.appendChild(b);}}catch(e){}})();
      geometry, switched in pixel space). Before vehicles.js (buildCar queues
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
 <script src="src/city/carlod.js?v=r55b"></script>
-<script src="src/city/vehicles.js?v=war1226a+jail4+tsn5-cab1+crash4+career1226"></script>
+<script src="src/city/vehicles.js?v=war1226a+jail4+tsn5-cab1+crash4+career1226+dispatch1226"></script>
 <script src="src/city/carinstances.js?v=perf1224r+nat3+front1221"></script>
 <script src="src/city/carparks.js?v=l3d2veh+aptflow1209+bagbody1210"></script>
 <script src="src/city/playerair.js?v=fixes63+fx1029"></script>
@@ -2174,8 +2174,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/explosives.js?v=smoke1224a+career1226"></script>
 <script src="src/systems/helditems.js?v=smoke1224a"></script>
 <script src="src/city/armored.js?v=fw31"></script>
-<script src="src/city/kill_replay.js?v=career1226"></script>
-<script src="src/city/death.js?v=spikes3+r26a+fall1208+corpse1213+blood1225a&frontier1220+sl1+career1226"></script>
+<script src="src/city/kill_replay.js?v=career1226+dispatch1226"></script>
+<script src="src/city/death.js?v=spikes3+r26a+fall1208+corpse1213+blood1225a&frontier1220+sl1+career1226+dispatch1226"></script>
 <script src="src/city/camera.js?v=deathcam1009"></script>
 <script src="src/city/ragdoll.js?v=people1+corpse1213+mem1220e+career1226"></script>
 <script src="src/city/carstrike.js?v=people1+chop1222"></script>
@@ -2303,7 +2303,7 @@ document.body.appendChild(b);}}catch(e){}})();
      wrapped explosion chain; the nuke uses impactbus's analytic field. -->
 <!-- the cluster and the fire bomb: rows of the ordnance table with a picture of their own (needs the bus, volfx, fuel_hazards) -->
 <script src="src/city/firebombs.js?v=crowds3"></script>
-<script src="src/city/strategic.js?v=crowds3+mem1220j"></script>
+<script src="src/city/strategic.js?v=crowds3+mem1220j+dispatch1226"></script>
 <script src="src/city/squadai.js?v=perf1222h"></script>
 <script src="src/city/loyalty.js?v=more1223"></script>
 <!-- sims-overhaul wave 2: living economy + universal housing + place/scene spawning + mini-cities + racing + destruction (additive, feature-detected, self-flagged) -->
@@ -2676,12 +2676,12 @@ document.body.appendChild(b);}}catch(e){}})();
 
 <!-- multiplayer (host-your-own RP servers) — inert when offline/solo; loads
      after the whole city block so every CBZ hook it wraps already exists -->
-<script src="src/net/net.js?v=net94+net1224+career1226"></script>
+<script src="src/net/net.js?v=net94+net1224+career1226+dispatch1226"></script>
 <script src="src/net/netpersist.js?v=crowds8+net1224"></script>
-<script src="src/net/netactors.js?v=crowds8+net1224+career1226"></script>
+<script src="src/net/netactors.js?v=crowds8+net1224+career1226+dispatch1226"></script>
 <script src="src/net/networld.js?v=net94+net1224+career1226"></script>
 <script src="src/net/netcases.js?v=career1226"></script>
-<script src="src/net/netseen.js?v=seen1224"></script>
+<script src="src/net/netseen.js?v=seen1224+dispatch1226"></script>
 <script src="src/net/netvoice.js?v=crowds8+net1224"></script>
 <script src="src/net/networds.js?v=words1224"></script>
 <script src="src/net/netui.js?v=near1"></script>

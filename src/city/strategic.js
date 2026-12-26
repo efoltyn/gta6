@@ -423,6 +423,19 @@
   function placeB2() {
     const W = _b2Want;
     if (!W || b2rec) return !!b2rec;
+    // This pad is managed separately from the fort queue. Prepare its
+    // airframe in slices too. An explicit pilot request can finish early.
+    const M = CBZ.milModels;
+    if (!_b2Forced && !W.prepared && M?.prepare && M.has?.("b2_spirit")) {
+      const until = performance.now() + (CBZ.deviceClass === "phone" ? 2 : 4);
+      try {
+        const steps = W.preparing ||= M.prepare("b2_spirit", {});
+        while (!steps.next().done) if (performance.now() >= until) return false;
+      } catch (e) { console.warn("[fort] prepare B-2", e); }
+      W.preparing = null;
+      W.prepared = true;
+      if (performance.now() >= until) return false;
+    }
     const made = makeB2();
     if (!made) return false;
     _b2Want = null;

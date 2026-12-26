@@ -40,8 +40,8 @@
     let q;
     for (const s of slots) {
       if (s.van!==van||!ready(s)||(dest&&s.car._lawOrigin!==dest))continue;
-      C.cityWakeCar?.(s.car);
       if(C.carBomb?.start(s.car))continue;
+      (C.cityDispatchCar || C.cityWakeCar)?.(s.car);
       q=s;break;
     }
     if(!q)return null;

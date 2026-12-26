@@ -37,34 +37,87 @@
     for (const s of SAID) if (s.k === k && Math.hypot(s.x - x, s.y - y, s.z - z) < 2.5) return true;
     SAID.push({ t: now, k: k, x: x, y: y, z: z }); return false;
   }
-  let deep = 0;
+  let deep = 0, shotSeq = 0, activeRound = null;
+  // The reliable boom precedes the host simulation. A second, structural
+  // message exists only when that exact impact actually cut the building.
+  const rounds = new Map();
+  function round(seq, x, y, z) {
+    bindBlows();
+    if (!atHouses) keepBlows();
+    return {seq, x, y, z, cut:null};
+  }
+  function sameImpact(r, p) {
+    return Math.abs(r.x-p.x)<.011 && Math.abs(r.y-p.y)<.011 && Math.abs(r.z-p.z)<.011;
+  }
+  // Keep separate rounds in a burst distinct, even at the same point.
+  // Only attach a path when a guest could be caught by this detonation.
+  function closeToGuest(x,z) {
+    for (const id of net.players.keys()) {
+      const r=CBZ.netRemoteActor?.(id);
+      if (!r || r.dead || r.loading) continue;
+      const p=r.way?.last?.() || r.pos;
+      if (p && (p.x-x)**2+(p.z-z)**2<180*180) return true;
+    }
+    return false;
+  }
   function saysBoom(name, place) {
     const f = CBZ[name]; if (typeof f !== "function" || f._seen) return;
     const w = function () {
       if (deep || hearing || !live() || !net.players.size) { deep++; try { return f.apply(this, arguments); } finally { deep--; } }
       const a = place(arguments), o = a.o || {};
+      let hostRound = null;
       if (!o.quiet && !o.noDamage && !(name === "cityExplosion" && o._impact)) {
         const y = a.y == null ? -999 : a.y;
-        if (!known(a.k, a.x, y, a.z)) {
+        const path = o.replay && net.isHost() ? o.replay : null;
+        const seq = path ? (path._netSeq ||= ++shotSeq) : undefined;
+        if (!known(seq ? "round:"+net.id+":"+seq : a.k, a.x, y, a.z)) {
           const q = {}; for (const k of KEEP) if (typeof o[k] === "number" ? isFinite(o[k]) : typeof o[k] === "string" || o[k] === true) q[k] = typeof o[k] === "number" ? Math.round(o[k] * 1000) / 1000 : o[k];
           for (const k of ["normal", "dir"]) if (o[k] && isFinite(o[k].x)) q[k] = [r2(o[k].x), r2(o[k].y), r2(o[k].z)];
           if (o.vel && o.speed == null) q.speed = r2(Math.hypot(o.vel.x || 0, o.vel.y || 0, o.vel.z || 0));
-          net.sendEv({ e: "boom", k: a.k, p: [r2(a.x), a.y == null ? null : r2(a.y), r2(a.z)], o: q });
+          const shot = path && closeToGuest(a.x,a.z) ? CBZ.killReplay?.pack?.(o) : undefined;
+          if (seq && name === "detonate") hostRound = round(seq, a.x, a.y, a.z);
+          net.sendEv({ e: "boom", seq, shot, k: a.k, p: [r2(a.x), a.y == null ? null : r2(a.y), r2(a.z)], o: q });
         }
       }
-      deep++; try { return f.apply(this, arguments); } finally { deep--; }
+      deep++;
+      activeRound = hostRound;
+      try { return f.apply(this, arguments); }
+      finally {
+        activeRound = null;
+        deep--;
+        if (hostRound?.cut) net.sendEv({e:"wallCut",seq:hostRound.seq,w:hostRound.cut});
+      }
     };
     w._seen = true; CBZ[name] = w;
   }
   net.onEv("boom", function (m) {
     if (!live() || !Array.isArray(m.p)) return;
     const x = +m.p[0], y = m.p[1], z = +m.p[2], o = {}; if (!isFinite(x) || !isFinite(z)) return;
-    if (known(m.k, x, y == null ? -999 : y, z)) return;
+    const seq=net.guest() && m.id===net.hostId && Number.isSafeInteger(m.seq) && m.seq>0 ? m.seq : null;
+    if (seq) {
+      bindBlows();
+      if (rounds.has(seq)) return;
+    }
+    if (known(seq ? "round:"+m.id+":"+seq : m.k, x, y == null ? -999 : y, z)) return;
     for (const k of KEEP) if (m.o && m.o[k] != null) o[k] = m.o[k];
     for (const k of ["normal", "dir"]) if (m.o && Array.isArray(m.o[k])) o[k] = { x: +m.o[k][0], y: +m.o[k][1], z: +m.o[k][2] };
     if (o.power > 60) o.power = 60;
     const R = CBZ.netRemoteActor(m.id); if (R) o.by = R;
-    hearing++; try { if (m.k === "stuck") { if (CBZ.contactBreach) CBZ.contactBreach(x, y, z, o); } else if (m.k && CBZ.detonate) CBZ.detonate(x, y, z, String(m.k), o); else if (CBZ.cityExplosion) { if (y != null) o.y = y; CBZ.cityExplosion(x, z, o); } } finally { hearing--; }
+    if (seq && m.shot && CBZ.player?.pos && Math.hypot(CBZ.player.pos.x-x,CBZ.player.pos.z-z)<180) {
+      const shot = CBZ.killReplay?.unpack?.(m);
+      if (shot?.hit.replay) { o.by = shot.by; o.replay = shot.hit.replay; }
+    }
+    if (seq && m.k && m.k !== "stuck") {
+      activeRound = round(seq, x, y, z);
+      if (rounds.size >= 128) rounds.delete(rounds.keys().next().value);
+      rounds.set(seq, activeRound);
+    }
+    hearing++;
+    try {
+      if (m.k === "stuck") { if (CBZ.contactBreach) CBZ.contactBreach(x, y, z, o); }
+      else if (m.k && CBZ.detonate) CBZ.detonate(x, y, z, String(m.k), o);
+      else if (CBZ.cityExplosion) { if (y != null) o.y = y; CBZ.cityExplosion(x, z, o); }
+    } finally { activeRound = null; hearing--; }
   });
 
   // ---- in-flight bomb drops (visual only on remotes; "boom" syncs impact) ------
@@ -91,30 +144,136 @@
   /* WHAT THE HOUSES HAVE TAKEN, blow by blow (city/collapse.js damage: the one that cuts them),
      kept from the first shot of the day, whether anybody is here yet or not. Whoever comes
      later has his own houses take the same blows and finds the same holes. */
-  const BLOWS = [];
-  let atHouses = false;
+  const BLOWS = [], MAX_BLOWS = 260;
+  let atHouses = false, blowArena = null, blowWorld = null;
+  // A new run may retain the same arena but replace its city ledger.
+  function bindBlows() {
+    const arena = CBZ.city?.arena;
+    if ((blowArena && blowArena !== arena) || (blowWorld && blowWorld !== g.cityWorld)) {
+      BLOWS.length = 0;
+      rounds.clear();
+      clearCuts();
+    }
+    blowArena = arena;
+    blowWorld = g.cityWorld;
+  }
   function keepBlows() {
     const K = CBZ.collapse, f = K && K.damage; if (!f || f._seen) return; atHouses = true;
     K.damage = function (b, p, r, e, d, o) {
       const q = f.apply(this, arguments);
       if (q && b && b.ox != null && p) {
+        bindBlows();
         const s = {}; for (const k in o || {}) { const v = o[k], t = typeof v; if (t === "number" ? isFinite(v) : t === "boolean" || t === "string") s[k] = t === "number" ? Math.round(v * 1000) / 1000 : v; }
-        BLOWS.push([r2(b.ox), r2(b.oz), r2(p.x), r2(p.y), r2(p.z), r2(r), r2(e), d ? [r2(d.x), r2(d.y), r2(d.z)] : 0, s]); if (BLOWS.length > 260) BLOWS.shift();
+        const row = [r2(b.ox), r2(b.oz), r2(p.x), r2(p.y), r2(p.z), r2(r), r2(e), d ? [r2(d.x), r2(d.y), r2(d.z)] : 0, s];
+        BLOWS.push(row); if (BLOWS.length > MAX_BLOWS) BLOWS.shift();
+        if (activeRound && o?.direct && sameImpact(activeRound,p)) activeRound.cut = row;
       }
       return q;
     };
     K.damage._seen = true;
   }
   if (CBZ.onAlways) CBZ.onAlways(0.4, function () { if (!atHouses) keepBlows(); });
-  const houses = function () { const A = CBZ.city && CBZ.city.arena; return A ? [].concat(A.lots || [], A.annex && A.annex.lots || []) : []; };
-  net.houseBlows = function () { return BLOWS; };
-  net.houseStrike = function (list) {
-    const L = houses(); let n = 0; hearing++;
+  // The town snapshot often arrives before the guest has streamed the bank.
+  // Keep only unconsumed cuts, never the blast that hurt the people inside.
+  // Index by metre of frontage so an idle retry walks the lot list just once.
+  const waitingCuts = new Map(), liveCuts = new Set();
+  let lastLots = null, nextCuts = 0, rescan = 0, delay = 500;
+  function clearCuts() {
+    waitingCuts.clear(); liveCuts.clear(); lastLots = null;
+    nextCuts = rescan = 0; delay = 500;
+  }
+  for (const event of ["welcome", "_offline", "host"]) {
+    net.on(event, clearCuts);
+    net.on(event, () => { rounds.clear(); SAID.length = 0; });
+  }
+  function replayCuts() {
+    const A = CBZ.city?.arena;
+    bindBlows();
+    if (!waitingCuts.size) return 0;
+    const now = performance.now();
+    nextCuts = now + 500;
+    if (!A || !CBZ.collapse?.damage) return 0;
+    // The structural index is cached until lots stream in or out. Back off
+    // full scans of an unchanged list but still notice groups built in place.
+    const lots = CBZ.structure?.allLots?.() || [].concat(A.lots || [], A.annex?.lots || []);
+    if (lots === lastLots && now < rescan) return 0;
+    delay = lots === lastLots ? Math.min(delay * 2, 4000) : 500;
+    lastLots = lots;
+    rescan = now + delay;
+    let n = 0, attempted = 0;
+    hearing++;
     try {
-      for (const w of list || []) { const l = Array.isArray(w) && L.find(function (l) { const b = l.building; return b && Math.abs(b.ox - w[0]) < 0.6 && Math.abs(b.oz - w[1]) < 0.6; }); if (!l || l.demolished) continue;
-        try { if (CBZ.collapse.damage(l.building, { x: w[2], y: w[3], z: w[4] }, w[5], w[6], w[7] ? { x: w[7][0], y: w[7][1], z: w[7][2] } : null, Object.assign({}, w[8]))) n++; } catch (e) { console.error("[net] house", e); } }
-    } finally { hearing--; } return n;
+      for (const lot of lots) {
+        const b = lot?.building;
+        if (!b || !Number.isFinite(b.ox) || !Number.isFinite(b.oz)) continue;
+        // Same footprint tolerance as the original join replay, including
+        // when rounding the transmitted origin crosses a metre boundary.
+        const x = Math.floor(b.ox);
+        for (let i = x - 1; i <= x + 1; i++) {
+          const bucket = waitingCuts.get(i);
+          if (!bucket) continue;
+          for (const w of bucket) {
+            if (Math.abs(b.ox - w[0]) >= 0.6 || Math.abs(b.oz - w[1]) >= 0.6) continue;
+            const gone = lot.demolished || b._tornDown || CBZ.isBuildingDown?.(lot, b) || CBZ.cityDemolition?.has?.(lot);
+            if (!gone && !b.group?.isObject3D) continue;
+            liveCuts.delete(w);
+            bucket.delete(w);
+            if (!bucket.size) waitingCuts.delete(i);
+            if (gone) continue;
+            const d = w[7];
+            try {
+              if (CBZ.collapse.damage(b, { x: w[2], y: w[3], z: w[4] }, w[5], w[6],
+                  d ? { x: d[0], y: d[1], z: d[2] } : null, { ...w[8] })) n++;
+            } catch (e) { console.error("[net] house", e); }
+            // Cutting a fresh shell allocates its chunk grid. Spread large
+            // snapshots across updates, including when peers join on a phone.
+            if (++attempted >= 4) { lastLots = null; nextCuts = 0; return n; }
+          }
+        }
+        if (!waitingCuts.size) break;
+      }
+    } finally { hearing--; if (!waitingCuts.size) clearCuts(); }
+    return n;
+  }
+  net.houseBlows = function () { bindBlows(); return BLOWS; };
+  function addCut(w) {
+    if (!Array.isArray(w) || w.length < 7 || !w.slice(0, 7).every(Number.isFinite) ||
+        !(w[5] > 0 && w[6] > 0) || (w[7] && (!Array.isArray(w[7]) || w[7].length !== 3 || !w[7].every(Number.isFinite)))) return false;
+    const x = Math.floor(w[0]);
+    if (!waitingCuts.has(x)) waitingCuts.set(x, new Set());
+    waitingCuts.get(x).add(w);
+    return true;
+  }
+  net.houseStrike = function (list) {
+    bindBlows();
+    if (!Array.isArray(list)) return 0;
+    const recent = [...liveCuts];
+    clearCuts();
+    for (const w of list.slice(-MAX_BLOWS)) addCut(w);
+    for (const w of recent) { addCut(w); liveCuts.add(w); }
+    return waitingCuts.size ? replayCuts() : 0;
   };
+  net.onEv("wallCut", function (m) {
+    if (!live() || !net.guest() || m.id !== net.hostId) return;
+    bindBlows();
+    const r = rounds.get(m.seq), w = m.w;
+    if (!r || r.cut || w?.[8]?.direct !== true || !sameImpact(r,{x:w[2],y:w[3],z:w[4]}) || !addCut(w)) return;
+    r.cut = w;
+    // Live strikes have their own allowance, so a burst cannot evict a
+    // late-join hit on a bank the guest hasn't approached yet.
+    liveCuts.add(w);
+    if (liveCuts.size > MAX_BLOWS) {
+      const old = liveCuts.values().next().value, x = Math.floor(old[0]);
+      liveCuts.delete(old);
+      const bucket = waitingCuts.get(x);
+      bucket.delete(old);
+      if (!bucket.size) waitingCuts.delete(x);
+    }
+    nextCuts = rescan = 0;
+  });
+  CBZ.onAlways?.(46.309, function () {
+    if (waitingCuts.size && live() && net.guest() && performance.now() >= nextCuts) replayCuts();
+  });
 
   // ---- gunfire --------------------------------------------------------------------
   /* A GUNFIGHT IS THE SAME FIGHT FOR EVERYBODY IN EARSHOT. Every shot this game draws for a

@@ -366,7 +366,7 @@
   }
   function nearestK(t) { let k = 0, e = 9; for (let i = 0; i < TS.length; i++) { const d = Math.abs(TS[i] - t); if (d < e) { e = d; k = i; } } return k; }
 
-  function buildLoft() {
+  function* buildLoft() {
     const THREE = window.THREE;
     const S = stations(), NS = S.length, NC = TS.length - 1;
     // the bay openings: two columns of the belly are snapped onto the bay's
@@ -375,6 +375,7 @@
     const kF = nearestK((BAY_D0 - leD(xb)) / chord(xb)), kB = nearestK((BAY_D1 - leD(xb)) / chord(xb));
     const top = [], bot = [], tH = [];
     for (let s = 0; s < NS; s++) {
+      if (!(s % 12)) yield;
       const x = S[s], tip = Math.abs(x) >= HALF - 1e-6, th = tHinge(x);
       tH.push(th);
       const rt = [], rb = [];
@@ -394,15 +395,17 @@
     // one piece of the wing between station indices i0..i1. `centre`: this is
     // the piece with the windscreen and the engines in it; their cells go to
     // their own index lists instead of the skin's.
-    function piece(i0, i1, centre) {
+    function* piece(i0, i1, centre) {
       const P = [], U = [], I = [], IG = [], IM = [];
       function v(p, belly) { P.push(p[0], p[1], p[2]); const uv = uvOf(p[0], p[2], belly); U.push(uv[0], uv[1]); return P.length / 3 - 1; }
       const T0 = [], B0 = [];
       for (let s = i0; s <= i1; s++) {
+        if (!(s % 12)) yield;
         T0.push(top[s].map(function (p) { return v(p, false); }));
         B0.push(bot[s].map(function (p) { return v(p, true); }));
       }
       for (let s = i0; s < i1; s++) {
+        if (!(s % 12)) yield;
         const j = s - i0;
         for (let k = 0; k < NC; k++) {
           const flat = top[s][k][3] === top[s][k + 1][3] && top[s + 1][k][3] === top[s + 1][k + 1][3];
@@ -435,6 +438,7 @@
       }
       // ONE set of normals for the whole surface (skin, panes and openings
       // together), so the light runs unbroken across a pane's edge
+      yield;
       const NRM = (function () {
         const g = new THREE.BufferGeometry();
         g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
@@ -442,12 +446,14 @@
         g.computeVertexNormals();
         return g.attributes.normal.array;
       })();
+      yield;
       const skin = new THREE.BufferGeometry();
       skin.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
       skin.setAttribute("normal", new THREE.Float32BufferAttribute(NRM, 3));
       skin.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2));
       skin.setIndex(I);
       skin.computeBoundingSphere();
+      yield;
       // a part of the surface on its own few vertices: the skin's positions
       // (to the bit) and normals, so it meets the skin without a step or a crease
       function part(idx, lit) {
@@ -476,9 +482,9 @@
     for (let s = 0; s < NS; s++) if (Math.abs(S[s] + OUTER_X) < 1e-6) iL = s;
     for (let s = 0; s < NS; s++) if (Math.abs(S[s] - OUTER_X) < 1e-6) iR = s;
     return {
-      centre: piece(iL, iR, true),
-      port: piece(iR, NS - 1, false).skin,         // +X outer panel
-      stbd: piece(0, iL, false).skin,              // -X outer panel
+      centre: yield* piece(iL, iR, true),
+      port: (yield* piece(iR, NS - 1, false)).skin,         // +X outer panel
+      stbd: (yield* piece(0, iL, false)).skin,              // -X outer panel
       // the knots themselves, for whatever is built ON the surface: frames
       // along its lines, the liners behind its openings
       S: S, top: top, bot: bot, kF: kF, kB: kB,
@@ -701,7 +707,7 @@
   }
 
   // ---- the skin paint, one canvas per page, drawn from the same planform ----------------
-  function skinTexture() {
+  function* skinTexture() {
     const THREE = window.THREE;
     if (typeof document === "undefined" || !document.createElement) return null;
     // (painted in 2048ths; a phone has it at half that: 10.7 MB of its card were this one skin)
@@ -741,6 +747,7 @@
       // RAM ages in patches: very low-contrast blotches, and the tape/putty
       // over the seams reads a hair lighter than the panels it closes
       for (let i = 0; i < 320; i++) {
+        if (!(i % 80)) yield;
         const x = (rnd() * 2 - 1) * 25, d = rnd() * 20.5, r = 0.5 + rnd() * 2.4;
         const p = P(x, d, belly);
         c.fillStyle = rnd() < 0.5 ? "rgba(255,255,255,0.018)" : "rgba(0,0,0,0.026)";
@@ -847,23 +854,26 @@
     });
   }
 
-  function template() {
+  const template = CBZ.unitKit.sliced(templateSteps);
+  function* templateSteps() {
     if (TPL) return TPL;
     const THREE = window.THREE;
     if (!THREE || !THREE.BufferGeometry) return null;
-    const L = buildLoft();
+    const L = yield* buildLoft();
+    yield;
     const G = { centre: L.centre.skin, glass: L.centre.glass, mouth: L.centre.mouth, port: L.port, stbd: L.stbd };
     // ---- control surfaces ----
     G.surf = [];
     const bt = buildSurface(-BT_X, BT_X, "full", L.S);
     G.surf.push({ id: "beaver", side: 0, roll: 0, outer: false, parts: [bt] });
-    SURF.forEach(function (s) {
+    for (const s of SURF) {
+      yield;
       [1, -1].forEach(function (side) {
         const x0 = side > 0 ? s.a : -s.b, x1 = side > 0 ? s.b : -s.a;
         const parts = s.split ? [buildSurface(x0, x1, "upper", L.S), buildSurface(x0, x1, "lower", L.S)] : [buildSurface(x0, x1, "full", L.S)];
         G.surf.push({ id: s.id, side: side, roll: s.roll, outer: !!s.outer, split: !!s.split, parts: parts });
       });
-    });
+    }
     // ---- the airframe's fittings (vertex-coloured, one draw) ----
     {
       const parts = [], crewParts = [];
@@ -876,17 +886,19 @@
       // the flight deck: its liner, then the panel, the consoles, the seats
       const D = topY(0, APEX - 6.0) - 1.55;      // the cabin floor
       const deck = function (x, y, z, w, h, d, col, rx) { add(xf(new THREE.BoxGeometry(w, h, d), x, D + y, APEX - z, rx || 0), col); };
+      yield;
       G.cabin = mergeG([paintG(buildCabin(L, D), C.dark)]);
       deck(0, 0.82, 3.05, 1.8, 0.13, 0.46, C.dark, 0.42);           // glareshield
       deck(0, 0.24, 4.2, 0.4, 0.3, 1.3, C.dark);                    // centre console
-      [-0.62, 0.62].forEach(function (x) {
+      for (const x of [-0.62, 0.62]) {
+        yield;
         deck(x, 0.2, 4.45, 0.6, 0.16, 0.62, C.seat);                // ACES II seat pan
         deck(x, 0.66, 4.82, 0.6, 0.94, 0.14, C.seat, -0.14);        // seat back
         deck(x, 1.16, 4.88, 0.34, 0.22, 0.16, C.seat);              // headbox
         // feet on the floor: stood on the seat pan's height he sat 28 cm
         // over the seat, his helmet 8 cm through the pane above him
         crewman(crewParts, x, D, APEX - 4.45);
-      });
+      }
       /* The four-pane frame: posts and cross frames seated on the skin. Every
          one runs along a line of the loft (a station or a row), so it is laid
          knot to knot along that line and bends where the skin bends. One
@@ -909,8 +921,10 @@
         F(xc, 0.07, xc, 0.215, 0.1); F(xo, 0.095, xo, 0.19, 0.1);
         F(0, 0.07, xc, 0.07); F(0, 0.215, xc, 0.215); F(xc, 0.095, xo, 0.095); F(xc, 0.19, xo, 0.19);
       });
+      yield;
       G.parts = mergeG(parts);
       // the two crew are their own mesh: a host empties a parked B-2
+      yield;
       G.crew = mergeG(crewParts);
       const glow = [];
       const gl = function (x, y, z, w, h, d, rx) { glow.push(paintG(xf(new THREE.BoxGeometry(w, h, d), x, D + y, APEX - z, rx || 0), C.glow)); };
@@ -920,6 +934,7 @@
       gl(0, 1.25, 5.12, 0.56, 0.1, 0.64, -0.2);                     // overhead panel, on the roof behind the panes
       G.glow = mergeG(glow);
     }
+    yield;
     // ---- the gear (own group: it retracts) ----
     // (the open wells are dark sheets that follow the belly, like the insignia:
     // a flat plane under a curved belly hung 26 cm clear of it at its edges)
@@ -940,7 +955,8 @@
         [-1, 1].forEach(function (s) { add(xf(new THREE.BoxGeometry(0.05, 0.9, 2.6), s * 0.58, yb - 0.45, z + 0.2), C.belly); });
         holes.push(paintG(patch(0, NOSE_D - 0.1, 1.1, 3.0, true), C.well));
       }
-      [-1, 1].forEach(function (s) {
+      for (const s of [-1, 1]) {
+        yield;
         const x = s * MAIN_X, z = APEX - MAIN_D, yb = botY(x, z);
         add(rod([x, yb, z], [x, 0.9, z], 0.2), C.gear);                         // oleo
         add(rod([x, 1.4, z], [x - s * 0.1, yb - 0.05, z - 1.6], 0.08), C.gear); // drag brace
@@ -951,7 +967,8 @@
         const dg = new THREE.BoxGeometry(0.06, 1.9, 4.2);
         add(xf(dg, x + s * 1.15, yb - 0.97, z), C.belly);
         holes.push(paintG(patch(x, MAIN_D, 1.9, 4.3, true), C.well));
-      });
+      }
+      yield;
       G.gear = mergeG(parts);
       G.wells = mergeG(holes);
     }
@@ -959,12 +976,14 @@
     {
       const walls = [];
       G.doors = [];
-      [-1, 1].forEach(function (s) {
+      for (const s of [-1, 1]) {
+        yield;
         const cx = s * (BAY_XI + BAY_XO) / 2;
         walls.push(paintG(buildBay(s, L), C.well));
         G.doors.push(buildDoor(s * BAY_XO, cx));
         G.doors.push(buildDoor(s * BAY_XI, cx));
-      });
+      }
+      yield;
       G.bayWalls = mergeG(walls);
       // the rotary launcher: a beam on the bay axis, two eight-armed spiders
       const rp = [];
@@ -978,7 +997,9 @@
           rp.push(paintG(rod([0, 0, e * 1.2], [Math.cos(a) * (RLA_R - 0.2), Math.sin(a) * (RLA_R - 0.2), e * 1.2], 0.03, 6), C.rla));
         }
       });
+      yield;
       G.rla = mergeG(rp);
+      yield;
       G.bomb = [buildBomb(true), buildBomb(false)];
     }
     // ---- lights: port red, starboard green (wingtips), white tail ----
@@ -989,6 +1010,7 @@
         L2.push(paintG(xf(new THREE.SphereGeometry(0.11, 8, 6), x, topY(x, z) + 0.05, z), s > 0 ? 0xff3a2e : 0x2fe07a));
       });
       L2.push(paintG(xf(new THREE.SphereGeometry(0.12, 8, 6), 0, topY(0, APEX - 18.5) + 0.06, APEX - 18.5), 0xf2f4ff));
+      yield;
       G.lamps = mergeG(L2);
     }
     // ---- a sheet that follows the skin, 15 mm off it: the insignia (upper port /
@@ -1016,7 +1038,9 @@
     G.insBot = patch(-xi, di, 1.8, 1.2, true);
 
     // ---- materials ----
-    const tex = skinTexture();
+    yield;
+    const tex = yield* skinTexture();
+    yield;
     if (tex && CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(tex);
     const M = {};
     M.skin = new THREE.MeshPhongMaterial({ color: tex ? 0xffffff : colour(C.skin), map: tex || null, shininess: 14, specular: 0x23272c });
@@ -1464,6 +1488,7 @@
       stealth: true,
       hullDown: false, faceThreat: false, reverseOut: false, screen: null,
     },
+    prepare: template.steps,
     build: build,
     animate: function (veh, dt, ctx) {
       const r = veh && veh.rig;

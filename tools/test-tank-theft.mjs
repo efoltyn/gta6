@@ -1,6 +1,8 @@
 import {loadGame,startRun} from "./lib/city-node.mjs";
 import assert from "node:assert/strict";
 const [device="phone",world="GangCity"]=process.argv.slice(2);
+// Country-border paths use a canvas API missing from the headless DOM.
+globalThis.Path2D ||= class { moveTo(){} lineTo(){} };
 const G=loadGame({device,frontier:world==="Frontier"}), C=G.CBZ;
 import {readFileSync} from "node:fs";
 // city-node has no currentScript.getAttribute and does not fetch the army realm.
@@ -13,7 +15,19 @@ const t0=now();
 await startRun(G,{origin:"exec"});
 
 const build=C.milModels.build; C.milModels=Object.create(C.milModels,{build:{writable:true}});
-const slices=[];
+// Include preparation in the measured work, even on frames where no
+// vehicle was placed. Never count a faster final build as the entire cost.
+const prepare=C.milModels.prepare, prepared=new Map(),slices=[];
+Object.defineProperty(C.milModels,"prepare",{value:function*(id,opts){
+  const it=prepare.call(this,id,opts);
+  for(;;) {
+    const t=now(),step=it.next();
+    if(slice)slice.push([id+"/prepare",now()-t]);
+    if(step.done)return;
+    prepared.set(id,(prepared.get(id)||0)+1);
+    yield step.value;
+  }
+}});
 let slice;
 C.milModels.build=function(...args){
   const start=now(),unit=build.apply(this,args);
@@ -28,6 +42,9 @@ for(let j=0;j<220&&C.fortBrandtFleet?.state()!=="ready";j++){
   if(slice.length)slices.push(slice);
 }
 slice=null;
+G.print("template yields",Object.fromEntries(prepared));
+assert.equal(C.fortBrandtFleet.state(),"ready");
+for(const id of ["a400m","b52","ah64_apache","uh60_black_hawk","m1_abrams","bradley_ifv","b2_spirit"])assert.ok(prepared.get(id)>1,id+" template never prepared");
 G.print("fleet build peak count and ms",Math.max(...slices.map(s=>s.length)),Math.max(...slices.map(s=>s.reduce((t,x)=>t+x[1],0))),"worst models",slices.flat().sort((a,b)=>b[1]-a[1]).slice(0,4));
 G.print(C.fortBrandtFleet?.work(),C.player.pos);
 const tanks=C.cityMilitaryVehicles.filter(v=>v.kind==="tank"&&!v.taken&&!v._world);

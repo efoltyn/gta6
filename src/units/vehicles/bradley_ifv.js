@@ -117,6 +117,7 @@
     // about (vehPickTarget scores by the first weapon) and is skipped by its
     // own minRange gate whenever it cannot fire; then the chain gun, then the coax
     weapons: [TOW, M242, COAX],
+    prepare: prepareBradley,
     build: function (ctx) { return buildBradley(ctx || {}); },
   });
 
@@ -212,11 +213,16 @@
   // finish: one BufferGeometry per slot. `grime` darkens low and underside
   // faces (dust, oil, shade); `uv` box-projects at 4 m per texture repeat.
   Builder.prototype.build = function (opts) {
+    const it = this.buildSteps(opts);
+    let r;
+    do { r = it.next(); } while (!r.done);
+    return r.value;
+  };
+  Builder.prototype.buildSteps = function* (opts) {
     opts = opts || {};
     const out = {};
-    const self = this;
-    Object.keys(this.slots).forEach(function (k) {
-      const s = self.slots[k];
+    for (const k of Object.keys(this.slots)) {
+      const s = this.slots[k];
       const P = new Float32Array(s.p), N = new Float32Array(s.n), C = new Float32Array(s.c);
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.BufferAttribute(P, 3));
@@ -245,7 +251,8 @@
       }
       g.computeBoundingBox(); g.computeBoundingSphere();
       out[k] = g;
-    });
+      if (P.length > 3000) yield;
+    }
     return out;
   };
 
@@ -270,7 +277,7 @@
     desert: { base: [178, 158, 118], gear: 0xa8966f },
     woodland: { base: [74, 84, 56], brown: [92, 74, 52], black: [34, 34, 30], gear: 0x4a5438 },
   };
-  function camoTexture(name) {
+  function* camoTexture(name) {
     if (typeof document === "undefined" || !document.createElement) return null;
     const N = CBZ.deviceClass === "phone" ? 256 : 512, cv = document.createElement("canvas"); cv.width = cv.height = N;
     const g = cv.getContext && cv.getContext("2d");
@@ -279,6 +286,7 @@
     if (!im || !im.data || !g.putImageData) return null;      // a canvas stub (node): flat paint
     const a = im.data, sc = SCHEME[name];
     for (let y = 0; y < N; y++) {
+      if (y && !(y % (N === 256 ? 8 : 4))) yield;
       for (let x = 0; x < N; x++) {
         const u = x / N * 4, v = y / N * 4;
         let c = sc.base;
@@ -304,9 +312,8 @@
     m._shared = true;
     return m;
   }
-  function materials(scheme) {
+  function materials(scheme, tex) {
     const sc = SCHEME[scheme];
-    const tex = camoTexture(scheme);
     const flat = sc.base;
     return {
       paint: std(tex ? { color: 0xffffff, map: tex, vertexColors: true, roughness: 0.78, metalness: 0.12 }
@@ -325,7 +332,7 @@
   const VC = { paint: 1, gear: 1, canvas: 1, crew: 1, shoe: 1 };
 
   /* ------------------------------------------------------------ the hull */
-  function buildHull(B) {
+  function* buildHull(B) {
     // the hull tub + sponsons + both glacis plates, lofted along Z
     const half = function (z) {
       const t = topAt(z), b = botAt(z), cy = function (y) { return clamp(y, b, t); };
@@ -335,7 +342,8 @@
     const zs = [-H.HL, H.rearBevZ, H.glacisZ, zAtTop(H.roof - H.chH), H.lowZ, zAtTop(H.sponB), H.HL].sort(function (a, b) { return a - b; });
     B.loft("paint", "z", zs.map(function (z) { return [z, sect(z)]; }));
 
-    [-1, 1].forEach(function (s) {
+    for (const s of [-1, 1]) {
+      yield;
       const xo = s * (H.spon + 0.028);
       // SPACED LAMINATE ARMOUR: bolted panels on the upper hull side, the
       // front one cut to the glacis line
@@ -382,8 +390,8 @@
       // grab rails along the roof edge
       B.cyl("metal", s * 1.38, H.roof + 0.10, -1.9, 0.014, 0.014, 1.2, "z", 5);
       [-2.45, -1.35].forEach(function (z) { B.cyl("metal", s * 1.38, H.roof + 0.05, z, 0.014, 0.014, 0.1, "y", 5); });
-    });
-
+    }
+    yield;
     // GLACIS: the engine access panel lines, its bolts, the trim of the nose
     B.onGlacis("paint", -0.45, 2.05, 1.5, 0.008, 0.018, 0.6);
     B.onGlacis("paint", -0.45, 3.0, 1.5, 0.008, 0.018, 0.6);
@@ -392,6 +400,7 @@
     for (let x = -1.1; x < 0.25; x += 0.22) { B.onGlacis("paint", x, 2.12, 0.04, 0.025, 0.04, 0.8); B.onGlacis("paint", x, 2.93, 0.04, 0.025, 0.04, 0.8); }
     B.box("paint", 0, H.noseBot + 0.07, H.HL + 0.01, 3.0, 0.03, 0.03, 0, 0, 0, 0.85);
 
+    yield;
     // ROOF: driver's hatch ring + periscopes (front left), engine grille and
     // exhaust (front right), turret ring, cargo hatch (rear)
     const dx = 0.72, dz = 1.30;
@@ -421,7 +430,7 @@
   }
 
   /* ------------------------------------------------------------ the turret */
-  function buildTurret(B) {
+  function* buildTurret(B) {
     const sl = function (y, f, s, sb, r, rw) {
       return [y, [[f * 0.70, 0], [s, -0.35], [s, -sb], [rw, r], [-rw, r], [-s, -sb], [-s, -0.35], [-f * 0.70, 0]]];
     };
@@ -455,6 +464,7 @@
     B.cyl("paint", 0.40, 0.85, -0.58, 0.31, 0.33, 0.06, "y", 16);
     B.cyl("paint", 0.40, 0.90, -0.58, 0.29, 0.29, 0.05, "y", 16, 0, 0, 0, 0.95);
     B.box("metal", 0.40, 0.94, -0.58, 0.20, 0.03, 0.03);
+    yield;
     // M257 smoke dischargers, four tubes a side, splayed out and up
     [-1, 1].forEach(function (s) {
       B.box("paint", s * 0.93, 0.50, 0.55, 0.16, 0.20, 0.20, 0, 0, 0, 0.85);
@@ -578,15 +588,39 @@
   }
 
   /* ------------------------------------------------------------ the template */
+  const jobs = {};
+  function job(scheme) {
+    return jobs[scheme] || (jobs[scheme] = CBZ.unitKit.sliced(() => templateSteps(scheme)));
+  }
   function template(scheme) {
+    return TPL[scheme] || job(scheme)();
+  }
+  // The fleet builds the vehicle, then marks it for the local terrain.
+  // Prepare both when those operations request different paint schemes.
+  function* prepareBradley(ctx = {}) {
+    THREE = ctx.THREE || W.THREE;
+    if (!THREE) return;
+    const scheme = buildScheme(ctx);
+    if (!TPL[scheme]) yield* job(scheme).steps();
+    if (ctx.ground) {
+      const marked = markScheme(ctx.nation, ctx.ground);
+      if (!TPL[marked]) yield* job(marked).steps();
+    }
+  }
+  function* templateSteps(scheme) {
     if (TPL[scheme]) return TPL[scheme];
     scratch();
-    const MT = materials(scheme);
+    const MT = materials(scheme, yield* camoTexture(scheme));
+    yield;
     const parts = {};
-    let B = new Builder(); buildHull(B);
-    parts.hull = B.build({ grime: { paint: 1 }, vc: VC, uv: { paint: 1 } });
-    B = new Builder(); buildTurret(B);
-    parts.turret = B.build({ grime: { paint: 1 }, y0: H.roof, vc: VC, uv: { paint: 1 } });
+    let B = new Builder(); yield* buildHull(B);
+    yield;
+    parts.hull = yield* B.buildSteps({ grime: { paint: 1 }, vc: VC, uv: { paint: 1 } });
+    yield;
+    B = new Builder(); yield* buildTurret(B);
+    yield;
+    parts.turret = yield* B.buildSteps({ grime: { paint: 1 }, y0: H.roof, vc: VC, uv: { paint: 1 } });
+    yield;
     B = new Builder(); buildGun(B); parts.gun = B.build({ vc: VC, uv: { paint: 1 } });
     B = new Builder(); buildTube(B); parts.tube = B.build({});
     B = new Builder(); buildTowBox(B); parts.tow = B.build({ vc: VC, uv: { paint: 1 } });
@@ -605,15 +639,22 @@
     parts.civ = B.build({ vc: VC, uv: { paint: 1 } });
     // crew figures, one per skin tone
     parts.cmd = []; parts.drv = [];
-    SKIN.forEach(function (sk) {
+    for (const sk of SKIN) {
+      yield;
       let F = new Builder(); buildFigure(F, sk, true); parts.cmd.push(F.build({ vc: VC }).crew);
+      yield;
       F = new Builder(); buildFigure(F, sk, false); parts.drv.push(F.build({ vc: VC }).crew);
-    });
+    }
+    yield;
     // running gear
     parts.wheel = wheelGeo(GEAR.r, 1.0);
+    yield;
     parts.idler = wheelGeo(GEAR.idler.r, 0.9);
+    yield;
     parts.roller = wheelGeo(GEAR.rollerR, 0.8);
+    yield;
     parts.sprocket = sprocketGeo(GEAR.drive.r);
+    yield;
     parts.shoe = shoeGeo();
     // instanced bounds: the whole running-gear envelope (r128 culls an
     // InstancedMesh by its geometry's sphere)
@@ -1119,10 +1160,12 @@
   Rig.prototype.ramp = function () { /* the ramp is drawn shut; a lowered ramp waits on the runtime telling us */ };
   Rig.prototype.setNation = function (id) { applyNation(this.root, this.P.flagMesh, id); };
   // the side's markings, right after build: the scheme for the ground, the flag
-  Rig.prototype.mark = function (nation, ground) {
+  function markScheme(nation, ground) {
     const g = String(ground || "");
-    const scheme = /grass|field|forest|wood|jungle|farm|island/.test(g) || (nation && WOODLAND[nation] && !/sand|desert|dune/.test(g)) ? "woodland" : "desert";
-    this.setScheme(scheme);
+    return /grass|field|forest|wood|jungle|farm|island/.test(g) || (nation && WOODLAND[nation] && !/sand|desert|dune/.test(g)) ? "woodland" : "desert";
+  }
+  Rig.prototype.mark = function (nation, ground) {
+    this.setScheme(markScheme(nation, ground));
     if (nation) this.setNation(nation);
   };
   Rig.prototype.setScheme = function (name) {
@@ -1220,10 +1263,13 @@
 
   /* =========================================================== build one */
   function hideProp(o, k, v) { Object.defineProperty(o, k, { value: v, enumerable: false, writable: true, configurable: true }); return v; }
+  function buildScheme(ctx) {
+    return ctx.scheme && SCHEME[ctx.scheme] ? ctx.scheme : (ctx.nation && WOODLAND[ctx.nation] ? "woodland" : "desert");
+  }
   function buildBradley(ctx) {
     THREE = ctx.THREE || W.THREE || null;
     if (!THREE) return null;
-    const scheme = ctx.scheme && SCHEME[ctx.scheme] ? ctx.scheme : (ctx.nation && WOODLAND[ctx.nation] ? "woodland" : "desert");
+    const scheme = buildScheme(ctx);
     const T = template(scheme), MT = T.MT, PT = T.parts;
     const matSlots = [];
     function meshes(parent, geos, name) {

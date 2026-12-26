@@ -28,7 +28,7 @@ const tank=C.milModels.build("m1_abrams",{seed:1});
 assert.ok(tank,"Abrams rig");
 const eye=new T.Vector3(0,1.3,-700),pt=eye.clone();
 const position=new T.Vector3(0,.1,-1900);
-const by={group:tank.group,pos:position,vehicle:true,name:"Abrams",kind:"tank",team:"red",def:{name:"Abrams"}};
+const by={group:tank.group,rig:tank.group.userData.rig,pos:position,vehicle:true,name:"Abrams",kind:"tank",team:"red",def:{name:"Abrams"}};
 by.group.position.copy(position);C.scene.add(by.group);
 const fire=read("battle/fire"),page=read("city/armypage");
 const land=vm.runInNewContext(page.slice(page.indexOf("const ARMY_JOIN"))+"\n"+fire.slice(fire.indexOf("function rocketLand("))+"\nrocketLand",
@@ -111,6 +111,82 @@ for(let i=0;i<170;i++)deathTick(dt);
 assert.equal(P.dead,false);
 reset();C.cityHurtPlayer(9999,0,0,"fell to the pavement",false,null,false);
 assert.equal(R.active(),false);
+// Host emits through real netactors and netseen. JSON roundtrip into the
+// guest's own handlers. Separate boom caches emulate independent browsers.
+reset();
+const net=C.net,wire=[],send=net.sendEv,lookup=C.netPuppetByNid;
+net.active=true;net.id=net.hostId=1;net.players.set(2,{id:2,name:"Guest"});
+net.sendEv=m=>wire.push(JSON.parse(JSON.stringify({...m,id:1})));
+net._handlers.state[0]({id:2,n:1,hp:1,p:[0,.1,-700]});
+const remote=C.netRemoteActor(2);
+person.nid=87531;
+remote.netHurt(999,0,-723,"gunned down by police",{by:person,origin:shot.origin,at:shot.point,wkey:"smg"});
+const npc=wire.pop();assert.equal(npc.shot.n,person.nid);assert.equal(npc.shot.w,"smg");
+const soldier={...person,nid:null,team:"red",wid:"ak47",i:17};
+remote.netHurt(999,0,-723,"shot by soldier",{by:soldier,origin:shot.origin,at:shot.point});
+const infantry=wire.pop();
+const host={CBZ:{game:g,killReplay:R,netRemoteActor:C.netRemoteActor,detonate(){},
+  net:{...net,on:(k,f)=>{if(k==="welcome")host.welcome=f;},onEv(){}}},THREE:T,performance,console};
+host.window=host;
+vm.runInNewContext(read("net/netseen"),host);
+host.welcome();
+Object.assign(by,{unitId:"m1_abrams",i:1});
+const boom=(p,z=-700)=>host.CBZ.detonate(0,1.3,z,"m830a1",{by,replay:p});
+boom(round.replay);boom(round.replay);boom({...round.replay,_netSeq:undefined});
+assert.equal(wire.length,2);assert.notEqual(wire[0].seq,wire[1].seq);
+assert.equal(wire[0].shot.v.length,36);assert.equal(wire[0].shot.r.length,2);assert.ok(JSON.stringify(wire[0]).length<512);
+boom({...round.replay,_netSeq:undefined},400);assert.ok(!wire.pop().shot);
+net.id=2;C.netPuppetByNid=id=>id===person.nid?person:null;
+const recv=m=>net._evHandlers[m.e][0](m);
+recv({...npc,id:7});assert.ok(!P.dead&&P.hp===1);
+assert.ok(!R.unpack({...npc,shot:{...npc.shot,n:551}}));
+assert.ok(!R.unpack({...wire[0],shot:{...wire[0].shot,v:Array(39).fill(0)}}));
+assert.ok(!R.unpack({...wire[0],shot:{...wire[0].shot,u:"__proto__"}}));
+assert.ok(!R.unpack({...wire[0],id:3}));
+let posed=false;
+const aim=C.actorAimAt;
+C.actorAimAt=(a,...args)=>{aim(a,...args);if(a.wid==="ak47"&&a._weaponProp?.visible)posed=true;};
+function verifyRelease(auto){
+  const actor=C.scene.getObjectByName("Fatal shot replay").children[0],assets=new Set(),shared=new Set();
+  for(const mesh of actor.children){
+    const src=mesh._posePart;
+    for(const o of [src.geometry,...[src.material].flat()])shared.add(o);
+    for(const o of [mesh.geometry,...[mesh.material].flat()])assets.add(o);
+  }
+  let released=0,borrowed=0;
+  const drop=()=>released++,bad=()=>borrowed++;
+  for(const o of shared)o.addEventListener("dispose",bad);
+  for(const o of assets)if(!shared.has(o))o.addEventListener("dispose",drop);
+  if(auto)for(let i=0;i<500&&R.active();i++)replayFrame(dt);
+  R.stop();
+  for(const o of shared)o.removeEventListener("dispose",bad);
+  assert.equal(borrowed,0);assert.equal(released,[...assets].filter(o=>!shared.has(o)).length);
+  G.print("Replay release",released,"owned assets, preserved",shared.size,"sources");
+}
+const stage=C.stage,kit=C.combatKit;
+for(const m of [npc,infantry,infantry]){
+  reset();
+  if(posed){
+    const known=R.unpack(m),a=R.capture(known.by,known.hit,false);
+    C.stage={...stage,cast(){throw Error("not installed");}};
+    C.combatKit={...kit,roleFor(){return "rifle";},wear(){throw Error("not installed");}};
+    P.dead=true;assert.ok(R.begin(a,"Soldier"));
+  }else{recv(m);if(!P.dead)recv(m);}
+  if(!R.active())G.print("Failed shot",m,G.warns.slice(-4));
+  assert.equal(R.state()?.kind,"Bullet");replayFrame(dt);verifyRelease(false);
+}
+C.stage=stage;C.combatKit=kit;
+reset();
+C.actorAimAt=aim;
+assert.ok(posed,"army replay rig aims with a visible rifle");
+const detonate=C.detonate;
+let blasts=0;C.detonate=(...args)=>{blasts++;return detonate(...args);};
+recv(wire[0]);recv(wire[0]);assert.equal(blasts,1);
+assert.equal(R.state()?.kind,"Shell");assert.ok(R.state().total>1194);
+assert.ok(R.state().n<=13);verifyRelease(true);
+recv(wire[1]);assert.equal(blasts,2);
+C.detonate=detonate;C.netPuppetByNid=lookup;net.active=false;net.sendEv=send;
+G.print("PASS guest cop, infantry, shell, duplicate suppression, burst, malformed and non-host rejection. Packet bytes",JSON.stringify(npc).length,JSON.stringify(wire[0]).length);
 reset();C.CONFIG.CITY_PERMADEATH=true;
 round.replay=null;path(round,"Missile");
 C.cityHurtPlayer(9999,0,-700,"caught in an explosion",false,by,false,{kind:"blast",replay:round.replay,point:eye});

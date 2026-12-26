@@ -3470,7 +3470,8 @@
     if (car._unitResp) return;
     car._unitResp = { phase: "call", call: call, t: 0, flashT: (car._rbBar && car._rbBar.phase) ? 0.12 : 0, seen: false, at: { x: call.x, z: call.z }, crew: [], lane: false, shotHit: false, reactT: 0, unbuckleT: 0, exitQ: null, exiting: 0 };
     _responding.push(car);
-    if (CBZ.cityWakeCar) { try { CBZ.cityWakeCar(car); } catch (e) {} }
+    if (car._fleetId && CBZ.cityDispatchCar) CBZ.cityDispatchCar(car);
+    else if (CBZ.cityWakeCar) { try { CBZ.cityWakeCar(car); } catch (e) {} }
     if (CBZ.sfxAt) CBZ.sfxAt("siren", car.pos.x, car.pos.z);
     if (car._fleetId && CBZ.responseFleet) CBZ.responseFleet.route(car,call.x,call.z);
     else if (CBZ.cityRouteDrive) CBZ.cityRouteDrive(car, { mode: "goto", goalX: call.x, goalZ: call.z, topV: 19, offRoadTopV: 6, stopDist: 5, allowOffRoad: false });
@@ -5324,7 +5325,7 @@
     if (tgt.isPlayer) {
       // a REMOTE player (multiplayer): the wound travels over the wire and is
       // applied by the victim's own client
-      if (tgt.netHurt) { tgt.netHurt(dmg, c.pos.x, c.pos.z, "gunned down by police"); return true; }
+      if (tgt.netHurt) { tgt.netHurt(dmg, c.pos.x, c.pos.z, "gunned down by police", {by:c,origin:from,at:{x:tgt.pos.x,y:ty,z:tgt.pos.z},wkey:cw}); return true; }
       // pass the cop ACTOR so death.js can spectate them; cityHurtPlayer derives
       // the "a SWAT officer" / "the police" display name from it (killfeed + title).
       if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(dmg, c.pos.x, c.pos.z, "gunned down by police", rng() < 0.012, c, false, {kind:"bullet",origin:from,impact:{x:tgt.pos.x,y:ty,z:tgt.pos.z},wkey:cw});

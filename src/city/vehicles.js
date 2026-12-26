@@ -11000,13 +11000,26 @@
     if (!c) return;
     if (c._proxy && CBZ.carInstances) CBZ.carInstances.release(c);
     if (c._deferred && !c._clearing) materializeCar(c);
+    if (c._sleep && c._shed && !c._clearing) materializeCar(c);
+    leaveSleep(c);
+  }
+  function leaveSleep(c) {
     if (!c._sleep) return;
     c._sleep = false;
-    if (c._shed && !c._clearing) materializeCar(c);
-    if (c.group) c.group.visible = true;
+    if (c.group) c.group.visible = !c._deferred;
     const i = sleepers.indexOf(c);
     if (i >= 0) { sleepers[i] = sleepers[sleepers.length - 1]; sleepers.pop(); }
   }
+  // A dispatch changes who drives this car, not where it is. Off-screen
+  // vehicles keep their real position, damage and route. Follow the moving
+  // record with the traffic streamer rather than waiting on the yard cell.
+  CBZ.cityDispatchCar = function (c) {
+    const far = p => !p || (c.pos.x-p.x)**2 + (c.pos.z-p.z)**2 > 320*320;
+    if (!c?._deferred || !far(CBZ.player?.pos) || !far(CBZ.camera?.position)) return wakeCar(c);
+    if (c._proxy && CBZ.carInstances) CBZ.carInstances.release(c);
+    leaveSleep(c);
+    CBZ.carNeedsBody(c);
+  };
   CBZ.cityWakeCar = wakeCar;
   CBZ.citySleepCar = sleepCar;
 

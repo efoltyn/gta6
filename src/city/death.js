@@ -316,7 +316,7 @@
       // cleanly through killerName() so g._cityKiller is ALWAYS a readable
       // display string (never "[object Object]" or "a stranger").
       const isObj = typeof attacker === "object";
-      const canSpec = !!(isObj && attacker.pos && !attacker.ghost && !(attacker.isPlayer && attacker.netKind !== "player"));
+      const canSpec = !!(isObj && attacker.pos && !attacker._netRig && !attacker.ghost && !(attacker.isPlayer && attacker.netKind !== "player"));
       g._cityKillerActor = canSpec ? attacker : null;
       g._cityKiller = killerName(attacker);
       g._cityKillerT = CBZ.now || 0;
@@ -350,7 +350,7 @@
     // If vitals keeps you alive, retain it solely for that wound's bleed-out.
     const kind = hitKind(hit, reason, fromX, fromZ, attacker);
     let shot = null;
-    if (P.hp <= 0 && attacker?.group && CBZ.killReplay && (incoming?.replay || kind === "bullet" || incoming?.shot)) {
+    if (P.hp <= 0 && (attacker?.group || attacker?._netRig) && CBZ.killReplay && (incoming?.replay || kind === "bullet" || incoming?.shot)) {
       try {
         let info = incoming;
         if (!info?.origin && !info?.replay && !attacker.hostActor && !attacker.armyUnit && CBZ.actorMuzzle)
