@@ -326,6 +326,8 @@
   const live = [], shapes = [];
   const STATS = { airFrames: 0, peak: 0, lastLaunch: null, landings: 0, passes: 0, noList: 0, inelig: 0, far: 0, noFit: 0, bodies: 0, fitted: 0, jumps: 0, falls: 0, wallPush: 0, playerPush: 0, pedPush: 0, animalPush: 0, rays: 0, meshHits: 0 };
   let playerVy0 = 0, playerAirPrev = false;
+  let idleWait = 0, lastChkX = 1e9, lastChkY = 1e9, lastChkZ = 1e9, lastListLen = -1, lastWildNear = undefined;
+  const WIDE_R2 = 140 * 140;
 
   function eligible(a) {
     return a && a.group && !a.dead && !a.ridden && !a._seizedBy && !a._jawHeld && !a.swim &&
@@ -343,19 +345,40 @@
     const pvy = +CBZ.player.vy || 0;
     const youJumped = pvy > 5 && playerVy0 <= 1 && !CBZ.player.driving;
     playerVy0 = pvy;
+    const py = P.y || 0;
+    const wildNear = CBZ.wildlifeAnyNear;
+    const wokeByWild = wildNear === true && lastWildNear === false;
+    lastWildNear = wildNear;
+    if (!wokeByWild && idleWait > 0 && list.length === lastListLen && !youJumped) {
+      const mdx = P.x - lastChkX, mdy = py - lastChkY, mdz = P.z - lastChkZ;
+      if (mdx * mdx + mdy * mdy + mdz * mdz < 400) {
+        idleWait--;
+        STATS.bodies = 0;
+        return;
+      }
+    }
+    const isGuest = !!(CBZ.net && CBZ.net.guest && CBZ.net.guest());
     live.length = 0;
     const N2 = NEAR * NEAR;
+    let anyWithin140 = false;
     for (let i = 0; i < list.length; i++) {
       const a = list[i];
       if (!eligible(a)) { STATS.inelig++; if (a && a._abody) { a._abody.air = false; a._abody.lx = NaN; } continue; }
-      const gp = a.group.position, dx = gp.x - P.x, dz = gp.z - P.z;
-      if (dx * dx + dz * dz > N2) { STATS.far++; if (a._abody) a._abody.lx = NaN; continue; }
+      const gp = a.group.position, dx = gp.x - P.x, dy = gp.y - py, dz = gp.z - P.z;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 <= WIDE_R2) anyWithin140 = true;
+      if (d2 > N2) { STATS.far++; if (a._abody) a._abody.lx = NaN; continue; }
       const f = fitOf(a, false);
       if (!f) { STATS.noFit++; continue; }
       live.push(a);
     }
     STATS.bodies = live.length;
-    if (!live.length) return;
+    if (!live.length) {
+      idleWait = anyWithin140 ? (isGuest ? 8 : 5) : (isGuest ? 20 : 15);
+      lastChkX = P.x; lastChkY = py; lastChkZ = P.z; lastListLen = list.length;
+      return;
+    }
+    idleWait = 0;
     while (shapes.length < live.length) shapes.push({});
 
     for (let i = 0; i < live.length; i++) {

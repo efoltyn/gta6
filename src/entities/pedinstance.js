@@ -1501,7 +1501,13 @@
     rec.parked = true; rec.rig.qAt = -1;                 // (whatever a quick walk knew about him is off: walk him)
     const p = rec.pool;
     if (p && p.unparked > 0) p.unparked--;
-    if (rec.slot >= 0 && p.mesh) { p.mesh.setMatrixAt(rec.slot, _park); p.mDirty = true; }
+    if (rec.slot >= 0 && p.mesh) {
+      const a = p.mesh.instanceMatrix.array, k = rec.slot << 4;
+      a[k] = a[k + 1] = a[k + 2] = a[k + 3] = a[k + 4] = a[k + 5] = a[k + 6] = a[k + 7] =
+      a[k + 8] = a[k + 9] = a[k + 10] = a[k + 11] = a[k + 12] = a[k + 13] = a[k + 14] = 0;
+      a[k + 15] = 1;
+      p.mDirty = true;
+    }
   }
 
   // Swap-pop out of BOTH indexes (its pool and its rig) so neither list can
@@ -1707,7 +1713,20 @@
      always drew themselves and still do. */
   function claim(rig, o) {
     let rec = o._pinst;
-    if (rec && rec.dead) { o._pinst = null; rec = null; }
+    if (rec && !rec.dead) {
+      const m = o.material, g = o.geometry;
+      if (rec.geo === g && rec.mat === m && m && m.visible !== false && m.transparent !== true &&
+          !o.isInstancedMesh && !o.isSkinnedMesh && (!o.userData || !o.userData.pedInstSkip)) {
+        const map = m.map || null, em = m.emissive;
+        if (rec.map === map && rec.cast === !!o.castShadow &&
+            rec.ei === (m.emissiveIntensity != null ? m.emissiveIntensity : 1) &&
+            (!em || (em.r === rec.er && em.g === rec.eg && em.b === rec.eb)) &&
+            (!rec.ps || (!rec.ps.moved && rec.ps.ver === map.version))) {
+          rec.stamp = stamp;
+          return rec;
+        }
+      }
+    } else if (rec && rec.dead) { o._pinst = null; rec = null; }
     if (!poolable(o)) { if (rec) release(rec); return null; }
     const m = o.material;
     if (rec) {
@@ -1745,9 +1764,16 @@
      axis column scaled and the translation column carried through, in the
      same multiply-add order Matrix4.multiplyMatrices uses (the same floats);
      any other L (a lofted limb's) takes the full product. */
-  function putInstance(a, k, w, rec) {
+  function putInstance(a, k, w, rec, alreadyDirty) {
     const L = rec.L;
     if (!L) {
+      if (alreadyDirty) {
+        a[k] = w[0]; a[k + 1] = w[1]; a[k + 2] = w[2]; a[k + 3] = w[3];
+        a[k + 4] = w[4]; a[k + 5] = w[5]; a[k + 6] = w[6]; a[k + 7] = w[7];
+        a[k + 8] = w[8]; a[k + 9] = w[9]; a[k + 10] = w[10]; a[k + 11] = w[11];
+        a[k + 12] = w[12]; a[k + 13] = w[13]; a[k + 14] = w[14]; a[k + 15] = w[15];
+        return false;
+      }
       let chg = false;
       for (let i = 0; i < 16; i++) {
         const v = w[i];
@@ -1759,27 +1785,39 @@
     const d = rec.Ld;
     if (d) {
       const sx = d[0], sy = d[1], sz = d[2], tx = d[3], ty = d[4], tz = d[5];
-      const v0 = w[0] * sx, v1 = w[1] * sx, v2 = w[2] * sx, v3 = w[3] * sx;
-      const v4 = w[4] * sy, v5 = w[5] * sy, v6 = w[6] * sy, v7 = w[7] * sy;
-      const v8 = w[8] * sz, v9 = w[9] * sz, v10 = w[10] * sz, v11 = w[11] * sz;
-      const v12 = w[0] * tx + w[4] * ty + w[8] * tz + w[12];
-      const v13 = w[1] * tx + w[5] * ty + w[9] * tz + w[13];
-      const v14 = w[2] * tx + w[6] * ty + w[10] * tz + w[14];
-      const v15 = w[3] * tx + w[7] * ty + w[11] * tz + w[15];
-      const chg = Math.fround(v12) !== a[k + 12] || Math.fround(v13) !== a[k + 13] || Math.fround(v14) !== a[k + 14] ||
-        Math.fround(v0) !== a[k] || Math.fround(v1) !== a[k + 1] || Math.fround(v2) !== a[k + 2] ||
-        Math.fround(v4) !== a[k + 4] || Math.fround(v5) !== a[k + 5] || Math.fround(v6) !== a[k + 6] ||
-        Math.fround(v8) !== a[k + 8] || Math.fround(v9) !== a[k + 9] || Math.fround(v10) !== a[k + 10] ||
-        Math.fround(v3) !== a[k + 3] || Math.fround(v7) !== a[k + 7] || Math.fround(v11) !== a[k + 11] || Math.fround(v15) !== a[k + 15];
-      if (chg) {
+      const w0 = w[0], w1 = w[1], w2 = w[2], w3 = w[3];
+      const w4 = w[4], w5 = w[5], w6 = w[6], w7 = w[7];
+      const w8 = w[8], w9 = w[9], w10 = w[10], w11 = w[11];
+      const w12 = w[12], w13 = w[13], w14 = w[14], w15 = w[15];
+      const v0 = w0 * sx, v1 = w1 * sx, v2 = w2 * sx, v3 = w3 * sx;
+      const v4 = w4 * sy, v5 = w5 * sy, v6 = w6 * sy, v7 = w7 * sy;
+      const v8 = w8 * sz, v9 = w9 * sz, v10 = w10 * sz, v11 = w11 * sz;
+      const v12 = w0 * tx + w4 * ty + w8 * tz + w12;
+      const v13 = w1 * tx + w5 * ty + w9 * tz + w13;
+      const v14 = w2 * tx + w6 * ty + w10 * tz + w14;
+      const v15 = w3 * tx + w7 * ty + w11 * tz + w15;
+      if (alreadyDirty ||
+          Math.fround(v12) !== a[k + 12] || Math.fround(v13) !== a[k + 13] || Math.fround(v14) !== a[k + 14] ||
+          Math.fround(v0) !== a[k] || Math.fround(v1) !== a[k + 1] || Math.fround(v2) !== a[k + 2] ||
+          Math.fround(v4) !== a[k + 4] || Math.fround(v5) !== a[k + 5] || Math.fround(v6) !== a[k + 6] ||
+          Math.fround(v8) !== a[k + 8] || Math.fround(v9) !== a[k + 9] || Math.fround(v10) !== a[k + 10] ||
+          Math.fround(v3) !== a[k + 3] || Math.fround(v7) !== a[k + 7] || Math.fround(v11) !== a[k + 11] || Math.fround(v15) !== a[k + 15]) {
         a[k] = v0; a[k + 1] = v1; a[k + 2] = v2; a[k + 3] = v3;
         a[k + 4] = v4; a[k + 5] = v5; a[k + 6] = v6; a[k + 7] = v7;
         a[k + 8] = v8; a[k + 9] = v9; a[k + 10] = v10; a[k + 11] = v11;
         a[k + 12] = v12; a[k + 13] = v13; a[k + 14] = v14; a[k + 15] = v15;
+        return !alreadyDirty;
       }
-      return chg;
+      return false;
     }
     const e = _inst.multiplyMatrices(rec.mesh.matrixWorld, L).elements;
+    if (alreadyDirty) {
+      a[k] = e[0]; a[k + 1] = e[1]; a[k + 2] = e[2]; a[k + 3] = e[3];
+      a[k + 4] = e[4]; a[k + 5] = e[5]; a[k + 6] = e[6]; a[k + 7] = e[7];
+      a[k + 8] = e[8]; a[k + 9] = e[9]; a[k + 10] = e[10]; a[k + 11] = e[11];
+      a[k + 12] = e[12]; a[k + 13] = e[13]; a[k + 14] = e[14]; a[k + 15] = e[15];
+      return false;
+    }
     let chg = false;
     for (let i = 0; i < 16; i++) {
       const v = e[i];
@@ -1889,62 +1927,77 @@
     return true;
   }
   const _fallbackTexs = new Set();
-  const _rawMaps = [];
   let _pageHadDefers = false;
   function placeRig(rig) {
-    let whole = true, stamped = 0;
-    rig.loose.length = 0;
-    _all.length = 0;
-    const rawMaps = _rawMaps; rawMaps.length = 0;
-    for (let i = 0; i < _parts.length; i++) {
-      const m0 = _parts[i] && _parts[i].material;
-      rawMaps[i] = m0 && m0.map ? m0.map : null;
-      _all.push(_parts[i]);
-      const rec = claim(rig, _parts[i]);
-      if (rec === null) rig.loose.push(_parts[i]);        // draws itself, always (a head with a bending neck)
-      _parts[i] = rec;                                    // the mesh is rec.mesh from here on
+    let whole = true, stamped = 0, anyAsk = false;
+    const parts = _parts, n = parts.length, loose = rig.loose, all = _all;
+    loose.length = 0;
+    all.length = n;
+    for (let i = 0; i < n; i++) {
+      const part = parts[i];
+      all[i] = part;
+      const rec = claim(rig, part);
+      if (rec === null) loose.push(part);                 // draws itself, always (a head with a bending neck)
+      parts[i] = rec;                                     // the mesh is rec.mesh from here on
       if (rec === false) whole = false;                   // poolable, but no pool would take it
-      else if (rec) { if (rec.rig === rig) stamped++; if (rec.slot < 0) whole = false; }
+      else if (rec) {
+        if (rec.rig === rig) stamped++;
+        if (rec.slot < 0) whole = false;
+        else if (rec.pool && rec.pool.ask) anyAsk = true;
+      }
     }
     // every record this rig holds was reached this frame: sweepRig has
     // nothing to park or reap, so it can skip the second pass over them
     if (stamped === rig.recs.length) rig.clean = stamp;
     // (NOBODY IN PIECES, above: a set of his is not linked yet. Then he draws himself, all of him, if that is)
-    rig.late = whole && unlinked(rig);
-    if (rig.late || !whole) { rig.late = selfLate(_all); if (!rig.late) whole = false; }
+    rig.late = whole && (anyAsk || loose.length > 0) ? unlinked(rig) : false;
+    if (rig.late || !whole) { rig.late = selfLate(all); if (!rig.late) whole = false; }
     if (!whole) {
       // The whole body draws itself this frame: nothing on the hide layer,
       // no instance left holding a pose. It re-checks every frame, so the
       // moment its last combo gets a live pool the body moves over in one go.
-      for (let i = 0; i < _parts.length; i++) {
-        if (rawMaps[i]) _fallbackTexs.add(rawMaps[i]);
-        const rec = _parts[i];
+      for (let i = 0; i < n; i++) {
+        const o0 = all[i], m0 = o0 && o0.material;
+        if (m0 && m0.map) _fallbackTexs.add(m0.map);
+        const rec = parts[i];
         if (!rec) continue;
         park(rec); show(rec);
       }
-      fallbackMeshes += _parts.length;
+      fallbackMeshes += n;
       rig.selfDrawn = true;
       return;
     }
     rig.selfDrawn = false;
-    for (let i = 0; i < _parts.length; i++) {
-      const rec = _parts[i];
-      if (!rec) { if (rawMaps[i]) _fallbackTexs.add(rawMaps[i]); fallbackMeshes++; continue; } // an attachment that was never poolable
+    for (let i = 0; i < n; i++) {
+      const rec = parts[i];
+      if (!rec) {
+        const o0 = all[i], m0 = o0 && o0.material;
+        if (m0 && m0.map) _fallbackTexs.add(m0.map);
+        fallbackMeshes++;
+        continue;                                         // an attachment that was never poolable
+      }
       const o = rec.mesh, p = rec.pool, m = o.material;
+      const pm = p.mesh, slot = rec.slot, dirty = p.mDirty;
       /* The instance matrix is world * L — L reshapes the shared unit cube
          into THIS part's box. o.matrixWorld itself is left as the TRUE part
          transform (walk() wrote it a moment ago), because gore.js decomposes
          it for the flying limb and getWorldPosition callers read it; folding L
          into it would hand them a body-sized object at a corner offset. */
-      if (putInstance(p.mesh.instanceMatrix.array, rec.slot << 4, o.matrixWorld.elements, rec)) p.mDirty = true;
+      if (putInstance(pm.instanceMatrix.array, slot << 4, o.matrixWorld.elements, rec, dirty)) p.mDirty = true;
       if (rec.parked) { rec.parked = false; p.unparked++; p.mDirty = true; }
       p.live++;
       if (!rec.hidden) hide(rec);       // the instance now carries this pose
       const c = m.color;
       if (c && (c.r !== rec.cr || c.g !== rec.cg || c.b !== rec.cb)) {
         rec.cr = c.r; rec.cg = c.g; rec.cb = c.b;
-        _col.setRGB(c.r, c.g, c.b);
-        p.mesh.setColorAt(rec.slot, _col);
+        const ic = pm.instanceColor;
+        if (ic) {
+          const ca = ic.array, ci = slot * 3;
+          ca[ci] = c.r; ca[ci + 1] = c.g; ca[ci + 2] = c.b;
+        } else {
+          _col.setRGB(c.r, c.g, c.b);
+          pm.setColorAt(slot, _col);
+        }
         p.cDirty = true;
       }
     }

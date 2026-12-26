@@ -2887,6 +2887,11 @@
   // between first person and the third-person shoulder owner.
   let _crossShown = null;
   let _crossArmor = null;
+  let _crossHot = null, _crossBlocked = null, _crossDry = null, _crossLocked = null;
+  let _retFrame = 0, _retLastYaw = 1e9, _retLastPitch = 1e9, _retLastX = 1e9, _retLastY = 1e9, _retLastZ = 1e9;
+  let _retLastW = -1, _retLastArmed = null, _retLastAim = null, _retLastShow = null;
+  let _retLastAimHit = false, _retLastMuzDmg = false, _retLastBlocked = false, _retLastTarget = "";
+  let _retLastProt = false, _retLastSX = 50, _retLastSY = 50;
   /* WHETHER THE RETICLE SHOWS — the one answer, asked by the per-frame pass
      and by the eye toggle (setActive). Not on a parachute's risers, not on an
      animal, not in cuffs, not down the sights (the sight on the gun IS the
@@ -6417,8 +6422,10 @@
       cross.style.width = "34px";
       cross.style.height = "34px";
       const hasLock = !!(CBZ.lockonTarget && CBZ.lockonTarget());
-      cross.classList.toggle("locked", hasLock);
-      cross.classList.remove("hot", "blocked", "dry");
+      if (hasLock !== _crossLocked) { cross.classList.toggle("locked", hasLock); _crossLocked = hasLock; }
+      if (_crossHot !== false) { cross.classList.remove("hot"); _crossHot = false; }
+      if (_crossBlocked !== false) { cross.classList.remove("blocked"); _crossBlocked = false; }
+      if (_crossDry !== false) { cross.classList.remove("dry"); _crossDry = false; }
       reticleState.x = 50; reticleState.y = 50; reticleState.conePx = 34; reticleState.blocked = false;
     }
 
@@ -6889,7 +6896,7 @@
 
     // `cross` is already resolved at the top of this same pass
     if (cross) {
-      const aim = aimedActor(armed() ? w.range : MELEE);
+      const isArmed = armed();
       // reticle breathes with the live cone: tight at rest, blooms with recoil,
       // bloom accumulation, movement AND suppression — so the crosshair
       // HONESTLY shows where shots will land (the AAA contract between
@@ -6899,7 +6906,7 @@
       const suppK = CBZ.suppressionAccuracyMul ? CBZ.suppressionAccuracyMul(CBZ.player) : 1;
       const adsReticleK = aimHeld ? 0.58 : 1;
       const bipodK = bipodActive(w) ? 0.48 : 1;
-      const size = armed()
+      const size = isArmed
         ? Math.min(30, Math.max(16, (12 + w.spread * 180 + bloom * 240 + recoil * 16 + mv * 7 + (fps.reloading > 0 ? 6 : 0)) * suppK * adsReticleK * bipodK))
         : 18;
       const sizeStr = size.toFixed(1) + "px";
@@ -6907,55 +6914,89 @@
       if (sizeStr !== _crossH) { cross.style.height = sizeStr; _crossH = sizeStr; }
       reticleState.conePx = size;
 
-      // Project the REAL muzzle ray's nearest impact. In open space this sits
-      // at screen centre; beside a wall it shifts to expose shoulder parallax
-      // instead of promising a shot the barrel cannot physically make.
-      let cameraHit = null, muzzleHit = null, muzzleBlocked = false;
-      if (armed() && CBZ.camera) {
-        aimForward(reticleDir);
-        cameraHit = resolveShot(w, reticleDir, undefined, undefined, false, _shotCam);
-        if (cameraHit && cameraHit.point) reticlePoint.copy(cameraHit.point);
-        else reticlePoint.copy(CBZ.camera.position).addScaledVector(reticleDir, w.range);
-        muzzleWorld(reticleOrigin);
-        const intendedDistance = reticleOrigin.distanceTo(reticlePoint);
-        reticleDir.copy(reticlePoint).sub(reticleOrigin).normalize();
-        muzzleHit = resolveShot(w, reticleDir, reticleOrigin, undefined, false, _shotMuz);
-        const cameraIdentity = reticleHitIdentity(cameraHit);
-        const muzzleIdentity = reticleHitIdentity(muzzleHit);
-        // Camera intent and barrel truth are allowed to disagree beside cover,
-        // but the HUD must SAY so. Amber means the actual muzzle ray is caught
-        // by something nearer than the object under the centre sight.
-        muzzleBlocked = !!(cameraIdentity && muzzleIdentity !== cameraIdentity && muzzleHit &&
-          muzzleHit.dist + 0.22 < intendedDistance && (muzzleHit.wall || reticleDamageable(muzzleHit)));
-        if (muzzleHit && muzzleHit.point) reticlePoint.copy(muzzleHit.point);
-        reticlePoint.project(CBZ.camera);
-        if (Number.isFinite(reticlePoint.x) && Number.isFinite(reticlePoint.y) && reticlePoint.z > -1 && reticlePoint.z < 1) {
-          const sx = Math.max(4, Math.min(96, (reticlePoint.x * 0.5 + 0.5) * 100));
-          const sy = Math.max(4, Math.min(96, (-reticlePoint.y * 0.5 + 0.5) * 100));
-          const sxStr = sx.toFixed(2) + "%", syStr = sy.toFixed(2) + "%";
-          if (sxStr !== _crossL) { cross.style.left = sxStr; _crossL = sxStr; }
-          if (syStr !== _crossT) { cross.style.top = syStr; _crossT = syStr; }
-          reticleState.x = sx; reticleState.y = sy;
-        } else {
-          if (_crossL !== "50%") { cross.style.left = "50%"; _crossL = "50%"; }
-          if (_crossT !== "50%") { cross.style.top = "50%"; _crossT = "50%"; }
-          reticleState.x = reticleState.y = 50;
+      // Throttle passive reticle raycasts (aimedActor + camera/muzzle resolveShot)
+      // when NOT firing; always scan immediately on trigger pull, weapon/ADS/
+      // visibility change, or a large camera jump.
+      const camYaw = CBZ.cam ? CBZ.cam.yaw : 0;
+      const camPitch = fps.active ? fps.fp : (CBZ.cam ? CBZ.cam.pitch : 0);
+      const cp = CBZ.camera && CBZ.camera.position;
+      const cx = cp ? cp.x : 0, cy = cp ? cp.y : 0, cz = cp ? cp.z : 0;
+      const dYaw = Math.abs(camYaw - _retLastYaw), dPitch = Math.abs(camPitch - _retLastPitch);
+      const dxC = cx - _retLastX, dyC = cy - _retLastY, dzC = cz - _retLastZ;
+      const dPos2 = dxC * dxC + dyC * dyC + dzC * dzC;
+      const nearlyStill = dYaw < 0.015 && dPitch < 0.015 && dPos2 < 0.000225;
+      const bigMove = dYaw > 0.08 || dPitch > 0.08 || dPos2 > 0.0625;
+      const stateChanged = _retFrame === 0 || fps.weapon !== _retLastW || isArmed !== _retLastArmed ||
+        aimHeld !== _retLastAim || crossShow !== _retLastShow;
+      const netActive = !!(CBZ.net && CBZ.net.active);
+      const needScan = triggerHeld || stateChanged || bigMove ||
+        (crossShow && (netActive && nearlyStill ? (_retFrame % 3 === 0) : (_retFrame & 1) === 0));
+      _retFrame++;
+
+      if (needScan) {
+        _retLastYaw = camYaw; _retLastPitch = camPitch;
+        _retLastX = cx; _retLastY = cy; _retLastZ = cz;
+        _retLastW = fps.weapon; _retLastArmed = isArmed;
+        _retLastAim = aimHeld; _retLastShow = crossShow;
+
+        const aim = aimedActor(isArmed ? w.range : MELEE);
+        // Project the REAL muzzle ray's nearest impact. In open space this sits
+        // at screen centre; beside a wall it shifts to expose shoulder parallax
+        // instead of promising a shot the barrel cannot physically make.
+        let cameraHit = null, muzzleHit = null, muzzleBlocked = false;
+        let sx = 50, sy = 50;
+        if (isArmed && CBZ.camera) {
+          aimForward(reticleDir);
+          cameraHit = resolveShot(w, reticleDir, undefined, undefined, false, _shotCam);
+          if (cameraHit && cameraHit.point) reticlePoint.copy(cameraHit.point);
+          else reticlePoint.copy(CBZ.camera.position).addScaledVector(reticleDir, w.range);
+          muzzleWorld(reticleOrigin);
+          const intendedDistance = reticleOrigin.distanceTo(reticlePoint);
+          reticleDir.copy(reticlePoint).sub(reticleOrigin).normalize();
+          muzzleHit = resolveShot(w, reticleDir, reticleOrigin, undefined, false, _shotMuz);
+          const cameraIdentity = reticleHitIdentity(cameraHit);
+          const muzzleIdentity = reticleHitIdentity(muzzleHit);
+          // Camera intent and barrel truth are allowed to disagree beside cover,
+          // but the HUD must SAY so. Amber means the actual muzzle ray is caught
+          // by something nearer than the object under the centre sight.
+          muzzleBlocked = !!(cameraIdentity && muzzleIdentity !== cameraIdentity && muzzleHit &&
+            muzzleHit.dist + 0.22 < intendedDistance && (muzzleHit.wall || reticleDamageable(muzzleHit)));
+          if (muzzleHit && muzzleHit.point) reticlePoint.copy(muzzleHit.point);
+          reticlePoint.project(CBZ.camera);
+          if (Number.isFinite(reticlePoint.x) && Number.isFinite(reticlePoint.y) && reticlePoint.z > -1 && reticlePoint.z < 1) {
+            sx = Math.max(4, Math.min(96, (reticlePoint.x * 0.5 + 0.5) * 100));
+            sy = Math.max(4, Math.min(96, (-reticlePoint.y * 0.5 + 0.5) * 100));
+          }
         }
-      } else {
-        reticleState.x = reticleState.y = 50;
+        _retLastSX = sx; _retLastSY = sy;
+        _retLastBlocked = muzzleBlocked;
+        _retLastTarget = reticleHitKind(muzzleHit || cameraHit);
+        _retLastAimHit = !!aim;
+        _retLastMuzDmg = reticleDamageable(muzzleHit);
+        // A HOT reticle over somebody no weapon in this game can hurt is the HUD
+        // promising a shot that childsafe.js will refuse (AIM_CHILD_NO_ASSIST).
+        // Tested on BOTH the acquire and the real muzzle hit, because either can
+        // be the protected actor; childUnaided(null) is false, so nothing else
+        // changes and the "blocked"/"dry"/"locked" states are untouched.
+        _retLastProt = childUnaided(aim && aim.actor) || childUnaided(muzzleHit && muzzleHit.actor);
       }
-      reticleState.blocked = muzzleBlocked;
-      reticleState.target = reticleHitKind(muzzleHit || cameraHit);
-      // A HOT reticle over somebody no weapon in this game can hurt is the HUD
-      // promising a shot that childsafe.js will refuse (AIM_CHILD_NO_ASSIST).
-      // Tested on BOTH the acquire and the real muzzle hit, because either can
-      // be the protected actor; childUnaided(null) is false, so nothing else
-      // changes and the "blocked"/"dry"/"locked" states are untouched.
-      const aimProtected = childUnaided(aim && aim.actor) || childUnaided(muzzleHit && muzzleHit.actor);
-      cross.classList.toggle("hot", !muzzleBlocked && !aimProtected && (!!aim || reticleDamageable(muzzleHit)));
-      cross.classList.toggle("blocked", muzzleBlocked);
-      cross.classList.toggle("dry", armed() && fps.ammo <= 0);
-      cross.classList.toggle("locked", !!lockTarget);   // soft aim-lock is tracking someone
+
+      if (isArmed && CBZ.camera) {
+        const sxStr = _retLastSX === 50 ? "50%" : _retLastSX.toFixed(2) + "%";
+        const syStr = _retLastSY === 50 ? "50%" : _retLastSY.toFixed(2) + "%";
+        if (sxStr !== _crossL) { cross.style.left = sxStr; _crossL = sxStr; }
+        if (syStr !== _crossT) { cross.style.top = syStr; _crossT = syStr; }
+      }
+      reticleState.x = _retLastSX; reticleState.y = _retLastSY;
+      reticleState.blocked = _retLastBlocked;
+      reticleState.target = _retLastTarget;
+      const hotNow = !_retLastBlocked && !_retLastProt && (_retLastAimHit || _retLastMuzDmg);
+      const dryNow = isArmed && fps.ammo <= 0;
+      const lockNow = !!lockTarget;
+      if (hotNow !== _crossHot) { cross.classList.toggle("hot", hotNow); _crossHot = hotNow; }
+      if (_retLastBlocked !== _crossBlocked) { cross.classList.toggle("blocked", _retLastBlocked); _crossBlocked = _retLastBlocked; }
+      if (dryNow !== _crossDry) { cross.classList.toggle("dry", dryNow); _crossDry = dryNow; }
+      if (lockNow !== _crossLocked) { cross.classList.toggle("locked", lockNow); _crossLocked = lockNow; }   // soft aim-lock is tracking someone
     }
   });
 

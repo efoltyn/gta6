@@ -87,6 +87,7 @@
   CBZ.onUpdate(33.6, function () {
     const G = CBZ.navGrid, g = CBZ.game;
     if (!G) return;
+    if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) { if (G.idle) G.idle(); return; }
     const pl = CBZ.player;
     if (!on() || !g || g.mode !== "city" || g.state !== "playing" || !pl) { G.idle(); return; }
     // Flying or driving fast (>8 m/s): hold the existing navGrid instead of

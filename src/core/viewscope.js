@@ -782,9 +782,19 @@
     cam.updateWorldMatrix(true, false);
     _m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
     viewF.setFromProjectionMatrix(_m);
+    const vp = viewF.planes;
+    const vp0 = vp[0].normal, v0x = vp0.x, v0y = vp0.y, v0z = vp0.z, v0w = vp[0].constant;
+    const vp1 = vp[1].normal, v1x = vp1.x, v1y = vp1.y, v1z = vp1.z, v1w = vp[1].constant;
+    const vp2 = vp[2].normal, v2x = vp2.x, v2y = vp2.y, v2z = vp2.z, v2w = vp[2].constant;
+    const vp3 = vp[3].normal, v3x = vp3.x, v3y = vp3.y, v3z = vp3.z, v3w = vp[3].constant;
+    const vp4 = vp[4].normal, v4x = vp4.x, v4y = vp4.y, v4z = vp4.z, v4w = vp[4].constant;
+    const vp5 = vp[5].normal, v5x = vp5.x, v5y = vp5.y, v5z = vp5.z, v5w = vp[5].constant;
     const sun = CBZ.sun;
     const shadowFrame = !!(R.shadowMap && R.shadowMap.enabled && sun && sun.castShadow && sun.shadow &&
       (R.shadowMap.needsUpdate || R.shadowMap.autoUpdate));
+    let s0x = 0, s0y = 0, s0z = 0, s0w = 0, s1x = 0, s1y = 0, s1z = 0, s1w = 0;
+    let s2x = 0, s2y = 0, s2z = 0, s2w = 0, s3x = 0, s3y = 0, s3z = 0, s3w = 0;
+    let s4x = 0, s4y = 0, s4z = 0, s4w = 0, s5x = 0, s5y = 0, s5z = 0, s5w = 0;
     if (shadowFrame) {
       // WebGLShadowMap.render builds the shadow camera from the light's world
       // matrix and its target's; do the identical thing one frame early.
@@ -794,25 +804,37 @@
         sun.shadow.updateMatrices(sun);
         sunF.copy(sun.shadow.getFrustum());
       } catch (e) { return; }              // cannot be exact → hide nothing this frame
+      const sp = sunF.planes;
+      const sp0 = sp[0].normal; s0x = sp0.x; s0y = sp0.y; s0z = sp0.z; s0w = sp[0].constant;
+      const sp1 = sp[1].normal; s1x = sp1.x; s1y = sp1.y; s1z = sp1.z; s1w = sp[1].constant;
+      const sp2 = sp[2].normal; s2x = sp2.x; s2y = sp2.y; s2z = sp2.z; s2w = sp[2].constant;
+      const sp3 = sp[3].normal; s3x = sp3.x; s3y = sp3.y; s3z = sp3.z; s3w = sp[3].constant;
+      const sp4 = sp[4].normal; s4x = sp4.x; s4y = sp4.y; s4z = sp4.z; s4w = sp[4].constant;
+      const sp5 = sp[5].normal; s5x = sp5.x; s5y = sp5.y; s5z = sp5.z; s5w = sp[5].constant;
       A.shadowFrames++;
     }
+    const occOn = occValid && A.occOccluders > 0;
     // PAST THE FOG (see the header): the eye and the range past which every
     // pixel is fog colour, when the scene fog is the linear one sight.js reads
     const fog = CBZ.scene && CBZ.scene.fog;
     const SG = (fog && fog.isFog && CBZ.CONFIG.VIEW_FOG_SCOPE !== false && CBZ.sight) ? CBZ.sight() : null;
     root.updateWorldMatrix(false, false);
     const rootId = isIdentity(root.matrixWorld);
-    const reach = rootId && SG && SG.reach > 0 ? SG.reach : Infinity;
-    const now = performance.now();
-    const kids = root.children;
+    const hasReach = !!(rootId && SG && SG.reach > 0);
+    const reach = hasReach ? SG.reach : Infinity;
+    const sgX = hasReach ? SG.x : 0, sgZ = hasReach ? SG.z : 0;
+    const now = hasReach ? performance.now() : 0;
+    const kids = root.children, nKids = kids.length;
     let n = 0, nf = 0, no = 0, spent = 0, measures = MEASURES_PER_FRAME, loneMeasures = CBZ.deviceClass === "phone" ? 24 : 120, fogMeasures = FOG_MEASURES_PER_FRAME, safeChecks = FOG_SAFE_PER_FRAME;
-    for (let i = 0; i < kids.length; i++) {
+    for (let i = 0; i < nKids; i++) {
       const o = kids[i];
       if (!o.visible) continue;                                   // farcull's (or anyone's) hide — theirs
-      if (!o.isGroup && !o.isMesh) continue;
-      if (o.isGroup && !o.children.length) continue;
-      if (reach < Infinity && !o.isInstancedMesh) {
-        const b = o._cbzView;
+      const isGrp = o.isGroup;
+      if (!isGrp && !o.isMesh) continue;
+      if (isGrp && !o.children.length) continue;
+      const isInst = o.isInstancedMesh;
+      let b = o._cbzView;
+      if (hasReach && !isInst) {
         let cx = 0, cy = 0, cz = 0, r = -1;
         if (b && !b.dyn && !b.loose) { cx = b.x; cy = b.y; cz = b.z; r = b.r + PAD; }
         else if ((b && b.dyn && !(b.r > MAX_R)) || (!b && o.userData && o.userData.dynamic)) {
@@ -820,45 +842,79 @@
           if ((!f || now - f.at >= FOG_REMEASURE_MS) && fogMeasures > 0) { fogMeasures--; A.fogMeasures++; f = moverSphere(o, now); }
           if (f && f.ok) { cx = o.position.x; cy = o.position.y; cz = o.position.z; r = f.r; }
         }
-        if (r >= 0 && Math.sqrt((cx - SG.x) * (cx - SG.x) + (cz - SG.z) * (cz - SG.z)) - r > reach) {
-          let sc = o._cbzSafe;
-          if ((!sc || sc.kids !== o.children.length) && safeChecks > 0) { safeChecks--; sc = { safe: fogSafeTree(o), kids: o.children.length }; o._cbzSafe = sc; }
-          if (sc && sc.safe && sc.kids === o.children.length) {
-            _s.center.set(cx, cy, cz); _s.radius = r;
-            if (!(shadowFrame && sunF.intersectsSphere(_s))) {
-              o.visible = false; o._cbzScopeHidden = true; hidden.push(o); nf++;
-              continue;
+        if (r >= 0) {
+          const dx = cx - sgX, dz = cz - sgZ, rr = reach + r;
+          if (dx * dx + dz * dz > rr * rr) {
+            let sc = o._cbzSafe;
+            if ((!sc || sc.kids !== o.children.length) && safeChecks > 0) { safeChecks--; sc = { safe: fogSafeTree(o), kids: o.children.length }; o._cbzSafe = sc; }
+            if (sc && sc.safe && sc.kids === o.children.length) {
+              const nr = -r;
+              const inSun = shadowFrame &&
+                !(s0x * cx + s0y * cy + s0z * cz + s0w < nr ||
+                  s1x * cx + s1y * cy + s1z * cz + s1w < nr ||
+                  s2x * cx + s2y * cy + s2z * cz + s2w < nr ||
+                  s3x * cx + s3y * cy + s3z * cz + s3w < nr ||
+                  s4x * cx + s4y * cy + s4z * cz + s4w < nr ||
+                  s5x * cx + s5y * cy + s5z * cz + s5w < nr);
+              if (!inSun) {
+                o.visible = false; o._cbzScopeHidden = true; hidden.push(o); nf++;
+                continue;
+              }
             }
           }
         }
       }
-      if (!o.isGroup && !o.isInstancedMesh && !occValid) continue; // a lone mesh is one O(1) frustum test already when occlusion is off
+      if (!isGrp && !isInst && !occOn) continue; // a lone mesh is one O(1) frustum test already when occlusion is off
       // Lone THREE.Mesh measurement is O(1) (boundingBox already cached) — do
       // NOT consume MEASURES_PER_FRAME so batch-wall/batch-inert occlusion-cull on frame 1!
-      const fresh = o._cbzView === undefined;
+      const fresh = b === undefined;
       if (fresh) {
         // (and no more than three milliseconds of them: a street that has just come has groups of thousands, and two
         // dozen of those were 71 ms in one step, r80 @999.9. What is not measured yet is drawn, as ever)
         if (spent > 3) continue;
-        if (o.isGroup || o.isInstancedMesh) { if (measures <= 0) continue; measures--; }
+        if (isGrp || isInst) { if (measures <= 0) continue; measures--; }
         else if (o.name !== "batch-wall" && o.name !== "batch-inert") { if (loneMeasures <= 0) continue; loneMeasures--; }
         A.measures++;
+        const q0 = performance.now();
+        b = CBZ.subtreeSphere(o);
+        spent += performance.now() - q0;
+      } else if (b.iv !== null && o.instanceMatrix && o.instanceMatrix.version !== b.iv) {
+        b = CBZ.subtreeSphere(o);
       }
-      const q0 = fresh ? performance.now() : 0, b = CBZ.subtreeSphere(o);
-      if (fresh) spent += performance.now() - q0;
       if (b.dyn) continue;
-      if (b.loose && !(occValid && o.userData && o.userData.bld && b.hasBox)) continue;
-      if (o.position.x !== b.px || o.position.y !== b.py || o.position.z !== b.pz) { b.dyn = true; continue; }   // it moved: an actor, not a building
+      if (b.loose && !(occOn && o.userData && o.userData.bld && b.hasBox)) continue;
+      const op = o.position;
+      if (op.x !== b.px || op.y !== b.py || op.z !== b.pz) { b.dyn = true; continue; }   // it moved: an actor, not a building
       A.tested++;
-      _s.center.set(b.x, b.y, b.z); _s.radius = b.r + PAD;
-      if (!b.loose && !viewF.intersectsSphere(_s)) {
-        if (shadowFrame && sunF.intersectsSphere(_s)) continue;
+      const bx = b.x, by = b.y, bz = b.z, nr = -(b.r + PAD);
+      if (!b.loose &&
+          (v0x * bx + v0y * by + v0z * bz + v0w < nr ||
+           v1x * bx + v1y * by + v1z * bz + v1w < nr ||
+           v2x * bx + v2y * by + v2z * bz + v2w < nr ||
+           v3x * bx + v3y * by + v3z * bz + v3w < nr ||
+           v4x * bx + v4y * by + v4z * bz + v4w < nr ||
+           v5x * bx + v5y * by + v5z * bz + v5w < nr)) {
+        if (shadowFrame &&
+            !(s0x * bx + s0y * by + s0z * bz + s0w < nr ||
+              s1x * bx + s1y * by + s1z * bz + s1w < nr ||
+              s2x * bx + s2y * by + s2z * bz + s2w < nr ||
+              s3x * bx + s3y * by + s3z * bz + s3w < nr ||
+              s4x * bx + s4y * by + s4z * bz + s4w < nr ||
+              s5x * bx + s5y * by + s5z * bz + s5w < nr)) continue;
         o.visible = false; o._cbzScopeHidden = true; hidden.push(o); n++;
         continue;
       }
       // Building-box software occlusion test (only when visible in view frustum)
-      if (occValid && b.hasBox && !(shadowFrame && sunF.intersectsSphere(_s))) {
-        if (isBoxOccluded(b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ, 1.2)) {
+      if (occOn && b.hasBox &&
+          !(shadowFrame &&
+            !(s0x * bx + s0y * by + s0z * bz + s0w < nr ||
+              s1x * bx + s1y * by + s1z * bz + s1w < nr ||
+              s2x * bx + s2y * by + s2z * bz + s2w < nr ||
+              s3x * bx + s3y * by + s3z * bz + s3w < nr ||
+              s4x * bx + s4y * by + s4z * bz + s4w < nr ||
+              s5x * bx + s5y * by + s5z * bz + s5w < nr))) {
+        Q[0] = b.minX; Q[1] = b.minY; Q[2] = b.minZ; Q[3] = b.maxX; Q[4] = b.maxY; Q[5] = b.maxZ; Q[6] = 1.2;
+        if (boxIn(false)) {
           o.visible = false; o._cbzScopeHidden = true; hidden.push(o); no++;
           continue;
         }

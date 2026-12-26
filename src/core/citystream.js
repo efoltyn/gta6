@@ -280,8 +280,11 @@
   function busList(quiet) {
     const out = [], now = performance.now();
     if (!whole && (!quiet || !listNames || now - listNamesAt > 1000)) {
-      listNames = []; listNamesAt = now;
-      for (const k of Object.keys(CBZ)) if (Array.isArray(CBZ[k]) && !OWN_BUSES[k]) listNames.push(k);
+      const _guestBus = !CBZ.cardUp && !!(CBZ.net && CBZ.net.guest && CBZ.net.guest());
+      if (!(_guestBus && listNames && now - listNamesAt < 1000)) {
+        listNames = []; listNamesAt = now;
+        for (const k of Object.keys(CBZ)) if (Array.isArray(CBZ[k]) && !OWN_BUSES[k]) listNames.push(k);
+      }
     }
     const had = new Set();
     const add = function (arr, name) { if (Array.isArray(arr) && !had.has(arr) && Object.isExtensible(arr)) had.add(arr), out.push({ arr: arr, name: name, n: arr.length }); };
@@ -449,7 +452,9 @@
       let done = true;
       const it = job._it;
       const prevLate = CBZ.sliceLate;
-      const sliceEnd = performance.now() + (CBZ.cardUp ? 12 : 4);
+      const _guestStep = !CBZ.cardUp && !!(CBZ.net && CBZ.net.guest && CBZ.net.guest());
+      const _stepMs = CBZ.cardUp ? 12 : (_guestStep ? (CBZ.frameWorkMs > 12 ? 0.65 : 1.0) : 4);
+      const sliceEnd = performance.now() + _stepMs;
       if (!prevLate) CBZ.sliceLate = function () { return performance.now() >= sliceEnd; };
       let R;
       try { R = capture(job, function () { done = !it || !!it.next().done; }, { noPre: !first, noPost: true }); }
@@ -962,11 +967,12 @@
   const WALK_N = 4000;
   let walk = null;                  // { set, stack, t0 }
   const packQ = [];                 // { job, t } parked, waiting to be packed
-  function walkStep() {
+  function walkStep(maxNodes) {
     if (!walk) { if (!CBZ.scene) return; walk = { set: new WeakSet(), stack: [CBZ.scene], t0: performance.now() }; }
     const st = walk.stack, set = walk.set;
+    const lim = maxNodes > 0 ? maxNodes : WALK_N;
     let n = 0;
-    while (st.length && n < WALK_N) {
+    while (st.length && n < lim) {
       const o = st.pop(); n++;
       if (o.geometry) set.add(o.geometry);
       const ch = o.children; for (let i = 0; i < ch.length; i++) st.push(ch[i]);
@@ -975,10 +981,12 @@
   }
   // (every frame, from workFrame): walk on while something waits; pack one
   // job whose wait is over
-  function packStep() {
+  function packStep(deadline) {
     if (!packQ.length) return;
+    if (deadline != null && performance.now() >= deadline) return;
     const it = packQ[0];
-    if (!(inUseAt > it.t)) { walkStep(); return; }
+    if (!(inUseAt > it.t)) { walkStep(deadline != null ? 400 : WALK_N); return; }
+    if (deadline != null && performance.now() >= deadline) return;
     packQ.shift();
     const job = it.job;
     if (job.state !== "parked" || !job.objs) return;     // came back, or freed meanwhile
@@ -2093,7 +2101,7 @@
     if (held(j)) return;                              // (asked for after the plan listed it)
     if (!now && j.state === "built" && j.objs && !rectKeeps(j.rect, past(HYST) + (j.spill || 0) + more(j)) && leaves(j)) return;
     const t0 = performance.now();
-    if (j.state === "built" && j.objs && !rectKeeps(j.rect, past(HYST) + (j.spill || 0) + more(j))) { park(j); const ms = performance.now() - t0; CBZ.streamStats.ms.park += ms; slowNote(j, "park", ms); if (ms > 3 && CBZ.deviceClass === "phone") return;      // (put away in this frame, let go of in a later one: the plan lists it again)
+    if (j.state === "built" && j.objs && !rectKeeps(j.rect, past(HYST) + (j.spill || 0) + more(j))) { park(j); const ms = performance.now() - t0; CBZ.streamStats.ms.park += ms; slowNote(j, "park", ms); if (!now && ((ms > 3 && CBZ.deviceClass === "phone") || (!CBZ.cardUp && CBZ.net && CBZ.net.guest && CBZ.net.guest()))) return;      // (put away in this frame, let go of in a later one: the plan lists it again)
      ; }
     const t1 = performance.now();
     if (j.state === "parked" && j.fn && !j.noFree && !rectKeeps(j.rect, past(FREE_DIST) + more(j))) { freeJob(j); const ms = performance.now() - t1; CBZ.streamStats.ms.free += ms; slowNote(j, "free", ms); }
@@ -2207,8 +2215,10 @@
     // While airborne, BUILT metro HLOD already stands in for every building so
     // never force blocking urgent=true builds inside planTick (let workFrame
     // build stepped jobs smoothly without 400-576 ms flight freezes).
-    const URGENT_BUDGET_MS = CBZ.isMobileDevice ? 3 : 4;
-    const frameBusy = !force && CBZ.frameWorkMs > 20;
+    const guestPlaying = !force && !CBZ.cardUp && !!(CBZ.net && CBZ.net.guest && CBZ.net.guest());
+    const guestHeavy = guestPlaying && CBZ.frameWorkMs > 12;
+    const URGENT_BUDGET_MS = guestPlaying ? (guestHeavy ? 0.65 : 1.2) : (CBZ.isMobileDevice ? 3 : 4);
+    const frameBusy = !force && (guestPlaying ? CBZ.frameWorkMs > 12 : CBZ.frameWorkMs > 20);
     const urgentStart = performance.now();
     let urgentDone = 0;
     let soon = false;
@@ -2237,15 +2247,20 @@
       const sp = spillOf(j), mr = more(j), Vs = (VIEW + sp) * (VIEW + sp), Ss = (SOON + sp + mr) * (SOON + sp + mr);
       const isHold = held(j);
       if (!isHold && VIEW > 0 && !EYE.airborne && !inAircraft && (jobDist(j, EYE.x, EYE.z) < Vs || jobDist(j, P.pos.x, P.pos.z) < Vs)) {
-        if (frameBusy) {
+        // On a playing MP Guest, keep <45 m pop-in crisp, defer >55 m (or >45 m
+        // when frameWorkMs > 12) into urgentOverflow so workFrame builds stepped.
+        const dUrg2 = guestPlaying ? Math.min(jobDist(j, EYE.x, EYE.z), jobDist(j, P.pos.x, P.pos.z)) : 0;
+        const closeUrgent = !guestPlaying || dUrg2 <= 45 * 45;
+        if ((frameBusy && !(guestPlaying && closeUrgent)) || (guestPlaying && dUrg2 > 55 * 55)) {
           urgentOverflow.push(j);
           soon = true;
           continue;
         }
+        const allowUrg = (urgentDone === 0 && closeUrgent) || (performance.now() - urgentStart < URGENT_BUDGET_MS);
         if (inSteps(j) && CFG.STREAM_URGENT_STEPS !== false) {
           if (!stepping || stepping === j) {
-            if (urgentDone === 0 || performance.now() - urgentStart < URGENT_BUDGET_MS) {
-              j._urgent = true;
+            if (allowUrg) {
+              if (closeUrgent) j._urgent = true;
               let done = false;
               do done = bringIn(j, false); while (!done && performance.now() - urgentStart < URGENT_BUDGET_MS);
               stepping = done ? null : j;
@@ -2262,8 +2277,8 @@
           }
           continue;
         }
-        if ((!stepping || stepping === j) && (urgentDone === 0 || performance.now() - urgentStart < URGENT_BUDGET_MS)) {
-          j._urgent = true;
+        if ((!stepping || stepping === j) && allowUrg) {
+          if (closeUrgent) j._urgent = true;
           if (!bringIn(j, false)) {
             stepping = j;
             soon = true;
@@ -2321,15 +2336,22 @@
     const inAir = !!(P0 && P0._aircraft && P0.pos && P0.pos.y > 80);
     const maxShare = !CBZ.cardUp ? Math.min(FRAME_MAX_MS, 4.5) : FRAME_MAX_MS;
     const isGuestPlaying = !CBZ.cardUp && !!(CBZ.net && CBZ.net.guest && CBZ.net.guest());
-    const netBusy = !!(CBZ.net && CBZ.net.active && CBZ.frameWorkMs > (isGuestPlaying ? 14.5 : 18));
+    const guestHeavy = isGuestPlaying && CBZ.frameWorkMs > 12;
+    const guestBudget = guestHeavy ? 0.65 : 1.2;
+    const netBusy = !!(CBZ.net && CBZ.net.active && CBZ.frameWorkMs > (isGuestPlaying ? 12 : 18));
     const rawShare = Math.max(FRAME_MIN_MS, Math.min(maxShare, (plan.soon ? RATE_SOON_MS : RATE_MS) * Math.max(0.001, dt || 1 / 60)));
-    let share = (stepping && stepping._urgent) ? maxShare : inAir ? Math.min(rawShare, 2.5) : rawShare;
-    if (netBusy) share = Math.min(share, isGuestPlaying ? 0.75 : 2.0);
+    let share = (stepping && stepping._urgent && !isGuestPlaying) ? maxShare : inAir ? Math.min(rawShare, 2.5) : rawShare;
+    if (isGuestPlaying) share = Math.min(share, guestBudget);
+    else if (netBusy) share = Math.min(share, 2.0);
+    const frameDeadline = isGuestPlaying ? (t0 + guestBudget) : Infinity;
     const freeOut = function () {
       if (plan.oi >= plan.out.length) return;
       const t1 = performance.now();
-      const outBudget = netBusy ? Math.min(OUT_MS, isGuestPlaying ? 0.75 : 1.5) : (inAir ? Math.min(OUT_MS, 1.5) : OUT_MS);
-      const maxOut = inAir ? 2 : 99;
+      const outBudget = isGuestPlaying
+        ? Math.min(OUT_MS, Math.max(0, frameDeadline - t1))
+        : (netBusy ? Math.min(OUT_MS, 1.5) : (inAir ? Math.min(OUT_MS, 1.5) : OUT_MS));
+      if (outBudget <= 0.05) return;
+      const maxOut = isGuestPlaying ? 1 : (inAir ? 2 : 99);
       let outDone = 0;
       beginParkBatch();
       try {
@@ -2342,7 +2364,8 @@
       }
     };
     const isPhone = CBZ.deviceClass === "phone";
-    if (isPhone) freeOut();
+    const outFirst = isPhone || (isGuestPlaying && plan.oi < plan.out.length && (playFrames & 3) === 0);
+    if (outFirst) freeOut();
     let did = false;
     // a job in steps keeps going until it is whole (its parts are held out
     // of the scene meanwhile), wherever the player went
@@ -2351,7 +2374,7 @@
       did = true;
     }
     while (!stepping && plan.wi < plan.want.length) {
-      if (did && performance.now() - t0 >= share) break;
+      if ((did || (isGuestPlaying && outFirst)) && performance.now() - t0 >= share) break;
       const j = plan.want[plan.wi++];
       const lm = isAirLandmark(j);
       if (j.state === "built") continue;
@@ -2373,8 +2396,8 @@
       did = true;
       while (stepping && performance.now() - t0 < share) { if (bringIn(stepping, false)) stepping = null; }
     }
-    if (!isPhone) freeOut();
-    packStep();
+    if (!outFirst) freeOut();
+    packStep(isGuestPlaying ? frameDeadline : null);
     const ms = performance.now() - t0;
     RING[ringN++ % RING.length] = ms;
     if (ms > CBZ.streamStats.frameMaxMs) CBZ.streamStats.frameMaxMs = +ms.toFixed(1);
@@ -2420,14 +2443,15 @@
     CBZ.onUpdate(0.05, function (dt) {
       if (!CBZ.slice || !CBZ.slice.stream || !CBZ.game || CBZ.game.mode !== "city") return;
       const _inAirP = !!(CBZ.player && CBZ.player._aircraft && CBZ.player.pos && CBZ.player.pos.y > 100);
+      const _isGuestP = !CBZ.cardUp && !!(CBZ.net && CBZ.net.guest && CBZ.net.guest());
       playFrames++;
       acc += dt || 0;
-      if (acc >= (_inAirP ? 0.35 : 0.1)) {
+      if (acc >= (_inAirP ? 0.35 : (_isGuestP ? 0.15 : 0.1))) {
         acc = 0;
         const tp0 = performance.now();
         planTick(false);
         // If planTick already spent budget on urgent builds, defer workFrame to next frame
-        if (performance.now() - tp0 >= 4) return;
+        if (performance.now() - tp0 >= (_isGuestP ? (CBZ.frameWorkMs > 12 ? 0.45 : 0.8) : 4)) return;
       }
       workFrame(dt);
     });

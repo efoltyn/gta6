@@ -682,7 +682,7 @@
 
   // what a row says of him
   function tell(P, r, n) {
-    P.way.push(n, { x: r[1], y: r[7] || 0, z: r[2], h: r[3], s: r[4] });
+    P.way.pushScalar(n, r[1], r[7] || 0, r[2], r[3], r[4], 0, false);
     const fl = r[5] | 0;
     P.hp = r[6];
     P.ko = (fl & 4) ? 1 : 0;
@@ -697,7 +697,7 @@
   const waiting = new Map();                  // nid -> his latest row
   const SPAWN_MAX_D2 = 125 * 125;
   const PUP_HIDE_D2 = 121 * 121, PUP_SHOW_D2 = 103 * 103;
-  const PUP_BACK_D2 = 18 * 18, PUP_KO_SETTLED_D2 = 58 * 58, PUP_SHARE_D2 = 16 * 16;
+  const PUP_BACK_D2 = 18 * 18, PUP_KO_SETTLED_D2 = 58 * 58, PUP_SHARE_D2 = 12 * 12;
   const CAR_HIDE_D2 = 220 * 220, CAR_SHOW_D2 = 200 * 200;
   const _camFwd = new THREE.Vector3();
   let _puppetFrame = 0, lastReap = 0;
@@ -747,7 +747,7 @@
         if (net.dentsOf) net.dentsOf(C, (carInfo.get(nid) || {}).d);
       }
       C.lastSeen = now;
-      C.way.push(m.n, { x: r[1], y: r[5] || 0, z: r[2], h: r[3], v: r[4] });
+      C.way.pushScalar(m.n, r[1], r[5] || 0, r[2], r[3], 0, r[4], false);
     }
     // anything the host stopped reporting for a while is gone (despawn/grant)
     if (now - lastReap > 1000) {
@@ -780,7 +780,8 @@
       if (fl > 0.05) { cfx = _camFwd.x / fl; cfz = _camFwd.z / fl; hasFwd = true; }
     }
     const now = performance.now();
-    const idleSlot = (_puppetFrame++ & 3);
+    const pf = _puppetFrame++;
+    const idleSlot = (pf & 3);
     const shareGait = CBZ.gait && CBZ.gait.share;
     const poseT0 = now;
     let fallStarts = 0, posedFar = 0;
@@ -845,7 +846,7 @@
                 if (CBZ.animChar) { if (d2 > PUP_SHARE_D2) posedFar++; CBZ.animChar(P.ch, spd, dt); }
               } else {
                 P._idleDt = (P._idleDt || 0) + dt;
-                if ((P.nid & 3) === idleSlot && CBZ.animChar) {
+                if ((d2 > 576 ? ((pf + P.nid) & 7) === 0 : (P.nid & 3) === idleSlot) && CBZ.animChar) {
                   const banked = Math.min(0.25, P._idleDt);
                   P._idleDt = 0;
                   if (d2 > PUP_SHARE_D2) posedFar++;

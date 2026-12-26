@@ -168,7 +168,7 @@
     R.loading = !!m.ld;
     const last = R.way.last();
     R.clock.heard(m.n, last && last.x === m.p[0] && last.z === m.p[2]);
-    R.way.push(m.n, { x: m.p[0], y: m.p[1], z: m.p[2], h: m.h || 0, s: m.s || 0, stop: !!(m.dead || m.ld || m.car || m.fly) });
+    R.way.pushScalar(m.n, m.p[0], m.p[1], m.p[2], m.h || 0, m.s || 0, 0, !!(m.dead || m.ld || m.car || m.fly));
     R.hp = m.hp;
     if (!R.dead && m.dead) R.deadAt = performance.now();
     if (R.dead && !m.dead) { // respawned: rebuild the rig (death pose mangled it)
@@ -185,9 +185,9 @@
     if (m.fly) {
       if (!R.fly || R.fly.type !== m.fly[0]) { dropCar(R); R.carModel = undefined; }
       R.fly = { type: String(m.fly[0]), q: m.fly.slice(4, 8), up: performance.now() };
-      R.carWay.push(m.n, { x: m.fly[1], y: m.fly[2], z: m.fly[3], h: 0, v: m.fly[8] || 1 });
+      R.carWay.pushScalar(m.n, m.fly[1], m.fly[2], m.fly[3], 0, 0, m.fly[8] || 1, false);
     } else if (R.driving) {
-      R.carWay.push(m.n, { x: m.car[1], y: m.car[5] || 0, z: m.car[2], h: m.car[3], v: m.car[4] || 0 });
+      R.carWay.pushScalar(m.n, m.car[1], m.car[5] || 0, m.car[2], m.car[3], 0, m.car[4] || 0, false);
       const look = m.car[0] + "|" + m.cp;
       if (R.carModel !== look) { dropCar(R); R.carModel = look; R.carLook = { m: m.cm, p: m.cp }; }
     } else if (wasDriving) { dropCar(R); R.carWay.clear(); }
@@ -246,8 +246,11 @@
           // he falls as he fell on his own machine (netseen.js "fall"); without a word of it, laid down
           if (!R._deadPosed && R.fell && performance.now() - R.fell.t < 1500 && CBZ.cityRagdollNet) { try { R.netRag = !!CBZ.cityRagdollNet(R, R.fell.p, R.fell.d, R.fell.f); } catch (e) {} R._deadPosed = R.netRag; }
           if (!R._deadPosed && performance.now() - R.deadAt > 220 && CBZ.bodyFall) { R.lies = !!CBZ.bodyFall.start(R, { dead: true, hold: true, force: 0 }); R._deadPosed = true; }
-        } else if (CBZ.animChar) {
-          CBZ.animChar(R.ch, s.s || 0, dt);
+        } else if (CBZ.animChar || (CBZ.gait && CBZ.gait.share)) {
+          const cam = CBZ.camera && CBZ.camera.position || (CBZ.player && CBZ.player.pos);
+          const dx = cam ? s.x - cam.x : 0, dz = cam ? s.z - cam.z : 0;
+          if (dx * dx + dz * dz > 400 && CBZ.gait && CBZ.gait.share) CBZ.gait.share(R.ch, s.s || 0, dt, true);
+          else if (CBZ.animChar) CBZ.animChar(R.ch, s.s || 0, dt);
         }
         // (a gun in his hand is held up, as anybody's is who means to use it)
         try {

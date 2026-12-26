@@ -359,22 +359,26 @@
     const CAP = 14, q = new Array(CAP), out = { x: 0, y: 0, z: 0, h: 0, s: 0, v: 0 };
     let head = 0, len = 0, shown = false, ran = false, ex = 0, ey = 0, ez = 0, eh = 0;
     const at = function (i) { const j = head + i; return q[j >= CAP ? j - CAP : j]; };
+    function pushScalar(n, x, y, z, h, s, v, stop) {
+      if (len && n <= at(len - 1).n) {
+        if (n > at(len - 1).n - 5000) return;
+        head = 0; len = 0;
+      }
+      let idx;
+      if (len < CAP) { idx = head + len; if (idx >= CAP) idx -= CAP; len++; }
+      else { idx = head; head++; if (head >= CAP) head = 0; }
+      let slot = q[idx];
+      if (!slot) slot = q[idx] = { n: 0, x: 0, y: 0, z: 0, h: 0, s: 0, v: 0, stop: false };
+      slot.n = n; slot.x = x; slot.y = y || 0; slot.z = z;
+      slot.h = h || 0; slot.s = s || 0; slot.v = v || 0; slot.stop = !!stop;
+    }
     return {
       last: function () { return len ? at(len - 1) : null; },
       length: function () { return len; },
       clear: function () { head = 0; len = 0; shown = false; },
+      pushScalar: pushScalar,
       push: function (n, p) {
-        if (len && n <= at(len - 1).n) {
-          if (n > at(len - 1).n - 5000) return;
-          head = 0; len = 0;
-        }
-        let idx;
-        if (len < CAP) { idx = head + len; if (idx >= CAP) idx -= CAP; len++; }
-        else { idx = head; head++; if (head >= CAP) head = 0; }
-        let slot = q[idx];
-        if (!slot) slot = q[idx] = { n: 0, x: 0, y: 0, z: 0, h: 0, s: 0, v: 0, stop: false };
-        slot.n = n; slot.x = p.x; slot.y = p.y || 0; slot.z = p.z;
-        slot.h = p.h || 0; slot.s = p.s || 0; slot.v = p.v || 0; slot.stop = !!p.stop;
+        pushScalar(n, p.x, p.y, p.z, p.h, p.s, p.v, p.stop);
       },
       at: function (T, dt) {
         const m = len; if (!m) return null;
@@ -495,7 +499,7 @@
   }
   // what is in his hands, by name (the slot's number was sent once: the pistol is slot 0, and nobody saw it)
   function weaponKey() { return CBZ.fpsArmed && CBZ.fpsArmed() && CBZ.currentWeaponId || 0; }
-  if (CBZ.onAlways) CBZ.onAlways(60, function (dt) {
+  if (CBZ.onAlways) CBZ.onAlways(52.1, function (dt) {
     if (!net.active || g.mode !== "city") return;
     // Hit-stop and slow motion scale simulation dt, but peers still need
     // timely updates. An idle player can resume on the first changed frame.

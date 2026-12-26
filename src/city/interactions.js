@@ -247,6 +247,8 @@
      offered its verbs. A candidate counts only if a hand can get to it: no
      wall (CBZ.wallBetween, the physics colliders) between your chest and it.
      Your own car's inside and a target with no place of its own are exempt. */
+  const _wallCache = typeof WeakMap === "function" ? new WeakMap() : null;
+  const _WALL_EPS2 = 0.15 * 0.15;
   function walledOff(t, kind, ctx) {
     if (!CBZ.wallBetween || !ctx || !ctx.pos || ctx.driving || kind === "vehicle:inside") return false;
     const tp = t.pos || (t.group && t.group.position) || (t.x != null && t.z != null ? t : null);
@@ -255,16 +257,31 @@
     // far targets are the big things (a lot, a building) whose point is their middle
     if (Math.hypot(tp.x - P.x, tp.z - P.z) > 6) return false;
     const y = (+P.y || 0) + 1.25;   // over a counter (~1.0-1.1 m), as a hand goes
+    if (_wallCache && typeof t === "object") {
+      const c = _wallCache.get(t);
+      if (c && (scanGen - c.g) < 10 && Math.abs(c.py - y) < 0.15) {
+        const dpx = P.x - c.px, dpz = P.z - c.pz, dtx = tp.x - c.tx, dtz = tp.z - c.tz;
+        if (dpx * dpx + dpz * dpz <= _WALL_EPS2 && dtx * dtx + dtz * dtz <= _WALL_EPS2) return c.res;
+      }
+    }
     _wallOpt.slotOver = (+P.y || 0) + 0.7;
-    return !!CBZ.wallBetween(P.x, P.z, tp.x, tp.z, y, _wallOpt);
+    const res = !!CBZ.wallBetween(P.x, P.z, tp.x, tp.z, y, _wallOpt);
+    if (_wallCache && typeof t === "object") {
+      let c = _wallCache.get(t);
+      if (!c) { c = { px: 0, py: 0, pz: 0, tx: 0, tz: 0, g: 0, res: false }; _wallCache.set(t, c); }
+      c.px = P.x; c.py = y; c.pz = P.z; c.tx = tp.x; c.tz = tp.z; c.g = scanGen; c.res = res;
+    }
+    return res;
   }
   function gatherAt(qx, qz, ctx, out, far) {
     _gOut = out; _gQx = qx; _gQz = qz; _gCtx = ctx;
     const city = g.mode === "city";
+    const noPeds = !!(CBZ.net && CBZ.net.noSim && CBZ.net.noSim() && !(CBZ.cityPeds && CBZ.cityPeds.length));
     for (const s of sources) {
       if (!city && !s.islands) continue;
       if (s.driving !== undefined && !!s.driving !== ctx.driving) continue;
       if (far && (s.gunpoint || s.kind === "vehicle:inside")) continue;
+      if (noPeds && (s.id === "src-ped" || s.id === "src-vendor" || s.id === "src-corpse" || s.id === "src-vendor-gunpoint" || (s.id === "src-gunpoint" && !(CBZ.cityCops && CBZ.cityCops.length)))) continue;
       _gSrc = s;
       try { s.find(qx, qz, ctx, _push); } catch (e) { if (!city) islandFail(s, e); else if (!far) throw e; }
     }
@@ -921,7 +938,8 @@
     if (pilotingAircraft()) { if (current) hidePanel(); holdKey = ""; holdPinTap = false; return; }
     if (dismissT > 0) { dismissT -= dt; if (dismissT <= 0) dismissedTarget = null; }
     pumpHold(dt);
-    detAcc += dt; if (detAcc < 1 / 12) return; const took = detAcc; detAcc = 0;   // ~12 Hz is plenty for a prompt
+    const detInterval = (CBZ.net && CBZ.net.active) ? (CBZ.player.driving ? 1 / 6 : 1 / 8) : 1 / 12;
+    detAcc += dt; if (detAcc < detInterval) return; const took = detAcc; detAcc = 0;   // ~12 Hz SP (8 Hz / 6 Hz driving MP)
     const ctx = buildCtx();
     const px = ctx.pos.x, pz = ctx.pos.z; pace(px, pz, took);
     const yaw = CBZ.cam ? CBZ.cam.yaw : 0, fx = -Math.sin(yaw), fz = -Math.cos(yaw);

@@ -92,6 +92,7 @@
   const LEGS = ["ll", "rl"];
   const TOE_OUT = 0.07;              // each foot's toes turned out from the heading (+yaw turns toes to +X)
   const FAR_OUT = 62, FAR_IN = 52;   // metres from the camera: past FAR_OUT the far body walks the sine legs
+  const FAR_OUT_MP = 24, FAR_IN_MP = 18;   // tighter LOD for non-player characters during multiplayer
   const HIP_YAW = 0.85;              // how far the legs turn under the pelvis toward a sideways travel (~49 deg)
 
   /* ---- THE LEG'S RANGE (radians, rig channels) -----------------------------
@@ -1086,6 +1087,7 @@
     if (!G || !g || !ch.group || !ch.model || !ch.body) return;
     G.dtN = dt;
     const grp = ch.group, mdl = ch.model;
+    const isMpNpc = !!(CBZ.net && CBZ.net.active && ch !== CBZ.playerChar);
     // who else has the legs
     const MP = CBZ.meleePoses;
     let want = ch._gOn ? 1 : 0;
@@ -1106,7 +1108,9 @@
         G.far = false;
       } else if (cam && want > 0) {
         const dx = grp.position.x - cam.x, dz = grp.position.z - cam.z, d2 = dx * dx + dz * dz;
-        G.far = G.far ? d2 > FAR_IN * FAR_IN : d2 > FAR_OUT * FAR_OUT;
+        const farOut = isMpNpc ? FAR_OUT_MP : FAR_OUT;
+        const farIn = isMpNpc ? FAR_IN_MP : FAR_IN;
+        G.far = G.far ? d2 > farIn * farIn : d2 > farOut * farOut;
         if (G.far) want = 0;
       }
     }
@@ -1333,8 +1337,9 @@
     }
 
     const cam = CBZ.camera?.position;
+    const wallDist = isMpNpc ? 10 : 24;
     const walls = CBZ.game?.mode === "city" && CBZ.sweepCircle && want && !G.tread &&
-      (ch === CBZ.playerChar || !cam || grp.position.distanceToSquared(cam) < 24 * 24) &&
+      (ch === CBZ.playerChar || !cam || grp.position.distanceToSquared(cam) < wallDist * wallDist) &&
       nearWall(grp.position, g.Lw + g.D*g.s + 0.35);
     if (walls) for (const F of G.feet) clearWall(grp.position, F, g);
 
@@ -1447,7 +1452,8 @@
           else {
             // the least pitch that makes the reach (the need falls as the heel rises)
             let lo = p0, hi = pMax;
-            for (let it = 0; it < 7; it++) {
+            const maxIt = isMpNpc ? 4 : 7;
+            for (let it = 0; it < maxIt; it++) {
               const mid = (lo + hi) * 0.5;
               rollTo(g, F, mid);
               if (needOf(ch, G, g, rollI, F) > allow) lo = mid; else hi = mid;
@@ -1509,7 +1515,7 @@
             const ln = Math.atan2(g.S * Math.sin(_ik.k), g.T + g.S * Math.cos(_ik.k));
             let lo = psi, hi = Math.max(psi, clamp(_ik.th + ln + plant + 0.12, plant + 0.30, 1.10));
             psi = rollOn(ch, G, g, F, i, hi, cH, sH);
-            if (_ik.k > least) { for (let it = 0; it < 7; it++) { const mid = (lo + hi) * 0.5; psi = rollOn(ch, G, g, F, i, mid, cH, sH); if (_ik.k < least) lo = mid; else hi = mid; } psi = rollOn(ch, G, g, F, i, hi, cH, sH); }
+            if (_ik.k > least) { const maxIt = isMpNpc ? 4 : 7; for (let it = 0; it < maxIt; it++) { const mid = (lo + hi) * 0.5; psi = rollOn(ch, G, g, F, i, mid, cH, sH); if (_ik.k < least) lo = mid; else hi = mid; } psi = rollOn(ch, G, g, F, i, hi, cH, sH); }
             // (as far up on his toe as a foot goes and the leg still at a stretch: it leaves now, he does not hang on it)
             else if (_ik.k < 0.75 * least && F.pcl > 0.82 * (i ? duty1 : duty0)) F.over = true;
           }

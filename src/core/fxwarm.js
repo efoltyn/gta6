@@ -116,9 +116,10 @@
     const r = CBZ.renderer, sc = CBZ.scene, cam = CBZ.camera;
     if (!r || typeof r.compile !== "function" || !sc || !cam) { warmed = key; return; }
     if (CBZ.cardUp) { cardPrewarm(sc); return; }
-    // On mobile, throttle play-start shader prewarm to 6 programs/frame so
-    // Frame 1 never triggers a synchronous full-scene Metal pipeline spike.
-    if (CBZ.isMobileDevice) {
+    // On mobile or active multiplayer, throttle play-start shader prewarm to
+    // 6 programs/frame (max 4 in flight) so Frame 1 / card drop never triggers
+    // a synchronous full-scene pipeline spike.
+    if (CBZ.isMobileDevice || (CBZ.net && CBZ.net.active)) {
       if (warmMobileKey !== key) { warmMobileKey = key; warmMobileFrames = 0; }
       // (never a line the next thing one meets has to stand behind: four with the
       // driver, and the cars' sets before what is hidden)
@@ -745,15 +746,18 @@
     for (const s of PUMP.sets) if (s.state === "done") { s.state = "wait"; s.runs = 0; s.checkAt = 0; }
     if (CBZ.requestShadowUpdate) CBZ.requestShadowUpdate(true); else CBZ.renderer.shadowMap.needsUpdate = true;
   }
-  CBZ.onAlways(1.25, function () {
+  let flipWait = 0;
+  CBZ.onAlways(1.25, function (dt) {
     const f = flip, r = CBZ.renderer, sc = CBZ.scene, cam = CBZ.camera;
-    if (!f) return;
-    if (!r || !sc || !cam) { flip = null; return; }
+    if (!f) { flipWait = 0; return; }
+    if (!r || !sc || !cam) { flip = null; flipWait = 0; return; }
     const g = CBZ.game;
     // (behind the card nobody sees it, and the card asks for everything itself)
-    if (CBZ.cardUp || !g || g.state !== "playing") { flipNow(f); return; }
-    if (f.sun.castShadow === f.want && f.also.every(function (a) { return a.to === a.from; })) { flip = null; return; }
+    if (CBZ.cardUp || !g || g.state !== "playing") { flipNow(f); flipWait = 0; return; }
+    if (f.sun.castShadow === f.want && f.also.every(function (a) { return a.to === a.from; })) { flip = null; flipWait = 0; return; }
     if (OPEN.length >= FLIP_FLIGHT) return;
+    if (CBZ.net && CBZ.net.active && dt > 0.020 && ++flipWait < 120) return;
+    flipWait = 0;
     if (f.i < f.list.length) {
       const part = f.list.slice(f.i, f.i += FLIP_FLIGHT - OPEN.length);
       asItWillBe(f, function () { askFor(r, sc, cam, part, f.lights); });
@@ -1259,7 +1263,8 @@
   function drawOne(s) {
     if (!miniG) { miniG = new THREE.Group(); miniG.name = "drawn ahead"; miniG.matrixAutoUpdate = false; miniG.userData.dynamic = true; miniG.userData.noBatch = true; }
     if (miniG.parent !== CBZ.scene) CBZ.scene.add(miniG);
-    for (const q of miniG.children.slice()) { miniG.remove(q); if (q.isInstancedMesh) q.dispose(); }
+    const mc = miniG.children;
+    while (mc.length) { const q = mc[mc.length - 1]; miniG.remove(q); if (q.isInstancedMesh) q.dispose(); }
     if (!s.kinds) {
       s.kinds = []; s.at = 0; const had = new Set();
       for (const root of s.objs || []) root.traverse(function (o) { const m = o.material; if (!m || !m.isMaterial) return; const k = progSig(m, variantOf(o)) + "|" + m.depthTest + m.depthWrite + m.colorWrite; if (!had.has(k)) { had.add(k); s.kinds.push(o); } });
@@ -1341,7 +1346,8 @@
       t1 = performance.now(); s.ms.upload += t1 - t0; C.upload += t1 - t0; C.steps++;
     }
     if (s.state === "draw") {
-      if (PUMP.flight.length || PUMP.touch.length || dt > 0.028 && ++PUMP.drawWait < 120) return;      // (a new pipeline costs its frame something: a quiet one)
+      const drawDtCap = (CBZ.net && CBZ.net.active) ? 0.020 : 0.028;
+      if (PUMP.flight.length || PUMP.touch.length || dt > drawDtCap && ++PUMP.drawWait < 120) return;      // (a new pipeline costs its frame something: a quiet one)
       PUMP.drawWait = 0;
       let more = false; try { more = drawOne(s); } catch (e) { s.error = String(e && e.message || e); }
       if (!more) s.state = "done";

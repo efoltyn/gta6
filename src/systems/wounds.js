@@ -6748,13 +6748,16 @@
     wetLight();
     if (CBZ.clearGore && !CBZ.clearGore._wounds) wrapClearGore();
     if (rehN < REH_N) { if (CBZ.cardUp) rehearse(); else if (rehN) rehearsed(); }
+    const netDry = !!(CBZ.net && CBZ.net.active && CBZ.game && CBZ.game.mode === "city" && !(CBZ.player && CBZ.player.inWater));
     if (JOBS.length) {
       const t0 = performance.now();
-      jobsRun(BITE_BUDGET);
+      jobsRun(netDry ? 1.0 : BITE_BUDGET);
       LEDGER.jobFrameMsMax = Math.max(LEDGER.jobFrameMsMax, performance.now() - t0);
     }
-    if (!skinWarmed) skinWarm(dt);  // paint the bite atlases ahead of the first bite
-    else if (warmState < 2) warmStep();  // then run one bite nobody sees, so the first real one runs warm
+    if (!netDry) {
+      if (!skinWarmed) skinWarm(dt);  // paint the bite atlases ahead of the first bite
+      else if (warmState < 2) warmStep();  // then run one bite nobody sees, so the first real one runs warm
+    }
     SWAY_T.value = (SWAY_T.value + dt) % 3600;
     if (BITTEN.length || OWNED.length || BLEED.length) {
       sweepT += dt; if (sweepT > 1.1) { sweepT = 0; bittenSweep(); }
@@ -6770,6 +6773,7 @@
     if (tick < 0.8) return;
     const step = tick;
     tick = 0;
+    let driedNow = 0;
     for (let i = wounds.length - 1; i >= 0; i--) {
       const r = wounds[i], a = r.actor;
       // rig gone (corpse cull) → free the record. A rig merely DETACHED (a car
@@ -6782,8 +6786,8 @@
         if (r.off > 120) { dropWound(i); continue; }
       } else r.off = 0;
       r.age += step;
-      // torn flesh scabs over on the same clock a bullet hole does
-      if ((r.kind === "shot" || r.kind === "bite" || r.kind === "blade") && !r.dried && r.age > DRY_T) { r.dried = true; r.m.material = MAT_DRY; if (r.m._wset) setIn(r.m, r.m.parent); }
+      // torn flesh scabs over on the same clock a bullet hole does (cap swaps per tick)
+      if (driedNow < 12 && (r.kind === "shot" || r.kind === "bite" || r.kind === "blade") && !r.dried && r.age > DRY_T) { r.dried = true; r.m.material = MAT_DRY; if (r.m._wset) setIn(r.m, r.m.parent); driedNow++; }
     }
   });
 })();

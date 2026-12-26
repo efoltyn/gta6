@@ -1291,9 +1291,15 @@
   // what is on now within reach (a break in a school yard, a queue at a bank) has its people, chance or no chance
   function fillOn(initial, px, pz) {
     let n = 0;
+    const cap = initial ? 1e9 : 6;
     for (let si = 0; si < SITES.length; si++) {
       const L = SITES[si] && SITES[si].on; if (!L) continue;
-      for (const s of L) if (s.occ < 1 && Math.hypot(s.x - px, s.z - pz) < R) n += standAt(si, s, initial);
+      for (const s of L) {
+        if (s.occ < 1 && Math.hypot(s.x - px, s.z - pz) < R) {
+          n += standAt(si, s, initial);
+          if (n >= cap) return n;
+        }
+      }
     }
     return n;
   }
@@ -2788,7 +2794,12 @@
       for (let i = 0; i < SITES.length; i++) if (SITES[i] && SITES[i].src === T) k = i;
       if (k < 0 && d < R + 120) { const s = siteForTown(T); if (s) addSite(s); }
       else if (k >= 0 && d > R + 420) dropSite(k);
-      else if (k >= 0 && d < R && (SITES[k].nCol !== (CBZ.colliders || []).length || SITES[k].nCar !== parkedIn(SITES[k])) && CLOCK - (SITES[k].colT || -99) > 6) { SITES[k].colT = CLOCK; townProps(SITES[k]); }
+      else if (k >= 0 && d < R && (SITES[k].nCol !== (CBZ.colliders || []).length || SITES[k].nCar !== parkedIn(SITES[k])) && CLOCK - (SITES[k].colT || -99) > 6) {
+        const pl = CBZ.player;
+        if (!(CBZ.net && CBZ.net.guest && CBZ.net.guest() && pl && pl._vehicle)) {
+          SITES[k].colT = CLOCK; townProps(SITES[k]);
+        }
+      }
     }
   }
   function addSite(s) {
@@ -2829,7 +2840,8 @@
     wrapPanic();
     signalTick();
     siteT += dt;
-    if (siteT > 1.5) { siteT = 0; ensureSites(P.x, P.z); }
+    let didSite = false;
+    if (siteT > 1.5) { siteT = 0; ensureSites(P.x, P.z); didSite = true; }
     // the hour
     densT += dt;
     if (densT > 4) {
@@ -2841,8 +2853,9 @@
     if (!CBZ.cityMakePed || (CBZ.net && CBZ.net.noSim && CBZ.net.noSim())) poolReady = true;
     else prewarmTick();
     // population: the target over the streamed ring, spawn and despawn
+    // (pace after boot so ensureSites and fillOn/spawnTick don't pile up on the same frame)
     popT += dt;
-    if (popT > 0.5) {
+    if (popT > 0.5 && !(spawnedOnce && didSite)) {
       popT = 0;
       refreshActive(P.x, P.z);
       let n = 0, far = -1, farD = 0, st = 0;

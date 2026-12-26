@@ -4325,6 +4325,7 @@
     const EYE = CBZ.sight ? CBZ.sight() : { x: P ? P.x : 0, y: P ? (P.y || 0) : 0, z: P ? P.z : 0, reach: 1e9 };
     const eyeY = EYE.y != null ? EYE.y : (CBZ.camera ? CBZ.camera.position.y : 0);
     npcHunts = 0;
+    const isGuestTick = !!(CBZ.net && CBZ.net.guest && CBZ.net.guest());
     const farW2 = (visR * 1.6 * 1.25 + 40) * (visR * 1.6 * 1.25 + 40);
     for (let i = 0; i < animals.length; i++) {
       const a = animals[i], sp = a.species, grp = a.group;
@@ -4347,12 +4348,12 @@
         if (calm) {
           a._farHidden = true;
           a._wlBank = (a._wlBank || 0) + dt;
-          if (((i + mmFrame) & 7) !== 0) continue;
+          if (((i + mmFrame) & (isGuestTick ? 15 : 7)) !== 0) continue;
           dt = Math.min(0.5, a._wlBank);
         } else if (fx * fx + fy * fy + fz * fz > farW2) {
           a._farHidden = true;
           a._wlBank = (a._wlBank || 0) + dt;
-          if (((i + mmFrame) & 3) !== 0) continue;
+          if (((i + mmFrame) & (isGuestTick ? 7 : 3)) !== 0) continue;
           dt = Math.min(0.5, a._wlBank);
         } else {
           a._farHidden = false;
@@ -4904,33 +4905,57 @@
       registerPelts();
       registerInteractions();
       installWraps();             // gunshot panic + blast damage (capture-and-wrap)
-      let breedAcc = 0, flyAcc = 0, nearCheckT = 0, anyNearWild = true;
+      let breedAcc = 0, flyAcc = 0, nearCheckFrames = 0, anyNearWild = false;
+      let lastChkX = 1e9, lastChkY = 1e9, lastChkZ = 1e9, lastChkLen = -1;
+      const NEAR_R2 = 140 * 140;
       (CBZ.onUpdateSorted || CBZ.onUpdate)(47.1, function (dt) {
         const d0 = (dt && dt < 0.5 ? dt : 0.016);
+        const list = CBZ.cityWildlife;
+        if (!list || !list.length) { CBZ.wildlifeAnyNear = false; return; }
         const pl = CBZ.player;
-        const flyingHigh = !!(pl && pl._aircraft && pl.pos && pl.pos.y > 110); let waited = false;
+        const cam = CBZ.camera && CBZ.camera.position;
+        const isGuest = !!(CBZ.net && CBZ.net.guest && CBZ.net.guest());
+        const flyingHigh = !!(pl && pl._aircraft && pl.pos && pl.pos.y > 110 && (!cam || cam.y > 110));
+        let waited = false;
         if (!flyingHigh && pl && pl.pos) {
-          nearCheckT -= d0;
-          if (nearCheckT <= 0) {
-            nearCheckT = 1.0;
-            const list = CBZ.cityWildlife;
+          const px = pl.pos.x, py = pl.pos.y || 0, pz = pl.pos.z;
+          const mdx = px - lastChkX, mdy = py - lastChkY, mdz = pz - lastChkZ;
+          const movedFar = mdx * mdx + mdy * mdy + mdz * mdz > 400; // >20 m
+          if (nearCheckFrames <= 0 || movedFar || list.length !== lastChkLen) {
+            nearCheckFrames = anyNearWild ? 20 : 18;
+            lastChkX = px; lastChkY = py; lastChkZ = pz; lastChkLen = list.length;
+            const hasCam = !!cam;
+            const cx = hasCam ? cam.x : px, cy = hasCam ? cam.y : py, cz = hasCam ? cam.z : pz;
             let found = false;
-            if (list && list.length) {
-              const px = pl.pos.x, pz = pl.pos.z;
-              for (let i = 0; i < list.length; i++) {
-                const a = list[i];
-                if (!a || a.dead || !a.group || !a.group.parent) continue;
-                const dx = a.group.position.x - px, dz = a.group.position.z - pz;
-                if (dx * dx + dz * dz < 160 * 160) { found = true; break; }
+            for (let i = 0; i < list.length; i++) {
+              const a = list[i];
+              if (!a || a.dead || !a.group || !a.group.parent) continue;
+              if (a.ridden || a.tamed) { found = true; break; }
+              const gp = a.group.position;
+              const dx = gp.x - px, dy = gp.y - py, dz = gp.z - pz;
+              if (dx * dx + dy * dy + dz * dz < NEAR_R2) { found = true; break; }
+              if (hasCam) {
+                const ex = gp.x - cx, ey = gp.y - cy, ez = gp.z - cz;
+                if (ex * ex + ey * ey + ez * ez < NEAR_R2) { found = true; break; }
               }
             }
             anyNearWild = found;
+          } else {
+            nearCheckFrames--;
           }
+        } else if (flyingHigh) {
+          anyNearWild = false;
         }
+        CBZ.wildlifeAnyNear = anyNearWild;
         if (flyingHigh || !anyNearWild) {
+          if (isGuest) {
+            // MP Guest does not run off-screen wildlife simulation; keep venom alive if poisoned.
+            if (g._venom && g._venom.t > 0) venomTick(d0);
+            flyAcc = 0;
+            return;
+          }
           flyAcc += d0;
-          const isGuest = !!(CBZ.net && CBZ.net.guest && CBZ.net.guest());
-          const waitDt = (flyingHigh || isGuest) ? 0.25 : 0.1;
+          const waitDt = 0.5;
           if (flyAcc < waitDt) return;
           dt = Math.min(0.5, flyAcc); waited = true;
           flyAcc = 0;

@@ -132,8 +132,8 @@
         else p.conn.send(JSON.stringify(msg));
       } catch (e) {}
     }
-    function broadcast(msg, exceptId) {
-      let str = null;
+    function broadcast(msg, exceptId, preStr) {
+      let str = preStr || null;
       const shed = bpShedable(msg);
       players.forEach(function (p) {
         if (p.id === exceptId) return;
@@ -220,17 +220,17 @@
         let m;
         try { m = JSON.parse(str); } catch (e) { return; }
         if (!m || typeof m.t !== "string") return;
-        handleMsg(m, str.length);
+        handleMsg(m, str.length, str);
       }
 
       function messageObj(obj) {
         if (dead || !obj || typeof obj.t !== "string") return;
         const m = Object.assign({}, obj);
         if (m.t === "ev" && m.e === "to" && m.d && typeof m.d === "object") m.d = Object.assign({}, m.d);
-        handleMsg(m, -1);
+        handleMsg(m, -1, null);
       }
 
-      function handleMsg(m, rawLen) {
+      function handleMsg(m, rawLen, rawStr) {
 
         if (!saidHello) {
           if (m.t !== "hello") { try { conn.close(); } catch (e) {} return; }
@@ -315,7 +315,7 @@
             broadcast(m, p.id);
             break;
           case "world":
-            if (p.id === hostId) broadcast(m, p.id);
+            if (p.id === hostId) broadcast(m, p.id, rawStr);
             break;
           case "ev":
             if (m.e === "to") {
@@ -498,7 +498,13 @@
      older game never answers, and everything goes the old way. Both ends of every
      kind of room have one of these; nothing above knows of it.
        pair(firm, quick, take) -> {send(str), firm(str), quick(str), stop()}      */
-  const loose = function (s) { return /^\{"t":"(state|voice|world)"/.test(s); };
+  const loose = function (s) {
+    if (s.length < 13 || s.charCodeAt(0) !== 123 || s.charCodeAt(2) !== 116) return false;
+    const c = s.charCodeAt(6);
+    return (c === 115 && s.startsWith('{"t":"state"')) ||
+           (c === 119 && s.startsWith('{"t":"world"')) ||
+           (c === 118 && s.startsWith('{"t":"voice"'));
+  };
   // The single player tracer can overtake other reliable messages. Keep
   // the delayed extra copy for damage. NPC volleys stay on the ordered line.
   function priority(s) {
