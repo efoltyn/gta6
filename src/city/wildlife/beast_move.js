@@ -240,7 +240,7 @@
     const T = (1 - d) / max(.3, f), q = T > .26 ? .26 / T : 1; return .5 * G0 * (t1 / max(.3, f)) * (t2 / max(.3, f)) * q * q / sc;
   }
   // what he hears under his own feet: a road rings, turf does not
-  const HARD = function (x, z) { const G = CBZ.ground; if (!G || !G.at || !CBZ.game || CBZ.game.mode !== "city") return false; for (const k in CBZ.courses || {}) { const b = CBZ.courses[k].box; if (b && x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ) return false; } const k = G.at(x, z); return k === "asphalt" || k === "setts"; };
+  const GROUND = function (x, z) { const G = CBZ.ground; if (!CBZ.game || CBZ.game.mode !== "city") return "dirt"; for (const k in CBZ.courses || {}) { const C = CBZ.courses[k], b = C.box; if (b && x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ) return C.surface === "sand" ? "sand" : "track"; } return (G && G.at && G.at(x, z)) || "dirt"; };
   const _g = {}; let gFn = null, gS = 1, gY = 0;
   _g.f = function (x, z) { const y = gFn(x * gS, z * gS); return y == null || !isFinite(y) ? null : y / gS; };
 
@@ -268,7 +268,7 @@
       if (st.lay) { st.lay = false; CBZ.quadGait.reset(G, gx, gz, h, c.ground ? _g.f : null, c.y / sc); }
       CBZ.quadGait.step(G, dt, vm * .5 + v * .5, st.turn, gx, gz, h, c.ground ? _g.f : null, c.y / sc);
     } else st.lay = true;
-    if (CBZ.horseSound && D.kg > 25 && (D.gait === "horse" || D.gait === "greyhound" || D.gait === "cow" || D.gait === "deer")) { const w = st.wasUp || (st.wasUp = [0, 0, 0, 0]); for (let i = 0; i < 4; i++) { const q = G.feet[i].sw ? 1 : 0; if (w[i] && !q && av > .3) CBZ.horseSound.step(gx * sc, gz * sc, av * sc, D.kg, st.hard); w[i] = q; } st.hardT = (st.hardT || 0) - dt; if (st.hardT < 0) { st.hardT = .4; st.hard = HARD(gx * sc, gz * sc); if (D.gait === "horse" && !dead) { st.blown = clamp((st.blown || 0) + (av * sc > 9 ? .03 : -.02), 0, 1); if (st.rnd() < (c.alert > .5 ? .035 : .0025)) CBZ.horseSound.voice("neigh", gx * sc, gz * sc); else if (st.rnd() < .006 + (av * sc < 3 ? st.blown * .5 : 0)) CBZ.horseSound.voice(st.rnd() < .5 ? "snort" : "blow", gx * sc, gz * sc); } } }
+    if ((CBZ.horseSound || CBZ.hoofDirt) && D.kg > 25 && (D.gait === "horse" || D.gait === "greyhound" || D.gait === "cow" || D.gait === "deer")) { const w = st.wasUp || (st.wasUp = [0, 0, 0, 0]); for (let i = 0; i < 4; i++) { const q = G.feet[i].sw ? 1 : 0; if (!w[i] && q && av * sc > 3.5 && CBZ.hoofDirt && !dead) { const F = G.feet[i], ch = cos(h), sh = sin(h); CBZ.hoofDirt.off((gx + F.lx * ch - F.lz * sh) * sc, c.y, (gz + F.lx * sh + F.lz * ch) * sc, h, av * sc, D.kg, st.on, i > 1); } if (w[i] && !q && av > .3 && CBZ.horseSound) CBZ.horseSound.step(gx * sc, gz * sc, av * sc, D.kg, st.hard); w[i] = q; } st.hardT = (st.hardT || 0) - dt; if (st.hardT < 0) { st.hardT = .4; st.on = GROUND(gx * sc, gz * sc); st.hard = st.on === "asphalt" || st.on === "setts"; if (D.gait === "horse" && !dead && CBZ.horseSound) { st.blown = clamp((st.blown || 0) + (av * sc > 9 ? .03 : -.02), 0, 1); if (st.rnd() < (c.alert > .5 ? .035 : .0025)) CBZ.horseSound.voice("neigh", gx * sc, gz * sc); else if (st.rnd() < .006 + (av * sc < 3 ? st.blown * .5 : 0)) CBZ.horseSound.voice(st.rnd() < .5 ? "snort" : "blow", gx * sc, gz * sc); } } }
     const M = G.mix, f = M.f || 1, ph = G.phase, walk = M.w[0], fast = G.gait != null ? 1 - walk : 0;
     const mv = st.mv = ease(st.mv || 0, av > G.T.vMove || abs(G.vl) > G.T.vMove * 2 ? 1 : 0, 7, dt), run = M.w[M.w.length - 1] * mv * (GAITS[D.gait].length > 1 && D.gait !== "elephant" ? 1 : 0);
 

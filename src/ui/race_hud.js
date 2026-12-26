@@ -167,7 +167,7 @@
   }
   function layMap() {
     const css = getComputedStyle(ui.root), px = (n) => parseFloat(css.getPropertyValue(n)) || 0, T = R.track;
-    R.size = px("--rh-disc"); const edge = R.size * 0.8, air = R.size * 1.4, F = R.fit = fit(T, px("--rh-mw") + 2 * air, px("--rh-mh") + 2 * air, edge + air), band = R.size * 0.36;
+    R.size = px("--rh-disc"); const edge = R.size * 0.8, air = R.size * 1.4, F = R.fit = fit(T, px("--rh-mw") + 2 * air, (!document.body.classList.contains("touch") ? Math.min(px("--rh-mh"), innerHeight - 290) : px("--rh-mh")) + 2 * air, edge + air), band = R.size * 0.36;
     R.pen = sheet(ui.map, F.w, F.h); ui.map.style.margin = -air + "px"; R.ground = document.createElement("canvas");
     const x = sheet(R.ground, F.w, F.h);
     const line = (pts, shut) => { x.beginPath(); pts.forEach((p, i) => { const q = F.put(p[0], p[1]); i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1]); }); if (shut) x.closePath(); x.stroke(); };

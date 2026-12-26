@@ -97,5 +97,5 @@ body.touch .rh-map { bottom: auto; top: calc(112px + var(--t)); }
 }
 
 /* in a race these give way to it */
-body.race-on #cityHud #cHud > #cRadar, body.race-on #cityHud #cCash, body.race-on #cityHud #cObj { display: none !important; }
+body.race-on #hotbar, body.race-on #cityHud #cHud > #cRadar, body.race-on #cityHud #cCash, body.race-on #cityHud #cObj { display: none !important; }
 body.race-on #cityHud #cTopRight { top: 6px; right: 50% !important; transform: translateX(50%); }

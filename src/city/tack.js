@@ -392,6 +392,11 @@
     for (const s of ["ll", "rl"]) { const low = ch.parts && ch.parts[s] && ch.parts[s].userData.low; if (!low) continue; let b = low.userData.bootTop; if (!b) { b = low.userData.bootTop = new THREE.Mesh(bootG, m); b.name = "boot-top"; b.castShadow = true; b.userData.clothingPart = "boot-top"; b.userData.overReal = true; low.add(b); } b.visible = col !== null; }
   }
 
+  function undressJockey(ch) {
+    if (CBZ.headwear) CBZ.headwear.wear(ch, null, { owner: "outfit" }); ch._silks = null;
+    for (const s of ["ll", "rl"]) { const low = ch.parts && ch.parts[s] && ch.parts[s].userData.low, b = low && low.userData.bootTop; if (b) { low.remove(b); low.userData.bootTop = null; } }
+  }
+
   // ================================================================ THE PLAYER ON A HORSE SOMEBODY ELSE MOVES
   let ridden = null; const cam = { last: null, idle: 9 };
   function carry(H, style) {
@@ -408,5 +413,5 @@
     const h = H.heading || 0; let d = Math.atan2(-Math.cos(h), -Math.sin(h)) - c.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); if (cam.idle > .7) c.yaw += d * (1 - Math.exp(-2.4 * dt * ss(.7, 1.6, cam.idle))); cam.last = c.yaw;
   });
   CBZ.cityRide = { carry: carry, drop: drop, on: function () { return ridden; } };
-  CBZ.tack = { IDS: { saddles: Object.keys(SADDLES), pads: Object.keys(PADS), bridles: Object.keys(BRIDLES) }, SADDLES: SADDLES, PADS: PADS, BRIDLES: BRIDLES, CLOTHS: CLOTHS, put: put, mesh: mesh, sit: sit, tend: tend, dressJockey: dressJockey, horseOf: horseOf, ready: function () { return A.file("horse_tack").ready; }, point: point, at: at };
+  CBZ.tack = { IDS: { saddles: Object.keys(SADDLES), pads: Object.keys(PADS), bridles: Object.keys(BRIDLES) }, SADDLES: SADDLES, PADS: PADS, BRIDLES: BRIDLES, CLOTHS: CLOTHS, put: put, mesh: mesh, sit: sit, tend: tend, dressJockey: dressJockey, undressJockey: undressJockey, horseOf: horseOf, ready: function () { return A.file("horse_tack").ready; }, point: point, at: at };
 })();

@@ -97,9 +97,9 @@
     });
     // the better ones carry more lead, so that it is a race
     const tops = D.runners.map((q) => q.sim.top).sort((a, b) => a - b), mid = tops[tops.length >> 1], load = c.breeds ? .74 : .3; for (const q of D.runners) q.sim.top += (mid - q.sim.top) * load;
-    // then the secretary's own hand on the weights: nobody runs away with it, nobody is there for the ride (yours carries what it carries)
+    // then the secretary's own hand on the weights: nobody runs away with it, nobody is there for the ride (yours is never given more to carry)
     const odds = () => S.chances({ m: dist.m, field: D.runners.map((q) => q.sim), dogs: D.dogs }), top = c.breeds || D.dogs ? .33 : .4, low = .17 / field.length; let ch = odds();
-    for (let k = 0; k < 6; k++) { D.runners.forEach((q, i) => { if (!q.mine) q.sim.top *= 1 + .005 * (Math.max(0, Math.log(low / Math.max(1e-5, ch[i]))) - Math.max(0, Math.log(ch[i] / top))); }); ch = odds(); }
+    for (let k = 0; k < 6; k++) { D.runners.forEach((q, i) => { q.sim.top *= 1 + .005 * (Math.max(0, Math.log((q.mine ? .07 : low) / Math.max(1e-5, ch[i]))) - (q.mine ? 0 : Math.max(0, Math.log(ch[i] / top)))); }); ch = odds(); }
     const handle = (D.dogs ? 7000 : 60000 + c.purse * .9) * (.8 + .5 * r());
     D.race = { no: no, name: raceName(D, c, r, kin), distance: dist.name, dist: dist.id, m: dist.m, gateS: dist.gateS, laps: dist.laps || 1, purse: c.purse, cls: c.name, fee: c.fee || 0, id: c.id };
     D.book = S.pools(ch, handle, r); D.runners.forEach((q, i) => { q.ml = S.frac(.84 / D.book.line[i]); }); prices(D, 0);
@@ -107,7 +107,7 @@
   }
   function classFor(rec) {
     const L = CLASS.horse; if (rec.breed !== "thoroughbred") return L.find((c) => c.breeds && c.breeds.indexOf(rec.breed) >= 0) || L[0];
-    const k = rankOf(rec, "horse"); return k > .9 ? L.find((c) => c.id === "derby") : k > .76 ? L.find((c) => c.id === "stakes") : k > .52 ? L.find((c) => c.id === "allow") : k > .28 ? L.find((c) => c.id === "claim") : L.find((c) => c.id === "maiden");
+    const k = rankOf(rec, "horse"); return k > .9 ? L.find((c) => c.id === "derby") : k > .76 ? L.find((c) => c.id === "stakes") : k > .52 ? L.find((c) => c.id === "allow") : k > .28 || (rec.race && rec.race.wins) ? L.find((c) => c.id === "claim") : L.find((c) => c.id === "maiden");
   }
   const HON = ["Copper Creek", "Silver Spur", "Old Mill", "Governor's", "Founders", "Harvest", "Long Meadow", "Lone Pine", "Bluebonnet", "River Road"];
   const raceName = (D, c, r, kin) => (kin && c.id === "stock" ? CBZ.horses.BREEDS[kin].name + " Race" : c.id === "stakes" ? HON[(r() * HON.length) | 0] + " Stakes" : c.id === "derby" ? "The " + D.C.name.split(" ")[0] + " Derby" : c.name);
@@ -129,7 +129,7 @@
     else { over(D); D.no++; saved(D.id).no = D.no; card(D); }
   }
   function start(D) {
-    const C = D.C, me = D.runners.find((q) => q.mine); if (me && me.ride && !D.riding) { me.ride = false; me.jockey = "E. Tully"; me.sim.skill = .4; note("You were not on him. E. Tully rides " + me.name + ".", 4); }
+    const C = D.C, me = D.runners.find((q) => q.mine); if (me && me.ride && !D.riding) { me.ride = false; me.jockey = "E. Tully"; me.sim.skill = .4; note("You were not on him. E. Tully rides " + me.name + ".", 4); const a = D.actors && D.actors[me.num - 1]; if (a) { a.q = me; rideUp(D, a); } }
     D.run = S.race({ m: D.race.m, field: D.runners.map((q) => q.sim), kappa: kappaOf(C, D.race.gateS), width: C.width, dogs: D.dogs });
     if (me && me.ride) { D.hand = D.run.hand = { num: me.num, urge: .5, steer: 0, whip: 0, off: 0 }; }
     D.phase = "racing"; D.clock = 0; D.hold = D.dogs ? 4.2 : 0; D.acc = 0; D.tCall = 3; if (!D.hold) { C.gate.open(); bang(D); } if (C.crowd) C.crowd(.55);
@@ -228,8 +228,8 @@
   function bang(D) { const H = CBZ.horseSound; if (H) { D.C.gate.post(0, _a); H.gate(_a.x, _a.z); } }
 
   // ================================================================ YOU, ON HIS BACK
-  function canMount(D) { const me = D.runners.find((q) => q.mine && q.ride), a = me && D.actors && D.actors[me.num - 1]; return a && !D.riding && D.phase === "post" ? a : null; }
-  function mount(D, a) { if (!CBZ.cityRide || !CBZ.cityRide.carry) return; D.riding = a; a.up = true; CBZ.cityRide.carry(a.H, "jockey"); note("W asks him. S sits him down. A and D steer. Space is the whip.", 6); }
+  function canMount(D) { const me = D.runners.find((q) => q.mine && q.ride), a = me && D.actors && D.actors[me.num - 1]; return a && !D.riding && (D.phase === "post" || (D.phase === "betting" && a.set)) ? a : null; }
+  function mount(D, a) { if (!CBZ.cityRide || !CBZ.cityRide.carry) return; D.riding = a; a.up = true; if (D.phase === "betting") D.clock = Math.min(D.clock, 6); CBZ.cityRide.carry(a.H, "jockey"); dress(a.q.silks); note("W asks him. S sits him down. A and D steer. Space is the whip.", 6); }
   function ride(D, dt) {
     const h = D.hand, a = D.riding; if (!h) return; const k = CBZ.keys || {}, on = (c) => !!(k[c]), up = on("w") || on("arrowup"), dn = on("s") || on("arrowdown");
     h.urge = clamp(h.urge + ((up ? 1 : dn ? 0 : .5) - h.urge) * Math.min(1, dt * 4), 0, 1); h.steer = (on("d") || on("arrowright") ? 1 : 0) - (on("a") || on("arrowleft") ? 1 : 0); const w = on(" ") || on("shift"); if (w && !h.down) { h.whip = 1; a.H.whip = 1; } h.down = w;
@@ -237,7 +237,13 @@
     // he tells you himself: ears flat and blowing when the tank is low
     a.H.tired = 1 - clamp(r.tank / r.tank0, 0, 1);
   }
-  function dismount(D) { const a = D.riding; if (!a) return; D.riding = null; D.hand = null; const w = D.C.winners || a; CBZ.cityRide.drop(w.x + 1.6, w.z + 1.6); }
+  // the colours you ride in, over whatever you came in; and your own clothes again after
+  let dressed = false;
+  function dress(s) {
+    const T = CBZ.tack, ch = CBZ.playerChar; if (!ch || !T || !T.dressJockey) return;
+    if (s) { dressed = true; T.dressJockey(ch, s); } else if (dressed) { dressed = false; T.undressJockey(ch); if (CBZ.cityOutfitApplyPlayer) CBZ.cityOutfitApplyPlayer(); }
+  }
+  function dismount(D) { const a = D.riding; if (!a) return; D.riding = null; D.hand = null; dress(null); const w = D.C.winners || a; CBZ.cityRide.drop(w.x + 1.6, w.z + 1.6); }
 
   // ================================================================ OVER, AND THE NEXT ONE
   function over(D) { dismount(D); hudOff(D); clear(D); D.way = null; if (D.lastEntry) { giveBack(CBZ.stable.get(D.lastEntry.rec), D); D.lastEntry = null; } }
