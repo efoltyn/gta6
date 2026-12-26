@@ -97,7 +97,10 @@
     });
     // the better ones carry more lead, so that it is a race
     const tops = D.runners.map((q) => q.sim.top).sort((a, b) => a - b), mid = tops[tops.length >> 1], load = c.breeds ? .74 : .3; for (const q of D.runners) q.sim.top += (mid - q.sim.top) * load;
-    const ch = S.chances({ m: dist.m, field: D.runners.map((q) => q.sim), dogs: D.dogs }), handle = (D.dogs ? 7000 : 60000 + c.purse * .9) * (.8 + .5 * r());
+    // then the secretary's own hand on the weights: nobody runs away with it, nobody is there for the ride (yours carries what it carries)
+    const odds = () => S.chances({ m: dist.m, field: D.runners.map((q) => q.sim), dogs: D.dogs }), top = c.breeds || D.dogs ? .33 : .4, low = .17 / field.length; let ch = odds();
+    for (let k = 0; k < 6; k++) { D.runners.forEach((q, i) => { if (!q.mine) q.sim.top *= 1 + .005 * (Math.max(0, Math.log(low / Math.max(1e-5, ch[i]))) - Math.max(0, Math.log(ch[i] / top))); }); ch = odds(); }
+    const handle = (D.dogs ? 7000 : 60000 + c.purse * .9) * (.8 + .5 * r());
     D.race = { no: no, name: raceName(D, c, r, kin), distance: dist.name, dist: dist.id, m: dist.m, gateS: dist.gateS, laps: dist.laps || 1, purse: c.purse, cls: c.name, fee: c.fee || 0, id: c.id };
     D.book = S.pools(ch, handle, r); D.runners.forEach((q, i) => { q.ml = S.frac(.84 / D.book.line[i]); }); prices(D, 0);
     D.phase = "betting"; D.clock = PH[D.id].betting; D.result = D.payouts = null; D.photo = false; D.run = null; D.call = ""; C.gate.place(dist.id); if (C.gate.close) C.gate.close(); if (C.crowd) C.crowd(.15);
