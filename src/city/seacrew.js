@@ -200,7 +200,8 @@
       { job: "skipper", rank: "captain", seat: true, arch: "laborer", wealth: 0.40, outfit: 0x2f6d8f },
       { job: "deckhand", rank: "deckhand", arch: "laborer", wealth: 0.24, outfit: 0xe9ebec },
     ],
-    skiff: [{ job: "fisherman", rank: "deckhand", arch: "laborer", wealth: 0.18, outfit: 0x4a5232 }],
+    freighter: [{ job: "first mate", rank: "mate", arch: "laborer", wealth: 0.42, outfit: 0xe9ebec }],
+    skiff: [{ job: "fisherman", rank: "deckhand", seat: true, arch: "laborer", wealth: 0.18, outfit: 0x4a5232 }],
     sloop: [{ job: "skipper", rank: "captain", seat: true, arch: "civilian", wealth: 0.62, outfit: 0xe6e8e6 }],
   };
 
@@ -249,6 +250,11 @@
       const rec = (CBZ.marineHulls && CBZ.marineHulls.get) ? CBZ.marineHulls.get(key) : null;
       const L = (rec && rec.spec && rec.spec.loa) || 12;
       const dk = (rec && rec.spec && rec.spec.deckY) || 1.4;
+      if (key === "freighter" || key === "skiff") {
+        const seat = rec.spec.stab.seats[0], floor = seat.floor ?? dk;
+        return [{ role: roster[0], x: seat.x, y: floor, z: seat.z, face: 0,
+          sit: !!roster[0].seat, cushionH: seat.y - floor }];
+      }
       roster.forEach(function (r, i) {
         out.push({
           role: r, x: (i % 2 ? 1 : -1) * L * 0.06, y: dk,
@@ -515,10 +521,11 @@
     for (const f of fleet) {
       const rec = (CBZ.marineHulls && CBZ.marineHulls.get) ? CBZ.marineHulls.get(f.key) : null;
       const loa = rec && rec.spec ? rec.spec.loa : 0;
-      if (loa >= 40) {
+      if (WORK_ROSTER[f.key]) want += WORK_ROSTER[f.key].length;
+      else if (loa >= 40) {
         want += complement(loa);
         if (C.SEA_CREW_GUESTS !== false && loa >= 70) want += Math.min(4, Math.round(loa / 45));
-      } else if (WORK_ROSTER[f.key]) want += WORK_ROSTER[f.key].length;
+      }
     }
     return want;
   }

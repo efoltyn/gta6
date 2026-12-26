@@ -842,7 +842,7 @@
     if (CBZ.fullMap && CBZ.fullMap.setWaypoint) {
       try { CBZ.fullMap.setWaypoint(h.x, h.z, "THEY HAVE " + String(who).toUpperCase()); } catch (e) {}
     }
-    phone("We have " + who + ". " + money(h.amount) + ". Come alone, come by water, and come before the clock.",
+    phone("We have " + who + ". " + money(h.amount) + (crew?.raid ? ". Bring it to the stern." : ". Come alone, come by water, and come before the clock."),
       crew ? crew.name.toUpperCase() : "UNKNOWN NUMBER", 7);
     feed(crew ? (crew.name + " took " + who + ". They want " + money(h.amount) + ".") : (who + " has been taken."), "#ff9d6b");
     say(broker, money(h.amount) + ". That's the number.");
@@ -1165,6 +1165,7 @@
   // priced, berthable, buyable, and photographable by a studio preset that
   // never enters the city. The frame-loop retry below stays as the late-load
   // path and now simply latches on the row already being there.
+  const buildSkiff = CBZ.steps(buildPanga);
   function skiffRow() {
     return {
       key: SKIFF_KEY,
@@ -1173,7 +1174,7 @@
       build: buildSkiff,
       hull: {
         loa: 7.6, beam: 2.2, draft: 0.45, massT: 1.3, freeboard: 0.72,
-        topKts: 26, cruiseKts: 18, planeKts: 9, canPlane: true,
+        topKts: 36, cruiseKts: 22, planeKts: 9, canPlane: true,
         accel0: 3.9, humpFrac: 0.50,
         steerKind: "thrust", steerLock: 0.60, steerRate: 7.0,
         yawRate: 1.95, yawAccel: 5.6, yawDamp: 2.8, pivotAft: 1.9,
@@ -1216,117 +1217,91 @@
     CBZ.marineHullPending.push(skiffRow());
   })();
 
-  // A PANGA, DRAWN AS A HULL. This used to be marineHulls.build("dinghy")
-  // scaled 1.08/1.02/1.69 with six boxes bolted on: a 4.5 m RIB stretched 69%
-  // down its length and told everyone it was 7.6 m. Every proportion on it was
-  // a lie and the tube collar gave the game away.
-  //
-  // A Somali attack skiff is a specific hull and it is nothing like a tender:
-  // long, narrow, a very fine entry, a HIGH flared bow that keeps the spray
-  // out at 26 knots, and almost no freeboard aft where the two outboards hang.
-  // world/hull_loft.js draws exactly that from those lines. If the loft is
-  // missing, we fall back to the old scaled dinghy rather than leave the
-  // pirates with no boat.
-  function buildSkiff() {
-    const MH = CBZ.marineHulls;
-    const K = MH && MH.kit;
-    if (!MH || !K) return null;
-    const T = K.THREE;
-    const HL = (K.loft && K.loft()) || CBZ.hullLoft || null;
-    if (!HL || !K.loftHull) return buildSkiffLegacy();
-
-    const b = new T.Group(), M = K.M;
-    const L = 7.6, W = 2.2, hw = W * 0.5, FB = 0.72;
-    const shell = K.sharedMat("pir-shell", 0x9aacb4, { emissive: 0x1a2126, ei: 0.18, double: true });
-    const liner = K.sharedMat("pir-liner", 0x76858c, { emissive: 0x141a1e, ei: 0.16, double: true });
-    const grimy = K.roleMat("pir-timber", "plastic", 0x6b5334);
-    const drumMat = K.roleMat("pir-drum", "plastic", 0x2f6f45);
-    const steel = K.roleMat("pir-steel", "metal", 0x59616b);
-    const tarpMat = K.sharedMat("pir-tarp", 0x4a5b46, { emissive: 0x0f150e, ei: 0.16, double: true });
-    const dark = M.dark(), chrome = M.chrome();
-    K.declareRoom(b, "skiff-deck", "Open boat");
-
-    const st = HL.stationsFromLines({
-      loa: L, beam: W, draft: 0.45, freeboard: FB,
-      sheerBow: 0.95, sheerStern: 0.00,          // HIGH flared bow, nothing aft
-      deadrise: 12, deadriseBow: 34,
-      flareBow: 26, tumblehome: 0,
-      transomRake: 6,
-      midBody0: 0.16, midBody1: 0.60, transomBeamFrac: 0.90,
-      entryPow: 2.0,                             // a panga is a needle forward
-      rockerAft: 1.0, tKeel: 0.36, n: 17,
+  // Twin-engine panga. Keep full breadth under the front thwart, then
+  // sweep up and inward. All six seat points come from the active row.
+  function* buildPanga() {
+    const K=CBZ.marineHulls?.kit, H=K?.loft();
+    if(!K)return null;
+    if(!H || !K.workboat)return buildSkiffLegacy();
+    const T=K.THREE, b=new T.Group(), M=K.M, s=skiffRow().hull;
+    const shell=K.sharedMat("pir-shell",0xbeb99f,{double:true});
+    const canvas=K.sharedMat("pir-canvas",0x52614c,{double:true});
+    const m={liner:K.sharedMat("pir-liner",0x8f9182,{double:true}),frame:M.grey(),
+      wood:K.sharedMat("pir-teak",0x836043),light:shell,
+      stripe:K.sharedMat("pir-oxide",0x9c3e26,{double:true})};
+    const dark=M.dark(), steel=M.chrome(), line=K.sharedMat("pir-rope",0xd8b271);
+    K.declareRoom(b,"skiff-deck","Open panga");
+    const st=H.stationsFromLines({
+      loa:s.loa,beam:s.beam,draft:s.draft,freeboard:s.freeboard,
+      sheerBow:.555,sheerStern:-.061,deadrise:12,deadriseBow:34,flareBow:22,
+      transomRake:0,midBody0:.16,midBody1:.60,rockerAft:.96,tKeel:.36,n:19,
+      planHalfBeam:t=>1-.091*Math.pow(Math.max(0,1-t/.18),2)-Math.pow(Math.max(0,(t-.60)/.4),1.62)
     });
-    K.loftHull(b, st, shell, { rings: 9, chine: "auto", transom: "flat" });
-    const out = HL.outline(st);
-    const sheerAt = (z) => out.sheerYAt(z);
-    const hbAt = (z) => out.halfBeamAt(z);
-    const keelAt = (z) => out.keelYAt(z);
-
-    // sole + frames: this boat is worked from inside and you can see all of it
-    K.addBox(b, W * 0.72, 0.035, L * 0.58, 0, 0.02, -0.60, liner);
-    [1, -1].forEach(function (side) {
-      [-2.6, -1.5, -0.4, 0.7, 1.8].forEach(function (z) {
-        K.addBox(b, 0.035, sheerAt(z) - keelAt(z) - 0.10, 0.06,
-          side * (hbAt(z) - 0.04), (sheerAt(z) + keelAt(z)) * 0.5, z, liner);
-      });
-      // gunwale capping laid ON the sheer, and a rubbing strake under it
-      const run = [];
-      for (let i = 0; i <= 9; i++) {
-        const z = -L * 0.48 + (L * 0.96) * (i / 9);
-        run.push([side * (hbAt(z) + 0.015), sheerAt(z) - 0.05, z]);
+    K.loftHull(b,st,shell,{rings:9,chine:"auto",transom:"flat",
+      paint:{bottom:0x253c40,boot:0x343733,bootH:.058,dirt:1.36,slime:.285,scale:.68}});
+    yield;
+    const rows=s.stab.seats.filter((a,i,t)=>!i||a.z!==t[i-1].z).map(a=>[a.z,a.y]);
+    const {sheer,hb,half,rim}=yield* K.workboat(b,st,
+      {l:s.loa,w:s.beam,floor:s.deckY,seats:rows,engines:[.4,-.4],hp:90},m);
+    const floor=s.deckY;
+    // Two strapped tanks aft of the helmsman. The old drums occupied
+    // the two port passenger positions and cut through their legs.
+    for(const side of [-1,1]) {
+      const x=side*.701, z=-3.166;
+      K.addFixtureBox(b,"fuel-can",.357,.369,.462,x,floor+.1845,z,canvas);
+      for(const dz of [-1,1])K.addBox(b,.365,.381,.044,x,floor+.19,z+dz*.134,dark);
+      K.addCyl(b,.06,.039,x+.083,floor+.384,z-.028,m.stripe,8);
+      for(const d of [-1,1])K.addBox(b,.04,.078,.04,x-.071,floor+.405,z+d*.084,canvas);
+      K.addBox(b,.05,.037,.212,x-.071,floor+.44,z,canvas);
+      // Suspended tyres on short lashings double as fenders.
+      const at=side>0?-.593:-1.852, y=sheer(at)-.252;
+      const a=side*(half(at,y)+.091);
+      const tyre=new T.Mesh(new T.TorusGeometry(.182,.067,6,14),dark);
+      tyre.rotation.y=Math.PI/2;tyre.position.set(a,y,at);b.add(tyre);
+      for(const d of [-1,1]) K.addTubeBetween(b,[a,y+.151,at+d*.084],
+        [side*(hb(at)-.036),sheer(at)+.018,at+d*.189],.014,line,5);
+    }
+    yield;
+    // Foam-filled compartment under a ridged cover, tied through brass
+    // eyes on both coamings. The lower edge follows the actual sheer.
+    const folds=[];
+    for(let i=0;i<=12;i++){
+      const z=rim+.025+i*.099, x=hb(z)*.954, row=[];
+      for(let j=-3;j<=3;j++){
+        const u=j/3;
+        row.push([x*u,sheer(z)+.021+(.157+.029*Math.sin(i*2.8+j))*(1-u*u),z]);
       }
-      const rub = HL.strip(run, 0.038, dark, { segments: 54, radial: 5 });
-      if (rub) { rub.castShadow = false; b.add(rub); }
-      const cap = HL.strip(run.map(function (p) { return [p[0] * 0.985, sheerAt(p[2]) + 0.012, p[2]]; }), 0.030, liner, { segments: 54, radial: 5 });
-      if (cap) { cap.castShadow = false; b.add(cap); }
-    });
-    // THWARTS — six men sit on planks, not on a deck.
-    [1.30, -0.10, -1.40, -2.55].forEach(function (z) {
-      const w = hbAt(z) * 2 - 0.10;
-      K.markFixture(b, K.addBox(b, w, 0.05, 0.32, 0, sheerAt(z) - 0.18, z, grimy), "thwart");
-    });
-    // TWIN OUTBOARDS, the fleet's shared part. Two 60s on a panga's transom is
-    // the whole boat: it is what makes something 7.6 m long outrun a yacht.
-    const props = [];
-    [0.40, -0.40].forEach(function (x) {
-      // y is the anti-ventilation plate: level with the bottom at the transom.
-      const ob = K.outboard(b, x, keelAt(-L * 0.5) + 0.04, -L * 0.5 - 0.20, 60);
-      props.push(ob.propAt);
-    });
-    b.add(K.propGroup(0.62, props));
-    [0.40, -0.40].forEach(function (x) {           // tiller arms forward to the aft thwart
-      const t = K.addCyl(b, 0.020, 0.66, x, sheerAt(-2.7) + 0.06, -2.90, dark, 8);
-      t.rotation.x = Math.PI / 2 - 0.12;
-    });
-    // FUEL DRUMS amidships — the only reason a boat this size has any range.
-    [-0.55, 0.35].forEach(function (z) {
-      K.addCyl(b, 0.28, 0.86, -0.48, 0.48, z, drumMat, 12);
-      K.addCyl(b, 0.29, 0.05, -0.48, 0.88, z, steel, 12);
-      K.addCyl(b, 0.29, 0.05, -0.48, 0.12, z, steel, 12);
-    });
-    // THE BOARDING POLE lying on the port gunwale. STRAIGHT: a 4.6 m timber
-    // pole does not follow the sheer, it rests on the two points it touches —
-    // running it through the loft's sheer curve drew a handrail arcing over
-    // the bow, which is a thing no skiff has ever had.
-    const poleY = sheerAt(-1.0) + 0.06;
-    const pole = HL.strip([[0.80, poleY, -2.60], [0.74, poleY + 0.16, 1.95]], 0.035, grimy, { segments: 8, radial: 5 });
-    if (pole) { pole.castShadow = false; b.add(pole); K.markFixture(b, pole, "boarding-pole"); }
-    K.addBox(b, 0.05, 0.20, 0.05, 0.74, poleY + 0.24, 1.92, steel);        // the hook
-    // TIMBER PATCH where the glass went, screwed on over a scar
-    const patch = K.addBox(b, 0.05, 0.30, 2.0, -(hbAt(-0.8) + 0.02), sheerAt(-0.8) - 0.34, -0.8, grimy);
-    patch.rotation.x = 0.02;
-    // TARP over the bow, lashed down over whatever is under it
-    const tarp = K.addBox(b, hbAt(2.1) * 1.85, 0.04, 1.9, 0, sheerAt(2.1) - 0.10, 2.15, tarpMat);
-    tarp.rotation.x = -0.10;
-    K.markFixture(b, tarp, "tarp");
-    [1, -1].forEach(function (side) {
-      K.addBox(b, 0.025, 0.16, 0.025, side * (hbAt(1.4) - 0.06), sheerAt(1.4) - 0.16, 1.35, dark);
-    });
-    K.addBox(b, 0.16, 0.045, 0.05, 0, sheerAt(3.4) + 0.02, 3.35, chrome);      // bow cleat
-    K.addBox(b, 0.05, 0.05, 0.09, 0, sheerAt(3.7) - 0.20, L * 0.49, steel);    // towing eye
-    K.navLights(b, hw, FB + 0.10, L * 0.36, -L * 0.46, null);
-    b.userData.marineFixtureCount += 3;
-    return K.finish(b, { width: W, length: L, height: 1.9, wheelbase: L * 0.55 });
+      folds.push(row);
+    }
+    K.markFixture(b,K.sheet(b,folds,canvas),"tarp");
+    for(const i of [0,12])K.ribbon(b,folds[i].map(([x,y,z])=>[x,sheer(z)-.03,z]),folds[i],canvas);
+    for(const i of [1,6,10]){
+      const run=folds[i].map(([x,y,z])=>[x,y+.012,z]);
+      for(const side of [-1,1]){
+        const z=run[0][2], x=side*hb(z);
+        const end=[x,sheer(z)-.076,z];
+        if(side<0)run.unshift(end);else run.push(end);
+      }
+      b.add(H.strip(run,.014,line,{segments:12,radial:4}));
+    }
+    // Fixed boathook, wood patch and mooring line coil.
+    const shaft=[[1,sheer(-2.719)+.062,-2.719],[.935,sheer(1.618)+.059,1.618]];
+    K.markFixture(b,K.addTubeBetween(b,...shaft,.029,m.wood,7),"boathook");
+    const tip=shaft[1];
+    K.addTubeBetween(b,tip,[tip[0],tip[1]+.012,1.836],.031,steel,6);
+    K.addTubeBetween(b,[tip[0],tip[1]+.01,1.756],[tip[0]-.089,tip[1]+.06,1.653],.02,steel,6);
+    for(const z of [-2.672,1.512]){
+      const x=1-.065*(z+2.719)/4.337, h=shaft[0][1]+(shaft[1][1]-shaft[0][1])*(z+2.719)/4.337;
+      K.addTubeBetween(b,[x,h,z],[hb(z)-.023,sheer(z),z],.041,dark,6);
+    }
+    for(const h of [.297,.403])K.hullPanel(b,st,-1,.071,h,.936,.098,m.wood,{thick:.041});
+    for(const z of [-.287,.42])for(const h of [.296,.403])
+      K.hullDisc(b,st,-1,z,h,.019,steel,{seg:6,outset:.033,thick:.011});
+    for(let k=0;k<3;k++){
+      const coil=new T.Mesh(new T.TorusGeometry(.152+.004*k,.02,4,12),line);
+      coil.rotation.x=Math.PI/2;coil.position.set(0,floor+.026+.035*k,-.831);b.add(coil);
+    }
+    return yield* K.finish.steps(b,{width:s.beam,length:s.loa,height:1.47,wheelbase:s.loa*.55});
   }
 
   // The pre-loft boat, kept ONLY as the degrade path if world/hull_loft.js is
@@ -1610,15 +1585,13 @@
   }
 
   const CREW_NAMES = ["The Shoal Boys", "Deep Reach", "The Long Night Crew", "Cutter's Own", "The Grey Water Set"];
-  const SKIFF_SEATS = [
-    { x: 0.0, y: 0.42, z: -2.2, state: "sit" },
-    { x: -0.55, y: 0.42, z: -0.7, state: "sit" },
-    { x: 0.55, y: 0.42, z: -0.7, state: "sit" },
-    { x: 0.0, y: 0.42, z: 0.9, state: "sit" },
-    { x: 0.0, y: 0.46, z: 2.3, state: "sit" },
-  ];
-  // ROSTER SLOT, NEVER A ROLL. Every crew that exists has exactly one of each
-  // of the three people who matter, and you can go and find them.
+  // npcLife anchors the feet. The actual thwart height is independent.
+  function skiffSeat(boat, slot) {
+    const row=boat._hullSpec?.stab?.seats?.[slot] || skiffRow().hull.stab.seats[slot];
+    return {x:row.x,y:.30,z:row.z,yaw:0,state:"sit",pose:"sit",seatKind:"bench",cushionH:row.y-.30,floorBelow:0};
+  }
+  const YACHT_HOOKS = {spawnSkiff, skiffSeat, mintPirate, take, release, burnCovers, crewHolder, disband, say, rnd,
+    boarded(){_boarded++;}, record(cr){crews.push(cr);_mustered++;}, canJoin:()=>playerCan("board")};
   const ROSTER = ["captain", "enforcer", "broker", "coxswain", "deckhand", "deckhand", "deckhand", "deckhand"];
 
   function musterCrew() {
@@ -1637,7 +1610,7 @@
     // sank, beached or emptied falls straight back to the ordinary hunt.
     const named = _provokePrize; _provokePrize = null;
     const target = (named && prizeValue(named) > 0) ? named : pickPrize();
-    if (!target) return null;
+    if (!target || CBZ.yachtRaids?.reserved(target)) return null;
     const bearing = rnd() * Math.PI * 2;
     let sx = 0, sz = 0, ok = false;
     for (let i = 0; i < 10; i++) {
@@ -1670,13 +1643,13 @@
       const boat = spawnSkiff(bx, bz, heading, cr);
       if (!boat) continue;
       cr.boats.push(boat);
-      const aboard = Math.min(SKIFF_SEATS.length, Math.ceil(crewSize / nBoats));
+      const aboard = Math.min(6, Math.ceil(crewSize / nBoats));
       for (let s = 0; s < aboard && slot < crewSize; s++, slot++) {
         const m = mintPirate(bx, bz, ROSTER[Math.min(slot, ROSTER.length - 1)], cr);
         if (!m) continue;
         m._pirBoat = boat;
         if (CBZ.npcLife && CBZ.npcLife.attach) {
-          try { CBZ.npcLife.attach(m, boat.group, SKIFF_SEATS[s]); } catch (e) {}
+          try { CBZ.npcLife.attach(m, boat.group, skiffSeat(boat,s)); } catch (e) {}
         }
         cr.members.push(m);
       }
@@ -1693,11 +1666,16 @@
   };
   function mintPirate(x, z, rankKey, cr) {
     const rung = LADDER.find(function (r) { return r.key === rankKey; }) || LADDER[0];
-    const weapon = rung.weapon || (rnd() < 0.62 ? "AK-47" : "Pistol");
+    const weapon = rankKey === "coxswain" ? "Pistol" : "AK-47";
+    const ix = cr.members.length;
+    const names = ["Abdi","Yusuf","Hassan","Omar","Ismail","Farah","Khalid","Ibrahim","Ali","Jama","Said","Mohamed"];
+    const first = names[(ix+Math.abs(Math.floor(cr.home.x)))%names.length];
+    const last = names[(ix+Math.abs(Math.floor(cr.home.x))+5)%names.length];
     const ped = CBZ.cityPostNpc(x, z, {
       src: "piracy:crew", parent: (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || null,
       kind: "gang",
-      archetype: "gangster",
+      archetype: "skiffCrew", name: first+" "+last, gender:"m", rng:rnd,
+      skin:[0x754934,0x89583c,0x603a2a,0x966346,0x573726,0x724831][Math.floor(rnd()*6)%6],
       job: PIRATE_JOBS[rankKey] || "boat crew",
       armed: true, weapon: weapon, controlled: true,
       aggr: clamp(0.62 + LADDER.indexOf(rung) * 0.07, 0, 0.95),
@@ -1705,7 +1683,7 @@
       wealth: 0.18,
       // The bodies go into a seat on a boat 600 m away; letting peds.js hide
       // them independently would produce the worse lie (an empty skiff).
-      allowVisibleSpawn: true,
+      allowVisibleSpawn: !cr.raid, deferDress: !!cr.raid,
     });
     if (!ped) return null;
     ped.maxHp = rung.hp || 110;
@@ -1738,6 +1716,7 @@
   }
 
   function disband(cr, why) {
+    if (cr.raid) CBZ.yachtRaids?.finish(cr, why);
     const i = crews.indexOf(cr); if (i >= 0) crews.splice(i, 1);
     for (let j = 0; j < cr.members.length; j++) {
       const m = cr.members[j];
@@ -1750,9 +1729,10 @@
       // (He used to be unseated and deleted at sea in plain view.)
       const giveBack = function (q) {
         try { if (q._npcAttached && CBZ.cityUnseat) CBZ.cityUnseat(q, { state: "walk" }); } catch (e) {}
+        q._tailorJ?.drop?.();
         if (CBZ.cityUnpostNpc) { try { CBZ.cityUnpostNpc(q); } catch (e) {} }
       };
-      if (why !== "reset" && CBZ.leave && CBZ.leave.go) { CBZ.leave.go(m, { drive: false, tag: "piracy:" + why, remove: giveBack }); }
+      if (!cr.raid && why !== "reset" && CBZ.leave && CBZ.leave.go) { CBZ.leave.go(m, { drive: false, tag: "piracy:" + why, remove: giveBack }); }
       else giveBack(m);
     }
     cr.members.length = 0;
@@ -1766,7 +1746,8 @@
       const b = cr.boats[j];
       if (!b) continue;
       b._pirateBoat = false;
-      if (why !== "reset" && !reapBoat(b, 320)) continue;
+      if (cr.raid) reapBoat(b, -1);
+      else if (why !== "reset" && !reapBoat(b, 320)) continue;
     }
     cr.boats.length = 0;
     if (why === "standdown") _stoodDown++;
@@ -1820,7 +1801,7 @@
   }
   function prizeValue(car) {
     if (!car || car.dead || !car.pos || !car.group) return 0;
-    if (car._pirateBoat) return 0;
+    if (car._pirateBoat || car._marinePolice || car._navalMission || car.model?.naval) return 0;
     if (!CBZ.isMarineHull || !CBZ.isMarineHull(car)) return 0;
     if (!waterAt(car.pos.x, car.pos.z)) return 0;
     const S = (CBZ.marineHulls && CBZ.marineHulls.specFor) ? CBZ.marineHulls.specFor(car) : car._hullSpec;
@@ -1884,6 +1865,7 @@
      §7  THE TAKE — approach, hail, board, fight, grab.
      ========================================================================= */
   function crewTick(cr, dt) {
+    if (cr.raid) return CBZ.yachtRaids.step(cr, dt);
     cr.t += dt; cr.life -= dt;
     const tgt = cr.target;
     const lead = crewFrontman(cr);
@@ -2068,7 +2050,7 @@
         if (m.pos && d2(m.pos.x, m.pos.z, b.pos.x, b.pos.z) < 9) {
           m._pirAboard = false;
           if (!m._npcAttached && CBZ.npcLife && CBZ.npcLife.attach) {
-            const seat = SKIFF_SEATS[(i % SKIFF_SEATS.length)];
+            const seat = skiffSeat(b,i % 6);
             try { CBZ.npcLife.attach(m, b.group, seat); } catch (e) {}
           }
         }
@@ -2364,6 +2346,8 @@
     }
     for (let i = holds.length - 1; i >= 0; i--) { unpublish(holds[i].ped); holds.splice(i, 1); }
     anchorage = null;
+    CBZ.yachtRaids?.reset();
+    _provokePrize = null;
     raidCD = 150;
     offeredFor = null;
   }
@@ -2387,14 +2371,21 @@
       if (ransomOn()) { tickHolds(dt); offerRescue(); }
       if (!on() || C.PIRACY_RAIDS === false) return;
 
-      if (!anchorage) anchorage = findAnchorage();
+      // The ship at the helm is a current encounter, independent of the
+      // occasional offscreen ransom job. No guests simulating a second crew.
+      if (CBZ.net?.guest?.()) return;
+      if (CBZ.yachtRaids?.watch(dt, YACHT_HOOKS, _provokePrize, raidCD)) {
+        _provokePrize=null;
+        raidCD=260 + rnd()*160;
+      }
+      if (!anchorage && raidCD<=dt) anchorage = findAnchorage();
       for (let i = crews.length - 1; i >= 0; i--) {
         const cr = crews[i];
         if (!cr) { crews.splice(i, 1); continue; }
         // A crew that throws is torn down rather than left half-ticking — and
         // the reference is captured FIRST, because crewTick may have already
         // spliced this slot on its way out.
-        try { crewTick(cr, dt); } catch (e) { disband(cr, "error"); }
+        try { crewTick(cr, dt); } catch (e) { if(cr.raid) console.error("[yacht raid]",e); disband(cr, "error"); }
       }
 
       // THE MENACE LAW, applied to a faction. A raid you meet every trip is a
@@ -2518,6 +2509,9 @@
   CBZ.cityPiracyPay = function () {
     const a = _payArm; _payArm = null;
     if (!a || !a.h || a.h.state !== "demanded" || (g.cash || 0) < a.h.amount) return false;
+    const P = player();
+    if (!P || P.dead || !a.ped || a.ped.dead || holdOf(a.ped) !== a.h ||
+        dist(P.pos.x,P.pos.z,a.ped.pos.x,a.ped.pos.z) >= 9) return false;
     if (CBZ.arrest && CBZ.arrest.playerCuffed && CBZ.arrest.playerCuffed()) return false;
     let paidOut = false;
     if (CBZ.cityTake && C.TAKE_IS_TRANSFER !== false) {

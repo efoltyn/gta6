@@ -1118,7 +1118,7 @@
      put on him in the step he was minted all the same, the longest thing a clerk or a guest cost: 30 to 60 ms each (looks/shopprof).
      Now he stands there in his plain colours, unseen, and is dressed a piece at a time (outfits.js cityDressSteps); he is not shown
      before that is done (the reveal at 95.5), three seconds at the most, and whoever dresses him otherwise meanwhile has the last word. */
-  function tailored(opts) { return !!(CBZ.inPieces && CBZ.cityDressSteps && !CBZ.cardUp && !opts.allowVisibleSpawn && CBZ.isMobileDevice && g.state === "playing"); }
+  function tailored(opts) { return !!(CBZ.inPieces && CBZ.cityDressSteps && !CBZ.cardUp && !opts.allowVisibleSpawn && (CBZ.isMobileDevice || opts.deferDress) && g.state === "playing"); }
   function tailor(p, fit) {
     const ch = p.char, n = ch._dressN | 0;
     p._tailorT = CBZ.now || performance.now();
@@ -4970,7 +4970,7 @@
       _plHit.heavy = !!(res && res.heavy);
       _plHit.cal = melee ? 0 : att.swat ? 1.1 : 0.9;
       _plHit.wkey = !melee && /shotgun/i.test(att.weapon || "") ? "shotgun" : ""; _plHit.dist = Math.hypot(tgt.pos.x - fx, tgt.pos.z - fz);
-      if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(dmg, fx, fz, att.kind === "cop" ? "gunned down" : att._stormer ? (melee ? "beaten to death by the crowd" : "shot by the crowd") : (melee ? "beaten in the street" : "killed in the street"), false, att, false, _plHit);
+      if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(dmg, fx, fz, att.kind === "cop" ? "gunned down" : att.pirateCrew ? (melee ? "killed by pirates" : "shot by pirates") : att._stormer ? (melee ? "beaten to death by the crowd" : "shot by the crowd") : (melee ? "beaten in the street" : "killed in the street"), false, att, false, _plHit);
       if (melee && res && (CBZ.player.dead || (CBZ.vitals && CBZ.vitals.cuffable(CBZ.player)))) res.reaction = "none";
       if (!lawfulSecurityAct(att, tgt) && CBZ.cityNpcOffense) CBZ.cityNpcOffense(att, melee ? 22 : 40, melee ? "assault" : "shots-fired");
       return;
@@ -9839,12 +9839,12 @@
       // ordinary wander must not fight it for the transform. We still pay for
       // rendering and animation, because a stalker you cannot SEE is not a
       // stalker. (The hunt loop clears _bumHunt the moment it disengages.)
-      if (p._bumHunt || (p._navalMission && !p.dead && !(p.ko > 0) && !p._npcAttached)) {
+      if (p._bumHunt || ((p._navalMission || p._pirDeck) && !p.dead && !(p.ko > 0) && !p._npcAttached)) {
         const hx = p.pos.x - camx, hz = p.pos.z - camz, hd2 = hx * hx + hz * hz;
         if (p._spawnHidden) { p.group.visible = false; _pendingSpawnReveal.push(p); }
         else if (p.group.visible !== false) { if (hd2 >= hideD2) p.group.visible = false; }
         else if (hd2 < preVisD2) { if (g.state !== "playing") p.group.visible = true; else _pendingVisReveal.push(p); }
-        if (p.group.visible !== false && p.enterT <= 0) animChar(p.char, p._mv && !p._navalMission ? p._mv.gs : (p.speed || 0), dt);
+        if (p.group.visible !== false && p.enterT <= 0) animChar(p.char, p._mv && !p._navalMission && !p._pirDeck ? p._mv.gs : (p.speed || 0), dt);
         continue;
       }
       /* A BODY GOING THROUGH A DOOR IS OWNED BY THE DOOR (city/boarding.js).

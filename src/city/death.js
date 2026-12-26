@@ -301,9 +301,9 @@
     }
     if ((g.invuln || 0) > 0) return;
     // IN A HULL (a stolen tank, an armoured truck) the hull takes it: plate first, then her structure, and what gets
-    // through reaches you (city/militaryvehicles.js cityArmorHit: null when you sit in none)
+    // through reaches you (city/militaryvehicles.js cityVehicleArmorHit: null when you sit in none)
     const incoming = hit;
-    const thru = CBZ.cityArmorHit ? CBZ.cityArmorHit(dmg, fromX, fromZ, reason, hit) : null;
+    const thru = CBZ.cityVehicleArmorHit ? CBZ.cityVehicleArmorHit(dmg, fromX, fromZ, reason, hit) : null;
     if (thru != null) { if (!(thru > 0) || P.dead) return; dmg = thru; headshot = false; hit = { kind: "blast" }; }
     // WHERE IT CAME FROM: a wedge on the rim pointing at the shooter (eyes.js),
     // on foot, at the wheel or at the stick alike. Nothing takes your camera.

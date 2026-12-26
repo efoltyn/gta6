@@ -1535,6 +1535,100 @@
   }
   function clampN(v, a, b) { return v < a ? a : (v > b ? b : v); }
 
+  // Open working boats share construction details. Take every width from
+  // the section at its actual height so ribs, thwarts and lights stay on
+  // the boat as the flare changes. Fixture coordinates are in hull space.
+  function* workboat(b,st,o,m) {
+    const H=LOFT(), out=H.outline(st), z0=-o.l*.5, z1=-z0, y=o.floor;
+    const sheer=z=>out.sheerYAt(z), hb=z=>out.halfBeamAt(z);
+    const half=(z,h)=>hullSectionX(st,z,h), dark=M.dark(), chrome=M.chrome();
+    const rim=Math.max(o.l*.285,o.seats[o.seats.length-1][0]+.632), stern=z0+.036;
+    const sole=[];
+    for(let i=0;i<=15;i++){
+      const z=stern+(rim-stern)*i/15, x=half(z,y);
+      sole.push([[-x,y,z],[x,y,z]]);
+    }
+    markFixture(b,sheet(b,sole,m.liner),"sole");
+    const deck=[];
+    for(let i=0;i<=9;i++){
+      const z=rim+(z1-rim)*i/9, x=hb(z);
+      deck.push([[-x,sheer(z)-.048,z],[0,sheer(z)-.022,z],[x,sheer(z)-.048,z]]);
+    }
+    markFixture(b,sheet(b,deck,m.liner),"foredeck");
+    const xend=hb(rim);
+    addBox(b,2*xend,sheer(rim)-y-.034,.044,0,(sheer(rim)+y-.034)/2,rim,m.liner);
+    for(let i=-3;i<=3;i++){
+      const x=i*o.w*.088, k=rim-(Math.abs(i)*.087+.23);
+      addBox(b,.02,.011,k-stern,x,y+.005,(k+stern)*.5,m.frame);
+    }
+    addBox(b,hb(stern)*1.98,.071,.088,0,sheer(stern)-.033,stern,m.frame);
+    const frames=o.seats.map(a=>a[0]).concat([z0+.32,rim-.18]);
+    for(const side of [-1,1]){
+      for(const z of frames) {
+        const bot=side*(half(z,y)-.024), top=side*(hb(z)-.027);
+        addTubeBetween(b,[bot,y,z],[top,sheer(z),z],.035,m.frame,5);
+      }
+      // A faded boot stripe, coating chipped through to primer. The
+      // chips are short ribbons in the same batched paint as the deck.
+      const path=(d,pad)=>skinRun(st,side,stern,z1-.012,z=>sheer(z)-d,pad,.185);
+      ribbon(b,path(.213,.013),path(.083,.013),m.stripe,{flip:side<0});
+      ribbon(b,path(.248,.011),path(.222,.011),m.light,{flip:side<0});
+      for(let i=0;i<11;i++){
+        const z=(i-5)*o.l*.078, h=sheer(z)-.147+.056*Math.sin(11*i+side);
+        const dx=.042+.088*(1+Math.sin(7*i));
+        const line=(p,t)=>[side*(half(p,t)+.022),t,p];
+        ribbon(b,[line(z-dx,h),line(z+.035,h-.014),line(z+dx,h)],
+          [line(z-dx,h+.006),line(z,h+.017),line(z+dx,h+.001)],i%3?m.liner:m.frame,{flip:side<0});
+      }
+      const rub=H.strip(path(.049,.012),.031,dark,{segments:27,radial:5});
+      const cap=H.strip(path(-.006,-.018),.034,m.frame,{segments:27,radial:5});
+      for(const rail of [rub,cap]) if(rail){rail.castShadow=false;b.add(rail);}
+      const z=rim+.057, x=side*(hb(z)-.06);
+      addBox(b,.094,.066,.182,x,sheer(z)-.006,z,dark);
+      addBox(b,.081,.061,.122,x,sheer(z)+.051,z,side>0?M.navPort():M.navStbd());
+      yield;
+    }
+    // Splits down the centre of the planks, knees over frames and
+    // visible bolts. The seat tops are the registry's authored heights.
+    for(const [z,h] of o.seats) {
+      const hw=Math.min(half(z-.18,h),half(z+.18,h))-.021;
+      addFixtureBox(b,"thwart",hw*2,.045,.35,0,h-.0225,z,m.wood);
+      addBox(b,hw*2,.002,.009,0,h,z+.033,dark);
+      for(const s of [-1,1]){
+        addBox(b,.073,h-y-.045,.245,s*(hw-.071),y+(h-y-.045)*.5,z,m.frame);
+        addCyl(b,.018,.012,s*(hw-.071),h,z+.082,chrome,6);
+      }
+    }
+    const cz=z1-o.l*.116, cy=sheer(cz)-.017;
+    for(const s of [-1,1])addBox(b,.031,.062,.04,s*.051,cy+.025,cz,chrome);
+    addFixtureBox(b,"bow-cleat",.196,.032,.042,0,cy+.061,cz,chrome);
+    addTubeBetween(b,[0,sheer(stern),stern],[0,sheer(stern)+.201,stern],.019,chrome,6);
+    addBox(b,.066,.07,.066,0,sheer(stern)+.212,stern,M.navWhite());
+    yield;
+    const props=[];
+    for(const x of o.engines){
+      const ob=outboard(b,x,out.keelYAt(z0)+.04,z0-.197,o.hp);
+      // Fixed parts have no separate transform after the build. Feed
+      // them into the hull's batches. Only the screw handle must move.
+      for(const child of ob.group.children.slice()){
+        child.position.add(ob.group.position);b.add(child);
+      }
+      b.remove(ob.group);
+      props.push(ob.propAt);
+      const a=ob.group.position, w=ob.scale;
+      addBox(b,.414*w,.054,.556*w,x,ob.top-.132,a.z-.06*w,m.stripe);
+      for(let k=0;k<3;k++)addBox(b,.241*w,.018,.021,x,ob.top-.193-.036*k,a.z-.334*w,m.frame);
+      addBox(b,.262,.318,.149,x,sheer(stern)-.165,z0-.045,m.frame);
+      const grip=[x===0?.20:x,Math.max(sheer(stern),ob.top)+.053,o.seats[0][0]-.176];
+      const joint=[x,grip[1],stern+.097];
+      addTubeBetween(b,[x,ob.top-.068,a.z],joint,.037,dark,6);
+      markFixture(b,addTubeBetween(b,joint,grip,.021,m.frame,7),"tiller");
+      addTubeBetween(b,[grip[0],grip[1],grip[2]-.194],grip,.034,dark,6);
+    }
+    b.add(propGroup(o.hp>40?.62:.55,props));
+    return {sheer,hb,half,rim};
+  }
+
   // ============================================================
   //  3b. THE KIT — the drawing surface every OTHER hull author uses
   // ============================================================
@@ -1570,7 +1664,7 @@
     M: M, propGroup: propGroup, navLights: navLights,
     // THE LOFT. Every hull author reaches the surface primitive through here
     // (or through window.CBZ.hullLoft directly — same object, read lazily).
-    loft: LOFT, loftHull: loftHull, outboard: outboard,
+    loft: LOFT, loftHull: loftHull, outboard: outboard, workboat: workboat,
     // FITTINGS ON THE SKIN. A hull author who lofts a shell and then bolts
     // boxes on at guessed offsets has drawn half a boat; these are how the
     // other half stays attached to it.
@@ -3353,13 +3447,13 @@
     return yield* finish.steps(b, { width: W, length: L, height: TOP + 2.0, wheelbase: L * 0.6 });
   });
 
-  // ---- COASTAL FREIGHTER — 140 m geared container feeder (~1,100 TEU) -----
+  // ---- COASTAL FREIGHTER — 140 m geared container feeder -----------------
   // The sea's big ship, seen from a kilometre off and from a shark's eye
   // alongside, so it is drawn for both. What makes a feeder read as one:
   //   HULL   a fine loft (25 stations) with a long parallel midbody, a raked
   //          stem with flare over a BULBOUS BOW faired into the forefoot, a
   //          wide transom, dark topsides, a white sheer line, red antifouling.
-  //   CARGO  real 40 ft boxes (12.19 x 2.44 x 2.59) in bays on hatch covers,
+  //   CARGO  individual 20 ft and 40 ft boxes in bays on hatch covers,
   //          rows across the beam that thin out as the bow narrows, stacked
   //          deeper amidships, lashing bridges between bays, corrugated sides.
   //   GEAR   two deck cranes to port (pedestal, cab, boom in its rest), a
@@ -3371,25 +3465,82 @@
   //          in company colours, and a free-fall lifeboat on its stern ramp.
   // Physics contract unchanged: LOA 140, beam 22, draft 8, freeboard 10, the
   // helm on the bridge at (0, 27.6, -47.5) and its seat floor at 26.4.
-  let _ctrTex = null;
-  function containerMat(hex) {
-    const key = "mh-ctr-" + hex.toString(16);
-    let m = _mats.get(key); if (m) return m;
-    if (!_ctrTex && typeof document !== "undefined" && document.createElement) {
-      try {
-        const cv = document.createElement("canvas"); cv.width = 128; cv.height = 32;
-        const c = cv.getContext("2d");
-        c.fillStyle = "#c4c4c4"; c.fillRect(0, 0, 128, 32);
-        for (let i = 0; i < 128; i += 4) { c.fillStyle = "#a9a9a9"; c.fillRect(i, 0, 1, 32); c.fillStyle = "#f0f0f0"; c.fillRect(i + 2, 0, 1, 32); }
-        c.fillStyle = "#707070"; c.fillRect(0, 0, 128, 2); c.fillRect(0, 30, 128, 2); c.fillRect(0, 0, 2, 32); c.fillRect(126, 0, 2, 32);
-        _ctrTex = new THREE.CanvasTexture(cv);
-        _ctrTex.anisotropy = 2;
-        _ctrTex._shared = true;
-      } catch (e) { _ctrTex = null; }
+  // Single draw for all the boxes on a ship. A packed set of UVs gives
+  // different presses to roof, long side and doors, even after batching.
+  let freightMaterial;
+  function stowFreight(root,loads) {
+    if(!freightMaterial){
+      let atlas=null;
+      if(typeof document!=="undefined" && document.createElement) {
+        const cv=document.createElement("canvas");cv.width=512;cv.height=256;
+        const c=cv.getContext?.("2d");
+        if(c){
+          function gray(v,x,y,w,h){
+            c.fillStyle="rgb("+v+","+v+","+v+")";c.fillRect(x,y,w,h);
+          }
+          gray(107,0,0,512,256);
+          for(const y of [0,128]){
+            gray(215,4,y+4,376,120);
+            // Corrugations with rolled lips, a darker lower sill and
+            // grime streaks below both top corner castings.
+            for(let i=12;i<372;i+=12){
+              const a=(i*17)%43;
+              gray(174+a,i,y+8,7,111);gray(138,i+6,y+8,2,111);
+              gray(254,i+8,y+8,2,111);gray(161,i+3,y+7,2,a);
+            }
+            gray(135,5,y+115,374,5);gray(251,5,y+119,374,3);
+            gray(238,5,y+5,374,3);
+            for(const x of [4,369])for(const v of [5,112]){
+              gray(95,x,y+v,11,11);gray(43,x+3,y+v+3,5,5);
+            }
+          }
+          // Twin recessed doors, hinges, locking bars and seal plates.
+          for(const x of [390,448]){
+            gray(208,x,5,56,118);
+            for(let j=0;j<5;j++){
+              gray(158,x+3,10+j*22,50,15);gray(246,x+3,25+j*22,50,3);
+            }
+            for(const p of [x+11,x+42]){
+              gray(83,p-1,7,5,114);gray(246,p,8,2,112);
+              for(const a of [9,50,112])gray(107,p-2,a,7,4);
+              gray(235,p-6,85,16,3);
+            }
+          }
+          gray(255,464,16,18,13);gray(75,465,20,15,2);
+          atlas=new THREE.CanvasTexture(cv);atlas.anisotropy=2;atlas._shared=true;
+        }
+      }
+      freightMaterial=new THREE.MeshLambertMaterial({map:atlas,vertexColors:true});
+      freightMaterial._shared=true;
     }
-    m = new THREE.MeshLambertMaterial({ color: hex, map: _ctrTex || null, emissive: hex, emissiveIntensity: 0.03 });
-    m._shared = true; _mats.set(key, m);
-    return m;
+    const unit=boxGeo(1,1,1), attr=unit.attributes, count=attr.position.count,
+      n=loads.length*count, xyz=new Float32Array(n*3), normals=new Float32Array(n*3),
+      uv=new Float32Array(n*2), colors=new Uint8Array(n*3), idx=new Uint16Array(loads.length*unit.index.count);
+    const col=new THREE.Color();
+    for(let i=0;i<loads.length;i++){
+      const [x,y,z,w,h,d,tint]=loads[i];
+      col.setHex(tint);
+      for(let j=0;j<count;j++){
+        const k=i*count+j, r=attr.normal, door=Math.abs(r.getZ(j))>.5, roof=Math.abs(r.getY(j))>.5;
+        xyz[k*3]=x+attr.position.getX(j)*w;
+        xyz[k*3+1]=y+attr.position.getY(j)*h;
+        xyz[k*3+2]=z+attr.position.getZ(j)*d;
+        normals[k*3]=r.getX(j);normals[k*3+1]=r.getY(j);normals[k*3+2]=r.getZ(j);
+        const v=roof?attr.uv.getX(j):attr.uv.getY(j),u=roof?attr.uv.getY(j):attr.uv.getX(j);
+        uv[k*2]=((door?386:1)+(door?123:381)*u)/512;
+        uv[k*2+1]=((roof?1:129)+125*v)/256;
+        const shade=.79+.17*v+.04*Math.sin(11*i);
+        colors[k*3]=Math.round(col.r*shade*255);colors[k*3+1]=Math.round(col.g*shade*255);colors[k*3+2]=Math.round(col.b*shade*255);
+      }
+      for(let j=0;j<unit.index.count;j++)idx[i*unit.index.count+j]=i*count+unit.index.getX(j);
+    }
+    const geometry=new THREE.BufferGeometry();
+    for(const [key,array,size] of [["position",xyz,3],["normal",normals,3],["uv",uv,2],["color",colors,3]])
+      geometry.setAttribute(key,new THREE.BufferAttribute(array,size,key==="color"));
+    geometry.setIndex(new THREE.BufferAttribute(idx,1));
+    const cargo=new THREE.Mesh(geometry,freightMaterial);
+    cargo.name="cargo_stacks";cargo.userData.noMerge=true;cargo.userData.containers=loads.length;
+    root.add(cargo);
   }
   const buildFreighter = CBZ.steps(function* () {
     const b = new THREE.Group();
@@ -3428,7 +3579,7 @@
       rakeStem(st, -14 * Math.PI / 180, 0.10);
       shell = loftHull(b, st, hull, {
         rings: 10, transom: "flat", deck: true, deckCamber: 0.25, deckCols: 7,
-        paint: { bottom: 0x8e2b22, dirt: 0.35, slime: 1.2, scale: 8 },
+        paint: { bottom: 0x8e2b22, boot: 0x221e20, bootH: .36, dirt: 0.87, slime: 1.2, scale: 8 },
       });
       out = HL.outline(st);
     }
@@ -3440,15 +3591,40 @@
     // ---- the hull's furniture --------------------------------------------
     // white sheer line along both sides, the length of the ship
     if (out) {
-      [1, -1].forEach(function (side) {
-        const lo = [], up = [];
-        for (let i = 0; i <= 40; i++) {
-          const z = -L * 0.5 + 1.0 + (L - 3.5) * (i / 40);
-          const x = side * (hbAt(z) + 0.04), y = sheerAt(z);
-          lo.push([x, y - 0.75, z]); up.push([x, y - 0.25, z]);
+      const rust=sharedMat("mh-oxidised",0x794f3b,{double:true});
+      for (const side of [-1,1]) {
+        const line=h=>skinRun(st,side,-69,66.5,z=>sheerAt(z)-h,.046,1.53);
+        ribbon(b,line(.75),line(.25),white,{flip:side<0});
+        // Drain scuppers with tapering rust stains on the shell. Their
+        // projection follows the flare down to the worn paint below.
+        for(let i=0;i<15;i++){
+          const z=-55+i*7.62, y=sheerAt(z)-1.011;
+          const reach=1.435+4.37*hash(i,side);
+          const p=(u,h)=>[side*(hullSectionX(st,u,h)+.047),h,u];
+          const patch=[[p(z-.21,y),p(z+.187,y)],
+            [p(z-.143,y-.55),p(z+.121,y-.55)],
+            [p(z-.065,y-reach*.62),p(z+.061,y-reach*.62)],
+            [p(z+.021,y-reach),p(z+.036,y-reach)]];
+          sheet(b,patch,rust);
+          hullPanel(b,st,side,z,y,.566,.209,dark,{thick:.102,outset:.031});
         }
-        ribbon(b, lo, up, white, { flip: side < 0 });
-      });
+        // A physical load line, draught bars, and a small pilot
+        // embarkation ladder over the parallel portion of the hull.
+        for(const z of [-40,24])for(let j=0;j<9;j++){
+          hullPanel(b,st,side,z,.55+j*.397,j%2?.362:.574,.067,white,{thick:.046,outset:.037});
+        }
+        const z=-20.753, cord=side*11.198;
+        const rail=new THREE.Mesh(new THREE.TorusGeometry(.367,.037,4,16),white);
+        rail.rotation.y=Math.PI/2;rail.position.set(side*11.053,1.255,z);b.add(rail);
+        addBox(b,.103,.074,1.572,side*11.061,1.256,z,white);
+        for(const dz of [-.443,.443]){
+          addBox(b,.072,9.022,.072,cord,6.324,-45.3+dz,steel);
+          addBox(b,.897,.079,.077,side*10.784,10.795,-45.3+dz,steel);
+        }
+        for(let j=0;j<20;j++)
+          addBox(b,.149,.076,j%6===3?1.48:.99,cord,1.901+j*.452,-45.3,crane);
+        yield;
+      }
     }
     yield;
     // THE BULBOUS BOW: an ellipsoid faired into the forefoot, its nose ~4 m
@@ -3471,13 +3647,13 @@
     b.add(fair);
     // anchors stowed in their pockets either side of the stem, hawse pipes
     for (const side of [1, -1]) {
-      const za = zStem - 7.5, ya = sheerAt(za) - 2.6, xa = side * (hbAt(za) + 0.05);
-      const pocket = addBox(b, 0.2, 2.4, 2.6, xa, ya, za, dark);
-      pocket.rotation.y = side * 0.38;
-      const shank = addBox(b, 0.35, 2.2, 0.35, xa + side * 0.12, ya - 0.1, za, steel);
-      shank.rotation.y = side * 0.38;
-      const crown = addBox(b, 0.4, 0.45, 1.9, xa + side * 0.14, ya - 1.15, za, steel);
-      crown.rotation.y = side * 0.38;
+      if(!st)continue;
+      const za=zStem-7.5, ya=sheerAt(za)-2.6;
+      hullPanel(b,st,side,za,ya,2.57,2.33,dark,{outset:.106,thick:.31});
+      hullDisc(b,st,side,za,ya+.65,.484,steel,{outset:.275,thick:.137});
+      hullPanel(b,st,side,za,ya-.1,.344,2.189,steel,{outset:.335,thick:.26});
+      hullPanel(b,st,side,za,ya-1.08,1.98,.365,steel,{outset:.427,thick:.268});
+      for(const s of [-1,1])hullPanel(b,st,side,za+s*.773,ya-.742,.371,.919,steel,{outset:.408,thick:.266}).rotateX(-.444*s);
       yield;
     }
 
@@ -3517,7 +3693,7 @@
     // ---- THE CARGO --------------------------------------------------------
     const CTR = [0x1d5c8f, 0xa23a26, 0x2f6b45, 0xd07a1f, 0x8a8f94, 0xe8e4da, 0x6b2f5c, 0x2a3946, 0xb8a133];
     const CL = 12.19, CW = 2.44, CH = 2.59, PITCH = 13.0;
-    const BAYS = 7, z0Bay = -38.5;
+    const BAYS = 7, z0Bay = -38.5, cargo = [];
     for (let bay = 0; bay < BAYS; bay++) {
       const zc = z0Bay + bay * PITCH;
       const narrow = Math.min(hbAt(zc - CL * 0.5), hbAt(zc + CL * 0.5));
@@ -3526,7 +3702,7 @@
       const yDeck = Math.max(sheerAt(zc - 6), sheerAt(zc + 6));
       // hatch coaming + the cover panels (two per bay, a seam between)
       const yHatch = yDeck + 1.5;
-      addBox(b, span + 0.8, 1.5, CL + 0.6, 0, yDeck + 0.75, zc, deckPaint);
+      addBox(b, span + 0.8, 2.25, CL + 0.6, 0, yDeck + 0.375, zc, deckPaint);
       for (const dz of [-1, 1]) addBox(b, span + 0.6, 0.35, CL * 0.5 - 0.08, 0, yHatch + 0.17, zc + dz * (CL * 0.25 + 0.02), hatchMat);
       const yBase = yHatch + 0.35;
       const deep = bay >= 1 && bay <= 5 ? 4 : 3;
@@ -3537,7 +3713,16 @@
         if (bay === 0 && hash(r, 9) < 0.3) tiers = 0;                         // an empty slot shows the cover
         for (let k = 0; k < tiers; k++) {
           const col = CTR[Math.floor(hash(bay * 13 + r, k * 7 + 3) * CTR.length)];
-          addBox(b, CW, CH, CL, x, yBase + CH * (k + 0.5) + k * 0.02, zc, containerMat(col));
+          // A half-bay beside the crane leaves a real well for the
+          // pedestal. Elsewhere break selected stacks into paired 20s.
+          const nearCrane=(bay===1||bay===2||bay===4||bay===5) && x+CW/2>=6.83;
+          const yc=yBase+CH*(k+.5)+k*.02;
+          if(nearCrane||hash(r*12+k,bay+5)<.285){
+            for(const dir of [-1,1]){
+              if(nearCrane && (dir===1)===(bay===1||bay===4))continue;
+              cargo.push([x,yc,zc+dir*3.061,CW,CH,6.058,dir===1?col:CTR[(r+2*k+bay)%CTR.length]]);
+            }
+          } else cargo.push([x,yc,zc,CW,CH,CL,col]);
         }
       }
       // the lashing bridge aft of each bay: posts, a walkway, a handrail
@@ -3548,10 +3733,13 @@
         for (let r = 0; r <= rows; r += 2) {
           const x = -span * 0.5 + (CW + 0.05) * r;
           addBox(b, 0.14, 2.9, 0.14, x, yDeck + 1.5 + 1.45, zl, steel);
+          addBox(b, .064, 1.016, .064, x, yHatch+3.4, zl-.4, steel);
         }
       }
     }
 
+    yield;
+    stowFreight(b,cargo);
     yield;
     // ---- two deck cranes to port, booms down in their rests --------------
     for (const zc of [z0Bay + PITCH * 1.5, z0Bay + PITCH * 4.5]) {
@@ -3563,6 +3751,27 @@
       addTubeBetween(b, [x, yD + 16.2, zc], [1.4, yD + 18.4, zc + 23.0], 0.06, dark, 4);          // luffing wire
       addTubeBetween(b, [1.4, yD + 18.2, zc + 23.0], [1.4, yD + 14.6, zc + 23.0], 0.04, dark, 4);  // hoist wire
       addBox(b, 0.7, 0.9, 0.5, 1.4, yD + 14.2, zc + 23.0, crane);                // hook block
+      addCyl(b,1.52,.411,x,yD+12.75,zc,dark,12);
+      // The cradle braces the extended boom. Two sheaves turn the
+      // cable at its head. A gangway and caged ladder serve the cab.
+      for(const s of [-1,1]){
+        addTubeBetween(b,[x+s*.446,yD+15.96,zc-1.34],
+          [x+s*.446,yD+18.633,zc-1.12],.106,crane,6);
+        addTubeBetween(b,[x+s*.446,yD+18.591,zc-1.12],
+          [1.4+s*.336,yD+18.346,zc+23],.049,dark,5);
+        addCyl(b,.376,.153,1.4+s*.348,yD+18.218,zc+23,steel,8).rotation.z=Math.PI/2;
+        addBox(b,.069,12.765,.069,x+1.425,yD+6.51,zc+s*.363,steel);
+      }
+      addBox(b,3.891,.15,3.93,x,yD+12.923,zc,steel);
+      for(let j=0;j<24;j++) addBox(b,.066,.071,.795,x+1.425,yD+.78+j*.49,zc,steel);
+      addBox(b,.19,1.162,2.426,x+1.601,yD+15.109,zc,hatchMat);
+      addBox(b,.14,.639,2.916,x+1.6,yD+13.84,zc,dark);
+      for(let i=0;i<7;i++){
+        const f=.08+i*.136;
+        const xB=x+(1.4-x)*f, yB=yD+13.6+4.6*f, zB=zc+1.2+21.8*f;
+        addTubeBetween(b,[xB+.042,yB-.028,zB-.137],[xB-.042,yB+.028,zB+.137],.509,steel,8);
+      }
+      yield;
     }
 
     yield;
@@ -3586,16 +3795,51 @@
       // railings on the open deck edge in front of the next storey
       const yr = y0 + LH + 0.55;
       addBox(b, w + 0.6, 0.05, 0.05, 0, yr + 0.5, zf + 0.25, steel);
+      for(let j=-3;j<=3;j++)addBox(b,.066,1.051,.066,j*(w+.52)/6,yr-.025,zf+.25,steel);
+      if(i)for(const side of [-1,1]) {
+        for(let j=-2;j<=2;j++)addBox(b,.14,.972,.227,side*w*.5,y0+LH*.55,zm+j*1.46,white);
+        for(let j=0;j<3;j++) addBox(b,.138,.95,.088,side*(1.1+2.1*j),y0+LH*.55,zf+.03,white);
+      }
+      yield;
     }
     yield;
     // the bridge: floor 26.4, a raked wraparound window, wings to the side
     const yB = 26.4, BW = 17.0, BZF = -46.0, BZA = -51.2;
     addBox(b, BW, 0.25, BZF - BZA, 0, yB - 0.125, (BZF + BZA) * 0.5, white);   // bridge deck
-    addBox(b, BW, 0.9, BZF - BZA, 0, yB + 0.45, (BZF + BZA) * 0.5, white);     // console-height wall
-    const win = addBox(b, BW - 0.4, 1.7, 0.12, 0, yB + 1.85, BZF - 0.15, glass);
-    win.rotation.x = -0.18;                                                    // raked out at the top
-    addBox(b, 0.12, 1.7, BZF - BZA - 1.2, BW * 0.5 - 0.06, yB + 1.85, (BZF + BZA) * 0.5 - 0.3, glass);
-    addBox(b, 0.12, 1.7, BZF - BZA - 1.2, -BW * 0.5 + 0.06, yB + 1.85, (BZF + BZA) * 0.5 - 0.3, glass);
+    declareRoom(b,"wheelhouse","Bridge");
+    // The route officer stands on the bridge floor at (0,26.4,-48).
+    // The old block under the glass went through him up to the waist.
+    const pane=cabinGlass();
+    for(const side of [-1,1]){
+      addBox(b,.12,.96,BZF-BZA,side*(BW*.5-.06),yB+.48,(BZF+BZA)*.5,white);
+      addBox(b,.04,1.79,BZF-BZA-.24,side*(BW*.5-.06),yB+1.82,(BZF+BZA)*.5,pane);
+      for(const z of [-51.02,-49.38,-47.72,-46.13])
+        addBox(b,.155,1.84,.147,side*(BW*.5-.06),yB+1.82,z,steel);
+      addSeat(b,side*3.65,yB,-48.083,0,hatchMat,steel);
+      addCabinet(b,side*7.83,yB,-49.41,.73,.86,2.43,steel);
+      addBox(b,2.6,.064,.302,side*4.01,yB+2.606,-48.51,white);
+    }
+    addBox(b,BW,.96,.139,0,yB+.48,BZF-.13,white);
+    const win=addBox(b,BW-.235,1.805,.043,0,yB+1.822,BZF-.03,pane);
+    win.rotation.x=.129;
+    for(let i=-5;i<=5;i++) {
+      const x=i*1.677;
+      if(i)addBox(b,.128,1.825,.156,x,yB+1.821,BZF-.03,white).rotation.x=.129;
+    }
+    addBox(b,BW,.776,.575,0,yB+3.081,BZF-.089,white);
+    addFixtureBox(b,"console",10.483,.757,.695,0,yB+.384,-46.845,hatchMat);
+    addBox(b,10.57,.086,.764,0,yB+.797,-46.845,dark);
+    const screen=M.screen();
+    for(const x of [-4.194,-3.23,-1.082,1.082,3.23,4.194]){
+      addScreen(b,x,yB+.971,-46.837,.777,.296,0,screen);
+      addBox(b,.831,.07,.369,x,yB+.862,-46.956,steel);
+    }
+    for(const x of [-.28,.28]){
+      addTubeBetween(b,[x,yB+.824,-46.96],[x,yB+1.046,-46.859],.029,steel,5);
+      addBox(b,.087,.072,.166,x,yB+1.05,-46.86,dark);
+    }
+    addWheel(b,"helm-wheel",.178,0,yB+.871,-47.253,dark,4).rotation.x=1.41;
+    addCyl(b,.069,.456,0,yB+.86,-47.043,steel,8).rotation.x=1.57;
     addBox(b, BW, 0.8, BZF - BZA - 1.0, 0, yB + 3.1, (BZF + BZA) * 0.5 - 0.5, white);       // wall above the glass
     addBox(b, BW + 1.0, 0.25, BZF - BZA + 0.6, 0, yB + 3.55, (BZF + BZA) * 0.5, white);    // roof with its visor
     addBox(b, BW - 0.6, 3.2, 0.2, 0, yB + 1.6, BZA + 0.1, white);                            // back wall

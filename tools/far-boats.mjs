@@ -3,19 +3,24 @@
 // Every boat afloat is a car's record, and a phone builds a record's body at sixty metres. Each hull of the registry
 // (world/water_hulls.js, city/yachts.js) is built here in Node, no page, and made coarse: its corners drawn together on a grid of
 // a sixteenth to a fortieth of its length, what falls flat left out, a mast or a rail kept as a thin box, nothing under water.
-// Run it again after changing a hull:      node tools/far-boats.mjs
+// Run after a change. Pass hull keys for a partial refresh, e.g. node tools/far-boats.mjs skiff freighter
 import fs from "node:fs"; import vm from "node:vm"; import { fileURLToPath } from "node:url"; const R = fileURLToPath(new URL("../", import.meta.url));
 globalThis.window = globalThis; globalThis.self = globalThis; globalThis.addEventListener = () => {}; globalThis.location = { search: "", href: "http://x/" }; globalThis.localStorage = { getItem: () => null, setItem() {} };
 const ctx = new Proxy({}, { get: (o, k) => k === "measureText" ? () => ({ width: 50 }) : k in o ? o[k] : () => ({ addColorStop() {}, data: new Uint8ClampedArray(4 * 512 * 512) }), set: (o, k, v) => (o[k] = v, true) }), cv = () => ({ width: 1, height: 1, getContext: () => ctx, style: {}, addEventListener() {} });
 globalThis.document = { createElement: cv, createElementNS: cv, addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], body: cv(), head: cv() };
-const load = (f) => { try { vm.runInThisContext(fs.readFileSync(R + f, "utf8"), { filename: f }); } catch (e) { console.log("(" + f + ": " + e.message.slice(0, 90) + ")"); } }; load("src/vendor/three.r187.js"); load("src/vendor/BufferGeometryUtils.js");
+const load = (f) => { try { vm.runInThisContext(fs.readFileSync(R + f, "utf8"), { filename: f }); } catch (e) { console.log("(" + f + ": " + e.message.slice(0, 90) + ")"); } }; load("src/vendor/three.r187.js");
 const cm = (c) => new THREE.MeshLambertMaterial({ color: c }), any = () => ({ add() {}, box() {}, put() {} });
 const C = globalThis.CBZ = { CONFIG: {}, deviceClass: "desktop", cmat: cm, mat: cm, colliders: [], platforms: [], updaters: [], scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), onUpdate() {}, onAlways() {}, addLandmass() {}, game: { mode: "city" }, qScale: () => 1, cityPools: any(), flags: null };
 const page = fs.readFileSync(R + "index.html", "utf8"), listed = [...new Set([...page.matchAll(/<script src="(src\/[^"?]+)/g)].map((m) => m[1]))];
-load("src/config.js"); for (const f of listed) if (/src\/(core\/seed|world\/(hull_loft|water_hulls|water_stability|water_spec)|city\/(economy|yachts|ferry_hull))\.js/.test(f)) load(f);
-const MH = C.marineHulls, out = {}; for (const key of MH.keys()) {
+load("src/config.js"); for (const f of listed) if (/src\/(core\/seed|world\/(hull_loft|water_hulls|water_stability|water_spec)|city\/(economy|yachts|piracy|ferry_hull))\.js/.test(f)) load(f);
+// A partial refresh preserves the other artists’ existing silhouettes.
+const path = R + "src/city/far_boat_shapes.js", requested = process.argv.slice(2), MH = C.marineHulls;
+if (requested.length) load("src/city/far_boat_shapes.js");
+const out = requested.length ? C.farBoatShapes : {};
+for (const key of requested.length ? requested : MH.keys()) {
+  if (!MH.get(key)) throw new Error("Unknown hull " + key);
   let g; try { g = MH.build(key); } catch (e) { console.log(key + ": " + e.stack.split("\n").slice(0, 2).join(" ")); continue; } if (!g) continue;
-  const loa = MH.get(key).spec.loa, cell = loa * (loa < 9 ? 0.06 : loa < 30 ? 0.042 : 0.026), cut = -0.3, T = []; g.updateMatrixWorld(true);
+  const loa = MH.get(key).spec.loa, cell = loa * (key === "freighter" ? .034 : loa < 9 ? 0.06 : loa < 30 ? 0.042 : 0.026), cut = -0.3, T = []; g.updateMatrixWorld(true);
   const A = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], M = new THREE.Matrix4(), I = new THREE.Matrix4();
   g.traverse((o) => {
     if (!o.isMesh || !o.geometry) return; for (let p = o; p; p = p.parent) if (p.visible === false) return;
@@ -54,4 +59,4 @@ const MH = C.marineHulls, out = {}; for (const key of MH.keys()) {
   F.forEach((f, i) => { f[0].flat().forEach((x, j) => B[i * 10 + j] = Math.round(x / S)); const q = f[1].map((x) => Math.round(Math.sqrt(Math.max(0, Math.min(1, x))) * 31)); B[i * 10 + 9] = q[0] << 10 | q[1] << 5 | q[2]; });
   out[key] = [+S.toPrecision(6), Buffer.from(B.buffer).toString("base64")]; console.log(key.padEnd(10), String(loa).padStart(5) + " m", String(T.length).padStart(6), "->", String(F.length).padStart(5), "triangles");
 }
-fs.writeFileSync(R + "src/city/far_boat_shapes.js", "/* Written by tools/far-boats.mjs, which says what it is. */\n(function(C){if(C)C.farBoatShapes=" + JSON.stringify(out) + ";})(window.CBZ);\n"); console.log(fs.statSync(R + "src/city/far_boat_shapes.js").size + " bytes");
+fs.writeFileSync(path, "/* Written by tools/far-boats.mjs, which says what it is. */\n(function(C){if(C)C.farBoatShapes=" + JSON.stringify(out) + ";})(window.CBZ);\n"); console.log(fs.statSync(path).size + " bytes");

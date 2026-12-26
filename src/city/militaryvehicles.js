@@ -744,7 +744,7 @@
     if (/gunship/.test(r)) return { pen: 45, beh: 55, he: false, cls: "hedp" };           // 30 mm, from above and behind
     return { pen: o && o.pen > 0 ? o.pen : 7, beh: 1, he: false, cls: "small" };
   }
-  CBZ.cityArmorHit = function (dmg, fromX, fromZ, reason, o) {
+  CBZ.cityVehicleArmorHit = function (dmg, fromX, fromZ, reason, o) {
     const rec = armor, veh = unitOf(rec), D = CBZ.vehicleDrive; if (!rec || !veh || !D || !D.resolve || !(dmg > 0) || /nuclear|nuke/i.test(String(reason || ""))) return null;
     const x = rec.pos.x, z = rec.pos.z, fx = fromX != null ? fromX : x, fz = fromZ != null ? fromZ : z, vs = veh.vs, S = veh.def.stats || {};
     const th = threatFrom(dmg, reason, o, Math.hypot(fx - x, fz - z) < Math.min(rec.footW || 3, 3) * 0.6), res = D.resolve(vs, S, D.zone(rec.heading, fx, fz, x, z, !!th.top), th, dmg, hrnd);

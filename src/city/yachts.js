@@ -1295,136 +1295,84 @@
   // inside, and a FrontSide hull is one you can see the sea through from the
   // helm.
   function* buildSkiff(K, THREE) {
-    const b = new THREE.Group(), M = K.M;
-    const L = 5.5, W = 1.9, hw = W * 0.5, FB = 0.62;
-    const HL = (K.loft && K.loft()) || CBZ.hullLoft || null;
-    const alu = K.sharedMat("sk-alu", 0x9aa5ad, { emissive: 0x1b2024, ei: 0.18, double: true });
-    const plate = K.sharedMat("sk-plate", 0x818d95, { emissive: 0x161b1f, ei: 0.16, double: true });
-    const dark = M.dark(), chrome = M.chrome(), grey = M.grey();
-    const wood = M.wood(), teak = M.teakDk(), pad = M.pad();
-    K.declareRoom(b, "skiff-helm", "Open fishing cockpit");
-
-    let out = null;
-    if (HL) {
-      const st = HL.stationsFromLines({
-        loa: L, beam: W, draft: 0.28, freeboard: FB,
-        sheerBow: 0.14, sheerStern: 0.02,          // a workboat sheer is nearly flat
-        deadrise: 8, deadriseBow: 26,              // a modest V, warping forward
-        flareBow: 9, tumblehome: 0,
-        transomRake: 3,                            // squared transom, barely raked
-        midBody0: 0.14, midBody1: 0.72,            // a jon carries her beam a long way
-        transomBeamFrac: 0.96, entryPow: 1.25,
-        rockerAft: 1.0, tKeel: 0.34, n: 15,
-      });
-      // Bare aluminium, never antifouled: dull, oxidised and weedy where she
-      // sits on her mooring (front faces only, so the inside stays bright).
-      if (K.loftHull) K.loftHull(b, st, alu, { rings: 9, chine: "auto", transom: "flat",
-        paint: { bottom: 0x6a7378, dirt: 0.75, slime: 0.14, scale: 0.7 } });
-      out = HL.outline(st);
+    const b=new THREE.Group(), M=K.M, L=5.5, W=1.9, y=.14, H=K.loft();
+    const alu=K.sharedMat("sk-alu",0xb1c0c3,{double:true});
+    const m={liner:K.sharedMat("sk-plate",0x899a9e,{double:true}),wood:M.teakDk(),frame:M.grey(),
+      stripe:K.sharedMat("sk-enamel",0x22645f,{double:true}),light:M.pad()};
+    const chrome=M.chrome(), dark=M.dark();
+    K.declareRoom(b,"skiff-helm","Open fishing cockpit");
+    if(!H || !K.workboat){
+      K.addBox(b,W,.67,L,0,.164,0,alu);
+      return yield* K.finish.steps(b,{width:W,length:L,height:1.2,wheelbase:L*.6});
     }
-    const sheerAt = (z) => (out ? out.sheerYAt(z) : FB);
-    const hbAt = (z) => (out ? out.halfBeamAt(z) : hw);
-    const keelAt = (z) => (out ? out.keelYAt(z) : -0.28);
-
-    // THE SOLE. A welded boat has a plate floor above the bilge; without it
-    // you stand on the inside of the bottom and see the keel between your feet.
-    K.addBox(b, W * 0.76, 0.03, L * 0.62, 0, -0.04, -0.15, plate);
-    // RIB RIDGES on the inside of the topsides — the frames that make a metal
-    // boat read as METAL rather than as a moulded tub.
-    for (const side of [1, -1]) {
-      [-2.0, -1.15, -0.30, 0.55, 1.35].forEach(function (z) {
-        const y = (sheerAt(z) + keelAt(z)) * 0.5;
-        K.addBox(b, 0.030, sheerAt(z) - keelAt(z) - 0.08, 0.055, side * (hbAt(z) - 0.035), y, z, plate);
-      });
-      // stringer running fore and aft under the gunwale
-      K.addBox(b, 0.035, 0.055, L * 0.78, side * (hbAt(0) - 0.05), sheerAt(0) - 0.14, -0.1, plate);
-      yield;
-    }
-    yield;
-    // RUBBING STRAKE + GUNWALE CAPPING, laid ON the sheer the loft reports
-    // instead of at a guessed offset — the whole reason outline() exists.
-    if (HL && out) {
-      [1, -1].forEach(function (side) {
-        const run = [];
-        for (let i = 0; i <= 8; i++) {
-          const z = -L * 0.48 + (L * 0.96) * (i / 8);
-          run.push([side * (hbAt(z) + 0.018), sheerAt(z) - 0.045, z]);
-        }
-        const rub = HL.strip(run, 0.035, dark, { segments: 48, radial: 5 });
-        if (rub) { rub.castShadow = false; b.add(rub); }
-        const cap = HL.strip(run.map(function (p) { return [p[0] * 0.985, sheerAt(p[2]) + 0.012, p[2]]; }), 0.028, grey, { segments: 48, radial: 5 });
-        if (cap) { cap.castShadow = false; b.add(cap); }
-      });
-    }
-    yield;
-    // THREE THWARTS — real planks across real gunwales, at the three places a
-    // jon boat actually has them: forward, amidships (the rowing station) and
-    // aft by the tiller.
-    [1.42, 0.10, -1.42].forEach(function (z, i) {
-      const w = hbAt(z) * 2 - 0.10, y = sheerAt(z) - 0.16;
-      K.markFixture(b, K.addBox(b, w, 0.045, 0.30, 0, y, z, wood), "thwart");
-      [1, -1].forEach(function (side) {           // knees under each end
-        K.addBox(b, 0.045, 0.14, 0.10, side * (w * 0.5 - 0.06), y - 0.09, z, plate);
-      });
-      if (i === 1) K.addBox(b, w * 0.9, 0.025, 0.26, 0, y + 0.036, z, pad);   // the rower's cushion
+    const st=H.stationsFromLines({
+      loa:L,beam:W,draft:.28,freeboard:.62,sheerBow:.181,sheerStern:.02,
+      deadrise:8,deadriseBow:24,flareBow:10,transomRake:0,midBody0:.14,midBody1:.72,
+      planHalfBeam:t=>1-.04*Math.pow(Math.max(0,1-t/.14),2)-Math.pow(Math.max(0,(t-.72)/.28),1.44),
+      rockerAft:1,tKeel:.34,n:16
     });
-    yield;
-    // OARLOCKS + OARS. The locks are pins in the gunwale; the oars lie along
-    // the topsides with their looms through the locks, which is where oars go.
-    for (const side of [1, -1]) {
-      const zl = 0.42;
-      K.addCyl(b, 0.022, 0.13, side * (hbAt(zl) - 0.03), sheerAt(zl) + 0.06, zl, chrome, 8);
-      // THE OAR IS A SPAR, so it is solved between two real endpoints rather
-      // than posed: the handle rests on the aft thwart, the loom lies in the
-      // gunwale, the blade is on the far end of the loom. addTubeBetween is
-      // the fleet's primitive for exactly this and it audits both ends.
-      const aft = [side * (hbAt(-1.55) - 0.13), sheerAt(-1.55) - 0.13, -1.55];
-      const fwd = [side * (hbAt(1.30) - 0.15), sheerAt(1.30) - 0.07, 1.30];
-      const loom = K.addTubeBetween(b, aft, fwd, 0.022, wood, 8);
-      if (loom) K.markFixture(b, loom, "oar");
-      const blade = K.addBox(b, 0.115, 0.020, 0.50,
-        fwd[0] - side * 0.02, fwd[1] + 0.01, fwd[2] + 0.32, wood);
-      blade.rotation.z = side * 0.08;
-      K.addCyl(b, 0.030, 0.18, aft[0] + side * 0.02, aft[1] + 0.01, aft[2] + 0.55, dark, 8).rotation.x = Math.PI / 2;
-      // rod holders bored through the gunwale capping — solved from the
-      // capping down to where the tube actually lands inside the boat
-      [-0.55, -0.95].forEach(function (z) {
-        K.addTubeBetween(b,
-          [side * (hbAt(z) - 0.035), sheerAt(z) + 0.03, z],
-          [side * (hbAt(z) - 0.075), sheerAt(z) - 0.22, z - 0.05], 0.026, dark, 8);
-      });
+    K.loftHull(b,st,alu,{rings:9,chine:"auto",transom:"flat",
+      paint:{bottom:0x616a6f,dirt:.9,slime:.165,scale:.72}});
+    const {sheer,hb}=yield* K.workboat(b,st,
+      {l:L,w:W,floor:y,seats:[[-1.42,.44],[.1,.44],[1.42,.44]],engines:[0],hp:40},m);
+    const red=K.sharedMat("sk-can",0xbe4229);
+    for(const side of [-1,1]){
+      // Secure the oar in its lock. The blade tapers into the foredeck,
+      // while the handle rests just inboard of the stern rail.
+      const x=side*.849, z=.42;
+      K.addTubeBetween(b,[side*(hb(z)-.018),sheer(z),z],[x,.705,z],.026,chrome,6);
+      const loom=K.addTubeBetween(b,[x,.659,-1.69],[x,.683,.94],.022,m.wood,7);
+      K.markFixture(b,loom,"oar");
+      K.addTubeBetween(b,[x,.658,-1.69],[x,.66,-1.422],.029,dark,7);
+      const blade=K.addBox(b,.109,.035,.557,x-side*.03,.691,1.216,m.wood);
+      blade.rotation.y=-side*.106;
+      K.addCyl(b,.044,.083,x,.68,z,dark,7).rotation.x=Math.PI/2;
+      // Twin trolling rods each have their own clamp, angled grip,
+      // spool and line guide. Leave the tiller and sightline clear.
+      const a=[side*.804,.504,-.811], c=[side*.943,.894,-.978], tip=[side*1.282,1.975,-1.38];
+      K.addBox(b,.151,.117,.136,side*.874,.542,-.807,chrome);
+      K.addTubeBetween(b,a,c,.041,dark,7);
+      K.markFixture(b,K.addTubeBetween(b,c,tip,.013,chrome,5),"rod");
+      K.addCyl(b,.059,.063,side*.876,.82,-.951,m.stripe,9).rotation.z=Math.PI/2;
+      K.addCyl(b,.051,.081,side*.876,.82,-.951,chrome,8).rotation.z=Math.PI/2;
+      K.addTubeBetween(b,[side*.86,.842,-.951],tip,.004,dark,4);
+      K.addTubeBetween(b,tip,[tip[0],tip[1]+.117,tip[2]-.044],.014,red,5);
       yield;
     }
-    yield;
-    // THE WORKING GEAR: a fish box on the sole, a jerry can lashed forward, a
-    // bucket for bailing and a cooler to sit on.
-    K.addFixtureBox(b, "fish-box", 0.62, 0.34, 0.52, 0, 0.15, -0.62, plate);
-    K.addFixtureBox(b, "fuel-can", 0.28, 0.34, 0.22, 0.42, 0.15, -1.85, K.sharedMat("sk-can", 0xc23a26, { emissive: 0x2c0a05, ei: 0.20 }));
-    K.addCyl(b, 0.135, 0.28, -0.44, 0.12, -1.85, K.sharedMat("sk-bucket", 0x3f6f52, { emissive: 0x0d1b13, ei: 0.18 }), 10);
-    K.addFixtureBox(b, "cooler", 0.44, 0.30, 0.62, 0, 0.13, 1.05, K.sharedMat("sk-cool", 0xdfe4e8, { emissive: 0x2c3136, ei: 0.20 }));
-    // bow deck plate + cleat + towing eye; a stern painter cleat to match
-    K.addBox(b, hbAt(2.2) * 1.9, 0.028, 0.42, 0, sheerAt(2.2) - 0.03, 2.24, plate);
-    K.markFixture(b, K.addBox(b, 0.17, 0.045, 0.055, 0, sheerAt(2.2) + 0.02, 2.16, chrome), "bow-cleat");
-    K.addBox(b, 0.05, 0.05, 0.09, 0, sheerAt(2.6) - 0.14, L * 0.49, chrome);
-    K.addBox(b, 0.15, 0.04, 0.05, 0, sheerAt(-2.5) + 0.02, -2.48, chrome);
-    // THE OUTBOARD — the fleet's shared part, on a tiller. A 40 hp on a 5.5 m
-    // aluminium skiff is exactly right and it is steered by hand, so there is
-    // a tiller arm and no wheel anywhere on this boat.
-    const props = [];
-    if (K.outboard) {
-      // outboard()'s y IS the anti-ventilation plate, and on a real boat that
-      // plate is level with the bottom at the transom. Read the keel line.
-      const ob = K.outboard(b, 0, keelAt(-L * 0.5) + 0.04, -L * 0.5 - 0.16, 40);
-      props.push(ob.propAt);
-      const tiller = K.addCyl(b, 0.020, 0.62, 0.12, sheerAt(-2.4) + 0.04, -2.28, dark, 8);
-      tiller.rotation.x = Math.PI / 2 - 0.10;
-      tiller.rotation.y = -0.22;
-      K.markFixture(b, tiller, "tiller");
+    // A slotted fish crate on the port side, with a silvery catch and
+    // a raised rim. Keep the centre of the sole open for the rower's feet.
+    const bx=-.492, bz=-.629;
+    K.addFixtureBox(b,"fish-box",.555,.045,.582,bx,y+.023,bz,m.stripe);
+    for(const s of [-1,1]){
+      for(const t of [-1,1])K.addBox(b,.052,.207,.052,bx+s*.249,y+.108,bz+t*.255,m.stripe);
+      for(let i=0;i<3;i++){
+        K.addBox(b,.534,.044,.034,bx,y+.066+i*.068,bz+s*.271,m.stripe);
+        K.addBox(b,.034,.044,.515,bx+s*.257,y+.066+i*.068,bz,m.stripe);
+      }
     }
-    if (props.length) b.add(K.propGroup(0.55, props));
-    K.navLights(b, hw, FB - 0.06, L * 0.38, -L * 0.46, null);
-    b.userData.marineFixtureCount += 3;                 // sole, gunwale capping, transom
-    return yield* K.finish.steps(b, { width: W, length: L, height: 1.2, wheelbase: L * 0.6 });
+    for(let i=0;i<4;i++){
+      const x=bx-.164+i*.108;
+      const fish=new THREE.Mesh(new THREE.SphereGeometry(1,8,5),alu);
+      fish.position.set(x,y+.114+(i%2)*.056,bz+.016);
+      fish.scale.set(.059,.061,.194);fish.rotation.y=i%2?-.18:.12;b.add(fish);
+      const fin=K.addBox(b,.086,.017,.074,x,y+.111+(i%2)*.056,bz-.174,m.frame);
+      fin.rotation.y=.75;
+      K.addCyl(b,.011,.012,x,y+.148+(i%2)*.056,bz+.166,dark,5);
+    }
+    // Jerry can, snap-top cooler with latches, and an enamel pail.
+    K.addFixtureBox(b,"fuel-can",.28,.329,.326,.495,y+.17,-1.972,red);
+    K.addBox(b,.291,.019,.338,.495,y+.191,-1.972,dark);
+    K.addCyl(b,.043,.044,.56,y+.353,-1.971,dark,7);
+    for(const d of [-1,1])K.addBox(b,.033,.062,.033,.423,y+.365,-1.975+d*.093,red);
+    K.addBox(b,.046,.031,.217,.423,y+.396,-1.975,red);
+    K.addCyl(b,.126,.213,-.494,y+.113,-1.978,m.stripe,10);
+    K.addCyl(b,.114,.009,-.494,y+.22,-1.978,dark,10);
+    const handle=new THREE.Mesh(new THREE.TorusGeometry(.129,.01,4,12,Math.PI),chrome);
+    handle.position.set(-.494,y+.198,-1.978);b.add(handle);
+    K.addFixtureBox(b,"cooler",.47,.31,.629,.471,y+.155,.801,m.light);
+    K.addBox(b,.499,.075,.661,.471,y+.346,.801,m.stripe);
+    for(const d of [-1,1])K.addBox(b,.032,.11,.059,.226,y+.305,.801+d*.217,dark);
+    return yield* K.finish.steps(b,{width:W,length:L,height:2.12,wheelbase:L*.6});
   }
 
   // ---- TRAWLER — 18 m working stern trawler. Wheelhouse forward, open work
@@ -2661,6 +2609,22 @@
           x = p.x; z = p.z;
         } else if (CBZ.cityWaterAt && !CBZ.cityWaterAt(x, z)) { refusedWater++; continue; }
         place(w.key, rec, x, z, hd, null);
+      }
+    }
+    // Frontier has a vessel on the coastal timetable. Gang City's
+    // feeder awaits a berth out beyond the yachts. The same car record
+    // goes from distant silhouette to full hull as the player approaches.
+    if (!CBZ.frontier && road0 && CBZ.cityBerth?.offshore) {
+      const rec=hullRec("freighter"), S=rec?.spec;
+      if(!S)return;
+      const at=CBZ.cityBerth.offshore(road0,S,clearanceFor(S.draft,S.loa));
+      if(!at)return;
+      const model={name:rec.label,value:4000000,rarity:1,color:0x8e2b22,s:1,body:"boat",
+        detailStyle:rec.key,designStyle:rec.key,marine:true,loa:S.loa,beam:S.beam};
+      const car=CBZ.cityMakeCar(at.x,at.z,at.heading,false,model,0);
+      if(car){
+        car.ai=false;car.v=car.baseV=0;car.road=null;car._yacht=rec.key;
+        AFLOAT.push({key:rec.key,car,berth:null});placedCount++;
       }
     }
   }

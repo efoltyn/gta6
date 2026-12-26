@@ -307,7 +307,7 @@ const CW_YOU = {
     const measured = !CW_YOU.vehicle && !!(CBZ.armyEyes && CBZ.armyEyes.hit);
     if (measured) { dmg = CBZ.armyEyes.hit(dmg, imp, by); if (!(dmg > 0)) return; }
     const isBlast = !!(imp && (imp.cause === "bomb" || imp.kind === "blast"));
-    // (what the round is worth against plate goes with it: city/militaryvehicles.js cityArmorHit)
+    // (what the round is worth against plate goes with it: city/militaryvehicles.js cityVehicleArmorHit)
     const hitInfo = { origin:imp?.origin, point:imp?.at, shotKind:imp?.shotKind, replay:imp?.replay,
       kind: isBlast ? "blast" : "bullet", pen: imp && imp.pen, threat: CW_YOU.vehicle && imp && CBZ.vehicleDrive ? CBZ.vehicleDrive.threatOf(imp, by) : null };
     try {

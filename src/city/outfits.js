@@ -2652,7 +2652,24 @@
     }
     return adultFitFor(spec);
   };
+  // Private to the encounter. No civilian is cast into a crew on the
+  // basis of their home, their clothing, or their appearance.
+  const seaClothes = [
+    {cut:"check",torso:0x486a73,collar:0xe5d6bb,legs:0x434733,wear:2,rolled:1,cargo:1,foot:"work",worn:"checktails",hat:"beanie",hatHex:0x3a3d3b},
+    {cut:"tee",torso:0xbf8842,collar:0x604936,legs:0x394556,denim:1,wear:2,tr:1,shorts:1,foot:"slipon",worn:"neckrag",wornHex:0x525742},
+    {cut:"jersey",num:7,torso:0x445c82,accent:0xe2d5b7,legs:0x74674e,cargo:1,tr:1,wear:1,hat:"ballcap",hatHex:0x77412d},
+    {cut:"tank",torso:0xd6c8b1,legs:0x566244,cargo:1,leg:"loose",worn:"belt",foot:"slipon",wear:2},
+    {cut:"tee",torso:0x803f39,collar:0xc7b9a1,legs:0x353c40,denim:1,shorts:1,tr:1,wear:2,hat:"bucket",hatHex:0xab9472},
+    {cut:"check",torso:0x716950,collar:0x2e383d,legs:0x425164,rolled:1,denim:1,wear:1,worn:"neckrag",wornHex:0x9c553a},
+    {cut:"jersey",num:14,torso:0x487263,accent:0xeedcb1,legs:0x313237,tr:1,shorts:1,foot:"slipon",wear:1},
+    {cut:"tee",torso:0x343945,legs:0x9e8e6f,leg:"loose",cargo:1,tr:1,worn:"belt",hat:"bandana:mask",hatHex:0x4a5941,wear:2},
+    {cut:"tank",torso:0x73795c,legs:0x433934,wear:1,denim:1,worn:"neckrag",wornHex:0xb8a37f,hat:"ballcap",hatHex:0x31435b},
+  ];
   function adultFitFor(spec) {
+    if (spec.archetype === "skiffCrew") {
+      const i = Math.abs(spec.seed | 0) % seaClothes.length;
+      return tradeRecord("skiff"+i, {name:"Coastal workwear",tier:"work"}, seaClothes[i], false);
+    }
     if (detailJob(spec.job)) return pinDetail();
     if (spec.kind === "cop" || spec.cop) return lawFit(spec);
     if (spec.gang && CAT["gang:" + spec.gang]) return crewFit(spec, Math.abs((spec.seed | 0) || 0));

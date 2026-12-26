@@ -449,7 +449,9 @@
       if (!L || !L.length) continue;
       for (let i = 0; i < L.length; i++) {
         const a = L[i];
-        if (!a || !a.pos || a._vehicle || a._inCar || a._aboardSeat != null) continue;
+        // Seats already inherit the hull transform. Writing world coordinates
+        // into a seated rig here would apply the entire voyage twice.
+        if (!a || !a.pos || a._vehicle || a._inCar || a._aboardSeat != null || a._npcAttached || (a._pirDeck && !a.dead && !a.ko)) continue;
         const ax = a.pos.x - p0.x, az = a.pos.z - p0.z;
         if (ax * ax + az * az > r2) continue;
         const t0 = rigTopAt(rig, p0, a.pos.x, a.pos.z, a.pos.y + 0.35);

@@ -11214,7 +11214,7 @@
   }
   if (CBZ.onAlways) CBZ.onAlways(37.9, function () { if (CBZ.isMobileDevice) { if (freeing) lookFree(); lookSweep(performance.now()); } });
   function sleepable(c) {
-    return !c._navalMission && !c._landingBusy && !c.player && !c.dead && !c.ai && !c._heldBy && !c._runaway && !c._raceCar && !(c.wreckT > 0) && !(c._crash && (c._crash.on || c._crash.a)) &&
+    return !c._navalMission && !c._marinePolice && !c._pirateBoat && !c._landingBusy && !c.player && !c.dead && !c.ai && !c._heldBy && !c._runaway && !c._raceCar && !(c.wreckT > 0) && !(c._crash && (c._crash.on || c._crash.a)) &&
       !c._onFire && !c._smoking && !c._husk && !(c.occ && c.occ.jacked) && !c.npcDriver && !c._disaster && !c._routeDrive;
   }
   CBZ.cityCarSleepable = sleepable;     // carinstances.js re-checks it on every proxy, every frame

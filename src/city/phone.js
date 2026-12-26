@@ -265,6 +265,8 @@
       try { ST.inHand = CBZ.heldItem.current() === "phone" || !!CBZ.heldItem.select("phone"); } catch (e) { ST.inHand = false; }
       if (!ST.inHand) return false;                 // cuffed: nothing comes out of the pocket
     }
+    // A prior visit to a listing or a camera must not bury an active distress call.
+    if (!ST.open && !app && CBZ.pirateEmergency?.()) goHome();
     if (!ST.open) eyeIn();
     ST.open = true; ST.opens++;
     CBZ.cityMenuOpen = true;
@@ -551,21 +553,54 @@
     list("rounds", rows);
   }
 
+  // The action stays pinned above Calls even if the directory is scrolled.
+  // A call is never made just by opening the phone.
+  function marineText(q) {
+    if (!q) return "";
+    if (q.reported) return Number.isFinite(q.eta) ?
+      (q.eta > 0 ? "Patrol ETA " + Math.ceil(q.eta) + " s" : "Patrol nearby") : "Report received";
+    return q.calling ? "Calling police…" : q.canCall ? "Call police" : "Line unavailable";
+  }
+  function marineButton(y, q, hint) {
+    const enabled = q.canCall && !q.calling && !q.reported;
+    const label = marineText(q);
+    ctx.save();
+    ctx.fillStyle = enabled ? "#ae302f" : q.reported ? "#145840" : "#334158";
+    rr(26, y, CW - 52, 94, 26); ctx.fill();
+    iconCalls(41, y + 14, 66);
+    ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    ctx.fillStyle = "#fff"; font(32, "800");
+    ctx.fillText(label, 119, y + 32, 351);
+    ctx.fillStyle = "rgba(255,255,255,.9)"; font(23, "500");
+    ctx.fillText(enabled ? hint || "Report pirate attack" : "Marine Police", 119, y + 67, 351);
+    ctx.restore();
+    if (enabled) hit(26, y, CW - 52, 94, () => {
+      if (A()?.callPolice?.()) dialTone();
+    }, false, label);
+  }
+
   function drawHome() {
     const Ap = A();
     const un = Ap ? Ap.unread() : { news: 0, calls: 0, social: 0 };
     const ownCams = Ap && Ap.camsOwnedCount ? Ap.camsOwnedCount() : 0;
-    ctx.save(); if (WIDE) ctx.translate(0, 110);
-    font(94, "300"); ctx.fillStyle = C.text; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(clockText(), CW / 2, 168);
-    let d = 0; try { d = CBZ.worldDay ? CBZ.worldDay() | 0 : 0; } catch (e) {}
-    font(26, "500"); ctx.fillStyle = C.dim; ctx.fillText("Day " + (d + 1), CW / 2, 236);
-    if (Ap && Ap.zillowWallet && Ap.fmtMoney) {
-      const w = Ap.zillowWallet();
-      font(21, "700"); ctx.fillStyle = "#7fe0a5";
-      ctx.fillText("Cash " + Ap.fmtMoney(w.cash) + "  ·  Bank " + Ap.fmtMoney(w.bank), CW / 2, 274);
+    const q = CBZ.pirateEmergency?.();
+    if (q) {
+      font(76, "300"); ctx.fillStyle = C.text; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(clockText(), CW / 2, WIDE ? 239 : 129);
+      marineButton(WIDE ? 312 : 194, q);
+    } else {
+      ctx.save(); if (WIDE) ctx.translate(0, 110);
+      font(94, "300"); ctx.fillStyle = C.text; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(clockText(), CW / 2, 168);
+      let d = 0; try { d = CBZ.worldDay ? CBZ.worldDay() | 0 : 0; } catch (e) {}
+      font(26, "500"); ctx.fillStyle = C.dim; ctx.fillText("Day " + (d + 1), CW / 2, 236);
+      if (Ap && Ap.zillowWallet && Ap.fmtMoney) {
+        const w = Ap.zillowWallet();
+        font(21, "700"); ctx.fillStyle = "#7fe0a5";
+        ctx.fillText("Cash " + Ap.fmtMoney(w.cash) + "  ·  Bank " + Ap.fmtMoney(w.bank), CW / 2, 274);
+      }
+      ctx.restore();
     }
-    ctx.restore();
     const tiles = [
       { id: "news", label: "News", col: "#b3261e", icon: iconNews, n: un.news },
       { id: "calls", label: "Calls", col: C.green, icon: iconCalls, n: un.calls },
@@ -779,7 +814,9 @@
       });
     });
     if (nLog) rows.forEach(function (r, i) { r.col = i < nLog ? 0 : 1; });
-    list("calls", rows);
+    const q = CBZ.pirateEmergency?.();
+    if (q) marineButton(HEAD_Y + 8, q);
+    listIn("calls", q ? HEAD_Y + 110 : HEAD_Y, rows);
   }
 
   /* HOLLER draws itself (city/holler_screen.js): this is what it gets of the
@@ -801,14 +838,18 @@
   const TALL = { top: 400, bottom: 800, hang: 900, hangR: 46 }, SIDE = { top: WT + 14, bottom: WB - 10, hang: SHIFT + 424, hangR: 46 };
   function drawCall(c) {
     const Ap = A(), CALL = WIDE ? SIDE : TALL;
+    const marine = c.id === "marine-dispatch", q = CBZ.pirateEmergency?.();
+    const urgent = !marine && q?.canCall && !q.reported && !q.calling;
+    if (urgent) marineButton(WIDE ? 76 : 102, q, "Ends the current call");
     ctx.save(); if (WIDE) ctx.translate(0, -26);
-    avatar(CW / 2, 149, 48, c.name, c.incoming ? C.green : "#2d6cdf");
+    if (!urgent) avatar(CW / 2, 149, 48, c.name, c.incoming ? C.green : "#2d6cdf");
     font(32, "800"); ctx.fillStyle = C.text; ctx.textAlign = "center"; ctx.textBaseline = "top";
     ctx.fillText(lines(c.name, CW - 60, 1)[0] || "", CW / 2, 206);
     font(21, "500"); ctx.fillStyle = C.dim;
     if (c.role) ctx.fillText(lines(c.role, CW - 60, 1)[0] || "", CW / 2, 245);
     const s = Math.floor(c.since || 0);
-    ctx.fillText(c.state === "done" ? "Call ended" : (Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60)), CW / 2, 270);
+    if (marine) ctx.fillText(c.state === "talk" ? "Dialing…" : q?.reported ? marineText(q) : "Call ended", CW / 2, 270);
+    else ctx.fillText(c.state === "done" ? "Call ended" : (Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60)), CW / 2, 270);
     font(23, "600"); ctx.fillStyle = C.text;
     lines(c.reply || c.line, CW - 52, 3).forEach(function (l, i) { ctx.fillText(l, CW / 2, 303 + i * 27); });
     ctx.restore();
@@ -861,6 +902,8 @@
       hit(x - 70, by - 70, 140, 140, fn);
     };
     right(function () {
+      const q = CBZ.pirateEmergency?.();
+      if (q?.canCall && !q.reported && !q.calling) marineButton(WIDE ? 105 : 633, q, "Declines this call");
       btn(140, C.red, Math.PI * 0.75, function () { Ap.decline(); ST.dirty = true; });
       btn(CW - 140, C.green, -0.6, function () { Ap.answer(); ST.dirty = true; });
     });
@@ -2364,6 +2407,24 @@
   }, true);
 
   // ---------------------------------------------------------------- ringing
+  // A short ringback on the phone speaker. Stop on connection or hang-up.
+  let dialGain = null;
+  function dialTone() {
+    const ac = CBZ.getAudioCtx?.();
+    if (ac?.state !== "running" || !CBZ.audioSfxBus) return;
+    dialGain?.disconnect();
+    const now = ac.currentTime, gain = dialGain = ac.createGain();
+    gain.connect(CBZ.audioSfxBus());
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(.023, now + .04);
+    gain.gain.setValueAtTime(.023, now + .92);
+    gain.gain.linearRampToValueAtTime(0, now + 1);
+    for (const f of [440, 480]) {
+      const o = ac.createOscillator();
+      o.frequency.value = f; o.connect(gain); o.start(now); o.stop(now + 1);
+    }
+  }
+
   function ringTone() {
     const actx = CBZ.getAudioCtx ? CBZ.getAudioCtx() : null;
     if (!actx || actx.state !== "running") return;
@@ -2387,11 +2448,12 @@
   }
 
   // ---------------------------------------------------------------- the frame
-  let wasRinging = false;
+  let wasRinging = false, lastMarine = "";
   function tick(dt) {
     dt = Math.min(0.25, Math.max(0, dt || 0));
     ST.frame++;
     ST.clock = (ST.clock || 0) + dt;
+    if (dialGain && !CBZ.pirateEmergency?.()?.calling) { dialGain.disconnect(); dialGain = null; }
     if (g.mode !== "city") {
       if (ST.open) close(false);
       if (VIEW) VIEW.visible = false;
@@ -2435,7 +2497,10 @@
     if (ST.app === "inmates" && ST.paintT > 1) ST.dirty = true;
     if (ST.app === "news" && CBZ.hollerScreen && CBZ.hollerScreen.work(dt)) ST.dirty = true;
     if (ST.app === "social" && CBZ.hollerScreen) { const HS = CBZ.hollerScreen, n = CBZ.holler ? CBZ.holler.changed() : 0; if (HS.work(dt) || n !== ST.hollerN || ST.paintT > 1 / HS.busy()) { ST.hollerN = n; ST.dirty = true; } }
-    const live = !!(ST.app === "stocks" || ST.app === "rounds" || moved || ring || (Ap && Ap.conv()));
+    const conv = Ap?.conv();
+    const marine = marineText(CBZ.pirateEmergency?.()) + (conv?.id === "marine-dispatch" ? conv.state : "");
+    if (marine !== lastMarine) { lastMarine = marine; ST.dirty = true; }
+    const live = !!(ST.app === "stocks" || ST.app === "rounds" || moved || ring || conv);
     const toastDone = !!(ST.toast && (ST.clock || 0) >= ST.toastUntil);
     if (toastDone) { ST.toast = null; ST.dirty = true; }
     if (ST.dirty || (live ? ST.paintT > 0.25 : (ST.paintT > 1.0 && clockText() !== lastClock))) paint();

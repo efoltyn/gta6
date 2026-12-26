@@ -2371,6 +2371,8 @@
   // ---- NPC offender registry (the city polices its own) -------------------
   CBZ.cityNpcOffense = function (ped, heat, type) {
     if (!ped || ped.dead || ped.isPlayer) return;
+    // At sea the incident must reach a dispatcher first.
+    if (ped._pirCrew?.raid && !ped._pirCrew.reported || ped._marinePolice) return;
     // (one of the state's own is not a wanted man to an officer: peds.js stateMan)
     if (CBZ.cityStateMan && CBZ.cityStateMan(ped)) return;
     ped.npcHeat = (ped.npcHeat || 0) + (heat || 10);

@@ -165,12 +165,13 @@
      from a person. A missed call keeps what the caller wanted (PENDING,
      below) until it is answered or goes stale, and leaves one line to read
      ("Call me. It's Kesh."). Every row is a number you can ring. */
+  const MARINE = "marine-dispatch";
   const LOG = [];
   let LOG_SEQ = 0;
   function hourNow() { try { const h = CBZ.citySunHour ? +CBZ.citySunHour() : NaN; return isFinite(h) ? h : null; } catch (e) { return null; } }
   function logEntry(dir, who, text) {
     const last = LOG[LOG.length - 1];
-    if (last && last.dir === dir && last.name === who.name && last.text === clean(text || "") && CLOCK - last.t < 5) { last.t = CLOCK; return last; }
+    if (who.id !== MARINE && last && last.dir === dir && last.name === who.name && last.text === clean(text || "") && CLOCK - last.t < 5) { last.t = CLOCK; return last; }
     const e = { n: ++LOG_SEQ, dir: dir, id: who.id || null, alt: who.alt || null, name: clean(who.name), role: clean(who.role || ""),
       text: clean(text || ""), t: CLOCK, day: day(), hr: hourNow(), returned: dir !== "missed" };
     LOG.push(e);
@@ -741,12 +742,40 @@
   function returned(id) {
     for (let i = 0; i < LOG.length; i++) if (LOG[i].dir === "missed" && LOG[i].id === id) LOG[i].returned = true;
   }
+  // The marine desk shares the ordinary line, log and hang-up control.
+  // The raid owns the connection time, losses of signal and dispatch.
+  function dialMarine() {
+    if (CONV?.id === MARINE && CONV.state === "talk") return null;
+    const q = CBZ.pirateEmergency?.();
+    if (!liveMarine(q) || !CBZ.pirateCallPolice?.()) return null;
+    if (RINGING) decline();
+    if (CONV) hangup();
+    const entry = logEntry("out", { id: MARINE, name: "Marine Police", role: "Calling" });
+    CONV = { id: MARINE, name: entry.name, role: "Emergency line", line: "Reporting a pirate attack",
+      choices: [], state: "talk", t0: CLOCK, entry };
+    return publicConv();
+  }
+  function liveMarine(q) {
+    return g.state === "playing" && g.mode === "city" && !CBZ.player?.dead && !g.busted &&
+      q?.canCall && !q.calling && !q.reported;
+  }
+  function checkMarine() {
+    const q = CBZ.pirateEmergency?.();
+    if (q?.calling && !q.reported) return;
+    const ok = !!q?.reported;
+    CONV.entry.role = ok ? "Position received" : "Call interrupted";
+    CONV.reply = ok ? "We have your position." : "Connection lost.";
+    CONV.state = "done";
+    CONV.endAt = CLOCK + END_HOLD;
+    if (ok) speak(CONV.reply);
+  }
   /* RING SOMEBODY. id is a contact, or a number from the log (who carries
      the name and title the log kept, so a caller who is not in Contacts,
      an ambassador, the desk, still picks up). If he called you about
      something and it still stands, that is what he says; if it is gone,
      he says so and you get his usual verbs. */
   function dial(id, who) {
+    if (id === MARINE) return dialMarine();
     if (CONV && CONV.state === "talk") return publicConv();
     if (!id) return null;
     const c = contactById(id) || (who && who.alt ? contactById(who.alt) : null);
@@ -828,7 +857,13 @@
   function hangup() {
     if (!CONV) return false;
     if (CONV.state === "talk") {
-      if (CONV.onDrop) { try { CONV.onDrop(); } catch (e) {} }
+      if (CONV.id === MARINE) {
+        checkMarine();
+        if (CONV.state === "talk") {
+          CBZ.pirateCancelCall?.();
+          CONV.entry.role = "Cancelled";
+        }
+      } else if (CONV.onDrop) { try { CONV.onDrop(); } catch (e) {} }
       else if (CONV.matter) keepPending(CONV.id, CONV.line, CONV.callbackChoices);
     }
     CONV = null;
@@ -1028,6 +1063,7 @@
   function tick(dt) {
     dt = Math.min(0.25, Math.max(0, dt || 0));
     CLOCK += dt;
+    if (CONV?.id === MARINE && CONV.state === "talk") checkMarine();
     // A greeting without business used to end by itself. Leave a moment to
     // respond, then free the line even if the player put the phone away.
     if (CONV && CONV.state === "talk" && CONV.idleEnd && CLOCK >= CONV.idleEnd) hangup();
@@ -2164,7 +2200,7 @@
         const id = e.id || targetOfName(e.name);
         // a staffer you let go is not on the other end any more
         if (id && isStaff(id) && !staffPerson(id)) continue;
-        out.push({ n: e.n, dir: e.dir, id: id, name: e.name, role: e.role, text: e.text, when: whenText(e), missed: e.dir === "missed" && !e.returned, callable: !!id });
+        out.push({ n: e.n, dir: e.dir, id: id, name: e.name, role: e.role, text: e.text, when: whenText(e), missed: e.dir === "missed" && !e.returned, callable: id === MARINE ? !!liveMarine(CBZ.pirateEmergency?.()) : !!id });
       }
       return out;
     },
@@ -2173,7 +2209,7 @@
     pending: function (id) { const p = pendingFor(id); return p ? { line: p.line, choices: p.choices.map(function (c) { return c.label; }) } : null; },
     recents: function () { return LOG.filter(function (e) { return e.dir === "missed" || e.dir === "text"; }).reverse().map(function (e) { return { name: e.name, text: e.text, kind: e.dir }; }); },
     contacts: contacts, inmates, visitInmate, jailTargets, orderArrest, isPresident,
-    call: call, choose: choose, hangup: hangup, conv: publicConv,
+    call: call, callPolice: dialMarine, choose: choose, hangup: hangup, conv: publicConv,
     ring: ring, ringing: ringing, answer: answer, decline: decline,
     unread: function () { const H = CBZ.holler, h = H ? H.unread().total : 0; return { news: UNREAD.news, calls: UNREAD.calls, social: h, total: UNREAD.news + UNREAD.calls + h + (RINGING ? 1 : 0) }; },
     // the country, for whoever posts about it (city/holler.js)
