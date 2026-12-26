@@ -121,8 +121,8 @@
   const later = function (q) { return new Promise(function (ok, no) { q.onsuccess = function () { ok(q.result); }; q.onerror = function () { no(q.error); }; }); };
   function open() {
     return new Promise(function (ok, no) {
-      const q = indexedDB.open("cbz-programs", 3);
-      // (3: R2 Early-Z/smoke/fog/sheet shaders replace old pre-R2 cached program hashes)
+      const q = indexedDB.open("cbz-programs", 4);
+      // (4: R12 cut-surface CBZ_MASK_ACTIVE + climate/landTwo/jump-cloth/crowds shaders replace stale cached hashes)
       q.onupgradeneeded = function () { const d = q.result; if (d.objectStoreNames && d.objectStoreNames.contains("rows")) d.deleteObjectStore("rows"); d.createObjectStore("rows", { keyPath: "id" }); };
       q.onsuccess = function () { ok(q.result); }; q.onerror = function () { no(q.error); }; q.onblocked = function () { no(new Error("blocked")); };
     });
