@@ -1523,7 +1523,7 @@
         if (!isIdentityMat(it.parent.matrixWorld)) it.o.updateWorldMatrix(true, true, true);
         else if (it.o.matrixWorldNeedsUpdate) it.o.updateMatrixWorld(false);
       }
-      try { if (CBZ.shaderQueue) CBZ.shaderQueue(it.o, { full: true }); } catch (e) {}
+      try { if (CBZ.shaderQueue) CBZ.shaderQueue(it.o, { full: true, streamed: true }); } catch (e) {}
       try { if (CBZ.farcullAdopt) CBZ.farcullAdopt(it.o); } catch (e) {}
       try { if (CBZ.metroBuiltOnAttach) CBZ.metroBuiltOnAttach(it.o); } catch (e) {}
     }

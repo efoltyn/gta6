@@ -1060,7 +1060,23 @@
   function growPage(P, n) {
     let cap = Math.max(CBZ.deviceClass === "phone" ? 4096 : 16384, P.cap); while (cap < n) cap *= 2; cap = Math.min(cap, PAGE_MAX); const g = P.g, K = cardList(), gl = SH.gl, C = self.__cbzCard, cg = C && C.g, co = C && C.o; if (C) { C.g = g; C.o = null; }
     const put = (k, T, z, norm) => {
-      const was = g.attributes[k], a = stays(new THREE.BufferAttribute(new T(cap * z), z, norm)); K.update(a, gl.ARRAY_BUFFER); a.array = none(T); a._cbzBuf = K.get(a).buffer;
+      // Large desktop sheets used to send up to 3 MB of zeros from JS,
+      // immediately overwritten by a GPU copy and the joining part. Let
+      // Three register the attribute with a tiny array, then reserve its
+      // storage by size. The phone's card ledger accounts bytes inside
+      // K.update, so keep its normal allocation path intact.
+      const bytes = cap * z * T.BYTES_PER_ELEMENT;
+      const reserve = bytes >= 131072 && !(C && C.put);
+      const was = g.attributes[k], a = stays(new THREE.BufferAttribute(reserve ? none(T) : new T(cap * z), z, norm));
+      a.count = cap;
+      K.update(a, gl.ARRAY_BUFFER);
+      const data = K.get(a);
+      if (reserve) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, data.buffer);
+        gl.bufferData(gl.ARRAY_BUFFER, bytes, a.usage);
+        data.size = bytes;
+      }
+      a.array = none(T); a._cbzBuf = data.buffer;
       if (was && P.cap && K.get(was)) { gl.bindBuffer(gl.COPY_READ_BUFFER, K.get(was).buffer); gl.bindBuffer(gl.COPY_WRITE_BUFFER, a._cbzBuf); gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, 0, 0, P.cap * z * T.BYTES_PER_ELEMENT); gl.bindBuffer(gl.COPY_READ_BUFFER, null); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null); freeGL(was); }
       g.setAttribute(k, a);
     };

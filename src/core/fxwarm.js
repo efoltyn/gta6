@@ -467,7 +467,7 @@
   // `lights` are the frame's pinned lights: the shadow pass draws with the
   // frame's light state, so its program keys carry the same counts and
   // shadowMapEnabled (true only when some light casts).
-  let cachedLights = null;
+  let cachedLights = null, pinnedLights = null;
   /* THE LAMPS OF THE LIST ARE NOBODY'S. It named the three street lamps nearest when it was made, and three asks each
      of them, at every question that uses the list, whether it is lit (its layers): he walks on, the pin (core/lightpin.js)
      lights three others and puts those out, and from then on every program was asked for with two lamps in its key,
@@ -488,7 +488,7 @@
     let hit = false;
     for (let i = 0; i < list.length && !hit; i++) {
       if (!list[i]) continue;
-      list[i].traverse(function (o) { if (!hit && o.isLight && !o.isPointLight && !o.isSpotLight) hit = true; });
+      list[i].traverse(function (o) { if (o.isLight && (o.castShadow || o.map || (!o.isPointLight && !o.isSpotLight))) hit = true; });
     }
     return hit;
   }
@@ -534,12 +534,22 @@
     // the last full gather (a traverseVisible of a 160k-node scene per builder
     // was ~0.5 s of the build) unless the caller asks for a full pass or the
     // new subtree brings a light of another kind.
+    // full on a new parcel means "all its children", not "all lights in
+    // the world again". On a pinned WebGL view a street's ordinary lamps
+    // just replace dummy lights. Unpinned lights, new budgets, shadows and
+    // changes of view still need a complete gather.
     let lights = cachedLights;
-    if (!lights || (opts && (opts.full || opts.depth || opts.target)) || !opts || subtreeHasLight(roots)) {
+    const cfg = CBZ.CONFIG, pin = r.isWebGLRenderer && cfg?.LIGHT_COUNT_PIN && CBZ.lightPinApply && !CBZ.clusterLights?.on;
+    const reuse = opts?.streamed && pin && pinnedLights && pinnedLights.list === lights &&
+      pinnedLights.scene === sc && pinnedLights.layers === cam.layers.mask &&
+      pinnedLights.point === cfg.LIGHT_BUDGET_POINT && pinnedLights.spot === cfg.LIGHT_BUDGET_SPOT;
+    if (!lights || !opts || (opts.full && !reuse) || opts.depth || opts.target || subtreeHasLight(roots)) {
       if (CBZ.lightPinApply) { try { CBZ.lightPinApply(); } catch (e) {} }   // the frame's light counts, now
       lights = [];
       sc.traverseVisible(function (o) { if (o.isLight && o.layers.test(cam.layers)) lights.push(o); });
       cachedLights = lights = steady(lights);
+      pinnedLights = pin ? { list: lights, scene: sc, layers: cam.layers.mask,
+        point: cfg.LIGHT_BUDGET_POINT, spot: cfg.LIGHT_BUDGET_SPOT } : null;
     }
     const n = { D: 0, P: 0, S: 0, H: 0, A: 0, R: 0, s: 0 };
     for (let i = 0; i < lights.length; i++) {
@@ -555,6 +565,11 @@
     // pass never runs, so its depth programs would be compiled for nothing
     const casters = (opts && opts.depth && r.shadowMap && r.shadowMap.enabled && n.s > 0) ? [] : null;
     let bad = 0;
+    // A settling parcel already walks its objects here. Include the crater
+    // variants even if an ordinary program was seen in a different parcel.
+    const streamMasks = MASK_WARM.list && MASK_WARM.scene === sc && MASK_WARM.lightSig === lightSig &&
+      CBZ.player?._aircraft && CBZ.game?.mode === "city" && !CBZ.cardUp && !opts?.target &&
+      CBZ.CONFIG?.AIR_MASK_WARM !== false && KHR && globalThis.__cbzIsCutSurface;
     function visit(o) {
       if (limit && reps.length >= limit) return;   // (the rest stay fresh for the next call)
       // (what is drawn now, and the effect pools parked hidden at the top of
@@ -570,6 +585,7 @@
       }
       if (m) {
         const variant = variantOf(o);
+        if (streamMasks) offerCutSurface(o, m, streamMasks);
         if (Array.isArray(m)) {
           let ok = true, want = false;
           for (let i = 0; i < m.length; i++) { if (!m[i] || !m[i].isMaterial) { ok = false; break; } }
@@ -741,7 +757,7 @@
     f.sun.castShadow = f.want;
     for (const a of f.also) if (a.to !== a.from) a.set(a.to);
     flip = null;
-    cachedLights = null; PUMP.lit = false;
+    cachedLights = null; pinnedLights = null; MASK_WARM.scene = null; PUMP.lit = false;
     // (the declared sets were linked for the other sun: again, behind what is in view)
     for (const s of PUMP.sets) if (s.state === "done") { s.state = "wait"; s.runs = 0; s.checkAt = 0; }
     if (CBZ.requestShadowUpdate) CBZ.requestShadowUpdate(true); else CBZ.renderer.shadowMap.needsUpdate = true;
@@ -1378,36 +1394,89 @@
   /* ---- BACKGROUND PRE-LINK FOR CBZ_MASK_ACTIVE=1 CUT SURFACES -------------
      When the first crater or bomb opens a hole, groundmask.js flips
      globalThis.__cbzFragFlags |= 1. Only cut surfaces compile a masked variant,
-     and this gentle post-boot pass queues those ~15-25 unique visible programs
-     while OPEN.length < 2 so Drop #1 hits zero synchronous compiles. */
-  const MASK_WARM = { mode: "", lightSig: "", list: null, i: 0, done: false, slowRun: 0, inFlight: null, pollTick: 0 };
-  function collectCutSurfaces(sc) {
-    const isCut = globalThis.__cbzIsCutSurface;
-    if (typeof isCut !== "function") return [];
-    const hidden = hiddenRoots(), seenSig = new Set(), out = [];
-    function visit(o) {
-      if (!o || o.visible === false || hidden.has(o)) return;
-      if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && !o.isBatchedMesh && o.geometry && o.material) {
-        const ms = Array.isArray(o.material) ? o.material : [o.material];
-        const v = variantOf(o);
-        for (let i = 0; i < ms.length; i++) {
-          const m = ms[i];
-          if (!m || !m.isMaterial || m.fog !== true || m.isMeshDepthMaterial === true || m.isMeshDistanceMaterial === true) continue;
-          if (m.defines && m.defines.CBZ_NOMASK !== undefined && m.defines.CBZ_NOMASK !== false) continue;
-          if (!isCut(o, m)) continue;
-          const k = progSig(m, v);
-          if (seenSig.has(k)) continue;
-          seenSig.add(k);
-          let item = o;
-          if (Array.isArray(o.material)) { item = Object.create(o); item.material = m; }
-          out.push({ obj: item, mat: m });
-        }
-      }
-      const ch = o.children;
-      for (let i = 0; i < ch.length; i++) visit(ch[i]);
+     but a single snapshot at takeoff misses parcels built on the way
+     and surfaces coming out of distance culling. Keep one queue for the
+     current scene and light set. Do no GL work in the stream callback. */
+  const MASK_WARM = { mode: "", scene: null, lightSig: "", list: null, i: 0, slowRun: 0,
+    inFlight: null, pollTick: 0, seen: null, shapes: null, walk: null, cursor: 0 };
+  function offerCutSurface(o, m, isCut) {
+    if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.isBatchedMesh || !o.geometry || !m) return;
+    if (Array.isArray(m)) {
+      for (let j = 0; j < m.length; j++) offerCutSurface(o, m[j], isCut);
+      return;
     }
-    visit(sc);
-    return out;
+    if (!m.isMaterial || m.fog !== true || m.isMeshDepthMaterial || m.isMeshDistanceMaterial ||
+        (m.defines && m.defines.CBZ_NOMASK !== undefined && m.defines.CBZ_NOMASK !== false) || !isCut(o, m)) return;
+    const w = MASK_WARM, v = variantOf(o), last = w.shapes.get(m);
+    if (last && last.v === m.version && last.bits === v) return;
+    w.shapes.set(m, { v: m.version, bits: v });
+    const k = progSig(m, v);
+    if (w.seen.has(k)) return;
+    w.seen.add(k);
+    let item = o;
+    if (Array.isArray(o.material)) { item = Object.create(o); item.material = m; }
+    w.list.push({ obj: item, mat: m });
+  }
+  // The farm can arrive after impact, too late for a stream callback.
+  // Reproduce biome_farmland.js's mapped, alpha-tested turf and worldmap's
+  // fog treatment with a texture descriptor only. No canvas or pixels are
+  // allocated and the stand-in is never rendered. Prefer the actual slab.
+  function prepareFieldMask(isCut) {
+    if (CBZ.frontier || !CBZ.groundSkin || !CBZ.warmStandIn) return;
+    const farm = CBZ.farmlandSurface;
+    if (farm?.geometry && farm.material) { offerCutSurface(farm, farm.material, isCut); return; }
+    const map = new THREE.Texture();
+    if (CBZ.groundLinear) CBZ.groundLinear(map);
+    const mat = CBZ.groundSkin({ name: "farmland-ground", far: 420, sandY: [-9, -8],
+      extra: { vertexColors: false, map, alphaTest: 0.5 } });
+    if (CBZ.CONFIG?.WORLD_SURFACE_FOG !== false && CBZ.terrainFogScale) CBZ.terrainFogScale(mat, 0.10);
+    offerCutSurface(CBZ.warmStandIn(mat, "nu", ""), mat, isCut);
+  }
+  // The first pass used to visit the entire city in one playing frame.
+  // Bound both the number of nodes and the time. Keep just the path down
+  // the tree, so a single root with 50k children is still a small step.
+  function scanCutSurfaces(cam, isCut, pilot) {
+    const w = MASK_WARM;
+    if (!w.walk) return;
+    const stack = w.walk, until = performance.now() + 0.65;
+    for (let n = 0; stack.length && n < 2048; n++) {
+      if (n && (n & 127) === 0 && performance.now() >= until) return;
+      const at = stack[stack.length - 1];
+      if (at.i >= at.o.children.length) { stack.pop(); continue; }
+      const o = at.o.children[at.i++];
+      if (!o || w.hidden.has(o)) continue;
+      // A fogged-out terrain slab can reappear kilometres from takeoff.
+      // Do not descend into a hidden building or another game world.
+      if (o.visible === false) {
+        if (pilot && (o._cbzFarcullHid || o._cbzFogHid || o._cbzScopeHidden || o.userData?.worldSurface))
+          offerCutSurface(o, o.material, isCut);
+        continue;
+      }
+      if (w.lights && o.isLight && o.layers.test(cam.layers)) w.lights.push(o);
+      if (o.material) offerCutSurface(o, o.material, isCut);
+      if (o.children.length) stack.push({ o, i: 0 });
+    }
+    if (!stack.length) {
+      if (!cachedLights && w.lights) cachedLights = steady(w.lights);
+      w.walk = w.hidden = w.lights = null;
+    }
+  }
+  // A culled branch can be shown again without another shaderQueue call.
+  // Sample the existing main-view draw list, including the actual material
+  // selected for each group. No scene walk, allocation or readback per draw.
+  function sampleCutSurfaces(r, sc, isCut) {
+    if (!r.renderLists?.get || (globalThis.__cbzFragFlags & 1)) return;
+    const l = r.renderLists.get(sc, 0);
+    if (!l) return;
+    const a = l.opaque || [], b = l.transparent || [], c = l.transmissive || [];
+    const total = a.length + b.length + c.length;
+    let at = MASK_WARM.cursor < total ? MASK_WARM.cursor : 0;
+    for (let j = 0; j < 128 && j < total; j++) {
+      const it = at < a.length ? a[at] : at < a.length + b.length ? b[at - a.length] : c[at - a.length - b.length];
+      if (it && it.object) offerCutSurface(it.object, it.material, isCut);
+      if (++at >= total) at = 0;
+    }
+    MASK_WARM.cursor = at;
   }
   function maskWarmStep(dt, pilot) {
     if (!LAZY || CBZ.cardUp) return;
@@ -1415,7 +1484,27 @@
     // are still running. Busy 30 fps rooms may never see a 25 ms frame.
     // Keep just one extra link in flight and never wait on its uniforms.
     if (!pilot && (playFrames < 180 || PUMP.cur || OPEN.length > 0 || dt >= 0.025)) return;
-    if (typeof globalThis.__cbzIsCutSurface !== "function") return;
+    const isCut = globalThis.__cbzIsCutSurface;
+    if (typeof isCut !== "function") return;
+    const r = CBZ.renderer, sc = CBZ.scene, cam = CBZ.camera, g = CBZ.game;
+    if (!r || !r.isWebGLRenderer || !sc || !sc.fog || !cam || !g || g.state !== "playing") return;
+    const netActive = !!(CBZ.net && CBZ.net.active);
+    if (!pilot && !MASK_WARM.inFlight && netActive && ++MASK_WARM.slowRun % 4) return;
+    const mode = g.mode || "?";
+    const reset = MASK_WARM.scene !== sc || MASK_WARM.mode !== mode || MASK_WARM.lightSig !== lightSig;
+    if (reset) {
+      // A cold renderer needs lights too. Gather them on the same bounded
+      // walk instead of traversing the whole scene in the next frame.
+      if (!cachedLights && CBZ.lightPinApply) { try { CBZ.lightPinApply(); } catch (e) {} }
+      Object.assign(MASK_WARM, { mode, scene: sc, lightSig, list: [], i: 0, cursor: 0, field: false, lights: cachedLights ? null : [],
+        seen: new Set(), shapes: new WeakMap(), walk: [{ o: sc, i: 0 }], hidden: hiddenRoots() });
+    }
+    if (pilot) {
+      sampleCutSurfaces(r, sc, isCut);
+      if (!MASK_WARM.field) { MASK_WARM.field = true; prepareFieldMask(isCut); }
+    }
+    scanCutSurfaces(cam, isCut, pilot);
+    if (reset || !cachedLights) return;
     if (MASK_WARM.inFlight) {
       if (((++MASK_WARM.pollTick) & (pilot ? 1 : 3)) !== 0) return;
       const p = MASK_WARM.inFlight;
@@ -1423,30 +1512,11 @@
       if (!ready) { try { ready = !p.isReady || p.isReady() === true; } catch (e) { ready = true; } }
       if (!ready) return;
       MASK_WARM.inFlight = null;
-      return;
+      if (!pilot) return;
     }
-    const r = CBZ.renderer, sc = CBZ.scene, cam = CBZ.camera, g = CBZ.game;
-    if (!r || !r.isWebGLRenderer || !sc || !sc.fog || !cam || !g || g.state !== "playing") return;
-    const netActive = !!(CBZ.net && CBZ.net.active);
-    if (!pilot && netActive && ++MASK_WARM.slowRun % 4) return;
-    const mode = g.mode || "?";
-    if (!cachedLights) {
-      if (CBZ.lightPinApply) { try { CBZ.lightPinApply(); } catch (e) {} }
-      const ls = [];
-      sc.traverseVisible(function (o) { if (o.isLight && o.layers.test(cam.layers)) ls.push(o); });
-      cachedLights = steady(ls);
-    }
-    if (!MASK_WARM.list || MASK_WARM.mode !== mode || MASK_WARM.lightSig !== lightSig) {
-      MASK_WARM.mode = mode;
-      MASK_WARM.lightSig = lightSig;
-      MASK_WARM.list = collectCutSurfaces(sc);
-      MASK_WARM.i = 0;
-      MASK_WARM.inFlight = null;
-      MASK_WARM.done = MASK_WARM.list.length === 0;
-      return;
-    }
-    if (MASK_WARM.done || MASK_WARM.i >= MASK_WARM.list.length) { MASK_WARM.done = true; return; }
-    const entry = MASK_WARM.list[MASK_WARM.i++];
+    if (MASK_WARM.i >= MASK_WARM.list.length) return;
+    const entry = MASK_WARM.list[MASK_WARM.i];
+    MASK_WARM.list[MASK_WARM.i++] = null;   // don't retain a parked parcel through a representative
     if (!entry || !entry.obj || !entry.mat) return;
     const mm = entry.mat;
     const mp = r.properties && r.properties.get ? r.properties.get(mm) : null;
@@ -1482,7 +1552,11 @@
         mp._cbzFF = prevFFProp;
         mp.uniformsList = prevUL;
         mp._cbzULV = prevULV;
-        mp.uniforms = prevUnif;
+        // On a never-drawn material this may be its first program.
+        // Three retains that program in its cache and expects the new
+        // uniform table to exist on a cache hit, even before the base
+        // shader was ever used (e.g. a culled slab at first impact).
+        if (prevUnif !== undefined) mp.uniforms = prevUnif;
         mp.fog = prevFog;
         mp.environment = prevEnv;
         mp.envMap = prevEnvMap;
@@ -1490,7 +1564,6 @@
         mp.lightsStateVersion = prevLightsV;
       }
     }
-    if (MASK_WARM.i >= MASK_WARM.list.length) MASK_WARM.done = true;
   }
   CBZ.onAlways(1.3, function (dt) {
     const g = CBZ.game, r = CBZ.renderer, cfg = CBZ.CONFIG || {};
