@@ -220,11 +220,13 @@
     for (const z of [z0 - 0.16, z0 + wd + 0.16]) for (const x of [-0.35, -1.55]) { P.wheel(x, 0.2, z, 0.2, 0.1, 0x9a968a); } P.bar(-1.9, 0.5, z0 + 0.6, -3.1, 0.4, z0 + 0.6, 0.05, RUST); P.bar(-1.9, 0.5, z0 + 1.7, -3.1, 0.4, z0 + 1.7, 0.05, RUST); P.bar(-3.1, 0.4, z0 + 0.5, -3.1, 0.4, z0 + 1.8, 0.05, RUST); F.add(grp); C.lay(grp, b, "traps"); C.trapG = grp;
     // the front: one grille over all six, hung from the top edge
     const d = new Bag(); for (const y of [-0.02, -0.5, -0.94]) d.box(0, y, wd / 2, 0.035, 0.05, wd - 0.05, 0x9a968a); for (let i = 0; i < TRAPS * 7; i++) d.rod(0, -0.94, (i + 0.5) * LANE / 7, 0, -0.02, (i + 0.5) * LANE / 7, 0.011, 0xb0aca0, 4, 0.011, false); for (const e of [0.02, wd - 0.02]) d.bar(0, 0, e, -0.5, 0.22, e, 0.04, RUST); const m = d.mesh(C.M.paint, "course-trap-front", {}), g2 = new THREE.Group(); g2.position.set(0.05, 1.08, z0); g2.add(m); g2.userData.dynamic = true; m.matrixAutoUpdate = false; grp.add(g2); C.front = g2;
-    C.gate = { id: null, open: 0, want: 0, off: 0, s: 0, t: 0 }; place(C, "480"); yield;
+    place(C, gateOf(C).id || "480"); yield;
   }
   const distOf = id => SPEC.distances.find(d => d.id === id) || SPEC.distances[1];
-  function place(C, id) { const g = C.gate, d = distOf(id); g.id = d.id; g.s = d.gateS; g.want = g.open = g.off = 0; setTraps(C); }
+  const gateOf = C => C.gate || (C.gate = { id: null, open: 0, want: 0, off: 0, s: 0, t: 0 });
+  function place(C, id) { const g = gateOf(C), d = distOf(id); g.id = d.id; g.s = d.gateS; g.want = g.open = g.off = 0; setTraps(C); }
   function setTraps(C) {
+    if (!C.front) return;
     const g = C.gate, O = C.oval, k = K.smooth(g.off); O.local(g.s, -k * (D0 + TRAPS * LANE + 1.6), q1); C.trapG.position.set(q1.x, q1.y, q1.z); C.trapG.rotation.y = -q1.heading; C.front.rotation.z = K.smooth(g.open) * 1.9; C.trapG.updateMatrixWorld(true);
     for (const c of g.cols || []) for (const L2 of [CBZ.colliders, C.site.cols]) { const i = L2.indexOf(c); if (i >= 0) L2.splice(i, 1); } g.cols = []; if (g.off === 0 || g.off === 1) { const a = {}, e = {}, o = -k * (D0 + TRAPS * LANE + 1.6); O.local(g.s - 1, D0 + o, a); O.local(g.s - 1, D0 + TRAPS * LANE + o, e); g.cols.push(C.site.fence(a.x, a.z, e.x, e.z, 1.9, 0, 1.15)); } CBZ.markCollidersDirty?.();
   }
@@ -270,13 +272,13 @@
     P.glow(field); C.lay(G2, b, "near", { far: 210 }); yield;
     // ---- who comes: a few along the rail, two or three at the van, one who sleeps at the back
     for (let i = 0; i < 64; i++) { const x = -44 + hash(i, 31) * 76, d = Math.pow(hash(i, 32), 2) * 3.6; C.standing.push([x, G + 0.01, OUT + 0.75 + d, (hash(i, 33) - 0.5), -1]); } for (const [x, z, fx, fz] of [[23, 17.3, 0, 1], [24.4, 16.8, -0.2, 1], [22.2, 16, 0.4, 1], [13.2, 18.6, 0, 1], [12.4, 17.6, 0.3, 1], [-84, 14.2, 0.5, 1], [10, 30, 0.2, -1]]) C.standing.push([x, G + 0.01, z, fx, fz]);
-    // ---- dogs in the kennels
-    if (CBZ.horses) { C.home = []; for (let i = 0; i < (PHONE ? 2 : 5); i++) { const st = C.stalls[[1, 2, 4, 5, 7][i]], H = CBZ.horses.make({ breed: "greyhound", coat: ["brindle", "black", "fawn", "blue", "white"][i], seed: 300 + i }); if (!H) break; const w = S.w(st[0], st[1]), h = S.heading(st[2] + (hash(i, 4) - 0.5) * 1.2); S.root.add(H.group); H.group.userData.dynamic = true; H.drive(0.016, { x: w[0], y: 0.08, z: w[1], heading: h, ground: () => 0.08 }); C.home.push({ H, x: w[0], z: w[1], h }); yield; } }
+    // ---- two who are not running (tonight's six have the other kennels: city/derby.js)
+    if (CBZ.horses) { C.home = []; for (let i = 0; i < 2; i++) { const st = C.stalls[6 + i], H = CBZ.horses.make({ breed: "greyhound", coat: ["brindle", "black", "fawn", "blue", "white"][i], seed: 300 + i }); if (!H) break; const w = S.w(st[0], st[1]), h = S.heading(st[2] + (hash(i, 4) - 0.5) * 1.2); S.root.add(H.group); H.group.userData.dynamic = true; H.drive(0.016, { x: w[0], y: 0.08, z: w[1], heading: h, ground: () => 0.08 }); C.home.push({ H, x: w[0], z: w[1], h }); yield; } }
   }
   function dropped(C) { for (const o of C.home || []) o.H.dispose(); C.home = null; const S = C.site, L2 = new Set(S.cols.splice(S.near)); for (let i = CBZ.colliders.length - 1; i >= 0; i--) if (L2.has(CBZ.colliders[i])) CBZ.colliders.splice(i, 1); CBZ.markCollidersDirty?.(); if (C.gate) { C.gate.cols = []; setTraps(C); } }
 
   function tick(C, dt, d) {
-    const g = C.gate; if (!g) return; if (g.want) { g.t += dt; let moved = false; if (g.open < 1) { g.open = Math.min(1, g.open + dt / 0.2); moved = true; } if (g.t > 5 && g.off < 1) { g.off = Math.min(1, g.off + dt / 7); moved = true; } if (moved) setTraps(C); }
+    const g = C.gate; if (!g || !C.front) return; if (g.want) { g.t += dt; let moved = false; if (g.open < 1) { g.open = Math.min(1, g.open + dt / 0.2); moved = true; } if (g.t > 5 && g.off < 1) { g.off = Math.min(1, g.off + dt / 7); moved = true; } if (moved) setTraps(C); }
     const n = C.U.night.value, t = C.t; if (C.neon) { const on = n > 0.25; C.neon[0].visible = !on || t % 0.62 < 0.31; C.neon[1].visible = on && !C.neon[0].visible; C.neon[2].visible = !on || Math.sin(t * 11) + Math.sin(t * 27.3) + Math.sin(t * 3.1) > -0.7; } if (C.flickM) C.flickM.visible = n < 0.25 || Math.sin(t * 2.3) + Math.sin(t * 17.7) * 0.6 > -0.95; if (C.board) C.board.m.emissiveIntensity = 0.72 * n;
     if (d > 120) return; for (const o of C.home || []) o.H.drive(dt, { x: o.x, z: o.z, y: 0.08, heading: o.h, ground: () => 0.08, lookYaw: Math.sin(t * 0.5 + o.x) * 0.6 });
   }
@@ -295,7 +297,7 @@
     plan, far, near, dropped, tick, tote, looks,
     publish(C, api, world) {
       const p = {}, at = (x, z, h, out, y) => world({ x, y: y == null ? G : y, z, heading: h }, out);
-      api.gate = { stalls: TRAPS, place: id => { place(C, id); return distOf(id); }, open: () => { C.gate.want = 1; C.gate.t = 0; }, close: () => { const g = C.gate; g.want = g.open = g.off = 0; setTraps(C); }, post: (i, out) => { const d = D0 + (i + 0.5) * LANE, s = (C.gate ? C.gate.s : 0) - 0.75; out = world(C.oval.local(C.oval.wrap(s), d, p), out); out.y += 0.14; out.s = s; out.d = d; return out; } };
+      api.gate = { stalls: TRAPS, place: id => { place(C, id); return distOf(id); }, open: () => { const g = gateOf(C); g.want = 1; g.t = 0; }, close: () => { const g = gateOf(C); g.want = g.open = g.off = 0; setTraps(C); }, post: (i, out) => { const d = D0 + (i + 0.5) * LANE, s = gateOf(C).s - 0.75; out = world(C.oval.local(C.oval.wrap(s), d, p), out); out.y += 0.14; out.s = s; out.d = d; return out; } };
       api.lure = { set: s => lure(C, s), get: () => C.hareS, d: HARE - 0.92 };
       api.paddock = { stalls: KEN.n, stall: (i, out) => { const s = C.stalls[i] || [KEN.x0 + (i + 0.5) * 3.3, KEN.z0 + 1.5, -PI / 2]; return at(s[0], s[1], s[2], out, 0.08); }, way: () => [[-80, 14], [-70, 12.6], [-70, 6]].map(q => C.site.w(...q)) };
       api.winners = at(-4.5, 11.3, -PI / 2, {}); api.rail = at(-3, OUT + 1.1, -PI / 2, {}); api.seat = at(-6.4, ST.z + 3 * ST.dep + 0.42, -PI / 2, {}, ST.y + 3 * ST.rise); api.hall = at(HUT.x, HUT.z - 2.4, PI / 2, {});

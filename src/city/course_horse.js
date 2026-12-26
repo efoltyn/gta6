@@ -17,7 +17,7 @@
   if (!K || !K.open) return;
   const { LIT, CUT, hash, clamp, mix, PHONE } = K, PI = Math.PI;
   const NAME = CBZ.FRONTIER ? "Juniper Downs" : "Mercy Downs", YEAR = CBZ.FRONTIER ? "1911" : "1887";
-  const R = 84, L = 339.6, XB = 70, W = 22, G = K.GROUND, CHUTE = 145, LANE = 1.45, STALLS = 10;
+  const R = 84, L = 339.6, XB = 70, W = 22, G = K.GROUND, CHUTE = 172, LANE = 1.45, STALLS = 10;
   const FUR = 201.168;
 
   // the house's colours
@@ -29,7 +29,7 @@
   const DECK = 7.32, UPF = 11, HALL = { x0: -60, x1: 12, z0: 51.2, z1: 75, y: 0.12, h: 4.5 };
   const TUN = [[-46, -42], [-6, -2]], EAVE = { zf: 44.4, yf: 19.7, zr: 60, yr: 28.4, zb: 77, yb: 19.2 }, HIP = 13;
   const PATH = [55.5, 61.5];                                          // where the horses walk out, beside the stand
-  const RECT = [-392, 232, -202, 190];
+  const RECT = [-392, 258, -202, 190];
 
   let T = {};                                                         // the signs' places on their sheet
   function plan(C) {
@@ -48,7 +48,7 @@
     T.win = t(760, 170, NAME.toUpperCase() + "\nWINNER'S CIRCLE", { bg: "#1d3f2b", fg: "#f0e2b4", rim: "#c9a24c", size: 0.7 });
     T.bar = t(300, 62, "THE PADDOCK BAR", { bg: "#3a2216", fg: "#eccf8a" });
     T.cash = t(420, 56, "CASH AND SELL", { bg: "#17301f", fg: "#f0e2b4" }); T.show = t(420, 56, "WIN   PLACE   SHOW", { bg: "#17301f", fg: "#f0e2b4" });
-    T.prog = t(300, 62, "PROGRAMMES", { bg: "#7c1f22", fg: "#fff3d8" }); T.closed = t(180, 60, "CLOSED", { bg: "#e9e2d0", fg: "#7c1f22" });
+    T.sec = t(420, 56, "RACE SECRETARY", { bg: "#7c1f22", fg: "#fff3d8" }); T.prog = t(300, 62, "PROGRAMMES", { bg: "#7c1f22", fg: "#fff3d8" }); T.closed = t(180, 60, "CLOSED", { bg: "#e9e2d0", fg: "#7c1f22" });
     T.barn = [1, 2, 3].map(n => t(180, 60, "BARN " + n, { bg: "#f1ece0", fg: "#24452f" }));
     T.jock = t(330, 56, "JOCKEYS' ROOM", { bg: "#17301f", fg: "#f0e2b4" }); T.stew = t(330, 56, "STEWARDS", { bg: "#17301f", fg: "#f0e2b4" });
     T.num = []; for (let i = 1; i <= 16; i++) T.num.push(t(64, 64, i, { bg: "#f1ece0", fg: "#1a3324", size: 0.8 }));
@@ -424,7 +424,7 @@
     // ---- white plank fence round the whole ground, open at the gate; a hedge toward the road
     const run = (ax, az, bx, bz) => plank(C, b, ax, az, bx, bz, 0xe9e4d8, 1.4, 4), e = 2.5; run(RX0 + e, RZ1 - 6, DRIVE - 26.5, RZ1 - 6); run(DRIVE + 26.5, RZ1 - 6, RX1 - e, RZ1 - 6); yield; run(RX0 + e, RZ0 + e, RX0 + e, RZ1 - 6); run(RX1 - e, RZ0 + e, RX1 - e, RZ1 - 6); run(RX0 + e, RZ0 + e, RX1 - e, RZ0 + e); yield;
     for (const [a, c] of [[-150, 46]]) X.hedge(a, 186, c, 186, 1, 1.2, G);
-    for (let i = 0; i < 22; i++) C.trees.push([-384 + i * 21.4 + hash(i, 1) * 6, -196.6, 8 + hash(i, 2) * 4]); for (let i = 0; i < 12; i++) C.trees.push([-384 + hash(i, 3) * 3, -170 + i * 26, 9 + hash(i, 4) * 3]); for (let i = 0; i < 9; i++) C.trees.push([222 - hash(i, 5) * 8, -150 + i * 34, 8 + hash(i, 6) * 4]); for (let i = 0; i < 7; i++) C.trees.push([120 + i * 14, 150 + hash(i, 7) * 26, 8 + hash(i, 8) * 3]);
+    for (let i = 0; i < 22; i++) C.trees.push([-384 + i * 21.4 + hash(i, 1) * 6, -196.6, 8 + hash(i, 2) * 4]); for (let i = 0; i < 12; i++) C.trees.push([-384 + hash(i, 3) * 3, -170 + i * 26, 9 + hash(i, 4) * 3]); for (let i = 0; i < 9; i++) C.trees.push([250 - hash(i, 5) * 8, -150 + i * 34, 8 + hash(i, 6) * 4]); for (let i = 0; i < 7; i++) C.trees.push([120 + i * 14, 150 + hash(i, 7) * 26, 8 + hash(i, 8) * 3]);
     // the rail's people: two deep before the post, thinner away from it
     for (let i = 0; i < 260; i++) { const x = (hash(i, 31) + hash(i, 32) + hash(i, 33) - 1.5) * 150 - 12, d = Math.pow(hash(i, 34), 2.2) * 12; if (x < -150 || x > 50 || x > PATH[0] - 2 && x < PATH[1] + 2) continue; C.standing.push([x, G + 0.02, W + 1.7 + d, (hash(i, 35) - 0.5) * 0.8, -1]); }
     C.lay(F, b, "yard"); yield;
@@ -442,19 +442,23 @@
     for (const z of [GD0 - 0.75, z1 + 0.75]) { for (const x of [-0.6, -2.5]) { P.wheel(x, 0.52, z, 0.52, 0.27, 0xd8d8d2); } P.box(-1.55, 0.72, z - Math.sign(z - 5) * 0.32, 2.9, 0.16, 0.14, STEEL); P.box(-1.55, 1.4, z - Math.sign(z - 5) * 0.32, 2.9, 0.1, 0.1, STEEL); } P.bar(-1.6, 0.6, z1 + 0.6, -1.6, 0.5, z1 + 3.4, 0.14, STEEL); P.bar(-0.6, 0.6, z1 + 0.6, -1.6, 0.5, z1 + 2.6, 0.1, STEEL); P.bar(-2.6, 0.6, z1 + 0.6, -1.6, 0.5, z1 + 2.6, 0.1, STEEL); P.rod(-1.6, 0.05, z1 + 3.2, -1.6, 0.7, z1 + 3.2, 0.06, STEEL, 6);
     const grp = new THREE.Group(); grp.name = "course-gate"; grp.userData.dynamic = true; F.add(grp); C.lay(grp, b, "gate"); C.gateG = grp;
     const D = new K.Bag(); D.box(0, 0, 0.31, 0.09, 1.34, 0.6, PAD2); D.box(0.05, 0.42, 0.31, 0.03, 0.34, 0.5, 0xf4f4ee); D.box(0, -0.72, 0.31, 0.07, 0.1, 0.56, STEEL); D.box(0, 0.72, 0.31, 0.07, 0.08, 0.6, STEEL); const m = D.mesh(C.M.paint, "gate-doors"), im = new THREE.InstancedMesh(m.geometry, C.M.paint, STALLS * 2); im.name = "course-gate-doors"; im.castShadow = !PHONE; im.frustumCulled = false; im.userData.dynamic = true; grp.add(im); C.doors = im;
-    C.gate = { id: null, open: 0, want: 0, off: 0, s: 0, t: 0 }; swing(C); yield;
+    const g = gateOf(C), id = g.id || "6f"; g.id = null; placeGate(C, id); yield;
   }
   const mt = new THREE.Matrix4(), qt = new THREE.Quaternion(), vt = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), YA = new THREE.Vector3(0, 1, 0);
   // each stall's two leaves meet in a shallow V; let go, they fly forward past square
+  // where the gate is and what it does; asked for before it stands
+  const gateOf = C => C.gate || (C.gate = { id: null, open: 0, want: 0, off: 0, s: 0, t: 0 });
   function swing(C) {
+    if (!C.doors) return;
     const k = C.gate.open, e = k < 1 ? k * k * (3 - 2 * k) : 1 + Math.sin((k - 1) * 9) * 0.06 * Math.exp(-(k - 1) * 4), a = mix(0.42, 1.92, e);
     for (let i = 0; i < STALLS; i++) for (const s of [0, 1]) { const z = GD0 + (i + s) * LANE + (s ? -0.1 : 0.1); qt.setFromAxisAngle(YA, s ? PI - a : a); vt.set(0, 1.42, z); mt.compose(vt, qt, one); C.doors.setMatrixAt(i * 2 + s, mt); } C.doors.instanceMatrix.needsUpdate = true;
   }
   const distOf = id => SPEC.distances.find(d => d.id === id) || SPEC.distances[2], q1 = {};
   function placeGate(C, id) {
-    const d = distOf(id), g = C.gate, O = C.oval; O.from = d.chute ? d.gateS - 60 : Infinity; if (g.id !== d.id || g.off || g.want) { g.id = d.id; g.s = d.gateS; g.off = 0; g.t = 0; g.want = g.open = 0; swing(C); setGate(C); }
+    const d = distOf(id), g = gateOf(C), O = C.oval; O.from = d.chute ? d.gateS - 60 : Infinity; if (g.id !== d.id || g.off || g.want) { g.id = d.id; g.s = d.gateS; g.off = 0; g.t = 0; g.want = g.open = 0; swing(C); setGate(C); }
   }
   function setGate(C) {
+    if (!C.gateG) return;
     const g = C.gate, O = C.oval, k = K.smooth(g.off), s = g.s - 9 * k; O.local(s, W * k * 0.965, q1); C.gateG.position.set(q1.x, q1.y, q1.z); C.gateG.rotation.y = -(q1.heading + k * PI / 2); C.gateG.updateMatrixWorld(true);
     for (const c of g.cols || []) { const i = CBZ.colliders.indexOf(c); if (i >= 0) CBZ.colliders.splice(i, 1); const j = C.site.cols.indexOf(c); if (j >= 0) C.site.cols.splice(j, 1); } g.cols = [];
     if (k === 0) for (let i = 0; i <= STALLS; i++) { const a = {}, b2 = {}; O.local(g.s - 0.1, GD0 + i * LANE, a); O.local(g.s - 3, GD0 + i * LANE, b2); g.cols.push(C.site.fence(a.x, a.z, b2.x, b2.z, 0.16, 0, 1.7)); }
@@ -516,10 +520,10 @@
       P.box(cx, 0.6, z, cl, 0.98, 0.46, WALNUT); P.box(cx, 1.11, z + s * 0.04, cl + 0.1, 0.05, 0.66, 0x2b2f2c); P.box(cx, 0.17, z + s * 0.24, cl, 0.12, 0.04, BRASS); P.box(cx, 3.3, z, cl, 1.3, 0.4, WALNUT); P.box(cx, 2.62, z + s * 0.22, cl, 0.06, 0.06, BRASS); P.box(cx, 3.98, z, cl + 0.3, 0.1, 0.6, OAK); S.solid(c.x0, c.x1, z - 0.3, z + 0.3, 0, 4);
       for (let i = 0; i <= WN; i++) { const x = c.x0 + i * WP; P.box(x, 1.9, z + s * 0.06, 0.3, 1.6, 0.42, WALNUT); P.box(x, 1.9, z + s * 0.28, 0.1, 1.5, 0.03, BRASS); P.box(x, 0.62, z + s * 0.25, 0.3, 0.9, 0.05, 0x4a2c1a); }
       for (let i = 0; i < WN; i++) {
-        const x = c.x0 + (i + 0.5) * WP, n = s < 0 ? i + 1 : WN - i, open = (i * 5 + (s < 0 ? 0 : 3)) % 12 < 7;
+        const x = c.x0 + (i + 0.5) * WP, n = s < 0 ? i + 1 : WN - i, sec = s > 0 && i === 10, open = sec || (i * 5 + (s < 0 ? 0 : 3)) % 12 < 7;
         for (let k = 0; k < 7; k++) if (k !== 3) P.rod(x - 1.05 + k * 0.35, 1.5, z, x - 1.05 + k * 0.35, 2.62, z, 0.012, BRASS, 5); P.box(x, 1.5, z, 2.6, 0.03, 0.03, BRASS); b.g.quad([x - s * -1.3, 1.52, z], [x + s * -1.3 * -1 * -1, 1.52, z], [x + s * -1.3 * -1 * -1, 2.6, z], [x - s * -1.3, 2.6, z], 0xffffff);
         b.s.board(x, 2.95, z + s * 0.23, 0.46, 0.46, T.num[(n - 1) % 16], s < 0 ? PI : 0); P.box(x, 1.18, z - s * 0.12, 0.46, 0.08, 0.34, 0x24282b); P.box(x + 0.2, 1.4, z - s * 0.24, 0.42, 0.34, 0.05, 0x14181b, 0, -s * 0.2); P.in(LIT.on, B => B.box(x + 0.2, 1.4, z - s * 0.275, 0.36, 0.27, 0.01, 0x6fa3c8, 0, -s * 0.2)); P.box(x - 0.55, 1.16, z + s * 0.1, 0.2, 0.05, 0.28, 0xf4efe2);
-        if (open) { const p = C.post(x, z - s * 0.72, y, 0, s, { job: "Betting clerk", outfit: 0x7c1f22, window: n, on: ped => clerkOf(C, ped) }); C.windows.push(p); } else b.s.board(x, 2.05, z + s * 0.05, 0.9, 0.3, T.closed, s < 0 ? PI : 0);
+        if (open) { const p = C.post(x, z - s * 0.72, y, 0, s, { job: "Betting clerk", outfit: 0x7c1f22, window: n, on: ped => clerkOf(C, ped, sec) }); if (sec) { C.office = p; b.s.board(x, 2.45, z + s * 0.29, 2.5, 0.36, T.sec, 0); P.box(x, 2.45, z + s * 0.25, 2.6, 0.44, 0.05, BRASS); } else C.windows.push(p); } else b.s.board(x, 2.05, z + s * 0.05, 0.9, 0.3, T.closed, s < 0 ? PI : 0);
         if (i % 4 === 1) { P.lathe(x, y, z - s * 1.2, [[0.22, 0], [0.22, 0.03], [0.03, 0.05], [0.03, 0.62]], 8, 0x8d9296); P.lathe(x, y + 0.62, z - s * 1.2, [[0.2, 0], [0.2, 0.07], [0, 0.08]], 10, 0x23282b); }
       }
       for (const o of [-10, 10]) b.s.board(cx + o, 3.56, z + s * 0.22, 5, 0.52, sign, s < 0 ? PI : 0);
@@ -553,12 +557,11 @@
   }
   const paper = (b, x, y, z, a) => b.s.at(x, y, z, a, B => B.quad([-0.11, 0, 0.15], [0.11, 0, 0.15], [0.11, 0, -0.15], [-0.11, 0, -0.15], 0xffffff, T.page));
 
-  // what a clerk at a window does for you
-  function clerkOf(C, ped) {
-    ped._courseClerk = C.id; const I = CBZ.interactions; if (!I || !I.registerFor) return; CBZ.cityVerbWord?.keep?.("Bet");
-    I.registerFor(ped, { id: "course-bet", prio: 60, campaignSafe: true, label: "Bet", canShow: p => !p.dead && !p.surrender && !p.rage, onSelect: p => bet(C.id, p) });
+  // what a clerk at a window does for you: takes a bet, or (the race secretary) your own horse's name
+  function clerkOf(C, ped, sec) {
+    const I = CBZ.interactions, D = () => CBZ.derby, label = sec ? "Enter a horse" : C.id === "dog" ? "Bet dogs" : "Bet horses"; ped._courseClerk = C.id; if (!I || !I.registerFor) return; CBZ.cityVerbWord?.keep?.(label);
+    I.registerFor(ped, { id: sec ? "course-enter" : "course-bet", prio: 60, campaignSafe: true, label, canShow: p => !!D() && !p.dead && !p.surrender && !p.rage, onSelect: p => sec ? D().office(C.id, p) : D().window(C.id, p) });
   }
-  function bet(id, ped) { if (CBZ.derby && CBZ.derby.window) CBZ.derby.window(id, ped); else CBZ.cityTrackBook?.(id === "dog" ? "dogs" : "horses", ped); }
   K.clerkOf = clerkOf;
 
   // ================================================================== horses at home, and the ground staff's machines
@@ -577,20 +580,35 @@
     yield;
     // the water truck
     const wt = mk("water-truck", P => { P.box(0, 0.75, 0, 7, 0.24, 0.9, 0x24282a); P.box(2.5, 1.55, 0, 1.7, 1.5, 2.2, 0xf1ece0); P.box(2.35, 2.55, 0, 1.3, 0.6, 2.1, 0xf1ece0); P.box(3.02, 2.42, 0, 0.12, 0.72, 1.9, 0x33424a, 0, 0, 0.3); for (const s of [-1, 1]) P.box(2.4, 2.4, s * 1.07, 0.9, 0.56, 0.04, 0x33424a); P.box(3.38, 1.1, 0, 0.14, 0.4, 2.2, 0x9aa0a2); for (const s of [-1, 1]) P.in(LIT.lamp, B => B.rod(3.36, 1.42, s * 0.8, 3.42, 1.42, s * 0.8, 0.14, 0xfff3d0, 10)); P.rod(-3.4, 1.85, 0, 1.4, 1.85, 0, 0.98, 0x2f6a48, 18); P.rod(-3.42, 1.85, 0, -3.3, 1.85, 0, 1.02, 0xf1ece0, 18); P.rod(1.3, 1.85, 0, 1.44, 1.85, 0, 1.02, 0xf1ece0, 18); P.box(-1, 2.85, 0, 2.4, 0.08, 0.5, 0x24282a); for (const [x, d] of [[2.4, 0], [-1.6, 1], [-2.7, 1]]) for (const s of [-1, 1]) { wheel(P, x, s * 0.95, 0.5, 0.3, 0xd8d8d2); if (d) wheel(P, x, s * 0.62, 0.5, 0.26, 0xd8d8d2); } P.rod(-3.7, 0.72, -2.4, -3.7, 0.72, 2.4, 0.05, 0x9aa0a2, 7); });
-    C.fleet = [{ g: tr, d: 5.5, k: 0 }, { g: wt, d: 15.5, k: 13 }]; C.run = -1; for (const f of C.fleet) drive(C, f, 0); yield;
+    C.fleet = [{ g: tr, d: 5.5 }, { g: wt, d: 15.5 }]; C.run = -1; C.fleet.forEach((f, i) => { f.z0 = f.z1 = YARD[i]; drive(C, f, 0); }); park(C, true); yield;
   }
-  /* The machines' round: out of the end of the chute, once round, and backed into it again. u metres along that way. */
-  const OUT = CHUTE - 9;
+  /* The machines' round, once between two races: they back out of the stable yard onto the track, go once about it and drive
+     in again. Whoever left first stands deepest in the yard afterwards, and leaves last the next time. */
+  const GAPX = -183, TURN = 8, ARC = TURN * PI / 2, YARD = [40, 54], PACE = 13.5;
   function drive(C, f, u) {
-    const O = C.oval, back = OUT + O.lap + 12; let x, z, h, y; if (u < OUT) { x = XB + OUT - u; z = -2 * R - f.d; h = -PI; y = O.y; }
-    else if (u < back) { const was = O.from; O.from = Infinity; O.local(O.s2 + u - OUT, f.d, q1); O.from = was; x = q1.x; z = q1.z; h = q1.heading; y = q1.y; }
-    else { x = Math.min(XB + OUT, XB - 12 + (u - back)); z = -2 * R - f.d; h = -PI; y = O.y; } f.g.position.set(x, y, z); f.g.rotation.y = -h; f.g.updateMatrixWorld(true);
+    const O = C.oval, e = f.d + TURN, back = f.z0 - e + ARC, lap = back + O.lap; let x, z, h, y = G, a;
+    if (u < f.z0 - e) { x = GAPX; z = f.z0 - u; h = PI / 2; }
+    else if (u < back) { a = (u - f.z0 + e) / TURN; x = GAPX - TURN + TURN * Math.cos(a); z = e - TURN * Math.sin(a); h = PI / 2 - a; }
+    else if (u < lap) { const was = O.from; O.from = Infinity; O.local(O.wrap(O.lap + GAPX - TURN + u - back), f.d, q1); O.from = was; x = q1.x; z = q1.z; h = q1.heading; y = q1.y; }
+    else if (u < lap + ARC) { a = (u - lap) / TURN; x = GAPX - TURN + TURN * Math.sin(a); z = e - TURN * Math.cos(a); h = a; }
+    else { x = GAPX; z = Math.min(f.z1, e + u - lap - ARC); h = PI / 2; }
+    f.g.position.set(x, y, z); f.g.rotation.y = -h; f.g.updateMatrixWorld(true); return u < back;
+  }
+  // parked, they are in one's way; driving, not
+  function park(C, on) { for (const c of C.parked || []) for (const L2 of [CBZ.colliders, C.site.cols]) { const i = L2.indexOf(c); if (i >= 0) L2.splice(i, 1); } C.parked = on ? C.fleet.map(f => C.site.solid(GAPX - 1.3, GAPX + 1.3, f.z0 - 4.6, f.z0 + 3.6, 0, 2.4)) : []; CBZ.markCollidersDirty?.(); }
+  function rounds(C, dt, d) {
+    if (C.run < 0) {
+      const s = C.state, left = !s ? 1e9 : s.phase === "official" && s.clock < 23 ? s.clock + 80 : s.phase === "betting" ? s.clock : 0; if (d > 500 || left < 99 || C.rest > C.t) return;
+      C.run = 0; C.rest = C.t + 60; park(C, false); C.fleet.forEach((f, i) => { f.z0 = YARD[i]; f.z1 = YARD[1 - i]; f.u = -i * 26; });
+    }
+    let busy = false; for (const f of C.fleet) { const slow = drive(C, f, Math.max(0, f.u)); f.u += dt * PACE * (slow ? 0.4 : 1); if (f.u < C.oval.lap + 110) busy = true; }
+    if (!busy) { C.run = -1; C.fleet.reverse(); C.fleet.forEach((f, i) => { f.z0 = YARD[i]; drive(C, f, 0); }); park(C, true); }
   }
 
   function tick(C, dt, d) {
-    const g = C.gate; if (!g) return;
+    const g = C.gate; if (!g || !C.gateG) return;
     if (g.want && g.open < 3) { g.open += dt / 0.16; swing(C); } if (g.want) { g.t += dt; const dd = distOf(g.id); if (g.t > 9 && !dd.chute && g.off < 1) { g.off = Math.min(1, g.off + dt / 14); setGate(C); } }
-    const s = C.state, total = OUT * 2 + C.oval.lap + 24, pace = 10.5; if (C.run < 0 && d < 500 && (!CBZ.derby || s && s.phase === "betting" && s.clock > total / pace + 6) && !(C.rest > C.t)) { C.run = 0; C.rest = C.t + total / pace + 70; } if (C.run >= 0) { C.run += dt * pace; for (const f of C.fleet) drive(C, f, clamp(C.run - f.k, 0, total)); if (C.run > total + 20) C.run = -1; }
+    if (C.fleet) rounds(C, dt, d);
     if (d > 160) return; for (const o of C.home || []) o.H.drive(dt, { x: o.x, z: o.z, y: G + 0.04, heading: o.h, ground: () => G + 0.04, lookYaw: Math.sin(C.t * 0.3 + o.x) * 0.5 });
   }
 
@@ -601,7 +619,7 @@
     return L2;
   }
 
-  function* far(C, F) { yield* ground(C, F); yield* rails(C, F); yield* stand(C, F); yield* roofs(C, F); yield* rear(C, F); yield* infield(C, F); yield* paddock(C, F); yield* barns(C, F); yield* yard(C, F); yield* startGate(C, F); yield* machines(C, F); placeGate(C, "6f"); }
+  function* far(C, F) { yield* ground(C, F); yield* rails(C, F); yield* stand(C, F); yield* roofs(C, F); yield* rear(C, F); yield* infield(C, F); yield* paddock(C, F); yield* barns(C, F); yield* yard(C, F); yield* startGate(C, F); yield* machines(C, F); }
   function* near(C, G2) { C.staff.length = 0; C.standing = C.standing.filter(p => !(p[0] > HALL.x0 && p[0] < HALL.x1 && p[2] > HALL.z0 && p[2] < HALL.z1)); C.site.near = C.site.cols.length; yield* hall(C, G2); yield* residents(C, G2); }
   function dropped(C) { for (const o of C.home || []) o.H.dispose(); C.home = null; const S = C.site, L2 = new Set(S.cols.splice(S.near)); for (let i = CBZ.colliders.length - 1; i >= 0; i--) if (L2.has(CBZ.colliders[i])) CBZ.colliders.splice(i, 1); CBZ.markCollidersDirty?.(); if (C.gate) { C.gate.cols = (C.gate.cols || []).filter(c => S.cols.includes(c)); setGate(C); } }
 
@@ -612,8 +630,8 @@
     plan, far, near, dropped, tick, tote, looks,
     publish(C, api, world) {
       const p = {}; api.gate = {
-        stalls: STALLS, place: id => { placeGate(C, id); return distOf(id); }, open: () => { C.gate.want = 1; C.gate.t = 0; }, close: () => { const g = C.gate; g.want = 0; g.open = 0; g.off = 0; swing(C); setGate(C); },
-        post: (i, out) => { const d = GD0 + (i + 0.5) * LANE, s = (C.gate ? C.gate.s : 0) - GS; out = world(C.oval.local(s, d, p), out); out.s = s; out.d = d; return out; },
+        stalls: STALLS, place: id => { placeGate(C, id); return distOf(id); }, open: () => { const g = gateOf(C); g.want = 1; g.t = 0; }, close: () => { const g = gateOf(C); g.want = 0; g.open = 0; g.off = 0; swing(C); setGate(C); },
+        post: (i, out) => { const d = GD0 + (i + 0.5) * LANE, s = gateOf(C).s - GS; out = world(C.oval.local(s, d, p), out); out.s = s; out.d = d; return out; },
       };
       const at = (x, z, h, out, y) => world({ x, y: y == null ? G : y, z, heading: h }, out);
       api.paddock = { stalls: STALLS, stall: (i, out) => at(SHED.x0 + (i + 0.5) * SHED.w, SHED.z0 + 1.7, -PI / 2, out), ring: (k, out) => { const a = k * 2 * PI; return at(PAD.x + Math.cos(a) * (PAD.rx - 2), PAD.z - Math.sin(a) * (PAD.rz - 2), Math.atan2(-Math.cos(a) * PAD.rz, -Math.sin(a) * PAD.rx), out); }, way: () => [[PAD.x + PAD.rx, PAD.z], [40, 104], [58.5, 96], [58.5, 60], [58.5, 26], [58.5, 14]].map(q => C.site.w(...q)) };

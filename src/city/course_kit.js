@@ -29,8 +29,8 @@
 
   // ------------------------------------------------------------------ places
   const SITES = {
-    gang: { horse: { x: 750, z: -1750, q: 1 }, dog: { x: -1600, z: 880, q: 2, road: [-1614, 776] } },
-    frontier: { horse: { x: 660, z: -490, q: 2 }, dog: { x: 1660, z: -800, q: 0 } },
+    gang: { horse: { x: 750, z: -1790, q: 1 }, dog: { x: -1600, z: 880, q: 2, road: [-1614, 776] } },
+    frontier: { horse: { x: 660, z: -490, q: 2, way: [576, -700, 576, -680] }, dog: { x: 1660, z: -800, q: 0 } },
   };
   const COS = [1, 0, -1, 0], SIN = [0, 1, 0, -1];
 
@@ -471,7 +471,7 @@
       this.U = { flood: { value: new THREE.Color(0, 0, 0) }, night: { value: 0 }, fans: { value: 0 }, mown: { value: spec.mown || 3 } };
       this.signs = new K.Signs(PHONE ? 1024 : 2048, PHONE ? 1024 : 2048, "course-signs-" + spec.id); this.SK = PHONE ? 0.5 : 1;
       this.seats = []; this.standing = []; this.lamps = []; this.staff = []; this.stalls = []; this.trees = [];
-      this.farOn = false; this.nearG = null; this.job = null; this.level = 0; this.exNow = 0; this.t = 0; this.poll = 0; this.moving = [];
+      this.farOn = false; this.nearG = null; this.job = null; this.level = 0.06; this.exNow = 0; this.t = 0; this.poll = 0; this.moving = [];
       this.box = this.site.rect(...spec.rect); this.cx = (this.box.minX + this.box.maxX) / 2; this.cz = (this.box.minZ + this.box.maxZ) / 2;
       this.api = this.publish();
     }
@@ -532,7 +532,7 @@
         catch (e) { console.error("[course " + this.id + "]", e); this.job = null; this.nearG = new THREE.Group(); }
       } else if (this.nearG && d > NEAR_OUT) this.drop();
       if (d > 900) return;
-      this.poll -= dt; if (this.poll < 0) { this.poll = 0.25; const s = CBZ.derby?.state?.(this.id); if (s) { this.api.tote(s); if (!this.held) this.level = s.phase === "racing" ? 0.35 + 0.65 * clamp((s.runners || []).reduce((m, r) => Math.max(m, r.s || 0), 0) / ((s.race && s.race.m) || 1e9), 0, 1) : s.phase === "photo" || s.phase === "post" ? 0.3 : 0.06; } this.people(d); }
+      this.poll -= dt; if (this.poll < 0) { this.poll = 0.25; const s = CBZ.derby?.state?.(this.id); if (s) { this.api.tote(s); if (s.phase === "betting" && s.race && this.gate && this.gate.id !== s.race.dist) this.api.gate.place(s.race.dist); } this.people(d); }
       this.spec.tick?.(this, dt, d); this.fans(dt, d);
     }
     drop() { this.nearG.traverse(o => { if (o.geometry) o.geometry.dispose(); }); this.far.remove(this.nearG); this.nearG = null; this.unstaff(); this.crowdG?.dispose(); this.crowdG = null; this.fill = 0; this.U.fans.value = 0; this.spec.dropped?.(this); }
@@ -598,7 +598,7 @@
         id: S.id, name: S.name, lap: O.lap, width: O.W, laneW: S.laneW, surface: S.dirt === "sand" ? "sand" : "dirt", finishS: 0, distances: S.distances, box: B,
         at: (s, d, out) => world(O.local(s, d, T), out), scale: (s, d) => O.scale(s, d), nearest: (x, z, out) => { const l = site.l(x, z); return O.nearest(l[0], l[1], out || {}); },
         near: (x, z) => x > B.minX - 40 && x < B.maxX + 40 && z > B.minZ - 40 && z < B.maxZ + 40,
-        crowd: l => { C.held = l != null; if (l != null) C.level = clamp(l, 0, 1); }, tote: s => { C.state = s; S.tote(C, s); },
+        crowd: l => { C.level = clamp(l, 0, 1); }, tote: s => { C.state = s; S.tote(C, s); },
         // the track as a line of points for a small map: [[x, z], ...] from the post, the way it is run
         line: n => { const L = []; n = n || 96; const f = O.from; O.from = Infinity; for (let i = 0; i < n; i++) { const p = O.local(i / n * O.lap, O.W / 2, T); L.push(site.w(p.x, p.z)); } O.from = f; return L; },
         audit: () => { const r = { draws: 0, tris: 0, near: !!C.nearG, people: C.crowdG ? C.crowdG.count() : 0, staff: C.staff.filter(s => s.ped).length }; for (const m of [C.far, ...(C.wood || [])]) m?.traverse(o => { if (o.isMesh && o.visible) { r.draws++; r.tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); } }); r.cols = site.cols.length; r.plats = site.plats.length; return r; },
