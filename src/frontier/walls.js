@@ -33,7 +33,7 @@
   const book=()=>{const B=Q.book();if(!B.walls){B.walls={};for(const [a,b,d] of OLD)B.walls[a+">"+b]={d};}return B.walls;},save=()=>safe(()=>C.cityWorldCommit&&C.cityWorldCommit());
   const both=k=>k.split(">").map(Number);
   const raw=(a,b)=>{const W=book();if(!W)return null;return W[a+">"+b]?[a,b,W[a+">"+b]]:W[b+">"+a]?[b,a,W[b+">"+a]]:null;};
-  const of=(a,b)=>{const q=raw(a,b);return q?{by:q[0],to:q[1],done:q[2].d,stop:!!q[2].stop,hit:q[2].hit||[]}:null;};
+  const of=(a,b)=>{const q=raw(a,b);return q?{by:q[0],to:q[1],done:q[2].d,stop:!!q[2].stop,down:!!q[2].down,hit:q[2].hit||[]}:null;};
 
   // ================================================================ where it runs
   let GRID=null,PAIR=null,CUT={};
@@ -72,7 +72,14 @@
   function daily(){
     const W=book();if(!W)return;let ch=0;
     for(const k in W){const [i,b]=both(k),q=W[k],n=cut(i,b).length;if(!n)continue;const o=Q.of(i);if(q.down){q.d-=.25;ch=1;if(q.d<=0)delete W[k];continue;}
-      if(Q.head(i)===Q.head(b)&&H(i,b+day(),0x5d1)<.2){q.down=1;continue;}                       // (nobody needs a wall in the middle of his own country)
+      if(Q.head(i)===Q.head(b)&&!Q.yours(i)){q.down=1;ch=1;continue;}
+      // A new civilian government reviews inherited fortifications. It keeps
+      // an active front and leaves the player's decisions to the desk.
+      const govt=Q.row(i);
+      if(!Q.yours(i)&&F.state&&!F.state.decree(i)&&govt.formDay!=null&&day()-govt.formDay<=2&&
+         !F.atWar?.(i,b)&&(Q.allied(i,b)||Q.likes(i,b)>20)){
+        q.down=1;ch=1;wire(Q.short(i)+" reopens its border with "+Q.short(b)+".");continue;
+      }                       // (nobody needs a wall in the middle of his own country)
       if(q.d<1&&!q.stop){const s=min(1-q.d,max(.08,24/n)),$=n*s*price(i);if(Q.pay(i,$)){q.d=min(1,q.d+s);ch=1;}}
       const up=keep(of(i,b));if(!Q.pay(i,up)&&H(i,day(),0x5d2)<.3){(q.hit||(q.hit=[])).push(floor(H(i,day(),0x5d3)*n*q.d));ch=1;}else if(q.hit&&q.hit.length){q.hit.splice(0,3);if(!q.hit.length)delete q.hit;ch=1;}
       if(o.over==null&&Q.head(b)===b&&Q.likes(i,b)>30&&!Q.yours(i)&&H(i*3+b,day(),0x5d4)<.05){q.down=1;wire(Q.short(i)+" takes down its wall. "+Q.short(b)+" sent a brass band.");Q.sour(b,i,10);}}

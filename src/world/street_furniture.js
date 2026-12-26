@@ -76,17 +76,16 @@
     if (SUFFIX[last]) w[w.length - 1] = SUFFIX[last];
     return w.join(" ").toUpperCase();
   }
-  const PLAN_NAMES = (function () {
-    try {
-      const P = CBZ.downtownPlan ? CBZ.downtownPlan(0, 0) : null;
-      if (!P) return null;
-      return { x: P.xStreets.map(function (s) { return bladeName(s.name); }), z: P.zStreets.map(function (s) { return bladeName(s.name); }) };
-    } catch (e) { return null; }
-  })();
-  if (PLAN_NAMES) {
-    for (let k = 0; k < PLAN_NAMES.x.length && k < 8; k++) AVE_NAMES.splice(k, 0, PLAN_NAMES.x[k]);
-    for (let k = 0; k < PLAN_NAMES.z.length && k < 8; k++) ST_NAMES.splice(k, 0, PLAN_NAMES.z[k]);
-    AVE_NAMES.length = 8; ST_NAMES.length = 8;
+  // Frontier registers its plan after this script. Resolve names at the
+  // first atlas request (sometimes the bus stop builder before this pass).
+  let PLAN_NAMES = null;
+  function planNames() {
+    const P = CBZ.frontier?.plan ? CBZ.frontier.plan(0,0) : CBZ.downtownPlan?.(0,0);
+    if (!P) return;
+    PLAN_NAMES = { x: P.xStreets.map(s => bladeName(s.name)), z: P.zStreets.map(s => bladeName(s.name)) };
+    for (let k = 0; k < PLAN_NAMES.x.length && k < 8; k++) AVE_NAMES.splice(k,0,PLAN_NAMES.x[k]);
+    for (let k = 0; k < PLAN_NAMES.z.length && k < 8; k++) ST_NAMES.splice(k,0,PLAN_NAMES.z[k]);
+    AVE_NAMES.length = ST_NAMES.length = 8;
   }
 
   // plate rectangles inside their 128 px cell: {x, y, w, h} in cell pixels
@@ -98,6 +97,7 @@
   let _atlas = null;
   function signAtlas() {
     if (_atlas) return _atlas;
+    planNames();
     const cv = document.createElement("canvas");
     cv.width = cv.height = ATLAS_PX;
     const g = cv.getContext("2d");
@@ -668,12 +668,60 @@
         const others = b.vertical ? otherV : otherH, spare = Math.max(1, half - n);
         return n + (Math.max(0, others.indexOf(b.key)) % spare);
       };
+      // Keep the two faces and their suspension straps on the arm's cell.
+      // A cropped cell, a broken arm or a distant intersection cannot leave
+      // its name floating. STOP blades stay with the other fixed signs.
+      const arms = new Map(), strapUV = faceUV(C_RECT_BACK);
       for (const b of blades) {
+        if (b.broken || (b.armIndex != null && !b.arm)) continue;
         const cellI = b.vertical ? NAME_0 + cellOf(b) : NAME_0 + half + cellOf(b);
         const uv = faceUV(cellI, BLADE_RECT);
-        // double-faced, like the real mast-arm signs: legible from both ways
-        faces.quadWall(b.x + b.nx * 0.015, b.y, b.z + b.nz * 0.015, b.w, b.h, b.nx, b.nz, 0xffffff, uv);
-        faces.quadWall(b.x - b.nx * 0.015, b.y, b.z - b.nz * 0.015, b.w, b.h, -b.nx, -b.nz, 0xffffff, uv);
+        let target = faces;
+        if (b.arm) {
+          let group = arms.get(b.arm);
+          if (!group) {
+            group = { sheet: DK.sheet("mast-sign", { cls: "solid", map: signAtlas(), alphaTest: 0.45 }), panels: [] };
+            arms.set(b.arm, group);
+          }
+          target = group.sheet;
+          group.panels.push({ blade: b, start: target.items.length * 18, shown: true });
+        }
+        for (const side of [-1, 1]) {
+          const nx = side * b.nx, nz = side * b.nz;
+          target.quadWall(b.x + nx*.015, b.y, b.z + nz*.015, b.w, b.h, nx, nz, 0xffffff, uv);
+          if (b.arm) for (const off of [-.54, .54]) {
+            target.quadWall(b.x + nz*off, b.y + b.h/2 + .065, b.z - nx*off, .06, .19, nx, nz, 0x898e94, strapUV);
+          }
+        }
+      }
+      for (const [arm, {sheet, panels}] of arms) {
+        // Sheet.build sorts by thinning key. Each sign is six quads,
+        // consecutively stored so only that range changes on a break.
+        for (let k = 0; k < sheet.items.length; ++k) sheet.items[k].key = k;
+        const mesh = sheet.build(arm), pos = mesh.geometry.attributes.position;
+        pos._cbzKeep = true;
+        const all = pos.array.slice();
+        function show(p, visible) {
+          if (p.shown === visible) return;
+          p.shown = visible;
+          const a = p.start, n = 6*6*3;
+          if (visible) pos.array.set(all.subarray(a,a+n), a);
+          else pos.array.fill(0,a,a+n);
+          if (pos.addUpdateRange) pos.addUpdateRange(a,n);
+          pos.needsUpdate = true;
+        }
+        for (const p of panels) p.blade.detach = function () { show(p,false); };
+        let x0 = Infinity, y0 = Infinity, z0 = Infinity, last = -1;
+        arm._syncBlades = function (eye, range) {
+          if (last === range && Math.abs(x0-eye.x)<4 && Math.abs(y0-eye.y)<4 && Math.abs(z0-eye.z)<4) return;
+          x0 = eye.x; y0 = eye.y; z0 = eye.z; last = range;
+          // Drop the small lettering just before the supporting arm fades.
+          const d2 = range > 0 ? (.75*range)**2 : Infinity;
+          for (const p of panels) {
+            const b = p.blade;
+            show(p,!b.broken && (b.x-x0)**2 + (b.y-y0)**2 + (b.z-z0)**2 < d2);
+          }
+        };
       }
     }
 

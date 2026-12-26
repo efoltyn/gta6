@@ -129,7 +129,8 @@
     if (!CBZ.cityEcon || !CBZ.cityEcon.take || !CBZ.cityEcon.take(item)) return false;
     // the arm gives it what the wind-up had; he who runs throws further
     const d = aim(), pw = o.power > 0 ? Math.min(1, o.power) : 1, rx = Math.cos((CBZ.cam && CBZ.cam.yaw) || 0), rz = -Math.sin((CBZ.cam && CBZ.cam.yaw) || 0), v = P.vel || P;
-    lob(P.pos.x + d.x * 0.5 + rx * 0.2, P.pos.y + 1.68, P.pos.z + d.z * 0.5 + rz * 0.2, d.x, d.y, d.z, { speed: 15 * pw, up: 2.8 * (0.5 + 0.5 * pw), smoke: SMOKES[item], vx: isFinite(v.vx) ? v.vx * 0.6 : 0, vz: isFinite(v.vz) ? v.vz * 0.6 : 0 });
+    const h = CBZ.playerChar?.stature || 1, strength = CBZ.careerBuild?.stats().strength || 1;
+    lob(P.pos.x + (d.x * 0.5 + rx * 0.2) * h, P.pos.y + 1.68 * h, P.pos.z + (d.z * 0.5 + rz * 0.2) * h, d.x, d.y, d.z, { speed: 15 * pw * strength, up: 2.8 * (0.5 + 0.5 * pw) * strength, smoke: SMOKES[item], vx: isFinite(v.vx) ? v.vx * 0.6 : 0, vz: isFinite(v.vz) ? v.vz * 0.6 : 0 });
     hud(); if (CBZ.sfx) try { CBZ.sfx("whoosh", { volume: 0.45 }); } catch (e) {} if (!o.held && CBZ.fpsPunchAnim) CBZ.fpsPunchAnim(true); cd = 0.4; return true;
   }
   CBZ.cityThrowFromInventory = throwIt; CBZ.cityGrenadeCount = () => count(FRAG);

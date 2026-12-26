@@ -2380,6 +2380,18 @@
   }
 
   // ---- over the counter: rounds, frags, charges, plates ----------------------
+  // A paid, repeatable purchase from the explosives counter. A bulk
+  // purchase is one transaction, so a short balance never loses cash.
+  function buyBombs(s, n) {
+    if (!s || s.name !== "C4 Charge" || !tillOpen(s) || (n !== 1 && n !== 5)) return false;
+    const e = econ(), price = e.buyPrice("Car Bomb") * n;
+    if (!(price > 0) || !CBZ.city.spend(price)) { CBZ.city.note(fmt$(price) + " needed.", 2); return false; }
+    e.add("Car Bomb", n);
+    CBZ.cityWorldCommit?.();
+    CBZ.sfx?.("coin");
+    CBZ.city.note(e.count("Car Bomb") + " car bombs · Approach a stopped car to plant one.", 4);
+    return true;
+  }
   function buySlot(s) {
     const e = econ(), S = s && s.store;
     if (!s || !e || !CBZ.city) return;
@@ -2547,6 +2559,9 @@
         { id: "gunwall-smash-held", prio: 2, bad: true, label: "Smash the glass",
           canShow: (s) => piece(s) && !s.sold && glassUp(s) && tillOpen(s) && handsFull(), onSelect: smash },
         { id: "gunwall-armor", slot: "e", prio: 5, label: (s) => "Put on " + fmt$(priceOf(s)), canShow: (s) => !!s.armor && tillOpen(s), onSelect: buySlot },
+        ...[1,5].map(n => ({ id: "gunwall-car-bomb-" + n, slot: n === 1 ? "i" : "j", thumb: true, prio: 5,
+          label: () => (n === 1 ? "Car bomb " : "5 car bombs ") + fmt$(econ().buyPrice("Car Bomb") * n),
+          canShow: s => s.name === "C4 Charge" && tillOpen(s), onSelect: s => buyBombs(s, n) })),
         { id: "gunwall-buy", slot: "e", prio: 5, label: (s) => "Buy " + fmt$(priceOf(s)),
           canShow: (s) => (!!s.ammo || !!s.boom) && tillOpen(s), onSelect: buySlot },
         { id: "gunwall-grab", slot: "e", prio: 5, bad: true, label: "Take",
@@ -2888,6 +2903,7 @@
     const S = ensureCity();
     if (!S) return false;
     dress(S, true);
+    if (name === "Car Bomb") return buyBombs(S.slots.find(x => x.name === "C4 Charge"),1);
     const s = S.slots.find((x) => x.name === name);
     if (!s) return false;
     buySlot(s);

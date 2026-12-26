@@ -520,6 +520,8 @@
       F.box("glowSign", sg.x, H + 1.0, sg.z - 0.24, 4.3, 1.75, 0.02);
       F.box("glowSign", sg.x, H + 1.0, sg.z + 0.24, 4.3, 1.75, 0.02);
       F.box("vacBox", sg.x, H - 0.9, sg.z, 3.2, 0.9, 0.3);
+      // A rail supports the row of bulbs above the cabinet.
+      F.box("metal", sg.x, H + 2.17, sg.z, 4.1, 0.18, 0.1);
       // the arrow along the top
       for (let k = 0; k < 6; k++) F.box("bulbs", sg.x - 1.8 + k * 0.6, H + 2.35, sg.z, 0.4, 0.22, 0.2);
       F.box("bulbs", sg.x + 1.85, H + 2.35, sg.z, 0.35, 0.5, 0.2, 0, 0, Math.PI / 4);
@@ -1615,7 +1617,9 @@
       spoil: L.conc(0xb3a38a),
     };
     const grp = F.finish(mats, {});
-    return { group: grp, frame: F, sign: F.wp(0, H + 2.6, 0), hoistDoor: F.wp(11, 0, 0) };
+    // Bolt the name to the upper front girt, clear of the sheave wheels.
+    const girt = at(1, -1, .75);
+    return { group: grp, frame: F, sign: F.wp(0, girt[1], girt[2] - .15), hoistDoor: F.wp(11, 0, 0) };
   }
 
   /* WHAT CARTS TIPPED FOR FORTY YEARS: slag, a mine's spoil. As the top half of a

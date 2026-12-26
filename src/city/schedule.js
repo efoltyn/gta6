@@ -384,6 +384,7 @@
       const e = list[i];
       if (!e.alive || liveBy[e.sid] || e.k === "vendor" || e.k === "gangster" || e.tx == null) continue;
       const dx = e.tx - ped.pos.x, dz = e.tz - ped.pos.z, dd = dx * dx + dz * dz;
+      if (dd < DEAL_R2 && CBZ.custody?.reserved?.(e.sid)) continue;
       if (dd < bd) { bd = dd; best = e; }
       if ((e.sex == null || e.sex === wantSex) && dd < bdM) { bdM = dd; bestM = e; }
     }

@@ -230,7 +230,7 @@
   // ========================================================================
   const MAIN_KEY = (CBZ.FRONTIER ? "CBZ_FRONTIER_WORLD_V2" : "CBZ_CITY_WORLD_V2");
   const VAULT_KEY = (CBZ.FRONTIER ? "CBZ_FRONTIER_CHARS_V1" : "CBZ_CITY_CHARS_V1");
-  const SHARED_KEYS = ["world", "economy", "politics"];   // the city, not the character
+  const SHARED_KEYS = ["world", "economy", "politics", "countryNames", "flags"];   // the city, not the character
   let pendingShared = null;                 // shared-world payload for a not-yet-minted fresh ledger
   // (defect #8 — audited, kept as-is: correct design.) A per-session memo,
   // NOT persisted: id -> true once that character has been vaulted (parked)
@@ -2550,6 +2550,7 @@
         if (CBZ.cityWorldBeginRun) CBZ.cityWorldBeginRun(game);   // the incoming character's stats go live
       }
 
+      CBZ.countrySetup?.start(w.originPlayed && w.origin ? w.origin : selected);
       asLife(w.originPlayed && w.origin ? w.origin : selected);
       if (w.originPlayed) {
         if (w.origin && game.cityOrigin !== w.origin) {

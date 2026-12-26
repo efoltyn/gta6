@@ -83,7 +83,7 @@ const STUDIO = {
     const MT = CBZ.munitionTable, f = o.mun && MT ? MT.fx(o.mun) : null;
     if (f && f.W > 0 && CBZ.detonate) {
       try {
-        CBZ.detonate(pos.x, pos.y || 0, pos.z, f.id, { by: o.by || null, byPlayer: !!o.byPlayer, dirx: o.dirx, dirz: o.dirz,
+        CBZ.detonate(pos.x, pos.y || 0, pos.z, f.id, { replay: o.replay, by: o.by || null, byPlayer: !!o.byPlayer, dirx: o.dirx, dirz: o.dirz,
           contact: !!o.contact });
       } catch (e) { console.warn("[army] detonate", e); }
       return { drew: true, hit: 0, struck: null, W: f.W, R: f.R, power: f.power };
@@ -91,7 +91,7 @@ const STUDIO = {
     const R = o.radius > 0 ? o.radius : 18, power = o.power > 0 ? o.power : 1;
     if (CBZ.cityExplosion) {
       try {
-        CBZ.cityExplosion(pos.x, pos.z, { power: power, radius: R / Math.max(0.2, power), y: pos.y || undefined,
+        CBZ.cityExplosion(pos.x, pos.z, { replay:o.replay, by:o.by, power: power, radius: R / Math.max(0.2, power), y: pos.y || undefined,
           byPlayer: !!o.byPlayer, kind: o.kind || (power > 1.5 ? "heavy" : "rpg"), cause: o.cause || "war" });
       } catch (e) { console.warn("[army] boom", e); }
     } else if (CBZ.army && CBZ.army.blast) CBZ.army.blast(pos.x, pos.z, R, power, o);

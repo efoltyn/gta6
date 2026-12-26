@@ -151,7 +151,7 @@
 
   if (CBZ.onUpdate) CBZ.onUpdate(38.77, function (dt) {
     dt = dt || 0; CLOCK += dt;
-    const live = g.mode === "city" && g.state === "playing", hot = live && (g.wanted | 0) >= 5;
+    const live = g.mode === "city" && g.state === "playing", hot = live && (g.wanted | 0) >= 5 && CBZ.jurisdiction?.canDeploy() !== false;
     if ((humT -= dt) <= 0) { humT = 0.4; sound(); }
     if (!live) { if (D) { end(); waitT = 0; } return; }
     five = hot ? five + dt : 0; if (waitT > 0) waitT -= dt; if (!hot && !D) waitT = 0;

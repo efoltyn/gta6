@@ -56,7 +56,7 @@
 
   // a slice boot (core/slice.js) skips most builders: it learns its own
   // weights, so a sliced run never teaches the full city a 0 ms continent
-  const LS_KEY = "cbz.bootmeter.v1" + (CBZ.slice ? ".slice." + CBZ.slice.name : "");
+  const LS_KEY = "cbz.bootmeter.v1" + (CBZ.FRONTIER ? ".frontier" : "") + (CBZ.slice ? ".slice." + CBZ.slice.name : "");
   const BG = "#0f1622", INK = "#fff7ec", HOT = "#ff7a1a";
 
   // ---- seed weights (ms) ------------------------------------------------
@@ -162,7 +162,20 @@
   // status and the line is the picture of it.
   const BAR_H = 108;                    // meter box height, CSS px
   let card = null, canvas = null, worker = null, fbFill = null, fbText = null, fbTimer = 0;
-  let workerTape = null;
+  let workerTape = null, heading, stage, cityCard;
+  const steps = {
+    "boot:reset":"Opening your save", "city:buildings":"Building neighborhoods",
+    "city:expansion":"Connecting roads", "city:props":"Furnishing the streets",
+    "city:beach":"Tracing the coastline", "city:finish":"Finishing the map",
+    "city:batch":"Preparing the scenery", "city:pop":"Bringing people into town",
+    "city:traffic":"Starting traffic", "city:run":"Preparing your character",
+    "boot:bakes":"Preparing textures", "boot:frames":"Drawing the first frames"
+  };
+  function showStep(key) {
+    if (!cityCard) return;
+    const label = steps[key] || (CBZ.FRONTIER ? "Building towns and countryside" : "Building the city");
+    if (stage.textContent !== label) stage.textContent = label;
+  }
 
   function meterWidth() {
     const w = (window.innerWidth || 800) - 56;
@@ -200,6 +213,8 @@
 
     card = document.createElement("div");
     card.id = "bootload";
+    heading = document.createElement("strong");
+    card.appendChild(heading);
     const meter = document.createElement("div");
     meter.className = "meter";
     meter.style.width = meterWidth() + "px";
@@ -207,9 +222,10 @@
     const shine = document.createElement("div");
     shine.className = "shine";
     shine.appendChild(document.createElement("i"));
-    const h = document.createElement("h2");
-    h.textContent = "BUILDING THE WORLD";
-    card.appendChild(h);
+    stage = document.createElement("h2");
+    stage.setAttribute("role", "status");
+    stage.setAttribute("aria-live", "polite");
+    card.appendChild(stage);
     document.body.appendChild(card);
 
     // preferred path: worker-drawn canvas
@@ -339,6 +355,7 @@
     if (f0 < floor) f0 = floor;
     if (f1 < f0) f1 = f0;
     floor = f0;
+    showStep(plan[idx].key);
     post({ t: "seg", f0: f0, f1: f1, dur: plan[idx].w });
     // the tape tools/boot-meter-check.mjs reads back: every checkpoint, where
     // the bar was put, and what the step was predicted to cost
@@ -396,6 +413,7 @@
     for (const k in measured) if (Object.prototype.hasOwnProperty.call(measured, k)) remember(k, measured[k]);
     persist();
     running = false;
+    if (cityCard) stage.textContent = "Ready";
     post({ t: "done", ms: 180 });
     if (fbTimer) { cancelAnimationFrame(fbTimer); fbTimer = 0; }
     if (fbFill) { const end = performance.now() + 260; (function settle() { fbDraw(); if (performance.now() < end) requestAnimationFrame(settle); })(); }
@@ -404,7 +422,13 @@
   }
 
   function show(mode, worldOnly) {
-    build().style.display = "flex";
+    build();
+    cityCard = mode === "city";
+    card.className = cityCard ? (CBZ.FRONTIER ? "boot-frontier" : "boot-city") : "";
+    heading.hidden = !cityCard;
+    heading.textContent = cityCard ? (CBZ.FRONTIER ? "Frontier" : CBZ.STICK_LOOK ? "Stick City" : "Gang City") : "";
+    stage.textContent = cityCard ? "Preparing the world" : "BUILDING THE WORLD";
+    card.style.display = "flex";
     const meter = card.querySelector(".meter"), w = meterWidth();
     if (meter) meter.style.width = w + "px";
     if (worker) worker.postMessage({ t: "size", w: w, dpr: Math.min(window.devicePixelRatio || 1, 2) });

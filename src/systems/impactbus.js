@@ -572,6 +572,7 @@
   function fxBlast(x, y, z, row, opts) {
     if (!CBZ.cityExplosion) return;
     CBZ.cityExplosion(x, z, {
+      replay: opts.replay, by: opts.by,
       power: row.power * (opts.scale || 1),
       radius: row.radius,
       y: y,
@@ -597,6 +598,7 @@
     const fn = CBZ.cityAirstrikeExplosion || CBZ.cityExplosion;
     if (!fn) return;
     fn(x, z, {
+      replay: opts.replay, by: opts.by,
       power: row.power * (opts.scale || 1),
       radius: row.radius,
       y: y,

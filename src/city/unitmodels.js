@@ -169,7 +169,9 @@
     // whoever boards it (playeraircraft.js enterAircraft) shows him.
     const crewFig = g.userData.pilot;
     if (crewFig && crewFig.userData && crewFig.userData.crewFigure) crewFig.visible = false;
+    veh.actx.parked = true;   // no rotor wash when placing a static vehicle
     animateUnit(veh, 1 / 30, 0);
+    veh.actx.parked = false;
     const air = def.domain === "air";
     const dims = g.userData.aircraftDims || null;
     const meta = K.meta ? K.meta(id) : null;

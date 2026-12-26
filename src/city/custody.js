@@ -220,6 +220,8 @@
     const J = CBZ.cityJailAnchors ? safe(CBZ.cityJailAnchors) : null;
     const RB = CBZ.frontier && CBZ.frontier.jailAt ? CBZ.frontier.jailAt() : null;                 // (Frontier: the prison in Red Bluff, before its south port)
     if (RB) return { id: "redbluff", name: "Red Bluff State Prison", x: RB.x, z: RB.z + 142, outX: RB.x, outZ: RB.z + 142 };
+    const D = CBZ.jailDesk && safe(CBZ.jailDesk);
+    if (D && D.cell) return { id: "precinct", name: "Precinct 13", x: D.x, z: D.z, outX: D.x, outZ: D.z };
     if (J && J.desk) return { id: "countyjail", name: "County Jail", x: J.desk.x, z: J.desk.z, outX: J.release ? J.release.x : J.gate.x, outZ: J.release ? J.release.z : J.gate.z };
     const st = CBZ.cityPoliceStation ? safe(CBZ.cityPoliceStation) : null;
     if (st) return { id: "precinct", name: "the precinct", x: st.x, z: st.z, outX: st.x, outZ: st.z };
@@ -233,12 +235,24 @@
     d = d ? Object.assign({}, d) : {};
     if (t && typeof t === "object" && t.pos) {
       if (!t._sid && CBZ.cityPedStash) safe(function () { CBZ.cityPedStash(t); });
-      d.sid = d.sid || t._sid || null;
+      d.res = t._res || null;
+      d.sid = d.sid || t._sid || (d.res && "res:" + d.res) || null;
       d.name = d.name || (t.name ? String(t.name) : null);
       d.job = t.job || null;
       d.gender = t.gender || d.gender || "m";
       if (d.gang == null && t.gangId != null) d.gang = t.gangId;
-      d.look = { outfit: t.outfit != null ? t.outfit : null, skin: t.skin != null ? t.skin : null };
+      // A pooled walker may have been recoloured since construction. Save the
+      // worn face and build, never references to the rig, materials or scene.
+      const ch = t.char || {}, made = t._made || {}, L = ch.look || made.look || {}, face = {};
+      for (const k of ["hair","hairStyle","longHair","beard","eye","eyeShape","nose","heritage","age","physique","stature"]) {
+        if (["string","boolean","number"].includes(typeof L[k])) face[k] = L[k];
+      }
+      if (ch.physique) face.physique = ch.physique;
+      if (ch.stature) face.stature = ch.stature;
+      const worn = ch._lookOn, style = CBZ.charHairStyle && safe(function () { return CBZ.charHairStyle(ch); });
+      if (style) face.hairStyle = style;
+      if (worn && typeof worn.hair === "number") face.hair = worn.hair;
+      d.look = { outfit: t._named?.id || t.outfit, skin: t.skin ?? ch.skinTone ?? L.skin, seed: made.seed, face: face };
       d.charges = [];
       if ((t.npcWanted | 0) > 0) d.charges.push("wanted (" + (t.npcWanted | 0) + ")");
       if (t.rampage) d.charges.push("rampage");
@@ -249,7 +263,7 @@
   function recFrom(d, o) {
     const s = store();
     return {
-      id: "cu" + (++s.seq), sid: d.sid || null, name: d.name || null, gender: d.gender || "m", title: d.title || "", job: d.job || null,
+      id: "cu" + (++s.seq), res: d.res || null, sid: d.sid || null, name: d.name || null, gender: d.gender || "m", title: d.title || "", job: d.job || null,
       ideology: d.ideology || null, inst: d.inst || null, party: d.party || null, gang: d.gang != null ? d.gang : null, gangName: d.gangName || null,
       role: d.role || null, member: d.member || null,
       kind: d.kind && d.kind !== "person" ? d.kind : (d.role ? "minister" : d.member ? "member" : d.gang != null ? "gang" : "citizen"),
@@ -267,19 +281,44 @@
     }
     return null;
   }
+  // Suppress street/house and schedule re-deals while the same person
+  // is inside. The index follows the active save slot and references records
+  // directly, so release and death take effect immediately.
+  let indexed, byKey = new Map();
+  function reserved(key) {
+    const s = (g.cityWorld?.version === 2 ? g.cityWorld : g).custody;
+    if (!s?.records?.length || !key) return false;
+    if (indexed !== s.records) {
+      indexed = s.records; byKey.clear();
+      for (const r of indexed) { if (r.res) byKey.set(r.res, r); if (r.sid) byKey.set(r.sid, r); }
+    }
+    const r = byKey.get(key);
+    return !!(r && IN_CUSTODY[r.status]);
+  }
+  function arrived(r) {
+    if (r.arrived != null || (r.status !== "held" && r.status !== "convicted")) return;
+    r.arrived = day();
+    if (r.agency !== "gang" && CBZ.jailVisits?.booked) safe(function () { CBZ.jailVisits.booked(r); });
+    if (g.mode === "city" && CBZ.cityWorldMarkDirty) safe(CBZ.cityWorldMarkDirty);
+  }
   // book(who, opts): a person (a ped, a politics descriptor, a member of
   // Congress) is in custody. One record per person in custody.
   function book(who, opts) {
     opts = opts || {};
     const d = who && who.pos ? whoOf(who) : Object.assign({}, who || {});
     if (d.kind === "member" || d.member) { d.kind = "member"; d.member = d.member || d.sid; }
+    // People in the same town can share a name. Give a live stranger
+    // without a schedule page an identity of their own at first booking.
+    if (who?.pos && !d.sid) d.sid = who._sid = "custody:" + (store().seq + 1);
     const prev = findRec(d.sid, d.sid ? null : d.name);
     if (prev) { if (opts.status && prev.status !== "held") prev.status = opts.status; return prev; }
     const r = recFrom(d, opts);
     const s = store();
     s.records.push(r);
+    indexed = null;
     // the long tail of the released stays bounded; nobody held is ever dropped
     if (s.records.length > 240) { for (let i = 0; i < s.records.length && s.records.length > 240; i++) if (!IN_CUSTODY[s.records[i].status]) s.records.splice(i--, 1); }
+    if (!opts.deferArrival) arrived(r);
     return r;
   }
   function records(filter) { const L = store().records; return filter ? L.filter(filter) : L.slice(); }
@@ -297,7 +336,7 @@
     const L = store().records;
     for (let i = 0; i < L.length; i++) {
       const r = L[i];
-      if ((r.status === "taken" || r.status === "transit") && !JOBS.some(function (j) { return j.rec === r && !j.done; })) r.status = "held";
+      if ((r.status === "taken" || r.status === "transit") && !JOBS.some(function (j) { return j.rec === r && !j.done; })) { r.status = "held"; arrived(r); }
     }
   }
 
@@ -604,7 +643,7 @@
     const t = j.t;
     j.cuffed = true; j.offscreen = true;
     if (t.armed && t.weapon) j.seized.push(t.weapon);
-    j.rec = book(t, { verb: j.verb, by: j.by, status: "held", seized: j.seized });
+    j.rec = book(t, { verb: j.verb, by: j.by, status: "held", deferArrival: true, seized: j.seized });
     t._custody = { job: j.id, state: "held" };
     if (j.opts.act && CBZ.politics && CBZ.politics.act) {
       const ao = Object.assign({}, j.opts.actOpts || {}, { target: t, by: j.opts.actBy || j.by, keepBody: true });
@@ -1352,7 +1391,7 @@
     // the camera, a few metres on), off screen, or far
     const minD = j.phase === "walkin" ? 6 : 40;
     if (hidden(t.pos.x, t.pos.z, minD) || unseen(t.pos.x, t.pos.z, GONE_MIN)) {
-      if (j.rec) { j.rec.status = "held"; j.rec.arrived = day(); }
+      if (j.rec) j.rec.status = "held";
       for (let i = 0; i < j.spawned.length; i++) { const o = j.spawned[i]; if (o && !o.dead && (hidden(o.pos.x, o.pos.z, minD) || unseen(o.pos.x, o.pos.z, GONE_MIN))) exitPlain(o); }
       STATS.delivered++;
       exitBody(t);
@@ -1372,7 +1411,7 @@
     j.officers = off;
     for (let i = 0; i < off.length; i++) claim(j, off[i]);
     j.cuffed = true; j.cuffedAt = 0;
-    j.rec = book(t, { verb: "arrest", by: o.by || "police", status: "held", facility: facilityFor("police") });
+    j.rec = book(t, { verb: "arrest", by: o.by || "police", status: "taken", facility: facilityFor("police") });
     t._custody = { job: j.id, state: "intake", walking: true };
     JOBS.push(j);
     STATS.taken++; STATS.intake++;
@@ -1436,7 +1475,7 @@
   // OUT OF DRAW RANGE: the one moment the body leaves the world
   function deliver(j) {
     const car = j.car, u = j.unit, t = j.t;
-    if (j.rec) { j.rec.status = "held"; j.rec.arrived = day(); }
+    if (j.rec) j.rec.status = "held";
     STATS.delivered++;
     exitBody(t);
     retireCar(car, u);
@@ -1472,6 +1511,13 @@
     if (CBZ.cityUnpostNpc) safe(function () { CBZ.cityUnpostNpc(p); });
     else if (p.group && p.group.parent) p.group.parent.remove(p.group);
     p._gone = true;
+  }
+  // An offscreen squad may spend minutes on the road. Save the passenger's
+  // appearance with its order, without keeping a scene graph in the save.
+  function transfer(p) {
+    const { sid, res, look, gender, job, charges } = whoOf(p);
+    exitBody(p);
+    return { sid, res, look, gender, job, charges };
   }
   // somebody who came for him walks off and leaves where nobody sees it
   function leave(o, j) {
@@ -1518,6 +1564,7 @@
     }
     const i = JOBS.indexOf(j);
     if (i >= 0) JOBS.splice(i, 1);
+    if (j.rec && (why === "delivered" || why === "offscreen")) arrived(j.rec);
     if (j.opts.onEnd) safe(function () { j.opts.onEnd(j, why); });
   }
   const CARS_LEAVING = [];
@@ -1556,6 +1603,19 @@
   // ================================================================
   //  AFTERWARDS: pardon, release, trial, a visit
   // ================================================================
+  function personOptions(r, uniform) {
+    const L = r.look || {};
+    return { name: r.name, gender: r.gender, skin: L.skin, rigSeed: L.seed ?? hash(r.sid || r.id),
+      savedFace: L.face, age: L.face?.age, outfit: uniform ? "inmate" : L.outfit, armed: false,
+      job: uniform ? "inmate" : r.job || "civilian", archetype: "resident",
+      src: uniform ? "custody:visit" : "custody:release", allowVisibleSpawn: true };
+  }
+  function identify(b, r) {
+    b.name = r.name; b.nameKnown = true; b._sid = r.sid;
+    if (r.gang != null) b.gangId = r.gang;
+    if (r.res && CBZ.residents) CBZ.residents.body(r.res, b);
+    return b;
+  }
   // the body comes back into the world: out of the facility's gate (or `at`)
   function release(id, o) {
     o = o || {};
@@ -1565,13 +1625,15 @@
     for (let i = 0; i < JOBS.length; i++) if (JOBS[i].rec === r && !JOBS[i].done) { cancel(JOBS[i], { free: true }); r.status = o.how || "released"; return r; }
     r.status = o.how || "released";
     r.out = day();
-    const v = VISITS[r.id];
-    if (v && v.body && !v.body.dead) {
-      // the man in the visiting room walks out
-      const b = v.body; const Rs = R();
-      if (Rs && Rs.release) safe(function () { Rs.release(b, { silent: true }); });
-      b._custody = null; b.controlled = false;
-      delete VISITS[r.id];
+    const b = inmate(r.id);
+    delete VISITS[r.id];
+    if (g.mode === "city" && CBZ.cityWorldMarkDirty) safe(CBZ.cityWorldMarkDirty);
+    if (b) {
+      const Rs = R();
+      if (b.restraint && Rs && Rs.release) safe(function () { Rs.release(b, { silent: true }); });
+      b._custody = null; b._held = null; b.staffPost = null; b.controlled = false; b._occupySrc = null;
+      b.job = r.job || "civilian";
+      r.body = true;
       return r;
     }
     const f = r.facility || {};
@@ -1579,13 +1641,8 @@
     let x = f.outX != null ? f.outX : f.x, z = f.outZ != null ? f.outZ : f.z;
     if ((x == null || z == null) && o.at) { x = o.at.x; z = o.at.z; }
     if (x != null && z != null && CBZ.cityPostNpc && o.body !== false) {
-      const p = safe(function () {
-        const opts = { job: r.gang != null ? "gang member" : (r.job || "civilian"), archetype: "resident", src: "custody:release" };
-        if (r.look && r.look.outfit != null) opts.outfit = r.look.outfit;
-        if (r.look && r.look.skin != null) opts.skin = r.look.skin;
-        return CBZ.cityPostNpc(x + 3, z + 9, opts);
-      });
-      if (p) { p.name = r.name; p.nameKnown = true; p._sid = r.sid; if (r.gang != null) p.gangId = r.gang; r.body = true; }
+      const p = safe(function () { return CBZ.cityPostNpc(x + 3, z + 9, personOptions(r, false)); });
+      if (p) { identify(p, r); r.body = true; }
     }
     return r;
   }
@@ -1615,35 +1672,58 @@
     return { ok: true, verdict: r.trial.verdict, record: r };
   }
   // A VISIT: the map points at the facility; get there and he is brought out
-  const VISITS = {};
-  function visit(id) {
+  const VISITS = Object.create(null);
+  function inmate(id) {
+    const v = VISITS[id];
+    return v && inWorld(v.body) ? v.body : null;
+  }
+  function endVisit(id) {
+    const b = inmate(id);
+    if (b) exitBody(b);
+    delete VISITS[id];
+    return !!b;
+  }
+  function seat(v) {
+    const r = v.rec, f = r.facility;
+    if (inmate(r.id) || !CBZ.cityPostNpc || f.id === "redbluff") return;
+    const D = CBZ.jailDesk && safe(CBZ.jailDesk);
+    const spots = D?.cells || [D?.cell || { x: f.x + 1.6, z: f.z + 1.6 }];
+    const cell = spots.find(q => !Object.values(VISITS).some(a => a.body && a.cell === q.x + "/" + q.z));
+    if (!cell) return;
+    const opts = personOptions(r, true);
+    opts.pin = true; opts.face = Math.atan2((D?.x ?? f.x) - cell.x, (D?.z ?? f.z) - cell.z);
+    const b = safe(function () { return CBZ.cityPostNpc(cell.x, cell.z, opts); });
+    if (!b) return;
+    identify(b, r); b._held = r.id; b._custody = { visit: r.id, state: "held" };
+    v.cell = cell.x + "/" + cell.z; v.body = b; r.visits = (r.visits | 0) + 1;
+  }
+  function visit(id, o) {
+    settle();
     const r = get(id);
     if (!r || !IN_CUSTODY[r.status]) return { ok: false, why: "Nobody by that name is held." };
+    if (r.status !== "held" && r.status !== "convicted") return { ok: false, why: "Still in transit." };
+    if (!o?.admit && CBZ.jailVisits?.route) return CBZ.jailVisits.route(r.id);
     const f = r.facility || {};
-    if (f.x == null) return { ok: false, why: "Nobody will say where he is." };
-    VISITS[r.id] = VISITS[r.id] || { rec: r, body: null };
-    if (CBZ.fullMap && CBZ.fullMap.setWaypoint) safe(function () { CBZ.fullMap.setWaypoint(f.x, f.z, r.name || "Detainee"); });
-    return { ok: true, facility: f.name, x: f.x, z: f.z, line: (r.name || "He") + " is at " + f.name + "." };
+    if (f.x == null) return { ok: false, why: "The location is unknown." };
+    const v = VISITS[r.id] || (VISITS[r.id] = { rec: r, body: null });
+    if (o?.admit) {
+      seat(v);
+      if (!inmate(r.id)) { delete VISITS[r.id]; return { ok: false, why: "No visiting space available." }; }
+    } else if (CBZ.fullMap?.setWaypoint) safe(function () { CBZ.fullMap.setWaypoint(f.x, f.z, r.name || "Detainee"); });
+    return { ok: true, facility: f.name, x: f.x, z: f.z, line: (r.name || "They") + " is at " + f.name + "." };
   }
   function stepVisits(dt) {
     const P = CBZ.player;
     if (!P || !P.pos) return;
     for (const k in VISITS) {
       const v = VISITS[k], r = v.rec, f = r.facility || {};
-      if (!IN_CUSTODY[r.status]) { delete VISITS[k]; continue; }
-      if (f.id === "redbluff") { if (hyp(P.pos.x, P.pos.z, f.x, f.z) < 25) delete VISITS[k]; continue; }      // (one goes in to him: frontier/jail_visit.js)
+      if (v.body?.dead) r.status = "died";
+      if (!IN_CUSTODY[r.status] || get(k) !== r) { delete VISITS[k]; continue; }
       const d = hyp(P.pos.x, P.pos.z, f.x, f.z);
-      if (!v.body && d < 25 && CBZ.cityPostNpc) {
-        const b = safe(function () { return CBZ.cityPostNpc(f.x + 1.6, f.z + 1.6, { job: r.job || "civilian", src: "custody:visit" }); });
-        if (b) {
-          b.name = r.name; b.nameKnown = true; b._sid = r.sid; if (r.gang != null) b.gangId = r.gang;
-          const Rs = R();
-          if (Rs && Rs.cuff) safe(function () { Rs.cuff(b, { by: "custody", seize: true, custody: true }); });
-          b._custody = { visit: r.id, state: "held" };
-          v.body = b; r.visits = (r.visits | 0) + 1;
-        }
-      } else if (v.body && d > 80) {
-        exitBody(v.body); v.body = null; delete VISITS[k];
+      if (f.id === "redbluff") { if (d < 25) delete VISITS[k]; continue; }
+      if (!v.body && d < 25) seat(v);
+      else if (v.body && d > 80) {
+        endVisit(k);
       }
     }
   }
@@ -1668,7 +1748,7 @@
     if (!wired) wired = wire();
     if (!econ()) {
       // the city is torn down with everyone in it: the cuffed are held, the rest never happened
-      for (let i = JOBS.length - 1; i >= 0; i--) { const j = JOBS[i]; if (j.rec && IN_CUSTODY[j.rec.status]) j.rec.status = "held"; j.done = true; }
+      for (let i = JOBS.length - 1; i >= 0; i--) { const j = JOBS[i]; j.done = true; if (j.rec && IN_CUSTODY[j.rec.status]) { j.rec.status = "held"; arrived(j.rec); } }
       JOBS.length = 0; LEAVERS.length = 0; CARS_LEAVING.length = 0;
       return;
     }
@@ -1757,7 +1837,7 @@
     jobs: function () { return JOBS.map(function (j) { return { id: j.id, name: j.t && j.t.name, phase: j.phase, cuffed: j.cuffed, departed: !!j.departed, car: !!j.car, unit: j.unit ? j.unit.state : null, by: j.by, verb: j.verb, held: !!j.held, holder: (lead(j) || {}).name || (j.held ? "player" : null), dispatched: !!j.dispatched, playerHands: !!j.playerHands }; }); },
     jail: jail, search: search, execute: execute, free: free,
     book: book, records: records, held: held, get: get, release: release, pardon: pardon, trial: trial, visit: visit,
-    facility: facilityFor, agencyKey: agencyKey,
+    inmate, endVisit, personOptions, identify, transfer, reserved, facility: facilityFor, agencyKey: agencyKey,
     audit: function () { return Object.assign({ jobs: JOBS.length, leavers: LEAVERS.length, held: held().length, records: store().records.length }, STATS); },
     _job: function (t) { return jobOf(t); },
   };

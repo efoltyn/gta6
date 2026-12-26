@@ -3061,14 +3061,16 @@
       }
       return [x, z];
     }
-    const NL = city.N != null ? city.N : ((city.xLines || [1]).length - 1);
+    // Frontier has six blocks east-west and four north-south.
+    const NX = city.NX ?? city.N ?? ((city.xLines || [1]).length - 1);
+    const NZ = city.NZ ?? city.N ?? ((city.zLines || [1]).length - 1);
     for (const it of city.intersections) {
       // a bend of the quay road, or the back lane's STOP junction (world.js):
       // no lights (the STOP signs are world/street_furniture.js's)
       if (it.noSignal) continue;
       const off = juncOff(it);
       // a leg exists unless this crossing sits on the outermost line on that side
-      const legs = { S: it.j > 0, N: it.j < NL, W: it.i > 0, E: it.i < NL };
+      const legs = { S: it.j > 0, N: it.j < NZ, W: it.i > 0, E: it.i < NX };
       const ns = [], ew = [];
       const vL = laneCentres(true, it.x), hL = laneCentres(false, it.z);
       const corners = new Map();
@@ -3116,7 +3118,8 @@
         const sb = along[0] - 0.25 - 0.9 - 0.35;
         if (sb - 0.9 > 0.4) {
           const by = P.y + D.armYAt(sb, L) - D.armRAt(sb, L) - 0.02 - 0.225;
-          signalBlades.push({
+          signalBlades.push(P.blade = {
+            armIndex: HWI.arm.length - 1,
             x: P.x + A.arm[0] * sb, y: by, z: P.z + A.arm[1] * sb, nx: fvx, nz: fvz, w: 1.8, h: 0.45,
             key: A.vert ? "h:" + Math.round(it.z) : "v:" + Math.round(it.x), vertical: !A.vert,
           });
@@ -3174,6 +3177,8 @@
       part("mast", "signal-mast", HW.mastPole(), M, { cast: true });
       part("ped", "signal-pedestal", HW.pedPole(), M, { cast: true });
       part("arm", "signal-arm", HW.mastArm(), M, { cast: true });
+      // The atlas may be built later. Bind it to the real arm cell now.
+      for (const b of signalBlades) Object.defineProperty(b, "arm", { value: HWSET.arm.set.meshOf(b.armIndex) });
       // heads are DoubleSide: the visors are open tubes you see the inside of
       part("headTop", "signal-head-arm", HW.vehicleHead("top"), MDS, { cast: true });
       part("headSide", "signal-head-pole", HW.vehicleHead("side"), MDS, {});
@@ -3445,6 +3450,10 @@
         const b = breakable(g, "signal", c.x, c.z, { cols: [c.col],
           cand: { kind: "signal", heads: c.heads, cands: c.cands, peds: c.peds } });
         b.onSmash = function (bb) {
+          if (c.blade) {
+            c.blade.broken = true;
+            if (c.blade.detach) c.blade.detach();
+          }
           for (const o of c.own) standIn(bb, o.part, o.i, (o.part === "mast" || o.part === "ped") ? "snap" : "main");
           for (const lum of c.lums) {
             standIn(bb, "lum", lum.i, "main");
@@ -3679,7 +3688,11 @@
     }
     function billboard(x, z, yaw, big) {
       const W = big ? 8.5 : 6.0, H = big ? 4.2 : 3.0, post = big ? 8.0 : 6.5;
-      const gy = billboardGroundY(x, z);
+      // A level frame needs a foundation under each column. The centre of
+      // the sign can be on a different grade from either of its feet.
+      const dx = Math.cos(yaw) * W * .3, dz = -Math.sin(yaw) * W * .3;
+      const leftY = billboardGroundY(x - dx, z - dz), rightY = billboardGroundY(x + dx, z + dz);
+      const gy = Math.max(leftY, rightY);
       const g = new THREE.Group(); g.position.set(x, gy, z); g.rotation.y = yaw;
       g.userData.dynamic = true;
       // the steel: footings, I-beam columns, bracing, head frame, face trim,
@@ -3698,6 +3711,14 @@
         }
         const frame = new THREE.Mesh(geo("billFrame" + (big ? "B" : "S"), () => new THREE.BoxGeometry(W + 0.4, H + 0.4, 0.3)), billFrameM);
         frame.position.set(0, post + H / 2, 0); g.add(frame);
+      }
+      if (Math.abs(leftY - rightY) > .005) {
+        const footing = new THREE.Mesh(geo("billPier", () => new THREE.BoxGeometry(1, 1, 1)), billPlinthM);
+        const rise = Math.abs(leftY - rightY);
+        footing.position.set((leftY < rightY ? -.3 : .3) * W, -(rise + .08) / 2, 0);
+        footing.scale.y = rise + .08;
+        footing.receiveShadow = true;
+        g.add(footing);
       }
       const pickF = pickAd(x, z, { allowWanted: big });
       const pickB = pickAd(x + 19, z - 11, { allowWanted: false });
@@ -4484,8 +4505,8 @@
       const b = lot.building; if (!b || b.park) continue;
       const realH = b.h || b.height || ((b.storeys || 0) * (b.FH || 3.2)) || 0;
       const h = (realH || (8 + (rng() * 14))) + 0.1;
-      const rcx = b.roofCx != null ? b.roofCx : lot.cx;
-      const rcz = b.roofCz != null ? b.roofCz : lot.cz;
+      const rcx = b.roofCx ?? b.ox ?? lot.cx;
+      const rcz = b.roofCz ?? b.oz ?? lot.cz;
       const halfW = (b.w ? b.w / 2 : lot.w / 2) - 1.5;
       const halfD = (b.d ? b.d / 2 : lot.d / 2) - 1.5;
       if (halfW < 1.5 || halfD < 1.5) continue;
@@ -4512,9 +4533,11 @@
       const extraRoofPick = !legacyRoofRoll && BILLBOARDS_ON && roofBoardCount < 16 && realH >= 14
         && (CBZ.hash01 ? CBZ.hash01(lot.cx, lot.cz, 0x9b47) < 0.36 : false);
       if (BILLBOARDS_ON && roofBoardCount < 18 && !roofForbidden && slabHW >= 3.8 && slabHD >= 3.8 && (legacyRoofRoll || extraRoofPick)) {
-        const inx = (b.door && b.door.nx) || 0, inz = (b.door && b.door.nz) || -1;
-        const onx = -inx, onz = -inz;
-        const roofY = realH + (b.parapetH || 0.75);
+        // A zero Z normal is an east/west door, not a missing direction.
+        // Sleepers stand on the slab itself, below the surrounding parapet.
+        const onx = -(b.door?.nx || 0), onz = -(b.door?.nz ?? (onx ? 0 : -1));
+        const roofY = b.roofSlab?.pieces?.[0]?.plat?.top ?? realH;
+
         // Keep the 7.0 m frame cleanly inside the roof slab edge
         const maxOff = Math.max(0.8, (Math.abs(onx) > 0.5 ? slabHW : slabHD) - 1.4);
         // (at the edge over the street: set back, its own roof hid the whole of it from the pavement)
@@ -4525,6 +4548,11 @@
           if ((CBZ.isBuildingDown && (CBZ.isBuildingDown(lot, b) || (rb && rb !== b && CBZ.isBuildingDown(lot, rb)))) ||
               (lot && lot.demolished) || (b && (b._tornDown || b.fallen)) || (rb && (rb._tornDown || rb.fallen)) ||
               (b && b.group && ((b.group.userData && b.group.userData._cbzDown) || (!b.group.visible && !b.group._cbzFarcullHid)))) return;
+          // A stairwell can be cut between placement and the deferred build.
+          // Reserve the whole footprint of both 2.6 m sleepers.
+          const hx = onx ? 1.3 : 2.08, hz = onx ? 2.08 : 1.3;
+          if (b.roofSlab?.holes?.some(h => h.minX < bx + hx && h.maxX > bx - hx &&
+              h.minZ < bz + hz && h.maxZ > bz - hz)) return;
           const bg = new THREE.Group();
           bg.position.set(bx, roofY, bz);
           bg.rotation.y = Math.atan2(onx, onz);

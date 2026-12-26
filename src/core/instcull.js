@@ -202,11 +202,19 @@
   // ONCE (every instance / every skinned vertex, on the CPU) and never again,
   // so a pool whose instances move or a body that changes pose would cull on
   // stale bounds, and the first sight of every body pays the skinning.
+  // A static builder may supply a whole cell on the pool. Prefer that
+  // explicit extent even in the dynamic/shader fallback. A bare
+  // object.boundingSphere can be stale after a moving pool is rewritten.
+  function ownerSphere(object) {
+    if (object._cbzCellSphere) return object._cbzCellSphere;
+    const g = object.geometry;
+    if (g.boundingSphere === null) g.computeBoundingSphere();
+    return g.boundingSphere;
+  }
   function geoSphere(f, object) {
     const g = object.geometry;
     if (!g) return true;
-    if (g.boundingSphere === null) g.computeBoundingSphere();
-    return f.intersectsSphere(_sph.copy(g.boundingSphere).applyMatrix4(object.matrixWorld));
+    return f.intersectsSphere(_sph.copy(ownerSphere(object)).applyMatrix4(object.matrixWorld));
   }
   /* A DRAW DISTANCE FOR DETAIL POOLS. A pool whose owner set
      userData.drawDist (metres) is not drawn once the main camera is farther
@@ -228,8 +236,7 @@
     if (f === 1) return _box.distanceToPoint(_cp) > dd;
     const g = object.geometry;
     if (!g) return false;
-    if (g.boundingSphere === null) g.computeBoundingSphere();
-    _sph.copy(g.boundingSphere).applyMatrix4(object.matrixWorld);
+    _sph.copy(ownerSphere(object)).applyMatrix4(object.matrixWorld);
     return _sph.distanceToPoint(_cp) > dd;
   }
   THREE.Frustum.prototype.intersectsObject = function (object) {

@@ -103,7 +103,7 @@
     for(const s of S){
       if(!s)continue;const side=s.nz<0?0:s.nz>0?1:s.nx<0?2:3,bd={name:"The house of "+F.realm.short(s.i),sign:WHITE,farWall:WHITE,farWallGraded:true,isHouse:true,roofKind:"gable",side,seat:s.i,owner:{type:"state",id:F.realm.id(s.i),name:null,buyable:false}},c=shape(s,bd,F.realm.size(s.i,"house"))&&{x:bd.x,z:bd.z};
       const lot=s.lot={cx:c.x,cz:c.z,i:620+s.i,j:0,w:HW*2,d:HD*2,wealth:.8,building:bd,kind:"estate",outskirtsId:"seat-"+s.i,private:true,seat:s.i};if(s.nx){lot.w=HD*2;lot.d=HW*2;}
-      lot.people=(k,r,tag,q)=>{if(tag==="desk")s.desk={x:q.x+k.B.ox,z:q.z+k.B.oz,y:k.fy,face:q.face,seat:q.seat||null,at:C.now||0};};A.lots.push(lot);s.A=A;s.plan=bd;
+      lot.people=(k,r,tag,q)=>{if(tag==="clerk")s.clerk={x:q.x+k.B.ox,z:q.z+k.B.oz,y:k.fy};if(tag==="desk")s.desk={x:q.x+k.B.ox,z:q.z+k.B.oz,y:k.fy,face:q.face,seat:q.seat||null,at:C.now||0};};A.lots.push(lot);s.A=A;s.plan=bd;
       const raise=()=>{
         const k=F.realm.size(s.i,"house")||1,q=shape(s,bd,k);
         const b=C.cityMakeBuilding&&C.cityMakeBuilding(A.root,bd.x,bd.z,bd.w,bd.d,q.st,WHITE,side,{facade:"house",stairs:q.st>1,fh:q.fh,dress:{style:q.style,body:WHITE,wall:WHITE}});if(!b)return;

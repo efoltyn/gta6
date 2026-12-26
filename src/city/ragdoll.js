@@ -1035,8 +1035,9 @@
     if (!s.thud && hard < -4) {
       s.thud = true;
       const cm = CBZ.camera && CBZ.camera.position;
-      // (in the city it is his own speed that is charged, not that of the hand he landed on)
-      met(s, Math.max(CBZ.game.mode === "city" ? came : -hard, Math.hypot(s.v[0], s.v[2]) * 0.6), 0, 1, 0, false);
+      // A wrist whipping into the floor can hit twice as fast as the
+      // torso. Use the body's incoming speed for the single landing injury.
+      met(s, Math.max(came, Math.hypot(s.v[0], s.v[2]) * 0.6), 0, 1, 0, false);
       if (cm) sound(s, cm, Math.min(1.3, 0.35 + came * 0.06));
       if (came > 7 && !s.wet) grit(s, came, cm);
     } else if (s.second && s.onT) {                          // down again after the rebound: a softer one

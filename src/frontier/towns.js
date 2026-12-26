@@ -513,19 +513,51 @@
     }
     return { d: bd, x: bx, z: bz };
   }
-  // the least distance from a street to a lot's rectangle
-  function rectGap(pts, r) { let g = Infinity; for (const p of pts) { const dx = Math.max(r.x0 - p[0], 0, p[0] - r.x1), dz = Math.max(r.z0 - p[1], 0, p[1] - r.z1); g = Math.min(g, Math.hypot(dx, dz)); } return g; }
+  // Only streets within the setback can reject a frontage. Bound the
+  // sampled centreline once, and stop at the first point inside the margin.
+  function streetClearance(s) {
+    const m=s.half+(s.highway?5:1.8), m2=m*m;
+    let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;
+    for (const [x,z] of s.line) {
+      x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z);
+    }
+    return r=>{
+      if (r.x1<=x0-m || r.x0>=x1+m || r.z1<=z0-m || r.z0>=z1+m) return true;
+      for(let i=0;i<s.line.length;i++){
+        const p=s.line[i],dx=Math.max(r.x0-p[0],0,p[0]-r.x1);
+        if(dx>=m)continue;
+        const dz=Math.max(r.z0-p[1],0,p[1]-r.z1);
+        if(dx*dx+dz*dz<m2)return false;
+      }
+      return true;
+    };
+  }
   const SIDE = (nx, nz) => nx > 0 ? "east" : nx < 0 ? "west" : nz > 0 ? "south" : "north";
 
   /* LOTS ALONG A STREET. Walk the line; each row's next building takes the first
      place from there on where its rectangle, square to the world and fronting
      the street, clears every street, the highway and everything already down. */
-  function layout(i) {
+  function* layout(i) {
+    const now = () => typeof performance !== "undefined" ? performance.now() : Date.now();
+    let budget = now() + 2, checked = 0;
     const T = TOWNS[i];
     if (!T) return undefined;
     const [, cx, cz] = F.places[i], streets = T.streets.map((s) => Object.assign({}, s, { line: smooth(s.pts.map((p) => [p[0] + cx, p[1] + cz])) }));
+    const streetTests = streets.map(streetClearance);
     let flatN = 0, keptEmpty = 0;
-    const taken = [], lots = [], dead = [], keep = (r) => taken.every((q) => r.x1 + 1.2 < q.x0 || r.x0 - 1.2 > q.x1 || r.z1 + 1.2 < q.z0 || r.z0 - 1.2 > q.z1);
+    const taken = [], lots = [], dead = [];
+    const roads = F.routes.map(([a,b,u,v]) => ({x0: Math.min(a,u)-15, x1: Math.max(a,u)+15, z0: Math.min(b,v)-15, z1: Math.max(b,v)+15}));
+    function keep(r) {
+      // Work back from the neighbour most recently placed on this street.
+      const x0=r.x0-1.2, x1=r.x1+1.2, z0=r.z0-1.2, z1=r.z1+1.2;
+      for (let k=taken.length-1;k>=0;k--) {
+        const q=taken[k];
+        if (!(x1<q.x0 || x0>q.x1 || z1<q.z0 || z0>q.z1)) return false;
+      }
+      for (const q of roads) if (!(r.x1<q.x0 || r.x0>q.x1 || r.z1<q.z0 || r.z0>q.z1)) return false;
+      for (const clear of streetTests) if (!clear(r)) return false;
+      return true;
+    }
     for (const k in MARKS) if (T[k]) { const h = MARKS[k]; taken.push({ x0: cx + T[k].x - h, x1: cx + T[k].x + h, z0: cz + T[k].z - h, z1: cz + T[k].z + h }); }
     for (const [a, b, c, d] of T.pads || []) taken.push({ x0: cx + a, x1: cx + b, z0: cz + c, z1: cz + d });      // (a runway, an apron: big level ground of the town's own)
     // the motel and the crew house by the road are this town's too
@@ -538,13 +570,33 @@
     // a mix is dealt like a pack of cards: everything in it once before anything twice, no two alike in a row
     const packs = new Map(); let hand = 0;
     const deal = (mix) => { let p = packs.get(mix); if (!p || !p.length) { p = mix.slice(); for (let k = p.length - 1; k > 0; k--) { const j = Math.floor((C.hash01 ? C.hash01(cx + k * 3.7, cz + hand * 1.9, 0x72) : 0.5) * (k + 1)); [p[k], p[j]] = [p[j], p[k]]; } packs.set(mix, p); } hand++; return p.pop(); };
-    for (const s of streets) for (const sg of [1, -1]) {
+    // A second pass fills only unused frontage. Existing lots, street order,
+    // story landmarks and their IDs are fixed before we deal a single new home.
+    const extraRows = [];
+    const quota = [22,0,0,0,9,8,0,0,0,0,0,0,8,0,18,0,32][i] || 0;
+    let added = 0;
+    if (quota) {
+      const shore = T.biome === "beach" || T.biome === "port" || i === 16;
+      const row = shore ? [0xd6c7a7,0xbeb7a7,0xb77558,0xa4b2a8] : [0x97634f,0xb09074,0xc5bead,0x786355];
+      const mix = row.map((color, j) => {
+        const storeys = (i === 16 || i === 0 ? 3 : 2) + j % 3;
+        return [FLATS(["Mews","Court","Terrace","Place"][j],color,storeys,60 + storeys*20,shore ? "stone" : j%2 ? "brick" : "stone"), 13 + j%2, 14 + j%3];
+      });
+      for (const s of streets) {
+        if (s.highway || s.grand || s.half < 4 || s.yard === "lawn" ||
+            /cape|airport|barrack|dock|wharf|quay|beach|pier|marina|gate|mill|linden|willow|hill|runway/i.test(s.name)) continue;
+        extraRows.push(Object.assign({},s,{ infill:true,fill:[mix],left:[7],right:[7] }));
+      }
+    }
+    for (const s of streets.concat(extraRows)) for (const sg of [1, -1]) {
+      if (s.infill && added >= quota) break;
       const row = sg > 0 ? s.left : s.right; if (!row) continue;
       let at = 0; const L = s.line, cum = [0]; for (let k = 1; k < L.length; k++) cum.push(cum[k - 1] + Math.hypot(L[k][0] - L[k - 1][0], L[k][1] - L[k - 1][1]));
       const on = (d) => { let k = 1; while (k < L.length - 1 && cum[k] < d) k++; const t = (d - cum[k - 1]) / (cum[k] - cum[k - 1] || 1), ux = L[k][0] - L[k - 1][0], uz = L[k][1] - L[k - 1][1], n = Math.hypot(ux, uz) || 1; return { x: L[k - 1][0] + ux * t, z: L[k - 1][1] + uz * t, ux: ux / n, uz: uz / n }; };
       // (a street with `fill` goes on to its end with whatever that mix turns up)
       const more = s.fill ? s.fill[sg > 0 ? 0 : 1] || s.fill[0] : null, items = row.slice(); let extra = 0;
       for (let q = 0; q < items.length || (more && extra < 40 && at < cum[cum.length - 1] - 12); q++) {
+        if (s.infill && (added >= quota || extra >= 6)) break;
         const filler = q >= items.length, it = filler ? deal(more) : items[q]; if (filler) extra++;
         if (typeof it === "number") { at += it; continue; }
         let [what, front, depth, hulk] = it; let put = null;
@@ -557,12 +609,20 @@
               { storeys: tall ? 3 + Math.floor(h(1) * 3) : 3 + (h(1) < 0.45 ? 1 : 0), rent: tall ? 70 : 45 }); }
         }
         for (let d = at + front / 2; d < cum[cum.length - 1] + 6 && !put; d += 1.5) {
+          if ((++checked & 31) === 0 && now() >= budget) { yield; budget = now() + 2; }
           const p = on(Math.min(d, cum[cum.length - 1])), lx = p.uz * sg, lz = -p.ux * sg;                        // out from the street, on this side
           const nx = Math.abs(lx) >= Math.abs(lz) ? -Math.sign(lx) : 0, nz = nx ? 0 : -Math.sign(lz);              // the way the front faces
           const w = nx ? depth : front, dp = nx ? front : depth, set = s.highway ? (T.road && T.road.set) || 7 : 2.6;
           for (let push = 0; push < 9 && !put; push += 0.75) {
             const o = s.half + set + depth / 2 + push, x = p.x - nx * o, z = p.z - nz * o, r = { x0: x - w / 2, x1: x + w / 2, z0: z - dp / 2, z1: z + dp / 2 };
-            if (streets.every((q) => rectGap(q.line, r) >= q.half + (q.highway ? 5 : 1.8)) && F.routes.every(([a, b, u, v]) => r.x1 < Math.min(a, u) - 15 || r.x0 > Math.max(a, u) + 15 || r.z1 < Math.min(b, v) - 15 || r.z0 > Math.max(b, v) + 15) && (!T.bay || [[r.x0, r.z0], [r.x1, r.z0], [r.x0, r.z1], [r.x1, r.z1]].every((q) => F.coast(q[0], q[1]) > 5)) && (i || Object.values(F.government).every((q) => r.x1 < q[0] - 175 || r.x0 > q[0] + 175 || r.z1 < q[1] - 190 || r.z0 > q[1] + 190)) && keep(r)) put = { x, z, w, dp, nx, nz, r, d };
+            if (s.infill) {
+              if (push > 1.5) break;
+              if (d + front/2 > cum[cum.length-1] - 5 ||
+                  (!i && r.x1 > -167 && r.x0 < 167 && r.z0 < -585 && r.z1 > -815) ||
+                  (T.park||[]).some(([u,v])=>Math.abs(x-cx-u)<w/2+3 && Math.abs(z-cz-v)<dp/2+3) ||
+                  F.plots.some(m=>Math.abs(x-m.x)<w/2+26 && Math.abs(z-m.z)<dp/2+26)) continue;
+            }
+            if (keep(r) && (!T.bay || [[r.x0, r.z0], [r.x1, r.z0], [r.x0, r.z1], [r.x1, r.z1]].every((q) => F.coast(q[0], q[1]) > 5)) && (i || Object.values(F.government).every((q) => r.x1 < q[0] - 175 || r.x0 > q[0] + 175 || r.z1 < q[1] - 190 || r.z0 > q[1] + 190))) put = { x, z, w, dp, nx, nz, r, d };
           }
         }
         if (!put) { if (filler) { if (extra > 3) break; continue; } misses.push(what === DEAD ? "dead shop" : what.name); continue; }
@@ -570,6 +630,12 @@
         const door = { x: put.x + put.nx * put.w / 2, z: put.z + put.nz * put.dp / 2, nx: put.nx, nz: put.nz }, n = near(s.line, door.x, door.z);
         const lot = { cx: put.x, cz: put.z, w: put.w, d: put.dp, zone: what.lotKind === "home" ? "residential" : "commercial", ring: 0, door, doorSide: SIDE(put.nx, put.nz), street: s.name, yard: s.yard, wealth: s.wealth, grand: !!s.grand,
           laneTarget: { x: n.x + (door.x - n.x) * Math.min(1, s.half / Math.max(0.1, n.d)), z: n.z + (door.z - n.z) * Math.min(1, s.half / Math.max(0.1, n.d)) }, laneGap: Math.max(0.5, n.d - s.half) };
+        if (s.infill) {
+          const title = s.name.replace(/ (Street|Avenue|Road|Drive|Row)$/,"") + " " + what.name;
+          what = Object.assign({},what,{ name:title, opts: Object.assign({},what.opts) });
+          lot.infill = true;
+          added++;
+        }
         if (what === DEAD) { lot.hulk = hulk; dead.push(lot); } else { lot.pick = Object.assign({}, what, { opts: what.opts }); lots.push(lot); }
       }
     }
@@ -591,7 +657,28 @@
   }
 
   const made = {};
-  F.layoutOf = (i) => (i in made ? made[i] : (made[i] = TOWNS[i] ? layout(i) : undefined));
+  // A first height query needs every town's road clearance. The loading
+  // iterator can pause mid-street. A synchronous query for the same town
+  // finishes that exact iterator, never exposing a partially planned street.
+  const planning = new Map();
+  function advance(i) {
+    let task = planning.get(i);
+    if (!task) planning.set(i, task = layout(i));
+    const step = task.next();
+    if (step.done) { made[i] = step.value; planning.delete(i); }
+    return step.done;
+  }
+  F.layoutOf = i => {
+    if (!(i in made)) while (!advance(i)) {}
+    return made[i];
+  };
+  F.layoutSteps = function* () {
+    for (let i=0; i<F.places.length; i++) {
+      if (!TOWNS[i] || i in made) continue;
+      while (!(i in made) && !advance(i)) yield;
+      yield;
+    }
+  };
   F.hasLayout = (i) => !!TOWNS[i];
   // how far from its place a town's streets reach, and the level ground past them (the land asks no further)
   const span = {};
@@ -646,11 +733,14 @@
      and how much of it, thinning out to the country (world.js paint). */
   // (a town whose cliffs are not grey: the land's skin multiplies its rock by this)
   F.cliff = null; for (const i in TOWNS) if (TOWNS[i].cliff) { const [, x, z] = F.places[i]; F.cliff = { x, z, reach: TOWNS[i].cliff.reach, tint: TOWNS[i].cliff.tint }; }
-  const EARTHY = Object.keys(TOWNS).filter((i) => TOWNS[i].earth);
+  // Follow the streets into the surrounding scrub, including the two
+  // capitals whose grids used to sit directly on the same green as pasture.
+  for (const i of [0,16]) if (TOWNS[i]) TOWNS[i].earth = {hex:i?0xa39c88:0x857f70,reach:i?92:78,k:.76};
+  const EARTHY = Object.keys(TOWNS).filter((i) => TOWNS[i].earth).map(i=>({i,cx:F.places[i][1],cz:F.places[i][2],E:TOWNS[i].earth,R:F.townSpan(i)+TOWNS[i].earth.reach}));
   F.earthAt = (x, z) => {
-    for (const i of EARTHY) {
-      const [, cx, cz] = F.places[i], E = TOWNS[i].earth; if (Math.abs(x - cx) > 420 || Math.abs(z - cz) > 420) continue;
-      const t = 1 - Math.max(0, F.townReach(i, x, z) + TOWNS[i].level) / E.reach; if (t > 0) return { hex: E.hex, k: E.k * Math.min(1, t * 1.6, (420 - Math.max(Math.abs(x - cx), Math.abs(z - cz))) / 110) };      // (it ended there in a straight line one saw from a plane)
+    for (const {i,cx,cz,E,R} of EARTHY) {
+      if (Math.abs(x - cx) > R || Math.abs(z - cz) > R) continue;
+      const t = 1 - Math.max(0, F.townReach(i, x, z) + TOWNS[i].level) / E.reach; if (t > 0) return { hex: E.hex, k: E.k * Math.min(1, t * 1.6, (R - Math.max(Math.abs(x - cx), Math.abs(z - cz))) / E.reach) };      // (it ended there in a straight line one saw from a plane)
     }
     return null;
   };

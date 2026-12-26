@@ -81,7 +81,7 @@
      has had enough (calm, 0..100) it rises, and he is out. */
   const GOV={old:{share:.45,mood:.5,n:"the old mayor"},soldier:{share:.6,mood:-1.2,n:"a soldier"},trader:{share:.8,mood:-2.6,n:"a trader"},doctor:{share:.35,mood:1.4,n:"the doctor"}};
   const R=F.realm={STEPS,LAND,GOV,book,row,onSize:[],calm:i=>{const q=row(i);return q.calm==null?55:q.calm;},stir(i,n){const q=row(i);q.calm=clamp(0,100,(q.calm==null?55:q.calm)+n);return q.calm;},governor:i=>GOV[row(i).gk]?row(i).gk:"soldier",id,index,short,N,
-    name:i=>LAND[i]?F.state&&F.state.name(i)||LAND[i].n(short(i)):"",      // (state.js: another government, another name)
+    name:i=>LAND[i]?C.countrySetup?.name(id(i))||F.state&&F.state.name(i)||LAND[i].n(short(i)):"",      // (state.js: another government, another name)
     // whose ground: the nearest town's, as far as its base lies out (Juniper's reaches to the White House and the Capitol)
     at(x,z){let b=-1,bd=1e9;for(let i=0;i<N;i++){const p=F.places[i],d=hyp(p[1]-x,p[2]-z)-(i?0:280);if(d<bd){bd=d;b=i;}}if(hyp(x+3160,z+2350)<420)return 0;return bd<640?b:-1;},
     // what polity.js begins a record with

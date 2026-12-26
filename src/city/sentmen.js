@@ -108,7 +108,8 @@
     const s = T.site ? site(T.site) : null;
     if (s) return s;
     const st = CBZ.cityPoliceStation ? safe(function () { return CBZ.cityPoliceStation(); }) : null;
-    return st ? { x: st.x, y: 0, z: st.z } : null;
+    const base = st || CBZ.frontier?.jailAt?.();
+    return base ? { x: base.x, y: 0, z: base.z } : null;
   }
 
   // ================================================================
@@ -148,7 +149,15 @@
 
   // THE ORDER ITSELF, said to a man who can say no
   function ask(role, id, verb) {
-    const m = Meet(), P = m && m.who ? safe(function () { return m.who(id); }) : null;
+    const m = Meet();
+    let P = m && m.who ? safe(function () { return m.who(id); }) : null;
+    // The short meeting list omits older contacts. Look them up by the
+    // phone's stable id so an order never attaches to a replacement.
+    if (typeof id==="string" && id.startsWith("met:") && verb==="detain") {
+      const c=(CBZ.cityDialogue?.contacts?.()||[]).find(c=>"met:"+c.id===id);
+      if(c)P={id,kind:"met",name:c.name,sid:c.sid,gender:c.gender,title:"Contact",notable:.1,
+        body:(CBZ.cityPeds||[]).find(b=>!b.dead&&!b._gone&&!b._custodyExit&&(c.sid?b._sid===c.sid:b.name===c.name))};
+    }
     verb = verb === "kill" ? "kill" : "detain";
     if (!P || !HEADS[role] || !seat()) return { ok: false, line: "Who?" };
     if (inCell(P)) return { ok: false, line: "We have " + him(P) + " already." };
@@ -245,7 +254,12 @@
   }
   function seatPrisoner(o) {
     const kit = K(); let b = o.held.body;
-    if (!b || b.dead || b._gone) b = o.held.body = bodyAt(o.P, { x: o.car.pos.x + 2, y: 0, z: o.car.pos.z + 2 });
+    if (!b || b.dead || b._gone) {
+      const at = { x: o.car.pos.x + 2, y: 0, z: o.car.pos.z + 2 }, CU = CBZ.custody;
+      b = o.P.look && CU?.personOptions && CBZ.cityPostNpc?.(at.x, at.z, CU.personOptions(o.P, false));
+      if (b) CU.identify(b, o.P);
+      o.held.body = b = b || bodyAt(o.P, at);
+    }
     if (!b) return;
     b.armed = false; b.weapon = null;
     if (safe(function () { return kit.seatIn(b, o.car, "rearL"); }, false)) b.restraint = { state: "in_vehicle", by: o.inst, t: 0, vehicle: o.car };
@@ -461,7 +475,12 @@
       o.result = "held"; o.held = { body: null };
       if (o.act && CBZ.known) CBZ.known.deed({ verb: "arrest", how: "detained", ped: b, P: P, desc: desc(P), rec: o.rec, by: o.inst, inst: o.inst, act: true, unseenTown: true });
       else if (o.act && Pol()) safe(function () { Pol().act("arrest", { target: b || desc(P), by: o.inst, keepBody: true }); });
-      if (b) { b._custodyExit = true; unpost(b); b._gone = true; }      // he is in their car now, and the car is on the road
+      if (b) {
+        const passenger = CBZ.custody?.transfer?.(b);
+        if (passenger) o.P = Object.assign({}, P, passenger, { sid: P.sid || passenger.sid, body: null });
+        else { b._custodyExit = true; unpost(b); b._gone = true; }
+        o.body = null;
+      }
       tell(o, "held", "We have " + him(P) + ". " + he(P) + "'s in the car.");
     }
     turn(o);
@@ -490,7 +509,7 @@
   function home(o) {
     if (o.held) {
       const P = o.P, CU = CBZ.custody;
-      if (CU && CU.book) safe(function () { CU.book({ sid: P.sid || null, name: P.name, title: P.title || "", role: P.role || null, member: P.kind === "sen" ? P.sid : null, gang: P.kind === "gang" ? P.org : null, kind: P.role ? "minister" : P.kind === "sen" ? "member" : P.kind === "gang" ? "gang" : "citizen", gender: P.gender }, { verb: "arrest", by: o.inst, status: "held" }); });
+      if (CU && CU.book) safe(function () { CU.book({ look: P.look, job: P.job, res: P.res, charges: P.charges, sid: P.sid || null, name: P.name, title: P.title || "", role: P.role || null, member: P.kind === "sen" ? P.sid : null, gang: P.kind === "gang" ? P.org : null, kind: P.role ? "minister" : P.kind === "sen" ? "member" : P.kind === "gang" ? "gang" : "citizen", gender: P.gender }, { verb: "arrest", by: o.inst, status: "held" }); });
       tell(o, "cell", surname(P) + " is in a cell" + (o.fac && o.fac.name ? " at " + o.fac.name : "") + ".");
     }
     over(o, o.result || "back");

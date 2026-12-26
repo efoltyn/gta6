@@ -89,7 +89,16 @@
   H.enter=function*(o){
     const J=site(),P=C.player;if(!J||H.on||S.busy)return;S.busy=true;S.down=0;
     try{
-      yield* C.prisonSteps(true);
+      // A return within the ten-second teardown grace period can otherwise
+      // reuse the previous, already merged, intact wall after a new strike.
+      if(C.prisonBuilt?.()&&H.wallVersion!==J.down)C.prisonDown?.();
+      H.wallVersion=J.down;
+      H.vehicleGateOpen=J.S.some(s=>s.gate&&!s.up);
+      // The lazy builder restores the keys that existed at its original
+      // parse point, before jailHost. Use the shared prison root for this flag.
+      root().userData.vehicleGateOpen=H.vehicleGateOpen;
+      try { yield* C.prisonSteps(true); }
+      finally { delete root().userData.vehicleGateOpen; }
       openWall(J);
       // (merged in turns too, before anything asks for all of it at once; nothing runs meanwhile, C.loopHold)
       if(C.ensurePrisonBatched&&root()){root().visible=true;yield* C.stepped(C.ensurePrisonBatched,null,[]);root().visible=false;}

@@ -102,7 +102,11 @@
     // ---- the road along the edge and down
     const line=F.vaneRoad();if(line.length){F.ribbon?.(A.root,[{pts:line.map(p=>[p.x,p.z]),half:3.6,land:1,fade0:2,fade1:1}],"avenue",1);
       const k=new O.Frame(A.root,0,0,0,0);let at=0;for(let i=1;i<line.length;i++){const a=line[i-1],b=line[i],d=Math.hypot(b.x-a.x,b.z-a.z)||1;at+=d;if(at<9)continue;at=0;const nx=(b.z-a.z)/d,nz=-(b.x-a.x)/d;for(const s of [-1,1]){const x=b.x+nx*s*5.2,z=b.z+nz*s*5.2,drop=F.height(b.x+nx*s*17,b.z+nz*s*17)-F.height(b.x,b.z);if(drop<-3.5){const y=F.height(x,z);k.box("white",x,y+.42,z,.28,.95,.28);k.box("red",x,y+.72,z,.3,.16,.3);k.solid(x-.16,x+.16,z-.16,z+.16,y,y+.9);}}}F.finishPaint(k,M,{});
-      const e={x:X+P.way.x1+1,z:Z-7.4};F.board?.(A,"VANE ROCK",2.2,.42,e.x,1.5,e.z,Math.PI/2,"#d6d8d2","#2b2f31");F.board?.(A,"UNDER WATER  18.30 - 5.30",3.4,.34,e.x,1.02,e.z,Math.PI/2,"#f0ece2","#7c2f28");const s=line[2],f=new O.Frame(A.root,0,0,0,0);for(const o of [-1.55,1.55]){f.box("wood",e.x-.07,.9,e.z+o,.1,1.8,.1);f.box("wood",s.x+6+o*.9,F.height(s.x+6,s.z)+.9,s.z+.08,.1,1.8,.1);}F.finishPaint(f,M,{});F.board?.(A,"VANE ROCK",3,.42,s.x+6,F.height(s.x+6,s.z)+1.5,s.z,Math.PI,"#d6d8d2","#2b2f31");}
+      const e={x:X+P.way.x1+1,z:Z-7.4};F.board?.(A,"VANE ROCK",2.2,.42,e.x,1.5,e.z,Math.PI/2,"#d6d8d2","#2b2f31");F.board?.(A,"UNDER WATER  18.30 - 5.30",3.4,.34,e.x,1.02,e.z,Math.PI/2,"#f0ece2","#7c2f28");const s=line[2],f=new O.Frame(A.root,0,0,0,0);for(const o of [-1,1]){
+        const x=s.x+6+o*1.35,top=F.height(s.x+6,s.z)+1.8,base=F.height(x,s.z+.08)-.14;
+        f.box("wood",e.x-.07,.82,e.z+o*.92,.1,1.96,.1);
+        f.box("wood",x,(base+top)/2,s.z+.08,.1,top-base,.1);
+      }F.finishPaint(f,M,{});F.board?.(A,"VANE ROCK",3,.42,s.x+6,F.height(s.x+6,s.z)+1.5,s.z,Math.PI,"#d6d8d2","#2b2f31");}
     // ---- what the wind leaves standing
     const low=[],firs=[];for(let i=0;i<130;i++){const a=H(i,1,71)*6.2832,r=Math.sqrt(H(i,2,72)),x=X+Math.cos(a)*r*P.size[0]*.9,z=Z+Math.sin(a)*r*P.size[1]*.9,u=x-X,v=z-Z;if(F.vaneShore(x,z)<5||Math.abs(u-10)<16&&Math.abs(v+6)<17||u>-6&&u<39&&v>10&&v<48||u>30&&Math.abs(v)<12||Math.hypot(u+50,v-4)<9||u>20&&u<40&&v<-14)continue;low.push({x,z,y:F.height(x,z),h:.7+.8*H(i,3,73),tint:.9});}
     for(const [x,z] of [[-20,30],[-26,34],[-14,37],[2,-30],[-6,-34],[8,-37]])firs.push({x:X+x,z:Z+z,y:F.height(X+x,Z+z),h:5+2.5*H(x,z,74),tint:.8});F.grow?.(A.root,"sage",low.filter((_,i)=>i%3));F.grow?.(A.root,"bloom",low.filter((_,i)=>i%3===0).map(p=>Object.assign(p,{h:.5})));F.grow?.(A.root,"fir",firs);

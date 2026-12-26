@@ -362,20 +362,16 @@
     if (typeof document === "undefined" || !document.body) return null;
     const style = document.createElement("style");
     style.textContent =
-      // TINY, IN THE CORNER (owner's words) — one thin right-aligned strip per
-      // death with a coloured right edge: the disaster-game/turf feed grammar,
-      // not a chunky chat card. Red edge = a death, gold = you're involved.
+      // Keep the stack quiet. Let the names and method carry the line.
       "#cityKillFeed{position:fixed;right:14px;top:150px;z-index:70;pointer-events:none;display:flex;" +
       "flex-direction:column;align-items:flex-end;gap:3px;font:700 11px/1.3 Inter,system-ui,Arial,sans-serif}" +
-      "#cityKillFeed .kf{background:rgba(8,11,17,.62);border-right:3px solid rgba(255,90,80,.85);border-radius:4px;" +
-      "padding:2px 8px;color:#dfe6f0;text-align:right;letter-spacing:.01em;text-shadow:0 1px 2px rgba(0,0,0,.55);" +
+      "#cityKillFeed .kf{background:rgba(10,13,16,.71);border-radius:4px;" +
+      "padding:3px 8px;color:#edf0f2;text-align:right;letter-spacing:.01em;text-shadow:0 1px 2px rgba(0,0,0,.55);" +
       "animation:kfLife " + SHOW_MS + "ms linear both}" +
       "#cityKillFeed .kf.roll{max-width:min(420px,76vw)}" +
-      "#cityKillFeed .kf.you{border-right-color:#e7bd55;background:rgba(40,30,8,.7)}" +
-      "#cityKillFeed .kf.dead{border-right-color:#ff3b3b}" +
       "#cityKillFeed .kf-by{color:#fff;font-weight:800}#cityKillFeed .kf-v{color:#9fb0bf;margin:0 4px}" +
-      "#cityKillFeed .kf-t{color:#ff9a83}#cityKillFeed .kf.you .kf-t{color:#e7bd55}" +
-      "#cityKillFeed .kf-m{color:#8fa0af;margin-left:5px;font-size:9px;text-transform:uppercase;letter-spacing:.05em}" +
+      "#cityKillFeed .kf-t{color:#edf0f2;font-weight:700}" +
+      "#cityKillFeed .kf-m{color:#c1cad1;margin-left:5px;font-size:.95em;font-weight:500}" +
       // one lifetime animation per row: pop in fast, hold, fade over the last
       // fifth of SHOW_MS. The renderer stamps each row's REAL age as a negative
       // animation-delay, so a row rebuilt mid-life (the list repaints whenever

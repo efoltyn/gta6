@@ -2192,7 +2192,7 @@
         const cause = opts.cause ||
           (opts.ordnance === "nuke" ? "nuclear blast" : "explosion");
         tS = performance.now();
-        applyBlastDamage(x, z, gR, power, byPlayer, null, null, cause, elevated ? cy - 1.1 : gy);
+        applyBlastDamage(x, z, gR, power, byPlayer, null, null, cause, elevated ? cy - 1.1 : gy, opts);
         stg("fx.damage", tS);
       }
     }
@@ -2315,7 +2315,7 @@
     };
     for (const p of CBZ.cityPeds || []) wince(p); for (const c of CBZ.cityCops || []) wince(c);
   };
-  function applyBlastDamage(x, z, R, power, byPlayer, force, fling, cause, y) {
+  function applyBlastDamage(x, z, R, power, byPlayer, force, fling, cause, y, opts) {
     force = force == null ? 9 : force; fling = fling == null ? 6 : fling;
     cause = cause || "explosion";
     if (CBZ.childrenAway) CBZ.childrenAway(x, z, R * 2.5);
@@ -2413,7 +2413,11 @@
         // (a nuke's reach is its own field, never the conventional cap)
         const dmg = CBZ.blastPlayerDamage && cause !== "nuclear blast" ? CBZ.blastPlayerDamage(d, R, power)
           : (d < R ? Math.round(85 * power * (1 - d / (R + 0.01))) : 0);
-        if (dmg > 0 && CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(dmg, x, z, cause === "nuclear blast" ? "killed by a nuclear blast" : "caught in an explosion", false, null, false);
+        if (dmg > 0 && CBZ.cityHurtPlayer) {
+          const replay = opts?.replay;
+          CBZ.cityHurtPlayer(dmg, x, z, cause === "nuclear blast" ? "killed by a nuclear blast" : "caught in an explosion", false,
+            replay ? opts.by : null, false, replay ? {kind:"blast",replay,point:{x,y:opts.y ?? y,z}} : undefined);
+        }
       }
       if (cause !== "nuclear blast") blastLiving(x, z, y, R, LR, power, byPlayer, cause);
     }
@@ -2563,7 +2567,7 @@
     const cause = opts.cause ||
       (opts.ordnance === "nuke" ? "nuclear blast" : "explosion");
     tS = performance.now();
-    applyBlastDamage(x, z, R, power, byPlayer, 14, 10, cause);
+    applyBlastDamage(x, z, R, power, byPlayer, 14, 10, cause, undefined, opts);
     tS = stg("fx.damage", tS);
     // (airstrike/ordnance ride along so the news can tell a bomb from a gas tank)
     // (what is written down of it, the paper and the streets' nerves: the next frame's)

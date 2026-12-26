@@ -242,6 +242,22 @@
       }
       return{W,pts,rare};
     }
+    // The back gardens and courts in the city have a canopy of their
+    // own. Reuse the town pool with a fixed cap, including its flight LOD.
+    if(L.def.biome==="city"&&!LOW[W.kind]){
+      const cap=phone?48:84;
+      for(const l of L.lots) {
+        if(pts.length>=cap)break;
+        if(l.pick.lotKind!=="home"||l.grand||l.yard||H(l.cx,l.cz,0x340)<.22)continue;
+        const nx=l.door.nx,nz=l.door.nz,depth=(nx?l.w:l.d)*.5+5;
+        const x=l.cx-nx*depth,z=l.cz-nz*depth;
+        if(F.roadGap(x,z)<18||F.coast(x,z)<9||F.townReach(i,x,z)+L.def.level<12||
+          F.reservedAt?.(x,z,4)||sightOfSign(x,z)||keep.some(k=>Math.abs(k.cx-x)<k.w/2+3.6&&Math.abs(k.cz-z)<k.d/2+3.6)||
+          (F.motels||[]).concat(F.crewLots||[],F.plots).some(m=>Math.abs(m.x-x)<26&&Math.abs(m.z-z)<26)||
+          pts.some(p=>(p.x-x)**2+(p.z-z)**2<42))continue;
+        pts.push({x,z,y:F.height(x,z),h:6+5*H(x,z,0x342),tint:.82+.28*H(x,z,0x343)});
+      }
+    }
     // an avenue of them, both sides of a street
     if(W.avenue){
       for(const [street,gap] of Array.isArray(W.avenue[0])?W.avenue:[W.avenue]){const s=L.lanes.find(l=>l.name===street);

@@ -356,7 +356,7 @@
     })();
     if (CBZ.softEdge) CBZ.softEdge(mat);              // (a pane dissolves into its house's far copy: core/sight.js)
     const im = new THREE.InstancedMesh(geo, mat, recs.length);
-    im.boundingSphere = sectorSphere(recs);
+    im._cbzCellSphere = im.boundingSphere = sectorSphere(recs);
     im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.instanceMatrix._cbzCalm = true;      // (written when one breaks: between that it may lie packed, core/heldpack.js)
     im.castShadow = false; im.receiveShadow = false; im.renderOrder = 1;
     // Three r128 defaults InstancedMesh.frustumCulled to false. We built the
@@ -486,7 +486,7 @@
     bySect.forEach(function (recs) {
       const geo = three ? CBZ.shape.box().clone() : unitBox().clone(); if (three) geo._cbzHalf = 18;
       const im = new THREE.InstancedMesh(geo, m, recs.length);
-      im.boundingSphere = sectorSphere(recs);
+      im._cbzCellSphere = im.boundingSphere = sectorSphere(recs);
       for (let i = 0; i < recs.length; i++) {
         const r = recs[i]; r.pool = im; r.inst = i;
         im.setMatrixAt(i, paneMatrix(r));
@@ -541,7 +541,7 @@
     geo.clearGroups();
     if (CBZ.softEdge) CBZ.softEdge(matM);
     const im = new THREE.InstancedMesh(geo, matM, recs.length);
-    im.boundingSphere = sectorSphere(recs);
+    im._cbzCellSphere = im.boundingSphere = sectorSphere(recs);
     im.castShadow = false; im.receiveShadow = true; im.renderOrder = 0;
     im.frustumCulled = true;
     im.userData.masonryPool = true;    // non-empty userData → core/batch.js skips it
@@ -2307,7 +2307,7 @@
       while (cap < needExtra) cap <<= 1;
       const geo = unitBox().clone();
       const im = new THREE.InstancedMesh(geo, mat, cap);
-      im.boundingSphere = new THREE.Sphere();
+      im._cbzCellSphere = im.boundingSphere = new THREE.Sphere();
       im.count = 0;
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       im.castShadow = false; im.receiveShadow = false; im.renderOrder = 1;
@@ -2321,7 +2321,7 @@
       while (newCap < P.recs.length + needExtra) newCap <<= 1;
       const oldIm = P.im;
       const newIm = new THREE.InstancedMesh(oldIm.geometry, mat, newCap);
-      newIm.boundingSphere = oldIm.boundingSphere.clone();
+      newIm._cbzCellSphere = newIm.boundingSphere = oldIm.boundingSphere.clone();
       newIm.instanceMatrix.array.set(oldIm.instanceMatrix.array.subarray(0, P.recs.length * 16));
       newIm.count = P.recs.length;
       newIm.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -5052,7 +5052,9 @@
         leaf = new THREE.Mesh(new THREE.BoxGeometry(along ? slabT : lw, dh, along ? lw : slabT), opts.weathered ? derelictLeafMat() : doorLeafMat());
         leaf.position.set(lcx, 0, lcz); leaf.castShadow = false; pivot.add(leaf);
         const vw = lw * 0.5, vh = dh * 0.26;
-        const vision = new THREE.Mesh(new THREE.BoxGeometry(along ? slabT + 0.02 : vw, vh, along ? vw : slabT + 0.02), doorVisionMat());
+        // Keep the inset glass 2 cm off each side of the opaque leaf. At 1 cm
+        // it flickers against the door from across a square on a phone.
+        const vision = new THREE.Mesh(new THREE.BoxGeometry(along ? slabT + 0.04 : vw, vh, along ? vw : slabT + 0.04), doorVisionMat());
         vision.position.set(lcx, dh * 0.2, lcz); vision.renderOrder = 1; pivot.add(vision);
         const pt = 0.025, zo = slabT / 2 + pt / 2;
         const parts = [];
@@ -5296,6 +5298,7 @@
   let _doorLodT = 0;
   let _doorSkipF = 0, _doorsHiddenAir = false;
   const _doorsNow = [];
+  CBZ.cityDoorsNear = () => _doorsNow;
   CBZ.onUpdate(34.3, function (dt) {
     if (CBZ.game.mode !== "city" || !cityDoors.length) return;
     const P = CBZ.player && CBZ.player.pos;
@@ -5342,12 +5345,10 @@
       const farDoor = d2 > 10 * 10 && !dr.open && !playerNear;
       const near = (farDoor && ((_doorSkipF + i) & 3) !== 0) ? !!dr._lastOcc : (dr._lastOcc = doorOccupied(dr, true));
       // you walk at a door you have no key to: it is tried, and it is locked
-      if (playerNear && dr.home && !dr.open && dr.t <= 0 && dr.pivot && dr._playerLock && CBZ.bodyDoors && CBZ.bodyDoors.rattle && Math.hypot(CBZ.player.moveX || 0, CBZ.player.moveZ || 0) > 0.4 && dr._playerLock(dr)) CBZ.bodyDoors.rattle(dr, CBZ.player, null, dr.wx, dr.wz);
-      /* A HOUSE'S DOOR STAYS WHERE YOU LEAVE IT (the Natural Disaster island's
-         rule: nothing closes a door but a person). Walk into it and it is
-         shoved open and stays open; E at it shuts it (city/house_plan.js's
-         verb sets stay / noAuto), and it then keeps shut until you step away
-         and come at it again. Somebody else going through shuts it behind. */
+      if (playerNear && !dr.open && dr.t <= 0 && dr._playerLock && dr._playerLock(dr)) {
+        if (CBZ.doorDenied) CBZ.doorDenied(dr,dr.wx,dr.wz);
+        else if (CBZ.bodyDoors?.walksAt?.(CBZ.player)) CBZ.bodyDoors.rattle?.(dr,CBZ.player,null,dr.wx,dr.wz);
+      }
       if (dr.home && dr.noAuto && !playerNear) dr.noAuto = false;
       if (near) { dr.open = true; dr.hold = 1.8; if (dr.home && playerNear && !dr.noAuto && !(dr._playerLock && dr._playerLock(dr))) dr.stay = true; }
       else if (dr.stay) { /* left open */ }
@@ -5855,7 +5856,7 @@
      Returns { w, d, setback, need }. Pure: no rng, no scene graph. */
   // WHAT KIND OF STREET DOOR a shell gets (facade_openings FO.door kinds)
   const TOWNHOUSE_STYLES = { brickhouse: 1, queenanne: 1, victorian: 1 };
-  const HOUSE_STYLES = { manor: 1, ranch: 1, techhouse: 1, plantation: 1, greekrev: 1, spanish: 1, romanvilla: 1, machiya: 1, desertmod: 1, adobe: 1, metrohouse: 1, trailer: 1 };
+  const HOUSE_STYLES = { terracevilla: 1, manor: 1, ranch: 1, techhouse: 1, plantation: 1, greekrev: 1, spanish: 1, romanvilla: 1, machiya: 1, desertmod: 1, adobe: 1, metrohouse: 1, trailer: 1 };
   function shellDoorKind(opts, dressDef, storeys, FACADE) {
     if (opts.garageGround) return "deck";          // the drive-in bays on every face are its entrances
     if (opts.showroom || opts.retail || opts.storefront) return "shop";
@@ -7785,7 +7786,7 @@
       // lives on skin.hex and is forwarded to metro.js BUILT HLOD separately).
       wallColor: gradeHex(color), masonry: MASONRY ? (MPAL ? MPAL.id : true) : null,
       isHouse: !!(opts.house || (dressedId && HOUSE_STYLES[dressedId])),
-      roofKind: dressedId && HOUSE_STYLES[dressedId] ? (dressedId === "adobe" || dressedId === "desertmod" || dressedId === "techhouse" ? "flat" : (dressedId === "ranch" || dressedId === "manor" || dressedId === "spanish" || dressedId === "plantation" ? "hip" : "gable")) : (dressedId === "victorian" ? "mansard" : "flat"),
+      roofKind: dressedId && HOUSE_STYLES[dressedId] ? (dressedId === "adobe" || dressedId === "desertmod" || dressedId === "techhouse" || dressedId === "terracevilla" ? "flat" : (dressedId === "ranch" || dressedId === "manor" || dressedId === "spanish" || dressedId === "plantation" ? "hip" : "gable")) : (dressedId === "victorian" ? "mansard" : "flat"),
       skin,                                          // the visible wall skin per face (CBZ.citySkin)   // the FINAL wall colour/colourway (masonry overrides the caller's), so exterior dressers match the shell
       boarded: !!opts.boarded, office: !!opts.office, parapetH: pp, roofCrown: crownRect, roofCrowned, openRoof, crownBoxes: crownBoxesOut, colliders: cols, platforms: plats, windows, losMeshes, doors: doorRecs,
       // interiors furnish through this: their swatches are their own (o.raw), not the shell's grade
@@ -10889,6 +10890,20 @@
       ["Royale Casino","casino",0xcc9a37,18,16,2,0,"711 Ridge Road"],
       ["Crown Bank","bank",0x487fd7,16,14,2,0,"208 Bay Road"]
     ];
+    // Keep every existing parcel id and first choice of site. The new
+    // homes share a single pass over the streets, including on a phone.
+    const existing = specs.length;
+    if (CBZ.cityEstate) specs.push(
+      ["Glasswater House","terracevilla",0xe2e5e0,23,17,2,4800000,"15 Glasswater Lane"],
+      ["Villa Alba","spanish",0xe7c591,21,15,2,3350000,"91 Alba Drive"],
+      ["Copper Falls","terracevilla",0xb3aca1,20,16,3,6200000,"72 Copper Falls Road"],
+      ["Hawthorn Court","queenanne",0x71889a,19,15,3,3900000,"12 Hawthorn Court"],
+      ["The Cypresses","romanvilla",0xeac691,23,16,2,4300000,"31 Cypress Crescent"],
+      ["Slate House","terracevilla",0x71828d,22,15,2,4050000,"58 Slate Heights"],
+      ["Linden Hall","greekrev",0xeee4cd,21,17,2,3850000,"8 Linden Terrace"],
+      ["The Overlook","terracevilla",0xe4dfd4,24,17,3,6950000,"40 Overlook Drive"]
+    );
+    let nextStreet=0, attempts=0;
     // Reserve the entire garden against a flat street. The lot normal points
     // out to the curb, opposite the inward-facing interaction normal.
     const streets = city.roads.filter(r => (r.metro || r.grid || r.district === "island") &&
@@ -10915,7 +10930,10 @@
       const minDist=(opts && opts.minDist) || 460;
       const commercial=!!(opts && opts.commercial);
       const frontage=commercial ? width+10 : width+14, length=commercial ? depth+12 : depth+20;
-      for (const r of streets) {
+      const extra=!!(opts && opts.extra);
+      for (let i=extra?nextStreet:0;i<streets.length;i++) {
+        const r=streets[i];
+        if (extra) nextStreet=i+1;
         const w=r.vertical?length:frontage, d=r.vertical?frontage:length;
         const offset=r.w/2+verge+length/2;
         const limit=(r.len-frontage)/2-10;
@@ -10925,6 +10943,7 @@
           const cz=r.z+(r.vertical?along:0)-nz*offset;
           const distance=Math.hypot(cx-city.center.x,cz-city.center.z);
           if (distance<minDist || distance>2400) continue;
+          if (extra && ++attempts>1600) return;
           // cityClearParcel adds four metres on each edge and a 3 m road buffer.
           if (!CBZ.cityClearParcel(city,occupied,[],cx,cz,w-8,d-8)) continue;
           const yLot=city.groundHeightAt ? Math.max(0.03,+city.groundHeightAt(cx,cz) || 0) : 0.03;
@@ -10992,7 +11011,7 @@
       }
     }
     const place = function ([name,style,color,w,d,st,price,address],i) {
-      let lot=estateSite(w,d,price ? null : {commercial:true,minDist:210});
+      let lot=estateSite(w,d,price ? (i>=existing?{extra:true}:null) : {commercial:true,minDist:210});
       if (!price && !lot) for (let radius=210; radius<=1050 && !lot; radius+=32) {
         for (let k=0;k<36;k++) {
           const a=(i*5 + (k%2 ? -1 : 1)*Math.ceil(k/2))*Math.PI/18;
@@ -11030,6 +11049,7 @@
         lot.wealth=1;
         b.home={id:lot.outskirtsId,name,price,tier:5,listed:true,owned:false,door:b.door,
           floorY:0,beds:4,sqft:Math.round(w*d*st*10.76),blurb:name+" · Private estate with "+st+" furnished floors."};
+        if (style==="terracevilla") CBZ.cityEstate.dress(b,"mansion");
         if (CBZ.cityHouse) CBZ.cityHouse.furnish(b,lot);
         CBZ.houseLot.dress(city.root,{...yard,verge,y:lot.y!=null?lot.y:0.03,storeys:st,wealth:1,tier:"rich",lot});
         city.homeLots.push(lot);

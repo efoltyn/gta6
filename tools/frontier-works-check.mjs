@@ -12,7 +12,7 @@ globalThis.addEventListener = () => {}; globalThis.location = { search: "", href
 const load = (f) => vm.runInThisContext(fs.readFileSync(R + f, "utf8"), { filename: f });
 load("src/vendor/three.r187.js");
 const ups = [], notes = [], crimes = [], bag = {}, posts = {}, FIX = {}; let hour = 12;
-const C = globalThis.CBZ = { game: { mode: "city", cash: 1000 }, CITY: {}, CONFIG: {}, colliders: [], platforms: [], losBlockers: [], onUpdate(o, f) { ups.push([o, f]); }, onAlways() {}, deviceClass: "desktop", addLandmass() {}, _landmassBuilders: [], markCollidersDirty() {}, scene: new THREE.Scene(), cityHour: () => hour, nightAmount: 0,
+const C = globalThis.CBZ = { steps:f=>f, game: { mode: "city", cash: 1000 }, CITY: {}, CONFIG: {}, colliders: [], platforms: [], losBlockers: [], onUpdate(o, f) { ups.push([o, f]); }, onAlways() {}, deviceClass: "desktop", addLandmass() {}, _landmassBuilders: [], markCollidersDirty() {}, scene: new THREE.Scene(), cityHour: () => hour, nightAmount: 0,
   hash01(x, z, s) { let h = Math.imul(Math.round(x * 7.3) ^ 0x9e37, 0x85ebca6b) ^ Math.imul(Math.round(z * 9.1) + (s | 0) * 131, 0xc2b2ae35); h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; return (h >>> 0) / 4294967296; },
   player: { pos: { x: 0, y: 0, z: 0 } }, cityEcon: { add(k, q) { bag[k] = (bag[k] || 0) + q; } }, cityCrime(s, o) { crimes.push(o.type + (o.instant ? "!" : "")); }, interactions: { registerFixtures(o) { FIX[o.id] = o; } },
   cityStaffPost(o) { const p = { o, ped: { name: o.id, pos: { x: o.x, y: 0, z: o.z }, dead: false, ko: 0, staffPost: {} } }; posts[o.id] = p; return p; }, cityStaffVenue() {}, cityExplosion() { return "was"; } };
@@ -20,6 +20,7 @@ C.cityErrand = { go(b, x, z) { const d = Math.hypot(x - b.pos.x, z - b.pos.z) ||
 load("src/city/airport_kit.js"); load("src/city/outskirts_kit.js"); ups.length = 0;
 const F = C.frontier = { height: () => 0, coast: () => 100, lightAt() {}, patch() {}, ribbon() {} }, A = { root: new THREE.Group() }; C.city = { arena: A, note(t) { notes.push(t); }, spend(q) { if (C.game.cash < q) return false; C.game.cash -= q; return true; } }; C.scene.add(A.root);
 F.finishPaint = (K, mats, sh) => { for (const k in K.bk) if (!mats[k]) throw new Error("no paint called " + k); return K.finish(mats, sh); };
+load("src/frontier/hulks.js"); load("src/frontier/street.js"); F.fixtures = C.interactions.registerFixtures;
 load("src/frontier/port.js"); load("src/frontier/prison.js");
 // (city/citystaff.js: a post whose hours are over lets go of its man; he is taken off the world unless `release` says he is somebody's)
 const keep = () => { for (const k in posts) { const p = posts[k]; if (p.ped && p.o.alive && !p.o.alive(p)) { const b = p.ped; p.ped = null; if (!(p.o.release && p.o.release(b, "gone") === true)) b.dead = b.takenAway = true; } } };

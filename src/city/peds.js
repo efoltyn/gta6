@@ -1161,7 +1161,14 @@
     // rolls the ORIGIN country's config off-site (its own capital coordinates)
     // and passes the result straight through here, the same "opts wins" shape
     // opts.outfit/opts.gender/opts.name already use one line above/below.
-    const skin = opts.skin != null ? opts.skin : ((demo && demo.skin != null) ? demo.skin : pick(SKIN, r()));
+    // A generated local or shopkeeper uses the same draw as before. An authored
+    // person, migrant or saved look keeps its own. Keep the old cast seed separate
+    // so changing a regional palette never reassigns a job or wardrobe.
+    const specified = opts.skin ?? demo?.skin;
+    const roll = specified == null ? r() : 0;
+    const castSkin = specified ?? pick(SKIN, roll);
+    const profile = specified == null && (!opts.name || opts.vendor) && !opts.player && CBZ.frontier?.populationAt?.(x, z);
+    const skin = profile ? profile.skin(roll) : castSkin;
     const wealth = opts.wealth != null ? opts.wealth : richWealth(r);
     const econ = CBZ.cityEcon;
     // ~45% of plain civvies wear the tee SHORT-SLEEVED. A bare-skin WHOLE arm
@@ -1206,6 +1213,7 @@
     const hairFor = (roll) => {
       if (!isChild && roll >= 0.88) return HAIR[roll < 0.955 ? 3 : 5];   // grey, then white
       const t = isChild ? roll : roll / 0.88;
+      if (profile) return profile.hair(t);
       const h = HAIR[NATURAL_HAIR[Math.min(3, (t * 4) | 0)]];
       return CBZ.cityHairColorFor ? CBZ.cityHairColorFor(h, skin, (t * 4) % 1) : h;
     };
@@ -1248,8 +1256,9 @@
        it. The roll that greyed him is the one that says so; no draw of its own.
        One build for them all: two shapes more in the whole city, not sixteen. */
     if (opts.physique) _look.physique = opts.physique; if (opts.stature) _look.stature = opts.stature;      // (who must be the one you saw from afar: streetlife.js makePooled)
-    const elder = ageYears == null && !opts._street && !opts.cop && !opts.guard && !opts.gang && !opts.faction && !opts.isBoss && !opts.swat && (opts.kind || "civilian") === "civilian" && !/soldier|marine|reserv|leave|guard|bouncer|danc|strip|escort|model|student|train|fight|box|paramedic|fire|swat|agent|pilot/i.test(opts.job || "") &&
+    const elder = !opts.savedFace && ageYears == null && !opts._street && !opts.cop && !opts.guard && !opts.gang && !opts.faction && !opts.isBoss && !opts.swat && (opts.kind || "civilian") === "civilian" && !/soldier|marine|reserv|leave|guard|bouncer|danc|strip|escort|model|student|train|fight|box|paramedic|fire|swat|agent|pilot/i.test(opts.job || "") &&
       (_look.hair === HAIR[3] ? 61 : _look.hair === HAIR[5] ? 68 : 0) || 0;
+    if (opts.savedFace) Object.assign(_look, opts.savedFace);   // returning from custody, in new clothes
     if (elder) { _look.age = elder; _look.physique = "average"; }
     // On phone, distant ambient civilians (> recWakeM from spawn eye) skip
     // building the full ~60 KB Three.js rig at boot; a bare holder Group stands
@@ -1326,7 +1335,7 @@
     // ONE PERSON, ONE WARDROBE: dealt off his colours and his name (off the colours
     // alone fifteen men of a crew were one man), kept in the record for every
     // later re-dress (outfits.js pedSeed). No draw on the random stream.
-    let fitSeed = (skin ^ outfit) | 0; for (let i = 0; i < nm.length; i++) fitSeed = (Math.imul(fitSeed, 31) + nm.charCodeAt(i)) | 0;
+    let fitSeed = (castSkin ^ outfit) | 0; for (let i = 0; i < nm.length; i++) fitSeed = (Math.imul(fitSeed, 31) + nm.charCodeAt(i)) | 0;
     if (CBZ.cityOutfitFor && CBZ.cityRecolorRig) {
       // age/band ride along so the wardrobe can refuse to put a four-year-old
       // in a tailored suit or a hi-vis work vest. Absent = adult, as before.
@@ -1437,7 +1446,7 @@
     // hustle — only the resident mass is recast. Deterministic from the stream.
     let job = traits.job || opts.job || "between jobs";
     if (affluent && !opts.job) {
-      job = AFFLUENT_JOBS[Math.abs((skin ^ outfit) | 0) % AFFLUENT_JOBS.length];
+      job = AFFLUENT_JOBS[Math.abs((castSkin ^ outfit) | 0) % AFFLUENT_JOBS.length];
     }
     let jobRecast = false;
     if (job === "between jobs" && !opts.gang && !opts.vendor &&
@@ -4856,7 +4865,7 @@
 
   // ---- damage helpers used by the NPC brain (NPC vs NPC / NPC vs cop / NPC vs player) ----
   function lawfulSecurityAct(att, tgt) {
-    if (!att || att.kind !== "security" || !tgt) return false;
+    if (!att || (att.kind !== "security" && !att._airMarshal) || !tgt) return false;
     if (att.mem === tgt && att.alarmed > 0) return true;
     return tgt.isPlayer ? (g.wanted | 0) >= 1 : (tgt.npcWanted | 0) >= 1;
   }
@@ -4915,7 +4924,7 @@
     }
   }
   CBZ.cityStruck = struck;
-  function hurtActor(att, tgt, dmg, melee, res) {
+  function hurtActor(att, tgt, dmg, melee, res, origin, impact) {
     if (!tgt || tgt.dead) return;
     // AN ANIMAL (a dog that bit him, a stray, a deer): the blow lands through
     // the hunting funnel, which routes a dog to city/dogs.js. Never vitals,
@@ -4939,6 +4948,7 @@
       // a fist dazes and can knock you out, a blade or a round opens a bleed.
       // Whether the blow put you on the floor is vitals' call, not a dice roll.
       _plHit.kind = melee ? (npcBlade(att) ? "blade" : "fist") : "bullet";
+      _plHit.origin = origin; _plHit.impact = impact;
       _plHit.zone = melee && res ? res.zone : null;
       _plHit.point = melee && res && res.point ? res.point : null;
       _plHit.power = melee && res ? res.power : 0.6;
@@ -5236,6 +5246,7 @@
     if (tgt.isPlayer) { if (CBZ.sfxAt) CBZ.sfxAt("punch", att.pos.x, att.pos.z); }
     else if (CBZ.worldSfx) CBZ.worldSfx("punch", att.pos.x, att.pos.z, { y: att.pos.y });
   }
+  CBZ.cityNpcAttack = npcAttack; // seated NPCs skip the ordinary walking brain
   function npcAttack(att, tgt, dt) {
     // hands zip-tied behind the back can neither pull a trigger nor throw a
     // punch — restrain.js's enum (ped.restraint) gates EVERY attack, whichever
@@ -5326,7 +5337,7 @@
       // through a showroom front or a half-broken window BREAKS it, and the
       // follow-ups fly through the hole (cityShotHole lets LOS/tracers pass).
       if (CBZ.cityShatterRay) CBZ.cityShatterRay(from.x, from.y, from.z, to.x - from.x, to.y - from.y, to.z - from.z, d3 + 0.6, true);
-      if (hit) hurtActor(att, tgt, shot ? shot.dmg : baseDmg, false);
+      if (hit) hurtActor(att, tgt, shot ? shot.dmg : baseDmg, false, null, from, to);
       shotsFired(att, tgt);
       // INCOMING IS A THING THAT HAPPENS TO YOU. A round that goes past an
       // armed bystander's ear makes THEM shoot worse and want the wall — the

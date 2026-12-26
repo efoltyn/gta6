@@ -74,7 +74,7 @@
   function at(x,z){
     if(!OWN&&kesh(x,z)&&F.coast(x,z)>0)return KESH;
     // at a post the line is where the barrier is
-    for(const q of CROSS){const u=(x-q.x)*q.dx+(z-q.z)*q.dz;if(abs(u)<48&&abs((x-q.x)*q.dz-(z-q.z)*q.dx)<48)return u<0?q.a:q.b;}
+    for(const q of CROSS){const u=(x-q.x)*q.dx+(z-q.z)*q.dz;if(abs(u)<48&&abs((x-q.x)*q.dz-(z-q.z)*q.dx)<48)return u<(F.barrierOffset||0)?q.a:q.b;}
     if(!OWN)return near(x,z);
     // the nine cells round the point, by a smooth weight: the corner of a cell is not a corner of a country
     const i=floor((x-X0)/CELL),j=floor((z-Z0)/CELL);if(i<1||j<1||i>=W-1||j>=H-1)return-1;const k=j*W+i,o=OWN[k];
@@ -122,7 +122,7 @@
   const kid=()=>C.polity&&C.polity.get?C.polity.get("kesh"):null;
   F.lands={at,edge,steps,cross:CROSS,KESH,n:KESH+1,
     id:i=>i===KESH?"kesh":i>=0?R.id(i):null,index:id=>id==="kesh"?KESH:R.index(id),
-    name:i=>i===KESH?(kid()||{}).name||"The Kingdom of Kesh":i>=0?R.name(i):"",short:i=>i===KESH?"Kesh":R.short(i),
+    name:i=>i===KESH?C.countrySetup?.name("kesh")||(kid()||{}).name||"The Kingdom of Kesh":i>=0?R.name(i):"",short:i=>i===KESH?C.countrySetup?.name("kesh")||"Kesh":R.short(i),
     head:i=>i===KESH?i:R.head(i),color:i=>hex(tint(i)),trace,wars,held,
     get ver(){let s=ver+"";for(let i=1;i<KESH;i++){const h=R.head(i);if(h!==i)s+=";"+i+">"+h+held(i);}return s;},
     get grid(){return OWN?{own:OWN,land:LAND,X0,Z0,W,H,CELL}:null;}};
@@ -155,4 +155,5 @@
   F.lands.wash=(x,z)=>{const i=at(x,z);if(i<0)return null;const c=tint(i);wash[0]=c[0];wash[1]=c[1];wash[2]=c[2];wash[3]=.15+.36*Math.exp(-edge(x,z)/105);return wash;};
   // realm.js answered for six hundred metres round a town: now for all of it
   R.at=(x,z)=>{const i=at(x,z);return i===KESH?-1:i;};
+  C.installFrontierTravel?.(F);
 })(window.CBZ);

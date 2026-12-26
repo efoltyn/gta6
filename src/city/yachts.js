@@ -2536,6 +2536,15 @@
       const d2 = cam && g.car.pos
         ? ((cam.x - g.car.pos.x) * (cam.x - g.car.pos.x) + (cam.z - g.car.pos.z) * (cam.z - g.car.pos.z))
         : 0;
+      const p=CBZ.player?.pos,S=g.solve;
+      if(p && S?.garage && g.car.pos && !CBZ.player.driving && !CBZ.player._aircraft){
+        const hd=g.car.heading||0,dx=p.x-g.car.pos.x,dz=p.z-g.car.pos.z;
+        const across=Math.abs(dx*Math.cos(hd)-dz*Math.sin(hd))-S.halfBeam;
+        const along=dx*Math.sin(hd)+dz*Math.cos(hd)-S.garage.z;
+        const near=across*across+along*along;
+        if(near<20 && Math.abs(p.y-(g.car.pos.y||0))<3.8){g.want=1;g.approached=true;}
+        else if(g.approached && near>81){g.want=0;g.approached=false;}
+      }
       const showHold = g.open > 0.01 || d2 < 50 * 50;
       if (g.node && g.node.visible !== showHold) g.node.visible = showHold;
       if (g.cars && g.cars.length && (showHold || Math.abs(g.car.v || 0) > 0.05)) {
@@ -2717,11 +2726,6 @@
         return null;
       },
       options: [
-        {
-          id: "yacht-door", slot: "e",
-          label: function (t) { return t && t.g && t.g.want ? "Close" : "Open"; },
-          onSelect: function (t) { if (t && t.g) t.g.want = t.g.want ? 0 : 1; },
-        },
         {
           id: "yacht-tender", slot: "i",
           canShow: function (t) { return !!(t && t.g && t.g.open > 0.6 && (t.g.aboard | 0) > 0); },

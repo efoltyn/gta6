@@ -17,6 +17,43 @@
   "use strict";
   const F=C&&C.frontier;if(!F)return;
   const g=C.game||{},LIVE=new Map(),WHO=new Map(),day=()=>C.dayCount?C.dayCount()|0:0,hour=()=>C.cityHour?C.cityHour():12,H=(a,b,s)=>C.hash01?C.hash01(a,b,s):.5;
+  // Original place names survive a mayor renaming a town. Household size and foot traffic
+  // are separate from appearance. The census counts real doors, including new flats as they open.
+  // Each row is [chance of two adults, daytime foot traffic multiplier, skin weights, dark hair share].
+  // Eight colours from city/peds.js, present in every town. No profession or disposition uses this table.
+  const PEOPLE={
+    "Juniper":     [.79,2.55,[14,12,13,15,15,13,10, 8],.63],
+    "Salt Flats":  [.74,2.10,[ 6, 6,10,27,26,13, 7, 5],.82],
+    "Pinecrest":   [.70,2.20,[27,22,18,12, 9, 5, 4, 3],.43],
+    "Westhaven":   [.85,2.35,[ 9,13,17,21,19,10, 6, 5],.68],
+    "Cape Harbor": [.72,2.05,[19,17,14, 9, 9,10,11,11],.55],
+    "Lantern Key": [.66,2.95,[ 8, 7,10,11,15,19,17,13],.74],
+    "Coldwater":   [.78,1.90,[23,19,22,14, 9, 5, 5, 3],.52],
+    "Mesa Verde":  [.81,2.25,[ 4, 5, 9,18,24,20,12, 8],.80],
+    "Red Bluff":   [.68,2.00,[12,15,24,19,13, 8, 5, 4],.65],
+    "Iron Pass":   [.73,1.85,[16,11,13,17,18,11, 8, 6],.61],
+    "Marigold":    [.80,2.40,[ 5, 8,13,24,19,13,10, 8],.76],
+    "Copper Bend": [.69,1.75,[ 9,11,10,14,17,15,13,11],.72],
+    "Southport":   [.76,2.75,[ 6, 7, 8,10,14,17,20,18],.78],
+    "Orchard Row": [.89,1.95,[13,12,16,25,16, 8, 6, 4],.69],
+    "Rivergate":   [.84,3.00,[11,12,10,12,13,15,14,13],.67],
+    "Timberline":  [.76,1.80,[21,24,16,11,12, 7, 5, 4],.46],
+    "Port Dawn":   [.82,2.85,[ 4, 5, 6, 8,12,19,25,21],.85],
+    "Saltlands":   [.77,2.00,[ 3, 4, 7,15,28,23,13, 7],.86]
+  };
+  const tones=[0xeebd98,0xf0c39a,0xe8b58c,0xd8a177,0xc08a5a,0x8a5a3a,0x6b4a32,0x5a3c28];
+  const profiles=new Map();
+  for(const [name,[pair,street,weights,dark]] of Object.entries(PEOPLE)){
+    profiles.set(name,{pair,street,
+      skin(u){let n=u*100;for(let k=0;k<weights.length;k++)if((n-=weights[k])<0)return tones[k];return tones[7];},
+      hair(u){return u<dark*.5?0x121315:u<dark?0x2a2018:u<dark+(1-dark)*.5?0x4a3526:u<dark+(1-dark)*.78?0x7a4a2e:0xa87c47;}
+    });
+  }
+  F.populationOf=town=>profiles.get(town);
+  F.populationAt=(x,z)=>{
+    const i=F.lands?.at(x,z);
+    return profiles.get(i===F.places.length?"Saltlands":F.places[i]?.[0]);
+  };
   const AGAIN=2.6,now=()=>day()*24+(hour()+18)%24,mem=()=>{const d=F.data||(F.mem0=F.mem0||{});return d.locals||(d.locals={});},heard=()=>{const d=F.data||(F.mem0=F.mem0||{});return d.heard||(d.heard={});};
   F.localsAnew=()=>{if(F.data){delete F.data.locals;delete F.data.heard;}F.mem0=null;for(const q of LIVE.values())q.p.nameKnown=false;};
   // ---------------------------------------------------------------- their hours

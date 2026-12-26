@@ -660,7 +660,12 @@
       }
       const padR = pr * sMax;
       r += padR;
-      if (THREE.Sphere && THREE.Vector3) im.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), r);
+      // Each instance transforms the prototype. Keep cell coordinates out
+      // of that transform, including in secondary views and raycasts.
+      if (THREE.Sphere && THREE.Vector3) {
+        im.geometry.boundingSphere = geo.boundingSphere && geo.boundingSphere.clone ? geo.boundingSphere.clone() : null;
+        im._cbzCellSphere = im.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), r);
+      }
       im._cellC = { x: cx, y: cy, z: cz, r: r };
       im._cellBox = { x0: mnX - padR, y0: mnY - 1, z0: mnZ - padR, x1: mxX + padR, y1: mxY + padR + 2, z1: mxZ + padR };
       im._wantCast = !!o.cast;
@@ -681,7 +686,7 @@
   // distance + occlusion + shadow-range gate for chunked street hardware:
   // a cell draws only when within maxDist and not strictly behind skyscrapers;
   // castShadow only turns on for cells close to the active sun shadow box.
-  const HIGH = [300, 420];          // (core/sight.js drawAir)
+  const HIGH = [300, 420, 0];          // (core/sight.js drawAir)
   function cullSets(sets, cam, occOn) {
     const shFrame = !!(occOn && CBZ.viewOcclusionShadowFrame && CBZ.viewOcclusionShadowFrame());
     const sunT = CBZ.sun && CBZ.sun.target && CBZ.sun.target.position;
@@ -691,6 +696,8 @@
     const _arena = CBZ.city && CBZ.city.arena;
     const _gY = (cam && _arena && typeof _arena.groundHeightAt === "function") ? Math.max(0, +_arena.groundHeightAt(cam.x, cam.z) || 0) : 0;
     const camAgl = camY - _gY;
+    // All sets share this terrain sample, including the per-draw fade in sight.js.
+    HIGH[2] = _gY;
     for (let s = 0; s < sets.length; s++) {
       const set = sets[s];
       const md0 = gateOf(set);
@@ -698,12 +705,12 @@
       const isLens = nm === "lamp-lens" || nm.indexOf("lens") >= 0;
       const isMicro = nm === "kerb-grate" || nm === "kerb-meter";
       const md = isLens ? Math.min(md0 || 9999, 180) : (nm === "kerb-meter" ? Math.min(md0 || 9999, 130) : md0);
-      const isLampOrMast = nm === "lamp-post" || nm === "signal-mast" || nm === "signal-arm" || nm === "signal-pedestal";
+      const isLampOrMast = nm === "lamp-post" || nm === "signal-mast" || nm === "signal-arm" || nm === "signal-pedestal" || nm === "mast-luminaire";
       const shLim = isLampOrMast ? 72 : 105;
       /* FROM HIGH UP THERE ARE NONE OF THESE. All of them went out in one frame as the eye passed 420 m, trees of six
          pixels among them. Now their distance draws in while it climbs from 300 m to there, and each dissolves before it. */
-      const high = (isLens || isMicro || isLampOrMast || nm.indexOf("signal") === 0 || nm.indexOf("kerb-tree") === 0);
-      const gone = high && camY > 421;
+      const high = (isLens || isMicro || isLampOrMast || nm === "ped-head" || nm === "ped-signal-hand" || nm === "ped-signal-walk" || nm.indexOf("signal") === 0 || nm.indexOf("kerb-tree") === 0);
+      const gone = high && camAgl > HIGH[1] + 1;
       for (let i = 0; i < set.meshes.length; i++) {
         const m = set.meshes[i], c = m._cellC;
         m.userData.drawDist = md || 0;      // (each lamp and hydrant by its own distance: core/drawpack.js, and its dissolve: core/sight.js)
@@ -714,6 +721,7 @@
           const b = m._cellBox;
           if (CBZ.isBoxOccluded(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, 1.0)) { vis = false; eye = true; }
         }
+        if (vis && cam && m._syncBlades) m._syncBlades(cam, camAgl > HIGH[0] ? 1 : md);
         if (m.visible !== vis) m.visible = vis;
         m._eyeHid = eye;                    // (behind houses for the main eye: another camera has it, core/viewscope.js)
         if (m._wantCast && c) {

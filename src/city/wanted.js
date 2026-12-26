@@ -89,7 +89,7 @@
   }
   CBZ.cityInJumpsuit = inJumpsuit;
   function convictFloor() {
-    if (!g.escapedConvict) return false;
+    if (!g.escapedConvict || CBZ.jurisdiction?.convict() === false) return false;
     if (!inJumpsuit()) return false;
     const floor = CBZ.CITY.starHeat[3] + 1;
     if ((g.heat || 0) < floor) g.heat = floor;
@@ -144,6 +144,8 @@
     "gang-assault":      { stars: 2, label: "Gang Assault" },
     "planting-explosives": { stars: 2, label: "Planting Explosives" },
     "bombing":           { stars: 4, label: "Bombing" },
+    "car-bomb":          { stars: 3, label: "Vehicle bombing" },
+    "police-bomb":       { stars: 4, label: "Police vehicle bombing" },
     "kidnapping":        { stars: 3, label: "Kidnapping" },
     "corpse":            { stars: 2, label: "Moving a Body" },   // seen with one in his hands (city/thedead.js)
     "getaway":           { stars: 2, label: "Getaway Driver" },   // whom they want sits beside him (city/wants.js)
@@ -193,6 +195,7 @@
   }
   // the ONLY thing that raises your stars: a crime gets REPORTED (a witness calls
   // it in, or a cop sees it). If you're MASKED, nobody can ID you → no stars.
+  let fleetRun=null;
   function report(sev, opts) {
     opts = opts || {};
     const T = CBZ.CITY.starHeat;
@@ -231,7 +234,14 @@
       if (CBZ.cityHudDirty) CBZ.cityHudDirty();
       return;
     }
+    if (CBZ.jurisdiction?.report(x, z, info.stars, info.label)) return;
     let target = info.stars;
+    if(opts.type==="police-bomb"){
+      const t=CBZ.now||0,land=CBZ.landAt?.(x,z);
+      if(!fleetRun||fleetRun.world!==g.cityWorld||fleetRun.land!==land||g.wanted<4||t<fleetRun.first||t-fleetRun.first>90000)
+        fleetRun={world:g.cityWorld,land,first:t,count:0};
+      if(++fleetRun.count>=3&&g.wanted>=4)target=5;
+    }
     // 5★ is meant to be RARE + earned — it scrambles the gunship + airstrikes, so it
     // must be REALLY hard to reach. A single killing (even a cop) tops out at 4★;
     // only a long, sustained SPREE gets you to 5★, AND only once you've already
@@ -326,6 +336,10 @@
     }
     lastReport = { t: CBZ.now, x: x, z: z, stars: target };
     g.cityCrimeLabel = info.label;
+    // A witness has actually finished the call. Respond to the sighting
+    // they gave to dispatch, not the current position of the suspect.
+    if (!sameEvent && g.wanted > 0 && opts.type === "armed-robbery")
+      CBZ.cityPoliceDispatch?.(x,z,{stars:g.wanted});
     // the centre flash fires ONLY when a star is actually GAINED (that's direct
     // personal danger — the response just got heavier). A same-tier report no
     // longer prints "Reported: <crime>": you can't overhear a witness's call,
@@ -531,6 +545,7 @@
     // personality; a reporter's call lands in city/law.js's subscriber once
     // it's actually made, goes through dispatch, and only then raises stars,
     // at the witness's LAST SIGHTING of you.
+    if (CBZ.netIncident?.(opts.type,x,z,amount)) return;
     if (CBZ.cityTagWitnesses) CBZ.cityTagWitnesses(x, z, amount, opts.type);
     // an OFFICER who saw it (brain perception: his cone, his light, no wall)
     // radios it in on the spot and opens the ladder on you himself.
@@ -1282,6 +1297,11 @@
     const w = Math.max(1, Math.min(5, stars | 0));
     const out = [];
     if (label) out.push(String(label));
+    const source = CBZ.jurisdiction?.source();
+    if (source) {
+      const notice = "Extradition to " + (CBZ.landName?.(source) || source);
+      if (!out.includes(notice)) out.push(notice);
+    }
     if ((g.cityCopKills | 0) > 0) out.push("Killing a police officer");
     if ((g.cityMurders | 0) > 0 && out.indexOf("Murder") < 0) out.push("Murder");
     if (w >= 4 && !out.length) out.push("Armed rampage");
@@ -1610,6 +1630,7 @@
       // in custody, and serving the stretch walks you out clean
       if (CBZ.cityWantedReset) { try { CBZ.cityWantedReset(); } catch (e) {} }
       if (CBZ.cityClearConvict) { try { CBZ.cityClearConvict(); } catch (e) {} }
+      CBZ.jurisdiction?.booked();
       if (hostTakes()) return hostSteps();
       g._arrestIntake = true;                     // systems/state.js: no aerial opening
       toJail();
@@ -2752,6 +2773,7 @@
   // frame at order 37, AFTER us: the ride writes x/z and heading only.)
 
   function toJail() {
+    CBZ.jurisdiction?.booked();
     if (hostTakes()) { blackCut("", hostSteps, 900); return; }
     if (arrestScene) clearArc(arrestScene);
     arrestScene = null;
@@ -2793,6 +2815,12 @@
   const EVADE_RATE = [1, 2.2, 1.8, 1.3, 0.85, 0.7];  // bleed multiplier once it does
   const SEARCH_R = [0, 45, 60, 80, 110, 150];        // m: "well clear" of the last sighting
   let unseenT = 0, evadeState = 0;                   // 0 seen, 1 searching, 2 bleeding
+  // Discard local sightings and the air-theft time window on a border
+  // crossing. Keep disguises, open contracts, outstanding cases and cuffs.
+  CBZ.cityLawCrossing = function () {
+    lastReport.t = _milTheftT = -1e9;
+    lastCrimeT = CBZ.now; unseenT = evadeState = 0;
+  };
   CBZ.cityEvadeState = function () {
     const st = g.wanted | 0;
     return { stars: st, unseen: unseenT, hold: EVADE_HOLD[Math.min(5, st)], state: evadeState };

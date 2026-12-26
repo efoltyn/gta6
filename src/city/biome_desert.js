@@ -1930,7 +1930,10 @@
         catch (e) { console.error("[desert motel]", e); motelRec = null; }
       }
       if (motelRec && CBZ.metroBuiltEvict) CBZ.metroBuiltEvict(mxr, mzr, 48, 26);
-      if (!motelRec) mk(root, mxr, mzr, 40, 12, 1, 0xd8b48a, "north", { retail: true });
+      if (!motelRec) {
+        const shell = mk(root, mxr, mzr, 40, 12, 1, 0xd8b48a, "north", { retail: true });
+        if (shell && CBZ.cityShopFront) CBZ.cityShopFront(shell, "north", 40, 12, 0x2c5f63, "Saltlands Motel", "motel");
+      }
       CBZ.desertMotel = motelRec;
       if (city && city.lots) {
         city.lots.push({
@@ -1941,18 +1944,16 @@
           },
         });
       }
-      if (CBZ.makeLabelSprite) {
+      if (motelRec && CBZ.makeLabelSprite) {
         const sH = 7.2;
         const s1 = CBZ.makeLabelSprite("MOTEL", { color: "#ffd87a" });
-        if (s1) { s1.position.set(mxr - 22, sH + 1.0, mzr - 10.32); s1.rotation.y = Math.PI; s1.scale.set(4.2, 1.5, 1); root.add(s1); }
+        if (s1) { s1.position.set(mxr - 22, sH + 1.0, mzr - 10.30); s1.rotation.y = Math.PI; s1.scale.set(4.2, 1.5, 1); root.add(s1); }
         const s2 = CBZ.makeLabelSprite("MOTEL", { color: "#ffd87a" });
-        if (s2) { s2.position.set(mxr - 22, sH + 1.0, mzr - 9.68); s2.scale.set(4.2, 1.5, 1); root.add(s2); }
+        if (s2) { s2.position.set(mxr - 22, sH + 1.0, mzr - 9.70); s2.scale.set(4.2, 1.5, 1); root.add(s2); }
         const s3 = CBZ.makeLabelSprite("VACANCY", { color: "#ff6b6b" });
         if (s3) { s3.position.set(mxr - 22, sH - 0.9, mzr - 10.2); s3.rotation.y = Math.PI; s3.scale.set(3.0, 0.8, 1); root.add(s3); }
-        if (motelRec) {
-          const s4 = CBZ.makeLabelSprite("OFFICE", { color: "#f4e7c2" });
-          if (s4) { const p = motelRec.office.door; s4.position.set(p.x, 2.75, mzr + 3.2 - 2.68); s4.rotation.y = Math.PI; s4.scale.set(2.2, 0.55, 1); root.add(s4); }
-        }
+        const s4 = CBZ.makeLabelSprite("OFFICE", { color: "#f4e7c2" });
+        if (s4) { const p = motelRec.office.door; s4.position.set(p.x, 2.86, mzr + 0.52); s4.rotation.y = Math.PI; s4.scale.set(2.2, 0.55, 1); root.add(s4); }
       }
 
       // -- ABANDONED MINING OUTPOST (a relic worth poking at) --------------
@@ -1974,7 +1975,7 @@
       if (!mineRec) mk(root, ox + 14, oz, 10, 9, 1, 0x8a7252, "south", { retail: true });        // ore shed (enterable)
       else if (CBZ.makeLabelSprite) {
         const s = CBZ.makeLabelSprite("SALTLANDS No. 3 MINE", { color: "#f4e7c2" });
-        if (s) { s.position.set(ox, mineRec.sign.y, oz - 1.0); s.rotation.y = Math.PI; s.scale.set(4.6, 1.1, 1); root.add(s); }
+        if (s) { s.position.copy(mineRec.sign); s.rotation.y = Math.PI; s.scale.set(4.6, 1.1, 1); root.add(s); }
       }
       // 5.5 m desert dirt track from HWY_Z + 5.5 south to the Abandoned Mining Outpost
       {
@@ -2012,7 +2013,7 @@
         (function () { const g = new THREE.BoxGeometry(5.0, 0.4, 0.4); g.translate(ox, hf, oz); return g; })(),
       ], cmat(0x6e5436), { cast: true });
       solid(ox, oz, 5, 1.2, hf);
-      if (CBZ.makeLabelSprite) { const s = CBZ.makeLabelSprite("MINE"); if (s) { s.position.set(ox, hf + 1.2, oz); s.scale.set(6, 1.6, 1); root.add(s); } }
+      if (CBZ.makeLabelSprite) { const s = CBZ.makeLabelSprite("MINE"); if (s) { s.position.set(ox, hf, oz - 0.25); s.scale.set(6, 1.6, 1); root.add(s); } }
       // derelict water tower: tank on legs (merged), seated on the grade, a
       // railed catwalk at the tank's foot and a caged ladder up to it
       // (world/ladderkit.js; systems/climb.js climbs it). It was a solid 4 m

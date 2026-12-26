@@ -103,7 +103,7 @@
      faces +z. */
   function frontOf(lot, rect) {
     const b = lot.building, d = b && b.door;
-    let side = 2;                                   // 0 -z, 1 +x, 2 +z, 3 -x
+    let side = lot.isLandParcel ? ([0,2,3,1][lot.side] ?? 2) : 2;  // 0 -z, 1 +x, 2 +z, 3 -x
     if (d && isFinite(d.x) && isFinite(d.z) && !(b && b.park)) {
       const dd = [Math.abs(d.z - rect.minZ), Math.abs(rect.maxX - d.x), Math.abs(rect.maxZ - d.z), Math.abs(d.x - rect.minX)];
       let best = 0; for (let i = 1; i < 4; i++) if (dd[i] < dd[best]) best = i;
@@ -302,7 +302,10 @@
     const T = 0.05;
     for (const p of plots.values()) {
       const r = p.rect;
-      if (rect.minX >= r.minX - T && rect.maxX <= r.maxX + T && rect.minZ >= r.minZ - T && rect.maxZ <= r.maxZ + T) return { ok: true, reason: null, plot: p };
+      if (rect.minX >= r.minX - T && rect.maxX <= r.maxX + T && rect.minZ >= r.minZ - T && rect.maxZ <= r.maxZ + T) {
+        if (CBZ.cityProjects?.reserved(p,rect)) return { ok:false, reason:"Keep the building and ramp clear", plot:p };
+        return { ok: true, reason: null, plot: p };
+      }
     }
     return { ok: false, reason: "not your land", plot: null };
   }
@@ -556,6 +559,10 @@
   function signSpot(lot) { return spotAt(lot, 1.3, 1); }
   // the address post sits inside the property line by 2.4 m on the other
   // side: behind a perimeter wall, beside the gate
+  function postGround(sp) {
+    const y = arena()?.groundHeightAt?.(sp.x,sp.z) ?? CBZ.groundBaseAt?.(sp.x,sp.z) ?? CBZ.floorAt?.(sp.x,sp.z);
+    return Number.isFinite(y) ? y : 0;
+  }
   function markerSpot(lot) { return spotAt(lot, 2.4, -1); }
   function buildSign() {
     const m = mats();
@@ -611,6 +618,7 @@
   function saleEligible(lot) {
     const z = Z(); if (!z || !z.canBuyLot) return false;
     if (mySale(lot)) return true;                      // yours, with its sign stood back up
+    if (lot.isLandParcel) return !lot.survey && z.canBuyLot(lot);
     if (lot.demolished || !lot.building || lot.building.park) return false;
     if (NO_BOARD[(lot.building.shop && lot.building.shop.kind) || lot.kind]) return false;
     return z.canBuyLot(lot) || seizable(lot);
@@ -688,8 +696,7 @@
         s.lot = c.lot;
         const sp = signSpot(c.lot);
         s.x = sp.x; s.z = sp.z;
-        const y = CBZ.floorAt ? (+CBZ.floorAt(sp.x, sp.z) || 0.1) : 0.1;
-        s.group.position.set(sp.x, Math.min(0.4, Math.max(0, y)), sp.z);
+        s.group.position.set(sp.x, postGround(sp), sp.z);
         s.group.rotation.y = sp.yaw;
         s.text = "";
       }
@@ -726,7 +733,7 @@
       const num = (String(plot.address || "").match(/^\d+/) || [""])[0] || "";
       const mk = buildMarker(num);
       const sp = markerSpot(plot.lot);
-      mk.group.position.set(sp.x, 0.02, sp.z);
+      mk.group.position.set(sp.x, postGround(sp) + 0.02, sp.z);
       mk.group.rotation.y = sp.yaw;
       mk.x = sp.x; mk.z = sp.z; mk.plot = plot;
       A.root.add(mk.group);
@@ -934,6 +941,7 @@
     // A NEW WORLD IS A NEW SET OF LOTS: plots hold live lot refs, so a city
     // rebuild re-derives them (the persisted records carry over by id).
     if (A !== lastArena) {
+      if(lastArena) CBZ.cityProjects?.reset();
       lastArena = A;
       for (const plot of plots.values()) lockDoors(plot.lot, false);
       plots.clear(); ownSig = ""; lastSX = lastSZ = 1e9;
@@ -970,6 +978,7 @@
   });
 
   CBZ.cityPlotsReset = function () {
+    CBZ.cityProjects?.reset();
     pendingDemo = null; watchClear.length = 0;
     for (const plot of plots.values()) lockDoors(plot.lot, false);
     plots.clear(); ownSig = "";

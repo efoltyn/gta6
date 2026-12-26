@@ -194,6 +194,12 @@
   // eight-kilometre city) and missing every crossing nobody had listed in
   // arena.intersections. ----
   function cityRoute(from, to) {
+    // Keep two endpoints even when flying directly above a ground pin.
+    // The map moves the first endpoint with the aircraft each frame.
+    if (CBZ.player && CBZ.player._aircraft) return {
+      mode: "city", kind: "air", points: [copyPoint(from), copyPoint(to)],
+      goal: copyPoint(to), distance: distance(from, to), plannedAt: now(),
+    };
     const A = CBZ.city && CBZ.city.arena, RG = CBZ.roadGraph;
     const G = A && RG ? RG.of(A.roads) : null;
     if (!G) return direct("city", from, to);

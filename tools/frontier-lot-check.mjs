@@ -9,7 +9,7 @@
      2. the lot's survey sign carries the verbs (city/interactions.js zone):
         for sale, Buy; yours and bare, Build cabin / apartments / skyscraper;
         built, nothing;
-     3. the deed in Zillow offers the same three buildings, and away from the
+     3. the deed in Zillow offers the same five buildings, and away from the
         lot they set a route there instead;
      4. a town's mayor renames it (text from the platform's own prompt);
      5. CBZ.frontier.destinations() lists towns, lots, homes and landmarks for
@@ -70,7 +70,7 @@ const C = Object.assign(ctx.CBZ || (ctx.CBZ = {}), { steps, stepped,
   cityEcon: { carByName: () => null }, cityMakeCar: () => null,
   govComplexes: [{ cx: -640, cz: -895, def: { name: "Capitol" } }],
 });
-for (const f of ["src/frontier/world.js", "src/frontier/places.js", "src/frontier/life.js"]) vm.runInContext(src(f), ctx, { filename: f });
+for (const f of ["src/city/estates.js", "src/city/development.js", "src/frontier/world.js", "src/frontier/places.js", "src/frontier/life.js"]) vm.runInContext(src(f), ctx, { filename: f });
 const F = C.frontier;
 ok(!!F && F.plots.length >= 10, "Frontier loads with its survey (" + (F && F.plots.length) + " lots)");
 
@@ -139,14 +139,15 @@ g.cash = ask0;
 o[0].onSelect(t);
 ok(Z.isOwned(p0.id) && g.cash === 0, "with the money, E buys it through the ledger");
 o = opts(t);
-ok(o.map((x) => x.id).join() === "frontier-lot-build-0,frontier-lot-build-1,frontier-lot-build-2", "yours and bare: the three buildings, no Buy");
-ok(o[0].slot === "e" && !o[0].hold && o[1].slot === "e" && o[1].hold && o[2].wheel, "cabin on E, apartments on hold E, skyscraper on the wheel");
-ok(o.map((x) => VW(x.label(t))).join(" | ") === "Build cabin $450 | Build apartments $5,500 | Build skyscraper $32,000", "the buttons say what they build: " + o.map((x) => VW(x.label(t))).join(" | "));
+ok(o.length===1 && o[0].id==="frontier-lot-build" && o[0].slot==="e", "one Build verb opens the plans");
+o=o[0].next(t);
+ok(o.map(x=>x.id).join()==="frontier-lot-build-0,frontier-lot-build-1,frontier-lot-build-2,frontier-lot-build-3,frontier-lot-build-4","Build shows all surface options in stable save order");
+ok(o.map(x=>x.label).join(" | ")==="Cabin $450 | Apartments $5,500 | Skyscraper $32,000 | Mansion $14,500 | Glass Tower $46,500","exact prices");
 g.cash = 100; notes.length = 0;
-o[0].onSelect(t);
+o[0].fn();
 ok(!p0.building && notes.includes("Bring $450 in cash"), "short of cash, nothing is built");
 g.cash = 1000;
-o[0].onSelect(t);
+o[0].fn();
 ok(p0.building && p0.building.storeys === 1 && F.data.deeds[0] === 0 && g.cash === 550, "the cabin goes up and the deed remembers it");
 ok(opts(t).length === 0, "built: the sign has nothing left to offer");
 ok(describes["frontier-lot"](t).note === "yours, 1 floor", "the card says it is yours: " + describes["frontier-lot"](t).note);
@@ -162,7 +163,7 @@ ok(r.ok && Z.isOwned(p1.id), "the phone buys a lot from anywhere: " + r.msg);
 ok(waypoint && waypoint.x === p1.front.x && waypoint.z === p1.front.z, "and routes you to its sign");
 let it1 = Ap.zillowGet("zl:" + p1.id);
 ok(it1.canBuildHangar, "bare land you own still takes a hangar");
-ok(it1.actions && it1.actions.map((a) => a.label).join(" | ") === "Build Cabin ($450) | Build Apartments ($5,500) | Build Skyscraper ($32,000)", "the deed offers the three buildings: " + (it1.actions || []).map((a) => a.label).join(" | "));
+ok(it1.actions && it1.actions.map((a) => a.label).join(" | ") === "Build Cabin ($450) | Build Apartments ($5,500) | Build Skyscraper ($32,000) | Build Mansion ($14,500) | Build Glass Tower ($46,500)", "the deed offers the three buildings: " + (it1.actions || []).map((a) => a.label).join(" | "));
 waypoint = null;
 r = it1.actions[2].run();
 ok(!r.ok && !p1.building && waypoint && waypoint.label === p1.label && waypoint.x === p1.front.x, "away from the lot the button routes there: " + r.msg);

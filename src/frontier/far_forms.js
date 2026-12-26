@@ -117,7 +117,11 @@
       const c=L[i],G=c&&c.group;if(!G)continue;if(c.dead||c.player||!G.parent){c._farK=0;continue;}
       const p=G.position,dx=p.x-V.x,dz=p.z-V.z,d2=dx*dx+dz*dz,body=!!c._proxy||G.visible&&!c._deferred;let to=1;
       if(body){                                                     // (he is drawn himself: is it coming in over him, or going?)
-        const d3=d2+(p.y-cy)*(p.y-cy),k=c._farK||0;to=d3>R2*.66&&can(c)&&(d3>R2*.74||k>=.5)?1:0;if(!to&&!(k>0))continue;
+        // Start the dissolve at the body's release distance. Starting inside it left
+        // two opaque cars drawn indefinitely at the same kerb. A small eye movement
+        // then traded patches of the bonnet between the two different surfaces.
+        // vehicles.js keeps the body through the fade and owns the wake hysteresis.
+        const d3=d2+(p.y-cy)*(p.y-cy);to=d3>R2&&can(c)?1:0;if(!to&&!(c._farK>0))continue;
       }
       if(d2>far2||!c._deferred&&!body&&d2<2500){c._farK=0;continue;}      // (one that has its body and is hidden close by, is hidden)
       if(d2<=14400||body)allFar=false;

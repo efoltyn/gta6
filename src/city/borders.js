@@ -512,6 +512,7 @@
     const G = geoNow(ifReady); if (!G) return [];
     const home = countryHome(), wars = warPairs();
     for (const c of G.countries) {
+      c.name = CBZ.landName(c.id);
       c.home = c.id === home;
       c.color = colorOf(c.id);
       // wars: everyone this country is fighting; atWar: fighting YOUR

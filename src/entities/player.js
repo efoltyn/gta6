@@ -22,7 +22,44 @@
       return v === "f" ? "f" : "m";
     } catch (e) { return "m"; }
   }
-  const playerBuild = readSavedBuild();
+  // The title editor, portrait and multiplayer all use the same compact record.
+  // Indices are part of saved data and the wire format. Append choices at the end.
+  const LOOK_KEY = CBZ.FRONTIER ? "cbz.frontier.look.v1" : "cbz.city.look.v1";
+  const options = [
+    ["m", "f"],
+    [0xffe0c5,0xf7d2b3,0xf0c39a,0xe4ac83,0xd39a73,0xc8875f,0xad704d,0x995e40,0x804935,0x6a4232,0x553326,0x3c261f],
+    ["short","buzz","crop","curly","afro","locs","bob","bun","pony","long","pigtail"],
+    [0x171516,0x4a3526,0x805132,0xb3643e,0xe6bf80,0xaaa5a2,0xf4edd8,0x613884,0x286675,0xd95586],
+    [null,"stubble","moustache","goatee","boxed","full","longstache"],
+    [0x2a1a10,0x4a2c18,0x6b5028,0x4d6a3a,0x4a6f9a,0x6f7c86,0x7a5220],
+    [0,1,2], [0,1,2],
+    ["average","slim","athletic","muscular","stocky","big","heavy","obese"]
+  ];
+  function lookOptions(v) {
+    if (!Array.isArray(v) || v.length !== options.length) return null;
+    for (let i=0; i<options.length; i++) if (!Number.isInteger(v[i]) || v[i]<0 || v[i]>=options[i].length) return null;
+    const [build,skin,hairStyle,hair,beard,eye,eyeShape,nose,physique] = options.map((row,i)=>row[v[i]]);
+    return {build,skin,hairStyle,hair,beard:build==="m"?beard:null,eye,eyeShape,nose,physique,stature:1};
+  }
+  function savedLook() {
+    try {
+      const v = JSON.parse(localStorage.getItem(LOOK_KEY));
+      return lookOptions(v) ? v : null;
+    } catch (_) { return null; }
+  }
+  const selected = CBZ.game?.mode === "city" ? savedLook() : null;
+  CBZ.readPlayerLook = () => selected && selected.slice();
+  CBZ.playerLookOptions = lookOptions;
+  CBZ.playerLookChoices = () => options.map(row=>row.slice());
+  CBZ.savePlayerLook = v => {
+    if (!lookOptions(v)) return false;
+    try {
+      localStorage.setItem(LOOK_KEY,JSON.stringify(v));
+      return true;
+    } catch (_) { return false; }
+  };
+  const measurements = CBZ.game?.mode === "city" && CBZ.careerBuild?.stats();
+  const playerBuild = selected ? options[0][selected[0]] : readSavedBuild();
 
   // orange prison jumpsuit with darker stripes — unmistakably "the convict"
   const playerChar = CBZ.makeCharacter({
@@ -31,7 +68,9 @@
     // through the look curve (world/materials.js)
     skin: 0xf0c39a, hair: 0x4a3526, shoes: 0x2b2b2b,
     stripes: 0xc85c00, belt: 0x6b4a2a,
-    build: playerBuild, longHair: playerBuild === "f", physique: "average", stature: 1,
+    build: playerBuild, longHair: playerBuild === "f",
+    ...lookOptions(selected),
+    stature: measurements?.height || 1, physique: measurements?.physique || "average",
   });
   CBZ.scene.add(playerChar.group);
 
@@ -99,7 +138,8 @@
     vy: 0,
     grounded: true,
     crouch: false,
-    radius: CBZ.TUNE.playerRadius,
+    // Scale a linear clearance with the cube root of mass. Reach stays on the rig.
+    radius: CBZ.TUNE.playerRadius * Math.cbrt(measurements?.weight || 1),
     speed: 0,
     hp: 100,
     dead: false,
@@ -113,6 +153,8 @@
   playerChar.group.position.copy(player.pos);
 
   CBZ.player = player;
+  // The first-person view, aim ray and third-person transitions share an eye line.
+  CBZ.playerEyeHeight = () => (player.prone ? 0.55 : player.crouch ? 1.18 : 1.65) * (measurements?.height || 1);
   CBZ.playerChar = playerChar;
   CBZ.applyPlayerRole = applyPlayerRole;
 
@@ -136,8 +178,9 @@
   // rig with the saved build.
   CBZ.setPlayerBuild = function (build) {
     build = (build === "f") ? "f" : "m";
-    if (build === readSavedBuild()) return false;   // already the active build
-    try { localStorage.setItem("cbz_playerBuild", build); } catch (e) {}
+    if (build === playerBuild) return false;   // already the active build
+    if (selected) { const v = selected.slice(); v[0] = build === "f" ? 1 : 0; CBZ.savePlayerLook(v); }
+    else try { localStorage.setItem("cbz_playerBuild", build); } catch (e) {}
     if (typeof CBZ.flashHint === "function") {
       CBZ.flashHint((build === "f" ? "Female" : "Male") + " build set. Reloading…", 1.6);
     }

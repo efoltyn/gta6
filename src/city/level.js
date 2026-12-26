@@ -760,8 +760,14 @@
   // every existing one-argument call site keeps working byte-for-byte — and for
   // an actor with no cover (which is almost all of them) this is the same two
   // lines it always was.
+  // A plainclothes officer has no visible badge or job title. A blown cover
+  // restores the real role. Other covers (e.g. pirates) still use their alias.
+  CBZ.cityPlainclothes = function (a) {
+    return !!(a && a._cover && (a._airMarshal || /^(?:intelligence (?:agent|officer)|cia (?:agent|officer)|undercover (?:agent|officer|cop))$/i.test(a.job) || /^(?:cia|agency|police)$/i.test(a._cover.org)) && coverLive(a));
+  };
   CBZ.cityTitle = function (a, viewer) {
     if (!a) return "Person";
+    if (CBZ.cityPlainclothes(a)) return "";
     const c = coverLive(a);
     if (c) {
       const see = seeThrough(a, viewer);

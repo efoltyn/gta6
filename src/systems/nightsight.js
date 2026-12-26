@@ -353,6 +353,7 @@
   function indoors(x, z, y) {
     if (YOU.in && (y == null || Math.abs(y - YOU.y) < 3) && (Math.abs(x - YOU.x) < 3 && Math.abs(z - YOU.z) < 3 || x > YOU.x0 && x < YOU.x1 && z > YOU.z0 && z < YOU.z1)) return true;
     const r = houseAt(x, z, y);
+    if (r && CBZ.household && CBZ.household.switchedOff && CBZ.household.switchedOff(r.b,x,z,y)) return false;
     if (!r || HERE.on || r.b !== HERE.r.b) return !!r;
     const f = HERE.f; return f ? x < f.x0 || x > f.x1 || z < f.z0 || z > f.z1 || f.own && !f.own(x, z, 0) || y != null && (y < f.y0 - 0.3 || y > f.y1) : y != null && Math.abs(y - HERE.y) >= 3;
   }
@@ -518,7 +519,7 @@
       YOU.x = P.x; YOU.y = P.y; YOU.z = P.z;
       const r = houseAt(P.x, P.z, P.y), onFoot = !(CBZ.player.driving || CBZ.player._aircraft);
       YOU.in = onFoot && !r && enclosed(P.x, P.y, P.z, YOU);      // (a footprint already answers: no rays)
-      HERE.r = r; HERE.x = P.x; HERE.z = P.z; HERE.y = P.y; HERE.f = r && CBZ.household && CBZ.household.flatAt ? CBZ.household.flatAt(r.b, P) : null; HERE.on = !r || !onFoot || lightsOn(r);
+      HERE.r = r; HERE.x = P.x; HERE.z = P.z; HERE.y = P.y; HERE.f = r && CBZ.household && CBZ.household.flatAt ? CBZ.household.flatAt(r.b, P, r.l) : null; HERE.on = !r || !onFoot || lightsOn(r);
       pl.roof = r || YOU.in ? 1 : 0;
       pl.peek = r || YOU.in || !onFoot || lampsUp() < 0.5 ? null : peekBox(); pl.peeks = pl.peek ? also : null;
       const bx = setBox(P.y); if (bx) pl.box = bx;                // (kept while the light fades: the eye leaves a room, the room stays where it is)
@@ -565,6 +566,7 @@
     inside: function (x, z, y) { return !!houseAt(x, z, y) || indoors(x, z, y); },      // under a roof, lit or not
     // a lot's own: has it power, is it one household's house, is it yours, is somebody awake in it (city/household.js)
     powered: powered, house: aHouse, yours: yours, someoneUp: someoneUp, within: within,
+    currentRoom: function () { return HERE.f; },
     unlitBox: function () { return HERE.r && !HERE.on ? (HERE.f && powered(HERE.r.l) ? HERE.f : HERE.r) : null; },     // the building (or the flat) you stand in, when no light is on in it
     // why a spot counts as a room: "building" (a footprint), "walls" (what stands round it), or "" (tools/night-rooms-check.mjs)
     roomAt: function (x, z, y) { return inBuilding(x, z, y) ? "building" : enclosed(x, y || 0, z, null) ? "walls" : ""; },

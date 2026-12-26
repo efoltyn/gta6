@@ -288,6 +288,64 @@
     if (CBZ.cityGig) out.push({ id: "dispatch", name: "Dispatch", role: "Work", kind: "service" });
     return out;
   }
+  // Keep the jail directory tied to live custody records. A caller or a
+  // missed message may still be on the phone after release or transfer.
+  function inmates() {
+    const records = CBZ.custody?.held?.() || [];
+    return records.filter(r => r.agency !== "gang" && (r.status === "held" || r.status === "convicted"));
+  }
+  function visitInmate(id) {
+    if (!inmates().some(r => r.id === id)) return { ok:false, msg:"No longer in custody." };
+    return CBZ.jailVisits?.route(id) || { ok:false, msg:"Visiting is unavailable." };
+  }
+  function booking(r) {
+    if (!r || !r.name || r.agency === "gang" || !["held","convicted"].includes(r.status)) return null;
+    const id = r.id, line = r.name + " is in custody at " + (r.facility?.name || "the jail") + ".";
+    return { key:"booking:" + id, id:"booking:" + id, name:"Police", role:"Custody desk",
+      line, voicemail:line, choices:[
+        { id:"visit", label:"Plan a visit", run() {
+          const result = visitInmate(id);
+          return { ok:result.ok, line:result.msg, why:result.msg };
+        } },
+        { id:"later", label:"Later", run:() => ({ok:true,line:"Call us if you need directions."}) },
+      ] };
+  }
+  CBZ.jailCall = function (r) {
+    const call = booking(r);
+    return call && ring(call);
+  };
+  function jailTargets() {
+    const visits = CBZ.jailVisits;
+    if (!visits || !isPresident()) return [];
+    const people = new Map(), seen = new Set();
+    function add(p) {
+      if (!p?.id || !p.name || people.has(p.id) || (p.sid && seen.has(p.sid)) || !visits.canOrder(p)) return;
+      people.set(p.id, p);
+      if (p.sid) seen.add(p.sid);
+    }
+    for (const p of callable()) add(p);
+    // The meeting list includes only the last six friends. Keep the rest
+    // of the phone book, too. Services and crew hotlines are never people.
+    for (const c of CBZ.cityDialogue?.contacts?.() || []) {
+      add({ id:"met:" + c.id, kind:"met", name:c.name, gender:c.gender, sid:c.sid,
+        title:c.friend ? "Friend" : c.org || "Contact", notable:0.1 });
+    }
+    // Meeting a leader normally sends an envoy. An order must identify
+    // the actual head of state, including the rulers in Frontier.
+    const Q = CBZ.frontier?.realm;
+    for (const c of contacts()) if (c.kind === "leader") {
+      const cid = c.id.startsWith("leader:") ? c.id.slice(7) :
+        Q && /^land:\d+$/.test(c.id) ? Q.id(+c.id.slice(5)) : null;
+      if (cid) add(CBZ.stateVisit?.person?.(cid));
+    }
+    return Array.from(people.values());
+  }
+  function orderArrest(p) {
+    // A reshuffle during confirmation must not arrest the new officeholder.
+    const person = jailTargets().find(q => q.id === p.id && q.sid === p.sid && q.name === p.name);
+    if (!person) return { ok:false, msg:"That order is no longer available." };
+    return CBZ.jailVisits.order(person);
+  }
   function contactById(id) { const l = contacts(); for (let i = 0; i < l.length; i++) if (l[i].id === id) return l[i]; return null; }
   function Meet() { return CBZ.presidentMeet || null; }
   function callable() { const T = Meet(); if (!T || !T.people) return []; try { return T.people() || []; } catch (e) { return []; } }
@@ -695,7 +753,13 @@
     const name = (who && who.name) || (c && c.name), role = (who && who.role) || (c && c.role) || "";
     if (!name) return null;
     let line = null, choices = [], onDrop = null, matter = false;
-    if (id.indexOf("desk:") === 0) {
+    if (id.startsWith("booking:")) {
+      const current = booking(inmates().find(r => "booking:" + r.id === id));
+      delete PENDING[id];
+      line = current ? current.line : "That person is no longer in custody.";
+      choices = current ? current.choices : [];
+      matter = !!current;
+    } else if (id.indexOf("desk:") === 0) {
       const O = CBZ.presidentOffice;
       let cb = null;
       try { cb = O && O.callBack ? O.callBack(id.slice(5)) : null; } catch (e) { cb = null; }
@@ -1209,7 +1273,7 @@
     const isLand = rec.category === "land" || !!lot.isLandParcel || rec.kind === "park";
     // A Frontier survey lot (frontier/life.js) carries its own buildings: once
     // its cabin or tower stands, it is no longer bare ground for a hangar.
-    const survey = lot.survey || null, raised = survey && survey.building;
+    const survey = lot.survey || null, raised = (survey && survey.building) || lot._raised;
     const cleared = !raised && !!(isLand || lot.demolished || (plot && plot.cleared));
     const lotW = lot.w || (lot.building && lot.building.w) || 20;
     const lotD = lot.d || (lot.building && lot.building.d) || 20;
@@ -1228,7 +1292,7 @@
     const cleanAddr = String(rec.address || "").replace(/,\s*$/, "").trim();
     const rawName = String(rec.name || "").trim();
     const isGenericHomeName = !rawName || /^(house|home|apartments?|residence|island tower)\b/i.test(rawName);
-    const storeys = rec.storeys || 1;
+    const storeys = raised && raised.storeys || rec.storeys || 1;
     const sqft = rec.sqft || Math.round((lotW * lotD * storeys * (badge === "HOME" ? 7.2 : 10.76)) / 50) * 50;
     const beds = badge === "HOME" ? (rec.beds || Math.max(1, Math.min(6, Math.round((lotW * lotD * storeys) / 145)))) : 0;
     const floorTag = badge === "HOME" ? homeFloorTag(lot) : "";
@@ -1288,7 +1352,8 @@
       floorTag: floorTag,
       // what the deed itself offers (an owned Frontier survey lot: its cabin,
       // apartments and skyscraper): [{label, run() -> {ok, msg}}]
-      actions: owned && survey && CBZ.frontier && CBZ.frontier.deedActions ? CBZ.frontier.deedActions(survey) : null,
+      actions: owned && survey && CBZ.frontier && CBZ.frontier.deedActions ? CBZ.frontier.deedActions(survey) :
+        (owned && lot.isLandParcel && CBZ.cityProjects ? CBZ.cityProjects.actions(plot) : null),
       rec: rec,
       plot: plot,
     };
@@ -2103,7 +2168,7 @@
     callBack: callBack, missed: missed,
     pending: function (id) { const p = pendingFor(id); return p ? { line: p.line, choices: p.choices.map(function (c) { return c.label; }) } : null; },
     recents: function () { return LOG.filter(function (e) { return e.dir === "missed" || e.dir === "text"; }).reverse().map(function (e) { return { name: e.name, text: e.text, kind: e.dir }; }); },
-    contacts: contacts,
+    contacts: contacts, inmates, visitInmate, jailTargets, orderArrest, isPresident,
     call: call, choose: choose, hangup: hangup, conv: publicConv,
     ring: ring, ringing: ringing, answer: answer, decline: decline,
     unread: function () { const H = CBZ.holler, h = H ? H.unread().total : 0; return { news: UNREAD.news, calls: UNREAD.calls, social: h, total: UNREAD.news + UNREAD.calls + h + (RINGING ? 1 : 0) }; },

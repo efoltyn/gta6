@@ -374,20 +374,22 @@
       let a = secs.get(k); if (!a) { a = []; secs.set(k, a); } a.push(it);
     }
     if (!this.geo.boundingSphere) this.geo.computeBoundingSphere();
-    const pr = this.geo.boundingSphere ? this.geo.boundingSphere.radius : 4;
+    const pr = this.geo.boundingSphere ? this.geo.boundingSphere.radius + this.geo.boundingSphere.center.length() : 4;
     const mat = DK.litMaterial();
     const self = this;
     secs.forEach(function (recs) {
       const g = self.geo.clone();
       let nx = 1e9, xx = -1e9, ny = 1e9, xy = -1e9, nz = 1e9, xz = -1e9;
+      let scale = 1;
       for (const r of recs) {
+        if (Math.abs(r.sy) > scale) scale = Math.abs(r.sy);
         if (r.x < nx) nx = r.x; if (r.x > xx) xx = r.x;
         if (r.y < ny) ny = r.y; if (r.y > xy) xy = r.y;
         if (r.z < nz) nz = r.z; if (r.z > xz) xz = r.z;
       }
-      g.boundingSphere = new THREE.Sphere(new THREE.Vector3((nx + xx) / 2, (ny + xy) / 2, (nz + xz) / 2),
-        Math.hypot(xx - nx, xy - ny, xz - nz) / 2 + pr + 1);
       const im = new THREE.InstancedMesh(g, mat, recs.length);
+      im._cbzCellSphere = im.boundingSphere = new THREE.Sphere(new THREE.Vector3((nx + xx) / 2, (ny + xy) / 2, (nz + xz) / 2),
+        Math.hypot(xx - nx, xy - ny, xz - nz) / 2 + pr * scale + 1);
       im.name = "roofplant-" + self.name;
       im.castShadow = !!self.cast; im.receiveShadow = true;
       im.frustumCulled = true;

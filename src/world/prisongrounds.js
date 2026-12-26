@@ -305,15 +305,16 @@
   ground(0, (SY.z0 - 64) / 2, 84, -64 - SY.z0, "asphalt", { program: "north-court" });
   // the sally port: pen fences, inner vehicle gate (shut), the wall gate (shut, solid)
   const PEN = { x0: 90, x1: 114, z1: -98 };
+  const gateOpen = !!CBZ.prisonRoot?.userData.vehicleGateOpen;
   fence({ x0: PEN.x0, z0: OUT.z0 + 0.5, x1: PEN.x0, z1: PEN.z1, h: 4.6 });
   fence({ x0: PEN.x1, z0: OUT.z0 + 0.5, x1: PEN.x1, z1: PEN.z1, h: 4.6 });
-  fence({ x0: PEN.x0, z0: PEN.z1, x1: PEN.x1, z1: PEN.z1, h: 4.6, gates: [{ at: 12, w: 9, open: false, sign: "STOP\nALL VEHICLES SUBJECT TO SEARCH" }] });
+  fence({ x0: PEN.x0, z0: PEN.z1, x1: PEN.x1, z1: PEN.z1, h: 4.6, gates: [{ at: 12, w: 9, open: gateOpen, sign: "STOP\nALL VEHICLES SUBJECT TO SEARCH" }] });
   ground((PEN.x0 + PEN.x1) / 2, (OUT.z0 + PEN.z1) / 2, PEN.x1 - PEN.x0, PEN.z1 - OUT.z0, "asphalt", { y: 0.025 });
   for (let i = 0; i < 4; i++) paint(PEN.x0 + 4 + i * 5.5, PEN.z1 + 1.2, 3.0, 0.14, 0xe1c744);
   (function wallGate() {
     // two leaves of ribbed steel in the wall's gap, each solid, noBreach, LOS
     const YHn = (CBZ.DIM && CBZ.DIM.YH) || 11;
-    for (const s of [0, 1]) {
+    if (!gateOpen) for (const s of [0, 1]) {
       const cx = VG.x0 + 5 + s * 10;
       const leaf = addBox(cx, 3.6, VG.z, 9.7, 7.2, 0.32, 0x4a525c, { solid: true, blockLOS: true, y0: 0, y1: 7.2 });
       if (leaf.userData.collider) leaf.userData.collider.noBreach = true;
@@ -322,7 +323,7 @@
       for (const y of [0.9, 2.6, 4.3, 6.0]) stat(new THREE.BoxGeometry(9.5, 0.18, 0.12), steelDark, cx, y, VG.z - 0.22, { cast: false });
     }
     // the wicket in the west leaf, a hinge column either side, a lintel beam with the coil over it
-    stat(new THREE.BoxGeometry(0.9, 2.1, 0.06), steelDark, VG.x0 + 2.2, 1.06, VG.z + 0.2, { cast: false });
+    if (!gateOpen) stat(new THREE.BoxGeometry(0.9, 2.1, 0.06), steelDark, VG.x0 + 2.2, 1.06, VG.z + 0.2, { cast: false });
     for (const x of [VG.x0 - 0.5, VG.x1 + 0.5]) {
       const col = addBox(x, YHn / 2, VG.z, 1.4, YHn, 1.6, 0x9aa3ad, { solid: true, blockLOS: true, y0: 0, y1: YHn });
       if (col.userData.collider) col.userData.collider.noBreach = true;

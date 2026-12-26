@@ -138,7 +138,7 @@
         box(0, OFF + 0.4, cy, W + 0.4, 0.75, 0.05, GRATE);
         for (let k = 0; k < nBr; k++) {
           const u = -W / 2 + 0.4 + (W - 0.8) * k / (nBr - 1);
-          box(u, (OFF + 0.78) / 2, cy - 0.08, 0.08, OFF + 0.78, 0.1, STEEL);
+          box(u, (OFF + 0.78) / 2, cy - 0.07, 0.08, OFF + 0.78, 0.1, STEEL);
         }
         const nPost = Math.max(2, Math.round(W / 2) + 1);
         for (let k = 0; k < nPost; k++) box(-W / 2 - 0.15 + (W + 0.3) * k / (nPost - 1), OFF + 0.75, cy + 0.5, 0.04, 0.04, 1.0, RAIL);
@@ -148,6 +148,7 @@
         const nLamp = Math.max(2, Math.round(W / 3.5));
         for (let k = 0; k < nLamp; k++) {
           const u = -W / 2 + W * (k + 0.5) / nLamp;
+          box(u, OFF, y0 + H + 0.23, 0.06, 0.06, 0.16, STEEL);  // upright on the top channel
           box(u, OFF + 0.45, y0 + H + 0.3, 0.05, 0.9, 0.05, STEEL);
           box(u, OFF + 0.95, y0 + H + 0.22, 0.32, 0.24, 0.14, LAMP);
         }
@@ -169,19 +170,17 @@
         tracked.push(face);
         city.root.add(face);
         if (boardParts.length) {
-          if (THREE.BufferGeometryUtils && THREE.BufferGeometryUtils.mergeBufferGeometries) {
-            const fg = THREE.BufferGeometryUtils.mergeBufferGeometries(boardParts, false);
+          const fg = THREE.BufferGeometryUtils?.mergeBufferGeometries?.(boardParts, false);
+          if (fg) {
             for (const p of boardParts) p.dispose();
-            if (fg) {
-              fg.computeBoundingSphere();
-              const frameMesh = new THREE.Mesh(fg, steelMat());
-              frameMesh.name = "wall-billboard"; frameMesh.castShadow = true; frameMesh.receiveShadow = true;
-              frameMesh.matrixAutoUpdate = false; frameMesh.updateMatrix();
-              if (down) frameMesh.visible = false;
-              b._roofExtras.push(frameMesh);
-              tracked.push(frameMesh);
-              city.root.add(frameMesh);
-            }
+            fg.computeBoundingSphere();
+            const frameMesh = new THREE.Mesh(fg, steelMat());
+            frameMesh.name = "wall-billboard"; frameMesh.castShadow = true; frameMesh.receiveShadow = true;
+            frameMesh.matrixAutoUpdate = false; frameMesh.updateMatrix();
+            if (down) frameMesh.visible = false;
+            b._roofExtras.push(frameMesh);
+            tracked.push(frameMesh);
+            city.root.add(frameMesh);
           } else {
             for (const p of boardParts) {
               const pm = new THREE.Mesh(p, steelMat());

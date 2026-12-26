@@ -426,7 +426,7 @@
                                       own, or one that keeps <project_vertex> and <clipping_planes_fragment>
        CBZ.softGlsl(root, l)          the vertex half for a shader that places its things itself
        userData.softEnd = 320         the same end, said by whoever leaves out whole cells past it (core/farcull.js)
-       userData.drawAir = [y0, y1]    it is not drawn from above y1: its distance draws in from afar while the eye rises
+       userData.drawAir = [y0, y1, groundY]    heights relative to optional groundY. Above y1 it is gone: its distance draws in from afar while the eye rises
                                       from y0, and all the way there it thins, near and far alike: what lies straight
                                       below was whole to 400 m and gone twenty metres higher
        userData.packFar = 1           a building's fittings: they end where it stands as its far copy (CBZ.fitFar)
@@ -460,7 +460,8 @@
     if (u.packFar) { const f = CBZ.fitFar(); if (f < 1e8 && !(d > 0 && d < f)) d = f; }
     d = Math.ceil(d);
     const A = u.drawAir; if (!A || !CBZ.camera) return d;
-    const y = (CBZ.renderer && CBZ.renderer.info && CBZ.renderer.info.render && CBZ.camera === _softCam && CBZ.renderer.info.render.frame === _softF) ? _softY : CBZ.camera.matrixWorld.elements[13]; if (!(y > A[0])) return d;
+    const eyeY = (CBZ.renderer && CBZ.renderer.info && CBZ.renderer.info.render && CBZ.camera === _softCam && CBZ.renderer.info.render.frame === _softF) ? _softY : CBZ.camera.matrixWorld.elements[13];
+    const y = eyeY - (A[2] || 0); if (!(y > A[0])) return d;
     const t = Math.floor(Math.min(1, (y - A[0]) / (A[1] - A[0])) * 64) / 64, a = Math.min(d || 1e9, S.reach || 2500);
     return Math.max(1, Math.round(a + (Math.min(a, A[1] * 0.98) - a) * t)) + Math.min(t, 63 / 64);      // (in steps of two metres: whoever keeps a list by it makes it anew for each)
   };

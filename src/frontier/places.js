@@ -19,8 +19,16 @@
   }
   function sign(A,x,z,yaw,title,sub,w=6){
     const group=new THREE.Group();
-    group.position.set(x,F.height(x,z),z);group.rotation.y=yaw;A.root.add(group);
-    for(const dx of [-.37,.37])block(group,w*dx,1.57,0,.105,3.14,.105,0x738386);
+    // A level board on two separate footings. The drawn ground lies below
+    // walking height, and the verge can drop across the width of the sign.
+    const feet=[-.37,.37].map(k=>{
+      const dx=k*w,X=x+Math.cos(yaw)*dx,Z=z-Math.sin(yaw)*dx,h=F.height(X,Z);
+      return {dx,h,base:Math.min(h,F.bedY&&h===0?F.bedY(X,Z):h)-.12};
+    });
+    const y=Math.max(F.height(x,z),feet[0].h,feet[1].h);
+    group.position.set(x,y,z);group.rotation.y=yaw;A.root.add(group);
+    // Keep the slender supports while the board is still legible.
+    for(const {dx,base} of feet)block(group,dx,(3.14+base-y)/2,0,.105,3.14+y-base,.105,0x738386).userData.packAll=true;
     // (painted when it is first seen: every sign of the country was, seventy-six of them, a third of a megabyte each, before the first step)
     const tex=C.lazyCanvasTexture(512,160,ct=>{
       ct.fillStyle="#094a42";ct.fillRect(0,0,512,160);
@@ -210,7 +218,9 @@
       yield;
       const rich=[1,5,7,8].includes(i),w=rich?22:13,d=rich?18:11,st=rich?2:1;
       const side=z===-667?0:z===-732?1:(x>0?2:3);
-      const b=C.cityMakeBuilding(A.root,x,z,w,d,st,rich?0xe9e3d6:0xb57650,side,{facade:"house",stairs:rich});
+      const style=({1:"manor",5:"terracevilla",7:"terracevilla",8:"romanvilla"})[i];
+      const b=C.cityMakeBuilding(A.root,x,z,w,d,st,rich?0xe9e3d6:0xb57650,side,
+        {facade:"office",house:true,stairs:false,dress:style?{style}:undefined});
       const nx=[0,0,1,-1][side],nz=[1,-1,0,0][side];
       const lot={cx:x,cz:z,i:500+i,j:0,w:w+10,d:d+10,wealth:rich?1:.4,building:b,kind:"home",outskirtsId:"frontier-house-"+i};
       b.name=title;b.side=side;b.door={x:x-nx*(w/2-1.6),z:z-nz*(d/2-1.6),nx,nz};
@@ -218,10 +228,7 @@
         door:b.door,floorY:0,beds:rich?5:2,sqft:Math.round(w*d*st*10.76),blurb:rich?"Private estate":"Country home"};
       A.homeLots.push(lot);A.lots.push(lot);F.homes.push(lot);
       C.cityHouse?.furnish(b,lot);
-      if(rich){
-        for(let j=-1;j<=1;j+=2)block(A.root,x+j*6,1.75,z+d/2+1,.42,3.5,.42,0xe6dac7);
-        block(A.root,x,3.6,z+d/2+1,14,.28,3.2,0xfff5e4);
-      }
+      if(style==="terracevilla")C.cityEstate?.dress(b,"mansion");
     }
     yield;F.firstStop?.(A,sign);                                                        // (first_hour.js)
     yield;F.capital?.(A,sign);                                                          // (capital.js)

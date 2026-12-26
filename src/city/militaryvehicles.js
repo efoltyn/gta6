@@ -65,6 +65,7 @@
     // yawed hull, not a wall, and blood (gore.js) must land on the hull
     if (rec.collider && !rec.collider.ref) rec.collider.veh = rec.group;
     props.push(rec);
+    if (rec.kind === "plane" || rec.kind === "heli" && rec.unitId) CBZ.airMarshalBase?.(rec);
     if (CBZ.carLod && CBZ.carLod.watch) CBZ.carLod.watch(rec.group);
     return rec;
   }
@@ -79,7 +80,7 @@
   // airliner becomes interactable where a real door/fuselage would be.
   function footprintDistance(v, x, z) {
     const dx = x - v.pos.x, dz = z - v.pos.z;
-    const a = -(v.heading || 0), ca = Math.cos(a), sa = Math.sin(a);
+    const a = v.heading || 0, ca = Math.cos(a), sa = Math.sin(a);
     const lx = dx * ca - dz * sa, lz = dx * sa + dz * ca;
     const ox = Math.max(0, Math.abs(lx) - Math.max(0.5, v.footW || 3) * 0.5);
     const oz = Math.max(0, Math.abs(lz) - Math.max(0.5, v.footL || 5) * 0.5);
@@ -298,15 +299,18 @@
   // in its seat, and returning it to the authored pad restores both the solid
   // footprint and the ordinary boarding verb.  Aircraft.js owns the flight;
   // this module remains the single authority for the parked registry.
-  CBZ.cityClaimMilitaryVehicle = function (rec, pilot) {
+  CBZ.cityClaimMilitaryVehicle = function (rec, pilot, boarding) {
     if (!rec || rec.taken || rec._aiActive || !rec.group || !rec.group.parent || !pilot || pilot.dead) return false;
     rec.taken = true; rec._aiActive = true; rec._aiPilot = pilot;
     rec._aiHome = {
       x: rec.pos.x, y: rec.pos.y || 0, z: rec.pos.z,
       heading: rec.group.rotation.y || rec.heading || 0,
     };
-    detachParkedCollider(rec);
+    if (!boarding) detachParkedCollider(rec);
     return true;
+  };
+  CBZ.cityDepartMilitaryVehicle = function (rec) {
+    if (rec?._aiActive && rec.taken) detachParkedCollider(rec);
   };
   CBZ.cityReleaseMilitaryVehicle = function (rec, destroyed) {
     if (!rec) return;
@@ -343,7 +347,7 @@
       find: function (px, pz, ctx, push) {
         const py = ctx && ctx.pos && ctx.pos.y != null ? ctx.pos.y + 0.9 : null;
         const v = CBZ.cityNearestMilitaryVehicle && CBZ.cityNearestMilitaryVehicle(px, pz, 5.5, py);
-        if (v) push(v, vehicleSurfaceDistance(v, px, pz, py));
+        if (v && v.kind !== "tank") push(v, vehicleSurfaceDistance(v, px, pz, py));
       },
     });
     if (I.describe) {
@@ -368,7 +372,7 @@
       I.register("milvehicle", {
         id: "milveh-take", slot: "e", ride: true, bad: true, campaignSafe: true,
         // (rolling or in the air nobody climbs up to it; and aboard one that has a flight to make, one talks to the pilot: city/hijack.js)
-        canShow: function (v) { return !v._underway && !(v._line && CBZ.cityCabinAboard && CBZ.cityCabinAboard(v)); },
+        canShow: function (v) { return v.kind !== "tank" && !v._underway && !v._line; },
         label: function (v) {
           return v.civilian ? (v.flightKind === "airliner" ? "Hijack" : "Steal")
             : (v.kind === "tank" || v.kind === "patriot" || v.kind === "mlrs") ? "Commandeer"
@@ -401,7 +405,51 @@
   //  the crime + manhunt exactly like storage.js stealBaseJet, then dispatches
   //  to AIR (flyable stand-in) or GROUND (armor drive sim).
   // ============================================================
-  function boardVehicle(rec) {
+  // A tank is boarded from the track steps under the turret, or over the
+  // driver's glacis. The deck at the rear and the gun are not entrances.
+  // Both the use key and physical contact go through the same lock.
+  function parkedTank(v) {
+    return v?.kind === "tank" && !v.taken && !v._aiActive && !v.destroyed && !(v.fuse > 0) &&
+      v.group?.parent && v.group.visible !== false && inWorld(v);
+  }
+  function tankContact(kick, only) {
+    const P = CBZ.player;
+    if (!P?.pos || !activeCtx() || P.dead || P.driving || P._aircraft || P._vehicle || armor ||
+        CBZ.cuffedPlayer?.on() || CBZ.aircraftDoorArc?.active || !CBZ.doorContact) return false;
+    const p = P.pos;
+    for (let i = 0; i < props.length; ++i) {
+      const v = props[i];
+      if ((only && v !== only) || !parkedTank(v)) continue;
+      const dx = p.x - v.pos.x, dz = p.z - v.pos.z;
+      if (dx*dx+dz*dz > 49 || Math.abs(p.y-v.pos.y) > 1.1) continue;
+      const a = v.heading || 0, c = Math.cos(a), s = Math.sin(a);
+      const u = dx*c-dz*s, w = dx*s+dz*c, hw = v.footW*.5, hl = v.footL*.5;
+      let x, z;
+      if (Math.abs(w) <= 2 && Math.abs(u) >= hw-.1) {
+        const side = (u < 0 ? -hw : hw) - u;
+        x = p.x + c*side; z = p.z - s*side;
+      } else if (Math.abs(u) < 1.1 && w >= hl-.1) {
+        x = p.x + s*(hl-w); z = p.z + c*(hl-w);
+      } else continue;
+      const d = Math.hypot(x-p.x,z-p.z);
+      if (d < .05 || d > 1.5 || CBZ.rayColliders?.(p.x,p.y+1,p.z,(x-p.x)/d,0,(z-p.z)/d,d,null,{skip:v.collider})) continue;
+      const unlocked = v._hatchOpen || v._heldBy || (v.owned && !v.hot) || v.issuedTo?.();
+      return CBZ.doorContact(v,x,z,kick,!!unlocked,4,()=>{
+        // During the swing the army may have dispatched this exact hull.
+        if (!parkedTank(v) || !props.includes(v) || Math.hypot(v.pos.x-p.x,v.pos.z-p.z)>6) return;
+        if (boardVehicle(v, true)) v._hatchOpen = true;
+      },gives=>{
+        // The first blows draw a search to the sound. A theft is only
+        // reported with an offender once they actually take the controls.
+        if (!gives) CBZ.fortAlert?.(x,z,{level:.65});
+      });
+    }
+    return false;
+  }
+  CBZ.tankHatchTry = kick => tankContact(kick);
+  function boardVehicle(rec, hatch) {
+    if (rec?.kind === "tank" && !hatch && g.mode === "city") return tankContact(false, rec);
+    if (rec && rec._line) return false; // scheduled flights go through their real cabin and cockpit
     if (!rec) return false;
     if (rec.destroyed || rec.fuse > 0) { note(rec.kind === "heli" || rec.kind === "plane" ? "The airframe is wrecked." : "Nobody drives that again.", 1.5); return false; }
     if (rec.taken) {
@@ -462,18 +510,19 @@
     // the parked solid leaves with the machine (idempotent — the air path may
     // have already detached it inside citySpawnFlyableFromProp).
     detachParkedCollider(rec);
-    if (wasFreight) return true;                    // unloading, not stealing
+    if (wasFreight || (rec.kind === "tank" && rec._hatchOpen)) return true;                    // unloading, not stealing
     // YOUR OWN ARMY'S TRUCK: a soldier of The Isles' army takes the motor
     // pool's Humvee as issue (island_civic.js tags it `issuedTo`); anybody
     // else is stealing it, like any machine
     if (rec.issuedTo && rec.issuedTo()) return true;
     // one you bought and paid for is yours to take (it was four stars and "owner not aboard" every time)
     if (rec.owned && !rec.hot) return true;
+    if (air) CBZ.airMarshalAlert?.(rec.pos);
     // THEFT + HEAT (mirror storage.js stealBaseJet): grand theft of military
     // hardware is instant, loud, and pins a hard manhunt. Ground = 3★, air = 4★.
     if (CBZ.cityCrime) { try { CBZ.cityCrime(120, { type: rec.civilian ? "aircraft-hijacking" : "grand-theft-military", x: rec.pos.x, z: rec.pos.z, instant: true }); } catch (e) {} }
     if (CBZ.cityForceStars) { try { CBZ.cityForceStars(rec.kind === "heli" || rec.kind === "plane" ? 4 : 3); } catch (e) {} }
-    big(rec.civilian ? "Tower reports a " + name + " departing with no clearance, owner not aboard." : "Base alert: a " + name + " just rolled off the reservation. Units scrambling.");
+    if (rec.kind !== "tank") big(rec.civilian ? "Tower reports a " + name + " departing with no clearance, owner not aboard." : "Base alert: a " + name + " just rolled off the reservation. Units scrambling.");
     // No abstract bell for the theft flag. The visible base response, wanted
     // escalation and dispatch message carry the event without a sound following
     // the stolen aircraft into the sky.
@@ -585,7 +634,7 @@
     // you, at the controls, are the crew: the hull shows its men at their posts
     const veh = unitOf(rec);
     if (veh && CBZ.cityUnitCrew) CBZ.cityUnitCrew(veh, true);
-    if (CBZ.city && CBZ.city.note) {
+    if (rec.kind !== "tank" && CBZ.city && CBZ.city.note) {
       const m = fireMode(weaponOf(rec));
       const ctrl = CBZ.touchMode ? "" : m === "patriot" || m === "mlrs" ? "[M] map · click to fire"
         : m === "cannon" ? "click to fire · [H] homing on/off" : m ? "click to fire" : "";
@@ -1360,13 +1409,13 @@
 
     // 2. City peds (including Fort Brandt garrison sentries, Defence HQ guards, citizens)
     const pedLethal = isHeavy ? 1.15 : 3.2;
-    const peds = CBZ.cityPeds;
+    const peds = CBZ.cityPedsNear?.() || CBZ.cityPeds;
     if (peds && peds.length) {
       for (let i = 0; i < peds.length; i++) {
         const p = peds[i];
         if (!p || p.dead || p.inCar || !p.pos) continue;
         const dx = p.pos.x - rec.pos.x, dz = p.pos.z - rec.pos.z;
-        if (dx * dx + dz * dz > maxR2) continue;
+        if (dx * dx + dz * dz > maxR2 || Math.abs((p.pos.y||0)-(rec.pos.y||0))>2.4) continue;
         const along = dx * fx + dz * fz, lat = dx * rx + dz * rz;
         if (Math.abs(along) > hl + 0.38 || Math.abs(lat) > hw + 0.38) continue;
         if ((p._tankHitUntil || 0) > nowMs) continue;
@@ -1388,7 +1437,7 @@
         const m = meds[i];
         if (!m || m.dead || m.inCar || !m.pos) continue;
         const dx = m.pos.x - rec.pos.x, dz = m.pos.z - rec.pos.z;
-        if (dx * dx + dz * dz > maxR2) continue;
+        if (dx * dx + dz * dz > maxR2 || Math.abs((m.pos.y||0)-(rec.pos.y||0))>2.4) continue;
         const along = dx * fx + dz * fz, lat = dx * rx + dz * rz;
         if (Math.abs(along) > hl + 0.38 || Math.abs(lat) > hw + 0.38) continue;
         if ((m._tankHitUntil || 0) > nowMs) continue;
@@ -1412,7 +1461,7 @@
         const c = cops[i];
         if (!c || c.dead || !c.pos) continue;
         const dx = c.pos.x - rec.pos.x, dz = c.pos.z - rec.pos.z;
-        if (dx * dx + dz * dz > maxR2) continue;
+        if (dx * dx + dz * dz > maxR2 || Math.abs((c.pos.y||0)-(rec.pos.y||0))>2.4) continue;
         const along = dx * fx + dz * fz, lat = dx * rx + dz * rz;
         if (Math.abs(along) > hl + 0.38 || Math.abs(lat) > hw + 0.38) continue;
         if ((c._tankHitUntil || 0) > nowMs) continue;

@@ -61,7 +61,7 @@
   const may=(i,f)=>!FORMS[f]||f===form(i)?"It is one already.":!i?"That is done in the White House.":"";
   // how likely it goes well when he takes what nobody gave him: the soldiers, and the people
   const odds=i=>clamp(.05,.95,.12+liked(i)/125+Q.size(i,"base")*.13+(decree(i)?.2:0));
-  function set(i,f,why){row(i).form=f;row(i).formDay=day();Q.flags();heard(i,FORMS[f].said);wire(why);save();}
+  function set(i,f,why){delete row(i).entry;delete row(i).entryForm;row(i).form=f;row(i).formDay=day();Q.flags();heard(i,FORMS[f].said);wire(why);save();}
   function change(i,f){
     const no=may(i,f);if(no)return{ok:false,line:no};const over=row(i).over,w=FORMS[f],to=w.name(short(i));
     // whoever holds it says what it is
@@ -97,12 +97,61 @@
       return r();}});
     const first=mine(i)&&now!=="crown"?["crown",...L.filter(f=>f!=="crown")]:L;
     return[pick(first[0]),pick(first[1]),{id:"st-more",label:"More",go:()=>say("",FORMS[now].name(short(i)),first.slice(2).map(pick))}];}
+  function pageOptions(name,L,k=0){
+    return L.length-k<=3?L.slice(k):[...L.slice(k,k+2),{id:"st-more-"+k,label:"More",go:()=>say("",name,pageOptions(name,L,k+2))}];
+  }
+  // Apply the same laws at the road, ticket desk, flight gate and arrivals.
+  function entry(i){
+    const policies={open:"Open entry",standard:"Passport checks",fee:"Entry fee",permit:"Require visas",closed:"Residents only"};
+    const current=C.passport?.law(Q.id(i))||"standard";
+    const choices=Object.keys(policies).filter(k=>k!==current).map(k=>({
+      id:"entry-"+k,label:policies[k],go(){
+        if(!Q.yours(i))return say("You no longer hold office.");
+        const war=F.moves?.foe(i)>=0,open=k==="open"||k==="standard";
+        const vote=decree(i)?null:ask(i,"entry:"+k,k==="closed"?(war ? .71 : .27):open?(war ? .31 : .67):.56);
+        if(vote&&!vote.ok)return say(vote.line);
+        const q=row(i);q.entry=k;q.entryForm=form(i);
+        move(i,k==="closed"&&!war?-7:open&&!war?3:0);
+        const line=policies[k]+" at all ports of entry.";
+        wire(short(i)+" · "+line);save();
+        return say((vote?vote.line+" ":"")+line);
+      }
+    }));
+    return say("Current law · "+policies[current],"Entry rules",pageOptions("Entry rules",choices));
+  }
   function walls(i){
-    const W=F.walls;if(!W)return[];const L=W.mine(i).map(q=>({id:"st-w"+q.b,label:short(q.b),go:()=>wall(i,q.b)})),page=k=>L.length-k<=3?L.slice(k):[...L.slice(k,k+2),{id:"st-w-more",label:"More",go:()=>say("",short(i),page(k+2))}];return page(0);}
+    const W=F.walls;if(!W)return[];
+    const L=W.mine(i).map(q=>({id:"st-w"+q.b,label:short(q.b),go:()=>wall(i,q.b)}));
+    // An occupied or annexed border is omitted from W.mine. The cabinet
+    // can still dismantle either side's surviving concrete.
+    const clear=[];
+    for(let a=0;a<N;a++)if(Q.head(a)===i)for(let b=0;b<N;b++){
+      const q=W.of(a,b);if(!q||q.by!==a||q.down||a===i&&Q.head(b)!==i)continue;
+      clear.push({id:"remove-"+a+"-"+b,label:short(a)+" / "+short(b),go:()=>say("Remove the wall between "+short(a)+" and "+short(b)+"?","Border works",[
+        {id:"remove-confirm",label:"Tear it down",go(){
+          if(!Q.yours(i)||Q.head(a)!==i)return say("The order was refused.");
+          W.raze(a,b);Q.stir(a,4);return say("The crews start today.");
+        }}])});
+    }
+    if(clear.length)L.unshift({id:"st-clear",label:"Captured walls",go:()=>say("","Captured walls",pageOptions("Captured walls",clear))});
+    if(C.passport)L.unshift({id:"st-entry",label:"Entry rules",go:()=>entry(i)});
+    return pageOptions(short(i),L);
+  }
   function wall(i,b){
     const W=F.walls,q=W.of(i,b),key="wall:"+b,name="Border with "+short(b);
+    if(q?.down)return say("Demolition is underway.",name);
     if(q&&q.by===i){const p=Math.round(q.done*100);return say(p>=100?W.km(i,b)+" of it, and it stands. "+$(W.keep(q))+" a day.":p+" of a hundred is up."+(q.stop?" Nobody is working on it.":""),name,[p<100?{id:"st-w-go",label:q.stop?"Go on building":"Stop building",go(){const on=!q.stop;W.stop(i,b,on);return say(on?"They have packed up.":"They begin again in the morning.");}}:null,{id:"st-w-off",label:"Tear it down",go(){W.raze(i,b);Q.sour(i,b,14);return say("The first piece is down. There are people sitting on it.");}}].filter(Boolean));}
-    if(q)return say("They have built one against us already. "+Math.round(q.done*100)+" of a hundred.",name);
+    if(q){
+      const cost=Math.max(500,Math.ceil(W.keep(q)*6/100)*100);
+      return say(short(b)+" controls the wall. "+Math.round(q.done*100)+"% built.",name,[{
+        id:"st-reopen",label:"Offer $"+cost+" to reopen",go(){
+          if(!Q.yours(i)||F.atWar?.(i,b))return say("They will not negotiate.");
+          if(!Q.allied(i,b)&&Q.likes(i,b)<(decree(b)?45:20))return say("They want a treaty first.");
+          if(!Q.pay(i,cost))return say("The treasury cannot cover it.");
+          Q.earn(b,cost);W.raze(b,i);Q.sour(b,i,8);return say("They accepted. The wall is coming down.");
+        }
+      }]);
+    }
     const cost=W.cost(i,b),start=why=>{W.order(i,b);move(i,why==="alone"?-14:Q.likes(i,b)<-20?3:-3);Q.sour(b,i,-16);wire(short(i)+" builds a wall against "+short(b)+".");return say("They begin at the road in the morning. "+W.km(i,b)+", "+$(cost)+" in all.");};
     const plan=W.km(i,b)+", "+$(cost)+". ";
     if(decree(i))return say(plan+"A word from you is enough.",name,[{id:"st-w-yes",label:"Build wall",go:()=>start()}]);

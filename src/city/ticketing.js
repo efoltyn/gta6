@@ -24,12 +24,46 @@
     for (const d of A.departures(ap)) { if (d.state === "Cancelled" || d.shut < T + WALK || out.some(function (q) { return q.to === d.to; })) continue; out.push(d); if (out.length === 3) break; }
     return out;
   }
-  function word(d) { const s = (d.to.city || d.to.name) + " " + money(d.price), V = CBZ.cityVerbWord; return V && V.keep ? V.keep(s) : s; }
+  CBZ.airTravelCheck = function (ticket, stage) {
+    if (!ticket || !CBZ.travelCheck) return { ok: true };
+    const { from, to, flight } = ticket;
+    return CBZ.travelCheck({ from, to, flight, stage, ticket, player: CBZ.player }) || { ok: true };
+  };
+  function word(d) {
+    const check = CBZ.airTravelCheck(d, "desk");
+    const fee = check.fee > 0 ? " + " + money(check.fee) + " entry" : "";
+    const s = (d.to.city || d.to.name) + " " + money(d.price) + fee, V = CBZ.cityVerbWord;
+    return V && V.keep ? V.keep(s) : s;
+  }
+  let pin = null;
+  CBZ.airlinePin = function (t, plane) {
+    const m = CBZ.fullMap;
+    if (!m || !m.setWaypoint) return;
+    if (!t) {
+      if (pin && m.waypoint() === pin) m.clearWaypoint();
+      pin = null;
+      return;
+    }
+    const a = t.from, gate = t.gate, b = gate.stand.bridge;
+    const lx = b ? b.doorX : a.spec?.terminal?.gateDoors?.[a.gates.indexOf(gate)];
+    const rec = t.line.rec;
+    const sec = a.plan?.sec, upstairs = a.plan?.stair;
+    const arch = sec && a.toWorld(sec.lanes[1] + 0.96, sec.zLine + 1);
+    const w = !plane && arch ? arch : plane === true ? rec && rec.group && (rec.group.userData.bridgeDock || CBZ.cityStairFoot(rec))
+      : lx != null && a.plan ? a.toWorld(lx, a.plan.z0 + 1) : gate;
+    if (!w) return;
+    m.setWaypoint(w.x, w.z, t.flight + (plane === true ? " · Board" : !plane ? (upstairs ? " · Security upstairs" : " · Security") : " · Gate " + gate.stand.num), {exact:true});
+    pin = m.waypoint();
+  };
   function buy(d) {
     const A = CBZ.airline, W = CBZ.city; if (!d || !W || !W.spend) return;
+    if (CBZ.airlineTicket || A.now() >= d.shut || d.line.held || d.line.out || !A.departures(d.from).some(q => q.line === d.line && q.leg === d.leg && q.state !== "Cancelled")) return;
+    const check = CBZ.airTravelCheck(d, "desk");
+    if (check.ok === false) { note(check.msg || "Travel unavailable.", 4); return; }
     if (!W.spend(d.price)) { note("You have not got " + money(d.price) + ".", 2.6); return; }
-    A.book(d); if (CBZ.sfx) CBZ.sfx("coin");
-    note(d.flight + " to " + (d.to.city || d.to.name) + ", gate " + d.gate.stand.num + ". It goes at " + A.clock(d.go) + ".", 5);
+    A.book(d); CBZ.airlinePin(d); if (CBZ.sfx) CBZ.sfx("coin");
+    note(d.flight + " · Security" + (d.from.plan?.two ? " upstairs" : "") + " · Gate " + d.gate.stand.num + " at " + A.clock(d.board) +
+      (check.fee > 0 ? " · " + money(check.fee) + " entry at gate" : ""), 6);
   }
 
   let done = false;

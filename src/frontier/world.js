@@ -137,6 +137,13 @@
     const free=(x,z)=>F.plots.every(p=>abs(p.x-x)>41||abs(p.z-z)>41)&&coast(x,z)>45&&out.every(m=>abs(m.x-x)>60||abs(m.z-z)>60);
     F.places.forEach(([name,x,z],i)=>{
       if(!i)return;
+      // No highway reaches Port Dawn. Face the north kerb of Market Street,
+      // between Dawn Avenue and Pilot Street. towns.js reserves this court
+      // before laying out either row of buildings.
+      if(i===16){
+        if(free(x+90,z-32))out.push({town:i,name:"Market Street Motor Court",x:x+90,z:z-32,nx:0,nz:1,street:"Market Street"});
+        return;
+      }
       for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]])for(const s of [-1,1]){
         if(out.some(m=>m.town===i)||!on(x+dx*120,z+dz*120)||!on(x+dx*62,z+dz*62))continue;
         // the water tower, church or school stands at (x-90, z+86)

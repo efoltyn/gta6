@@ -75,14 +75,14 @@ const want = stands.filter((s) => !s.scenery).length;
 ok(recs.length === want && B.boardable === want, `every non-scenery stand is a stealable record (${recs.length}/${want})`);
 const byKind = {};
 for (const r of recs) (byKind[r.stand.kind] = byKind[r.stand.kind] || new Set()).add(r.unitId);
-const EXPECT = { tank: ["m1_abrams"], ifv: ["bradley_ifv"], apc: ["stryker_apc"], luv: ["hmmwv", "jltv", "maxxpro_mrap"], truck: ["fmtv", "m35_truck"],
+const EXPECT = { tank: ["m1_abrams"], ifv: ["bradley_ifv"], apc: ["stryker_apc"], luv: ["hmmwv", "jltv", "maxxpro_mrap"], truck: ["fmtv", "ammo_truck", "m35_truck"],
   mlrs: ["m270_mlrs"], patriot: ["patriot_launcher"], fighter: ["f35"], attackHeli: ["ah64_apache"], heli: ["uh60_black_hawk"], bomber: ["b52"], cargo: ["a400m"] };
 for (const k in EXPECT) ok(byKind[k] && [...byKind[k]].every((id) => EXPECT[k].indexOf(id) >= 0), `${k} stands carry ${[...(byKind[k] || [])].join(", ")}`);
 const TAX = { m1_abrams: "tank", patriot_launcher: "patriot", m270_mlrs: "mlrs", f35: "plane", b52: "plane", a400m: "plane", ah64_apache: "heli", uh60_black_hawk: "heli" };
 ok(recs.every((r) => r.kind === (TAX[r.unitId] || "ground")), "records carry the militaryvehicles taxonomy (tank / ground / patriot / mlrs / heli / plane)");
 ok(recs.every((r) => r.group.parent === root && Math.abs(r.pos.x - (plan.stands.find((s) => s === r.stand) ? B.center.x + r.stand.x : 0)) < 0.01),
   "each hull stands on its stand");
-ok(recs.every((r) => r.model.name === CBZ.unitKit.meta(r.unitId).name), "each is called by its real name (" + [...new Set(recs.map((r) => r.model.name))].join(", ") + ")");
+ok(recs.every((r) => r.model.name === (r.unitId === "ammo_truck" ? "Ammunition truck" : CBZ.unitKit.meta(r.unitId).name)), "each is called by its real name (" + [...new Set(recs.map((r) => r.model.name))].join(", ") + ")");
 ok(recs.filter((r) => r.unitId !== "a400m").every((r) => r.collider && CBZ.colliders.indexOf(r.collider) >= 0), "every parked hull but the Atlas is solid");
 ok(recs.filter((r) => r.kind === "heli").every((r) => r.group.userData.rotorcraft), "helicopters fly on the stolen-aircraft path (rotorcraft)");
 ok(recs.some((r) => r.attackHeli), "the attack helicopter stands are flagged for the gunship response");

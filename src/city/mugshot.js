@@ -139,6 +139,11 @@
     spec = spec || {};
     const p = spec.ped || null;
     const ch = spec.rig || (p && p.char) || null;
+    const own = spec.playerLook && CBZ.playerLookOptions?.(spec.playerLook);
+    if (own) {
+      own.stature = spec.stature;
+      own.physique = spec.physique;
+    }
     const hm = hairMesh(ch);
     const rec = spec.outfit !== undefined ? spec.outfit
       : (p && CBZ.cityOutfitOf) ? try_(function () { return CBZ.cityOutfitOf(p); }, null)
@@ -154,7 +159,7 @@
       hair: spec.hair != null ? spec.hair : hexOf(hm, 0x4a3526),
       hairStyle: spec.hairStyle || (hm && hm.userData ? hm.userData.hairStyle : null) || null,
       // his own face and growth, as he was made (entities/character.js): the nose, the lips, the eyes, the beard
-      own: (ch && ch.look) || null,
+      own: (ch && ch.look) || own || null,
       build: spec.build || ((p && p.gender === "f") ? "f" : "m"),
       age: spec.age !== undefined ? spec.age : (p ? p.ageYears : null),
       cap: cap, capColor: capHex, capKind: wornKind || (rec && rec.hat) || undefined,
@@ -171,7 +176,7 @@
   }
   function bodySigOf(L) {
     const o = L.own || {};
-    return [L.build, o.nose, o.lips, o.eye, o.eyeShape, o.beard, o.bodySeed, L.age == null ? "-" : Math.round(L.age), L.skin, L.hair, L.hairStyle || "-",
+    return [L.build, o.nose, o.lips, o.eye, o.eyeShape, o.beard, o.bodySeed, o.physique, o.stature, L.age == null ? "-" : Math.round(L.age), L.skin, L.hair, L.hairStyle || "-",
       L.cap ? L.capColor + (L.capKind || "") : "-", L.shortSleeve ? 1 : 0].join("|");
   }
   function lookSig(L, w, h) {
@@ -255,7 +260,9 @@
     const box = new THREE.Box3().setFromObject(rig.group);
     const bot = isFinite(box.min.y) ? box.min.y : 0;
     const bodyH = Math.max(0.6, (isFinite(box.max.y) ? box.max.y : 1.8) - bot);
-    const yTop = bot + bodyH * 1.10, yBot = bot + bodyH * 0.16;   // headroom, then down past the knee
+    // The character editor compares heights at a fixed camera distance.
+    const yTop = bot + (how === "body" ? 2.32 : bodyH * 1.10);
+    const yBot = bot + (how === "body" ? -.06 : bodyH * 0.16);
     const near = frameOf(rig, how), y1 = near ? near.top : yTop, y0 = near ? near.bot : yBot, cx = near ? near.x : 0, cz = near ? near.z : 0;
     const cy = (y0 + y1) / 2;
     B.cam.aspect = w / h;

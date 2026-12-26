@@ -349,6 +349,15 @@
         building: { name: name, kind: "land", park: true, ox: Math.round(cx), oz: Math.round(cz), w: w, d: d },
       };
       if (side != null) { lot.side = side; lot.building.side = side; }
+      if (!CBZ.frontier) {
+        // The land deed and the roadside board share a destination. It stays
+        // outside the building after the parcel is developed.
+        const s = side ?? 1, nx = [0,0,-1,1][s], nz = [-1,1,0,0][s];
+        const reach = (nx ? w : d)/2 - 1.3;
+        const x = lot.cx + nx*reach - nz*9, z = lot.cz + nz*reach + nx*9;
+        lot.signAt = {x,z,yaw:Math.atan2(nx,nz)};
+        lot.building.door = {x,z};
+      }
       const rec = {
         id: idKey, lot: lot, idx: -1, district: "land",
         kind: "land", category: "land", legal: true,

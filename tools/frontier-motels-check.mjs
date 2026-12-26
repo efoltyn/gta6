@@ -34,11 +34,11 @@ const load = (f) => vm.runInContext(fs.readFileSync(path.join(ROOT, f), "utf8"),
 load("src/vendor/three.r187.js");
 const doors = [], beds = [];
 const A = { root: new sb.THREE.Group(), lots: [], shopLots: [], roads: [], regions: [], center: { x: 0, z: -700 } };
-const C = sb.CBZ = { steps, stepped, FRONTIER: true, CONFIG: {}, CITY: {}, game: { mode: "city", state: "playing" }, player: { pos: { x: 0, y: 0, z: 0 } }, colliders: [], platforms: [], city: { arena: A },
+const C = sb.CBZ = { steps, stepped, pacer: () => () => false, FRONTIER: true, CONFIG: {}, CITY: {}, game: { mode: "city", state: "playing" }, player: { pos: { x: 0, y: 0, z: 0 } }, colliders: [], platforms: [], city: { arena: A },
   onUpdate() {}, onUpdateSorted() {}, onAlways() {}, cityPeds: [],
   cityUnitDoors: { add: (d) => { d.open = false; doors.push(d); return d; }, remove() {} }, propRegisterBed: (x, y, z, hx, hz, len, top, kind, lot) => { const b = { x, y, z, lot }; beds.push(b); return b; } };
-load("src/core/seed.js"); load("src/city/motel.js");
-load("src/frontier/world.js"); load("src/frontier/places.js"); load("src/frontier/life.js");
+load("src/core/seed.js"); load("src/city/airport_kit.js"); load("src/city/motel.js");
+load("src/frontier/world.js"); load("src/frontier/towns.js"); load("src/frontier/places.js"); load("src/frontier/life.js");
 const F = C.frontier;
 F.places.forEach(([n, x, z], i) => F.towns.push({ id: i, x, z, name: n }));
 F.lodgings(A);
@@ -52,7 +52,13 @@ for (const m of S) {
   const onRoad = cor.some(([x, z]) => F.routes.some(([a, b, u, v]) => Math.max(Math.min(a, u) - 11 - x, x - Math.max(a, u) - 11, Math.min(b, v) - 11 - z, z - Math.max(b, v) - 11) < 0));
   ok(!onRoad, "sites: " + m.name + " is off the carriageway");
   const fx = m.x + m.nx * 37, fz = m.z + m.nz * 37;
-  ok(F.routes.some(([a, b, u, v]) => Math.max(Math.min(a, u) - fx, fx - Math.max(a, u), Math.min(b, v) - fz, fz - Math.max(b, v)) <= 0.5), "sites: " + m.name + "'s court opens to the road");
+  if (m.street) {
+    const plan = F.layoutOf(m.town);
+    const street = plan.records.find(q => q.name === m.street && !q.vertical && Math.abs(q.x-m.x) < q.len/2+1);
+    const end = m.z + m.nz * (15 + 11.5);
+    ok(street && Math.abs(street.z-end) < street.w/2, "sites: " + m.name + " driveway meets its island street");
+    ok(plan.lots.every(q => Math.abs(q.cx-m.x) > q.w/2+15 || Math.abs(q.cz-m.z) > q.d/2+15), "sites: " + m.name + " clear of infill");
+  } else ok(F.routes.some(([a, b, u, v]) => Math.max(Math.min(a, u) - fx, fx - Math.max(a, u), Math.min(b, v) - fz, fz - Math.max(b, v)) <= 0.5), "sites: " + m.name + "'s court opens to the road");
   ok(!F.plots.some((p) => Math.abs(p.x - m.x) < 24 + 15 && Math.abs(p.z - m.z) < 24 + 15), "sites: " + m.name + " is on nobody's lot");
   ok(cor.every(([x, z]) => F.coast(x, z) > 20), "sites: " + m.name + " is dry");
   const hs = cor.map(([x, z]) => F.height(x, z)); ok(Math.max(...hs) - Math.min(...hs) < 0.05, "sites: " + m.name + " stands on level ground", Math.max(...hs).toFixed(2) + " m");

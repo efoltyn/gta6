@@ -267,20 +267,24 @@
             if (taken) name += "_";
           }
           p = { id: nextId++, name: name, role: role, pid: pid, conn: conn, admin: false, joinedAt: Date.now() };
+          // Only bounded numeric choices belong in the roster. Never relay
+          // arbitrary makeCharacter options from an untrusted join.
+          if (Array.isArray(m.look) && m.look.length === 9 && m.look.every(v => Number.isInteger(v) && v >= 0 && v <= 255)) p.look = m.look.slice();
+          if (Array.isArray(m.body) && m.body.length === 2 && m.body.every(v => Number.isInteger(v) && v >= 0 && v <= 20)) p.body = m.body.slice();
           players.set(p.id, p);
           if (hostId == null) hostId = p.id;
           if (p.id === hostId) p.admin = true;
           const others = [];
-          players.forEach(function (q) { if (q.id !== p.id) others.push({ id: q.id, name: q.name, role: q.role }); });
+          players.forEach(function (q) { if (q.id !== p.id) others.push({ id: q.id, name: q.name, role: q.role, look: q.look, body: q.body }); });
           send(p, {
-            t: "welcome", id: p.id, hostId: hostId, feat: FEAT, direct: !!opts.direct,
+            t: "welcome", id: p.id, hostId: hostId, feat: FEAT, direct: !!opts.direct, stateBytes: conn.stateBytes || undefined,
             server: {
               name: info.name, motd: info.motd, tags: info.tags,
               maxPlayers: maxPlayers, feat: FEAT,
             },
             players: others,
           });
-          broadcast({ t: "join", id: p.id, name: p.name, role: p.role }, p.id);
+          broadcast({ t: "join", id: p.id, name: p.name, role: p.role, look: p.look, body: p.body }, p.id);
           if (opts.onRoster) try { opts.onRoster(roster()); } catch (e) {}
           return;
         }
@@ -363,6 +367,12 @@
       count: function () { return players.size; },
       hostId: function () { return hostId; },
       dropped: function () { return bpDropped; },
+      // Keep the historical world cadence for mixed rooms and busy links.
+      compactRoom: function () {
+        if (players.size < 2) return false;
+        for (const p of players.values()) if (p.id !== hostId && !(p.conn.compactReady && p.conn.compactReady())) return false;
+        return true;
+      },
       closeAll: function (reason) {
         players.forEach(function (p) {
           try { p.conn.send(JSON.stringify({ t: "deny", reason: reason || "The room closed." })); } catch (e) {}
@@ -634,9 +644,60 @@
     return s.startsWith('{"t":"world"') ? s : null;
   }
 
+  // One independent, exact on-foot sample. Positions and heading already
+  // travel in hundredths, speed in tenths. Keep the original JSON whenever
+  // the author adds a field, rides a vehicle, or exceeds this format.
+  const FLAGS = ["cr", "dead", "aim", "ld", "q"];
+  const STATE_KEYS = new Set(["t", "p", "h", "s", "hp", "w", "n", "id"].concat(FLAGS));
+  function fits(v, scale, limit) {
+    if (typeof v !== "number") return false;
+    const i = Math.round(v * scale);
+    return i >= -limit && i < limit && i / scale === v;
+  }
+  function packState(s) {
+    if (s.length > 256 || !s.startsWith('{"t":"state"')) return null;
+    let a; try { a = JSON.parse(s); } catch (_) { return null; }
+    if (!Array.isArray(a.p) || a.p.length !== 3 || !a.p.every(v => fits(v,100,2147483648)) ||
+        !fits(a.h,100,32768) || !fits(a.s,10,32768) || !fits(a.hp,1,65536) || a.hp < 0 ||
+        !fits(a.n,1,4294967296) || a.n < 0 ||
+        ("id" in a && (!fits(a.id,1,65536) || a.id < 1)) ||
+        (a.w !== 0 && (typeof a.w !== "string" || !/^[a-zA-Z0-9_-]{1,48}$/.test(a.w)))) return null;
+    for (const key in a) if (!STATE_KEYS.has(key)) return null;
+    let flags = 0;
+    for (let i = 0; i < FLAGS.length; i++) {
+      if (!(FLAGS[i] in a)) continue;
+      if (a[FLAGS[i]] !== 1) return null;
+      flags |= 1 << i;
+    }
+    const bytes = new Uint8Array(26 + (a.w ? a.w.length : 0)), v = new DataView(bytes.buffer);
+    // Marker 1 belongs to world snapshots. 2..50 also encode weapon length.
+    bytes[0] = 2 + bytes.length - 26; bytes[1] = flags;
+    v.setUint16(2,a.id || 0); v.setUint32(4,a.n);
+    for (let i = 0; i < 3; i++) v.setInt32(8+i*4, Math.round(a.p[i]*100));
+    v.setInt16(20,Math.round(a.h*100)); v.setInt16(22,Math.round(a.s*10)); v.setUint16(24,a.hp);
+    for (let i = 26; i < bytes.length; i++) bytes[i] = a.w.charCodeAt(i-26);
+    return bytes;
+  }
+  function unpackState(bytes) {
+    if (bytes.length < 26 || bytes.length > 74 || bytes[0] !== bytes.length - 24 || bytes[1] >= 32) return null;
+    const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+    let w = "";
+    for (let i = 26; i < bytes.length; i++) w += String.fromCharCode(bytes[i]);
+    if (w && !/^[a-zA-Z0-9_-]+$/.test(w)) return null;
+    const a = {t:"state", p:[v.getInt32(8)/100,v.getInt32(12)/100,v.getInt32(16)/100],
+      h:v.getInt16(20)/100,s:v.getInt16(22)/10,hp:v.getUint16(24),w:w||0};
+    for (let i = 0; i < FLAGS.length; i++) if (bytes[1] & (1 << i)) a[FLAGS[i]] = 1;
+    a.n = v.getUint32(4);
+    if (v.getUint16(2)) a.id = v.getUint16(2);
+    return JSON.stringify(a);
+  }
+
   /* A PeerJS connection with its second channel. "negotiated": both ends make it under one
      number, so PeerJS, which takes every announced channel for a connection, never sees it. */
   function twoLines(c, take, guest) {
+    // The guest advertises in PeerJS metadata. The owner acknowledges in
+    // welcome, so a new guest joining an older room keeps sending strings.
+    let compact = !guest && c.metadata && c.metadata.stateBytes === 1;
     const binary = !guest && c.metadata && c.metadata.worldBytes === 1;
     let q = null; try { q = c.peerConnection.createDataChannel("quick", { negotiated: true, id: 77, ordered: false, maxRetransmits: 0 }); } catch (e) {}
     const P = pair(function (s) { try { c.send(s); } catch (e) {} }, function (s) {
@@ -647,22 +708,47 @@
       // pvp, shots, or state packets; return "drop" (truthy) to avoid HoL on firm.
       if (q.bufferedAmount > (isWorld ? 12288 : 65536)) return "drop";
       try {
-        const data = binary && G.CBZ.net?.tune?.worldBytes !== false && packWorld(s);
+        const data = isWorld ? binary && G.CBZ.net?.tune?.worldBytes !== false && packWorld(s)
+          : compact && G.CBZ.net?.tune?.stateBytes !== false && packState(s);
         q.send(data || s);
         return true;
       } catch (e) { return false; }
-    }, take);
+    }, function (s) {
+      if (guest && s.startsWith('{"t":"welcome"')) {
+        try { compact = JSON.parse(s).stateBytes === 1; } catch (_) {}
+      }
+      take(s);
+    });
+    if (compact) P.stateBytes = 1;
+    P.compactReady = function () {
+      return compact && binary && P.two() && q && q.readyState === "open" && q.bufferedAmount < 4096 &&
+        G.CBZ.netQuick !== false && G.CBZ.net?.tune?.stateBytes !== false && G.CBZ.net?.tune?.worldBytes !== false;
+    };
     if (q) {
+      // A negotiated channel usually starts in "connecting", so the probe
+      // in pair() could not go out. Try as soon as SCTP opens. The timer
+      // still handles packet loss and a peer that starts listening later.
+      if (q.readyState === "connecting") q.onopen = function () {
+        if (!P.two()) try { q.send("hi"); } catch (_) {}
+      };
       q.binaryType = "arraybuffer";
       q.onmessage = function (e) {
         if (typeof e.data === "string") P.quick(e.data);
-        else if (guest && e.data instanceof ArrayBuffer) {
-          const s = unpackWorld(new Uint8Array(e.data));
+        else if (e.data instanceof ArrayBuffer) {
+          const bytes = new Uint8Array(e.data);
+          const s = bytes[0] >= 2 && compact ? unpackState(bytes) : guest && unpackWorld(bytes);
           if (s) P.quick(s);
         }
       };
     }
-    P.buffered = function () { return connBytes(c); };
+    // Both relay and guest consult this only for discardable snapshots.
+    // An ordered transfer must not silence a healthy unordered channel.
+    // Its own world/voice limits above still apply.
+    P.buffered = function () {
+      return P.two() && q && q.readyState === "open" && G.CBZ.netQuick !== false ? q.bufferedAmount : connBytes(c);
+    };
+    const stop = P.stop;
+    P.stop = function () { if (q) q.onopen = q.onmessage = null; stop(); };
     P.close = function () { P.stop(); try { c.close(); } catch (e) {} };
     return P;
   }
@@ -949,7 +1035,7 @@
       const id = G.crypto && G.crypto.randomUUID ? "guest-" + G.crypto.randomUUID() : undefined;
       peer = new Peer(id, peerOpts());
       peer.on("open", function () {
-        const c = peer.connect("cbz-" + code, { reliable: true, metadata: { code: code, worldBytes: worldDecoder ? 1 : 0 } });
+        const c = peer.connect("cbz-" + code, { reliable: true, metadata: { code: code, worldBytes: worldDecoder ? 1 : 0, stateBytes: 1 } });
         let w = null;
         c.on("open", function () {
           done();
@@ -959,7 +1045,7 @@
             const cfg = c.peerConnection.getConfiguration();
             sock.links = shortcuts(sock, { iceServers: cfg.iceServers, iceTransportPolicy: cfg.iceTransportPolicy });
           } catch (_) { /* A browser without readable ICE settings stays on the host route. */ }
-          Object.defineProperty(sock, "bufferedAmount", { get: function () { return connBytes(c); }, configurable: true });
+          Object.defineProperty(sock, "bufferedAmount", { get: w.buffered, configurable: true });
           sock.close = function () { w.close(); sock._down(); };
           sock._up();
         });
@@ -1012,7 +1098,7 @@
     ALPHABET: ALPHABET,
   };
 
-  if (typeof module === "object" && module && module.exports) module.exports = Object.assign({ packWorld, unpackWorld, twoLines }, API);
+  if (typeof module === "object" && module && module.exports) module.exports = Object.assign({ packWorld, unpackWorld, packState, unpackState, twoLines }, API);
   G.CBZ = G.CBZ || {};
   G.CBZ.rooms = API;
 })(typeof globalThis !== "undefined" ? globalThis : this);

@@ -148,7 +148,7 @@
 
   if (CBZ.onUpdate) CBZ.onUpdate(38.76, function (dt) {
     dt = dt || 0; CLOCK += dt;
-    const live = g.mode === "city" && g.state === "playing", five = live && (g.wanted | 0) >= 5;
+    const live = g.mode === "city" && g.state === "playing", five = live && (g.wanted | 0) >= 5 && CBZ.jurisdiction?.canDeploy() !== false;
     if ((humT -= dt) <= 0) { humT = 0.5; hum(); }
     if (!live) { if (D) end(); return; }
     if (five || D || hidden !== 0) hangar(dt);

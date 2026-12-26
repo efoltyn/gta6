@@ -494,3 +494,115 @@ body.touch #title .origin-plane-btn{min-height:44px;}
   #escEnd .end-line{flex:0 0 100%;}
   #escEnd .btn{flex:1 1 0; width:auto; min-width:0; padding:15px 8px; font-size:17px; letter-spacing:.08em;}
 }
+
+/* Character choices use the existing New Life row, preserving Play's position. */
+#title .life-actions, #title #customizeCountry, #title #customizePlayer[hidden]{display:none;}
+body.mode-city #title .life-actions{display:flex;gap:8px;}
+body.mode-archipelago #title .life-actions{display:block;}
+body.mode-archipelago #title #customizePlayer{display:none;}
+body.mode-city #title #customizePlayer{color:var(--accent);border-color:var(--accent);}
+body.mode-city #title #customizePlayer:hover{background:var(--accent-soft);}
+body.mode-city #title .life-actions button{justify-content:center;min-width:0;padding:8px;}
+body.mode-city #title .life-actions button span{letter-spacing:.1em;}
+#title #originSelect:has([data-origin="president"].active) ~ #customizeCountry{
+  display:inline-flex;align-items:center;min-height:44px;margin-top:8px;color:var(--accent);border-color:var(--accent);
+}
+body.mode-city.frontier-boot{--accent:#ffba77;--accent-ink:#2e180c;--accent-soft:#ee95522b;--accent-glow:#f0926545;}
+#lookEditor{
+  color-scheme:dark;background:#111821;color:#f4f6fa;margin:auto;overflow:hidden;
+  border:1px solid #ffffff30;border-radius:18px;width:min(700px,94vw);max-width:100%;
+  height:min(630px,90vh);height:min(630px,90dvh);max-height:none;
+  font:500 14px/1.3 system-ui,sans-serif;padding:clamp(12px,3vw,24px);
+}
+#lookEditor::backdrop{background:#02060bdf;}
+#lookEditor[open]{display:flex;gap:12px;flex-direction:column;}
+#lookEditor header,#lookEditor footer{display:flex;align-items:center;justify-content:space-between;gap:10px;}
+#lookEditor h2{font:600 clamp(20px,4vw,30px)/1 Oswald,system-ui,sans-serif;text-transform:uppercase;}
+#lookEditor button,#lookEditor select{
+  font:600 15px/1.2 system-ui,sans-serif;color:inherit;cursor:pointer;
+  background:#202b38;border:1px solid #ffffff30;border-radius:9px;min-height:44px;padding:8px 13px;
+}
+#lookEditor button:hover,#lookEditor select:hover{border-color:var(--accent);}
+#lookEditor button[data-save]{background:var(--accent);color:var(--accent-ink);}
+#lookEditor section{display:grid;grid-template-columns:38% minmax(0,1fr);gap:18px;min-height:0;flex:1;}
+#lookEditor aside{display:flex;flex-direction:column;gap:8px;min-height:0;}
+#lookEditor .portrait{position:relative;min-height:0;flex:1;border-radius:12px;overflow:hidden;background:#202a34;}
+#lookEditor .portrait img{width:100%;height:100%;object-fit:contain;}
+#lookEditor .portrait span:not(:empty){position:absolute;inset:auto 0 0;background:#101824ed;text-align:center;padding:10px;}
+#lookEditor .features{overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:2px 6px 10px 2px;}
+#lookEditor .features>div{margin-bottom:10px;}
+#lookEditor label{display:block;margin-bottom:4px;color:#b9c7d3;}
+#lookEditor select{display:block;width:100%;font-size:16px;}
+#lookEditor .swatches{display:grid;grid-template-columns:repeat(auto-fit,minmax(42px,1fr));}
+#lookEditor .swatches button{display:grid;place-items:center;background:none;border:none;padding:4px;}
+#lookEditor .swatches button:before{content:"";width:32px;height:32px;border-radius:50%;background:var(--tone);border:1px solid #ffffff47;}
+#lookEditor .swatches button[aria-pressed=true]:before{box-shadow:0 0 0 2px #111821,0 0 0 4px var(--accent);}
+@media(max-width:520px){
+  #lookEditor section{display:flex;flex-direction:column;gap:10px;}
+  #lookEditor aside{height:min(26vh,188px);flex-direction:row;align-items:center;flex-shrink:0;}
+  #lookEditor .portrait{height:100%;}
+  #lookEditor button{padding-inline:10px;}
+  #lookEditor .swatches{grid-template-columns:repeat(6,1fr);}
+}
+@media(max-height:420px){
+  #lookEditor[open]{gap:5px;height:96dvh;padding:8px 14px;}
+  #lookEditor section{display:grid;grid-template-columns:33% minmax(0,1fr);}
+  #lookEditor aside{height:auto;flex-direction:column;align-items:stretch;}
+}
+body.mode-city #title #playBtn:disabled{cursor:progress;filter:saturate(.6);}
+body.mode-city #title #playBtn:disabled::before{display:none;}
+
+/* The loader uses no bitmaps. Mobile releases can discard the title art
+   during world construction without decoding another image. */
+#bootload.boot-city,#bootload.boot-frontier{
+  overflow:hidden;isolation:isolate;font-family:system-ui,sans-serif;
+  gap:clamp(6px,2.4vh,22px);padding:0;
+  background:radial-gradient(ellipse at 70% 79%,#9e444b 0%,transparent 55%),linear-gradient(#091328 10%,#27375c 60%,#ff7747);
+}
+#bootload.boot-frontier{background:radial-gradient(circle at 80% 75%,#ffd592 0 5%,transparent 5.2%),linear-gradient(#081825 6%,#364b57 58%,#f19f5c);}
+#bootload.boot-city::before,#bootload.boot-frontier::before{
+  content:"";position:absolute;z-index:-1;inset:66% 0 0;
+  background:linear-gradient(to top,#090e19,transparent),repeating-linear-gradient(to right,transparent 0 5px,#0b1120 5px 15px),
+    repeating-linear-gradient(#584035 0 4px,#0b1120 4px 14px);
+  clip-path:polygon(0 7%,7% 7%,7% 39%,10% 39%,10% 25%,15% 25%,15% 64%,21% 64%,21% 53%,25% 53%,25% 70%,31% 70%,31% 58%,36% 58%,36% 76%,42% 76%,42% 68%,48% 68%,48% 73%,55% 73%,55% 65%,61% 65%,61% 78%,66% 78%,66% 50%,72% 50%,72% 65%,78% 65%,78% 29%,84% 29%,84% 46%,89% 46%,89% 15%,95% 15%,95% 33%,100% 33%,100% 100%,0 100%);
+}
+#bootload.boot-frontier::before{
+  background:linear-gradient(#253a40,#08141f);
+  clip-path:polygon(0 12%,4% 30%,10% 19%,22% 52%,26% 49%,40% 76%,53% 67%,58% 74%,70% 52%,76% 60%,87% 25%,91% 36%,100% 0,100% 100%,0 100%);
+}
+#bootload.boot-city strong,#bootload.boot-frontier strong{
+  font:700 clamp(32px,min(11vw,11vh),92px)/1 Oswald,system-ui,sans-serif;text-transform:uppercase;letter-spacing:.09em;
+}
+#bootload.boot-city h2,#bootload.boot-frontier h2{font:600 clamp(15px,3vw,20px)/1.25 system-ui,sans-serif;text-shadow:0 1px 8px #101c2c;}
+#bootload.boot-city .meter,#bootload.boot-frontier .meter{max-width:90vw;}
+@media (prefers-reduced-motion:reduce){#bootload .shine i{animation:none!important;}}
+
+#careerBuild{padding-bottom:14px;border-bottom:1px solid #ffffff24;}
+#careerBuild output,#careerBuild b{float:right;color:#fff;font-variant-numeric:tabular-nums;}
+#careerBuild input{display:block;width:100%;height:34px;accent-color:var(--accent);cursor:pointer;touch-action:pan-y;}
+#careerBuild meter{display:block;width:100%;height:14px;margin-bottom:5px;accent-color:var(--accent);}
+#careerBuild small{display:block;color:#aebccc;margin-top:7px;font-size:13px;line-height:1.35;}
+
+#nationEditor{
+  color-scheme:dark;margin:auto;overflow:hidden;max-height:92vh;max-height:92dvh;
+  border:1px solid #ffffff2e;background:#111821;border-radius:18px;color:#f6f7f8;
+  width:min(510px,94vw);padding:clamp(14px,3vw,24px);font:500 14px/1.4 system-ui,sans-serif;
+}
+#nationEditor::backdrop{background:#02060bde;}
+#nationEditor[open]{display:flex;gap:12px;flex-direction:column;}
+#nationEditor header,#nationEditor footer{display:flex;align-items:center;justify-content:space-between;gap:8px;}
+#nationEditor h2{font:600 clamp(19px,4vw,28px)/1.1 Oswald,system-ui,sans-serif;text-transform:uppercase;}
+#nationEditor main{display:grid;gap:12px;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;padding:4px;}
+#nationEditor figure{margin:0;padding:12px;background:#0b1118;border-radius:10px;}
+#nationEditor canvas{display:block;margin:auto;max-height:21vh;width:auto;max-width:100%;box-shadow:0 4px 16px #0007;}
+#nationEditor label{min-width:0;display:grid;gap:5px;color:#b9c7d3;}
+#nationEditor section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+#nationEditor button,#nationEditor input,#nationEditor select{cursor:pointer;min-height:44px;min-width:0;
+  color:#fff;background:#202b38;border:1px solid #ffffff30;border-radius:9px;font:500 16px system-ui,sans-serif;padding:8px;}
+#nationEditor input,#nationEditor select{width:100%;touch-action:manipulation;}
+#nationEditor button{font-size:14px;font-weight:650;padding-inline:12px;}
+#nationEditor button[data-save]{background:var(--accent);color:var(--accent-ink);}
+#nationEditor [data-colors]{display:flex;gap:7px;font-size:12px;}
+#nationEditor [data-colors] label{flex:1;}
+#nationEditor input[type=color]{padding:2px;}
+#title #customizeCountry span{max-width:min(80vw,410px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}

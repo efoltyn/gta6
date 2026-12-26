@@ -308,7 +308,8 @@ const CW_YOU = {
     if (measured) { dmg = CBZ.armyEyes.hit(dmg, imp, by); if (!(dmg > 0)) return; }
     const isBlast = !!(imp && (imp.cause === "bomb" || imp.kind === "blast"));
     // (what the round is worth against plate goes with it: city/militaryvehicles.js cityArmorHit)
-    const hitInfo = { kind: isBlast ? "blast" : "bullet", pen: imp && imp.pen, threat: CW_YOU.vehicle && imp && CBZ.vehicleDrive ? CBZ.vehicleDrive.threatOf(imp, by) : null };
+    const hitInfo = { origin:imp?.origin, point:imp?.at, shotKind:imp?.shotKind, replay:imp?.replay,
+      kind: isBlast ? "blast" : "bullet", pen: imp && imp.pen, threat: CW_YOU.vehicle && imp && CBZ.vehicleDrive ? CBZ.vehicleDrive.threatOf(imp, by) : null };
     try {
       CBZ.cityHurtPlayer(dmg, by && by.pos ? by.pos.x : CW_YOU.pos.x, by && by.pos ? by.pos.z : CW_YOU.pos.z,
         // (on foot the round in the head is in the number already, armyhunt.js hit: said
@@ -317,7 +318,34 @@ const CW_YOU = {
     } catch (e) {}
   },
 };
+// The realm runs on the host. Keep stable target records so a soldier
+// tracking a guest never transfers a shot to the host or a different guest.
+const cwGuests = new Map();
+function cwSyncGuests() {
+  for (const T of cwGuests.values()) T.dead = true;
+  for (const q of CBZ.netFugitives?.() || []) {
+    const r = q.actor;
+    if (q.wanted < 5 || !r?.pos || r.dead || r.loading ||
+        (CBZ.landAt?.(q.x, q.z) || "republic") !== "republic") continue;
+    let T = cwGuests.get(q.id);
+    if (!T) {
+      T = { ...CW_YOU, id: "guest:" + q.id, name: r.name, pos: new THREE.Vector3(),
+        vehicle: false, def: null, rad: .45, seenR: 1e9, aimY: 1.28, eyeH: 1.62, losY: 1.35, headY: 1.62,
+        hurt(dmg, imp) {
+          if (T.dead || T.remote.dead || CBZ.netWanted?.(q.id) < 5) return;
+          const a = imp?.by?.pos || T.pos;
+          T.remote.netHurt?.(dmg, a.x, a.z, "shot by soldier");
+        }
+      };
+      cwGuests.set(q.id, T);
+    }
+    T.remote=r; T.dead=false; T.hp=r.hp||100; T.stance=r.crouch?"crouch":"stand";
+    T.pos.set(q.x, r.pos.y || 0, q.z);
+  }
+  for (const [id,T] of cwGuests) if (T.dead) cwGuests.delete(id);
+}
 function cwYouSync() {
+  cwSyncGuests();
   const P = CBZ.player;
   if (!P || !P.pos) { CW_YOU.dead = true; return; }
   CW_YOU.pos.set(P.pos.x, P.pos.y, P.pos.z);
@@ -345,8 +373,14 @@ function cwYouSync() {
 }
 // HOST.targets: the player, for a side that is hostile to him
 function cwTargets(m, range, out, spot) {
-  const Y = CW_YOU;
-  if (Y.dead || !CITYWAR.youOn || !cwHostile(CITYWAR.sides[m.team])) return;
+  if (!CITYWAR.youOn) return;
+  const side = CITYWAR.sides[m.team];
+  if (cwGuests.size && side && cwAfterYou(side) === "wanted") {
+    for (const guest of cwGuests.values()) cwTarget(m, range, out, spot, guest);
+  }
+  if (!CW_YOU.dead && cwHostile(side)) cwTarget(m, range, out, spot, CW_YOU);
+}
+function cwTarget(m, range, out, spot, Y) {
   const dx = Y.pos.x - m.pos.x, dz = Y.pos.z - m.pos.z, d2 = dx * dx + dz * dz;
   if (d2 > range * range) return;
   if (range < 1e6 && Y.seenR < 1e8 && d2 > Y.seenR * Y.seenR) return;      // (the infantry's book asks with ten million: its own eye decides, core/infantry.js hostSee)

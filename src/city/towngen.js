@@ -1253,12 +1253,13 @@
            front yard with side yards, beside a garage on the lot's centreline
            (where city/approach.js lays the driveway), and the land round it is
            dressed after the shell is built. Pure geometry: no rng draw. */
+        const mansion = !isShop && !BLOCK && !SHACK && !TRAILER && storeys>=2 && CBZ.cityEstate?.lot(lt);
         const HLOT = !isShop && !BLOCK && CBZ.houseLot && !HUTS ? CBZ.houseLot.plan({
           cx: lt.cx, cz: lt.cz, w: lt.w, d: lt.d, nx: lt.door.nx, nz: lt.door.nz,
-          want: TRAILER ? { w: Math.min(16.0, (lt.door.nx ? lt.d : lt.w) - 2 * CBZ.houseLot.SIDE), d: 8.6 }
+          want: mansion || (TRAILER ? { w: Math.min(16.0, (lt.door.nx ? lt.d : lt.w) - 2 * CBZ.houseLot.SIDE), d: 8.6 }
             : SHACK ? { w: 6.6, d: 5.6 }
             : { w: Math.min(hTier === "poor" ? 10.4 : hTier === "rich" ? 13.5 : 12.5, (lt.door.nx ? lt.d : lt.w) - 2 * CBZ.houseLot.SIDE),
-              d: Math.min(hTier === "poor" ? 9.2 : 11.5, (lt.door.nx ? lt.w : lt.d) * (storeys >= 2 ? 0.6 : 0.55)) },
+              d: Math.min(hTier === "poor" ? 9.2 : 11.5, (lt.door.nx ? lt.w : lt.d) * (storeys >= 2 ? 0.6 : 0.55)) }),
           minW: TRAILER ? 11 : SHACK ? 6 : undefined,
           minD: TRAILER ? 8.4 : SHACK ? 5.2 : storeys >= 2 ? 9 : 8,
           // a poor street mostly parks on a bare drive; one with money builds a
@@ -1272,7 +1273,10 @@
         // Rural village homes (<= 2 storeys) ALSO get a real house floor plan
         // instead of falling into an apartment dresser on floor 0.
         const isHouse = !!((HLOT || (HUTS && storeys <= 2)) && HK && storeys <= 4);
-        const hStyle = !HUTS && isHouse && TRAILER && CBZ.facadeDef && CBZ.facadeDef("trailer") ? "trailer"
+        // Low-rise houses on the coast used the office curtain wall designed for ten floors.
+        const estateStyle = mansion && isHouse && baseOpts.dress?.style;
+        const hStyle = estateStyle ? (estateStyle==="intl" ? "terracevilla" : estateStyle)
+          : !HUTS && isHouse && TRAILER && CBZ.facadeDef && CBZ.facadeDef("trailer") ? "trailer"
           : !HUTS && isHouse && HK.styleFor && !(pick.opts && pick.opts.dress !== undefined)
           ? HK.styleFor({ cx: lt.cx, cz: lt.cz, town: cfg.name, district: district }, storeys, hWealth) : null;
         /* SHOP FRONTS STAND SIDE BY SIDE. A shop in the row on Main Street
@@ -1311,7 +1315,7 @@
           const rawCol = cw ? cw.color : shellColor;
           return { storeys: storeys, color: CBZ.cityGradeHex ? CBZ.cityGradeHex(rawCol) : rawCol,
             facade: cw ? cw.facade : "office", masonry: !!(cw && cw.masonry), isHouse: !!isHouse,
-            roof: isHouse ? (hStyle === "adobe" || hStyle === "desertmod" || hStyle === "techhouse" ? "flat" : (hStyle === "ranch" || hStyle === "manor" || hStyle === "spanish" || hStyle === "plantation" ? "hip" : "gable")) : "flat",
+            roof: isHouse ? (hStyle === "adobe" || hStyle === "desertmod" || hStyle === "techhouse" || hStyle === "terracevilla" ? "flat" : (hStyle === "ranch" || hStyle === "manor" || hStyle === "spanish" || hStyle === "plantation" ? "hip" : "gable")) : "flat",
             style: hStyle || null, fh: (shellOpts && shellOpts.fh > 2.4 && shellOpts.fh < 8) ? +shellOpts.fh : 3.2,
             look: CBZ.cityShellSkin ? function () { return CBZ.cityShellSkin(bx, bz, w, d, storeys, typeof sideArg === "number" ? sideArg : lt.doorSide, shellColor, shellOpts); } : null };
         };
@@ -1453,6 +1457,12 @@
           // listed:false → off the buy-ladder by default, but still a real home
           // with a landlord float whose owner getter flips on home.owned (T2).
           bb.home = { tier: 0, name: pick.name || "Home", price: 0, rent: pick.rent != null ? pick.rent : 90, listed: false, owned: false, floorY: 0, door: doorPt };
+          if (mansion && HLOT) {
+            const area = Math.round(w * d * storeys), address = CBZ.facadeOpenings?.houseNumber?.(bx, bz, sideArg);
+            lotRec.streetAddress = (address ? address + " " : "") + lt.street + ", " + cfg.name;
+            Object.assign(bb.home, { tier: 5, listed: true, price: 500 * Math.round((32000 + 110 * area) / 500),
+              sqft: Math.round(area * 10.76), blurb: "Private estate on " + lt.street + " in " + cfg.name + "." });
+          }
           stampHomeOwner(bb, storeys);
         }
         const buildShell = function* (late) {
@@ -1904,33 +1914,28 @@
       // square's edge (owner rule: no floating word labels), inside the lot
       // line on a kerbed town so it stands on the square, not the footway.
       if (CBZ.makeLabelSprite && cfg.name) {
-        if (V2) {
-          // the board stands along the green's front (a lot's: the street
-          // side), the name readable from the street and from the green
-          const gn = squareCell.lot ? squareCell.lot.door : null, alongZ = !!(gn && gn.nx);
-          const bw2 = Math.min(Math.max(4, (alongZ ? inD : inW) - 1.5), Math.min(11, cfg.name.length * 0.72 + 3.2));
-          const bx = alongZ ? sx + gn.nx * (inW / 2 - 1.2) : sx;
-          const bz = alongZ ? sz : sz + (gn ? gn.nz : 1) * (kit ? inD / 2 - 1.2 : sd / 2 - 2.0);
-          const part = function (len, h, t, at, y) {
-            const g = new THREE.BoxGeometry(alongZ ? t : len, h, alongZ ? len : t);
-            g.translate(bx + (alongZ ? 0 : at), y, bz + (alongZ ? at : 0));
-            return g;
-          };
-          mergeAdd(root, [part(0.22, 3.2, 0.22, -bw2 / 2 + 0.3, Y0 + 1.6), part(0.22, 3.2, 0.22, bw2 / 2 - 0.3, Y0 + 1.6), part(bw2, 1.5, 0.18, 0, Y0 + 2.7)], cmat(ACCENT), { cast: true });
-          // only the two POSTS are solid: the board spans y 1.95-3.45, over a
-          // standing head, and the gap between the posts is walkable
-          for (const ps of [-1, 1]) solid(bx + (alongZ ? 0 : ps * (bw2 / 2 - 0.3)), bz + (alongZ ? ps * (bw2 / 2 - 0.3) : 0), 0.4, 0.4, Y0 + 3.2);
-          const sw2 = Math.min(bw2 - 0.6, cfg.name.length * 0.6 + 1.6);
-          for (const fs of [1, -1]) {
-            const sp = CBZ.makeLabelSprite(cfg.name, { color: pal.sign || "#f4e7c2" });
-            if (!sp) continue;
-            sp.position.set(bx + (alongZ ? fs * 0.16 : 0), Y0 + 2.7, bz + (alongZ ? 0 : fs * 0.16));
-            sp.rotation.y = alongZ ? fs * Math.PI / 2 : (fs > 0 ? 0 : Math.PI);
-            sp.scale.set(sw2, 1.1, 1); root.add(sp);
-          }
-        } else {
-          const s = CBZ.makeLabelSprite(cfg.name, { color: pal.sign || "#f4e7c2" });
-          if (s) { s.position.set(sx, 5.5, sz); s.scale.set(Math.min(14, cfg.name.length * 1.3 + 4), 3, 1); root.add(s); }
+        // the board stands along the green's front (a lot's: the street
+        // side), the name readable from the street and from the green
+        const gn = squareCell.lot ? squareCell.lot.door : null, alongZ = !!(gn && gn.nx);
+        const bw2 = Math.min(Math.max(4, (alongZ ? inD : inW) - 1.5), Math.min(11, cfg.name.length * 0.72 + 3.2));
+        const bx = alongZ ? sx + gn.nx * (inW / 2 - 1.2) : sx;
+        const bz = alongZ ? sz : sz + (gn ? gn.nz : 1) * (kit ? inD / 2 - 1.2 : sd / 2 - 2.0);
+        const part = function (len, h, t, at, y) {
+          const g = new THREE.BoxGeometry(alongZ ? t : len, h, alongZ ? len : t);
+          g.translate(bx + (alongZ ? 0 : at), y, bz + (alongZ ? at : 0));
+          return g;
+        };
+        mergeAdd(root, [part(0.22, 3.2, 0.22, -bw2 / 2 + 0.3, Y0 + 1.6), part(0.22, 3.2, 0.22, bw2 / 2 - 0.3, Y0 + 1.6), part(bw2, 1.5, 0.18, 0, Y0 + 2.7)], cmat(ACCENT), { cast: true });
+        // only the two POSTS are solid: the board spans y 1.95-3.45, over a
+        // standing head, and the gap between the posts is walkable
+        for (const ps of [-1, 1]) solid(bx + (alongZ ? 0 : ps * (bw2 / 2 - 0.3)), bz + (alongZ ? ps * (bw2 / 2 - 0.3) : 0), 0.4, 0.4, Y0 + 3.2);
+        const sw2 = Math.min(bw2 - 0.6, cfg.name.length * 0.6 + 1.6);
+        for (const fs of [1, -1]) {
+          const sp = CBZ.makeLabelSprite(cfg.name, { color: pal.sign || "#f4e7c2" });
+          if (!sp) continue;
+          sp.position.set(bx + (alongZ ? fs * 0.14 : 0), Y0 + 2.7, bz + (alongZ ? 0 : fs * 0.14));
+          sp.rotation.y = alongZ ? fs * Math.PI / 2 : (fs > 0 ? 0 : Math.PI);
+          sp.scale.set(sw2, 1.1, 1); root.add(sp);
         }
       }
       square = { x: sx, z: sz, w: sw, d: sd };

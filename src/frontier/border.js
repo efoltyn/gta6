@@ -14,15 +14,23 @@
   const F=C&&C.frontier;
   if(!F||!window.THREE)return;
   const THREE=window.THREE,H=(x,z,s)=>C.hash01?C.hash01(x,z,s):.5,POSTS=[],g=C.game||{},hyp=Math.hypot,abs=Math.abs,safe=(f,d)=>{try{const v=f();return v==null?d:v;}catch(e){return d;}};
+  // The coordinates callers pass are the printed face. Give each plate a
+  // back reaching its support without copying the words onto the edges.
+  function plate(w,h,d){
+    const g=new THREE.BoxGeometry(w,h,d).translate(0,0,-d/2),{uv,normal}=g.attributes;
+    for(let i=0;i<uv.count;i++)if(normal.getZ(i)<.5)uv.setXY(i,.01,.01);
+    return g;
+  }
   function board(text,w,h,bg,fg,px){
     const W=px||1024,H0=Math.max(48,Math.round(W*h/w));      // (painted when it is first seen: core/texfree.js)
-    const t=C.lazyCanvasTexture(W,H0,x=>{x.fillStyle=bg;x.fillRect(0,0,W,H0);x.fillStyle=fg;x.textAlign="center";x.textBaseline="middle";x.font="800 "+Math.round(H0*.58)+"px 'Arial Narrow', Arial, sans-serif";x.fillText(text,W/2,H0*.53,W*.957);},{name:"board"});if(THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;return new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshLambertMaterial({map:t,emissive:0xffffff,emissiveMap:t,emissiveIntensity:.35}));
+    const t=C.lazyCanvasTexture(W,H0,x=>{x.fillStyle=bg;x.fillRect(0,0,W,H0);x.fillStyle=fg;x.textAlign="center";x.textBaseline="middle";x.font="800 "+Math.round(H0*.58)+"px 'Arial Narrow', Arial, sans-serif";x.fillText(text,W/2,H0*.53,W*.957);},{name:"board"});if(THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;return new THREE.Mesh(plate(w,h,.045),new THREE.MeshLambertMaterial({map:t,emissive:0xffffff,emissiveMap:t,emissiveIntensity:.35}));
   }
   // a word on a board, hung at a place: F.board(A, text, wide, high, x, y, z, yaw, background, letters)
   F.board=(A,text,w,h,x,y,z,ry,bg,fg)=>{const m=board(text,w,h,bg||"#e4dfd0",fg||"#22262a",512);m.position.set(x,y,z);m.rotation.y=ry||0;m.name="board";m.userData.drawDist=Math.max(90,Math.min(1400,h*560));A.root.add(m);      /* (a line of letters is there while it is a pixel high) */return m;};
 
   // ================================================================ one post, x along the road, z across it
   const GX=9.2;                                                                               // (the arms stand clear of the roof: a raised one went through it)
+  F.barrierOffset=GX;
   let KIT=null;
   function kit(A){
     if(KIT)return KIT;const O=C.outskirts;if(!O?.Frame||!F.finishPaint)return null;
@@ -53,7 +61,7 @@
         paint(){const k=key();if(k===this.key)return;this.key=k;t._cbzRelease();t.needsUpdate=true;}};
     }
     SIGN.paint();if(SIGN.plates[i])return SIGN.plates[i];
-    const g=new THREE.PlaneGeometry(13.6,1.5),u=g.attributes.uv,r=Math.floor(i/2);for(let k=0;k<4;k++)u.setXY(k,(i%2+u.getX(k))/2,1-(r+1-u.getY(k))*R/(HH/2));return SIGN.plates[i]=g;
+    const g=plate(13.6,1.5,.07),u=g.attributes.uv,r=Math.floor(i/2);for(let k=0;k<u.count;k++)u.setXY(k,(i%2+u.getX(k))/2,1-(r+1-u.getY(k))*R/(HH/2));return SIGN.plates[i]=g;
   }
   function post(A,X,Z,dx,dz,a,b){
     const T=kit(A);if(!T||!F.lands)return null;const ry=dx?0:-Math.PI/2,K=new C.outskirts.Frame(A.root,X,0,Z,ry),grp=new THREE.Group(),P={A,X,Z,dx,dz,a,b,arms:[],men:[null,null],wait:[0,0],t:0,paid:0,word:0};
@@ -101,14 +109,40 @@
   // ================================================================ who may pass
   const war=(a,b)=>{const L=F.lands,p=L.id(L.head(a)),q=L.id(L.head(b));return p!==q&&safe(()=>C.polwar.allWars().some(w=>w&&w.sides&&w.sides.includes(p)&&w.sides.includes(q)),false);};
   F.atWar=war;
-  const likes=(a,b)=>a===F.lands.KESH||b===F.lands.KESH?0:F.realm.likes(F.lands.head(a),F.lands.head(b));
   const local=(P,p)=>[(p.x-P.X)*P.dx+(p.z-P.Z)*P.dz,(p.z-P.Z)*P.dx-(p.x-P.X)*P.dz];
-  function rule(P){
-    if((g.wanted||0)>0)return"hot";if(C.now&&C.now<P.paid)return"";
-    if(F.realm.yours(F.lands.head(P.a)%F.lands.KESH)||F.realm.yours(F.lands.head(P.b)%F.lands.KESH))return"";                         // (his own men, on one side or the other)
-    if(war(P.a,P.b))return"war";return likes(P.a,P.b)<=-40?"toll":"";
+  function inspect(P,approach){
+    const a=approach<0?P.a:P.b,b=approach<0?P.b:P.a;
+    if(C.travelCheck){
+      const q=C.travelCheck({from:a,to:b,stage:"post",ticket:P.receipt});
+      if((g.wanted||0)>0)return {...q,ok:false,alert:true,msg:"The police are looking for you."};
+      return q;
+    }
+    const closed=war(a,b);
+    return {ok:!closed,fee:0,msg:closed?"The road is closed.":""};
   }
-  const fee=P=>rule(P)==="war"?600:20*Math.round((40-likes(P.a,P.b))/20);
+  // Cache the side of approach until the traveller clears the arm. Flipping
+  // direction under the barrier used to drop it across a car's rear seat.
+  function arrive(P,u,v,here){
+    const side=u<GX?-1:1;
+    if(!here){
+      if(abs(u-GX)>29||abs(v)>19){
+        P.side=0;P.receipt=null;P.crossed=false;P.word=0;P.check=null;
+      }
+      return "";
+    }
+    if(!P.side){P.side=side;P.receipt={};}
+    if(P.crossed)return "";
+    const q=P.check=inspect(P,P.side);
+    if(side!==P.side&&abs(u-GX)>1&&!P.crossed){
+      P.crossed=true;
+      if(q.ok&&!q.fee)C.travelCheck?.({from:q.from,to:q.to,stage:"road",ticket:P.receipt});
+      else if(P.men.some(m=>m&&!m.dead&&!m.culled)){
+        if(!C.jurisdiction?.intercept(q.to)&&!(g.wanted>0))C.cityAddStars?.(1,"Illegal crossing");
+        C.cityPostAlert?.(P.X,P.Z,42);
+      }
+    }
+    return P.crossed?"":!q.ok?q.alert?"hot":"denied":q.fee?"toll":"";
+  }
   // a man of each country, at his own end; he comes when nobody looks and goes when you are far
   function men(A,P,d){
     if(d>420){for(let k=0;k<2;k++){const c=P.men[k];if(c&&!c.dead){if(c._post&&C.cityPostRelease)safe(()=>C.cityPostRelease(c,"off"));if(C.cityDismissCop)C.cityDismissCop(c);}P.men[k]=null;P.wait[k]=0;}return;}
@@ -127,18 +161,25 @@
   C.onUpdate&&C.onUpdate(41.97,dt=>{
     if(g.mode!=="city")return;const you=C.player,p=you&&you.pos;if(!p||!F.lands)return;near=null;
     for(const P of POSTS){
-      if(C.city?.arena!==P.A)continue;const d=hyp(p.x-P.X,p.z-P.Z);if(d>440&&!P.men[0]&&!P.men[1])continue;const [u,v]=local(P,p);
+      if(C.city?.arena!==P.A)continue;const d=hyp(p.x-P.X,p.z-P.Z);if(d>440&&!P.men[0]&&!P.men[1]&&!P.side)continue;const [u,v]=local(P,p);
       if((P.t-=dt)<=0){
         P.t=.3;men(P.A,P,d);if(d>240)for(const a of P.arms)if(a.broke){a.broke=0;a.a=0;a.g.rotation.set(0,a.y0,0);a.col.y0=.7;a.col.y1=1.4;C.markCollidersDirty?.();}
-        const r=rule(P),here=abs(u-GX)<24&&abs(v)<15;let need=0;P.rule=r;
+        const here=abs(u-GX)<24&&abs(v)<15&&!you._aircraft&&Math.abs(p.y||0)<4,r=arrive(P,u,v,here);let need=0;P.rule=r;
         if(here&&!r)need=1;
         // (traffic is let through as well: it is on its way somewhere. Not while they are looking for you.)
-        else if(r!=="hot"&&!here)for(const c of C.cityCars||[]){if(!c||!c.pos||c.dead||c.player)continue;const q=local(P,c.pos);if(abs(q[0]-GX)<26&&abs(q[1])<13&&abs(c.v||0)>.5){need=1;break;}}
+        else if(!here&&d<120&&!war(P.a,P.b))for(const c of C.cityCars||[]){if(!c||!c.pos||c.dead||c.player)continue;const q=local(P,c.pos);if(abs(q[0]-GX)<26&&abs(q[1])<13&&abs(c.v||0)>.5){need=1;break;}}
         for(const a of P.arms)a.want=need;
         // the man at your end says why not, once each time you come
-        if(here&&(r==="toll"||r==="war")&&!P.word){P.word=1;const m=P.men[u<GX?0:1];if(m&&!m.dead&&C.citySay)safe(()=>C.citySay(m,r==="war"?"There's a war on. Nobody crosses.":"You want to go over there? "+"$"+fee(P)+".",null,3.4));}else if(d>45)P.word=0;
+        if(here&&r&&!P.word){
+          const m=P.men[P.side<0?0:1];
+          if(m&&!m.dead&&C.citySay){
+            P.word=1;
+            C.citySay(m,P.check.msg,null,3.4);
+            if(r==="hot")C.jurisdiction?.intercept(P.check.from);
+          }
+        }
       }
-      if((P.rule==="toll"||P.rule==="war")&&abs(u-GX)<22&&abs(v)<15)near=P;
+      if(P.rule==="toll"&&abs(u-GX)<22&&abs(v)<15&&!P.crossed)near=P;
       const car=you.driving&&you._vehicle;
       if(car&&abs(car.v||0)>10&&abs(v)<11.8){const side=u<GX?-1:1,vx=hyp(car.vx||0,car.vz||0)>1?(car.vx||0)*P.dx+(car.vz||0)*P.dz:-side*abs(car.v),to=(GX-u)/(vx||1e-6);if(to>0&&to<.35&&P.arms[v<0?0:1].a<.45)through(P,v);}
       for(const a of P.arms){
@@ -153,7 +194,17 @@
   function wire(){
     const I=C.interactions;if(wired||!I||!I.registerZone)return;wired=true;
     I.registerZone({id:"border-post",kind:"border",prio:62,radius:16,find:()=>{if(!near||!C.player)return null;token.x=C.player.pos.x;token.z=C.player.pos.z;token.q=near;return token;},options:[
-      {id:"border-pay",slot:"e",label:()=>token.q?"Pay $"+fee(token.q):"",canShow:()=>!!token.q&&!!near&&(g.cash||0)>=fee(token.q),onSelect:()=>{const P=token.q;if(!P||!near)return;const n=fee(P);if((g.cash||0)<n)return;if(C.city&&C.city.addCash)C.city.addCash(-n);else g.cash-=n;P.paid=(C.now||0)+6e4;P.rule="";if(C.sfx)C.sfx("coin");}}]});
+      {id:"border-pay",slot:"e",label:()=>"Pay $"+(token.q?.check?.fee||0),
+        canShow:()=>!!near&&near===token.q&&near.check.fee>0&&(g.cash||0)>=near.check.fee,
+        onSelect:()=>{
+          const P=token.q;
+          if(!P||near!==P||P.crossed||!P.side||!C.travelCheck)return;
+          const q=inspect(P,P.side);
+          if(!q.ok||!q.fee)return;
+          const paid=C.travelCheck({from:q.from,to:q.to,stage:"gate",ticket:P.receipt});
+          if(!paid.ok)return;
+          P.rule="";P.check.fee=0;near=null;P.t=0;C.sfx?.("coin");
+        }}]});
   }
   F.borderGates=()=>POSTS;
 })(window.CBZ);

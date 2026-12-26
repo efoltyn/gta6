@@ -171,7 +171,7 @@
     if (roomsLoading) return roomsLoading;
     roomsLoading = new Promise(function (res, rej) {
       const s = document.createElement("script");
-      s.src = SELFDIR + "rooms.js";
+      s.src = SELFDIR + "rooms.js?v=career1226";
       s.async = false;
       s.onload = function () { CBZ.rooms ? res(CBZ.rooms) : rej(new Error("rooms.js defined nothing")); };
       s.onerror = function () { roomsLoading = null; rej(new Error("rooms.js did not load")); };
@@ -184,6 +184,10 @@
     net.ws = sock;
     sock.onopen = function () {
       const m = { t: "hello", name: net.cleanName(opts.name), role: opts.role, pass: opts.pass || "", v: 1, at: net.where() };
+      const look = CBZ.readPlayerLook && CBZ.readPlayerLook();
+      if (look) m.look = look;
+      const body = CBZ.careerBuild && CBZ.careerBuild.indices && CBZ.careerBuild.indices();
+      if (body && (look || body[0] !== 10 || body[1] !== 10)) m.body = body;
       // stable identity across sessions (netpersist.js) — keys the saved character
       if (CBZ.netPid) try { m.pid = CBZ.netPid(); } catch (e) {}
       net.send(m);
@@ -274,7 +278,7 @@
         break;
       case "join":
         m.name = net.cleanName(m.name);
-        net.players.set(m.id, { id: m.id, name: m.name, role: m.role });
+        net.players.set(m.id, { id: m.id, name: m.name, role: m.role, look: m.look, body: m.body });
         emit(net._handlers, "join", m);
         break;
       case "leave":
@@ -539,6 +543,9 @@
     const cal = w.key === "shotgun" ? 1.6 : Math.max(0.6, Math.min(2, (w.damage || 30) / 34)), round = { c: Math.round(cal * 100) / 100, k: w.key };
     if (hit.point && a.group) round.p = net.onBody(a, hit.point);
     if (a.netKind === "player") {
+      // Send the shot origin with this hit only, never in movement updates.
+      const muzzle = CBZ.playerMuzzleWorld?.();
+      if (muzzle) round.o = [r100(muzzle.x), r100(muzzle.y), r100(muzzle.z)];
       // PvP: tell the victim's client; their own death system applies it.
       net.sendEv(Object.assign({ e: "pvp", to: a.netId, dmg, head: hit.head ? 1 : 0, nl: w.nonlethal ? 1 : 0 }, round));
     } else {
@@ -566,10 +573,13 @@
     const who = from ? from.name : "another player";
     const A = CBZ.netRemoteActor ? CBZ.netRemoteActor(m.id) : null;
     const fx = A ? A.pos.x : CBZ.player.pos.x + 1, fz = A ? A.pos.z : CBZ.player.pos.z;
+    const o = m.o;
+    const origin = A && Array.isArray(o) && o.length === 3 && o.every(Number.isFinite) &&
+      Math.hypot(o[0]-fx,o[1]-A.pos.y,o[2]-fz) < 12 ? {x:o[0],y:o[1],z:o[2]} : null;
 net.woundFrom = m.id;                 // (he has drawn this hole already)
     try {
       if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(m.dmg, fx, fz, (m.melee ? "beaten down by " : "shot by ") + who, !!m.head, A, !!m.nl,
-        m.melee ? undefined : { kind: "bullet", wkey: m.k, cal: m.c, zone: m.head ? "head" : null, dist: Math.hypot(fx - CBZ.player.pos.x, fz - CBZ.player.pos.z), point: Array.isArray(m.p) && CBZ.playerChar ? net.offBody(CBZ.playerChar, m.p) : undefined });
+        m.melee ? undefined : { kind: "bullet", origin, wkey: m.k, cal: m.c, zone: m.head ? "head" : null, dist: Math.hypot(fx - CBZ.player.pos.x, fz - CBZ.player.pos.z), point: Array.isArray(m.p) && CBZ.playerChar ? net.offBody(CBZ.playerChar, m.p) : undefined });
     } finally { net.woundFrom = 0; }
     if (m.melee) {
       // show their swing (CBZ.verbs.strike on their puppet's rig) and, on its

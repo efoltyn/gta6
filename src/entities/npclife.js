@@ -669,7 +669,10 @@
     // EXCEPT flight crew: the captain's uniform (jobFit wardrobe + cap slot)
     // only exists on a rig BUILT with job "pilot" — drafting a street tourist
     // would seat civvies on the flight deck, so pilots always spawn fresh.
-    let actor = seat.role === "pilot" ? null : claimCity(profile, { parent: e.group, anchor: seat }, function (p) {
+    // Reserve one regular passenger seat for a plainclothes marshal. Only
+    // cast a fresh actor here, never change a borrowed resident's identity.
+    const marshal = e.source.rec?._line && !e.marshal && seat.source?.kind === "aircraft-seat" && CBZ.airMarshalPlain;
+    let actor = seat.role === "pilot" || marshal ? null : claimCity(profile, { parent: e.group, anchor: seat }, function (p) {
       return safeCabinDraft(p) && (p.archetype === "tourist" || p.job === "traveller" || p.job === "between jobs" || p.archetype === "resident");
     });
     let spawned = false;
@@ -678,6 +681,7 @@
       spawned = !!actor;
     }
     if (!actor) return false;
+    if (marshal) e.marshal = CBZ.airMarshalPlain(actor);
     actor._aircraftCabin = e;
     actor._aircraftCabinSpawned = spawned;
     actor._aircraftSeat = e.nextSeat;
@@ -726,8 +730,14 @@
     const cam = CBZ.camera && CBZ.camera.position;
     const P = CBZ.player;
     if (P && P._aircraft && P.pos && P.pos.y > 40) return 0;
+    // Give the booked flight first call on the one-actor budget. Previously
+    // several nearby parked planes could delay its crew by half a minute.
+    const booked = CBZ.airlineTicket?.line?.rec;
+    const first = booked ? live.findIndex(c => c.rec === booked) : -1;
     let made = 0;
-    for (let i = 0; i < live.length && made < 1; i++) {
+    for (let j = first < 0 ? 0 : -1; j < live.length && made < 1; j++) {
+      if (j === first) continue;
+      const i = j < 0 ? first : j;
       if (!cabinUsable(live[i])) continue;
       if (cam) {
         const grp = cabinGroup(live[i]);

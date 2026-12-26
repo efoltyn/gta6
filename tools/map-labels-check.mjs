@@ -107,7 +107,7 @@ function render(expr) {             // "a.name + ' Approach ' + (i + 1)" -> "Pla
   }).join("");
 }
 const BUILDERS = fs.readdirSync(path.join(ROOT, "src/city")).filter((f) => f.endsWith(".js") && f !== "slice_manifest.js").map((f) => "src/city/" + f)
-  .concat(["src/games/jail.js"]);
+  .concat(["src/frontier/jail.js"]);
 for (const rel of BUILDERS) {
   const s = read(rel);
   const re = /registerCity(Region|WaterBody)\s*\(/g; let m;

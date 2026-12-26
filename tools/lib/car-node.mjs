@@ -31,7 +31,7 @@ export function carWorld(o = {}) {
   let seed = 1234567; ctx.Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;     // the same car every run
   ctx.window = ctx; ctx.self = ctx;
   const ups = [];
-  ctx.CBZ = { CONFIG: {}, game: { mode: "city", state: "playing" }, player: { pos: { x: 0, y: 0, z: 6 } }, onAlways() {}, onUpdate(ord, fn) { ups.push([ord, fn]); }, on() {}, flags: {}, cityCars: [],
+  ctx.CBZ = { CONFIG: {}, game: { mode: "city", state: "playing" }, player: { pos: { x: 0, y: 0, z: 6 } }, onAlways() {}, onThirdDriving(ord, fn) { this.onUpdate(ord, fn); }, onUpdate(ord, fn) { ups.push([ord, fn]); }, on() {}, flags: {}, cityCars: [],
     isMobileDevice: !!o.phone, deviceClass: o.phone ? "phone" : "desktop" };
   ctx.addEventListener = () => {}; ctx.removeEventListener = () => {}; ctx.requestAnimationFrame = () => 0;
   const CBZ = ctx.CBZ, load = (f) => { if (existsSync(ROOT + f)) vm.runInContext(read(f), ctx, { filename: f }); };

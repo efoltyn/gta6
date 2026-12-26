@@ -189,23 +189,6 @@
     if (CBZ.cityCrime) { try { CBZ.cityCrime(40, { x: dr.wx, z: dr.wz, type: "burglary" }); } catch (e) {} }
     if (dr._shopNight && CBZ.shopNight) CBZ.shopNight.broken(CBZ.shopNight.lotOf(dr), "door");      // (who hears that: city/shopnight.js)
   }
-  function lockedDoorAt(px, pz, r) {
-    const A = arena(); if (!A) return null;
-    let best = null, bd = r * r;
-    const shut = (CBZ.warCalled && CBZ.warCalled.fronts ? CBZ.warCalled.fronts() : []).concat(CBZ.shopNight ? CBZ.shopNight.fronts() : []);
-    for (const lot of shut && shut.length ? houseLots(A).concat(shut) : houseLots(A)) {
-      const b = lot.building; if (!b || !b.doors) continue;
-      const dx0 = lot.cx - px, dz0 = lot.cz - pz;
-      if (dx0 * dx0 + dz0 * dz0 > 40 * 40) continue;
-      for (const dr of b.doors) {
-        if (!dr || !dr._playerLock || !doorLocked(dr)) continue;
-        const d = (dr.wx - px) * (dr.wx - px) + (dr.wz - pz) * (dr.wz - pz);
-        if (d < bd) { bd = d; best = dr; }
-      }
-    }
-    return best;
-  }
-
   /* ============================================================
      2. BUYING IT. One function, whoever you are standing in front of: the
         sign (city/plots.js) or the agent. The money is zillow's to move.
@@ -832,22 +815,7 @@
         own("home-wardrobe-change", 5, "Change", wardrobeHas, null, fitsSet, "e"),
       ],
     });
-    // a house door that is locked to you
-    I.registerZone({
-      id: "home-door-locked", kind: "homedoor", radius: 2.4, prio: 7, driving: false, thumb: "armed", near: 1.9,
-      find: function (px, pz) {
-        const dr = lockedDoorAt(px, pz, 2.4); if (!dr) return null;
-        const t = dr._lockTgt || (dr._lockTgt = { pos: { x: 0, y: 1.2, z: 0 } });
-        t.x = t.pos.x = dr.wx; t.z = t.pos.z = dr.wz; t.door = dr; t.lot = dr._homeLot || CBZ.shopNight && CBZ.shopNight.lotOf(dr) || dr._calledUp && dr._calledUp.lot || null;
-        return t;
-      },
-      options: [
-        { id: "home-door-try", slot: "e", prio: 4, campaignSafe: true, label: "Try the door", onSelect: function (t) { t.tried = performance.now(); sfx("empty"); } },
-        { id: "home-door-kick", slot: "e", hold: true, bad: true, prio: 4, thumb: function (t) { return performance.now() - (t.tried || -1e9) < 15000; }, label: "Kick it in", onSelect: function (t) { kickIn(t.door); } },
-      ],
-    });
     if (I.describe) {
-      I.describe("homedoor", function (t) { return { label: t.lot ? nameOf(t.lot) : "", note: CBZ.shopNight && CBZ.shopNight.note(t.door) || "locked" }; });
       I.describe("homesafe", function (t) {
         const c = stashOf(t.lot).cash, H = stashOf(t.lot).hit;
         const b = bags(t);

@@ -62,7 +62,7 @@ class Client {
     this.ws.onclose = () => { this.closed = true; };
     this.ready = new Promise((res, rej) => {
       this.ws.onopen = () => {
-        this.ws.send(JSON.stringify({ t: "hello", name, role: (opts && opts.role) || "civ", pass: (opts && opts.pass) || "", v: 1, pid: (opts && opts.pid) || undefined }));
+        this.ws.send(JSON.stringify({ t: "hello", name, role: (opts && opts.role) || "civ", pass: (opts && opts.pass) || "", v: 1, look: opts && opts.look, body: opts && opts.body, pid: (opts && opts.pid) || undefined }));
         res();
       };
       this.ws.onerror = (e) => rej(e);
@@ -118,7 +118,8 @@ class Client {
   ok(blocked === 403, "server config is NOT downloadable", "status " + blocked);
 
   // A joins -> becomes host
-  const A = new Client("Alice", { role: "police", pid: "pid-A" });
+  const look = [1,2,3,0,1,0,0,2,5];
+  const A = new Client("Alice", { role: "police", pid: "pid-A", look, body: [20,0] });
   await A.ready;
   const wA = await A.expect((m) => m.t === "welcome");
   ok(wA && wA.id === 1 && wA.hostId === 1, "first joiner is elected sim host", JSON.stringify({ id: wA && wA.id, hostId: wA && wA.hostId }));
@@ -127,12 +128,16 @@ class Client {
   ok(wA && wA.world && wA.world.name === "Test World" && wA.world.savedAt === null && wA.world.autosaveSec === 60, "welcome carries world identity (unsaved)", JSON.stringify(wA && wA.world));
 
   // B joins
-  const B = new Client("Bob");
+  const B = new Client("Bob", { look: [0,1,2,3,{},4,5,6,7], body: [21,0] });
   await B.ready;
   const wB = await B.expect((m) => m.t === "welcome");
   ok(wB && wB.hostId === 1 && wB.players.length === 1 && wB.players[0].name === "Alice" && wB.players[0].role === "police", "welcome lists existing players w/ roles", JSON.stringify(wB && wB.players));
   const joinA = await A.expect((m) => m.t === "join" && m.name === "Bob");
   ok(!!joinA, "host notified of new player");
+  ok(JSON.stringify(wB.players[0].look) === JSON.stringify(look), "late join receives appearance in welcome");
+  ok(JSON.stringify(wB.players[0].body) === "[20,0]", "late join receives build indices in welcome");
+  ok(!("body" in joinA), "invalid build stripped from join");
+  ok(!("look" in joinA), "malformed appearance stripped from join");
 
   // state relay
   A.send({ t: "state", p: [1, 0, 2], h: 0.5, hp: 200 });

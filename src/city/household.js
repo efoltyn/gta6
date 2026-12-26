@@ -183,7 +183,7 @@
   function switchable(b, p) {                                      // the room or the flat whose switch you may use, or null
     if (!b || !p || (CBZ.nightAmount || 0) < 0.3) return null;
     const f = flatAt(b, p); if (!f) return null; const l = f.l; if (l && CBZ.nightSight && !CBZ.nightSight.powered(l)) return null;
-    if (f.sw != null) return f;
+    if (f.sw != null || f.circuit || f.u) return f;
     if (f.room) return CBZ.nightSight.yours(l) || lit(l) !== true ? f : null;
     return !flatLit(f) || CBZ.cityHomeDoor && CBZ.cityHomeDoor.unit && l && (CBZ.cityHomeDoor.unit(l) || {}).id === f.id ? f : null;
   }
@@ -201,7 +201,12 @@
   function flip(b, p) {
     const f = switchable(b, p); if (!f) return null;
     _litTick = -1;
-    f.sw = !flatLit(f); f.asked = -1e9; if (f.room) { f.l._roomSig = null; window_(f.l); } else flatWindow(f);
+    f.sw = !flatLit(f); f.asked = -1e9;
+    if (f.circuit) {
+      f.day = night(); f.arena = city(); manual.add(f); paint(f);
+      if (f.bay && f.bay.light) f.bay.light.intensity = f.sw ? 1.5 : 0;
+    }
+    else if (f.room) { f.l._roomSig = null; window_(f.l); } else flatWindow(f);
     if (CBZ.sfx) CBZ.sfx("switch"); stepT = nearT = 0; return f.sw;
   }
   const left_ = function (f, p) { if (f.sw != null && (!p || (CBZ.nightAmount || 0) < 0.2 || (f.room ? !CBZ.nightSight.within(f.l, p) : !inFlat(f, p, 1.5)))) f.sw = null; return f.sw; };
@@ -292,10 +297,10 @@
     flats = []; byLot.clear();
     for (const q of CBZ.fitoutSites("residential")) {
       const s = q.site, b = s.b, U = q.floor && q.floor.info && q.floor.info.units; if (!U || !b || b._down) continue;
-      const bx = b.ox || 0, bz = b.oz || 0, tops = b.floorTops;
+      const bx = b.ox || 0, bz = b.oz || 0, by = b.oy || 0, tops = b.floorTops;
       for (const u of U) {
         const t = u._tenancy !== undefined ? u._tenancy : (u._tenancy = CBZ.fitoutTenancy(bx, bz, u)); if (!t) continue;
-        const f = { id: u.id, u: u, b: b, l: s.lot, k: q.k, t: t, x0: bx + u.x0, x1: bx + u.x1, z0: bz + u.z0, z1: bz + u.z1, y0: u.y - 0.1, y1: (tops && tops[q.k + 1] != null ? tops[q.k + 1] : u.y + (b.FH || 3.4)) - 0.1 };      // (slab to slab: the shop's ceiling lights hang 20 cm under this floor, and were out with it)
+        const f = { id: u.id, u: u, b: b, l: s.lot, k: q.k, t: t, x0: bx + u.x0, x1: bx + u.x1, z0: bz + u.z0, z1: bz + u.z1, y0: by + u.y - 0.1, y1: by + (tops && tops[q.k + 1] != null ? tops[q.k + 1] : u.y + (b.FH || 3.4)) - 0.1 };      // (slab to slab: the shop's ceiling lights hang 20 cm under this floor, and were out with it)
         const yaw = +b.frameYaw || 0;
         if (yaw) {                                 // its street lies crooked: the box is the turned flat's, and what is in it is asked in its own metres
           const c = Math.cos(yaw), s = Math.sin(yaw), q0 = { x0: f.x0, x1: f.x1, z0: f.z0, z1: f.z1 };
@@ -303,16 +308,133 @@
           const P4 = [[u.x0, u.z0], [u.x1, u.z0], [u.x0, u.z1], [u.x1, u.z1]].map(function (p) { return [bx + p[0] * c + p[1] * s, bz - p[0] * s + p[1] * c]; });
           f.x0 = Math.min.apply(0, P4.map(function (p) { return p[0]; })); f.x1 = Math.max.apply(0, P4.map(function (p) { return p[0]; })); f.z0 = Math.min.apply(0, P4.map(function (p) { return p[1]; })); f.z1 = Math.max.apply(0, P4.map(function (p) { return p[1]; }));
         }
+        if (circuits.has(u)) apartment(f, { x:f.x0, z:f.z0, y:f.y0 });
         flats.push(f); const k = key(bx, bz), a = byLot.get(k); if (a) a.push(f); else byLot.set(k, [f]);
       }
     }
   }
   function inFlat(f, p, pad) { return p.x > f.x0 - pad && p.x < f.x1 + pad && p.z > f.z0 - pad && p.z < f.z1 + pad && (p.y || 0) > f.y0 - 0.3 && (p.y || 0) < f.y1 && (!f.own || f.own(p.x, p.z, pad)); }
-  function flatAt(b, p) {
+  // Rooms in lodging and workplaces use their actual partitions. Keep a
+  // switch with the plan itself so a tenancy refresh cannot reset it.
+  const circuits = new WeakMap(), manual = new Set();
+  function circuit(host, b, l, rect, y0, y1, parent) {
+    let f = circuits.get(host);
+    if (!f) {
+      f = Object.assign({ circuit: true, b: b, l: l, t: true, y0: y0, y1: y1 }, rect);
+      circuits.set(host, f);
+    }
+    f.parent = parent; if (l) f.l = l;
+    return f;
+  }
+  function bounds(x, z, u, v) { return { x0: Math.min(x,u), x1: Math.max(x,u), z0: Math.min(z,v), z1: Math.max(z,v) }; }
+  function local(b, r) { return bounds(b.ox + r.x0, b.oz + r.z0, b.ox + r.x1, b.oz + r.z1); }
+  // A separate bathroom/bedroom leaves an L-shaped room. Only the pieces
+  // of that room may go into the existing fixed-size shader mask.
+  function subtract(a, r) {
+    const out = [];
+    for (const q of a) {
+      const x0 = Math.max(q.x0, r.x0), x1 = Math.min(q.x1, r.x1), z0 = Math.max(q.z0, r.z0), z1 = Math.min(q.z1, r.z1);
+      if (x0 >= x1 || z0 >= z1) { out.push(q); continue; }
+      if (x0 > q.x0) out.push(bounds(q.x0, q.z0, x0, q.z1));
+      if (x1 < q.x1) out.push(bounds(x1, q.z0, q.x1, q.z1));
+      if (z0 > q.z0) out.push(bounds(x0, q.z0, x1, z0));
+      if (z1 < q.z1) out.push(bounds(x0, z1, x1, q.z1));
+    }
+    return out;
+  }
+  function split(main, rooms, p) {
+    if (!main.parts) {
+      main.parts = [main];
+      for (const r of rooms) main.parts = subtract(main.parts, r);
+      main.own = function (x,z,d) { return main.parts.some(q => x > q.x0-d && x < q.x1+d && z > q.z0-d && z < q.z1+d); };
+    }
+    return rooms.find(r => inFlat(r,p,0)) || main;
+  }
+  function apartment(f, p) {
+    const u = f.u, b = f.b, a = u.plan;
+    if (!a || b.frameYaw || !u.door || !(a.bath || a.bedroom)) return f;
+    const room = (host, rect) => circuit(host,b,f.l,rect,f.y0,f.y1,f);
+    const main = room(u,bounds(f.x0,f.z0,f.x1,f.z1)), rooms = [];
+    const x = b.ox + u.door.x, z = b.oz + u.door.z, dx = u.inX, dz = u.inZ;
+    const rect = (d,t,h,v) => bounds(x+dx*d+(u.alongX?t:0),z+dz*d+(u.alongX?0:t),x+dx*h+(u.alongX?v:0),z+dz*h+(u.alongX?0:v));
+    const bath = a.bath;
+    if (bath) rooms.push(room(bath, rect(bath.d0,bath.tWall,bath.d1,bath.tEdge)));
+    if (a.bedroom) rooms.push(room(a.bedroom, rect(a.bedroom.d,a.tLo,a.D,a.tHi)));
+    f.sections = [main].concat(rooms);
+    return split(main,rooms,p);
+  }
+  function motelRoom(b,p) {
+    const m = b.motelOf, u = CBZ.motelKit && CBZ.motelKit.U;
+    if (!m || !u) return null;
+    for (const r of m.bays) {
+      const x = r.nz ? u.HX : u.HZ, z = r.nz ? u.HZ : u.HX;
+      if (Math.abs(p.x-r.x)>x || Math.abs(p.z-r.z)>z || Math.abs((p.y||0)-r.gy)>2.6) continue;
+      const room = (host,rect) => circuit(host,b,m.lot,rect,r.gy-0.15,r.gy+u.IH+0.1);
+      const main = room(r,bounds(r.x-x,r.z-z,r.x+x,r.z+z));
+      main.bay = r;
+      const point = (a,d) => [r.x+r.nz*a+r.nx*d,r.z-r.nx*a+r.nz*d];
+      const bath = room(r.lot,bounds(...point(-u.HX,-u.HZ),...point(u.BX,u.PZ)));
+      return split(main,[bath],p);
+    }
+    const o = m.office, a = o.room.a, d = o.room.b;
+    const f = circuit(o,b,m.lot,bounds(a.x,a.z,d.x,d.z),m.gy-0.2,m.gy+3);
+    return inFlat(f,p,0) ? f : null;
+  }
+  function planned(b,p,l) {
+    if (b.frameYaw || !Number.isFinite(b.ox)) return null;
+    const plan = b._house, base = b.oy || 0;
+    if (plan && plan.F && (plan.use === "inn" || plan.use === "flats")) {
+      for (const fl of plan.floors) {
+        const y = base + fl.y;
+        if (p.y < y-0.2 || p.y >= y+(b.FH||3.4)-0.2) continue;
+        for (const r of fl.rooms) {
+          const rect = local(b,plan.F.R(r.d0,r.d1,r.t0,r.t1));
+          if (p.x >= rect.x0 && p.x <= rect.x1 && p.z >= rect.z0 && p.z <= rect.z1)
+            return circuit(r,b,l,rect,y-0.1,y+(b.FH||3.4)-0.1);
+        }
+      }
+      return null;
+    }
+    const s = CBZ.fitoutSiteOf && CBZ.fitoutSiteOf(b);
+    if (!s) return null;
+    const tops = b.floorTops, fy = p.y-base+0.15;
+    let k = 0;
+    if (tops) { while (k+1 < tops.length && tops[k+1] <= fy) k++; }
+    else k = Math.max(0,Math.floor(fy/(b.FH||3.4)));
+    const fl = s.floors[k];
+    if (!fl || !fl.rect || !/^(deskfarm|meeting|storage|breakroom|securityroom|lobby|directorsuite|briefingroom|flat|residential)$/.test(fl.prog)) return null;
+    const y0 = base+fl.y-0.1, y1 = base+(tops && tops[k+1] != null ? tops[k+1] : fl.y+(b.FH||3.4))-0.1;
+    const info = fl.info || {}, room = (host,rect) => circuit(host,b,l||s.lot,local(b,rect),y0,y1);
+    if (fl.prog === "residential") {
+      for (const r of info.rooms || []) { const f = room(r,r); if (inFlat(f,p,0)) return f; }
+      return null;
+    }
+    const main = room(fl,fl.rect);
+    const rooms = fl.prog === "deskfarm" && info.keep ? info.keep.map(r => room(r,r)) : [];
+    const f = split(main,rooms,p);
+    return inFlat(f,p,0) ? f : null;
+  }
+  function paint(f) {
+    if (!CBZ.cityInteriorGlowLamp || f.b.motelOf) return;
+    for (const q of f.parts || [f]) CBZ.cityInteriorGlowLamp(q.x0-0.45,q.x1+0.45,f.y0,f.y1,q.z0-0.45,q.z1+0.45,flatLit(f)?1:0);
+  }
+  function flatAt(b, p, lot) {
+    if (!b || !p) return null;
+    if (b.motel) return motelRoom(b,p);
+    if (b._house && (b._house.use === "inn" || b._house.use === "flats")) return planned(b,p,lot || near.find(l => l.building === b));
+
     if (b._house) { for (const l of near) if (l.building === b || l.building._house === b._house) { const L = CBZ.nightSight.house(l) ? roomsOf(l) : null; if (L) for (const r of L) if (inFlat(r, p, 0.08)) return r; } return null; }
-    takeFlats(); const a = byLot.get(key(b.ox || 0, b.oz || 0)); if (a) for (const f of a) if (inFlat(f, p, 0)) return f;
-    if (b.vendorSpot) for (const l of near) if (l.building === b) { const r = shopRoom(l); if (r && inFlat(r, p, 0.1)) return r; } return null; }
+    takeFlats(); const a = byLot.get(key(b.ox || 0, b.oz || 0)); if (a) for (const f of a) if (inFlat(f, p, 0)) return apartment(f,p);
+    if (b.vendorSpot) for (const l of near) if (l.building === b) { const r = shopRoom(l); if (r && inFlat(r, p, 0.1)) return r; }
+    return planned(b,p,lot);
+  }
   function flatLit(f) {
+    if (f.circuit) {
+      if (f.l && CBZ.nightSight && !CBZ.nightSight.powered(f.l)) return false;
+      if (f.sw != null && f.day === night()) return f.sw;
+      if (f.parent) return flatLit(f.parent);
+      return true;
+    }
     if (f.room) return roomLit(f);
     if (f.shop) return shopLit(f.l) !== false;
     if (f.sw != null && left_(f, CBZ.player && CBZ.player.pos) != null) return f.sw;
@@ -331,7 +453,18 @@
     const D = CBZ.fitoutDark, Y = CBZ.fitoutDarkY; if (!D || !Y) return;
     let n = 0; const h = CBZ.nightSight && CBZ.nightSight.unlitBox ? CBZ.nightSight.unlitBox() : null;
     const put = function (x0, z0, x1, z1, y0, y1) { if (n < D.length / 4) { D[n * 4] = x0; D[n * 4 + 1] = z0; D[n * 4 + 2] = x1; D[n * 4 + 3] = z1; Y[n * 2] = y0; Y[n * 2 + 1] = y1; n++; } };
-    if (h && !h.turned) { if (h.t) put(h.x0 - 0.05, h.z0 - 0.05, h.x1 + 0.05, h.z1 + 0.05, h.y0, h.y1); else put(h.x0 - 0.6, h.z0 - 0.6, h.x1 + 0.6, h.z1 + 0.6, -1e4, 1e4); }
+    function shade(f) { for (const q of f.parts || [f]) put(q.x0-0.05,q.z0-0.05,q.x1+0.05,q.z1+0.05,f.y0,f.y1); }
+    if (h && h.circuit) shade(h);
+    else if (h && !h.turned) { if (h.t) put(h.x0 - 0.05, h.z0 - 0.05, h.x1 + 0.05, h.z1 + 0.05, h.y0, h.y1); else put(h.x0 - 0.6, h.z0 - 0.6, h.x1 + 0.6, h.z1 + 0.6, -1e4, 1e4); }
+    for (const f of manual) {
+      if (f.day !== night() || (CBZ.nightAmount || 0) < 0.2 || f.b._down || f.arena !== city()) {
+        if (f.bay && f.bay.light) f.bay.light.intensity = 1.5;
+        manual.delete(f); f.sw = null; if (f.l) f.l._workLit = null; paint(f); continue;
+      }
+      if (P.x < f.x0-NEAR || P.x > f.x1+NEAR || P.z < f.z0-NEAR || P.z > f.z1+NEAR) continue;
+      paint(f);
+      if (f !== h && !flatLit(f)) shade(f);
+    }
     if ((CBZ.nightAmount || 0) > 0.3) for (const l of near) {
       const b = l.building, v = b ? lit(l) : null; if (v === null) continue;
       if (v) {                                                                // the rooms with no light in a house that has some: where one can see into them
@@ -340,7 +473,10 @@
         continue;
       }
       const c = centre(l), s = span(b); put(c.x - s.x - 0.3, c.z - s.z - 0.3, c.x + s.x + 0.3, c.z + s.z + 0.3, -1e4, 1e4); }
-    if ((CBZ.nightAmount || 0) > 0.3) for (const f of nearF) if (f !== h && !flatLit(f)) put(f.x0 - 0.05, f.z0 - 0.05, f.x1 + 0.05, f.z1 + 0.05, f.y0, f.y1);
+    if ((CBZ.nightAmount || 0) > 0.3) for (const f of nearF) {
+      if (f.sections) { for (const r of f.sections) if (r !== h && !manual.has(r) && !flatLit(r)) shade(r); }
+      else if (f !== h && !flatLit(f)) shade(f);
+    }
     // the shops that have shut: a dark room behind the glass
     if ((CBZ.nightAmount || 0) > 0.3) { let m = 0; for (const l of near) { if (m >= 4) break; const r = l.building.vendorSpot ? shopRoom(l) : null; if (r && r !== h && shopLit(l) === false) { m++; put(r.x0 - 0.05, r.z0 - 0.05, r.x1 + 0.05, r.z1 + 0.05, r.y0, r.y1); } } }
     for (; n < D.length / 4; n++) for (let k = 0; k < 4; k++) D[n * 4 + k] = NONE[k];
@@ -370,8 +506,31 @@
     boxes(P);
   });
 
+  // The room action is available away from the front door too (an upstairs
+  // office, a bathroom). Doors and conversation retain priority.
+  function current() {
+    const ns = CBZ.nightSight, f = ns && ns.currentRoom && ns.currentRoom(), P = CBZ.player;
+    if (!f || !city() || !P || P.driving || P._aircraft || !(f.circuit || f.u) || (CBZ.nightAmount||0)<0.3 ||
+        !inFlat(f,P.pos,0) || f.l && !ns.powered(f.l)) return null;
+    return f;
+  }
+  function toggle() { const f = current(); if (f) flip(f.b,CBZ.player.pos); }
+  function label(f) { return flatLit(f) ? "Light off" : "Light on"; }
+  const I = CBZ.interactions;
+  if (I && I.registerZone) I.registerZone({id:"zone-room-light", kind:"roomlight", radius:1.2, prio:1, driving:false,
+    find: function () { const f = current(); return f ? {pos:CBZ.player.pos, x:CBZ.player.pos.x, z:CBZ.player.pos.z, room:f} : null; },
+    options:[{id:"room-light",slot:"k",prio:1,label:function (q) { return label(q.room); },onSelect:toggle}]});
+  (CBZ.dockWords = CBZ.dockWords || []).push(function roomLightAction() {
+    const f = current(); return f ? {name:"",set:[{id:"room-light",label:label(f),fn:toggle}]} : null;
+  });
   CBZ.household = { home: home, up: up, asleep: asleep, abed: function (x, z, h) { return abed(x, z, h == null ? hour() : h); }, bedtime: bedtime, share: share, lit: lit, over: over, wake: wake, shopLit: shopLit,      // (the shop floor's light: true, false, or null for no shop that keeps hours)
-     flatAt: flatAt, flatLit: flatLit, flats: function () { takeFlats(); return flats; },
+     // A character seen through a window uses the switch in their own room.
+    switchedOff: function (b,x,z,y) {
+      for (const f of manual) if ((f.b === b || (b.group && f.b.group === b.group)) && f.sw === false && x>f.x0 && x<f.x1 && z>f.z0 && z<f.z1 &&
+        (y == null || y>f.y0 && y<f.y1) && (!f.own || f.own(x,z,0))) return true;
+      return false;
+    },
+    flatAt: flatAt, flatLit: flatLit, flats: function () { takeFlats(); return flats; },
     painted: function (x, z, u) { if (u == null) return; if (painted.size > 4000) painted.clear(); painted.set(key(x, z), u); },      // (city/house_metro.js, as it raises one)
     switchable: switchable, flip: flip,      // the switch by the door: (building, where you stand) -> the room or flat | null; the light as it is now
     works: works,                                                                                                          // the share of an office's windows that are lit at an hour (null: not one)

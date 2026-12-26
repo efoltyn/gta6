@@ -96,6 +96,7 @@
     // --- throwables (lobbed, arcing — see city/combat.js grenade system) ---
     // a real area weapon: power/radius a bit under the RPG. Carried as a COUNT in
     // g.cityGrenades; thrown with [T]. tag:'throwable' so shops stock/sell it.
+    "Car Bomb":    { value: 400, tag: "ordnance", ordnance: true, carBomb: true },
     Grenade:       { value: 250,  tag: "throwable", throwable: "grenade", blastPower: 1.0, blastRadius: 5.5 },
     // --- ammo ---
     "Ammo Box":    { value: 60,   tag: "ammo", rounds: 60 },
@@ -404,7 +405,7 @@
   Object.entries({"Bomber Jacket (Composable)": "Black Bomber", "Tuxedo (Composable)": "Evening Tuxedo", "Gold Chain (Composable)": "Gold Curb Chain", "Iced Chain (Composable)": "Iced Curb Chain", "Diamond Ring (Composable)": "Solitaire Ring", "Diamond Grill (Composable)": "Six-Tooth Grill"}).forEach(function (q) { Object.defineProperty(ITEMS, q[0], { value: ITEMS[q[1]], enumerable: false }); });
 
   const SHOP_STOCK = {
-    guns:        ["Pistol", "Revolver", "Desert Eagle", "SMG", "Uzi", "Shotgun", "Rifle", "AK-47", "LMG", "Sniper", "Bazooka", "Rocket Launcher", "Grenade Launcher", "Grenade", "Ammo Box", "Body Armor", "Knife", "Bat", "Machete", "Sword", "Katana"],
+    guns:        ["Pistol", "Revolver", "Desert Eagle", "SMG", "Uzi", "Shotgun", "Rifle", "AK-47", "LMG", "Sniper", "Bazooka", "Rocket Launcher", "Grenade Launcher", "Grenade", "Car Bomb", "Ammo Box", "Body Armor", "Knife", "Bat", "Machete", "Sword", "Katana"],
     jewelry:     ["Gold Chain", "Diamond Ring", "Rolex", "Diamond Grill", "Earrings", "Iced Chain", "Iced Watch", "Diamond Pinky"],
     pawn:        ["Lockpick", "Crowbar", "Burner Phone", "Knife", "Machete", "Sword", "Katana"],
     // the boutique: streetwear → designer → luxury, every wearable slot covered.

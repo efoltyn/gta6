@@ -9,6 +9,7 @@
                   it happened; they know you when you still stand there
      away         a town you have left holds no men and no cars
    Usage: node tools/frontier-law-check.mjs   (V=1 prints every pass) */
+import { steps, stepped } from "./lib/steps-stub.mjs";
 import fs from "node:fs"; import path from "node:path"; import vm from "node:vm"; import { fileURLToPath } from "node:url";
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url))); let n = 0, bad = 0;
 const ok = (v, name, more) => { if (v) n++; else bad++; if (!v || process.env.V) console.log((v ? "  ok   " : "  FAIL ") + name + (more != null ? "  (" + more + ")" : "")); };
@@ -16,7 +17,7 @@ const stub = () => new Proxy({}, { get: () => class { constructor() { this.posit
 const sb = { console, Math, Date, JSON, Object, Array, Number, String, Set, Map, WeakMap, Symbol, Error, Float32Array, Float64Array, Int32Array, Uint8Array, Infinity, NaN, parseFloat, parseInt, isFinite, isNaN, URLSearchParams, performance: { now: () => 0 }, THREE: stub() };
 sb.window = sb; sb.location = { search: "?mode=city&frontier=1&seed=90210" }; sb.localStorage = { getItem: () => null, setItem() {} }; sb.document = { querySelector: () => null, createElement: () => ({ getContext: () => null }) }; vm.createContext(sb);
 const load = (f) => vm.runInContext(fs.readFileSync(path.join(ROOT, f), "utf8"), sb, { filename: f }), ups = [];
-const C = sb.CBZ = { FRONTIER: true, CONFIG: {}, CITY: {}, onUpdateSorted() {}, onUpdate(o, f) { ups.push([o, f]); }, game: { mode: "city", wanted: 0, heat: 0 }, player: { pos: { x: 0, y: 0, z: 0 } }, now: 0 }, g = C.game, P = C.player.pos;
+const C = sb.CBZ = { steps, stepped, FRONTIER: true, CONFIG: {}, CITY: {}, onUpdateSorted() {}, onUpdate(o, f) { ups.push([o, f]); }, game: { mode: "city", wanted: 0, heat: 0 }, player: { pos: { x: 0, y: 0, z: 0 } }, now: 0 }, g = C.game, P = C.player.pos;
 load("src/core/seed.js"); load("src/world/mountain_detail.js"); for (const f of ["world", "land", "trees", "towns", "places"]) load("src/frontier/" + f + ".js");
 const F = C.frontier; F.motels = F.motelSites(); F.crewLots = F.crewSites(); ups.length = 0;
 const D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), v3 = (x, z) => ({ x, y: 0, z, set(a, b, c) { this.x = a; this.y = b; this.z = c; } });
@@ -26,9 +27,10 @@ const behind = (x, z) => houses.some((l) => { if (Math.abs(l.cx - P.x) > 320 || 
 let eye = null; const raised = [], out = [], lines = (F.routes || []).map(([a, b, u, v]) => ({ x: (a + u) / 2, z: (b + v) / 2, vertical: a === u, len: Math.hypot(u - a, v - b), w: 22 }));
 Object.assign(C, { city: { arena: { roads: lines, groundHeightAt: () => 0 }, note() {} }, cityCops: [], cityCars: [], cityLaw: { unitSees: () => true }, cityCruiserModel: () => ({ name: "Interceptor" }), cityMarkCruiser(c) { return c; },
   // in sight: within fifty degrees of where you look, nearer than 260 m, and no house in between (config.js npcMintSafe)
+  sightMayStand(x,z) { return C.npcMintSafe(x,z,30); },
   npcMintSafe(x, z, d) { const q = Math.hypot(x - P.x, z - P.z); if (q < (d || 24)) return false; if (!eye || q > 260) return true; const a = Math.atan2(x - P.x, z - P.z) - Math.atan2(eye.x - P.x, eye.z - P.z); return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) > 0.95 || behind(x, z); },
   citySpawnCop(x, z) { const c = { pos: v3(x, z), group: { rotation: {} }, dead: false, born: { x, z, seen: !C.npcMintSafe(x, z, 8) } }; C.cityCops.push(c); return c; }, cityDismissCop(c) { const k = C.cityCops.indexOf(c); if (k >= 0) C.cityCops.splice(k, 1); c.culled = true; }, cityPostStand: (c, o) => o,
-  cityAddParkedCar(x, z, h, o) { const c = { pos: v3(x, z), heading: h, v: 0, model: o.model, _propParked: true, born: { x, z, seen: !C.npcMintSafe(x, z, 20) } }; C.cityCars.push(c); return c; }, cityScrapCar(c) { const k = C.cityCars.indexOf(c); if (k >= 0) C.cityCars.splice(k, 1); },
+  cityAddParkedCar(x, z, h, o) { const c = { pos: v3(x, z), heading: h, v: 0, ai:false, model: o.model, _propParked: true, born: { x, z, seen: !C.npcMintSafe(x, z, 20) } }; C.cityCars.push(c); return c; }, cityScrapCar(c) { const k = C.cityCars.indexOf(c); if (k >= 0) C.cityCars.splice(k, 1); },
   roadGraph: { path: (pts) => ({ pts, len: pts.reduce((s, p, i) => s + (i ? D(p, pts[i - 1]) : 0), 0), caps: () => [] }), projectS: () => 0 }, cityRouteDrive(c, o) { c._routeDrive = Object.assign({ i: 1 }, o); return c._routeDrive; }, cityClearRouteDrive(c) { c._routeDrive = null; },
   cityPoliceUnitSaw(c) { c.v = 0; out.push(c); c._unitResp = { crew: [0, 1].map(() => { const q = C.citySpawnCop(c.pos.x + 2, c.pos.z); return q; }), t: 0 }; }, cityRaiseStars(s, why) { raised.push([s, why]); g.wanted = Math.max(g.wanted, s); } });
 load("src/frontier/law.js");
@@ -45,7 +47,7 @@ for (const i of towns) {
   P.x = P.z = 9000; tick(4); ok(!C.cityCops.length && !C.cityCars.length, name + ": gone, and nobody is left behind", C.cityCops.length + " men, " + C.cityCars.length + " cars"); }
 { // a call from far off, in Rivergate; the stars go out on the way
   const i = 14, p = F.lawPlan(i); eye = null; C.cityCops.length = 0; C.cityCars.length = 0; const far = F.layoutOf(i).lots.filter((l) => { const d = D({ x: l.cx, z: l.cz }, p); return d > 240 && d < 320; })[0]; P.x = far.laneTarget.x; P.z = far.laneTarget.z; tick(6); const S = F.lawPosts().get(i); ok(S && S.car, "a car is at the office before you do anything"); const car = S.car;
-  g.wanted = 2; g.cityCrimeLabel = "Armed Robbery"; g.cityLastKnown = { x: P.x, z: P.z, t: C.now }; tick(3); ok(F.lawRuns().length === 1 && F.lawRuns()[0].c === car, "two stars, 240 m or more: they drive"); g.wanted = 0; const t = tick(100, () => !out.length); ok(out[0] === car && D(car.pos, P) < 36, "the stars went out, and still they come", t.toFixed(0) + " s, " + D(car.pos, P).toFixed(0) + " m from you"); ok(raised.length === 1 && raised[0][0] === 2 && raised[0][1] === "Armed Robbery", "they know you, and what for", JSON.stringify(raised)); tick(1); ok(car._unitResp.crew.every((c) => c._office === i && c.name === "Deputy"), "the crew are his men");
+  g.wanted = 2; g.cityCrimeLabel = "Armed Robbery"; g.cityLastKnown = { x: P.x, z: P.z, t: C.now }; tick(3); ok(F.lawRuns().length === 1 && F.lawRuns()[0].c === car, "two stars, 240 m or more: they drive"); g.wanted = 0; const t = tick(100, () => !out.length); ok(out[0] === car && D(car.pos, P) < 36, "the stars went out, and still they come", t.toFixed(0) + " s, " + D(car.pos, P).toFixed(0) + " m from you"); ok(raised.length === 1 && raised[0][0] === 2 && raised[0][1] === "Armed Robbery", "they know you, and what for", JSON.stringify(raised)); tick(1); ok(car._unitResp.crew.every((c) => c._office === i && c.name === F.forceName(i)), "the crew are his men");
   car._unitResp = null; tick(1); ok(/there/.test(F.lawLog.at(-1).why), "and it says why it ended", JSON.stringify(F.lawLog.at(-1))); }
 { // the same, and you are gone when they get there
   const i = 14, p = F.lawPlan(i); C.cityCops.length = 0; C.cityCars.length = 0; F.lawRuns().length = 0; out.length = raised.length = 0; g.wanted = 0; F.lawPosts().clear(); tick(6); const at0 = { x: P.x, z: P.z }; g.wanted = 1; g.cityLastKnown = { x: P.x, z: P.z, t: C.now }; tick(3); g.wanted = 0; const run = F.lawRuns()[0]; at(i, 200, 160); const t = tick(100, () => F.lawRuns().length > 0 && run.phase !== "out"); ok(!out.length && !raised.length && D(run.c.pos, at0) < 40, "you are gone: they look at the place and let it be", t.toFixed(0) + " s"); ok(run.c._patrolCar, "and go back on their round"); }

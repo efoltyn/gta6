@@ -166,8 +166,14 @@
     return Math.min(25, 1 + Math.cbrt(bodyMass(a)) * 0.9);
   }
 
+  function chosenBody(a) {
+    return CBZ.careerBuild && CBZ.game?.mode === "city" && CBZ.player && (a === CBZ.player || a === CBZ.playerChar ||
+      (a.isPlayer && a.pos === CBZ.player.pos)) ? CBZ.careerBuild.stats() : null;
+  }
   function bodyMass(a) {
     if (!a) return REF_MASS;
+    var build = chosenBody(a);
+    if (build) return 80 * build.weight;
     if (a._mass > 0) return a._mass;
     var sp = a.species;
     var m;
@@ -264,10 +270,13 @@
   // clean punch). Only matters against a hide.
   function meleeScale(attacker, target, force) {
     if (!ON() || !attacker || !target) return 1;
-    var ma = bodyMass(attacker), mt = bodyMass(target);
+    // The creator's strength already includes the attacker's size. Keep the
+    // target's mass, hide and armour without counting the attacker's weight twice.
+    var build = chosenBody(attacker);
+    var ma = build ? REF_MASS : bodyMass(attacker), mt = bodyMass(target);
     if (!(ma > 0) || !(mt > 0)) return 1;
     var F = (typeof force === 'number' && force > 0) ? force : 1;
-    var k = Math.pow(ma / mt, 0.6) / hardness(target) * transmit(F, hideMm(target));
+    var k = (build ? build.strength : 1) * Math.pow(ma / mt, 0.6) / hardness(target) * transmit(F, hideMm(target));
     return clampK(k);
   }
 

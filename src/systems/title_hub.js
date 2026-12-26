@@ -150,3 +150,124 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", buildPauseBtn);
   else buildPauseBtn();
 })();
+
+// The editor exists only while the player asks for it. Use the city's portrait
+// queue, with one outstanding request and no render loop of our own.
+(function (C) {
+  "use strict";
+  const button=document.getElementById("customizePlayer");
+  if(!C) return;
+  const g=C.game, world=C.FRONTIER?"Frontier":"Gang City";
+  const country=document.getElementById("customizeCountry");
+  if (country) country.addEventListener("click",()=>{
+    if(g.cityOrigin==="president" && C.countrySetup) C.countrySetup.open();
+  });
+  if (!button || !C.playerLookOptions || C.STICK_LOOK) { if(button) button.hidden=true; return; }
+  const key="cbz.reopen."+world;
+  function resume(){
+    try {
+      const pick=JSON.parse(sessionStorage.getItem(key)); sessionStorage.removeItem(key);
+      if (!pick || g.mode!=="city" || g.cityOriginPicked) return;
+      if(pick.plane && C.setCityOriginPlane) C.setCityOriginPlane(pick.plane);
+      if(pick.boat && C.setCityOriginBoat) C.setCityOriginBoat(pick.boat);
+      C.setCityOrigin(pick.id,pick.picked);
+      if(pick.planePicked) g.cityOriginPlanePicked=true;
+    } catch (_) {}
+  }
+  if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",resume,{once:true}); else resume();
+
+  button.addEventListener("click",()=>{
+    if(g.mode!=="city" || g.state!=="title") return;
+    const choices=C.playerLookChoices(), female=C.getPlayerBuild()==="f";
+    const initial=C.readPlayerLook() || [female?1:0,2,female?9:0,1,0,1,0,1,0];
+    let draft=initial.slice(), frame="bust", timer, request=0, busy=false;
+    const dialog=document.createElement("dialog");
+    dialog.id="lookEditor";
+    dialog.setAttribute("aria-labelledby","lookTitle");
+    dialog.innerHTML='<header><h2 id="lookTitle">Create your player</h2><button type="button" data-close>Cancel</button></header>'+
+      '<section><aside><div class="portrait"><img alt="Character preview" hidden><span role="status">Preparing portrait…</span></div><button type="button" data-frame>Show body</button></aside>'+
+      '<div class="features"><div id="careerBuild"></div></div></section><footer><button type="button" data-shuffle>Shuffle</button><button type="button" data-save>Save &amp; reload</button></footer>';
+    const el=s=>dialog.querySelector(s), image=el("img"), status=el('[role="status"]');
+    const names=["Body","Skin tone","Haircut","Hair color","Facial hair","Eye color","Eye shape","Nose"];
+    const labels=[["Male","Female"],null,["Short","Buzz","Crop","Curly","Afro","Locs","Bob","Bun","Ponytail","Long","Pigtails"],null,
+      ["Clean shave","Stubble","Moustache","Goatee","Boxed","Full beard","Handlebar"],["Dark brown","Brown","Hazel","Green","Blue","Grey","Amber"],
+      ["Round","Almond","Hooded"],["Narrow","Medium","Broad"]];
+    const controls=[], swatches=[];
+    for(const i of [0,1,2,3,4,5,6,7]){
+      const field=document.createElement("div");
+      const name=document.createElement("label");
+      name.id="lookLabel"+i; name.textContent=names[i];
+      field.appendChild(name); el(".features").appendChild(field);
+      if(!labels[i]){
+        const row=document.createElement("div"); row.className="swatches";
+        row.setAttribute("role","group"); row.setAttribute("aria-labelledby",name.id);
+        field.appendChild(row);
+        choices[i].forEach((hex,k)=>{
+          const sw=document.createElement("button");
+          sw.type="button";
+          sw.style.setProperty("--tone","#"+hex.toString(16).padStart(6,"0"));
+          sw.setAttribute("aria-label",i===1?"Skin tone "+(k+1):["Black","Brown","Chestnut","Copper","Blond","Silver","White","Violet","Teal","Rose"][k]);
+          sw.onclick=()=>{draft[i]=k; update();};
+          row.appendChild(sw); swatches.push({sw,i,k});
+        });
+      } else {
+        const sel=document.createElement("select"); controls[i]=sel;
+        name.htmlFor=sel.id="lookChoice"+i;
+        labels[i].forEach((label,k)=>sel.add(new Option(label,k)));
+        sel.onchange=()=>{draft[i]=Number(sel.value);update();};
+        field.appendChild(sel);
+      }
+    }
+    function preview(){
+      if(!dialog.open || busy) return;
+      if(!C.cityMugshotOrder){status.textContent="Preview unavailable";return;}
+      busy=true;
+      const k=request, spec=C.playerLookOptions(draft);
+      spec.playerLook=draft.slice();
+      Object.assign(spec,C.careerBuild?.preview());
+      C.cityMugshotOrder(spec,{w:252,h:308,frame}).ask(url=>{
+        busy=false;
+        if(!dialog.open) return;
+        if(k!==request){preview();return;}
+        status.textContent=url?"":"Preview unavailable";
+        image.hidden=!url;
+        if(url) image.src=url;
+      });
+    }
+    function update(){
+      controls.forEach((sel,i)=>{sel.value=String(draft[i]);});
+      controls[4].parentNode.hidden=!!draft[0];
+      for(const {sw,i,k} of swatches) sw.setAttribute("aria-pressed",String(draft[i]===k));
+      request++;
+      clearTimeout(timer);
+      timer=setTimeout(preview,100);
+    }
+    el("[data-shuffle]").onclick=()=>{draft=choices.map((a,i)=>i<names.length?Math.floor(Math.random()*a.length):0);update();};
+    el("[data-frame]").onclick=e=>{frame=frame==="body"?"bust":"body"; e.currentTarget.textContent=frame==="body"?"Show face":"Show body";update();};
+    el("#careerBuild").addEventListener("input",()=>{
+      frame="body";
+      el("[data-frame]").textContent="Show face";
+      update();
+    });
+    el("[data-close]").onclick=()=>dialog.close();
+    el("[data-save]").onclick=()=>{
+      if(!C.savePlayerLook(draft) || (C.careerBuild && !C.careerBuild.save())){status.textContent="Storage unavailable. Check site permissions.";return;}
+      // Arm, clothing, face and equipment bindings all hold the original
+      // player mesh. Rebuild once, keeping the chosen story and vehicle.
+      try {sessionStorage.setItem(key,JSON.stringify({id:g.cityOrigin,picked:!!g.cityOriginPicked,plane:g.cityOriginPlane,planePicked:!!g.cityOriginPlanePicked,boat:g.cityOriginBoat}));} catch(_){}
+      const url=new URL(location.href);
+      if(!C.START_MODE || url.searchParams.has("mode")) url.searchParams.set("mode","city");
+      if(url.href===location.href) location.reload(); else location.replace(url.href);
+    };
+    dialog.addEventListener("keydown",e=>e.stopPropagation());
+    // Keep the global stick and camera handlers off native selects and sliders.
+    for (const k of ["touchstart","touchmove","touchend","touchcancel"])
+      dialog.addEventListener(k,e=>e.stopPropagation(),{passive:true});
+    dialog.onclose=()=>{clearTimeout(timer);dialog.remove();button.focus();};
+    document.body.appendChild(dialog);dialog.showModal();
+    C.careerBuild?.mount();
+    if (!C.cityMugshotOrder && document.readyState==="loading")
+      document.addEventListener("DOMContentLoaded",()=>{if(dialog.open) update();},{once:true});
+    update();
+  });
+})(window.CBZ);

@@ -430,74 +430,34 @@
     since: function (m) { const out = []; for (let i = RECS.length - 1; i >= 0 && RECS[i].seq > m; i--) out.push(RECS[i]); return out; },
     drop: function (items) { for (const it of items) dropRec(it); },
   });
-  let scanT = 0, NEAR = [], wired = false;
-  function gateOf(px, pz, r) {
-    let best = null, bd = r * r;
-    for (const rec of NEAR) { const g = rec.gate; if (!g || !rec.on) continue; const q = (g.x - px) * (g.x - px) + (g.z - pz) * (g.z - pz); if (q < bd) { bd = q; best = rec; } }
-    return best;
-  }
+  let scanT = 0, NEAR = [];
   function garageOf(px, pz, r) {
     let best = null, bd = r * r;
     for (const rec of NEAR) { if (!rec.doors || !rec.on || rec.down) continue; const q = (rec.gx - px) * (rec.gx - px) + (rec.gz - pz) * (rec.gz - pz); if (q < bd) { bd = q; best = rec; } }
     return best;
   }
   function holdsKey(rec) { return !!(rec.lot && CBZ.cityHomeKey && CBZ.cityHomeKey(rec.lot)); }
-  function wire() {
-    const I = CBZ.interactions;
-    if (wired || !I || !I.registerZone) return;
-    wired = true;
-    // (ay: where a finger finds it on a touch screen, the middle of the leaf)
-    const tgt = function (rec, key, x, z, h) { const t = rec[key] || (rec[key] = { pos: { x: 0, y: rec.y0, z: 0 }, ay: rec.y0 + h, ar: 0.5 }); t.x = t.pos.x = x; t.z = t.pos.z = z; t.rec = rec; return t; };
-    I.registerZone({
-      id: "house-gate", thumb: "armed", kind: "housegate", radius: 1.7, prio: 5, driving: false,
-      find: function (px, pz) { const rec = gateOf(px, pz, 1.7); return rec ? tgt(rec, "_gateTgt", rec.gate.x, rec.gate.z, 0.6) : null; },
-      options: [
-        { id: "house-gate-shut", slot: "e", prio: 3, campaignSafe: true, label: "Shut the gate",
-          canShow: function (t) { return !!(t && t.rec && t.rec.gate.want !== 0); },
-          onSelect: function (t) { const g = t.rec.gate; g.want = 0; g.hold = true; } },
-        { id: "house-gate-open", slot: "e", prio: 3, campaignSafe: true, label: "Open the gate",
-          canShow: function (t) { return !!(t && t.rec && t.rec.gate.want === 0); },
-          onSelect: function (t) {
-            const g = t.rec.gate, P = CBZ.player;
-            const out = P && P.pos ? (P.pos.x - g.x) * g.nx + (P.pos.z - g.z) * g.nz : 1;
-            g.want = out >= 0 ? GATE_OPEN : -GATE_OPEN; g.hold = false;
-          } },
-      ],
+  CBZ.garageDoorTry = function (kick) {
+    const P=CBZ.player, p=P?.pos;
+    if(!p||!NEAR.length||!CBZ.doorContact)return false;
+    const r=garageOf(p.x,p.z,1.6);
+    if(!r||r.want>.5||Math.abs(p.y-(r.y0||0))>1.9)return false;
+    const key=holdsKey(r)||r.forced;
+    return CBZ.doorContact(r,r.gx,r.gz,kick,key,5,function(){
+      if(!key){
+        r.forced=true;
+        CBZ.cityAlarm?.(r.gx,r.gz,22,.7,CBZ.city?.playerActor);
+        CBZ.cityCrime?.(40,{x:r.gx,z:r.gz,type:"burglary"});
+      }
+      r.want=1; CBZ.sfx?.("door_open");
     });
-    if (I.describe) I.describe("housegate", function (t) { return { label: "Gate", note: t && t.rec && t.rec.gate.want !== 0 ? "open" : "shut" }; });
-    I.registerZone({
-      id: "house-garage", thumb: "foot seat armed", kind: "housegarage", radius: 3.4, prio: 5,
-      find: function (px, pz) { const rec = garageOf(px, pz, 3.4); return rec ? tgt(rec, "_garTgt", rec.gx, rec.gz, 1.1) : null; },
-      options: [
-        { id: "house-garage-open", slot: "e", prio: 3, campaignSafe: true, label: "Open the garage",
-          canShow: function (t) { return !!(t && t.rec && t.rec.want < 0.5 && (holdsKey(t.rec) || t.rec.forced)); },
-          onSelect: function (t) { t.rec.want = 1; if (CBZ.sfx) { try { CBZ.sfx("door_open"); } catch (e) {} } } },
-        { id: "house-garage-shut", slot: "e", prio: 3, campaignSafe: true, label: "Shut the garage",
-          canShow: function (t) { return !!(t && t.rec && t.rec.want > 0.5); },
-          onSelect: function (t) { t.rec.want = 0; if (CBZ.sfx) { try { CBZ.sfx("door_open"); } catch (e) {} } } },
-        { id: "house-garage-force", slot: "e", prio: 2, hold: true, bad: true, label: "Force door",
-          canShow: function (t) { return !!(t && t.rec && t.rec.want < 0.5 && !t.rec.forced && !holdsKey(t.rec)); },
-          onSelect: function (t) {
-            const rec = t.rec;
-            rec.forced = true; rec.want = 1;
-            if (CBZ.sfx) { try { CBZ.sfx("door_open"); } catch (e) {} }
-            if (CBZ.cityAlarm) { try { CBZ.cityAlarm(rec.gx, rec.gz, 22, 0.7, CBZ.city && CBZ.city.playerActor); } catch (e) {} }
-            if (CBZ.cityCrime) { try { CBZ.cityCrime(40, { x: rec.gx, z: rec.gz, type: "burglary" }); } catch (e) {} }
-          } },
-      ],
-    });
-    if (I.describe) I.describe("housegarage", function (t) {
-      const rec = t && t.rec;
-      return { label: "Garage door", note: !rec ? "" : rec.want > 0.5 ? "open" : (holdsKey(rec) ? "shut" : rec.forced ? "forced" : "locked") };
-    });
-  }
+  };
   function moversTick(dt) {
     hookDown();
     if (!RECS.length) return;
     const P = CBZ.player;
     if (!P || !P.pos || !CBZ.scene) return;
     if (!(CBZ.game && CBZ.game.mode === "city")) { if (NEAR.length) { for (const r of RECS) if (r.on) recOff(r); NEAR = []; } return; }
-    wire();
     const px = P.pos.x, pz = P.pos.z;
     scanT -= dt;
     if (scanT <= 0) {
@@ -532,12 +492,15 @@
         if (g.hold && !at && Math.hypot(px - g.x, pz - g.z) > 1.7) g.hold = false;
         // walk into it and it swings away from you
         if (at && !g.hold && g.want === 0 && !P.driving) g.want = ax >= 0 ? GATE_OPEN : -GATE_OPEN;
+        if (!at && g.want && (px-g.x)**2+(pz-g.z)**2 > 16) g.want=0;
         if (g.ang !== g.want) {
           const st = 3.4 * dt;
           g.ang = Math.abs(g.want - g.ang) <= st ? g.want : g.ang + Math.sign(g.want - g.ang) * st;
           poseGate(rec);
         }
       }
+      if (rec.doors && rec.want>.5 && (px-rec.gx)**2+(pz-rec.gz)**2>100)rec.want=0;
+      if (rec.doors && P.driving && (px-rec.gx)**2+(pz-rec.gz)**2<26 && (holdsKey(rec)||rec.forced))rec.want=1;
       if (rec.doors && rec.open !== rec.want) {
         const st = dt / 1.6;
         const was = rec.open;

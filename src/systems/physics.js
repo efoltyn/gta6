@@ -3442,10 +3442,11 @@
   /* THE DRAWN CROWN, not the 1.7 m collision body: the head you can see is
      what must stay under a ceiling (a 1.7 m stop left the top of a 1.82 m
      head and hair in the slab). */
+  function playerScale() { return CBZ.game.mode === "city" && playerChar.stature || 1; }
   function standCrown() {
     const ch = CBZ.playerChar, m = ch && ch.group && ch.group.userData && ch.group.userData.characterMetric;
     const h = m && m.height > 0.5 ? m.height : 1.82;
-    return h > BODY_H ? h : BODY_H;
+    return Math.max(h, BODY_H * playerScale());
   }
   let _cdStamp = -1, _cdX = NaN, _cdY = NaN, _cdZ = NaN, _cdProne = false, _cdMount = null, _cdCLen = -1, _cdPLen = -1, _cdAge = 0, _cdDuck = false, _cdCrouch = false, _cdForceProne = false;
   let _pgX = NaN, _pgY = NaN, _pgZ = NaN, _pgCrouch = false, _pgProne = false, _pgMount = null;
@@ -3485,7 +3486,7 @@
   }
   function playerCrown() {
     const h = standCrown();
-    if (player.prone) return PRONE_BODY_H;
+    if (player.prone) return PRONE_BODY_H * playerScale();
     if (player.crouch) return h * CROUCH_BODY_H / BODY_H;
     return h;
   }
@@ -3595,9 +3596,9 @@
   // and flags-off recompute to exactly BODY_H every frame — nothing to restore,
   // the height IS a pure function of the current stance.
   function playerBodyH() {
-    if (player.prone) return PRONE_BODY_H;
-    if (player.crouch && CBZ.game.mode !== "escape") return CROUCH_BODY_H;
-    return BODY_H;
+    if (player.prone) return PRONE_BODY_H * playerScale();
+    if (player.crouch && CBZ.game.mode !== "escape") return CROUCH_BODY_H * playerScale();
+    return BODY_H * playerScale();
   }
   /* ---- REAL STEP-UP ONTO SOLID STEPS --------------------------------------
      The resolver used to hand collide() feet at pos.y + 0.25, and nothing
@@ -3783,7 +3784,7 @@
   // shorter than the radius cannot clear the body's own footprint, so an
   // overlap always registers) but there is no room to raise this without
   // raising the radius with it.
-  const FEEL_SAFE_STEP = 0.35;
+  const FEEL_SAFE_STEP = Math.min(0.35, (player?.radius || 0.38) * (0.35 / 0.38));
   const FEEL_SUBSTEP_MAX = 5;       // hard cap on player slices/frame (player integ is ~µs; 5× is free vs the 27ms world sim).
                                     // Sized so even the raised loop FEEL_MAX (0.12s)
                                     // at max on-foot speed (11.9 m/s) slices to
@@ -4003,12 +4004,16 @@
     return m === "city" ? "city" : m === "survival" ? "survival" : "";
   }
   // the full-sprint speed in m/s before wounds (predator.js reads it as the quarry speed)
-  function sprintSpeedNow() {
+  function footSpeed() {
+    return gaitMode() === "city" && !player._mountedAnimal && CBZ.careerBuild ? CBZ.careerBuild.stats().speed : 1;
+  }
+  function baseSprintSpeed() {
     const gm = gaitMode(), SV = CBZ.SURV;
     if (gm === "survival" && SV && SV.sprintSpeed > 0) return SV.sprintSpeed;
     const S = gm === "city" ? CBZ.CITY : SV;
     return T.walkSpeed * ((S && S.sprintMul) || (SV && SV.sprintMul) || 1.7);
   }
+  function sprintSpeedNow() { return baseSprintSpeed() * footSpeed(); }
   CBZ.playerSprintSpeed = sprintSpeedNow;
   // the speed a held direction produces without Shift
   function cruiseSpeed() {
@@ -4439,7 +4444,6 @@
       !!keys["shift"] && len > 0 && staminaReady && loadScale > 0.5 &&
       !(CBZ.vitals && CBZ.vitals.weak(player) > 0.5) &&          // too much blood gone to run
       !(playerChar.legHurt && playerChar.legHurt.sev > 0.45);    // ..and nobody runs on that leg
-    const sprintSpeed = sprintSpeedNow();
     // a leg wound (city/death.js injury model) publishes player._moveScale (&lt;1)
     // so a shot-up player can't run away — the limp you SEE is also the limp you FEEL.
     // _rideScale (>1) = mounted on an animal (city/wildlife_tame.js publishes
@@ -4454,7 +4458,7 @@
       (CBZ.vitals ? CBZ.vitals.speedMul(player) : 1) * (player._smoke > 0.1 ? 1 - 0.38 * Math.min(1, player._smoke) : 1);            // groggy, bled, a shot leg, wrapping a wound (systems/vitals.js)
     const moveSpeed = (player.prone ? T.walkSpeed * PRONE_SPEED
       : player.crouch ? T.crouchSpeed
-      : (player.sprint ? sprintSpeed : cruiseSpeed())) * woundScale * hitSlow;
+      : (player.sprint ? baseSprintSpeed() : cruiseSpeed())) * footSpeed() * woundScale * hitSlow;
     let desX = 0, desZ = 0;
     if (len > 0) { mx /= len; mz /= len; }
     if (sliding) {
@@ -4675,7 +4679,7 @@
       if (travY > support) { support = travY; winCar = null; }
       // Never knee-tuck UP into a low ceiling or overhang (allow crouch-height duckable counters)
       if (!player.grounded && airTuck > 0 && support > prevY + 0.04 &&
-          !hasHeadroomAt(player.pos.x, player.pos.z, support, player.radius * 0.65, Math.min(playerBodyH(), CROUCH_BODY_H))) {
+          !hasHeadroomAt(player.pos.x, player.pos.z, support, player.radius * 0.65, Math.min(playerBodyH(), CROUCH_BODY_H * playerScale()))) {
         support = groundAt(player.pos.x, player.pos.z, prevY);
         winCar = null;
         const s0 = stepTopAt(player.pos.x, player.pos.z, prevY, 0, footPad);

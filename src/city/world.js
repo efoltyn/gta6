@@ -55,6 +55,7 @@
     // loading-meter checkpoints (systems/bootprogress.js) — AFTER the memo
     // guard: a cached call is free and must not report a build step.
     if (CBZ.bootStep) CBZ.bootStep("city:core");
+    if (CBZ.frontier?.layoutSteps) yield* CBZ.frontier.layoutSteps();
     armRng();
     const C = CBZ.CITY;
     const cx = C.center.x, cz = C.center.z;

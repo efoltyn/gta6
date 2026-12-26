@@ -63,6 +63,7 @@
   }
   F.walks=i=>{
     if(i in made)return made[i];const lay=F.layoutOf(i);if(!lay)return made[i]=null;
+    const profile=F.populationOf?.(F.places[i][0]);
     const R=lay.rect,roads=lay.lanes.map(l=>{const d=lay.def.streets.find(s=>s.name===l.name)||{};return{pts:l.pts,half:l.half,name:l.name,main:l.main,grand:!!d.grand,slum:d.wealth!=null&&d.wealth<.15};});
     for(const [a,b,u,v] of F.routes){const x0=Math.max(Math.min(a,u),R.minX-24),x1=Math.min(Math.max(a,u),R.maxX+24),z0=Math.max(Math.min(b,v),R.minZ-24),z1=Math.min(Math.max(b,v),R.maxZ+24);if(x1>=x0&&z1>=z0&&Math.hypot(x1-x0,z1-z0)>40)roads.push({pts:[[x0,z0],[x1,z1]],half:HIGH,high:true,name:"Highway"});}
     const box=lay.lots.concat(lay.dead).map(l=>[l.cx-l.w/2-.35,l.cx+l.w/2+.35,l.cz-l.d/2-.35,l.cz+l.d/2+.35]);
@@ -75,6 +76,11 @@
     const runs=[],links=[],rings=[];                                                        // link: [run, index, run, index, kind]
     for(const r of roads){
       const S=along(r.pts),off=r.half+(r.high?2.6:1.3),u=use(lay,r),side=[];
+      // Concentrate the extra walkers at frontages. A highway stays a way through town.
+      if(profile){
+        u.mix.profile=profile;
+        if(!r.high)u.base=Math.min(.26,u.base*(1+(profile.street-1)*(r.main||u.kind==="commercial"?1:.75)));
+      }
       for(const sg of [1,-1]){
         const at=new Array(S.length).fill(null);let cur=null,last=null;
         S.forEach(([x,z,ux,uz],k)=>{
@@ -100,9 +106,26 @@
     }
     // ---- round the corner: the end of a run to the nearest other one, on the same side of everything
     const long=runs.filter(r=>r.pts.length>1);
+    // Only runs within 13 metres can join. Keep the original run and point order for ties.
+    for(const r of long){
+      let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;
+      for(const [x,z] of r.pts){x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z);}
+      r.bounds=[x0,x1,z0,z1];
+    }
     for(const r of long)for(const e of [0,r.pts.length-1]){
       const [x,z]=r.pts[e];let bd=13,b=null;
-      for(const q of long)if(q!==r)q.pts.forEach(([a,c],k)=>{const d=Math.hypot(a-x,c-z);if(d>=bd)return;const n=Math.ceil(d/.8);for(let t=1;t<n;t++)if(!ok(x+(a-x)*t/n,z+(c-z)*t/n))return;bd=d;b=[q,k];});
+      for(const q of long){
+        const B=q.bounds;
+        if(q===r||B[0]-x>=bd||x-B[1]>=bd||B[2]-z>=bd||z-B[3]>=bd)continue;
+        point: for(let k=0;k<q.pts.length;k++){
+          const dx=q.pts[k][0]-x,dz=q.pts[k][1]-z;
+          if(Math.abs(dx)>=bd||Math.abs(dz)>=bd)continue;
+          const d=Math.hypot(dx,dz);if(d>=bd)continue;
+          const n=Math.ceil(d/.8);
+          for(let t=1;t<n;t++)if(!ok(x+dx*t/n,z+dz*t/n))continue point;
+          bd=d;b=[q,k];
+        }
+      }
       if(b)links.push([r,e,b[0],b[1],0]);
     }
     for(const [a,j,b,k] of links){a.keep.add(j);b.keep.add(k);}

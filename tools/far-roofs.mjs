@@ -26,8 +26,8 @@ const LM = []; Object.defineProperty(C, "addLandmass", { configurable: true, get
 // the town's own figures (its districts, its middle, its block) are src/config.js's, and nothing else of that file is wanted here
 { const q = globalThis.CBZ; globalThis.CBZ = {}; load("src/config.js"); const town = globalThis.CBZ.CITY, set = globalThis.CBZ.CONFIG; globalThis.CBZ = q; if (!town || !set) throw new Error("src/config.js has no CBZ.CITY or no CBZ.CONFIG"); C.CITY = town; C.CONFIG = Object.assign({}, set, C.CONFIG); }
 let plantOn = null; C.onUpdate = (at, f) => { if (at === 36.8) plantOn = f; }; C.definePrison = () => {}; C.pacer = () => () => false; C.lazyCanvasTexture = () => Object.assign(new THREE.CanvasTexture(canvas()), { _cbzRelease() {}, _cbzUse() {} }); C.camera = new THREE.PerspectiveCamera();
-const listed = [...page.matchAll(/<script src="(src\/[^"?]+)/g)].map((m) => m[1]), want = new Set(FR ? ["src/systems/stairs.js", "src/systems/platforms_moving.js", "src/systems/liftcore.js", "src/world/detail_kit.js", "src/world/building_dress.js", "src/core/rng.js", "src/core/seed.js", "src/world/mountain_detail.js", ..."buildings_civic downtown_plan motel casino elevators roofloot airport_kit outskirts_kit citytemplates townplan furniture interior_programs facade_openings buildings facade_kit house_plan house_yard fitout fitout_plans fitout_house towngen".split(" ").map((f) => "src/city/" + f + ".js"),
-  ..."world land trees towns first_hour capital estate_south estate_west vane renner places yards realm lands seats street border dress prison".split(" ").map((f) => "src/frontier/" + f + ".js")] : ["src/systems/stairs.js", "src/systems/platforms_moving.js", "src/systems/liftcore.js", "src/world/detail_kit.js", "src/world/building_dress.js", "src/core/rng.js", "src/core/rectgrid.js", "src/world/worldplan.js", "src/core/seed.js", "src/world/mountain_detail.js", ..."buildings_civic downtown_plan motel casino elevators roofloot airport_kit assets placement cityground houselot shopplans lodging expansion biome_farmland biome_forest biome_snow biome_desert island_military settlements streetkit townkit villagekit minicities countries worldmap outskirts_kit citytemplates townplan furniture interior_programs facade_openings buildings facade_kit house_plan house_yard fitout fitout_plans fitout_house towngen".split(" ").map((f) => "src/city/" + f + ".js"),]);
+const listed = [...page.matchAll(/<script src="(src\/[^"?]+)/g)].map((m) => m[1]), want = new Set(FR ? ["src/systems/stairs.js", "src/systems/platforms_moving.js", "src/systems/liftcore.js", "src/world/detail_kit.js", "src/world/building_dress.js", "src/core/rng.js", "src/core/seed.js", "src/world/mountain_detail.js", ..."buildings_civic downtown_plan motel casino elevators roofloot airport_kit outskirts_kit citytemplates townplan furniture estates interior_programs facade_openings buildings facade_kit house_plan house_yard fitout fitout_plans fitout_house towngen".split(" ").map((f) => "src/city/" + f + ".js"),
+  ..."world land flora trees hulks towns first_hour capital estate_rooms estate_south estate_west vane renner places yards realm lands seats street border dress prison life".split(" ").map((f) => "src/frontier/" + f + ".js")] : ["src/systems/stairs.js", "src/systems/platforms_moving.js", "src/systems/liftcore.js", "src/world/detail_kit.js", "src/world/building_dress.js", "src/core/rng.js", "src/core/rectgrid.js", "src/world/worldplan.js", "src/core/seed.js", "src/world/mountain_detail.js", ..."buildings_civic downtown_plan motel casino elevators roofloot airport_kit assets placement cityground houselot shopplans lodging expansion biome_farmland biome_forest biome_snow biome_desert island_military settlements streetkit townkit villagekit minicities countries worldmap outskirts_kit citytemplates townplan furniture interior_programs facade_openings buildings facade_kit house_plan house_yard fitout fitout_plans fitout_house towngen".split(" ").map((f) => "src/city/" + f + ".js"),]);
 for (const f of [...new Set(listed)]) if (f === "src/city/facades/house_parts.js") vm.runInThisContext(stacksOf(fs.readFileSync(R + f, "utf8")), { filename: f }); else if (want.has(f) || /^src\/city\/facades\//.test(f)) load(f);
 for (const k of ["bldCivicCrown", "cityMakeBuilding", "cityBuildings", "cityLiftsBuild"].concat(FR ? [] : ["downtownPlan", "cityExpansion"])) if (typeof C[k] !== "function") throw new Error("CBZ." + k + " is missing: a house raised without it has no roof of its own");
 globalThis.__shells = () => (A.root.userData.shells || []).length; globalThis.__stacks = [];
@@ -49,7 +49,21 @@ function downtown(P) {
   PLANT.push(...D.root.children.slice(n0).filter((o) => o.isInstancedMesh)); C.city.arena = was; return D;
 }
 { const P = FR ? C.frontier.plan(0, -700) : C.downtownPlan(0, -700); if (P && P.lots && P.lots.length) { const D = downtown(P); console.log("the middle: " + P.lots.length + " lots, " + D.lots.filter((l) => l.building && l.building.group).length + " houses, " + PLANT.length + " pools on their roofs"); } }
-if (FR) { const F = C.frontier; F.motels = F.motelSites(); F.crewLots = F.crewSites(); F.townExtras = F.townGround = null; F.settlements(A); for (const k of ["crewHouses", "seatsStand", "estates"]) try { const r = F[k](A); if (r && r.next) while (!r.next().done); } catch (e) { console.log("(" + k + ": " + String(e.stack).slice(0, 200) + ")"); } }
+if (FR) {
+  const F = C.frontier;
+  // life.js reserves player plots before the street layout is dealt.
+  // Leaving it out moves the lots and changes which house lies on each.
+  if (!F.plots.length || !F.derelicts || !C.cityEstate || !F.southEstate || !F.westEstate)
+    throw new Error("Incomplete Frontier builders. Keeping existing roof data.");
+  F.motels = F.motelSites(); F.crewLots = F.crewSites();
+  // Keep the walk-ups, warehouses and shops without drawing street props.
+  F.townExtras = F.derelicts;
+  F.townGround = null;
+  for (const k of ["settlements", "crewHouses", "seatsStand", "estates"]) {
+    const r = F[k](A);
+    if (r && r.next) while (!r.next().done);
+  }
+}
 else {
   // (the island over the bridge is no landmass: city/world.js asks for it)
   const said = console.error; console.error = (...q) => { const e = q[1]; if (!/annex/.test(q[0])) said(...q); else if (process.env.LOUD) said(q[0], String(e && e.stack).split("\n").slice(0, 3).join(" ").slice(0, 300)); };
@@ -57,7 +71,8 @@ else {
 }
 if (!FR) for (const [, f] of LM.sort((a, b) => a[0] - b[0])) try { const r = f(A); if (r && r.next) while (!r.next().done); } catch (e) { console.log("(" + String(e.stack).split("\n").slice(0, 3).join(" ").slice(0, 220) + ")"); }
 const shells = () => A.root.userData.shells || []; 
-let threw = 0; for (const [n, f] of jobs) if (/^(town lot|seat|crew house|annex-3d|snow resort|casino|biome_desert details)/.test(n)) for (const g of [].concat(f)) try { g(); } catch (e) { threw++; }
+let threw = 0; for (const [n, f] of jobs) if (/^(town lot|seat|crew house|annex-3d|snow resort|casino|biome_desert details)/.test(n)) for (const g of [].concat(f)) try { g(); } catch (e) { if (threw++ < 3) console.error(n, e.stack); }
+if (FR && (threw || !shells().length)) throw new Error("Incomplete building jobs. Keeping existing roof data.");
 A.root.updateMatrixWorld(true);
 const by = new Map(); for (const s of globalThis.__stacks) { let q = by.get(s.n); if (!q) by.set(s.n, q = []); q.push(s); }
 const out = {}, odd = []; let n = 0, solids = 0, lack = 0, more = 0;

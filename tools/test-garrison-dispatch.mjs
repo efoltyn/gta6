@@ -1,0 +1,58 @@
+// Full streamed base, actual personnel, manual advance of the dispatch clocks.
+import {loadGame,startRun} from "./lib/city-node.mjs";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const frontier=process.argv[2]==="Frontier",G=loadGame({device:"phone",frontier}),C=G.CBZ;
+C.studio ||= {};
+C.studio.root="src/";
+C.army.io.text=async rel=>readFileSync(new URL("../src/"+rel,import.meta.url),"utf8");
+await startRun(G,{origin:"exec"});
+const off=C.worldOff("military");
+C.player.pos.set(-350+off.dx,.2,-700+off.dz);
+C.camera.position.copy(C.player.pos);
+for(let i=0;i<240&&(C.cardUp||C.fortBrandtFleet?.state()!=="ready");i++)await G.play(1);
+const fleet=C.fortBrandtFleet.records(), tanks=fleet.filter(r=>r.unitId==="m1_abrams");
+const roster=C.militaryPersonnel();
+G.print("base",fleet.length,"M1",tanks.length,"roster",roster.length);
+assert.ok(tanks.length>1&&roster.length>0);
+const H=C.armyHunt;
+tanks[0]._hatchOpen=true;
+const tick=(order,dt)=>C.updaters.filter(u=>u.order===order).forEach(u=>u.fn(dt));
+const actor={pos:{x:-150,y:0,z:-1014}};
+C.netFugitives=()=>[{id:"guest",actor,x:actor.pos.x,z:actor.pos.z,wanted:5}];
+C.netWanted=()=>5;
+const target=tanks[1];
+C.player.pos.copy(target.pos);C.player.pos.x+=7;
+C.camera.position.copy(C.player.pos);
+tick(38.74,.5);
+const out=tanks.find(r=>r._armyOut);
+G.print("dispatched",H.columns(),H.ledger()?.unavailable, out?.unitId,out?._aiPilot?.name,out?._armyDoor);
+assert.equal(H.ledger().unavailable.m1_abrams,1);
+assert.ok(out&&out!==tanks[0]&&out.taken);
+assert.ok(roster.includes(out._aiPilot));
+assert.ok(out._aiPilot._milBoarding&&out._armyDoor);
+assert.ok(!out._colliderDetached,"parked tank remains solid while driver approaches");
+const driver=out._aiPilot,door=out._armyDoor;
+const distance=()=>Math.hypot(driver.pos.x-door.x,driver.pos.z-door.z);
+const start=distance();
+for(let i=0;i<800&&!driver.inCar;i++){
+  C.now+=50;
+  tick(34,.05);tick(38.74,.05);
+}
+G.print("driver approached",start,"->",distance(),driver.inCar,driver.state);
+assert.ok(driver.inCar,"driver must reach his tank");
+
+C.player.pos.set(-150,0,-1014);C.camera.position.copy(C.player.pos);
+for(let i=0;i<6;i++)tick(38.74,.5);
+assert.ok(out._aiPilot.inCar&&out._armyHidden&&!out.group.visible&&out._colliderDetached);
+for(let i=0;i<90;i++)tick(42,.1);
+const air=C.cityMilitaryAirResponse();
+G.print("guest air",air,"host stars",C.game.wanted);
+assert.ok(air.jets.length>0);
+assert.equal(C.game.wanted||0,0);
+C.netFugitives=()=>[];
+H.home();
+C.netWanted=()=>0;
+for(let i=0;i<20;i++)tick(38.74,.5);
+assert.ok(!out.taken&&!out._colliderDetached&&!out._armyOut);
+G.print("stood down and released stand, remaining",H.columns().length);

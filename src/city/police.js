@@ -986,6 +986,8 @@
     // you, as many as it has. Everybody used to walk there from the one precinct, two kilometres off.
     const local = !ambient && CBZ.frontier && CBZ.frontier.lawStation ? CBZ.frontier.lawStation(P.pos, g.wanted | 0) : null;
     if (local) { if (local.full) return null; station = local; swat = false; }
+    if (!ambient && station && g.mode==="city" && g.wanted>0 && CBZ.responseFleet?.exists() &&
+        Math.hypot(station.x-P.pos.x, station.z-P.pos.z)>120) return null;
     if (station && station.inside) {
       // a station with a hall: he comes from inside and walks out of the door
       x = station.inside.x + (rng() - 0.5) * 1.0;
@@ -2032,7 +2034,7 @@
     chopper = null;
   }
   function updateChopper(dt) {
-    const stars = g.wanted | 0;
+    const stars = CBZ.jurisdiction?.canDeploy() === false ? 0 : g.wanted | 0;
     // Air-1 exists at its precinct pad before a chase begins.  Dispatch changes
     // its state; it never pops into existence relative to the player.
     if (!chopper && g.state !== "playing") return;
@@ -2408,6 +2410,10 @@
     if (pc) return pc;
     const A = CBZ.city && CBZ.city.arena;
     if (!A || !A.shopLots || !A.shopLots.length) return null;
+    // Before the streamed interior exists, the lot's actual door is still
+    // a station. Never use the bank itself as a fallback dispatch point.
+    const site = CBZ.cityPrecinctSite?.();
+    if (site?.door) return site.door;
     if (_station && A.shopLots.indexOf(_station.lot) >= 0) return _station;
     const lot = A.shopLots.find((l) => l.kind === "cityhall")
       || A.shopLots.find((l) => l.kind === "bank")
@@ -2446,26 +2452,35 @@
   CBZ.cityPoliceCall = function (o) {
     if (!o || !econ() || !(o.x === o.x) || CBZ.net && CBZ.net.noSim && CBZ.net.noSim() || CBZ.regimes && CBZ.regimes.policeAllowed && !CBZ.regimes.policeAllowed()) return null;
     if (o.ped && LAW.radio) LAW.radio(o.ped);
-    for (const q of CALLS) if (Math.hypot(q.x - o.x, q.z - o.z) < 25) return q;
-    if (CALLS.length >= 2) return null;
+    for (const q of CALLS) if (q.suspectId === (o.suspectId ?? null) && Math.hypot(q.x - o.x, q.z - o.z) < 25) return q;
+    if (CALLS.length >= (o.suspectId != null ? 8 : 2)) return null;
     const call = { x: o.x, z: o.z, ped: o.ped || null, lot: o.lot || null, body: o.body || null, last: o.last || null, alarm: !!o.alarm, crash: o.crash || null, t: 0, men: [], unit: null, asked: false };
+    call.suspectId = o.suspectId ?? null;
+    call.actor = o.actor || null;
+    const country = CBZ.landAt?.(o.x, o.z);
+    const local = c => !country || !c.pos || (c._lawOrigin || CBZ.landAt?.(c.pos.x,c.pos.z)) === country;
+    const assign = c => {
+      if (call.suspectId != null) { c._fugitiveId = call.suspectId; c._fugitive = call.actor; }
+      c._call = call; c._callWay = null; call.men.push(c);
+    };
     let unit = null, ud = 420;
-    for (const c of _patrolCars) { if (!c || c.dead || c.player || c._unitResp || c._pursuit || crewIn(c) <= 0) continue; const d = Math.hypot(c.pos.x - o.x, c.pos.z - o.z); if (d < ud) { ud = d; unit = c; } }
+    for (const c of _patrolCars) { if (!c || c.dead || c.player || c._unitResp || c._pursuit || !local(c) || crewIn(c) <= 0) continue; const d = Math.hypot(c.pos.x - o.x, c.pos.z - o.z); if (d < ud) { ud = d; unit = c; } }
+    if (!unit && o.dispatch && forcePool >= 2) unit = CBZ.responseFleet?.take(false,o.x,o.z);
     const L = [];
-    if (!((g.wanted | 0) >= 2)) for (const c of CBZ.cityCops) { if (!c || c.dead || !c.ambient || c.swat || c.giveUp || c.npcTarget || c.curTarget || c.gunstop || c._call || c._duty || c._post || c._custodyJob || c.searchT > 0) continue; const d = Math.hypot(c.pos.x - o.x, c.pos.z - o.z); if (d < 150) L.push([d, c]); }
+    if (!((g.wanted | 0) >= 2)) for (const c of CBZ.cityCops) { if (!c || c.dead || !c.ambient || c.swat || c.giveUp || c.npcTarget || c.curTarget || c.gunstop || c._call || c._duty || c._post || c._custodyJob || c.searchT > 0 || !local(c)) continue; const d = Math.hypot(c.pos.x - o.x, c.pos.z - o.z); if (d < 150) L.push([d, c]); }
     L.sort(function (a, b) { return a[0] - b[0]; });
-    for (const q of L.slice(0, unit ? 1 : 2)) { q[1]._call = call; q[1]._callWay = null; call.men.push(q[1]); }
+    for (const q of L.slice(0, unit ? 1 : 2)) { assign(q[1]); }
     /* OUT IN THE TOWNS (src/frontier/law.js) it is the sheriff's office of that town: its car when that is a drive, one
        of the two on its step when it is not. He goes back to his post after. */
     const FR = CBZ.frontier;
     if (!unit && FR && FR.lawSend && FR.lawSend(call)) call.car = true;
     if (!unit && !call.car && !L.length) {
-      let best = null, bd = 400;
-      for (const c of CBZ.cityCops) { if (!c || c.dead || c._office == null || !c._post || c.npcTarget || c.curTarget || c._call || c._custodyJob) continue; const d = Math.hypot(c.pos.x - o.x, c.pos.z - o.z); if (d < bd) { bd = d; best = c; } }
-      if (best) { best._postWas = best._post; best._post = null; best._call = call; best._callWay = null; call.men.push(best); L.push([bd, best]); }
+      let best = null, bd = o.dispatch ? 100 : 400;
+      for (const c of CBZ.cityCops) { if (!c || c.dead || c._office == null || !c._post || c.npcTarget || c.curTarget || c._call || c._custodyJob || !local(c)) continue; const d = Math.hypot(c.pos.x - o.x, c.pos.z - o.z); if (d < bd) { bd = d; best = c; } }
+      if (best) { best._postWas = best._post; best._post = null; assign(best); L.push([bd, best]); }
     }
     if (unit) { call.unit = unit; unitCall(unit, call); }
-    else if (!L.length && !call.car) { const c = spawnCop(false, false); if (c && c.pos) { c._call = call; c._callWay = null; call.men.push(c); } }
+    else if (!o.dispatch && !L.length && !call.car) { const c = spawnCop(false, false); if (c && c.pos) { c._call = call; c._callWay = null; call.men.push(c); } }
     if (!call.unit && !call.men.length && !call.car) return null;
     CALLS.push(call);
     return call;
@@ -2822,10 +2837,11 @@
     c.v = c.baseV * 0.6; c.reckless = false; c.ai = true;
     c._patrolCar = true;                                    // tag (excluded from any cop accounting)
     c._crewIn = true;                                       // its officers are the figures in the seats (A CRUISER IS ITS CREW)
+    CBZ.responseFleet?.patrolCar(c);
     _patrolCars.push(c);
     return c;
   }
-  // top the patrol pool up to its cap and prune wrecked/dead units from the
+  // Fill vacant beat positions while calm and prune wrecked/dead units from the
   // registry (the CAR itself is reaped by vehicles.js; we only drop our handle).
   function maintainPatrolCars(A) {
     if (!A) return;
@@ -2842,7 +2858,7 @@
     const cap = patrolCap() + (CBZ.frontier && CBZ.frontier.lawBeat && patrolCap() && CBZ.frontier.lawBeat(patrolNear) ? 1 : 0);
     // a unit's crew are officers (they get out as the force's own when it is
     // called): a department with nobody left in reserve puts no new car out
-    if (_patrolCars.length < cap && forcePool > 0) spawnPatrolCar(A);   // one per maintain beat (1.1s) — eases them in
+    if (!(g.wanted>0) && !CBZ.netFugitives?.().length && _patrolCars.length < cap && forcePool > 0 && CBZ.responseFleet?.patrolRoom(cap) !== false) spawnPatrolCar(A);   // one per maintain beat (1.1s) — eases them in
   }
   // local lane geometry mirrors (vehicles.js/traffic.js use the same CBZ.CITY.traf).
   // ROAD-AWARE: lanesPerDirP(r) / laneCenterP(r,dir,idx) read the road's real
@@ -2853,7 +2869,7 @@
   function laneCenterP(r, dir, idx) { return CBZ.roadLaneCenter(r, dir, idx); }
   // reset hook: clear the registry on a fresh run (the cars themselves are
   // disposed by vehicles.js clearCars). Called from clearCityCops.
-  function patrolCarsReset() { for (const c of _patrolCars) if (c) c._patrolCar = false; _patrolCars.length = 0; }
+  function patrolCarsReset() { CBZ.responseFleet?.reset(); for (const c of _patrolCars) if (c) c._patrolCar = false; _patrolCars.length = 0; }
 
   // ============================================================
   //  SWAT VAN (city-swat-van) — at 4★+ the heavy units leave the physical
@@ -2874,6 +2890,7 @@
     const EK = CBZ.emergencyKit;
     return (EK && EK.models && EK.models.bearcat) || SWAT_VAN_FALLBACK;
   }
+  CBZ.citySwatModel = swatVanModel;
   let swatVan = null, swatVanCD = 0, svFlashT = 0;
   function seatSwat(cop, van, driver) {
     cop._swatPassenger = van;
@@ -2930,12 +2947,16 @@
     if (swatVan && (swatVan.dead || swatVan._exploded || swatVan.player || CBZ.cityCars.indexOf(swatVan) < 0)) {
       deploySwatTeam(swatVan, true); swatVan = null;
     }
-    if (stars < 4 || g.state !== "playing" || swatVan || swatVanCD > 0) return;
+    if (g.state !== "playing" || swatVan || swatVanCD > 0) return;
+    const guest = stars>=4 && CBZ.jurisdiction?.canDeploy()!==false ? null :
+      CBZ.netFugitives?.().find(q=>q.wanted>=4 && (CBZ.landAt?.(q.x,q.z)||"republic")==="republic");
+    if (guest) stars=guest.wanted;
+    else if (stars < 4 || CBZ.jurisdiction?.canDeploy() === false) return;
     if (!CBZ.cityMakeCar || forcePool < 2) return;
     const A = arenaW(); if (!A || !A.randomRoadPoint) return;
     const swatTarget = Math.round((g.cityCopTarget || 0) * (SWAT_FRAC[Math.min(5, stars)] || 0));
-    if (liveSwat() >= swatTarget) return;
-    const P = CBZ.player;
+    if (!guest && liveSwat() >= swatTarget) return;
+    const P = guest?.actor || CBZ.player;
     const station = CBZ.cityPoliceStation ? CBZ.cityPoliceStation() : null;
     if (!station) return;                                  // no precinct, no magic van
     const r = nearestRoadSeg(A, station.x, station.z); if (!r) return;
@@ -2949,9 +2970,10 @@
     const x = r.vertical ? r.x + lane : r.x + along;
     const z = r.vertical ? r.z + along : r.z + lane;
     const heading = r.vertical ? (dir > 0 ? 0 : Math.PI) : (dir > 0 ? Math.PI / 2 : -Math.PI / 2);
-    const van = CBZ.cityMakeCar(x, z, heading, r.vertical, swatVanModel(), 0.2);
+    const reserve = CBZ.responseFleet?.exists();
+    const van = reserve ? CBZ.responseFleet.take(true,P.pos.x,P.pos.z) : CBZ.cityMakeCar(x, z, heading, r.vertical, swatVanModel(), 0.2);
     if (!van) return;
-    try { if (CBZ.cityWhenCarBuilt) CBZ.cityWhenCarBuilt(van, rbDecorate); else rbDecorate(van); } catch (e) { /* the bar is cosmetic — never lose the van */ }
+    if (!reserve) try { if (CBZ.cityWhenCarBuilt) CBZ.cityWhenCarBuilt(van, rbDecorate); else rbDecorate(van); } catch (e) { /* the bar is cosmetic — never lose the van */ }
     van.road = r; van.lane = lane; van.dirSign = dir;
     van.laneIdx = lanesPerDirP(r) - 1; van.vertical = !!r.vertical;
     van.baseV = Math.max(13, ((TRP().cruise && TRP().cruise[1]) || 12) + 2);
@@ -2960,8 +2982,10 @@
     // Keep immutable dispatch evidence on the record.  Apart from making the
     // response easy to audit, this prevents later systems from treating a van
     // that happened to pass the player as if it had magically spawned there.
-    van._swatOrigin = { x: x, z: z, stationX: station.x, stationZ: station.z };
+    van._swatOrigin = { x: van.pos.x, z: van.pos.z, stationX: station.x, stationZ: station.z };
+    van._fugitiveId = guest?.id;
     van.destX = P.pos.x; van.destZ = P.pos.z;
+    if (reserve) CBZ.responseFleet.route(van,van.destX,van.destZ);
     swatVan = van; swatVanCD = 42 + rng() * 26;
     // Build the team at the precinct and seat it.  The hidden rigs remain the
     // exact actors in cityCops; police AI explicitly yields while they are seated.
@@ -2971,6 +2995,7 @@
       cop._force = true; forcePool--;
       A.root.add(cop.group);
       CBZ.cityCops.push(cop);
+      if (guest) {cop._fugitiveId=guest.id;cop._fugitive=guest.actor;}
       van._swatTeam.push(cop); seatSwat(cop, van, i === 0);
     }
   }
@@ -2990,10 +3015,17 @@
     if (v._swatPhase === "enroute") {
       v._swatAge = (v._swatAge || 0) + dt;
       v._swatRetarget = (v._swatRetarget || 0) - dt;
-      if (v._swatRetarget <= 0 && CBZ.player) {
-        v._swatRetarget = 1.2; v.destX = CBZ.player.pos.x; v.destZ = CBZ.player.pos.z;
+      if (v._swatRetarget <= 0) {
+        v._swatRetarget = 1.2;
+        const p = v._fugitiveId!=null ? CBZ.netRemoteActor?.(v._fugitiveId) : CBZ.player;
+        const stars = v._fugitiveId!=null ? CBZ.netWanted?.(v._fugitiveId) : g.wanted;
+        if (p?.pos && !p.dead && stars>0 && (CBZ.landAt?.(p.pos.x,p.pos.z)||"republic")==="republic" &&
+            Math.hypot(p.pos.x-v.destX,p.pos.z-v.destZ)>20) {
+          v.destX=p.pos.x; v.destZ=p.pos.z;
+          if (v._fleetId && v._yardExit==null) CBZ.responseFleet?.route(v,v.destX,v.destZ);
+        }
       }
-      const d = CBZ.player ? Math.hypot(v.pos.x - CBZ.player.pos.x, v.pos.z - CBZ.player.pos.z) : 1e9;
+      const d = Math.hypot(v.pos.x-v.destX,v.pos.z-v.destZ);
       if (d < 28) { v._swatPhase = "braking"; v.ai = false; }
     } else if (v._swatPhase === "braking") {
       if (CBZ.carSetBrake) CBZ.carSetBrake(v, true);
@@ -3086,6 +3118,8 @@
     lastStars = stars; lastWant = playerWant;
     if (escalated && stars >= 1 && g.state === "playing" && dispatchHoldT <= 0) {
       const Pp = CBZ.player;
+      const report = g.cityLastKnown || Pp?.pos;
+      if (report && CBZ.responseFleet?.exists()) CBZ.cityPoliceDispatch(report.x,report.z,{stars});
       let caller = null, cd = 55;
       for (const c of CBZ.cityCops) {
         if (c.dead || c.gunstop || c.giveUp || c.swat || c._radioT > 0 || c._post) continue;
@@ -3123,7 +3157,7 @@
       if (fillAmbient) {
         // Vacant beat positions are staffed at startup/calm time; they are not
         // part of the wanted response and remain ordinary random patrol origins.
-        spawnCop(false, true);
+        if (!stars && !CBZ.netFugitives?.().length) spawnCop(false, true);
       } else if (dispatchHoldT <= 0 && responseDeployT <= 0) {
         // COMMITTING THE TACTICAL UNIT IS A LIEUTENANT'S CALL. With no
         // lieutenant alive to make it, dispatch fills the slot with an ordinary
@@ -3174,6 +3208,7 @@
       if (d2 < ud) { ud = d2; unit = c; }
     }
     if (unit) { unitRespond(unit, true); return; }
+    if (g.mode === "city") return; // Never recruit a passing civilian car to perform a PIT.
     const sp = CBZ.cityNearestCar(targetCar.pos.x, targetCar.pos.z, 55);
     if (!sp || sp.player || sp.dead || sp._pursuit || sp._roadblock || sp._unitResp) return;
     sp._pursuit = true; sp.reckless = true; sp.ai = false; sp.npcDriver = null; sp.abandoned = false;
@@ -3206,7 +3241,7 @@
       const c = pursuers[i];
       // a drafted PIT car joins at 3★; a police unit that saw you or was hit
       // by you (A CRUISER IS ITS CREW, below) runs you down from the first star
-      const tgt = pc && (stars >= 3 || (c && c._unitResp && stars >= 1)) ? pc : null;
+      const tgt = pc && CBZ.jurisdiction?.mayPursue(c) !== false && (stars >= 3 || (c && c._unitResp && stars >= 1)) ? pc : null;
       if (!c || c.dead || c.player || c._roadblock || c.wreckT > 0 || !tgt) {
         // a unit is let go to updateUnits (it stops and its crew gets out, or it stands down)
         if (c) chaseOffStreet(c);
@@ -3418,7 +3453,8 @@
     _responding.push(car);
     if (CBZ.cityWakeCar) { try { CBZ.cityWakeCar(car); } catch (e) {} }
     if (CBZ.sfxAt) CBZ.sfxAt("siren", car.pos.x, car.pos.z);
-    if (CBZ.cityRouteDrive) CBZ.cityRouteDrive(car, { mode: "goto", goalX: call.x, goalZ: call.z, topV: 19, offRoadTopV: 6, stopDist: 5, allowOffRoad: false });
+    if (car._fleetId && CBZ.responseFleet) CBZ.responseFleet.route(car,call.x,call.z);
+    else if (CBZ.cityRouteDrive) CBZ.cityRouteDrive(car, { mode: "goto", goalX: call.x, goalZ: call.z, topV: 19, offRoadTopV: 6, stopDist: 5, allowOffRoad: false });
   }
   function unitPursue(car, tgt) {
     const r = car._unitResp;
@@ -3567,7 +3603,10 @@
       if (cop.dead) return;
       drawGun(cop, "unit");
       cop.shootCD = Math.max(cop.shootCD || 0, 0.28 + rng() * 0.26);
-      const hunt = r.seen && (g.wanted | 0) >= 1;
+      if (r.call?.suspectId != null) {
+        cop._fugitiveId = r.call.suspectId; cop._fugitive = r.call.actor;
+      }
+      const hunt = r.call?.suspectId == null && r.seen && (g.wanted | 0) >= 1;
       if (hunt && CBZ.cityCopSawCrime) CBZ.cityCopSawCrime(cop);
       else if (r.call) { cop._call = r.call; cop._callWay = null; if (r.call.men.indexOf(cop) < 0) r.call.men.push(cop); }
       else if (r.at) goSearch(cop, r.at);
@@ -3633,6 +3672,15 @@
       r.t += dt;
       if (car._rbBar && CBZ.emergencyKit) { r.flashT += dt; CBZ.emergencyKit.flash(car._rbBar, r.flashT); }
       if (r.phase === "call") {
+        if (r.call?.suspectId != null && car._yardExit == null && (r.retarget = (r.retarget || 0)-dt) <= 0) {
+          r.retarget=1.5;
+          const p = r.call.last?.();
+          if (p && !r.call.actor?.dead && CBZ.netWanted?.(r.call.suspectId)>0 &&
+              Math.hypot(p.x-r.at.x,p.z-r.at.z)>25 && CBZ.landAt?.(p.x,p.z)===CBZ.landAt?.(r.at.x,r.at.z)) {
+            r.at = {x:p.x,z:p.z}; r.call.x=p.x;r.call.z=p.z;
+            CBZ.responseFleet?.route(car,p.x,p.z);
+          }
+        }
         const d = Math.hypot(car.pos.x - r.at.x, car.pos.z - r.at.z), w = r.was;
         if (!w || Math.hypot(car.pos.x - w.x, car.pos.z - w.z) > 5) { r.was = { x: car.pos.x, z: car.pos.z }; r.stood = 0; } else r.stood = (r.stood || 0) + dt;
         // there, or as near as the street lets it (or held up on the way: they get out and run the rest)
@@ -3641,7 +3689,7 @@
       }
       if (r.phase === "pursue") {
         if (pursuers.indexOf(car) >= 0) continue;
-        if (car._lostYou) { car._lostYou = false; unitStandDown(car); continue; }          // (four hundred metres behind: it has lost you)
+        if (car._lostYou || CBZ.jurisdiction?.mayPursue(car) === false) { car._lostYou = false; unitStandDown(car); continue; }          // (four hundred metres behind: it has lost you)
         // updatePursuers let it go: it hit something (a PIT is a crash too),
         // you left your car, or the stars went
         if (car._crash && car._crash.on) continue;      // still sliding from the hit: vehicles.js slideCar has it
@@ -3925,11 +3973,25 @@
     }
     if (!rbCanBe(bx, bz, stars, near)) return false;
     const lx = -uz, lz = ux;                            // lateral, across the lane
-    // ---- 2 cruisers, noses kissing mid-lane, the V pointed back at you ----
+    const finite=CBZ.responseFleet?.exists();
+    const pair=finite && _patrolCars.filter(c=>patrolUsable(c)&&c._fleetId&&c.ai&&!c._unitResp&&
+      !c._roadblock&&!c._pursuit&&crewIn(c)>0&&Math.hypot(c.pos.x-bx,c.pos.z-bz)<12&&
+      Math.abs((c.pos.x-bx)*lx+(c.pos.z-bz)*lz)<ROAD*.5);
+    if (finite && pair.length<2) return false;
+    // Both cars must already be on the block. They brake there and officers
+    // take cover behind them. The island mode retains its own pooled units.
     for (let k = 0; k < 2; k++) {
       const side = k === 0 ? -1 : 1;
       const cx = bx + lx * side * 2.5 + ux * 0.8, cz = bz + lz * side * 2.5 + uz * 0.8;
       const heading = Math.atan2(-ux * 0.8 - lx * side, -uz * 0.8 - lz * side);
+      if (finite) {
+        const c=pair[k];
+        CBZ.cityWakeCar?.(c);
+        c.ai=false;c._roadblock=CBZ.now||1;c._rbLeave=0;c._crewIn=false;
+        c.v=c.vx=c.vz=0;
+        RB.cars.push(c);
+        continue;
+      }
       let c = null;
       while (RB.carPool.length && !c) { const r = RB.carPool.pop(); if (rbCarUsable(r)) c = r; else rbDispose(r.group); }
       if (c) { CBZ.cityCars.push(c); A.root.add(c.group); }
@@ -3981,6 +4043,12 @@
     if (!c) return;
     c._roadblock = 0;
     if (!rbCarUsable(c)) return;                        // stolen/wrecked unit stays in the world as-is
+    if (c._fleetId) {
+      c.ai=true; c._crewIn=true;
+      if(c._rbBar)CBZ.emergencyKit?.dark?.(c._rbBar);
+      CBZ.cityRouteDrive?.(c,{mode:"rejoin",topV:11,allowOffRoad:true});
+      return;
+    }
     const i = CBZ.cityCars.indexOf(c); if (i >= 0) CBZ.cityCars.splice(i, 1);
     if (c.group.parent) c.group.parent.remove(c.group);
     rbRestoreCar(c);
@@ -4133,7 +4201,7 @@
     let playerKnown = false;
     // a stolen uniform the force still believes (under 2★) is not picked out
     // of a crowd: only an officer already on him keeps him
-    if ((g.wanted | 0) >= 1 && !CBZ.player.dead && !(_uniformTrust && !(cop.sees && cur === pa))) {
+    if ((g.wanted | 0) >= 1 && !cop.giveUp && CBZ.jurisdiction?.mayPursue(cop) !== false && !CBZ.player.dead && !(_uniformTrust && !(cop.sees && cur === pa))) {
       playerKnown = (cop.sees && cur === pa) ||
         !!(CBZ.cityChopperPaints && CBZ.cityChopperPaints()) ||
         LAW.acquire(cop, pa, 48);
@@ -4171,14 +4239,14 @@
       const sc = (p.npcWanted | 0) * 24 + (p.armed ? 12 : 0) + onYou - d * 0.6 + (p === cur ? STICKY : 0);
       if (sc > bestScore) { bestScore = sc; best = p; bestPed = p; }
     }
-    // multiplayer (sim host): remote players are chaseable/shootable too —
-    // scored exactly like the local player on the SHARED wanted level.
-    if ((g.wanted | 0) >= 1 && CBZ.net && CBZ.net.aiTargets) {
-      for (const r of CBZ.net.aiTargets()) {
-        if (r.dead) continue;
-        const d = Math.hypot(cp.x - r.pos.x, cp.z - r.pos.z);
-        const sc = (g.wanted | 0) * 30 - d * 0.5 + (r === cur ? STICKY : 0);
-        if (sc > bestScore) { bestScore = sc; best = r; bestPed = null; }
+    // A remote suspect can be on different soil from the local player.
+    if(CBZ.net?.isHost?.()&&!cop.giveUp){
+      for(const f of CBZ.netFugitives?.()||[]){
+        const r=f.actor,d=Math.hypot(cp.x-r.pos.x,cp.z-r.pos.z);
+        if(d>64||CBZ.jurisdiction?.mayPursue(cop,r)===false)continue;
+        if(cur!==r&&cop._fugitive!==r&&!LAW.sight(cop,r,48,false))continue;
+        const score=f.wanted*30-d*.5+(r===cur?STICKY:0);
+        if(score>bestScore){bestScore=score;best=r;bestPed=null;}
       }
     }
     cop.npcTarget = bestPed;
@@ -4263,6 +4331,15 @@
       // vehicles.js / moves_posture.js owns his body until his feet clear the door
       if (c._inUnitSeat || c._exitingCar || (CBZ.moves && CBZ.moves.carBeat && CBZ.moves.carBeat(c))) {
         c.sees = false; c.curTarget = null; c.npcTarget = null; c.speed = 0; c.rage = null; continue;
+      }
+      // A foreign bulletin is for the receiving agency. The original
+      // pursuit returns to its own station, even if local stars remain.
+      const local = CBZ.jurisdiction?.mayPursue(c) !== false;
+      const suspect=c._fugitive||c.curTarget;
+      const remoteCase=suspect?.netKind==="player"&&CBZ.netWanted?.(suspect.netId)>0&&CBZ.jurisdiction?.mayPursue(c,suspect)!==false;
+      if (!local && !remoteCase && !c.npcTarget && !c._call && !c._arrestingPlayer) {
+        c.sees = false; c.curTarget = null; c.searchT = 0; c.arrestT = 0;
+        if (!c.ambient && !c._post && !c._watch) c.giveUp = true;
       }
       if (!c.sees && !c.gunstop && !c._post && !c._exitPt && !(c._radioT > 0) &&
           !c._seizing && !c._arresting && !c._custodyJob && !c._pulling && !c.curTarget) {
@@ -4355,7 +4432,7 @@
         if (c._losCD == null) c._losCD = rng() * 0.25;
         c._losCD -= dt;
         if (c._losCD <= 0) { c._losCD = 0.22 + rng() * 0.12; c._losClear = pd < 40 && !P.dead && LAW.sight(c, CBZ.city.playerActor, 40, !!c.sees); }
-        c.sees = pd < 40 && !P.dead && stars >= 1 && !!c._losClear && !_uniformTrust;
+        c.sees = local && pd < 40 && !P.dead && stars >= 1 && !!c._losClear && !_uniformTrust;
         c.curTarget = c.sees ? CBZ.city.playerActor : null;    // feeds the aim pose + gun visibility
         // arrest-first: the wall is PRESSURE, not an execution squad — posted
         // officers hold fire until deep heat (4★+) or the force has been fired
@@ -4388,6 +4465,9 @@
         if (!c.curTarget && c._blindToPlayer && g.cityLastKnown) goSearch(c, g.cityLastKnown);
       }
       let tgt = c.searchT > 0 ? null : c.curTarget;
+      if(tgt?.netKind==="player"&&(!CBZ.netWanted?.(tgt.netId)||tgt.dead||CBZ.jurisdiction?.mayPursue(c,tgt)===false)){
+        c.curTarget=tgt=null;c.sees=false;c._remoteCuff=0;c._fugitive=null;
+      }
       // a car suspect overrides if one is near + this cop is free
       if (!c.npcTarget && (!tgt || tgt === CBZ.city.playerActor && stars === 0)) {
         const cs = nearestCarSuspect(c.pos);
@@ -4422,7 +4502,8 @@
         // ...and only a body free to leave does (CBZ.bodyMayLeave): never one
         // you shot and put on the floor, never one still on your screen.
         if ((c._leaveT > 25 || lcx * lcx + lcz * lcz > 70 * 70) && (!CBZ.bodyMayLeave || CBZ.bodyMayLeave(c))) { if (c.group.parent) c.group.parent.remove(c.group); if (!c._returned && c.kind === "cop") { c._returned = true; forcePool = Math.min(POLICE_FORCE_MAX(), forcePool + 1); } LAW.discharge(c); cops.splice(i, 1); continue; }
-        const home = CBZ.cityPoliceStation && CBZ.cityPoliceStation();
+        const home = (c._office != null && CBZ.frontier?.lawPlan?.(c._office)) ||
+          (CBZ.cityPoliceStation && CBZ.cityPoliceStation());
         let gx, gz;
         if (home && Math.hypot(home.x - c.pos.x, home.z - c.pos.z) > 6) { gx = home.x - c.pos.x; gz = home.z - c.pos.z; }
         else { gx = c.pos.x - P.pos.x; gz = c.pos.z - P.pos.z; }       // no precinct: just away from you
@@ -4480,7 +4561,20 @@
         const roe = LAW.roe(c, tgt, isPlayer, stars, firedUpon, arrestFirst());
         let wantShoot = false, law = null;
         const collar = isPlayer ? collarIsAnothers(c) : false;
-        if (collar) {
+        if(tgt.netKind==="player"){
+          // The host steers this officer. The suspect's own client does
+          // intake, so another player cannot be caught in their place.
+          const level=CBZ.netWanted(tgt.netId);
+          wantShoot=level>=4||level>=3&&tgt.armed;
+          LAW.release(c);
+          if(!wantShoot){
+            if(!tgt.driving&&c.sees&&dist<1.55&&Math.abs(c.pos.y-tgt.pos.y)<1.4){
+              c._remoteCuff=(c._remoteCuff||0)+dt;
+              if(c._remoteCuff>=.68){CBZ.netCuff?.(c,tgt);c._remoteCuff=0;}
+            }else c._remoteCuff=0;
+            lawMove(c,"chase",dx,dz,dist,dt,near);continue;
+          }
+        }else if (collar) {
           // A COLLAR IN PROGRESS IS NOT A FIREFIGHT, AND IT IS ONE OFFICER'S.
           // The man with his hands on you (arrest.js's take) or the arc's
           // officer (wanted.js) finishes it; every other unit stands down.
@@ -5142,7 +5236,7 @@
     // A MAN IN CUFFS IS NOT SHOT (systems/cuffedplayer.js): his hands are
     // behind his back. Officers hold fire and walk him; if he runs, the lone
     // escort's chase (systems/arrest.js) takes him down, not a round.
-    if (tgt && tgt.isPlayer && CBZ.cuffedPlayer && CBZ.cuffedPlayer.on()) { c.shootCD = Math.max(c.shootCD || 0, 0.5); return false; }
+    if (tgt && tgt.isPlayer && !tgt.netKind && CBZ.cuffedPlayer && CBZ.cuffedPlayer.on()) { c.shootCD = Math.max(c.shootCD || 0, 0.5); return false; }
     // NOR ONE WITH HIS HANDS UP (city/wayout.js): the gun stays on him, silent
     if (tgt && tgt.isPlayer && !tgt.netKind && CBZ.cityHandsUp && CBZ.cityHandsUp()) { c.shootCD = Math.max(c.shootCD || 0, 0.3); if (CBZ.actorAimAt) CBZ.actorAimAt(c, tgt); return false; }
     // HOSTAGE DETERRENCE: regular officers & SWAT hold fire when the player
@@ -5214,7 +5308,7 @@
       if (tgt.netHurt) { tgt.netHurt(dmg, c.pos.x, c.pos.z, "gunned down by police"); return true; }
       // pass the cop ACTOR so death.js can spectate them; cityHurtPlayer derives
       // the "a SWAT officer" / "the police" display name from it (killfeed + title).
-      if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(dmg, c.pos.x, c.pos.z, "gunned down by police", rng() < 0.012, c);
+      if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(dmg, c.pos.x, c.pos.z, "gunned down by police", rng() < 0.012, c, false, {kind:"bullet",origin:from,impact:{x:tgt.pos.x,y:ty,z:tgt.pos.z},wkey:cw});
     } else {
       tgt.hp -= dmg;
       _copWP.x = tgt.pos.x; _copWP.y = (tgt.pos.y || 0) + 1.0 + rng() * 0.6; _copWP.z = tgt.pos.z;

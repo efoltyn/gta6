@@ -77,7 +77,7 @@
   };
   // (its colour as it goes: the body may have been painted again since it was built, city/vehicles.js streetPaint)
   net.carPaint = function (c) { return c.color; };
-  function carMeta(c) { const m = { i: c.nid, m: net.carModel(c.model), p: net.carPaint(c) }; if (c._dents) m.d = c._dents; return m; }
+  function carMeta(c) { const m = { i: c.nid, m: net.carModel(c.model), p: net.carPaint(c) }; if (c._dents) m.d = c._dents; if (c._carBomb) m.b=1; return m; }
 
   function fullMeta() {
     const m = { e: "meta", peds: [], cars: [], gone: [] };
@@ -271,8 +271,15 @@
     if (!net.isHost() || g.mode !== "city" || g.state === "title") return;
     const wdt = CBZ.wallDt == null ? dt : CBZ.wallDt;
     snapAcc += wdt;
-    if (snapAcc < 1 / (net.tune ? net.tune.world : SNAP_HZ)) return;
-    snapAcc = 0;
+    // Preserve frame overshoot. Resetting to zero turns 10 Hz into 8 Hz at
+    // 24 fps and even 60 fps can miss the sixth frame by a floating point ulp.
+    // A long stall sends one fresh world, never a burst of overdue snapshots.
+    const interval = 1 / (net.tune ? net.tune.world : SNAP_HZ);
+    if (snapAcc + 1e-8 < interval) return;
+    const relay = net.ws && net.ws._relay;
+    const compact = relay && relay.compactRoom && relay.compactRoom();
+    if (!compact && snapAcc < interval) return;
+    snapAcc = !compact || wdt >= interval ? 0 : Math.min(interval * 0.5, Math.max(0, snapAcc - interval));
     hookFracture();
     hookDemolition();
 
@@ -334,15 +341,15 @@
             if (p.dead || p.ko > 0) continue;
             const dx = p.pos.x - c.x, dz = p.pos.z - c.z;
             if (dx * dx + dz * dz > 6.5) continue;
-            if (CBZ.cityKillPed) CBZ.cityKillPed(p, { fromX: c.x - dirx * 2, fromZ: c.z - dirz * 2, force: Math.min(11, v * 0.55), fling: 4 }, "run down");
-            if (CBZ.cityCrime) CBZ.cityCrime(70, { x: c.x, z: c.z, type: "hit-and-run" });
+            if (CBZ.cityKillPed) CBZ.cityKillPed(p, { byPlayer:false, fromX: c.x - dirx * 2, fromZ: c.z - dirz * 2, force: Math.min(11, v * 0.55), fling: 4 }, "run down");
+            CBZ.netOffense?.(R,70,"hit-and-run",c.x,c.z);
           }
           for (const cop of CBZ.cityCops || []) {
             if (cop.dead) continue;
             const dx = cop.pos.x - c.x, dz = cop.pos.z - c.z;
             if (dx * dx + dz * dz > 6.5) continue;
-            if (CBZ.cityHurtCop) CBZ.cityHurtCop(cop, Math.min(160, v * 7), { fromX: c.x, fromZ: c.z });
-            if (CBZ.cityCrime) CBZ.cityCrime(110, { x: c.x, z: c.z, type: "hit-and-run" });
+            if (CBZ.cityHurtCop) CBZ.cityHurtCop(cop, Math.min(160, v * 7), { byPlayer:false, attacker:R, fromX: c.x, fromZ: c.z });
+            CBZ.netOffense?.(R,110,cop.dead?"_copkill":"assault-officer",c.x,c.z,!cop.dead);
           }
         }
       }
@@ -361,6 +368,39 @@
     }
   }
 
+  // The reliable town packet brings the host's names and flags to a late
+  // joiner. Further edits are separate reliable events, never world rows.
+  let sentCountries, visiting = false;
+  net.syncCountries = function () {
+    if (!net.isHost() || g.mode !== "city" || !net.players.size || !CBZ.countrySetup?.snapshot) return;
+    const countries = CBZ.countrySetup.snapshot(), key = JSON.stringify(countries);
+    if (sentCountries === key) return;
+    sentCountries = key;
+    net.sendEv({ e: "countries", countries });
+  };
+  function receiveCountries(m) {
+    if (!net.guest() || g.mode !== "city" || m.id !== net.hostId || !CBZ.countrySetup?.receive) return;
+    const data = m.countries;
+    // A null snapshot means the host uses defaults. Only leaving the world
+    // restores the local ledger. Older hosts omit the field altogether.
+    if (data !== null && (!data || typeof data !== "object" || Array.isArray(data))) return;
+    CBZ.countrySetup.receive(data ?? { names: {}, flags: {} });
+    visiting = true;
+  }
+  function leaveCountries() {
+    sentCountries = undefined;
+    town = null;
+    if (visiting) CBZ.countrySetup?.receive(null);
+    visiting = false;
+  }
+  net.onEv("countries", receiveCountries);
+  net.on("welcome", leaveCountries);
+  net.on("_offline", leaveCountries);
+  net.on("host", function () {
+    leaveCountries();
+    if (net.isHost()) net.syncCountries();
+  });
+
   // full meta for late joiners (legacy servers only — with feat "to" the
   // scoped pass hands them meta entity-by-entity as things enter their world)
   net.on("join", function (m) {
@@ -371,6 +411,10 @@
     try { T.d = CBZ.cityDemolition && CBZ.cityDemolition.serialize ? CBZ.cityDemolition.serialize() : null; } catch (e) {}
     try { T.s = CBZ.structure && CBZ.structure.serialize ? CBZ.structure.serialize() : null; } catch (e) {}
     T.b = net.houseBlows ? net.houseBlows() : null;
+    if (CBZ.countrySetup?.snapshot && g.mode === "city") {
+      T.countries = CBZ.countrySetup.snapshot();
+      if (net.players.size === 1) sentCountries = JSON.stringify(T.countries);
+    }
     net.sendEv(T);
     if (net.hasFeat("to")) return;
     const full = fullMeta();
@@ -398,7 +442,7 @@
     if (!a || a.dead) return;
     if (!m.melee && !m.nl && Array.isArray(m.p) && a.group && CBZ.bodyWound) try { net.woundFrom = m.id; CBZ.bodyWound(a, net.offBody(a, m.p), { cal: m.c, head: !!m.head, wkey: m.k, fromX: fx, fromZ: fz, exact: true }); } catch (e) {} finally { net.woundFrom = 0; }
     if (m.k === "cop") {
-      if (CBZ.cityHurtCop) CBZ.cityHurtCop(a, m.dmg, { fromX: fx, fromZ: fz });
+      if (CBZ.cityHurtCop) CBZ.cityHurtCop(a, m.dmg, { byPlayer:false, attacker:R, fromX: fx, fromZ: fz });
     } else if (m.nl) {
       if (CBZ.cityKOPed) CBZ.cityKOPed(a, fx, fz);
     } else {
@@ -414,7 +458,7 @@
           if (!a.rage && R) { a.rage = R; a.state = "fight"; a.alarmed = Math.max(a.alarmed || 0, 6); }
         }
       } else if ((a.hp -= m.dmg) <= 0) {
-        CBZ.cityKillPed && CBZ.cityKillPed(a, { fromX: fx, fromZ: fz, force: m.melee ? 7 : 6, fling: m.melee ? 4 : 3 }, m.melee ? "beaten to death" : (m.head ? "headshot" : "shot"));
+        CBZ.cityKillPed && CBZ.cityKillPed(a, { byPlayer:false, fromX: fx, fromZ: fz, force: m.melee ? 7 : 6, fling: m.melee ? 4 : 3 }, m.melee ? "beaten to death" : (m.head ? "headshot" : "shot"));
       } else {
         CBZ.body && CBZ.body.hit && CBZ.body.hit(a, { fromX: fx, fromZ: fz, force: m.melee ? 5 : (m.head ? 6.5 : 4.5), knockdown: m.melee && Math.random() < 0.3 ? 1 : 0 });
         const B = (CBZ.CITY && CBZ.CITY.aggro) || {};
@@ -424,8 +468,8 @@
         }
       }
     }
-    // violence near witnesses raises the SHARED heat, attributed at the attacker's spot
-    if (CBZ.cityCrime) CBZ.cityCrime(m.k === "cop" ? 110 : (m.melee ? 22 : 45), { x: fx, z: fz, type: m.melee ? "assault" : "shots-fired" });
+    const type=m.k==="cop"?(a.dead?"_copkill":"assault-officer"):a.dead?"murder":m.melee?"assault":"shots-fired";
+    CBZ.netOffense?.(R,m.k==="cop"?110:m.melee?22:45,type,fx,fz,m.k==="cop"&&!a.dead);
     if (CBZ.cityAlarm && R && !m.melee) CBZ.cityAlarm(a.pos.x, a.pos.z, 16, 1, R);
   });
 
@@ -437,6 +481,13 @@
     for (const c of cars) if (c.nid === m.nid) { car = c; break; }
     if (!car || car.player || car.npcDriver || car.dead) {
       net.sendEv({ e: "carDeny", to: m.id, nid: m.nid });
+      return;
+    }
+    if(CBZ.carBomb?.armed(car)){
+      const guest=CBZ.netRemoteActor?.(m.id),p=guest?.way?.last()||guest?.pos;
+      if(p && Math.hypot(car.pos.x-p.x,car.pos.z-p.z)<5 && Math.abs((p.y||0)-(car.pos.y||0))<2.5)
+        CBZ.carBomb.start(car);
+      net.sendEv({e:"carDeny",to:m.id,nid:m.nid,disabled:true});
       return;
     }
     if (!m.have) net.sendEv({
@@ -653,7 +704,11 @@
 
   // (it comes while my own town is still being built)
   let town = null;
-  net.onEv("town", function (m) { town = m; });
+  net.onEv("town", function (m) {
+    if (!net.guest() || m.id !== net.hostId) return;
+    town = m;
+    receiveCountries(m);
+  });
   if (CBZ.onAlways) CBZ.onAlways(46.31, function () {
     if (!town || !net.guest() || g.mode !== "city" || g.state !== "playing") return;
     const T = town; town = null;
@@ -744,6 +799,7 @@
         C = adoptCar(nid, r) || makeCarPuppet(nid);
         if (!C) continue;
         if (!C.car) { C.group.position.set(r[1], r[5] || 0, r[2]); C.group.rotation.y = r[3] || 0; C.heading = r[3] || 0; C.v = r[4] || 0; }
+        if (carInfo.get(nid)?.b) (C.car||C)._netArmed=true;
         if (net.dentsOf) net.dentsOf(C, (carInfo.get(nid) || {}).d);
       }
       C.lastSeen = now;
@@ -759,8 +815,8 @@
         if (now - C.lastSeen > 4000) dropCarPuppet(nid);
       }
     }
-    // shared heat: stars shown on the guest HUD mirror the host's world
-    g.wanted = m.w | 0;
+    // Only old hosts have one shared case.
+    if (!net.individualHeat) g.wanted = m.w | 0;
   });
 
   // where the host's people and cars are drawn (net.js clock and track)
@@ -914,6 +970,15 @@
   });
 
   // ---- guest car entry: ownership request ---------------------------------
+  const nearbyCars=[];
+  CBZ.netBombTargets = function (x,z) {
+    nearbyCars.length=0;
+    for (const v of pup.cars.values()) {
+      const c=v.car||v;
+      if(c.pos&&Math.abs(x-c.pos.x)<3.5&&Math.abs(z-c.pos.z)<3.5)nearbyCars.push(c);
+    }
+    return nearbyCars;
+  };
   let pendingCar = 0;
   function nearestPuppetCar(x, z, maxd) {
     let best = null, bd = maxd * maxd;
@@ -946,8 +1011,9 @@
       if (CBZ.cityEnterVehicle) CBZ.cityEnterVehicle(car);
     } catch (e) { console.error("[net] carGrant", e); }
   });
-  net.onEv("carDeny", function () {
+  net.onEv("carDeny", function (m) {
     pendingCar = 0;
+    if(m.disabled)return;
     if (CBZ.city && CBZ.city.note) CBZ.city.note("Someone beat you to that car", 1.4);
   });
 

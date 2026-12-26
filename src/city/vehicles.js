@@ -5167,6 +5167,7 @@
     if (!ped || ped.dead || !car || car.dead || car.player) return false;
     if (car.npcDriver && car.npcDriver !== ped) ejectNpcDriver(car);
     if (!rejoinRoad(car, o && o.pad)) return false;
+    if (CBZ.carBomb.start(car)) return false;
     car.npcDriver = ped; car.ai = true; car.stolen = true; car.reckless = true;
     car.abandoned = false; car._playerLeft = false; car.wreckT = 0; car._jackDone = false;
     car.driver = car.driver || { aggr: 0.2 };
@@ -6473,12 +6474,13 @@
     return CARCOOK_REF_E * (m / 1.15);
   }
 
-  function explodeCar(car) {
+  function explodeCar(car, plantedByPlayer) {
     if (car._exploded) return;
     car._exploded = true; car.dead = true; car._onFire = false; car._smoking = false;
     const x = car.pos.x, z = car.pos.z;
     if (car.npcDriver) killNpcDriverInCar(car);
-    const byPlayer = !!(car._burnByPlayer || car.player);
+    car._carBomb = null;
+    const byPlayer = plantedByPlayer == null ? !!(car._burnByPlayer || car.player) : plantedByPlayer;
     // ONE ORDNANCE VERB. The row carries what the inline call never could: a
     // structural coupling, a real fire term, the ordnance identity every
     // downstream wrapper reads — and, through `energy`, the vehicle's own size.
@@ -6990,6 +6992,98 @@
     return false;
   }
 
+  // The charge belongs to one vehicle record, independent of its mesh
+  // (which may be swapped for a distant parked car) and its next driver.
+  CBZ.carBomb = (function () {
+    const BOMB = "Car Bomb";
+    function eligibleCar(c) {
+      return !!(c?.pos && !c.dead && !c._exploded && !c._husk && !c._raceCar &&
+        !c._cineLocked && !c._heldBy && !c._disaster && !c._onFire && !c.player &&
+        !c._hullSpec && !c._bike && !c._reap && c.engineHp !== 0 && !(c.engineHp < 0) &&
+        (c._world || "city") === "city" && Math.abs(c.v || 0) < 0.5);
+    }
+    const bombOwner = () => CBZ.carBombOwner?.() ?? "local";
+    function armed(c) { return !!(c?._carBomb || c?._netArmed); }
+    function arm(c, owner) {
+      if (!eligibleCar(c) || armed(c)) return false;
+      c._carBomb = { owner: owner ?? bombOwner(), ai: !!c.ai, driver: !!c.npcDriver };
+      return true;
+    }
+    function consume() {
+      if (!CBZ.cityEcon?.take(BOMB, 1)) return false;
+      CBZ.cityWorldCommit?.();
+      return true;
+    }
+    function refund() {
+      CBZ.cityEcon.add(BOMB, 1);
+      CBZ.cityWorldCommit?.();
+      return true;
+    }
+    function withinReach(c) {
+      const p = CBZ.player;
+      return g.mode === "city" && !p.dead && !p.driving && !p._aircraft && !CBZ.cuffedPlayer?.on() &&
+        eligibleCar(c) && !armed(c) && Math.abs((c.pos.y || 0) - p.pos.y) < 2 &&
+        Math.hypot(c.pos.x - p.pos.x, c.pos.z - p.pos.z) <= 3.25;
+    }
+    function plant(c) {
+      if (!withinReach(c) || !CBZ.cityEcon?.count(BOMB)) return false;
+      if (CBZ.net?.guest?.()) return !!CBZ.netPlantCarBomb?.(c);
+      const owner = bombOwner();
+      if (!arm(c, owner)) return false;
+      if (!consume()) { c._carBomb = null; return false; }
+      CBZ.netCarBomb?.("arm", c, owner);
+      CBZ.city.note("Car bomb armed · " + CBZ.cityEcon.count(BOMB) + " left", 2);
+      return true;
+    }
+    // netseen replays the host's one carcook blast for every peer. The fire
+    // event identifies the planter, including when another player drove it.
+    function detonate(c, owner, pos) {
+      const at = c?.pos || pos || CBZ.player.pos;
+      if (c) c._carBomb = null;
+      if (owner === bombOwner()) {
+        const police=!!(c?._cruiser||c?._fleetId||c?._patrolCar||pos?.police);
+        CBZ.cityCrime?.(120,{type:police?"police-bomb":"car-bomb",x:at.x,z:at.z,instant:true,law:true});
+      }
+      if (!c?.pos || CBZ.net?.guest?.() || c.dead || c._exploded) return true;
+      wakeCar(c);
+      c.engineHp = 0;
+      c._burnByPlayer = owner === bombOwner();
+      explodeCar(c, c._burnByPlayer);
+      return true;
+    }
+    function start(c) {
+      if (!c?._carBomb || c.dead || c._exploded || CBZ.net?.guest?.()) return false;
+      const owner = c._carBomb.owner;
+      c._carBomb = null;
+      CBZ.netCarBomb?.("fire", c, owner);
+      return detonate(c, owner);
+    }
+    function nearestBombTarget(x,z) {
+      if (!CBZ.cityEcon?.count(BOMB)) return null;
+      const targets = CBZ.net?.guest?.() ? CBZ.netBombTargets?.(x,z) : CBZ.cityCars;
+      let best = null, dist = 3.25 ** 2;
+      for (const c of targets || []) {
+        if (!c?.pos) continue;
+        const d = (c.pos.x - x) ** 2 + (c.pos.z - z) ** 2;
+        if (d <= dist && withinReach(c)) { dist = d; best = c; }
+      }
+      return best;
+    }
+    let bombZone = false;
+    CBZ.onUpdate(14.62, function () {
+      if (bombZone || !CBZ.interactions?.registerZone) return;
+      bombZone = true;
+      CBZ.interactions.registerZone({
+        id: "plant-car-bomb", kind: "car-bomb", thumb: true, near: 3.25, driving: false, prio: 5, radius: 3.25,
+        find: nearestBombTarget,
+        name: c => c.model?.name || (c._cruiser ? "Cruiser" : "Car"),
+        options: [{ id: "car-bomb-arm", bad: true, slot: "i", thumb: true, label: "Plant car bomb",
+          canShow: withinReach, onSelect: plant }],
+      });
+    });
+    return { armed, arm, start, consume, refund, detonate, plant, eligible: eligibleCar };
+  })();
+
   // ---- enter / exit ----
   CBZ.cityEnterVehicle = function (car, opts) {
     wakeCar(car);
@@ -7031,6 +7125,11 @@
         car._terrY = wp.y;
         car._yachtHoldCar = false;
       } catch (e) {}
+    }
+    if (car.dead || CBZ.carBomb.start(car)) return false;
+    if(car._netArmed && car._netNid && CBZ.net?.guest?.()){
+      CBZ.net.sendEv({e:"carReq",to:CBZ.net.hostId,nid:car._netNid});
+      return false;
     }
     // THE PEOPLE IN IT ANSWER FIRST. occJack promotes every decided seat to a
     // real body, runs each one's decision, and puts the ones who leave beside
@@ -9745,10 +9844,15 @@
     return (dx * dx + dz * dz) < r2;
   }
 
+  // An emergency crew may cross its own no-ambient-traffic zone on
+  // departure. Keep water, physical obstacles and traffic checks active.
+  function routeClass(car) {
+    return car?.police && car._yardExit != null ? "emergency" : "ambient";
+  }
   function vehicleBlockedAt(x, z, r, ignoreCar) {
     if (!isFinite(x) || !isFinite(z)) return true;
     if (overWater(x, z)) return true;
-    if (CBZ.roadPointOpen && !CBZ.roadPointOpen(x, z)) return true;
+    if (CBZ.roadPointOpen && !CBZ.roadPointOpen(x, z, routeClass(ignoreCar))) return true;
     if (!CBZ.queryCollidersNear) return false;
     const rad = r != null ? r : 1.4;
     const r2 = rad * rad;
@@ -9912,7 +10016,7 @@
           if (dx * dx + dz * dz < probeR2) return d;
         }
         if (overWater(px, pz)) return d;
-        if (CBZ.roadPointOpen && !CBZ.roadPointOpen(px, pz)) return d;
+        if (CBZ.roadPointOpen && !CBZ.roadPointOpen(px, pz, routeClass(car))) return d;
         // Only scan stationary/slow cars off-road (on roads, carAhead + lane-passing owns traffic)
         if (!onRoad && d <= 9.0) {
           for (let i = 0; i < _feelC.length; i++) {
@@ -10626,7 +10730,7 @@
     if (A && A.clampToCity) A.clampToCity(car.pos, wallRadius(car));
 
     // Hard safety net: never drive onto open water or into a closed keep-out
-    if (overWater(car.pos.x, car.pos.z) || (CBZ.roadPointOpen && !CBZ.roadPointOpen(car.pos.x, car.pos.z))) {
+    if (overWater(car.pos.x, car.pos.z) || (CBZ.roadPointOpen && !CBZ.roadPointOpen(car.pos.x, car.pos.z, routeClass(car)))) {
       car.pos.x = ox; car.pos.z = oz;
       car.v = 0; car.vx = 0; car.vz = 0;
       if ((rd.revT || 0) <= 0) {
@@ -11649,6 +11753,8 @@
       if (guestFast && !c._netOwned && !c.player && !(c.wreckT > 0) && !(c._crash && c._crash.on)) {
         if (c._netNid || (c.ai && (c.road || c._routeDrive || c.roadRageTarget))) continue;
       }
+      if (c._carBomb && (c.player || c.ai && !c._carBomb.ai || c.npcDriver && !c._carBomb.driver ||
+          c.ai && Math.abs(c.v) > 0.5) && CBZ.carBomb.start(c)) continue;
       // a record of another world stacked on these coordinates is not here
       if ((c._world || "city") !== g.mode) continue;
       // A DISASTER IS CARRYING IT (CBZ.vehicleDisaster.take): its group is

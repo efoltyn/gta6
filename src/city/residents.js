@@ -44,8 +44,11 @@
   const cell = function (x, z) { return Math.round(x) + "," + Math.round(z); };
   function add(h) { const I = T ? T.IDS : IDS, A = T ? T.AT : AT; if (I.has(h.id)) return; h.s = str(h.id) % 100003; I.set(h.id, h); (T ? T.HOMES : HOMES).push(h); const k = cell(h.bx, h.bz), a = A.get(k); if (a) a.push(h); else A.set(k, [h]); }
   // one adult, or two
-  const pair = function (id) { return H(str(id) % 9973, 3, 0x51a) < 0.55 ? 2 : 1; };
-  function house(x, z, town) { const id = "house:" + x + "," + z; add({ id: id, kind: "house", x: x, z: z, bx: x, bz: z, n: pair(id), town: town }); }
+  const pair = function (id, town) {
+    const profile = land()?.populationOf?.(town);
+    return H(str(id) % 9973, 3, 0x51a) < (profile ? profile.pair : 0.55) ? 2 : 1;
+  };
+  function house(x, z, town) { const id = "house:" + x + "," + z; add({ id: id, kind: "house", x: x, z: z, bx: x, bz: z, n: pair(id, town), town: town }); }
   /* THE HOUSE AS IT WILL STAND. A town's lot is a record from the start and a building when one comes near (city/towngen.js):
      its measures, its storeys, its door and its name are there, and they are all the two planners need, city/res_plan.js
      for a block of flats and city/house_plan.js for whatever lets rooms. Their flats and beds are counted, not guessed. */
@@ -67,7 +70,7 @@
       for (let n = 0; n < per; n++) {
         const id = "apt:" + Math.round(x) + "_" + Math.round(z) + ":" + k + ":" + n; let none = H(str(id) % 9973, 5, 0x51b) < 0.14;
         if (U && CBZ.fitoutUnitPlan && !room) try { const q = CBZ.fitoutUnitPlan(Object.assign({ id: id, n: n, floor: k, y: k * B.FH }, U[n]), 0); if (q) none = q.tenant === "vacant"; } catch (e) { /* the share, then */ }
-        if (!none || room) add({ id: id, kind: room ? "room" : "flat", x: x, z: z, bx: x, bz: z, n: room ? 1 : pair(id), floor: k, u: n, town: town });
+        if (!none || room) add({ id: id, kind: room ? "room" : "flat", x: x, z: z, bx: x, bz: z, n: room ? 1 : pair(id, town), floor: k, u: n, town: town });
       }
       yield;
     }
@@ -90,10 +93,10 @@
     const k = cell(bx, bz), had = IDS.get(U.id), room = !!(o && o.kind === "room"); if (had && had.real) { had.U = U; return had; }
     let L = REAL.get(k), town = had ? had.town : null; if (!L) { REAL.set(k, L = []); const a = AT.get(k) || []; if (a[0]) town = a[0].town; const out = new Set(a); HOMES = HOMES.filter(function (h) { return !out.has(h); }); for (const h of a) IDS.delete(h.id); AT.delete(k); NEAR.length = 0; }
     else if (L[0]) town = L[0].town;
-    const h = { id: U.id, kind: o && o.kind || "flat", real: true, U: U, x: bx, z: bz, bx: bx, bz: bz, motel: !!(o && o.motel), n: room ? 1 : pair(U.id), floor: U.floor | 0, u: U.n | 0, town: town }; L.push(h); const t = T; T = null; add(h); T = t; return h;
+    const h = { id: U.id, kind: o && o.kind || "flat", real: true, U: U, x: bx, z: bz, bx: bx, bz: bz, motel: !!(o && o.motel), n: room ? 1 : pair(U.id, town), floor: U.floor | 0, u: U.n | 0, town: town }; L.push(h); const t = T; T = null; add(h); T = t; return h;
   }
   const NEAR = [];
-  function over(x, z, town) { const id = "over:" + Math.round(x) + "_" + Math.round(z); add({ id: id, kind: "over", x: x, z: z, bx: x, bz: z, n: pair(id), town: town }); }
+  function over(x, z, town) { const id = "over:" + Math.round(x) + "_" + Math.round(z); add({ id: id, kind: "over", x: x, z: z, bx: x, bz: z, n: pair(id, town), town: town }); }
   // whose upper floors nobody lives on
   const NONE = /^(bank|gas|cityhall|police)$/;
   function* lot(l, town) {
@@ -231,7 +234,12 @@
   function body(k, p) {
     if (p === null) { BODY.delete(k); return null; }
     if (p) { BODY.set(k, p); if (p !== true && typeof p === "object" && p.pos) p._res = k; return p; }
-    const q = BODY.get(k); if (!q) return null; if (typeof q === "object" && q.pos && (q._res !== k || q.dead || q._parked || !(q._dormant || q.group && q.group.parent))) { BODY.delete(k); return null; } return q;
+    const q = BODY.get(k);
+    if (q && typeof q === "object" && q.pos && (q._res !== k || q.dead || q._parked || !(q._dormant || q.group && q.group.parent))) BODY.delete(k);
+    else if (q) return q;
+    // A booked resident is unavailable for a new home or street body even
+    // after the transport and visiting-room rigs have been unloaded.
+    return CBZ.custody?.reserved?.(k) ? true : null;
   }
   // is he at home and up, or in his bed, as far as anybody can know from the street: the clock, unless he is seen somewhere else
   function inNow(h, i, hr) {
@@ -394,7 +402,7 @@
     for (const p of CBZ.cityStaffPosts ? CBZ.cityStaffPosts() : []) if (p.ped && !p.res && p.venue !== "fitout" && near(p.x, p.z)) settle(p.ped, "post:" + cell(p.x, p.z), p.x, p.z);
   });
   // what he looks like: his skin and hair are his, what he has on is the day's (city/streetlife.js dress)
-  const face = function (h, i) { return { a: H(h.s, i, 0x560), b: H(h.s, i, 0x561), seed: (h.s * 131 + i * 17 + today() * 7919) | 0 }; };
+  const face = function (h, i) { return { profile: land()?.populationOf?.(h.town), a: H(h.s, i, 0x560), b: H(h.s, i, 0x561), seed: (h.s * 131 + i * 17 + today() * 7919) | 0 }; };
   // whom he has got to know
   const met = function (k, on) { const W = book(), M = W.met || (W.met = {}); if (on) M[k] = 1; return !!M[k]; };
   // the lot as it stands, and its house door

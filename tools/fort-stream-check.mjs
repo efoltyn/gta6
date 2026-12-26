@@ -4,6 +4,7 @@
 // STREAM_BUILDER_STEPS / STREAM_STEP_CHECKPOINT / STREAM_URGENT_STEPS).
 //
 //   nice -n 10 node tools/fort-stream-check.mjs
+import { steps, stepped } from "./lib/steps-stub.mjs";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
@@ -42,9 +43,10 @@ function makeWorld(opts) {
   const P = { pos: new T.Vector3(opts.spawn[0], 0, opts.spawn[1]), _aircraft: null, driving: false, speed: 0, hx: 1, hz: 0 };
   const cmat = (c, o) => { o = o || {}; const k = c + "|" + (o.emissive || 0) + "|" + (o.ei || 0); let m = mats.get(k); if (!m) { m = new T.MeshLambertMaterial({ color: c, emissive: o.emissive || 0 }); m._shared = true; mats.set(k, m); } return m; };
   let pedSeq = 0, despawned = 0, flushCalls = 0;
-  const C = ctx.CBZ = {
+  const C = ctx.CBZ = { steps, stepped, pacer: () => () => false,
     CONFIG: Object.assign({ CITY_STREAM: true, STREAM_COMPACT: false }, opts.config || {}),
     WORLD_SEED: 90210,
+    worldOff: key => key === "military" ? { dx: -2540, dz: -1650 } : { dx: 0, dz: 0 },
     deviceClass: opts.phone === false ? "desktop" : "phone",
     isMobileDevice: opts.phone !== false,
     colliders: [], platforms: [], losBlockers: [], cityPeds: [],
@@ -135,8 +137,11 @@ function makeWorld(opts) {
 console.log("-- 1. Whole build vs Stepped build equivalence");
 const wWhole = makeWorld({ spawn: [-3160, -2350] });
 wWhole.fortBuilder(wWhole.city);
-const sWhole = wWhole.stats();
 const gWhole = wWhole.C.fortBrandtGarrison();
+// The stepped build has passed the gate controller on its completion
+// tick. Compare both sets of solids after that controller has run.
+wWhole.tick(1/60);
+const sWhole = wWhole.stats();
 eq(gWhole.authored, 44, "whole build authors 44 garrison soldiers");
 eq(gWhole.standing, 14, "whole build stands initial 14 soldiers at once");
 ok(sWhole.meshes > 20 && sWhole.verts > 500 && sWhole.cols > 40, `whole build produced real base (${sWhole.meshes} meshes, ${sWhole.verts} verts, ${sWhole.cols} cols)`);

@@ -230,3 +230,22 @@ try {
   for (const p of [legacy, modern, guest]) p.link.stop();
 }
 console.log("Peer capability, direction, truncation and congestion fallback passed.");
+
+// Quantized positions round-trip exactly. Any future fields, other vehicle
+// models, unknown weapon names and unusually long sessions keep their JSON.
+const sample = {t:"state", p:[-1267.39,0.14,6900.51], h:3.14, s:7.2, hp:169, w:"pistol", n:12345678, id:7};
+for(let i=0;i<32;i++) {
+  const m={...sample, w:i%2?"auto_shotgun":0};
+  if(!(i%3))delete m.id;
+  for(const [j,k] of ["cr","dead","aim","ld","q"].entries())if(i & (1<<j))m[k]=1;
+  const s=JSON.stringify(m),b=rooms.packState(s);
+  assert(b && b.length<s.length);
+  assert.deepEqual(JSON.parse(rooms.unpackState(b)),m);
+  assert.equal(rooms.unpackState(b.slice(0,-1)),null);
+}
+for(const extra of [{car:[]},{fly:[]},{hp:-1},{s:7.21},{p:[1,2,3.456]},{future:1},{n:2**32},{id:65536},{w:"🎯"},{cr:false},{p:[0,0,{}]}]){
+  assert.equal(rooms.packState(JSON.stringify({...sample,...extra})),null);
+}
+const badFlags=rooms.packState(JSON.stringify(sample));badFlags[1]=255;
+assert.equal(rooms.unpackState(badFlags),null);
+console.log("Exact movement packets, optional fields, truncation and JSON fallback passed.");

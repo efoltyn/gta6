@@ -127,7 +127,12 @@
      margin required there. Returns what the plan would NEED to clear all of
      it — a climb gradient, a descent scale, a cruise level — and `worst`,
      the largest shortfall the plan as given has (0 = clear). */
-  function checkPlan(F) {
+  // Sample the same corridor and integrate the same trajectory on every device.
+  // Yield between samples if this slice has used its time allowance. The world
+  // loader and the live city scheduler both consume this iterator.
+  const clockMs = () => typeof performance !== "undefined" ? performance.now() : Date.now();
+  function* checkPlan(F) {
+    let until = clockMs() + 2;
     const AS = CBZ.airspace;
     const out = { needC: F.tanC, needK: 1, needCr: F.cruise, worst: 0, samples: 0 };
     if ((!AS || !AS.corridorTop) && !N.ground) return out;
@@ -139,6 +144,7 @@
       const ux = (b.x - a.x) / L, uz = (b.z - a.z) / L;
       let t = 0;
       while (t < L) {
+        if (clockMs() >= until) { yield; until = clockMs() + 2; }
         const rem = F.cum[i] - t, flown = F.total - rem;
         const dDep = flown - F.runEnd, dArr = rem - F.tdThr;
         const alt = profAlt(F, flown, rem);
@@ -173,7 +179,7 @@
   }
 
   // Every departure end x every arrival end x both dogleg sides: the plan that needs the least steepening and flies the least far
-  function planFlight(s) {
+  function* planFlight(s) {
     const from = s.at, to = s.to;
     const course = headingTo(from.x, from.z, to.x, to.z);
     const cc = cityCentre();
@@ -186,7 +192,7 @@
       let F, c;
       try { F = makePlan(from, to, de, ae, g0); } catch (e) { continue; }
       if (k > 0 && !F.M) continue;                       // no dogleg: both sides are one plan
-      try { c = checkPlan(F); } catch (e) { continue; }
+      try { c = yield* checkPlan(F); } catch (e) { continue; }
       const gr = gradeFor(c, k);
       let cost = (gr.tanC / N.climb - 1) * 4 + (gr.tanGS / N.gs - 1) * 8 + (gr.cruise - N.cruise) / 500
         + F.total / 25000 + (1 - Math.cos(de.dir - course)) * 0.25 + (1 - Math.cos(ae.dir - course)) * 0.25;
@@ -201,7 +207,7 @@
     const gr = best.gr;
     if (gr.tanC !== F.tanC || gr.tanGS !== F.tanGS || gr.cruise !== F.cruise) {
       F = makePlan(from, to, F.de, F.ae, gr);
-      c = checkPlan(F);
+      c = yield* checkPlan(F);
     }
     F.residual = Math.round(c.worst);                    // metres short of clearance as filed (audit: 0)
     F.samples = c.samples;
@@ -250,7 +256,7 @@
     return best;
   }
   const plans = new Map();
-  function planOf(a, b) { const k = a.id + ">" + b.id; if (!plans.has(k)) plans.set(k, planFlight({ at: a, to: b })); return plans.get(k); }
+  function planOf(a, b) { const k = a.id + ">" + b.id; if (!plans.has(k)) plans.set(k, drained(planFlight({ at: a, to: b }))); return plans.get(k); }
   // (air: where he is and how he flies, for one that is diverted; no stand to go to, gt null: it stops on the middle link, by itself)
   function film(from, to, gf, gt, air) { return drained(filmParts(from, to, gf, gt, air)); }
   function drained(it) { let q; while (!(q = it.next()).done); return q.value; }
@@ -268,7 +274,9 @@
     const nose = !gf || gf.nose === "in";
     if (air) ph = PH.air;
     if (!nose) { ph = PH.out; lay(from, [[gf.lx, from.taxiZ], [conn, from.taxiZ], [conn, 0], [F.de.sign * (H - 25), 0]]); }
+    let until = clockMs() + 2;
     for (let i = 0; i < 40000; i++) {
+      if (!air && i % 128 === 127 && clockMs() >= until) { yield; until = clockMs() + 2; }
       if (i % KEEP === 0) keep(); if (air && i % 200 === 199) yield;
       if (ph === PH.push) {
         // A NOSE-IN STAND IS LEFT BACKWARDS, onto the taxiway, and swung the way it will go
@@ -358,7 +366,21 @@
   function filmOf(a, b, ga, gb) { const key = [a.id, ga.id, b.id, gb.id].join(">"); let f = films.get(key); if (f === undefined) { f = film(a, b, ga, gb); films.set(key, f); } return f; }
   // the way there, and the legs, one at a time: half a second of a phone's work in pieces
   function* filmSteps(defs) {
-    for (const d of defs) for (let k = 0; k < d.loop.length; k++) { const m = (k + 1) % d.loop.length, a = apOf(d.loop[k]), b = apOf(d.loop[m]); if (!a || !b || a === b || !a.gates.length || !b.gates.length) continue; if (!plans.has(a.id + ">" + b.id)) { planOf(a, b); yield; } const n = films.size; filmOf(a, b, gateOf(a, d.stands[k]), gateOf(b, d.stands[m])); if (films.size > n) yield; }
+    for (const d of defs) for (let k = 0; k < d.loop.length; k++) {
+      const m = (k + 1) % d.loop.length, a = apOf(d.loop[k]), b = apOf(d.loop[m]);
+      if (!a || !b || a === b || !a.gates.length || !b.gates.length) continue;
+      const path = a.id + ">" + b.id;
+      if (!plans.has(path)) {
+        plans.set(path, yield* planFlight({ at: a, to: b }));
+        yield;
+      }
+      const ga = gateOf(a, d.stands[k]), gb = gateOf(b, d.stands[m]);
+      const key = [a.id, ga.id, b.id, gb.id].join(">");
+      if (!films.has(key)) {
+        films.set(key, yield* filmParts(a, b, ga, gb));
+        yield;
+      }
+    }
   }
   function gateOf(ap, k) { return ap.gates[k % ap.gates.length]; }
   function lineUp(defs, period) {
@@ -419,6 +441,7 @@
       const A = CBZ.airports.slice().sort(function (a, b) { return (b.hub ? 1 : 0) - (a.hub ? 1 : 0); });
 defs = [0, 1, 2, 3, 4, 5].map(function (i) { return { loop: i % 2 ? [A[1].id, A[0].id] : [A[0].id, A[1].id], stands: i < 3 ? [i, i] : [i - 3, (i - 2) % 3], livery: [0x2d5fb0, 0xb33636, 0x1f7a4d, 0xc78a1f][i % 4] }; });
     }
+    if (N.ground && CBZ.frontier?.layoutSteps) yield* CBZ.frontier.layoutSteps();
     yield* filmSteps(defs);
     const R = lineUp(defs, N.period); LINES = R.lines; PERIOD = R.period; if (!LINES.length) return;
     if (defs.some(function (d) { return d.phase == null; }) || N.period && N.period !== PERIOD) yield* solveSteps();
@@ -675,7 +698,7 @@ defs = [0, 1, 2, 3, 4, 5].map(function (i) { return { loop: i % 2 ? [A[1].id, A[
     for (let i = FALL.length - 1; i >= 0; i--) if (fall(FALL[i], dt)) FALL.splice(i, 1);
     if (ticket && !ride && T > ticket.go) {              // it has gone without him: the seat is one in the next
       const d = CBZ.airline.departures(ticket.from).find(function (q) { return q.to === ticket.to && q.go > T + 20 && q.state !== "Cancelled"; });
-      if (d) { const pr = ticket.price; ticket = CBZ.airlineTicket = Object.assign(d, { from: ticket.from, price: pr }); note("It has gone without you. Your seat is on " + d.flight + " at " + clock(d.go) + ".", 4.5); }
+      if (d) { const pr = ticket.price; ticket = CBZ.airlineTicket = Object.assign(d, { from: ticket.from, price: pr }); if (CBZ.airlinePin) CBZ.airlinePin(ticket); note("It has gone without you. Your seat is on " + d.flight + " at " + clock(d.go) + ".", 4.5); }
     }
     farDraw(cam);
   });
@@ -683,7 +706,15 @@ defs = [0, 1, 2, 3, 4, 5].map(function (i) { return { loop: i % 2 ? [A[1].id, A[
     const p = L.pose, f = L.legs[p.leg].film;
     if (was === p.ph) return;
     if (p.ph === PH.push) note("Doors closed. " + f.to.name + ", " + Math.max(1, Math.round((f.on - f.off) / sph() * 60 / 10) * 10) + " minutes.", 4);
-    else if (p.ph === PH.stand && was === PH.park) { note(f.from.name + ".", 3); if (ticket && ticket.line === L) { ticket = null; CBZ.airlineTicket = null; } }
+    else if (p.ph === PH.stand && was === PH.park) {
+      const pass = ticket && ticket.line === L ? ticket : null;
+      const r = CBZ.airTravelCheck?.(pass, "arrival");
+      if (r?.alert) {
+        CBZ.airportLife?.raise(f.from);
+      }
+      note(r?.msg || f.from.name + " · Leave at the front door.", 4);
+      if (pass) CBZ.airline.cancel();
+    }
   }
 
   /* ==============================================================
@@ -712,7 +743,7 @@ defs = [0, 1, 2, 3, 4, 5].map(function (i) { return { loop: i % 2 ? [A[1].id, A[
   CBZ.airline = {
     now: function () { return T; }, clock: clock, departures: departures, arrivals: arrivals, standing: standing, fare: fare, PH: PH,
     book: function (d) { ticket = d ? Object.assign({}, d, { bought: CBZ.now || 0 }) : null; CBZ.airlineTicket = ticket; return ticket; },
-    cancel: function () { ticket = null; CBZ.airlineTicket = null; },
+    cancel: function () { if (CBZ.airlinePin) CBZ.airlinePin(null); ticket = null; CBZ.airlineTicket = null; },
     lineOf: function (rec) { return rec && rec._line || null; }, lines: function () { return LINES; }, period: function () { return PERIOD; }, poseAt: poseAt, solve: solve, boot: boot, hold: hold, divert: divert,
     // nobody flies it any more: it falls
     drop: function (L) { const p = L.pose, r = L.rec; if (!r || p.ph !== PH.air) return false; FALL.push({ line: null, rec: r, grp: r.group, t: 0, vy: Math.sin(p.p) * p.v, spd: p.v, pitch: p.p, bank: p.b, roll: 0.12, smoke: 1e9, phase: "falling" }); lose(L, "down"); return true; },

@@ -276,7 +276,7 @@
     return (M.band[k] = m);
   }
 
-  function template() {
+  function* templateSteps() {
     if (TPL) return TPL;
     const THREE = window.THREE, K = CBZ.milAir && CBZ.milAir.kit;
     if (!THREE || !K || !K.wing || !K.loft) return null;
@@ -329,6 +329,7 @@
     }
     root.updateMatrixWorld(true);
 
+    yield;
     // ---- buckets ----------------------------------------------------------------
     // SKIN: the one skinned airframe (paint | vc), weights by mode. RIGID: per node.
     const SKIN = { paint: [], vc: [] };
@@ -457,6 +458,7 @@
     }
 
     // =================================================================
+    yield;
     //  THE FUSELAGE: one grid loft of superellipse sections
     // =================================================================
     const NR = 96, _p = [0, 0, 0];
@@ -472,10 +474,11 @@
       [BAY.z0, BAY.z1].forEach(function (b) { let bi = 0, bd = 9; for (let i = 0; i < out.length; i++) if (Math.abs(out[i] - b) < bd) { bd = Math.abs(out[i] - b); bi = i; } out[bi] = b; });
       return out;
     })();
-    function hullLoft(zs, off, sort, flipped) {
+    function* hullLoft(zs, off, sort, flipped) {
       const rings = zs.length;
       const P = new Float32Array(rings * (NR + 1) * 3);
       for (let i = 0; i < rings; i++) {
+        if (i && !(i % 24)) yield;
         for (let j = 0; j <= NR; j++) {
           surf(zs[i], j / NR * TAU, off, _p);
           const k = (i * (NR + 1) + j) * 3;
@@ -490,7 +493,9 @@
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.BufferAttribute(P, 3));
       g.setIndex(idx);
+      if (rings > 2) yield;
       g.computeVertexNormals();
+      if (rings > 2) yield;
       const Nn = g.attributes.normal.array;
       for (let i = 0; i < rings; i++) {
         const a = (i * (NR + 1)) * 3, b = (i * (NR + 1) + NR) * 3;
@@ -498,6 +503,7 @@
       }
       const out = Object.create(null);
       for (let t = 0; t < idx.length; t += 6) {
+        if (t && !(t % 6144)) yield;
         const a = idx[t], b = idx[t + 1], c = idx[t + 2], e = idx[t + 4];
         const cx = (P[a * 3] + P[b * 3] + P[c * 3] + P[e * 3]) / 4;
         const cy = (P[a * 3 + 1] + P[b * 3 + 1] + P[c * 3 + 1] + P[e * 3 + 1]) / 4;
@@ -521,20 +527,23 @@
       }
       return list;
     }
-    hullLoft(ZS, 0, zoneOf).forEach(function (r) {
+    (yield* hullLoft(ZS, 0, zoneOf)).forEach(function (r) {
       if (r.bucket === "glass") put(root, r.g, null, "glass");
       else if (r.bucket === "paint") skin(r.g, "paint", 0);
       else skin(r.g, r.bucket === "radome" ? C.radome : C.seam, 0);
     });
+    yield;
     // the flight deck liner behind the glass (dark), only where there is skin
-    hullLoft(ZS.filter(function (z) { return z < 21.5 && z > 16.9; }), -0.05, function (x, y, z) {
+    (yield* hullLoft(ZS.filter(function (z) { return z < 21.5 && z > 16.9; }), -0.05, function (x, y, z) {
       return y > 2.3 ? "vc" : null;
-    }, true).forEach(function (r) { skin(r.g, C.interior, 0); });
+    }, true)).forEach(function (r) { skin(r.g, C.interior, 0); });
     // panel seams round the hull (frames) and the drag-chute door
-    [16.2, 12.0, 6.6, -4.9, -9.6, -13.4, -17.2, -20.9].forEach(function (zc) {
-      hullLoft([zc + 0.014, zc - 0.014], 0.006, function () { return "vc"; }).forEach(function (r) { skin(r.g, C.seam, 0); });
-    });
+    yield;
+    for (const zc of [16.2, 12.0, 6.6, -4.9, -9.6, -13.4, -17.2, -20.9]) {
+      (yield* hullLoft([zc + 0.014, zc - 0.014], 0.006, function () { return "vc"; })).forEach(function (r) { skin(r.g, C.seam, 0); });
+    }
 
+    yield;
     // ---- the wing-root fairing over the fuselage, the dorsal spine ---------------
     skin(loft([
       { z: 8.6, y: hullTop(8.6) - 0.06, w: 0.9, t: 0.04, b: 0.04, p: 3 },
@@ -546,6 +555,7 @@
     ], { n: 28 }), "paint", 0);
 
     // =================================================================
+    yield;
     //  THE WING (skinned by span), spoilers, nav lights
     // =================================================================
     const WXS = [X0, 2.4, 4.0, 6.0, 8.0, 9.6, 11.2, 13.4, 15.8, 18.4, 20.5, 22.6, 24.4, 26.2, 27.4, 28.2];
@@ -574,6 +584,7 @@
     }
     // spoilers: five panels per wing between the pods, on the upper surface
     const SPOIL = { 1: [], "-1": [] };
+    yield;
     [1, -1].forEach(function (s) {
       const bone = WB[s][1];
       for (let i = 0; i < 5; i++) {
@@ -601,17 +612,20 @@
       }
     });
     // nav lights (red port, green starboard) at the tips; tail white
+    yield;
     [1, -1].forEach(function (s) {
       const nd = node("tip" + (s > 0 ? "L" : "R"), WB[s][3], s * 28.25, WYx(28.2), LE(28.2) - 1.6);
       put(nd, at(sph(0.1, 8, 6), s * 28.25, WYx(28.2), LE(28.2) - 1.6), s > 0 ? 0xff3b30 : 0x30d070, "lamp");
     });
 
     // =================================================================
+    yield;
     //  ENGINES: four twin pods of TF33s on swept pylons
     // =================================================================
     const FANS = [], NOZ = [];
-    [1, -1].forEach(function (s) {
-      PODS.forEach(function (px, pi) {
+    for (const s of [1, -1]) {
+      for (const [pi, px] of PODS.entries()) {
+        yield;
         const bone = WB[s][pi + 1];
         const y = podY(px), zf = podZ(px), bi = (s > 0 ? 1 : 5) + pi + 1;
         const pod = node("pod" + (s > 0 ? "L" : "R") + pi, bone, s * px, y, zf - 5.6);
@@ -648,9 +662,10 @@
         // the fire flame (shown when this pod burns)
         const fl = node("flame" + (s > 0 ? "L" : "R") + pi, pod, s * px, y, zf - 5.6);
         NOZ[NOZ.length - 1].flame = fl;
-      });
-    });
+      }
+    }
 
+    yield;
     // ---- external tanks, the outriggers' fairings -------------------------------
     [1, -1].forEach(function (s) {
       const x = s * TANK_X, y = wLow(TANK_X, 0.3) - 0.62, z0 = LE(TANK_X) + 2.0, bi = s > 0 ? 4 : 8;
@@ -662,6 +677,7 @@
       skin(at(box(0.5, 0.06, 1.6), s * OUT_X, wLow(OUT_X, 0.45) - 0.02, LE(OUT_X) - 0.45 * CH(OUT_X)), C.seam, bi, true);
     });
 
+    yield;
     // ---- the HSABs (Heavy Stores Adapter Beams) between fuselage and inboard pods ----
     const HS = {};
     [1, -1].forEach(function (s) {
@@ -676,6 +692,7 @@
     });
 
     // =================================================================
+    yield;
     //  THE TAIL: fin + rudder, stabiliser + elevators, the stinger
     // =================================================================
     const FIN = { y0: 5.25, h: 7.15, le0: -11.6, sw: 0.95, c0: 11.2, c1: 3.6, tc0: 0.10, tc1: 0.08 };
@@ -698,6 +715,7 @@
     }
     // the stabiliser (the fixed part) and its elevators
     const ST = { y: 4.62, x0: 0.6, x1: 7.7, le0: -16.6, sw: 0.72, c0: 6.2, c1: 2.1, ev: 0.28 };
+    yield;
     function stSt(x, cut, off) {
       const t = (x - ST.x0) / (ST.x1 - ST.x0), c = ST.c0 + (ST.c1 - ST.c0) * t;
       return { x: x, le: ST.le0 - (x - ST.x0) * ST.sw - (off || 0) * c, c: c * (cut || 1), tc: 0.09 / (cut ? Math.max(0.3, cut) : 1) * (cut ? 0.8 : 1), y: ST.y + 0.03 * (x - ST.x0) };
@@ -721,6 +739,7 @@
     skin(at(box(0.9, 0.02, 1.6), 0, hullTop(-22.4) + 0.005, -22.4), C.seam, 0);
 
     // =================================================================
+    yield;
     //  THE NOSE: EVS turrets, cheek antennas, pitots, receptacle, antennas
     // =================================================================
     [1, -1].forEach(function (s) {
@@ -749,6 +768,7 @@
     put(beaconB, at(sph(0.11, 10, 6), 0, BELLY - 0.08, 11.6), 0xff2a20, "lamp");
     put(root, at(sph(0.08, 8, 6), 0, 4.75, -24.9), 0xf2f4ff, "lamp");
 
+    yield;
     // ---- the flight deck: panel, seats, the two pilots -------------------------------
     skin([at(box(2.3, 0.5, 0.14), 0, 4.48, 20.55, -0.35), at(box(2.4, 0.08, 0.5), 0, 4.78, 20.62)], C.panel, 0);
     skin([at(box(0.5, 0.26, 0.02), -0.45, 4.52, 20.47, -0.35), at(box(0.5, 0.26, 0.02), 0.45, 4.52, 20.47, -0.35)], C.screen, 0);
@@ -764,6 +784,7 @@
     });
 
     // =================================================================
+    yield;
     //  THE BOMB BAY: liner, clips, two doors
     // =================================================================
     {
@@ -803,6 +824,7 @@
     }
 
     // =================================================================
+    yield;
     //  THE GEAR: four twin-wheel trucks, their doors, the outriggers
     // =================================================================
     const W = K.wheel(TYRE.r, TYRE.w);
@@ -820,6 +842,7 @@
       const d = hinge("gdoor" + i, rootBone, s > 0 ? A : B, s > 0 ? B : A);
       put(d, at(box(0.03, 1.0, 2.5), s * 1.42, BELLY + 0.12 - 0.5, z), { paint: 0.93 });
     });
+    yield;
     [1, -1].forEach(function (s) {
       const z = LE(OUT_X) - 0.45 * CH(OUT_X), ytop = wLow(OUT_X, 0.45);
       // the strut reaches the ground when the wing droops (rest pose); its length is the droop
@@ -836,8 +859,10 @@
     const G = { flag: new THREE.PlaneGeometry(2.1, 1.3), flagS: new THREE.PlaneGeometry(1.25, 0.78), band: BAND };
     G.flag._shared = G.flagS._shared = true;
 
+    yield;
     // ---- bake -------------------------------------------------------------------------
     G.skinPaint = merge(SKIN.paint); G.skinVc = merge(SKIN.vc);
+    yield;
     RIG.forEach(function (b, nd) {
       ["paint", "vc", "glass", "lamp"].forEach(function (k) {
         const g = merge(b[k]);
@@ -850,6 +875,7 @@
       });
     });
     // flames: a cone of fire out of each pod's nozzle (hidden)
+    yield;
     NOZ.forEach(function (n) {
       const fl = new THREE.Mesh(xf(new THREE.ConeGeometry(0.9, 5.5, 10, 1, true), 0, 2.75, 0, 0, 0, 0), mats().flame);
       fl.rotation.x = -PI / 2;     // the base on the nozzle, the tongue trailing aft
@@ -861,6 +887,7 @@
     TPL = { root: root, G: G, boneInv: boneInv, nb: bones.length };
     return TPL;
   }
+  const template = CBZ.unitKit.sliced(templateSteps);
 
   // ---- nation flags ------------------------------------------------------------------
   const FLAGM = Object.create(null);
@@ -1406,6 +1433,7 @@
       hullDown: false, faceThreat: false, screen: null,
       breakaway: "46 deg bank, out past the mark, round again only with bombs left",
     },
+    prepare: template.steps,
     build: build,
     animate: function (veh, dt, ctx) {
       const r = veh && veh.rig;

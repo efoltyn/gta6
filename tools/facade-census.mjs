@@ -43,6 +43,7 @@
             holds (4 x 32 B a merged face, 76 B an instance).
 
    USAGE  node tools/facade-census.mjs [--json out.json] [--type substr] [-v]
+          [--shells]        limit to cityMakeBuilding variants
           [--max-zfight N]  exit 1 when any type has more z-fight pairs
           [--gate]          exit 1 unless every type has real windows and a
                             real door and zero z-fights
@@ -137,6 +138,7 @@ const S = makeEnv();
   if (fs.existsSync(ROOT + "/src/city/facade_openings.js")) S.load("src/city/facade_openings.js");
   S.load("src/city/facade_kit.js");
   for (const f of indexScripts(/^src\/city\/facades\//)) S.load(f);
+  if (fs.existsSync(ROOT + "/src/city/estates.js")) S.load("src/city/estates.js");
 }
 const THREE = S.THREE, CBZ = S.CBZ;
 
@@ -493,6 +495,10 @@ function measureBuilt(THREE_, name, gen, b, root) {
    measured by building that exact variant; `check` greps the generator for
    the call so a type cannot outlive its caller unnoticed. */
 const SHELL_TYPES = [
+  ...(CBZ.cityEstate ? [
+    { name: "plot: terracevilla", gen: "estates.js", ...CBZ.cityEstate.plan("mansion",0,0,0), storeys: 2 },
+    { name: "plot: terracetower", gen: "estates.js", ...CBZ.cityEstate.plan("tower",0,0,3), storeys: 16, side: 3 }
+  ] : []),
   // Gang City lots (buildings.js STREET_STYLE) — the realism-wave facades
   { name: "gang: Midtown tower (artdeco)", gen: "buildings.js", w: 22, d: 20, storeys: 9, opts: { district: "core", dress: { style: "artdeco" }, reach: 1.5 }, color: 0xcfc2a4 },
   { name: "gang: Eastgate loft (brick)", gen: "buildings.js", w: 18, d: 16, storeys: 5, opts: { district: "commercial", dress: { style: "brick" }, reach: 1.5 }, color: 0x8a3b26 },
@@ -567,10 +573,10 @@ import { otherWriters, estateRows } from "./lib/facade-census-writers.mjs";
 
 const rows = main();
 let others = [];
-try { others = await otherWriters({ ROOT, makeEnv, indexScripts, TOL, ONLY, V }); }
+try { if (!argv.includes("--shells")) others = await otherWriters({ ROOT, makeEnv, indexScripts, TOL, ONLY, V }); }
 catch (e) { others = [{ name: "other writers", error: String(e && e.stack || e).split("\n").slice(0, 4).join(" | ") }]; }
 try {
-  if (!ONLY || "estate".indexOf(ONLY) >= 0 || ONLY.indexOf("estate") >= 0)
+  if (!argv.includes("--shells") && (!ONLY || "estate".indexOf(ONLY) >= 0 || ONLY.indexOf("estate") >= 0))
     for (const r of estateRows({ ROOT, makeEnv }, function (E, name, gen, b, root) { return measureBuilt(E.THREE, name, gen, b, root); })) rows.push(r);
 }
 catch (e) { rows.push({ name: "estates", error: String(e && e.stack || e).split("\n").slice(0, 4).join(" | ") }); }

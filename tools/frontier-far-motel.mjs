@@ -6,6 +6,7 @@
 // the road's height to forty degrees up, can see. What is left is written down in centimetres, a colour for each piece.
 // Run it again after changing the court of city/motel.js:
 //     node tools/frontier-far-motel.mjs
+import { steps, stepped } from "./lib/steps-stub.mjs";
 import fs from "node:fs";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
@@ -16,10 +17,10 @@ globalThis.document = { createElement: canvas, createElementNS: canvas, addEvent
 globalThis.location = { search: "", href: "http://x/" }; globalThis.localStorage = { getItem: () => null, setItem() {} };
 const load = (f) => vm.runInThisContext(fs.readFileSync(R + f, "utf8"), { filename: f });
 load("src/vendor/three.r187.js");
-const C = globalThis.CBZ = { game: { mode: "city" }, CITY: {}, CONFIG: {}, colliders: [], platforms: [], losBlockers: [], deviceClass: "phone", scene: new THREE.Scene(), player: { pos: new THREE.Vector3() }, clamp: (v, a, b) => Math.max(a, Math.min(b, v)), addBox: () => null, cityHour: () => 12, rng: () => .5, rand: () => .5 };
+const C = globalThis.CBZ = { steps, stepped, pacer: () => () => false, game: { mode: "city" }, CITY: {}, CONFIG: {}, colliders: [], platforms: [], losBlockers: [], deviceClass: "phone", scene: new THREE.Scene(), player: { pos: new THREE.Vector3() }, clamp: (v, a, b) => Math.max(a, Math.min(b, v)), addBox: () => null, cityHour: () => 12, rng: () => .5, rand: () => .5 };
 for (const k of ["onUpdate", "onUpdateSorted", "onAlways", "onThirdDriving", "addLandmass", "addCollider", "markCollidersDirty", "registerCityGroundHeight"]) C[k] = () => {};
 C.cmat = C.mat = C.lambert = (c) => new THREE.MeshLambertMaterial({ color: typeof c === "number" ? c : 0xffffff });
-for (const f of ["src/core/seed.js", "src/city/motel.js"]) load(f);
+for (const f of ["src/core/seed.js", "src/city/airport_kit.js", "src/city/motel.js"]) load(f);
 const root = new THREE.Group(), city = { root, lots: [], shopLots: [] }; C.city = { arena: city };
 C.cityMotelStand(city, { name: "Motel", x: 0, z: 0, nx: 0, nz: 1, reach: 11.5 }); root.updateMatrixWorld(true);
 

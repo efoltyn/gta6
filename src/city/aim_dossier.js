@@ -82,6 +82,7 @@
     // "Role: owns half the skyline" against "Magnate". cityTitle() is now the
     // ONE normaliser (level.js), so both readouts come from the same vocabulary
     // and the raw prose survives only where it is genuinely extra colour.
+    const plain = CBZ.cityPlainclothes && CBZ.cityPlainclothes(a);
     const role = title;
     // A DOSSIER MUST NOT LEAK WHAT THE PILL IS HIDING. `title` already respects
     // the cover (level.js §COVER), but these two lines read `a.job`/`a.gang`
@@ -89,7 +90,7 @@
     // allegiance printed two rows below it. If you cannot see through the
     // cover, the dossier reports the cover's story and nothing else; that is
     // what a dossier compiled from the outside would actually contain.
-    const seen = !CBZ.citySeesThrough || CBZ.citySeesThrough(a);
+    const seen = !plain && (!CBZ.citySeesThrough || CBZ.citySeesThrough(a));
     const note = (seen && a.job && CBZ.cityJobTitle && !CBZ.cityJobTitle(a.job)) ? String(a.job) : null;
     const gang = seen && a.gang && (a.gang.name || a.gang.id || a.gang);
     const affiliation = !seen ? "Independent"
@@ -130,7 +131,7 @@
       // "Known for" is where the flavour prose the pill rejects belongs — a
       // character note ("owns half the skyline") is a fine thing to READ in a
       // dossier and a terrible thing to float over somebody's head.
-      section("Who they are", row("Role", role) + row("Known for", note) + row("Affiliation", affiliation) + row("Weapon", a.armed ? (a.weapon || "armed") : "unarmed") + identity) +
+      (plain ? "" : section("Who they are", row("Role", role) + row("Known for", note) + row("Affiliation", affiliation) + row("Weapon", a.armed ? (a.weapon || "armed") : "unarmed") + identity)) +
       section("Known means", row("Cash", a.cash != null ? money(a.cash) : "") + row("Lifestyle", a.wealth != null ? (a.wealth >= 0.9 ? "elite" : a.wealth >= 0.65 ? "wealthy" : a.wealth >= 0.35 ? "comfortable" : "modest") : "") + row("Bounty", a.bounty ? money(a.bounty) : "")) +
       section("Disposition", social) + "</div>";
   }

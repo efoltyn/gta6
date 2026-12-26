@@ -204,8 +204,12 @@
     }
     // ---- a bar's blade sign, BAR down its edge in tube, both ways along the street
     lay.lots.filter(l=>l.pick&&l.pick.shopKind==="bar").forEach((l,i)=>{
-      const nx=l.door.nx,nz=l.door.nz,tx=-nz,tz=nx,deep=(nx?l.w:l.d)/2-.75,side=i%2?1:-1,run=(nx?l.d:l.w)/2-1.6,x=l.cx-x0+nx*(deep+.62)+tx*side*run,z=l.cz-z0+nz*(deep+.62)+tz*side*run,T=thing(K,x,z,Math.atan2(tx,tz)),y=l.pick.storeys===2?4.5:3.2,k=i%2?"neonB":"neonA";
-      T.box("dark",0,y,0,.82,2.2,.13);T.box("steel",0,y+1.13,0,.9,.05,.2);T.box("steel",0,y-1.13,0,.9,.05,.2);
+      const sh=F.shellOf?F.shellOf(A,l):{w:l.w-1.5,d:l.d-1.5};
+      const nx=l.door.nx,nz=l.door.nz,tx=-nz,tz=nx,deep=(nx?sh.w:sh.d)/2,side=i%2?1:-1,run=(nx?sh.d:sh.w)/2-.85,x=l.cx-x0+nx*(deep+.62)+tx*side*run,z=l.cz-z0+nz*(deep+.62)+tz*side*run,T=thing(K,x,z,Math.atan2(tx,tz)),y=l.pick.storeys===2?4.5:3.2,k=i%2?"neonB":"neonA";
+      // Local +x points away from the wall. Both rails run into the
+      // masonry, even on the recessed shops and the narrow corner lots.
+      T.box("dark",0,y,0,.82,2.2,.13);
+      for(const dy of [-1.12,1.12])T.box("steel",-.12,y+dy,0,1.14,.06,.2);
       for(const f of [1,-1]){const c=(a,b,w,h)=>T.box(k,a*f,y+b,f*.075,w,h,.02),L=(b,g)=>g.forEach(q=>c(q[0],b+q[1],q[2],q[3]));                 // strokes: x, y, w, h
         L(.68,[[-.15,0,.045,.5],[0,.24,.3,.045],[0,0,.3,.045],[0,-.24,.3,.045],[.16,.12,.045,.2],[.16,-.12,.045,.2]]);L(0,[[-.16,-.03,.045,.46],[.16,-.03,.045,.46],[0,.22,.3,.045],[0,-.02,.3,.045]]);L(-.68,[[-.15,0,.045,.5],[0,.24,.3,.045],[0,.01,.3,.045],[.16,.12,.045,.2],[.13,-.13,.045,.24]]);}
       F.lightAt(A,l.cx+nx*(deep+1.4)+tx*side*run,y-.6,l.cz+nz*(deep+1.4)+tz*side*run,0);

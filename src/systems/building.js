@@ -616,7 +616,7 @@
     if (CBZ.game && CBZ.game.mode === "city") {
       const CP = CBZ.cityPlots;
       const land = CP && CP.canBuild ? CP.canBuild(cellsRect(kind, def, gx, gz, rot, gr)) : null;
-      if (!land || !land.ok) return fail("not your land");
+      if (!land || !land.ok) return fail(land?.reason || "not your land");
     }
 
     // (d) B6 BASE OWNERSHIP GATE — a tool cupboard's claim: only its

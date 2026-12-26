@@ -615,6 +615,9 @@
     for (const k of ["carpet", "bathFloor", "vinyl", "plaques", "machines", "signMotel", "signVacancy", "signBoard", "signOffice", "signIce", "tvOff", "dresserFace", "print", "foamCut"]) {
       if (M[k]) { M[k].polygonOffset = true; M[k].polygonOffsetFactor = -1; M[k].polygonOffsetUnits = -2; }
     }
+    // One material per fitting. The shared world-space light mask can turn
+    // off a single room even after all the fixtures merge into one mesh.
+    if (CBZ.fitoutLamp) for (const m of [M.bulbDome, M.shadeOn, M.lampOn]) CBZ.fitoutLamp(m);
     M.blinds.map.repeat.set(1, 1);
     M.string._shared = M.glass._shared = M.sunStripes._shared = true;
     return M;
@@ -1280,7 +1283,7 @@
     if (o.let) {
       // a room somebody may be in: plain glass, and curtains that do not quite meet. Stand right at it and you see in; so does whoever looks for you
       const g = U.GAP, l = g.x0 - W.x0 + 0.03, r = W.x1 - g.x1 + 0.03;
-      wz(S, "glass", W.x0, W.x1, W.y0, W.y1, OZ - 0.045, 1);
+      if (!CBZ.addBreakableGlass) wz(S, "glass", W.x0, W.x1, W.y0, W.y1, OZ - 0.045, 1);
       S.add(pleatGeo(l, wh + 0.04, 0.045, 7), "curtain", W.x0 - 0.03 + l / 2, W.y0 - 0.02, OZ - 0.105);
       S.add(pleatGeo(r, wh + 0.04, 0.045, 3), "curtain", W.x1 + 0.03 - r / 2, W.y0 - 0.02, OZ - 0.105);
     } else if (o.closed) {
@@ -1403,6 +1406,18 @@
       cols.push(c);
       return c;
     }
+    // Keep the glass out of the static merge. The wall already stops a body,
+    // while its eyes opening admits a ray. Each sash shatters independently.
+    const panes = [];
+    function glaze(a, b, y0, y1, count) {
+      if (!CBZ.addBreakableGlass) return;
+      const dx = (b[0] - a[0]) / count, dz = (b[1] - a[1]) / count;
+      for (let i = 0; i < count; i++) panes.push({
+        x: a[0] + (i + 0.5) * dx, z: a[1] + (i + 0.5) * dz, y: SL + (y0 + y1) / 2,
+        w: Math.abs(dx) || 0.03, d: Math.abs(dz) || 0.03, h: y1 - y0,
+        ox: site.x, oy: site.gy, oz: site.z, yaw: yaw, solid: false, view: true, role: "motel"
+      });
+    }
     // a window in that wall (two points of it on the wall's line, `to` puts them on the lot): a look goes through the glass, core/losgrid.js losWalls
     function pane(c, xa, za, xb, zb, y0, y1, to) {
       const p = to(xa, za), q = to(xb, zb), a = WL(p[0], p[1]), b = WL(q[0], q[1]), X = c.maxX - c.minX >= c.maxZ - c.minZ;
@@ -1460,8 +1475,8 @@
           const bx = cx0 + WT + U.HX;
           const rec = { label: c.label, kind: c.kind || "guest", open: !!c.open, next: !!c.next, lot: toLot(bx, 0), yaw: w.at[2] };
           S.push(bx, 0, 0, 0);
-          // (whoever else stays here has a room one can go into like any other: lodgers, below. The manager keeps his shut)
-          const stay = !c.open && !c.let && rec.kind === "guest";
+          // The manager also has a furnished room behind a working locked door.
+          const stay = !c.open && !c.let;
           unitFront(S, { closed: !c.open && !c.let && !stay, let: !!c.let || stay, label: c.label });
           if (c.sit) { lawnChair(S, 0.42, OZ + 0.42, 0.1, "chairTeal"); if (c.sit > 1) lawnChair(S, -1.98, OZ + 0.4, -0.12, "chairTeal"); }
           S.pop();
@@ -1471,9 +1486,6 @@
           } else if (stay) {
             I.push(bx, 0, 0, 0); unitShell(I); if (tired()) { yield; tired(true); } unitBath(I); unitFurniture(I, {}); I.pop();
             letRoom(rec, bx, wsolid, toLot, wc, ws, true);
-          } else if (!c.open) {
-            I.push(bx, 0, 0, 0); unitShell(I); if (tired()) { yield; tired(true); } unitBath(I); unitFurniture(I, {}); I.pop();
-            wsolid(cx0, -OZ, cx1, OZ, -0.4, H + 0.3);
           } else {
             rec.cell = [cx0, cx1];
           }
@@ -1557,6 +1569,7 @@
       let shut = null; if (!stay) { put(-OX, -OZ2, O.x0, -HZ, -0.4, top); put(O.x1, -OZ2, OX, -HZ, -0.4, top); put(O.x0, -OZ2, O.x1, -HZ, -0.4, O.y0); put(O.x0, -OZ2, O.x1, -HZ, O.y1, top);
         shut = wsolid(bx + O.x0, -OZ2, bx + O.x1, -HZ, O.y0, O.y1, { noLook: true }); }
       put(-OX, -OZ2, -HX, OZ2, -0.4, top); put(HX, -OZ2, OX, OZ2, -0.4, top);
+      glaze(toLot(bx + W.x0, OZ2 - 0.045), toLot(bx + W.x1, OZ2 - 0.045), W.y0, W.y1, 2);
       pane(put(-OX, HZ, D.x0, OZ2, -0.4, top), bx + U.GAP.x0, HZ, bx + U.GAP.x1, HZ, W.y0, W.y1, toLot); put(D.x1, HZ, OX, OZ2, -0.4, top); put(D.x0, HZ, D.x1, OZ2, D.h, top);
       put(-HX, PZ - PT, AX, PZ, 0, IH); put(BX, -HZ, AX, BD.z0, 0, IH); put(BX, BD.z1, AX, PZ - PT, 0, IH); put(BX, BD.z0, AX, BD.z1, BD.h, IH);
       const L = LAY, b = L.BED, d = L.DRESSER, t = L.TABLE;
@@ -1581,7 +1594,7 @@
       const by = M.yaw + rec.yaw, bc = at((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2), hd = at(b.x0 - 1, (b.z0 + b.z1) / 2);
       beds.push({ room: rec, x: bc.x, z: bc.z, hx: hd.x - bc.x, hz: hd.z - bc.z, len: b.x1 - b.x0, yaw: by });
       // (the room beside the cheap one is lived in tonight: city/motelnight.js. The clerk does not let it.)
-      rec.site = M.lot; if (stay) M.guestRooms.push(rec); else if (rec.next) M.next = rec; else M.lets.push(rec);
+      rec.site = M.lot; if (rec.kind === "manager") M.manager = rec; else if (stay) M.guestRooms.push(rec); else if (rec.next) M.next = rec; else M.lets.push(rec);
     }
 
     /* The breezeway: an open bay with the ice chest and the soda machine,
@@ -1659,7 +1672,8 @@
       const swx = (SW.x0 + SW.x1) / 2, swy = (SW.y0 + SW.y1) / 2, sww = SW.x1 - SW.x0, swh = SW.y1 - SW.y0;
       S.box("steel", sww + 0.12, 0.06, 0.09, swx, SW.y1 + 0.03, ez - 0.02); S.box("steel", sww + 0.16, 0.06, 0.13, swx, SW.y0 - 0.03, ez);
       for (const fx of [SW.x0 - 0.03, SW.x0 + sww / 3, SW.x0 + 2 * sww / 3, SW.x1 + 0.03]) S.box("steel", 0.06, swh, 0.09, fx, swy, ez - 0.02);
-      wz(S, "glass", SW.x0, SW.x1, SW.y0, SW.y1, ez - 0.05, 1);
+      glaze(toLot(SW.x0, ez - 0.05), toLot(SW.x1, ez - 0.05), SW.y0, SW.y1, 3);
+      if (!CBZ.addBreakableGlass) wz(S, "glass", SW.x0, SW.x1, SW.y0, SW.y1, ez - 0.05, 1);
       pane(osolid(-ex, hz, DO.x0, ez, -0.4, H + 0.3), SW.x0, hz, SW.x1, hz, SW.y0, SW.y1, toLot); osolid(DO.x1, hz, ex, ez, -0.4, H + 0.3); osolid(DO.x0, hz, DO.x1, ez, DO.h, H + 0.3);
       // the door: an aluminium frame, the glazed leaf standing open into the room
       S.box("steel", 0.06, DO.h + 0.06, WT + 0.02, DO.x0 - 0.03, (DO.h + 0.06) / 2, hz + WT / 2);
@@ -1687,7 +1701,8 @@
         const nz = (NW.z0 + NW.z1) / 2, ny = (NW.y0 + NW.y1) / 2;
         S.box("steel", 0.08, 0.05, NW.z1 - NW.z0 + 0.1, ex - 0.01, NW.y1 + 0.02, nz); S.box("steel", 0.08, NW.y1 - NW.y0, 0.05, ex - 0.01, ny, NW.z0 - 0.02); S.box("steel", 0.08, NW.y1 - NW.y0, 0.05, ex - 0.01, ny, NW.z1 + 0.02);
         S.box("steel", 0.3, 0.035, NW.z1 - NW.z0 + 0.14, ex + 0.08, NW.y0 - 0.015, nz);          // the shelf you sign on
-        wx(S, "glass", NW.z0, NW.z1, NW.y0, NW.y1, ex - 0.05, 1);
+        glaze(toLot(ex - 0.05, NW.z0), toLot(ex - 0.05, NW.z1), NW.y0, NW.y1, 1);
+        if (!CBZ.addBreakableGlass) wx(S, "glass", NW.z0, NW.z1, NW.y0, NW.y1, ex - 0.05, 1);
         plaque(S, "RING BELL", 0.3, ex + 0.008, 2.14, nz, Math.PI / 2);
       } else wallX(-ez, ez - T, 0, H, cx);
       wallX(-ez, RW.z0, 0, H, rx); wallX(RW.z0, RW.z1, 0, RW.y0, rx); wallX(RW.z0, RW.z1, RW.y1, H, rx); wallX(RW.z1, ez - T, 0, H, rx);
@@ -1695,8 +1710,11 @@
       S.box("steel", 0.08, 0.05, RW.z1 - RW.z0 + 0.1, -ex + 0.01, RW.y1 + 0.02, rwz); S.box("steel", 0.1, 0.05, RW.z1 - RW.z0 + 0.14, -ex - 0.01, RW.y0 - 0.02, rwz);
       S.box("steel", 0.08, RW.y1 - RW.y0, 0.05, -ex + 0.01, rwy, RW.z0 - 0.02); S.box("steel", 0.08, RW.y1 - RW.y0, 0.05, -ex + 0.01, rwy, RW.z1 + 0.02);
       S.box("steel", 0.05, RW.y1 - RW.y0, 0.04, -ex + 0.03, rwy, rwz);
-      wx(S, "glass", RW.z0, RW.z1, RW.y0, RW.y1, -ex + 0.05, -1);
-      pane(osolid(hx, -ez, ex, ez, -0.4, H + 0.3), hx, RW.z0, hx, RW.z1, RW.y0, RW.y1, toLot); { const c = osolid(-ex, -ez, -hx, ez, -0.4, H + 0.3); if (NW) pane(c, -hx, NW.z0, -hx, NW.z1, NW.y0, NW.y1, toLot); }
+      glaze(toLot(-ex + 0.05, RW.z0), toLot(-ex + 0.05, RW.z1), RW.y0, RW.y1, 2);
+      if (!CBZ.addBreakableGlass) wx(S, "glass", RW.z0, RW.z1, RW.y0, RW.y1, -ex + 0.05, -1);
+      pane(osolid(-ex, -ez, -hx, ez, -0.4, H + 0.3), -hx, RW.z0, -hx, RW.z1, RW.y0, RW.y1, toLot);
+      const courtWall = osolid(hx, -ez, ex, ez, -0.4, H + 0.3);
+      if (NW) pane(courtWall, hx, NW.z0, hx, NW.z1, NW.y0, NW.y1, toLot);
       // the back wall: a party wall with the manager's unit in the court, an outside wall in a row
       if (o.row) S.box("stucco", 2 * ex, H, T, 0, H / 2, -ez + T / 2);
       else S.box("plaster", 2 * hx, H, WT - 0.02, 0, H / 2, -hz - WT / 2);
@@ -2085,6 +2103,8 @@
     if (tired()) { yield; tired(true); }
     G.add(inside);
     M.inside = inside;
+    M.glass = [];
+    for (const spec of panes) M.glass.push(...CBZ.addBreakableGlass(G, spec));
     site.root.add(G);
     G.updateMatrixWorld(true);
     if (M._pendingDoors && M._pendingDoors.length && CBZ.cityUnitDoors && CBZ.cityUnitDoors.add) {
@@ -2191,6 +2211,7 @@
     const C = CBZ.colliders || [], P = CBZ.platforms || [];
     for (const c of M.cols) { const i = C.indexOf(c); if (i >= 0) C.splice(i, 1); }
     if (CBZ.losWallsDrop) CBZ.losWallsDrop(M);
+    if (CBZ.cityGlassRelease) CBZ.cityGlassRelease(M.glass);
     for (const p of M.plats) { const i = P.indexOf(p); if (i >= 0) P.splice(i, 1); }
     if (M.doors && CBZ.cityUnitDoors && CBZ.cityUnitDoors.remove) {
       for (const d of M.doors) CBZ.cityUnitDoors.remove(d);
@@ -2539,7 +2560,7 @@
   };
   function tend(M, slow) {
     const pl = CBZ.player, d = pl && pl.pos ? Math.hypot(pl.pos.x - M.x, pl.pos.z - M.z) : Infinity;
-    if (M.inside) M.inside.visible = d < 85 && (pl.pos.y || 0) < 30;
+    if (M.inside) M.inside.visible = d < 85 && Math.abs((pl.pos.y || 0) - M.gy) < 85;
     if (!slow) return;
     if (d <= 200) lodgers(M);
     // (the cars in the bays stood there from two hundred metres on: in open country, Frontier, from where the haze closes)

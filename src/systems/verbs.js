@@ -1868,7 +1868,8 @@
     S.result.ctx = ctx;
     S.tFree = true;
     endTargetHold(S);
-    const power = S.power;
+    // The grab pose is shared. At release, the thrower's strength sets launch speed.
+    const power = S.power * (S.A.isPlayer && S.verb === "throw" && CBZ.game.mode === "city" && CBZ.careerBuild ? CBZ.careerBuild.stats().strength : 1);
     const BIw = CBZ.bodyImpact;
     if (S.verb === "shove" && ctx.kind === "wall" && !grappleSteps(S.t) && BIw && BIw.intoWall &&
         BIw.intoWall(S.t, S.T.pos, S.dir.x, S.dir.z, 1.5 + 4 * power, power < 0.75 ? 0.8 : 0.7 + 0.9 * power, power >= 0.75)) {

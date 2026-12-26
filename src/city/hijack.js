@@ -33,13 +33,38 @@
     const A = CBZ.airline, P = CBZ.player; J = { L: L, rec: L.rec, t: 0, goal: null, police: false, cops: [], cars: [], esc: null, dead: 0, had: pilots(L.rec).length > 0, out: false };
     if (CBZ.airlineTicket && CBZ.airlineTicket.line === L) A.cancel();
     A.hold(L);
+    CBZ.airMarshalAlert?.(P.pos);
     if (CBZ.cityCrime) safe(function () { CBZ.cityCrime(120, { type: "aircraft-hijacking", x: P.pos.x, z: P.pos.z, instant: true }); }); if (CBZ.cityForceStars) safe(function () { CBZ.cityForceStars(4); });
     if (CBZ.news && CBZ.news.push) safe(function () { CBZ.news.push("Airliner hijacked", { kind: "breaking", rank: 2, cat: "CRIME", look: "police", key: "hijack:" + L.id, hold: 300, sub: flying(L) ? "It is in the air with its passengers" : "Passengers held at the gate" }); });
     const Q = people(L.rec), crew = seats(L.rec).find(function (s) { return s.pose === "stand" && s.occupant && !s.occupant.dead; }); if (crew) say(crew.occupant, "Please. Do as he says.", 3); else if (Q[0]) say(Q[0], "Oh my God.", 2.4);
     if (CBZ.airWantJet) CBZ.airWantJet();
   }
   // hands up while the weapon is out and he can see them; a head down, once it is put away
-  function hands() { const on = armed(), deck = J.at && J.at.deck; for (const p of people(J.rec)) if (p.char) p.char.handsUp = on && !deck && H(p.pos ? seats(J.rec).length : 1, (p.name || "").length * 3.7, 0xa1) < 0.8; const q = pilot(J.rec); if (q && q.char && flying(J.L)) q.char.handsUp = false; }
+  function hands() { const on = armed(), deck = J.at && J.at.deck; for (const p of people(J.rec)) if (p.char) p.char.handsUp = !p._airMarshal && on && !deck && H(p.pos ? seats(J.rec).length : 1, (p.name || "").length * 3.7, 0xa1) < 0.8; const q = pilot(J.rec); if (q && q.char && flying(J.L)) q.char.handsUp = false; }
+
+  function challenge(dt) {
+    if (!J.at || J.t < 0.45) return;
+    if (!J.guard) {
+      if ((J.search = (J.search || 0) - dt) > 0) return;
+      J.search = 0.5;
+      J.guard = seats(J.rec).find(s => s.occupant?._airMarshal)?.occupant;
+    }
+    const p = J.guard, target = CBZ.city.playerActor;
+    if (!p || !target?.pos || !p._npcAttached || p.group?.parent !== J.rec.group || p.dead || p.ko > 0 || p.restraint || p.hostage) return;
+    if (!J.warned) {
+      if (!CBZ.airMarshalRespond?.(p)) return;
+      J.warned = true;
+      say(p, "Hands up. Step away from the cockpit.", 2);
+      p.attackCD = 1.5;
+    }
+    p.attackCD = Math.max(0, (p.attackCD || 0) - dt);
+    // A seated officer cannot shoot through the flight deck bulkhead or
+    // pursue a passenger who has left this cabin. The normal attack checks
+    // the muzzle, line of sight and bystanders before firing.
+    if (J.at.deck || p.attackCD || !p.armed || p.ammo <= 0 || CBZ.cityHandsUp?.()) return;
+    if (!CBZ.clearLineOfFire?.(p.pos.x, p.pos.y + 1.2, p.pos.z, target.pos.x, target.pos.y + 1.4, target.pos.z)) return;
+    CBZ.cityNpcAttack?.(p, target, dt);
+  }
 
   /* ---- THE PILOT ---- */
   const fix = { x: 0, z: 0, p: null };
@@ -60,14 +85,42 @@
     else if (CBZ.citySpawnFlyableFromProp) c = safe(function () { return CBZ.citySpawnFlyableFromProp(rec); });
     if (!c) { note("The seat is not free.", 2); return; } rec.taken = true; if (CBZ.cityForceStars) safe(function () { CBZ.cityForceStars(5); }); end();
   }
+  function force(rec) {
+    const L = rec && rec._line;
+    if (!L || !L.on || L.rec !== rec || rec.taken || rec.destroyed || CBZ.player.dead) return false;
+    if (J) return J.rec === rec;
+    start(L);
+    return true;
+  }
+  function deck() {
+    if (CBZ.player._propSeat) return null;
+    const L = line();
+    if (!L || J && J.L !== L || L.pose.ph > CBZ.airline.PH.air) return null;
+    const rec = L.rec, c = rec.group.userData.cabin, at = CBZ.cityCabinPlace(rec);
+    return at && at.x >= c.walk.wall - 0.9 && Math.abs(at.z) < 1.15 ? rec : null;
+  }
   function wire() {
     const I = CBZ.interactions; if (wired || !I || !I.registerFixtures) return; wired = true; const V = CBZ.cityVerbWord, word = function (s) { return V && V.keep ? V.keep(s) : s; };
-    const can = function () { return J && armed(); };
-    I.registerFixtures({ id: "hijack_pilot", kind: "hijack_pilot", prio: 14, thumb: "armed", near: 4,
+    // After a search the player may have no weapon. Deliberately seize
+    // the cockpit, then give the pilot orders or take the controls.
+    const target = { x: 0, z: 0 };
+    I.registerFixtures({ id: "seize_cockpit", kind: "seize_cockpit", prio: 14, thumb: true, near: 4,
+      list() {
+        if (J) return null;
+        const rec = deck(), w = rec && CBZ.cityCabinFlightDeck(rec);
+        if (!w) return null;
+        target.x = w.x; target.z = w.z; target.rec = rec;
+        return [target];
+      },
+      reach: () => 5, dot: () => -1, name: () => "Cockpit",
+      verbs: [{ id: "cockpit-force", slot: "j", bad: true, thumb: true, label: () => word("Hijack"),
+        canShow: () => !J, onSelect: t => { if (deck() === t.rec) force(t.rec); } }] });
+    const can = function () { return J && deck() === J.rec; };
+    I.registerFixtures({ id: "hijack_pilot", kind: "hijack_pilot", prio: 14, thumb: true, near: 4,
       list: function () { if (!can() || !J.at || J.at.x < J.wall - 1.4 || J.L.pose.ph > CBZ.airline.PH.air) return null; const w = CBZ.cityCabinFlightDeck(J.rec); fix.p = pilot(J.rec); if (!fix.p && !w) return null; spot(); fix.to = fix.p ? goals() : []; return [fix]; },
       reach: function () { return 6; }, dot: function () { return -1; }, name: function (t) { return t.p ? "Pilot" : ""; },
-      verbs: [0, 1].map(function (i) { return { id: "hijack-to" + i, slot: ["e", "i"][i], prio: 5 - i, thumb: true, label: function (t) { return t.to[i] ? word("To " + town(t.to[i])) : ""; }, canShow: function (t) { return !!t.to[i]; }, onSelect: function (t) { told(t.to[i]); } }; })
-        .concat([{ id: "hijack-take", slot: "j", prio: 2, bad: true, thumb: true, label: function () { return word("Take over"); }, canShow: function () { return true; }, onSelect: take }]) });
+      verbs: [0, 1].map(function (i) { return { id: "hijack-to" + i, slot: ["e", "i"][i], prio: 5 - i, thumb: true, label: function (t) { return t.to[i] ? word("To " + town(t.to[i])) : ""; }, canShow: function (t) { return !!t.to[i]; }, onSelect: function (t) { if (can() && t.to[i]) told(t.to[i]); } }; })
+        .concat([{ id: "hijack-take", slot: "j", prio: 2, bad: true, thumb: true, label: function () { return word("Take over"); }, canShow: function () { return true; }, onSelect: () => { if (can()) take(); } }]) });
   }
 
   /* ---- THE FIGHTERS: two, from behind, and then beside the wing ---- */
@@ -103,7 +156,7 @@
     if (!J) { if (L && !P.dead && armed() && !P._propSeat) { if ((raise += dt) > 0.7) start(L); } else raise = 0; return; }
     J.t += dt; const rec = J.rec, L0 = J.L;
     if (L0.rec !== rec || rec.destroyed || rec.taken || P.dead) { end(); return; }
-    const c = rec.group.userData.cabin; J.wall = c && c.walk ? c.walk.wall : 0; J.at = L === L0 && CBZ.cityCabinPlace ? CBZ.cityCabinPlace(rec) : null; hands(); escort(dt); if (J.at) spot();
+    const c = rec.group.userData.cabin; J.wall = c && c.walk ? c.walk.wall : 0; J.at = L === L0 && CBZ.cityCabinPlace ? CBZ.cityCabinPlace(rec) : null; hands(); challenge(dt); escort(dt); if (J.at) spot();
     const PH = CBZ.airline.PH, p = L0.pose;
     // both of them dead or down, and it flies: a while on its own, then not
     if (J.had && p.ph === PH.air && !pilot(rec)) { J.dead += dt; if (J.dead > 1 && !J.warn) { J.warn = true; note("Nobody is flying.", 3); } if (J.dead > 16) { CBZ.airline.drop(L0); end(); return; } } else { J.dead = 0; J.warn = false; }
@@ -114,5 +167,5 @@
   });
   // the ground knows all the while where he is
   if (CBZ.cityWantedEyes) CBZ.cityWantedEyes(function () { return !!J; });
-  CBZ.hijack = { now: function () { return J ? { line: J.L.id, goal: J.goal ? J.goal.id : null, t: Math.round(J.t), phase: J.L.pose.ph, people: people(J.rec).length, pilots: pilots(J.rec).filter(function (p) { return !p.dead; }).length, escort: J.esc ? J.esc.length : 0, cops: J.cops.length } : null; }, end: end };
+  CBZ.hijack = { force, now: function () { return J ? { line: J.L.id, goal: J.goal ? J.goal.id : null, t: Math.round(J.t), phase: J.L.pose.ph, people: people(J.rec).length, pilots: pilots(J.rec).filter(function (p) { return !p.dead; }).length, escort: J.esc ? J.esc.length : 0, cops: J.cops.length } : null; }, end: end };
 })();

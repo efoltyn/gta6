@@ -229,7 +229,7 @@
   /* UP THERE NOBODY SHOUTS. A pilot was told to stop the car and get out, by a policeman (r45). In an aeroplane there is
      the radio: Fort Brandt says it once, the way it is said, and after that one hears them only when they let a missile go. */
   const RADIO = { told: false, fox: -99 };
-  function flying() { const P = CBZ.player, c = P && P._aircraft; return !!(c && !c.onGround && !c.destroyed); }
+  function flying() { const P = suspect?.actor || CBZ.player, c = P && P._aircraft; return !!(c && !c.onGround && !c.destroyed); }
   function radio(what) {
     const S = CBZ.speech; if (!S || !S.phone || !flying()) return;
     if (what === "fox") { if (CLOCK - RADIO.fox > 6) { RADIO.fox = CLOCK; safe(function () { return S.phone("Fox two.", { name: "Interceptor", secs: 1.6 }); }); } return; }
@@ -319,33 +319,124 @@
     if (list && list.length && !L.counted) { L.have = {}; list.forEach(function (q) { if (SEATS[q.id]) L.have[q.id] = (L.have[q.id] || 0) + 1; }); L.counted = true; }
     if (list && list.length && !L.drones) L.drones = { have: list.filter(function (q) { return q.id === "mq9_reaper"; }).length, lost: 0 };      // (city/armydrone.js; they stand in the hangar and drive nowhere)
     if (list && list.length && !L.helis) L.helis = { have: list.filter(function (q) { return q.id === "uh60_black_hawk"; }).length, lost: 0 };      // (city/armylift.js)
+    L.unavailable = {};
+    for (const r of F?.records?.() || []) {
+      const k = r.unitDef?.id || r.unitId;
+      if (SEATS[k] && !r._armyOut && unavailable(r)) L.unavailable[k] = (L.unavailable[k] || 0) + 1;
+    }
     L.out = {}; COLS.forEach(function (c) { if (c.base === b.id) for (const k in c.units) L.out[k] = (L.out[k] || 0) + c.units[k]; });
     // new ones arrive, slowly
     const d = day(); if (d - L.day >= RESUPPLY) { L.day = d; for (const k in L.lost) if (L.lost[k] > 0) { L.lost[k]--; break; } L.menLost = Math.max(0, L.menLost - 12); if (L.drones && L.drones.lost > 0) L.drones.lost--; if (L.helis && L.helis.lost > 0) L.helis.lost--; }
     return L;
   }
-  function free(L, k) { return (L.have[k] || 0) - (L.out[k] || 0) - (L.lost[k] || 0); }
-  // the stands show it: what is out, or gone, does not stand there
-  function stands() {
-    const b = bases()[0], F = CBZ.fortBrandtFleet, R = b && F && F.records ? safe(function () { return F.records(); }) : null; if (!R) return;
-    const L = ledger(b), gone = {};
-    for (const k in L.have) gone[k] = (L.out[k] || 0) + (L.lost[k] || 0);
-    for (let i = 0; i < R.length; i++) {
-      const r = R[i], k = r && ((r.unitDef && r.unitDef.id) || r.unitId || r.id); if (!r || !SEATS[k] || r.destroyed) continue;
-      if (r.taken && !r._armyOut) { continue; }               // (you took that one)
-      const away = gone[k] > 0; if (away) gone[k]--;
-      // nothing vanishes from its stand, or comes back to it, in front of your eyes
-      const at = r.pos || (r.group && r.group.position); if (away !== !!r._armyOut && at && !unseenAt(at, 30)) continue;
-      if (away && !r._armyOut) { r._armyOut = true; r.taken = true; if (r.group) r.group.visible = false; }
-      else if (!away && r._armyOut) { r._armyOut = false; r.taken = false; if (r.group) r.group.visible = true; }
+  function unavailable(r) {
+    return r.destroyed || r.taken || r._aiActive || r._heldBy || r.fuse > 0 ||
+      r._hatchOpen || r.group?.userData?.unitVeh?.dead;
+  }
+  function free(L, k) { return (L.have[k] || 0) - (L.unavailable[k] || 0) - (L.out[k] || 0) - (L.lost[k] || 0); }
+  // Near the fort, reserve actual parked hulls and give their drivers
+  // an approach to the near side. Outside streaming range the same muster
+  // and road times run against the fort's planned inventory.
+  function musterHull(r) {
+    const roster = CBZ.militaryPersonnel?.() || CBZ.cityMilitaryPersonnel || [];
+    let driver=null, best=Infinity;
+    for (const p of roster) {
+      if (!p?.pos || p.dead || p._milPilot || p._airPilot || p._npcAttached || p.inCar || p.ko>0) continue;
+      const d=hyp(p.pos.x,p.pos.z,r.pos.x,r.pos.z);
+      if(d<best){driver=p;best=d;}
     }
+    const watched=!unseenAt(r.pos,40);
+    if (!driver && watched) return false;
+    if (!CBZ.cityClaimMilitaryVehicle?.(r,driver||{offscreen:true},true)) return false;
+    r._armyOut=true;
+    if (driver) {
+      CBZ.baseDay?.release?.(driver);
+      driver._milPilot=r;
+      driver.rage=null;driver.targetActor=null;
+      if(watched||!unseenAt(driver.pos,35)){
+        const h=r.heading||0,dx=Math.cos(h),dz=-Math.sin(h);
+        const side=((driver.pos.x-r.pos.x)*dx+(driver.pos.z-r.pos.z)*dz)>=0?1:-1;
+        const gap=side*((r.colliderW||r.footW||2)*.5+.85);
+        r._armyDoor={x:r.pos.x+dx*gap,z:r.pos.z+dz*gap};
+        driver._milBoarding=driver._boardRun=true;
+        driver.state="walk";driver.pause=0;
+        driver.path=null;driver.finalGoal=null;
+        driver.target?.set(r._armyDoor.x,0,r._armyDoor.z);
+        return true;
+      }
+      driver.inCar=true;
+      driver.state="pilot";
+      if(driver.group)driver.group.visible=false;
+    }
+    conceal(r);
+    return true;
+  }
+  function conceal(r){
+    CBZ.cityDepartMilitaryVehicle?.(r);
+    r._armyHidden=true;
+    if (r.group) {
+      CBZ.parkPack?.wake?.(r.group);
+      r.group.visible=false;
+    }
+  }
+  function releaseHull(r){
+    const p=r._aiPilot;
+    if(p?._milPilot===r){
+      p._milPilot=null;p.inCar=false;p._milBoarding=p._boardRun=false;
+      if(!p.dead){p.state="idle";p.pause=.3;if(p.group)p.group.visible=true;}
+    }
+    r._armyDoor=null;r._armyOut=false;r._armyHidden=false;
+    CBZ.cityReleaseMilitaryVehicle?.(r,!!r.destroyed);
+    if(!r.destroyed&&r.group)r.group.visible=true;
+  }
+  function stands() {
+    const b=bases()[0], R=b&&CBZ.fortBrandtFleet?.records?.(); if(!R?.length)return;
+    const L=ledger(b),gone={};
+    for(const k in L.have)gone[k]=(L.out[k]||0)+(L.lost[k]||0);
+    // Keep the reserved stand stable if a later streaming slice inserts
+    // another model of the same type, or the player returns a stolen one.
+    for(const r of R){
+      if(!r?._armyOut)continue;
+      const k=r.unitId||r.unitDef?.id;
+      if(r.destroyed||r._aiPilot?.dead||!gone[k]){
+        if(r._armyHidden && !unseenAt(r.pos,35)&&!r.destroyed)continue;
+        releaseHull(r);continue;
+      }
+      gone[k]--;
+      const p=r._aiPilot,a=r._armyDoor;
+      if(a&&p?.pos){
+        if(hyp(a.x,a.z,p.pos.x,p.pos.z)>2.2){
+          p.target?.set(a.x,0,a.z);p.state="walk";p.pause=0;continue;
+        }
+        p._boardRun=p._milBoarding=false;p.inCar=true;p.state="pilot";r._armyDoor=null;
+        if(p.group)p.group.visible=false;
+      }
+      if(!r._armyHidden&&unseenAt(r.pos,30))conceal(r);
+    }
+    for(const r of R){
+      const k=r?.unitId||r?.unitDef?.id;
+      if(gone[k]>0&&!r._armyOut&&!unavailable(r)&&musterHull(r))gone[k]--;
+    }
+  }
+  // Never send a second copy while a visible crew is still crossing
+  // the apron. A crew unable to reach a vehicle stands down.
+  function readyToLeave(c) {
+    const R=CBZ.fortBrandtFleet?.records?.()||[];
+    if(!R.length)return true;
+    const L=ledger();
+    for(const k in c.units){
+      if(free(L,k)<0)return false;
+      const bays=R.filter(r=>r.unitId===k);
+      if(bays.length&&bays.filter(r=>r._armyOut&&r._armyHidden).length<c.units[k])return false;
+    }
+    return true;
   }
 
   // ================================================================
   //  THE COLUMNS
   // ================================================================
   const COLS = [];
-  const WAVES = [[["hmmwv", "jltv"], ["jltv", "hmmwv"], ["fmtv", "m35_truck"]], [["stryker_apc", "maxxpro_mrap"], ["hmmwv", "jltv", "maxxpro_mrap"]], [["m1_abrams", "bradley_ifv"], ["jltv", "maxxpro_mrap", "hmmwv"]], [["bradley_ifv", "stryker_apc"], ["fmtv", "m35_truck"]]];
+  const WAVES = [[["m1_abrams", "bradley_ifv", "hmmwv"], ["jltv", "hmmwv"], ["fmtv", "m35_truck"]], [["stryker_apc", "maxxpro_mrap"], ["hmmwv", "jltv", "maxxpro_mrap"]], [["m1_abrams", "bradley_ifv"], ["jltv", "maxxpro_mrap", "hmmwv"]], [["bradley_ifv", "stryker_apc"], ["fmtv", "m35_truck"]]];
   const WAVE_EVERY = 70, MUSTER = 14;      // s
   const CLOSE = 130, SHY_T = 9, STUCK_T = 7;      // m, s, s
   const V = 20;                            // m/s: 70 km/h, the column's own speed on the road
@@ -377,7 +468,8 @@
     let far = null, fd = -1; for (let i = 0; i < Y.length; i++) { const p = Y[i][0]; if (unseenAt(p)) return Y[i]; const d = dYou(p.x, p.z); if (d > fd) { fd = d; far = Y[i]; } }
     return c.t > MUSTER + 12 ? far : null;
   }
-  function goal() { const lk = g.cityLastKnown, P = CBZ.player; return lk && isFinite(lk.x) ? { x: lk.x, z: lk.z } : P && P.pos ? { x: P.pos.x, z: P.pos.z } : null; }
+  let suspect = null;
+  function goal() { if (suspect) return {x:suspect.x,z:suspect.z}; const lk = g.cityLastKnown, P = CBZ.player; return lk && isFinite(lk.x) ? { x: lk.x, z: lk.z } : P && P.pos ? { x: P.pos.x, z: P.pos.z } : null; }
   const JOB = ["hunt", "ring", "hold", "hunt"];
   // the crossings and bridges round a place: where a man on the run has to come by
   function crossings(c, near, far) {
@@ -411,7 +503,7 @@
     if (!c.post || hyp(c.post.x, c.post.z, to.x, to.z) > 360) c.post = post(c, to) || c.post;
     return c.post || to;
   }
-  function dYou(x, z) { const P = CBZ.player; return P && P.pos ? hyp(P.pos.x, P.pos.z, x, z) : 1e9; }
+  function dYou(x, z) { const P = suspect?.actor || CBZ.player; return P && P.pos ? hyp(P.pos.x, P.pos.z, x, z) : 1e9; }
   const HEAVY = { m1_abrams: 1, bradley_ifv: 1 };
   function sendQuarry(Q) {
     const b = bases()[0], L = b && ledger(b), q = goal(), units = {}; if (!L || !q || !Q.from) return false; let n = 0, men = 0;
@@ -423,7 +515,7 @@
   // its men and vehicles are files that come when somebody asks: with the order, not when it is there (they stood up before you, late)
   function fetch() { const A = CBZ.army; if (!A) return; if (A.load) safe(function () { const q = A.load(); if (q && q.catch) q.catch(function () {}); }); if (A.loadUnits) safe(function () { const q = A.loadUnits(Object.keys(SEATS).filter(function (k) { return COLS.some(function (c) { return c.units[k] > 0; }); })); if (q && q.catch) q.catch(function () {}); }); }
   function send() {
-    const Q = (g.wanted | 0) < 5 && quarry(); if (Q) return sendQuarry(Q);
+    const Q = !suspect && (g.wanted | 0) < 5 && quarry(); if (Q) return sendQuarry(Q);
     const b = bases()[0], L = b && ledger(b); if (!L || !L.counted) return false;
     // WHAT THE FORT HAS LEFT (city/basestores.js: somebody burnt its tanks, or emptied its bunkers): no fuel, no column;
     // half the fuel, half the hulls; and no armour goes out without a shell to fire
@@ -530,7 +622,7 @@
     // there for when you come by
     if (c.job !== "hunt" && dYou(c.x, c.z) > 95) { const p = goalOf(c) || to; c.line = null; tellReal(c, { type: "hold", at: p, face: to }); c.tellT = 3; return; }
     // (seen a moment ago counts: they form up first, and do not run at you out of the truck)
-    if (sees() || CLOCK - Math.max(SAW.ground, SAW.air) < 5 || (c.t < 7 && g.cityLastKnown && CBZ.now - (g.cityLastKnown.t || 0) < 12000)) {
+    if ((suspect ? groundSees(suspect.actor) : sees()) || CLOCK - Math.max(SAW.ground, SAW.air) < 5 || (c.t < 7 && g.cityLastKnown && CBZ.now - (g.cityLastKnown.t || 0) < 12000)) {
       if (c.line && hyp(c.line.x, c.line.z, to.x, to.z) < 70 && hyp(c.line.x, c.line.z, to.x, to.z) > 14) { tellReal(c, press(c, to)); return; }
       const dx = c.x - to.x, dz = c.z - to.z, d = Math.hypot(dx, dz), a = d > 8 ? Math.atan2(dx, dz) : c.path ? c.path.at(c.path.len - SHORT).h + Math.PI : 0;
       c.line = { x: to.x + Math.sin(a) * Math.min(Math.max(d, APART), 48), z: to.z + Math.cos(a) * Math.min(Math.max(d, APART), 48) };
@@ -591,7 +683,7 @@
     c.t += dt;
     if (c.F) readReal(c);
     if (c.state === "dead") { unreal(c); return false; }
-    if (c.state === "muster") { if (c.t < MUSTER) return true; const Y = formUp(c); if (!Y) return true; const to = goalOf(c) || c.goal; if (!setPath(c, to, Y)) return c.t < MUSTER + 60; c.x = Y[0].x; c.z = Y[0].z; c.state = "road"; c.t = 0; return true; }
+    if (c.state === "muster") { if (c.t < MUSTER) return true; if(!c.q&&!readyToLeave(c))return c.t<MUSTER+60; const Y = formUp(c); if (!Y) return true; const to = goalOf(c) || c.goal; if (!setPath(c, to, Y)) return c.t < MUSTER + 60; c.x = Y[0].x; c.z = Y[0].z; c.state = "road"; c.t = 0; return true; }
     const d = dYou(c.x, c.z);
     if (c.state === "home") {
       if (c.F && d > NEAR() + 60 && (d > NEAR() + 220 || unseenAt(c))) { unreal(c); if (!setPath(c, c.home)) return false; }
@@ -670,15 +762,19 @@
   }
   function hush() { for (let i = 0; i < COLS.length; i++) if (COLS[i].F && COLS[i].state !== "home") return true; return false; }
   if (CBZ.onUpdate) CBZ.onUpdate(38.74, function (dt) {
-    dt = dt || 0; if ((g.wanted | 0) > warmed && g.mode === "city") warm(g.wanted | 0); const Q = quarry(), five = g.mode === "city" && g.state === "playing" && ((g.wanted | 0) >= 5 || !!Q);
-    if (!five && !COLS.length) { waveT = 0; wave = 0; quietT = 0; return; }
+    if (CBZ.net?.noSim?.()) return;
+    const domestic = CBZ.jurisdiction?.canDeploy() !== false;
+    suspect = domestic && (g.wanted|0) >= 5 ? null : CBZ.netFugitives?.().find(q =>
+      q.wanted >= 5 && q.actor?.pos && !q.actor.dead && (CBZ.landAt?.(q.x,q.z) || "republic") === "republic") || null;
+    dt = dt || 0; if (domestic && (g.wanted | 0) > warmed && g.mode === "city") warm(g.wanted | 0); const Q = !suspect && quarry(), five = g.mode === "city" && g.state === "playing" && (!!suspect || (domestic && (g.wanted | 0) >= 5) || !!Q);
+    if (!five && !COLS.length) { if (wave) stands(); waveT = 0; wave = 0; quietT = 0; return; }
     hook(); ahead();
     if (five) {
       quietT = 0; waveT -= dt;
       const most = (phone() ? 2 : 3) - (Q && (g.wanted | 0) < 5 ? 1 : 0);
       // (no truck is sent after an aeroplane: they come where he comes down)
       if (waveT <= 0 && bases().length && !flying()) { if (COLS.filter(function (c) { return c.state !== "home" && !c.lift; }).length < most) { waveT = send() ? WAVE_EVERY : 12; fetch(); } else waveT = 6; }
-    } else if ((quietT += dt) > 6) for (let i = COLS.length - 1; i >= 0; i--) if (!goHome(COLS[i])) { unreal(COLS[i]); COLS.splice(i, 1); }
+    } else if (!domestic || (quietT += dt) > 6) for (let i = COLS.length - 1; i >= 0; i--) if (!goHome(COLS[i])) { unreal(COLS[i]); COLS.splice(i, 1); }
     for (let i = COLS.length - 1; i >= 0; i--) {
       const c = COLS[i]; c.acc = (c.acc || 0) + dt; if (c.acc < 0.25) continue; const d = c.acc; c.acc = 0;
       if (!stepCol(c, d)) { unreal(c); COLS.splice(i, 1); stands(); continue; }
@@ -689,6 +785,7 @@
   });
   CBZ.armyHunt = {
     quarry: quarry,
+    fugitive: () => suspect,
     columns: function () { return COLS.map(function (c) { return { id: c.id, state: c.state, x: c.x, z: c.z, men: c.men, units: Object.assign({}, c.units), real: !!c.F, job: c.job, post: c.post, spot: c.spots ? c.spots.L[c.spots.i % c.spots.L.length] : null, toGo: c.path ? Math.round(c.path.len - c.s) : null, seen: CLOCK - c.seenAt < 20, wave: c.wave }; }); },
     drop: drop, eta: eta, landing: landing, room: room, goal: goal, bases: bases, unseenAt: unseenAt,
     // for the map: only what somebody has seen

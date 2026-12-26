@@ -669,10 +669,19 @@
     // THE PLAYER WALKS THROUGH what anybody may open (a room of state, an
     // office) or a door already forced; a locked flat and the Situation
     // Room's secured door still want his [E] (a key, a clearance)
-    playerMay: function (d) { return d.free === true || !!d.forced; },
+    playerMay: function (d) {
+      if (!unitMayOpen(d)) return false;
+      if (!d.free && !d.forced && !d.playerTenant && !CBZ.cityKeys?.has?.(d.id) && unitKeyed(d))
+        CBZ.cityKeys?.grant?.(d.id,"Key to " + d.label);
+      return true;
+    },
     // locked: the hand on the knob, and the leaf knocks in its frame (systems/bodydoors.js)
     rattle: function (d, who) {
       if (d.open || !CBZ.bodyDoors || !CBZ.bodyDoors.rattle || (who === CBZ.player && unitMayOpen(d))) return;
+      if (who === CBZ.player && CBZ.doorDenied) {
+        if(CBZ.doorDenied(d,d.x,d.z)) prepareShake(d);
+        return;
+      }
       CBZ.bodyDoors.rattle(d, who, function () {
         const pv = d.kit || d.leaf ? swingPivot(d) : null; if (!pv) return null;
         dress(d, true); if (d.dressed && DRESSED.indexOf(d) < 0) DRESSED.push(d); if (SWINGING.indexOf(d) < 0) SWINGING.push(d); return leafOf(pv);
@@ -1282,6 +1291,13 @@
   }
   /* A BOOT TO IT (systems/bodydoors.js kick): who kicks, whether this one breaks it, what happens at the blow.
      It opens at the blow, not when the button is pressed. */
+  function prepareShake(d) {
+    if (!d.kit && !d.leaf) return;
+    if (d.pivot && SWINGING.includes(d)) return;
+    swingPivot(d);dress(d,true);
+    if (d.dressed && !DRESSED.includes(d)) DRESSED.push(d);
+    if (!SWINGING.includes(d)) SWINGING.push(d);
+  }
   function unitKick(d, who, gives, then) {
     const BD = CBZ.bodyDoors; if (!d || d.open || isDoorHostDown(d)) return false;
     const pv = swingPivot(d), done = function () { if (gives) { d.forced = true; unitSetOpen(d, true, "kick", who); d._who = null; d.tv = 8; } if (then) then(!!gives); };
@@ -1422,8 +1438,8 @@
   }
   function unitMayOpen(d) {
     if (!d) return false;
-    if (d.free) return typeof d.free === "function" ? !!d.free(d) : true;   // a room of state: nobody needs a key
     if (d.forced) return true;                    // a kicked-in door shuts but no longer locks
+    if (d.free) return typeof d.free === "function" ? !!d.free(d) : true;   // a room of state: nobody needs a key
     return unitKeyed(d);
   }
   // the player has a RIGHT to this door (owns it, rents it, holds its key):
@@ -1514,7 +1530,7 @@
   CBZ.cityUnitDoors = {
     all: function () { return UNIT_DOORS.slice(); },
     at: unitDoorAt,
-    mayOpen: unitMayOpen,
+    mayOpen: unitMayOpen, shake: prepareShake,
     keyed: unitKeyed,
     setOpen: unitSetOpen,
     on: function (b, floorY, tol) { return CBZ.cityUnitDoorsOn(b, floorY, tol); },
@@ -1610,35 +1626,6 @@
       id: "zone-unit-door", kind: "unitdoor", prio: 8, driving: false, faceWins: true, thumb: "armed",
       find: function (px, pz, ctx) { return unitDoorAt(px, pz, 1.9, ctx && ctx.pos ? ctx.pos.y : null); },
       options: [{
-        id: "unit-door-use", slot: "e",
-        // a door you cannot open offers no verb here: the force row below is
-        // the way through, and "Locked" is a state, not a button
-        // an open door of state offers Close only to someone standing in its
-        // doorway, so walking past an open door never puts a verb on E
-        canShow: function (d, ctx) {
-          if (!d) return false;
-          if (d.open && d.free) {
-            const P = ctx && ctx.pos ? ctx.pos : (CBZ.player && CBZ.player.pos);
-            return !!P && Math.hypot(P.x - d.x, P.z - d.z) < 1.3;
-          }
-          return d.open || unitMayOpen(d);
-        },
-        label: function (d) { return d.open ? "Close" : (d.free || (CBZ.cityMotelCaller && CBZ.cityMotelCaller.at(d)) ? "Open" : "Unlock"); },
-        onSelect: function (d) {
-          const note = (CBZ.city && CBZ.city.note) ? CBZ.city.note : function () {};
-          if (d.free) { if (d.open || unitMayOpen(d)) unitSetOpen(d, !d.open); return; }
-          if (d.open) { unitSetOpen(d, false); note("Closed " + d.label + ".", 1.6); return; }
-          if (!unitMayOpen(d)) { note("Locked. " + d.label + ".", 2.0); return; }
-          // YOU OWN IT → you get the key, once, as a real item in the bag.
-          // Ownership already opened the door; the key is so the player can SEE
-          // that this address is theirs without standing in front of it.
-          if (CBZ.cityKeys && CBZ.cityKeys.grant && !CBZ.cityKeys.has(d.id))
-            { try { CBZ.cityKeys.grant(d.id, "Key to " + d.label); } catch (e) {} }
-          unitSetOpen(d, true);
-          note("Unlocked " + d.label + ".", 1.8);
-        },
-      }, {
-        // a better lock for your own flat (city/homedoor.js)
         id: "unit-door-fit", slot: "j",
         canShow: function (d) { return !!(CBZ.cityHomeDoor && CBZ.cityHomeDoor.offer(d)); },
         label: function (d) { return "Fit the " + CBZ.cityHomeDoor.offer(d).toLowerCase(); },
@@ -1672,12 +1659,12 @@
         // takes a few goes and the whole corridor hears every one. A forced
         // door stays forced (it shuts, it no longer locks).
         id: "unit-door-force", slot: "i",
-        canShow: function (d) { return !!d && !d.open && !d.noForce && !unitMayOpen(d); },
+        canShow: function (d) { return !!d && !d.open && !d.noForce && !unitMayOpen(d) && (CBZ.cityEcon?.count?.("Crowbar") || CBZ.cityEcon?.count?.("Lockpick") && !(d.unlocked && chained(d))); },
         label: function (d) {
           const E = CBZ.cityEcon;
           if (E && E.count && E.count("Lockpick") > 0 && !(d.unlocked && chained(d))) return "Pick";
           if (E && E.count && E.count("Crowbar") > 0) return "Pry open";
-          return "Kick in";
+          return "";
         },
         onSelect: function (d) {
           const note = (CBZ.city && CBZ.city.note) ? CBZ.city.note : function () {};
@@ -1701,17 +1688,12 @@
             note("The frame splinters. " + d.label + " is open.", 2.0);
             return;
           }
-          d.kicks = (d.kicks | 0) + 1;
-          d._loudT = (CBZ.now || 0) / 1000;           // whoever is home heard that
-          // (a hollow door gives at once; a chain and a bolt are twice the work, or once the lock is picked only the chain)
-          if (d.kicks < (d.thin ? 1 : chained(d) ? (d.unlocked ? 2 : 6) : 3)) { const n = d.kicks; unitKick(d, CBZ.player, false, function () { loud(n === 1 ? 30 : 45, 0.9); }); return; }
-          unitKick(d, CBZ.player, true, function () { loud(70, 1.2); });
         },
       }],
     });
     I.describe("unitdoor", function (d) {
       if (d.free && !d.lodger) return { label: "", note: "" };
-      if (d.lodger) return { label: d.label.replace(/^r/, "R"), note: d.open || unitMayOpen(d) ? "" : "Bolted" };       // (a guest room of an inn, city/fitout_house.js)
+      if (d.lodger) return { label: d.label.replace(/^r/, "R"), note: "" };       // (a guest room of an inn, city/fitout_house.js)
       if (isOwnedHomeDoor(d)) {
         const lot = unitLot(d);
         const hName = lot && lot.building && lot.building.home && lot.building.home.name;
@@ -1721,7 +1703,7 @@
           note: d.open ? "Open" : (CBZ.cityHomeDoor && CBZ.cityHomeDoor.word(d)) || "Your apartment",
         };
       }
-      return { label: d.label, note: d.open ? "Open" : (unitMayOpen(d) ? "Your key fits" : "Locked. Neighbor's apartment.") };
+      return { label: d.label, note: "" };
     });
     doorVerbWired = true;
     return true;

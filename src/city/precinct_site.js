@@ -80,5 +80,6 @@
       CBZ.colliders.push({ minX: Y.minX - 0.1, maxX: Y.minX + 0.1, minZ: Y.minZ, maxZ: Y.maxZ - 8, y0: 0, y1: H });
       CBZ.colliders.push({ minX: Y.maxX - 0.1, maxX: Y.maxX + 0.1, minZ: Y.minZ, maxZ: Y.maxZ - 8, y0: 0, y1: H });
     }
+    CBZ.jailBuildDesk?.(city,S);
   }, 44);
 })();

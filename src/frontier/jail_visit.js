@@ -18,54 +18,108 @@
   const F=C&&C.frontier;if(!F)return;
   const g=C.game,H=()=>C.jailHost,PORTS=[-50,0,50],FACE=135,ROOM={x:76,z:112.4},GLASS={x:76,z:108.2},DOOR=[60,113,102,127],OPEN_S=180;
   const J=()=>(F.prisons||[]).find(q=>q.A===(C.city&&C.city.arena)),CU=()=>C.custody,first=r=>String(r.name||"").split(" ")[0],$=n=>"$"+Math.round(n).toLocaleString("en-US");
-  F.jailHeld=()=>{const L=CU()&&CU().held?CU().held():[];return L.filter(r=>r.agency!=="gang"&&r.name&&r.gender!=="f")                       /* (a men's prison) */;};
-  const bail=r=>2500*(1+(r.charges||[]).length)+(r.status==="convicted"?7500:0);
+  F.jailHeld=()=>{const L=CU()&&CU().held?CU().held():[];return L.filter(r=>r.agency!=="gang"&&r.name&&(r.status==="held"||r.status==="convicted"));};
   const freed=[];                                                      // paid for, and not yet out of the door
   let men=[],who=null;                                                 // { n, r } the held in the yard; the one behind the glass
 
+  // The prison scene survives mode changes. Remove only the visitors'
+  // custody actors so a later admission cannot duplicate a previous group.
+  function clearHeld(){
+    for(const {n,r} of men){
+      if(n.dead&&(r.status==="held"||r.status==="convicted"))r.status="died";
+      if(n.pfFriend)C.prisonCrew?.dismiss?.(n);
+      const i=C.npcs.indexOf(n);if(i>=0)C.npcs.splice(i,1);
+      n.group.parent?.remove(n.group);C.faceForget?.(n.char);C.wristwatch?.forget?.(n.char);
+    }
+    men=[];who=null;
+  }
+  C.onUpdate(40.61,()=>{if(men.length&&g.mode!=="escape")clearHeld();});
+
   // ---- the jail is up: they are in it (jail.js calls this when he is in)
   F.jailFill=o=>{
-    men=[];who=null;if(!C.spawnJailNpc)return;const L=F.jailHeld(),pick=o&&o.who;if(pick)L.sort((a,b)=>(b.id===pick)-(a.id===pick));
+    clearHeld();if(!C.spawnJailNpc)return;const L=F.jailHeld(),pick=o&&o.who;
+    const priority=pick||C.jailVisits?.selected?.();
+    if(priority)L.sort((a,b)=>(b.id===priority)-(a.id===priority));
     L.slice(0,6).forEach((r,i)=>{
-      const seat=pick===r.id,at=seat?[GLASS.x,GLASS.z]:[-14+i*5,34+(i%2)*4],look=C.heritageRoll?C.heritageRoll():{};let n=null;
+      const seat=pick===r.id,at=seat?[GLASS.x,GLASS.z]:[-14+i*5,34+(i%2)*4],saved=CU().personOptions(r,true);
+      const look={...saved.savedFace,skin:saved.skin,build:saved.gender==="f"?"f":"m",torso:0xe8701d,arms:0xe8701d,legs:0xe8701d,shoes:0x242424};
+      let n=null;
       try{n=C.spawnJailNpc({pos:at,region:seat?[at[0]-.3,at[0]+.3,at[1]-.2,at[1]+.2]:[-24,24,2,46],role:"inmate",speed:1.8,forceNeutral:true,skin:look,data:{name:r.name}});}catch(e){console.error("[jail] held",e);}
-      if(!n)return;n._held=r.id;if(seat){n.pause=1e9;n.group.rotation.y=0;who={n,r,said:false};}men.push({n,r});
+      if(!n)return;n._held=r.id;n._sid=r.sid;n.gender=r.gender;if(seat){r.visits=(r.visits|0)+1;n.pause=1e9;n.group.rotation.y=0;who={n,r,said:false};}men.push({n,r});
     });
     if(C.prisonOutfitSyncNow)C.prisonOutfitSyncNow();
   };
   // he is out: whoever of them (or of his own men in there) stood by him is out as well
-  F.jailWith=()=>{const p=C.player.pos,L=C.prisonCrew?C.prisonCrew.withYou(16):[];return L.map(n=>({name:n.data&&n.data.name||"",held:n._held||null,dx:n.group.position.x-p.x,dz:n.group.position.z-p.z}));};
+  F.jailWith=()=>{const p=C.player.pos,L=C.prisonCrew?C.prisonCrew.withYou(16):[];return L.filter(n=>!n.dead).map(n=>({name:n.data&&n.data.name||"",held:n._held||null,dx:n.group.position.x-p.x,dz:n.group.position.z-p.z}));};
   F.jailOut=L=>{
     const p=C.player.pos;for(const m of L||[]){
-      if(m.held&&CU())try{CU().release(m.held,{how:"escaped",body:false});}catch(e){}
-      const b=C.cityPostNpc&&C.cityPostNpc(p.x+Math.max(-4,Math.min(4,m.dx||1.5)),p.z+Math.max(-1,Math.min(5,m.dz)),{job:"laborer",archetype:"laborer",outfit:"inmate",src:"jail:out"});
-      if(!b)continue;if(m.name){b.name=m.name;b.nameKnown=true;}b.npcWanted=2;if(C.cityErrand&&C.cityErrand.free)C.cityErrand.free(b);b.state="flee";if(C.citySay)try{C.citySay(b,"I owe you one.",null,{secs:2.6,force:true});}catch(e){}
+      const r=m.held&&CU()?.get(m.held);
+      if(m.held&&(!r||!(r.status==="held"||r.status==="convicted")))continue;
+      const opts=r?CU().personOptions(r,true):{job:"laborer",archetype:"laborer",name:m.name,outfit:"inmate",allowVisibleSpawn:true};
+      opts.src="jail:out";
+      const b=C.cityPostNpc&&C.cityPostNpc(p.x+Math.max(-4,Math.min(4,m.dx||1.5)),p.z+Math.max(-1,Math.min(5,m.dz)),opts);
+      if(!b)continue;
+      if(r){CU().release(r.id,{how:"escaped",body:false});CU().identify(b,r);r.body=true;b.job=r.job||"civilian";}
+      else if(m.name){b.name=m.name;b.nameKnown=true;}
+      b.npcWanted=2;if(C.cityErrand&&C.cityErrand.free)C.cityErrand.free(b);b.state="flee";if(C.citySay)try{C.citySay(b,"I owe you one.",null,{secs:2.6,force:true});}catch(e){}
     }
   };
-  C.prisonHeldFollow=a=>{if(!a||!a._held||!C.prisonCrew)return false;const ok=C.prisonCrew.enlist(a);if(C.prisonSay)C.prisonSay(a,ok?"Right behind you.":"You got enough people.",{force:true,secs:2});return ok;};
-  C.prisonHeldFree=a=>!!(a&&a._held&&C.prisonCrew&&!C.prisonCrew.has(a)&&!(who&&who.n===a));
+  C.prisonHeldFollow=a=>{if(!C.prisonHeldFree(a))return false;const ok=C.prisonCrew.enlist(a);if(C.prisonSay)C.prisonSay(a,ok?"Right behind you.":"You got enough people.",{force:true,secs:2});return ok;};
+  C.prisonHeldFree=a=>!!(a?._held&&!a.dead&&H()?.on&&H().as!=="visitor"&&C.prisonCrew&&!C.prisonCrew.has(a)&&!(who&&who.n===a)&&a.group.position.distanceTo(C.player.pos)<4);
 
   // ---- the visiting room
-  C.jailVisitBail=()=>{if(!who)return false;const c=bail(who.r);if((g.cash||0)<c)return false;g.cash-=c;try{CU().release(who.r.id,{how:"bail",body:false});}catch(e){}freed.push({r:who.r,t:0});if(C.prisonSay)C.prisonSay(who.n,"I won't forget it.",{force:true,secs:2.6});who.paid=true;who.r=null;if(C.cityHudDirty)C.cityHudDirty();return true;};
+  const visitable=()=>{
+    const h=H(),p=C.player?.pos;
+    return !!(h?.on&&h.as==="visitor"&&!h.busy()&&p&&inRoom(p)&&who?.r&&!who.paid&&!who.n.dead&&Math.abs(p.x-GLASS.x)<2&&p.z<113.4);
+  };
+  function pay(pardon){
+    if(!visitable())return false;
+    const r=who.r;
+    if(!C.jailVisits?.free(r,pardon))return false;
+    freed.push({r,t:0});
+    C.prisonSay?.(who.n,pardon?"Tell the officer to open up.":"I won't forget it.",{force:true,secs:2.6});
+    who.paid=true;who.r=null;return true;
+  }
+  C.jailVisitBail=()=>pay(false);
+  C.jailVisitPardon=()=>pay(true);
+  C.jailVisitTalk=()=>{
+    if(!visitable())return false;
+    C.prisonSay?.(who.n,C.jailVisits.quote(who.r),{force:true,secs:4});return true;
+  };
   C.jailVisitLeave=()=>{if(!H().on||H().as!=="visitor")return false;return H().home();};
   const inRoom=p=>p.x>DOOR[0]&&p.x<DOOR[1]&&p.z>DOOR[2]&&p.z<DOOR[3]&&p.y<2;
   F.jailPass=()=>!!(H().on&&H().as==="visitor"&&inRoom(C.player.pos));
+  const glassPoint={x:GLASS.x,y:1.15,z:110.6};
   C.onUpdate(40.62,()=>{
-    const h=H();if(!h||!h.on||h.as!=="visitor"||h.busy()||!C.prisonPrompt||g.state!=="playing")return;const p=C.player.pos;if(!inRoom(p))return;
-    if(who&&!who.paid&&Math.abs(p.x-GLASS.x)<2&&p.z<113.4){
-      if(!who.said){who.said=true;if(C.prisonSay)C.prisonSay(who.n,"Get me out of here.",{force:true,secs:3});}
-      const c=bail(who.r);if((g.cash||0)>=c){C.prisonPrompt("jail-bail","@jailVisitBail","Pay bail "+$(c),{at:{x:GLASS.x,y:1.15,z:110.6},key:"e",bind:true,d2:.5,noReach:true});return;}
+    const h=H();if(!h?.on||h.as!=="visitor"||h.busy()||!C.prisonPrompt||g.state!=="playing")return;
+    const p=C.player.pos;if(!inRoom(p))return;
+    if(visitable()){
+      if(!who.said){who.said=true;C.jailVisitTalk();}
+      const c=C.jailVisits.cost(who.r),pres=C.presidency?.seat?.()?.kind==="country";
+      const offer=(id,act,label,row,key)=>C.prisonPrompt(id,act,label,{group:"visit",row,at:glassPoint,key,bind:true,d2:.5,noReach:true});
+      offer("jail-talk","@jailVisitTalk","Talk to "+first(who.r),0,"e");
+      if(pres)offer("jail-pardon","@jailVisitPardon","Pardon",1,"f");
+      else if((g.cash||0)>=c)offer("jail-bail","@jailVisitBail","Pay bail "+$(c),1,"f");
+      offer("jail-end","@jailVisitLeave","End visit",2,"q");
+      return;
     }
-    if(p.x<67&&Math.abs(p.z-115)<4)C.prisonPrompt("jail-home","@jailVisitLeave","Leave",{at:{x:62.4,y:1.3,z:115},key:"e",bind:true,d2:1,noReach:true});
+    if(who?.paid||p.x<67&&Math.abs(p.z-115)<4)C.prisonPrompt("jail-home","@jailVisitLeave","Leave",{at:{x:p.x,y:1.3,z:p.z-.5},key:"e",bind:true,d2:1,noReach:true});
   });
-
   // ---- before the port, in the country
   const officer=()=>{const q=J(),p=q&&q.guards[3]&&q.guards[3].ped;return p&&!p.dead&&!(p.ko>0)&&p.pos?p:null;},uniform=()=>g.cityOutfitId==="corrections"&&!!C.cityDisguise&&!!(C.cityDisguise()||{}).trusted;
   const go=o=>{if(!H()||!H().takes()||H().busy())return false;C.blackCut("",()=>H().enter(o),700);return true;};
   const calm=()=>(g.wanted|0)<1&&H()&&H().takes()&&!C.player.driving;
-  const visit=i=>({id:"jail-visit"+i,slot:["e","q","r"][i],prio:14-i,label:()=>{const r=F.jailHeld()[i];return r?"Visit "+first(r):"";},canShow:()=>calm()&&!uniform()&&!!F.jailHeld()[i],onSelect:()=>{const r=F.jailHeld()[i];if(r)go({as:"visitor",at:ROOM,who:r.id});}});
-  const WORDS={id:"jaildoor",kind:"jaildoor",prio:13,list:(c,x,z)=>{const p=officer();return p&&Math.hypot(p.pos.x-x,p.pos.z-z)<4.6?[{ped:p,x:p.pos.x,y:1.2,z:p.pos.z}]:null;},reach:()=>5,dot:()=>-.3,name:()=>"",
-    verbs:[visit(0),visit(1),visit(2),{id:"jail-in",slot:"e",prio:15,label:()=>"Go in",canShow:()=>calm()&&uniform(),onSelect:()=>go({as:"guard",at:{x:0,z:118}})}]};
+  const checkIn={id:"jail-visit",slot:"e",prio:14,label:"Check in",canShow:()=>calm()&&!uniform()&&!!F.jailHeld().length,
+    next:()=>C.jailVisits.choices(r=>{
+      if(!calm()||!C.jailVisits.access(r).ok||!F.jailHeld().includes(r))return;
+      const guard=officer();
+      if(!guard||Math.hypot(guard.pos.x-C.player.pos.x,guard.pos.z-C.player.pos.z)>5)return;
+      C.interactions.then(guard,[{id:"visit-confirm",label:"Store weapons and enter",fn:()=>{
+        if(calm()&&C.jailVisits.access(r).ok&&F.jailHeld().includes(r))go({as:"visitor",at:ROOM,who:r.id});
+      }},{id:"visit-cancel",label:"Cancel",fn(){}}],{name:r.name,armed:true});
+    })};
+  const WORDS={id:"jaildoor",kind:"jaildoor",prio:13,list:(c,x,z)=>{const p=officer();return p&&Math.hypot(p.pos.x-x,p.pos.z-z)<4.6?[{ped:p,x:p.pos.x,y:1.2,z:p.pos.z}]:null;},reach:()=>5,dot:()=>-.3,name:()=>"Visitor entrance",
+    verbs:[checkIn,{id:"jail-in",slot:"e",prio:15,label:()=>"Go in",canShow:()=>calm()&&uniform(),onSelect:()=>go({as:"guard",at:{x:0,z:118}})}]};
   /* ---- THE MIDDLE DOOR AND WHO GOES THROUGH IT. A walk is { b, way, end }: points he goes to one after the other on the
      city's own mover, the first or the last of them behind the leaf. It opens while somebody is about to pass. */
   const E=()=>C.cityErrand,W=[],BACK=150,SHIFT=h=>h>=7&&h<19?1:0,door={k:0,want:0};let shift=null,none=0,dead=0,astray=0;
@@ -104,8 +158,8 @@
   }
   // the man one has paid for: a little after one stands outside oneself
   function outs(q,t){
-    for(let i=freed.length-1;i>=0;i--){const f=freed[i],P=C.player.pos;if(Math.hypot(P.x-q.x,P.z-q.z)>400){freed.splice(i,1);continue;}if((f.t+=t)<4||W.length)continue;const r=f.r,L=r.look||{},o={job:r.job||"civilian",archetype:"resident",src:"custody:release"};if(L.outfit!=null)o.outfit=L.outfit;if(L.skin!=null)o.skin=L.skin;
-      const b=come(q,o,[at(q,-3,14),at(q,-9,30)],m=>{m._occupySrc=null;E().free(m);});if(!b)continue;freed.splice(i,1);b.name=r.name;b.nameKnown=true;b._sid=r.sid;r.body=true;return;}
+    for(let i=freed.length-1;i>=0;i--){const f=freed[i],P=C.player.pos;if(Math.hypot(P.x-q.x,P.z-q.z)>400){freed.splice(i,1);continue;}if((f.t+=t)<4||W.length)continue;const r=f.r,o=CU().personOptions(r,false);
+      const b=come(q,o,[at(q,-3,14),at(q,-9,30)],m=>{m._occupySrc=null;E().free(m);});if(!b)continue;freed.splice(i,1);CU().identify(b,r);r.body=true;return;}
   }
   C.onUpdate(41.95,dt=>{
     if(g.mode!=="city"||door.k===door.want||open.has(0)&&!door.k)return;const q=J();if(!q)return;const was=door.k;door.k=door.want?Math.min(1,was+dt*1.6):Math.max(0,was-dt*1.3);
@@ -114,7 +168,7 @@
   // a charge on an outer door: it stands open for three minutes, and one walks in
   const open=new Map();let wired=false,hook=false,acc=0;
   function blast(){
-    if(hook||typeof C.cityExplosion!=="function")return;hook=true;const was=C.cityExplosion,now=function(x,z,o){const r=was.apply(this,arguments);try{const q=J();if(q&&g.mode==="city"&&!((o&&o.y||0)>4))for(const X of PORTS)if(Math.hypot(x-q.o.x-X,z-q.o.z-FACE)<Math.min(6,(o&&o.radius||6)*.7)){open.set(X,OPEN_S);F.portDoor(q,PORTS.indexOf(X),true);if(o&&o.byPlayer&&C.cityCrime)C.cityCrime(700,{x,z,type:"bombing",instant:true});if(C.cityAlarm)C.cityAlarm(x,z,120,1);}}catch(e){console.error("[jail door]",e);}return r;};Object.assign(now,was);C.cityExplosion=now;
+    if(hook||typeof C.cityExplosion!=="function")return;hook=true;const was=C.cityExplosion,now=function(x,z,o){const r=was.apply(this,arguments);try{const q=J();if(q&&g.mode==="city"&&!o?.noDamage&&!o?.airburst&&!((o&&o.y||0)>4))for(const X of PORTS)if(Math.hypot(x-q.o.x-X,z-q.o.z-FACE)<Math.min(6,(o&&o.radius||6)*.7)){open.set(X,OPEN_S);F.portDoor(q,PORTS.indexOf(X),true);if(o&&o.byPlayer&&C.cityCrime)C.cityCrime(700,{x,z,type:"bombing",instant:true});if(C.cityAlarm)C.cityAlarm(x,z,120,1);}}catch(e){console.error("[jail door]",e);}return r;};Object.assign(now,was);C.cityExplosion=now;
   }
   C.onUpdate(41.94,dt=>{
     if(g.mode!=="city"||(acc+=dt)<.2)return;const t=acc;acc=0;const q=J(),P=C.player;if(!q||!P||!P.pos)return;blast();

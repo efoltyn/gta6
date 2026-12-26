@@ -286,9 +286,55 @@
   /* ==============================================================
      THE GUARDS (city/citystaff.js posts: there when one is near)
      ============================================================== */
+  // The airport and base posts use ordinary clothes and a concealed pistol.
+  // Their real assignment stays available to the simulation, off the badge.
+  function plain(p) {
+    p._airMarshal = true;
+    p.job = "US air marshal";
+    p.armed = false;
+    CBZ.citySetCover?.(p, { role: "Traveller", org: "agency", seeTier: 9 });
+    CBZ.syncActorWeapon?.(p);
+    return p;
+  }
+  function respond(p) {
+    if (!p || p.dead || p.ko > 0 || p.restraint || p.hostage) return false;
+    if (!p.armed) {
+      p.staffPost = null; p._keepFree = true;
+      p.weapon = "Pistol"; p.armed = true; p.ammo = 15;
+      CBZ.syncActorWeapon?.(p);
+    }
+    p.rage = CBZ.city.playerActor; p.state = "fight";
+    return true;
+  }
+  function watchPost(venue, id, w, face, y) {
+    return CBZ.cityStaffPost?.({ venue, id, x: w.x, z: w.z, face, archetype: "professional",
+      opts: { job: "traveller", armed: false, aggr: 0.12, floorY: y || 0, seed: id },
+      after: plain });
+  }
+  CBZ.airMarshalBase = function (rec) {
+    if (rec.civilian || rec.owned || !rec.hot || !CBZ.cityStaffPosts) return;
+    const pos = rec.pos, h = rec.heading || 0;
+    for (const q of CBZ.cityStaffPosts()) if (q.venue === "airfield-watch" && hyp(q.x - pos.x, q.z - pos.z) < 300) return;
+    const reach = (rec.footW || 12) * 0.5 + 2;
+    const w = { x: pos.x + Math.cos(h) * reach, z: pos.z - Math.sin(h) * reach };
+    watchPost("airfield-watch", "apron-" + Math.round(w.x) + "-" + Math.round(w.z), w, h - Math.PI / 2, pos.y);
+  };
+  CBZ.airMarshalAlert = function (pos) {
+    for (const q of CBZ.cityStaffPosts?.() || []) {
+      const p = q.ped;
+      if (p?._airMarshal && hyp(pos.x - p.pos.x, pos.z - p.pos.z) < 80 && Math.abs(pos.y - p.pos.y) < 10 && respond(p)) {
+        say(p, "Step away from the aircraft!", 2);
+      }
+    }
+  };
+  CBZ.airMarshalPlain = plain;
+  CBZ.airMarshalRespond = respond;
   function guards(ap) {
     if (ap._guards || !CBZ.cityStaffPost) return; const W = ways(ap), s = W.p.sec; ap._guards = [];
     const post = function (id, lx, lz, face, job, arm) { const w = wp(ap, lx, lz); ap._guards.push(CBZ.cityStaffPost({ venue: "airport:" + ap.id, id: ap.id + ":" + id, job: job, archetype: "laborer", x: w.x, z: w.z, face: face + ap.yaw, opts: Object.assign({ outfit: 0x1d2a3d, armed: !!arm, weapon: arm ? "Pistol" : null, aggr: arm ? 0.5 : 0.15 }, W.y > 0.2 ? { floorY: W.y } : {}), after: function (p) { p.job = job; p._airportPlaced = 1; p._airGuard = !!arm; } })); };
+    const gx = W.gates.find(x => x != null);
+    if (gx != null) ap._guards.push(watchPost("airport:" + ap.id, ap.id + ":watch",
+      wp(ap, gx - 2.3, W.p.z0 + 3.8), ap.yaw + 1.1, W.y));
     s.lanes.forEach(function (x, i) { if (i % 2) post("scan" + i, x - 2.65, s.zLine - 0.75, Math.PI / 2, "screener", false); });
     post("arch", W.arch[1] + 1.05, s.zLine - 1.15, 0, "security guard", true); post("line", s.x1 - 1.3, s.zLine - 4.4, -0.5, "security guard", true); if (!W.p.two) post("hall", s.x0 - 1.2, W.p.zb + 11.5, 0.3, "security guard", true);
   }
@@ -299,29 +345,62 @@
      YOU, AT THE ARCH AND AT THE GATE
      ============================================================== */
   const S = { ap: null, alarm: false, pass: false, said: 0, push: 0, raised: 0, lz: null, lx: 0, drawn: 0, out: 0 };
-  const EDGE = /knife|machete|axe|bat|crowbar|hammer|sword|katana|shank|pipe|cleaver/i;
-  function arms() { const o = (CBZ.weaponInventory || []).slice(), m = g.cityMeleeWeapon || g.cityMeleeStowed; return { guns: o, blade: m && EDGE.test(m) ? m : null, n: o.length + (m && EDGE.test(m) ? 1 : 0) }; }
+  // Weapons can be on the wheel, in the melee slot or loose in the city
+  // inventory. Preserve both the actual item counts and their wheel entries.
+  function arms() {
+    const guns = (CBZ.weaponInventory || []).slice(), m = g.cityMeleeWeapon || g.cityMeleeStowed;
+    const items = {}, E = CBZ.cityEcon;
+    let n = guns.length + (m ? 1 : 0);
+    for (const id of Object.keys(g.cityInv || {})) {
+      const kind = E?.ITEMS[id]?.tag, count = E?.count(id);
+      if ((kind === "weapon" || kind === "throwable" || E?.ITEMS[id]?.carBomb) && count > 0) { items[id] = count; n += count; }
+    }
+    return { guns, blade: m || null, items, n };
+  }
   function box() { const w = g.cityWorld; return w ? w.airHeld || null : null; }
-  function commit() { if (CBZ.cityWorldCommit) try { CBZ.cityWorldCommit(); } catch (e) {} if (CBZ.cityHudDirty) CBZ.cityHudDirty(); }
+  function commit() {
+    g.cityGrenades = CBZ.cityEcon?.count("Grenade") || 0;
+    g.cityC4 = CBZ.cityEcon?.count("C4 Charge") || 0;
+    if (CBZ.cityWorldCommit) try { CBZ.cityWorldCommit(); } catch (e) {}
+    CBZ.cityHudDirty?.();
+  }
   function hand() {
-    const a = arms(), w = CBZ.cityWorldEnsure ? CBZ.cityWorldEnsure() : g.cityWorld; if (!a.n || !w) return; const b = w.airHeld || (w.airHeld = { guns: [], blade: null });
-    for (const id of a.guns) if (CBZ.lockWeapon && CBZ.lockWeapon(id) !== false) b.guns.push(id); if (a.blade) { b.blade = a.blade; g.cityMeleeWeapon = g.cityMeleeStowed = null; }
-    S.pass = true; S.alarm = false; S.push = 0; snd("pickup"); say(guardNear(CBZ.player.pos.x, CBZ.player.pos.z, 9), "It is yours again when you come out.", 3); commit();
+    if (!S.alarm || !AP) return;
+    const a = arms(), w = CBZ.cityWorldEnsure ? CBZ.cityWorldEnsure() : g.cityWorld;
+    if (!a.n || !w) return;
+    const b = w.airHeld || (w.airHeld = { guns: [], blade: null });
+    b.items ||= {};
+    for (const id of a.guns) if (CBZ.lockWeapon?.(id)) b.guns.push(id);
+    if (a.blade) { b.blade = a.blade; g.cityMeleeWeapon = g.cityMeleeStowed = null; }
+    for (const [id, count] of Object.entries(a.items)) {
+      if (CBZ.cityEcon.take(id, count)) b.items[id] = (b.items[id] || 0) + count;
+    }
+    if (/^(grenade|c4|smoke)/.test(CBZ.heldItem?.current())) CBZ.heldItem.clear();
+    g.cityHolstered = true;
+    S.pass = !arms().n;
+    S.alarm = !S.pass; S.push = 0; snd("pickup");
+    say(guardNear(CBZ.player.pos.x, CBZ.player.pos.z, 9), "Collect your things as you leave arrivals.", 3);
+    commit();
   }
   function back() {
-    const b = box(); if (!b) return; g.cityWorld.airHeld = null; for (const id of b.guns) if (CBZ.unlockWeapon) CBZ.unlockWeapon(id, { select: false }); if (b.blade && !g.cityMeleeWeapon && !g.cityMeleeStowed) g.cityMeleeStowed = b.blade;
-    const n = b.guns.length + (b.blade ? 1 : 0); if (n) { snd("pickup"); note(n > 1 ? "They give you back what is yours." : "They give you back your " + (b.guns.length ? "gun" : b.blade.toLowerCase()) + ".", 3); } commit();
+    const b = box(); if (!b) return;
+    g.cityWorld.airHeld = null;
+    for (const id of b.guns) CBZ.unlockWeapon?.(id, { select: false });
+    if (b.blade && !g.cityMeleeWeapon && !g.cityMeleeStowed) g.cityMeleeStowed = b.blade;
+    else if (b.blade) CBZ.cityEcon?.add(b.blade, 1);
+    for (const [id, n] of Object.entries(b.items || {})) CBZ.cityEcon?.add(id, n);
+    snd("pickup"); note("Checked belongings returned.", 2.6); commit();
   }
   function bribe() {
     const c = cost(), p = guardNear(CBZ.player.pos.x, CBZ.player.pos.z, 9); if (!p || !CBZ.city.spend) return; const no = H(p.pos.x + (CBZ.dayCount ? CBZ.dayCount() : 0) * 7, p.pos.z, 0x91) > 0.62;
-    if (no) { S.refused = true; say(p, "Put that away. Hand it over, or walk.", 3.4); return; } if (!CBZ.city.spend(c)) return; S.pass = true; S.alarm = false; S.push = 0; snd("coin"); say(p, "The machine does that. Go on.", 3);
+    if (no) { S.refused = true; say(p, "Put that away. Hand it over, or walk.", 3.4); return; } if (!CBZ.city.spend(c)) return; S.bribed = true; S.pass = true; S.alarm = false; S.push = 0; snd("coin"); say(p, "The machine does that. Go on.", 3);
   }
   function cost() { return 250 + 250 * arms().n; }
   // the alarm: he draws, everybody runs, the police are told
   function raise(ap) {
     if (S.raised > 0) { S.raised = 60; return; } S.raised = 60; S.alarm = false; const P = CBZ.player; snd("shopalarm", P.pos.x, P.pos.z);
     if (CBZ.cityCrime) try { CBZ.cityCrime(90, { type: "airport-breach", x: P.pos.x, z: P.pos.z, instant: true }); } catch (e) {} if (CBZ.cityForceStars) try { CBZ.cityForceStars(3); } catch (e) {}
-    for (const q of ap._guards || []) { const p = q && q.ped; if (!p || p.dead || !p._airGuard) continue; p.staffPost = null; p._keepFree = true; p.armed = true; p.rage = CBZ.city.playerActor; p.state = "fight"; if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(p); } say(guardNear(P.pos.x, P.pos.z, 30), "Stop right there!", 2.6); scatter(P);
+    for (const q of ap._guards || []) { const p = q && q.ped; if (p?._airMarshal) { respond(p); continue; } if (!p || p.dead || !p._airGuard) continue; p.staffPost = null; p._keepFree = true; p.armed = true; p.rage = CBZ.city.playerActor; p.state = "fight"; if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(p); } say(guardNear(P.pos.x, P.pos.z, 30), "Stop right there!", 2.6); scatter(P);
   }
   function scatter(by) { for (const t of L.slice()) drop(t, true); if (CBZ.cityPanic) try { CBZ.cityPanic(CBZ.player.pos.x, CBZ.player.pos.z, 4, by); } catch (e) {} wait = 45; }
   function stopAt(lz) { const P = CBZ.player, l = AP.toLocal(P.pos.x, P.pos.z), w = AP.toWorld(l.lx, lz); P.pos.x = w.x; P.pos.z = w.z; if (CBZ.playerChar && CBZ.playerChar.group) { CBZ.playerChar.group.position.x = w.x; CBZ.playerChar.group.position.z = w.z; } return lz; }
@@ -331,25 +410,82 @@
     const inside = l.lx > p.x0 && l.lx < p.x1 && l.lz > p.z0 - 0.6 && l.lz < p.z1, sec = up && l.lx > p.sec.x0 && l.lx < p.sec.x1; let z = l.lz;
     // a gun in the hand, in there
     if (inside && gun && !S.raised) { S.drawn += dt; const q = guardNear(P.pos.x, P.pos.z, 24); if (q && S.drawn > 0.5 && S.said < 0) { S.said = 4; say(q, "Put it down!", 2.4); } if (q && S.drawn > 2.6) raise(ap); } else S.drawn = Math.max(0, S.drawn - dt);
-    // the arch
+    // The X-ray machine sees the inventory even when the gun is holstered.
+    // The arch is a staffed choke point. Running through draws a response.
     if (sec && was != null && !(S.raised > 0)) {
       const D = z - W.line;
-      if (D > 4 || D < -3) { if (S.alarm) { S.alarm = false; S.push = 0; } if (D > 6) { S.pass = false; S.refused = false; } }
-      if (was - W.line > 0.3 && D <= 0.35 && !S.pass && arms().n) {
-        // it rings. He holds an arm out; who walks into it a second long has walked past him
-        if (!S.alarm) { S.alarm = true; S.push = 0; snd("blip"); setTimeout(function () { snd("blip"); }, 180); const q = guardNear(P.pos.x, P.pos.z, 9); say(q, arms().guns.length ? "Step back. The gun." : "Step back. What have you got there?", 3.2); if (!q) S.pass = true; }
-        S.push += dt; if (S.push > 1.3) { S.push = 0; S.pass = true; raise(ap); } else z = stopAt(W.line + 0.4);
-      } else if (S.alarm) S.push = Math.max(0, S.push - dt * 0.6);
+      if (D > 3 || D < -3) {
+        S.alarm = false; S.push = 0; S.scan = 0;
+        if (D > 4) { S.pass = false; S.refused = false; S.bribed = false; S.cleared = null; }
+      }
+      if (was - W.line > 0.3 && D <= 0.35) {
+        const ticket = CBZ.airlineTicket;
+        const lane = W.arch.findIndex(x => Math.abs(x - l.lx) < 0.8);
+        const guard = guardNear(P.pos.x, P.pos.z, 12);
+        S.lane = lane;
+        if (!ticket || ticket.from !== ap || lane < 0) {
+          if (S.said <= 0) { note(lane < 0 ? "Walk through an open arch." : "Buy a ticket at check-in first.", 2.5); S.said = 2.5; }
+          S.push += dt;
+        } else if (W.lanes[lane] && (S.queueT = (S.queueT || 0) + dt) < 2.5) {
+          if (S.said <= 0) { note("Lane in use. Wait or choose another arch.", 2); S.said = 2; }
+        } else if (!S.bribed && arms().n) {
+          if (!S.alarm) {
+            S.alarm = true; S.push = 0; snd("blip"); setTimeout(() => snd("blip"), 180);
+            say(guard, "Stop. Hand over your weapons.", 3);
+            note("Weapons detected. Check them here or step back.", 3);
+          }
+          S.push += dt;
+        } else {
+          S.alarm = false;
+          S.scan = (S.scan || 0) + dt;
+          if (S.scan >= 0.65 && S.cleared !== ticket) {
+            const r = CBZ.airTravelCheck?.(ticket, "security");
+            if (r?.ok === false) {
+              if (S.said <= 0) { note(r.msg || "Security clearance denied.", 3); S.said = 3; }
+              S.scan = 0;
+              if (r.alert) raise(ap);
+            } else {
+              S.cleared = ticket; S.pass = true; S.push = 0;
+              snd("blip"); CBZ.airlinePin?.(ticket, "gate");
+              note(ticket.flight + " · Gate " + ticket.gate.stand.num + " · Boarding " + CBZ.airline.clock(ticket.board), 4);
+            }
+          }
+        }
+        if (S.push > 1.5) { S.push = 0; raise(ap); }
+        else if (!S.cleared || S.cleared !== ticket || S.alarm || lane < 0) z = stopAt(W.line + 0.42);
+      } else if (S.alarm) S.push = Math.max(0, S.push - dt);
     }
     // the gates: this flight, now, with the pass
     if (up && was != null && !(S.raised > 0) && !gun) for (let i = 0; i < W.gates.length; i++) {
       const x = W.gates[i]; if (x == null || Math.abs(l.lx - x) > 1.5 || !(was > p.z0 + 0.9 && z <= p.z0 + 1.0)) continue; const t = CBZ.airlineTicket, G = ap.gates[i], now = T(), mine = t && t.from.id === ap.id && t.gate.id === G.id, q = agent(ap, x + 4, p.z0 + 1.3);
-      if (mine && now > t.board && now < t.shut) { if (S.said < 0) { S.said = 6; snd("blip"); say(q, "Have a good flight.", 2.4); } break; }
+      if (mine && now >= t.board && now < t.shut) {
+        if (S.cleared !== t || !S.bribed && arms().n) {
+          z = stopAt(p.z0 + 1.15);
+          if (S.said <= 0) { S.said = 2; note("Go through security first.", 2); CBZ.airlinePin?.(t); }
+          if ((S.gatePush = (S.gatePush || 0) + dt) > 1.5) raise(ap);
+          break;
+        }
+        if (t.gateStamp !== G.id) {
+          const r = CBZ.airTravelCheck?.(t, "gate");
+          if (r?.ok === false) {
+            z = stopAt(p.z0 + 1.15);
+            if (S.said <= 0) { S.said = 2; note(r.msg || "Boarding denied.", 3); }
+            if (r.alert) raise(ap);
+            break;
+          }
+          t.gateStamp = G.id;
+          snd("blip"); CBZ.airlinePin?.(t, true);
+          say(q, "Walk up to the front door to board.", 3);
+        }
+        break;
+      }
       z = stopAt(p.z0 + 1.1); if (S.said < 0) { S.said = 5; say(q, !t || t.from.id !== ap.id ? "Your pass, please." : !mine ? "That is gate " + t.gate.stand.num + "." : now >= t.shut ? "It is closed. I am sorry." : "We board at " + CBZ.airline.clock(t.board) + ".", 3) || note(!t ? "A ticket is sold at the desk in the hall." : "Gate " + t.gate.stand.num + ", " + CBZ.airline.clock(t.board) + ".", 3); }
     }
     // in by the way out: the doors from the apron are no way to it. And who comes out of there has his things back
     if (!p.two && was != null && !gun && Math.abs(l.lx - W.back.x) < 1.6 && was > p.z0 + 0.7 && z <= p.z0 + 0.8) z = stopAt(p.z0 + 0.9);
     if (box() && l.lz > p.zb + 1 && l.lz < p.z1 + 40 && (!sec || z - W.line > 3)) back();
+    if (z > p.z0 + 2) S.gatePush = 0;
+    if (z > W.line + 1) S.queueT = 0;
     S.lz = z; S.lx = l.lx;
   }
 
@@ -358,12 +494,57 @@
   function wire() {
     const I = CBZ.interactions; if (wired || !I || !I.registerFixtures) return; wired = true;
     I.registerFixtures({ id: "airport_arch", kind: "airport_arch", prio: 12, thumb: "armed", near: 7,
-      list: function () { if (!S.alarm || !AP) return null; const P = CBZ.player.pos, q = guardNear(P.x, P.z, 9); if (!q) return null; fix.p = q; fix.x = q.pos.x; fix.z = q.pos.z; return [fix]; },
+      list: function () { if (!S.alarm || !AP) return null; const P = CBZ.player.pos, q = guardNear(P.x, P.z, 9);
+        const w = wp(AP, ways(AP).arch[S.lane], ways(AP).line); fix.p = q; fix.x = w.x; fix.z = w.z; return [fix]; },
       reach: function () { return 9; }, dot: function () { return -1; }, name: function () { return ""; },
       verbs: [
         { id: "arch-hand", slot: "e", prio: 3, thumb: true, label: function () { const V = CBZ.cityVerbWord; return V && V.keep ? V.keep("Hand over") : "Hand over"; }, canShow: function () { return S.alarm; }, onSelect: hand },
-        { id: "arch-bribe", slot: "i", prio: 2, thumb: true, label: function () { return "Bribe $" + cost(); }, canShow: function () { return S.alarm && !S.refused && (g.cash || 0) >= cost(); }, onSelect: bribe },
+        { id: "arch-bribe", slot: "i", prio: 2, thumb: true, label: function () { return "Bribe $" + cost(); }, canShow: function () { return S.alarm && fix.p && !S.refused && (g.cash || 0) >= cost(); }, onSelect: bribe },
       ] });
+  }
+
+  // The status strips sit on the passenger-facing side of the actual
+  // detectors and gate frames. A single draw is shared across the terminal.
+  function lamps(ap) {
+    const T3 = window.THREE, W = ways(ap), p = W.p;
+    if (!T3 || !ap.group?.parent) return;
+    let r = ap._signals;
+    if (!r || !r.mesh.parent) {
+      const mesh = new T3.InstancedMesh(new T3.BoxGeometry(1,1,1),
+        new T3.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), W.arch.length + W.gates.length);
+      mesh.name = "Boarding lanes"; mesh.userData.dynamic = true; mesh.count = 0;
+      const o = new T3.Object3D();
+      function add(x,z,y,w) {
+        const at = wp(ap,x,z);
+        o.position.set(at.x,y,at.z); o.rotation.y = ap.yaw;
+        o.scale.set(w,.095,.06); o.updateMatrix();
+        mesh.setMatrixAt(mesh.count++,o.matrix);
+      }
+      for (const x of W.arch) add(x, W.line + .35, W.y + 2.18,.76);
+      for (const x of W.gates) if (x != null) add(x, p.z0 + .27, W.y + 2.56,2.14);
+      CBZ.city.arena.root.add(mesh);
+      r = ap._signals = { mesh, colors: [], rgb: new T3.Color() };
+    }
+    r.mesh.visible = true;
+    let k = 0;
+    function light(rgb) {
+      if (r.colors[k] !== rgb) {
+        r.mesh.setColorAt(k, r.rgb.setHex(rgb));
+        r.mesh.instanceColor.needsUpdate = true;
+        r.colors[k] = rgb;
+      }
+      k++;
+    }
+    const red = 0xff493a, green = 0x56ff93, amber = 0xffb724;
+    for (let i=0;i<W.arch.length;i++) {
+      const here = i === S.lane;
+      light(S.raised > 0 || here && S.alarm ? red : W.lanes[i] || here && S.scan && !S.cleared ? amber : green);
+    }
+    for (let i=0;i<W.gates.length;i++) if (W.gates[i] != null) {
+      const gate = ap.gates[i], t = CBZ.airlineTicket;
+      const open = gate.occupant?._line?.door;
+      light(S.raised > 0 ? red : t?.gate === gate ? (T() < t.board ? amber : T() >= t.shut ? red : green) : open ? 0x7cd4ff : 0x324153);
+    }
   }
 
   // ---------------------------------------------------------------- every frame
@@ -373,12 +554,13 @@
     if (!g || g.mode !== "city" || g.state !== "playing" || !CBZ.airports || !CBZ.airline || !CBZ.city || !CBZ.city.arena) return;
     const P = CBZ.player; if (!P || !P.pos) return; wire();
     let ap = null, bd = AP ? NEAR + 60 : NEAR; for (const a of CBZ.airports) { if (!a.plan || !a.terminal || !a.group || !a.group.parent) continue; const c = a.toWorld((a.plan.x0 + a.plan.x1) / 2, (a.plan.z0 + a.plan.z1) / 2), d = hyp(c.x - P.pos.x, c.z - P.pos.z); if (d < bd) { bd = d; ap = a; } }
-    if (ap !== AP) { for (const t of L.slice()) if (t.ap !== ap) drop(t); AP = ap; S.lz = null; S.alarm = false; S.raised = 0; wait = 0; }
+    if (ap !== AP) { if (AP?._signals) AP._signals.mesh.visible = false; for (const t of L.slice()) if (t.ap !== ap) drop(t); AP = ap; S.lz = null; S.alarm = S.pass = S.bribed = S.refused = false;
+      S.cleared = null; S.lane = -1; S.raised = S.push = S.queueT = S.scan = S.gatePush = S.said = 0; wait = 0; }
     if (!ap) {
       // (what they keep is never lost: whoever is far from every airport, and not in the air, has it again)
       if ((acc += dt) > 3) { acc = 0; if (box() && !(CBZ.cityCabinAboard && CBZ.cityCabinAboard()) && !P._aircraft && (P.pos.y || 0) < 60 && !CBZ.airports.some(function (a) { return hyp(a.x - P.pos.x, a.z - P.pos.z) < 700; })) back(); } if (cases && cases.m.visible) bags(null); return;
     }
-    guards(ap); you(ap, dt); if (!ap.busy && !ap.waitSeats) return;
+    guards(ap); you(ap, dt); lamps(ap); if (!ap.busy && !ap.waitSeats) return;
     // somebody shoots, or is shot at: they are people again
     for (let i = L.length - 1; i >= 0; i--) { const t = L[i], p = t.p; if (p.dead) { drop(t); continue; } if (p.culled || !p.group || !p.group.parent) { drop(t, true); continue; } if (!calm(p)) { drop(t, true); if (p.alarmed > 1 || p.state === "flee") wait = Math.max(wait, 20); continue; } try { step(t, dt); } catch (e) { console.error("[airport life]", t.st, e); drop(t, true); } }
     if ((acc += dt) > 0.35) {

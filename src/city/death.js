@@ -22,6 +22,7 @@
 
   let overlay = null, titleEl = null, subEl = null;
   let respawnT = 0, dying = false, wastedT = 0, pendingWasted = null;
+  let criticalShot = null;
   let finalDeath = false, finalDeathLine = "";   // permadeath: this death ends the run
   // the orbit cam is HELD a beat while the first-person gun-drop tumble plays
   // (fpsmode.js) so the weapon visibly falls from YOUR eye before the WASTED
@@ -301,6 +302,7 @@
     if ((g.invuln || 0) > 0) return;
     // IN A HULL (a stolen tank, an armoured truck) the hull takes it: plate first, then her structure, and what gets
     // through reaches you (city/militaryvehicles.js cityArmorHit: null when you sit in none)
+    const incoming = hit;
     const thru = CBZ.cityArmorHit ? CBZ.cityArmorHit(dmg, fromX, fromZ, reason, hit) : null;
     if (thru != null) { if (!(thru > 0) || P.dead) return; dmg = thru; headshot = false; hit = { kind: "blast" }; }
     // WHERE IT CAME FROM: a wedge on the rim pointing at the shooter (eyes.js),
@@ -344,7 +346,20 @@
     // round or a blade opens a bleed where it went in. A hit that runs the
     // number out puts you on the floor bleeding instead of killing you, unless
     // you were already down there. bodyHit true = vitals owns the outcome.
-    if (dmg > 0 && CBZ.vitals && bodyHit(hitKind(hit, reason, fromX, fromZ, attacker), dmg, hit, headshot, fromX, fromZ, attacker)) {
+    // Only a lethal or critical wound needs a copy of the two poses.
+    // If vitals keeps you alive, retain it solely for that wound's bleed-out.
+    const kind = hitKind(hit, reason, fromX, fromZ, attacker);
+    let shot = null;
+    if (P.hp <= 0 && attacker?.group && CBZ.killReplay && (incoming?.replay || kind === "bullet" || incoming?.shot)) {
+      try {
+        let info = incoming;
+        if (!info?.origin && !info?.replay && !attacker.hostActor && !attacker.armyUnit && CBZ.actorMuzzle)
+          info = {...info, origin:CBZ.actorMuzzle(attacker)};
+        shot = CBZ.killReplay.capture(attacker, info, headshot);
+      } catch (e) { console.warn("[shot capture]", e); }
+    }
+    if (dmg > 0 && CBZ.vitals && bodyHit(kind, dmg, hit, headshot, fromX, fromZ, attacker)) {
+      if (!P.dead && P.hp <= 1) criticalShot = shot;
       if (CBZ.cityHudDirty) CBZ.cityHudDirty();
       return;
     }
@@ -356,7 +371,7 @@
       // radiation, tornado, venom, car crash, etc.) with NO attacker: never
       // inherit a stale shooter from seconds earlier.
       if (!attacker) { g._cityKiller = null; g._cityKillerActor = null; }
-      CBZ.cityKillPlayer(reason || "killed", { fromX, fromZ, dmg, headshot, attacker: attacker || null,
+      CBZ.cityKillPlayer(reason || "killed", { shot, fromX, fromZ, dmg, headshot, attacker: attacker || null,
         zone: hit && hit.zone, cal: hit && hit.cal, wkey: hit && hit.wkey, dist: hit && hit.dist, point: hit && hit.point });
     }
   };
@@ -459,6 +474,7 @@
   // what held you there
   CBZ.cityHealWounds = function () {
     const V = CBZ.vitals, P = CBZ.player;
+    criticalShot = null;
     if (V && P) V.dress(P, { blood: 0.25 });
   };
   function clearPlayerFall() {
@@ -473,6 +489,7 @@
   }
   const _injReset = CBZ.cityDeathReset;
   CBZ.cityDeathReset = function () {
+    CBZ.killReplay?.stop(); criticalShot = null;
     if (_injReset) _injReset();
     clearPlayerFall();
     vDown = false;
@@ -516,7 +533,7 @@
       },
       playerKill: function (cause, o) {
         o = o || {};
-        CBZ.cityKillPlayer(cause || "bled out", { fromX: o.fromX, fromZ: o.fromZ, dmg: 8, attacker: o.by || null, zone: o.zone, cal: o.cal, point: o.point });   // a weak slump, not a launch
+        CBZ.cityKillPlayer(cause || "bled out", { shot: cause === "bled out" && criticalShot?.by === o.by ? criticalShot : null, fromX: o.fromX, fromZ: o.fromZ, dmg: 8, attacker: o.by || null, zone: o.zone, cal: o.cal, point: o.point });   // a weak slump, not a launch
       },
     });
   }
@@ -688,6 +705,7 @@
   CBZ.cityKillPlayer = function (reason, imp) {
     const P = CBZ.player;
     if (P.dead) return;
+    criticalShot = null;
     P.dead = true; P.hp = 0; dying = true;
     // THE COST OF DYING, bounded. The manhunt closes and street respect takes
     // a dent (wanted.js); kills, crew, gang colors and the rest of your
@@ -925,7 +943,14 @@
     const titleDelay = extBeat > 0 ? (extBeat + 0.6) : 1.8;
     wastedT = titleDelay;
     g._cityKiller = null; g._cityKillerActor = null;
-    respawnT = 4.6 + titleDelay;   // keep the title on screen its full duration after the delay
+    respawnT = 4.6 + titleDelay;
+    if (imp?.shot && CBZ.killReplay?.begin(imp.shot,killer)) {
+      // One replay replaces the long live follow. The ordinary title,
+      // hospital bill and permanent-death gate still own the outcome.
+      pendingSpecKiller = null; pendingDeathCam = null;
+      if (CBZ.cityCam) CBZ.cityCam.death = { t: 0, ang0: Math.random() * 6.28 };
+      wastedT = .15; respawnT = 2.4;
+    }
   };
 
   // ============================================================
@@ -1186,6 +1211,7 @@
     if (g.invuln > 0) g.invuln = Math.max(0, g.invuln - dt);
     if (hospitalT > 0 && !dying) { hospitalT -= dt; if (hospitalT <= 0) hideOverlay(); }
     if (dying) {
+      if (CBZ.killReplay?.active()) return;
       // gun-drop beat over → hand the camera to the stock WASTED orbit
       if (pendingDeathCam) {
         deathCamHoldT -= dt;
@@ -1219,6 +1245,7 @@
     // out-of-combat health regen (GTA-style) so a flesh wound isn't a death
     const P = CBZ.player;
     if (!P.dead) {
+      if (criticalShot && !CBZ.vitals?.bleeding(P)) criticalShot = null;
       if (P._hurtT > 0) P._hurtT -= dt;
       // X2: systems/hunger.js sets _hungryNoRegen while hunger<30 — a hungry
       // body doesn't patch itself up for free.

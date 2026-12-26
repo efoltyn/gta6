@@ -255,9 +255,11 @@
     const f = aimFwd();
     // DOWN-positive pitch: cam.pitch in third person, -fps.fp in first
     const pitch = (CBZ.fps && CBZ.fps.active) ? -(CBZ.fps.fp || 0) : ((CBZ.cam && CBZ.cam.pitch) || 0);
+    const h = CBZ.playerChar?.stature || 1, strength = CBZ.careerBuild?.stats().strength || 1;
+    const speed = C4.throwSpeed * strength;
     const ch = { mesh: buildMesh(), car: null, body: null, wall: null, x: 0, y: 0, z: 0, det: null, blink: rng(),
-                 fly: { vx: f.x * C4.throwSpeed, vy: Math.sin(-pitch) * C4.throwSpeed + 2.2, vz: f.z * C4.throwSpeed, t: 0 } };
-    ch.x = P.pos.x + f.x * 0.6; ch.y = (P.pos.y || 0) + 1.45; ch.z = P.pos.z + f.z * 0.6;
+                 fly: { vx: f.x * speed, vy: Math.sin(-pitch) * speed + 2.2 * strength, vz: f.z * speed, t: 0 } };
+    ch.x = P.pos.x + f.x * 0.6 * h; ch.y = (P.pos.y || 0) + 1.45 * h; ch.z = P.pos.z + f.z * 0.6 * h;
     ch.mesh.position.set(ch.x, ch.y, ch.z);
     if (CBZ.scene) CBZ.scene.add(ch.mesh);
     finishPlant(ch, null);

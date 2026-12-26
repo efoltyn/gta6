@@ -103,8 +103,23 @@
   function dropTag(R) { for (const s of [R.tag, R.sign]) if (s && s.parent) s.parent.remove(s); if (R.tag) { const m = R.tag.material; m.map.dispose(); m.dispose(); for (const [k, v] of sheets) if (v === m) sheets.delete(k); } R.tag = R.sign = null; }
 
   function buildRig(R) {
+    // A first unordered position can beat the reliable join. Build from
+    // the roster once it arrives, including for a late-joining observer.
+    const info = net.players.get(R.id);
+    R.name = info.name; R.role = info.role;
     const s = styleFor(R.id, R.role);
-    const ch = CBZ.makeCharacter({ legs: s.legs, torso: s.torso, collar: s.torso, arms: s.torso, skin: s.skin, hair: s.hair, shoes: 0x2b2b2b });
+    const look = info.look && CBZ.playerLookOptions && CBZ.playerLookOptions(info.look);
+    const options = Object.assign({ legs: s.legs, torso: s.torso, collar: s.torso, arms: s.torso, skin: s.skin, hair: s.hair, shoes: 0x2b2b2b }, look || {});
+    if (Array.isArray(info.body) && info.body.length === 2 &&
+        info.body.every(v => Number.isInteger(v) && v >= 0 && v <= 20) && CBZ.careerBuild && CBZ.careerBuild.stats) {
+      const stats = CBZ.careerBuild.stats(info.body);
+      options.stature = stats.height;
+      options.physique = stats.physique;
+      // Both the melee target and the rig used by humancontact read bodyMass.
+      R._mass = 80 * stats.weight;
+    }
+    const ch = CBZ.makeCharacter(options);
+    if (R._mass > 0) ch._mass = R._mass;
     R.ch = R.char = ch;
     R.group = ch.group;
     R.group.userData._pedOwned = true;
@@ -121,7 +136,7 @@
 
   function dropRig(R) {
     if (R.group && R.group.parent) R.group.parent.remove(R.group);
-    R.ch = R.char = null; R.group = null;
+    R.ch = R.char = null; R.group = null; R._mass = 0;
   }
 
   const CAR_PROXY_IN2 = 36 * 36, CAR_PROXY_OUT2 = 30 * 30;
@@ -253,6 +268,7 @@
     if (!net.active || g.mode !== "city" || remotes.size === 0) return;
     const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
     for (const R of remotes.values()) {
+      if (!net.players.has(R.id)) continue;
       const t = R.clock.time(R.driving);
       // --- on foot ---
       if (!R.driving) {

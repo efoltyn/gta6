@@ -78,37 +78,31 @@
     F.towns.forEach((t,i)=>{const L=t.layout,W=L&&L.def.woods;if(!W||!F.treesFor)return;const r=W.reach+W.step*2;
       C.sliceAt({minX:t.x-r,maxX:t.x+r,minZ:t.z-r,maxZ:t.z+r},()=>F.treesFor(A.root,i),{name:"town woods "+i,pure:true,defer:true,gen:()=>F.treesForSteps(A.root,i)});});
   }
-  const buildOptions=[{floors:1,cost:450,title:"Cabin"},{floors:6,cost:5500,title:"Apartments"},{floors:24,cost:32000,title:"Skyscraper"}];
+  const projects=C.cityProjects,buildOptions=projects?.catalog||[];
+  const plot=p=>projects?.plotOf(p);
   function raise(p,k){
-    if(p.building)return;
-    const plan=buildOptions[k];if(!plan)return;
-    const side=p.side,nx=[0,0,1,-1][side],nz=[1,-1,0,0][side];
-    const n=plan.floors,w=n===1?14:26,d=n===1?12:24;
-    const b=C.cityMakeBuilding(F.arena.root,p.x,p.z,w,d,n,n===1?0xe0b878:0xb4c7cd,side,
-      {facade:n===1?"house":"office",stairs:true,dress:{style:n>6?"artdeco":"stone"}});
-    if(!b)throw Error("No building returned");
-    b.name=p.label+" "+plan.title;b.side=side;
-    b.door={x:p.x-nx*(w/2-1.6),z:p.z-nz*(d/2-1.6),nx,nz};
-    const lot={cx:p.x,cz:p.z,w:48,d:48,building:b,kind:"residence",i:700+F.plots.indexOf(p),j:0};
-    if(n>1){
-      C.cityLiftPick?.(b);
-      C.cityLiftBuild?.(lot);
-      if(!F.arena.elevatorLots.includes(lot))F.arena.elevatorLots.push(lot);
-    }else C.cityHouse?.furnish(b,lot);
+    if(p.building||!buildOptions[k])return false;
+    const b=projects.raise(F.arena,Object.assign({i:700+F.plots.indexOf(p)},p),k);
+    if(!b)return false;
     p.building=b;
-    C.markCollidersDirty?.();F.signs.forEach(f=>f());
+    F.signs.forEach(f=>f());
+    return true;
   }
   F.construct=(p,k)=>{
     if(!F.plots.includes(p)||!buildOptions[k]||p.building||!C.cityZillow.isOwned(p.id)||dist(p)>46)return false;
     const plan=buildOptions[k],g=C.game;
     if(g.cash<plan.cost){note("Bring "+cash(plan.cost)+" in cash");return false;}
-    raise(p,k);g.cash-=plan.cost;
+    const deed=plot(p);
+    if((deed&&!projects.canStart(deed))||!raise(p,k))return false;
+    g.cash-=plan.cost;
     F.data.deeds[F.plots.indexOf(p)]=k;
     F.save();C.cityWorldCommit();C.cityHudDirty?.();note(plan.title+" complete");return true;
   };
   F.buildOptions=buildOptions;
   F.land=A=>{
     forest(A);
+    // A rebuild replaces the root and all buildings attached to it.
+    if(F._surveyRoot!==A.root){for(const p of F.plots)delete p.building;F._surveyRoot=A.root;}
     F.plots.forEach((p,i)=>{
       F.sign(A,p.sign.x,p.sign.z,Math.atan2(p.nx,p.nz),()=>p.label,()=>p.building?"BUILT  /  "+p.building.storeys+" FLOORS":"LAND   •   LOT "+(i+1),4);
       if(Number.isInteger(F.data.deeds[i]))raise(p,F.data.deeds[i]);
@@ -118,7 +112,7 @@
      to it (or tap it) and its verbs are the market's and the builder's. For
      sale, E buys it through the city ledger (city/zillow.js, the same deed
      the phone's Zillow sells). Yours and bare it says Build, and then what:
-     a cabin, apartments, a skyscraper, each with its price. Built, the sign
+     homes, towers and an optional cellar, each with its price. Built, the sign
      has nothing left to offer. */
   const recOf=p=>C.cityZillow?.recById?.(p.id)||null;
   const owns=p=>!!C.cityZillow?.isOwned?.(p.id);
@@ -140,7 +134,12 @@
         onSelect:t=>{const r=recOf(t.plot);if(r&&C.cityZillow.buyByLot(r.lot))C.cityPlots?.sync?.();}},
       // (Build, and then what: city/interactions.js then)
       {id:"frontier-lot-build",slot:"e",prio:3,campaignSafe:true,label:()=>"Build",canShow:t=>!t.plot.building&&owns(t.plot),
-        next:t=>buildOptions.map((o,k)=>({id:"frontier-lot-build-"+k,label:asIs(o.title+" "+cash(o.cost)),fn:()=>F.construct(t.plot,k)}))}
+        next:t=>{
+          const list=buildOptions.map((o,k)=>({id:"frontier-lot-build-"+k,label:asIs(o.title+" "+cash(o.cost)),fn:()=>F.construct(t.plot,k)}));
+          const d=plot(t.plot);
+          if(projects?.canDig(d))list.push({id:"frontier-lot-cellar",label:asIs("Underground lair $4,800"),fn:()=>projects.dig(d)});
+          return list;
+        }}
     ]};
   C.interactions?.registerZone(F.lotZone);
   C.interactions?.describe?.("frontier-lot",t=>{
@@ -149,17 +148,19 @@
     return {label:p.label,note:owns(p)?"your land":"land for sale, "+cash(C.cityZillow?.buyPriceOf?.(p.id)||p.price)};
   });
   /* THE DEED, ON THE PHONE (city/phone.js Zillow, an owned survey lot): the
-     same three buildings. The builder works at the lot, so from anywhere else
+     same construction options. The builder works at the lot, so from anywhere else
      a button routes you there instead. Returns [{label, run() -> {ok, msg}}]. */
   F.deedActions=p=>{
-    if(!F.plots.includes(p)||p.building||!owns(p))return [];
+    if(!F.plots.includes(p)||!owns(p))return [];
+    const d=plot(p), cellar=projects?.actions(d,true)||[];
+    if(p.building||(d&&!projects.canStart(d)))return cellar;
     return buildOptions.map((o,k)=>({
       label:"Build "+o.title+" ("+cash(o.cost)+")",
       run(){
         if(dist(p)>46){route(p.front.x,p.front.z,p.label);return {ok:false,msg:"Build at the lot. GPS set to "+p.label+"."};}
         if(F.construct(p,k))return {ok:true,msg:o.title+" complete on "+p.label+"."};
         return {ok:false,msg:C.game.cash<o.cost?"Bring "+cash(o.cost)+" in cash.":"Could not build here."};
-      }}));
+      }})).concat(cellar);
   };
   const mayors=F.mayors=[["Iris Grant","f"],["Raul Vega","m"],["June Park","f"],["Sam Ellis","m"],["Tessa Lin","f"],["Drew Costa","m"],["Ruth Snow","f"],["Leon West","m"],
     ["Hazel Banks","f"],["Jules Stone","m"],["Anton Hayes","m"],["Lena Cross","f"],["Marie Sol","f"],["Bill Sharp","m"],["Rita Cole","f"],["Cam Bell","m"],["Ines Marchetti","f"]];

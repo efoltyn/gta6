@@ -196,6 +196,7 @@
   }
   function titleOf(p) {
     if (!p) return "";
+    if (CBZ.cityPlainclothes && CBZ.cityPlainclothes(p)) return p.name || "Stranger";
     const called = calledOf(p); if (called) return called;
     // HIS POST, from the one record of it (CBZ.brain.employ / job): "General
     // Brandt", "Chief of Staff Hale". Read live, so the moment he is let go

@@ -835,7 +835,7 @@
     let bestRec = null, bestD = Infinity;
     for (let i = 0; i < list.length; i++) {
       const v = list[i];
-      if (!v || v.civilian || v.kind !== kind || v.taken || v._aiActive || !v.group || !v.group.parent) continue;
+      if (!v || v.civilian || v.kind !== kind || v.taken || v.destroyed || v._heldBy || v.fuse>0 || v._aiActive || !v.group || !v.group.parent) continue;
       // NEVER SCRAMBLE THE STRATEGIC BOMBER AS A FIGHTER. The name test was the
       // only guard and it does not match "B-2 SPIRIT", so a 5-star response
       // could claim strategic.js's B-2 and fly strafing passes with it — and,
@@ -1156,7 +1156,7 @@
     const roster = CBZ.militaryPersonnel ? CBZ.militaryPersonnel() : (CBZ.cityMilitaryPersonnel || []);
     for (let i = 0; i < roster.length; i++) {
       const p = roster[i];
-      if (!p || !p._milBoarding) continue;
+      if (!p || !p._milBoarding || p._milPilot?._armyOut) continue;
       if (live && live.has(p)) continue;
       p._milBoarding = false; p._boardRun = false;
     }
@@ -3122,7 +3122,7 @@
       fallHeli(dt);
       return;
     }
-    const stars = g.wanted | 0;
+    const stars = CBZ.jurisdiction?.canDeploy() === false ? 0 : g.wanted | 0;
     if (!heli) {
       if (heliBoardCD > 0) { heliBoardCD -= dt; return; }
       if (stars < HELI_STAR || g.state !== "playing") return;
@@ -3477,6 +3477,14 @@
 
   // -------------------------------------------------------- FIGHTER JETS ----
   let jetNo = 0, airKills = 0;         // machines sent up; and how many of them you brought down (forgotten with the stars)
+  // A fighter over a wanted guest runs a low identification pass, as
+  // over a person on foot. Never give its seeker the host's aircraft.
+  function fighterAim() {
+    const suspect=CBZ.armyHunt?.fugitive?.();
+    if (!suspect) return aimPoint();
+    if(suspect.actor.dead||!(CBZ.netWanted?.(suspect.id)>=JET_STAR))return null;
+    return {x:suspect.x,y:(suspect.actor.pos.y||0)+1.4,z:suspect.z,airborne:false};
+  }
   function makeJet() {
     const r = root(); if (!r) return null;
     const claim = claimMilitary("plane"); if (!claim) return null;
@@ -3488,7 +3496,7 @@
     grp.rotation.set(0, claim.home.heading, 0);
     if (burn) { burn.visible = true; if (burn.material) burn.material.opacity = 0; }
     // Destination is live, but departure always starts from the authored runway.
-    const aim = aimPoint();
+    const aim = fighterAim();
     const arena = CBZ.city && CBZ.city.arena;
     const cx = aim ? aim.x : (arena && arena.center ? arena.center.x : 0);
     const cz = aim ? aim.z : (arena && arena.center ? arena.center.z : 0);
@@ -3588,7 +3596,7 @@
 
   const _jetDrive = { thr: 0, agl: 0, speed: 0, vy: 0 };
   function updateJets(dt, r) {
-    const stars = g.wanted | 0;
+    const stars = CBZ.armyHunt?.fugitive?.() ? 5 : CBZ.jurisdiction?.canDeploy() === false ? 0 : g.wanted | 0;
     function plume(j, power) {
       // control surfaces follow the airframe, the nozzle glows with the
       // burner, the gear folds away once it is off the runway
@@ -3769,7 +3777,7 @@
         plume(j, 0.7);
         continue;
       }
-      const liveAim = aimPoint();
+      const liveAim = fighterAim();
       if (liveAim) { j.target.x = liveAim.x; j.target.y = liveAim.y || 1.2; j.target.z = liveAim.z; }
       const airDogfight = !!(liveAim && liveAim.airborne);
 
@@ -3828,7 +3836,7 @@
         plume(j, 0.95);
         if (j.phase === "inbound" && d < 105) { j.phase = "attack"; j.phaseT = 0; }
         // (at a man in the street it comes over low and loud, and drops nothing: city/armyhunt.js air)
-        if (j.phase === "attack" && d < 68 && (!CBZ.armyEyes || !CBZ.armyEyes.air || CBZ.armyEyes.air.may("missile"))) fireJet(j, false);
+        if (j.phase === "attack" && d < 68 && !CBZ.armyHunt?.fugitive?.() && (!CBZ.armyEyes || !CBZ.armyEyes.air || CBZ.armyEyes.air.may("missile"))) fireJet(j, false);
         if (j.phase === "attack" && ((j.fired && j.phaseT > 2.6) || j.phaseT > 9)) { j.phase = "egress"; j.phaseT = 0; }
       } else if (j.phase === "egress") {
         j.speed += (JET_SPEED - j.speed) * Math.min(1, dt); fly(j, j.speed);
@@ -4002,7 +4010,8 @@
         CBZ.cityWantedReset._airWrapped = true;
       }
     }
-    const stars = g.wanted | 0;
+    const guest=CBZ.armyHunt?.fugitive?.();
+    const stars = guest ? 5 : CBZ.jurisdiction?.canDeploy() === false ? 0 : g.wanted | 0;
     const playing = g.state === "playing";
 
     updateHeli(dt, r);
@@ -4012,7 +4021,7 @@
     // scramble promptly from anywhere over the city and engage up to 3-strong.
     if (stars >= JET_STAR && playing) {
       if (!farFlies()) holdFortBrandt();                 // the base stays streamed while the response lasts (see ensureFortBrandtAir); far from it nobody needs it (farClaim)
-      const P0 = player();
+      const P0 = guest ? guest.actor : player();
       const airTarget = !!(P0 && P0._aircraft && !P0._aircraft.destroyed && !P0._aircraft.onGround);
       const jetCap = airTarget ? MAX_JETS_AIR : MAX_JETS;
       // (who is falling does not fly any more: three wrecks on their way down held the next three on the ground, and
@@ -4020,7 +4029,7 @@
       let flying = 0; for (let i = 0; i < jets.length; i++) if (!jets[i].downed) flying++;
       if (airTarget && flying === 0 && jetCD > 0.6) jetCD = 0.6;
       jetCD -= dt;
-      if (jetCD <= 0 && flying < jetCap && aimPoint()) {
+      if (jetCD <= 0 && flying < jetCap && fighterAim()) {
         const j = makeJet();
         if (j) {
           jets.push(j);

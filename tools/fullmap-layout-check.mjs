@@ -21,7 +21,7 @@
    4. THE WHOLE MAP, run in a stand-in page on a 852x393 phone with
       Frontier's survey: open, fit, every town lettered, none of Gang City's
       nations, gulf, capital or crews on it, a Key with no countries, borders
-      or wars, a tap on a town routes there, Close closes and frees the canvas.
+      or wars, a tap on a town routes there, Close retains the prepared city canvas.
 
    node tools/fullmap-layout-check.mjs   (V=1 prints every pass) */
 import { readFileSync } from "node:fs";
@@ -88,7 +88,7 @@ const base = { console, Math, Date, JSON, Object, Array, Number, String, Set, Ma
   ok(!/height:min\(72vh/.test(css), "no fixed 72vh canvas height left");
   for (const side of ["top", "right", "bottom", "left"]) ok(new RegExp("--fm-" + side[0] + ":calc\\(8px \\+ env\\(safe-area-inset-" + side).test(css), "a phone's controls step inside env(safe-area-inset-" + side + ")");
   for (const sel of [".fullmap-head", ".fullmap-foot", "#fullMapZoom", ".fullmap-legend"]) ok(/var\(--fm-[trbl]\)/.test(rule(sel)), sel + " is placed by the safe-area variables");
-  ok(/@media \(max-width: 900px\), \(max-height: 560px\) \{\s*#fullMap\{padding:0;\}/.test(css), "a phone or short screen goes edge to edge");
+  ok(/@media \(max-width: 900px\), \(max-height: 560px\) \{\s*#fullMap\{padding:0;/.test(css), "a phone or short screen goes edge to edge");
   ok(/#fullMap \[hidden\]\{display:none !important;\}/.test(css), "a hidden map control really hides");
   ok(/#fullMapClose, #fullMapKeyBtn \{ min-height: 44px/.test(mob), "Close and Key are 44 px tap targets on touch");
 }
@@ -97,7 +97,7 @@ const base = { console, Math, Date, JSON, Object, Array, Number, String, Set, Ma
 const ctx3 = vm.createContext({ ...base });
 ctx3.window = ctx3; ctx3.self = ctx3; ctx3.globalThis = ctx3; ctx3.location = { search: "?mode=city&frontier=1" };
 vm.runInContext(src("src/vendor/three.r187.js"), ctx3, { filename: "three.r187.js" });
-vm.runInContext("window.CBZ = { FRONTIER: true, CITY: {}, CONFIG: {} };", ctx3);
+vm.runInContext("window.CBZ = { FRONTIER: true, CITY: {}, CONFIG: {}, steps(gen){return Object.assign(()=>{}, {steps:gen});} };", ctx3);
 vm.runInContext(src("src/world/mountain_detail.js"), ctx3, { filename: "mountain_detail.js" });
 vm.runInContext(src("src/frontier/world.js"), ctx3, { filename: "frontier/world.js" });
 const F = ctx3.CBZ.frontier;
@@ -107,7 +107,7 @@ const F = ctx3.CBZ.frontier;
   const T = { shore: F.coast, height: F.height, color: F.colorAt };
   const job = TB.terrainJob(-5500, -4400, 6800, 3500, 160, 103);
   let n = 0, now = () => n++;
-  ok(TB.terrainRows(job, T, 4, now) === false && job.row > 0 && job.row < job.rows, "the ground fills a few rows at a time (a phone never stalls on it)");
+  ok(TB.terrainRows(job, T, 4, now) === false && job.row === 0 && job.col > 0 && job.col < job.cols, "the ground yields for a phone even in the first row");
   while (!TB.terrainRows(job, T)) {}
   ok(job.done && job.coast && job.coast.length > 400, "the coastline is traced (" + (job.coast ? job.coast.length / 4 : 0) + " segments)");
   const at = (x, z) => {
@@ -161,14 +161,15 @@ const F = ctx3.CBZ.frontier;
     querySelector(s) { return byQ[s] || null; }
     querySelectorAll(sel) { return sel.split(",").map((s) => byQ[s.trim()] || byId[s.trim().replace(/^#/, "")]).filter(Boolean); }
     getContext() { return this._g || (this._g = g2d(this)); }
-    appendChild(c) { return c; }
+    appendChild(c) { if(c.id)byId[c.id]=c; return c; }
+    insertBefore(c) { return this.appendChild(c); }
     closest() { return null; }
     click() { for (const f of this.on.click || []) f({ preventDefault() {}, target: this }); }
   }
   for (const id of ["fullMap", "fullMapCanvas", "fullMapClear", "fullMapClose", "fullMapKeyBtn", "fullMapLaunch", "fullMapLegend", "fullMapPlaceHint", "fullMapReadout", "fullMapTitle",
     "fullMapZoom", "fullMapZoomIn", "fullMapZoomOut", "waypointArrow", "waypointDist", "waypointGuide", "waypointLabel"]) byId[id] = new El(id);
   for (const q of [".fullmap-head", ".fullmap-foot", ".fullmap-titlechip", ".fullmap-actions"]) byQ[q] = new El(q);
-  const cv = byId.fullMapCanvas; cv.main = true;
+  const cv = byId.fullMapCanvas; cv.main = true; byQ[".fullmap-shell"]=new El("shell");
   // the CSS's phone layout, by hand: the chart edge to edge, the controls at the safe insets + 8
   const fm = { t: 8 + SAFE.t, r: 8 + SAFE.r, b: 8 + SAFE.b, l: 8 + SAFE.l };
   cv.box = { left: 0, top: 0, width: VW, height: VH };
@@ -240,7 +241,44 @@ const F = ctx3.CBZ.frontier;
   ok(wp && wp.label === "Salt Flats" && wp.x === tw.x && wp.z === tw.z, "a tap on a town routes to it");
   ok(!byId.fullMapClear.hidden && !byId.fullMapReadout.hidden && /Salt Flats/.test(byId.fullMapReadout.textContent), "the route shows its readout and a Clear");
   byId.fullMapClose.click();
-  ok(!M.active && cv.width === 1 && cv.height === 1, "Close closes the map and gives back its canvas");
+  ok(!M.active && !body.classList.contains("full-map-open") && cv.width > VW && cv.height > VH, "Close hides the city map and retains the prepared canvas");
+  // Diplomacy in landscape, portrait and desktop. The visa and its cost
+  // come from the real passport code. The tiny fixtures isolate world events.
+  C.game.cityWorld={}; C.game.cash=500; C.landAt=()=>"republic"; C.onUpdate=nop;
+  const N=F.places.length, names=F.places.map(t=>t[0]).concat("Kesh");
+  names[4]="Test <b> & coast";
+  F.on=true;
+  const id=i=>i===0?"republic":i===N?"kesh":"frontier"+i;
+  F.lands={n:N+1,KESH:N,grid:{},ver:"sample",id,index:x=>names.findIndex((_,i)=>id(i)===x),
+    at:()=>0,head:i=>i===4?2:i,held:i=>i===4?"occupied":"",name:i=>names[i],short:i=>names[i],spots:()=>names.map(()=>[])};
+  F.realm={N,calm:()=>55,allied:(i,j)=>i+j===11&&Math.min(i,j)===5,likes:()=>5,row:()=>({}),LAND:names.map(()=>({w:.4}))};
+  C.polwar={allWars:()=>[{sides:[id(2),id(3)]}]};
+  C.jurisdiction={check:(a,b)=>b===id(6)?{wanted:4}:b===id(3)?{extradite:true,source:id(6)}:{}};
+  vm.runInContext(src("src/city/passport.js"),ctx,{filename:"passport.js"});
+  C.installFrontierTravel(F);
+  const tap=(key,value)=>byId.fullMapCountries.on.click[0]({target:{closest:s=>s==="[data-"+key+"]"?{dataset:{[key]:String(value)}}:null}});
+  for(const [w,h] of [[852,393],[390,844],[1200,750]]) {
+    cv.box={left:0,top:0,width:w,height:h};ctx.innerWidth=w;ctx.innerHeight=h;
+    M.open();const panel=byId.fullMapCountries,button=byId.fullMapDiplomacy;
+    panel.box=h>w?{left:8,top:420,width:w-16,height:400}:{left:12,top:65,width:300,height:h-90};
+    button.click();
+    const world=panel.innerHTML;
+    ok(/Wars<b>1/.test(world)&&/Alliances<b>1/.test(world)&&/Conquests<b>1/.test(world)&&/Your warrants<b>1/.test(world),"foreign wars, alliances, conquests and warrants at "+w);
+    ok(/Your passport/.test(world)&&/Wanted 4★/.test(world)&&!/Test <b>/.test(world)&&/Test &lt;b&gt;/.test(world),"passport, actual warrant and safe names at "+w);
+    const q=M.projection;
+    ok(F.places.every(([,x,z])=>h>w?q.z(z)<panel.box.top:q.x(x)>panel.box.left+panel.box.width),"all towns fit beside the diplomacy panel at "+w);
+    tap("page","list");ok(names.every((n,i)=>panel.innerHTML.includes('data-page="'+i+'"')),"all countries including Kesh at "+w);
+    tap("page",3);ok(/Requested by/.test(panel.innerHTML)&&/Coldwater/.test(panel.innerHTML),"extradition source at "+w);
+    if(w===852){
+      tap("page",N);ok(/7-day visa/.test(panel.innerHTML),"Kesh visa offer");
+      tap("apply",N);ok(/7d left/.test(panel.innerHTML)&&C.game.cash===430,"deduct once, show valid visa");
+    }
+    const t=F.towns[2];
+    cv.on.touchstart[0]({ touches:[{clientX:q.x(t.x),clientY:q.z(t.z)}], preventDefault(){} });
+    cv.on.touchend[0]({ type:"touchend", touches:[], cancelable:true, preventDefault(){} });
+    ok(panel.innerHTML.includes(t.name)&&panel.innerHTML.includes("At war with")&&M.waypoint()===wp,"tap country without replacing your route at "+w);
+    button.click();ok(panel.hidden&&M.waypoint()===wp,"return to navigation at "+w); M.close();
+  }
 }
 
 console.log("fullmap-layout-check: " + passes + " passed, " + fails + " failed");

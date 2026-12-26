@@ -21,19 +21,22 @@ const C = globalThis.CBZ = { FRONTIER: true, steps, stepped: function* (f, t, a)
   deviceClass: "desktop", keepTextures: true, scene: new THREE.Scene(), player: { pos: { x: 0, y: 0, z: 0 } }, cityHour: () => 12, addBox: () => null, clamp: (v, a, b) => Math.max(a, Math.min(b, v)), registerCityRegion: () => ({}) };
 for (const k of ["onUpdate", "onUpdateSorted", "onAlways", "onThirdDriving", "addLandmass", "addCollider", "markCollidersDirty", "registerCityGroundHeight"]) C[k] = () => {};
 C.cmat = C.mat = C.lambert = (c) => new THREE.MeshLambertMaterial({ color: typeof c === "number" ? c : 0xffffff }); C.rng = C.rand = () => 0.5;
-const listed = [...page.matchAll(/<script src="(src\/[^"?]+)/g)].map((m) => m[1]), want = new Set(["src/core/seed.js", "src/world/mountain_detail.js", ..."airport_kit outskirts_kit citytemplates townplan furniture interior_programs facade_openings buildings facade_kit house_plan house_yard fitout fitout_plans fitout_house towngen".split(" ").map((f) => "src/city/" + f + ".js"),
-  ..."world land trees towns first_hour capital estate_south estate_west vane renner places street border dress prison".split(" ").map((f) => "src/frontier/" + f + ".js")]);
+const listed = [...page.matchAll(/<script src="(src\/[^"?]+)/g)].map((m) => m[1]), want = new Set(["src/core/seed.js", "src/world/mountain_detail.js", ..."airport_kit outskirts_kit citytemplates townplan furniture estates interior_programs facade_openings buildings facade_kit house_plan house_yard fitout fitout_plans fitout_house towngen".split(" ").map((f) => "src/city/" + f + ".js"),
+  ..."world land trees towns first_hour capital estate_south estate_west vane renner places street border dress prison life".split(" ").map((f) => "src/frontier/" + f + ".js")]);
 for (const f of [...new Set(listed)]) if (want.has(f) || /^src\/city\/facades\//.test(f)) load(f);
 delete C.farWalls;
 const F = C.frontier, A = { root: new THREE.Group(), lots: [], shopLots: [], homeLots: [], abandonedLots: [], elevatorLots: [], fireEscapeLots: [], roads: [] }, jobs = [];
 C.city = { arena: A }; F.motels = F.motelSites(); F.crewLots = F.crewSites(); F.townExtras = F.townGround = null;
 C.sliceAt = (rect, fn, o) => { jobs.push([o && o.name, fn]); return null; };
-F.settlements(A); let threw = 0; for (const [n, fn] of jobs) if (/^town lot/.test(n)) for (const f of [].concat(fn)) try { f(); } catch (e) { threw++; }
+F.settlements(A); let threw = 0; for (const [n, fn] of jobs) if (/^town lot/.test(n)) for (const f of [].concat(fn)) try { f(); } catch (e) { if (threw++ < 3) console.error(n, e.stack); }
+// life.js reserves player plots before the street layout is dealt.
+if (threw || !C.cityEstate || !F.plots.length || !A.lots.length) throw new Error("Incomplete town build. Keeping existing wall data.");
 const out = {}; let n = 0, m = 0;
 for (const l of A.lots) {
   const b = l.building; if (!b || !b.group || !b.far || b.fuelStation) continue; n++;
   const wall = b.skin && b.skin.hex != null ? b.skin.hex : b.wallColor, roof = b.roofKind || "flat"; if (wall === b.far.color && roof === b.far.roof) continue;
   m++; out[Math.round(b.ox) + "," + Math.round(b.oz)] = [b.far.color, wall, roof];
 }
+if (!n) throw new Error("No buildings measured. Keeping existing wall data.");
 fs.writeFileSync(R + "src/frontier/far_walls.js", "/* Written by tools/frontier-far-walls.mjs, which says what it is. */\n(function(C){if(C&&C.FRONTIER)C.farWalls=" + JSON.stringify(out) + ";})(window.CBZ);\n");
 console.log(n + " shells raised" + (threw ? " (" + threw + " parts threw)" : "") + ", " + m + " differ from what their lot says; src/frontier/far_walls.js written");

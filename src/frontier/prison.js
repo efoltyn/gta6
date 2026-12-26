@@ -40,7 +40,7 @@
     const S=F.prisonWall(),W=P.h,len=P.seg,wall=geoOf(M,k=>{k.box("concB",0,W+.18,0,len+.02,.36,1.5);for(let i=0;i<5;i++){const x=-len/2+.4+i*.8;for(let q=0;q<6;q++){const a=q/6*Math.PI*2,b=(q+1)/6*Math.PI*2,w3=(u,r,o)=>[x+u*.13+o,W+.55+Math.sin(r)*.36,Math.cos(r)*.36];strip(k,w3(q,a,0),w3(q+1,b,0),w3(q+1,b,.03),w3(q,a,.03));}}}),
       gate=geoOf(M,k=>{k.box("steel",0,2.7,0,len+.02,5.2,.18);for(let i=0;i<4;i++)k.box("rust",-len/2+.5+i,2.7,.12,.1,5.2,.08);for(const y of [.3,2.7,5.1])k.box("dark",0,y,.12,len,.22,.1);k.box("conc",0,(W+5.4)/2,0,len+.02,W-5.4,.9);k.box("snow",0,W+.03,0,len,.06,.9);}),
       rubble=geoOf(M,k=>{for(let i=0;i<20;i++){const x=(H(i,1,7)-.5)*4.4,z=(H(i,2,7)-.5)*4.2,r=.35+.85*H(i,3,7)*(1-Math.abs(z)/3.4);k.box(i%3?"conc":"concB",x,r*.36,z,r*1.5,r*.8,r,H(i,4,7)*3,H(i,5,7)-.5,H(i,6,7)-.5);}for(let i=0;i<5;i++)k.bar("rust",(H(i,7,7)-.5)*3.6,.2,(H(i,8,7)-.5)*2.6,(H(i,9,7)-.5)*4.6,1.3*H(i,10,7),(H(i,11,7)-.5)*3,.03,.03);});
-    const J={A,town,x:X,z:Z,S,shell,dz:P.o,o:{x:X,z:Z+P.o},wall:inst(shell,wall,S.filter(s=>!s.gate).length,"prison wall"),body:inst(shell,metre(new THREE.BoxGeometry(len,W,1),len/2,W/2).translate(-len/2,0,0),S.filter(s=>!s.gate).length,"prison wall body",skin),gate:inst(shell,gate,S.filter(s=>s.gate).length,"prison gate"),doors:inst(shell,geoOf(M,k=>{k.box("dark",0,1.17,0,1.44,2.32,.07);k.box("steel",.55,1.1,.06,.08,.3,.08);}),P.ports.length,"port doors"),rubble:inst(shell,rubble,16,"prison rubble"),down:0,men:[],guards:[],beams:[],hole:null,t:0};JAILS.push(J);
+    const J={A,town,x:X,z:Z,S,shell,dz:P.o,o:{x:X,z:Z+P.o},wall:inst(shell,wall,S.filter(s=>!s.gate).length,"prison wall"),body:inst(shell,metre(new THREE.BoxGeometry(len,W,1),len/2,W/2).translate(-len/2,0,0),S.filter(s=>!s.gate).length,"prison wall body",skin),gate:inst(shell,gate,S.filter(s=>s.gate).length,"prison gate"),doors:inst(shell,geoOf(M,k=>{k.box("dark",0,1.17,0,1.44,2.32,.07);k.box("steel",.55,1.1,.06,.08,.3,.08);}),P.ports.length,"port doors"),rubble:inst(shell,rubble,16,"prison rubble"),down:0,men:[],guards:[],beams:[],hole:null,t:0};JAILS.push(J);hook();
     J.rubble.count=0;P.ports.forEach((x,i)=>F.portDoor(J,i,false));let nw=0,ng=0;
     S.forEach(s=>{
       m4.makeRotationY(s.ax?0:Math.PI/2).setPosition(X+s.x,0,Z+s.z);s.k=s.gate?ng++:nw++;(s.gate?J.gate:J.wall).setMatrixAt(s.k,m4);if(!s.gate)J.body.setMatrixAt(s.k,m4);s.up=true;
@@ -111,7 +111,37 @@
     J.wall.instanceMatrix.needsUpdate=J.body.instanceMatrix.needsUpdate=J.gate.instanceMatrix.needsUpdate=true;J.rubble.count=0;J.down=0;J.away=0;J.hole=null;J.run=null;if(C.markCollidersDirty)C.markCollidersDirty();
   }
   const E=()=>C.cityErrand;let hooked=false;
-  function hook(){if(hooked||typeof C.cityExplosion!=="function")return;hooked=true;const was=C.cityExplosion,now=function(x,z,o){const r=was.apply(this,arguments);try{const q=o||{},reach=Math.min(9,(q.radius||6)*(q.power||1)*.42+1.2);for(const J of JAILS)if(J.A===C.city?.arena&&Math.abs(x-J.x)<PLAN.w+14&&Math.abs(z-J.z)<PLAN.d+14&&!((q.y||0)>9))J.S.forEach((s,i)=>{if(!s.up)return;const d=Math.hypot(Math.max(0,Math.abs(x-J.x-s.x)-(s.ax?2:.4)),Math.max(0,Math.abs(z-J.z-s.z)-(s.ax?.4:2)));if(d<reach)F.prisonBreach(J,i,!!q.byPlayer);});}catch(e){console.error("[prison]",e);}return r;};Object.assign(now,was);C.cityExplosion=now;}
+  function hook(){
+    if(hooked||typeof C.cityExplosion!=="function")return;
+    hooked=true;
+    const was=C.cityExplosion;
+    function now(x,z,o){
+      const r=was.apply(this,arguments),q=o||{};
+      if(g.mode!=="city"||q.noDamage||q.airburst||q.y>PLAN.h||q.y<-1)return r;
+      const reach=Math.min(9,(q.radius||6)*(q.power||1)*.42+1.2);
+      for(const J of JAILS){
+        if(J.A!==C.city?.arena||Math.abs(x-J.x)>PLAN.w+14||Math.abs(z-J.z)>PLAN.d+14)continue;
+        // Route the yard to the point of impact, not the first panel in array
+        // order (up to ten metres away and sometimes behind a tower).
+        const hits=[];
+        let gate=false;
+        J.S.forEach((s,i)=>{
+          if(!s.up)return;
+          const dx=Math.abs(x-J.x-s.x),dz=Math.abs(z-J.z-s.z);
+          if(Math.hypot(Math.max(0,dx-(s.ax?2:.4)),Math.max(0,dz-(s.ax?.4:2)))>=reach)return;
+          if(s.gate)gate=true;
+          hits.push({i,d:dx*dx+dz*dz});
+        });
+        hits.sort((a,b)=>a.d-b.d);
+        for(const h of hits)F.prisonBreach(J,h.i,!!q.byPlayer);
+        // The five exterior panels stand for the same double gate as the
+        // two leaves in the live prison. Their common track gives way.
+        if(gate)J.S.forEach((s,i)=>{if(s.gate&&s.up)F.prisonBreach(J,i,!!q.byPlayer);});
+      }
+      return r;
+    }
+    C.cityExplosion=Object.assign(now,was);
+  }
   C.onUpdate&&C.onUpdate(41.93,dt=>{
     if(g.mode!=="city"||!JAILS.length)return;hook();const p=C.player&&C.player.pos;if(!p)return;const n=C.nightAmount||0;
     for(const J of JAILS){

@@ -326,12 +326,7 @@
   // the shop that stands at a point (city/citystaff.js: whose people are these)
   function at(x, z) { const A = CBZ.city && CBZ.city.arena; for (const l of A && A.shopLots || []) if (l && Math.abs(l.cx - x) < 40 && Math.abs(l.cz - z) < 40 && keeps(l) && within(l, { x: x, z: z, y: 0 })) return l; return null; }
   function fronts() { const L = []; for (const r of R.values()) if (r.shut && locks(r.lot)) L.push(r.lot); return L; }
-  function atDoor() {
-    const P = CBZ.player, p = you(); if (!p || P.driving || P._aircraft) return null; let best = null, bd = 2.2;
-    for (const r of R.values()) if (r.shut) for (const dr of r.lot.building.doors || []) if (dr && dr._shopNight === r && held(dr)) { const d = Math.hypot(dr.wx - p.x, dr.wz - p.z); if (d < bd) { bd = d; best = dr; } }
-    return best;
-  }
-  let wired = false, tried = null, triedT = -99;
+  let wired = false;
   function wire() {
     const I = CBZ.interactions; if (wired || !I || !I.registerZone) return; wired = true;
     const t = { x: 0, z: 0, pos: { x: 0, y: 1.2, z: 0 }, lot: null };
@@ -350,11 +345,9 @@
     for (const r of R.values()) if (r.shut && r.way && hyp(r.way.inside, p.x, p.z) < 2.2 && inside(r.lot)) { const b = r.lot.building; if (!H.switchable(b, p)) return null; return { name: "", set: [{ id: "shop-light", label: H.shopLit(r.lot) ? "Light off" : "Light on", fn: function () { H.flip(b, you()); } }] }; }
     return null;
   }
-  // (a thumb must not break into a shop by a slip: the handle first, and only then the foot)
+  // A hand at the door and a boot to the lock use the same contact path as houses.
   (CBZ.dockWords = CBZ.dockWords || []).push(function () {
-    if (g.mode !== "city" || !R.size) return null; const dr = atDoor(); if (!dr) return switch_(); const l = lotOf(dr), again = tried === dr && T - triedT < 15;
-    return { name: l.building.name || "", set: again ? [{ id: "shop-kick", label: "Kick in", fn: function () { if (CBZ.cityHome && CBZ.cityHome.kickIn) CBZ.cityHome.kickIn(dr); } }]
-      : [{ id: "shop-try", label: "Try the door", fn: function () { tried = dr; triedT = T; if (CBZ.sfx) CBZ.sfx("empty"); if (CBZ.city && CBZ.city.note) CBZ.city.note(note(dr) + ".", 2.6); } }] };
+    return g.mode === "city" && R.size ? switch_() : null;
   });
 
   CBZ.onUpdate(35.2, step);                                        // (before city/peds.js staffs the counters: 35.4)

@@ -149,7 +149,9 @@
         const nb = Math.max(2, Math.round(W / 2.2));
         for (let i = 0; i <= nb; i++) {
           const x = -W / 2 + 0.15 + (W - 0.3) * i / nb;
-          B.box(0.06, 0.06, cwD, STEEL_D, x, cwY - 0.06, zc);
+          // Tie each knee to the lower stringer and carry the grate to its outer edge.
+          B.box(0.06, 0.9, 0.075, STEEL_D, x, post - 0.35, s * (core - 0.02));
+          B.box(0.06, 0.085, cwD + 0.11, STEEL_D, x, cwY - 0.055, zc - s * 0.055);
           strut(B, [x, cwY - 0.62, s * core], [x, cwY - 0.06, zo - s * 0.08], 0.05, STEEL_D);
           // rail posts
           B.box(0.035, 1.0, 0.035, YEL, x, cwY + 0.5, zo - s * 0.02);

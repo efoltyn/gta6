@@ -1191,11 +1191,11 @@
     }
   }
 
-  function cabinCompleteExit(rec) {
+  function cabinCompleteExit(rec, landing) {
     const P = CBZ.player;
     if (CBZ.propStand && P && P._propSeat) { try { CBZ.propStand(P); } catch (e) {} }
     if (P && rec && rec.group) {
-      const out = cabinWorld(rec, rec.group.userData.cabin.exit.x, rec.group.userData.cabin.exit.z);
+      const out = landing || cabinWorld(rec, rec.group.userData.cabin.exit.x, rec.group.userData.cabin.exit.z);
       const hullY = rec.group.position.y || 0;
       // DOCKED AT A JET BRIDGE (city/airport_kit.js stamps the cab's deck on
       // the hull while it is docked): you step off into the bridge, level with
@@ -1323,43 +1323,99 @@
     return false;
   }
 
+  // Scheduled aircraft can be boarded only at the door, stair foot or
+  // connected bridge. The wing's interaction footprint is much larger.
+  function boardingPoint(rec, pos, radius) {
+    const g = rec.group, c = g.userData.cabin || g.userData.doorRig;
+    if (!c || c.doorX == null || rec.taken || rec.destroyed || rec._underway || !g.parent) return null;
+    if (Math.abs(pos.x - g.position.x) > 55 || Math.abs(pos.z - g.position.z) > 55) return null;
+    const w = cabinWorld(rec, c.doorX, c.doorZ), y = g.position.y;
+    const foot = c.walk && doorFootWorld(g, c, 0), dock = g.userData.bridgeDock;
+    let best = null;
+    function check(q, h) {
+      if (!q || Math.abs(pos.y - h) > 1.8) return;
+      const d = Math.hypot(q.x - pos.x, q.z - pos.z);
+      if (d < radius) { best = q; radius = d; }
+    }
+    check(w, y); check(foot, y);
+    if (dock) { check(w, dock.y); check(dock, dock.y); }
+    return best;
+  }
+  function paid(rec) {
+    const t = CBZ.airlineTicket, L = rec._line;
+    if (!t || !L || t.line !== L || L.rec !== rec || !L.on || L.held || L.out ||
+        L.pose.leg !== t.leg || L.pose.ph !== CBZ.airline.PH.stand || L.stoodAt !== t.gate) return false;
+    const now = CBZ.airline.now();
+    return now >= t.board && now < t.shut;
+  }
+  function mayBoard(v) {
+    const P = CBZ.player;
+    if (!P || P.dead || P.driving || P._aircraft || P._propSeat || cabinState.inside || cabinState.pending) return false;
+    if (!v || v.flightKind !== "airliner" || v.destroyed || v.taken || v._underway) return false;
+    if (!v.group || !v.group.parent || !v.group.userData.cabin) return false;
+    return !v._line || !!boardingPoint(v, P.pos, 3.2);
+  }
+  function goAboard(v) {
+    if (!mayBoard(v)) return false;
+    const pos = CBZ.player.pos, ride = paid(v);
+    if (ride && !CBZ.airlineTicket.gateStamp && CBZ.airlineTicket.from.terminal) {
+      // Coming across the apron bypasses the checkpoint and gate reader.
+      // The flight remains boardable but its crew reports the intrusion.
+      CBZ.airportLife?.raise(CBZ.airlineTicket.from);
+      CBZ.airlineTicket.bypassed = true;
+    }
+    if (v._line && !ride && !v._line.held) {
+      if (CBZ.airlineTicket?.line === v._line) {
+        CBZ.city.note("Boarding is closed. Check your gate and time.", 3);
+        return false;
+      }
+      // No pass at the door. Raise the alarm before walking in, and keep
+      // the plane at the stand while the player makes for the cockpit.
+      if (!CBZ.hijack?.force(v)) return false;
+    }
+    const pending = cabinState.pending = { rec: v, t: 0.55, dir: "in" };
+    if (v._line) {
+      const cab = v.group.userData.cabin;
+      pending.from = pos.clone();
+      pending.sill = cabinAt(v, cab.doorX, cab.floorTop, cab.doorZ).clone();
+      pending.into = cabinAt(v, cab.entry.x, cab.floorTop, cab.entry.z).clone();
+      pending.t = pending.duration = Math.max(1, pending.sill.distanceTo(pos) / 2.4 + 0.55);
+      pending.ride = ride;
+      CBZ.cityAircraftDoorSet(v, true);
+    }
+    return true;
+  }
+  CBZ.airDoorTry = function (kick) {
+    const P = CBZ.player;
+    if (!P || P.dead || P._propSeat || P._aircraft || P.driving || cabinState.pending) return false;
+    if (cabinState.inside) {
+      const rec = cabinState.rec, cab = rec.group.userData.cabin;
+      if (!kick || !rec._line || !cab.cockpitLeaf || !CBZ.doorContact) return false;
+      const w = cabinWorld(rec, cab.walk.wall, 0);
+      return CBZ.doorContact(cab.cockpitLeaf, w.x, w.z, true, false, 1, () => {
+        if (CBZ.cityCabinAboard(rec)) CBZ.hijack?.force(rec);
+      });
+    }
+    for (const rec of placed) {
+      const q = rec.group && boardingPoint(rec, P.pos, 1.5);
+      if (!q) continue;
+      if (rec._line && !kick && paid(rec) && rec._boardedPass !== CBZ.airlineTicket) return goAboard(rec);
+      const door = CBZ.cityAircraftDoor(rec);
+      if (!door || !CBZ.doorContact || !kick && (door.open || door.manual === true)) continue;
+      const allowed = !rec._line || paid(rec);
+      return CBZ.doorContact(rec, q.x, q.z, kick, allowed, 2, () => {
+        if (kick && rec._line && !allowed) goAboard(rec);
+        else CBZ.cityAircraftDoorSet(rec, true);
+      }, () => CBZ.cityPanicRaise?.(q.x, q.z, 0.8));
+    }
+    return false;
+  };
+
   function cabinZones() {
     if (cabinState.zonesReg || !CBZ.interactions || !CBZ.interactions.registerZone || !CBZ.interactions.register) return;
     cabinState.zonesReg = true;
-    // BOARD THE CABIN — walk-in boarding lives as a SECOND verb on the SAME
-    // "milvehicle" candidate the theft flow uses, NOT a separate interaction
-    // zone. A zone is its own candidate, and the interaction registry only ever
-    // surfaces ONE candidate's options at a time (interactions.js scores a
-    // single `current` target) — so a door zone right on the hull was always
-    // shadowed by militaryvehicles.js's HIJACK option and never reachable
-    // (proved by a CDP probe: pressing E hijacked the plane instead). Riding
-    // the milvehicle layer means interactions.js's dualRideRows builds the
-    // airliner's two-verb card from this option + militaryvehicles.js's
-    // "milveh-take" (the ONE ride that keeps a card — verbs, never YES/NO):
-    //   [F] BOARD   (this — elevator-style walk-in, harmless. F is the one
-    //               key into any vehicle, 2026-10-22; it outranks the theft)
-    //   Q HIJACK    (fly it — militaryvehicles.js, loud, 4★: the wheel)
-    // Both rows fire the options' own onSelect. The board reach is the milvehicle
-    // candidate's own 5.5m footprint reach (militaryvehicles.js) — NOT the door
-    // itself: the solid hull AABB spans the whole wing/fuselage footprint, so
-    // on foot you're stopped ~17m out at the wingtip and can never actually
-    // touch the forward port door. Firing BOARD arms the board; the per-frame
-    // door-ease below force-opens the panel for the 0.55s pending window
-    // (wantOpen keys off cabinState.pending), THEN cabinCompleteBoard steps you
-    // into the cabin — the same "walk up → door slides → step in" elevator
-    // grammar, without demanding a door-touch the collider forbids.
-    const mayBoard = function (v) {
-        if (!v || v.flightKind !== "airliner" || v.taken) return false;
-        if (!v.group || !v.group.parent || !v.group.userData || !v.group.userData.cabin) return false;
-        if (cabinState.inside || cabinState.pending || v._underway) return false;      // (nobody climbs into one that rolls)
-        const P = CBZ.player;
-        if (!P || P.dead || P.driving || P._aircraft) return false;
-        return true;
-      }, goAboard = function (v) {
-        if (!v || v.taken || cabinState.inside || cabinState.pending) return;
-        cabinState.pending = { rec: v, t: 0.55, dir: "in" };   // door slides, then you step in
-      };
-    CBZ.interactions.register("milvehicle", { id: "airliner_board", slot: "i", ride: true, prio: 1, canShow: mayBoard, label: "Board", onSelect: goAboard });
+    const boardLabel = v => v._line && !paid(v) && CBZ.airlineTicket?.line !== v._line ? "Force entry" : "Board";
+    CBZ.interactions.register("milvehicle", { id: "airliner_board", slot: "i", ride: true, prio: 1, canShow: mayBoard, label: boardLabel, onSelect: goAboard });
     // ---- INSIDE THE CABIN: a ROOM, not one room-sized button ----------------
     // OWNER: the cabin should be "a thing build that our game NPCs can interact
     // with". It was not, and the reason was scoring, not the people: the old
@@ -1410,7 +1466,17 @@
             if (!cabinState.inside) return;
             const rec = cabinState.rec;
             if (rec && rec.group && (rec.group.position.y >= 0.6 || rec._underway)) return;
-            cabinState.pending = { rec: rec, t: 0.5, dir: "out" };
+            if (!rec?.group || cabinState.pending) return;
+            const trip = cabinState.pending = { rec, t: 0.5, dir: "out" };
+            if (rec._line) {
+              const cab = rec.group.userData.cabin, dock = rec.group.userData.bridgeDock;
+              const foot = dock || doorFootWorld(rec.group, cab, 0);
+              trip.from = CBZ.player.pos.clone();
+              trip.sill = cabinAt(rec, cab.doorX, cab.floorTop, cab.doorZ).clone();
+              trip.into = new THREE.Vector3(foot.x, dock ? dock.y + 0.05 : CBZ.floorAt?.(foot.x, foot.z) || 0, foot.z);
+              trip.t = trip.duration = Math.max(1, trip.sill.distanceTo(trip.into) / 2.4 + 0.55);
+              CBZ.cityAircraftDoorSet(rec, true);
+            }
           },
         },
       ],
@@ -1432,7 +1498,7 @@
         if (CBZ.CONFIG.AIRLINER_DOOR_MANUAL === false) return null;
         if (!cabinState.inside || cabinState.pending) return null;
         const rec = cabinState.rec;
-        if (!rec || rec.taken || !rec.group || !rec.group.userData.cabin) return null;
+        if (!rec || rec._underway || rec.taken || !rec.group || !rec.group.userData.cabin) return null;
         const d = cabinDoorWorld(rec);
         inDoorTarget.x = d.x; inDoorTarget.z = d.z;
         return inDoorTarget;
@@ -1473,12 +1539,7 @@
         for (let i = 0; i < placed.length; i++) {
           const rec = placed[i];
           if (!rec || rec.taken || rec.destroyed || !rec.group || !rec.group.parent) continue;
-          const ud = rec.group.userData;
-          const rig = ud && ud.doorRig;
-          const cab = ud && ud.cabin;
-          let w = null;
-          if (cab && cab.panel) w = cabinWorld(rec, cab.doorX, cab.doorZ);
-          else if (rig && rig.panel) w = cabinWorld(rec, rig.doorX, rig.doorZ);
+          const w = boardingPoint(rec, P.pos, 3.2);
           if (!w) continue;
           const dd = (w.x - px) * (w.x - px) + (w.z - pz) * (w.z - pz);
           if (dd < bd) { bd = dd; best = { rec: rec, x: w.x, z: w.z }; }
@@ -1489,15 +1550,15 @@
       },
       options: [
         // before an open door one goes in: that comes first, and to shut it second (the card at the sill said Close and nothing else)
-        { id: "aircraft_door_board", slot: "e", prio: 2, label: "Board",
-          canShow: function (t) { const d = t && CBZ.cityAircraftDoor(t.rec); return !!(d && d.open && mayBoard(t.rec)); },
+        { id: "aircraft_door_board", slot: "e", prio: 2, label: t => boardLabel(t.rec),
+          canShow: function (t) { const d = t && CBZ.cityAircraftDoor(t.rec); return !!(d && (d.open || t.rec._line) && mayBoard(t.rec)); },
           onSelect: function (t) { goAboard(t.rec); } },
         { id: "aircraft_door_shut", slot: "q", label: "Close",
           canShow: function (t) { const d = t && CBZ.cityAircraftDoor(t.rec); return !!(d && d.open && mayBoard(t.rec)); },
           onSelect: function (t) { CBZ.cityAircraftDoorSet(t.rec, false); } },
         {
           id: "aircraft_door_toggle", slot: "e",
-          canShow: function (t) { const d = t && CBZ.cityAircraftDoor(t.rec); return !(d && d.open && mayBoard(t.rec)); },
+          canShow: function (t) { const d = t && CBZ.cityAircraftDoor(t.rec); return !(d && (d.open || t.rec._line) && mayBoard(t.rec)); },
           label: function (t) {
             const d = t && CBZ.cityAircraftDoor(t.rec);
             return (d && d.open) ? "Close" : "Open";
@@ -1631,7 +1692,7 @@
       // street by npclife's releaseProfile (which restores the job it recorded
       // before the profile was applied), and leaving this island's census marker
       // on them afterwards would make them a permanent phantom in the audit.
-      if (s.job && a.job !== s.job && CBZ.CONFIG.AIRPORT_STAFF_ROLES !== false) {
+      if (s.job && !a._airMarshal && a.job !== s.job && CBZ.CONFIG.AIRPORT_STAFF_ROLES !== false) {
         a.job = s.job; a._airportRole = s.job;
       }
     }
@@ -1835,13 +1896,34 @@
     }
     // pending board/exit resolves once the door has had time to slide
     if (cabinState.pending) {
+      const trip = cabinState.pending, v = trip.rec;
+      if (trip.from) {
+        if (!P || P.dead || P._aircraft || P.driving || !v.group.parent || v.taken || v.destroyed ||
+            v._underway || !v._line || !v._line.on || v._line.rec !== v || trip.ride && !paid(v)) {
+          cabinState.pending = null;
+          return;
+        }
+        const u = Math.min(1, 1 - (trip.t - dt) / trip.duration);
+        const split = trip.dir === "out" ? 0.25 : 0.75;
+        if (u < split) P.pos.lerpVectors(trip.from, trip.sill, u / split);
+        else P.pos.lerpVectors(trip.sill, trip.into, (u - split) / (1 - split));
+        P.vy = 0; P.grounded = true;
+        if (CBZ.playerChar?.group) CBZ.playerChar.group.position.copy(P.pos);
+      }
       cabinState.pending.t -= dt;
       if (cabinState.pending.t <= 0) {
         const pend = cabinState.pending;
         cabinState.pending = null;
-        if (pend.dir === "in") cabinCompleteBoard(pend.rec);
-        else cabinCompleteExit(pend.rec);
-      }
+        if (pend.dir === "in") {
+          cabinCompleteBoard(pend.rec);
+          if (pend.ride && cabinState.inside) {
+            v._boardedPass = CBZ.airlineTicket;
+            CBZ.airlinePin?.(null);
+            CBZ.city.note("Walk the aisle or choose a seat.", 3);
+          }
+        }
+        else cabinCompleteExit(pend.rec, pend.into);
+      } else if (trip.from && trip.dir === "out") return; // let the player pass the cabin clamp
     }
     // inside upkeep
     if (cabinState.inside) {

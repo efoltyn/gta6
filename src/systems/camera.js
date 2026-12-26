@@ -2005,7 +2005,8 @@
     // photographing the top of your hat. Crouch/prone already own the pivot.
     const roomHeight = (roomK > 0 && !player.crouch && !flat && !chuteState)
       ? baseHeight - INT_HEIGHT_DROP * roomK : baseHeight;
-    height = smoothDamp(height, roomHeight, heightV, 0.18, fdt);
+    const bodyScale = !inBed && !driving && !chuteState && CBZ.game.mode === "city" && CBZ.playerChar?.stature || 1;
+    height = smoothDamp(height, roomHeight * bodyScale, heightV, 0.18, fdt);
     const tx = player.pos.x, ty = player.pos.y + height, tz = player.pos.z;
     // city: the rig yaw lazily chases the input yaw (frame-rate independent),
     // so quick mouse flicks read as a smoothed pan instead of a rigid lock.
@@ -2286,7 +2287,7 @@
       : 0;
     // the tier's pitch-BLIND look height — still the authored framing number,
     // now used as the input to the tilt solve rather than as the answer.
-    const lookYFlat = player.pos.y - 0.42 * portrait + (chuteState ? (chuteCanopy ? 3.45 : 0.92)
+    const lookYFlat = player.pos.y - 0.42 * portrait + bodyScale * (chuteState ? (chuteCanopy ? 3.45 : 0.92)
       : (inBed ? 0.22 : player.prone ? 0.62 : (player.crouch ? (TP ? 1.18 : 1.24) : (driving ? 1.9 : (shoulder ? (TP ? (tpLongLead ? 1.72 : TP.LOOK_Y) : 1.72) : (meleeFocus ? 1.52 : (TP ? TP.LOOK_Y : (surv ? 2.06 : 1.88))))))));
     let ltx, lty, ltz;
     if (CBZ.CONFIG.CAM_RDR2_ORBIT !== false && !chuteState) {
@@ -2404,7 +2405,7 @@
           // the eye is UP-positive, cam.pitch DOWN-positive
           const fpPitch = Math.max(-1.3, Math.min(1.3, -cam.pitch));
           const fcp = Math.cos(fpPitch);
-          introEye.set(player.pos.x, player.pos.y + (player.prone ? 0.55 : player.crouch ? 1.18 : 1.65), player.pos.z);
+          introEye.set(player.pos.x, player.pos.y + (CBZ.playerEyeHeight ? CBZ.playerEyeHeight() : player.prone ? 0.55 : player.crouch ? 1.18 : 1.65), player.pos.z);
           introAim.set(
             introEye.x - Math.sin(finalYaw) * fcp,
             introEye.y + Math.sin(fpPitch),
@@ -2644,7 +2645,7 @@
   function handsEye(out) {
     const P = player;
     const carEye = CBZ.moves && CBZ.moves.eyeY ? CBZ.moves.eyeY(P) : null;
-    const eyeH = P.prone ? 0.55 : P.crouch ? 1.18 : 1.65;     // fpsmode's own eye
+    const eyeH = CBZ.playerEyeHeight ? CBZ.playerEyeHeight() : P.prone ? 0.55 : P.crouch ? 1.18 : 1.65;     // fpsmode's own eye
     return out.set(P.pos.x, carEye != null ? carEye : P.pos.y + eyeH, P.pos.z);
   }
   // A connected swipe can end without a sustained seize. Show that impact

@@ -10,9 +10,9 @@ const canvas=()=>({width:64,height:64,style:{},addEventListener(){},toDataURL:()
 globalThis.document={createElement:canvas,createElementNS:canvas,addEventListener(){},body:{appendChild(){}},head:{appendChild(){}},getElementById:()=>null,querySelector:()=>null,querySelectorAll:()=>[]};
 globalThis.location={search:"?mode=city",href:"http://x/"};globalThis.localStorage={getItem:()=>null,setItem(){}};
 const load=f=>{try{vm.runInThisContext(fs.readFileSync(R+f,"utf8"),{filename:f});return 1;}catch(e){console.log("("+f+": "+String(e.stack).split("\n").slice(0,3).join(" ").slice(0,200)+")");}};load("src/vendor/three.r187.js");
-const C=globalThis.CBZ={game:{mode:"city",state:"playing"},CITY:{},CONFIG:{},colliders:[],deviceClass:"desktop",keepTextures:true,scene:new THREE.Scene(),camera:new THREE.PerspectiveCamera(),player:{pos:new THREE.Vector3()},onUpdate(){},onAlways(){},onUpdateSorted(){},onThirdDriving(){},afterBoot(){},clamp:(v,a,b)=>Math.max(a,Math.min(b,v)),rng:()=>.5,rand:()=>.5};
+const C=globalThis.CBZ={game:{mode:"city",state:"playing"},CITY:{},CONFIG:{},colliders:[],deviceClass:"phone",isMobileDevice:true,keepTextures:true,scene:new THREE.Scene(),camera:new THREE.PerspectiveCamera(),player:{pos:new THREE.Vector3()},onUpdate(){},onAlways(){},onUpdateSorted(){},onThirdDriving(){},afterBoot(){},clamp:(v,a,b)=>Math.max(a,Math.min(b,v)),rng:()=>.5,rand:()=>.5};
 C.cmat=C.mat=C.lambert=c=>new THREE.MeshLambertMaterial({color:typeof c==="number"?c:0xffffff});
-const listed=[...new Set([...page.matchAll(/<script src="(src\/[^"?]+)/g)].map(m=>m[1]))],want=/src\/(core\/seed|city\/(economy|carparts|carbody|carkanzler|carvista|carfuria|carsaetta|carlido|carobelisk|carmassiv|carwheels|carfittings|carplates|carseats|fueltanker|armored|playercars|emergencykit))\.js$/;for(const f of listed)if(want.test(f))load(f);
+const listed=[...new Set([...page.matchAll(/<script src="(src\/[^"?]+)/g)].map(m=>m[1]))],want=/src\/(core\/seed|city\/(economy|carparts|carbody|carbench|carkanzler|carvista|carfuria|carsaetta|carlido|carobelisk|carmassiv|carwheels|carfittings|carplates|carseats|fueltanker|armored|playercars|emergencykit))\.js$/;for(const f of listed)if(want.test(f))load(f);
 
 C.frontier={};load("src/frontier/coach_body.js");                                      // (the coach is Frontier's own body)
 const E=C.cityEcon,EK=C.emergencyKit,OUT={};const models=E.CARS.concat(EK&&EK.models?Object.values(EK.models).flat().filter(m=>m&&m.name):[],[C.frontier.COACH].filter(Boolean),
@@ -69,15 +69,40 @@ for(const m of models){
   const C1=col.filter(Boolean);
   // (mirrors stand out: a width is the middle of its neighbours')
   const med=(k,n)=>C1.map((c,i)=>C1.slice(Math.max(0,i-n),i+n+1).map(q=>q[k]).sort((a,b)=>a-b)[Math.min(i,n)]);const wl=med("wl",9),wr=med("wr",3);C1.forEach((c,i)=>{c.wl=wl[i]||c.wl;c.wr=Math.min(wr[i]||c.wr,c.wl);});
-  // few stations: where the roof line or the belt line bends
-  const keep=new Set([0,C1.length-1]);  // (a long lorry's bends are taken worst first, a tail lift must not use up what its cab needs)
-  if(m.long)for(const ix=[0,C1.length-1];ix.length<m.long;){let w=.05,k=-1;for(let j=1;j<ix.length;j++){const a=ix[j-1],b=ix[j];for(let i=a+1;i<b;i++){const t=(C1[i].z-C1[a].z)/(C1[b].z-C1[a].z);for(const q of ["yt","yb"]){const e=Math.abs(C1[i][q]-C1[a][q]-(C1[b][q]-C1[a][q])*t);if(e>w){w=e;k=i;}}}}if(k<0)break;keep.add(k);ix.push(k);ix.sort((a,b)=>a-b);}
-  else (function cut(a,b){let w=0,k=-1;for(let i=a+1;i<b;i++){const t=(C1[i].z-C1[a].z)/(C1[b].z-C1[a].z);for(const q of ["yt","yb","wr"]){const e=Math.abs(C1[i][q]-C1[a][q]-(C1[b][q]-C1[a][q])*t)*(q==="wr"?.6:1);if(e>w){w=e;k=i;}}}if(w>.055&&keep.size<16){keep.add(k);cut(a,k);cut(k,b);}})(0,C1.length-1);
+  // Anchor the bonnet before simplifying. The dark cowl, a scoop or a grille can win
+  // the material vote for the entire hood if they share a span with it. The side's
+  // dark run there is a wheel or a vent, never a window.
+  const hood=!m.make&&C.carBody.hoods.get(C.cityInferCarStyle(m))?.cut.front;
+  const keep=new Set([0,C1.length-1]);
+  if(hood){
+    for(const z of [hood.z0,hood.z1]){
+      const i=C1.findIndex(c=>c.z>=z);if(i>0)keep.add(z===hood.z0?i-1:i);
+    }
+    for(const c of C1)if(c.z>=hood.z0-CELL&&c.z<=hood.z1+CELL)c.yb=c.yt;
+  }
+  // Spend the same station budget on the worst remaining bend anywhere along the car.
+  // Recursing tail first could use all sixteen before it reached the windscreen.
+  const keys=m.long?["yt","yb"]:["yt","yb","wr"];
+  for(const ix=[...keep].sort((a,b)=>a-b);ix.length<(m.long||16);){
+    let w=m.long?.05:.055,k=-1;
+    for(let j=1;j<ix.length;j++){
+      const a=ix[j-1],b=ix[j];
+      for(let i=a+1;i<b;i++){
+        const t=(C1[i].z-C1[a].z)/(C1[b].z-C1[a].z);
+        for(const q of keys){
+          const e=Math.abs(C1[i][q]-C1[a][q]-(C1[b][q]-C1[a][q])*t)*(q==="wr"?.6:1);
+          if(e>w){w=e;k=i;}
+        }
+      }
+    }
+    if(k<0)break;keep.add(k);ix.push(k);ix.sort((a,b)=>a-b);
+  }
   const st=[...keep].sort((a,b)=>a-b).map(i=>C1[i]),face=[];
   for(let i=1;i<st.length;i++){
     const a=Math.round((st[i-1].z-z0)/CELL),b=Math.round((st[i].z-z0)/CELL),vote=(f)=>{const n=[0,0,0,0,0,0];for(let z=a;z<=b;z++)f(z,n);let k=1;for(let q=1;q<6;q++)if(n[q]>n[k])k=q;return k;};
     const up=vote((z,n)=>{const t=(z-a)/Math.max(1,b-a),yb=st[i-1].yb+(st[i].yb-st[i-1].yb)*t,yt=st[i-1].yt+(st[i].yt-st[i-1].yt)*t;for(let y=Math.round(yb/CELL)+1;y<yt/CELL-1;y++)n[S(z,y)||0]++;}),tp=vote((z,n)=>{for(let x=mid-9;x<=mid+9;x++)n[T(z,x)]++;});
-    face.push(up===2?2:1,tp===2?2:1);
+    const paint=hood&&st[i].z>hood.z0&&st[i-1].z<hood.z1;
+    face.push(up===2?2:1,tp===2&&!paint?2:1);
   }
   // the wheels: where it touches the ground
   const run=[];for(let z=0,r=-1;z<=nz;z++){const on=z<nz&&S(z,1);if(on){if(r<0)r=z;}else if(r>=0){run.push([(r+z-1)/2]);r=-1;}}

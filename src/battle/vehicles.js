@@ -1174,7 +1174,7 @@ function vehFireKE(u, w, t, dist) {
   if (dCam < 600) { try { CBZ.sfx(w.kind === "cannon" ? "explosion" : "shoot_shotgun", { dist: dCam, ghost: true, volume: 0.9, pitch: w.kind === "cannon" ? 0.55 : 1.2 }); } catch (e) {} }
   if (!hit) { missImpact(from, _v, camDist2(_v), w.kind === "cannon"); return; }
   stats[u.team].hits++; u.hitsF++;
-  hurtMan(t, w.beh || 400, { by: u, threat: { pen: w.pen || 300, beh: w.beh || 400, he: false, cls: w.keCls || (w.kind === "cannon" ? "apfsds" : "ap") } });
+  hurtMan(t, w.beh || 400, { by: u, origin: from, at: _v, shotKind: "Shell", threat: { pen: w.pen || 300, beh: w.beh || 400, he: false, cls: w.keCls || (w.kind === "cannon" ? "apfsds" : "ap") } });
 }
 /* A GUN'S SHOT, SEEN (systems/gunfx.js flies it). The round is its
    munition row's: its calibre and its velocity, and a tank or IFV round
@@ -1280,7 +1280,7 @@ function vehFireHE(u, w, t, dist) {
   // through CBZ.strike (a direct hit on a hull is its own pen, the rest blast)
   const rk = {
     pos: V().copy(from), vel: vel, grav: g, t: 0, by: u, life: Math.max(7, sol.t * 1.5 + 2),
-    mun: he.mun || null, he: he, tgt: t.fake ? null : t,
+    replayKind: w.guided ? "Missile" : w.kind === "rockets" ? "Rocket" : "Shell", mun: he.mun || null, he: he, tgt: t.fake ? null : t,
     /* THE FUZE ARMS DOWNRANGE. A shell arms on setback and spin a few tens
        of metres out, a rocket once its motor has carried it clear: a round
        that clips the lip of the dune in front of its own launcher is a dud,
@@ -1336,6 +1336,7 @@ function vehShotEnd(s) { if (s.fx && CBZ.munitions) { CBZ.munitions.flightEnd(s.
 function stepVehShots(u, sdt) {
   for (let k = u.shots.length - 1; k >= 0; k--) {
     const s = u.shots[k], w = s.w, t = s.tgt;
+    CBZ.killReplay?.sample(s, s.fx ? s.vp : s.pos, "Missile");
     s.t += sdt;
     const tx = t.pos.x, ty = t.pos.y + (t.aimY || 1), tz = t.pos.z;
     const dx = tx - s.pos.x, dy = ty - s.pos.y, dz = tz - s.pos.z, d = Math.hypot(dx, dy, dz) || 1;
@@ -1349,7 +1350,7 @@ function stepVehShots(u, sdt) {
     if (sw && (step < d - 1.5)) {
       vehShotEnd(s);
       u.shots.splice(k, 1);
-      vehShotLand(u, w, null, sw.x - dx / d * 0.15, sw.y - dy / d * 0.15, sw.z - dz / d * 0.15, dx / d, dz / d, sw);
+      vehShotLand(u, w, null, sw.x - dx / d * 0.15, sw.y - dy / d * 0.15, sw.z - dz / d * 0.15, dx / d, dz / d, sw, s.replay);
       continue;
     }
     if (step >= d || s.t > 30 || t.dead) {
@@ -1367,7 +1368,7 @@ function stepVehShots(u, sdt) {
         bx += Math.cos(a) * r; bz += Math.sin(a) * r;
         if (!t.air) by = HOST.groundAt(bx, bz) + 0.3; else by += (lcg() - 0.5) * r;
       }
-      vehShotLand(u, w, hit ? t : null, bx, by, bz, dx / d, dz / d, null);
+      vehShotLand(u, w, hit ? t : null, bx, by, bz, dx / d, dz / d, null, s.replay);
       continue;
     }
     s.pos.x += dx / d * step; s.pos.y += dy / d * step; s.pos.z += dz / d * step;
@@ -1378,16 +1379,16 @@ function stepVehShots(u, sdt) {
    struck (top attack on the roof: TOW-2B, Javelin, Hellfire's dive), then
    its warhead bursts there through CBZ.strike for everybody else, the wall
    it is against and the parked machine beside it. */
-function vehShotLand(u, w, t, x, y, z, dirx, dirz, sw) {
+function vehShotLand(u, w, t, x, y, z, dirx, dirz, sw, replay) {
   const MT = CBZ.munitionTable, f = MT && MT.fx(w.mun);
   if (t && !t.dead) {
     stats[u.team].hits++; u.hitsF++;
     const shaped = f ? f.shaped : true;
-    hurtMan(t, w.beh || 800, { by: u, at: { x: x, y: y, z: z }, threat: { pen: w.pen || 600, beh: w.beh || 800, he: !!(f && f.W > 0),
+    hurtMan(t, w.beh || 800, { by: u, replay: replay, at: { x: x, y: y, z: z }, threat: { pen: w.pen || 600, beh: w.beh || 800, he: !!(f && f.W > 0),
       cls: shaped ? (w.kind === "missile" ? "atgm" : "heat") : f && f.W > 0 ? "he" : "ke", top: !!(t.air || w.top) } });
   }
   if (STUDIO.boom && (w.he || (f && f.W > 0))) {
-    STUDIO.boom({ x: x, y: y, z: z }, { mun: (w.he && w.he.mun) || w.mun, by: u, direct: t || null, dirx: dirx, dirz: dirz,
+    STUDIO.boom({ x: x, y: y, z: z }, { replay: replay, mun: (w.he && w.he.mun) || w.mun, by: u, direct: t || null, dirx: dirx, dirz: dirz,
       struck: sw ? { kind: sw.ground ? "ground" : "collider", c: sw.c } : t ? { kind: t.air ? "air" : "body", target: t } : null,
       contact: !!(sw && !sw.ground), radius: (w.he && w.he.blast) || 5, power: (w.he && w.he.power) || 1.4 });
   } else if (CBZ.muzzleFlash) { try { CBZ.muzzleFlash({ x: x, y: y, z: z }, { scale: 3 }); } catch (e) {} }

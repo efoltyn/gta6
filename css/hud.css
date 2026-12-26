@@ -919,3 +919,63 @@ body.prison-bare #interactName{
 /* a voice out of a set (city/nightradio.js): one line, the colour of its dial */
 #speech .say.radio{ color:#ffe2b4; font-weight:500; font-style:italic; max-width:none; white-space:nowrap; }
 body.full-map-open #speech, body.sim-view #speech{ display:none !important; }
+
+/* Frontier diplomacy uses the chart shell's safe insets, including on rotation. */
+#fullMapDiplomacy {
+  flex:none; margin-left:auto; min-height:44px; padding:8px 14px; border-radius:10px;
+  background:#081624ed; color:#b9f4ff; border:1px solid #7de7ff88;
+  font:700 13px Fredoka,system-ui,sans-serif; cursor:pointer; touch-action:manipulation;
+}
+#fullMapDiplomacy:hover,#fullMapDiplomacy[aria-expanded=true]{background:#afeffc;color:#082438}
+#fullMap.diplomacy-open :is(.fullmap-foot,.fullmap-legend,#fullMapPlaceHint){display:none}
+#fullMapCountries {
+  position:absolute; z-index:4; left:var(--fm-l); top:calc(var(--fm-t) + 54px); bottom:var(--fm-b);
+  box-sizing:border-box; width:clamp(260px,34%,350px); overflow:auto; overscroll-behavior:contain;
+  touch-action:pan-y; scrollbar-width:thin; scrollbar-color:#48718b transparent;
+  background:#091927f7; border:1px solid #a6dfff4d; border-radius:15px;
+  box-shadow:0 10px 24px #05121f50; color:#f1f7ff;
+  font:600 14px/1.3 Fredoka,system-ui,sans-serif; padding:0 14px 14px; overflow-wrap:anywhere;
+}
+#fullMapCountries nav {
+  display:flex; position:sticky; top:0; z-index:1; padding:6px; margin:0 -14px 10px;
+  background:#12293b; border-bottom:1px solid #7de7ff33;
+}
+#fullMapCountries button {
+  display:flex; flex:1; min-width:0; min-height:44px; align-items:center; gap:9px; padding:7px 6px;
+  text-align:left; color:inherit; background:transparent; border:0; border-radius:8px;
+  cursor:pointer; font:inherit; line-height:1.25; touch-action:manipulation;
+}
+#fullMapCountries > button{width:100%}
+#fullMapCountries nav button{justify-content:center;font-size:13px}
+#fullMapCountries button:hover{background:#95daf622}
+#fullMapCountries button:is([aria-current],.visa){background:#aaf2ff;color:#09243c;justify-content:center}
+#fullMapCountries .visa{margin-top:10px;text-align:center}
+#fullMapCountries h2 {display:flex;align-items:center;gap:12px;margin:12px 0 4px;font-size:20px}
+#fullMapCountries canvas{flex:none;width:24px;height:16px;border-radius:2px;box-shadow:0 0 0 1px #e3fcff45}
+#fullMapCountries h2 canvas{width:36px;height:24px}
+#fullMapCountries :is(h3,p){display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0}
+#fullMapCountries h3{
+  padding:11px 0 4px; margin-top:10px; border-top:1px solid #91c9fb38; text-transform:uppercase;
+  font:700 11px/1.25 system-ui,sans-serif; color:#95d7f3; letter-spacing:1.25px;
+}
+#fullMapCountries h3 b{font-size:14px}
+#fullMapCountries p{text-align:right;padding:5px 0}
+#fullMapCountries p b{font-weight:500;color:#b1c7d6}
+#fullMapCountries small{display:block;color:#abc7da;font:500 12px/1.4 system-ui,sans-serif;margin:3px 0}
+#fullMapCountries [role=status]{padding:8px;background:#ffffff12;border-radius:8px;color:#fff}
+#fullMapCountries button span{flex:1}
+#fullMapCountries button b{font-size:18px;color:#92bfda}
+#fullMapCountries em{font:700 11px system-ui,sans-serif;color:#ffd78a}
+#fullMapCountries .atlas-pair {display:flex; align-items:center; margin:4px 0; background:#fff1; border-radius:10px}
+#fullMapCountries .atlas-pair strong{font-size:12px}
+#fullMapCountries .atlas-pair button{flex-direction:column;justify-content:center;align-self:stretch;text-align:center;gap:6px;color:#eef7ff;font-size:13px}
+#fullMapCountries .war{color:#ff9289}
+#fullMapCountries .ally{color:#7bffde}
+#fullMapCountries .held{color:#ffdc79}
+@media (max-width:610px), (orientation:portrait) {
+  #fullMapCountries{top:auto;right:var(--fm-r);width:auto;height:min(48%,450px)}
+  #fullMap.diplomacy-open #fullMapZoom{top:calc(var(--fm-t) + 65px); transform:none}
+  #fullMapDiplomacy{padding:8px 10px}
+  #fullMap:has(#fullMapDiplomacy:not([hidden])) .fullmap-titlechip{padding:6px 7px}
+  #fullMap:has(#fullMapDiplomacy:not([hidden])) #fullMapTitle{font-size:12px;letter-spacing:1px}
+}

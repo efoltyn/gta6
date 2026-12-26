@@ -140,6 +140,14 @@
   //  §2  RESOLVE
   // ============================================================
   const CUSTOM = Object.create(null);   // nation id -> design the President adopted
+  // Guest cloth is a temporary overlay. Hydration and saves continue to
+  // address only this player's own adopted designs.
+  let visiting = null;
+  function guestDesigns(flags) {
+    const prior = visiting;
+    visiting = flags;
+    for (const key of new Set([...Object.keys(CUSTOM),...Object.keys(prior||{}),...Object.keys(flags||{})])) refresh(key);
+  }
   const REGIME = Object.create(null);   // nation id -> REGIMES key
   const OVER = Object.create(null);     // nation id -> whose flag flies there now (it has been conquered: src/frontier/realm.js)
   function h32(s) { s = String(s || ""); let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
@@ -193,7 +201,8 @@
       return generated(id);
     }
     const base = NATIONS[id];
-    if (CUSTOM[id]) return Object.assign(clone(CUSTOM[id]), { ratio: ratioOf(id), custom: true });
+    const active = (visiting || CUSTOM)[id];
+    if (active) return Object.assign(clone(active), { ratio: ratioOf(id), custom: true });
     if (REGIME[id] && REGIMES[REGIME[id]]) return Object.assign(clone(REGIMES[REGIME[id]]), { ratio: ratioOf(id), regime: REGIME[id] });
     if (base) return clone(base);
     // a real country or force (battle/core/countries.js)
@@ -1713,14 +1722,14 @@
   // ============================================================
   const g = CBZ.game || (CBZ.game = {});
   function emit(evt, payload) { const P = CBZ.presidency; if (P && P.emit) { try { P.emit(evt, payload); } catch (e) {} } A.events++; }
-  function nameOf(id) { const r = polRec(id); return (r && r.name) || (NATIONS[id] && NATIONS[id].name) || id; }
+  function nameOf(id) { const r = polRec(id); return CBZ.countrySetup?.name(id) || (r && r.name) || (NATIONS[id] && NATIONS[id].name) || id; }
   function setCustom(id, design, quiet) {
     id = String(id || "republic");
     if (design) {
       const d = {
         layout: LAY[design.layout] ? design.layout : "tricolour-v",
         colors: (design.colors || []).slice(0, 4).map(String),
-        emblem: design.emblem && design.emblem.kind ? { kind: String(design.emblem.kind), color: design.emblem.color || C.gold, color2: design.emblem.color2, color3: design.emblem.color3, n: design.emblem.n } : { kind: "none" },
+        emblem: design.emblem && design.emblem.kind ? { kind: String(design.emblem.kind), color: design.emblem.color || C.gold, color2: design.emblem.color2, color3: design.emblem.color3, n: design.emblem.n, at: design.emblem.at } : { kind: "none" },
       };
       if (design.stripes) d.stripes = design.stripes | 0;
       if (design.cantonStripes) d.cantonStripes = design.cantonStripes | 0;
@@ -1732,6 +1741,7 @@
     refresh(id);
     stamp();
     if (!quiet) {
+      CBZ.net?.syncCountries?.();
       const text = "President unveils new national flag";
       // THE ACT (city/politics.js): a new flag is a move on the nation itself
       if (CBZ.politics && CBZ.politics.act && CBZ.politics.owns && CBZ.politics.owns(id)) { try { CBZ.politics.act("flag", { by: "self" }); } catch (e) {} }
@@ -1772,12 +1782,12 @@
     if (typeof commit !== "function") return;
     _wrapped = true;
     if (!commit._flagWrap) {
-      const w = function () { stamp(); return commit.apply(this, arguments); };
+      const w = function () { hydrate(); stamp(); return commit.apply(this, arguments); };
       w._flagWrap = true; CBZ.cityWorldCommit = w;
     }
     const col = CBZ.cityWorldCollect;
     if (typeof col === "function" && !col._flagWrap) {
-      const wc = function () { stamp(); return col.apply(this, arguments); };
+      const wc = function () { hydrate(); stamp(); return col.apply(this, arguments); };
       wc._flagWrap = true; CBZ.cityWorldCollect = wc;
     }
   }
@@ -1882,19 +1892,23 @@
     CBZ.interactions.registerZone({
       id: "flag-designer", thumb: true, kind: "flagstand", radius: 1.9, prio: 13,
       find: function (px, pz) {
-        if (!presSeated()) return null;
+        if (!presSeated() || CBZ.net?.guest?.()) return null;
         const b = ovalStaff(px, pz, 1.9);
         if (!b || b.s.id !== home()) return null;
-        return { x: b.w.x, y: b.w.y + 1.4, z: b.w.z, kind: "flagstand", staff: b.s };
+        return { x: b.w.x, y: b.w.y + 1.4, z: b.w.z, kind: "flagstand", name: "National flag", staff: b.s };
       },
       options: [{
         id: "flag-pattern", slot: "e", prio: 20, campaignSafe: true,
-        label: function () { return DZ.draft ? "Restyle" : "Redesign"; },
+        label: function () { return DZ.draft ? "Pattern" : "Design flag"; },
         canShow: function () { return true; },
         onSelect: function (t) {
           if (!DZ.draft) { const b = t && t.staff ? t.staff : (TAGS.oval || [])[0]; if (b) designer.begin(b, home()); }
           else designer.pattern();
         },
+      }, {
+        id: "country-rename", prio: 16, campaignSafe: true, label: "Rename country",
+        canShow: function () { return !!CBZ.countrySetup && !DZ.draft && !CBZ.net?.guest?.(); },
+        onSelect: function () { CBZ.countrySetup.rename(home()); },
       }, {
         id: "flag-adopt", hold: true, prio: 18, campaignSafe: true,
         label: "Adopt",
@@ -1914,7 +1928,7 @@
         onSelect: function () { designer.cancel(); },
       }],
     });
-    if (CBZ.interactions.describe) { try { CBZ.interactions.describe("flagstand", function () { return { label: "", note: "" }; }); } catch (e) {} }
+    if (CBZ.interactions.describe) { try { CBZ.interactions.describe("flagstand", function () { return { label: "National flag", note: nameOf(home()) }; }); } catch (e) {} }
   }
 
   // ============================================================
@@ -1955,7 +1969,7 @@
   }
 
   CBZ.flags = {
-    designFor: designFor, nationAt: nationAt, home: home, ids: ids, ratioOf: ratioOf,
+    guestDesigns: guestDesigns, hydrate: hydrate, designFor: designFor, nationAt: nationAt, home: home, ids: ids, ratioOf: ratioOf,
     paint: paint, dataURL: dataURL, material: material, texture: texture, bannerMaterial: bannerMaterial,
     pole: pole, half: half, isHalf: function (id) { return !!DOWN[id]; }, staff: staff, banner: banner, hand: hand, car: car, flush: flush,
     setCustom: setCustom, setRegime: setRegime, setOver: setOver, custom: function (id) { return CUSTOM[id] ? clone(CUSTOM[id]) : null; },

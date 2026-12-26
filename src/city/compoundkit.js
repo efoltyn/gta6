@@ -1611,16 +1611,30 @@
     if (P.driving && P._vehicle && P._vehicle.pos) return P._vehicle.pos;
     return P.pos;
   }
+  CBZ.compoundDoorTry = function(kick){
+    const pos=CBZ.player.pos;
+    for(const gate of live.gate){
+      if(!gate.alive||gate.open||gate.forced||(!gate.locked&&isMine(gate))||
+          Math.abs(pos.y-(gate.pos.y||0))>2||gateDist2(gate,pos.x,pos.z)>2.25)continue;
+      const a=alongDir(gate.rot);
+      const t=Math.max(-3,Math.min(3,(pos.x-gate.pos.x)*a.x+(pos.z-gate.pos.z)*a.z));
+      if(CBZ.doorContact(gate,gate.pos.x+a.x*t,gate.pos.z+a.z*t,kick,false,6,()=>{
+        gate.forced=true;gate.locked=false;gateOpen(gate,true);
+        if(!isMine(gate))CBZ.cityCrime?.(45,{x:gate.pos.x,z:gate.pos.z,type:"burglary"});
+      }))return true;
+    }
+    return false;
+  };
   function gateDecide(p) {
     const now = nowS();
     const P = CBZ.player;
     const pp = playerXZ();
     let want = null;
     if (now < p._manualT) want = p.open;
-    else if (p.locked) want = p.open;
+    else if (p.locked && !p.forced) want = p.open;
     else {
       let friend = false;
-      if (pp && isMine(p)) {
+      if (pp && (p.forced || isMine(p))) {
         const r = (P && P.driving) ? 16 : 4.8;
         if (gateDist2(p, pp.x, pp.z) < r * r) friend = true;
       }
@@ -1661,7 +1675,7 @@
   function garageDecide(p) {
     const pp = playerXZ(), P = CBZ.player;
     let want = false;
-    if (pp && isMine(p)) {
+    if (pp && (p.forced || isMine(p))) {
       const d = lpt(p, 0, -GA_D / 2);
       const dx = pp.x - d.x, dz = pp.z - d.z, r = (P && P.driving) ? 14 : 7;
       if (dx * dx + dz * dz < r * r) want = true;
@@ -1677,7 +1691,7 @@
   function hangarDecide(p) {
     const pp = playerXZ(), P = CBZ.player;
     let want = false;
-    if (pp && isMine(p)) {
+    if (pp && (p.forced || isMine(p))) {
       const d = lpt(p, 0, -HG_D / 2);
       const dx = pp.x - d.x, dz = pp.z - d.z;
       const r = (P && P._aircraft) ? 52 : ((P && P.driving) ? 28 : 18);
@@ -1773,19 +1787,13 @@
       },
       options: [
         {
-          id: "ck-gate-toggle", slot: "e", prio: 2,
-          canShow: function (t) { return isMine(t); },
-          label: function (t) { return t._want ? "Close" : "Open"; },
-          onSelect: function (t) { gateOpen(t, !t._want); },
-        },
-        {
           id: "ck-gate-lock", slot: "i", prio: 2,
           canShow: function (t) { return isMine(t); },
           label: function (t) { return t.locked ? "Unlock" : "Lock"; },
           onSelect: function (t) {
-            t.locked = !t.locked;
+            t.locked = !t.locked; t.forced = false;
             if (t.locked) { t.open = false; t._want = false; t._manualT = -1e9; }
-            note(t.locked ? "Gate locked. It stays shut until you open it." : "Gate unlocked. It opens for you and your crew.", 2);
+            note(t.locked ? "Gate locked." : "Gate unlocked. It opens for you and your crew.", 2);
             commit();
           },
         },

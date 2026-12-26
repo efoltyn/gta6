@@ -698,6 +698,7 @@
     const shR2 = 260 * 260;
     for (let i = 0; i < placed.length; i++) {
       const r = placed[i], g = r && r.group;
+      if (r?._armyHidden && g) { g.visible=false; continue; }
       if (!g || r.taken || r._aiActive || r._heldBy) { if (g && g.userData.fleetAsleep) { g.visible = true; g.userData.fleetAsleep = false; } continue; }
       const dx = r.pos.x - cam.x, dz = r.pos.z - cam.z;
       const d2 = dx * dx + dz * dz;
@@ -768,10 +769,18 @@
     return true;
   }
   function fleetIdle(deadline, gen) {
+    if (gen !== FLEET.gen) return;
     FLEET.idleAsked = false;
-    if (gen !== FLEET.gen || FLEET.state !== "building") return;
-    do fleetPark();
-    while (FLEET.state === "building" && !fleetWaits() && deadline && !deadline.didTimeout && deadline.timeRemaining() > 6);
+    if (FLEET.state !== "building" || fleetWaits()) return;
+    // A generous idle callback can still overrun the next input frame.
+    // Never chain two cold templates or drain a whole queue in one callback.
+    const until = performance.now() + (CBZ.isMobileDevice ? 3 : 5);
+    let count = 0, id;
+    do {
+      id = FLEET.queue[0]?.id;
+      fleetPark();
+    } while (++count < 3 && FLEET.state === "building" && FLEET.queue[0]?.id === id &&
+      !fleetWaits() && deadline && !deadline.didTimeout && deadline.timeRemaining() > 6 && performance.now() < until);
   }
   CBZ.fortBrandtFleet = {
     ensure: fleetEnsure,
@@ -918,11 +927,24 @@
       while (p && p !== GAR.root) p = p.parent;
       if (!p) return;
     }
+    // Fill the building the player is approaching first. Previously all
+    // interiors started together at the middle of the motor pool, while
+    // buildings on the edge could stay empty even right at their door.
+    let furnished = false;
     if (FORT_INTERIORS.length) {
-      const PL0 = CBZ.player;
-      if (PL0 && PL0.pos && !PL0._aircraft && (PL0.pos.y || 0) < 30 && Math.hypot(PL0.pos.x - CEN_X, PL0.pos.z - CEN_Z) < 220) {
-        const fn = FORT_INTERIORS.shift();
-        if (typeof fn === "function") { try { fn(); } catch (e) {} }
+      const P = CBZ.player, p = P?.pos;
+      if (p && !P._aircraft && (p.y || 0) < 30) {
+        let best = -1, dist = Infinity;
+        for (let i = 0; i < FORT_INTERIORS.length; i++) {
+          const b = FORT_INTERIORS[i].at;
+          const d = Math.hypot(p.x - CEN_X - b.x, p.z - CEN_Z - b.z) - Math.hypot(b.w || 0, b.d || 0) * .5;
+          if (d < dist) { best = i; dist = d; }
+        }
+        if (best >= 0 && (dist < 65 || (dist < 260 && !(garrisonWork.ticks % 5)))) {
+          const q = FORT_INTERIORS.splice(best, 1)[0];
+          try { q.run(); } catch (e) {}
+          furnished = true;
+        }
       }
     }
     const troops = GAR.troops;
@@ -937,7 +959,7 @@
     // one man a frame (it was two: a soldier is a whole character and his
     // kit, and the frame that stands two up pays for both).
     // CONFIG.FORT_TROOP_PACE = false is two again.
-    if (!CBZ.citySpawnDraining && GAR.next >= 0) {
+    if (!furnished && !CBZ.citySpawnDraining && GAR.next >= 0) {
       const PL1 = CBZ.player;
       const skipAirSpawn = CBZ.deviceClass === "phone" && PL1 && PL1._aircraft &&
         (garrisonWork.ticks < 8 || ((PL1.pos && PL1.pos.y) || 0) > 25 || ((garrisonWork.ticks + 1) & 3) !== 0);
@@ -1196,7 +1218,7 @@
         const bldg = KIT.buildings[id];
         if (!bldg) continue;
         if (deferFit) {
-          FORT_INTERIORS.push(function () { if (BASE.parent) CBZ.baseFitout.shell(bldg, id); });
+          FORT_INTERIORS.push({ at: PLAN.build.find(b => b.id === id) || { x: 0, z: 0 }, run() { if (BASE.parent) CBZ.baseFitout.shell(bldg, id); } });
         } else {
           CBZ.baseFitout.shell(bldg, id);
           yield "fit:" + id;
@@ -1210,7 +1232,7 @@
           const cab = KIT.tower && KIT.tower.cab;
           if (!cab) continue;
           if (deferFit) {
-            FORT_INTERIORS.push(function () { if (BASE.parent) CBZ.baseFitout.towerCab(BASE, toW, cab.x, cab.y, cab.z, cab.r, cab.well); });
+            FORT_INTERIORS.push({ at: b, run() { if (BASE.parent) CBZ.baseFitout.towerCab(BASE, toW, cab.x, cab.y, cab.z, cab.r, cab.well); } });
           } else {
             CBZ.baseFitout.towerCab(BASE, toW, cab.x, cab.y, cab.z, cab.r, cab.well);
           }
@@ -1219,13 +1241,13 @@
             const sg = new THREE.Group(); sg.position.set(b.x, 0, b.z); sg.rotation.y = b.yaw || 0; BASE.add(sg);
             CBZ.baseFitout.shed(sg, function (x, z) { return { x: CEN_X + b.x + x, y: 0, z: CEN_Z + b.z + z }; }, b.w - 0.6, b.d, b.id);
           };
-          if (deferFit) FORT_INTERIORS.push(function () { if (BASE.parent) runShed(); }); else runShed();
+          if (deferFit) FORT_INTERIORS.push({ at: b, run() { if (BASE.parent) runShed(); } }); else runShed();
         } else if (b.kind === "hangar") {
           const runHangar = function () {
             const hg = new THREE.Group(); hg.position.set(b.x, 0, b.z); hg.rotation.y = b.yaw || 0; BASE.add(hg);
             CBZ.baseFitout.hangar(hg, function (x, z) { return { x: CEN_X + b.x + x, y: 0, z: CEN_Z + b.z + z }; }, b.w - 1, b.d - 1, b.x);
           };
-          if (deferFit) FORT_INTERIORS.push(function () { if (BASE.parent) runHangar(); }); else runHangar();
+          if (deferFit) FORT_INTERIORS.push({ at: b, run() { if (BASE.parent) runHangar(); } }); else runHangar();
         } else continue;
         if (!deferFit) yield "fit:" + b.kind + ":" + (b.id || i);
       }

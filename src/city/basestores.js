@@ -52,7 +52,7 @@
   function resupply(list, last, day) { let n = Math.floor((day - last) / DAYS); const out = list.slice(); while (n-- > 0) { let k = -1; for (let i = 0; i < out.length; i++) if (out[i] && (k < 0 || out[i] < out[k])) k = i; if (k < 0) break; out[k] = 0; } return out; }
   const rules = { holds: holds, resupply: resupply, KEEP: KEEP, LOAD: LOAD, spot: spot };
 
-  const S = { parts: null, bunk: [], tanks: null, lorries: [], work: null, day: -1, t: 0, seen: 0, stood: 0 };
+  const S = { parts: null, bunk: [], tanks: null, lorries: [], day: -1, t: 0, seen: 0, stood: 0 };
   function g() { return CBZ.game || {}; }
   function E() { return CBZ.cityEcon || null; }
   function today() { try { return (CBZ.worldDay ? CBZ.worldDay() : CBZ.dayCount ? CBZ.dayCount() : 0) | 0; } catch (e) { return 0; } }
@@ -103,12 +103,23 @@
   function leaves(k) { const L = k.o.leaves; if (L[0]) L[0].rotation.y = -k.a * 1.95; if (L[1]) L[1].rotation.y = k.a * 1.95; const c = k.o.door; if (!c) return; if (k.a > 0.35 && !k.free) { k.free = true; if (CBZ.colliderRemove) CBZ.colliderRemove(c); } else if (k.a <= 0.35 && k.free) { k.free = false; if (CBZ.colliderAdd) CBZ.colliderAdd(c); } }
   function doorAt(k) { return { x: k.x + 0.2, z: k.z + k.o.d / 2 + 0.5 }; }
   function openUp(k, on) { k.open = !!on; book().bunk[k.i].open = on ? today() || 1 : 0; const d = doorAt(k); sfx(on ? "door_open" : "door_close", d.x, d.z); }
-  // breaking the lock: he stands to it; blow after blow, and whoever is near looks up
-  function workTick(dt) {
-    const w = S.work, P = CBZ.player; if (!w) return; const d = doorAt(w.k); if (!P || P.dead || P.driving || Math.hypot(P.pos.x - d.x, P.pos.z - d.z) > 2.4 || w.k.open) { S.work = null; return; }
-    w.t += dt; if ((w.hit -= dt) <= 0) { w.hit = 1.3; sfx("metal_hit", d.x, d.z); if (CBZ.shake) { try { CBZ.shake(0.04); } catch (e) {} } if (CBZ.cityPostAlert) { try { CBZ.cityPostAlert(d.x, d.z, 34); } catch (e) {} } }
-    if (w.t >= 10) { S.work = null; book().bunk[w.k.i].broke = 1; openUp(w.k, true); if (CBZ.cityCrime) { try { CBZ.cityCrime(70, { type: "burglary", x: d.x, z: d.z }); } catch (e) {} } }
-  }
+  CBZ.fortDoorTry = function(kick) {
+    const p=CBZ.player.pos;
+    if(!S.bunk.length || Math.abs(p.y)>1.9)return false;
+    for(const k of S.bunk){
+      if(k.open || k.t.destroyed || Math.abs(p.x-k.x)>12 || Math.abs(p.z-k.z)>16)continue;
+      const d=doorAt(k);
+      if(CBZ.doorContact(k,d.x,d.z,kick,!!book().bunk[k.i].broke,7,()=>{
+        book().bunk[k.i].broke=1;
+        openUp(k,true);
+      },gives=>{
+        sfx("metal_hit",d.x,d.z);
+        CBZ.cityPostAlert?.(d.x,d.z,34);
+        if(gives)CBZ.cityCrime?.(70,{type:"burglary",x:d.x,z:d.z});
+      }))return true;
+    }
+    return false;
+  };
   // the base stands to round (x, z), for four minutes
   function stand(x, z) { const ST = CBZ.cityBaseStandTo; if (!ST || ST.on && ST.on()) return; try { ST(true, { x: x, z: z }); S.stood = 240; } catch (e) {} }
   // a door that stands open: the next man who comes by and can see it
@@ -192,7 +203,7 @@
   function list(ctx, px, pz) {
     TOK.length = 0; const y = CBZ.player && CBZ.player.pos ? CBZ.player.pos.y || 0 : 0;
     for (let i = 0; i < S.bunk.length; i++) {
-      const k = S.bunk[i]; if (k.t.destroyed || Math.abs(px - k.x) > 12 || Math.abs(pz - k.z) > 16) continue; const d = doorAt(k), K = k.tok || (k.tok = { door: { what: "door", k: k, y: 1.2 }, p: KEEP[i] ? KEEP[i].map(function (id, p) { return { what: "pallet", k: k, p: p, id: id, y: 0.7 }; }) : [] }); K.door.x = d.x; K.door.z = d.z; TOK.push(K.door);
+      const k = S.bunk[i]; if (k.t.destroyed || Math.abs(px - k.x) > 12 || Math.abs(pz - k.z) > 16) continue; const K = k.tok || (k.tok = { p: KEEP[i] ? KEEP[i].map(function (id, p) { return { what: "pallet", k: k, p: p, id: id, y: 0.7 }; }) : [] });
       if (k.open) for (let p = 0; p < K.p.length; p++) { const q = spot(p), t = K.p[p]; if (!(book().bunk[i].left[p] > 0)) continue; t.x = k.x + q.x; t.z = k.z + q.z; t.y = q.y + 0.4; TOK.push(t); }
     }
     for (let i = 0; i < S.lorries.length; i++) { const c = S.lorries[i]; if (!c || c.dead || c._gone || !c.pos || Math.abs(c.v || 0) > 0.6) continue; const q = tailOf(c), t = c._tail || (c._tail = { what: "lorry", c: c, y: 1.6 }), in_ = CBZ.fortLorry && CBZ.fortLorry.inBack && y > 1.2 && Math.hypot(px - c.pos.x, pz - c.pos.z) < 3.6; t.x = in_ ? c.pos.x : q.x; t.z = in_ ? c.pos.z : q.z; TOK.push(t); }
@@ -202,12 +213,9 @@
   function wire() {
     const I = CBZ.interactions; if (wired || !I || !I.registerFixtures) return; wired = true;
     I.registerFixtures({
-      id: "fort-stores", thumb: "armed", kind: "fortstore", prio: 9, list: list, reach: function (t) { return t.what === "door" ? 2.4 : 2.2; }, dot: function () { return 0.35; },
-      name: function (t) { const d = t.what === "pallet" ? def(t.id) : null; return t.what === "door" ? "Magazine " + (t.k.i + 1) : d ? d.label : "Army lorry"; },
+      id: "fort-stores", thumb: "armed", kind: "fortstore", prio: 9, list: list, reach: function (t) { return 2.2; }, dot: function () { return 0.35; },
+      name: function (t) { const d = t.what === "pallet" ? def(t.id) : null; return d ? d.label : "Army lorry"; },
       verbs: [
-        { id: "fort-door-break", slot: "e", prio: 6, bad: true, label: function () { return words("Break the lock"); }, canShow: function (t) { return t.what === "door" && !t.k.open && !S.work && !book().bunk[t.k.i].broke; }, onSelect: function (t) { S.work = { k: t.k, t: 0, hit: 0.2 }; } },
-        { id: "fort-door-open", slot: "e", prio: 6, label: function () { return words("Open the doors"); }, canShow: function (t) { return t.what === "door" && !t.k.open && !!book().bunk[t.k.i].broke; }, onSelect: function (t) { openUp(t.k, true); } },
-        { id: "fort-door-shut", slot: "e", prio: 5, label: function () { return words("Shut the doors"); }, canShow: function (t) { return t.what === "door" && t.k.open; }, onSelect: function (t) { openUp(t.k, false); } },
         { id: "fort-crate", slot: "e", prio: 7, bad: true, label: function () { return words("Take a crate"); }, canShow: function (t) { return t.what === "pallet" && !full(); }, onSelect: function (t) { const L = book().bunk[t.k.i].left; if (L[t.p] > 0 && lift(t.id)) { L[t.p]--; stock(t.k); } } },
         { id: "fort-lorry-put", slot: "e", prio: 7, label: function () { const c = carried()[0]; return words("Load the " + (c ? c.label : "crate")); }, canShow: function (t) { return t.what === "lorry" && carried().length > 0 && (t.c._load || []).length < BED; }, onSelect: function (t) { const c = carried()[0]; if (c && E().take(c.label, 1)) { (t.c._load = t.c._load || []).push(c.id); lorry(t.c); sfx("pickup"); } } },
         { id: "fort-lorry-take", slot: "q", prio: 5, bad: true, label: function (t) { const L = t.c && t.c._load, d = L && def(L[L.length - 1]); return words("Take the " + (d ? d.label : "crate")); }, canShow: function (t) { return t.what === "lorry" && !!(t.c._load && t.c._load.length) && !full(); }, onSelect: function (t) { const L = t.c._load; if (L.length && lift(L[L.length - 1])) { L.pop(); lorry(t.c); } } },
@@ -229,7 +237,7 @@
   function tick(dt) {
     if (g().mode !== "city") return; const parts = CBZ.fortStoreParts, P = CBZ.player; if (!parts || !parts.length || !CBZ._militaryBase || !P || !P.pos) return; if (parts !== S.parts) { if (!parts.ready) return; take(parts); S.day = today(); }
     if (S.stood > 0 && (S.stood -= dt) <= 0 && CBZ.cityBaseStandTo) { try { CBZ.cityBaseStandTo(false); } catch (e) {} }
-    workTick(dt); popTick(dt);
+    popTick(dt);
     for (let i = 0; i < S.bunk.length; i++) { const k = S.bunk[i], to = k.open ? 1 : 0; if (k.a !== to && !k.t.destroyed) { k.a = to ? Math.min(1, k.a + dt / 1.6) : Math.max(0, k.a - dt / 1.2); leaves(k); } }
     if ((S.t -= dt) > 0) return; S.t = 0.5; wire();
     for (let i = 0; i < S.bunk.length; i++) { const k = S.bunk[i], d = Math.hypot(P.pos.x - k.x, P.pos.z - k.z); if (!k.t.destroyed && k.open && !k.inside && d < 110) stock(k); else if (k.inside && (d > 160 || !k.open && k.a === 0)) empty(k); }

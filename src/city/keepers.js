@@ -132,6 +132,7 @@
   function alarm(p, k) {
     if (k.alarmed) return;
     k.alarmed = true;
+    CBZ.cityPoliceDispatch?.(p.pos.x,p.pos.z,{alarm:true});
     const Pl = P();
     if (CBZ.cityCrime) { try { CBZ.cityCrime(190, { instant: true, x: p.pos.x, z: p.pos.z, type: "armed-robbery" }); } catch (e) {} }
     if (CBZ.cityAlarm && Pl) CBZ.cityAlarm(p.pos.x, p.pos.z, 30, 1.4, PA());

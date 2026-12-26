@@ -14,8 +14,13 @@ fs.mkdirSync(dir, { recursive: true }); const g = globalThis, cv = () => ({ widt
 g.window = g; g.self = g; Object.defineProperty(g, "location", { value: { search: "?mode=city&frontier=1&seed=90210" }, configurable: true }); Object.defineProperty(g, "localStorage", { value: { getItem: () => null, setItem() {} }, configurable: true }); g.document = { querySelector: () => null, getElementById: () => null, createElement: cv, createElementNS: cv };
 const load = (f) => vm.runInThisContext(fs.readFileSync(path.join(ROOT, f), "utf8"), { filename: f }); load("src/vendor/three.r187.js");
 const C = g.CBZ = { FRONTIER: true, CONFIG: {}, CITY: {}, onUpdateSorted() {}, onUpdate() {}, game: {}, player: { pos: { x: 0, z: 0 } }, colliders: [], _landmassBuilders: [], _cityGroundHeightProviders: [], registerCityGroundHeight() {}, registerCityRegion() {} };
+C.steps = gen => Object.assign(function (...a) {
+  const it = gen.apply(this, a); let r = it.next(); while (!r.done) r = it.next(); return r.value;
+}, {steps: gen});
+C.stepped = function* (fn, self, a) { return fn.steps ? yield* fn.steps.apply(self, a) : fn.apply(self, a); };
+C.pacer = () => () => false;
 C.groundLinear = (x, out) => { const c = out ? out.copy(x) : x.clone(), f = (v) => v * (v * (v * 0.305306011 + 0.682171111) + 0.012522878); c.r = f(c.r); c.g = f(c.g); c.b = f(c.b); return c; };
-load("src/core/seed.js"); load("src/world/mountain_detail.js"); C._landmassBuilders.length = 0; for (const f of ["world", "land", "trees", "towns", "places", "hulks", "life"]) if (fs.existsSync(path.join(ROOT, "src/frontier/" + f + ".js"))) load("src/frontier/" + f + ".js");
+load("src/core/seed.js"); load("src/world/mountain_detail.js"); C._landmassBuilders.length = 0; for (const f of ["world", "land", "flora", "trees", "towns", "places", "hulks", "life"]) if (fs.existsSync(path.join(ROOT, "src/frontier/" + f + ".js"))) load("src/frontier/" + f + ".js");
 const F = C.frontier, THREE = g.THREE, scene = new THREE.Scene(), cpu = () => process.cpuUsage().user / 1000, t0 = cpu(), A = { root: scene, regions: [], roads: [] };
 F.prepare(A); C._landmassBuilders.find((b) => b.bootKey === "lm:frontier-ground.js").fn(A); console.log("ground", Math.round(cpu() - t0), "ms of CPU");
 const i = +(ti || 9), L = F.layoutOf(i), [name, cx, cz] = F.places[i]; const box = (x, y, z, a, b, c, col) => { const m = new THREE.Mesh(new THREE.BoxGeometry(a, b, c), new THREE.MeshLambertMaterial({ color: col })); m.position.set(x, y, z); scene.add(m); };

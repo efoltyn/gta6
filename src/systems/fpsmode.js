@@ -100,6 +100,10 @@
 
   // ---- reusable math temporaries ----
   const eye = new THREE.Vector3();
+  // The view, aim query and close-wall probe must start at the same eye.
+  function eyeHeight(p) {
+    return CBZ.playerEyeHeight ? CBZ.playerEyeHeight() : p.prone ? 0.55 : p.crouch ? 1.18 : 1.65;
+  }
   const fwd = new THREE.Vector3();
   const right = new THREE.Vector3();
   const aimUp = new THREE.Vector3();
@@ -4099,7 +4103,7 @@
     aimForward(fwd);
     const p = CBZ.player;
     if (isSh) eye.copy(CBZ.camera.position);
-    else inCabin(eye.set(p.pos.x, p.pos.y + (p.prone ? 0.55 : p.crouch ? 1.18 : 1.65), p.pos.z), p.pos);
+    else inCabin(eye.set(p.pos.x, p.pos.y + eyeHeight(p), p.pos.z), p.pos);
     const w = isArmed ? weapon() : { range: maxRange, bodyRadius: BODY_R, headRadius: 0.32 };
     const wall = wallDistance(eye, fwd, maxRange);
     const lim = wall ? Math.max(0.1, wall.distance - 0.04) : maxRange;
@@ -4537,7 +4541,7 @@
     aimForward(fwd);
     const p = CBZ.player;
     if (shoulderActive()) eye.copy(CBZ.camera.position);
-    else inCabin(eye.set(p.pos.x, p.pos.y + (p.prone ? 0.55 : p.crouch ? 1.18 : 1.65), p.pos.z), p.pos);
+    else inCabin(eye.set(p.pos.x, p.pos.y + eyeHeight(p), p.pos.z), p.pos);
     const far = (shoulderActive() ? eye.distanceTo(p.pos) : 0) + 2.6;
     const wall = wallDistance(eye, fwd, far);
     const hit = findCorpseHit(eye, fwd, wall ? Math.max(0.1, wall.distance - 0.04) : far);
@@ -6586,7 +6590,7 @@
     let bobY = 0, bobX = 0;
     const p = CBZ.player;
     if (fps.active) {
-      const eyeH = p.prone ? 0.55 : p.crouch ? 1.18 : 1.65;   // prone (stance machine) hugs the deck
+      const eyeH = eyeHeight(p);   // prone (stance machine) hugs the deck
       if (p.grounded && p.speed > 0.6 && (p.stun || 0) <= 0) {
         bobPhase += dt * (6 + p.speed * 1.1);
         bobY = Math.sin(bobPhase * 2) * 0.035;

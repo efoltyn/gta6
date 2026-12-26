@@ -186,12 +186,15 @@
     const MM = mats();
     const w = WIN.x1 - WIN.x0, h = WIN.y1 - WIN.y0, cx = (WIN.x0 + WIN.x1) / 2, cy = (WIN.y0 + WIN.y1) / 2;
     if (CBZ.addBreakableGlass) {
-      const wp = W(cx, cy, OZ - 0.04);
+      // addBreakableGlass rotates the local centre about the group origin.
+      // The day/night tint belongs only to this room.
+      const mat = MM.glass.clone(); B.ownMats.push(mat);
       const recs = CBZ.addBreakableGlass(B.group, {
         x: cx, y: cy, z: OZ - 0.04, w: w, h: h, d: 0.04,
-        ox: wp.x - cx, oy: B.gy, oz: wp.z - (OZ - 0.04),
+        ox: B.ox, oy: B.gy, oz: B.oz, mat: mat,
         yaw: B.yaw || 0, solid: true, view: true, individual: true,
       });
+      B.panes = recs;
       B.glass = (recs[0] && recs[0].mesh) || null;
     } else {
       B.glass = mesh(new THREE.PlaneGeometry(w, h), MM.glass.clone(), B.group, cx, cy, OZ - 0.04);
@@ -216,6 +219,8 @@
     L0.castShadow = false;
     B.group.add(L0);
     B.light = L0;
+    const m = B.lot && B.lot.building && B.lot.building.motelOf;
+    if (m && m.hit) m.hit.light = L0;
   }
 
   /* ---------------- the guns in the foam --------------------------------
@@ -795,6 +800,7 @@
   function disposeBuilt() {
     if (!B) return;
     if (CBZ.losWallsDrop) CBZ.losWallsDrop(B);
+    if (CBZ.cityGlassRelease) CBZ.cityGlassRelease(B.panes);
     const cols = CBZ.colliders;
     if (cols) for (let i = cols.length - 1; i >= 0; i--) if (cols[i] && cols[i]._hmRoom) cols.splice(i, 1);
     if (CBZ.markCollidersDirty) { try { CBZ.markCollidersDirty(); } catch (e) {} }

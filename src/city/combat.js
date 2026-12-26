@@ -244,7 +244,7 @@
     }
     const r = V.blunt(t, { zone: (o && o.zone) || (res && res.zone) || "head", power: res && res.power != null ? res.power : 0.7,
       weapon: bluntName(feel, res && res.kind), heavy, by: CBZ.player, dirX: dir ? dir.x : fx - t.pos.x, dirZ: dir ? dir.z : fz - t.pos.z,
-      mul: o && o.mul, fromX: fx, fromZ: fz });
+      mul: (o?.mul ?? 1) * (CBZ.careerBuild?.stats().strength || 1), fromX: fx, fromZ: fz });
     return t.dead ? "dead" : r;
   }
   // he went out cold: the street's side of it (the report dies, the desk is
@@ -353,7 +353,8 @@
     const stamScale = 0.55 + 0.45 * Math.min(1, stam() / 30);
     const scaledDmg = Math.max(4, Math.round(dmg * stamScale));
     // rig-less targets (wildlife, remote players) are picked by the look cone
-    const special = aimSpecial(heavy ? 2.1 + feel.reach * 0.5 : 1.95 + feel.reach * 0.5, 0.3);
+    // Rigged fighters already use verbs.reachOf and actual hand contact.
+    const special = aimSpecial((heavy ? 2.1 : 1.95) * (CBZ.playerChar?.stature || 1) + feel.reach * 0.5, 0.3);
     const S = V.strike(pa, special, {
       kind, heavy,
       arm: spec && spec.arm ? spec.arm : undefined,
@@ -446,6 +447,7 @@
   function blockedCity(res, dmg, kind) {
     const t = res.target;
     if (!t || t.dead || g.mode !== "city") return;
+    dmg *= CBZ.careerBuild?.stats().strength || 1;
     if (t.meleeHit) t.meleeHit(res, dmg * res.dmgMul, "blocked");
     else {
       if (CBZ.verbs && CBZ.verbs.block) CBZ.verbs.block(t, 0.7);   // he is covering → punish it with a heavy
@@ -465,7 +467,8 @@
   function landSpecial(t, dmg, tier) {
     if (!t || t.dead || P.dead || g.mode !== "city") return;
     const dx = t.pos.x - P.pos.x, dz = t.pos.z - P.pos.z;
-    if (dx * dx + dz * dz > 2.3 * 2.3) return;          // he moved out of it
+    const reach = 2.3 * (CBZ.playerChar?.stature || 1);
+    if (dx * dx + dz * dz > reach * reach) return;          // he moved out of it
     if (CBZ.meleeScale) dmg *= CBZ.meleeScale(P, t);
     if (t.netKind && CBZ.net && CBZ.net.localMeleeHit) { CBZ.net.localMeleeHit(t, dmg, tier); return; }
     if (t.animal) {
@@ -485,6 +488,8 @@
   function landCity(res, dmg, tier, kind) {
     const t = res.target;
     if (!t || t.dead || P.dead || g.mode !== "city") { res.reaction = "none"; return; }
+    // These two targets supply their own damage model and bypass meleeScale.
+    if (t.meleeHit || (t.armyUnit && CBZ.army?.shot)) dmg *= CBZ.careerBuild?.stats().strength || 1;
     if (t.meleeHit) {
       t.meleeHit(res, dmg * res.dmgMul, tier);
       if (CBZ.sfx) CBZ.sfx("punch");
@@ -524,7 +529,7 @@
     // GUARD BREAK (addPosture → breakGuard), the real win condition.
     if (!broken && !(t.hp - dmg <= 0)) {
       const postDmg = (finisher ? 34 : (counter ? 40 : (heavy ? 26 : 11 + combo * 3))) * feel.post;
-      addPosture(t, postDmg);
+      addPosture(t, postDmg * (CBZ.careerBuild?.stats().strength || 1));
     }
     if (finisher && CBZ.doHitstop) CBZ.doHitstop(0.14);
     if (CBZ.shake) CBZ.shake(finisher ? 0.7 : (heavy ? 0.5 : 0.22 + combo * 0.04));
@@ -628,6 +633,7 @@
   }
   function landGround(t, res, base, feel) {
     if (!t || t.dead) return;
+    base *= CBZ.careerBuild?.stats().strength || 1;
     const blade = feel.name === "blade";
     const heavy = res.kind === "gnpElbow" || res.kind === "hammer";
     const wasDown = CBZ.vitals ? CBZ.vitals.cuffable(t) : t.ko > 0;
@@ -682,7 +688,7 @@
     if (CBZ.doSlowmo) CBZ.doSlowmo(0.4);
     if (CBZ.doHitstop) CBZ.doHitstop(0.16);
     if (CBZ.shake) CBZ.shake(0.8);
-    const base = (it() && it().dmg) || 16;
+    const base = ((it() && it().dmg) || 16) * (CBZ.careerBuild?.stats().strength || 1);
     const wasDown = CBZ.vitals ? CBZ.vitals.cuffable(t) : t.ko > 0;
     const out = blade
       ? meleeHurt(t, base * 2.6, r, true, feel, { stab: true, zone: Math.random() < 0.4 ? "neck" : "chest", critical: wasDown })
@@ -803,7 +809,7 @@
       if (isDown(fin)) { if (groundPound(fin)) return true; }
       else if (doFinisher(fin)) return true;
     }
-    if (!aimTarget(2.1, 0.3)) { const c = corpseTarget(1.9); if (c) { corpseSwing(c, false); return true; } }
+    if (!aimTarget(2.1, 0.3)) { if (CBZ.doorStrike?.()) return true; const c = corpseTarget(1.9); if (c) { corpseSwing(c, false); return true; } }
     markFighting();
     const next = (comboT > 0 && combo < 3) ? combo + 1 : 1;
     const finisher = next >= 3;
@@ -828,7 +834,7 @@
       if (isDown(fin)) { if (groundPound(fin, "gnpElbow")) return true; }
       else if (doFinisher(fin)) return true;
     }
-    if (!aimTarget(2.1, 0.3)) { const c = corpseTarget(1.9); if (c) { corpseSwing(c, true); return true; } }
+    if (!aimTarget(2.1, 0.3)) { if (CBZ.doorStrike?.()) return true; const c = corpseTarget(1.9); if (c) { corpseSwing(c, true); return true; } }
     markFighting();
     combo = 0; comboT = 0;
     const base = it() ? it().dmg : 16;

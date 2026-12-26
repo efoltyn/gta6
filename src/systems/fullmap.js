@@ -122,7 +122,7 @@
   function measureChrome(now) {
     if (!LAY || !map.active && !now || map.opening && !now) return;      // (opening: lookAgain does it)
     const r = cv.getBoundingClientRect(), out = [];
-    const sel = ".fullmap-titlechip, #fullMapClose, #fullMapZoom, #fullMapKeyBtn, #fullMapReadout, .fullmap-actions, #fullMapLegend";
+    const sel = ".fullmap-titlechip, #fullMapClose, #fullMapZoom, #fullMapDiplomacy, #fullMapCountries, #fullMapKeyBtn, #fullMapReadout, .fullmap-actions, #fullMapLegend";
     root.querySelectorAll(sel).forEach(function (el) {
       if (el.hidden || !el.offsetParent && getComputedStyle(el).position !== "fixed") return;
       const b = el.getBoundingClientRect();
@@ -134,7 +134,7 @@
     // with its N. A town under the bar was half covered ("Marigo|ld").
     if (LAY.scale) out.push({ x0: LAY.scale.x - 198, y0: LAY.scale.y - 22, x1: LAY.scale.x + 4, y1: LAY.scale.y + 16 });
     if (LAY.compass) { const c = LAY.compass; out.push({ x0: c.x - c.r - 6, y0: c.y - c.r - 22, x1: c.x + c.r + 6, y1: c.y + c.r + 6 }); }
-    if (LAY.where && lands()) out.push({ x0: LAY.where.x - 4, y0: LAY.where.y - 4, x1: LAY.where.x + 236, y1: LAY.where.y + 30 });      // (the country he stands in)
+    if (!atlas && LAY.where && lands()) out.push({ x0: LAY.where.x - 4, y0: LAY.where.y - 4, x1: LAY.where.x + 236, y1: LAY.where.y + 30 });      // (the country he stands in)
     LAY.chrome = out;
     map._chromeKey = chromeState();
   }
@@ -230,11 +230,13 @@
     o = o || {};
     if (mode() !== "city") return false;
     if (PICK) { const old = PICK; PICK = null; if (old.onCancel) { try { old.onCancel(); } catch (e) {} } }
+    if (atlas) atlasToggle(false,true);
     PICK = {
       title: o.title || "TARGET", confirm: o.confirm || "Launch", ask: o.ask || "", rings: (o.rings || []).slice(),
       tone: o.tone || "nuke", labelAt: o.labelAt || null, onPick: o.onPick || null, onCancel: o.onCancel || null,
       x: null, z: null, label: "",
     };
+    if (atlasButton) atlasButton.hidden = true;
     if (o.at && isFinite(o.at.x) && isFinite(o.at.z)) pickSet(o.at.x, o.at.z);
     if (!map.active && !open()) { PICK = null; return false; }
     pickFrame();
@@ -322,6 +324,8 @@
   // panned view is centred in it.
   function fitRect() {
     const i = LAY ? LAY.inset : { t: 0, r: 0, b: 0, l: 0 };
+    if (atlas) return { x0: Math.max(i.l,atlas.left) + PAD, x1: W - i.r - PAD,
+      y0: i.t + 52 + PAD, y1: H - Math.max(i.b,atlas.bottom) - PAD };
     return { x0: i.l + PAD, x1: W - i.r - PAD, y0: i.t + PAD, y1: H - i.b - PAD };
   }
   function fitScale(b) {
@@ -671,6 +675,7 @@
     root.setAttribute("aria-hidden", "false");
     document.body.classList.add("full-map-open");
     keycaps();   // touch: no M key, no Space bar, no right-click — see KEYCAPS
+    atlasInit();
     setKeyOpen(map._keyOpen, true);
     // touch zoom chips: only the city map runs the pan/zoom view (other modes
     // ignore map.view entirely), so the chips hide with it. Desktop never sees
@@ -698,6 +703,7 @@
 
   function close(relock) {
     if (!map.active) return;
+    if (atlas) atlasToggle(false,true);
     map.active = map.opening = false;
     if (PICK) { const P = PICK; PICK = null; if (P.onCancel) { try { P.onCancel(); } catch (e) {} } }
     root.classList.remove("fullmap-picking");
@@ -1680,6 +1686,188 @@
     ctx.restore();
   }
   // a country's flag, small, painted once (city/flags.js)
+  // FULLMAP-DIPLOMACY:BEGIN
+  // The atlas is a temporary view of the same survey. Reading a country
+  // must neither drop a pin nor move the navigation camera on return.
+  let atlas = null, atlasButton, atlasPanel;
+  function diplomacy(C) {
+    const F = C.frontier, L = F.lands, Q = F.realm, P = C.player.pos;
+    const here = L.at(P.x, P.z), citizen = F.travel?.citizen?.() ?? -1;
+    const wars = [], allies = [], conquests = [], warrants = [], countries = [];
+    const salt = F.saltlands;
+    for (let i = 0; i < L.n; i++) {
+      const id = L.id(i), v = F.travel?.status?.(i) || {};
+      const wanted = v.wanted ?? C.jurisdiction?.wanted(id) ?? 0;
+      const place = F.places[i], x = place ? place[1] : salt ? (salt.minX + salt.maxX) / 2 : 3200;
+      const z = place ? place[2] : salt ? (salt.minZ + salt.maxZ) / 2 : -475;
+      const head = L.head(i), held = L.held(i);
+      countries.push({ i, id, name:L.name(i), x, z, head, held, wanted, warrant:v.warrant, apply:v.apply, border:v.border, travel:v.travel, allowed:v.allowed });
+      if (wanted) warrants.push(i);
+      if (head !== i) conquests.push([head, i]);
+      for (let j = 0; j < i && i < Q.N; j++) if (Q.allied(i,j)) allies.push([j,i]);
+    }
+    for (const w of C.polwar?.allWars?.() || []) {
+      const [a,b] = w.sides.map(L.index);
+      if (a !== b && countries[a] && countries[b]) wars.push([a,b]);
+    }
+    return { countries, here, citizen, wars, allies, conquests, warrants };
+  }
+  function atlasHTML(data, page, name, message) {
+    const {countries, here, citizen, wars, allies, conquests, warrants} = data;
+    const country = countries[page], label = i => esc(countries[i].name);
+    const title = (s, n, cls = "") => '<h3 class="' + cls + '">' + s + (n == null ? '' : '<b>' + n + '</b>') + '</h3>';
+    const flag = i => '<canvas width="48" height="32" data-flag="' + i + '" aria-hidden="true"></canvas>';
+    const action = (i, text) => '<button type="button" data-page="' + i + '"' + (page === i ? ' aria-current="page"' : '') + '>' + text + '</button>';
+    const warning = i => countries[i].wanted ? 'Wanted ' + countries[i].wanted + '★' : countries[i].warrant ? 'Extradition' : '';
+    const row = (i, text) => action(i, flag(i) + '<span>' + label(i) + (text ? '<small>' + esc(text) + '</small>' : '') + '</span>' +
+      (warning(i) ? '<em>' + warning(i) + '</em>' : '') + '<b aria-hidden="true">›</b>');
+    const summary = (k,v,cls="") => '<p class="' + cls + '"><b>' + k + '</b>' + esc(v) + '</p>';
+    const pairs = (list, cls) => list.map(([a,b]) =>
+      '<div class="atlas-pair ' + cls + '">' + action(a,flag(a)+label(a)) + '<strong>' +
+      (cls === 'war' ? 'vs' : cls === 'ally' ? '+' : esc(countries[b].held)) +
+      '</strong>' + action(b,flag(b)+label(b)) + '</div>').join('');
+    let html = '<nav>' + action("world","World") + action("list","Countries") +
+      action(here >= 0 ? here : citizen >= 0 ? citizen : "world",here >= 0 ? "Here" : "Home") + '</nav>';
+    if (country) {
+      const i = country.i, head = country.head, leader = name(i);
+      html += '<h2>' + flag(i) + label(i) + '</h2>';
+      if (i === citizen || i === here) html += '<small>' + [i === here && "You are here", i === citizen && "Your citizenship"].filter(Boolean).join("  ·  ") + '</small>';
+      if (leader) html += summary("Leader",leader);
+      if (head !== i) html += title(({annexed:"Annexed by",occupied:"Occupied by",puppet:"Puppet of"})[country.held] || "Ruled by") + row(head);
+      html += title("Travel") + summary("Border", country.border || "Unknown") +
+        summary("Entry",country.travel || "Unknown",country.allowed === false ? "war" : "ally") +
+        summary("Police",warning(i) || "No local warrant",warning(i) ? "war" : "");
+      if (country.apply) html += '<button type="button" class="visa" data-apply="' + i + '">Apply · ' + esc(country.apply) + '</button>';
+      if (message) html += '<small role="status">' + esc(message) + '</small>';
+      if (typeof country.warrant === "string" && country.warrant) html += summary("Requested by",country.warrant);
+      if (country.residency) html += title("Citizenship") + summary("Legal entry days",country.stamps) +
+        '<small>' + esc(country.residency) + '</small>' +
+        (country.office ? '<button type="button" class="visa" data-office="' + i + '">Route to town hall</button>' : "");
+      for (const [s, pairs, cls] of [["At war with",wars,"war"],["Allies",allies,"ally"],["Controls",conquests,""]]) {
+        const other = pairs.filter(([a,b]) => a === i || (b === i && pairs !== conquests)).map(([a,b]) => i === a ? b : a);
+        html += title(s,other.length,cls) + other.map(j=>row(j,pairs === conquests ? countries[j].held : "")).join("");
+      }
+    } else if (page === "list") {
+      html += title("All countries",countries.length) + '<small>For citizenship, record two legal entries on separate days. At least three days after the first, see the town hall clerk with $250.</small>' + countries.map(c => row(c.i,[c.i === here && "Here",c.i === citizen && "Citizen",c.border,c.travel].filter(Boolean).join(" · "))).join("");
+    } else {
+      if (countries[citizen]) html += title("Your passport") + row(citizen,"Country of citizenship");
+      html += title("Location") + (countries[here] ? row(here,countries[here].travel) : '<small>International waters</small>');
+      html += title("Wars",wars.length,"war") + pairs(wars,"war") + title("Alliances",allies.length,"ally") + pairs(allies,"ally") +
+        title("Conquests",conquests.length) + pairs(conquests,"held") +
+        title("Your warrants",warrants.length,"war") + warrants.map(i=>row(i)).join("");
+    }
+    return html;
+  }
+  function atlasRefresh(page) {
+    const a = atlas, data = a.data = diplomacy(CBZ), Q = CBZ.frontier.realm;
+    if (a.page !== page) a.message = "";
+    const country = data.countries[page];
+    if (country) {
+      country.residency = CBZ.frontier.travel?.residency?.(page);
+      country.office = CBZ.frontier.travel?.office?.(page);
+      country.stamps = CBZ.game.cityWorld?.passport?.stamps?.[country.id]?.visits || 0;
+    }
+    const html = atlasHTML(data, page, i => {
+      const r = i < Q.N && Q.ruler?.(i);
+      return r && (r.you ? "You" : r.name);
+    }, a.message);
+    const changed = a.page !== page;
+    a.page = page;
+    if (a.html !== html) {
+      a.html = html;
+      const top = changed ? 0 : atlasPanel.scrollTop;
+      atlasPanel.innerHTML = html;
+      for (const c of atlasPanel.querySelectorAll("canvas[data-flag]")) {
+        const flag = flagChip(data.countries[+c.dataset.flag].id);
+        if (flag) c.getContext("2d").drawImage(flag,0,0); else c.hidden = true;
+      }
+      atlasPanel.scrollTop = top;
+    }
+  }
+  function atlasMeasure() {
+    const r = atlasPanel.getBoundingClientRect(), chart = cv.getBoundingClientRect();
+    atlas.left = r.width > W * .6 ? 0 : r.right - chart.left;
+    atlas.bottom = atlas.left ? 0 : chart.bottom - r.top;
+  }
+  function atlasToggle(on, quiet) {
+    if (!!atlas === on) return;
+    if (on && (!lands() || PICK || patriotContext())) return;
+    atlasPanel.hidden = !on;
+    atlasButton.setAttribute("aria-expanded", String(on));
+    atlasButton.textContent = on ? "Navigation" : "Diplomacy";
+    root.classList.toggle("diplomacy-open",on);
+    if (on) {
+      atlas = {view:{...map.view},t:0};
+      atlasRefresh("world"); atlasMeasure(); setCityView(true);
+    } else {
+      Object.assign(map.view,atlas.view); atlas = null;
+    }
+    map._sel = map._cursor = null; BASE.on = false; ink.key = "";
+    if (!quiet) { measureChrome(); draw(); }
+  }
+  function atlasInit() {
+    const show = !!lands() && !PICK && !patriotContext();
+    if (show && !atlasButton) {
+      atlasButton = document.createElement("button");
+      atlasButton.type = "button"; atlasButton.textContent = "Diplomacy"; atlasButton.id = "fullMapDiplomacy";
+      atlasButton.setAttribute("aria-expanded","false"); atlasButton.setAttribute("aria-controls","fullMapCountries");
+      root.querySelector(".fullmap-head").insertBefore(atlasButton, closeBtn);
+      atlasPanel = document.createElement("section"); atlasPanel.id = "fullMapCountries";
+      atlasPanel.setAttribute("aria-label","World diplomacy"); atlasPanel.hidden = true;
+      root.querySelector(".fullmap-shell").appendChild(atlasPanel);
+      atlasButton.addEventListener("click",()=>atlasToggle(!atlas));
+      atlasPanel.addEventListener("click", e => {
+        const office=e.target.closest("[data-office]");
+        if(office&&atlas&&+office.dataset.office===atlas.page){
+          const d=atlas.data.countries[atlas.page]?.office;
+          if(d){setWaypoint(d.x,d.z,"Town hall · Citizenship",{exact:true});close(true);}
+          return;
+        }
+        const permit = e.target.closest("[data-apply]");
+        if (permit && atlas && +permit.dataset.apply === atlas.page) {
+          const result = CBZ.frontier.travel?.apply?.(atlas.page);
+          atlas.message = result?.msg || "Application unavailable";
+          atlasRefresh(atlas.page); draw(); return;
+        }
+        const page = e.target.closest("[data-page]")?.dataset.page;
+        if (!atlas || !page) return;
+        atlasRefresh(Number.isInteger(+page) ? +page : page); setCityView(true); draw();
+      });
+    }
+    if (atlasButton) atlasButton.hidden = !show;
+  }
+  function drawAtlas(p) {
+    const {countries,wars,allies,conquests} = atlas.data;
+    const points = countries.map(c => ({x:p.x(c.x), y:p.z(c.z)}));
+    const picked = countries[atlas.page];
+    ctx.save(); ctx.lineCap = "round";
+    for (const [pairs,col,dash] of [[allies,"#7bffde",[5,5]],[conquests,"#ffdc79",[2,4]],[wars,"#ff7168",[]]]) {
+      for (const [i,j] of pairs) {
+        if (picked && i !== picked.i && j !== picked.i) continue;
+        const a = points[i], b = points[j];
+        ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y);
+        ctx.setLineDash([]); ctx.strokeStyle = "#081322aa"; ctx.lineWidth = 4.5; ctx.stroke();
+        ctx.setLineDash(dash); ctx.strokeStyle = col; ctx.lineWidth = 2.4; ctx.stroke();
+      }
+    }
+    ctx.setLineDash([]);
+    for (const c of countries) {
+      const {x,y} = points[c.i], fl = flagChip(c.id), r = W < 650 ? 7 : 10;
+      if (x < -20 || x > W+20 || y < -20 || y > H+20) continue;
+      if (picked === c) { ctx.beginPath(); ctx.arc(x,y,r+7,0,2*Math.PI); ctx.lineWidth=3; ctx.strokeStyle="#fff"; ctx.stroke(); }
+      ctx.fillStyle = "#081524"; ctx.fillRect(x-r-2,y-r*.67-2,r*2+4,r*1.34+4);
+      if (fl) ctx.drawImage(fl,x-r,y-r*.67,2*r,r*1.34);
+      if (c.wanted || c.warrant) {
+        ctx.fillStyle="#ffce54"; ctx.strokeStyle="#190e09"; ctx.lineWidth=3; ctx.font="bold 14px system-ui";
+        ctx.strokeText("★",x+r-3,y-r+4); ctx.fillText("★",x+r-3,y-r+4);
+      }
+      labelBoxes.push({x0:x-r-3,y0:y-r-4,x1:x+r+5,y1:y+r+4});
+    }
+    ctx.restore();
+    drawLandNames(p);
+  }
+  // FULLMAP-DIPLOMACY:END
+
   const chips = new Map();
   function flagChip(id) {
     const B = CBZ.flags; if (!B || !B.paint || !B.designFor) return null;
@@ -3189,7 +3377,7 @@
     const home = CBZ.game.cityHome;
     if ((home && home.lot === lot) || (b.home && (b.home.owned || CBZ.cityHomeLives && CBZ.cityHomeLives(lot)))) {       // (or by the week: city/zillow.js)
       const hn = (b.home && b.home.name) || b.name || "Home";
-      return { color: "#39ff88", label: hn === "Home" || hn === "HOME" ? "Home" : ("Home · " + hn), key: true };
+      return { color: "#39ff88", label: hn === "Home" || hn === "HOME" ? "Home" : ("Home / " + hn), key: true };
     }
     const k = (b.shop && b.shop.kind) || lot.kind;
     if (POI_KINDS[k]) return { color: POI_KINDS[k], label: b.name || k };
@@ -4140,6 +4328,7 @@
     const FR = frontier();
     // the ground (sampled, smoothed), then the ink (coast, roads, buildings)
     if (terrainReady(A, p.bounds)) { drawTerrain(p); terrainPump(); }
+    if (atlas) { drawCountryBorders(p); drawAtlas(p); return; }
     if (still) { yield; bakeMode = true; try { yield* inkSteps(p, A); } finally { bakeMode = false; } yield; } else inkLayer(p, A);
     const wanted = MAP_V2() ? starCount() : ((CBZ.game && CBZ.game.wanted) || 0);
     // the tactical layer (blocks, crews, people) once a city block is legible
@@ -4218,7 +4407,7 @@
           const hx0 = p.x(lot.cx), hy0 = p.z(lot.cz);
           drawIcon(ctx, hx0, hy0, "home", { size: 9.5, tier: true }); stats.icons++;
           const hn = (lot.building.home && lot.building.home.name) || lot.building.name || "Home";
-          mapLabel("HOME · " + hn, hx0, hy0 - 14, { size: 11, fill: "#8fffb5", haloC: "rgba(0,0,0,.85)", force: true });
+          mapLabel("HOME / " + hn, hx0, hy0 - 14, { size: 11, fill: "#8fffb5", haloC: "rgba(0,0,0,.85)", force: true });
         }
       };
       ring(A.lots); if (A.annex) ring(A.annex.lots);
@@ -4396,10 +4585,10 @@
           ctx.restore();
         }
         drawIcon(ctx, cx, cy, "home", { size: isMainHome ? 9.5 : 8, tier: true }); stats.icons++;
-        pickAdd(cx, cy, Math.max(12, Math.min(w, h) * 0.5), "home", isHomeProp ? ("Home · " + homeTitle) : (plot.name || "Your property"), hoverSub, plot.center.x, plot.center.z);
+        pickAdd(cx, cy, Math.max(12, Math.min(w, h) * 0.5), "home", isHomeProp ? ("Home / " + homeTitle) : (plot.name || "Your property"), hoverSub, plot.center.x, plot.center.z);
       }
       if (isHomeProp || (detail && p.sc > 0.6)) {
-        const lbl = isMainHome ? ("HOME · " + homeTitle) : (isHomeProp ? homeTitle : (plot.name || "Yours"));
+        const lbl = isMainHome ? ("HOME / " + homeTitle) : (isHomeProp ? homeTitle : (plot.name || "Yours"));
         mapLabel(lbl, cx, Math.min(y0, cy - 11) - 6, { size: isMainHome ? 12 : 11, fill: isHomeProp ? "#9bffbc" : hx, haloC: "rgba(0,0,0,.86)", force: true });
       }
     }
@@ -4509,9 +4698,10 @@
     else if (which === "city") yield* drawCity(p);
     else if (which === "archipelago") drawIsles(p);
     else drawEscape(p);
-    if (!still) drawLive(p); else yield;
+    if (atlas) drawPlayer(p); else if (!still) drawLive(p); else yield;
     drawVignette();   // soft dark edges pull the eye to the chart, not the frame
     // THE ONE LABEL YOU ASKED FOR, last so nothing can paint over it.
+    if (atlas) return;
     if (!still) drawHoverTip(p);
     if (panMode(which)) {
       drawCompassRose();
@@ -4566,6 +4756,7 @@
   function onResize() {
     if (!map.active) return;
     sizeCanvas(true);
+    if (atlas) atlasMeasure();
     if (panMode()) clampPan();
     draw();
   }
@@ -4725,6 +4916,16 @@
     return best;
   }
   function tapAt(c) {
+    if (atlas) {
+      const p = map.projection;
+      let i = lands().at(p.wx(c.x), p.wz(c.y)), best = 14;
+      for (const q of atlas.data.countries) {
+        const d = Math.hypot(c.x-p.x(q.x), c.y-p.z(q.z));
+        if (d < best) { best = d; i = q.i; }
+      }
+      if (i >= 0) { atlasRefresh(i); draw(); }
+      return;
+    }
     if (!PICK && !patriotContext()) {
       const d = destAt(c.x, c.y);
       if (d) {
@@ -4965,6 +5166,11 @@
        sits above the `e.repeat` bail and clears on repeats too (a held Space
        re-latches on every auto-repeat, but only the first one is a real press,
        so only the first one clears the waypoint). */
+    if (atlas && (k === " " || k === "spacebar" || k === "backspace" || k === "delete")) {
+      if (CBZ.keys) CBZ.keys[" "] = false;
+      if (!e.target?.closest?.("button")) e.preventDefault();
+      return;
+    }
     if (map.active && (e.code === "Space" || k === " " || k === "spacebar") &&
         (!CBZ.CONFIG || CBZ.CONFIG.MAP_SPACE_CLEARS !== false)) {
       e.preventDefault();
@@ -5004,8 +5210,24 @@
 
   let redraw = 0, reroute = 0;
   CBZ.onAlways(73, function (dt) {
+    // A pin can outlive the vehicle it was set in. Change planners on
+    // boarding or leaving, and never leave a stale flight trail on the map.
+    const P = CBZ.player, pin = activeWaypoint();
+    if (pin && !pin.fireControl && P && P.pos && mode() === "city") {
+      let course = activeRoute();
+      if (!!P._aircraft !== (course?.kind === "air")) course = rebuildRoute(pin);
+      if (course?.kind === "air") {
+        course.points[0].x = P.pos.x; course.points[0].z = P.pos.z;
+        course.distance = Math.hypot(pin.x - P.pos.x, pin.z - P.pos.z);
+      }
+    }
     if (map.active && CBZ.game.state !== "playing" && CBZ.game.state !== "paused") close(false);
     if (map.active) {
+      if (atlas && (atlas.t += dt) >= 1) {
+        atlas.t = 0;
+        if (!lands() || patriotContext()) atlasToggle(false,true);
+        else atlasRefresh(atlas.page);
+      }
       redraw += dt;
       if (redraw >= 1 / 12) { redraw %= 1 / 12; draw(); }
     }
@@ -5023,7 +5245,7 @@
         // standing on a roof or an upper floor above a street pin is not arriving
         const A = mode() === "city" && CBZ.city && CBZ.city.arena;
         const gy = (A && A.groundHeightAt) ? A.groundHeightAt(wp0.x, wp0.z) : null;
-        const level = gy == null || P.pos.y < gy + 4;
+        const level = gy == null ? !P._aircraft : P.pos.y < gy + 4;
         if (level && Math.hypot(wp0.x - P.pos.x, wp0.z - P.pos.z) < r) clearWaypoint();
       }
     }

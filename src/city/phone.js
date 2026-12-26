@@ -226,8 +226,8 @@
 
   // ---------------------------------------------------------------- state
   const ST = { open: false, app: "home", tradeQty: 1, sSel: null, sPicker: false, sFilter: "Public", sIndustry: "", sReturn: 0,
-    callList: "", scroll: { call: 0, news: 0, calls: 0, social: 0, stocks: 0, zillow: 0, carvana: 0, cams: 0, rounds: 0 },
-    maxScroll: { news: 0, calls: 0, social: 0, stocks: 0, zillow: 0, carvana: 0, cams: 0, rounds: 0 },
+    callList: "", arrestTarget: null, scroll: { call: 0, news: 0, calls: 0, inmates: 0, arrests: 0, social: 0, stocks: 0, zillow: 0, carvana: 0, cams: 0, rounds: 0 },
+    maxScroll: { news: 0, calls: 0, inmates: 0, arrests: 0, social: 0, stocks: 0, zillow: 0, carvana: 0, cams: 0, rounds: 0 },
     zTab: "all", zSort: "asc", zSel: null, cTab: "cars", cSort: "asc", cSel: null,
     camTab: "owned", camId: null,
     hits: [], dirty: true, paintT: 0, toast: null, toastOk: false, toastUntil: 0, fpFrame: -9, frame: 0, buzzUntil: 0, ringT: 0, opens: 0, taps: 0 };
@@ -284,7 +284,7 @@
   }
   function close(relock) {
     if (!ST.open) return false;
-    ST.open = false; eyeOut();
+    ST.open = false; ST.arrestTarget = null; eyeOut();
     CBZ.cityMenuOpen = false;
     if (document.body && document.body.classList) document.body.classList.remove("city-phone-up");
     RECT = null;
@@ -381,6 +381,7 @@
   }
   function goHome() { ST.app = "home"; ST.zSel = null; ST.cSel = null; ST.sSel = null; ST.sPicker = false; ST.dirty = true; }
   function setApp(a) {
+    ST.arrestTarget = null;
     if (a === "social" && CBZ.hollerScreen) CBZ.hollerScreen.open(CBZ.holler && CBZ.holler.live().on ? "live" : "home");
     ST.toast = null; ST.app = a; ST.scroll[a] = 0; ST.zSel = null; ST.cSel = null; ST.sSel = null; ST.sPicker = false; ST.dirty = true;
     const Ap = A(); if (Ap && Ap.markRead) Ap.markRead(a);
@@ -665,6 +666,61 @@
     ctx.beginPath(); ctx.moveTo(8, -8); ctx.lineTo(-7, 7); ctx.moveTo(-7, -2); ctx.lineTo(-7, 7); ctx.lineTo(2, 7); ctx.stroke();
     ctx.restore();
   }
+  function directoryRow(name, details, action, select, danger) {
+    return function (y) {
+      const h = 94 + Math.max(0, details.length - 1) * 30;
+      font(25, "800"); ctx.fillStyle = danger ? C.red : C.blue; ctx.textAlign = "right"; ctx.textBaseline = "top";
+      ctx.fillText(action, CW - 28, y + 16);
+      const w = CW - 72 - ctx.measureText(action).width;
+      font(28, "700"); ctx.fillStyle = C.text; ctx.textAlign = "left";
+      ctx.fillText(lines(name, w, 1)[0] || name, 28, y + 16, w);
+      font(22, "500"); ctx.fillStyle = C.dim;
+      details.forEach((line,i) => ctx.fillText(lines(line, CW - 56, 1)[0] || line, 28, y + 53 + 30*i, CW - 56));
+      ctx.fillStyle = C.line; ctx.fillRect(28, y + h - 2, CW - 56, 2);
+      if (select) hit(0, y, CW, h, select, true, action + " " + name);
+      return h;
+    };
+  }
+  function jailBack() {
+    if (ST.arrestTarget) { ST.arrestTarget = null; ST.dirty = true; }
+    else setApp("calls");
+  }
+  function drawDirectory() {
+    const Ap = A(), orders = ST.app === "arrests", target = ST.arrestTarget;
+    header(orders ? "Arrest orders" : "Jail visits", jailBack);
+    const rows = [];
+    const feedback = result => {
+      ST.scroll[ST.app] = 0;
+      showToast(result.msg, result.ok);
+    };
+    if (ST.toast) rows.push(y => drawToastBanner(y + 4) + 4);
+    if (orders && target) {
+      rows.push(directoryRow(target.name, [target.title || "Contact"], "", null));
+      rows.push(directoryRow("Issue arrest order", ["Send police to detain this person"], "Confirm", () => {
+        ST.arrestTarget = null;
+        feedback(Ap.orderArrest(target));
+      }, true));
+      rows.push(directoryRow("Cancel", ["Return to the list"], "Back", jailBack));
+      rows.forEach(r => r.col = 0);
+    } else if (orders) {
+      const targets = Ap.jailTargets();
+      if (!targets.length) rows.push(emptyRow("No eligible contacts."));
+      for (const p of targets) rows.push(directoryRow(p.name, [p.title || "Contact"], "Select", () => {
+        ST.arrestTarget = { id:p.id, name:p.name, title:p.title, sid:p.sid };
+        ST.scroll.arrests = 0; ST.toast = null; ST.dirty = true;
+      }));
+    } else {
+      const inmates = Ap.inmates();
+      if (!inmates.length) rows.push(emptyRow("No one in custody."));
+      for (const r of inmates) {
+        const access = CBZ.jailVisits.access(r);
+        const details = [r.facility?.name || "Jail"];
+        if (access?.msg) details.push(access.msg);
+        rows.push(directoryRow(r.name || "Unknown", details, "Visit", () => feedback(Ap.visitInmate(r.id))));
+      }
+    }
+    list(ST.app, rows);
+  }
   function drawCalls() {
     header("Calls");
     const Ap = A();
@@ -672,6 +728,11 @@
     const cs = Ap ? Ap.contacts() : [];
     const nMiss = Ap && Ap.missedCount ? Ap.missedCount() : 0;
     const rows = [];
+    if (CBZ.jailVisits && Ap?.inmates) {
+      const count = Ap.inmates().length;
+      rows.push(directoryRow("Jail visits", [count ? count + " in custody" : "No one in custody"], "View", () => setApp("inmates")));
+      if (Ap.isPresident()) rows.push(directoryRow("Arrest orders", ["Choose a person to detain"], "View", () => setApp("arrests")));
+    }
     if (log.length) {
       rows.push(function (y) {
         font(22, "700"); ctx.fillStyle = C.dim; ctx.textAlign = "left"; ctx.textBaseline = "top";
@@ -1984,6 +2045,7 @@
     else if (ring) { syncCamFeed(null); drawIncoming(ring); }
     else if (ST.app === "news") { syncCamFeed(null); drawNews(); }
     else if (ST.app === "calls") { syncCamFeed(null); drawCalls(); }
+    else if (ST.app === "inmates" || ST.app === "arrests") { syncCamFeed(null); drawDirectory(); }
     else if (ST.app === "social" && CBZ.hollerScreen) CBZ.hollerScreen.draw(UI);
     else if (ST.app === "stocks") { syncCamFeed(null); drawStocks(); }
     else if (ST.app === "rounds") { syncCamFeed(null); drawRounds(); }
@@ -2288,6 +2350,7 @@
         const Ap = A();
         if (k === "p") close();
         else if (Ap && Ap.conv() && Ap.conv().state === "talk") { Ap.hangup(); paint(); }
+        else if (ST.app === "inmates" || ST.app === "arrests") { jailBack(); paint(); }
         else if (ST.app === "zillow" && ST.zSel) { ST.zSel = null; paint(); }
         else if (ST.app === "carvana" && ST.cSel) { ST.cSel = null; paint(); }
         else if (ST.app === "stocks" && (ST.sSel || ST.sPicker)) { marketHome(); paint(); }
@@ -2369,6 +2432,7 @@
     const moved = ST.app === "zillow" && ST.zSort === "nearest" && !ST.zSel && pos &&
       Math.hypot(pos.x - nearestX, pos.z - nearestZ) >= 1;
     ST.paintT += dt;
+    if (ST.app === "inmates" && ST.paintT > 1) ST.dirty = true;
     if (ST.app === "news" && CBZ.hollerScreen && CBZ.hollerScreen.work(dt)) ST.dirty = true;
     if (ST.app === "social" && CBZ.hollerScreen) { const HS = CBZ.hollerScreen, n = CBZ.holler ? CBZ.holler.changed() : 0; if (HS.work(dt) || n !== ST.hollerN || ST.paintT > 1 / HS.busy()) { ST.hollerN = n; ST.dirty = true; } }
     const live = !!(ST.app === "stocks" || ST.app === "rounds" || moved || ring || (Ap && Ap.conv()));

@@ -896,6 +896,8 @@ function onConnection(conn, req) {
       let name = sanitizeName(m.name);
       while ([...players.values()].some((q) => q.name === name)) name += "_";
       p = { id: nextId++, name, role, pid, conn, admin: false, joinedAt: Date.now() };
+      if (Array.isArray(m.look) && m.look.length === 9 && m.look.every(v => Number.isInteger(v) && v >= 0 && v <= 255)) p.look = m.look.slice();
+      if (Array.isArray(m.body) && m.body.length === 2 && m.body.every(v => Number.isInteger(v) && v >= 0 && v <= 20)) p.body = m.body.slice();
       players.set(p.id, p);
       // first player into an empty room becomes the world simulator
       const firstIn = hostId == null;
@@ -908,11 +910,11 @@ function onConnection(conn, req) {
         feat: FEAT,
         world: worldInfo,
         server: { name: cfg.name, motd: cfg.motd, tags: cfg.tags, maxPlayers: cfg.maxPlayers, feat: FEAT, world: worldInfo },
-        players: [...players.values()].filter((q) => q.id !== p.id).map((q) => ({ id: q.id, name: q.name, role: q.role })),
+        players: [...players.values()].filter((q) => q.id !== p.id).map((q) => ({ id: q.id, name: q.name, role: q.role, look: q.look, body: q.body })),
       });
       // the host is an admin on their own server
       if (p.id === hostId) p.admin = true;
-      broadcast({ t: "join", id: p.id, name: p.name, role: p.role }, p.id);
+      broadcast({ t: "join", id: p.id, name: p.name, role: p.role, look: p.look, body: p.body }, p.id);
       console.log(`[server] join #${p.id} ${p.name} (${players.size} online)`);
       // resume: an empty room's new simulator gets the saved world; a saved
       // character follows its pid anywhere. Mid-session host migrations never

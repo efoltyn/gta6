@@ -1165,7 +1165,7 @@
     R.troops.count = Math.max(0, Math.min(TROOP_SEATS.length, pax - Math.max(0, roping ? onRope : 0)));
 
     // ---- rotor wash ---------------------------------------------------------------------
-    if (dt > 0 && !wrecked && R.rpm > 0.7 && agl < 30 && CBZ.cityDustKick) {
+    if (dt > 0 && !ctx?.parked && !wrecked && R.rpm > 0.7 && agl < 30 && CBZ.cityDustKick) {
       R.dustT -= dt;
       if (R.dustT <= 0) {
         R.dustT = 0.09 + agl * 0.006;

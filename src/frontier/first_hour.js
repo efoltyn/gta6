@@ -43,7 +43,8 @@
     for(const s of [-1,1])K.box("steel",s*2.5,1.25,-1.1,.09,2.5,.09);K.box("green",0,1.2,1.05,5.1,2.4,.1);for(const s of [-1,1]){K.box("green",s*2.5,.45,0,.09,.9,2.1);K.box("glass",s*2.5,1.6,0,.03,1.4,2);K.box("steel",s*2.5,2.36,0,.09,.09,2.2);}K.box("cream",0,2.56,-.15,5.7,.14,2.9);K.box("green",0,2.56,-1.62,5.7,.26,.06);
     K.box("wood",-.3,.46,.7,3.4,.07,.46);K.box("wood",-.3,.84,.93,3.4,.36,.05);for(const x of [-1.8,-.3,1.2])K.box("steel",x,.23,.7,.06,.46,.42);K.solid(-2.6,2.6,.95,1.15,0,2.5);for(const s of [-1,1])K.solid(s*2.5-.08,s*2.5+.08,-1,1,0,2.4);K.solid(-2,1.4,.5,.95,0,.5);K.box("lamp",0,2.44,0,.9,.06,.22);
     K.box("paper",1.9,1.5,.98,.8,1.1,.03);K.box("dark",1.9,1.86,.955,.6,.14,.02);for(let i=0;i<5;i++)K.box("dark",1.9,1.62-i*.11,.955,.56,.03,.02);
-    F.finishPaint(K,M,{lamp:false,glass:false});const l=w(0,-1.4),p=w(0,-1.62),q=w(0,-1.66);F.lightAt?.(A,l[0],3,l[1],0);
+    K.box("green",0,2.9,-1.6,3.75,.51,.1);
+    F.finishPaint(K,M,{lamp:false,glass:false});const l=w(0,-1.4),p=w(0,-1.66),q=w(0,-1.66);F.lightAt?.(A,l[0],3,l[1],0);
     F.board?.(A,name,3.6,.42,p[0],2.92,p[1],Math.PI+ry,"#2f5a4c","#e9e2cc");F.board?.(A,times,2.4,.2,q[0],2.58,q[1],Math.PI+ry,"#e9e2cc","#2a2e30");
   };
   F.firstStop=(arena,sign)=>{

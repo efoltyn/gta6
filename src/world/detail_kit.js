@@ -375,7 +375,7 @@
         if (!c.im.parent) { _dkChunks.splice(i, 1); continue; }
         if (!c.enabled) { if (c.im.visible) c.im.visible = false; continue; }
         const dx = c.cx - cp.x, dy = c.cy - cp.y, dz = c.cz - cp.z;
-        const lim = c.dist + c.r;
+        const lim = c.dist ? c.dist + c.r : Infinity;
         const vis = (dx * dx + dy * dy + dz * dz) <= lim * lim;
         if (c.im.visible !== vis) c.im.visible = vis;
       }
@@ -386,7 +386,17 @@
     if (!n || !this.geo || !THREE.InstancedMesh) return null;
     this.items.sort(function (a, b) { return a.key - b.key; });
     const mat = this.opts.unlit ? DK.unlitMaterial() : (this.opts.material || DK.litMaterial());
-    const drawDist = CBZ.isMobileDevice ? 240 : 380;
+    // The regulatory face sheet spans the whole city. A 240 m cut on
+    // its posts left the plates in mid-air. Bound the entire assembly
+    // (including crossing street blades) for drawpack's thin-part test.
+    const sign = this.name === "sign-post";
+    const drawDist = sign ? 0 : (CBZ.isMobileDevice ? 240 : 380);
+    if (sign) {
+      this.geo.computeBoundingBox();
+      const box = this.geo.boundingBox;
+      box.min.x = box.min.z = -1.25;
+      box.max.x = box.max.z = 1.25;
+    }
     const cls = this.cls;
     if (CBZ.softEdge) CBZ.softEdge(mat);              // (each dissolves before its distance ends: core/sight.js)
     // Spatially chunk large city-wide batches (>100 instances) into 340 m cells
@@ -405,7 +415,8 @@
       }
       if (!this.geo.boundingBox) this.geo.computeBoundingBox();
       const bb = this.geo.boundingBox;
-      const protoR = bb ? Math.hypot(bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z) * 0.5 : 2;
+      const protoR = bb ? Math.hypot(Math.max(Math.abs(bb.max.x),Math.abs(bb.min.x)),
+        Math.max(Math.abs(bb.max.y),Math.abs(bb.min.y)),Math.max(Math.abs(bb.max.z),Math.abs(bb.min.z))) : 2;
       const meshes = [], recs = [];
       const self = this;
       cells.forEach(function (idxs) {
@@ -444,7 +455,7 @@
         im.instanceMatrix.needsUpdate = true;
         const cx = (nx + xx) * 0.5, cy = (ny + xy) * 0.5, cz = (nz + xz) * 0.5;
         const r = Math.hypot(xx - nx, xy - ny, xz - nz) * 0.5 + protoR * maxS + 1;
-        g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), r);
+        im._cbzCellSphere = im.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), r);
         root.add(im);
         if (self.opts.plain && CBZ.plainForms) CBZ.plainForms.add(im, self.opts.plain);
         meshes.push(im);
@@ -488,7 +499,7 @@
     // meaningless for them.
     im.userData.worldDetail = this.name;
     im.userData.dynamic = true;
-    im.userData.drawDist = CBZ.isMobileDevice ? 260 : 420;
+    im.userData.drawDist = sign ? 0 : (CBZ.isMobileDevice ? 260 : 420);
     for (let i = 0; i < n; i++) {
       const it = this.items[i];
       _e.set(it.rx, it.ry, it.rz);

@@ -1088,8 +1088,7 @@
               else if (CBZ.cityScare) { try { CBZ.cityScare(ped, CBZ.player, { bias: 0.35 }); } catch (e) {} }
             }
             if (CBZ.cityPanicRaise) CBZ.cityPanicRaise(bag.x, bag.z, 1.2);
-            if (CBZ.cityAlarm && CBZ.city) CBZ.cityAlarm(bag.x, bag.z, 36, 1.6, CBZ.city.playerActor);
-            if (CBZ.cityCrime) { try { CBZ.cityCrime(260, { instant: true, x: bag.x, z: bag.z, type: "armed-robbery" }); } catch (e) {} }
+            if (CBZ.cityCrime) { try { CBZ.cityCrime(260, { x: bag.x, z: bag.z, type: "armed-robbery" }); } catch (e) {} }
           };
           for (let i = 0; i < nSacks; i++) {
             const amt = (i === nSacks - 1) ? rem : per;
@@ -3317,15 +3316,20 @@
        and the duffels on the floor are identical; only the police are not. */
     const mine = v.kind === "player";
     const loud = how !== "insider" && how !== "key";
-    if (!mine) {
-      if (CBZ.cityAlarm && CBZ.city) CBZ.cityAlarm(v.x, v.z, loud ? 55 : 30, loud ? 2.2 : 1.3, CBZ.city.playerActor);
+    if (!mine && (how !== "blast" || by)) {
+      // A forced door trips the sensor. A valid key does not. Tellers
+      // who get a free moment can still hit their button (keepers.js).
+      if (loud) {
+        CBZ.cityAlarm?.(v.x,v.z,55,2.2,CBZ.city.playerActor);
+        CBZ.cityPoliceDispatch?.(v.x,v.z,{alarm:true,lot:v.lot});
+      }
       if (CBZ.cityPanicRaise) CBZ.cityPanicRaise(v.x, v.z, loud ? 1.8 : 1.0);
       if (CBZ.cityPanic && CBZ.city) CBZ.cityPanic(v.x, v.z, loud ? 2.2 : 1.2, CBZ.city.playerActor);
       if (CBZ.cityCrime) {
-        try { CBZ.cityCrime(loud ? 260 : 180, { instant: true, x: v.x, z: v.z, type: "armed-robbery" }); } catch (e) {}
+        try { CBZ.cityCrime(loud ? 260 : 180, { instant: loud, x: v.x, z: v.z, type: "armed-robbery" }); } catch (e) {}
       }
-      if (CBZ.cityForceStars) { try { CBZ.cityForceStars(v.tier === "reserve" ? 4 : 3); } catch (e) {} }
-      if (CBZ.cityOccupyAlarm && v.lot && v.lot._occupancy) { try { CBZ.cityOccupyAlarm(v.lot, by || CBZ.player, 0); } catch (e) {} }
+      if (loud && !g.cityMasked && CBZ.cityForceStars) { try { CBZ.cityForceStars(v.tier === "reserve" ? 4 : 3); } catch (e) {} }
+      if (loud && CBZ.cityOccupyAlarm && v.lot && v.lot._occupancy) { try { CBZ.cityOccupyAlarm(v.lot, by || CBZ.player, 0); } catch (e) {} }
     }
     if (CBZ.sfx) CBZ.sfx(loud ? "explosion" : "coin");
     if (CBZ.shake) CBZ.shake(loud ? 0.55 : 0.15);
@@ -3342,7 +3346,7 @@
     if (v.hp <= 0) { vaultBreach(v, "blast", byPlayer ? CBZ.player : null); return; }
     // no "the door held (N%)" line: the scorch glow and the crack pattern on
     // the steel are how a charge that was not enough reads
-    if (CBZ.cityCrime) { try { CBZ.cityCrime(120, { x: v.x, z: v.z, type: "bombing" }); } catch (e) {} }
+    if (byPlayer && CBZ.cityCrime) { try { CBZ.cityCrime(120, { x: v.x, z: v.z, type: "bombing" }); } catch (e) {} }
   }
 
   function installVaultBlastWrap() {
@@ -3972,8 +3976,7 @@
       else if (CBZ.cityScare) { try { CBZ.cityScare(p, CBZ.player, { bias: 0.3 }); } catch (e) {} }
     }
     if (CBZ.cityPanicRaise) CBZ.cityPanicRaise(dr._drawX, dr._drawZ, 1.1);
-    if (CBZ.cityAlarm && CBZ.city) CBZ.cityAlarm(dr._drawX, dr._drawZ, 34, 1.5, CBZ.city.playerActor);
-    if (CBZ.cityCrime) { try { CBZ.cityCrime(190, { instant: true, x: dr._drawX, z: dr._drawZ, type: "armed-robbery" }); } catch (e) {} }
+    if (CBZ.cityCrime) { try { CBZ.cityCrime(190, { x: dr._drawX, z: dr._drawZ, type: "armed-robbery" }); } catch (e) {} }
     note("Took " + fmt$(r.taken) + " out of the window.", 2.4);
     return true;
   };

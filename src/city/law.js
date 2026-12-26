@@ -793,7 +793,9 @@
       const q = QUEUE[i];
       if (q.at > T) continue;
       QUEUE.splice(i, 1); i--;
-      if (isPlayerActor(q.perp)) {
+      if(q.perp?.netKind==="player"){
+        CBZ.netReport?.(q.perp,q.heat,q.type,q.x,q.z);
+      } else if (isPlayerActor(q.perp)) {
         if (H.report) { try { H.report(q.heat, { type: q.type, x: q.x, z: q.z }); } catch (e) {} }
       } else if (q.perp && !q.perp.dead) {
         q.perp._lawReportT = T; q.perp._lawReportX = q.x; q.perp._lawReportZ = q.z;

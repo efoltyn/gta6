@@ -804,7 +804,11 @@
   }
   function forceOf(S, c, Bt, dx, dz) {
     const res = S.res;
-    let F = S.power * Math.sqrt(massRatio(S.att, c)) * (0.7 + 0.3 * staminaOf(S.att));
+    // Weight already contributes to the creator's strength. Scale guard impact
+    // and stagger with that same strength, keeping the defender's mass.
+    const build = S.Ba.isPlayer && CBZ.game.mode === "city" && CBZ.careerBuild?.stats();
+    const force = build ? build.strength * Math.sqrt(Math.max(0.5, Math.min(2, 78 / massOf(c)))) : Math.sqrt(massRatio(S.att, c));
+    let F = S.power * force * (0.7 + 0.3 * staminaOf(S.att));
     // he was throwing: his weight was coming forward into it
     const his = strikeOf(c);
     res.counter = !!(his && his.p > 0.08 && his.p < 0.62 && !his.landed);

@@ -573,6 +573,9 @@
   function siteForArena(A) {
     const rings = arenaRings(A);
     if (!rings.length) return null;
+    // Juniper's original grid already has downtown densities. Its outer streets (town_walks) have their own.
+    const profile = CBZ.frontier?.populationOf?.("Juniper");
+    if (profile) for (const ring of rings) { ring.mix.profile = profile; ring.base *= 1.25; }
     const s = buildSite("arena", A, rings, null);
     // A CROSSING WITH NO LIGHTS (the back lane's STOP junctions, world.js
     // it.noSignal): walkers look and cross there; there is no walk phase to
@@ -952,7 +955,11 @@
   }
   const fromHim = function (L, u) { return L[Math.min(L.length - 1, (u * L.length) | 0)]; };
   function dressed(kind, fem, kid, mix, h, f) {
-    const skin = f ? fromHim(SKINS, f.a) : pick(SKINS), hair = f ? fromHim(HAIRS, f.b) : pick(HAIRS); if (f) kind = KIND.SOLO;
+    // Visitors use this street's mix, residents keep their own even when dressed at home.
+    // Keep the same two random draws for anonymous walkers and none for named residents.
+    const profile = f ? f.profile : mix.profile, a = f ? f.a : rnd(), b = f ? f.b : rnd();
+    const skin = profile ? profile.skin(a) : fromHim(SKINS, a), hair = profile ? profile.hair(b) : fromHim(HAIRS, b);
+    if (f) kind = KIND.SOLO;
     let shirt, pants, shoes = rnd() < 0.3 ? 0xd8d8d8 : 0x2b2b2b, sleeve;
     const night = inH(h, 20, 5);
     // (a town's own clothes: its streets say what is worn on them, src/frontier/town_walks.js)
@@ -1010,10 +1017,12 @@
 
   // ================================================================ formations
   // slot (lateral, forward) in the travel frame, lateral + = right
-  function formation(g) {
+  function formation(g, ms) {
     const n = gN[g], kind = gKind[g], hw = curHw(g);
-    const ms = members(g, _ms);
+    // Reuse tickGroup's list unless pickGoal split off a walker going home.
+    if (!ms || ms.length !== n) ms = members(g, _ms);
     const file = gFileT[g] > 0;
+    let w = 0;
     for (let i = 0; i < ms.length; i++) {
       const r = ms[i];
       let lat = 0, fwd = 0;
@@ -1028,9 +1037,8 @@
         else { lat = (i & 1) ? 0.42 : -0.42; fwd = i >= 2 ? -1.1 * ((i / 2) | 0) : 0; }
       }
       mSLat[r] = lat; mSFwd[r] = fwd;
+      w = Math.max(w, Math.abs(mSLat[r]));
     }
-    let w = 0;
-    for (let i = 0; i < ms.length; i++) w = Math.max(w, Math.abs(mSLat[ms[i]]));
     return w + 0.3;
   }
   const _ms = [], _ms2 = [];
@@ -2005,7 +2013,7 @@
     if (gMode[g] === MODE.WALK && gE[g] >= 0 && site.ek[gE[g]] === 0) aheadOf(g, dt);
     const mode = gMode[g];
     if (mode === MODE.GAZE) {
-      gT[g] += dt; gCur[g] = 0; formation(g); if (gT[g] > gT2[g]) turnBack(g);
+      gT[g] += dt; gCur[g] = 0; formation(g, ms); if (gT[g] > gT2[g]) turnBack(g);
     } else if (mode === MODE.WALK || mode === MODE.CROSS || mode === MODE.FLEE) {
       if (mode === MODE.FLEE) {
         let any = false;
@@ -2016,7 +2024,7 @@
       // wait for whoever is behind (members far from their slots)
       let lag = 0;
       lag = lagOf(ms, g);
-      const w = formation(g);
+      const w = formation(g, ms);
       const want = keepRight(g, w);
       const lane = gE[g] >= 0 ? laneFor(g, w, want) : want;
       if (mode !== MODE.FLEE) {
@@ -2053,7 +2061,7 @@
         unwait(g);
         gMode[g] = MODE.WALK; gDir[g] = -gDir[g]; gS[g] = Math.max(0, site.elen[gE[g]] - gS[g]); anchorOnEdge(g); asTheyStand(g); pickGoal(g);
       }
-      formation(g);
+      formation(g, ms);
     } else if (mode === MODE.STAND || mode === MODE.HELP) {
       gT[g] += dt;
       if (gKind[g] === KIND.QUEUE && mode === MODE.STAND) {
@@ -2281,7 +2289,7 @@
       if (S.turn[r]) { S.yaw[r] += S.turn[r] * Math.min(0.15, was); S.turn[r] = 0; }
       const dx = tx - S.x[r], dz = tz - S.z[r], d = Math.hypot(dx, dz);
       const vmax = flee ? 4.4 : (standing ? 1.3 : Math.max(gCur[g], gSpd[g]) * 1.7 + 0.5);
-      let vx = 0, vz = 0;
+      let vx = 0, vz = 0, wants = 0;
       const pace = standing ? 0 : gCur[g];
       if (pace > 0.05 || d > (going ? 0.1 : 0.25)) {
         // (no faster than he can stop there again at 4 m/s a second: with three times the way he ran past his place, turned, ran past it again, and his group waited)
@@ -2290,13 +2298,20 @@
         // (ahead of his slot he lets it come up, he does not walk backwards to it)
         if (!standing && d < 1.6) { const f = vx * gFX[g] + vz * gFZ[g]; if (f < 0) { vx -= gFX[g] * f; vz -= gFZ[g] * f; } }
         if (pace > 0.3 && !flee && near) { const p = shoulder(g, r, S.x[r], S.z[r]); if (p) { const q = -(vx * gFZ[g] - vz * gFX[g]), t = p * q < 0 ? p - q * 0.7 : p; vx -= gFZ[g] * t; vz += gFX[g] * t; } }      // (what draws him back to his place waits meanwhile)
-        const l = Math.hypot(vx, vz); if (l > vmax) { vx *= vmax / l; vz *= vmax / l; }
+        wants = Math.hypot(vx, vz);
+        if (wants > vmax) { vx *= vmax / wants; vz *= vmax / wants; wants = Math.hypot(vx, vz); }
       }
-      const wants = Math.hypot(vx, vz);
+      // Reuse the speed unless acceleration actually changes the velocity.
+      let sp = wants;
       // (nobody changes his pace from one frame to the next: 4 m/s a second, a frightened man at once)
-      if (!flee) { const ax = vx - S.vx[r], az = vz - S.vz[r], l = Math.hypot(ax, az), m = Math.max(0.2, 4 * dt); if (l > m) { vx = S.vx[r] + ax * m / l; vz = S.vz[r] + az * m / l; } }
+      if (!flee) {
+        const ax = vx - S.vx[r], az = vz - S.vz[r], m = Math.max(0.2, 4 * dt);
+        if (Math.abs(ax) + Math.abs(az) > m) {
+          const l = Math.hypot(ax, az);
+          if (l > m) { vx = S.vx[r] + ax * m / l; vz = S.vz[r] + az * m / l; sp = Math.hypot(vx, vz); }
+        }
+      }
       S.y[r] += ((standing && mStand[r] === 4 ? mTY[r] : footY(r)) - S.y[r]) * Math.min(1, dt * 6);
-      const sp = Math.hypot(vx, vz);
       // a body ahead of its slot still walks: carry the group's pace
       // (and whoever only begins to walk is walking: his first step is a slow one, and taken for standing
       // it was thrown away, and the next, and he stood there for good, his group waiting for him)
@@ -2405,6 +2420,7 @@
     // his skin: painted AND recorded (ch.skinTone), or the first hit snaps
     // the face back to the pooled rig's placeholder tan (CBZ.charSetSkin)
     if (CBZ.charSetSkin) CBZ.charSetSkin(ch, L.skin);
+    ped.skin = L.skin;
     C.dressRig(ch, look);
     if (CBZ.cityLookShape && !ch.child) CBZ.cityLookShape(ch, L);
     ped.outfit = L.shirt;

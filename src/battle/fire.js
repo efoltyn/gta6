@@ -933,7 +933,7 @@ function armsHit(r, u, v) {
   if (u.vehicle) {
     // a hull: what the round defeats here is the armour's question
     const E = B.energy(r.c, v);
-    hurtMan(u, Math.max(1, E / 80), { by: by, pen: B.penRHA(r.c, v, r.c.v0), at: { x: ex, y: ey, z: ez } });
+    hurtMan(u, Math.max(1, E / 80), { by: by, origin: u.hostActor && !isFrag ? {x:r.ox,y:r.oy,z:r.oz} : null, pen: B.penRHA(r.c, v, r.c.v0), at: { x: ex, y: ey, z: ez } });
     armsImpactAt(ex, ey, ez, -r.dx, -r.dy, -r.dz, "steel", r.c, v, true);
     return 0;
   }
@@ -974,7 +974,8 @@ function armsHit(r, u, v) {
   if (!u.beast && u.char && CBZ.soldier && !H.kill && H.now < 0.95 && cd2 < 150 * 150) {
     try { CBZ.soldier.hit(u.char, { sev: Math.min(1, H.now * 1.6 + 0.15), dirX: r.dx, dirZ: r.dz, zone: res.zone }); } catch (e) {}
   }
-  if (dmg > 0) hurtMan(u, dmg, { by: by, headshot: head, zone: res.zone, organ: res.organ, bullet: true });
+  if (dmg > 0) hurtMan(u, dmg, { by: by, headshot: head, zone: res.zone, organ: res.organ, bullet: true,
+    origin: u.hostActor && !isFrag ? {x:r.ox,y:r.oy,z:r.oz} : null, at: u.hostActor ? {x:ex,y:ey,z:ez} : null });
   // AND HE BLEEDS. Heart and lungs in minutes for a man, seconds for the
   // round's worth of damage; the bigger the animal the longer it runs on.
   if (!u.dead && H.bleed > 0) {
@@ -1561,6 +1562,7 @@ function stepRockets(sdt) {
   if (NADES.length) stepGrenades(sdt);
   for (let i = rockets.length - 1; i >= 0; i--) {
     const r = rockets[i];
+    CBZ.killReplay?.sample(r, r.pos, r.bomb ? "Bomb" : r.motor ? "Rocket" : r.replayKind || "Shell");
     r.t += sdt;
     const M = r.motor;
     if (M && r.t > M.ignite && r.t < M.ignite + M.burn) {
@@ -1691,11 +1693,11 @@ function rocketLand(r, direct, sw) {
   const vl = r.vel.length() || 1;
   if (direct && direct.vehicle && f && !direct.dead) {
     const down = r.vel.y < -0.5 * vl;
-    hurtMan(direct, f.beh, { by: r.by, at: at, threat: { pen: f.pen, beh: f.beh, he: f.W > 0,
+    hurtMan(direct, f.beh, { by: r.by, replay:r.replay, at: at, threat: { pen: f.pen, beh: f.beh, he: f.W > 0,
       cls: f.shaped ? "heat" : f.W > 0 ? (r.bomb ? "bomb" : "he") : "ke", top: !!(down || (f.top && r.bomb)) } });
   }
   STUDIO.boom(at, {
-    mun: mun, radius: rocketBlast(r.g, r.w), power: (r.w.blastPower || 1.9) * 0.55,
+    replay: r.replay, mun: mun, radius: rocketBlast(r.g, r.w), power: (r.w.blastPower || 1.9) * 0.55,
     structural: HOST.id !== "arena" && spawnTotal < 700,
     direct: direct || null, dirx: r.vel.x / vl, dirz: r.vel.z / vl,
     struck: direct ? { kind: direct.air ? "air" : "body", target: direct } : sw ? { kind: sw.ground ? "ground" : "collider", c: sw.c, nx: sw.nx, ny: sw.ny, nz: sw.nz } : null,

@@ -386,48 +386,26 @@
     });
   }
 
+  CBZ.bunkerDoorTry = function(kick) {
+    const p=CBZ.player.pos;
+    for(const t of doorTokens){
+      const d=t.door;
+      if(d.disabled||d.target||d.open>.2||Math.abs(p.y-d.y0)>1.5||Math.abs(p.x-d.cx)>6||Math.abs(p.z-d.cz)>6)continue;
+      const clamp=x=>Math.max(.16-d.trav,Math.min(d.trav-.16,x));
+      const x=d.cx+(t.lock?0:clamp(p.x-d.cx)),z=d.cz+(t.lock?clamp(p.z-d.cz):0);
+      if(CBZ.doorContact(d,x,z,kick,d.forced||doorLock(t).open,12,()=>{
+        setDoor(d,true,true);
+      },gives=>{
+        if(gives)d.forced=true;
+        CBZ.cityPostAlert?.(x,z,38);
+        CBZ.cityCrime?.(gives?90:30,{type:"burglary",x,z});
+      }))return true;
+    }
+    return false;
+  };
   function wireZones() {
     if (_zonesWired || !CBZ.interactions || !CBZ.interactions.registerZone) return;
     const I = CBZ.interactions;
-    I.registerZone({
-      id: "bunker-doors", thumb: "armed", near: 3.2, kind: "bunkerdoor", radius: 4.2,
-      find: function (px, pz) { return nearestTok(doorTokens, px, pz, 4.2); },
-      options: [{
-        id: "bunkerdoor-open", slot: "e",
-        /* §THE VAULT IS LOCKED, AND THE LOCK SAYS WHAT WOULD OPEN IT.
-           The apex prize of the whole game — the one nuclear stash in the world
-           — stood behind a blast door with the SAME ungated [E] as a supply
-           cupboard. Any player who walked into Fort Brandt took it, at hour
-           one, with nothing. That is not a gun room; it is a shelf.
-           OWNER LAW 1: "a locked door with something visible behind it
-           out-motivates any quest marker". So the door answers to the loyalty
-           ledger, and refusing SAYS the route — the door is the quest giver.
-           `have` is a blasted/already-open leaf: force is always a valid key,
-           which is what keeps the bunker-buster path honest.                */
-        canShow: function (t) { return !t.door.disabled; },   // blasted open: nothing left to do with it
-        label: function (t) {
-          if (t.door.target === 1) return "Seal";
-          return doorLock(t).open ? "Open" : "Try";
-        },
-        onSelect: function (t) {
-          if (t.door.disabled) return;
-          if (t.door.target === 1) { setDoor(t.door, false, true); return; }
-          const L = doorLock(t);
-          if (!L.open) {
-            if (CBZ.city && CBZ.city.note) CBZ.city.note(L.line, 3.4);
-            return;
-          }
-          setDoor(t.door, true, true);
-        },
-      }],
-    });
-    if (I.describe) I.describe("bunkerdoor", function (t) {
-      const L = doorLock(t);
-      return {
-        label: t.name || "Blast Door",
-        note: L.open ? "Hardened shelter, the door is the only way in" : "SEALED · " + (t.lockNote || "it answers to somebody who has more than you"),
-      };
-    });
     // A HAND INTO THE CRATE (systems/verbs_pickup.js): the reach, and what is
     // in it comes out in the hand; the take lands on the grab frame
     const crateHand = function (t, kind, fn) {
