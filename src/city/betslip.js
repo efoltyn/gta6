@@ -249,6 +249,6 @@
     return pay;
   }
 
-  CBZ.betSlip = { open, close: function () { close(); }, isOpen: function () { return open_; }, settle, state: function () { return cfg ? { pick: pickId, stake: stake, picks: (cfg.picks || []).length } : null; } };
+  CBZ.betSlip = { open, close: function () { close(); }, isOpen: function () { return open_; }, settle, state: function () { return cfg ? { pick: pickId, second: second, kind: curKind() && curKind().id, stake: stake, picks: (cfg.picks || []).length } : null; } };
 
 })();
