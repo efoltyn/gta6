@@ -77,7 +77,47 @@
       } else skipped++;
       return true;
     };
-    const walk = function (o) { if (!own(o)) return; const kids = o.children; for (let i = 0; i < kids.length; i++) walk(kids[i]); };
+    const baseUMW = THREE.Object3D.prototype.updateMatrixWorld;
+    const isFrozenSelf = function (o) {
+      const ud = o.userData;
+      return (
+        o.matrixAutoUpdate === false &&
+        o._cbzMatrixAlways !== true &&
+        o._cbzMatrixOwnedFrame === undefined &&
+        o.name !== "cbz-hidden-bin" &&
+        !(ud && (ud.dynamic || ud.mover)) &&
+        !liveGroups.has(o) &&
+        !o.isLight && !o.isSprite && !o.isCamera && !o.isSkinnedMesh &&
+        !o.isAudio && !o.isPositionalAudio && !o.isAudioListener &&
+        o.updateMatrixWorld === baseUMW
+      );
+    };
+    const walk = function (o) {
+      if (!own(o)) return 0; // bit 0: frozen, bit 1: dirty, bit 2: hasHidden
+      const kids = o.children;
+      let allFrozen = true, anyDirty = false, anyHidden = (o.visible === false);
+      for (let i = 0; i < kids.length; i++) {
+        const kr = walk(kids[i]);
+        if ((kr & 1) === 0) allFrozen = false;
+        if ((kr & 2) !== 0) anyDirty = true;
+        if ((kr & 4) !== 0) anyHidden = true;
+      }
+      const selfFrozen = isFrozenSelf(o);
+      const selfDirty = (o.matrixWorldNeedsUpdate === true || o._cbzStaleWorld === true);
+      const subFrozen = allFrozen && selfFrozen;
+      const subDirty = anyDirty || selfDirty;
+      // Safe to stamp _cbzSubtreeFrozen = true iff:
+      //  - o and ALL descendants are frozen static (no mover/dynamic/light/sprite/camera/etc.)
+      //  - AND either the whole subtree is already clean (!subDirty), OR o itself has
+      //    matrixWorldNeedsUpdate === true with no hidden descendants (so frame 1 will NOT
+      //    skip o and will force-update and clean every descendant before frame 2 skips o).
+      if (subFrozen && kids.length > 0 && (!subDirty || (o.matrixWorldNeedsUpdate === true && !anyHidden))) {
+        o._cbzSubtreeFrozen = true;
+      } else if (o._cbzSubtreeFrozen === true) {
+        o._cbzSubtreeFrozen = false;
+      }
+      return (subFrozen ? 1 : 0) | (subDirty ? 2 : 0) | (anyHidden ? 4 : 0);
+    };
     if (only) {
       for (const o of only) {
         if (!o || o.name === "cbz-hidden-bin") continue;

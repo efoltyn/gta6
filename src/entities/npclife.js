@@ -441,7 +441,7 @@
     }
   }
 
-  function syncAttached(actor, dt) {
+  function syncAttached(actor, dt, idx) {
     // asleep under the phone population budget (city/peds.js): the rig is off
     // its seat and actor.pos must stay the world point it was put down at
     if (actor && actor._dormant) return;
@@ -537,26 +537,52 @@
         actor.group.rotation.set(a.pitch || 0, a.yaw || 0, a.roll || 0);
       } else if (actor.group.rotation) actor.group.rotation.y = a.yaw || 0;
     }
-    if (actor.group.visible !== false && actor.group.updateMatrixWorld) actor.group.updateMatrixWorld(true);
-    else if (actor.group.updateMatrixWorld) {
-      const P = CBZ.player && CBZ.player.pos, cam = CBZ.camera && CBZ.camera.position;
-      const ox = (rec.parent && rec.parent.position) ? rec.parent.position.x : actor.pos.x;
-      const oz = (rec.parent && rec.parent.position) ? rec.parent.position.z : actor.pos.z;
+    const P = CBZ.player && CBZ.player.pos, cam = CBZ.camera && CBZ.camera.position;
+    const refPos = cam || P;
+    const ox = (rec.parent && rec.parent.position) ? rec.parent.position.x : actor.pos.x;
+    const oz = (rec.parent && rec.parent.position) ? rec.parent.position.z : actor.pos.z;
+    const distRef2 = refPos ? (ox - refPos.x) * (ox - refPos.x) + (oz - refPos.z) * (oz - refPos.z) : 0;
+    const farFromEye = distRef2 > 20 * 20;
+    const vis = actor.group.visible !== false;
+    if (!vis) {
       const nearP = P && (ox - P.x) * (ox - P.x) + (oz - P.z) * (oz - P.z) < 160 * 160;
       const nearC = cam && (ox - cam.x) * (ox - cam.x) + (oz - cam.z) * (oz - cam.z) < 160 * 160;
-      if (nearP || nearC) actor.group.updateMatrixWorld(true);
-      else { actor.speed = 0; actor.state = rec.anchor.state || "sit"; return; }
+      if (!nearP && !nearC) { actor.speed = 0; actor.state = rec.anchor.state || "sit"; return; }
     }
-    if (actor.group.getWorldPosition) actor.group.getWorldPosition(actor.pos);
-    else {
-      const p = worldPose(actor.group);
-      if (p) actor.pos.copy(p.p);
+    const pe = (farFromEye || !vis) && rec.parent && rec.parent.matrixWorld && rec.parent.matrixWorld.elements;
+    if (pe) {
+      // Zero child-rig traversal for hidden or distant (> 20 m) attached actors
+      const lx = actor.group.position.x, ly = actor.group.position.y, lz = actor.group.position.z;
+      actor.pos.set(
+        pe[0] * lx + pe[4] * ly + pe[8] * lz + pe[12],
+        pe[1] * lx + pe[5] * ly + pe[9] * lz + pe[13],
+        pe[2] * lx + pe[6] * ly + pe[10] * lz + pe[14]
+      );
+    } else {
+      if (actor.group.updateMatrixWorld) actor.group.updateMatrixWorld(true);
+      if (actor.group.getWorldPosition) actor.group.getWorldPosition(actor.pos);
+      else {
+        const p = worldPose(actor.group);
+        if (p) actor.pos.copy(p.p);
+      }
     }
     actor.speed = 0;
     actor.state = rec.anchor.state || "sit";
     if (actor.char) {
       actor.char.sitting = rec.anchor.pose !== "stand";
-      if (CBZ.animChar && actor.group.visible) CBZ.animChar(actor.char, 0, dt || 0);
+      if (CBZ.animChar && vis) {
+        if (farFromEye) {
+          actor._nlAnimBank = (actor._nlAnimBank || 0) + (dt || 0);
+          if (((_nlFrame + (idx || 0)) % 3) === 0) {
+            CBZ.animChar(actor.char, 0, actor._nlAnimBank);
+            actor._nlAnimBank = 0;
+          }
+        } else {
+          const adt = (dt || 0) + (actor._nlAnimBank || 0);
+          actor._nlAnimBank = 0;
+          CBZ.animChar(actor.char, 0, adt);
+        }
+      }
     }
   }
 
@@ -696,7 +722,7 @@
   function populateAircraftCabins() {
     const live = cabinList();
     pruneCabins(live);
-    if (!live.length || CBZ.citySpawnDraining) return 0;
+    if (!live.length || CBZ.citySpawnDraining || (CBZ.frameWorkMs || 0) > 15) return 0;
     const cam = CBZ.camera && CBZ.camera.position;
     const P = CBZ.player;
     if (P && P._aircraft && P.pos && P.pos.y > 40) return 0;
@@ -812,8 +838,10 @@
     },
   };
 
+  let _nlFrame = 0, _popScanT = 0;
   if (CBZ.onUpdate) CBZ.onUpdate(33.8, function (dt) {
     if (!CBZ.game || CBZ.game.mode !== "city") return;
+    _nlFrame++;
     // The airport module parses later than this shared layer. Bind lazily and
     // retain polling as a recovery path for registries that existed before
     // the subscription was available.
@@ -824,13 +852,19 @@
       } catch (_) { cabinEventOff = null; }
     }
     if (attached.length) {
-      for (let i = attached.length - 1; i >= 0; i--) syncAttached(attached[i], dt);
+      for (let i = attached.length - 1; i >= 0; i--) syncAttached(attached[i], dt, i);
     }
     cabinScanT -= dt;
     if (cabinScanT <= 0) {
       cabinScanT = 0.25;                 // incremental fill; no full-registry scan every frame
       populateAircraftCabins();
     }
-    if (populationIds.length) tickPopulations();
+    if (populationIds.length) {
+      _popScanT -= dt;
+      if (_popScanT <= 0) {
+        _popScanT = 0.25;
+        tickPopulations();
+      }
+    }
   });
 })();

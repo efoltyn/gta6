@@ -466,28 +466,47 @@
      from the driver's eye (city/view.js): 0.15 leaves its corners whole. */
   const LENS = [0.1, 0.2, 0.3, 0.45], _near = [];
   let lensAt = 1, lensT = 0;
+  let _lensTick = 0, _lensStaticR = 1e9, _lensActorHit = false;
+  let _lensSX = NaN, _lensSY = NaN, _lensSZ = NaN;
+  let _lensAX = NaN, _lensAY = NaN, _lensAZ = NaN;
   function lensNear(dt) {
     const cam = CBZ.camera, c = cam.position, P = CBZ.player, eye = !!(CBZ.fpsActive && CBZ.fpsActive());
     if (CBZ.carFpActive && CBZ.carFpActive()) { lensAt = 1; lensT = 0; return 0.15; }
     const t = Math.tan((cam.fov || 60) * Math.PI / 360) / (cam.zoom || 1), K = Math.max(1.3, Math.sqrt(1 + t * t * (1 + cam.aspect * cam.aspect)));
     const top = LENS[3] * K, low = eye ? 0 : 1;
     let r = top, most = 3;
+    const tick = (++_lensTick & 3) === 0;
     if (!P || !P.pos) r = 0;
     else if (CBZ.camEnclosed && CBZ.camEnclosed(eye ? dt || 0.016 : 0) > 0.05) most = 1;
     if (r && most) { const f = CBZ.floorAt ? +CBZ.floorAt(c.x, c.z, c.y) || 0 : P.pos.y; if (c.y - f < r) r = Math.max(0, c.y - f); }
     if (r && CBZ.queryCollidersNear) {
-      const L = CBZ.queryCollidersNear(c.x, c.z, top, _near) || _near;
-      for (let i = 0; i < L.length; i++) {
-        const q = L[i]; if (!q) continue;
-        const dx = Math.max(q.minX - c.x, 0, c.x - q.maxX), dz = Math.max(q.minZ - c.z, 0, c.z - q.maxZ), dy = Math.max(q.y0 != null ? q.y0 - c.y : 0, 0, q.y1 != null ? c.y - q.y1 : 0), d2 = dx * dx + dy * dy + dz * dz;
-        if (d2 < r * r) r = Math.sqrt(d2);
+      const sdx = c.x - _lensSX, sdy = c.y - _lensSY, sdz = c.z - _lensSZ;
+      if (tick || isNaN(_lensSX) || sdx * sdx + sdy * sdy + sdz * sdz > 0.01) {
+        _lensSX = c.x; _lensSY = c.y; _lensSZ = c.z;
+        const L = CBZ.queryCollidersNear(c.x, c.z, top, _near) || _near;
+        let r2 = top * top;
+        for (let i = 0; i < L.length; i++) {
+          const q = L[i]; if (!q) continue;
+          const dx = Math.max(q.minX - c.x, 0, c.x - q.maxX), dz = Math.max(q.minZ - c.z, 0, c.z - q.maxZ), dy = Math.max(q.y0 != null ? q.y0 - c.y : 0, 0, q.y1 != null ? c.y - q.y1 : 0), d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 < r2) r2 = d2;
+        }
+        _lensStaticR = Math.sqrt(r2);
       }
+      if (_lensStaticR < r) r = _lensStaticR;
     }
     if (most > 1 && r >= LENS[2] * K) {
       const near = function (L, R) { if (L) for (let i = 0; i < L.length; i++) { const p = L[i] && L[i].pos; if (p && Math.abs(p.x - c.x) < R && Math.abs(p.z - c.z) < R && Math.abs(p.y + 1 - c.y) < 2.5) return true; } return false; };
       const ch = CBZ.playerChar;
       if (eye ? ch && ch.riding : near([P], 1.1)) most = 1;                  // (your own mount's neck; your own back)
-      else if (near(CBZ.cityPeds, 1.1) || near(CBZ.cityCars, 3.6)) most = 1;
+      else {
+        const adx = c.x - _lensAX, ady = c.y - _lensAY, adz = c.z - _lensAZ;
+        if (tick || isNaN(_lensAX) || adx * adx + ady * ady + adz * adz > 0.35 * 0.35) {
+          _lensAX = c.x; _lensAY = c.y; _lensAZ = c.z;
+          const pedsL = (CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds;
+          _lensActorHit = near(pedsL, 1.1) || near(CBZ.cityCars, 3.6);
+        }
+        if (_lensActorHit) most = 1;
+      }
     }
     let k = low; while (k < most && r >= LENS[k + 1] * K - 1e-6) k++;
     if (k < lensAt) { lensAt = k; lensT = 0; } else if (k > lensAt) { lensT += dt || 0.016; if (lensT > 0.5 || lensAt < low) { lensAt = k; lensT = 0; } } else lensT = 0;

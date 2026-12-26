@@ -595,9 +595,15 @@
     if (!s || !s.center) return 12;
     return Math.hypot(s.center.x, s.center.y, s.center.z) + s.radius;
   }
-  // (a phone is sent instance by instance, core/drawpack.js: small cells there only cost draws)
-  const CELLS = PHONE ? CELL * 3 : CELL;
-  function cellOf(x, z) { return Math.floor(x / CELLS) + "," + Math.floor(z / CELLS); }
+  function packOn() {
+    const v = CBZ.CONFIG && CBZ.CONFIG.DRAW_PACK;
+    if (v === false || v === "0") return false;
+    if (CBZ.deviceClass === "phone" || v === "all") return true;
+    return !!(CBZ.renderer ? CBZ.renderer.capabilities && CBZ.renderer.capabilities.isWebGL2 && !CBZ.renderer.isWebGPURenderer : typeof WebGL2RenderingContext !== "undefined");
+  }
+  // (drawn instance by instance via core/drawpack.js on phone and desktop WebGL2: small cells only cost draws)
+  const CELLS = (PHONE || packOn()) ? CELL * 3 : CELL;
+  function cellOf(x, z, cs) { cs = cs || CELLS; return Math.floor(x / cs) + "," + Math.floor(z / cs); }
   // o: {cast, receive, order, userData, perMesh(im, count)}
   function chunked(name, geo, mat, items, o) {
     o = o || {};
@@ -623,8 +629,9 @@
     if (!n || !geo || !THREE.InstancedMesh) return set;
     register(set);
     const cells = new Map();
+    const cs = (PHONE || packOn()) ? CELL * 3 : CELL;
     for (let i = 0; i < n; i++) {
-      const k = cellOf(items[i].x, items[i].z);
+      const k = cellOf(items[i].x, items[i].z, cs);
       let c = cells.get(k); if (!c) { c = []; cells.set(k, c); }
       c.push(i);
     }

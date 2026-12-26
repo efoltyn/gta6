@@ -1508,13 +1508,17 @@
   };
   function releaseStore(kind, p, rv, opts) {
     opts = opts || {};
+    const nowMs = performance.now();
     const b = {
-      mesh: null, kind: kind, t: 0, reaim: 0, seek: null,
+      mesh: null, kind: kind, t: 0, t0: nowMs, _lastMs: nowMs, reaim: 0, seek: null,
       x0: p.x, y0: p.y, z0: p.z,
       vx: rv.vx, vy: rv.vy, vz: rv.vz, tau: tauOf(kind),
       // carried to resolveImpact so the blame survives the fall (undefined on
       // the piloted path, which is what keeps that path byte-identical)
       by: opts.by, byPlayer: opts.byPlayer,
+      // remote visual-only bombs fly the arc and vanish silently while "boom"
+      // handles the synchronized impact
+      remote: !!opts.remote, noImpact: !!opts.noImpact,
       // an act of STATE (a President's order, an enemy air force): the bus
       // still does every bit of damage, but nukeDetonate bills no street
       // crime to the player for it (city/warroom.js owns those consequences)
@@ -1560,8 +1564,11 @@
     // A RUNAWAY GUARD, not a budget: only past RECORD_CAP live rounds does a
     // release snap straight to its end state (possible BECAUSE the ballistics
     // are closed-form). The draw budget is bombCap(), below.
-    if (bombs.length >= RECORD_CAP) { resolveImpact(b); return b; }
+    if (bombs.length >= RECORD_CAP) { if (!b.noImpact) resolveImpact(b); return b; }
     b.t = ago; b.age = ago;
+    if (!opts.remote && CBZ.net && CBZ.net.onBombDrop) {
+      try { CBZ.net.onBombDrop(b); } catch (e) {}
+    }
 
     // OVER THE DRAW CAP, or A MESH THAT FAILS TO BUILD, NEVER EATS THE WEAPON:
     // the round still flies its solved arc and resolves on time, it just is
@@ -1810,8 +1817,10 @@
   CBZ.onUpdate(12.45, function (dt) {
     ensureRows();
     wireCollapseTap();
+    const wdt = (CBZ.wallDt != null ? CBZ.wallDt : dt);
+    const nowMs = performance.now();
     const c = flyingB2();
-    if (c && c._dropCD > 0) c._dropCD -= dt;
+    if (c && c._dropCD > 0) c._dropCD -= wdt;
     // ---- [B] hold-to-carpet: past RUN_HOLD the tap becomes a run.
     // `_bRan` latches the attempt: without it an empty/refused run re-fired
     // startRun() on EVERY frame the key stayed down.
@@ -1827,7 +1836,7 @@
     }
     // ---- the carpet run: one release per interval while the trigger is held
     if (run.active) {
-      run.t += dt;
+      run.t += wdt;
       if (run._called != null) {                        // a CALLED raid flies itself
         const f = run._called;
         run.sent = f.released | 0;
@@ -1836,7 +1845,7 @@
         else if (f.gone) { run._called = null; endRun(f.finished ? "done" : "aborted"); }
       } else if (!c || g.mode !== "city") endRun("aborted");
       else {
-        run.acc += dt;
+        run.acc += wdt;
         // A stalled cadence (release cooldown longer than the interval) must
         // not BANK time and then dump the backlog in one frame — cap the debt
         // at one extra beat so the stick resumes evenly instead of bunching.
@@ -1862,22 +1871,27 @@
     // ---- THE FALL. Pure evaluation of each round's analytic arc; the impact
     // time was solved at release, so "have I landed" is a scalar compare, not
     // a terrain query per bomb per frame.
+    // Advance using true wall-clock delta (capped at 0.5 s; > 1.0 s pause falls
+    // back to wdt) so hitstop, slowmo, and WORLD_MAX never slow falling ordnance.
     for (let i = bombs.length - 1; i >= 0; i--) {
       const b = bombs[i];
-      b.t += dt;
+      const raw = b._lastMs ? (nowMs - b._lastMs) * 0.001 : wdt;
+      const stepS = raw > 1.0 ? wdt : Math.min(0.5, Math.max(0, raw));
+      b._lastMs = nowMs;
+      b.t += stepS;
       // time since RELEASE, which reaimGuided must not be able to rewind —
       // see the release-attitude block below for why that matters.
-      b.age = (b.age || 0) + dt;
+      b.age = (b.age || 0) + stepS;
       // GUIDED: re-solve the aimpoint a few times a second so a moving target
       // is still hit, then keep flying ONE parabola between solves.
       if (b.seek) {
-        b.reaim -= dt;
+        b.reaim -= stepS;
         if (b.reaim <= 0) reaimGuided(b);
       }
       if (b.t >= b.sol.t) {
         dropRound(b);
         bombs.splice(i, 1);
-        resolveImpact(b);
+        if (!b.noImpact) resolveImpact(b);
         continue;
       }
       if (!b.mesh) continue;                            // an undrawn round only needs its clock
@@ -1892,7 +1906,7 @@
       b.mesh.rotation.x = Math.atan2(-_bp.vy, hsp > 0.001 ? hsp : 0.001);
       // the fuze's arming vane windmills up with airspeed; a GBU-28's tail
       // wings pop out of their slots a quarter second off the ejector
-      MU.dressBomb(b.mesh, b.age, dt, Math.hypot(hsp, _bp.vy));
+      MU.dressBomb(b.mesh, b.age, stepS, Math.hypot(hsp, _bp.vy));
       /* ---- RELEASE ATTITUDE. A store does not leave a bay already pointing
          where it is going: it pitches and yaws off the ejector, then the fins
          weathercock it nose-down within about a second. `tumble` is that
@@ -1980,13 +1994,18 @@
     }
     // the burrow beat — a GBU does not go off at the surface, and the pause is
     // what sells that it is still travelling
-    pendingBusters.push({ x: x, z: z, surf: surf, t: 0.4, dx: vx || 0, dz: vz || 0, speed: speed || 0 });
+    pendingBusters.push({ x: x, z: z, surf: surf, t: 0.4, _lastMs: performance.now(), dx: vx || 0, dz: vz || 0, speed: speed || 0 });
   }
   CBZ.onUpdate(12.5, function (dt) {
     if (!pendingBusters.length) return;
+    const wdt = (CBZ.wallDt != null ? CBZ.wallDt : dt);
+    const nowMs = performance.now();
     for (let i = pendingBusters.length - 1; i >= 0; i--) {
       const p = pendingBusters[i];
-      p.t -= dt;
+      const raw = p._lastMs ? (nowMs - p._lastMs) * 0.001 : wdt;
+      const stepS = raw > 1.0 ? wdt : Math.min(0.5, Math.max(0, raw));
+      p._lastMs = nowMs;
+      p.t -= stepS;
       if (p.t > 0) continue;
       pendingBusters.splice(i, 1);
       busterDetonate(p.x, p.z, p.surf, p.dx, p.dz, p.speed);

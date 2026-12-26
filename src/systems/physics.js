@@ -711,8 +711,12 @@
   let carStale = true, _carGridGen = 0, _carTickN = 0;
   const _carNear = [];
   let _lastGroundCar = null;              // the car that supported the most recent carGroundAt hit
-  // CAR_PAD = 3 m covers 2 frames (33 ms) of car travel, halving broadphase rebuilds.
-  CBZ.onUpdate(0.02, function () { if ((++_carTickN & 1) === 0 || !_carUsed.length) carStale = true; });
+  // CAR_PAD = 3 m covers 4 frames of idle/slow car travel; rebuild immediately when moving fast.
+  CBZ.onUpdate(0.02, function () {
+    const pl = CBZ.player;
+    const fast = !!(pl && (Math.abs(pl.speed || 0) > 4 || ((pl.vx || 0) * (pl.vx || 0) + (pl.vz || 0) * (pl.vz || 0)) > 16));
+    if ((++_carTickN & 3) === 0 || !_carUsed.length || fast) carStale = true;
+  });
   function carDimsOf(car) { return car._visualDims || car.dims || (car.group && car.group.userData && car.group.userData.vehicleDims) || null; }
   function carBaseY(car) { return (car.group && car.group.position ? car.group.position.y : (car.pos ? car.pos.y : 0)) || 0; }
   function carBodyKind(car) {
@@ -920,7 +924,7 @@
     const vw = CBZ.vehicleInWorld, wm = CBZ.game && CBZ.game.mode;
     for (let i = 0; i < cars.length; i++) {
       const car = cars[i];
-      if (!car || !car.pos || !carDimsOf(car)) continue;
+      if (!car || car._sleep || !car.pos || !carDimsOf(car)) continue;
       if (vw && wm && !vw(car, wm)) continue;
       const g = car.group;
       // despawned / parked out of the scene (a car carinstances.js draws in a

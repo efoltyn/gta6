@@ -116,10 +116,10 @@
     const r = CBZ.renderer, sc = CBZ.scene, cam = CBZ.camera;
     if (!r || typeof r.compile !== "function" || !sc || !cam) { warmed = key; return; }
     if (CBZ.cardUp) { cardPrewarm(sc); return; }
-    // On mobile or active multiplayer, throttle play-start shader prewarm to
-    // 6 programs/frame (max 4 in flight) so Frame 1 / card drop never triggers
-    // a synchronous full-scene pipeline spike.
-    if (CBZ.isMobileDevice || (CBZ.net && CBZ.net.active)) {
+    // On mobile, throttle play-start shader prewarm to 6 programs/frame (max 4
+    // in flight) so Frame 1 / card drop never triggers a synchronous full-scene
+    // pipeline spike. Desktop MP uses the single non-blocking async pass below.
+    if (CBZ.isMobileDevice) {
       if (warmMobileKey !== key) { warmMobileKey = key; warmMobileFrames = 0; }
       // (never a line the next thing one meets has to stand behind: four with the
       // driver, and the cars' sets before what is hidden)

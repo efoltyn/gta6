@@ -509,7 +509,7 @@
   // the delayed extra copy for damage. NPC volleys stay on the ordered line.
   function priority(s) {
     if (s.length >= 900 || !/"t":"ev"/.test(s)) return 0;
-    if (/"e":"(pvp|hit|shot|blast)"/.test(s)) return 2;
+    if (/"e":"(pvp|hit|shot|blast|boom|drop)"/.test(s)) return 2;
     return /"e":"shots"/.test(s) && /"flash":1\b/.test(s) ? 1 : 0;
   }
   function pair(firm, quick, take) {

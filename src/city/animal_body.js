@@ -605,10 +605,23 @@
   // returns undefined (cannot judge: no body yet), null (miss) or {t, head, point}
   function ray(a, origin, dir, maxT, exact, assist) {
     if (!a || !a.group) return undefined;
+    const grp = a.group, gp = grp.position;
+    if (gp) {
+      // Coarse world-position broad phase BEFORE fitOf() / updateMatrixWorld(true):
+      // 14 m generous radius covers the largest wildlife (whale/elephant) + assist.
+      const rx = gp.x - origin.x, ry = gp.y - origin.y, rz = gp.z - origin.z;
+      const maxR = (maxT || 120) + 14;
+      const d2 = rx * rx + ry * ry + rz * rz;
+      if (d2 > maxR * maxR) return null;
+      const proj = rx * dir.x + ry * dir.y + rz * dir.z;
+      if (proj < -14 || proj > maxR) return null;
+      const perp2 = d2 - proj * proj;
+      if (perp2 > 196) return null;
+    }
     const f = fitOf(a, true);
     if (!f) return undefined;
     STATS.rays++;
-    const grp = a.group, s = scaleOf(grp), as = assist || 0;
+    const s = scaleOf(grp), as = assist || 0;
     // world sphere around the whole drawn box
     grp.updateMatrixWorld(true);
     _o.set(f.cxm, f.cym, f.czm).applyMatrix4(grp.matrixWorld);

@@ -129,7 +129,7 @@
     if (R._carProxy && R._carProxy._proxy && CBZ.carInstances) CBZ.carInstances.release(R._carProxy);
     R._carProxy = null;
     if (R.carVis && R.carVis.parent) R.carVis.parent.remove(R.carVis);
-    R.carVis = null; R.carModel = undefined;
+    R.carVis = null; R.carModel = undefined; R._b2Vis = false;
   }
 
   function getR(id) {
@@ -209,17 +209,44 @@
   // ---- where he is drawn, and how he moves ----------------------------------
   // in the air: the airframe he flies, where and how it lies
   const _q = new THREE.Quaternion();
+  let _b2LoadAsked = false;
   function flies(R, t, dt) {
     const c = R.carWay.at(t, dt), F = CBZ.airframes; if (!c) return;
-    if (!R.carVis && F) {
+    if (R.fly.type === "b2_spirit" && CBZ.milModels && CBZ.milModels.build) {
+      const M = CBZ.milModels;
+      if (!R.carVis || !R._b2Vis) {
+        if (M.has && M.has("b2_spirit")) {
+          let built = null;
+          try { built = M.build("b2_spirit"); } catch (e) { built = null; }
+          if (built && built.group) {
+            if (R.carVis && R.carVis.parent) R.carVis.parent.remove(R.carVis);
+            R.carVis = built.group; R._b2Vis = true;
+            R.carVis.quaternion.fromArray(R.fly.q);
+          }
+        } else {
+          if (!_b2LoadAsked && M.load) {
+            _b2LoadAsked = true;
+            try { const p = M.load(["b2_spirit"]); if (p && p.catch) p.catch(function () {}); } catch (e) {}
+          }
+          if (!R.carVis && F) {
+            try { R.carVis = F.build("airliner", {}); } catch (e) { R.carVis = null; }
+            if (R.carVis) { R._b2Vis = false; R.carVis.quaternion.fromArray(R.fly.q); }
+          }
+        }
+      }
+    } else if (!R.carVis && F) {
       const heli = /^heli-(\w+)/.exec(R.fly.type);
       try { R.carVis = heli ? F.build("heli", { variant: heli[1] }) : F.build(F.types.indexOf(R.fly.type) >= 0 ? R.fly.type : "single", {}); } catch (e) { R.carVis = null; }
-      if (R.carVis) R.carVis.quaternion.fromArray(R.fly.q);
+      if (R.carVis) { R._b2Vis = false; R.carVis.quaternion.fromArray(R.fly.q); }
     }
     if (!R.carVis) return;
     attach(R.carVis); R.carVis.position.set(c.x, c.y, c.z); R.at = R.carVis.position;
     R.carVis.quaternion.slerp(_q.fromArray(R.fly.q), 1 - Math.exp(-12 * dt));
-    if (F.animate) try { F.animate(R.carVis, R.afs || (R.afs = { gear: 0, power: 0.75, running: true, lights: "on", landing: false }), dt); } catch (e) {}
+    if (R.carVis.userData && R.carVis.userData.unitDrive) {
+      try { R.carVis.userData.unitDrive({ thr: 0.75, agl: Math.max(0, c.y), speed: 100, vy: 0 }, dt); } catch (e) {}
+    } else if (F && F.animate) {
+      try { F.animate(R.carVis, R.afs || (R.afs = { gear: 0, power: 0.75, running: true, lights: "on", landing: false }), dt); } catch (e) {}
+    }
   }
 
   if (CBZ.onAlways) CBZ.onAlways(46.2, function (dt) {

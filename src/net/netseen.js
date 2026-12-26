@@ -29,7 +29,7 @@
   let hearing = 0;                       // (inside somebody else's word: nothing of it is said again)
 
   // ---- detonations -------------------------------------------------------------
-  const SAID = [], KEEP = ["power", "radius", "scale", "charge", "dirx", "dirz", "mass", "speed", "energy", "frontal", "kind", "airburst", "cause", "lb", "contact", "door"];
+  const SAID = [], KEEP = ["power", "radius", "scale", "charge", "dirx", "dirz", "mass", "speed", "energy", "frontal", "kind", "airburst", "cause", "lb", "contact", "door", "byPlayer"];
   // the same thing twice (a tank that both machines let go up): within a breath and a few steps it is one
   function known(k, x, y, z) {
     const now = performance.now();
@@ -43,7 +43,7 @@
     const w = function () {
       if (deep || hearing || !live() || !net.players.size) { deep++; try { return f.apply(this, arguments); } finally { deep--; } }
       const a = place(arguments), o = a.o || {};
-      if (!o.quiet && !o.noDamage) {
+      if (!o.quiet && !o.noDamage && !(name === "cityExplosion" && o._impact)) {
         const y = a.y == null ? -999 : a.y;
         if (!known(a.k, a.x, y, a.z)) {
           const q = {}; for (const k of KEEP) if (typeof o[k] === "number" ? isFinite(o[k]) : typeof o[k] === "string" || o[k] === true) q[k] = typeof o[k] === "number" ? Math.round(o[k] * 1000) / 1000 : o[k];
@@ -65,6 +65,27 @@
     if (o.power > 60) o.power = 60;
     const R = CBZ.netRemoteActor(m.id); if (R) o.by = R;
     hearing++; try { if (m.k === "stuck") { if (CBZ.contactBreach) CBZ.contactBreach(x, y, z, o); } else if (m.k && CBZ.detonate) CBZ.detonate(x, y, z, String(m.k), o); else if (CBZ.cityExplosion) { if (y != null) o.y = y; CBZ.cityExplosion(x, z, o); } } finally { hearing--; }
+  });
+
+  // ---- in-flight bomb drops (visual only on remotes; "boom" syncs impact) ------
+  net.onBombDrop = function (b) {
+    if (!live() || !net.players.size || !b || !b.sol || b.remote) return;
+    net.sendEv({
+      e: "drop",
+      k: b.kind,
+      p: [r2(b.x0), r2(b.y0), r2(b.z0)],
+      v: [r2(b.vx), r2(b.vy), r2(b.vz)],
+      t: +(b.sol.t || 0).toFixed(2),
+    });
+  };
+  net.onEv("drop", function (m) {
+    if (!live() || !CBZ.strategicRelease || typeof m.k !== "string" || !Array.isArray(m.p) || !Array.isArray(m.v)) return;
+    const x = +m.p[0], y = +m.p[1], z = +m.p[2], vx = +m.v[0], vy = +m.v[1], vz = +m.v[2];
+    if (!isFinite(x) || !isFinite(y) || !isFinite(z) || !isFinite(vx) || !isFinite(vy) || !isFinite(vz)) return;
+    hearing++;
+    try {
+      CBZ.strategicRelease(m.k, { x: x, y: y, z: z }, { vx: vx, vy: vy, vz: vz }, { remote: true, noImpact: true });
+    } catch (e) {} finally { hearing--; }
   });
 
   /* WHAT THE HOUSES HAVE TAKEN, blow by blow (city/collapse.js damage: the one that cuts them),

@@ -493,7 +493,7 @@
       const y = c.group ? c.group.position.y || 0 : 0; if (Math.abs(y) > 0.04) m.car.push(r100(y));
     } else if (P._aircraft && P._aircraft.group) {
       const c = P._aircraft, q = c.group.quaternion, F = CBZ.airframes, rig = F && F.rig(c.group), r3 = function (v) { return Math.round(v * 1000) / 1000; };
-      m.fly = [rig ? rig.id : c.kind === "heli" ? "heli-civil" : c.airClass || "single", r100(c.pos.x), r100(c.pos.y), r100(c.pos.z), r3(q.x), r3(q.y), r3(q.z), r3(q.w), Math.round(c.speed || 0)];
+      m.fly = [c._b2 ? "b2_spirit" : (rig ? rig.id : c.kind === "heli" ? "heli-civil" : c.airClass || "single"), r100(c.pos.x), r100(c.pos.y), r100(c.pos.z), r3(q.x), r3(q.y), r3(q.z), r3(q.w), Math.round(c.speed || 0)];
     }
     return m;
   }

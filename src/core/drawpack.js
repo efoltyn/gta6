@@ -140,7 +140,7 @@
 
   /* ---- the lens of this frame ------------------------------------------- */
   const V = { on: false, frame: 0, x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: -1, rx: 1, ry: 0, rz: 0, ux: 0, uy: 1, uz: 0,
-    th: 1, sh: 1, tv: 1, sv: 1, th2: 1, sh2: 1, tv2: 1, sv2: 1, th1: 1, sh1: 1, tv1: 1, sv1: 1, epoch: 0, ex: 1e9, ey: 0, ez: 0, efx: 0, efy: 0, efz: 0, eux: 0, euy: 0, euz: 0, eph: 0, oc: null, eoc: -1, ph: 700, sun: false, sx: 0, sz: 0, sr: 0, far: 1e9, limit: 1e9, fog: 1e9, flim: 1e9, efog: 0 };
+    th: 1, sh: 1, tv: 1, sv: 1, th2: 1, sh2: 1, tv2: 1, sv2: 1, th1: 1, sh1: 1, tv1: 1, sv1: 1, epoch: 0, nonSunEp: 0, ex: 1e9, ey: 0, ez: 0, efx: 0, efy: 0, efz: 0, eux: 0, euy: 0, euz: 0, eph: 0, oc: null, eoc: -1, ph: 700, sun: false, sx: 0, sz: 0, sr: 0, far: 1e9, limit: 1e9, fog: 1e9, flim: 1e9, efog: 0 };
   const S = { frame: 0, asked: 0, skipped: 0, pools: 0, meshes: 0, hot: 0, clusters: 0, behind: 0, repacks: 0, bytes: 0, sent: 0, whole: 0, ms: 0, built: 0, buildMs: 0, waiting: 0, waited: 0 };
 
   function lens(cam) {
@@ -163,14 +163,18 @@
     // (the houses round him as they stand in this very lens: core/viewscope.js)
     const Q = CBZ.CONFIG.DRAW_PACK_OCC === false ? null : CBZ.occ;
     V.oc = Q && Q.on && Math.abs(Q.x - V.x) + Math.abs(Q.y - V.y) + Math.abs(Q.z - V.z) < 0.05 && Q.fx * V.fx + Q.fy * V.fy + Q.fz * V.fz > 0.99999 ? Q : null;
-    const oc = V.oc ? Q.stamp : -1; if (oc !== V.eoc) { V.eoc = oc; V.epoch++; }
+    const oc = V.oc ? Q.stamp : -1;
+    const ocChg = oc !== V.eoc;
+    if (ocChg) { V.eoc = oc; V.epoch++; V.nonSunEp++; }
     // what is out of the picture may still throw its shadow into it (a pool's picks; a mesh has an index of its own for that, castIndex below)
     const sun = CBZ.sun, R = CBZ.renderer, sc = sun && sun.shadow && sun.shadow.camera, t = sun && sun.target && sun.target.position;
     V.sun = !!(sun && sun.castShadow && R && R.shadowMap && R.shadowMap.enabled && sc && t);
     if (V.sun) { V.sx = t.x; V.sz = t.z; V.sr = Math.abs(sc.right || 110) * 1.42; }
     const sunny = V.sun !== V.esun || V.sun && (Math.abs(V.sx - V.esx) + Math.abs(V.sz - V.esz) > HOLD_M || V.sr !== V.esr);
     const C1 = Math.cos(HOLD), mx = V.x - V.ex, my = V.y - V.ey, mz = V.z - V.ez;
-    if (mx * mx + my * my + mz * mz > HOLD_M * HOLD_M || V.fx * V.efx + V.fy * V.efy + V.fz * V.efz < C1 || V.ux * V.eux + V.uy * V.euy + V.uz * V.euz < C1 || Math.abs(V.ph - V.eph) > V.eph * 0.01 || V.far !== V.efar || Math.abs(V.fog - V.efog) > 5 || sunny) {
+    const camChg = mx * mx + my * my + mz * mz > HOLD_M * HOLD_M || V.fx * V.efx + V.fy * V.efy + V.fz * V.efz < C1 || V.ux * V.eux + V.uy * V.euy + V.uz * V.euz < C1 || Math.abs(V.ph - V.eph) > V.eph * 0.01 || V.far !== V.efar || Math.abs(V.fog - V.efog) > 5;
+    if (camChg || sunny) {
+      if (camChg) V.nonSunEp++;
       V.epoch++; V.ex = V.x; V.ey = V.y; V.ez = V.z; V.efx = V.fx; V.efy = V.fy; V.efz = V.fz; V.eux = V.ux; V.euy = V.uy; V.euz = V.uz; V.eph = V.ph; V.efar = V.far; V.efog = V.fog; V.esun = V.sun; V.esx = V.sx; V.esz = V.sz; V.esr = V.sr;
     }
   }
@@ -668,7 +672,7 @@
       let sig = P.parts.size, n = 0; P.parts.forEach((q) => { const c = q.o.castShadow && !q.old && Math.hypot(q.x - V.sx, q.z - V.sz) - q.rad < V.sr + CAST_M && stands(q.o); q.c = c; if (c) { n += q.X.length; sig = (sig * 31 + q.at) | 0; } });
       P.parts.forEach((q) => { if (q.c) { q.o.castShadow = false; parts.push(q.o); } });
       if (!n) continue;
-      if (P.csig !== sig || !P.s) { P.csig = sig; const out = room(P, "s", n, 1, Uint16Array, THREE.BufferAttribute); let w = 0; P.parts.forEach((q) => { if (q.c) { out.array.set(q.X, w); w += q.X.length; } }); sent(out, w); P.sk = w; }
+      if (P.csig !== sig || !P.s) { P.csig = sig; const out = room(P, "s", n, 1, PAGE_IDX, THREE.BufferAttribute); let w = 0; P.parts.forEach((q) => { if (q.c) { out.array.set(q.X, w); w += q.X.length; } }); sent(out, w); P.sk = w; }
       was.push(P.g, P.g.index, P.g.drawRange.count); P.g.index = P.s; P.g.drawRange.count = P.sk; P.mesh.castShadow = true;
     }
     return parts;
@@ -681,6 +685,15 @@
     let w = 0;
     if (u.packNear || u.packAbove) {                   // (only the few that stand near, and only above their roof: asked before anything else is)
       const e = W.elements, lim = u.packNear && !(im._cbzPlain && !plainOk(im._cbzPlain)) ? nearOf(u.packNear) : 1e9, L2 = lim * lim, up = u.packAbove ? V.ey : 1e9;
+      const bs = im.boundingSphere;
+      if (bs && !(V.sun && cast) && lim < 1e8) {
+        const s = bs.center, sr = bs.radius * (plain ? 1 : Math.max(Math.hypot(e[0], e[1], e[2]), Math.hypot(e[4], e[5], e[6]), Math.hypot(e[8], e[9], e[10])));
+        const sx = plain ? s.x : e[0] * s.x + e[4] * s.y + e[8] * s.z + e[12];
+        const sy = plain ? s.y : e[1] * s.x + e[5] * s.y + e[9] * s.z + e[13];
+        const sz = plain ? s.z : e[2] * s.x + e[6] * s.y + e[10] * s.z + e[14];
+        const dsx = sx - V.ex, dsy = sy - V.ey, dsz = sz - V.ez, reach = lim + sr + 16;
+        if (dsx * dsx + dsy * dsy + dsz * dsz > reach * reach) { if (rec.room > 0) rec.seen = V.frame; rec.k = 0; return 0; }
+      }
       for (let i = 0, o = 12; i < n; i++, o += 16) {
         const x = a[o], y = a[o + 1], z = a[o + 2], X = plain ? x : e[0] * x + e[4] * y + e[8] * z + e[12], Y = plain ? y : e[1] * x + e[5] * y + e[9] * z + e[13], Z = plain ? z : e[2] * x + e[6] * y + e[10] * z + e[14], dx = X - V.ex, dy = Y - V.ey, dz = Z - V.ez;
         if (Y <= up && dx * dx + dy * dy + dz * dz <= L2 && inst(a, i, p, W, plain) && seen(true, cast)) P[w++] = i;
@@ -737,7 +750,7 @@
        CBZ.plainForms.clear()              a new world is being built: whoever is not in the scene any more is let go
      Only where the pack is: another camera, a tablet and a desk see the things themselves, as ever. */
   const NEAR_PX = 1, nearOf = (err) => err * V.eph / NEAR_PX;
-  const PL = { src: [], pools: new Map(), epoch: -1, vers: -1, n: 0, asked: -1 };
+  const PL = { src: [], pools: new Map(), epoch: -1, vers: -1, n: 0, asked: -1, stEp: -1 };
   const _e = new THREE.Euler(), _qq = new THREE.Quaternion(), _sc = new THREE.Vector3(), _c = new THREE.Color();
   function plainPool(key, geo, mat) {
     let q = PL.pools.get(key); if (q) return q;
@@ -763,7 +776,7 @@
      drawn by nobody, themselves or their plain form, and their glass hung in the air (Juniper, the owner's game, 24 Dec 2026).
      Until every part of a kind can be drawn the thing itself is, at any distance. */
   const plainOk = (K) => { for (let i = 0; i < K.L.length; i++) if (K.L[i].q.ok !== true) return false; return true; };
-  function plainAsk() { PL.pools.forEach((q) => { const ok = q.im.parent === CBZ.scene && linked(q.im); if (ok !== q.ok) { q.ok = ok; V.epoch++; } }); }
+  function plainAsk() { PL.pools.forEach((q) => { const ok = q.im.parent === CBZ.scene && linked(q.im); if (ok !== q.ok) { q.ok = ok; V.epoch++; V.nonSunEp++; } }); }
   const PLAIN_FAR = () => (window.innerHeight || 800) / (2 * Math.tan((CBZ.camera && CBZ.camera.fov || 60) * Math.PI / 360)) / 1.5;
   CBZ.plainForms = {
     add: function (im, kind) {
@@ -788,10 +801,19 @@
      (Juniper, one arrival in three, 24 Dec 2026). So each source is asked in every picture: does it stand, where, in which colours. */
   function plainNews() {
     let v = PL.src.length;
+    const epChg = PL.stEp !== V.epoch;
     for (let i = 0; i < PL.src.length; i++) {
-      const S = PL.src[i], e = S.im.matrixWorld.elements, st = stands(S.im); v += S.attr.version + (S.col ? S.col.version : 0);
+      const S = PL.src[i], im = S.im, e = im.matrixWorld.elements;
+      const vis = im.visible, par = im.parent;
+      let st;
+      if (!vis || !par) st = false;
+      else if (epChg || vis !== S._vis || par !== S._par || S.st === undefined || ((V.frame + i) & 7) === 0) st = stands(im);
+      else st = S.st;
+      S._vis = vis; S._par = par;
+      v += S.attr.version + (S.col ? S.col.version : 0);
       if (st !== S.st || S.x !== e[12] || S.y !== e[13] || S.z !== e[14]) { S.st = st; S.x = e[12]; S.y = e[13]; S.z = e[14]; PL.epoch = -1; }
     }
+    PL.stEp = V.epoch;
     if (v !== PL.vers) { PL.vers = v; PL.epoch = -1; }
   }
   function plainGather() {
@@ -863,7 +885,8 @@
        WHEN IT CHANGES, in any way (its geometry, a carved wall, its colour, its material, its place), it leaves the sheet in that
              picture and draws itself; it is taken on again a while later, and not a third time.
      Another camera, a mirror, a tablet and a desk draw the parts themselves. ?cfg_DRAW_PACK_STAND=0: nobody is taken on. */
-  const PAGE = (CBZ.deviceClass !== "phone" && !(CBZ.renderer && CBZ.renderer.isWebGPURenderer) && (CBZ.renderer && CBZ.renderer.capabilities ? !!CBZ.renderer.capabilities.isWebGL2 : typeof WebGL2RenderingContext !== "undefined")) ? 384 : 192, PAGE_MAX = 65535, PART_MAX = 4000, AGAIN = 300, FORGET = 5400, CALM = 120;
+  const STAND_U32 = CBZ.deviceClass !== "phone" && !CBZ.isMobileDevice && !(CBZ.renderer && CBZ.renderer.isWebGPURenderer) && (CBZ.renderer && CBZ.renderer.capabilities ? !!CBZ.renderer.capabilities.isWebGL2 : typeof WebGL2RenderingContext !== "undefined");
+  const PAGE = STAND_U32 ? 384 : 192, PAGE_IDX = STAND_U32 ? Uint32Array : Uint16Array, PAGE_MAX = STAND_U32 ? 262144 : 65535, PART_MAX = STAND_U32 ? 12000 : 4000, AGAIN = 300, FORGET = 5400, CALM = 120;
   const PG = { by: new Map(), all: [], wait: [], mat: null, parts: 0 };
   const PICS = ["map", "alphaMap", "aoMap", "emissiveMap", "lightMap", "envMap", "specularMap", "bumpMap", "normalMap", "displacementMap", "gradientMap"], OWN = Object.prototype.hasOwnProperty;
   /* THE KINDS OF SHEET. plain; glow: a plain colour that also shines by itself (a lamp's box, a lit sign's edge), its light a
@@ -943,7 +966,7 @@
   function leave(q, quiet) {
     const P = q.page; if (!P) return; q.page = null; P.parts.delete(q); PG.parts--; if (q.have) P.dirty = true;
     P.csig = null; holeIn(P, q.at, q.n); const L = q.g._cbzStands, i = L ? L.indexOf(q) : -1; if (i >= 0) L.splice(i, 1);
-    const o = q.o; if (o._cbzSt === q) { if (quiet) o._cbzSt = undefined; else { o._cbzStN = (o._cbzStN || 0) + 1; o._cbzSt = o._cbzStN > 2 ? null : { again: V.frame + AGAIN }; } }
+    const o = q.o; if (o._cbzOnStand === q) o._cbzOnStand = null; if (o._cbzSt === q) { if (quiet) o._cbzSt = undefined; else { o._cbzStN = (o._cbzStN || 0) + 1; o._cbzSt = o._cbzStN > 2 ? null : { again: V.frame + AGAIN }; } }
   }
   function holeIn(P, at, n) {
     const H = P.holes; let i = 0; while (i < H.length && H[i][0] < at) i++; H.splice(i, 0, [at, n]);
@@ -1019,9 +1042,9 @@
     // its triangles by the way they face; a mirrored one turned the right way round
     const flip = o.matrixWorld.determinant() < 0;
     for (let t = 0; t < nt; t++) { let a = R.x ? R.x[t * 3] : t * 3, b = R.x ? R.x[t * 3 + 1] : t * 3 + 1, c = R.x ? R.x[t * 3 + 2] : t * 3 + 2; if (flip) { const s = b; b = c; c = s; } RX[faces(P3, a * 3, b * 3, c * 3)].push(at + a, at + b, at + c); }
-    const X = new Uint16Array(nt * 3), run = new Uint32Array(ANY + 2); let w = 0; for (let k = 0; k <= ANY; k++) { X.set(RX[k], w); w += RX[k].length; run[k + 1] = w; RX[k].length = 0; }
+    const X = new PAGE_IDX(nt * 3), run = new Uint32Array(ANY + 2); let w = 0; for (let k = 0; k <= ANY; k++) { X.set(RX[k], w); w += RX[k].length; run[k + 1] = w; RX[k].length = 0; }
     const q = { o: o, g: g, m: m, recv: o.receiveShadow, mv: m.version, P: A.position, pv: A.position.version, X0: g.index, kind: kind, r: m.color.r, gr: m.color.g, bl: m.color.b, er: own ? 0 : m.emissive.r * m.emissiveIntensity, eg: own ? 0 : m.emissive.g * m.emissiveIntensity, eb: own ? 0 : m.emissive.b * m.emissiveIntensity, W: e.slice(), page: P, at: at, n: n, X: X, run: run, box: box, x: cx, y: cy, z: cz, rad: Math.hypot(box[3] - box[0], box[4] - box[1], box[5] - box[2]) / 2, have: 0, need: 0, seen: V.frame - 1, ep: -1, old: false };      // (seen: not in this picture yet, he may just have been hidden)
-    o._cbzSt = q; P.parts.add(q); P.box.expandByPoint(_v.set(box[0], box[1], box[2])).expandByPoint(_v.set(box[3], box[4], box[5])); PG.parts++; P.dirty = true;
+    o._cbzSt = q; o._cbzOnStand = q; P.parts.add(q); P.box.expandByPoint(_v.set(box[0], box[1], box[2])).expandByPoint(_v.set(box[3], box[4], box[5])); PG.parts++; P.dirty = true;
     if (!g._cbzStands) { g._cbzStands = []; g.addEventListener("dispose", function () { for (const p of g._cbzStands.slice()) { p.old = true; leave(p, true); } }); }
     g._cbzStands.push(q);
   }
@@ -1088,7 +1111,7 @@
     let n = 0; P.dirty = false; P.fat = 0;
     P.parts.forEach((q) => { q.have = q.seen === V.frame || (ask5(q.x, q.y, q.z, q.rad, 1e6), seen(true, false)) && stands(q.o) && same(q, q.o, q.o.geometry) ? sides(q, true) : 0; if (q.have) n += q.X.length; });
     P.k = 0; if (!n) return;
-    const out = room(P, "i", n, 1, Uint16Array, THREE.BufferAttribute), d = out.array; let w = 0;
+    const out = room(P, "i", n, 1, PAGE_IDX, THREE.BufferAttribute), d = out.array; let w = 0;
     P.parts.forEach((q) => {
       if (!q.have) return; const W = SHOWS[q.have & 63], R = q.run;
       for (let k = 0; k <= ANY; k++) { if (!(W >> k & 1)) continue; const a = R[k]; while (k < ANY && W >> (k + 1) & 1) k++; const b = R[k + 1]; if (b > a) { if (b - a > 48) d.set(q.X.subarray(a, b), w); else for (let e = a, t = w; e < b; e++, t++) d[t] = q.X[e]; w += b - a; } }
@@ -1351,7 +1374,7 @@
      whatever is on it, is laid in four triangles. An edge it shares with a finer block keeps all its corners, so no crack opens.
      Another camera has the tiles, as ever.  CBZ.landPick(group of tiles) */
   CBZ.landPick = function (group) {
-    const T = group && group.children.filter((m) => m.isMesh && m.userData.underlay && m.geometry.index); if (!T || T.length < 2 || !(CBZ.deviceClass === "phone" && phone() || CBZ.CONFIG.DRAW_PACK_LAND === true) || CBZ.CONFIG.DRAW_PACK_LAND === false) return null;
+    const T = group && group.children.filter((m) => m.isMesh && m.userData.underlay && m.geometry.index); if (!T || T.length < 2 || !(phone() || CBZ.CONFIG.DRAW_PACK_LAND === true) || CBZ.CONFIG.DRAW_PACK_LAND === false) return null;
     const G0 = T[0].geometry, P = G0.attributes.position, ya = held(P), W = Math.round(Math.sqrt(P.count)), SEG = W - 1, B = 8, N = SEG / B;
     if (!ya || W * W !== P.count || N % 1 || T.some((m) => m.geometry.attributes.position !== P || !held(m.geometry.index) || m.material !== T[0].material)) return null;
     const cx = Math.abs(ya[3] - ya[0]), cz = Math.abs(ya[W * 3 + 2] - ya[2]), up = ya[3] > ya[0] && ya[W * 3 + 2] > ya[2]; if (!(cx > 0) || !(cz > 0) || !up) return null;
@@ -1598,17 +1621,18 @@
       const g = im.geometry, A = g.attributes, m = im.material, cs = rec.shp;
       if (cs && !cs.dead && rec.shpG === g && rec.shpM === m && cs.pv === A.position.version && cs.X === g.index && cs.U === (A.uv || null) && cs.F === (A.bodyFx || null) && cs.C === (m.vertexColors && A.color || null) && !(cs.wide && m.map)) { cs.seen = V.frame; shp = cs; }
       else { shp = shapeOf(g, m); rec.shp = shp || null; rec.shpG = g; rec.shpM = m; }
-      if (shp && im.count * shp.k < 60000) { Z = letSet(key, im, rec.runs >= HOT_AFTER); if (!ready(Z)) Z = null; }
+      if (shp && im.count * shp.k < (STAND_U32 ? 200000 : 60000)) { Z = letSet(key, im, rec.runs >= HOT_AFTER); if (!ready(Z)) Z = null; }
     }
     if (rec.onL !== (Z !== null)) { rec.onL = Z !== null; rec.k = -1; rec.pk = null; rec.epoch = -1; drop(rec); }
     onHand(rec); if (few) {
       S.hot++;
       let q = 0; if (rec.x) for (const k of rec.x) q += im.geometry.attributes[k].version;
       const dressed = (im.instanceColor && rec.cv !== im.instanceColor.version) || (rec.x && q !== rec.xv);
-      if (fresh || rec.C || dressed || rec.epoch !== V.epoch || rec.lim !== V.limit || rec.flim !== V.flim) {
+      const ep = (!im.castShadow && (im.userData.packNear || im.userData.packAbove)) ? V.nonSunEp : V.epoch;
+      if (fresh || rec.C || dressed || rec.epoch !== ep || rec.lim !== V.limit || rec.flim !== V.flim) {
         if (gatherEach(rec, im, fresh || !!rec.C || dressed, Z !== null) < 0) { odd(im, "no size"); return !im.geometry.attributes.position.count; }      // (not one corner: nothing to draw)
         rec.C = null; rec.ver = ver; rec.n = im.count; rec.W = isPlain(im.matrixWorld) ? null : copyM(rec.wBuf, im.matrixWorld.elements);
-        rec.epoch = V.epoch; rec.lim = V.limit; rec.flim = V.flim;
+        rec.epoch = ep; rec.lim = V.limit; rec.flim = V.flim;
       }
       if (!rec.k) { S.skipped++; return true; }
     } else {

@@ -2335,7 +2335,7 @@
     // fireball itself used.
     wrapCarBlast("cityExplosion", 6);
     wrapCarBlast("cityAirstrikeExplosion", 12);
-    const tBus0 = CBZ.isMobileDevice ? drainNow() : 0;
+    const tBus0 = (CBZ.isMobileDevice || (CBZ.net && CBZ.net.active)) ? drainNow() : 0;
     const busDeadline = tBus0 ? tBus0 + 3.5 : 0;
     const busOver = function () { return !!(busDeadline && drainNow() >= busDeadline); };
     const waveFirst = !!(tBus0 && (frameNo & 1));

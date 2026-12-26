@@ -717,13 +717,20 @@
     const dy = (c.group && c.group.position ? c.group.position.y : (c.pos.y || 0)) - cam.y;
     return dx * dx + dy * dy + dz * dz;
   }
+  let _viewChanged = true;
   function frustumReady() {
     const cam = CBZ.camera;
     if (!cam || !cam.projectionMatrix) return false;
     cam.updateMatrixWorld();
     _pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
-    _fr.setFromProjectionMatrix(_pm);
-    _cullCam = cam; _cullPM.set(_pm.elements);
+    const e = _pm.elements;
+    let same = (cam === _cullCam);
+    if (same) for (let k = 0; k < 16; k++) if (Math.abs(e[k] - _cullPM[k]) > 1e-4 * (1 + Math.abs(e[k]))) { same = false; break; }
+    _viewChanged = !same;
+    if (_viewChanged) {
+      _fr.setFromProjectionMatrix(_pm);
+      _cullCam = cam; _cullPM.set(e);
+    }
     return true;
   }
   /* WHICH VIEW THE POOLS WERE CULLED FOR. A render through another camera,
@@ -993,16 +1000,16 @@
       return true;
     }
 
-  const MOVE_R = 32, MOVE_IN2 = MOVE_R * MOVE_R, MOVE_OUT2 = (MOVE_R - 4) * (MOVE_R - 4);
+  const MOVE_R = 20, MOVE_IN2 = MOVE_R * MOVE_R, MOVE_OUT2 = (MOVE_R - 4) * (MOVE_R - 4);
   const EXACT_IN2 = 75 * 75, EXACT_OUT2 = 85 * 85;
   const _gw = new THREE.Matrix4(), _gi = new THREE.Matrix4(), _rm = new THREE.Matrix4();
   function moverRefused(c, d2) {
     if (c.player || c._heldBy || c.wreckT > 0 || c._onFire || c._emergency) return true;
     // Never proxy a car while vehicles.js still holds promoted occupant rigs
     // (hiding c.group skips syncOccupants and leaks occRigCars). External
-    // scripted drivers (c.npcDriver without _occRigged) stay real inside 44 m.
+    // scripted drivers (c.npcDriver without _occRigged) stay real inside 22 m.
     if (c._occRigged || (c.occ && c.occ.rigs > 0)) return true;
-    return d2 < 44 * 44 && !!c.npcDriver;
+    return d2 < 22 * 22 && !!c.npcDriver;
   }
   // (what he waits for is a few frames away as a rule. When it is not, a program the driver is busy with or a pool
   // that finds no room, he took himself apart to ask every third frame for good: a quarter of a millisecond a step)
@@ -1412,6 +1419,7 @@
     if (!proxies.length && !poolList.length) return;
     const view = scratch() && frustumReady();
     const SD0 = sleepD2(), MD0 = moverD2();
+    let swapBudget = 1;
     for (let i = proxies.length - 1; i >= 0; i--) {
       const rec = proxies[i];
       if (i >= proxies.length) continue;          // a release above swapped the list
@@ -1424,7 +1432,7 @@
       // 60 frames) back off to 120 frames.
       _rekeyMiss = false; _matSwap = false;
       const d2 = carDist2(c);
-      const deep = rec.mover ? (d2 < 900 || ((frame + i) & (d2 > 3600 ? 7 : 3)) === 0) : ((frame + i) & 15) === 0;
+      const deep = rec.mover ? (d2 < 900 || ((frame + i) & (d2 > 3600 ? 15 : d2 > 1296 ? 7 : 3)) === 0) : ((frame + i) & 31) === 0;
       if (!stillExact(rec, deep, d2)) {
         release(c);
         if (_rekeyMiss) {
@@ -1446,7 +1454,8 @@
         if (rec.exact ? d2 > EXACT_OUT2 : d2 < EXACT_IN2) {
           if (rec.exact) toRelative(rec);
           else if (rec.mergedSrcs && rec.mergedSrcs.length) {
-            if (!c._proxySwF || frame - c._proxySwF > 20) {
+            if (swapBudget > 0 && (!c._proxySwF || frame - c._proxySwF > 20)) {
+              swapBudget--;
               c._proxySwF = frame;
               release(c);
               if (!acquire(c, true) && c.group) c.group.visible = true;
@@ -1470,14 +1479,15 @@
       const L = CBZ.carLod, CF = CBZ.cabinFar;
       // ...or crossed the cabin's far cut (out, back in with a margin): re-proxy with/without it
       const cabFlip = rec.hasCab && CF && (rec.cabOff ? d2 < CF.in * CF.in : d2 > CF.out * CF.out);
-      if ((!c._proxySwF || frame - c._proxySwF > 20) && (cabFlip || (L && (L.wantLod(d2, rec.lod) !== rec.lod || (rec.lodPending && (frame & 63) === 0))))) {
+      if (swapBudget > 0 && (!c._proxySwF || frame - c._proxySwF > 20) && (cabFlip || (L && (L.wantLod(d2, rec.lod) !== rec.lod || (rec.lodPending && (frame & 63) === 0))))) {
+        swapBudget--;
         c._proxySwF = frame;
         const mv = rec.mover;
         release(c);
         if (!acquire(c, mv) && mv && c.group) c.group.visible = true;   // (a mover that cannot re-proxy draws itself)
         continue;
       }
-      if (view) {
+      if (view && (rec.mover || _viewChanged || rec.out > 0 || ((frame + i) & 3) === 0)) {
         // (at once when he comes in; out again after most of a second: behind a lamp post and out of it is no reason to touch the list)
         if (sphereInView(rec)) {
           rec.out = 0;

@@ -11368,16 +11368,21 @@
   const CARAHEAD_GRID = true;      // default ON (proven peds/crowd pattern; candidate-complete)
   const CAR_AHEAD_CELL = 12;       // cell ≈ a couple of car lengths; query pads to cover `look`
   let _carGrid = null;
+  const _carGridActive = [];
   function _carVec(c) { return c.pos; }
   function rebuildCarGrid() {
     if (!CARAHEAD_GRID) return;
     if (!_carGrid && CBZ.makeGrid) _carGrid = CBZ.makeGrid(CAR_AHEAD_CELL);
     if (!_carGrid) return;
-    // bucket EVERY car carAhead would otherwise scan — including the player's
-    // car and parked/stolen/cop cars (carAhead treats them all as obstacles).
-    // Dead cars are skipped inside carAhead, so bucketing them is harmless, but
-    // we drop them here too so the cells stay small.
-    _carGrid.rebuild(CBZ.cityCars, _carVec);
+    // bucket active non-sleeping cars carAhead would otherwise scan.
+    const cars = CBZ.cityCars;
+    _carGridActive.length = 0;
+    for (let i = 0; i < cars.length; i++) {
+      const c = cars[i];
+      if (!c || c._sleep || !c.pos) continue;
+      _carGridActive.push(c);
+    }
+    _carGrid.rebuild(_carGridActive, _carVec);
   }
 
   /* ---- BODIES NEAR A CAR (runOver + the brake-for-a-pedestrian scan) ------
@@ -11413,12 +11418,15 @@
     try { CBZ.worldActors(_worldCast); } catch (e) { _worldCast.length = 0; }
     return _worldCast;
   }
+  let _bodyFrame = -1;
   function bodyGrids() {
     const st = CBZ._matrixOwnStamp || 0;
-    if (st === _bodyStamp && _pedBodyGrid) return;
+    if (_pedBodyGrid && (st === _bodyStamp || (_bodyFrame >= 0 && _vframe >= _bodyFrame && (_vframe - _bodyFrame) < 2))) return;
     _bodyStamp = st;
+    _bodyFrame = _vframe;
     if (!_pedBodyGrid) _pedBodyGrid = CBZ.makeGrid(BODY_CELL);
-    const peds = castRoster();
+    const _mpHost = !!(CBZ.net && CBZ.net.isHost && CBZ.net.isHost());
+    const peds = (!_mpHost && g.mode === "city" && CBZ.cityPedsNear && CBZ.cityPedsNear()) || castRoster();
     for (let i = 0; i < peds.length; i++) peds[i]._vgi = i;
     _pedBodyGrid.rebuild(peds, _bodyVec);
   }
@@ -11537,6 +11545,7 @@
      signals, the downtown grid) is the city's, and a car outside the city
      never has a lane. So the pass runs in every vehicle world over that
      world's own records, and the lane half is reached only in the city. */
+  let _guestFastCache = false, _guestCarsN = -1, _guestWakeX = NaN, _guestWakeZ = NaN, _guestWakeBank = 0;
   CBZ.onUpdate(37, function (dt) {
     if (!CBZ.vehicleModeOn(g.mode)) return;
     const cityWorld = g.mode === "city";
@@ -11561,20 +11570,33 @@
     if (!carsList.length && !cityWorld) return;
     let guestFast = false;
     if (noSim) {
-      guestFast = true;
-      for (let gi = 0; gi < carsList.length; gi++) {
-        const gc = carsList[gi];
-        if (gc && !gc._sleep && !gc._netNid && !gc._netOwned && !gc.player && !gc.dead && gc.ai && (gc.road || gc._routeDrive || gc.roadRageTarget)) {
-          guestFast = false;
-          break;
+      if ((_vframe & 15) === 0 || carsList.length !== _guestCarsN) {
+        _guestCarsN = carsList.length;
+        _guestFastCache = true;
+        for (let gi = 0; gi < carsList.length; gi++) {
+          const gc = carsList[gi];
+          if (gc && !gc._sleep && !gc._netNid && !gc._netOwned && !gc.player && !gc.dead && gc.ai && (gc.road || gc._routeDrive || gc.roadRageTarget)) {
+            _guestFastCache = false;
+            break;
+          }
         }
       }
+      guestFast = _guestFastCache;
     }
     if (A && !guestFast) {
       rebuildCarGrid();   // ONE rebuild per frame; carAhead queries it per car
       bodyGrids();        // the ped index for the lane-brake scan and runOver (wildGrid builds on demand)
     }
-    wakeSlice(camx, camz, dt);
+    if (noSim) {
+      _guestWakeBank += dt;
+      const _moved = isNaN(_guestWakeX) || (camx - _guestWakeX) * (camx - _guestWakeX) + (camz - _guestWakeZ) * (camz - _guestWakeZ) > 1;
+      if (_moved || (_vframe & 3) === 0) {
+        wakeSlice(camx, camz, _guestWakeBank);
+        _guestWakeX = camx; _guestWakeZ = camz; _guestWakeBank = 0;
+      }
+    } else {
+      wakeSlice(camx, camz, dt);
+    }
     // THE DOWNTOWN GRID BOX (one road width of margin). Inside it the (N+1)^2
     // intersection grid — its signals, its stop lines, its turning — is the
     // whole truth, exactly as before. Outside it nearestIntersection only
@@ -11584,7 +11606,8 @@
     const gA = A || { ROAD: 0 };
     const gridX0 = (gA.minX != null ? gA.minX : -1e9) - gA.ROAD, gridX1 = (gA.maxX != null ? gA.maxX : 1e9) + gA.ROAD;
     const gridZ0 = (gA.minZ != null ? gA.minZ : -1e9) - gA.ROAD, gridZ1 = (gA.maxZ != null ? gA.maxZ : 1e9) + gA.ROAD;
-    for (const c of carsList) {
+    for (let _ci = 0; _ci < carsList.length; _ci++) {
+      const c = carsList[_ci];
       /* A PARKED proxy (or a sleeper) is inert and skipped. A MOVING proxy is
          not: past carInstances.MOVE_R the far traffic is drawn by the pools
          (moverVis -> acquire(c, true)) and the pools FOLLOW the car
@@ -11648,14 +11671,19 @@
           const settled = c._parkX === c.pos.x && c._parkZ === c.pos.z && c._parkH === c.heading;
           parkSeat(c);
           if (settled && c.group) {
-            const pdx = c.pos.x - camx, pdz = c.pos.z - camz, pd2 = pdx * pdx + pdz * pdz;
-            const pdy = c.group.position.y - CBZ.camera.position.y;
-            const pd3 = pd2 + pdy * pdy;
-            if ((pd3 > SLEEP_D2 && pd3 > sleepAt2(c) || pd3 > 3600 && pd3 > bodyD2(c)) && sleepable(c)) { sleepCar(c); continue; }      // (nobody's is under 60 m)
-            // the proxy band is measured from the EYE (carinstances.js re-checks it in 3D)
-            const highIndoorPhone = CBZ.deviceClass === "phone" && Math.abs(pdy) > 35 && !(CBZ.player && CBZ.player._aircraft);
-            if (!c._deferred && !highIndoorPhone && pd3 > PROXY_IN2 && sleepable(c) && CBZ.carInstances && CBZ.carInstances.acquire(c)) continue;
-            if (pd2 > 3600 && CBZ.CONFIG.CAR_MATRIX_HOLD !== false) c.group._cbzMatrixOwnedFrame = CBZ._matrixOwnStamp;
+            if (((_vframe + _ci) & 7) === 0) {
+              const pdx = c.pos.x - camx, pdz = c.pos.z - camz, pd2 = pdx * pdx + pdz * pdz;
+              const pdy = c.group.position.y - CBZ.camera.position.y;
+              const pd3 = pd2 + pdy * pdy;
+              if ((pd3 > SLEEP_D2 && pd3 > sleepAt2(c) || pd3 > 3600 && pd3 > bodyD2(c)) && sleepable(c)) { sleepCar(c); continue; }      // (nobody's is under 60 m)
+              // the proxy band is measured from the EYE (carinstances.js re-checks it in 3D)
+              const highIndoorPhone = CBZ.deviceClass === "phone" && Math.abs(pdy) > 35 && !(CBZ.player && CBZ.player._aircraft);
+              if (!c._deferred && !highIndoorPhone && pd3 > PROXY_IN2 && sleepable(c) && CBZ.carInstances && CBZ.carInstances.acquire(c)) continue;
+              c._parkFarHold = pd2 > 3600;
+              if (c._parkFarHold && CBZ.CONFIG.CAR_MATRIX_HOLD !== false) c.group._cbzMatrixOwnedFrame = CBZ._matrixOwnStamp;
+            } else if (c._parkFarHold && CBZ.CONFIG.CAR_MATRIX_HOLD !== false) {
+              c.group._cbzMatrixOwnedFrame = CBZ._matrixOwnStamp;
+            }
           }
         }
         continue;

@@ -3477,13 +3477,14 @@
       if (!a._npcAttached) {
         if (a.group.visible === false) {
           if (!a.inCar) continue;
-        } else if (!a.animal) {
+        } else {
           const p = a.group.position;
+          const pad = a.animal ? 12.0 : 2.5;
           const rx = p.x - origin.x, ry = (p.y || 0) + 1.0 - origin.y, rz = p.z - origin.z;
-          const maxReach = _ahBestDist + 2.5;
+          const maxReach = _ahBestDist + pad;
           if (rx * rx + rz * rz > maxReach * maxReach) continue;
-          if (rx * dir.x + ry * dir.y + rz * dir.z < -2) continue;
-          if (Math.abs(rx * dir.z - rz * dir.x) > strip) continue;
+          if (rx * dir.x + ry * dir.y + rz * dir.z < -pad) continue;
+          if (!a.animal && Math.abs(rx * dir.z - rz * dir.x) > strip) continue;
         }
       }
       // A LIVING MAN ON THE FLOOR (knocked out, shot down, tased) is a body

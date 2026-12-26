@@ -102,10 +102,16 @@
     }
   }
 
+  let _lastFbMs = 0;
   if (CBZ.onUpdate) CBZ.onUpdate(39.1, function (dt) {
-    const h = Math.min(0.1, dt || 0); clock += h; if (COLS.length) columns(h); if (LIT.length) burning(h); if (!Q.length) return; let n = 0;
-    for (let i = 0; i < Q.length && n < 5; i++) if (Q[i].t <= clock) { const q = Q.splice(i--, 1)[0]; n++; try { q.fn(); } catch (e) { console.error("[firebombs]", e); } }
+    const wdt = (CBZ.wallDt != null ? CBZ.wallDt : (dt || 0));
+    const nowMs = typeof performance !== "undefined" ? performance.now() : 0;
+    const raw = (_lastFbMs && nowMs) ? (nowMs - _lastFbMs) * 0.001 : wdt;
+    _lastFbMs = nowMs;
+    const h = raw > 1.0 ? Math.min(0.5, wdt) : Math.min(0.5, Math.max(0, raw));
+    clock += h; if (COLS.length) columns(h); if (LIT.length) burning(h); if (!Q.length) return; let n = 0;
+    for (let i = 0; i < Q.length && n < 12; i++) if (Q[i].t <= clock) { const q = Q.splice(i--, 1)[0]; n++; try { q.fn(); } catch (e) { console.error("[firebombs]", e); } }
   });
-  if (CBZ.onReset) CBZ.onReset(function () { Q.length = 0; LIT.length = 0; for (const c of COLS) if (CBZ.airFire) CBZ.airFire.column(c.key, 0, 0, 0, 0); COLS.length = 0; });
+  if (CBZ.onReset) CBZ.onReset(function () { Q.length = 0; LIT.length = 0; _lastFbMs = 0; for (const c of COLS) if (CBZ.airFire) CBZ.airFire.column(c.key, 0, 0, 0, 0); COLS.length = 0; });
   CBZ.fireBombs = { pending: function () { return Q.length; } };
 })();

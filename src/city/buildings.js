@@ -309,7 +309,7 @@
   // core/farcull.js can drop far cells wholesale at low tiers. Dozens of draw
   // calls city-wide instead of tens of thousands of meshes.
   const GLASS_SECT = 320;
-  function sectorKey(r) { return Math.floor(r.x / GLASS_SECT) + "," + Math.floor(r.z / GLASS_SECT); }
+  function sectorKey(r) { const s = (CBZ.deviceClass === "phone") ? GLASS_SECT : (packOn() ? 768 : GLASS_SECT); return Math.floor(r.x / s) + "," + Math.floor(r.z / s); }
   // the pools' own glass on a phone, a shade like its original in all else, and dimmed with it at night (selfLit)
   const _turned = new Map();
   function turnedGlass(m) {
@@ -471,7 +471,7 @@
     if (!root || root === CBZ.scene) root = arenaRoot();
     if (!root) return;
     const bySect = new Map();
-    const TRIM_SECT = packOn() ? 192 : 48;      // (DRAW_PACK sends bar by bar, core/drawpack.js: small sectors only cost draws)
+    const TRIM_SECT = packOn() ? (CBZ.deviceClass === "phone" ? 192 : 512) : 48;      // (DRAW_PACK sends bar by bar, core/drawpack.js: small sectors only cost draws)
     for (const r of batch) {
       const k = Math.floor(r.x / TRIM_SECT) + "," + Math.floor(r.z / TRIM_SECT);
       let a = bySect.get(k); if (!a) { a = []; bySect.set(k, a); } a.push(r);
@@ -5219,9 +5219,10 @@
        in) kept a house door open while a bystander lingered on the walk, so
        the player's "Shut the door" (and his next taps on it) were undone the
        next frame. No car ever opens one. */
+    const peds = (CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds;
     if (dr.home) {
-      if (CBZ.cityPeds) for (let k = 0; k < CBZ.cityPeds.length; k++) {
-        const pd = CBZ.cityPeds[k]; if (!pd || pd.dead || !pd.pos || pd.enterT > 0) continue;
+      if (peds) for (let k = 0; k < peds.length; k++) {
+        const pd = peds[k]; if (!pd || pd.dead || !pd.pos || pd.enterT > 0) continue;
         const ax = pd.pos.x - dr.wx, az = pd.pos.z - dr.wz;
         if (ax * ax + az * az > 4) continue;
         if (dr._ownerLock && !(CBZ.cityPlotFriendly && CBZ.cityPlotFriendly(pd, dr))) continue;
@@ -5237,9 +5238,9 @@
         if (doorNearActor(dr, c.pos.x, c.pos.z, carDoorRadius(c))) return true;
       }
     }
-    if (CBZ.cityPeds) {
-      for (let k = 0; k < CBZ.cityPeds.length; k++) {
-        const pd = CBZ.cityPeds[k]; if (!pd || !pd.pos || pd.enterT > 0 || pd.culled) continue;
+    if (peds) {
+      for (let k = 0; k < peds.length; k++) {
+        const pd = peds[k]; if (!pd || !pd.pos || pd.enterT > 0 || pd.culled) continue;
         const dx = pd.pos.x - dr.wx, dz = pd.pos.z - dr.wz;
         if (dx * dx + dz * dz > 22) continue;
         if (dr.doorY != null && Math.abs((pd.pos.y || 0) + 1.5 - dr.doorY) > 2.5) continue;   // a storey away
@@ -5347,7 +5348,8 @@
       if (farFromPlayer && !dr.open && dr.t <= 0.001 && !(dr._errand > (CBZ.now || 0))) continue;
       const wasOpen = dr.open;
       const playerNear = playerAtDoor(dr);
-      const near = doorOccupied(dr, true);
+      const farDoor = d2 > 10 * 10 && !dr.open && !playerNear;
+      const near = (farDoor && ((_doorSkipF + i) & 3) !== 0) ? !!dr._lastOcc : (dr._lastOcc = doorOccupied(dr, true));
       // you walk at a door you have no key to: it is tried, and it is locked
       if (playerNear && dr.home && !dr.open && dr.t <= 0 && dr.pivot && dr._playerLock && CBZ.bodyDoors && CBZ.bodyDoors.rattle && Math.hypot(CBZ.player.moveX || 0, CBZ.player.moveZ || 0) > 0.4 && dr._playerLock(dr)) CBZ.bodyDoors.rattle(dr, CBZ.player, null, dr.wx, dr.wz);
       /* A HOUSE'S DOOR STAYS WHERE YOU LEAVE IT (the Natural Disaster island's

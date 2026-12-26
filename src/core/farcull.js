@@ -821,7 +821,11 @@
   }
   function unsplit(o) {
     const cells = o.userData.cells || [];
-    for (let i = 0; i < cells.length; i++) o.remove(cells[i]);
+    for (let i = 0; i < cells.length; i++) {
+      const c = cells[i];
+      o.remove(c);
+      if (c._cbzFogHid === true) { c._cbzFogHid = false; if (!c._cbzScopeHidden && !c._cbzFarcullHid) c.visible = true; }
+    }
     o.userData.cells = null;
     o.userData.cellSplit = 0;
     o.layers.mask = o.userData.cellLayerMask == null ? 1 : o.userData.cellLayerMask;
@@ -1040,7 +1044,10 @@
         cellsOn = !!o.on;
         splitPools.forEach(function (p) {
           p.layers.mask = cellsOn ? HIDDEN_LAYER_MASK : p.userData.cellLayerMask;
-          for (let i = 0; i < p.userData.cells.length; i++) p.userData.cells[i].visible = cellsOn;
+          for (let i = 0; i < p.userData.cells.length; i++) {
+            const c = p.userData.cells[i];
+            c.visible = cellsOn && c._cbzFogHid !== true && !c._cbzScopeHidden && !c._cbzFarcullHid;
+          }
         });
       }
       if (cellsOn && queue.length) drain(1e9);
@@ -1268,8 +1275,10 @@
     }
     function restoreReach() {
       reachHidden.forEach(function (o) {
-        o.layers.mask = o.userData && o.userData._reachMask != null ? o.userData._reachMask : 1;
-        if (o.userData) delete o.userData._reachMask;
+        if (o._cbzFogHid === true) {
+          o._cbzFogHid = false;
+          if (!o._cbzScopeHidden && !o._cbzFarcullHid) o.visible = true;
+        }
       });
       reachHidden.clear();
     }
@@ -1281,6 +1290,7 @@
       const movedFar = !cam || Math.hypot(cam.position.x - reachCamX, cam.position.y - reachCamY, cam.position.z - reachCamZ) > 10;
       if (!rootChanged && now - reachT < (movedFar ? 300 : 900)) return;
       reachT = now;
+      if (rootChanged && reachHidden.size) restoreReach();
       reachRoot = root;
       if (!g || g.mode !== "city" || !root || !cam || (CBZ.CONFIG && CBZ.CONFIG.MOBILE_FOG_REACH === false)) {
         if (reachHidden.size) restoreReach();
@@ -1299,21 +1309,26 @@
         cands++;
         const d = Math.hypot(b.x - cx, b.y - cy, b.z - cz) - b.r;
         if (d > lim) {
-          if (o.layers.mask !== 0) {
-            if (!reachHidden.has(o)) (o.userData || (o.userData = {}))._reachMask = o.layers.mask;
-            o.layers.mask = 0; reachHidden.add(o);
+          if (o._cbzFogHid !== true && o.visible !== false && !o._cbzScopeHidden && !o._cbzFarcullHid) {
+            o._cbzFogHid = true;
+            o.visible = false;
+            reachHidden.add(o);
           }
-        } else if (reachHidden.has(o)) {
-          o.layers.mask = o.userData && o.userData._reachMask != null ? o.userData._reachMask : 1;
-          if (o.userData) delete o.userData._reachMask;
+        } else if (o._cbzFogHid === true) {
+          o._cbzFogHid = false;
           reachHidden.delete(o);
+          if (!o._cbzScopeHidden && !o._cbzFarcullHid) o.visible = true;
         }
       };
       for (let i = 0; i < kids.length; i++) {
         const o = kids[i];
-        const ud = o.userData || {};
-        const isSplit = !!(ud.cellSplit && ud.cells);
-        if (!isSplit && !(o.isInstancedMesh || ud.vegetationLayer || ud.sceneryScale)) continue;
+        const ud = o.userData;
+        const isSplit = !!(ud && ud.cellSplit && ud.cells);
+        if (!isSplit && !(o.isInstancedMesh || (ud && (ud.vegetationLayer || ud.sceneryScale)))) continue;
+        // Skip cheap checks BEFORE reachSafe / poolReachFor regexes.
+        if (o.visible === false && o._cbzFogHid !== true) continue;
+        if (!isSplit && o.frustumCulled !== false && !o.isInstancedMesh) continue;   // r128 already culls it
+        if (ud && ud.dynamic) continue;
         // A pool dealt into frustum cells (above) is held back cell by cell:
         // its own layer mask is the split's, never this pass's.
         if (!reachSafe(o)) continue;
@@ -1321,7 +1336,11 @@
         // (a rock of three metres, a bush, a street tree eight pixels tall: cells of them came and went whole. Each dissolves before it)
         if (lim < reach && lim > 200 && o.isInstancedMesh && CBZ.softEdge) endAt(o, lim);
         if (isSplit) {
-          if (reachHidden.has(o)) reachHidden.delete(o);
+          if (reachHidden.has(o)) {
+            if (o._cbzFogHid === true) { o._cbzFogHid = false; if (!o._cbzScopeHidden && !o._cbzFarcullHid) o.visible = true; }
+            reachHidden.delete(o);
+          }
+          if (!cellsOn) continue;
           for (let k = 0; k < ud.cells.length; k++) {
             const c = ud.cells[k], s = c.userData.sphere;
             // (the cell's sphere in world space, kept with it: no object per cell per pass)
@@ -1331,8 +1350,6 @@
           }
           continue;
         }
-        if (o.frustumCulled !== false && !o.isInstancedMesh) continue;   // r128 already culls it
-        if (ud.dynamic) continue;
         if (!reachBounds.has(o)) { if (freshBudget <= 0) continue; freshBudget--; }
         const b = reachSphere(o);
         if (!b.ok || b.moving) continue;

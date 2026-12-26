@@ -76,7 +76,15 @@
      skips below leave a body the matrices it was last drawn with: somebody hit by a car or thrown by a blast while he
      was out of the picture (hidden past 78 m on a phone, or not let into view yet) was taken up where he had last
      been seen, and lay there: ninety metres off, or at the origin of the world (2026-12-22). */
+  function unfreezeUp(o) {
+    let p = o;
+    while (p !== null && p !== undefined && p._cbzSubtreeFrozen === true) {
+      p._cbzSubtreeFrozen = false;
+      p = p.parent;
+    }
+  }
   CBZ.rigWorld = function (o) {
+    unfreezeUp(o);
     const v = o.visible, own = o._cbzMatrixOwnedFrame;
     if (own !== undefined) o._cbzMatrixOwnedFrame = undefined;
     if (v === false) o.visible = true;
@@ -95,8 +103,15 @@
     const pmw = node.matrixWorld;
     for (let i = 0; i < len; i++) {
       const child = children[i];
+      if (!force && child.matrixAutoUpdate === false && child.matrixWorldNeedsUpdate === false && child._cbzStaleWorld !== true) {
+        if (child._cbzSubtreeFrozen === true) continue;
+        if (child.children.length === 0 && child.updateMatrixWorld === fastUMW) continue;
+      }
       if (child.visible === false && child._cbzMatrixAlways !== true) {
-        if (force) child._cbzStaleWorld = true;
+        if (force) {
+          child._cbzStaleWorld = true;
+          if (node._cbzSubtreeFrozen === true) unfreezeUp(node);
+        }
         continue;
       }
       const own = child._cbzMatrixOwnedFrame;
@@ -234,6 +249,15 @@
   let swapping = false;    // inside a pruned render call
   let depth = 0, tick = 0;
   const seen = new WeakSet();   // scenes walked once for wide parents
+  const reachMemo = new Map();
+  const reachStack = [];
+  function unfreezeUp2(o) {
+    let p = o;
+    while (p !== null && p !== undefined && p._cbzSubtreeFrozen === true) {
+      p._cbzSubtreeFrozen = false;
+      p = p.parent;
+    }
+  }
   const stats = CBZ.walkStats = { parents: 0, swapped: 0, dropped: 0, kept: 0, scanMs: 0, renders: 0, reconciled: 0, guards: 0, staleMarks: 0, error: null };
 
   // (on by default for desktop and phone. `?cfg_STATIC_MATRIX_FREEZE=0` restores
@@ -316,6 +340,7 @@
     for (let k = 0; k < 16; k++) if (e[k] !== m[k]) { moved = true; m[k] = e[k]; }
     w.mwInit = true;
     if (moved) {
+      if (p._cbzSubtreeFrozen === true) unfreezeUp2(p);
       if (w.stamped) {
         const stamp = w.last;
         for (let i = 0; i < real.length; i++) {
@@ -362,7 +387,10 @@
     if (!seen.has(scene)) { seen.add(scene); discover(scene); }
     const t0 = performance.now();
     const sceneVis = scene.visible !== false;
+    reachMemo.clear();
+    reachMemo.set(scene, sceneVis ? 1 : 0);
     let dropped = 0, kept = 0;
+    try {
     for (let i = 0; i < wide.length; ) {
       const p = wide[i], w = p._cbzWalk;
       if (w === undefined) {
@@ -372,21 +400,42 @@
         continue;
       }
       if (w.cold > curTick) { i++; continue; }
-      // where does it hang, and can this render reach it?
-      let a = p.parent, reach = p.visible !== false;
+      // where does it hang, and can this render reach it? (memoized per tick)
+      let a = p.parent, reach = p.visible !== false, reachesScene = false;
       if (a === scene) {
+        reachesScene = true;
         if (!sceneVis) reach = false;
       } else if (a !== null && a !== undefined) {
-        while (true) {
-          if (reach && a.visible === false) reach = false;
-          const np = a.parent;
-          if (np === null || np === undefined) break;
-          a = np;
+        const m0 = reachMemo.get(a);
+        if (m0 !== undefined) {
+          reachesScene = true;
+          if (m0 === 0) reach = false;
+        } else {
+          reachStack.length = 0;
+          let cur = a, memoVal = -1;
+          while (true) {
+            const mv = reachMemo.get(cur);
+            if (mv !== undefined) { memoVal = mv; break; }
+            reachStack.push(cur);
+            const np = cur.parent;
+            if (np === null || np === undefined) { a = cur; break; }
+            cur = np;
+          }
+          if (memoVal !== -1) {
+            reachesScene = true;
+            let vis = memoVal === 1;
+            for (let s = reachStack.length - 1; s >= 0; s--) {
+              const anc = reachStack[s];
+              if (vis && anc.visible === false) vis = false;
+              reachMemo.set(anc, vis ? 1 : 0);
+            }
+            if (!vis) reach = false;
+          }
         }
       } else {
         a = p;
       }
-      if (a !== scene) {
+      if (!reachesScene) {
         // hangs under no scene, or under another scene nobody has rendered
         // for a long while: forget it (the registry must not keep an unbuilt
         // block alive). A scene that comes back is walked again.
@@ -409,6 +458,7 @@
       if (rlen < WIDE) { w.cold = curTick + COLD; i++; continue; }
       const list = w.list, oldLen = list.length;
       const isStat = (p.matrixAutoUpdate === false && p.matrixWorldNeedsUpdate === false);
+      if (!isStat && p._cbzSubtreeFrozen === true) unfreezeUp2(p);
       const doStamp = !isStat || !w.mwInit;
       let n = 0;      // (written over, not emptied and filled: an emptied list gives its room back and takes it again each picture)
       if (doStamp) {
@@ -439,6 +489,10 @@
       swapped.push(p);
       dropped += hid; kept += n;
       i++;
+    }
+    } finally {
+      reachMemo.clear();
+      reachStack.length = 0;
     }
     stats.parents = wide.length; stats.swapped = swapped.length;
     stats.dropped = dropped; stats.kept = kept;
@@ -496,6 +550,8 @@
   const add0 = P.add, attach0 = P.attach, remove0 = P.remove, clear0 = P.clear, copy0 = P.copy, trav0 = P.traverse;
   const gobp0 = P.getObjectByProperty, gosbp0 = P.getObjectsByProperty;
   P.add = function (object) {
+    if (this._cbzSubtreeFrozen === true) unfreezeUp2(this);
+    else if (this.parent !== null && this.parent !== undefined && this.parent._cbzSubtreeFrozen === true) unfreezeUp2(this.parent);
     if (swapping) unswap(this);
     const n = arguments.length;
     if (n === 1) {
@@ -533,6 +589,8 @@
   };
   // attach() pushes onto children itself (it does not go through add)
   if (attach0) P.attach = function (object) {
+    if (this._cbzSubtreeFrozen === true) unfreezeUp2(this);
+    else if (this.parent !== null && this.parent !== undefined && this.parent._cbzSubtreeFrozen === true) unfreezeUp2(this.parent);
     if (swapping) unswap(this);
     const was = object ? object.parent : null;
     const r = attach0.apply(this, arguments);

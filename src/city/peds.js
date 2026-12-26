@@ -118,7 +118,7 @@
       const peds = CBZ.cityPeds;
       for (let i = 0; i < peds.length; i++) {
         const p = peds[i];
-        if (!p.dead && !p.inCar && !p._parked && p.enterT <= 0) _pedGridList.push(p);
+        if (!p.dead && !p.inCar && !p._parked && !p._dormant && p.enterT <= 0) _pedGridList.push(p);
       }
       _pedGrid.rebuild(_pedGridList, _pedVec);
       return;
@@ -128,6 +128,7 @@
     const peds = CBZ.cityPeds;
     for (let i = 0; i < peds.length; i++) {
       const p = peds[i];
+      if (p._parked || p._dormant) continue;
       p._gi = i;                     // cityPeds order — the tie-break a linear scan got for free
       _pedGridList.push(p);          // EVERY body: consumers filter, the index does not
       if (p.rage) _rageList.push(p);
@@ -9013,7 +9014,7 @@
     // floor that lies ahead toward the goal, skip the wall kernel so he walks
     // cleanly through; anywhere else the kernel still steers round furniture.)
     let atDoor = false;
-    if (!order && !routed && cmdSpd > 0 && CBZ.bodyDoors && CBZ.bodyDoors.near) {
+    if (lod < 2 && !order && !routed && cmdSpd > 0 && CBZ.bodyDoors && CBZ.bodyDoors.near) {
       const near = CBZ.bodyDoors.near(ped.pos.x, ped.pos.z, 4.2, _doorNear);
       const ctrlPath = !!(ped.controlled && ped.path && ped.path.length);
       for (let i = 0; i < near.length && !atDoor; i++) {
@@ -9072,7 +9073,7 @@
     else if (ped._faceHold > 0 && cmdSpd > 0) ped._faceHold = 0;   // a walker faces where he walks: the look is spent
     // (a keeper walked to the vault at gunpoint squeezes past his colleagues
     // at their windows: city/keepers.js _keepThrough)
-    if (lod === 0 && !ped._keepThrough && (cmdSpd > 0 || o.vffX || o.vffZ)) {
+    if (lod === 0 && (d2 == null || d2 < 900) && !ped._keepThrough && (cmdSpd > 0 || o.vffX || o.vffZ)) {
       const n = gatherNbrs(ped, order ? !!order._street : st === "walk" || st === "wander");
       if (n) { o.nbrs = _nbrO; o.nbrN = n; }
     }
@@ -9370,6 +9371,7 @@
   // pedinstance, humancontact, reactions, bodymove & camera skip scanning
   // hundreds of off-screen peds 150-800 m away)
   const _nearList = [];
+  const _pedRemotes = [];
   let _nearFrame = -1;
   CBZ.cityPedsNear = function () {
     return _nearFrame >= 0 && _nearFrame >= (CBZ._matrixOwnStamp || 0) - 1 ? _nearList : null;
@@ -9531,7 +9533,16 @@
     // ---- THIS FRAME'S DECISION DEADLINE (see the block above the updater) ----
     // Read LIVE, so a ?cfg_ped_sim_budget_ms override flips it mid-session.
     const _rawBudgetMs = Number(CBZ.CONFIG.PED_SIM_BUDGET_MS) || 0;
-    const _budgetMs = (_rawBudgetMs > 0 && CBZ.net && CBZ.net.active && (CBZ.frameWorkMs || 0) > 14) ? Math.min(_rawBudgetMs, 1.0) : _rawBudgetMs;
+    const _mpActive = !!(CBZ.net && CBZ.net.active);
+    const _simMinThinks = _mpActive ? Math.min(SIM_MIN_THINKS, 3) : SIM_MIN_THINKS;
+    const _budgetMs = (_rawBudgetMs > 0 && _mpActive && (CBZ.frameWorkMs || 0) > 10) ? Math.min(_rawBudgetMs, 1.0) : _rawBudgetMs;
+    const _pedHostMP = !!(CBZ.net && CBZ.net.isHost && CBZ.net.isHost() && CBZ.netRemoteList);
+    if (_pedHostMP) { _pedRemotes.length = 0; CBZ.netRemoteList(_pedRemotes); }
+    const _buildNear = !!(P0 && P0.pos);
+    const _ppx = _buildNear ? P0.pos.x : 0, _ppz = _buildNear ? P0.pos.z : 0;
+    const _nearR2 = pool ? farHotD2 : hideD2;
+    const NL = _nearList;
+    if (_buildNear) NL.length = 0;
     // An empty roster disables the budget rather than divide/modulo into it —
     // the math gate's stepSim runs this updater against whatever the world
     // built, and "no peds yet" is a legal state on the first frames.
@@ -9551,6 +9562,17 @@
         if (lw !== null) {
           if (lw === p && _leanTill[i] > frame) { leanSkip++; continue; }
           _leanWho[i] = null;        // served now, or the roster moved under the record
+        }
+      }
+      if (_buildNear) {
+        const _nq = p.pos;
+        if (_nq) {
+          const _nVis = !!(p.group && p.group.visible !== false);
+          const _nYOk = _nVis || (Math.abs((_nq.y || 0) - camy) <= 35 && (!highAir || Math.abs((_nq.y || 0) - camy) <= airHideY));
+          if (_nYOk) {
+            const _na = _nq.x - camx, _nb = _nq.z - camz, _nc = _nq.x - _ppx, _ne = _nq.z - _ppz;
+            if (_nVis || _na * _na + _nb * _nb < _nearR2 || _nc * _nc + _ne * _ne < _nearR2) NL.push(p);
+          }
         }
       }
       dt = dtFrame;              // a prior ped's compensated tick must not leak
@@ -9589,7 +9611,7 @@
           const bdx = p.pos.x - camx, bdz = p.pos.z - camz;
           const _nearBudD2 = CBZ.deviceClass === "phone"
             ? ((CBZ.player && CBZ.player.driving) ? 20 * 20 : 26 * 26)
-            : ANIM_D2;
+            : (_mpActive ? 34 * 34 : ANIM_D2);
           if (bdx * bdx + bdz * bdz < _nearBudD2) decide = true;
         }
       }
@@ -9970,7 +9992,7 @@
           // circuits ahead of the clock read, so the guarantee costs no calls to
           // simNow() — it saves the first seven of them every frame.
           if (_budgetOn && inWindow && !_budOver &&
-              ++_budDone >= SIM_MIN_THINKS && simNow() > _deadline) { _budOver = true; _budStop = i + 1; }
+              ++_budDone >= _simMinThinks && simNow() > _deadline) { _budOver = true; _budStop = i + 1; }
         } else {
           p._thinkDue = true;
           p._thinkBank = Math.min(SIM_BANK_MAX, (p._thinkBank || 0) + dt);
@@ -10013,7 +10035,20 @@
       // Every visible ped in front of the camera ALWAYS integrates at full frame
       // rate (moveStride = 1) so distant runners never hitch or stutter. Only
       // strictly behind-camera quiet peds (4x) and off-screen (!vis, 6-8x) stride.
-      const moveStride = (vis && !hiddenPose) ? 1 : (vis ? (quiet ? (d2 > 20 * 20 ? 4 : 2) : (hard && d2 > 20 * 20 && !isPlayerish(p.rage)) ? 2 : 1) : (d2 > 48 * 48 ? 8 : 6));
+      let _nearRemote = false;
+      if (_pedHostMP && _pedRemotes.length && d2 > 36 * 36) {
+        for (let _ri = 0; _ri < _pedRemotes.length; _ri++) {
+          const _rr = _pedRemotes[_ri], _rq = _rr && (_rr.pos || (_rr.group && _rr.group.position));
+          if (!_rq) continue;
+          const _rdx = p.pos.x - _rq.x, _rdz = p.pos.z - _rq.z;
+          if (_rdx * _rdx + _rdz * _rdz <= 36 * 36) { _nearRemote = true; break; }
+        }
+      }
+      const _distVisStride = (!_nearRemote && quiet && !p.armed && !p.rage && !p.companion && !p.recruited && !p._phys && !p.controlled && !p.npcTarget && p.state !== "fight" && p.state !== "flee")
+        ? (d2 > 65 * 65 ? 4 : (d2 > 36 * 36 ? 2 : 1))
+        : 1;
+      const moveStride = (vis && !hiddenPose) ? _distVisStride : (vis ? (quiet ? (d2 > 20 * 20 ? 4 : 2) : (hard && d2 > 20 * 20 && !isPlayerish(p.rage)) ? 2 : 1) : (d2 > 48 * 48 ? 8 : 6));
+      if (moveStride > 1 && vis && !hiddenPose) between(p, moveStride);
       if (moveStride === 1 || (_tick + p.slice) % moveStride === 0) {
         // motor LOD (CBZ.moves): on screen and near = full (avoidance), drawn
         // or important = no avoidance, the unseen mass = bare integration
@@ -10142,21 +10177,7 @@
     // the camera's actor sweep, street events) walk this instead of the
     // whole roster: CBZ.cityPedsNear() is null off the pool, so they walk
     // CBZ.cityPeds exactly as before.
-    if (P0 && P0.pos) {
-      const NL = _nearList; NL.length = 0;
-      const ppx = P0.pos.x, ppz = P0.pos.z;
-      const nearR2 = pool ? farHotD2 : hideD2;
-      for (let i = 0; i < peds.length; i++) {
-        const p = peds[i], q = p.pos;
-        if (!q) continue;
-        const isVis = !!(p.group && p.group.visible !== false);
-        if (!isVis && Math.abs((q.y || 0) - camy) > 35) continue;
-        if (highAir && Math.abs((q.y || 0) - camy) > airHideY && !isVis) continue;
-        const a = q.x - camx, b = q.z - camz, c = q.x - ppx, e = q.z - ppz;
-        if (isVis || a * a + b * b < nearR2 || c * c + e * e < nearR2) NL.push(p);
-      }
-      _nearFrame = CBZ._matrixOwnStamp || 0;
-    } else _nearFrame = -1;
+    _nearFrame = _buildNear ? (CBZ._matrixOwnStamp || 0) : -1;
     // WHERE THE NEXT SWEEP RESUMES. Reaching the end of the roster with budget
     // still in hand is a COMPLETED sweep — wrap to 0 so the bodies sitting ahead
     // of this frame's cursor are the first ones served next time, which is what

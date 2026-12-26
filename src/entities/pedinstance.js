@@ -1432,7 +1432,8 @@
   const SAME = ["version", "opacity", "emissiveIntensity", "roughness", "metalness", "alphaTest", "side", "flatShading", "_cbzLook", "fog", "depthWrite", "transparent"];
   function setOf(o) {
     const M = known.get(o.geometry), m = o.material, e = M && M.get(m), em = m.emissive;
-    if (!e || e.cast !== o.castShadow || e.recv !== o.receiveShadow || e.order !== o.renderOrder || e.unit !== o.geometry._cbzUnit ||
+    const wantCast = !!o.castShadow && !MICRO_PART_RE.test(o.name || "");
+    if (!e || e.cast !== wantCast || e.recv !== o.receiveShadow || e.order !== o.renderOrder || e.unit !== o.geometry._cbzUnit ||
         (em && (em.r !== e.er || em.g !== e.eg || em.b !== e.eb)) || pools.get(e.pool.key) !== e.pool) return null;
     for (let i = 0; i < SAME.length; i++) if (e.same[i] !== m[SAME[i]]) return null;
     return e.pool;
@@ -1440,7 +1441,8 @@
   function know(o, pool) {
     let M = known.get(o.geometry); if (!M) known.set(o.geometry, M = new WeakMap());
     const m = o.material, em = m.emissive;
-    M.set(m, { pool: pool, cast: o.castShadow, recv: o.receiveShadow, order: o.renderOrder, unit: o.geometry._cbzUnit,
+    const wantCast = !!o.castShadow && !MICRO_PART_RE.test(o.name || "");
+    M.set(m, { pool: pool, cast: wantCast, recv: o.receiveShadow, order: o.renderOrder, unit: o.geometry._cbzUnit,
       same: SAME.map(function (k) { return m[k]; }), er: em ? em.r : 0, eg: em ? em.g : 0, eb: em ? em.b : 0 });
   }
   function bind(rig, o) {

@@ -2071,7 +2071,7 @@
      come. Nothing is drawn that a painting covers. */
   const VEIL = CBZ.roomVeil || { near: 26, far: 34 };
   const ROOM_MAKE = VEIL.far + 8, ROOM_SHOW = VEIL.far + 2;
-  const interiorMeshes = [], roomsOfHouse = new WeakMap();       // (house's group -> its merged rooms)
+  const interiorMeshes = [], _wantedRooms = [], roomsOfHouse = new WeakMap();       // (house's group -> its merged rooms)
   function interiorsGroup(target) {
     let g = target.userData._cbzInteriors;
     if (!g || g.parent !== target) {
@@ -2115,6 +2115,7 @@
     const inPlaneHigh = planeHigh();
     const breaches = CBZ.cityBreaches;
     const hasBreaches = !!(breaches && breaches.length);
+    _wantedRooms.length = 0;
     let w = 0;
     for (let i = 0; i < interiorMeshes.length; i++) {
       const it = interiorMeshes[i], m = it.deref ? it.deref() : it;
@@ -2163,6 +2164,7 @@
       // (nor what its glass does not show yet)
       m._near = insideOrEntry || breached || seesGlass(I, P.x, P.z) && d < ROOM_SHOW || !!cam && seesGlass(I, cam.x, cam.z) && Math.hypot(cam.x - I.x, cam.z - I.z) - I.r < ROOM_SHOW || !I.faces;
       m.visible = !!m._want && !m._cbzPacked && m._near;      // (a boolean: three draws anything whose visible is not === false)
+      if (m._want) _wantedRooms.push(m);
     }
     interiorMeshes.length = w;
   }
@@ -2175,20 +2177,30 @@
      or three late). */
   const _fr = new THREE.Frustum(), _pm = new THREE.Matrix4(), _sp = new THREE.Sphere();
   const _rfList = [], _rfPool = [];
-  (CBZ.eyeHides || (CBZ.eyeHides = [])).push(function (L) { for (let i = 0; i < interiorMeshes.length; i++) { const it = interiorMeshes[i], m = it.deref ? it.deref() : it; if (m && m._eyeHid && m._near && m._want && !m._cbzPacked) L.push(m); } });
+  let _rfFrame = 0, _rfCX = NaN, _rfCY = NaN, _rfCZ = NaN, _rfQX = 0, _rfQY = 0, _rfQZ = 0, _rfQW = 1;
+  (CBZ.eyeHides || (CBZ.eyeHides = [])).push(function (L) { for (let i = 0; i < _wantedRooms.length; i++) { const m = _wantedRooms[i]; if (m && m._eyeHid && m._near && m._want && !m._cbzPacked) L.push(m); } });
   function _cmpRf(a, b) { return a.d2 - b.d2; }
   function roomFrame() {
-    if (!interiorMeshes.length) return;
+    if (!_wantedRooms.length) return;
     const cam = CBZ.camera; if (!cam) return;
     // Flying an aircraft above rooftops: building interior rooms are invisible
     // from outside — never stall flight expanding indoor furniture meshes.
     const pl = CBZ.player;
     if (planeHigh()) return;
+    _rfFrame++;
     const fastDrive = !!(pl && pl.driving && Math.abs(pl.speed || 0) > 18);
     const occOn = !!(CBZ.viewOcclusionValid && CBZ.viewOcclusionValid());
     const shFrame = !!(occOn && CBZ.viewOcclusionShadowFrame && CBZ.viewOcclusionShadowFrame());
     let prepared = false, nCand = 0;
     const cx = cam.position.x, cy = cam.position.y, cz = cam.position.z;
+    const cq = cam.quaternion;
+    const camMoved = isNaN(_rfCX) ||
+      (cx - _rfCX) * (cx - _rfCX) + (cy - _rfCY) * (cy - _rfCY) + (cz - _rfCZ) * (cz - _rfCZ) > 0.01 ||
+      (cq ? Math.abs(cq.x * _rfQX + cq.y * _rfQY + cq.z * _rfQZ + cq.w * _rfQW) < 0.999996875 : true);
+    if (camMoved) {
+      _rfCX = cx; _rfCY = cy; _rfCZ = cz;
+      if (cq) { _rfQX = cq.x; _rfQY = cq.y; _rfQZ = cq.z; _rfQW = cq.w; }
+    }
     const budgetMs = CBZ.isMobileDevice ? 1.5 : 1.8;
     const t0 = performance.now();
     let didWork = false;
@@ -2214,8 +2226,8 @@
         if (performance.now() - t0 >= budgetMs) return;
       }
     }
-    for (let i = 0; i < interiorMeshes.length; i++) {
-      const it = interiorMeshes[i], m = it.deref ? it.deref() : it;
+    for (let i = 0; i < _wantedRooms.length; i++) {
+      const m = _wantedRooms[i];
       if (!m || !m._want || m._cbzDead || isInteriorHostDown(m)) {
         if (m && isInteriorHostDown(m)) { m._want = false; m.visible = false; }
         continue;
@@ -2224,13 +2236,15 @@
         if (!m._near) { m.visible = false; continue; }
         // Also occlusion-cull already-expanded outdoor interior rooms behind skyscrapers
         if (occOn && !shFrame && m.geometry && m.geometry.boundingSphere) {
-          const bs0 = m.geometry.boundingSphere;
-          const dx0 = bs0.center.x - cx, dy0 = bs0.center.y - cy, dz0 = bs0.center.z - cz;
-          if (dx0 * dx0 + dy0 * dy0 + dz0 * dz0 > 18 * 18) {
-            // (one looks in at a house's windows: its own walls do not hide its rooms, only other houses do)
-            const occ = CBZ.isSphereOccluded(bs0.center.x, bs0.center.y, bs0.center.z, bs0.radius + 1.0) && !(CBZ.occ && CBZ.occ.indoors(bs0.center.x, bs0.center.y, bs0.center.z));
-            m.visible = !occ; m._eyeHid = occ;
-          } else { m._eyeHid = false; if (!m.visible) m.visible = true; }
+          if (camMoved || ((_rfFrame + i) & 3) === 0 || m._eyeHid == null) {
+            const bs0 = m.geometry.boundingSphere;
+            const dx0 = bs0.center.x - cx, dy0 = bs0.center.y - cy, dz0 = bs0.center.z - cz;
+            if (dx0 * dx0 + dy0 * dy0 + dz0 * dz0 > 18 * 18) {
+              // (one looks in at a house's windows: its own walls do not hide its rooms, only other houses do)
+              const occ = CBZ.isSphereOccluded(bs0.center.x, bs0.center.y, bs0.center.z, bs0.radius + 1.0) && !(CBZ.occ && CBZ.occ.indoors(bs0.center.x, bs0.center.y, bs0.center.z));
+              m.visible = !occ; m._eyeHid = occ;
+            } else { m._eyeHid = false; if (!m.visible) m.visible = true; }
+          }
         } else { m._eyeHid = false; if (!m.visible) m.visible = true; }
         continue;
       }
