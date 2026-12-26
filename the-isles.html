@@ -17,7 +17,7 @@
 
 
 <link rel="stylesheet" href="css/base.css">
-<link rel="stylesheet" href="css/hud.css?v=map2+nukerocket1213+trunkped1214+fix1214+front1221+map1224+career1226+freedom1226">
+<link rel="stylesheet" href="css/hud.css?v=map2+nukerocket1213+trunkped1214+fix1214+front1221+map1224+career1226+freedom1226+command1226">
 <link rel="stylesheet" href="css/survival_hud.css?v=pace1015">
 <link rel="stylesheet" href="css/screens.css?v=answers1224">
 <link rel="stylesheet" href="css/shark_title.css?v=thumb1222b+frboot">
@@ -124,7 +124,14 @@ document.body.appendChild(b);}}catch(e){}})();
     </div>
     <div id="fullMapLegend" class="fullmap-legend"></div>
     
-    <div class="fullmap-foot"><button id="fullMapKeyBtn" type="button" class="fullmap-keybtn" aria-expanded="false" aria-controls="fullMapLegend">Key</button><span id="fullMapReadout" hidden>No waypoint set</span><div class="fullmap-actions"><button id="fullMapLaunch" type="button" class="fullmap-launch" hidden>Launch Patriot</button><button id="fullMapClear" type="button" class="fullmap-clear" hidden>[Space] clear waypoint</button></div></div>
+    <div class="fullmap-foot"><button id="fullMapKeyBtn" type="button" class="fullmap-keybtn" aria-expanded="false" aria-controls="fullMapLegend">Key</button>
+      <form id="fullMapCoords" autocomplete="off" hidden>
+        <label>X <input name="x" aria-label="X coordinate" spellcheck="false" enterkeyhint="next"></label>
+        <label>Z <input name="z" aria-label="Z coordinate" spellcheck="false" enterkeyhint="go"></label>
+        <button type="submit">Mark</button>
+      </form>
+      <select id="fullMapTargets" aria-label="Choose target" hidden></select>
+      <span id="fullMapReadout" hidden>No waypoint set</span><div class="fullmap-actions"><button id="fullMapLaunch" type="button" class="fullmap-launch" hidden>Launch Patriot</button><button id="fullMapClear" type="button" class="fullmap-clear" hidden>[Space] clear waypoint</button></div></div>
   </div>
 </div>
 <div id="waypointGuide" class="panel">
@@ -758,7 +765,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/escapeend.js?v=end1"></script>
 <script src="src/systems/runstats.js?v=end1"></script>
 <script src="src/systems/touch.js?v=one1224+sea1224d+motion1226"></script>
-<script src="src/systems/touch_vehicle.js?v=war1226a+freedom1226"></script>
+<script src="src/systems/touch_vehicle.js?v=war1226a+freedom1226+command1226"></script>
 
 
 <script src="src/systems/touch_layout.js?v=one1224+front1221"></script>
@@ -1034,7 +1041,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/identity.js?v=perm1+pr4"></script>
 <script src="src/city/worldstate.js?v=r44b+pr4+mem1220h+mem1220m&frontier1220-nb10+range1226+shops1226+freedom1226+street1226"></script>
 
-<script src="src/city/factions.js?v=verbs2b+freedom1226"></script>
+<script src="src/city/factions.js?v=verbs2b+freedom1226+command1226"></script>
 <script src="src/city/gangs.js?v=sp1224a+acoustic1225+shops1226"></script>
 <script src="src/city/social.js?v=r51c"></script>
 <script src="src/city/realestate.js?v=more1223+r26c+house1122r3+sub1122b+aptflow1209+bagbody1210+assist1212+career1226+harbor1226+street1226"></script>
@@ -1136,7 +1143,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/carlod.js?v=r55b"></script>
 <script src="src/city/vehicles.js?v=war1226a+jail4+tsn5-cab1+crash4+career1226+dispatch1226+raids1226+freedom1226+street1226+motion1226"></script>
 <script src="src/city/carinstances.js?v=perf1224r+nat3+front1221"></script>
-<script src="src/city/playerair.js?v=fixes63+fx1029+aviation1226+motion1226"></script>
+<script src="src/city/playerair.js?v=fixes63+fx1029+aviation1226+motion1226+command1226"></script>
 <script src="src/city/playeraircraft.js?v=war1226a+r42a+bang1222a+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i+front1221+fly1221+ditch1221e+jail5+low1+wall6+brk1224+brk2+q1+q2+chase1226+aviation1226+wing1226+dawn1226"></script>
 
 <script src="src/city/cockpit_panel.js?v=f35one1022"></script>
@@ -1262,7 +1269,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/known.js?v=hunt1222"></script>
 <script src="src/city/manhunt.js?v=hunt1222"></script>
 <script src="src/city/hunted.js?v=hunt1222"></script>
-<script src="src/city/sentmen.js?v=hunt1222+career1226"></script>
+<script src="src/city/sentmen.js?v=hunt1222+career1226+command1226"></script>
 
 <script src="src/city/roleverbs.js?v=r49c+corpse1213"></script>
 <script src="src/city/restrain.js?v=board1223+fix1214+range1226+shops1226+motion1226"></script>
@@ -1343,7 +1350,7 @@ document.body.appendChild(b);}}catch(e){}})();
 
 
 <script src="src/city/ammotruck.js?v=mis1224c"></script>
-<script src="src/city/militaryvehicles.js?v=war1226a+brk1224+career1226+aviation1226+raids1226"></script>
+<script src="src/city/militaryvehicles.js?v=war1226a+brk1224+career1226+aviation1226+raids1226+command1226"></script>
 
 
 <script src="src/city/firebombs.js?v=crowds3"></script>
@@ -1417,7 +1424,7 @@ document.body.appendChild(b);}}catch(e){}})();
 
 <script src="src/city/inventory.js?v=r49c+shops1226+freedom1226"></script>
 
-<script src="src/city/phone_apps.js?v=clock1224-cab1+phone1226+career1226+raids1226+calls1226+dawn1226+motion1226"></script>
+<script src="src/city/phone_apps.js?v=clock1224-cab1+phone1226+career1226+raids1226+calls1226+dawn1226+motion1226+command1226"></script>
 <script src="src/city/hardware.js?v=r49c+hot1222"></script>
 
 <script src="src/city/holler.js?v=news1223"></script>
@@ -1454,7 +1461,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/prisonnav.js?v=nav2-st1"></script>
 
 <script src="src/city/pednav.js?v=perf1222zj+chop1222"></script>
-<script src="src/systems/fullmap.js?v=war1226a+sl1+slice1224+map1224-cab1+career1226+freedom1226"></script>
+<script src="src/systems/fullmap.js?v=war1226a+sl1+slice1224+map1224-cab1+career1226+freedom1226+command1226"></script>
 
 
 
@@ -1580,6 +1587,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/prestunnel.js?v=thmb1223+war1222zi"></script>
 <script src="src/city/presjunta.js?v=r49c"></script>
 
+<script src="src/city/president_attempt.js?v=command1226"></script>
 <script src="src/city/frontvisit.js?v=man1222+phone1222b"></script>
 <script src="src/city/frontcamp.js?v=man1222+war1222h"></script>
 <script src="src/city/warhome.js?v=raid1222+man1222+war1222k"></script>
@@ -1765,7 +1773,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/moves.js?v=war1226a"></script>
 
 <script src="src/frontier/ruler_dead.js?v=war1226a+motion1226"></script>
-<script src="src/frontier/fort_adar.js?v=r48c+freedom1226"></script>
+<script src="src/frontier/fort_adar.js?v=r48c+freedom1226+command1226"></script>
 
 <script src="src/frontier/walls.js?v=war1225f+career1226"></script>
 <script src="src/frontier/state.js?v=war1225f+career1226"></script>

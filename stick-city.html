@@ -16,7 +16,7 @@
 
 
 <link rel="stylesheet" href="css/base.css">
-<link rel="stylesheet" href="css/hud.css?v=map2+nukerocket1213+trunkped1214+fix1214+front1221+map1224+career1226+freedom1226">
+<link rel="stylesheet" href="css/hud.css?v=map2+nukerocket1213+trunkped1214+fix1214+front1221+map1224+career1226+freedom1226+command1226">
 <link rel="stylesheet" href="css/survival_hud.css?v=pace1015">
 <link rel="stylesheet" href="css/screens.css?v=answers1224">
 <link rel="stylesheet" href="css/shark_title.css?v=thumb1222b+frboot">
@@ -123,7 +123,14 @@ document.body.appendChild(b);}}catch(e){}})();
     </div>
     <div id="fullMapLegend" class="fullmap-legend"></div>
     
-    <div class="fullmap-foot"><button id="fullMapKeyBtn" type="button" class="fullmap-keybtn" aria-expanded="false" aria-controls="fullMapLegend">Key</button><span id="fullMapReadout" hidden>No waypoint set</span><div class="fullmap-actions"><button id="fullMapLaunch" type="button" class="fullmap-launch" hidden>Launch Patriot</button><button id="fullMapClear" type="button" class="fullmap-clear" hidden>[Space] clear waypoint</button></div></div>
+    <div class="fullmap-foot"><button id="fullMapKeyBtn" type="button" class="fullmap-keybtn" aria-expanded="false" aria-controls="fullMapLegend">Key</button>
+      <form id="fullMapCoords" autocomplete="off" hidden>
+        <label>X <input name="x" aria-label="X coordinate" spellcheck="false" enterkeyhint="next"></label>
+        <label>Z <input name="z" aria-label="Z coordinate" spellcheck="false" enterkeyhint="go"></label>
+        <button type="submit">Mark</button>
+      </form>
+      <select id="fullMapTargets" aria-label="Choose target" hidden></select>
+      <span id="fullMapReadout" hidden>No waypoint set</span><div class="fullmap-actions"><button id="fullMapLaunch" type="button" class="fullmap-launch" hidden>Launch Patriot</button><button id="fullMapClear" type="button" class="fullmap-clear" hidden>[Space] clear waypoint</button></div></div>
   </div>
 </div>
 <div id="waypointGuide" class="panel">
@@ -373,23 +380,22 @@ document.body.appendChild(b);}}catch(e){}})();
 
 <script src="bundles/gang-city-03.js?v=36be69f440a7" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-03.js?v=36be69f440a7","bundles/gang-city-03.js")</script>
 
-<script src="bundles/gang-city-04.js?v=bf067ffe1489" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-04.js?v=bf067ffe1489","bundles/gang-city-04.js")</script>
-<script src="bundles/gang-city-05.js?v=0bf88b07cde2" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-05.js?v=0bf88b07cde2","bundles/gang-city-05.js")</script>
+<script src="bundles/gang-city-04.js?v=47f23ebcae65" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-04.js?v=47f23ebcae65","bundles/gang-city-04.js")</script>
+<script src="bundles/gang-city-05.js?v=b698cb4f83a2" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-05.js?v=b698cb4f83a2","bundles/gang-city-05.js")</script>
 <script src="bundles/gang-city-06.js?v=a1550dac5897" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-06.js?v=a1550dac5897","bundles/gang-city-06.js")</script>
-<script src="bundles/gang-city-07.js?v=71eb37012296" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-07.js?v=71eb37012296","bundles/gang-city-07.js")</script>
+<script src="bundles/gang-city-07.js?v=4d60069f7185" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-07.js?v=4d60069f7185","bundles/gang-city-07.js")</script>
 
-<script src="bundles/gang-city-08.js?v=474208b005f5" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-08.js?v=474208b005f5","bundles/gang-city-08.js")</script>
+<script src="bundles/gang-city-08.js?v=3e18cf0827f9" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-08.js?v=3e18cf0827f9","bundles/gang-city-08.js")</script>
 <script src="bundles/gang-city-09.js?v=472e5ee65e4a" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-09.js?v=472e5ee65e4a","bundles/gang-city-09.js")</script>
-<script src="bundles/gang-city-10.js?v=231187c352f4" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-10.js?v=231187c352f4","bundles/gang-city-10.js")</script>
+<script src="bundles/gang-city-10.js?v=a2fcdf77ddd2" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-10.js?v=a2fcdf77ddd2","bundles/gang-city-10.js")</script>
 
-<script src="bundles/gang-city-11.js?v=35c5813b653e" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-11.js?v=35c5813b653e","bundles/gang-city-11.js")</script>
-<script src="bundles/gang-city-12.js?v=0724fce83571" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-12.js?v=0724fce83571","bundles/gang-city-12.js")</script>
-
-<script src="bundles/gang-city-13.js?v=7b8a01b02d73" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-13.js?v=7b8a01b02d73","bundles/gang-city-13.js")</script>
-<script src="bundles/gang-city-14.js?v=82e42c3179db" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-14.js?v=82e42c3179db","bundles/gang-city-14.js")</script>
-<script src="bundles/gang-city-15.js?v=19e7b0dc0025" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-15.js?v=19e7b0dc0025","bundles/gang-city-15.js")</script>
+<script src="bundles/gang-city-11.js?v=b433fc4331fc" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-11.js?v=b433fc4331fc","bundles/gang-city-11.js")</script>
+<script src="bundles/gang-city-12.js?v=04dded4cf0a4" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-12.js?v=04dded4cf0a4","bundles/gang-city-12.js")</script>
+<script src="bundles/gang-city-13.js?v=af8727021bc7" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-13.js?v=af8727021bc7","bundles/gang-city-13.js")</script>
+<script src="bundles/gang-city-14.js?v=f94c37c16508" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-14.js?v=f94c37c16508","bundles/gang-city-14.js")</script>
+<script src="bundles/gang-city-15.js?v=d754c8429a34" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-15.js?v=d754c8429a34","bundles/gang-city-15.js")</script>
 <script src="bundles/gang-city-16.js?v=abd35b268368" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-16.js?v=abd35b268368","bundles/gang-city-16.js")</script>
 
-<script src="bundles/gang-city-17.js?v=f14252ec8c71" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-17.js?v=f14252ec8c71","bundles/gang-city-17.js")</script>
+<script src="bundles/gang-city-17.js?v=14482e91ddd8" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-17.js?v=14482e91ddd8","bundles/gang-city-17.js")</script>
 </body>
 </html>

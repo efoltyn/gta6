@@ -17,7 +17,7 @@
 
 
 <link rel="stylesheet" href="css/base.css">
-<link rel="stylesheet" href="css/hud.css?v=map2+nukerocket1213+trunkped1214+fix1214+front1221+map1224+career1226+freedom1226">
+<link rel="stylesheet" href="css/hud.css?v=map2+nukerocket1213+trunkped1214+fix1214+front1221+map1224+career1226+freedom1226+command1226">
 <link rel="stylesheet" href="css/survival_hud.css?v=pace1015">
 <link rel="stylesheet" href="css/screens.css?v=answers1224">
 <link rel="stylesheet" href="css/shark_title.css?v=thumb1222b+frboot">
@@ -124,7 +124,14 @@ document.body.appendChild(b);}}catch(e){}})();
     </div>
     <div id="fullMapLegend" class="fullmap-legend"></div>
     
-    <div class="fullmap-foot"><button id="fullMapKeyBtn" type="button" class="fullmap-keybtn" aria-expanded="false" aria-controls="fullMapLegend">Key</button><span id="fullMapReadout" hidden>No waypoint set</span><div class="fullmap-actions"><button id="fullMapLaunch" type="button" class="fullmap-launch" hidden>Launch Patriot</button><button id="fullMapClear" type="button" class="fullmap-clear" hidden>[Space] clear waypoint</button></div></div>
+    <div class="fullmap-foot"><button id="fullMapKeyBtn" type="button" class="fullmap-keybtn" aria-expanded="false" aria-controls="fullMapLegend">Key</button>
+      <form id="fullMapCoords" autocomplete="off" hidden>
+        <label>X <input name="x" aria-label="X coordinate" spellcheck="false" enterkeyhint="next"></label>
+        <label>Z <input name="z" aria-label="Z coordinate" spellcheck="false" enterkeyhint="go"></label>
+        <button type="submit">Mark</button>
+      </form>
+      <select id="fullMapTargets" aria-label="Choose target" hidden></select>
+      <span id="fullMapReadout" hidden>No waypoint set</span><div class="fullmap-actions"><button id="fullMapLaunch" type="button" class="fullmap-launch" hidden>Launch Patriot</button><button id="fullMapClear" type="button" class="fullmap-clear" hidden>[Space] clear waypoint</button></div></div>
   </div>
 </div>
 <div id="waypointGuide" class="panel">
@@ -757,7 +764,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/escapeend.js?v=end1"></script>
 <script src="src/systems/runstats.js?v=end1"></script>
 <script src="src/systems/touch.js?v=one1224+sea1224d+motion1226"></script>
-<script src="src/systems/touch_vehicle.js?v=war1226a+freedom1226"></script>
+<script src="src/systems/touch_vehicle.js?v=war1226a+freedom1226+command1226"></script>
 
 
 <script src="src/systems/touch_layout.js?v=one1224+front1221"></script>
@@ -1153,7 +1160,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/navgrid.js?v=perf1223w+mem1220k"></script>
 <script src="src/systems/prisonnav.js?v=nav2-st1"></script>
 
-<script src="src/systems/fullmap.js?v=war1226a+sl1+slice1224+map1224-cab1+career1226+freedom1226"></script>
+<script src="src/systems/fullmap.js?v=war1226a+sl1+slice1224+map1224-cab1+career1226+freedom1226+command1226"></script>
 
 
 
@@ -1420,7 +1427,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/moves.js?v=war1226a"></script>
 
 <script src="src/frontier/ruler_dead.js?v=war1226a+motion1226"></script>
-<script src="src/frontier/fort_adar.js?v=r48c+freedom1226"></script>
+<script src="src/frontier/fort_adar.js?v=r48c+freedom1226+command1226"></script>
 
 <script src="src/frontier/walls.js?v=war1225f+career1226"></script>
 <script src="src/frontier/state.js?v=war1225f+career1226"></script>
