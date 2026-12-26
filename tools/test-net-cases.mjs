@@ -67,6 +67,20 @@ for(const frontier of [false,true]){
   assert.equal(dispatch.length,2);assert.equal(dispatch[1].suspectId,id(a));assert.deepEqual(h.blasts,[1,2,3,4]);
   h.net.sendEv({e:"to",id:id(b),d:{t:"world",w:5,n:100,cr:[],pd:[],cp:[]}});flush();
   assert.equal(b.g.wanted,2);assert.equal(h.C.netFugitives().length,2);
+  // The host's infantry rig stays on the ground when this guest takes off.
+  // Dispatch must follow the airframe, respect terrain and forget a stale pilot.
+  const pilot=h.C.netRemoteActor(id(a));
+  pilot.driving=true;pilot.carWay={last:()=>({x:29,y:130,z:70,v:143})};
+  pilot.fly={type:"b2_spirit",up:performance.now(),motion:{vx:141,vy:6,vz:-8}};
+  pilot.carVis={parent:{},position:{x:40,y:135,z:69}};
+  const quarry=()=>h.C.netFugitives().find(q=>q.id===id(a));
+  const flight=quarry().flight;
+  assert(flight.airborne&&flight.remote&&flight.fastAir);
+  assert.deepEqual([quarry().x,flight.y,quarry().z,flight.vx,flight.vy,flight.vz],[40,135,69,141,6,-8]);
+  h.C.floorAt=()=>130;assert.equal(quarry().flight,null);
+  h.C.floorAt=()=>0;pilot.fly.up-=1000;assert.equal(quarry().flight,null);
+  pilot.driving=false;pilot.fly=pilot.carVis=pilot.carWay=null;
+  assert.equal(quarry().x,0);
   const count=()=>[h,a,b].reduce((s,x)=>s+x.sent.length,0),before=count();
   for(let i=0;i<300;i++){h.tick();a.tick();b.tick();flush();}
   assert.equal(count(),before);assert.equal(dispatch.length,2);

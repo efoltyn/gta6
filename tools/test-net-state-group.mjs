@@ -59,6 +59,10 @@ for(let i=0;i<4;i++)join(i);
 move(0);move(95);
 assert.equal(timers.length,0,"small rooms never wait");
 for(let i=4;i<7;i++)join(i);
+const welcome=i=>peers[i].firm.find(s=>s.startsWith('{"t":"welcome"'));
+const accepted=welcome(0), legacy=welcome(6);
+assert.equal(JSON.parse(accepted).stateGroup,1);
+assert.equal(JSON.parse(legacy).stateGroup,undefined);
 peers[4].q.bufferedAmount=0;
 move(100);move(188);
 assert.equal(timers.length,0);
@@ -101,3 +105,89 @@ for(const p of peers)p.q.bufferedAmount=0;
 timers.length=0;move(1500);
 assert.equal(timers.length,0,"ordinary delivery resumes when pressure clears");
 console.log("Room size, opt-in, pressure, single timer, combat bypass, close and recovery passed");
+
+// The guest and host have unrelated clock origins. Feed actual binary world
+// rows through the negotiated quick channel, including reordering and loss.
+const world=n=>({t:"world",n,pd:[],cp:[],cr:[]});
+function receiver(welcome){
+  const sent=[],worlds=[],q={readyState:"open",bufferedAmount:0,send:s=>sent.push(s)};
+  const p=R.twoLines({peerConnection:{createDataChannel:()=>q},send(){assert.fail("feedback must use quick");}},
+    ()=>{},true,w=>worlds.push(w.n));
+  p.firm(welcome);p.quick("ok");sent.length=0;
+  function sample(relative,delay){
+    now=10000+relative+delay;
+    const bytes=R.packRows(world(90000+relative));
+    q.onmessage({data:bytes.slice().buffer});
+  }
+  return {sent,worlds,sample,p,q};
+}
+for(const welcome of [legacy,accepted]){
+  const r=receiver(welcome);
+  const negotiated=welcome===accepted;
+  r.sample(0,0);r.sample(100,0);
+  r.sample(200,75);r.sample(200,80);r.sample(150,150);
+  assert.deepEqual(r.sent,[],"stale and repeated arrivals cannot raise pressure");
+  r.sample(300,10);r.sample(400,65);
+  assert.deepEqual(r.sent,[],"one delayed world after recovery is harmless");
+  r.sample(500,75);
+  assert.deepEqual(r.sent,negotiated?["slow"]:[]);
+  r.sample(600,80);r.sample(1200,75);
+  assert.equal(r.sent.length,+negotiated,"700 ms cooldown includes its boundary");
+  r.sample(1300,75);
+  assert.equal(r.sent.length,2*negotiated,"sustained delay sends another request");
+  r.sample(4200,300);r.sample(4300,300);
+  assert.equal(r.sent.length,2*negotiated,"after a long silence accept a new baseline");
+  r.sample(4400,365);r.sample(4500,365);
+  assert.equal(r.sent.length,3*negotiated);
+  r.q.readyState="closed";r.sample(5400,400);
+  assert.equal(r.sent.length,3*negotiated);
+  assert.equal(r.worlds.length,16,"feedback must not consume world packets");
+  r.p.stop();
+}
+
+// A report from one guest should batch only that guest's state even when
+// bufferedAmount is zero. Once pressure expires the next sample goes alone.
+{
+  now=20000;
+  const sent=[],firm=[],inbox=[],q={readyState:"open",bufferedAmount:0,send:s=>sent.push(s)};
+  const host=R.twoLines({metadata:{stateBytes:1,stateGroup:1,worldBytes:1,worldRows:1},
+    peerConnection:{createDataChannel:()=>q},send:s=>firm.push(s)},s=>inbox.push(s),false);
+  host.quick("ok");sent.length=0;
+  const batches=[],batch=(flush,severe)=>batches.push({flush,severe});
+  const send=(id)=>host.send(JSON.stringify(state(now,id)),batch);
+  send(1);
+  assert.equal(sent.length,1);
+  q.onmessage({data:"slow"});
+  assert.deepEqual(inbox,[],"feedback never leaks to gameplay");
+  send(1);send(2);
+  assert.equal(sent.length,1);
+  assert.equal(batches.length,1);assert.ok(batches[0].severe);
+  batches.shift().flush();
+  assert.deepEqual(rooms.unpackGroup(sent.at(-1)).map(s=>JSON.parse(s).id),[1,2]);
+  q.bufferedAmount=1501;host.sendWorld(world(now));
+  assert.equal(sent.length,2,"a bulky world cannot fill the pressured link");
+  q.bufferedAmount=0;
+  now=22999;send(3);
+  assert.ok(batches[0].severe);
+  q.bufferedAmount=1601;batches.shift().flush();
+  assert.equal(sent.length,2,"stale movement is discarded under sustained congestion");
+  q.bufferedAmount=0;now=24001;send(1);
+  assert.equal(batches.length,0);
+  assert.equal(sent.length,3,"clear feedback expires after four seconds");
+  q.bufferedAmount=1501;host.sendWorld(world(now));
+  assert.equal(sent.at(-1)[0],0);
+  assert.equal(sent.length,4,"normal world budget returns");
+  assert.deepEqual(firm,[]);
+  q.bufferedAmount=0;now=25000;
+  for(let id=1;id<=6;id++)send(id);
+  assert.equal(batches.length,0,"short burst does not wait");
+  send(7);send(8);
+  assert.equal(batches.length,1);
+  assert.equal(batches[0].severe,false,"full room uses the short deadline first");
+  batches.shift().flush();
+  assert.deepEqual(rooms.unpackGroup(sent.at(-1)).map(s=>JSON.parse(s).id),[7,8]);
+  now+=131;send(1);
+  assert.equal(batches.length,0,"quiet peers resume immediately");
+  host.stop();
+}
+console.log("Receiver feedback negotiation, timing, stale packets, backoff and expiry passed");

@@ -171,7 +171,7 @@
     if (roomsLoading) return roomsLoading;
     roomsLoading = new Promise(function (res, rej) {
       const s = document.createElement("script");
-      s.src = SELFDIR + "rooms.js?v=latency1226d";
+      s.src = SELFDIR + "rooms.js?v=latency1226e";
       s.async = false;
       s.onload = function () { CBZ.rooms ? res(CBZ.rooms) : rej(new Error("rooms.js defined nothing")); };
       s.onerror = function () { roomsLoading = null; rej(new Error("rooms.js did not load")); };
@@ -357,6 +357,7 @@
         return now - (off || 0) - lag;
       },
       late: function () { return lag; },
+      baseline: function () { return off; },
     };
   };
   const turnTo = function (a, b) { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
@@ -484,7 +485,7 @@
   // ---- own avatar state broadcast ------------------------------------------
   // 20–40 times a second in motion, four while idle
   // how often he says where he is, and how much of that rhythm the others stay behind (tuned: looks/net/driver/bench)
-  const TUNE = net.tune = { hz: 0, behind: 0.25, spare: 6, world: 10, predict: true, lead: 30, instantShots: true };       // hz 0: by how many are here (what the host passes on grows with the square of it)
+  const TUNE = net.tune = { hz: 0, behind: 0.25, spare: 6, world: 10, predict: true, flightPredict: true, lead: 30, instantShots: true };       // hz 0: by how many are here (what the host passes on grows with the square of it)
   const rhythm = function () { const n = net.players.size; return TUNE.hz || (n <= 3 ? 40 : n <= 5 ? 30 : 20); };
   let sendAcc = 0, lastPos = null, lastH = null, confirmStop = false, saidLast = null, saidAt = 0, saidLoading = true;
   const r100 = function (v) { return Math.round(v * 100) / 100; };
@@ -510,6 +511,7 @@
     }
     return true;
   }
+  let wingPose;
   function ownState() {
     const P = CBZ.player;
     const ch = CBZ.playerChar;
@@ -533,8 +535,15 @@
       m.car = [c.model ? c.model.name : 0, r100(c.pos.x), r100(c.pos.z), r100(c.heading), Math.round((c.v || 0) * 10) / 10];
       const y = c.group ? c.group.position.y || 0 : 0; if (Math.abs(y) > 0.04) m.car.push(r100(y));
     } else if (P._aircraft && P._aircraft.group) {
-      const c = P._aircraft, q = c.group.quaternion, F = CBZ.airframes, rig = F && F.rig(c.group), r3 = function (v) { return Math.round(v * 1000) / 1000; };
-      m.fly = [c._b2 ? "b2_spirit" : (rig ? rig.id : c.kind === "heli" ? "heli-civil" : c.airClass || "single"), r100(c.pos.x), r100(c.pos.y), r100(c.pos.z), r3(q.x), r3(q.y), r3(q.z), r3(q.w), Math.round(c.speed || 0)];
+      const c = P._aircraft, F = CBZ.airframes, rig = F && F.rig(c.group), r3 = function (v) { return Math.round(v * 1000) / 1000; };
+      const unit = c.group.userData?.unitId || c.sourceRec?.unitId;
+      const type = c._b2 || unit === "b2_spirit" ? "b2_spirit" : unit === "f35" ? "f35" :
+        rig ? rig.id : c.kind === "heli" ? "heli-civil" : c.airClass || "single";
+      // The bomber banks its wing on a pivot under the flight root. Send
+      // what the pilot actually sees in the same four quaternion fields.
+      const root = c.group.quaternion, lean = type === "b2_spirit" && c.group.userData?.rig?.state?.lean;
+      const q = lean ? (wingPose || (wingPose = root.clone())).multiplyQuaternions(root, lean.quaternion) : root;
+      m.fly = [type, r100(c.pos.x), r100(c.pos.y), r100(c.pos.z), r3(q.x), r3(q.y), r3(q.z), r3(q.w), Math.round(c.speed || 0)];
     }
     return m;
   }

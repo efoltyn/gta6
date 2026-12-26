@@ -34,15 +34,47 @@
 
   // ---- rounds ----------------------------------------------------------------------
   const R = []; for (let i = 0; i < CAP; i++) R.push({ t: -1 }); let head = 0, n = 0, count = 0;
-  function fire(o) {
+  function reserve() {
     const q = R[head]; head = (head + 1) % CAP; if (q.t < 0) n++;
+    q.target = null; q.visualOnly = false;
+    return q;
+  }
+  // Already spread and carrying the shooter's velocity. Do not apply
+  // either twice or echo this shot back to the sender.
+  function incoming(craft, x, y, z, vx, vy, vz, dmg, path) {
+    const q = reserve();
+    q.t = 0; q.x = x; q.y = y; q.z = z; q.vx = vx; q.vy = vy; q.vz = vz;
+    q.mine = q.wait = false; q.by = null; q.dmg = dmg; q.r = 4.5;
+    q.target = craft; q.bright = (++count) % 2 === 0;
+    if (!path) return;
+    // Resolve the same moving-body sweep for each already elapsed
+    // segment. A miss resumes ordinary flight from its advanced pose.
+    for (let i=1; i<path.length; i++) {
+      const a = path[i-1], b = path[i], dt = (b.t-a.t)/1000;
+      if (crosses(q, a.x,a.y,a.z, vx*dt-(b.x-a.x),vy*dt-(b.y-a.y),vz*dt-(b.z-a.z))) {
+        q.t = -1; q.target = null; n--;
+        CBZ.cityPlayerAircraftDamage?.(q.dmg, q.x, q.z);
+        return;
+      }
+      q.x += vx*dt; q.y += vy*dt; q.z += vz*dt; q.t += dt;
+    }
+  }
+  function fire(o) {
+    const q = reserve();
     const s = o.spread == null ? 0.0035 : o.spread, ax = (rnd() - 0.5) * 2 * s, ay = (rnd() - 0.5) * 2 * s, h = Math.hypot(o.dx, o.dz) || 1;
     const dx = o.dx + o.dz / h * ax, dy = o.dy + ay, dz = o.dz - o.dx / h * ax, l = Math.hypot(dx, dy, dz) || 1;
     q.t = 0; q.x = o.x; q.y = o.y; q.z = o.z; q.vx = dx / l * V0 + (o.vx || 0); q.vy = dy / l * V0 + (o.vy || 0); q.vz = dz / l * V0 + (o.vz || 0);
     q.wait = !o.mine; q.mine = !!o.mine; q.by = o.by || null; q.dmg = o.dmg || 9; q.r = o.r || 4.5; q.bright = (++count) % 2 === 0;
+    // The host still sees the pursuit, but a fighter assigned to a guest
+    // must not apply that guest's hits to the host's own plane.
+    if (CBZ.net?.active && CBZ.net.fireCannon?.(q) && !q.mine) q.visualOnly = true;
   }
   function near(px, py, pz, q, dx, dy, dz, len, r) {
     const cx = px - q.x, cy = py - q.y, cz = pz - q.z, t = Math.max(0, Math.min(len, cx * dx + cy * dy + cz * dz)), ex = dx * t - cx, ey = dy * t - cy, ez = dz * t - cz; return ex * ex + ey * ey + ez * ez < r * r;
+  }
+  function crosses(q,x,y,z,dx,dy,dz) {
+    const len = Math.hypot(dx,dy,dz), scale = len ? 1/len : 0;
+    return near(x,y,z,q,dx*scale,dy*scale,dz*scale,len,q.r);
   }
   function step(dt) {
     if (n) for (let i = 0; i < CAP; i++) {
@@ -52,7 +84,20 @@
         if (q.mine) {
           const hit = CBZ.cityAircraftRayTest ? CBZ.cityAircraftRayTest(q.x, q.y, q.z, dx, dy, dz, len) : null;
           if (hit) { gone = true; if (CBZ.cityAircraftDamage) CBZ.cityAircraftDamage(q.dmg, q.x, q.z); if (CBZ.bulletImpact) try { CBZ.bulletImpact(hit, { x: -dx, y: -dy, z: -dz }, { kind: "spark", power: 1.6 }); } catch (e) {} }
-        } else {
+        } else if (q.target) {
+          const c = q.target;
+          if (!CBZ.net?.active || CBZ.player?._aircraft !== c || CBZ.player.dead || c.onGround || c.destroyed || c.lost) gone = true;
+          else {
+            // Both bodies have moved this frame. Sweep in the aircraft's
+            // frame of reference so a crossing jet can't skip a round.
+            const a = c.vx || 0, b = c.vy || 0, d = c.vz || 0;
+            if (crosses(q, c.pos.x-a*dt, c.pos.y-b*dt, c.pos.z-d*dt,
+                (q.vx-a)*dt, (q.vy-b)*dt, (q.vz-d)*dt)) {
+              gone = true;
+              CBZ.cityPlayerAircraftDamage?.(q.dmg, q.x, q.z);
+            }
+          }
+        } else if (!q.visualOnly) {
           const P = CBZ.player, c = P && !P.dead ? P._aircraft : null;
           if (c && !c.destroyed && near(P.pos.x, P.pos.y, P.pos.z, q, dx, dy, dz, len, q.r)) { gone = true; if (CBZ.cityPlayerAircraftDamage) CBZ.cityPlayerAircraftDamage(q.dmg, q.x, q.z); }
         }
@@ -61,7 +106,7 @@
       }
       const nx = q.x + q.vx * dt, ny = q.y + q.vy * dt, nz = q.z + q.vz * dt;
       if (q.bright && CBZ.roundStreak) CBZ.roundStreak(nx - dx * Math.min(len, 26), ny - dy * Math.min(len, 26), nz - dz * Math.min(len, 26), nx, ny, nz, true, q.mine ? 0xffd27a : 0xff5a2a, 25, dt);
-      q.x = nx; q.y = ny; q.z = nz; if (gone) { q.t = -1; n--; }
+      q.x = nx; q.y = ny; q.z = nz; if (gone) { q.t = -1; q.target = null; n--; }
     }
     for (let i = F.length - 1; i >= 0; i--) {
       const f = F[i]; f.t += dt; if (f.t < 0) continue;
@@ -124,6 +169,6 @@
      he was one frame ago. A small thing, measured: 49 of 60 at a crossing jet before, 55 now, at twenty frames.
      (Theirs are fired at 42 and wait for the next frame: you move first, at 12.) */
   if (CBZ.onUpdate) CBZ.onUpdate(42.1, function (dt) { if (n || F.length) step(dt || 0); });
-  CBZ.airFight = { fire: fire, flares: flares, seeker: seeker, spent: spent, rate: rate, TURN: TURN, lead: lead, step: step, V0: V0, live: function () { return { rounds: n, flares: F.length }; },
-    clear: function () { for (let i = 0; i < CAP; i++) R[i].t = -1; n = 0; for (let i = 0; i < F.length; i++) { if (F[i].tube) F[i].P.close(F[i].tube); if (F[i].spr) F[i].spr.visible = false; } F.length = 0; } };
+  CBZ.airFight = { fire: fire, incoming: incoming, flares: flares, seeker: seeker, spent: spent, rate: rate, TURN: TURN, lead: lead, step: step, V0: V0, live: function () { return { rounds: n, flares: F.length }; },
+    clear: function () { for (let i = 0; i < CAP; i++) { R[i].t = -1; R[i].target = null; } n = 0; for (let i = 0; i < F.length; i++) { if (F[i].tube) F[i].P.close(F[i].tube); if (F[i].spr) F[i].spr.visible = false; } F.length = 0; } };
 })();

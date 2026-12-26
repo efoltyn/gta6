@@ -963,6 +963,13 @@
     // on; one at cruise does not. Feature-detected — a craft with no gear
     // model simply skips it.
     if (craft.gearDown !== undefined) craft.gearDown = false;
+    // Unit rigs derive velocity from their previous transform. Seed that
+    // history at cruise, so the move from the apron is never a flight step.
+    const ud = craft.group.userData;
+    if (ud && (ud.unitId === "f35" || ud.unitId === "b2_spirit") && ud.rig) {
+      if (ud.rig.settle) ud.rig.settle();
+      if (ud.setGear && alt - gy >= 25) ud.setGear(0);
+    }
     return craft;
   };
 
@@ -1520,6 +1527,9 @@
     if (P._vehicle && CBZ.cityExitVehicle) CBZ.cityExitVehicle();   // can't fly from a car
     P.driving = true;                       // physics.js yields the transform
     P._aircraft = craft;
+    // The first flight tick and the first network snapshot both need the
+    // bomber's actual handling and loadout, even before the HUD updates.
+    if (CBZ.strategicEquipB2) CBZ.strategicEquipB2(craft);
     // A REAL BODY IN THE SEAT. Every route to the controls comes through here,
     // so every flyable airframe — the two purpose-built ones, a commandeered
     // base jet, the bomber, a hijacked airliner — gets a pilot the moment it

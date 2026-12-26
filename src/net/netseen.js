@@ -76,7 +76,7 @@
           if (o.vel && o.speed == null) q.speed = r2(Math.hypot(o.vel.x || 0, o.vel.y || 0, o.vel.z || 0));
           const shot = path && closeToGuest(a.x,a.z) ? CBZ.killReplay?.pack?.(o) : undefined;
           if (seq && name === "detonate") hostRound = round(seq, a.x, a.y, a.z);
-          net.sendEv({ e: "boom", seq, shot, k: a.k, p: [r2(a.x), a.y == null ? null : r2(a.y), r2(a.z)], o: q });
+          net.sendEv({ e: "boom", seq, shot, air: o.airSample, k: a.k, p: [r2(a.x), a.y == null ? null : r2(a.y), r2(a.z)], o: q });
         }
       }
       deep++;
@@ -89,6 +89,59 @@
       }
     };
     w._seen = true; CBZ[name] = w;
+  }
+  // A fast target can travel past the blast before the boom arrives.
+  // Keep less than a second of this pilot's own flight, on the same
+  // performance.now() clock used for outgoing state.n. No network pings.
+  const flight = new Array(96);
+  let piloting = null, head = 0, count = 0;
+  function resetFlight() { piloting = null; head = count = 0; }
+  net.on("_offline", resetFlight);
+  net.on("welcome", resetFlight);
+  CBZ.onAlways?.(52.09, function () {
+    const p = CBZ.player, c = net.active && p?._aircraft;
+    if (!c || c.destroyed || c.onGround || p.dead) { if (piloting) resetFlight(); return; }
+    if (c !== piloting) { resetFlight(); piloting = c; }
+    const point = c.pos || p.pos;
+    const row = flight[head] || (flight[head] = {});
+    row.t = performance.now(); row.x = point.x; row.y = point.y; row.z = point.z;
+    head = (head+1) % flight.length;
+    count = Math.min(flight.length, count+1);
+  });
+  // Only advance an incoming round across an uninterrupted local flight.
+  // Preserve every recorded turn. No path through an exit, gap or teleport.
+  net.cannonPath = function (craft, now, ms) {
+    if (craft !== piloting || !count || !(ms > 0 && ms <= 90)) return null;
+    const start = now - ms, p = craft.pos;
+    const path = [{t:now,x:p.x,y:p.y,z:p.z}];
+    for (let i=1; i<=count; i++) {
+      const a = flight[(head+flight.length-i) % flight.length];
+      const b = path[path.length-1], dt = b.t - a.t;
+      if (dt < 0 || dt > 65 || Math.hypot(b.x-a.x,b.y-a.y,b.z-a.z) > 0.6 + dt * 0.52) return null;
+      if (!dt) continue;
+      if (a.t <= start) {
+        const k = (start-a.t)/dt;
+        path.push({t:start,x:a.x+(b.x-a.x)*k,y:a.y+(b.y-a.y)*k,z:a.z+(b.z-a.z)*k});
+        return path.reverse();
+      }
+      path.push(a);
+    }
+    return null;
+  };
+  function blastPose(m, c) {
+    if (!m.air) return c.pos || CBZ.player.pos;
+    if (!Array.isArray(m.air) || m.air[0] !== net.id || c !== piloting) return null;
+    const t = m.air[1], age = performance.now() - t;
+    if (!Number.isFinite(t) || age < -1 || age > 800) return null;
+    let next;
+    for (let i=1; i<=count; i++) {
+      const row = flight[(head+flight.length-i) % flight.length];
+      if (row.t > t) { next = row; continue; }
+      if (!next || next.t - row.t > 100) return t - row.t <= 35 ? row : null;
+      const k = (t - row.t) / (next.t - row.t);
+      return {x:row.x+(next.x-row.x)*k, y:row.y+(next.y-row.y)*k, z:row.z+(next.z-row.z)*k};
+    }
+    return next && next.t - t <= 1 ? next : null;
   }
   net.onEv("boom", function (m) {
     if (!live() || !Array.isArray(m.p)) return;
@@ -115,7 +168,19 @@
     hearing++;
     try {
       if (m.k === "stuck") { if (CBZ.contactBreach) CBZ.contactBreach(x, y, z, o); }
-      else if (m.k && CBZ.detonate) CBZ.detonate(x, y, z, String(m.k), o);
+      else if (m.k && CBZ.detonate) {
+        const craft = o.airburst && Number.isFinite(y) && m.id !== net.id &&
+          (m.k === "aam" || m.k === "hellfire" || m.k === "hydra") && CBZ.player?._aircraft;
+        const hp = craft && craft.hp;
+        CBZ.detonate(x, y, z, String(m.k), o);
+        // The native ground blast can already reach a low pilot through
+        // cityHurtPlayer. Only supply the missing airborne coupling.
+        if (craft && CBZ.cityRemoteAirburst && CBZ.player?._aircraft === craft &&
+            !craft.destroyed && !craft.onGround && craft.hp === hp) {
+          const pos = blastPose(m, craft);
+          if (pos) CBZ.cityRemoteAirburst(x, y, z, m.k, pos);
+        }
+      }
       else if (CBZ.cityExplosion) { if (y != null) o.y = y; CBZ.cityExplosion(x, z, o); }
     } finally { activeRound = null; hearing--; }
   });

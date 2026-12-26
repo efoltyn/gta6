@@ -218,28 +218,55 @@
   function metaCiv(p) { return pedMeta(p, false); }
   function metaCop(p) { return pedMeta(p, true); }
 
-  function scopePass(rows, ents, gx, gz, now, outRows, metaOut, metaFn, gone, forced) {
+  // At speed over a city, reserve the full stream for the chase. Only
+  // ordinary ground motion is staggered and the delta baseline is updated
+  // only when a row actually goes out. A flight never changes who is in scope.
+  let worldBeat = 0;
+  const chaseCars = new Set();
+  function waitForPass(row, car, pilot, now) {
+    const nid = row[0], last = pilot.sent.get(nid);
+    if (!last || pilot.y - (row[car ? 5 : 7] || 0) < 80) return false;
+    // Immediately repeat a new body and any stop or combat transition.
+    const p = _ents.get(nid);
+    const change = Math.sign(row[4]) !== Math.sign(last.v[4]) ||
+      (!car && (row[5] !== last.v[5] || row[6] !== last.v[6]));
+    const retry = last.airRetry !== false;  // also the first snapshot after entry
+    last.airRetry = change;
+    if (retry || change || now >= last.heal) return false;
+    if (car) {
+      if (chaseCars.has(nid) || p.police || p.siren || p._emergency || p._unitResp ||
+          p._patrolCar || p._swatVan || p._pursuit || p._roadblock || p._arrestRide ||
+          p._carBomb || p._onFire || p.player || p.stolen || p.owned ||
+          p.model?.livery === "police" || p.model?.detailStyle === "ambulance" ||
+          p.model?.detailStyle === "firetruck") return false;
+    } else if (row[5] || p.isPlayer || p.isCop || p.kind === "cop" || p.kind === "guard" ||
+               p.kind === "security" || p.milRank || p.armed || p.rage || p.curTarget ||
+               p.npcTarget || p.attackCD > 0 || p.state === "fight" || p.companion) return false;
+    // Cars get a shorter interval to stay within the guest's 250 ms
+    // coasting window plus its interpolation delay at the usual 10 Hz.
+    return (worldBeat + nid) % (car ? 3 : 4) !== 0;
+  }
+  function scopePass(rows, ents, gx, gz, now, outRows, metaOut, metaFn, gone, forced, pilot) {
     for (const [nid, row] of rows) {
       const dx = row[1] - gx, dz = row[2] - gz;
       const d2 = dx * dx + dz * dz;
-      const st = ents.get(nid);
-      if (d2 <= SCOPE_ENTER2 || (forced && forced.has(nid))) {
-        if (st === undefined) metaOut.push(metaFn(_ents.get(nid))); // entering: puppet needs its meta first
+      const st = ents.get(nid), pinned = forced && forced.has(nid);
+      if (d2 <= SCOPE_ENTER2 || pinned) {
+        if (st === undefined) metaOut.push(metaFn(_ents.get(nid)));
         if (st !== 0) ents.set(nid, 0);
-        outRows.push(row);
-      } else if (st !== undefined) {
-        if (d2 <= SCOPE_LEAVE2) {                    // inside the keep band: (re)anchor
-          if (st !== 0) ents.set(nid, 0);
-          outRows.push(row);
-        } else if (st === 0) { ents.set(nid, now); outRows.push(row); } // left the band: grace starts, still sent
-        else if (now - st > SCOPE_GRACE) { ents.delete(nid); gone.push(nid); }
-        else outRows.push(row);
-      }
+      } else if (st === undefined) continue;
+      else if (d2 <= SCOPE_LEAVE2) {
+        if (st !== 0) ents.set(nid, 0);
+      } else if (st === 0) ents.set(nid, now);
+      else if (now - st > SCOPE_GRACE) { ents.delete(nid); gone.push(nid); continue; }
+      if (pilot && !pinned && st !== undefined && waitForPass(row, rows === _rowsCar, pilot, now)) continue;
+      outRows.push(row);
     }
   }
 
   const _remotes = [];
   function scopedSnapshots(now) {
+    worldBeat++;
     const sky = net.sky ? net.sky() : null;
     for (const [gid] of net.players) {
       const R = CBZ.netRemoteActor ? CBZ.netRemoteActor(gid) : null;
@@ -250,24 +277,31 @@
       gx = at.x; gz = at.z;
       let ents = scope.get(gid);
       if (!ents) { ents = new Map(); scope.set(gid, ents); }
-      // cops actively hunting THIS guest stay in their world at any distance
+      let sm = SENT.get(gid); if (!sm) { sm = new Map(); SENT.set(gid, sm); }
+      const high = CBZ.netDelta !== false && R.fly && R.driving && at.v >= 65 && at.y >= 80 &&
+        at.y - (CBZ.aircraftSurfaceY?.(gx, gz) ?? CBZ.floorAt?.(gx, gz) ?? 0) >= 80;
+      const pilot = high ? { y: at.y, sent: sm } : null;
+      // All pursuits stay on the normal cadence. Cops hunting THIS
+      // guest and their cruisers also stay in scope at any distance.
       _forced.clear();
-      for (const c of CBZ.cityCops || []) if (c.nid && (c.curTarget === R || c.npcTarget === R)) {
+      if (pilot) chaseCars.clear();
+      for (const c of CBZ.cityCops || []) {
+        if (pilot && c.chaseCar?.nid) chaseCars.add(c.chaseCar.nid);
+        if (!c.nid || (c.curTarget !== R && c.npcTarget !== R)) continue;
         _forced.add(c.nid);
         if (c.chaseCar && c.chaseCar.nid) _forced.add(c.chaseCar.nid); // the cruiser under him too
       }
       const mp = [], mc = [], gone = [];
       const pd = [], cp = [], cr = [];
       for (const p of changed) if (ents.has(p.nid)) mp.push(pedMeta(p, p.kind === "cop"));
-      scopePass(_rowsPed, ents, gx, gz, now, pd, mp, metaCiv, gone, null);
+      scopePass(_rowsPed, ents, gx, gz, now, pd, mp, metaCiv, gone, null, pilot);
       scopePass(_rowsCop, ents, gx, gz, now, cp, mp, metaCop, gone, _forced);
-      scopePass(_rowsCar, ents, gx, gz, now, cr, mc, carMeta, gone, _forced); // pinned cruisers ride with their cops
+      scopePass(_rowsCar, ents, gx, gz, now, cr, mc, carMeta, gone, _forced, pilot); // pinned cruisers ride with their cops
       // scoped entities the sim deleted outright (granted car, culled body)
       for (const nid of ents.keys())
         if (!_rowsPed.has(nid) && !_rowsCop.has(nid) && !_rowsCar.has(nid)) { ents.delete(nid); gone.push(nid); }
       // DELTA: send only changed (or HEAL_MS-stale) rows; a gone/left entity drops
       // its baseline so a re-entry re-sends a full row. Per-guest baseline = SENT[gid].
-      let sm = SENT.get(gid); if (!sm) { sm = new Map(); SENT.set(gid, sm); }
       for (const nid of gone) sm.delete(nid);
       const pdD = deltaRows(pd, sm, now), cpD = deltaRows(cp, sm, now), crD = deltaRows(cr, sm, now);
       // meta first so a fresh puppet spawns dressed, then the (delta'd) rows
@@ -341,7 +375,9 @@
     for (const R of remotes) {
       if (R.dead) continue;
       // ---- mow-down ----
-      if (R.driving && R.carWay.last()) {
+      // Aircraft share the remote vehicle track. Car impacts ignore
+      // height, so an overflight must never become a street collision.
+      if (R.driving && !R.fly && R.carWay.last()) {
         const c = R.carWay.last();
         const v = Math.abs(c.v || 0);
         if (v > 7) {
@@ -1138,7 +1174,7 @@
       }
       // a remote driver's car is solid AND dangerous
       for (const R of remotes) {
-        if (!R.driving || !R.carVis) continue;
+        if (!R.driving || R.fly || !R.carVis) continue;
         const dims = R.carVis.userData && R.carVis.userData.vehicleDims;
         const last = R.carWay.last();
         pushOutOfCar(P, R.carVis.position.x, R.carVis.position.z, R.carVis.rotation.y, dims, last ? last.v : 0);

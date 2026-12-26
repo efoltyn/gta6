@@ -534,20 +534,24 @@
     const c = P && P._aircraft;
     return (c && c.sourceRec && isB2Rec(c.sourceRec)) ? c : null;
   }
+  CBZ.strategicEquipB2 = function (c) {
+    if (!c || c._b2 || !isB2Rec(c.sourceRec)) return;
+    c._b2 = true;
+    c.airClass = "airliner";                     // the heavy/stable row
+    c.ammo = Math.min(c.ammo, B2_MISSILES);
+    c.maxAmmo = B2_MISSILES;
+    c.bombAmmo = B2_BOMBS;
+    c.jdamAmmo = B2_JDAMS;
+    c.clusterAmmo = c.napalmAmmo = 4;
+    c.nukeAmmo = B2_NUKES;
+    c.maxNukeAmmo = B2_NUKES;
+    c.displayName = "B-2 SPIRIT";
+  };
   CBZ.onUpdate(12.35, function (dt) {
     const c = flyingB2();
     if (c && !c._b2Init) {
       c._b2Init = true;
-      c._b2 = true;
-      c.airClass = "airliner";                     // the heavy/stable row
-      c.ammo = Math.min(c.ammo, B2_MISSILES);
-      c.maxAmmo = B2_MISSILES;
-      c.bombAmmo = B2_BOMBS;
-      c.jdamAmmo = B2_JDAMS;
-      c.clusterAmmo = c.napalmAmmo = 4;
-      c.nukeAmmo = B2_NUKES;
-      c.maxNukeAmmo = B2_NUKES;
-      c.displayName = "B-2 SPIRIT";
+      CBZ.strategicEquipB2(c);
       payload = "bomb";
       _payFlash = 0; _payTag = "";
       _b2Legend = 14;                              // the on-strip legend, then silence

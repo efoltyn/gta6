@@ -1789,7 +1789,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/police.js?v=main1225+r41b+copcar1209+floors1209+copexit1213+helicrash1214+mem1220e2+crash1222-feet-nb5+brk1224+acoustic1225+career1226+dispatch1226"></script>
 <script src="src/city/response_fleet.js?v=career1226+dispatch1226"></script>
 <script src="src/city/aircraftphysics.js?v=crash1224+fly1221+brk1224"></script>
-<script src="src/city/airfight.js?v=away1222a"></script>
+<script src="src/city/airfight.js?v=away1222a+chase1226"></script>
 <!-- city/airbreak.js: how any aircraft is hurt, cut at its seams into its own pieces, and how the wreck falls and lies.
      Before airwound.js, aircraft.js and playeraircraft.js, which call it when something is hit. -->
 <!-- city/airfire.js: the fuel, dust, paper and standing smoke of an aircraft that ends (before airbreak.js) -->
@@ -1799,7 +1799,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/boxyard.js?v=q5"></script>
 <script src="src/city/airwound.js?v=war1226a+brk1224+brk2+q1+q4+q5"></script>
 <script src="src/city/airpilot.js?v=fight1222a"></script>
-<script src="src/city/aircraft.js?v=crash1224+brk1224+career1226"></script>
+<script src="src/city/aircraft.js?v=crash1224+brk1224+career1226+chase1226"></script>
 <script src="src/city/traffic.js?v=r41f+civ3+gangvans1208+aptflow1209+bagbody1210+front1221"></script>
 <script src="src/city/roadsense.js?v=r40a"></script>
 <script src="src/city/carparts.js?v=r42a-cab1+crash4"></script>
@@ -1853,7 +1853,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/carinstances.js?v=perf1224r+nat3+front1221"></script>
 <script src="src/city/carparks.js?v=l3d2veh+aptflow1209+bagbody1210"></script>
 <script src="src/city/playerair.js?v=fixes63+fx1029"></script>
-<script src="src/city/playeraircraft.js?v=war1226a+r42a+bang1222a+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i+front1221+fly1221+ditch1221e+jail5+low1+wall6+brk1224+brk2+q1+q2"></script>
+<script src="src/city/playeraircraft.js?v=war1226a+r42a+bang1222a+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i+front1221+fly1221+ditch1221e+jail5+low1+wall6+brk1224+brk2+q1+q2+chase1226"></script>
 <!-- COCKPIT: diegetic aircraft interiors. Airframes author ZERO lines — the
      spec generator derives ~40 numbers from what already exists, taking the
      eye point from geometry the artists already placed (the modelled captain's
@@ -2303,7 +2303,7 @@ document.body.appendChild(b);}}catch(e){}})();
      wrapped explosion chain; the nuke uses impactbus's analytic field. -->
 <!-- the cluster and the fire bomb: rows of the ordnance table with a picture of their own (needs the bus, volfx, fuel_hazards) -->
 <script src="src/city/firebombs.js?v=crowds3"></script>
-<script src="src/city/strategic.js?v=crowds3+mem1220j+dispatch1226"></script>
+<script src="src/city/strategic.js?v=crowds3+mem1220j+dispatch1226+chase1226"></script>
 <script src="src/city/squadai.js?v=perf1222h"></script>
 <script src="src/city/loyalty.js?v=more1223"></script>
 <!-- sims-overhaul wave 2: living economy + universal housing + place/scene spawning + mini-cities + racing + destruction (additive, feature-detected, self-flagged) -->
@@ -2510,7 +2510,7 @@ document.body.appendChild(b);}}catch(e){}})();
      worldstate.js, wanted.js, outfits.js, combat.js, police.js, death.js,
      bank.js, housing.js, minicities.js, citytemplates.js and club.js — all
      already loaded above — so it goes last in the city block. -->
-<script src="src/city/origins.js?v=nat1222&frontier1220+front1221+stories1226+career1226"></script>
+<script src="src/city/origins.js?v=nat1222&frontier1220+front1221+stories1226+career1226+chase1226"></script>
 <!-- The one hitman pipe + the motel room HQ (wall of marks, gear case, the
      tiered ladder of marks) — activities' Crime doors and the campaign's
      merged opening both route through it. -->
@@ -2676,12 +2676,13 @@ document.body.appendChild(b);}}catch(e){}})();
 
 <!-- multiplayer (host-your-own RP servers) — inert when offline/solo; loads
      after the whole city block so every CBZ hook it wraps already exists -->
-<script src="src/net/net.js?v=net94+net1224+career1226+dispatch1226+latency1226d"></script>
+<script src="src/net/net.js?v=net94+net1224+career1226+dispatch1226+latency1226e"></script>
+<script src="src/net/netair.js?v=chase1226"></script>
 <script src="src/net/netpersist.js?v=crowds8+net1224"></script>
-<script src="src/net/netactors.js?v=crowds8+net1224+career1226+dispatch1226"></script>
-<script src="src/net/networld.js?v=net94+net1224+career1226+latency1226c"></script>
-<script src="src/net/netcases.js?v=career1226"></script>
-<script src="src/net/netseen.js?v=seen1224+dispatch1226"></script>
+<script src="src/net/netactors.js?v=crowds8+net1224+career1226+dispatch1226+chase1226"></script>
+<script src="src/net/networld.js?v=net94+net1224+career1226+latency1226c+chase1226"></script>
+<script src="src/net/netcases.js?v=career1226+chase1226"></script>
+<script src="src/net/netseen.js?v=seen1224+dispatch1226+chase1226"></script>
 <script src="src/net/netvoice.js?v=crowds8+net1224"></script>
 <script src="src/net/networds.js?v=words1224"></script>
 <script src="src/net/netui.js?v=near1"></script>
@@ -2984,7 +2985,7 @@ document.body.appendChild(b);}}catch(e){}})();
      island_military (the base publishes its own bounds), garrison (posts own
      their bodies and this file yields to them), squadai and peds. -->
 <script src="src/city/fortresponse.js?v=army1013m"></script>
-<script src="src/city/armyhunt.js?v=sky1222+door1222+said1222+war1222zi+bang1222a+away1222a+career1226"></script>
+<script src="src/city/armyhunt.js?v=sky1222+door1222+said1222+war1222zi+bang1222a+away1222a+career1226+chase1226"></script>
 <script src="src/city/wayout.js?v=fly1224+thumb1222+lands1224+ride2"></script>
 <script src="src/city/armydrone.js?v=far1222a+career1226"></script>
 <script src="src/city/armylift.js?v=five1222+career1226"></script>

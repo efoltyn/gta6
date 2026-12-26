@@ -229,9 +229,9 @@
   /* UP THERE NOBODY SHOUTS. A pilot was told to stop the car and get out, by a policeman (r45). In an aeroplane there is
      the radio: Fort Brandt says it once, the way it is said, and after that one hears them only when they let a missile go. */
   const RADIO = { told: false, fox: -99 };
-  function flying() { const P = suspect?.actor || CBZ.player, c = P && P._aircraft; return !!(c && !c.onGround && !c.destroyed); }
+  function flying() { if (suspect) return !!suspect.flight; const P = CBZ.player, c = P && P._aircraft; return !!(c && !c.onGround && !c.destroyed); }
   function radio(what) {
-    const S = CBZ.speech; if (!S || !S.phone || !flying()) return;
+    const S = CBZ.speech; if (suspect || !S || !S.phone || !flying()) return;
     if (what === "fox") { if (CLOCK - RADIO.fox > 6) { RADIO.fox = CLOCK; safe(function () { return S.phone("Fox two.", { name: "Interceptor", secs: 1.6 }); }); } return; }
     if (RADIO.told) return; RADIO.told = true; safe(function () { return S.phone("This is Fort Brandt. Turn back and land, or we shoot.", { name: "Fort Brandt", secs: 4 }); });
   }

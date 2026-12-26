@@ -291,7 +291,7 @@
           const others = [];
           players.forEach(function (q) { if (q.id !== p.id) others.push({ id: q.id, name: q.name, role: q.role, look: q.look, body: q.body }); });
           send(p, {
-            t: "welcome", id: p.id, hostId: hostId, feat: FEAT, direct: !!opts.direct, stateBytes: conn.stateBytes || undefined, eventBytes: conn.eventBytes || undefined, rideBytes: conn.rideBytes || undefined,
+            t: "welcome", id: p.id, hostId: hostId, feat: FEAT, direct: !!opts.direct, stateBytes: conn.stateBytes || undefined, eventBytes: conn.eventBytes || undefined, rideBytes: conn.rideBytes || undefined, stateGroup: conn.stateGroup || undefined,
             server: {
               name: info.name, motd: info.motd, tags: info.tags,
               maxPlayers: maxPlayers, feat: FEAT,
@@ -535,6 +535,9 @@
     if (s.length >= 900 || !/"t":"ev"/.test(s)) return 0;
     if (/"e":"(pvp|hit|shot|blast|boom|drop)"/.test(s)) return 2;
     if (small && /"e":"nhurt"/.test(s)) return 2;
+    // Cannon rounds are already a stream. Race both channels without
+    // retransmitting the whole burst a third time.
+    if (small && /"e":"airgun"/.test(s)) return 3;
     return /"e":"shots"/.test(s) && /"flash":1\b/.test(s) ? 1 : 0;
   }
   // A hit and its tracer are sent on both channels, with a third copy
@@ -635,20 +638,20 @@
         // but congested ("drop" is truthy); only fall back when quick returns false.
         if (loose(s)) { if (!quick(s, batch)) firm(s); return; }
         const small = canPack && canPack() && G.CBZ?.net?.tune?.eventBytes !== false;
-        const copies = priority(s, small);
-        if (copies) {
-          const join = pending && copies === 2 && /"e":"(pvp|hit)"/.test(s);
+        const action = priority(s, small);
+        if (action) {
+          const join = pending && action === 2 && /"e":"(pvp|hit)"/.test(s);
           s = "!p" + (++n) + "|" + (small ? packEvent(s) : s);
           if (join && s.length + pending.length < 900) {
             s += "\n" + pending; pending = null;
           } else if (pending) flush();
-          if (copies === 1 && (small || packs) && G.CBZ?.net?.tune?.pack !== false) {
+          if (action === 1 && (small || packs) && G.CBZ?.net?.tune?.pack !== false) {
             // The ray resolves synchronously after its tracer. A miss waits
             // only for this stack to unwind. Never hold the damage itself.
             pending = s; Promise.resolve().then(flush); return;
           }
           quick(s);
-          retry(s);
+          if (action !== 3) retry(s);
         }
         firm(s);
       },
@@ -1082,28 +1085,54 @@
     let q = null; try { q = c.peerConnection.createDataChannel("quick", { negotiated: true, id: 77, ordered: false, maxRetransmits: 0 }); } catch (e) {}
     // The owner's uplink can carry over a thousand small state messages
     // a second in an eight-player room. Combine independent samples only
-    // for a guest whose channel has stayed busy, never on an idle link.
+    // on an active link, leaving light traffic alone.
     const groups = !guest && c.metadata?.stateGroup === 1;
+    // SCTP can report an empty application queue while packets are still
+    // waiting in the OS or router. Compare arrival time with the best
+    // transit time on this connection. The two clock origins cancel.
+    let feedback = false, lastSample = -1, floor = Infinity, asked = -Infinity;
+    let lastStamp = -1, rising = 0, pressure = 0, batchUntil = 0;
+    function observeWorld(stamp) {
+      if (!feedback || stamp <= lastStamp || !G.performance) return;
+      const now = performance.now(), elapsed = now - lastSample;
+      if (elapsed > 2500) { floor = Infinity; rising = 0; }
+      lastSample = now; lastStamp = stamp;
+      const lag = now - stamp;
+      floor = Math.min(lag, floor + elapsed * 0.002);
+      rising = lag - floor > 28 ? rising + 1 : 0;
+      if (rising >= 2 && now - asked > 700 && q.readyState === "open") {
+        asked = now;
+        try { q.send("slow"); } catch (_) {}
+      }
+    }
     const pending = [];
-    let size = 1, busySince = -1, until = 0;
+    let size = 1, busySince = -1, until = 0, sampleStart = 0, samples = 0;
     function flushState() {
       if (!pending.length) return;
       const bytes = pending.length === 1 ? pending[0] : packGroup(pending, size);
       pending.length = 0; size = 1;
-      if (q.readyState === "open" && q.bufferedAmount <= 65536) {
+      if (q.readyState === "open" && q.bufferedAmount <= 1600) {
         try { q.send(bytes); } catch (_) { /* discardable movement */ }
       }
     }
     function congested() {
+      if (batchUntil && performance.now() < batchUntil) return true;
       if (busySince < 0 || q.bufferedAmount < 1400) return false;
       const now = performance.now();
       return now < until && now - busySince >= 200;
     }
     function queueState(data, batch) {
       const now = performance.now();
+      // A full moving room generates over 100 updates/s per guest. Start
+      // sharing packet overhead before the first feedback round trip.
+      // Only six or more players reach this function. Short bursts and
+      // an idle room do not incur a timer.
+      if (now - sampleStart > 70) { sampleStart = now; samples = 0; }
+      if (++samples >= 7) until = Math.max(until, now + 130);
+      if (now < pressure || q.bufferedAmount >= 1600) batchUntil = until = Math.max(pressure, now + 1000);
       if (q.bufferedAmount < 96) busySince = -1;
       else if (busySince < 0) busySince = now;
-      if (busySince >= 0 && now - busySince >= 90) until = now + 700;
+      if (busySince >= 0 && now - busySince >= 90) until = Math.max(until, now + 700);
       if (!pending.length && now >= until) return false;
       if (size + data.length + 1 > 1060 || pending.length >= 16) flushState();
       if (!pending.length) batch(flushState, congested());
@@ -1140,18 +1169,20 @@
           compact = welcome.stateBytes === 1;
           events = welcome.eventBytes === 1;
           rides = welcome.rideBytes === 1;
+          feedback = welcome.stateGroup === 1;
         } catch (_) {}
       }
       take(s);
     }, () => events, congested);
     if (events) P.eventBytes = 1;
+    if (groups) P.stateGroup = 1;
     if (rides && compact) P.rideBytes = 1;
     // The host's loopback already supplies a world object and the guest
     // can deliver objects. Stay off the JSON path for negotiated rooms.
     if (binary && c.metadata.worldRows === 1) P.sendWorld = function (msg) {
       if (P.two() && q && q.readyState === "open" && G.CBZ.netQuick !== false &&
           G.CBZ.net?.tune?.worldBytes !== false && G.CBZ.net?.tune?.worldRows !== false) {
-        if (q.bufferedAmount > 12288) return;
+        if (q.bufferedAmount > (batchUntil && performance.now() < batchUntil ? 1500 : 12288)) return;
         const data = packRows(msg);
         if (data) {
           try { q.send(data); return; } catch (_) {}
@@ -1173,6 +1204,7 @@
       };
       q.binaryType = "arraybuffer";
       q.onmessage = function (e) {
+        if (groups && e.data === "slow") { pressure = performance.now() + 4000; return; }
         if (typeof e.data === "string") P.quick(e.data);
         else if (e.data instanceof ArrayBuffer) {
           const bytes = new Uint8Array(e.data);
@@ -1184,6 +1216,7 @@
           if (guest && bytes[0] === 0) {
             const m = unpackRows(bytes);
             if (m) {
+              observeWorld(m.n);
               if (!P.two()) P.quick("ok");
               if (takeWorld) takeWorld(m);
               else P.quick(JSON.stringify(m));
@@ -1227,6 +1260,8 @@
     function eligible(m, destination) {
       if (m.t === "state") return Array.isArray(m.p) && Number.isFinite(m.n);
       if (m.t !== "ev") return false;
+      if (m.e === "airgun") return m.to === destination && !m.ai && Number.isSafeInteger(m.s) &&
+        Number.isSafeInteger(m.n) && Array.isArray(m.b) && m.b.length === 6 && m.b.every(Number.isSafeInteger);
       if (m.e === "pvp") return m.to === destination && Number.isFinite(m.dmg);
       return m.e === "shots" && m.to == null && Array.isArray(m.l) && m.l.length === 1 &&
         Array.isArray(m.l[0]) && m.l[0][0] === 0 && Array.isArray(m.h) && !m.h.length;
@@ -1303,7 +1338,7 @@
           return false;
         }
         // Keep deduplication after /direct off for late copies on the normal line.
-        if (m.t === "ev" && Number.isSafeInteger(m.race) && (m.e === "pvp" || m.e === "shots")) {
+        if (m.t === "ev" && Number.isSafeInteger(m.race) && (m.e === "pvp" || m.e === "shots" || m.e === "airgun")) {
           let r = recent.get(m.id);
           if (!r) recent.set(m.id, r = { high: 0, ids: new Set() });
           if (r.ids.has(m.race) || m.race <= r.high - 512) return false;
@@ -1552,7 +1587,7 @@
     ALPHABET: ALPHABET,
   };
 
-  if (typeof module === "object" && module && module.exports) module.exports = Object.assign({ eventBytes: 1, packEvent, unpackEvent, metaBytes: 1, packMeta, unpackMeta, packRows, unpackRows, packWorld, unpackWorld, packState, unpackState, packGroup, unpackGroup, twoLines }, API);
+  if (typeof module === "object" && module && module.exports) module.exports = Object.assign({ eventBytes: 1, packEvent, unpackEvent, metaBytes: 1, packMeta, unpackMeta, packRows, unpackRows, packWorld, unpackWorld, packState, unpackState, packGroup, unpackGroup, twoLines, shortcuts }, API);
   G.CBZ = G.CBZ || {};
   G.CBZ.rooms = API;
 })(typeof globalThis !== "undefined" ? globalThis : this);

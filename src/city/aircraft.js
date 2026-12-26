@@ -1531,6 +1531,61 @@
     return m;
   }
 
+  // The guest pilots we can see are real airborne targets. Reuse one
+  // descriptor per flight, but resolve its location on every seeker read
+  // so dismounts, stale packets and a replacement airframe break the lock.
+  function pilotPosition(r, fly) {
+    if (!fly || r.fly !== fly || !r.driving || r.dead || r.loading || performance.now() - fly.up > 900 ||
+        !CBZ.net?.active || CBZ.netRemoteActor(r.id) !== r) return null;
+    const p = r.carVis?.position || r.carWay.last();
+    return p && p.y > floorAt(p.x, p.z) + 4.5 ? p : null;
+  }
+  const pilots = [];
+  function airbornePilots() {
+    pilots.length = 0;
+    const net = CBZ.net;
+    if (g.mode !== "city" || !net?.active || !CBZ.netRemoteActor) return pilots;
+    for (const id of net.players.keys()) {
+      const r = CBZ.netRemoteActor(id), fly = r?.fly;
+      if (!fly || id === net.id) continue;
+      const p = pilotPosition(r, fly);
+      if (!p) continue;
+      const heavy = fly.type === "b2_spirit" || fly.type === "airliner";
+      const c = fly.lockTarget || (fly.lockTarget = {
+        _netPilot: r, radius: heavy ? 11 : 4.5, fuse: heavy ? 18.5 : 8,
+        _lockSeek: () => pilotPosition(r, fly),
+      });
+      c.pos = p;
+      pilots.push(c);
+    }
+    return pilots;
+  }
+
+  // The remote aircraft moved while the boom was in transit. Tell its
+  // pilot which instant of their own clock we saw. Never send a damage
+  // amount or claim an authoritative position for somebody else's craft.
+  function pilotSample(x, y, z) {
+    let closest, dist = 34 * 34;
+    for (const c of pilots) {
+      const p = c.pos, d = (x-p.x)**2 + (y-p.y-1.2)**2 + (z-p.z)**2;
+      if (d < dist) { closest = c; dist = d; }
+    }
+    if (!closest) return;
+    const r = closest._netPilot, sample = r.carWay.last();
+    if (!sample || !pilotPosition(r, r.fly)) return;
+    const v = r.fly.motion, p = closest.pos;
+    let ahead = 0;
+    if (v) {
+      const vv = v.vx*v.vx + v.vy*v.vy + v.vz*v.vz;
+      const dp = (p.x-sample.x)*v.vx + (p.y-sample.y)*v.vy + (p.z-sample.z)*v.vz;
+      if (vv > 1) ahead = Math.min(125, Math.max(0, Math.round(1000*dp/vv)));
+    }
+    // The display may lead by a few metres. A fast local connection can
+    // deliver that future instant before the pilot has even flown there.
+    ahead = Math.min(ahead, Math.max(0, Math.floor(performance.now() - r.fly.up)));
+    return [r.id, sample.n + ahead];
+  }
+
   // pick a live AI aircraft (gunship or jet) roughly ahead of a player-fired
   // missile's launch ray, within a forward cone + max range, so a player
   // salvo aimed AT the police air can lock on — but firing at a building or
@@ -1551,7 +1606,9 @@
     };
     consider(heli, true);
     for (let i = 0; i < jets.length; i++) consider(jets[i], false);
+    for (const c of airbornePilots()) consider(c, false);
     if (!best) return null;
+    if (best._netPilot) return best._lockSeek;
     return function () { return (best && best.pos && !(best.downed)) ? { x: best.pos.x, y: best.pos.y, z: best.pos.z } : null; };
   }
 
@@ -1574,11 +1631,12 @@
     };
     consider(heli, craftRadius(heli, 3.6));
     for (let i = 0; i < jets.length; i++) consider(jets[i], craftRadius(jets[i], 3.2));
+    for (const c of airbornePilots()) consider(c, c.radius);
     if (!best) return null;
     const target = best;
     return {
       kind: "aircraft", dot: bestDot, distance: bestDist, radius: bestRadius,
-      seek: function () {
+      seek: target._netPilot ? target._lockSeek : function () {
         return target && target.pos && !target.downed
           ? { x: target.pos.x, y: target.pos.y, z: target.pos.z }
           : null;
@@ -1604,6 +1662,9 @@
     return craft._lockSeek;
   }
   CBZ.cityAircraftEnumTargets = function (cb) {
+    for (const c of airbornePilots()) {
+      if (cb(c, c._lockSeek, c.pos.x, c.pos.y, c.pos.z, c.radius, "aircraft") === false) return;
+    }
     if (heli && !heli.downed && heli.pos &&
         cb(heli, lockSeekFor(heli), heli.pos.x, heli.pos.y, heli.pos.z, craftRadius(heli, 3.6), "aircraft") === false) return;
     for (let i = 0; i < jets.length; i++) {
@@ -2458,10 +2519,13 @@
     m.camD = d; if (was == null || d <= was) return;
     m.heard = true; if (was < 170 && CBZ.sfx) CBZ.sfx("missile_launch", { dist: was * 0.6, delay: was / 343, ghost: true, pitch: 0.62, volume: 0.7 });
   }
-  function updateMissiles(dt, r) {
+  function updateMissiles(dt, r, guestOnly) {
+    // Resolve targets once per update, not once per swept fuse sample.
+    const remotes = missiles.length ? airbornePilots() : null;
     for (let i = missiles.length - 1; i >= 0; i--) {
       const m = missiles[i];
       if (!m.live) { missiles.splice(i, 1); continue; }
+      if (guestOnly && !m.byPlayer) { freeMissile(m); missiles.splice(i, 1); continue; }
       // the long-range rounds fly their own profile (stepStrat below); the
       // pool, the records and detonate() are the same
       if (m.strat) {
@@ -2539,6 +2603,13 @@
       const pProxR = pCraft ? Math.max(8.0, Math.min(18.5, (((pCraft.dims && pCraft.dims.span) || 12) * 0.40))) : 0;
       const pProxR2 = pProxR * pProxR;
       function airProxHit(sx, sy, sz) {
+        if (remotes.length && m.life > (m.byPlayer ? 0.16 : 0.25) &&
+            (m.type === "aam" || m.type === "atgm" || m.type === "hydra")) {
+          for (let k = 0; k < remotes.length; k++) {
+            const c = remotes[k], p = c.pos;
+            if ((sx-p.x)**2 + (sy-p.y-1.2)**2 + (sz-p.z)**2 <= c.fuse*c.fuse) return true;
+          }
+        }
         if (!m.byPlayer) {
           if (pCraft && m.life > 0.25) {
             const dx = sx - P0.pos.x, dy = sy - ((P0.pos.y || 0) + 1.2), dz = sz - P0.pos.z;
@@ -2705,6 +2776,24 @@
   // heaviest general-purpose bomb row the table already prices
   const ROUND_ROW = { aam: "aam", atgm: "hellfire", hydra: "hydra", mlrs: "rocket227", patriot: "patriot", pac3: "patriot", shell: "shell",
     tomahawk: "tomahawk", iskander: "mk84" };
+  // The pilot owns their airframe HP. Keep one three-dimensional falloff
+  // for local enemy missiles and the remote boom replay.
+  function pilotSplash(x, y, z, type, craft, pos) {
+    const d = Math.hypot(x-pos.x, y-pos.y-1.2, z-pos.z);
+    const radius = Math.max(22, Math.min(34, ((craft.dims?.span || 12) * 0.55) + 14));
+    if (d <= radius) {
+      const dmg = Math.max(10, Math.round((type === "aam" ? 78 : 40) * (1 - (d / radius) * 0.65)));
+      CBZ.cityPlayerAircraftDamage(dmg, x, z);
+    }
+  }
+  CBZ.cityRemoteAirburst = function (x, y, z, type, pos) {
+    const craft = player()?._aircraft;
+    if (!craft || craft.destroyed || craft.onGround || !CBZ.cityPlayerAircraftDamage ||
+        CBZ.CONFIG.AIR_MISSILE_SPLASH === false || y <= floorAt(x,z) + 4.5 ||
+        pos.y <= floorAt(pos.x,pos.z) + 4.5) return;
+    pilotSplash(x, y, z, type, craft, pos);
+  };
+
   function detonate(x, y, z, byPlayer, fx, type, hit) {
     const row = ROUND_ROW[type] || "missile";
     const o = { byPlayer: !!byPlayer };
@@ -2719,7 +2808,10 @@
       if (hit.airburst) o.airburst = true;
     }
     missileStats.detonated++;
-    if (o.airburst) missileStats.airbursts++;
+    if (o.airburst) {
+      missileStats.airbursts++;
+      if (pilots.length && (type === "aam" || type === "atgm" || type === "hydra")) o.airSample = pilotSample(x,y,z);
+    }
     CBZ.detonate(x, y, z, row, o);
     if (CBZ.CONFIG.AIR_MISSILE_SPLASH == null) CBZ.CONFIG.AIR_MISSILE_SPLASH = true;
     if (CBZ.CONFIG.AIR_MISSILE_SPLASH !== false) {
@@ -2734,17 +2826,7 @@
       if (!byPlayer && CBZ.cityPlayerAircraftDamage) {
         const P0 = player();
         const pc = P0 && P0._aircraft && !P0._aircraft.destroyed ? P0._aircraft : null;
-        if (pc) {
-          const d3 = Math.hypot(x - P0.pos.x, y - ((P0.pos.y || 0) + 1.2), z - P0.pos.z);
-          const arP = Math.max(22, Math.min(34, (((pc.dims && pc.dims.span) || 12) * 0.55) + 14));
-          if (d3 <= arP) {
-            /* A MISSILE THAT GETS THERE IS NO SCRATCH. It took 32 of 220: three of theirs let go everything they had in ninety seconds,
-               nearly all of it hit, and he who never touched his flares flew on with two thirds of her (measured with the real
-               pilots and a beginner's thumb). At 78 he is down in nine fights of twelve; with flares in none. */
-            const dmg = Math.max(10, Math.round((type === "aam" ? 78 : 40) * (1 - (d3 / arP) * 0.65)));
-            try { CBZ.cityPlayerAircraftDamage(dmg, x, z); } catch (e) {}
-          }
-        }
+        if (pc) { try { pilotSplash(x, y, z, type, pc, P0.pos); } catch (e) {} }
       }
     }
     // Distance-attenuated shake only (previously fired unattenuated shake(1.2)
@@ -3483,7 +3565,9 @@
     const suspect=CBZ.armyHunt?.fugitive?.();
     if (!suspect) return aimPoint();
     if(suspect.actor.dead||!(CBZ.netWanted?.(suspect.id)>=JET_STAR))return null;
-    return {x:suspect.x,y:(suspect.actor.pos.y||0)+1.4,z:suspect.z,airborne:false};
+    if (suspect.flight) return suspect.flight;
+    const ground = suspect.actor.carWay?.last() || suspect.actor.pos;
+    return {x:suspect.x,y:(ground.y||0)+1.4,z:suspect.z,airborne:false,remote:true};
   }
   function makeJet() {
     const r = root(); if (!r) return null;
@@ -3648,10 +3732,11 @@
        at an aeroplane that is on its way down. */
     const TURN_T = 26;                     // s
     function turnTick(dt) {
-      const c = player() && player()._aircraft, up = jets.filter(function (j) { return !j.downed && j.phase === "dogfight" && j.mind; }); let h = updateJets.turn;
+      const guest = CBZ.armyHunt?.fugitive?.();
+      const c = !guest && player() && player()._aircraft, up = jets.filter(function (j) { return !j.downed && j.phase === "dogfight" && j.mind; }); let h = updateJets.turn;
       if (c && c.hp <= 0) { updateJets.turn = "nobody"; return; } if (h === "nobody") h = null;
       if (h && (up.indexOf(h) < 0 || (h.turnT += dt) > TURN_T || /extend|break|dive|search/.test(h.mind.mode) && h.turnT > 4)) { if (up.length > 1 || up.indexOf(h) < 0) { h.restT = 9; h = null; } else h.turnT = 0; }
-      if (!h) { const p = player() && player().pos; let b = 1e9; if (p) for (let i = 0; i < up.length; i++) { const j = up[i], d = Math.hypot(j.pos.x - p.x, j.pos.y - p.y, j.pos.z - p.z) + (j.restT > 0 ? 3000 : 0); if (d < b) { b = d; h = j; } } if (h) h.turnT = 0; }
+      if (!h) { const p = guest ? guest.flight : player() && player().pos; let b = 1e9; if (p) for (let i = 0; i < up.length; i++) { const j = up[i], d = Math.hypot(j.pos.x - p.x, j.pos.y - p.y, j.pos.z - p.z) + (j.restT > 0 ? 3000 : 0); if (d < b) { b = d; h = j; } } if (h) h.turnT = 0; }
       for (let i = 0; i < up.length; i++) if (up[i].restT > 0) up[i].restT -= dt;
       updateJets.turn = h;
     }
@@ -3816,7 +3901,9 @@
         if (j.mind.t - j.mind.knows < 1 && (j.sayT = (j.sayT || 0) - dt) <= 0 && CBZ.armyEyes && CBZ.armyEyes.report) { j.sayT = 0.5; CBZ.armyEyes.report("air", j); }
         plume(j, 0.35 + 0.85 * (j.fly.thr || 0)); if (CBZ.airWound) CBZ.airWound.smoke(j, dt);
         j.missileCD = (j.missileCD || 0) - dt; j.gunCD = Math.max(-dt, (j.gunCD || 0) - dt);      // (what he has not fired is not saved up: after ten quiet seconds a rookie let two hundred rounds go in four frames, 193 health in half a second, r40)
-        if (o.missile && j.ammo > 0 && j.missileCD <= 0) { j.ammo--; j.missileCD = 7 + rng() * 5; j.mind.lock = 0; fireJet(j, true); if (CBZ.armyEyes && CBZ.armyEyes.radio) CBZ.armyEyes.radio("fox"); }
+        // This seeker follows the host's cockpit. Interceptors use their
+        // networked cannon when the fugitive is a remote pilot.
+        if (o.missile && liveAim && !liveAim.remote && j.ammo > 0 && j.missileCD <= 0) { j.ammo--; j.missileCD = 7 + rng() * 5; j.mind.lock = 0; fireJet(j, true); if (CBZ.armyEyes && CBZ.armyEyes.radio) CBZ.armyEyes.radio("fox"); }
         if (o.flare && j.flares > 0 && CBZ.airFight) { j.flares--; CBZ.airFight.flares(j, j.pos.x, j.pos.y, j.pos.z, j.dir.x * j.speed, j.dir.y * j.speed, j.dir.z * j.speed); }
         // a burst is half a second, then he looks where it went
         if ((j.gunBurst || 0) <= 0 && o.gun && j.gunCD <= 0) j.gunBurst = 8 + ((rng() * 5) | 0);
@@ -3898,13 +3985,16 @@
 
   // ----------------------------------------------------------- main tick -----
   let jetCD = 6;
-  function teardown() {
+  function teardown(keepPlayer) {
+    pilots.length = 0;
     airKills = 0;
     despawnHeli();
     for (const j of jets) despawnJet(j);
     jets.length = 0;
-    for (let i = missiles.length - 1; i >= 0; i--) { freeMissile(missiles[i]); }
-    missiles.length = 0;
+    for (let i = missiles.length - 1; i >= 0; i--) {
+      if (keepPlayer === true && missiles[i].byPlayer) continue;
+      freeMissile(missiles[i]); missiles.splice(i, 1);
+    }
     _fortStreamEnsured = false;
     jetCD = 6;
   }
@@ -3999,7 +4089,15 @@
     }
     if (g.mode !== "city") { if (heli || jets.length || missiles.length) teardown(); return; }
     // multiplayer guest: the shared wanted level must not spawn a LOCAL gunship
-    if (CBZ.net && CBZ.net.noSim()) { if (heli || jets.length || missiles.length) teardown(); return; }
+    if (CBZ.net && CBZ.net.noSim()) {
+      const guest = CBZ.net.guest?.();
+      if (heli || jets.length || (!guest && missiles.length)) teardown(guest);
+      if (guest && missiles.length) {
+        const r = root();
+        if (r) updateMissiles(dt, r, true);
+      }
+      return;
+    }
     const r = root(); if (!r) return;
     if (!cleanupBound) {
       cleanupBound = true;
@@ -4022,7 +4120,7 @@
     if (stars >= JET_STAR && playing) {
       if (!farFlies()) holdFortBrandt();                 // the base stays streamed while the response lasts (see ensureFortBrandtAir); far from it nobody needs it (farClaim)
       const P0 = guest ? guest.actor : player();
-      const airTarget = !!(P0 && P0._aircraft && !P0._aircraft.destroyed && !P0._aircraft.onGround);
+      const airTarget = guest ? !!guest.flight : !!(P0 && P0._aircraft && !P0._aircraft.destroyed && !P0._aircraft.onGround);
       const jetCap = airTarget ? MAX_JETS_AIR : MAX_JETS;
       // (who is falling does not fly any more: three wrecks on their way down held the next three on the ground, and
       // whoever shot well turned over an empty country for twelve seconds, r45)

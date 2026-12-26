@@ -49,12 +49,27 @@
     if(!fromHost(m)||!(m.s>0&&m.s<=5))return;
     C.cityRaiseStars?.(m.s,"Police report");state();
   });
+  // The pilot's hidden on-foot rig stays at the runway while the aircraft moves.
+  // Sample the flight once per case update for army dispatch and interception.
+  function airborne(q,r,p){
+    if(!r.fly||performance.now()-r.fly.up>750)return null;
+    const pos=r.carVis?.parent?r.carVis.position:p;
+    const agl=pos.y-(C.floorAt?.(pos.x,pos.z)||0);
+    if(!(agl>8))return null;
+    const m=r.fly.motion,f=q.track||(q.track={remote:true,airborne:true});
+    f.x=pos.x;f.y=pos.y;f.z=pos.z;f.agl=agl;
+    f.vx=m?.vx||0;f.vy=m?.vy||0;f.vz=m?.vz||0;
+    f.speed=Math.hypot(f.vx,f.vy,f.vz)||p.v||0;
+    f.craftKind=r.fly.type.startsWith("heli")?"heli":"plane";
+    f.fastAir=f.craftKind!=="heli"&&(f.speed>58||agl>125);
+    return f;
+  }
   C.netFugitives=()=>{
     offenders.length=0;
     if(net.isHost())for(const q of cases.values()){
       const r=actor(q.id),p=coord(r);
       if(!p||r.loading||r.dead||!r.pos)continue;
-      q.x=p.x;q.z=p.z;q.actor=r;offenders.push(q);
+      q.flight=airborne(q,r,p);q.x=q.flight?.x??p.x;q.z=q.flight?.z??p.z;q.actor=r;offenders.push(q);
     }
     return offenders;
   };

@@ -57,6 +57,38 @@ assert.equal(api.packEvent("x".repeat(900)), "x".repeat(900));
   assert.equal(r.firm.at(-2),"!p5|"+trace);
   p.stop();
 }
+// Each cannon round races quick and firm once. Ordinary hit retries must
+// remain independent of an adjacent burst, even when delivery order flips.
+{
+  const r=rig(), sender=r.link(), receiver=r.link();
+  const burst=Array.from({length:20},(_,i)=>JSON.stringify({t:"ev",e:"airgun",to:2,
+    n:2000+i*50,s:i+1,b:[2312,2154,-1012,-8000,194,6503],id:3}));
+  for(const round of burst)sender.send(round);
+  await Promise.resolve();
+  assert.equal(r.scheduled.length,0,"cannon bursts must not schedule a delayed third copy");
+  assert.equal(r.firm.length,burst.length);
+  assert.deepEqual(r.quick,r.firm);
+  for(const [i,wire] of r.quick.entries()){
+    assert.ok(wire.startsWith("!p"));
+    if(i%2)receiver.quick(wire);else receiver.firm(wire);
+  }
+  for(const wire of [...r.firm].reverse()){receiver.quick(wire);receiver.firm(wire);}
+  assert.deepEqual(r.received,burst,"each round is delivered exactly once, in first-arrival order");
+  sender.send(hit(9));
+  assert.equal(r.scheduled.length,1);
+  assert.equal(r.scheduled[0][1],18);
+  r.scheduled[0][0]();
+  assert.equal(r.quick.length,burst.length+2);
+  assert.equal(r.firm.length,burst.length+1);
+  sender.stop();receiver.stop();
+  const old=rig(), legacy=old.link(false);
+  legacy.send(burst[0]);
+  assert.deepEqual(old.firm,[burst[0]]);
+  assert.deepEqual(old.quick,[]);
+  assert.equal(old.scheduled.length,0);
+  legacy.stop();
+  console.log("20 cannon rounds raced both channels with exactly one delivery and no retry");
+}
 function stall(source, count) {
   const r=rig(source), a=r.link(), b=r.link();
   a.quick("!p1|"+hit(0)); r.received.length=0;

@@ -86,8 +86,9 @@
       R.sign = mk(loudSheet(0), 5); R.tagH = null;
     }
     if (R.tag.parent !== root) { root.add(R.tag); root.add(R.sign); }
-    const car = R.driving && R.carVis && R.carVis.userData.vehicleDims;
-    const want = R.driving ? (car && car.height || 1.55) + 0.25 : (CBZ.charHeadY ? CBZ.charHeadY(R.ch) : 1.97) - (R.crouch ? 0.45 : 0) + 0.03;
+    // Keep the name above the canopy, including while the pilot first arrives.
+    const dims = R.driving && R.carVis && (R.fly ? R.carVis.userData.aircraftDims : R.carVis.userData.vehicleDims);
+    const want = R.driving ? (dims && dims.height || 1.55) + 0.25 : (CBZ.charHeadY ? CBZ.charHeadY(R.ch) : 1.97) - (R.crouch ? 0.45 : 0) + 0.03;
     R.tagH = R.tagH === null ? want : R.tagH + (want - R.tagH) * Math.min(1, dt * 10);
     const h = 0.052 * Math.max(4, Math.min(30, d)) * (cam.fov < 60 ? cam.fov / 60 : 1), w = h * R.tag.material.userData.wide;       // (a scope does not blow it up)
     R.tag.scale.set(w, h, 1); R.tag.position.set(at.x, at.y + R.tagH, at.z);
@@ -144,7 +145,7 @@
     if (R._carProxy && R._carProxy._proxy && CBZ.carInstances) CBZ.carInstances.release(R._carProxy);
     R._carProxy = null;
     if (R.carVis && R.carVis.parent) R.carVis.parent.remove(R.carVis);
-    R.carVis = null; R.carModel = undefined; R._b2Vis = false;
+    R.carVis = null; R.carModel = undefined; R._airBuild = null; R.afs = null; R.tagH = null;
   }
 
   function getR(id) {
@@ -176,6 +177,74 @@
     for (const R of remotes.values()) out.push(R);
     return out;
   };
+  // A fast aircraft can cross several metres per update. Draw position
+  // and attitude on the same sender clock, without the car's interpolation
+  // buffer or a second frame-rate-dependent filter on the bank angle.
+  // Never feed a prediction back to the authoritative carWay samples.
+  function airTrack() {
+    const orientation = new THREE.Quaternion(), previous = new THREE.Quaternion();
+    const out = { x: 0, y: 0, z: 0, q: new THREE.Quaternion() };
+    let vx = 0, vy = 0, vz = 0, step = 0, coast = 0, turn = 0, lead = 0;
+    return {
+      // Interceptors consume world velocity in metres per second.
+      get vx() { return vx * 1000; },
+      get vy() { return vy * 1000; },
+      get vz() { return vz * 1000; },
+      push(n, f, p) {
+        previous.copy(orientation);
+        orientation.fromArray(f, 4).normalize();
+        if (!Number.isFinite(orientation.w)) orientation.copy(previous);
+        const ms = p && n - p.n;
+        lead = coast = turn = 0;
+        if (ms >= 8 && ms <= 180) {
+          const dx = (f[1] - p.x) / ms, dy = (f[2] - p.y) / ms, dz = (f[3] - p.z) / ms;
+          const speed = Math.hypot(dx, dy, dz); // metres per millisecond
+          // Accept climbs even when forward speed is zero. Break the
+          // track at a teleport, a sudden stop, or an invalid sample.
+          if (speed <= 0.52 && !(f[8] === 0 && p.v > 5)) {
+            const old = Math.hypot(vx, vy, vz);
+            if (speed > 0.025 && Math.abs(old - speed) < speed * 0.12 &&
+                dx * vx + dy * vy + dz * vz > 0.99 * speed * old) {
+              // A short lead only on a stable flight path. At most 2.4 m.
+              lead = Math.min(18, 2.4 / speed);
+            }
+            vx = dx; vy = dy; vz = dz;
+            coast = speed ? Math.min(125, 24 / speed) : 0;
+            step = ms;
+            const angle = previous.angleTo(orientation);
+            // Extrapolate a short arc only. Ignore quaternion quantization,
+            // and never carry a bank past 10 degrees or a discontinuity.
+            if (angle > 0.002 && angle < ms * 0.006) turn = Math.min(55, 0.174 * ms / angle);
+            return;
+          }
+        }
+        vx = vy = vz = 0;
+      },
+      at(t, p, transit) {
+        // Only extend an established track. Keep the same hard limits on
+        // angular prediction and travel across a gap or a dropped sample.
+        const extra = lead && transit > 0 ? Math.max(lead, Math.min(80, transit * 0.42)) : lead;
+        const age = Math.max(0, t - p.n + extra), dt = Math.min(age, coast);
+        out.x = p.x + vx * dt; out.y = p.y + vy * dt; out.z = p.z + vz * dt;
+        if (turn) out.q.slerpQuaternions(previous, orientation, 1 + Math.min(age, turn) / step).normalize();
+        else out.q.copy(orientation);
+        return out;
+      },
+    };
+  }
+
+  // Each pilot already measures arrival minus send time. Add the two
+  // minimum differences to cancel the unrelated clock origins. This is
+  // a round-trip estimate, so never use it to validate a hit or a lock.
+  // No separate ping loop. Only exchange a sample while both are flying.
+  net.onEv?.("airtime", function (m) {
+    if (m.to !== net.id || !Number.isSafeInteger(m.d) || !CBZ.player?._aircraft) return;
+    const r = remotes.get(m.id);
+    if (!r?.fly || r.dead || r.loading || performance.now() - r.fly.up > 500) return;
+    const rtt = r.clock.baseline() + m.d;
+    if (!(rtt >= 0 && rtt < 1200)) return;
+    r.fly.other = m.d; r.fly.sampled = performance.now();
+  });
   // ---- incoming state ------------------------------------------------------
   net.on("state", function (m) {
     if (g.mode !== "city") return;
@@ -199,9 +268,18 @@
     R.driving = !!(m.car || m.fly);
     if (!m.fly && R.fly) { R.fly = null; dropCar(R); R.carWay.clear(); }
     if (m.fly) {
-      if (!R.fly || R.fly.type !== m.fly[0]) { dropCar(R); R.carModel = undefined; }
-      R.fly = { type: String(m.fly[0]), q: m.fly.slice(4, 8), up: performance.now() };
-      R.carWay.pushScalar(m.n, m.fly[1], m.fly[2], m.fly[3], 0, 0, m.fly[8] || 1, false);
+      if (!R.fly || R.fly.type !== m.fly[0]) {
+        dropCar(R); R.carWay.clear();
+        R.fly = { type: String(m.fly[0]), motion: airTrack() };
+      }
+      R.fly.q = m.fly.slice(4, 8); R.fly.up = performance.now();
+      R.fly.motion.push(m.n, m.fly, R.carWay.last());
+      if (CBZ.player?._aircraft && net.tune.flightPredict !== false && !R.loading && !R.dead &&
+          R.fly.up >= (R.fly.measure || 0) && R.carWay.last()) {
+        R.fly.measure = R.fly.up + 1800;
+        net.sendEv({ e: "airtime", to: R.id, d: Math.round(R.clock.baseline()) });
+      }
+      R.carWay.pushScalar(m.n, m.fly[1], m.fly[2], m.fly[3], 0, 0, m.fly[8] || 0, false);
     } else if (R.driving) {
       R.carWay.pushScalar(m.n, m.car[1], m.car[5] || 0, m.car[2], m.car[3], 0, m.car[4] || 0, false);
       const look = m.car[0] + "|" + m.cp;
@@ -225,48 +303,132 @@
   // ---- where he is drawn, and how he moves ----------------------------------
   // in the air: the airframe he flies, where and how it lies
   const _q = new THREE.Quaternion();
-  let _b2LoadAsked = false;
-  function flies(R, t, dt) {
-    const c = R.carWay.at(t, dt), F = CBZ.airframes; if (!c) return;
-    if (R.fly.type === "b2_spirit" && CBZ.milModels && CBZ.milModels.build) {
-      const M = CBZ.milModels;
-      if (!R.carVis || !R._b2Vis) {
-        if (M.has && M.has("b2_spirit")) {
-          let built = null;
-          try { built = M.build("b2_spirit"); } catch (e) { built = null; }
-          if (built && built.group) {
-            if (R.carVis && R.carVis.parent) R.carVis.parent.remove(R.carVis);
-            R.carVis = built.group; R._b2Vis = true;
-            R.carVis.quaternion.fromArray(R.fly.q);
-          }
-        } else {
-          if (!_b2LoadAsked && M.load) {
-            _b2LoadAsked = true;
-            try { const p = M.load(["b2_spirit"]); if (p && p.catch) p.catch(function () {}); } catch (e) {}
-          }
-          if (!R.carVis && F) {
-            try { R.carVis = F.build("airliner", {}); } catch (e) { R.carVis = null; }
-            if (R.carVis) { R._b2Vis = false; R.carVis.quaternion.fromArray(R.fly.q); }
-          }
+  // Only request known military assets. Older senders call the F-35 "jet".
+  // The civilian airframe library has neither jet nor airliner templates.
+  const wingBodies = new Map(), airLoads = new Map();
+  let airUntil = 0;
+  function militaryId(type) {
+    return type === "jet" || type === "f35" ? "f35" : type === "b2_spirit" ? type : null;
+  }
+  // Until the unit file and rig arrive, keep the right outline and dimensions
+  // under the sight. One shared 3D mesh per type, nose +Z like the real unit.
+  function approachBody(id) {
+    if (!wingBodies.has(id)) {
+      const b2 = id === "b2_spirit", y = b2 ? 2.35 : 1.85, points = [];
+      // Half-span, leading and trailing Z, thickness at each section.
+      const sections = b2
+        ? [[0,10.45,-10.45,3.45],[7,5.9,-5.9,1.3],[10.8,3.44,-8.37,1],[17.5,-.91,-4,.35],[26.215,-6.57,-9.66,.16]]
+        : [[0,7.835,-7.835,2],[.8,4.7,-7.3,1.65],[1.6,1.6,-4,.45],[5.35,-.93,-2.45,.15]];
+      function face(a,b,c) { points.push(...a,...b,...c); }
+      function panel(a,b,c,d) { face(a,b,c); face(c,d,a); }
+      for (const sign of [-1,1]) {
+        let last;
+        for (const [w,front,rear,h] of sections) {
+          const x = w * sign, mid = front * .65 + rear * .35;
+          const row = [[x,y,front],[x,y+h*.67,mid],[x,y,rear],[x,y-h*.33,mid]];
+          if (last) for (let j=0;j<4;j++) panel(last[j],row[j],row[(j+1)%4],last[(j+1)%4]);
+          last = row;
+        }
+        panel(...last);
+        if (!b2) {
+          panel([sign,2,-3],[sign*1.85,4.38,-5],[sign*1.85,4.38,-6.1],[sign,2,-7]);
+          panel([sign,1.8,-4],[sign*3.25,1.8,-5.9],[sign*3.25,1.8,-7.3],[sign,1.8,-6.8]);
         }
       }
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute("position", new THREE.Float32BufferAttribute(points,3));
+      geom.computeVertexNormals(); geom._shared = true;
+      const mat = new THREE.MeshLambertMaterial({color:b2 ? 0x383b40 : 0x737d85, side:THREE.DoubleSide});
+      wingBodies.set(id,{geom,mat});
+    }
+    const {geom,mat} = wingBodies.get(id);
+    const mesh = new THREE.Mesh(geom,mat);
+    mesh.name = id + "-approach";
+    mesh.userData.aircraftDims = id === "b2_spirit" ? { span: 52.43, length: 20.9, height: 5.18 } : { span: 10.7, length: 15.67, height: 4.38 };
+    mesh.userData.dynamic = mesh.userData.keepFar = true;
+    return mesh;
+  }
+  function outfit(R, id, at) {
+    const M = CBZ.milModels;
+    if (!R.carVis) {
+      R.carVis = approachBody(id);
+      R.carVis.quaternion.fromArray(R.fly.q);
+      R._airBuild = { steps: null, retry: 0 };
+    }
+    const work = R._airBuild;
+    if (!work || !M || !M.build) return;
+    const now = performance.now();
+    if (work.retry > now) return;
+    if (!M.has || !M.has(id)) {
+      if (M.load && !(airLoads.get(id) > now)) {
+        airLoads.set(id, now + 10000);
+        try { const p = M.load([id]); if (p && p.catch) p.catch(function () {}); } catch (e) {}
+      }
+      return;
+    }
+    // Share a single preparation budget across all incoming aircraft. The
+    // kit shares its iterator with Fort Brandt, even if a peer leaves midway.
+    if (!airUntil) airUntil = now + 1.7;
+    if (now >= airUntil) return;
+    try {
+      if (M.prepare) {
+        const it = work.steps || (work.steps = M.prepare(id, {}));
+        while (!it.next().done) if (performance.now() >= airUntil) return;
+        if (performance.now() >= airUntil) return;
+      }
+      const built = M.build(id);
+      if (built && built.group) {
+        const group = built.group, pilot = group.userData.pilot;
+        if (pilot && pilot.userData.crewFigure) pilot.visible = true;
+        group.userData.dynamic = group.userData.keepFar = true;
+        group.position.set(at.x, at.y, at.z);
+        group.quaternion.copy(at.q || R.carVis.quaternion);
+        // A newly seen aircraft is already up there, not rolling from the
+        // origin with its landing gear down. Seed the rig at the first pose.
+        if (built.rig && built.rig.settle) built.rig.settle();
+        if (R.carVis.parent) R.carVis.parent.remove(R.carVis);
+        R.carVis = group;
+        R._airBuild = null;
+        return;
+      }
+    } catch (e) { work.steps = null; }
+    work.retry = now + 3000;
+  }
+  function flies(R, t, dt) {
+    const predict = net.tune.flightPredict !== false;
+    const rtt = R.fly.up - R.fly.sampled < 4000 ? R.clock.baseline() + R.fly.other : 0;
+    const c = predict ? R.fly.motion.at(t + R.clock.late(), R.carWay.last(), rtt) : R.carWay.at(t, dt);
+    const F = CBZ.airframes; if (!c) return;
+    const unit = militaryId(R.fly.type);
+    if (unit) {
+      if (!R.carVis || R._airBuild) outfit(R, unit, c);
     } else if (!R.carVis && F) {
       const heli = /^heli-(\w+)/.exec(R.fly.type);
       try { R.carVis = heli ? F.build("heli", { variant: heli[1] }) : F.build(F.types.indexOf(R.fly.type) >= 0 ? R.fly.type : "single", {}); } catch (e) { R.carVis = null; }
-      if (R.carVis) { R._b2Vis = false; R.carVis.quaternion.fromArray(R.fly.q); }
+      if (R.carVis) R.carVis.quaternion.fromArray(R.fly.q);
     }
     if (!R.carVis) return;
     attach(R.carVis); R.carVis.position.set(c.x, c.y, c.z); R.at = R.carVis.position;
-    R.carVis.quaternion.slerp(_q.fromArray(R.fly.q), 1 - Math.exp(-12 * dt));
+    if (predict) R.carVis.quaternion.copy(c.q);
+    else R.carVis.quaternion.slerp(_q.fromArray(R.fly.q), 1 - Math.exp(-12 * dt));
     if (R.carVis.userData && R.carVis.userData.unitDrive) {
-      try { R.carVis.userData.unitDrive({ thr: 0.75, agl: Math.max(0, c.y), speed: 100, vy: 0 }, dt); } catch (e) {}
-    } else if (F && F.animate) {
+      const ud = R.carVis.userData;
+      const cues = R.fly.cues || (R.fly.cues = { thr: 0.75, agl: 0, speed: 0, vy: 0 });
+      cues.agl = Math.max(0, c.y);
+      cues.speed = R.carWay.last().v;
+      cues.vy = R.fly.motion.vy;
+      try { ud.unitDrive(cues, dt); } catch (e) {}
+      // The B-2 rig banks an AI wing independently of its root. A peer
+      // already sends the visible wing attitude, including that bank.
+      if (unit === "b2_spirit" && ud.rig?.state?.lean) ud.rig.state.lean.quaternion.identity();
+    } else if (!R._airBuild && F && F.animate) {
       try { F.animate(R.carVis, R.afs || (R.afs = { gear: 0, power: 0.75, running: true, lights: "on", landing: false }), dt); } catch (e) {}
     }
   }
 
   if (CBZ.onAlways) CBZ.onAlways(46.2, function (dt) {
     if (!net.active || g.mode !== "city" || remotes.size === 0) return;
+    airUntil = 0;
     const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
     for (const R of remotes.values()) {
       if (!net.players.has(R.id)) continue;

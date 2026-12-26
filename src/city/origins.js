@@ -1836,7 +1836,30 @@
   };
   // The title screen stores a NAME, not a record — records do not exist until
   // the world is built, and the pick is made before that.
-  CBZ.setCityOriginPlane = function (name) { g.cityOriginPlane = name || null; };
+  // Start just the chosen pilot's airframe while the menu is still up.
+  // Its normal synchronous build can take over at any point in preparation.
+  let planePick = 0;
+  CBZ.setCityOriginPlane = function (name) {
+    g.cityOriginPlane = name || null;
+    const pick = ++planePick, M = CBZ.milModels;
+    if (g.cityOrigin !== "pilot" || !M || !M.prepare || !M.load) return;
+    const spec = airBuildSpec(name), id = spec && spec.unitId;
+    if (id !== "f35" && id !== "b2_spirit") return;
+    function current() { return pick === planePick && g.cityOrigin === "pilot"; }
+    M.load([id]).then(function () {
+      if (!current() || !M.has(id)) return;
+      const steps = M.prepare(id, {});
+      function slice() {
+        if (!current()) return;
+        const until = performance.now() + 2;
+        try {
+          do { if (steps.next().done) return; } while (performance.now() < until);
+          setTimeout(slice, 0);
+        } catch (e) { console.warn("[pilot] prepare", id, e); }
+      }
+      slice();
+    }).catch(function (e) { console.warn("[pilot] load", id, e); });
+  };
   CBZ.cityOriginPlane = function () { return g.cityOriginPlane || null; };
 
   /* ---- THE BOAT PICKER ---------------------------------------------------
@@ -1986,6 +2009,8 @@
   function airBuildSpec(name) {
     if (isMilitaryAirPick(name)) {
       const M = CBZ.milModels, ids = ["b2_spirit"], n = normAirName(name);
+      if (/^f35a?(lightningii|lightning2)?$/.test(n)) return { unitId: "f35" };
+      if (/^b2a?(spirit)?$/.test(n)) return { unitId: "b2_spirit" };
       if (M && M.unitOf) Object.keys(M).forEach(function (k) { const id = M.unitOf(k); if (id) ids.push(id); });
       for (let i = 0; i < ids.length; i++) if (normAirName(ids[i]) === n) return { unitId: ids[i] };
       return null;

@@ -99,7 +99,7 @@ const F = ctx.CBZ.frontier, AS = ctx.CBZ.CITY.airStart;
   const cards = [...picker.matchAll(/data-origin="(\w+)"><b>([^<]*)<\/b>/g)];
   ok(cards.map(m => m[1]).join() === "exec,pilot,president,hustler,debtor,wick", "Frontier has exactly its six starts");
   ok(cards[0][2] === "The Settler" && cards[1][2] === "The Pilot", "Settler and Pilot keep their names and save ids");
-  ok(picker.includes("Choose your story") && picker.includes("FRONT<span"), "Frontier labels render before the game scripts");
+  ok(picker.includes("Choose your career") && picker.includes("FRONT<span"), "Frontier labels render before the game scripts");
   ok(html.includes('id="originPlaneWrap"') && html.includes('id="originPlaneSelect"'), "the Pilot can choose an aircraft");
 }
 
