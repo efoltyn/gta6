@@ -58,3 +58,4 @@ dist-ios/
 # (cd apps/disaster-ios && npx cap add ios), then patched by tools/setup-ios.mjs.
 # Gang Life's project at ios/App is the opposite: committed, hand-tuned, tracked.
 apps/disaster-ios/ios/
+__pycache__/

@@ -75,6 +75,20 @@
     },
   };
 
+  const DA = 24 * Math.PI / 180, DOGCOATS = ["brindle", "brindle", "dark_brindle", "black", "black", "blue", "fawn", "red_fawn", "white_fawn", "white_brindle", "white_black"];
+  KINDS.greyhound = {
+    W: .70, kg: 32, bald: true, hl: .335, ang: DA, poll: [.565, 1.268], hx: [Math.cos(DA), -Math.sin(DA)], hu: [Math.sin(DA), Math.cos(DA)], jaw: [.24, -.27], mouth: [.95, -.18],
+    j: { pelvis: [-.300, .870], loin: [-.120, .880], chest: [.080, .840], n0: [.355, .800], n1: [.436, .950], n2: [.500, 1.072], head: [.545, 1.178], blade: [.200, .945], S: [.350, .665], E: [.222, .560], C: [.262, .205], F: [.284, .052], hip: [-.310, .790], K: [-.190, .550], A: [-.428, .245], f: [-.402, .050] },
+    zf: .073, zh: .084, footF: .322, footH: -.362, saddle: [.05, .985, .11], half: .113, belly: .56, length: .95, eye: [.6805, 1.1938, .0417, .0152], ear: [.578, 1.232, .050],
+    tail: [[-.452, .858], [-.503, .715], [-.522, .565], [-.545, .425]],
+    builds: { greyhound: {} }, coats: DOGCOATS,
+    move: { gait: "greyhound", lie: "cat", nod: .04, carry: -.12, runNeck: .74, tailRun: .75, tailRunBend: .10, tailWalk: .08, tailUp: .35, swish: 5, swishA: .4, toe: .03, feet: "paw", blade: .75, neckMax: 2.3, earFlat: .25, sway: .5 },
+    pick: function (r, want) {
+      const u = [r(), r(), r(), r(), r()], M = want.marks || {}, w = function (a) { return a < .55 ? 0 : a < .85 ? .06 : .13; };
+      return { breed: "greyhound", coat: want.coat || DOGCOATS[Math.floor(u[0] * DOGCOATS.length)], sex: want.sex || (u[1] < .5 ? "bitch" : "dog"), marks: { face: M.face || (u[2] < .3 ? "blaze" : u[2] < .4 ? "collar" : "none"), legs: M.legs || [w(u[3]), w(u[4]), w(u[1]), w(u[2])], mask: M.mask != null ? M.mask : u[4] < .4 ? 1 : 0 }, seed: want.seed != null ? want.seed : Math.floor(u[0] * 9999) };
+    },
+  };
+
   // ================================================================ BREEDS: a point goes somewhere else
   /* k: girth, bone (thick legs), neck (thick), crest, head (long), dish, quarters, leg (long), belly */
   const BUILD = {
@@ -173,12 +187,13 @@
     const br = (KINDS[kind].builds || BUILD)[spec.breed] ? spec.breed : Object.keys(KINDS[kind].builds || BUILD)[0], key = kind + "|" + br; let T = TPL.get(key); if (T) return T;
     const o = (KINDS[kind].builds || BUILD)[br], D = joints(kind, o);
     T = { id: kind, key: key, D: D, geo: [empty(), empty()], hair: [empty(), empty()], mat: null, parts: null, sculpt: kind, spec: { paint: function () { return 0x7a4a2a; } } };
+    if (KINDS[kind].bald) T.hair = null;
     T.sphere = new THREE.Sphere(new THREE.Vector3(.1 * D.W, D.withers * .7, 0), D.withers * 1.35);
-    for (const g of T.geo.concat(T.hair)) g.boundingSphere = T.sphere.clone();
+    for (const g of T.geo.concat(T.hair || [])) g.boundingSphere = T.sphere.clone();
     const fill = function (d) {
-      build(T.geo[0], kind, o, d, ["skin", "ear", "eye"]); build(T.hair[0], kind, o, d, ["mane", "tail"]);
-      build(T.geo[1], kind, o, d, ["far", "ear"]); build(T.hair[1], kind, o, d, ["mane", "tail"], 3); T.full = true;
-      for (const g of T.geo.concat(T.hair)) g.boundingSphere = T.sphere.clone();
+      build(T.geo[0], kind, o, d, ["skin", "ear", "eye"]); if (T.hair) build(T.hair[0], kind, o, d, ["mane", "tail"]);
+      build(T.geo[1], kind, o, d, ["far", "ear"]); if (T.hair) build(T.hair[1], kind, o, d, ["mane", "tail"], 3); T.full = true;
+      for (const g of T.geo.concat(T.hair || [])) g.boundingSphere = T.sphere.clone();
     };
     const F = file(kind); if (F.data) fill(F.data); else F.wait.push(fill);
     TPL.set(key, T); return T;
@@ -197,10 +212,19 @@
     buckskin: { body: 0xbb925a, back: 0xa37c47, belly: 0xd0ad78, point: 0x17120f, pts: 1, mane: 0x14100e, skin: 0x2f2723 },
     roan: { body: 0x7a5247, back: 0x6a463c, belly: 0x906d62, point: 0x1d1614, pts: 1, mane: 0x211815, skin: 0x2c2422, roan: .55 },
     pinto: { body: 0x74391b, back: 0x5f2d14, belly: 0x8c4d29, point: 0x3a1f12, pts: .6, mane: 0x3a1f12, skin: 0x4a3830, patch: 1 },
+    // the dogs'
+    brindle: { body: 0x9a6a3c, back: 0x7d5229, belly: 0xb99064, point: 0x1b1512, pts: .5, skin: 0x1d1a1a, stripe: .9 },
+    dark_brindle: { body: 0x5a4030, back: 0x443024, belly: 0x7d6350, point: 0x120f0e, pts: .7, skin: 0x181616, stripe: .95 },
+    blue: { body: 0x565b63, back: 0x474b53, belly: 0x6f7379, point: 0x3a3d43, pts: .4, skin: 0x33363c },
+    fawn: { body: 0xb98a5c, back: 0xa3743f, belly: 0xd2b28c, point: 0x2a1f19, pts: .5, skin: 0x1f1b1a },
+    red_fawn: { body: 0x99582c, back: 0x81461f, belly: 0xb98559, point: 0x2a1a13, pts: .5, skin: 0x1f1b1a },
+    white_fawn: { body: 0xad7a48, back: 0x976636, belly: 0xc49b6c, point: 0x4a3424, pts: .2, skin: 0x2b2422, patch: 1 },
+    white_brindle: { body: 0x86603c, back: 0x6e4b2b, belly: 0xa37f5a, point: 0x1b1512, pts: .3, skin: 0x231f1e, stripe: .9, patch: 1 },
+    white_black: { body: 0x1f1c1c, back: 0x171515, belly: 0x2b2725, point: 0x121010, pts: .3, skin: 0x1c1918, patch: 1 },
     zebra: { body: 0xe8e4da, back: 0xe8e4da, belly: 0xf0ede6, point: 0x15120f, pts: .0, mane: 0x15120f, skin: 0x1c1816, stripe: 1 },
   };
   const FACES = ["none", "none", "star", "star", "strip", "blaze", "blaze", "snip", "starsnip", "bald"];
-  const FACE = { none: [0, 0, 0], star: [1, 0, 0], strip: [.8, .35, 0], blaze: [1, 1, .6], snip: [0, 0, 1], starsnip: [1, 0, 1], bald: [1, 1.9, 1] };
+  const FACE = { none: [0, 0, 0], star: [1, 0, 0], strip: [.8, .35, 0], blaze: [1, 1, .6], snip: [0, 0, 1], starsnip: [1, 0, 1], bald: [1, 1.9, 1], collar: [0, 0, 0] };
   const col = function (h) { const c = new THREE.Color(); c.setRGB(lin(h >> 16 & 255), lin(h >> 8 & 255), lin(h & 255)); return c; };
   function lin(v) { v /= 255; return v <= .04045 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }
   function pickCoat(r, breed) {
@@ -259,6 +283,30 @@
     "cbzFur = vMark.x < .5 ? 1. - .8 * bare : 1.; cbzSheen = mix( vec3( .55 ), c / max( .02, max( c.r, max( c.g, c.b ) ) ), .55 );",
     "c = mix( c, c * .62, uWet ); cbzGloss += uWet * .5; diffuseColor.rgb = c; }",
   ].join("\n");
+  // a short thin coat over a trained dog
+  const DOG = [
+    "{ vec3 P = vHome; float az = abs( P.z ); vec3 M = texture2D( tMask, vUv0 ).rgb; vec2 q = vec2( P.x + P.z * .41, P.y + P.z * .77 ) * 1.6 + uSeed;",
+    "vec4 n1 = texture2D( tNoise, q * 1.3 ), n2 = texture2D( tNoise, q * 6.1 ); float hairN = texture2D( tNoise, vec2( P.x * 14. + P.y * 5. + P.z * 9., P.y * 52. - P.x * 13. ) ).b, up = vHomeN.y;",
+    "vec2 h = P.xy - uHead.xy; float t = ( h.x * uHead.z - h.y * uHead.w ) / .335, v = ( h.x * uHead.w + h.y * uHead.z ) / .335, a = az / .335; float hd = smoothstep( -.10, .08, t - 2.2 * max( 0., - v - .36 ) ) * step( .95, P.y ) * step( .45, P.x ), tl = smoothstep( -.455, -.47, P.x );",
+    "vec3 c = mix( cBody, cBack, smoothstep( .0, .95, up ) * .8 ); c = mix( c, cBelly, smoothstep( .2, -.8, up ) * smoothstep( 1.1, .6, P.y ) * .85 ); c = mix( c, cBelly, smoothstep( -.24, -.30, P.x ) * smoothstep( .75, .60, P.y ) * smoothstep( .0, -.5, vHomeN.x ) * .4 * ( 1. - tl ) ); c *= .90 + .20 * n1.r;",
+    // brindle: thin broken bars that hang from the back, ring the legs and lean with the ribs
+    "if ( uMix2.y > 0. ) { float wv = ( n1.r - .5 ) * .10; float bx = texture2D( tNoise, vec2( P.x * 3.7 + P.y * .50 * sign( P.x + .08 ) + wv * 1.6 + uSeed, P.y * .62 + az * 1.1 ) ).a, by = texture2D( tNoise, vec2( P.y * 3.6 + P.x * .5 + wv * 1.5 + uSeed, atan( P.z - ( P.x > 0. ? .073 : .084 ) * sign( P.z ), P.x - ( P.x > 0. ? .26 : -.40 ) ) * .09 ) ).a, bn = texture2D( tNoise, vec2( ( P.x * .67 + P.y * .74 ) * 3.7 + wv * 1.5, ( P.y * .67 - P.x * .74 ) * .6 + az * .8 + uSeed ) ).a; float s = mix( bx, bn, smoothstep( .30, .42, P.x ) * step( .7, P.y ) ); s = mix( s, by, max( smoothstep( .62, .50, P.y ) * ( 1. - tl ), tl * smoothstep( .85, .7, P.y ) ) ); s += ( hairN - .5 ) * .10 + ( n2.r - .5 ) * .05; c = mix( c, cPoint, smoothstep( .44, .60, s ) * uMix2.y * mix( .92, .6, hd ) ); }",
+    "c = mix( c, cPoint, M.g * uMix.x );",
+    // white: feet, tail tip, chest, a blaze and a collar; or most of the dog
+    "float e = ( n2.r - .5 ) * .06 + ( hairN - .5 ) * .03, w = 0.; float wl = P.x > 0. ? ( P.z < 0. ? uLegs.x : uLegs.y ) : ( P.z < 0. ? uLegs.z : uLegs.w ); w = max( w, step( .02, wl ) * smoothstep( wl + .012, wl - .008, P.y + e * .6 + .02 * sin( P.x * 70. + P.z * 50. ) ) * step( P.y, .45 ) * ( 1. - tl ) );",
+    "w = max( w, uFace.y * max( smoothstep( .055 + .03 * smoothstep( .5, .9, t ), .035, a + e * .3 ) * smoothstep( .05, .12, t ) * step( -.17, v ), 0. ) );",
+    "w = max( w, uFace.x * smoothstep( .012, -.012, abs( ( P.x * .67 + P.y * .74 ) - 1.10 ) - .055 + e ) * ( 1. - hd ) * step( .3, P.x ) );",
+    "w = max( w, max( uFace.x, uFace.y ) * smoothstep( .02, -.02, .30 - P.x + ( P.y - .60 ) * .9 + az * 1.2 + e ) * step( P.y, .85 ) * smoothstep( .53, .57, P.y ) );",
+    "w = max( w, step( .02, max( max( uLegs.x, uLegs.y ), max( uMix.w, uFace.x ) ) ) * tl * smoothstep( .40, .37, P.y + e ) );",
+    "if ( uMix.w > 0. ) { vec3 r = vec3( P.x, P.y, P.z * 1.4 ) * 1.5 + uSeed * 1.37; float m = texture2D( tNoise, r.xy * .5 + r.z * .37 ).r * .6 + texture2D( tNoise, r.zy * .7 + r.x * .45 ).r * .4; m += .12 * hd - .16 * smoothstep( .62, .45, P.y ); w = max( w, uMix.w * smoothstep( .010, -.010, m - .56 + ( n2.r - .5 ) * .03 ) ); }",
+    "vec3 wc = vec3( .60, .575, .53 ) * ( .9 + .18 * n1.r ); wc = mix( wc, vec3( .16, .14, .14 ), smoothstep( .80, .90, n2.a ) * .35 * uMix.w ); c = mix( c, wc, w );",
+    // thin skin shows on the belly and inside the thighs; black nose, lips, rims; pads and nails
+    "float thin = smoothstep( .05, -.75, up ) * smoothstep( .74, .62, P.y ) * smoothstep( .42, .56, P.y ) * ( 1. - tl ); c = mix( c, mix( c, vec3( .42, .25, .20 ), .45 ), thin ); vec3 sk = mix( cSkin * ( .7 + .5 * n2.a ), cSkin, .4 ); float bare = M.b * ( vMark.x < .5 ? 1. : 0. ); c = mix( c, P.y > .2 ? sk * .7 : mix( vec3( .05, .042, .038 ), vec3( .30, .22, .17 ), w * .5 ), bare );",
+    "c *= ( .94 + .12 * hairN ) * mix( .40, 1.06, M.r ); cbzGloss = ( 1. - .6 * w ) * ( .45 + .55 * n1.r ) * mix( .35, 1., M.r ) * ( .8 + .4 * hairN ); if ( bare > .5 ) cbzGloss = 1.3;",
+    "if ( vMark.x > .5 && vMark.x < 1.5 ) { float s = vUv0.y < .5 ? vUv0.y * 2. : vUv0.y * 2. - 1.; c = mix( mix( cBody, cBack, .6 ), cPoint, .25 + .45 * s * uMix.x + .3 * uMix2.y ) * ( .85 + .3 * hairN ); if ( uMix.w > .5 && n1.r > .55 ) c = mix( c, wc, .8 ); if ( vUv0.y > .5 ) c = mix( vec3( .34, .19, .16 ), c, .35 + .3 * hairN ) * mix( .5, 1., s ); cbzGloss = .3; }",
+    "if ( vMark.x > 1.5 ) { vec2 r = ( vUv0 - .5 ) * 2.; float d = length( r ); c = mix( vec3( .060, .026, .011 ), vec3( .022, .010, .006 ), smoothstep( .42, .60, d ) ); c = mix( vec3( .004, .004, .006 ), c, smoothstep( .27, .33, d ) ); c = mix( c, vec3( .30, .27, .25 ), smoothstep( .62, .68, d ) ); cbzGloss = 2.4; }",
+    "cbzFur = vMark.x < .5 ? .8 - .7 * bare : .8; cbzSheen = mix( vec3( .55 ), c / max( .02, max( c.r, max( c.g, c.b ) ) ), .5 ); c = mix( c, c * .62, uWet ); cbzGloss += uWet * .5; diffuseColor.rgb = c; }",
+  ].join("\n");
   const HAIR = [
     "{ vec4 h = texture2D( map, vUv0 ); float tip = vMark.y, L = h.r; float lod = clamp( length( fwidth( vUv0 * 512. ) ) * .25, 0., 1. );",
     "if ( h.a * ( 1. + lod * .6 ) < .42 ) discard;",
@@ -277,12 +325,12 @@
         .replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\nvMark = mark; vHome = home; vHomeN = normal; vUv0 = uv;")
         .replace("#include <skinning_vertex>", "#include <skinning_vertex>\n#ifdef SCULPT_HAIR\n{ float s = mark.y * mark.y; float f = sin( uT * 5.1 + mark.z * 23. + mark.y * 2.6 ) * .5 + sin( uT * 8.3 + mark.z * 51. ) * .5; transformed += uSway.xyz * s + vec3( .0, .25, 1. ) * f * s * uSway.w; }\n#endif");
       sh.fragmentShader = sh.fragmentShader.replace("#include <common>", HEAD_F + "varying vec2 vUv0;\n")
-        .replace("#include <map_fragment>", hair ? HAIR : SKIN)
+        .replace("#include <map_fragment>", hair ? HAIR : kind === "greyhound" ? DOG : SKIN)
         .replace("#include <specularmap_fragment>", "float specularStrength = cbzGloss;")
         .replace("#include <normal_fragment_maps>", hair ? "normal = normalize( vNormal + vec3( 0., .25, 0. ) );" : "#include <normal_fragment_maps>\nif ( vMark.x > .5 ) normal = nonPerturbedNormal;\nif ( vMark.x < 1.5 ) { vec2 fq = vec2( vHome.x * 11. + vHome.y * 4. + vHome.z * 6., vHome.y * 47. - vHome.x * 13. + vHome.z * 21. ); float ff = clamp( 1.4 - length( fwidth( fq ) ) * 26., 0., 1. ); vec3 fn = vec3( texture2D( tNoise, fq ).b, texture2D( tNoise, fq * 1.7 + .3 ).b, texture2D( tNoise, fq * 1.3 + .6 ).b ) - .5; normal = normalize( normal + fn * ( .10 + .34 * ff ) * cbzFur ); }")
         .replace("#include <lights_phong_fragment>", "#include <lights_phong_fragment>\n#ifdef SCULPT_SKIN\nmaterial.specularColor *= cbzSheen;\n#endif\nif ( vMark.x > 1.5 && vMark.x < 2.5 ) { material.specularShininess = 160.; material.specularColor = vec3( .9 ); }");
     };
-    m.customProgramCacheKey = function () { return "sculpt" + (hair ? "h" : "s"); };
+    m.customProgramCacheKey = function () { return "sculpt" + (hair ? "h" : kind === "greyhound" ? "d" : "s"); };
     return m;
   }
 
@@ -290,7 +338,7 @@
   function dress(rig, spec) {
     const c = COATS[spec.coat] || COATS.bay, mk = spec.marks || {}, f = FACE[mk.face || "none"] || FACE.none, l = mk.legs || [0, 0, 0, 0], N = KINDS[rig.T.sculpt], S = { value: 0 };
     const U = rig.coat = {
-      tMask: { value: pic(rig.T.sculpt + "_m.webp") }, tNoise: { value: noise() }, cBody: { value: col(c.body) }, cBack: { value: col(c.back) }, cBelly: { value: col(c.belly) }, cPoint: { value: col(c.point) }, cSkin: { value: col(c.skin) }, cMane: { value: col(spec.mane || c.mane) },
+      tMask: { value: pic(rig.T.sculpt + "_m.webp") }, tNoise: { value: noise() }, cBody: { value: col(c.body) }, cBack: { value: col(c.back) }, cBelly: { value: col(c.belly) }, cPoint: { value: col(c.point) }, cSkin: { value: col(c.skin) }, cMane: { value: col(spec.mane || c.mane || 0) },
       uMix: { value: new THREE.Vector4(c.pts, c.dapple || 0, c.roan || 0, c.patch || 0) }, uMix2: { value: new THREE.Vector4(c.fleck || 0, c.stripe || 0, spec.coat === "buckskin" ? .4 : 0, 0) },
       uFace: { value: new THREE.Vector3(f[0], f[1], f[2]) }, uLegs: { value: new THREE.Vector4(l[0], l[1], l[2], l[3]) }, uHead: { value: new THREE.Vector4(N.poll[0], N.poll[1], N.hx[0], N.hu[0]) },
       uSeed: { value: ((spec.seed || 0) * .61803) % 7 }, uWet: { value: 0 }, uSway: { value: new THREE.Vector4(0, 0, 0, .004) }, uT: S,
@@ -302,8 +350,47 @@
     }
     rig.look = spec; return rig;
   }
+  // ================================================================ WHAT A DOG RACES IN
+  /* the colours of the eight boxes, and the number big on both sides */
+  const BOX = [["#c4161c", "#fff"], ["#1c3f9e", "#fff"], ["#e9e7e0", "#111"], ["#0d7a3e", "#fff"], ["#17171a", "#f2d21b"], ["#f0c417", "#111"], ["#0d7a3e", "#111", "#e9e7e0"], ["#17171a", "#fff", "#f0c417"]], JACKET = {};
+  function jacketMat(n) {
+    n = clamp(Math.round(n) || 1, 1, 8); if (JACKET[n]) return JACKET[n];
+    const c = document.createElement("canvas"), x = c.getContext("2d"), q = BOX[n - 1]; c.width = c.height = 512; x.fillStyle = q[0]; x.fillRect(0, 0, 512, 512);
+    if (q[2]) { x.fillStyle = q[2]; if (n === 7) for (let i = 0; i < 9; i++) x.fillRect(i * 64 + 6, 0, 32, 512); else { x.fillRect(96, 0, 34, 512); x.fillRect(382, 0, 34, 512); } }
+    if (n === 7) { x.fillStyle = "#e9e7e0"; x.fillRect(166, 76, 180, 232); }
+    x.fillStyle = q[1]; x.font = "900 300px Arial, Helvetica, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.save(); x.translate(256, 196); x.scale(1, .82); x.fillText(String(n), 0, 0); x.restore();
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t._shared = true;
+    const m = JACKET[n] = new THREE.MeshPhongMaterial({ map: t, side: THREE.DoubleSide, specular: 0x1c1c1f, shininess: 14 }); m.name = "race-jacket"; m._shared = true;
+    m.onBeforeCompile = function (sh) {
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 mark;\nvarying float vHem;").replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\nvHem = mark.y;");
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vHem;").replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.rgb = mix( diffuseColor.rgb, vec3( .012 ), smoothstep( .62, .72, vHem ) );");
+    };
+    m.customProgramCacheKey = function () { return "race-jacket"; };
+    return m;
+  }
+  let wireM = null;
+  /* a part of the bake worn by this one animal: skinned on the bones it already has */
+  function wear(rig, name, mat, uv) {
+    const T = rig.T, G = T.worn || (T.worn = {}); let g = G[name];
+    if (!g) {
+      g = G[name] = empty(); g.boundingSphere = T.sphere;
+      const fill = function (d) { build(g, T.sculpt, (KINDS[T.sculpt].builds || BUILD)[T.key.split("|")[1]], d, [name]); if (uv) uv(g); g.boundingSphere = T.sphere; };
+      const F = file(T.sculpt); if (F.data) fill(F.data); else F.wait.push(fill);
+    }
+    const m = new THREE.SkinnedMesh(g, mat); m.bindMode = "detached"; m.bind(rig.mesh.skeleton, new THREE.Matrix4()); m.boundingSphere = T.sphere; m.scale.copy(rig.mesh.scale); m.castShadow = true; m.name = name; rig.group.add(m); return m;
+  }
+  /* off for a dog that is not racing (number 0) */
+  function silks(rig, number, muzzle) {
+    const R = rig.silks || (rig.silks = {});
+    if (number) {
+      if (!R.jacket) R.jacket = wear(rig, "jacket", jacketMat(number), function (g) { const u = g.attributes.uv, h = g.attributes.home, half = h.count / 2; for (let i = half; i < h.count; i++) u.setX(i, 1 - u.getX(i)); for (let i = 0; i < u.count; i++) u.setY(i, 1 - u.getY(i)); });
+      R.jacket.material = jacketMat(number); R.jacket.visible = true;
+    } else if (R.jacket) R.jacket.visible = false;
+    if (muzzle === false || (!number && muzzle == null)) { if (R.muzzle) R.muzzle.visible = false; }
+    else { if (!R.muzzle) R.muzzle = wear(rig, "muzzle", wireM || (wireM = Object.assign(new THREE.MeshPhongMaterial({ color: 0x0b0b0c, specular: 0x666666, shininess: 40, side: THREE.DoubleSide }), { name: "muzzle", _shared: true }))); R.muzzle.visible = true; }
+  }
   /* near and far shape */
   function lod(rig, far) { rig.mesh.geometry = rig.T.geo[far ? 1 : 0]; if (rig.hair) rig.hair.geometry = rig.T.hair[far ? 1 : 0]; }
 
-  CBZ.animalMesh = { KINDS: KINDS, BUILD: BUILD, COATS: COATS, FACES: FACES, template: template, dress: dress, pick: pick, lod: lod, file: file, bend: bend };
+  CBZ.animalMesh = { KINDS: KINDS, BUILD: BUILD, COATS: COATS, FACES: FACES, template: template, dress: dress, pick: pick, lod: lod, file: file, bend: bend, wear: wear, silks: silks };
 })();
