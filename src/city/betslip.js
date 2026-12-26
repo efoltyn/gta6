@@ -101,7 +101,7 @@
       const id = r.id, first = !!p && String(p.id) === String(id), sec = !!q && String(q.id) === String(id);
       const pay = r.pays != null ? r.pays : B && B.two ? (first ? "1st" : sec ? "2nd" : p ? odd(pays(p, r)) + " x" : "") : odd(pays(r)) + " x";
       // (a tap on a runner's row circles him)
-      lines.push({ cols: [r.label + (r.sub ? "  (" + r.sub + ")" : ""), pay], mark: first || sec, tap: function () { mark(id); } });
+      lines.push({ cols: [r.label, pay], under: r.sub || null, inset: /^\d/.test(r.label) ? 45 : 0, mark: first || sec, tap: function () { mark(id); } });
     }
     lines.push({ gap: 14 });
     // (the pencil boxes beside the stake: down and up the window's stakes)

@@ -702,7 +702,6 @@
   // covers title/pause/win/lose overlays. #survVerbs is the column of the words,
   // column, and #cRadar / #minimap taps open the full map (fullmap.js).
   const UI_SEL = "#tbtns, #tveh, #interact, .screen, #fullMap, " +
-    "#raceBoard, #speedwayStandings, " +
     // #hotbar (systems/inventory.js) is a div bar of divs — no <button> in it —
     // so it was never covered by the `button` selector, and on a phone the
     // joystick's corner anchor now sits over its left-hand cells. A slot tap

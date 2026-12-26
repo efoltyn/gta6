@@ -244,16 +244,8 @@
     if (!on()) return;
     const now = context();
     if (now === cur) return;
-    /* NOT OVER A COUNTDOWN. Entering the car on the grid is a context change,
-       so the Driving card opened across the middle of the screen at the exact
-       moment the start lights were counting down and stayed there — a
-       reference sheet you cannot read because you are trying to launch, over
-       the one event you must watch. This is the same rule as "never over a
-       menu", applied to the other kind of moment where the player is not free
-       to stop and read. It DEFERS rather than suppresses: `cur` is left alone,
-       so the card opens the moment the race is over and you are still driving,
-       which is when it was any use. */
-    if (CBZ.raceLive && CBZ.raceLive()) return;
+    // Never over the start lamps or a race; and whoever has driven a race knows how to drive.
+    if (CBZ.raceLive && CBZ.raceLive()) { seen.drive = true; return; }
     cur = now;
     /* THE CARD LEAVES WITH ITS CONTEXT. Board a jet, tap EXIT before reading
        the Aeroplane card, and the card stood in the middle of a phone's glass

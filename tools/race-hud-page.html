@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Race display</title>
+<link rel="stylesheet" href="../css/fonts.css"><link rel="stylesheet" href="../css/race_hud.css">
+<style>html,body{margin:0;height:100%;overflow:hidden;background:linear-gradient(#8fb7dc 0 34%,#d9d3c4 34% 38%,#7f9a55 38% 46%,#a5805a 46%)}</style>
+<body>
+<script src="../src/ui/race_hud.js"></script>
+<script src="race-hud-page.js"></script>
+<script>
+  const Q = new URLSearchParams(location.search); if (Q.get("touch")) document.body.classList.add("touch");
+  document.fonts.load("700 40px Oswald").then(() => {
+    const F = window.F = raceHudFake(Q.get("kind") || "horse", { n: +Q.get("n") || 0 }), at = Q.get("at");
+    if (at != null) { F.to(+at); setInterval(() => F.done || F.frame(F.now()), 60); }
+    else { const t0 = performance.now(); (function go() { F.to((performance.now() - t0) / 1000); requestAnimationFrame(go); })(); }
+  });
+</script>
