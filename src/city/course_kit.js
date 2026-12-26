@@ -380,23 +380,38 @@
   };
 
   const dirtPicture = (kind) => keep("dirt" + kind, () => texture(1024, 1024, function* (x, W, H) {
-    /* 8 m along the running and 4 m across. The harrow's teeth draw lines the way it is driven; the clods it leaves lie along
-       them, and the hooves since then have broken a few. */
-    const sand = kind === "sand", base = sand ? [204, 182, 142] : [139, 104, 74];
+    /* 8 m along the running and 4 m across, so 8 mm by 4 mm to a pixel: what is round on the ground is drawn half as long as it
+       is wide. The harrow's teeth run 5 cm apart; between them lies crumb, none of it bigger than a fingertip. */
+    const sand = kind === "sand", base = sand ? [196, 178, 146] : [118, 101, 85], dk = sand ? "96,74,48" : "38,28,22", lt = sand ? "255,244,220" : "196,176,158", teeth = 80;
     x.fillStyle = `rgb(${base})`; x.fillRect(0, 0, W, H);
-    for (let i = 0; i < 90; i++) { const r = 60 + hash(i, 1) * 150, X = hash(i, 2) * W, Y = hash(i, 3) * H, k = hash(i, 4) < 0.5; for (const [a, b] of [[0, 0], [W, 0], [-W, 0], [0, H], [0, -H]]) { const g = x.createRadialGradient(X + a, Y + b, 0, X + a, Y + b, r); g.addColorStop(0, k ? "rgba(60,38,20,.10)" : "rgba(255,226,180,.09)"); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(X + a - r, Y + b - r, 2 * r, 2 * r); } }
-    const teeth = sand ? 62 : 72, soft = sand ? 0.4 : 1;
     for (let k = 0; k < teeth; k++) {
-      if (k % 12 === 0) yield; const Y = (k + 0.5 + (hash(k, 15) - 0.5) * 0.5) / teeth * H, p = hash(k, 5) * 6.28, wob = q => Math.sin(q / W * 2 * PI + p) * 2.4 + Math.sin(q / W * 6 * PI + p * 2) * 1.3 + Math.sin(q / W * 26 * PI + p * 3) * 0.7;
-      // each tooth's line comes and goes, where the ground was softer or a clod rolled into it
-      for (let q = 0; q < W; q += 32) { const w = hash(k, q + 3), n = 0.25 + 0.75 * w; for (const [off, col, al, lw] of [[0, "48,28,14", 0.2, 4.4], [4, "255,224,178", 0.13, 3], [-3.6, "48,28,14", 0.07, 4]]) { x.strokeStyle = `rgba(${col},${al * n * soft})`; x.lineWidth = lw * (0.7 + 0.5 * w) * (sand ? 1.7 : 1); x.beginPath(); for (let e = 0; e <= 32; e += 8) x[e ? "lineTo" : "moveTo"](q + e, Y + off + wob(q + e)); x.stroke(); } }
+      if (k % 10 === 0) yield; const Y = (k + 0.5 + (hash(k, 15) - 0.5) * 0.3) / teeth * H, p = hash(k, 5) * 6.28, wob = q => Math.sin(q / W * 2 * PI + p) * 1.6 + Math.sin(q / W * 10 * PI + p * 2) * 0.8;
+      for (let q = 0; q < W; q += 32) { const n = 0.35 + 0.65 * hash(k, q + 3); for (const [off, col, al, lw] of [[0, dk, sand ? 0.11 : 0.2, 3.2], [3.4, lt, sand ? 0.12 : 0.09, 2.6]]) { x.strokeStyle = `rgba(${col},${al * n * 0.8})`; x.lineWidth = lw; x.beginPath(); for (let e = 0; e <= 32; e += 8) x[e ? "lineTo" : "moveTo"](q + e, Y + off + wob(q + e)); x.stroke(); } }
     }
-    for (let i = 0; i < (sand ? 9000 : 13000); i++) { if (i % 1500 === 0) yield; const X = hash(i, 6) * W, Y = hash(i, 7) * H, r = 0.7 + Math.pow(hash(i, 8), 4) * (sand ? 2.6 : 5.4); x.fillStyle = `rgba(40,24,12,${0.16 + hash(i, 9) * 0.22})`; x.beginPath(); x.ellipse(X + r * 0.4, Y + r * 0.55, r * 1.1, r * 0.8, 0, 0, 7); x.fill(); x.fillStyle = hash(i, 10) < 0.5 ? "rgba(214,178,132,.6)" : "rgba(168,128,92,.7)"; x.beginPath(); x.ellipse(X, Y, r, r * 0.75, 0, 0, 7); x.fill(); }
-    for (let i = 0; i < (sand ? 60 : 44); i++) { const X = hash(i, 11) * W, Y = hash(i, 12) * H, r = sand ? 3.2 : 8.5; x.fillStyle = "rgba(44,26,14,.34)"; if (sand) for (let k = 0; k < 4; k++) { x.beginPath(); x.arc(X + 4, Y - 5 + k * 3.4, 1.5, 0, 7); x.fill(); } x.beginPath(); x.arc(X, Y, r, 0.7, 5.6); x.arc(X - r * 0.1, Y, r * 0.55, 5.6, 0.7, true); x.fill(); x.strokeStyle = "rgba(255,226,184,.24)"; x.lineWidth = 1.4; x.beginPath(); x.arc(X - 1.4, Y - 1.4, r + 1.4, 2.2, 5.2); x.stroke(); }
+    for (let i = 0; i < 30000; i++) { if (i % 3000 === 0) yield; const X = hash(i, 6) * W, Y = hash(i, 7) * H, r = 0.35 + Math.pow(hash(i, 8), 3) * 0.75, d = hash(i, 9); x.fillStyle = d < 0.6 ? `rgba(${dk},${0.1 + d * 0.3})` : `rgba(${lt},${(d - 0.55) * 0.42})`; x.fillRect(X, Y, r * 1.1, r * 2.2); }
   }, "course-" + kind));
+  /* What feet left on it since: 4 m square, mid grey where nothing trod, dark in the print and light on the lip it pushed up. */
+  const printPicture = (kind) => keep("prints" + kind, () => texture(512, 512, (x, W, H) => {
+    const sand = kind === "sand"; x.fillStyle = "#808080"; x.fillRect(0, 0, W, H);
+    for (let i = 0; i < (sand ? 150 : 210); i++) {
+      const X = hash(i, 11) * W, Y = hash(i, 12) * H, turn = (hash(i, 13) - 0.5) * 0.7, al = 0.35 + 0.6 * hash(i, 14), r = sand ? 3.4 : 7.6;
+      for (const a of [-W, 0, W]) for (const b of [-H, 0, H]) {
+        if (X + a < -20 || X + a > W + 20 || Y + b < -20 || Y + b > H + 20) continue; x.save(); x.translate(X + a, Y + b); x.rotate(turn); x.globalAlpha = al;
+        x.strokeStyle = "#b4b4b4"; x.lineWidth = sand ? 1 : 2; x.beginPath(); x.arc(-1.4, 0, r + 1.6, 1.9, 4.4); x.stroke(); x.fillStyle = "#3c3c3c";
+        if (sand) { for (const [u, v] of [[2.6, -2.4], [3.8, 0], [2.6, 2.4], [-0.6, 0]]) { x.beginPath(); x.arc(u, v, 1.4, 0, 7); x.fill(); } } else { x.beginPath(); x.arc(0, 0, r, 0.75, 5.53); x.arc(-r * 0.12, 0, r * 0.56, 5.53, 0.75, true); x.fill(); x.globalAlpha = al * 0.4; x.beginPath(); x.arc(0, 0, r * 0.6, 0, 7); x.fill(); }
+        x.restore();
+      }
+    }
+  }, "course-prints-" + kind));
+  // rubber pavers, twenty by ten, 3.2 m of them: nearly white, so that the corner's colour is the brick's
+  const brickPicture = () => keep("brick", () => texture(1024, 1024, function* (x, W, H) {
+    x.fillStyle = "#6e6862"; x.fillRect(0, 0, W, H); const w = W / 16, h = H / 32;
+    for (let j = 0; j < 32; j++) { if (j % 8 === 0) yield; for (let i = -1; i < 16; i++) { const n = hash((i + 16) % 16, j * 3 + 1), v = 196 + n * 46, c = hash((i + 16) % 16, j * 3 + 2) * 12; x.fillStyle = `rgb(${v | 0},${v - c | 0},${v - c * 1.3 | 0})`; x.fillRect((i + (j & 1) / 2) * w + 1.5, j * h + 1.5, w - 3, h - 3); x.fillStyle = "rgba(255,255,255,.12)"; x.fillRect((i + (j & 1) / 2) * w + 1.5, j * h + 1.5, w - 3, 1.5); } }
+    for (let i = 0; i < 14000; i++) { x.fillStyle = hash(i, 5) < 0.6 ? `rgba(30,24,20,${0.05 + hash(i, 6) * 0.16})` : `rgba(255,248,236,${0.05 + hash(i, 6) * 0.14})`; x.fillRect(hash(i, 8) * W, hash(i, 9) * H, 1.6, 1.6); }
+  }, "course-brick"));
   const turfPicture = () => keep("turf", () => texture(512, 512, function* (x, W, H) {
-    x.fillStyle = "#6d7f42"; x.fillRect(0, 0, W, H);
-    for (let i = 0; i < 26000; i++) { if (i % 3000 === 0) yield; const X = hash(i, 1) * W, Y = hash(i, 2) * H, a = hash(i, 3) * PI, l = 3 + hash(i, 4) * 6; x.strokeStyle = ["rgba(52,74,26,.42)", "rgba(136,154,82,.4)", "rgba(92,112,50,.5)", "rgba(168,166,98,.28)"][i & 3]; x.lineWidth = 1.1; x.beginPath(); x.moveTo(X, Y); x.lineTo(X + Math.cos(a) * l, Y + Math.sin(a) * l); x.stroke(); }
+    x.fillStyle = "#6f7a4c"; x.fillRect(0, 0, W, H);
+    for (let i = 0; i < 26000; i++) { if (i % 3000 === 0) yield; const X = hash(i, 1) * W, Y = hash(i, 2) * H, a = hash(i, 3) * PI, l = 3 + hash(i, 4) * 6; x.strokeStyle = ["rgba(58,72,34,.42)", "rgba(138,148,96,.4)", "rgba(94,108,60,.5)", "rgba(170,164,112,.32)"][i & 3]; x.lineWidth = 1.1; x.beginPath(); x.moveTo(X, Y); x.lineTo(X + Math.cos(a) * l, Y + Math.sin(a) * l); x.stroke(); }
   }, "course-turf"));
 
   // ------------------------------------------------------------------ materials
@@ -408,17 +423,27 @@
     else if ( cl < 0.78 ) totalEmissiveRadiance += diffuseColor.rgb * vec3( 1.0, 0.93, 0.8 ) * ( cl - 0.6 ) * 5.6 * ( 0.72 + 0.28 * abs( ny ) + 0.1 * normal.x );
     else if ( cl < 0.9 ) totalEmissiveRadiance += diffuseColor.rgb * mix( 0.04, ( cl - 0.79 ) * 42.0, cNight );
     else totalEmissiveRadiance += diffuseColor.rgb * 1.25;`;
-  function lit(m, U, kind) {
+  /* The running surface, d metres out from the inside rail: wetter and drier where the water truck's bars passed and where the
+     sun got at it since; trodden along the rail, where they all run. */
+  const GL_DIRT = `
+    { float d = vMapUv.y * 4.0, s = vMapUv.x * 8.0; vec2 w = vec2( s * 0.021, d * 0.34 );
+      float wet = 0.62 * cNoise( w ) + 0.38 * cNoise( w * vec2( 5.0, 2.6 ) + 7.3 ); wet = smoothstep( 0.36, 0.66, wet );
+      float trod = 0.14 + 0.86 * smoothstep( cTrod, 0.9, d + 1.6 * cNoise( vec2( s * 0.13, 3.0 ) ) );
+      diffuseColor.rgb *= mix( 1.07, 0.76, wet ) * ( 1.0 - 0.1 * trod ) * ( 1.0 + ( texture2D( cPrints, vec2( vMapUv.x * 2.0, vMapUv.y ) ).g - 0.5 ) * 1.25 * trod ); }`;
+  const GL_NOISE = `
+    float cHash( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1130 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y ) * p.x * 43.17 ); }
+    float cNoise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( cHash( i ), cHash( i + vec2( 1.0, 0.0 ) ), f.x ), mix( cHash( i + vec2( 0.0, 1.0 ) ), cHash( i + vec2( 1.0, 1.0 ) ), f.x ), f.y ); }`;
+  function lit(m, U, kind, more) {
     m.userData.course = kind;
     m.onBeforeCompile = sh => {
-      sh.uniforms.cFlood = U.flood; sh.uniforms.cNight = U.night; sh.uniforms.cFans = U.fans; sh.uniforms.cMown = U.mown;
-      if (kind === "paint") sh.vertexShader = sh.vertexShader.replace("#include <uv_vertex>", "vec3 an = abs( normal ); vMapUv = ( an.y > 0.7 ? position.xz : an.x > an.z ? position.zy : position.xy ) * 0.42;");
+      sh.uniforms.cFlood = U.flood; sh.uniforms.cNight = U.night; sh.uniforms.cFans = U.fans; sh.uniforms.cMown = U.mown; if (more) Object.assign(sh.uniforms, more);
+      if (kind === "paint" || kind === "brick") sh.vertexShader = sh.vertexShader.replace("#include <uv_vertex>", "vec3 an = abs( normal ); vMapUv = ( an.y > 0.7 ? position.xz : an.x > an.z ? position.zy : position.xy ) * " + (kind === "brick" ? "0.3125;" : "0.42;"));
       const tint = kind === "cut" ? "diffuseColor.rgb *= mix( vec3( 1.0 ), vColor.rgb * vColor.rgb, smoothstep( 0.028, 0.05, min( diffuseColor.r, min( diffuseColor.g, diffuseColor.b ) ) ) );" : "diffuseColor.rgb *= vColor.rgb * vColor.rgb;";     // (what is white on the sheet takes the colour)
-      let f = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 cFlood; uniform float cNight; uniform float cFans; uniform float cMown;");
+      let f = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 cFlood; uniform float cNight; uniform float cFans; uniform float cMown;" + (kind === "dirt" ? "\nuniform sampler2D cPrints; uniform float cTrod;" + GL_NOISE : ""));
       f = f.replace("#include <color_fragment>", tint +
         (kind === "turf" ? "\n{ float w = vMapUv.x / cMown, q = fract( w ), e = fwidth( w ) * 1.2 + 0.004; float st = smoothstep( 0.0, e, q ) * ( 1.0 - smoothstep( 0.5, 0.5 + e, q ) ); diffuseColor.rgb *= 0.92 + 0.17 * st; }" : "") +
-        (kind === "dirt" ? "\n{ vec2 g = vMapUv * vec2( 0.31, 0.27 ); float b = texture2D( map, g + 0.37 ).g; diffuseColor.rgb *= 0.62 + 0.86 * b; }" : ""));
-      if (kind === "cut") f = f.replace("#include <alphatest_fragment>", "if ( vColor.a > 0.9 && fract( floor( vMapUv.x * 16.0 ) * 0.618 ) < cFans ) discard;\n#include <alphatest_fragment>");
+        (kind === "dirt" ? GL_DIRT : ""));
+      if (kind === "cut") f = f.replace("#include <alphatest_fragment>", "if ( vColor.a > 0.9 && fract( floor( vMapUv.x * 16.0 ) * 0.618 ) < max( cFans, smoothstep( 75.0, 35.0, length( vViewPosition ) ) * 1.01 ) ) discard;\n#include <alphatest_fragment>");
       f = f.replace("#include <emissivemap_fragment>", kind === "cut" ? GL_LIT.replace("float cl = vColor.a;", "float cl = vColor.a > 0.9 ? 0.4 : vColor.a;") : GL_LIT);
       sh.fragmentShader = f;
     };
@@ -433,7 +458,7 @@
       cut: lit(L({ map: cutouts(), alphaTest: 0.42, side: THREE.DoubleSide }), U, "cut"),
       sign: lit(L({ map: signs.texture(), alphaTest: 0.3 }), U, "sign"),
       // (the ground's layers are drawn a hair nearer than they lie, so that none flickers through another from the air)
-      turf: off(lit(L({ map: turfPicture() }), U, "turf"), -1), dirt: off(lit(L({ map: dirtPicture(dirt) }), U, "dirt"), -1), pave: off(lit(L({ map: grain() }), U, "paint"), -2),
+      turf: off(lit(L({ map: turfPicture() }), U, "turf"), -1), dirt: off(lit(L({ map: dirtPicture(dirt) }), U, "dirt", { cPrints: { value: printPicture(dirt) }, cTrod: { value: dirt === "sand" ? 4.5 : 9 } }), -1), pave: off(lit(L({ map: grain() }), U, "paint"), -2), brick: off(lit(L({ map: brickPicture() }), U, "brick"), -3),
       glass: CBZ.airfieldParts ? CBZ.airfieldParts.glassMat(0.34) : new THREE.MeshLambertMaterial({ color: 0x9fb7bf, transparent: true, opacity: 0.34 }),
     };
   }
@@ -476,7 +501,7 @@
       this.api = this.publish();
     }
     // the bags one part of the building draws into
-    bags() { return { p: new Bag(), c: new Bag(true), s: new Bag(true), g: new Bag(), turf: new Bag(true), dirt: new Bag(true), f: this.pave }; }
+    bags() { return { p: new Bag(), c: new Bag(true), s: new Bag(true), g: new Bag(), turf: new Bag(true), dirt: new Bag(true), f: this.pave, r: this.brick }; }
     lay(group, b, name, o) {
       const M = this.M, S = Object.assign({}, o);
       const put = (bag, mat, more) => { const m = bag.mesh(mat, "course-" + this.id + "-" + name, Object.assign({}, S, more)); if (m) { group.add(m); m.updateMatrixWorld(true); } return m; };
@@ -488,10 +513,10 @@
       S.plan?.(this);                                                 // the signs, before their sheet is a texture
       this.M = skins(this.U, this.signs, S.dirt);
       this.far = this.site.group("course-" + this.id);
-      this.pave = new Bag();                                          // whatever is laid flat on the ground: one mesh of its own, for the whole venue
+      this.pave = new Bag(); this.brick = new Bag();                  // whatever is laid flat on the ground: a mesh of its own for the whole venue, and one for the pavers
       yield* S.far(this, this.far); this.site.settle(); yield;
-      if (S.glow) this.pave.glow(S.glow);
-      { const m = this.pave.mesh(this.M.pave, "course-" + this.id + "-paving", { cast: false }); if (m) { m.userData.terrain = true; this.far.add(m); m.updateMatrixWorld(true); } this.pave = new Bag(); } yield;
+      if (S.glow) { this.pave.glow(S.glow); this.brick.glow(S.glow); }
+      for (const [k, mat] of [["pave", "pave"], ["brick", "brick"]]) { const m = this[k].mesh(this.M[mat], "course-" + this.id + "-" + k, { cast: false }); if (m) { m.userData.terrain = true; this.far.add(m); m.updateMatrixWorld(true); } this[k] = new Bag(); } yield;
       yield* this.plant(); this.lampsUp(); this.farOn = true;
     }
     // trees in two draws: stems and crowns

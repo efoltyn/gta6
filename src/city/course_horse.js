@@ -15,7 +15,7 @@
   "use strict";
   const CBZ = window.CBZ, THREE = window.THREE, K = CBZ && CBZ.courseKit;
   if (!K || !K.open) return;
-  const { LIT, CUT, hash, clamp, mix, PHONE } = K, PI = Math.PI;
+  const { LIT, CUT, hash, clamp, mix, PHONE, lerpHex } = K, PI = Math.PI;
   const NAME = CBZ.FRONTIER ? "Juniper Downs" : "Mercy Downs", YEAR = CBZ.FRONTIER ? "1911" : "1887";
   const R = 84, L = 339.6, XB = 70, W = 22, G = K.GROUND, CHUTE = 172, LANE = 1.45, STALLS = 10;
   const FUR = 201.168;
@@ -48,7 +48,7 @@
     T.win = t(760, 170, NAME.toUpperCase() + "\nWINNER'S CIRCLE", { bg: "#1d3f2b", fg: "#f0e2b4", rim: "#c9a24c", size: 0.7 });
     T.bar = t(300, 62, "THE PADDOCK BAR", { bg: "#3a2216", fg: "#eccf8a" });
     T.cash = t(420, 56, "CASH AND SELL", { bg: "#17301f", fg: "#f0e2b4" }); T.show = t(420, 56, "WIN   PLACE   SHOW", { bg: "#17301f", fg: "#f0e2b4" });
-    T.sec = t(420, 56, "RACE SECRETARY", { bg: "#7c1f22", fg: "#fff3d8" }); T.prog = t(300, 62, "PROGRAMMES", { bg: "#7c1f22", fg: "#fff3d8" }); T.closed = t(180, 60, "CLOSED", { bg: "#e9e2d0", fg: "#7c1f22" });
+    T.sec = t(420, 56, "RACE SECRETARY", { bg: "#7c1f22", fg: "#fff3d8" }); T.beer = t(260, 40, "COLD BEER", { bg: "#1d3f2b", fg: "#f0e2b4" }); T.prog = t(300, 62, "PROGRAMMES", { bg: "#7c1f22", fg: "#fff3d8" }); T.closed = t(180, 60, "CLOSED", { bg: "#e9e2d0", fg: "#7c1f22" });
     T.barn = [1, 2, 3].map(n => t(180, 60, "BARN " + n, { bg: "#f1ece0", fg: "#24452f" }));
     T.jock = t(330, 56, "JOCKEYS' ROOM", { bg: "#17301f", fg: "#f0e2b4" }); T.stew = t(330, 56, "STEWARDS", { bg: "#17301f", fg: "#f0e2b4" });
     T.num = []; for (let i = 1; i <= 16; i++) T.num.push(t(64, 64, i, { bg: "#f1ece0", fg: "#1a3324", size: 0.8 }));
@@ -77,11 +77,11 @@
       const n = 160, ring = []; for (let i = 0; i < n; i++) { O.local(i / n * O.lap, 0, q); ring.push([q.x, q.z]); }
       B.land(ring, [], O.y, 0xffffff);
       const cut = O.s2 - 0.658 * R - 0.1;
-      B.sheet(NS, 1, (i, j, o) => { const s = i / NS * O.lap, k = O.slope(s), d = W + (j ? 0 : 5 * clamp(k / 0.01, 0, 1)); O.local(i === NS ? 0 : s, d, q); o.x = q.x; o.z = q.z; o.y = G + (j ? k * W : 0); o.u = q.x / 4; o.v = -q.z / 4; o.hex = 0xe9eedd; if (s > cut && s < O.s2) { const e = clamp(1, 0, 1); O.local(s, W, q); o.x = q.x; o.z = q.z; o.y = G + O.slope(s) * W * e; } });
+      B.sheet(NS, 1, (i, j, o) => { const s = i / NS * O.lap, k = O.slope(s), d = W + (j ? 0 : 5 * clamp(k / 0.01, 0, 1)); O.local(i === NS ? 0 : s, d, q); o.x = q.x; o.z = q.z; o.y = G + (j ? k * W : 0); o.u = q.x / 4; o.v = -q.z / 4; o.hex = 0xf0eee6; if (s > cut && s < O.s2) { const e = clamp(1, 0, 1); O.local(s, W, q); o.x = q.x; o.z = q.z; o.y = G + O.slope(s) * W * e; } });
       // everything outside
       const out = []; for (let i = 0; i <= 150; i++) { const s = i / 150 * cut; O.local(s, W + 5 * clamp(O.slope(s) / 0.01, 0, 1), q); out.push([q.x, q.z]); }
       out.push([XB + CHUTE, -2 * R], [XB + CHUTE, -2 * R - W]); for (let i = 0; i <= 190; i++) { const s = mix(O.s2, O.lap, i / 190); O.local(s, W + 5 * clamp(O.slope(s) / 0.01, 0, 1), q); out.push([q.x, q.z]); }
-      const [x0, x1, z0, z1] = RECT; B.land([[x0, z0], [x1, z0], [x1, z1], [x0, z1]], [out], G, 0xe3e6d2);
+      const [x0, x1, z0, z1] = RECT; B.land([[x0, z0], [x1, z0], [x1, z1], [x0, z1]], [out], G, 0xeeece4);
     });
     yield;
     C.lay(F, b, "ground"); yield;
@@ -157,10 +157,43 @@
     if (br) for (const s of [-1, 1]) { const pts = 5; for (let i = 0; i < pts; i++) { const a = i / pts * PI / 2, c = (i + 1) / pts * PI / 2, f = v => [x + s * br * (1 - Math.cos(v)), y1 - br + br * Math.sin(v)]; const p = f(a), q = f(c); P.bar(p[0], p[1], z, q[0], q[1], z, 0.09, hex, 0.09); } P.lathe(x + s * br * 0.55, y1 - br * 0.42, z, [[0, -0.05], [0.13, -0.05], [0.13, 0.05], [0, 0.05]], 8, hex); }
   }
 
+  /* THE APRON: cast slabs, no two poured the same day, patched where they cracked; a band of pavers along the rail that a
+     thousand race days have walked pale. Everything on it stands where people make for it. */
+  const BARS = [-98, 27], AZ = 26.2, SEATS = [[-150, 37.4], [-132, 37.4], [-116, 37.4], [-82, 37.4], [-66, 37.4], [-30, 37.4], [-18, 37.4], [10, 37.4], [66, 30.5], [92, 30.5], [-160, 30.4], [-124, 30.4]];
+  function* apron(C, b) {
+    const f = b.f, P = b.p, S = C.site, xs = Array.from({ length: 53 }, (_, i) => -190 + i * 6 + (i ? 0.03 : 0)), zs = [AZ, 30.8, 35.4, 40];
+    f.flat(-190, 128, AZ, 40, G + 0.018, 0x5f5a50);
+    for (let i = 0; i < 53; i++) for (let j = 0; j < 3; j++) { const v = hash(i, j * 7 + 3), k = lerpHex(lerpHex(0xa79f90, 0x8d867a, v), 0x9c8f7c, hash(j, i) * 0.5); f.flat(xs[i], Math.min(128, xs[i] + 5.95), zs[j], zs[j + 1] - 0.05, G + 0.02, k); if (v > 0.86) f.flat(xs[i] + 1 + v * 2, xs[i] + 2.6 + v * 2, zs[j] + 0.8, zs[j] + 2.4, G + 0.026, 0x89847a); }
+    // rust below the downpipes, drink below the bars, and what a crowd's shoes leave
+    const stain = (x, z, r, hex, n) => { for (let i = 0; i < 9; i++) { const e = q => { const a = q / 9 * 2 * PI, k = r * (0.7 + 0.45 * hash(q % 9, n)); return [x + Math.cos(a) * k, G + 0.028, z + Math.sin(a) * k * 0.8]; }; f.tri([x, G + 0.028, z], e(i + 1), e(i), hex); } };
+    for (let i = 0; i < 44; i++) stain(-186 + hash(i, 71) * 308, AZ + 0.8 + hash(i, 72) * 12, 0.25 + hash(i, 73) * 0.7, [0x8b8579, 0x938a7b, 0x827a6d][i % 3], i);
+    yield;
+    b.r.sheet(106, 4, (i, j, o) => { const d = 1 - j / 4; o.x = -190 + i * 3; o.y = G + 0.024; o.z = mix(W + 0.7, AZ, d); o.hex = lerpHex(0x9b6a56, 0xb39a86, clamp((d < 0.1 || d > 0.95 ? 0.1 : 0.55) + (hash(i, j) - 0.5) * 0.4, 0, 1)); });
+    f.flat(-190, 128, AZ - 0.06, AZ + 0.12, G + 0.03, 0xc9a94a);
+    // two bars, each a counter under a striped awning
+    for (const x of BARS) {
+      P.box(x, 0.56, 36.6, 4.6, 1.12, 0.7, GREEN); P.box(x, 1.14, 36.55, 4.9, 0.07, 0.95, OAK); P.box(x, 0.2, 36.22, 4.6, 0.12, 0.04, BRASS); P.box(x, 1.05, 38.9, 4.6, 2.1, 0.5, 0x3a2216); S.solid(x - 2.45, x + 2.45, 36.1, 37.05, 0, 1.2); S.solid(x - 2.3, x + 2.3, 38.6, 39.2, 0, 2.2);
+      for (const s of [-2.5, 2.5]) for (const z of [35.7, 39.1]) P.rod(x + s, 0, z, x + s, 2.9, z, 0.045, WHITE, 6);
+      for (let i = 0; i < 10; i++) { const a = x - 2.8 + i * 0.56, c = i & 1 ? 0xf1ece0 : 0x2a5a3c, e = a + 0.56; P.quad([a, 2.75, 35.2], [a, 3.35, 37.4], [e, 3.35, 37.4], [e, 2.75, 35.2], c); P.quad([a, 3.35, 37.4], [a, 2.75, 39.6], [e, 2.75, 39.6], [e, 3.35, 37.4], c); P.quad([a, 2.75, 35.2], [e, 2.75, 35.2], [e, 2.5, 35.2], [a, 2.5, 35.2], c); }
+      P.in(LIT.dim, B => { for (let i = 0; i < 9; i++) for (const y of [1.5, 1.9]) B.lathe(x - 2 + i * 0.5, y, 38.62, [[0.045, 0], [0.045, 0.2], [0.018, 0.26], [0.018, 0.33]], 6, [0x4c2a12, 0x2c4a2c, 0xb8893c][(i + (y > 1.6 ? 1 : 0)) % 3]); for (const y of [1.48, 1.88]) B.box(x, y, 38.62, 4.4, 0.03, 0.2, OAK); });
+      b.s.board(x, 2.3, 35.17, 2.6, 0.4, T.beer, PI); for (let i = 0; i < 6; i++) P.lathe(x - 1.9 + i * 0.75, 1.175, 36.4 + hash(i, x) * 0.3, [[0.034, 0], [0.043, 0.15]], 7, i % 3 ? 0xd9a53a : 0xe9e4d8);
+      for (let i = 0; i < 3; i++) P.lathe(x + 3.1, i > 1 ? 0.62 : 0, 37 + (i % 2) * 0.62 + (i > 1 ? 0.3 : 0), [[0.24, 0], [0.28, 0.12], [0.28, 0.48], [0.24, 0.6], [0, 0.6]], 12, 0x9ba3a3); S.solid(x + 2.8, x + 3.4, 36.7, 38, 0, 1.2);
+      C.post(x - 0.6, 37.8, G + 0.02, 0, -1, { job: "Bartender", outfit: 0xf0ede4 });
+      for (const [u, v] of [[-4.6, 33.4], [4.8, 33.2], [0.6, 32.2]]) { P.lathe(x + u, G, v, [[0.3, 0], [0.3, 0.03], [0.04, 0.07], [0.04, 1.06]], 10, IRON); P.lathe(x + u, G + 1.06, v, [[0.36, 0], [0.38, 0.03], [0, 0.031]], 14, OAK); S.solid(x + u - 0.28, x + u + 0.28, v - 0.28, v + 0.28, 0, 1.1); for (let i = 0; i < 3; i++) P.lathe(x + u + (hash(i, u) - 0.5) * 0.4, G + 1.092, v + (hash(i, v) - 0.5) * 0.4, [[0.034, 0], [0.043, 0.15]], 7, i ? 0xd9a53a : 0xe9e4d8); knot(C, x + u, v, 0.78, 3 + (i3(u) % 2), 0); }
+      for (let i = 0; i < 4; i++) C.standing.push([x - 1.5 + i * 0.95 + hash(i, 9) * 0.2, G + 0.02, 35.65 - (i % 2) * 0.1, (hash(i, 8) - 0.5) * 0.5, 1]);
+    }
+    yield;
+    // benches that face the track, bins that want emptying
+    for (const [x, z] of SEATS) { for (let k = 0; k < 4; k++) P.box(x, 0.47, z - 0.18 + k * 0.125, 2.2, 0.035, 0.1, GREEN); for (let k = 0; k < 3; k++) P.box(x, 0.62 + k * 0.13, z + 0.29 + k * 0.03, 2.2, 0.1, 0.03, GREEN); for (const s of [-0.95, 0, 0.95]) { P.box(x + s, 0.24, z + 0.02, 0.05, 0.48, 0.42, IRON); P.bar(x + s, 0.5, z + 0.26, x + s, 0.94, z + 0.38, 0.05, IRON); } S.solid(x - 1.1, x + 1.1, z - 0.25, z + 0.36, 0, 0.5); for (let i = 0; i < 3; i++) if (hash(i, x) < 0.7) C.seats.push([x - 0.7 + i * 0.7, G + 0.02, z + 0.02, 0, -1]); }
+    for (const [x, z] of [[-141, 37.2], [-90, 38], [-74, 28.2], [-36, 28], [-24, 37.6], [4, 28.2], [18, 38], [40, 28.4], [79, 30.4], [-107, 28.2]]) { P.lathe(x, G, z, [[0.26, 0], [0.3, 0.8], [0.33, 0.84], [0.33, 0.9], [0.27, 0.9], [0.24, 0.7], [0, 0.72]], 12, GREEN); S.solid(x - 0.28, x + 0.28, z - 0.28, z + 0.28, 0, 0.9); for (let i = 0; i < 5; i++) P.box(x + (hash(i, x) - 0.5) * 0.3, G + 0.86 + hash(i, 4) * 0.1, z + (hash(i, z) - 0.5) * 0.3, 0.12, 0.1, 0.12, [0xe9e4d8, 0xc2452f, 0xd9b64a, 0xe9e4d8, 0x8fa9bf][i], hash(i, 5) * 3, hash(i, 6)); }
+  }
+  const i3 = v => Math.abs(Math.round(v * 10));
+  // n people in a ring about a place, open toward the track, so that no one stands with his back to a race
+  function knot(C, x, z, r, n, seed) { const t = hash(i3(x), i3(z) + (seed || 0)) * 0.5; for (let i = 0; i < n; i++) { const a = -0.35 + t + (PI + 0.5) * (i + 0.5) / n + (hash(i, i3(x + z)) - 0.5) * 0.25, u = Math.cos(a), v = Math.sin(a); C.standing.push([x + u * r, G + 0.02, z + v * r, -u * 0.8, -v - 0.25].concat(hash(i, i3(z)) < 0.6 ? ["talk"] : [])); } }
   function* stand(C, F) {
     const b = C.bags(), P = b.p, X = b.c, S = C.site, crowdSeg = k => { const L2 = []; let x = SX0; if (LOW.y + k * LOW.rise < 3.7) for (const [a, e] of TUN) { L2.push([x, a]); x = e; } L2.push([x, SX1]); return L2; };
     // ---- the apron, brick by the rail and three broad steps up to the seats
-    b.f.flat(-190, 128, W + 0.7, 40, G + 0.02, 0xa39c8d); for (let i = 0; i < 26; i++) b.f.flat(-190 + i * 12.24, -189.95 + i * 12.24, W + 0.7, 40, G + 0.026, 0x7b7466); b.f.flat(-190, 128, 31, 31.06, G + 0.026, 0x7b7466);
+    yield* apron(C, b);
     b.f.flat(PATH[0], PATH[1], W + 0.5, 90, G + 0.035, 0x7a5a3e); S.plat(-190, 128, W + 0.7, 40, G + 0.02);
     // ---- the lower tier and its front wall
     LOW.box = (x, k) => k < 4 && Math.abs(x) < 27;
@@ -181,7 +214,7 @@
     }
     yield;
     // ---- boxes for the owners, in front of the post
-    for (let x2 = -26.7; x2 < 27; x2 += 2.67) if (!TUN.some(t => x2 > t[0] - 0.4 && x2 < t[1] + 0.4)) X.cut("iron", [x2, LOW.y + 0.02, LOW.z + 0.1], [x2, LOW.y + 3 * LOW.rise + 0.02, LOW.z + 3.5], WHITE, 0.62);
+    for (let x2 = -26.7; x2 < 27; x2 += 2.67) if (!TUN.some(t => x2 > t[0] - 0.4 && x2 < t[1] + 0.4)) { const y = LOW.y + 0.62, e = 3 * LOW.rise; P.bar(x2, y, LOW.z + 0.12, x2, y + e, LOW.z + 3.5, 0.045, BRASS); P.bar(x2, y - 0.3, LOW.z + 0.12, x2, y + e - 0.3, LOW.z + 3.5, 0.025, DKGREEN); for (let k = 0; k < 4; k++) P.rod(x2, LOW.y + k * LOW.rise, LOW.z + 0.14 + k * 1.12, x2, y + k * LOW.rise, LOW.z + 0.14 + k * 1.12, 0.02, DKGREEN, 6); }
     // ---- the gallery behind the lower tier, and the upper floor's underside
     const zc = LOW.z + LOW.rows * LOW.dep; P.flat(SX0, SX1, zc, 75, DECK, 0xb7b0a0); S.plat(SX0, SX1, zc, 75, DECK, { thick: 0.5 }); P.quad([SX1, DECK - LOW.rise, zc], [SX0, DECK - LOW.rise, zc], [SX0, DECK, zc], [SX1, DECK, zc], 0xa9a294);
     P.in(LIT.dim, B => { B.quad([SX0, 10.6, 49], [SX1, 10.6, 49], [SX1, 10.6, 75], [SX0, 10.6, 75], CREAM); for (let i = 0; i <= NB; i++) B.box(SX0 + i * BAY, 10.42, 62, 0.22, 0.34, 26, WHITE); for (const z of [50.2, 59.6, 68]) B.box((SX0 + SX1) / 2, 10.42, z, SX1 - SX0, 0.34, 0.24, WHITE); });
@@ -353,15 +386,15 @@
   const plank = (C, b, ax, az, bx, bz, hex, h, rails2) => { const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 2.6)); h = h || 1.25; for (let i = 0; i <= n; i++) { const x = mix(ax, bx, i / n), z = mix(az, bz, i / n); b.p.box(x, h / 2, z, 0.12, h + 0.06, 0.12, hex, 0, 0, 0, true); } for (let k = 1; k <= (rails2 || 3); k++) b.p.bar(ax, h * k / (rails2 || 3) - 0.06, az, bx, h * k / (rails2 || 3) - 0.06, bz, 0.09, hex); C.site.fence(ax, az, bx, bz, 0.14, 0, h); };
   function* paddock(C, F) {
     const b = C.bags(), P = b.p, X = b.c, S = C.site, E = (a, r) => [PAD.x + Math.cos(a) * (PAD.rx + r), PAD.z + Math.sin(a) * (PAD.rz + r)], n = 48;
-    b.f.flat(SX0, SX1 + 6, 75.2, 84, G + 0.02, 0x9a5745); for (let i = 0; i < 28; i++) b.f.flat(SX0 + i * 6, SX0 + i * 6 + 0.05, 75.2, 84, G + 0.026, 0x7a4234); for (const z of [78, 81]) b.f.flat(SX0, SX1 + 6, z, z + 0.05, G + 0.026, 0x7a4234);
+    b.r.sheet(58, 5, (i, j, o) => { o.x = mix(SX0, SX1 + 6, i / 58); o.y = G + 0.022; o.z = mix(84, 75.2, j / 5); o.hex = lerpHex(0x94604e, 0xab8f7c, clamp((j > 0 && j < 5 ? 0.45 : 0.1) + (hash(i, j + 3) - 0.5) * 0.5, 0, 1)); });
     // the ring: a rubber path round a lawn
-    for (let i = 0; i < n; i++) { const a = i / n * 2 * PI, c = (i + 1) / n * 2 * PI, p = [E(a, 0), E(c, 0), E(c, -4), E(a, -4)]; b.f.quad([p[1][0], G + 0.03, p[1][1]], [p[0][0], G + 0.03, p[0][1]], [p[3][0], G + 0.03, p[3][1]], [p[2][0], G + 0.03, p[2][1]], RUBBER); if (i % 2 === 0) { const e = E((i + 2) / n * 2 * PI, 0.5), d = E(a, 0.5); if (!(Math.sin(a) > 0.8 && Math.abs(Math.cos(a)) < 0.5) && !(a > 5.95 || a < 0.2)) { for (const y of [0.55, 1.1]) P.rod(d[0], y, d[1], e[0], y, e[1], y > 1 ? 0.05 : 0.03, WHITE, 6); P.rod(d[0], 0, d[1], d[0], 1.1, d[1], 0.05, WHITE, 6); S.fence(d[0], d[1], e[0], e[1], 0.14, 0, 1.1); } const u = E(a, -4.4), v = E((i + 2) / n * 2 * PI, -4.4); X.hedge(u[0], u[1], v[0], v[1], 0.5, 0.55, G); } }
+    for (let i = 0; i < n; i++) { const a = i / n * 2 * PI, c = (i + 1) / n * 2 * PI, worn = (k, r) => lerpHex(RUBBER, 0xa38f7c, clamp([0.08, 0.5, 0.78, 0.5, 0.08][r] + (hash(k % n, r) - 0.5) * 0.3, 0, 1)); b.r.sheet(1, 4, (u, r, o) => { const e = E(u ? c : a, -4 + r), q = u ? i + 1 : i; o.x = e[0]; o.y = G + 0.03; o.z = e[1]; o.hex = worn(q, r); }); if (i % 2 === 0) { const e = E((i + 2) / n * 2 * PI, 0.5), d = E(a, 0.5); if (!(Math.sin(a) > 0.8 && Math.abs(Math.cos(a)) < 0.5) && !(a > 5.95 || a < 0.2)) { for (const y of [0.55, 1.1]) P.rod(d[0], y, d[1], e[0], y, e[1], y > 1 ? 0.05 : 0.03, WHITE, 6); P.rod(d[0], 0, d[1], d[0], 1.1, d[1], 0.05, WHITE, 6); S.fence(d[0], d[1], e[0], e[1], 0.14, 0, 1.1); } const u = E(a, -4.4), v = E((i + 2) / n * 2 * PI, -4.4); X.hedge(u[0], u[1], v[0], v[1], 0.5, 0.55, G); } }
     bed(b, PAD.x, PAD.z, 6, 2, [0xd8262d, 0xf5f0e4, 0xd8262d]);
     // a bronze horse on a stone block, in the middle of the ring
     P.box(PAD.x, 0.75, PAD.z, 3.2, 1.4, 1.5, STONE); P.box(PAD.x, 1.5, PAD.z, 3.5, 0.14, 1.8, 0xcfc8b8); S.solid(PAD.x - 1.7, PAD.x + 1.7, PAD.z - 0.9, PAD.z + 0.9, 0, 1.6);
     yield;
     // the saddling stalls: ten, open to the ring, each with its number and its colour
-    const sx1 = SHED.x0 + STALLS * SHED.w, zb = SHED.z1, zf = SHED.z0; b.f.flat(SHED.x0 - 1, sx1 + 1, zf - 6, zb + 0.4, G + 0.02, RUBBER); P.box((SHED.x0 + sx1) / 2, 1.8, zb, sx1 - SHED.x0, 3.6, 0.18, WHITE); S.solid(SHED.x0, sx1, zb - 0.1, zb + 0.1, 0, 3.5); P.box((SHED.x0 + sx1) / 2, 0.62, zb - 0.12, sx1 - SHED.x0, 1.24, 0.06, 0x7d4030);
+    const sx1 = SHED.x0 + STALLS * SHED.w, zb = SHED.z1, zf = SHED.z0; b.r.sheet(42, 7, (i, j, o) => { o.x = mix(SHED.x0 - 1, sx1 + 1, i / 42); o.z = mix(zb + 0.4, zf - 6, j / 7); o.y = G + 0.024; o.hex = lerpHex(RUBBER, 0xa38f7c, clamp((j > 3 && j < 7 ? 0.5 : 0.12) + (hash(i, j + 11) - 0.5) * 0.4, 0, 1)); }); P.box((SHED.x0 + sx1) / 2, 1.8, zb, sx1 - SHED.x0, 3.6, 0.18, WHITE); S.solid(SHED.x0, sx1, zb - 0.1, zb + 0.1, 0, 3.5); P.box((SHED.x0 + sx1) / 2, 0.62, zb - 0.12, sx1 - SHED.x0, 1.24, 0.06, 0x7d4030);
     for (let i = 0; i <= STALLS; i++) { const x = SHED.x0 + i * SHED.w; P.box(x, 1.05, (zf + zb) / 2, 0.14, 2.1, zb - zf, i % 10 ? CREAM : WHITE); P.box(x, 2.14, (zf + zb) / 2, 0.2, 0.09, zb - zf + 0.1, GREEN); P.box(x, 1.75, zf, 0.22, 3.5, 0.22, GREEN); S.solid(x - 0.1, x + 0.1, zf - 0.1, zb, 0, 3.4);
       if (i < STALLS) { b.s.board(x + SHED.w / 2, 3.06, zf - 0.14, 0.72, 0.72, T.stall[i], PI); P.box(x + SHED.w / 2, 3.06, zf - 0.06, 0.84, 0.84, 0.1, GREEN); P.rod(x + 0.6, 1.5, zb - 0.16, x + 1.1, 1.5, zb - 0.16, 0.03, BRASS, 6); P.lathe(x + SHED.w - 0.6, G, zb - 0.6, [[0.17, 0], [0.22, 0.34], [0.19, 0.34], [0.15, 0.05]], 10, i & 1 ? 0x2b5fa8 : 0xb8272d); } }
     P.box((SHED.x0 + sx1) / 2, 3.4, zf, sx1 - SHED.x0 + 0.4, 0.3, 0.26, WHITE); { const y0 = 3.5, y1 = 5.4, zm = (zf + zb) / 2, xa = SHED.x0 - 0.8, xb = sx1 + 0.8, za = zf - 1.4, zc = zb + 0.7, m = 10; for (let j = 0; j < m; j++) for (const [z, d] of [[za, 1], [zc, -1]]) { const k0 = j / m, k1 = Math.min(1, (j + 1.05) / m), p = mix(z, zm, k0), q = mix(z, zm, k1), a = mix(y0, y1, k0) + 0.05, c = mix(y0, y1, k1); for (let i = 0; i < 9; i++) { const u = mix(xa, xb, i / 9), v = mix(xa, xb, (i + 1) / 9); d > 0 ? P.quad([v, a, p], [u, a, p], [u, c, q], [v, c, q], slateOf(i, j)) : P.quad([u, a, p], [v, a, p], [v, c, q], [u, c, q], slateOf(i + 9, j)); } } for (const x of [xa + 0.5, xb - 0.5]) { const t = [[x, y0, za + 0.6], [x, y0, zc - 0.5], [x, y1 - 0.1, zm]]; P.tri(t[0], t[1], t[2], WHITE); P.tri(t[1], t[0], t[2], WHITE); } P.in(LIT.dim, B => { B.quad([xa, y0 - 0.02, za], [xb, y0 - 0.02, za], [xb, y1 - 0.12, zm], [xa, y1 - 0.12, zm], CREAM); B.quad([xa, y1 - 0.12, zm], [xb, y1 - 0.12, zm], [xb, y0 - 0.02, zc], [xa, y0 - 0.02, zc], CREAM); }); X.cut("valance", [xb, y0 - 0.55, za + 0.02], [xa, y0 - 0.55, za + 0.02], WHITE); b.s.board((xa + xb) / 2, 4.35, za - 0.02, 5, 0.74, T.pad, PI); P.box((xa + xb) / 2, 4.35, za + 0.1, 5.3, 0.92, 0.16, GREEN); }
@@ -425,8 +458,11 @@
     const run = (ax, az, bx, bz) => plank(C, b, ax, az, bx, bz, 0xe9e4d8, 1.4, 4), e = 2.5; run(RX0 + e, RZ1 - 6, DRIVE - 26.5, RZ1 - 6); run(DRIVE + 26.5, RZ1 - 6, RX1 - e, RZ1 - 6); yield; run(RX0 + e, RZ0 + e, RX0 + e, RZ1 - 6); run(RX1 - e, RZ0 + e, RX1 - e, RZ1 - 6); run(RX0 + e, RZ0 + e, RX1 - e, RZ0 + e); yield;
     for (const [a, c] of [[-150, 46]]) X.hedge(a, 186, c, 186, 1, 1.2, G);
     for (let i = 0; i < 22; i++) C.trees.push([-384 + i * 21.4 + hash(i, 1) * 6, -196.6, 8 + hash(i, 2) * 4]); for (let i = 0; i < 12; i++) C.trees.push([-384 + hash(i, 3) * 3, -170 + i * 26, 9 + hash(i, 4) * 3]); for (let i = 0; i < 9; i++) C.trees.push([250 - hash(i, 5) * 8, -150 + i * 34, 8 + hash(i, 6) * 4]); for (let i = 0; i < 7; i++) C.trees.push([120 + i * 14, 150 + hash(i, 7) * 26, 8 + hash(i, 8) * 3]);
-    // the rail's people: two deep before the post, thinner away from it
-    for (let i = 0; i < 260; i++) { const x = (hash(i, 31) + hash(i, 32) + hash(i, 33) - 1.5) * 150 - 12, d = Math.pow(hash(i, 34), 2.2) * 12; if (x < -150 || x > 50 || x > PATH[0] - 2 && x < PATH[1] + 2) continue; C.standing.push([x, G + 0.02, W + 1.7 + d, (hash(i, 35) - 0.5) * 0.8, -1]); }
+    // the rail's people: shoulder to shoulder in clumps, most of them before the post, a second row where the clump is a thick one
+    const open = x => x > -168 && x < 50 && !(x > PATH[0] - 2 && x < PATH[1] + 2); let at = -168;
+    for (let i = 0; at < 50; i++) { const near = Math.exp(-Math.pow((at + 6) / 52, 2)), n = 2 + Math.floor(hash(i, 31) * (2 + near * 7)); for (let k = 0; k < n; k++) { const x = at + k * (0.6 + hash(i, k) * 0.16); if (!open(x)) continue; C.standing.push([x, G + 0.02, W + 1.62 + hash(k, i) * 0.16, (hash(i, k + 5) - 0.5) * 0.7, -1]); if (n > 4 && hash(k, i + 40) < 0.7) C.standing.push([x + 0.3, G + 0.02, W + 2.35 + hash(k, i + 9) * 0.35, (hash(i, k + 6) - 0.5) * 0.5, -1]); } at += n * 0.66 + 0.9 + hash(i, 33) * (3 + (1 - near) * 16); }
+    // and knots of friends further back
+    for (let i = 0; i < 26; i++) { const x = (hash(i, 36) + hash(i, 37) - 1) * 96 - 14, z = 27.4 + hash(i, 38) * 7; if (open(x) && !BARS.some(q => Math.abs(q - x) < 6.5 && z > 30) && !SEATS.some(q => Math.abs(q[0] - x) < 2 && Math.abs(q[1] - z) < 1.6)) knot(C, x, z, 0.62 + hash(i, 39) * 0.2, 2 + (i % 4), i); }
     C.lay(F, b, "yard"); yield;
   }
 
@@ -557,6 +593,15 @@
   }
   const paper = (b, x, y, z, a) => b.s.at(x, y, z, a, B => B.quad([-0.11, 0, 0.15], [0.11, 0, 0.15], [0.11, 0, -0.15], [-0.11, 0, -0.15], 0xffffff, T.page));
 
+  // losing tickets, let fall where people stood; how many lie there now is how much of the mesh is drawn (torn, below)
+  function* tickets(C, G2) {
+    const B = new K.Bag(), N = PHONE ? 300 : 1100; for (let i = 0; i < N; i++) { const rail = hash(i, 81) < 0.6, x = (hash(i, 82) + hash(i, 83) - 1) * 118 - 26, z = rail ? W + 1 + Math.pow(hash(i, 84), 1.7) * 5 : 27 + hash(i, 85) * 12.4, w = 0.045 + hash(i, 86) * 0.055; B.at(x, G + 0.034 + hash(i, 88) * 0.006, z, hash(i, 87) * 3.2, q => q.flat(-w, w, -0.035, 0.035, 0, TICKET[i & 3])); }
+    const m = C.torn = B.mesh(C.M.paint, "course-horse-tickets", { cast: false }); m.geometry.setDrawRange(0, 0); C.tornN = N; C.tornK = C.tornK || 0.12; G2.add(m); m.updateMatrixWorld(true); yield;
+  }
+  function torn(C, dt) {
+    const ph = C.state && C.state.phase, to = ph === "official" ? 1 : ph === "racing" ? C.tornK : 0.12, k = C.tornK = to > C.tornK ? Math.min(to, C.tornK + dt * 0.16) : Math.max(to, C.tornK - dt * 0.016); C.torn.geometry.setDrawRange(0, Math.floor(k * C.tornN) * 6);
+  }
+
   // what a clerk at a window does for you: takes a bet, or (the race secretary) your own horse's name
   function clerkOf(C, ped, sec) {
     const I = CBZ.interactions, D = () => CBZ.derby, label = sec ? "Enter a horse" : C.id === "dog" ? "Bet dogs" : "Bet horses"; ped._courseClerk = C.id; if (!I || !I.registerFor) return; CBZ.cityVerbWord?.keep?.(label);
@@ -609,6 +654,7 @@
     const g = C.gate; if (!g || !C.gateG) return;
     if (g.want && g.open < 3) { g.open += dt / 0.16; swing(C); } if (g.want) { g.t += dt; const dd = distOf(g.id); if (g.t > 9 && !dd.chute && g.off < 1) { g.off = Math.min(1, g.off + dt / 14); setGate(C); } }
     if (C.fleet) rounds(C, dt, d);
+    if (C.torn) torn(C, dt);
     if (d > 160) return; for (const o of C.home || []) o.H.drive(dt, { x: o.x, z: o.z, y: G + 0.04, heading: o.h, ground: () => G + 0.04, lookYaw: Math.sin(C.t * 0.3 + o.x) * 0.5 });
   }
 
@@ -620,8 +666,8 @@
   }
 
   function* far(C, F) { yield* ground(C, F); yield* rails(C, F); yield* stand(C, F); yield* roofs(C, F); yield* rear(C, F); yield* infield(C, F); yield* paddock(C, F); yield* barns(C, F); yield* yard(C, F); yield* startGate(C, F); yield* machines(C, F); }
-  function* near(C, G2) { C.staff.length = 0; C.standing = C.standing.filter(p => !(p[0] > HALL.x0 && p[0] < HALL.x1 && p[2] > HALL.z0 && p[2] < HALL.z1)); C.site.near = C.site.cols.length; yield* hall(C, G2); yield* residents(C, G2); }
-  function dropped(C) { for (const o of C.home || []) o.H.dispose(); C.home = null; const S = C.site, L2 = new Set(S.cols.splice(S.near)); for (let i = CBZ.colliders.length - 1; i >= 0; i--) if (L2.has(CBZ.colliders[i])) CBZ.colliders.splice(i, 1); CBZ.markCollidersDirty?.(); if (C.gate) { C.gate.cols = (C.gate.cols || []).filter(c => S.cols.includes(c)); setGate(C); } }
+  function* near(C, G2) { C.staff.length = 0; C.standing = C.standing.filter(p => !(p[0] > HALL.x0 && p[0] < HALL.x1 && p[2] > HALL.z0 && p[2] < HALL.z1)); C.site.near = C.site.cols.length; yield* hall(C, G2); yield* tickets(C, G2); yield* residents(C, G2); }
+  function dropped(C) { C.torn = null; for (const o of C.home || []) o.H.dispose(); C.home = null; const S = C.site, L2 = new Set(S.cols.splice(S.near)); for (let i = CBZ.colliders.length - 1; i >= 0; i--) if (L2.has(CBZ.colliders[i])) CBZ.colliders.splice(i, 1); CBZ.markCollidersDirty?.(); if (C.gate) { C.gate.cols = (C.gate.cols || []).filter(c => S.cols.includes(c)); setGate(C); } }
 
   const m = f => Math.round(f * FUR), SPEC = K.HORSE = {
     id: "horse", name: NAME, subtitle: "Horse racing", kind: "racepark", laneW: LANE, dirt: "dirt", mown: 1.5, crowd: 3000, rect: RECT, door: [MID, 80], flood: [0.95, 0.93, 0.86], lampHex: 0xfff4df, lampSize: 1.7,
@@ -650,7 +696,7 @@
   // the hats of a race day: a straw or a felt for the men, a wide brim for the women (Frontier's crowd has its own, frontier/street_hats.js)
   const CG = CBZ.crowdGPU; if (!CBZ.FRONTIER && CG && CG.gear && CBZ.headwear && !CBZ.stickLook) CG.gear((ch, B) => {
     const H = CBZ.headwear, fem = B && B.build === "f"; H.wear(ch, fem ? "sun" : "fedora", { owner: "outfit", color: 0xffffff }); const g = ch._hw && ch._hw.layers && ch._hw.layers.outfit && ch._hw.layers.outfit.group; if (!g) return;
-    const at = g.parent, hat = new THREE.Group(); hat.name = "race-hat"; hat.position.copy(g.position); hat.quaternion.copy(g.quaternion); hat.scale.copy(g.scale).multiplyScalar(1.05); const E = H.geometry(fem ? "sun" : "fedora", ch.headForm || (fem ? "f" : "m"), null, 1);
+    const at = g.parent, hat = new THREE.Group(); hat.name = "race-hat"; hat.position.copy(g.position); hat.quaternion.copy(g.quaternion); hat.scale.copy(g.scale).multiply({ x: 1.09, y: fem ? 1.2 : 1.1, z: 1.09 }); if (fem) hat.position.y += 0.012; const E = H.geometry(fem ? "sun" : "fedora", ch.headForm || (fem ? "f" : "m"), null, 1);
     for (const k of ["main", "under"]) { const q = E && E.geos[k]; if (!q) continue; const o = new THREE.Mesh(q, new THREE.MeshLambertMaterial({ color: 0xffffff })); o.name = "race-hat"; o.userData.cgGear = 1; o.userData.cgSlot = 8; hat.add(o); } H.wear(ch, null, { owner: "outfit" }); if (at) at.add(hat);
   });
 })();
