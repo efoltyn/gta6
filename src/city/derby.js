@@ -56,7 +56,7 @@
     if (kind === "dog") { const r = dice(4021); DOGN.forEach(function (n, i) { const b = () => clamp((r() + r() + r()) / 2 - .25, 0, 1); L.push({ name: n, breed: "greyhound", coat: ["brindle", "black", "brindle", "fawn", "blue", "white", "red"][(r() * 7) | 0], seed: 900 + i, sex: r() < .5 ? "dog" : "bitch", q: { top: 19 * (.965 + .07 * b()), accel: 9 * (.85 + .3 * b()), wind: .3 + .5 * b(), heart: b() }, style: "EPS"[(r() * 3) | 0] }); }); }
     else {
       const breeds = kind === "stock" ? ["quarter", "paint", "mustang", "arabian"] : kind === "draft" ? ["draft"] : ["thoroughbred"], n = kind === "stock" ? 72 : kind === "draft" ? 14 : 84;
-      for (let i = 0; i < n; i++) { const rec = CBZ.stable.roll({ breed: breeds[i % breeds.length], seed: 5000 + i * 37 + kind.length * 911, ages: [3, kind === "horse" ? 6 : 10], lift: kind === "horse" ? .1 : 0 }); if (used.has(rec.name)) rec.name = rec.name + (rec.sex === "mare" ? " Lass" : " Boy"); used.add(rec.name); const r = dice(rec.seed); L.push(Object.assign(rec, { q: CBZ.stable.real(rec, true), style: "EPPS"[(r() * 4) | 0], silks: silks(r) })); }
+      for (let i = 0; i < n; i++) { const rec = CBZ.stable.roll({ breed: breeds[i % breeds.length], seed: 5000 + i * 37 + kind.length * 911, ages: [3, kind === "horse" ? 6 : 10], lift: kind === "horse" ? .1 : 0 }); for (let k = 1; used.has(rec.name) && k < 9; k++) rec.name = CBZ.stable.roll({ breed: rec.breed, seed: rec.seed + k * 7001, sex: rec.sex }).name; used.add(rec.name); const r = dice(rec.seed); L.push(Object.assign(rec, { q: CBZ.stable.real(rec, true), style: "EPPS"[(r() * 4) | 0], silks: silks(r) })); }
     }
     for (const x of L) x.t = S.solo(x.q, kind === "dog" ? 480 : 1207, kind === "dog"); L.sort((a, b) => b.t - a.t); L.forEach((x, i) => { x.rank = i / (L.length - 1); }); void B; return (POOL[kind] = L);
   }
@@ -95,7 +95,7 @@
       return { num: i + 1, name: x.name, breed: x.breed, coat: x.coat, sex: x.sex, seed: x.seed, marks: x.marks, silks: x.silks, jockey: ride ? "You" : j ? j[0] : "", mine: mineHere, ride: ride, rec: x, last: lastRuns(x, r), sim: Object.assign({ num: i + 1, style: x.style, skill: skill, d: post.d != null ? post.d : 1.5 + i * (C.laneW || 1.45) }, x.q), odds: 2, frac: "1-1", ml: "1-1", place: 0, s: 0, d: 0, scratched: false };
     });
     // the better ones carry more lead, so that it is a race
-    const tops = D.runners.map((q) => q.sim.top).sort((a, b) => a - b), mid = tops[tops.length >> 1], load = c.breeds ? .55 : .25; for (const q of D.runners) q.sim.top += (mid - q.sim.top) * load;
+    const tops = D.runners.map((q) => q.sim.top).sort((a, b) => a - b), mid = tops[tops.length >> 1], load = c.breeds ? .74 : .3; for (const q of D.runners) q.sim.top += (mid - q.sim.top) * load;
     const ch = S.chances({ m: dist.m, field: D.runners.map((q) => q.sim), dogs: D.dogs }), handle = (D.dogs ? 7000 : 60000 + c.purse * .9) * (.8 + .5 * r());
     D.race = { no: no, name: raceName(D, c, r, kin), distance: dist.name, dist: dist.id, m: dist.m, gateS: dist.gateS, laps: dist.laps || 1, purse: c.purse, cls: c.name, fee: c.fee || 0, id: c.id };
     D.book = S.pools(ch, handle, r); D.runners.forEach((q, i) => { q.ml = S.frac(.84 / D.book.line[i]); }); prices(D, 0);
