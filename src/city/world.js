@@ -1136,7 +1136,8 @@
         CBZ.citySeaFieldBounds = seaLandBounds;
         // where water meets land, for what of the sea is drawn (world/water_spec.js waterSeaPick): squares of two texels,
         // wet if any texel in reach of the shader's own blend is
-        if (CBZ.deviceClass === "phone" && CBZ.waterSeaPick) {
+        const _gl2Sea = CBZ.deviceClass === "phone" || (!(CBZ.renderer && CBZ.renderer.isWebGPURenderer) && (CBZ.renderer && CBZ.renderer.capabilities ? !!CBZ.renderer.capabilities.isWebGL2 : typeof WebGL2RenderingContext !== "undefined"));
+        if (_gl2Sea && CBZ.waterSeaPick) {
           const N = MS >> 1, cw = (mb.maxX - mb.minX) / N, cd = (mb.maxZ - mb.minZ) / N, W = new Uint8Array(N * N), L = [];
           for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { let w = 0; for (let b = Math.max(0, j * 2 - 1); !w && b <= Math.min(MS - 1, j * 2 + 2); b++) for (let a = Math.max(0, i * 2 - 1); a <= Math.min(MS - 1, i * 2 + 2); a++) if (sgn[b * MS + a] < 1.6) { w = 1; break; } W[j * N + i] = w; }
           for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {

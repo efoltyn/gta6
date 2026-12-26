@@ -2551,8 +2551,11 @@
     if (EB) EB.tick(dt, nearLeak);
     if (!damaged.length) return;
     if (braced.length) braceTick(dt);
+    const share = (CBZ.net && CBZ.net.active) ? Math.min(SHARE, 3.5) : SHARE;
     // (what the people in it cost this frame, vehicles.js wardTick, comes out of the same share)
-    const spent = (CBZ.crashSpent || 0) + (foldAtNow === (CBZ.now || 0) ? foldSpent : 0), t0 = now() - spent; let did = spent > SHARE * 0.5; CBZ.crashSpent = 0;
+    const spent = (CBZ.crashSpent || 0) + (foldAtNow === (CBZ.now || 0) ? foldSpent : 0), t0 = now() - spent;
+    const tight = spent > 2 || (CBZ.frameWorkMs || 0) > 12;
+    let did = spent > share * 0.5 || tight; CBZ.crashSpent = 0;
     wob += dt; wobN++;
     // drain any fading entries first
     if (fading.length) for (let i = fading.length - 1; i >= 0; i--) {
@@ -2565,14 +2568,16 @@
     if (S) {
       if (S.length > 1) S.sort(function (a, b) { return camDist2(a) - camDist2(b); });
       const idle = { n: 0 };
+      let _doneCar = false;
       for (const e of S) {
-        if (did && now() - t0 > SHARE) break;
+        if (did && (now() - t0 > share || tight || (_doneCar && now() - t0 > 2))) break;
         if (!ensureScratch()) break; e.car.group.updateWorldMatrix(true, true); let left = false;
+        let _donePanel = false;
         for (const r of e.meshes) {
           if (r.n >= e.hitN && !(e.lined && r.mesh.name === "cabin_room" && !r.lined)) continue;
-          if (did && now() - t0 > SHARE) { left = true; break; }
-          const w = idle.n; if (towards(e, r, idle)) { left = true; if (idle.n === w) did = true; continue; }
-          did = true; catchUp(e, r);
+          if (did && (now() - t0 > share || tight || (_donePanel && now() - t0 > 2))) { left = true; break; }
+          const w = idle.n; if (towards(e, r, idle)) { left = true; if (idle.n === w) { did = true; _donePanel = true; _doneCar = true; } continue; }
+          did = true; _donePanel = true; _doneCar = true; catchUp(e, r);
         }
         if (!left) e.behind = e.soon = false;
       }

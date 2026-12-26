@@ -34,14 +34,15 @@
   });
   net.on("welcome", function () { if (CBZ.weatherDay) CBZ.weatherDay.said = function (a) { if (talk()) net.sendEv({ e: "sky", bolt: a }); }; });
   if (CBZ.onAlways) CBZ.onAlways(60.6, function (dt) {
+    const wdt = CBZ.wallDt == null ? dt : CBZ.wallDt;
     const on = talk(); NET.say = on ? crowdSay : null; if (on && have.length) { have = []; NET.quit(); }      // (the host has left and I am he now)
-    if (!on) { words.length = 0; NET.near.length = 0; if (live() && !net.isHost() && (sT += dt) > 1) { sT = 0; net.crowdBodies(); } return; }
-    if ((wT += dt) > 0.1) {
+    if (!on) { words.length = 0; NET.near.length = 0; if (live() && !net.isHost() && (sT += wdt) > 1) { sT = 0; net.crowdBodies(); } return; }
+    if ((wT += wdt) > 0.1) {
       wT = 0; let n = 0; for (const id of net.players.keys()) { const R = CBZ.netRemoteActor(id); if (R && !R.loading && R.at) { NET.near[n++] = R.at; } } NET.near.length = n;
       if (words.length) { net.sendEv({ e: "crowd", w: words }); words = []; }
       const s = wave(); if (!!s !== waveOn) { waveOn = !!s; net.sendEv({ e: "sky", wave: s || 0 }); }
     }
-    if ((sT += dt) > 1) {
+    if ((sT += wdt) > 1) {
       sT = 0; const L = NET.list(); if (L.length || net._crowdsWere) { net._crowdsWere = L.length; net.sendEv({ e: "crowds", l: L.map(function (id) { return [id, NET.now(id)]; }) }); }
       const s = wave(); if (s) net.sendEv({ e: "sky", at: s.at });
       const D = CBZ.weatherDay && CBZ.weatherDay.now(); if (D && ((dayT += 1) > 20 || D[0] !== dayN)) { dayT = 0; dayN = D[0]; net.sendEv({ e: "sky", day: D }); }

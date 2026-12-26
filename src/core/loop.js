@@ -121,7 +121,7 @@
                           // honour an owner-set value (don't clobber a toggle)
 
   function runUpdaters(ups, dt) {
-    const pStagOn = CBZ.deviceClass === "phone" && g.mode === "city" && (!CBZ.CONFIG || CBZ.CONFIG.PHONE_AMBIENT_STAGGER !== false);
+    const pStagOn = (CBZ.deviceClass === "phone" || !!(CBZ.net && CBZ.net.active)) && g.mode === "city" && (!CBZ.CONFIG || CBZ.CONFIG.PHONE_AMBIENT_STAGGER !== false);
     const pVeh = pStagOn && !!(CBZ.player && (CBZ.player.driving || CBZ.player._aircraft));
     if (pStagOn) phoneStagFrame++;
     for (let ui = 0, un = ups.length; ui < un; ui++) {

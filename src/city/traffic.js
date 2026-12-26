@@ -1613,6 +1613,7 @@
   }
 
   let emgLastElapsed = 0, emgArena = null, emgN = 0;
+  const _emgRem = [];
   CBZ.onUpdate(36.7, function (dt) {
     if (!emgOn()) { if (emg.length || liveHonks.length) CBZ.cityEmergencyReset(); return; }
     const A = streetArena();
@@ -1646,15 +1647,30 @@
       if (!e.grp || !e.grp.parent || e.dead || e._reap) { stolenEmg.splice(i, 1); continue; }   // chopped / exploded / cleared
       flashBeacon(e, dt);
     }
-    const cm = CBZ.deviceClass === "phone" && CBZ.camera ? CBZ.camera.matrixWorld.elements : null, dtF = dt;
+    const cm = CBZ.camera ? CBZ.camera.matrixWorld.elements : null, dtF = dt;
+    let _emgRemN = 0;
+    if (cm && CBZ.net && CBZ.net.isHost && CBZ.net.isHost() && CBZ.netRemoteList) {
+      _emgRem.length = 0;
+      CBZ.netRemoteList(_emgRem);
+      _emgRemN = _emgRem.length;
+    }
     emgN++;
     for (let i = emg.length - 1; i >= 0; i--) {
       const e = emg[i];
-      // (a phone: one behind you and not near takes one step in three, on the time it sat out)
+      // (one behind you and not near — nor near a guest — takes one step in three, on the time it sat out)
       dt = dtF;
       if (cm && e.pos && !e.dead && !e._reap) {
         const ex = e.pos.x - cm[12], ez = e.pos.z - cm[14];
-        if (ex * ex + ez * ez > 3600 && ex * cm[8] + ez * cm[10] > 0) {
+        let farAll = ex * ex + ez * ez > 3600 && ex * cm[8] + ez * cm[10] > 0;
+        if (farAll && _emgRemN) {
+          for (let ri = 0; ri < _emgRemN; ri++) {
+            const R = _emgRem[ri], q = R && (R.pos || (R.group && R.group.position));
+            if (!q) continue;
+            const rx = e.pos.x - q.x, rz = e.pos.z - q.z;
+            if (rx * rx + rz * rz <= 3600) { farAll = false; break; }
+          }
+        }
+        if (farAll) {
           e._emBank = Math.min(0.15, (e._emBank || 0) + dtF);
           if ((i + emgN) % 3) continue;
           dt = e._emBank;

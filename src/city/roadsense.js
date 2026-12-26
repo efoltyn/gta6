@@ -37,16 +37,38 @@
   // ---- THE SENSE
   const lies = R.lies = (p) => !!(p.dead || (p.ko || 0) > 0 || p._needsMedic);
   const there = (p) => !!(p && p.pos && !p.inCar && !p._cbzSeat && !p._inTrunk && !p.collected && !p.culled && !p._carried);
-  const pool = []; let poolAt = -1;
-  // everybody on foot, once a frame, in the order of x: a car looks only at those abreast of its way
-  function people() { const s = stamp(); if (s === poolAt) return pool; poolAt = s; pool.length = 0; for (const L of [CBZ.cityPeds, CBZ.cityCops, CBZ.cityMedics]) if (L) for (let i = 0; i < L.length; i++) if (there(L[i])) pool.push(L[i]); const P = CBZ.player; if (P && P.pos && !P.driving && !P._aircraft) pool.push(P); pool.sort((a, b) => a.pos.x - b.pos.x); return pool; }
+  const pool = [], _rsRem = []; let poolAt = -1, poolTick = -2, _rsFrame = 0;
+  // everybody on foot, refreshed every 2nd frame, in the order of x: a car looks only at those abreast of its way
+  function people() {
+    const s = stamp();
+    if (s === poolAt) return pool;
+    const anyNow = !!((CBZ.cityPeds && CBZ.cityPeds.length) || (CBZ.cityCops && CBZ.cityCops.length) || (CBZ.cityMedics && CBZ.cityMedics.length) || (CBZ.player && CBZ.player.pos && !CBZ.player.driving && !CBZ.player._aircraft));
+    if (poolAt >= 0 && (_rsFrame - poolTick) < 2 && (pool.length > 0) === anyNow) { poolAt = s; return pool; }
+    poolAt = s; poolTick = _rsFrame; pool.length = 0;
+    for (const L of [CBZ.cityPeds, CBZ.cityCops, CBZ.cityMedics]) if (L) for (let i = 0; i < L.length; i++) if (there(L[i])) pool.push(L[i]);
+    const P = CBZ.player; if (P && P.pos && !P.driving && !P._aircraft) pool.push(P);
+    const n = pool.length;
+    if (n > 1) {
+      if (n <= 96) {
+        for (let i = 1; i < n; i++) {
+          const cur = pool[i], cx = cur.pos.x;
+          let j = i - 1;
+          while (j >= 0 && pool[j].pos.x > cx) { pool[j + 1] = pool[j]; j--; }
+          pool[j + 1] = cur;
+        }
+      } else {
+        pool.sort((a, b) => a.pos.x - b.pos.x);
+      }
+    }
+    return pool;
+  }
   const GAP = { up: 2.0, down: 3.6 }, BRAKE = 5;
   R.way = function (c) {
     const s = stamp(); if (c._wayAt === s) return c._wayHit ? c._way : null; c._wayAt = s; c._wayHit = false; if (!c.pos || !R.brakes(c)) return null;
     const v = Math.abs(c.v || 0), h = half(c), fx = Math.sin(c.heading || 0), fz = Math.cos(c.heading || 0), len = clamp(6 + v + v * v / 9, 8, Math.max(46, v * v / 12)), y = c.pos.y || 0, L = people(), W = c._way || (c._way = { d: 0, p: null, down: false, crowd: false, cap: 0 });
     // (the slice of the street its way runs through)
     const x0 = c.pos.x + Math.min(0, fx * (len + h.l)) - 3, x1 = c.pos.x + Math.max(0, fx * (len + h.l)) + 3; let lo = 0, hi = L.length; while (lo < hi) { const m = (lo + hi) >> 1; if (L[m].pos.x < x0) lo = m + 1; else hi = m; }
-    let best = 1e9, who = null, down = false, wl = 0; for (let i = lo; i < L.length && L[i].pos.x <= x1; i++) { const p = L[i], dx = p.pos.x - c.pos.x, dz = p.pos.z - c.pos.z, a = dx * fx + dz * fz - h.l; if (a < -h.l || a > len || a >= best) continue; const dn = lies(p); if (Math.abs(dx * fz - dz * fx) > h.w + (dn ? (c._round && c._round.p === p ? 0.55 : 0.75) : 0.60)) continue;          // (already steering by him: his real breadth)
+    let best = 1e9, who = null, down = false, wl = 0; for (let i = lo; i < L.length && L[i].pos.x <= x1; i++) { const p = L[i]; if (!there(p)) continue; const dx = p.pos.x - c.pos.x, dz = p.pos.z - c.pos.z, a = dx * fx + dz * fz - h.l; if (a < -h.l || a > len || a >= best) continue; const dn = lies(p); if (Math.abs(dx * fz - dz * fx) > h.w + (dn ? (c._round && c._round.p === p ? 0.55 : 0.75) : 0.60)) continue;          // (already steering by him: his real breadth)
       if (Math.abs((p.pos.y || 0) - y) > 2.6 || p === c.npcDriver || (c._routeDrive && p === c._routeDrive.target)) continue; best = a; who = p; down = dn; wl = Math.abs(dx * fz - dz * fx); }
     let crowd = false; if (CBZ.crowds && CBZ.crowds.ahead) { const a = CBZ.crowds.ahead(c.pos.x + fx * (h.l - 1), c.pos.z + fz * (h.l - 1), fx, fz, Math.min(best, len) + 1, h.w + 0.6) - 1; if (a < best) { best = a; who = null; down = false; crowd = true; } }
     if (best > len) return null; const mul = c._mul || 1, gap = down ? GAP.down : GAP.up; W.d = Math.max(0, best); W.p = who; W.down = down; W.crowd = crowd; W.gap = gap; W.cap = Math.sqrt(2 * BRAKE * mul * Math.max(0, W.d - gap)); if (W.cap < 0.35) W.cap = 0;
@@ -56,10 +78,22 @@
     const T = c._thread; if (T && W.p && T.free > W.d + 6 && W.d > 0.7) W.cap = Math.max(W.cap, Math.min(T.hot ? 24 : 9, W.d / (T.side / 2.6 + 0.45)));
     c._wayHit = true; return W;
   };
+  function nearEye(x, z, cam, remN, lim) {
+    if (Math.abs(x - cam.x) + Math.abs(z - cam.z) <= lim) return true;
+    for (let r = 0; r < remN; r++) {
+      const rr = _rsRem[r], q = rr && (rr.pos || (rr.group && rr.group.position));
+      if (q && Math.abs(x - q.x) + Math.abs(z - q.z) <= lim) return true;
+    }
+    return false;
+  }
   // every car, whoever drives it: never faster than it can stop
   CBZ.onUpdate(36.95, function (dt) {
-    if (!CBZ.economyMode || !CBZ.economyMode()) return; const L = CBZ.cityCars || [], cam = CBZ.camera && CBZ.camera.position;
-    for (let i = 0; i < L.length; i++) { const c = L[i], v = c && c.v; if (!(v > 0.4) || c.dead || hasPlayer(c) || c._sleep || !c.pos) continue; if (cam && c.ai && c.road && !c.turning && Math.abs(c.pos.x - cam.x) + Math.abs(c.pos.z - cam.z) > 260) continue; const W = R.way(c); if (!W || v <= W.cap) continue; const n = Math.max(W.cap, v - 9 * (c._mul || 1) * dt), k = n / v; c.v = n; if (c.vx) c.vx *= k; if (c.vz) c.vz *= k; }
+    if (!CBZ.economyMode || !CBZ.economyMode()) return;
+    _rsFrame++;
+    let remN = 0;
+    if (CBZ.net && CBZ.net.isHost && CBZ.net.isHost() && CBZ.netRemoteList) { _rsRem.length = 0; CBZ.netRemoteList(_rsRem); remN = _rsRem.length; }
+    const L = CBZ.cityCars || [], cam = CBZ.camera && CBZ.camera.position;
+    for (let i = 0; i < L.length; i++) { const c = L[i], v = c && c.v; if (!(v > 0.4) || c.dead || hasPlayer(c) || c._sleep || !c.pos) continue; if (cam && c.ai && c.road && !c.turning) { if (!nearEye(c.pos.x, c.pos.z, cam, remN, 180)) continue; if (((i + _rsFrame) % 3) !== 0 && !nearEye(c.pos.x, c.pos.z, cam, remN, 120)) continue; } const W = R.way(c); if (!W || v <= W.cap) continue; const n = Math.max(W.cap, v - 9 * (c._mul || 1) * dt), k = n / v; c.v = n; if (c.vx) c.vx *= k; if (c.vz) c.vz *= k; }
     siren(dt); outs(dt);
   });
 

@@ -344,7 +344,7 @@
         p._floorReal = !!p._floorSeen || (moved && !CBZ.cityAccessAt(p.pos.x, p.pos.y, p.pos.z));
       }
       if (p._floorReal) {
-        if (CBZ.deviceClass === "phone" && (i + _liftN) % 3) continue;      // (bookkeeping; whoever is HELD, below, is held in every step)
+        if ((i + _liftN) % 3) continue;      // (bookkeeping; whoever is HELD, below, is held in every step)
         // a resident: his feet are peds.js's; the storey is the one he is on
         if (!(p.pos.y > 0.2)) { p._occupyY = 0; p._floorReal = false; LIFTED.splice(i, 1); continue; }
         const onFlight = CBZ.stairs && CBZ.stairs.flightAt && CBZ.stairs.flightAt(p.pos.x, p.pos.z, p.pos.y);

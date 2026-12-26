@@ -2612,9 +2612,10 @@
   const KEY_ICONS = ["home", "mission", "town", "chopper", "seen", "hospital", "bank", "guns", "gas", "casino", "carlot", "food", "board", "lot", "land", "estate", "fort", "sealed"];
   if (CBZ.onAlways) CBZ.onAlways(96.2, function () {
     if (map.active || !CBZ.game || CBZ.game.state !== "playing" || CBZ.cardUp || AHEAD.rest-- > 0) return;
-    if (CBZ.frameWorkMs > 20 || (CBZ.stepLoad && CBZ.stepLoad() >= 1)) return;
+    const netActive = !!(CBZ.net && CBZ.net.active);
+    if (CBZ.frameWorkMs > (netActive ? 8 : 10) || (CBZ.stepLoad && CBZ.stepLoad() >= 1)) return;
     const l = CBZ.stepLoadStats ? CBZ.stepLoadStats().load : 0;
-    const busyRoom = CBZ.net && CBZ.net.active && CBZ.frameWorkMs > 20;
+    const busyRoom = netActive && CBZ.frameWorkMs > 6;
     if ((l > 1 || busyRoom) && (++AHEAD.n & 3)) return;       // (a crowded frame gives a quarter)
     // (until the first picture is there, twice as much in an easy frame)
     if (!terrainAhead((PHONE ? 0.8 : 1) * (PREP.at || l > 0 || busyRoom ? 1 : 2.2))) AHEAD.rest = 30;

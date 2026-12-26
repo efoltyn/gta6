@@ -1880,6 +1880,7 @@
      the one frame that had no time for it. */
   let _mi = 0, _ml = 0;
   function measureAhead() {
+    if ((CBZ.frameWorkMs || 0) > 12) return;
     for (let tries = 0; tries < 6; tries++) {
       const L = _ml === 0 ? CBZ.bots : _ml === 1 ? CBZ.cityPeds : CBZ.cityCops;
       if (!L || _mi >= L.length) { _mi = 0; _ml = (_ml + 1) % 3; continue; }

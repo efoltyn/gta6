@@ -429,7 +429,7 @@
   }
 
   function tickPopulations() {
-    if (!populationIds.length || CBZ.citySpawnDraining) return;
+    if (!populationIds.length || CBZ.citySpawnDraining || !CBZ.player || !CBZ.player.pos) return;
     const liveRoot = cityRoot();
     // At most 1 fresh rig build per tick so authored populations never cause 30 ms spikes
     let budget = 1, checked = 0;
@@ -537,7 +537,16 @@
         actor.group.rotation.set(a.pitch || 0, a.yaw || 0, a.roll || 0);
       } else if (actor.group.rotation) actor.group.rotation.y = a.yaw || 0;
     }
-    if (actor.group.updateMatrixWorld) actor.group.updateMatrixWorld(true);
+    if (actor.group.visible !== false && actor.group.updateMatrixWorld) actor.group.updateMatrixWorld(true);
+    else if (actor.group.updateMatrixWorld) {
+      const P = CBZ.player && CBZ.player.pos, cam = CBZ.camera && CBZ.camera.position;
+      const ox = (rec.parent && rec.parent.position) ? rec.parent.position.x : actor.pos.x;
+      const oz = (rec.parent && rec.parent.position) ? rec.parent.position.z : actor.pos.z;
+      const nearP = P && (ox - P.x) * (ox - P.x) + (oz - P.z) * (oz - P.z) < 160 * 160;
+      const nearC = cam && (ox - cam.x) * (ox - cam.x) + (oz - cam.z) * (oz - cam.z) < 160 * 160;
+      if (nearP || nearC) actor.group.updateMatrixWorld(true);
+      else { actor.speed = 0; actor.state = rec.anchor.state || "sit"; return; }
+    }
     if (actor.group.getWorldPosition) actor.group.getWorldPosition(actor.pos);
     else {
       const p = worldPose(actor.group);
@@ -814,12 +823,14 @@
         cabinEventOff = typeof off === "function" ? off : true;
       } catch (_) { cabinEventOff = null; }
     }
-    for (let i = attached.length - 1; i >= 0; i--) syncAttached(attached[i], dt);
+    if (attached.length) {
+      for (let i = attached.length - 1; i >= 0; i--) syncAttached(attached[i], dt);
+    }
     cabinScanT -= dt;
     if (cabinScanT <= 0) {
       cabinScanT = 0.25;                 // incremental fill; no full-registry scan every frame
       populateAircraftCabins();
     }
-    tickPopulations();
+    if (populationIds.length) tickPopulations();
   });
 })();

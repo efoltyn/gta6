@@ -77,7 +77,7 @@
   // enter past 26 m, back to the real car inside 22 m (hysteresis). On a phone's sheet (below) it is the car to a fifth of a
   // millimetre, and a kerb of parked cars is forty draws apiece as themselves: from 14 m, and itself again at 11
   const NEARER = CBZ.deviceClass === "phone" && !(CBZ.CONFIG && (CBZ.CONFIG.CAR_SHEET === false || CBZ.CONFIG.CAR_SHEET === "0"));
-  const PROXY_IN = NEARER ? 14 : 26, PROXY_OUT = NEARER ? 11 : 22;
+  const PROXY_IN = NEARER ? 14 : 16, PROXY_OUT = NEARER ? 11 : 13;
   const PROXY_IN2 = PROXY_IN * PROXY_IN, PROXY_OUT2 = PROXY_OUT * PROXY_OUT;
   // == vehicles.js's sleep ring (the fog + 30 m, never under 150 m): the
   // pools draw a parked car all the way out to where the fog hides it
@@ -1321,7 +1321,7 @@
 
   // Is this proxy still exactly the car it was captured from? `deep`: down to each of its pieces (a lamp
   // lit, a dent), sixty things a car: every picture within 30 m, further off one in four.
-  function stillExact(rec, deep) {
+  function stillExact(rec, deep, d2) {
     const c = rec.car, grp = c.group;
     if (!grp || grp.visible !== false || !grp.parent || c.dead) return false;
     if (!rec.mover) {
@@ -1333,7 +1333,7 @@
     if (vis !== rec.vis || (!rec.mover && grp.children.length !== rec.gch) || (vis && vis.children.length !== rec.vch)) return false;
     const sl = CBZ.cityCarSleepable;
     if (!rec.mover && sl && !sl(c)) return false;
-    if (rec.mover && moverRefused(c, carDist2(c))) return false;
+    if (rec.mover && moverRefused(c, d2 != null ? d2 : carDist2(c))) return false;
     if (!deep) return true;
     const H = rec.hid;
     for (let i = 0; i < H.length; i++) if (H[i].visible !== false) return false;
@@ -1423,7 +1423,9 @@
       // 1,100+ raw meshes for 10 seconds; only flashing lightbars (4+ swaps in
       // 60 frames) back off to 120 frames.
       _rekeyMiss = false; _matSwap = false;
-      if (!stillExact(rec, ((frame + i) & 3) === 0 || carDist2(c) < 900)) {
+      const d2 = carDist2(c);
+      const deep = rec.mover ? (d2 < 900 || ((frame + i) & (d2 > 3600 ? 7 : 3)) === 0) : ((frame + i) & 15) === 0;
+      if (!stillExact(rec, deep, d2)) {
         release(c);
         if (_rekeyMiss) {
           c._proxyRetry = frame + 3;
@@ -1436,7 +1438,7 @@
         }
         continue;
       }
-      const d2 = carDist2(c), body = bodyOf(c), SD2 = Math.min(SD0, body), MD2 = Math.min(MD0, body);
+      const body = bodyOf(c), SD2 = Math.min(SD0, body), MD2 = Math.min(MD0, body);
       if (rec.mover) {
         // near again: the real car draws itself; past the fog: hidden (vehicles.js's cull)
         if (d2 < MOVE_OUT2) { release(c); continue; }

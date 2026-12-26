@@ -6518,6 +6518,7 @@
       if (o.material && !o.material._shared && o.material.dispose) o.material.dispose();
     });
     car._reap = true;
+    _reapPending = true;
   }
 
   /* ============================================================
@@ -6644,10 +6645,11 @@
     return _escCars;
   }
 
+  let _reapPending = false;
   CBZ.onUpdate(38, function (dt) {
     if (!CBZ.vehicleModeOn(g.mode)) return;
     const cars = activeCars();
-    let anyReap = false;
+    let anyReap = _reapPending;
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i];
       if (c._sleep || c._proxy) {
@@ -6666,7 +6668,8 @@
       tickDamageStage(c, dt);
       if (c._reap) anyReap = true;
     }
-    if (anyReap || g.mode !== "escape") {
+    if (anyReap) {
+      _reapPending = false;
       const all = CBZ.cityCars;
       for (let i = all.length - 1; i >= 0; i--) if (all[i]._reap) all.splice(i, 1);
     }
@@ -9316,7 +9319,13 @@
     }
   }
   // run after the player (order 11) and the AI traffic (order 37) have moved
-  CBZ.onUpdate(37.6, function (dt) { if (CBZ.vehicleModeOn(g.mode)) { if (ward.length) { const t = performance.now(); wardTick(); CBZ.crashSpent = performance.now() - t; } resolveCars(dt); if (leaving.length) leaveTick(dt); } });
+  CBZ.onUpdate(37.6, function (dt) {
+    if (!CBZ.vehicleModeOn(g.mode)) return;
+    if (ward.length) { const t = performance.now(); wardTick(); CBZ.crashSpent = performance.now() - t; }
+    const noSim = !!(CBZ.net && CBZ.net.noSim && CBZ.net.noSim());
+    if (!noSim || (CBZ.player && CBZ.player._vehicle) || ward.length || leaving.length) resolveCars(dt);
+    if (leaving.length) leaveTick(dt);
+  });
 
   /* A CAR AT WALKING PACE IS STILL 1.4 TONNES (systems/humancontact.js,
      CBZ.bodyImpact.car: the same impulse law every body-to-body contact
@@ -10728,7 +10737,8 @@
   // simulation the instant it matters (turning, wrecked, wanted, fleeing, or
   // back on screen). This is the single biggest CPU saving in the traffic loop.
   let _vframe = 0, _vslice = 0;
-  const FARCAR_D2 = CBZ.deviceClass === "phone" ? (55 * 55) : (150 * 150);
+  const _vRemotes = [];
+  const FARCAR_D2 = CBZ.deviceClass === "phone" ? (55 * 55) : (95 * 95);
   /* ONLY THE TRAFFIC AROUND YOU IS WHOLE MESHES. A moving car past
      carInstances.MOVE_R (45 m from the EYE, in 3D: from a helicopter the
      street below is not 0 m away) is drawn by city/carinstances.js's shared
@@ -11540,7 +11550,27 @@
     const baseDt = dt;
     const camx = CBZ.camera.position.x, camz = CBZ.camera.position.z;
     _vframe++;
-    if (A) {
+    const noSim = !!(CBZ.net && CBZ.net.noSim && CBZ.net.noSim());
+    let _remN = 0;
+    if (!noSim && CBZ.net && CBZ.net.isHost && CBZ.net.isHost() && CBZ.netRemoteList) {
+      _vRemotes.length = 0;
+      CBZ.netRemoteList(_vRemotes);
+      _remN = _vRemotes.length;
+    }
+    const carsList = activeCars();
+    if (!carsList.length && !cityWorld) return;
+    let guestFast = false;
+    if (noSim) {
+      guestFast = true;
+      for (let gi = 0; gi < carsList.length; gi++) {
+        const gc = carsList[gi];
+        if (gc && !gc._sleep && !gc._netNid && !gc._netOwned && !gc.player && !gc.dead && gc.ai && (gc.road || gc._routeDrive || gc.roadRageTarget)) {
+          guestFast = false;
+          break;
+        }
+      }
+    }
+    if (A && !guestFast) {
       rebuildCarGrid();   // ONE rebuild per frame; carAhead queries it per car
       bodyGrids();        // the ped index for the lane-brake scan and runOver (wildGrid builds on demand)
     }
@@ -11551,8 +11581,6 @@
     // CLAMPS to the grid's edge, so there a car turns at the real junctions
     // roadrules.js derives from the road list (metro arterials, towns,
     // mini-cities, the annex) instead.
-    const carsList = activeCars();
-    if (!carsList.length && !cityWorld) return;
     const gA = A || { ROAD: 0 };
     const gridX0 = (gA.minX != null ? gA.minX : -1e9) - gA.ROAD, gridX1 = (gA.maxX != null ? gA.maxX : 1e9) + gA.ROAD;
     const gridZ0 = (gA.minZ != null ? gA.minZ : -1e9) - gA.ROAD, gridZ1 = (gA.maxZ != null ? gA.maxZ : 1e9) + gA.ROAD;
@@ -11567,6 +11595,9 @@
          past 45 m from the eye stood still, and it never came back (moverVis,
          which releases it as you come near, is only reached from below). */
       if (c._sleep || (c._proxy && !(c._proxyRec && c._proxyRec.mover))) continue;
+      if (guestFast && !c._netOwned && !c.player && !(c.wreckT > 0) && !(c._crash && c._crash.on)) {
+        if (c._netNid || (c.ai && (c.road || c._routeDrive || c.roadRageTarget))) continue;
+      }
       // a record of another world stacked on these coordinates is not here
       if ((c._world || "city") !== g.mode) continue;
       // A DISASTER IS CARRYING IT (CBZ.vehicleDisaster.take): its group is
@@ -11635,7 +11666,16 @@
       // a DEAD driver at the wheel must be handled EVERY frame (eject + wreck), or
       // the far-car LOD skip below ghost-drives the corpse until its slice comes up.
       const _critical = c.turning || c.wreckT > 0 || (c.npcWanted | 0) >= 1 || c.pullover || c.roadRageTarget || c._routeDrive || c.abandoned || (c.npcDriver && c.npcDriver.dead);
-      if (!_critical && (_cdx * _cdx + _cdz * _cdz) > FARCAR_D2) {
+      let _farCar = (_cdx * _cdx + _cdz * _cdz) > FARCAR_D2;
+      if (_farCar && _remN) {
+        for (let _ri = 0; _ri < _remN; _ri++) {
+          const _rr = _vRemotes[_ri], _rq = _rr && (_rr.pos || (_rr.group && _rr.group.position));
+          if (!_rq) continue;
+          const _rdx = c.pos.x - _rq.x, _rdz = c.pos.z - _rq.z;
+          if (_rdx * _rdx + _rdz * _rdz <= FARCAR_D2) { _farCar = false; break; }
+        }
+      }
+      if (!_critical && _farCar) {
         if (c._vsl == null) c._vsl = (_vslice++ & 3);
         c._acc = (c._acc || 0) + baseDt;
         // PERF: default far-car stride is 3 (unchanged at Balanced+); Fastest/Fast

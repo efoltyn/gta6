@@ -107,9 +107,11 @@
     M=new THREE.InstancedMesh(G,m,PLACES);M.instanceMatrix.setUsage(THREE.DynamicDrawUsage);M.name="cars down the road";M.frustumCulled=false;M.matrixAutoUpdate=false;M.userData.dynamic=true;M.count=0;M.visible=false;M.raycast=()=>{};root.add(M);
     return M;
   }
-  let MAT=null,pass=0,shown=0,held=0;const IN=[],OUT=[],pv=new THREE.Matrix4(),near=(a,b)=>a._farD-b._farD;
+  let MAT=null,pass=0,shown=0,held=0,_ffFrame=0,_carsAllFar=false,_herdAllFar=false;const IN=[],OUT=[],pv=new THREE.Matrix4(),near=(a,b)=>a._farD-b._farD;
   function cars(root,V,dt){
-    const L=C.cityCars,cam=C.camera;if(!L)return;mesh(root);pass++;shown=held=0;IN.length=OUT.length=0;const top=TWO(4.6),far=Math.min(V.far+14,V.airborne?top:900),far2=far*far-(V.airborne?V.y*V.y:0),up=V.airborne?V.y*V.y:0,R2=C.carBodyBase?C.carBodyBase():1e12,cy=cam.position.y;      // (by the air, not over the ground)
+    const L=C.cityCars,cam=C.camera;if(!L)return;mesh(root);
+    if((_ffFrame&1)&&_carsAllFar&&M.parent===root)return;
+    pass++;shown=held=0;IN.length=OUT.length=0;let allFar=true;const top=TWO(4.6),far=Math.min(V.far+14,V.airborne?top:900),far2=far*far-(V.airborne?V.y*V.y:0),up=V.airborne?V.y*V.y:0,R2=C.carBodyBase?C.carBodyBase():1e12,cy=cam.position.y;      // (by the air, not over the ground)
     pv.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);const e=pv.elements,px=cam.projectionMatrix.elements[0],py=cam.projectionMatrix.elements[5];
     for(let i=0;i<L.length;i++){
       const c=L[i],G=c&&c.group;if(!G)continue;if(c.dead||c.player||!G.parent){c._farK=0;continue;}
@@ -118,11 +120,13 @@
         const d3=d2+(p.y-cy)*(p.y-cy),k=c._farK||0;to=d3>R2*.66&&can(c)&&(d3>R2*.74||k>=.5)?1:0;if(!to&&!(k>0))continue;
       }
       if(d2>far2||!c._deferred&&!body&&d2<2500){c._farK=0;continue;}      // (one that has its body and is hidden close by, is hidden)
+      if(d2<=14400||body)allFar=false;
       const row=rowOf(c);if(row<0){c._farK=0;continue;}c._farRow=row;const l=LONG[row],sx=l*px,sy=l*py;
       c._farD=d2;const w=e[3]*p.x+e[7]*p.y+e[11]*p.z+e[15],m=Math.max(w,0)*1.12;
       (w>-l&&Math.abs(e[0]*p.x+e[4]*p.y+e[8]*p.z+e[12])<m+sx&&Math.abs(e[1]*p.x+e[5]*p.y+e[9]*p.z+e[13])<m+sy?(c._farK=body?Math.max(0,Math.min(1,(c._farK||0)+(to?dt:-dt)*2.5)):1,IN):(c._farK=to,OUT)).push(c);
       if(body&&!(c._farK>0))(IN[IN.length-1]===c?IN:OUT).pop();
     }
+    _carsAllFar=allFar;
     if(IN.length>PLACES){IN.sort(near);IN.length=PLACES;}
     const room=PLACES-IN.length;if(OUT.length>room){OUT.sort(near);OUT.length=room;}
     // what is written is what has changed: a kerb one stands before costs nothing
@@ -302,12 +306,13 @@
   function herd(root,V,dt){
     const W=C.cityWildlife;if(!W||!W.length||!C.wildlifeStill)return;
     if(_herdBakeCd>0)_herdBakeCd--;
-    for(const k of KIND.values())if(k){k.n=0;k.chg=false;}let made=false;const far=V.far+10,far2=far*far,e=C.camera.matrixWorld.elements,fx=-e[8],fz=-e[10];
+    if((_ffFrame&1)&&_herdAllFar&&!_pendingHerdBake)return;
+    for(const k of KIND.values())if(k){k.n=0;k.chg=false;}let made=false,allFar=true;const far=V.far+10,far2=far*far,e=C.camera.matrixWorld.elements,fx=-e[8],fz=-e[10];
     const netActive=!!(C.net&&C.net.active);
-    const busyHerd=!C.cardUp&&((C.stepLoad&&C.stepLoad()>=1)||C.frameWorkMs>14||(netActive&&C.frameWorkMs>12)||_herdBakeCd>0);
+    const busyHerd=!C.cardUp&&((C.stepLoad&&C.stepLoad()>=1)||C.frameWorkMs>14||(netActive&&C.frameWorkMs>9)||_herdBakeCd>0);
     if(_pendingHerdBake&&_pendingHerdBake.root!==root)_pendingHerdBake=null;
     if(_pendingHerdBake&&!busyHerd){
-      const pb=_pendingHerdBake;_pendingHerdBake=null;made=true;if(!C.cardUp)_herdBakeCd=45;
+      const pb=_pendingHerdBake;_pendingHerdBake=null;made=true;allFar=false;if(!C.cardUp)_herdBakeCd=45;
       const ex=KIND.get(pb.key);if(!ex||ex.im.parent!==root)makeHerdKind(pb.key,root,pb.body);
     }
     for(let i=0;i<W.length;i++){
@@ -315,18 +320,20 @@
       let k=KIND.get(a._farK||(a._farK=a.species.id));
       if(k===undefined||k&&k.im.parent!==root){
         // Defer first-time herd mesh bake during busy frames, split wildlifeStill vs mesh build across 2 frames, and pace species bakes by 45 frames
-        if(made||busyHerd||_pendingHerdBake)continue;made=true;let body=null;try{body=C.wildlifeStill(a);}catch(x){}
+        if(made||busyHerd||_pendingHerdBake)continue;made=true;allFar=false;let body=null;try{body=C.wildlifeStill(a);}catch(x){}
         if(!body){KIND.set(a._farK,null);continue;}
         const T=body.userData.farOf;if(T&&a._farK!==T.key){a._farK=T.key;k=KIND.get(T.key);if(k&&k.im.parent===root)continue;}
         if(!C.cardUp){_pendingHerdBake={key:a._farK,root,body};_herdBakeCd=2;continue;}
         k=makeHerdKind(a._farK,root,body);}
       const p=G.position,dx=p.x-V.x,dz=p.z-V.z,d2=dx*dx+dz*dz;if(!k||k.n>=POOL||d2>far2||dx*fx+dz*fz<-20)continue;
+      if(d2<=14400)allFar=false;
       // (thought about every fourth frame out there: between two thoughts it walks on evenly)
       const f=a._farAt||(a._farAt={x:p.x,y:p.y,z:p.z,h:G.rotation.y}),r=Math.hypot(f.x-p.x,f.z-p.z)>6?1:Math.min(1,dt*7);let dh=G.rotation.y-f.h;dh=Math.atan2(Math.sin(dh),Math.cos(dh));if(k.go){const w=Math.hypot(p.x-f.x,p.z-f.z)*r,v=w/Math.max(dt,.004);f.go=((f.go||a.home.x*.37)+w/(k.st*G.scale.x))%64;f.up=(f.up||0)+((v>.12?1:0)-(f.up||0))*Math.min(1,dt*4);const g0=k.go.array[k.n*2],g1=k.go.array[k.n*2+1];if(Math.fround(f.go)!==g0||Math.fround(f.up)!==g1)k.chg=true;k.go.array[k.n*2]=f.go;k.go.array[k.n*2+1]=f.up;}f.x+=(p.x-f.x)*r;f.y+=(p.y-f.y)*r;f.z+=(p.z-f.z)*r;f.h+=dh*r;
       const s=G.scale.x,c=Math.cos(f.h)*s,u=Math.sin(f.h)*s,m=k.im.instanceMatrix.array,o=k.n++*16;
       if(!k.chg&&(Math.fround(c)!==m[o]||Math.fround(f.x)!==m[o+12]||Math.fround(f.y)!==m[o+13]||Math.fround(f.z)!==m[o+14]))k.chg=true;
       m[o]=c;m[o+1]=0;m[o+2]=-u;m[o+3]=0;m[o+4]=0;m[o+5]=s;m[o+6]=0;m[o+7]=0;m[o+8]=u;m[o+9]=0;m[o+10]=c;m[o+11]=0;m[o+12]=f.x;m[o+13]=f.y;m[o+14]=f.z;m[o+15]=1;
     }
+    _herdAllFar=allFar&&!_pendingHerdBake;
     for(const k of KIND.values())if(k){
       const im=k.im;
       if(k.n&&(k.chg||im.count!==k.n)){
@@ -347,6 +354,7 @@
   // are none; the motels stand to the end of the air)
   const TWO=l=>l*(window.innerHeight||800)/(2*Math.tan((C.camera&&C.camera.fov||60)*Math.PI/360))/2;
   C.onAlways(999.55,dt=>{
+    _ffFrame++;
     const A=C.city&&C.city.arena,V=C.sight&&C.sight(),on=!!(A&&A.root&&V&&g.mode==="city"),low=on&&(!V.airborne||V.y<TWO(4.6));live=low;
     if(!on){if(M)M.visible=false;if(L)L.visible=false;for(const k of KIND.values())if(k)k.im.visible=false;if(W)W.m.visible=false;return;}
     if(W)W.m.visible=true;if(low)cars(A.root,V,Math.min(.1,dt||.016));else if(M)M.visible=false;

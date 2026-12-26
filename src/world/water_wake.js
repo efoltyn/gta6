@@ -1137,16 +1137,30 @@
 
   // Every marine car and every sea-craft hull. One that already called the
   // hook this frame (the helm, the autopilot, the ride) is a no-op.
+  const _wakeRemotes = [];
+  function nearWakeViewer(pos, cam, r2) {
+    if (!cam) return true;
+    const fx = pos.x - cam.x, fz = pos.z - cam.z;
+    if (fx * fx + fz * fz <= r2) return true;
+    for (let j = 0; j < _wakeRemotes.length; j++) {
+      const rp = _wakeRemotes[j] && _wakeRemotes[j].pos;
+      if (!rp) continue;
+      const rx = pos.x - rp.x, rz = pos.z - rp.z;
+      if (rx * rx + rz * rz <= r2) return true;
+    }
+    return false;
+  }
   function sweepHulls(dt) {
+    const wcam = CBZ.camera && CBZ.camera.position;
+    const HULL_R2 = 200 * 200;
+    _wakeRemotes.length = 0;
+    if (CBZ.net && CBZ.net.active && CBZ.netRemoteList) CBZ.netRemoteList(_wakeRemotes);
     const cars = CBZ.cityCars;
-    // (phone pool, config.js CBZ.phonePool: a wake is drawn detail; past
-    // 200 m of the camera a hull nobody is driving leaves none worth a frame)
-    const wpool = !!(CBZ.phonePool && CBZ.phonePool()), wcam = CBZ.camera && CBZ.camera.position;
     if (cars && cars.length) {
       for (let i = 0; i < cars.length; i++) {
         const car = cars[i];
         if (!car || car.dead || !car.pos) continue;
-        if (wpool && wcam && !car.player) { const fx = car.pos.x - wcam.x, fz = car.pos.z - wcam.z; if (fx * fx + fz * fz > 200 * 200) continue; }
+        if (wcam && !car.player && !nearWakeViewer(car.pos, wcam, HULL_R2)) continue;
         if (!isMarine(car)) continue;
         CBZ.waterWakeFor(car, dt);
       }
@@ -1156,6 +1170,7 @@
       for (let i = 0; i < sc.length; i++) {
         const r = sc[i];
         if (!r || r.dead || r._sinking || r._engulf || !r.pos) continue;
+        if (wcam && !r.player && !nearWakeViewer(r.pos, wcam, HULL_R2)) continue;
         CBZ.waterWakeFor(r, dt);
       }
     }
@@ -1276,8 +1291,7 @@
   function sweepAnimals(dt) {
     if (typeof CBZ.cityWildlifeList !== "function") return;
     aniAcc += dt;
-    // (phone pool: ten times a second, out to 150 m)
-    const apool = !!(CBZ.phonePool && CBZ.phonePool()), aR = apool ? 150 : 400;
+    const apool = !!(CBZ.phonePool && CBZ.phonePool()), aR = apool ? 150 : 200;
     if (aniAcc < (apool ? 0.1 : 0.05)) return;
     const step = aniAcc;
     aniAcc = 0;
@@ -1386,7 +1400,7 @@
     const _wInBoat = !!(CBZ.player && (CBZ.player._aquaticMount || (CBZ.player._vehicle && CBZ.isMarineHull && CBZ.isMarineHull(CBZ.player._vehicle))));
     if (_wCam && !_wIsland && !_wSurge && !_wInBoat) {
       const _highAir = !!(CBZ.player && CBZ.player._aircraft && _wCam.y > 380);
-      const _inlandDry = !_highAir && _wCam.y < 220 && CBZ.waterField &&
+      const _inlandDry = !_highAir && CBZ.waterField &&
         typeof CBZ.waterField.coastAt === "function" &&
         CBZ.waterField.coastAt(_wCam.x, _wCam.z) > 220 &&
         !(CBZ.cityWaterAt && CBZ.cityWaterAt(_wCam.x, _wCam.z));
@@ -1394,7 +1408,7 @@
     }
     // Nearer the sea, and houses between it and him (core/drawpack.js: no water in the last picture):
     // the wakes go on, a stride at a time.
-    if (CBZ.seaShown === false && !_wIsland && !_wSurge && !_wInBoat && _wCam && _wCam.y < 220 && CBZ.waterField && typeof CBZ.waterField.coastAt === "function" && CBZ.waterField.coastAt(_wCam.x, _wCam.z) > 40) {
+    if (CBZ.seaShown === false && !_wIsland && !_wSurge && !_wInBoat && _wCam && CBZ.waterField && typeof CBZ.waterField.coastAt === "function" && CBZ.waterField.coastAt(_wCam.x, _wCam.z) > 40) {
       _hidBank += dt || 0;
       if (frameSeq % 3) return;
       dt = _hidBank;

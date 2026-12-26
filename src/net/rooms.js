@@ -507,7 +507,7 @@
     return /"e":"shots"/.test(s) && /"flash":1\b/.test(s) ? 1 : 0;
   }
   function pair(firm, quick, take) {
-    let heard = false, n = 0, tries = 0; const got = new Set(), order = [];
+    let heard = false, n = 0, tries = 0, stopped = false; const got = new Set(), order = [];
     const hello = function () { if (tries++ < 40) quick(heard ? "ok" : "hi"); if (heard || tries >= 40) { clearInterval(timer); } };
     const timer = setInterval(hello, 250); hello();
     // Old games treat the prefix as an opaque ID. Only pack after seeing
@@ -527,14 +527,20 @@
       one(s.slice(0, split));
       one(s.slice(split + 1));
     };
+    const retry = function (s) {
+      if (G.CBZ && G.CBZ.netTwice === false) return;
+      setTimeout(function () { if (!stopped) quick(s); }, 25);
+    };
     const flush = function () {
       if (!pending) return;
       const s = pending; pending = null;
-      quick(s); firm(s);
+      quick(s); retry(s); firm(s);
     };
     return {
       send: function (s) {
         if (!heard || (G.CBZ && G.CBZ.netQuick === false)) return firm(s);
+        // Never fall back loose snapshots onto ordered firm when quick is open
+        // but congested ("drop" is truthy); only fall back when quick returns false.
         if (loose(s)) { if (!quick(s)) firm(s); return; }
         const copies = priority(s);
         if (copies) {
@@ -544,18 +550,18 @@
             // only for this stack to unwind. Never hold the damage itself.
             flush(); pending = s; Promise.resolve().then(flush); return;
           }
-          const hit = s;
           if (pending && s.length + pending.length < 900 && /"e":"(pvp|hit)"/.test(s)) {
             s += "\n" + pending; pending = null;
           }
+          const copy = s;
           quick(s);
-          if (copies === 2 && !(G.CBZ && G.CBZ.netTwice === false)) setTimeout(function () { quick(hit); }, 25);
+          retry(copy);
         }
         firm(s);
       },
       firm: once,
       quick: function (s) { if (!heard) { heard = true; quick("ok"); } if (s === "hi") quick("ok"); else if (s !== "ok") once(s); },
-      stop: function () { pending = null; clearInterval(timer); },
+      stop: function () { stopped = true; pending = null; clearInterval(timer); },
       two: function () { return heard; },
     };
   }
@@ -569,11 +575,12 @@
     codes[cc] = i;
     digitCodes[i] = cc;
   }
+  const _packBuf = new Uint8Array(60000);
   function packWorld(s) {
     if (s.length < 512 || s.length > 60000 || !s.startsWith('{"t":"world"')) return null;
-    const bytes = new Uint8Array(s.length);
+    const bytes = _packBuf;
     bytes[0] = 1; bytes[1] = s.length >> 8; bytes[2] = s.length;
-    const limit = bytes.length * 2;
+    const limit = s.length * 2;
     let j = 6;
     for (let i = 0; i < s.length; i++) {
       const c = s.charCodeAt(i);
@@ -627,7 +634,12 @@
     const binary = !guest && c.metadata && c.metadata.worldBytes === 1;
     let q = null; try { q = c.peerConnection.createDataChannel("quick", { negotiated: true, id: 77, ordered: false, maxRetransmits: 0 }); } catch (e) {}
     const P = pair(function (s) { try { c.send(s); } catch (e) {} }, function (s) {
-      if (!q || q.readyState !== "open" || q.bufferedAmount > 65536 || s.length > 60000) return false;
+      if (!q || q.readyState !== "open") return false;
+      const isWorld = s.charCodeAt(6) === 119 && s.startsWith('{"t":"world"');
+      if (s.length > 60000) return isWorld ? "drop" : false;
+      // Tight shed budget for bulky world snapshots so they never starve urgent
+      // pvp, shots, or state packets; return "drop" (truthy) to avoid HoL on firm.
+      if (q.bufferedAmount > (isWorld ? 12288 : 65536)) return "drop";
       try {
         const data = binary && G.CBZ.net?.tune?.worldBytes !== false && packWorld(s);
         q.send(data || s);

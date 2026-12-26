@@ -784,22 +784,29 @@
   // ---- where a round that went past its mark comes down -------------------
   const _bkRay = new THREE.Raycaster();
   const BACKSTOP = 70;                              // m past the mark a stray round is followed
+  const BACKSTOP_STRAY = 35;                        // cap for non-player stray rounds
+  const STRAY_SURF_CAP = 3;                         // max CBZ.surfaceHit calls per frame for !r.mine
+  let _straySurfQueries = 0;
   function backstop(r) {
     const x0 = r.ox + r.dx * r.len, y0 = r.oy + r.dy * r.len, z0 = r.oz + r.dz * r.len;
+    const isMine = !!r.mine;
+    const maxDist = isMine ? BACKSTOP : BACKSTOP_STRAY;
     const cam = CBZ.camera && CBZ.camera.position;
+    let camD2 = 0;
     if (cam) {
       const cdx = x0 - cam.x, cdy = y0 - cam.y, cdz = z0 - cam.z;
-      // strikeWorld discards hits > 160 m from cam; beyond 160 + BACKSTOP (230 m)
+      camD2 = cdx * cdx + cdy * cdy + cdz * cdz;
+      // strikeWorld discards hits > 160 m from cam; beyond 160 + maxDist
       // even a round flying straight toward the lens cannot land inside 160 m.
-      if (cdx * cdx + cdy * cdy + cdz * cdz > (160 + BACKSTOP) * (160 + BACKSTOP)) return false;
+      if (camD2 > (160 + maxDist) * (160 + maxDist)) return false;
     }
-    let best = BACKSTOP;
+    let best = maxDist;
     r.obj = null; r.ground = false;
     // the walls (the LOS grid every shooter already tests its line against)
     if (CBZ.losRaycast && CBZ.losBlockers && CBZ.losBlockers.length) {
       _bkRay.ray.origin.set(x0, y0, z0);
       _bkRay.ray.direction.set(r.dx, r.dy, r.dz);
-      _bkRay.near = 0.05; _bkRay.far = BACKSTOP;
+      _bkRay.near = 0.05; _bkRay.far = maxDist;
       const hs = CBZ.losRaycast(_bkRay, CBZ.losBlockers);
       for (let i = 0; hs && i < hs.length; i++) {
         const h = hs[i];
@@ -831,11 +838,13 @@
     // what you can SEE stops it first (systems/surfacehit.js): the footway,
     // the kerb, a bench, a lot, not the invisible LOS ground plane under them
     r.mat = null; r.exact = false;
-    if (CBZ.surfaceHit) {
+    const allowSurf = CBZ.surfaceHit && (isMine || (camD2 <= 90 * 90 && best >= 2 && _straySurfQueries < STRAY_SURF_CAP));
+    if (allowSurf) {
+      if (!isMine) _straySurfQueries++;
       // an undrawn LOS box (the city's invisible ground plane, a collider proud
       // of a facade) is looked past to what is drawn behind it
       const drawn = r.obj ? losDrawn(r.obj) : true;
-      const vs = CBZ.surfaceHit(x0, y0, z0, r.dx, r.dy, r.dz, Math.min(BACKSTOP, best + (drawn ? 0.4 : 3)), !r.mine);
+      const vs = CBZ.surfaceHit(x0, y0, z0, r.dx, r.dy, r.dz, Math.min(maxDist, best + (drawn ? 0.4 : 3)), !isMine);
       if (!vs && !drawn) return false;
       if (vs) {
         best = vs.distance; r.obj = vs.object; r.mat = vs.material; r.ground = false; r.exact = true;
@@ -844,7 +853,7 @@
         r.nx = vs.normal.x; r.ny = vs.normal.y; r.nz = vs.normal.z;
       }
     }
-    if (best >= BACKSTOP) return false;
+    if (best >= maxDist) return false;
     r.end = r.len + best;
     r.bx = x0 + r.dx * best; r.by = y0 + r.dy * best; r.bz = z0 + r.dz * best;
     return true;
@@ -963,6 +972,7 @@
   }
   function stepRounds(dt) {
     if (rdLive <= 0 || !(dt > 0)) return;
+    _straySurfQueries = 0;
     let left = rdLive;
     for (let i = 0; i < RD_CAP && left > 0; i++) {
       const r = RD[i];

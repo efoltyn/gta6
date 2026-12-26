@@ -221,7 +221,7 @@
   CBZ.onAlways(61.2, function (dt) {
     if (!CBZ.game || CBZ.game.mode !== "city" || CBZ.game.state !== "playing" || !CBZ.isAimingWeapon || !CBZ.isAimingWeapon() || !CBZ.aimedActor) { hide(); return; }
     sweep -= dt || 0;
-    if (sweep > 0 && lastActor && !lastActor.dead) {
+    if (sweep > 0) {
       // keep the overhead pill glued to the (moving) head every frame, even
       // between the 0.08s target re-scans.
       if (OVERHEAD() && tag && lastActor && !lastActor.dead) {

@@ -222,6 +222,9 @@ try {
   assert.deepEqual(modern.received, []);
   modern.channel.bufferedAmount = 70000;
   modern.link.send(snapshot);
+  assert.deepEqual(modern.firm, []);
+  modern.channel.readyState = "closed";
+  modern.link.send(snapshot);
   assert.deepEqual(modern.firm, [snapshot]);
 } finally {
   for (const p of [legacy, modern, guest]) p.link.stop();

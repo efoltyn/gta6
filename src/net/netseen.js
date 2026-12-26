@@ -104,7 +104,7 @@
        a shot: [who, weapon, from x y z, to x y z, end, target, flash, ms]
        who     nid of the host's man, 0 the sender himself, -1 nobody one knows
        end     1 it hit, 0 it went past, 2 it stopped at `to` */
-  const EARSHOT = 420, R1 = function (v) { return Math.round(v * 10) / 10; };
+  const EARSHOT = 420, EARSHOT2 = EARSHOT * EARSHOT, R1 = function (v) { return Math.round(v * 10) / 10; };
   let shots = [], wounds = [], since = 0;
   function sayShot(s) { if (!shots.length && !wounds.length) since = performance.now(); if (shots.length < 90) { s.push(Math.round(performance.now() - since)); shots.push(s); } }
   net.saysShot = function (o, at, w, sight) {
@@ -153,34 +153,77 @@
     if (!net.isHost() || !net.hasFeat("to")) { net.sendEv({ e: "shots", flash: flash, l: S, h: W }); return; }
     for (const id of net.players.keys()) {
       const R = CBZ.netRemoteActor(id), at = R && !R.loading && R.at; if (!at) continue;
-      const near = function (x, z, d) { return (x - at.x) * (x - at.x) + (z - at.z) * (z - at.z) < d * d; };
-      let l = S.filter(function (s) { return near(s[2], s[4], EARSHOT) || near(s[5], s[7], EARSHOT); });
-      if (l.length > 40) l = l.sort(function (a, b) { return Math.hypot(a[2] - at.x, a[4] - at.z) - Math.hypot(b[2] - at.x, b[4] - at.z); }).slice(0, 40);
+      const ax = at.x, az = at.z, l = [];
+      for (let i = 0; i < S.length; i++) {
+        const s = S[i];
+        const dx1 = s[2] - ax, dz1 = s[4] - az, dx2 = s[5] - ax, dz2 = s[7] - az;
+        if (dx1 * dx1 + dz1 * dz1 < EARSHOT2 || dx2 * dx2 + dz2 * dz2 < EARSHOT2) l.push(s);
+      }
+      if (l.length > 40) {
+        l.sort(function (a, b) {
+          const dax = a[2] - ax, daz = a[4] - az, dbx = b[2] - ax, dbz = b[4] - az;
+          return (dax * dax + daz * daz) - (dbx * dbx + dbz * dbz);
+        });
+        l.length = 40;
+      }
       if (l.length || W.length) net.sendTo(id, { t: "ev", e: "shots", flash: flash, l: l, h: W });
     }
   }
   const due = [];                        // they are fired here with the same time between them
-  let immediate = 0;
+  let immediate = 0, immediateTracers = 0;
   function playShot(d) {
     hearing++;
     try { fire(d); } catch (e) { console.error("[net] shot", e); } finally { hearing--; }
   }
   net.onEv("shots", function (m) {
     if (!live()) return; const now = performance.now();
-    if (Array.isArray(m.l)) for (const s of m.l.slice(0, 90)) {
-      if (!Array.isArray(s) || s.length <= 11 || due.length >= 300) continue;
-      const d = { t: now + Math.min(120, +s[11] || 0), s, by: m.id };
-      // A live player round is already due. Limit work in message callbacks
-      // during a burst and preserve the spacing of recorded NPC volleys.
-      if (m.flash === 1 && m.l.length === 1 && s[0] === 0 && s[11] === 0 &&
-          immediate < 4 && !hearing && net.tune.receiveShots !== false) {
-        immediate++;
-        playShot(d);
-      } else due.push(d);
+    if (Array.isArray(m.l)) {
+      const nL = Math.min(m.l.length, 90);
+      for (let i = 0; i < nL; i++) {
+        const s = m.l[i];
+        if (!Array.isArray(s) || s.length <= 11 || due.length >= 300) continue;
+        const d = { t: now + Math.min(120, +s[11] || 0), s, by: m.id };
+        // A live player round is already due. Limit work in message callbacks
+        // during a burst (and cap shotgun pellet bursts) while preserving NPC volley spacing.
+        const pellets = /shotgun/i.test(String(s[1] || "")) ? 7 : 1;
+        if (m.flash === 1 && m.l.length === 1 && s[0] === 0 && s[11] === 0 &&
+            immediate < 4 && immediateTracers + pellets <= 8 && !hearing && net.tune.receiveShots !== false) {
+          immediate++;
+          immediateTracers += pellets;
+          playShot(d);
+        } else due.push(d);
+      }
     }
-    if (Array.isArray(m.h)) for (const w of m.h.slice(0, 60)) if (Array.isArray(w) && w[9] !== net.id) wound(w, m.id);
+    if (Array.isArray(m.h)) {
+      const nH = Math.min(m.h.length, 60);
+      for (let i = 0; i < nH; i++) {
+        const w = m.h[i];
+        if (Array.isArray(w) && w[9] !== net.id) wound(w, m.id);
+      }
+    }
   });
-  const manOf = function (n, by) { return n > 0 ? CBZ.netPuppetByNid(n) || net.isHost() && (CBZ.cityPeds || []).concat(CBZ.cityCops || []).find(function (p) { return p.nid === n; }) || null : n === 0 ? CBZ.netRemoteActor(by) : null; };
+  const _nidCache = new Map();
+  function findHostNid(n) {
+    const c = _nidCache.get(n);
+    if (c && c.nid === n && c.group && c.group.parent !== null) return c;
+    const peds = CBZ.cityPeds;
+    if (peds) {
+      for (let i = 0; i < peds.length; i++) {
+        const p = peds[i];
+        if (p && p.nid === n) { if (_nidCache.size > 512) _nidCache.clear(); _nidCache.set(n, p); return p; }
+      }
+    }
+    const cops = CBZ.cityCops;
+    if (cops) {
+      for (let i = 0; i < cops.length; i++) {
+        const p = cops[i];
+        if (p && p.nid === n) { if (_nidCache.size > 512) _nidCache.clear(); _nidCache.set(n, p); return p; }
+      }
+    }
+    if (c) _nidCache.delete(n);
+    return null;
+  }
+  const manOf = function (n, by) { return n > 0 ? CBZ.netPuppetByNid(n) || (net.isHost() ? findHostNid(n) : null) : n === 0 ? CBZ.netRemoteActor(by) : null; };
   const _f = { x: 0, y: 0, z: 0 }, _t = { x: 0, y: 0, z: 0 }, _mz = new THREE.Vector3();
   function fire(d) {
     const s = d.s, S = manOf(s[0], d.by), P = CBZ.player.pos, T = s[9] === -net.id ? CBZ.player : s[9] < 0 ? CBZ.netRemoteActor(-s[9]) : s[9] > 0 ? manOf(s[9], d.by) : null;
@@ -213,7 +256,7 @@
     } finally { hearing--; }
   }
   if (CBZ.onAlways) CBZ.onAlways(46.36, function () {
-    immediate = 0;
+    immediate = 0; immediateTracers = 0;
     if (!due.length) return; const now = performance.now();
     for (let i = 0; i < due.length; i++) if (due[i].t <= now) { const d = due[i]; due.splice(i--, 1); if (live()) playShot(d); }
   });
@@ -357,6 +400,7 @@
   /* HUNG IN AT THE JOIN, outside everything else that has hung itself into the same calls
      (a dozen files wrap the explosion after the page has loaded). */
   net.on("welcome", function () {
+    _nidCache.clear();
     saysBoom("detonate", function (a) { return { x: +a[0], y: a[1], z: +a[2], k: a[3] || "", o: a[4] }; });
     saysBoom("cityExplosion", function (a) { return { x: +a[0], y: a[2] && a[2].y, z: +a[1], k: "", o: a[2] }; });
     saysBoom("contactBreach", function (a) { return { x: +a[0], y: a[1], z: +a[2], k: "stuck", o: a[3] }; });

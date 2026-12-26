@@ -1875,6 +1875,7 @@
   let _hourT = 0, _hourScan = 0;
   CBZ.onUpdate(34.6, function (dt) {
     if (!econ()) return;
+    if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim() && !(CBZ.cityPeds && CBZ.cityPeds.length)) return;
     const pl = CBZ.player;
     if (pl && (pl.driving || pl._aircraft)) return;
     _hourT -= dt; if (_hourT > 0) return;
@@ -2253,6 +2254,7 @@
   let _hadBumHunt = false;
   CBZ.onUpdate(34.7, function (dt) {
     if (g.mode !== "city") return;
+    if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim() && !(CBZ.cityPeds && CBZ.cityPeds.length)) return;
     if (CBZ.CONFIG && CBZ.CONFIG.CITY_HOBO_SCARE === false) return;
     const night = CBZ.nightAmount == null ? 0 : CBZ.nightAmount;
     const P = CBZ.player;
@@ -2981,11 +2983,14 @@
      lens wakes what it looks at, as city/hitman.js draws it), and any code
      that needs him whole: CBZ.cityPersonWake(p), CBZ.cityRecordsWakeNear(x,
      z, r) for a blast or a scene far from the player. */
-  if (CBZ.CONFIG.PHONE_PERSON_RECORD == null) CBZ.CONFIG.PHONE_PERSON_RECORD = DORM_ON && CBZ.deviceClass === "phone";
-  function recOn() { return DORM_ON && CBZ.CONFIG.PHONE_PERSON_RECORD !== false; }
+  const _recExplicit = CBZ.CONFIG.PHONE_PERSON_RECORD != null;
+  if (!_recExplicit) CBZ.CONFIG.PHONE_PERSON_RECORD = DORM_ON && CBZ.deviceClass === "phone";
+  function recHostOn() { return !_recExplicit && CBZ.deviceClass !== "phone" && !!(CBZ.net && CBZ.net.isHost && CBZ.net.isHost()); }
+  function recOn() { return DORM_ON && (CBZ.CONFIG.PHONE_PERSON_RECORD !== false || recHostOn()); }
   // the drawn band (pedLOD: 45 m on a phone) held to 1.6x while watched, and a
-  // margin a fast car does not cross between two frames' wake tests
-  function recWakeM() { return Math.max(76, Math.sqrt(VIS_D2) * 1.6 + 4); }
+  // margin a fast car does not cross between two frames' wake tests (180 m floor
+  // on desktop MP host, measured from both local player and every remote guest)
+  function recWakeM() { return CBZ.deviceClass === "phone" ? Math.max(76, Math.sqrt(VIS_D2) * 1.6 + 4) : Math.max(180, Math.sqrt(VIS_D2) * 1.6 + 4); }
   function recM() { return recWakeM() + 12; }
   const REC_ROUTE = 6, REC_RIG_REL_T = CBZ.deviceClass === "phone" ? 2 : 15;
   const REC_CLS_AMBIENT = 1, REC_CLS_POST = 2, REC_CLS_FAR = 3;
@@ -4359,6 +4364,7 @@
   let _aidT = 0;
   CBZ.onUpdate(58, function (dt) {
     if (!econ() || !CBZ.vitals) return;
+    if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim() && !(CBZ.cityPeds && CBZ.cityPeds.length)) return;
     _aidT -= dt; if (_aidT > 0) return; _aidT = 1;
     const V = CBZ.vitals, L = V.list, peds = CBZ.cityPeds;
     if (!L || !L.length || !peds) return;
@@ -9444,6 +9450,10 @@
     _pendingSpawnReveal.length = 0;
     let dt = dtFrame;
     if (!econ()) return;
+    if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim() && !(CBZ.cityPeds && CBZ.cityPeds.length)) {
+      if (_nearFrame >= 0) { _nearList.length = 0; _nearFrame = CBZ._matrixOwnStamp || 0; }
+      return;
+    }
     // A few specialist modules may cast their own actors after the canonical
     // roster was deferred. They remain parked logically until the street layer
     // is observed, so the prologue never grows a second hidden simulation.
@@ -9521,7 +9531,7 @@
     // ---- THIS FRAME'S DECISION DEADLINE (see the block above the updater) ----
     // Read LIVE, so a ?cfg_ped_sim_budget_ms override flips it mid-session.
     const _rawBudgetMs = Number(CBZ.CONFIG.PED_SIM_BUDGET_MS) || 0;
-    const _budgetMs = (_rawBudgetMs > 0 && CBZ.net && CBZ.net.active && CBZ.frameWorkMs > 24) ? Math.min(_rawBudgetMs, 1.4) : _rawBudgetMs;
+    const _budgetMs = (_rawBudgetMs > 0 && CBZ.net && CBZ.net.active && (CBZ.frameWorkMs || 0) > 14) ? Math.min(_rawBudgetMs, 1.0) : _rawBudgetMs;
     // An empty roster disables the budget rather than divide/modulo into it —
     // the math gate's stepSim runs this updater against whatever the world
     // built, and "no peds yet" is a legal state on the first frames.

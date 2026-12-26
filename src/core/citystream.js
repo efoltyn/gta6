@@ -2320,14 +2320,15 @@
     const P0 = CBZ.player;
     const inAir = !!(P0 && P0._aircraft && P0.pos && P0.pos.y > 80);
     const maxShare = !CBZ.cardUp ? Math.min(FRAME_MAX_MS, 4.5) : FRAME_MAX_MS;
-    const netBusy = !!(CBZ.net && CBZ.net.active && CBZ.frameWorkMs > 18);
+    const isGuestPlaying = !CBZ.cardUp && !!(CBZ.net && CBZ.net.guest && CBZ.net.guest());
+    const netBusy = !!(CBZ.net && CBZ.net.active && CBZ.frameWorkMs > (isGuestPlaying ? 14.5 : 18));
     const rawShare = Math.max(FRAME_MIN_MS, Math.min(maxShare, (plan.soon ? RATE_SOON_MS : RATE_MS) * Math.max(0.001, dt || 1 / 60)));
     let share = (stepping && stepping._urgent) ? maxShare : inAir ? Math.min(rawShare, 2.5) : rawShare;
-    if (netBusy) share = Math.min(share, 2.0);
+    if (netBusy) share = Math.min(share, isGuestPlaying ? 0.75 : 2.0);
     const freeOut = function () {
       if (plan.oi >= plan.out.length) return;
       const t1 = performance.now();
-      const outBudget = (inAir || netBusy) ? Math.min(OUT_MS, 1.5) : OUT_MS;
+      const outBudget = netBusy ? Math.min(OUT_MS, isGuestPlaying ? 0.75 : 1.5) : (inAir ? Math.min(OUT_MS, 1.5) : OUT_MS);
       const maxOut = inAir ? 2 : 99;
       let outDone = 0;
       beginParkBatch();

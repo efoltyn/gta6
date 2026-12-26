@@ -128,6 +128,8 @@
   const hitPoint = new THREE.Vector3();
   const preKickAim = new THREE.Vector3();
   const sightPoint = new THREE.Vector3();
+  const _shotOriginVec = new THREE.Vector3();
+  const _shotFwdVec = new THREE.Vector3();
   const reticleOrigin = new THREE.Vector3();
   const reticleDir = new THREE.Vector3();
   const reticlePoint = new THREE.Vector3();
@@ -2884,6 +2886,7 @@
   // beside the element so setActive() can invalidate/update it when V toggles
   // between first person and the third-person shoulder owner.
   let _crossShown = null;
+  let _crossArmor = null;
   /* WHETHER THE RETICLE SHOWS — the one answer, asked by the per-frame pass
      and by the eye toggle (setActive). Not on a parachute's risers, not on an
      animal, not in cuffs, not down the sights (the sight on the gun IS the
@@ -3471,7 +3474,11 @@
           if (!a.inCar) continue;
         } else if (!a.animal) {
           const p = a.group.position;
-          if (Math.abs((p.x - origin.x) * dir.z - (p.z - origin.z) * dir.x) > strip) continue;
+          const rx = p.x - origin.x, ry = (p.y || 0) + 1.0 - origin.y, rz = p.z - origin.z;
+          const maxReach = _ahBestDist + 2.5;
+          if (rx * rx + rz * rz > maxReach * maxReach) continue;
+          if (rx * dir.x + ry * dir.y + rz * dir.z < -2) continue;
+          if (Math.abs(rx * dir.z - rz * dir.x) > strip) continue;
         }
       }
       // A LIVING MAN ON THE FLOOR (knocked out, shot down, tased) is a body
@@ -3480,7 +3487,7 @@
       // (a body held in a seat is sitting, whatever a stale fall/KO flag says)
       if (!a._npcAttached && lyingLiving(a)) {
         if (a.group.visible === false) continue;
-        const ld0 = lyingBodyEntry(origin, dir, a, _ahBestDist);
+        const ld0 = lyingBodyEntry(origin, dir, a, _ahBestDist, !!_ahResolve);
         if (ld0 >= 0 && ld0 < _ahBestDist) { _ahBestActor = a; _ahBestDist = ld0; _ahBestHead = _corpseHead; _ahBestOcc = false; }
         continue;
       }
@@ -3655,13 +3662,13 @@
      sets _corpseHead when the nearest sphere was the head. */
   const _cH = new THREE.Vector3(), _cP = new THREE.Vector3();
   let _corpseHead = false;
-  function lyingBodyEntry(origin, dir, a, maxT) {
+  function lyingBodyEntry(origin, dir, a, maxT, forceWorld) {
     const ch = a.char;
     if (!ch || !ch.head || !ch.parts || !ch.parts.ll || !ch.parts.rl) return -1;
     const gp = a.group.position;
     // cheap reject: a prop-lying rig has its root at its FEET so the head sits ~1.8 m away
     if (sphereEntry(origin, dir, gp.x, (gp.y || 0) + 0.4, gp.z, 2.4, maxT) < 0) return -1;
-    a.group.updateMatrixWorld(true);
+    if (forceWorld !== false) a.group.updateMatrixWorld(true);
     ch.head.getWorldPosition(_cH);
     ch.parts.ll.getWorldPosition(_cP);
     const hx = _cP.x, hy = _cP.y, hz = _cP.z;
@@ -5287,6 +5294,19 @@
     pumpT = w.pump ? 1 : pumpT;
     if (w.fireMode === "bolt") boltT = 0;       // up, back, forward, down before the next round
 
+    // Resolve impact and notify net BEFORE cosmetic local VFX (lowest click-to-send latency).
+    const _shotOrigin = muzzleWorld(_shotOriginVec);
+    // Two-ray shoulder aim: camera ray establishes intent, then the actual ray
+    // starts at the rendered muzzle and converges on that point. Close cover can
+    // therefore catch the barrel-side shot (truthful parallax), while open-space
+    // rounds still land exactly under the reticle instead of leaving the chest.
+    _shotFwdVec.copy(preKickAim);
+    const sight = resolveShot(w, _shotFwdVec);
+    if (sight && sight.point) sightPoint.copy(sight.point);
+    else sightPoint.copy(CBZ.camera.position).addScaledVector(_shotFwdVec, w.range);
+    _shotFwdVec.copy(sightPoint).sub(_shotOrigin).normalize();
+    if (CBZ.net && CBZ.net.active && CBZ.net.onShot) CBZ.net.onShot(_shotOrigin, sightPoint, w, sight);
+
     // a suppressor chokes the muzzle flash down to a dim spit and clips the tail
     const taserShot = w.key === "taser";
     const flashScale = (taserShot ? 0.14 : w.flash) * (0.9 + rng() * 0.28) * (modSupp ? 0.2 : 1);
@@ -5322,17 +5342,8 @@
     // A taser expends a front cartridge; there is no hot brass case to eject.
     if (!taserShot) ejectCasing(w);
 
-    const origin = muzzleWorld(tmp2);
-    // Two-ray shoulder aim: camera ray establishes intent, then the actual ray
-    // starts at the rendered muzzle and converges on that point. Close cover can
-    // therefore catch the barrel-side shot (truthful parallax), while open-space
-    // rounds still land exactly under the reticle instead of leaving the chest.
-    fwd.copy(preKickAim);
-    const sight = resolveShot(w, fwd);
-    if (sight && sight.point) sightPoint.copy(sight.point);
-    else sightPoint.copy(CBZ.camera.position).addScaledVector(fwd, w.range);
-    fwd.copy(sightPoint).sub(origin).normalize();
-    if (CBZ.net && CBZ.net.active && CBZ.net.onShot) CBZ.net.onShot(origin, sightPoint, w, sight);
+    const origin = _shotOrigin;
+    fwd.copy(_shotFwdVec);
 
     // EXPLOSIVE (RPG/bazooka) — REAL PROJECTILE FLIGHT (b): the impact POINT is
     // still resolved synchronously at the moment of firing (so it always lands
@@ -6399,7 +6410,7 @@
     // cleanly at screen centre so manual crosshair aiming works immediately
     // (with or without homing lock-on) without running on-foot rifle pose logic.
     const isArmorReticle = !!(cross && crossShow && !aiming && armorGun());
-    if (cross) cross.classList.toggle("armor", isArmorReticle);
+    if (cross && isArmorReticle !== _crossArmor) { cross.classList.toggle("armor", isArmorReticle); _crossArmor = isArmorReticle; }
     if (isArmorReticle) {
       cross.style.left = "50%";
       cross.style.top = "50%";

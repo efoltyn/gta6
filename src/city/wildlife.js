@@ -4302,10 +4302,9 @@
   let herdT = 0;
   function tick(dt, every) {
     if (!dt || dt > 0.5) dt = 0.05;
-    const BW = CBZ.game && CBZ.game.mode === "city" ? CBZ.between : null, far3 = !every && BW && CBZ.deviceClass === "phone" && CBZ.CONFIG.PHONE_AMBIENT_STAGGER !== false;
-    // THE PHONE POOL (config.js CBZ.phonePool): an animal that is hidden and
-    // well past its drawn band runs one frame in four on the time it banked
-    const dtFrame = dt, wlPool = !!(CBZ.phonePool && CBZ.phonePool());
+    const BW = CBZ.game && CBZ.game.mode === "city" ? CBZ.between : null, far3 = !every && BW && CBZ.CONFIG.PHONE_AMBIENT_STAGGER !== false;
+    // Far-band animal stride (desktop + mobile) with smooth CBZ.between interpolation
+    const dtFrame = dt;
     const P = CBZ.player && CBZ.player.pos;
     const waterTime = ((typeof performance !== "undefined" ? performance.now() : Date.now()) * 0.001) % 3600;
     if (CBZ.animalFight) CBZ.animalFight.look(dt);                     // (who minds whom, city/animal_fight.js)
@@ -4930,7 +4929,8 @@
         }
         if (flyingHigh || !anyNearWild) {
           flyAcc += d0;
-          const waitDt = flyingHigh ? 0.25 : 0.1;
+          const isGuest = !!(CBZ.net && CBZ.net.guest && CBZ.net.guest());
+          const waitDt = (flyingHigh || isGuest) ? 0.25 : 0.1;
           if (flyAcc < waitDt) return;
           dt = Math.min(0.5, flyAcc); waited = true;
           flyAcc = 0;

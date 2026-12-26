@@ -1003,10 +1003,10 @@
     const SG = CBZ.sight ? CBZ.sight() : null;
     const fe = Math.min(220, (SG ? SG.reach : ((CBZ.scene && CBZ.scene.fog && CBZ.scene.fog.far) || CBZ.cityFogFar || 760)) + 30);
     const EX = SG ? SG.x : (P ? P.x : 0), EY = SG ? (SG.y || 0) : (P ? P.y : 0), EZ = SG ? SG.z : (P ? P.z : 0);
-    // Far-dog stagger (desktop + mobile): a dog past 110 m (90 m on mobile)
+    // Far-dog stagger (desktop + mobile): a dog past 90 m
     // and holding nobody runs 1 frame in 4 on the time it banked.
-    const dtFrame = dt, dgPool = !!(CBZ.phonePool && CBZ.phonePool());
-    const dgFarD2 = dgPool ? 90 * 90 : 110 * 110;
+    const dtFrame = dt;
+    const dgFarD2 = 90 * 90;
     _dgFrame++;
     for (let i = 0; i < dogs.length; i++) {
       const d = dogs[i], grp = d.group;

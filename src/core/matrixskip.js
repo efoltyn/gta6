@@ -89,7 +89,43 @@
 
   const proto = THREE.Object3D.prototype;
   const orig = proto.updateMatrixWorld;
-  proto.updateMatrixWorld = function (force) {
+  function walkChildren(node, children, force, stamp) {
+    const len = children.length;
+    if (len === 0) return;
+    const pmw = node.matrixWorld;
+    for (let i = 0; i < len; i++) {
+      const child = children[i];
+      if (child.visible === false && child._cbzMatrixAlways !== true) {
+        if (force) child._cbzStaleWorld = true;
+        continue;
+      }
+      const own = child._cbzMatrixOwnedFrame;
+      if (own !== undefined && own === stamp) continue;
+      const ch = child.children;
+      if (child.updateMatrixWorld === fastUMW) {
+        let f = force;
+        if (child._cbzStaleWorld === true) { child._cbzStaleWorld = false; f = true; }
+        if (ch.length === 0) {
+          if (child.matrixAutoUpdate) child.updateMatrix();
+          if (child.matrixWorldNeedsUpdate || f) {
+            if (child.matrixWorldAutoUpdate === true) child.matrixWorld.multiplyMatrices(pmw, child.matrix);
+            child.matrixWorldNeedsUpdate = false;
+          }
+          continue;
+        }
+        if (child.matrixAutoUpdate) child.updateMatrix();
+        if (child.matrixWorldNeedsUpdate || f) {
+          if (child.matrixWorldAutoUpdate === true) child.matrixWorld.multiplyMatrices(pmw, child.matrix);
+          child.matrixWorldNeedsUpdate = false;
+          f = true;
+        }
+        walkChildren(child, ch, f, stamp);
+      } else {
+        child.updateMatrixWorld(force);
+      }
+    }
+  }
+  function fastUMW(force) {
     /* MATRIX-AUTHORITY HANDOFF (entities/pedinstance.js): the instancing
        pass already composes fresh world matrices for every node of every
        city ped/cop rig each frame (that IS its job — the instance matrices
@@ -101,7 +137,8 @@
        shared counter, a detached/cloned subtree loses the stamped root, a
        mode switch stops the stamping — and in every one of those cases the
        equality fails and stock behaviour resumes on the next frame. */
-    if (this._cbzMatrixOwnedFrame !== undefined && this._cbzMatrixOwnedFrame === CBZ._matrixOwnStamp) return;
+    const stamp = CBZ._matrixOwnStamp;
+    if (this._cbzMatrixOwnedFrame !== undefined && this._cbzMatrixOwnedFrame === stamp) return;
     if (this.visible === false && this._cbzMatrixAlways !== true) {
       // Parent's world matrix changed while we're hidden: remember, so the
       // first visible update recomposes even though our local flags are clean.
@@ -109,8 +146,19 @@
       return;
     }
     if (this._cbzStaleWorld === true) { this._cbzStaleWorld = false; force = true; }
-    orig.call(this, force);
-  };
+    if (this.matrixAutoUpdate) this.updateMatrix();
+    if (this.matrixWorldNeedsUpdate || force) {
+      if (this.matrixWorldAutoUpdate === true) {
+        if (this.parent === null) this.matrixWorld.copy(this.matrix);
+        else this.matrixWorld.multiplyMatrices(this.parent.matrixWorld, this.matrix);
+      }
+      this.matrixWorldNeedsUpdate = false;
+      force = true;
+    }
+    walkChildren(this, this.children, force, stamp);
+  }
+  proto.updateMatrixWorld = fastUMW;
+  void orig;
 })();
 
 /* ---- PART 2: THE RENDER WALK ONLY SEES WHAT CAN BE DRAWN -----------------
@@ -310,55 +358,87 @@
 
   /* ---- the per-render scan --------------------------------------------- */
   function prune(scene) {
-    tick++;
+    const curTick = ++tick;
     if (!seen.has(scene)) { seen.add(scene); discover(scene); }
     const t0 = performance.now();
     const sceneVis = scene.visible !== false;
     let dropped = 0, kept = 0;
-    for (let i = wide.length - 1; i >= 0; i--) {
+    for (let i = 0; i < wide.length; ) {
       const p = wide[i], w = p._cbzWalk;
-      if (w === undefined) { wide[i] = wide[wide.length - 1]; wide.pop(); continue; }
-      if (w.cold > tick) continue;
+      if (w === undefined) {
+        const last = wide.length - 1;
+        wide[i] = wide[last];
+        wide.pop();
+        continue;
+      }
+      if (w.cold > curTick) { i++; continue; }
       // where does it hang, and can this render reach it?
-      let a = p, reach = p.visible !== false;
-      if (p.parent === scene) {
-        a = scene;
+      let a = p.parent, reach = p.visible !== false;
+      if (a === scene) {
         if (!sceneVis) reach = false;
+      } else if (a !== null && a !== undefined) {
+        while (true) {
+          if (reach && a.visible === false) reach = false;
+          const np = a.parent;
+          if (np === null || np === undefined) break;
+          a = np;
+        }
       } else {
-        while (a.parent !== null && a.parent !== undefined) { a = a.parent; if (a.visible === false) reach = false; }
+        a = p;
       }
       if (a !== scene) {
         // hangs under no scene, or under another scene nobody has rendered
         // for a long while: forget it (the registry must not keep an unbuilt
         // block alive). A scene that comes back is walked again.
-        if (a.isScene !== true || tick - w.last > 3000) {
+        if (a.isScene !== true || curTick - w.last > 3000) {
           if (a.isScene === true) seen.delete(a);
           w.list.length = 0; p._cbzWalk = undefined;
-          wide[i] = wide[wide.length - 1]; wide.pop();
-        } else if (w.list.length && tick - w.last > 60) w.list.length = 0;
+          const last = wide.length - 1;
+          wide[i] = wide[last];
+          wide.pop();
+          continue;
+        } else if (w.list.length !== 0 && curTick - w.last > 60) {
+          w.list.length = 0;
+        }
+        i++;
         continue;
       }
-      w.last = tick;
-      if (!reach) { if (w.list.length) w.list.length = 0; continue; }
-      const real = p.children, list = w.list;
-      if (real.length < WIDE) { w.cold = tick + COLD; continue; }
-      let n = 0;      // (written over, not emptied and filled: an emptied list gives its room back and takes it again each picture)
-      for (let j = 0; j < real.length; j++) { const c = real[j]; if (c.visible !== false) list[n++] = c; }
-      if (list.length !== n) list.length = n;
-      const hid = real.length - list.length;
-      if (hid < MIN_HIDDEN) { list.length = 0; w.cold = tick + COLD; continue; }
+      w.last = curTick;
+      if (!reach) { if (w.list.length !== 0) w.list.length = 0; i++; continue; }
+      const real = p.children, rlen = real.length;
+      if (rlen < WIDE) { w.cold = curTick + COLD; i++; continue; }
+      const list = w.list, oldLen = list.length;
       const isStat = (p.matrixAutoUpdate === false && p.matrixWorldNeedsUpdate === false);
-      w.stat = isStat;
-      if (!isStat || !w.mwInit) {
-        for (let j = 0; j < n; j++) list[j]._cbzInList = tick;
-        w.stamped = true;
+      const doStamp = !isStat || !w.mwInit;
+      let n = 0;      // (written over, not emptied and filled: an emptied list gives its room back and takes it again each picture)
+      if (doStamp) {
+        for (let j = 0; j < rlen; j++) {
+          const c = real[j];
+          if (c.visible !== false) {
+            c._cbzInList = curTick;
+            if (n >= oldLen || list[n] !== c) list[n] = c;
+            n++;
+          }
+        }
       } else {
-        w.stamped = false;
+        for (let j = 0; j < rlen; j++) {
+          const c = real[j];
+          if (c.visible !== false) {
+            if (n >= oldLen || list[n] !== c) list[n] = c;
+            n++;
+          }
+        }
       }
-      w.real = real; w.n = list.length;
+      if (oldLen !== n) list.length = n;
+      const hid = rlen - n;
+      if (hid < MIN_HIDDEN) { if (n !== 0) list.length = 0; w.cold = curTick + COLD; i++; continue; }
+      w.stat = isStat;
+      w.stamped = doStamp;
+      w.real = real; w.n = n;
       p.children = list;
       swapped.push(p);
-      dropped += hid; kept += list.length;
+      dropped += hid; kept += n;
+      i++;
     }
     stats.parents = wide.length; stats.swapped = swapped.length;
     stats.dropped = dropped; stats.kept = kept;

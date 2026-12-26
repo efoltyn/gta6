@@ -124,7 +124,10 @@
     R.ch = R.char = null; R.group = null;
   }
 
+  const CAR_PROXY_IN2 = 36 * 36, CAR_PROXY_OUT2 = 30 * 30;
   function dropCar(R) {
+    if (R._carProxy && R._carProxy._proxy && CBZ.carInstances) CBZ.carInstances.release(R._carProxy);
+    R._carProxy = null;
     if (R.carVis && R.carVis.parent) R.carVis.parent.remove(R.carVis);
     R.carVis = null; R.carModel = undefined;
   }
@@ -274,6 +277,26 @@
         R.carVis.position.set(c.x, c.y, c.z);
         R.carVis.rotation.y = c.h;
         R.at = R.carVis.position;
+        if (CBZ.carInstances) {
+          let cp = R._carProxy;
+          if (!cp || cp.group !== R.carVis) {
+            if (cp && cp._proxy) CBZ.carInstances.release(cp);
+            cp = R._carProxy = { group: R.carVis, pos: R.carVis.position, heading: c.h, v: c.v || 0, _proxy: false, _proxyRec: null };
+          } else {
+            cp.heading = c.h;
+            cp.v = c.v || 0;
+          }
+          const cam = CBZ.camera && CBZ.camera.position;
+          if (cam) {
+            const dx = c.x - cam.x, dy = c.y - cam.y, dz = c.z - cam.z;
+            const d2 = dx * dx + dy * dy + dz * dz;
+            if (cp._proxy) {
+              if (d2 < CAR_PROXY_OUT2) CBZ.carInstances.release(cp);
+            } else if (d2 > CAR_PROXY_IN2 && (!CBZ.carMoverD2 || d2 < CBZ.carMoverD2())) {
+              CBZ.carInstances.acquire(cp, true);
+            }
+          }
+        }
       }
     }
   });

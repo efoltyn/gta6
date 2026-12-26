@@ -262,7 +262,7 @@
         net.active = true;
         net.joining = null;
         lastN.clear(); // A new room can reuse IDs with a different clock.
-        saidLast = null; saidLoading = true; lastPos = null; confirmStop = false;
+        saidLast = null; saidLoading = true; lastPos = null; lastH = null; confirmStop = false;
         net.players.clear();
         for (const p of m.players || []) { p.name = net.cleanName(p.name); net.players.set(p.id, p); }
         emit(net._handlers, "welcome", m);
@@ -331,7 +331,7 @@
         const now = performance.now(), d = now - n;
         if (off === null || d < off || Math.abs(d - off) > 5000) off = d; else off += (d - off) * 0.001;     // (two clocks drift)
         // (settles where six of seven are in time. What came while my own machine stood still was in time: the line is not to blame, and he would be kept behind for seconds)
-        const l = d - off; if (net.tune.calm === false || now - frameAt < Math.max(70, frameMs * 2.2)) late = Math.max(4, late + (l > late ? 3.4 : -0.6));
+        const l = d - off; if (net.tune.calm === false || (now - frameAt < Math.max(45, frameMs * 1.9) && (CBZ.frameWorkMs || 0) <= 38)) late = Math.max(4, late + (l > late ? 3.4 : -0.6));
         if (was !== null && n - was < 400) {
           const gap = n - was;
           iv += (gap - iv) * 0.1;
@@ -356,18 +356,32 @@
   };
   const turnTo = function (a, b) { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
   net.track = function (foot) {
-    const q = [], out = { x: 0, y: 0, z: 0, h: 0, s: 0, v: 0 }; let shown = false, ran = false, ex = 0, ey = 0, ez = 0, eh = 0;
+    const CAP = 14, q = new Array(CAP), out = { x: 0, y: 0, z: 0, h: 0, s: 0, v: 0 };
+    let head = 0, len = 0, shown = false, ran = false, ex = 0, ey = 0, ez = 0, eh = 0;
+    const at = function (i) { const j = head + i; return q[j >= CAP ? j - CAP : j]; };
     return {
-      last: function () { return q.length ? q[q.length - 1] : null; },
-      length: function () { return q.length; },
-      clear: function () { q.length = 0; shown = false; },
-      push: function (n, p) { if (q.length && n <= q[q.length - 1].n) { if (n > q[q.length - 1].n - 5000) return; q.length = 0; } p.n = n; q.push(p); if (q.length > 14) q.shift(); },
+      last: function () { return len ? at(len - 1) : null; },
+      length: function () { return len; },
+      clear: function () { head = 0; len = 0; shown = false; },
+      push: function (n, p) {
+        if (len && n <= at(len - 1).n) {
+          if (n > at(len - 1).n - 5000) return;
+          head = 0; len = 0;
+        }
+        let idx;
+        if (len < CAP) { idx = head + len; if (idx >= CAP) idx -= CAP; len++; }
+        else { idx = head; head++; if (head >= CAP) head = 0; }
+        let slot = q[idx];
+        if (!slot) slot = q[idx] = { n: 0, x: 0, y: 0, z: 0, h: 0, s: 0, v: 0, stop: false };
+        slot.n = n; slot.x = p.x; slot.y = p.y || 0; slot.z = p.z;
+        slot.h = p.h || 0; slot.s = p.s || 0; slot.v = p.v || 0; slot.stop = !!p.stop;
+      },
       at: function (T, dt) {
-        const m = q.length; if (!m) return null;
+        const m = len; if (!m) return null;
         // Advance the playback clock on steady strides. Apply it on both
         // sides of the newest sample so early arrivals cannot undo the lead.
-        if (foot && TUNE.predict && TUNE.lead > 0 && m >= 3 && T >= q[m - 2].n) {
-          const end = q[m - 1], p = q[m - 2], prev = q[m - 3];
+        if (foot && TUNE.predict && TUNE.lead > 0 && m >= 3 && T >= at(m - 2).n) {
+          const end = at(m - 1), p = at(m - 2), prev = at(m - 3);
           const span = end.n - p.n, ms = p.n - prev.n;
           if (!end.stop && !p.stop && !prev.stop && span >= 10 && span <= 125 && ms >= 10 && ms <= 125) {
             const dx = end.x - p.x, dz = end.z - p.z, u = p.x - prev.x, v = p.z - prev.z;
@@ -378,8 +392,8 @@
             }
           }
         }
-        let i = m - 1; while (i > 0 && q[i].n > T) i--;
-        const a = q[i], b = q[i + 1], ahead = !b && m > 1 && (a.s || a.v) ? Math.min(250, T - a.n) : 0;
+        let i = m - 1; while (i > 0 && at(i).n > T) i--;
+        const a = at(i), b = i + 1 < m ? at(i + 1) : null, ahead = !b && m > 1 && (a.s || a.v) ? Math.min(250, T - a.n) : 0;
         let x = a.x, y = a.y || 0, z = a.z, h = a.h || 0;
         if (b && b.n > a.n && T > a.n) {
           // (one that stood still was not sent: he set off a rhythm before b, not when he stopped)
@@ -389,7 +403,7 @@
           // Animation speed can be zero while carried or strafing. Use horizontal
           // displacement only. Bound a wrong guess at a stop to half a metre.
           if (!b && T > a.n && m > 1) {
-            const p = q[m - 2], span = a.n - p.n, dx = a.x - p.x, dz = a.z - p.z;
+            const p = at(m - 2), span = a.n - p.n, dx = a.x - p.x, dz = a.z - p.z;
             const dist = Math.hypot(dx, dz);
             if (!a.stop && !p.stop && span >= 10 && span <= 125 && dist > 0 && dist <= span * 0.014) {
               const k = Math.min(T - a.n, 60) / span;
@@ -398,7 +412,7 @@
             }
           }
         } else if (ahead > 0) {
-          const p = q[m - 2], k = ahead / Math.max(30, a.n - p.n);
+          const p = at(m - 2), k = ahead / Math.max(30, a.n - p.n);
           x += (a.x - p.x) * k; y += ((a.y || 0) - (p.y || 0)) * k; z += (a.z - p.z) * k; h += turnTo(p.h || 0, h) * Math.min(1, k);
         }
         // Recover from a short packet gap over multiple frames. Let actual
@@ -427,7 +441,7 @@
   // how often he says where he is, and how much of that rhythm the others stay behind (tuned: looks/net/driver/bench)
   const TUNE = net.tune = { hz: 0, behind: 0.25, spare: 6, world: 10, predict: true, lead: 24, instantShots: true };       // hz 0: by how many are here (what the host passes on grows with the square of it)
   const rhythm = function () { const n = net.players.size; return TUNE.hz || (n <= 3 ? 40 : n <= 5 ? 30 : 20); };
-  let sendAcc = 0, lastPos = null, confirmStop = false, saidLast = null, saidAt = 0, saidLoading = true;
+  let sendAcc = 0, lastPos = null, lastH = null, confirmStop = false, saidLast = null, saidAt = 0, saidLoading = true;
   const r100 = function (v) { return Math.round(v * 100) / 100; };
   function sameArr(a, b) {
     if (a === b) return true;
@@ -490,10 +504,13 @@
     const interval = 1 / rhythm() - 0.004;
     if (sendAcc < interval && !inNow) {
       const pos = CBZ.player && CBZ.player.pos;
-      if (!lastPos || !pos || (r100(pos.x) === lastPos[0] && r100(pos.z) === lastPos[2]) ||
-          performance.now() - saidAt < interval * 1000) return;
+      const ch = CBZ.playerChar;
+      const h = ch && ch.group ? ch.group.rotation.y : 0;
+      const moved = pos && lastPos && (r100(pos.x) !== lastPos[0] || r100(pos.z) !== lastPos[2]);
+      const turned = lastH !== null && Math.abs(turnTo(lastH, h)) > 0.03;
+      if ((!moved && !turned) || performance.now() - saidAt < interval * 1000) return;
     }
-    sendAcc = 0;
+    sendAcc = sendAcc >= interval ? Math.min(sendAcc - interval, interval) : 0;
     if (g.state !== "playing" && g.state !== "paused") return;
     const m = ownState(), now = performance.now();
     // One repeated position settles the last moving sample before the idle
@@ -501,6 +518,7 @@
     if (sameState(m, saidLast) && now - saidAt < 250 && !confirmStop) return;
     confirmStop = TUNE.predict && !m.car && !m.fly && !!lastPos && (m.p[0] !== lastPos[0] || m.p[2] !== lastPos[2]);
     lastPos = m.p;
+    lastH = m.h;
     saidLast = m; saidAt = now; saidLoading = loading;
     m.n = Math.round(now);
     net.send(m);
@@ -597,17 +615,18 @@ net.woundFrom = m.id;                 // (he has drawn this hole already)
   net.onShot = function (origin, at, w, sight) { if (net.saysShot) net.saysShot(origin, at, w, sight); };
 
   // ---- hitscan target list (consumed by fpsmode.findActorHit) --------------
+  const _targets = [], _aiTargets = [];
   net.targetList = function () {
-    const out = [];
-    if (CBZ.netRemoteTargets) CBZ.netRemoteTargets(out);
-    if (CBZ.netPuppetTargets) CBZ.netPuppetTargets(out);
-    return out;
+    _targets.length = 0;
+    if (CBZ.netRemoteTargets) CBZ.netRemoteTargets(_targets);
+    if (CBZ.netPuppetTargets) CBZ.netPuppetTargets(_targets);
+    return _targets;
   };
 
   // host-side: remote players the NPC AI may target/chase/shoot
   net.aiTargets = function () {
-    const out = [];
-    if (net.isHost() && CBZ.netRemoteTargets) CBZ.netRemoteTargets(out);
-    return out;
+    _aiTargets.length = 0;
+    if (net.isHost() && CBZ.netRemoteTargets) CBZ.netRemoteTargets(_aiTargets);
+    return _aiTargets;
   };
 })();

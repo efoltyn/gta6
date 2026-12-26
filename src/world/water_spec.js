@@ -631,8 +631,10 @@
     const ctx = ctxAt(x, z, arena, mulS, mulW, _ctxA);
     evalSum(x, z, t, ctx, sp, false, _ev);
     let px = x - _ev.dx, pz = z - _ev.dz;
-    evalSum(px, pz, t, ctx, sp, false, _ev);
-    px = x - _ev.dx; pz = z - _ev.dz;
+    if (deriv) {
+      evalSum(px, pz, t, ctx, sp, false, _ev);
+      px = x - _ev.dx; pz = z - _ev.dz;
+    }
     evalSum(px, pz, t, ctx, sp, deriv, _ev);
     const imp = sampleSurfaceImpulses(px, pz, t, sp * 1.2, _surfaceImpulseSample);
     out.h = _ev.h + imp.h;
@@ -4354,11 +4356,13 @@
   };
   function driveSelf() {
     if (!selfDriven.length) return;
+    if (CBZ.seaShown === false) return;
     const g = CBZ.game;
     const waterOn = !CBZ.waterModeOn || CBZ.waterModeOn();
     for (let i = 0; i < selfDriven.length; i++) {
       const m = selfDriven[i];
       if (!m || !m.userData || !m.userData.waterUniforms) continue;
+      if (m.visible === false || (m.userData.target && m.userData.target.visible === false)) continue;
       if (m.userData.waterMode === "water-v4-pool" && !waterOn && g && g.mode !== "city" && g.mode !== "archipelago" && g.mode !== "title") continue;
       CBZ.waterDriveCommonUniforms(m.userData.waterUniforms);
     }

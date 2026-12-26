@@ -687,7 +687,8 @@
     yield;
     // A LEAF CARD ONCE, AND FAR OFF THE CROWN OF FEWER LEAVES (world/vegetation.js thin, midOf; core/drawpack.js plainForms: a phone
     // sees the suburb's trees from half a kilometre, 192 triangles each at a dozen pixels)
-    if (!treeKit.far && VK && VK.thin && CBZ.plainForms && CBZ.deviceClass === "phone") {
+    const allowFar = CBZ.deviceClass === "phone" || (!(CBZ.renderer && CBZ.renderer.isWebGPURenderer) && (CBZ.renderer && CBZ.renderer.capabilities ? !!CBZ.renderer.capabilities.isWebGL2 : typeof WebGL2RenderingContext !== "undefined"));
+    if (!treeKit.far && VK && VK.thin && CBZ.plainForms && allowFar) {
       const farKit = {}, one2 = {};           // (all of it, then it is there: another city's trees may be under way)
       for (const k of ["crownS", "crownL"]) {
         yield;

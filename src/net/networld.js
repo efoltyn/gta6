@@ -90,6 +90,7 @@
   // one packer fills nid->row Maps (rows are the unchanged wire format); the
   // legacy broadcast dumps every row, the scoped path picks per guest
   const _rowsPed = new Map(), _rowsCop = new Map(), _rowsCar = new Map();
+  const _rowPool = new Map(); // nid -> reusable row array (zero per-tick array alloc)
   const _ents = new Map(); // nid -> live entity this tick (meta on scope-enter)
 
   function packInto(list, rows) {
@@ -100,14 +101,22 @@
       if (p.char && p.char.handsUp) fl |= 2;
       if (p.ko > 0) fl |= 4;
       if (p.armed && !p._holstered && !p.dead) fl |= 8;
-      rows.set(p.nid, [
-        p.nid,
-        Math.round(p.pos.x * 10) / 10, Math.round(p.pos.z * 10) / 10,
-        Math.round((p.group.rotation.y || 0) * 100) / 100,
-        Math.round((p.speed || 0) * 10) / 10,
-        fl, Math.round(p.hp || 0),
-      ]);
-      const y = p.group.position.y || 0; if (Math.abs(y) > 0.04) rows.get(p.nid).push(Math.round(y * 20) / 20);      // (a hill, a roof, a stair)
+      const x = Math.round(p.pos.x * 10) / 10;
+      const z = Math.round(p.pos.z * 10) / 10;
+      const h = Math.round((p.group.rotation.y || 0) * 100) / 100;
+      const sp = Math.round((p.speed || 0) * 10) / 10;
+      const hp = Math.round(p.hp || 0);
+      let row = _rowPool.get(p.nid);
+      if (!row) { row = [p.nid, x, z, h, sp, fl, hp]; _rowPool.set(p.nid, row); }
+      else { row[0] = p.nid; row[1] = x; row[2] = z; row[3] = h; row[4] = sp; row[5] = fl; row[6] = hp; }
+      const y = p.group.position.y || 0;
+      if (Math.abs(y) > 0.04) {
+        const ry = Math.round(y * 20) / 20;
+        if (row.length === 8) row[7] = ry; else row.push(ry);
+      } else if (row.length !== 7) {
+        row.length = 7;
+      }
+      rows.set(p.nid, row);
       _ents.set(p.nid, p);
       if (p.char && p._netDress !== undefined && p.char._dressN !== p._netDress) { p._netDress = p.char._dressN; changed.push(p); }
     }
@@ -118,12 +127,21 @@
     for (const c of CBZ.cityCars || []) {
       if (!c.nid || c.dead) continue;
       if (c.player) continue; // the host's own driven car rides its state stream
-      rows.set(c.nid, [
-        c.nid,
-        Math.round(c.pos.x * 10) / 10, Math.round(c.pos.z * 10) / 10,
-        Math.round((c.heading || 0) * 100) / 100, Math.round((c.v || 0) * 10) / 10,
-      ]);
-      const y = c.group ? c.group.position.y || 0 : 0; if (Math.abs(y) > 0.04) rows.get(c.nid).push(Math.round(y * 20) / 20);
+      const x = Math.round(c.pos.x * 10) / 10;
+      const z = Math.round(c.pos.z * 10) / 10;
+      const h = Math.round((c.heading || 0) * 100) / 100;
+      const v = Math.round((c.v || 0) * 10) / 10;
+      let row = _rowPool.get(c.nid);
+      if (!row) { row = [c.nid, x, z, h, v]; _rowPool.set(c.nid, row); }
+      else { row[0] = c.nid; row[1] = x; row[2] = z; row[3] = h; row[4] = v; }
+      const y = c.group ? c.group.position.y || 0 : 0;
+      if (Math.abs(y) > 0.04) {
+        const ry = Math.round(y * 20) / 20;
+        if (row.length === 6) row[5] = ry; else row.push(ry);
+      } else if (row.length !== 5) {
+        row.length = 5;
+      }
+      rows.set(c.nid, row);
       _ents.set(c.nid, c);
     }
   }
@@ -147,19 +165,42 @@
   // out — and the guest already tolerates omissions (that is exactly how scoping
   // works), so NO apply-side change is needed. A standing crowd — which dominates a
   // packed plaza — collapses from 10Hz to ~0.5Hz per body. OFF → full rows = today.
-  const SENT = new Map();    // guest id -> Map(nid -> { k:rowKey, t:lastSentMs })
+  const SENT = new Map();    // guest id -> Map(nid -> { len, v, t, c })
   const HEAL_MS = 2000;
+  const RESEND_MS = 170;     // 2 redundant sends at 10 Hz after a change
   if (CBZ.netDelta === undefined) CBZ.netDelta = true;
-  function rowKey(r) { return r.join(","); }   // rows are already quantized → a stable change key
+  function rowDiff(prev, r) {
+    const len = r.length;
+    if (prev.len !== len) return true;
+    const v = prev.v;
+    for (let i = 1; i < len; i++) if (v[i] !== r[i]) return true;
+    return false;
+  }
+  function copyRow(prev, r) {
+    const len = r.length;
+    prev.len = len;
+    const v = prev.v;
+    for (let i = 0; i < len; i++) v[i] = r[i];
+  }
   function deltaRows(rows, sm, now) {
     if (CBZ.netDelta === false) return rows;
     const out = [];
-    for (const r of rows) {
-      const nid = r[0], k = rowKey(r), s = sm.get(nid);
-      // (what has changed is said for a quarter of a second longer: by the quick line one of them may be lost, and it was the last)
-      if (!s) { out.push(r); sm.set(nid, { k, t: now, c: now }); }
-      else if (s.k !== k) { out.push(r); s.k = k; s.t = now; s.c = now; }
-      else if (now - s.t > HEAL_MS || now - s.c < 260) { out.push(r); s.t = now; }
+    for (let j = 0; j < rows.length; j++) {
+      const r = rows[j], nid = r[0], s = sm.get(nid);
+      // (what has changed is said for 170 ms longer: 2 redundant sends at 10 Hz on the quick line)
+      if (!s) {
+        const ns = { len: 0, v: new Array(r.length), t: now, c: now };
+        copyRow(ns, r);
+        sm.set(nid, ns);
+        out.push(r);
+      } else if (rowDiff(s, r)) {
+        copyRow(s, r);
+        s.t = now; s.c = now;
+        out.push(r);
+      } else if (now - s.t > HEAL_MS || now - s.c < RESEND_MS) {
+        s.t = now;
+        out.push(r);
+      }
     }
     return out;
   }
@@ -228,15 +269,16 @@
 
   if (CBZ.onAlways) CBZ.onAlways(61, function (dt) {
     if (!net.isHost() || g.mode !== "city" || g.state === "title") return;
-    snapAcc += dt;
+    const wdt = CBZ.wallDt == null ? dt : CBZ.wallDt;
+    snapAcc += wdt;
     if (snapAcc < 1 / (net.tune ? net.tune.world : SNAP_HZ)) return;
     snapAcc = 0;
     hookFracture();
     hookDemolition();
 
-    const freshPeds = [], freshCars = [];
+    const freshPeds = [], freshCops = [], freshCars = [];
     tagNew(CBZ.cityPeds || [], false, freshPeds, null);
-    tagNew(CBZ.cityCops || [], true, freshPeds, null);
+    tagNew(CBZ.cityCops || [], true, freshCops, null);
     for (const c of CBZ.cityCars || []) if (!c.nid) { c.nid = nextNid++; freshCars.push(c); }
 
     changed.length = 0;
@@ -244,6 +286,9 @@
     packInto(CBZ.cityPeds, _rowsPed);
     packInto(CBZ.cityCops, _rowsCop);
     packCarsInto(_rowsCar);
+    if (_rowPool.size > _ents.size * 2 + 64) {
+      for (const nid of _rowPool.keys()) if (!_ents.has(nid)) _rowPool.delete(nid);
+    }
 
     if (net.hasFeat("to")) {
       // per-guest scoped snapshots; scope-exit gone lists replace knownGone
@@ -251,10 +296,13 @@
       knownGone.length = 0;
     } else {
       // legacy server: full broadcast, incremental meta for fresh entities
-      if (freshPeds.length || freshCars.length || knownGone.length) {
+      if (freshPeds.length || freshCops.length || freshCars.length || knownGone.length) {
+        const peds = [];
+        for (let i = 0; i < freshPeds.length; i++) peds.push(pedMeta(freshPeds[i], false));
+        for (let i = 0; i < freshCops.length; i++) peds.push(pedMeta(freshCops[i], true));
         net.sendEv({
           e: "meta",
-          peds: freshPeds.map(function (p) { return pedMeta(p, (CBZ.cityCops || []).indexOf(p) >= 0); }),
+          peds,
           cars: freshCars.map(carMeta),
           gone: knownGone.splice(0),
         });
@@ -333,10 +381,11 @@
     // if WE join as host (first player), nothing to do — entities tag lazily
     metaSentTo.clear();
     scope.clear();
+    _rowPool.clear();
   });
-  net.on("leave", function (m) { scope.delete(m.id); });
-  net.on("host", function () { scope.clear(); });
-  net.on("_offline", function () { scope.clear(); });
+  net.on("leave", function (m) { scope.delete(m.id); SENT.delete(m.id); });
+  net.on("host", function () { scope.clear(); SENT.clear(); _rowPool.clear(); });
+  net.on("_offline", function () { scope.clear(); SENT.clear(); _rowPool.clear(); });
 
   // a guest's bullet arrives: apply it to the authoritative ped/cop
   net.onEv("hit", function (m) {
@@ -499,7 +548,11 @@
     if (!vis) return null;
     const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
     if (root) root.add(vis);
-    const C = { nid, group: vis, way: net.track(), lastSeen: performance.now() };
+    const C = {
+      nid, group: vis, pos: vis.position, heading: 0, v: 0,
+      _proxy: false, _proxyRec: null,
+      way: net.track(), lastSeen: performance.now(),
+    };
     pup.cars.set(nid, C);
     return C;
   }
@@ -533,9 +586,11 @@
   function dropCarPuppet(nid) {
     const C = pup.cars.get(nid);
     pup.cars.delete(nid);
+    if (C && C._proxy && CBZ.carInstances) CBZ.carInstances.release(C);
     if (C && C.car) {
       C.car._netNid = 0;
       if (C.car.player || C.car._netOwned) return;             // (I sit in it)
+      if (C.car._proxy && CBZ.carInstances) CBZ.carInstances.release(C.car);
       const i = (CBZ.cityCars || []).indexOf(C.car); if (i >= 0) CBZ.cityCars.splice(i, 1);
     }
     if (C && C.group && C.group.parent) C.group.parent.remove(C.group);
@@ -544,6 +599,7 @@
     for (const nid of [...pup.peds.keys()]) dropPedPuppet(nid);
     for (const nid of [...pup.cars.keys()]) dropCarPuppet(nid);
     pedInfo.clear(); carInfo.clear(); waiting.clear();
+    lastReap = 0;
   }
   net.on("_clearPuppets", clearAllPuppets);
   net.on("_offline", clearAllPuppets);
@@ -559,7 +615,13 @@
     for (const nid of m.gone || []) { waiting.delete(nid); dropPedPuppet(nid); dropCarPuppet(nid); }
   });
 
-  // hitscan targets for the guest's gun (shootable puppets)
+  // all puppets with a live group (alive + dead) for instanced rendering
+  CBZ.netPuppetList = function (out) {
+    if (!net.guest()) return out;
+    for (const P of pup.peds.values()) if (P.group) out.push(P);
+    return out;
+  };
+  // hitscan targets for the guest's gun (shootable alive puppets only)
   CBZ.netPuppetTargets = function (out) {
     if (!net.guest()) return out;
     for (const P of pup.peds.values()) if (!P.dead && P.group) out.push(P);
@@ -628,7 +690,7 @@
     if (P.ch) P.ch.handsUp = !!(fl & 2);
     // (how he fell comes in its own word, net/netseen.js "down" and "rag"; who was dead before I came lies there)
     if (fl & 1) { P.dead = true; if (!P.deadAt) P.deadAt = performance.now() - (P.way.length() > 1 ? 0 : 1e4); }
-    else if (P.lies && !P.ko && !P.dead) { P.lies = false; if (CBZ.bodyFall) CBZ.bodyFall.getUp(P); P.rises = true; }
+    else if (P.lies && !P.ko && !P.dead) { P.lies = false; P._fallTried = false; P.deadT = 0; if (CBZ.bodyFall) CBZ.bodyFall.getUp(P); P.rises = true; }
   }
   /* A BODY IS SOME MILLISECONDS OF WORK, and a street of them comes in one word. Behind the
      loading card they are made as fast as it goes, in play one a picture, the nearest first. */
@@ -638,7 +700,7 @@
   const PUP_BACK_D2 = 18 * 18, PUP_KO_SETTLED_D2 = 58 * 58, PUP_SHARE_D2 = 16 * 16;
   const CAR_HIDE_D2 = 220 * 220, CAR_SHOW_D2 = 200 * 200;
   const _camFwd = new THREE.Vector3();
-  let _seenSeq = 0, _puppetFrame = 0;
+  let _puppetFrame = 0, lastReap = 0;
   function bringPeople() {
     if (!waiting.size || !CBZ.makeCharacter) return;
     const cardUp = !!CBZ.cardUp;
@@ -657,12 +719,12 @@
     } while (waiting.size && cardUp && performance.now() - t0 < 1500);
   }
 
-  function eatWorldRows(rows, stamp, n) {
+  function eatWorldRows(rows, n, now) {
     for (const r of rows || []) {
       const nid = r[0];
       const P = pup.peds.get(nid);
       if (!P) { r.n = n; waiting.set(nid, r); continue; }           // (made in the next pictures, the nearest first)
-      P._seenSeq = stamp;
+      P._lastSeen = now;
       tell(P, r, n);
     }
   }
@@ -671,31 +733,31 @@
   net.on("world", function (m) {
     if (!net.guest() || g.mode !== "city") return;
     const now = performance.now();
-    if (!worldClock || worldOf !== net.hostId) { worldClock = net.clock(0.6); worldOf = net.hostId; }      // (another host, another clock)
+    if (!worldClock || worldOf !== net.hostId) { worldClock = net.clock(0.45); worldOf = net.hostId; }      // (another host, another clock)
     worldClock.heard(m.n);
-    const stamp = ++_seenSeq;
-    eatWorldRows(m.pd, stamp, m.n);
-    eatWorldRows(m.cp, stamp, m.n);
+    eatWorldRows(m.pd, m.n, now);
+    eatWorldRows(m.cp, m.n, now);
     for (const r of m.cr || []) {
       const nid = r[0];
       let C = pup.cars.get(nid);
       if (!C) {
         C = adoptCar(nid, r) || makeCarPuppet(nid);
         if (!C) continue;
-        if (!C.car) { C.group.position.set(r[1], r[5] || 0, r[2]); C.group.rotation.y = r[3] || 0; }
+        if (!C.car) { C.group.position.set(r[1], r[5] || 0, r[2]); C.group.rotation.y = r[3] || 0; C.heading = r[3] || 0; C.v = r[4] || 0; }
         if (net.dentsOf) net.dentsOf(C, (carInfo.get(nid) || {}).d);
       }
-      C._seenSeq = stamp;
       C.lastSeen = now;
       C.way.push(m.n, { x: r[1], y: r[5] || 0, z: r[2], h: r[3], v: r[4] });
     }
     // anything the host stopped reporting for a while is gone (despawn/grant)
-    for (const [nid, P] of pup.peds) {
-      if (P._seenSeq === stamp) P._lastSeen = now;
-      else if (now - (P._lastSeen || (P._lastSeen = now)) > 4000) dropPedPuppet(nid);
-    }
-    for (const [nid, C] of pup.cars) {
-      if (C._seenSeq !== stamp && now - C.lastSeen > 4000) dropCarPuppet(nid);
+    if (now - lastReap > 1000) {
+      lastReap = now;
+      for (const [nid, P] of pup.peds) {
+        if (now - (P._lastSeen || (P._lastSeen = now)) > 4000) dropPedPuppet(nid);
+      }
+      for (const [nid, C] of pup.cars) {
+        if (now - C.lastSeen > 4000) dropCarPuppet(nid);
+      }
     }
     // shared heat: stars shown on the guest HUD mirror the host's world
     g.wanted = m.w | 0;
@@ -709,6 +771,7 @@
     const cam = CBZ.camera;
     const pp = CBZ.player && CBZ.player.pos;
     const cx = cam ? cam.position.x : (pp ? pp.x : 0);
+    const cy = cam ? cam.position.y : (pp ? (pp.y || 0) : 0);
     const cz = cam ? cam.position.z : (pp ? pp.z : 0);
     let cfx = 0, cfz = -1, hasFwd = false;
     if (cam && cam.getWorldDirection) {
@@ -719,31 +782,56 @@
     const now = performance.now();
     const idleSlot = (_puppetFrame++ & 3);
     const shareGait = CBZ.gait && CBZ.gait.share;
+    const poseT0 = now;
+    let fallStarts = 0, posedFar = 0;
     for (const P of pup.peds.values()) {
       if (P.netRag) continue; // ragdoll physics owns this body now
-      if (P.dead && !P.lies && CBZ.bodyFall && now - P.deadAt > 350) { const q = P.way.last(); P.group.position.set(q.x, q.y || 0, q.z); P.lies = !!CBZ.bodyFall.start(P, { dead: true, hold: true, force: 0, alreadyLying: now - P.deadAt > 5000 }); }
-      if ((P.lies || P.rises) && CBZ.bodyFall) { if (CBZ.bodyFall.active(P)) { CBZ.bodyFall.tick(P, dt); continue; } P.rises = false; if (P.dead) continue; }
+      const q = P.way.last();
+      if (!q) continue;
+      const qdx = q.x - cx, qdz = q.z - cz, qd2 = qdx * qdx + qdz * qdz;
+      if (!P.group.visible) {
+        if (qd2 < PUP_SHOW_D2) P.group.visible = true;
+        else continue;
+      } else if (qd2 > PUP_HIDE_D2) {
+        P.group.visible = false;
+        continue;
+      }
+      if (P.dead && !P.lies && CBZ.bodyFall && now - P.deadAt > 350) {
+        if ((!P._fallTried || now >= P._fallRetryAt) && fallStarts < 2) {
+          fallStarts++;
+          P.group.position.set(q.x, q.y || 0, q.z);
+          const started = !!CBZ.bodyFall.start(P, { dead: true, hold: true, force: 0, alreadyLying: now - P.deadAt > 5000 });
+          P.lies = started;
+          if (!started) { P._fallTried = true; P._fallRetryAt = now + 1000; }
+          else { P._fallTried = false; }
+        }
+      }
+      if ((P.lies || P.rises) && CBZ.bodyFall) {
+        if (CBZ.bodyFall.active(P)) { CBZ.bodyFall.tick(P, dt); continue; }
+        P.rises = false;
+        if (P.dead) { if (!P.deadT) P.deadT = 5; continue; }
+      }
       const s = P.way.at(t, dt);
       if (!s) continue;
       P.group.position.set(s.x, s.y, s.z);
       const dx = s.x - cx, dz = s.z - cz, d2 = dx * dx + dz * dz;
-      if (d2 > PUP_HIDE_D2) P.group.visible = false;
-      else if (d2 < PUP_SHOW_D2) P.group.visible = true;
+      if (d2 > PUP_HIDE_D2) { P.group.visible = false; continue; }
       if (!P.dead) {
         P.group.rotation.y = s.h;
-        if (!P.group.visible) continue;
         const firing = !!(P.armed && P.firedAt && now - P.firedAt < 1600);
         if (CBZ.animChar || shareGait) {
           const outCulled = P._outN > 8 && !firing;
-          const behind = hasFwd && !firing && d2 > PUP_BACK_D2 && (dx * cfx + dz * cfz) < -0.55 * Math.sqrt(d2);
+          const dot = dx * cfx + dz * cfz;
+          const behind = hasFwd && !firing && d2 > PUP_BACK_D2 && dot < 0 && dot * dot > 0.3025 * d2;
           const koSettled = P.ko > 0 && d2 > PUP_KO_SETTLED_D2;
-          if (!outCulled && !behind && !koSettled) {
+          const farCapped = !firing && d2 > PUP_SHARE_D2 && posedFar >= 16 && (performance.now() - poseT0) > 3.5;
+          if (!outCulled && !behind && !koSettled && !farCapped) {
             const spd = s.s || 0;
             if (spd > 0.05) {
               P._idleDt = 0;
               P._idleX = s.x; P._idleZ = s.z; P._idleH = s.h;
-              if (d2 > PUP_SHARE_D2 && !firing && shareGait) shareGait(P.ch, spd, dt, true);
-              else if (CBZ.animChar) CBZ.animChar(P.ch, spd, dt);
+              if (d2 > PUP_SHARE_D2 && !firing && shareGait) { posedFar++; shareGait(P.ch, spd, dt, true); }
+              else if (CBZ.animChar) { if (d2 > PUP_SHARE_D2) posedFar++; CBZ.animChar(P.ch, spd, dt); }
             } else {
               const hu = !!(P.ch && P.ch.handsUp);
               const moved = P._idleX === undefined ||
@@ -754,12 +842,13 @@
               if (moved || firing) {
                 P._idleDt = 0;
                 P._idleX = s.x; P._idleZ = s.z; P._idleH = s.h; P._idleHU = hu;
-                if (CBZ.animChar) CBZ.animChar(P.ch, spd, dt);
+                if (CBZ.animChar) { if (d2 > PUP_SHARE_D2) posedFar++; CBZ.animChar(P.ch, spd, dt); }
               } else {
                 P._idleDt = (P._idleDt || 0) + dt;
                 if ((P.nid & 3) === idleSlot && CBZ.animChar) {
                   const banked = Math.min(0.25, P._idleDt);
                   P._idleDt = 0;
+                  if (d2 > PUP_SHARE_D2) posedFar++;
                   CBZ.animChar(P.ch, 0, banked);
                 }
               }
@@ -769,19 +858,56 @@
         if (firing && CBZ.actorReadyPose) CBZ.actorReadyPose(P, dt);      // (he is shooting)
       }
     }
+    const ci = CBZ.carInstances;
+    const moverMaxD2 = CBZ.carMoverD2 ? CBZ.carMoverD2() : CAR_HIDE_D2;
     for (const C of pup.cars.values()) {
+      if (!C.car && !C._proxy && !C.group.visible) {
+        const q = C.way.last();
+        if (!q) continue;
+        const qdx = q.x - cx, qdz = q.z - cz;
+        if (qdx * qdx + qdz * qdz >= CAR_SHOW_D2) continue;
+      }
       const s = C.way.at(t, dt);
       if (!s) continue;
       if (C.car) {                       // (it stands here as it stands there: only when somebody drives it off does it move)
-        if (C.car.player || Math.hypot(s.x - C.car.pos.x, s.z - C.car.pos.z) < 0.35) continue;
-        C.car.pos.x = s.x; C.car.pos.z = s.z; C.car.heading = s.h;
+        if (C.car.player) continue;
+        const mdx = s.x - C.car.pos.x, mdz = s.z - C.car.pos.z;
+        if (mdx * mdx + mdz * mdz < 0.1225) continue;
+        const wasParkedProxy = !!(C.car._proxy && C.car._proxyRec && !C.car._proxyRec.mover);
+        const wasAsleep = !!C.car._sleep;
+        if (wasAsleep) C.car._sleep = false;
+        C.car.pos.x = s.x; C.car.pos.z = s.z; C.car.heading = s.h; C.car.v = s.v || 0;
+        C.group.position.set(s.x, s.y, s.z);
+        C.group.rotation.y = s.h;
+        if (C._body) C._body.v = s.v || 0;
+        if (wasParkedProxy && ci) {
+          ci.release(C.car);
+          C.car._proxyRetry = 0;
+          ci.acquire(C.car, true);
+        } else if (wasAsleep && C.car.group) {
+          C.car.group.visible = true;
+        }
+        continue;
       }
       C.group.position.set(s.x, s.y, s.z);
-      C.group.rotation.y = s.h; if (C._body) C._body.v = s.v || 0;
-      if (!C.car) {
-        const dx = s.x - cx, dz = s.z - cz, d2 = dx * dx + dz * dz;
-        if (d2 > CAR_HIDE_D2) C.group.visible = false;
-        else if (d2 < CAR_SHOW_D2) C.group.visible = true;
+      C.group.rotation.y = s.h;
+      C.heading = s.h; C.v = s.v || 0;
+      if (C._body) C._body.v = s.v || 0;
+      const dx = s.x - cx, dy = s.y - cy, dz = s.z - cz, d2 = dx * dx + dz * dz, d3 = d2 + dy * dy;
+      if (d2 > CAR_HIDE_D2) {
+        if (C._proxy && ci) ci.release(C);
+        C.group.visible = false;
+      } else if (d2 < CAR_SHOW_D2) {
+        if (ci) {
+          if (C._proxy) {
+            if (d3 < ci.MOVE_OUT2) ci.release(C);
+          } else {
+            C.group.visible = true;
+            if (d3 > ci.MOVE_IN2 && d3 < moverMaxD2) ci.acquire(C, true);
+          }
+        } else {
+          C.group.visible = true;
+        }
       }
     }
   });
@@ -946,6 +1072,8 @@
     if (net.guest()) {
       for (const C of pup.cars.values()) {
         if (C.car) continue;
+        const dx = P.pos.x - C.group.position.x, dz = P.pos.z - C.group.position.z;
+        if (dx * dx + dz * dz > 25) continue;
         const dims = C.group.userData && C.group.userData.vehicleDims;
         const last = C.way.last();
         pushOutOfCar(P, C.group.position.x, C.group.position.z, C.group.rotation.y, dims, last ? last.v : 0);

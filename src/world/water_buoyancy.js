@@ -32,8 +32,9 @@
   }
   function overWater(x, z) { return !!(CBZ.cityWaterAt && CBZ.cityWaterAt(x, z)); }
 
-  const FAR_M = 420;
-  const NPC_FAR_M = 600;
+  const FAR_M = 200;
+  const NPC_FAR_M = 360;
+  const _wbRemotes = [];
   let _wbFrame = 0;
   let _lcX = 1e9, _lcZ = 1e9, _lcDist = 0, _lcFrame = -999, _lcArch = null;
   function cachedCoastAt(x, z, arch) {
@@ -61,17 +62,20 @@
     const surgeActive = !!(CBZ.waterSurge && CBZ.waterSurge() > 0.5);
     const inBoat = !!(CBZ.player && (CBZ.player._aquaticMount || (CBZ.player._vehicle && isMarine(CBZ.player._vehicle))));
     const seaHidden = CBZ.seaShown === false;
-    // Deep inland downtown: stagger boat seakeeping 1-in-4 per boat (zero burst
-    // spike from running every hull on the same tick; full 60 Hz whenever near
-    // coast or in a boat).
-    const inlandSkip = !arch && !surgeActive && cam && cam.y < 220 && !inBoat &&
+    // Deep inland downtown (including high downtown cameras): stagger boat
+    // seakeeping 1-in-4 per boat whenever coastAt > 220 m inland.
+    const inlandSkip = !arch && !surgeActive && cam && !inBoat &&
       cachedCoastAt(cam.x, cam.z, arch) > (seaHidden ? 40 : 220);      // (no water in the last picture: core/drawpack.js)
     const stride4 = inlandSkip || isGuest;
 
+    // Respect remote players in MP so boats near peers stay buoyant.
+    _wbRemotes.length = 0;
+    if (CBZ.net && CBZ.net.active && CBZ.netRemoteList) CBZ.netRemoteList(_wbRemotes);
+
     // (phone pool, config.js CBZ.phonePool: an idle hull rides the swell
-    // within 150 m, about where a phone still draws its hull's motion)
-    const farM = (CBZ.phonePool && CBZ.phonePool()) ? 150 : (inlandSkip ? (seaHidden ? 120 : 200) : FAR_M);
-    const npcCap = inlandSkip ? (seaHidden ? 220 : 360) : NPC_FAR_M;
+    // within 150 m; desktop uses 200 m.)
+    const farM = (CBZ.phonePool && CBZ.phonePool()) ? 150 : (inlandSkip && seaHidden ? 120 : FAR_M);
+    const npcCap = inlandSkip ? (seaHidden ? 220 : 320) : NPC_FAR_M;
     const farM2 = farM * farM, npcCap2 = npcCap * npcCap;
     const npcDt = stride4 ? Math.min(0.05, dt * 4) : Math.min(0.05, dt);
     for (let i = 0; i < cars.length; i++) {
@@ -83,14 +87,23 @@
       /* A HULL NOBODY CAN SEE DOES NOT RIDE THE SWELL. Every boat in the world
          ran the seakeeping solve every frame (1.3 ms of the phone profile's
          frame at the downtown spawn, the marina and the anchored fleet far
-         out past the fog). An idle hull past FAR_M of the camera and the
-         player keeps its last pose; non-player moving/NPC boats are capped at
-         NPC_FAR_M unless close or visible. */
+         out past the fog). An idle hull past FAR_M of the camera, local player,
+         and remote MP peers keeps its last pose; non-player moving/NPC boats
+         are capped at NPC_FAR_M unless close or visible. */
       if (!car.player) {
         const dc = cam ? (car.pos.x - cam.x) * (car.pos.x - cam.x) + (car.pos.z - cam.z) * (car.pos.z - cam.z) : 0;
         const dp = P ? (car.pos.x - P.x) * (car.pos.x - P.x) + (car.pos.z - P.z) * (car.pos.z - P.z) : 0;
         const capM2 = (!car.npcDriver && !(Math.abs(car.v || 0) > 0.2)) ? farM2 : npcCap2;
-        if (dc > capM2 && dp > capM2) continue;
+        if (dc > capM2 && dp > capM2) {
+          let nearPeer = false;
+          for (let j = 0; j < _wbRemotes.length; j++) {
+            const rp = _wbRemotes[j] && _wbRemotes[j].pos;
+            if (!rp) continue;
+            const rx = car.pos.x - rp.x, rz = car.pos.z - rp.z;
+            if (rx * rx + rz * rz <= capM2) { nearPeer = true; break; }
+          }
+          if (!nearPeer) continue;
+        }
       }
       // a hull on dry land belongs to the road path; one the water carried
       // over a street (a flood) is still the water's while there is water

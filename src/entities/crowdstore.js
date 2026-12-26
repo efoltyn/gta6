@@ -1734,7 +1734,7 @@
        to six, on the time that has really passed. (One step in three from the loop gives
        it and streetlife.js different frames, and never more than 0.15 s: people were cut a frame or two late.) */
     const CG = CBZ.crowdGPU;
-    if (CG && CG.time) { if (DEVICE === "phone" && !CG.beat() && CBZ.game && CBZ.game.mode === "city") return; dt = Math.min(0.5, Math.max(0, CG.time() - CLOCK)); CLOCK = CG.time(); }
+    if (CG && CG.time) { if (!CG.beat() && CBZ.game && CBZ.game.mode === "city") return; dt = Math.min(0.5, Math.max(0, CG.time() - CLOCK)); CLOCK = CG.time(); }
     else { dt = Math.min(0.25, Math.max(0, dt || 0)); CLOCK += dt; }
     hashAge += dt; _gore.n = 0;
     if (!live && !EVENTS.length) return;

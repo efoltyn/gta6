@@ -1205,8 +1205,8 @@
       "|" + (ps ? "P" + ps.page.id : m.map ? m.map.uuid : "-") +
       "|" + (m.emissive ? m.emissive.getHex() : 0) +
       "|" + Math.round((m.emissiveIntensity != null ? m.emissiveIntensity : 1) * 10) +
-      "|" + (m.roughness != null ? m.roughness : -1) +
-      "|" + (m.metalness != null ? m.metalness : -1) +
+      "|" + (m.roughness != null ? Math.round(m.roughness * 20) : -1) +
+      "|" + (m.metalness != null ? Math.round(m.metalness * 20) : -1) +
       "|" + (m.alphaTest || 0) + "|" + (m.side | 0) + "|" + (m.opacity != null ? m.opacity : 1) +
       "|" + (m.flatShading ? 1 : 0) + (m._cbzLook ? "L" : "") + "|" + (m.fog === false ? 0 : 1) +
       "|" + (m.depthWrite === false ? 0 : 1) +
@@ -2006,7 +2006,7 @@
   // and even skipped calm walkers translate their GPU slots smoothly by (dx,dy,dz).
   const FAR_SYNC_D2 = 64 * 64, SYNC_K = 2;
   const NEW_RIG_BUDGET_MS = CBZ.isMobileDevice ? 2.5 : 4.0;
-  let _px = 0, _pz = 0, _stagger = false, _own = 0, _newBindMs = 0, _newBinds = 0, _driving = false, _occOn = false;
+  let _px = 0, _pz = 0, _stagger = false, _own = 0, _newBindMs = 0, _newBinds = 0, _driving = false, _occOn = false, _shPass = true;
   function shiftRig(r, dx, dy, dz) {
     const recs = r.recs;
     for (let i = 0; i < recs.length; i++) {
@@ -2124,7 +2124,7 @@
       }
       if (_stagger && !a.dead && lean === r._lwL && !r.parked && !isFresh && !a._npcAttached && !a._ragActive && !a.player && a.netId == null && r._tierN === tierN) {
         const dx = g.position.x - _px, dz = g.position.z - _pz;
-        const syncD2 = (CBZ.deviceClass === "phone" && _driving) ? (28 * 28) : FAR_SYNC_D2;
+        const syncD2 = (CBZ.deviceClass === "phone" && _driving) ? (28 * 28) : (CBZ.net && CBZ.net.active && !CBZ.isMobileDevice) ? (40 * 40) : FAR_SYNC_D2;
         if (dx * dx + dz * dz > syncD2 && ((stamp + g.id) & 1) !== 0) {
           const spd = a._mv ? (a._mv.gs || a._mv.speed || 0) : (a.speed || 0);
           const fastOrActive = spd > 1.75 || a.state === "flee" || a.state === "fight" || a.state === "chase" || a.rage || a.armed;
@@ -2353,10 +2353,11 @@
       c.clearUpdateRanges(); c.addUpdateRange(0, p.next * 3);
       c.needsUpdate = true; p.cDirty = false;
     }
-    // Tight world-sphere frustum cull for non-shadow-casting ped pools so
-    // behind-camera peds don't submit 250+ invisible InstancedMesh draws.
+    // Tight world-sphere frustum cull for ped pools so behind-camera peds don't
+    // submit invisible InstancedMesh draws. On shadow-update frames keep
+    // shadow-casting pools visible so behind-camera casters still throw shadows.
     let wantVis = true;
-    if (_camFrOn && !p.mesh.castShadow && p.bValid) {
+    if (_camFrOn && (!p.mesh.castShadow || !_shPass) && p.bValid) {
       _pedV.set(p.bx, p.by, p.bz);
       _pedSph.set(_pedV, p.br);
       wantVis = _camFr.intersectsSphere(_pedSph) || (_lensOn && _lensFr.intersectsSphere(_pedSph));
@@ -2475,6 +2476,8 @@
     if (_stagger) { _px = P.pos.x; _pz = P.pos.z; }
     const _sun = CBZ.sun;
     const _shOn = !!(_sun && _sun.castShadow);
+    const _sm = CBZ.renderer && CBZ.renderer.shadowMap;
+    _shPass = !!(_shOn && _sm && _sm.enabled && (_sm.autoUpdate || _sm.needsUpdate));
     const _pedSh = CBZ.pedLOD && typeof CBZ.pedLOD.shadow === "number" ? CBZ.pedLOD.shadow : (CBZ.isMobileDevice ? 28 : 50);
     if (_shOn && _pedSh > 0) {
       const _t = _sun.target && _sun.target.position;
@@ -2516,8 +2519,9 @@
       // A guest draws host-owned pedestrians in place of the city lists.
       // Their rigs use the same pools, camera checks and matrix ownership.
       // Actual remote players and vehicles keep their own render paths.
-      if (CBZ.netPuppetTargets && CBZ.net && CBZ.net.guest() && CBZ.net.tune.instancePeds !== false) {
-        CBZ.netPuppetTargets(networkPeds);
+      const puppetFn = CBZ.netPuppetList || CBZ.netPuppetTargets;
+      if (puppetFn && CBZ.net && CBZ.net.guest() && CBZ.net.tune.instancePeds !== false) {
+        puppetFn(networkPeds);
         scan(networkPeds);
         networkPeds.length = 0;
       }

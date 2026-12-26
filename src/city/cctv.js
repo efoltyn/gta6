@@ -1378,7 +1378,7 @@
     feedRoot.visible = anyFresh;
   }
 
-  let feedT = 0, chCursor = 0;
+  let feedT = 0, _netFreshCd = 0, chCursor = 0;
   function tick(dt) {
     if (!CBZ.CONFIG.CCTV_V1) return;
     const g = CBZ.game;
@@ -1446,17 +1446,20 @@
       const netActive = !!(CBZ.net && CBZ.net.active);
       const workMs = CBZ.frameWorkMs || 0;
       const firing = !!(CBZ.fps && CBZ.fps.fireTimer > 0);
+      const netFreshBusy = netActive && workMs > 16;
       const frameBusy = workMs > 24 || (netActive && workMs > 18);
       const busy = frameBusy || (!close && load >= 2);
       const veryBusy = !close && (workMs > 30 || load >= 2 || (netActive && workMs > 18));
       feedT -= dt;
+      if (_netFreshCd > 0) _netFreshCd -= dt;
       if (workMs <= 24) {
         let pickCh = -1;
         for (let i = 0; i < usedCh.length; i++) if (!rtFreshCh[usedCh[i]]) { pickCh = usedCh[i]; break; }
-        const allowFresh = pickCh >= 0 && (!busy || feedT <= 0.15);
+        const allowFresh = pickCh >= 0 && (netFreshBusy ? _netFreshCd <= 0 : (!busy || feedT <= 0.15));
         const allowRepeat = pickCh < 0 && feedT <= 0 && !veryBusy && !firing;
         if (allowFresh || allowRepeat) {
           if (pickCh < 0) { pickCh = usedCh[chCursor % usedCh.length]; chCursor = (chCursor + 1) % usedCh.length; }
+          if (netFreshBusy && !rtFreshCh[pickCh]) _netFreshCd = 0.5;
           feedT = netActive ? (close ? 2.0 : 4.0) : (busy ? (close ? 1.0 : 2.0) : 1 / FEED_HZ);
           renderChannel(pickCh);
         }

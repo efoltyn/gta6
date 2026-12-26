@@ -421,6 +421,7 @@
     const b = C.b, at = C.at, n = C.n, X = V.x, Y = V.y, Z = V.z, fx = V.fx, fy = V.fy, fz = V.fz, rx = V.rx, ry = V.ry, rz = V.rz, ux = V.ux, uy = V.uy, uz = V.uz;
     const th = wide ? V.th2 : V.th1, sh = wide ? V.sh2 : V.sh1, tv = wide ? V.tv2 : V.tv1, sv = wide ? V.sv2 : V.sv1, M = wide ? SLACK_M : HOLD_M, px = V.ph / (wide ? MIN_PX * 0.85 : MIN_PX), lim = V.limit, flim = V.flim, sun = cast && V.sun;
     const oc = V.oc, ow = wide ? 2 : 0.4, own = C.own || owners(C), mine = own !== NOBODY, box = C.box, turned = C.f && box !== null && !sun;
+    const sx = V.sx, sz = V.sz, sr = V.sr + (wide ? 8 : 0);
     let k = 0, ok = 1;
     for (let i = 0, o = 0; i < n; i++, o += 5) {
       const r = b[o + 3], m = r + M, dx = b[o] - X, dy = b[o + 1] - Y, dz = b[o + 2] - Z, f = dx * fx + dy * fy + dz * fz;
@@ -428,7 +429,8 @@
       if (f > -m && f - m <= flim) {
         const a = dx * rx + dy * ry + dz * rz, c = dx * ux + dy * uy + dz * uz, A = f * th + m * sh, B = f * tv + m * sv;
         if (a <= A && a >= -A && c <= B && c >= -B) {
-          const d = Math.sqrt(dx * dx + dy * dy + dz * dz) - m; if (d <= 0.5 || (b[o + 4] * px >= d && d <= lim)) hit = 1;
+          const d2 = dx * dx + dy * dy + dz * dz, nearM = m + 0.5, limM = lim + m;
+          if (d2 <= nearM * nearM || (d2 <= limM * limM && b[o + 4] * px >= Math.sqrt(d2) - m)) hit = 1;
           // (behind a house there is nothing to see. Nearer than eighteen metres one may look in at a window)
           if (hit && oc !== null && f > 18) {
             let hid = false; if (box !== null) hid = hidBox(oc, box, i * 6, wide); else { const q = oc.q; q[0] = a; q[1] = c; q[2] = f; q[3] = r + ow; AT[0] = b[o]; AT[1] = b[o + 1]; AT[2] = b[o + 2]; hid = hidAt(oc); }
@@ -437,7 +439,8 @@
           if (hit && mine && own[i] !== null && f > 60 && away(own[i])) hit = 0;
         }
       }
-      if (!hit && sun && Math.sqrt((b[o] - V.sx) * (b[o] - V.sx) + (b[o + 2] - V.sz) * (b[o + 2] - V.sz)) - r < V.sr + (wide ? 8 : 0)) hit = 1;
+      const sdx = b[o] - sx, sdz = b[o + 2] - sz, srad = sr + r;
+      if (!hit && sun && sdx * sdx + sdz * sdz < srad * srad) hit = 1;
       if (hit) {
         hit = 127;
         if (turned) { const q = i * 6; hit = 64 | (X > box[q] - M ? 1 : 0) | (X < box[q + 3] + M ? 2 : 0) | (Y > box[q + 1] - M ? 4 : 0) | (Y < box[q + 4] + M ? 8 : 0) | (Z > box[q + 2] - M ? 16 : 0) | (Z < box[q + 5] + M ? 32 : 0); }
@@ -764,7 +767,7 @@
   const PLAIN_FAR = () => (window.innerHeight || 800) / (2 * Math.tan((CBZ.camera && CBZ.camera.fov || 60) * Math.PI / 360)) / 1.5;
   CBZ.plainForms = {
     add: function (im, kind) {
-      if (CBZ.deviceClass !== "phone" || !im || !im.isInstancedMesh || !im.instanceMatrix) return false;
+      if (!phone() || !im || !im.isInstancedMesh || !im.instanceMatrix) return false;
       const K = plainKind(kind); im._cbzPlain = K; im.userData.packNear = kind.err; if (kind.above) im.userData.packAbove = 1;
       // (its owner stops it at a distance: its plain form goes by its own size, a pixel and a half, and not all of a block with
       // the block's nearest corner: roof plant of a whole street came and went at 220 m)
@@ -860,7 +863,7 @@
        WHEN IT CHANGES, in any way (its geometry, a carved wall, its colour, its material, its place), it leaves the sheet in that
              picture and draws itself; it is taken on again a while later, and not a third time.
      Another camera, a mirror, a tablet and a desk draw the parts themselves. ?cfg_DRAW_PACK_STAND=0: nobody is taken on. */
-  const PAGE = 192, PAGE_MAX = 65535, PART_MAX = 4000, AGAIN = 300, FORGET = 5400, CALM = 120;
+  const PAGE = (CBZ.deviceClass !== "phone" && !(CBZ.renderer && CBZ.renderer.isWebGPURenderer) && (CBZ.renderer && CBZ.renderer.capabilities ? !!CBZ.renderer.capabilities.isWebGL2 : typeof WebGL2RenderingContext !== "undefined")) ? 384 : 192, PAGE_MAX = 65535, PART_MAX = 4000, AGAIN = 300, FORGET = 5400, CALM = 120;
   const PG = { by: new Map(), all: [], wait: [], mat: null, parts: 0 };
   const PICS = ["map", "alphaMap", "aoMap", "emissiveMap", "lightMap", "envMap", "specularMap", "bumpMap", "normalMap", "displacementMap", "gradientMap"], OWN = Object.prototype.hasOwnProperty;
   /* THE KINDS OF SHEET. plain; glow: a plain colour that also shines by itself (a lamp's box, a lit sign's edge), its light a
@@ -919,8 +922,21 @@
     return false;
   }
   function same(q, o, g) {
-    const m = o.material, c = m.color, e = o.matrixWorld.elements, W = q.W;
-    if (q.old || o.receiveShadow !== q.recv || g !== q.g || g.attributes.position !== q.P || q.P.version !== q.pv || g.index !== q.X0 || m !== q.m || m.version !== q.mv || c.r !== q.r || c.g !== q.gr || c.b !== q.bl || m.transparent || m.opacity !== 1 || !q.kind.own && (m.emissive.r * m.emissiveIntensity !== q.er || m.emissive.g * m.emissiveIntensity !== q.eg || m.emissive.b * m.emissiveIntensity !== q.eb)) return false;
+    const m = o.material;
+    if (q.old || m !== q.m || g !== q.g || o.receiveShadow !== q.recv || m.version !== q.mv || g.attributes.position !== q.P || q.P.version !== q.pv || g.index !== q.X0) return false;
+    const c = m.color;
+    if (c.r !== q.r || c.g !== q.gr || c.b !== q.bl || m.transparent || m.opacity !== 1) return false;
+    if (!q.kind.own) {
+      const ei = m.emissiveIntensity;
+      if (ei || q.er || q.eg || q.eb) {
+        const em = m.emissive;
+        if (em.r * ei !== q.er || em.g * ei !== q.eg || em.b * ei !== q.eb) return false;
+      }
+    }
+    const e = o.matrixWorld.elements, W = q.W;
+    if (o.matrixAutoUpdate === false && o.matrixWorldNeedsUpdate === false) {
+      return W[12] === e[12] && W[13] === e[13] && W[14] === e[14] && W[0] === e[0] && W[5] === e[5] && W[10] === e[10];
+    }
     for (let i = 0; i < 16; i++) if (W[i] !== e[i]) return false;
     return true;
   }
@@ -943,7 +959,9 @@
      the driver again, after a change of light; corners that are gone). The ones he stands for draw themselves from the next picture
      on, until his program is asked for anew and linked, and a while longer each time it happens. */
   function linked(mesh) {
+    if (mesh._cbzLinkedF === V.frame && mesh._cbzOut === mesh._cbzOutWas) return mesh._cbzLinked;
     if (mesh._cbzOut !== undefined && mesh._cbzOut !== mesh._cbzOutWas) { mesh._cbzOutWas = mesh._cbzOut; mesh._cbzLinked = false; mesh._cbzTicket = undefined; mesh._cbzOutN = Math.min(8, (mesh._cbzOutN || 0) + 1); mesh._cbzTry = V.frame + 4 * (1 << mesh._cbzOutN); }
+    mesh._cbzLinkedF = V.frame;
     if (mesh._cbzTry > V.frame) return false;
     if (mesh._cbzLinked) return true; if (!CBZ.programTicket) return (mesh._cbzLinked = true); const t = mesh._cbzTicket !== undefined ? mesh._cbzTicket : (mesh._cbzTicket = CBZ.programTicket(mesh)); return (mesh._cbzLinked = !CBZ.programLinked || CBZ.programLinked(t));
   }
@@ -1102,7 +1120,7 @@
      Another camera draws the pools themselves. ?cfg_DRAW_PACK_LETS=0: every pool draws itself. 
      (It was off in 61: people who walk stood there paler than they are, a red shirt pink, until a list carried the word of their
      material: oddField, words, above. Looked at again close, by day and night: looks/r113/tone1.jpg.) */
-  const LET = 16, LV = LET * 3, LW = 1536, LROWS = 128, LMAX = 8192, SHAPE_MAX = 3000;
+  const LET = 16, LV = LET * 3, LW = 1536, LROWS = 128, LMAX = CBZ.deviceClass === "phone" ? 8192 : 16384, SHAPE_MAX = 3000;
   const LT = { tex: { value: null }, rows: 0, n: 0, by: new WeakMap(), sets: new Map(), used: [], id: 0, lets: 0, all: [], holes: [], ms: 0, msAt: -1 };
   const LOOK_L = { position: 1, normal: 1, color: 1, uv: 1, bodyFx: 1 };
   const soft = (m) => !!(m && m.defines && m.defines.CBZ_SOFT !== undefined);        // (it dissolves before its distance ends, core/sight.js: on a list the row says where that is)
@@ -1149,7 +1167,7 @@
      every shape in sight was written again and the whole of it sent: 236 ms and 94 (Juniper, 24 Dec 2026). */
   function letsFree(at) {
     const old = at || (LT.n > LROOM * LW / LV / 2 * 0.7 ? 480 : 1800);      // (nearly full: sooner, or it doubles for two towns at once)
-    let n = 0; for (const s of LT.all) { if (V.frame - s.seen <= old) { LT.all[n++] = s; continue; } const i = s.L.indexOf(s); if (i >= 0) s.L.splice(i, 1); LT.holes.push([s.at, s.k]); }
+    let n = 0; for (const s of LT.all) { if (V.frame - s.seen <= old) { LT.all[n++] = s; continue; } s.dead = true; const i = s.L.indexOf(s); if (i >= 0) s.L.splice(i, 1); LT.holes.push([s.at, s.k]); }
     if (n === LT.all.length) return; LT.all.length = n; const H = LT.holes.sort((a, b) => a[0] - b[0]); let w = 0;
     for (let i = 1; i < H.length; i++) if (H[w][0] + H[w][1] === H[i][0]) H[w][1] += H[i][1]; else H[++w] = H[i];
     H.length = w + 1; if (H[w][0] + H[w][1] === LT.n) LT.n = H.pop()[0];
@@ -1238,8 +1256,9 @@
       const L = Z.at === V.frame ? Z.list : null, g = Z.g; if (!L || !L.length) { g.instanceCount = 0; Z.sig = -1; return; }
       let sig = L.length, ni = 0, nl = 0; for (let i = 0; i < L.length; i += 2) { const r = L[i + 1], m = L[i].material, k = m.isMeshBasicMaterial ? 0 : m.emissiveIntensity; sig = (Math.imul(sig, 31) + ((CBZ.endOf ? CBZ.endOf(L[i]) : 0) * 256 | 0) + r.lv * 7 + r.k + r.ls.at * 3 + (m.color.r * 5 + m.color.g * 7 + m.color.b * 11 + (k ? (m.emissive.r * 13 + m.emissive.g * 17 + m.emissive.b * 19) * k : 0)) * 65536) | 0; ni += r.k; nl += r.k * r.ls.k; }
       LT.lets += nl; g.instanceCount = nl; if (Z.a) { const a = onCard(g, "aLet"); if (a !== Z.a) { Z.a = a; Z.sig = -1; } } if (sig === Z.sig) return; Z.sig = sig;
-      let rowDirty = ni !== Z.ni; Z.ni = ni;
-      if (!Z.d || Z.h * LROWS < ni) { let h = Math.max(2, Z.h); while (h * LROWS < ni) h *= 2; Z.h = h; Z.d = new Float32Array(LROWS * 6 * h * 4); const T = new THREE.DataTexture(Z.d, LROWS * 6, h, THREE.RGBAFormat, THREE.FloatType); T.magFilter = T.minFilter = THREE.NearestFilter; T.generateMipmaps = false; if (Z.rows.value) Z.rows.value.dispose(); Z.rows.value = T; rowDirty = true; }
+      Z.ni = ni;
+      let newTex = false, minRow = Z.h, maxRow = -1;
+      if (!Z.d || Z.h * LROWS < ni) { let h = Math.max(2, Z.h); while (h * LROWS < ni) h *= 2; Z.h = h; Z.d = new Float32Array(LROWS * 6 * h * 4); const T = new THREE.DataTexture(Z.d, LROWS * 6, h, THREE.RGBAFormat, THREE.FloatType); T.magFilter = T.minFilter = THREE.NearestFilter; T.generateMipmaps = false; T._cbzUp = false; T.onUpdate = function () { T._cbzUp = true; }; T.addEventListener("dispose", function () { T._cbzUp = false; }); if (Z.rows.value) Z.rows.value.dispose(); Z.rows.value = T; newTex = true; }
       if (!Z.a || Z.a.count < nl) { const a = new THREE.InstancedBufferAttribute(new Uint16Array(Math.max(256, Math.ceil(nl * 1.4)) * 2), 2); stays(a); if (Z.a) freeGL(Z.a); Z.a = a; g.setAttribute("aLet", a); g._maxInstanceCount = undefined; }      // (three remembers how many there were room for)
       const d = Z.d, e = Z.a.array; let r = 0, w = 0;
       for (let i = 0; i < L.length; i += 2) {
@@ -1250,14 +1269,15 @@
           const u = rec.pk[j] * cs, cr = ca ? ca[u] * cu : 1, cg = ca ? ca[u + 1] * cu : 1, cb = ca ? ca[u + 2] * cu : 1, on = basic ? 0 : 1;
           const r12 = m.color.r * cr * on, r13 = m.color.g * cg * on, r14 = m.color.b * cb * on;
           const r16 = ec ? ec.r * ei * (basic ? cr : 1) : 0, r17 = ec ? ec.g * ei * (basic ? cg : 1) : 0, r18 = ec ? ec.b * ei * (basic ? cb : 1) : 0, r19 = basic ? 1 : 0;
-          if (!rowDirty) {
+          if (!newTex) {
             const p0 = d[o], p1 = d[o + 1], p2 = d[o + 2], p3 = d[o + 3], p4 = d[o + 4], p5 = d[o + 5], p6 = d[o + 6], p7 = d[o + 7], p8 = d[o + 8], p9 = d[o + 9], p10 = d[o + 10], p11 = d[o + 11];
             const p12 = d[o + 12], p13 = d[o + 13], p14 = d[o + 14], p15 = d[o + 15], p16 = d[o + 16], p17 = d[o + 17], p18 = d[o + 18], p19 = d[o + 19];
             d[o] = M[z]; d[o + 1] = M[z + 4]; d[o + 2] = M[z + 8]; d[o + 3] = M[z + 12]; d[o + 4] = M[z + 1]; d[o + 5] = M[z + 5]; d[o + 6] = M[z + 9]; d[o + 7] = M[z + 13]; d[o + 8] = M[z + 2]; d[o + 9] = M[z + 6]; d[o + 10] = M[z + 10]; d[o + 11] = M[z + 14];
             d[o + 12] = r12; d[o + 13] = r13; d[o + 14] = r14; d[o + 15] = end;
             d[o + 16] = r16; d[o + 17] = r17; d[o + 18] = r18; d[o + 19] = r19;
-            if (d[o] !== p0 || d[o + 1] !== p1 || d[o + 2] !== p2 || d[o + 3] !== p3 || d[o + 4] !== p4 || d[o + 5] !== p5 || d[o + 6] !== p6 || d[o + 7] !== p7 || d[o + 8] !== p8 || d[o + 9] !== p9 || d[o + 10] !== p10 || d[o + 11] !== p11 || d[o + 12] !== p12 || d[o + 13] !== p13 || d[o + 14] !== p14 || d[o + 15] !== p15 || d[o + 16] !== p16 || d[o + 17] !== p17 || d[o + 18] !== p18 || d[o + 19] !== p19) rowDirty = true;
-            if (pa) { const t = rec.pk[j] * 4, p20 = d[o + 20], p21 = d[o + 21], p22 = d[o + 22], p23 = d[o + 23]; d[o + 20] = pa[t]; d[o + 21] = pa[t + 1]; d[o + 22] = pa[t + 2]; d[o + 23] = pa[t + 3]; if (d[o + 20] !== p20 || d[o + 21] !== p21 || d[o + 22] !== p22 || d[o + 23] !== p23) rowDirty = true; }
+            let changed = d[o] !== p0 || d[o + 1] !== p1 || d[o + 2] !== p2 || d[o + 3] !== p3 || d[o + 4] !== p4 || d[o + 5] !== p5 || d[o + 6] !== p6 || d[o + 7] !== p7 || d[o + 8] !== p8 || d[o + 9] !== p9 || d[o + 10] !== p10 || d[o + 11] !== p11 || d[o + 12] !== p12 || d[o + 13] !== p13 || d[o + 14] !== p14 || d[o + 15] !== p15 || d[o + 16] !== p16 || d[o + 17] !== p17 || d[o + 18] !== p18 || d[o + 19] !== p19;
+            if (pa) { const t = rec.pk[j] * 4, p20 = d[o + 20], p21 = d[o + 21], p22 = d[o + 22], p23 = d[o + 23]; d[o + 20] = pa[t]; d[o + 21] = pa[t + 1]; d[o + 22] = pa[t + 2]; d[o + 23] = pa[t + 3]; if (d[o + 20] !== p20 || d[o + 21] !== p21 || d[o + 22] !== p22 || d[o + 23] !== p23) changed = true; }
+            if (changed) { const ry = (r / LROWS) | 0; if (ry < minRow) minRow = ry; if (ry > maxRow) maxRow = ry; }
           } else {
             d[o] = M[z]; d[o + 1] = M[z + 4]; d[o + 2] = M[z + 8]; d[o + 3] = M[z + 12]; d[o + 4] = M[z + 1]; d[o + 5] = M[z + 5]; d[o + 6] = M[z + 9]; d[o + 7] = M[z + 13]; d[o + 8] = M[z + 2]; d[o + 9] = M[z + 6]; d[o + 10] = M[z + 10]; d[o + 11] = M[z + 14];
             d[o + 12] = r12; d[o + 13] = r13; d[o + 14] = r14; d[o + 15] = end;
@@ -1270,10 +1290,28 @@
       /* TO THE CARD NOW. Three sends a geometry's corners while it asks the scene, which is over (an index and a picture it sends
          at the draw). Left to three the new list came one picture late, over rows that were already the new ones; and one
          that had outgrown its buffer had none at all, and its people were gone for that picture (Lock & Load, 23 Dec). */
-      if (rowDirty) Z.rows.value.needsUpdate = true;
+      let rowBytes = 0; const rowDirty = newTex || maxRow >= minRow;
+      if (newTex) {
+        Z.rows.value.needsUpdate = true; rowBytes = Z.d.byteLength;
+      } else if (maxRow >= minRow) {
+        const R = CBZ.renderer, gl = SH.gl, T = Z.rows.value, h = T._cbzUp === true && R && R.properties && R.properties.get(T).__webglTexture;
+        if (h) {
+          const st = R.state, span = maxRow - minRow + 1, rowFloats = LROWS * 24;
+          st.bindTexture(gl.TEXTURE_2D, h);
+          st.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+          st.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+          st.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+          st.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, minRow, LROWS * 6, span, gl.RGBA, gl.FLOAT, d.subarray(minRow * rowFloats, (maxRow + 1) * rowFloats));
+          st.unbindTexture();
+          rowBytes = span * rowFloats * 4;
+        } else {
+          T._cbzUp = false; T.needsUpdate = true; rowBytes = Z.d.byteLength;
+        }
+      }
       Z.a.clearUpdateRanges(); Z.a.addUpdateRange(0, w); Z.a.needsUpdate = true;
       const K = cardList(), C = self.__cbzCard, cg = C && C.g, co = C && C.o; if (C) { C.g = g; C.o = Z.mesh; } K.update(Z.a, SH.gl.ARRAY_BUFFER); if (Z.a._cbzBuf === null) { const b = K.get(Z.a); Z.a._cbzBuf = b ? b.buffer : null; } if (C) { C.g = cg; C.o = co; }
-      S.bytes += (rowDirty ? Z.d.byteLength : 0) + w * 2; S.repacks += rowDirty ? 2 : 1;
+      S.bytes += rowBytes + w * 2; S.repacks += rowDirty ? 2 : 1;
     });
   }
   function listsCast(was, parts) {
@@ -1443,7 +1481,7 @@
     const u = o.userData;
     if (u && u.packPage) { const P = u.packPage, B = P.box, x = (B.min.x + B.max.x) / 2, y = (B.min.y + B.max.y) / 2, z = (B.min.z + B.max.z) / 2; anyway(); if (!P.parts.size || P.want !== V.frame && (ask5(x, y, z, Math.hypot(B.max.x - x, B.max.y - y, B.max.z - z), 1e6), !seen(true, false))) { P.no = V.frame; S.skipped++; return true; } if (!pageThere(P)) { P.no = V.frame; return true; } P.last = V.frame; P.g.drawRange.count = 0; return false; }
     if (u && u.packLets) { const Z = u.packLets; Z.g.instanceCount = 0; if (Z.used < V.frame - 90) { Z.no = V.frame; return true; } return false; }      // (filled when all have been asked)
-    if (o._cbzSt !== null && STAND()) { if (standing(o, g)) return true; if (o._cbzSt && o._cbzSt.wait) return tiny(o, g); }
+    if (o._cbzSt !== null && V.stand) { if (standing(o, g)) return true; if (o._cbzSt && o._cbzSt.wait) return tiny(o, g); }
     if (u && u.packIn && u.packIn.parent === o.parent) { S.skipped++; return true; }      // (one mesh stands for it here)
     if (u && u.packSelf) {
       const r = u.packSelf(V, o); if (u.waterSurface) CBZ.seaShown = r !== 0; if (r === 0) { S.skipped++; return true; }
@@ -1546,14 +1584,22 @@
     S.whole += im.count * rec.tri;
     // (drawDist: how far its owner wants it seen. The pool is judged by its nearest corner, core/instcull.js; here each cluster is)
     V.limit = Math.min(im.userData.packFar ? V.far : 1e9, (im.userData.drawAir || im.userData.softEnd) && CBZ.endOf ? Math.ceil(CBZ.endOf(im) / 32) * 32 || 1e9 : im.userData.drawDist || 1e9); V.flim = foggy(im.material) ? V.fog : 1e9;
-    const moved = rec.W ? !sameM(rec.W, im.matrixWorld.elements) : rec.W === undefined || !isPlain(im.matrixWorld);
+    const eW = im.matrixWorld.elements;
+    const moved = (im.matrixAutoUpdate === false && im.matrixWorldNeedsUpdate === false && rec.W !== undefined)
+      ? (rec.W ? (rec.W[12] !== eW[12] || rec.W[13] !== eW[13] || rec.W[14] !== eW[14] || rec.W[0] !== eW[0] || rec.W[5] !== eW[5] || rec.W[10] !== eW[10]) : (eW[12] !== 0 || eW[13] !== 0 || eW[14] !== 0 || eW[0] !== 1 || eW[5] !== 1 || eW[10] !== 1))
+      : (rec.W ? !sameM(rec.W, eW) : rec.W === undefined || !isPlain(im.matrixWorld));
     const fresh = moved || ver !== rec.ver || rec.n !== im.count;
     // (written again since the last look, not only still waiting to be divided)
-    if (fresh && (ver !== rec.sv || im.count !== rec.sn || !rec.hasSW || !sameM(rec.sW, im.matrixWorld.elements))) { rec.runs = V.frame - rec.last <= 12 ? rec.runs + 1 : 1; rec.last = V.frame; rec.sv = ver; rec.sn = im.count; copyM(rec.sW, im.matrixWorld.elements); rec.hasSW = true; }
+    if (fresh && (ver !== rec.sv || im.count !== rec.sn || !rec.hasSW || !sameM(rec.sW, eW))) { rec.runs = V.frame - rec.last <= 12 ? rec.runs + 1 : 1; rec.last = V.frame; rec.sv = ver; rec.sn = im.count; copyM(rec.sW, eW); rec.hasSW = true; }
     else if (rec.runs && V.frame - rec.last > 90) rec.runs = 0;
     // (its shape among the others, one draw for all of them: the lists, above)
-    let Z = null, shp = null; const few = im.count <= FEW || rec.runs >= HOT_AFTER || im.userData.packNear || im.userData.packAbove, key = LETS() ? listOf(im, rec) : null;
-    if (key !== null && (shp = shapeOf(im.geometry, im.material)) && im.count * shp.k < 60000) { Z = letSet(key, im, rec.runs >= HOT_AFTER); if (!ready(Z)) Z = null; }
+    let Z = null, shp = null; const few = im.count <= FEW || rec.runs >= HOT_AFTER || im.userData.packNear || im.userData.packAbove, key = V.lets ? listOf(im, rec) : null;
+    if (key !== null) {
+      const g = im.geometry, A = g.attributes, m = im.material, cs = rec.shp;
+      if (cs && !cs.dead && rec.shpG === g && rec.shpM === m && cs.pv === A.position.version && cs.X === g.index && cs.U === (A.uv || null) && cs.F === (A.bodyFx || null) && cs.C === (m.vertexColors && A.color || null) && !(cs.wide && m.map)) { cs.seen = V.frame; shp = cs; }
+      else { shp = shapeOf(g, m); rec.shp = shp || null; rec.shpG = g; rec.shpM = m; }
+      if (shp && im.count * shp.k < 60000) { Z = letSet(key, im, rec.runs >= HOT_AFTER); if (!ready(Z)) Z = null; }
+    }
     if (rec.onL !== (Z !== null)) { rec.onL = Z !== null; rec.k = -1; rec.pk = null; rec.epoch = -1; drop(rec); }
     onHand(rec); if (few) {
       S.hot++;
@@ -1615,7 +1661,7 @@
     if (cam.parent === null) cam.updateMatrixWorld();
     if (SH.need) growSheet();
     if (PL.src.length) PL.pools.forEach((q) => { if (q.im.parent !== CBZ.scene) CBZ.scene.add(q.im); });
-    V.on = true; V.cam = cam; V.frame++; poolMs = 0; S.waited = 0; lens(cam); if (PL.src.length) plainAsk(); takeTurns(); takeOn(); if ((V.frame & 255) === 7) { tidy(); letsTidy(); }
+    V.on = true; V.cam = cam; V.frame++; V.stand = STAND(); V.lets = LETS(); poolMs = 0; S.waited = 0; lens(cam); if (PL.src.length) plainAsk(); takeTurns(); takeOn(); if ((V.frame & 255) === 7) { tidy(); letsTidy(); }
     S.frame = V.frame; S.asked = S.skipped = S.pools = S.meshes = S.hot = S.clusters = S.behind = S.repacks = S.bytes = S.sent = S.whole = 0;
     return true;
   }

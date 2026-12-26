@@ -370,14 +370,19 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
      car on a town's street, and everybody walking there, stood that much in it. The plan says where they are (the ground is laid
      only when one comes near), a grid of sixteen metres says which stretch is asked for: it is asked seven times a car and frame. */
   const RISE=[.012,.034,.055,.062,.055,.034,.012],LIFT=[[0,.062],[.36,.055],[.72,.034],[1,.012]],STREET=new Map(),SQ=16,sq=(i,j)=>(i+2048)*4096+j+2048;
-  F.streetPlan=(lines,kind)=>{F.laid?.(lines,kind);for(const l of lines){const W=l.half+edge(kind);for(let i=1;i<l.pts.length;i++){const [ax,az]=l.pts[i-1],[bx,bz]=l.pts[i],r=[ax,az,bx-ax,bz-az,(bx-ax)**2+(bz-az)**2||1,W,l.land?1:0];
+  let _saX=NaN,_saZ=NaN,_saH=0;
+  F.streetPlan=(lines,kind)=>{_saX=NaN;F.laid?.(lines,kind);for(const l of lines){const W=l.half+edge(kind);for(let i=1;i<l.pts.length;i++){const [ax,az]=l.pts[i-1],[bx,bz]=l.pts[i],r=[ax,az,bx-ax,bz-az,(bx-ax)**2+(bz-az)**2||1,W,l.land?1:0];
     for(let gx=Math.floor((Math.min(ax,bx)-W)/SQ);gx<=Math.floor((Math.max(ax,bx)+W)/SQ);gx++)for(let gz=Math.floor((Math.min(az,bz)-W)/SQ);gz<=Math.floor((Math.max(az,bz)+W)/SQ);gz++){
       const mx=(gx+.5)*SQ-ax,mz=(gz+.5)*SQ-az,t=Math.max(0,Math.min(1,(mx*r[2]+mz*r[3])/r[4]));if(Math.hypot(mx-r[2]*t,mz-r[3]*t)>W+SQ*.71)continue;const k=sq(gx,gz),a=STREET.get(k);a?a.push(r):STREET.set(k,[r]);}}}};
-  F.streetClear=()=>{STREET.clear();F.laidClear?.();};
+  F.streetClear=()=>{STREET.clear();_saX=NaN;_saZ=NaN;_saH=0;F.laidClear?.();};
   F.streetAt=(x,z)=>{
-    const a=STREET.get(sq(Math.floor(x/SQ),Math.floor(z/SQ)));if(!a)return 0;let h=0;
+    const cx=x-_saX,cz=z-_saZ;if(cx*cx+cz*cz<0.04)return _saH;
+    const a=STREET.get(sq(Math.floor(x/SQ),Math.floor(z/SQ)));
+    if(!a){_saX=x;_saZ=z;_saH=0;return 0;}
+    let h=0;
     for(let i=0;i<a.length;i++){const r=a[i],px=x-r[0],pz=z-r[1];let t=(px*r[2]+pz*r[3])/r[4];t=t<0?0:t>1?1:t;const dx=px-r[2]*t,dz=pz-r[3]*t,d=dx*dx+dz*dz;if(d>=r[5]*r[5])continue;
       const u=Math.sqrt(d)/r[5],k=u<.36?0:u<.72?1:2,p=LIFT[k],q=LIFT[k+1],y=p[1]+(q[1]-p[1])*(u-p[0])/(q[0]-p[0])+(r[6]?F.height(x,z)+.05:0);if(y>h)h=y;}
+    _saX=x;_saZ=z;_saH=h;
     return h;
   };
   F.ribbon=(root,lines,kind,order)=>(F.streetPlan(lines,kind),0)||later("street "+kind,lines.flatMap(l=>l.pts),Math.max(0,...lines.map(l=>+l.half||0))+4,()=>ribbonSteps(root,lines,kind,order));
