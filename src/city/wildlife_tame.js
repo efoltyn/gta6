@@ -4563,7 +4563,8 @@
   function dismount() {
     const a = ride.mount; if (!a) return;
     const P = CBZ.player, seat = ride.seat, gc = CBZ.playerChar && CBZ.playerChar.group, stood = seat && seat.off && gc ? { x: gc.position.x, z: gc.position.z } : null;
-    if (seat) { ride.seat = null; seat.end(); } ride.leaving = false; P._mounting = false;
+    if (seat) { ride.seat = null; seat.end(); a.stay = true; }          // (a horse waits where you got off it)
+    ride.leaving = false; P._mounting = false;
     const wasAquatic = aquaticMounted(a), W = ride.water;
     // BEFORE the mount reference goes: endClamp puts the Euler order back on
     // THIS body and unpins whatever it was holding.

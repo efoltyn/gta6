@@ -2339,6 +2339,7 @@
       else if (H && H.wrap) ang = [1.0, 1.25, 0.8][seg];
       else ang = [0.3, 0.42, 0.22][seg];
     }
+    ang = Math.min(ang, m[1] === "thumb" ? 0.6 : [1.3, 1.45, 0.75][seg]);      // (these bones start a little bent)
     // the knuckle axis in bind: across the hand, perpendicular to the finger
     let ax = P._fax && P._fax[i];
     if (!ax) {
@@ -2346,9 +2347,12 @@
       const J = P.J, b = S.bones[i];
       const fdir = J[b.name].tail.clone().sub(J[b.name].head).normalize();
       const across = J["index_01_" + side].head.clone().sub(J["pinky_01_" + side].head).normalize();
-      ax = P._fax[i] = new THREE.Vector3().crossVectors(across, fdir).normalize();
-      if (side === "r") ax.negate();
-      if (m[1] === "thumb") ax = P._fax[i] = fdir.clone().cross(new THREE.Vector3(0, 1, 0)).normalize();
+      // the side the palm is on: the one the thumb stands off to
+      const F = J["middle_01_" + side].tail.clone().sub(J["middle_01_" + side].head).normalize(), palm = new THREE.Vector3().crossVectors(across, F).normalize();
+      if (J["thumb_03_" + side].tail.clone().sub(J["index_01_" + side].head).dot(palm) < 0) palm.negate();
+      // a finger folds into the palm; the thumb comes over and across them
+      const to = m[1] === "thumb" ? palm.multiplyScalar(0.15).addScaledVector(across, -1) : palm;
+      ax = P._fax[i] = new THREE.Vector3().crossVectors(fdir, to).normalize();
     }
     // the parent's rotation already holds the curl of the joints above
     R.multiply(_q.setFromAxisAngle(ax, ang));

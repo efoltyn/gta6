@@ -51,11 +51,12 @@
     bridle_halter: { kind: "halter", hide: 0x2f5a8a }, bridle_work: { kind: "west", hide: 0x5b3820, trim: 0x3d2414 }, bridle_ranch: { kind: "west", hide: 0x8d5226, trim: 0x5f3416, art: 1 },
     bridle_show: { kind: "west", hide: 0x17120f, trim: 0x0d0b0a, silver: 1, art: 2, metal: SILVER }, bridle_race: { kind: "race", hide: 0x1c1613, trim: 0x17120f }, bridle_english: { kind: "race", hide: 0x3f2415, trim: 0x33200f },
   };
+  const SHORT_B = { western: "work", halter: "halter", silver: "show", parade: "show" };
   const SHORT = { western: "saddle_trail", ranch: "saddle_trail", roper: "saddle_roper", show: "saddle_barrel", parade: "saddle_parade", english: "saddle_english", race: "saddle_race", jockey: "saddle_race", bareback: "saddle_pad", endurance: "saddle_pad" };
   // the colours of the trap, 1 to 12: cloth, number
   const CLOTHS = [null, [0xb3202a, 0xffffff], [0xeeeae0, 0x141414], [0x1f3f94, 0xffffff], [0xe6c02a, 0x141414], [0x1f7a3d, 0xffffff], [0x17171a, 0xe9c63a], [0xe0701c, 0x141414], [0xe79ab4, 0x141414], [0x35aeb0, 0x141414], [0x57318a, 0xffffff], [0x8a8d90, 0x9b1c22], [0x9cc83a, 0x141414]];
   const lookOf = function (table, id) {
-    if (id && typeof id === "object") return id; id = SHORT[id] || id; const own = table[id], shop = CBZ.tackShop && CBZ.tackShop.ITEMS && CBZ.tackShop.ITEMS[id];
+    if (id && typeof id === "object") return id; id = table[id] ? id : (table === SADDLES ? SHORT[id] : "bridle_" + (SHORT_B[id] || id)) || id; const own = table[id], shop = CBZ.tackShop && CBZ.tackShop.ITEMS && CBZ.tackShop.ITEMS[id];
     if (!own) return shop && shop.hide != null ? Object.assign({}, table === SADDLES ? SADDLES.saddle_trail : BRIDLES.bridle_work, shop) : null;
     return own;
   };
@@ -344,7 +345,7 @@
     } else if (one) { at(rig, horn, 1, HL, .02, .055 + .02 * S.w[3], -.015); at(rig, n0, 1, T1); HL.lerp(T1, .16 * S.w[3]); HL.y += .02 * S.w[3]; HL.addScaledVector(f, .02 * o.beat * o.stroke); }
     else { at(rig, horn, 1, HL, .02, .03, 0); HL.addScaledVector(f, .02 * o.beat * o.stroke); HR.copy(HL).addScaledVector(r, .07); HL.addScaledVector(r, -.07); }
     let freeR = false;
-    if (one) { const k = ch.parts.ll.userData.low; k.updateWorldMatrix(true, false); T2.setFromMatrixPosition(k.matrixWorld); HR.copy(S.hip).addScaledVector(r, .10).lerp(T2, .60); HR.y += .085; HR.addScaledVector(r, .035); const k3 = S.w[3] * o.mv; if (k3 > .01) { T3.copy(HL).addScaledVector(r, .20).addScaledVector(f, -.12 - .05 * o.beat); T3.y += .0; HR.lerp(T3, k3 * .8); } freeR = true; }
+    if (one) { const k = ch.parts.ll.userData.low; k.updateWorldMatrix(true, false); T2.setFromMatrixPosition(k.matrixWorld); HR.copy(S.hip).addScaledVector(r, .10).lerp(T2, .60); HR.y += .125; HR.addScaledVector(r, .035); const k3 = S.w[3] * o.mv; if (k3 > .01) { T3.copy(HL).addScaledVector(r, .20).addScaledVector(f, -.12 - .05 * o.beat); T3.y += .0; HR.lerp(T3, k3 * .8); } freeR = true; }
     // the whip, when he asks for everything: back, across the quarter, and again
     if (o.jock) {
       if (!S.whip) S.whip = whip(ch); const T = S.wt == null ? -1 : S.wt; if (T >= 0) { S.wt += dt / .62; if (S.wt >= 1) S.wt = -(.35 + (S.n = ((S.n || 0) * 7 + 3) % 5) * .12); } else if (S.strike) { S.strike = false; S.wt = 0; } else if (ridden && ridden.seat === S) S.wt = -.4; else if (o.urge > .72 && o.stroke > .6 && o.calm < .2) { S.wt = (S.wt == null ? -.4 : S.wt) + dt; if (S.wt >= 0) S.wt = 0; } else S.wt = -.4;
