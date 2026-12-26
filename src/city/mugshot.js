@@ -289,6 +289,8 @@
     opts = opts || {};
     const w = Math.max(48, Math.min(512, opts.w | 0 || DEF_W));
     const h = Math.max(48, Math.min(512, opts.h | 0 || DEF_H));
+    // (a horse or a greyhound: { beast: the spec CBZ.horses.make takes }. His head, and what he wears on it)
+    if (spec && spec.beast) return { beast: spec.beast, w: w, h: h, clear: !!opts.clear, sig: "beast" + JSON.stringify(spec.beast) + w + "x" + h + (opts.clear ? "/clear" : "") };
     const L = look(spec), how = opts.frame || "fit", clear = !!opts.clear;
     return { L: L, w: w, h: h, how: how, clear: clear, sig: lookSig(L, w, h) + (how === "fit" ? "" : how) + (clear ? "/clear" : "") };
   }
@@ -310,6 +312,7 @@
   const clock = function () { return typeof performance !== "undefined" && performance.now ? performance.now() : Date.now(); };
   function* sitting(O) {
     const B = booth(); if (!B) return null; yield;
+    if (O.beast) return yield* beastSits(B, O);
     const L = O.L, rig = bodyOf(L); if (!rig) return null; yield;
     // (shoes, hat, cloth and hair cut one after the other; then he puts them on)
     if (L.rec && L.rec.colors && CBZ.cityDressSteps) { yield* CBZ.cityDressSteps(rig, L.rec.colors, L.rec); yield; }
@@ -320,6 +323,24 @@
       let linked = false; const ok = function () { linked = true; }; B.rend.compileAsync(B.scene, B.cam).then(ok, ok); yield;
       for (const t = clock(); !linked && clock() - t < 4000;) yield;
     }
+    return yield* taken(B, O, stand);
+  }
+  function* beastSits(B, O) {
+    const H = CBZ.horses && CBZ.horses.make(O.beast); if (!H) return null; yield;
+    if (CBZ.animalMesh && !H.rig.mesh.geometry.attributes.position) return null;
+    const at = { x: 0, y: 0, z: 0, heading: 0 }, p = new THREE.Vector3(), m = new THREE.Vector3();
+    for (let i = 0; i < 24; i++) H.drive(1 / 30, at);
+    yield;
+    const stand = function () {
+      putIn(B, H, "beast"); H.group.updateMatrixWorld(true);
+      const r = H.rig, D = r.D, b = CBZ.beastKit.BONE.head, q = [0, 0, 0]; CBZ.beastMove.carry(r, b, D.j[b], q); r.mesh.localToWorld(p.fromArray(q)); CBZ.beastMove.carry(r, b, D.head.mouth, q); r.mesh.localToWorld(m.fromArray(q));
+      // the middle of the head, three quarters on, from a little in front
+      const l = p.distanceTo(m), c = B.cam; p.lerp(m, .42); p.y += l * .05; c.aspect = O.w / O.h; c.fov = 17;
+      const d = l * .78 / Math.tan(8.5 * Math.PI / 180); c.position.set(p.x + d * .62, p.y + d * .1, p.z + d * .78); c.lookAt(p); c.updateProjectionMatrix();
+    };
+    stand(); const cv = yield* taken(B, O, stand); H.dispose(); B.rig = null; return cv;
+  }
+  function* taken(B, O, stand) {
     stand(); B.rend.setSize(O.w, O.h, false); B.rend.render(B.scene, B.cam); renders++;
     // (the picture is fetched when the card has drawn it, not waited for)
     let im = B.rend.domElement;

@@ -285,6 +285,8 @@
       bands("black_bear",3,1,-3330,-520,-1520,2050);
       bands("whitetail_deer",3,4,-3310,-300,-450,2680,Infinity,2.2,"black_bear");
       bands("bison",3,6,-920,1820,-380,2620);
+      bands("horse",3,6,-1150,1250,-1250,900);       // wild bands: the grass country...
+      bands("horse",3,5,1350,3350,-1500,2500);       // ...and the desert's edge
       bands("coyote",4,2,920,3390,-1630,2620);
     }});
   };

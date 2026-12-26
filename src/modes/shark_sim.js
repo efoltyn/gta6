@@ -671,7 +671,7 @@
     if (!S || S.dead || !CBZ.cityMountAnimal) return;
     const cur = CBZ.cityMountedAnimal && CBZ.cityMountedAnimal();
     if (cur === S) return;                 // cityMountAnimal TOGGLES — never call it on the current mount
-    if (cur && CBZ.cityDismount) CBZ.cityDismount();
+    if (cur && CBZ.cityDismount) CBZ.cityDismount(true);
     /* SILENTLY. The mount system announces itself with a toast ("Riding You ·
        Fire bites; E dismounts.") which is correct for a city pet and wrong
        here twice over: there is no dismount key in this game and the mount
@@ -901,7 +901,7 @@
     S1.pos.y = y; S1.heading = hd; S1.faceH = hd;
     if (S1._waterMove) { S1._waterMove.x = x; S1._waterMove.z = z; S1._waterMove.heading = hd; }
     claim(S1);
-    if (CBZ.cityDismount) CBZ.cityDismount();
+    if (CBZ.cityDismount) CBZ.cityDismount(true);
     despawn(S0);
     sim.shark = S1;
     /* ---- THE LEDGER FOLLOWS YOU UP THE LADDER, REBASED -------------------
@@ -1589,7 +1589,7 @@
     // survival's own verb panel suppressed. Dismount only OUR shark — a pet
     // the player mounted elsewhere is none of this file's business.
     const cur = CBZ.cityMountedAnimal && CBZ.cityMountedAnimal();
-    if (cur && cur === sim.shark && CBZ.cityDismount) { try { CBZ.cityDismount(); } catch (e) {} }
+    if (cur && cur === sim.shark && CBZ.cityDismount) { try { CBZ.cityDismount(true); } catch (e) {} }
     restoreRider();
     hideHud();
     if (sim.death) {

@@ -41,19 +41,26 @@
     const dog = !!DOGS[spec.breed], row = DOGS[spec.breed] || BREEDS[spec.breed] || BREEDS.quarter;
     const group = CBZ.beastBodies.build(dog ? "greyhound" : "horse", { rng: rngOf(spec.seed), horse: spec });
     if (!group) return null;
-    const rig = group.userData.beast, H = { group: group, rig: rig, spec: spec, row: row, char: null };
+    const rig = group.userData.beast, H = { group: group, rig: rig, spec: spec, row: row, char: null, seat: null, urge: 0, heading: 0 };
     if (!dog) group.scale.setScalar(row.h / 1.55);
-    const C = { x: 0, y: 0, z: 0, heading: 0, ground: null };
+    const C = { x: 0, y: 0, z: 0, heading: 0, ground: null }; let flat = 0; const level = () => flat;
     H.drive = function (dt, c) {
-      Object.assign(C, c);
+      Object.assign(C, c); H.heading = C.heading; if (typeof C.ground === "number") { flat = C.ground; C.ground = level; }      // (a height will do for a floor that is flat)
       group.position.set(C.x, C.y, C.z); group.rotation.set(0, -C.heading, 0);
       CBZ.beastMove.pose(rig, dt, C);
+      if (H.seat) H.seat.update(dt, H); else if (rig.tack && CBZ.tack) CBZ.tack.tend(rig);
       return H;
     };
-    H.tack = function (t) { spec.tack = Object.assign(spec.tack || {}, t); if (dog) CBZ.animalMesh.silks(rig, spec.tack.number, spec.tack.muzzle); return H; };
-    H.rider = function (ch) { H.char = ch || null; return H; };
-    H.dispose = function () { if (group.parent) group.parent.remove(group); };
-    if (dog && spec.tack) H.tack(spec.tack);
+    H.tack = function (t) { spec.tack = Object.assign(spec.tack || {}, t); if (dog) CBZ.animalMesh.silks(rig, spec.tack.number, spec.tack.muzzle); else if (CBZ.tack) CBZ.tack.put(group, t); return H; };
+    /* H.urge 0..1: how hard he is driving it (hands, back, whip) */
+    let wh = 0; Object.defineProperty(H, "whip", { get: function () { return wh; }, set: function (v) { if (v && H.seat) H.seat.strike = true; wh = v; } });      // = 1: one stroke
+    H.rider = function (ch, style) {
+      if (H.seat) { H.seat.end(); H.seat = null; } H.char = ch || null; if (!ch || dog || !CBZ.tack) return H;
+      if (!ch.group.parent && group.parent) group.parent.add(ch.group);
+      H.seat = CBZ.tack.sit(group, ch, style); return H;
+    };
+    H.dispose = function () { if (H.seat) { H.seat.end(); H.seat = null; } if (group.parent) group.parent.remove(group); };
+    if (spec.tack) H.tack(spec.tack);
     return H;
   }
   CBZ.horses = { BREEDS: BREEDS, DOGS: DOGS, COATS: COATS, make: make };

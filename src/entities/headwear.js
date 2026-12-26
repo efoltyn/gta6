@@ -2242,6 +2242,29 @@
     slab(P, NC, false, 0.010, (i, j, p) => [p[0], 0, p[2]], { top: "trim", bottom: "trim", edge: "trim" });
     return { P, cover: { band: RIM, room: () => HA + 0.02 } };
   }
+  /* A JOCKEY'S: a skull cap under its silk (the owner's colours, a button on top, a short peak),
+     the strap under his chin, and the goggles over his eyes on their elastic. */
+  function buildJockey(lod, form) {
+    const H = Head(form, { ears: true }), P = parts(), seg = Q(lod, 48, 24), B = band([[0, 0.462], [0.9, 0.440], [1.57, 0.392], [2.4, 0.330], [PI, 0.310]]);
+    const R = (a, t, d, S) => domeCrown(d, S, t, 0.040, 0.036, 0.398, 0.412, 0.416, 0.020, -0.008, 0.24) + 0.0035 * Math.pow(Math.abs(Math.cos(a * 3)), 8) * sm01(t * 3) * sm01((1 - t) * 4);
+    const G = crownGrid(H, { seg, rowsT: Q(lod, [0, 0.05, 0.14, 0.28, 0.44, 0.6, 0.75, 0.88, 1], [0, 0.2, 0.55, 1]), band: B, radial: R });
+    addGrid(P("main"), G, true, HINT_OUT); lipUnder(P("trim"), H, G, 0.005);
+    const inner = G[0].map((p) => V.add(p, [0, 0.004, 0]));
+    brim(P, inner, function (i) { const a = i / seg * TAU, c = Math.cos(a), sn = Math.sin(a), p = inner[i], r = Math.hypot(p[0], p[2]), k = 0.004 + 0.105 * Math.pow(Math.max(0, c), 1.4) * sm01((c - 0.30) / 0.35); return [sn * (r + k * 0.85), 0, c * (r + k)]; }, Q(lod, 4, 3), true, 0.011, { top: "accent", bottom: "trim", edge: "accent" }, function (i, vv, pi) { const c = Math.max(0, Math.cos(i / seg * TAU)); return pi[1] - vv * 0.040 * c + 0.010 * vv * vv * c; });
+    const top = G[G.length - 1][0]; addGeo(P("accent"), new THREE.SphereGeometry(0.030, 12, 8), new THREE.Matrix4().makeScale(1, 0.55, 1).setPosition(top[0] * 0, top[1] + 0.004, HC[2]));
+    // the goggles: a smoked lens in a soft frame, close on his brow and cheeks
+    const cols = Q(lod, 23, 11); const vr = (a, y) => { const rx = 0.340, rz = 0.408 + 0.012 * Math.cos((y - 0.30) * 12), c = Math.cos(a), s = Math.sin(a); return 1 / Math.sqrt((s * s) / (rx * rx) + (c * c) / (rz * rz)); };
+    const spot = (u, v, off) => { const a = u * 0.90, hb = 0.064 * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(u), 4)), 0.5), nose = 0.026 * Math.exp(-u * u * 60), y = 0.318 + (v > 0 ? v * hb : v * (hb - nose)), r = vr(a, y) + off; return [Math.sin(a) * r, y, Math.cos(a) * r]; };
+    const M = []; for (let j = 0; j < 5; j++) { const row = []; for (let i = 0; i < cols; i++) row.push(spot(i / (cols - 1) * 2 - 1, 1 - j / 2, 0.012)); M.push(row); }
+    slab(P, M, false, 0.004, (i, j, p) => [p[0], 0, p[2]], { top: "smoke", bottom: "smoke", edge: "hard" });
+    const rp = [], rn = [], rm = Q(lod, 44, 20); for (let i = 0; i < rm; i++) { const k = i / rm * TAU, c = Math.cos(k), s = Math.sin(k), u = Math.sign(c) * Math.pow(Math.abs(c), 0.5), q = spot(u, 0, 0.006), t = spot(u, s >= 0 ? 1 : -1, 0.006); q[1] = Math.abs(u) > 0.985 ? q[1] + s * 0.03 : t[1]; q[0] = t[0]; q[2] = t[2]; rp.push(q); rn.push(V.norm([q[0], 0, q[2]])); }
+    tube(P("hard"), rp, rn, 0.016, 0.022, true, 6);
+    const sp = [], sn = [], cp = [], cn = []; for (let i = 0; i <= Q(lod, 26, 12); i++) { const a = 0.90 + i / Q(lod, 26, 12) * (TAU - 1.80), y = 0.318 + 0.075 * Math.sin(Math.PI * i / Q(lod, 26, 12)), rr = Math.max(H.ring(a, y) + 0.030, y > B(a) - 0.01 ? H.ring(a, y) + 0.050 : 0); sp.push([Math.sin(a) * rr, y, Math.cos(a) * rr]); sn.push([Math.sin(a), 0, Math.cos(a)]); }
+    tube(P("strap"), sp, sn, 0.034, 0.006, false, 4);
+    for (let i = 0; i <= 16; i++) { const u = i / 16 * 2 - 1, y = lerp(-0.020, 0.360, Math.pow(Math.abs(u), 1.6)), a = u * 1.50, x = Math.sin(u * 1.5) * 0.315, z = 0.10 + 0.15 * (1 - u * u); cp.push([x, y, z]); cn.push(V.norm([x, -0.5 * (1 - Math.abs(u)), z * 0.4])); }
+    tube(P("strap"), cp, cn, 0.024, 0.006, false, 4);
+    return { P, cover: { band: B, room: () => HA + 0.02 } };
+  }
   function buildFullface(lod, form, kind) {
     // moto / race: aerodynamic sculpted shell with projecting chin bar, wide
     // curved wraparound open eyeport + thick rubber gasket, curved tinted visor,
@@ -2374,6 +2397,7 @@
     riot: (l, f) => buildRiot(l, f),
     moto: (l, f) => buildFullface(l, f, "moto"),
     race: (l, f) => buildFullface(l, f, "race"),
+    jockey: (l, f) => buildJockey(l, f),
   };
   // legacy / role aliases
   const ALIAS = { cap: "ballcap", snapback: "ballcap", patrol: "peaked", police: "peaked", visor: "peaked", captain: "peaked",
@@ -2625,11 +2649,12 @@
     riot:      { surf: null, rough: 0.28, metal: 0.06, bump: 0, envI: 0.95 },
     moto:      { surf: null, rough: 0.18, metal: 0.08, bump: 0, envI: 1.05 },
     race:      { surf: null, rough: 0.16, metal: 0.10, bump: 0, envI: 1.10 },
+    jockey:    { surf: "satin", rough: 0.44, metal: 0.02, bump: 0.003, envI: 0.55 },
   };
   const DEFAULTS = {
     ballcap: [0x22262e], peaked: [0x1b2233, 0x0e0f12], milcap: [0x44503a], fedora: [0x3b3a38, 0x151414], trilby: [0x5a5550, 0x1b1a19],
     cowboy: [0x8a6a44, 0x3a2615], bucket: [0x6b7152], sun: [0xe6d3a3, 0x3a2e24], campaign: [0x8a7752, 0x4a3218], hardhat: [0xe8c020],
-    straw: [0xd6bd84, 0x3a2615], trapper: [0x4a3a2a, 0x9a8260], flatcap: [0x4a463e], kerchief: [0x7a2f35], cornrows: [0x17120f],
+    jockey: [0xb3202a, 0xeeeae0], straw: [0xd6bd84, 0x3a2615], trapper: [0x4a3a2a, 0x9a8260], flatcap: [0x4a463e], kerchief: [0x7a2f35], cornrows: [0x17120f],
     beanie: [0x2a2d33], beret: [0x6a1a1e], durag: [0x121316], bandana: [0xa0282a], headband: [0xa0282a], turban: [0x1f3a6b],
     shemagh: [0xd9d2c0, 0x121212], hijab: [0x2b2d3a], hood: [0x2f3136], balaclava: [0x17181b], toque: [0xf4f2ec], firehat: [0x17181a, 0xd9b24a], tophat: [0x141518, 0x7a1b2c], plume: [0xd9b24a, 0xf0ece2], ballistic: [0x4a4d3a], pasgt: [0x4c5236], b6b47: [0x55593f, 0x3b3d2e], riot: [0x14161b], moto: [0x121417, 0xc02828], race: [0xe8e8e8, 0xc41e1e],
   };
@@ -3034,6 +3059,7 @@
     [/cowboy|rancher|wrangler/i, "cowboy"],
     [/biker|rider|motorcycl/i, "moto"],
     [/racer|race driver|nascar|f1/i, "race"],
+    [/jockey/i, "jockey"],
   ];
   function kindFor(text) {
     if (!text) return null;

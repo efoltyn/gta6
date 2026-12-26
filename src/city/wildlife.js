@@ -4807,6 +4807,7 @@
             sx += (ox / od) * (sepR - od); sz += (oz / od) * (sepR - od);
           }
           dx += sx * 0.9; dz += sz * 0.9;
+          keepApart(a, hr);
           // ease the heading toward the blended desire (turn rate, not a snap)
           const desired = Math.atan2(dz, dx);
           let d = desired - a.heading;
@@ -4823,7 +4824,7 @@
       const nx = grp.position.x + Math.cos(a.heading) * spd * dt;
       const nz = grp.position.z + Math.sin(a.heading) * spd * dt;
       const reg = CBZ.cityNearestRegion && CBZ.cityNearestRegion(ARENA(), nx, nz, 40);
-      const onHome = reg && (reg.biome === sp.biome) && CBZ.cityRegionHit(reg, nx, nz, 6);
+      const onHome = reg && (reg.biome === (a._biome || sp.biome)) && CBZ.cityRegionHit(reg, nx, nz, 6);
       if (!onHome && a.state !== "charge") {
         // steer back toward home anchor instead of leaving the biome.
         a.heading = Math.atan2(a.home.z - grp.position.z, a.home.x - grp.position.x) + (Math.random() - 0.5) * 0.6;
@@ -4832,6 +4833,28 @@
         grp.position.y = groundY(nx, nz);
       }
       faceAnimalHeading(grp, a.heading);
+    }
+  }
+
+  /* TWO BODIES DO NOT SHARE ONE PLACE. Each is a line down its back with a
+     width; where two of a herd touch, both give way sideways by half of it.
+     (Steering apart is not enough at a gallop: they ran through each other.) */
+  function lineOf(a) {
+    if (a._hl) return a._hl; const b = a.group.userData.beast, T = b && b.T, k = a.group.scale.x || 1;
+    const L = T && T.length ? T.length * 0.8 : 0.75 * SZ(a), w = T && T.half ? T.half : 0.24 * SZ(a);
+    a._hw = w * k * 1.15; const hl = Math.max(0.05, L * k - a._hw); if (!T || !T.sculpt || T.length) a._hl = hl; return hl;      // (a sculpt still loading has no size yet)
+  }
+  function keepApart(a, hr) {
+    const la = lineOf(a), wa = a._hw, P = a.group.position, ca = Math.cos(a.heading), sa = Math.sin(a.heading);
+    for (let m = 0; m < hr.members.length; m++) {
+      const o = hr.members[m]; if (o === a || o.dead || o.ridden || !o.group) continue;
+      const Q = o.group.position, dx = P.x - Q.x, dz = P.z - Q.z, lo = lineOf(o), far = la + lo + wa + o._hw; if (dx * dx + dz * dz > far * far) continue;
+      // the nearest points of the two lines (a few steps back and forth are plenty)
+      const cb = Math.cos(o.heading), sb = Math.sin(o.heading); let t = 0, u = 0;
+      for (let k = 0; k < 3; k++) { u = Math.max(-lo, Math.min(lo, (dx + ca * t) * cb + (dz + sa * t) * sb)); t = Math.max(-la, Math.min(la, (cb * u - dx) * ca + (sb * u - dz) * sa)); }
+      let ex = dx + ca * t - cb * u, ez = dz + sa * t - sb * u, d = Math.sqrt(ex * ex + ez * ez); const need = wa + o._hw; if (d >= need) continue;
+      if (d < 1e-3) { ex = -sa; ez = ca; if ((a.id || m) > (o.id || 0)) { ex = -ex; ez = -ez; } d = 1; }
+      const push = Math.min(0.12, (need - Math.min(d, need)) * 0.5) / d; P.x += ex * push; P.z += ez * push;
     }
   }
 
@@ -5036,6 +5059,7 @@
       const a = makeActor(sp, p.x, p.z);
       if (!a) continue;
       if (hr) joinHerd(a, hr);
+      if (sp.biome !== "water") { const rg = CBZ.cityNearestRegion && CBZ.cityNearestRegion(ARENA(), p.x, p.z, 40); if (rg && rg.biome) a._biome = rg.biome; }      // (home is where it was put, not where its kind usually lives)
       made.push(a);
     }
     return made;

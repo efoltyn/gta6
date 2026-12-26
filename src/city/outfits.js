@@ -137,6 +137,8 @@
                  colors: { legs: 0x26313e, torso: 0xe36f22, collar: 0xf0e44c, arms: 0x26313e, shoes: 0x151a20 } },
     racer:    { id: "racer",     name: "Racing Suit", tier: "work", who: "professional racers", price: 0, drip: 3,
                  colors: { legs: 0xb52d32, torso: 0xb52d32, collar: 0xf1eee7, arms: 0xb52d32, shoes: 0x15171b } },
+    jockey:   { id: "jockey", hat: "jockey", footwear: "jockey", name: "Jockey Silks", tier: "work", who: "jockeys", price: 0, drip: 4, cap: true, capColor: 0xb3202a, capAccent: 0xeeeae0,
+                 colors: { legs: 0xeeece6, torso: 0xb3202a, collar: 0xeeeae0, arms: 0xeeeae0, shoes: 0x121214, silk: "sash" } },
     // ---- NIGHTLIFE / DRESSES (sprinkled onto a fraction of civilians near the
     //      club; painted dress/sundress in clothes.js when present) ----
     dress:     { id: "dress",     footwear: "court", name: "Evening Dress",    tier: "fit",    who: "the night crowd",  price: 640,  drip: 8,

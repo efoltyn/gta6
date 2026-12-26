@@ -4484,10 +4484,14 @@
       P.pos.y = groundY(P.pos.x, P.pos.z); P.vy = 0; P.grounded = true;
       P._aquaticMount = null;
     }
+    // A HORSE is climbed: walked round to its near side, foot in the stirrup, leg over
+    // (city/tack.js sit: the same rider every horse here has), and it stands for that.
+    ride.seat = !aquatic && CBZ.tack && CBZ.playerChar && CBZ.tack.horseOf(a.group) ? CBZ.tack.sit(a.group, CBZ.playerChar, "western") : null; ride.leaving = false;
+    if (ride.seat) { ride.head = a.faceH != null ? a.faceH : a.heading || 0; ride.seat.up(1.7, true); P._mounting = true; }
     P._mountedAnimal = a;
     P._rideScale = ride.visual.mult;
     P._rideJump = ride.visual.jump;
-    if (CBZ.playerChar) CBZ.playerChar.riding = {
+    if (CBZ.playerChar && !ride.seat) CBZ.playerChar.riding = {
       width: ride.visual.width, moving: false, airborne: false, phase: 0
     };
     endBiteGrip(a); releaseEngulf();
@@ -4550,9 +4554,16 @@
     }
     return true;
   }
+  // he reins in, and gets down when it stands (E); anything that forces him off takes him off at once
+  function getDown() {
+    if (!ride.mount) return; const S = ride.seat, P = CBZ.player; if (!S || P.dead || P.driving || ride.mount.dead) return dismount();
+    if (ride.leaving && S.dir >= 0) { ride.leaving = false; P._mounting = S.dir !== 0; return; }           // (he thinks better of it)
+    ride.leaving = true; P._mounting = true;
+  }
   function dismount() {
     const a = ride.mount; if (!a) return;
-    const P = CBZ.player;
+    const P = CBZ.player, seat = ride.seat, gc = CBZ.playerChar && CBZ.playerChar.group, stood = seat && seat.off && gc ? { x: gc.position.x, z: gc.position.z } : null;
+    if (seat) { ride.seat = null; seat.end(); } ride.leaving = false; P._mounting = false;
     const wasAquatic = aquaticMounted(a), W = ride.water;
     // BEFORE the mount reference goes: endClamp puts the Euler order back on
     // THIS body and unpins whatever it was holding.
@@ -4575,7 +4586,8 @@
     // Slide off beside the mount. Land can use either flank; water chooses a
     // flank that remains navigable so a dolphin running parallel to a beach
     // cannot deposit its rider six inches across the shoreline mask.
-    if (ALLCTL()) {
+    if (stood) { P.pos.x = stood.x; P.pos.z = stood.z; }
+    else if (ALLCTL()) {
       const side = ride.head + Math.PI / 2;
       const off = 1.1 + liveScale(a) * 0.55;
       if (wasAquatic) {
@@ -4602,7 +4614,7 @@
       a.group.position.set(a.pos.x, groundY(a.pos.x, a.pos.z), a.pos.z);
     }
   }
-  CBZ.cityDismount = dismount;   // other systems (death, cars) can force it
+  CBZ.cityDismount = function (now) { return now === true ? dismount() : getDown(); };   // (true: off, this instant)
   CBZ.cityCanRideAnimal = function (a) { return !!(a && !a.dead && !a.external && rideDef(a.species) && a.grow == null); };
   CBZ.cityMountAnimal = attemptMount;
   CBZ.cityMountedAnimal = function () { return ride.mount; };
@@ -4724,7 +4736,7 @@
       }
     } else ride.hurtAmp = 0;
     ride.phase += dt * (moving ? 9 : 0.6);
-    const bob = !W && moving && !airborne ? Math.abs(Math.sin(ride.phase)) * 0.09 * liveScale(a) : 0;
+    const bob = !W && !ride.seat && moving && !airborne ? Math.abs(Math.sin(ride.phase)) * 0.09 * liveScale(a) : 0;
     const rootY = W ? W.y : P.pos.y;
     a.group.position.set(gx, rootY + bob, gz);
     faceAnimal(a, ride.head);
@@ -4751,7 +4763,13 @@
     // and publishes the rider-height root to P.pos.y for correct camera framing.
     // In both cases the authored socket is transformed by the animal rotation,
     // so the rider stays attached through a dive, bite and airborne breach.
-    const ch = CBZ.playerChar;
+    const ch = CBZ.playerChar, S = ride.seat;
+    if (S && ch && S.ch !== ch) { ride.seat = CBZ.tack.sit(a.group, ch, "western"); return; }              // (another body: he changed clothes, or who he is)
+    if (S) {
+      const v = CBZ.riding ? CBZ.riding.speed() : 0; if (ride.leaving && S.dir >= 0 && v < .6) S.down(1.35);
+      S.update(dt, { floor: rootY, urge: 0 }); P._mounting = ride.leaving || S.busy();
+      if (S.off) dismount(); return;
+    }
     if (ch && ch.group) {
       const hs = (ch.group.userData && ch.group.userData.humanScale) || 1;
       const hip = (ch.hipY || 0.95) * hs;
@@ -4910,13 +4928,7 @@
     // the affection layer ANSWERS: it nuzzles back (and a dog's tail says it out loud). No new FX: one flag the beat
     // scheduler is already reading.
     function petTamed(a) { a._petCheckIn = 1; a._beatT = 0; note("" + a.petName + " leans into you.", 1.6); }
-    // DISMOUNT (only while riding)
-    I.register("animal", {
-      id: "animal-dismount", thumb: false, ride: true, slot: "e", prio: 40,       // (in the saddle a phone has its own way down)
-      canShow: function (a) { return !!a.ridden; },
-      label: "Dismount",
-      onSelect: function () { dismount(); },
-    });
+    // (getting off is systems/seat_exit.js's "Get off", the one way out of every seat: a second line here said it twice)
     // FEED & TAME (wild) / FEED (tamed heal) — hold E
     I.register("animal", {
       id: "animal-tame", slot: "e", hold: true, prio: 20,

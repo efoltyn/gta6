@@ -97,6 +97,16 @@ vm.runInThisContext(fs.readFileSync(path.join(ROOT, "src/systems/solidground.js"
 CBZ.registerGroundBase("city", (x, z) => { let b = 0; for (const f of providers) b = Math.max(b, f(x, z)); return b; });
 vm.runInThisContext(fs.readFileSync(path.join(ROOT, "src/city/island_speedway.js"), "utf8"), { filename: "island_speedway.js" });
 vm.runInThisContext(fs.readFileSync(path.join(ROOT, "src/city/race_season.js"), "utf8"), { filename: "race_season.js" });
+// what the race display is told
+const told = { on: false, start: null, places: new Set(), laps: 0, bad: 0, off: 0, home: null, words: [], stops: 0 };
+CBZ.raceHud = {
+  start(o) { told.on = o.id; told.start = o; }, stop() { if (told.on) told.stops++; told.on = false; }, on: () => told.on, face: () => null, lights() {}, say(t) { told.words.push(t); },
+  update(u) {
+    told.places.add(u.place); told.laps = Math.max(told.laps, u.lap);
+    for (const r of told.start.racers) { const p = u.racers[r.key]; if (!p || !isFinite(p.x + p.z + p.heading)) told.bad++; else if (Math.min(...told.start.track.pts.map((q) => Math.hypot(q[0] - p.x, q[1] - p.z))) > 30) told.off++; }
+  },
+  finish(f) { told.home = Object.assign(told.home || {}, f); },
+};
 vm.runInThisContext(fs.readFileSync(path.join(ROOT, "src/city/speedway_race.js"), "utf8"), { filename: "speedway_race.js" });
 
 const city = { root: new THREE.Group(), roads: [], annex: null };
@@ -284,6 +294,9 @@ console.log("\n-- a race, on the city's own pedals");
   check("no NaN in the car the city drives", !nan);
   check("No. 17 finished", !!S.me && S.me.finishT > 0, "P" + (S.me && S.me.place));
   check("the purse was paid", cash > 0, "$" + cash);
+  check("the display was told a race of ten on a closed track, you in No. 17", told.start && told.start.racers.length === 10 && told.start.track.closed && told.start.racers.find((r) => r.key === told.start.me).num === 17, told.start && told.start.title);
+  check("every car on its map every frame, on the track", !told.bad && !told.off && told.laps >= told.start.laps, told.bad + " missing, " + told.off + " off, lap " + told.laps + ", places " + [...told.places].join(" "));
+  check("and the result: ten rows in order, the pay under them", !!told.home && told.home.place === S.me.place && told.home.rows.length === 10 && told.home.rows.every((r, i) => r.place === i + 1) && /\$/.test(told.home.note), told.home && told.home.note);
   check("the city's speed read is mph and a stock car's speed (90-140 mph flat out here)", maxMph > 90 && maxMph < 140, maxMph.toFixed(0) + " mph");
   check("the city record faces where it goes (the chase camera is right)", headingErr < 0.15, headingErr.toFixed(3));
   let maxU = -1e9;
@@ -304,6 +317,7 @@ console.log("\n-- getting out, the tunnel, going home");
   check("the seat is empty in the race (the car you left has no driver)", !S.me && !car17._raceEntry.driver);
   for (let i = 0; i < 60 * 40; i++) tick(1 / 60);
   if (process.env.DBG) console.log(S.entries.map((e) => e.number + ":" + e.car.speed.toFixed(2) + (e.driver ? "D" : "")).join(" "));
+  check("and the display is gone", !told.on);
   check("the field winds down and parks", S.phase === "idle" && !CBZ.speedwayRace.F.live, S.phase + " live " + CBZ.speedwayRace.F.live);
   check("nothing re-laid while you can see the track", !CBZ.speedwayRace.F.onGrid);
   const t = tunnelCity(0, 0);

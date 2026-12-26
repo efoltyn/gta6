@@ -94,7 +94,7 @@
   function heightOf(c, ln, hand, innerW) {
     if (ln.gap != null) return ln.gap;
     if (ln.btn != null) return 84;
-    if (ln.cols) return ln.head ? 40 : 46;
+    if (ln.cols) return ln.head ? 40 : ln.under ? 62 : 46;
     if (ln.text != null) {
       c.font = textFont(ln, hand);
       return wrap(c, ln.text, innerW).length * textStep(ln, hand) + 10;
@@ -179,8 +179,13 @@
           c.textAlign = right ? "right" : "left";
           let t = String(ln.cols[k] == null ? "" : ln.cols[k]);
           while (t.length > 3 && c.measureText(t).width > cw - 8) t = t.slice(0, -2);
-          c.fillText(t, right ? px + cw : px, cy + lh / 2);
+          c.fillText(t, right ? px + cw : px, cy + (ln.under && !right ? 21 : lh / 2));
           px += cw;
+        }
+        if (ln.under) {                                    // small print beneath it, the width of the sheet but for the last column
+          c.fillStyle = "#6a6458"; c.font = "500 18px " + SANS; c.textAlign = "left"; let t = String(ln.under); const most = (ws ? 1 - ws[n - 1] : 1 - 1 / n) * innerW + 20;
+          while (t.length > 3 && c.measureText(t).width > most) t = t.slice(0, -2);
+          c.fillText(t, lx + (ln.inset || 0), cy + 45);
         }
         if (ln.head) { c.strokeStyle = "#8f8876"; c.lineWidth = 2; c.beginPath(); c.moveTo(lx, cy + lh - 3); c.lineTo(lx + innerW, cy + lh - 3); c.stroke(); }
         if (ln.strike) { c.strokeStyle = "#16140f"; c.lineWidth = 2.5; c.beginPath(); c.moveTo(lx - 4, cy + lh / 2 + 2); c.lineTo(lx + innerW + 4, cy + lh / 2 - 3); c.stroke(); }

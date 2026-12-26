@@ -1856,7 +1856,7 @@
     const CG = CBZ.crowdGPU;
     if (CG && CG.time) {
       if (CBZ.game && CBZ.game.mode === "city" && !CBZ.cardUp) {
-        if (CG.beat()) { _beatLag = true; return; }
+        if (CG.beat() && !_beatLag) { _beatLag = true; return; }      // (under eleven frames a second every frame is a beat: then every other one steps)
         if (!_beatLag) return;
         _beatLag = false;
       } else {

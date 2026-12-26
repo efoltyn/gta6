@@ -1,5 +1,5 @@
 /* ============================================================
-   race/race_game.js — THE RACE: renderer, sky, input, cameras, HUD,
+   race/race_game.js — THE RACE: renderer, sky, input, cameras,
    the grid → lights → laps → flag → standings loop, and the restart.
 
    It owns no physics, no car model, no stadium and no race rules. It wires:
@@ -12,6 +12,7 @@
      race_track    racing surface, walls, fence, tyre marks
      race_venue    stands + crowd, pit road, gantry lights, pylon
      race_audio    the engine you hear
+     ui/race_hud   place, time, lap, the map, the lamps, the result
 
    This page is the dev/test bench for the racing modules. In Gang City the
    race is run in the world itself: your own character walks into the
@@ -125,12 +126,13 @@
   const fx = R.car.createFx(THREE, scene, { quality: QUALITY });
 
   // ---- the field: the rules are race_session.js (shared with Gang City's Bullring) ----
-  const hudFlash = { fn: null };
+  const HUD = CBZ.raceHud;                      // what every race shows (ui/race_hud.js); this page adds the speed
   const SES = R.session.create({
     field: 10, laps: LAPS, playerSlot: PLAYER_SLOT, playerNumber: 17, auto: AUTO, coolPlayer: true,
     on: {
-      lights(n, green) { venue.setLights(n, green); hudLights(n, green); if (R.audio && (n || green)) R.audio.beep(green); if (green) setTimeout(() => { if (SES.phase === "race") hudLights(0, false); }, 1400); },
-      flash(text, kind) { if (hudFlash.fn) hudFlash.fn(text, kind); },
+      lights(n, green) { venue.setLights(n, green); HUD.lights(n, green); if (R.audio && (n || green)) R.audio.beep(green); },
+      flash(text, kind) { if (kind === "yellow" || kind === "green") HUD.say(text, kind === "yellow" ? "warn" : "green"); },
+      finish(e, place) { HUD.finish({ place, time: e.finishT, rows: rows(), hold: 0 }); },
       results() { results(); },
     },
   });
@@ -141,7 +143,6 @@
     scene.add(e.visual.group);
   }
   const me = SES.me;
-  const bestOf = (e) => (e.car && e.car.bestLap > 0 ? e.car.bestLap : Infinity);
 
   // ---- input: keyboard, gamepad, touch ----------------------------------------------
   const keys = Object.create(null);
@@ -288,25 +289,34 @@
     camInit = false;
   }
 
-  // ---- HUD (the chip, the lights, the speed; nothing else) --------------------
-  const hud = { pos: $("hPos"), lap: $("hLap"), spd: $("hSpd"), gear: $("hGear"), lights: $("lights"), flag: $("flag"), rpm: $("hRpm") };
-  const lamps = [...document.querySelectorAll("#lights i")];
-  function hudLights(n, go) {
-    hud.lights.classList.toggle("show", n > 0 || go);
-    lamps.forEach((l, i) => { l.className = go ? "g" : (i < n ? "r" : ""); });
+  // ---- the race display, and the speed ------------------------------------------
+  const hud = { spd: $("hSpd"), gear: $("hGear"), rpm: $("hRpm") };
+  const AT = {}, line = core.frame(0), oval = core.outline(0, 6), PTS = [];
+  for (let i = 0; i < oval.length; i += 2) PTS.push([oval[i], oval[i + 1]]);
+  function showRace() {
+    HUD.start({
+      id: "bullring", title: LAPS + " laps", laps: LAPS, me: me.i, track: { pts: PTS, closed: true, start: [line.x, line.z] },
+      racers: entries.map((e) => ({ key: e.i, label: e.name, num: e.number, color: liveries[e.i].base })),
+    });
   }
-  let flagT = 0;
-  function flash(text, cls) { hud.flag.textContent = text; hud.flag.className = "show " + (cls || ""); flagT = 2.6; }
-  hudFlash.fn = flash;
-  let hudAcc = 0;
+  function rows() {
+    return SES.board().rows.map((r) => ({ key: r.slot, place: r.place, label: r.name, you: r.slot === me.i, best: r.best > 0 ? r.best : 0,
+      time: !r.finish ? "" : r.place === 1 ? r.finish : r.gap }));
+  }
+  let hudAcc = 0, rowsT = 0;
   function updateHud(dt) {
+    const c = me.car, order = SES.standings();
+    for (const e of entries) {
+      const a = AT[e.i] || (AT[e.i] = {});
+      a.x = e.car.pos.x; a.z = e.car.pos.z; a.heading = Math.PI / 2 - e.car.yaw; a.place = e.place;
+    }
+    const gap = (e) => (e ? SES.interval(me, e) : null);
+    HUD.update({ time: SES.raceT, lap: c.lap + 1, place: me.place, last: c.lastLap, best: c.bestLap, racers: AT,
+      ahead: gap(order[me.place - 2]), behind: gap(order[me.place]), note: c.trackCut ? "Lap does not count" : SES.caution ? "Caution" : "", tone: c.trackCut ? "bad" : "warn" });
+    if (me.finishT && (rowsT -= dt) <= 0) { rowsT = 0.5; HUD.finish({ rows: rows() }); }
     hudAcc += dt;
-    if (flagT > 0) { flagT -= dt; if (flagT <= 0) hud.flag.className = ""; }
     if (hudAcc < 1 / 12) return;
     hudAcc = 0;
-    const c = me.car;
-    hud.pos.textContent = "P" + me.place + "/" + SES.field;
-    hud.lap.textContent = "LAP " + clamp(c.lap + 1, 1, LAPS) + "/" + LAPS;
     hud.spd.textContent = Math.round(Math.abs(c.speed) * MPH);
     hud.gear.textContent = c.gear > 0 ? c.gear : (c.gear < 0 ? "R" : "N");
     hud.rpm.style.transform = "scaleX(" + clamp((c.rpm || 0) / 9500, 0, 1).toFixed(3) + ")";
@@ -322,11 +332,11 @@
     $("board").classList.remove("show");
     document.body.classList.add("racing");
     if (R.audio) R.audio.start();
+    showRace();
     SES.begin();
     for (const e of entries) e.visual.reset();
     me.visual.setCockpit(CAMS[camMode] === "cockpit");
     S.phase = "run"; S.board=SES.board();
-    hudLights(0, false);
     camInit = false;
   }
   function restart() { S.phase = "results"; begin(); }
@@ -341,22 +351,10 @@
   $("resume").addEventListener("click", () => setPause(false));
   $("pauseBtn").addEventListener("click", togglePause);
 
-  const ordinal = R.session.ordinal;
-  const fmt = (t) => { if (!isFinite(t) || !t) return ""; const m = Math.floor(t / 60), s = t - m * 60; return (m ? m + ":" + (s < 10 ? "0" : "") : "") + s.toFixed(3); };
-
   function results() {
     S.phase = "results";
-    const order = SES.standings();
-    S.board=SES.board(order);
-    const lead = order[0];
-    const bestLap = Math.min(...entries.map(bestOf));
-    const rows = order.map((e, i) => {
-      const gap = i === 0 ? fmt(e.finishT) : e.finishT ? "+" + (e.finishT - lead.finishT).toFixed(3) : (lead.car.lap - e.car.lap) + " LAP" + (lead.car.lap - e.car.lap === 1 ? "" : "S");
-      return "<tr class='" + (e.player ? "me" : "") + "'><td>" + (i + 1) + "</td><td><b>" + e.number + "</b></td><td>" + e.name +
-        "</td><td>" + gap + "</td><td class='" + (bestOf(e) === bestLap ? "fl" : "") + "'>" + fmt(bestOf(e)) + "</td></tr>";
-    }).join("");
-    $("boardRows").innerHTML = rows;
-    $("boardTitle").textContent = me.place === 1 ? "WINNER" : ordinal(me.place);
+    S.board = SES.board();
+    HUD.finish({ place: me.place, time: me.finishT, rows: rows(), hold: 0 });
     $("board").classList.add("show");
     document.body.classList.remove("racing");
   }
@@ -404,6 +402,7 @@
     if (S.phase === "intro") orbitCam(dt);
     else if (CAMS[camMode] === "cockpit") cockpitCam(me, dt);
     else chaseCam(me, dt, CAMS[camMode] === "far");
+    if (S.phase === "run") updateHud(dt);
     if (SES.phase === "race") {
       S.lastPylon -= dt;
       if (S.lastPylon <= 0) {
@@ -412,7 +411,6 @@
         if (venue.setPylon) venue.setPylon(st.map((e) => e.number));
         S.board=SES.board(st);
       }
-      updateHud(dt);
     }
     venue.update(dt, { board:S.board, trigger:SES.trigger, focusS:SES.focusS, excite: SES.excite, flag: SES.flag, leaderNumber: SES.leader ? SES.leader.number : 0, camera });
     if (track.update) track.update(dt, camera);

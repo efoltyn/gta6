@@ -2852,6 +2852,31 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     P.T.rect("back", 0.08, 0, 0.18, 0.08, hx(accent)); P.T.rect("back", 0.74, 0, 0.18, 0.08, hx(accent));
     return parts;
   };
+  /* RACING SILKS: a thin jacket in the owner's colours, white breeches. c.silk is the
+     device on it: plain, stripes, hoops, sash, cross, diamond, diamonds, star, chevron(s),
+     halves, quarters, braces, seams, spots. The sleeves are c.arms, and take the hoops, the
+     chevrons, the diamonds or the armlet that go with it. */
+  PAINT.jockey = function (P, c) {
+    const T = P.T, J = P.J, A = P.A, L = P.L, body = c && c.torso != null ? c.torso : 0xb3202a, slv = c && c.arms != null ? c.arms : body, ac = hx(c && c.collar != null ? c.collar : 0xeeeae0), k = (c && c.silk) || "plain", wh = c && c.legs != null ? c.legs : 0xeeece6, F = ["front", "back", "side"], hem = 0.80;
+    const both = function (f) { f("front"); f("back"); };
+    T.fill(hx(body)); A.fill(hx(slv));
+    if (k === "stripes") for (const f of F) for (let i = 0; i < 4; i++) T.rect(f, 0.06 + i * 0.25, 0, 0.125, hem, ac);
+    else if (k === "hoops") { for (let i = 0; i < 4; i++) hemBand(T, ac, 0.10 + i * 0.18, 0.09); for (let i = 0; i < 5; i++) hemBand(A, ac, 0.08 + i * 0.18, 0.09); }
+    else if (k === "sash") { T.poly("front", [[0, 0.02], [0.20, 0], [1, 0.62], [1, 0.80], [0.80, 0.80]], ac); T.poly("back", [[1, 0.02], [0.80, 0], [0, 0.62], [0, 0.80], [0.20, 0.80]], ac); }
+    else if (k === "cross") both(function (f) { T.poly(f, [[0, 0], [0.18, 0], [1, 0.72], [1, 0.80], [0.82, 0.80], [0, 0.10]], ac); T.poly(f, [[1, 0], [0.82, 0], [0, 0.72], [0, 0.80], [0.18, 0.80], [1, 0.10]], ac); });
+    else if (k === "diamond") both(function (f) { T.poly(f, [[0.5, 0.14], [0.80, 0.40], [0.5, 0.66], [0.20, 0.40]], ac); });
+    else if (k === "diamonds") { for (const f of F) for (let r = 0; r < 4; r++) for (let q = 0; q < 3; q++) { const x = (q + (r % 2 ? 0.5 : 0)) / 2.5 + 0.02, y = 0.10 + r * 0.19; T.poly(f, [[x, y - 0.095], [x + 0.15, y], [x, y + 0.095], [x - 0.15, y]], ac); } for (const f of F) for (let r = 0; r < 4; r++) A.poly(f, [[0.5, 0.05 + r * 0.22], [0.9, 0.15 + r * 0.22], [0.5, 0.25 + r * 0.22], [0.1, 0.15 + r * 0.22]], ac); }
+    else if (k === "star") both(function (f) { const pt = []; for (let i = 0; i < 10; i++) { const r = i % 2 ? 0.13 : 0.32, a = i * Math.PI / 5; pt.push([0.5 + Math.sin(a) * r, 0.38 - Math.cos(a) * r * 0.86]); } T.poly(f, pt, ac); });
+    else if (k === "chevron" || k === "chevrons") { both(function (f) { for (let i = 0; i < (k === "chevron" ? 1 : 3); i++) { const y = (k === "chevron" ? 0.26 : 0.06) + i * 0.2; T.poly(f, [[0, y], [0.5, y + 0.22], [1, y], [1, y + 0.12], [0.5, y + 0.34], [0, y + 0.12]], ac); } }); if (k === "chevrons") for (const f of F) for (let i = 0; i < 3; i++) { const y = 0.08 + i * 0.22; A.poly(f, [[0, y], [0.5, y + 0.09], [1, y], [1, y + 0.07], [0.5, y + 0.16], [0, y + 0.07]], ac); } }
+    else if (k === "halves") { T.rect("front", 0.5, 0, 0.5, hem, ac); T.rect("back", 0, 0, 0.5, hem, ac); }
+    else if (k === "quarters") { T.rect("front", 0.5, 0, 0.5, 0.40, ac); T.rect("front", 0, 0.40, 0.5, hem - 0.40, ac); T.rect("back", 0, 0, 0.5, 0.40, ac); T.rect("back", 0.5, 0.40, 0.5, hem - 0.40, ac); }
+    else if (k === "braces") both(function (f) { T.rect(f, 0.20, 0, 0.13, hem, ac); T.rect(f, 0.67, 0, 0.13, hem, ac); });
+    else if (k === "seams") { both(function (f) { T.rect(f, 0.44, 0, 0.12, hem, ac); }); A.rect("front", 0.34, 0, 0.32, 0.94, ac); A.rect("side", 0.34, 0, 0.32, 0.94, ac); }
+    else if (k === "spots") { both(function (f) { for (let r = 0; r < 4; r++) for (let q = 0; q < 3; q++) T.dot(f, (q + (r % 2 ? 0.75 : 0.25)) / 3, 0.10 + r * 0.19, 0.075, ac); }); }
+    hemBand(T, hx(wh), hem, 1 - hem); hemBand(T, tone(wh, -0.25), hem, 0.008);                                       // tucked into the breeches
+    hemBand(A, tone(slv, -0.2), 0.93, 0.07); T.shade(); A.shade(); J.fill(hx(wh)); J.shade(); L.fill(hx(wh)); L.rect("side", 0.47, 0, 0.06, 1, tone(wh, -0.12)); L.shade();
+    return { torso: 1, arms: 1, legs: 1, seat: { hex: wh } };
+  };
   // the track marshal: an orange tabard with one yellow band over navy
   PAINT.marshal = function (P, c) {
     const band = (c && c.collar != null) ? hx(c.collar) : "#f0e44c";
@@ -3543,6 +3568,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     }
     if (id === "police" && (c.rank || (c.torso != null && c.torso !== 0x24407a))) return "police|" + (c.rank || "") + (c.short ? "~" : "") + "|" + (c.torso | 0) + "|" + (c.legs | 0);
     if (id === "coveralls" && c.torso != null && (c.torso !== 0x3a4150 || c.clean)) return "coveralls|" + (c.torso | 0) + "|" + (c.clean ? 1 : 0);
+    if (id === "jockey") return "jockey|" + (c.torso | 0) + "|" + (c.arms | 0) + "|" + (c.collar | 0) + "|" + (c.silk || "plain");
     if (id === "stage") return "stage|" + (c.cut || "revue") + "|" + (c.torso | 0) + "|" + (c.accent | 0) + "|" + (c.legs | 0) + "|" + (c.coat != null ? c.coat | 0 : -1);
     if (id === "trade") return "trade|" + TRADE_KEY.map((k) => (c[k] === true ? 1 : c[k] != null ? c[k] : "")).join("|") + "|" + (c.sheer ? (c.skin != null ? c.skin | 0 : ch && ch.skinTone != null ? ch.skinTone | 0 : 0xcf9a72) : "");
     if (id === "militant") return "militant|" + (c.cut || "field") + (c.legsCamo ? "+" : "") + "|" + (c.torso | 0) + "|" + (c.collar | 0) + "|" + (c.legs | 0);

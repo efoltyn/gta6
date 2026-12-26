@@ -80,7 +80,7 @@
     T = {
       gaits: gs.map(function (g, i) { return { name: k + i, off: g.off, duty: g.duty, lift: g.lift * h / Kq }; }), trans: [],
       vMove: .05 * sqrt(h), turnMove: .3, turnF: 1.25 * sqrt(Kq) / sqrt(h), settleRate: 2.4 / sqrt(max(.3, h)), restLift: .05 * h / Kq, restStep: .1 * h / Kq,
-      passT: .32, reach: k === "elephant" ? .95 : k === "cat" ? 1.2 : k === "greyhound" ? 1.3 : 1.08,
+      passT: .32, reach: k === "elephant" ? .95 : k === "cat" ? 1.2 : k === "greyhound" ? 1.3 : k === "horse" ? 1.22 : 1.08,
       pick: function (G, v) {
         const F = v * v * fr; let i = G.gait || 0;
         while (i < gs.length - 1 && F > gs[i].up * 1.15) i++;
@@ -239,6 +239,8 @@
     // (never longer off the ground than a real one, also when it stops out of a gallop and the beat is slow for a moment)
     const T = (1 - d) / max(.3, f), q = T > .26 ? .26 / T : 1; return .5 * G0 * (t1 / max(.3, f)) * (t2 / max(.3, f)) * q * q / sc;
   }
+  // what he hears under his own feet: a road rings, turf does not
+  const HARD = function (x, z) { const G = CBZ.ground; if (!G || !G.at || !CBZ.game || CBZ.game.mode !== "city") return false; for (const k in CBZ.courses || {}) { const b = CBZ.courses[k].box; if (b && x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ) return false; } const k = G.at(x, z); return k === "asphalt" || k === "setts"; };
   const _g = {}; let gFn = null, gS = 1, gY = 0;
   _g.f = function (x, z) { const y = gFn(x * gS, z * gS); return y == null || !isFinite(y) ? null : y / gS; };
 
@@ -266,6 +268,7 @@
       if (st.lay) { st.lay = false; CBZ.quadGait.reset(G, gx, gz, h, c.ground ? _g.f : null, c.y / sc); }
       CBZ.quadGait.step(G, dt, vm * .5 + v * .5, st.turn, gx, gz, h, c.ground ? _g.f : null, c.y / sc);
     } else st.lay = true;
+    if (CBZ.horseSound && D.kg > 25 && (D.gait === "horse" || D.gait === "greyhound" || D.gait === "cow" || D.gait === "deer")) { const w = st.wasUp || (st.wasUp = [0, 0, 0, 0]); for (let i = 0; i < 4; i++) { const q = G.feet[i].sw ? 1 : 0; if (w[i] && !q && av > .3) CBZ.horseSound.step(gx * sc, gz * sc, av * sc, D.kg, st.hard); w[i] = q; } st.hardT = (st.hardT || 0) - dt; if (st.hardT < 0) { st.hardT = .4; st.hard = HARD(gx * sc, gz * sc); if (D.gait === "horse" && !dead) { st.blown = clamp((st.blown || 0) + (av * sc > 9 ? .03 : -.02), 0, 1); if (st.rnd() < (c.alert > .5 ? .035 : .0025)) CBZ.horseSound.voice("neigh", gx * sc, gz * sc); else if (st.rnd() < .006 + (av * sc < 3 ? st.blown * .5 : 0)) CBZ.horseSound.voice(st.rnd() < .5 ? "snort" : "blow", gx * sc, gz * sc); } } }
     const M = G.mix, f = M.f || 1, ph = G.phase, walk = M.w[0], fast = G.gait != null ? 1 - walk : 0;
     const mv = st.mv = ease(st.mv || 0, av > G.T.vMove || abs(G.vl) > G.T.vMove * 2 ? 1 : 0, 7, dt), run = M.w[M.w.length - 1] * mv * (GAITS[D.gait].length > 1 && D.gait !== "elephant" ? 1 : 0);
 
@@ -443,7 +446,7 @@
     if (st.sleep > .3) { ly = lerp(ly, D.lie === "cat" ? .3 : 1.15 * (st.side || 1), st.sleep); }
     st.look = ease(st.look, ly, c.lookYaw != null ? 6 : 2.6, dt); st.lookP = ease(st.lookP, lp, 4, dt);
     // the nod: up as the forehand comes down, against the stride (a rider's rein feels it)
-    const nod = (D.nod == null ? .06 : D.nod) * k.walk * k.mv * sin(2 * TAU * k.ph + 1.2) - .1 * k.run * cos(TAU * (k.ph - gather(st.G.mix)));
+    const nod = (D.nod == null ? .06 : D.nod) * k.walk * k.mv * sin(2 * TAU * k.ph + 1.2) - (D.runNod || .1) * k.run * cos(TAU * (k.ph - gather(st.G.mix)));
     // carriage
     const car = (D.carry || 0) * (1 - gr) + (.22 * st.up - (D.runNeck == null ? .22 : D.runNeck) * k.run - .5 * st.crouch) * (1 - gr) - 1.15 * st.gore - (c.low || 0);
     let n0 = car * .55 - gr * P.k * .62 - .5 * st.sleep, n1 = car * .3 - gr * P.k * .24 - .15 * st.sleep, n2 = car * .15 - gr * P.k * .14;
