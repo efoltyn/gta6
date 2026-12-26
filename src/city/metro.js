@@ -852,7 +852,7 @@
       try {
         const S = CBZ.metroGround.solve(P);
         M.solve = S;
-        if (S.heightAt && CBZ.registerCityGroundHeight) CBZ.registerCityGroundHeight(function (x, z) { const y = S.heightAt(x, z); return y == null ? 0 : y; }, { name: "metro:" + id });
+        if (S.heightAt && CBZ.registerCityGroundHeight) CBZ.registerCityGroundHeight(function (x, z) { const y = S.heightAt(x, z); return y == null ? 0 : y; }, { name: "metro:" + id, bounds: S.bounds || null });
         if (S.platforms) for (const p of S.platforms) CBZ.platforms.push(p);
         if (S.colliders && S.colliders.length) {
           if (!solidRef) solidRef = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshLambertMaterial({ color: 0x8a8680 }));

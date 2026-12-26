@@ -50,7 +50,13 @@
      banking stood at the infield grade, sunk to the chest in the asphalt. */
   CBZ.registerCityGroundHeight = function (fn, meta) {
     if (typeof fn !== "function") return null;
-    const rec = { fn, meta: meta || null, build: !!CBZ._worldGeoRan };
+    const b = meta && meta.bounds &&
+      Number.isFinite(meta.bounds.minX) && Number.isFinite(meta.bounds.maxX) &&
+      Number.isFinite(meta.bounds.minZ) && Number.isFinite(meta.bounds.maxZ)
+      ? meta.bounds
+      : (meta && Number.isFinite(meta.minX) && Number.isFinite(meta.maxX) &&
+          Number.isFinite(meta.minZ) && Number.isFinite(meta.maxZ) ? meta : null);
+    const rec = { fn, meta: meta || null, bounds: b, build: !!CBZ._worldGeoRan };
     CBZ._cityGroundHeightProviders.push(rec);
     return rec;
   };
@@ -58,8 +64,11 @@
     let best = 0;
     const list = CBZ._cityGroundHeightProviders || [];
     for (let i = 0; i < list.length; i++) {
+      const rec = list[i];
+      const b = rec.bounds;
+      if (b && (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ)) continue;
       let h = 0;
-      try { h = +list[i].fn(x, z) || 0; } catch (e) { h = 0; }
+      try { h = +rec.fn(x, z) || 0; } catch (e) { h = 0; }
       if (h > best) best = h;
     }
     return best;

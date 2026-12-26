@@ -329,10 +329,15 @@
   // ---------------------------------------------------------------- the spatial hash (world space)
   const CELL = 2, TBL = 1 << 15, MASK = TBL - 1;
   const head = new Int32Array(TBL).fill(-1), nxt = new Int32Array(CAP), stamp = new Int32Array(CAP);
+  const usedBuckets = new Int32Array(TBL);
+  let usedN = 0, hashLive = -1;
+  let hMinX = 1e9, hMaxX = -1e9, hMinZ = 1e9, hMaxZ = -1e9;
   let hashAge = 1e9, hashT = -1e9, qid = 1;
   function cellKey(cx, cz) { return ((Math.imul(cx, 73856093) ^ Math.imul(cz, 19349663)) >>> 0) & MASK; }
   function buildHash() {
-    head.fill(-1);
+    for (let i = 0; i < usedN; i++) head[usedBuckets[i]] = -1;
+    usedN = 0;
+    hMinX = 1e9; hMaxX = -1e9; hMinZ = 1e9; hMaxZ = -1e9;
     for (let gi = 0; gi < GROUPS.length; gi++) {
       const G = GROUPS[gi];
       if (!G || !G.lifeOn || !modeOk(G)) continue;
@@ -343,10 +348,16 @@
         if (S.hide[r]) continue;
         toWorld(G, r);
         if (lf !== ALIVE && lf !== HURT) continue;
-        const c = cellKey(Math.floor(S.wx[r] / CELL), Math.floor(S.wz[r] / CELL));
-        nxt[r] = head[c]; head[c] = r;
+        const wx = S.wx[r], wz = S.wz[r];
+        if (wx < hMinX) hMinX = wx; if (wx > hMaxX) hMaxX = wx;
+        if (wz < hMinZ) hMinZ = wz; if (wz > hMaxZ) hMaxZ = wz;
+        const c = cellKey(Math.floor(wx / CELL), Math.floor(wz / CELL));
+        const prev = head[c];
+        if (prev < 0) usedBuckets[usedN++] = c;
+        nxt[r] = prev; head[c] = r;
       }
     }
+    hashLive = live;
     hashAge = 0; hashT = CLOCK;
   }
   function ensureHash() { if (hashAge > 0.1 || CLOCK - hashT > 0.1) buildHash(); }
@@ -1233,9 +1244,19 @@
     const md = G_().mode; if (md && md !== "city" && md !== "archipelago") { _cars.length = 0; return; }
     const M = carList(); if (!M.length) return;
     const _noSim = !!(CBZ.net && CBZ.net.noSim && CBZ.net.noSim());
+    let anyNear = hashT < 0 || hashAge > 2 || live !== hashLive;
+    for (let k = 0; k < M.length; k++) {
+      const c = M[k];
+      if (c._hung) hang(c);
+      if (anyNear || (_noSim && !c.player)) continue;
+      if (Math.abs(+c.v || 0) > 0.05 || c.player) {
+        const px = c.pos.x, pz = c.pos.z;
+        if (px >= hMinX - 120 && px <= hMaxX + 120 && pz >= hMinZ - 120 && pz <= hMaxZ + 120) anyNear = true;
+      }
+    }
+    if (!anyNear) return;
     ensureHash();
     for (let k = 0; k < M.length; k++) {
-      if (M[k]._hung) hang(M[k]);
       if (_noSim && !M[k].player) continue;
       carAmong(M[k], footprint(M[k], _fp));
     }

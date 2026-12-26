@@ -1352,6 +1352,7 @@
     // write is authoritative over ours.
     if (rec.mesh.layers.mask === HIDE_MASK) rec.mesh.layers.mask = rec.savedMask || 1;
     rec.hidden = false; hiddenMeshes--;
+    if (rec.rig && rec.rig.group) rec.rig.group._cbzInstancedAll = false;
   }
 
   /* Object3D.copy() carries layers.mask across, so a CLONE of a hidden rig
@@ -1363,6 +1364,7 @@
   CBZ.pedInstanceForget = function (g) { const r = g && rigs.get(g); if (r) dropRig(r); };
   CBZ.pedInstanceReveal = function (obj) {
     if (!obj || !obj.traverse) return obj;
+    obj._cbzInstancedAll = false;
     obj.traverse(function (o) { if (o.layers && o.layers.mask === HIDE_MASK && !o._wset) o.layers.mask = 1; });      // (a wound that a set of its own draws stays off: systems/wounds.js)
     return obj;
   };
@@ -1540,15 +1542,46 @@
      instanced copy disappears for exactly the same reason the real mesh
      used to. */
   const _parts = [];                // this rig's visible meshes, filled by walk()
+  const _allStack = [];
+  function syncInstancedAll(r) {
+    const g = r && r.group;
+    if (!g) return false;
+    if (r.selfDrawn || r.parked || r.loose.length > 0 || ((g.isMesh || g.isLine || g.isPoints || g.isSprite || g.isLight || g.isLOD) && (g.layers.mask & 1) !== 0)) {
+      g._cbzInstancedAll = false;
+      r._allQAt = r.qAt;
+      return false;
+    }
+    const st = _allStack; st.length = 0;
+    const c0 = g.children;
+    for (let i = 0; i < c0.length; i++) st.push(c0[i]);
+    let ok = true;
+    while (st.length) {
+      const o = st.pop();
+      if (o.visible === false) continue;
+      if ((o.isMesh || o.isLine || o.isPoints || o.isSprite || o.isLight || o.isLOD) && (o.layers.mask & 1) !== 0) {
+        ok = false; break;
+      }
+      const ch = o.children;
+      for (let i = 0; i < ch.length; i++) st.push(ch[i]);
+    }
+    g._cbzInstancedAll = ok;
+    r._allQAt = r.qAt;
+    return ok;
+  }
   function walk(rig, g) {
     const st = _stack;
     st.length = 0;
     _parts.length = 0;
+    let hasOtherLayer0 = false;
     const c0 = g.children;
     for (let i = 0; i < c0.length; i++) st.push(c0[i]);
     while (st.length) {
       const o = st.pop();
-      if (o.visible === false || o._wset) continue;         // (a wound is drawn by the wounds' own sets: systems/wounds.js)
+      if (o.visible === false) continue;
+      if (o._wset) {                                        // (a wound is drawn by the wounds' own sets: systems/wounds.js)
+        if (o.children.length > 0 || ((o.isMesh || o.isLine || o.isPoints || o.isSprite || o.isLight || o.isLOD) && (o.layers.mask & 1) !== 0)) hasOtherLayer0 = true;
+        continue;
+      }
       if (o.matrixAutoUpdate) o.updateMatrix();
       // Compose from the PARENT'S freshly-written matrixWorld, never from
       // this node's own (which may be a frame stale, or never written at
@@ -1562,11 +1595,12 @@
         if (o.layers.mask === HIDE_MASK) o.layers.mask = 1;
       }
       if (o.isMesh) _parts.push(o);
+      else if ((o.isLine || o.isPoints || o.isSprite || o.isLight || o.isLOD) && (o.layers.mask & 1) !== 0) hasOtherLayer0 = true;
       if (rig.q) rig.q.push(o);
       const ch = o.children;
       for (let i = 0; i < ch.length; i++) st.push(ch[i]);
     }
-    placeRig(rig);
+    placeRig(rig, hasOtherLayer0);
     if (rig.q) {
       // (his parts came off the stack in the order the nodes did)
       let k = 0; const N = rig.q, Q = rig.qr;
@@ -1574,6 +1608,7 @@
       for (let i = 0; i < N.length; i++) Q[i] = N[i].isMesh ? _parts[k++] : undefined;
       rig.qAt = rig.selfDrawn ? -1 : stamp;
     }
+    rig._allQAt = rig.qAt;
   }
   /* A MAN WALKING ALONG IS THE SAME MAN: seventeen joints of a body move, and
      its other thirty nodes hang off them as they did a moment ago, in the same
@@ -1930,7 +1965,7 @@
   }
   const _fallbackTexs = new Set();
   let _pageHadDefers = false;
-  function placeRig(rig) {
+  function placeRig(rig, hasOtherLayer0) {
     let whole = true, stamped = 0, anyAsk = false;
     const parts = _parts, n = parts.length, loose = rig.loose, all = _all;
     loose.length = 0;
@@ -1967,15 +2002,19 @@
       }
       fallbackMeshes += n;
       rig.selfDrawn = true;
+      rig.group._cbzInstancedAll = false;
       return;
     }
     rig.selfDrawn = false;
+    const rg = rig.group;
+    let allInst = !hasOtherLayer0 && loose.length === 0 && !((rg.isMesh || rg.isLine || rg.isPoints || rg.isSprite || rg.isLight || rg.isLOD) && (rg.layers.mask & 1) !== 0);
     for (let i = 0; i < n; i++) {
       const rec = parts[i];
       if (!rec) {
         const o0 = all[i], m0 = o0 && o0.material;
         if (m0 && m0.map) _fallbackTexs.add(m0.map);
         fallbackMeshes++;
+        allInst = false;
         continue;                                         // an attachment that was never poolable
       }
       const o = rec.mesh, p = rec.pool, m = o.material;
@@ -1989,6 +2028,7 @@
       if (rec.parked) { rec.parked = false; p.unparked++; p.mDirty = true; }
       p.live++;
       if (!rec.hidden) hide(rec);       // the instance now carries this pose
+      if (allInst && (o.layers.mask & 1) !== 0) allInst = false;
       const c = m.color;
       if (c && (c.r !== rec.cr || c.g !== rec.cg || c.b !== rec.cb)) {
         rec.cr = c.r; rec.cg = c.g; rec.cb = c.b;
@@ -2003,6 +2043,7 @@
         p.cDirty = true;
       }
     }
+    rg._cbzInstancedAll = allInst;
   }
 
   /* An ancestor Group going invisible (mode switch, arena teardown, a
@@ -2028,6 +2069,7 @@
   // where a pooled figure was last DRAWN (tools/smooth-page.js), or null: not from the pools, or parked
   CBZ.pedPoolAt = function (g, out) { const r = rigs.get(g); if (!r || !r.recs.length || r._lwX == null) return null; out.x = r._lwX; out.z = r._lwZ; out.yaw = r._lwR; out.on = !r.parked; return out; };
   function parkRig(r) {
+    r.group._cbzInstancedAll = false;
     if (r.parked) return;
     r.parked = true; r.qAt = -1;
     for (let i = 0; i < r.recs.length; i++) park(r.recs[i]);
@@ -2035,6 +2077,7 @@
 
   // release() swap-pops out of r.recs, so draining from the tail terminates.
   function emptyRig(r) {
+    r.group._cbzInstancedAll = false;
     while (r.recs.length) {
       const rec = r.recs[r.recs.length - 1];
       if (rec.dead) { r.recs.pop(); continue; }
@@ -2095,20 +2138,20 @@
       // A RIG WEARING A REAL BODY (entities/people.js) draws that body: it is
       // never pooled, and its subtree's matrices are left to the render walk
       // (the skinned driver rides it). people.js hands it back on detach.
-      if (a.char && a.char._people) { if (r.recs.length) emptyRig(r); g._cbzMatrixOwnedFrame = undefined; continue; }
+      if (a.char && a.char._people) { if (r.recs.length) emptyRig(r); g._cbzInstancedAll = false; g._cbzMatrixOwnedFrame = undefined; continue; }
       // A BODY FADING IN (CBZ.rigFadeIn, below) draws itself in its fade
       // materials for those few frames; it rejoins the pools when it is done.
-      if (a._pedFade) { if (r.recs.length) emptyRig(r); g._cbzMatrixOwnedFrame = undefined; continue; }
+      if (a._pedFade) { if (r.recs.length) emptyRig(r); g._cbzInstancedAll = false; g._cbzMatrixOwnedFrame = undefined; continue; }
       if (a.culled || !g.parent || !chainVisible(g)) { parkRig(r); continue; }
       // Budget brand-new unpooled rig binding to NEW_RIG_BUDGET_MS per frame so
       // entering a dense downtown block never stalls for 285 ms binding 150 rigs
       // at once; deferred rigs draw whole via Three.js for 1-2 frames then pool.
       const isFresh = !r.recs.length;
-      if (isFresh && _newBinds > 0 && _newBindMs >= NEW_RIG_BUDGET_MS) { if (a.char && !aloneOk() && notYet(r, true)) parkRig(r); else { r.parked = false; r.shown = stamp; } continue; }
+      if (isFresh && _newBinds > 0 && _newBindMs >= NEW_RIG_BUDGET_MS) { g._cbzInstancedAll = false; if (a.char && !aloneOk() && notYet(r, true)) parkRig(r); else { r.parked = false; r.shown = stamp; } continue; }
       // A rig waiting for texture paging draws itself via Three.js; retry
       // claiming its parts 1-in-4 frames instead of re-probing 35 parts every frame.
       // (not when he has just changed his face or his hands: a part that comes with that lies where the sets left it)
-      if (r.selfDrawn && !isFresh && !r.parked && !a._npcAttached && r._tierN === (a.char ? a.char._tierN | 0 : 0) && ((stamp + g.id) & 3) !== 0) { r.skipStamp = stamp; r.shown = stamp; continue; }
+      if (r.selfDrawn && !isFresh && !r.parked && !a._npcAttached && r._tierN === (a.char ? a.char._tierN | 0 : 0) && ((stamp + g.id) & 3) !== 0) { g._cbzInstancedAll = false; r.skipStamp = stamp; r.shown = stamp; continue; }
       // BEHIND-CAMERA & OCCLUDED PED FAST-PARK: a pooled rig strictly outside
       // this frame's padded view frustum or strictly behind a solid skyscraper
       // (viewscope.js 94.6) skips its 50-node walk + GPU instance draw completely.
@@ -2143,6 +2186,7 @@
           !r.parked && !isFresh && !r.selfDrawn && !a._npcAttached) {
         const gx = g.position.x, gy = g.position.y, gz = g.position.z, gry = g.rotation.y;
         if (r._czX === gx && r._czY === gy && r._czZ === gz && r._czR === gry && r._tierN === (a.char ? a.char._tierN | 0 : 0) && ((stamp + g.id) & 31) !== 0) {
+          if (g._cbzInstancedAll === true && (r._allQAt !== r.qAt || r._allArmed !== !!a.armed)) { syncInstancedAll(r); r._allArmed = !!a.armed; }
           r.skipStamp = r.shown = stamp;
           if (_own) g._cbzMatrixOwnedFrame = _own;
           continue;
@@ -2173,6 +2217,7 @@
           shiftRig(r, mx, my, mz);
           r._lwX = g.position.x; r._lwY = g.position.y; r._lwZ = g.position.z;
         }
+        if (g._cbzInstancedAll === true && (r._allQAt !== r.qAt || r._allArmed !== !!a.armed)) { syncInstancedAll(r); r._allArmed = !!a.armed; }
         r.skipStamp = r.shown = stamp;
         if (_own) g._cbzMatrixOwnedFrame = _own;
         continue;
@@ -2190,6 +2235,7 @@
               shiftRig(r, mx, my, mz);
               r._lwX = g.position.x; r._lwY = g.position.y; r._lwZ = g.position.z;
             }
+            if (g._cbzInstancedAll === true && (r._allQAt !== r.qAt || r._allArmed !== !!a.armed)) { syncInstancedAll(r); r._allArmed = !!a.armed; }
             r.skipStamp = r.shown = stamp;
             if (_own) g._cbzMatrixOwnedFrame = _own;
             continue;
@@ -2210,7 +2256,11 @@
       if (!(calm && r.q && r.qAt > 0 && stamp - r.qAt < (a.dead ? QUICK_DEAD : QUICK) && r._tierN === tierN && !isFresh && quickWalk(r, a.char))) {
         if (calm) { r.q = r.q || []; r.qr = r.qr || []; r.q.length = 0; } else r.q = null;
         walk(r, g);
-      } else r.late = false;
+      } else {
+        r.late = false;
+        if (g._cbzInstancedAll === true && (r._allQAt !== r.qAt || r._allArmed !== !!a.armed)) syncInstancedAll(r);
+      }
+      r._allArmed = !!a.armed;
       r._lwX = g.position.x; r._lwY = g.position.y; r._lwZ = g.position.z; r._lwR = g.rotation.y; r._lwL = lean; r._tierN = tierN;
       if (isFresh) { _newBinds++; _newBindMs += performance.now() - bt0; }
       if (a.char && notYet(r, r.late)) { parkRig(r); continue; }

@@ -637,6 +637,7 @@
   //  THE STREAMING LOOP
   // ============================================================
   CBZ.onUpdate(62, function (dt) {
+    if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) return;
     var g = CBZ.game; if (!g || g.mode !== "city") { if (mine.length) clearAll(); return; }
     var P = CBZ.player; if (!P || !P.pos) return;
     var A = CBZ.city && CBZ.city.arena; if (!A || !A.regions || !A.regions.length) return;

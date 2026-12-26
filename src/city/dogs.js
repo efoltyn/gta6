@@ -983,6 +983,7 @@
   // ============================================================
   let _dgFrame = 0, _dgAirBank = 0;
   function tick(dt) {
+    if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) return;
     if (!dt || dt > 0.5) dt = 0.05;
     const _pl0 = CBZ.player;
     if (_pl0 && _pl0._aircraft && _pl0.pos && _pl0.pos.y > 60) {

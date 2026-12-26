@@ -445,7 +445,8 @@
     // ten cars used to appear on the track
     const SG = CBZ.sight ? CBZ.sight() : null;
     const dist = Math.min(sw.distance(P.pos.x, P.pos.z), SG ? sw.distance(SG.x, SG.z) : Infinity);
-    if (SEASON()) SEASON().tick(dt, F);
+    const noSim = !!(CBZ.net && CBZ.net.noSim && CBZ.net.noSim());
+    if (!noSim && SEASON()) SEASON().tick(dt, F);
     const fieldR = Math.max(FIELD_R, SG ? SG.reach + 420 : 0);
     const inRace = !!(P.driving && P._vehicle && P._vehicle._raceCar);
     if (!F.built) {
@@ -474,7 +475,7 @@
       }
     }
     if (inRace && S.me && S.phase === "done" && SEASON() && SEASON().more()) { if (F.lineT < 0 || atLine(S.me.car)) F.lineT += dt; else F.lineT = 0; if (F.lineT > 0.5) again(); }
-    if (!inRace && F.live) {
+    if (!inRace && F.live && !noSim) {
       stepField(dt, null);
       poseAll(dt);
       strikes(dt, null);

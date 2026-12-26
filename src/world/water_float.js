@@ -760,7 +760,9 @@
   // it every tick without paying for the walk more than once.
   const occ = [];
   const occPool = [];
+  const _occRemotes = [];
   let occFrame = -1;
+  let occInlandAt = -1e9;
 
   function pushOcc(kind, ref, x, y, z, span, moving) {
     let r = occPool[occ.length];
@@ -790,6 +792,24 @@
     if (P && P.pos && !P.driving && overWater(P.pos.x, P.pos.z, 0)) {
       const swimming = CBZ.citySwimming ? !!CBZ.citySwimming() : false;
       pushOcc("player", P, P.pos.x, P.pos.y, P.pos.z, 1.8, swimming || (+P.speed || 0) > 0.4);
+    }
+
+    // MP Guest (noSim): skip AI ped/car water-occupant scans completely;
+    // track only local player (above) and remote avatars.
+    if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) {
+      if (CBZ.netRemoteList) {
+        _occRemotes.length = 0;
+        const remotes = CBZ.netRemoteList(_occRemotes);
+        for (let i = 0; i < remotes.length; i++) {
+          const R = remotes[i];
+          if (!R || R.driving || R.loading) continue;
+          const p = R.pos || (R.group && R.group.position);
+          if (!p || !overWaterMemo(R, p.x, p.z)) continue;
+          pushOcc(R.dead ? "corpse" : "player", R, p.x, p.y, p.z,
+                  R.dead ? 0.5 : 1.8, !R.dead && (+R.speed || 0) > 0.15);
+        }
+      }
+      return;
     }
 
     // 3. peds — alive ("ped") and dead ("corpse"). Anything already adopted
@@ -825,7 +845,19 @@
     const frame = CBZ.now || 0;
     // (!frame = the loop has not stamped a time yet — rebuild every call
     // rather than serving one stale answer forever.)
-    if (!frame || frame !== occFrame) { occFrame = frame; rebuildOccupants(); }
+    let need = !frame || frame !== occFrame;
+    if (need && frame && frame > occInlandAt && frame - occInlandAt < 1000 && !bodies.length) {
+      const cam = CBZ.camera && CBZ.camera.position;
+      const P = CBZ.player;
+      const inWater = !!(P && ((CBZ.citySwimming && CBZ.citySwimming()) || P._aquaticMount || (P._vehicle && CBZ.isMarineHull && CBZ.isMarineHull(P._vehicle))));
+      const mode = CBZ.game && CBZ.game.mode;
+      const island = !!(CBZ.islandModeOn && mode && CBZ.islandModeOn(mode)) || mode === "archipelago";
+      const surge = !!(CBZ.waterSurge && CBZ.waterSurge() > 0.5);
+      if (cam && !inWater && !island && !surge && (cam.y > 40 || (CBZ.waterField && typeof CBZ.waterField.coastAt === "function" && CBZ.waterField.coastAt(cam.x, cam.z) > 120))) {
+        need = false;
+      }
+    }
+    if (need) { occFrame = frame; occInlandAt = frame || -1e9; rebuildOccupants(); }
     if (!out) return occ;
     out.length = 0;
     for (let i = 0; i < occ.length; i++) out.push(occ[i]);

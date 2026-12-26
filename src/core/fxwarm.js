@@ -1375,6 +1375,94 @@
       PUMP.cur = null;
     }
   }
+  /* ---- BACKGROUND PRE-LINK FOR CBZ_MASK_ACTIVE=1 CUT SURFACES -------------
+     When the first crater or bomb opens a hole, groundmask.js flips
+     globalThis.__cbzFragFlags |= 1. Only cut surfaces compile a masked variant,
+     and this gentle post-boot pass queues those ~15-25 unique visible programs
+     while OPEN.length < 2 so Drop #1 hits zero synchronous compiles. */
+  const MASK_WARM = { mode: "", lightSig: "", list: null, i: 0, done: false, slowRun: 0 };
+  function collectCutSurfaces(sc) {
+    const isCut = globalThis.__cbzIsCutSurface;
+    if (typeof isCut !== "function") return [];
+    const hidden = hiddenRoots(), seenSig = new Set(), out = [];
+    function visit(o) {
+      if (!o || o.visible === false || hidden.has(o)) return;
+      if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && !o.isBatchedMesh && o.geometry && o.material) {
+        const ms = Array.isArray(o.material) ? o.material : [o.material];
+        const v = variantOf(o);
+        for (let i = 0; i < ms.length; i++) {
+          const m = ms[i];
+          if (!m || !m.isMaterial || m.fog !== true || m.isMeshDepthMaterial === true || m.isMeshDistanceMaterial === true) continue;
+          if (m.defines && m.defines.CBZ_NOMASK !== undefined && m.defines.CBZ_NOMASK !== false) continue;
+          if (!isCut(o, m)) continue;
+          const k = progSig(m, v);
+          if (seenSig.has(k)) continue;
+          seenSig.add(k);
+          let item = o;
+          if (Array.isArray(o.material)) { item = Object.create(o); item.material = m; }
+          out.push({ obj: item, mat: m });
+        }
+      }
+      const ch = o.children;
+      for (let i = 0; i < ch.length; i++) visit(ch[i]);
+    }
+    visit(sc);
+    return out;
+  }
+  function maskWarmStep(dt) {
+    if (!LAZY || CBZ.cardUp || OPEN.length >= 2) return;
+    if (typeof globalThis.__cbzIsCutSurface !== "function") return;
+    const r = CBZ.renderer, sc = CBZ.scene, cam = CBZ.camera, g = CBZ.game;
+    if (!r || !r.isWebGLRenderer || !sc || !sc.fog || !cam || !g || g.state !== "playing") return;
+    const netActive = !!(CBZ.net && CBZ.net.active);
+    if (netActive && dt > 0.025 && ++MASK_WARM.slowRun % 4) return;
+    const mode = g.mode || "?";
+    if (!cachedLights) {
+      if (CBZ.lightPinApply) { try { CBZ.lightPinApply(); } catch (e) {} }
+      const ls = [];
+      sc.traverseVisible(function (o) { if (o.isLight && o.layers.test(cam.layers)) ls.push(o); });
+      cachedLights = steady(ls);
+    }
+    if (!MASK_WARM.list || MASK_WARM.mode !== mode || MASK_WARM.lightSig !== lightSig) {
+      MASK_WARM.mode = mode;
+      MASK_WARM.lightSig = lightSig;
+      MASK_WARM.list = collectCutSurfaces(sc);
+      MASK_WARM.i = 0;
+      MASK_WARM.done = MASK_WARM.list.length === 0;
+      return;
+    }
+    if (MASK_WARM.done || MASK_WARM.i >= MASK_WARM.list.length) { MASK_WARM.done = true; return; }
+    const t0 = performance.now();
+    const entry = MASK_WARM.list[MASK_WARM.i++];
+    if (!entry || !entry.obj || !entry.mat) return;
+    const mm = entry.mat;
+    const mp = r.properties && r.properties.get ? r.properties.get(mm) : null;
+    const prevProg = mp ? mp.currentProgram : undefined;
+    const prevFFProp = mp ? mp._cbzFF : undefined;
+    const prevUL = mp ? mp.uniformsList : undefined;
+    const prevULV = mp ? mp._cbzULV : undefined;
+    const prevFF = globalThis.__cbzFragFlags | 0;
+    globalThis.__cbzFragFlags = prevFF | 1;
+    asking++;
+    try {
+      STAND_IN.fog = sc.fog; STAND_IN.environment = sc.environment; STAND_IN.background = sc.background;
+      STAND_IN._lights = cachedLights; STAND_IN._objs = [entry.obj];
+      compileFrom(r, cam, STAND_IN._objs, {});
+      try { const gl = r.getContext(); if (gl && gl.flush) gl.flush(); } catch (e) {}
+    } finally {
+      STAND_IN._lights = null; STAND_IN._objs = null;
+      asking--;
+      globalThis.__cbzFragFlags = prevFF;
+      if (mp && prevProg !== undefined) {
+        mp.currentProgram = prevProg;
+        mp._cbzFF = prevFFProp;
+        mp.uniformsList = prevUL;
+        mp._cbzULV = prevULV;
+      }
+    }
+    if (MASK_WARM.i >= MASK_WARM.list.length) MASK_WARM.done = true;
+    if (netActive && performance.now() - t0 >= 2.5) return;
+  }
   CBZ.onAlways(1.3, function (dt) {
     const g = CBZ.game, r = CBZ.renderer, cfg = CBZ.CONFIG || {};
     const playing = !!(g && g.state === "playing");
@@ -1397,6 +1485,7 @@
     adoptSets();
     PUMP.cost.frames++;
     try { pumpStep(dt); } catch (e) { if (PUMP.cur) { PUMP.cur.error = String(e && e.message || e); PUMP.cur.state = "error"; PUMP.cur = null; } }
+    try { maskWarmStep(dt); } catch (e) {}
   });
 
   /* A STAND-IN for a set whose real objects do not exist until the effect

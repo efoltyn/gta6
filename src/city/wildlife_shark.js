@@ -2071,6 +2071,7 @@
   }
 
   function breachPass(dt) {
+    if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) return;
     if (!(dt > 0) || !ON()) return;
     const list = CBZ.cityWildlife;
     if (!list || !list.length) return;

@@ -380,12 +380,20 @@
      a hole lost his legs. So whoever comes near an open one is spared, once,
      by the materials he is made of (a #define, as for a liner). */
   const spared = new WeakSet();
+  function isCutSurface(obj, mat) {
+    const fn = typeof globalThis !== "undefined" ? globalThis.__cbzIsCutSurface : null;
+    return typeof fn === "function" ? !!fn(obj, mat) : false;
+  }
   function spare(root) {
     if (!root || !root.traverse) return;
     root.traverse(function (m) {
       const M = m.material;
       if (!M) return;
-      (Array.isArray(M) ? M : [M]).forEach(function (q) { if (!spared.has(q)) { spared.add(q); CBZ.groundMaskExempt(q); } });
+      (Array.isArray(M) ? M : [M]).forEach(function (q) {
+        if (spared.has(q) || !isCutSurface(m, q)) return;
+        spared.add(q);
+        CBZ.groundMaskExempt(q);
+      });
     });
   }
   CBZ.groundMaskSpare = spare;

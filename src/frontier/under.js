@@ -250,6 +250,7 @@
   API.desk=()=>{const L=API.live;return L&&Q.yours(L.i)?{i:L.i,desk:L.table}:null;};
   let acc=0,last=-1,ROOT=null;
   C.onUpdate&&C.onUpdate(41.997,dt=>{
+    if(!C.FRONTIER)return;
     if(C.game&&(C.game.mode!=="city"||C.game.state&&C.game.state!=="playing"))return;const p=C.player&&C.player.pos;if(!p)return;const d=day();if(d!==last){if(last>=0)daily();last=d;}
     const L=API.live;if(L){const eye=C.quad&&C.quad.eye(),v=L.where(eye&&hypot(eye.x-L.at(0,0).x,eye.z-L.at(0,0).z)<40?eye:p),nearGate=v[0]>-16&&v[0]<14&&abs(v[1])<9,mine=Q.yours(L.i)||Q.likes(0,L.i)>-60&&!war(L.i),want=nearGate&&(mine||v[0]>.8)?1:0;if(L.open!==want){const k=want?min(1,L.open+dt/2.6):max(0,L.open-dt/2.6);if(L.open===0||L.open===1)if(C.sfx)safe(()=>C.sfx("clank",{volume:.7}));swing(L,k);}
       if(L.cell.breached&&!L.told){L.told=true;hit(L.i,"bomb");openRoof(L);for(const m of L.ped)if(m&&!m.dead&&m!==L.ruler&&C.cityKillPed&&hypot(m.pos.x-L.cell.breaches[0].x,m.pos.z-L.cell.breaches[0].z)<14)safe(()=>C.cityKillPed(m,{byPlayer:false,explosive:true},"bunker"));if(L.ruler&&!L.ruler.dead&&C.cityKillPed){L.shot=true;safe(()=>C.cityKillPed(L.ruler,{byPlayer:false,explosive:true},"bunker"));}}

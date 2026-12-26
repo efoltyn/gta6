@@ -3447,14 +3447,19 @@
     const h = m && m.height > 0.5 ? m.height : 1.82;
     return h > BODY_H ? h : BODY_H;
   }
-  let _cdStamp = -1, _cdX = NaN, _cdY = NaN, _cdZ = NaN, _cdProne = false, _cdMount = null, _cdDuck = false, _cdCrouch = false, _cdForceProne = false;
+  let _cdStamp = -1, _cdX = NaN, _cdY = NaN, _cdZ = NaN, _cdProne = false, _cdMount = null, _cdCLen = -1, _cdPLen = -1, _cdAge = 0, _cdDuck = false, _cdCrouch = false, _cdForceProne = false;
   let _pgX = NaN, _pgY = NaN, _pgZ = NaN, _pgCrouch = false, _pgProne = false, _pgMount = null;
   let _pgColN = -1, _pgPlatN = -1, _pgStamp = -1, _pgCarGen = -1, _pgAge = 99;
   function ceilDuck() {
     const px = player.pos.x, py = player.pos.y, pz = player.pos.z;
     const pr = !!player.prone, mt = player._mountedAnimal || null;
+    const cLen = CBZ.colliders ? CBZ.colliders.length : 0;
+    const pLen = CBZ.platforms ? CBZ.platforms.length : 0;
     const stamp = CBZ._matrixOwnStamp;
-    if (stamp != null && stamp === _cdStamp && px === _cdX && py === _cdY && pz === _cdZ && pr === _cdProne && mt === _cdMount) {
+    if (px === _cdX && py === _cdY && pz === _cdZ && pr === _cdProne && mt === _cdMount &&
+        cLen === _cdCLen && pLen === _cdPLen &&
+        ((stamp != null && stamp === _cdStamp) || _cdAge < 10)) {
+      if (stamp != null && stamp !== _cdStamp) { _cdStamp = stamp; _cdAge++; }
       player._ceilDuck = _cdDuck;
       if (_cdDuck) {
         if (_cdCrouch) player.crouch = true;
@@ -3464,6 +3469,7 @@
     }
     _cdStamp = stamp != null ? stamp : -1;
     _cdX = px; _cdY = py; _cdZ = pz; _cdProne = pr; _cdMount = mt;
+    _cdCLen = cLen; _cdPLen = pLen; _cdAge = 0;
     _cdDuck = false; _cdCrouch = false; _cdForceProne = false;
     player._ceilDuck = false;
     if (!player.prone && !player._mountedAnimal) {

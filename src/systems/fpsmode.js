@@ -120,6 +120,7 @@
     carGlass: [],
   };
   let _aimCacheStamp = -1, _aimCacheWeapon = -1, _aimCacheRange = -1, _aimCacheArmed = false, _aimCacheMode = "", _aimCacheShoulder = false, _aimCacheYaw = NaN, _aimCachePitch = NaN, _aimCacheHit = null;
+  let _aimCacheCx = NaN, _aimCacheCy = NaN, _aimCacheCz = NaN, _aimCacheFx = 0, _aimCacheFy = 0, _aimCacheFz = 0, _aimCacheReuses = 0, _aimCacheLastStamp = -1;
   let _crossW = "", _crossH = "", _crossL = "", _crossT = "";
   const shotDir = new THREE.Vector3();
   const tmp = new THREE.Vector3();
@@ -4056,18 +4057,44 @@
     }
   }
 
-  function aimedActor(maxRange) {
+  function aimedActor(maxRange, passive) {
     const stamp = CBZ._matrixOwnStamp;
     const isArmed = armed();
     const mode = CBZ.game ? CBZ.game.mode : "";
     const isSh = shoulderActive();
     const yaw = CBZ.cam ? CBZ.cam.yaw : 0;
     const pitch = fps.active ? fps.fp : (CBZ.cam ? CBZ.cam.pitch : 0);
-    if (stamp != null && stamp === _aimCacheStamp && _aimCacheWeapon === fps.weapon &&
-        _aimCacheRange === maxRange && _aimCacheArmed === isArmed &&
-        _aimCacheMode === mode && _aimCacheShoulder === isSh &&
-        _aimCacheYaw === yaw && _aimCachePitch === pitch) {
-      return _aimCacheHit;
+    // Exact same-frame cache only if computed LIVE on this frame, OR passive
+    // cross-frame reuse (up to 2 reused frames = 3 frames total) when camera
+    // barely moved (< 0.03 m, forward dot > 0.99999) and cached target is live.
+    // Non-passive calls (trigger pull / melee / external combat) are ALWAYS
+    // 100% live uncached.
+    const sameMeta = _aimCacheWeapon === fps.weapon && _aimCacheRange === maxRange &&
+      _aimCacheArmed === isArmed && _aimCacheMode === mode && _aimCacheShoulder === isSh;
+    if (passive && sameMeta) {
+      if (stamp != null && stamp === _aimCacheStamp && _aimCacheYaw === yaw && _aimCachePitch === pitch) {
+        return _aimCacheHit;
+      }
+      if (_aimCacheStamp >= 0 && _aimCacheReuses < 2) {
+        const cp = CBZ.camera && CBZ.camera.position;
+        if (cp) {
+          const dx = cp.x - _aimCacheCx, dy = cp.y - _aimCacheCy, dz = cp.z - _aimCacheCz;
+          if (dx * dx + dy * dy + dz * dz < 0.0009) {
+            aimForward(fwd);
+            const dot = fwd.x * _aimCacheFx + fwd.y * _aimCacheFy + fwd.z * _aimCacheFz;
+            if (dot > 0.99999) {
+              const h = _aimCacheHit;
+              const live = !h || (h.actor && !h.actor.dead && !h.actor.culled && !h.actor._despawned &&
+                !h.crowdRow && !h.civilAircraft && !h.aircraft &&
+                (!h.actor.group || h.actor.group.visible !== false));
+              if (live) {
+                if (stamp == null || stamp !== _aimCacheLastStamp) { _aimCacheLastStamp = stamp != null ? stamp : -1; _aimCacheReuses++; }
+                return h;
+              }
+            }
+          }
+        }
+      }
     }
     aimForward(fwd);
     const p = CBZ.player;
@@ -4098,10 +4125,15 @@
           : { actor: null, occupant: occPilot, aircraft: true, dist: air.dist, head: false, point: occPoint };
       }
     }
+    const cp = CBZ.camera && CBZ.camera.position;
     _aimCacheStamp = stamp != null ? stamp : -1;
+    _aimCacheLastStamp = _aimCacheStamp;
+    _aimCacheReuses = 0;
     _aimCacheWeapon = fps.weapon; _aimCacheRange = maxRange;
     _aimCacheArmed = isArmed; _aimCacheMode = mode; _aimCacheShoulder = isSh;
     _aimCacheYaw = yaw; _aimCachePitch = pitch; _aimCacheHit = hit;
+    _aimCacheCx = cp ? cp.x : NaN; _aimCacheCy = cp ? cp.y : NaN; _aimCacheCz = cp ? cp.z : NaN;
+    _aimCacheFx = fwd.x; _aimCacheFy = fwd.y; _aimCacheFz = fwd.z;
     return hit;
   }
 
@@ -6943,7 +6975,7 @@
         _retLastW = fps.weapon; _retLastArmed = isArmed;
         _retLastAim = aimHeld; _retLastShow = crossShow;
 
-        const aim = aimedActor(isArmed ? w.range : MELEE);
+        const aim = aimedActor(isArmed ? w.range : MELEE, true);
         // Project the REAL muzzle ray's nearest impact. In open space this sits
         // at screen centre; beside a wall it shifts to expose shoulder parallax
         // instead of promising a shot the barrel cannot physically make.
